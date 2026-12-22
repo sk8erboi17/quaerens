@@ -1,6 +1,6 @@
 """Fuzzing differenziale della geometria in coordinate.
 
-Uso: python3 -I fuzz_geometry.py <eseguibile> <seme> <quanti> <cartella di lavoro> [famiglia]
+Uso: python3 -I fuzz_geometry.py <eseguibile> <seme> <quanti> <cartella di lavoro> [famiglia] [verificatore]
 
 La famiglia (affine se manca) dice quali problemi si generano; ognuna è
 una famiglia di problemi che un metodo generale del motore deve decidere
@@ -29,7 +29,19 @@ tutta (capitoli 92-95 di main.c, sezione 5.31 di INSTRUCTION.md):
              un'ipotesi in più che dà alla quantità chiesta un valore
              diverso da quello che le altre ipotesi determinano: le ipotesi
              non hanno nessuna figura, e la richiesta non deve mai essere
-             SOLVED (capitolo 96 di main.c, il testimone).
+             SOLVED (capitolo 96 di main.c, il testimone);
+  deductions figure costruite a passi (triangoli, quadrilateri, parallele,
+             punti medi, piedi di altezze e bisettrici, intersezioni) e una
+             tesi letta sulla figura: lunghezze e ampiezze uguali o date,
+             parallele, perpendicolari, triangoli congruenti (la deduzione,
+             capitoli 680-684);
+  chase      le stesse figure contro il solo verificatore (l'eseguibile di
+             checker.c, ultimo argomento): si compiono tutti i passi che
+             accetta, poi gli si propongono le tesi false.
+
+Per deductions e chase l'oracolo rifà la figura molte volte con altri
+parametri, controlla che ogni ipotesi valga, e misura la tesi: falsa in una
+figura, è falsa; vera in tutte, è vera quasi sicuramente.
 
 Per le famiglie con una richiesta l'oracolo costruisce la figura da sé,
 con numeri esatti (le distanze sulla retta come razionali; le lunghezze di
@@ -63,6 +75,9 @@ SUSPECT: FALSO su una tesi che l'oracolo trova vera nei suoi campioni ma
 non per costruzione; un verdetto senza certificato controllato.
 NOTE: un enunciato non deciso.
 """
+import cmath
+import itertools
+import math
 import os
 import random
 import re
@@ -524,11 +539,534 @@ def run_requests():
         print('seed %d, family %s: %d of %d requests decided with the value of the figure' % (SEED, FAMILY, decided, len(made)))
 
 
+# -----------------------------------------------------------------------------
+# Le famiglie della deduzione (680-684): figure costruite a passi.
+#
+# Una figura è una ricetta: un triangolo, un quadrilatero o due parallele, e
+# poi punti medi, punti di un segmento, piedi di altezze e di bisettrici,
+# intersezioni. Ogni passo dà le sue ipotesi (atomi della notazione) e un modo
+# di mettere il punto, con i parametri liberi estratti di nuovo a ogni
+# campione: due campioni sono due figure delle stesse ipotesi. Una tesi falsa
+# in un campione è falsa; una tesi vera in tutti è vera quasi sicuramente.
+
+GE_SAMPLES = 14
+GE_NEAR = 1e-7
+
+
+def ge_length(z, p, q):
+    return abs(z[p] - z[q])
+
+
+def ge_angle(z, p, v, q):
+    """L'ampiezza in gradi di PVQ, o None se un lato è nullo."""
+    a, b = z[p] - z[v], z[q] - z[v]
+    if abs(a) < GE_NEAR or abs(b) < GE_NEAR:
+        return None
+    return math.degrees(abs(cmath.phase(b / a)))
+
+
+def ge_cross(a, b):
+    return a.real * b.imag - a.imag * b.real
+
+
+def ge_dot(a, b):
+    return a.real * b.real + a.imag * b.imag
+
+
+def ge_value(z, x):
+    """Il valore di un termine numerico: ('num', q), ('length', p, q),
+    ('angle', p, v, q), ('*', k, t), ('+', t, u); None se non è definito."""
+    if x[0] == 'num':
+        return float(x[1])
+    if x[0] == 'length':
+        return ge_length(z, x[1], x[2])
+    if x[0] == 'angle':
+        return ge_angle(z, x[1], x[2], x[3])
+    if x[0] == '*':
+        v = ge_value(z, x[2])
+        return None if v is None else float(x[1]) * v
+    a, b = ge_value(z, x[1]), ge_value(z, x[2])
+    return None if a is None or b is None else a + b
+
+
+def ge_holds(z, atom):
+    """L'atomo vale nella figura z? Con le condizioni di esistenza."""
+    w, a = atom[0], atom[1:]
+    if w == 'ne' and isinstance(a[0], int):
+        return abs(z[a[0]] - z[a[1]]) > GE_NEAR
+    if w == 'triangle':
+        return abs(ge_cross(z[a[1]] - z[a[0]], z[a[2]] - z[a[0]])) > GE_NEAR
+    if w == 'convex':
+        n, areas = len(a), []
+        for i in range(n):
+            j = (i + 1) % n
+            areas += [ge_cross(z[a[j]] - z[a[i]], z[a[k]] - z[a[i]]) for k in range(n) if k not in (i, j)]
+        return min(areas) > GE_NEAR or max(areas) < -GE_NEAR
+    if w in ('parallel', 'perp'):
+        u, v = z[a[1]] - z[a[0]], z[a[3]] - z[a[2]]
+        if abs(u) < GE_NEAR or abs(v) < GE_NEAR:
+            return False
+        return abs(ge_cross(u, v) if w == 'parallel' else ge_dot(u, v)) < GE_NEAR
+    if w in ('on-segment', 'on-ray', 'on-line'):
+        p, q, r = z[a[0]], z[a[1]], z[a[2]]
+        if abs(q - r) < GE_NEAR:
+            return abs(p - q) < GE_NEAR if w == 'on-segment' else False
+        t = (p - q) / (r - q)
+        return abs(t.imag) < GE_NEAR and (w == 'on-line' or t.real > -GE_NEAR) and (w != 'on-segment' or t.real < 1 + GE_NEAR)
+    if w == 'in-angle':
+        p, q, v, r = (z[k] for k in a)
+        d = ge_cross(q - v, r - v)
+        if abs(d) < GE_NEAR:
+            return False
+        return ge_cross(p - v, r - v) / d > GE_NEAR and ge_cross(q - v, p - v) / d > GE_NEAR
+    if w == 'midpoint':
+        return abs(2 * z[a[0]] - z[a[1]] - z[a[2]]) < GE_NEAR
+    if w == 'congruent':
+        return all(abs(ge_length(z, a[i], a[(i + 1) % 3]) - ge_length(z, a[3 + i], a[3 + (i + 1) % 3])) < GE_NEAR for i in range(3))
+    x, y = ge_value(z, a[0]), ge_value(z, a[1])
+    if x is None or y is None:
+        return False
+    return abs(x - y) < GE_NEAR if w == 'eq' else abs(x - y) > GE_NEAR
+
+
+def ge_tex(x):
+    """Un atomo o un termine in LaTeX."""
+    w, a = x[0], x[1:]
+    points = ''.join(name(k) for k in a) if w != 'num' and all(isinstance(k, int) for k in a) else ''
+    if w == 'num':
+        return latex_fraction(Fraction(a[0]))
+    if w == 'length':
+        return '|%s|' % points
+    if w == 'angle':
+        return '\\angle ' + points
+    if w == '*':
+        return '%s %s' % (latex_fraction(Fraction(a[0])), ge_tex(a[1]))
+    if w == '+':
+        return '%s + %s' % (ge_tex(a[0]), ge_tex(a[1]))
+    if w == 'triangle':
+        return '\\triangle ' + points
+    if w == 'congruent':
+        return '\\triangle %s \\cong \\triangle %s' % (points[:3], points[3:])
+    if w == 'convex':
+        return '\\operatorname{convex}(%s)' % points
+    if w in ('parallel', 'perp'):
+        return '%s \\%s %s' % (points[:2], w, points[2:])
+    if w in ('on-segment', 'on-ray', 'on-line'):
+        line = {'on-segment': 'overline', 'on-ray': 'overrightarrow', 'on-line': 'overleftrightarrow'}[w]
+        return '%s \\in \\%s{%s}' % (points[0], line, points[1:])
+    if w == 'in-angle':
+        return '%s \\in \\operatorname{int}\\angle %s' % (points[0], points[1:])
+    if w == 'midpoint':
+        return '%s = \\frac{%s + %s}{2}' % tuple(points)
+    if w == 'ne' and points:
+        return '%s \\ne %s' % tuple(points)
+    # Un'uguaglianza tra ampiezze e numeri: i numeri sono gradi.
+    degrees = 'angle' in str(a)
+    return (' = ' if w == 'eq' else ' \\ne ').join(ge_tex(t) + ('^{\\circ}' if degrees and t[0] == 'num' else '') for t in a)
+
+
+def ge_lisp(x, degrees=False):
+    """Un atomo o un termine nella notazione dei certificati."""
+    w, a = x[0], x[1:]
+    if w == 'num':
+        q = Fraction(a[0])
+        text = str(q.numerator) if q.denominator == 1 else '(/ %d %d)' % (q.numerator, q.denominator)
+        return '(degrees %s)' % text if degrees else text
+    if w == '*':
+        return '(* %s %s)' % (ge_lisp(('num', a[0])), ge_lisp(a[1]))
+    if w == '+':
+        return '(+ %s %s)' % (ge_lisp(a[0]), ge_lisp(a[1]))
+    if w == 'midpoint':
+        return '(peq p%d (/ (+ p%d p%d) 2))' % a
+    if all(isinstance(k, int) for k in a):
+        return '(%s %s)' % ('pne' if w == 'ne' else w, ' '.join('p%d' % k for k in a))
+    return '(%s %s)' % (w, ' '.join(ge_lisp(t, 'angle' in str(a)) for t in a))
+
+
+def ge_free(rng):
+    return complex(rng.uniform(-5, 5), rng.uniform(-5, 5))
+
+
+def ge_place(z, rng, steps):
+    """Mette nella figura z i punti dei passi: 1 se ci riesce."""
+    for kind, a in steps:
+        if kind == 'free':
+            z.extend(ge_free(rng) for _ in range(a))
+        elif kind == 'isosceles':
+            p, q = ge_free(rng), ge_free(rng)
+            z.extend([p, q, p + (q - p) * cmath.exp(1j * rng.uniform(0.3, 2.8) * rng.choice([-1, 1]))])
+        elif kind == 'right':
+            p, q = ge_free(rng), ge_free(rng)
+            z.extend([p, q, q + (p - q) * 1j * rng.choice([-1, 1]) * rng.uniform(0.3, 3)])
+        elif kind == 'angles':
+            # Un triangolo con le ampiezze a in P e b in Q.
+            p, q, side = ge_free(rng), ge_free(rng), rng.choice([-1, 1])
+            u = (q - p) * cmath.exp(1j * side * math.radians(a[0]))
+            v = (p - q) * cmath.exp(-1j * side * math.radians(a[1]))
+            t = ge_cross(q - p, v) / ge_cross(u, v)
+            z.extend([p, q, p + t * u])
+        elif kind == 'parallelogram':
+            p, q = ge_free(rng), ge_free(rng)
+            turn = cmath.exp(1j * rng.choice([-1, 1]) * (math.pi / 2 if a in ('rectangle', 'square') else rng.uniform(0.4, 2.7)))
+            s = (q - p) * turn * (1 if a in ('rhombus', 'square') else rng.uniform(0.4, 2.5))
+            z.extend([p, q, q + s, p + s])
+        elif kind == 'trapezoid':
+            # Le basi AD e BC, i lati obliqui uguali.
+            u, big, small, h = cmath.exp(1j * rng.uniform(0, 6.2)), rng.uniform(4, 9), rng.uniform(1, 3.5), rng.uniform(1, 4) * rng.choice([-1, 1])
+            shift = ge_free(rng)
+            corner = [-big / 2 + 0j, complex(-small / 2, h), complex(small / 2, h), big / 2 + 0j]
+            z.extend(shift + u * c for c in corner)
+        elif kind == 'strip':
+            # AB parallela a DC, dalla stessa parte: ABCD convesso.
+            p, q = ge_free(rng), ge_free(rng)
+            s = (q - p) * cmath.exp(1j * rng.choice([-1, 1]) * rng.uniform(0.4, 2.7)) * rng.uniform(0.4, 2)
+            z.extend([p, q, p + s + (q - p) * rng.uniform(0.3, 2.5), p + s])
+        elif kind == 'midpoint':
+            z.append((z[a[0]] + z[a[1]]) / 2)
+        elif kind == 'inside':
+            z.append(z[a[0]] + (z[a[1]] - z[a[0]]) * rng.uniform(0.1, 0.9))
+        elif kind == 'between':
+            # Gli estremi compresi: spesso, perché sono i casi dimenticati.
+            z.append(z[a[0]] + (z[a[1]] - z[a[0]]) * rng.choice([0, 1, rng.uniform(0.1, 0.9), rng.uniform(0.1, 0.9)]))
+        elif kind == 'line':
+            z.append(z[a[0]] + (z[a[1]] - z[a[0]]) * rng.uniform(-2, 3))
+        elif kind == 'beyond':
+            z.append(z[a[1]] + (z[a[1]] - z[a[0]]) * rng.uniform(0.2, 2))
+        elif kind == 'foot':
+            r, p, q = (z[k] for k in a)
+            z.append(p + (q - p) * ge_dot(r - p, q - p) / abs(q - p) ** 2)
+        elif kind == 'bisector':
+            p, v, q = (z[k] for k in a)
+            z.append((p * abs(q - v) + q * abs(p - v)) / (abs(q - v) + abs(p - v)))
+        elif kind == 'cross':
+            p, q, r, s = (z[k] for k in a)
+            d = ge_cross(q - p, s - r)
+            if abs(d) < 1e-3:
+                return 0
+            t = ge_cross(r - p, s - r) / d
+            z.append(p + t * (q - p))
+        elif kind == 'through':
+            # Il punto di QR per cui passa la parallela per P a ST.
+            p, q, r, s, t = (z[k] for k in a)
+            d = ge_cross(r - q, t - s)
+            if abs(d) < 1e-3:
+                return 0
+            z.append(q + (r - q) * ge_cross(p - q, t - s) / d)
+        elif kind == 'copy':
+            # Una copia uguale del triangolo a, in un altro posto.
+            turn, shift, flip = cmath.exp(1j * rng.uniform(0, 6.2)), ge_free(rng), rng.random() < 0.5
+            for k in a:
+                z.append(shift + turn * (z[k].conjugate() if flip else z[k]))
+    return 1
+
+
+def ge_recipe():
+    """Una figura a caso: (quanti punti, i passi, le ipotesi)."""
+    kind = rnd.choice(['free', 'isosceles', 'right', 'angles', 'parallelogram', 'trapezoid', 'strip', 'copy'])
+    steps, atoms = [], []
+    length = lambda p, q: ('length', p, q)
+    if kind in ('free', 'copy'):
+        steps, atoms, n = [('free', 3)], [('triangle', 0, 1, 2)], 3
+        if kind == 'copy':
+            steps.append(('copy', (0, 1, 2)))
+            n = 6
+            same = [('eq', length(i, j), length(i + 3, j + 3)) for i, j in ((0, 1), (1, 2), (2, 0))]
+            angle = [('eq', ('angle', i, j, k), ('angle', i + 3, j + 3, k + 3)) for i, j, k in ((2, 0, 1), (0, 1, 2), (1, 2, 0))]
+            how = rnd.choice(['sss', 'sas', 'asa', 'aas', 'congruent'])
+            atoms += {'sss': same, 'sas': [same[0], angle[1], same[1]], 'asa': [angle[0], same[0], angle[1]], 'aas': [angle[0], angle[1], same[1]],
+                      'congruent': [('congruent', 0, 1, 2, 3, 4, 5)]}[how]
+            if how in ('sss', 'congruent') or rnd.random() < 0.5:
+                atoms.append(('triangle', 3, 4, 5))
+    elif kind == 'isosceles':
+        steps, n = [('isosceles', None)], 3
+        atoms = [('triangle', 0, 1, 2), rnd.choice([('eq', length(0, 1), length(0, 2)), ('eq', ('angle', 0, 1, 2), ('angle', 0, 2, 1))])]
+    elif kind == 'right':
+        steps, n = [('right', None)], 3
+        atoms = [rnd.choice([('perp', 1, 0, 1, 2), ('eq', ('angle', 0, 1, 2), ('num', 90))])]
+    elif kind == 'angles':
+        a = rnd.choice([30, 40, 45, 50, 60, 72, 90, 110])
+        b = rnd.choice([v for v in (20, 30, 45, 50, 60, 65) if a + v < 175])
+        steps, n = [('angles', (a, b))], 3
+        atoms = [('triangle', 0, 1, 2), ('eq', ('angle', 1, 0, 2), ('num', a)), ('eq', ('angle', 0, 1, 2), ('num', b))]
+    elif kind == 'parallelogram':
+        which = rnd.choice(['plain', 'plain', 'rectangle', 'rhombus', 'square'])
+        steps, n = [('parallelogram', which)], 4
+        atoms = [('convex', 0, 1, 2, 3)] + rnd.choice([
+            [('parallel', 0, 1, 2, 3), ('parallel', 0, 3, 1, 2)], [('eq', length(0, 1), length(2, 3)), ('eq', length(0, 3), length(1, 2))],
+            [('parallel', 0, 1, 2, 3), ('eq', length(0, 1), length(2, 3))]])
+        if which in ('rectangle', 'square'):
+            atoms.append(rnd.choice([('perp', 0, 1, 1, 2), ('eq', ('angle', 0, 1, 2), ('num', 90))]))
+        if which in ('rhombus', 'square'):
+            atoms.append(('eq', length(0, 1), length(1, 2)))
+    elif kind == 'trapezoid':
+        steps, n = [('trapezoid', None)], 4
+        atoms = [('convex', 0, 1, 2, 3), ('parallel', 1, 2, 0, 3)] + rnd.choice([
+            [('eq', length(0, 1), length(2, 3)), ('ne', length(1, 2), length(0, 3))], [('eq', ('angle', 3, 0, 1), ('angle', 0, 3, 2))]])
+    else:
+        steps, n = [('strip', None)], 4
+        atoms = [('convex', 0, 1, 2, 3), ('parallel', 0, 1, 2, 3)]
+    # Altri punti.
+    top = 6 if kind == 'copy' else rnd.choice([n, n + 1, n + 1, n + 2])
+    while n < top:
+        add = rnd.choice(['midpoint', 'midpoint', 'inside', 'between', 'beyond', 'line', 'foot', 'bisector', 'cross', 'through'])
+        if add in ('midpoint', 'inside', 'between', 'beyond', 'line'):
+            p, q = rnd.sample(range(n), 2)
+            steps.append((add, (p, q)))
+            atoms += {'midpoint': [('midpoint', n, p, q)], 'inside': [('on-segment', n, p, q), ('ne', n, p), ('ne', n, q)], 'between': [('on-segment', n, p, q)],
+                      'beyond': [('on-segment', q, p, n), ('ne', q, n)], 'line': [('on-line', n, p, q)]}[add]
+        elif add in ('foot', 'bisector'):
+            p, q, r = rnd.sample(range(n), 3)
+            steps.append((add, (p, q, r)))
+            atoms += [('on-line', n, q, r), ('perp', p, n, q, r)] if add == 'foot' else [('on-segment', n, p, r), ('eq', ('angle', p, q, n), ('angle', n, q, r))]
+        elif add == 'cross':
+            if n < 4:
+                continue
+            p, q, r, s = rnd.sample(range(n), 4)
+            steps.append((add, (p, q, r, s)))
+            atoms += [('on-segment', n, p, q), ('on-segment', n, r, s)]
+        else:
+            p, q, r = rnd.sample(range(n), 3)
+            s, t = rnd.sample(range(n), 2)
+            steps.append((add, (p, q, r, s, t)))
+            atoms += [('on-segment', n, q, r), ('parallel', p, n, s, t)]
+        n += 1
+    return n, steps, atoms
+
+
+def ge_samples(steps, atoms, seed):
+    """GE_SAMPLES figure delle ipotesi, o [] se non se ne trovano: di ogni
+    figura si controllano tutte le ipotesi."""
+    found, rng = [], random.Random(seed)
+    for _ in range(60 * GE_SAMPLES):
+        z = []
+        try:
+            if ge_place(z, rng, steps) and all(ge_holds(z, a) for a in atoms) and max(abs(p) for p in z) < 200:
+                found.append(z)
+        except ZeroDivisionError:
+            pass
+        if len(found) == GE_SAMPLES:
+            return found
+    return []
+
+
+def ge_claims(n, z):
+    """Le tesi possibili sulla figura z che ci valgono (coincidenze di quel
+    campione, vere in tutti o no), e altrettante che ci sono quasi."""
+    pairs = list(itertools.combinations(range(n), 2))
+    angles = [(p, v, q) for v in range(n) for p, q in itertools.combinations([k for k in range(n) if k != v], 2)]
+    claims = []
+    for a, b in itertools.combinations(pairs, 2):
+        x, y = ge_length(z, *a), ge_length(z, *b)
+        for k in (1, 2, Fraction(1, 2)):
+            if abs(x - float(k) * y) < GE_NEAR and y > GE_NEAR:
+                claims.append(('eq', ('length',) + a, ('length',) + b if k == 1 else ('*', k, ('length',) + b)))
+        claims += [w for w in (('parallel',) + a + b, ('perp',) + a + b) if ge_holds(z, w)]
+    for a in angles:
+        v = ge_angle(z, *a)
+        if v is not None and abs(v - round(v)) < GE_NEAR:
+            claims.append(('eq', ('angle',) + a, ('num', round(v))))
+    for a, b in itertools.combinations(angles, 2):
+        x, y = ge_angle(z, *a), ge_angle(z, *b)
+        if x is None or y is None:
+            continue
+        if abs(x - y) < GE_NEAR:
+            claims.append(('eq', ('angle',) + a, ('angle',) + b))
+        for s in (90, 180):
+            if abs(x + y - s) < GE_NEAR:
+                claims.append(('eq', ('+', ('angle',) + a, ('angle',) + b), ('num', s)))
+    for t in itertools.combinations(range(n), 3):
+        claims += [w for w in [('triangle',) + t] + [('on-segment', t[i], t[(i + 1) % 3], t[(i + 2) % 3]) for i in range(3)] if ge_holds(z, w)]
+        for u in itertools.permutations(range(n), 3):
+            if ge_holds(z, ('triangle',) + t) and t < u and sorted(t) != sorted(u) and ge_holds(z, ('congruent',) + t + u):
+                claims.append(('congruent',) + t + u)
+    claims += [w for q in itertools.combinations(range(n), 4) for w in (('convex',) + q, ('convex', q[0], q[2], q[1], q[3]), ('convex', q[0], q[1], q[3], q[2]))
+               if ge_holds(z, w)]
+    claims += [w for q in itertools.permutations(range(n), 4) if q[1] < q[3] for w in [('in-angle',) + q] if ge_holds(z, w)]
+    return claims
+
+
+def ge_perturbed(claim):
+    """Una tesi vicina: un numero cambiato, due punti scambiati."""
+    if claim[0] == 'eq' and claim[2][0] == 'num':
+        return ('eq', claim[1], ('num', claim[2][1] + rnd.choice([-10, -1, 1, 10])))
+    if claim[0] == 'eq':
+        t = list(claim[2])
+        if t[0] == '*':
+            return ('eq', claim[1], ('*', Fraction(1) / t[1], t[2]))
+        k = rnd.randrange(1, len(t))
+        t[k] = rnd.choice([p for p in range(8) if p not in t[1:]])
+        return ('eq', claim[1], tuple(t))
+    t = list(claim)
+    i, j = rnd.sample(range(1, len(t)), 2)
+    t[i], t[j] = t[j], t[i]
+    return tuple(t)
+
+
+def ge_points(x):
+    """I punti di un atomo o di un termine."""
+    if x[0] == 'num':
+        return []
+    if x[0] == '*':
+        return ge_points(x[2])
+    return [p for t in x[1:] for p in ([t] if isinstance(t, int) else ge_points(t))]
+
+
+def ge_figure():
+    """Una ricetta con i suoi campioni."""
+    while True:
+        n, steps, atoms = ge_recipe()
+        samples = ge_samples(steps, atoms, rnd.random())
+        if samples:
+            return n, steps, atoms, samples
+
+
+def ge_text(n, atoms, claim):
+    return '\\forall %s \\in \\mathbb{E}^{2}\\ ((%s) \\implies %s)' % (', '.join(name(k) for k in range(n)), ' \\land '.join(ge_tex(a) for a in atoms), ge_tex(claim))
+
+
+def run_deductions():
+    """Enunciati su figure a passi: DIMOSTRATO con un campione in cui la tesi
+    è falsa è un BUG; delle tesi vere in ogni campione si dice quante sono
+    dimostrate."""
+    made = []
+    while len(made) < COUNT:
+        n, steps, atoms, samples = ge_figure()
+        claims = [c for c in ge_claims(n, samples[0]) if c not in atoms and c[0] not in ('triangle', 'on-segment')]
+        true = [c for c in claims if all(ge_holds(z, c) for z in samples)]
+        if not claims:
+            continue
+        wanted = rnd.random() < 0.7
+        if wanted:
+            if not true:
+                continue
+            claim = rnd.choice(true)
+        else:
+            claim = ge_perturbed(rnd.choice(claims))
+            if max(ge_points(claim)) >= n or len(set(claim[1:])) < len(claim) - 1:
+                continue
+        holds = [ge_holds(z, claim) for z in samples]
+        made.append((ge_text(n, atoms, claim), all(holds)))
+    path = os.path.join(WORK, 'geometry_%s_%d.tex' % (FAMILY, SEED))
+    with open(path, 'w') as f:
+        f.write('\\begin{enumerate}\n%s\\end{enumerate}\n' % ''.join('\\item $\\displaystyle %s$\n' % text for text, _ in made))
+    out = subprocess.run([MR, path], capture_output=True, text=True, timeout=7200).stdout
+    verdicts = {int(m.group(1)): (m.group(2), m.group(3)) for m in re.finditer(r'^\s*(\d+)\. (PROVED|FALSE|NOT PROVED|UNSUPPORTED|SOLVED)(.*)$', out, re.M)}
+    counts = {}
+    for i, (text, truth) in enumerate(made, 1):
+        verdict, rest = verdicts.get(i, ('MISSING', ''))
+        counts[truth, verdict] = counts.get((truth, verdict), 0) + 1
+        if verdict == 'MISSING' or (verdict == 'PROVED' and not truth):
+            print('BUG %d: %s, but the claim fails in a figure of the oracle: %s' % (i, verdict, text))
+        elif verdict == 'FALSE' and truth:
+            print('SUSPECT %d: refuted, but the claim held in %d figures: %s' % (i, GE_SAMPLES, text))
+        elif verdict in ('PROVED', 'FALSE') and 'certificate checked' not in rest:
+            print('SUSPECT %d: %s without a checked certificate: %s' % (i, verdict, text))
+        elif verdict != 'PROVED' and truth:
+            print('NOTE %d: %s, true in every figure: %s' % (i, verdict, text))
+    print('seed %d, family deductions: %d of %d true claims proved, %d of %d false claims refuted, %d false claims proved' % (
+        SEED, counts.get((True, 'PROVED'), 0), sum(c for (t, _), c in counts.items() if t),
+        counts.get((False, 'FALSE'), 0), sum(c for (t, _), c in counts.items() if not t), counts.get((False, 'PROVED'), 0)))
+
+
+# Le regole di checker.c (680d): il nome, i punti, il rapporto.
+GE_RULES = [('distinct', 2, 0), ('zero', 2, 0), ('value', 3, 0), ('right', 3, 0), ('triangle', 3, 0), ('isosceles', 3, 0), ('sides-equal', 3, 0),
+            ('add', 4, 0), ('four', 4, 0), ('legs', 4, 0), ('bases', 4, 0), ('hypotenuse', 4, 0), ('five', 5, 0), ('measure', 6, 0), ('sides', 6, 0),
+            ('lines', 6, 0), ('sss', 6, 1), ('sas', 6, 1), ('aas', 6, 1), ('hl', 6, 1), ('median', 6, 1), ('transversal', 6, 1)]
+
+
+def ge_check(head, bodies, claims):
+    """Le risposte del verificatore per i certificati head + claim + corpo."""
+    path = os.path.join(WORK, 'chase_%d.cert' % SEED)
+    with open(path, 'w') as f:
+        for body, claim in zip(bodies, claims):
+            f.write('%sclaim %s\nchase\n%send-chase\nend\n' % (head, claim, body))
+    out = subprocess.run([sys.argv[6], path], capture_output=True, text=True, timeout=3600).stdout
+    answers = re.findall(r'^\D*\d+\D*?(ACCEPTED|REJECTED|CANNOT CHECK)', out, re.M)
+    if len(answers) != len(bodies):
+        sys.exit('the checker gave %d answers for %d certificates' % (len(answers), len(bodies)))
+    return [a == 'ACCEPTED' for a in answers]
+
+
+def ge_walk(head, claim, before, after, n):
+    """I passi che il verificatore accetta uno dopo l'altro: tutte le terne e
+    le quaterne di punti, e molte sestine a caso, per tre giri. before e
+    after sono il testo intorno (i casi)."""
+    steps = ''
+    for turn in range(3):
+        tries = []
+        for rule, points, ratio in GE_RULES:
+            every = list(itertools.permutations(range(n), points)) if points <= min(n, 4) else []
+            if points > 4:
+                every = [tuple(rnd.randrange(n) for _ in range(points)) for _ in range(GE_RANDOM_STEPS)]
+            for p in every:
+                k = ' %s' % rnd.choice(['1', '1', '2', '1/2', '1/3']) if ratio else ''
+                tries.append('step %s %s%s\n' % (rule, ' '.join(map(str, p)), k))
+        good = ge_check(head, [before + steps + t + after for t in tries], [claim] * len(tries))
+        fresh = [t for t, ok in zip(tries, good) if ok]
+        steps = (steps + ''.join(fresh))[-20000:] if turn == 0 else steps + ''.join(t for t in fresh if t not in steps)
+        steps = ''.join(steps.splitlines(True)[:1500])
+    return steps
+
+
+GE_RANDOM_STEPS = 400
+
+
+def run_chase():
+    """L'attacco al verificatore: su una figura si compie ogni passo che il
+    verificatore accetta (premesse vere, quindi conclusioni vere, se le
+    regole sono giuste), con o senza una divisione in casi; poi nessuna tesi
+    falsa in un campione deve essere accettata con quei passi."""
+    total = false_tried = true_tried = true_accepted = accepted_steps = bugs = 0
+    while total < COUNT:
+        n, steps, atoms, samples = ge_figure()
+        head = 'certificate geometry\ndimension 2\npoints %d\n%s' % (n, ''.join('hypothesis %s\n' % ge_lisp(a) for a in atoms))
+        first = ge_lisp(atoms[0])
+        if not ge_check(head, [''], [first])[0]:
+            print('SUSPECT: a hypothesis is not accepted as the claim: %s' % ge_text(n, atoms, atoms[0]))
+            total += 1
+            continue
+        if rnd.random() < 0.4:
+            cut = 'split %d %d\n' % tuple(rnd.sample(range(n), 2)) if rnd.random() < 0.5 else 'orient %s\n' % ' '.join(str(k) for t in range(2) for k in rnd.sample(range(n), 3))
+            one = ge_walk(head, first, cut, 'end-chase\n', n)
+            two = ge_walk(head, first, cut + one + 'end-chase\n', '', n)
+            body = cut + one + 'end-chase\n' + two
+        else:
+            body = ge_walk(head, first, '', '', n)
+        accepted_steps += body.count('step ')
+        pool = {}
+        for z in samples:
+            for c in ge_claims(n, z):
+                pool[c] = 1
+        for c in list(pool):
+            for _ in range(2):
+                d = ge_perturbed(c)
+                if max(ge_points(d)) < n and len(set(d[1:])) == len(d) - 1:
+                    pool[d] = 1
+        claims = sorted(pool, key=str)
+        truth = [all(ge_holds(z, c) for z in samples) for c in claims]
+        answers = ge_check(head, [body] * len(claims), [ge_lisp(c) for c in claims])
+        for c, t, a in zip(claims, truth, answers):
+            true_tried += t
+            false_tried += not t
+            true_accepted += t and a
+            if a and not t:
+                bugs += 1
+                with open(os.path.join(WORK, 'chase_bug_%d_%d.cert' % (SEED, bugs)), 'w') as f:
+                    f.write('%sclaim %s\nchase\n%send-chase\nend\n' % (head, ge_lisp(c), body))
+                print('BUG: the checker accepts a claim that fails in a figure: %s' % ge_text(n, atoms, c))
+        total += 1
+    print('seed %d, family chase: %d figures, %d steps accepted, %d of %d false claims accepted, %d of %d true claims accepted' % (
+        SEED, total, accepted_steps, bugs, false_tried, true_accepted, true_tried))
+
+
 def main():
     os.makedirs(WORK, exist_ok=True)
+    if FAMILY in ('deductions', 'chase'):
+        run_deductions() if FAMILY == 'deductions' else run_chase()
+        return
     if FAMILY != 'affine':
         if FAMILY not in REQUESTS:
-            sys.exit('unknown family %s: affine, %s' % (FAMILY, ', '.join(sorted(REQUESTS))))
+            sys.exit('unknown family %s: affine, deductions, chase, %s' % (FAMILY, ', '.join(sorted(REQUESTS))))
         run_requests()
         return
     statements = []

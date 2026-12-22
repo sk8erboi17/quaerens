@@ -1127,6 +1127,15 @@
  *       ipotesi, 96b il campione esatto, 96c la ricerca numerica, 96d la
  *       scatola e il blocco del certificato); sta prima di 95, che lo usa
  *   95. Geometria: il verdetto e le richieste
+ *  680. Geometria: la figura dedotta (680a i fatti e le relazioni con un
+ *       segno, 680b gli angoli e le forme lineari, 680c la chiusura, 680d le
+ *       ipotesi); 680-684 stanno prima di 95, che li usa
+ *  681. Geometria: le regole della deduzione
+ *  682. Geometria: la ricerca dei passi (682a le coppie visibili, 682b i
+ *       candidati, 682c lo sfoltimento, 682d i casi)
+ *  683. Geometria: la dimostrazione dedotta, scritta e certificata
+ *  684. Geometria: una figura delle ipotesi con i minimi quadrati (684a il
+ *       problema, 684b il metodo, 684c la fine, 684d le ipotesi di troppo)
  *  309. Sistemi polinomiali scritti con le matrici: la lettura (309a le
  *       costanti, 309b le matrici di polinomi, 309c il testo, 309d le
  *       formule, 309e la forma normale)
@@ -35679,6 +35688,12 @@ static const char *gat_read(const char *text) {
  *     che non sono allineati; \triangle ABC \cong \triangle DEF che i lati
  *     corrispondenti sono uguali, \triangle ABC \sim \triangle DEF che sono
  *     proporzionali (e nessun lato nullo);
+ *   - \operatorname{convex}(P_1 ... P_n) dice che P_1 ... P_n è un poligono
+ *     convesso con i vertici in quest'ordine, nel piano: la retta di ogni
+ *     lato P_i P_{i+1} lascia tutti gli altri vertici strettamente dalla
+ *     stessa parte, la stessa per tutti i lati nel verso del giro. È
+ *     l'ipotesi che i libri danno con la figura quando dicono "nel
+ *     quadrilatero ABCD": senza, ABCD può essere intrecciato;
  *   - \operatorname{area}(P_1 ... P_n) è il valore assoluto della somma di
  *     Gauss (shoelace) divisa per 2, l'area del poligono di quei vertici in
  *     quell'ordine quando il poligono è semplice;
@@ -35705,6 +35720,7 @@ static const char *gat_read(const char *text) {
  *            | espressione \in (\overleftrightarrow | \overline | \overrightarrow){P P}
  *            | espressione \in \operatorname{int}\angle P P P
  *            | \triangle P P P [ (\cong | \sim) \triangle P P P ]
+ *            | \operatorname{convex}(P P P ...)
  *            | \overline{P P} \cong \overline{P P}
  *     espressione: numeri, lettere, \pi, |P P|, \angle P P P,
  *            \operatorname{area}(P ...), \operatorname{perimeter}(P ...),
@@ -35758,6 +35774,10 @@ typedef enum {
     GN_ON_RAY,      /* a \in \overrightarrow{p[0] p[1]} */
     GN_IN_ANGLE,    /* a \in \operatorname{int}\angle p[0] p[1] p[2]: a = B + s(A - B) + t(C - B), s, t > 0 */
     GN_TRIANGLE,    /* \triangle p[0] p[1] p[2] */
+    GN_CONVEX,      /* \operatorname{convex}(p[0] ... p[count - 1]) */
+    GN_ORIENTED,    /* un caso di 682d, mai letto da un testo: le terne p[0..2]
+                       e p[3..5], se non allineate, sono percorse nello stesso
+                       verso (letter 0) o in versi opposti (letter 1) */
     GN_CONGRUENT,   /* \triangle p[0..2] \cong \triangle p[3..5] */
     GN_SIMILAR      /* \triangle p[0..2] \sim \triangle p[3..5] */
 } GeoKind;
@@ -35945,7 +35965,7 @@ static int geo_exponent(long long *value) {
  * (ABC) o (ABCD). */
 static GeoNode *geo_polygon(GeoKind kind) {
     GeoNode *n = geo_node(kind);
-    if (token.kind != T_OPEN) { syntax("( is missing after area or perimeter"); return n; }
+    if (token.kind != T_OPEN) { syntax("( is missing after area, perimeter or convex"); return n; }
     next_token();
     if (is_command("triangle")) next_token();
     while (geo_at_point() && n->count < GEO_PLIST) {
@@ -36028,7 +36048,7 @@ static GeoNode *geo_primary(void) {
             n->text = start_text;
             return geo_close(n);
         }
-        syntax("unknown \\operatorname in a geometry statement: area and perimeter are known");
+        syntax("unknown \\operatorname in a geometry statement: area, perimeter and convex are known, with at least three vertices");
         return geo_node(GN_NUMBER);
     }
     if (is_command("frac")) {
@@ -36210,6 +36230,15 @@ static void geo_atom(GeoNode **atoms, int *count) {
             n->count = 6;
             if (!geo_points(n->p + 3, 3)) return;
         }
+        atoms[(*count)++] = geo_close(n);
+        return;
+    }
+    if (is_command("operatorname") && !strncmp(cursor, "{convex}", 8)) {
+        const char *start = token.start;
+        cursor += 8;
+        next_token();
+        n = geo_polygon(GN_CONVEX);
+        n->text = start;
         atoms[(*count)++] = geo_close(n);
         return;
     }
@@ -234662,6 +234691,22 @@ static int gm_angle_value(const GeoNode *angle, Frac q, QpPoly *out) {
  * gm_atom() e li lascia al capitolo 94. */
 typedef enum { GM_POLYNOMIAL, GM_MEASURE, GM_UNREAD } GmAtomShape;
 
+/* 92. Le aree con segno di \operatorname{convex}(P_1 ... P_n): in out[] i
+ * prodotti (P_{i+1} - P_i) x (P_j - P_i), e in at[] i posti i e j. Ognuno è
+ * scritto una volta: la terna P_{i-1} P_i P_{i+1} è già quella del lato
+ * precedente. Ritorna quanti, al più room. */
+static int gm_convex(const GeoNode *n, QpPoly *out, int (*at)[2], int room) {
+    int count = 0;
+    for (int i = 0; i < n->count; i++)
+        for (int step = 2; step < (n->count > 3 ? n->count - 1 : 3) && count < room; step++) {
+            int j = (i + step) % n->count;
+            gm_cross4(n->p[i], n->p[(i + 1) % n->count], n->p[i], n->p[j], &out[count]);
+            at[count][0] = i;
+            at[count++][1] = j;
+        }
+    return count;
+}
+
 /* 92. Traduce l'atomo n in polinomi: le uguaglianze in eq[] (al più 3),
  * ritorna quante; i polinomi che non si annullano in ne[] (*ne_count), e i
  * polinomi positivi in pos[] (*pos_count, per < e \le: *strict dice se la
@@ -234731,6 +234776,9 @@ static int gm_atom(const GeoNode *n, QpPoly *eq, QpPoly *ne, int *ne_count, QpPo
     case GN_PERP:
         eq[0] = gm_dot4(n->p[0], n->p[1], n->p[2], n->p[3]);
         return gm->problem != before ? -2 : 1;
+    case GN_CONVEX:
+        if (dim != 2) { gm_problem("a convex polygon outside the plane"); return -2; }
+        return 0;   /* le sue aree con segno sono fatti: gm_build() */
     case GN_IN_ANGLE:
         /* Come vincolo l'interno di un angolo non è un'uguaglianza: non dà
          * generatori (ipotesi più deboli: ciò che si dimostra resta vero). */
@@ -234922,6 +234970,11 @@ static int gm_build(const GeoStatement *s, GmModel *m, int *measure, int *measur
         for (int i = 0; i < k; i++) gm_generator(eq[i], h, i);
         for (int i = 0; i < ne_count; i++) gm_fact(ne[i], h);
         if (strict == 1) gm_fact(pos[0], h);
+        if (n->kind == GN_CONVEX) {
+            QpPoly area[GM_FACTS];
+            int at[GM_FACTS][2], areas = gm_convex(n, area, at, GM_FACTS);
+            for (int i = 0; i < areas; i++) gm_fact(area[i], h);
+        }
     }
 
     /* Le lunghezze dei segmenti con gli estremi distinti sono positive, e
@@ -235334,12 +235387,31 @@ static int gm_sample_holds(const GmModel *m, const GmSample *x) {
     return 1;
 }
 
-/* Le disuguaglianze delle ipotesi (<, \le) nel campione: si accettano solo
- * con valori razionali, di cui il segno è esatto. */
+/* Le disuguaglianze delle ipotesi (<, \le, un poligono convesso) nel
+ * campione: si accettano solo con valori razionali, di cui il segno è
+ * esatto. */
 static int gm_strict_holds(const GmModel *m, const GmSample *x) {
     const GeoStatement *s = m->st;
     for (int h = 0; h < s->hypothesis_count; h++) {
         const GeoNode *n = s->hypothesis[h];
+        if (n->kind == GN_CONVEX) {
+            /* Le coordinate del campione sono razionali, quindi anche le
+             * aree: tutte dello stesso segno. */
+            int sign = 0;
+            for (int i = 0; i < n->count; i++)
+                for (int j = 0; j < n->count; j++) {
+                    int next = (i + 1) % n->count;
+                    if (j == i || j == next) continue;
+                    Frac c[3][2];
+                    const int p[3] = {n->p[i], n->p[next], n->p[j]};
+                    for (int k = 0; k < 6; k++) c[k / 2][k % 2] = qp_eval(m->point[p[k / 2]][k % 2], x->base);
+                    int t = frac_sign(frac_add(frac_mul(frac_add(c[1][0], frac_neg(c[0][0])), frac_add(c[2][1], frac_neg(c[0][1]))),
+                                               frac_neg(frac_mul(frac_add(c[1][1], frac_neg(c[0][1])), frac_add(c[2][0], frac_neg(c[0][0]))))));
+                    if (!t || (sign && t != sign)) return 0;
+                    sign = t;
+                }
+            continue;
+        }
         if (n->kind != GN_LT && n->kind != GN_LE) continue;
         QpPoly eq[3], ne[3], pos[1];
         int ne_count, strict;
@@ -235656,7 +235728,15 @@ static int gm_num_solve(GmModel *m, unsigned long long seed, int resume, const i
                 if (allowed[v] && (m->var[v].sign || m->var[v].kind == GV_COMPLEMENT) && !(w->x[v] > 0)) signs = 0;
             if (signs && (norm2 < norm || norm2 < 1e-28 * scale * scale)) break;
             t /= 2;
-            if (t < 1e-9) return 0;
+            if (t < 1e-9) break;
+        }
+        /* Fermo: con le cifre dei double il residuo non scende più, e se
+         * basta lo dice il controllo qui sotto. Why: con coordinate di
+         * decine i termini valgono migliaia, e il loro arrotondamento supera
+         * la soglia di sopra anche nella soluzione. */
+        if (t < 1e-9) {
+            for (int j = 0; j < rows; j++) w->x[w->pivot[j]] = keep[j];
+            break;
         }
     }
     rows = equations(m, w->x, r, data);
@@ -236310,7 +236390,7 @@ static void gm_cert_atom(const GeoNode *n) {
     static const char *const word[] = {[GN_EQ] = "eq", [GN_NE] = "ne", [GN_LT] = "lt", [GN_LE] = "le",
         [GN_PARALLEL] = "parallel", [GN_PERP] = "perp", [GN_ON_LINE] = "on-line", [GN_ON_SEGMENT] = "on-segment",
         [GN_ON_RAY] = "on-ray", [GN_TRIANGLE] = "triangle", [GN_CONGRUENT] = "congruent", [GN_SIMILAR] = "similar",
-        [GN_IN_ANGLE] = "in-angle"};
+        [GN_IN_ANGLE] = "in-angle", [GN_CONVEX] = "convex"};
     switch (n->kind) {
     case GN_EQ: case GN_NE: case GN_LT: case GN_LE:
         cert_add("(%s%s ", n->a->vector ? "p" : "", word[n->kind]);
@@ -236329,8 +236409,8 @@ static void gm_cert_atom(const GeoNode *n) {
         gm_cert_expr(n->a);
         cert_add(" p%d p%d p%d)", n->p[0], n->p[1], n->p[2]);
         return;
-    case GN_PARALLEL: case GN_PERP: case GN_TRIANGLE: case GN_CONGRUENT: case GN_SIMILAR: {
-        int count = n->kind == GN_TRIANGLE ? 3 : n->kind == GN_PARALLEL || n->kind == GN_PERP ? 4 : 6;
+    case GN_PARALLEL: case GN_PERP: case GN_TRIANGLE: case GN_CONGRUENT: case GN_SIMILAR: case GN_CONVEX: {
+        int count = n->kind == GN_TRIANGLE ? 3 : n->kind == GN_PARALLEL || n->kind == GN_PERP ? 4 : n->kind == GN_CONVEX ? n->count : 6;
         cert_add("(%s", word[n->kind]);
         for (int i = 0; i < count; i++) cert_add(" p%d", n->p[i]);
         cert_add(")");
@@ -236340,16 +236420,21 @@ static void gm_cert_atom(const GeoNode *n) {
     }
 }
 
-/* Scrive l'enunciato e la scelta dei punti (le righe che precedono le
- * dimostrazioni): la dimensione, le lettere, le ipotesi, le tesi, i punti
- * nell'ordine in cui si costruiscono. */
-static void gm_cert_statement(const GmModel *m, GeoNode *const *claim, int claims) {
-    const GeoStatement *s = m->st;
+/* Scrive l'enunciato: la dimensione, le lettere, le ipotesi, le tesi. Con
+ * i punti nell'ordine in cui si costruiscono (gm_cert_points()) sono le
+ * righe che precedono le dimostrazioni in coordinate; una deduzione (683)
+ * scrive i punti solo se ha un testimone. */
+static void gm_cert_header(const GeoStatement *s, GeoNode *const *claim, int claims) {
     cert_add("certificate geometry\ndimension %d\npoints %d\n", s->dimension, s->point_count);
     for (int j = 0; j < s->letter_count; j++) cert_add("letter %d %s\n", j, s->letter_positive[j] ? "positive" : "real");
     for (int h = 0; h < s->hypothesis_count; h++) { cert_add("hypothesis "); gm_cert_atom(s->hypothesis[h]); cert_add("\n"); }
     for (int c = 0; c < claims; c++) { cert_add("claim "); gm_cert_atom(claim[c]); cert_add("\n"); }
-    /* I punti in un ordine in cui ogni definizione usa punti già scritti. */
+}
+
+/* Scrive i punti in un ordine in cui ogni definizione usa punti già
+ * scritti. */
+static void gm_cert_points(const GmModel *m) {
+    const GeoStatement *s = m->st;
     int written[GEO_POINTS] = {0};
     for (int round = 0; round < s->point_count; round++)
         for (int p = 0; p < s->point_count; p++) {
@@ -236366,6 +236451,11 @@ static void gm_cert_statement(const GmModel *m, GeoNode *const *claim, int claim
             cert_add("point %d define %d\n", p, h);
             written[p] = 1;
         }
+}
+
+static void gm_cert_statement(const GmModel *m, GeoNode *const *claim, int claims) {
+    gm_cert_header(m->st, claim, claims);
+    gm_cert_points(m);
 }
 
 /* Scrive i fatti usati e i cofattori di una dimostrazione. */
@@ -236386,7 +236476,15 @@ static void gm_cert_proof(const GmModel *m, const GmProof *p) {
             for (int a = 0; a < m->st->point_count && !pair; a++)
                 for (int b = a + 1; b < m->st->point_count && !pair; b++)
                     if (m->distinct[a][b] && qp_equal(x, gm_square_distance(a, b))) { cert_add("distinct %d %d", a, b); pair = 1; }
-            if (!pair) cert_add("hypothesis %d", source);
+            if (!pair && source >= 0 && m->st->hypothesis[source]->kind == GN_CONVEX) {
+                /* L'area con segno di un poligono convesso: il lato i e il
+                 * vertice j. */
+                QpPoly area[GM_FACTS];
+                int at[GM_FACTS][2], areas = gm_convex(m->st->hypothesis[source], area, at, GM_FACTS), k = 0;
+                while (k < areas && !qp_equal(x, area[k])) k++;
+                if (k == areas) { certificate_broken = 1; return; }
+                cert_add("convex %d %d %d", source, at[k][0], at[k][1]);
+            } else if (!pair) cert_add("hypothesis %d", source);
         }
         cert_add("\n");
     }
@@ -237622,11 +237720,12 @@ static void gm_put_measures(const GmModel *m, const GmProvedRelation *relation, 
  * il legame p - cos(d) q = 0 dell'angolo angle della tabella gm_angle (p
  * il prodotto scalare, q il prodotto delle lunghezze dei lati); 'm': la
  * forma lineare form = 0 nelle misure. relation è l'indeterminata di cui
- * p è la relazione (92b), o -1; key la riga equation del certificato. */
+ * p è la relazione (92b), o -1; source l'ipotesi da cui viene, o -1; key la
+ * riga equation del certificato. */
 typedef struct {
     char kind;
     QpPoly p, q;
-    int angle, relation;
+    int angle, relation, source;
     GmLinear form;
     char key[64];
 } GmWitEquation;
@@ -237645,6 +237744,13 @@ static struct {
     QpPoly inequality[GM_WIT_CONDITIONS];
     int strict[GM_WIT_CONDITIONS];
 } gw;
+
+/* 96a. Le ipotesi implicate dalle altre: le condizioni del testimone non
+ * le nominano, e il certificato le dimostra (684d). Why: |AE| = 15, |EB| =
+ * 10, |AD| = 12 e |DC| = 8 con ED perpendicolare ad AC sono quattro
+ * equazioni di cui una segue dalle altre, e il teorema di Krawczyk vuole
+ * equazioni indipendenti. */
+static unsigned char gm_wit_implied[GEO_ATOMS];
 
 /* La ricerca di 96c in corso: il punto di partenza seed già provato (0:
  * nessuno), solved se Newton ci è arrivato, il campione numerico num
@@ -237675,6 +237781,7 @@ static GmWitEquation *gm_wit_equation(char kind, int relation) {
     memset(e, 0, sizeof *e);
     e->kind = kind;
     e->relation = relation;
+    e->source = -1;
     return e;
 }
 
@@ -237688,6 +237795,7 @@ static int gm_wit_conditions(GmModel *m) {
     gm_angle_count = 0;
     for (int h = 0; h < s->hypothesis_count && !m->problem; h++) {
         const GeoNode *n = s->hypothesis[h];
+        if (gm_wit_implied[h]) continue;
         int pairs[32][2], count = gm_needs(n, pairs, 0, 32);
         for (int i = 0; i < count; i++) gm_wit_inequality(gm_square_distance(pairs[i][0], pairs[i][1]), 1);
         if (m->is_definition[h]) continue;
@@ -237697,6 +237805,7 @@ static int gm_wit_conditions(GmModel *m) {
                 if (m->gen_source[g] == h) {
                     GmWitEquation *e = gm_wit_equation('p', -1);
                     e->p = m->gen[g];
+                    e->source = h;
                     snprintf(e->key, sizeof e->key, "hypothesis %d %d", h, m->gen_component[g]);
                 }
             continue;
@@ -237708,6 +237817,7 @@ static int gm_wit_conditions(GmModel *m) {
         if (k == -1) {
             GmWitEquation *e = gm_wit_equation('m', -1);
             if (!gm_measure_form(n, &e->form)) { gm_problem("a relation between angle measures the witness does not read"); return 0; }
+            e->source = h;
             snprintf(e->key, sizeof e->key, "measure %d", h);
             for (int j = 0; j < s->letter_count; j++)
                 if (!frac_is_zero(e->form.letter[j])) gw.need[gm_var(GV_LETTER, j, 0)] = 1;
@@ -237717,10 +237827,19 @@ static int gm_wit_conditions(GmModel *m) {
             if (!eq[i].count) continue;
             GmWitEquation *e = gm_wit_equation('p', -1);
             e->p = eq[i];
+            e->source = h;
             snprintf(e->key, sizeof e->key, "hypothesis %d %d", h, i);
         }
         for (int i = 0; i < ne_count; i++) gm_wit_inequality(ne[i], 2);
         if (strict >= 0) gm_wit_inequality(pos[0], strict);
+        if (n->kind == GN_CONVEX) {
+            /* Le aree con segno: la prima non è nulla, e il prodotto con le
+             * altre è positivo. */
+            QpPoly area[GM_WIT_CONDITIONS];
+            int at[GM_WIT_CONDITIONS][2], areas = gm_convex(n, area, at, GM_WIT_CONDITIONS);
+            gm_wit_inequality(area[0], 2);
+            for (int i = 1; i < areas; i++) gm_wit_inequality(qp_mul(area[0], area[i]), 1);
+        }
     }
     /* I legami degli angoli misurati. */
     for (int i = 0; i < gm_angle_count && !m->problem; i++) {
@@ -238048,6 +238167,2433 @@ static int gm_wit_candidate(GmModel *m, GmWitSearch *w, int attempt, char *figur
 }
 
 /* =============================================================================
+ * 680. GEOMETRIA: LA FIGURA DEDOTTA
+ * ============================================================================
+ *
+ * A che cosa serve. "AB e CD sono parallele, una trasversale fa con CD un
+ * angolo di 130 gradi: quanto valgono gli altri angoli?". "In un
+ * parallelogramma i lati opposti sono uguali". Un libro lo dimostra con
+ * pochi passi (angoli alterni interni, somma degli angoli di un triangolo,
+ * triangoli congruenti), e il modello in coordinate (92) lo vede male: la
+ * misura di un angolo non è un polinomio, e il lato della retta su cui sta
+ * un punto è un segno. Questi capitoli ragionano come il libro: dalle
+ * ipotesi deducono altri fatti sulla figura, con poche regole, finché la
+ * tesi è tra loro. È una ricerca di dimostrazioni (la metà "prova" della
+ * regola di architettura), e viene prima del modello in coordinate perché
+ * costa molto meno.
+ *
+ * Il metodo è la deduzione in avanti con una base di fatti (Chou, Gao,
+ * Zhang, "A deductive database approach to automated geometry theorem
+ * proving and discovering", 2000) unita all'eliminazione lineare sulle
+ * misure, come nel motore simbolico di AlphaGeometry (Trinh et al., 2024).
+ * Le differenze: gli angoli sono le misure in [0, 180] dell'enunciato e non
+ * angoli orientati modulo 180, quindi i segni delle orientazioni sono fatti
+ * espliciti, dimostrati anche loro e mai letti da un disegno; e ogni passo
+ * finisce in un certificato che checker.c rifà con il suo codice (capitolo
+ * 680 di checker.c).
+ *
+ * 680a. I FATTI. Sul piano, con [PQR] = (Q - P) x (R - P), il doppio
+ *      dell'area con segno del triangolo PQR:
+ *        - punti distinti: P \ne Q;
+ *        - semirette: da V, le semirette VA e VB sono la stessa, o opposte
+ *          (A - V = k (B - V), k > 0 o k < 0);
+ *        - direzioni: le rette PQ e RS sono parallele, o perpendicolari;
+ *        - orientazioni: [PQR] = k [STU] con k > 0 o k < 0; e di un'intera
+ *          classe legata così, che è nulla (i tre punti sono allineati) o
+ *          che non lo è. Il segno assoluto non serve mai: una figura e la
+ *          sua immagine allo specchio soddisfano le stesse ipotesi;
+ *        - equazioni lineari tra le misure degli angoli in gradi, le
+ *          lunghezze e le lettere reali, e forme lineari che non sono nulle
+ *          (|BC| \ne |AD|).
+ *      Le prime quattro relazioni sono di equivalenza con un segno (stessa
+ *      o opposta, parallela o perpendicolare, concorde o discorde), quindi
+ *      ognuna sta in una struttura unione-ricerca con parità; le equazioni
+ *      in un sistema a scala ridotto, in cui una forma è conseguenza delle
+ *      altre se e solo se si riduce a zero.
+ *
+ * 680b. GLI ANGOLI SI SCRIVONO IN UN MODO SOLO. La misura di \angle AVC
+ *      dipende solo dalle semirette VA e VC: per ogni vertice e per ogni
+ *      classe di semirette si sceglie un rappresentante, e se VA è opposta
+ *      al rappresentante la misura è 180 meno l'altra. Così la coppia
+ *      lineare e gli angoli opposti al vertice non sono regole: due angoli
+ *      opposti al vertice sono la stessa incognita.
+ *
+ * 680c. LA CHIUSURA. Dopo ogni passo si aggiungono da soli i fatti che non
+ *      chiedono scelte:
+ *        c1. [PQR] \ne 0: P, Q, R sono distinti a due a due;
+ *        c2. [PQR] = 0 con V, A, B i tre punti e VA, VB coppie distinte: VA
+ *            e VB hanno la stessa direzione; e viceversa. Se invece sono
+ *            perpendicolari, [PQR] \ne 0;
+ *        c3. VA e VB sulla stessa semiretta (o opposte): [VAX] = k [VBX]
+ *            per ogni X, k dello stesso segno; e viceversa, se V, A, B sono
+ *            allineati e per un X fuori dalla retta il segno è noto;
+ *        c4. VA e VB opposte: V sta tra A e B, quindi AV e AB sono la stessa
+ *            semiretta da A, BV e BA da B, e |AV| + |VB| = |AB|;
+ *        c5. PQ parallela a RS: [PQR] = [PQS] (le distanze di R e di S da
+ *            PQ sono uguali, dalla stessa parte), e [RSP] = [RSQ].
+ *      Una classe di orientazioni che risulta legata a sé stessa con il
+ *      segno meno è nulla: x = k x con k < 0 vuole x = 0.
+ *
+ * 680d. LE IPOTESI. Ogni atomo dà i fatti del suo significato (90); quelle
+ *      che non ne danno (un prodotto di lunghezze, un'area) si lasciano da
+ *      parte: ciò che si dimostra senza di loro resta vero.
+ *        - P sul segmento AB: [PAB] = 0, |AP| + |PB| = |AB|, e, quando si
+ *          sa P \ne A, AP e AB sono la stessa semiretta; lo stesso da B;
+ *          quando si sanno tutte e due, P sta strettamente in mezzo;
+ *        - P nell'interno dell'angolo AOC: [OAP] = t [OAC] e [OPC] =
+ *          s [OAC], con s, t > 0;
+ *        - x P + y Q + z R = 0 con x + y + z = 0 (un punto medio: M =
+ *          (A + B)/2): x (P - R) = -y (Q - R), quindi le semirette da R e
+ *          |x| |PR| = |y| |QR|, e lo stesso da P e da Q; se due dei tre
+ *          punti sono distinti lo sono tutti; con due soli punti, x P - x Q
+ *          = 0, è |PQ| = 0;
+ *        - \operatorname{convex}(P_1 ... P_n): tutti i [P_i P_{i+1} P_j]
+ *          non nulli e dello stesso segno.
+ */
+
+#define GE_TRIPLES (GEO_POINTS * (GEO_POINTS - 1) * (GEO_POINTS - 2) / 6)
+#define GE_COLUMNS 480         /* incognite del sistema lineare */
+#define GE_TERMS 28            /* termini di una forma */
+#define GE_DIFFERS 16          /* forme che non sono nulle */
+#define GE_STEPS 1200          /* passi di una deduzione */
+#define GE_WORK 60000000LL     /* unità di lavoro di una ricerca, con i suoi casi (682) */
+
+/* Una forma lineare: la somma di c[i] per l'incognita col[i], più k. broken
+ * se nomina un angolo o una lunghezza che non si sa definita, o se è troppo
+ * lunga: allora non dice nulla. */
+typedef struct {
+    int count, broken;
+    int col[GE_TERMS];
+    Frac c[GE_TERMS], k;
+} GeForm;
+
+/* Un'incognita del sistema: kind 'a' la misura in gradi dell'angolo a v c
+ * (a < c rappresentanti delle loro semirette), 'l' la lunghezza |a c|, 'x' la
+ * lettera reale a. alias: un angolo i cui lati hanno cambiato
+ * rappresentante, già legato al suo nome nuovo da un'equazione. */
+typedef struct {
+    char kind;
+    unsigned char a, v, c, alias;
+} GeColumn;
+
+/* I fatti dedotti fin qui sulla figura dell'enunciato st (680a). Le
+ * strutture unione-ricerca con parità: ray[v][a] è il padre di a tra le
+ * semirette uscenti da v, ray_flip se è opposta al padre; dir[] il padre
+ * della coppia a * GEO_POINTS + b (a < b), dir_turn se è perpendicolare al
+ * padre; side[] il padre della terna ordinata (ge_triple()), side_flip se
+ * ha il segno opposto, side_state (alla radice) 0 non si sa, 1 non nulla, 2
+ * nulla. Il sistema: pivot[c] è la riga che esprime l'incognita c nelle
+ * altre, o -1; row[r][j] il coefficiente dell'incognita j, row_k[r] il
+ * termine noto; nessuna riga nomina un'incognita che ha una riga.
+ * differ[]: le forme che non sono nulle. absurd: le ipotesi si
+ * contraddicono; full: è finito lo spazio, e i fatti nuovi si sono persi
+ * (quelli scritti restano veri). */
+static struct {
+    const GeoStatement *st;
+    int n;
+    unsigned char distinct[GEO_POINTS][GEO_POINTS];
+    unsigned char ray[GEO_POINTS][GEO_POINTS], ray_flip[GEO_POINTS][GEO_POINTS];
+    short dir[GEO_POINTS * GEO_POINTS];
+    unsigned char dir_turn[GEO_POINTS * GEO_POINTS];
+    short side[GE_TRIPLES];
+    unsigned char side_flip[GE_TRIPLES], side_state[GE_TRIPLES];
+    unsigned char summed[GEO_POINTS][GEO_POINTS][GEO_POINTS];   /* c4: |AV| + |VB| = |AB| già scritta */
+    unsigned char stated[GEO_ATOMS];                            /* 680d: la parte lineare già scritta */
+    int columns, rows;
+    GeColumn column[GE_COLUMNS];
+    int pivot[GE_COLUMNS];
+    Frac row[GE_COLUMNS][GE_COLUMNS], row_k[GE_COLUMNS];
+    int differs;
+    GeForm differ[GE_DIFFERS];
+    int changed, absurd, full;
+    long long work;
+} ge;
+
+/* -----------------------------------------------------------------------------
+ * 680a. Le relazioni con un segno
+ */
+
+/* Il rappresentante della semiretta v a, e in *flip se le è opposta. */
+static int ge_ray_root(int v, int a, int *flip) {
+    *flip = 0;
+    while (ge.ray[v][a] != a) { *flip ^= ge.ray_flip[v][a]; a = ge.ray[v][a]; }
+    return a;
+}
+
+/* 1 se da v le semirette per a e per b sono la stessa, -1 se sono opposte,
+ * 0 se non si sa. */
+static int ge_ray_relation(int v, int a, int b) {
+    int fa, fb;
+    if (!ge.distinct[v][a] || !ge.distinct[v][b] || ge_ray_root(v, a, &fa) != ge_ray_root(v, b, &fb)) return 0;
+    return fa ^ fb ? -1 : 1;
+}
+
+/* Il posto della coppia (a, b) tra le direzioni. */
+static int ge_pair(int a, int b) { return a < b ? a * GEO_POINTS + b : b * GEO_POINTS + a; }
+
+static int ge_dir_root(int p, int *turn) {
+    *turn = 0;
+    while (ge.dir[p] != p) { *turn ^= ge.dir_turn[p]; p = ge.dir[p]; }
+    return p;
+}
+
+/* 0 se le rette a b e c d sono parallele, 1 se sono perpendicolari, -1 se
+ * non si sa (o se una coppia non si sa distinta). */
+static int ge_turn(int a, int b, int c, int d) {
+    int t1, t2;
+    if (!ge.distinct[a][b] || !ge.distinct[c][d]) return -1;
+    if (ge_dir_root(ge_pair(a, b), &t1) != ge_dir_root(ge_pair(c, d), &t2)) return -1;
+    return t1 ^ t2;
+}
+
+/* Il posto della terna (a, b, c) tra le orientazioni, con *flip se [abc] è
+ * l'opposto di quella dei tre punti in ordine crescente (una permutazione
+ * dispari); -1 se due punti sono lo stesso, e allora [abc] = 0. */
+static int ge_triple(int a, int b, int c, int *flip) {
+    *flip = 0;
+    if (a == b || b == c || a == c) return -1;
+    if (a > b) { int t = a; a = b; b = t; *flip ^= 1; }
+    if (b > c) { int t = b; b = c; c = t; *flip ^= 1; }
+    if (a > b) { int t = a; a = b; b = t; *flip ^= 1; }
+    return c * (c - 1) * (c - 2) / 6 + b * (b - 1) / 2 + a;
+}
+
+/* La classe di [abc], con il segno rispetto alla radice in *flip e lo
+ * stato in *state; -1, con lo stato nullo, se due punti sono lo stesso. */
+static int ge_side_root(int a, int b, int c, int *flip, int *state) {
+    int t = ge_triple(a, b, c, flip);
+    if (t < 0) { *state = 2; return -1; }
+    while (ge.side[t] != t) { *flip ^= ge.side_flip[t]; t = ge.side[t]; }
+    *state = ge.side_state[t];
+    return t;
+}
+
+static int ge_side_state(int a, int b, int c) {
+    int flip, state;
+    ge_side_root(a, b, c, &flip, &state);
+    return state;
+}
+
+/* 1 se [abc] e [def] sono non nulle e dello stesso segno, -1 se di segno
+ * opposto, 0 se non si sa. */
+static int ge_side_relation(int a, int b, int c, int d, int e, int f) {
+    int f1, f2, s1, s2, r1 = ge_side_root(a, b, c, &f1, &s1), r2 = ge_side_root(d, e, f, &f2, &s2);
+    if (r1 != r2 || s1 != 1) return 0;
+    return f1 ^ f2 ? -1 : 1;
+}
+
+/* Scrive che i punti a e b sono distinti. */
+static void ge_set_distinct(int a, int b) {
+    if (a == b) { ge.absurd = 1; return; }
+    if (ge.distinct[a][b]) return;
+    ge.distinct[a][b] = ge.distinct[b][a] = 1;
+    ge.changed = 1;
+}
+
+/* Scrive lo stato (1 non nulla, 2 nulla) di [abc]. */
+static void ge_set_side(int a, int b, int c, int state) {
+    int flip, old, t = ge_side_root(a, b, c, &flip, &old);
+    if (old == state) return;
+    if (old) { ge.absurd = 1; return; }
+    ge.side_state[t] = (unsigned char)state;
+    ge.changed = 1;
+}
+
+/* Scrive [abc] = k [def], con k < 0 se flip, k > 0 altrimenti. */
+static void ge_scale(int a, int b, int c, int d, int e, int f, int flip) {
+    int f1, f2, s1, s2, r1 = ge_side_root(a, b, c, &f1, &s1), r2 = ge_side_root(d, e, f, &f2, &s2);
+    if (r1 < 0 || r2 < 0) {
+        if (r1 != r2) { if (r1 < 0) ge_set_side(d, e, f, 2); else ge_set_side(a, b, c, 2); }
+        return;
+    }
+    flip ^= f1 ^ f2;
+    if (r1 == r2) {
+        /* Legata a sé stessa con il segno meno: nulla. */
+        if (flip && s1 != 2) { if (s1) ge.absurd = 1; else { ge.side_state[r1] = 2; ge.changed = 1; } }
+        return;
+    }
+    if (s1 && s2 && s1 != s2) { ge.absurd = 1; return; }
+    ge.side[r2] = (short)r1;
+    ge.side_flip[r2] = (unsigned char)flip;
+    if (!s1) ge.side_state[r1] = (unsigned char)s2;
+    ge.changed = 1;
+}
+
+/* Scrive che le rette a b e c d sono parallele (turn 0) o perpendicolari
+ * (turn 1); le due coppie sono distinte. */
+static void ge_set_turn(int a, int b, int c, int d, int turn) {
+    int t1, t2, r1 = ge_dir_root(ge_pair(a, b), &t1), r2 = ge_dir_root(ge_pair(c, d), &t2);
+    turn ^= t1 ^ t2;
+    if (r1 == r2) { if (turn) ge.absurd = 1; return; }
+    ge.dir[r2] = (short)r1;
+    ge.dir_turn[r2] = (unsigned char)turn;
+    ge.changed = 1;
+}
+
+/* Scrive che da v le semirette per a e per b sono la stessa (flip 0) o
+ * opposte (flip 1), con le loro conseguenze immediate (c3); le coppie v a e
+ * v b sono distinte. */
+static void ge_set_ray(int v, int a, int b, int flip) {
+    int fa, fb, ra = ge_ray_root(v, a, &fa), rb = ge_ray_root(v, b, &fb);
+    if (a == b) { if (flip) ge.absurd = 1; return; }
+    if (ra == rb) { if (fa ^ fb ^ flip) ge.absurd = 1; return; }
+    ge.ray[v][rb] = (unsigned char)ra;
+    ge.ray_flip[v][rb] = (unsigned char)(fa ^ fb ^ flip);
+    ge.changed = 1;
+    ge_set_turn(v, a, v, b, 0);
+    for (int x = 0; x < ge.n; x++)
+        if (x != v && x != a && x != b) ge_scale(v, a, x, v, b, x, flip);
+}
+
+/* -----------------------------------------------------------------------------
+ * 680b. Le forme lineari
+ */
+
+/* L'incognita (kind, a, v, c), creata se manca; -1 se non c'è posto. */
+static int ge_column(char kind, int a, int v, int c) {
+    for (int i = 0; i < ge.columns; i++) {
+        const GeColumn *x = &ge.column[i];
+        if (x->kind == kind && x->a == a && x->v == v && x->c == c) return i;
+    }
+    if (ge.columns == GE_COLUMNS) { ge.full = 1; return -1; }
+    int i = ge.columns++;
+    ge.column[i] = (GeColumn){kind, (unsigned char)a, (unsigned char)v, (unsigned char)c, 0};
+    ge.pivot[i] = -1;
+    for (int r = 0; r < ge.rows; r++) ge.row[r][i] = frac_int(0);
+    return i;
+}
+
+static GeForm ge_form(void) { return (GeForm){.count = 0, .broken = 0, .k = frac_int(0)}; }
+
+/* Aggiunge c per l'incognita col a f. */
+static void ge_add_term(GeForm *f, int col, Frac c) {
+    if (col < 0) { f->broken = 1; return; }
+    for (int i = 0; i < f->count; i++)
+        if (f->col[i] == col) { f->c[i] = frac_add(f->c[i], c); return; }
+    if (f->count == GE_TERMS) { f->broken = 1; return; }
+    f->col[f->count] = col;
+    f->c[f->count++] = c;
+}
+
+/* Aggiunge a f c volte la misura in gradi di \angle a v c1, scritta con i
+ * rappresentanti delle semirette (680b). */
+static void ge_add_angle(GeForm *f, int a, int v, int c1, Frac c) {
+    if (a == v || c1 == v || !ge.distinct[v][a] || !ge.distinct[v][c1]) { f->broken = 1; return; }
+    int fa, fc, ra = ge_ray_root(v, a, &fa), rc = ge_ray_root(v, c1, &fc), flip = fa ^ fc;
+    if (flip) { f->k = frac_add(f->k, frac_mul(c, frac_int(180))); c = frac_neg(c); }
+    if (ra != rc) ge_add_term(f, ge_column('a', ra < rc ? ra : rc, v, ra < rc ? rc : ra), c);
+}
+
+static void ge_add_length(GeForm *f, int a, int b, Frac c) {
+    if (a != b) ge_add_term(f, ge_column('l', a < b ? a : b, 0, a < b ? b : a), c);
+}
+
+/* La forma con le incognite che hanno una riga sostituite: value[j] il
+ * coefficiente dell'incognita j, *k il termine noto. */
+static void ge_reduce(const GeForm *f, Frac *value, Frac *k) {
+    for (int j = 0; j < ge.columns; j++) value[j] = frac_int(0);
+    *k = f->k;
+    ge.work += ge.columns;
+    for (int i = 0; i < f->count; i++) {
+        int r = ge.pivot[f->col[i]];
+        Frac c = f->c[i];
+        if (frac_is_zero(c)) continue;
+        if (r < 0) { value[f->col[i]] = frac_add(value[f->col[i]], c); continue; }
+        ge.work += ge.columns;
+        for (int j = 0; j < ge.columns; j++)
+            if (!frac_is_zero(ge.row[r][j])) value[j] = frac_add(value[j], frac_mul(c, ge.row[r][j]));
+        *k = frac_add(*k, frac_mul(c, ge.row_k[r]));
+    }
+}
+
+/* Ritorna 1 se f è una costante, conseguenza delle equazioni: in *q il suo
+ * valore. */
+static int ge_constant(const GeForm *f, Frac *q) {
+    static Frac value[GE_COLUMNS];
+    if (f->broken) return 0;
+    ge_reduce(f, value, q);
+    for (int j = 0; j < ge.columns; j++) if (!frac_is_zero(value[j])) return 0;
+    return 1;
+}
+
+static int ge_known_zero(const GeForm *f) {
+    Frac q;
+    return ge_constant(f, &q) && frac_is_zero(q);
+}
+
+/* Ritorna 1 se f si sa diversa da zero: è una costante non nulla, o un
+ * multiplo di una delle forme differ[]. */
+static int ge_known_nonzero(const GeForm *f) {
+    static Frac value[GE_COLUMNS], other[GE_COLUMNS];
+    Frac k, h;
+    if (f->broken) return 0;
+    if (ge_constant(f, &k)) return !frac_is_zero(k);
+    ge_reduce(f, value, &k);
+    int first = 0;
+    while (frac_is_zero(value[first])) first++;
+    for (int i = 0; i < ge.differs; i++) {
+        ge_reduce(&ge.differ[i], other, &h);
+        if (frac_is_zero(other[first])) continue;
+        Frac q = frac_div(value[first], other[first]);
+        int same = frac_same(k, frac_mul(q, h));
+        for (int j = first; j < ge.columns && same; j++) same = frac_same(value[j], frac_mul(q, other[j]));
+        if (same) return 1;
+    }
+    return 0;
+}
+
+/* Aggiunge l'equazione f = 0. */
+static void ge_assert(const GeForm *f) {
+    static Frac value[GE_COLUMNS];
+    Frac k;
+    if (f->broken) return;
+    ge_reduce(f, value, &k);
+    int p = 0;
+    while (p < ge.columns && frac_is_zero(value[p])) p++;
+    if (p == ge.columns) { if (!frac_is_zero(k)) ge.absurd = 1; return; }
+    /* L'incognita p nelle altre. */
+    int r = ge.rows++;
+    Frac scale = frac_neg(frac_div(frac_int(1), value[p]));
+    for (int j = 0; j < ge.columns; j++) ge.row[r][j] = j == p || frac_is_zero(value[j]) ? frac_int(0) : frac_mul(value[j], scale);
+    ge.row_k[r] = frac_mul(k, scale);
+    for (int i = 0; i < r; i++) {
+        Frac c = ge.row[i][p];
+        if (frac_is_zero(c)) continue;
+        ge.work += ge.columns;
+        ge.row[i][p] = frac_int(0);
+        for (int j = 0; j < ge.columns; j++)
+            if (!frac_is_zero(ge.row[r][j])) ge.row[i][j] = frac_add(ge.row[i][j], frac_mul(c, ge.row[r][j]));
+        ge.row_k[i] = frac_add(ge.row_k[i], frac_mul(c, ge.row_k[r]));
+    }
+    ge.pivot[p] = r;
+    ge.changed = 1;
+}
+
+/* Aggiunge a f k volte l'espressione n. mode dice dove si è: 0 una misura
+ * (angoli, \pi, gradi), 1 dentro un ^{\circ} (numeri e lettere), 2 una
+ * quantità senza angoli (numeri, lettere, lunghezze). Una misura in radianti
+ * non è mai confrontata con una lunghezza. Ritorna 0 se n non è lineare. */
+static int ge_linear(const GeoNode *n, Frac k, int mode, GeForm *f) {
+    switch (n->kind) {
+    case GN_NUMBER:
+        if (!mode) return frac_is_zero(n->value);
+        f->k = frac_add(f->k, frac_mul(k, n->value));
+        return 1;
+    case GN_LETTER: if (!mode) return 0; ge_add_term(f, ge_column('x', n->letter, 0, 0), k); return 1;
+    case GN_PI: if (mode) return 0; f->k = frac_add(f->k, frac_mul(k, frac_int(180))); return 1;
+    case GN_ANGLE: if (mode) return 0; ge_add_angle(f, n->p[0], n->p[1], n->p[2], k); return 1;
+    case GN_DEGREES: return !mode && ge_linear(n->a, k, 1, f);
+    case GN_LENGTH: if (mode != 2) return 0; ge_add_length(f, n->p[0], n->p[1], k); return 1;
+    case GN_PERIMETER:
+        if (mode != 2) return 0;
+        for (int i = 0; i < n->count; i++) ge_add_length(f, n->p[i], n->p[(i + 1) % n->count], k);
+        return 1;
+    case GN_ADD: return ge_linear(n->a, k, mode, f) && ge_linear(n->b, k, mode, f);
+    case GN_SUB: return ge_linear(n->a, k, mode, f) && ge_linear(n->b, frac_neg(k), mode, f);
+    case GN_NEG: return ge_linear(n->a, frac_neg(k), mode, f);
+    case GN_MUL:
+        if (n->a->kind == GN_NUMBER) return ge_linear(n->b, frac_mul(k, n->a->value), mode, f);
+        if (n->b->kind == GN_NUMBER) return ge_linear(n->a, frac_mul(k, n->b->value), mode, f);
+        return 0;
+    case GN_DIV:
+        return n->b->kind == GN_NUMBER && !frac_is_zero(n->b->value) && ge_linear(n->a, frac_div(k, n->b->value), mode, f);
+    default: return 0;
+    }
+}
+
+/* La forma lato sinistro meno lato destro dell'uguaglianza n tra scalari;
+ * ritorna 0 se non è lineare. */
+static int ge_difference(const GeoNode *n, GeForm *f) {
+    *f = ge_form();
+    if (n->a->vector) return 0;
+    int mode = gm_has_angle(n->a) || gm_has_angle(n->b) ? 0 : 2;
+    return ge_linear(n->a, frac_int(1), mode, f) && ge_linear(n->b, frac_int(-1), mode, f);
+}
+
+/* Aggiunge a coef[] k volte il punto n, come combinazione di punti a
+ * coefficienti numerici; ritorna 0 se non lo è. */
+static int ge_combination(const GeoNode *n, Frac k, Frac *coef) {
+    switch (n->kind) {
+    case GN_POINT: coef[n->p[0]] = frac_add(coef[n->p[0]], k); return 1;
+    case GN_ADD: return ge_combination(n->a, k, coef) && ge_combination(n->b, k, coef);
+    case GN_SUB: return ge_combination(n->a, k, coef) && ge_combination(n->b, frac_neg(k), coef);
+    case GN_NEG: return ge_combination(n->a, frac_neg(k), coef);
+    case GN_MUL:
+        if (n->a->kind == GN_NUMBER) return ge_combination(n->b, frac_mul(k, n->a->value), coef);
+        if (n->b->kind == GN_NUMBER) return ge_combination(n->a, frac_mul(k, n->b->value), coef);
+        return 0;
+    case GN_DIV: return n->b->kind == GN_NUMBER && !frac_is_zero(n->b->value) && ge_combination(n->a, frac_div(k, n->b->value), coef);
+    default: return 0;
+    }
+}
+
+/* 680d. Se l'uguaglianza di punti n è c[0] P + c[1] Q + c[2] R = 0, o c[0]
+ * P + c[1] Q = 0, con coefficienti non nulli di somma zero, mette i punti in
+ * p[] e ritorna quanti sono; altrimenti 0. */
+static int ge_few_points(const GeoNode *n, int *p, Frac *c) {
+    Frac coef[GEO_POINTS], sum = frac_int(0);
+    int count = 0;
+    if (n->kind != GN_EQ || !n->a->vector) return 0;
+    for (int i = 0; i < GEO_POINTS; i++) coef[i] = frac_int(0);
+    if (!ge_combination(n->a, frac_int(1), coef) || !ge_combination(n->b, frac_int(-1), coef)) return 0;
+    for (int i = 0; i < ge.n; i++) {
+        if (frac_is_zero(coef[i])) continue;
+        if (count == 3) return 0;
+        p[count] = i;
+        c[count++] = coef[i];
+        sum = frac_add(sum, coef[i]);
+    }
+    return frac_is_zero(sum) ? count : 0;
+}
+
+/* La forma |c1| |a v| - |c2| |b v|. */
+static GeForm ge_length_ratio(int a, int b, int v, Frac c1, Frac c2) {
+    GeForm f = ge_form();
+    ge_add_length(&f, a, v, frac_sign(c1) < 0 ? frac_neg(c1) : c1);
+    ge_add_length(&f, b, v, frac_sign(c2) < 0 ? c2 : frac_neg(c2));
+    return f;
+}
+
+/* -----------------------------------------------------------------------------
+ * 680c, 680d. La chiusura
+ */
+
+/* I fatti dell'ipotesi h: chiamata a ogni giro della chiusura, perché
+ * un'appartenenza dice di più quando i suoi punti si sanno distinti. */
+static void ge_hypothesis(int h) {
+    const GeoNode *n = ge.st->hypothesis[h];
+    const int *p = n->p;
+    int first = !ge.stated[h];
+    ge.stated[h] = 1;
+    if (first) {
+        int pairs[32][2], count = gm_needs(n, pairs, 0, 32);
+        for (int i = 0; i < count; i++) ge_set_distinct(pairs[i][0], pairs[i][1]);
+        if (ge.absurd) return;
+    }
+    int point = n->a && n->a->kind == GN_POINT ? n->a->p[0] : -1;
+    switch (n->kind) {
+    case GN_EQ: {
+        int q[3];
+        Frac c[3];
+        GeForm f;
+        if (n->a->vector) {
+            int points = ge_few_points(n, q, c);
+            if (points == 2 && first) { f = ge_form(); ge_add_length(&f, q[0], q[1], frac_int(1)); ge_assert(&f); }
+            if (points != 3) return;
+            int any = ge.distinct[q[0]][q[1]] || ge.distinct[q[1]][q[2]] || ge.distinct[q[0]][q[2]];
+            for (int i = 0; i < 3; i++) {
+                int a = (i + 1) % 3, b = (i + 2) % 3;
+                if (any) { ge_set_distinct(q[a], q[b]); }
+                if (first) { f = ge_length_ratio(q[a], q[b], q[i], c[a], c[b]); ge_assert(&f); }
+            }
+            if (any) for (int i = 0; i < 3; i++) {
+                int a = (i + 1) % 3, b = (i + 2) % 3;
+                ge_set_ray(q[i], q[a], q[b], frac_sign(c[a]) == frac_sign(c[b]));
+            }
+            ge_set_side(q[0], q[1], q[2], 2);
+            return;
+        }
+        if (first && ge_difference(n, &f)) ge_assert(&f);
+        return;
+    }
+    case GN_NE:
+        if (first && n->a->kind == GN_POINT && n->b->kind == GN_POINT) ge_set_distinct(n->a->p[0], n->b->p[0]);
+        if (first && ge.differs < GE_DIFFERS && ge_difference(n, &ge.differ[ge.differs])) ge.differs++;
+        return;
+    case GN_PARALLEL: case GN_PERP: if (first) ge_set_turn(p[0], p[1], p[2], p[3], n->kind == GN_PERP); return;
+    case GN_ON_LINE: case GN_ON_RAY: case GN_ON_SEGMENT:
+        if (point < 0 || point == p[0] || point == p[1]) return;
+        ge_set_side(point, p[0], p[1], 2);
+        if (n->kind == GN_ON_LINE) return;
+        if (ge.distinct[point][p[0]]) ge_set_ray(p[0], point, p[1], 0);
+        if (n->kind == GN_ON_RAY) return;
+        if (ge.distinct[point][p[1]]) ge_set_ray(p[1], point, p[0], 0);
+        if (ge.distinct[point][p[0]] && ge.distinct[point][p[1]]) ge_set_ray(point, p[0], p[1], 1);
+        if (first) {
+            GeForm f = ge_form();
+            ge_add_length(&f, point, p[0], frac_int(1));
+            ge_add_length(&f, point, p[1], frac_int(1));
+            ge_add_length(&f, p[0], p[1], frac_int(-1));
+            ge_assert(&f);
+        }
+        return;
+    case GN_IN_ANGLE:
+        if (!first || point < 0) return;
+        ge_scale(p[1], p[0], point, p[1], p[0], p[2], 0);
+        ge_scale(p[1], point, p[2], p[1], p[0], p[2], 0);
+        return;
+    case GN_TRIANGLE: if (first) ge_set_side(p[0], p[1], p[2], 1); return;
+    case GN_ORIENTED:
+        /* Un caso di 682d: "se le due aree non sono nulle, hanno lo stesso
+         * segno" (letter 0), o "segno opposto" (letter 1). */
+        if (ge_side_state(p[0], p[1], p[2]) == 1 && ge_side_state(p[3], p[4], p[5]) == 1) ge_scale(p[0], p[1], p[2], p[3], p[4], p[5], n->letter);
+        return;
+    case GN_CONVEX:
+        for (int i = 0; first && i < n->count; i++)
+            for (int j = 0; j < n->count; j++) {
+                int next = (i + 1) % n->count;
+                if (j == i || j == next) continue;
+                ge_set_side(p[i], p[next], p[j], 1);
+                ge_scale(p[i], p[next], p[j], p[0], p[1], p[2], 0);
+            }
+        return;
+    case GN_CONGRUENT:
+        for (int i = 0; first && i < 3; i++) {
+            GeForm f = ge_form();
+            ge_add_length(&f, p[i], p[(i + 1) % 3], frac_int(1));
+            ge_add_length(&f, p[3 + i], p[3 + (i + 1) % 3], frac_int(-1));
+            ge_assert(&f);
+        }
+        return;
+    case GN_SIMILAR:
+        /* I lati proporzionali e non nulli: gli angoli sono uguali, per il
+         * teorema del coseno. */
+        for (int i = 0; first && i < 3; i++) {
+            GeForm f = ge_form();
+            ge_add_angle(&f, p[(i + 2) % 3], p[i], p[(i + 1) % 3], frac_int(1));
+            ge_add_angle(&f, p[3 + (i + 2) % 3], p[3 + i], p[3 + (i + 1) % 3], frac_int(-1));
+            ge_assert(&f);
+        }
+        return;
+    default: return;
+    }
+}
+
+/* c4. Da v le semirette per a e per b sono opposte. */
+static void ge_between(int a, int v, int b) {
+    if (ge.summed[v][a][b]) return;
+    ge.summed[v][a][b] = ge.summed[v][b][a] = 1;
+    ge_set_distinct(a, b);
+    ge_set_ray(a, v, b, 0);
+    ge_set_ray(b, v, a, 0);
+    GeForm f = ge_form();
+    ge_add_length(&f, a, v, frac_int(1));
+    ge_add_length(&f, v, b, frac_int(1));
+    ge_add_length(&f, a, b, frac_int(-1));
+    ge_assert(&f);
+}
+
+/* 680c. Aggiunge i fatti che seguono senza scelte, fino a che non ce ne
+ * sono di nuovi. Ritorna 1 se qualcosa è cambiato, anche prima della
+ * chiamata. Il giro finisce: ogni volta si fondono due classi, o si scrive
+ * uno stato, un'equazione o una coppia che mancava. */
+static int ge_closure(void) {
+    int any = ge.changed;
+    do {
+        ge.changed = 0;
+        for (int h = 0; h < ge.st->hypothesis_count; h++) if (!gm_wit_implied[h]) ge_hypothesis(h);
+        for (int a = 0; a < ge.n; a++)
+            for (int b = a + 1; b < ge.n; b++)
+                for (int c = b + 1; c < ge.n; c++) {
+                    /* c1, c2. */
+                    const int t[3] = {a, b, c};
+                    int state = ge_side_state(a, b, c);
+                    if (state == 1) { ge_set_distinct(a, b); ge_set_distinct(b, c); ge_set_distinct(a, c); }
+                    for (int k = 0; k < 3; k++) {
+                        int v = t[k], x = t[(k + 1) % 3], y = t[(k + 2) % 3];
+                        if (!ge.distinct[v][x] || !ge.distinct[v][y]) continue;
+                        if (state == 2) ge_set_turn(v, x, v, y, 0);
+                        else { int turn = ge_turn(v, x, v, y); if (turn >= 0) ge_set_side(a, b, c, turn ? 1 : 2); }
+                    }
+                }
+        for (int v = 0; v < ge.n; v++)
+            for (int a = 0; a < ge.n; a++)
+                for (int b = a + 1; b < ge.n; b++) {
+                    if (a == v || b == v || !ge.distinct[v][a] || !ge.distinct[v][b]) continue;
+                    int relation = ge_ray_relation(v, a, b);
+                    if (relation < 0) ge_between(a, v, b);
+                    if (relation || ge_turn(v, a, v, b)) continue;
+                    /* c3 al contrario: allineati, con un X fuori. */
+                    for (int x = 0; x < ge.n && !relation; x++) {
+                        if (x == v || x == a || x == b) continue;
+                        relation = ge_side_relation(v, a, x, v, b, x);
+                        if (relation) ge_set_ray(v, a, b, relation < 0);
+                    }
+                }
+        /* c5. */
+        for (int a = 0; a < ge.n; a++)
+            for (int b = a + 1; b < ge.n; b++)
+                for (int c = a + 1; c < ge.n; c++)
+                    for (int d = c + 1; d < ge.n; d++) {
+                        if (c == b || d == b || !ge.distinct[a][b] || !ge.distinct[c][d] || ge_turn(a, b, c, d)) continue;
+                        ge_scale(a, b, c, a, b, d, 0);
+                        ge_scale(c, d, a, c, d, b, 0);
+                    }
+        any |= ge.changed;
+    } while (ge.changed && !ge.absurd);
+    for (int i = 0; i < ge.differs; i++) ge.absurd |= ge_known_zero(&ge.differ[i]);
+    /* 680b. Gli angoli i cui lati hanno cambiato rappresentante. */
+    for (int i = 0; i < ge.columns; i++) {
+        GeColumn *x = &ge.column[i];
+        int fa, fc;
+        if (x->kind != 'a' || x->alias || (ge_ray_root(x->v, x->a, &fa) == x->a && ge_ray_root(x->v, x->c, &fc) == x->c)) continue;
+        GeForm f = ge_form();
+        int a = x->a, v = x->v, c = x->c;
+        x->alias = 1;
+        ge_add_angle(&f, a, v, c, frac_int(-1));
+        ge_add_term(&f, i, frac_int(1));
+        ge_assert(&f);
+    }
+    ge.changed = 0;
+    return any;
+}
+
+/* Comincia una deduzione: i fatti delle ipotesi di s, chiusi. */
+static void ge_begin(const GeoStatement *s) {
+    long long work = ge.work;
+    ge.st = s;
+    ge.n = s->point_count;
+    memset(ge.distinct, 0, sizeof ge.distinct);
+    memset(ge.ray_flip, 0, sizeof ge.ray_flip);
+    memset(ge.dir_turn, 0, sizeof ge.dir_turn);
+    memset(ge.side_flip, 0, sizeof ge.side_flip);
+    memset(ge.side_state, 0, sizeof ge.side_state);
+    memset(ge.summed, 0, sizeof ge.summed);
+    memset(ge.stated, 0, sizeof ge.stated);
+    for (int v = 0; v < GEO_POINTS; v++) for (int a = 0; a < GEO_POINTS; a++) ge.ray[v][a] = (unsigned char)a;
+    for (int p = 0; p < GEO_POINTS * GEO_POINTS; p++) ge.dir[p] = (short)p;
+    for (int t = 0; t < GE_TRIPLES; t++) ge.side[t] = (short)t;
+    ge.columns = ge.rows = ge.differs = ge.changed = ge.absurd = ge.full = 0;
+    ge.work = work;
+    ge_closure();
+}
+
+/* =============================================================================
+ * 681. GEOMETRIA: LE REGOLE DELLA DEDUZIONE
+ * ============================================================================
+ *
+ * Un passo è una regola con i suoi punti: ge_apply() controlla le premesse
+ * tra i fatti del capitolo 680 e aggiunge la conclusione. La ricerca (682) e
+ * la riscrittura della dimostrazione usano la stessa funzione; checker.c ha
+ * la sua. Ogni regola è un teorema del piano, con le sue condizioni: qui
+ * sotto m(ABC) è la misura di \angle ABC in gradi, e un angolo si nomina
+ * solo quando i suoi lati si sanno non nulli.
+ *
+ *   distinct A B    |AB| è uguale a una somma positiva: A \ne B. La somma ha
+ *                   coefficienti non negativi, solo lunghezze, e un termine
+ *                   positivo (una costante, o q |CD| con q > 0 e C \ne D).
+ *   zero A B        |AB| è una costante negativa, o nulla con A \ne B: le
+ *                   ipotesi si contraddicono.
+ *   value A B C     m(ABC) è una costante q: se 0 < q < 180 i tre punti non
+ *                   sono allineati; se q = 0 o 180 le semirette da B sono la
+ *                   stessa o opposte; se q = 90 i lati sono perpendicolari.
+ *   right A B C     BA perpendicolare a BC: m(ABC) = 90.
+ *   measure A B C D E F   m(ABC) e m(DEF) sono uguali o supplementari, e A,
+ *                   B, C non sono allineati: nemmeno D, E, F, perché la
+ *                   misura sta tra 0 e 180 esclusi.
+ *   four A B C D    [BCD] = [ABC] + [ACD] + [ADB] (l'area di un triangolo
+ *                   divisa da un punto): se i tre addendi hanno lo stesso
+ *                   segno, qualcuno nullo ma non tutti, la somma ha quel
+ *                   segno.
+ *   five O A B C D  [OAB][OCD] - [OAC][OBD] + [OAD][OBC] = 0 (l'identità di
+ *                   Plücker). Se due dei tre addendi hanno lo stesso segno
+ *                   il terzo ha l'altro. Si conclude sull'ultimo addendo,
+ *                   nell'ordine dato: scambiando i nomi si hanno gli altri.
+ *   add O A B C     Dallo stesso vertice, [OAB] e [OBC] dello stesso segno:
+ *                   ruotando da OA a OB e poi a OC si gira sempre dalla
+ *                   stessa parte, di m(AOB) + m(BOC) < 360. Se anche [OAC]
+ *                   ha quel segno la somma è m(AOC); se ha il segno opposto
+ *                   è 360 - m(AOC); se è nulla è 180, e OA e OC sono opposte
+ *                   (i due angoli stanno strettamente tra 0 e 180, quindi la
+ *                   somma non è né 0 né 360).
+ *   triangle A B C  Tre punti distinti: m(BAC) + m(ABC) + m(BCA) = 180. Vale
+ *                   anche se sono allineati (0 + 0 + 180).
+ *   sides A B C D E F   BA e ED sono parallele, e BC e EF anche; oppure
+ *                   perpendicolari, tutte e due le coppie. A, B, C non sono
+ *                   allineati. Allora m(ABC) = m(DEF) se [ABC] e [DEF] hanno
+ *                   lo stesso segno, m(ABC) + m(DEF) = 180 se l'hanno
+ *                   opposto. Infatti ED = x R BA e EF = y R BC, con R
+ *                   l'identità o la rotazione di 90 gradi: [DEF] = x y [ABC], e
+ *                   il coseno è quello di ABC, per il segno di x y. Con B, E
+ *                   su una trasversale sono gli angoli alterni e coniugati.
+ *   lines A B C D E F   Il viceversa: BA e ED sono parallele (p = 0) o
+ *                   perpendicolari (p = 1), s è il segno di [ABC] [DEF], e
+ *                   m(DEF) - s m(ABC) = 90 q con q intero. Allora BC e EF
+ *                   sono parallele se p + q è pari, perpendicolari se è
+ *                   dispari. Infatti, modulo 180, la direzione di BC è quella
+ *                   di BA più e m(ABC), con e il segno di [ABC] nel verso
+ *                   giusto, e quella di EF è quella di ED più e s m(DEF).
+ *   isosceles A B C |AB| = |AC|, tre punti distinti: m(ABC) = m(ACB). Anche
+ *                   se sono allineati: allora A è il punto medio, e i due
+ *                   angoli sono nulli.
+ *   sides-equal A B C   m(ABC) = m(ACB), A, B, C non allineati: |AB| = |AC|.
+ *   sss, sas, aas, hl  A B C D E F k   Due triangoli, k > 0 numerico, i lati
+ *                   del primo k volte quelli del secondo (k = 1: congruenti):
+ *                     sss: i tre lati, e A, B, C distinti;
+ *                     sas: BA, BC e l'angolo in B;
+ *                     aas: gli angoli in A e in B, un lato qualsiasi, e A,
+ *                          B, C non allineati;
+ *                     hl:  gli angoli in C retti, AB e AC.
+ *                   Si conclude che i tre lati stanno nel rapporto k, che
+ *                   gli angoli corrispondenti sono uguali (se i punti sono
+ *                   distinti), e che i triangoli sono tutti e due degeneri o
+ *                   nessuno dei due.
+ *   median A B C D M N   Il trapezio: AB e DC sono parallele, B e C dalla
+ *                   stessa parte di AD, M tra A e D con |AM| = t |AD|, N tra
+ *                   B e C con |BN| = t |BC|, 0 < t < 1 numerico. Allora MN è
+ *                   parallela ad AB e |MN| = (1 - t) |AB| + t |DC|: come
+ *                   vettori N - M = (1 - t)(B - A) + t (C - D), e i due
+ *                   addendi hanno lo stesso verso.
+ *   transversal A B C D M N   AB, MN e DC parallele, M tra A e D con |AM| =
+ *                   t |AD|, N allineato con B e C, e A, B, C, D non tutti su
+ *                   una retta parallela ad AB (A, B, D non allineati):
+ *                   allora N sta tra B e C e |BN| = t |BC|. Infatti la
+ *                   distanza dalla retta AB, con segno, è una funzione affine:
+ *                   vale 0 in A e B, d in D e C, t d in M e in N.
+ *   legs A B C D    AD e BC parallele, B fuori dalla retta AD, |AB| = |CD| e
+ *                   |AD| \ne |BC| (un trapezio isoscele): m(DAB) = m(ADC).
+ *                   Con A = (0, 0), D = (d, 0), B = (b, h), C = (c, h), h \ne
+ *                   0, i lati uguali dicono b^2 = (c - d)^2. Se b = c - d,
+ *                   c - b = d e |BC| = |AD|, escluso; resta b = d - c, e i
+ *                   due angoli hanno lo stesso coseno.
+ *   bases A B C D   AD e BC parallele, B fuori dalla retta AD, m(DAB) uguale
+ *                   a m(ADC) o a 180 - m(ADC): |AB| = |CD|, perché |AB| sin
+ *                   m(DAB) = |h| = |CD| sin m(ADC).
+ *   hypotenuse A B C M   m(ACB) = 90 e M il punto medio di AB: |CM| = |AM|.
+ *                   Infatti |CM|^2 = (|AC|^2 + |BC|^2) / 2 - |AB|^2 / 4 (il
+ *                   teorema della mediana), e |AC|^2 + |BC|^2 = |AB|^2.
+ */
+
+typedef enum {
+    GE_DISTINCT, GE_ZERO, GE_VALUE, GE_RIGHT, GE_MEASURE, GE_FOUR, GE_FIVE, GE_ADD, GE_TRIANGLE, GE_SIDES, GE_LINES, GE_ISOSCELES, GE_SIDES_EQUAL,
+    GE_LEGS, GE_BASES, GE_HYPOTENUSE, GE_SSS, GE_SAS, GE_AAS, GE_HL, GE_MEDIAN, GE_TRANSVERSAL, GE_RULES,
+    GE_SPLIT, GE_ORIENT, GE_END /* 682d: i casi di una dimostrazione */
+} GeRule;
+
+/* Le regole: la parola del certificato e quanti punti chiede.
+ * Warning: checker.c ha la sua tabella, nello stesso ordine e con le stesse
+ * parole (680 di checker.c). */
+static const struct { const char *word; int points; } ge_rule[GE_RULES] = {
+    {"distinct", 2}, {"zero", 2}, {"value", 3}, {"right", 3}, {"measure", 6}, {"four", 4}, {"five", 5}, {"add", 4}, {"triangle", 3}, {"sides", 6},
+    {"lines", 6}, {"isosceles", 3}, {"sides-equal", 3}, {"legs", 4}, {"bases", 4}, {"hypotenuse", 4}, {"sss", 6}, {"sas", 6}, {"aas", 6}, {"hl", 6}, {"median", 6}, {"transversal", 6}};
+
+/* Un passo: la regola, i suoi punti nell'ordine della tabella qui sopra, e
+ * il rapporto k (sss ... hl) o t (median, transversal). */
+typedef struct {
+    GeRule rule;
+    int p[6];
+    Frac k;
+} GeStep;
+
+static int ge_all_distinct(int a, int b, int c) { return ge.distinct[a][b] && ge.distinct[b][c] && ge.distinct[a][c]; }
+
+/* m(abc) - m(def), o m(abc) + m(def) - 180 con opposite. */
+static GeForm ge_angles_form(int a, int b, int c, int d, int e, int f, int opposite) {
+    GeForm r = ge_form();
+    ge_add_angle(&r, a, b, c, frac_int(1));
+    ge_add_angle(&r, d, e, f, frac_int(opposite ? 1 : -1));
+    if (opposite) r.k = frac_add(r.k, frac_int(-180));
+    return r;
+}
+
+static int ge_angles_equal(int a, int b, int c, int d, int e, int f) {
+    GeForm r = ge_angles_form(a, b, c, d, e, f, 0);
+    return ge_known_zero(&r);
+}
+
+/* La misura di \angle a v c, se è una costante. */
+static int ge_angle_value(int a, int v, int c, Frac *q) {
+    GeForm f = ge_form();
+    ge_add_angle(&f, a, v, c, frac_int(1));
+    return ge_constant(&f, q);
+}
+
+/* La forma |a b| - k |c d|. */
+static GeForm ge_scaled_form(int a, int b, int c, int d, Frac k) {
+    GeForm f = ge_form();
+    ge_add_length(&f, a, b, frac_int(1));
+    ge_add_length(&f, c, d, frac_neg(k));
+    return f;
+}
+
+static int ge_scaled(int a, int b, int c, int d, Frac k) {
+    GeForm f = ge_scaled_form(a, b, c, d, k);
+    return ge_known_zero(&f);
+}
+
+/* Ritorna 1 se f è positiva: ridotta, ha coefficienti non negativi, solo di
+ * lunghezze, e un termine noto positivo, oppure f - q |CD| è ancora fatta
+ * così per una coppia distinta C, D e un q > 0. Why anche il secondo modo:
+ * con |AE| = |EB| la forma ridotta può nominare |EB|, di cui non si sa
+ * nulla, e la coppia distinta è A, E. */
+static int ge_positive(const GeForm *f) {
+    static Frac value[GE_COLUMNS], other[GE_COLUMNS];
+    Frac k, h;
+    if (f->broken) return 0;
+    ge_reduce(f, value, &k);
+    if (frac_sign(k) < 0) return 0;
+    for (int j = 0; j < ge.columns; j++)
+        if (frac_sign(value[j]) < 0 || (ge.column[j].kind != 'l' && !frac_is_zero(value[j]))) return 0;
+    if (frac_sign(k) > 0) return 1;
+    for (int l = 0; l < ge.columns; l++) {
+        if (ge.column[l].kind != 'l' || !ge.distinct[ge.column[l].a][ge.column[l].c]) continue;
+        GeForm g = ge_form();
+        ge_add_term(&g, l, frac_int(1));
+        ge_reduce(&g, other, &h);
+        /* q è il minimo dei rapporti dei coefficienti: k = 0, quindi il
+         * termine noto di |CD| non può essere positivo. */
+        int j = 0, found = frac_sign(h) <= 0;
+        Frac q = frac_int(0);
+        for (int i = 0; i < ge.columns; i++) found &= ge.column[i].kind == 'l' || frac_is_zero(other[i]);
+        while (j < ge.columns && frac_sign(other[j]) <= 0) j++;
+        for (q = j < ge.columns ? frac_div(value[j], other[j]) : q; j < ge.columns; j++)
+            if (frac_sign(other[j]) > 0 && frac_cmp(frac_div(value[j], other[j]), q) < 0) q = frac_div(value[j], other[j]);
+        if (found && frac_sign(q) > 0) return 1;
+    }
+    return 0;
+}
+
+/* Un prodotto di due orientazioni, per la regola five: le radici delle due
+ * classi in ordine (-1, -1 se sono la stessa, e allora il segno è noto), il
+ * segno, e lo stato: 0 non si sa, 1 non nullo, 2 nullo. */
+typedef struct { int r1, r2, flip, state; } GeProduct;
+
+static GeProduct ge_product(int o, int a, int b, int c, int d, int minus) {
+    int f1, f2, s1, s2;
+    GeProduct p = {.r1 = ge_side_root(o, a, b, &f1, &s1), .r2 = ge_side_root(o, c, d, &f2, &s2)};
+    p.flip = f1 ^ f2 ^ minus;
+    p.state = s1 == 2 || s2 == 2 ? 2 : s1 && s2;
+    if (p.r1 > p.r2) { int t = p.r1; p.r1 = p.r2; p.r2 = t; }
+    if (p.r1 == p.r2) p.r1 = p.r2 = -1;
+    return p;
+}
+
+/* La regola five: x + y + z = 0 con x = [OAB][OCD], y = -[OAC][OBD], z =
+ * [OAD][OBC]; da x e y si conclude su z. */
+static int ge_five(int o, int a, int b, int c, int d) {
+    GeProduct x = ge_product(o, a, b, c, d, 0), y = ge_product(o, a, c, b, d, 1);
+    if (!x.state || !y.state || (x.state == 2 && y.state == 2)) return 0;
+    if (x.state == 2) x = y;
+    else if (y.state != 2 && (x.r1 != y.r1 || x.r2 != y.r2 || x.flip != y.flip)) return 0;
+    /* z ha il segno opposto a x, non nullo: i suoi due fattori anche. */
+    int f1, f2, s1, s2, r1 = ge_side_root(o, a, d, &f1, &s1), r2 = ge_side_root(o, b, c, &f2, &s2);
+    if (r1 < 0 || r2 < 0) { ge.absurd = 1; return 1; }
+    ge_set_side(o, a, d, 1);
+    ge_set_side(o, b, c, 1);
+    int flip = f1 ^ f2 ^ x.flip ^ 1;
+    /* [OAD] [OBC] = segno noto per r1' r2': se una classe si elide resta una
+     * relazione tra due classi. */
+    if (x.r1 < 0) { if (r1 != r2) { ge.side[r2] = (short)r1; ge.side_flip[r2] = (unsigned char)flip; ge.changed = 1; } else if (flip) ge.absurd = 1; return 1; }
+    int other1, other2;
+    if (r1 == r2) { other1 = x.r1; other2 = x.r2; }
+    else if (r1 == x.r1 || r1 == x.r2) { other1 = r2; other2 = r1 == x.r1 ? x.r2 : x.r1; }
+    else if (r2 == x.r1 || r2 == x.r2) { other1 = r1; other2 = r2 == x.r1 ? x.r2 : x.r1; }
+    else return 1;
+    if (other1 != other2) { ge.side[other2] = (short)other1; ge.side_flip[other2] = (unsigned char)flip; ge.changed = 1; }
+    else if (flip) ge.absurd = 1;
+    return 1;
+}
+
+/* La conclusione di sss ... hl: i lati nel rapporto k, gli angoli uguali,
+ * degeneri tutti e due o nessuno. */
+static void ge_similar_triangles(const int *p, Frac k) {
+    for (int i = 0; i < 3; i++) {
+        int a = p[i], b = p[(i + 1) % 3], d = p[3 + i], e = p[3 + (i + 1) % 3];
+        GeForm f = ge_scaled_form(a, b, d, e, k);
+        ge_assert(&f);
+        if (ge.distinct[a][b]) ge_set_distinct(d, e);
+        if (ge.distinct[d][e]) ge_set_distinct(a, b);
+    }
+    int s1 = ge_side_state(p[0], p[1], p[2]), s2 = ge_side_state(p[3], p[4], p[5]);
+    if (s1 && !s2) ge_set_side(p[3], p[4], p[5], s1);
+    if (s2 && !s1) ge_set_side(p[0], p[1], p[2], s2);
+    if (!ge_all_distinct(p[0], p[1], p[2])) return;
+    for (int i = 0; i < 3; i++) {
+        GeForm f = ge_angles_form(p[(i + 2) % 3], p[i], p[(i + 1) % 3], p[3 + (i + 2) % 3], p[3 + i], p[3 + (i + 1) % 3], 0);
+        ge_assert(&f);
+    }
+}
+
+static int ge_is_right(int a, int v, int c) {
+    Frac q;
+    return ge_turn(v, a, v, c) == 1 || (ge_angle_value(a, v, c, &q) && frac_same(q, frac_int(90)));
+}
+
+/* Il parametro t dei due trapezi: M tra A e D, |AM| = t |AD|, 0 < t < 1. */
+static int ge_divides(int a, int m, int d, Frac t) {
+    return frac_sign(t) > 0 && frac_cmp(t, frac_int(1)) < 0 && ge_ray_relation(m, a, d) < 0 && ge_scaled(a, m, a, d, t);
+}
+
+/* 681. Applica il passo s: ritorna 0 se una premessa non è tra i fatti,
+ * altrimenti aggiunge la conclusione (la chiusura è di chi chiama) e
+ * ritorna 1. */
+static int ge_apply(const GeStep *s) {
+    const int *p = s->p;
+    int a = p[0], b = p[1], c = p[2], d = p[3], e = p[4], g = p[5];
+    GeForm f = ge_form();
+    Frac q;
+    switch (s->rule) {
+    case GE_DISTINCT:
+        ge_add_length(&f, a, b, frac_int(1));
+        if (a == b || !ge_positive(&f)) return 0;
+        ge_set_distinct(a, b);
+        return 1;
+    case GE_ZERO:
+        ge_add_length(&f, a, b, frac_int(1));
+        if (a == b || !ge_constant(&f, &q) || frac_sign(q) > 0 || (frac_is_zero(q) && !ge.distinct[a][b])) return 0;
+        ge.absurd = 1;
+        return 1;
+    case GE_VALUE:
+        if (a == c || !ge_angle_value(a, b, c, &q)) return 0;
+        if (frac_sign(q) < 0 || frac_cmp(q, frac_int(180)) > 0) { ge.absurd = 1; return 1; }
+        if (frac_is_zero(q)) ge_set_ray(b, a, c, 0);
+        else if (frac_same(q, frac_int(180))) ge_set_ray(b, a, c, 1);
+        else ge_set_side(a, b, c, 1);
+        if (frac_same(q, frac_int(90))) ge_set_turn(b, a, b, c, 1);
+        return 1;
+    case GE_RIGHT:
+        if (a == c || ge_turn(b, a, b, c) != 1) return 0;
+        ge_add_angle(&f, a, b, c, frac_int(1));
+        f.k = frac_add(f.k, frac_int(-90));
+        ge_assert(&f);
+        return 1;
+    case GE_MEASURE: {
+        GeForm h = ge_angles_form(a, b, c, d, e, g, 1);
+        if (ge_side_state(a, b, c) != 1 || d == g || (!ge_angles_equal(a, b, c, d, e, g) && !ge_known_zero(&h))) return 0;
+        ge_set_side(d, e, g, 1);
+        return 1;
+    }
+    case GE_FOUR: {
+        const int t[3][3] = {{a, b, c}, {a, c, d}, {a, d, b}};
+        int first = -1;
+        for (int i = 0; i < 3; i++) {
+            int state = ge_side_state(t[i][0], t[i][1], t[i][2]);
+            if (state == 2) continue;
+            if (!state) return 0;
+            if (first < 0) first = i;
+            else if (ge_side_relation(t[i][0], t[i][1], t[i][2], t[first][0], t[first][1], t[first][2]) != 1) return 0;
+        }
+        if (first < 0 || b == c || c == d || b == d) return 0;
+        ge_set_side(b, c, d, 1);
+        ge_scale(b, c, d, t[first][0], t[first][1], t[first][2], 0);
+        return 1;
+    }
+    case GE_FIVE: return ge_five(a, b, c, d, e);
+    case GE_ADD: {
+        /* a è il vertice. */
+        if (ge_side_relation(a, b, c, a, c, d) != 1 || b == d) return 0;
+        int state = ge_side_state(a, b, d);
+        ge_add_angle(&f, b, a, c, frac_int(1));
+        ge_add_angle(&f, c, a, d, frac_int(1));
+        if (state == 2) {
+            ge_set_ray(a, b, d, 1);
+            f.k = frac_add(f.k, frac_int(-180));
+        } else {
+            int relation = ge_side_relation(a, b, d, a, b, c);
+            if (!relation) return 0;
+            ge_add_angle(&f, b, a, d, frac_int(relation > 0 ? -1 : 1));
+            if (relation < 0) f.k = frac_add(f.k, frac_int(-360));
+        }
+        ge_assert(&f);
+        return 1;
+    }
+    case GE_TRIANGLE:
+        if (!ge_all_distinct(a, b, c)) return 0;
+        ge_add_angle(&f, b, a, c, frac_int(1));
+        ge_add_angle(&f, a, b, c, frac_int(1));
+        ge_add_angle(&f, a, c, b, frac_int(1));
+        f.k = frac_add(f.k, frac_int(-180));
+        ge_assert(&f);
+        return 1;
+    case GE_SIDES: {
+        int turn = ge_turn(b, a, e, d), relation = ge_side_relation(a, b, c, d, e, g);
+        if (turn < 0 || ge_turn(b, c, e, g) != turn || !relation) return 0;
+        f = ge_angles_form(a, b, c, d, e, g, relation < 0);
+        ge_assert(&f);
+        return 1;
+    }
+    case GE_LINES: {
+        int turn = ge_turn(b, a, e, d), relation = ge_side_relation(a, b, c, d, e, g);
+        if (turn < 0 || !relation) return 0;
+        ge_add_angle(&f, d, e, g, frac_int(1));
+        ge_add_angle(&f, a, b, c, frac_int(-relation));
+        if (!ge_constant(&f, &q)) return 0;
+        q = frac_div(q, frac_int(90));
+        if (!frac_is_int(q) || frac_is_big(q)) return 0;
+        ge_set_turn(b, c, e, g, (turn + (int)(frac_num(q) % 2 != 0)) % 2);
+        return 1;
+    }
+    case GE_ISOSCELES:
+        if (!ge_all_distinct(a, b, c) || !ge_scaled(a, b, a, c, frac_int(1))) return 0;
+        f = ge_angles_form(a, b, c, a, c, b, 0);
+        ge_assert(&f);
+        return 1;
+    case GE_SIDES_EQUAL:
+        if (ge_side_state(a, b, c) != 1 || !ge_angles_equal(a, b, c, a, c, b)) return 0;
+        f = ge_scaled_form(a, b, a, c, frac_int(1));
+        ge_assert(&f);
+        return 1;
+    case GE_SSS: case GE_SAS: case GE_AAS: case GE_HL: {
+        const Frac k = s->k;
+        if (frac_sign(k) <= 0 || a == b || b == c || a == c || d == e || e == g || d == g) return 0;
+        if (s->rule == GE_SSS && !(ge_all_distinct(a, b, c) && ge_scaled(a, b, d, e, k) && ge_scaled(b, c, e, g, k) && ge_scaled(c, a, g, d, k))) return 0;
+        if (s->rule == GE_SAS && !(ge_scaled(b, a, e, d, k) && ge_scaled(b, c, e, g, k) && ge_angles_equal(a, b, c, d, e, g))) return 0;
+        if (s->rule == GE_AAS && !(ge_side_state(a, b, c) == 1 && ge_angles_equal(b, a, c, e, d, g) && ge_angles_equal(a, b, c, d, e, g) &&
+                                   (ge_scaled(a, b, d, e, k) || ge_scaled(b, c, e, g, k) || ge_scaled(c, a, g, d, k)))) return 0;
+        if (s->rule == GE_HL && !(ge_is_right(a, c, b) && ge_is_right(d, g, e) && ge_scaled(a, b, d, e, k) && ge_scaled(a, c, d, g, k))) return 0;
+        ge_similar_triangles(p, k);
+        return 1;
+    }
+    case GE_LEGS: case GE_BASES: {
+        if (ge_turn(a, d, b, c) || ge_side_state(a, d, b) != 1) return 0;
+        GeForm angles = ge_angles_form(d, a, b, a, d, c, 0), opposite = ge_angles_form(d, a, b, a, d, c, 1);
+        if (s->rule == GE_BASES) {
+            if (!ge_known_zero(&angles) && !ge_known_zero(&opposite)) return 0;
+            f = ge_scaled_form(a, b, d, c, frac_int(1));
+            ge_assert(&f);
+            return 1;
+        }
+        f = ge_scaled_form(a, d, b, c, frac_int(1));
+        if (!ge_scaled(a, b, d, c, frac_int(1)) || !ge_known_nonzero(&f)) return 0;
+        ge_assert(&angles);
+        return 1;
+    }
+    case GE_HYPOTENUSE:
+        if (!ge_is_right(a, c, b) || ge_ray_relation(d, a, b) != -1 || !ge_scaled(a, d, d, b, frac_int(1))) return 0;
+        f = ge_scaled_form(c, d, a, d, frac_int(1));
+        ge_assert(&f);
+        return 1;
+    case GE_MEDIAN: {
+        /* A B C D M N: e è M, g è N. */
+        const Frac t = s->k;
+        if (ge_turn(a, b, d, c) || ge_side_relation(a, d, b, a, d, c) != 1 || !ge_divides(a, e, d, t) || !ge_divides(b, g, c, t)) return 0;
+        ge_set_distinct(e, g);
+        ge_set_turn(e, g, a, b, 0);
+        ge_add_length(&f, e, g, frac_int(1));
+        ge_add_length(&f, a, b, frac_add(t, frac_int(-1)));
+        ge_add_length(&f, d, c, frac_neg(t));
+        ge_assert(&f);
+        return 1;
+    }
+    case GE_TRANSVERSAL: {
+        const Frac t = s->k;
+        if (ge_turn(a, b, e, g) || ge_turn(a, b, d, c) || ge_side_state(a, b, d) != 1 || !ge_divides(a, e, d, t) || b == c || g == b || g == c ||
+            ge_side_state(b, c, g) != 2) return 0;
+        ge_set_distinct(b, c); ge_set_distinct(b, g); ge_set_distinct(g, c);
+        ge_set_ray(g, b, c, 1);
+        f = ge_scaled_form(b, g, b, c, t);
+        ge_assert(&f);
+        return 1;
+    }
+    default: return 0;
+    }
+}
+
+/* =============================================================================
+ * 682. GEOMETRIA: LA RICERCA DEI PASSI
+ * ============================================================================
+ *
+ * La deduzione in avanti: a ogni giro si provano le regole del capitolo 681
+ * in un ordine fisso, dalle più economiche, e si tengono i passi che
+ * aggiungono un fatto; ci si ferma quando le tesi sono tra i fatti, o quando
+ * un giro non aggiunge nulla. Il costo si conta in unità di lavoro, mai in
+ * tempo: la stessa figura dà gli stessi passi su ogni macchina.
+ *
+ * 682a. LE COPPIE VISIBILI. Tra n punti ci sono n (n - 1) / 2 rette, e un
+ *      libro ne disegna poche. Prima si ragiona solo sulle coppie nominate
+ *      dall'enunciato (i lati, le rette, le semirette) e su quelle che
+ *      stanno sulle stesse rette; se non basta, su tutte le coppie
+ *      distinte: sono le rette ausiliarie.
+ *
+ * 682b. I CANDIDATI. Per i triangoli congruenti o simili non si provano le
+ *      premesse di tutte le coppie: ogni lunghezza e ogni angolo ha una
+ *      firma, un numero calcolato dalla sua forma ridotta (680), e due
+ *      grandezze uguali hanno la stessa firma. Quella delle lunghezze non
+ *      cambia se la forma si moltiplica per un numero: due lati nel rapporto
+ *      k hanno la stessa firma, e k è il rapporto dei primi coefficienti.
+ *      Una firma uguale per caso non dimostra nulla: decide ge_apply().
+ *
+ * 682c. LO SFOLTIMENTO. La ricerca in avanti trova anche ciò che non serve.
+ *      Alla fine si rifà la deduzione togliendo dei passi, a blocchi sempre
+ *      più corti dall'ultimo al primo, e si tiene ogni taglio che lascia le
+ *      tesi dimostrate: resta una dimostrazione in cui nessun passo si può
+ *      togliere da solo.
+ *
+ * 682d. I CASI. "D sta sul segmento AC" lascia che D sia A, e allora la retta
+ *      DA non c'è e i passi si fermano. Se la ricerca non arriva, si prende
+ *      una coppia P, Q di punti che le ipotesi legano e che non si sanno
+ *      distinti, e si dimostra l'enunciato due volte: con P scritto Q
+ *      dappertutto (il caso P = Q: quasi sempre le ipotesi si
+ *      contraddicono), e con l'ipotesi P \ne Q in più. Ogni caso è un
+ *      enunciato intero, con la sua deduzione da capo. Una coppia si divide
+ *      solo se il caso P = Q si chiude; l'ipotesi P \ne Q aggiunge soltanto
+ *      fatti, quindi dopo non si torna indietro. Il caso P = Q può dividersi
+ *      ancora, GE_DEPTH volte in tutto.
+ *
+ *      Un'ipotesi può anche non dire da che parte sta un punto: "B sta tra D
+ *      ed E, le rette DE e AC sono parallele e \angle DBA = \angle EBC" vale
+ *      con D dalla parte di A e con D dalla parte di C. Se tra le terne non
+ *      allineate restano due classi di orientazioni che nessun fatto lega,
+ *      si prende una terna per classe e si dimostra l'enunciato con le due
+ *      orientazioni concordi e con le due discordi, GE_TURNS volte al più
+ *      una dentro l'altra.
+ *
+ *      Una richiesta si cerca nello stesso modo, ma lì il caso P = Q deve
+ *      contraddire le ipotesi, e il valore si legge nell'altro; tra due
+ *      orientazioni si legge nella prima che lo dà. Che valga in tutti i casi
+ *      lo dice poi la dimostrazione.
+ */
+
+#define GE_DEPTH 2             /* casi P = Q uno dentro l'altro (682d) */
+#define GE_TURNS 3             /* orientazioni divise una dentro l'altra */
+#define GE_PAIRS 24            /* coppie da dividere di un enunciato */
+
+/* I passi trovati, nell'ordine. */
+static GeStep ge_step[GE_STEPS];
+static int ge_steps;
+
+/* 682a. Segna in seen[][] le coppie nominate dall'espressione o dall'atomo
+ * n. */
+static void ge_draw(const GeoNode *n, unsigned char (*seen)[GEO_POINTS]) {
+    if (!n) return;
+    const int *p = n->p;
+    int count = n->count, closed = 0;
+    switch (n->kind) {
+    case GN_LENGTH: case GN_ANGLE: case GN_IN_ANGLE: break;
+    case GN_PARALLEL: case GN_PERP: seen[p[0]][p[1]] = seen[p[2]][p[3]] = 1; count = 0; break;
+    case GN_ON_LINE: case GN_ON_SEGMENT: case GN_ON_RAY: break;
+    case GN_AREA: case GN_PERIMETER: case GN_TRIANGLE: case GN_CONVEX: closed = 1; break;
+    case GN_CONGRUENT: case GN_SIMILAR:
+        for (int i = 0; i < 6; i++) seen[p[i]][p[i < 3 ? (i + 1) % 3 : 3 + (i - 2) % 3]] = 1;
+        count = 0;
+        break;
+    default: count = 0;
+    }
+    for (int i = 0; i + 1 < count + closed; i++) seen[p[i]][p[(i + 1) % count]] = 1;
+    if (n->a && n->a->kind == GN_POINT) {
+        /* Il punto di un'appartenenza con i suoi estremi, o con il vertice. */
+        int a = n->a->p[0];
+        if (n->kind == GN_ON_LINE || n->kind == GN_ON_SEGMENT || n->kind == GN_ON_RAY) seen[a][p[0]] = seen[a][p[1]] = 1;
+        if (n->kind == GN_IN_ANGLE) seen[a][p[1]] = 1;
+    }
+    int q[3];
+    Frac c[3];
+    if (n->kind == GN_EQ && n->a->vector && ge_few_points(n, q, c) == 3) seen[q[0]][q[1]] = seen[q[1]][q[2]] = 1;
+    ge_draw(n->a, seen);
+    ge_draw(n->b, seen);
+}
+
+/* La ricerca in corso: le tesi, o la richiesta (allora value riceve il
+ * valore); senza le une e l'altra si cerca una contraddizione tra le
+ * ipotesi. Le coppie visibili sono quelle di 682a. */
+static struct {
+    GeoNode *const *claim;
+    int claims;
+    const GeoNode *request;
+    Frac value;
+    int all;                                          /* seconda fase: tutte le coppie */
+    unsigned char drawn[GEO_POINTS][GEO_POINTS], visible[GEO_POINTS][GEO_POINTS];
+} ge_goal;
+
+/* Le coppie visibili con i fatti di adesso. */
+static void ge_look(void) {
+    memset(ge_goal.visible, 0, sizeof ge_goal.visible);
+    for (int a = 0; a < ge.n; a++)
+        for (int b = 0; b < ge.n; b++) {
+            if (a == b) continue;
+            if (ge_goal.all) { ge_goal.visible[a][b] = ge.distinct[a][b]; continue; }
+            if (!ge_goal.drawn[a][b]) continue;
+            for (int x = 0; x < ge.n; x++)
+                for (int y = 0; y < ge.n; y++)
+                    if (x != y && ge_side_state(a, b, x) == 2 && ge_side_state(a, b, y) == 2) ge_goal.visible[x][y] = ge_goal.visible[y][x] = 1;
+        }
+}
+
+/* Un punto per ogni retta visibile per v (680b: per ogni classe di
+ * semirette), in out[]; ritorna quanti. */
+static int ge_lines_at(int v, int *out) {
+    int count = 0, root[GEO_POINTS];
+    for (int x = 0; x < ge.n; x++) {
+        if (!ge_goal.visible[v][x] || !ge.distinct[v][x]) continue;
+        int flip, r = ge_ray_root(v, x, &flip), known = 0;
+        for (int i = 0; i < count; i++) known |= root[i] == r;
+        if (known) continue;
+        root[count] = r;
+        out[count++] = x;
+    }
+    return count;
+}
+
+/* Prova un passo; se aggiunge un fatto lo scrive in ge_step[] e ritorna 1. */
+static int ge_try(GeRule rule, int a, int b, int c, int d, int e, int f, Frac k) {
+    if (ge_steps == GE_STEPS || ge.absurd) return 0;
+    GeStep s = {rule, {a, b, c, d, e, f}, k};
+    ge.changed = 0;
+    ge.work += 4;
+    if (!ge_apply(&s) || !(ge.changed || ge.absurd)) { ge.changed = 0; return 0; }
+    ge_closure();
+    ge_step[ge_steps++] = s;
+    return 1;
+}
+
+/* 682b. La firma di una forma: 0 se non c'è (nulla o non definita); se lead
+ * non è NULL si divide prima per il primo coefficiente, che va in *lead. */
+static unsigned long long ge_signature(const GeForm *f, Frac *lead) {
+    static Frac value[GE_COLUMNS];
+    Frac k, scale = frac_int(1);
+    if (f->broken) return 0;
+    ge_reduce(f, value, &k);
+    int first = 0;
+    while (first < ge.columns && frac_is_zero(value[first])) first++;
+    if (first == ge.columns && frac_is_zero(k)) return 0;
+    if (lead) {
+        *lead = first < ge.columns ? value[first] : k;
+        scale = frac_div(frac_int(1), *lead);
+    }
+    unsigned long long h = 1469598103934665603ULL;
+    for (int j = first; j <= ge.columns; j++) {
+        Frac c = j < ge.columns ? value[j] : k;
+        if (frac_is_zero(c)) continue;
+        c = frac_mul(c, scale);
+        if (frac_is_big(c)) return 0;
+        h = (h ^ (unsigned long long)(j < ge.columns ? j : GE_COLUMNS)) * 1099511628211ULL;
+        h = (h ^ (unsigned long long)frac_num(c)) * 1099511628211ULL;
+        h = (h ^ (unsigned long long)frac_den(c)) * 1099511628211ULL;
+    }
+    return h ? h : 1;
+}
+
+/* 681. Ritorna 1 se l'atomo n, usato come tesi, è tra i fatti. Le coppie
+ * che gli servono devono essere distinte. */
+static int ge_claim(const GeoNode *n) {
+    const int *p = n->p;
+    int pairs[32][2], count = gm_needs(n, pairs, 0, 32), point = n->a && n->a->kind == GN_POINT ? n->a->p[0] : -1;
+    if (ge.absurd) return 1;
+    for (int i = 0; i < count; i++) if (!ge.distinct[pairs[i][0]][pairs[i][1]]) return 0;
+    switch (n->kind) {
+    case GN_EQ: {
+        int q[3];
+        Frac c[3];
+        GeForm f;
+        if (!n->a->vector) return ge_difference(n, &f) && ge_known_zero(&f);
+        if (ge_few_points(n, q, c) != 3) return 0;
+        /* x (P - R) = -y (Q - R): le semirette da R e il rapporto. */
+        f = ge_length_ratio(q[0], q[1], q[2], c[0], c[1]);
+        return ge_ray_relation(q[2], q[0], q[1]) == (frac_sign(c[0]) == frac_sign(c[1]) ? -1 : 1) && ge_known_zero(&f);
+    }
+    case GN_NE: return point >= 0 && n->b->kind == GN_POINT && ge.distinct[point][n->b->p[0]];
+    case GN_PARALLEL: return ge_turn(p[0], p[1], p[2], p[3]) == 0;
+    case GN_PERP: return ge_turn(p[0], p[1], p[2], p[3]) == 1;
+    case GN_ON_LINE: return point >= 0 && ge_side_state(point, p[0], p[1]) == 2;
+    case GN_ON_SEGMENT: return point >= 0 && (point == p[0] || point == p[1] || ge_ray_relation(point, p[0], p[1]) < 0);
+    case GN_ON_RAY: return point >= 0 && (point == p[0] || point == p[1] || ge_ray_relation(p[0], point, p[1]) > 0);
+    case GN_IN_ANGLE:
+        return point >= 0 && ge_side_relation(p[1], p[0], point, p[1], p[0], p[2]) > 0 && ge_side_relation(p[1], point, p[2], p[1], p[0], p[2]) > 0;
+    case GN_TRIANGLE: return ge_side_state(p[0], p[1], p[2]) == 1;
+    case GN_CONVEX:
+        for (int i = 0; i < n->count; i++)
+            for (int j = 0; j < n->count; j++) {
+                int next = (i + 1) % n->count;
+                if (j != i && j != next && ge_side_relation(p[i], p[next], p[j], p[0], p[1], p[2]) != 1) return 0;
+            }
+        return 1;
+    case GN_CONGRUENT:
+        for (int i = 0; i < 3; i++) if (!ge_scaled(p[i], p[(i + 1) % 3], p[3 + i], p[3 + (i + 1) % 3], frac_int(1))) return 0;
+        return 1;
+    case GN_SIMILAR: {
+        /* Due angoli uguali in un triangolo non degenere, o i lati in un
+         * rapporto numerico. */
+        int equal = 0;
+        for (int i = 0; i < 3; i++) equal += ge_angles_equal(p[(i + 2) % 3], p[i], p[(i + 1) % 3], p[3 + (i + 2) % 3], p[3 + i], p[3 + (i + 1) % 3]);
+        if (equal >= 2 && ge_side_state(p[0], p[1], p[2]) == 1) return 1;
+        GeForm f = ge_form(), g = ge_form();
+        Frac l1, l2;
+        ge_add_length(&f, p[0], p[1], frac_int(1));
+        ge_add_length(&g, p[3], p[4], frac_int(1));
+        if (!ge_signature(&f, &l1) || !ge_signature(&g, &l2)) return 0;
+        for (int i = 0; i < 3; i++) if (!ge_scaled(p[i], p[(i + 1) % 3], p[3 + i], p[3 + (i + 1) % 3], frac_div(l1, l2))) return 0;
+        return 1;
+    }
+    default: return 0;
+    }
+}
+
+/* La forma di una richiesta scalare. */
+static int ge_request_form(const GeoNode *n, GeForm *f) {
+    *f = ge_form();
+    return !n->vector && ge_linear(n, frac_int(1), gm_has_angle(n) ? 0 : 2, f);
+}
+
+/* Ritorna 1 se le tesi sono dimostrate, o la richiesta ha un valore, o,
+ * senza né tesi né richiesta, le ipotesi si contraddicono. */
+static int ge_done(void) {
+    if (ge_goal.request) {
+        GeForm f;
+        return !ge.absurd && ge_request_form(ge_goal.request, &f) && ge_constant(&f, &ge_goal.value);
+    }
+    for (int c = 0; c < ge_goal.claims; c++) if (!ge_claim(ge_goal.claim[c])) return 0;
+    return ge_goal.claims || ge.absurd;
+}
+
+/* I passi sui segni: le terne visibili di cui non si sa se sono allineate
+ * si cercano con le misure, poi con le due identità tra le aree. */
+static int ge_search_sides(void) {
+    int before = ge_steps, n = ge.n;
+    for (int a = 0; a < n; a++) for (int b = a + 1; b < n; b++)
+        if (!ge.distinct[a][b]) ge_try(GE_DISTINCT, a, b, 0, 0, 0, 0, frac_int(1));
+    for (int i = 0; i < ge.columns; i++)
+        if (ge.column[i].kind == 'l') ge_try(GE_ZERO, ge.column[i].a, ge.column[i].c, 0, 0, 0, 0, frac_int(1));
+    /* Le firme delle misure degli angoli in cui i punti non sono allineati. */
+    static struct { unsigned long long equal, opposite; int a, v, c; } known[GEO_POINTS * GEO_POINTS * GEO_POINTS / 2];
+    int count = 0;
+    for (int pass = 0; pass < 2; pass++)
+        for (int v = 0; v < n; v++) {
+            int at[GEO_POINTS], lines = ge_lines_at(v, at);
+            for (int i = 0; i < lines; i++) for (int j = i + 1; j < lines; j++) {
+                int a = at[i], c = at[j], state = ge_side_state(a, v, c);
+                if (!pass) {
+                    ge_try(GE_VALUE, a, v, c, 0, 0, 0, frac_int(1));
+                    ge_try(GE_RIGHT, a, v, c, 0, 0, 0, frac_int(1));
+                    if (ge_side_state(a, v, c) != 1) continue;
+                    GeForm f = ge_form(), g = ge_form();
+                    ge_add_angle(&f, a, v, c, frac_int(1));
+                    ge_add_angle(&g, a, v, c, frac_int(-1));
+                    g.k = frac_add(g.k, frac_int(180));
+                    known[count].equal = ge_signature(&f, NULL);
+                    known[count].opposite = ge_signature(&g, NULL);
+                    known[count].a = a; known[count].v = v; known[count++].c = c;
+                } else if (!state) {
+                    GeForm f = ge_form();
+                    ge_add_angle(&f, a, v, c, frac_int(1));
+                    unsigned long long h = ge_signature(&f, NULL);
+                    for (int k = 0; k < count && h; k++)
+                        if ((known[k].equal == h || known[k].opposite == h) && ge_try(GE_MEASURE, known[k].a, known[k].v, known[k].c, a, v, c, frac_int(1))) break;
+                }
+            }
+        }
+    for (int a = 0; a < n; a++) for (int b = 0; b < n; b++) for (int c = b + 1; c < n; c++) for (int d = c + 1; d < n; d++)
+        if (a != b && a != c && a != d && !ge_try(GE_FOUR, a, b, c, d, 0, 0, frac_int(1))) ge_try(GE_FOUR, a, b, d, c, 0, 0, frac_int(1));
+    /* L'identità di Plücker costa n^5: solo se resta una terna visibile non
+     * decisa, o non legata alle altre. */
+    int root = -1, open = 0;
+    for (int a = 0; a < n; a++) for (int b = a + 1; b < n; b++) for (int c = b + 1; c < n; c++) {
+        if (!ge_goal.visible[a][b] + !ge_goal.visible[b][c] + !ge_goal.visible[a][c] > 1) continue;
+        int flip, state, r = ge_side_root(a, b, c, &flip, &state);
+        if (state == 2) continue;
+        if (!state || (root >= 0 && r != root)) open = 1;
+        root = r;
+    }
+    if (open)
+        for (int o = 0; o < n; o++) for (int a = 0; a < n; a++) for (int b = a + 1; b < n; b++) for (int c = b + 1; c < n; c++) for (int d = c + 1; d < n; d++) {
+            if (o == a || o == b || o == c || o == d) continue;
+            ge_try(GE_FIVE, o, a, b, c, d, 0, frac_int(1));
+            ge_try(GE_FIVE, o, a, b, d, c, 0, frac_int(1));
+            ge_try(GE_FIVE, o, a, c, d, b, 0, frac_int(1));
+        }
+    return ge_steps > before;
+}
+
+/* I passi sugli angoli di un vertice e di un triangolo, e i triangoli
+ * isosceli. */
+static int ge_search_angles(void) {
+    int before = ge_steps, n = ge.n;
+    for (int v = 0; v < n; v++) {
+        int at[GEO_POINTS], lines = ge_lines_at(v, at);
+        for (int i = 0; i < lines; i++) for (int j = i + 1; j < lines; j++) for (int k = j + 1; k < lines; k++)
+            if (!ge_try(GE_ADD, v, at[i], at[j], at[k], 0, 0, frac_int(1)) && !ge_try(GE_ADD, v, at[j], at[k], at[i], 0, 0, frac_int(1)))
+                ge_try(GE_ADD, v, at[k], at[i], at[j], 0, 0, frac_int(1));
+    }
+    for (int a = 0; a < n; a++) for (int b = a + 1; b < n; b++) for (int c = b + 1; c < n; c++) {
+        if (!ge_goal.visible[a][b] || !ge_goal.visible[b][c] || !ge_goal.visible[a][c] || ge_side_state(a, b, c) == 2) continue;
+        const int t[3] = {a, b, c};
+        ge_try(GE_TRIANGLE, a, b, c, 0, 0, 0, frac_int(1));
+        for (int i = 0; i < 3; i++) {
+            int x = t[i], y = t[(i + 1) % 3], z = t[(i + 2) % 3];
+            ge_try(GE_ISOSCELES, x, y, z, 0, 0, 0, frac_int(1));
+            ge_try(GE_SIDES_EQUAL, x, y, z, 0, 0, 0, frac_int(1));
+        }
+    }
+    return ge_steps > before;
+}
+
+/* I passi sulle rette parallele e perpendicolari: gli angoli con i lati
+ * paralleli, e il viceversa. */
+static int ge_search_lines(void) {
+    int before = ge_steps, n = ge.n;
+    for (int b = 0; b < n; b++) for (int e = b; e < n; e++) {
+        int at[GEO_POINTS], to[GEO_POINTS], m = ge_lines_at(b, at), k = ge_lines_at(e, to);
+        for (int i = 0; i < m; i++) for (int j = 0; j < k; j++) {
+            int turn = ge_turn(b, at[i], e, to[j]);
+            if (turn < 0) continue;
+            for (int x = 0; x < m; x++) for (int y = 0; y < k; y++) {
+                if (x == i || y == j) continue;
+                int other = ge_turn(b, at[x], e, to[y]);
+                if (other >= 0 && (other != turn || x < i)) continue;
+                if (b == e && ((x == y && i == j) || other >= 0)) continue;
+                ge_try(other < 0 ? GE_LINES : GE_SIDES, at[i], b, at[x], to[j], e, to[y], frac_int(1));
+            }
+        }
+    }
+    return ge_steps > before;
+}
+
+/* Un triangolo della ricerca (682b): i vertici, le firme e i primi
+ * coefficienti dei lati opposti ai vertici, le firme degli angoli, e se
+ * l'angolo è retto. */
+typedef struct {
+    int v[3];
+    unsigned long long side[3], angle[3];
+    Frac lead[3];
+    int right[3];
+} GeTriangle;
+
+/* Le corrispondenze tra due triangoli: v[order[k][i]] del secondo sta con
+ * v[i] del primo. */
+static const int ge_order[6][3] = {{0, 1, 2}, {1, 2, 0}, {2, 0, 1}, {0, 2, 1}, {2, 1, 0}, {1, 0, 2}};
+
+/* Prova la regola rule sui triangoli x e y, con i vertici a, b, c di x (i
+ * posti in v[]) e i corrispondenti di y secondo w. */
+static int ge_try_triangles(const GeTriangle *x, const GeTriangle *y, const int *w, GeRule rule, int a, int b, int c, Frac k) {
+    return ge_try(rule, x->v[a], x->v[b], x->v[c], y->v[w[a]], y->v[w[b]], y->v[w[c]], k);
+}
+
+/* 682b. I triangoli congruenti, o simili con un rapporto numerico. */
+static int ge_search_triangles(void) {
+    static GeTriangle t[GE_TRIPLES];
+    int before = ge_steps, n = ge.n, count = 0;
+    for (int a = 0; a < n; a++) for (int b = a + 1; b < n; b++) for (int c = b + 1; c < n; c++) {
+        if (!ge_goal.visible[a][b] || !ge_goal.visible[b][c] || !ge_goal.visible[a][c] || ge_side_state(a, b, c) == 2) continue;
+        GeTriangle *x = &t[count++];
+        x->v[0] = a; x->v[1] = b; x->v[2] = c;
+        for (int i = 0; i < 3; i++) {
+            int v = x->v[i], y = x->v[(i + 1) % 3], z = x->v[(i + 2) % 3];
+            GeForm f = ge_form(), g = ge_form();
+            Frac q;
+            ge_add_length(&f, y, z, frac_int(1));
+            ge_add_angle(&g, y, v, z, frac_int(1));
+            x->side[i] = ge_signature(&f, &x->lead[i]);
+            x->angle[i] = ge_signature(&g, NULL);
+            x->right[i] = ge_constant(&g, &q) && frac_same(q, frac_int(90));
+        }
+    }
+    for (int i = 0; i < count; i++) for (int j = i + 1; j < count; j++) {
+        ge.work++;
+        for (int o = 0; o < 6; o++) {
+            const GeTriangle *x = &t[i], *y = &t[j];
+            const int *w = ge_order[o];
+            Frac k[3];
+            int side[3], angle[3], sides = 0, angles = 0;
+            for (int h = 0; h < 3; h++) {
+                side[h] = x->side[h] && x->side[h] == y->side[w[h]];
+                if (side[h]) { k[h] = frac_div(x->lead[h], y->lead[w[h]]); side[h] = frac_sign(k[h]) > 0; }
+                angle[h] = x->angle[h] && x->angle[h] == y->angle[w[h]];
+                sides += side[h];
+                angles += angle[h];
+            }
+            if (!sides || sides + angles < 2) continue;
+            int same = sides == 3 && frac_same(k[0], k[1]) && frac_same(k[1], k[2]);
+            if (same && angles == 3) continue;
+            int done = same && ge_try_triangles(x, y, w, GE_SSS, 0, 1, 2, k[0]);
+            for (int h = 0; h < 3 && !done; h++) {
+                int a = (h + 1) % 3, c = (h + 2) % 3;
+                /* Il lato opposto al vertice a è quello tra h e c. */
+                if (side[a] && side[c] && frac_same(k[a], k[c]) && angle[h]) done = ge_try_triangles(x, y, w, GE_SAS, a, h, c, k[a]);
+                if (!done && angle[a] && angle[c]) for (int s = 0; s < 3 && !done; s++) if (side[s]) done = ge_try_triangles(x, y, w, GE_AAS, a, c, h, k[s]);
+                if (!done && x->right[h] && y->right[w[h]] && side[h]) {
+                    if (side[c] && frac_same(k[h], k[c])) done = ge_try_triangles(x, y, w, GE_HL, a, c, h, k[h]);
+                    if (!done && side[a] && frac_same(k[h], k[a])) done = ge_try_triangles(x, y, w, GE_HL, c, a, h, k[h]);
+                }
+            }
+        }
+    }
+    return ge_steps > before;
+}
+
+/* I trapezi e i punti medi: le regole legs, bases, hypotenuse, median e
+ * transversal. */
+static int ge_search_trapezoids(void) {
+    static struct { int a, m, d; Frac t; } cut[4 * GE_TRIPLES];
+    int before = ge_steps, n = ge.n, count = 0;
+    for (int a = 0; a < n; a++) for (int d = a + 1; d < n; d++) for (int b = 0; b < n; b++) for (int c = 0; c < n; c++) {
+        if (b == c || b == a || b == d || c == a || c == d || !ge_goal.visible[a][b] || !ge_goal.visible[d][c] || ge_turn(a, d, b, c)) continue;
+        ge_try(GE_LEGS, a, b, c, d, 0, 0, frac_int(1));
+        ge_try(GE_BASES, a, b, c, d, 0, 0, frac_int(1));
+    }
+    for (int m = 0; m < n; m++) for (int a = 0; a < n; a++) for (int d = 0; d < n; d++) {
+        if (a == d || a == m || d == m || ge_ray_relation(m, a, d) >= 0) continue;
+        GeForm f = ge_form(), g = ge_form();
+        Frac l1, l2;
+        ge_add_length(&f, a, m, frac_int(1));
+        ge_add_length(&g, a, d, frac_int(1));
+        unsigned long long h = ge_signature(&f, &l1);
+        if (!h || h != ge_signature(&g, &l2) || count == (int)(sizeof cut / sizeof *cut)) continue;
+        cut[count].a = a; cut[count].m = m; cut[count].d = d;
+        cut[count++].t = frac_div(l1, l2);
+    }
+    for (int i = 0; i < count; i++) {
+        int a = cut[i].a, m = cut[i].m, d = cut[i].d;
+        if (a < d && frac_same(cut[i].t, frac_make(1, 2)))
+            for (int c = 0; c < n; c++) if (c != a && c != d && c != m && ge.distinct[a][c] && ge.distinct[c][d]) ge_try(GE_HYPOTENUSE, a, d, c, m, 0, 0, frac_int(1));
+        for (int j = i + 1; j < count; j++)
+            if (frac_same(cut[i].t, cut[j].t) && !ge_turn(a, cut[j].a, d, cut[j].d)) ge_try(GE_MEDIAN, a, cut[j].a, cut[j].d, d, m, cut[j].m, cut[i].t);
+        for (int g = 0; g < n; g++) for (int b = 0; b < n; b++) {
+            if (g == m || b == a || b == g || ge_turn(a, b, m, g)) continue;
+            for (int c = 0; c < n; c++)
+                if (c != b && c != d && c != g && !ge_turn(a, b, d, c) && ge_side_state(b, c, g) == 2) ge_try(GE_TRANSVERSAL, a, b, c, d, m, g, cut[i].t);
+        }
+    }
+    return ge_steps > before;
+}
+
+/* 682. Cerca i passi che dimostrano le tesi, o danno un valore alla
+ * richiesta, o, senza le une e l'altra, una contraddizione. Ritorna 1 se ci
+ * riesce, con i passi in ge_step[]. Il lavoro si aggiunge a ge.work. */
+static int ge_search(const GeoStatement *s, GeoNode *const *claim, int claims, const GeoNode *request) {
+    static int (*const search[])(void) = {ge_search_sides, ge_search_angles, ge_search_lines, ge_search_triangles, ge_search_trapezoids};
+    if (s->dimension != 2) return 0;
+    memset(&ge_goal, 0, sizeof ge_goal);
+    ge_goal.claim = claim;
+    ge_goal.claims = claims;
+    ge_goal.request = request;
+    ge_goal.value = frac_int(0);
+    ge_steps = 0;
+    ge_begin(s);
+    for (int h = 0; h < s->hypothesis_count; h++) ge_draw(s->hypothesis[h], ge_goal.drawn);
+    for (int c = 0; c < claims; c++) ge_draw(claim[c], ge_goal.drawn);
+    if (request) ge_draw(request, ge_goal.drawn);
+    for (int a = 0; a < ge.n; a++) for (int b = 0; b < ge.n; b++) if (ge_goal.drawn[a][b]) ge_goal.drawn[b][a] = 1;
+    if (ge_done()) return 1;
+    for (ge_goal.all = 0; ge_goal.all < 2; ge_goal.all++)
+        for (int moved = 1; moved; ) {
+            moved = 0;
+            for (size_t i = 0; i < sizeof search / sizeof *search; i++) {
+                ge_look();
+                moved |= search[i]();
+                if (failure) return 0;
+                if (ge_done()) return 1;
+                if (ge.absurd || ge.full || ge.work > GE_WORK || ge_steps == GE_STEPS) return 0;
+            }
+        }
+    return 0;
+}
+
+/* 682c. Rifà la deduzione senza i passi da from a to escluso; ritorna 1 se
+ * le tesi restano dimostrate. */
+static int ge_replay(const GeoStatement *s, int from, int to) {
+    ge_begin(s);
+    for (int i = 0; i < ge_steps && !ge.absurd; i++) {
+        if (i >= from && i < to) continue;
+        ge.changed = 0;
+        ge_apply(&ge_step[i]);
+        ge_closure();
+    }
+    return !failure && !ge.full && ge_done();
+}
+
+static void ge_prune(const GeoStatement *s) {
+    for (int size = (ge_steps + 1) / 2; size; size = size > 1 ? (size + 1) / 2 : 0)
+        for (int to = ge_steps; to > 0; to -= size) {
+            int from = to > size ? to - size : 0;
+            if (!ge_replay(s, from, to)) continue;
+            memmove(ge_step + from, ge_step + to, (size_t)(ge_steps - to) * sizeof *ge_step);
+            ge_steps -= to - from;
+        }
+}
+
+/* -----------------------------------------------------------------------------
+ * 682d. I casi
+ */
+
+/* La dimostrazione intera: i passi dei casi uno dopo l'altro. Un caso è una
+ * riga GE_SPLIT con la coppia P, Q, il caso P = Q e il caso P \ne Q; o una
+ * riga GE_ORIENT con due terne, il caso concorde e quello discorde; o i
+ * suoi passi e una riga GE_END. */
+static GeStep ge_script[GE_STEPS];
+static int ge_script_length;
+
+/* Aggiunge una riga; se non c'è posto la dimostrazione è da buttare, e
+ * ge_prove() lo vede da ge_script_length. */
+static void ge_script_add(GeStep s) { if (ge_script_length < GE_STEPS) ge_script[ge_script_length++] = s; }
+
+/* L'espressione o l'atomo n con il punto from scritto to; condivide i nodi
+ * che non cambiano. */
+static GeoNode *ge_rename(GeoNode *n, int from, int to) {
+    if (!n) return NULL;
+    GeoNode *a = ge_rename(n->a, from, to), *b = ge_rename(n->b, from, to);
+    int changed = a != n->a || b != n->b;
+    for (int i = 0; i < n->count; i++) changed |= n->p[i] == from;
+    if (!changed) return n;
+    GeoNode *r = arena_alloc(sizeof *r);
+    if (!r) return n;           /* failure è annotato, e la ricerca si ferma */
+    *r = *n;
+    r->a = a;
+    r->b = b;
+    for (int i = 0; i < n->count; i++) if (r->p[i] == from) r->p[i] = to;
+    return r;
+}
+
+/* L'enunciato s nel primo (other 0) o nel secondo caso della riga split:
+ * P = Q, con P scritto Q, o P \ne Q, un'ipotesi in più; le due terne
+ * concordi o discordi, un'ipotesi in più che solo ge_hypothesis() legge.
+ * NULL se non c'è posto. */
+static GeoStatement *ge_case(const GeoStatement *s, const GeStep *split, int other) {
+    GeoStatement *r = arena_alloc(sizeof *r);
+    const int *p = split->p;
+    if (!r) return NULL;
+    *r = *s;
+    if (split->rule == GE_SPLIT && !other) {
+        for (int h = 0; h < s->hypothesis_count; h++) r->hypothesis[h] = ge_rename(s->hypothesis[h], p[0], p[1]);
+        for (int c = 0; c < s->claim_count; c++) r->claim[c] = ge_rename(s->claim[c], p[0], p[1]);
+        r->request = ge_rename(s->request, p[0], p[1]);
+        return r;
+    }
+    GeoNode *n = arena_alloc(3 * sizeof *n);
+    if (!n || s->hypothesis_count == GEO_ATOMS) return NULL;
+    if (split->rule == GE_SPLIT) {
+        for (int i = 0; i < 2; i++) n[1 + i] = (GeoNode){.kind = GN_POINT, .vector = 1, .count = 1, .p = {p[i]}, .value = frac_int(0), .text = ""};
+        n[0] = (GeoNode){.kind = GN_NE, .a = &n[1], .b = &n[2], .value = frac_int(0), .text = ""};
+    } else {
+        n[0] = (GeoNode){.kind = GN_ORIENTED, .count = 6, .letter = other, .value = frac_int(0), .text = ""};
+        memcpy(n[0].p, p, 6 * sizeof *p);
+    }
+    r->hypothesis[r->hypothesis_count++] = n;
+    return r;
+}
+
+/* Le coppie da dividere dell'enunciato s, con i fatti dell'ultima ricerca:
+ * il punto di un'appartenenza e i suoi estremi, i punti di un'uguaglianza
+ * tra punti, le coppie che servono alle tesi. Ritorna quante. */
+static int ge_open_pairs(const GeoStatement *s, int (*pair)[2]) {
+    int seen[GE_PAIRS * 4][2], count = 0, kept = 0;
+    for (int h = 0; h < s->hypothesis_count && count + 3 < GE_PAIRS * 4; h++) {
+        const GeoNode *n = s->hypothesis[h];
+        int q[3];
+        Frac c[3];
+        if ((n->kind == GN_ON_LINE || n->kind == GN_ON_SEGMENT || n->kind == GN_ON_RAY) && n->a->kind == GN_POINT)
+            for (int i = 0; i < 2; i++) { seen[count][0] = n->a->p[0]; seen[count++][1] = n->p[i]; }
+        if (n->kind == GN_EQ && n->a->vector && ge_few_points(n, q, c) == 3) { seen[count][0] = q[0]; seen[count++][1] = q[1]; }
+    }
+    for (int c = 0; c < s->claim_count; c++) count = gm_needs(s->claim[c], seen, count, GE_PAIRS * 4);
+    for (int i = 0; i < count; i++) {
+        int a = seen[i][0], b = seen[i][1], known = a == b || ge.distinct[a][b];
+        for (int j = 0; j < kept; j++) known |= (pair[j][0] == a && pair[j][1] == b) || (pair[j][0] == b && pair[j][1] == a);
+        if (known || kept == GE_PAIRS) continue;
+        pair[kept][0] = a;
+        pair[kept++][1] = b;
+    }
+    return kept;
+}
+
+/* Due terne visibili, non allineate, di due classi di orientazioni che i
+ * fatti dell'ultima ricerca non legano, nella riga *split; ritorna 0 se non
+ * ci sono. */
+static int ge_open_sides(GeStep *split) {
+    int root = -1;
+    *split = (GeStep){.rule = GE_ORIENT, .k = frac_int(1)};
+    for (int c = 2; c < ge.n; c++) for (int b = 1; b < c; b++) for (int a = 0; a < b; a++) {
+        if (!ge_goal.visible[a][b] || !ge_goal.visible[b][c] || !ge_goal.visible[a][c]) continue;
+        int flip, state, r = ge_side_root(a, b, c, &flip, &state), at = root < 0 ? 0 : 3;
+        if (state != 1 || r == root) continue;
+        split->p[at] = a; split->p[at + 1] = b; split->p[at + 2] = c;
+        if (at) return 1;
+        root = r;
+    }
+    return 0;
+}
+
+/* Dimostra le tesi di s, con al più depth casi P = Q e turns orientazioni
+ * uno dentro l'altro; ritorna 1 con la dimostrazione aggiunta a
+ * ge_script[]. */
+static int ge_prove(const GeoStatement *s, int depth, int turns) {
+    if (!s || failure) return 0;
+    if (ge_search(s, s->claim, s->claim_count, NULL)) {
+        ge_prune(s);
+        for (int i = 0; i < ge_steps; i++) ge_script_add(ge_step[i]);
+        ge_script_add((GeStep){.rule = GE_END, .k = frac_int(1)});
+        return ge_script_length < GE_STEPS;
+    }
+    GeStep split;
+    int pair[GE_PAIRS][2], pairs = depth ? ge_open_pairs(s, pair) : 0, start = ge_script_length, sides = turns && ge_open_sides(&split);
+    for (int i = 0; i < pairs && !failure && ge.work <= GE_WORK; i++) {
+        GeStep same = {.rule = GE_SPLIT, .p = {pair[i][0], pair[i][1]}, .k = frac_int(1)};
+        ge_script_add(same);
+        if (ge_prove(ge_case(s, &same, 0), depth - 1, 0)) return ge_prove(ge_case(s, &same, 1), depth, turns);
+        ge_script_length = start;
+    }
+    if (!sides || ge.work > GE_WORK) return 0;
+    ge_script_add(split);
+    return ge_prove(ge_case(s, &split, 0), depth, turns - 1) && ge_prove(ge_case(s, &split, 1), depth, turns - 1);
+}
+
+/* Cerca il valore della richiesta di s, con al più turns orientazioni
+ * divise; resta in ge_goal.value, e ritorna 1 se c'è. */
+static int ge_ask(const GeoStatement *s, int turns) {
+    if (!s || failure) return 0;
+    if (ge_search(s, NULL, 0, s->request)) return 1;
+    GeStep split;
+    int pair[GE_PAIRS][2], pairs = ge.absurd ? 0 : ge_open_pairs(s, pair), sides = !ge.absurd && turns && ge_open_sides(&split);
+    for (int i = 0; i < pairs && ge.work <= GE_WORK; i++) {
+        GeStep same = {.rule = GE_SPLIT, .p = {pair[i][0], pair[i][1]}, .k = frac_int(1)};
+        GeoStatement *equal = ge_case(s, &same, 0);
+        if (!equal) return 0;
+        equal->claim_count = 0;
+        ge_script_length = 0;
+        if (ge_prove(equal, GE_DEPTH - 1, 0)) return ge_ask(ge_case(s, &same, 1), turns);
+    }
+    for (int other = 0; other < 2 && sides && ge.work <= GE_WORK; other++)
+        if (ge_ask(ge_case(s, &split, other), turns - 1)) return 1;
+    return 0;
+}
+
+/* =============================================================================
+ * 683. GEOMETRIA: LA DIMOSTRAZIONE DEDOTTA, SCRITTA E CERTIFICATA
+ * ============================================================================
+ *
+ * I passi trovati (682) diventano un certificato, che checker.c rifà da
+ * capo, e una dimostrazione in parole, una frase per passo. Le parole si
+ * ricavano rifacendo i passi: dopo ognuno si dice quali grandezze
+ * dell'enunciato hanno preso un valore. Il testo non decide nulla.
+ */
+
+/* Le count righe step[] nel certificato: una per passo, con la parola della
+ * regola, i punti e, dove serve, il rapporto; e quelle dei casi (682d). */
+static void ge_cert_steps(const GeStep *step, int count) {
+    for (int i = 0; i < count; i++) {
+        const GeStep *s = &step[i];
+        if (s->rule == GE_SPLIT) { cert_add("split %d %d\n", s->p[0], s->p[1]); continue; }
+        if (s->rule == GE_ORIENT) { cert_add("orient %d %d %d %d %d %d\n", s->p[0], s->p[1], s->p[2], s->p[3], s->p[4], s->p[5]); continue; }
+        if (s->rule == GE_END) { cert_add("end-chase\n"); continue; }
+        cert_add("step %s", ge_rule[s->rule].word);
+        for (int j = 0; j < ge_rule[s->rule].points; j++) cert_add(" %d", s->p[j]);
+        if (s->rule >= GE_SSS) { cert_add(" "); gm_cert_frac(s->k); }
+        cert_add("\n");
+    }
+}
+
+/* Il nome del punto p. */
+static const char *ge_name(int p) { return ge.st->point_name[p]; }
+
+/* Scrive \angle A B C con la sua misura, se è nota: \angle ABC = 50^{\circ}. */
+static void ge_put_angle(int a, int b, int c) { proof_add("\\angle %s%s%s", ge_name(a), ge_name(b), ge_name(c)); }
+
+static void ge_put_frac(Frac q) {
+    char text[FRAC_LATEX_BYTES] = "";
+    frac_latex(q, text, sizeof text);
+    proof_add("%s", text);
+}
+
+/* Le grandezze nominate dall'enunciato (angoli, lunghezze, lettere), una
+ * volta ciascuna: node[i], e se il loro valore è già stato detto. */
+#define GE_NAMED 64
+typedef struct {
+    int count;
+    const GeoNode *node[GE_NAMED];
+    int said[GE_NAMED];
+} GeNamed;
+
+static void ge_collect(const GeoNode *n, GeNamed *named) {
+    if (!n) return;
+    if (n->kind == GN_ANGLE || n->kind == GN_LENGTH || n->kind == GN_LETTER) {
+        for (int i = 0; i < named->count; i++) {
+            const GeoNode *x = named->node[i];
+            if (x->kind == n->kind && (n->kind == GN_LETTER ? x->letter == n->letter : !memcmp(x->p, n->p, (size_t)n->count * sizeof *n->p))) return;
+        }
+        if (named->count < GE_NAMED) named->node[named->count++] = n;
+        return;
+    }
+    ge_collect(n->a, named);
+    ge_collect(n->b, named);
+}
+
+/* Dice i valori che i fatti danno adesso e non davano prima; con quiet li
+ * segna soltanto. */
+static void ge_put_values(GeNamed *named, int quiet) {
+    int first = 1;
+    for (int i = 0; i < named->count; i++) {
+        const GeoNode *n = named->node[i];
+        GeForm f = ge_form();
+        Frac q;
+        if (named->said[i] || !ge_linear(n, frac_int(1), n->kind == GN_ANGLE ? 0 : 2, &f) || !ge_constant(&f, &q)) continue;
+        named->said[i] = 1;
+        if (quiet) continue;
+        proof_add("%s$", first ? " Hence " : ", ");
+        first = 0;
+        proof_add("%.*s = ", n->length, n->text);
+        ge_put_frac(q);
+        proof_add("%s$", n->kind == GN_ANGLE ? "^{\\circ}" : "");
+    }
+    if (!first) proof_add(".");
+}
+
+/* Il passo s in parole. I fatti sono quelli prima del passo. */
+static void ge_put_step(const GeStep *s) {
+    const int *p = s->p;
+    const char *a = ge_name(p[0]), *b = ge_name(p[1]), *c = ge_rule[s->rule].points > 2 ? ge_name(p[2]) : "", *d = ge_rule[s->rule].points > 3 ? ge_name(p[3]) : "",
+               *e = ge_rule[s->rule].points > 4 ? ge_name(p[4]) : "", *f = ge_rule[s->rule].points > 5 ? ge_name(p[5]) : "";
+    Frac q = frac_int(0);
+    int same = frac_same(s->k, frac_int(1));
+    switch (s->rule) {
+    case GE_DISTINCT: proof_add("$|%s%s| > 0$, so $%s \\neq %s$.", a, b, a, b); return;
+    case GE_ZERO: {
+        GeForm g = ge_form();
+        ge_add_length(&g, p[0], p[1], frac_int(1));
+        ge_constant(&g, &q);
+        proof_add("$|%s%s| = ", a, b);
+        ge_put_frac(q);
+        proof_add(frac_is_zero(q) ? "$, but $%s \\neq %s$." : "$, a negative length: $%s%s$ cannot be a segment.", a, b);
+        return;
+    }
+    case GE_VALUE:
+        ge_angle_value(p[0], p[1], p[2], &q);
+        proof_add("$");
+        ge_put_angle(p[0], p[1], p[2]);
+        proof_add(" = ");
+        ge_put_frac(q);
+        proof_add("^{\\circ}$, ");
+        if (frac_same(q, frac_int(90))) proof_add("so $%s%s \\perp %s%s$.", b, a, b, c);
+        else if (frac_is_zero(q)) proof_add("so $%s$ and $%s$ are on the same side of $%s$ on one line.", a, c, b);
+        else if (frac_same(q, frac_int(180))) proof_add("so $%s$ lies between $%s$ and $%s$.", b, a, c);
+        else proof_add("so $%s, %s, %s$ are not on one line.", a, b, c);
+        return;
+    case GE_RIGHT: proof_add("$%s%s \\perp %s%s$, so $", b, a, b, c); ge_put_angle(p[0], p[1], p[2]); proof_add(" = 90^{\\circ}$."); return;
+    case GE_MEASURE:
+        proof_add("$");
+        ge_put_angle(p[3], p[4], p[5]);
+        proof_add("$ is %s $", ge_angles_equal(p[0], p[1], p[2], p[3], p[4], p[5]) ? "equal to" : "supplementary to");
+        ge_put_angle(p[0], p[1], p[2]);
+        proof_add("$, strictly between $0^{\\circ}$ and $180^{\\circ}$, so $%s, %s, %s$ are not on one line.", d, e, f);
+        return;
+    case GE_FOUR:
+        proof_add("As signed areas, $%s%s%s = %s%s%s + %s%s%s + %s%s%s$, and the terms on the right that are not zero have the same sign: "
+                  "$%s%s%s$ has that orientation too.", b, c, d, a, b, c, a, c, d, a, d, b, b, c, d);
+        return;
+    case GE_FIVE:
+        proof_add("By the identity $[%s%s%s][%s%s%s] - [%s%s%s][%s%s%s] + [%s%s%s][%s%s%s] = 0$ between signed areas, the first two terms fix the sign of the third.",
+                  a, b, c, a, d, e, a, b, d, a, c, e, a, b, e, a, c, d);
+        return;
+    case GE_ADD: {
+        int state = ge_side_state(p[0], p[1], p[3]), relation = ge_side_relation(p[0], p[1], p[3], p[0], p[1], p[2]);
+        proof_add(state == 2 ? "$%s, %s, %s$ are on one line: $" : relation > 0 ? "$%s%s$ is inside $" : "The three angles around $%s$ add up to $360^{\\circ}$: $",
+                  a, state == 2 ? b : c, d);
+        if (state != 2 && relation > 0) { ge_put_angle(p[1], p[0], p[3]); proof_add("$: $"); }
+        ge_put_angle(p[1], p[0], p[2]);
+        proof_add(" + ");
+        ge_put_angle(p[2], p[0], p[3]);
+        if (state == 2) proof_add(" = 180^{\\circ}$.");
+        else if (relation > 0) { proof_add(" = "); ge_put_angle(p[1], p[0], p[3]); proof_add("$."); }
+        else { proof_add(" + "); ge_put_angle(p[1], p[0], p[3]); proof_add(" = 360^{\\circ}$."); }
+        return;
+    }
+    case GE_TRIANGLE:
+        proof_add("The angles of triangle $%s%s%s$ add up to $180^{\\circ}$: $", a, b, c);
+        ge_put_angle(p[1], p[0], p[2]);
+        proof_add(" + ");
+        ge_put_angle(p[0], p[1], p[2]);
+        proof_add(" + ");
+        ge_put_angle(p[0], p[2], p[1]);
+        proof_add(" = 180^{\\circ}$.");
+        return;
+    case GE_SIDES: {
+        int perpendicular = ge_turn(p[1], p[0], p[4], p[3]) == 1, equal = ge_side_relation(p[0], p[1], p[2], p[3], p[4], p[5]) > 0;
+        /* Una trasversale: BC e EF sono la stessa retta. */
+        int transversal = !perpendicular && p[1] != p[4] && ge_side_state(p[1], p[2], p[4]) == 2;
+        if (transversal) proof_add("$%s%s \\parallel %s%s$, cut by the line $%s%s$: $", b, a, e, d, b, e);
+        else if (perpendicular) proof_add("$%s%s \\perp %s%s$ and $%s%s \\perp %s%s$: $", b, a, e, d, b, c, e, f);
+        else proof_add("$%s%s \\parallel %s%s$ and $%s%s \\parallel %s%s$: $", b, a, e, d, b, c, e, f);
+        ge_put_angle(p[0], p[1], p[2]);
+        proof_add(equal ? " = " : " + ");
+        ge_put_angle(p[3], p[4], p[5]);
+        proof_add("%s$.", equal ? "" : " = 180^{\\circ}");
+        return;
+    }
+    case GE_LINES: {
+        int turn = ge_turn(p[1], p[0], p[4], p[3]), relation = ge_side_relation(p[0], p[1], p[2], p[3], p[4], p[5]);
+        GeForm g = ge_form();
+        ge_add_angle(&g, p[3], p[4], p[5], frac_int(1));
+        ge_add_angle(&g, p[0], p[1], p[2], frac_int(-relation));
+        ge_constant(&g, &q);
+        int quarters = (int)(frac_num(frac_div(q, frac_int(90))) % 2 != 0);
+        proof_add("$");
+        ge_put_angle(p[3], p[4], p[5]);
+        if (relation > 0 && frac_is_zero(q)) proof_add(" = ");
+        else proof_add(relation > 0 ? " - " : " + ");
+        ge_put_angle(p[0], p[1], p[2]);
+        if (relation < 0 || !frac_is_zero(q)) { proof_add(" = "); ge_put_frac(q); proof_add("^{\\circ}"); }
+        /* La retta comune ai due angoli, o due rette parallele o
+         * perpendicolari. */
+        if (ge_side_state(p[0], p[1], p[3]) == 2 && ge_side_state(p[0], p[1], p[4]) == 2) proof_add("$, with the line $%s%s$ as a common side", b, p[1] == p[4] ? a : e);
+        else proof_add("$ and $%s%s %s %s%s$", b, a, turn ? "\\perp" : "\\parallel", e, d);
+        proof_add(", so $%s%s %s %s%s$.", b, c, turn != quarters ? "\\perp" : "\\parallel", e, f);
+        return;
+    }
+    case GE_ISOSCELES:
+        proof_add("$|%s%s| = |%s%s|$, so the angles at the base of $%s%s%s$ are equal: $", a, b, a, c, a, b, c);
+        ge_put_angle(p[0], p[1], p[2]);
+        proof_add(" = ");
+        ge_put_angle(p[0], p[2], p[1]);
+        proof_add("$.");
+        return;
+    case GE_SIDES_EQUAL:
+        proof_add("$");
+        ge_put_angle(p[0], p[1], p[2]);
+        proof_add(" = ");
+        ge_put_angle(p[0], p[2], p[1]);
+        proof_add("$, so the opposite sides are equal: $|%s%s| = |%s%s|$.", a, c, a, b);
+        return;
+    case GE_SSS: case GE_SAS: case GE_AAS: case GE_HL: {
+        static const char *const why[] = {"the three sides", "two sides and the angle between them", "two angles and a side", "right angles, the hypotenuse and a leg"};
+        proof_add("$\\triangle %s%s%s %s \\triangle %s%s%s$ (%s%s", a, b, c, same ? "\\cong" : "\\sim", d, e, f, why[s->rule - GE_SSS],
+                  same ? ")." : ", in the ratio $");
+        if (!same) { ge_put_frac(s->k); proof_add("$)."); }
+        return;
+    }
+    case GE_LEGS:
+        proof_add("$%s%s%s%s$ is an isosceles trapezoid ($%s%s \\parallel %s%s$, $|%s%s| = |%s%s|$, and the parallel sides are not equal), so its base angles are equal: $",
+                  a, b, c, d, a, d, b, c, a, b, d, c);
+        ge_put_angle(p[3], p[0], p[1]);
+        proof_add(" = ");
+        ge_put_angle(p[0], p[3], p[2]);
+        proof_add("$.");
+        return;
+    case GE_BASES:
+        proof_add("$%s$ and $%s$ have the same distance from the line $%s%s$, which $%s%s$ and $%s%s$ meet at angles with the same sine, so $|%s%s| = |%s%s|$.",
+                  b, c, a, d, a, b, d, c, a, b, d, c);
+        return;
+    case GE_HYPOTENUSE:
+        proof_add("$%s%s$ is the median to the hypotenuse $%s%s$ of a right triangle: $|%s%s| = |%s%s|$.", c, d, a, b, c, d, a, d);
+        return;
+    case GE_MEDIAN:
+        proof_add("$%s%s \\parallel %s%s$, and $%s$, $%s$ divide $%s%s$, $%s%s$ in the same ratio $", a, b, d, c, e, f, a, d, b, c);
+        ge_put_frac(s->k);
+        proof_add("$: $%s%s \\parallel %s%s$ and $|%s%s| = ", e, f, a, b, e, f);
+        ge_put_frac(frac_add(frac_int(1), frac_neg(s->k)));
+        proof_add("|%s%s| + ", a, b);
+        ge_put_frac(s->k);
+        proof_add("|%s%s|$.", d, c);
+        return;
+    case GE_TRANSVERSAL:
+        proof_add("$%s%s$, $%s%s$ and $%s%s$ are parallel, so they cut $%s%s$ and $%s%s$ in the same ratio: $|%s%s| = ", a, b, e, f, d, c, a, d, b, c, b, f);
+        ge_put_frac(s->k);
+        proof_add("|%s%s|$.", b, c);
+        return;
+    default: return;
+    }
+}
+
+/* Il caso s (682d) in parole, dalla riga *line di ge_script[], che avanza;
+ * number conta i passi di tutta la dimostrazione. inner: è uno dei casi in
+ * cui l'enunciato è diviso. */
+static void ge_put_case(const GeoStatement *s, int *line, int *number, int inner) {
+    if (!s) return;
+    const GeStep *split = &ge_script[*line];
+    if (split->rule == GE_SPLIT || split->rule == GE_ORIENT) {
+        const int *p = split->p;
+        ++*line;
+        for (int other = 0; other < 2; other++) {
+            if (split->rule == GE_SPLIT) proof_add("\\textbf{Case $%s %s %s$.} ", s->point_name[p[0]], other ? "\\neq" : "=", s->point_name[p[1]]);
+            else proof_add("\\textbf{Case: the triangles $%s%s%s$ and $%s%s%s$, in this order of the vertices, are traversed in %s.} ", s->point_name[p[0]], s->point_name[p[1]],
+                           s->point_name[p[2]], s->point_name[p[3]], s->point_name[p[4]], s->point_name[p[5]], other ? "opposite senses" : "the same sense");
+            ge_put_case(ge_case(s, split, other), line, number, 1);
+        }
+        return;
+    }
+    GeNamed named;
+    memset(&named, 0, sizeof named);
+    for (int h = 0; h < s->hypothesis_count; h++) ge_collect(s->hypothesis[h], &named);
+    for (int c = 0; c < s->claim_count; c++) ge_collect(s->claim[c], &named);
+    ge_begin(s);
+    ge_put_values(&named, 1);
+    if (inner && ge.absurd) proof_add("This contradicts the hypotheses.");
+    if (inner) proof_add("\n\n");
+    int none = ge.absurd;
+    for (; ge_script[*line].rule != GE_END; ++*line) {
+        if (ge.absurd) continue;
+        proof_add("%d. ", ++*number);
+        ge_put_step(&ge_script[*line]);
+        ge.changed = 0;
+        ge_apply(&ge_script[*line]);
+        ge_closure();
+        ge_put_values(&named, 0);
+        proof_add("\n\n");
+    }
+    ++*line;
+    if (ge.absurd && !inner) proof_add("These facts contradict each other: no figure satisfies the hypotheses, and the claim holds with nothing to check.\n\n");
+    else if (ge.absurd && !none) proof_add("These facts contradict each other: this case does not occur.\n\n");
+}
+
+/* La dimostrazione in parole di ge_script[] per l'enunciato s, con le sue
+ * tesi. */
+static void ge_put_proof(const GeoStatement *s) {
+    int line = 0, number = 0;
+    proof_add("Straight angles and vertical angles are read off the lines of the figure.\n\n");
+    ge_put_case(s, &line, &number, 0);
+    for (int c = 0; c < s->claim_count; c++) proof_add("%s$%.*s$", c ? ", " : "Therefore ", s->claim[c]->length, s->claim[c]->text);
+    proof_add(".\n\n");
+}
+
+/* =============================================================================
+ * 684. GEOMETRIA: UNA FIGURA DELLE IPOTESI CON I MINIMI QUADRATI
+ * ============================================================================
+ *
+ * A che cosa serve. La ricerca di 96c parte da un punto a caso e cerca uno
+ * zero delle sole uguaglianze; che un poligono sia convesso, un punto
+ * dentro un segmento o due triangoli dalla parte giusta lo scopre solo alla
+ * fine, e con più di due o tre di queste condizioni quasi ogni partenza è
+ * sprecata. Qui uguaglianze e disuguaglianze si cercano insieme.
+ *
+ * 684a. IL PROBLEMA. Le condizioni sono quelle di 96a. Un'uguaglianza p = 0
+ *      dà il residuo p / w, con w la grandezza dei suoi termini nella
+ *      partenza; un'uguaglianza tra misure il suo scarto in radianti; una
+ *      disuguaglianza g > 0 dà max(0, GE_MARGIN - g / w), che è zero solo
+ *      dove vale con un margine. Le incognite sono le coordinate libere, i
+ *      parametri e le lettere; lunghezze e misure si calcolano da loro.
+ *
+ * 684b. IL METODO. Levenberg-Marquardt: si minimizza la somma dei quadrati
+ *      dei residui r(x) con il passo d che risolve (J^T J + lambda D) d =
+ *      -J^T r, D la diagonale di J^T J; lambda scende quando il passo
+ *      migliora e sale quando no. Con lambda grande è una discesa lungo il
+ *      gradiente, con lambda piccolo è il metodo di Newton per i minimi
+ *      quadrati. La figura si può spostare e girare senza cambiare nulla,
+ *      quindi J non ha mai rango pieno: lambda serve anche a questo.
+ *
+ * 684c. LA FINE. Un minimo con somma zero è una figura. Si arrotondano le
+ *      incognite a frazioni con denominatore 256, e il metodo di Newton di
+ *      93g, con le sue scelte, la riporta sulle ipotesi: da lì la scatola e
+ *      il controllo sono quelli di 96d. Tutto in virgola mobile, solo per
+ *      cercare: la figura la certifica checker.c.
+ *
+ * 684d. LE IPOTESI DI TROPPO. Se in una figura trovata le equazioni sono
+ *      dipendenti, il metodo di Newton e il teorema di Krawczyk non si
+ *      possono usare: |AE| = 15, |EB| = 10, |AD| = 12, |DC| = 8 con ED
+ *      perpendicolare ad AC e un angolo retto in C dicono la stessa cosa due
+ *      volte. Si cerca allora un'ipotesi che la deduzione (682) dimostra dalle
+ *      altre, e la si toglie dal sistema: una figura delle altre soddisfa anche
+ *      lei. Il certificato porta quella deduzione, prima del testimone:
+ *
+ *          implied h ...
+ *          step ...
+ *          end-implied
+ *
+ * I polinomi si traducono una volta in elenchi di termini (GeSparse): gli
+ * stessi si valutano centinaia di migliaia di volte.
+ */
+
+#define GE_FIGURE_TERMS 60000   /* termini di tutti i polinomi delle condizioni */
+#define GE_FIGURE_DEGREE 10     /* grado di un termine */
+#define GE_FIGURE_ROWS 512      /* residui */
+#define GE_FIGURE_STARTS 24     /* partenze provate */
+#define GE_FIGURE_STEPS 80      /* passi da una partenza */
+#define GE_MARGIN 0.02          /* margine delle disuguaglianze, rispetto ai termini */
+
+/* Un polinomio come elenco di termini: count termini da first in
+ * ge_figure.term[]. */
+typedef struct { int first, count; } GeSparse;
+
+/* Le condizioni tradotte. term[i] è c x[v[0]] ... x[v[n - 1]]. equation[k],
+ * inequality[k], side[i] stanno con quelle di gw; relation[v] dice quanto
+ * vale l'indeterminata v che non è di base: relation in v = 0. weight_*: la
+ * grandezza w di 684a; unknown[] le incognite; scale la lunghezza tipica
+ * della figura. */
+static struct {
+    int terms;
+    struct { double c; int n; unsigned char v[GE_FIGURE_DEGREE]; } term[GE_FIGURE_TERMS];
+    GeSparse equation[GM_WIT_EQUATIONS], inequality[GM_WIT_CONDITIONS], side[GM_ANGLES][4], relation[QP_VARS];
+    double weight_equation[GM_WIT_EQUATIONS], weight_inequality[GM_WIT_CONDITIONS];
+    int unknowns, unknown[QP_VARS];
+    double scale, degree[GM_ANGLES];
+} ge_figure;
+
+/* Traduce p; con troppi termini il polinomio resta vuoto e *full diventa
+ * 1. */
+static GeSparse ge_sparse(QpPoly p, int *full) {
+    GeSparse s = {ge_figure.terms, 0};
+    for (int i = 0; i < p.count; i++) {
+        if (ge_figure.terms == GE_FIGURE_TERMS || qp_degree(p.t[i].e) > GE_FIGURE_DEGREE) { *full = 1; return s; }
+        int t = ge_figure.terms++, n = 0;
+        ge_figure.term[t].c = gm_double_of(p.t[i].c);
+        for (int v = 0; v < QP_VARS; v++) for (int k = 0; k < p.t[i].e[v]; k++) ge_figure.term[t].v[n++] = (unsigned char)v;
+        ge_figure.term[t].n = n;
+        s.count++;
+    }
+    return s;
+}
+
+/* Il valore di s in x[]; con size, la somma dei valori assoluti dei
+ * termini. */
+static double ge_sparse_value(GeSparse s, const double *x, int size) {
+    double sum = 0;
+    for (int i = s.first; i < s.first + s.count; i++) {
+        double t = ge_figure.term[i].c;
+        for (int k = 0; k < ge_figure.term[i].n; k++) t *= x[ge_figure.term[i].v[k]];
+        sum += size ? gm_num_abs(t) : t;
+    }
+    return sum;
+}
+
+/* 684a. Traduce le condizioni di gw; ritorna 0, e unknowns 0, se sono troppo
+ * grandi. */
+static int ge_figure_load(const GmModel *m) {
+    int full = 0;
+    ge_figure.terms = ge_figure.unknowns = 0;
+    ge_figure.scale = 3;
+    for (int i = 0; i < gw.equations; i++) {
+        QpPoly p = gw.equation[i].kind == 'p' ? gw.equation[i].p : qp_zero();
+        ge_figure.equation[i] = ge_sparse(p, &full);
+        /* La lunghezza tipica: |AB| = 15, |AB|^2 = 225. */
+        double constant = 0;
+        int degree = 0;
+        for (int k = 0; k < p.count; k++) {
+            if (qp_degree(p.t[k].e)) degree = degree > qp_degree(p.t[k].e) ? degree : qp_degree(p.t[k].e);
+            else constant = gm_num_abs(gm_double_of(p.t[k].c));
+        }
+        for (; degree > 1; degree -= 1) constant = gm_num_sqrt(constant);
+        if (gw.equation[i].relation < 0 && constant > ge_figure.scale && constant < 1e6) ge_figure.scale = constant;
+    }
+    for (int i = 0; i < gw.inequalities; i++) ge_figure.inequality[i] = ge_sparse(gw.inequality[i], &full);
+    for (int i = 0; i < gm_angle_count; i++) for (int k = 0; k < 4; k++) ge_figure.side[i][k] = ge_sparse(gw.side[i][k], &full);
+    for (int v = 0; v < m->var_count; v++) {
+        if (gm_is_base(m, v)) { if (gw.need[v]) ge_figure.unknown[ge_figure.unknowns++] = v; }
+        else {
+            /* La relazione senza i termini in v: 1 - t, o -R. */
+            QpPoly r = gw.need[v] ? gm_relation(m, v) : qp_zero(), rest = qp_zero();
+            for (int k = 0; k < r.count; k++) if (!r.t[k].e[v]) rest = qp_add(rest, qp_mul_term(qp_constant(frac_int(1)), r.t[k].c, r.t[k].e));
+            ge_figure.relation[v] = ge_sparse(rest, &full);
+        }
+    }
+    if (full || ge_figure.unknowns > GM_NUM_UNKNOWNS) ge_figure.unknowns = 0;
+    return ge_figure.unknowns > 0;
+}
+
+/* Completa x[] dalle incognite, e calcola le misure degli angoli. */
+static void ge_figure_fill(const GmModel *m, double *x) {
+    for (int pass = 0; pass < 2; pass++)
+        for (int v = 0; v < m->var_count; v++) {
+            if (gm_is_base(m, v) || !gw.need[v] || (m->var[v].kind == GV_COMPLEMENT) != (pass == 0)) continue;
+            double at = -ge_sparse_value(ge_figure.relation[v], x, 0);
+            x[v] = pass ? gm_num_sqrt(at) : at;
+        }
+    for (int i = 0; i < gm_angle_count; i++) {
+        double u[4];
+        for (int k = 0; k < 4; k++) u[k] = ge_sparse_value(ge_figure.side[i][k], x, 0);
+        ge_figure.degree[i] = gm_degrees(gm_num_abs(u[0] * u[3] - u[1] * u[2]), u[0] * u[2] + u[1] * u[3]);
+    }
+}
+
+/* I residui di 684a in r[]: prima quelli delle uguaglianze, *equalities, poi
+ * gli altri; ritorna quanti. */
+static int ge_figure_residuals(const GmModel *m, double *x, double *r, int *equalities) {
+    int count = 0;
+    ge_figure_fill(m, x);
+    for (int i = 0; i < gw.equations && count < GE_FIGURE_ROWS; i++) {
+        const GmWitEquation *e = &gw.equation[i];
+        if (e->kind == 'p' && e->relation < 0) r[count++] = ge_sparse_value(ge_figure.equation[i], x, 0) / ge_figure.weight_equation[i];
+        if (e->kind != 'm') continue;
+        double sum = gm_double_of(e->form.constant);
+        for (int k = 0; k < gm_angle_count; k++) sum += gm_double_of(e->form.angle[k]) * ge_figure.degree[k];
+        for (int j = 0; j < m->st->letter_count; j++)
+            if (!frac_is_zero(e->form.letter[j])) sum += gm_double_of(e->form.letter[j]) * x[gm_var(GV_LETTER, j, 0)];
+        r[count++] = sum / 57;
+    }
+    *equalities = count;
+    for (int i = 0; i < gw.inequalities && count < GE_FIGURE_ROWS; i++) {
+        double g = ge_sparse_value(ge_figure.inequality[i], x, 0) / ge_figure.weight_inequality[i];
+        if (gw.strict[i] == 2) g = gm_num_abs(g);
+        r[count++] = g < GE_MARGIN ? GE_MARGIN - g : 0;
+    }
+    for (int v = 0; v < m->var_count && count < GE_FIGURE_ROWS; v++)
+        if (gw.need[v] && (m->var[v].sign || m->var[v].kind == GV_COMPLEMENT) && (gm_is_base(m, v) || m->var[v].kind == GV_COMPLEMENT))
+            r[count++] = x[v] < GE_MARGIN ? GE_MARGIN - x[v] : 0;
+    for (int i = 0; i < gm_angle_count && count < GE_FIGURE_ROWS; i++) {
+        double d = ge_figure.degree[i] / 57, straight = 180.0 / 57;
+        r[count++] = d < GE_MARGIN ? GE_MARGIN - d : d > straight - GE_MARGIN ? d - straight + GE_MARGIN : 0;
+    }
+    return count;
+}
+
+/* Un numero tra low e high, dalla successione di 93c. */
+static double ge_between_random(double low, double high) { return low + (high - low) * (double)(gm_random() >> 40) / 16777216.0; }
+
+/* Le grandezze w di 684a, dai termini in x[]. */
+static void ge_figure_weights(const GmModel *m, double *x) {
+    ge_figure_fill(m, x);
+    for (int i = 0; i < gw.equations; i++) ge_figure.weight_equation[i] = 1e-3 + ge_sparse_value(ge_figure.equation[i], x, 1);
+    for (int i = 0; i < gw.inequalities; i++) ge_figure.weight_inequality[i] = 1e-3 + ge_sparse_value(ge_figure.inequality[i], x, 1);
+}
+
+/* La partenza numero start in x[]. */
+static void ge_figure_start(const GmModel *m, int start, double *x) {
+    gm_seed = (unsigned long long)(start + 401) * 0x9E3779B97F4A7C15ULL + 0x2545F4914F6CDD1DULL;
+    memset(x, 0, QP_VARS * sizeof *x);
+    for (int v = 0; v < m->var_count; v++) {
+        double s = ge_figure.scale;
+        if (m->var[v].kind == GV_COORD) x[v] = ge_between_random(-s, s);
+        else if (m->var[v].kind == GV_LETTER) x[v] = ge_between_random(1, 40);
+        else if (m->var[v].kind == GV_PARAM || m->var[v].kind == GV_SECOND) x[v] = ge_between_random(0.2, 0.8);
+    }
+    ge_figure_weights(m, x);
+}
+
+/* Le derivate dei residui in x[] rispetto alle incognite, per differenze
+ * centrate. */
+static void ge_figure_jacobian(const GmModel *m, double *x, double (*jac)[GM_NUM_UNKNOWNS]) {
+    double plus[GE_FIGURE_ROWS], minus[GE_FIGURE_ROWS];
+    for (int j = 0; j < ge_figure.unknowns; j++) {
+        int v = ge_figure.unknown[j], equalities;
+        double keep = x[v], h = 1e-6 * (1 + gm_num_abs(keep));
+        x[v] = keep + h;
+        ge_figure_residuals(m, x, plus, &equalities);
+        x[v] = keep - h;
+        int rows = ge_figure_residuals(m, x, minus, &equalities);
+        x[v] = keep;
+        for (int i = 0; i < rows; i++) jac[i][j] = (plus[i] - minus[i]) / (2 * h);
+    }
+}
+
+/* 684b. Porta i residui a zero da x[]; ritorna 1 se ci riesce. */
+static int ge_figure_descend(const GmModel *m, double *x) {
+    static double jac[GE_FIGURE_ROWS][GM_NUM_UNKNOWNS], normal[GM_NUM_UNKNOWNS][GM_NUM_UNKNOWNS], damped[GM_NUM_UNKNOWNS][GM_NUM_UNKNOWNS];
+    double r[GE_FIGURE_ROWS], other[GE_FIGURE_ROWS], gradient[GM_NUM_UNKNOWNS], side[GM_NUM_UNKNOWNS], d[GM_NUM_UNKNOWNS], next[QP_VARS];
+    int n = ge_figure.unknowns, equalities, rows = ge_figure_residuals(m, x, r, &equalities);
+    double lambda = 1e-2, sum = 0;
+    for (int i = 0; i < rows; i++) sum += r[i] * r[i];
+    for (int step = 0; step < GE_FIGURE_STEPS && sum > 1e-22; step++) {
+        ge_figure_jacobian(m, x, jac);
+        ge_figure_residuals(m, x, r, &equalities);
+        for (int j = 0; j < n; j++) {
+            gradient[j] = 0;
+            for (int i = 0; i < rows; i++) gradient[j] += jac[i][j] * r[i];
+            for (int k = 0; k <= j; k++) {
+                double t = 0;
+                for (int i = 0; i < rows; i++) t += jac[i][j] * jac[i][k];
+                normal[j][k] = normal[k][j] = t;
+            }
+        }
+        /* Il passo, con lambda che sale finché la somma non scende. */
+        int moved = 0;
+        for (; lambda < 1e8 && !moved; lambda *= moved ? 0.2 : 6) {
+            memcpy(damped, normal, sizeof damped);
+            for (int j = 0; j < n; j++) { damped[j][j] += lambda * normal[j][j] + 1e-12; side[j] = -gradient[j]; }
+            if (!gm_num_linear(damped, side, n, d)) continue;
+            memcpy(next, x, sizeof next);
+            for (int j = 0; j < n; j++) next[ge_figure.unknown[j]] += d[j];
+            ge_figure_residuals(m, next, other, &equalities);
+            double t = 0;
+            for (int i = 0; i < rows; i++) t += other[i] * other[i];
+            if (!(t < sum)) continue;
+            /* Una discesa ferma non arriva a zero. */
+            if (t > 0.9999 * sum && sum > 1e-9) return 0;
+            moved = 1;
+            sum = t;
+            memcpy(x, next, sizeof next);
+        }
+        if (!moved) break;
+    }
+    return sum < 1e-16;
+}
+
+/* 684d. Il rango delle derivate delle uguaglianze in x[], per eliminazione
+ * a perno completo; *equalities quante sono. */
+static int ge_figure_rank(const GmModel *m, double *x, int *equalities) {
+    static double jac[GE_FIGURE_ROWS][GM_NUM_UNKNOWNS];
+    double r[GE_FIGURE_ROWS];
+    int used[GM_NUM_UNKNOWNS] = {0}, rank = 0, n = ge_figure.unknowns;
+    ge_figure_weights(m, x);
+    ge_figure_jacobian(m, x, jac);
+    ge_figure_residuals(m, x, r, equalities);
+    for (; rank < *equalities; rank++) {
+        int bi = -1, bj = -1;
+        double best = 1e-6;
+        for (int i = rank; i < *equalities; i++)
+            for (int j = 0; j < n; j++)
+                if (!used[j] && gm_num_abs(jac[i][j]) > best) { best = gm_num_abs(jac[i][j]); bi = i; bj = j; }
+        if (bi < 0) break;
+        for (int j = 0; j < n; j++) { double t = jac[bi][j]; jac[bi][j] = jac[rank][j]; jac[rank][j] = t; }
+        for (int i = rank + 1; i < *equalities; i++) {
+            double f = jac[i][bj] / jac[rank][bj];
+            for (int j = 0; j < n; j++) jac[i][j] -= f * jac[rank][j];
+        }
+        used[bj] = 1;
+    }
+    return rank;
+}
+
+/* 684c. Porta la figura x[] sulle ipotesi, in *w come gm_wit_solve(). */
+static int ge_figure_polish(GmModel *m, const double *x, GmWitSearch *w) {
+    for (int v = 0; v < m->var_count; v++) {
+        w->num.x[v] = 0;
+        w->num.start[v] = frac_int(0);
+        if (!gm_is_base(m, v) || !gw.need[v]) continue;
+        double y = x[v] * 256;
+        if (!(gm_num_abs(y) < 1e12)) return 0;
+        w->num.start[v] = frac_make((long long)(y < 0 ? y - 0.5 : y + 0.5), 256);
+        w->num.x[v] = gm_double_of(w->num.start[v]);
+    }
+    return gm_num_solve(m, 0, 1, gw.need, gm_wit_equations, gm_wit_inside, w->degree, &w->num);
+}
+
+/* 684d. Le ipotesi segnate in gm_wit_implied[] si deducono dalle altre? Se
+ * sì i passi restano in ge_step[]. */
+static int ge_figure_deduced(const GeoStatement *s) {
+    GeoNode *claim[GEO_ATOMS];
+    int claims = 0;
+    size_t mark = arena_used;
+    ge.work = 0;
+    for (int h = 0; h < s->hypothesis_count; h++) if (gm_wit_implied[h]) claim[claims++] = s->hypothesis[h];
+    int found = ge_search(s, claim, claims, NULL) && !ge.absurd;
+    if (found) ge_prune(s);
+    arena_used = mark;
+    failure = NULL;
+    return found;
+}
+
+/* 684c, 684d. Una figura delle condizioni di gw dalla partenza start, in *w
+ * come gm_wit_solve(). Ritorna 0 se da lì non si trova. */
+static int ge_figure_solve(GmModel *m, int start, GmWitSearch *w) {
+    double x[QP_VARS];
+    w->seed = 0;
+    w->solved = 0;
+    if (!ge_figure.unknowns) return 0;
+    ge_figure_start(m, start, x);
+    if (!ge_figure_descend(m, x)) return 0;
+    /* 684d. Le ipotesi dedotte dalle altre si tolgono una alla volta,
+     * finché le equazioni che restano sono indipendenti. Un'ipotesi che
+     * abbassa il rango non segue dalle altre: non serve provarci. */
+    int equalities, rank = ge_figure_rank(m, x, &equalities);
+    for (int h = m->st->hypothesis_count - 1; h >= 0 && rank < equalities; h--) {
+        int k = 0, left;
+        while (k < gw.equations && gw.equation[k].source != h) k++;
+        if (k == gw.equations) continue;
+        gm_wit_implied[h] = 1;
+        if (gm_wit_conditions(m) && ge_figure_load(m) && ge_figure_rank(m, x, &left) == rank && ge_figure_deduced(m->st)) { equalities = left; continue; }
+        gm_wit_implied[h] = 0;
+        gm_wit_conditions(m);
+        ge_figure_load(m);
+    }
+    if (rank == equalities && ge_figure_polish(m, x, w)) { w->solved = 1; return 1; }
+    memset(gm_wit_implied, 0, sizeof gm_wit_implied);
+    gm_wit_conditions(m);
+    ge_figure_load(m);
+    return 0;
+}
+
+/* 684c. Il tentativo attempt di un testimone con le partenze di 684: tre
+ * scatole per partenza, come in gm_wit_candidate(). */
+#define GE_FIGURE_ATTEMPTS (3 * GE_FIGURE_STARTS)
+static int ge_figure_candidate(GmModel *m, GmWitSearch *w, int attempt, char *figure, size_t size) {
+    static const int bits[3] = {26, 20, 33};
+    if (attempt % 3 == 0) {
+        /* La partenza prima può aver tolto delle ipotesi. */
+        int implied = 0;
+        for (int h = 0; h < m->st->hypothesis_count; h++) { implied |= gm_wit_implied[h]; gm_wit_implied[h] = 0; }
+        if (implied || !attempt) { gm_wit_conditions(m); ge_figure_load(m); }
+        ge_figure_solve(m, attempt / 3, w);
+    }
+    if (!w->solved) return 0;
+    gm_wit_describe(m, w->num.x, figure, size);
+    int implied = 0;
+    for (int h = 0; h < m->st->hypothesis_count; h++) if (gm_wit_implied[h]) cert_add(implied++ ? " %d" : "implied %d", h);
+    if (implied) {
+        /* Why si rifà la deduzione: i passi in ge_step[] possono essere
+         * quelli di un tentativo che non è bastato. */
+        cert_add("\n");
+        if (!ge_figure_deduced(m->st)) return 0;
+        ge_cert_steps(ge_step, ge_steps);
+        cert_add("end-implied\n");
+    }
+    return gm_wit_write(m, w, bits[attempt % 3]);
+}
+
+/* =============================================================================
  * 95. GEOMETRIA: IL VERDETTO E LE RICHIESTE
  * ============================================================================
  *
@@ -238095,6 +240641,7 @@ static int gm_claim_goals(GmModel *m, const GeoNode *n, GmProof *proof, int room
     }
     QpPoly eq[3], ne[3], pos[1];
     int ne_count, strict;
+    if (n->kind == GN_CONVEX) { *why = "a convex polygon as a claim (an inequality) was not reached by the deduction (chapter 682)"; return -1; }
     int k = gm_atom(n, eq, ne, &ne_count, pos, &strict);
     /* Una relazione tra misure (94): qui solo le condizioni di esistenza. */
     if (k == -1) { *measure = 1; return count; }
@@ -238135,7 +240682,7 @@ static int gm_claim_fails(GmModel *m, const GeoNode *n, const GmSample *x) {
     int vars = m->var_count;
     int k = gm_atom(n, eq, ne, &ne_count, pos, &strict);
     if (k < 0 || strict >= 0 || m->var_count != vars) return -1;
-    if (n->kind == GN_ON_SEGMENT || n->kind == GN_ON_RAY || n->kind == GN_IN_ANGLE) return -1;
+    if (n->kind == GN_ON_SEGMENT || n->kind == GN_ON_RAY || n->kind == GN_IN_ANGLE || n->kind == GN_CONVEX) return -1;
     for (int i = 0; i < k; i++) {
         GmRoot r = gm_root_eval(eq[i], x->value);
         if (failure) return -1;
@@ -238206,8 +240753,9 @@ static int gm_checked(const char **why) {
  * testimone si controlla prima da solo, con l'enunciato, poi il certificato
  * intero. Ritorna NULL se il certificato con il testimone è accettato, con
  * le coordinate approssimate della figura in figure; altrimenti il motivo,
- * e il certificato resta senza testimone. */
-static const char *gm_witness_attach(GmModel *m, const GmClaims *claims, char *figure, size_t size) {
+ * e il certificato resta senza testimone. Con points il certificato non ha
+ * ancora i punti (una deduzione, 683), e il blocco li scrive prima. */
+static const char *gm_witness_attach(GmModel *m, const GmClaims *claims, int points, char *figure, size_t size) {
     static char reason[400];
     size_t length = certificate_length;
     if (length < 4 || strcmp(certificate_text + length - 4, "end\n")) return "the certificate does not end with end";
@@ -238219,14 +240767,17 @@ static const char *gm_witness_attach(GmModel *m, const GmClaims *claims, char *f
     if (gm_wit_conditions(m)) {
         static GmWitSearch search;
         memset(&search, 0, sizeof search);
-        for (int attempt = 0; attempt < GM_WIT_ATTEMPTS && !block; attempt++) {
+        for (int attempt = 0; attempt < GM_WIT_ATTEMPTS + GE_FIGURE_ATTEMPTS && !block; attempt++) {
             size_t mark = arena_used;
             certificate_length = 0;
             certificate_broken = 0;
             certificate_text[0] = 0;
-            gm_cert_statement(m, claims->claim, claims->count);
+            gm_cert_header(m->st, claims->claim, claims->count);
             size_t start = certificate_length;
-            if (gm_wit_candidate(m, &search, attempt, figure, size)) {
+            gm_cert_points(m);
+            if (!points) start = certificate_length;
+            if (attempt < GM_WIT_ATTEMPTS ? gm_wit_candidate(m, &search, attempt, figure, size)
+                                          : ge_figure_candidate(m, &search, attempt - GM_WIT_ATTEMPTS, figure, size)) {
                 size_t end = certificate_length;
                 cert_add("end\n");
                 const char *checked = NULL;
@@ -238242,6 +240793,7 @@ static const char *gm_witness_attach(GmModel *m, const GmClaims *claims, char *f
             failure = NULL;
         }
     } else why = m->problem ? m->problem : why;
+    memset(gm_wit_implied, 0, sizeof gm_wit_implied);
     arena_used = outer;
     failure = NULL;
     certificate_length = 0;
@@ -238260,6 +240812,71 @@ static const char *gm_witness_attach(GmModel *m, const GmClaims *claims, char *f
 static const char *const GM_METHOD = "by coordinates: each claim is a combination of the hypotheses (Groebner basis)";
 static const char *const GM_MEASURE_METHOD = "by coordinates and angle measures: the relations between the angles proved as identities of unit complex numbers or of cosines, then combined";
 
+static const char *const GM_DEDUCTION = "by deduction: rules on angles, parallels, triangles and betweenness, each step checked again";
+
+/* La figura del testimone, nella dimostrazione. */
+static void gm_put_figure(const char *figure) {
+    proof_add("\\textbf{The hypotheses have a figure.} For example $%s$: the independent checker verified that a configuration "
+              "satisfying every hypothesis exists there, with exact numbers or, for the coordinates, lengths and angles that are not "
+              "rational, in small boxes around these values by Krawczyk's interval test (chapter 96).\n\n", figure);
+}
+
+/* La deduzione (680-683) per le tesi claims dell'enunciato s: ritorna 0 se
+ * non ci arriva, altrimenti 1 con il verdetto, PROVED solo con il
+ * certificato accettato (e, con witness, con una figura delle ipotesi). Why
+ * prima delle coordinate: è la ricerca più economica delle due, si ferma
+ * dopo un numero fisso di unità di lavoro, e la dimostrazione è quella dei
+ * libri. */
+static int gm_deduce(const GeoStatement *s, const GmClaims *claims, int witness, Verdict *verdict) {
+    static char reason[512], figure[1024];
+    static GmModel model;
+    size_t mark = arena_used;
+    GeoStatement whole = *s;
+    whole.claim_count = claims->count;
+    whole.request = NULL;
+    memcpy(whole.claim, claims->claim, (size_t)claims->count * sizeof *whole.claim);
+    ge.work = 0;
+    ge_script_length = 0;
+    int found = ge_prove(&whole, GE_DEPTH, GE_TURNS);
+    arena_used = mark;
+    failure = NULL;
+    if (!found) return 0;
+    certificate_length = 0;
+    certificate_broken = 0;
+    certificate_text[0] = 0;
+    gm_cert_header(s, claims->claim, claims->count);
+    cert_add("chase\n");
+    ge_cert_steps(ge_script, ge_script_length);
+    cert_add("end\n");
+    const char *problem = NULL;
+    *verdict = (Verdict){.outcome = NOT_PROVED, .reason = reason};
+    if (!gm_checked(&problem)) {
+        snprintf(reason, sizeof reason, "geometry (chapter 683): %s", problem);
+        return 1;
+    }
+    /* Prima del testimone, che per le sue deduzioni (684d) usa di nuovo i
+     * passi. */
+    proof_reset();
+    ge_put_proof(&whole);
+    if (witness) {
+        int measure[GEO_ATOMS], measures;
+        problem = gm_build(s, &model, measure, &measures) ? gm_witness_attach(&model, claims, 1, figure, sizeof figure)
+                                                          : model.problem ? model.problem : "the coordinate model could not be built";
+        if (problem) {
+            snprintf(reason, sizeof reason, "geometry (chapter 96): the value follows from the hypotheses, but no figure satisfying them "
+                     "was certified, and the hypotheses may be inconsistent (%.350s)", problem);
+            return 1;
+        }
+    }
+    if (witness) gm_put_figure(figure);
+    proof_add("The independent checker accepted the certificate. $\\Box$");
+    arena_used = mark;
+    failure = NULL;
+    if (proof_broken) { snprintf(reason, sizeof reason, "geometry: the proof is too long to be written" RESOURCE_LIMIT(RESOURCE_LENGTH)); return 1; }
+    *verdict = (Verdict){.outcome = PROVED, .method = GM_DEDUCTION, .proof = proof_text, .certificate = certificate_text};
+    return 1;
+}
+
 /* Decide l'enunciato s con le tesi claims (93a-93c) e ritorna il verdetto:
  * PROVED e REFUTED solo con il certificato accettato. Con witness (una
  * richiesta, 93e) PROVED vuole anche un testimone accettato delle ipotesi
@@ -238274,6 +240891,8 @@ static Verdict gm_decide(const GeoStatement *s, GmClaims *claims, int witness) {
      * "non lo so" senza provare. */
     failure = NULL;
     gm_statement_work = 0;
+    Verdict deduced;
+    if (gm_deduce(s, claims, witness, &deduced)) return deduced;
     int measure[GEO_ATOMS], measures;
     if (!gm_build(s, m, measure, &measures)) {
         snprintf(reason, sizeof reason, "geometry (chapter 92): %s", m->problem ? m->problem : "the coordinate model could not be built");
@@ -238430,7 +241049,7 @@ static Verdict gm_decide(const GeoStatement *s, GmClaims *claims, int witness) {
             return (Verdict){.outcome = NOT_PROVED, .reason = reason};
         }
         if (witness) {
-            const char *missing = gm_witness_attach(m, claims, figure, sizeof figure);
+            const char *missing = gm_witness_attach(m, claims, 0, figure, sizeof figure);
             if (missing) {
                 snprintf(reason, sizeof reason, "geometry (chapter 96): the value follows from the hypotheses, but no figure satisfying them "
                          "was certified, and the hypotheses may be inconsistent (%.350s)", missing);
@@ -238471,10 +241090,7 @@ static Verdict gm_decide(const GeoStatement *s, GmClaims *claims, int witness) {
                 proof_add(" (each written as left side minus right side, in degrees).\n\n");
             }
         }
-        if (witness)
-            proof_add("\\textbf{The hypotheses have a figure.} For example $%s$: the independent checker verified that a configuration "
-                      "satisfying every hypothesis exists there, with exact numbers or, for the coordinates, lengths and angles that are not "
-                      "rational, in small boxes around these values by Krawczyk's interval test (chapter 96).\n\n", figure);
+        if (witness) gm_put_figure(figure);
         proof_add("The independent checker accepted the certificate. $\\Box$");
         if (proof_broken) return (Verdict){.outcome = NOT_PROVED, .reason = "geometry: the proof is too long to be written" RESOURCE_LIMIT(RESOURCE_LENGTH)};
         return (Verdict){.outcome = PROVED, .method = measure_claims ? GM_MEASURE_METHOD : GM_METHOD, .proof = proof_text, .certificate = certificate_text};
@@ -238824,6 +241440,17 @@ static int gm_request_by_normal_form(const char *formula, GmModel *m, const GeoN
 static Verdict gm_request(const char *formula, const GeoStatement *s) {
     static char reason[512];
     gm_statement_work = 0;
+    /* 682. La deduzione, prima delle coordinate come in gm_decide(). */
+    char deduced[900] = "";
+    size_t before = arena_used;
+    ge.work = 0;
+    if (ge_ask(s, GE_TURNS)) {
+        frac_latex(ge_goal.value, deduced, sizeof deduced);
+        if (gm_has_angle(s->request)) text_add(deduced, sizeof deduced, "^{\\circ}");
+    }
+    arena_used = before;
+    failure = NULL;
+    if (*deduced) return gm_answer(formula, s->request, deduced, "deduced step by step from the hypotheses, then proved");
     static GmModel model;
     GmModel *m = &model;
     int measure[GEO_ATOMS], measures;

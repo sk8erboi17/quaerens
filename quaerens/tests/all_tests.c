@@ -772,6 +772,10 @@
  *       24e.9 test_geometry_vacuous_requests
  *       24e.10 test_book_geometry_ch03 (misure, teoremi, controlli, esercizi aperti)
  *       24e.11 test_geometry_incidence_angles
+ *       24e.12 test_geometry_deductions_ge (una regola alla volta)
+ *       24e.13 test_geometry_convex_ge
+ *       24e.14 test_book_geometry_ch04_ge
+ *       24e.15 test_book_geometry_ch05_ge
  *   24f. L'analisi di Fourier
  *       24f.1 test_fourier_coefficients
  *       24f.1a test_fourier_bilinear
@@ -1049,6 +1053,10 @@
  *       25.82 test_geometry_witness_certificates
  *       25.83 test_geometry_cosine_certificates
  *       25.83a test_geometry_incidence_certificates
+ *       25.970 test_geometry_rule_certificates_ge
+ *       25.971 test_geometry_case_certificates_ge
+ *       25.972 test_geometry_implied_certificates_ge
+ *       25.973 test_geometry_convex_certificates_ge
  *       25.84 test_galois_certificates
  *       25.180 test_interval_hull_certificates
  *       25.180a test_induced_widening_certificates
@@ -60737,8 +60745,9 @@ static int test_galois_connections(void) {
  * sezione 5.31 di INSTRUCTION.md (capitoli 90-95 di main.c): la lettura, gli
  * ideali di polinomi del capitolo 91, i teoremi in coordinate con le loro
  * compagne false, le richieste, le relazioni tra le misure degli angoli e
- * gli esercizi dei capitoli 1 e 2 di Rich--Schmidt e quattro famiglie di
- * misure determinate da una configurazione.
+ * gli esercizi dei capitoli da 1 a 5 di Rich--Schmidt, quattro famiglie di
+ * misure determinate da una configurazione e la deduzione dei capitoli
+ * 680-684, una regola alla volta.
  */
 
 #ifdef ENGINE_BUILD
@@ -60983,11 +60992,11 @@ static int test_geometry_measure_families(void) {
  * Il capitolo 2 di Rich--Schmidt: le risposte calcolate e certificate, le
  * conclusioni dei postulati e dei teoremi sugli angoli dimostrate con il
  * certificato accettato, i valori e le conclusioni sbagliati mai
- * dimostrati, gli esercizi formalizzati e non ancora decisi mai smentiti.
+ * dimostrati.
  */
 static int test_book_geometry_ch02(void) {
     engine_init();
-    int passed = check_book_requests("tests/geometry/book_geometry_ch02.tex", 15);
+    int passed = check_book_requests("tests/geometry/book_geometry_ch02.tex", 16);
     passed = check_none_proved("tests/geometry/book_geometry_ch02_false.tex") && passed;
     char *text = read_domain_file("tests/geometry/book_geometry_ch02_theorems.tex");
     int total = 0, right = 0;
@@ -61003,7 +61012,6 @@ static int test_book_geometry_ch02(void) {
     snprintf(line, sizeof line, "%d of %d statements of tests/geometry/book_geometry_ch02_theorems.tex proved, each with a written proof and an accepted certificate", right, total);
     passed = check_result(total == 34 && right == total && !unjustified_steps, line) && passed;
     passed = check_none_proved("tests/geometry/book_geometry_ch02_theorems_false.tex") && passed;
-    passed = check_none_refuted("tests/geometry/book_geometry_ch02_beyond.tex") && passed;
     return passed ? 0 : 1;
 }
 
@@ -61051,7 +61059,7 @@ static int test_geometry_vacuous_requests(void) {
  */
 static int test_book_geometry_ch03_measures(void) {
     engine_init();
-    int passed = check_book_requests("tests/geometry/book_geometry_ch03.tex", 4);
+    int passed = check_book_requests("tests/geometry/book_geometry_ch03.tex", 12);
     return check_none_proved("tests/geometry/book_geometry_ch03_false.tex") && passed ? 0 : 1;
 }
 
@@ -61070,7 +61078,7 @@ static int test_book_geometry_ch03_theorems(void) {
     free(text);
     char line[200];
     snprintf(line, sizeof line, "%d of %d statements of tests/geometry/book_geometry_ch03_theorems.tex proved, each with a written proof and an accepted certificate", right, total);
-    return check_result(total == 33 && right == total && !unjustified_steps, line) ? 0 : 1;
+    return check_result(total == 56 && right == total && !unjustified_steps, line) ? 0 : 1;
 }
 
 /* Le conclusioni alterate non devono essere dimostrate. */
@@ -61079,20 +61087,12 @@ static int test_book_geometry_ch03_false(void) {
     return check_none_proved("tests/geometry/book_geometry_ch03_theorems_false.tex") ? 0 : 1;
 }
 
-/* Le quattro parti coprono l'intero blocco, inclusi gli enunciati che
- * esauriscono il budget. Il contatore di errori è locale al processo. */
-static int test_book_geometry_ch03_part(int part) {
+/* L'esercizio non ancora deciso. */
+static int test_book_geometry_ch03_beyond(void) {
     engine_init();
-    int ok = check_refutation_partition("tests/geometry/book_geometry_ch03_beyond.tex", part, 4);
+    int ok = check_none_refuted("tests/geometry/book_geometry_ch03_beyond.tex");
     return ok && !unjustified_steps ? 0 : 1;
 }
-
-static int test_book_geometry_ch03_beyond_1(void) { return test_book_geometry_ch03_part(0); }
-static int test_book_geometry_ch03_beyond_2(void) { return test_book_geometry_ch03_part(1); }
-static int test_book_geometry_ch03_beyond_3(void) { return test_book_geometry_ch03_part(2); }
-static int test_book_geometry_ch03_beyond_4(void) { return test_book_geometry_ch03_part(3); }
-
-
 
 /* 24e.11. Le tesi del libro e quelle sintetiche devono arrivare al
  * certificato legato alla sorgente. Il caso piatto rende indispensabile
@@ -61125,6 +61125,117 @@ static int test_geometry_incidence_angles(void) {
         free(data);
     }
     return passed && total == 10 && check_none_proved("tests/geometry/false_geometry_incidence_angles.tex") ? 0 : 1;
+}
+
+/* Il verdetto sulla formula data senza i segni di LaTeX intorno: la scrive
+ * come sta in un \item, che è quello che prove_item() legge. */
+static Verdict geometry_formula_ge(const char *formula) {
+    static char item[2048];
+    snprintf(item, sizeof item, " $\\displaystyle %s$", formula);
+    return prove_item(item, item + strlen(item));
+}
+
+/* Ogni enunciato di path, che sono expected, è dimostrato, con la
+ * dimostrazione scritta e il certificato che checker.c accetta di nuovo. */
+static int geometry_theorems_ge(const char *path, int expected) {
+    char *text = read_domain_file(path), line[256];
+    const char *position = text, *item, *end;
+    int total = 0, right = 0;
+    while (text && next_item(&position, &item, &end)) {
+        total++;
+        Verdict v = prove_item(item, end);
+        if (v.outcome == PROVED && v.proof && v.proof[0] && exercise_certificate_accepted(&v)) right++;
+        else { printf("  statement %d: ", total); verdict_print(stdout, &v); putchar('\n'); }
+    }
+    free(text);
+    snprintf(line, sizeof line, "%d of %d statements of %s proved, each with a written proof and an accepted certificate", right, total, path);
+    return check_result(total == expected && right == total && !unjustified_steps, line);
+}
+
+/* -----------------------------------------------------------------------------
+ * 24e.12 test_geometry_deductions_ge
+ * -----------------------------------------------------------------------------
+ *
+ * Le regole della deduzione (681), una per enunciato: dimostrato con il
+ * certificato accettato. Gli stessi enunciati con un'ipotesi in meno o con
+ * un'altra conclusione non sono mai dimostrati.
+ */
+static int test_geometry_deductions_ge(void) {
+    engine_init();
+    int passed = geometry_theorems_ge("tests/geometry/geometry_deductions.tex", 33);
+    return check_none_proved("tests/geometry/false_geometry_deductions.tex") && passed ? 0 : 1;
+}
+
+/* -----------------------------------------------------------------------------
+ * 24e.13 test_geometry_convex_ge
+ * -----------------------------------------------------------------------------
+ *
+ * \operatorname{convex}: l'ordine ciclico dei vertici non conta, quello non
+ * ciclico sì; vale nelle dimostrazioni in coordinate (la legge del
+ * parallelogramma, quadratica, che la deduzione non tratta), nei
+ * controesempi e nelle figure delle richieste; nello spazio e con due
+ * vertici si rifiuta. E due enunciati che vogliono i casi di 682d: un punto
+ * di un segmento che può essere un estremo, il piede di un'altezza che può
+ * stare da una parte o dall'altra.
+ */
+static int test_geometry_convex_ge(void) {
+    static const struct { const char *statement; Outcome outcome; const char *part; } cases[] = {
+        {"\\forall A, B, C, D \\in \\mathbb{E}^{2}\\ (\\operatorname{convex}(ABCD) \\implies \\operatorname{convex}(BCDA))", PROVED, NULL},
+        {"\\forall A, B, C, D \\in \\mathbb{E}^{2}\\ (\\operatorname{convex}(ABCD) \\implies \\operatorname{convex}(DCBA))", PROVED, NULL},
+        {"\\forall A, B, C, D \\in \\mathbb{E}^{2}\\ (\\operatorname{convex}(ABCD) \\implies \\operatorname{convex}(BACD))", NOT_PROVED, NULL},
+        {"\\forall A, B, C, D \\in \\mathbb{E}^{2}\\ ((AB \\parallel CD \\land AD \\parallel BC) \\implies \\operatorname{convex}(ABCD))", NOT_PROVED, NULL},
+        {"\\forall A, B, C, D \\in \\mathbb{E}^{2}\\ ((\\operatorname{convex}(ABCD) \\land AB \\parallel CD \\land AD \\parallel BC) \\implies |AC|^{2} + |BD|^{2} = 2|AB|^{2} + 2|AD|^{2})", PROVED, NULL},
+        {"\\forall A, B, C, D \\in \\mathbb{E}^{2}\\ ((\\operatorname{convex}(ABCD) \\land AB \\parallel CD \\land AD \\parallel BC) \\implies |AC| = |BD|)", REFUTED, NULL},
+        {"\\forall A, B, C, D \\in \\mathbb{E}^{2}\\ ((\\operatorname{convex}(ABCD) \\land AB \\parallel CD \\land AD \\parallel BC \\land A = (0, 0) \\land B = (3, 0) \\land D = (1, 2)) \\implies |AC|)", SOLVED, "|AC| = 2\\sqrt{5}"},
+        {"\\forall A, B, C \\in \\mathbb{E}^{3}\\ (\\operatorname{convex}(ABC) \\implies \\triangle ABC)", NOT_PROVED, NULL},
+        {"\\forall A, B \\in \\mathbb{E}^{2}\\ (\\operatorname{convex}(AB) \\implies A \\ne B)", UNSUPPORTED, NULL},
+        {"\\forall A, B, P, Q \\in \\mathbb{E}^{2}\\ ((P \\in \\overline{AB} \\land Q \\in \\overline{PB}) \\implies Q \\in \\overline{AB})", PROVED, NULL},
+        {"\\forall A, B, C, D \\in \\mathbb{E}^{2}\\ ((\\triangle ABC \\land D \\in \\overleftrightarrow{BC} \\land AD \\perp BC \\land \\angle ABC = 60^{\\circ}) \\implies \\angle BAD = 30^{\\circ})", PROVED, NULL},
+        {"\\forall A, B, C, D \\in \\mathbb{E}^{2}\\ ((\\triangle ABC \\land D \\in \\overleftrightarrow{BC} \\land AD \\perp BC \\land \\angle ABC = 60^{\\circ}) \\implies \\angle ACD = 60^{\\circ})", NOT_PROVED, NULL},
+    };
+    int passed = 1;
+    engine_init();
+    for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
+        size_t mark = arena_used;
+        Verdict v = geometry_formula_ge(cases[i].statement);
+        int right = v.outcome == cases[i].outcome && (!cases[i].part || (v.detail && strstr(v.detail, cases[i].part)));
+        if (v.outcome == PROVED || v.outcome == REFUTED || v.outcome == SOLVED) right = right && exercise_certificate_accepted(&v);
+        if (!right) { printf("  convex statement %zu: ", i + 1); verdict_print(stdout, &v); putchar('\n'); passed = 0; }
+        arena_used = mark;
+    }
+    return check_result(passed && !unjustified_steps, "convex polygons and the cases of a deduction") ? 0 : 1;
+}
+
+/* -----------------------------------------------------------------------------
+ * 24e.14 test_book_geometry_ch04_ge
+ * -----------------------------------------------------------------------------
+ *
+ * Il capitolo 4 di Rich--Schmidt, rette parallele e somme di angoli: le
+ * misure calcolate e certificate, le conclusioni dimostrate, i valori e le
+ * conclusioni sbagliati mai dimostrati, l'esercizio aperto mai smentito.
+ */
+static int test_book_geometry_ch04_ge(void) {
+    engine_init();
+    int passed = check_book_requests("tests/geometry/book_geometry_ch04.tex", 146);
+    passed = geometry_theorems_ge("tests/geometry/book_geometry_ch04_theorems.tex", 29) && passed;
+    passed = check_none_proved("tests/geometry/book_geometry_ch04_false.tex") && passed;
+    passed = check_none_proved("tests/geometry/book_geometry_ch04_theorems_false.tex") && passed;
+    return check_none_refuted("tests/geometry/book_geometry_ch04_beyond.tex") && passed ? 0 : 1;
+}
+
+/* -----------------------------------------------------------------------------
+ * 24e.15 test_book_geometry_ch05_ge
+ * -----------------------------------------------------------------------------
+ *
+ * Il capitolo 5 di Rich--Schmidt: parallelogrammi, trapezi, mediane e punti
+ * medi, come il capitolo 4.
+ */
+static int test_book_geometry_ch05_ge(void) {
+    engine_init();
+    int passed = check_book_requests("tests/geometry/book_geometry_ch05.tex", 99);
+    passed = geometry_theorems_ge("tests/geometry/book_geometry_ch05_theorems.tex", 41) && passed;
+    passed = check_none_proved("tests/geometry/book_geometry_ch05_false.tex") && passed;
+    return check_none_proved("tests/geometry/book_geometry_ch05_theorems_false.tex") && passed ? 0 : 1;
 }
 
 /* =============================================================================
@@ -138406,6 +138517,321 @@ static int test_geometry_cosine_certificates(void) {
         free(changed);
         free(text);
     }
+    return passed ? 0 : 1;
+}
+
+/* -----------------------------------------------------------------------------
+ * 25.970 test_geometry_rule_certificates_ge
+ * -----------------------------------------------------------------------------
+ *
+ * Le regole della deduzione di checker.c (680d), attaccate una per una. Ogni
+ * voce è un certificato giusto, che deve essere accettato; poi si toglie
+ * un'ipotesi alla volta (needed: 'r' se senza di lei va respinto, 'a' se è di
+ * troppo: le altre la implicano), si cambia la tesi con wrong, e si guastano i
+ * punti e la regola dell'ultimo passo. Un certificato con un passo la cui
+ * premessa manca, o con una tesi che i passi non danno, va sempre respinto.
+ */
+
+/* Un certificato di una regola: i punti, le lettere, le ipotesi, la tesi, una
+ * tesi sbagliata (NULL se le ipotesi si contraddicono, e ogni tesi vale), i
+ * passi, e quali ipotesi servono. */
+typedef struct {
+    const char *name;
+    int points, letters;
+    const char *hypothesis[6], *claim, *wrong, *steps, *needed;
+} GeometryRuleCase;
+
+/* Scrive in out il certificato di c senza l'ipotesi skip (-1: con tutte), con
+ * la tesi claim e i passi steps. */
+static void geometry_rule_certificate(char *out, size_t size, const GeometryRuleCase *c, int skip, const char *claim, const char *steps) {
+    int n = snprintf(out, size, "certificate geometry\ndimension 2\npoints %d\n", c->points);
+    for (int j = 0; j < c->letters; j++) n += snprintf(out + n, size - (size_t)n, "letter %d real\n", j);
+    for (int h = 0; h < 6 && c->hypothesis[h]; h++) if (h != skip) n += snprintf(out + n, size - (size_t)n, "hypothesis %s\n", c->hypothesis[h]);
+    snprintf(out + n, size - (size_t)n, "claim %s\nchase\n%send-chase\nend\n", claim, steps);
+}
+
+static int test_geometry_rule_certificates_ge(void) {
+    static const GeometryRuleCase cases[] = {
+        {"distinct", 3, 0, {"(eq (length p0 p1) 3)"},
+         "(pne p0 p1)", "(pne p0 p2)", "step distinct 0 1\n", "r"},
+        {"distinct through another pair", 4, 0, {"(pne p2 p3)", "(eq (length p0 p1) (* 2 (length p2 p3)))"},
+         "(pne p0 p1)", "(pne p0 p2)", "step distinct 0 1\n", "rr"},
+        {"zero", 3, 0, {"(pne p0 p1)", "(eq (length p0 p1) 0)"},
+         "(triangle p0 p1 p2)", NULL, "step zero 0 1\n", "rr"},
+        {"zero, a negative length", 3, 1, {"(eq (length p0 p1) (- (letter 0) 3))", "(eq (letter 0) 1)"},
+         "(triangle p0 p1 p2)", NULL, "step zero 0 1\n", "rr"},
+        {"value", 3, 0, {"(eq (angle p0 p1 p2) (degrees 50))"},
+         "(triangle p0 p1 p2)", "(perp p1 p0 p1 p2)", "step value 0 1 2\n", "r"},
+        {"value, a flat angle", 3, 0, {"(eq (angle p0 p1 p2) (degrees 180))"},
+         "(on-segment p1 p0 p2)", "(on-ray p0 p1 p2)", "step value 0 1 2\n", "r"},
+        {"value, a null angle", 3, 0, {"(eq (angle p0 p1 p2) (degrees 0))"},
+         "(on-ray p0 p1 p2)", "(on-segment p1 p0 p2)", "step value 0 1 2\n", "r"},
+        {"value, a right angle", 3, 0, {"(eq (angle p0 p1 p2) (degrees 90))"},
+         "(perp p1 p0 p1 p2)", "(parallel p1 p0 p1 p2)", "step value 0 1 2\n", "r"},
+        {"value, no such angle", 3, 0, {"(eq (angle p0 p1 p2) (degrees 200))"},
+         "(parallel p1 p0 p1 p2)", NULL, "step value 0 1 2\n", "r"},
+        {"right", 3, 0, {"(perp p1 p0 p1 p2)"},
+         "(eq (angle p0 p1 p2) (degrees 90))", "(eq (angle p0 p1 p2) (degrees 89))", "step right 0 1 2\n", "r"},
+        {"measure", 6, 0, {"(triangle p0 p1 p2)", "(eq (+ (angle p0 p1 p2) (angle p3 p4 p5)) (degrees 180))"},
+         "(triangle p3 p4 p5)", "(triangle p0 p3 p4)", "step measure 0 1 2 3 4 5\n", "rr"},
+        {"isosceles", 3, 0, {"(triangle p0 p1 p2)", "(eq (length p0 p1) (length p0 p2))"},
+         "(eq (angle p0 p1 p2) (angle p0 p2 p1))", "(eq (angle p0 p1 p2) (angle p1 p0 p2))", "step isosceles 0 1 2\n", "rr"},
+        {"sides-equal", 3, 0, {"(triangle p0 p1 p2)", "(eq (angle p0 p1 p2) (angle p0 p2 p1))"},
+         "(eq (length p0 p1) (length p0 p2))", "(eq (length p0 p1) (length p1 p2))", "step sides-equal 0 1 2\n", "rr"},
+        {"triangle", 3, 0, {"(triangle p0 p1 p2)", "(eq (angle p1 p0 p2) (degrees 70))", "(eq (angle p0 p1 p2) (degrees 50))"},
+         "(eq (angle p0 p2 p1) (degrees 60))", "(eq (angle p0 p2 p1) (degrees 61))", "step triangle 0 1 2\n", "arr"},
+        {"sides, alternate angles", 4, 0, {"(parallel p0 p1 p2 p3)", "(convex p0 p1 p2 p3)"},
+         "(eq (angle p1 p0 p2) (angle p3 p2 p0))", "(eq (angle p1 p0 p2) (angle p1 p2 p0))", "step sides 1 0 2 3 2 0\n", "rr"},
+        {"sides, the same side", 4, 0, {"(parallel p0 p1 p2 p3)", "(convex p0 p1 p2 p3)"},
+         "(eq (+ (angle p0 p1 p2) (angle p1 p2 p3)) (degrees 180))", "(eq (angle p0 p1 p2) (angle p1 p2 p3))", "step sides 0 1 2 3 2 1\n", "rr"},
+        {"sides, perpendicular", 4, 0, {"(on-segment p3 p0 p1)", "(perp p2 p0 p2 p1)", "(perp p2 p3 p0 p1)", "(pne p3 p0)", "(pne p3 p1)"},
+         "(eq (angle p2 p0 p1) (angle p3 p2 p1))", "(eq (angle p2 p0 p1) (angle p3 p2 p0))", "step sides 2 0 1 1 2 3\n", "rrrar"},
+        {"lines", 4, 0, {"(convex p0 p1 p2 p3)", "(eq (angle p1 p0 p2) (angle p3 p2 p0))"},
+         "(parallel p0 p1 p2 p3)", "(parallel p1 p2 p0 p3)", "step lines 2 0 1 0 2 3\n", "rr"},
+        {"lines, right angles", 4, 0, {"(convex p0 p1 p2 p3)", "(perp p0 p1 p1 p2)", "(eq (angle p1 p2 p3) (degrees 90))"},
+         "(parallel p0 p1 p2 p3)", "(perp p0 p1 p2 p3)", "step right 0 1 2\nstep lines 2 1 0 1 2 3\n", "rrr"},
+        {"add", 4, 0, {"(in-angle p1 p0 p3 p2)", "(triangle p0 p3 p2)", "(eq (angle p0 p3 p1) (degrees 20))", "(eq (angle p1 p3 p2) (degrees 30))"},
+         "(eq (angle p0 p3 p2) (degrees 50))", "(eq (angle p0 p3 p2) (degrees 10))", "step add 3 0 1 2\n", "rrrr"},
+        {"add, a flat angle", 4, 0, {"(on-segment p3 p0 p2)", "(triangle p0 p1 p2)", "(pne p3 p0)", "(pne p3 p2)", "(eq (angle p0 p3 p1) (degrees 40))"},
+         "(eq (angle p1 p3 p2) (degrees 140))", "(eq (angle p1 p3 p2) (degrees 40))", "step add 3 0 1 2\n", "rrarr"},
+        {"sss", 6, 0, {"(eq (length p0 p1) (length p3 p4))", "(eq (length p1 p2) (length p4 p5))", "(eq (length p2 p0) (length p5 p3))", "(triangle p0 p1 p2)"},
+         "(eq (angle p0 p1 p2) (angle p3 p4 p5))", "(eq (angle p0 p1 p2) (angle p4 p5 p3))", "step sss 0 1 2 3 4 5 1\n", "rrrr"},
+        {"sas", 6, 0, {"(eq (length p0 p1) (* 2 (length p3 p4)))", "(eq (length p1 p2) (* 2 (length p4 p5)))", "(eq (angle p0 p1 p2) (angle p3 p4 p5))"},
+         "(eq (length p0 p2) (* 2 (length p3 p5)))", "(eq (length p0 p2) (length p3 p5))", "step sas 0 1 2 3 4 5 2\n", "rrr"},
+        {"aas", 6, 0, {"(eq (length p1 p2) (/ (length p4 p5) 3))", "(eq (angle p0 p1 p2) (angle p3 p4 p5))", "(eq (angle p1 p0 p2) (angle p4 p3 p5))", "(triangle p0 p1 p2)"},
+         "(eq (length p0 p1) (/ (length p3 p4) 3))", "(eq (length p0 p1) (length p3 p4))", "step aas 0 1 2 3 4 5 1/3\n", "rrrr"},
+        {"hl", 6, 0, {"(perp p2 p0 p2 p1)", "(perp p5 p3 p5 p4)", "(eq (length p0 p1) (length p3 p4))", "(eq (length p0 p2) (length p3 p5))"},
+         "(eq (length p1 p2) (length p4 p5))", "(eq (length p1 p2) (length p0 p1))", "step hl 0 1 2 3 4 5 1\n", "rrrr"},
+        {"median", 6, 0, {"(convex p0 p1 p2 p3)", "(parallel p0 p1 p3 p2)", "(peq p4 (/ (+ p0 p3) 2))", "(peq p5 (/ (+ p1 p2) 2))"},
+         "(eq (length p4 p5) (/ (+ (length p0 p1) (length p3 p2)) 2))", "(eq (length p4 p5) (length p0 p1))", "step median 0 1 2 3 4 5 1/2\n", "rrrr"},
+        {"transversal", 6, 0, {"(convex p0 p1 p2 p3)", "(parallel p0 p1 p3 p2)", "(parallel p0 p1 p4 p5)", "(peq p4 (/ (+ p0 p3) 2))", "(on-segment p5 p1 p2)"},
+         "(eq (length p1 p5) (length p5 p2))", "(eq (length p1 p5) (length p1 p2))", "step transversal 0 1 2 3 4 5 1/2\n", "rrrrr"},
+        {"legs", 4, 0, {"(convex p0 p1 p2 p3)", "(parallel p0 p3 p1 p2)", "(eq (length p0 p1) (length p3 p2))", "(ne (length p0 p3) (length p1 p2))"},
+         "(eq (angle p3 p0 p1) (angle p0 p3 p2))", "(eq (angle p3 p0 p1) (angle p0 p1 p2))", "step legs 0 1 2 3\n", "rrrr"},
+        {"legs, a constant difference", 4, 0, {"(convex p0 p1 p2 p3)", "(parallel p0 p3 p1 p2)", "(eq (length p0 p1) (length p3 p2))", "(eq (length p0 p3) (+ (length p1 p2) 5))"},
+         "(eq (angle p3 p0 p1) (angle p0 p3 p2))", "(eq (angle p3 p0 p1) (angle p0 p1 p2))", "step legs 0 1 2 3\n", "rrrr"},
+        {"bases", 4, 0, {"(convex p0 p1 p2 p3)", "(parallel p0 p3 p1 p2)", "(eq (angle p3 p0 p1) (angle p0 p3 p2))"},
+         "(eq (length p0 p1) (length p3 p2))", "(eq (length p0 p1) (length p0 p3))", "step bases 0 1 2 3\n", "rrr"},
+        {"hypotenuse", 4, 0, {"(perp p2 p0 p2 p1)", "(peq p3 (/ (+ p0 p1) 2))"},
+         "(eq (length p2 p3) (length p0 p3))", "(eq (length p2 p3) (length p0 p1))", "step hypotenuse 0 1 2 3\n", "rr"},
+        {"five", 5, 0, {"(convex p0 p1 p2 p3)", "(in-angle p4 p3 p1 p2)"},
+         "(in-angle p3 p0 p1 p4)", "(in-angle p2 p0 p1 p4)", "step five 1 0 3 2 4\n", "rr"},
+        {"four", 5, 0, {"(triangle p0 p1 p2)", "(in-angle p4 p1 p0 p2)", "(on-segment p0 p4 p3)", "(pne p0 p4)", "(pne p0 p3)"},
+         "(triangle p1 p2 p3)", "(triangle p0 p3 p4)", "step four 0 1 2 3\n", "rrrar"},
+    };
+    static char text[4096], steps[512];
+    int passed = 1;
+    for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
+        const GeometryRuleCase *c = &cases[i];
+        int before = passed;
+        geometry_rule_certificate(text, sizeof text, c, -1, c->claim, c->steps);
+        passed = geometry_certificate_check(text, CK_ACCEPTED) && passed;
+        for (int h = 0; c->needed[h]; h++) {
+            geometry_rule_certificate(text, sizeof text, c, h, c->claim, c->steps);
+            passed = geometry_certificate_check(text, c->needed[h] == 'r' ? CK_REJECTED : CK_ACCEPTED) && passed;
+        }
+        if (c->wrong) {
+            geometry_rule_certificate(text, sizeof text, c, -1, c->wrong, c->steps);
+            passed = geometry_certificate_check(text, CK_REJECTED) && passed;
+        }
+        /* Una regola che non c'è, un punto fuori dall'enunciato, una parola
+         * di troppo dopo il passo. */
+        snprintf(steps, sizeof steps, "step guess 0 1 2\n%s", c->steps);
+        geometry_rule_certificate(text, sizeof text, c, -1, c->claim, steps);
+        passed = geometry_certificate_check(text, CK_REJECTED) && passed;
+        snprintf(steps, sizeof steps, "step triangle 0 1 %d\n%s", c->points, c->steps);
+        geometry_rule_certificate(text, sizeof text, c, -1, c->claim, steps);
+        passed = geometry_certificate_check(text, CK_REJECTED) && passed;
+        snprintf(steps, sizeof steps, "%.*s 1\n", (int)strcspn(c->steps, "\n"), c->steps);
+        geometry_rule_certificate(text, sizeof text, c, -1, c->claim, steps);
+        passed = geometry_certificate_check(text, CK_REJECTED) && passed;
+        if (before && !passed) fprintf(stderr, "the rule certificate that failed: %s\n", c->name);
+    }
+    /* I rapporti e i numeri: k sbagliato, negativo, nullo, mancante; t fuori
+     * da (0, 1). */
+    static const struct { const char *rule, *from, *to; } ratio[] = {
+        {"sas", " 2\n", " 1\n"}, {"sas", " 2\n", " -2\n"}, {"sas", " 2\n", " 0\n"}, {"sas", " 2\n", "\n"}, {"sas", " 2\n", " 1/2\n"},
+        {"aas", " 1/3\n", " 3\n"}, {"hl", " 1\n", " 2\n"}, {"sss", " 1\n", " 2\n"}, {"median", " 1/2\n", " 1/3\n"}, {"median", " 1/2\n", " 1\n"},
+        {"transversal", " 1/2\n", " 0\n"}, {"transversal", " 1/2\n", " 2\n"},
+    };
+    for (size_t i = 0; i < sizeof ratio / sizeof *ratio; i++) {
+        size_t k = 0;
+        while (strcmp(cases[k].name, ratio[i].rule)) k++;
+        size_t cut = strlen(cases[k].steps) - strlen(ratio[i].from);
+        snprintf(steps, sizeof steps, "%.*s%s", (int)cut, cases[k].steps, ratio[i].to);
+        geometry_rule_certificate(text, sizeof text, &cases[k], -1, cases[k].claim, steps);
+        passed = geometry_certificate_check(text, CK_REJECTED) && passed;
+    }
+    return passed ? 0 : 1;
+}
+
+/* Il certificato text con la prima occorrenza di from cambiata in to (NULL:
+ * com'è) ha la risposta expected? */
+static int geometry_altered_ge(const char *text, const char *from, const char *to, CkAnswer expected) {
+    const char *at = from ? strstr(text, from) : NULL;
+    if (from && !at) { fprintf(stderr, "geometry certificate: %s is not there\n", from); return 0; }
+    size_t before = at ? (size_t)(at - text) : strlen(text), cut = at ? strlen(from) : 0, size = strlen(text) + (to ? strlen(to) : 0) + 1;
+    char *changed = malloc(size);
+    if (!changed) return 0;
+    snprintf(changed, size, "%.*s%s%s", (int)before, text, to ? to : "", text + before + cut);
+    int right = geometry_certificate_check(changed, expected);
+    free(changed);
+    return right;
+}
+
+/* -----------------------------------------------------------------------------
+ * 25.971 test_geometry_case_certificates_ge
+ * -----------------------------------------------------------------------------
+ *
+ * I casi (680g): il piede D dell'altezza da A, con \angle ABC = 60^{\circ},
+ * dà \angle BAD = 30^{\circ}. Il certificato divide D = B, D = C e le due
+ * parti di BC da cui può stare D. Alterazioni: un caso tolto, i passi di un
+ * caso tolti, la divisione su un punto solo o fuori dall'enunciato, la
+ * divisione tolta, l'orientazione di altre terne, la tesi cambiata,
+ * l'ipotesi dell'altezza tolta; e un passo che in un caso usa ciò che si sa
+ * solo nell'altro.
+ */
+static int test_geometry_case_certificates_ge(void) {
+    static const char text[] =
+        "certificate geometry\n"
+        "dimension 2\n"
+        "points 4\n"
+        "hypothesis (triangle p0 p1 p2)\n"
+        "hypothesis (on-line p3 p1 p2)\n"
+        "hypothesis (perp p0 p3 p1 p2)\n"
+        "hypothesis (eq (angle p0 p1 p2) (degrees 60))\n"
+        "claim (eq (angle p1 p0 p3) (degrees 30))\n"
+        "chase\n"
+        "split 3 1\n"
+        "step right 0 1 2\n"
+        "end-chase\n"
+        "split 3 2\n"
+        "step right 0 2 1\n"
+        "step triangle 0 1 2\n"
+        "end-chase\n"
+        "orient 0 1 2 0 1 3\n"
+        "step right 0 3 1\n"
+        "step triangle 0 1 3\n"
+        "end-chase\n"
+        "step right 0 3 1\n"
+        "step triangle 0 1 3\n"
+        "step value 1 0 3\n"
+        "end-chase\n"
+        "end\n";
+    /* "Q sta su PB, P su AB: Q sta su AB": ogni divisione serve. */
+    static const char nested[] = "certificate geometry\ndimension 2\npoints 4\nhypothesis (on-segment p2 p0 p1)\nhypothesis (on-segment p3 p2 p1)\nclaim (on-segment p3 p0 p1)\nchase\n"
+        "split 2 0\nsplit 3 0\nend-chase\nsplit 3 1\nend-chase\nend-chase\nsplit 3 2\nend-chase\nsplit 3 1\nend-chase\nend-chase\nend\n";
+    static const struct { const char *text, *from, *to; CkAnswer expected; } altered[] = {
+        {text, NULL, NULL, CK_ACCEPTED},
+        {text, "degrees 30", "degrees 60", CK_REJECTED},
+        {text, "hypothesis (perp p0 p3 p1 p2)\n", "", CK_REJECTED},
+        {text, "(degrees 60)", "(degrees 61)", CK_REJECTED},
+        {text, "split 3 1\nstep right 0 1 2\nend-chase\n", "", CK_REJECTED},
+        {text, "split 3 1\n", "split 1 1\n", CK_REJECTED},
+        {text, "split 3 1\n", "split 3 4\n", CK_REJECTED},
+        {text, "split 3 1\n", "split 3\n", CK_REJECTED},
+        {text, "split 3 1\nstep right 0 1 2\n", "split 3 1\n", CK_REJECTED},
+        {text, "orient 0 1 2 0 1 3\n", "", CK_REJECTED},
+        {text, "orient 0 1 2 0 1 3\n", "orient 0 1 2 0 2 3\n", CK_REJECTED},
+        {text, "orient 0 1 2 0 1 3\n", "orient 0 1 2 0 1 9\n", CK_REJECTED},
+        {text, "orient 0 1 2 0 1 3\nstep right 0 3 1\nstep triangle 0 1 3\nend-chase\n", "orient 0 1 2 0 1 3\n", CK_REJECTED},
+        {text, "step value 1 0 3\nend-chase\n", "end-chase\n", CK_REJECTED},
+        {text, "step value 1 0 3\nend-chase\n", "step value 1 0 3\n", CK_REJECTED},
+        {nested, NULL, NULL, CK_ACCEPTED},
+        {nested, "split 2 0\n", "", CK_REJECTED},
+        {nested, "split 3 1\nend-chase\nend-chase\nend\n", "end-chase\nend\n", CK_REJECTED},
+        {nested, "end-chase\nend\n", "end\n", CK_REJECTED},
+        {nested, "claim (on-segment p3 p0 p1)", "claim (on-segment p2 p0 p3)", CK_REJECTED},
+        {nested, "hypothesis (on-segment p2 p0 p1)\n", "", CK_REJECTED},
+        /* Una deduzione vale nel piano, e non si continua con un controesempio. */
+        {nested, "dimension 2", "dimension 3", CK_REJECTED},
+        {nested, "\nend\n", "\ncounterexample\nend\n", CK_REJECTED},
+    };
+    int passed = 1;
+    for (size_t i = 0; i < sizeof altered / sizeof *altered; i++)
+        if (!geometry_altered_ge(altered[i].text, altered[i].from, altered[i].to, altered[i].expected)) { fprintf(stderr, "case certificate %zu\n", i); passed = 0; }
+    return passed ? 0 : 1;
+}
+
+/* -----------------------------------------------------------------------------
+ * 25.972 test_geometry_implied_certificates_ge
+ * -----------------------------------------------------------------------------
+ *
+ * Le ipotesi implicate (680f): i tre angoli di un triangolo dati tutti e tre,
+ * e un parallelogramma con due lati opposti dati uguali; il testimone è
+ * costruito sulle altre ipotesi. Alterazioni: il blocco implied tolto (il
+ * testimone non ha l'equazione di quell'ipotesi), un'ipotesi che le altre non
+ * implicano, i passi tolti, un indice ripetuto o fuori posto, il blocco senza
+ * testimone, l'ipotesi implicata resa falsa; e un'altra ipotesi di
+ * convessità, che la figura del testimone non soddisfa (non si sa
+ * controllare: la scatola non la decide).
+ */
+static int test_geometry_implied_certificates_ge(void) {
+    static const char angles[] = "tests/checker/geometry_implied_angles.cert", sides[] = "tests/checker/geometry_implied_parallelogram.cert";
+    static const struct { const char *block, *from, *to; CkAnswer expected; } altered[] = {
+        {angles, NULL, NULL, CK_ACCEPTED},
+        {angles, "implied 3\nstep triangle 0 1 2\nend-implied\n", "", CK_REJECTED},
+        {angles, "implied 3\n", "implied 2\n", CK_REJECTED},
+        {angles, "implied 3\n", "implied 3 2\n", CK_REJECTED},
+        {angles, "implied 3\n", "implied 3 3\n", CK_REJECTED},
+        {angles, "implied 3\n", "implied 4\n", CK_REJECTED},
+        {angles, "implied 3\n", "implied\n", CK_REJECTED},
+        {angles, "implied 3\nstep triangle 0 1 2\n", "implied 3\n", CK_REJECTED},
+        {angles, "(degrees 50)", "(degrees 51)", CK_REJECTED},
+        {angles, "end-implied\nwitness\n", "end-implied\nend\n", CK_REJECTED},
+        {sides, NULL, NULL, CK_ACCEPTED},
+        {sides, "implied 4\n", "implied 5\n", CK_REJECTED},
+        {sides, "implied 4\nstep sides 1 0 3 2 3 0\n", "implied 4\n", CK_REJECTED},
+        {sides, "implied 4\n", "implied 0\n", CK_REJECTED},
+        {sides, "hypothesis (convex p0 p1 p2 p3)", "hypothesis (convex p0 p2 p1 p3)", CK_UNSUPPORTED},
+        {sides, "claim (eq (length p1 p2) 3)", "claim (eq (length p1 p2) 5)", CK_REJECTED},
+    };
+    int passed = 1;
+    for (size_t i = 0; i < sizeof altered / sizeof *altered; i++) {
+        char *text = read_domain_file(altered[i].block);
+        if (!text || !geometry_altered_ge(text, altered[i].from, altered[i].to, altered[i].expected)) { fprintf(stderr, "implied certificate %zu\n", i); passed = 0; }
+        free(text);
+    }
+    return passed ? 0 : 1;
+}
+
+/* -----------------------------------------------------------------------------
+ * 25.973 test_geometry_convex_certificates_ge
+ * -----------------------------------------------------------------------------
+ *
+ * L'atomo convex fuori dalla deduzione. Una dimostrazione in coordinate che
+ * usa un'area non nulla (fact convex h i j): respinta con un lato e un suo
+ * estremo, con un vertice che non c'è, con un'ipotesi che non è convex. Un
+ * controesempio (un parallelogramma con le diagonali diverse): respinto se
+ * l'ordine dei vertici non è quello della figura. Nello spazio, e con due
+ * vertici, l'atomo non ha significato. E un testimone le cui aree non hanno
+ * lo stesso segno non certifica una figura convessa (25.972).
+ */
+static int test_geometry_convex_certificates_ge(void) {
+    static const char proof[] = "certificate geometry\ndimension 2\npoints 3\nhypothesis (convex p0 p1 p2)\nclaim (triangle p0 p1 p2)\npoint 0 free\npoint 1 free\npoint 2 free\n"
+        "proof 0 nonzero\nfact convex 0 0 2\ncofactor claim 0 (p (1 w 1))\ncofactor inverse (p (1))\nend-proof\nend\n";
+    static const char figure[] = "certificate geometry\ndimension 2\npoints 4\nhypothesis (convex p0 p1 p2 p3)\nhypothesis (parallel p0 p1 p2 p3)\nhypothesis (parallel p0 p3 p1 p2)\n"
+        "claim (eq (length p0 p2) (length p1 p3))\npoint 0 free\npoint 1 free\npoint 2 free\npoint 3 free\ncounterexample\nvalue x0 0\nvalue y0 0\nvalue x1 3\nvalue y1 0\nvalue x2 4\nvalue y2 2\nvalue x3 1\nvalue y3 2\nend\n";
+    static const struct { const char *text, *from, *to; CkAnswer expected; } altered[] = {
+        {proof, NULL, NULL, CK_ACCEPTED},
+        {proof, "fact convex 0 0 2", "fact convex 0 0 1", CK_REJECTED},
+        {proof, "fact convex 0 0 2", "fact convex 0 0 3", CK_REJECTED},
+        {proof, "fact convex 0 0 2", "fact convex 0 0 0", CK_REJECTED},
+        {proof, "fact convex 0 0 2", "fact convex 1 0 2", CK_REJECTED},
+        {proof, "fact convex 0 0 2", "fact convex 0 3 2", CK_REJECTED},
+        {proof, "hypothesis (convex p0 p1 p2)", "hypothesis (pne p0 p1)", CK_REJECTED},
+        {proof, "hypothesis (convex p0 p1 p2)", "hypothesis (convex p0 p1)", CK_REJECTED},
+        {proof, "dimension 2", "dimension 3", CK_REJECTED},
+        {figure, NULL, NULL, CK_ACCEPTED},
+        {figure, "(convex p0 p1 p2 p3)", "(convex p0 p2 p1 p3)", CK_REJECTED},
+        {figure, "(convex p0 p1 p2 p3)", "(convex p1 p0 p3 p2)", CK_ACCEPTED},
+        {figure, "claim (eq (length p0 p2) (length p1 p3))", "claim (convex p0 p1 p2 p3)", CK_REJECTED},
+        {figure, "claim (eq (length p0 p2) (length p1 p3))", "claim (convex p0 p2 p1 p3)", CK_ACCEPTED},
+        {figure, "value y2 2", "value y2 0", CK_REJECTED},
+    };
+    int passed = 1;
+    for (size_t i = 0; i < sizeof altered / sizeof *altered; i++)
+        if (!geometry_altered_ge(altered[i].text, altered[i].from, altered[i].to, altered[i].expected)) { fprintf(stderr, "convex certificate %zu\n", i); passed = 0; }
     return passed ? 0 : 1;
 }
 
@@ -274674,6 +275100,10 @@ static const Test tests[] = {
     {"checker/test_geometry_witness_certificates", CHECKER_ONLY, IN_CHECKER(test_geometry_witness_certificates)},
     {"checker/test_geometry_incidence_certificates", CHECKER_ONLY, IN_CHECKER(test_geometry_incidence_certificates)},
     {"checker/test_geometry_cosine_certificates", CHECKER_ONLY, IN_CHECKER(test_geometry_cosine_certificates)},
+    {"checker/test_geometry_rule_certificates_ge", CHECKER_ONLY, IN_CHECKER(test_geometry_rule_certificates_ge)},
+    {"checker/test_geometry_case_certificates_ge", CHECKER_ONLY, IN_CHECKER(test_geometry_case_certificates_ge)},
+    {"checker/test_geometry_implied_certificates_ge", CHECKER_ONLY, IN_CHECKER(test_geometry_implied_certificates_ge)},
+    {"checker/test_geometry_convex_certificates_ge", CHECKER_ONLY, IN_CHECKER(test_geometry_convex_certificates_ge)},
     {"checker/test_normal_product_certificates", CHECKER_ONLY, IN_CHECKER(test_normal_product_certificates)},
     {"checker/test_witness_chain_certificates", CHECKER_ONLY, IN_CHECKER(test_witness_chain_certificates)},
     {"checker/test_case_tree_certificates", CHECKER_ONLY, IN_CHECKER(test_case_tree_certificates)},
@@ -275017,10 +275447,11 @@ static const Test tests[] = {
     {"geometry/test_book_geometry_ch03/measures", WITH_ENGINE, IN_ENGINE(test_book_geometry_ch03_measures)},
     {"geometry/test_book_geometry_ch03/theorems", WITH_ENGINE, IN_ENGINE(test_book_geometry_ch03_theorems)},
     {"geometry/test_book_geometry_ch03/false", WITH_ENGINE, IN_ENGINE(test_book_geometry_ch03_false)},
-    {"geometry/test_book_geometry_ch03/beyond/1", WITH_ENGINE, IN_ENGINE(test_book_geometry_ch03_beyond_1)},
-    {"geometry/test_book_geometry_ch03/beyond/2", WITH_ENGINE, IN_ENGINE(test_book_geometry_ch03_beyond_2)},
-    {"geometry/test_book_geometry_ch03/beyond/3", WITH_ENGINE, IN_ENGINE(test_book_geometry_ch03_beyond_3)},
-    {"geometry/test_book_geometry_ch03/beyond/4", WITH_ENGINE, IN_ENGINE(test_book_geometry_ch03_beyond_4)},
+    {"geometry/test_book_geometry_ch03/beyond", WITH_ENGINE, IN_ENGINE(test_book_geometry_ch03_beyond)},
+    {"geometry/test_geometry_deductions_ge", WITH_ENGINE, IN_ENGINE(test_geometry_deductions_ge)},
+    {"geometry/test_geometry_convex_ge", WITH_ENGINE, IN_ENGINE(test_geometry_convex_ge)},
+    {"geometry/test_book_geometry_ch04_ge", WITH_ENGINE, IN_ENGINE(test_book_geometry_ch04_ge)},
+    {"geometry/test_book_geometry_ch05_ge", WITH_ENGINE, IN_ENGINE(test_book_geometry_ch05_ge)},
     {"fourier/test_fourier_coefficients", WITH_ENGINE, IN_ENGINE(test_fourier_coefficients)},
     {"fourier/test_fourier_bilinear", WITH_ENGINE, IN_ENGINE(test_fourier_bilinear)},
     {"fourier/test_fourier_original_domains", WITH_ENGINE, IN_ENGINE(test_fourier_original_domains)},
@@ -275668,10 +276099,9 @@ static int test_priority(const char *name) {
         {"geometry/test_book_geometry_ch03/measures", 7},
         {"geometry/test_book_geometry_ch03/theorems", 25},
         {"geometry/test_book_geometry_ch03/false", 90},
-        {"geometry/test_book_geometry_ch03/beyond/1", 120},
-        {"geometry/test_book_geometry_ch03/beyond/2", 120},
-        {"geometry/test_book_geometry_ch03/beyond/3", 120},
-        {"geometry/test_book_geometry_ch03/beyond/4", 120},
+        {"geometry/test_book_geometry_ch03/beyond", 30},
+        {"geometry/test_book_geometry_ch04_ge", 120},
+        {"geometry/test_book_geometry_ch05_ge", 120},
         {"geometry/test_book_geometry_ch02", 1371},
         {"trigonometry/test_spherical_trigonometry", 1352},
         {"exponentials_logarithms/test_exponentials_logarithms", 1301},

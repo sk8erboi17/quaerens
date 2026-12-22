@@ -13093,6 +13093,13 @@ one meaning:
 - `\operatorname{area}(P_{1} \ldots P_{n})` is half the absolute value of the
   shoelace sum (the area of the polygon when it is simple), in the plane;
   `\operatorname{perimeter}(P_{1} \ldots P_{n})` the sum of the sides;
+- `\operatorname{convex}(P_{1} \ldots P_{n})`, in the plane, with `n \ge 3`:
+  `P_{1} \ldots P_{n}` is a strictly convex polygon with the vertices in this
+  order, that is, all the signed areas of `P_{i} P_{i+1} P_{j}` (the side `i`
+  and any other vertex) are nonzero and have the same sign. It is how a
+  statement says on which side of a line a point is: "`C` and `D` are on
+  opposite sides of `AB`" is `\operatorname{convex}(ACBD)` when the figure
+  shows that quadrilateral, "on the same side" `\operatorname{convex}(ABDC)`;
 - a point is also written with its coordinates, `(1, 2)`, or as a
   combination of points: `\frac{A + B}{2}`, `A + t(B - A)`, `2A - B`.
 
@@ -13114,6 +13121,7 @@ atom := '(' conjunction ')' | expression rel expression     rel: = \neq < \le > 
       | P P (\parallel | \perp) P P | expression \in (\overleftrightarrow | \overline | \overrightarrow){P P}
       | expression \in \operatorname{int}\angle P P P
       | \triangle P P P [ (\cong | \sim) \triangle P P P ] | \overline{P P} \cong \overline{P P}
+      | \operatorname{convex}(P P P { P })
 ```
 
 Expressions are typed: a number (lengths, angles, areas, letters, `\pi`,
@@ -13137,8 +13145,29 @@ hypothesis: a point inside two angles, the crossing of two segments) keeps
 its own parameters, with their signs: the point is `s A + t B` with
 `s, t \ge 0`, or `O + s (A - O) + t (C - O)` with `s, t > 0`.
 
-**How it is decided** (chapters 90 to 96 of `main.c`).
+**How it is decided** (chapters 90 to 96 and 680 to 684 of `main.c`).
 
+- In the plane the first search is a deduction like the ones of the books
+  (chapters 680 to 683). Its facts are: distinct points; rays from a vertex
+  that coincide or are opposite; parallel and perpendicular lines; triples of
+  points that are not collinear and pairs of them with the same or the
+  opposite orientation; linear equations between angle measures in degrees,
+  lengths and letters. The hypotheses give the first facts, and each step
+  applies one named rule: the angles around a vertex (`add`), the angle sum
+  (`triangle`), angles with parallel or perpendicular sides (`sides`: the
+  alternate, corresponding and same-side angles) and its converse (`lines`),
+  isosceles triangles and their converse, congruent triangles or similar
+  ones in a numeric ratio (`sss`, `sas`, `aas`, `hl`), the segment between
+  two sides of a trapezoid or a triangle parallel to the bases (`median`),
+  parallels that cut two lines (`transversal`), the isosceles trapezoid
+  (`legs`, `bases`), the median to the hypotenuse, and small rules on
+  distinct points and orientations. An orientation is never read off a
+  picture: it is a hypothesis (`\operatorname{convex}`, `\operatorname{int}`,
+  the order of the points of a line) or a proved fact.
+- When the hypotheses leave two possibilities the proof splits into cases:
+  `P = Q` or `P \ne Q` (a point of a segment that may be an end), two
+  triples of points with the same or the opposite orientation. Each case is a
+  complete deduction, in the proof and in the certificate.
 - The free points get indeterminate coordinates, the defined ones are
   substituted; each hypothesis becomes polynomials that vanish, each `\ne`
   and triangle a polynomial that does not, each length `|AB|` an
@@ -13211,9 +13240,14 @@ its own parameters, with their signs: the point is `s A + t B` with
   boxes around a numerical solution, where Krawczyk's interval test proves
   that the equations of the hypotheses have a solution in the boxes and
   every inequality (a point inside a segment, distinct points, the measure
-  of an angle between `0` and `180^{\circ}`) holds on all of them. Without a
-  witness the request is `NOT PROVED`, and the reason says that the
-  hypotheses may be inconsistent.
+  of an angle between `0` and `180^{\circ}`) holds on all of them. The
+  numerical solution comes from Newton's method or from the
+  Levenberg-Marquardt method (chapter 684). Krawczyk's test needs independent
+  equations, and hypotheses may say the same thing twice (the opposite sides
+  of a parallelogram that are parallel and equal): a hypothesis that the
+  others imply is deduced from them in the certificate, and the witness is
+  built on the others. Without a witness the request is `NOT PROVED`, and the
+  reason says that the hypotheses may be inconsistent.
 
 **Families decided.** Each method decides a whole family of problems, not a
 list of exercises; `tools/fuzz/fuzz_geometry.py` draws new members of each
@@ -13231,6 +13265,7 @@ no figure exists, and none may be solved (100 of 100 unanswered, seeds 707 to 13
 | rays from a vertex in an order given by interiors of angles, some angles given; any angle between two rays | `B \in \operatorname{int}\angle AED \land C \in \operatorname{int}\angle BED \land \ldots \implies \angle BED` | relations between measures, angles of the incidences |
 | the angles of a triangle, the exterior angle, the angles of two crossing lines | `\triangle ABC \land C \in \overline{BD} \land \ldots \implies \angle ACD` | relations between measures |
 | triangles congruent by three sides or by two sides and the angle between them, isosceles triangles: corresponding sides and angles, a measure through them | `\|AB\| = \|CD\| \land \|BC\| = \|AD\| \land \angle BCA = (2x)^{\circ} \land \ldots \implies x` | Groebner basis; angles with equal cosines found in numerical samples |
+| parallel lines cut by other lines, angle sums of triangles and polygons, isosceles and equilateral triangles, bisectors, congruent triangles by any criterion, parallelograms, rectangles, rhombuses, trapezoids and their medians; any angle, length or letter linear in them, and the claims of equality, parallelism, perpendicularity, betweenness | `\operatorname{convex}(ABCD) \land AB \parallel CD \land AD \parallel BC \land \angle DAC = 30^{\circ} \land \ldots \implies \angle ACB` | deduction with named rules and cases |
 | points built as affine combinations; incidence, parallelism, equal points, ratios of lengths | `M = \frac{A + B}{2} \land \ldots \implies MN \parallel BC` | Groebner basis, counterexamples |
 
 A hypothesis `|AB| = c` with `c` a positive number also says `A \ne B`; a
@@ -13238,9 +13273,10 @@ pair of points that a claim needs distinct (`|BC|` in a denominator) is
 proved distinct first, and then used as such.
 
 Every other geometry verdict `PROVED`, `FALSE` and `SOLVED` has a `geometry` certificate,
-which `checker.c` (its chapter 59) checks by translating the statement into
-polynomials by itself and multiplying out each identity, or by recomputing
-the counterexample; the certificate of a `SOLVED` also carries the witness
+which `checker.c` checks by applying again every step of a deduction with its
+own tables of facts and its own linear algebra (its chapter 680), or by
+translating the statement into polynomials by itself and multiplying out each
+identity (its chapter 59), or by recomputing the counterexample; the certificate of a `SOLVED` also carries the witness
 of the hypotheses, which the checker verifies with exact numbers and
 rational intervals.
 
@@ -13257,10 +13293,13 @@ The blocks `geometry_theorems`, `false_geometry_theorems`,
 `false_geometry_angle_measures`, `geometry_measure_families` (with its
 `false_` block: samples of the families above), `geometry_vacuous_requests`
 (requests whose hypotheses have no figure), `book_geometry_ch01` (with
-its `_false` block) and `book_geometry_ch02` and `book_geometry_ch03` (each with its `_false`,
-`_theorems`, `_theorems_false` and `_beyond` blocks: chapters 1 to 3 of B.
-Rich, P. Schmidt, *Schaum's Outline of Geometry*) of `quaerens/tests/all.tex` use
-every construct. The direct angular incidence cases are in
+its `_false` block) and `book_geometry_ch02` to `book_geometry_ch05` (each with its `_false`,
+`_theorems` and `_theorems_false` blocks, and `_beyond` for what is not
+decided yet: chapters 1 to 5 of B. Rich, P. Schmidt, *Schaum's Outline of
+Geometry*) of `quaerens/tests/all.tex` use every construct. The blocks
+`geometry_deductions` and `false_geometry_deductions` have one statement for
+each rule of the deduction, and the same statements with a hypothesis removed
+or the conclusion changed. The direct angular incidence cases are in
 `book_geometry_ch02_incidence_theorems`, `geometry_incidence_angles`
 and `false_geometry_incidence_angles`.
 
