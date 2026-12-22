@@ -1152,6 +1152,14 @@
  *       con tre quadratiche razionali, 172d-172e i coefficienti indeterminati,
  *       172f il primo ordine, 172g le
  *       condizioni iniziali)
+ *  590. Equazioni lineari a coefficienti razionali: le soluzioni
+ *       iperesponenziali (590a l'aritmetica in Q(i), 590b la sostituzione,
+ *       590c i tipi locali, 590d l'insieme, 590e il termine noto)
+ *  591. Equazioni lineari: riduzione dell'ordine e variazione delle costanti
+ *       (591a le somme iperesponenziali, 591b Lagrange, 591c la soluzione
+ *       che manca, 591d il termine noto, 591e le primitive di seni e coseni)
+ *  592. Equazioni lineari: il cambio di variabile (592a t = g(x), 592b il
+ *       logaritmo) e il fattore comune non razionale (592c)
  *  173. Equazioni differenziali: verdetto, dimostrazione, proiezioni di
  *       fase di un ramo, famiglie di Taylor (173c) e dati con parametro (173d)
  *  181. Analisi di Fourier: i coefficienti per ogni indice intero (181a la
@@ -246926,6 +246934,15 @@ static Node *de_undetermined(const Frac *p, int n, const Node *f, int x) {
     return tree ? node_tidy(tree) : NULL;
 }
 
+/* Un punto razionale di I: lì si legge il segno di ciò che su I non si
+ * annulla. */
+static Frac de_sample(const DeInterval *I) {
+    if (I->low_infinite && I->high_infinite) return frac_int(0);
+    if (I->low_infinite) return frac_add(I->high, frac_int(-1));
+    if (I->high_infinite) return frac_add(I->low, frac_int(1));
+    return frac_mul(frac_add(I->low, I->high), frac_make(1, 2));
+}
+
 /* 172f. Il fattore integrante e^{P}: ogni addendo k ln|u| (o k ln u) di P
  * diventa (s u)^k, con s il segno di u su I, letto in un punto di I (lì u
  * non si annulla, perché P è definita); per k intero basta u^k, che
@@ -246948,13 +246965,9 @@ static Node *de_integrating_factor(const Node *P, int x, const DeInterval *I) {
     else if (P->kind == N_DIV && !node_has_variable(P->b, x) && de_rational(P->b, &k)) k = frac_div(frac_int(1), k), log = P->a;
     if (log->kind == N_CALL && log->op == FN_LN && node_has_variable(log->a, x)) {
         const Node *u = log->a->kind == N_CALL && log->a->op == FN_ABS ? log->a->a : log->a;
-        Frac sample = I->low_infinite && I->high_infinite ? frac_int(0)
-                      : I->low_infinite                  ? frac_add(I->high, frac_int(-1))
-                      : I->high_infinite                 ? frac_add(I->low, frac_int(1))
-                                                         : frac_mul(frac_add(I->low, I->high), frac_make(1, 2));
-        Frac value;
-        if (!de_rational(node_replace(u, x, frac_node(sample)), &value) || frac_is_zero(value)) return NULL;
-        Node *base = frac_sign(value) < 0 && !frac_is_int(k) ? node_new(N_NEG, (Node *)u, NULL) : (Node *)u;
+        Frac value = frac_int(1);
+        if (!frac_is_int(k) && (!de_rational(node_replace(u, x, frac_node(de_sample(I))), &value) || frac_is_zero(value))) return NULL;
+        Node *base = frac_sign(value) < 0 ? node_new(N_NEG, (Node *)u, NULL) : (Node *)u;
         return frac_same(k, frac_int(1)) ? base : node_new(N_POW, base, frac_node(k));
     }
     return node_new(N_POW, letter_node('e'), (Node *)P);
@@ -247276,11 +247289,11 @@ static const char *de_fit_initial(const DeSet *set, const DeSolution *solution, 
     for (int j = 0; j < n; j++) {
         int order = set->initial_order[j];
         Node *particular = solution->particular;
-        for (int t = 0; t < order; t++) particular = derive(particular, set->x);
+        for (int t = 0; t < order; t++) particular = node_tidy(derive(particular, set->x));
         rhs[j] = exact_tree(node_new(N_SUB, set->initial_value[j], node_replace(particular, set->x, at)));
         for (int i = 0; i < n; i++) {
             Node *b = solution->basis[i];
-            for (int t = 0; t < order; t++) b = derive(b, set->x);
+            for (int t = 0; t < order; t++) b = node_tidy(derive(b, set->x));
             m[j][i] = exact_tree(node_replace(b, set->x, at));
         }
         if (failure) { failure = NULL; return "a derivative of the basis cannot be computed"; }
@@ -247297,6 +247310,1906 @@ static const char *de_fit_initial(const DeSet *set, const DeSolution *solution, 
     }
     *result = node_tidy(y);
     return failure ? "the solution cannot be computed" : NULL;
+}
+
+/* =============================================================================
+ * 590. EQUAZIONI LINEARI A COEFFICIENTI RAZIONALI: LE SOLUZIONI IPERESPONENZIALI
+ * ============================================================================
+ *
+ * La famiglia. L = p_n(x) D^n + ... + p_0(x), con i p_k polinomi. Una
+ * funzione y è iperesponenziale se y'/y è una funzione razionale: allora
+ *
+ *     y = P(x) \prod_j b_j(x)^{e_j} e^{w(x)},                          (1)
+ *
+ * con P e b_j polinomi e w razionale. Sono di questo tipo le potenze delle
+ * equazioni di Euler, x e^{-x}, e^{-x^2}, 1/(x - 1), e con numeri complessi
+ * x sin x = Im(x e^{ix}). Il capitolo trova TUTTE le soluzioni (1) di L y = 0
+ * con le singolarità finite in polinomi a coefficienti razionali e gli
+ * esponenti in Q(i): è l'algoritmo di Beke nella forma degli esponenti
+ * generalizzati (van Hoeij). Trench 5.6, 5.7, 7.4 e 9.4 danno una soluzione
+ * per suggerimento; qui si trova, e vale per ogni equazione, non per quelle
+ * del libro.
+ *
+ *   590a. L'aritmetica: i polinomi del capitolo 75 con coefficienti in Q(i),
+ *         tenuti in un elenco che si libera alla fine.
+ *   590b. La sostituzione y = e^{\int r} z con r = N/M razionale: L diventa
+ *         \sum p_k (D + r)^k. Con b_0 = 1 e b_{m+1} = b_m' + r b_m si ha
+ *         (D + r)^k = \sum_j C(k, j) b_{k-j} D^j (Leibniz).
+ *   590c. I tipi locali. Vicino a un punto a, con t = x - a, un termine
+ *         p_k y^{(k)} di y = e^{c / t^s ...} t^e vale circa lc_k c^k
+ *         t^{v_k - k(s+1)}, dove p_k ~ lc_k t^{v_k}. Se y è soluzione i
+ *         termini dominanti si annullano a vicenda: almeno due k hanno
+ *         l'esponente minimo (un lato del poligono di Newton) e c è radice
+ *         di \sum lc_k c^k su quel lato. Tolto quel fattore con 590b si
+ *         ripete con s minore; restano gli esponenti e, radici di
+ *         \sum lc_k e(e-1)...(e-k+1) sui k con v_k - k minimo (l'equazione
+ *         indiciale). All'infinito è lo stesso con i gradi al posto delle
+ *         valutazioni. Per un fattore irriducibile q di grado maggiore di
+ *         uno si cercano solo gli esponenti, uguali in tutte le sue radici:
+ *         i coefficienti si calcolano modulo q.
+ *   590d. L'insieme. Scelto un tipo per ogni zero di p_n e la parte
+ *         esponenziale all'infinito, resta un polinomio P: i gradi possibili
+ *         sono radici intere dell'equazione indiciale all'infinito, e i
+ *         coefficienti risolvono un sistema lineare. Due esponenti che
+ *         differiscono di un intero danno lo stesso tipo: basta il minore.
+ *   590e. Il termine noto. Se f = E R con E del tipo (1) senza P, e R
+ *         razionale, si cerca y = E U con U razionale: L diventa L_E U = R, i
+ *         poli di U hanno ordine limitato dagli esponenti interi, e di nuovo
+ *         resta un sistema lineare.
+ *
+ * Oltre i limiti di ordine, grado e scelte qui sotto il capitolo si ferma, e
+ * può non trovare soluzioni che ci sono. Cerca e non decide: quello che trova
+ * lo certifica 171.
+ */
+
+#define DQ_MAX_ORDER DE_MAX_ORDER  /* l'ordine più alto degli operatori */
+#define DQ_MAX_TERMS 6      /* i termini di una parte esponenziale in un punto */
+#define DQ_MAX_BASES 8      /* i fattori b_j di un tipo */
+#define DQ_MAX_TYPES 24     /* i tipi locali in un punto */
+#define DQ_MAX_DEGREE 40    /* il grado del polinomio P */
+#define DQ_MAX_CHOICES 512  /* le scelte di tipi provate in 590d */
+#define DQ_MAX_SUM 12       /* i termini di una somma iperesponenziale (591a) */
+#define DQ_CHANGES 2        /* i cambi di variabile, uno dentro l'altro (592b) */
+
+/* Un polinomio tenuto fino alla fine della ricerca. */
+typedef struct DqKept {
+    LasPolynomial p;
+    struct DqKept *next;
+} DqKept;
+
+/* Il lavoro di una ricerca: il conto delle operazioni e della memoria, il
+ * campo Q(i), i polinomi da liberare. broken vale 1 dopo un errore: da lì i
+ * risultati non si usano. */
+typedef struct {
+    LaWork la;
+    LaDomain field;
+    DqKept *kept;
+    int broken;
+} DqWork;
+
+/* Un operatore sum_k p[k] D^k, con p[order] non nullo. */
+typedef struct {
+    int order;
+    LasPolynomial p[DQ_MAX_ORDER + 1];
+} DqOperator;
+
+/* 590a. Apre e chiude il lavoro. */
+static void dq_open(DqWork *w) {
+    *w = (DqWork){.la = la_work()};
+    if (qa_search_limit && qa_depth && !qa_restoring) w->la.operation_limit = qa_budget_left();
+    if (!la_domain(&w->la, LA_C, 0, &w->field)) w->broken = 1;
+}
+
+static int dq_close(DqWork *w) {
+    for (DqKept *k = w->kept; k; k = k->next) las_poly_clear(&w->la, &k->p);
+    w->kept = NULL;
+    int ok = qa_work(w->la.operations) && !w->broken && !w->la.error[0] && !failure;
+    failure = NULL;
+    return ok;
+}
+
+/* Tiene p, il risultato di un'operazione riuscita (ok = 1); altrimenti
+ * segna il lavoro come interrotto. */
+static LasPolynomial dq_keep(DqWork *w, int ok, LasPolynomial p) {
+    DqKept *k = arena_alloc(sizeof *k);
+    if (!ok || !k || failure) w->broken = 1;
+    if (!k) { las_poly_clear(&w->la, &p); return (LasPolynomial){.domain = w->field, .degree = -1}; }
+    *k = (DqKept){p, w->kept};
+    w->kept = k;
+    if (w->broken) p.degree = -1;
+    return p;
+}
+
+static LasPolynomial dq_constant(DqWork *w, Num c) {
+    LasPolynomial p = {.degree = -1};
+    return dq_keep(w, las_poly_constant(&w->la, &w->field, c, &p), p);
+}
+
+/* Il polinomio c x^k. */
+static LasPolynomial dq_monomial(DqWork *w, Num c, int k) {
+    LasPolynomial p = {.degree = -1};
+    int ok = las_poly_new(&w->la, &w->field, num_is_zero(c) ? -1 : k, &p);
+    if (ok && p.degree >= 0) p.at[k] = c;
+    return dq_keep(w, ok, p);
+}
+
+static LasPolynomial dq_add(DqWork *w, LasPolynomial a, LasPolynomial b) {
+    LasPolynomial p = {.degree = -1};
+    return dq_keep(w, !w->broken && las_poly_add(&w->la, &a, &b, 0, &p), p);
+}
+
+static LasPolynomial dq_mul(DqWork *w, LasPolynomial a, LasPolynomial b) {
+    LasPolynomial p = {.degree = -1};
+    return dq_keep(w, !w->broken && las_poly_mul(&w->la, &a, &b, &p), p);
+}
+
+static LasPolynomial dq_scale(DqWork *w, LasPolynomial a, Num c) {
+    LasPolynomial p = {.degree = -1};
+    return dq_keep(w, !w->broken && las_poly_scale(&w->la, &a, c, &p), p);
+}
+
+static LasPolynomial dq_derivative(DqWork *w, LasPolynomial a) {
+    LasPolynomial p = {.degree = -1};
+    if (a.degree < 1) return dq_constant(w, num_int(0));
+    return dq_keep(w, !w->broken && las_poly_derivative(&w->la, &a, &p), p);
+}
+
+static LasPolynomial dq_gcd(DqWork *w, LasPolynomial a, LasPolynomial b) {
+    LasPolynomial p = {.degree = -1};
+    return dq_keep(w, !w->broken && las_poly_gcd(&w->la, &a, &b, &p), p);
+}
+
+/* Il quoziente di a diviso b; in *rest, se non NULL, il resto. */
+static LasPolynomial dq_divide(DqWork *w, LasPolynomial a, LasPolynomial b, LasPolynomial *rest) {
+    LasPolynomial q = {.degree = -1}, r = {.degree = -1};
+    int ok = !w->broken && b.degree >= 0 && las_poly_divrem(&w->la, &a, &b, &q, &r);
+    r = dq_keep(w, ok, r);
+    if (rest) *rest = r;
+    return dq_keep(w, ok, q);
+}
+
+static LasPolynomial dq_power(DqWork *w, LasPolynomial a, int n) {
+    LasPolynomial p = dq_constant(w, num_int(1));
+    while (n-- > 0 && !w->broken) p = dq_mul(w, p, a);
+    return p;
+}
+
+/* p(x + s), con lo schema di Horner. */
+static LasPolynomial dq_shift(DqWork *w, LasPolynomial p, Num s) {
+    LasPolynomial linear = dq_add(w, dq_monomial(w, num_int(1), 1), dq_constant(w, s)), out = dq_constant(w, num_int(0));
+    for (int i = p.degree; i >= 0 && !w->broken; i--) out = dq_add(w, dq_mul(w, out, linear), dq_constant(w, p.at[i]));
+    return out;
+}
+
+/* Il polinomio con i coefficienti coniugati. */
+static LasPolynomial dq_conjugate(DqWork *w, LasPolynomial p) {
+    LasPolynomial q = dq_scale(w, p, num_int(1));
+    for (int i = 0; i <= q.degree; i++) q.at[i].im = frac_neg(q.at[i].im);
+    return q;
+}
+
+static int dq_is_real(LasPolynomial p) {
+    for (int i = 0; i <= p.degree; i++) if (!frac_is_zero(p.at[i].im)) return 0;
+    return 1;
+}
+
+/* Divide i coefficienti di L per il loro massimo comun divisore, che
+ * lascia le stesse soluzioni. */
+static void dq_primitive(DqWork *w, DqOperator *L) {
+    LasPolynomial g = L->p[L->order];
+    for (int k = 0; k < L->order && g.degree > 0; k++) if (L->p[k].degree >= 0) g = dq_gcd(w, g, L->p[k]);
+    if (g.degree > 0) for (int k = 0; k <= L->order; k++) L->p[k] = dq_divide(w, L->p[k], g, NULL);
+    if (w->broken || L->p[L->order].degree < 0) return;
+    Num lead = num_inv(L->p[L->order].at[L->p[L->order].degree]);
+    for (int k = 0; k <= L->order; k++) L->p[k] = dq_scale(w, L->p[k], lead);
+}
+
+/* 590b. L'operatore di z in y = e^{\int N/M} z, moltiplicato per M^n, dove
+ * b_m = B_m / M^m e B_{m+1} = M B_m' - m M' B_m + N B_m. */
+static DqOperator dq_twist(DqWork *w, const DqOperator *L, LasPolynomial N, LasPolynomial M) {
+    int n = L->order;
+    LasPolynomial B[DQ_MAX_ORDER + 1], power[DQ_MAX_ORDER + 1], slope = dq_derivative(w, M);
+    B[0] = power[0] = dq_constant(w, num_int(1));
+    for (int m = 0; m < n; m++) {
+        power[m + 1] = dq_mul(w, power[m], M);
+        LasPolynomial change = dq_scale(w, dq_mul(w, slope, B[m]), num_int(-m));
+        B[m + 1] = dq_add(w, dq_add(w, dq_mul(w, M, dq_derivative(w, B[m])), change), dq_mul(w, N, B[m]));
+    }
+    DqOperator out = {.order = n};
+    for (int j = 0; j <= n; j++) {
+        LasPolynomial sum = dq_constant(w, num_int(0));
+        long long binomial = 1;
+        for (int k = j; k <= n; k++) {
+            LasPolynomial term = dq_mul(w, dq_mul(w, L->p[k], B[k - j]), power[n - k + j]);
+            sum = dq_add(w, sum, dq_scale(w, term, num_int(binomial)));
+            binomial = binomial * (k + 1) / (k + 1 - j);
+        }
+        out.p[j] = sum;
+    }
+    return out;
+}
+
+/* 590c. Le radici distinte in Q(i) del polinomio c di grado degree: quelle
+ * di c per il suo coniugato, che ha coefficienti razionali e si fattorizza
+ * su Q (73c), nei fattori di primo grado e in quelli di secondo grado con il
+ * discriminante opposto di un quadrato. Ritorna quante. */
+static int dq_roots(DqWork *w, LasPolynomial f, Num *root, int room) {
+    int count = 0;
+    if (f.degree < 1 || w->broken) return 0;
+    if (f.degree == 1) {
+        if (room) root[count++] = num_neg(num_mul(f.at[0], num_inv(f.at[1])));
+        return count;
+    }
+    LasPolynomial norm = dq_is_real(f) ? f : dq_mul(w, f, dq_conjugate(w, f));
+    if (w->broken || norm.degree > QX_DEGREE) return 0;
+    QxPoly given = {norm.degree, {{0, 1}}};
+    for (int i = 0; i <= norm.degree; i++) {
+        given.c[i] = norm.at[i].re;
+        if (frac_is_big(given.c[i])) return 0;
+    }
+    QxFactorization factors = {0};
+    long long saved = qx_candidates;
+    qx_candidates = 0;
+    int factored = qx_factor(&given, &factors);
+    qx_candidates = saved;
+    if (!factored || failure) { failure = NULL; return 0; }
+    for (int i = 0; i < factors.count; i++) {
+        const QxIntPoly *q = &factors.factor[i];
+        Num found[2];
+        int made = 0;
+        if (q->degree == 1) found[made++] = num_frac(frac_make(-q->c[0], q->c[1]));
+        if (q->degree == 2) {
+            Frac half = frac_make(-q->c[1], 2 * (__int128)q->c[2]), square, side;
+            square = frac_add(frac_make(q->c[0], q->c[2]), frac_neg(frac_mul(half, half)));
+            if (frac_sign(square) <= 0 || !frac_square_root(square, &side)) continue;
+            found[made++] = (Num){half, side};
+            found[made++] = (Num){half, frac_neg(side)};
+        }
+        for (int j = 0; j < made && count < room; j++) {
+            Num value;
+            if (!las_poly_at(&w->la, &f, found[j], &value)) { w->broken = 1; return 0; }
+            if (num_is_zero(value)) root[count++] = found[j];
+        }
+    }
+    return failure ? (w->broken = 1, 0) : count;
+}
+
+/* Aggiunge a *f il polinomio c \rho (\rho - 1) ... (\rho - k + 1). */
+static void dq_add_falling(DqWork *w, LasPolynomial *f, Num c, int k) {
+    LasPolynomial term = dq_constant(w, c);
+    for (int i = 0; i < k; i++) term = dq_mul(w, term, dq_add(w, dq_monomial(w, num_int(1), 1), dq_constant(w, num_int(-i))));
+    *f = dq_add(w, *f, term);
+}
+
+/* Un tipo locale: la parte esponenziale, sum c[i] t^{-power[i]-1} nella
+ * derivata logaritmica (t = x - point; all'infinito c[i] x^{power[i]}), e
+ * l'esponente. Per un fattore irriducibile di grado maggiore di uno non ci
+ * sono termini. */
+typedef struct {
+    int terms, power[DQ_MAX_TERMS];
+    Num c[DQ_MAX_TERMS];
+    Num exponent;
+} DqLocal;
+
+/* I tipi trovati in un punto. */
+typedef struct {
+    int infinite;
+    LasPolynomial base;     /* il fattore di p_n: x - point, o q */
+    Num point;
+    int count;
+    DqLocal type[DQ_MAX_TYPES];
+} DqPlace;
+
+/* Aggiunge il tipo t a *place, tenendo tra gli esponenti che differiscono di
+ * un intero il più piccolo (590d). All'infinito l'esponente non serve. */
+static void dq_add_type(DqPlace *place, const DqLocal *t) {
+    for (int i = 0; i < place->count; i++) {
+        DqLocal *old = &place->type[i];
+        int same = old->terms == t->terms;
+        for (int j = 0; j < t->terms && same; j++) same = old->power[j] == t->power[j] && num_equal(old->c[j], t->c[j]);
+        if (!same) continue;
+        if (place->infinite) return;
+        Num gap = num_add(t->exponent, num_neg(old->exponent));
+        if (!frac_is_zero(gap.im) || !frac_is_int(gap.re)) continue;
+        if (frac_sign(gap.re) < 0) old->exponent = t->exponent;
+        return;
+    }
+    if (place->count < DQ_MAX_TYPES) place->type[place->count++] = *t;
+}
+
+/* 590c. Raccoglie in *place i tipi locali di L nel suo punto, con le parti
+ * esponenziali di ordine minore di limit; partial è ciò che i passi prima
+ * hanno già tolto. */
+static void dq_local_types(DqWork *w, const DqOperator *L, DqPlace *place, int limit, const DqLocal *partial) {
+    int n = L->order, v[DQ_MAX_ORDER + 1];
+    Num lead[DQ_MAX_ORDER + 1];
+    for (int k = 0; k <= n && !w->broken; k++) {
+        LasPolynomial p = place->infinite ? L->p[k] : dq_shift(w, L->p[k], place->point);
+        v[k] = INT_MAX;
+        if (p.degree < 0) continue;
+        int at = place->infinite ? p.degree : 0;
+        while (num_is_zero(p.at[at])) at++;
+        /* All'infinito il grado cambiato di segno fa da valutazione. */
+        v[k] = place->infinite ? -at : at;
+        lead[k] = p.at[at];
+    }
+    if (w->broken) return;
+
+    /* L'equazione indiciale. */
+    int least = INT_MAX;
+    int side = place->infinite ? -1 : 1;
+    for (int k = 0; k <= n; k++) if (v[k] != INT_MAX && v[k] - side * k < least) least = v[k] - side * k;
+    LasPolynomial f = dq_constant(w, num_int(0));
+    for (int k = 0; k <= n; k++) if (v[k] != INT_MAX && v[k] - side * k == least) dq_add_falling(w, &f, lead[k], k);
+    Num root[DQ_MAX_ORDER];
+    int roots = dq_roots(w, f, root, DQ_MAX_ORDER);
+    for (int i = 0; i < roots; i++) {
+        DqLocal t = *partial;
+        t.exponent = root[i];
+        dq_add_type(place, &t);
+    }
+
+    /* I lati di pendenza intera: nella derivata logaritmica c t^{-s-1}, o
+     * all'infinito c x^{s-1}. */
+    for (int s = 1; s < limit && !w->broken; s++) {
+        int weight = place->infinite ? s - 1 : s + 1, ends = 0;
+        least = INT_MAX;
+        for (int k = 0; k <= n; k++) if (v[k] != INT_MAX && v[k] - weight * k < least) least = v[k] - weight * k;
+        f = dq_constant(w, num_int(0));
+        for (int k = 0; k <= n; k++)
+            if (v[k] != INT_MAX && v[k] - weight * k == least) f = dq_add(w, f, dq_monomial(w, lead[k], k)), ends++;
+        if (ends < 2 || partial->terms == DQ_MAX_TERMS) continue;
+        roots = dq_roots(w, f, root, DQ_MAX_ORDER);
+        for (int i = 0; i < roots && !w->broken; i++) {
+            if (num_is_zero(root[i])) continue;
+            DqLocal t = *partial;
+            t.power[t.terms] = place->infinite ? s - 1 : s;
+            t.c[t.terms++] = root[i];
+            LasPolynomial N = place->infinite ? dq_monomial(w, root[i], s - 1) : dq_constant(w, root[i]);
+            LasPolynomial M = place->infinite ? dq_constant(w, num_int(1)) : dq_power(w, place->base, s + 1);
+            DqOperator twisted = dq_twist(w, L, N, M);
+            dq_local_types(w, &twisted, place, s, &t);
+        }
+    }
+}
+
+/* 590c. Gli esponenti razionali comuni a tutte le radici del fattore
+ * irriducibile q: con p_k = q^{v_k} s_k e v_k - k minimo in un gruppo di k,
+ * in una radice \alpha i coefficienti sono s_k(\alpha) q'(\alpha)^k, a meno di un
+ * fattore comune; ridotti modulo q, un esponente deve annullare la
+ * coordinata di ogni potenza di \alpha. */
+static void dq_factor_types(DqWork *w, const DqOperator *L, DqPlace *place) {
+    int n = L->order, v[DQ_MAX_ORDER + 1], least = INT_MAX;
+    LasPolynomial s[DQ_MAX_ORDER + 1], q = place->base, slope = dq_derivative(w, q);
+    for (int k = 0; k <= n && !w->broken; k++) {
+        v[k] = INT_MAX;
+        if (L->p[k].degree < 0) continue;
+        v[k] = 0;
+        s[k] = L->p[k];
+        for (;;) {
+            LasPolynomial rest, quotient = dq_divide(w, s[k], q, &rest);
+            if (w->broken || rest.degree >= 0) break;
+            s[k] = quotient;
+            v[k]++;
+        }
+        if (v[k] - k < least) least = v[k] - k;
+    }
+    LasPolynomial coordinate[QX_DEGREE];
+    for (int i = 0; i < q.degree; i++) coordinate[i] = dq_constant(w, num_int(0));
+    for (int k = 0; k <= n && !w->broken; k++) {
+        if (v[k] == INT_MAX || v[k] - k != least) continue;
+        LasPolynomial r;
+        dq_divide(w, dq_mul(w, s[k], dq_power(w, slope, k)), q, &r);
+        for (int i = 0; i <= r.degree; i++) dq_add_falling(w, &coordinate[i], r.at[i], k);
+    }
+    LasPolynomial common = dq_constant(w, num_int(0));
+    for (int i = 0; i < q.degree; i++) if (coordinate[i].degree >= 0) common = common.degree < 0 ? coordinate[i] : dq_gcd(w, common, coordinate[i]);
+    Num root[DQ_MAX_ORDER];
+    int roots = dq_roots(w, common, root, DQ_MAX_ORDER);
+    for (int i = 0; i < roots; i++) {
+        DqLocal t = {.exponent = root[i]};
+        if (frac_is_zero(root[i].im)) dq_add_type(place, &t);
+    }
+}
+
+/* I fattori irriducibili su Q del polinomio p (del prodotto con il suo
+ * coniugato, se non è reale), come luoghi senza ancora i tipi; -1 se non si
+ * fattorizza. */
+static int dq_places(DqWork *w, LasPolynomial p, DqPlace *place, int room) {
+    if (p.degree < 1) return 0;
+    if (!dq_is_real(p)) p = dq_mul(w, p, dq_conjugate(w, p));
+    p = dq_divide(w, p, dq_gcd(w, p, dq_derivative(w, p)), NULL);
+    if (w->broken || p.degree > QX_DEGREE) return -1;
+    QxPoly given = {p.degree, {{0, 1}}};
+    for (int i = 0; i <= p.degree; i++) {
+        given.c[i] = p.at[i].re;
+        if (frac_is_big(given.c[i])) return -1;
+    }
+    QxFactorization factors = {0};
+    long long saved = qx_candidates;
+    qx_candidates = 0;
+    int factored = qx_factor(&given, &factors);
+    qx_candidates = saved;
+    if (!factored || failure || factors.count > room) { failure = NULL; return -1; }
+    for (int i = 0; i < factors.count; i++) {
+        const QxIntPoly *q = &factors.factor[i];
+        place[i] = (DqPlace){.base = dq_constant(w, num_int(0))};
+        for (int j = 0; j <= q->degree; j++)
+            place[i].base = dq_add(w, place[i].base, dq_monomial(w, num_frac(frac_make(q->c[j], q->c[q->degree])), j));
+        if (q->degree == 1 && !w->broken) place[i].point = num_neg(place[i].base.at[0]);
+    }
+    return w->broken ? -1 : factors.count;
+}
+
+/* Una funzione \prod base[j]^{power[j]} e^{w_n / w_d}: un tipo iperesponenziale
+ * senza la parte razionale. Le base sono polinomi reali. */
+typedef struct {
+    LasPolynomial wn, wd;
+    int count;
+    LasPolynomial base[DQ_MAX_BASES];
+    Num power[DQ_MAX_BASES];
+} DqType;
+
+/* *n / *d += a / b. */
+static void dq_fraction_add(DqWork *w, LasPolynomial *n, LasPolynomial *d, LasPolynomial a, LasPolynomial b) {
+    *n = dq_add(w, dq_mul(w, *n, b), dq_mul(w, a, *d));
+    *d = dq_mul(w, *d, b);
+    LasPolynomial g = dq_gcd(w, *n, *d);
+    if (g.degree > 0) *n = dq_divide(w, *n, g, NULL), *d = dq_divide(w, *d, g, NULL);
+}
+
+static DqType dq_empty_type(DqWork *w) {
+    return (DqType){.wn = dq_constant(w, num_int(0)), .wd = dq_constant(w, num_int(1))};
+}
+
+/* La derivata logaritmica del tipo, *n / *d. */
+static void dq_log_derivative(DqWork *w, const DqType *t, LasPolynomial *n, LasPolynomial *d) {
+    *n = dq_add(w, dq_mul(w, dq_derivative(w, t->wn), t->wd), dq_scale(w, dq_mul(w, t->wn, dq_derivative(w, t->wd)), num_int(-1)));
+    *d = dq_mul(w, t->wd, t->wd);
+    for (int j = 0; j < t->count; j++) dq_fraction_add(w, n, d, dq_scale(w, dq_derivative(w, t->base[j]), t->power[j]), t->base[j]);
+}
+
+/* 0 se il tipo è reale; altrimenti 1 o -1, con segni opposti per due tipi
+ * coniugati: il segno della prima parte immaginaria non nulla. */
+static int dq_type_sign(const DqType *t) {
+    int sign = 0;
+    for (int i = t->wn.degree; i >= 0 && !sign; i--) sign = frac_sign(t->wn.at[i].im);
+    for (int j = 0; j < t->count && !sign; j++) sign = frac_sign(t->power[j].im);
+    return sign;
+}
+
+/* 590d. Aggiunge al tipo t il tipo locale c scelto nel luogo place. */
+static void dq_type_with(DqWork *w, DqType *t, const DqPlace *place, const DqLocal *c) {
+    for (int i = 0; i < c->terms; i++) {
+        /* L'integrale di c x^p, o di c (x - a)^{-p-1}. */
+        int p = c->power[i];
+        if (place->infinite) dq_fraction_add(w, &t->wn, &t->wd, dq_monomial(w, num_mul(c->c[i], num_frac(frac_make(1, p + 1))), p + 1), dq_constant(w, num_int(1)));
+        else dq_fraction_add(w, &t->wn, &t->wd, dq_constant(w, num_mul(c->c[i], num_frac(frac_make(-1, p)))), dq_power(w, place->base, p));
+    }
+    if (place->infinite || num_is_zero(c->exponent)) return;
+    if (t->count == DQ_MAX_BASES) { w->broken = 1; return; }
+    t->base[t->count] = place->base;
+    t->power[t->count++] = c->exponent;
+}
+
+/* 590d, 590e. I polinomi P con L_i P = 0 per ognuno degli operatori L[0],
+ * ..., L[count - 1], o con F != NULL (e count = 1) con L P = F. Mette in out
+ * (al più room) una base delle soluzioni omogenee, o una sola soluzione, e
+ * ritorna quante. Il grado viene dal primo operatore: L x^d ha il termine
+ * più alto in x^{d + top} con coefficiente sum lc_k d(d-1)...(d-k+1) sui k
+ * con deg p_k - k = top; si annulla solo per i d che risolvono quella
+ * equazione, altrimenti d + top è il grado di F. */
+static int dq_polynomials(DqWork *w, const DqOperator *L, int count, const LasPolynomial *F, LasPolynomial *out, int room) {
+    int top[DQ_MAX_SUM], degree = -1, rows = 0, row = 0, made = 0;
+    for (int o = 0; o < count; o++) {
+        top[o] = INT_MIN;
+        for (int k = 0; k <= L[o].order; k++) if (L[o].p[k].degree >= 0 && L[o].p[k].degree - k > top[o]) top[o] = L[o].p[k].degree - k;
+        if (top[o] == INT_MIN) return 0;
+    }
+    LasPolynomial f = dq_constant(w, num_int(0));
+    for (int k = 0; k <= L->order; k++)
+        if (L->p[k].degree >= 0 && L->p[k].degree - k == top[0]) dq_add_falling(w, &f, L->p[k].at[L->p[k].degree], k);
+    Num root[DQ_MAX_ORDER];
+    int roots = dq_roots(w, f, root, DQ_MAX_ORDER);
+    for (int i = 0; i < roots; i++)
+        if (frac_is_zero(root[i].im) && frac_is_int(root[i].re) && !frac_is_big(root[i].re) && frac_num(root[i].re) > degree) {
+            if (frac_num(root[i].re) > DQ_MAX_DEGREE) return 0;
+            degree = (int)frac_num(root[i].re);
+        }
+    if (F && F->degree - top[0] > degree) degree = F->degree - top[0];
+    if (degree < 0 || degree > DQ_MAX_DEGREE || w->broken) return 0;
+
+    /* La matrice: la colonna j è L x^j, l'ultima -F; un blocco di righe per
+     * ogni operatore. */
+    int columns = degree + 1 + (F != NULL);
+    for (int o = 0; o < count; o++) rows += top[o] + degree + 1 > 0 ? top[o] + degree + 1 : 0;
+    if (F && F->degree + 1 > rows) rows = F->degree + 1;
+    if (!rows) rows = 1;
+    LaMatrix a = {0};
+    LsKernel kernel = {0};
+    if (!la_matrix_new(&w->la, &w->field, rows, columns, &a)) { w->broken = 1; return 0; }
+    for (int i = 0; i < rows * columns; i++) a.at[i] = num_int(0);
+    for (int o = 0; o < count; o++) {
+        for (int j = 0; j <= degree; j++)
+            for (int k = 0; k <= L[o].order && k <= j; k++) {
+                long long falling = 1;
+                for (int i = 0; i < k; i++) falling *= j - i;
+                for (int i = 0; i <= L[o].p[k].degree; i++) {
+                    Num *cell = &a.at[(row + i + j - k) * columns + j];
+                    *cell = num_add(*cell, num_mul(L[o].p[k].at[i], num_int(falling)));
+                }
+            }
+        row += top[o] + degree + 1 > 0 ? top[o] + degree + 1 : 0;
+    }
+    if (F) for (int i = 0; i <= F->degree; i++) a.at[i * columns + degree + 1] = num_neg(F->at[i]);
+    if (!ls_kernel(&w->la, &a, &kernel)) w->broken = 1;
+    int solutions = w->broken ? 0 : la_columns(&kernel.v);
+    for (int s = 0; s < solutions && made < (F ? 1 : room); s++) {
+        Num scale = num_int(1);
+        if (F) {
+            scale = kernel.v.at[(degree + 1) * solutions + s];
+            if (num_is_zero(scale)) continue;
+            scale = num_inv(scale);
+        }
+        LasPolynomial P = {.degree = -1};
+        int ok = las_poly_new(&w->la, &w->field, degree, &P);
+        for (int j = 0; ok && j <= degree; j++) P.at[j] = num_mul(kernel.v.at[j * solutions + s], scale);
+        if (ok) las_poly_trim(&P);
+        out[made++] = dq_keep(w, ok, P);
+    }
+    ls_kernel_clear(&w->la, &kernel);
+    la_matrix_clear(&w->la, &a);
+    return w->broken ? 0 : made;
+}
+
+/* Una soluzione: il tipo e il polinomio P. */
+typedef struct {
+    DqType type;
+    LasPolynomial P;
+} DqSolution;
+
+/* 590d. Prova ogni scelta dei tipi dal luogo at in poi; il tipo costruito
+ * finora è *t. */
+static void dq_choices(DqWork *w, const DqOperator *L, int operators, const DqPlace *place, int places, int at, const DqType *t, int *tried, DqSolution *out, int *count, int room) {
+    if (w->broken || *tried > DQ_MAX_CHOICES || *count == room) return;
+    if (at < places) {
+        for (int i = 0; i < place[at].count; i++) {
+            DqType next = *t;
+            dq_type_with(w, &next, &place[at], &place[at].type[i]);
+            dq_choices(w, L, operators, place, places, at + 1, &next, tried, out, count, room);
+        }
+        return;
+    }
+    ++*tried;
+
+    /* Di due tipi coniugati se ne tiene uno: l'altro dà le stesse parti
+     * reali e immaginarie. */
+    if (dq_type_sign(t) < 0) return;
+    LasPolynomial N, M, P[DQ_MAX_ORDER];
+    dq_log_derivative(w, t, &N, &M);
+    DqOperator twisted[DQ_MAX_SUM];
+    for (int o = 0; o < operators; o++) twisted[o] = dq_twist(w, &L[o], N, M), dq_primitive(w, &twisted[o]);
+    int found = dq_polynomials(w, twisted, operators, NULL, P, DQ_MAX_ORDER);
+    for (int i = 0; i < found && *count < room; i++) out[(*count)++] = (DqSolution){*t, P[i]};
+}
+
+/* 590d. Mette in out le soluzioni iperesponenziali comuni agli operatori
+ * L[0], ..., L[operators - 1], un tipo per coppia coniugata, e ritorna
+ * quante. I tipi possibili sono quelli del primo operatore. */
+static int dq_hyperexponential(DqWork *w, const DqOperator *L, int operators, DqSolution *out, int room) {
+    DqPlace place[DQ_MAX_BASES + 1] = {0};
+    int places = dq_places(w, L->p[L->order], place, DQ_MAX_BASES), count = 0, tried = 0;
+    if (places < 0) return 0;
+    DqLocal none = {0};
+    for (int i = 0; i < places; i++) {
+        if (place[i].base.degree == 1) dq_local_types(w, L, &place[i], DQ_MAX_TERMS, &none);
+        else dq_factor_types(w, L, &place[i]);
+        if (!place[i].count) return 0;
+    }
+    place[places] = (DqPlace){.infinite = 1};
+    dq_local_types(w, L, &place[places], DQ_MAX_TERMS, &none);
+    DqType empty = dq_empty_type(w);
+    dq_choices(w, L, operators, place, places + 1, 0, &empty, &tried, out, &count, room);
+    return w->broken ? 0 : count;
+}
+
+/* 590e. Cerca U = *un / *ud razionale con L(E U) = E R, E il tipo t, R = rn /
+ * rd. I poli di U stanno negli zeri di p_n e di rd: in un punto dove i
+ * termini di L_E hanno ordine minimo m (v_k - k >= m), un polo di ordine h
+ * dà L_E U di ordine -h + m salvo che -h sia un esponente, quindi h è al più
+ * il maggiore tra gli esponenti interi cambiati di segno e l'ordine del polo
+ * di R più m. */
+static int dq_particular(DqWork *w, const DqOperator *L, const DqType *t, LasPolynomial rn, LasPolynomial rd, LasPolynomial *un, LasPolynomial *ud) {
+    LasPolynomial N, M;
+    dq_log_derivative(w, t, &N, &M);
+    DqOperator E = dq_twist(w, L, N, M);
+    /* Il termine noto è stato moltiplicato per M^n. */
+    LasPolynomial F = dq_mul(w, rn, dq_power(w, M, L->order));
+    LasPolynomial g = dq_gcd(w, F, rd);
+    F = dq_divide(w, F, g, NULL);
+    LasPolynomial below = dq_divide(w, rd, g, NULL);
+    for (int k = 0; k <= E.order; k++) E.p[k] = dq_mul(w, E.p[k], below);
+    LasPolynomial content = F;
+    for (int k = 0; k <= E.order; k++) if (E.p[k].degree >= 0) content = dq_gcd(w, content, E.p[k]);
+    if (content.degree > 0) {
+        F = dq_divide(w, F, content, NULL);
+        for (int k = 0; k <= E.order; k++) E.p[k] = dq_divide(w, E.p[k], content, NULL);
+    }
+    DqPlace place[DQ_MAX_BASES] = {0};
+    int places = dq_places(w, E.p[E.order], place, DQ_MAX_BASES);
+    if (places < 0) return 0;
+    *ud = dq_constant(w, num_int(1));
+    for (int i = 0; i < places && !w->broken; i++) {
+        DqLocal none = {0};
+        if (place[i].base.degree == 1) dq_local_types(w, &E, &place[i], 1, &none);
+        else dq_factor_types(w, &E, &place[i]);
+        long long pole = 0;
+        for (int j = 0; j < place[i].count; j++) {
+            Num e = place[i].type[j].exponent;
+            if (frac_is_zero(e.im) && frac_is_int(e.re) && !frac_is_big(e.re) && -frac_num(e.re) > pole) pole = -frac_num(e.re);
+        }
+        /* m, il minimo di v_k - k; F è un polinomio, senza poli. */
+        int least = INT_MAX;
+        for (int k = 0; k <= E.order; k++) {
+            if (E.p[k].degree < 0) continue;
+            int v = 0;
+            for (LasPolynomial p = E.p[k], rest; ; v++) {
+                p = dq_divide(w, p, place[i].base, &rest);
+                if (w->broken || rest.degree >= 0) break;
+            }
+            if (v - k < least) least = v - k;
+        }
+        if (least > pole) pole = least;
+        if (pole > DQ_MAX_DEGREE) return 0;
+        *ud = dq_mul(w, *ud, dq_power(w, place[i].base, (int)pole));
+    }
+
+    /* U = P / ud: la sostituzione 590b con la derivata logaritmica di 1/ud. */
+    DqOperator T = dq_twist(w, &E, dq_scale(w, dq_derivative(w, *ud), num_int(-1)), *ud);
+    F = dq_mul(w, F, dq_power(w, *ud, E.order + 1));
+    LasPolynomial P;
+    if (F.degree >= 0 && dq_polynomials(w, &T, 1, &F, &P, 1) != 1) return 0;
+    if (F.degree < 0) P = dq_constant(w, num_int(0));
+    g = dq_gcd(w, P, *ud);
+    *un = g.degree > 0 ? dq_divide(w, P, g, NULL) : P;
+    if (g.degree > 0) *ud = dq_divide(w, *ud, g, NULL);
+    return !w->broken;
+}
+
+/* 590f. GLI ALBERI. La parte reale (imaginary = 0) o immaginaria del
+ * polinomio p come albero nella variabile x. */
+static Node *dq_poly_node(LasPolynomial p, int imaginary, int x) {
+    Node *sum = NULL;
+    for (int i = p.degree; i >= 0; i--) {
+        Frac c = imaginary ? p.at[i].im : p.at[i].re;
+        if (frac_is_zero(c)) continue;
+        int minus = sum && frac_sign(c) < 0;
+        Node *power = i == 0 ? NULL : i == 1 ? letter_node(x) : node_new(N_POW, letter_node(x), node_num(i));
+        Frac size = minus ? frac_neg(c) : c;
+        Node *term = !power ? frac_node(size) : frac_same(size, frac_int(1)) ? power : node_new(N_MUL, frac_node(size), power);
+        sum = sum ? node_new(minus ? N_SUB : N_ADD, sum, term) : term;
+    }
+    return sum ? sum : node_num(0);
+}
+
+/* La parte reale o immaginaria di n / d; d si rende reale moltiplicando per
+ * il coniugato. NULL se è zero. */
+static Node *dq_fraction_node(DqWork *w, LasPolynomial n, LasPolynomial d, int imaginary, int x) {
+    if (!dq_is_real(d)) {
+        LasPolynomial c = dq_conjugate(w, d);
+        n = dq_mul(w, n, c), d = dq_mul(w, d, c);
+    }
+    if (w->broken) return NULL;
+    LasPolynomial part = dq_scale(w, n, num_int(1));
+    for (int i = 0; i <= part.degree; i++) part.at[i] = num_frac(imaginary ? n.at[i].im : n.at[i].re);
+    las_poly_trim(&part);
+    if (part.degree < 0) return NULL;
+    LasPolynomial g = dq_gcd(w, part, d);
+    if (g.degree > 0) part = dq_divide(w, part, g, NULL), d = dq_divide(w, d, g, NULL);
+    if (w->broken) return NULL;
+    if (d.degree == 0) return dq_poly_node(dq_scale(w, part, num_inv(d.at[0])), 0, x);
+    return node_new(N_DIV, dq_poly_node(part, 0, x), dq_poly_node(d, 0, x));
+}
+
+/* a b, dove NULL vale uno. */
+static Node *dq_times(Node *a, Node *b) { return !a ? b : !b ? a : node_new(N_MUL, a, b); }
+
+/* La base b come numero positivo su I: b, o -b se b è negativa nel punto di
+ * prova. Lì b non si annulla, se l'equazione si risolve in y^(n) su I. */
+static Node *dq_positive_base(DqWork *w, LasPolynomial b, const DeInterval *I, int x) {
+    Num value;
+    if (!las_poly_at(&w->la, &b, num_frac(de_sample(I)), &value)) { w->broken = 1; return node_num(1); }
+    return dq_poly_node(frac_sign(value.re) < 0 ? dq_scale(w, b, num_int(-1)) : b, 0, x);
+}
+
+/* 1, con il valore in *value, se tree, che può contenere x, è un numero
+ * razionale per i conti esatti. */
+static int dq_same_value(const Node *tree, Frac *value) {
+    env_count = 0;
+    Num v;
+    int ok = rat_number(eval(tree), &v) && !failure && frac_is_zero(v.im);
+    failure = NULL;
+    if (ok) *value = v.re;
+    return ok;
+}
+
+/* Porta nell'esponente di ogni base i suoi fattori che stanno in n / d:
+ * x^{1/2} / x si scrive x^{-1/2}. Per un esponente non intero |b|^e assorbe
+ * b = s |b|, con s il segno di b su I. */
+static void dq_gather(DqWork *w, DqType *t, LasPolynomial *n, LasPolynomial *d, const DeInterval *I) {
+    for (int j = 0; j < t->count; j++)
+        for (int side = 0; side < 2; side++)
+            for (LasPolynomial *p = side ? d : n, rest; !w->broken && p->degree >= t->base[j].degree;) {
+                LasPolynomial quotient = dq_divide(w, *p, t->base[j], &rest);
+                Num value;
+                if (rest.degree >= 0 || !las_poly_at(&w->la, &t->base[j], num_frac(de_sample(I)), &value)) break;
+                int flip = frac_sign(value.re) < 0 && !(frac_is_zero(t->power[j].im) && frac_is_int(t->power[j].re));
+                *p = dq_scale(w, quotient, num_int(flip ? -1 : 1));
+                t->power[j].re = frac_add(t->power[j].re, frac_int(side ? -1 : 1));
+            }
+}
+
+/* Le parti reale *re e immaginaria *im (NULL se nulla) di E U, con E il tipo
+ * given e U = n / d: con E = m e^{i\theta} valgono m (U_1 cos\theta - U_2 sin\theta) e
+ * m (U_1 sin\theta + U_2 cos\theta). */
+static void dq_real_parts(DqWork *w, const DqType *given, LasPolynomial n, LasPolynomial d, const DeInterval *I, int x, Node **re, Node **im) {
+    Node *modulus = NULL, *phase = NULL;
+    DqType gathered = *given, *t = &gathered;
+    dq_gather(w, t, &n, &d, I);
+    for (int j = 0; j < t->count; j++) {
+        Num e = t->power[j];
+        if (!frac_is_zero(e.re)) {
+            Node *base = frac_is_int(e.re) ? dq_poly_node(t->base[j], 0, x) : dq_positive_base(w, t->base[j], I, x);
+            if (frac_is_int(e.re) && frac_sign(e.re) < 0) {
+                Node *below = frac_same(e.re, frac_int(-1)) ? base : node_new(N_POW, base, frac_node(frac_neg(e.re)));
+                modulus = node_new(N_DIV, modulus ? modulus : node_num(1), below);
+            } else modulus = dq_times(modulus, frac_same(e.re, frac_int(1)) ? base : node_new(N_POW, base, frac_node(e.re)));
+        }
+        if (!frac_is_zero(e.im)) {
+            Node *turn = node_new(N_MUL, frac_node(e.im), node_call(FN_LN, dq_positive_base(w, t->base[j], I, x), NULL));
+            phase = phase ? node_new(N_ADD, phase, turn) : turn;
+        }
+    }
+    Node *growth = dq_fraction_node(w, t->wn, t->wd, 0, x), *turn = dq_fraction_node(w, t->wn, t->wd, 1, x);
+    if (growth) modulus = dq_times(modulus, node_new(N_POW, letter_node('e'), growth));
+    if (turn) phase = phase ? node_new(N_ADD, phase, turn) : turn;
+    Node *a = dq_fraction_node(w, n, d, 0, x), *b = dq_fraction_node(w, n, d, 1, x);
+    if (!phase) {
+        *re = a ? dq_times(modulus, a) : NULL;
+        *im = b ? dq_times(modulus, b) : NULL;
+        return;
+    }
+    Node *cosine = node_call(FN_COS, phase, NULL), *sine = node_call(FN_SIN, phase, NULL);
+    Node *first = a ? dq_times(a, cosine) : NULL, *second = b ? dq_times(b, sine) : NULL;
+    *re = dq_times(modulus, first && second ? node_new(N_SUB, first, second) : first ? first : node_new(N_NEG, second, NULL));
+    first = a ? dq_times(a, sine) : NULL, second = b ? dq_times(b, cosine) : NULL;
+    *im = dq_times(modulus, first && second ? node_new(N_ADD, first, second) : first ? first : second);
+}
+
+/* =============================================================================
+ * 591. EQUAZIONI LINEARI: LA RIDUZIONE DELL'ORDINE E LA VARIAZIONE DELLE COSTANTI
+ * ============================================================================
+ *
+ * Qui le soluzioni di 590 diventano la soluzione generale dell'equazione
+ * com'è scritta, L y = f.
+ *
+ *   591a. Le somme iperesponenziali. Un coefficiente o un termine noto si
+ *         scrive, se si può, come sum_s E_s R_s, con R_s razionali a
+ *         coefficienti in Q(i) ed E_s tipi (590) distinti: e^{w}, le radici
+ *         di polinomi e, con sin u = (e^{iu} - e^{-iu}) / (2i), i seni e i
+ *         coseni di funzioni razionali. Due E_s distinti hanno il rapporto
+ *         non razionale, quindi sono indipendenti sulle funzioni razionali:
+ *         se L = sum_s E_s L_s e y è iperesponenziale, L y = 0 equivale a
+ *         L_s y = 0 per ogni s. Così un'equazione con sin x e cos x nei
+ *         coefficienti è un sistema di equazioni a coefficienti razionali.
+ *   591b. La variazione delle costanti (Lagrange). Date y_1, ..., y_n
+ *         indipendenti con L y_i = 0, con W il loro wronskiano e W_i quello
+ *         delle altre n - 1,
+ *             y = sum_i y_i \int (-1)^{n+i} W_i g / W
+ *         risolve L y = f, dove g = f / a_n: le derivate c_i' dei
+ *         coefficienti risolvono sum_i c_i' y_i^{(k)} = 0 per k < n - 1 e = g per
+ *         k = n - 1 (regola di Cramer).
+ *   591c. La soluzione che manca. Per il teorema di Abel il wronskiano di n
+ *         soluzioni è C w, con w = e^{-\int a_{n-1}/a_n}. Conoscendone n - 1,
+ *         con wronskiano V, l'ultima y risolve W(y_1, ..., y_{n-1}, y) = w, che
+ *         divisa per V è un'equazione lineare di ordine n - 1 con primo
+ *         coefficiente 1, termine noto w / V e soluzioni omogenee
+ *         y_1, ..., y_{n-1}: si risolve con 591b. Per n = 2 è la riduzione
+ *         dell'ordine di d'Alembert, y = y_1 \int w / y_1^2.
+ *   591d. Un termine noto è trattato un addendo alla volta (l'equazione è
+ *         lineare): prima con 590e, che è un conto finito, poi con 591b, che
+ *         ha bisogno delle primitive (30). La somma si scrive poi in addendi
+ *         semplici, senza quelli che sono già soluzioni omogenee.
+ *   591e. Le primitive delle funzioni razionali di sin u e cos u che la
+ *         variazione delle costanti chiede quando il termine noto ha
+ *         tangenti e secanti.
+ */
+
+#define DQ_MAX_ADDENDS 24    /* gli addendi di un albero sviluppato (591b) */
+#define DQ_MAX_FACTORS 12    /* le basi non razionali di un prodotto (591b) */
+
+/* Un termine E n / d di una somma iperesponenziale. Invariante: le basi del
+ * tipo sono irriducibili e distinte, gli esponenti hanno parte reale in
+ * [0, 1) e non sono nulli, n / d è ridotta con d monico. Le potenze di una
+ * base b sono |b|^e: su I le basi hanno segno fisso. */
+typedef struct {
+    DqType type;
+    LasPolynomial n, d;
+} DqTerm;
+
+/* Una somma di termini con i tipi distinti. */
+typedef struct {
+    int count;
+    DqTerm term[DQ_MAX_SUM];
+} DqSum;
+
+/* 591a. *n / *d *= a / b, ridotta e con *d monico. */
+static void dq_fraction_mul(DqWork *w, LasPolynomial *n, LasPolynomial *d, LasPolynomial a, LasPolynomial b) {
+    *n = dq_mul(w, *n, a);
+    *d = dq_mul(w, *d, b);
+    LasPolynomial g = dq_gcd(w, *n, *d);
+    if (g.degree > 0) *n = dq_divide(w, *n, g, NULL), *d = dq_divide(w, *d, g, NULL);
+    if (w->broken || d->degree < 0) { w->broken = 1; return; }
+    Num lead = num_inv(d->at[d->degree]);
+    *n = dq_scale(w, *n, lead);
+    *d = dq_scale(w, *d, lead);
+}
+
+/* 591a. Moltiplica *t per |b|^e, con b irriducibile monico, tenendo
+ * l'invariante: la parte intera di e passa nella frazione con il segno di b
+ * su I. */
+static void dq_term_power(DqWork *w, DqTerm *t, LasPolynomial b, Num e, const DeInterval *I) {
+    DqType *type = &t->type;
+    int at = 0;
+    for (; at < type->count; at++) {
+        LasPolynomial gap = dq_add(w, type->base[at], dq_scale(w, b, num_int(-1)));
+        if (w->broken) return;
+        if (gap.degree < 0) break;
+    }
+    if (at == type->count) {
+        if (at == DQ_MAX_BASES) { w->broken = 1; return; }
+        type->base[at] = b;
+        type->power[type->count++] = num_int(0);
+    }
+    e = num_add(type->power[at], e);
+    long long whole = frac_floor(e.re);
+    if (whole > DQ_MAX_DEGREE || whole < -DQ_MAX_DEGREE) { w->broken = 1; return; }
+    e.re = frac_add(e.re, frac_int(-whole));
+    if (whole) {
+        Num value;
+        if (!las_poly_at(&w->la, &b, num_frac(de_sample(I)), &value)) { w->broken = 1; return; }
+        LasPolynomial signed_base = dq_scale(w, b, num_int(frac_sign(value.re) < 0 ? -1 : 1));
+        LasPolynomial power = dq_power(w, signed_base, (int)(whole < 0 ? -whole : whole)), one = dq_constant(w, num_int(1));
+        dq_fraction_mul(w, &t->n, &t->d, whole > 0 ? power : one, whole > 0 ? one : power);
+    }
+    if (num_is_zero(e)) {
+        type->base[at] = type->base[--type->count];
+        type->power[at] = type->power[type->count];
+    } else type->power[at] = e;
+}
+
+/* 591a. *t *= u^sign, con sign 1 o -1. */
+static void dq_term_mul(DqWork *w, DqTerm *t, const DqTerm *u, int sign, const DeInterval *I) {
+    dq_fraction_add(w, &t->type.wn, &t->type.wd, dq_scale(w, u->type.wn, num_int(sign)), u->type.wd);
+    for (int j = 0; j < u->type.count && !w->broken; j++)
+        dq_term_power(w, t, u->type.base[j], num_mul(u->type.power[j], num_int(sign)), I);
+    dq_fraction_mul(w, &t->n, &t->d, sign > 0 ? u->n : u->d, sign > 0 ? u->d : u->n);
+}
+
+/* 1 se i due tipi sono uguali: con l'invariante di DqTerm, se il rapporto è
+ * una funzione razionale. */
+static int dq_same_type(DqWork *w, const DqType *a, const DqType *b) {
+    LasPolynomial cross = dq_add(w, dq_mul(w, a->wn, b->wd), dq_scale(w, dq_mul(w, b->wn, a->wd), num_int(-1)));
+    if (w->broken || cross.degree >= 0 || a->count != b->count) return 0;
+    for (int i = 0; i < a->count; i++) {
+        int found = 0;
+        for (int j = 0; j < b->count && !found; j++)
+            found = num_equal(a->power[i], b->power[j]) && dq_add(w, a->base[i], dq_scale(w, b->base[j], num_int(-1))).degree < 0;
+        if (!found) return 0;
+    }
+    return 1;
+}
+
+/* 591a. *sum += t. */
+static void dq_sum_add(DqWork *w, DqSum *sum, const DqTerm *t) {
+    if (t->n.degree < 0) return;
+    int at = 0;
+    while (at < sum->count && !dq_same_type(w, &sum->term[at].type, &t->type)) at++;
+    if (at == sum->count) {
+        if (at == DQ_MAX_SUM) { w->broken = 1; return; }
+        sum->term[sum->count++] = *t;
+        return;
+    }
+    dq_fraction_add(w, &sum->term[at].n, &sum->term[at].d, t->n, t->d);
+    dq_fraction_mul(w, &sum->term[at].n, &sum->term[at].d, dq_constant(w, num_int(1)), dq_constant(w, num_int(1)));
+    if (sum->term[at].n.degree < 0) sum->term[at] = sum->term[--sum->count];
+}
+
+static DqTerm dq_term_constant(DqWork *w, Num c) {
+    return (DqTerm){dq_empty_type(w), dq_constant(w, c), dq_constant(w, num_int(1))};
+}
+
+static DqSum *dq_sum_new(DqWork *w) {
+    DqSum *sum = arena_alloc(sizeof *sum);
+    if (sum) sum->count = 0;
+    else w->broken = 1;
+    return sum;
+}
+
+/* 591a. *t *= |n / d|^e per n e d reali. Ritorna 0 se il coefficiente
+ * direttivo alla e non è razionale: |c|^e è razionale per c = +-1, e per
+ * e = m/2 con c quadrato. */
+static int dq_term_radical(DqWork *w, DqTerm *t, LasPolynomial n, LasPolynomial d, Num e, const DeInterval *I) {
+    LasPolynomial side[2] = {n, d};
+    for (int s = 0; s < 2; s++) {
+        LasPolynomial p = side[s];
+        if (w->broken || p.degree < 0 || !dq_is_real(p)) return 0;
+        Frac lead = p.at[p.degree].re, root;
+        Num power = s ? num_neg(e) : e;
+        if (frac_sign(lead) < 0) lead = frac_neg(lead);
+        if (!frac_same(lead, frac_int(1))) {
+            if (!frac_is_zero(e.im) || frac_den(e.re) != 2 || !frac_square_root(lead, &root)) return 0;
+            LasPolynomial scale = dq_power(w, dq_constant(w, num_frac(root)), (int)llabs(frac_num(e.re)));
+            LasPolynomial one = dq_constant(w, num_int(1));
+            dq_fraction_mul(w, &t->n, &t->d, frac_sign(power.re) > 0 ? scale : one, frac_sign(power.re) > 0 ? one : scale);
+        }
+        DqPlace place[DQ_MAX_BASES];
+        int places = dq_places(w, p, place, DQ_MAX_BASES);
+        if (places < 0) return 0;
+        for (int i = 0; i < places; i++)
+            for (LasPolynomial rest = p, tail;;) {
+                rest = dq_divide(w, rest, place[i].base, &tail);
+                if (w->broken || tail.degree >= 0) break;
+                dq_term_power(w, t, place[i].base, power, I);
+            }
+    }
+    return !w->broken;
+}
+
+static DqSum *dq_split(DqWork *w, const Node *tree, int x, const DeInterval *I);
+
+/* 591a. Una funzione razionale: la somma ha un termine solo, di tipo
+ * vuoto. */
+static int dq_is_rational(const DqSum *sum) {
+    return sum && sum->count == 1 && !sum->term[0].type.count && sum->term[0].type.wn.degree < 0;
+}
+
+/* 591a. *t *= e^{scale u}: gli addendi c ln|v| di u danno |v|^{scale c}, il
+ * resto deve essere una funzione razionale senza termine costante, perché
+ * e^{scale c} non sta in Q(i). */
+static int dq_term_exponential(DqWork *w, DqTerm *t, const Node *u, Num scale, int x, const DeInterval *I) {
+    Frac c = frac_int(1);
+    if (u->kind == N_NEG) return dq_term_exponential(w, t, u->a, num_neg(scale), x, I);
+    if (u->kind == N_ADD || u->kind == N_SUB)
+        return dq_term_exponential(w, t, u->a, scale, x, I) && dq_term_exponential(w, t, u->b, u->kind == N_ADD ? scale : num_neg(scale), x, I);
+    const Node *log = u;
+    if (u->kind == N_MUL && de_rational(u->a, &c)) log = u->b;
+    else if (u->kind == N_MUL && de_rational(u->b, &c)) log = u->a;
+    else if (u->kind == N_DIV && de_rational(u->b, &c) && !frac_is_zero(c)) c = frac_div(frac_int(1), c), log = u->a;
+    if (log->kind == N_CALL && log->op == FN_LN) {
+        DqSum *inside = dq_split(w, log->a->kind == N_CALL && log->a->op == FN_ABS ? log->a->a : log->a, x, I);
+        return dq_is_rational(inside) && dq_term_radical(w, t, inside->term[0].n, inside->term[0].d, num_mul(scale, num_frac(c)), I);
+    }
+    DqSum *exponent = dq_split(w, u, x, I);
+    if (!exponent || w->broken) return 0;
+    if (!exponent->count) return 1;
+    if (!dq_is_rational(exponent)) return 0;
+    LasPolynomial n = exponent->term[0].n, d = exponent->term[0].d, whole = dq_divide(w, n, d, NULL);
+    if (w->broken || (whole.degree >= 0 && !num_is_zero(whole.at[0]))) return 0;
+    dq_fraction_add(w, &t->type.wn, &t->type.wd, dq_scale(w, n, scale), d);
+    return !w->broken;
+}
+
+/* 591a. Scrive tree, nella variabile x, come somma iperesponenziale; NULL se
+ * non ha quella forma. */
+static DqSum *dq_split(DqWork *w, const Node *tree, int x, const DeInterval *I) {
+    DqSum *out = dq_sum_new(w), *a, *b;
+    DqTerm t = dq_term_constant(w, num_int(1));
+    Frac value;
+    if (!out || w->broken) return NULL;
+    if (!node_has_variable(tree, x)) {
+        if (!de_rational(tree, &value)) return NULL;
+        t = dq_term_constant(w, num_frac(value));
+        dq_sum_add(w, out, &t);
+        return w->broken ? NULL : out;
+    }
+    switch (tree->kind) {
+    case N_VAR:
+        t.n = dq_monomial(w, num_int(1), 1);
+        break;
+    case N_NEG: case N_ADD: case N_SUB:
+        if (!(a = dq_split(w, tree->a, x, I))) return NULL;
+        if (tree->kind == N_NEG) b = a, a = dq_sum_new(w);
+        else if (!(b = dq_split(w, tree->b, x, I))) return NULL;
+        if (!a) return NULL;
+        *out = *a;
+        for (int i = 0; i < b->count; i++) {
+            t = b->term[i];
+            if (tree->kind != N_ADD) t.n = dq_scale(w, t.n, num_int(-1));
+            dq_sum_add(w, out, &t);
+        }
+        return w->broken ? NULL : out;
+    case N_MUL: case N_DIV:
+        if (!(a = dq_split(w, tree->a, x, I)) || !(b = dq_split(w, tree->b, x, I))) return NULL;
+        if (tree->kind == N_DIV && b->count != 1) return NULL;
+        for (int i = 0; i < a->count; i++)
+            for (int j = 0; j < b->count; j++) {
+                t = a->term[i];
+                dq_term_mul(w, &t, &b->term[j], tree->kind == N_MUL ? 1 : -1, I);
+                dq_sum_add(w, out, &t);
+            }
+        return w->broken ? NULL : out;
+    case N_POW:
+        if (tree->a->kind == N_VAR && tree->a->name == 'e') {
+            if (!dq_term_exponential(w, &t, tree->b, num_int(1), x, I)) return NULL;
+            break;
+        }
+        if (!de_rational(tree->b, &value) || !(a = dq_split(w, tree->a, x, I))) return NULL;
+        if (!frac_is_int(value)) {
+            if (!dq_is_rational(a) || !dq_term_radical(w, &t, a->term[0].n, a->term[0].d, num_frac(value), I)) return NULL;
+            break;
+        }
+        if (frac_num(value) < -DQ_MAX_DEGREE || frac_num(value) > DQ_MAX_DEGREE || (frac_sign(value) < 0 && a->count != 1)) return NULL;
+        dq_sum_add(w, out, &t);
+        for (long long i = llabs(frac_num(value)); i > 0 && !w->broken; i--) {
+            DqSum *next = dq_sum_new(w);
+            if (!next) return NULL;
+            for (int p = 0; p < out->count; p++)
+                for (int q = 0; q < a->count; q++) {
+                    t = out->term[p];
+                    dq_term_mul(w, &t, &a->term[q], frac_sign(value), I);
+                    dq_sum_add(w, next, &t);
+                }
+            out = next;
+        }
+        return w->broken ? NULL : out;
+    case N_CALL:
+        if (tree->op == FN_ROOT && tree->b && de_rational(tree->b, &value) && !frac_is_zero(value)) {
+            a = dq_split(w, tree->a, x, I);
+            if (!dq_is_rational(a) || !dq_term_radical(w, &t, a->term[0].n, a->term[0].d, num_frac(frac_div(frac_int(1), value)), I)) return NULL;
+            break;
+        }
+        if (tree->op != FN_SIN && tree->op != FN_COS) return NULL;
+        for (int side = 1; side >= -1; side -= 2) {
+            /* e^{iu}/2 e e^{-iu}/2, o +-e^{+-iu}/(2i) = -+i e^{+-iu}/2. */
+            Num half = num_frac(frac_make(1, 2)), turn = {frac_int(0), frac_make(-side, 2)};
+            t = dq_term_constant(w, tree->op == FN_COS ? half : turn);
+            if (!dq_term_exponential(w, &t, tree->a, (Num){frac_int(0), frac_int(side)}, x, I)) return NULL;
+            dq_sum_add(w, out, &t);
+        }
+        return w->broken ? NULL : out;
+    default:
+        return NULL;
+    }
+    dq_sum_add(w, out, &t);
+    return w->broken ? NULL : out;
+}
+
+/* 591b. Il wronskiano delle funzioni y[0], ..., y[n - 1] senza la numero
+ * skip (o tutte, con skip = n), ridotto con i conti esatti. */
+static Node *dq_wronskian(Node *const y[], int n, int skip, int x) {
+    Node *m[DE_MAX_ORDER][DE_MAX_ORDER];
+    int size = 0;
+    for (int i = 0; i < n; i++) {
+        if (i == skip) continue;
+        Node *d = y[i];
+        for (int k = 0; k < n - (skip < n); k++) {
+            m[k][size] = d;
+            d = node_tidy(derive(d, x));
+        }
+        size++;
+    }
+    return de_shorter(de_determinant(m, size, 0), x);
+}
+
+/* 591b. Gli addendi di tree, con il segno, in list (al più room): i
+ * prodotti si sviluppano e una somma divisa dà un addendo per volta. Ritorna
+ * quanti, o room + 1 se non ci stanno. */
+static int dq_addends(Node *tree, int sign, Node **list, int room) {
+    Node *a[DQ_MAX_ADDENDS], *b[DQ_MAX_ADDENDS];
+    if (tree->kind == N_NEG) return dq_addends(tree->a, -sign, list, room);
+    if (tree->kind == N_ADD || tree->kind == N_SUB) {
+        int made = dq_addends(tree->a, sign, list, room);
+        return made > room ? made : made + dq_addends(tree->b, tree->kind == N_ADD ? sign : -sign, list + made, room - made);
+    }
+    int left = 1, right = 1;
+    a[0] = tree;
+    if (tree->kind == N_MUL || tree->kind == N_DIV) {
+        left = dq_addends(tree->a, 1, a, DQ_MAX_ADDENDS);
+        right = tree->kind == N_MUL ? dq_addends(tree->b, 1, b, DQ_MAX_ADDENDS) : 1;
+        if (tree->kind == N_DIV) b[0] = tree->b;
+    }
+    if (left > DQ_MAX_ADDENDS || right > DQ_MAX_ADDENDS || left * right > room) return room + 1;
+    for (int i = 0; i < left; i++)
+        for (int j = 0; j < right; j++) {
+            Node *term = a[0] == tree ? tree : node_new(tree->kind, a[i], b[j]);
+            list[i * right + j] = sign < 0 ? node_new(N_NEG, term, NULL) : term;
+        }
+    return left * right;
+}
+
+/* 591e. Moltiplica il monomio *c sin^a(u) cos^b(u), con a = power[0] e b =
+ * power[1], per f^k. *angle è u, NULL finché non si è visto un angolo. Ritorna 0
+ * se f non è un prodotto di numeri razionali, seni, coseni, tangenti e
+ * cotangenti dello stesso angolo. */
+static int dq_trig_monomial(const Node *f, int x, long long k, Frac *c, const Node **angle, long long power[2]) {
+    Frac value;
+    if (!node_has_variable(f, x)) {
+        if (!de_rational(f, &value) || frac_is_zero(value) || llabs(k) > DE_MAX_DEGREE) return 0;
+        for (long long i = llabs(k); i > 0; i--) *c = k > 0 ? frac_mul(*c, value) : frac_div(*c, value);
+        return 1;
+    }
+    switch (f->kind) {
+    case N_NEG:
+        if (k % 2) *c = frac_neg(*c);
+        return dq_trig_monomial(f->a, x, k, c, angle, power);
+    case N_MUL: case N_DIV:
+        return dq_trig_monomial(f->a, x, k, c, angle, power) && dq_trig_monomial(f->b, x, f->kind == N_MUL ? k : -k, c, angle, power);
+    case N_POW:
+        return de_rational(f->b, &value) && frac_is_int(value) && llabs(frac_num(value)) <= DE_MAX_DEGREE &&
+               dq_trig_monomial(f->a, x, k * frac_num(value), c, angle, power);
+    case N_CALL:
+        if (f->op != FN_SIN && f->op != FN_COS && f->op != FN_TAN && f->op != FN_COT) return 0;
+        if (*angle && !node_equal(*angle, f->a)) return 0;
+        *angle = f->a;
+        if (f->op != FN_COS) power[0] += f->op == FN_COT ? -k : k;
+        if (f->op != FN_SIN) power[1] += f->op == FN_TAN ? -k : k;
+        return llabs(power[0]) <= DE_MAX_DEGREE && llabs(power[1]) <= DE_MAX_DEGREE;
+    default:
+        return 0;
+    }
+}
+
+/* 591e. Una primitiva di c s^a t^b, con s = sin u, t = cos u, u di pendenza
+ * slope e a o b negativo: le regole di Bioche. Se b è dispari resta
+ * \int S^a (1 - S^2)^{(b-1)/2} dS con S = sin u; se a è dispari lo stesso con T =
+ * cos u e dT = -s du; se sono pari e a + b = -2m < 0, con T = tan u resta
+ * \int T^a (1 + T^2)^{m-1} dT, e se a + b >= 0 si abbassano gli esponenti con s^2 =
+ * 1 - t^2. NULL se la primitiva razionale non si trova. */
+static Node *dq_trig_term(Frac c, long long a, long long b, const Node *angle, Frac slope, int x) {
+    int rule = b % 2 ? 0 : a % 2 ? 1 : 2;
+    if (a >= 0 && b >= 0) {
+        Node *sine = node_new(N_POW, node_call(FN_SIN, (Node *)angle, NULL), node_num(a));
+        Node *cosine = node_new(N_POW, node_call(FN_COS, (Node *)angle, NULL), node_num(b));
+        return de_antiderivative(node_num(1), node_tidy(node_new(N_MUL, frac_node(c), node_new(N_MUL, sine, cosine))), x);
+    }
+    if (rule == 2 && a + b >= 0) {
+        Node *one = dq_trig_term(c, a > 0 ? a - 2 : a, b > 0 ? b - 2 : b, angle, slope, x);
+        Node *two = one ? dq_trig_term(frac_neg(c), a > 0 ? a - 2 : a + 2, b > 0 ? b - 2 : b + 2, angle, slope, x) : NULL;
+        return two ? node_new(N_ADD, one, two) : NULL;
+    }
+    long long outer = rule == 1 ? b : a, inner = rule == 0 ? (b - 1) / 2 : rule == 1 ? (a - 1) / 2 : -(a + b) / 2 - 1;
+    Node *letter = letter_node(x), *base = node_new(rule == 2 ? N_ADD : N_SUB, node_num(1), node_new(N_POW, letter, node_num(2)));
+    Node *top = frac_node(frac_div(rule == 1 ? frac_neg(c) : c, slope)), *bottom = node_num(1);
+    if (outer > 0) top = node_new(N_MUL, top, node_new(N_POW, letter, node_num(outer)));
+    if (outer < 0) bottom = node_new(N_POW, letter, node_num(-outer));
+    if (inner > 0) top = node_new(N_MUL, top, node_new(N_POW, base, node_num(inner)));
+    if (inner < 0) bottom = node_new(N_MUL, bottom, node_new(N_POW, base, node_num(-inner)));
+    Node *inside = de_antiderivative(node_num(1), node_tidy(node_new(N_DIV, top, bottom)), x);
+    return inside ? node_replace(inside, x, node_call(rule == 0 ? FN_SIN : rule == 1 ? FN_COS : FN_TAN, (Node *)angle, NULL)) : NULL;
+}
+
+/* 591e. Una primitiva di una somma f di monomi c s^a t^b dello stesso angolo
+ * u, lineare in x; altrimenti NULL. L'angolo metà di 30, che va sempre bene,
+ * dà invece tangenti di u/2, più lunghe e con poli che in f non ci sono. */
+static Node *dq_trig_primitive(Node *f, int x) {
+    Node *list[DQ_MAX_ADDENDS], *sum = NULL;
+    const Node *angle = NULL;
+    Frac c[DQ_MAX_ADDENDS], slope;
+    long long power[DQ_MAX_ADDENDS][2];
+    int count = dq_addends(f, 1, list, DQ_MAX_ADDENDS);
+    if (count > DQ_MAX_ADDENDS) return NULL;
+    for (int i = 0; i < count; i++) {
+        c[i] = frac_int(1), power[i][0] = power[i][1] = 0;
+        if (!dq_trig_monomial(list[i], x, 1, &c[i], &angle, power[i]) || failure) { failure = NULL; return NULL; }
+    }
+    if (!angle || !de_rational(derive(angle, x), &slope) || frac_is_zero(slope)) { failure = NULL; return NULL; }
+    for (int i = 0; i < count; i++) {
+        Node *term = dq_trig_term(c[i], power[i][0], power[i][1], angle, slope, x);
+        if (!term) return NULL;
+        sum = sum ? node_new(N_ADD, sum, term) : term;
+    }
+    return node_tidy(sum);
+}
+
+/* I fattori di un prodotto: rational raccoglie quelli razionali in x, exponent
+ * la somma degli esponenti di e, base[i]^{power[i]} gli altri, con basi
+ * distinte. */
+typedef struct {
+    Node *rational, *exponent;
+    int count;
+    Node *base[DQ_MAX_FACTORS];
+    Frac power[DQ_MAX_FACTORS];
+} DqFactors;
+
+/* Moltiplica *p per tree^k; ritorna 0 se i fattori non ci stanno. */
+static int dq_collect(DqFactors *p, Node *tree, Frac k, int x) {
+    DePoly num, den;
+    Frac value;
+    /* Con k non intero no: (ab)^{1/2} vale anche con a e b negativi. */
+    if ((tree->kind == N_MUL || tree->kind == N_DIV) && frac_is_int(k))
+        return dq_collect(p, tree->a, k, x) && dq_collect(p, tree->b, tree->kind == N_MUL ? k : frac_neg(k), x);
+    if (tree->kind == N_NEG && frac_is_int(k)) {
+        if (frac_num(k) % 2) p->rational = node_new(N_NEG, p->rational, NULL);
+        return dq_collect(p, tree->a, k, x);
+    }
+    if (tree->kind == N_POW && tree->a->kind == N_VAR && tree->a->name == 'e') {
+        Node *u = node_new(N_MUL, frac_node(k), tree->b);
+        p->exponent = p->exponent ? node_new(N_ADD, p->exponent, u) : u;
+        return 1;
+    }
+    /* (b^m)^k = b^{mk} dove b^m è definita, se k è intero; una radice di
+     * indice m è l'esponente 1/m. */
+    if (frac_is_int(k) && (tree->kind == N_POW || (tree->kind == N_CALL && tree->op == FN_ROOT)) && de_rational(tree->b, &value) && !frac_is_zero(value))
+        return dq_collect(p, tree->a, tree->kind == N_POW ? frac_mul(k, value) : frac_div(k, value), x);
+    if (frac_is_int(k) && de_rational_function(tree, x, &num, &den) && !failure) {
+        int below = frac_sign(k) < 0;
+        Node *power = node_new(N_POW, tree, frac_node(below ? frac_neg(k) : k));
+        p->rational = node_new(below ? N_DIV : N_MUL, p->rational, power);
+        return 1;
+    }
+    failure = NULL;
+    if (tree->kind == N_CALL && (tree->op == FN_TAN || tree->op == FN_COT)) {
+        Node *sine = node_call(FN_SIN, tree->a, NULL), *cosine = node_call(FN_COS, tree->a, NULL);
+        Frac up = tree->op == FN_TAN ? k : frac_neg(k);
+        return dq_collect(p, sine, up, x) && dq_collect(p, cosine, frac_neg(up), x);
+    }
+    int i = 0;
+    while (i < p->count && !node_equal(p->base[i], tree)) i++;
+    if (i == DQ_MAX_FACTORS) return 0;
+    if (i == p->count) p->base[p->count] = tree, p->power[p->count++] = frac_int(0);
+    p->power[i] = frac_add(p->power[i], k);
+    return 1;
+}
+
+/* Il prodotto dei fattori *p; NULL se la parte razionale non si riduce. */
+static Node *dq_product(const DqFactors *p, int x) {
+    Node *rational = p->rational, *top = NULL, *bottom = NULL;
+    long long one;
+    /* x^{1/2} x^{1/2} torna nella parte razionale. */
+    int whole[DQ_MAX_FACTORS];
+    for (int i = 0; i < p->count; i++) {
+        DePoly num, den;
+        whole[i] = frac_is_int(p->power[i]) && de_rational_function(p->base[i], x, &num, &den);
+        if (whole[i]) rational = node_new(N_MUL, rational, node_new(N_POW, p->base[i], frac_node(p->power[i])));
+        failure = NULL;
+    }
+    rational = de_reduced_rational(rational, x);
+    if (!rational) return NULL;
+    if (rational->kind == N_DIV) bottom = rational->b, rational = rational->a;
+    if (!node_is_number(rational, &one) || one != 1) top = rational;
+    if (p->exponent && !tree_vanishes(p->exponent)) {
+        Node *u = de_reduced_rational(p->exponent, x);
+        top = dq_times(top, node_new(N_POW, letter_node('e'), u ? u : node_tidy(p->exponent)));
+    }
+    for (int i = 0; i < p->count; i++) {
+        Frac k = p->power[i];
+        if (whole[i] || frac_is_zero(k)) continue;
+        int below = frac_is_int(k) && frac_sign(k) < 0;
+        if (below) k = frac_neg(k);
+        Node *factor = frac_same(k, frac_int(1)) ? p->base[i] : node_new(N_POW, p->base[i], frac_node(k));
+        if (below) bottom = dq_times(bottom, factor);
+        else top = dq_times(top, factor);
+    }
+    if (!top) top = node_num(1);
+    return node_tidy(bottom ? node_new(N_DIV, top, bottom) : top);
+}
+
+/* tree senza i fattori comuni, se è un prodotto o un quoziente: la parte
+ * razionale ai minimi termini, un solo esponenziale, ogni altra base una
+ * volta. I conti esatti (172f) invece sviluppano i prodotti di seni e
+ * coseni, e le primitive si cercano peggio. */
+static Node *dq_simple(Node *tree, int x) {
+    DqFactors p = {.rational = node_num(1)};
+    if (tree_vanishes(tree)) return node_num(0);
+    Node *product = dq_collect(&p, tree, frac_int(1), x) ? dq_product(&p, x) : NULL;
+    return product ? product : node_tidy(tree);
+}
+
+/* Se il prodotto tree ha sin^a u cos^b u con un esponente negativo e l'altro
+ * almeno 2, lo scrive come *one + *two con sin^2 + cos^2 = 1, che abbassa il
+ * secondo: cos^2 u / sin u = 1 / sin u - sin u. Altrimenti ritorna 0. */
+static int dq_pythagoras(Node *tree, int x, Node **one, Node **two) {
+    DqFactors p = {.rational = node_num(1)};
+    if (!dq_collect(&p, tree, frac_int(1), x)) return 0;
+    for (int i = 0; i < p.count; i++)
+        for (int j = 0; j < p.count; j++) {
+            Node *u = p.base[i], *v = p.base[j];
+            if (u->kind != N_CALL || v->kind != N_CALL || !((u->op == FN_SIN && v->op == FN_COS) || (u->op == FN_COS && v->op == FN_SIN)) ||
+                !node_equal(u->a, v->a) || frac_sign(p.power[i]) >= 0 || frac_cmp(p.power[j], frac_int(2)) < 0) continue;
+            p.power[j] = frac_add(p.power[j], frac_int(-2));
+            *one = dq_product(&p, x);
+            p.power[i] = frac_add(p.power[i], frac_int(2));
+            p.rational = node_new(N_NEG, p.rational, NULL);
+            *two = dq_product(&p, x);
+            return *one && *two;
+        }
+    return 0;
+}
+
+/* 591b. La soluzione data dalla variazione delle costanti per il termine
+ * noto g = f / a_n, con W il wronskiano delle y; NULL se una primitiva non
+ * si trova. */
+static Node *dq_variation(Node *const y[], int n, Node *W, Node *g, int x) {
+    Node *sum = NULL;
+    g = dq_simple(g, x);
+    for (int i = 0; i < n; i++) {
+        Node *minor = n == 1 ? node_num(1) : dq_wronskian(y, n, i, x);
+        Node *factor = dq_simple(node_new(N_DIV, minor, W), x);
+        if ((n + i + 1) % 2) factor = node_new(N_NEG, factor, NULL);
+        Node *c = dq_trig_primitive(dq_simple(node_new(N_MUL, factor, g), x), x);
+        if (!c) c = de_antiderivative(node_tidy(factor), g, x);
+        if (!c) return NULL;
+        if (tree_vanishes(c)) continue;
+        Node *term = node_new(N_MUL, c, y[i]);
+        sum = sum ? node_new(N_ADD, sum, term) : term;
+    }
+    return sum ? sum : node_num(0);
+}
+
+/* 591c. Una primitiva di f: di f intera o, se non si trova, un addendo alla
+ * volta: (x cos x + sin x) / (x sin x) è cos x / sin x + 1/x. NULL se non si
+ * trova. */
+static Node *dq_primitive_tree(Node *f, int x) {
+    Node *list[DQ_MAX_ADDENDS], *sum = dq_trig_primitive(f, x);
+    if (!sum) sum = de_antiderivative(node_num(1), dq_simple(f, x), x);
+    int count = sum ? 0 : dq_addends(f, 1, list, DQ_MAX_ADDENDS);
+    if (count == 1 || count > DQ_MAX_ADDENDS) return NULL;
+    for (int i = 0; i < count; i++) {
+        Node *part = dq_primitive_tree(dq_simple(list[i], x), x);
+        if (!part) return NULL;
+        sum = sum ? node_new(N_ADD, sum, part) : part;
+    }
+    return sum;
+}
+
+/* 1 se tree è un numero razionale per other, messo in *ratio. I fattori
+ * comuni si tolgono prima (dq_simple()): i conti esatti non riconoscono sin u
+ * cos u / (cos u sin u). */
+static int dq_multiple(Node *tree, Node *other, int x, Frac *ratio) {
+    Node *quotient = node_new(N_DIV, tree, other);
+    return dq_same_value(quotient, ratio) || de_rational(dq_simple(quotient, x), ratio);
+}
+
+/* 591d. tree come somma di addendi semplici (dq_simple()): quelli che
+ * differiscono per un numero si riuniscono, e quelli che sono un numero per
+ * una delle soluzioni omogenee si tolgono, perché ciò che resta risolve la
+ * stessa equazione. */
+static Node *dq_merged(Node *tree, const DeSolution *solution, int x) {
+    Node *list[DQ_MAX_ADDENDS], *pending[DQ_MAX_ADDENDS], *sum = NULL;
+    Frac scale[DQ_MAX_ADDENDS], ratio;
+    int count = dq_addends(tree, 1, list, DQ_MAX_ADDENDS), kept = 0;
+    if (count > DQ_MAX_ADDENDS) return tree;
+    /* pending[0..count-1] sono gli addendi ancora da mettere al loro posto. */
+    memcpy(pending, list, sizeof pending);
+    while (count > 0) {
+        Node *term = dq_simple(pending[--count], x), *one, *two;
+        if (count + 2 <= DQ_MAX_ADDENDS && dq_pythagoras(term, x, &one, &two)) {
+            pending[count++] = two;
+            pending[count++] = one;
+            continue;
+        }
+        int known = tree_vanishes(term), at = 0;
+        for (int j = 0; j < solution->count && !known; j++) known = dq_multiple(term, solution->basis[j], x, &ratio);
+        if (known) continue;
+        while (at < kept && !dq_multiple(term, list[at], x, &ratio)) at++;
+        if (at < kept) scale[at] = frac_add(scale[at], ratio);
+        else if (kept == DQ_MAX_ADDENDS) return tree;
+        else list[kept] = term, scale[kept++] = frac_int(1);
+    }
+    for (int i = kept - 1; i >= 0; i--) {
+        if (frac_is_zero(scale[i])) continue;
+        Node *term = frac_same(scale[i], frac_int(1)) ? list[i] : dq_simple(node_new(N_MUL, frac_node(scale[i]), list[i]), x);
+        sum = sum ? node_new(N_ADD, sum, term) : term;
+    }
+    return sum ? node_tidy(sum) : node_num(0);
+}
+
+/* 591c. w = e^{-\int a_{n-1}/a_n}, o NULL. */
+static Node *dq_abel(const DeSet *set, Node *const a[]) {
+    int n = set->order, x = set->x;
+    if (tree_vanishes(a[n - 1])) return node_num(1);
+    Node *P = dq_primitive_tree(node_new(N_DIV, a[n - 1], a[n]), x);
+    Node *mu = !P ? NULL : node_has_variable(P, x) ? de_integrating_factor(P, x, &set->interval) : node_num(1);
+    return mu ? de_shorter(node_new(N_DIV, node_num(1), mu), x) : NULL;
+}
+
+/* 591b, 591c. Il wronskiano delle n soluzioni di base, come C w: è più
+ * semplice del determinante, dove restano i quadrati di seni e coseni. C si
+ * legge in un punto; se non viene razionale vale il determinante. */
+static Node *dq_basis_wronskian(const DeSet *set, Node *const a[], const DeSolution *solution) {
+    Node *W = dq_wronskian(solution->basis, solution->count, solution->count, set->x), *w = dq_abel(set, a);
+    Frac point[8], constant;
+    int points = de_points(set, point, 8);
+    for (int i = 0; i < points && w; i++) {
+        Node *value = node_replace(node_new(N_DIV, W, w), set->x, frac_node(point[i]));
+        if (de_rational(value, &constant) && !frac_is_zero(constant)) return node_tidy(node_new(N_MUL, frac_node(constant), w));
+    }
+    return W;
+}
+
+/* 591d. La parte reale di c E n / d come albero: un addendo del termine noto
+ * o della soluzione. Un tipo non reale compare con il suo coniugato, e i due
+ * insieme danno due volte la parte reale. */
+static Node *dq_term_node(DqWork *w, const DqTerm *t, int sign, const DeInterval *I, int x) {
+    Node *re = NULL, *im = NULL;
+    dq_real_parts(w, &t->type, sign ? dq_scale(w, t->n, num_int(2)) : t->n, t->d, I, x, &re, &im);
+    return re ? re : node_num(0);
+}
+
+/* 591d. Una soluzione particolare per il termine noto f (NULL se non si
+ * trova). L è l'operatore con L y = f / E, dove 1 / E = *over, o ha order
+ * -1 se i coefficienti hanno più tipi. */
+static Node *dq_forced(DqWork *w, const DeSet *set, Node *const a[], const DqOperator *L, const DqTerm *over, const DeSolution *solution, Node **W, Node *f) {
+    int x = set->x;
+    const DeInterval *I = &set->interval;
+    if (tree_vanishes(f)) return node_num(0);
+    DqSum *sum = dq_split(w, f, x, I);
+    if (w->broken) return NULL;
+    if (!sum && (f->kind == N_ADD || f->kind == N_SUB)) {
+        Node *one = dq_forced(w, set, a, L, over, solution, W, f->a), *two = one ? dq_forced(w, set, a, L, over, solution, W, f->b) : NULL;
+        return two ? node_new(f->kind, one, two) : NULL;
+    }
+    Node *total = NULL, *left = sum ? NULL : f;
+    for (int i = 0; sum && i < sum->count; i++) {
+        DqTerm t = sum->term[i];
+        int sign = dq_type_sign(&t.type);
+        if (sign < 0) continue;
+        Node *written = dq_term_node(w, &t, sign, I, x), *part = NULL;
+        if (L->order >= 0) {
+            LasPolynomial un, ud;
+            dq_term_mul(w, &t, over, 1, I);
+            if (dq_particular(w, L, &t.type, t.n, t.d, &un, &ud)) {
+                t.n = un, t.d = ud;
+                part = dq_term_node(w, &t, sign, I, x);
+            }
+        }
+        if (w->broken) return NULL;
+        if (part) total = total ? node_new(N_ADD, total, part) : part;
+        else left = left ? node_new(N_ADD, left, written) : written;
+    }
+    if (left) {
+        if (!*W) *W = dq_basis_wronskian(set, a, solution);
+        Node *part = dq_variation(solution->basis, solution->count, *W, node_new(N_DIV, left, a[set->order]), x);
+        if (!part) return NULL;
+        total = total ? node_new(N_ADD, total, part) : part;
+    }
+    return total ? dq_merged(total, solution, x) : node_num(0);
+}
+
+/* 591. Cerca la soluzione generale di sum a_k y^(k) = f con le soluzioni
+ * iperesponenziali; ritorna NULL se la trova, altrimenti il motivo. */
+static const char *dq_solve_rational(DqWork *w, const DeSet *set, Node *const a[], Node *f, DeSolution *solution) {
+    int n = set->order, x = set->x, operators = 0;
+    const DeInterval *I = &set->interval;
+    DqTerm type[DQ_MAX_SUM];
+    DqOperator L[DQ_MAX_SUM];
+    DqSum *coefficient[DE_MAX_ORDER + 1];
+
+    /* Gli operatori L_s, uno per tipo dei coefficienti. */
+    for (int k = 0; k <= n; k++) {
+        if (!(coefficient[k] = dq_split(w, a[k], x, I))) return "a coefficient is not a sum of rational functions times exponentials, sines, cosines and roots";
+        for (int i = 0; i < coefficient[k]->count; i++) {
+            int s = 0;
+            while (s < operators && !dq_same_type(w, &type[s].type, &coefficient[k]->term[i].type)) s++;
+            if (s < operators) continue;
+            if (s == DQ_MAX_SUM) return "the coefficients have too many independent factors" RESOURCE_LIMIT(RESOURCE_SIZE);
+            type[operators++] = coefficient[k]->term[i];
+        }
+    }
+    int least = 0;
+    for (int s = 0; s < operators && !w->broken; s++) {
+        LasPolynomial common = dq_constant(w, num_int(1)), n_of[DE_MAX_ORDER + 1], d_of[DE_MAX_ORDER + 1];
+        for (int k = 0; k <= n; k++) {
+            n_of[k] = dq_constant(w, num_int(0)), d_of[k] = dq_constant(w, num_int(1));
+            for (int i = 0; i < coefficient[k]->count; i++)
+                if (dq_same_type(w, &type[s].type, &coefficient[k]->term[i].type)) n_of[k] = coefficient[k]->term[i].n, d_of[k] = coefficient[k]->term[i].d;
+            common = dq_mul(w, common, dq_divide(w, d_of[k], dq_gcd(w, common, d_of[k]), NULL));
+        }
+        L[s].order = 0;
+        for (int k = 0; k <= n; k++) {
+            L[s].p[k] = dq_mul(w, n_of[k], dq_divide(w, common, d_of[k], NULL));
+            if (L[s].p[k].degree >= 0) L[s].order = k;
+        }
+        type[s].n = dq_constant(w, num_int(1));
+        type[s].d = common;
+        if (L[s].order < L[least].order) least = s;
+    }
+    if (w->broken) return "the search for solutions with a rational logarithmic derivative did not finish" RESOURCE_LIMIT(RESOURCE_WORK);
+
+    /* Le soluzioni comuni; i tipi si leggono dall'operatore di ordine
+     * minore, che ne ha di meno. Le parti reali e immaginarie di un tipo non
+     * reale sono due soluzioni. */
+    DqOperator first = L[0];
+    L[0] = L[least], L[least] = first;
+    DqSolution found[DE_MAX_ORDER];
+    int count = L[0].order ? dq_hyperexponential(w, L, operators, found, n) : 0;
+    L[least] = L[0], L[0] = first;
+    if (w->broken) return "the search for solutions with a rational logarithmic derivative did not finish" RESOURCE_LIMIT(RESOURCE_WORK);
+    for (int i = 0; i < count; i++) {
+        Node *re, *im;
+        dq_real_parts(w, &found[i].type, found[i].P, dq_constant(w, num_int(1)), I, x, &re, &im);
+        if (re && solution->count < n) solution->basis[solution->count++] = node_tidy(re);
+        if (im && solution->count < n) solution->basis[solution->count++] = node_tidy(im);
+    }
+    if (!solution->count) return "the coefficients are not constant, and no solution with a rational logarithmic derivative was found";
+    solution->method = "the solutions whose logarithmic derivative is a rational function";
+
+    /* 591c. */
+    if (solution->count == n - 1) {
+        Node *V = dq_wronskian(solution->basis, n - 1, n - 1, x), *abel = dq_abel(set, a);
+        Node *last = abel ? dq_variation(solution->basis, n - 1, V, de_shorter(node_new(N_DIV, abel, V), x), x) : NULL;
+        if (!last) return "all the solutions but one are found, and no antiderivative is found for the last one";
+        long long number;
+        Node *rest;
+        last = dq_merged(last, solution, x);
+        while (last->kind == N_NEG) last = last->a;
+        solution->basis[solution->count] = node_coefficient(last, &number, &rest) && rest ? rest : last;
+        solution->count++;
+        solution->method = "reduction of order from the solutions whose logarithmic derivative is a rational function";
+    }
+    if (solution->count < n) return "fewer solutions with a rational logarithmic derivative exist than the order of the equation";
+
+    /* 591d. */
+    DqTerm over = dq_term_constant(w, num_int(1));
+    if (operators == 1) dq_term_mul(w, &over, &type[0], -1, I);
+    else L[0].order = -1;
+    Node *W = NULL;
+    solution->particular = dq_forced(w, set, a, &L[0], &over, solution, &W, f);
+    return solution->particular ? NULL : "the homogeneous equation is solved, but no antiderivative is found for the forcing term";
+}
+
+/* =============================================================================
+ * 592. EQUAZIONI LINEARI: IL CAMBIO DI VARIABILE
+ * ============================================================================
+ *
+ * Con y(x) = z(g(x)) la regola della catena dà y^{(k)} = sum_j B_{k,j} z^{(j)}(g(x)),
+ * dove B_{0,0} = 1 e B_{k+1,j} = B_{k,j}' + g' B_{k,j-1}. L'equazione per z ha i
+ * coefficienti A_j = sum_k a_k B_{k,j}, e si risolve in t = g(x) quando i
+ * rapporti A_j / A_n sono costanti (172), o razionali in t (591).
+ *
+ *   592a. Quale g. A_0 / A_n = a_0 / (a_n g'^n): se i rapporti sono costanti e
+ *         a_0 non è zero, g' è un multiplo costante di |a_0 / a_n|^{1/n}. La
+ *         scelta è quindi obbligata: g è una primitiva di quella radice, e
+ *         resta da verificare che gli altri rapporti siano costanti. Così
+ *         si riconoscono, senza casi a parte, le equazioni in \sqrt{x}
+ *         (4x y'' + 2y' + y = 0), in x^2 e quelle di Chebyshev
+ *         ((1 - x^2) y'' - x y' + n^2 y = 0, con t = arcsin x).
+ *   592b. Il logaritmo. Se a_k x^k è, a meno di un fattore comune, una
+ *         funzione di ln|x| e di potenze di x (le equazioni di Euler, quelle
+ *         con ln x nei coefficienti), con t = ln|x| vale x^k D^k =
+ *         theta (theta - 1) ... (theta - k + 1), theta = d/dt, e potenze e
+ *         logaritmi diventano esponenziali e polinomi in t: anche il termine
+ *         noto cambia variabile, e i coefficienti indeterminati (172d) lo
+ *         trattano.
+ *   592c. Il fattore comune. Se a_n non è razionale ma tutti gli a_k / a_n lo
+ *         sono, l'equazione si divide per a_n prima di ogni altro metodo.
+ */
+
+/* Come |x| si scrive nella nuova variabile t su un intervallo I che non
+ * contiene zero: e^t se logarithm vale 1, altrimenti (t / scale)^{1/power}, da
+ * t = scale |x|^{power}. negative vale 1 se I sta a sinistra di zero. */
+typedef struct {
+    int negative, logarithm;
+    Frac power, scale;
+} DqChange;
+
+/* |x|^e nella variabile t, che usa la lettera x; e non contiene x. */
+static Node *dq_power_changed(const DqChange *change, Node *e, int x) {
+    if (change->logarithm) return node_new(N_POW, letter_node('e'), node_new(N_MUL, e, letter_node(x)));
+    Node *base = frac_same(change->scale, frac_int(1)) ? letter_node(x) : node_new(N_DIV, letter_node(x), frac_node(change->scale));
+    Frac value;
+    if (!de_rational(e, &value)) return node_new(N_POW, base, node_new(N_DIV, e, frac_node(change->power)));
+    value = frac_div(value, change->power);
+    return frac_same(value, frac_int(1)) ? base : node_new(N_POW, base, frac_node(value));
+}
+
+/* 592a, 592b. Riscrive tree, scritta in x, nella variabile t di change,
+ * usando la stessa lettera. */
+static Node *dq_changed(const Node *tree, int x, const DqChange *change) {
+    Frac c;
+    if (!tree || !node_has_variable(tree, x)) return (Node *)tree;
+    if (tree->kind == N_VAR) {
+        Node *e = dq_power_changed(change, node_num(1), x);
+        return change->negative ? node_new(N_NEG, e, NULL) : e;
+    }
+    /* x^c, e ln di x, di -x o di |x|. */
+    if (tree->kind == N_POW && tree->a->kind == N_VAR && !node_has_variable(tree->b, x)) {
+        int whole = de_rational(tree->b, &c) && frac_is_int(c);
+        if (!change->negative || whole) {
+            Node *e = dq_power_changed(change, tree->b, x);
+            return change->negative && frac_num(c) % 2 ? node_new(N_NEG, e, NULL) : e;
+        }
+    }
+    if (tree->kind == N_CALL && tree->op == FN_ROOT && tree->a->kind == N_VAR && !change->negative)
+        return dq_power_changed(change, node_new(N_DIV, node_num(1), tree->b), x);
+    if (tree->kind == N_CALL && tree->op == FN_LN) {
+        const Node *u = tree->a->kind == N_CALL && tree->a->op == FN_ABS ? tree->a->a : tree->a;
+        Node *size = change->negative ? node_new(N_NEG, letter_node(x), NULL) : letter_node(x);
+        if (tree_vanishes(node_new(N_SUB, (Node *)u, size)))
+            return change->logarithm ? letter_node(x) : node_call(FN_LN, dq_power_changed(change, node_num(1), x), NULL);
+    }
+    Node *copy = node_new(tree->kind, dq_changed(tree->a, x, change), dq_changed(tree->b, x, change));
+    copy->op = tree->op;
+    copy->name = tree->name;
+    copy->value = tree->value;
+    return copy;
+}
+
+/* 592b. Il ritorno: base è |x| su I, e^{c t} diventa base^c per c senza t, e
+ * t diventa ln(base). */
+static Node *dq_from_exponential(const Node *tree, int t, Node *base) {
+    if (!tree || !node_has_variable(tree, t)) return (Node *)tree;
+    if (tree->kind == N_VAR) return node_call(FN_LN, base, NULL);
+    if (tree->kind == N_POW && tree->a->kind == N_VAR && tree->a->name == 'e') {
+        Node *slope = node_tidy(derive(tree->b, t));
+        if (!failure && !node_has_variable(slope, t) && tree_vanishes(node_new(N_SUB, tree->b, node_new(N_MUL, slope, letter_node(t)))))
+            return node_new(N_POW, base, slope);
+        failure = NULL;
+    }
+    Node *copy = node_new(tree->kind, dq_from_exponential(tree->a, t, base), dq_from_exponential(tree->b, t, base));
+    copy->op = tree->op;
+    copy->name = tree->name;
+    copy->value = tree->value;
+    return copy;
+}
+
+static const char *dq_solve_linear(const DeSet *set, const Frac *shift, DeSolution *solution, int changes);
+
+/* 592b. Risolve con t = ln|x|; ritorna 1 se riesce. changes è quante volte si
+ * può ancora cambiare variabile; con 0 si trattano solo le equazioni di
+ * Euler, che diventano a coefficienti costanti. */
+static int dq_logarithm(const DeSet *set, Node *const a[], Node *f, DeSolution *solution, int changes) {
+    int n = set->order, x = set->x, negative = !set->interval.high_infinite && frac_sign(set->interval.high) <= 0;
+    DqChange change = {negative, 1, {0, 1}, {0, 1}};
+    if (de_inside(&set->interval, frac_int(0))) return 0;
+    long long stirling[DE_MAX_ORDER + 1][DE_MAX_ORDER + 1] = {{1}};
+    for (int k = 0; k < n; k++)
+        for (int j = 0; j <= k + 1; j++) stirling[k + 1][j] = (j ? stirling[k][j - 1] : 0) - k * stirling[k][j];
+
+    /* A_j = sum_k s(k, j) a_k x^{n-k}, moltiplicando l'equazione per x^n: il
+     * rapporto con a_n è costante per le equazioni di Euler. */
+    Node *A[DE_MAX_ORDER + 1], *power = node_new(N_POW, letter_node(x), node_num(n));
+    Frac ratio[DE_MAX_ORDER + 1];
+    int euler = 1;
+    for (int j = 0; j <= n; j++) {
+        A[j] = node_num(0);
+        for (int k = j; k <= n; k++)
+            if (stirling[k][j])
+                A[j] = node_new(N_ADD, A[j], node_new(N_MUL, node_num(stirling[k][j]), node_new(N_MUL, a[k], node_new(N_POW, letter_node(x), node_num(n - k)))));
+        euler = euler && dq_same_value(node_new(N_DIV, A[j], a[n]), &ratio[j]);
+    }
+    if (!euler && changes <= 0) return 0;
+    DeSet changed = *set;
+    changed.initials = 0;
+    changed.interval = (DeInterval){1, 1, {0, 1}, {0, 1}};
+    /* Il segno di t = ln|x| su I serve a 590 per le basi t^e. */
+    const DeInterval *I = &set->interval;
+    if (negative ? !I->low_infinite && frac_cmp(I->low, frac_int(-1)) >= 0 : !I->high_infinite && frac_cmp(I->high, frac_int(1)) <= 0)
+        changed.interval.high_infinite = 0;
+    if (negative ? frac_cmp(I->high, frac_int(-1)) <= 0 : frac_cmp(I->low, frac_int(1)) >= 0) changed.interval.low_infinite = 0;
+    Node *lhs = node_num(0);
+    for (int j = 0; j <= n; j++) {
+        Node *c = euler ? frac_node(ratio[j]) : dq_changed(A[j], x, &change);
+        lhs = node_new(N_ADD, lhs, node_new(N_MUL, c, letter_node(set->letter[j])));
+    }
+    changed.lhs = node_tidy(lhs);
+    changed.rhs = node_tidy(dq_changed(euler ? node_new(N_DIV, node_new(N_MUL, f, power), a[n]) : node_new(N_MUL, f, power), x, &change));
+    DeSolution inner;
+    if (dq_solve_linear(&changed, NULL, &inner, changes - 1)) return 0;
+    Node *base = negative ? node_new(N_NEG, letter_node(x), NULL) : letter_node(x);
+    solution->count = n;
+    for (int i = 0; i < n; i++) solution->basis[i] = node_tidy(dq_from_exponential(inner.basis[i], x, base));
+    solution->particular = dq_merged(dq_from_exponential(inner.particular, x, base), solution, x);
+    solution->method = euler ? "the substitution t = ln|x|, which gives an Euler equation constant coefficients"
+                             : "the substitution t = ln|x| and the solutions whose logarithmic derivative is a rational function of t";
+    return !failure;
+}
+
+/* 592a. |a_0 / a_n|^{1/n} a meno di una costante, come albero; NULL se il
+ * rapporto non è una funzione iperesponenziale. */
+static Node *dq_root_ratio(const DeSet *set, Node *const a[]) {
+    DqWork w;
+    dq_open(&w);
+    Node *root = NULL, *im;
+    DqSum *ratio = dq_split(&w, node_new(N_DIV, a[0], a[set->order]), set->x, &set->interval);
+    if (ratio && ratio->count == 1) {
+        const DqTerm *t = &ratio->term[0];
+        DqTerm r = dq_term_constant(&w, num_int(1));
+        Num share = num_frac(frac_make(1, set->order));
+        r.type.wn = dq_scale(&w, t->type.wn, share);
+        r.type.wd = t->type.wd;
+        LasPolynomial n = dq_scale(&w, t->n, num_inv(t->n.at[t->n.degree]));
+        int fits = dq_term_radical(&w, &r, n, t->d, share, &set->interval);
+        for (int j = 0; fits && j < t->type.count; j++) dq_term_power(&w, &r, t->type.base[j], num_mul(t->type.power[j], share), &set->interval);
+        if (fits && !w.broken) dq_real_parts(&w, &r.type, r.n, r.d, &set->interval, set->x, &root, &im);
+    }
+    return dq_close(&w) ? root : NULL;
+}
+
+/* 1, con il valore in *value, se tree vale un numero razionale su tutto I.
+ * I conti esatti non sanno che x > 0, e non riducono x^{-1/2} x^{-1/2}; le
+ * somme iperesponenziali (591a) sì. */
+static int dq_constant_on(const DeSet *set, const Node *tree, Frac *value) {
+    if (dq_same_value(tree, value)) return 1;
+    DqWork w;
+    dq_open(&w);
+    const DqSum *sum = dq_split(&w, tree, set->x, &set->interval);
+    int constant = sum && !sum->count;
+    if (constant) *value = frac_int(0);
+    if (dq_is_rational(sum) && !sum->term[0].n.degree && !sum->term[0].d.degree) {
+        Num v = num_mul(sum->term[0].n.at[0], num_inv(sum->term[0].d.at[0]));
+        constant = frac_is_zero(v.im);
+        *value = v.re;
+    }
+    return dq_close(&w) && constant;
+}
+
+/* 592a. Risolve con t = g(x) se i coefficienti diventano costanti; ritorna 1
+ * se riesce. */
+static int dq_constant_change(const DeSet *set, Node *const a[], Node *f, DeSolution *solution) {
+    PrimitiveCheck check;
+    char text[ANSWER_BYTES];
+    int n = set->order, x = set->x;
+    if (tree_vanishes(a[0])) return 0;
+    Node *slope = dq_root_ratio(set, a), *g = slope ? found_primitive(slope, x, text, sizeof text, &check, NULL) : NULL;
+    if (!g) return 0;
+    Node *B[DE_MAX_ORDER + 1][DE_MAX_ORDER + 2], *A[DE_MAX_ORDER + 1];
+    for (int k = 0; k <= n; k++)
+        for (int j = 0; j <= n; j++) {
+            B[k][j] = !k && !j ? node_num(1) : node_num(0);
+            if (!k || j > k) continue;
+            B[k][j] = derive(B[k - 1][j], x);
+            if (j) B[k][j] = node_new(N_ADD, B[k][j], node_new(N_MUL, slope, B[k - 1][j - 1]));
+            B[k][j] = node_tidy(B[k][j]);
+            if (failure) return 0;
+        }
+    DeSet changed = *set;
+    changed.initials = 0;
+    changed.lhs = changed.rhs = node_num(0);
+    for (int j = 0; j <= n; j++) {
+        A[j] = node_num(0);
+        for (int k = j; k <= n; k++) A[j] = node_new(N_ADD, A[j], node_new(N_MUL, a[k], B[k][j]));
+    }
+    for (int j = 0; j <= n; j++) {
+        Frac value;
+        if (!dq_constant_on(set, node_new(N_DIV, A[j], A[n]), &value)) return 0;
+        changed.lhs = node_new(N_ADD, changed.lhs, node_new(N_MUL, frac_node(value), letter_node(set->letter[j])));
+    }
+
+    /* Se g = scale |x|^power anche il termine noto si scrive in t, e i
+     * coefficienti indeterminati lo trattano; altrimenti, o se non bastano, la
+     * variazione delle costanti in x. */
+    const DeInterval *I = &set->interval;
+    DqChange change = {!I->high_infinite && frac_sign(I->high) <= 0, 0, {0, 1}, {0, 1}};
+    Node *size = change.negative ? node_new(N_NEG, letter_node(x), NULL) : letter_node(x), *forced = NULL;
+    DeSolution inner;
+    if (!tree_vanishes(f) && !de_inside(I, frac_int(0)) && dq_constant_on(set, node_new(N_DIV, node_new(N_MUL, letter_node(x), slope), g), &change.power) &&
+        dq_constant_on(set, node_new(N_DIV, g, node_new(N_POW, size, frac_node(change.power))), &change.scale)) {
+        changed.rhs = node_tidy(dq_changed(node_new(N_DIV, f, A[n]), x, &change));
+        if (!de_solve_linear(&changed, NULL, &inner)) forced = inner.particular;
+        failure = NULL;
+        changed.rhs = node_num(0);
+    }
+    if (de_solve_linear(&changed, NULL, &inner)) return 0;
+    solution->count = n;
+    for (int i = 0; i < n; i++) solution->basis[i] = node_tidy(node_replace(inner.basis[i], x, g));
+    solution->particular = forced ? dq_merged(node_replace(forced, x, g), solution, x) : node_num(0);
+    if (!forced && !tree_vanishes(f)) {
+        Node *W = dq_basis_wronskian(set, a, solution);
+        solution->particular = dq_variation(solution->basis, n, W, node_new(N_DIV, f, a[n]), x);
+        if (solution->particular) solution->particular = dq_merged(solution->particular, solution, x);
+    }
+    solution->method = "a change of variable that makes the coefficients constant";
+    return solution->particular && !failure;
+}
+
+/* f senza gli addendi nulli, che vengono dalle lettere y, y', ... poste a
+ * zero in 172a. */
+static Node *dq_without_zeros(Node *f) {
+    Node *list[DQ_MAX_ADDENDS], *sum = NULL;
+    int count = dq_addends(f, 1, list, DQ_MAX_ADDENDS);
+    if (count > DQ_MAX_ADDENDS) return f;
+    for (int i = 0; i < count; i++)
+        if (!tree_vanishes(list[i])) sum = sum ? node_new(N_ADD, sum, list[i]) : list[i];
+    return sum ? node_tidy(sum) : node_num(0);
+}
+
+/* Il rapporto top / bottom come albero, se è una funzione razionale; NULL se
+ * non lo è o non si sa. Le due funzioni si scrivono come somme
+ * iperesponenziali (591a): il rapporto è razionale r quando hanno gli stessi
+ * tipi e ogni termine di top è r per quello di bottom, perché funzioni di
+ * tipo diverso sono indipendenti sulle razionali. */
+static Node *dq_rational_ratio(DqWork *w, const DeSet *set, Node *top, const DqSum *bottom) {
+    if (tree_vanishes(top)) return node_num(0);
+    DqSum *above = dq_split(w, top, set->x, &set->interval);
+    DqTerm ratio = dq_term_constant(w, num_int(1));
+    if (!above || w->broken || above->count != bottom->count) return NULL;
+    for (int i = 0; i < bottom->count; i++) {
+        const DqTerm *u = &bottom->term[i];
+        int j = 0;
+        while (j < above->count && !dq_same_type(w, &u->type, &above->term[j].type)) j++;
+        if (j == above->count) return NULL;
+        LasPolynomial n = above->term[j].n, d = above->term[j].d;
+        dq_fraction_mul(w, &n, &d, u->d, u->n);
+        if (i && dq_add(w, dq_mul(w, n, ratio.d), dq_scale(w, dq_mul(w, ratio.n, d), num_int(-1))).degree >= 0) return NULL;
+        ratio.n = n, ratio.d = d;
+    }
+    return w->broken || !dq_is_real(ratio.n) || !dq_is_real(ratio.d) ? NULL : dq_term_node(w, &ratio, 0, &set->interval, set->x);
+}
+
+/* 592c. L'equazione divisa per a_n, se a_n non è razionale ma i rapporti a_k / a_n
+ * lo sono: un fattore comune come 2 + \cos x moltiplica tutta l'equazione e
+ * nasconde i metodi di 172 e 591, che guardano i coefficienti. Mette il
+ * risultato in *changed e ritorna 1; il verificatore controlla poi la
+ * famiglia nell'equazione scritta, e che a_n non si annulli su I. */
+static int dq_divided(const DeSet *set, Node *const a[], Node *f, DeSet *changed) {
+    int n = set->order, x = set->x;
+    DqWork w;
+    dq_open(&w);
+    const DqSum *lead = dq_split(&w, a[n], x, &set->interval);
+    int divides = lead && !w.broken && !dq_is_rational(lead);
+    *changed = *set;
+    changed->lhs = letter_node(set->letter[n]);
+    for (int k = 0; k < n && divides; k++) {
+        Node *ratio = dq_rational_ratio(&w, set, a[k], lead);
+        divides = ratio != NULL;
+        if (divides) changed->lhs = node_new(N_ADD, changed->lhs, node_new(N_MUL, ratio, letter_node(set->letter[k])));
+    }
+    if (divides && !(changed->rhs = dq_rational_ratio(&w, set, f, lead)) && !w.broken) changed->rhs = dq_simple(node_new(N_DIV, f, a[n]), x);
+    return dq_close(&w) && divides;
+}
+
+/* 592. La soluzione generale di un'equazione lineare: prima i metodi di 172,
+ * poi quelli di 591 e 592. Ritorna NULL se la trova, altrimenti il motivo;
+ * shift è come in de_solve_linear(). */
+static const char *dq_solve_linear(const DeSet *set, const Frac *shift, DeSolution *solution, int changes) {
+    Node *a[DE_MAX_ORDER + 1], *f;
+    const char *why = de_solve_linear(set, shift, solution);
+    failure = NULL;
+    if (!why || !de_linear_parts(set, a, &f)) return why;
+    f = dq_without_zeros(f);
+
+    /* Le soluzioni omogenee ci sono già, manca quella particolare. */
+    if (set->order > 1 && solution->count == set->order) {
+        Node *W = dq_basis_wronskian(set, a, solution);
+        solution->particular = dq_variation(solution->basis, solution->count, W, node_new(N_DIV, f, a[set->order]), set->x);
+        if (solution->particular) solution->particular = dq_merged(solution->particular, solution, set->x);
+        failure = NULL;
+        solution->method = "the roots of the characteristic polynomial and variation of parameters";
+        return solution->particular ? NULL : "the homogeneous equation is solved, but no antiderivative is found for the forcing term";
+    }
+    if (tree_vanishes(a[set->order])) return why;
+
+    /* Dove a_n si annulla dentro I le soluzioni non formano per forza uno
+     * spazio di dimensione n: x^2 y'' + x y' - y = 0 su tutta la retta ha solo
+     * c x. Una famiglia trovata a destra e a sinistra non sarebbe la risposta. */
+    Frac low, high;
+    if (de_rational_root_witness(set, node_new(N_DIV, node_num(1), a[set->order]), 0, &low, &high))
+        return "the leading coefficient vanishes inside the interval, where the dimension of the solution space is not known";
+    failure = NULL;
+    *solution = (DeSolution){0};
+    DeSet divided;
+    if (dq_divided(set, a, f, &divided)) return dq_solve_linear(&divided, shift, solution, changes);
+    failure = NULL;
+    const char *before = why;
+    DqWork w;
+    dq_open(&w);
+    why = dq_solve_rational(&w, set, a, f, solution);
+    if (!dq_close(&w) && !why) why = "the search for solutions with a rational logarithmic derivative did not finish" RESOURCE_LIMIT(RESOURCE_WORK);
+    if (!why) return NULL;
+
+    /* Al primo ordine la soluzione omogenea è sempre quella di 172f: mancava
+     * solo la particolare, e un cambio di variabile non la dà. */
+    if (set->order == 1) return before;
+
+    /* Il cambio di variabile: Euler, la g obbligata di 592a, il logaritmo. */
+    for (int attempt = 0; attempt < 3; attempt++) {
+        *solution = (DeSolution){0};
+        if (attempt == 1 ? dq_constant_change(set, a, f, solution) : dq_logarithm(set, a, f, solution, attempt ? changes : 0)) return NULL;
+        failure = NULL;
+    }
+    return why;
 }
 
 /* =============================================================================
@@ -247584,7 +249497,7 @@ static Node *de_lower_order(const DeSet *set,Node *const *data) {
         }
         DeSolution solution;
         Node *candidate=NULL;
-        if (!failure && !de_solve_linear(&lower,&lower.initial_point[0],&solution)) {
+        if (!failure && !dq_solve_linear(&lower,&lower.initial_point[0],&solution,DQ_CHANGES)) {
             if (de_fit_initial(&lower,&solution,&candidate)) return NULL;
             return candidate;
         }
@@ -247614,7 +249527,7 @@ static Node *de_reciprocal(const DeSet *set,Node *initial) {
     linear.initial_value[0]=exact_tree(node_new(N_DIV,node_num(1),initial));
     DeSolution solution;
     Node *z=NULL;
-    if (failure || de_solve_linear(&linear,&linear.initial_point[0],&solution) ||
+    if (failure || dq_solve_linear(&linear,&linear.initial_point[0],&solution,DQ_CHANGES) ||
         de_fit_initial(&linear,&solution,&z) || !z || failure) return NULL;
     return node_tidy(node_new(N_DIV,node_num(1),z));
 }
@@ -247675,7 +249588,7 @@ static Verdict de_request_verdict(DeStatement *st) {
     static char answer[2 * ANSWER_BYTES], claim[2 * MAX_FORMULA + 2 * ANSWER_BYTES], method[512], proof[4 * ANSWER_BYTES];
     Verdict verdict = {NOT_PROVED, 0, 0, 0, NULL, NULL, NULL, NULL, NULL, NULL};
     DeSolution solution;
-    const char *why = de_solve_linear(&st->set, st->set.initials ? &st->set.initial_point[0] : NULL, &solution);
+    const char *why = dq_solve_linear(&st->set, st->set.initials ? &st->set.initial_point[0] : NULL, &solution, DQ_CHANGES);
     Node *nonlinear=NULL;
     if (why) { failure=NULL; nonlinear=de_quadratic_initial(&st->set); failure=NULL; }
     const char *reduction="separation of a quadratic first-order equation and initial data";

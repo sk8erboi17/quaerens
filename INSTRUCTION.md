@@ -13381,8 +13381,16 @@ The `ode` child carries the equation, family and derivatives. The checker
 differentiates the family itself, substitutes it into the equation and
 checks with exact algebra that the two sides agree for every `x` in `I` and
 every value of the constants, that every expression is defined and smooth on
-the whole of `I` (its domain conditions are polynomials without roots inside
-`I`, by Sturm's theorem), and that the initial conditions hold. Then:
+the whole of `I`, and that the initial conditions hold. A domain condition is
+an expression that must not vanish on `I`, or must be positive there; the
+checker establishes its sign with five rules (checker.c, chapter 590):
+Sturm's theorem for a polynomial in `x`, or in one of `e^{u}`, `\ln u`,
+`\sin u`, `\cos u`, `\arctan u` and roots over an interval that contains its
+values; the product of factors of known sign; a sum of terms of one sign, one
+of which never vanishes; the greatest common divisor of the coefficients,
+polynomials in `x`, taken out as a factor, so that `(2 + \cos x)(x + 1)` is two
+signs; and interval arithmetic on halves of a bounded `I`.
+Then:
 
 - for `S = F` with a **linear** equation (the checker reads the
   coefficients itself): the coefficients are continuous on `I` and the
@@ -13434,8 +13442,8 @@ or outside `I` is not a domain-hole witness. Only rational expressions with
 integer powers, representable coefficients and witnesses within the existing
 arithmetic and work limits are covered by these refutations.
 
-**What the program finds.** For requests, two methods (chapter 172 of
-main.c), each for a stated family of equations:
+**What the program finds.** For requests, these methods (chapters 172 and
+590 to 592 of main.c), each for a stated family of equations:
 
 - **constant coefficients**, any order up to 6: `a_n y^{(n)} + ... + a_0 y = f`
   with rational `a_k`. The method extracts rational characteristic roots
@@ -13464,13 +13472,39 @@ main.c), each for a stated family of equations:
 - **homogeneous Euler equations** on an open interval entirely on either side of zero. For coefficients proportional to the Euler powers, the engine expands the indicial polynomial in the falling-factorial basis. For rational real roots it constructs powers of the absolute value of the independent variable, with logarithmic factors for repeated roots. Initial values use the same fitting and independent completeness check as other linear equations;
 - **separable quadratic initial value problems**, $y'=A(x)(y-h)^2+B(x)$ with $y(t)=h$. When $B/A=s^2$ is a positive rational square, the phase is an antiderivative of $B/s$ normalized to vanish at $t$. The candidate $h+s\tan(\mathrm{phase})$ requires a check of the equation, the initial value and regularity throughout the interval. The checker uses directed dyadic enclosures for trigonometric divisors;
 - **linear first order**, `a_1(x) y' + a_0(x) y = f(x)`, with an integrating
-  factor and antiderivatives that chapter 30 finds.
+  factor and antiderivatives that chapter 30 finds;
+- **linear equations with variable coefficients**, of order up to 6, whose
+  coefficients are rational functions of `x`, or sums of such functions times
+  `e^{w}`, `\sin w`, `\cos w` and powers of polynomials (`w` rational). The
+  engine finds the solutions `y` with `y'/y` rational over the complex
+  numbers with rational parts: `x^{2}`, `x e^{-x}`, `e^{-x^{2}}`,
+  `\frac{\sin x}{x}`, `e^{\frac{1}{x}}`. With `n - 1` of them, the last
+  solution comes from the Wronskian (reduction of order), when its
+  antiderivatives are found. No solution has to be given as a hint:
+
+  ```latex
+  \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x y'' - (2x + 1) y' + (x + 1) y = x^{2} e^{x})\}
+  ```
+
+  A common factor of the whole equation that is not rational, such as
+  `2 + \cos x`, is divided out first. Singular points of the equation at
+  irrational numbers and exponents that are irrational are outside the
+  method;
+- **variation of parameters**, for any right-hand side whose antiderivatives
+  are found, `\tan`, `\sec` and quotients of exponentials included, once the
+  homogeneous equation is solved by one of the methods above;
+- **a change of variable** `t = g(x)` that makes the coefficients constant:
+  if there is one, `g'` is a multiple of the `n`-th root of `|a_0 / a_n|`, so
+  the engine computes it (`t = \sqrt{x}` for `4x y'' + 2y' + y = 0`,
+  `t = x^{2}`); and `t = \ln|x|`, for Euler equations with any roots and
+  right-hand side.
 
 With `n` initial conditions at one point the constants are solved exactly.
 
 **Not yet.** Equations with parameters; intervals or initial points at
-irrational numbers (`\frac{\pi}{2}`); coefficients like `\tan x`, whose domain
-condition is not a polynomial; families whose regularity depends on the
+irrational numbers (`\frac{\pi}{2}`); linear equations whose solutions are not
+of the forms above (Bessel, `y'' + e^{x} y = 0`); a leading coefficient that
+vanishes inside `I`; families whose regularity depends on the
 constants; implicit solutions of nonlinear equations; systems; Laplace
 transforms; series outside the polynomial-linear fragment above; boundary value problems. Nonrational poles, removable holes and other failures of smoothness are not covered by the rational pole refutation rule; if no other certificate applies, the claim stays `NOT PROVED`.
 

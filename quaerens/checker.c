@@ -1909,6 +1909,8 @@
  *   136. Gradiente coniugato arrotondato e precondizionato: la corsa del
  *        modello dichiarato ripetuta per intero (136a-136b); GMRES misto (136c)
  *   137. Pseudoinversa di Moore-Penrose: le quattro identita' di Penrose
+ *   590. Il segno di una funzione su un intervallo aperto: lettere di segno
+ *        noto, Sturm in una lettera, contenuto, suddivisione (presso il 125)
  *  125. Equazioni differenziali ordinarie: l'insieme delle soluzioni
  *       (125a-125i; 125h presso il 240a e 125i presso il 252x)
  *   138. Minimi quadrati esatti: sorgente riletta, testimone completo del
@@ -3276,9 +3278,16 @@ static _Thread_local int ck_recording;
 static _Thread_local long long ck_record_from;
 
 /* Annota un divisore. Una costante non si annota: se è zero è già un errore
- * per ck_rat_div(), se non lo è non c'è nulla da stabilire. */
+ * per ck_rat_div(), se non lo è non c'è nulla da stabilire. Un divisore già
+ * annotato non si ripete: vale per lui il più piccolo dei due `from`, che è la
+ * richiesta più forte. */
 static void ck_record(CkPoly divisor) {
     if (!ck_recording || ck_poly_is_constant(divisor)) return;
+    for (int i = 0; i < ck_divisor_count; i++)
+        if (ck_poly_equal(ck_divisors[i].value, divisor)) {
+            if (ck_record_from < ck_divisors[i].from) ck_divisors[i].from = ck_record_from;
+            return;
+        }
     if (ck_divisor_count == CK_MAX_DIVISORS) { ck_unsupported("too many divisors to establish that they do not vanish"); return; }
     ck_divisors[ck_divisor_count++] = (CkDivisor){divisor, ck_record_from};
 }
@@ -13404,6 +13413,9 @@ static void ck_condition(CkRat r, int positive, int certain) {
         else if (!holds) ck_unsupported("cannot establish that the integrand and the antiderivative are defined on the whole interval");
         return;
     }
+    /* Una condizione già annotata non aggiunge niente. */
+    for (int i = 0; i < ck_condition_count; i++)
+        if (ck_conditions[i].positive == positive && ck_conditions[i].certain == certain && ck_poly_equal(ck_conditions[i].p, p)) return;
     if (ck_condition_count == CK_MAX_DIVISORS) { ck_unsupported("too many domain conditions for the checker"); return; }
     ck_conditions[ck_condition_count++] = (CkCondition){p, positive, certain};
 }
@@ -13871,8 +13883,15 @@ static CkRat ck_real_root_key(CkRat u, long long m, const CkNode *tree, long lon
     return scaled ? ck_rat_mul(factor, radical) : radical;
 }
 
-/* Ritorna la radice con la chiave esplicita, come nei conti ordinari. */
+/* Ritorna la radice con la chiave esplicita, come nei conti ordinari.
+ *
+ * Il radicando scritto e^v è positivo per ogni v reale, e la funzione
+ * esponenziale rispetta le potenze: (e^v)^{power/m} = e^{(power/m) v}. La
+ * radice è quindi un esponenziale, con la stessa lettera di e^{v/m}: senza
+ * questo passo sqrt(e) ed e^{1/2} sarebbero due lettere senza relazione. */
 static CkRat ck_real_root(CkRat u, long long m, const CkNode *tree, long long power) {
+    if (tree->kind == CK_EXP && !ck_hinting)
+        return ck_real_exp(ck_rat_mul(ck_rat_poly(ck_poly_number(ck_num_make(power, m))), ck_eval(tree->a)));
     return ck_real_root_key(u, m, tree, power, 0);
 }
 
@@ -87941,6 +87960,377 @@ static CkAnswer ck_sparse_induction(const char **text,const char **why,long long
 }
 
 /* =============================================================================
+ * 590. IL SEGNO DI UNA FUNZIONE SU UN INTERVALLO
+ * ============================================================================
+ *
+ * Sta qui perché lo usa il capitolo 125, le cui condizioni di regolarità sono
+ * polinomi p in x e nelle lettere del capitolo 13 (e^u, ln u, sin u, cos u,
+ * arctan u, radici) da non annullare su un intervallo aperto I. La domanda è
+ * "p ha lo stesso segno stretto in ogni punto di I?"; la risposta è 1, -1 o
+ * 0, "non lo so". Nessuna regola cerca: sono conti finiti, provati in ordine.
+ *
+ *   590a. Un polinomio in una sola lettera t che varia in un intervallo
+ *         aperto J: per il teorema di Sturm (12a) non ha radici in J, e il
+ *         segno si legge in un punto. Le radici negli estremi non contano.
+ *   590b. L'intervallo J dei valori di una lettera su I. Per la x è I. Per le
+ *         altre lo dà la monotonia, dal segno di un'espressione più
+ *         semplice, trovato con lo stesso procedimento: e^u sta in
+ *         (1, +inf) se u > 0, in (0, 1) se u < 0, in (0, +inf) comunque;
+ *         ln|u| è positivo se |u| > 1 e negativo se |u| < 1; una radice di
+ *         u > 0 sta in (1, +inf) o in (0, 1) come u; arctan u ha il segno di
+ *         u; sin u > 0 se 0 < u < pi, sin u < 0 se -pi < u < 0, cos u > 0 se
+ *         |u| < pi/2.
+ *   590c. I fattori. Se una lettera t ha segno noto su I (quindi non si
+ *         annulla), t^m si raccoglie e il suo segno si moltiplica.
+ *   590d. I termini. Se ogni termine è >= 0 su I e uno almeno è > 0, la
+ *         somma è > 0; lo stesso con i segni opposti. Un termine con una
+ *         lettera di segno ignoto è >= 0 solo se l'esponente è pari, e non
+ *         conta come stretto: x^2 + x^2 e^x si annulla in 0, 1 + x^2 e^x no.
+ *   590e. La suddivisione. Per I limitato, si calcola p con gli intervalli
+ *         diadici (40) su I chiuso; se il risultato contiene lo zero si
+ *         divide I a metà. Se ogni pezzo ha segno certo, due pezzi vicini
+ *         hanno un estremo in comune, quindi lo stesso segno.
+ *   590f. Il contenuto. (2 + cos x)(x + 1) si presenta svolto: 2 x + 2 + x
+ *         cos x + cos x. Il massimo comun divisore dei coefficienti, polinomi
+ *         in x, delle altre lettere si raccoglie come un fattore.
+ */
+
+#define CK_DQ_DEPTH 6       /* le lettere annidate: ln(ln x) ne usa due */
+#define CK_DQ_HALVINGS 12   /* i dimezzamenti di I in 590e */
+#define CK_DQ_PIECES 1024   /* i pezzi di I provati in 590e */
+#define CK_DQ_BITS 64       /* i bit dei conti con gli intervalli */
+
+/* Un intervallo aperto della retta reale con estremi razionali o infiniti. */
+typedef struct {
+    int low_infinite, high_infinite;
+    CkNum low, high;
+} CkDqSpan;
+
+/* I valori delle lettere su un pezzo di I: value[v] vale se il bit v di
+ * known è acceso. */
+typedef struct {
+    CkIv value[CK_MAX_VARS];
+    unsigned long long known;
+} CkDqBox;
+
+/* L'intervallo aperto (low, high); un estremo è infinito se il suo bit di
+ * infinite (1 per low, 2 per high) è acceso. */
+static CkDqSpan ck_dq_span(int infinite, long long low, long long high) {
+    return (CkDqSpan){infinite & 1, infinite >> 1 & 1, ck_num_int(low), ck_num_int(high)};
+}
+
+/* 590a. Il segno del polinomio p su I; 0 se vi si annulla o è nullo. */
+static int ck_dq_uni_sign(const CkDqSpan *I, const CkUni *p) {
+    CkUni u = *p;
+    if (u.degree < 0) return 0;
+    for (int end = 0; end < 2; end++) {
+        if (end ? I->high_infinite : I->low_infinite) continue;
+        CkNum at = end ? I->high : I->low;
+        while (u.degree > 0 && ck_num_is_zero(ck_uni_at(&u, at)) && ck_status == CK_ACCEPTED) {
+            CkUni linear = {1, {ck_num_neg(at), ck_num_int(1)}}, quotient;
+            ck_uni_divide(&u, &linear, &quotient);
+            u = quotient;
+        }
+    }
+    int roots = ck_roots(&u, I->low_infinite ? NULL : &I->low, I->high_infinite ? NULL : &I->high);
+    if (ck_status != CK_ACCEPTED || roots) return 0;
+    CkNum sample = I->low_infinite && I->high_infinite ? ck_num_int(0)
+                   : I->low_infinite                  ? ck_num_add(I->high, ck_num_int(-1))
+                   : I->high_infinite                 ? ck_num_add(I->low, ck_num_int(1))
+                                                      : ck_num_mul(ck_num_add(I->low, I->high), ck_num_make(1, 2));
+    return ck_num_sign(ck_uni_at(p, sample));
+}
+
+static int ck_dq_sign(const CkDqSpan *I, CkPoly p, int depth);
+
+/* Il segno su I della frazione base / below, l'argomento di una lettera;
+ * below senza termini vale 1. */
+static int ck_dq_fraction_sign(const CkDqSpan *I, CkPoly base, CkPoly below, int depth) {
+    int sign = ck_dq_sign(I, base, depth);
+    return sign && below.count ? sign * ck_dq_sign(I, below, depth) : sign;
+}
+
+/* 590e. p con gli intervalli, dai valori delle lettere in *box; 0 se non si
+ * calcola. */
+static int ck_dq_poly_box(CkDqBox *box, CkPoly p, CkIv *out, int depth);
+
+/* 590e. Mette in box->value[v] un intervallo che contiene i valori della
+ * lettera v; 0 se non lo si sa. */
+static int ck_dq_atom_box(CkDqBox *box, int v, int depth) {
+    const CkVar *a = &ck_vars[v];
+    CkIv top, bottom, u;
+    if (box->known >> v & 1) return 1;
+    if (v == 0 || !depth || !ck_finite_step()) return 0;
+    if (a->kind == CK_VAR_PI) {
+        if (!ck_iv_pi(&box->value[v], CK_DQ_BITS)) return 0;
+    } else {
+        if (a->kind == CK_VAR_LN && a->prime) ck_iv_int(&u, a->prime);
+        else if (!ck_dq_poly_box(box, a->base, &top, depth - 1)) return 0;
+        else if (!a->below.count) ck_iv_copy(&u, &top);
+        else if (!ck_dq_poly_box(box, a->below, &bottom, depth - 1) || !ck_iv_sign(&bottom) || !ck_iv_div(&u, &top, &bottom, CK_DQ_BITS)) return 0;
+        int made = 0;
+        if (a->kind == CK_VAR_E) made = ck_iv_exp(&box->value[v], &u, CK_DQ_BITS);
+        else if (a->kind == CK_VAR_SIN || a->kind == CK_VAR_COS) made = ck_iv_sincos(&box->value[v], &u, a->kind == CK_VAR_COS, CK_DQ_BITS);
+        else if (a->kind == CK_VAR_ATAN) made = ck_iv_atan(&box->value[v], &u, CK_DQ_BITS);
+        else if (a->kind == CK_VAR_ROOT && a->prime == 2 && ck_iv_sign(&u) > 0) made = ck_iv_sqrt(&box->value[v], &u, CK_DQ_BITS);
+        else if (a->kind == CK_VAR_LN && ck_iv_sign(&u)) {
+            /* La lettera è ln|u|. */
+            CkIv size;
+            ck_iv_copy(&size, &u);
+            if (ck_iv_sign(&u) < 0) ck_iv_neg(&size, &u);
+            made = ck_iv_ln(&box->value[v], &size, CK_DQ_BITS);
+        }
+        if (!made) return 0;
+    }
+    if (!box->value[v].known) return 0;
+    box->known |= 1ULL << v;
+    return 1;
+}
+
+static int ck_dq_poly_box(CkDqBox *box, CkPoly p, CkIv *out, int depth) {
+    ck_iv_int(out, 0);
+    for (int i = 0; i < p.count; i++) {
+        CkIv term, power;
+        if (!ck_rd_span(p.term[i].coef, p.term[i].coef, CK_DQ_BITS, &term)) return 0;
+        for (int v = 0; v < ck_var_count; v++) {
+            if (!p.term[i].e[v]) continue;
+            if (!ck_dq_atom_box(box, v, depth) || !ck_iv_powi(&power, &box->value[v], p.term[i].e[v], CK_DQ_BITS) ||
+                !ck_iv_mul(&term, &term, &power, CK_DQ_BITS)) return 0;
+        }
+        if (!ck_iv_add(out, out, &term, 0, CK_DQ_BITS)) return 0;
+    }
+    return out->known;
+}
+
+/* 590e. Il segno di p su [low, high], o 0. */
+static int ck_dq_box_sign(CkPoly p, CkNum low, CkNum high) {
+    CkDqBox box;
+    CkIv value;
+    box.known = 1;
+    if (!ck_rd_span(low, high, CK_DQ_BITS, &box.value[0]) || !ck_dq_poly_box(&box, p, &value, CK_DQ_DEPTH)) return 0;
+    return ck_iv_sign(&value);
+}
+
+/* 1 se p è un numero di sicuro diverso da zero: il suo intervallo non
+ * contiene lo zero. La x in *box non è nota, quindi un p che ne dipende,
+ * anche solo dentro una lettera, dà 0. */
+static int ck_dq_number_nonzero(CkPoly p) {
+    CkDqBox box;
+    CkIv value;
+    box.known = 0;
+    return ck_dq_poly_box(&box, p, &value, CK_DQ_DEPTH) && ck_iv_sign(&value) != 0;
+}
+
+/* 590e. Come ck_dq_box_sign(), dimezzando finché serve; *pieces è quanti
+ * intervalli si possono ancora provare. */
+static int ck_dq_halve(CkPoly p, CkNum low, CkNum high, int halvings, int *pieces) {
+    if (ck_status != CK_ACCEPTED || --*pieces < 0) return 0;
+    int sign = ck_dq_box_sign(p, low, high);
+    if (sign || !halvings) return sign;
+    CkNum middle = ck_num_mul(ck_num_add(low, high), ck_num_make(1, 2));
+    sign = ck_dq_halve(p, low, middle, halvings - 1, pieces);
+    return sign && ck_dq_halve(p, middle, high, halvings - 1, pieces) == sign ? sign : 0;
+}
+
+/* 590b. Un intervallo aperto che contiene i valori su I della lettera v,
+ * dal segno del suo argomento. */
+static CkDqSpan ck_dq_monotone_range(const CkDqSpan *I, int v, int depth) {
+    const CkVar *a = &ck_vars[v];
+    CkDqSpan all = ck_dq_span(3, 0, 0), positive = ck_dq_span(2, 0, 0);
+    if (v == 0) return *I;
+    if (!depth || ck_status != CK_ACCEPTED) return all;
+    CkPoly one = ck_poly_number(ck_num_int(1));
+    CkPoly below = a->below.count ? a->below : one;
+    int sign;
+    switch (a->kind) {
+    case CK_VAR_PI:
+        return ck_dq_span(0, 3, 4);
+    case CK_VAR_E:
+        sign = ck_dq_fraction_sign(I, a->base, below, depth - 1);
+        return !sign ? positive : sign > 0 ? ck_dq_span(2, 1, 0) : ck_dq_span(0, 0, 1);
+    case CK_VAR_LN:
+        /* ln|u| con u di segno noto: conta |u| - 1. */
+        if (a->prime) return positive;
+        sign = ck_dq_sign(I, a->base, depth - 1);
+        if (sign) sign = ck_dq_sign(I, ck_poly_add(ck_poly_mul(a->base, ck_poly_number(ck_num_int(sign))), one, 1), depth - 1);
+        return !sign ? all : sign > 0 ? positive : ck_dq_span(1, 0, 0);
+    case CK_VAR_ROOT:
+        if (ck_dq_fraction_sign(I, a->base, below, depth - 1) <= 0) return all;
+        sign = ck_dq_fraction_sign(I, ck_poly_add(a->base, below, 1), below, depth - 1);
+        return !sign ? positive : sign > 0 ? ck_dq_span(2, 1, 0) : ck_dq_span(0, 0, 1);
+    case CK_VAR_ATAN:
+        sign = ck_dq_fraction_sign(I, a->base, below, depth - 1);
+        return ck_dq_span(0, sign > 0 ? 0 : -2, sign < 0 ? 0 : 2);
+    case CK_VAR_SIN: case CK_VAR_COS: {
+        /* |sin| <= 1: un intervallo aperto appena più largo di [-1, 1]. */
+        CkDqSpan range = {0, 0, ck_num_make(-1025, 1024), ck_num_make(1025, 1024)};
+        CkDqBox box;
+        CkIv top, bottom, u, pi, up, down;
+        if (I->low_infinite || I->high_infinite) return range;
+        box.known = 1;
+        if (!ck_rd_span(I->low, I->high, CK_DQ_BITS, &box.value[0]) || !ck_dq_poly_box(&box, a->base, &top, depth - 1) ||
+            !ck_dq_poly_box(&box, below, &bottom, depth - 1) || !ck_iv_sign(&bottom) || !ck_iv_div(&u, &top, &bottom, CK_DQ_BITS) ||
+            !ck_iv_pi(&pi, CK_DQ_BITS)) return range;
+        if (a->kind == CK_VAR_COS && !ck_iv_add(&u, &u, &u, 0, CK_DQ_BITS)) return range;
+        /* pi - u e pi + u, con 2u al posto di u per il coseno. */
+        if (!ck_iv_add(&down, &pi, &u, 1, CK_DQ_BITS) || !ck_iv_add(&up, &pi, &u, 0, CK_DQ_BITS)) return range;
+        int under = ck_iv_sign(&down) > 0, over = ck_iv_sign(&up) > 0;
+        if (a->kind == CK_VAR_COS) {
+            if (under && over) range.low = ck_num_int(0);
+            return range;
+        }
+        sign = ck_dq_fraction_sign(I, a->base, below, depth - 1);
+        if (sign > 0 && under) range.low = ck_num_int(0);
+        if (sign < 0 && over) range.high = ck_num_int(0);
+        return range;
+    }
+    default:
+        return all;
+    }
+}
+
+/* L'intero non maggiore di 2^16 x. */
+static CkNum ck_dq_scaled_floor(const CkDy *x) {
+    CkDy scaled;
+    ck_dy_copy(&scaled, x);
+    if (scaled.m.count) scaled.e += 16;
+    return ck_floor_dyadic(&scaled);
+}
+
+/* 590b. L'intervallo di ck_dq_monotone_range(), ristretto per I limitato con
+ * il valore calcolato sugli intervalli e arrotondato verso l'esterno a un
+ * multiplo di 2^{-16}: più stretto è, meno radici ha lì un polinomio. */
+static CkDqSpan ck_dq_range(const CkDqSpan *I, int v, int depth) {
+    CkDqSpan range = ck_dq_monotone_range(I, v, depth);
+    CkDqBox box;
+    box.known = 1;
+    if (v == 0 || I->low_infinite || I->high_infinite || !ck_rd_span(I->low, I->high, CK_DQ_BITS, &box.value[0]) ||
+        !ck_dq_atom_box(&box, v, depth) || box.value[v].lo_inf || box.value[v].hi_inf) return range;
+    CkDy up;
+    ck_dy_copy(&up, &box.value[v].hi);
+    if (up.m.count) up.m.negative = !up.m.negative;
+    CkNum unit = ck_num_make(1, 65536), one = ck_num_int(1);
+    CkNum low = ck_num_mul(ck_num_add(ck_dq_scaled_floor(&box.value[v].lo), ck_num_neg(one)), unit);
+    CkNum high = ck_num_mul(ck_num_add(ck_num_neg(ck_dq_scaled_floor(&up)), one), unit);
+    if (ck_status != CK_ACCEPTED) return range;
+    if (range.low_infinite || ck_num_cmp(low, range.low) > 0) range.low_infinite = 0, range.low = low;
+    if (range.high_infinite || ck_num_cmp(high, range.high) < 0) range.high_infinite = 0, range.high = high;
+    return range;
+}
+
+/* 590f. Il contenuto: p come polinomio nelle altre lettere, con coefficienti
+ * polinomi in x; il loro massimo comun divisore g si raccoglie, e il segno di
+ * p è quello di g (590a) per quello del quoziente. 0 se g è un numero o se
+ * uno dei due segni non si sa. */
+static int ck_dq_content_sign(const CkDqSpan *I, CkPoly p, int depth) {
+    CkTerm *t = ck_alloc(sizeof *t * (size_t)p.count);
+    int *group = ck_alloc(sizeof *group * (size_t)p.count), groups = 0;
+    CkUni g = {.degree = -1}, part;
+    if (ck_status != CK_ACCEPTED) return 0;
+    for (int i = 0; i < p.count; i++) {
+        if (p.term[i].e[0] < 0 || p.term[i].e[0] > CK_MAX_DEGREE) return 0;
+        t[i] = p.term[i];
+        t[i].e[0] = 0;
+        int j = 0;
+        while (j < i && memcmp(t[i].e, t[j].e, sizeof t[i].e)) j++;
+        group[i] = j < i ? group[j] : groups++;
+    }
+    /* Al primo giro il divisore comune, al secondo i quozienti. */
+    CkPoly quotient = ck_poly_number(ck_num_int(0));
+    for (int pass = 0; pass < 2; pass++) {
+        for (int k = 0; k < groups; k++) {
+            int first = -1;
+            part.degree = -1;
+            for (int i = 0; i < p.count; i++) {
+                if (group[i] != k) continue;
+                if (first < 0) first = i;
+                while (part.degree < p.term[i].e[0]) part.c[++part.degree] = ck_num_int(0);
+                part.c[p.term[i].e[0]] = p.term[i].coef;
+            }
+            if (!pass) { g = g.degree < 0 ? part : ck_uni_gcd(g, part); continue; }
+            CkUni q;
+            CkTerm piece[CK_MAX_DEGREE + 1];
+            ck_uni_divide(&part, &g, &q);
+            for (int d = 0; d <= q.degree; d++) piece[d] = t[first], piece[d].e[0] = (signed char)d, piece[d].coef = q.c[d];
+            quotient = ck_poly_add(quotient, ck_poly_build(piece, q.degree + 1), 0);
+        }
+        if (ck_status != CK_ACCEPTED || g.degree < 1) return 0;
+    }
+    int sign = ck_dq_uni_sign(I, &g);
+    return sign ? sign * ck_dq_sign(I, quotient, depth) : 0;
+}
+
+/* 590. Il segno di p su I: 1 o -1 se è lo stesso, stretto, in ogni punto di
+ * I; 0 se non lo si sa stabilire. depth è quante lettere annidate si
+ * possono ancora aprire. */
+static int ck_dq_sign(const CkDqSpan *I, CkPoly p, int depth) {
+    CkDqSpan range[CK_MAX_VARS];
+    int atom[CK_MAX_VARS] = {0}, sign = 1, used = 0, only = 0;
+    if (ck_status != CK_ACCEPTED || !p.count || !depth || !ck_finite_step()) return 0;
+
+    /* 590b, 590c. */
+    CkTerm *t = ck_alloc(sizeof *t * (size_t)p.count);
+    if (ck_status != CK_ACCEPTED) return 0;
+    memcpy(t, p.term, sizeof *t * (size_t)p.count);
+    for (int v = 0; v < ck_var_count; v++) {
+        if (!ck_poly_uses(p, v)) continue;
+        range[v] = ck_dq_range(I, v, depth - 1);
+        atom[v] = !range[v].low_infinite && ck_num_sign(range[v].low) >= 0 ? 1 : !range[v].high_infinite && ck_num_sign(range[v].high) <= 0 ? -1 : 0;
+        int least = p.term[0].e[v];
+        for (int i = 1; i < p.count; i++) if (p.term[i].e[v] < least) least = p.term[i].e[v];
+        if (!atom[v]) least = 0;
+        for (int i = 0; i < p.count; i++) {
+            int e = t[i].e[v] - least;
+            /* Un esponente negativo rimasto divide per una lettera che può
+             * annullarsi. */
+            if (e < 0 || e > SCHAR_MAX) return 0;
+            t[i].e[v] = (signed char)e;
+        }
+        if (least % 2) sign *= atom[v];
+    }
+    p = ck_poly_build(t, p.count);
+    if (ck_status != CK_ACCEPTED) return 0;
+    for (int v = 0; v < ck_var_count; v++) if (ck_poly_uses(p, v)) used++, only = v;
+    if (!used) return sign * ck_num_sign(p.term[0].coef);
+
+    /* 590a. */
+    if (used == 1) {
+        CkUni u = {.degree = -1};
+        int fits = 1;
+        for (int i = 0; i < p.count && fits; i++) {
+            int e = p.term[i].e[only];
+            if (e > CK_MAX_DEGREE) fits = 0;
+            while (fits && u.degree < e) u.c[++u.degree] = ck_num_int(0);
+            if (fits) u.c[e] = p.term[i].coef;
+        }
+        int found = fits ? ck_dq_uni_sign(&range[only], &u) : 0;
+        if (found || ck_status != CK_ACCEPTED) return sign * found;
+    }
+
+    /* 590d. */
+    int common = 0, strict = 0, agree = 1;
+    for (int i = 0; i < p.count && agree; i++) {
+        int s = ck_num_sign(p.term[i].coef), loose = 0;
+        for (int v = 0; v < ck_var_count; v++) {
+            if (p.term[i].e[v] % 2) s *= atom[v];
+            else if (p.term[i].e[v] && !atom[v]) loose = 1;
+        }
+        agree = s && (!common || s == common);
+        common = s;
+        if (!loose) strict = 1;
+    }
+    if (agree && strict) return sign * common;
+
+    /* 590f. */
+    int shared = ck_poly_uses(p, 0) ? ck_dq_content_sign(I, p, depth) : 0;
+    if (shared || ck_status != CK_ACCEPTED) return sign * shared;
+
+    /* 590e. */
+    int pieces = CK_DQ_PIECES;
+    return I->low_infinite || I->high_infinite ? 0 : sign * ck_dq_halve(p, I->low, I->high, CK_DQ_HALVINGS, &pieces);
+}
+
+/* =============================================================================
  * 125. EQUAZIONI DIFFERENZIALI ORDINARIE: L'INSIEME DELLE SOLUZIONI
  * ============================================================================
  *
@@ -87987,10 +88377,8 @@ static CkAnswer ck_sparse_induction(const char **text,const char **why,long long
  * arcotangente, logaritmi di argomenti positivi, radici di radicandi non
  * nulli, potenze di basi positive lo sono. Le condizioni di regolarità che
  * il calcolo annota (13b) sono polinomi nelle lettere; ognuna deve valere su
- * tutto I. Si sa stabilire così: un monomio di lettere e^u, che è sempre
- * positivo, si toglie; ciò che resta deve essere un polinomio nella sola x,
- * e per il teorema di Sturm (12a) non avere radici dentro I, con il segno
- * giusto in un punto di I se la condizione chiede un numero positivo.
+ * tutto I. Il segno di ognuna su I lo stabilisce il capitolo 590: non zero,
+ * e positivo se la condizione chiede un numero positivo.
  * Altrimenti, o se una condizione dipende dalle costanti della famiglia, il
  * certificato non è controllabile.
  *
@@ -88395,36 +88783,6 @@ static int ck_ode_constant_atoms(CkPoly p) {
     return 1;
 }
 
-/* Un intervallo diadico per un polinomio in seni, coseni e nella
- * coordinata. Gli argomenti trigonometrici sono frazioni di polinomi in
- * x. Il segno è utilizzato soltanto quando l'intero intervallo lo ha. */
-static int ck_ode_trig_sign(const CkOde *o,CkPoly p) {
-    if (o->low_infinite || o->high_infinite) return 0;
-    const int bits=64;
-    CkIv x,range[CK_MAX_VARS],sum;
-    if (!ck_rd_span(o->low,o->high,bits,&x)) return 0;
-    ck_iv_copy(&range[0],&x);
-    for (int v=1;v<ck_var_count;v++) if (ck_poly_uses(p,v)) {
-        const CkVar *a=&ck_vars[v];
-        if (a->kind!=CK_VAR_SIN && a->kind!=CK_VAR_COS) return 0;
-        for (int w=1;w<ck_var_count;w++) if (ck_poly_uses(a->base,w) || ck_poly_uses(a->below,w)) return 0;
-        CkUni n,d;CkIv numerator,denominator,phase;
-        ck_uni_of(a->base,&n);ck_uni_of(a->below,&d);
-        if (ck_status!=CK_ACCEPTED || !ck_rd_horner(&n,&x,bits,&numerator) || !ck_rd_horner(&d,&x,bits,&denominator) ||
-            !ck_iv_sign(&denominator) || !ck_iv_div(&phase,&numerator,&denominator,bits) ||
-            !ck_iv_sincos(&range[v],&phase,a->kind==CK_VAR_COS,bits)) return 0;
-    }
-    ck_iv_int(&sum,0);
-    for (int i=0;i<p.count;i++) {
-        CkIv term,power;
-        if (!ck_rd_span(p.term[i].coef,p.term[i].coef,bits,&term)) return 0;
-        for (int v=0;v<ck_var_count;v++) if (p.term[i].e[v] &&
-            (!ck_iv_powi(&power,&range[v],p.term[i].e[v],bits) || !ck_iv_mul(&term,&term,&power,bits))) return 0;
-        if (!ck_iv_add(&sum,&sum,&term,0,bits)) return 0;
-    }
-    return ck_iv_sign(&sum);
-}
-
 /* 125b. Controlla che la condizione c (p > 0 se positive, p != 0 altrimenti)
  * valga in ogni punto di I: vedi la testa del capitolo. La variabile è
  * l'indeterminata 0. Quando non lo si sa stabilire il certificato non è
@@ -88439,56 +88797,19 @@ static void ck_ode_condition_on(const CkOde *o, CkPoly p, int positive) {
      * se il conto di 13d (o 125 per le radici quadrate) lo dice di sicuro. */
     if (!positive && ck_ode_constant_atoms(p)) {
         CkPoly top = ck_reduce(p, 1);
-        if (!(top.count && (ck_poly_is_constant(top) || ck_certainly_nonzero(top) || ck_ode_surd_nonzero(top))))
+        if (!(top.count && (ck_poly_is_constant(top) || ck_certainly_nonzero(top) || ck_ode_surd_nonzero(top) || ck_dq_number_nonzero(top))))
             ck_unsupported("cannot establish that a constant divisor is not zero");
         return;
     }
-    int plain = 1, exponentials_only = 1;
-    for (int v = 1; v < ck_var_count; v++) {
-        if (!ck_poly_uses(p, v)) continue;
-        plain = 0;
-        if (ck_vars[v].kind != CK_VAR_E) exponentials_only = 0;
-    }
-    if (!plain) {
-        /* Una somma di termini positivi, con la x a esponente pari e lettere
-         * e^u, è positiva ovunque. */
-        int positive_terms = exponentials_only;
-        for (int i = 0; i < p.count && positive_terms; i++)
-            positive_terms = ck_num_sign(p.term[i].coef) > 0 && p.term[i].e[0] % 2 == 0;
-        if (!positive_terms) {
-            int sign=ck_ode_trig_sign(o,p);
-            if (sign>0 || (sign<0 && !positive)) return;
-        }
-        if (!positive_terms) ck_unsupported("cannot establish that a domain condition holds on the whole interval: it is not a polynomial in the variable");
-        return;
-    }
-    CkUni u, whole;
-    ck_uni_of(p, &u);
-    if (ck_status != CK_ACCEPTED) return;
-    whole = u;
-
-    /* Le radici negli estremi non contano: I è aperto. Il segno si legge
-     * poi sul polinomio intero, perché togliere x - a lo cambia. */
-    for (int end = 0; end < 2; end++) {
-        if (end ? o->high_infinite : o->low_infinite) continue;
-        CkNum at = end ? o->high : o->low;
-        while (u.degree > 0 && ck_num_is_zero(ck_uni_at(&u, at))) {
-            CkUni linear = {1, {ck_num_neg(at), ck_num_int(1)}}, quotient;
-            ck_uni_divide(&u, &linear, &quotient);
-            u = quotient;
-        }
-    }
-    int roots = ck_roots(&u, o->low_infinite ? NULL : &o->low, o->high_infinite ? NULL : &o->high);
-    if (ck_status != CK_ACCEPTED) return;
-    if (roots > 0) { ck_unsupported("a domain condition fails inside the interval"); return; }
-    if (!positive) return;
-
-    /* Senza radici in I il segno è costante: lo si legge in un punto. */
-    CkNum sample = o->low_infinite && o->high_infinite ? ck_num_int(0)
-                   : o->low_infinite                  ? ck_num_add(o->high, ck_num_int(-1))
-                   : o->high_infinite                 ? ck_num_add(o->low, ck_num_int(1))
-                                                      : ck_num_mul(ck_num_add(o->low, o->high), ck_num_make(1, 2));
-    if (ck_num_sign(ck_uni_at(&whole, sample)) <= 0) ck_unsupported("a domain condition that asks for a positive number fails inside the interval");
+    /* Un polinomio nella sola x si nomina a parte: lì il motivo è certo. */
+    int plain = 1;
+    for (int v = 1; v < ck_var_count; v++) if (ck_poly_uses(p, v)) plain = 0;
+    CkDqSpan I = {o->low_infinite, o->high_infinite, o->low, o->high};
+    int sign = ck_dq_sign(&I, p, CK_DQ_DEPTH);
+    if (ck_status != CK_ACCEPTED || sign > 0 || (sign < 0 && !positive)) return;
+    ck_unsupported(!plain ? "cannot establish that a domain condition holds on the whole interval: it is not a polynomial in the variable"
+                   : sign ? "a domain condition that asks for a positive number fails inside the interval"
+                          : "a domain condition fails inside the interval");
 }
 
 /* 125b. Controlla su I le condizioni annotate dall'ultima valutazione:
@@ -88550,7 +88871,7 @@ static void ck_ode_bind(char name, CkRat value) {
 static int ck_ode_nonzero(CkRat value, const char *why) {
     CkPoly top = ck_reduce(value.num, 1);
     if (ck_status != CK_ACCEPTED) return 0;
-    if (top.count && (ck_poly_is_constant(top) || ck_certainly_nonzero(top) || ck_ode_surd_nonzero(top))) return 1;
+    if (top.count && (ck_poly_is_constant(top) || ck_certainly_nonzero(top) || ck_ode_surd_nonzero(top) || ck_dq_number_nonzero(top))) return 1;
     ck_unsupported(why);
     return 0;
 }
@@ -88742,10 +89063,16 @@ static void ck_ode_pass(const CkOde *o, int final) {
             if (o->initial_order[i] == o->initial_order[j]) { ck_unsupported("two initial conditions give the same derivative"); return; }
     int dimension = n - o->initials;
 
-    /* G affine nelle costanti: G = G_0 + sum c_i F_i. */
+    /* G affine nelle costanti: G = G_0 + sum c_i F_i. Il grado del numeratore
+     * non vede una costante dentro un atomo: in (c - e^{c}) e^{x} c ha grado
+     * uno, ma c - e^{c} non passa mai -1, e la famiglia non è tutto lo spazio.
+     * Le costanti entrano quindi solo con le quattro operazioni. */
     CkRat family = g[0];
     for (int i = 0; i < k; i++)
-        if (ck_poly_uses(family.den, constant_var[i])) { ck_unsupported("the family is not affine in its constants"); return; }
+        if (!ck_ode_rational_in(o->derivative[0], o->constant[i]) || ck_poly_uses(family.den, constant_var[i])) {
+            ck_unsupported("the family is not affine in its constants");
+            return;
+        }
     if (ck_ode_degree(family.num, constant_var, k) > 1) { ck_unsupported("the family is not affine in its constants"); return; }
     if (o->refutation == CK_ODE_DIMENSION) {
         if (final && k >= dimension) ck_reject("the family has as many constants as the dimension of the set of solutions");

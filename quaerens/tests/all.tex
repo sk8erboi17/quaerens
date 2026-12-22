@@ -9372,6 +9372,548 @@ The indicial polynomial gives independent powers and logarithmic solutions on in
 \item $\displaystyle \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (x^{2} y'' + x y' - y = 0)\}$
 \end{enumerate}
 
+% FILE: ode_trench_reduction_of_order_requests
+\subsection{Trench, section 5.6: reduction of order, as requests}
+Exercises 5.6.1--5.6.35 of the book, without the solution $y_{1}$ that the book gives as a hint: the engine finds it as a solution with a rational logarithmic derivative (chapter 590), and the others by reduction of order (591). The interval is one on which the leading coefficient does not vanish, with the initial point when there is one. Exercise 5.6.23, with a parameter, is not transcribed. All are solved with a certificate.
+\begin{enumerate}
+% 5.6.1
+\item $\displaystyle \{y \in C^{2}((-\frac{1}{2}, +\infty)) \mid \forall x \in (-\frac{1}{2}, +\infty)\ ((2x+1)y''-2y'-(2x+3)y=(2x+1)^2)\}$
+% 5.6.2
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x^2y''+xy'-y= \frac{4}{x^2})\}$
+% 5.6.3
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x^2y''-xy'+y=x)\}$
+% 5.6.4
+\item $\displaystyle \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y''-3y'+2y= \frac{1}{1+e^{-x}})\}$
+% 5.6.5
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (y''-2y'+y=7x^{3/2}e^x)\}$
+% 5.6.6
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (4x^2y''+(4x-8x^2)y'+(4x^2-4x-1)y=4x^{1/2}e^x(1+4x))\}$
+% 5.6.7
+\item $\displaystyle \{y \in C^{2}((-1,1)) \mid \forall x \in (-1,1)\ (y''-2y'+2y=e^x\sec x)\}$
+% 5.6.8
+\item $\displaystyle \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y''+4xy'+(4x^2+2)y=8e^{-x(x+2)})\}$
+% 5.6.9
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x^2y''+xy'-4y=-6x-4)\}$
+% 5.6.10
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x^2y''+2x(x-1)y'+(x^2-2x+2)y=x^3e^{2x})\}$
+% 5.6.11
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x^2y''-x(2x-1)y'+(x^2-x-1)y=x^2e^x)\}$
+% 5.6.12
+\item $\displaystyle \{y \in C^{2}((\frac{1}{2}, +\infty)) \mid \forall x \in (\frac{1}{2}, +\infty)\ ((1-2x)y''+2y'+(2x-3)y=(1-4x+4x^2)e^x)\}$
+% 5.6.13
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x^2y''-3xy'+4y=4x^4)\}$
+% 5.6.14
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (2xy''+(4x+1)y'+(2x+1)y=3x^{1/2}e^{-x})\}$
+% 5.6.15
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (xy''-(2x+1)y'+(x+1)y=-e^x)\}$
+% 5.6.16
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (4x^2y''-4x(x+1)y'+(2x+3)y=4x^{5/2}e^{2x})\}$
+% 5.6.17
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x^2y''-5xy'+8y=4x^2)\}$
+% 5.6.18
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (xy''+(2-2x)y'+(x-2)y=0)\}$
+% 5.6.19
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x^2y''-4xy'+6y=0)\}$
+% 5.6.20
+\item $\displaystyle \{y \in C^{2}((1, +\infty)) \mid \forall x \in (1, +\infty)\ (x^2(\ln \left|x\right|)^2y''-(2x \ln \left|x\right|)y'+(2+\ln \left|x\right|)y=0)\}$
+% 5.6.21
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (4xy''+2y'+y=0)\}$
+% 5.6.22
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (xy''-(2x+2)y'+(x+2)y=0)\}$
+% 5.6.24
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x^2y''-2xy'+(x^2+2)y=0)\}$
+% 5.6.25
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (xy''-(4x+1)y'+(4x+2)y=0)\}$
+% 5.6.26
+\item $\displaystyle \{y \in C^{2}((0,3)) \mid \forall x \in (0,3)\ (4x^2(\sin x)y''-4x(x\cos x+\sin x)y'+(2x\cos x+3\sin x)y=0)\}$
+% 5.6.27
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (4x^2y''-4xy'+(3-16x^2)y=0)\}$
+% 5.6.28
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ ((2x+1)xy''-2(2x^2-1)y'-4(x+1)y=0)\}$
+% 5.6.29
+\item $\displaystyle \{y \in C^{2}((2, +\infty)) \mid \forall x \in (2, +\infty)\ ((x^2-2x)y''+(2-x^2)y'+(2x-2)y=0)\}$
+% 5.6.30
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (xy''-(4x+1)y'+(4x+2)y=0)\}$
+% 5.6.31
+\item $\displaystyle \{y \in C^{2}((-\infty, 0)) \mid \forall x \in (-\infty, 0)\ (x^2y''-3xy'+4y=4x^4) \land y(-1) = 7 \land y'(-1) = -8\}$
+% 5.6.32
+\item $\displaystyle \{y \in C^{2}((-\infty, \frac{1}{3})) \mid \forall x \in (-\infty, \frac{1}{3})\ ((3x-1)y''-(3x+2)y'-(6x-8)y=0) \land y(0) = 2 \land y'(0) = 3\}$
+% 5.6.33
+\item $\displaystyle \{y \in C^{2}((-1, +\infty)) \mid \forall x \in (-1, +\infty)\ ((x+1)^2y''-2(x+1)y'-(x^2+2x-1)y=(x+1)^3e^x) \land y(0) = 1 \land y'(0) = -1\}$
+% 5.6.34
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x^2y''+2xy'-2y=x^2) \land y(1) = \frac{5}{4} \land y'(1) = \frac{3}{2}\}$
+% 5.6.35
+\item $\displaystyle \{y \in C^{2}((-2,2)) \mid \forall x \in (-2,2)\ ((x^2-4)y''+4xy'+2y=x+2) \land y(0) = - \frac{1}{3} \land y'(0) = -1\}$
+\end{enumerate}
+
+% FILE: ode_trench_reduction_of_order
+\subsection{Trench, section 5.6: the printed families}
+The answers of the book to the block above, as claims: the family is the whole set of solutions. All are proved.
+\begin{enumerate}
+% 5.6.1
+\item $\displaystyle \{y \in C^{2}((-\frac{1}{2}, +\infty)) \mid \forall x \in (-\frac{1}{2}, +\infty)\ ((2x+1)y''-2y'-(2x+3)y=(2x+1)^2)\} = \{x \mapsto 1-2x+c_{1}e^{-x}+c_{2}xe^x \mid c_{1}, c_{2} \in \mathbb{R}\}$
+% 5.6.2
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x^2y''+xy'-y= \frac{4}{x^2})\} = \{x \mapsto  \frac{4}{3x^2}+c_{1}x+\frac{c_{2}}{x} \mid c_{1}, c_{2} \in \mathbb{R}\}$
+% 5.6.3
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x^2y''-xy'+y=x)\} = \{x \mapsto  \frac{x(\ln \left|x\right|)^2}{2}+c_{1}x+c_{2}x\ln \left|x\right| \mid c_{1}, c_{2} \in \mathbb{R}\}$
+% 5.6.4
+\item $\displaystyle \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y''-3y'+2y= \frac{1}{1+e^{-x}})\} = \{x \mapsto (e^{2x}+e^x) \ln(1+e^{-x})+c_{1}e^{2x}+c_{2}e^x \mid c_{1}, c_{2} \in \mathbb{R}\}$
+% 5.6.5
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (y''-2y'+y=7x^{3/2}e^x)\} = \{x \mapsto e^x \left(\frac{4}{5}x^{7/2}+c_{1}+c_{2}x\right) \mid c_{1}, c_{2} \in \mathbb{R}\}$
+% 5.6.6
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (4x^2y''+(4x-8x^2)y'+(4x^2-4x-1)y=4x^{1/2}e^x(1+4x))\} = \{x \mapsto e^x(2x^{3/2}+x^{1/2}\ln x+c_{1}x^{1/2}+c_{2}x^{-1/2}) \mid c_{1}, c_{2} \in \mathbb{R}\}$
+% 5.6.7
+\item $\displaystyle \{y \in C^{2}((-1,1)) \mid \forall x \in (-1,1)\ (y''-2y'+2y=e^x\sec x)\} = \{x \mapsto e^x(x\sin x+\cos x\ln\left|\cos x\right|+c_{1}\cos x+c_{2}\sin x) \mid c_{1}, c_{2} \in \mathbb{R}\}$
+% 5.6.8
+\item $\displaystyle \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y''+4xy'+(4x^2+2)y=8e^{-x(x+2)})\} = \{x \mapsto e^{-x^2}(2e^{-2x}+c_{1}+c_{2}x) \mid c_{1}, c_{2} \in \mathbb{R}\}$
+% 5.6.9
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x^2y''+xy'-4y=-6x-4)\} = \{x \mapsto 2x+1+c_{1}x^2+ \frac{c_{2}}{x^2} \mid c_{1}, c_{2} \in \mathbb{R}\}$
+% 5.6.10
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x^2y''+2x(x-1)y'+(x^2-2x+2)y=x^3e^{2x})\} = \{x \mapsto  \frac{xe^{2x}}{9}+xe^{-x}(c_{1}+c_{2}x) \mid c_{1}, c_{2} \in \mathbb{R}\}$
+% 5.6.11
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x^2y''-x(2x-1)y'+(x^2-x-1)y=x^2e^x)\} = \{x \mapsto xe^x \left(\frac{x}{3}+c_{1}+\frac{c_{2}}{x^2}\right) \mid c_{1}, c_{2} \in \mathbb{R}\}$
+% 5.6.12
+\item $\displaystyle \{y \in C^{2}((\frac{1}{2}, +\infty)) \mid \forall x \in (\frac{1}{2}, +\infty)\ ((1-2x)y''+2y'+(2x-3)y=(1-4x+4x^2)e^x)\} = \{x \mapsto - \frac{(2x-1)^2e^x}{8}+c_{1}e^x+c_{2}xe^{-x} \mid c_{1}, c_{2} \in \mathbb{R}\}$
+% 5.6.13
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x^2y''-3xy'+4y=4x^4)\} = \{x \mapsto x^4+c_{1}x^2+c_{2}x^2\ln\left|x\right| \mid c_{1}, c_{2} \in \mathbb{R}\}$
+% 5.6.14
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (2xy''+(4x+1)y'+(2x+1)y=3x^{1/2}e^{-x})\} = \{x \mapsto e^{-x}(x^{3/2}+c_{1}+c_{2}x^{1/2}) \mid c_{1}, c_{2} \in \mathbb{R}\}$
+% 5.6.15
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (xy''-(2x+1)y'+(x+1)y=-e^x)\} = \{x \mapsto e^x(x+c_{1}+c_{2}x^2) \mid c_{1}, c_{2} \in \mathbb{R}\}$
+% 5.6.16
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (4x^2y''-4x(x+1)y'+(2x+3)y=4x^{5/2}e^{2x})\} = \{x \mapsto x^{1/2} \left(\frac{e^{2x}}{2}+c_{1}+c_{2}e^x\right) \mid c_{1}, c_{2} \in \mathbb{R}\}$
+% 5.6.17
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x^2y''-5xy'+8y=4x^2)\} = \{x \mapsto -2x^2\ln x+c_{1}x^2+c_{2}x^4 \mid c_{1}, c_{2} \in \mathbb{R}\}$
+% 5.6.18
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (xy''+(2-2x)y'+(x-2)y=0)\} = \{x \mapsto c_{1} (e^x) + c_{2} (e^x/x) \mid c_{1}, c_{2} \in \mathbb{R}\}$
+% 5.6.19
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x^2y''-4xy'+6y=0)\} = \{x \mapsto c_{1} (x^2) + c_{2} (x^3) \mid c_{1}, c_{2} \in \mathbb{R}\}$
+% 5.6.20
+\item $\displaystyle \{y \in C^{2}((1, +\infty)) \mid \forall x \in (1, +\infty)\ (x^2(\ln \left|x\right|)^2y''-(2x \ln \left|x\right|)y'+(2+\ln \left|x\right|)y=0)\} = \{x \mapsto c_{1} (\ln\left|x\right|) + c_{2} (x \ln\left|x\right|) \mid c_{1}, c_{2} \in \mathbb{R}\}$
+% 5.6.21
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (4xy''+2y'+y=0)\} = \{x \mapsto c_{1} (\sin\sqrt x) + c_{2} (\cos \sqrt{x}) \mid c_{1}, c_{2} \in \mathbb{R}\}$
+% 5.6.22
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (xy''-(2x+2)y'+(x+2)y=0)\} = \{x \mapsto c_{1} (e^x) + c_{2} (x^3e^x) \mid c_{1}, c_{2} \in \mathbb{R}\}$
+% 5.6.24
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x^2y''-2xy'+(x^2+2)y=0)\} = \{x \mapsto c_{1} (x\sin x) + c_{2} (x\cos x) \mid c_{1}, c_{2} \in \mathbb{R}\}$
+% 5.6.25
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (xy''-(4x+1)y'+(4x+2)y=0)\} = \{x \mapsto c_{1} (e^{2x}) + c_{2} (x^2e^{2x}) \mid c_{1}, c_{2} \in \mathbb{R}\}$
+% 5.6.26
+\item $\displaystyle \{y \in C^{2}((0,3)) \mid \forall x \in (0,3)\ (4x^2(\sin x)y''-4x(x\cos x+\sin x)y'+(2x\cos x+3\sin x)y=0)\} = \{x \mapsto c_{1} (x^{1/2}) + c_{2} (x^{1/2}\cos x) \mid c_{1}, c_{2} \in \mathbb{R}\}$
+% 5.6.27
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (4x^2y''-4xy'+(3-16x^2)y=0)\} = \{x \mapsto c_{1} (x^{1/2}e^{2x}) + c_{2} (x^{1/2}e^{-2x}) \mid c_{1}, c_{2} \in \mathbb{R}\}$
+% 5.6.28
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ ((2x+1)xy''-2(2x^2-1)y'-4(x+1)y=0)\} = \{x \mapsto c_{1} (1/x) + c_{2} (e^{2x}) \mid c_{1}, c_{2} \in \mathbb{R}\}$
+% 5.6.29
+\item $\displaystyle \{y \in C^{2}((2, +\infty)) \mid \forall x \in (2, +\infty)\ ((x^2-2x)y''+(2-x^2)y'+(2x-2)y=0)\} = \{x \mapsto c_{1} (e^x) + c_{2} (x^2) \mid c_{1}, c_{2} \in \mathbb{R}\}$
+% 5.6.30
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (xy''-(4x+1)y'+(4x+2)y=0)\} = \{x \mapsto c_{1} (e^{2x}) + c_{2} (x^2e^{2x}) \mid c_{1}, c_{2} \in \mathbb{R}\}$
+% 5.6.31
+\item $\displaystyle \{y \in C^{2}((-\infty, 0)) \mid \forall x \in (-\infty, 0)\ (x^2y''-3xy'+4y=4x^4) \land y(-1) = 7 \land y'(-1) = -8\} = \{x \mapsto x^4+6x^2-8x^2\ln\left|x\right|\}$
+% 5.6.32
+\item $\displaystyle \{y \in C^{2}((-\infty, \frac{1}{3})) \mid \forall x \in (-\infty, \frac{1}{3})\ ((3x-1)y''-(3x+2)y'-(6x-8)y=0) \land y(0) = 2 \land y'(0) = 3\} = \{x \mapsto 2e^{2x}-xe^{-x}\}$
+% 5.6.33
+\item $\displaystyle \{y \in C^{2}((-1, +\infty)) \mid \forall x \in (-1, +\infty)\ ((x+1)^2y''-2(x+1)y'-(x^2+2x-1)y=(x+1)^3e^x) \land y(0) = 1 \land y'(0) = -1\} = \{x \mapsto  \frac{(x+1)}{4}\left(-e^x(3-2x)+7e^{-x}\right)\}$
+% 5.6.34
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x^2y''+2xy'-2y=x^2) \land y(1) = \frac{5}{4} \land y'(1) = \frac{3}{2}\} = \{x \mapsto  \frac{x^2}{4}+x\}$
+% 5.6.35
+\item $\displaystyle \{y \in C^{2}((-2,2)) \mid \forall x \in (-2,2)\ ((x^2-4)y''+4xy'+2y=x+2) \land y(0) = - \frac{1}{3} \land y'(0) = -1\} = \{x \mapsto  \frac{(x+2)^2}{6(x-2)}+\frac{2x}{x^2-4}\}$
+\end{enumerate}
+
+% FILE: ode_trench_variation_of_parameters_requests
+\subsection{Trench, section 5.7: variation of parameters, as requests}
+Exercises 5.7.1--5.7.35 without the two solutions of the complementary equation that the book gives as a hint: the engine finds the whole family. 5.7.14 becomes an equation with constant coefficients with $t = \sqrt{x}$ (chapter 592). Exercise 5.7.16, with a parameter, is not transcribed. All are solved.
+\begin{enumerate}
+% 5.7.1
+\item $\displaystyle \{y \in C^{2}((-\frac{1}{2},\frac{1}{2})) \mid \forall x \in (-\frac{1}{2},\frac{1}{2})\ (y''+9y=\tan 3x)\}$
+% 5.7.2
+\item $\displaystyle \{y \in C^{2}((-\frac{1}{2},\frac{1}{2})) \mid \forall x \in (-\frac{1}{2},\frac{1}{2})\ (y''+4y=\sin 2x\sec^2 2x)\}$
+% 5.7.3
+\item $\displaystyle \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y''-3y'+2y= \frac{4}{1+e^{-x}})\}$
+% 5.7.4
+\item $\displaystyle \{y \in C^{2}((-1,1)) \mid \forall x \in (-1,1)\ (y''-2y'+2y=3e^x \sec x)\}$
+% 5.7.5
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (y''-2y'+y=14x^{3/2}e^x)\}$
+% 5.7.6
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (y''-y= \frac{4e^{-x}}{1-e^{-2x}})\}$
+% 5.7.7
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x^2y''+xy'- y=2x^2+2)\}$
+% 5.7.8
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (xy''+(2-2x)y'+(x-2)y=e^{2x})\}$
+% 5.7.9
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (4x^2y''+(4x-8x^2)y'+(4x^2-4x-1)y=4x^{1/2}e^x)\}$
+% 5.7.10
+\item $\displaystyle \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y''+4xy'+(4x^2+2)y=4e^{-x(x+2)})\}$
+% 5.7.11
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x^2y''-4xy'+6y=x^{5/2})\}$
+% 5.7.12
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x^2y''-3xy'+3y=2x^4\sin x)\}$
+% 5.7.13
+\item $\displaystyle \{y \in C^{2}((-\frac{1}{2}, +\infty)) \mid \forall x \in (-\frac{1}{2}, +\infty)\ ((2x+1)y''-2y'-(2x+3)y=(2x+1)^2e^{-x})\}$
+% 5.7.14
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (4xy''+2y'+y=\sin\sqrt x)\}$
+% 5.7.15
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (xy''-(2x+2)y'+(x+2)y=6x^3e^x)\}$
+% 5.7.17
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x^2y''-2xy'+(x^2+2)y=x^3\cos x)\}$
+% 5.7.18
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (xy''-y'-4x^3y=8x^5)\}$
+% 5.7.19
+\item $\displaystyle \{y \in C^{2}((0,3)) \mid \forall x \in (0,3)\ ((\sin x)y''+(2\sin x-\cos x)y'+(\sin x-\cos x)y=e^{-x})\}$
+% 5.7.20
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (4x^2y''-4xy'+(3-16x^2)y=8x^{5/2})\}$
+% 5.7.21
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (4x^2y''-4xy'+(4x^2+3)y=x^{7/2})\}$
+% 5.7.22
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x^2y''-2xy'-(x^2-2)y=3x^4)\}$
+% 5.7.23
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x^2y''-2x(x+1)y' +(x^2+2x+2)y=x^3e^x)\}$
+% 5.7.24
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x^2y''-xy'-3y=x^{3/2})\}$
+% 5.7.25
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x^2y''-x(x+4)y'+2(x+3)y=x^4e^x)\}$
+% 5.7.26
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x^2y''-2x(x+2)y'+(x^2+4x+6)y=2xe^x)\}$
+% 5.7.27
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x^2y''-4xy'+(x^2+6)y=x^4)\}$
+% 5.7.28
+\item $\displaystyle \{y \in C^{2}((1, +\infty)) \mid \forall x \in (1, +\infty)\ ((x-1)y''-xy'+y=2(x-1)^2e^x)\}$
+% 5.7.29
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (4x^2y''-4x(x+1)y'+(2x+3)y=x^{5/2}e^x)\}$
+% 5.7.30
+\item $\displaystyle \{y \in C^{2}((-\infty, \frac{1}{3})) \mid \forall x \in (-\infty, \frac{1}{3})\ ((3x-1)y''-(3x+2)y'-(6x-8)y=(3x-1)^2e^{2x}) \land y(0) = 1 \land y'(0) = 2\}$
+% 5.7.31
+\item $\displaystyle \{y \in C^{2}((-\infty, 1)) \mid \forall x \in (-\infty, 1)\ ((x-1)^2y''-2(x-1)y'+2y=(x-1)^2) \land y(0) = 3 \land y'(0) = -6\}$
+% 5.7.32
+\item $\displaystyle \{y \in C^{2}((-\infty, 1)) \mid \forall x \in (-\infty, 1)\ ((x-1)^2y''-(x^2-1)y'+(x+1)y=(x-1)^3e^x) \land y(0) = 4 \land y'(0) = -6\}$
+% 5.7.33
+\item $\displaystyle \{y \in C^{2}((-1,1)) \mid \forall x \in (-1,1)\ ((x^2-1)y''+4xy'+2y=2x) \land y(0) = 0 \land y'(0) = -2\}$
+% 5.7.34
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x^2y''+2xy'-2y=-2x^2) \land y(1) = 1 \land y'(1) = -1\}$
+% 5.7.35
+\item $\displaystyle \{y \in C^{2}((-1, +\infty)) \mid \forall x \in (-1, +\infty)\ ((x+1)(2x+3)y''+2(x+2)y'-2y=(2x+3)^2) \land y(0) = 0 \land y'(0) = 0\}$
+\end{enumerate}
+
+% FILE: ode_trench_variation_of_parameters_rest
+\subsection{Trench, section 5.7: the printed answers with tangents and radicals}
+The particular solutions that the block of section 5.7 left out, whose domain conditions are not polynomials: the checker settles them with the signs of chapter 590. All are proved.
+\begin{enumerate}
+% 5.7.1
+\item $\displaystyle (x \mapsto  \frac{-\cos 3x\ln\left|\sec 3x+\tan 3x\right|}{9}) \in \{y \in C^{2}((-\frac{1}{2},\frac{1}{2})) \mid \forall x \in (-\frac{1}{2},\frac{1}{2})\ (y''+9y=\tan 3x)\}$
+% 5.7.2
+\item $\displaystyle (x \mapsto  -\frac{\sin 2x\ln\left|\cos 2x\right|}{4} +\frac{x\cos 2x}{2}) \in \{y \in C^{2}((-\frac{1}{2},\frac{1}{2})) \mid \forall x \in (-\frac{1}{2},\frac{1}{2})\ (y''+4y=\sin 2x\sec^2 2x)\}$
+% 5.7.4
+\item $\displaystyle (x \mapsto 3e^x(\cos x \ln \left|\cos x\right|+x\sin x)) \in \{y \in C^{2}((-1,1)) \mid \forall x \in (-1,1)\ (y''-2y'+2y=3e^x \sec x)\}$
+% 5.7.6
+\item $\displaystyle (x \mapsto e^x\ln(1-e^{-2x})-e^{-x}\ln(e^{2x}-1)) \in \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (y''-y= \frac{4e^{-x}}{1-e^{-2x}})\}$
+% 5.7.14
+\item $\displaystyle (x \mapsto - \frac{\sqrt x\cos\sqrt x}{2}) \in \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (4xy''+2y'+y=\sin\sqrt x)\}$
+% 5.7.19
+\item $\displaystyle (x \mapsto -e^{-x}\sin x) \in \{y \in C^{2}((0,3)) \mid \forall x \in (0,3)\ ((\sin x)y''+(2\sin x-\cos x)y'+(\sin x-\cos x)y=e^{-x})\}$
+% 5.7.29
+\item $\displaystyle (x \mapsto  \sqrt xe^x(x-1)/4) \in \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (4x^2y''-4x(x+1)y'+(2x+3)y=x^{5/2}e^x)\}$
+\end{enumerate}
+
+% FILE: ode_trench_euler_requests
+\subsection{Trench, section 7.4: Euler equations, as requests}
+Exercises 7.4.1--7.4.18: every kind of root of the indicial polynomial, the complex ones included. All are solved.
+\begin{enumerate}
+% 7.4.1
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x^2y''+7xy'+8y=0)\}$
+% 7.4.2
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x^2y''-7xy'+7y=0)\}$
+% 7.4.3
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x^2y''-xy'+y=0)\}$
+% 7.4.4
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x^2y''+5xy'+4y=0)\}$
+% 7.4.5
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x^2y''+xy'+y=0)\}$
+% 7.4.6
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x^2y''-3xy'+13y=0)\}$
+% 7.4.7
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x^2y''+3xy'-3y=0)\}$
+% 7.4.8
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (12x^2y''-5xy'+6y=0)\}$
+% 7.4.9
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (4x^2y''+8xy'+y=0)\}$
+% 7.4.10
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (3x^2y''-xy'+y=0)\}$
+% 7.4.11
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (2x^2y''-3xy'+2y=0)\}$
+% 7.4.12
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x^2y''+3xy'+5y=0)\}$
+% 7.4.13
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (9x^2y''+15xy'+y=0)\}$
+% 7.4.14
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x^2y''-xy'+10y=0)\}$
+% 7.4.15
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x^2y''-6y=0)\}$
+% 7.4.16
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (2x^2y''+3xy'-y=0)\}$
+% 7.4.17
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x^2y''-3xy'+4y=0)\}$
+% 7.4.18
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (2x^2y''+10xy'+9y=0)\}$
+\end{enumerate}
+
+% FILE: ode_trench_euler
+\subsection{Trench, section 7.4: the printed families}
+The answers of the book to the block above. In 7.4.12 a parenthesis missing in print is restored. All are proved.
+\begin{enumerate}
+% 7.4.1
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x^2y''+7xy'+8y=0)\} = \{x \mapsto c_{1}x^{-4}+c_{2}x^{-2} \mid c_{1}, c_{2} \in \mathbb{R}\}$
+% 7.4.2
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x^2y''-7xy'+7y=0)\} = \{x \mapsto c_{1}x+c_{2}x^7 \mid c_{1}, c_{2} \in \mathbb{R}\}$
+% 7.4.3
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x^2y''-xy'+y=0)\} = \{x \mapsto x(c_{1}+c_{2} \ln x) \mid c_{1}, c_{2} \in \mathbb{R}\}$
+% 7.4.4
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x^2y''+5xy'+4y=0)\} = \{x \mapsto x^{-2}(c_{1}+c_{2} \ln x) \mid c_{1}, c_{2} \in \mathbb{R}\}$
+% 7.4.5
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x^2y''+xy'+y=0)\} = \{x \mapsto c_{1} \cos (\ln x)+c_{2} \sin (\ln x) \mid c_{1}, c_{2} \in \mathbb{R}\}$
+% 7.4.6
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x^2y''-3xy'+13y=0)\} = \{x \mapsto x^2(c_{1} \cos (3 \ln x)+c_{2} \sin (3 \ln x)) \mid c_{1}, c_{2} \in \mathbb{R}\}$
+% 7.4.7
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x^2y''+3xy'-3y=0)\} = \{x \mapsto  c_{1}x+\frac{c_{2}}{x^3} \mid c_{1}, c_{2} \in \mathbb{R}\}$
+% 7.4.8
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (12x^2y''-5xy'+6y=0)\} = \{x \mapsto c_{1}x^{2/3}+c_{2} x^{3/4} \mid c_{1}, c_{2} \in \mathbb{R}\}$
+% 7.4.9
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (4x^2y''+8xy'+y=0)\} = \{x \mapsto x^{-1/2} (c_{1}+c_{2} \ln x) \mid c_{1}, c_{2} \in \mathbb{R}\}$
+% 7.4.10
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (3x^2y''-xy'+y=0)\} = \{x \mapsto c_{1}x+c_{2}x^{1/3} \mid c_{1}, c_{2} \in \mathbb{R}\}$
+% 7.4.11
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (2x^2y''-3xy'+2y=0)\} = \{x \mapsto c_{1}x^2+c_{2} x^{1/2} \mid c_{1}, c_{2} \in \mathbb{R}\}$
+% 7.4.12
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x^2y''+3xy'+5y=0)\} = \{x \mapsto  \frac{1}{x}\left(c_{1}\cos(2 \ln x)+c_{2}\sin(2 \ln x)\right) \mid c_{1}, c_{2} \in \mathbb{R}\}$
+% 7.4.13
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (9x^2y''+15xy'+y=0)\} = \{x \mapsto x^{-1/3} (c_{1}+c_{2} \ln x) \mid c_{1}, c_{2} \in \mathbb{R}\}$
+% 7.4.14
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x^2y''-xy'+10y=0)\} = \{x \mapsto x\left(c_{1}\cos(3 \ln x)+c_{2}\sin(3 \ln x)\right) \mid c_{1}, c_{2} \in \mathbb{R}\}$
+% 7.4.15
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x^2y''-6y=0)\} = \{x \mapsto  c_{1}x^3+\frac{c_{2}}{x^2} \mid c_{1}, c_{2} \in \mathbb{R}\}$
+% 7.4.16
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (2x^2y''+3xy'-y=0)\} = \{x \mapsto  \frac{c_{1}}{x}+c_{2} x^{1/2} \mid c_{1}, c_{2} \in \mathbb{R}\}$
+% 7.4.17
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x^2y''-3xy'+4y=0)\} = \{x \mapsto x^2(c_{1}+c_{2} \ln x) \mid c_{1}, c_{2} \in \mathbb{R}\}$
+% 7.4.18
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (2x^2y''+10xy'+9y=0)\} = \{x \mapsto  \frac{1}{x^2} \left(c_{1}\cos\left(\frac{1}{\sqrt{2}} \ln x\right)+c_{2}\sin \left(\frac{1}{\sqrt{2}} \ln x\right) \right) \mid c_{1}, c_{2} \in \mathbb{R}\}$
+\end{enumerate}
+
+% FILE: ode_trench_higher_variation_requests
+\subsection{Trench, section 9.4: variation of parameters for higher order equations, as requests}
+Exercises 9.4.1--9.4.33, of order 3 and 4, without the fundamental solutions that the book gives. All are solved.
+\begin{enumerate}
+% 9.4.1
+\item $\displaystyle \{y \in C^{3}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x^3y'''-x^2(x+3)y''+2x(x+3)y'-2(x+3)y=-4x^4)\}$
+% 9.4.2
+\item $\displaystyle \{y \in C^{3}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (y'''+6xy''+(6+12x^2)y'+(12x+8x^3)y=x^{1/2}e^{-x^2})\}$
+% 9.4.3
+\item $\displaystyle \{y \in C^{3}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x^3y'''-3x^2y''+6xy'-6y=2x)\}$
+% 9.4.4
+\item $\displaystyle \{y \in C^{3}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x^2y'''+2xy''-(x^2+2)y'=2x^2)\}$
+% 9.4.5
+\item $\displaystyle \{y \in C^{3}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x^3y'''-3x^2(x+1)y''+3x(x^2+2x+2)y'-(x^3+3x^2+6x+6)y=x^4e^{-3x})\}$
+% 9.4.6
+\item $\displaystyle \{y \in C^{3}((2, +\infty)) \mid \forall x \in (2, +\infty)\ (x(x^2-2)y'''+(x^2-6)y''+x(2-x^2)y'+(6-x^2)y=2(x^2-2)^2)\}$
+% 9.4.7
+\item $\displaystyle \{y \in C^{3}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (xy'''-(x-3)y''-(x+2)y'+(x-1)y=-4e^{-x})\}$
+% 9.4.8
+\item $\displaystyle \{y \in C^{3}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (4x^3y'''+4x^2y''-5xy'+2y=30x^2)\}$
+% 9.4.9
+\item $\displaystyle \{y \in C^{3}((1, +\infty)) \mid \forall x \in (1, +\infty)\ (x(x^2-1)y'''+(5x^2+1)y''+2xy'-2y=12x^2)\}$
+% 9.4.10
+\item $\displaystyle \{y \in C^{3}((1, +\infty)) \mid \forall x \in (1, +\infty)\ (x(1-x)y'''+(x^2-3x+3)y''+xy'-y=2(x-1)^2)\}$
+% 9.4.11
+\item $\displaystyle \{y \in C^{3}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x^3y'''+x^2y''-2xy'+2y=x^2)\}$
+% 9.4.12
+\item $\displaystyle \{y \in C^{3}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (xy'''-y''-xy'+y=x^2)\}$
+% 9.4.13
+\item $\displaystyle \{y \in C^{4}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (xy^{(4)}+4y'''=6 \ln \left|x\right|)\}$
+% 9.4.14
+\item $\displaystyle \{y \in C^{4}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (16x^4y^{(4)}+96x^3y'''+72x^2y''-24xy'+9y=96x^{5/2})\}$
+% 9.4.15
+\item $\displaystyle \{y \in C^{4}((3, +\infty)) \mid \forall x \in (3, +\infty)\ (x(x^2-6)y^{(4)}+2(x^2-12)y'''+x(6-x^2)y''+2(12-x^2)y'=2(x^2-6)^2)\}$
+% 9.4.16
+\item $\displaystyle \{y \in C^{4}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x^4y^{(4)}-4x^3y'''+12x^2y''-24xy'+24y=x^4)\}$
+% 9.4.17
+\item $\displaystyle \{y \in C^{4}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x^4y^{(4)}-4x^3y'''+2x^2(6-x^2)y''+4x(x^2-6)y'+(x^4-4x^2+24)y=4x^5e^x)\}$
+% 9.4.18
+\item $\displaystyle \{y \in C^{4}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x^4y^{(4)}+6x^3y'''+2x^2y''-4xy'+4y=12x^2)\}$
+% 9.4.19
+\item $\displaystyle \{y \in C^{4}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (xy^{(4)}+4y'''-2xy''-4y'+xy=4e^x)\}$
+% 9.4.20
+\item $\displaystyle \{y \in C^{4}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (xy^{(4)}+(4-6x)y'''+(13x-18)y''+(26-12x)y'+(4x-12)y=3e^x)\}$
+% 9.4.21
+\item $\displaystyle \{y \in C^{4}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x^4y^{(4)}-4x^3y'''+x^2(12-x^2)y''+2x(x^2-12)y'+2(12-x^2)y=2x^5)\}$
+% 9.4.22
+\item $\displaystyle \{y \in C^{3}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x^3y'''-2x^2y''+3xy'-3y=4x) \land y(1) = 4 \land y'(1) = 4 \land y''(1) = 2\}$
+% 9.4.23
+\item $\displaystyle \{y \in C^{3}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x^3y'''-5x^2y''+14xy'-18y=x^3) \land y(1) = 0 \land y'(1) = 1 \land y''(1) = 7\}$
+% 9.4.24
+\item $\displaystyle \{y \in C^{3}((-\infty, \frac{5}{6})) \mid \forall x \in (-\infty, \frac{5}{6})\ ((5-6x)y'''+(12x-4)y''+(6x-23)y'+(22-12x)y=-(6x-5)^2e^x) \land y(0) = -4 \land y'(0) = -\frac{3}{2} \land y''(0) = -19\}$
+% 9.4.25
+\item $\displaystyle \{y \in C^{3}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x^3y'''-6x^2y''+16xy'-16y=9x^4) \land y(1) = 2 \land y'(1) = 1 \land y''(1) = 5\}$
+% 9.4.26
+\item $\displaystyle \{y \in C^{3}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ ((x^2-2x+2)y'''-x^2y''+2xy'-2y=(x^2-2x+2)^2) \land y(0) = 0 \land y'(0) = 5 \land y''(0) = 0\}$
+% 9.4.27
+\item $\displaystyle \{y \in C^{3}((-\infty, 0)) \mid \forall x \in (-\infty, 0)\ (x^3y'''+x^2y''-2xy'+2y=x(x+1)) \land y(-1) = -6 \land y'(-1) = \frac{43}{6} \land y''(-1) = - \frac{5}{2}\}$
+% 9.4.28
+\item $\displaystyle \{y \in C^{3}((-\infty, \frac{1}{3})) \mid \forall x \in (-\infty, \frac{1}{3})\ ((3x-1)y'''-(12x-1)y''+9(x+1)y'-9y=2e^x(3x-1)^2) \land y(0) = \frac{3}{4} \land y'(0) = \frac{5}{4} \land y''(0) = \frac{1}{4}\}$
+% 9.4.29
+\item $\displaystyle \{y \in C^{3}((-1,1)) \mid \forall x \in (-1,1)\ ((x^2-2)y'''-2xy''+(2-x^2)y'+2xy=2(x^2-2)^2) \land y(0) = 1 \land y'(0) = -5 \land y''(0) = 5\}$
+% 9.4.30
+\item $\displaystyle \{y \in C^{4}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x^4y^{(4)}+3x^3y'''-x^2y''+2xy'-2y=9x^2) \land y(1) = -7 \land y'(1) = -11 \land y''(1) = -5 \land y'''(1) = 6\}$
+% 9.4.31
+\item $\displaystyle \{y \in C^{4}((-\infty, \frac{1}{2})) \mid \forall x \in (-\infty, \frac{1}{2})\ ((2x-1)y^{(4)}-4xy'''+(5-2x)y''+4xy'-4y=6(2x-1)^2) \land y(0) = \frac{55}{4} \land y'(0) = 0 \land y''(0) = 13 \land y'''(0) = 1\}$
+% 9.4.32
+\item $\displaystyle \{y \in C^{4}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (4x^4y^{(4)}+24x^3y'''+23x^2y''-xy'+y=6x) \land y(1) = 2 \land y'(1) = 0 \land y''(1) = 4 \land y'''(1) = - \frac{37}{4}\}$
+% 9.4.33
+\item $\displaystyle \{y \in C^{4}((-\infty, 0)) \mid \forall x \in (-\infty, 0)\ (x^4y^{(4)}+5x^3y'''-3x^2y''-6xy'+6y=40x^3) \land y(-1) = -1 \land y'(-1) = -7 \land y''(-1) = -1 \land y'''(-1) = -31\}$
+\end{enumerate}
+
+% FILE: ode_trench_higher_variation
+\subsection{Trench, section 9.4: the printed answers}
+The answers of the book to the block above. All are proved.
+\begin{enumerate}
+% 9.4.1
+\item $\displaystyle (x \mapsto 2x^3) \in \{y \in C^{3}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x^3y'''-x^2(x+3)y''+2x(x+3)y'-2(x+3)y=-4x^4)\}$
+% 9.4.2
+\item $\displaystyle (x \mapsto  \frac{8}{105}x^{7/2} e^{-x^2}) \in \{y \in C^{3}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (y'''+6xy''+(6+12x^2)y'+(12x+8x^3)y=x^{1/2}e^{-x^2})\}$
+% 9.4.3
+\item $\displaystyle (x \mapsto x\ln\left|x\right|) \in \{y \in C^{3}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x^3y'''-3x^2y''+6xy'-6y=2x)\}$
+% 9.4.4
+\item $\displaystyle (x \mapsto  -\frac{2(x^2+2)}{x}) \in \{y \in C^{3}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x^2y'''+2xy''-(x^2+2)y'=2x^2)\}$
+% 9.4.5
+\item $\displaystyle (x \mapsto  -\frac{xe^{-3x}}{64}) \in \{y \in C^{3}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x^3y'''-3x^2(x+1)y''+3x(x^2+2x+2)y'-(x^3+3x^2+6x+6)y=x^4e^{-3x})\}$
+% 9.4.6
+\item $\displaystyle (x \mapsto - \frac{2x^2}{3}) \in \{y \in C^{3}((2, +\infty)) \mid \forall x \in (2, +\infty)\ (x(x^2-2)y'''+(x^2-6)y''+x(2-x^2)y'+(6-x^2)y=2(x^2-2)^2)\}$
+% 9.4.7
+\item $\displaystyle (x \mapsto - \frac{e^{-x}(x+1)}{x}) \in \{y \in C^{3}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (xy'''-(x-3)y''-(x+2)y'+(x-1)y=-4e^{-x})\}$
+% 9.4.8
+\item $\displaystyle (x \mapsto 2x^2\ln\left|x\right|) \in \{y \in C^{3}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (4x^3y'''+4x^2y''-5xy'+2y=30x^2)\}$
+% 9.4.9
+\item $\displaystyle (x \mapsto x^2+1) \in \{y \in C^{3}((1, +\infty)) \mid \forall x \in (1, +\infty)\ (x(x^2-1)y'''+(5x^2+1)y''+2xy'-2y=12x^2)\}$
+% 9.4.10
+\item $\displaystyle (x \mapsto  \frac{2x^2+6}{3}) \in \{y \in C^{3}((1, +\infty)) \mid \forall x \in (1, +\infty)\ (x(1-x)y'''+(x^2-3x+3)y''+xy'-y=2(x-1)^2)\}$
+% 9.4.11
+\item $\displaystyle (x \mapsto  \frac{x^2\ln\left|x\right|}{3}) \in \{y \in C^{3}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x^3y'''+x^2y''-2xy'+2y=x^2)\}$
+% 9.4.12
+\item $\displaystyle (x \mapsto -x^2-2) \in \{y \in C^{3}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (xy'''-y''-xy'+y=x^2)\}$
+% 9.4.14
+\item $\displaystyle (x \mapsto  \frac{x^{5/2}}{4}) \in \{y \in C^{4}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (16x^4y^{(4)}+96x^3y'''+72x^2y''-24xy'+9y=96x^{5/2})\}$
+% 9.4.15
+\item $\displaystyle (x \mapsto  \frac{x(12-x^2)}{6}) \in \{y \in C^{4}((3, +\infty)) \mid \forall x \in (3, +\infty)\ (x(x^2-6)y^{(4)}+2(x^2-12)y'''+x(6-x^2)y''+2(12-x^2)y'=2(x^2-6)^2)\}$
+% 9.4.16
+\item $\displaystyle (x \mapsto  \frac{x^4\ln\left|x\right|}{6}) \in \{y \in C^{4}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x^4y^{(4)}-4x^3y'''+12x^2y''-24xy'+24y=x^4)\}$
+% 9.4.17
+\item $\displaystyle (x \mapsto  \frac{x^3e^x}{2}) \in \{y \in C^{4}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x^4y^{(4)}-4x^3y'''+2x^2(6-x^2)y''+4x(x^2-6)y'+(x^4-4x^2+24)y=4x^5e^x)\}$
+% 9.4.18
+\item $\displaystyle (x \mapsto  x^2\ln\left|x\right|) \in \{y \in C^{4}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x^4y^{(4)}+6x^3y'''+2x^2y''-4xy'+4y=12x^2)\}$
+% 9.4.19
+\item $\displaystyle (x \mapsto  \frac{xe^x}{2}) \in \{y \in C^{4}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (xy^{(4)}+4y'''-2xy''-4y'+xy=4e^x)\}$
+% 9.4.20
+\item $\displaystyle (x \mapsto  \frac{3xe^x}{2}) \in \{y \in C^{4}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (xy^{(4)}+(4-6x)y'''+(13x-18)y''+(26-12x)y'+(4x-12)y=3e^x)\}$
+% 9.4.21
+\item $\displaystyle (x \mapsto -x^3) \in \{y \in C^{4}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x^4y^{(4)}-4x^3y'''+x^2(12-x^2)y''+2x(x^2-12)y'+2(12-x^2)y=2x^5)\}$
+% 9.4.22
+\item $\displaystyle \{y \in C^{3}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x^3y'''-2x^2y''+3xy'-3y=4x) \land y(1) = 4 \land y'(1) = 4 \land y''(1) = 2\} = \{x \mapsto -x(\ln x)^2+3x+x^3-2x\ln x\}$
+% 9.4.23
+\item $\displaystyle \{y \in C^{3}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x^3y'''-5x^2y''+14xy'-18y=x^3) \land y(1) = 0 \land y'(1) = 1 \land y''(1) = 7\} = \{x \mapsto  \frac{x^3}{2} (\ln \left|x\right|)^2+x^2-x^3+2x^3\ln\left|x\right|\}$
+% 9.4.24
+\item $\displaystyle \{y \in C^{3}((-\infty, \frac{5}{6})) \mid \forall x \in (-\infty, \frac{5}{6})\ ((5-6x)y'''+(12x-4)y''+(6x-23)y'+(22-12x)y=-(6x-5)^2e^x) \land y(0) = -4 \land y'(0) = -\frac{3}{2} \land y''(0) = -19\} = \{x \mapsto  -\frac{1}{2}(3x+1)xe^x-3e^x-e^{2x} +4xe^{-x}\}$
+% 9.4.25
+\item $\displaystyle \{y \in C^{3}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x^3y'''-6x^2y''+16xy'-16y=9x^4) \land y(1) = 2 \land y'(1) = 1 \land y''(1) = 5\} = \{x \mapsto  \frac{3}{2}x^4(\ln x)^2+3x-x^4+2x^4\ln x\}$
+% 9.4.26
+\item $\displaystyle \{y \in C^{3}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ ((x^2-2x+2)y'''-x^2y''+2xy'-2y=(x^2-2x+2)^2) \land y(0) = 0 \land y'(0) = 5 \land y''(0) = 0\} = \{x \mapsto  -\frac{x^4+12}{6}+3x-x^2+2e^x\}$
+% 9.4.27
+\item $\displaystyle \{y \in C^{3}((-\infty, 0)) \mid \forall x \in (-\infty, 0)\ (x^3y'''+x^2y''-2xy'+2y=x(x+1)) \land y(-1) = -6 \land y'(-1) = \frac{43}{6} \land y''(-1) = - \frac{5}{2}\} = \{x \mapsto  \left(\frac{x^2}{3}-\frac{x}{2}\right)\ln\left|x\right|+4x-2x^2\}$
+% 9.4.28
+\item $\displaystyle \{y \in C^{3}((-\infty, \frac{1}{3})) \mid \forall x \in (-\infty, \frac{1}{3})\ ((3x-1)y'''-(12x-1)y''+9(x+1)y'-9y=2e^x(3x-1)^2) \land y(0) = \frac{3}{4} \land y'(0) = \frac{5}{4} \land y''(0) = \frac{1}{4}\} = \{x \mapsto  -\frac{xe^x(1+3x)}{2}+\frac{x+1}{2}-\frac{e^x}{4}+\frac{e^{3x}}{2}\}$
+% 9.4.29
+\item $\displaystyle \{y \in C^{3}((-1,1)) \mid \forall x \in (-1,1)\ ((x^2-2)y'''-2xy''+(2-x^2)y'+2xy=2(x^2-2)^2) \land y(0) = 1 \land y'(0) = -5 \land y''(0) = 5\} = \{x \mapsto -8x+2x^2-2x^3+2e^x-e^{-x}\}$
+% 9.4.30
+\item $\displaystyle \{y \in C^{4}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x^4y^{(4)}+3x^3y'''-x^2y''+2xy'-2y=9x^2) \land y(1) = -7 \land y'(1) = -11 \land y''(1) = -5 \land y'''(1) = 6\} = \{x \mapsto 3x^2\ln x-7x^2\}$
+% 9.4.31
+\item $\displaystyle \{y \in C^{4}((-\infty, \frac{1}{2})) \mid \forall x \in (-\infty, \frac{1}{2})\ ((2x-1)y^{(4)}-4xy'''+(5-2x)y''+4xy'-4y=6(2x-1)^2) \land y(0) = \frac{55}{4} \land y'(0) = 0 \land y''(0) = 13 \land y'''(0) = 1\} = \{x \mapsto  \frac{3(4x^2+9)}{2}+\frac{x}{2}-\frac{e^x}{2}+\frac{e^{-x}}{2}+\frac{e^{2x}}{4}\}$
+% 9.4.32
+\item $\displaystyle \{y \in C^{4}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (4x^4y^{(4)}+24x^3y'''+23x^2y''-xy'+y=6x) \land y(1) = 2 \land y'(1) = 0 \land y''(1) = 4 \land y'''(1) = - \frac{37}{4}\} = \{x \mapsto x\ln x+x-\sqrt x+ \frac{1}{x}+\frac{1}{\sqrt x}\}$
+% 9.4.33
+\item $\displaystyle \{y \in C^{4}((-\infty, 0)) \mid \forall x \in (-\infty, 0)\ (x^4y^{(4)}+5x^3y'''-3x^2y''-6xy'+6y=40x^3) \land y(-1) = -1 \land y'(-1) = -7 \land y''(-1) = -1 \land y'''(-1) = -31\} = \{x \mapsto  x^3\ln\left|x\right|+x-2x^3+\frac{1}{x}-\frac{1}{x^2}\}$
+\end{enumerate}
+
+% FILE: ode_linear_unseen
+\subsection{Linear equations with variable coefficients that the book does not have}
+Solutions $x^{a}e^{p(x)}$ with $p$ a polynomial or $\frac{k}{x}$, real and complex exponents, an equation of order 3 for $x e^{x}$, $x^{2} e^{x}$, $x^{3} e^{x}$, logarithms from the reduction of order, the change $t = \sqrt{x}$, a leading coefficient $1 + e^{x}$, the integrating factor $\ln x$, the secant, initial values in $\sqrt{e}$, a first order equation whose forcing term has no elementary antiderivative by itself, only the particular solution $3x^{2} + 3x - 3$, and two equations multiplied by $2 + \cos x$ and $2 + \sin x$. All are solved.
+\begin{enumerate}
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x^{2} y'' - 2x(1 + x) y' + (x^{2} + 2x + 2) y = 0)\}$
+\item $\displaystyle \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y'' - 4x y' + (4x^{2} - 2) y = 0)\}$
+\item $\displaystyle \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y'' + 4x y' + (4x^{2} + 11) y = 0)\}$
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x^{4} y'' + 2x^{3} y' - y = 0)\}$
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x^{4} y'' + 2x^{3} y' + 4y = 0)\}$
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x y'' - y' - 4x^{3} y = 8x^{3})\}$
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x y'' - y' + 4x^{3} y = 0) \land y(1) = 0 \land y'(1) = 2\}$
+\item $\displaystyle \{y \in C^{3}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x^{3} y''' - 3x^{2} y'' + 6x y' - 6y = x^{4} e^{x})\}$
+\item $\displaystyle \{y \in C^{3}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x^{3} y''' - 3x^{2}(1 + x) y'' + 3x(x^{2} + 2x + 2) y' - (x^{3} + 3x^{2} + 6x + 6) y = 0)\}$
+\item $\displaystyle \{y \in C^{2}((-1, 1)) \mid \forall x \in (-1, 1)\ ((1 - x^{2}) y'' - 2x y' + 2y = 0)\}$
+\item $\displaystyle \{y \in C^{2}((1, +\infty)) \mid \forall x \in (1, +\infty)\ ((x - 1) y'' - x y' + y = (x - 1)^{2})\}$
+\item $\displaystyle \{y \in C^{2}((-\infty, 0)) \mid \forall x \in (-\infty, 0)\ (x^{2} y'' + x y' - 4y = x^{2})\}$
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (4x y'' + 2y' - y = 0)\}$
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x^{2} y'' + 5x y' + 13y = 0) \land y(1) = 1 \land y'(1) = 1\}$
+\item $\displaystyle \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ ((1 + x^{2}) y'' - 2x y' + 2y = 0)\}$
+\item $\displaystyle \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ ((1 + e^{x}) (y'' - y) = 2)\}$
+\item $\displaystyle \{y \in C^{1}((1, +\infty)) \mid \forall x \in (1, +\infty)\ (x \ln(x) y' + y = x)\}$
+\item $\displaystyle \{y \in C^{2}((-\frac{3}{2}, \frac{3}{2})) \mid \forall x \in (-\frac{3}{2}, \frac{3}{2})\ (y'' + y = \frac{1}{\cos(x)})\}$
+\item $\displaystyle \{y \in C^{2}((1, +\infty)) \mid \forall x \in (1, +\infty)\ (x^{4}(x + 1)^{2} y'' + 2x^{2}(x + 1)(2x + 1) y' - (4x^{3} + x^{2} - 2x - 1) y = 0) \land y(2) = -2 \land y'(2) = -3\}$
+\item $\displaystyle \{y \in C^{1}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (2x(x + 1) y' + (4x^{3} - 5x + 1) y = 12x^{5} + 12x^{4} - 15x^{3} + 6x^{2} + 24x - 3)\}$
+\item $\displaystyle \{y \in C^{1}((1, +\infty)) \mid \forall x \in (1, +\infty)\ ((2 + \cos x)((2x^{2} + 2x) y' - (4x^{3} + 4x^{2} + 5x + 1) y) = -(2 + \cos x)(12x^{3} + 20x^{2} + 23x + 17 + \frac{6}{x}))\}$
+\item $\displaystyle \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ ((2 + \sin(x))(y'' + y) = 2x + x \sin(x))\}$
+\end{enumerate}
+
+% FILE: ode_linear_unseen_claims
+\subsection{Claims whose domain conditions are not polynomials}
+Each leading coefficient has a sign that the checker has to establish by itself: a sum with a strictly positive term, a sine on $(0, 3)$, a logarithm to the right of 1, and $e^{x} - x$, for which the interval is halved. The last one is an initial value written with $\sqrt{e}$, which the substitution gives as $e^{\frac{1}{2}}$. All are proved.
+\begin{enumerate}
+\item $\displaystyle \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y'' - 4x y' + (4x^{2} - 2) y = 0)\} = \{x \mapsto c_{1} e^{x^{2}} + c_{2} x e^{x^{2}} \mid c_{1}, c_{2} \in \mathbb{R}\}$
+\item $\displaystyle \{y \in C^{2}((-1, 1)) \mid \forall x \in (-1, 1)\ ((1 - x^{2}) y'' - 2x y' + 2y = 0)\} = \{x \mapsto c_{1} x + c_{2} (\frac{x}{2} \ln(\frac{1 + x}{1 - x}) - 1) \mid c_{1}, c_{2} \in \mathbb{R}\}$
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ ((1 + x^{2} e^{x}) y' = 0)\} = \{x \mapsto c_{1} 1 \mid c_{1} \in \mathbb{R}\}$
+\item $\displaystyle \{y \in C^{1}((0, 3)) \mid \forall x \in (0, 3)\ (\sin(x) y' - \cos(x) y = 0)\} = \{x \mapsto c_{1} \sin(x) \mid c_{1} \in \mathbb{R}\}$
+\item $\displaystyle \{y \in C^{1}((1, +\infty)) \mid \forall x \in (1, +\infty)\ (\ln(x) y' = \frac{y}{x})\} = \{x \mapsto c_{1} \ln(x) \mid c_{1} \in \mathbb{R}\}$
+\item $\displaystyle \{y \in C^{1}((-1, 1)) \mid \forall x \in (-1, 1)\ ((e^{x} - x) y' - (e^{x} - 1) y = 0)\} = \{x \mapsto c_{1} (e^{x} - x) \mid c_{1} \in \mathbb{R}\}$
+\item $\displaystyle \{y \in C^{1}((1, +\infty)) \mid \forall x \in (1, +\infty)\ (x^{2} y' + y = 0) \land y(2) = 1\} = \{x \mapsto \frac{e^{\frac{1}{x}}}{\sqrt{e}}\}$
+\end{enumerate}
+
+% FILE: false_ode_linear
+\subsection{Wrong families for linear equations with variable coefficients}
+In the first five the leading coefficient vanishes at a point of the interval, and gluing a solution to zero at that point gives solutions that the family does not contain ($x|x|$ for the first two). The first two were proved, with an accepted certificate, before chapter 590 of the checker: $x^{2} + x^{2}e^{x}$ was taken as positive everywhere. In the next seven a basis function is wrong, missing or repeated, the particular solution is wrong, a sign or an initial slope is changed. In the last three a constant also stands in an exponential, and $c - e^{c} \le -1$: the family solves the equation but misses part of the solutions, and the checker took it as affine in its constants. None may be proved.
+\begin{enumerate}
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (x^{2} (1 + e^{x}) y' - 2x (1 + e^{x}) y = 0)\} = \{x \mapsto c_{1} x^{2} \mid c_{1} \in \mathbb{R}\}$
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (x^{2} (1 + e^{x}) y' - 2x (1 + e^{x}) y = 0) \land y(1) = 1\} = \{x \mapsto x^{2}\}$
+\item $\displaystyle \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ ((x^{2} + x^{4} e^{x}) (x^{2} y'' - 4x y' + 6y) = 0)\} = \{x \mapsto c_{1} x^{2} + c_{2} x^{3} \mid c_{1}, c_{2} \in \mathbb{R}\}$
+\item $\displaystyle \{y \in C^{1}((-1, 1)) \mid \forall x \in (-1, 1)\ (\sin^{2}(x) (x y' - 3y) = 0)\} = \{x \mapsto c_{1} x^{3} \mid c_{1} \in \mathbb{R}\}$
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (\arctan(x) (x y' - 3y) = 0)\} = \{x \mapsto c_{1} x^{3} \mid c_{1} \in \mathbb{R}\}$
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x^{2} y'' - 3x y' + 4y = 0)\} = \{x \mapsto c_{1} x^{2} + c_{2} x^{2} \ln^{2}(x) \mid c_{1}, c_{2} \in \mathbb{R}\}$
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x^{2} y'' - 3x y' + 4y = 0)\} = \{x \mapsto c_{1} x^{2} \mid c_{1} \in \mathbb{R}\}$
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x^{2} y'' - 3x y' + 4y = 0)\} = \{x \mapsto c_{1} x^{2} + c_{2} 2x^{2} \mid c_{1}, c_{2} \in \mathbb{R}\}$
+\item $\displaystyle \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y'' - 4x y' + (4x^{2} - 2) y = 0)\} = \{x \mapsto c_{1} e^{x^{2}} + c_{2} x e^{-x^{2}} \mid c_{1}, c_{2} \in \mathbb{R}\}$
+\item $\displaystyle \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y'' - 4x y' + (4x^{2} - 2) y = 8e^{x(x + 2)})\} = \{x \mapsto e^{x(x + 2)} + c_{1} e^{x^{2}} + c_{2} x e^{x^{2}} \mid c_{1}, c_{2} \in \mathbb{R}\}$
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x y'' - y' + 4x^{3} y = 0)\} = \{x \mapsto c_{1} e^{x^{2}} + c_{2} e^{-x^{2}} \mid c_{1}, c_{2} \in \mathbb{R}\}$
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x^{2} y'' + x y' - 4y = 0) \land y(1) = 1 \land y'(1) = 2\} = \{x \mapsto x^{-2}\}$
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y' = y)\} = \{x \mapsto (c - e^{c}) e^{x} \mid c \in \mathbb{R}\}$
+\item $\displaystyle \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y'' = y)\} = \{x \mapsto (c_{1} - e^{c_{1}}) e^{x} + c_{2} e^{-x} \mid c_{1}, c_{2} \in \mathbb{R}\}$
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x^{2} y'' + x y' - y = 0)\} = \{x \mapsto c_{1} x + \frac{c_{2} - e^{c_{2}}}{x} \mid c_{1}, c_{2} \in \mathbb{R}\}$
+\end{enumerate}
+
+% FILE: ode_linear_open
+\subsection{Linear equations that stay open}
+The Bessel equation of order 0, $y'' + e^{x} y = 0$ and a Legendre equation of degree $\frac{1}{2}$ have no solution with a rational logarithmic derivative; in the last three the leading coefficient vanishes inside the interval. Every request must stay not proved, without an answer.
+\begin{enumerate}
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x^{2} y'' + x y' + x^{2} y = 0)\}$
+\item $\displaystyle \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y'' + e^{x} y = 0)\}$
+\item $\displaystyle \{y \in C^{2}((-1, 1)) \mid \forall x \in (-1, 1)\ ((1 - x^{2}) y'' - 2x y' + \frac{3}{4} y = 0)\}$
+\item $\displaystyle \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (x^{2} y'' - 2x y' + 2y = 0)\}$
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (\sin(x) y' - \cos(x) y = 0)\}$
+\item $\displaystyle \{y \in C^{1}((0, 4)) \mid \forall x \in (0, 4)\ (\sin(x) y' - \cos(x) y = 0)\}$
+\end{enumerate}
+
 % FILE: ode_unseen
 \subsection{Differential equations not taken from a book}
 Unseen problems for the methods of chapters 172 and 125: a root of multiplicity three with the forcing term of the same exponential, resonance with a polynomial ($x\sin x$ for $y''+y$), a pair of irrational real roots with the initial conditions at $x=1$ (the basis normalized in $t=x-1$, 172b), the biquadratic $r^4+4$ and the square $(r^2+1)^2$ (172c), a linear first order equation on a negative half line, the forcing term $e^{2x}\cos 2x$ for $y''+3y'-2y$, whose basis has a sum in the exponent, a nonlinear initial value problem decided with the theorem of Picard and Lindel\"of (125e), and a subset claim. Requests must be solved, and claims proved, each with a certificate ode.

@@ -1093,6 +1093,7 @@
  *       25.446 test_ivx_bare_argument_certificates
  *       25.447 test_ivx_letter_certificates
  *       25.448 test_ivx_logarithm_certificates
+ *       25.850 test_ode_domain_sign_certificates_dq
  *   31. Equazioni differenziali
  *       31.1 test_ode_book_first_order
  *       31.2 test_ode_book_constant_coefficients
@@ -1100,6 +1101,9 @@
  *       31.3a test_ode_series_initial_data
  *       31.3b test_ode_parameter
  *       31.4 test_ode_book_higher_order
+ *       31.4dq test_ode_book_reduction_dq, test_ode_book_variation_dq, test_ode_book_euler_dq,
+ *              test_ode_book_higher_variation_dq, test_ode_linear_unseen_dq, test_ode_linear_false_dq,
+ *              test_ode_linear_open_dq
  *       31.5 test_ode_unseen
  *       31.6 test_ode_false
  *       31.6a test_ode_linear_characteristic
@@ -61527,6 +61531,63 @@ static int test_ode_book_higher_order(void) {
     int claims = ode_block("tests/differential_equations/ode_trench_higher_order.tex", PROVED, NULL, 0, 86);
     int requests = ode_block("tests/differential_equations/ode_trench_higher_order_requests.tex", SOLVED, open, 2, 86);
     return !(claims && requests);
+}
+
+/* 31.4dq. Le equazioni lineari a coefficienti variabili (590-592)
+ *
+ * Trench 5.6, 5.7, 7.4 e 9.4: le richieste, senza le soluzioni che il libro
+ * dà come aiuto, e le risposte stampate come affermazioni; poi equazioni che
+ * il libro non ha, le affermazioni false e le richieste che restano aperte. */
+static int test_ode_book_reduction_dq(void) {
+    engine_init();
+    int requests = ode_block("ode_trench_reduction_of_order_requests", SOLVED, NULL, 0, 34);
+    int claims = ode_block("ode_trench_reduction_of_order", PROVED, NULL, 0, 34);
+    return !(requests && claims);
+}
+
+static int test_ode_book_variation_dq(void) {
+    engine_init();
+    int requests = ode_block("ode_trench_variation_of_parameters_requests", SOLVED, NULL, 0, 34);
+    int claims = ode_block("ode_trench_variation_of_parameters_rest", PROVED, NULL, 0, 7);
+    return !(requests && claims);
+}
+
+static int test_ode_book_euler_dq(void) {
+    engine_init();
+    int requests = ode_block("ode_trench_euler_requests", SOLVED, NULL, 0, 18);
+    int claims = ode_block("ode_trench_euler", PROVED, NULL, 0, 18);
+    return !(requests && claims);
+}
+
+static int test_ode_book_higher_variation_dq(void) {
+    engine_init();
+    int requests = ode_block("ode_trench_higher_variation_requests", SOLVED, NULL, 0, 33);
+    int claims = ode_block("ode_trench_higher_variation", PROVED, NULL, 0, 32);
+    return !(requests && claims);
+}
+
+static int test_ode_linear_unseen_dq(void) {
+    engine_init();
+    int requests = ode_block("ode_linear_unseen", SOLVED, NULL, 0, 22);
+    int claims = ode_block("ode_linear_unseen_claims", PROVED, NULL, 0, 7);
+    return !(requests && claims);
+}
+
+/* Le prime due erano dimostrate, con un certificato accettato: x^2 + x^2 e^x
+ * passava per positiva ovunque (590d di checker.c). Lo stesso le ultime tre:
+ * c - e^c passava per affine in c. L'ottava ripete
+ * una funzione di base. Queste nove non si sanno smentire, perché la famiglia
+ * risolve l'equazione e ha il numero giusto di costanti; le altre sì. */
+static int test_ode_linear_false_dq(void) {
+    engine_init();
+    static const int refuted[] = {0, 0, 0, 0, 0, 1, 1, 0, 1, 1, 1, 1, 0, 0, 0};
+    return !(check_wrong_steps("false_ode_linear", refuted, 15) && !unjustified_steps);
+}
+
+static int test_ode_linear_open_dq(void) {
+    engine_init();
+    static const int open[] = {1, 2, 3, 4, 5, 6};
+    return !ode_block("ode_linear_open", SOLVED, open, 6, 6);
 }
 
 /* -----------------------------------------------------------------------------
@@ -143323,6 +143384,104 @@ static int test_ode_certificates(void) {
     snprintf(body, sizeof body, "unknown y p\ninterval -inf +inf\nequation (- p (* a y))\nconstants c\nfamily (* c (exp x))\nderivative 1 (* c (exp x))\nclaim equal\nindependent 0 0\n");
     passed = ode_case(body, 0, "a letter of the equation that is not declared") && passed;
     return passed ? 0 : 1;
+}
+
+/* 25.850 test_ode_domain_sign_certificates_dq. Il capitolo 590 di checker.c:
+ * il segno del coefficiente principale su tutto l'intervallo. L'equazione è
+ * A(x) y' = 0 con la famiglia y = c, che la risolve sempre: il certificato
+ * vale solo se A non si annulla in I. Ogni regola ha un caso giusto e lo
+ * stesso caso con l'intervallo o un termine cambiato, dove A ha uno zero. */
+static int test_ode_domain_sign_certificates_dq(void) {
+    static const struct {
+        const char *lead, *interval, *point;     /* A(x), I, un punto di I */
+        int accepted;
+    } cases[] = {
+        /* 590a: Sturm in x, anche con le radici negli estremi. */
+        {"(+ (^ x 2) 1)", "-inf +inf", "0", 1}, {"(- (^ x 2) 1)", "-inf +inf", "0", 0},
+        {"(* x (- x 1))", "0 1", "(/ 1 2)", 1}, {"(* x (- x 1))", "0 2", "(/ 1 2)", 0},
+        /* 590a in una lettera, 590b: l'intervallo dei suoi valori. */
+        {"(+ (exp x) 1)", "-inf +inf", "0", 1}, {"(- (exp x) 1)", "-inf +inf", "0", 0},
+        {"(- (exp x) 1)", "0 +inf", "(/ 1 2)", 1}, {"(- (exp x) 1)", "-1 +inf", "0", 0},
+        {"(- (exp x) 1)", "-inf 0", "-1", 1}, {"(- (exp x) 2)", "0 1", "(/ 1 2)", 0},
+        {"(- (exp x) 2)", "(/ 3 4) 1", "(/ 7 8)", 1},
+        {"(ln x)", "1 +inf", "(/ 5 4)", 1}, {"(ln x)", "0 1", "(/ 1 2)", 1}, {"(ln x)", "0 2", "(/ 1 2)", 0},
+        {"(ln (ln x))", "3 4", "(/ 7 2)", 1}, {"(ln (ln x))", "2 3", "(/ 5 2)", 0},
+        {"(- (root 2 x) 1)", "1 +inf", "(/ 5 4)", 1}, {"(- (root 2 x) 1)", "0 2", "(/ 1 2)", 0},
+        {"(atan x)", "0 +inf", "(/ 1 2)", 1}, {"(atan x)", "-inf 0", "-1", 1}, {"(atan x)", "-1 1", "0", 0},
+        {"(sin x)", "0 3", "(/ 1 2)", 1}, {"(sin x)", "0 4", "(/ 1 2)", 0}, {"(sin x)", "-3 0", "-1", 1}, {"(sin x)", "0 +inf", "(/ 1 2)", 0},
+        {"(cos x)", "(/ -3 2) (/ 3 2)", "0", 1}, {"(cos x)", "(/ -3 2) 2", "0", 0},
+        {"(+ 2 (sin x))", "-inf +inf", "0", 1}, {"(+ 1 (sin x))", "-inf +inf", "0", 0},
+        /* 590c: i fattori di segno noto. */
+        {"(* (^ x 3) (exp x))", "0 +inf", "(/ 1 2)", 1}, {"(* (^ x 3) (exp x))", "-1 +inf", "0", 0},
+        {"(* (sin x) (ln x))", "1 3", "(/ 5 4)", 1}, {"(* (sin x) (ln x))", "(/ 1 2) 3", "(/ 7 8)", 0},
+        /* 590d: i termini, uno almeno stretto. */
+        {"(+ 1 (* (^ x 2) (exp x)))", "-inf +inf", "0", 1}, {"(+ (^ x 2) (* (^ x 2) (exp x)))", "-inf +inf", "0", 0},
+        {"(+ (^ x 2) (* (^ x 2) (exp x)))", "0 +inf", "(/ 1 2)", 1}, {"(- (* (^ x 2) (exp x)) 1)", "-inf +inf", "0", 0},
+        {"(+ (^ x 2) (^ (sin x) 2))", "-inf +inf", "0", 0}, {"(+ x (exp x))", "0 +inf", "(/ 1 2)", 1}, {"(+ x (exp x))", "-1 +inf", "0", 0},
+        /* 590e: i dimezzamenti. Il minimo di e^x - x è 1, in 0. */
+        {"(- (exp x) (+ x (/ 1 2)))", "-2 2", "0", 1}, {"(- (exp x) (+ x 1))", "-2 2", "0", 0}, {"(- (exp x) (+ x (/ 11 10)))", "-2 2", "0", 0},
+        {"(- x (sin x))", "(/ 1 2) 1", "(/ 3 4)", 1}, {"(- x (sin x))", "-1 1", "0", 0},
+        /* 590f: un fattore in x comune ai coefficienti delle altre lettere. */
+        {"(* (+ 2 (cos x)) (+ x 1))", "-1 +inf", "0", 1}, {"(* (+ 2 (cos x)) (+ x 1))", "-2 +inf", "0", 0}, {"(* (+ 1 (cos x)) (+ x 1))", "0 +inf", "(/ 1 2)", 0},
+        {"(* (- (exp x) 1) (- x 2))", "0 2", "1", 1}, {"(* (- (exp x) 1) (- x 2))", "0 3", "1", 0}, {"(* (- (exp x) 2) (- x 2))", "0 2", "1", 0},
+    };
+    int passed = 1;
+    char body[512];
+    for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
+        snprintf(body, sizeof body, "unknown y p\ninterval %s\nequation (* %s p)\nconstants c\nfamily c\nderivative 1 0\nclaim equal\nindependent %s 0\n",
+                 cases[i].interval, cases[i].lead, cases[i].point);
+        /* Il rifiuto deve venire dal coefficiente, non da una riga illeggibile. */
+        char text[640];
+        const char *at = text, *why = "";
+        snprintf(text, sizeof text, "certificate ode\nvariable x\n%send\n", body);
+        CkAnswer answer = ck_check(&at, &why, 200000);
+        if (cases[i].accepted ? answer != CK_ACCEPTED : answer == CK_ACCEPTED || !strstr(why, "domain condition")) {
+            fprintf(stderr, "Unexpected verdict on the leading coefficient %s on %s: %s\n", cases[i].lead, cases[i].interval, why);
+            passed = 0;
+        }
+    }
+
+    /* Le famiglie di 590-592, giuste e con un passo cambiato: x^2 su tutta
+     * la retta, dove l'altra soluzione è x|x|, e per x > 0; e^{x^2} e
+     * x e^{x^2}, con una derivata, un esponente o una costante sbagliati. */
+    const char *square = "unknown y p\ninterval %s\nequation (- (* (* (^ x 2) (+ 1 (exp x))) p) (* (* (* 2 x) (+ 1 (exp x))) y))\n"
+                         "constants c\nfamily (* c (^ x 2))\nderivative 1 (* (* 2 c) x)\nclaim equal\nindependent 1 0\n";
+    snprintf(body, sizeof body, square, "0 +inf");
+    passed = ode_case(body, 1, "c x^2 on the positive half line") && passed;
+    snprintf(body, sizeof body, square, "-inf +inf");
+    passed = ode_case(body, 0, "c x^2 on the whole line, where x|x| is another solution") && passed;
+    const char *gauss = "unknown y p q\ninterval -inf +inf\nequation (+ (- q (* (* 4 x) p)) (* (- (* 4 (^ x 2)) 2) y))\nconstants a b\n"
+                        "family (* (+ a (* b x)) (exp (^ x 2)))\nderivative 1 (* (+ (* (* 2 x) (+ a (* b x))) b) (exp (^ x 2)))\n"
+                        "derivative 2 (* (+ (* (+ (* 4 (^ x 2)) 2) (+ a (* b x))) (* (* 4 b) x)) (exp (^ x 2)))\nclaim equal\nindependent 0 0 1\n";
+    static const char *const change[][2] = {
+        {"(* (* 4 x) p)", "(* (* 5 x) p)"}, {"(* 4 (^ x 2)) 2) y", "(* 4 (^ x 2)) 3) y"}, {"(+ a (* b x)) (exp (^ x 2)))\nderivative 1", "(+ a b) (exp (^ x 2)))\nderivative 1"},
+        {"b x))) b) (exp (^ x 2))", "b x))) a) (exp (^ x 2))"}, {"independent 0 0 1", "independent 0 0 0"}, {"constants a b", "constants a"}};
+    passed = ode_case(gauss, 1, "e^{x^2} and x e^{x^2}") && passed;
+    for (size_t i = 0; i < sizeof change / sizeof *change; i++) {
+        char text[1024];
+        const char *at = strstr(gauss, change[i][0]);
+        snprintf(text, sizeof text, "%.*s%s%s", (int)(at ? at - gauss : 0), gauss, change[i][1], at ? at + strlen(change[i][0]) : "");
+        passed = at && ode_case(text, 0, change[i][1]) && passed;
+    }
+
+    /* 125d: una costante dentro un atomo. y' = y con y = (c + h(c)) e^x: per
+     * h = 0 è tutto lo spazio, per h = -e^c manca metà delle soluzioni. */
+    static const char *const hidden[] = {"c", "(- c (exp c))", "(+ c (cos c))", "(+ c (exp (* 2 c)))"};
+    for (size_t i = 0; i < sizeof hidden / sizeof *hidden; i++) {
+        snprintf(body, sizeof body, "unknown y p\ninterval -inf +inf\nequation (- p y)\nconstants c\nfamily (* %s (exp x))\n"
+                 "derivative 1 (* %s (exp x))\nclaim equal\nindependent 0 0\n", hidden[i], hidden[i]);
+        passed = ode_case(body, i == 0, hidden[i]) && passed;
+    }
+
+    /* 13d: la radice di un esponenziale è un esponenziale. 2 y' = y con
+     * y = c (e^x)^{1/2}, la cui derivata è scritta con e^{x/2}. */
+    static const char *const half[] = {"(root 2 (exp x))", "(root 3 (exp x))", "(root 2 (exp (+ x 1)))"};
+    for (size_t i = 0; i < sizeof half / sizeof *half; i++) {
+        snprintf(body, sizeof body, "unknown y p\ninterval -inf +inf\nequation (- (* 2 p) y)\nconstants c\nfamily (* c %s)\n"
+                 "derivative 1 (* (/ c 2) (exp (/ x 2)))\nclaim equal\nindependent 0 0\n", half[i]);
+        passed = ode_case(body, i == 0, half[i]) && passed;
+    }
+    return !passed;
 }
 
 /* Sostituisce una sola sottostringa nel certificato, mantenendo il terminatore. */
@@ -274726,6 +274885,7 @@ static const Test tests[] = {
     {"checker/test_ode_sixth_order_certificates", CHECKER_ONLY, IN_CHECKER(test_ode_sixth_order_certificates)},
     {"checker/test_ode_pole_certificates", CHECKER_ONLY, IN_CHECKER(test_ode_pole_certificates)},
     {"checker/test_ode_series_initial_certificates", CHECKER_ONLY, IN_CHECKER(test_ode_series_initial_certificates)},
+    {"checker/test_ode_domain_sign_certificates_dq", CHECKER_ONLY, IN_CHECKER(test_ode_domain_sign_certificates_dq)},
     {"checker/test_ode_parameter_certificates", CHECKER_ONLY, IN_CHECKER(test_ode_parameter_certificates)},
     {"checker/test_exact_root_certificates", CHECKER_ONLY, IN_CHECKER(test_exact_root_certificates)},
     {"checker/test_fourier_coefficient_certificates", CHECKER_ONLY, IN_CHECKER(test_fourier_coefficient_certificates)},
@@ -274865,6 +275025,13 @@ static const Test tests[] = {
     {"differential_equations/test_ode_domain_holes", WITH_ENGINE, IN_ENGINE(test_ode_domain_holes)},
     {"differential_equations/test_ode_polynomial_series", WITH_ENGINE, IN_ENGINE(test_ode_polynomial_series)},
     {"differential_equations/test_ode_series_initial_data", WITH_ENGINE, IN_ENGINE(test_ode_series_initial_data)},
+    {"differential_equations/test_ode_book_reduction_dq", WITH_ENGINE, IN_ENGINE(test_ode_book_reduction_dq)},
+    {"differential_equations/test_ode_book_variation_dq", WITH_ENGINE, IN_ENGINE(test_ode_book_variation_dq)},
+    {"differential_equations/test_ode_book_euler_dq", WITH_ENGINE, IN_ENGINE(test_ode_book_euler_dq)},
+    {"differential_equations/test_ode_book_higher_variation_dq", WITH_ENGINE, IN_ENGINE(test_ode_book_higher_variation_dq)},
+    {"differential_equations/test_ode_linear_unseen_dq", WITH_ENGINE, IN_ENGINE(test_ode_linear_unseen_dq)},
+    {"differential_equations/test_ode_linear_false_dq", WITH_ENGINE, IN_ENGINE(test_ode_linear_false_dq)},
+    {"differential_equations/test_ode_linear_open_dq", WITH_ENGINE, IN_ENGINE(test_ode_linear_open_dq)},
     {"differential_equations/test_ode_parameter", WITH_ENGINE, IN_ENGINE(test_ode_parameter)},
     {"differential_equations/test_ode_solution_figures", WITH_ENGINE, IN_ENGINE(test_ode_solution_figures)},
     {"differential_equations/test_ode_unseen", WITH_ENGINE, IN_ENGINE(test_ode_unseen)},
