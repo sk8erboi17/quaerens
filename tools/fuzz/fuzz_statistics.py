@@ -1,8 +1,8 @@
-"""Medie E[g(X)], punti di massimo e minimi quadrati: risposte del programma contro tre oracoli.
+"""Medie, punti di massimo, minimi quadrati e limiti di medie: risposte del programma contro quattro oracoli.
 
 Uso: python3 -I fuzz_statistics.py <eseguibile> <verificatore> <seme> <quanti> <cartella>
 
-Si generano <quanti> medie, altrettanti massimi e minimi quadrati. Le
+Si generano <quanti> medie, altrettanti massimi, minimi quadrati e limiti. Le
 leggi, i parametri e le funzioni si estraggono a caso da una grammatica
 (potenze, esponenziali, logaritmi, seni, valori assoluti, massimi, frazioni), e
 quasi nessuna media è un momento scritto in una tabella. Gli oracoli non
@@ -23,6 +23,12 @@ chiamano il programma.
     la matrice e il gradiente, e il punto è quello di minimo se la matrice è
     definita positiva. La formula del programma, valutata sugli stessi numeri,
     deve dare quel punto ogni volta che valgono le sue condizioni.
+  - Limiti: la media o la varianza di un polinomio, con i parametri della legge
+    e i coefficienti che dipendono da una lettera che va all'infinito o a un
+    numero. I momenti si calcolano con frazioni esatte, da formule scritte qui,
+    in due punti a distanza 10^-6 e 10^-12 dal limite. Sono funzioni razionali:
+    se vanno all'infinito il secondo valore è molto più grande del primo,
+    altrimenti è il limite a meno di un errore piccolo.
 
 Righe stampate: BUG se la risposta è sbagliata o se il verificatore da solo
 accetta un certificato con la risposta o l'enunciato alterati; SUSPECT se
@@ -541,6 +547,155 @@ def squares(engine, checker, seed, count, work):
           f"replayed {len(replayed)}, forged {len(forged)}, accepted forgeries {len(wrong)}")
 
 
+# --- I limiti: ogni pezzo è una coppia (LaTeX, funzione delle lettere). ---
+
+def approach(rng):
+    """Il punto: (lettera, testo del limite, i due valori vicini al punto)."""
+    small = (Fraction(1, 10 ** 6), Fraction(1, 10 ** 12))
+    kind = rng.random()
+    if kind < 0.6:
+        return "n", r"\infty", [1 / h for h in small]
+    if kind < 0.8:
+        return "t", "0^{+}", list(small)
+    side = rng.choice([1, -1])
+    return "t", rng.choice(["1", "1^{+}" if side > 0 else "1^{-}"]), [1 + side * h for h in small]
+
+
+def parameter(rng, v, role):
+    """Un parametro nella lettera v: positivo, una probabilità, un numero intero di prove o un reale."""
+    pick = lambda *options: rng.choice(options)
+    if role == "size":
+        return pick(("n", lambda s: s["n"]), ("2n+1", lambda s: 2 * s["n"] + 1), ("m", lambda s: s["m"])) if v == "n" else pick(("m", lambda s: s["m"]), ("5", lambda s: 5))
+    if role == "share":
+        common = [("p", lambda s: s["p"]), (r"\frac{1}{3}", lambda s: Fraction(1, 3))]
+        if v == "n":
+            return pick(*common, (r"\frac{k}{n}", lambda s: s["k"] / s["n"]), (r"\frac{n}{n+1}", lambda s: s["n"] / (s["n"] + 1)))
+        return pick(*common, (r"\frac{t}{2}", lambda s: s["t"] / 2), (r"\frac{t}{t+1}", lambda s: s["t"] / (s["t"] + 1)))
+    if role == "positive":
+        return pick((v, lambda s: s[v]), ("a", lambda s: s["a"]), ("2", lambda s: 2), (rf"{v}+b", lambda s: s[v] + s["b"]), (rf"\frac{{a}}{{{v}}}", lambda s: s["a"] / s[v]),
+                    (rf"\frac{{{v}}}{{2}}", lambda s: s[v] / 2), (rf"1+\frac{{1}}{{{v}}}", lambda s: 1 + 1 / s[v]))
+    return pick(("c", lambda s: s["c"]), ("0", lambda s: 0), ("1", lambda s: 1), (rf"\frac{{1}}{{{v}}}", lambda s: 1 / s[v]), (v, lambda s: s[v]))
+
+
+def raw_moments(kind, a, b):
+    """I momenti E[X^0..X^6] della legge kind(a, b), in frazioni esatte."""
+    top = range(7)
+    if kind in ("Bin", "Poisson"):
+        # E[X(X-1)...(X-k+1)] è n(n-1)...(n-k+1) p^k, o lambda^k; i numeri di
+        # Stirling di seconda specie danno le potenze.
+        falling, stirling = [Fraction(1)], [[1]]
+        for k in range(6):
+            falling.append(falling[-1] * ((a - k) * b if kind == "Bin" else a))
+            row = stirling[-1] + [0]
+            stirling.append([0] + [row[j] * j + row[j - 1] for j in range(1, len(row))])
+        return [sum(s * falling[j] for j, s in enumerate(stirling[k])) for k in top]
+    out = [Fraction(1)]
+    if kind == "Uniform":
+        return [sum(a ** j * b ** (k - j) for j in range(k + 1)) / Fraction(k + 1) for k in top]
+    for k in range(6):
+        if kind == "Gamma":
+            out.append(out[-1] * (a + k) * b)
+        elif kind == "Beta":
+            out.append(out[-1] * (a + k) / (a + b + k))
+        else:
+            out.append(a * out[-1] + (k * b * out[-2] if k else 0))
+    return out
+
+
+def tail(rng):
+    """Un limite a caso: (richiesta, funzione delle lettere, lettera, i due valori vicini)."""
+    v, where, near = approach(rng)
+    kind = rng.choice(["Bin", "Bin", "Poisson", "Gamma", "Beta", "Uniform", "N"])
+    first = parameter(rng, v, {"Bin": "size", "Uniform": "real", "N": "real"}.get(kind, "positive"))
+    second = parameter(rng, v, "share" if kind == "Bin" else "positive")
+    if kind == "Uniform":
+        low, width = first, second
+        second = (rf"{low[0]}+{width[0]}", lambda s: low[1](s) + width[1](s))
+    text = first[0] if kind == "Poisson" else f"{first[0]},{second[0]}"
+
+    # g = c_0 + c_1 X + c_2 X^2, oppure (X - c_0)^2, con coefficienti che
+    # possono dipendere da v.
+    scale = parameter(rng, v, "real")
+    if rng.random() < 0.3:
+        body, poly = rf"(X-{scale[0]})^{{2}}" if scale[0][0] != "0" else "X^{2}", lambda s: [scale[1](s) ** 2, -2 * scale[1](s), 1]
+    else:
+        slope = rng.choice([("X", lambda s: 1), (rf"\frac{{X}}{{{v}}}", lambda s: 1 / s[v]), (rf"{v}X", lambda s: s[v])])
+        square = rng.choice([("", 0), ("", 0), ("+X^{2}", 1)])
+        body, poly = f"{slope[0]}{square[0]}+{scale[0]}", lambda s: [scale[1](s), slope[1](s), square[1]]
+    variance = rng.random() < 0.4
+    front = rng.choice([("", lambda s: 1), ("", lambda s: 1), (rf"{v}\cdot ", lambda s: s[v]), (rf"\frac{{1}}{{{v}}}", lambda s: 1 / s[v])])
+
+    def value(s):
+        moments, g = raw_moments(kind, Fraction(first[1](s)), Fraction(second[1](s))), poly(s)
+        mean = sum(x * m for x, m in zip(g, moments))
+        if variance:
+            mean = sum(x * y * moments[i + j] for i, x in enumerate(g) for j, y in enumerate(g)) - mean ** 2
+        return front[1](s) * mean
+
+    return rf"\lim_{{{v}\to {where}}}{front[0]}\operatorname{{{'Var' if variance else 'Mean'}}}_{{X\sim\operatorname{{{kind}}}({text})}}({body})", value, v, near
+
+
+def limits(engine, checker, seed, count, work):
+    """Genera i limiti, li confronta con l'oracolo e falsifica i certificati."""
+    rng = random.Random(1000003 * seed + 3)
+    cases = [tail(rng) for _ in range(count)]
+    lines, text = run_engine(engine, work, f"limits_{seed}", [c[0] for c in cases])
+    bugs = solved = missed = points = 0
+    claims = []
+    for i, (request, f, v, near) in enumerate(cases, 1):
+        found = re.match(r"SOLVED (.*?): (.+)$", lines.get(i, ""))
+        if not found:
+            bugs += i not in lines
+            missed += 1
+            print(f"{'LIMIT ' + lines[i][:12] if i in lines else 'BUG no answer'} for {request}")
+            continue
+        solved += 1
+        answer = found.group(2)
+        for _ in range(3):
+            s = {"a": Fraction(rng.randint(1, 9), 2), "b": Fraction(rng.randint(1, 9), 3), "c": Fraction(rng.randint(-5, 5), 2) or Fraction(1, 7),
+                 "k": Fraction(rng.randint(1, 6), 2), "m": Fraction(rng.randint(1, 9)), "p": Fraction(rng.randint(1, 9), 10)}
+            first, last = (f({**s, v: x}) for x in near)
+            points += 1
+            if "infty" in answer:
+                right = abs(last) > 1000 * abs(first) and (last < 0) == answer.startswith("-")
+            else:
+                right = abs(answer_value(answer, {k: float(x) for k, x in s.items()}) - float(last)) <= 1e-6 * (1 + abs(float(last)))
+            if not right:
+                bugs += 1
+                print(f"BUG {request} = {answer} at {s}; the oracle says {float(first)}, {float(last)}")
+                break
+        if "certificate checked" not in found.group(1):
+            bugs += 1
+            print(f"BUG no certificate for {request}")
+        claims += [(f"{request}={answer}", "PROVED"), (f"{request}=1" if "infty" in answer else rf"{request}={answer}+\frac{{1}}{{7}}", "FALSE")]
+
+    # Le uguaglianze con il limite giusto e con uno sbagliato.
+    lines, _ = run_engine(engine, work, f"limit_claims_{seed}", [c[0] for c in claims])
+    for i, (claim, wanted) in enumerate(claims, 1):
+        if not lines.get(i, "").startswith(wanted):
+            bugs += 1
+            print(f"BUG {claim} should be {wanted}: {lines.get(i, '')[:60]}")
+
+    # I certificati falsificati: il limite spostato, un infinito al posto di un
+    # numero o dell'altro, e la funzione moltiplicata per la lettera del limite.
+    blocks = [b + "\nend\n" for b in re.split(r"\nend\n(?=\s*certificate expectation-limit|\s*$)", text) if b.strip().startswith("certificate expectation-limit")]
+    shift = lambda a: ("-" if a[0] == "+" else "+") + a[1:] if "infty" in a else rf"{a}+\frac{{1}}{{1000}}"
+    forged = [altered(altered(b, "value", shift), "answer", shift) for b in blocks]
+    forged += [altered(altered(b, "value", lambda a: r"+\infty"), "answer", lambda a: r"+\infty") for b in blocks if "infty" not in bytes.fromhex(re.search(r"\nanswer \d+ ([0-9a-f]+)", b).group(1)).decode()]
+    forged += [altered(b, "source", lambda s: re.sub(r"(\\lim_\{(.).*?\})(?=\\operatorname|\\frac|n|t)", r"\1(2+\2^{2})", s, count=1))
+               for b in blocks if bytes.fromhex(re.search(r"\nanswer \d+ ([0-9a-f]+)", b).group(1)).decode() not in ("0", r"+\infty", r"-\infty")]
+    forged = [f for f in forged if f not in blocks]
+    wrong = accepted_by(checker, work / f"forged_limits_{seed}.cert", forged)
+    replayed = accepted_by(checker, work / f"replay_limits_{seed}.cert", blocks)
+    bugs += len(wrong) + len(blocks) - len(replayed)
+    if len(replayed) < len(blocks):
+        print(f"BUG {len(blocks) - len(replayed)} certificates are not accepted by the checker alone")
+    for k in wrong:
+        print(f"BUG forged certificate accepted: {bytes.fromhex(re.search(r'source [0-9]+ ([0-9a-f]+)', forged[k - 1]).group(1)).decode()}")
+    print(f"seed {seed}: {count} limits, {solved} solved, {points} values compared, {len(claims)} equalities, {bugs} BUG, {missed} LIMIT; "
+          f"replayed {len(replayed)}, forged {len(forged)}, accepted forgeries {len(wrong)}")
+
+
 def run_engine(engine, work, name, formulas):
     """Le righe del programma per le formule, e i certificati scritti."""
     source, certificates = work / f"{name}.tex", work / f"{name}.cert"
@@ -676,13 +831,14 @@ def expectations(engine, checker, seed, count, work):
 
 
 def main():
-    """Legge gli argomenti ed esegue i tre controlli."""
+    """Legge gli argomenti ed esegue i quattro controlli."""
     engine, checker, seed, count, folder = sys.argv[1:]
     work = Path(folder)
     work.mkdir(parents=True, exist_ok=True)
     expectations(engine, checker, int(seed), int(count), work)
     maxima(engine, checker, int(seed), int(count), work)
     squares(engine, checker, int(seed), int(count), work)
+    limits(engine, checker, int(seed), int(count), work)
 
 
 if __name__ == "__main__":

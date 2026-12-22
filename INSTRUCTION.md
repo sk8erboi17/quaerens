@@ -4002,8 +4002,46 @@ the least value. The checker verifies that every sum is the sum of its summand,
 that the function is identically the constant plus the squares, and that each
 coefficient is positive.
 
-The script `tools/fuzz/fuzz_statistics.py` compares random expectations, maxima
-and least squares with independent oracles and alters their certificates.
+**Limits of expectations** (chapter 322). `Mean`, `Prob` and `Var` with the law
+in the subscript may stand in the function of a limit, as a request or before
+an equality:
+
+```latex
+\lim_{n\to\infty}\operatorname{Var}_{X\sim\operatorname{Bin}(n,p)}(\frac{X}{n}) = 0              % true
+\lim_{n\to\infty} n\operatorname{Var}_{X\sim\operatorname{Bin}(n,p)}(\frac{X}{n})                 % p - p^{2}
+\lim_{n\to\infty}\operatorname{Var}_{X\sim\operatorname{Bin}(n,\frac{k}{n})}(X) = k               % true
+\lim_{t\to 0^{+}}\operatorname{Mean}_{X\sim\operatorname{Gamma}(a,t)}(X)                          % 0
+```
+
+One letter goes to a rational number, from both sides or from one, to `+\infty`
+or to `-\infty`; the letter `n` goes only to `\infty`, and there the sign may be
+left out. The function is one product: a sum after the limit is written in
+parentheses, `\lim_{n\to\infty}\left(\ldots+1\right)`. The other letters are
+parameters, and the answer holds for all their values for which the laws exist
+near the point. The first parameter of a binomial law is a whole number, so it
+may contain the letter of the limit only when that goes to `+\infty`.
+
+The program replaces each expectation by its certified formula, as in chapter
+319, and decides the limit of the function that remains: with the methods for
+limits when it has no other letter, otherwise by writing `n=\frac{1}{s}` or
+`t=a+s` and the function as `\frac{U}{s^{k}}`, with `U` continuous at `s=0`. The
+limit is the value of `U` there when `k` is zero; otherwise it is infinite, and
+the sign of that value decides which infinity. An equality with parameters is
+false when it fails for some of their values. The program does not decide a limit
+whose sign depends on a parameter, an expectation without a formula, such as
+`\operatorname{Mean}_{X\sim\operatorname{Uniform}(0,1)}(nX^{n})`, a formula that
+holds only under a condition, or a law defined on one side of the point when the
+limit is taken from both.
+
+The certificate (`certificate expectation-limit`, chapter 322 of `checker.c`)
+holds the certificates of the expectations, the limit, values of the parameters
+for which the laws exist near the point, and either `k` and `U` or the
+certificate of the limit. The checker replaces the expectations by itself,
+verifies the domain of each law in the whole neighbourhood, that the two
+functions are identical, and that `U` is continuous at `s=0`.
+
+The script `tools/fuzz/fuzz_statistics.py` compares random expectations, maxima,
+least squares and limits with independent oracles and alters their certificates.
 
 **Estimability under a binomial law** (chapters 44 and 318). The request
 `\operatorname{Estimable}_{X\sim\operatorname{Bin}(n,p)}(g)` asks for which

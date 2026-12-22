@@ -1333,6 +1333,7 @@
  *       verosimiglianza: il segno della derivata, o il bordo del sostegno.
  *  321. I minimi quadrati come algebra lineare: una funzione di secondo grado
  *       è una costante più quadrati.
+ *  322. Il limite di una media: la formula al posto della media, poi il limite.
  *  318. La stimabilità come problema di analisi: un bersaglio è un polinomio?
  *  312. Controimmagini di semirette e separazione razionale.
  *  277. Il ponte dagli insiemi di soluzioni certificati ai "per ogni" e agli
@@ -309503,8 +309504,9 @@ static int composition_letter(const char *s, size_t length, int name) {
 
 /* Scrive e fa controllare il certificato moment-mean di request, con il
  * valore value; size, chance e general sono le lettere e la formula generale
- * di una binomiale, o 0 e NULL. */
-static const char *composition_moment_certify(const char *request, const char *value, int size, int chance, const Node *general) {
+ * di una binomiale, o 0 e NULL; over sono il divisore e la funzione che ha
+ * moltiplicato, o NULL. */
+static const char *composition_moment_certify(const char *request, const char *value, int size, int chance, const Node *general, Node *const over[2]) {
     certificate_length = 0;
     certificate_broken = certificate_sequences = 0;
     cert_real = cert_declared = cert_signs = 0;
@@ -309512,16 +309514,18 @@ static const char *composition_moment_certify(const char *request, const char *v
     cert_hex_entry("source", request);
     cert_hex_entry("answer", value);
     if (general) { cert_add("general %c %c ", size, chance); cert_node(general); cert_add("\n"); }
+    if (over) { cert_add("over "); cert_node(over[0]); cert_add(" "); cert_node(over[1]); cert_add("\n"); }
     cert_add("end\n");
     const char *text = certificate_text, *why = NULL;
     return certificate_broken ? "the certificate of a moment is too long" : ck_check(&text, &why, checker_steps()) == CK_ACCEPTED ? NULL : why;
 }
 
 /* La media sotto una binomiale con parametri qualunque: si risolve con due
- * lettere nuove, e la formula si legge nei parametri dati. Scrive il valore in
- * value e il certificato. Ritorna NULL, o il motivo. */
+ * lettere nuove, e la formula si legge nei parametri dati. Se la funzione è un
+ * rapporto N / D si risolve N, un polinomio, e si divide per D. Scrive il valore
+ * in value e il certificato. Ritorna NULL, o il motivo. */
 static const char *composition_binomial(const char *request, const CompositionTerm *t, char *value) {
-    static char general[ANSWER_BYTES];
+    static char general[ANSWER_BYTES], over[2][ANSWER_BYTES];
     const char *law = strstr(t->law, "\\operatorname{Bin}"), *open = law ? law + 18 : NULL, *comma = NULL;
     size_t length = open && *open == '(' ? composition_group(open, '(', ')') : 0;
     int letter[2] = {0, 0}, depth = 0;
@@ -309533,26 +309537,42 @@ static const char *composition_binomial(const char *request, const CompositionTe
     for (int k = 0; k < 2; k++)
         for (const char *c = k ? "pqrstuvw" : "nmkljhNM"; *c && !letter[k]; c++) if (!composition_letter(request, strlen(request), *c)) letter[k] = *c;
     if (!letter[0] || !letter[1]) return "no letters are left for the general binomial law";
+
+    /* D e N, quando la funzione è un rapporto con lettere al divisore. */
     DtText text = {0};
-    dt_put(&text, "\\operatorname{Mean}_{%c\\sim\\operatorname{Bin}(%c,%c)}(%.*s)", t->observed, letter[0], letter[1], (int)t->function_length, t->function);
+    Poly top, bottom;
+    dt_put(&text, "%.*s", (int)t->function_length, t->function);
+    integral_reset();
+    Node *function = text.broken ? NULL : text_tree(text.text);
+    Rat g = function ? eval(function) : rat_int(0), one = rat_int(1);
+    int divided = function && !failure && rat_polynomials(g, &top, &bottom) && !poly_is_constant(bottom) &&
+                  binomial_moment_formula((Rat){bottom, one.den}, over[0], ANSWER_BYTES) && binomial_moment_formula((Rat){top, one.den}, over[1], ANSWER_BYTES);
+    syntax_error = failure = NULL;
+
+    /* La formula R(n, p) con le due lettere. */
+    dt_cut(&text, 0);
+    dt_put(&text, "\\operatorname{Mean}_{%c\\sim\\operatorname{Bin}(%c,%c)}(", t->observed, letter[0], letter[1]);
+    if (divided) dt_put(&text, "%s)", over[1]);
+    else dt_put(&text, "%.*s)", (int)t->function_length, t->function);
     Verdict v = {.outcome = NOT_PROVED};
     if (!text.broken) v = solve_binomial_mean(text.text);
     int known = v.outcome == SOLVED && v.detail && snprintf(general, sizeof general, "%s", v.detail) < (int)sizeof general;
     if (!known) { free(text.text); return v.reason ? v.reason : "the binomial moment is not decided"; }
 
-    /* R(n, p) nei parametri dell'enunciato. */
+    /* R / D nei parametri dell'enunciato. */
     dt_cut(&text, 0);
     dt_put(&text, "%.*s", (int)(comma - open - 1), open + 1);
     integral_reset();
     Node *formula = text_tree(general), *size = text.broken ? NULL : text_tree(text.text);
     dt_cut(&text, 0);
     dt_put(&text, "%.*s", (int)(open + length - 1 - comma - 1), comma + 1);
-    Node *chance = text.broken ? NULL : text_tree(text.text);
+    Node *chance = text.broken ? NULL : text_tree(text.text), *ratio[2] = {divided ? text_tree(over[0]) : NULL, divided ? text_tree(over[1]) : NULL};
     free(text.text);
-    if (!formula || !size || !chance || failure) { failure = NULL; return "the parameters of the binomial law cannot be read"; }
+    if (!formula || !size || !chance || (divided && (!ratio[0] || !ratio[1])) || failure) { failure = NULL; return "the parameters of the binomial law cannot be read"; }
     Rat exact = eval(node_replace(node_replace(formula, letter[0], size), letter[1], chance));
+    if (divided && !failure) exact = rat_div(exact, eval(ratio[0]));
     if (failure || !binomial_moment_formula(exact, value, ANSWER_BYTES)) { failure = NULL; return "the binomial moment cannot be written"; }
-    return composition_moment_certify(request, value, letter[0], letter[1], formula);
+    return composition_moment_certify(request, value, letter[0], letter[1], formula, divided ? ratio : NULL);
 }
 
 /* Risolve la media request, il cui pedice è in t, e ne aggiunge le voci a *c;
@@ -309568,7 +309588,7 @@ static int composition_child(Composition *c, const char *request, const Composit
         syntax_error = failure = NULL;
         if (v.outcome != SOLVED || !v.detail || strstr(v.detail, "\\text") || snprintf(value, ANSWER_BYTES, "%s", v.detail) >= ANSWER_BYTES)
             why = v.reason ? v.reason : "the moment depends on conditions";
-        else why = composition_moment_certify(request, value, 0, 0, NULL);
+        else why = composition_moment_certify(request, value, 0, 0, NULL, NULL);
         if (why && binomial) why = composition_binomial(request, t, value);
         syntax_error = failure = NULL;
         done = !why;
@@ -310141,17 +310161,17 @@ static int optimum_positive(Optimum *o, Rat r) {
     return below && optimum_need(o, r.num, below);
 }
 
-/* Scrive p diviso nei fatti che dipendono da t e nel resto: 1 - p dentro
- * p - p^2 deve restare visibile, perché il verificatore ne veda il segno.
- * Ritorna il segno di p, 0 se non si sa. */
-static int optimum_factored(const Optimum *o, Poly p, char *text) {
+/* Scrive p diviso nei fatti che dipendono dalla lettera about, o in tutti se
+ * about è 0, e nel resto: 1 - p dentro p - p^2 deve restare visibile, perché il
+ * verificatore ne veda il segno. Ritorna il segno di p, 0 se non si sa. */
+static int optimum_factored(const Optimum *o, Poly p, int about, char *text) {
     char piece[ANSWER_BYTES];
     size_t used = 0;
     int factors = 0;
     text[0] = 0;
     for (int k = 0; k < o->facts; k++) {
         Poly quotient;
-        while (o->fact[k].count > 1 && poly_involves(o->fact[k], atom_var(o->t)) && poly_divides(o->fact[k], p, &quotient)) {
+        while (o->fact[k].count > 1 && (!about || poly_involves(o->fact[k], atom_var(about))) && poly_divides(o->fact[k], p, &quotient)) {
             p = quotient;
             if (!optimum_poly(o, o->fact[k], piece)) return 0;
             used += (size_t)snprintf(text + used, ANSWER_BYTES - used, "\\left(%s\\right) \\cdot ", piece);
@@ -310170,7 +310190,7 @@ static int optimum_factored(const Optimum *o, Poly p, char *text) {
  * si scrive. */
 static int optimum_ratio(const Optimum *o, Rat r, char *text) {
     char top[ANSWER_BYTES], sum[ANSWER_BYTES], bottom[ANSWER_BYTES];
-    int above = optimum_sign(o, r.num), below = optimum_factored(o, r.den, bottom), single = r.num.count < 2, outside, written;
+    int above = optimum_sign(o, r.num), below = optimum_factored(o, r.den, o->t, bottom), single = r.num.count < 2, outside, written;
     Poly outer = r.num, inner = single ? r.num : optimum_primitive(o, r.num, &outside, &outer);
     text[0] = 0;
     if (!bottom[0] || !optimum_poly(o, outer, top) || !optimum_poly(o, inner, sum)) return 0;
@@ -310596,7 +310616,7 @@ static const char *optimum_interior(Optimum *o, const Node *score) {
 
         /* P > 0. */
         Poly v = poly_term((Term){num_int(1), part[!k]}), top = poly_mul(minus, a);
-        int below = optimum_factored(o, value.den, bottom), beside = optimum_sign(o, v);
+        int below = optimum_factored(o, value.den, o->t, bottom), beside = optimum_sign(o, v);
         if (!below) below = optimum_need(o, value.den, 1);
         if (failure || !below || !beside || !optimum_need(o, top, below * beside)) { failure = NULL; continue; }
         if (!optimum_poly(o, top, first) || !optimum_poly(o, v, second) ||
@@ -311300,6 +311320,369 @@ static Verdict solve_squares(const char *formula) {
     explanation.steps = 0;
     if (proof_broken) return (Verdict){.outcome = NOT_PROVED, .reason = "proof too long" RESOURCE_LIMIT(RESOURCE_LENGTH)};
     return (Verdict){.outcome = !claim ? SOLVED : truth ? PROVED : REFUTED, .detail = claim ? NULL : value, .proof = proof_text, .certificate = certificate_text, .method = "by completing the squares"};
+}
+
+/* =============================================================================
+ * 322. IL LIMITE DI UNA MEDIA
+ * =============================================================================
+ *
+ * La statistica asintotica chiede il limite di una media o di una varianza
+ * quando il campione cresce, o un parametro si avvicina a un valore:
+ *
+ *     \lim_{n\to\infty}\operatorname{Var}_{X\sim\operatorname{Bin}(n,p)}(\frac{X}{n}) = 0
+ *
+ * Non serve una teoria dei limiti di leggi. Il capitolo 319 mette al posto di
+ * ogni media la sua formula certificata; quel che resta è il limite di una
+ * funzione G(v), e il motore ne ha due modi:
+ *
+ *   a. se in G la sola lettera è v, il capitolo 29, che sviluppa in serie;
+ *   b. altrimenti si scrive v = 1/s, v = -1/s o v = a + s, e G = U/s^k con il
+ *      più piccolo k >= 0 per cui U ha un valore in s = 0. Se k = 0 il limite è
+ *      U(0); altrimenti è infinito, col segno di U(0) che si legge dalle
+ *      condizioni sulle altre lettere.
+ *
+ * Un limite ha senso solo se le leggi esistono per tutti i v vicini al punto:
+ * il motore cerca un valore delle altre lettere e un intorno in cui i parametri
+ * di ogni legge sono nel loro dominio, e li scrive nel certificato. La
+ * giustificazione è nel capitolo 322 di checker.c. */
+
+enum { MEAN_LIMIT_NEEDS = 24, MEAN_LIMIT_LETTERS = 4, MEAN_LIMIT_TRIES = 2000, MEAN_LIMIT_ORDER = 64 };
+
+/* Il limite di un'espressione con medie. of tiene il segno delle lettere e le
+ * condizioni sulle altre lettere (mean_limit_restart()); v è of.t. Il punto è \pm\infty se infinite
+ * vale \pm 1, altrimenti at, dal lato side (0: tutti e due). need sono le
+ * condizioni di dominio delle leggi, da leggere "> 0"; whole vale 1 se quella
+ * quantità deve essere anche un intero. letters sono le lettere di need diverse
+ * da v, witness un valore per ognuna, e near il numero R dell'intorno. */
+typedef struct {
+    Optimum of;
+    int infinite, side, needs, whole[MEAN_LIMIT_NEEDS];
+    Frac at, witness[MEAN_LIMIT_LETTERS];
+    char need[MEAN_LIMIT_NEEDS][ANSWER_BYTES], letters[24];
+    long long near;
+} MeanLimit;
+
+/* Legge "\lim_{v\to a}" in testa a formula. Ritorna il testo della funzione, o
+ * NULL se il punto non è un numero razionale o un infinito. */
+static const char *mean_limit_point(MeanLimit *m, const char *formula) {
+    const char *start = skip_layout(formula);
+    size_t length = strncmp(start, "\\lim_{", 6) ? 0 : composition_group(start + 5, '{', '}');
+    int v = length ? start[6 + strspn(start + 6, " ")] : 0;
+    char head[256];
+    LimitStatement st;
+    Rat claimed;
+    Num at = num_int(0);
+    if (!isalpha((unsigned char)v) || v == 'e' || v == 'i' || snprintf(head, sizeof head, "%.*s %c", (int)(5 + length), start, v) >= (int)sizeof head) return NULL;
+    int read = !limit_start(head, &st, &claimed) && st.variable == v && !st.second && (st.infinity || (rat_number(lim_point, &at) && frac_is_zero(at.im)));
+    syntax_error = failure = NULL;
+    if (!read) return NULL;
+    m->of.t = v;
+    m->infinite = st.infinity;
+    m->side = st.side;
+    m->at = at.re;
+    m->of.sign[v] = (signed char)(st.infinity ? st.infinity : frac_is_zero(at.re) ? st.side : frac_sign(at.re));
+    return start + 5 + length;
+}
+
+/* Aggiunge la condizione "text > 0". NULL, o il motivo. */
+static const char *mean_limit_need(MeanLimit *m, int whole, const char *format, const char *a, const char *b) {
+    char text[ANSWER_BYTES];
+    if (snprintf(text, sizeof text, format, a, b) >= ANSWER_BYTES) return "a parameter of a law is too long";
+    for (int i = 0; i < m->needs; i++) if (!strcmp(m->need[i], text) && m->whole[i] == whole) return NULL;
+    if (m->needs == MEAN_LIMIT_NEEDS) return "too many laws in one limit";
+    m->whole[m->needs] = whole;
+    snprintf(m->need[m->needs++], ANSWER_BYTES, "%s", text);
+    return NULL;
+}
+
+/* Raccoglie le condizioni di dominio delle leggi scritte nei primi length byte
+ * di body. Una legge fuori tabella, se ha lettere, la rifiuta il verificatore.
+ * Warning: le stesse condizioni stanno in ck_el_domain() di checker.c. */
+static const char *mean_limit_laws(MeanLimit *m, const char *body, size_t length) {
+    static char part[2][MAX_FORMULA], text[MAX_FORMULA];
+    const char *why = NULL;
+    for (size_t i = 0; i < length && !why; i++) {
+        CompositionTerm t;
+        if (body[i] != '\\' || !composition_term(body + i, &t)) continue;
+        const char *name = strstr(t.law, "\\operatorname{"), *open = name ? strchr(name, '}') : NULL;
+        size_t n = open && open < t.law + t.law_length && open[1] == '(' ? composition_group(open + 1, '(', ')') : 0;
+        int count = n && optimum_copy(text, sizeof text, open + 2, open + n) ? optimum_commas(text, part, 2) : 0;
+        if (!count) continue;
+        int discrete = !strncmp(name + 14, "Bin}", 4), share = discrete || !strncmp(name + 14, "NegBin}", 7);
+        if (!strncmp(name + 14, "Uniform}", 8)) { if (count == 2) why = mean_limit_need(m, 0, "%s-\\left(%s\\right)", part[1], part[0]); continue; }
+        if (strncmp(name + 14, "N}", 2) && strncmp(name + 14, "Laplace}", 8)) why = mean_limit_need(m, discrete, "%s%s", part[0], "");
+        if (!why && count == 2) why = mean_limit_need(m, 0, "%s%s", part[1], "");
+        if (!why && count == 2 && share) why = mean_limit_need(m, 0, "1-\\left(%s\\right)%s", part[1], "");
+    }
+
+    integral_reset();
+    for (int i = 0; i < m->needs && !why; i++) {
+        const Node *tree = text_tree(m->need[i]);
+        if (!tree) return "a parameter of a law cannot be read";
+        if (m->whole[i] && m->infinite != 1 && node_has_variable(tree, m->of.t)) return "the number of trials is an integer, and has no values near the point";
+        expectation_letters(tree, m->of.t, m->letters, sizeof m->letters);
+    }
+    return why ? why : strlen(m->letters) > MEAN_LIMIT_LETTERS ? "too many letters in the laws of one limit" : NULL;
+}
+
+/* Riparte con l'arena vuota. Le condizioni senza v, e a > 0 per una condizione
+ * a v^j > 0 con v positiva, sono ipotesi sulle altre lettere: i loro polinomi
+ * stavano nell'arena, e si rifanno. */
+static void mean_limit_restart(MeanLimit *m) {
+    integral_reset();
+    m->of.facts = 0;
+    for (int i = 0; i < m->needs; i++) {
+        Node *tree = text_tree(m->need[i]), *rest = tree ? node_replace(tree, m->of.t, node_num(1)) : NULL;
+        int power = -2;
+        if (!tree) continue;
+        if (node_has_variable(tree, m->of.t)) {
+            if (m->of.sign[m->of.t] <= 0) continue;
+            Rat ratio = rat_div(eval(tree), eval(rest));
+            while (power <= 2 && !failure && !poly_vanishes(rat_add(ratio, rat_pow_int(rat_atom(atom_var(m->of.t)), power), 1).num)) power++;
+            if (failure || power > 2) { failure = NULL; continue; }
+        }
+        optimum_assume(&m->of, rest);
+    }
+}
+
+/* 1 se con i testimoni ogni condizione vale nei punti di prova dell'intorno di
+ * ampiezza near: che valga in tutto l'intorno lo controlla il verificatore. */
+static int mean_limit_holds(const MeanLimit *m, Node *const *tree) {
+    static const int far[] = {1, 2, 3, 8, 1024};
+    for (int i = 0; i < m->needs; i++)
+        for (int side = 1; side >= -1; side -= 2)
+            for (size_t k = 0; k < sizeof far / sizeof *far; k++) {
+                if (m->infinite ? m->infinite != side : m->side && m->side != side) continue;
+                Frac step = frac_make((__int128)side * (m->infinite ? m->near * far[k] : 1), m->infinite ? 1 : m->near * far[k]), v = m->infinite ? step : frac_add(m->at, step);
+                Num value;
+                int known = rat_number(eval(node_replace(tree[i], m->of.t, frac_node(v))), &value) && !failure && frac_is_zero(value.im);
+                failure = NULL;
+
+                /* Il primo punto è l'estremo, che nell'intorno non c'è. */
+                if (!known || frac_sign(value.re) < !!k || (m->whole[i] && !frac_is_int(value.re))) return 0;
+            }
+    return 1;
+}
+
+/* Cerca i testimoni e l'intorno, tra poche frazioni in un ordine fisso. Se
+ * equality non è NULL, i testimoni devono anche rendere falsa quell'uguaglianza. */
+static int mean_limit_witness(MeanLimit *m, const char *equality) {
+    static const Frac values[] = {{1, 2}, {1, 1}, {2, 1}, {1, 3}, {3, 1}, {-1, 1}, {4, 1}, {1, 10}};
+    enum { VALUES = sizeof values / sizeof *values };
+    int count = (int)strlen(m->letters), total = 1;
+    for (int i = 0; i < count; i++) total *= VALUES;
+    for (int code = 0; code < total && code < MEAN_LIMIT_TRIES; code++) {
+        Node *tree[MEAN_LIMIT_NEEDS];
+        CompositionChain chain;
+        for (int k = 0, rest = code; k < count; k++, rest /= VALUES) m->witness[k] = values[rest % VALUES];
+        integral_reset();
+        if (equality) {
+            if (!composition_chain(equality, &chain)) return 0;
+            for (int i = 0; i < chain.sides; i++) for (int k = 0; k < count && chain.tree[i]; k++) chain.tree[i] = node_replace(chain.tree[i], m->letters[k], frac_node(m->witness[k]));
+            if (composition_truth(&chain)) continue;
+        }
+        for (int i = 0; i < m->needs; i++) {
+            tree[i] = text_tree(m->need[i]);
+            for (int k = 0; k < count; k++) tree[i] = node_replace(tree[i], m->letters[k], frac_node(m->witness[k]));
+        }
+        for (m->near = 1; m->near <= 1 << 18; m->near *= 8) if (mean_limit_holds(m, tree)) return 1;
+    }
+    return 0;
+}
+
+/* a. Il limite di plain con il capitolo 29. Mette in value il valore e in
+ * nested il certificato. */
+static int mean_limit_series(MeanLimit *m, const char *plain, char *value, DtText *nested) {
+    static char request[2 * MAX_FORMULA], written[ANSWER_BYTES];
+    char point[80];
+    mean_limit_restart(m);
+    const Node *tree = text_tree(plain);
+    int fits = tree && optimum_fraction(&m->of, eval(tree), written) && !failure;
+    failure = syntax_error = NULL;
+    if (m->infinite) snprintf(point, sizeof point, "%c\\infty", m->infinite > 0 ? '+' : '-');
+    else snprintf(point, sizeof point, "\\frac{%lld}{%lld}%s", (long long)frac_num(m->at), (long long)frac_den(m->at), m->side ? m->side > 0 ? "^{+}" : "^{-}" : "");
+
+    /* Prima la funzione semplificata, poi quella che viene dalla sostituzione. */
+    for (int raw = !fits; raw < 2; raw++) {
+        if (snprintf(request, sizeof request, "\\lim_{%c\\to %s}\\left(%s\\right)", m->of.t, point, raw ? plain : written) >= MAX_FORMULA) continue;
+        Verdict v = prove_limit(request);
+        syntax_error = failure = NULL;
+        if (v.outcome != SOLVED || !v.detail || !v.certificate || strncmp(v.certificate, "certificate limit\n", 18)) continue;
+
+        /* La risposta è "richiesta = valore"; un limite che non esiste è scritto
+         * in un altro modo. */
+        size_t asked = strlen(request);
+        if (strncmp(v.detail, request, asked) || strncmp(v.detail + asked, " = ", 3)) continue;
+        if (snprintf(value, ANSWER_BYTES, "%s", v.detail + asked + 3) >= ANSWER_BYTES) continue;
+        dt_put(nested, "%s", v.certificate);
+        return !nested->broken;
+    }
+    return 0;
+}
+
+/* L'esponente più basso della lettera s nel polinomio p, che non è nullo. */
+static Frac mean_limit_low(Poly p, int s) {
+    int atom = atom_var(s);
+    Frac low = mono_exponent(&p.term[0].mono, atom);
+    for (int i = 1; i < p.count; i++) {
+        Frac e = mono_exponent(&p.term[i].mono, atom);
+        if (frac_cmp(e, low) < 0) low = e;
+    }
+    return low;
+}
+
+/* b. Il limite per continuità in s = 0 della funzione plain: scrive in moved
+ * la U di G = U/s^k, in *order k, in first U(0) con il segno visibile se k > 0, e
+ * in value il limite. Ritorna 0 se non lo decide. */
+static int mean_limit_continuous(MeanLimit *m, const char *plain, int s, char *moved, int *order, char *first, char *value) {
+    mean_limit_restart(m);
+    Node *tree = text_tree(plain), *step = letter_node(s);
+    if (!tree) return 0;
+    if (m->infinite) step = node_new(N_DIV, frac_node(frac_int(m->infinite)), step);
+    else step = node_new(N_ADD, frac_node(m->at), step);
+    tree = node_replace(tree, m->of.t, step);
+    LawFactors divisors = {0};
+    optimum_divisors(tree, &divisors);
+    Rat whole = law_cancel(eval(tree), &divisors);
+    m->of.sign[s] = (signed char)(m->infinite ? 1 : m->side);
+    Frac low = failure || !whole.num.count ? frac_int(0) : frac_add(mean_limit_low(whole.den, s), frac_neg(mean_limit_low(whole.num, s)));
+    *order = frac_sign(low) > 0 && frac_is_int(low) && frac_num(low) <= MEAN_LIMIT_ORDER ? (int)frac_num(low) : 0;
+    if (*order) whole = rat_mul(whole, rat_pow_int(rat_atom(atom_var(s)), *order));
+    const Node *written = !failure && optimum_fraction(&m->of, whole, moved) ? text_tree(moved) : NULL;
+    Rat at = written ? eval(node_replace(written, s, frac_node(frac_int(0)))) : rat_int(0);
+    int decided = written && !failure && at.den.count;
+    if (decided && !*order) decided = optimum_fraction(&m->of, at, value);
+    else if (decided) {
+        char top[ANSWER_BYTES], bottom[ANSWER_BYTES];
+        int sign = optimum_factored(&m->of, at.num, 0, top) * optimum_factored(&m->of, at.den, 0, bottom);
+        if (snprintf(first, ANSWER_BYTES, strcmp(bottom, "1") ? "\\frac{%s}{%s}" : "%s", top, bottom) >= ANSWER_BYTES) sign = 0;
+        if (*order % 2 && !m->infinite) sign *= m->side;
+        snprintf(value, ANSWER_BYTES, "%c\\infty", sign > 0 ? '+' : '-');
+        decided = sign != 0;
+    }
+    failure = syntax_error = NULL;
+    return decided;
+}
+
+/* Scrive il certificato e lo fa controllare. moved è U, order k e first U(0);
+ * moved è NULL se il limite viene dal certificato nested. NULL, o il motivo. */
+static const char *mean_limit_certify(const MeanLimit *m, const char *source, const char *answer, const char *value, const Composition *c, const DtText *nested, int s, int order, const char *moved, const char *first) {
+    integral_reset();
+    certificate_length = certificate_broken = certificate_sequences = 0;
+    cert_real = 1; /* e è il numero, e ogni altra lettera un parametro. */
+    cert_add("certificate expectation-limit\nversion 1\n");
+    cert_hex_entry("source", source);
+    cert_hex_entry("answer", answer);
+    cert_hex_entry("value", value);
+    cert_add("children %d\n%s", c->count, c->children.text);
+    if (!moved) cert_add("limit-bytes %zu\n%s", strlen(nested->text), nested->text);
+    cert_add("near %lld\nwitness %d", m->near, (int)strlen(m->letters));
+    for (int i = 0; m->letters[i]; i++) cert_add(" %c (/ %lld %lld)", m->letters[i], (long long)frac_num(m->witness[i]), (long long)frac_den(m->witness[i]));
+    cert_add("\n");
+    if (moved) { cert_add("continuous %c %d ", s, order); cert_node(text_tree(moved)); }
+    if (moved && order) { cert_add(" "); cert_node(text_tree(first)); }
+    cert_add(moved ? "\nend\n" : "end\n");
+    cert_real = 0;
+    const char *text = certificate_text, *why = NULL;
+    if (certificate_broken) return "the certificate of the limit is too long";
+    return ck_check(&text, &why, checker_steps()) == CK_ACCEPTED ? NULL : why;
+}
+
+/* La dimostrazione. plain è la funzione con le formule al posto delle medie; gli
+ * altri dati sono quelli di mean_limit_certify(). */
+static void mean_limit_explain(const MeanLimit *m, const Composition *c, const char *source, const char *plain, const char *value, int s, int order, const char *moved, const char *first, const char *claim, int truth) {
+    proof_reset();
+    proof_add("\\textbf{%s} %s", truth ? "Proof." : "Refutation.", strstr(source, "\\operatorname{Var}") ? "The variance of $g$ is $\\mathbb{E}[g^{2}]-\\mathbb{E}[g]^{2}$. " : "");
+    proof_add("The laws are defined near the point: ");
+    for (int i = 0; m->letters[i]; i++)
+        proof_add(frac_is_int(m->witness[i]) ? "%s$%c=%lld$" : "%s$%c=\\frac{%lld}{%lld}$", i ? ", " : "for example with ", m->letters[i], (long long)frac_num(m->witness[i]), (long long)frac_den(m->witness[i]));
+    if (m->infinite) proof_add("%s for every $%c%s%lld$. ", *m->letters ? "," : "", m->of.t, m->infinite > 0 ? ">" : "<-", m->near);
+    else proof_add(m->near > 1 ? "%s for every $%c$ at a distance less than $\\frac{1}{%lld}$ from it%s. " : "%s for every $%c$ at a distance less than $%lld$ from it%s. ",
+                   *m->letters ? "," : "", m->of.t, m->near, m->side ? m->side > 0 ? ", on its right" : ", on its left" : "");
+    proof_add("Each expectation is a function of the parameters of its law:\n%s", c->shown.text);
+    proof_add("So the limit is that of the function\n$$%s$$\n", skip_layout(plain));
+    if (!moved) proof_add("of the variable $%c$ alone, and its expansion at the point gives $%s$.", m->of.t, value);
+    else {
+        char at[64];
+        if (m->infinite) snprintf(at, sizeof at, "%s\\frac{1}{%c}", m->infinite > 0 ? "" : "-", s);
+        else if (frac_is_int(m->at)) snprintf(at, sizeof at, "%lld+%c", (long long)frac_num(m->at), s);
+        else snprintf(at, sizeof at, "\\frac{%lld}{%lld}+%c", (long long)frac_num(m->at), (long long)frac_den(m->at), s);
+        proof_add("With $%c=%s$ it is\n", m->of.t, at);
+        if (order) {
+            proof_add("$$\\frac{1}{%c", s);
+            if (order > 1) proof_add("^{%d}", order);
+            proof_add("}\\cdot\\left(%s\\right)$$\n", moved);
+            proof_add("where the second factor is continuous at $%c=0$, and there it is $%s%s0$. So the limit is $%s$.", s, first, (*value == '+') == (m->side >= 0 || order % 2 == 0) ? ">" : "<", value);
+        } else proof_add("$$%s$$\nwhich is continuous at $%c=0$, where it is $%s$. This is the limit.", moved, s, value);
+    }
+    if (claim && !truth && *m->letters && !strstr(value, "\\infty")) proof_add(" With the values above the other side is a different number.");
+    if (claim) proof_add(" The statement is %s.", truth ? "true" : "false");
+    proof_add(" $\\Box$");
+}
+
+/* Decide \lim_{v\to a} f, o \lim_{v\to a} f = L, con medie, probabilità o
+ * varianze di leggi nella funzione f. Ritorna 0 se formula non ha questa
+ * forma; altrimenti riempie *verdict e ritorna 1. */
+static int solve_mean_limit(const char *formula, Verdict *verdict) {
+    static MeanLimit m;
+    static char source[MAX_FORMULA], value[ANSWER_BYTES], moved[ANSWER_BYTES], first[ANSWER_BYTES];
+    memset(&m, 0, sizeof m);
+    snprintf(source, sizeof source, "%s", formula);
+    if (strncmp(skip_layout(source), "\\lim_{", 6)) return 0;
+    const char *body = mean_limit_point(&m, source), *end = body;
+    *verdict = (Verdict){.outcome = UNSUPPORTED, .reason = "the limit needs a letter that goes to a rational number, to +\\infty or to -\\infty; without a sign \\infty is read only after n, which has no other limit"};
+    if (!body) return 1;
+    for (int depth = 0; *end && (depth || *end != '='); end++) depth += (*end == '(' || *end == '{') - (*end == ')' || *end == '}');
+    const char *claim = *end ? end + 1 : NULL, *why = mean_limit_laws(&m, body, (size_t)(end - body));
+    Composition c = {0};
+    DtText plain = {0}, nested = {0};
+    if (!why) composition_rewrite(&c, &plain, body, (size_t)(end - body), 0);
+    if (!why) why = c.why ? c.why : plain.broken ? "not enough memory for the statement" : !c.count ? "the limit has no expectation of a law" : NULL;
+    if (!why && !mean_limit_witness(&m, NULL)) why = "no values of the letters were found for which the laws are defined near the point";
+
+    /* Il limite: con una sola lettera la serie, altrimenti la continuità. */
+    int s = 0, order = 0, truth = 1, single = 0;
+    if (!why) {
+        char letters[24] = "";
+        integral_reset();
+        const Node *tree = text_tree(plain.text);
+        if (tree) expectation_letters(tree, m.of.t, letters, sizeof letters);
+        for (const char *k = "shuwz"; *k && !s; k++) if (!composition_letter(source, strlen(source), *k)) s = *k;
+        single = tree && !*letters && mean_limit_series(&m, plain.text, value, &nested);
+        if (!single && (!s || !mean_limit_continuous(&m, plain.text, s, moved, &order, first, value))) why = "with the values in place of the expectations the limit is not decided";
+    }
+
+    /* L'uguaglianza: value = L è una catena del capitolo 319. Se contiene
+     * lettere è falsa quando lo è con i loro testimoni. */
+    if (!why && claim) {
+        DtText equality = {0};
+        CompositionChain chain;
+        integral_reset();
+        dt_put(&equality, "%s=%s", value, claim);
+        truth = !equality.broken && composition_chain(equality.text, &chain) && chain.sides == 2 ? composition_truth(&chain) : -1;
+        if (truth < 0 && !equality.broken && !syntax_error && chain.sides == 2) {
+            for (int i = 0; i < 2; i++) expectation_letters(chain.tree[i], m.of.t, m.letters, sizeof m.letters);
+            if (strlen(m.letters) <= MEAN_LIMIT_LETTERS && mean_limit_witness(&m, equality.text)) truth = 0;
+        }
+        syntax_error = failure = NULL;
+        free(equality.text);
+        if (truth < 0) why = "the limit was computed, but it is not known to be equal to the other side or different from it";
+    }
+    if (!why) why = mean_limit_certify(&m, source, !claim ? value : truth ? "true" : "false", value, &c, &nested, s, order, single ? NULL : moved, first);
+    failure = syntax_error = NULL;
+    if (!why) {
+        mean_limit_explain(&m, &c, source, plain.text, value, s, order, single ? NULL : moved, first, claim, truth);
+        if (proof_broken) why = "proof too long" RESOURCE_LIMIT(RESOURCE_LENGTH);
+    }
+    explanation.steps = 0;
+    *verdict = why ? (Verdict){.outcome = NOT_PROVED, .reason = why}
+                   : (Verdict){.outcome = !claim ? SOLVED : truth ? PROVED : REFUTED, .detail = claim ? NULL : value, .proof = proof_text,
+                               .certificate = certificate_text, .method = "by the limit of the certified values of its expectations"};
+    free(c.children.text);
+    free(c.shown.text);
+    free(plain.text);
+    free(nested.text);
+    return 1;
 }
 
 /* =============================================================================
@@ -312725,6 +313108,8 @@ static Verdict prove_core_body(const Item *item) {
     if (strstr(formula, "\\operatorname{Mean}_{") || strstr(formula, "\\operatorname{Prob}_{") || strstr(formula, "\\operatorname{Var}_{")) {
         if (stack_guard) return too_long;
         Verdict composed;
+        if (solve_mean_limit(formula, &composed)) return nfd_route("limits of expectations (chapter 322)",
+            "a limit at a rational point or at infinity of one product, with Mean, Prob and Var of laws written in their subscripts", composed);
         if (solve_composition(formula, &composed)) return nfd_route("expectations inside a statement (chapter 319)",
             "a comparison, or an expression, with Mean, Prob and Var of laws written in their subscripts", composed);
     }

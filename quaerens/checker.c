@@ -1631,6 +1631,9 @@
  *     minimo (o massimo) su \mathbb{R}^k della funzione di secondo grado
  *     scritta in source, per ogni valore reale delle osservazioni e delle
  *     altre lettere con cui valgono le condizioni scritte in value.
+ *   - "certificate expectation-limit" (capitolo 322): il limite scritto in
+ *     source, di un'espressione che contiene medie, è value, per ogni valore
+ *     delle altre lettere con cui le leggi sono definite vicino al punto.
  *
  * COMPILAZIONE
  *
@@ -2030,6 +2033,7 @@
  *  320. Il massimo di una funzione di una variabile e la massima
  *       verosimiglianza: il segno della derivata, o il bordo del sostegno.
  *  321. I minimi quadrati come completamento dei quadrati
+ *  322. Il limite di una media: la formula al posto della media, poi il limite
  *  312. Controimmagini di semirette, intersezioni e separazione razionale.
  *  276. Finestre con un estremo irrazionale o un polo: carte accanto agli
  *       estremi, e la sorgente di una partizione (276a-276d).
@@ -51012,7 +51016,7 @@ static int ck_iv_ncdf(CkIv *out, const CkIv *a, long long bits) {
  *
  * roots e' il piu' grande indice di radice ammesso: due per i certificati
  * nati con le sole radici quadrate (questo e il 40), CK_ANY_ROOT per i segni
- * dei capitoli 316-321. */
+ * dei capitoli 316-322. */
 #define CK_ANY_ROOT LLONG_MAX
 static int ck_floor_constant_tree(const CkNode *n,long long roots) {
     if(!n || !ck_finite_step())return 0;
@@ -168932,6 +168936,7 @@ static CkAnswer ck_estimability(const char **text, const char **why, long long s
  *     source N ...
  *     answer N ...
  *     general n p R            facoltativo, per la legge binomiale
+ *     over D N                 facoltativo, dopo general
  *     end
  *
  * che lega a una sorgente i certificati law-mean e binomial-mean del capitolo
@@ -168943,6 +168948,10 @@ static CkAnswer ck_estimability(const char **text, const char **why, long long s
  * un esponenziale, perché la loro generatrice dei momenti è finita ovunque.
  * Il capitolo 21 vuole n e p della binomiale come lettere: con general si
  * prova la formula R con due lettere nuove, e la si legge nei parametri dati.
+ * Vuole anche divisori che non si annullano mai; con over la funzione è N / D,
+ * dove D non contiene l'osservazione, R è la media di N, e per la linearità
+ * quella di N / D è R / D, dove D non è zero. D è una funzione razionale delle
+ * lettere e non è identicamente nulla, altrimenti la divisione è rifiutata.
  *
  * 319c. IL CONFRONTO. Le lettere rimaste sono i parametri: l'enunciato dice
  * che il confronto vale per tutti i loro valori nel dominio delle leggi, dove
@@ -169060,6 +169069,26 @@ static const CkNode *ck_comp_side_form(const CkNode *n) {
     return n;
 }
 
+/* 1 se la richiesta di m non contiene la lettera name. */
+static int ck_moment_new(const CkMoment *m, char name) {
+    return name != m->observed && !ck_mentions(m->function, name) && !ck_mentions(m->parameter[0], name) && !ck_mentions(m->parameter[1], name);
+}
+
+/* 1 se n è fatta di numeri, della lettera v (con v = 0, di lettere qualunque) e
+ * delle quattro operazioni, con esponenti interi: ck_eval() la calcola esatta, e
+ * riconosce sempre se è identicamente nulla. */
+static int ck_moment_rational(const CkNode *n, char v) {
+    long long power;
+    switch (n->kind) {
+    case CK_NUMBER: return 1;
+    case CK_LETTER: return !v || n->name == v;
+    case CK_NEG: return ck_moment_rational(n->a, v);
+    case CK_ADD: case CK_SUB: case CK_MUL: case CK_DIV: return ck_moment_rational(n->a, v) && ck_moment_rational(n->b, v);
+    case CK_POW: return ck_exponent(n->b, &power) && ck_moment_rational(n->a, v);
+    default: return 0;
+    }
+}
+
 /* 319b. Il controllo del certificato moment-mean. */
 static CkAnswer ck_moment_mean(const char **text, const char **why, long long steps, const CkExpected *expected) {
     static _Thread_local char reason[256];
@@ -169091,14 +169120,21 @@ static CkAnswer ck_moment_mean(const char **text, const char **why, long long st
         const CkNode *n = ck_read(), *p = ck_status == CK_ACCEPTED ? ck_read() : NULL;
         result = ck_status == CK_ACCEPTED ? ck_read() : NULL;
         if (ck_status == CK_ACCEPTED && (m.law != CK_LAW_BIN || n->kind != CK_LETTER || p->kind != CK_LETTER || n->name == p->name ||
-            ck_mentions(m.function, n->name) || ck_mentions(m.function, p->name) || ck_mentions(size, n->name) || ck_mentions(size, p->name) ||
-            ck_mentions(chance, n->name) || ck_mentions(chance, p->name))) ck_reject("the general letters of the binomial law are not new");
+            !ck_moment_new(&m, n->name) || !ck_moment_new(&m, p->name))) ck_reject("the general letters of the binomial law are not new");
         if (ck_status == CK_ACCEPTED && !ck_tr_line()) ck_reject("text after the general binomial value");
+        const CkNode *read = result;
+        if (ck_status == CK_ACCEPTED && ck_word("over")) {
+            const CkNode *divisor = ck_read(), *scaled = ck_status == CK_ACCEPTED ? ck_read() : NULL;
+            if (ck_status == CK_ACCEPTED && (!ck_tr_line() || ck_mentions(divisor, (char)m.observed) || !ck_moment_rational(divisor, 0)))
+                ck_reject("the divisor is not a rational function without the observation");
+            if (ck_status == CK_ACCEPTED) ck_comp_zero(ck_pair(CK_SUB, m.function, ck_pair(CK_DIV, scaled, divisor)));
+            m.function = scaled;
+            read = ck_pair(CK_DIV, result, divisor);
+        }
         if (ck_status == CK_ACCEPTED) {
-            const CkNode *read = ck_prim_at(ck_prim_at(result, n->name, size), p->name, chance);
+            read = ck_comp_side_form(ck_prim_at(ck_prim_at(read, n->name, size), p->name, chance));
             size = n;
             chance = p;
-            read = ck_comp_side_form(read);
             value = ck_comp_side_form(value);
             if (ck_status == CK_ACCEPTED) ck_comp_zero(ck_pair(CK_SUB, read, value));
         }
@@ -170533,6 +170569,471 @@ done:
 }
 
 /* =============================================================================
+ * 322. IL LIMITE DI UNA MEDIA
+ * =============================================================================
+ *
+ * A che cosa serve. La statistica asintotica chiede che cosa succede a una
+ * media, o a una varianza, quando il campione cresce o un parametro si avvicina
+ * a un valore:
+ *
+ *     \lim_{n\to\infty}\operatorname{Var}_{X\sim\operatorname{Bin}(n,p)}(\frac{X}{n}) = 0
+ *
+ * Non serve una teoria dei limiti di leggi: per ogni n la varianza è una
+ * formula certificata, p(1-p)/n, e quel che resta è il limite di una funzione.
+ *
+ *     certificate expectation-limit
+ *     version 1
+ *     source N ...  answer N ...  value N ...    la richiesta, la risposta, il limite
+ *     children K ...                             come nel capitolo 319
+ *     limit-bytes N e un certificato limit       (322d)
+ *     near R                                     un intero positivo
+ *     witness K c q ...                          K >= 0 lettere con un valore
+ *     continuous s k U F                         (322c), se manca limit-bytes
+ *     end
+ *
+ * 322a. LA SOSTITUZIONE. È quella del capitolo 319, dentro il limite: dà una
+ * funzione G(v), uguale a quella della sorgente per tutti i v e tutte le altre
+ * lettere con cui i parametri delle leggi stanno nel loro dominio.
+ *
+ * 322b. DOVE LE LEGGI SONO DEFINITE. Un limite ha senso se la funzione è
+ * definita vicino al punto. Le condizioni di dominio senza v sono ipotesi sulle
+ * altre lettere, e così quelle della forma a v^j > 0, se v è positiva vicino al
+ * punto: allora a > 0. Perché non siano impossibili insieme, witness dà un valore a
+ * ognuna: con quei valori ogni condizione deve valere per tutti i v dell'intorno
+ * v > R, v < -R, o di raggio 1/R intorno ad a. Il primo parametro di una
+ * binomiale è un intero: può contenere v solo se v va a +\infty e quel
+ * parametro è un polinomio in v a coefficienti interi. Allora il limite è
+ * quello lungo gli interi: se G ha limite per v reale, è lo stesso.
+ *
+ * 322c. PER CONTINUITÀ. Sia v = 1/s, v = -1/s oppure v = a + s, e sia k >= 0
+ * un intero. U è una scrittura di G(v(s)) s^k definita e continua anche in
+ * s = 0: si controlla che sia la stessa funzione, che in s = 0 ogni sua parte
+ * sia definita, e che i divisori, gli argomenti dei logaritmi e delle radici
+ * non vi si annullino. Con k = 0 il limite è U(0): di n/(n + b), con s = 1/n, si
+ * scrive U = 1/(1 + b s). F c'è solo con k > 0, ed è U(0) scritto in modo che se
+ * ne veda il segno, come p(1 - p); allora G = U/s^k va a \infty con quel segno, cambiato se s è negativa e k dispari.
+ * Dai due lati, con k dispari, il limite non c'è.
+ *
+ * G stessa deve essere definita vicino al punto. Un divisore che cambia segno va
+ * bene se ha un numero finito di zeri, perché un intorno più piccolo li
+ * esclude: così n + b, con b qualunque. Se è una funzione razionale delle
+ * lettere, basta che nel numeratore, come polinomio in v, un coefficiente non
+ * sia zero: lo è quello i cui termini hanno tutti lo stesso segno e solo
+ * lettere positive.
+ *
+ * 322d. CON IL CAPITOLO 14. Se l'unica lettera è v, il limite può venire da un
+ * certificato limit, che si verifica da solo; qui si controlla che parli della
+ * stessa funzione, dello stesso punto e dello stesso valore.
+ *
+ * Il teorema. Per ogni valore delle altre lettere con cui le leggi sono definite
+ * per ogni v abbastanza vicino al punto, il limite della sorgente è value. Con
+ * answer true o false la risposta riguarda l'uguaglianza della sorgente per
+ * tutti quei valori: è falsa quando uno solo dei due membri è infinito, o quando
+ * con i testimoni sono due numeri diversi. */
+
+/* Una richiesta di limite: la lettera v e il punto, che è \pm\infty se
+ * infinite vale \pm 1, altrimenti at, da destra (side 1), da sinistra (-1) o
+ * dai due lati (0). near è R. */
+typedef struct {
+    int v, infinite, side;
+    CkNum at;
+    long long near;
+} CkEvPoint;
+
+/* Legge "\lim_{v\to a}" in *s, che avanza fino alla funzione. */
+static int ck_el_point(CkEvPoint *p, CkLaWork *work, const char **s) {
+    static const char *const ends[] = {"^{+}", "^{-}", "^+", "^-"};
+    char where[64];
+    const char *at = *s, *arrow;
+    while (isspace((unsigned char)*at)) at++;
+    if (!strncmp(at, "\\displaystyle", 13)) at += 13;
+    while (isspace((unsigned char)*at)) at++;
+    if (strncmp(at, "\\lim_{", 6)) return 0;
+    size_t length = ck_comp_group(at + 5, '{', '}');
+    if (!length || !(arrow = strstr(at, "\\to")) || arrow > at + 5 + length) return 0;
+    CkScReader r = {.input = {.at = at + 6, .work = work}};
+    if (!ck_lu_letter(&r.input, &p->v) || p->v == 'e' || (ck_la_space(&r.input), r.input.at != arrow)) return 0;
+
+    /* Il punto, senza la graffa che lo chiude e senza il lato. */
+    size_t n = (size_t)(at + 5 + length - 1 - (arrow + 3));
+    if (n >= sizeof where) return 0;
+    memcpy(where, arrow + 3, n);
+    where[n] = 0;
+    for (int i = 0; i < 4 && !p->side; i++) {
+        size_t tail = strlen(ends[i]);
+        if (n > tail && !strcmp(where + n - tail, ends[i])) { where[n - tail] = 0; p->side = i % 2 ? -1 : 1; }
+    }
+    CkCompSide point;
+    r.input.at = where;
+    if (!ck_comp_side(&r, &point) || (ck_la_space(&r.input), *r.input.at)) return 0;
+    p->infinite = point.infinite;
+    if (point.infinite ? p->side : !ck_ha_rational(point.value, &p->at)) return 0;
+    *s = at + 5 + length;
+    return ck_status == CK_ACCEPTED;
+}
+
+/* Le condizioni di dominio della legge di m: need[k] > 0. Ritorna quante sono. */
+static int ck_el_domain(const CkMoment *m, const CkNode *need[3]) {
+    const CkNode *p = m->parameter[0], *q = m->parameter[1];
+    int count = 0;
+    if (m->law == 6) need[count++] = ck_pair(CK_SUB, q, p);                       /* Uniform */
+    else {
+        if (m->law != 3 && m->law != 7) need[count++] = p;                        /* tutte, tranne N e Laplace */
+        if (q) need[count++] = q;
+    }
+    if (m->law == 5 || m->law == CK_LAW_BIN) need[count++] = ck_pair(CK_SUB, ck_number_node(1), q); /* NegBin, Bin */
+    return count;
+}
+
+/* Il polinomio u nella lettera v, come albero. */
+static const CkNode *ck_el_polynomial(const CkUni *u, char v) {
+    const CkNode *sum = ck_number_node(0);
+    for (int k = u->degree; k >= 0; k--) sum = ck_pair(CK_ADD, ck_pair(CK_MUL, sum, ck_tp_variable(v)), ck_num_tree(u->c[k]));
+    return sum;
+}
+
+/* 1 se n è positiva su (end[0], end[1]). Un rapporto di polinomi lo è se
+ * numeratore e denominatore hanno lo stesso segno costante: così 1 - 1/v, che
+ * scritta come differenza non mostra il segno. I punti isolati in cui n non è
+ * definita sono in numero finito, e un intorno più piccolo li esclude. */
+static int ck_el_positive(const CkPrimEnd end[2], char v, const CkNode *n) {
+    if (!ck_moment_rational(n, v)) return ck_prim_mask(end, v, n) == CK_POSITIVE_BIT;
+    CkRat r = ck_rat_plain(ck_eval(n));
+    CkUni part[2];
+    if (ck_status != CK_ACCEPTED || !r.den.count) return 0;
+    ck_uni_of(r.num, &part[0]);
+    ck_uni_of(r.den, &part[1]);
+    int sign = ck_status == CK_ACCEPTED ? ck_prim_polynomial_sign(end, v, ck_el_polynomial(&part[0], v)) : 0;
+    return sign && sign == ck_prim_polynomial_sign(end, v, ck_el_polynomial(&part[1], v));
+}
+
+/* 322b. Vuole che need, con i valori dei testimoni, sia positiva in tutto
+ * l'intorno del punto. */
+static void ck_el_nearby(const CkEvPoint *p, const CkNode *need) {
+    CkNum reach = ck_num_int(p->near), step = p->infinite ? reach : ck_num_inv(reach);
+    for (int side = 1; side >= -1 && ck_status == CK_ACCEPTED; side -= 2) {
+        CkPrimEnd end[2] = {{0}, {0}};
+        if (p->infinite ? p->infinite != side : p->side && p->side != side) continue;
+        CkNum from = p->infinite ? ck_num_mul(ck_num_int(side), reach) : p->at, to = ck_num_add(from, side > 0 ? step : ck_num_neg(step));
+        for (int k = 0; k < 2; k++) {
+            int away = side > 0 ? k : !k;
+            if (p->infinite && away) { end[k].infinite = side; continue; }
+            end[k].node = ck_num_tree(away ? to : from);
+            ck_prim_enclose(&end[k]);
+        }
+        if (!ck_el_positive(end, (char)p->v, need) && ck_status == CK_ACCEPTED) ck_reject("a law is not defined near the point of the limit");
+    }
+}
+
+/* 322b. Vuole che size, il numero di prove di una binomiale con i testimoni al
+ * posto delle lettere, sia un intero per ogni valore di v che il limite vede. */
+static void ck_el_trials(const CkEvPoint *p, const CkNode *size) {
+    if (ck_status != CK_ACCEPTED) return;
+    if (!ck_rc_polynomial(size, (char)p->v, 0, 0)) { ck_unsupported("the number of trials is not a polynomial"); return; }
+    CkRat value = ck_rat_plain(ck_eval(size));
+    CkUni u;
+    if (ck_status != CK_ACCEPTED || !ck_poly_is_constant(value.den)) return;
+    ck_uni_of(value.num, &u);
+    for (int k = 0; k <= u.degree && ck_status == CK_ACCEPTED; k++)
+        if (!ck_num_is_int(ck_num_mul(u.c[k], ck_num_inv(value.den.term[0].coef)))) ck_reject("the number of trials is not an integer");
+    if (u.degree > 0 && p->infinite != 1) ck_reject("the number of trials is an integer, and has no values near the point");
+}
+
+/* 322b. Controlla i domini delle leggi dei figli; le condizioni senza v, o in cui
+ * v è solo un fattore, diventano fatti di *o. name e given sono i testimoni. */
+static void ck_el_laws(CkOptimum *o, const CkEvPoint *p, CkLaWork *work, const CkComposition *c, const char *name, const CkNum *given, int count) {
+    const CkNode *fact[3 * CK_COMP_CHILDREN];
+    int facts = 0;
+
+    /* I polinomi in una lettera si leggono nell'indeterminata 0 (9a): v deve
+     * essere la prima lettera che si valuta, e i fatti, che ne valutano altre,
+     * si aggiungono dopo. */
+    if (ck_var_letter((char)p->v)) { ck_unsupported("the variable of the limit is not the first letter"); return; }
+    for (int i = 0; i < c->count && ck_status == CK_ACCEPTED; i++) {
+        CkMoment m;
+        CkCompTerm t;
+        const CkNode *need[3];
+        const char *s = c->child[i].request;
+        if (!ck_moment_source(&m, work, s)) {
+            /* Un figlio senza lettere è un numero, e non ha condizioni. */
+            ck_status = CK_ACCEPTED;
+            ck_reason = "";
+            if (!ck_comp_term(s, &t)) { ck_unsupported("a child is not an expectation"); return; }
+            for (int k = 0; k < 128; k++) if (isalpha(k) && k != 'e' && k != t.observed && ck_comp_letter(s, strlen(s), (char)k)) { ck_unsupported("the domain of a law with letters is not known"); return; }
+            continue;
+        }
+        int needs = ck_el_domain(&m, need);
+        for (int k = 0; k < needs && ck_status == CK_ACCEPTED; k++) {
+            fact[facts++] = need[k];
+            for (int j = 0; j < count; j++) need[k] = ck_prim_at(need[k], name[j], ck_num_tree(given[j]));
+            if (ck_status == CK_ACCEPTED && !ck_only_letter(need[k], (char)p->v)) { ck_reject("a letter of a law has no witness"); return; }
+            ck_el_nearby(p, need[k]);
+        }
+        if (m.law == CK_LAW_BIN) ck_el_trials(p, need[0]);
+    }
+
+    /* Da a/v > 0 vicino a un punto in cui v > 0 segue a > 0. */
+    int positive = p->infinite ? p->infinite > 0 : ck_num_sign(p->at) > 0 || (!ck_num_sign(p->at) && p->side > 0);
+    for (int i = 0; i < facts && ck_status == CK_ACCEPTED; i++) {
+        const CkNode *n = fact[i], *rest = ck_prim_at(n, (char)p->v, ck_number_node(1));
+        int power = -2;
+        if (ck_mentions(n, (char)p->v)) {
+            while (power <= 2 && !ck_mx_equal(n, ck_pair(CK_MUL, rest, ck_pair(CK_POW, ck_tp_variable((char)p->v), ck_number_node(power))))) power++;
+            if (!positive || power > 2) continue;
+        }
+        ck_mx_fact(o, rest);
+    }
+}
+
+/* 322c. Vuole che n sia definita e continua in s = 0. */
+static void ck_el_continuous(CkOptimum *o, const CkNode *n, char s) {
+    if (!n || ck_status != CK_ACCEPTED) return;
+    if (!ck_mentions(n, s)) { if (!ck_mx_signs(o, n) && ck_status == CK_ACCEPTED) ck_unsupported("a part of the function is not known to be defined"); return; }
+    if (n->kind == CK_LETTER) return;
+    ck_el_continuous(o, n->a, s);
+    ck_el_continuous(o, n->b, s);
+    if (ck_status != CK_ACCEPTED) return;
+    long long power;
+    const CkNode *zero = ck_number_node(0), *inside = n->kind == CK_RADICAL ? n->b : n->a;
+    switch (n->kind) {
+    case CK_NEG: case CK_ADD: case CK_SUB: case CK_MUL: case CK_EXP: case CK_SIN: case CK_COS: case CK_ATAN: return;
+    case CK_DIV: {
+        int signs = ck_mx_signs(o, ck_prim_at(n->b, s, zero));
+        if (signs != CK_POSITIVE_BIT && signs != CK_NEGATIVE_BIT && ck_status == CK_ACCEPTED) ck_unsupported("a divisor may be zero at the point");
+        return;
+    }
+    case CK_POW:
+        if (ck_exponent(n->b, &power) && power >= 0) return;
+        /* fall through */
+    case CK_LN: case CK_RADICAL: case CK_SQRT:
+        ck_mx_positive(o, ck_prim_at(inside, s, zero), "a base, a logarithm or a root is not known to be positive at the point");
+        return;
+    default: ck_unsupported("the function is not known to be continuous");
+    }
+}
+
+/* 322c. 1 se n, funzione razionale delle lettere, ha un numero finito di zeri in
+ * v per ogni valore delle altre lettere. */
+static int ck_el_few_zeros(const CkNode *n, char v) {
+    int at = ck_var_letter(v);
+    CkPoly p = ck_rat_plain(ck_eval(n)).num;
+    for (int i = 0; i < p.count && ck_status == CK_ACCEPTED; i++) {
+        int same = 1;
+        for (int j = 0; j < p.count && same; j++) {
+            if (p.term[j].e[at] != p.term[i].e[at]) continue;
+            same = ck_num_sign(p.term[j].coef) == ck_num_sign(p.term[i].coef);
+            for (int k = 0; k < ck_var_count; k++) same &= k == at || !p.term[j].e[k] || (ck_vars[k].kind == CK_VAR_LETTER && strchr(ck_positive, ck_vars[k].name));
+        }
+        if (same) return 1;
+    }
+    return 0;
+}
+
+/* 322c. Vuole che n, funzione di v, sia definita vicino al punto. */
+static void ck_el_defined(CkOptimum *o, const CkNode *n, char v) {
+    long long power;
+    if (!n || ck_status != CK_ACCEPTED) return;
+    int algebra = n->kind == CK_NEG || n->kind == CK_ADD || n->kind == CK_SUB || n->kind == CK_MUL || n->kind == CK_DIV ||
+                  (n->kind == CK_POW && ck_exponent(n->b, &power) && power >= 0);
+    if (!algebra || !ck_mentions(n, v)) {
+        if (!ck_mx_signs(o, n) && ck_status == CK_ACCEPTED) ck_unsupported("the function is not known to be defined near the point");
+        return;
+    }
+    ck_el_defined(o, n->a, v);
+    ck_el_defined(o, n->b, v);
+    if (n->kind != CK_DIV) return;
+    int signs = ck_mx_signs(o, n->b);
+    if (ck_status == CK_ACCEPTED && (!signs || (signs & CK_ZERO_BIT)) && !(ck_moment_rational(n->b, 0) && ck_el_few_zeros(n->b, v)) && ck_status == CK_ACCEPTED)
+        ck_unsupported("a divisor may be zero near the point");
+}
+
+/* 322c. Vuole che u = g s^k, nella lettera s, provi che il limite di g è limit;
+ * shown è u(0), o NULL se k = 0. */
+static void ck_el_moved(CkOptimum *o, const CkEvPoint *p, const CkNode *g, const CkNode *u, const CkNode *shown, char s, long long k, CkCompSide limit) {
+    if (ck_status != CK_ACCEPTED) return;
+    const CkNode *small = ck_tp_variable(s), *inverse = ck_pair(CK_DIV, ck_number_node(1), small), *first = ck_prim_at(u, s, ck_number_node(0));
+    const CkNode *moved = p->infinite > 0 ? inverse : p->infinite ? ck_pair(CK_NEG, inverse, NULL) : ck_pair(CK_ADD, ck_num_tree(p->at), small);
+    ck_el_defined(o, g, (char)p->v);
+    ck_el_continuous(o, u, s);
+    ck_mx_identity(o, ck_pair(CK_MUL, ck_prim_at(g, (char)p->v, moved), ck_pair(CK_POW, small, ck_number_node(k))), u);
+    if (ck_status != CK_ACCEPTED) return;
+    if (!k != !limit.infinite) { ck_reject("the order of the function does not agree with the limit"); return; }
+    if (!k) { ck_mx_identity(o, first, limit.value); return; }
+
+    /* Il segno di F/s^k per gli s dell'intorno. */
+    ck_mx_identity(o, first, shown);
+    int turned = p->side < 0 && k % 2;
+    if (!p->infinite && !p->side && k % 2) { ck_reject("the function has two different limits at the two sides of the point"); return; }
+    if (ck_mx_signs(o, shown) != ((limit.infinite > 0) != turned ? CK_POSITIVE_BIT : CK_NEGATIVE_BIT) && ck_status == CK_ACCEPTED)
+        ck_unsupported("the sign of the function near the point is not known");
+}
+
+/* 322d. Controlla che il certificato child, già verificato, dica che il limite
+ * di g nel punto è value. */
+static void ck_el_nested(CkOptimum *o, const CkEvPoint *p, const char *child, const CkNode *g, CkCompSide value) {
+    const char *back = ck_cursor;
+    CkNum at;
+    int same = 0;
+    ck_cursor = child;
+    if (ck_word("certificate") && ck_word("limit") && ck_tr_line() && ck_word("variable") && (ck_skip(), *ck_cursor == p->v) && (ck_cursor++, ck_tr_line()) && ck_word("point")) {
+        if (p->infinite) same = ck_word(p->infinite > 0 ? "+infinity" : "-infinity");
+        else {
+            const CkNode *point = ck_read();
+            int side = ck_word("right") ? 1 : ck_word("left") ? -1 : 0;
+            same = ck_status == CK_ACCEPTED && ck_ha_rational(point, &at) && !ck_num_cmp(at, p->at) && side == p->side;
+        }
+    }
+    const CkNode *function = same && ck_tr_line() && ck_word("function") ? ck_read() : NULL, *written = NULL;
+    int infinite = 0;
+    if (!function || ck_status != CK_ACCEPTED || !ck_tr_line() || !ck_word("claim")) same = 0;
+    else if (ck_word("value")) written = ck_read();
+    else infinite = ck_word("plus") ? 1 : ck_word("minus") ? -1 : 0;
+    if (ck_status == CK_ACCEPTED && (!same || (!written && !infinite) || !ck_word("true") || infinite != value.infinite)) ck_reject("the limit certificate is about another limit");
+    ck_cursor = back;
+    if (ck_status != CK_ACCEPTED) return;
+    if (written) ck_mx_identity(o, written, value.value);
+    if (ck_same(function, g)) return;
+    ck_el_defined(o, g, (char)p->v);
+    ck_mx_identity(o, function, g);
+}
+
+/* Legge un membro intero: un'espressione, o \pm\infty. */
+static int ck_el_value(CkOptimum *o, CkLaWork *work, const char *text, CkCompSide *side) {
+    CkScReader r = {.input = {.at = text, .work = work}, .coordinates = o->letters, .exponential = 1};
+    int read = ck_comp_side(&r, side);
+    ck_la_space(&r.input);
+    return read && !*r.input.at && ck_status == CK_ACCEPTED && (side->infinite || !ck_mentions(side->value, (char)o->t));
+}
+
+/* Il certificato expectation-limit. */
+static CkAnswer ck_expectation_limit(const char **text, const char **why, long long steps, const CkExpected *expected) {
+    char *source = NULL, *answer = NULL, *value = NULL, *nested = NULL, name[8];
+    CkComposition c = {0};
+    CkPbText plain = {0};
+    CkOptimum o = {0};
+    CkEvPoint p = {0};
+    CkNum given[8];
+    long long count = 0, letters = 0;
+    size_t bytes = 0;
+    ck_begin(*text, steps);
+    ck_positive[0] = ck_nonzero[0] = '\0';
+    ck_unit_letter = 0;
+    CkLaWork work = {(unsigned long long)ck_eval_limit, CK_ARENA_BYTES};
+    if (!ck_word("certificate") || !ck_word("expectation-limit") || !ck_tr_line() || !ck_word("version") || !ck_word("1") || !ck_tr_line() ||
+        !(source = ck_la_source_text(&work)) || !(answer = ck_ls_answer_text(&work, 0)) || !(value = ck_ev_optional(&work, "value"))) { ck_reject("malformed certificate: the header of the limit"); goto done; }
+    if (!ck_word("children") || !ck_tr_ll(&count, 1, CK_COMP_CHILDREN) || !ck_tr_line()) { ck_reject("malformed certificate: the children of the limit"); goto done; }
+    if (!(c.child = calloc((size_t)count, sizeof *c.child))) { ck_unsupported("not enough memory for the children of the limit"); goto done; }
+    while (c.count < count) if (!ck_ey_child_read(&c.child[c.count++])) { ck_reject("malformed child of the limit"); goto done; }
+    if (!ck_ey_children_check(c.child, c.count, ck_cursor, steps)) goto done;
+
+    /* Il certificato del limite, se c'è. Si verifica prima di leggere il resto,
+     * perché la verifica riusa la memoria. */
+    ck_skip();
+    if (!strncmp(ck_cursor, "limit-bytes", 11)) {
+        const char *reason = "", *after;
+        if (!ck_ho_bytes("limit-bytes", &bytes) || !(nested = ck_ho_copy(bytes))) { ck_reject("malformed nested limit"); goto done; }
+        after = ck_cursor;
+        const char *at = nested;
+        CkAnswer found = ck_check(&at, &reason, steps);
+        while (isspace((unsigned char)*at)) at++;
+        ck_begin(after, steps);
+        if (found == CK_UNSUPPORTED) ck_unsupported(reason);
+        else if (found != CK_ACCEPTED || *at) ck_reject(found == CK_ACCEPTED ? "text after the nested limit" : reason);
+        if (ck_status != CK_ACCEPTED) goto done;
+    }
+
+    /* L'intorno e i testimoni. */
+    if (!ck_word("near") || !ck_tr_ll(&p.near, 1, 1 << 20) || !ck_tr_line() || !ck_word("witness") || !ck_tr_ll(&letters, 0, 8)) { ck_reject("malformed neighbourhood of the limit"); goto done; }
+    for (int i = 0; i < letters; i++) {
+        ck_skip();
+        name[i] = *ck_cursor;
+        if (!isalpha((unsigned char)name[i]) || name[i] == 'e' || memchr(name, name[i], (size_t)i)) { ck_reject("malformed witness of the limit"); goto done; }
+        ck_cursor++;
+        const CkNode *q = ck_read();
+        if (ck_status == CK_ACCEPTED && !ck_ha_rational(q, &given[i])) ck_reject("a witness is not a rational number");
+        if (ck_status != CK_ACCEPTED) goto done;
+    }
+    if (!ck_tr_line()) { ck_reject("malformed witness of the limit"); goto done; }
+    ck_positive[0] = ck_nonzero[0] = '\0';
+    work = (CkLaWork){(unsigned long long)ck_eval_limit, CK_ARENA_BYTES};
+    for (int k = 0; k < 128; k++) if (isalpha(k) && k != 'e' && k != 'i') o.letters[k] = ck_tp_variable(k);
+
+    /* 322a. La funzione, che finisce al primo "=" fuori dalle parentesi, è un
+     * prodotto solo: \lim f + g si leggerebbe in due modi. */
+    const char *body = source, *end;
+    int depth = 0;
+    if (!ck_el_point(&p, &work, &body)) { if (ck_status == CK_ACCEPTED) ck_unsupported("the source is not a limit at a rational point or at infinity"); goto done; }
+    if (memchr(name, p.v, (size_t)letters)) { ck_reject("the variable of the limit has a witness"); goto done; }
+    o.t = p.v;
+    for (end = body; *end && (depth || *end != '='); end++) depth += (*end == '(' || *end == '{') - (*end == ')' || *end == '}');
+    ck_comp_rewrite(&c, &plain, body, (size_t)(end - body), 0);
+    if (ck_status == CK_ACCEPTED && c.used != c.count) ck_reject("a child of the limit is not used");
+    if (ck_status != CK_ACCEPTED) goto done;
+    CkScReader r = {.input = {.at = plain.text, .work = &work}, .coordinates = o.letters, .exponential = 1};
+    const CkNode *g = ck_sc_product_source(&r);
+    ck_la_space(&r.input);
+    if (!g || *r.input.at) { if (ck_status == CK_ACCEPTED) ck_unsupported("the function of the limit is not one product of real expressions"); goto done; }
+
+    /* 322b. I domini, e quello che si sa di v nell'intorno. */
+    ck_el_laws(&o, &p, &work, &c, name, given, (int)letters);
+    const CkNode *v = ck_tp_variable(p.v), *step = ck_pair(CK_DIV, ck_number_node(1), ck_number_node(p.near)), *point = p.infinite ? NULL : ck_num_tree(p.at);
+    if (ck_status != CK_ACCEPTED) goto done;
+    if (p.infinite) {
+        if (p.infinite > 0) ck_ev_declare(ck_positive, (char)p.v);
+        ck_mx_fact(&o, ck_pair(CK_SUB, p.infinite > 0 ? v : ck_pair(CK_NEG, v, NULL), ck_number_node(p.near)));
+    } else {
+        int right = p.side > 0, left = p.side < 0, sign = ck_num_sign(p.at);
+        if (right && !sign) ck_ev_declare(ck_positive, (char)p.v);
+        else if (!sign) ck_ev_declare(ck_nonzero, (char)p.v);
+        if (!right || sign) ck_mx_fact(&o, ck_pair(CK_SUB, v, right ? point : ck_pair(CK_SUB, point, step)));
+        ck_mx_fact(&o, ck_pair(CK_SUB, left ? point : ck_pair(CK_ADD, point, step), v));
+    }
+
+    /* Il valore dichiarato, e la prova che è il limite. */
+    CkCompSide limit, claim;
+    if (ck_status != CK_ACCEPTED) goto done;
+    if (!ck_el_value(&o, &work, value, &limit)) { if (ck_status == CK_ACCEPTED) ck_reject("the stated limit is not an expression without the variable"); goto done; }
+    if (!limit.infinite && !ck_mx_signs(&o, limit.value)) { if (ck_status == CK_ACCEPTED) ck_unsupported("the stated limit is not known to be defined"); goto done; }
+    if (nested) ck_el_nested(&o, &p, nested, g, limit);
+    else if (ck_word("continuous")) {
+        char s = (ck_skip(), *ck_cursor);
+        if (!isalpha((unsigned char)s) || s == 'e' || s == 'i' || s == p.v || ck_comp_letter(source, strlen(source), s) || ck_comp_letter(value, strlen(value), s)) { ck_reject("the letter of the substitution is not new"); goto done; }
+        ck_cursor++;
+        long long k;
+        const CkNode *u = ck_tr_ll(&k, 0, 64) ? ck_read() : NULL;
+        const CkNode *shown = u && k && ck_status == CK_ACCEPTED ? ck_read() : NULL;
+        if (ck_status == CK_ACCEPTED && (!u || !ck_tr_line())) ck_reject("malformed substitution of the limit");
+        ck_el_moved(&o, &p, g, u, shown, s, k, limit);
+    } else ck_reject("the reason of the limit is missing");
+    if (ck_status == CK_ACCEPTED && (!ck_word("end") || !ck_tr_line())) ck_reject("the end of the limit is missing");
+    if (ck_status != CK_ACCEPTED) goto done;
+
+    /* La risposta. */
+    if (!*end) { if (strcmp(answer, value)) ck_reject("the answer is not the certified limit"); }
+    else if (!ck_el_value(&o, &work, end + 1, &claim)) { if (ck_status == CK_ACCEPTED) ck_unsupported("the other side of the equality is not an expression"); }
+    else if (!strcmp(answer, "true")) {
+        if (claim.infinite != limit.infinite) ck_reject("the limit is not the stated one");
+        else if (!claim.infinite) ck_mx_identity(&o, claim.value, limit.value);
+    } else if (strcmp(answer, "false")) ck_reject("the answer to an equality is true or false");
+    else if (claim.infinite == limit.infinite) {
+        const CkNode *gap = claim.infinite ? NULL : ck_pair(CK_SUB, claim.value, limit.value);
+        for (int i = 0; gap && i < letters; i++) gap = ck_prim_at(gap, name[i], ck_num_tree(given[i]));
+        if (!gap) ck_reject("the limit is the stated one");
+        else if (!ck_only_letter(gap, 0) || abs(ck_constant_sign(gap)) != 1) ck_reject("with the witnesses the two sides are not two different numbers");
+    } else if (!claim.infinite && !ck_mx_signs(&o, claim.value) && ck_status == CK_ACCEPTED) ck_unsupported("the other side of the equality is not known to be defined");
+    ck_expect_theorem(expected, source, answer);
+done:;
+    CkAnswer found = ck_status;
+    *why = ck_reason;
+    if (ck_cursor > *text) *text = ck_cursor;
+    ck_positive[0] = ck_nonzero[0] = '\0';
+    ck_finish();
+    ck_ey_children_free(c.child, c.count);
+    free(plain.text); free(source); free(answer); free(value); free(nested);
+    return found;
+}
+
+/* =============================================================================
  * 312. CONTROIMMAGINI DI SEMIRETTE: CONTROLLO DELLA DERIVAZIONE
  * =============================================================================
  *
@@ -171124,6 +171625,7 @@ static CkAnswer ck_check_request(const char **text,const char **why,long long st
     if (!strncmp(start, "certificate estimability", 24) && isspace((unsigned char)start[24])) return ck_estimability(text, why, steps, expected);
     if (!strncmp(start, "certificate maximum", 19) && isspace((unsigned char)start[19])) return ck_maximum(text, why, steps, expected);
     if (!strncmp(start, "certificate completed-squares", 29) && isspace((unsigned char)start[29])) return ck_completed_squares(text, why, steps, expected);
+    if (!strncmp(start, "certificate expectation-limit", 29) && isspace((unsigned char)start[29])) return ck_expectation_limit(text, why, steps, expected);
     if (!strncmp(start, "certificate composition", 23) && isspace((unsigned char)start[23])) return ck_composition(text, why, steps, expected);
     if (!strncmp(start, "certificate moment-mean", 23) && isspace((unsigned char)start[23])) return ck_moment_mean(text, why, steps, expected);
     static const char derivation[]="certificate cs-derive";

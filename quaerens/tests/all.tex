@@ -29861,6 +29861,70 @@ sum, a dimension that does not agree with the variables.
 \end{enumerate}
 
 
+% FILE: expectation_limits
+\subsection{Limits of expectations and variances}
+What happens to a mean, a variance or a mean squared error when the sample grows
+or a parameter goes to a value: a proportion that becomes exact, the binomial
+law with a small probability, a variance that grows without a bound. Every
+expectation is replaced by its certified formula, and the limit of that formula
+is decided. The first seventeen requests are solved; the next thirteen
+equalities are true, and the seven after them are false. The eight that follow
+must stay without a verdict: a limit whose sign depends on a parameter or on the
+side of the point, a denominator that may be zero for every sample size, a sum
+without parentheses after the limit, and laws that do not exist on one side of
+the point or anywhere near it. The last two are not read: a sample size that goes
+to three, and an infinity without a sign for a real letter.
+\begin{enumerate}
+\item $\displaystyle \lim_{n\to\infty}n\operatorname{Var}_{X\sim\operatorname{Bin}(n,p)}(\frac{X}{n})$
+\item $\displaystyle \lim_{n\to\infty}\operatorname{Var}_{X\sim\operatorname{Bin}(n,p)}(X)$
+\item $\displaystyle \lim_{n\to\infty}\operatorname{Mean}_{X\sim\operatorname{Bin}(n,p)}(X-n)$
+\item $\displaystyle \lim_{n\to\infty}\operatorname{Mean}_{X\sim\operatorname{Bin}(n,p)}((\frac{X+1}{n+2}-p)^{2})$
+\item $\displaystyle \lim_{n\to\infty}n\operatorname{Var}_{X\sim\operatorname{Bin}(n,\frac{1}{3})}(\frac{X}{n})$
+\item $\displaystyle \lim_{n\to\infty}\operatorname{Var}_{X\sim\operatorname{Gamma}(n,s)}(X)$
+\item $\displaystyle \lim_{n\to\infty}\operatorname{Mean}_{X\sim\operatorname{N}(0,\frac{1}{n})}(e^{X})$
+\item $\displaystyle \lim_{n\to\infty}\operatorname{Mean}_{X\sim\operatorname{N}(m,\frac{v}{n})}((X-m)^{4})$
+\item $\displaystyle \lim_{n\to\infty}\left(\operatorname{Mean}_{X\sim\operatorname{Beta}(n,b)}(X)+1\right)$
+\item $\displaystyle \lim_{p\to 1^{-}}\operatorname{Var}_{X\sim\operatorname{Bin}(m,p)}(X)$
+\item $\displaystyle \lim_{t\to 2}\operatorname{Var}_{X\sim\operatorname{Gamma}(a,t)}(X)$
+\item $\displaystyle \lim_{m\to-\infty}\operatorname{Mean}_{X\sim\operatorname{Beta}(1-m,b)}(X)$
+\item $\displaystyle \lim_{n\to\infty}\operatorname{Mean}_{X\sim\operatorname{Bin}(n,p)}(\frac{X}{np+c})$
+\item $\displaystyle \lim_{n\to\infty}\operatorname{Var}_{X\sim\operatorname{Uniform}(0,n+b)}(X)$
+\item $\displaystyle \lim_{t\to 0^{+}}\operatorname{Var}_{X\sim\operatorname{N}(0,\frac{a}{t})}(X)$
+\item $\displaystyle \lim_{t\to 1}\frac{1}{(t-1)^{2}}\operatorname{Mean}_{X\sim\operatorname{Gamma}(a,t)}(X)$
+\item $\displaystyle \lim_{t\to 1^{-}}\frac{1}{t-1}\operatorname{Mean}_{X\sim\operatorname{Gamma}(a,t)}(X)$
+\item $\displaystyle \lim_{n\to\infty}\operatorname{Var}_{X\sim\operatorname{Bin}(n,p)}(\frac{X}{n})=0$
+\item $\displaystyle \lim_{n\to\infty}\operatorname{Mean}_{X\sim\operatorname{Bin}(n,p)}((\frac{X+a}{n+a+b}-p)^{2})=0$
+\item $\displaystyle \lim_{n\to\infty}\operatorname{Var}_{X\sim\operatorname{Bin}(n,\frac{1}{3})}(\frac{X}{n})=0$
+\item $\displaystyle \lim_{n\to\infty}\operatorname{Var}_{X\sim\operatorname{Bin}(n,\frac{k}{n})}(X)=k$
+\item $\displaystyle \lim_{n\to\infty}\operatorname{Mean}_{X\sim\operatorname{Beta}(n,b)}(X)=1$
+\item $\displaystyle \lim_{n\to\infty}\operatorname{Var}_{X\sim\operatorname{Gamma}(n,\frac{1}{n})}(X)=0$
+\item $\displaystyle \lim_{n\to\infty}\operatorname{Mean}_{X\sim\operatorname{N}(m,\frac{v}{n})}(e^{X})=e^{m}$
+\item $\displaystyle \lim_{n\to\infty}\operatorname{Mean}_{X\sim\operatorname{Uniform}(a,a+\frac{1}{n})}(X^{2})=a^{2}$
+\item $\displaystyle \lim_{n\to\infty}\frac{\operatorname{Mean}_{X\sim\operatorname{Gamma}(n,1)}(X^{2})}{\operatorname{Mean}_{X\sim\operatorname{Gamma}(n,1)}(X)^{2}}=1$
+\item $\displaystyle \lim_{n\to\infty}\operatorname{Var}_{X\sim\operatorname{Bin}(n,p)}(X)=+\infty$
+\item $\displaystyle \lim_{t\to 0^{+}}\operatorname{Mean}_{X\sim\operatorname{Gamma}(a,t)}(X)=0$
+\item $\displaystyle \lim_{p\to 0^{+}}\frac{1}{p}\operatorname{Var}_{X\sim\operatorname{Bin}(m,p)}(X)=m$
+\item $\displaystyle \lim_{h\to 0^{+}}\frac{1}{h}\operatorname{Mean}_{X\sim\operatorname{Uniform}(a,a+h)}(X-a)=\frac{1}{2}$
+\item $\displaystyle \lim_{n\to\infty}\operatorname{Var}_{X\sim\operatorname{Bin}(n,p)}(\frac{X}{n})=1$
+\item $\displaystyle \lim_{n\to\infty}\operatorname{Mean}_{X\sim\operatorname{Beta}(n,b)}(X)=\frac{1}{2}$
+\item $\displaystyle \lim_{n\to\infty}\operatorname{Mean}_{X\sim\operatorname{Beta}(n,b)}(X)=+\infty$
+\item $\displaystyle \lim_{n\to\infty}\operatorname{Var}_{X\sim\operatorname{Bin}(n,p)}(X)=5$
+\item $\displaystyle \lim_{n\to\infty}\operatorname{Var}_{X\sim\operatorname{Bin}(n,p)}(X)=-\infty$
+\item $\displaystyle \lim_{n\to\infty}\operatorname{Mean}_{X\sim\operatorname{Beta}(n,b)}(X)=c$
+\item $\displaystyle \lim_{n\to\infty}\operatorname{Mean}_{X\sim\operatorname{Bin}(n,\frac{1}{3})}((\frac{X}{n}-\frac{1}{3})^{2})=\frac{2}{9}$
+\item $\displaystyle \lim_{n\to\infty}n\operatorname{Mean}_{X\sim\operatorname{N}(m,1)}(X)$
+\item $\displaystyle \lim_{t\to 1}\frac{1}{t-1}\operatorname{Mean}_{X\sim\operatorname{Gamma}(a,t)}(X)$
+\item $\displaystyle \lim_{n\to\infty}\operatorname{Mean}_{X\sim\operatorname{Bin}(n,p)}(\frac{X}{n(a-b)})$
+\item $\displaystyle \lim_{n\to\infty}\operatorname{Mean}_{X\sim\operatorname{Beta}(n,b)}(X)+1$
+\item $\displaystyle \lim_{t\to 0}\operatorname{Mean}_{X\sim\operatorname{Gamma}(a,t)}(X)=0$
+\item $\displaystyle \lim_{t\to 0^{-}}\operatorname{Mean}_{X\sim\operatorname{Gamma}(a,t)}(X)=0$
+\item $\displaystyle \lim_{n\to\infty}\operatorname{Mean}_{X\sim\operatorname{Poisson}(1-n)}(X)$
+\item $\displaystyle \lim_{t\to 2}\operatorname{Var}_{X\sim\operatorname{Bin}(m,t)}(X)$
+\item $\displaystyle \lim_{n\to 3}\operatorname{Mean}_{X\sim\operatorname{Bin}(n,p)}(X)=3p$
+\item $\displaystyle \lim_{m\to\infty}\operatorname{Mean}_{X\sim\operatorname{Beta}(m,b)}(X)=1$
+\end{enumerate}
+
+
 % FILE: maximum_points
 \subsection{Maxima, minima and maximum likelihood estimates}
 The point where a function of one variable, or the likelihood of a sample, is

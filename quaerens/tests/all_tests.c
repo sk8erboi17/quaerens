@@ -493,6 +493,7 @@
  *       16.24 test_expectation_statements
  *       16.25 test_maximum_points
  *       16.26 test_least_squares
+ *       16.27 test_expectation_limits
  *   17. Analisi in più variabili
  *       17.1 test_multivariable_calculus
  *       17.2 test_book_free_extrema
@@ -1050,6 +1051,7 @@
  *       25.85d test_statement_mean_certificates
  *       25.85e test_maximum_certificates
  *       25.85f test_square_certificates
+ *       25.85g test_expectation_limit_certificates
  *       25.86 test_normal_product_certificates
  *       25.87 test_witness_chain_certificates
  *       25.88 test_case_tree_certificates
@@ -40516,6 +40518,19 @@ static int test_least_squares(void) {
         "\\frac{1}{1 + x^{2}}"
     };
     return test_checked_block("least_squares", "certificate ", outcomes, parts);
+}
+
+/* 16.27. Limiti di medie e varianze (capitolo 322): richieste, uguaglianze vere
+ * e false, e le richieste che devono restare senza verdetto, tra cui quelle in
+ * cui la legge non esiste da un lato del punto. I valori vengono dai momenti
+ * scritti a mano, ricalcolati con l'oracolo di tools/fuzz/fuzz_statistics.py. */
+static int test_expectation_limits(void) {
+    static const char outcomes[] = "SSSSSSSSSSSSSSSSSPPPPPPPPPPPPPFFFFFFFNNNNNNNNXX";
+    const char *parts[sizeof outcomes] = {
+        "p - p^{2}", "+\\infty", "-\\infty", "0", "\\frac{2}{9}", "+\\infty", "1", "0", "2", "0", "4a", "1", "1", "+\\infty", "+\\infty", "+\\infty",
+        "-\\infty"
+    };
+    return test_checked_block("expectation_limits", "certificate expectation-limit\n", outcomes, parts);
 }
 
 #endif
@@ -140013,6 +140028,34 @@ typedef struct {
     const char *request, *written, *evidence;
 } CompositionChild;
 
+/* Aggiunge a text la voce children con i figli di child, fino al primo senza
+ * richiesta e al più most, ognuno con il suo certificato. */
+static void composition_children(char *text, size_t size, const CompositionChild *child, int most) {
+    static char own[8192];
+    int count = 0;
+    while (count < most && child[count].request) count++;
+    size_t used = strlen(text);
+    snprintf(text + used, size - used, "children %d\n", count);
+    for (int k = 0; k < count; k++) {
+        const CompositionChild *part = &child[k];
+        int general = part->evidence && !strncmp(part->evidence, "general", 7), moment = !part->evidence || general;
+        snprintf(own, sizeof own, "certificate %s\nversion 1\n", moment ? "moment-mean" : "expectation");
+        expectation_entry(own, sizeof own, "source", part->request);
+        expectation_entry(own, sizeof own, "answer", part->written);
+        used = strlen(own);
+        if (!moment) {
+            snprintf(own + used, sizeof own - used, "variable x\nkind primitive-integral\n");
+            expectation_entry(own, sizeof own, "evidence", part->evidence);
+        } else if (general) snprintf(own + used, sizeof own - used, "%s\n", part->evidence);
+        used = strlen(own);
+        snprintf(own + used, sizeof own - used, "end\n");
+        expectation_entry(text, size, "request", part->request);
+        expectation_entry(text, size, "written", part->written);
+        used = strlen(text);
+        snprintf(text + used, size - used, "child-bytes %zu\n%s", strlen(own), own);
+    }
+}
+
 /* Un certificato composition: l'enunciato, la risposta, i figli fino al primo
  * senza richiesta, e la riga del punto o NULL. */
 typedef struct {
@@ -140086,6 +140129,20 @@ static int test_statement_mean_certificates(void) {
          {{MEAN_OF("Bin}(\\frac{1}{2},\\frac{1}{2})", "X"), "\\frac{1}{4}", "general n p (* n p)"}}, NULL},
         {0, "a wrong general binomial moment", MEAN_OF("Bin}(10,\\frac{1}{2})", "X") "=10", "true",
          {{MEAN_OF("Bin}(10,\\frac{1}{2})", "X"), "10", "general n p (* 2 (* n p))"}}, NULL},
+        {1, "a function divided by its sample size", MEAN_OF("Bin}(n,\\frac{1}{3})", "\\frac{X}{n}") "=\\frac{1}{3}", "true",
+         {{MEAN_OF("Bin}(n,\\frac{1}{3})", "\\frac{X}{n}"), "\\frac{1}{3}", "general m q (* m q)\nover n X"}}, NULL},
+        {1, "a function divided by another letter", MEAN_OF("Bin}(n,p)", "\\frac{X+c}{t-c}") "=\\frac{n p+c}{t-c}", "true",
+         {{MEAN_OF("Bin}(n,p)", "\\frac{X+c}{t-c}"), "\\frac{n p+c}{t-c}", "general m q (+ (* m q) c)\nover (- t c) (+ X c)"}}, NULL},
+        {0, "another function over the divisor", MEAN_OF("Bin}(n,\\frac{1}{3})", "\\frac{X}{n}") "=\\frac{2}{3}", "true",
+         {{MEAN_OF("Bin}(n,\\frac{1}{3})", "\\frac{X}{n}"), "\\frac{2}{3}", "general m q (* 2 (* m q))\nover n (* 2 X)"}}, NULL},
+        {0, "a divisor that is always zero", MEAN_OF("Bin}(n,p)", "\\frac{X(t-t)}{t-t}") "=0", "true",
+         {{MEAN_OF("Bin}(n,p)", "\\frac{X(t-t)}{t-t}"), "0", "general m q (* m q)\nover (- t t) X"}}, NULL},
+        {0, "a divisor that contains the observation", MEAN_OF("Bin}(n,p)", "\\frac{X}{X}") "=n p", "true",
+         {{MEAN_OF("Bin}(n,p)", "\\frac{X}{X}"), "n p", "general m q (* m q)\nover X X"}}, NULL},
+        {0, "a divisor that is not rational", MEAN_OF("Bin}(n,p)", "\\frac{X}{e^{t}}") "=\\frac{n p}{e^{t}}", "true",
+         {{MEAN_OF("Bin}(n,p)", "\\frac{X}{e^{t}}"), "\\frac{n p}{e^{t}}", "general m q (* m q)\nover (exp t) X"}}, NULL},
+        {0, "a general letter that is in the function", MEAN_OF("Bin}(10,\\frac{1}{2})", "n X") "=50", "true",
+         {{MEAN_OF("Bin}(10,\\frac{1}{2})", "n X"), "50", "general n q (* n (* n q))"}}, NULL},
         {0, "general letters that are not new", MEAN_OF("Bin}(n,\\frac{1}{2})", "X") "=\\frac{n}{2}", "true",
          {{MEAN_OF("Bin}(n,\\frac{1}{2})", "X"), "\\frac{n}{2}", "general n p (* n p)"}}, NULL},
         {0, "a decimal bound above a normal probability", PROB_OF("N}(0,1)", "X<1") ">\\frac{85}{100}", "true",
@@ -140105,36 +140162,15 @@ static int test_statement_mean_certificates(void) {
 #undef RECIPROCAL
 #undef DIVERGENT
 #undef INNER
-    static char text[32768], child[8192];
+    static char text[32768];
     int passed = 1;
     for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
         const CompositionCase *c = &cases[i];
-        int count = 0;
-        while (count < 3 && c->child[count].request) count++;
         snprintf(text, sizeof text, "certificate composition\nversion 1\n");
         expectation_entry(text, sizeof text, "source", c->source);
         expectation_entry(text, sizeof text, "answer", c->answer);
+        composition_children(text, sizeof text, c->child, 3);
         size_t used = strlen(text);
-        snprintf(text + used, sizeof text - used, "children %d\n", count);
-        for (int k = 0; k < count; k++) {
-            const CompositionChild *part = &c->child[k];
-            int general = part->evidence && !strncmp(part->evidence, "general", 7), moment = !part->evidence || general;
-            snprintf(child, sizeof child, "certificate %s\nversion 1\n", moment ? "moment-mean" : "expectation");
-            expectation_entry(child, sizeof child, "source", part->request);
-            expectation_entry(child, sizeof child, "answer", part->written);
-            used = strlen(child);
-            if (!moment) {
-                snprintf(child + used, sizeof child - used, "variable x\nkind primitive-integral\n");
-                expectation_entry(child, sizeof child, "evidence", part->evidence);
-            } else if (general) snprintf(child + used, sizeof child - used, "%s\n", part->evidence);
-            used = strlen(child);
-            snprintf(child + used, sizeof child - used, "end\n");
-            expectation_entry(text, sizeof text, "request", part->request);
-            expectation_entry(text, sizeof text, "written", part->written);
-            used = strlen(text);
-            snprintf(text + used, sizeof text - used, "child-bytes %zu\n%s", strlen(child), child);
-        }
-        used = strlen(text);
         snprintf(text + used, sizeof text - used, "%s%send\n", c->point ? c->point : "", c->point ? "\n" : "");
         const char *at = text, *why = NULL;
         if ((ck_check(&at, &why, 2000000) == CK_ACCEPTED) == c->accepted) continue;
@@ -140585,6 +140621,244 @@ static int test_square_certificates(void) {
         const char *at = text, *why = NULL;
         if ((ck_check(&at, &why, 2000000) == CK_ACCEPTED) == c->accepted) continue;
         fprintf(stderr, "Unexpected completed-squares verdict for %s: %s\n", c->what, why ? why : "accepted");
+        passed = 0;
+    }
+    return passed ? 0 : 1;
+}
+
+/* -----------------------------------------------------------------------------
+ * 25.85g test_expectation_limit_certificates
+ * -----------------------------------------------------------------------------
+ *
+ * Certificati expectation-limit (capitolo 322 di checker.c): il limite di
+ * un'espressione con medie, per continuità in una lettera nuova o con un
+ * certificato limit. Le falsificazioni cambiano il valore, la funzione, il
+ * punto, l'ordine o la verità; tolgono un testimone o ne danno uno fuori
+ * dominio; chiedono il limite da un lato in cui la legge non esiste, o
+ * allargano l'intorno fin dove non esiste; fanno andare un numero di prove a un
+ * punto finito, o lo rendono frazionario; hanno una divisione per zero nel
+ * punto, o un segno che dipende dal lato o da una lettera.
+ */
+
+/* Un certificato expectation-limit: l'enunciato, il limite, la risposta (NULL
+ * se è il limite), i figli, il certificato limit o NULL, e le righe da near in
+ * poi. */
+typedef struct {
+    int accepted;
+    const char *what, *source, *value, *answer;
+    CompositionChild child[2];
+    const char *nested, *body;
+} MeanLimitCase;
+
+static int test_expectation_limit_certificates(void) {
+#define LIMIT "\\lim_{n\\to\\infty}"
+#define MEAN "\\operatorname{Mean}_{X\\sim\\operatorname{"
+    static const MeanLimitCase cases[] = {
+        {1, "the mean of a beta law", LIMIT MEAN "Beta}(n,1)}(X)", "1", NULL,
+         {{MEAN "Beta}(n,1)}(X)", "\\frac{n}{n+1}", NULL}},
+         NULL, "near 1\nwitness 0\ncontinuous s 0 (/ 1 (+ 1 s))\n"},
+        {1, "the same limit from a limit certificate", LIMIT MEAN "Beta}(n,1)}(X)", "1", NULL,
+         {{MEAN "Beta}(n,1)}(X)", "\\frac{n}{n+1}", NULL}},
+         "certificate limit\nvariable n\npoint +infinity\nfunction (/ n (+ n 1))\nclaim value 1 true\nside infinity 1/t 4\nend\n", "near 1\nwitness 0\n"},
+        {1, "with a parameter", LIMIT MEAN "Beta}(n,b)}(X)", "1", NULL,
+         {{MEAN "Beta}(n,b)}(X)", "\\frac{n}{n+b}", NULL}},
+         NULL, "near 1\nwitness 1 b 1\ncontinuous s 0 (/ 1 (+ 1 (* b s)))\n"},
+        {1, "a true equality", LIMIT MEAN "Beta}(n,b)}(X)=1", "1", "true",
+         {{MEAN "Beta}(n,b)}(X)", "\\frac{n}{n+b}", NULL}},
+         NULL, "near 1\nwitness 1 b 1\ncontinuous s 0 (/ 1 (+ 1 (* b s)))\n"},
+        {1, "a false equality", LIMIT MEAN "Beta}(n,b)}(X)=2", "1", "false",
+         {{MEAN "Beta}(n,b)}(X)", "\\frac{n}{n+b}", NULL}},
+         NULL, "near 1\nwitness 1 b 1\ncontinuous s 0 (/ 1 (+ 1 (* b s)))\n"},
+        {1, "an equality that is false at the witnesses", LIMIT MEAN "Beta}(n,b)}(X)=c", "1", "false",
+         {{MEAN "Beta}(n,b)}(X)", "\\frac{n}{n+b}", NULL}},
+         NULL, "near 1\nwitness 2 b 1 c 2\ncontinuous s 0 (/ 1 (+ 1 (* b s)))\n"},
+        {0, "an equality that is true at the witnesses", LIMIT MEAN "Beta}(n,b)}(X)=c", "1", "false",
+         {{MEAN "Beta}(n,b)}(X)", "\\frac{n}{n+b}", NULL}},
+         NULL, "near 1\nwitness 2 b 1 c 1\ncontinuous s 0 (/ 1 (+ 1 (* b s)))\n"},
+        {0, "an equality with a letter that has no witness", LIMIT MEAN "Beta}(n,b)}(X)=c", "1", "false",
+         {{MEAN "Beta}(n,b)}(X)", "\\frac{n}{n+b}", NULL}},
+         NULL, "near 1\nwitness 1 b 1\ncontinuous s 0 (/ 1 (+ 1 (* b s)))\n"},
+        {0, "an equality with a letter called true", LIMIT MEAN "Beta}(n,b)}(X)=c", "1", "true",
+         {{MEAN "Beta}(n,b)}(X)", "\\frac{n}{n+b}", NULL}},
+         NULL, "near 1\nwitness 2 b 1 c 1\ncontinuous s 0 (/ 1 (+ 1 (* b s)))\n"},
+        {0, "an equality that is false outside the domain", LIMIT MEAN "Beta}(n,b)}(X)=1+|b|-b", "1", "false",
+         {{MEAN "Beta}(n,b)}(X)", "\\frac{n}{n+b}", NULL}},
+         NULL, "near 1\nwitness 1 b (neg 1)\ncontinuous s 0 (/ 1 (+ 1 (* b s)))\n"},
+        {1, "an equality with infinity", LIMIT MEAN "Beta}(n,b)}(X)=+\\infty", "1", "false",
+         {{MEAN "Beta}(n,b)}(X)", "\\frac{n}{n+b}", NULL}},
+         NULL, "near 1\nwitness 1 b 1\ncontinuous s 0 (/ 1 (+ 1 (* b s)))\n"},
+        {1, "an infinite limit", LIMIT MEAN "Gamma}(n,1)}(X)", "+\\infty", NULL,
+         {{MEAN "Gamma}(n,1)}(X)", "n", NULL}},
+         "certificate limit\nvariable n\npoint +infinity\nfunction n\nclaim plus true\nside infinity 1/t 4\nend\n", "near 1\nwitness 0\n"},
+        {1, "a limit from the right", "\\lim_{t\\to 0^{+}}" MEAN "Gamma}(2,t)}(X)", "0", NULL,
+         {{MEAN "Gamma}(2,t)}(X)", "2t", NULL}},
+         NULL, "near 1\nwitness 0\ncontinuous s 0 (* 2 s)\n"},
+        {1, "a limit at a point inside the domain", "\\lim_{t\\to 3}" MEAN "Gamma}(2,t)}(X)", "6", NULL,
+         {{MEAN "Gamma}(2,t)}(X)", "2t", NULL}},
+         NULL, "near 1\nwitness 0\ncontinuous s 0 (+ 6 (* 2 s))\n"},
+        {1, "a number of trials", LIMIT "\\frac{1}{n}" MEAN "Bin}(n,p)}(X)", "p", NULL,
+         {{MEAN "Bin}(n,p)}(X)", "n p", "general m q (* m q)"}},
+         NULL, "near 1\nwitness 1 p (/ 1 2)\ncontinuous s 0 p\n"},
+        {1, "a rate that goes to zero", LIMIT "n\\cdot" MEAN "Poisson}(\\frac{k}{n})}(X)", "k", NULL,
+         {{MEAN "Poisson}(\\frac{k}{n})}(X)", "\\frac{k}{n}", NULL}},
+         NULL, "near 1\nwitness 1 k 1\ncontinuous s 0 k\n"},
+        {1, "an infinite limit", LIMIT MEAN "Bin}(n,p)}(X)", "+\\infty", NULL,
+         {{MEAN "Bin}(n,p)}(X)", "n p", "general m q (* m q)"}},
+         NULL, "near 1\nwitness 1 p (/ 1 2)\ncontinuous s 1 p p\n"},
+        {1, "an infinite limit from the right", "\\lim_{t\\to 0^{+}}\\frac{-1}{t^{2}}" MEAN "Gamma}(2,t)}(X)", "-\\infty", NULL,
+         {{MEAN "Gamma}(2,t)}(X)", "2t", NULL}},
+         NULL, "near 1\nwitness 0\ncontinuous s 1 (neg 2) (neg 2)\n"},
+        {1, "an infinite limit from the left", "\\lim_{t\\to 3^{-}}\\frac{1}{t-3}" MEAN "Gamma}(2,t)}(X)", "-\\infty", NULL,
+         {{MEAN "Gamma}(2,t)}(X)", "2t", NULL}},
+         NULL, "near 1\nwitness 0\ncontinuous s 1 (+ 6 (* 2 s)) 6\n"},
+        {1, "an even order from the two sides", "\\lim_{t\\to 3}\\frac{1}{(t-3)^{2}}" MEAN "Gamma}(2,t)}(X)", "+\\infty", NULL,
+         {{MEAN "Gamma}(2,t)}(X)", "2t", NULL}},
+         NULL, "near 1\nwitness 0\ncontinuous s 2 (+ 6 (* 2 s)) 6\n"},
+        {1, "a divisor that changes sign far from the point", LIMIT MEAN "Bin}(n,p)}(\\frac{X}{n+c})", "p", NULL,
+         {{MEAN "Bin}(n,p)}(\\frac{X}{n+c})", "\\frac{n p}{n+c}", "general m q (* m q)\nover (+ n c) X"}},
+         NULL, "near 1\nwitness 1 p (/ 1 2)\ncontinuous s 0 (/ p (+ 1 (* c s)))\n"},
+        {0, "a divisor that may be zero at every point", LIMIT "(a-b)" MEAN "Bin}(n,p)}(\\frac{X}{n(a-b)})", "p", NULL,
+         {{MEAN "Bin}(n,p)}(\\frac{X}{n(a-b)})", "\\frac{p}{a-b}", "general m q (* m q)\nover (* n (- a b)) X"}},
+         NULL, "near 1\nwitness 1 p (/ 1 2)\ncontinuous s 0 p\n"},
+        {0, "the wrong infinity", LIMIT MEAN "Bin}(n,p)}(X)", "-\\infty", NULL,
+         {{MEAN "Bin}(n,p)}(X)", "n p", "general m q (* m q)"}},
+         NULL, "near 1\nwitness 1 p (/ 1 2)\ncontinuous s 1 p p\n"},
+        {0, "the wrong infinity from the left", "\\lim_{t\\to 3^{-}}\\frac{1}{t-3}" MEAN "Gamma}(2,t)}(X)", "+\\infty", NULL,
+         {{MEAN "Gamma}(2,t)}(X)", "2t", NULL}},
+         NULL, "near 1\nwitness 0\ncontinuous s 1 (+ 6 (* 2 s)) 6\n"},
+        {0, "an infinite limit whose sign depends on the side", "\\lim_{t\\to 3}\\frac{1}{t-3}" MEAN "Gamma}(2,t)}(X)", "+\\infty", NULL,
+         {{MEAN "Gamma}(2,t)}(X)", "2t", NULL}},
+         NULL, "near 1\nwitness 0\ncontinuous s 1 (+ 6 (* 2 s)) 6\n"},
+        {0, "another value at the point", LIMIT MEAN "Bin}(n,p)}(X)", "-\\infty", NULL,
+         {{MEAN "Bin}(n,p)}(X)", "n p", "general m q (* m q)"}},
+         NULL, "near 1\nwitness 1 p (/ 1 2)\ncontinuous s 1 p (neg p)\n"},
+        {1, "a condition with the variable as a factor", "\\lim_{t\\to 0^{+}}" MEAN "Poisson}(\\frac{a}{t})}(X)", "+\\infty", NULL,
+         {{MEAN "Poisson}(\\frac{a}{t})}(X)", "\\frac{a}{t}", NULL}},
+         NULL, "near 1\nwitness 1 a 1\ncontinuous s 1 a a\n"},
+        {0, "a condition with the variable as a factor, at the left", "\\lim_{t\\to 0^{-}}" MEAN "Poisson}(\\frac{a}{t})}(X)", "+\\infty", NULL,
+         {{MEAN "Poisson}(\\frac{a}{t})}(X)", "\\frac{a}{t}", NULL}},
+         NULL, "near 1\nwitness 1 a (neg 1)\ncontinuous s 1 a a\n"},
+        {0, "a condition with a sum that contains the variable", "\\lim_{t\\to 0^{+}}" MEAN "Poisson}(t+b)}(\\frac{X}{t})", "+\\infty", NULL,
+         {{MEAN "Poisson}(t+b)}(\\frac{X}{t})", "\\frac{t+b}{t}", NULL}},
+         NULL, "near 1\nwitness 1 b 1\ncontinuous s 1 (+ s b) b\n"},
+        {0, "an unknown sign at the point", LIMIT "n" MEAN "N}(m,1)}(X)", "+\\infty", NULL,
+         {{MEAN "N}(m,1)}(X)", "m", NULL}},
+         NULL, "near 1\nwitness 0\ncontinuous s 1 m m\n"},
+        {0, "the wrong order", LIMIT MEAN "Bin}(n,p)}(X)", "+\\infty", NULL,
+         {{MEAN "Bin}(n,p)}(X)", "n p", "general m q (* m q)"}},
+         NULL, "near 1\nwitness 1 p (/ 1 2)\ncontinuous s 2 p p\n"},
+        {0, "an infinite limit without an order", LIMIT MEAN "Bin}(n,p)}(X)", "+\\infty", NULL,
+         {{MEAN "Bin}(n,p)}(X)", "n p", "general m q (* m q)"}},
+         NULL, "near 1\nwitness 1 p (/ 1 2)\ncontinuous s 0 (/ p s)\n"},
+        {0, "a finite limit with an order", LIMIT MEAN "Gamma}(n,1)}(X)", "1", NULL,
+         {{MEAN "Gamma}(n,1)}(X)", "n", NULL}},
+         NULL, "near 1\nwitness 0\ncontinuous s 1 1 1\n"},
+        {0, "a finite limit called infinite", LIMIT MEAN "Beta}(n,1)}(X)", "+\\infty", NULL,
+         {{MEAN "Beta}(n,1)}(X)", "\\frac{n}{n+1}", NULL}},
+         NULL, "near 1\nwitness 0\ncontinuous s 1 (/ s (+ 1 s)) 0\n"},
+        {0, "a wrong limit", LIMIT MEAN "Beta}(n,1)}(X)", "2", NULL,
+         {{MEAN "Beta}(n,1)}(X)", "\\frac{n}{n+1}", NULL}},
+         NULL, "near 1\nwitness 0\ncontinuous s 0 (/ 1 (+ 1 s))\n"},
+        {0, "another function after the substitution", LIMIT MEAN "Beta}(n,1)}(X)", "\\frac{1}{2}", NULL,
+         {{MEAN "Beta}(n,1)}(X)", "\\frac{n}{n+1}", NULL}},
+         NULL, "near 1\nwitness 0\ncontinuous s 0 (/ 1 (+ 2 s))\n"},
+        {0, "a function that is not continuous at the point", LIMIT MEAN "Beta}(n,1)}(X)", "1", NULL,
+         {{MEAN "Beta}(n,1)}(X)", "\\frac{n}{n+1}", NULL}},
+         NULL, "near 1\nwitness 0\ncontinuous s 0 (/ (/ 1 s) (+ 1 (/ 1 s)))\n"},
+        {0, "a product with zero and a divisor that vanishes", LIMIT MEAN "Gamma}(n,1)}(X)", "0", NULL,
+         {{MEAN "Gamma}(n,1)}(X)", "n", NULL}},
+         NULL, "near 1\nwitness 0\ncontinuous s 0 (/ 1 s)\n"},
+        {0, "a true equality called false", LIMIT MEAN "Beta}(n,b)}(X)=1", "1", "false",
+         {{MEAN "Beta}(n,b)}(X)", "\\frac{n}{n+b}", NULL}},
+         NULL, "near 1\nwitness 1 b 1\ncontinuous s 0 (/ 1 (+ 1 (* b s)))\n"},
+        {0, "a false equality called true", LIMIT MEAN "Beta}(n,b)}(X)=2", "1", "true",
+         {{MEAN "Beta}(n,b)}(X)", "\\frac{n}{n+b}", NULL}},
+         NULL, "near 1\nwitness 1 b 1\ncontinuous s 0 (/ 1 (+ 1 (* b s)))\n"},
+        {0, "a parameter without a witness", LIMIT MEAN "Beta}(n,b)}(X)", "1", NULL,
+         {{MEAN "Beta}(n,b)}(X)", "\\frac{n}{n+b}", NULL}},
+         NULL, "near 1\nwitness 0\ncontinuous s 0 (/ 1 (+ 1 (* b s)))\n"},
+        {0, "a witness outside the domain", LIMIT MEAN "Beta}(n,b)}(X)", "1", NULL,
+         {{MEAN "Beta}(n,b)}(X)", "\\frac{n}{n+b}", NULL}},
+         NULL, "near 1\nwitness 1 b (neg 1)\ncontinuous s 0 (/ 1 (+ 1 (* b s)))\n"},
+        {0, "a law that is defined on one side only", "\\lim_{t\\to 0}" MEAN "Gamma}(2,t)}(X)", "0", NULL,
+         {{MEAN "Gamma}(2,t)}(X)", "2t", NULL}},
+         NULL, "near 1\nwitness 0\ncontinuous s 0 (* 2 s)\n"},
+        {0, "a law that is not defined near the point", "\\lim_{t\\to -1}" MEAN "Gamma}(2,t)}(X)", "-2", NULL,
+         {{MEAN "Gamma}(2,t)}(X)", "2t", NULL}},
+         NULL, "near 1\nwitness 0\ncontinuous s 0 (+ (neg 2) (* 2 s))\n"},
+        {0, "a law that is defined on the other side", "\\lim_{t\\to 0^{-}}" MEAN "Gamma}(2,t)}(X)", "0", NULL,
+         {{MEAN "Gamma}(2,t)}(X)", "2t", NULL}},
+         NULL, "near 1\nwitness 0\ncontinuous s 0 (* 2 s)\n"},
+        {0, "a number of trials that goes to a point", "\\lim_{n\\to 3}" MEAN "Bin}(n,p)}(X)", "3p", NULL,
+         {{MEAN "Bin}(n,p)}(X)", "n p", "general m q (* m q)"}},
+         NULL, "near 1\nwitness 1 p (/ 1 2)\ncontinuous s 0 (* (+ 3 s) p)\n"},
+        {0, "half a number of trials", LIMIT "\\frac{1}{n}" MEAN "Bin}(\\frac{n}{2},p)}(X)", "\\frac{p}{2}", NULL,
+         {{MEAN "Bin}(\\frac{n}{2},p)}(X)", "\\frac{n p}{2}", "general m q (* m q)"}},
+         NULL, "near 1\nwitness 1 p (/ 1 2)\ncontinuous s 0 (/ p 2)\n"},
+        {0, "a probability that is not between 0 and 1", LIMIT "\\frac{1}{n}" MEAN "Bin}(n,p)}(X)", "p", NULL,
+         {{MEAN "Bin}(n,p)}(X)", "n p", "general m q (* m q)"}},
+         NULL, "near 1\nwitness 1 p 2\ncontinuous s 0 p\n"},
+        {0, "the limit certificate of another function", LIMIT MEAN "Beta}(n,1)}(X)", "2", NULL,
+         {{MEAN "Beta}(n,1)}(X)", "\\frac{n}{n+1}", NULL}},
+         "certificate limit\nvariable n\npoint +infinity\nfunction (/ (* 2 n) (+ n 1))\nclaim value 2 true\nside infinity 1/t 4\nend\n", "near 1\nwitness 0\n"},
+        {0, "the limit certificate at another point", LIMIT MEAN "Beta}(n,1)}(X)", "0", NULL,
+         {{MEAN "Beta}(n,1)}(X)", "\\frac{n}{n+1}", NULL}},
+         "certificate limit\nvariable n\npoint 0\nfunction (/ n (+ n 1))\nclaim value 0 true\nside right a+t 4\nside left a-t 4\nend\n", "near 1\nwitness 0\n"},
+        {0, "a limit certificate that proves something false", LIMIT MEAN "Beta}(n,1)}(X)", "2", NULL,
+         {{MEAN "Beta}(n,1)}(X)", "\\frac{n}{n+1}", NULL}},
+         "certificate limit\nvariable n\npoint +infinity\nfunction (/ n (+ n 1))\nclaim value 1 false\nside infinity 1/t 4\nend\n", "near 1\nwitness 0\n"},
+        {0, "a sum without parentheses", LIMIT MEAN "Beta}(n,1)}(X)+1", "2", NULL,
+         {{MEAN "Beta}(n,1)}(X)", "\\frac{n}{n+1}", NULL}},
+         NULL, "near 1\nwitness 0\ncontinuous s 0 (+ 1 (/ 1 (+ 1 s)))\n"},
+        {0, "a child that is not used", LIMIT MEAN "Beta}(n,1)}(X)", "1", NULL,
+         {{MEAN "Beta}(n,1)}(X)", "\\frac{n}{n+1}", NULL}, {MEAN "Gamma}(n,1)}(X)", "n", NULL}},
+         NULL, "near 1\nwitness 0\ncontinuous s 0 (/ 1 (+ 1 s))\n"},
+        {0, "a child with another value", LIMIT MEAN "Beta}(n,1)}(X)", "0", NULL,
+         {{MEAN "Beta}(n,1)}(X)", "\\frac{1}{n+1}", NULL}},
+         NULL, "near 1\nwitness 0\ncontinuous s 0 (/ s (+ 1 s))\n"},
+        {0, "the letter of the substitution is in the source", LIMIT MEAN "Beta}(n,s)}(X)", "\\frac{1}{2}", NULL,
+         {{MEAN "Beta}(n,s)}(X)", "\\frac{n}{n+s}", NULL}},
+         NULL, "near 1\nwitness 1 s 1\ncontinuous s 0 (/ 1 (+ 1 (* s s)))\n"},
+        {0, "the variable in the stated limit", LIMIT MEAN "Gamma}(n,1)}(X)", "n", NULL,
+         {{MEAN "Gamma}(n,1)}(X)", "n", NULL}},
+         NULL, "near 1\nwitness 0\ncontinuous s 0 (/ 1 s)\n"},
+        {0, "a neighbourhood that is too large", LIMIT MEAN "Beta}(n-5,1)}(X)", "1", NULL,
+         {{MEAN "Beta}(n-5,1)}(X)", "\\frac{n-5}{n-4}", NULL}},
+         NULL, "near 1\nwitness 0\ncontinuous s 0 (/ (- 1 (* 5 s)) (- 1 (* 4 s)))\n"},
+        {0, "a neighbourhood that is too large, with another letter first", LIMIT MEAN "Beta}(b,n-5)}(X)", "0", NULL,
+         {{MEAN "Beta}(b,n-5)}(X)", "\\frac{b}{n-5+b}", NULL}},
+         NULL, "near 1\nwitness 1 b 1\ncontinuous s 0 (/ (* b s) (+ 1 (* (- b 5) s)))\n"},
+        {1, "the right neighbourhood, with another letter first", LIMIT MEAN "Beta}(b,n-5)}(X)", "0", NULL,
+         {{MEAN "Beta}(b,n-5)}(X)", "\\frac{b}{n-5+b}", NULL}},
+         NULL, "near 5\nwitness 1 b 1\ncontinuous s 0 (/ (* b s) (+ 1 (* (- b 5) s)))\n"},
+        {0, "a rate that is negative in the neighbourhood", LIMIT MEAN "Poisson}(\\frac{k}{n}-\\frac{5}{n^{2}})}(X)", "0", NULL,
+         {{MEAN "Poisson}(\\frac{k}{n}-\\frac{5}{n^{2}})}(X)", "\\frac{k}{n}-\\frac{5}{n^{2}}", NULL}},
+         NULL, "near 1\nwitness 1 k 3\ncontinuous s 0 (- (* k s) (* 5 (^ s 2)))\n"},
+        {1, "a rate that is a quotient", LIMIT MEAN "Poisson}(\\frac{k}{n}-\\frac{5}{n^{2}})}(X)", "0", NULL,
+         {{MEAN "Poisson}(\\frac{k}{n}-\\frac{5}{n^{2}})}(X)", "\\frac{k}{n}-\\frac{5}{n^{2}}", NULL}},
+         NULL, "near 2\nwitness 1 k 3\ncontinuous s 0 (- (* k s) (* 5 (^ s 2)))\n"},
+        {1, "the right neighbourhood", LIMIT MEAN "Beta}(n-5,1)}(X)", "1", NULL,
+         {{MEAN "Beta}(n-5,1)}(X)", "\\frac{n-5}{n-4}", NULL}},
+         NULL, "near 5\nwitness 0\ncontinuous s 0 (/ (- 1 (* 5 s)) (- 1 (* 4 s)))\n"},
+    };
+#undef LIMIT
+#undef MEAN
+    static char text[32768];
+    int passed = 1;
+    for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
+        const MeanLimitCase *c = &cases[i];
+        snprintf(text, sizeof text, "certificate expectation-limit\nversion 1\n");
+        expectation_entry(text, sizeof text, "source", c->source);
+        expectation_entry(text, sizeof text, "answer", c->answer ? c->answer : c->value);
+        expectation_entry(text, sizeof text, "value", c->value);
+        composition_children(text, sizeof text, c->child, 2);
+        size_t used = strlen(text);
+        if (c->nested) snprintf(text + used, sizeof text - used, "limit-bytes %zu\n%s", strlen(c->nested), c->nested);
+        used = strlen(text);
+        snprintf(text + used, sizeof text - used, "%send\n", c->body);
+        const char *at = text, *why = NULL;
+        if ((ck_check(&at, &why, 2000000) == CK_ACCEPTED) == c->accepted) continue;
+        fprintf(stderr, "Unexpected expectation-limit verdict for %s: %s\n", c->what, why ? why : "accepted");
         passed = 0;
     }
     return passed ? 0 : 1;
@@ -264281,6 +264555,7 @@ static const Test tests[] = {
     {"checker/test_statement_mean_certificates", CHECKER_ONLY, IN_CHECKER(test_statement_mean_certificates)},
     {"checker/test_maximum_certificates", CHECKER_ONLY, IN_CHECKER(test_maximum_certificates)},
     {"checker/test_square_certificates", CHECKER_ONLY, IN_CHECKER(test_square_certificates)},
+    {"checker/test_expectation_limit_certificates", CHECKER_ONLY, IN_CHECKER(test_expectation_limit_certificates)},
     {"checker/test_ode_certificates", CHECKER_ONLY, IN_CHECKER(test_ode_certificates)},
     {"checker/test_ode_source_certificates", CHECKER_ONLY, IN_CHECKER(test_ode_source_certificates)},
     {"checker/test_ode_domain_hole_certificates", CHECKER_ONLY, IN_CHECKER(test_ode_domain_hole_certificates)},
@@ -264838,6 +265113,7 @@ static const Test tests[] = {
     {"mathematical_statistics/test_expectation_statements", WITH_ENGINE, IN_ENGINE(test_expectation_statements)},
     {"mathematical_statistics/test_maximum_points", WITH_ENGINE, IN_ENGINE(test_maximum_points)},
     {"mathematical_statistics/test_least_squares", WITH_ENGINE, IN_ENGINE(test_least_squares)},
+    {"mathematical_statistics/test_expectation_limits", WITH_ENGINE, IN_ENGINE(test_expectation_limits)},
     {"mathematical_statistics/test_special_integrals", WITH_ENGINE, IN_ENGINE(test_special_integrals)},
     {"mathematical_statistics/test_shifted_integrals", WITH_ENGINE, IN_ENGINE(test_shifted_integrals)},
     {"mathematical_statistics/test_classical_series", WITH_ENGINE, IN_ENGINE(test_classical_series)},
