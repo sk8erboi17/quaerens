@@ -1,4 +1,4 @@
-"""Medie, punti di massimo, minimi quadrati, limiti e leggi discrete: risposte del programma contro dodici oracoli.
+"""Medie, punti di massimo, minimi quadrati, limiti e leggi discrete: risposte del programma contro sedici oracoli.
 
 Uso: python3 -I fuzz_statistics.py <eseguibile> <verificatore> <seme> <quanti> <cartella> [tipo]
 
@@ -7,8 +7,12 @@ variabili o senza una formula (joint), minimi quadrati (squares), minimi
 quadrati con più soluzioni (sets), minimi globali di una variabile (extrema),
 limiti (limits), richieste sotto leggi discrete (counts), medie di potenze con
 esponenti simbolici (powers), limiti in legge e in probabilità (convergences),
-eventi periodici (periodic) ed enunciati su misure qualsiasi (measures); con un
-[tipo] solo quelle, e più tipi si possono eseguire insieme. Le leggi, i
+eventi periodici (periodic), enunciati su misure qualsiasi (measures) e
+disuguaglianze tra medie di variabili qualsiasi (inequalities), anche con i
+momenti dati da numeri (moments), e probabilità di intervalli con estremi e
+parametri scritti in lettere (tails), e richieste ed enunciati in cui una di
+quelle lettere è quantificata (regions); con un [tipo]
+solo quelle, e più tipi si possono eseguire insieme. Le leggi, i
 parametri e le funzioni si estraggono a caso da una grammatica (potenze,
 esponenziali, logaritmi, seni, valori assoluti, massimi, frazioni), e quasi
 nessuna media è un momento scritto in una tabella. Gli oracoli non chiamano il
@@ -69,6 +73,11 @@ programma.
     assoluto o di un massimo. I punti in cui la condizione cambia si cercano su
     una griglia fitta e poi per bisezione, e si sommano le differenze della
     funzione di ripartizione; le medie si sommano sulla griglia.
+  - Intervalli: X, \\alpha X + \\beta, |X - u| o X^2 confrontati con estremi scritti
+    in lettere, sotto leggi con parametri in lettere. Le lettere si sostituiscono
+    con numeri a caso e si integra la densità sull'intervallo: almeno un caso
+    della risposta deve valere, e ognuno di quelli che valgono deve dare quel
+    numero.
   - Misure: formule con confronti tra misure di insiemi, anche infinite,
     inclusioni, \\ll e \\perp. Si valutano, con il terzo valore "indefinito" di
     +\\infty - \\infty, in migliaia di spazi finiti: uno spazio per ogni scelta
@@ -76,6 +85,22 @@ programma.
     avere spazi in cui non è vero; lo spazio scritto accanto a FALSE deve
     renderlo falso; una risposta mancante vuole uno spazio in cui è indefinito e
     nessuno in cui è falso.
+  - Disuguaglianze tra medie: Markov, Chebyshev, Cantelli, Cauchy-Schwarz,
+    Jensen e altre, applicate a funzioni a caso, spesso con un coefficiente
+    cambiato, e confronti a caso tra momenti. Si calcolano le medie in
+    migliaia di leggi finite, con frazioni esatte: un enunciato PROVED non deve
+    avere leggi che lo smentiscono, e la legge del certificato di un FALSE deve
+    smentirlo. SUSPECT è un enunciato senza risposta che una legge smentisce.
+  - Momenti: le ipotesi danno i primi momenti di una legge a caso, e a volte un
+    intervallo; la tesi limita una probabilità o un altro momento. Un simplesso
+    scritto qui, con frazioni esatte, cerca tra le leggi su una griglia quella che
+    va più lontano, e la soglia della tesi sta sotto, sopra o in quel valore. I
+    controlli sono quelli delle disuguaglianze, con quella legge tra le altre.
+  - Regioni: la probabilità di un evento con la lettera m in un estremo o in un
+    parametro, confrontata con una soglia. La ripartizione, scritta qui in forma
+    chiusa e con frazioni esatte dove si può, si valuta su una griglia e negli
+    estremi della risposta: ogni punto deve stare nell'insieme se e solo se il
+    confronto vale, e un enunciato PROVED non deve avere punti che lo smentiscono.
 
 Righe stampate: BUG se la risposta è sbagliata o se il verificatore da solo
 accetta un certificato con la risposta o l'enunciato alterati; SUSPECT se
@@ -84,7 +109,7 @@ risposta con un numero (non è un errore). In fondo, quante richieste sono state
 risolte.
 """
 from fractions import Fraction
-from math import atan, cos, erfc, exp, gamma, inf, lgamma, isfinite, log, pi, sin, sqrt, sinh, cosh, e
+from math import atan, comb, cos, erfc, exp, gamma, inf, lgamma, isfinite, log, pi, sin, sqrt, sinh, cosh, e
 from pathlib import Path
 import itertools
 import random
@@ -2153,13 +2178,841 @@ def expectations(engine, checker, seed, count, work):
           f"replayed {replayed}, forged {len(forged)}, accepted forgeries {len(accepted)}")
 
 
+# --- Enunciati sulle medie di variabili qualsiasi. ---
+#
+# Un'espressione è una tupla: ("num", q), ("par", a), ("var", X), ("+", f, g),
+# ("-", f, g), ("*", f, g), ("^", f, k), ("abs", f), ("sqrt", f), ("exp", f),
+# ("E", f), ("Var", f), ("Cov", f, g), ("Pr", eventi). Un confronto è (f, segno, g); un
+# evento è un confronto, ("and", A, B), ("or", A, B) o ("not", A). Più eventi in una
+# lista valgono insieme.
+
+RELATION = {"<=": r"\le", ">=": r"\ge", "<": "<", ">": ">", "=": "=", "!=": r"\ne"}
+
+
+def expectation_text(f):
+    """La scrittura LaTeX dell'espressione f."""
+    kind = f[0]
+    if kind == "num":
+        return f"({tex(f[1])})" if f[1] < 0 else tex(f[1])
+    if kind in ("par", "var"):
+        return f[1]
+    if kind in "+-":
+        return f"({expectation_text(f[1])}{kind}{expectation_text(f[2])})"
+    if kind == "*":
+        return f"{expectation_text(f[1])}\\cdot {expectation_text(f[2])}"
+    if kind == "^":
+        inside = expectation_text(f[1])
+        return f"{inside}^{{{f[2]}}}" if f[1][0] in ("par", "var", "+", "-", "E", "Var", "Cov", "Pr") else f"({inside})^{{{f[2]}}}"
+    if kind == "abs":
+        return f"|{expectation_text(f[1])}|"
+    if kind == "sqrt":
+        return rf"\sqrt{{{expectation_text(f[1])}}}"
+    if kind == "exp":
+        return f"e^{{{expectation_text(f[1])}}}"
+    if kind == "E":
+        return rf"\mathbb{{E}}[{expectation_text(f[1])}]"
+    if kind == "Pr":
+        return rf"\Pr({comparisons_text(f[1])})"
+    return rf"\operatorname{{{kind}}}({','.join(expectation_text(g) for g in f[1:])})"
+
+
+def comparisons_text(parts):
+    """La congiunzione degli eventi. Un \\lor tra altri fattori va tra parentesi:
+    \\land lega più stretto."""
+    return r"\land ".join(f"({event_text(e)})" if e[0] == "or" and len(parts) > 1 else event_text(e) for e in parts)
+
+
+def event_text(event):
+    if event[0] == "not":
+        return rf"\lnot({event_text(event[1])})"
+    if event[0] in ("and", "or"):
+        return {"and": r"\land ", "or": r"\lor "}[event[0]].join(f"({event_text(e)})" for e in event[1:])
+    f, s, g = event
+    return f"{expectation_text(f)}{RELATION[s]} {expectation_text(g)}"
+
+
+class NotDefined(Exception):
+    """Un'espressione che nella legge scelta non è definita."""
+
+
+def expectation_value(f, law, given, at=None):
+    """Il valore di f nella legge, una lista di (massa, valori): esatto finché non
+    compaiono radici ed esponenziali."""
+    kind, inner = f[0], lambda g, where=at: expectation_value(g, law, given, where)
+    if kind == "num":
+        return Fraction(f[1])
+    if kind == "par":
+        return given[f[1]]
+    if kind == "var":
+        return at[f[1]]
+    if kind in "+-*":
+        a, b = inner(f[1]), inner(f[2])
+        return a + b if kind == "+" else a - b if kind == "-" else a * b
+    if kind == "^":
+        return inner(f[1]) ** f[2]
+    if kind == "abs":
+        return abs(inner(f[1]))
+    if kind == "sqrt":
+        value = inner(f[1])
+        if value < 0:
+            raise NotDefined
+        return sqrt(value)
+    if kind == "exp":
+        value = inner(f[1])
+        if value > 300:
+            raise NotDefined
+        return exp(value)
+    mean = lambda g: sum(mass * g(where) for mass, where in law)
+    if kind == "E":
+        return mean(lambda where: inner(f[1], where))
+    if kind == "Pr":
+        return mean(lambda where: all(occurs(event, law, given, where) for event in f[1]))
+    g, h = f[1], f[-1]
+    return mean(lambda where: inner(g, where) * inner(h, where)) - mean(lambda where: inner(g, where)) * mean(lambda where: inner(h, where))
+
+
+def compared(f, sign, g, law, given, at=None):
+    """True, False, o None se con i numeri in virgola mobile non si può dire."""
+    a, b = expectation_value(f, law, given, at), expectation_value(g, law, given, at)
+    if isinstance(a, float) or isinstance(b, float):
+        a, b = float(a), float(b)
+        if abs(a - b) <= 1e-9 * (1 + abs(a) + abs(b)):
+            return None
+    return {"<=": a <= b, ">=": a >= b, "<": a < b, ">": a > b, "=": a == b, "!=": a != b}[sign]
+
+
+def occurs(event, law, given, at):
+    """1 se l'evento accade nel punto at."""
+    if event[0] == "not":
+        return not occurs(event[1], law, given, at)
+    if event[0] in ("and", "or"):
+        return (all if event[0] == "and" else any)(occurs(e, law, given, at) for e in event[1:])
+    return compared(*event, law, given, at) is not False
+
+
+def random_law(rng, names, independent):
+    """Una legge finita: prodotto di leggi con pochi valori se independent."""
+    masses = lambda size: (lambda w: [Fraction(x, sum(w)) for x in w])([rng.choice([1, 1, 1, 2, 3, 9, 99]) for _ in range(size)])
+    levels = [Fraction(v) for v in ("-3", "-2", "-1", "-1/2", "-1/10", "0", "0", "1/10", "1/2", "1", "1", "2", "3", "10")]
+    if not independent:
+        weights = masses(rng.choice([1, 2, 2, 3, 4]))
+        law = [(w, {n: rng.choice(levels) for n in names}) for w in weights]
+    else:
+        law = [(Fraction(1), {})]
+        for n in names:
+            weights = masses(rng.choice([1, 2, 2, 3]))
+            values = [rng.choice(levels) for _ in weights]
+            law = [(m * w, {**where, n: v}) for m, where in law for w, v in zip(weights, values)]
+    for n in names:
+        mode, mean = rng.random(), sum(m * where[n] for m, where in law)
+        if mode < 0.3:
+            law = [(m, {**where, n: where[n] - mean}) for m, where in law]
+        elif mode < 0.5 and mean > 0:
+            law = [(m, {**where, n: where[n] / mean}) for m, where in law]
+    return law
+
+
+def random_claim(rng):
+    """Un enunciato: nomi, parametri, grado, coppie indipendenti, ipotesi e tesi. La
+    tesi è una disuguaglianza nota applicata a una funzione a caso, spesso con un
+    coefficiente cambiato, o un confronto a caso tra medie."""
+    names = rng.choice([["X"], ["X"], ["X", "Y"]])
+    X, Y, a = ("var", "X"), ("var", names[-1]), ("par", "a")
+    num, E = lambda q: ("num", Fraction(q)), lambda f: ("E", f)
+    times, square, both = lambda q, f: ("*", num(q), f), lambda f: ("^", f, 2), lambda f, g: ("*", f, g)
+    simple = [X, ("+", X, num(rng.choice([1, 2]))), ("-", X, a), times(2, X), Y, ("-", X, Y), ("+", X, Y)]
+    f, g = rng.choice(simple), rng.choice(simple)
+    k = rng.choice([1, 1, 1, 1, Fraction(1, 2), 2, Fraction(9, 10)])
+    independent = len(names) > 1 and rng.random() < 0.6
+    hypotheses, zero, one = [], num(0), num(1)
+    pick = rng.randrange(24)
+    positive = [(a, ">", zero)]
+    if pick == 0:
+        hypotheses, claim = positive + [(f, ">=", zero)], (both(a, ("Pr", [(f, rng.choice([">=", ">"]), a)])), "<=", times(k, E(f)))
+    elif pick == 1:
+        hypotheses, claim = positive, (both(square(a), ("Pr", [(("abs", ("-", f, E(f))), ">=", a)])), "<=", times(k, ("Var", f)))
+    elif pick == 2:
+        claim = (square(E(both(f, g))), "<=", times(k, both(E(square(f)), E(square(g)))))
+    elif pick == 3:
+        claim = (E(("abs", ("+", f, g))), "<=", ("+", E(("abs", f)), times(k, E(("abs", g)))))
+    elif pick == 4:
+        claim = (E(("abs", f)), "<=", times(k, ("sqrt", E(square(f)))))
+    elif pick == 5:
+        claim = (("Var", ("+", f, g)), rng.choice(["=", "<="]), ("+", ("Var", f), ("Var", g)))
+    elif pick == 6:
+        claim = (("Var", ("+", f, g)), "=", ("+", ("+", ("Var", f), ("Var", g)), times(rng.choice([2, 2, 1]), ("Cov", f, g))))
+    elif pick == 7:
+        low, high = rng.choice([(0, 1), (-1, 1), (0, 2), (-1, 3)])
+        hypotheses = [(num(low), "<=", X), (X, "<=", num(high))]
+        claim = (("Var", X), "<=", times(k, num(Fraction((high - low) ** 2, 4))))
+    elif pick == 8:
+        low, high = num(rng.choice([0, -1])), num(rng.choice([1, 2]))
+        hypotheses, claim = [(low, "<=", X), (X, "<=", high)], (("Var", X), "<=", both(("-", high, E(X)), ("-", E(X), low)))
+    elif pick == 9:
+        claim = (("exp", times(k, E(X))), rng.choice(["<=", "<=", ">="]), E(("exp", times(k, X))))
+    elif pick == 10:
+        hypotheses, claim = [(X, ">=", zero)], (square(E(X)), "<=", times(k, both(("Pr", [(X, ">", zero)]), E(square(X)))))
+    elif pick == 11:
+        s = rng.choice([">=", ">"])
+        hypotheses = positive
+        claim = (both(("+", ("Var", X), square(a)), ("Pr", [(("-", X, E(X)), s, a)])), "<=", times(k, ("Var", X)))
+    elif pick == 12:
+        n = rng.choice([1, 2])
+        claim = (("^", E(("^", X, n)), 2), "<=", times(k, E(("^", X, 2 * n))))
+    elif pick == 13:
+        hypotheses = [(X, ">=", zero)]
+        claim = (square(E(square(X))), "<=", times(k, both(E(X), E(("^", X, 3)))))
+    elif pick == 14:
+        hypotheses, claim = [(E(X), "=", zero), (E(square(X)), "=", one)], (("+", square(E(("^", X, 3))), num(k)), "<=", E(("^", X, 4)))
+    elif pick == 15:
+        hypotheses, claim = [(X, rng.choice(["<=", "<", ">="]), Y)], (E(X), rng.choice(["<=", "<"]), E(Y))
+    elif pick == 16:
+        s, t = rng.choice([(">=", "<"), (">", "<="), (">=", "<=")])
+        claim = (("+", ("Pr", [(f, s, a)]), ("Pr", [(f, t, a)])), "=", one)
+    elif pick == 17 and len(names) > 1:
+        s, t = rng.choice([(">=", ">="), ("<", ">=")])
+        claim = (("Pr", [(X, s, a), (Y, t, one)]), "=", both(("Pr", [(X, s, a)]), ("Pr", [(Y, t, one)])))
+    elif pick in (18, 19, 20):
+        some = lambda: (rng.choice([X, X, Y, ("-", X, Y)]), rng.choice(["<", "<=", ">", ">=", "=", "!="]), rng.choice([zero, one, a]))
+        A, B, P = some(), some(), lambda *events: ("Pr", list(events))
+        if rng.random() < 0.3:
+            A = (rng.choice(["and", "or"]), A, some())
+        claim = rng.choice([
+            (P(("or", A, B)), "<=", times(k, ("+", P(A), P(B)))),
+            (P(("or", A, B)), "=", ("-", ("+", P(A), P(B)), P(A, B))),
+            (P(("not", A)), "=", ("-", one, P(A))),
+            (P(("not", ("and", A, B))), rng.choice(["=", "=", "<="]), P((rng.choice(["or", "or", "and"]), ("not", A), ("not", B)))),
+            (P(A, B), ">=", ("-", ("+", P(A), P(B)), times(k, one))),
+            (P(A, B), rng.choice(["<=", "<=", "<"]), P(A)),
+            (P(("and", A, ("not", B))), "=", ("-", P(A), rng.choice([P(A, B), P(B)]))),
+        ])
+    elif pick in (21, 22):
+        s, zero_mean = rng.choice([">", ">", ">="]), (E(f), "=", zero)
+        hypotheses, claim = rng.choice([
+            ([(E(f), ">", zero)], (("Pr", [(f, s, rng.choice([zero, zero, one]))]), ">", zero)),
+            ([], (("Pr", [(f, s, E(f))]), ">", zero)),
+            ([(f, ">=", zero), zero_mean], (("Pr", [(f, rng.choice(["!=", ">", "="]), zero)]), "=", zero)),
+            ([zero_mean], (("Pr", [(f, ">", zero)]), "=", zero)),
+            ([(("Var", X), "=", zero)], (("Pr", [(X, rng.choice(["=", "=", "<"]), E(X))]), "=", one)),
+            ([(E(("abs", f)), "=", zero)], (E(both(f, g)), "=", zero)),
+        ])
+    else:
+        atoms = [E(f), E(square(X)), square(E(X)), ("Var", X), ("Pr", [(X, ">", zero)]), one, E(("abs", X)), ("Cov", f, g), E(both(f, g)), ("abs", E(X))]
+        side = lambda: ("+", rng.choice(atoms), times(rng.choice([1, -1, 2]), rng.choice(atoms)))
+        hypotheses = rng.sample([(X, ">=", zero), (E(X), "=", zero), (X, "<=", one), (E(square(X)), "=", one)], rng.choice([0, 1, 2]))
+        claim = (side(), rng.choice(["<=", ">=", "=", "<"]), side())
+    return names, rng.choice([4, 4, 2, 1]), independent, hypotheses, claim
+
+
+def farthest(points, rows, right, cost):
+    """Le masse sui punti che rendono massima la somma di cost con le equazioni
+    rows, right: simplesso esatto in due fasi, regola di Bland; None se nessuna
+    legge le rispetta."""
+    size, count = len(rows), len(points)
+    table = [[Fraction(v) * (-1 if b < 0 else 1) for v in row] + [Fraction(i == k) for k in range(size)] + [abs(Fraction(b))]
+             for i, (row, b) in enumerate(zip(rows, right))]
+    basis = [count + i for i in range(size)]
+    for phase in (0, 1):
+        price = [Fraction(0)] * count + [Fraction(-1)] * size if not phase else [Fraction(c) for c in cost] + [Fraction(0)] * size
+        while True:
+            reduced = lambda j: price[j] - sum(price[basis[i]] * table[i][j] for i in range(size))
+            enter = next((j for j in range(count) if reduced(j) > 0), None)
+            if enter is None:
+                break
+            ratios = [(table[i][-1] / table[i][enter], basis[i], i) for i in range(size) if table[i][enter] > 0]
+            if phase:
+                ratios += [(Fraction(0), basis[i], i) for i in range(size) if basis[i] >= count and table[i][enter] < 0]
+            if not ratios:
+                return None
+            leave = min(ratios)[2]
+            table[leave] = [v / table[leave][enter] for v in table[leave]]
+            for i in range(size):
+                if i != leave and table[i][enter]:
+                    table[i] = [v - table[i][enter] * w for v, w in zip(table[i], table[leave])]
+            basis[leave] = enter
+        if not phase and any(b >= count and table[i][-1] for i, b in enumerate(basis)):
+            return None
+    return [(table[i][-1], {"X": points[b]}) for i, b in enumerate(basis) if b < count and table[i][-1]]
+
+
+def moment_claim(rng):
+    """Un enunciato con i momenti dati: come random_claim(), più le leggi da provare."""
+    X, num, E = ("var", "X"), lambda q: ("num", Fraction(q)), lambda f: ("E", f)
+    law = []
+    while len(law) < 2:
+        law = random_law(rng, ["X"], False)
+        law = [(m, w) for m, w in law if w["X"].denominator <= 6]
+        total = sum(m for m, _ in law)
+        law = [(m / total, w) for m, w in law]
+    mean = lambda f, of=law: expectation_value(E(f), of, {})
+    values = [w["X"] for _, w in law]
+    low, high = min(values) - rng.choice([0, 0, 1]), max(values) + rng.choice([0, 0, 2])
+    hypotheses, functions, least = [], [], None
+    if rng.random() < 0.5:
+        hypotheses.append((X, ">=", num(low)))
+        least = low
+    most = high if rng.random() < 0.4 else None
+    if most is not None:
+        hypotheses.append((X, "<=", num(most)))
+    hypotheses.append((E(X), "=", num(mean(X))))
+    functions.append((lambda x: x, mean(X)))
+    second = ("^", X, 2)
+    if rng.random() < 0.7 or most is None or least is None:
+        hypotheses.append(rng.choice([(E(second), "=", num(mean(second))), (("Var", X), "=", num(mean(second) - mean(X) ** 2))]))
+        functions.append((lambda x: x ** 2, mean(second)))
+    if rng.random() < 0.2:
+        fourth = ("^", X, 4)
+        hypotheses.append((E(fourth), "=", num(mean(fourth))))
+        functions.append((lambda x: x ** 4, mean(fourth)))
+    c, d = Fraction(rng.choice([-2, -1, 0, 1, 2, 3, 5])), Fraction(rng.choice([1, 2, 3, "1/2"]))
+    away = ("abs", ("-", X, num(c))) if c else ("abs", X)
+    target, value = rng.choice([
+        (("Pr", [(X, ">=", num(c))]), lambda x: x >= c),
+        (("Pr", [(away, ">=", num(d))]), lambda x: abs(x - c) >= d),
+        (("Pr", [(X, "<=", num(c))]), lambda x: x <= c),
+        (("Pr", [(X, ">", num(c - d)), (X, "<", num(c + d))]), lambda x: abs(x - c) < d),
+        (E(away), lambda x: abs(x - c)),
+        (("Pr", [(X, "=", num(c))]), lambda x: x == c),
+    ])
+    grid = sorted({Fraction(n, 2) for n in range(-24, 25)} | {c - d, c + d, *values} | {Fraction(s * 40) for s in (-1, 1)})
+    grid = [x for x in grid if (least is None or x >= least) and (most is None or x <= most)]
+    side = rng.choice([1, 1, -1])
+    rows = [[1] * len(grid)] + [[f(x) for x in grid] for f, _ in functions]
+    best = farthest(grid, rows, [1] + [v for _, v in functions], [side * Fraction(value(x)) for x in grid])
+    reached = expectation_value(target, best, {})
+    bound = reached + side * rng.choice([0, 0, Fraction(1, 10), Fraction(1, 3), Fraction(-1, 10), Fraction(-1, 30)])
+    bound = bound if rng.random() < 0.7 else bound.limit_denominator(12)
+    return ["X"], 4, False, hypotheses, (target, "<=" if side > 0 else ">=", num(bound)), [best, law]
+
+
+def inequalities(engine, checker, seed, count, work, claims=random_claim, name="inequalities"):
+    """Genera con claims gli enunciati sulle medie di variabili qualsiasi, li confronta
+    con l'oracolo e scambia i certificati tra enunciati veri e falsi."""
+    rng = random.Random(1000003 * seed + 13)
+    cases, seen = [], set()
+    while len(cases) < count:
+        names, degree, independent, hypotheses, claim, *special = claims(rng)
+        premises = ([r"X\perp Y"] if independent else []) + [comparisons_text([h]) for h in hypotheses]
+        body = r"\land ".join(premises) + r"\implies " * bool(premises) + comparisons_text([claim])
+        parameters = r"\forall a\in\mathbb{R}\ " if "a" in re.sub(r"\\[a-z]+", "", body) else ""
+        text = rf"{parameters}\forall {','.join(names)}\in L^{{{degree}}}\ ({body})"
+        if text not in seen:
+            seen.add(text)
+            cases.append((text, names, independent, hypotheses, claim, special[0] if special else []))
+    lines, text = run_engine(engine, work, f"{name}_{seed}", [c[0] for c in cases])
+    blocks = [b + "\nend\n" for b in re.split(r"\nend\n(?=\s*certificate mean-inequality|\s*$)", text) if b.strip().startswith("certificate mean-inequality")]
+    of = {bytes.fromhex(re.search(r"source \d+ ([0-9a-f]+)", b).group(1)).decode().replace(r"\displaystyle", "").strip(): b for b in blocks}
+    bugs = proved = refuted = suspect = 0
+    true_ones, false_ones = [], []
+
+    def violated(case, law, given):
+        """True se le ipotesi valgono e la tesi no, None se non si può dire."""
+        _, names, independent, hypotheses, claim, _ = case
+        random_ones = [h for h in hypotheses if not any(k in str(h) for k in ("'E'", "'Var'", "'Pr'"))]
+        try:
+            held = [compared(*h, law, given, where) for h in random_ones for _, where in law] + [compared(*h, law, given) for h in hypotheses if h not in random_ones]
+            if False in held:
+                return False
+            answer = compared(*claim, law, given)
+        except (NotDefined, OverflowError):
+            return False
+        return None if None in held or answer is None else not answer
+
+    for i, case in enumerate(cases, 1):
+        request, names, independent = case[:3]
+        verdict = lines.get(i, "")
+        certificate, wrong = of.get(request, ""), ""
+        laws = ((random_law(rng, names, independent), {"a": Fraction(rng.choice([1, 1, 2, 3, "1/2", "1/10", -1, 0]))}) for _ in range(1500))
+        found = any(violated(case, *pair) for pair in itertools.chain(((law, {}) for law in case[5]), laws)) if not verdict.startswith("FALSE") else None
+        if verdict.startswith("PROVED"):
+            proved += 1
+            wrong = "a finite law refutes it" if found else ""
+            true_ones.append(certificate)
+        elif verdict.startswith("FALSE"):
+            refuted += 1
+            numbers = r"(\(/ -?\d+ \d+\)|-?\d+)"
+            read = lambda q: Fraction(*map(int, re.findall(r"-?\d+", q)))
+            given = {n: read(q) for n, q in re.findall(rf" ([a-z]) {numbers}", (re.search(r"\ngiven([^\n]*)", certificate) or [""] * 2)[1])}
+            atoms = [[read(q) for q in re.findall(numbers, line)] for line in re.findall(r"\natom ([^\n]*)", certificate)]
+            law = [(row[0], dict(zip(names, row[1:]))) for row in atoms]
+            product = all(sum(m for m, w in law if w == {"X": x, "Y": y}) == sum(m for m, w in law if w["X"] == x) * sum(m for m, w in law if w["Y"] == y)
+                          for x in {w["X"] for _, w in law} for y in {w["Y"] for _, w in law}) if independent else True
+            answer = violated(case, law, given) if law and product and sum(m for m, _ in law) == 1 else False
+            suspect += answer is None
+            wrong = "the law of the certificate does not refute it" if answer is False else ""
+            false_ones.append(certificate)
+        elif found:
+            suspect += 1
+            print(f"SUSPECT {request}")
+        if not wrong and verdict.startswith(("PROVED", "FALSE")) and "certificate checked" not in verdict:
+            wrong = "no certificate"
+        if wrong:
+            bugs += 1
+            print(f"BUG {request}: {wrong}; {verdict[:120]}")
+
+    # La prova di un enunciato vero, messa sotto uno falso, va respinta, e così una
+    # legge messa sotto un enunciato vero e la risposta rovesciata.
+    head = lambda b: re.match(r"(?s)(.*?)(source [^\n]*\n)(answer [^\n]*\n)(.*)", b).groups()
+    forged = []
+    for ours, others in ((true_ones, false_ones), (false_ones, true_ones)):
+        for b in filter(None, ours):
+            first, source, answer, rest = head(b)
+            near = [o for o in others if o]
+            forged += [first + head(o)[1] + answer + rest for o in rng.sample(near, min(8, len(near)))]
+            forged += [first + source + head(o)[2] + rest for o in near[:1]]
+    accepted = accepted_by(checker, work / f"forged_{name}_{seed}.cert", forged)
+    replayed = accepted_by(checker, work / f"replay_{name}_{seed}.cert", blocks)
+    bugs += len(accepted)
+    for k in accepted:
+        print(f"BUG forged certificate accepted: {bytes.fromhex(re.search(r'source [0-9]+ ([0-9a-f]+)', forged[k - 1]).group(1)).decode()}")
+    print(f"seed {seed}: {count} {name} between expectations, {proved} proved, {refuted} false, {suspect} SUSPECT, {bugs} BUG; "
+          f"replayed {len(replayed)} of {len(blocks)}, forged {len(forged)}, accepted forgeries {len(accepted)}")
+
+
+def moments(engine, checker, seed, count, work):
+    """Le disuguaglianze con i momenti dati da numeri."""
+    inequalities(engine, checker, seed, count, work, moment_claim, "moments")
+
+
+# --- La probabilità di un intervallo con estremi in lettere. ---
+
+# Le densità di posizione m e scala v (v è la varianza per N); ognuna si scambia con la seguente nei falsi.
+PLACED = {"N": lambda x, m, v: exp(-(x - m) ** 2 / (2 * v)) / sqrt(2 * pi * v),
+          "Laplace": lambda x, m, v: exp(-abs(x - m) / v) / (2 * v),
+          "Cauchy": lambda x, m, v: v / pi / (v * v + (x - m) ** 2)}
+
+
+def tailed(rng):
+    """Un evento a caso: (richieste, estrazione delle lettere).
+
+    La prima richiesta è quella da risolvere; le altre hanno i confronti
+    rovesciati, l'ultimo estremo spostato di 1 o un'altra legge, e servono a
+    falsificare il certificato. Ognuna sta con la funzione che ne dà il valore.
+    """
+    k, i, j = rng.randint(1, 4), rng.randint(1, 4), rng.randint(1, 4)
+    beta = gamma(i + j) / gamma(i) / gamma(j)
+    letter = lambda name: (name, lambda s: s[name])
+    root = (r"\sqrt{v}", lambda s: sqrt(s["v"]))
+    everywhere = lambda s: (-inf, inf)
+    name, centre, scale, density, support = rng.choice([
+        ("N}(m,v)", letter("m"), root, None, everywhere), ("N}(1,v)", ("1", lambda s: 1), root, None, everywhere),
+        ("N}(m,4)", letter("m"), ("2", lambda s: 2), None, everywhere),
+        ("Laplace}(m,v)", letter("m"), letter("v"), None, everywhere), ("Cauchy}(m,v)", letter("m"), letter("v"), None, everywhere),
+        ("Uniform}(a,b)", (r"\frac{a+b}{2}", lambda s: (s["a"] + s["b"]) / 2), (r"\frac{b-a}{4}", lambda s: (s["b"] - s["a"]) / 4), lambda x, s: 1 / (s["b"] - s["a"]), lambda s: (s["a"], s["b"])),
+        ("Uniform}(0,b)", (r"\frac{b}{2}", lambda s: s["b"] / 2), (r"\frac{b}{4}", lambda s: s["b"] / 4), lambda x, s: 1 / s["b"], lambda s: (0.0, s["b"])),
+        ("Uniform}(-b,b)", ("0", lambda s: 0), (r"\frac{b}{3}", lambda s: s["b"] / 3), lambda x, s: 1 / (2 * s["b"]), lambda s: (-s["b"], s["b"])),
+        ("Uniform}(m-v,m+v)", letter("m"), (r"\frac{v}{3}", lambda s: s["v"] / 3), lambda x, s: 1 / (2 * s["v"]), lambda s: (s["m"] - s["v"], s["m"] + s["v"])),
+        (f"Gamma}}({k},v)", letter("v"), (r"\frac{v}{2}", lambda s: s["v"] / 2), lambda x, s: x ** (k - 1) * exp(-x / s["v"]) / gamma(k) / s["v"] ** k, lambda s: (0.0, inf)),
+        (f"Beta}}({i},{j})", (r"\frac{1}{2}", lambda s: 0.5), (r"\frac{1}{5}", lambda s: 0.2), lambda x, s: beta * x ** (i - 1) * (1 - x) ** (j - 1), lambda s: (0.0, 1.0)),
+        ("Pareto}(v,n)", ("2v", lambda s: 2 * s["v"]), (r"\frac{v}{2}", lambda s: s["v"] / 2), lambda x, s: s["n"] * s["v"] ** s["n"] * x ** (-s["n"] - 1), lambda s: (s["v"], inf))])
+    kind, _, rest = name.partition("}")
+    if kind in PLACED:
+        first, second = rest[1:-1].split(",")
+        number = lambda text, s: s[text] if text in s else float(text)
+        placed = lambda which: lambda x, s: PLACED[which](x, number(first, s), number(second, s))
+        density = placed(kind)
+    times = lambda q, u: u if q == 1 else "0" if q == 0 else rf"{tex(q)}\cdot {u}"
+
+    def end():
+        """Un estremo: una lettera, un numero, o il centro più un multiplo della scala."""
+        which = rng.randrange(4)
+        if which == 0:
+            return letter(rng.choice("cd"))
+        if which == 1:
+            q = Fraction(rng.randint(-4, 6), rng.randint(1, 3))
+            return tex(q), lambda s: float(q)
+        q = Fraction(rng.randint(-3, 3), rng.randint(1, 2))
+        return (rf"{centre[0]}+\left({times(q, scale[0])}\right)" if q else centre[0]), lambda s: centre[1](s) + float(q) * scale[1](s)
+
+    def width():
+        """Una larghezza: una lettera, un numero positivo, un multiplo della scala."""
+        which = rng.randrange(3)
+        if which == 0:
+            return letter("c")
+        q = Fraction(rng.randint(1, 5), rng.randint(1, 3))
+        return (tex(q), lambda s: float(q)) if which == 1 else (times(q, scale[0]), lambda s: float(q) * scale[1](s))
+    low, high, wide, shape = end(), end(), width(), rng.randrange(8)
+    a, z = Fraction(rng.choice([-3, -2, -1, 2, 3])), Fraction(rng.randint(-2, 2))
+    line = rf"{tex(a)}X{'+' if z >= 0 else ''}{tex(z)}"
+    text = [f"X>{low[0]}", rf"X\le {high[0]}", f"{low[0]}<X<{high[0]}", rf"X<{low[0]}\lor X>{high[0]}", rf"|X-\left({low[0]}\right)|<{wide[0]}",
+            rf"|X-\left({low[0]}\right)|>{wide[0]}", f"{line}<{high[0]}", f"X^{{2}}<{wide[0]}"][shape]
+    turned = text.replace("<", "@").replace(">", "<").replace("@", ">").replace(r"\le ", r"\ge ")
+
+    def tract(s, turn, shift):
+        """L'intervallo dell'evento, e 1 se l'evento ne è il complementare."""
+        u, v, w = low[1](s), high[1](s) + shift, wide[1](s) + shift
+        if shape == 0:
+            return (u + shift, inf, turn)
+        if shape == 1:
+            return (-inf, v, turn)
+        if shape <= 3:
+            return (v, u, shape - 2) if turn else (u, v, shape - 2)
+        if shape <= 5:
+            return (u - w, u + w, (shape - 4) ^ turn)
+        if shape == 6:
+            cut = (v - float(z)) / float(a)
+            return (cut, inf, turn) if a < 0 else (-inf, cut, turn)
+        return (-sqrt(w), sqrt(w), turn) if w > 0 else (0.0, 0.0, turn)
+
+    def draw():
+        s = {"m": rng.uniform(-2, 2), "v": rng.uniform(0.3, 3), "a": rng.uniform(-2, 2), "c": rng.uniform(-3, 8), "d": rng.uniform(-3, 8), "n": rng.uniform(0.5, 4)}
+        s["b"] = (s["a"] if "(a,b)" in name else 0) + rng.choice([4, 16]) * rng.uniform(0.1, 1)
+        return s
+
+    def case(event, turn=0, shift=0, law=name, k=density):
+        """La richiesta, e la funzione che ne dà il valore con le lettere sostituite, o None."""
+        def value(s):
+            (left, right, outside), (first, last) = tract(s, turn, shift), support(s)
+            left, right, part = max(left, first), min(right, last), 0.0
+            if left < right:
+                part, _ = oracle(lambda x: k(x, s), left, right, [centre[1](s)])
+            return None if part is None else 1 - part if outside else part
+        return rf"\operatorname{{Prob}}_{{X\sim\operatorname{{{law}}}({event})", value
+    cases = [case(text), case(turned, turn=1), case(text + "+1", shift=1)]
+    if kind in PLACED:
+        other = {"N": "Laplace", "Laplace": "Cauchy", "Cauchy": "N"}[kind]
+        cases.append(case(text, law=other + "}" + rest, k=placed(other)))
+    return cases, draw
+
+
+def ordered(text, values):
+    """1 se le condizioni A \\le B scritte in text valgono per values."""
+    pairs = [part.split(r"\le ") for part in filter(None, re.split(r",\\ ", text))]
+    return all(answer_value(u, values) <= answer_value(v, values) for u, v in pairs)
+
+
+def tails(engine, checker, seed, count, work):
+    """Genera gli intervalli, li confronta con la quadratura e falsifica i certificati."""
+    rng = random.Random(1000003 * seed + 13)
+    cases = [tailed(rng) for _ in range(count)]
+    lines, text = run_engine(engine, work, f"tails_{seed}", [c[0][0][0] for c in cases])
+    bugs = solved = missed = points = suspects = 0
+    claims, blocks = [], {}
+    for block in re.split(r"(?m)^certificate distribution", text)[1:]:
+        block = "certificate distribution" + block[:block.index("\nend\n") + 5]
+        source = bytes.fromhex(re.search(r"\nsource \d+ ([0-9a-f]+)", block).group(1)).decode()
+        blocks[source.replace(r"\displaystyle ", "")] = block
+
+    def compared_at(answer, value, draw):
+        """Quante volte la risposta e l'integrale coincidono, e un punto in cui non coincidono, o None."""
+        same = 0
+        for _ in range(30):
+            s = draw()
+            wanted = value(s)
+            if same == 6:
+                break
+            if wanted is None:
+                continue
+            given = [answer_value(v, s) for v, _, needs in (c.partition(r"\quad\text{for }") for c in answer.split(r";\quad")) if ordered(needs, s)]
+            if not given or any(abs(wanted - v) > 5e-3 for v in given):
+                return same, (s, wanted, given)
+            same += 1
+        return same, None
+    for i, (((request, value), *_), draw) in enumerate(cases, 1):
+        found = re.match(r"SOLVED (.*?): (.+)$", lines.get(i, ""))
+        if not found:
+            bugs += i not in lines
+            missed += 1
+            print(f"{'LIMIT ' + lines[i][:12] if i in lines else 'BUG no answer'} for {request}")
+            continue
+        solved += 1
+        answer = found.group(2)
+        same, wrong = compared_at(answer, value, draw)
+        points += same
+        if wrong:
+            bugs += 1
+            print(f"BUG {request} = {answer} at {wrong[0]}: {wrong[2]}, but the integral is {wrong[1]}")
+        elif not same:
+            suspects += 1
+            print(f"SUSPECT {request} = {answer}: the integral is not known")
+        if "certificate checked" not in found.group(1):
+            bugs += 1
+            print(f"BUG no certificate for {request}")
+        if r"\quad" not in answer and i % 4 == 0:
+            claims += [(rf"{request}={answer}+\frac{{1}}{{7}}", "FALSE"), (f"{request}={answer}", "PROVED")]
+    lines, _ = run_engine(engine, work, f"tail_claims_{seed}", [c[0] for c in claims])
+    for i, (claim, wanted) in enumerate(claims, 1):
+        verdict = lines.get(i, "")
+        if not verdict.startswith(wanted):
+            limit = verdict.startswith("NOT PROVED")
+            bugs += not limit
+            print(f"{'LIMIT' if limit else 'BUG'} {claim} should be {wanted}: {verdict[:60]}")
+
+    # I certificati falsificati: in un caso il valore spostato, una condizione
+    # tolta o allentata; un caso di meno; l'evento o la legge cambiati. Se il verificatore ne accetta uno,
+    # l'oracolo dice se l'enunciato è vero: una condizione può essere superflua, e
+    # due eventi diversi possono avere la stessa probabilità.
+    forged = []
+    for ((request, value), *others), draw in cases:
+        block = blocks.get(request)
+        if not block:
+            continue
+        answers, whole = [], answer_of(block).split(r";\quad")
+        for at, case in enumerate(whole):
+            head, joint, needs = case.partition(r"\quad\text{for }")
+            parts = needs.split(r",\ ") if needs else []
+            changed = [rf"{head}+\frac{{1}}{{1000}}{joint}{needs}"]
+            changed += [head + (joint if len(parts) > 1 else "") + r",\ ".join(parts[:k] + parts[k + 1:]) for k in range(len(parts))]
+            changed += [head + joint + r",\ ".join(parts[:k] + [parts[k] + "+1"] + parts[k + 1:]) for k in range(len(parts))]
+            answers += [r";\quad".join(whole[:at] + [c] + whole[at + 1:]) for c in changed]
+            if len(whole) > 1:
+                answers.append(r";\quad".join(whole[:at] + whole[at + 1:]))
+        forged += [(altered(block, "answer", lambda _, a=a: a), a, value, draw) for a in answers]
+        forged += [(altered(block, "source", lambda _, q=q: q), answer_of(block), v, draw) for q, v in others]
+    wrong = accepted_by(checker, work / f"forged_tails_{seed}.cert", [f[0] for f in forged])
+    true = 0
+    for k in wrong:
+        block, answer, value, draw = forged[k - 1]
+        same, against = compared_at(answer, value, draw)
+        if same and not against:
+            true += 1
+            continue
+        bugs += 1
+        print(f"BUG forged certificate accepted: {bytes.fromhex(re.search(r'source [0-9]+ ([0-9a-f]+)', block).group(1)).decode()} = {answer_of(block)}")
+    replayed = accepted_by(checker, work / f"replay_tails_{seed}.cert", list(blocks.values()))
+    bugs += len(blocks) - len(replayed)
+    if len(replayed) < len(blocks):
+        print(f"BUG {len(blocks) - len(replayed)} certificates are not accepted by the checker alone")
+    print(f"seed {seed}: {count} intervals, {solved} solved ({len(blocks)} by the distribution function), {points} values compared, {len(claims)} equalities, {bugs} BUG, {suspects} SUSPECT, {missed} LIMIT; "
+          f"replayed {len(replayed)}, forged {len(forged)}, accepted forgeries {len(wrong) - true}, altered but true {true}")
+
+
+# --- Una lettera quantificata negli estremi o nei parametri di una probabilità. ---
+
+def distribution(kind, a, b, x):
+    """La ripartizione in x: 0 o 1 interi fuori dal sostegno, una frazione dove il conto è esatto."""
+    if kind == "Uniform":
+        return 0 if x <= a else 1 if x >= b else (x - a) / (b - a)
+    if kind == "Gamma":
+        return 0 if x <= 0 else 1 - exp(-x / b) * sum(float(x / b) ** j / gamma(j + 1) for j in range(int(a)))
+    if kind == "Beta":
+        n = int(a + b) - 1
+        return 0 if x <= 0 else 1 if x >= 1 else sum(comb(n, j) * x ** j * (1 - x) ** (n - j) for j in range(int(a), n + 1))
+    if kind == "Pareto":
+        return 0 if x <= a else 1 - (a / x) ** int(b)
+    if kind == "Laplace":
+        return exp((x - a) / b) / 2 if x <= a else 1 - exp((a - x) / b) / 2
+    return 0.5 + atan((x - a) / b) / pi
+
+
+SIGNS = {"=": lambda u, v: u == v, "<": lambda u, v: u < v, r"\le": lambda u, v: u <= v, ">": lambda u, v: u > v, r"\ge": lambda u, v: u >= v}
+
+
+def lettered(rng):
+    """Una richiesta o un enunciato in m: il testo, la probabilità in m (None fuori dal dominio), e chi confronta.
+
+    Con un'ipotesi m op p la soglia è spesso il valore esatto in p, dove l'enunciato
+    cambia da vero a falso.
+    """
+    F = Fraction
+    scale, place = rng.choice([F(1), F(3, 2), F(2), F(3)]), F(rng.randint(-2, 2))
+    fixed = [("Uniform", place, place + scale + 1), ("Uniform", F(0), scale), ("Gamma", F(rng.randint(1, 2)), scale), ("Beta", F(rng.randint(1, 2)), F(rng.randint(1, 2))),
+             ("Pareto", scale, F(rng.randint(1, 3))), ("Laplace", place, scale), ("Cauchy", place, scale)]
+    moving = [("Uniform}(0,m)", "Uniform", lambda m: (F(0), m), 1), ("Uniform}(-m,m)", "Uniform", lambda m: (-m, m), 1), ("Uniform}(m,m+2)", "Uniform", lambda m: (m, m + 2), 0),
+              ("Gamma}(1,m)", "Gamma", lambda m: (F(1), m), 1), ("Pareto}(m,2)", "Pareto", lambda m: (m, F(2)), 1),
+              (f"Laplace}}(m,{tex(scale)})", "Laplace", lambda m: (m, scale), 0), ("Cauchy}(m,1)", "Cauchy", lambda m: (m, F(1)), 0), ("Cauchy}(0,m)", "Cauchy", lambda m: (F(0), m), 1)]
+    bound, shift = F(rng.randint(-3, 4), rng.randint(1, 2)), F(rng.randint(-1, 2))
+    if rng.random() < 0.6:
+        kind, a, b = rng.choice(fixed)
+        name, positive, given = rf"{kind}}}({tex(a)},{tex(b)})", 0, lambda m: (a, b)
+        end, at = rng.choice([("m", lambda m: m), ("2m", lambda m: 2 * m), ("m+1", lambda m: m + 1), ("-m", lambda m: -m)])
+    else:
+        name, kind, given, positive = rng.choice(moving)
+        end, at = tex(bound), lambda m: bound
+    start = tex(shift)
+    event, tract, outside = rng.choice([
+        (rf"X\le {end}", lambda m: (None, at(m)), 0), (f"X>{end}", lambda m: (None, at(m)), 1), (f"{start}<X<{end}", lambda m: (shift, at(m)), 0),
+        (rf"|X-\left({start}\right)|<{end}", lambda m: (shift - at(m), shift + at(m)), 0), (rf"|X-\left({start}\right)|\ge {end}", lambda m: (shift - at(m), shift + at(m)), 1)])
+
+    def value(m):
+        if positive and m <= 0:
+            return None
+        (left, right), (a, b) = tract(m), given(m)
+        part = distribution(kind, a, b, right) - (0 if left is None else distribution(kind, a, b, left)) if left is None or left < right else 0
+        return 1 - part if outside else part
+    level, op, edge, side = rng.choice([F(0), F(1), F(1, 2), F(1, 4), F(3, 4), F(1, 3), F(9, 10)]), rng.choice(list(SIGNS)), F(rng.randint(-2, 5), rng.randint(1, 2)), rng.choice(["<", r"\le", ">", r"\ge"])
+    asked = rng.randrange(3)
+    if asked and rng.random() < 0.7:
+        reached = value(edge)
+        level = reached if isinstance(reached, Fraction) else level
+        op = rng.choice(["<", r"\le", ">", r"\ge"])
+    chance = rf"\operatorname{{Prob}}_{{X\sim\operatorname{{{name}}}({event})"
+
+    def text(op, level):
+        claim = f"{chance}{op}{tex(level)}" if op[0] != "\\" else f"{chance}{op} {tex(level)}"
+        if not asked:
+            return rf"\{{m \in \mathbb{{R}} \mid {claim}\}}"
+        return rf"\forall m \in \mathbb{{R}}\ (m{op_text(side)}{tex(edge)}\implies {claim})" if asked == 2 else rf"\forall m \in \mathbb{{R}}\ ({claim})"
+    op_text = lambda s: s + " " if s[0] == "\\" else s
+    counts = lambda m: asked < 2 or SIGNS[side](m, edge)
+    return {"asked": asked, "text": text, "op": op, "level": level, "value": value, "counts": counts, "edge": edge}
+
+
+def belongs(answer, m):
+    """1 se il numero m sta nell'insieme scritto, con tolleranza zero."""
+    if answer.startswith(r"\nexists"):
+        return False
+    if answer.startswith(r"\forall"):
+        return True
+    for part in answer.split(r" \lor "):
+        holds = True
+        for chain in part.split(r" \land "):
+            sides = re.split(r"\s*(\\le|\\ge|\\ne|<|>|=)(?![a-z])\s*", chain)
+            numbers = [m if s == "m" else answer_value(s) for s in sides[::2]]
+            holds = holds and all(u != v if s == r"\ne" else SIGNS[s](u, v) for u, s, v in zip(numbers, sides[1::2], numbers[1:]))
+        if holds:
+            return True
+    return False
+
+
+def unnamed(answer, note):
+    """La risposta con un numero al posto di ogni radice r_{i}, che note chiude tra due decimali."""
+    def middle(match):
+        name = re.escape(match.group(0))
+        near = re.search(rf"\(([-0-9.e]+) < {name} < ([-0-9.e]+)\)", note) or re.search(rf"{name} is the root of [^;]*?, between ([-0-9.e]+) and ([-0-9.e]+)", note)
+        return tex((Fraction(near.group(1)) + Fraction(near.group(2))) / 2)
+    return re.sub(r"r_\{\d+\}", middle, answer)
+
+
+def borders(answer):
+    """I numeri scritti in un insieme."""
+    if "mathbb" in answer:
+        return []
+    sides = [s for s in re.split(r"\s*(?:\\lor|\\land|\\le|\\ge|\\ne|<|>|=)(?![a-z])\s*", answer) if s != "m"]
+    return [answer_value(s) for s in sides]
+
+
+def holds_at(case, m, op, level):
+    """Il valore di verità in m, o None se m non conta o se il conto non basta a deciderlo."""
+    value = case["value"](m)
+    if value is None or not case["counts"](m):
+        return None
+    if isinstance(value, float) and abs(value - level) < 1e-11:
+        return None
+    return SIGNS[op](value, level)
+
+
+POINTS = sorted({Fraction(k, 7) for k in range(-49, 57)} | {Fraction(k, 2) for k in range(-14, 17)} | {Fraction(k, 1000) for k in (-1, 1)})
+
+
+def refuted(case, answer, op, level):
+    """Un punto in cui answer non è la risposta della richiesta con op e level, o None."""
+    if case["asked"]:
+        broken = next((m for m in [case["edge"], case["edge"] - Fraction(1, 10**6), case["edge"] + Fraction(1, 10**6), *POINTS] if holds_at(case, m, op, level) is False), None)
+        return broken if answer == "true" else None if broken is not None else "nowhere"
+    ends, last = borders(answer), None
+    for m in ends:
+        # Un estremo è un numero con la virgola, e di una radice con un nome si conoscono otto cifre: lì
+        # la probabilità si confronta con la soglia a meno di un errore.
+        value = case["value"](m)
+        close = value is not None and abs(value - level) < 1e-7
+        if belongs(answer, m) != (value is not None and SIGNS[op](level if close else value, level)):
+            # Il conto in virgola mobile può mettere un estremo del sostegno dalla parte sbagliata.
+            if value is None or not any(abs(m - q) < 1e-12 for q in POINTS):
+                return m
+    for m in POINTS:
+        if any(abs(m - v) < 1e-7 for v in ends):
+            last = None
+            continue
+        value, wanted = case["value"](m), holds_at(case, m, op, level)
+        if belongs(answer, m) != wanted and (value is None or wanted is not None):
+            if value is not None or belongs(answer, m):
+                return m
+        # Una soluzione di = tra due punti si vede dal cambio di segno.
+        if op == "=" and value is not None and last is not None and (value - level) * (last[1] - level) < 0 and not any(last[0] < v < m for v in ends):
+            return m
+        last = None if value is None else (m, value)
+    return None
+
+
+def whole_certificates(text, kind):
+    """I certificati di tipo kind che stanno al primo livello di text."""
+    found, start, at = [], 0, 0
+    while (end := text.find("\n", at)) >= 0:
+        line, at = text[at:end], end + 1
+        if line.startswith("certificate "):
+            start = end - len(line)
+        elif line.startswith(("child-bytes ", "inner-bytes ")):
+            at += int(line.split()[1])
+        elif line == "end" and text.startswith(f"certificate {kind}\n", start):
+            found.append(text[start:at])
+    return found
+
+
+def regions(engine, checker, seed, count, work):
+    """Genera richieste ed enunciati in una lettera, li confronta con la ripartizione e falsifica i certificati."""
+    rng = random.Random(1000003 * seed + 14)
+    cases, seen = [], set()
+    while len(cases) < count:
+        case = lettered(rng)
+        if case["text"](case["op"], case["level"]) not in seen:
+            seen.add(case["text"](case["op"], case["level"]))
+            cases.append(case)
+    lines, text = run_engine(engine, work, f"regions_{seed}", [c["text"](c["op"], c["level"]) for c in cases])
+    blocks = {bytes.fromhex(re.search(r"\nsource \d+ ([0-9a-f]+)", b).group(1)).decode().replace(r"\displaystyle ", ""): b for b in whole_certificates(text, "letter-regions")}
+    bugs = missed = 0
+    tally = {"SOLVED": 0, "PROVED": 0, "FALSE": 0}
+    forged = []
+    for i, case in enumerate(cases, 1):
+        line, request = lines.get(i, ""), case["text"](case["op"], case["level"])
+        word = line.split(" ")[0].rstrip(":")
+        if word not in tally:
+            bugs += not line
+            missed += 1
+            print(f"{'LIMIT ' + line[:12] if line else 'BUG no answer'} for {request}")
+            continue
+        tally[word] += 1
+        answer, _, note = ({"PROVED": "true", "FALSE": "false"}.get(word) or re.match(r"SOLVED .*?: (.+)$", line).group(1)).partition(" (r_{")
+        note = "(r_{" + note
+        wrong = refuted(case, unnamed(answer, note), case["op"], case["level"])
+        if word == "FALSE" and wrong is not None:
+            # La griglia può non avere punti che lo smentiscono: vale allora quello scritto.
+            named = re.search(r"counterexample m = (\S+?)[;,]", line + ";")
+            wrong = None if named and holds_at(case, Fraction(answer_value(named.group(1))), case["op"], case["level"]) is False else wrong
+        if wrong is not None:
+            bugs += 1
+            print(f"BUG {request}: {line[:160]} at {wrong}")
+        if "certificate checked" not in line:
+            bugs += 1
+            print(f"BUG no certificate for {request}")
+        block = blocks.get(request)
+        if not block:
+            continue
+        # La risposta falsificata: un numero spostato, un estremo compreso o tolto, un pezzo in meno, o
+        # l'altro valore di verità; e l'enunciato con un'altra soglia o un altro segno.
+        parts = answer.split(r" \lor ")
+        others = [("true" if answer == "false" else "false")] if case["asked"] else [r"\nexists m \in \mathbb{R}", r"\forall m \in \mathbb{R}"]
+        if not case["asked"] and "mathbb" not in answer:
+            others += [answer.replace(r"\le", "<"), answer.replace("<", r"\le"), answer + r" \lor m = 7", re.sub(r"(m (?:=|<|>|\\le|\\ge) )", r"\1\\frac{1}{1000} + ", answer)]
+            others += [r" \lor ".join(parts[:k] + parts[k + 1:]) for k in range(len(parts)) if len(parts) > 1]
+            others += [answer.replace("r_{2}", "r_{1}")]
+        forged += [(altered(block, "answer", lambda _, a=a: a), unnamed(a, note), case, case["op"], case["level"]) for a in others if a != answer]
+        for op, level in [(case["op"], case["level"] + Fraction(1, 1000)), *((s, case["level"]) for s in SIGNS if s != case["op"])]:
+            forged.append((altered(block, "source", lambda _, q=case["text"](op, level): r"\displaystyle " + q), unnamed(answer, note), case, op, level))
+    wrong, true = accepted_by(checker, work / f"forged_regions_{seed}.cert", [f[0] for f in forged]), 0
+    for k in wrong:
+        block, answer, case, op, level = forged[k - 1]
+        if refuted(case, answer, op, level) is None:
+            true += 1
+            continue
+        bugs += 1
+        print(f"BUG forged certificate accepted: {case['text'](op, level)} with {answer}")
+    replayed = accepted_by(checker, work / f"replay_regions_{seed}.cert", list(blocks.values()))
+    bugs += len(blocks) - len(replayed)
+    if len(replayed) < len(blocks):
+        print(f"BUG {len(blocks) - len(replayed)} certificates are not accepted by the checker alone")
+    print(f"seed {seed}: {count} statements in a letter, {tally['SOLVED']} solved, {tally['PROVED']} proved, {tally['FALSE']} false ({len(blocks)} by regions), {bugs} BUG, {missed} LIMIT; "
+          f"replayed {len(replayed)}, forged {len(forged)}, accepted forgeries {len(wrong) - true}, altered but true {true}")
+
+
 def main():
     """Legge gli argomenti ed esegue i controlli chiesti."""
     engine, checker, seed, count, folder, *only = sys.argv[1:]
     work = Path(folder)
     work.mkdir(parents=True, exist_ok=True)
     kinds = {"means": expectations, "maxima": maxima, "joint": joints, "squares": squares, "sets": sets, "extrema": extrema, "limits": limits, "counts": counts,
-             "powers": powers, "convergences": convergences, "periodic": periodic, "measures": measures}
+             "powers": powers, "convergences": convergences, "periodic": periodic, "measures": measures,
+             "inequalities": inequalities, "moments": moments, "tails": tails, "regions": regions}
     for name in only or kinds:
         kinds[name](engine, checker, int(seed), int(count), work)
 

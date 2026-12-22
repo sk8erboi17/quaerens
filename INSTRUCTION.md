@@ -4025,6 +4025,38 @@ the statement, the answer, the certificate of every expectation in the order of
 the substitution, and the point of a refutation. The checker finds the
 expectations in the text and repeats the substitution itself.
 
+**Expectations that depend on a quantified letter** (chapters 432 and 433). The letter of a
+set, or of a `\forall` over the reals, may stand in an end of the event or in a parameter of the
+law:
+
+```latex
+\{m \in \mathbb{R} \mid \operatorname{Prob}_{X\sim\operatorname{Uniform}(0,4)}(X\le m)=\frac{1}{4}\}             % m = 1, a quantile
+\{r \in \mathbb{R} \mid \operatorname{Mean}_{X\sim\operatorname{Gamma}(1,r)}(X^{2})=8\}                        % r = 2, a parameter from a moment
+\forall s,t \in \mathbb{R}\ (s\ge 0\land t\ge 0\implies \operatorname{Prob}_{X\sim\operatorname{Gamma}(1,2)}(X>s+t)=\operatorname{Prob}_{X\sim\operatorname{Gamma}(1,2)}(X>s)\cdot\operatorname{Prob}_{X\sim\operatorname{Gamma}(1,2)}(X>t))  % true
+\forall k \in \mathbb{R}\ (k>1\implies \operatorname{Mean}_{X\sim\operatorname{Pareto}(1,k)}(X)=\frac{k}{k-1})   % true
+\forall m \in \mathbb{R}\ (\operatorname{Prob}_{X\sim\operatorname{Uniform}(0,4)}(X\le m)<1)                    % false at m = 4
+```
+
+- The statement speaks of the values of the letters for which every law written in it exists:
+  in the second example, of $r>0$. A comparison may contain several expectations.
+- Each expectation has a value by cases (chapter 431). A choice of one case for each gives a
+  region of the letters, where the statement has formulas in place of the expectations.
+  The solutions are the union of those of the regions. A `\forall` is true when it is true in every
+  region, and false when it is false in one.
+- When the hypotheses contain no expectation and lie in one region, that region is enough. This
+  is also how a mean that exists only for some values, such as $k>1$, may be used: without that
+  hypothesis the statement stays `NOT PROVED`.
+- A solution without a formula is named `r_{1}`, `r_{2}`, ..., and the verdict gives an interval
+  that contains it. The names are counted across the regions.
+- Outside the expectations the statement holds comparisons joined by connectives. An
+  integral, a sum, a limit or a second quantifier inside it is refused.
+- The certificate `letter-regions` holds the expectations, the statement of every region and
+  their certificates. Chapter 432 of `checker.c` writes the statement of each region again from
+  the source, and compares the union with the written solutions.
+- A `\forall` over several letters that fails is refuted by fixing some of them: the
+  certificate `instance` holds the values, and the certificate that the statement left in the
+  other letters is false.
+
 **Maxima, minima and maximum likelihood** (chapter 420).
 `\operatorname{argmax}_{I}(f)` and `\operatorname{argmin}_{I}(f)` ask for the
 point of an open interval where a function of one variable is largest or

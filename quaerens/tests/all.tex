@@ -30892,6 +30892,103 @@ another law, and values moved by $\frac{1}{7}$ with the parameters still written
 \item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{N}(m,v)}(X<1)=\Phi\left(\frac{1-m}{\sqrt{v}}\right)+\frac{1}{7}$
 \end{enumerate}
 
+% FILE: letter_regions
+\subsection{Probabilities that depend on a quantified letter}
+Items 1 to 43 are requests: the median and other quantiles of a law, the letters for which a
+probability passes a level, and the parameter of a law found from one of its moments. In
+items 39 and 42 the solutions have no formula, and are named $r_{1}$ and $r_{2}$. Items 44
+to 66 are true statements, among them that an exponential law has no memory, that the law of
+Cauchy and the law of Laplace are symmetric, and that the mean of a power law exists for $k>1$.
+Items 67 to 82 are false: each one fails at the point that the test prints, often in a region
+where the usual formula of the probability does not hold. Items 83 and 84 stay open, because
+nothing says for which $k$ the mean is infinite.
+\begin{enumerate}
+\item $\displaystyle \{m \in \mathbb{R} \mid \operatorname{Prob}_{X\sim\operatorname{Gamma}(1,1)}(X\le m)=\frac{1}{2}\}$
+\item $\displaystyle \{m \in \mathbb{R} \mid \operatorname{Prob}_{X\sim\operatorname{Uniform}(0,4)}(X\le m)=\frac{1}{4}\}$
+\item $\displaystyle \{m \in \mathbb{R} \mid \operatorname{Prob}_{X\sim\operatorname{Beta}(1,2)}(X\le m)=\frac{1}{4}\}$
+\item $\displaystyle \{m \in \mathbb{R} \mid \operatorname{Prob}_{X\sim\operatorname{Beta}(1,2)}(X\le m)=\frac{3}{4}\}$
+\item $\displaystyle \{m \in \mathbb{R} \mid \operatorname{Prob}_{X\sim\operatorname{Laplace}(0,1)}(X\le m)=\frac{1}{8}\}$
+\item $\displaystyle \{m \in \mathbb{R} \mid \operatorname{Prob}_{X\sim\operatorname{Cauchy}(0,1)}(X\le m)=\frac{3}{4}\}$
+\item $\displaystyle \{m \in \mathbb{R} \mid \operatorname{Prob}_{X\sim\operatorname{Pareto}(1,2)}(X>m)=\frac{1}{9}\}$
+\item $\displaystyle \{p \in \mathbb{R} \mid \operatorname{Mean}_{X\sim\operatorname{Uniform}(0,p)}(X)=3\}$
+\item $\displaystyle \{r \in \mathbb{R} \mid \operatorname{Prob}_{X\sim\operatorname{Poisson}(r)}(X=0)=\frac{1}{4}\}$
+\item $\displaystyle \{r \in \mathbb{R} \mid \operatorname{Var}_{X\sim\operatorname{Uniform}(0,r)}(X)=3\}$
+\item $\displaystyle \{m \in \mathbb{R} \mid \operatorname{Prob}_{X\sim\operatorname{Gamma}(1,3)}(X\le m)=\frac{1}{4}\}$
+\item $\displaystyle \{m \in \mathbb{R} \mid \operatorname{Prob}_{X\sim\operatorname{Gamma}(1,3)}(X\le m)=\frac{9}{10}\}$
+\item $\displaystyle \{m \in \mathbb{R} \mid \operatorname{Prob}_{X\sim\operatorname{Gamma}(1,3)}(X\le m)=0\}$
+\item $\displaystyle \{m \in \mathbb{R} \mid \operatorname{Prob}_{X\sim\operatorname{Gamma}(1,3)}(X\le m)=2\}$
+\item $\displaystyle \{m \in \mathbb{R} \mid \operatorname{Prob}_{X\sim\operatorname{Uniform}(-1,3)}(X\le m)=\frac{3}{4}\}$
+\item $\displaystyle \{m \in \mathbb{R} \mid \operatorname{Prob}_{X\sim\operatorname{Laplace}(0,2)}(X\le m)=\frac{3}{4}\}$
+\item $\displaystyle \{m \in \mathbb{R} \mid \operatorname{Prob}_{X\sim\operatorname{Cauchy}(1,2)}(X\le m)=\frac{3}{4}\}$
+\item $\displaystyle \{m \in \mathbb{R} \mid \operatorname{Prob}_{X\sim\operatorname{Pareto}(1,2)}(X\le m)=\frac{3}{4}\}$
+\item $\displaystyle \{m \in \mathbb{R} \mid \operatorname{Prob}_{X\sim\operatorname{Beta}(2,1)}(X\le m)=\frac{3}{4}\}$
+\item $\displaystyle \{m \in \mathbb{R} \mid \operatorname{Prob}_{X\sim\operatorname{Uniform}(0,1)}(X\le m)=\frac{3}{4}\}$
+\item $\displaystyle \{m \in \mathbb{R} \mid \operatorname{Prob}_{X\sim\operatorname{Uniform}(0,4)}(X>m)\ge\frac{1}{3}\}$
+\item $\displaystyle \{m \in \mathbb{R} \mid \operatorname{Prob}_{X\sim\operatorname{Gamma}(1,1)}(X>m)<\frac{1}{5}\}$
+\item $\displaystyle \{m \in \mathbb{R} \mid \operatorname{Prob}_{X\sim\operatorname{Cauchy}(0,1)}(X\le m)\le\frac{1}{4}\}$
+\item $\displaystyle \{m \in \mathbb{R} \mid \operatorname{Prob}_{X\sim\operatorname{Uniform}(0,4)}(X\le m)=\operatorname{Prob}_{X\sim\operatorname{Uniform}(1,2)}(X\le m)\}$
+\item $\displaystyle \{m \in \mathbb{R} \mid \operatorname{Prob}_{X\sim\operatorname{Uniform}(0,4)}(X\le m)<\frac{1}{4}\lor \operatorname{Prob}_{X\sim\operatorname{Uniform}(0,4)}(X\le m)>\frac{3}{4}\}$
+\item $\displaystyle \{c \in \mathbb{R} \mid \operatorname{Prob}_{X\sim\operatorname{Uniform}(-1,1)}(-c<X<c)=\frac{1}{2}\}$
+\item $\displaystyle \{c \in \mathbb{R} \mid \operatorname{Prob}_{X\sim\operatorname{Laplace}(0,1)}(-c<X<c)=\frac{1}{2}\}$
+\item $\displaystyle \{c \in \mathbb{R} \mid \operatorname{Prob}_{X\sim\operatorname{Laplace}(0,1)}(|X|<c)=\frac{1}{2}\}$
+\item $\displaystyle \{p \in \mathbb{R} \mid \operatorname{Mean}_{X\sim\operatorname{Bin}(10,p)}(X)=3\}$
+\item $\displaystyle \{p \in \mathbb{R} \mid \operatorname{Var}_{X\sim\operatorname{Bin}(10,p)}(X)=\frac{21}{10}\}$
+\item $\displaystyle \{r \in \mathbb{R} \mid \operatorname{Var}_{X\sim\operatorname{N}(0,r)}(X^{2})=8\}$
+\item $\displaystyle \{r \in \mathbb{R} \mid \operatorname{Mean}_{X\sim\operatorname{Gamma}(r,2)}(X^{2})=24\}$
+\item $\displaystyle \{t \in \mathbb{R} \mid \operatorname{Mean}_{X\sim\operatorname{Uniform}(0,1)}((X-t)^{2})\le\frac{1}{4}\}$
+\item $\displaystyle \{b \in \mathbb{R} \mid \operatorname{Var}_{X\sim\operatorname{Uniform}(0,b)}(X)=3\}$
+\item $\displaystyle \{b \in \mathbb{R} \mid \operatorname{Mean}_{X\sim\operatorname{Uniform}(b,4)}(X)>1\}$
+\item $\displaystyle \{r \in \mathbb{R} \mid \operatorname{Mean}_{X\sim\operatorname{Poisson}(r)}(X^{2})=6\}$
+\item $\displaystyle \{r \in \mathbb{R} \mid \operatorname{Mean}_{X\sim\operatorname{Gamma}(1,r)}(X)=-1\}$
+\item $\displaystyle \{x \in \mathbb{R} \mid \operatorname{Mean}_{X\sim\operatorname{Uniform}(0,x)}(X^{2})=\operatorname{Var}_{X\sim\operatorname{Uniform}(0,x)}(X)+4\}$
+\item $\displaystyle \{m \in \mathbb{R} \mid \operatorname{Prob}_{X\sim\operatorname{Laplace}(m,\frac{3}{2})}(|X+1|<1)>\frac{1}{3}\}$
+\item $\displaystyle \{m \in \mathbb{R} \mid \operatorname{Prob}_{X\sim\operatorname{Laplace}(m,3)}(X\le \frac{1}{2})\ge \frac{1}{2}\}$
+\item $\displaystyle \{m \in \mathbb{R} \mid \operatorname{Prob}_{X\sim\operatorname{Pareto}(\frac{3}{2},3)}(|X|\ge 2m)<1\}$
+\item $\displaystyle \{m \in \mathbb{R} \mid \operatorname{Prob}_{X\sim\operatorname{Laplace}(m,1)}(|X|<1)=\frac{1}{2}\}$
+\item $\displaystyle \{m \in \mathbb{R} \mid \operatorname{Prob}_{X\sim\operatorname{Uniform}(m,m+2)}(0<X<1)\ge \frac{1}{4}\}$
+\item $\displaystyle \forall m \in \mathbb{R}\ (\operatorname{Prob}_{X\sim\operatorname{Gamma}(1,1)}(X\le m)=\frac{1}{2} \iff m=\ln(2))$
+\item $\displaystyle \forall t \in \mathbb{R}\ (t \ge 0 \implies \operatorname{Prob}_{X\sim\operatorname{Gamma}(1,2)}(X>t)=e^{-\frac{t}{2}})$
+\item $\displaystyle \forall s,t \in \mathbb{R}\ (s \ge 0 \land t \ge 0 \implies \operatorname{Prob}_{X\sim\operatorname{Gamma}(1,2)}(X>s+t)=\operatorname{Prob}_{X\sim\operatorname{Gamma}(1,2)}(X>s) \cdot \operatorname{Prob}_{X\sim\operatorname{Gamma}(1,2)}(X>t))$
+\item $\displaystyle \forall m \in \mathbb{R}\ \forall v \in \mathbb{R}\ (v>0 \implies \operatorname{Mean}_{X\sim\operatorname{N}(m,v)}(X^{2})=m^{2}+v)$
+\item $\displaystyle \forall m \in \mathbb{R}\ (\operatorname{Prob}_{X\sim\operatorname{Uniform}(0,4)}(X\le m)\le 1)$
+\item $\displaystyle \forall m \in \mathbb{R}\ (\operatorname{Prob}_{X\sim\operatorname{Gamma}(1,1)}(X\le m)\ge 0)$
+\item $\displaystyle \forall t \in \mathbb{R}\ (t\ge 1\implies \operatorname{Prob}_{X\sim\operatorname{Pareto}(1,2)}(X>t)=\frac{1}{t^{2}})$
+\item $\displaystyle \forall s,t \in \mathbb{R}\ (s\ge 0\land t\ge 0\implies \operatorname{Prob}_{X\sim\operatorname{Gamma}(1,3)}(X>s+t)=\operatorname{Prob}_{X\sim\operatorname{Gamma}(1,3)}(X>s)\operatorname{Prob}_{X\sim\operatorname{Gamma}(1,3)}(X>t))$
+\item $\displaystyle \forall a,b \in \mathbb{R}\ (a\le b\implies \operatorname{Prob}_{X\sim\operatorname{Uniform}(0,1)}(X\le a)\le \operatorname{Prob}_{X\sim\operatorname{Uniform}(0,1)}(X\le b))$
+\item $\displaystyle \forall m \in \mathbb{R}\ (\operatorname{Prob}_{X\sim\operatorname{Cauchy}(0,1)}(X\le m)=\operatorname{Prob}_{X\sim\operatorname{Cauchy}(0,1)}(X\ge -m))$
+\item $\displaystyle \forall m \in \mathbb{R}\ (\operatorname{Prob}_{X\sim\operatorname{Laplace}(0,1)}(X\le m)=\operatorname{Prob}_{X\sim\operatorname{Laplace}(0,1)}(X\ge -m))$
+\item $\displaystyle \forall p \in \mathbb{R}\ (\operatorname{Var}_{X\sim\operatorname{Bin}(5,p)}(X)\le\frac{5}{4})$
+\item $\displaystyle \forall r \in \mathbb{R}\ (\operatorname{Var}_{X\sim\operatorname{Poisson}(r)}(X)=\operatorname{Mean}_{X\sim\operatorname{Poisson}(r)}(X))$
+\item $\displaystyle \forall m \in \mathbb{R}\ (\operatorname{Prob}_{X\sim\operatorname{Uniform}(0,4)}(X\le m)=\frac{1}{2}\iff m=2)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (0\le x\land x\le 1\implies \operatorname{Prob}_{X\sim\operatorname{Beta}(1,2)}(X\le x)\ge x)$
+\item $\displaystyle \forall m \in \mathbb{R}\ (m\ge 1\implies \operatorname{Prob}_{X\sim\operatorname{Uniform}(0,4)}(X\le m)\ge \frac{1}{4})$
+\item $\displaystyle \forall m \in \mathbb{N}\ (\operatorname{Prob}_{X\sim\operatorname{Uniform}(0,4)}(X\le m)\ge 0)$
+\item $\displaystyle \forall k \in \mathbb{R}\ (k>1\implies \operatorname{Mean}_{X\sim\operatorname{Pareto}(1,k)}(X)=\frac{k}{k-1})$
+\item $\displaystyle \forall k \in \mathbb{R}\ (k>2\implies \operatorname{Var}_{X\sim\operatorname{Pareto}(1,k)}(X)=\frac{k}{(k-1)^{2}(k-2)})$
+\item $\displaystyle \forall k \in \mathbb{R}\ (k>1\implies \operatorname{Mean}_{X\sim\operatorname{Pareto}(1,k)}(X)>1)$
+\item $\displaystyle \forall k \in \mathbb{R}\ (k>2\implies \operatorname{Mean}_{X\sim\operatorname{Pareto}(1,k)}(X^{2})\ge\operatorname{Mean}_{X\sim\operatorname{Pareto}(1,k)}(X)^{2})$
+\item $\displaystyle \forall m \in \mathbb{R}\ (m<2\implies \operatorname{Prob}_{X\sim\operatorname{Pareto}(\frac{3}{2},1)}(|X+1|\ge 2m)\ge \frac{1}{2})$
+\item $\displaystyle \forall m \in \mathbb{R}\ (\operatorname{Prob}_{X\sim\operatorname{Laplace}(m,1)}(|X|<1)\le \frac{2}{3})$
+\item $\displaystyle \forall m \in \mathbb{R}\ (\operatorname{Prob}_{X\sim\operatorname{Uniform}(0,4)}(X\le m)<1)$
+\item $\displaystyle \forall m \in \mathbb{R}\ (\operatorname{Prob}_{X\sim\operatorname{Gamma}(1,1)}(X\le m)>0)$
+\item $\displaystyle \forall t \in \mathbb{R}\ (\operatorname{Prob}_{X\sim\operatorname{Pareto}(1,2)}(X>t)=\frac{1}{t^{2}})$
+\item $\displaystyle \forall s,t \in \mathbb{R}\ (\operatorname{Prob}_{X\sim\operatorname{Gamma}(1,3)}(X>s+t)=\operatorname{Prob}_{X\sim\operatorname{Gamma}(1,3)}(X>s)\operatorname{Prob}_{X\sim\operatorname{Gamma}(1,3)}(X>t))$
+\item $\displaystyle \forall s,t \in \mathbb{R}\ (s\ge 0\land t\ge 0\implies \operatorname{Prob}_{X\sim\operatorname{Gamma}(1,3)}(X>s+t)=\operatorname{Prob}_{X\sim\operatorname{Gamma}(1,3)}(X>s)+\operatorname{Prob}_{X\sim\operatorname{Gamma}(1,3)}(X>t))$
+\item $\displaystyle \forall a,b \in \mathbb{R}\ (\operatorname{Prob}_{X\sim\operatorname{Uniform}(0,1)}(X\le a)\le \operatorname{Prob}_{X\sim\operatorname{Uniform}(0,1)}(X\le b))$
+\item $\displaystyle \forall p \in \mathbb{R}\ (\operatorname{Var}_{X\sim\operatorname{Bin}(5,p)}(X)\le 1)$
+\item $\displaystyle \forall m \in \mathbb{R}\ (\operatorname{Prob}_{X\sim\operatorname{Uniform}(0,4)}(X\le m)=\frac{1}{2}\iff m=3)$
+\item $\displaystyle \forall m \in \mathbb{R}\ (\operatorname{Prob}_{X\sim\operatorname{Gamma}(1,1)}(X\le m)=\frac{1}{2}\iff m=\ln(3))$
+\item $\displaystyle \forall m \in \mathbb{R}\ (\operatorname{Prob}_{X\sim\operatorname{Laplace}(0,1)}(X\le m)=\operatorname{Prob}_{X\sim\operatorname{Laplace}(0,1)}(X\ge m))$
+\item $\displaystyle \forall x \in \mathbb{R}\ (\operatorname{Prob}_{X\sim\operatorname{Beta}(1,2)}(X\le x)\ge x)$
+\item $\displaystyle \forall t \in \mathbb{R}\ (t\ge 0\implies \operatorname{Prob}_{X\sim\operatorname{Pareto}(1,2)}(X>t)=\frac{1}{t^{2}})$
+\item $\displaystyle \forall m \in \mathbb{R}\ (\operatorname{Prob}_{X\sim\operatorname{Uniform}(0,4)}(X\le m)=0\implies m\ge 0)$
+\item $\displaystyle \forall k \in \mathbb{R}\ (\operatorname{Mean}_{X\sim\operatorname{Pareto}(1,k)}(X)=\frac{k}{k+1})$
+\item $\displaystyle \forall k \in \mathbb{R}\ (k>1\implies \operatorname{Mean}_{X\sim\operatorname{Pareto}(1,k)}(X)<3)$
+\item $\displaystyle \forall m \in \mathbb{R}\ (\operatorname{Prob}_{X\sim\operatorname{Laplace}(m,1)}(|X|<1)\le \frac{3}{5})$
+\item $\displaystyle \forall k \in \mathbb{R}\ (\operatorname{Mean}_{X\sim\operatorname{Pareto}(1,k)}(X)=\frac{k}{k-1})$
+\item $\displaystyle \forall k \in \mathbb{R}\ (k>0\implies \operatorname{Mean}_{X\sim\operatorname{Pareto}(1,k)}(X)=\frac{k}{k-1})$
+\end{enumerate}
+
 % FILE: expectation_integrals
 \subsection{Expectations as integrals against the density}
 Under a law with a density $k$ the expectation of $g(X)$ is the integral of

@@ -1374,6 +1374,8 @@
  *       quando le ipotesi danno le medie (429e).
  *  430. La congiunzione di tesi sotto le stesse ipotesi, una parte alla volta.
  *  431. La probabilità di un intervallo, dalla funzione di ripartizione.
+ *  432. Un enunciato diviso in regioni delle lettere: quantili, leggi senza memoria.
+ *  433. Un caso particolare che smentisce un enunciato in più lettere.
  *  418. La stimabilità come problema di analisi: un bersaglio è un polinomio?
  *  312. Controimmagini di semirette e separazione razionale.
  *  277. Il ponte dagli insiemi di soluzioni certificati ai "per ogni" e agli
@@ -211431,6 +211433,7 @@ static int uses_rings(const char *formula) {
 /* prove() è nel capitolo 20, più sotto: qui decide l'enunciato sui numeri
  * di ogni foglia, e una voce di questo capitolo la raggiunge solo da lì. */
 static Verdict prove(const char *formula, int variable, int has_base, long long base);
+static Verdict prove_certified(const char *formula);   /* 277c: prove(), con un certificato anche dove il metodo non lo scrive */
 static Verdict prove_numbers_leaf(const char *formula, const char *header, size_t header_length);
 
 #define DT_ABSTRACT_LETTERS "abcdfghjklmopqrstuvwxyz" /* le lettere dell'astrazione: non e (Nepero), i (unità immaginaria), n (lettera dell'induzione di prove()) */
@@ -323222,10 +323225,13 @@ typedef struct {
 /* Ciò che si raccoglie riscrivendo un enunciato: le voci dei figli del
  * certificato, il loro numero, le frasi della dimostrazione, le condizioni
  * sotto cui le medie esistono, con left diversi, e il motivo per cui una media
- * non è decisa, o NULL. */
+ * non è decisa, o NULL. Il capitolo 432 vuole i valori con tutti i loro casi: con
+ * listed le condizioni restano in written[], accanto alla richiesta, e con given,
+ * se non è NULL, i valori sono quelli dati, nell'ordine, senza calcolare niente. */
 typedef struct {
-    DtText children, shown;
-    int count, conditions;
+    DtText children, shown, request[COMPOSITION_CHILDREN], written[COMPOSITION_CHILDREN];
+    int count, conditions, listed;
+    const char *const *given;
     CompositionCondition condition[COMPOSITION_CONDITIONS];
     const char *why;
 } Composition;
@@ -323294,6 +323300,7 @@ static const char *composition_moment_certify(const char *request, const char *v
  * decide. */
 static int composition_child(Composition *c, const char *request, const CompositionTerm *t, char *value) {
     const char *why = NULL, *method = "by the moments of the law";
+    if (c->given) return snprintf(value, ANSWER_BYTES, "%s", c->given[c->count++]) < ANSWER_BYTES;
     int binomial = strstr(request, "\\operatorname{Bin}") != NULL, done = 0;
     if (!strcmp(t->head, "\\operatorname{Prob}")) why = "a probability";
     else {
@@ -323321,7 +323328,14 @@ static int composition_child(Composition *c, const char *request, const Composit
     composition_entry(&c->children, "written", value);
     dt_put(&c->children, "child-bytes %zu\n%s", strlen(certificate_text), certificate_text);
     dt_put(&c->shown, "$$%s=%s$$ %s.\n", request, value, method);
-    c->why = c->children.broken || c->shown.broken ? "not enough memory for the statement" : composition_conditions(c, value);
+    if (c->children.broken || c->shown.broken) c->why = "not enough memory for the statement";
+    else if (!c->listed) c->why = composition_conditions(c, value);
+    else {
+        DtText *own[2] = {&c->request[c->count - 1], &c->written[c->count - 1]};
+        dt_put(own[0], "%s", request);
+        dt_put(own[1], "%s", value);
+        if (own[0]->broken || own[1]->broken) c->why = "not enough memory for the statement";
+    }
     return !c->why;
 }
 
@@ -323344,6 +323358,7 @@ static void composition_rewrite(Composition *c, DtText *out, const char *s, size
             dt_put(&request, "%s_%.*s(%s%s%s)", variance ? "\\operatorname{Mean}" : t.head, (int)t.law_length, t.law, k ? "\\left(" : "", inner.text, k ? "\\right)^{2}" : "");
             if (inner.broken || request.broken || request.used >= MAX_FORMULA || !composition_term(request.text, &read)) c->why = "an expectation of the statement is too long";
             else composition_child(c, request.text, &read, value[k]);
+            if (!c->why && c->listed && outer && strstr(value[k], composition_joint)) c->why = "an inner expectation has conditions on the letters";
         }
         if (!c->why && variance) dt_put(out, "\\left(\\left(%s\\right)-\\left(%s\\right)^{2}\\right)", value[1], value[0]);
         else if (!c->why && (!strcmp(value[0], "+\\infty") || !strcmp(value[0], "-\\infty"))) dt_put(out, "%s", value[0]);
@@ -329012,6 +329027,20 @@ static int conjunction_open(const char **s, const char **end) {
     return 1;
 }
 
+/* La parentesi dopo i quantificatori di *s che arriva fino a *end, NULL se non c'è;
+ * [*s, *end) diventa ciò che contiene. */
+static const char *conjunction_body(const char **s, const char **end) {
+    int depth = 0;
+    for (const char *at = *s; *at; at += conjunction_token(at, &depth)) {
+        const char *from = at, *close = *end;
+        if (depth || (*at != '(' && strncmp(at, "\\left(", 6)) || !conjunction_open(&from, &close)) continue;
+        *s = from;
+        *end = close;
+        return at;
+    }
+    return NULL;
+}
+
 /* Divide formula nelle richieste delle sue parti, in memoria di chi chiama. Ritorna
  * quante, o 0 se la tesi non è una congiunzione. */
 static int conjunction_split(const char *formula, char *request[CONJUNCTION_PARTS]) {
@@ -329021,15 +329050,9 @@ static int conjunction_split(const char *formula, char *request[CONJUNCTION_PART
 
     /* I quantificatori arrivano alla parentesi che chiude tutto il resto. */
     if (!strncmp(s, "\\forall", 7)) {
-        const char *body = s, *close;
-        for (; *body; body += conjunction_token(body, &depth)) {
-            const char *from = body;
-            close = end;
-            if (!depth && (*body == '(' || !strncmp(body, "\\left(", 6)) && conjunction_open(&from, &close)) { s = from; end = close; break; }
-        }
-        if (!*body) return 0;
+        const char *body = conjunction_body(&s, &end);
+        if (!body) return 0;
         head = (size_t)(body - formula);
-        depth = 0;
     } else (void)conjunction_open(&s, &end);
 
     /* Al più un'implicazione; poi le parti. */
@@ -329133,6 +329156,444 @@ static int prove_joint_claim(const char *formula, Verdict *verdict) {
     if (verdict->outcome != PROVED && verdict->outcome != REFUTED) verdict->reason = reason;
     for (int k = 0; k < parts; k++) free(request[k]);
     free(children.text); free(proofs.text); free(source);
+    return 1;
+}
+
+/* =============================================================================
+ * 432. UN ENUNCIATO DIVISO IN REGIONI DELLE LETTERE
+ * =============================================================================
+ *
+ * Il problema. La mediana di X è la soluzione di \Pr(X \le m) = 1/2; l'esponenziale non ha
+ * memoria perché \Pr(X > s + t) = \Pr(X > s) \Pr(X > t) per s, t \ge 0. Qui la
+ * probabilità dipende dalla lettera di un quantificatore, e il capitolo 431 ne dà il valore
+ * a casi. Il metodo toglie le probabilità e lascia il resto a chi sa già farlo:
+ *
+ *   a. si calcolano le medie dell'enunciato, con tutti i loro casi (419, 431);
+ *   b. una regione sceglie un caso per ogni media. La descrivono il dominio delle leggi e
+ *      le condizioni dei casi; lì ogni media è una formula sola, che va al suo posto;
+ *   c. l'enunciato di ogni regione, ormai senza medie, va a prove(): un \forall è vero se lo è in
+ *      ogni regione, falso se lo è in una; le soluzioni di una richiesta sono l'unione di
+ *      quelle delle regioni, e per scriverla in modo semplice si risolve una richiesta sola,
+ *      "x è in una delle risposte".
+ *
+ * Per esempio \{m \mid \Pr(X \le m) = 1/2\} sotto Gamma(1, 1) diventa
+ *
+ *     \{m \mid 0 \le m \land 1 - e^{-m} = 1/2\}    e    \{m \mid m \le 0 \land 0 = 1/2\},
+ *
+ * con soluzioni \ln 2 e nessuna. Il teorema e il controllo sono nel capitolo 432 di
+ * checker.c, che riscrive da sé l'enunciato di ogni regione: i testi scritti qui devono
+ * essere gli stessi, lettera per lettera. */
+
+enum { GQ_REGIONS = 24, GQ_ORDERS = 3 };
+
+/* Il nome del metodo e la forma che accetta, per i messaggi di chi lo chiama. */
+#define REGIONS_ROUTE "expectations that depend on quantified letters (chapter 432)"
+#define REGIONS_FORM "\\forall quantifiers before one parenthesized formula, or a set of reals, with Mean, Prob and Var of laws written in their subscripts"
+
+/* Quando esiste una legge con i parametri p e q. Di order contano solo gli ordini con una
+ * lettera. Con whole il primo parametro è un intero positivo, e non può contenere lettere.
+ *
+ * Warning: è la stessa tabella di ck_gq_laws[] nel capitolo 432 di checker.c, scritta due volte
+ * apposta. */
+static const struct { const char *name; int whole; const char *order[GQ_ORDERS]; } gq_laws[] = {
+    {"Uniform", 0, {"p<q"}}, {"N", 0, {"0<q"}}, {"Laplace", 0, {"0<q"}}, {"Cauchy", 0, {"0<q"}}, {"Gamma", 0, {"0<p", "0<q"}}, {"Beta", 0, {"0<p", "0<q"}},
+    {"Pareto", 0, {"0<p", "0<q"}}, {"Poisson", 0, {"0<p"}}, {"NegBin", 0, {"0<p", "0<q", "q\\le 1"}}, {"Bin", 1, {"0<q", "q<1"}}, {"Density", 0, {NULL}},
+};
+
+/* 1 se tra i primi n byte di s c'è una lettera, tranne e, fuori dai comandi. */
+static int gq_lettered(const char *s, size_t n) {
+    for (int c = 'A'; c <= 'z'; c++) if (isalpha(c) && c != 'e' && composition_letter(s, n, c)) return 1;
+    return 0;
+}
+
+/* Aggiunge alla congiunzione all la condizione [s, s + n), se non c'è già. */
+static void gq_add(DtText *all, const char *s, size_t n) {
+    static const char joint[] = " \\land ";
+    while (n && *s == ' ') { s++; n--; }
+    while (n && s[n - 1] == ' ') n--;
+    for (const char *at = all->text; at && *at;) {
+        const char *stop = strstr(at, joint);
+        size_t length = stop ? (size_t)(stop - at) : strlen(at);
+        if (length == n && !strncmp(at, s, n)) return;
+        at += length + (stop ? sizeof joint - 1 : 0);
+    }
+    dt_put(all, "%s%.*s", all->used ? joint : "", (int)n, s);
+}
+
+/* Aggiunge ad all il dominio della legge della richiesta request. Ritorna 0 se la legge non
+ * è nella tabella. */
+static int gq_domain(DtText *all, const char *request) {
+    static char part[2][MAX_FORMULA];
+    CompositionTerm t;
+    char law[MAX_FORMULA];
+    if (!composition_term(skip_layout(request), &t) || !optimum_copy(law, sizeof law, t.law, t.law + t.law_length)) return 0;
+    char *name = strstr(law, "\\operatorname{"), *open = name ? strchr(name, '}') : NULL, *close = strrchr(law, ')');
+    if (!open || open[1] != '(' || !close) return 0;
+    name += 14;
+    *open = *close = 0;
+    for (size_t i = 0; i < sizeof gq_laws / sizeof *gq_laws; i++) {
+        if (strcmp(name, gq_laws[i].name)) continue;
+        if (!gq_laws[i].order[0]) return 1;
+        if (!optimum_commas(open + 2, part, 2) || (gq_laws[i].whole && gq_lettered(part[0], strlen(part[0])))) return 0;
+        for (int k = 0; k < GQ_ORDERS && gq_laws[i].order[k]; k++) {
+            DtText text = {0};
+            for (const char *s = gq_laws[i].order[k]; *s; s++)
+                if (*s == 'p' || *s == 'q') dt_put(&text, "%s", part[*s - 'p']); else dt_put(&text, "%c", *s);
+            if (!text.broken && gq_lettered(text.text, text.used)) gq_add(all, text.text, text.used);
+            all->broken |= text.broken;
+            free(text.text);
+        }
+        return 1;
+    }
+    return 0;
+}
+
+/* Un enunciato diviso: i primi head byte sono i quantificatori, o "\{x \in \mathbb{R} \mid";
+ * poi, dentro le parentesi, le ipotesi, NULL se non ci sono, e la tesi o la condizione.
+ * letter è la x dell'insieme, 0 per un \forall. */
+typedef struct {
+    const char *premise, *claim;
+    size_t head, premise_length, claim_length;
+    int letter;
+} GqShape;
+
+/* 1 se il segno di n byte in s è un'implicazione, 2 se è un'equivalenza, altrimenti 0. */
+static int gq_arrow(const char *s, size_t n) {
+    static const char *const words[] = {"\\implies", "\\Rightarrow", "\\iff", "\\Leftrightarrow"};
+    for (int i = 0; i < 4; i++) if (strlen(words[i]) == n && !strncmp(s, words[i], n)) return 1 + i / 2;
+    return 0;
+}
+
+/* Divide text. Le ipotesi si staccano solo se la freccia fuori dalle parentesi è una e
+ * un'implicazione. Ritorna 0 se text non ha una delle due forme. */
+static int gq_split(const char *text, GqShape *c) {
+    const char *s = skip_layout(text), *end = text + strlen(text), *arrow = NULL;
+    size_t width = 0;
+    int depth = 0, arrows = 0, plain = 1;
+    *c = (GqShape){0};
+    if (!strncmp(s, "\\{", 2)) {
+        static const char *const words[] = {"\\in", "\\mathbb{R}", "\\mid"};
+        c->letter = (unsigned char)*(s = skip_layout(s + 2));
+        if (!isalpha(c->letter) || c->letter == 'e') return 0;
+        s++;
+        for (int i = 0; i < 3; i++) {
+            size_t n = strlen(words[i]);
+            s = skip_layout(s);
+            if (strncmp(s, words[i], n) || (i != 1 && isalpha((unsigned char)s[n]))) return 0;
+            s += n;
+        }
+        while (end > s && isspace((unsigned char)end[-1])) end--;
+        if (end - s < 2 || strncmp(end - 2, "\\}", 2)) return 0;
+        end -= 2;
+        c->head = (size_t)(s - text);
+    } else {
+        const char *body = !strncmp(s, "\\forall", 7) ? conjunction_body(&s, &end) : NULL;
+        if (!body) return 0;
+        c->head = (size_t)(body - text);
+    }
+    for (const char *at = s; at < end;) {
+        size_t n = conjunction_token(at, &depth);
+        if (depth < 0) return 0;
+        if (!depth && gq_arrow(at, n)) {
+            plain = plain && gq_arrow(at, n) == 1;
+            arrows++;
+            arrow = at;
+            width = n;
+        }
+        at += n;
+    }
+    c->claim = s;
+    if (!c->letter && arrows == 1 && plain) {
+        c->premise = s;
+        c->premise_length = (size_t)(arrow - s);
+        c->claim = arrow + width;
+    }
+    c->claim_length = (size_t)(end - c->claim);
+
+    /* Nei valori delle medie e è il numero di Eulero: nessuno la può legare. */
+    return !depth && !composition_letter(text, c->head, 'e');
+}
+
+/* Aggiunge a out la formula [s, s + n), tra parentesi se fuori dalle sue ha una freccia o, con
+ * joined, una disgiunzione. */
+static void gq_formula(DtText *out, const char *s, size_t n, int joined) {
+    int depth = 0, wrap = 0;
+    for (const char *at = s; at < s + n;) {
+        size_t step = conjunction_token(at, &depth);
+        int either = (step == 4 && !strncmp(at, "\\lor", 4)) || (step == 4 && !strncmp(at, "\\vee", 4));
+        wrap |= !depth && (gq_arrow(at, step) || (joined && either));
+        at += step;
+    }
+    dt_put(out, wrap ? "(%.*s)" : "%.*s", (int)n, s);
+}
+
+/* Scrive in out l'enunciato con i quantificatori di c, che divide text: la tesi [claim, claim + n)
+ * sotto le condizioni region e, con premise, sotto le ipotesi di c. */
+static void gq_write(DtText *out, const char *text, const GqShape *c, const char *region, int premise, const char *claim, size_t n) {
+    int before = *region != 0;
+    dt_put(out, "%.*s%s%s", (int)c->head, text, c->letter ? " " : "(", region);
+    if (premise && c->premise) {
+        dt_put(out, "%s", before ? " \\land " : "");
+        gq_formula(out, c->premise, c->premise_length, 1);
+        before = 1;
+    }
+    if (before) {
+        dt_put(out, "%s", c->letter ? " \\land " : "\\implies ");
+        gq_formula(out, claim, n, c->letter != 0);
+    } else dt_put(out, "%.*s", (int)n, claim);
+    dt_put(out, "%s", c->letter ? "\\}" : ")");
+}
+
+/* Gli enunciati di una regione: quello intero, quello senza ipotesi (432e di checker.c) e quello
+ * che mette le ipotesi nella regione (432d), senza testo se contengono medie o se la regione non
+ * ha condizioni. total è il numero di regioni, 0 se l'enunciato non si divide. */
+typedef struct {
+    DtText full, bare, inside;
+    int total;
+} GqCell;
+
+static void gq_cell_free(GqCell *cell) {
+    free(cell->full.text); free(cell->bare.text); free(cell->inside.text);
+}
+
+/* Scrive in cell gli enunciati della regione numero region di source. list ha le medie, con tutti
+ * i loro casi. */
+static void gq_region(GqCell *cell, const char *source, const Composition *list, int region) {
+    const char *given[COMPOSITION_CHILDREN];
+    DtText value[COMPOSITION_CHILDREN] = {{0}}, plain = {0}, domain = {0}, all = {0}, cases = {0};
+    GqShape whole, own;
+    int chosen[COMPOSITION_CHILDREN], total = 1, broken = 0;
+    for (int i = 0; i < list->count; i++) {
+        const char *written = list->written[i].text, *stop;
+        int same = 0, cases = 0;
+        while (same < i && strcmp(list->request[same].text, list->request[i].text)) same++;
+        for (const char *at = written; at; cases++) if ((at = strstr(at, ";\\quad"))) at++;
+        chosen[i] = same < i ? chosen[same] : region % cases;
+        if (same == i) { region /= cases; total = total > GQ_REGIONS ? total : total * cases; }
+        for (int k = chosen[i]; k; k--) written = strstr(written, ";\\quad") + 6;
+        stop = strstr(written, ";\\quad");
+        written += strspn(written, " ");
+        dt_put(&value[i], "%.*s", (int)(stop ? (size_t)(stop - written) : strlen(written)), written);
+        broken |= value[i].broken || !gq_domain(&domain, list->request[i].text);
+    }
+
+    /* Le condizioni dei casi, da sole e dopo il dominio; i valori al posto delle medie. */
+    if (domain.used) dt_put(&all, "%s", domain.text);
+    for (int i = 0; i < list->count && !broken; i++) {
+        char *at = strstr(value[i].text, composition_joint);
+        given[i] = value[i].text;
+        if (!at) continue;
+        *at = 0;
+        at += sizeof composition_joint - 1;
+        for (char *stop; at; at = stop ? stop + 3 : NULL) {
+            stop = strstr(at, ",\\ ");
+            size_t n = stop ? (size_t)(stop - at) : strlen(at);
+            gq_add(&all, at, n);
+            gq_add(&cases, at, n);
+        }
+    }
+    Composition c = {.given = given};
+    if (!broken) composition_rewrite(&c, &plain, source, strlen(source), 0);
+    broken |= c.why || plain.broken || domain.broken || all.broken || cases.broken || !gq_split(plain.text, &own) || !gq_split(source, &whole);
+    if (!broken) {
+        gq_write(&cell->full, plain.text, &own, all.used ? all.text : "", 1, own.claim, own.claim_length);
+        gq_write(&cell->bare, plain.text, &own, "", 0, own.claim, own.claim_length);
+        if (cases.used && !own.letter && own.premise_length == whole.premise_length && (!own.premise || !strncmp(own.premise, whole.premise, own.premise_length)))
+            gq_write(&cell->inside, plain.text, &own, domain.used ? domain.text : "", 1, cases.text, cases.used);
+        broken = cell->full.broken || cell->bare.broken || cell->inside.broken;
+    }
+    cell->total = broken ? 0 : total;
+    for (int i = 0; i < list->count; i++) free(value[i].text);
+    free(plain.text); free(domain.text); free(all.text); free(cases.text);
+}
+
+/* Il numero più alto tra i nomi r_{i} di text, 0 se non ce ne sono. */
+static int roots_top(const char *text) {
+    int top = 0;
+    for (const char *at = strstr(text, "r_{"); at; at = strstr(at + 3, "r_{")) if (atoi(at + 3) > top) top = atoi(at + 3);
+    return top;
+}
+
+/* Copia text in out con ogni nome r_{i} cambiato in r_{i + by}: domande diverse numerano le
+ * loro radici ognuna da 1, e in una risposta comune lo stesso nome sarebbe due numeri (432c di
+ * checker.c, e le due metà di 271). Ritorna 0 se out non basta. */
+static int roots_rename(const char *text, int by, char *out, size_t size) {
+    size_t used = 0;
+    while (*text && used + 32 < size) {
+        if (strncmp(text, "r_{", 3) || !isdigit((unsigned char)text[3])) { out[used++] = *text++; continue; }
+        char *end;
+        long index = strtol(text + 3, &end, 10);
+        used += (size_t)snprintf(out + used, size - used, "r_{%ld", index + by);
+        text = end;
+    }
+    out[used] = 0;
+    return !*text;
+}
+
+/* Le soluzioni answer[] delle regioni, tutte non vuote, scritte come una risposta sola:
+ * chi risolve le richieste riscrive "x è in una di queste". */
+static void gq_union(DtText *out, const char *head, size_t length, const DtText *answer, int count, int shortest) {
+    if (!shortest) for (int i = 0; i < count; i++) dt_put(out, "%s%s", i ? " \\lor " : "", answer[i].text);
+    if (!shortest) return;
+    DtText request = {0};
+    dt_put(&request, "%.*s ", (int)length, head);
+    for (int i = 0; i < count; i++) dt_put(&request, "%s(%s)", i ? " \\lor " : "", answer[i].text);
+    dt_put(&request, "\\}");
+    Verdict v = {0};
+    if (!request.broken) v = prove_certified(request.text);
+    failure = syntax_error = NULL;
+    if (v.outcome == SOLVED && v.detail) dt_put(out, "%s", v.detail);
+    free(request.text);
+}
+
+/* Decide request, l'enunciato di una regione. Se ha un certificato ne aggiunge la voce a entries
+ * e la dimostrazione, con il titolo title, a proofs. Ritorna "true", "false" o le soluzioni, in
+ * memoria di chi chiama, oppure NULL; in *v c'è il verdetto. */
+static char *gq_child(const char *request, const char *title, DtText *entries, DtText *proofs, Verdict *v) {
+    *v = prove_certified(request);
+    failure = syntax_error = NULL;
+    const char *written = v->outcome == PROVED ? "true" : v->outcome == REFUTED ? "false" : v->outcome == SOLVED ? v->detail : NULL;
+    if (!written || !v->certificate) return NULL;
+    composition_entry(entries, "request", request);
+    composition_entry(entries, "written", written);
+    dt_put(entries, "child-bytes %zu\n%s", strlen(v->certificate), v->certificate);
+    dt_put(proofs, "\n\\textbf{%s}\n$$%s$$\n%s\n", title, request, v->proof ? v->proof : "");
+    return notation_copy(written);
+}
+
+/* Decide un enunciato con quantificatori, o risolve una richiesta, che contiene medie nelle loro
+ * lettere. Ritorna 0 se formula non ha questa forma; altrimenti riempie *verdict e ritorna 1. */
+static int solve_regions(const char *formula, Verdict *verdict) {
+    static char reason[ANSWER_BYTES], detail[ANSWER_BYTES], note[ANSWER_BYTES];
+    DtText source = {0}, inside = {0}, regions = {0}, proofs = {0}, answer[GQ_REGIONS] = {{0}}, whole = {0}, legend = {0};
+    Composition c = {.listed = 1};
+    GqShape shape;
+    GqCell cell = {0};
+    Verdict v = {0};
+    int total = 0, from = 0, until, within = 0, refuted = -1, count = 0, names = 0;
+    const char *why = NULL;
+    if (!gq_split(formula, &shape)) return 0;
+    dt_put(&source, "%s", formula);
+    *verdict = (Verdict){.outcome = NOT_PROVED};
+    if (source.broken || !gq_split(source.text, &shape)) why = "not enough memory for the statement";
+    else composition_rewrite(&c, &whole, source.text, source.used, 0);
+    if (!why) why = c.why;
+    *reason = *detail = 0;
+    if (!why) {
+        gq_region(&cell, source.text, &c, 0);
+        total = cell.total;
+        gq_cell_free(&cell);
+        if (!total) why = "the statement cannot be divided into regions of its letters";
+        else if (total > GQ_REGIONS) why = "the values of the expectations have too many cases";
+    }
+
+    /* La regione in cui stanno le ipotesi, se è una sola; altrimenti si guardano tutte. Serve
+     * anche con un caso solo, se vale sotto una condizione. */
+    until = total;
+    for (int k = 0; !why && shape.premise && k < total && !within; k++) {
+        cell = (GqCell){0};
+        gq_region(&cell, source.text, &c, k);
+        char *truth = cell.inside.used ? gq_child(cell.inside.text, "The hypotheses lie in one region.", &inside, &proofs, &v) : NULL;
+        if (truth && !strcmp(truth, "true")) { within = 1; from = k; until = k + 1; }
+        else { dt_cut(&inside, 0); dt_cut(&proofs, 0); }
+        free(truth);
+        gq_cell_free(&cell);
+    }
+
+    /* Le regioni, una alla volta: una falsa basta. */
+    for (int k = from; !why && k < until && refuted < 0; k++) {
+        const char *title = total == 1 ? "With the values in place of the expectations." : "In the region of these conditions.";
+        DtText entry = {0}, proof = {0};
+        cell = (GqCell){0};
+        gq_region(&cell, source.text, &c, k);
+        char *truth = gq_child(cell.full.text, title, &entry, &proof, &v);
+        if (!truth && !shape.letter && strcmp(cell.bare.text, cell.full.text)) {
+            /* La tesi può valere anche senza ipotesi; se non vale, non dice niente. */
+            Verdict first = v;
+            snprintf(detail, sizeof detail, "%s", v.reason ? v.reason : "");
+            truth = gq_child(cell.bare.text, title, &entry, &proof, &v);
+            if (truth && strcmp(truth, "true")) { free(truth); truth = NULL; }
+            if (!truth) { v = first; v.reason = detail; }
+        }
+        if (!truth) {
+            verdict->outcome = v.outcome == UNSUPPORTED ? UNSUPPORTED : NOT_PROVED;
+            snprintf(reason, sizeof reason, "with the values in place of the expectations, %s is not decided: %.300s", cell.full.text,
+                     v.reason && *v.reason ? v.reason : "it has no certificate");
+        } else {
+            if (!shape.letter && !strcmp(truth, "false")) {
+                refuted = k;
+                within = 0;
+                *reason = 0;
+                dt_cut(&regions, 0);
+                dt_cut(&proofs, 0);
+                snprintf(detail, sizeof detail, "%s", v.detail ? v.detail : "");
+            }
+            dt_put(&regions, "%s", entry.text);
+            dt_put(&proofs, "%s", proof.text);
+            if (shape.letter && strncmp(truth, "\\nexists", 8)) {
+                /* Le radici con un nome si contano da una regione all'altra; la nota dice che numero sono. */
+                const char *named = roots_top(truth) && v.note ? strstr(v.note, "r_{") : NULL, *stop = named ? strstr(named, "; the roots r_{i}") : NULL;
+                if (roots_rename(truth, names, note, sizeof note)) dt_put(&answer[count++], "%s", note);
+                else why = "the solutions of a region are too long to write" RESOURCE_LIMIT(RESOURCE_LENGTH);
+                if (named && roots_rename(named, names, note, sizeof note)) dt_put(&legend, "%s%.*s", legend.used ? "; " : "", stop ? (int)(strlen(note) - strlen(stop)) : (int)strlen(note), note);
+                names += roots_top(truth);
+            }
+        }
+        free(truth); free(entry.text); free(proof.text);
+        gq_cell_free(&cell);
+        /* Una richiesta vuole tutte le regioni; un enunciato può ancora essere falso. */
+        if (*reason && shape.letter) why = reason;
+    }
+    if (*reason) why = reason;
+    if (refuted < 0) *detail = 0;
+
+    /* La risposta: prima l'unione riscritta, poi le soluzioni una dopo l'altra. */
+    for (int attempt = !(shape.letter && count > 1 && !names); !why && attempt < 2; attempt++) {
+        dt_cut(&whole, 0);
+        if (!shape.letter) dt_put(&whole, "%s", refuted >= 0 ? "false" : "true");
+        else if (!count) dt_put(&whole, "\\nexists %c \\in \\mathbb{R}", shape.letter);
+        else gq_union(&whole, source.text, shape.head, answer, count, !attempt);
+        if (!whole.used) continue;
+        certificate_length = 0;
+        certificate_broken = certificate_sequences = 0;
+        cert_real = 0;
+        const char *at = certificate_text, *refusal = "not enough memory for the regions";
+        if (!whole.broken && !inside.broken && !regions.broken && !proofs.broken) {
+            cert_add("certificate letter-regions\nversion 1\n");
+            cert_hex_entry("source", source.text);
+            cert_hex_entry("answer", whole.text);
+            cert_add("children %d\n%s", c.count, c.children.text);
+            cert_add("within %d\n%s", within, within ? inside.text : "");
+            cert_add("regions %d %d\n%send\n", refuted >= 0 ? refuted : from, refuted >= 0 ? 1 : until - from, regions.text);
+            refusal = certificate_broken ? "the certificate of the regions is too long" RESOURCE_LIMIT(RESOURCE_LENGTH) : NULL;
+            if (!refusal && ck_check(&at, &refusal, checker_steps()) == CK_ACCEPTED) refusal = NULL;
+        }
+        if (!refusal) break;
+        if (attempt) why = refusal;
+    }
+
+    /* La dimostrazione, dalle parti. */
+    proof_reset();
+    explanation.steps = 0;
+    if (!why) {
+        proof_add("\\textbf{%s} The statement speaks of the values of its letters for which the laws exist. Each expectation is a function of those letters:\n%s",
+                  refuted >= 0 ? "Refutation." : "Proof.", c.shown.text);
+        if (until - from > 1 && refuted < 0) proof_add("The conditions divide the values of the letters into %d regions, and in each of them every expectation has one formula.\n", total);
+        proof_add("%s", proofs.text);
+        if (shape.letter) proof_add("\nTogether the solutions are $%s$. $\\Box$", whole.text);
+        if (proof_broken) why = "the written proof is too long" RESOURCE_LIMIT(RESOURCE_LENGTH);
+    }
+    if (!why && (legend.broken || (shape.letter && whole.used >= sizeof detail))) why = "the solutions are too long to write" RESOURCE_LIMIT(RESOURCE_LENGTH);
+    if (why) { if (why != reason) snprintf(reason, sizeof reason, "%s", why); verdict->reason = reason; }
+    else {
+        if (shape.letter) snprintf(detail, sizeof detail, "%s", whole.text);
+        snprintf(note, sizeof note, "%s", legend.used ? legend.text : "");
+        *verdict = (Verdict){.outcome = shape.letter ? SOLVED : refuted >= 0 ? REFUTED : PROVED, .detail = *detail ? detail : NULL, .note = *note ? note : NULL, .proof = proof_text,
+                             .certificate = certificate_text, .method = "by the values of its expectations in every region of the letters"};
+    }
+    for (int i = 0; i < GQ_REGIONS; i++) free(answer[i].text);
+    for (int i = 0; i < COMPOSITION_CHILDREN; i++) { free(c.request[i].text); free(c.written[i].text); }
+    free(c.children.text); free(c.shown.text); free(source.text); free(inside.text); free(regions.text); free(proofs.text); free(whole.text); free(legend.text);
     return 1;
 }
 
@@ -330611,6 +331072,7 @@ static Verdict prove_core_body(const Item *item) {
         if (stack_guard) return too_long;
         Verdict composed;
         if (prove_joint_claim(formula, &composed)) return nfd_route(CONJUNCTION_ROUTE, CONJUNCTION_FORM, composed);
+        if (solve_regions(formula, &composed)) return nfd_route(REGIONS_ROUTE, REGIONS_FORM, composed);
         if (solve_mean_limit(formula, &composed)) return nfd_route("limits of expectations (chapter 422)",
             "a limit at a rational point or at infinity of one product, with Mean, Prob and Var of laws written in their subscripts", composed);
         if (solve_composition(formula, &composed)) return nfd_route("expectations inside a statement (chapter 419)",
@@ -332997,29 +333459,6 @@ static Formula *pu_mirror(const Formula *f, const PuSum *total) {
     return copy->a && (f->kind == F_EXISTS || copy->b) ? copy : NULL;
 }
 
-/* Il numero più alto tra i nomi r_{i} di text, 0 se non ce ne sono. */
-static int pu_top_name(const char *text) {
-    int top = 0;
-    for (const char *at = strstr(text, "r_{"); at; at = strstr(at + 3, "r_{")) if (atoi(at + 3) > top) top = atoi(at + 3);
-    return top;
-}
-
-/* Copia text in out con ogni nome r_{i} cambiato in r_{i + by}: le due
- * domande numerano le loro radici ognuna da 1, e nella risposta comune lo
- * stesso nome sarebbe due numeri. Ritorna 0 se out non basta. */
-static int pu_rename(const char *text, int by, char *out, size_t size) {
-    size_t used = 0;
-    while (*text && used + 32 < size) {
-        if (strncmp(text, "r_{", 3) || !isdigit((unsigned char)text[3])) { out[used++] = *text++; continue; }
-        char *end;
-        long index = strtol(text + 3, &end, 10);
-        used += (size_t)snprintf(out + used, size - used, "r_{%ld", index + by);
-        text = end;
-    }
-    out[used] = 0;
-    return !*text;
-}
-
 /* 271c. Scrive la risposta per semirette: le famiglie di destra per x >= c, e
  * per x <= c quelle di sinistra, o le riflesse se la domanda è una sola. */
 static int pu_half_lines(int outside, int variable) {
@@ -333034,7 +333473,7 @@ static int pu_half_lines(int outside, int variable) {
         if (!strncmp(given, "\\nexists ", 9)) continue;
         int all = !strncmp(given, "\\forall ", 8);
         if (side && outside && !all) {
-            if (!pu_rename(given, pu_top_name(pu_fold.given[0]), renamed, sizeof renamed)) return 0;
+            if (!roots_rename(given, roots_top(pu_fold.given[0]), renamed, sizeof renamed)) return 0;
             given = renamed;
         }
         const Formula *f = all ? NULL : condition_reread(given);
@@ -333090,7 +333529,7 @@ static int pu_ask_side(const Formula *q, int side, char **certificate) {
         if (used) text_add(pu_fold.note, sizeof pu_fold.note, "; on the other side of the centre, ");
         else legend = child.note;
         used = strlen(pu_fold.note);
-        if (!pu_rename(legend, side ? pu_top_name(pu_fold.given[0]) : 0, pu_fold.note + used, sizeof pu_fold.note - used)) return 0;
+        if (!roots_rename(legend, side ? roots_top(pu_fold.given[0]) : 0, pu_fold.note + used, sizeof pu_fold.note - used)) return 0;
     }
     failure = syntax_error = NULL;
     return *certificate != NULL;
@@ -333950,31 +334389,26 @@ static Verdict prove_with_context_inner(const Item *item) {
 
 /* Una identità rimasta senza certificato può essere verificata per
  * riduzione esatta senza cambiare la sorgente del documento. Le
- * ipotesi esterne e i risultati certificati conservano il loro percorso. */
+ * ipotesi esterne e i risultati certificati conservano il loro percorso.
+ * Cambia *v solo se uno dei metodi decide formula con un certificato. */
+static void prove_identities(const char *formula, Verdict *v) {
+    static const char *const analytic[] = {"\\frac{d", "\\int_", "\\sqrt", "\\sin", "\\cos", "e^", "\\exp", "\\mathbb{R}_{>0}"}, *const linked[] = {"\\implies", "\\iff", "\\sqrt"};
+    for (int equations = 0; equations < 2; equations++) {
+        int wanted = 0, count = equations ? 3 : 8;
+        for (int i = 0; i < count; i++) wanted |= strstr(formula, equations ? linked[i] : analytic[i]) != NULL;
+        if (!wanted || v->certificate || qa_stopped || (v->outcome != PROVED && v->outcome != UNSUPPORTED && v->outcome != NOT_PROVED)) continue;
+        const char *before = failure;
+        int saved = undefined;
+        Verdict candidate;
+        failure = NULL; undefined = 0;
+        if (equations ? prove_parameter_equations(formula, &candidate) : prove_parameter_calculus(formula, &candidate) || prove_exponential_modes(formula, &candidate)) *v = candidate;
+        else { failure = before; undefined = saved; }
+    }
+}
+
 static Verdict prove_with_context(const Item *item) {
-    Verdict v=prove_with_context_inner(item);
-    const char *formula=item->formula;
-    if (!item->conditional && !nf_dispatch_depth && !v.certificate && !qa_stopped &&
-        (v.outcome==PROVED || v.outcome==UNSUPPORTED || v.outcome==NOT_PROVED) &&
-        (strstr(formula,"\\frac{d") || strstr(formula,"\\int_") || strstr(formula,"\\sqrt") ||
-         strstr(formula,"\\sin") || strstr(formula,"\\cos") || strstr(formula,"e^") || strstr(formula,"\\exp") || strstr(formula,"\\mathbb{R}_{>0}"))) {
-        const char *before=failure;
-        int saved=undefined;
-        failure=NULL; undefined=0;
-        Verdict candidate;
-        if (prove_parameter_calculus(formula,&candidate) || prove_exponential_modes(formula,&candidate)) v=candidate;
-        else { failure=before; undefined=saved; }
-    }
-    if (!item->conditional && !nf_dispatch_depth && !v.certificate && !qa_stopped &&
-        (v.outcome==PROVED || v.outcome==UNSUPPORTED || v.outcome==NOT_PROVED) &&
-        (strstr(formula,"\\implies") || strstr(formula,"\\iff") || strstr(formula,"\\sqrt"))) {
-        const char *before=failure;
-        int saved=undefined;
-        failure=NULL; undefined=0;
-        Verdict candidate;
-        if (prove_parameter_equations(formula,&candidate)) v=candidate;
-        else { failure=before; undefined=saved; }
-    }
+    Verdict v = prove_with_context_inner(item);
+    if (!item->conditional && !nf_dispatch_depth) prove_identities(item->formula, &v);
     return v;
 }
 
@@ -344650,6 +345084,182 @@ end:
     ey_child_free(&child[0]); ey_child_free(&child[1]);
     ey_statement_free(&s);
     return ey_settle(&kept, done, item, verdict);
+}
+
+/* Il ponte per una parte di un enunciato, mentre il dispatch di quello intero è
+ * aperto. Le richieste del ponte devono avere tutti i metodi, quindi partono
+ * come se fossero le più esterne; ma una chiamata più esterna libera quello
+ * che la precedente ha lasciato, cioè qui il testo e la forma normale che il
+ * dispatch di fuori rilegge al ritorno. Lo stato si mette da parte e poi si
+ * rimette; le forme delle richieste restano in coda alle altre, perché i loro
+ * testi possono stare nel nuovo verdetto. */
+static int ey_bridge_part(const Item *item, Verdict *verdict) {
+    int depth = nf_dispatch_depth;
+    NormalForm *forms = nf_retained, **last_form = &nf_retained;
+    NfIdentity *identities = nf_identity_retained, *identity = nf_last_identity, **last_identity = &nf_identity_retained;
+    NfrSource *radius = nfr_last_source;
+    NfTrace trace = nf_last_trace;
+    NfRefusal attempt = nfd_attempt, refusal = nfd_last;
+    const char *input = nfd_input_reference;
+    nf_retained = NULL;
+    nf_identity_retained = nf_last_identity = NULL;
+    memset(&nfd_attempt, 0, sizeof nfd_attempt);
+    memset(&nfd_last, 0, sizeof nfd_last);
+    nf_dispatch_depth = 0;
+    int done = ey_bridge(item, verdict);
+    nf_dispatch_depth = depth;
+    nfd_forget_previous();
+    nfd_attempt = attempt;
+    nfd_last = refusal;
+    nfd_input_reference = input;
+    nf_last_trace = trace;
+    nfr_last_source = radius;
+    while (*last_form) last_form = &(*last_form)->next;
+    *last_form = forms;
+    while (*last_identity) last_identity = &(*last_identity)->next;
+    *last_identity = identities;
+    nf_last_identity = identity;
+    return done;
+}
+
+/* =============================================================================
+ * 433. UN CASO PARTICOLARE CHE SMENTISCE UN ENUNCIATO IN PIÙ LETTERE
+ * ============================================================================
+ *
+ * Il problema. \forall s, t \in \mathbb{R}\ (e^{s+t} = e^s + e^t) è falso in s = t = 0, e i metodi lo
+ * trovano, ma il certificato del punto porta la condizione in una notazione sua, che non si
+ * lega al testo. Il ponte (277) rifà il conto a partire dal testo, in una lettera sola.
+ *
+ * L'idea. Si fissano tutte le lettere tranne la prima ai valori del punto, che devono essere
+ * razionali; l'enunciato in una lettera che resta va al ponte. Il teorema e il controllo sono nel
+ * capitolo 433 di checker.c, che riscrive da sé l'enunciato particolare. */
+
+enum { NX_LETTERS = 16, NX_VALUE = 64 };
+
+/* Scrive in value il numero razionale all'inizio di s, intero o p/q, come lo vuole il
+ * certificato. Ritorna 0 se s non comincia così. */
+static int nx_number(const char *s, char value[NX_VALUE]) {
+    const char *sign = *s == '-' ? "-" : "";
+    char top[24], low[24];
+    int used = 0;
+    s += *s == '-';
+    if (sscanf(s, "\\frac{%20[0-9]}{%20[0-9]}%n", top, low, &used) == 2 && used) snprintf(value, NX_VALUE, "%s\\frac{%s}{%s}", sign, top, low);
+    else if (sscanf(s, "%20[0-9]/%20[0-9]%n", top, low, &used) == 2 && used) snprintf(value, NX_VALUE, "%s\\frac{%s}{%s}", sign, top, low);
+    else if (sscanf(s, "%20[0-9]%n", top, &used) == 1) snprintf(value, NX_VALUE, "%s%s", sign, top);
+    else return 0;
+    return !s[used] || s[used] == ',' || isspace((unsigned char)s[used]);
+}
+
+/* Dal controesempio point, "s = 0, t = 1/2", di un enunciato in più lettere reali scrive in
+ * *verdict la confutazione con il suo certificato. Ritorna 0 se non ci riesce. */
+static int prove_instance(const char *formula, const char *point, Verdict *verdict) {
+    static char detail[ANSWER_BYTES];
+    const char *s = skip_layout(formula), *end = formula + strlen(formula), *body, *from;
+    char letter[NX_LETTERS + 1] = "", value[NX_LETTERS][NX_VALUE], first[NX_VALUE + 8];
+    DtText text = {0}, child = {0}, proof = {0};
+    int count = 0, script = 0, depth = 0, done = 0;
+    if (strncmp(s, "\\forall", 7) || !(body = conjunction_body(&s, &end)) || strstr(formula, "\\operatorname")) return 0;
+    from = s;
+
+    /* Le lettere dei quantificatori, tutte reali, e i loro valori. */
+    for (const char *at = skip_layout(formula); at < body;) {
+        size_t n = conjunction_token(at, &depth);
+        if (n == 1 && isalpha((unsigned char)*at) && count < NX_LETTERS) letter[count++] = *at;
+        else if (n == 7 && !strncmp(at, "\\mathbb{R}", 10)) n = 10;
+        else if (n > 2 && strncmp(at, "\\forall", n) && strncmp(at, "\\in", n) && strncmp(at, "\\displaystyle", n)) return 0;
+        else if (strchr("^_{", *at)) return 0;
+        at += n;
+    }
+    for (int i = 0; i < count; i++) {
+        const char *at = point;
+        while (at && (*at != letter[i] || strncmp(at + 1, " = ", 3))) at = (at = strstr(at, ", ")) ? at + 2 : NULL;
+        if (!at || !nx_number(at + 4, value[i])) return 0;
+    }
+    if (count < 2) return 0;
+
+    /* L'enunciato nella prima lettera. */
+    dt_put(&text, "\\forall %c \\in \\mathbb{R}\\ (", letter[0]);
+    for (s = from; s < end;) {
+        size_t n = conjunction_token(s, &depth);
+        const char *at = n == 1 && isalpha((unsigned char)*s) ? strchr(letter + 1, *s) : NULL;
+        if (*s == '_' || (at && script)) text.broken = 1;
+        if (at) dt_put(&text, "\\left(%s\\right)", value[at - letter]);
+        else dt_put(&text, "%.*s", (int)n, s);
+        if (!isspace((unsigned char)*s)) script = *s == '^';
+        s += n;
+    }
+    dt_put(&text, ")");
+    snprintf(first, sizeof first, "%c = %s", letter[0], value[0]);
+    Item item = {.formula = text.text, .variable = 'n'};
+    Verdict v = {.outcome = REFUTED, .detail = first};
+    if (!text.broken) (void)ey_bridge_part(&item, &v);
+    if (v.certificate) {
+        dt_put(&child, "%s", v.certificate);
+        dt_put(&proof, "Take");
+        for (int i = 1; i < count; i++) dt_put(&proof, "%s $%c = %s$", i > 1 ? "," : "", letter[i], value[i]);
+        dt_put(&proof, ". The statement would give\n$$%s$$\nand this fails for $%s$. $\\Box$", text.text, first);
+        snprintf(detail, sizeof detail, "%s", point);
+        certificate_length = 0;
+        certificate_broken = certificate_sequences = 0;
+        cert_real = 0;
+        cert_add("certificate instance\nversion 1\n");
+        cert_hex_entry("source", formula);
+        cert_hex_entry("answer", "false");
+        cert_add("fixed %d\n", count - 1);
+        for (int i = 1; i < count; i++) cert_add("%c %s\n", letter[i], value[i]);
+        cert_hex_entry("request", text.text);
+        cert_hex_entry("written", "false");
+        cert_add("child-bytes %zu\n%send\n", child.used, child.text);
+        const char *at = certificate_text, *why = NULL;
+        done = !child.broken && !proof.broken && !certificate_broken && ck_check(&at, &why, checker_steps()) == CK_ACCEPTED;
+        if (done) {
+            proof_reset();
+            proof_add("%s", proof.text);
+            *verdict = (Verdict){.outcome = REFUTED, .detail = detail, .proof = proof_text, .certificate = certificate_text, .method = "at a certified point"};
+        }
+    }
+    free(text.text); free(child.text); free(proof.text);
+    return done;
+}
+
+/* 277c. UN ENUNCIATO DENTRO UN ALTRO
+ *
+ * Chi divide un enunciato in parti (432) ha bisogno del certificato di ognuna, e di uno che
+ * il verificatore leghi al testo della parte: quello di una tabella dei segni, per esempio,
+ * porta solo la forma normale. prove() prova il ponte solo per l'enunciato più esterno, e solo se
+ * nessun metodo lo ha deciso: qui si prova anche per una parte, e anche quando un metodo l'ha
+ * decisa senza un certificato che si leghi. Senza, l'esito non serve a chi chiama, e diventa
+ * NOT PROVED. Il dispatch non si può rifare da capo, perché libererebbe la forma normale su cui
+ * sta lavorando chi chiama. */
+static Verdict prove_certified(const char *formula) {
+    static char reason[ANSWER_BYTES];
+    char point[1024];
+    Verdict v = prove(formula, 'n', 0, 0);
+    int found = v.outcome;
+    const char *result = found == PROVED ? "true" : found == REFUTED ? "false" : found == SOLVED ? v.detail : NULL;
+    if (v.certificate && result) {
+        const char *at = v.certificate, *why = NULL;
+        CkExpected expected = {formula, result};
+        if (ck_check_request(&at, &why, checker_steps(), &expected) == CK_ACCEPTED && !at[strspn(at, " \t\r\n")]) return v;
+    }
+    snprintf(reason, sizeof reason, "%s", v.reason ? v.reason : "it has no certificate that speaks of the statement as written");
+    if (found == REFUTED && v.detail) {
+        snprintf(point, sizeof point, "%s", v.detail);
+        if (prove_instance(formula, point, &v)) return v;
+    }
+    v = (Verdict){.outcome = found == UNSUPPORTED ? UNSUPPORTED : NOT_PROVED, .reason = reason};
+    Item item = {.formula = formula, .variable = 'n'};
+    prove_identities(formula, &v);
+    int other = v.certificate || ey_bridge_part(&item, &v);
+    const Formula *q = other ? NULL : ey_set_reread(formula);
+    Verdict cells = {.outcome = UNSUPPORTED};
+    if (q && !failure && transcendental_solutions(q, &cells) == 1 && cells.outcome == SOLVED && cells.certificate && cells.detail) v = cells;
+    failure = NULL;
+    if (other && (found == PROVED || found == REFUTED) && v.outcome != (Outcome)found) {
+        unjustified_steps++;
+        return (Verdict){.outcome = NOT_PROVED, .reason = "the solution sets contradict the method that decided the statement"};
+    }
+    return v;
 }
 
 /* =============================================================================
