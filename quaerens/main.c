@@ -1160,6 +1160,11 @@
  *       che manca, 591d il termine noto, 591e le primitive di seni e coseni)
  *  592. Equazioni lineari: il cambio di variabile (592a t = g(x), 592b il
  *       logaritmo) e il fattore comune non razionale (592c)
+ *  593. Sistemi di equazioni differenziali del primo ordine: la lettura
+ *  594. Sistemi di equazioni differenziali: il certificato e la decisione di
+ *       un'affermazione (594a la prova, 594b i testimoni, 594c la dimensione)
+ *  595. Sistemi lineari: la ricerca (595a il vettore ciclico, 595b i blocchi,
+ *       595c le condizioni iniziali) e il verdetto (595d)
  *  173. Equazioni differenziali: verdetto, dimostrazione, proiezioni di
  *       fase di un ramo, famiglie di Taylor (173c) e dati con parametro (173d)
  *  181. Analisi di Fourier: i coefficienti per ogni indice intero (181a la
@@ -245480,6 +245485,17 @@ static int de_marks(const char **p, const char *end) {
     return k;
 }
 
+/* Ritorna il punto dopo l'argomento facoltativo (x) che comincia in p, o p
+ * se non c'è. */
+static const char *de_skip_argument(const char *p, const char *end, int x) {
+    const char *q = de_space(p, end);
+    if (q == end || *q != '(') return p;
+    q = de_space(q + 1, end);
+    if (q == end || *q != x) return p;
+    q = de_space(q + 1, end);
+    return q < end && *q == ')' ? q + 1 : p;
+}
+
 /* Riscrive t in out (size byte) con le lettere nuove al posto di y^(k) (e
  * di y^(k)(x)): mette in *highest l'ordine più alto incontrato. Ritorna 0
  * se un ordine supera DE_MAX_ORDER o il testo non ci sta. */
@@ -245500,24 +245516,31 @@ static int de_rewrite_unknown(DeSpan t, const DeSet *set, int *highest, char *ou
         p++;
         int k = de_marks(&p, t.e);
         if (k > DE_MAX_ORDER) return 0;
-        /* L'argomento (x), facoltativo. */
-        const char *q = de_space(p, t.e);
-        if (q < t.e && *q == '(') {
-            const char *r = de_space(q + 1, t.e);
-            if (r < t.e && *r == set->x) {
-                r = de_space(r + 1, t.e);
-                if (r < t.e && *r == ')') p = r + 1;
-            }
-        }
+        p = de_skip_argument(p, t.e, set->x);
         if (k > *highest) *highest = k;
         used += (size_t)snprintf(out + used, used < size ? size - used : 0, " %c ", set->letter[k]);
     }
     return used < size;
 }
 
+/* Aggiunge a set la condizione iniziale di ordine order (per un sistema, la
+ * componente) nel punto scritto in point, dentro I, con il valore scritto in
+ * value. */
+static int de_initial_value(DeSet *set, int order, DeSpan point, DeSpan value) {
+    int i = set->initials;
+    char text[MAX_FORMULA];
+    value = de_trim(value);
+    if (i == DE_MAX_INITIAL || value.e <= value.s || value.e - value.s >= (long)sizeof text || !de_number(point, &set->initial_point[i])) return 0;
+    snprintf(text, sizeof text, "%.*s", (int)(value.e - value.s), value.s);
+    set->initial_value[i] = text_tree(text);
+    if (!set->initial_value[i] || de_node_letters(set->initial_value[i]) || !de_inside(&set->interval, set->initial_point[i])) return 0;
+    set->initial_order[i] = order;
+    set->initials++;
+    return 1;
+}
+
 /* Legge la condizione iniziale y^(k)(p) = v scritta in t. */
 static int de_initial(DeSpan t, DeSet *set) {
-    if (set->initials == DE_MAX_INITIAL) return 0;
     DeSpan inside;
     t = de_trim(t);
     if (t.s >= t.e || *t.s != set->unknown) return 0;
@@ -245525,22 +245548,33 @@ static int de_initial(DeSpan t, DeSet *set) {
     int k = de_marks(&t.s, t.e);
     const char *equal = de_top(t, "=");
     if (!equal || !de_group(&t, '(', &inside) || de_trim((DeSpan){t.s, equal}).s != equal || k >= set->order) return 0;
-    int i = set->initials;
-    char text[MAX_FORMULA];
-    DeSpan value = de_trim((DeSpan){equal + 1, t.e});
-    if (value.e <= value.s || value.e - value.s >= (long)sizeof text || !de_number(inside, &set->initial_point[i])) return 0;
-    snprintf(text, sizeof text, "%.*s", (int)(value.e - value.s), value.s);
-    set->initial_value[i] = text_tree(text);
-    if (!set->initial_value[i] || de_node_letters(set->initial_value[i]) || !de_inside(&set->interval, set->initial_point[i])) return 0;
-    set->initial_order[i] = k;
-    set->initials++;
-    return 1;
+    return de_initial_value(set, k, inside, (DeSpan){equal + 1, t.e});
+}
+
+/* Legge in testa a *inside "\mid \forall x \in I", con la stessa I della
+ * classe C^n, e lo consuma: la variabile va in set. */
+static int de_quantifier(DeSpan *inside, DeSet *set) {
+    DeSpan group, interval_text;
+    if (!de_eat(inside, "\\mid") || !de_eat(inside, "\\forall")) return 0;
+    inside->s = de_space(inside->s, inside->e);
+    if (inside->s >= inside->e || !isalpha((unsigned char)*inside->s) || *inside->s == set->unknown) return 0;
+    set->x = *inside->s++;
+    if (!de_eat(inside, "\\in")) return 0;
+    interval_text.s = de_space(inside->s, inside->e);
+    DeInterval written;
+    if (de_eat(inside, "\\mathbb{R}")) {
+        if (!de_eat(inside, "^{+}")) de_eat(inside, "^+");
+    } else if (!de_group(inside, '(', &group)) {
+        return 0;
+    }
+    interval_text.e = inside->s;
+    return de_interval(interval_text, &written) && de_same_interval(&written, &set->interval);
 }
 
 /* Legge l'insieme \{y \in C^{n}(I) \mid \forall x \in I\ (E) \land ...\}
  * scritto in t (con le graffe). */
 static int de_set_header(DeSpan t,DeSet *set,DeSpan *rest,DeSpan *order) {
-    DeSpan inside, group, interval_text;
+    DeSpan inside, group;
     set->text = de_space(t.s, t.e);
     if (!de_group(&t, '{', &inside) || de_trim(t).s != t.e) return 0;
     set->text_end = t.s;
@@ -245553,25 +245587,8 @@ static int de_set_header(DeSpan t,DeSet *set,DeSpan *rest,DeSpan *order) {
     while (digits<inside.s && *digits=='0') digits++;
     *order=(DeSpan){digits,inside.s};
     if (digits==inside.s || !de_eat(&inside, "}") || !de_group(&inside, '(', &group) || !de_interval(group, &set->interval) ||
-        !de_eat(&inside, "\\mid") || !de_eat(&inside, "\\forall"))
+        !de_quantifier(&inside, set))
         return 0;
-
-
-    /* \forall x \in I, poi il corpo tra parentesi. */
-    inside.s = de_space(inside.s, inside.e);
-    if (inside.s >= inside.e || !isalpha((unsigned char)*inside.s) || *inside.s == set->unknown) return 0;
-    set->x = *inside.s++;
-    if (!de_eat(&inside, "\\in")) return 0;
-    interval_text.s = de_space(inside.s, inside.e);
-    DeInterval written;
-    if (de_eat(&inside, "\\mathbb{R}")) {
-        if (!de_eat(&inside, "^{+}")) de_eat(&inside, "^+");
-    } else if (!de_group(&inside, '(', &group)) {
-        return 0;
-    }
-    interval_text.e = inside.s;
-    if (!de_interval(interval_text, &written) || !de_same_interval(&written, &set->interval)) return 0;
-
     *rest=inside;
     return 1;
 }
@@ -245637,54 +245654,69 @@ static int de_constant_name(DeSpan t, char *name) {
     return 1;
 }
 
+/* Cerca in *p uno dei count nomi di names, scritti come li normalizza
+ * de_constant_name(); c_{1} si scrive anche c_1. Se c'è ne ritorna l'indice,
+ * con la lunghezza com'è scritto in *length; altrimenti ritorna -1 e sposta
+ * *p dopo il comando o il carattere che vi comincia, che chi riscrive copia. */
+static int de_name_at(const char **p, const char *end, const char names[][DE_NAME_BYTES], int count, size_t *length) {
+    const char *at = *p;
+    if (*at == '\\' && at + 1 < end && isalpha((unsigned char)at[1])) {
+        for (at++; at < end && isalpha((unsigned char)*at); at++) {}
+        *p = at;
+        return -1;
+    }
+    for (int i = 0; i < count; i++) {
+        const char *name = names[i];
+        size_t n = strlen(name);
+        if ((size_t)(end - at) >= n && !strncmp(at, name, n) && (name[1] == '_' || at + 1 >= end || at[1] != '_')) {
+            *length = n;
+            return i;
+        }
+        if (name[1] != '_') continue;
+        char plain[DE_NAME_BYTES];
+        n = (size_t)snprintf(plain, sizeof plain, "%c_%.*s", name[0], (int)n - 4, name + 3);
+        if ((size_t)(end - at) >= n && !strncmp(at, plain, n) && (at + n >= end || !isdigit((unsigned char)at[n]))) {
+            *length = n;
+            return i;
+        }
+    }
+    (*p)++;
+    return -1;
+}
+
 /* Riscrive t in out con le lettere nuove al posto delle costanti di
  * family, scritte come c, c_{1} o c_1. */
 static int de_rewrite_constants(DeSpan t, const DeFamily *family, char *out, size_t size) {
     size_t used = 0;
     for (const char *p = t.s; p < t.e;) {
-        if (*p == '\\' && p + 1 < t.e && isalpha((unsigned char)p[1])) {
-            const char *start = p++;
-            while (p < t.e && isalpha((unsigned char)*p)) p++;
+        const char *start = p;
+        size_t length;
+        int found = de_name_at(&p, t.e, family->name, family->constants, &length);
+        if (found < 0) {
             used += (size_t)snprintf(out + used, used < size ? size - used : 0, "%.*s", (int)(p - start), start);
             continue;
         }
-        int found = -1;
-        size_t length = 0;
-        for (int i = 0; i < family->constants && found < 0; i++) {
-            const char *name = family->name[i];
-            char plain[DE_NAME_BYTES];
-            /* c_{1} si scrive anche c_1. */
-            if (name[1] == '_') snprintf(plain, sizeof plain, "%c_%s", name[0], name + 3), plain[strlen(plain) - 1] = 0;
-            else plain[0] = 0;
-            size_t n = strlen(name);
-            if ((size_t)(t.e - p) >= n && !strncmp(p, name, n) && (name[1] == '_' || p + 1 >= t.e || p[1] != '_')) found = i, length = n;
-            else if (plain[0] && (size_t)(t.e - p) >= strlen(plain) && !strncmp(p, plain, strlen(plain)) &&
-                     (p + strlen(plain) >= t.e || !isdigit((unsigned char)p[strlen(plain)])))
-                found = i, length = strlen(plain);
-        }
-        if (found >= 0) {
-            used += (size_t)snprintf(out + used, used < size ? size - used : 0, " %c ", family->constant[found]);
-            p += length;
-        } else {
-            used += (size_t)snprintf(out + used, used < size ? size - used : 0, "%c", *p++);
-        }
+        used += (size_t)snprintf(out + used, used < size ? size - used : 0, " %c ", family->constant[found]);
+        p += length;
     }
     return used < size;
 }
 
-/* Legge la famiglia \{x \mapsto G \mid c_{1}, c_{2} \in \mathbb{R}\} (con
- * graffe = 1) o la funzione (x \mapsto G) (graffe = 0) scritta in t. */
-static int de_read_family(DeSpan t, int braces, DeStatement *st) {
+/* Taglia la famiglia \{x \mapsto G \mid c_{1}, c_{2} \in \mathbb{R}\} (con
+ * graffe = 1) o la funzione (x \mapsto G) (graffe = 0) scritta in t: legge
+ * le costanti in st, la variabile in *variable, e mette in *body il testo di
+ * G. */
+static int de_family_parts(DeSpan t, int braces, DeStatement *st, int *variable, DeSpan *body) {
     DeFamily *family = &st->family;
     DeSpan inside;
     memset(family, 0, sizeof *family);
     if (!de_group(&t, braces ? '{' : '(', &inside) || de_trim(t).s != t.e) return 0;
     inside = de_trim(inside);
     if (inside.s >= inside.e || !isalpha((unsigned char)*inside.s)) return 0;
-    int variable = *inside.s++;
+    *variable = *inside.s++;
     if (!de_eat(&inside, "\\mapsto")) return 0;
     const char *bar = braces ? de_top(inside, "\\mid") : NULL;
-    DeSpan body = {inside.s, bar ? bar : inside.e};
+    *body = (DeSpan){inside.s, bar ? bar : inside.e};
     if (bar) {
         DeSpan names = {bar + 5, inside.e};
         const char *in = de_top(names, "\\in");
@@ -245698,24 +245730,61 @@ static int de_read_family(DeSpan t, int braces, DeStatement *st) {
                 if (!strcmp(family->name[i], family->name[family->constants])) return 0;
             /* Una costante non si chiama come la variabile della famiglia:
              * x \mapsto x e^{x} \mid x \in \mathbb{R} non dice nulla. */
-            if (!family->name[family->constants][1] && family->name[family->constants][0] == variable) return 0;
+            if (!family->name[family->constants][1] && family->name[family->constants][0] == *variable) return 0;
             if (!(family->constant[family->constants] = de_fresh(st))) return 0;
             family->constants++;
             p = comma ? comma + 1 : in;
         }
     }
+    return 1;
+}
+
+/* L'albero dell'espressione body della famiglia di st, scritta nella
+ * variabile variable: ci sono solo la variabile dell'insieme e le costanti.
+ * NULL se non è così o se non si legge. */
+static Node *de_family_tree(DeSpan body, int variable, const DeStatement *st) {
+    const DeFamily *family = &st->family;
     static char text[DE_TEXT_BYTES];
-    if (!de_rewrite_constants(body, family, text, sizeof text)) return 0;
-    family->body = text_tree(text);
-    if (!family->body) return 0;
+    if (!de_rewrite_constants(body, family, text, sizeof text)) return NULL;
+    Node *tree = text_tree(text);
+    if (!tree) return NULL;
     if (variable != st->set.x) {
-        if (node_has_variable(family->body, st->set.x)) return 0;
-        family->body = node_replace(family->body, variable, letter_node(st->set.x));
+        if (node_has_variable(tree, st->set.x)) return NULL;
+        tree = node_replace(tree, variable, letter_node(st->set.x));
     }
-    /* La famiglia nomina solo la variabile e le sue costanti. */
     unsigned long long allowed = letter_bit(st->set.x);
     for (int i = 0; i < family->constants; i++) allowed |= letter_bit(family->constant[i]);
-    return !(de_node_letters(family->body) & ~allowed);
+    return de_node_letters(tree) & ~allowed ? NULL : tree;
+}
+
+/* Prepara st per leggere l'enunciato formula: le lettere del testo e quelle
+ * che hanno un significato loro sono già prese. */
+static void de_open(DeStatement *st, const char *formula) {
+    memset(st, 0, sizeof *st);
+    st->set.source = formula;
+    st->used = de_letters(formula) | letter_bit('e') | letter_bit('i') | letter_bit('d') | letter_bit('E') | letter_bit('I') |
+               letter_bit('D') | letter_bit('O') | letter_bit('l') | letter_bit('C');
+}
+
+/* Divide l'enunciato whole nell'insieme S e nella famiglia (vuota per una
+ * richiesta), e ne ritorna la forma. F = S si legge come S = F. */
+static DeClaim de_split(DeSpan whole, DeSpan *set, DeSpan *family) {
+    static const char *const relations[] = {"=", "\\subseteq", "\\in"};
+    static const DeClaim claims[] = {DE_EQUAL, DE_SUBSET, DE_MEMBER};
+    whole = de_trim(whole);
+    for (int r = 0; r < 3; r++) {
+        const char *relation = de_top(whole, relations[r]);
+        if (!relation) continue;
+        DeSpan left = {whole.s, relation}, right = {relation + strlen(relations[r]), whole.e}, probe = left, inside;
+        /* La freccia della famiglia e' interna alle sue graffe. */
+        int first = claims[r] != DE_EQUAL || (de_group(&probe, '{', &inside) && de_trim(probe).s == probe.e && de_top(inside, "\\mapsto"));
+        *family = first ? left : right;
+        *set = first ? right : left;
+        return claims[r];
+    }
+    *set = whole;
+    *family = (DeSpan){whole.e, whole.e};
+    return DE_REQUEST;
 }
 
 /* Legge l'enunciato formula: ritorna NULL se riesce, altrimenti il motivo. */
@@ -245723,39 +245792,14 @@ static const char *de_read(const char *formula, DeStatement *st) {
     static const char *const form = "a statement about differential equations is written as in section 5.47: "
                                     "\\{y \\in C^{n}(I) \\mid \\forall x \\in I\\ (E) \\land y(x_0) = v\\}, alone or with = F, "
                                     "F \\subseteq, or (x \\mapsto G) \\in, with F = \\{x \\mapsto G \\mid c \\in \\mathbb{R}\\}";
-    memset(st, 0, sizeof *st);
-    st->set.source = formula;
-    st->used = de_letters(formula) | letter_bit('e') | letter_bit('i') | letter_bit('d') | letter_bit('E') | letter_bit('I') |
-               letter_bit('D') | letter_bit('O') | letter_bit('l') | letter_bit('C');
-    DeSpan whole = de_trim((DeSpan){formula, formula + strlen(formula)});
-    const char *relation = NULL;
-    static const char *const relations[] = {"=", "\\subseteq", "\\in"};
-    int which = -1;
-    for (int r = 0; r < 3 && which < 0; r++)
-        if ((relation = de_top(whole, relations[r])) != NULL) which = r;
-    if (which < 0) {
-        st->claim = DE_REQUEST;
-        return de_read_set(whole, st) ? NULL : form;
-    }
-    DeSpan left = {whole.s, relation}, right = {relation + strlen(relations[which]), whole.e};
-    if (which == 0) {
-        /* S = F, oppure F = S. */
-        st->claim = DE_EQUAL;
-        /* La freccia della famiglia e' interna alle sue graffe. */
-        DeSpan probe = left, inside;
-        if (de_group(&probe, '{', &inside) && de_trim(probe).s == probe.e && de_top(inside, "\\mapsto")) {
-            DeSpan swap = left;
-            left = right;
-            right = swap;
-        }
-        if (!de_read_set(left, st)) return form;
-        return de_read_family(right, 1, st) ? NULL : form;
-    }
-    st->claim = which == 1 ? DE_SUBSET : DE_MEMBER;
-    if (!de_read_set(right, st)) return form;
-    if (!de_read_family(left, which == 1, st)) return form;
-    if (which == 2 && st->family.constants) return form;
-    return NULL;
+    DeSpan set, family, body;
+    int variable;
+    de_open(st, formula);
+    st->claim = de_split((DeSpan){formula, formula + strlen(formula)}, &set, &family);
+    if (!de_read_set(set, st)) return form;
+    if (st->claim == DE_REQUEST) return NULL;
+    if (!de_family_parts(family, st->claim != DE_MEMBER, st, &variable, &body)) return form;
+    return (st->family.body = de_family_tree(body, variable, st)) ? NULL : form;
 }
 
 /* =============================================================================
@@ -245808,53 +245852,78 @@ static int de_derivatives(const DeSet *set, const DeFamily *family, Node *d[]) {
  * prestito fino al controllo immediatamente successivo. */
 static CkExpected de_expected;
 
-/* Scrive in certificate_text il certificato ode-source della tesi claim ("equal",
- * "not-member", ...) con la prova evidence, le righe tra claim ed end
- * (vuota se non ce ne sono). Per la confutazione con un polo, d e' NULL:
- * si scrive la famiglia originale e non si scrivono le derivate.
- * Ritorna 0 se la notazione dei certificati non
- * sa scrivere un'espressione. */
-static int de_write_certificate(const DeSet *set, const DeFamily *family, Node *const d[], const char *claim, const char *evidence) {
+/* Comincia in certificate_text il certificato della tesi claim: la busta
+ * KIND-source, che lega alla sorgente di set, e le prime due righe del
+ * figlio "certificate KIND". */
+static void de_certificate_source(const DeSet *set, const char *claim, const char *kind) {
     certificate_length = 0;
     certificate_broken = 0;
     certificate_sequences = 0;
     cert_real = set->x;
     de_expected = (CkExpected){set->source, set->answer ? set->answer :
                                !strncmp(claim, "not-", 4) ? "false" : "true"};
-    cert_add("certificate ode-source\nversion 1\nsource %zu ", strlen(set->source));
+    cert_add("certificate %s-source\nversion 1\nsource %zu ", kind, strlen(set->source));
     for (const unsigned char *p = (const unsigned char *)set->source; *p; p++) cert_add("%02x", (unsigned)*p);
     if (set->answer) {
         cert_add("\nanswer %zu ", strlen(set->answer));
         for (const unsigned char *p = (const unsigned char *)set->answer; *p; p++) cert_add("%02x", (unsigned)*p);
         cert_add("\n");
     } else cert_add("\nanswer 0 -\n");
-    cert_add("certificate ode\nvariable %c\nunknown", set->x);
-    for (int k = 0; k <= set->order; k++) cert_add(" %c", set->letter[k]);
+    cert_add("certificate %s\nvariable %c", kind, set->x);
+}
+
+/* La riga dell'intervallo aperto I. */
+static void de_certificate_interval(const DeInterval *I) {
     cert_add("\ninterval ");
-    if (set->interval.low_infinite) cert_add("-inf");
-    else cert_node(frac_node(set->interval.low));
+    if (I->low_infinite) cert_add("-inf");
+    else cert_node(frac_node(I->low));
     cert_add(" ");
-    if (set->interval.high_infinite) cert_add("+inf");
-    else cert_node(frac_node(set->interval.high));
-    cert_add("\nequation ");
-    cert_node(node_new(N_SUB, set->lhs, set->rhs));
+    if (I->high_infinite) cert_add("+inf");
+    else cert_node(frac_node(I->high));
+}
+
+/* Le righe delle condizioni iniziali, con l'ordine contato da base, e quella
+ * delle costanti. */
+static void de_certificate_data(const DeSet *set, const DeFamily *family, int base) {
     for (int i = 0; i < set->initials; i++) {
-        cert_add("\ninitial %d ", set->initial_order[i]);
+        cert_add("\ninitial %d ", set->initial_order[i] + base);
         cert_node(frac_node(set->initial_point[i]));
         cert_add(" ");
         cert_node(set->initial_value[i]);
     }
     if (family->constants) cert_add("\nconstants");
     for (int i = 0; i < family->constants; i++) cert_add(" %c", family->constant[i]);
+}
+
+/* La tesi, la prova evidence (le righe tra claim ed end, vuota se non ce ne
+ * sono) e la fine del figlio e della busta. Ritorna 0 se la notazione dei
+ * certificati non ha saputo scrivere un'espressione. */
+static int de_certificate_end(const char *claim, const char *evidence) {
+    cert_add("\nclaim %s\n%s%send\nend\n", claim, evidence, evidence[0] ? "\n" : "");
+    cert_real = 0;
+    return !certificate_broken && !certificate_sequences;
+}
+
+/* Scrive in certificate_text il certificato ode-source della tesi claim ("equal",
+ * "not-member", ...) con la prova evidence. Per la confutazione con un polo,
+ * d e' NULL: si scrive la famiglia originale e non si scrivono le derivate.
+ * Ritorna 0 se la notazione dei certificati non
+ * sa scrivere un'espressione. */
+static int de_write_certificate(const DeSet *set, const DeFamily *family, Node *const d[], const char *claim, const char *evidence) {
+    de_certificate_source(set, claim, "ode");
+    cert_add("\nunknown");
+    for (int k = 0; k <= set->order; k++) cert_add(" %c", set->letter[k]);
+    de_certificate_interval(&set->interval);
+    cert_add("\nequation ");
+    cert_node(node_new(N_SUB, set->lhs, set->rhs));
+    de_certificate_data(set, family, 0);
     cert_add("\nfamily ");
     cert_node(d ? d[0] : family->body);
     for (int k = 1; d && k <= set->order; k++) {
         cert_add("\nderivative %d ", k);
         cert_node(d[k]);
     }
-    cert_add("\nclaim %s\n%s%send\nend\n", claim, evidence, evidence[0] ? "\n" : "");
-    cert_real = 0;
-    return !certificate_broken && !certificate_sequences;
+    return de_certificate_end(claim, evidence);
 }
 
 /* Fa controllare a checker.c il certificato e il contratto della sorgente. */
@@ -249955,6 +250024,811 @@ static Verdict de_prove(const char *formula) {
         if (de_series_request(formula,&series)) return series;
     }
     return result;
+}
+
+/* =============================================================================
+ * 593. SISTEMI DI EQUAZIONI DIFFERENZIALI DEL PRIMO ORDINE: NOTAZIONE E ALBERI
+ * ============================================================================
+ *
+ * A che cosa serve. Due o più funzioni incognite legate tra loro: due
+ * serbatoi collegati, due masse su molle, un'equazione di ordine n scritta
+ * per il vettore (y, y', ..., y^(n-1)). La notazione (INSTRUCTION.md, 5.47)
+ * estende quella del capitolo 170 alle coppie, terne e quaterne di funzioni:
+ *
+ *   S = \{(y_{1}, y_{2}) \in C^{1}(I)^{2} \mid \forall t \in I\
+ *          (y_{1}' = y_{1} + 2y_{2} \land y_{2}' = 2y_{1} + y_{2}) \land y_{1}(0) = 1\}
+ *   F = \{t \mapsto (G_{1}, G_{2}) \mid c_{1}, c_{2} \in \mathbb{R}\}
+ *
+ * con le stesse quattro forme dell'enunciato: S (la richiesta), S = F,
+ * F \subseteq S, (t \mapsto (G_{1}, G_{2})) \in S. Le equazioni sono tante
+ * quante le incognite; ognuna può contenere tutte le incognite e le loro
+ * derivate prime. Un sistema scritto con una matrice si scrive per righe.
+ *
+ * La lettura è quella del capitolo 170: si taglia il testo e si leggono gli
+ * alberi con una lettera nuova al posto di ogni y_{i} e di ogni y_{i}'.
+ */
+
+#define DQ_MAX_UNKNOWNS 4  /* le funzioni incognite, come CK_DQ_MAX_UNKNOWNS di checker.c */
+
+/* Un enunciato su un sistema. Ciò che è comune a una sola equazione (la
+ * variabile, l'intervallo, le condizioni iniziali, l'affermazione, le
+ * costanti della famiglia) sta in st, con due differenze: initial_order[i]
+ * è l'indice (da 0) della componente a cui si riferisce la condizione i, e
+ * st.family.body non si usa. Gli alberi stanno nell'arena. */
+typedef struct {
+    DeStatement st;
+    int size;                                   /* n, le incognite e le equazioni */
+    char name[DQ_MAX_UNKNOWNS][DE_NAME_BYTES];  /* y_{1}, com'è scritta, normalizzata */
+    int value[DQ_MAX_UNKNOWNS];                 /* le lettere nuove di y_{i} */
+    int slope[DQ_MAX_UNKNOWNS];                 /* le lettere nuove di y_{i}' */
+    Node *lhs[DQ_MAX_UNKNOWNS], *rhs[DQ_MAX_UNKNOWNS];  /* le equazioni */
+    Node *body[DQ_MAX_UNKNOWNS];                /* le componenti G_{i} della famiglia */
+} DqSystem;
+
+/* Ritorna 1 se l'enunciato, che de_ours() ha riconosciuto, è su un sistema:
+ * dopo la prima classe C^{1}(I) c'è una potenza. */
+static int dq_system_ours(const char *formula) {
+    DeSpan inside, t = {strstr(formula, "C^{"), formula + strlen(formula)};
+    t.s += 3;
+    while (isdigit((unsigned char)*t.s)) t.s++;
+    return de_eat(&t, "}") && de_group(&t, '(', &inside) && de_eat(&t, "^");
+}
+
+/* Riscrive t in out (size byte) con le lettere nuove al posto delle
+ * incognite di s, delle loro derivate prime e di y_{i}(t). */
+static int dq_rewrite_unknowns(DeSpan t, const DqSystem *s, char *out, size_t size) {
+    size_t used = 0;
+    for (const char *p = t.s; p < t.e;) {
+        const char *start = p;
+        size_t length;
+        int found = de_name_at(&p, t.e, s->name, s->size, &length);
+        if (found < 0) {
+            used += (size_t)snprintf(out + used, used < size ? size - used : 0, "%.*s", (int)(p - start), start);
+            continue;
+        }
+        p += length;
+        int k = de_marks(&p, t.e);
+        if (k > 1) return 0;
+        p = de_skip_argument(p, t.e, s->st.set.x);
+        used += (size_t)snprintf(out + used, used < size ? size - used : 0, " %c ", k ? s->slope[found] : s->value[found]);
+    }
+    return used < size;
+}
+
+/* Legge in *tree l'espressione t, un membro di un'equazione: nomina solo la
+ * variabile, le incognite e le loro derivate prime. */
+static int dq_read_side(DeSpan t, const DqSystem *s, Node **tree) {
+    static char text[DE_TEXT_BYTES];
+    if (!dq_rewrite_unknowns(t, s, text, sizeof text) || !(*tree = text_tree(text))) return 0;
+    unsigned long long allowed = letter_bit(s->st.set.x);
+    for (int i = 0; i < s->size; i++) allowed |= letter_bit(s->value[i]) | letter_bit(s->slope[i]);
+    return !(de_node_letters(*tree) & ~allowed);
+}
+
+/* Legge la condizione iniziale y_{i}(p) = v scritta in t. */
+static int dq_read_initial(DeSpan t, DqSystem *s) {
+    DeSet *set = &s->st.set;
+    DeSpan inside;
+    size_t length;
+    t = de_trim(t);
+    int found = set->initials < DE_MAX_INITIAL && t.s < t.e ? de_name_at(&t.s, t.e, s->name, s->size, &length) : -1;
+    if (found < 0) return 0;
+    t.s += length;
+    if (!de_group(&t, '(', &inside) || !de_eat(&t, "=")) return 0;
+    return de_initial_value(set, found, inside, t);
+}
+
+/* Legge l'insieme S di un sistema, scritto in t con le graffe. */
+static int dq_read_system(DeSpan t, DqSystem *s) {
+    DeSet *set = &s->st.set;
+    DeSpan inside, names, group;
+    set->text = de_space(t.s, t.e);
+    if (!de_group(&t, '{', &inside) || de_trim(t).s != t.e) return 0;
+    set->text_end = t.s;
+
+    /* (y_{1}, ..., y_{n}) \in C^{1}(I)^{n} */
+    if (!de_group(&inside, '(', &names)) return 0;
+    for (const char *p = names.s; p < names.e;) {
+        const char *comma = de_top((DeSpan){p, names.e}, ",");
+        if (s->size == DQ_MAX_UNKNOWNS || !de_constant_name((DeSpan){p, comma ? comma : names.e}, s->name[s->size])) return 0;
+        for (int i = 0; i < s->size; i++)
+            if (!strcmp(s->name[i], s->name[s->size])) return 0;
+        s->size++;
+        p = comma ? comma + 1 : names.e;
+    }
+    char power[16];
+    snprintf(power, sizeof power, "^{%d}", s->size);
+    if (s->size < 2 || !de_eat(&inside, "\\in") || !de_eat(&inside, "C^{1}") || !de_group(&inside, '(', &group) ||
+        !de_interval(group, &set->interval) || !de_eat(&inside, power) || !de_quantifier(&inside, set)) return 0;
+    set->order = 1;
+    for (int i = 0; i < s->size; i++)
+        if ((s->name[i][0] == set->x && !s->name[i][1]) || !(s->value[i] = de_fresh(&s->st)) || !(s->slope[i] = de_fresh(&s->st))) return 0;
+
+    /* Le n equazioni, separate da \land, poi le condizioni iniziali. */
+    if (!de_group(&inside, '(', &group)) return 0;
+    for (int e = 0; e < s->size; e++) {
+        const char *land = de_top(group, "\\land");
+        DeSpan one = {group.s, land ? land : group.e};
+        const char *equal = de_top(one, "=");
+        if (!equal || !land != (e == s->size - 1) || de_top((DeSpan){equal + 1, one.e}, "=") ||
+            !dq_read_side((DeSpan){one.s, equal}, s, &s->lhs[e]) || !dq_read_side((DeSpan){equal + 1, one.e}, s, &s->rhs[e])) return 0;
+        group.s = land ? land + strlen("\\land") : group.e;
+    }
+    while (de_eat(&inside, "\\land")) {
+        const char *next = de_top(inside, "\\land");
+        if (!dq_read_initial((DeSpan){inside.s, next ? next : inside.e}, s)) return 0;
+        inside.s = next ? next : inside.e;
+    }
+    return de_trim(inside).s == inside.e;
+}
+
+/* Legge l'enunciato formula: ritorna NULL se riesce, altrimenti il motivo. */
+static const char *dq_read(const char *formula, DqSystem *s) {
+    static const char *const form = "a statement about a system of differential equations is written as in section 5.47: "
+                                    "\\{(y_{1}, y_{2}) \\in C^{1}(I)^{2} \\mid \\forall t \\in I\\ (E_1 \\land E_2) \\land y_{1}(t_0) = v\\}, alone or with = F, "
+                                    "F \\subseteq, or (t \\mapsto (G_1, G_2)) \\in, with F = \\{t \\mapsto (G_1, G_2) \\mid c \\in \\mathbb{R}\\}";
+    memset(s, 0, sizeof *s);
+    DeSpan set, family, body, components;
+    int variable;
+    de_open(&s->st, formula);
+    s->st.claim = de_split(de_trim((DeSpan){formula, formula + strlen(formula)}), &set, &family);
+    if (!dq_read_system(set, s)) return form;
+    if (s->st.claim == DE_REQUEST) return NULL;
+    if (!de_family_parts(family, s->st.claim != DE_MEMBER, &s->st, &variable, &body) || !de_group(&body, '(', &components) ||
+        de_trim(body).s != body.e) return form;
+    for (int i = 0; i < s->size; i++) {
+        const char *comma = de_top(components, ",");
+        if (!comma != (i == s->size - 1) ||
+            !(s->body[i] = de_family_tree((DeSpan){components.s, comma ? comma : components.e}, variable, &s->st))) return form;
+        components.s = comma ? comma + 1 : components.e;
+    }
+    return NULL;
+}
+
+/* =============================================================================
+ * 594. SISTEMI: IL CERTIFICATO E LA DECISIONE DI UN'AFFERMAZIONE
+ * ============================================================================
+ *
+ * È il capitolo 171 per i vettori. Un certificato ode-system-source (593 di
+ * checker.c) lega alla sorgente le equazioni, l'intervallo, i dati e la
+ * famiglia; il verificatore ricalcola le derivate, sostituisce, e per S = F
+ * controlla:
+ *
+ *   594a. che il sistema sia lineare in tutte le lettere y_{i} e y_{i}', con
+ *         coefficienti continui su I e la matrice dei coefficienti delle
+ *         y_{i}' invertibile in ogni punto di I. Allora il sistema equivale
+ *         a y' = A(t) y + g(t) con A e g continue, le soluzioni formano uno
+ *         spazio affine di dimensione n, e m condizioni iniziali su
+ *         componenti distinte in uno stesso punto lasciano dimensione n - m;
+ *   594b. che le k = n - m funzioni vettoriali che moltiplicano le costanti
+ *         siano indipendenti: in un punto P di I, la matrice delle loro
+ *         componenti di indici scelti è invertibile.
+ *
+ * Con tutte le n condizioni iniziali e nessuna costante basta che il sistema
+ * sia lineare nelle y_{i}' e regolare lungo il grafico: vale il teorema di
+ * esistenza e unicità anche se non è lineare nelle y_{i}.
+ *
+ * Le confutazioni sono un punto in cui un'equazione non vale, una condizione
+ * iniziale che non vale, meno costanti della dimensione (594c).
+ */
+
+/* L'equazione e di s come E = primo membro - secondo, con v[i] e d[i] al
+ * posto di y_{i} e y_{i}'. */
+static Node *dq_residual(const DqSystem *s, int e, Node *const v[], Node *const d[]) {
+    Node *r = node_new(N_SUB, s->lhs[e], s->rhs[e]);
+    for (int i = 0; i < s->size; i++) r = node_replace(node_replace(r, s->value[i], v[i]), s->slope[i], d[i]);
+    return r;
+}
+
+/* La condizione iniziale i calcolata sulle componenti v: v_j(p) - valore. */
+static Node *dq_initial_gap(const DeSet *set, Node *const v[], int i) {
+    return node_new(N_SUB, node_replace(v[set->initial_order[i]], set->x, frac_node(set->initial_point[i])), set->initial_value[i]);
+}
+
+/* Scrive in certificate_text il certificato della tesi claim sulla famiglia
+ * di s, con le derivate d e la prova evidence; 0 se la notazione dei
+ * certificati non sa scrivere un'espressione. */
+static int dq_write_certificate(const DqSystem *s, Node *const d[], const char *claim, const char *evidence) {
+    const DeSet *set = &s->st.set;
+    const DeFamily *family = &s->st.family;
+    de_certificate_source(set, claim, "ode-system");
+    cert_add("\nunknowns");
+    for (int i = 0; i < s->size; i++) cert_add(" %c %c", s->value[i], s->slope[i]);
+    de_certificate_interval(&set->interval);
+    for (int e = 0; e < s->size; e++) {
+        cert_add("\nequation ");
+        cert_node(node_new(N_SUB, s->lhs[e], s->rhs[e]));
+    }
+    de_certificate_data(set, family, 1);
+    for (int i = 0; i < s->size; i++) {
+        cert_add("\nfamily ");
+        cert_node(s->body[i]);
+    }
+    for (int i = 0; i < s->size; i++) {
+        cert_add("\nslope ");
+        cert_node(d[i]);
+    }
+    return de_certificate_end(claim, evidence);
+}
+
+/* Prova il certificato della tesi claim: se il verificatore lo accetta lo
+ * tiene e ritorna 1; altrimenti mette in *answer e *why la sua risposta. */
+static int dq_certified(const DqSystem *s, Node *const d[], const char *claim, const char *evidence, CkAnswer *answer, const char **why) {
+    *answer = CK_UNSUPPORTED;
+    *why = "the certificate notation cannot write the family";
+    if (!dq_write_certificate(s, d, claim, evidence)) return 0;
+    *answer = de_check(why);
+    if (*answer != CK_ACCEPTED) return 0;
+    de_keep_certificate();
+    return 1;
+}
+
+/* 594a, 594b, 594c. Decide l'affermazione di s, con le derivate d delle
+ * componenti, e mette l'esito in *out: rows sono gli indici, da 0, delle
+ * componenti della matrice di 594b. */
+static void dq_decide(const DqSystem *s, Node *const d[], DeDecision *out) {
+    static const char *const positive[] = {[DE_EQUAL] = "equal", [DE_MEMBER] = "member", [DE_SUBSET] = "subset"};
+    static const char *const negative[] = {[DE_EQUAL] = "not-equal", [DE_MEMBER] = "not-member", [DE_SUBSET] = "not-subset"};
+    const DeSet *set = &s->st.set;
+    const DeFamily *family = &s->st.family;
+    int n = s->size, k = family->constants, equal = s->st.claim == DE_EQUAL, dimension = n - set->initials, holds = 1;
+    char evidence[256], word[64];
+    CkAnswer answer;
+    Frac points[6];
+    int count = de_points(set, points, 6);
+    *out = (DeDecision){.outcome = NOT_PROVED};
+    for (int e = 0; e < n && holds; e++) holds = tree_vanishes(dq_residual(s, e, s->body, d));
+    for (int i = 0; i < set->initials && holds; i++) holds = tree_vanishes(dq_initial_gap(set, s->body, i));
+
+    if (holds && !(equal && k < dimension)) {
+        for (int p = 0; p < (equal && k ? count : 1); p++) {
+            evidence[0] = 0;
+            if (equal && k) {
+                /* Le componenti che le condizioni iniziali non fissano. */
+                int rows = 0;
+                de_number_word(points[p], word, sizeof word);
+                size_t used = (size_t)snprintf(evidence, sizeof evidence, "independent %s", word);
+                for (int r = 0; r < n && rows < k; r++) {
+                    int fixed = 0;
+                    for (int i = 0; i < set->initials; i++) fixed |= set->initial_order[i] == r;
+                    if (fixed) continue;
+                    out->rows[rows++] = r;
+                    used += (size_t)snprintf(evidence + used, sizeof evidence - used, " %d", r + 1);
+                }
+                out->point = points[p];
+            }
+            if (dq_certified(s, d, positive[s->st.claim], evidence, &answer, &out->reason)) {
+                out->outcome = PROVED;
+                out->independent = equal && k;
+                return;
+            }
+            if (answer == CK_REJECTED) {
+                unjustified_steps++;
+                out->reason = "the independent checker rejected the certificate of a claim that the engine found true";
+                return;
+            }
+            if (!strstr(out->reason, "invertible")) return;
+        }
+        return;
+    }
+    if (equal && k < dimension) {
+        if (dq_certified(s, d, "not-equal", "dimension", &answer, &out->reason)) {
+            out->outcome = REFUTED;
+            snprintf(out->detail, sizeof out->detail, "the family has %d arbitrary constant%s, but the solutions form an affine space of dimension %d", k,
+                     k == 1 ? "" : "s", dimension);
+            return;
+        }
+        if (holds) return;
+    }
+
+    /* 594c. Un elemento della famiglia che non è una soluzione: le costanti
+     * tutte zero, una alla volta uno, tutte uno. */
+    for (int choice = 0; choice <= (k ? k + 1 : 0); choice++) {
+        Frac values[DE_MAX_CONSTANTS];
+        char words[128] = "", named[256];
+        size_t used = 0;
+        for (int i = 0; i < k; i++) {
+            values[i] = frac_int(choice == k + 1 || i == choice - 1);
+            used += (size_t)snprintf(words + used, sizeof words - used, " %lld", frac_num(values[i]));
+        }
+        de_values_text(family, values, named, sizeof named);
+        Node *v[DQ_MAX_UNKNOWNS], *w[DQ_MAX_UNKNOWNS];
+        for (int i = 0; i < n; i++) v[i] = de_with_values(s->body[i], family, values), w[i] = de_with_values(d[i], family, values);
+        for (int i = 0; i < set->initials; i++) {
+            if (!de_nonzero_number(dq_initial_gap(set, v, i))) continue;
+            snprintf(evidence, sizeof evidence, "initial-fails %d%s", i + 1, words);
+            if (!dq_certified(s, d, negative[s->st.claim], evidence, &answer, &out->reason)) continue;
+            out->outcome = REFUTED;
+            snprintf(out->detail, sizeof out->detail, "%s%sthe functions do not satisfy the initial condition number %d", named, named[0] ? ": " : "", i + 1);
+            return;
+        }
+        for (int e = 0; e < n; e++) {
+            Node *residual = dq_residual(s, e, v, w);
+            for (int p = 0; p < count; p++) {
+                if (!de_nonzero_number(node_replace(residual, set->x, frac_node(points[p])))) continue;
+                de_number_word(points[p], word, sizeof word);
+                snprintf(evidence, sizeof evidence, "residual %d %s%s", e + 1, word, words);
+                if (!dq_certified(s, d, negative[s->st.claim], evidence, &answer, &out->reason)) continue;
+                out->outcome = REFUTED;
+                de_frac_latex(points[p], word, sizeof word);
+                snprintf(out->detail, sizeof out->detail, "%s%sat $%c = %s$ the two sides of equation %d differ", named, named[0] ? ", " : "", set->x, word, e + 1);
+                return;
+            }
+        }
+    }
+    out->reason = "the engine finds the claim false, but no counterexample that the checker accepts";
+}
+
+
+/* =============================================================================
+ * 595. SISTEMI LINEARI: LA RICERCA DELLE SOLUZIONI E IL VERDETTO
+ * ============================================================================
+ *
+ * La famiglia. y' = A(t) y + g(t), con A una matrice n x n (n al più 4), a
+ * coefficienti costanti o no. Trench 10.4-10.7 usa autovalori e autovettori,
+ * che valgono solo per A costante e chiedono un caso per ogni molteplicità.
+ * Qui si riduce invece il sistema a equazioni in una sola funzione, che i
+ * capitoli 172 e 590-592 risolvono: vale per ogni A, e gli autovalori
+ * ripetuti o complessi non sono casi a parte.
+ *
+ *   595a. Il vettore ciclico. Sia u = c_0 y con c_0 una riga. Derivando,
+ *
+ *             u^{(k)} = c_k y + d_k,   c_{k+1} = c_k' + c_k A,
+ *             d_{k+1} = d_k' + c_k g,   d_0 = 0.                           (1)
+ *
+ *         Se c_0, ..., c_{r-1} sono indipendenti e c_r = \sum_k a_k c_k, u
+ *         soddisfa l'equazione di ordine r
+ *
+ *             u^{(r)} - \sum_k a_k u^{(k)} = d_r - \sum_k a_k d_k.          (2)
+ *
+ *         Come c_0 si prova ogni riga unitaria (u è una componente di y) e
+ *         si tiene quella con r minore: l'equazione (2) è la più bassa.
+ *   595b. Il blocco. Con r = n la (1) dà y da u. Con r < n si completano le
+ *         c_k con n - r righe unitarie fino a una matrice P invertibile; per
+ *         z = P y vale z' = (P' + P A) P^{-1} z + P g, e per la (2) le prime r
+ *         componenti di z formano un sistema chiuso, già risolto. Le altre
+ *         n - r risolvono un sistema più piccolo, con quelle soluzioni nel
+ *         termine noto: si ripete, con un termine noto per ogni soluzione
+ *         del primo blocco (la linearità) e uno per quello dato.
+ *   595c. Le condizioni iniziali: n equazioni lineari nelle costanti.
+ *   595d. Il verdetto. La famiglia trovata si scrive, si rilegge come
+ *         affermazione S = F e la decide il capitolo 594.
+ *
+ * Tutto ciò che si trova è un candidato: la prova è quella del certificato.
+ */
+
+#define DQ_MAX_FORCED (DQ_MAX_UNKNOWNS + 1)  /* i termini noti di un sistema di 595b */
+
+/* Una matrice di funzioni di t; le dimensioni usate le sa il chiamante. */
+typedef Node *DqMatrix[DQ_MAX_UNKNOWNS][DQ_MAX_UNKNOWNS];
+
+/* Le soluzioni di y' = A y + g_j per j < forced: basis[b][i] è la componente
+ * i della soluzione b del sistema omogeneo, particular[j][i] quella di una
+ * soluzione con il termine noto j. */
+typedef struct {
+    DqMatrix basis;
+    Node *particular[DQ_MAX_FORCED][DQ_MAX_UNKNOWNS];
+} DqCurves;
+
+/* La funzione tree nella forma più semplice che si sa scrivere: gli addendi
+ * proporzionali riuniti (591d). */
+static Node *dq_entry(Node *tree, int x) {
+    static const DeSolution none = {0};
+    Node *entry = tree_vanishes(tree) ? node_num(0) : dq_merged(tree, &none, x);
+    failure = NULL;
+    return entry;
+}
+
+/* a b + c, senza scrivere i prodotti per zero; c può essere NULL. */
+static Node *dq_add_product(Node *c, Node *a, Node *b) {
+    if (tree_vanishes(a) || tree_vanishes(b)) return c ? c : node_num(0);
+    Node *product = node_new(N_MUL, a, b);
+    return c && !tree_vanishes(c) ? node_new(N_ADD, c, product) : product;
+}
+
+/* Riduce la riga row (n colonne) con le righe pivot già normalizzate di m, e
+ * fa le stesse operazioni su note (width colonne). Ritorna la colonna del
+ * nuovo pivot, o -1 se la riga è combinazione delle altre. Si preferisce un
+ * pivot costante: dividere per una funzione allunga le formule. */
+static int dq_reduce_row(Node *row[], Node *note[], DqMatrix m, DqMatrix notes, const int column[], int rows, int n, int width, int x) {
+    for (int p = 0; p < rows; p++) {
+        Node *factor = row[column[p]];
+        if (tree_vanishes(factor)) continue;
+        Node *minus = node_new(N_NEG, factor, NULL);
+        for (int j = 0; j < n; j++) row[j] = dq_entry(dq_add_product(row[j], minus, m[p][j]), x);
+        for (int j = 0; j < width; j++) note[j] = dq_entry(dq_add_product(note[j], minus, notes[p][j]), x);
+    }
+    int pivot = -1;
+    for (int j = 0; j < n; j++) {
+        if (tree_vanishes(row[j])) continue;
+        if (pivot < 0 || (node_has_variable(row[pivot], x) && !node_has_variable(row[j], x))) pivot = j;
+    }
+    if (pivot < 0) return -1;
+    Node *value = row[pivot];
+    for (int j = 0; j < n; j++) row[j] = dq_entry(node_new(N_DIV, row[j], value), x);
+    for (int j = 0; j < width; j++) note[j] = dq_entry(node_new(N_DIV, note[j], value), x);
+    return pivot;
+}
+
+/* L'inversa di m (n x n), per eliminazione; 0 se m non è invertibile. */
+static int dq_inverse(DqMatrix m, int n, DqMatrix inverse, int x) {
+    DqMatrix row, note;
+    int column[DQ_MAX_UNKNOWNS];
+    for (int i = 0; i < n; i++) {
+        for (int j = 0; j < n; j++) row[i][j] = m[i][j], note[i][j] = node_num(i == j);
+        if ((column[i] = dq_reduce_row(row[i], note[i], row, note, column, i, n, n, x)) < 0) return 0;
+        /* Il nuovo pivot si toglie dalle righe precedenti. */
+        for (int p = 0; p < i; p++) {
+            Node *minus = node_new(N_NEG, row[p][column[i]], NULL);
+            for (int j = 0; j < n; j++) row[p][j] = dq_entry(dq_add_product(row[p][j], minus, row[i][j]), x);
+            for (int j = 0; j < n; j++) note[p][j] = dq_entry(dq_add_product(note[p][j], minus, note[i][j]), x);
+        }
+    }
+    for (int i = 0; i < n; i++)
+        for (int j = 0; j < n; j++) inverse[column[i]][j] = note[i][j];
+    return !failure;
+}
+
+/* 595a. La catena (1) della riga unitaria numero start: mette le righe
+ * c_0, ..., c_{r-1} in chain, i coefficienti di c_r in relation, le colonne
+ * libere (n - r indici) in free_column, e ritorna r. */
+static int dq_chain(DqMatrix A, int n, int start, DqMatrix chain, Node *relation[], int free_column[], int x) {
+    DqMatrix row, note;
+    int column[DQ_MAX_UNKNOWNS], r = 0;
+    Node *next[DQ_MAX_UNKNOWNS];
+    for (int j = 0; j < n; j++) next[j] = node_num(j == start);
+    for (;; r++) {
+        Node *line[DQ_MAX_UNKNOWNS], *own[DQ_MAX_UNKNOWNS + 1];
+        for (int j = 0; j < n; j++) line[j] = next[j];
+        for (int j = 0; j < n; j++) own[j] = node_num(j == r);
+        int pivot = dq_reduce_row(line, own, row, note, column, r, n, n, x);
+        if (pivot < 0) {
+            /* 0 = c_r + \sum own_k c_k. */
+            for (int k = 0; k < r; k++) relation[k] = dq_entry(node_new(N_NEG, own[k], NULL), x);
+            break;
+        }
+        column[r] = pivot;
+        for (int j = 0; j < n; j++) chain[r][j] = next[j], row[r][j] = line[j], note[r][j] = own[j];
+        for (int j = 0; j < n; j++) {
+            Node *sum = node_tidy(derive(chain[r][j], x));
+            for (int i = 0; i < n; i++) sum = dq_add_product(sum, chain[r][i], A[i][j]);
+            next[j] = dq_entry(sum, x);
+        }
+    }
+    for (int j = 0, f = 0; j < n; j++) {
+        int used = 0;
+        for (int p = 0; p < r; p++) used |= column[p] == j;
+        if (!used) free_column[f++] = j;
+    }
+    return r;
+}
+
+/* 595a, 595b. Risolve y' = A y + g_j, j < forced, in dimensione n: mette le
+ * soluzioni in *out e in *method il metodo dell'ultima equazione risolta.
+ * scalar dà la variabile, l'intervallo e le lettere per y, y', ...,
+ * y^{(n)}. Ritorna NULL, o il motivo per cui non riesce. */
+static const char *dq_solve_system(const DeSet *scalar, int n, DqMatrix A, int forced, Node *const g[][DQ_MAX_UNKNOWNS], DqCurves *out, const char **method) {
+    int x = scalar->x, r = n + 1, free_column[DQ_MAX_UNKNOWNS];
+    DqMatrix P, back, B;
+    Node *relation[DQ_MAX_UNKNOWNS];
+    for (int start = 0; start < n; start++) {
+        DqMatrix chain;
+        Node *found[DQ_MAX_UNKNOWNS];
+        int unused[DQ_MAX_UNKNOWNS], length = dq_chain(A, n, start, chain, found, unused, x);
+        if (failure) { failure = NULL; return "the system cannot be reduced to a single equation"; }
+        if (length >= r) continue;
+        r = length;
+        memcpy(P, chain, sizeof chain);
+        memcpy(relation, found, sizeof found);
+        memcpy(free_column, unused, sizeof unused);
+    }
+
+    /* z = P y: le righe della catena e le unitarie delle colonne libere. */
+    for (int i = r; i < n; i++)
+        for (int j = 0; j < n; j++) P[i][j] = node_num(j == free_column[i - r]);
+    if (!dq_inverse(P, n, back, x)) { failure = NULL; return "the system cannot be reduced to a single equation"; }
+
+    /* Il primo blocco: u = z_0 con l'equazione (2), per ogni termine noto. */
+    DqCurves z;
+    Node *h[DQ_MAX_FORCED][DQ_MAX_UNKNOWNS];
+    DeSet one = *scalar;
+    one.order = r;
+    one.lhs = letter_node(one.letter[r]);
+    for (int k = 0; k < r; k++)
+        if (!tree_vanishes(relation[k])) one.lhs = node_new(N_SUB, one.lhs, node_new(N_MUL, relation[k], letter_node(one.letter[k])));
+    for (int f = 0; f < forced; f++) {
+        Node *d[DQ_MAX_UNKNOWNS + 1];
+        for (int i = 0; i < n; i++) {
+            Node *sum = node_num(0);
+            for (int j = 0; j < n; j++) sum = dq_add_product(sum, P[i][j], g[f][j]);
+            h[f][i] = dq_entry(sum, x);
+        }
+        d[0] = node_num(0);
+        for (int k = 0; k < r; k++) d[k + 1] = dq_entry(node_new(N_ADD, derive(d[k], x), h[f][k]), x);
+        one.rhs = d[r];
+        for (int k = 0; k < r; k++) one.rhs = dq_add_product(one.rhs, node_new(N_NEG, relation[k], NULL), d[k]);
+        one.rhs = dq_entry(one.rhs, x);
+        DeSolution solution = {0};
+        const char *why = dq_solve_linear(&one, scalar->initials ? &scalar->initial_point[0] : NULL, &solution, DQ_CHANGES);
+        if (why) { failure = NULL; return why; }
+        *method = solution.method;
+        for (int b = 0; b <= r; b++) {
+            if (b < r && f) continue;
+            Node *u = b < r ? solution.basis[b] : solution.particular;
+            for (int k = 0; k < r; k++) {
+                Node *value = b < r ? u : node_new(N_SUB, u, d[k]);
+                if (b < r) z.basis[b][k] = dq_entry(value, x);
+                else z.particular[f][k] = dq_entry(value, x);
+                u = node_tidy(derive(u, x));
+            }
+        }
+    }
+
+    /* 595b. Il secondo blocco: w' = B w + (C z del primo blocco + h). */
+    if (r < n) {
+        DqMatrix rest;
+        for (int i = r; i < n; i++)
+            for (int j = 0; j < n; j++) {
+                Node *sum = node_num(0);
+                for (int k = 0; k < n; k++) sum = dq_add_product(sum, A[free_column[i - r]][k], back[k][j]);
+                B[i][j] = dq_entry(sum, x);
+                if (j >= r) rest[i - r][j - r] = B[i][j];
+            }
+        Node *fed[DQ_MAX_FORCED][DQ_MAX_UNKNOWNS];
+        DqCurves w;
+        for (int f = 0; f < r + forced; f++)
+            for (int i = r; i < n; i++) {
+                Node *sum = f < r ? node_num(0) : h[f - r][i];
+                for (int k = 0; k < r; k++) sum = dq_add_product(sum, B[i][k], f < r ? z.basis[f][k] : z.particular[f - r][k]);
+                fed[f][i - r] = dq_entry(sum, x);
+            }
+        const char *why = dq_solve_system(scalar, n - r, rest, r + forced, fed, &w, method);
+        if (why) return why;
+        for (int i = r; i < n; i++) {
+            for (int b = 0; b < r; b++) z.basis[b][i] = w.particular[b][i - r], z.basis[i][b] = node_num(0);
+            for (int b = r; b < n; b++) z.basis[b][i] = w.basis[b - r][i - r];
+            for (int f = 0; f < forced; f++) z.particular[f][i] = w.particular[r + f][i - r];
+        }
+    }
+
+    /* y = P^{-1} z. */
+    for (int i = 0; i < n; i++) {
+        for (int b = 0; b < n; b++) {
+            Node *sum = node_num(0);
+            for (int k = 0; k < n; k++) sum = dq_add_product(sum, back[i][k], z.basis[b][k]);
+            out->basis[b][i] = dq_entry(sum, x);
+        }
+        for (int f = 0; f < forced; f++) {
+            Node *sum = node_num(0);
+            for (int k = 0; k < n; k++) sum = dq_add_product(sum, back[i][k], z.particular[f][k]);
+            out->particular[f][i] = dq_entry(sum, x);
+        }
+    }
+    if (!failure) return NULL;
+    failure = NULL;
+    return "the solutions of the system cannot be written";
+}
+
+/* 595. Scrive il sistema di s nella forma y' = A y + g: la derivata rispetto
+ * a ogni lettera dà i coefficienti (172a), e la matrice di quelli delle
+ * y_{i}' si inverte. Ritorna NULL, o il motivo per cui il sistema non ha
+ * quella forma. */
+static const char *dq_normal_form(const DqSystem *s, DqMatrix A, Node *g[]) {
+    int n = s->size, x = s->st.set.x;
+    DqMatrix M, N, inverse;
+    Node *rest[DQ_MAX_UNKNOWNS];
+    for (int e = 0; e < n; e++) {
+        rest[e] = node_new(N_SUB, s->lhs[e], s->rhs[e]);
+        for (int side = 0; side < 2; side++)
+            for (int i = 0; i < n; i++) {
+                Node *a = derive(node_new(N_SUB, s->lhs[e], s->rhs[e]), side ? s->slope[i] : s->value[i]);
+                for (int j = 0; j < 2 * n && !failure; j++) {
+                    int letter = j < n ? s->value[j] : s->slope[j - n];
+                    if (node_has_variable(a, letter) && !tree_vanishes(derive(a, letter)))
+                        return "the system is not linear, or its equations do not determine the derivatives";
+                    a = node_replace(a, letter, node_num(0));
+                }
+                if (failure) { failure = NULL; return "the coefficients of the system cannot be computed"; }
+                (side ? M : N)[e][i] = dq_entry(a, x);
+                rest[e] = node_replace(rest[e], side ? s->slope[i] : s->value[i], node_num(0));
+            }
+        rest[e] = dq_entry(rest[e], x);
+    }
+    if (!dq_inverse(M, n, inverse, x)) { failure = NULL; return "the system is not linear, or its equations do not determine the derivatives"; }
+
+    /* Dove det M si annulla dentro I le soluzioni non formano per forza uno
+     * spazio di dimensione n (come per una sola equazione, 592). */
+    Frac low, high;
+    Node *copy[DE_MAX_ORDER][DE_MAX_ORDER];
+    for (int e = 0; e < n; e++)
+        for (int i = 0; i < n; i++) copy[e][i] = M[e][i];
+    if (de_rational_root_witness(&s->st.set, node_new(N_DIV, node_num(1), de_determinant(copy, n, 0)), 0, &low, &high))
+        return "the determinant of the coefficients of the derivatives vanishes inside the interval, where the dimension of the solution space is not known";
+    failure = NULL;
+    for (int i = 0; i < n; i++) {
+        Node *sum = node_num(0);
+        for (int e = 0; e < n; e++) sum = dq_add_product(sum, inverse[i][e], rest[e]);
+        g[i] = dq_entry(node_new(N_NEG, sum, NULL), x);
+        for (int j = 0; j < n; j++) {
+            sum = node_num(0);
+            for (int e = 0; e < n; e++) sum = dq_add_product(sum, inverse[i][e], N[e][j]);
+            A[i][j] = dq_entry(node_new(N_NEG, sum, NULL), x);
+        }
+    }
+    if (!failure) return NULL;
+    failure = NULL;
+    return "the coefficients of the system cannot be computed";
+}
+
+/* 595c. La soluzione di *curves con le n condizioni iniziali di set, in
+ * result; ritorna NULL o il motivo. Le costanti sono numeri: la matrice
+ * delle componenti nel punto si inverte con la stessa eliminazione. */
+static const char *dq_fit_initial(const DeSet *set, int n, const DqCurves *curves, Node *result[]) {
+    DqMatrix m, inverse;
+    Node *rhs[DQ_MAX_UNKNOWNS], *at = frac_node(set->initial_point[0]);
+    int x = set->x;
+    if (set->initials != n) return "the initial conditions do not fix every constant";
+    for (int j = 0; j < n; j++) {
+        int i = set->initial_order[j];
+        if (!frac_same(set->initial_point[j], set->initial_point[0])) return "the initial conditions are not all at the same point";
+        rhs[j] = exact_tree(node_new(N_SUB, set->initial_value[j], node_replace(curves->particular[0][i], x, at)));
+        for (int b = 0; b < n; b++) m[j][b] = exact_tree(node_replace(curves->basis[b][i], x, at));
+    }
+    if (failure || !dq_inverse(m, n, inverse, x)) { failure = NULL; return "the initial conditions do not determine the constants"; }
+    for (int i = 0; i < n; i++) result[i] = curves->particular[0][i];
+    for (int b = 0; b < n; b++) {
+        Node *c = node_num(0);
+        for (int j = 0; j < n; j++) c = dq_add_product(c, inverse[b][j], rhs[j]);
+        c = exact_tree(c);
+        for (int i = 0; i < n; i++) result[i] = dq_add_product(result[i], c, curves->basis[b][i]);
+    }
+    for (int i = 0; i < n; i++) result[i] = dq_entry(result[i], x);
+    if (!failure) return NULL;
+    failure = NULL;
+    return "the solution cannot be computed";
+}
+
+/* Scrive in text la dimostrazione dell'affermazione di s, decisa in
+ * *decision con le derivate d. Ogni fatto è stato controllato dal
+ * verificatore. */
+static void dq_proof_text(const DqSystem *s, Node *const d[], const DeDecision *decision, char *text, size_t size) {
+    const DeSet *set = &s->st.set;
+    const DeFamily *family = &s->st.family;
+    char written[ANSWER_BYTES], point[64];
+    int n = s->size, dimension = n - set->initials;
+    text[0] = '\0';
+#define DQ_ADD(...) text_add(text, size, __VA_ARGS__)
+    if (decision->outcome == REFUTED) {
+        DQ_ADD("\\textbf{Counterexample.} %s. The independent checker recomputed it.", decision->detail);
+        return;
+    }
+    for (int part = 0; part < 2; part++) {
+        DQ_ADD(part ? ". Its derivative is $G'(%c) = (" : "\\textbf{Proof.} Let $G(%c) = (", set->x);
+        for (int i = 0; i < n; i++) DQ_ADD("%s%s", i ? ", " : "", de_latex(part ? d[i] : s->body[i], family, written, sizeof written) ? written : "\\ldots");
+        DQ_ADD(")$");
+    }
+    DQ_ADD(". Every expression is defined and smooth on the whole interval, and substituting $G$ and $G'$ in each of the %d equations gives an identity in $%c$%s.",
+           n, set->x, family->constants ? " for every value of the constants" : "");
+    if (set->initials) DQ_ADD(" The initial conditions hold.");
+    if (s->st.claim == DE_EQUAL && !family->constants && set->initials == n) {
+        DQ_ADD(" The equations are linear in the derivatives, and the determinant of their coefficients is never zero on the interval along $G$: they determine "
+               "$(%s', \\ldots, %s')$ as a smooth function of $%c$ and of the unknowns. By the Picard--Lindel\\\"of theorem two solutions through the same point coincide, "
+               "so $G$ is the only solution of the initial value problem.", s->name[0], s->name[n - 1], set->x);
+    } else if (s->st.claim == DE_EQUAL) {
+        DQ_ADD(" The system is linear, its coefficients are continuous on the interval and the determinant of the coefficients of the derivatives is never zero there: "
+               "by the existence and uniqueness theorem the solutions%s form an affine space of dimension %d.", set->initials ? " with the initial conditions" : "", dimension);
+        de_frac_latex(decision->point, point, sizeof point);
+        DQ_ADD(" At $%c = %s$ the matrix of the components", set->x, point);
+        for (int a = 0; a < family->constants; a++) DQ_ADD("%s $%s$", a ? "," : "", s->name[decision->rows[a]]);
+        DQ_ADD(" of the vector functions that multiply the constants is invertible, so they are linearly independent, and the family, contained in the set, has its "
+               "dimension: it is the whole set.");
+    }
+    DQ_ADD(" The certificate is accepted by the independent checker.");
+#undef DQ_ADD
+}
+
+/* 594. Il verdetto dell'affermazione di s. proof contiene G e G', cioè al più
+ * 2 DQ_MAX_UNKNOWNS espressioni di ANSWER_BYTES byte, e le frasi. */
+static Verdict dq_claim_verdict(const DqSystem *s) {
+    static char proof[(2 * DQ_MAX_UNKNOWNS + 1) * ANSWER_BYTES], detail[600], reason[400];
+    Verdict verdict = {.outcome = NOT_PROVED};
+    Node *d[DQ_MAX_UNKNOWNS];
+    DeDecision decision;
+    for (int i = 0; i < s->size; i++) {
+        d[i] = node_tidy(derive(s->body[i], s->st.set.x));
+        if (failure) { failure = NULL; verdict.reason = "the derivatives of the family cannot be computed"; return verdict; }
+    }
+    dq_decide(s, d, &decision);
+    if (decision.outcome == NOT_PROVED) {
+        snprintf(reason, sizeof reason, "%s", decision.reason ? decision.reason : "not decided");
+        verdict.reason = reason;
+        return verdict;
+    }
+    dq_proof_text(s, d, &decision, proof, sizeof proof);
+    verdict.outcome = decision.outcome;
+    verdict.proof = proof;
+    verdict.certificate = de_accepted_certificate;
+    verdict.method = "a solution set of a system of differential equations, by substitution and the existence and uniqueness theorem (chapters 593-595)";
+    if (decision.outcome == REFUTED) {
+        snprintf(detail, sizeof detail, "%s", decision.detail);
+        verdict.detail = detail;
+    }
+    return verdict;
+}
+
+/* 595d. La richiesta di s: la famiglia, la risposta e la sua rilettura. */
+static Verdict dq_request_verdict(DqSystem *s) {
+    static char answer[3 * ANSWER_BYTES], claim[2 * MAX_FORMULA + 3 * ANSWER_BYTES], method[512], proof[(2 * DQ_MAX_UNKNOWNS + 2) * ANSWER_BYTES];
+    Verdict verdict = {.outcome = NOT_PROVED};
+    DeSet *set = &s->st.set;
+    DeFamily *family = &s->st.family;
+    int n = s->size;
+    DqMatrix A;
+    Node *g[1][DQ_MAX_UNKNOWNS], *G[DQ_MAX_UNKNOWNS];
+    DqCurves curves;
+    const char *how = "", *why = NULL;
+    if ((why = dq_normal_form(s, A, g[0]))) { verdict.reason = why; return verdict; }
+    for (int k = 0; k <= n; k++)
+        if (!(set->letter[k] = de_fresh(&s->st))) { verdict.reason = "no letter is left for the derivatives"; return verdict; }
+    if (!(why = dq_solve_system(set, n, A, 1, g, &curves, &how)) && set->initials) why = dq_fit_initial(set, n, &curves, G);
+    if (why) { verdict.reason = why; return verdict; }
+
+    /* G = particular + sum c_b basis[b], scritta come insieme di funzioni. */
+    if (!set->initials) {
+        family->constants = n;
+        for (int b = 0; b < n; b++) {
+            if (!(family->constant[b] = de_fresh(&s->st))) { verdict.reason = "no letter is left for the constants"; return verdict; }
+            snprintf(family->name[b], DE_NAME_BYTES, "c_{%d}", b + 1);
+        }
+        for (int i = 0; i < n; i++) {
+            G[i] = curves.particular[0][i];
+            for (int b = 0; b < n; b++) G[i] = dq_add_product(G[i], letter_node(family->constant[b]), curves.basis[b][i]);
+        }
+    }
+    snprintf(answer, sizeof answer, "\\{%c \\mapsto (", set->x);
+    for (int i = 0; i < n; i++) {
+        static char body[ANSWER_BYTES];
+        if (!de_latex(G[i], family, body, sizeof body)) { verdict.reason = "the solution cannot be written"; return verdict; }
+        text_add(answer, sizeof answer, "%s%s", i ? ", " : "", body);
+    }
+    text_add(answer, sizeof answer, ")");
+    for (int b = 0; b < family->constants; b++) text_add(answer, sizeof answer, "%s%s", b ? ", " : " \\mid ", family->name[b]);
+    text_add(answer, sizeof answer, "%s\\}", family->constants ? " \\in \\mathbb{R}" : "");
+    if (failure) { failure = NULL; verdict.reason = "the solution is too long to write"; return verdict; }
+
+    /* La rilettura: l'affermazione S = F, letta da capo e decisa. */
+    snprintf(claim, sizeof claim, "%.*s = %s", (int)(set->text_end - set->text), set->text, answer);
+    static DqSystem again;
+    if (dq_read(claim, &again) || again.st.claim != DE_EQUAL) {
+        unjustified_steps++;
+        verdict.reason = "the solution written by the program cannot be read back";
+        return verdict;
+    }
+    again.st.set.source = set->source;
+    again.st.set.answer = answer;
+    Verdict checked = dq_claim_verdict(&again);
+    if (checked.outcome != PROVED) {
+        if (checked.outcome == REFUTED) unjustified_steps++;
+        verdict.reason = checked.outcome == REFUTED ? "the solution found is refuted by the check: a program error" : checked.reason;
+        return verdict;
+    }
+    snprintf(method, sizeof method, "reduction of the linear system to equations in one unknown, solved with %s; the solutions written are read back and certified", how);
+    snprintf(proof, sizeof proof, "The system is reduced to linear equations in one unknown, solved with %s%s. %s", how,
+             set->initials ? ", and the initial conditions fix the constants" : "", checked.proof ? checked.proof : "");
+    checked.proof = proof;
+    checked.outcome = SOLVED;
+    checked.detail = answer;
+    checked.method = method;
+    return checked;
+}
+
+/* 593-595. Decide l'enunciato formula, che dq_system_ours() ha riconosciuto. */
+static Verdict dq_prove_system(const char *formula) {
+    static DqSystem s;
+    failure = syntax_error = NULL;
+    const char *why = dq_read(formula, &s);
+    if (why) return (Verdict){.outcome = UNSUPPORTED, .reason = why};
+    return s.st.claim == DE_REQUEST ? dq_request_verdict(&s) : dq_claim_verdict(&s);
 }
 
 /* =============================================================================
@@ -331336,6 +332210,10 @@ static Verdict prove_with_context_raw(const Item *item) {
     if (de_ours(item->formula)) {
         solution_plots_clear(); circles_clear(); explanation.steps = explanation.turns = 0;
         stack_guard = 0;
+        if (dq_system_ours(item->formula))
+            return nfd_route("systems of differential equations (chapters 593-595)",
+                             "\\{(y_{1}, y_{2}) \\in C^{1}(I)^{2} \\mid \\forall t \\in I\\ (E_1 \\land E_2) \\land y_{1}(t_0) = v\\}, alone or with = F, F \\subseteq or (t \\mapsto (G_1, G_2)) \\in, as in section 5.47",
+                             dq_prove_system(item->formula));
         return nfd_route("differential equations (chapters 170-173)",
                          "\\{y \\in C^{n}(I) \\mid \\forall x \\in I\\ (E) \\land y(x_0) = v\\}, alone or with = F, F \\subseteq or (x \\mapsto G) \\in, as in section 5.47",
                          de_prove(item->formula));

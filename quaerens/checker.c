@@ -1911,6 +1911,8 @@
  *   137. Pseudoinversa di Moore-Penrose: le quattro identita' di Penrose
  *   590. Il segno di una funzione su un intervallo aperto: lettere di segno
  *        noto, Sturm in una lettera, contenuto, suddivisione (presso il 125)
+ *   593. Sistemi di equazioni differenziali del primo ordine: l'insieme delle
+ *        soluzioni (593a-593d) e la sorgente riletta (presso il 252x)
  *  125. Equazioni differenziali ordinarie: l'insieme delle soluzioni
  *       (125a-125i; 125h presso il 240a e 125i presso il 252x)
  *   138. Minimi quadrati esatti: sorgente riletta, testimone completo del
@@ -88476,6 +88478,7 @@ static int ck_dq_sign(const CkDqSpan *I, CkPoly p, int depth) {
 #define CK_ODE_MAX_ORDER 6      /* l'ordine più alto di un'equazione */
 #define CK_ODE_MAX_CONSTANTS 6  /* le costanti arbitrarie di una famiglia */
 #define CK_ODE_MAX_INITIAL 6    /* le condizioni iniziali */
+#define CK_ODE_MAX_LETTERS 8    /* le lettere delle incognite e delle loro derivate, anche in un sistema (593) */
 
 /* Le affermazioni di un certificato ode, e le confutazioni (125f). */
 enum { CK_ODE_EQUAL, CK_ODE_MEMBER, CK_ODE_SUBSET, CK_ODE_NOT_EQUAL, CK_ODE_NOT_MEMBER, CK_ODE_NOT_SUBSET };
@@ -88489,7 +88492,8 @@ enum { CK_ODE_PROOF, CK_ODE_RESIDUAL, CK_ODE_INITIAL_FAILS, CK_ODE_DIMENSION,
 typedef struct {
     char x;                                    /* la variabile */
     int order;                                 /* n, l'ordine dell'equazione */
-    char unknown[CK_ODE_MAX_ORDER + 1];        /* le lettere di y, y', ..., y^(n) */
+    int letters;                               /* n + 1, le lettere in unknown */
+    char unknown[CK_ODE_MAX_LETTERS];          /* le lettere di y, y', ..., y^(n) */
     int low_infinite, high_infinite;           /* 1 per -inf e +inf */
     CkNum low, high;                           /* gli estremi finiti di I */
     const CkNode *equation;                    /* E: primo membro meno secondo */
@@ -88557,7 +88561,7 @@ static int ck_ode_inside(const CkOde *o, CkNum p) {
  * variabile, un'incognita o una costante. */
 static int ck_ode_taken(const CkOde *o, char c) {
     if (c == o->x) return 1;
-    for (int k = 0; k <= o->order; k++)
+    for (int k = 0; k < o->letters; k++)
         if (o->unknown[k] == c) return 1;
     for (int i = 0; i < o->constants; i++)
         if (o->constant[i] == c) return 1;
@@ -88570,7 +88574,7 @@ static int ck_ode_letters_allowed(const CkOde *o, const CkNode *node, int with_x
     if (!node) return 1;
     if (node->kind == CK_LETTER) {
         if (node->name == o->x) return with_x;
-        for (int k = 0; k <= o->order; k++)
+        for (int k = 0; k < o->letters; k++)
             if (o->unknown[k] == node->name) return with_unknown;
         for (int i = 0; i < o->constants; i++)
             if (o->constant[i] == node->name) return with_constants;
@@ -88582,22 +88586,8 @@ static int ck_ode_letters_allowed(const CkOde *o, const CkNode *node, int with_x
            ck_ode_letters_allowed(o, node->c, with_x, with_unknown, with_constants);
 }
 
-/* 125a. Legge il certificato dopo l'intestazione, fino a "end" compreso. */
-static void ck_ode_read(CkOde *o) {
-    memset(o, 0, sizeof *o);
-    ck_next_line();
-    if (!ck_word("variable") || !(o->x = ck_ode_letter())) { ck_reject("malformed certificate: the variable is missing"); return; }
-    ck_next_line();
-    if (!ck_word("unknown")) { ck_reject("malformed certificate: the unknown is missing"); return; }
-    for (char c; (c = ck_ode_letter()) != 0;) {
-        if (o->order > CK_ODE_MAX_ORDER) { ck_unsupported("a differential equation of too high an order for the checker"); return; }
-        if (ck_ode_taken(o, c)) { ck_reject("malformed certificate: a letter is used twice"); return; }
-        o->unknown[o->order++] = c;
-    }
-    o->order--;
-    if (o->order < 1) { ck_reject("malformed certificate: the unknown needs its letter and the letters of its derivatives"); return; }
-
-    /* L'intervallo aperto. */
+/* 125a. Legge la voce "interval": gli estremi razionali o infiniti di I. */
+static void ck_ode_read_interval(CkOde *o) {
     ck_next_line();
     if (!ck_word("interval")) { ck_reject("malformed certificate: the interval is missing"); return; }
     if (ck_word("-inf")) o->low_infinite = 1;
@@ -88605,17 +88595,23 @@ static void ck_ode_read(CkOde *o) {
     if (ck_word("+inf")) o->high_infinite = 1;
     else if (!ck_ode_rational(&o->high)) return;
     if (!o->low_infinite && !o->high_infinite && ck_num_cmp(o->low, o->high) >= 0) { ck_reject("the interval is empty"); return; }
+}
 
-    o->equation = ck_read_voice("equation");
+/* 125a. Legge le voci "initial" e la voce "constants", tutte facoltative. Il
+ * primo numero di una condizione è l'ordine della derivata, o la componente
+ * di un sistema (593): uno dei count interi da first in poi, tenuto da 0. */
+static void ck_ode_read_data(CkOde *o, int first, int count) {
     for (const char *before = ck_cursor; ck_status == CK_ACCEPTED; before = ck_cursor) {
         ck_next_line();
         if (!ck_word("initial")) { ck_cursor = before; break; }
         if (o->initials == CK_ODE_MAX_INITIAL) { ck_unsupported("too many initial conditions for the checker"); return; }
         int i = o->initials++;
-        if (!ck_read_integer(&o->initial_order[i]) || o->initial_order[i] < 0 || o->initial_order[i] >= o->order) {
-            ck_reject("an initial condition has an order that is not between 0 and the order of the equation minus 1");
+        if (!ck_read_integer(&o->initial_order[i]) || o->initial_order[i] < first || o->initial_order[i] >= first + count) {
+            ck_reject(first ? "an initial condition is on a component that does not exist"
+                            : "an initial condition has an order that is not between 0 and the order of the equation minus 1");
             return;
         }
+        o->initial_order[i] -= first;
         if (!ck_ode_rational(&o->initial_point[i])) return;
         o->initial_value[i] = ck_read();
         if (!ck_ode_inside(o, o->initial_point[i])) { ck_reject("an initial point is not inside the interval"); return; }
@@ -88632,8 +88628,58 @@ static void ck_ode_read(CkOde *o) {
     } else {
         ck_cursor = before;
     }
+}
+
+/* 125a. Legge la voce "claim". */
+static void ck_ode_read_claim(CkOde *o) {
+    static const char *const claims[] = {"equal", "member", "subset", "not-equal", "not-member", "not-subset"};
+    ck_next_line();
+    if (!ck_word("claim")) { ck_reject("malformed certificate: the claim is missing"); return; }
+    o->claim = -1;
+    for (int c = 0; c < 6 && o->claim < 0; c++)
+        if (ck_word(claims[c])) o->claim = c;
+    if (o->claim < 0) { ck_reject("malformed certificate: unknown claim"); return; }
+    if ((o->claim == CK_ODE_MEMBER || o->claim == CK_ODE_NOT_MEMBER) && o->constants) { ck_reject("a membership claim is about a family without constants"); return; }
+}
+
+/* 125a. Legge la voce "independent": il punto e tanti ordini (o componenti)
+ * quante le costanti, tra i count interi da first in poi. */
+static void ck_ode_read_independent(CkOde *o, int first, int count) {
+    if (!ck_word("independent") || !ck_ode_rational(&o->point)) { ck_reject("malformed certificate: the independence entry is missing"); return; }
+    long long r;
+    while (ck_status == CK_ACCEPTED && o->rows < CK_ODE_MAX_CONSTANTS && ck_read_integer(&r)) {
+        if (r < first || r >= first + count) { ck_reject(first ? "a component of the independence entry does not exist" : "an order of the independence entry is not below the order of the equation"); return; }
+        for (int a = 0; a < o->rows; a++)
+            if (o->row[a] == r - first) { ck_reject("an order of the independence entry is repeated"); return; }
+        o->row[o->rows++] = r - first;
+    }
+    if (o->rows != o->constants) { ck_reject("the independence entry needs one order for each constant"); return; }
+    if (!ck_ode_inside(o, o->point)) { ck_reject("the point of the independence entry is not inside the interval"); return; }
+}
+
+/* 125a. Legge il certificato dopo l'intestazione, fino a "end" compreso. */
+static void ck_ode_read(CkOde *o) {
+    memset(o, 0, sizeof *o);
+    ck_next_line();
+    if (!ck_word("variable") || !(o->x = ck_ode_letter())) { ck_reject("malformed certificate: the variable is missing"); return; }
+    ck_next_line();
+    if (!ck_word("unknown")) { ck_reject("malformed certificate: the unknown is missing"); return; }
+    for (char c; (c = ck_ode_letter()) != 0;) {
+        if (o->letters > CK_ODE_MAX_ORDER) { ck_unsupported("a differential equation of too high an order for the checker"); return; }
+        if (ck_ode_taken(o, c)) { ck_reject("malformed certificate: a letter is used twice"); return; }
+        o->unknown[o->letters++] = c;
+    }
+    o->order = o->letters - 1;
+    if (o->order < 1) { ck_reject("malformed certificate: the unknown needs its letter and the letters of its derivatives"); return; }
+
+    ck_ode_read_interval(o);
+    if (ck_status != CK_ACCEPTED) return;
+    o->equation = ck_read_voice("equation");
+    ck_ode_read_data(o, 0, o->order);
+    if (ck_status != CK_ACCEPTED) return;
     o->derivative[0] = ck_read_voice("family");
-    before = ck_cursor; ck_next_line();
+    const char *before = ck_cursor;
+    ck_next_line();
     int has_derivatives = !ck_word("claim");
     ck_cursor = before;
     for (int k = 1; has_derivatives && k <= o->order && ck_status == CK_ACCEPTED; k++) {
@@ -88645,26 +88691,12 @@ static void ck_ode_read(CkOde *o) {
     if (ck_status != CK_ACCEPTED) return;
 
     /* L'affermazione e la sua prova. */
-    static const char *const claims[] = {"equal", "member", "subset", "not-equal", "not-member", "not-subset"};
-    ck_next_line();
-    if (!ck_word("claim")) { ck_reject("malformed certificate: the claim is missing"); return; }
-    o->claim = -1;
-    for (int c = 0; c < 6 && o->claim < 0; c++)
-        if (ck_word(claims[c])) o->claim = c;
-    if (o->claim < 0) { ck_reject("malformed certificate: unknown claim"); return; }
-    if ((o->claim == CK_ODE_MEMBER || o->claim == CK_ODE_NOT_MEMBER) && o->constants) { ck_reject("a membership claim is about a family without constants"); return; }
+    ck_ode_read_claim(o);
+    if (ck_status != CK_ACCEPTED) return;
     ck_next_line();
     if (o->claim == CK_ODE_EQUAL && o->constants) {
-        if (!ck_word("independent") || !ck_ode_rational(&o->point)) { ck_reject("malformed certificate: the independence entry is missing"); return; }
-        long long r;
-        while (ck_status == CK_ACCEPTED && o->rows < CK_ODE_MAX_CONSTANTS && ck_read_integer(&r)) {
-            if (r < 0 || r >= o->order) { ck_reject("an order of the independence entry is not below the order of the equation"); return; }
-            for (int a = 0; a < o->rows; a++)
-                if (o->row[a] == r) { ck_reject("an order of the independence entry is repeated"); return; }
-            o->row[o->rows++] = r;
-        }
-        if (o->rows != o->constants) { ck_reject("the independence entry needs one order for each constant"); return; }
-        if (!ck_ode_inside(o, o->point)) { ck_reject("the point of the independence entry is not inside the interval"); return; }
+        ck_ode_read_independent(o, 0, o->order);
+        if (ck_status != CK_ACCEPTED) return;
     } else if (o->claim >= CK_ODE_NOT_EQUAL) {
         if (ck_word("dimension")) {
             if (o->claim != CK_ODE_NOT_EQUAL) { ck_reject("the dimension refutes only an equality"); return; }
@@ -88926,31 +88958,35 @@ static int ck_ode_rational_in(const CkNode *p,char v) {
            ck_ode_rational_in(p->a,v);
 }
 
-/* Calcola E con le incognite di vars (count indeterminate) libere e
- * le altre legate come sono già: controlla che E sia lineare in quelle
- * (il denominatore senza di loro, il numeratore di grado al più 1) e
- * ritorna il coefficiente dell'ultima, A_n; il polinomio nullo, con la non
- * controllabilità annotata, se E non è lineare. */
-static CkPoly ck_ode_linear(const CkOde *o, const int *vars, int count) {
-    for (int i=o->order+1-count;i<=o->order;i++) {
-        if (!ck_ode_rational_in(o->equation,o->unknown[i])) {
+/* Calcola equation con le ultime count lettere delle incognite, le
+ * indeterminate vars, libere e le altre legate come sono già. Controlla che
+ * sia affine in quelle (il denominatore senza di loro, il numeratore di
+ * grado al più 1), e se no annota la non controllabilità. */
+static CkRat ck_ode_affine(const CkOde *o, const CkNode *equation, const int *vars, int count) {
+    for (int i = o->letters - count; i < o->letters; i++)
+        if (!ck_ode_rational_in(equation, o->unknown[i])) {
             ck_unsupported("a nonlinear atom depends on a free derivative or the unknown");
-            return (CkPoly){0,NULL};
+            return ck_rat_int(0);
         }
-    }
-    CkRat e = ck_eval(o->equation);
-    if (ck_status != CK_ACCEPTED) return (CkPoly){0, NULL};
-    for (int j = 0; j < count; j++)
-        if (ck_poly_uses(e.den, vars[j])) { ck_unsupported("the equation is not linear in the derivatives that are not given"); return (CkPoly){0, NULL}; }
-    if (ck_ode_degree(e.num, vars, count) > 1) { ck_unsupported("the equation is not linear in the derivatives that are not given"); return (CkPoly){0, NULL}; }
-    return ck_ode_coefficient(e.num, vars, count, vars[count - 1]);
+    CkRat e = ck_eval(equation);
+    if (ck_status != CK_ACCEPTED) return ck_rat_int(0);
+    int affine = ck_ode_degree(e.num, vars, count) <= 1;
+    for (int j = 0; j < count; j++) affine = affine && !ck_poly_uses(e.den, vars[j]);
+    if (!affine) ck_unsupported("the equation is not linear in the derivatives that are not given");
+    return e;
 }
 
-/* 125c. Una valutazione completa del certificato; con final = 0 è di prova
- * (13f), e conta solo l'unità degli esponenziali. */
-static void ck_ode_pass(const CkOde *o, int final) {
-    int n = o->order, k = o->constants;
-    int constant_var[CK_ODE_MAX_CONSTANTS], unknown_var[CK_ODE_MAX_ORDER + 1];
+/* 125d. Il coefficiente A_n della derivata più alta di E, l'ultima delle
+ * count lettere libere vars; il polinomio nullo se E non è affine. */
+static CkPoly ck_ode_linear(const CkOde *o, const int *vars, int count) {
+    CkRat e = ck_ode_affine(o, o->equation, vars, count);
+    return ck_status == CK_ACCEPTED ? ck_ode_coefficient(e.num, vars, count, vars[count - 1]) : (CkPoly){0, NULL};
+}
+
+/* 125c. Comincia una valutazione: l'ambiente vuoto, le indeterminate della
+ * variabile (la 0), delle costanti e delle incognite, e i valori delle
+ * costanti di una confutazione legati alle loro lettere. */
+static void ck_ode_open(const CkOde *o, int constant_var[], int unknown_var[]) {
     ck_real = 1;
     ck_numeric = ck_shift = 0;
     ck_variable = 0;
@@ -88959,13 +88995,61 @@ static void ck_ode_pass(const CkOde *o, int final) {
     ck_abs_count = 0;
     ck_divisor_count = ck_condition_count = 0;
     ck_var_letter(o->x);
-    for (int i = 0; i < k; i++) constant_var[i] = ck_var_letter(o->constant[i]);
-    for (int j = 0; j <= n; j++) unknown_var[j] = ck_var_letter(o->unknown[j]);
-    if (ck_status != CK_ACCEPTED) return;
-
-    /* Le costanti di una confutazione hanno i loro valori. */
+    for (int i = 0; i < o->constants; i++) constant_var[i] = ck_var_letter(o->constant[i]);
+    for (int j = 0; j < o->letters; j++) unknown_var[j] = ck_var_letter(o->unknown[j]);
     int bound = o->refutation == CK_ODE_RESIDUAL || o->refutation == CK_ODE_INITIAL_FAILS;
-    for (int i = 0; i < k && bound; i++) ck_ode_bind(o->constant[i], ck_rat_poly(ck_poly_number(o->value[i])));
+    for (int i = 0; i < o->constants && bound && ck_status == CK_ACCEPTED; i++) ck_ode_bind(o->constant[i], ck_rat_poly(ck_poly_number(o->value[i])));
+}
+
+/* 125d. Le condizioni iniziali stanno in uno stesso punto e fissano ordini
+ * (o componenti) distinti: solo così ognuna toglie una dimensione. */
+static int ck_ode_data_distinct(const CkOde *o) {
+    for (int i = 0; i < o->initials; i++) {
+        if (!ck_num_same(o->initial_point[i], o->initial_point[0])) { ck_unsupported("the initial conditions are not all at the same point"); return 0; }
+        for (int j = 0; j < i; j++)
+            if (o->initial_order[i] == o->initial_order[j]) { ck_unsupported("two initial conditions give the same derivative"); return 0; }
+    }
+    return 1;
+}
+
+/* 125d. Una funzione della famiglia, scritta in tree e di valore value, è
+ * affine nelle costanti: G = G_0 + sum c_i F_i. Il grado del numeratore non
+ * vede una costante dentro un atomo: in (c - e^{c}) e^{x} c ha grado uno, ma
+ * c - e^{c} non passa mai -1, e la famiglia non è tutto lo spazio. Le costanti
+ * entrano quindi solo con le quattro operazioni. */
+static int ck_ode_affine_family(const CkOde *o, const CkNode *tree, CkRat value, const int constant_var[]) {
+    int affine = ck_ode_degree(value.num, constant_var, o->constants) <= 1;
+    for (int i = 0; i < o->constants; i++)
+        affine = affine && ck_ode_rational_in(tree, o->constant[i]) && !ck_poly_uses(value.den, constant_var[i]);
+    if (!affine) ck_unsupported("the family is not affine in its constants");
+    return affine;
+}
+
+/* 125d. L'indipendenza nel punto P: la matrice dei coefficienti delle
+ * costanti nelle funzioni row (una per costante) calcolate in P è invertibile. */
+static void ck_ode_independent(const CkOde *o, const CkNode *const row[], const int constant_var[], int final) {
+    int k = o->constants;
+    CkRat m[CK_ODE_MAX_CONSTANTS][CK_ODE_MAX_CONSTANTS];
+    for (int a = 0; a < k; a++) {
+        CkRat at = ck_rat_plain(ck_ode_at(o, row[a], o->point));
+        if (ck_status != CK_ACCEPTED) return;
+        for (int i = 0; i < k; i++)
+            if (ck_poly_uses(at.den, constant_var[i])) { ck_unsupported("a derivative of the family at the point is not affine in the constants"); return; }
+        if (ck_ode_degree(at.num, constant_var, k) > 1) { ck_unsupported("a derivative of the family at the point is not affine in the constants"); return; }
+        for (int i = 0; i < k; i++) m[a][i] = (CkRat){ck_ode_coefficient(at.num, constant_var, k, constant_var[i]), at.den};
+    }
+    CkRat determinant = ck_ode_determinant(m, k, 0);
+    if (final && ck_status == CK_ACCEPTED) ck_ode_nonzero(determinant, "cannot establish that the matrix of the derivatives at the point is invertible");
+}
+
+/* 125c. Una valutazione completa del certificato; con final = 0 è di prova
+ * (13f), e conta solo l'unità degli esponenziali. */
+static void ck_ode_pass(const CkOde *o, int final) {
+    int n = o->order, k = o->constants;
+    int constant_var[CK_ODE_MAX_CONSTANTS], unknown_var[CK_ODE_MAX_LETTERS];
+    int bound = o->refutation == CK_ODE_RESIDUAL || o->refutation == CK_ODE_INITIAL_FAILS;
+    ck_ode_open(o, constant_var, unknown_var);
+    if (ck_status != CK_ACCEPTED) return;
 
     /* 125c. G e le sue derivate, calcolate qui e scritte dal motore. */
     ck_recording = 1;
@@ -89015,22 +89099,12 @@ static void ck_ode_pass(const CkOde *o, int final) {
         for (int i = 0; i < o->initials; i++) ck_calculus_zero(initial[i], "the family does not satisfy an initial condition");
     }
     if (o->claim != CK_ODE_EQUAL && o->refutation != CK_ODE_DIMENSION) return;
+    if (!ck_ode_data_distinct(o)) return;
 
     /* 125e. Il campo è regolare attorno al grafico del vettore di
      * stato. L'affinità nella derivata libera va dimostrata anche
      * quando il residuo si annulla sulla singola soluzione proposta. */
     if (o->claim == CK_ODE_EQUAL && k == 0 && n>0 && o->initials==n) {
-        for (int i=0;i<n;i++) {
-            if (o->initial_order[i]<0 || o->initial_order[i]>=n ||
-                !ck_num_same(o->initial_point[i],o->initial_point[0])) {
-                ck_unsupported("the initial conditions must specify the state at a common point");
-                return;
-            }
-            for (int j=0;j<i;j++) if (o->initial_order[i]==o->initial_order[j]) {
-                ck_unsupported("two initial conditions give the same derivative");
-                return;
-            }
-        }
         ck_recording = 1;
         ck_divisor_count = ck_condition_count = 0;
         saved = ck_env_count;
@@ -89056,24 +89130,8 @@ static void ck_ode_pass(const CkOde *o, int final) {
         ck_ode_condition_on(o, lead, 0);
     }
     ck_recording = 0;
-    for (int i = 1; i < o->initials; i++)
-        if (!ck_num_same(o->initial_point[i], o->initial_point[0])) { ck_unsupported("the initial conditions are not all at the same point"); return; }
-    for (int i = 0; i < o->initials; i++)
-        for (int j = 0; j < i; j++)
-            if (o->initial_order[i] == o->initial_order[j]) { ck_unsupported("two initial conditions give the same derivative"); return; }
     int dimension = n - o->initials;
-
-    /* G affine nelle costanti: G = G_0 + sum c_i F_i. Il grado del numeratore
-     * non vede una costante dentro un atomo: in (c - e^{c}) e^{x} c ha grado
-     * uno, ma c - e^{c} non passa mai -1, e la famiglia non è tutto lo spazio.
-     * Le costanti entrano quindi solo con le quattro operazioni. */
-    CkRat family = g[0];
-    for (int i = 0; i < k; i++)
-        if (!ck_ode_rational_in(o->derivative[0], o->constant[i]) || ck_poly_uses(family.den, constant_var[i])) {
-            ck_unsupported("the family is not affine in its constants");
-            return;
-        }
-    if (ck_ode_degree(family.num, constant_var, k) > 1) { ck_unsupported("the family is not affine in its constants"); return; }
+    if (!ck_ode_affine_family(o, o->derivative[0], g[0], constant_var)) return;
     if (o->refutation == CK_ODE_DIMENSION) {
         if (final && k >= dimension) ck_reject("the family has as many constants as the dimension of the set of solutions");
         return;
@@ -89081,18 +89139,9 @@ static void ck_ode_pass(const CkOde *o, int final) {
     if (k != dimension) { ck_unsupported("the number of constants is not the dimension of the set of solutions"); return; }
     if (k == 0) return;
 
-    /* L'indipendenza nel punto P (125d). */
-    CkRat m[CK_ODE_MAX_CONSTANTS][CK_ODE_MAX_CONSTANTS];
-    for (int a = 0; a < k && ck_status == CK_ACCEPTED; a++) {
-        CkRat at = ck_rat_plain(ck_ode_at(o, o->derivative[o->row[a]], o->point));
-        if (ck_status != CK_ACCEPTED) return;
-        for (int i = 0; i < k; i++)
-            if (ck_poly_uses(at.den, constant_var[i])) { ck_unsupported("a derivative of the family at the point is not affine in the constants"); return; }
-        if (ck_ode_degree(at.num, constant_var, k) > 1) { ck_unsupported("a derivative of the family at the point is not affine in the constants"); return; }
-        for (int i = 0; i < k; i++) m[a][i] = (CkRat){ck_ode_coefficient(at.num, constant_var, k, constant_var[i]), at.den};
-    }
-    CkRat determinant = ck_ode_determinant(m, k, 0);
-    if (final && ck_status == CK_ACCEPTED) ck_ode_nonzero(determinant, "cannot establish that the matrix of the derivatives at the point is invertible");
+    const CkNode *row[CK_ODE_MAX_CONSTANTS];
+    for (int a = 0; a < k; a++) row[a] = o->derivative[o->row[a]];
+    ck_ode_independent(o, row, constant_var, final);
 }
 
 /* 125f. Calcola la frazione razionale dell'albero scritto, legando solo
@@ -118988,11 +119037,13 @@ static int ck_sc_same_source(const CkNode *a,const CkNode *b,CkLaWork *work) {
  * alle lettere locali del certificato. unknown vale zero fuori dall'equazione;
  * variable vale zero nei numeri chiusi. names contiene i nomi delle costanti
  * della famiglia (una lettera e al più quattro cifre di pedice), in ordine;
- * count è il numero di nomi validi, highest il massimo ordine incontrato. */
+ * count è il numero di nomi validi, highest il massimo ordine incontrato.
+ * Per un sistema (593) unknown resta zero e i nomi delle incognite stanno in
+ * unknown_name (unknowns): la i-esima ha le lettere locali i e unknowns + i. */
 typedef struct {
     const CkOde *ode;
-    int unknown, variable, highest, count;
-    char names[CK_ODE_MAX_CONSTANTS][8];
+    int unknown, variable, highest, count, unknowns;
+    char names[CK_ODE_MAX_CONSTANTS][8], unknown_name[CK_ODE_MAX_LETTERS / 2][8];
 } CkObScope;
 
 /* Consuma la parentesi scritta, eventualmente dimensionata. Le parentesi
@@ -119061,6 +119112,18 @@ static int ck_ob_marks(CkLaSource *s) {
     return order;
 }
 
+/* La lettera locale numero letter di un'incognita, dopo il suo argomento
+ * facoltativo: y^(k)(x) e y^(k) denotano lo stesso valore. */
+static const CkNode *ck_ob_unknown(CkLaSource *s, const CkObScope *scope, int letter) {
+    CkLaSource probe = *s;
+    if (ck_ob_delimiter(&probe, "(", 1)) {
+        ck_la_space(&probe);
+        if (*probe.at++ != scope->variable || !ck_ob_delimiter(&probe, ")", 0)) return NULL;
+        *s = probe;
+    }
+    return ck_tp_variable(scope->ode->unknown[letter]);
+}
+
 /* Il lettore degli atomi legati: solo la variabile dichiarata, le derivate
  * dell'incognita o le costanti dichiarate possono diventare lettere locali.
  * Una lettera estranea non è mai interpretata come un alias del figlio. */
@@ -119072,21 +119135,13 @@ static const CkNode *ck_ob_atom(CkLaSource *s, void *context) {
         int order = ck_ob_marks(s);
         if (order < 0 || order > scope->ode->order) return NULL;
         if (order > scope->highest) scope->highest = order;
-        /* y^(k)(x) e y^(k) denotano lo stesso valore. */
-        CkLaSource probe = *s;
-        if (ck_ob_delimiter(&probe, "(", 1)) {
-            ck_la_space(&probe);
-            if (*probe.at == scope->variable) {
-                probe.at++;
-                if (ck_ob_delimiter(&probe, ")", 0)) {
-                    *s = probe;
-                    return ck_tp_variable(scope->ode->unknown[order]);
-                }
-            }
-            return NULL;
-        }
-        return ck_tp_variable(scope->ode->unknown[order]);
+        return ck_ob_unknown(s, scope, order);
     }
+    for (int i = 0; i < scope->unknowns; i++)
+        if (!strcmp(name, scope->unknown_name[i])) {
+            int order = ck_ob_marks(s);
+            return order < 0 || order > 1 ? NULL : ck_ob_unknown(s, scope, order * scope->unknowns + i);
+        }
     if (!name[1] && name[0] == scope->variable) return ck_tp_variable(scope->ode->x);
     for (int i = 0; i < scope->count; i++)
         if (!strcmp(name, scope->names[i])) return ck_tp_variable(scope->ode->constant[i]);
@@ -119220,36 +119275,48 @@ static const char *ck_ob_top(const char *text, const char *token, CkLaWork *work
     return NULL;
 }
 
-/* Legge F con i nomi originali delle costanti, che seguono il corpo.
- * La rilettura del corpo usa solo questi nomi e la sua variabile legata. */
-static int ck_ob_family(const char *text, int braces, CkLaWork *work, const CkOde *o) {
-    CkLaSource s = {.at = text, .work = work};
-    CkObScope scope = {.ode = o};
-    if (!ck_ob_delimiter(&s, braces ? "\\{" : "(", 1) || !ck_lp_bound_letter(&s, &scope.variable) ||
-        !ck_la_take(&s, "\\mapsto")) return 0;
-    const char *bar = braces ? ck_ob_top(s.at, "\\mid", work) : NULL;
-    if (bar) {
-        CkLaSource names = s; names.at = bar;
+/* Legge l'inizio di F, "{x \mapsto" o "(x \mapsto", e i nomi originali delle
+ * costanti, che seguono il corpo; lascia s all'inizio del corpo. *bar è la
+ * barra prima dei nomi, NULL se non ci sono. La rilettura del corpo usa solo
+ * questi nomi e la variabile legata, messi in scope. */
+static int ck_ob_family_open(CkLaSource *s, int braces, CkObScope *scope, const char **bar) {
+    const CkOde *o = scope->ode;
+    if (!ck_ob_delimiter(s, braces ? "\\{" : "(", 1) || !ck_lp_bound_letter(s, &scope->variable) ||
+        !ck_la_take(s, "\\mapsto")) return 0;
+    *bar = braces ? ck_ob_top(s->at, "\\mid", s->work) : NULL;
+    if (*bar) {
+        CkLaSource names = *s; names.at = *bar;
         if (!ck_la_take(&names, "\\mid")) return 0;
         do {
-            if (scope.count >= o->constants || !ck_ob_name(&names, scope.names[scope.count])) return 0;
-            const char *name = scope.names[scope.count];
-            if (!name[1] && name[0] == scope.variable) return 0;
-            for (int j = 0; j < scope.count; j++) if (!strcmp(name, scope.names[j])) return 0;
-            scope.count++;
+            if (scope->count >= o->constants || !ck_ob_name(&names, scope->names[scope->count])) return 0;
+            const char *name = scope->names[scope->count];
+            if (!name[1] && name[0] == scope->variable) return 0;
+            for (int j = 0; j < scope->count; j++) if (!strcmp(name, scope->names[j])) return 0;
+            scope->count++;
         } while (ck_la_take(&names, ","));
         if (!ck_la_take(&names, "\\in") || !ck_la_take(&names, "\\mathbb{R}") || !ck_ob_delimiter(&names, "\\}", 0)) return 0;
         ck_la_space(&names);
         if (*names.at) return 0;
     }
-    if (scope.count != o->constants) return 0;
-    const CkNode *body = ck_ob_expression(&s, &scope);
-    if (!ck_ob_same(work, body, o->derivative[0])) return 0;
-    ck_la_space(&s);
-    if (bar) return s.at == bar && ck_status == CK_ACCEPTED;
-    if (!ck_ob_delimiter(&s, braces ? "\\}" : ")", 0)) return 0;
-    ck_la_space(&s);
-    return !*s.at && ck_status == CK_ACCEPTED;
+    return scope->count == o->constants;
+}
+
+/* Legge ciò che segue il corpo di F: i nomi già letti, o la chiusura. */
+static int ck_ob_family_close(CkLaSource *s, int braces, const char *bar) {
+    ck_la_space(s);
+    if (bar) return s->at == bar && ck_status == CK_ACCEPTED;
+    if (!ck_ob_delimiter(s, braces ? "\\}" : ")", 0)) return 0;
+    ck_la_space(s);
+    return !*s->at && ck_status == CK_ACCEPTED;
+}
+
+/* Legge F e ne confronta il corpo con la famiglia del figlio. */
+static int ck_ob_family(const char *text, int braces, CkLaWork *work, const CkOde *o) {
+    CkLaSource s = {.at = text, .work = work};
+    CkObScope scope = {.ode = o};
+    const char *bar;
+    return ck_ob_family_open(&s, braces, &scope, &bar) && ck_ob_same(work, ck_ob_expression(&s, &scope), o->derivative[0]) &&
+           ck_ob_family_close(&s, braces, bar);
 }
 
 /* Una copia terminata da zero di un operando della relazione esterna. */
@@ -119265,12 +119332,16 @@ static char *ck_ob_copy(CkLaWork *work, const char *text, size_t n) {
 static int ck_ob_is_set(const char *text, CkLaWork *work) {
     CkLaSource s = {.at = text, .work = work};
     int name;
-    return ck_ob_delimiter(&s, "\\{", 1) && ck_lp_bound_letter(&s, &name) && ck_la_take(&s, "\\in");
+    if (!ck_ob_delimiter(&s, "\\{", 1)) return 0;
+    CkLaSource tuple = s;
+    return ck_ob_delimiter(&tuple, "(", 1) || (ck_lp_bound_letter(&s, &name) && ck_la_take(&s, "\\in"));
 }
 
-/* Ricollega il teorema del figlio alla proposizione o alla coppia
- * richiesta-risposta. Il segno del verdetto non viene dalla sorgente. */
-static int ck_ob_bind(const char *source, const char *answer, CkLaWork *work, const CkOde *o) {
+/* Divide la proposizione, o la coppia richiesta-risposta, nel testo di S e in
+ * quello di F, due copie che il chiamante libera. La relazione scritta deve
+ * essere quella di claim, l'affermazione del figlio: il segno del verdetto
+ * non viene dalla sorgente. */
+static int ck_ob_split(const char *source, const char *answer, CkLaWork *work, int claim, char **set, char **family) {
     static const char *const tokens[] = {"=", "\\in", "\\subseteq"};
     const char *relation = NULL;
     int kind = -1;
@@ -119278,31 +119349,344 @@ static int ck_ob_bind(const char *source, const char *answer, CkLaWork *work, co
         relation = ck_ob_top(source, tokens[j], work);
         if (relation) kind = j;
     }
-    if (!relation) return *answer && o->claim == CK_ODE_EQUAL &&
-        ck_ob_set(source, work, o) && ck_ob_family(answer, 1, work, o);
-    if (*answer || kind != o->claim % 3) return 0;
-    char *left = ck_ob_copy(work, source, (size_t)(relation - source));
-    if (!left) return 0;
-    const char *right = relation + strlen(tokens[kind]);
-    int set_left = kind == CK_ODE_EQUAL && ck_ob_is_set(left, work);
-    int ok = ck_ob_set(set_left ? left : right, work, o) &&
-             ck_ob_family(set_left ? right : left, kind != CK_ODE_MEMBER, work, o);
-    free(left);
-    return ok;
+    if (!relation) {
+        *set = ck_ob_copy(work, source, strlen(source));
+        *family = ck_ob_copy(work, answer, strlen(answer));
+        return *answer && claim == CK_ODE_EQUAL && *set && *family;
+    }
+    if (*answer || kind != claim % 3) return 0;
+    const char *after = relation + strlen(tokens[kind]);
+    char *left = ck_ob_copy(work, source, (size_t)(relation - source)), *right = ck_ob_copy(work, after, strlen(after));
+    int set_left = kind == CK_ODE_EQUAL && left && ck_ob_is_set(left, work);
+    *set = set_left ? left : right;
+    *family = set_left ? right : left;
+    return left && right;
 }
 
-/* 125h. Involucro versione 1: sorgente, risposta (vuota per una tesi), un
- * solo figlio ode e fine. Prima si confronta il teorema riletto, poi si
+/* =============================================================================
+ * 593. I SISTEMI DI EQUAZIONI DIFFERENZIALI DEL PRIMO ORDINE
+ * ============================================================================
+ *
+ * Un certificato ode-system-source lega alla sorgente LaTeX, come 125h, il
+ * suo figlio ode-system, che ha una voce per riga:
+ *
+ *     certificate ode-system
+ *     variable t
+ *     unknowns A B F G          y_1 y_1' y_2 y_2' ...: due lettere ciascuna
+ *     interval 0 +inf
+ *     equation (- B (+ A F))    E_e: primo membro meno secondo, n righe
+ *     initial 1 0 3             y_1(0) = 3: componente, punto, valore
+ *     constants c d
+ *     family G_i                n righe
+ *     slope G_i'                n righe
+ *     claim equal
+ *     independent 0 1 2         il punto P e gli indici i_1, ..., i_k
+ *     end
+ *
+ * IL TEOREMA. Sia I l'intervallo aperto e S l'insieme delle funzioni
+ * y: I -> R^n di classe C^1 che soddisfano in ogni punto le n equazioni
+ * E_e(t, y, y') = 0 e le m condizioni iniziali; sia F = { t -> G(t, c) : c
+ * in R^k }. Un certificato accettato dimostra l'affermazione scritta: S = F
+ * (equal), G in S (member), F contenuto in S (subset), o la sua negazione.
+ *
+ *   - F contenuto in S: le espressioni sono regolari su I (125b), G_i' è la
+ *     derivata di G_i, e sostituendo G e G' ogni E_e è identicamente zero
+ *     nelle lettere t e c; le condizioni iniziali valgono per ogni c.
+ *   - S = F, sistema lineare. Ogni E_e è affine nelle 2n lettere y_i, y_i',
+ *     con coefficienti continui su I, e il determinante della matrice M(t)
+ *     dei coefficienti delle y_i' non si annulla in I. Allora S è l'insieme
+ *     delle soluzioni di y' = A(t) y + g(t), A e g continue, con i dati. Per il
+ *     teorema di esistenza e unicità y -> y(p) è una biiezione affine tra le
+ *     soluzioni e R^n per ogni p in I: m condizioni su componenti distinte in
+ *     uno stesso punto lasciano uno spazio affine di dimensione n - m. F,
+ *     affine nelle k = n - m costanti, ha quella dimensione se le funzioni
+ *     vettoriali che le moltiplicano sono indipendenti, e lo sono se in un
+ *     punto P una matrice k x k di loro componenti è invertibile: una
+ *     combinazione nulla su I lo sarebbe in P.
+ *   - S = F, k = 0 e m = n: basta che le E_e siano affini nelle sole y_i', con
+ *     il determinante non nullo lungo il grafico di G, e regolari lungo di
+ *     esso. Vicino al grafico il sistema equivale allora a y' = f(t, y) con f
+ *     di classe C^1, e due soluzioni che coincidono in un punto coincidono
+ *     in un intorno (Picard-Lindelöf): l'insieme dei punti in cui un'altra
+ *     soluzione coincide con G è aperto, chiuso e non vuoto, cioè I.
+ *   - Le negazioni: con i valori delle costanti scritti, un'equazione
+ *     (residual, con il suo numero) non vale in un punto di I, o una
+ *     condizione iniziale (initial-fails) non vale; oppure (dimension) il
+ *     sistema è lineare come sopra, F è affine in k costanti e k < n - m.
+ */
+
+#define CK_DQ_MAX_UNKNOWNS 4  /* le funzioni incognite di un sistema */
+
+/* Un certificato ode-system, come è stato letto. In o stanno le voci che
+ * ha anche una sola equazione: le sue lettere incognite sono y_1, ..., y_n,
+ * y_1', ..., y_n', initial_order[i] e row[a] sono indici di componente da 0,
+ * e gli alberi equation e derivative non si usano. */
+typedef struct {
+    CkOde o;
+    int size;                                       /* n */
+    const CkNode *equation[CK_DQ_MAX_UNKNOWNS];     /* E_e */
+    const CkNode *family[CK_DQ_MAX_UNKNOWNS];       /* G_i */
+    const CkNode *slope[CK_DQ_MAX_UNKNOWNS];        /* G_i' */
+    long long wrong;                                /* residual: l'equazione, da 1 */
+} CkDqSystem;
+
+/* 593a. Legge il certificato dopo l'intestazione, fino a "end" compreso. */
+static void ck_dq_system_read(CkDqSystem *s) {
+    CkOde *o = &s->o;
+    memset(s, 0, sizeof *s);
+    ck_next_line();
+    if (!ck_word("variable") || !(o->x = ck_ode_letter())) { ck_reject("malformed certificate: the variable is missing"); return; }
+    ck_next_line();
+    if (!ck_word("unknowns")) { ck_reject("malformed certificate: the unknowns are missing"); return; }
+    char pair[2 * CK_DQ_MAX_UNKNOWNS];
+    for (char c; (c = ck_ode_letter()) != 0; pair[o->letters++] = c) {
+        if (o->letters == 2 * CK_DQ_MAX_UNKNOWNS) { ck_unsupported("a system of too many equations for the checker"); return; }
+        if (ck_ode_taken(o, c)) { ck_reject("malformed certificate: a letter is used twice"); return; }
+        o->unknown[o->letters] = c;
+    }
+    s->size = o->letters / 2;
+    if (o->letters % 2 || s->size < 2) { ck_reject("malformed certificate: every unknown needs its letter and the letter of its derivative"); return; }
+    for (int i = 0; i < s->size; i++) o->unknown[i] = pair[2 * i], o->unknown[s->size + i] = pair[2 * i + 1];
+
+    ck_ode_read_interval(o);
+    for (int e = 0; e < s->size && ck_status == CK_ACCEPTED; e++) s->equation[e] = ck_read_voice("equation");
+    ck_ode_read_data(o, 1, s->size);
+    for (int i = 0; i < s->size && ck_status == CK_ACCEPTED; i++) s->family[i] = ck_read_voice("family");
+    for (int i = 0; i < s->size && ck_status == CK_ACCEPTED; i++) s->slope[i] = ck_read_voice("slope");
+    ck_ode_read_claim(o);
+    if (ck_status != CK_ACCEPTED) return;
+    ck_next_line();
+    if (o->claim == CK_ODE_EQUAL && o->constants) {
+        ck_ode_read_independent(o, 1, s->size);
+    } else if (o->claim >= CK_ODE_NOT_EQUAL) {
+        if (ck_word("dimension")) {
+            if (o->claim != CK_ODE_NOT_EQUAL) { ck_reject("the dimension refutes only an equality"); return; }
+            o->refutation = CK_ODE_DIMENSION;
+        } else if (ck_word("residual")) {
+            o->refutation = CK_ODE_RESIDUAL;
+            if (!ck_read_integer(&s->wrong) || s->wrong < 1 || s->wrong > s->size) { ck_reject("the failing equation does not exist"); return; }
+            if (!ck_ode_rational(&o->point)) return;
+            if (!ck_ode_inside(o, o->point)) { ck_reject("the point of the residual is not inside the interval"); return; }
+        } else if (ck_word("initial-fails")) {
+            o->refutation = CK_ODE_INITIAL_FAILS;
+            if (!ck_read_integer(&o->failing) || o->failing < 1 || o->failing > o->initials) { ck_reject("the failing initial condition does not exist"); return; }
+        } else {
+            ck_reject("malformed certificate: the refutation is missing");
+            return;
+        }
+        for (int i = 0; i < o->constants && o->refutation != CK_ODE_DIMENSION && ck_status == CK_ACCEPTED; i++)
+            if (!ck_ode_rational(&o->value[i])) return;
+    }
+    if (ck_status != CK_ACCEPTED) return;
+    ck_next_line();
+    if (!ck_word("end")) { ck_reject("malformed certificate: unknown entry or \"end\" missing"); return; }
+
+    /* Chi nomina che cosa. */
+    for (int i = 0; i < s->size; i++) {
+        if (!ck_ode_letters_allowed(o, s->equation[i], 1, 1, 0)) { ck_reject("an equation names a letter that is not the variable or an unknown"); return; }
+        if (!ck_ode_letters_allowed(o, s->family[i], 1, 0, 1) || !ck_ode_letters_allowed(o, s->slope[i], 1, 0, 1)) {
+            ck_reject("the family names a letter that is not the variable or a constant");
+            return;
+        }
+        if (ck_has_abs(s->equation[i]) || ck_has_abs(s->family[i]) || ck_has_abs(s->slope[i])) { ck_unsupported("an absolute value in a system"); return; }
+    }
+    for (int i = 0; i < o->initials; i++)
+        if (!ck_ode_letters_allowed(o, o->initial_value[i], 0, 0, 0)) { ck_reject("an initial value names a letter"); return; }
+}
+
+/* 593c. Il sistema è affine nelle ultime count lettere di vars (le y_i' da
+ * sole, o tutte), con coefficienti regolari su I, e il determinante dei
+ * coefficienti delle y_i' non si annulla in I. */
+static void ck_dq_system_regular(const CkDqSystem *s, const int vars[], int count, int final) {
+    const CkOde *o = &s->o;
+    CkRat m[CK_ODE_MAX_CONSTANTS][CK_ODE_MAX_CONSTANTS];
+    int n = s->size;
+    ck_recording = 1;
+    ck_divisor_count = ck_condition_count = 0;
+    for (int e = 0; e < n && ck_status == CK_ACCEPTED; e++) {
+        CkRat value = ck_ode_affine(o, s->equation[e], vars, count);
+        for (int i = 0; i < n && ck_status == CK_ACCEPTED; i++)
+            m[e][i] = (CkRat){ck_ode_coefficient(value.num, vars, count, vars[count - n + i]), value.den};
+    }
+    if (ck_status != CK_ACCEPTED) return;
+    if (final) ck_ode_conditions_on(o);
+    ck_recording = 0;
+    CkRat determinant = ck_ode_determinant(m, n, 0);
+    if (final) ck_ode_condition_on(o, determinant.num, 0);
+}
+
+/* 593b. Una valutazione completa del certificato; con final = 0 è di prova,
+ * e conta solo l'unità degli esponenziali (13f). */
+static void ck_dq_system_pass(const CkDqSystem *s, int final) {
+    const CkOde *o = &s->o;
+    int n = s->size, k = o->constants;
+    int constant_var[CK_ODE_MAX_CONSTANTS], unknown_var[CK_ODE_MAX_LETTERS];
+    ck_ode_open(o, constant_var, unknown_var);
+    if (ck_status != CK_ACCEPTED) return;
+
+    /* G e G', calcolata qui e scritta dal motore, poi i residui. */
+    ck_recording = 1;
+    CkRat g[CK_DQ_MAX_UNKNOWNS], slope[CK_DQ_MAX_UNKNOWNS], residual[CK_DQ_MAX_UNKNOWNS], initial[CK_ODE_MAX_INITIAL];
+    for (int i = 0; i < n && ck_status == CK_ACCEPTED; i++) {
+        g[i] = ck_eval(s->family[i]);
+        slope[i] = ck_derivative_times(g[i], 1);
+        CkRat written = ck_eval(s->slope[i]);
+        if (final) ck_calculus_zero(ck_rat_add(slope[i], written, 1), "a derivative of the family written in the certificate is not the one computed by the checker");
+    }
+    int saved = ck_env_count;
+    for (int i = 0; i < n && ck_status == CK_ACCEPTED; i++) ck_ode_bind(o->unknown[i], g[i]), ck_ode_bind(o->unknown[n + i], slope[i]);
+    for (int e = 0; e < n && ck_status == CK_ACCEPTED; e++) residual[e] = ck_eval(s->equation[e]);
+    ck_env_count = saved;
+    if (ck_status != CK_ACCEPTED) return;
+    if (final) ck_ode_conditions_on(o);
+    ck_recording = 0;
+    for (int i = 0; i < o->initials && ck_status == CK_ACCEPTED; i++)
+        initial[i] = ck_rat_add(ck_ode_at(o, s->family[o->initial_order[i]], o->initial_point[i]), ck_eval(o->initial_value[i]), 1);
+    if (ck_status != CK_ACCEPTED) return;
+
+    /* Le confutazioni con i valori delle costanti, che ck_ode_open() ha
+     * legato alle loro lettere. */
+    if (o->refutation == CK_ODE_INITIAL_FAILS) {
+        if (final) ck_ode_nonzero(initial[o->failing - 1], "cannot establish that the initial condition fails");
+        return;
+    }
+    if (o->refutation == CK_ODE_RESIDUAL) {
+        CkRat at[2 * CK_DQ_MAX_UNKNOWNS];
+        for (int i = 0; i < n; i++) at[i] = ck_ode_at(o, s->family[i], o->point), at[n + i] = ck_ode_at(o, s->slope[i], o->point);
+        for (int i = 0; i < 2 * n && ck_status == CK_ACCEPTED; i++) ck_ode_bind(o->unknown[i], at[i]);
+        CkRat value = ck_ode_at(o, s->equation[s->wrong - 1], o->point);
+        ck_env_count = saved;
+        if (final) ck_ode_nonzero(value, "cannot establish that the residual of the equation at the point is not zero");
+        return;
+    }
+    if (o->claim <= CK_ODE_SUBSET && final) {
+        for (int e = 0; e < n; e++) ck_calculus_zero(residual[e], "the family does not satisfy an equation of the system");
+        for (int i = 0; i < o->initials; i++) ck_calculus_zero(initial[i], "the family does not satisfy an initial condition");
+    }
+    if (o->claim != CK_ODE_EQUAL && o->refutation != CK_ODE_DIMENSION) return;
+
+    /* 593c. Le condizioni iniziali fissano componenti distinte in un punto. */
+    if (!ck_ode_data_distinct(o)) return;
+    if (o->claim == CK_ODE_EQUAL && k == 0 && o->initials == n) {
+        for (int i = 0; i < n; i++) ck_ode_bind(o->unknown[i], g[i]);
+        ck_dq_system_regular(s, unknown_var + n, n, final);
+        ck_env_count = saved;
+        return;
+    }
+    ck_dq_system_regular(s, unknown_var, 2 * n, final);
+    if (ck_status != CK_ACCEPTED) return;
+
+    /* 593d. La dimensione n - m e l'indipendenza nel punto P. */
+    for (int i = 0; i < n; i++)
+        if (!ck_ode_affine_family(o, s->family[i], g[i], constant_var)) return;
+    if (o->refutation == CK_ODE_DIMENSION) {
+        if (final && k >= n - o->initials) ck_reject("the family has as many constants as the dimension of the set of solutions");
+        return;
+    }
+    if (k != n - o->initials) { ck_unsupported("the number of constants is not the dimension of the set of solutions"); return; }
+    const CkNode *row[CK_ODE_MAX_CONSTANTS];
+    for (int a = 0; a < k; a++) row[a] = s->family[o->row[a]];
+    ck_ode_independent(o, row, constant_var, final);
+}
+
+/* 593. Controlla il certificato ode-system che comincia in *text. */
+static CkAnswer ck_dq_system(const char **text, const char **why, long long steps) {
+    CkDqSystem s;
+    ck_begin(*text, steps);
+    if (!ck_word("certificate") || !ck_word("ode-system")) ck_reject("missing ode-system header");
+    if (ck_status == CK_ACCEPTED) ck_dq_system_read(&s);
+    const char *after = ck_cursor;
+    size_t mark = ck_used;
+    ck_unit = 1;
+    ck_root_unit_count = 0;
+    for (int pass = 0; pass < 3 && ck_status == CK_ACCEPTED; pass++) {
+        ck_trial = pass < 2;
+        ck_learning = pass == 0;
+        if (pass < 2) {
+            ck_used = mark;
+            ck_var_count = 0;
+            ck_sign_var = -1;
+        }
+        ck_dx = s.o.x;
+        ck_dq_system_pass(&s, pass == 2);
+    }
+    ck_real = ck_hinting = ck_recording = 0;
+    ck_env_count = 0;
+    CkAnswer answer = ck_status;
+    *why = ck_reason;
+    ck_finish();
+    *text = answer == CK_ACCEPTED ? after : (ck_cursor > *text ? ck_cursor : *text);
+    return answer;
+}
+
+/* 593e. IL LEGAME CON LA SORGENTE
+ *
+ * Legge l'insieme S di un sistema, con le n equazioni e le condizioni
+ * iniziali nell'ordine del certificato (125h). */
+static int ck_dq_system_set(const char *text, CkLaWork *work, const CkDqSystem *s) {
+    CkLaSource in = {.at = text, .work = work};
+    const CkOde *o = &s->o;
+    CkObScope scope = {.ode = o};
+    long long power;
+    if (!ck_ob_delimiter(&in, "\\{", 1) || !ck_ob_delimiter(&in, "(", 1)) return 0;
+    do {
+        if (scope.unknowns == s->size || !ck_ob_name(&in, scope.unknown_name[scope.unknowns])) return 0;
+        for (int j = 0; j < scope.unknowns; j++)
+            if (!strcmp(scope.unknown_name[j], scope.unknown_name[scope.unknowns])) return 0;
+        scope.unknowns++;
+    } while (ck_la_take(&in, ","));
+    if (scope.unknowns != s->size || !ck_ob_delimiter(&in, ")", 0) || !ck_la_take(&in, "\\in") || !ck_la_take(&in, "C^{1}") ||
+        !ck_ob_delimiter(&in, "(", 1) || !ck_ob_interval(&in, o) || !ck_ob_delimiter(&in, ")", 0) || !ck_la_take(&in, "^{") ||
+        !ck_la_bound_integer(&in, &power, 0, 0) || power != s->size || !ck_la_take(&in, "}") ||
+        !ck_la_take(&in, "\\mid") || !ck_la_take(&in, "\\forall") || !ck_lp_bound_letter(&in, &scope.variable) || scope.variable != o->x ||
+        !ck_la_take(&in, "\\in") || !ck_ob_interval(&in, o) || !ck_ob_delimiter(&in, "(", 1)) return 0;
+    for (int i = 0; i < s->size; i++)
+        if (!scope.unknown_name[i][1] && scope.unknown_name[i][0] == scope.variable) return 0;
+    for (int e = 0; e < s->size; e++) {
+        const CkNode *lhs = e && !ck_la_take(&in, "\\land") ? NULL : ck_ob_expression(&in, &scope);
+        const CkNode *rhs = lhs && ck_la_take(&in, "=") ? ck_ob_expression(&in, &scope) : NULL;
+        if (!rhs || s->equation[e]->kind != CK_SUB || !ck_ob_same(work, lhs, s->equation[e]->a) || !ck_ob_same(work, rhs, s->equation[e]->b)) return 0;
+    }
+    if (!ck_ob_delimiter(&in, ")", 0)) return 0;
+    int count = 0;
+    while (ck_la_take(&in, "\\land")) {
+        char name[8];
+        CkNum point;
+        if (count == o->initials || !ck_ob_name(&in, name) || strcmp(name, scope.unknown_name[o->initial_order[count]]) ||
+            !ck_ob_delimiter(&in, "(", 1) || !ck_ob_number(&in, &point) || !ck_num_same(point, o->initial_point[count]) ||
+            !ck_ob_delimiter(&in, ")", 0) || !ck_la_take(&in, "=")) return 0;
+        CkObScope closed = {0};
+        if (!ck_ob_same(work, ck_ob_expression(&in, &closed), o->initial_value[count++])) return 0;
+    }
+    if (count != o->initials || !ck_ob_delimiter(&in, "\\}", 0)) return 0;
+    ck_la_space(&in);
+    return !*in.at && ck_status == CK_ACCEPTED;
+}
+
+/* 593e. Legge la famiglia t \mapsto (G_1, ..., G_n), con le graffe e le
+ * costanti se braces. */
+static int ck_dq_system_family(const char *text, int braces, CkLaWork *work, const CkDqSystem *s) {
+    CkLaSource in = {.at = text, .work = work};
+    CkObScope scope = {.ode = &s->o};
+    const char *bar;
+    if (!ck_ob_family_open(&in, braces, &scope, &bar) || !ck_ob_delimiter(&in, "(", 1)) return 0;
+    for (int i = 0; i < s->size; i++)
+        if ((i && !ck_la_take(&in, ",")) || !ck_ob_same(work, ck_ob_expression(&in, &scope), s->family[i])) return 0;
+    return ck_ob_delimiter(&in, ")", 0) && ck_ob_family_close(&in, braces, bar);
+}
+
+/* 125h, 593e. Involucro versione 1: sorgente, risposta (vuota per una tesi),
+ * un solo figlio, ode o ode-system se system, e fine. Prima si confronta il teorema riletto, poi si
  * esegue il controllo storico del figlio in una nuova arena. */
-static CkAnswer ck_ode_source(const char **text, const char **why, long long steps, const CkExpected *expected) {
+static CkAnswer ck_ode_source(const char **text, const char **why, long long steps, const CkExpected *expected, int system) {
     ck_begin(*text, steps);
     CkLaWork work = {(unsigned long long)ck_eval_limit, 128u*1024u*1024u};
-    char *source = NULL, *answer = NULL;
+    char *source = NULL, *answer = NULL, *set = NULL, *family = NULL;
     const char *child = NULL, *child_end = NULL, *after = NULL;
-    CkOde o;
+    CkDqSystem s;
     int ok = 0, truth = 0;
     long long version;
-    if (!ck_word("certificate") || !ck_word("ode-source") || !ck_tr_line() || !ck_word("version") ||
+    if (!ck_word("certificate") || !ck_word(system ? "ode-system-source" : "ode-source") || !ck_tr_line() || !ck_word("version") ||
         !ck_tr_ll(&version, 1, 1) || !ck_tr_line() || !(source = ck_la_source_text(&work))) goto done;
     /* La risposta vuota usa il marcatore booleano del 105. */
     const char *entry = ck_cursor;
@@ -119311,14 +119695,18 @@ static CkAnswer ck_ode_source(const char **text, const char **why, long long ste
     ck_cursor = entry;
     if (!(answer = ck_ls_answer_text(&work, length == 0))) goto done;
     child = ck_cursor;
-    if (!ck_word("certificate") || !ck_word("ode") || !ck_tr_line()) goto done;
-    ck_ode_read(&o);
+    if (!ck_word("certificate") || !ck_word(system ? "ode-system" : "ode") || !ck_tr_line()) goto done;
+    if (system) ck_dq_system_read(&s);
+    else ck_ode_read(&s.o);
     if (ck_status != CK_ACCEPTED) goto done;
     child_end = ck_cursor;
     if (!ck_tr_line() || !ck_word("end") || !ck_tr_line() || !ck_certificate_boundary()) goto done;
     after = ck_cursor;
-    truth = o.claim < CK_ODE_NOT_EQUAL;
-    ok = ck_ob_bind(source, answer, &work, &o);
+    truth = s.o.claim < CK_ODE_NOT_EQUAL;
+    int braces = s.o.claim % 3 != CK_ODE_MEMBER;
+    ok = ck_ob_split(source, answer, &work, s.o.claim, &set, &family) &&
+         (system ? ck_dq_system_set(set, &work, &s) && ck_dq_system_family(family, braces, &work, &s)
+                 : ck_ob_set(set, &work, &s.o) && ck_ob_family(family, braces, &work, &s.o));
     if (ok) ck_expect_theorem(expected, source, *answer ? answer : truth ? "true" : "false");
 done:
     if (!ok && ck_status == CK_ACCEPTED) ck_reject("the ordinary ODE certificate does not match the original equation, interval, data, family or claim");
@@ -119326,10 +119714,10 @@ done:
     *why = ck_reason;
     *text = ck_cursor;
     ck_finish();
-    free(source); free(answer);
+    free(source); free(answer); free(set); free(family);
     if (result != CK_ACCEPTED) return result;
     const char *cursor = child;
-    result = ck_ode(&cursor, why, steps);
+    result = system ? ck_dq_system(&cursor, why, steps) : ck_ode(&cursor, why, steps);
     if (result == CK_ACCEPTED && cursor != child_end) {
         *why = "the ordinary ODE child did not consume exactly its declared theorem";
         return CK_REJECTED;
@@ -184624,7 +185012,12 @@ static CkAnswer ck_check_request(const char **text,const char **why,long long st
         return ck_direct_answer(text,why,steps,expected,"ode-parameter",ck_op_identity);
     static const char ode_source[] = "certificate ode-source";
     if (!strncmp(start, ode_source, sizeof ode_source - 1) && isspace((unsigned char)start[sizeof ode_source - 1]))
-        return ck_ode_source(text, why, steps, expected);
+        return ck_ode_source(text, why, steps, expected, 0);
+    static const char system_source[] = "certificate ode-system-source", system_child[] = "certificate ode-system";
+    if (!strncmp(start, system_source, sizeof system_source - 1) && isspace((unsigned char)start[sizeof system_source - 1]))
+        return ck_ode_source(text, why, steps, expected, 1);
+    if (!strncmp(start, system_child, sizeof system_child - 1) && isspace((unsigned char)start[sizeof system_child - 1]))
+        return ck_dq_system(text, why, steps);
     if (!strncmp(start,"certificate ode-series",22) && isspace((unsigned char)start[22])) return ck_ode_series(text,why,steps,expected);
     if (!strncmp(start,"certificate positive-recurrence",31) && isspace((unsigned char)start[31])) return ck_positive_recurrence(text,why,steps,expected);
     if (!strncmp(start,"certificate logarithmic-series-order",sizeof "certificate logarithmic-series-order"-1) &&

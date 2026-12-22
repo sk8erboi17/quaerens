@@ -1,9 +1,10 @@
-"""Fuzzing differenziale delle equazioni differenziali lineari (capitoli 170-173 di main.c, 125 di checker.c).
+"""Fuzzing differenziale delle equazioni e dei sistemi differenziali lineari (capitoli 170-173 e 590-595 di main.c, 125, 590 e 593 di checker.c).
 
 Uso:
 
   python3 -I fuzz_differential_equations.py fuzz <eseguibile> <seme> <quanti> <cartella di lavoro>
   python3 -I fuzz_differential_equations.py fuzz-variable <eseguibile> <seme> <quanti> <cartella di lavoro>
+  python3 -I fuzz_differential_equations.py fuzz-systems <eseguibile> <seme> <quanti> <cartella di lavoro>
   python3 -I fuzz_differential_equations.py forge <verificatore> <file .cert> <seme> <quanti> <cartella di lavoro>
 
 Costruisce equazioni a coefficienti costanti di ordine da 1 a 4 da radici
@@ -28,7 +29,16 @@ funzione di base cambiata, una soluzione particolare spostata, una costante
 c scritta c - e^{c}, che non prende tutti i valori, e un'equazione di Eulero
 su tutta R, dove le potenze si incollano in 0.
 
-Con forge i certificati ode scritti dal programma (--certificates) si
+Con fuzz-systems si scrivono sistemi y' = A y + f di due o tre equazioni, con
+A = P J P^{-1}, J di Jordan reale scelta qui e P intera di determinante +-1, e
+f = y_p' - A y_p; oppure sistemi di Eulero x y' = A y su (0, +inf). A volte le
+equazioni si combinano fra loro con una matrice invertibile, e le derivate
+non sono più isolate. Le affermazioni false: una costante tolta, una componente di
+una funzione di base cambiata, una soluzione particolare spostata, una
+costante scritta c - e^{c}, una condizione iniziale cambiata, la stessa costante usata
+due volte.
+
+Con forge i certificati ode e ode-system scritti dal programma (--certificates) si
 alterano in una parola, o ricevono l'enunciato di un altro, e il
 verificatore non deve accettare quelli che l'oracolo trova falsi.
 
@@ -728,6 +738,253 @@ def fuzz_variable(executable, seed, count, work):
         print('BUG: %d verdicts for %d statements' % (len(verdicts), len(cases)))
     print('seed %d: %d statements; %s' % (seed, len(cases), ', '.join('%s %d' % kv for kv in sorted(stats.items()))))
 
+# --- I sistemi lineari del primo ordine (capitoli 593-595) ---------------------
+
+def unimodular(rng, n):
+    """Una matrice intera P di determinante +-1 e la sua inversa, prodotti di
+    operazioni elementari e delle loro inverse."""
+    P = [[int(i == j) for j in range(n)] for i in range(n)]
+    Q = [row[:] for row in P]
+    for _ in range(rng.randint(1, 2 * n)):
+        i, j = rng.sample(range(n), 2)
+        k = rng.choice([-2, -1, 1, 2])
+        for r in range(n):
+            P[r][j] += k * P[r][i]              # P E, con E = 1 + k e_i e_j^T
+        for c in range(n):
+            Q[i][c] -= k * Q[j][c]              # E^{-1} Q
+    return P, Q
+
+def matmul(A, B):
+    return [[sum(A[i][k] * B[k][j] for k in range(len(B))) for j in range(len(B[0]))] for i in range(len(A))]
+
+def system_problem(rng):
+    """A = P J P^{-1} e le soluzioni di base di y' = A y come colonne di
+    P e^{J x}: elenchi di componenti nell'algebra delle funzioni
+    e^{ax}(P cos bx + Q sin bx). Anche se J ha soli blocchi 1x1."""
+    n = rng.choice([2, 2, 3])
+    J, columns, i, diagonal = [[0] * n for _ in range(n)], [], 0, True
+    def term(a, b, P, Q):
+        return {(Fr(a), Fr(b)): ([Fr(c) for c in P], [Fr(c) for c in Q])}
+    while i < n:
+        kind = rng.choice(['real', 'real', 'jordan', 'pair']) if n - i >= 2 else 'real'
+        a = rng.randint(-3, 3)
+        if kind == 'real':
+            J[i][i] = a
+            columns.append({i: term(a, 0, [1], [0])})
+            i += 1
+            continue
+        diagonal = False
+        if kind == 'jordan':
+            J[i][i] = J[i + 1][i + 1] = a
+            J[i][i + 1] = 1
+            columns += [{i: term(a, 0, [1], [0])}, {i: term(a, 0, [0, 1], [0]), i + 1: term(a, 0, [1], [0])}]
+        else:
+            b = rng.randint(1, 3)
+            J[i][i] = J[i + 1][i + 1] = a
+            J[i][i + 1], J[i + 1][i] = b, -b
+            columns += [{i: term(a, b, [1], [0]), i + 1: term(a, b, [0], [-1])}, {i: term(a, b, [0], [1]), i + 1: term(a, b, [1], [0])}]
+        i += 2
+    P, Q = unimodular(rng, n)
+    basis = []
+    for column in columns:
+        vector = []
+        for r in range(n):
+            f = {}
+            for k, g in column.items():
+                f = fadd(f, g, P[r][k])
+            vector.append(f)
+        basis.append(vector)
+    return n, matmul(matmul(P, J), Q), basis, diagonal
+
+def nonzero(f):
+    return any(any(c != 0 for c in P) or (key[1] != 0 and any(c != 0 for c in Q)) for key, (P, Q) in f.items())
+
+def signed_sum(pieces):
+    """Una somma di coppie (coefficiente, fattore): 0 se sono tutte nulle."""
+    text = ''
+    for c, factor in pieces:
+        if c == 0:
+            continue
+        size = '' if abs(c) == 1 and factor else frac_tex(abs(c))
+        text += (' - ' if c < 0 else ' + ' if text else '') + size + (' ' + factor if size and factor else factor)
+    return text.strip() or '0'
+
+def splits(text):
+    """Le componenti di una coppia ordinata scritta (a, b, ...)."""
+    text = text.strip()
+    if text.startswith('\\left('):
+        text = text[5:-7] + ')'
+    parts, depth, start = [], 0, 1
+    for i, ch in enumerate(text):
+        if ch in '({':
+            depth += 1
+        if ch in ')}':
+            depth -= 1
+        if (ch == ',' and depth == 1) or (ch == ')' and depth == 0):
+            parts.append(text[start:i])
+            start = i + 1
+    return parts
+
+def system_solves(A, texts, forcing, constants, points, euler):
+    """1 se le funzioni texts risolvono y' = A y + f (o x y' = A y) nei punti,
+    con il residuo misurato sui suoi addendi."""
+    for x in points:
+        y = [evaluate(t, x, constants) for t in texts]
+        for i, row in enumerate(A):
+            terms = [y[i].c[1] * (x if euler else 1)] + [-float(a) * y[j].c[0] for j, a in enumerate(row)] + [-evaluate(forcing[i], x, {}).c[0]]
+            if abs(sum(terms)) > 1e-8 * sum(abs(t) for t in terms) + 1e-12:
+                return False
+    return True
+
+def numeric_rank(rows):
+    """Il rango di una matrice di numeri, con pivot relativo alla riga."""
+    m, rank = [row[:] for row in rows], 0
+    scale = [max([abs(v) for v in row] + [1e-300]) for row in m]
+    for col in range(len(m[0]) if m else 0):
+        best = max(range(rank, len(m)), key=lambda j: abs(m[j][col]) / scale[j], default=None)
+        if best is None or abs(m[best][col]) < 1e-9 * scale[best]:
+            continue
+        m[rank], m[best] = m[best], m[rank]
+        scale[rank], scale[best] = scale[best], scale[rank]
+        for j in range(rank + 1, len(m)):
+            q = m[j][col] / m[rank][col]
+            m[j] = [v - q * w for v, w in zip(m[j], m[rank])]
+        rank += 1
+        if rank == len(m):
+            break
+    return rank
+
+def system_family(particular, basis, names):
+    """La famiglia come testo: particular e basis sono elenchi di componenti
+    già scritte."""
+    out = []
+    for i in range(len(particular)):
+        pieces = [particular[i]] if particular[i] != '0' else []
+        pieces += ['%s (%s)' % (name, vector[i]) for name, vector in zip(names, basis) if vector[i] != '0']
+        out.append(' + '.join(pieces) or '0')
+    unique = list(dict.fromkeys(names))
+    return '\\{x \\mapsto (%s)%s\\}' % (', '.join(out), ' \\mid %s \\in \\mathbb{R}' % ', '.join(unique) if unique else '')
+
+def fuzz_systems(executable, seed, count, work):
+    rng = random.Random(seed)
+    os.makedirs(work, exist_ok=True)
+    cases = []
+    for c in range(count):
+        n, A, basis, diagonal = system_problem(rng)
+        # Con J diagonale anche il sistema di Eulero x y' = A y: x^a per e^{ax}.
+        euler = diagonal and rng.random() < 0.3
+        particular = [{} for _ in range(n)]
+        if not euler and rng.random() < 0.6:
+            particular = [random_particular(rng) if rng.random() < 0.8 else {} for _ in range(n)]
+        forcing = []
+        for i in range(n):
+            f = fder(particular[i])
+            for j in range(n):
+                f = fadd(f, particular[j], -A[i][j])
+            forcing.append(f)
+        written = [[f_tex(f) if nonzero(f) else '0' for f in vector] for vector in basis]
+        if euler:
+            written = [[' + '.join('(%s) x^{%s}' % (poly_tex(P), frac_tex(a)) for (a, b), (P, Q) in f.items() if any(P)) or '0' for f in vector] for vector in basis]
+        yp = [f_tex(f) if nonzero(f) else '0' for f in particular]
+        ft = [f_tex(f) if nonzero(f) else '0' for f in forcing]
+        points = (0.4, 1.3, 2.1) if euler else (0.3, -0.7, 1.1)
+        data = (A, ft, points, euler)
+        # L'oracolo si controlla: le due strade, algebra esatta e getti.
+        if not all(system_solves(A, v, ['0'] * n, {}, points, euler) for v in written) or not system_solves(A, yp, ft, {}, points, euler):
+            print('BUG: the oracle contradicts itself')
+            continue
+        # Le equazioni: M y' = M A y + M f con M invertibile, spesso l'identità.
+        M = unimodular(rng, n)[0] if rng.random() < 0.3 else [[int(i == j) for j in range(n)] for i in range(n)]
+        MA = matmul(M, A)
+        names = ['y_{%d}' % (i + 1) for i in range(n)]
+        lines = []
+        for i in range(n):
+            left = signed_sum([(M[i][j], ('x ' if euler else '') + names[j] + "'") for j in range(n)])
+            right = signed_sum([(MA[i][j], names[j]) for j in range(n)])
+            f = {}
+            for j in range(n):
+                f = fadd(f, forcing[j], M[i][j])
+            if nonzero(f):
+                right = f_tex(f) if right == '0' else right + ' + ' + f_tex(f)
+            lines.append('%s = %s' % (left, right))
+        eq = ' \\land '.join(lines)
+        I = '(0, +\\infty)' if euler else '\\mathbb{R}'
+        def system(ics=''):
+            return '\\{(%s) \\in C^{1}(%s)^{%d} \\mid \\forall x \\in %s\\ (%s)%s\\}' % (', '.join(names), I, n, I, eq, ics)
+        constants = ['c_{%d}' % (i + 1) for i in range(n)]
+        at = 1 if euler else 0
+        # Una soluzione nota: la combinazione con costanti d, e i suoi valori.
+        d = [rng.randint(-2, 2) for _ in range(n)]
+        solution, values = [], []
+        for i in range(n):
+            pieces = [yp[i]] if yp[i] != '0' else []
+            pieces += ['%s (%s)' % (frac_tex(k) if k >= 0 else '(%d)' % k, v[i]) for k, v in zip(d, written) if k and v[i] != '0']
+            solution.append(' + '.join(pieces) or '0')
+            if euler:
+                values.append(sum(k * sum(P[0] for P, Q in v[i].values()) for k, v in zip(d, basis)))
+            else:
+                values.append(at_zero(particular[i]) + sum(k * at_zero(v[i]) for k, v in zip(d, basis)))
+        def ics(numbers):
+            return ''.join(' \\land %s(%d) = %s' % (names[i], at, frac_tex(v)) for i, v in enumerate(numbers))
+        whole = system()
+        cases.append(('request', whole, data, None, True))
+        cases.append(('request-ivp', system(ics(values)), data, (at, values), True))
+        cases.append(('true-family', '%s = %s' % (whole, system_family(yp, written, constants)), data, None, True))
+        cases.append(('true-ivp', '%s = %s' % (system(ics(values)), system_family(solution, [], [])), data, None, True))
+        cases.append(('false-constant-missing', '%s = %s' % (whole, system_family(yp, written[1:], constants[1:])), data, None, False))
+        cases.append(('false-constant-repeated', '%s = %s' % (whole, system_family(yp, written, [constants[0]] + constants[:-1])), data, None, False))
+        k, i = rng.randrange(n), rng.randrange(n)
+        bent = [v[:] for v in written]
+        bent[k][i] = '%s + %s' % (bent[k][i], rng.choice(['1', 'x', 'e^{x}'])) if bent[k][i] != '0' else '1'
+        if not system_solves(A, bent[k], ['0'] * n, {}, points, euler):
+            cases.append(('false-basis', '%s = %s' % (whole, system_family(yp, bent, constants)), data, None, False))
+        moved = yp[:]
+        moved[i] = '%s + \\frac{1}{7}' % yp[i]
+        if not system_solves(A, moved, ft, {}, points, euler):
+            cases.append(('false-particular', '%s = %s' % (whole, system_family(moved, written, constants)), data, None, False))
+        hidden = rng.choice(['(c_{1} - e^{c_{1}})', '(e^{c_{1}} - c_{1})', '(c_{1}^{2})'])
+        cases.append(('false-hidden-constant', '%s = %s' % (whole, system_family(yp, written, constants).replace('c_{1} (', hidden + ' (')), data, None, False))
+        wrong = values[:]
+        wrong[i] += 1
+        cases.append(('false-initial', '%s = %s' % (system(ics(wrong)), system_family(solution, [], [])), data, None, False))
+    path = os.path.join(work, 'fuzz_ode_systems_%d.tex' % seed)
+    with open(path, 'w') as out:
+        out.write('\\begin{enumerate}\n' + ''.join('\\item $\\displaystyle %s$\n' % case[1] for case in cases) + '\\end{enumerate}\n')
+    verdicts = run(executable, path)
+    stats = {}
+    for (kind, text, (A, ft, points, euler), ics, truth), line in zip(cases, verdicts):
+        solved, false = ' SOLVED ' in line, re.match(r'\s*\d+\. FALSE', line)
+        proved = re.match(r'\s*\d+\. PROVED', line)
+        key = kind + (' decided' if solved or proved or false else ' open')
+        stats[key] = stats.get(key, 0) + 1
+        if truth and false:
+            print('BUG: a true statement is called false: %s\n  %s' % (text, line.strip()))
+        if not truth and (proved or solved):
+            print('BUG: a false statement is proved: %s\n  %s' % (text, line.strip()))
+        if kind.startswith('request') and solved:
+            answer = line[line.index('\\{x \\mapsto'):].strip()
+            m = re.match(r'\\\{x \\mapsto (.*?)(?: \\mid (.*) \\in \\mathbb\{R\})?\\\}$', answer)
+            try:
+                parts, n = splits(m.group(1)), len(A)
+                names = [re.sub(r'_\{(\d+)\}', r'_\1', s.strip()) for s in m.group(2).split(',')] if m.group(2) else []
+                right = len(parts) == n and len(names) == (0 if ics else n)
+                right = right and system_solves(A, parts, ft, {name: 0.41 * (i + 2) for i, name in enumerate(names)}, points, euler)
+                if right and names:
+                    zero = [evaluate(p, points[0], {name: 0 for name in names}).c[0] for p in parts]
+                    rows = [[evaluate(p, points[0], {name: int(name == one) for name in names}).c[0] - z for p, z in zip(parts, zero)] for one in names]
+                    right = numeric_rank(rows) == n
+                if right and ics:
+                    right = all(close(evaluate(p, ics[0], {}).c[0], complex(v)) for p, v in zip(parts, ics[1]))
+                if not right:
+                    print('BUG: a solved request has a wrong answer: %s\n  %s' % (text, answer))
+            except Exception as error:
+                print('SUSPECT: the answer cannot be read here (%s): %s' % (error, answer))
+        elif os.environ.get('FUZZ_NOTES') and truth and not (solved or proved):
+            print('NOTE: %s not decided: %s\n  %s' % (kind, text, line.strip()))
+    if len(verdicts) != len(cases):
+        print('BUG: %d verdicts for %d statements' % (len(verdicts), len(cases)))
+    print('seed %d: %d statements; %s' % (seed, len(cases), ', '.join('%s %d' % kv for kv in sorted(stats.items()))))
+
 # --- I certificati alterati ---------------------------------------------------
 
 def tree_of(text):
@@ -768,6 +1025,30 @@ def tree_jet(t, env):
     return {'+': lambda u, v: u + v, '*': lambda u, v: u * v, '/': lambda u, v: u / v, '^': jpow, 'neg': lambda u: -u, 'exp': jexp,
             'sin': jsin, 'cos': jcos, 'atan': jatan, 'ln': jlog}[t[0]](*a)
 
+def tree_size(t, env, sizes):
+    """La somma dei moduli degli addendi di t: l'errore di arrotondamento del
+    suo valore è una piccola frazione di questa. sizes dà la grandezza delle
+    lettere che sono già il risultato di un conto."""
+    if isinstance(t, str):
+        return sizes.get(t, abs(tree_jet(t, env).c[0]))
+    if t[0] in ('+', '-', '*', 'neg'):
+        parts = [tree_size(u, env, sizes) for u in t[1:]]
+        return math.prod(parts) if t[0] == '*' else sum(parts)
+    if t[0] == '/':
+        return tree_size(t[1], env, sizes) / abs(tree_jet(t[2], env).c[0])
+    return abs(tree_jet(t, env).c[0])
+
+def vanishes(t, env, sizes):
+    """1 se t vale zero, a meno degli arrotondamenti."""
+    return abs(tree_jet(t, env).c[0]) <= 1e-9 * tree_size(t, env, sizes) + 1e-9
+
+def coefficient(t, env, name):
+    """La derivata parziale di t rispetto alla lettera name nel punto env: un
+    getto che varia solo in name. Sommare 1 al valore di name e sottrarre non
+    va bene: accanto a e^{35} l'1 si perde nell'arrotondamento."""
+    flat = {k: Jet([v.c[0], 1.0 if k == name else 0.0]) for k, v in env.items()}
+    return tree_jet(t, flat).c[1].real
+
 def certificate_true(body):
     """1 se il certificato ode (claim equal) afferma il vero, per quanto si
     vede in 60 punti: la famiglia risolve l'equazione con due scelte delle
@@ -806,10 +1087,10 @@ def certificate_true(body):
                     if not close(tree_jet(d, env).c[0], g.c[k + 1] * math.factorial(k + 1)):
                         return False
                 state = {name: Jet.const(g.c[k] * math.factorial(k)) for k, name in enumerate(unknown)}
-                if not close(tree_jet(equation, dict(env, **state)).c[0], 0):
+                sizes = {name: tree_size(t, env, {}) for name, t in zip(unknown, [family] + derivatives)}
+                if not vanishes(equation, dict(env, **state), sizes):
                     return False
-                up = dict(state, **{unknown[-1]: state[unknown[-1]] + Jet.const(1)})
-                lead = tree_jet(equation, dict(env, **up)).c[0].real - tree_jet(equation, dict(env, **state)).c[0].real
+                lead = coefficient(equation, dict(env, **state), unknown[-1])
                 if abs(lead) < 1e-9 or sign * lead < 0:
                     return False
                 sign = lead
@@ -828,17 +1109,81 @@ def certificate_true(body):
         return False
     return True
 
+def system_certificate_true(body):
+    """Lo stesso per un certificato ode-system: le equazioni si annullano sulla
+    famiglia, le pendenze sono le derivate, il determinante dei coefficienti
+    delle derivate non cambia segno, le costanti sono n - m e danno vettori
+    indipendenti."""
+    fields = {}
+    for line in body.splitlines():
+        words = line.split(None, 1)
+        fields.setdefault(words[0], []).append(words[1] if len(words) > 1 else '')
+    x, letters = fields['variable'][0], fields['unknowns'][0].split()
+    values, slopes, n = letters[::2], letters[1::2], len(letters) // 2
+    ends = numbers_of(fields['interval'][0])
+    low = ends[0] if ends[0] is not None else (ends[1] if ends[1] is not None else 0) - 5
+    high = ends[1] if ends[1] is not None else low + 8
+    equations, family, slope = ([tree_of(t) for t in fields.get(name, [])] for name in ('equation', 'family', 'slope'))
+    constants = fields.get('constants', [''])[0].split()
+    if low >= high or not len(equations) == len(family) == len(slope) == n:
+        return False
+    try:
+        initial = []
+        for line in fields.get('initial', []):
+            k, at, wanted = numbers_of(line)
+            initial.append((int(k), at, wanted))
+        if len({k for k, at, wanted in initial}) != len(initial) or len({at for k, at, wanted in initial}) > 1 or len(constants) != n - len(initial):
+            return False
+        for choice in range(2):
+            env0 = {name: Jet.const(0.43 * (i + 1) * (1 - 2 * choice) + choice) for i, name in enumerate(constants)}
+            for k, at, wanted in initial:
+                if not low < at < high or not close(tree_jet(family[k - 1], dict(env0, **{x: Jet([complex(at), 1.0])})).c[0], wanted):
+                    return False
+            sign = 0
+            for i in range(60):
+                env = dict(env0, **{x: Jet([complex(low + (high - low) * (i + 0.5) / 60), 1.0])})
+                g = [tree_jet(t, env) for t in family]
+                if not all(close(tree_jet(d, env).c[0], u.c[1]) for d, u in zip(slope, g)):
+                    return False
+                state = dict([(v, Jet.const(u.c[0])) for v, u in zip(values, g)] + [(v, Jet.const(u.c[1])) for v, u in zip(slopes, g)])
+                sizes = {name: tree_size(t, env, {}) for name, t in zip(values + slopes, family + slope)}
+                if not all(vanishes(e, dict(env, **state), sizes) for e in equations):
+                    return False
+                det = determinant([[coefficient(e, dict(env, **state), v) for v in slopes] for e in equations])
+                if abs(det) < 1e-9 or sign * det < 0:
+                    return False
+                sign = det
+        middle = {x: Jet([complex(low + (high - low) * 0.37), 1.0])}
+        zero = [tree_jet(t, dict({name: Jet.const(0) for name in constants}, **middle)).c[0] for t in family]
+        rows = [[tree_jet(t, dict({name: Jet.const(name == one) for name in constants}, **middle)).c[0] - z for t, z in zip(family, zero)] for one in constants]
+        return not constants or numeric_rank(rows) == len(constants)
+    except (ValueError, ZeroDivisionError, OverflowError):
+        return False
+
+def determinant(rows):
+    if len(rows) == 1:
+        return rows[0][0]
+    return sum((-1) ** j * rows[0][j] * determinant([row[:j] + row[j + 1:] for row in rows[1:]]) for j in range(len(rows)))
+
 def forge(checker, path, seed, count, work):
-    """Altera una parola dei certificati ode del file path (scritto con
-    --certificates), oppure scambia gli enunciati di due di loro, e li dà al
-    verificatore."""
+    """Altera una parola dei certificati ode e ode-system del file path
+    (scritto con --certificates), oppure scambia gli enunciati di due di loro,
+    e li dà al verificatore."""
     rng = random.Random(seed)
     os.makedirs(work, exist_ok=True)
     with open(path) as source:
-        blocks = [b for b in re.split(r'(?=^certificate ode-source$)', source.read(), flags=re.M) if b.startswith('certificate ode-source') and '\nclaim equal\n' in b]
-    inner = [b[b.index('certificate ode\n'):b.index('\nend\n') + 5] for b in blocks]
-    good = [i for i, body in enumerate(inner) if certificate_true(body)]
+        blocks = [b for b in re.split(r'(?=^certificate ode-(?:system-)?source$)', source.read(), flags=re.M) if re.match('certificate ode-(system-)?source', b) and '\nclaim equal\n' in b]
+    inner = [b[re.search(r'^certificate ode(-system)?$', b, re.M).start():b.index('\nend\n') + 5] for b in blocks]
+    def holds(body):
+        """Il giudizio dell'oracolo; un certificato malformato non afferma niente."""
+        try:
+            return (system_certificate_true if body.startswith('certificate ode-system') else certificate_true)(body)
+        except (KeyError, IndexError, TypeError, ValueError):
+            return False
+    good = [i for i, body in enumerate(inner) if holds(body)]
     print('%d certificates, %d confirmed by the oracle' % (len(blocks), len(good)))
+    if not good:
+        return
     made = []
     for _ in range(count):
         i = rng.choice(good)
@@ -849,7 +1194,7 @@ def forge(checker, path, seed, count, work):
                 made.append((re.sub(r'(?m)^source .*$', lambda m: other, blocks[i], count=1), None))
             continue
         lines = inner[i].split('\n')
-        k = rng.choice([k for k, l in enumerate(lines) if l.split(' ')[0] in ('equation', 'family', 'derivative', 'interval', 'independent', 'initial', 'constants')])
+        k = rng.choice([k for k, l in enumerate(lines) if l.split(' ')[0] in ('equation', 'family', 'derivative', 'slope', 'interval', 'independent', 'initial', 'constants')])
         head, rest = lines[k].split(' ', 1)
         words = re.findall(r'\s+|[()]|[^\s()]+', rest)
         spots = [s for s, w in enumerate(words) if w.strip() and w not in '()' or w in ('+', '-', '*', '/', '^')]
@@ -880,7 +1225,7 @@ def forge(checker, path, seed, count, work):
         if '1 certificates accepted' not in answer:
             continue
         accepted += 1
-        if body is not None and certificate_true(body):
+        if body is not None and holds(body):
             truths += 1
         else:
             print('BUG: a false certificate is accepted:\n%s' % text)
@@ -891,6 +1236,8 @@ if __name__ == '__main__':
         fuzz(sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), sys.argv[5])
     elif len(sys.argv) == 6 and sys.argv[1] == 'fuzz-variable':
         fuzz_variable(sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), sys.argv[5])
+    elif len(sys.argv) == 6 and sys.argv[1] == 'fuzz-systems':
+        fuzz_systems(sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), sys.argv[5])
     elif len(sys.argv) == 7 and sys.argv[1] == 'forge':
         forge(sys.argv[2], sys.argv[3], int(sys.argv[4]), int(sys.argv[5]), sys.argv[6])
     else:

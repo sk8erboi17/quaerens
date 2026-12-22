@@ -1094,6 +1094,7 @@
  *       25.447 test_ivx_letter_certificates
  *       25.448 test_ivx_logarithm_certificates
  *       25.850 test_ode_domain_sign_certificates_dq
+ *       25.851 test_ode_system_certificates_dq
  *   31. Equazioni differenziali
  *       31.1 test_ode_book_first_order
  *       31.2 test_ode_book_constant_coefficients
@@ -1104,6 +1105,8 @@
  *       31.4dq test_ode_book_reduction_dq, test_ode_book_variation_dq, test_ode_book_euler_dq,
  *              test_ode_book_higher_variation_dq, test_ode_linear_unseen_dq, test_ode_linear_false_dq,
  *              test_ode_linear_open_dq
+ *       31.4dq-2 test_ode_book_systems_dq, test_ode_systems_unseen_dq, test_ode_systems_false_dq,
+ *              test_ode_systems_open_dq
  *       31.5 test_ode_unseen
  *       31.6 test_ode_false
  *       31.6a test_ode_linear_characteristic
@@ -61416,6 +61419,7 @@ static int ode_source_accepted(const char *item, const char *end, const Verdict 
     Item input;
     if (!v->certificate || read_item(item, end, &input)) return 0;
     if (strncmp(v->certificate, "certificate ode-source\n", sizeof "certificate ode-source\n" - 1) &&
+        strncmp(v->certificate, "certificate ode-system-source\n", sizeof "certificate ode-system-source\n" - 1) &&
         strncmp(v->certificate, "certificate ode-series\n", sizeof "certificate ode-series\n" - 1)) return 0;
     CkExpected expectation = {input.formula, v->outcome == SOLVED ? v->detail :
                                v->outcome == PROVED ? "true" : "false"};
@@ -61588,6 +61592,50 @@ static int test_ode_linear_open_dq(void) {
     engine_init();
     static const int open[] = {1, 2, 3, 4, 5, 6};
     return !ode_block("ode_linear_open", SOLVED, open, 6, 6);
+}
+
+/* 31.4dq-2. I sistemi lineari del primo ordine (593-595)
+ *
+ * Trench 10.2-10.7: le richieste e le risposte stampate; poi sistemi che il
+ * libro non ha, le affermazioni false e ciò che resta aperto o fuori dalla
+ * notazione. */
+static int test_ode_book_systems_dq(void) {
+    engine_init();
+    int requests = ode_block("ode_trench_systems_requests", SOLVED, NULL, 0, 137);
+    int claims = ode_block("ode_trench_systems", PROVED, NULL, 0, 113);
+    int verified = ode_block("ode_trench_systems_verification", PROVED, NULL, 0, 23);
+    return !(requests && claims && verified);
+}
+
+static int test_ode_systems_unseen_dq(void) {
+    engine_init();
+    int requests = ode_block("ode_systems_unseen", SOLVED, NULL, 0, 12);
+    int claims = ode_block("ode_systems_unseen_claims", PROVED, NULL, 0, 6);
+    return !(requests && claims);
+}
+
+/* Le prime cinque sono le risposte stampate con un refuso. Le ultime cinque
+ * non si sanno smentire: la famiglia risolve il sistema, ma non è dimostrato
+ * che sia tutto l'insieme, e per le ultime quattro non lo è. */
+static int test_ode_systems_false_dq(void) {
+    engine_init();
+    static const int refuted[] = {1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0};
+    return !(check_wrong_steps("false_ode_systems", refuted, 17) && !unjustified_steps);
+}
+
+static int test_ode_systems_open_dq(void) {
+    engine_init();
+    static const int open[] = {1, 2, 3, 4, 5};
+    int passed = ode_block("ode_systems_open", SOLVED, open, 5, 5), seen = 0;
+    char *text = read_domain_file("ode_systems_unread");
+    const char *position = text, *item, *end;
+    while (text && next_item(&position, &item, &end)) {
+        Verdict v = prove_item(item, end);
+        passed = check_result(v.outcome == UNSUPPORTED && !v.certificate, "a text that is not a system is not read") && passed;
+        seen++;
+    }
+    free(text);
+    return !(passed && seen == 6);
 }
 
 /* -----------------------------------------------------------------------------
@@ -143480,6 +143528,114 @@ static int test_ode_domain_sign_certificates_dq(void) {
         snprintf(body, sizeof body, "unknown y p\ninterval -inf +inf\nequation (- (* 2 p) y)\nconstants c\nfamily (* c %s)\n"
                  "derivative 1 (* (/ c 2) (exp (/ x 2)))\nclaim equal\nindependent 0 0\n", half[i]);
         passed = ode_case(body, i == 0, half[i]) && passed;
+    }
+    return !passed;
+}
+
+/* 25.851 test_ode_system_certificates_dq. Il capitolo 593 di checker.c: un
+ * certificato giusto per ogni specie di prova e di confutazione, poi lo
+ * stesso certificato con una riga cambiata. Ogni riga cambiata toglie
+ * un'ipotesi del teorema: la derivata, un'equazione, una condizione, la
+ * dimensione, l'indipendenza, il determinante, l'intervallo. */
+static int system_case(const char *body, const char *from, const char *to, int accepted) {
+    char text[1536];
+    const char *cut = from ? strstr(body, from) : body, *why = "", *at = text;
+    if (!cut) { fprintf(stderr, "Missing line in the system certificate: %s\n", from); return 0; }
+    snprintf(text, sizeof text, "certificate ode-system\nvariable t\n%.*s%s%send\n", (int)(cut - body), body, from ? to : "", cut + (from ? strlen(from) : 0));
+    int ok = (ck_check(&at, &why, 200000) == CK_ACCEPTED) == accepted;
+    if (!ok) fprintf(stderr, "Unexpected system verdict: %s -> %s (%s)\n", from ? from : "the certificate", from ? to : "unchanged", why);
+    return ok;
+}
+
+static int test_ode_system_certificates_dq(void) {
+    /* x' = -y, y' = x: tutte le soluzioni, quella di un problema, i rifiuti. */
+    static const char rotation[] =
+        "unknowns A B F G\ninterval -inf +inf\nequation (- B (neg F))\nequation (- G A)\nconstants H J\n"
+        "family (+ (* H (cos t)) (* J (sin t)))\nfamily (- (* H (sin t)) (* J (cos t)))\n"
+        "slope (- (* J (cos t)) (* H (sin t)))\nslope (+ (* H (cos t)) (* J (sin t)))\nclaim equal\nindependent 0 1 2\n";
+    static const char circle[] =
+        "unknowns A B F G\ninterval -inf +inf\nequation (- B (neg F))\nequation (- G A)\ninitial 1 0 1\ninitial 2 0 0\n"
+        "family (cos t)\nfamily (sin t)\nslope (neg (sin t))\nslope (cos t)\nclaim equal\n";
+    /* t x' = 2 x, y' = y per t > 0: il determinante delle derivate è t. */
+    static const char euler[] =
+        "unknowns A B F G\ninterval 0 +inf\nequation (- (* t B) (* 2 A))\nequation (- G F)\nconstants H J\n"
+        "family (* H (^ t 2))\nfamily (* J (exp t))\nslope (* (* 2 H) t)\nslope (* J (exp t))\nclaim equal\nindependent 1 1 2\n";
+    /* x' = 1 / y, y' = 1 / x, non lineare: x = y = sqrt(2 t + 1). */
+    static const char inverse[] =
+        "unknowns A B F G\ninterval (/ -1 2) +inf\nequation (- B (/ 1 F))\nequation (- G (/ 1 A))\ninitial 1 0 1\ninitial 2 0 1\n"
+        "family (root 2 (+ (* 2 t) 1))\nfamily (root 2 (+ (* 2 t) 1))\nslope (/ 1 (root 2 (+ (* 2 t) 1)))\nslope (/ 1 (root 2 (+ (* 2 t) 1)))\nclaim equal\n";
+    static const char refuted[] =
+        "unknowns A B F G\ninterval -inf +inf\nequation (- B (neg F))\nequation (- G A)\nconstants H\n"
+        "family (* H (cos t))\nfamily (* H (cos t))\nslope (neg (* H (sin t)))\nslope (neg (* H (sin t)))\nclaim not-equal\nresidual 1 0 1\n";
+    static const char few[] =
+        "unknowns A B F G\ninterval -inf +inf\nequation (- B (neg F))\nequation (- G A)\nconstants H\n"
+        "family (* H (cos t))\nfamily (* H (sin t))\nslope (neg (* H (sin t)))\nslope (* H (cos t))\nclaim not-equal\ndimension\n";
+    static const struct { const char *body, *from, *to; int accepted; } cases[] = {
+        {rotation, NULL, NULL, 1}, {circle, NULL, NULL, 1}, {euler, NULL, NULL, 1}, {inverse, NULL, NULL, 1}, {refuted, NULL, NULL, 1}, {few, NULL, NULL, 1},
+        /* La derivata scritta, un'equazione del sistema. */
+        {rotation, "slope (- (* J (cos t))", "slope (- (* H (cos t))", 0},
+        {rotation, "equation (- G A)", "equation (- G (* 2 A))", 0},
+        {rotation, "equation (- B (neg F))", "equation (- B F)", 0},
+        /* La stessa equazione due volte: il determinante è zero. */
+        {rotation, "equation (- G A)", "equation (- B (neg F))", 0},
+        {rotation, "equation (- G A)", "equation (- (+ G B) (- A F))", 1},
+        /* Colonne dipendenti, componenti ripetute, un punto cattivo. */
+        {rotation, "independent 0 1 2", "independent 0 1 1", 0},
+        {rotation, "independent 0 1 2", "independent 0 1 3", 0},
+        {rotation, "independent 0 1 2", "independent 5 2 1", 1},
+        {euler, "independent 1 1 2", "independent -1 1 2", 0},
+        /* Una condizione iniziale in più, falsa per la famiglia; una in meno. */
+        {rotation, "constants H J", "initial 1 0 0\nconstants H J", 0},
+        {circle, "initial 2 0 0\n", "", 0},
+        {circle, "initial 2 0 0", "initial 1 0 1", 0},
+        {circle, "initial 2 0 0", "initial 2 0 1", 0},
+        {circle, "initial 2 0 0", "initial 3 0 0", 0},
+        {circle, "initial 2 0 0", "initial 2 (/ 1 2) (sin (/ 1 2))", 0},
+        {circle, "claim equal", "claim member", 1},
+        /* 0 dentro l'intervallo: t^2 sgn t è un'altra soluzione. */
+        {euler, "interval 0 +inf", "interval -1 +inf", 0},
+        {euler, "interval 0 +inf", "interval (/ 1 2) 2", 1},
+        /* La radice si annulla nell'estremo, che è fuori; con -1 è dentro. */
+        {inverse, "interval (/ -1 2) +inf", "interval -1 +inf", 0},
+        {inverse, "equation (- G (/ 1 A))", "equation (- G (/ 1 F))", 1},
+        {inverse, "equation (- G (/ 1 A))", "equation (- (^ G 2) (/ 1 (^ A 2)))", 0},
+        /* Le confutazioni con un numero che non confuta. */
+        {refuted, "residual 1 0 1", "residual 1 0 0", 0},
+        {refuted, "residual 1 0 1", "residual 2 0 1", 1},
+        {refuted, "residual 1 0 1", "residual 3 0 1", 0},
+        {refuted, "residual 1 0 1", "dimension", 1},
+        {few, "constants H\nfamily (* H (cos t))\nfamily (* H (sin t))\nslope (neg (* H (sin t)))\nslope (* H (cos t))",
+              "constants H J\nfamily (* H (cos t))\nfamily (* J (sin t))\nslope (neg (* H (sin t)))\nslope (* J (cos t))", 0},
+        {few, "constants H", "initial 2 0 0\nconstants H", 0},
+        /* Le lettere: due incognite uguali, una costante che è un'incognita. */
+        {rotation, "unknowns A B F G", "unknowns A B A G", 0},
+        {rotation, "unknowns A B F G", "unknowns A B F", 0},
+        {rotation, "constants H J", "constants H A", 0},
+        {circle, "family (cos t)", "family (+ (cos t) (- A A))", 0},
+    };
+    int passed = 1;
+    for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) passed = system_case(cases[i].body, cases[i].from, cases[i].to, cases[i].accepted) && passed;
+
+    /* Il legame con la sorgente, 593e. La sorgente è scritta in esadecimale. */
+    static const char source[] = "\\displaystyle \\{(x, y) \\in C^{1}(\\mathbb{R})^{2} \\mid \\forall t \\in \\mathbb{R}\\ (x' = -y \\land y' = x) \\land x(0) = 1 \\land y(0) = 0\\} = "
+                                 "\\{t \\mapsto (\\cos(t), \\sin(t))\\}";
+    static const char *const swap[][2] = {
+        {"", ""}, {"x' = -y", "x' = y"}, {"y' = x)", "y' = x + 0)"}, {"x(0) = 1", "x(0) = 2"}, {"x(0) = 1 \\land y(0) = 0", "y(0) = 0 \\land x(0) = 1"},
+        {"\\land y(0) = 0", ""}, {"(\\cos(t), \\sin(t))", "(\\sin(t), \\cos(t))"}, {"(\\cos(t), \\sin(t))", "(\\cos(t), \\sin(t), 0)"}, {"C^{1}(\\mathbb{R})^{2}", "C^{1}(\\mathbb{R})^{3}"},
+        {"C^{1}(\\mathbb{R})", "C^{1}((0, 1))"}, {"\\forall t \\in \\mathbb{R}", "\\forall t \\in (0, 1)"}, {"(x, y) \\in", "(y, x) \\in"}, {"C^{1}", "C^{2}"},
+        {"\\} = ", "\\} \\subseteq "}, {"\\land y' = x)", "\\lor y' = x)"}};
+    for (size_t i = 0; i < sizeof swap / sizeof *swap; i++) {
+        char written[512], text[3072], *out = text;
+        const char *cut = strstr(source, swap[i][0]), *why = "", *at = text;
+        if (!cut) return 1;
+        snprintf(written, sizeof written, "%.*s%s%s", (int)(cut - source), source, swap[i][1], cut + strlen(swap[i][0]));
+        out += snprintf(out, sizeof text, "certificate ode-system-source\nversion 1\nsource %zu ", strlen(written));
+        for (const char *p = written; *p; p++) out += snprintf(out, 3, "%02x", (unsigned char)*p);
+        snprintf(out, sizeof text - (size_t)(out - text), "\nanswer 0 -\ncertificate ode-system\nvariable t\n%send\nend\n", circle);
+        if ((ck_check(&at, &why, 200000) == CK_ACCEPTED) != (i == 0)) {
+            fprintf(stderr, "Unexpected binding verdict: %s -> %s (%s)\n", swap[i][0], swap[i][1], why);
+            passed = 0;
+        }
     }
     return !passed;
 }
@@ -274886,6 +275042,7 @@ static const Test tests[] = {
     {"checker/test_ode_pole_certificates", CHECKER_ONLY, IN_CHECKER(test_ode_pole_certificates)},
     {"checker/test_ode_series_initial_certificates", CHECKER_ONLY, IN_CHECKER(test_ode_series_initial_certificates)},
     {"checker/test_ode_domain_sign_certificates_dq", CHECKER_ONLY, IN_CHECKER(test_ode_domain_sign_certificates_dq)},
+    {"checker/test_ode_system_certificates_dq", CHECKER_ONLY, IN_CHECKER(test_ode_system_certificates_dq)},
     {"checker/test_ode_parameter_certificates", CHECKER_ONLY, IN_CHECKER(test_ode_parameter_certificates)},
     {"checker/test_exact_root_certificates", CHECKER_ONLY, IN_CHECKER(test_exact_root_certificates)},
     {"checker/test_fourier_coefficient_certificates", CHECKER_ONLY, IN_CHECKER(test_fourier_coefficient_certificates)},
@@ -275032,6 +275189,10 @@ static const Test tests[] = {
     {"differential_equations/test_ode_linear_unseen_dq", WITH_ENGINE, IN_ENGINE(test_ode_linear_unseen_dq)},
     {"differential_equations/test_ode_linear_false_dq", WITH_ENGINE, IN_ENGINE(test_ode_linear_false_dq)},
     {"differential_equations/test_ode_linear_open_dq", WITH_ENGINE, IN_ENGINE(test_ode_linear_open_dq)},
+    {"differential_equations/test_ode_book_systems_dq", WITH_ENGINE, IN_ENGINE(test_ode_book_systems_dq)},
+    {"differential_equations/test_ode_systems_unseen_dq", WITH_ENGINE, IN_ENGINE(test_ode_systems_unseen_dq)},
+    {"differential_equations/test_ode_systems_false_dq", WITH_ENGINE, IN_ENGINE(test_ode_systems_false_dq)},
+    {"differential_equations/test_ode_systems_open_dq", WITH_ENGINE, IN_ENGINE(test_ode_systems_open_dq)},
     {"differential_equations/test_ode_parameter", WITH_ENGINE, IN_ENGINE(test_ode_parameter)},
     {"differential_equations/test_ode_solution_figures", WITH_ENGINE, IN_ENGINE(test_ode_solution_figures)},
     {"differential_equations/test_ode_unseen", WITH_ENGINE, IN_ENGINE(test_ode_unseen)},

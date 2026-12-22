@@ -13340,6 +13340,22 @@ The forms of a statement:
 \{x \mapsto c e^{-x} \mid c \in \mathbb{R}\} \subseteq \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y' + y = 0)\}   % every member is a solution
 ```
 
+A **system** of `n` first order equations, `n` from 2 to 4, has the tuple of
+its unknowns before `\in`, the class `C^{1}(I)^{n}`, and its equations joined
+by `\land` inside the parentheses; a matrix equation `\mathbf{y}' = A\mathbf{y} +
+\mathbf{f}` is written by rows:
+
+```latex
+\{(y_{1}, y_{2}) \in C^{1}(\mathbb{R})^{2} \mid \forall t \in \mathbb{R}\ (y_{1}' = y_{1} + 2y_{2} \land y_{2}' = 2y_{1} + y_{2} + e^{t})\}   % solved
+\{(x, y) \in C^{1}(\mathbb{R})^{2} \mid \forall t \in \mathbb{R}\ (x' = y \land y' = -x) \land x(0) = 1 \land y(0) = 0\} = \{t \mapsto (\cos t, -\sin t)\}   % proved
+\{t \mapsto (c_{1}e^{t}, c_{2}e^{t}) \mid c_{1}, c_{2} \in \mathbb{R}\} \subseteq \{(x, y) \in C^{1}(\mathbb{R})^{2} \mid \forall t \in \mathbb{R}\ (x' = x \land y' = y)\}   % every member is a solution
+```
+
+The unknowns are letters, or a letter with a number as subscript, all
+different; a member of a family is the tuple of its components. The
+derivatives need not be isolated (`x' + y' = x \land x' - y' = y`). Initial
+conditions give the value of an unknown at a common rational point of `I`.
+
 `S = F` (or `F = S`) says that the family is **all** the solutions: "the
 general solution" of the books. `(x \mapsto G) \in S` says that `G` is a
 solution (a "particular solution"), `F \subseteq S` that every member of the
@@ -13402,6 +13418,15 @@ Then:
 - for `S = F` with a **nonlinear** first order equation and one initial
   condition: the equation solved for `y'` is smooth near the graph of the
   solution, and by the Picard--Lindel\"of theorem the solution is unique.
+
+For a system the certificate is `ode-system-source`, with one `ode-system`
+child (checker.c, chapter 593), under the same rules. The checker reads the
+coefficients of the derivatives and of the unknowns itself, and asks that the
+determinant of the first never vanish on `I`; then `y' = A(t)y + g(t)` has an
+affine space of solutions of dimension `n` minus the number of initial
+conditions, and the vectors that multiply the constants must be independent at
+the point written. A nonlinear system is decided only as the claim that one
+curve is the solution of the problem with all its `n` initial conditions.
 
 A claim is `FALSE` with a value of the constants and a point of `I` where the
 two sides of the equation differ, an initial condition that fails, or (for `S
@@ -13497,7 +13522,12 @@ arithmetic and work limits are covered by these refutations.
   if there is one, `g'` is a multiple of the `n`-th root of `|a_0 / a_n|`, so
   the engine computes it (`t = \sqrt{x}` for `4x y'' + 2y' + y = 0`,
   `t = x^{2}`); and `t = \ln|x|`, for Euler equations with any roots and
-  right-hand side.
+  right-hand side;
+- **linear systems** (chapter 595 of main.c), with constant or variable
+  coefficients: differentiating one unknown gives an equation in it alone, of
+  the lowest order possible, which the methods above solve; the other
+  unknowns follow, in smaller blocks when the system splits. Repeated and
+  complex eigenvalues need no separate treatment.
 
 With `n` initial conditions at one point the constants are solved exactly.
 
@@ -13505,8 +13535,9 @@ With `n` initial conditions at one point the constants are solved exactly.
 irrational numbers (`\frac{\pi}{2}`); linear equations whose solutions are not
 of the forms above (Bessel, `y'' + e^{x} y = 0`); a leading coefficient that
 vanishes inside `I`; families whose regularity depends on the
-constants; implicit solutions of nonlinear equations; systems; Laplace
-transforms; series outside the polynomial-linear fragment above; boundary value problems. Nonrational poles, removable holes and other failures of smoothness are not covered by the rational pole refutation rule; if no other certificate applies, the claim stays `NOT PROVED`.
+constants; implicit solutions of nonlinear equations; the solution set of a
+nonlinear system; systems of higher order, which are written with the
+derivatives as further unknowns; Laplace transforms; series outside the polynomial-linear fragment above; boundary value problems. Nonrational poles, removable holes and other failures of smoothness are not covered by the rational pole refutation rule; if no other certificate applies, the claim stays `NOT PROVED`.
 
 ### 5.48 Fourier analysis
 
