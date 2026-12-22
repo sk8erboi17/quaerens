@@ -1708,6 +1708,10 @@
  *     +infinito o -infinito, oppure non esiste. Con "convergence absolute"
  *     esiste come integrale di Lebesgue. Nell'intervallo f può non essere
  *     definita in un numero finito di punti.
+ *   - "certificate set-integral" (capitolo 530): l'integrale su un insieme di
+ *     R^2 o R^3 dell'enunciato source, letto dal verificatore, esiste come
+ *     integrale di Lebesgue e l'uguaglianza è vera, è falsa, o la richiesta ha
+ *     il valore answer.
  *   - "certificate expectation" (capitolo 417): per la richiesta source, letta
  *     dal verificatore, la media sotto la legge con densità (o la probabilità
  *     di un evento) vale answer per ogni valore dei parametri ammesso dalla
@@ -2189,6 +2193,8 @@
  *       del limite centrale, metodo delta, estremi del campione, Curtiss
  *  427. Medie di potenze e logaritmi, con una lettera nell'esponente
  *  428. Misure su un numero finito di insiemi: celle, infiniti, pesi di Farkas
+ *  530. Integrali su insiemi del piano e dello spazio: coordinate, celle,
+ *       primitive (set-integral)
  *  312. Controimmagini di semirette, intersezioni e separazione razionale.
  *  276. Finestre con un estremo irrazionale o un polo: carte accanto agli
  *       estremi, e la sorgente di una partizione (276a-276d).
@@ -41553,6 +41559,9 @@ static void ck_begin(const char *text, long long steps) {
      * angolo diventerebbe nullo anche prima del primo passaggio. */
     ck_unit = 1;
     ck_learning = 0;
+    /* I fattori suggeriti per i logaritmi (8g) sono polinomi dell'arena, che
+     * ricomincia da capo: quelli del certificato di prima non si leggono più. */
+    ck_brick_count = 0;
     ck_a_active = 0;
     ck_cursor = text;
 }
@@ -175918,6 +175927,961 @@ done:
 }
 
 /* =============================================================================
+ * 530. INTEGRALI SU INSIEMI: COORDINATE, CELLE E PRIMITIVE
+ * =============================================================================
+ *
+ * A che cosa serve. Il motore calcola \int_D f, con D un insieme di R^2 o di
+ * R^3 dato da disuguaglianze, passando a coordinate comode (polari,
+ * cilindriche, sferiche), dividendo D in pezzi e integrando una lettera alla
+ * volta. Tre cose possono andare storte: i pezzi possono non essere D, lo
+ * jacobiano può essere sbagliato, una primitiva può non esserlo. Il certificato
+ * set-integral porta con sé la risposta a tutte e tre, e qui si controlla
+ * contro la sorgente LaTeX, che si rilegge.
+ *
+ *     certificate set-integral
+ *     version 1
+ *     source <byte> <esadecimali>     \int_{\{(x, y) \in \mathbb{R}^{2} \mid
+ *                                     x^{2} + y^{2} < 1 \land y > 0\}} y \, dx \, dy = 2/3
+ *     polar x y r t 0 0 1 1           un cambiamento di coordinate, se serve
+ *     split t 2 0 (pi)                la retta di t divisa in 0 e in \pi
+ *     out 3 (* r (sin t))             t < 0: la condizione 3 non vale
+ *     split r 2 0 1                   0 < t < \pi: la retta di r divisa in 0 e in 1
+ *     out 1 r                         r < 0: la condizione 1 non vale
+ *     in                              0 < r < 1: tutte le condizioni valgono
+ *     holds (- 1 (^ r 2))             una riga per condizione, nell'ordine
+ *     ...
+ *     integrand (* (^ r 2) (sin t))   f nelle coordinate nuove, per lo jacobiano
+ *     primitive (* (/ (^ r 3) 3) (sin t))
+ *     value (/ (sin t) 3)             l'integrale in r
+ *     out 2 (- 1 (^ r 2))             r > 1
+ *     primitive (/ (neg (cos t)) 3)
+ *     value (/ 2 3)                   l'integrale in t
+ *     out 3 (* r (sin t))             t > \pi
+ *     result true
+ *     end
+ *
+ * Per una richiesta, senza "= valore", al posto di result c'è la riga answer
+ * con il valore scritto, in esadecimale.
+ *
+ * IL TEOREMA. Se il certificato è accettato, f è integrabile secondo Lebesgue
+ * su D e l'uguaglianza della sorgente è vera (result true) o falsa (result
+ * false); oppure l'integrale vale la risposta scritta. f deve essere definita
+ * in quasi ogni punto di D: anche questo si controlla.
+ *
+ * PERCHÉ. Sia \Phi il cambiamento di coordinate, un diffeomorfismo tra un
+ * aperto U e R^n meno un insieme di misura nulla, con determinante J > 0.
+ * Allora \int_D f = \int f(\Phi(u)) J(u) su \{u \in U \mid \Phi(u) \in D\}.
+ * Quest'ultimo insieme è dato da condizioni nelle lettere nuove: quelle della
+ * sorgente dopo la sostituzione, e quelle di U. L'albero delle righe split
+ * divide lo spazio delle lettere nuove, una lettera per volta: i punti di
+ * divisione dipendono solo dalle lettere già divise, e le celle, aperte,
+ * coprono tutto lo spazio meno dei grafici, che hanno misura nulla. Non serve
+ * quindi controllare che non ne manchi qualcuna. Su una cella out una
+ * condizione è falsa, su una cella in sono vere tutte: l'insieme coincide con
+ * l'unione delle celle in, a meno di misura nulla. Su ognuna si applica il
+ * teorema di Fubini, con le ipotesi di 530e.
+ *
+ * 530a. LE CONDIZIONI. Ogni confronto a < b dà la condizione b - a > 0, ogni
+ * a \le b la condizione b - a \ge 0, nell'ordine di lettura. Poi, un
+ * confronto alla volta e prima il membro minore, le condizioni perché i due
+ * membri siano definiti (radicandi \ge 0,
+ * argomenti dei logaritmi > 0, divisori diversi da zero): dove una condizione
+ * della sorgente non è definita non è vera. Le stesse condizioni per
+ * l'integranda si chiedono solo nelle celle in: non definiscono D. Ultime, le
+ * condizioni dei cambiamenti di coordinate.
+ *
+ * 530b. LE COORDINATE. "polar u v r t c d a b" pone u = c + a r \cos t e v = d +
+ * b r \sin t, con a, b > 0 numeri, r > 0 e -\pi < t < \pi. È la composizione
+ * delle coordinate polari, un diffeomorfismo su R^2 meno una semiretta, con una
+ * mappa affine; il determinante è a b r. Le altre lettere restano ferme, e così
+ * le coordinate cilindriche sono la stessa riga in tre lettere. Le sferiche sono
+ * due righe: prima (x, y) = (s \cos t, s \sin t), poi (z, s) = (r \cos p, r
+ * \sin p), con la condizione s > 0 che diventa r \sin p > 0; il determinante è
+ * il prodotto s r = r^2 \sin p.
+ *
+ * 530c. I SEGNI. ck_sv_signs() ritorna quali segni può avere un'espressione su
+ * tre insiemi: la cella aperta; la cella con l'ultima lettera nell'intervallo
+ * chiuso e le altre in quello aperto; la cella chiusa. La maschera vuota vuol
+ * dire che non si sa se l'espressione è definita e continua lì, e nella cella
+ * aperta anche derivabile. La regola è quella di ck_sign_combine() (capitolo
+ * 13) lungo l'albero; un'espressione in una lettera sola, che varia tra due
+ * numeri, si affida a ck_prim_mask() (capitolo 416); e un'espressione può avere
+ * il segno di un fatto già dimostrato.
+ *
+ * 530d. I FATTI. Una riga "fact E regola" dimostra E \ge 0 nella cella corrente
+ * (o E > 0: lo dicono le maschere), con una di queste regole. Sia v una lettera
+ * che varia tra L e H, dalla quale non dipendono gli estremi delle altre
+ * lettere di E: fissate le altre, v percorre tutto l'intervallo.
+ *
+ *   plain       il segno viene da 530c.
+ *   same E'     E = E' dove sono definite, ed E' ha il segno.
+ *   ends v C A B   A = E(v = L), B = E(v = H), C = -d^2 E/dv^2, con A, B, C \ge
+ *               0: una funzione concava su un intervallo sta sopra la corda. Se
+ *               A > 0, B > 0 o C > 0, allora E > 0 dentro l'intervallo: per un
+ *               punto interno v = (1 - s) L + s H, E \ge (1 - s) A + s B, con >
+ *               se E è strettamente concava. E vale A e B agli estremi per
+ *               continuità: le funzioni della notazione sono continue dove
+ *               sono definite, e che lo siano lì si controlla.
+ *   rise v D A  D = dE/dv \ge 0 e A = E(v = L) \ge 0: E cresce.
+ *   fall v D B  D = dE/dv \le 0 e B = E(v = H) \ge 0: E decresce.
+ *   squares P N Q   E = P - N, P \ge 0 e Q = P^2 - N^2 \ge 0: allora P = \sqrt{P^2}
+ *               \ge \sqrt{N^2} = |N| \ge N, e con Q > 0 è E > 0. Serve per le radici:
+ *               \sqrt A - B, con P = \sqrt A, chiede A - B^2 \ge 0.
+ *
+ * Nelle celle chiuse le disuguaglianze larghe passano al limite, perché ogni
+ * cella chiusa è la chiusura di quella aperta (gli estremi sono continui e nella
+ * cella aperta sono in ordine stretto); quelle strette si chiedono agli
+ * estremi. Un fatto E \ge 0 serve anche a togliere radici e valori assoluti:
+ * se E^2 = u allora \sqrt u = E, e se u = E o u = -E allora |u| = E. Qui basta
+ * il segno sulla cella chiusa, dove E può non essere derivabile. E se u = E, un
+ * logaritmo o un'arcotangente di u si scrive con E.
+ *
+ * 530e. L'INTEGRALE. In una cella in l'integranda F è f(\Phi) J, scritta come si
+ * vuole. Il teorema di Fubini chiede che F sia integrabile, e un integrale
+ * iterato che esiste non basta: quello di (x^2 - y^2)/(x^2 + y^2)^2 sul quadrato
+ * unitario cambia segno con l'ordine. Si accettano due casi:
+ *   - F è continua sulla cella chiusa, che è compatta (estremi finiti e
+ *     continui sulla cella chiusa delle lettere più esterne): F è limitata;
+ *   - F non cambia segno nella cella (teorema di Tonelli): l'integrale è il
+ *     valore iterato. Le celle di questo tipo devono avere tutte lo stesso segno,
+ *     perché si sommano i valori parziali: con segni opposti -1/(2x^2) e
+ *     1/(2x^2) si cancellerebbero, e y/x^2 su (0, 1) \times (-1, 1) non è
+ *     integrabile. Con lo stesso segno una somma finita ha i termini finiti.
+ * Poi, dalla lettera più interna, G è una primitiva: dG/dv = F nella cella
+ * aperta, e G è continua in v fino agli estremi. Il teorema fondamentale dà
+ * \int_L^H F dv = G(H) - G(L), che è la riga value, e la somma sugli intervalli
+ * di v è l'integranda della lettera precedente.
+ *
+ * Che cosa non c'è: gli insiemi illimitati (gli estremi di una cella in sono
+ * finiti), i cambiamenti di coordinate diversi da questi, le lettere libere.
+ */
+
+enum { CK_SV_LETTERS = 8, CK_SV_ATOMS = 64, CK_SV_FACTS = 256, CK_SV_BREAKS = 24 };
+
+/* I segni possibili di un'espressione (maschere del capitolo 13) sulla cella
+ * aperta, su quella con la sola ultima lettera chiusa, su quella chiusa. Una
+ * maschera vuota dice che non si sa se l'espressione è definita e continua. */
+enum { CK_SV_OPEN, CK_SV_HALF, CK_SV_CLOSED, CK_SV_SETS };
+typedef struct { int at[CK_SV_SETS]; } CkSvSigns;
+
+/* Una lettera della cella, tra low e high, espressioni nelle lettere che la
+ * precedono, o NULL per un estremo infinito. numeric è 1 se gli estremi non
+ * hanno lettere, e allora end[] li ha racchiusi come nel capitolo 416. tight è
+ * 1 se gli estremi finiti di questa lettera e delle precedenti sono continui
+ * sulla cella chiusa. */
+typedef struct {
+    char name;
+    const CkNode *low, *high;
+    CkPrimEnd end[2];
+    int numeric, tight;
+} CkSvLetter;
+
+/* Un fatto dimostrato: tree ha i segni signs nella cella delle prime depth
+ * lettere. */
+typedef struct { const CkNode *tree; CkSvSigns signs; int depth; } CkSvFact;
+
+/* Una condizione dell'insieme: tree > 0, \ge 0 o diverso da zero. Se inner è 1
+ * serve solo perché l'integranda sia definita, e si chiede nelle celle in. */
+typedef enum { CK_SV_POSITIVE, CK_SV_WEAK, CK_SV_NONZERO } CkSvNeed;
+typedef struct { const CkNode *tree; CkSvNeed need; int inner; } CkSvAtom;
+
+/* Lo stato del controllo: la cella corrente letter[0..letters), le lettere
+ * ancora da dividere, che variano su tutta la retta, i fatti, le condizioni e
+ * l'integranda nelle coordinate correnti, già per lo jacobiano. */
+typedef struct {
+    int letters, waiting, facts, atoms;
+    CkSvLetter letter[CK_SV_LETTERS];
+    char wait[CK_SV_LETTERS];
+    CkSvFact fact[CK_SV_FACTS];
+    CkSvAtom atom[CK_SV_ATOMS];
+    const CkNode *function, *value;
+    unsigned char used[256];
+    int unbounded;   /* i segni delle integrande non limitate (530e) */
+} CkSv;
+
+/* Comincia un confronto dell'algebra: le lettere del capitolo 13 nascono nuove,
+ * con x per prima; pass vale 0 mentre si imparano le unità. */
+static void ck_sv_fresh(char x, int pass) {
+    if (!pass) { ck_unit = 1; ck_root_unit_count = 0; }
+    ck_trial = ck_learning = !pass;
+    ck_var_count = 0;
+    ck_sign_var = -1;
+    ck_divisor_count = ck_condition_count = ck_abs_count = ck_env_count = 0;
+    ck_derived = 0;
+    ck_dx = x;
+    ck_var_letter(x);
+}
+
+static const CkNode *ck_sv_plain(const CkNode *n, char x);
+
+/* Controlla che la derivata di indice order (0, 1 o 2) di n rispetto a x sia
+ * minus. Se wrong è NULL ritorna soltanto se l'algebra lo mostra, e un conto
+ * che non riesce vale come un no. */
+static int ck_sv_equal(const CkNode *n, char x, int order, const CkNode *minus, const char *wrong) {
+    if (ck_status != CK_ACCEPTED) return 0;
+    size_t mark = ck_used;
+    const char *reason = ck_reason;
+    int equal = 0;
+    n = ck_common_form(ck_sv_plain(n, x));
+    minus = ck_common_form(ck_sv_plain(minus, x));
+    for (int pass = 0; pass < 2 && ck_status == CK_ACCEPTED; pass++) {
+        ck_sv_fresh(x, pass);
+        CkRat r = ck_eval(n);
+        for (int k = 0; k < order && ck_status == CK_ACCEPTED; k++) r = ck_rat_derivative(r);
+        r = ck_rat_add(r, ck_eval(minus), 1);
+        if (!pass) continue;
+        if (wrong) ck_calculus_zero(r, wrong);
+        equal = ck_status == CK_ACCEPTED && ck_reduce(r.num, 1).count == 0 && ck_status == CK_ACCEPTED;
+    }
+    ck_trial = ck_learning = 0;
+    if (!wrong) { ck_status = CK_ACCEPTED; ck_reason = reason; }
+    if (ck_status == CK_ACCEPTED) ck_used = mark;
+    return equal;
+}
+
+/* 1 se n, senza lettere e definito, è il razionale *value. Un confronto che non
+ * riesce vale come un no. */
+static int ck_sv_rational(const CkNode *n, CkNum *value) {
+    CkIv box;
+    CkAnswer status = ck_status;
+    const char *reason = ck_reason;
+    if (status != CK_ACCEPTED) return 0;
+    int known = ck_floor_constant_tree(n, CK_ANY_ROOT) && ck_floor_constant_box(n, 128, &box) && box.known && ck_exact_value(n, value);
+    ck_status = status;
+    ck_reason = reason;
+    return known;
+}
+
+/* L'angolo numerico n come k \pi/12, se lo è; altrimenti NULL. Il solo k
+ * possibile è l'intero più vicino a 12 n/\pi, e l'uguaglianza si dimostra. */
+static const CkNode *ck_sv_turn(const CkNode *n) {
+    CkNum k;
+    CkIv box;
+    CkAnswer status = ck_status;
+    const char *reason = ck_reason;
+    if (status != CK_ACCEPTED || !ck_floor_constant_tree(n, CK_ANY_ROOT) || !ck_floor_constant_box(n, 128, &box) || !box.known) return NULL;
+    const CkNode *twelve = ck_number_node(12), *turns = ck_pair(CK_DIV, ck_pair(CK_MUL, twelve, n), ck_node(CK_PI)), *angle = NULL;
+    if (ck_closed_floor(ck_pair(CK_ADD, turns, ck_pair(CK_DIV, ck_number_node(1), ck_number_node(2))), &k) && ck_num_tree(k))
+        angle = ck_pair(CK_DIV, ck_pair(CK_MUL, ck_num_tree(k), ck_node(CK_PI)), twelve);
+    if (angle && ck_prim_order(n, angle)) angle = NULL;
+    if (ck_status != CK_ACCEPTED) angle = NULL;
+    ck_status = status;
+    ck_reason = reason;
+    return angle;
+}
+
+/* Riscrive n come lo legge l'algebra: un radicando numerico diventa il suo
+ * razionale, così \sqrt{9 - 1} è \sqrt 8, e l'angolo di un seno, o il valore di un
+ * arcotangente, il suo multiplo di \pi/12; l'arcoseno, che l'algebra tiene come
+ * una lettera, negli argomenti 1 e -1 vale \pm\pi/2, in un altro numero c è
+ * \arctan(c/\sqrt{1 - c^2}); \arccos u = \pi/2 - \arcsin u. Sono uguaglianze vere
+ * dove n è definita. x è una lettera qualsiasi, per i confronti. */
+static const CkNode *ck_sv_plain(const CkNode *n, char x) {
+    if (!n || n->kind == CK_NUMBER || n->kind == CK_LETTER || n->kind == CK_PI || ck_status != CK_ACCEPTED) return n;
+    CkNode *copy = ck_node(n->kind);
+    *copy = *n;
+    copy->a = ck_sv_plain(n->a, x);
+    copy->b = ck_sv_plain(n->b, x);
+    CkNum value;
+    const CkNode *ratio = n->kind == CK_RADICAL && copy->b->kind != CK_NUMBER && ck_sv_rational(copy->b, &value) ? ck_num_tree(value) : NULL;
+    if (ratio) copy->b = ratio;
+    const CkNode *turn = !ck_only_letter(copy->a, 0) ? NULL : n->kind == CK_SIN || n->kind == CK_COS ? ck_sv_turn(copy->a) : n->kind == CK_ATAN ? ck_sv_turn(copy) : NULL;
+    if (turn && n->kind == CK_ATAN) return turn;
+    if (turn) copy->a = turn;
+    if (n->kind == CK_LNABS && ck_only_letter(copy->a, 0)) {
+        /* \ln|c| di un numero di segno noto. */
+        int side = ck_constant_sign(copy->a);
+        if (side == 1 || side == -1) return ck_pair(CK_LN, side == 1 ? copy->a : ck_pair(CK_NEG, copy->a, NULL), NULL);
+    }
+    if (n->kind != CK_ARCSIN && n->kind != CK_ARCCOS) return copy;
+
+    const CkNode *u = copy->a, *one = ck_number_node(1), *two = ck_number_node(2), *quarter = ck_pair(CK_DIV, ck_node(CK_PI), two), *arc = NULL;
+    int number = ck_only_letter(u, 0);
+    if (number ? ck_sv_rational(u, &value) && ck_num_is_zero(ck_num_add(value, ck_num_int(-1))) : ck_sv_equal(u, x, 0, one, NULL)) arc = quarter;
+    else if (number ? ck_sv_rational(u, &value) && ck_num_is_zero(ck_num_add(value, ck_num_int(1))) : ck_sv_equal(u, x, 0, ck_pair(CK_NEG, one, NULL), NULL)) arc = ck_pair(CK_NEG, quarter, NULL);
+    else if (number) arc = ck_sv_plain(ck_pair(CK_ATAN, ck_pair(CK_DIV, u, ck_pair(CK_RADICAL, two, ck_pair(CK_SUB, one, ck_pair(CK_POW, u, two)))), NULL), x);
+    else if (n->kind == CK_ARCSIN) return copy;
+    else arc = ck_pair(CK_ARCSIN, u, NULL);
+    return n->kind == CK_ARCSIN ? arc : ck_pair(CK_SUB, quarter, arc);
+}
+
+/* I segni di un'espressione definita ma di segno ignoto, e quelli di una di cui
+ * non si sa nulla. */
+static const CkSvSigns ck_sv_defined = {{CK_ALL_SIGNS, CK_ALL_SIGNS, CK_ALL_SIGNS}}, ck_sv_unknown = {{0, 0, 0}};
+
+/* Mette insieme due risposte vere sulla stessa espressione. */
+static CkSvSigns ck_sv_meet(CkSvSigns a, CkSvSigns b) {
+    for (int k = 0; k < CK_SV_SETS; k++) a.at[k] = a.at[k] && b.at[k] && (a.at[k] & b.at[k]) ? a.at[k] & b.at[k] : a.at[k] ? a.at[k] : b.at[k];
+    return a;
+}
+
+/* Il numero d'ordine della lettera name nella cella, o -1. */
+static int ck_sv_place(const CkSv *q, char name) {
+    for (int i = 0; i < q->letters; i++) if (q->letter[i].name == name) return i;
+    return -1;
+}
+
+/* La sola lettera di n: 0 se non ne ha, -1 se ne ha più d'una. */
+static int ck_sv_single(const CkNode *n) {
+    if (!n) return 0;
+    if (n->kind == CK_LETTER) return n->name;
+    if (ck_word_binds(n->kind)) return -1;
+    int found = 0;
+    const CkNode *const part[3] = {n->a, n->b, n->c};
+    for (int i = 0; i < 3; i++) {
+        int name = ck_sv_single(part[i]);
+        if (!name) continue;
+        if (name < 0 || (found && found != name)) return -1;
+        found = name;
+    }
+    return found;
+}
+
+/* 530c. I segni di n, nella sola lettera x, che varia tra due numeri (o su
+ * tutta la retta se aspetta ancora di essere divisa). */
+static CkSvSigns ck_sv_line(const CkSv *q, const CkNode *n, char x) {
+    CkPrimEnd whole[2] = {{.infinite = -1}, {.infinite = 1}};
+    int place = ck_sv_place(q, x), open = 0;
+    if (place >= 0 && !q->letter[place].numeric) return ck_sv_unknown;
+    const CkPrimEnd *end = place < 0 ? whole : q->letter[place].end;
+    for (int pass = 0; pass < 2 && ck_status == CK_ACCEPTED; pass++) {
+        ck_sv_fresh(x, pass);
+        for (int k = 0; k < 2; k++) if (end[k].node) ck_eval(end[k].node);
+        open = ck_prim_mask(end, x, n);
+    }
+    ck_trial = ck_learning = 0;
+    int closed = open;
+    for (int k = 0; k < 2 && closed && ck_status == CK_ACCEPTED; k++) {
+        if (end[k].infinite) continue;
+        if (!ck_prim_continuous(n, x, end[k].node)) { closed = 0; break; }
+        int side = ck_prim_order(ck_prim_at(n, x, end[k].node), ck_number_node(0));
+        closed |= side == 2 ? CK_ALL_SIGNS : 1 << (side + 1);
+    }
+    if (ck_status != CK_ACCEPTED) return ck_sv_unknown;
+    return (CkSvSigns){{open, place >= 0 && place == q->letters - 1 ? closed : open, closed}};
+}
+
+/* 530c. I segni che i fatti danno a n, a -n e a una differenza rovesciata. */
+static CkSvSigns ck_sv_known(const CkSv *q, const CkNode *n) {
+    CkSvSigns found = ck_sv_unknown;
+    for (int i = 0; i < q->facts; i++) {
+        const CkNode *f = q->fact[i].tree;
+        int turned = (f->kind == CK_NEG && ck_same(f->a, n)) || (n->kind == CK_NEG && ck_same(n->a, f)) ||
+                     (f->kind == CK_SUB && n->kind == CK_SUB && ck_same(f->a, n->b) && ck_same(f->b, n->a));
+        if (!turned && !ck_same(f, n)) continue;
+        CkSvSigns s = q->fact[i].signs;
+        /* L'ultima lettera della cella corrente non è tra quelle di un fatto
+         * più esterno, che la lascia libera. */
+        if (q->fact[i].depth < q->letters) s.at[CK_SV_HALF] = s.at[CK_SV_OPEN];
+        if (turned) for (int k = 0; k < CK_SV_SETS; k++) s.at[k] = ck_prim_opposite(s.at[k]);
+        found = ck_sv_meet(found, s);
+    }
+    return found;
+}
+
+static CkSvSigns ck_sv_signs(const CkSv *q, const CkNode *n);
+
+/* 530c. I segni della lettera name: sopra un estremo inferiore \ge 0 è positiva,
+ * sotto un estremo superiore \le 0 è negativa; negli intervalli chiusi vale
+ * zero, al più, dove vale zero l'estremo. */
+static CkSvSigns ck_sv_letter(const CkSv *q, char name) {
+    int place = ck_sv_place(q, name);
+    if (place < 0) return memchr(q->wait, name, (size_t)q->waiting) ? ck_sv_defined : ck_sv_unknown;
+    CkSvSigns s = ck_sv_defined;
+    for (int side = 0; side < 2; side++) {
+        const CkNode *edge = side ? q->letter[place].high : q->letter[place].low;
+        if (!edge) continue;
+        CkSvSigns e = ck_sv_signs(q, edge);
+        for (int k = 0; k < CK_SV_SETS; k++) {
+            int last = k == CK_SV_HALF && place == q->letters - 1, inside = k == CK_SV_OPEN || (k == CK_SV_HALF && !last);
+            int mask = e.at[last ? CK_SV_OPEN : k], wrong = side ? CK_POSITIVE_BIT : CK_NEGATIVE_BIT, right = side ? CK_NEGATIVE_BIT : CK_POSITIVE_BIT;
+            if (mask && !(mask & wrong)) s.at[k] &= inside || !(mask & CK_ZERO_BIT) ? right : right | CK_ZERO_BIT;
+        }
+    }
+    return s;
+}
+
+/* 530c. I segni di n dalla forma del suo albero. */
+static CkSvSigns ck_sv_structure(const CkSv *q, const CkNode *n) {
+    if (n->kind == CK_LETTER) return ck_sv_letter(q, n->name);
+    CkSvSigns a = ck_sv_unknown, b = a, r = a;
+    int index = n->kind == CK_RADICAL && n->a->kind == CK_NUMBER && n->a->value >= 2 && n->a->value <= CK_MAX_ROOT ? (int)n->a->value : 0;
+    long long power = 0;
+    int whole = n->kind == CK_POW && ck_exponent(n->b, &power);
+    a = ck_sv_signs(q, n->kind == CK_RADICAL ? n->b : n->a);
+    if (n->kind == CK_ADD || n->kind == CK_SUB || n->kind == CK_MUL || n->kind == CK_DIV || (n->kind == CK_POW && !whole)) b = ck_sv_signs(q, n->b);
+    if (n->kind == CK_LN) b = ck_sv_signs(q, ck_pair(CK_SUB, n->a, ck_number_node(1)));
+    if (n->kind == CK_TAN) b = ck_sv_signs(q, ck_pair(CK_COS, n->a, NULL));
+    if (n->kind == CK_ARCSIN || n->kind == CK_ARCCOS) b = ck_sv_signs(q, ck_pair(CK_SUB, ck_number_node(1), ck_pair(CK_POW, n->a, ck_number_node(2))));
+    for (int k = 0; k < CK_SV_SETS && ck_status == CK_ACCEPTED; k++) {
+        /* Nella cella aperta si chiede anche che n sia derivabile: una radice
+         * e un valore assoluto non lo sono dove l'argomento vale zero. */
+        int u = a.at[k], v = b.at[k], smooth = k != CK_SV_OPEN || !(u & CK_ZERO_BIT);
+        if (!u) continue;
+        switch (n->kind) {
+        case CK_NEG: r.at[k] = ck_prim_opposite(u); break;
+        case CK_ADD: case CK_SUB: case CK_MUL: case CK_DIV:
+            r.at[k] = n->kind == CK_MUL && ck_same(n->a, n->b) ? (u & CK_ZERO_BIT) | (u & ~CK_ZERO_BIT ? CK_POSITIVE_BIT : 0) : ck_sign_combine(n->kind, u, v);
+            break;
+        case CK_EXP: r.at[k] = CK_POSITIVE_BIT; break;
+        case CK_SIN: case CK_COS: r.at[k] = CK_ALL_SIGNS; break;
+        case CK_ATAN: r.at[k] = u; break;
+        case CK_TAN: if (v && !(v & CK_ZERO_BIT)) r.at[k] = CK_ALL_SIGNS; break;
+        case CK_LN: if (u == CK_POSITIVE_BIT) r.at[k] = v ? v : CK_ALL_SIGNS; break;
+        case CK_LNABS: if (!(u & CK_ZERO_BIT)) r.at[k] = CK_ALL_SIGNS; break;
+        case CK_ABS: if (smooth) r.at[k] = (u & CK_ZERO_BIT) | (u & ~CK_ZERO_BIT ? CK_POSITIVE_BIT : 0); break;
+        case CK_ARCSIN: case CK_ARCCOS:
+            if (!v || (v & CK_NEGATIVE_BIT) || (k == CK_SV_OPEN && (v & CK_ZERO_BIT))) break;
+            r.at[k] = n->kind == CK_ARCSIN ? u : CK_ZERO_BIT | CK_POSITIVE_BIT;
+            break;
+        case CK_RADICAL:
+            if (index && smooth && (index % 2 || !(u & CK_NEGATIVE_BIT))) r.at[k] = u;
+            break;
+        case CK_POW:
+            if (!whole) { if (u == CK_POSITIVE_BIT && v) r.at[k] = CK_POSITIVE_BIT; break; }
+            if (power < 0 && (u & CK_ZERO_BIT)) break;
+            r.at[k] = !power ? CK_POSITIVE_BIT : power % 2 ? u : (u & CK_ZERO_BIT) | (u & ~CK_ZERO_BIT ? CK_POSITIVE_BIT : 0);
+            break;
+        default: break;
+        }
+    }
+    return r;
+}
+
+/* 530c. I segni di n nella cella corrente. */
+static CkSvSigns ck_sv_signs(const CkSv *q, const CkNode *n) {
+    if (!n || ck_status != CK_ACCEPTED || !ck_finite_step()) return ck_sv_unknown;
+    size_t mark = ck_used;
+    int name = ck_sv_single(n);
+    CkSvSigns s = ck_sv_unknown;
+    if (!name) {
+        /* Un numero: gli intervalli dicono che è definito e, se possono, il
+         * segno; lo zero lo dice l'algebra. */
+        CkIv box;
+        n = ck_sv_plain(n, 'x');
+        if (ck_floor_constant_tree(n, CK_ANY_ROOT) && ck_floor_constant_box(n, 128, &box) && box.known) {
+            int side = ck_prim_order(n, ck_number_node(0));
+            int mask = side == 2 ? CK_ALL_SIGNS : 1 << (side + 1);
+            s = (CkSvSigns){{mask, mask, mask}};
+        }
+    } else {
+        s = ck_sv_known(q, n);
+        if (name > 0 && ck_status == CK_ACCEPTED) s = ck_sv_meet(s, ck_sv_line(q, n, (char)name));
+        /* Se la lettera sola ha già deciso, la forma non aggiunge niente. */
+        if (ck_status == CK_ACCEPTED && !(name > 0 && s.at[CK_SV_OPEN] && s.at[CK_SV_CLOSED] && s.at[CK_SV_OPEN] != CK_ALL_SIGNS))
+            s = ck_sv_meet(s, ck_sv_structure(q, n));
+    }
+    if (q->letters && !q->letter[q->letters - 1].tight) s.at[CK_SV_CLOSED] = 0;
+    if (ck_status == CK_ACCEPTED) ck_used = mark;
+    return ck_status == CK_ACCEPTED ? s : ck_sv_unknown;
+}
+
+/* 1 se la maschera dice che il segno è positivo; se allowed è 1 anche zero. */
+static int ck_sv_least(int mask, int allowed) {
+    return mask && !(mask & CK_NEGATIVE_BIT) && (allowed || !(mask & CK_ZERO_BIT));
+}
+
+/* I segni punto per punto nella cella aperta. Quelli sulla cella chiusa valgono
+ * anche lì, e non chiedono che un radicando sia diverso da zero: per z < 0 è
+ * z - \sqrt{r^2} \le 0 anche con r = 0. */
+static int ck_sv_seen(CkSvSigns s) {
+    return s.at[CK_SV_OPEN] ? s.at[CK_SV_OPEN] : s.at[CK_SV_CLOSED];
+}
+
+/* 530d. Toglie da n le radici quadrate e i valori assoluti che i fatti e i
+ * segni della cella conoscono. L'argomento di un logaritmo o di un'arcotangente
+ * diventa il fatto a cui è uguale: \ln(r^2 \cos^2 t + r^2 \sin^2 t) è \ln(r^2). */
+static const CkNode *ck_sv_resolve(const CkSv *q, const CkNode *n) {
+    if (!n || n->kind == CK_NUMBER || n->kind == CK_LETTER || !ck_sv_single(n) || ck_status != CK_ACCEPTED) return n;
+    const CkNode *a = ck_sv_resolve(q, n->a), *b = ck_sv_resolve(q, n->b);
+    int root = n->kind == CK_RADICAL && n->a->kind == CK_NUMBER && n->a->value == 2;
+    if (n->kind == CK_ABS) {
+        int s = ck_sv_signs(q, a).at[CK_SV_OPEN];
+        if (s && !(s & CK_NEGATIVE_BIT)) return a;
+        if (s && !(s & CK_POSITIVE_BIT)) return ck_pair(CK_NEG, a, NULL);
+    }
+    for (int i = 0; i < q->facts && (root || n->kind == CK_ABS); i++) {
+        const CkNode *f = q->fact[i].tree;
+        if (!ck_sv_least(ck_sv_seen(q->fact[i].signs), 1)) continue;
+        if (root ? ck_sv_equal(ck_pair(CK_POW, f, ck_number_node(2)), q->letter[0].name, 0, b, NULL)
+                 : ck_sv_equal(a, q->letter[0].name, 0, f, NULL) || ck_sv_equal(a, q->letter[0].name, 0, ck_pair(CK_NEG, f, NULL), NULL)) return f;
+    }
+    for (int i = 0; i < q->facts && (n->kind == CK_LN || n->kind == CK_LNABS || n->kind == CK_ATAN); i++)
+        if (ck_sv_equal(a, q->letter[0].name, 0, q->fact[i].tree, NULL)) { a = q->fact[i].tree; break; }
+    if (a == n->a && b == n->b) return n;
+    CkNode *copy = ck_node(n->kind);
+    *copy = *n;
+    copy->a = a;
+    copy->b = b;
+    return copy;
+}
+
+/* 1 se ogni lettera di n è già divisa. */
+static int ck_sv_placed(const CkSv *q, const CkNode *n) {
+    for (int i = 0; i < q->waiting; i++) if (ck_mentions(n, q->wait[i])) return 0;
+    return 1;
+}
+
+/* 530d. Ritorna il posto della lettera v se, fissate le altre lettere di n, v
+ * percorre tutto il suo intervallo: nessuna di loro ha un estremo che dipende
+ * da v, nemmeno attraverso altre lettere. Altrimenti -1. */
+static int ck_sv_fibre(const CkSv *q, const CkNode *n, char v) {
+    int place = ck_sv_place(q, v);
+    if (place < 0) return -1;
+    unsigned char touched[CK_SV_LETTERS] = {0};
+    touched[place] = 1;
+    for (int i = place + 1; i < q->letters; i++) {
+        const CkSvLetter *w = &q->letter[i];
+        for (int j = place; j < i; j++)
+            if (touched[j] && ((w->low && ck_mentions(w->low, q->letter[j].name)) || (w->high && ck_mentions(w->high, q->letter[j].name)))) touched[i] = 1;
+        if (touched[i] && ck_mentions(n, w->name)) return -1;
+    }
+    return place;
+}
+
+/* Legge una lettera sola. */
+static char ck_sv_name(void) {
+    ck_skip();
+    char name = *ck_cursor;
+    if (!isalpha((unsigned char)name) || name == 'e' || isalnum((unsigned char)ck_cursor[1])) { ck_reject("a letter was expected"); return 0; }
+    ck_cursor++;
+    return name;
+}
+
+/* Legge un'espressione nella notazione dei certificati. */
+static const CkNode *ck_sv_tree(void) {
+    ck_skip();
+    return ck_status == CK_ACCEPTED ? ck_read() : ck_number_node(0);
+}
+
+/* 530d. Le regole ends (kind 0), rise (1) e fall (2), dalla lettera v in poi.
+ * Ritorna i segni di e, o quelli ignoti dopo aver detto che cosa manca. */
+static CkSvSigns ck_sv_fibre_rule(const CkSv *q, const CkNode *e, int kind) {
+    char v = ck_sv_name();
+    int place = ck_sv_fibre(q, e, v), last = place == q->letters - 1;
+    const CkNode *slope = ck_sv_tree(), *side[2] = {NULL, NULL};
+    CkSvSigns self = ck_sv_signs(q, e), at[2] = {ck_sv_unknown, ck_sv_unknown}, out = ck_sv_unknown;
+    if (ck_status != CK_ACCEPTED) return out;
+    if (place < 0) { ck_reject("the other letters of the expression do not let this letter range over its whole interval"); return out; }
+    if (!self.at[CK_SV_OPEN]) { ck_unsupported("cannot establish that the expression of a fact is defined on the cell"); return out; }
+
+    /* La curvatura, o la pendenza con il segno che serve. */
+    if (kind) ck_sv_equal(e, v, 1, slope, "the slope of a fact is not the derivative of its expression");
+    else ck_sv_equal(e, v, 2, ck_pair(CK_NEG, slope, NULL), "the curvature of a fact is not the second derivative of its expression");
+    CkSvSigns turn = ck_sv_signs(q, kind == 2 ? ck_pair(CK_NEG, slope, NULL) : slope);
+    if (ck_status == CK_ACCEPTED && !ck_sv_least(turn.at[CK_SV_OPEN], 1)) ck_unsupported("the sign of the slope or of the curvature of a fact is not established");
+
+    /* I valori agli estremi che la regola usa. */
+    for (int k = 0; k < 2 && ck_status == CK_ACCEPTED; k++) {
+        const CkNode *edge = k ? q->letter[place].high : q->letter[place].low;
+        if (kind == 2 - k) continue;
+        side[k] = ck_sv_tree();
+        if (!edge) { ck_reject("a fact uses the value at an infinite end"); return out; }
+        const CkNode *value = ck_put_letter(e, v, edge);
+        if (!ck_sv_signs(q, value).at[CK_SV_HALF]) { if (ck_status == CK_ACCEPTED) ck_unsupported("the expression of a fact is not established to be defined at an end of the interval"); return out; }
+        value = ck_sv_resolve(q, value);
+        ck_sv_equal(value, q->letter[0].name, 0, side[k], "the value of a fact at an end of the interval is wrong");
+        at[k] = ck_sv_signs(q, side[k]);
+        if (ck_status == CK_ACCEPTED && !ck_sv_least(at[k].at[CK_SV_OPEN], 1)) ck_unsupported("the sign of a fact at an end of the interval is not established");
+    }
+    if (ck_status != CK_ACCEPTED) return out;
+
+    /* Dentro l'intervallo basta che sia positivo uno degli estremi o la
+     * pendenza; agli estremi devono esserlo tutti quelli usati. */
+    for (int k = 0; k < CK_SV_SETS; k++) {
+        int inside = k == CK_SV_OPEN || (k == CK_SV_HALF && !last), from = k == CK_SV_HALF && last ? CK_SV_OPEN : k, strict = !inside;
+        if (!self.at[k]) continue;
+        if (inside) strict = ck_sv_least(turn.at[from], 0);
+        for (int j = 0; j < 2; j++) {
+            if (!side[j]) continue;
+            int positive = ck_sv_least(at[j].at[from], 0);
+            strict = inside ? strict || positive : strict && positive;
+        }
+        out.at[k] = strict ? CK_POSITIVE_BIT : CK_ZERO_BIT | CK_POSITIVE_BIT;
+    }
+    return out;
+}
+
+/* 530d. La regola squares. */
+static CkSvSigns ck_sv_squares_rule(const CkSv *q, const CkNode *e) {
+    const CkNode *more = ck_sv_tree(), *less = ck_sv_tree(), *gap = ck_sv_tree(), *two = ck_number_node(2);
+    if (ck_status != CK_ACCEPTED) return ck_sv_unknown;
+    ck_sv_equal(e, q->letter[0].name, 0, ck_pair(CK_SUB, more, less), "a fact is not the difference of the two quantities whose squares are compared");
+    ck_sv_equal(ck_pair(CK_SUB, ck_pair(CK_POW, more, two), ck_pair(CK_POW, less, two)), q->letter[0].name, 0, gap, "the squares of a fact do not differ by the given expression");
+    CkSvSigns s = ck_sv_signs(q, gap), self = ck_sv_signs(q, e), larger = ck_sv_signs(q, more), smaller = ck_sv_signs(q, less);
+    if (ck_status != CK_ACCEPTED) return ck_sv_unknown;
+    if (!ck_sv_least(s.at[CK_SV_OPEN], 1) || !ck_sv_least(larger.at[CK_SV_OPEN], 1) || !smaller.at[CK_SV_OPEN]) { ck_unsupported("the signs of a comparison of squares are not established"); return ck_sv_unknown; }
+    for (int k = 0; k < CK_SV_SETS; k++) {
+        int strict = ck_sv_least(s.at[k], 0) && larger.at[k] && smaller.at[k];
+        s.at[k] = !self.at[k] ? 0 : strict ? CK_POSITIVE_BIT : CK_ZERO_BIT | CK_POSITIVE_BIT;
+    }
+    return s;
+}
+
+/* 530d. Legge i fatti della cella corrente e li dimostra uno alla volta. */
+static void ck_sv_read_facts(CkSv *q) {
+    while (ck_status == CK_ACCEPTED && ck_word("fact")) {
+        const CkNode *e = ck_sv_tree();
+        CkSvSigns s = ck_sv_unknown;
+        if (q->facts == CK_SV_FACTS) { ck_unsupported("too many facts in the certificate of an integral"); return; }
+        if (!q->letters) { ck_reject("a fact needs a cell"); return; }
+        if (ck_word("plain")) s = ck_sv_signs(q, e);
+        else if (ck_word("same")) {
+            const CkNode *other = ck_sv_tree();
+            ck_sv_equal(ck_sv_resolve(q, e), q->letter[0].name, 0, other, "a fact is rewritten as a different expression");
+            CkSvSigns self = ck_sv_signs(q, e);
+            s = ck_sv_signs(q, other);
+            for (int k = 0; k < CK_SV_SETS; k++) if (!self.at[k]) s.at[k] = 0;
+        } else if (ck_word("ends")) s = ck_sv_fibre_rule(q, e, 0);
+        else if (ck_word("rise")) s = ck_sv_fibre_rule(q, e, 1);
+        else if (ck_word("fall")) s = ck_sv_fibre_rule(q, e, 2);
+        else if (ck_word("squares")) s = ck_sv_squares_rule(q, e);
+        else ck_reject("unknown rule for a fact");
+        if (ck_status != CK_ACCEPTED) return;
+        if (!ck_sv_least(ck_sv_seen(s), 1)) { ck_unsupported("the sign of a fact is not established"); return; }
+        if (!ck_tr_line()) { ck_reject("unexpected text after a fact"); return; }
+        q->fact[q->facts++] = (CkSvFact){e, s, q->letters};
+    }
+}
+
+/* 530e. Una cella in: ogni condizione vale, e l'integranda è quella della
+ * sorgente ed è integrabile. */
+static const CkNode *ck_sv_inside(CkSv *q) {
+    if (!ck_tr_line() || q->waiting) { ck_reject("a cell of the set must divide every letter"); return NULL; }
+    for (int i = 0; i < q->atoms && ck_status == CK_ACCEPTED; i++) {
+        const CkSvAtom *a = &q->atom[i];
+        if (!ck_word("holds")) { ck_reject("a cell of the set must show every condition"); return NULL; }
+        const CkNode *e = ck_sv_tree();
+        ck_sv_equal(ck_sv_resolve(q, a->tree), q->letter[0].name, 0, e, "a condition of the set is not the one of the source");
+        int s = ck_sv_signs(q, e).at[CK_SV_OPEN];
+        int holds = a->need == CK_SV_NONZERO ? s && !(s & CK_ZERO_BIT) : ck_sv_least(s, a->need == CK_SV_WEAK);
+        if (ck_status == CK_ACCEPTED && !holds) ck_unsupported("a condition of the set is not established on a cell");
+        if (ck_status == CK_ACCEPTED && !ck_tr_line()) ck_reject("unexpected text after a condition");
+    }
+    if (ck_status != CK_ACCEPTED) return NULL;
+    if (!ck_word("integrand")) { ck_reject("a cell of the set has no integrand"); return NULL; }
+    const CkNode *f = ck_sv_tree();
+    ck_sv_equal(ck_sv_resolve(q, q->function), q->letter[0].name, 0, f, "the integrand of a cell is not the one of the source times the Jacobian");
+    CkSvSigns s = ck_sv_signs(q, f);
+    if (ck_status != CK_ACCEPTED) return NULL;
+    if (!ck_tr_line()) { ck_reject("unexpected text after an integrand"); return NULL; }
+    int finite = 1, open = s.at[CK_SV_OPEN];
+    for (int i = 0; i < q->letters; i++) finite &= q->letter[i].low && q->letter[i].high;
+    if (!open) { ck_unsupported("the integrand is not established to be defined on a cell"); return NULL; }
+    if (!(finite && s.at[CK_SV_CLOSED]) && (open & CK_NEGATIVE_BIT) && (open & CK_POSITIVE_BIT)) {
+        ck_unsupported("the integrand is neither continuous on a closed bounded cell nor of constant sign, so Fubini's theorem is not justified");
+        return NULL;
+    }
+    if (!(finite && s.at[CK_SV_CLOSED])) q->unbounded |= open & ~CK_ZERO_BIT;
+    if ((q->unbounded & CK_NEGATIVE_BIT) && (q->unbounded & CK_POSITIVE_BIT)) {
+        ck_unsupported("two cells with an integrand not known to be bounded have opposite signs, and their integrals could cancel");
+        return NULL;
+    }
+    return f;
+}
+
+static const CkNode *ck_sv_node(CkSv *q);
+
+/* 530e. L'integrale nella lettera v della cella corrente, l'ultima, della
+ * funzione f: la primitiva, controllata qui, e poi il valore, nella cella delle
+ * lettere precedenti. Toglie la lettera dalla cella. */
+static const CkNode *ck_sv_integrate(CkSv *q, const CkNode *f, int facts) {
+    const CkSvLetter v = q->letter[q->letters - 1];
+    if (!v.low || !v.high) { ck_unsupported("a cell of the set is not bounded"); return NULL; }
+    if (!ck_word("primitive")) { ck_reject("an integral has no antiderivative"); return NULL; }
+    const CkNode *g = ck_sv_tree();
+    if (ck_status == CK_ACCEPTED && !ck_sv_placed(q, g)) ck_reject("an antiderivative depends on a letter already integrated");
+    ck_sv_equal(g, v.name, 1, f, "the derivative of an antiderivative is not the function to integrate");
+    CkSvSigns s = ck_sv_signs(q, g);
+    if (ck_status == CK_ACCEPTED && (!s.at[CK_SV_OPEN] || !s.at[CK_SV_HALF])) ck_unsupported("an antiderivative is not established to be regular inside and continuous up to the ends");
+    if (ck_status == CK_ACCEPTED && !ck_tr_line()) ck_reject("unexpected text after an antiderivative");
+    q->letters--;
+    q->wait[q->waiting++] = v.name;
+    q->facts = facts;
+    if (ck_status != CK_ACCEPTED) return NULL;
+
+    if (!ck_word("value")) { ck_reject("an integral has no value"); return NULL; }
+    const CkNode *value = ck_sv_tree();
+    if (ck_status == CK_ACCEPTED && !ck_sv_placed(q, value)) ck_reject("the value of an integral depends on its letter");
+    const CkNode *upper = ck_sv_resolve(q, ck_put_letter(g, v.name, v.high)), *lower = ck_sv_resolve(q, ck_put_letter(g, v.name, v.low));
+    if (q->letters) ck_sv_equal(ck_pair(CK_SUB, upper, lower), q->letter[0].name, 0, value, "the value of an integral is not the difference of its antiderivative");
+    else if (ck_status == CK_ACCEPTED) {
+        int side = ck_prim_order(ck_sv_plain(ck_pair(CK_SUB, upper, lower), v.name), ck_sv_plain(value, v.name));
+        if (side == 2) ck_unsupported("the value of an integral is not compared with the difference of its antiderivative");
+        else if (side) ck_reject("the value of an integral is not the difference of its antiderivative");
+    }
+    if (ck_status == CK_ACCEPTED && !ck_sv_signs(q, value).at[CK_SV_OPEN]) ck_unsupported("the value of an integral is not established to be defined");
+    if (ck_status == CK_ACCEPTED && !ck_tr_line()) ck_reject("unexpected text after a value");
+    return value;
+}
+
+/* 530e. Divide la retta della lettera v nei punti scritti e legge le celle da
+ * sinistra a destra. Ritorna la somma degli integrali, o NULL se sono tutte
+ * fuori dall'insieme. */
+static const CkNode *ck_sv_split(CkSv *q) {
+    char v = ck_sv_name();
+    long long count;
+    const CkNode *point[CK_SV_BREAKS + 2] = {NULL}, *sum = NULL;
+    char *place = ck_status == CK_ACCEPTED ? memchr(q->wait, v, (size_t)q->waiting) : NULL;
+    if (!place || !ck_tr_ll(&count, 0, CK_SV_BREAKS)) { ck_reject("a cell divides a letter that is not waiting"); return NULL; }
+    int tight = !q->letters || q->letter[q->letters - 1].tight;
+    unsigned char fixed[CK_SV_BREAKS + 2] = {0}, closed[CK_SV_BREAKS + 2] = {0};
+    for (int i = 1; i <= count; i++) {
+        point[i] = ck_sv_tree();
+        if (ck_status == CK_ACCEPTED && !ck_sv_placed(q, point[i])) ck_reject("an end of a cell depends on a letter that is not divided yet");
+        CkSvSigns s = ck_sv_signs(q, point[i]);
+        if (ck_status != CK_ACCEPTED) return NULL;
+        if (!s.at[CK_SV_OPEN]) { ck_unsupported("an end of a cell is not established to be defined"); return NULL; }
+        fixed[i] = !ck_sv_single(point[i]);
+        closed[i] = s.at[CK_SV_CLOSED] != 0;
+    }
+    if (!ck_tr_line()) { ck_reject("unexpected text after the points of a division"); return NULL; }
+    q->waiting--;
+    *place = q->wait[q->waiting];
+    fixed[0] = fixed[count + 1] = closed[0] = closed[count + 1] = 1;
+    for (int i = 0; i <= count && ck_status == CK_ACCEPTED; i++) {
+        /* Gli estremi in ordine stretto nella cella delle lettere precedenti. */
+        CkSvLetter w = {.name = v, .low = point[i], .high = point[i + 1], .numeric = fixed[i] && fixed[i + 1], .tight = tight && closed[i] && closed[i + 1]};
+        if (w.low && w.high && !ck_sv_least(ck_sv_signs(q, ck_pair(CK_SUB, w.high, w.low)).at[CK_SV_OPEN], 0)) {
+            if (ck_status == CK_ACCEPTED) ck_unsupported("the ends of the cells are not established to be in increasing order");
+            return NULL;
+        }
+        if (w.numeric) {
+            w.end[0] = w.low ? (CkPrimEnd){.node = w.low} : (CkPrimEnd){.infinite = -1};
+            w.end[1] = w.high ? (CkPrimEnd){.node = w.high} : (CkPrimEnd){.infinite = 1};
+            ck_prim_enclose(&w.end[0]);
+            ck_prim_enclose(&w.end[1]);
+            if (ck_status == CK_ACCEPTED && !ck_prim_before(&w.end[0], &w.end[1])) ck_unsupported("the ends of a cell are too close to tell");
+        }
+        if (ck_status != CK_ACCEPTED) return NULL;
+        int facts = q->facts;
+        q->letter[q->letters++] = w;
+        const CkNode *f = ck_sv_node(q);
+        if (ck_status != CK_ACCEPTED) return NULL;
+        if (f) {
+            const CkNode *part = ck_sv_integrate(q, f, facts);
+            if (ck_status != CK_ACCEPTED) return NULL;
+            sum = sum ? ck_pair(CK_ADD, sum, part) : part;
+        } else {
+            q->letters--;
+            q->wait[q->waiting++] = v;
+            q->facts = facts;
+        }
+        /* La lettera aspetta di nuovo, in fondo: si riprende per la cella dopo. */
+        if (i < count) q->waiting--;
+    }
+    return sum;
+}
+
+/* Legge una cella: i suoi fatti, poi che cosa le succede. Ritorna la funzione
+ * da integrare sulle lettere della cella, o NULL se è fuori dall'insieme. */
+static const CkNode *ck_sv_node(CkSv *q) {
+    ck_sv_read_facts(q);
+    if (ck_status != CK_ACCEPTED) return NULL;
+    if (ck_word("split")) return ck_sv_split(q);
+    if (ck_word("in")) return ck_sv_inside(q);
+    long long k;
+    if (!ck_word("out") || !ck_tr_ll(&k, 1, q->atoms)) { ck_reject("a cell is neither divided, nor in the set, nor outside it"); return NULL; }
+    const CkSvAtom *a = &q->atom[k - 1];
+    const CkNode *e = ck_sv_tree();
+    if (a->inner || a->need == CK_SV_NONZERO) { ck_reject("a cell is outside the set for a condition that does not define it"); return NULL; }
+    if (!q->letters) { ck_reject("the whole space cannot be a cell"); return NULL; }
+    ck_sv_equal(ck_sv_resolve(q, a->tree), q->letter[0].name, 0, e, "a condition of the set is not the one of the source");
+    int s = ck_sv_seen(ck_sv_signs(q, e));
+    if (ck_status == CK_ACCEPTED && (!s || (s & CK_POSITIVE_BIT) || (a->need == CK_SV_WEAK && (s & CK_ZERO_BIT)))) ck_unsupported("a cell is not established to be outside the set");
+    if (ck_status == CK_ACCEPTED && !ck_tr_line()) ck_reject("unexpected text after a cell");
+    return NULL;
+}
+
+/* 530a. Aggiunge una condizione; una già presente non si ripete. Una condizione
+ * dell'insieme viene sempre prima di una della sola integranda. */
+static void ck_sv_atom(CkSv *q, const CkNode *tree, CkSvNeed need, int inner) {
+    for (int i = 0; i < q->atoms; i++) if (q->atom[i].need == need && ck_same(q->atom[i].tree, tree)) return;
+    if (q->atoms == CK_SV_ATOMS) { ck_unsupported("too many conditions in the certificate of an integral"); return; }
+    q->atom[q->atoms++] = (CkSvAtom){tree, need, inner};
+}
+
+/* 530a. Aggiunge le condizioni perché n sia definita, prima quelle dei suoi
+ * argomenti. Un numero deve essere definito qui. */
+static void ck_sv_domain(CkSv *q, const CkNode *n, int inner) {
+    CkNum exponent;
+    long long power;
+    if (!n || n->kind == CK_NUMBER || n->kind == CK_LETTER || ck_status != CK_ACCEPTED) return;
+    if (!ck_sv_single(n)) {
+        if (!ck_sv_signs(q, n).at[CK_SV_OPEN] && ck_status == CK_ACCEPTED) ck_unsupported("a number of the source is not established to be defined");
+        return;
+    }
+    if (n->kind != CK_RADICAL) ck_sv_domain(q, n->a, inner);
+    ck_sv_domain(q, n->b, inner);
+    switch (n->kind) {
+    case CK_NEG: case CK_ADD: case CK_SUB: case CK_MUL: case CK_EXP: case CK_SIN: case CK_COS: case CK_ATAN: case CK_ABS: return;
+    case CK_DIV: if (ck_sv_single(n->b)) ck_sv_atom(q, n->b, CK_SV_NONZERO, inner); return;
+    case CK_LN: ck_sv_atom(q, n->a, CK_SV_POSITIVE, inner); return;
+    case CK_TAN: ck_sv_atom(q, ck_pair(CK_COS, n->a, NULL), CK_SV_NONZERO, inner); return;
+    case CK_ARCSIN: case CK_ARCCOS: ck_sv_atom(q, ck_pair(CK_SUB, ck_number_node(1), ck_pair(CK_POW, n->a, ck_number_node(2))), CK_SV_WEAK, inner); return;
+    case CK_RADICAL:
+        if (!ck_ha_rational(n->a, &exponent) || !ck_num_is_int(exponent) || n->a->kind != CK_NUMBER || n->a->value < 2) break;
+        if (n->a->value % 2 == 0) ck_sv_atom(q, n->b, CK_SV_WEAK, inner);
+        return;
+    case CK_POW:
+        if (!ck_exponent(n->b, &power)) ck_sv_atom(q, n->a, CK_SV_POSITIVE, inner);
+        else if (power < 0) ck_sv_atom(q, n->a, CK_SV_NONZERO, inner);
+        return;
+    default: break;
+    }
+    ck_unsupported("the source uses a function that the certificate of an integral does not read");
+}
+
+/* 530a. Rilegge la sorgente e ne prende le condizioni, l'integranda e il valore.
+ * Ritorna 0 se non è nella notazione degli integrali su un insieme. */
+static int ck_sv_source(CkSv *q, CkLaWork *work, const char *source) {
+    const CkNode *names[256] = {0};
+    CkScReader r = {.input = {.at = source, .work = work}, .coordinates = names, .rounding = 1};
+    CkLaSource *s = &r.input;
+    int dimension = 0, name, relation;
+    char coordinate[3];
+    if (!(ck_la_take(s, "\\iiint") || ck_la_take(s, "\\iint") || ck_la_take(s, "\\int")) || !ck_la_take(s, "_") || !ck_la_take(s, "{") || !ck_la_take(s, "\\{") || !ck_la_take(s, "(")) return 0;
+    do {
+        if (dimension == 3 || !ck_zf_letter(s, &name) || strchr("eid", name) || names[name]) return 0;
+        names[name] = ck_tp_variable(name);
+        q->used[name] = 1;
+        q->wait[q->waiting++] = coordinate[dimension++] = (char)name;
+    } while (ck_la_take(s, ","));
+    long long power;
+    if (dimension < 2 || !ck_la_take(s, ")") || !ck_la_take(s, "\\in") || !ck_io_reals(s) || !ck_la_take(s, "^")) return 0;
+    int braced = ck_la_take(s, "{");
+    if (!ck_la_bound_integer(s, &power, 0, !braced) || power != dimension || (braced && !ck_la_take(s, "}")) || !ck_la_take(s, "\\mid")) return 0;
+
+    /* Le condizioni: catene di confronti unite da \land. */
+    do {
+        const CkNode *left = ck_sc_sum_source(&r);
+        if (!left) return 0;
+        int links = 0;
+        while ((relation = ck_rf_relation(s)) != 0) {
+            if (relation < 3 || relation > 6) return 0;
+            const CkNode *right = ck_sc_sum_source(&r);
+            if (!right) return 0;
+            ck_sv_atom(q, relation % 2 ? ck_pair(CK_SUB, right, left) : ck_pair(CK_SUB, left, right), relation >= 5 ? CK_SV_POSITIVE : CK_SV_WEAK, 0);
+            left = right;
+            links++;
+        }
+        if (!links) return 0;
+    } while (ck_la_take(s, "\\land") || ck_la_take(s, "\\wedge"));
+    if (!ck_la_take(s, "\\}") || !ck_la_take(s, "}")) return 0;
+
+    /* L'integranda e i differenziali, in qualunque ordine. */
+    r.differential = 1;
+    q->function = ck_sc_sum_source(&r);
+    r.differential = 0;
+    if (!q->function) return 0;
+    for (int i = 0, seen = 0; i < dimension; i++) {
+        if (!ck_la_take(s, "d") || !ck_zf_letter(s, &name)) return 0;
+        int bit = 0;
+        for (int j = 0; j < dimension; j++) if (coordinate[j] == name) bit = 1 << j;
+        if (!bit || (seen & bit)) return 0;
+        seen |= bit;
+    }
+    for (int i = 0, links = q->atoms; i < links; i++) {
+        const CkNode *difference = q->atom[i].tree;
+        ck_sv_domain(q, difference->b, 0);
+        ck_sv_domain(q, difference->a, 0);
+    }
+    ck_sv_domain(q, q->function, 1);
+    for (int i = 0; i < dimension; i++) names[(int)coordinate[i]] = NULL;
+    if (ck_la_take(s, "=")) { q->value = ck_sc_sum_source(&r); if (!q->value || ck_sv_single(q->value)) return 0; }
+    ck_la_space(s);
+    return !*s->at && ck_status == CK_ACCEPTED;
+}
+
+/* 530b. Le righe polar. */
+static void ck_sv_charts(CkSv *q) {
+    while (ck_status == CK_ACCEPTED && ck_word("polar")) {
+        char old[2] = {ck_sv_name(), ck_sv_name()}, fresh[2] = {ck_sv_name(), ck_sv_name()};
+        const CkNode *number[4];
+        for (int i = 0; i < 4; i++) number[i] = ck_sv_tree();
+        if (ck_status != CK_ACCEPTED) return;
+        for (int i = 0; i < 2; i++) {
+            char *place = memchr(q->wait, old[i], (size_t)q->waiting);
+            if (!place || q->used[(unsigned char)fresh[i]]) { ck_reject("a change of coordinates uses a letter twice, or one that is not a coordinate"); return; }
+            *place = fresh[i];
+            q->used[(unsigned char)fresh[i]] = 1;
+        }
+        for (int i = 0; i < 4; i++)
+            if (ck_sv_single(number[i]) || !ck_sv_signs(q, number[i]).at[CK_SV_OPEN] || (i > 1 && ck_constant_sign(number[i]) != 1)) { ck_reject("the centre and the axes of a change of coordinates must be numbers, and the axes positive"); return; }
+        const CkNode *r = ck_tp_variable(fresh[0]), *t = ck_tp_variable(fresh[1]);
+        for (int i = 0; i < 2; i++) {
+            const CkNode *image = ck_pair(CK_ADD, number[i], ck_pair(CK_MUL, ck_pair(CK_MUL, number[2 + i], r), ck_pair(i ? CK_SIN : CK_COS, t, NULL)));
+            for (int k = 0; k < q->atoms; k++) q->atom[k].tree = ck_put_letter(q->atom[k].tree, old[i], image);
+            q->function = ck_put_letter(q->function, old[i], image);
+        }
+        q->function = ck_pair(CK_MUL, q->function, ck_pair(CK_MUL, ck_pair(CK_MUL, number[2], number[3]), r));
+        ck_sv_atom(q, r, CK_SV_POSITIVE, 0);
+        ck_sv_atom(q, ck_pair(CK_ADD, ck_node(CK_PI), t), CK_SV_POSITIVE, 0);
+        ck_sv_atom(q, ck_pair(CK_SUB, ck_node(CK_PI), t), CK_SV_POSITIVE, 0);
+        if (!ck_tr_line()) ck_reject("unexpected text after a change of coordinates");
+    }
+}
+
+/* Legge la risposta a una richiesta: un numero scritto in LaTeX. */
+static const CkNode *ck_sv_answer(CkLaWork *work, const char *answer) {
+    const CkNode *names[256] = {0};
+    CkScReader r = {.input = {.at = answer, .work = work}, .coordinates = names, .rounding = 1};
+    const CkNode *value = ck_sc_sum_source(&r);
+    ck_la_space(&r.input);
+    return value && !*r.input.at && !ck_sv_single(value) ? value : NULL;
+}
+
+/* Il controllo del certificato set-integral. */
+static CkAnswer ck_set_integral(const char **text, const char **why, long long steps, const CkExpected *expected) {
+    ck_begin(*text, steps);
+    CkLaWork work = {(unsigned long long)ck_eval_limit, CK_ARENA_BYTES};
+    CkSv *q = calloc(1, sizeof *q);
+    char *source = NULL, *answer = NULL;
+    const char *result = NULL;
+    if (!q) { ck_unsupported("checker memory exhausted"); goto done; }
+    ck_real = CK_REAL_FIRST_DERIVATIVE;
+    ck_scaled_roots = 1;
+    if (!ck_word("certificate") || !ck_word("set-integral") || !ck_tr_line() || !ck_word("version") || !ck_word("1") || !ck_tr_line() || !(source = ck_la_source_text(&work))) goto done;
+    if (!ck_sv_source(q, &work, source)) { if (ck_status == CK_ACCEPTED) ck_unsupported("the source is not an integral over a set that this certificate reads"); goto done; }
+    ck_sv_charts(q);
+    const CkNode *total = ck_status == CK_ACCEPTED ? ck_sv_node(q) : NULL;
+    if (ck_status != CK_ACCEPTED) goto done;
+    if (!total) total = ck_number_node(0);
+
+    /* Il valore trovato contro quello scritto. */
+    int truth = 1;
+    if (!q->value) {
+        if (!(answer = ck_ls_answer_text(&work, 0)) || !(q->value = ck_sv_answer(&work, answer))) goto done;
+        result = answer;
+    } else {
+        if (!ck_word("result")) goto done;
+        truth = ck_word("true");
+        if ((!truth && !ck_word("false")) || !ck_tr_line()) goto done;
+        result = truth ? "true" : "false";
+    }
+    if (!ck_word("end") || !ck_tr_line()) goto done;
+    if (!ck_sv_signs(q, q->value).at[CK_SV_OPEN]) { ck_unsupported("the written value is not established to be defined"); goto done; }
+    int side = ck_prim_order(ck_sv_plain(total, 'x'), ck_sv_plain(q->value, 'x'));
+    if (ck_status != CK_ACCEPTED) goto done;
+    if (side == 2) ck_unsupported("the value of the integral is not compared with the written one");
+    else if ((side == 0) != truth) ck_reject("the value of the integral does not give the stated result");
+    else ck_expect_theorem(expected, source, result);
+    if (ck_status == CK_ACCEPTED) goto close;
+done:
+    if (ck_status == CK_ACCEPTED) ck_reject("malformed certificate of an integral over a set");
+close:
+    ck_real = ck_scaled_roots = 0;
+    free(source);
+    free(answer);
+    free(q);
+    *text = ck_cursor;
+    *why = ck_reason;
+    CkAnswer outcome = ck_status;
+    ck_finish();
+    return outcome;
+}
+
+/* =============================================================================
  * 312. CONTROIMMAGINI DI SEMIRETTE: CONTROLLO DELLA DERIVAZIONE
  * =============================================================================
  *
@@ -184157,6 +185121,9 @@ static CkAnswer ck_check_request(const char **text,const char **why,long long st
     static const char physical[] = "certificate physical-quantity";
     if (!strncmp(start, physical, sizeof physical - 1) && isspace((unsigned char)start[sizeof physical - 1]))
         return ck_physical_quantity(text, why, steps, expected);
+    static const char set_integral[] = "certificate set-integral";
+    if (!strncmp(start, set_integral, sizeof set_integral - 1) && isspace((unsigned char)start[sizeof set_integral - 1]))
+        return ck_set_integral(text, why, steps, expected);
     static const char translated_region[]="certificate translated-region";
     if (!strncmp(start,translated_region,sizeof translated_region-1) && isspace((unsigned char)start[sizeof translated_region-1]))
         return ck_translated_region(text,why,steps,expected);

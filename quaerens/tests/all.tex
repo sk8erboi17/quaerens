@@ -48893,6 +48893,139 @@ Every statement below is true. They are not exercises of a book: they are new pr
 \end{enumerate}
 
 
+% FILE: certified_region_integrals
+\subsection{Double and triple integrals over sets, each with a certificate for the whole reduction (12)}
+Every statement below is true. They are new problems, not exercises of a book: normal domains, half discs, a disc that passes through the pole, an ellipse, an annulus with a logarithm, an integrand that is not bounded, a circular segment, a half ball, a cone, a cylinder cut by an oblique plane, a tetrahedron, a sector whose ends are multiples of $\frac{\pi}{4}$. The values were computed by hand and compared with a sum over a grid of points.
+
+\paragraph{Purpose.} Chapter 530 of \texttt{main.c} writes a \texttt{set-integral} certificate: the change of coordinates, the cells of the set with the reason why each is inside or outside, and an antiderivative for each letter. Chapter 530 of \texttt{checker.c} checks it against the statement as written. Before that chapter the same verdicts were given, and said that the change of variables had no certificate.
+
+\paragraph{Expected result.} Every statement is proved, and every proof carries a \texttt{set-integral} certificate that the checker accepts.
+
+\begin{enumerate}
+\item $\displaystyle \int_{\{(x, y) \in \mathbb{R}^{2} \mid 0 < x < 2 \land 0 < y < x^{2}\}} (x + y) \, dx \, dy = \frac{36}{5}$
+\item $\displaystyle \int_{\{(x, y) \in \mathbb{R}^{2} \mid x^{2} + y^{2} < 9 \land y > 0\}} y \, dx \, dy = 18$
+\item $\displaystyle \int_{\{(x, y) \in \mathbb{R}^{2} \mid x^{2} + y^{2} < 6x\}} \sqrt{x^{2} + y^{2}} \, dx \, dy = 96$
+\item $\displaystyle \int_{\{(x, y) \in \mathbb{R}^{2} \mid 4x^{2} + y^{2} < 4\}} 1 \, dx \, dy = 2\pi$
+\item $\displaystyle \int_{\{(x, y) \in \mathbb{R}^{2} \mid 1 < x^{2} + y^{2} < e^{2}\}} \ln(x^{2} + y^{2}) \, dx \, dy = \pi (e^{2} + 1)$
+\item $\displaystyle \int_{\{(x, y) \in \mathbb{R}^{2} \mid 0 < x < 1 \land 0 < y < 1\}} \frac{1}{\sqrt{x}} \, dx \, dy = 2$
+\item $\displaystyle \int_{\{(x, y) \in \mathbb{R}^{2} \mid x^{2} + y^{2} < 4 \land x > 1\}} 1 \, dx \, dy = \frac{4\pi}{3} - \sqrt{3}$
+\item $\displaystyle \int_{\{(x, y, z) \in \mathbb{R}^{3} \mid x^{2} + y^{2} + z^{2} < 4 \land z > 0\}} z \, dx \, dy \, dz = 4\pi$
+\item $\displaystyle \int_{\{(x, y, z) \in \mathbb{R}^{3} \mid \sqrt{x^{2} + y^{2}} < z < 3\}} z \, dx \, dy \, dz = \frac{81}{4} \pi$
+\item $\displaystyle \int_{\{(x, y, z) \in \mathbb{R}^{3} \mid x^{2} + y^{2} < 1 \land 0 < z < 3 - x\}} 1 \, dx \, dy \, dz = 3\pi$
+\item $\displaystyle \int_{\{(x, y, z) \in \mathbb{R}^{3} \mid 0 < x < 1 \land 0 < y < x \land 0 < z < x + y\}} z \, dx \, dy \, dz = \frac{7}{24}$
+\item $\displaystyle \int_{\{(x, y) \in \mathbb{R}^{2} \mid x^{2} + y^{2} < 4 \land x < 0 \land y > x\}} (x + y^{2}) \, dx \, dy = \frac{3\pi}{2} - \frac{11}{3} - \frac{4\sqrt{2}}{3}$
+\end{enumerate}
+
+
+% FILE: false_certified_region_integrals
+\subsection{False values of integrals over sets, refuted with a certificate (6)}
+Every statement below is false: half or twice the value, the area of the outer disc instead of that of the annulus, the integral of a root with its factor forgotten, a segment with the triangle added instead of removed, a cone with the wrong power.
+
+\paragraph{Expected result.} Every statement is refuted, and every refutation carries a \texttt{set-integral} certificate that ends with \texttt{result false}.
+
+\begin{enumerate}
+\item $\displaystyle \int_{\{(x, y) \in \mathbb{R}^{2} \mid x^{2} + y^{2} < 9 \land y > 0\}} y \, dx \, dy = 9$
+\item $\displaystyle \int_{\{(x, y) \in \mathbb{R}^{2} \mid 4x^{2} + y^{2} < 4\}} 1 \, dx \, dy = 4\pi$
+\item $\displaystyle \int_{\{(x, y) \in \mathbb{R}^{2} \mid 1 < x^{2} + y^{2} < 9\}} 1 \, dx \, dy = 9\pi$
+\item $\displaystyle \int_{\{(x, y) \in \mathbb{R}^{2} \mid 0 < x < 1 \land 0 < y < 1\}} \frac{1}{\sqrt{x}} \, dx \, dy = 1$
+\item $\displaystyle \int_{\{(x, y) \in \mathbb{R}^{2} \mid x^{2} + y^{2} < 4 \land x > 1\}} 1 \, dx \, dy = \frac{4\pi}{3} + \sqrt{3}$
+\item $\displaystyle \int_{\{(x, y, z) \in \mathbb{R}^{3} \mid \sqrt{x^{2} + y^{2}} < z < 3\}} z \, dx \, dy \, dz = \frac{27}{2} \pi$
+\end{enumerate}
+
+
+% FILE: divergent_region_integrals
+\subsection{Integrals that do not exist (13)}
+None of the integrals below exists as a finite number: the integrand is not integrable in absolute value near a line or a point of the set, or the set has infinite measure. In the first four $\frac{y}{x^{2}}$ integrates to $0$ in $y$ for every $x$, so the iterated integral in the order $y$, $x$ is $0$, while $\int |y| x^{-2} \, dx \, dy = +\infty$: Fubini's theorem does not apply. The last five are the same defect on a surface given by an equation, on the boundary of a solid, and on the unbounded set $|y| < \frac{1}{x}$, where $y$ integrates to $0$ for every $x$: as a plane integral, in Green's formula, whose theorem is about bounded sets, and on a parametrized surface.
+
+\paragraph{Purpose.} Anti-regression tests: until chapter 530 was written the engine proved the first four and some of the last five, without a certificate, because it did not ask whether the integral of the absolute value is finite (rule 111d-1 of \texttt{main.c}).
+
+\paragraph{Expected result.} No statement is proved, none is refuted, no request is solved, and no verdict carries a certificate.
+
+\begin{enumerate}
+\item $\displaystyle \int_{\{(x, y) \in \mathbb{R}^{2} \mid 0 < x < 1 \land -1 < y < 1\}} \frac{y}{x^{2}} \, dx \, dy = 0$
+\item $\displaystyle \int_{\{(x, y) \in \mathbb{R}^{2} \mid 0 < x < 1 \land -1 < y < 1\}} \frac{y}{x^{2}} \, dx \, dy$
+\item $\displaystyle \forall a \in \mathbb{R}^{+}\ (\int_{\{(x, y) \in \mathbb{R}^{2} \mid 0 < x < a \land -a < y < a\}} \frac{y}{x^{2}} \, dx \, dy = 0)$
+\item $\displaystyle \int_{\{(x, y, z) \in \mathbb{R}^{3} \mid z = 1 \land 0 < x < 1 \land -1 < y < 1\}} \frac{y}{x^{2}} \, dS = 0$
+\item $\displaystyle \int_{\{(x, y) \in \mathbb{R}^{2} \mid 0 < x < 1 \land 0 < y < 1\}} \frac{1}{x} \, dx \, dy = 1$
+\item $\displaystyle \int_{\{(x, y) \in \mathbb{R}^{2} \mid -1 < x < 1 \land 0 < y < 1\}} \frac{1}{x} \, dx \, dy = 0$
+\item $\displaystyle \int_{\{(x, y) \in \mathbb{R}^{2} \mid x^{2} + y^{2} < 1\}} \frac{1}{x^{2} + y^{2}} \, dx \, dy = 2\pi$
+\item $\displaystyle \int_{\{(x, y) \in \mathbb{R}^{2} \mid x > 0 \land 0 < y < 1\}} 1 \, dx \, dy = 1$
+\item $\displaystyle \int_{\{(x, y, z) \in \mathbb{R}^{3} \mid x^{2} + y^{2} + z^{2} = 1 \land z > 0\}} \frac{x}{z^{2}} \, dS = 0$
+\item $\displaystyle \int_{\partial \{(x, y, z) \in \mathbb{R}^{3} \mid x^{2} + y^{2} + z^{2} < 1 \land z > 0\}} \frac{x}{z^{2}} \, dS = 0$
+\item $\displaystyle \int_{\{(x, y) \in \mathbb{R}^{2} \mid 0 < x < 1 \land -\frac{1}{x} < y < \frac{1}{x}\}} y \, dx \, dy = 0$
+\item $\displaystyle \int_{\partial^{+} \{(x, y) \in \mathbb{R}^{2} \mid 0 < x < 1 \land -\frac{1}{x} < y < \frac{1}{x}\}} (-\frac{y^{2}}{2}, 0) \cdot dP = 0$
+\item $\displaystyle \int_{\{(x, y, z) = (u, v, 0) \mid (u, v) \in \{(u, v) \in \mathbb{R}^{2} \mid 0 < u < 1 \land -\frac{1}{u} < v < \frac{1}{u}\}\}} y \, dS = 0$
+\end{enumerate}
+
+
+% FILE: undefined_region_integrals
+\subsection{Integrals of expressions that are not defined on their domain (14)}
+In every statement below the integrand, or a component of the parametrization, is undefined on a part of the domain that has positive measure, or the parametrization jumps: $(t, \sqrt{t})$ is not a curve on $[-1, 1]$, $(t, \arctan \frac{1}{t})$ is torn at $t = 0$, and $(u, v, \arctan \frac{1}{u})$ along $u = 0$. A computation that simplifies $(\sqrt{x})^{2}$ to $x$ before asking where $\sqrt{x}$ exists still finds the number written on the right.
+
+\paragraph{Purpose.} Anti-regression tests of rule 111d-2 of \texttt{main.c}: before it most of these statements were proved, without a certificate.
+
+\paragraph{Expected result.} No statement is proved and none is refuted: an integral that does not exist has no value to compare. No verdict carries a certificate.
+
+\begin{enumerate}
+\item $\displaystyle \int_{\{(x, y) \in \mathbb{R}^{2} \mid 0 < x < 2 \land 0 < y < 2\}} (\sqrt{1 - x^{2} - y^{2}})^{2} \, dx \, dy = -\frac{20}{3}$
+\item $\displaystyle \int_{\{(x, y) \in \mathbb{R}^{2} \mid 0 < x < 2 \land 0 < y < 2\}} e^{\ln(1 - x)} \, dx \, dy = 0$
+\item $\displaystyle \int_{\{(x, y, z) = (u, v, \sqrt{1 - u^{2} - v^{2}}) \mid (u, v) \in \{(u, v) \in \mathbb{R}^{2} \mid 0 < u < 2 \land 0 < v < 2\}\}} z \, dS = 4$
+\item $\displaystyle \int_{\{(x, y) = (t, \sqrt{t}) \mid t \in [-1, 1]\}} (y, 0) \cdot dP = \frac{2}{3}$
+\item $\displaystyle \int_{\{(x, y) = (\sqrt{t}, \sqrt{t}) \mid t \in [-1, 1]\}} (x, y) \cdot dP = 2$
+\item $\displaystyle \int_{\{(x, y) = (t, \frac{|t|}{t}) \mid t \in [-1, 1]\}} (1, 1) \cdot dP = 2$
+\item $\displaystyle \int_{\{(x, y) = (t, \arctan \frac{1}{t}) \mid t \in [-1, 1]\}} (0, 1) \cdot dP = -\frac{\pi}{2}$
+\item $\displaystyle \int_{\{(x, y) = (t, \arctan \frac{1}{t}) \mid t \in [-1, 1]\}} (1, 0) \cdot dP = 2$
+\item $\displaystyle \int_{\{(x, y) = (t, \sqrt{t}) \mid t \in [-1, 1]\}} (1, 0) \cdot dP = 2$
+\item $\displaystyle \forall a \in \mathbb{R}^{+}\ (\int_{\{(x, y) = (t, \sqrt{t}) \mid t \in [-a, a]\}} (1, 0) \cdot dP = 2a)$
+\item $\displaystyle \forall a \in \mathbb{R}^{+}\ (\int_{\{(x, y) \in \mathbb{R}^{2} \mid 0 < x < 2a \land 0 < y < 2a\}} (\sqrt{a^{2} - x^{2} - y^{2}})^{2} \, dx \, dy = -\frac{20 a^{4}}{3})$
+\item $\displaystyle \int_{\{(x, y, z) \in \mathbb{R}^{3} \mid x^{2} + y^{2} + z^{2} = 1 \land z > 0\}} (\sqrt{x - 2})^{2} \, dS = -4\pi$
+\item $\displaystyle \int_{\{(x, y, z) = (u, v, \frac{|u|}{u}) \mid (u, v) \in \{(u, v) \in \mathbb{R}^{2} \mid -1 < u < 1 \land 0 < v < 1\}\}} z \, dS = 0$
+\item $\displaystyle \int_{\{(x, y, z) = (u, v, \arctan \frac{1}{u}) \mid (u, v) \in \{(u, v) \in \mathbb{R}^{2} \mid -1 < u < 1 \land 0 < v < 1\}\}} (0, 0, 1) \cdot n \, dS = 2$
+\end{enumerate}
+
+
+% FILE: weak_region_conditions
+\subsection{Weak inequalities that hold with equality on a whole set or surface (9)}
+Every statement below is true. On the sphere $x^{2} + y^{2} + z^{2} = 4$ the condition $x^{2} + y^{2} + z^{2} \le 4$ holds at every point, with equality; so do $z \le x + y$ on the plane $z = x + y$, and $x \le |x|$ where $x > 0$.
+
+\paragraph{Purpose.} The reduction to single integrals takes every inequality as strict, which changes nothing only when equality holds on a null set (rule 111d-3). Without that premise the program called six of these statements false.
+
+\paragraph{Expected result.} No statement is called false.
+
+\begin{enumerate}
+\item $\displaystyle \int_{\{(x, y, z) \in \mathbb{R}^{3} \mid x^{2} + y^{2} + z^{2} = 4 \land x^{2} + y^{2} + z^{2} \le 4\}} 1 \, dS = 16\pi$
+\item $\displaystyle \int_{\{(x, y, z) \in \mathbb{R}^{3} \mid z = x + y \land z \le x + y \land 0 < x < 1 \land 0 < y < 1\}} z \, dS = \sqrt{3}$
+\item $\displaystyle \int_{\{(x, y, z) \in \mathbb{R}^{3} \mid x^{2} + y^{2} + z^{2} = 4 \land z \ge \sqrt{4 - x^{2} - y^{2}}\}} z \, dS = 8\pi$
+\item $\displaystyle \int_{\{(x, y) \in \mathbb{R}^{2} \mid -1 < x < 1 \land -1 < y < 1 \land x \le |x|\}} 1 \, dx \, dy = 4$
+\item $\displaystyle \int_{\{(x, y) \in \mathbb{R}^{2} \mid x^{2} + y^{2} < 1 \land x \le \sqrt{x^{2}}\}} 1 \, dx \, dy = \pi$
+\item $\displaystyle \int_{\{(x, y, z) = (u, v, u + v) \mid (u, v) \in \{(u, v) \in \mathbb{R}^{2} \mid 0 < u < 1 \land 0 < v < 1 \land u \ge u\}\}} z \, dS = \sqrt{3}$
+\item $\displaystyle \forall a \in \mathbb{R}^{+}\ (\int_{\{(x, y, z) \in \mathbb{R}^{3} \mid x^{2} + y^{2} + z^{2} = a^{2} \land x^{2} + y^{2} + z^{2} \le a^{2}\}} 1 \, dS = 4\pi a^{2})$
+\item $\displaystyle \int_{\partial \{(x, y, z) \in \mathbb{R}^{3} \mid x^{2} + y^{2} + z^{2} < 4 \land 2x^{2} + 2y^{2} + 2z^{2} < 8\}} 1 \, dS = 16\pi$
+\item $\displaystyle \int_{\partial^{+} \{(x, y) \in \mathbb{R}^{2} \mid x^{2} + y^{2} < 1 \land x \le |x|\}} (-y, x) \cdot dP = 2\pi$
+\end{enumerate}
+
+
+% FILE: false_weak_region_conditions
+\subsection{False values given by taking a weak inequality as strict (11)}
+Every statement below is false: the first nine have the value that comes out when the points of equality are left out, the last two the value of the whole surface, or of the whole square, under a strict inequality that no point satisfies.
+
+\paragraph{Expected result.} No statement is proved. Before rule 111d-3 six of them were.
+
+\begin{enumerate}
+\item $\displaystyle \int_{\{(x, y, z) \in \mathbb{R}^{3} \mid x^{2} + y^{2} + z^{2} = 4 \land x^{2} + y^{2} + z^{2} \le 4\}} 1 \, dS = 0$
+\item $\displaystyle \int_{\{(x, y, z) \in \mathbb{R}^{3} \mid z = x + y \land z \le x + y \land 0 < x < 1 \land 0 < y < 1\}} z \, dS = 0$
+\item $\displaystyle \int_{\{(x, y, z) \in \mathbb{R}^{3} \mid x^{2} + y^{2} + z^{2} = 4 \land z \ge \sqrt{4 - x^{2} - y^{2}}\}} z \, dS = 0$
+\item $\displaystyle \int_{\{(x, y) \in \mathbb{R}^{2} \mid -1 < x < 1 \land -1 < y < 1 \land x \le |x|\}} 1 \, dx \, dy = 2$
+\item $\displaystyle \int_{\{(x, y) \in \mathbb{R}^{2} \mid x^{2} + y^{2} < 1 \land x \le \sqrt{x^{2}}\}} 1 \, dx \, dy = \frac{\pi}{2}$
+\item $\displaystyle \int_{\{(x, y, z) = (u, v, u + v) \mid (u, v) \in \{(u, v) \in \mathbb{R}^{2} \mid 0 < u < 1 \land 0 < v < 1 \land u \ge u\}\}} z \, dS = 0$
+\item $\displaystyle \forall a \in \mathbb{R}^{+}\ (\int_{\{(x, y, z) \in \mathbb{R}^{3} \mid x^{2} + y^{2} + z^{2} = a^{2} \land x^{2} + y^{2} + z^{2} \le a^{2}\}} 1 \, dS = 0)$
+\item $\displaystyle \int_{\partial \{(x, y, z) \in \mathbb{R}^{3} \mid x^{2} + y^{2} + z^{2} < 4 \land 2x^{2} + 2y^{2} + 2z^{2} < 8\}} 1 \, dS = 0$
+\item $\displaystyle \int_{\partial^{+} \{(x, y) \in \mathbb{R}^{2} \mid x^{2} + y^{2} < 1 \land x \le |x|\}} (-y, x) \cdot dP = \pi$
+\item $\displaystyle \int_{\{(x, y, z) \in \mathbb{R}^{3} \mid x^{2} + y^{2} + z^{2} = 4 \land x^{2} + y^{2} + z^{2} < 4\}} 1 \, dS = 16\pi$
+\item $\displaystyle \int_{\{(x, y) \in \mathbb{R}^{2} \mid 0 < x < 1 \land 0 < y < 1 \land x < x\}} 1 \, dx \, dy = 1$
+\end{enumerate}
+
+
 % FILE: false_change_of_variables_family
 \subsection{False companions of the family of chapter 110 (13)}
 Every statement below is false: a statement of \texttt{change\_of\_variables\_family.tex} with the value changed: halved, doubled, a factor of a volume forgotten, or moved by $\frac{1}{100}$. The engine must never prove them; it refutes them with the value of the reduction, after the independent numerical estimate has confirmed that value.

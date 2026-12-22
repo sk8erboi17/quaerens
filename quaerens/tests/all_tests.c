@@ -509,6 +509,7 @@
  *       17.3 test_book_constrained_extrema
  *       17.4 test_book_region_integrals
  *       17.5 test_change_of_variables
+ *       17.5sv test_certified_region_integrals
  *       17.5.1 test_section_text_boundaries
  *       17.6 test_boundary_formulas
  *       17.7 test_curve_parameters
@@ -1114,6 +1115,7 @@
  *       25.96b test_fourier_convergence_certificates
  *       25.96c test_translated_region_certificates
  *       25.96d test_parameter_center_certificates
+ *       25.790 test_set_integral_certificates
  *       25.97 test_fourier_sum_certificates
  *       25.98 test_krylov_certificates
  *       25.98a test_extended_matrix_certificates
@@ -43716,6 +43718,101 @@ static int test_change_of_variables(void) {
 
 #undef CHANGE_FAMILY
 #undef CHANGE_FALSE
+
+/* -----------------------------------------------------------------------------
+ * 17.5sv test_certified_region_integrals
+ * -----------------------------------------------------------------------------
+ *
+ * Il capitolo 530 di main.c: il certificato set-integral dell'intera riduzione
+ * di un integrale su un insieme. I controlli:
+ *
+ *   1. gli enunciati veri di certified_region_integrals e quelli della famiglia
+ *      del capitolo 110 sono dimostrati, i falsi smentiti, e ogni verdetto porta
+ *      un certificato set-integral accettato;
+ *   2. gli integrali che non esistono, e quelli di espressioni non definite su una
+ *      parte del dominio, restano senza risposta e senza certificato: molti erano
+ *      dimostrati, perché l'integrale iterato di y/x^2 è 0 e (\sqrt{x})^2 si
+ *      semplifica;
+ *   3. la risposta di una richiesta è quella ripulita, la stessa del certificato;
+ *   4. un grafico sta sopra i punti in cui la sua funzione è definita;
+ *   5. un confronto largo che vale con l'uguaglianza su tutta la superficie non si
+ *      prende stretto: nessun enunciato vero di weak_region_conditions è smentito, e
+ *      nessuno falso di false_weak_region_conditions è dimostrato.
+ */
+
+/* Quanti enunciati del blocco path hanno il verdetto wanted con un certificato
+ * set-integral accettato; in *items quanti sono. Gli altri si stampano. */
+static int certified_region_verdicts(const char *path, Outcome wanted, int *items) {
+    char *text = read_domain_file(path);
+    const char *position = text, *item, *end;
+    int right = 0;
+    *items = 0;
+    while (text && next_item(&position, &item, &end)) {
+        Verdict v = prove_item(item, end);
+        ++*items;
+        if (v.outcome == wanted && v.certificate && strstr(v.certificate, "certificate set-integral\n") == v.certificate && checker_answer(v.certificate) == CK_ACCEPTED) right++;
+        else { printf("  %s, item %d: ", path, *items); verdict_print(stdout, &v); putchar('\n'); }
+    }
+    free(text);
+    return right;
+}
+
+static int test_certified_region_integrals(void) {
+    static const struct { const char *path; Outcome wanted; } blocks[] = {
+        {"tests/multivariable_calculus/certified_region_integrals.tex", PROVED},
+        {"tests/multivariable_calculus/change_of_variables_family.tex", PROVED},
+        {"tests/multivariable_calculus/false_certified_region_integrals.tex", REFUTED},
+    };
+    char summary[256];
+    int passed = 1;
+    engine_init();
+
+    /* Controllo 1. */
+    for (int i = 0; i < (int)(sizeof blocks / sizeof *blocks); i++) {
+        int items, right = certified_region_verdicts(blocks[i].path, blocks[i].wanted, &items);
+        snprintf(summary, sizeof summary, "%d of %d integrals over sets are %s with a certificate for the whole reduction", right, items, outcome_name(blocks[i].wanted));
+        passed &= check_result(items > 0 && right == items, summary);
+    }
+
+    /* Controllo 2. */
+    static const struct { const char *path; int items; } missing[] = {
+        {"tests/multivariable_calculus/divergent_region_integrals.tex", 13},
+        {"tests/multivariable_calculus/undefined_region_integrals.tex", 14},
+    };
+    for (int i = 0; i < 2; i++) {
+        char *text = read_domain_file(missing[i].path);
+        const char *position = text, *item, *end;
+        int items = 0, open = 0;
+        while (text && next_item(&position, &item, &end)) {
+            Verdict v = prove_item(item, end);
+            int stays = (v.outcome == NOT_PROVED || v.outcome == UNSUPPORTED) && !v.certificate;
+            items++;
+            open += stays;
+            if (!stays) { printf("  %s, item %d: ", missing[i].path, items); verdict_print(stdout, &v); putchar('\n'); }
+        }
+        free(text);
+        snprintf(summary, sizeof summary, "%d of %d integrals that do not exist stay open (%s)", open, items, missing[i].path);
+        passed &= check_result(items == missing[i].items && open == items, summary);
+    }
+
+    /* Controllo 3. */
+    Verdict v = prove("\\int_{\\{(x, y) \\in \\mathbb{R}^{2} \\mid x^{2} + y^{2} < 4 \\land x < 0 \\land y > x\\}} (x + y^{2}) \\, dx \\, dy", 'n', 0, 0);
+    int clean = v.outcome == SOLVED && v.detail && !strstr(v.detail, "\\sin") && v.certificate && checker_answer(v.certificate) == CK_ACCEPTED;
+    snprintf(summary, sizeof summary, "the value of a request is written without angles left to compute: %.100s", v.detail ? v.detail : "no answer");
+    passed &= check_result(clean, summary);
+
+    /* Controllo 4: 4 è l'area del quadrato (0, 2) x (0, 2), \pi/4 quella di un quarto
+     * di cerchio, l'unica parte del quadrato dove la radice esiste. */
+#define GRAPH "\\int_{\\{(x, y, z) \\in \\mathbb{R}^{3} \\mid z = \\sqrt{1 - x^{2} - y^{2}} \\land 0 < x < 2 \\land 0 < y < 2\\}} z \\, dS = "
+    passed &= check_result(prove(GRAPH "\\frac{\\pi}{4}", 'n', 0, 0).outcome == PROVED, "a graph lies over the points where its function is defined");
+    passed &= check_result(prove(GRAPH "4", 'n', 0, 0).outcome == REFUTED, "a graph does not extend to the points where its function is not defined");
+#undef GRAPH
+
+    /* Controllo 5. */
+    passed &= check_none_refuted("tests/multivariable_calculus/weak_region_conditions.tex");
+    passed &= check_none_proved("tests/multivariable_calculus/false_weak_region_conditions.tex");
+    return passed ? 0 : 1;
+}
 
 /* -----------------------------------------------------------------------------
  * 17.5.1 test_section_text_boundaries
@@ -257789,6 +257886,206 @@ static int test_matrix_locus_case_certificates(void) {
     return wy_check_rows("matrix-locus",rows,sizeof rows/sizeof *rows);
 }
 
+/* -----------------------------------------------------------------------------
+ * 25.790 test_set_integral_certificates
+ * -----------------------------------------------------------------------------
+ *
+ * Certificati set-integral (capitolo 530 di checker.c): l'integrale di una
+ * funzione su un insieme del piano o dello spazio, diviso in celle. I
+ * certificati giusti coprono le coordinate cartesiane e polari, un enunciato
+ * falso, un'integranda non limitata e l'arcoseno. Ogni falsificazione cambia una
+ * cosa sola: un'ipotesi della sorgente, una condizione tolta, un fatto, un punto
+ * di divisione, lo jacobiano, una primitiva, un valore, la risposta. In fondo,
+ * tre integrali che non esistono scritti come se la somma dei pezzi bastasse, e un
+ * certificato dopo uno con un fattore suggerito.
+ */
+
+/* Un certificato: la sorgente, il corpo e la risposta (NULL se il corpo finisce
+ * con la riga result). */
+typedef struct { const char *source, *body, *answer; } SetIntegral;
+
+/* Una falsificazione del certificato base: nel corpo find diventa put; source e
+ * answer, se non sono NULL, prendono il posto di quelle giuste. accepted è 1 per
+ * le varianti che restano giuste. */
+typedef struct {
+    int base, accepted;
+    const char *what, *find, *put, *source, *answer;
+} SetForgery;
+
+/* La risposta del verificatore sul certificato c, con il corpo body. */
+static CkAnswer set_integral_answer(const SetIntegral *c, const char *body, const char **why) {
+    char text[8192];
+    size_t used = (size_t)snprintf(text, sizeof text, "certificate set-integral\nversion 1\nsource ");
+    if (!ivx_hex(text, sizeof text, &used, c->source)) return CK_UNSUPPORTED;
+    used += (size_t)snprintf(text + used, sizeof text - used, "\n%s", body);
+    if (c->answer) {
+        used += (size_t)snprintf(text + used, sizeof text - used, "answer ");
+        if (!ivx_hex(text, sizeof text, &used, c->answer)) return CK_UNSUPPORTED;
+        used += (size_t)snprintf(text + used, sizeof text - used, "\n");
+    }
+    snprintf(text + used, sizeof text - used, "end\n");
+    const char *at = text;
+    return ck_check(&at, why, 20000000);
+}
+
+static int test_set_integral_certificates(void) {
+#define ON_TRIANGLE "\\int_{\\{(x, y) \\in \\mathbb{R}^{2} \\mid 0 < x < 1 \\land 0 < y < x\\}} "
+#define ON_SQUARE "\\int_{\\{(x, y) \\in \\mathbb{R}^{2} \\mid 0 < x < 1 \\land -1 < y < 1\\}} "
+    static const SetIntegral base[] = {
+        /* 0: \int y sul triangolo 0 < y < x < 1. */
+        {"\\displaystyle \\int_{\\{(x, y) \\in \\mathbb{R}^{2} \\mid 0 < x < 1 \\land 0 < y < x\\}} y \\, dx \\, dy",
+         "split x 2 0 1\nout 1 (neg (neg x))\nsplit y 2 0 x\nout 3 (neg (neg y))\nfact (- x y) fall y (neg 1) 0\nin\nholds x\nholds (- 1 x)\nholds y\n"
+         "holds (- x y)\nintegrand y\nprimitive (/ (^ y 2) 2)\nvalue (/ (^ x 2) 2)\nfact (+ (neg x) y) rise y 1 0\nfact (neg (- x y)) same (+ (neg x) y)\n"
+         "out 4 (- x y)\nprimitive (/ (^ x 3) 6)\nvalue (/ 1 6)\nout 2 (- 1 x)\n",
+         "\\frac{1}{6}"},
+        /* 1: il mezzo cerchio di raggio 2, in coordinate cartesiane. */
+        {"\\displaystyle \\int_{\\{(x, y) \\in \\mathbb{R}^{2} \\mid x^{2} + y^{2} < 4 \\land y > 0\\}} y \\, dx \\, dy = \\frac{16}{3}",
+         "split y 2 0 2\nout 2 (neg (neg y))\nsplit x 2 (neg (root 2 (- 4 (^ y 2)))) (root 2 (- 4 (^ y 2)))\n"
+         "fact (+ (+ (neg 4) (^ x 2)) (^ y 2)) fall x (neg (neg (* 2 x))) 0\nfact (neg (- (- 4 (^ x 2)) (^ y 2))) same (+ (+ (neg 4) (^ x 2)) (^ y 2))\n"
+         "out 1 (- (- 4 (^ x 2)) (^ y 2))\nfact (- (- 4 (^ y 2)) (^ x 2)) ends x 2 0 0\nin\nholds (- (- 4 (^ y 2)) (^ x 2))\nholds y\nintegrand y\n"
+         "primitive (* y x)\nvalue (* (* 2 y) (root 2 (- 4 (^ y 2))))\nfact (+ (+ (neg 4) (^ x 2)) (^ y 2)) rise x (* 2 x) 0\n"
+         "fact (neg (- (- 4 (^ x 2)) (^ y 2))) same (+ (+ (neg 4) (^ x 2)) (^ y 2))\nout 1 (- (- 4 (^ x 2)) (^ y 2))\n"
+         "primitive (- (/ (* (* 2 (^ y 2)) (root 2 (- 4 (^ y 2)))) 3) (/ (* 8 (root 2 (- 4 (^ y 2)))) 3))\nvalue (/ 16 3)\nout 1 (- (- 4 (^ y 2)) (^ x 2))\n"
+         "result true\n",
+         NULL},
+        /* 2: la corona tra i raggi 1 e 3, polari: vale 8\pi e non 9\pi. */
+        {"\\displaystyle \\int_{\\{(x, y) \\in \\mathbb{R}^{2} \\mid 1 < x^{2} + y^{2} < 9\\}} 1 \\, dx \\, dy = 9\\pi",
+         "polar x y r t 0 0 1 1\nsplit r 3 0 1 3\nout 3 (neg (neg r))\nout 1 (+ (neg 1) (^ r 2))\nsplit t 2 (neg (pi)) (pi)\nout 4 (+ (pi) t)\nin\n"
+         "holds (+ (neg 1) (^ r 2))\nholds (- 9 (^ r 2))\nholds r\nholds (+ (pi) t)\nholds (- (pi) t)\nintegrand r\nprimitive (* r t)\nvalue (* (* 2 (pi)) r)\n"
+         "out 5 (- (pi) t)\nprimitive (* (pi) (^ r 2))\nvalue (* 8 (pi))\nout 2 (- 9 (^ r 2))\nresult false\n",
+         NULL},
+        /* 3: 1/\sqrt{x} sul quadrato, non limitata. */
+        {"\\displaystyle \\int_{\\{(x, y) \\in \\mathbb{R}^{2} \\mid 0 < x < 1 \\land 0 < y < 1\\}} \\frac{1}{\\sqrt{x}} \\, dx \\, dy = 2",
+         "split x 2 0 1\nout 1 (neg (neg x))\nsplit y 2 0 1\nout 3 (neg (neg y))\nin\nholds x\nholds (- 1 x)\nholds y\nholds (- 1 y)\nholds x\nholds (root 2 x)\n"
+         "integrand (/ 1 (root 2 x))\nprimitive (/ y (root 2 x))\nvalue (/ 1 (root 2 x))\nout 4 (- 1 y)\nprimitive (* 2 (root 2 x))\nvalue 2\nout 2 (- 1 x)\n"
+         "result true\n",
+         NULL},
+        /* 4: un segmento circolare, con l'arcoseno. */
+        {"\\displaystyle \\int_{\\{(x, y) \\in \\mathbb{R}^{2} \\mid x^{2} + y^{2} < 4 \\land x > 1\\}} 1 \\, dx \\, dy = \\frac{4\\pi}{3} - \\sqrt{3}",
+         "split x 2 1 2\nout 2 (+ (neg 1) x)\nsplit y 2 (neg (root 2 (- 4 (^ x 2)))) (root 2 (- 4 (^ x 2)))\n"
+         "fact (+ (+ (neg 4) (^ x 2)) (^ y 2)) fall y (neg (neg (* 2 y))) 0\nfact (neg (- (- 4 (^ x 2)) (^ y 2))) same (+ (+ (neg 4) (^ x 2)) (^ y 2))\n"
+         "out 1 (- (- 4 (^ x 2)) (^ y 2))\nfact (- (- 4 (^ x 2)) (^ y 2)) ends y 2 0 0\nin\nholds (- (- 4 (^ x 2)) (^ y 2))\nholds (+ (neg 1) x)\nintegrand 1\n"
+         "primitive y\nvalue (* 2 (root 2 (- 4 (^ x 2))))\nfact (+ (+ (neg 4) (^ x 2)) (^ y 2)) rise y (* 2 y) 0\n"
+         "fact (neg (- (- 4 (^ x 2)) (^ y 2))) same (+ (+ (neg 4) (^ x 2)) (^ y 2))\nout 1 (- (- 4 (^ x 2)) (^ y 2))\n"
+         "primitive (+ (* x (root 2 (- 4 (^ x 2)))) (* 4 (arcsin (/ x 2))))\nvalue (- (/ (* 4 (pi)) 3) (root 2 3))\nout 1 (- (- 4 (^ x 2)) (^ y 2))\nresult true\n",
+         NULL},
+    };
+    static const SetForgery forged[] = {
+        {0, 0, "a wrong answer", "", "", NULL, "\\frac{1}{3}"},
+        {0, 0, "another integrand", "", "", ON_TRIANGLE "x \\, dx \\, dy", NULL},
+        {0, 0, "another set", "", "", "\\int_{\\{(x, y) \\in \\mathbb{R}^{2} \\mid 0 < x < 1 \\land 0 < y < 2x\\}} y \\, dx \\, dy", NULL},
+        {0, 0, "a hypothesis that the cells ignore", "", "", "\\int_{\\{(x, y) \\in \\mathbb{R}^{2} \\mid 0 < x < 1 \\land 0 < y < x \\land y < \\frac{1}{2}\\}} y \\, dx \\, dy", NULL},
+        {0, 0, "a wrong antiderivative", "primitive (/ (^ y 2) 2)", "primitive (^ y 2)", NULL, NULL},
+        {0, 0, "a wrong inner value", "value (/ (^ x 2) 2)", "value (^ x 2)", NULL, NULL},
+        {0, 0, "a wrong value with its answer", "value (/ 1 6)", "value (/ 1 3)", NULL, "\\frac{1}{3}"},
+        {0, 0, "a letter in the value", "value (/ 1 6)", "value (/ y 6)", NULL, NULL},
+        {0, 0, "an antiderivative with a letter already integrated", "primitive (/ (^ x 3) 6)", "primitive (+ (/ (^ x 3) 6) y)", NULL, NULL},
+        {0, 0, "a condition left out of a cell", "holds (- x y)\n", "", NULL, NULL},
+        {0, 0, "another condition in its place", "holds (- x y)", "holds (+ x y)", NULL, NULL},
+        {0, 0, "a condition that holds outside", "out 4 (- x y)", "out 3 y", NULL, NULL},
+        {0, 0, "another expression for a false condition", "out 4 (- x y)", "out 4 (- y x)", NULL, NULL},
+        {0, 0, "a cell without its false condition", "out 2 (- 1 x)", "out 1 x", NULL, NULL},
+        {0, 0, "a cell of the set declared outside", "in\nholds x\nholds (- 1 x)\nholds y\nholds (- x y)\nintegrand y\nprimitive (/ (^ y 2) 2)\nvalue (/ (^ x 2) 2)\n", "out 4 (- x y)\n", NULL, NULL},
+        {0, 0, "a division point with a letter not yet divided", "split x 2 0 1", "split x 2 0 y", NULL, NULL},
+        {0, 0, "division points in the wrong order", "split y 2 0 x", "split y 2 x 0", NULL, NULL},
+        {0, 0, "a letter divided twice", "split y 2 0 x", "split x 2 0 1", NULL, NULL},
+        {0, 0, "a missing division point", "split y 2 0 x", "split y 1 0", NULL, NULL},
+        {0, 0, "a fact with a wrong slope", "rise y 1 0", "rise y 2 0", NULL, NULL},
+        {0, 0, "a fact with a wrong value at the end", "rise y 1 0", "rise y 1 1", NULL, NULL},
+        {0, 0, "a falling fact read as rising", "fall y (neg 1) 0", "rise y (neg 1) 0", NULL, NULL},
+        {0, 0, "a fact without a reason", "fall y (neg 1) 0", "plain", NULL, NULL},
+        {0, 0, "a fact rewritten as another", "same (+ (neg x) y)", "same (+ x y)", NULL, NULL},
+        {0, 0, "a cell too many", "out 2 (- 1 x)\n", "out 2 (- 1 x)\nout 2 (- 1 x)\n", NULL, NULL},
+        {0, 0, "a truncated tree of cells", "out 2 (- 1 x)\n", "", NULL, NULL},
+        {1, 0, "a true statement called false", "result true", "result false", NULL, NULL},
+        {1, 0, "a wrong curvature", "ends x 2 0 0", "ends x (neg 2) 0 0", NULL, NULL},
+        {1, 0, "a wrong value at one end", "ends x 2 0 0", "ends x 2 1 0", NULL, NULL},
+        {1, 0, "another value in the statement", "", "", "\\int_{\\{(x, y) \\in \\mathbb{R}^{2} \\mid x^{2} + y^{2} < 4 \\land y > 0\\}} y \\, dx \\, dy = \\frac{17}{3}", NULL},
+        {1, 1, "a comparison of squares", "in\n", "fact (- (root 2 (+ 4 (^ y 2))) 2) squares (root 2 (+ 4 (^ y 2))) 2 (^ y 2)\nin\n", NULL, NULL},
+        {1, 0, "squares that differ by something else", "in\n", "fact (- (root 2 (+ 4 (^ y 2))) 2) squares (root 2 (+ 4 (^ y 2))) 2 (* 2 (^ y 2))\nin\n", NULL, NULL},
+        {1, 0, "squares compared the wrong way", "in\n", "fact (- 2 (root 2 (+ 4 (^ y 2)))) squares 2 (root 2 (+ 4 (^ y 2))) (neg (^ y 2))\nin\n", NULL, NULL},
+        {1, 0, "squares of a negative quantity", "in\n", "fact (- (neg (+ 3 y)) 2) squares (neg (+ 3 y)) 2 (+ (+ 5 (* 6 y)) (^ y 2))\nin\n", NULL, NULL},
+        {2, 0, "a false statement called true", "result false", "result true", NULL, NULL},
+        {2, 0, "a forgotten Jacobian", "integrand r", "integrand 1", NULL, NULL},
+        {2, 0, "a moved centre", "polar x y r t 0 0 1 1", "polar x y r t 1 0 1 1", NULL, NULL},
+        {2, 0, "a stretched axis", "polar x y r t 0 0 1 1", "polar x y r t 0 0 2 1", NULL, NULL},
+        {2, 0, "an axis of length zero", "polar x y r t 0 0 1 1", "polar x y r t 0 0 0 1", NULL, NULL},
+        {2, 0, "a negative axis", "polar x y r t 0 0 1 1", "polar x y r t 0 0 (neg 1) 1", NULL, NULL},
+        {2, 0, "the same letter for the radius and the angle", "polar x y r t", "polar x y r r", NULL, NULL},
+        {2, 0, "a radius with the name of a letter in use", "polar x y r t", "polar x y x t", NULL, NULL},
+        {2, 0, "an angle that turns more than once", "split t 2 (neg (pi)) (pi)", "split t 2 (neg (pi)) (* 2 (pi))", NULL, NULL},
+        {2, 0, "a negative radius inside the set", "out 3 (neg (neg r))", "out 2 (- 9 (^ r 2))", NULL, NULL},
+        {3, 0, "a wrong antiderivative of a root", "primitive (* 2 (root 2 x))", "primitive (root 2 x)", NULL, NULL},
+        {3, 0, "a condition of the integrand left out", "holds (root 2 x)\n", "", NULL, NULL},
+        {3, 0, "the integrand 1/x", "", "", "\\int_{\\{(x, y) \\in \\mathbb{R}^{2} \\mid 0 < x < 1 \\land 0 < y < 1\\}} \\frac{1}{x} \\, dx \\, dy = 2", NULL},
+        {4, 0, "a wrong angle for the arcsine", "(arcsin (/ x 2))", "(arcsin x)", NULL, NULL},
+        {4, 0, "a wrong sign of a root", "(- (/ (* 4 (pi)) 3) (root 2 3))", "(+ (/ (* 4 (pi)) 3) (root 2 3))", NULL, NULL},
+        {4, 0, "a wrong multiple of the angle", "(/ (* 4 (pi)) 3)", "(/ (* 5 (pi)) 3)", NULL, NULL},
+    };
+    int passed = 1;
+    const char *why;
+    for (int i = 0; i < (int)(sizeof base / sizeof *base); i++) {
+        why = "";
+        if (set_integral_answer(&base[i], base[i].body, &why) == CK_ACCEPTED) continue;
+        fprintf(stderr, "Refused a right set-integral certificate, %d: %s\n", i, why);
+        passed = 0;
+    }
+    for (int i = 0; i < (int)(sizeof forged / sizeof *forged); i++) {
+        const SetForgery *f = &forged[i];
+        SetIntegral c = base[f->base];
+        const char *found = strstr(c.body, f->find);
+        char body[4096];
+        if (!found) { fprintf(stderr, "Nothing to forge: %s\n", f->what); return 1; }
+        snprintf(body, sizeof body, "%.*s%s%s", (int)(found - c.body), c.body, f->put, found + strlen(f->find));
+        if (f->source) c.source = f->source;
+        if (f->answer) c.answer = f->answer;
+        why = "";
+        if ((set_integral_answer(&c, body, &why) == CK_ACCEPTED) == f->accepted) continue;
+        fprintf(stderr, "Unexpected set-integral verdict for certificate %d, %s: %s\n", f->base, f->what, *why ? why : "accepted");
+        passed = 0;
+    }
+
+    /* Integrali che non esistono: y/x^2 e 1/x non sono integrabili in valore
+     * assoluto, anche se i pezzi si compensano. */
+    static const SetIntegral divergent[] = {
+        {ON_SQUARE "\\frac{y}{x^{2}} \\, dx \\, dy = 0",
+         "split x 2 0 1\nout 1 x\nsplit y 2 (neg 1) 1\nout 3 (+ y 1)\nin\nholds x\nholds (- 1 x)\nholds (+ y 1)\nholds (- 1 y)\nholds (^ x 2)\n"
+         "integrand (/ y (^ x 2))\nprimitive (/ (^ y 2) (* 2 (^ x 2)))\nvalue 0\nout 4 (- 1 y)\nprimitive 1\nvalue 0\nout 2 (- 1 x)\nresult true\n", NULL},
+        {ON_SQUARE "\\frac{y}{x^{2}} \\, dx \\, dy = 0",
+         "split x 2 0 1\nout 1 x\nsplit y 3 (neg 1) 0 1\nout 3 (+ y 1)\nin\nholds x\nholds (- 1 x)\nholds (+ y 1)\nholds (- 1 y)\nholds (^ x 2)\n"
+         "integrand (/ y (^ x 2))\nprimitive (/ (^ y 2) (* 2 (^ x 2)))\nvalue (/ (neg 1) (* 2 (^ x 2)))\nin\nholds x\nholds (- 1 x)\nholds (+ y 1)\nholds (- 1 y)\n"
+         "holds (^ x 2)\nintegrand (/ y (^ x 2))\nprimitive (/ (^ y 2) (* 2 (^ x 2)))\nvalue (/ 1 (* 2 (^ x 2)))\nout 4 (- 1 y)\nprimitive 1\nvalue 0\nout 2 (- 1 x)\nresult true\n", NULL},
+        {ON_SQUARE "\\frac{1}{y} \\, dx \\, dy = 0",
+         "split x 2 0 1\nout 1 x\nsplit y 3 (neg 1) 0 1\nout 3 (+ y 1)\nin\nholds x\nholds (- 1 x)\nholds (+ y 1)\nholds (- 1 y)\nholds y\n"
+         "integrand (/ 1 y)\nprimitive (lnabs y)\nvalue 0\nin\nholds x\nholds (- 1 x)\nholds (+ y 1)\nholds (- 1 y)\nholds y\n"
+         "integrand (/ 1 y)\nprimitive (lnabs y)\nvalue 0\nout 4 (- 1 y)\nprimitive 1\nvalue 0\nout 2 (- 1 x)\nresult true\n", NULL},
+    };
+    for (int i = 0; i < (int)(sizeof divergent / sizeof *divergent); i++) {
+        why = "";
+        if (set_integral_answer(&divergent[i], divergent[i].body, &why) != CK_ACCEPTED) continue;
+        fprintf(stderr, "Accepted a set integral that does not converge, %d\n", i);
+        passed = 0;
+    }
+
+    /* Un certificato con un fattore suggerito (la riga brick), con un numero grande,
+     * e subito dopo un integrale con un logaritmo: il fattore di prima non deve
+     * restare. Restava, e il secondo era "a number of another certificate". */
+    static const char before[] = "certificate derivative\nvariable x\norder 1\nfunction x\nderivative 1\nbrick (+ x 1000000000000000000000000000000000000000000000)\nend\n";
+    static const SetIntegral logarithm = {
+        "\\int_{\\{(x, y) \\in \\mathbb{R}^{2} \\mid 0 < x < 1 \\land 0 < y < 1\\}} \\frac{1}{x + 1} \\, dx \\, dy = \\ln 2",
+        "split x 2 0 1\nout 1 x\nsplit y 2 0 1\nout 3 y\nin\nholds x\nholds (- 1 x)\nholds y\nholds (- 1 y)\nholds (+ 1 x)\nintegrand (/ 1 (+ 1 x))\n"
+        "primitive (/ y (+ 1 x))\nvalue (/ 1 (+ 1 x))\nout 4 (- 1 y)\nprimitive (lnabs (+ 1 x))\nvalue (ln 2)\nout 2 (- 1 x)\nresult true\n", NULL};
+    const char *at = before;
+    why = "";
+    if (ck_check(&at, &why, 20000000) != CK_ACCEPTED || set_integral_answer(&logarithm, logarithm.body, &why) != CK_ACCEPTED) {
+        fprintf(stderr, "Refused a set integral after a certificate with a suggested factor: %s\n", why);
+        passed = 0;
+    }
+    return passed ? 0 : 1;
+#undef ON_TRIANGLE
+#undef ON_SQUARE
+}
+
 #endif
 
 /* =============================================================================
@@ -274706,6 +275003,7 @@ static const Test tests[] = {
     {"checker/test_induced_widening_certificates", CHECKER_ONLY, IN_CHECKER(test_induced_widening_certificates)},
     {"checker/test_galois_table_certificates", CHECKER_ONLY, IN_CHECKER(test_galois_table_certificates)},
     {"checker/test_improper_integral_certificates", CHECKER_ONLY, IN_CHECKER(test_improper_integral_certificates)},
+    {"checker/test_set_integral_certificates", CHECKER_ONLY, IN_CHECKER(test_set_integral_certificates)},
     {"checker/test_primitive_integral_certificates", CHECKER_ONLY, IN_CHECKER(test_primitive_integral_certificates)},
     {"checker/test_expectation_certificates", CHECKER_ONLY, IN_CHECKER(test_expectation_certificates)},
     {"checker/test_estimability_certificates", CHECKER_ONLY, IN_CHECKER(test_estimability_certificates)},
@@ -275295,6 +275593,7 @@ static const Test tests[] = {
     {"multivariable_calculus/test_book_constrained_extrema", WITH_ENGINE, IN_ENGINE(test_book_constrained_extrema)},
     {"multivariable_calculus/test_book_region_integrals", WITH_ENGINE, IN_ENGINE(test_book_region_integrals)},
     {"multivariable_calculus/test_change_of_variables", WITH_ENGINE, IN_ENGINE(test_change_of_variables)},
+    {"multivariable_calculus/test_certified_region_integrals", WITH_ENGINE, IN_ENGINE(test_certified_region_integrals)},
     {"multivariable_calculus/test_section_text_boundaries", WITH_ENGINE, IN_ENGINE(test_section_text_boundaries)},
     {"multivariable_calculus/test_boundary_formulas", WITH_ENGINE, IN_ENGINE(test_boundary_formulas)},
     {"multivariable_calculus/test_curve_parameters", WITH_ENGINE, IN_ENGINE(test_curve_parameters)},

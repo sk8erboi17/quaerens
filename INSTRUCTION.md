@@ -11280,9 +11280,49 @@ U(x, y) = x^{3} + xy + y^{2} \implies \nabla U = (3x^{2} + y, x + 2y)   % a pote
   `\int_{a}^{b} F(e(t)) \cdot e'(t) \, dt`, `\int_{K} f(s) |s_{u} \times
   s_{v}|`, `\int_{K} F(s) \cdot (s_{u} \times s_{v})`, and the integral over
   `K` as above. The single integrals are computed and proved by chapter 30
-  (section 5.5), each with its certificate when chapter 30 writes one; the
-  reduction itself has no certificate, and the verdict says so, with how
-  many single integrals have one.
+  (section 5.5), each with its certificate when chapter 30 writes one.
+- **The integral must exist** (rule 111d-1). An iterated integral can have a
+  value where `\int |f|` is infinite, and then `\int f` does not exist:
+  `\int_{\{(x, y) \in \mathbb{R}^{2} \mid 0 < x < 1 \land -1 < y < 1\}} \frac{y}{x^{2}} \, dx \, dy = 0`
+  is `NOT PROVED`, and so is the integral of `y` over the strip `x > 0 \land
+  -1 < y < 1`. The program accepts a value when its certificate shows the
+  integrability, or when the integrand is continuous on the closure of a
+  bounded set, is proved not to change sign, or has an absolute value whose
+  integral is computed and finite. The formulas of Green, of the divergence
+  and of Stokes ask for a bounded set.
+- **The expressions must be defined** (rule 111d-2). The integrand must be
+  defined at almost every point of the domain, the components of a curve at
+  every point of `[a, b]` and those of a parametrized surface at every point
+  of `K`: `\{(x, y) = (t, \sqrt{t}) \mid t \in [-1, 1]\}` is not a curve, and
+  no value of an integral along it is `PROVED` or `FALSE`. The program proves
+  these conditions as statements of their own when the certificate does not
+  contain them.
+- **Weak inequalities** (rule 111d-3). The reduction takes `g \ge 0` as
+  `g > 0`. The two sets have the same integral only when `g = 0` on a null set,
+  and the program checks it: on the sphere `x^{2} + y^{2} + z^{2} = 4` the
+  condition `x^{2} + y^{2} + z^{2} \le 4` holds everywhere, with equality, and
+  an integral over that set is `NOT PROVED` without a certificate.
+- **A graph.** A set whose first condition is `z = g(x, y)` (or `y = g(x, z)`,
+  or `x = g(y, z)`) is the surface parametrized by the other two letters in
+  their order in the tuple. In the conditions that follow, `z` stands for
+  `g(x, y)`, and only the points where `g` is defined count:
+  `z = \sqrt{1 - x^{2} - y^{2}}` lies over the disk. The normal of a flux is
+  `s_{x} \times s_{y}`: it points up for `z = g(x, y)`, towards negative `y`
+  for `y = g(x, z)`, and towards positive `x` for `x = g(y, z)`.
+- **The certificate of the reduction** (chapter 530). For an integral over a
+  set without parameters the program also writes a `set-integral`
+  certificate for the whole reduction, which the checker compares with the
+  statement as written: the change of coordinates with its Jacobian; the
+  division of the space of the new letters into cells; for each cell either
+  every condition of the set, or one condition that is false there; an
+  antiderivative for each letter, checked by differentiation, and its value;
+  the hypotheses of Fubini's theorem (an integrand continuous on a closed
+  bounded cell, or integrands of one sign). It then certifies the equality,
+  its negation, or the written answer. Without it the verdict says that the
+  reduction has no certificate, why, and how many single integrals have one:
+  this happens with pieces in different coordinate systems, with bounds or
+  angles whose order is not established, and always with curves, surfaces,
+  boundaries and parameters.
 
   ```latex
   \int_{\{(x, y) \in \mathbb{R}^{2} \mid 1 < x^{2} + y^{2} < 4 \land x > 0 \land y > 0\}} \frac{xy}{x^{2} + y^{2}} \, dx \, dy = \frac{3}{4}   % polar coordinates
