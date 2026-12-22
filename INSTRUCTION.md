@@ -3424,10 +3424,12 @@ the matrices, the column vectors and the scalars:
 \forall m,n,p \in \mathbb{N}\ \forall A \in \mathbb{R}^{m\times n}\ \forall B \in \mathbb{R}^{n\times p}\ (\operatorname{rank}(A)+\operatorname{rank}(B)-n \le \operatorname{rank}(AB))
 \forall n \in \mathbb{N}\ \forall \lambda \in \mathbb{R}\ \forall A \in \mathbb{R}^{n\times n}\ (\det(A-\lambda I_{n}) = 0 \iff \exists x \in \mathbb{R}^{n}\ (x \ne 0 \land Ax = \lambda x))
 \forall n \in \mathbb{N}\ \forall A,B \in \mathbb{R}^{n\times n}\ (\det(A+B) = \det(A)+\det(B))
+\forall n \in \mathbb{N}\ \forall A \in \mathbb{R}^{n\times n}\ (\|A\| < 1 \implies \det(I_{n}-A) \ne 0 \land \|(I_{n}-A)^{-1}\| \le \frac{1}{1-\|A\|})
+\forall n \in \mathbb{N}\ \forall A \in \mathbb{R}^{n\times n}\ (\|A^{2}\| = \|A\|^{2})
 ```
 
-The first three are `PROVED`; the last is `FALSE`, with the matrices that
-show it.
+The first three and the fifth are `PROVED`; the fourth and the last are
+`FALSE`, with the matrices that show it.
 
 **What is read.** The sets `\mathbb{N}`, `\mathbb{N}_{0}`, `\mathbb{Z}`,
 `\mathbb{Q}`, `\mathbb{R}` and `\mathbb{C}`, with matrices
@@ -3437,8 +3439,15 @@ of `\mathbb{N}` or a positive integer. Quantifiers may stand anywhere, under
 juxtaposition or `\cdot`, quotients by a scalar, literal powers (negative
 ones for the inverse), `A^{T}`, `A^{-1}`, `I_{n}`, or `I` where the order is
 clear, `\det`, `\operatorname{tr}`, `\operatorname{rank}`,
-`\operatorname{adj}`, `\dim\ker(A)`, `\langle x,y\rangle` and `\|x\|^{2}`
-over the real numbers. A scalar may have a letter as exponent, as in
+`\operatorname{adj}`, `\dim\ker(A)` and `\langle x,y\rangle` over the real
+numbers. Over the real numbers are read also the norms: `\|A\|`, or
+`\|A\|_{2}`, is the largest `\|Ax\|` with `\|x\| = 1`, for a column its
+Euclidean length; `\|A\|_{F}` is the Frobenius norm, the square root of
+`\operatorname{tr}(A^{T}A)`; `|t|` is the absolute value of a scalar; and
+`\kappa(A)`, or `\operatorname{cond}(A)`, stands for `\|A\|\,\|A^{-1}\|`
+where `\kappa` is not a bound letter. The bars may be written with `\left`
+and `\right`, or as `\lVert`, `\rVert`, `\lvert`, `\rvert`; bars of the same
+kind may not be nested. A scalar may have a letter as exponent, as in
 `c^{n}` and `(-1)^{n}`. Write the argument of an operator in parentheses;
 without them it is a single factor, and where that could mislead, as in
 `\det AB` or `\det A(c+1)`, the statement is refused. An exponent without
@@ -3470,22 +3479,29 @@ hypothesis `\det(A) \ne 0`: without it the statement is `FALSE` at `A = 0`.
   for `X = 0`; the rank inequalities of Sylvester and Frobenius and those for
   sums and Gram matrices; the rank of an idempotent matrix is its trace.
   Inequalities are combined with nonnegative coefficients.
+- For the norms (chapter 450) the known facts are the triangle inequality,
+  `\|XY\| \le \|X\|\,\|Y\|` and its Frobenius forms, `\|X^{T}X\| = \|X\|^{2}`,
+  `\|v\|^{2} = v^{T}v` for a column, the bounds
+  `\|X\|^{2} \le \operatorname{tr}(X^{T}X) \le n\|X\|^{2}` with `n` columns, a
+  norm that is zero only for the zero matrix, and a vector on which the
+  norm is attained. Inequalities may be multiplied by the norms that occur.
 - An example computes the statement exactly for orders up to 3 and entries
   among 0, 1, -1, 2, -2, 1/2 and -1/2 (3 and -3 in place of the halves
   over the integers). It refutes a statement with `\forall` and proves one
   with `\exists`.
 
 Every verdict has a `matrix-calculus` certificate. The checker (chapters
-303-305 of `checker.c`) reads the source again, computes its own normal forms
-and accepts each fact only where its hypotheses on orders and field hold.
+303-305 and 450 of `checker.c`) reads the source again, computes its own
+normal forms and accepts each fact only where its hypotheses on orders and
+field hold.
 
 **Limits.** An order cannot be an expression such as `2k-1`: write
 `n = 2k-1` as a hypothesis. There are no powers of a matrix with a letter as
-exponent, no absolute values, no block matrices or entries `a_{ij}`, no
-eigenvalues as a list, no norms other than `\|x\|^{2}`. A false statement
-whose counterexamples need an order above 3, other entries or complex numbers
-stays `NOT PROVED`, such as `\operatorname{tr}(A^{T}A) = 0 \implies A = 0`
-over `\mathbb{C}`; so does a consequence beyond the bounds of the completion,
+exponent, no block matrices or entries `a_{ij}`, no eigenvalues as a list,
+no norms other than the two above, and none over `\mathbb{C}`. A false
+statement whose counterexamples need an order above 3, other entries, a norm
+that is not a rational number or complex numbers stays `NOT PROVED`, such as
+`\operatorname{tr}(A^{T}A) = 0 \implies A = 0` over `\mathbb{C}`; so does a consequence beyond the bounds of the completion,
 since the word problem for these relations has no general algorithm.
 
 #### Rank with an explicit scalar domain
@@ -14047,8 +14063,9 @@ expected verdict is `UNSUPPORTED` or `NOT PROVED`.
   without one of the three guards.
 - **Matrices of arbitrary order** (section 5.9): orders are letters or
   integers, not expressions; no power of a matrix with a letter as
-  exponent, no entries, blocks or lists of eigenvalues; counterexamples
-  are tried only with rational entries and orders up to 3.
+  exponent, no entries, blocks or lists of eigenvalues, no norms other than
+  `\|A\|` and `\|A\|_{F}` of real matrices; counterexamples are tried only
+  with rational entries and norms, and orders up to 3.
 - **Maps without a rule** (section 5.8): the hypotheses are taken only at
   the points that the statement names and at those they give, up to a
   depth of four. A statement that needs induction on the map, such as

@@ -2148,6 +2148,7 @@
  *  303. Matrici di ordine qualsiasi: la sorgente tipata.
  *  304. Matrici di ordine qualsiasi: la forma normale non commutativa.
  *  305. Matrici di ordine qualsiasi: fatti, teoremi, rami e modelli.
+ *  450. Matrici di ordine qualsiasi: le norme.
  *  268. Integrali su regioni quadratiche piane traslate e dilatate.
  *  269. Grandezze fisiche: valori SI, uguaglianze ed equazioni affini.
  *  273. Code oscillanti: infinite radici provate per ogni k insieme.
@@ -137602,6 +137603,7 @@ finish:
  *   304. La forma normale: polinomi non commutativi nelle matrici, con
  *        coefficienti polinomi commutativi in numeri, det, tr e rank.
  *   305. Le regole: fatti con il loro segno, teoremi, rami, modelli.
+ *   450. Le norme: la loro forma normale, i teoremi, i modelli.
  */
 
 enum { CK_WN_NAMES=64, CK_WN_DEPTH=48, CK_WN_HEIGHT=1000, CK_WN_WORD=64, CK_WN_EXPONENT=64 };
@@ -137609,14 +137611,16 @@ enum { CK_WN_NAMES=64, CK_WN_DEPTH=48, CK_WN_HEIGHT=1000, CK_WN_WORD=64, CK_WN_E
 /* I nodi dell'albero: prima i termini, poi (da CK_WN_EQ) le formule. */
 typedef enum {
     CK_WN_NUM, CK_WN_NAME, CK_WN_UNIT, CK_WN_ADD, CK_WN_SUB, CK_WN_MUL, CK_WN_DIV, CK_WN_NEG, CK_WN_POW,
-    CK_WN_TRANSPOSE, CK_WN_DET, CK_WN_TRACE, CK_WN_RANK, CK_WN_NULLITY, CK_WN_ADJ, CK_WN_INNER,
+    CK_WN_TRANSPOSE, CK_WN_DET, CK_WN_TRACE, CK_WN_RANK, CK_WN_NULLITY, CK_WN_ADJ, CK_WN_INNER, CK_WN_NORM,
     CK_WN_EQ, CK_WN_NE, CK_WN_LE, CK_WN_LT, CK_WN_AND, CK_WN_OR, CK_WN_NOT, CK_WN_IMP, CK_WN_IFF,
     CK_WN_ALL, CK_WN_EX
 } CkWnKind;
 
 /* Un nodo della sorgente. NUM: number. NAME: name, l'indice nella tabella
  * dei nomi. UNIT: l'identità, a è il suo ordine (NULL se non scritto).
- * INNER: il prodotto scalare di due colonne. Quantificatore: name è la
+ * INNER: il prodotto scalare di due colonne, o con set diverso da zero il
+ * quadrato della norma di a. NORM: la norma di a, set quale (1 euclidea, 2 di
+ * Frobenius, 3 il valore assoluto di un numero). Quantificatore: name è la
  * lettera legata, set il suo insieme, b e c righe e colonne (b NULL per un
  * numero, c NULL per un vettore colonna), a il corpo. Gli altri: a e b.
  * height è l'altezza dell'albero: i conti scendono nell'albero per
@@ -137654,9 +137658,10 @@ typedef struct { int rows, cols, count; CkWnTerm *t; } CkWnPoly;
 
 /* Gli atomi. VAR: una variabile. Matrici: INVERSE e ADJUGATE di poly.
  * Scalari: DET, TRACE e RANK di poly; SPOW, poly elevato a var meno il
- * minimo del suo insieme; RECIPROCAL, 1/poly. */
+ * minimo del suo insieme; RECIPROCAL, 1/poly; NORM, la norma di poly (450),
+ * di Frobenius se var è 1. */
 typedef enum { CK_WN_A_VAR, CK_WN_A_INVERSE, CK_WN_A_ADJUGATE, CK_WN_A_DET, CK_WN_A_TRACE, CK_WN_A_RANK,
-               CK_WN_A_SPOW, CK_WN_A_RECIPROCAL } CkWnAtomKind;
+               CK_WN_A_SPOW, CK_WN_A_RECIPROCAL, CK_WN_A_NORM } CkWnAtomKind;
 typedef struct { CkWnAtomKind kind; int rows, cols, var; CkWnPoly poly; } CkWnAtom;
 
 /* Una variabile: un elemento qualsiasi del suo insieme, o una matrice. */
@@ -137687,12 +137692,13 @@ typedef struct { int atom; CkWnPoly poly; } CkWnUnitScalar;
 /* Il controllo in corso. ambient è l'insieme più grande della sorgente:
  * i numeri del ragionamento stanno lì. learning vale 1 mentre si legge un
  * confronto vero: i suoi membri sono definiti, e ogni inversa che vi
- * compare esiste. */
+ * compare esiste. norm e bar contano le sbarre doppie e semplici aperte;
+ * measured dice che la sorgente nomina una norma. */
 typedef struct {
     CkLaWork work;
     CkLaSource input;
     char name[CK_WN_NAMES][24];
-    int names, scope[CK_WN_NAMES], scopes, ambient, learning, depth, norm, identity, transposed;
+    int names, scope[CK_WN_NAMES], scopes, ambient, learning, depth, norm, bar, measured, identity, transposed;
     CkWnAtom *atom; size_t atom_room; int atoms;
     CkWnVar *var; size_t var_room; int vars;
     CkWnFact *fact; size_t fact_room; int facts;
@@ -137850,6 +137856,48 @@ static int ck_wn_operator(CkWn *q,const char *name) {
     return 0;
 }
 
+/* Supera una sbarra di norma (two 1) o di valore assoluto (two 0), che apre o
+ * chiude; \left e \right possono precederla. */
+static int ck_wn_fence(CkLaSource *s,int two,int close) {
+    static const char *const word[2][2]={{"\\lvert","\\rvert"},{"\\lVert","\\rVert"}};
+    ck_la_space(s);
+    const char *start=s->at;
+    if (ck_la_take(s,word[two][close])) return 1;
+    const char *side=close?"\\right":"\\left";
+    size_t n=strlen(side);
+    if (!strncmp(s->at,side,n) && !isalpha((unsigned char)s->at[n])) {
+        s->at+=n;
+        while (isspace((unsigned char)*s->at)) s->at++;
+    }
+    if (two?s->at[0]=='\\' && s->at[1]=='|':s->at[0]=='|') { s->at+=1+two;return 1; }
+    s->at=start;
+    return 0;
+}
+/* Una norma o un valore assoluto, dopo la sbarra che apre: l'indice manca, è
+ * 2 o è F. Il quadrato di una norma è un nodo solo. */
+static const CkWnNode *ck_wn_measure(CkWn *q,int two) {
+    CkLaSource *s=&q->input;
+    int *open=two?&q->norm:&q->bar,kind=two?1:3;
+    if (*open) return NULL;
+    ++*open;
+    const CkWnNode *a=ck_wn_term(q);
+    --*open;
+    if (!a || !ck_wn_fence(s,two,1)) return NULL;
+    if (two && ck_la_take(s,"_")) {
+        int braces=ck_la_take(s,"{");
+        if (ck_la_take(s,"F")) kind=2;
+        else if (!ck_la_take(s,"2")) { ck_unsupported("a norm of a matrix needs no index, the index 2 or the index F");return NULL; }
+        if (braces && !ck_la_take(s,"}")) return NULL;
+    }
+    const char *at=s->at;
+    int square=0;
+    if (two && ck_la_take(s,"^")) square=ck_la_take(s,"{")?ck_la_take(s,"2") && ck_la_take(s,"}"):ck_la_take(s,"2");
+    if (!square) { s->at=at;q->measured=1; }
+    CkWnNode *n=ck_wn_node(q,square?CK_WN_INNER:CK_WN_NORM,a,square?a:NULL);
+    n->set=kind;
+    return n;
+}
+
 /* Un fattore senza esponente. NULL se qui non comincia un fattore. */
 static const CkWnNode *ck_wn_primary(CkWn *q) {
     CkLaSource *s=&q->input;
@@ -137864,14 +137912,9 @@ static const CkWnNode *ck_wn_primary(CkWn *q) {
         if ((a=ck_wn_term(q)) && ck_la_take(s,")")) out=a;
     } else if (ck_la_take(s,"\\langle")) {
         if ((a=ck_wn_term(q)) && ck_la_take(s,",") && (b=ck_wn_term(q)) && ck_la_take(s,"\\rangle")) out=ck_wn_node(q,CK_WN_INNER,a,b);
-    } else if (ck_la_take(s,"\\|")) {
-        /* Soltanto il quadrato della norma: la norma non è un polinomio. */
-        int inside=!q->norm++;
-        a=inside?ck_wn_term(q):NULL;
-        q->norm--;
-        if (a && ck_la_take(s,"\\|") && ck_la_take(s,"^") &&
-            (ck_la_take(s,"2") || (ck_la_take(s,"{") && ck_la_take(s,"2") && ck_la_take(s,"}")))) out=ck_wn_node(q,CK_WN_INNER,a,a);
-    } else if (ck_la_take(s,"\\det") || ck_wn_operator(q,"det")) { if ((a=ck_wn_argument(q))) out=ck_wn_node(q,CK_WN_DET,a,NULL); }
+    } else if (ck_wn_fence(s,1,0)) out=ck_wn_measure(q,1);
+    else if (ck_wn_fence(s,0,0)) out=ck_wn_measure(q,0);
+    else if (ck_la_take(s,"\\det") || ck_wn_operator(q,"det")) { if ((a=ck_wn_argument(q))) out=ck_wn_node(q,CK_WN_DET,a,NULL); }
     else if (ck_wn_operator(q,"tr")) { if ((a=ck_wn_argument(q))) out=ck_wn_node(q,CK_WN_TRACE,a,NULL); }
     else if (ck_wn_operator(q,"rank") || ck_wn_operator(q,"rk")) { if ((a=ck_wn_argument(q))) out=ck_wn_node(q,CK_WN_RANK,a,NULL); }
     else if (ck_wn_operator(q,"nullity")) { if ((a=ck_wn_argument(q))) out=ck_wn_node(q,CK_WN_NULLITY,a,NULL); }
@@ -137881,7 +137924,18 @@ static const CkWnNode *ck_wn_primary(CkWn *q) {
     } else {
         int name=ck_wn_name(q,0);
         if (name>=0) { CkWnNode *n=ck_wn_node(q,CK_WN_NAME,NULL,NULL);n->name=name;out=n; }
-        else {
+        else if (ck_la_take(s,"\\kappa") || ck_wn_operator(q,"cond")) {
+            /* \kappa(A), dove \kappa non è una lettera, è ||A|| ||A^{-1}||. */
+            if (ck_la_take(s,"_") && !(ck_la_take(s,"{")?ck_la_take(s,"2") && ck_la_take(s,"}"):ck_la_take(s,"2"))) return NULL;
+            ck_la_space(s);
+            if ((*s->at=='(' || !strncmp(s->at,"\\left",5)) && (a=ck_wn_argument(q))) {
+                CkWnNode *minus=ck_wn_node(q,CK_WN_NUM,NULL,NULL);
+                minus->number=ck_num_int(-1);
+                CkWnNode *x=ck_wn_node(q,CK_WN_NORM,a,NULL),*y=ck_wn_node(q,CK_WN_NORM,ck_wn_node(q,CK_WN_POW,a,minus),NULL);
+                x->set=y->set=1;q->measured=1;
+                out=ck_wn_node(q,CK_WN_MUL,x,y);
+            }
+        } else {
             /* I è l'identità quando nessuna lettera in vista ha quel nome. */
             ck_la_space(s);
             if (s->at[0]=='I' && !isalpha((unsigned char)s->at[1])) {
@@ -137969,10 +138023,13 @@ static const CkWnNode *ck_wn_product(CkWn *q) {
             a=ck_wn_node(q,CK_WN_MUL,a,b);
             continue;
         }
-        /* Dentro una norma \| chiude, fuori apre un altro fattore. */
-        ck_la_space(s);
-        if (q->norm && !strncmp(s->at,"\\|",2)) break;
+        /* Dentro una norma \| chiude, fuori apre un altro fattore; così | . */
         const char *at=s->at;
+        int closed=(q->norm && ck_wn_fence(s,1,1)) || (q->bar && ck_wn_fence(s,0,1));
+        s->at=at;
+        if (closed) break;
+        ck_la_space(s);
+        at=s->at;
         const CkWnNode *b=ck_wn_next_factor(q,1,&bare);
         if (!b) { if (s->at!=at) return NULL;break; }
         a=ck_wn_node(q,CK_WN_MUL,a,b);
@@ -138760,6 +138817,9 @@ static CkWnPoly ck_wn_rank(CkWn *q,CkWnPoly a) {
     return ck_wn_of_atom(q,ck_wn_intern(q,CK_WN_A_RANK,1,1,0,p),1);
 }
 
+/* La norma di a, di Frobenius se kind è 1: la calcola il capitolo 450. */
+static CkWnPoly ck_nu_norm(CkWn *q,CkWnPoly a,int kind);
+
 /* 304f. Il valore di un termine della sorgente con i legami del ramo. */
 static CkWnPoly ck_wn_value(CkWn *q,const CkWnNode *n,const CkWnEnv *env) {
     CkWnPoly none={1,1,0,NULL},a,b;
@@ -138796,6 +138856,7 @@ static CkWnPoly ck_wn_value(CkWn *q,const CkWnNode *n,const CkWnEnv *env) {
     case CK_WN_TRACE: return ck_wn_trace(q,a);
     case CK_WN_RANK: return ck_wn_rank(q,a);
     case CK_WN_ADJ: return ck_wn_adjugate(q,a);
+    case CK_WN_NORM: return ck_nu_norm(q,a,n->set==2);
     case CK_WN_NULLITY:
         /* Il nucleo di A, m x n, ha dimensione n - rank A. */
         if (ck_wn_scalar(a) || !a.cols) { ck_unsupported("kernel of something that is not a sized matrix");return none; }
@@ -138813,6 +138874,12 @@ static CkWnPoly ck_wn_value(CkWn *q,const CkWnNode *n,const CkWnEnv *env) {
     case CK_WN_INNER:
         /* Nei complessi il prodotto scalare coniuga un fattore: non è x^T y. */
         if (q->ambient>CK_WN_SET_R) { ck_unsupported("inner products are read only over the real numbers");return none; }
+        if (n->set && a.cols!=1) {
+            /* Il quadrato della norma di una matrice. */
+            if (n->set==2) return ck_wn_trace(q,ck_wn_mul(q,ck_wn_transpose(q,a),a));
+            a=ck_nu_norm(q,a,0);
+            return ck_wn_mul(q,a,a);
+        }
         if (a.cols!=1 || b.cols!=1 || a.rows!=b.rows || ck_wn_scalar(a)) { ck_unsupported("inner products need two column vectors of the same size");return none; }
         return ck_wn_mul(q,ck_wn_transpose(q,a),b);
     default: ck_reject("a formula stands where a term is expected");return none;
@@ -138831,7 +138898,8 @@ static int ck_wn_whole(const CkWn *q,CkWnPoly p) {
             CkWnAtom a=q->atom[j<t->scalars?t->s[j].atom:abs(t->w[j-t->scalars])-1];
             if (j<t->scalars && t->s[j].power<0) return 0;
             if (a.kind==CK_WN_A_RANK) continue;
-            if (a.kind==CK_WN_A_INVERSE || a.kind==CK_WN_A_RECIPROCAL || (a.kind==CK_WN_A_SPOW && q->var[a.var].set>CK_WN_SET_N0)) return 0;
+            if (a.kind==CK_WN_A_INVERSE || a.kind==CK_WN_A_RECIPROCAL || (a.kind==CK_WN_A_SPOW && q->var[a.var].set>CK_WN_SET_N0) ||
+                (a.kind==CK_WN_A_NORM && !ck_wn_scalar(a.poly))) return 0;
             if (a.kind==CK_WN_A_VAR?q->var[a.var].set>CK_WN_SET_Z:!ck_wn_whole(q,a.poly)) return 0;
         }
     }
@@ -138960,7 +139028,7 @@ static CkWnStatus ck_wn_manifest(CkWn *q,CkWnPoly p) {
             CkWnAtom a=q->atom[s.atom];
             int strong=(a.kind==CK_WN_A_VAR && q->var[a.var].set==CK_WN_SET_N) ||
                 (a.kind==CK_WN_A_SPOW && a.poly.count==1 && !a.poly.t->scalars && ck_num_sign(a.poly.t->c)>0);
-            int weak=(a.kind==CK_WN_A_VAR && q->var[a.var].set==CK_WN_SET_N0) || a.kind==CK_WN_A_RANK || (s.power%2==0 && ck_wn_ordered(q));
+            int weak=(a.kind==CK_WN_A_VAR && q->var[a.var].set==CK_WN_SET_N0) || a.kind==CK_WN_A_RANK || a.kind==CK_WN_A_NORM || (s.power%2==0 && ck_wn_ordered(q));
             if (!strong && !weak) return CK_WN_ANY;
             if (!strong && !ck_wn_unit_atom(q,s.atom)) positive=0;
         }
@@ -139027,6 +139095,9 @@ static CkWnPoly ck_wn_zero_item(CkWn *q) {
     if (ck_status==CK_ACCEPTED && x.s!=CK_WN_ZERO) ck_reject("a premise of a matrix rule is not known to be zero");
     return x.p;
 }
+
+/* I teoremi sulle norme (450b). */
+static int ck_nu_theorem(CkWn *q,CkWnItem *out);
 
 /* I teoremi di 305b. Ritorna 0 se il nome non è di un teorema. */
 static int ck_wn_theorem(CkWn *q,CkWnItem *out) {
@@ -139139,7 +139210,7 @@ static int ck_wn_theorem(CkWn *q,CkWnItem *out) {
         if (ck_status==CK_ACCEPTED && (a.s!=CK_WN_POS || !ck_wn_integral(q,a.p))) ck_reject("the value is not a positive integer");
         out->p=ck_wn_add(q,a.p,ck_wn_int(q,1),1);
         out->s=CK_WN_NONNEG;
-    } else return 0;
+    } else return ck_nu_theorem(q,out);
     return 1;
 }
 
@@ -139280,6 +139351,7 @@ static int ck_wn_inside(CkWn *q,CkWnPoly p,int set) {
         for (int j=0;j<t->scalars+t->letters;j++) {
             CkWnAtom a=q->atom[j<t->scalars?t->s[j].atom:abs(t->w[j-t->scalars])-1];
             if (a.kind==CK_WN_A_RANK) continue;
+            if (a.kind==CK_WN_A_NORM && !ck_wn_scalar(a.poly)) return 0;
             if (a.kind==CK_WN_A_VAR?q->var[a.var].set>set:!ck_wn_inside(q,a.poly,set)) return 0;
         }
     }
@@ -139337,6 +139409,9 @@ static int ck_wn_fact_read(CkWn *q,int formula,CkWnFact *f) {
     return 1;
 }
 
+/* Il vettore su cui una matrice raggiunge la sua norma (450c). */
+static int ck_nu_singular(CkWn *q);
+
 /* Un ramo, fino alla sua contraddizione. */
 static int ck_wn_branch(CkWn *q,int depth) {
     if (depth>CK_WN_DEPTH) { ck_unsupported("matrix proof with too many nested cases");return 0; }
@@ -139372,6 +139447,8 @@ static int ck_wn_branch(CkWn *q,int depth) {
             if (p.rows!=1) p=ck_wn_mul(q,ck_wn_transpose(q,ck_wn_variable(q,q->ambient,p.rows,1)),p);
             if (f.poly.cols!=1) p=ck_wn_mul(q,p,ck_wn_variable(q,q->ambient,f.poly.cols,1));
             if (!ck_wn_push_value(q,ck_wn_add(q,p,ck_wn_int(q,1),1),CK_WN_ZERO)) return 0;
+        } else if (ck_wn_key("singular")) {
+            if (!ck_nu_singular(q)) return 0;
         } else {
             /* I passi che dividono: i due rami seguono, uno dopo l'altro. */
             int facts=q->facts,units=q->units,cut=ck_wn_key("cut"),sign=!cut && ck_wn_key("sign");
@@ -139477,6 +139554,9 @@ static int ck_wn_orderless(const CkWnNode *n) {
     }
 }
 
+/* La norma di una matrice del modello, se è un razionale (450d). */
+static CkWnGrid ck_nu_grid_norm(CkWn *q,CkWnGrid a,int frobenius);
+
 static CkWnGrid ck_wn_model_value(CkWn *q,const CkWnNode *n,const CkWnCase *env,int want) {
     CkWnGrid none=ck_wn_grid(1,1,0),a,b;
     if (ck_status!=CK_ACCEPTED || !ck_la_spend(&q->work,8)) return none;
@@ -139500,7 +139580,7 @@ static CkWnGrid ck_wn_model_value(CkWn *q,const CkWnNode *n,const CkWnCase *env,
      * ordine: somme, confronti e prodotti lo passano da un membro all'altro. */
     int sum=n->kind==CK_WN_ADD || n->kind==CK_WN_SUB;
     int binary=sum || n->kind==CK_WN_MUL || n->kind==CK_WN_INNER || n->kind==CK_WN_DIV;
-    int number=n->kind==CK_WN_INNER || n->kind==CK_WN_DET || n->kind==CK_WN_TRACE || n->kind==CK_WN_RANK || n->kind==CK_WN_NULLITY;
+    int number=n->kind==CK_WN_INNER || n->kind==CK_WN_NORM || n->kind==CK_WN_DET || n->kind==CK_WN_TRACE || n->kind==CK_WN_RANK || n->kind==CK_WN_NULLITY;
     if (sum && ck_wn_orderless(n->a) && !ck_wn_orderless(n->b)) want=ck_wn_model_value(q,n->b,env,want).rows;
     a=ck_wn_model_value(q,n->a,env,number?0:want);
     if (ck_status!=CK_ACCEPTED) return none;
@@ -139510,6 +139590,13 @@ static CkWnGrid ck_wn_model_value(CkWn *q,const CkWnNode *n,const CkWnCase *env,
         if (n->kind==CK_WN_MUL) return ck_wn_grid_mul(a,b);
         if (n->kind==CK_WN_INNER) {
             if (q->ambient>CK_WN_SET_R) { ck_unsupported("inner products are read only over the real numbers");return none; }
+            if (n->set) {
+                /* I quadrati di una colonna e di Frobenius sono razionali. */
+                if (n->set==1 && a.cols!=1) { a=ck_nu_grid_norm(q,a,0);return ck_wn_grid_mul(a,a); }
+                none.defined=a.defined;
+                for (int i=0;i<a.rows*a.cols;i++) none.x[0]=ck_num_add(none.x[0],ck_num_mul(a.x[i],a.x[i]));
+                return none;
+            }
             if (a.cols!=1 || b.cols!=1 || a.rows!=b.rows) { ck_reject("inner product of vectors of different sizes in a model");return none; }
             return ck_wn_grid_mul(ck_wn_grid_transpose(a),b);
         }
@@ -139533,6 +139620,7 @@ static CkWnGrid ck_wn_model_value(CkWn *q,const CkWnNode *n,const CkWnCase *env,
     case CK_WN_TRANSPOSE: return ck_wn_grid_transpose(a);
     case CK_WN_RANK: out.x[0]=ck_num_int(ck_wn_eliminate(copy.x,a.rows,a.cols,a.cols,&det));return out;
     case CK_WN_NULLITY: out.x[0]=ck_num_int(a.cols-ck_wn_eliminate(copy.x,a.rows,a.cols,a.cols,&det));return out;
+    case CK_WN_NORM: return ck_nu_grid_norm(q,a,n->set==2);
     default: break;
     }
     if (!square) { ck_reject("an operation on square matrices meets a rectangular one in a model");return none; }
@@ -139657,7 +139745,14 @@ static CkWnType ck_wn_type(CkWn *q,const CkWnNode *n,const CkWnEnv *env) {
         return a;
     case CK_WN_INNER:
         if (q->ambient>CK_WN_SET_R) ck_unsupported("inner products are read only over the real numbers");
-        if (a.cols!=1 || b.cols!=1 || a.rows!=b.rows || a.rows==1) ck_reject("inner products need two column vectors of the same size");
+        if (n->set && (!a.rows || (a.rows==1 && a.cols==1))) ck_reject("a norm needs a matrix or a vector with known orders");
+        /* Di una colonna il quadrato è un polinomio, di una matrice no. */
+        q->measured|=n->set==1 && a.cols!=1;
+        if (!n->set && (a.cols!=1 || b.cols!=1 || a.rows!=b.rows || a.rows==1)) ck_reject("inner products need two column vectors of the same size");
+        return none;
+    case CK_WN_NORM:
+        if (q->ambient>CK_WN_SET_R) ck_unsupported("norms are read only over the real numbers");
+        if (n->set==3?!scalar:!a.rows || (a.rows==1 && a.cols==1)) ck_reject("a norm needs a matrix or a vector with known orders, and an absolute value a number");
         return none;
     case CK_WN_DET: case CK_WN_TRACE: case CK_WN_ADJ:
         if (!a.rows || a.rows!=a.cols) ck_reject("determinant, trace and adjugate need a square matrix with a known order");
@@ -139686,6 +139781,314 @@ static void ck_wn_typed(CkWn *q,const CkWnNode *n,const CkWnEnv *env) {
     if (n->b) ck_wn_typed(q,n->b,env);
 }
 
+/* =============================================================================
+ * 450. LE NORME DELLE MATRICI DI ORDINE QUALSIASI
+ * =============================================================================
+ *
+ * Il certificato matrix-calculus (303-305) può parlare di norme: ||X||, il
+ * massimo di ||Xv|| sui vettori con ||v|| = 1 (l'euclidea, se X è una
+ * colonna), ||X||_F, la radice di tr(X^T X), e |c| per un numero. Il campo è
+ * R: con una norma nella sorgente i numeri del ragionamento sono reali, e in C
+ * le norme non si leggono, perché lì vogliono il coniugato della trasposta.
+ *
+ * 450a. LA FORMA NORMALE. Ogni norma è un atomo scalare, mai negativo, scelto
+ * dopo queste identità:
+ *   ||cX|| = |c| ||X||, e |ab| = |a||b|, |x^{2k}| = x^{2k}: dalla definizione.
+ *   ||X^T|| = ||X||: X^T X e X X^T hanno gli stessi autovalori non nulli, e il
+ *            più grande è il quadrato della norma. Anche per Frobenius, che
+ *            somma gli stessi quadrati.
+ *   ||I|| = 1: gli ordini sono almeno 1.
+ *   ||U^T U|| = ||U||^2: U^T U è simmetrica semidefinita, la sua norma è il
+ *            suo più grande autovalore, che è ||U||^2.
+ *   ||uv^T|| = ||u|| ||v|| per u e v colonne: uv^T w = (v.w) u, e |v.w| <=
+ *            ||v|| ||w|| con uguaglianza per w = v. Vale anche per Frobenius:
+ *            la somma di u_i^2 v_j^2 è un prodotto.
+ *
+ * 450b. I TEOREMI. ||.|| sta per la norma, ||.||_F se il nome ha -f.
+ *   norm X         ||X|| >= 0, e > 0 se X non è zero.
+ *   norm-zero X E  se ||X|| (o ||X||_F) è zero, X = 0.
+ *   norm-equal X E se E = 0, ||X|| = ||X - E||: è una funzione.
+ *   norm-square X  ||X||^2 = tr(X^T X) per una colonna, una riga o un numero;
+ *                  norm-f-square per ogni matrice: è la definizione.
+ *   norm-gram X E  se E = 0, ||X||^2 = ||X^T X - E||.
+ *   norm-sum X Y   ||X|| + ||Y|| >= ||X + Y||: il massimo di ||Xv + Yv|| è al
+ *                  più la somma dei massimi; per Frobenius è la disuguaglianza
+ *                  triangolare in R^{mn}.
+ *   norm-product X Y ...  il prodotto delle norme è >= ||XY...||: ||XYv|| <=
+ *                  ||X|| ||Yv|| <= ||X|| ||Y|| ||v||.
+ *   norm-f-product X Y  ||X|| ||Y||_F >= ||XY||_F: le colonne di XY sono X y_j,
+ *                  e ||X y_j||^2 <= ||X||^2 ||y_j||^2; si somma su j.
+ *   norm-form X Y  lo stesso al quadrato: ||X||^2 tr(Y^T Y) >= tr((XY)^T XY).
+ *   norm-trace X   tr(X^T X) >= ||X||^2: la traccia di X^T X è la somma dei
+ *                  suoi autovalori, non negativi, e ||X||^2 è il più grande.
+ *   norm-trace-upper X  n ||X||^2 >= tr(X^T X), con n colonne: gli autovalori
+ *                  sono n, ognuno al più ||X||^2.
+ *   norm-bound x   |x| >= x, per un numero.
+ *   norm-attained X Y E  se ||X||^2 tr(Y^T Y) - tr((XY)^T XY) = E = 0, X^T X Y
+ *                  = ||X||^2 Y: M = ||X||^2 I - X^T X è semidefinita, e la
+ *                  somma degli y_j^T M y_j è zero; allora ognuno lo è, e per
+ *                  una forma semidefinita y^T M y = 0 vuol dire M y = 0.
+ *   root a b F     se a >= 0, b >= 0 e F dice che a^2 - b^2 è zero, >= 0 o
+ *                  > 0, lo stesso vale per a - b: la radice è crescente.
+ *   squeeze A B    se A >= 0, B >= 0 e B = -rA con r > 0, allora A = 0.
+ *   pow-le A B k   se A >= 0 e B >= 0, (A + B)^k >= B^k per k >= 1.
+ *
+ * 450c. IL PASSO singular X aggiunge un vettore u con ||u|| = 1 e X^T X u =
+ * ||X||^2 u. La sfera unitaria di R^n è compatta e v^T X^T X v è continua:
+ * il massimo ||X||^2 è raggiunto, e in un punto di massimo il gradiente è
+ * multiplo di u (moltiplicatori di Lagrange), cioè X^T X u = \mu u con \mu =
+ * u^T X^T X u = ||X||^2.
+ *
+ * 450d. NEI MODELLI la norma si calcola in modo esatto; se non è un razionale
+ * il verificatore non decide.
+ */
+
+static CkWnPoly ck_nu_atom(CkWn *q,CkWnPoly p,int kind) { return ck_wn_of_atom(q,ck_wn_intern(q,CK_WN_A_NORM,1,1,kind,p),1); }
+static CkNum ck_nu_size(CkNum c) { return ck_num_sign(c)<0?ck_num_neg(c):c; }
+
+/* Il valore assoluto di uno scalare. */
+static CkWnPoly ck_nu_absolute(CkWn *q,CkWnPoly p) {
+    if (ck_status!=CK_ACCEPTED || !p.count || ck_wn_manifest(q,p)!=CK_WN_ANY) return p;
+    CkWnPoly minus=ck_wn_scale(q,p,ck_num_int(-1));
+    if (ck_status!=CK_ACCEPTED || ck_wn_manifest(q,minus)!=CK_WN_ANY) return minus;
+    CkNum c=p.t->c;
+    if (p.count>1) { p=ck_wn_primitive(q,p,&c,NULL);return ck_wn_scale(q,ck_nu_atom(q,p,0),ck_nu_size(c)); }
+    CkWnPoly out=ck_wn_number(q,ck_nu_size(c));
+    for (int i=0;i<p.t->scalars && ck_status==CK_ACCEPTED;i++) {
+        long long power=p.t->s[i].power;
+        CkWnPoly one=ck_wn_of_atom(q,p.t->s[i].atom,1);
+        if (power%2==0 || ck_wn_manifest(q,one)!=CK_WN_ANY) out=ck_wn_mul(q,out,ck_wn_of_atom(q,p.t->s[i].atom,power));
+        else out=ck_wn_mul(q,ck_wn_mul(q,out,ck_nu_atom(q,one,0)),ck_wn_of_atom(q,p.t->s[i].atom,power-1));
+    }
+    return out;
+}
+
+/* La parola w[0..n) con ordini rows x cols, come polinomio. */
+static CkWnPoly ck_nu_word(CkWn *q,const int *w,int n) {
+    CkWnPoly p={1,1,0,NULL};
+    for (int i=0;i<n && ck_status==CK_ACCEPTED;i++) {
+        CkWnPoly a=ck_wn_of_atom(q,abs(w[i])-1,1);
+        if (w[i]<0) a=ck_wn_transpose(q,a);
+        p=i?ck_wn_mul(q,p,a):a;
+    }
+    return p;
+}
+
+static CkWnPoly ck_nu_norm(CkWn *q,CkWnPoly a,int kind) {
+    if (ck_status!=CK_ACCEPTED) return a;
+    if (q->ambient>CK_WN_SET_R) { ck_unsupported("norms are read only over the real numbers");return a; }
+    if (!a.count) return ck_wn_int(q,0);
+    if (ck_wn_scalar(a)) return ck_nu_absolute(q,a);
+    if (!a.rows) { ck_unsupported("the norm of an identity matrix without its order");return a; }
+    if (a.rows==1 || a.cols==1) kind=0;
+    CkWnPoly c=ck_wn_int(q,1);
+    CkNum k;
+    if (a.count==1) {
+        const CkWnTerm *t=a.t;
+        c=ck_nu_absolute(q,ck_wn_coefficient(q,t));
+        if (!t->letters) {
+            if (!kind) return c;
+            a=ck_wn_identity(q,a.rows);
+        } else {
+            int half=t->letters/2,gram=!kind && t->letters==2*half;
+            for (int cut=1;cut<t->letters;cut++) if (ck_wn_letter_cols(q,t->w[cut-1])==1) {
+                CkWnPoly u=ck_nu_norm(q,ck_nu_word(q,t->w,cut),0),v=ck_nu_norm(q,ck_nu_word(q,t->w+cut,t->letters-cut),0);
+                return ck_wn_mul(q,c,ck_wn_mul(q,u,v));
+            }
+            for (int i=0;i<half && gram;i++) gram=t->w[i]==-t->w[t->letters-1-i];
+            if (gram) {
+                CkWnPoly u=ck_nu_norm(q,ck_nu_word(q,t->w+half,half),0);
+                return ck_wn_mul(q,c,ck_wn_mul(q,u,u));
+            }
+            a=ck_nu_word(q,t->w,t->letters);
+        }
+    } else {
+        a=ck_wn_primitive(q,a,&k,NULL);
+        c=ck_wn_number(q,ck_nu_size(k));
+    }
+    if (ck_status!=CK_ACCEPTED) return a;
+    /* Tra la matrice e la trasposta: una colonna, altrimenti la minore. */
+    CkWnPoly b=ck_wn_primitive(q,ck_wn_transpose(q,a),&k,NULL);
+    if (ck_status!=CK_ACCEPTED) return a;
+    int order=ck_wn_compare(b,a);
+    if (a.rows==1 || (a.cols!=1 && (order<0 || (!order && b.rows<a.rows)))) { a=b;c=ck_wn_scale(q,c,ck_nu_size(k)); }
+    return ck_wn_mul(q,c,ck_nu_atom(q,a,kind));
+}
+
+/* Legge un'espressione che dev'essere una matrice, o con scalar un numero. */
+static CkWnItem ck_nu_operand(CkWn *q,int scalar) {
+    CkWnItem x=ck_wn_item(q);
+    if (ck_status==CK_ACCEPTED && (!x.p.rows || (scalar && !ck_wn_scalar(x.p)))) ck_reject("a norm rule was applied to something without known orders");
+    return x;
+}
+static CkWnPoly ck_nu_gram(CkWn *q,CkWnPoly x) { return ck_wn_trace(q,ck_wn_mul(q,ck_wn_transpose(q,x),x)); }
+
+static int ck_nu_theorem(CkWn *q,CkWnItem *out) {
+    CkWnItem a,b;
+    CkWnPoly e,v;
+    int kind=0;
+    if (ck_status!=CK_ACCEPTED) return 1;
+    if (ck_wn_ordered(q)==0) return 0;
+    out->s=CK_WN_ZERO;
+    if (ck_wn_key("norm") || (kind=ck_wn_key("norm-f"))) {
+        a=ck_nu_operand(q,0);
+        out->p=ck_nu_norm(q,a.p,kind);
+        out->s=a.s==CK_WN_ZERO?CK_WN_ZERO:a.s==CK_WN_NONZERO || a.s==CK_WN_POS?CK_WN_POS:CK_WN_NONNEG;
+    } else if (ck_wn_key("norm-zero") || (kind=ck_wn_key("norm-f-zero"))) {
+        a=ck_nu_operand(q,0);e=ck_wn_zero_item(q);
+        if (ck_status==CK_ACCEPTED && !ck_wn_proportional(q,e,ck_nu_norm(q,a.p,kind))) ck_reject("the premise is not that the norm is zero");
+        out->p=a.p;
+    } else if (ck_wn_key("norm-equal") || (kind=ck_wn_key("norm-f-equal"))) {
+        a=ck_nu_operand(q,0);e=ck_wn_zero_item(q);
+        out->p=ck_wn_add(q,ck_nu_norm(q,a.p,kind),ck_nu_norm(q,ck_wn_add(q,a.p,e,1),kind),1);
+    } else if (ck_wn_key("norm-square") || (kind=ck_wn_key("norm-f-square"))) {
+        a=ck_nu_operand(q,0);
+        if (ck_status==CK_ACCEPTED && !kind && a.p.rows!=1 && a.p.cols!=1) ck_reject("only the Frobenius norm of a matrix is the root of its sum of squares");
+        v=ck_nu_norm(q,a.p,kind);
+        out->p=ck_wn_add(q,ck_wn_mul(q,v,v),ck_nu_gram(q,a.p),1);
+    } else if (ck_wn_key("norm-gram")) {
+        a=ck_nu_operand(q,0);e=ck_wn_zero_item(q);
+        v=ck_nu_norm(q,a.p,0);
+        CkWnPoly g=ck_wn_mul(q,ck_wn_transpose(q,a.p),a.p);
+        out->p=ck_wn_add(q,ck_wn_mul(q,v,v),ck_nu_norm(q,ck_wn_add(q,g,e,1),0),1);
+    } else if (ck_wn_key("norm-sum") || (kind=ck_wn_key("norm-f-sum"))) {
+        a=ck_nu_operand(q,0);b=ck_nu_operand(q,0);
+        out->p=ck_wn_add(q,ck_wn_add(q,ck_nu_norm(q,a.p,kind),ck_nu_norm(q,b.p,kind),0),ck_nu_norm(q,ck_wn_add(q,a.p,b.p,0),kind),1);
+        out->s=CK_WN_NONNEG;
+    } else if (ck_wn_key("norm-product")) {
+        a=ck_nu_operand(q,0);
+        v=ck_nu_norm(q,a.p,0);e=a.p;
+        for (ck_wn_blank();ck_status==CK_ACCEPTED && *ck_cursor!=')';ck_wn_blank()) {
+            b=ck_nu_operand(q,0);
+            v=ck_wn_mul(q,v,ck_nu_norm(q,b.p,0));e=ck_wn_mul(q,e,b.p);
+        }
+        out->p=ck_wn_add(q,v,ck_nu_norm(q,e,0),1);
+        out->s=CK_WN_NONNEG;
+    } else if (ck_wn_key("norm-f-product")) {
+        a=ck_nu_operand(q,0);b=ck_nu_operand(q,0);
+        out->p=ck_wn_add(q,ck_wn_mul(q,ck_nu_norm(q,a.p,0),ck_nu_norm(q,b.p,1)),ck_nu_norm(q,ck_wn_mul(q,a.p,b.p),1),1);
+        out->s=CK_WN_NONNEG;
+    } else if (ck_wn_key("norm-form")) {
+        a=ck_nu_operand(q,0);b=ck_nu_operand(q,0);
+        v=ck_nu_norm(q,a.p,0);
+        out->p=ck_wn_add(q,ck_wn_mul(q,ck_wn_mul(q,v,v),ck_nu_gram(q,b.p)),ck_nu_gram(q,ck_wn_mul(q,a.p,b.p)),1);
+        out->s=CK_WN_NONNEG;
+    } else if (ck_wn_key("norm-attained")) {
+        a=ck_nu_operand(q,0);b=ck_nu_operand(q,0);e=ck_wn_zero_item(q);
+        if (ck_status!=CK_ACCEPTED) return 1;
+        CkWnPoly image=ck_wn_mul(q,a.p,b.p);
+        v=ck_nu_norm(q,a.p,0);
+        v=ck_wn_mul(q,v,v);
+        CkWnPoly gap=ck_wn_add(q,ck_wn_mul(q,v,ck_nu_gram(q,b.p)),ck_nu_gram(q,image),1);
+        if (ck_wn_add(q,gap,e,1).count && ck_status==CK_ACCEPTED) ck_reject("the premise is not that the norm is attained");
+        out->p=ck_wn_add(q,ck_wn_mul(q,ck_wn_transpose(q,a.p),image),ck_wn_mul(q,v,b.p),1);
+    } else if (ck_wn_key("root")) {
+        a=ck_wn_item(q);b=ck_wn_item(q);
+        CkWnItem f=ck_wn_item(q);
+        if (ck_status!=CK_ACCEPTED) return 1;
+        if (a.s<CK_WN_NONNEG || b.s<CK_WN_NONNEG || !ck_wn_scalar(a.p) || !ck_wn_scalar(b.p) || (f.s!=CK_WN_ZERO && f.s<CK_WN_NONNEG) ||
+            ck_wn_add(q,ck_wn_add(q,ck_wn_mul(q,a.p,a.p),ck_wn_mul(q,b.p,b.p),1),f.p,1).count)
+            ck_reject("the premise does not compare the squares of two nonnegative numbers");
+        out->p=ck_wn_add(q,a.p,b.p,1);
+        out->s=f.s;
+    } else if (ck_wn_key("norm-trace") || (kind=ck_wn_key("norm-trace-upper"))) {
+        a=ck_nu_operand(q,0);
+        v=ck_nu_norm(q,a.p,0);
+        v=ck_wn_mul(q,v,v);e=ck_nu_gram(q,a.p);
+        if (ck_status!=CK_ACCEPTED) return 1;
+        out->p=kind?ck_wn_add(q,ck_wn_mul(q,ck_wn_order_value(q,a.p.cols),v),e,1):ck_wn_add(q,e,v,1);
+        out->s=CK_WN_NONNEG;
+    } else if (ck_wn_key("norm-bound")) {
+        a=ck_nu_operand(q,1);
+        out->p=ck_wn_add(q,ck_nu_norm(q,a.p,0),a.p,1);
+        out->s=CK_WN_NONNEG;
+    } else if (ck_wn_key("squeeze")) {
+        a=ck_wn_item(q);b=ck_wn_item(q);
+        if (ck_status!=CK_ACCEPTED) return 1;
+        if (a.s<CK_WN_NONNEG || b.s<CK_WN_NONNEG || !ck_wn_proportional(q,b.p,a.p) || ck_num_sign(a.p.t->c)==ck_num_sign(b.p.t->c))
+            ck_reject("the two premises do not bound one value from both sides");
+        out->p=a.p;
+    } else if (ck_wn_key("pow-le")) {
+        long long k=0;
+        a=ck_wn_item(q);b=ck_wn_item(q);
+        if (ck_status!=CK_ACCEPTED) return 1;
+        ck_wn_blank();
+        if (!ck_tr_ll(&k,1,CK_WN_EXPONENT) || a.s<CK_WN_NONNEG || b.s<CK_WN_NONNEG || !ck_wn_scalar(a.p) || !ck_wn_scalar(b.p)) {
+            ck_reject("powers keep the order only of nonnegative numbers");
+            return 1;
+        }
+        v=ck_wn_int(q,k);
+        out->p=ck_wn_add(q,ck_wn_raise(q,ck_wn_add(q,a.p,b.p,0),v),ck_wn_raise(q,b.p,v),1);
+        out->s=CK_WN_NONNEG;
+    } else return 0;
+    return 1;
+}
+
+static int ck_nu_singular(CkWn *q) {
+    CkWnPoly x=ck_wn_matrix_item(q);
+    if (ck_status!=CK_ACCEPTED) return 0;
+    if (!ck_wn_ordered(q) || q->ambient!=CK_WN_SET_R) return ck_wn_fail("a singular vector exists over the real numbers");
+    if (x.cols==1) return ck_wn_fail("a singular vector needs a matrix with more than one column");
+    CkWnPoly self=ck_nu_norm(q,x,0),v=ck_wn_variable(q,CK_WN_SET_R,x.cols,1);
+    CkWnPoly one=ck_wn_int(q,1),image=ck_wn_mul(q,ck_wn_mul(q,ck_wn_transpose(q,x),x),v);
+    return ck_wn_push_value(q,ck_wn_add(q,ck_nu_norm(q,v,0),one,1),CK_WN_ZERO) &&
+        ck_wn_push_value(q,ck_wn_add(q,ck_wn_mul(q,ck_wn_transpose(q,v),v),one,1),CK_WN_ZERO) &&
+        ck_wn_push_value(q,ck_wn_add(q,image,ck_wn_mul(q,ck_wn_mul(q,self,self),v),1),CK_WN_ZERO);
+}
+
+/* Il segno della forma s^2 I - g, simmetrica di ordine n: -1 se prende un
+ * valore negativo, 0 se è semidefinita e singolare, 1 se è definita. Si toglie
+ * un quadrato alla volta; con un perno nullo la riga dev'essere nulla. */
+static int ck_nu_definite(CkWnGrid g,CkNum square) {
+    int n=g.rows,sign=1;
+    for (int i=0;i<n;i++) for (int j=0;j<n;j++) g.x[i*n+j]=ck_num_add(ck_num_neg(g.x[i*n+j]),i==j?square:ck_num_int(0));
+    for (int k=0;k<n && ck_status==CK_ACCEPTED;k++) {
+        CkNum pivot=g.x[k*n+k];
+        if (ck_num_sign(pivot)<0) return -1;
+        if (!ck_num_sign(pivot)) {
+            sign=0;
+            for (int j=k+1;j<n;j++) if (!ck_num_is_zero(g.x[k*n+j])) return -1;
+            continue;
+        }
+        for (int i=k+1;i<n;i++) for (int j=k+1;j<n;j++)
+            g.x[i*n+j]=ck_num_add(g.x[i*n+j],ck_num_neg(ck_num_mul(ck_num_mul(g.x[i*n+k],g.x[k*n+j]),ck_num_inv(pivot))));
+    }
+    return sign;
+}
+/* La norma di a nel modello. Con D un denominatore comune degli elementi, D
+ * ||a|| è la radice quadrata di un intero algebrico: se è razionale è un
+ * intero, e lo si trova tra 0 e la radice della somma dei quadrati. */
+static CkWnGrid ck_nu_grid_norm(CkWn *q,CkWnGrid a,int frobenius) {
+    CkWnGrid out=ck_wn_grid(1,1,0),turned=ck_wn_grid_transpose(a);
+    out.defined=a.defined;
+    if (ck_status!=CK_ACCEPTED || !a.defined) return out;
+    CkWnGrid g=ck_wn_grid_mul(turned,a);
+    CkNum trace=ck_num_int(0),d=ck_num_int(1);
+    for (int i=0;i<a.rows*a.cols;i++) {
+        CkNum x=ck_num_mul(a.x[i],d);
+        if (!ck_num_is_int(x)) d=ck_num_mul(d,ck_num_int((long long)ck_num_bottom(x)));
+        if (ck_status!=CK_ACCEPTED || ck_num_cmp(d,ck_num_int(100000000))>0) { ck_unsupported("a norm of the model has large entries");return out; }
+    }
+    for (int i=0;i<g.rows;i++) trace=ck_num_add(trace,g.x[i*g.rows+i]);
+    if (a.rows==1 || a.cols==1) frobenius=1;
+    /* s = k/D cresce per raddoppi finché basta, poi si dimezza l'intervallo. */
+    long long low=0,high=1;
+    CkNum step=ck_num_inv(d);
+    for (;ck_status==CK_ACCEPTED && high<(1LL<<40);high*=2) {
+        CkNum s=ck_num_mul(ck_num_int(high),step);
+        if (ck_num_cmp(ck_num_mul(s,s),trace)>=0) break;
+    }
+    while (low<=high && ck_status==CK_ACCEPTED && ck_la_spend(&q->work,64)) {
+        long long k=(low+high)/2;
+        CkNum s=ck_num_mul(ck_num_int(k),step),square=ck_num_mul(s,s);
+        int sign=frobenius?ck_num_cmp(square,trace):ck_nu_definite(g,square);
+        if (!sign) { out.x[0]=s;return out; }
+        if (sign>0) high=k-1;else low=k+1;
+    }
+    ck_unsupported("a norm of the model is not a rational number");
+    return out;
+}
+
 /* Il certificato matrix-calculus: la sorgente, il risultato, e una prova per
  * assurdo o un modello. */
 static CkAnswer ck_matrix_calculus(const char **text,const char **why,long long budget,const CkExpected *expected) {
@@ -139701,6 +140104,8 @@ static CkAnswer ck_matrix_calculus(const char **text,const char **why,long long 
     const CkWnNode *root=ck_wn_source(q,source);
     if (!root) goto done;
     ck_wn_typed(q,root,NULL);
+    /* La norma di una matrice razionale può essere irrazionale. */
+    if (q->measured && q->ambient<CK_WN_SET_R) q->ambient=CK_WN_SET_R;
     /* Le variabili del controllo dei tipi non sono quelle della prova. */
     q->vars=q->atoms=0;
     if (ck_status!=CK_ACCEPTED || !ck_word("result")) goto done;

@@ -1053,6 +1053,7 @@
  *   303. Teoremi sulle matrici di ordine qualsiasi: la lettura
  *   304. Teoremi sulle matrici di ordine qualsiasi: la forma normale
  *   305. Teoremi sulle matrici di ordine qualsiasi: le due ricerche
+ *   450. Le norme delle matrici di ordine qualsiasi
  *   46. Gruppi di permutazioni: il conto su tutti gli elementi (46j-46l:
  *       omomorfismi, automorfismi, unioni)
  *   106. I gruppi qualsiasi: dimostrazioni con l'aritmetica degli ordini
@@ -194726,14 +194727,16 @@ enum { WN_NAMES=64, WN_DEPTH=48, WN_HEIGHT=1000, WN_WORD=64, WN_EXPONENT=64 };
 /* I nodi dell'albero: prima i termini, poi (da WN_EQ) le formule. */
 typedef enum {
     WN_NUM, WN_NAME, WN_UNIT, WN_ADD, WN_SUB, WN_MUL, WN_DIV, WN_NEG, WN_POW,
-    WN_TRANSPOSE, WN_DET, WN_TRACE, WN_RANK, WN_NULLITY, WN_ADJ, WN_INNER,
+    WN_TRANSPOSE, WN_DET, WN_TRACE, WN_RANK, WN_NULLITY, WN_ADJ, WN_INNER, WN_NORM,
     WN_EQ, WN_NE, WN_LE, WN_LT, WN_AND, WN_OR, WN_NOT, WN_IMP, WN_IFF,
     WN_ALL, WN_EX
 } WnKind;
 
 /* Un nodo della sorgente. NUM: number. NAME: name, l'indice nella tabella
  * dei nomi. UNIT: l'identità, a è il suo ordine (NULL se non scritto).
- * INNER: il prodotto scalare di due colonne. Quantificatore: name è la
+ * INNER: il prodotto scalare di due colonne, o con set diverso da zero il
+ * quadrato della norma di a. NORM: la norma di a, set quale (1 euclidea, 2 di
+ * Frobenius, 3 il valore assoluto di un numero). Quantificatore: name è la
  * lettera legata, set il suo insieme, b e c righe e colonne (b NULL per un
  * numero, c NULL per un vettore colonna), a il corpo. Gli altri: a e b.
  * height è l'altezza dell'albero: i conti scendono nell'albero per
@@ -194772,10 +194775,11 @@ typedef struct { int rows, cols, count; WnTerm *t; } WnPoly;
 
 /* Gli atomi. VAR: una variabile. Matrici: INVERSE e ADJUGATE di poly.
  * Scalari: DET, TRACE e RANK di poly; SPOW, poly elevato a var meno il
- * minimo del suo insieme; RECIPROCAL, 1/poly. weight cresce con la
- * grandezza di poly: la riscrittura va verso gli atomi più semplici. */
+ * minimo del suo insieme; RECIPROCAL, 1/poly; NORM, la norma di poly (450),
+ * di Frobenius se var è 1. weight cresce con la grandezza di poly: la
+ * riscrittura va verso gli atomi più semplici. */
 typedef enum { WN_A_VAR, WN_A_INVERSE, WN_A_ADJUGATE, WN_A_DET, WN_A_TRACE, WN_A_RANK,
-               WN_A_SPOW, WN_A_RECIPROCAL } WnAtomKind;
+               WN_A_SPOW, WN_A_RECIPROCAL, WN_A_NORM } WnAtomKind;
 typedef struct { WnAtomKind kind; int rows, cols, var, weight; WnPoly poly; } WnAtom;
 
 /* Una variabile: un elemento qualsiasi del suo insieme, o una matrice. name
@@ -194797,13 +194801,15 @@ typedef struct { const char *at; } WnInput;
  * numeri del ragionamento stanno lì. learning vale 1 mentre si legge un
  * confronto vero: i suoi membri sono definiti, e ogni inversa che vi
  * compare esiste. stop è il motivo per cui il conto in corso non va avanti;
- * se è un'inversa di cui non si sa che esiste, need è il suo determinante. */
+ * se è un'inversa di cui non si sa che esiste, need è il suo determinante.
+ * norm e bar contano le sbarre doppie e semplici aperte; measured dice che la
+ * sorgente nomina una norma. */
 typedef struct {
     unsigned long long left;
     const char *stop;
     WnInput input;
     char name[WN_NAMES][24];
-    int names, scope[WN_NAMES], scopes, ambient, learning, depth, norm, identity, transposed;
+    int names, scope[WN_NAMES], scopes, ambient, learning, depth, norm, bar, measured, identity, transposed;
     WnPoly need;
     WnAtom *atom; size_t atom_room; int atoms;
     WnVar *var; size_t var_room; int vars;
@@ -195011,6 +195017,43 @@ static int wn_operator(Wn *q,const char *name) {
     return 0;
 }
 
+/* Supera una sbarra di norma (bars 2) o di valore assoluto (bars 1), che apre
+ * o chiude; \left e \right possono precederla. */
+static int wn_bars(WnInput *s,int bars,int close) {
+    wn_space(s);
+    const char *at=s->at;
+    if (wn_take(s,bars==2?close?"\\rVert":"\\lVert":close?"\\rvert":"\\lvert")) return 1;
+    if (wn_command_at(at,close?"\\right":"\\left")) {
+        s->at+=close?6:5;
+        while (isspace((unsigned char)*s->at)) s->at++;
+    }
+    if (wn_take(s,bars==2?"\\|":"|")) return 1;
+    s->at=at;
+    return 0;
+}
+/* Una norma o un valore assoluto, dopo la sbarra che apre. L'indice può
+ * mancare, essere 2 o F. Il quadrato di una norma resta un nodo solo, come il
+ * prodotto scalare di una colonna con sé stessa. */
+static const WnNode *wn_measure(Wn *q,int bars) {
+    WnInput *s=&q->input;
+    int *open=bars==2?&q->norm:&q->bar,inside=!(*open)++,kind=bars==2?1:3;
+    const WnNode *a=inside?wn_term(q):NULL;
+    (*open)--;
+    if (!a || !wn_bars(s,bars,1)) return NULL;
+    if (bars==2 && wn_take(s,"_")) {
+        int braces=wn_take(s,"{");
+        if (wn_take(s,"F")) kind=2;
+        else if (!wn_take(s,"2")) { wn_stop(q,"a norm of a matrix needs no index, the index 2 or the index F");return NULL; }
+        if (braces && !wn_take(s,"}")) return NULL;
+    }
+    const char *at=s->at;
+    int square=bars==2 && wn_take(s,"^") && (wn_take(s,"2") || (wn_take(s,"{") && wn_take(s,"2") && wn_take(s,"}")));
+    if (!square) { s->at=at;q->measured=1; }
+    WnNode *n=wn_node(q,square?WN_INNER:WN_NORM,a,square?a:NULL);
+    n->set=kind;
+    return n;
+}
+
 /* Un fattore senza esponente. NULL se qui non comincia un fattore. */
 static const WnNode *wn_primary(Wn *q) {
     WnInput *s=&q->input;
@@ -195025,14 +195068,9 @@ static const WnNode *wn_primary(Wn *q) {
         if ((a=wn_term(q)) && wn_take(s,")")) out=a;
     } else if (wn_take(s,"\\langle")) {
         if ((a=wn_term(q)) && wn_take(s,",") && (b=wn_term(q)) && wn_take(s,"\\rangle")) out=wn_node(q,WN_INNER,a,b);
-    } else if (wn_take(s,"\\|")) {
-        /* Soltanto il quadrato della norma: la norma non è un polinomio. */
-        int inside=!q->norm++;
-        a=inside?wn_term(q):NULL;
-        q->norm--;
-        if (a && wn_take(s,"\\|") && wn_take(s,"^") &&
-            (wn_take(s,"2") || (wn_take(s,"{") && wn_take(s,"2") && wn_take(s,"}")))) out=wn_node(q,WN_INNER,a,a);
-    } else if (wn_take(s,"\\det") || wn_operator(q,"det")) { if ((a=wn_argument(q))) out=wn_node(q,WN_DET,a,NULL); }
+    } else if (wn_bars(s,2,0)) out=wn_measure(q,2);
+    else if (wn_bars(s,1,0)) out=wn_measure(q,1);
+    else if (wn_take(s,"\\det") || wn_operator(q,"det")) { if ((a=wn_argument(q))) out=wn_node(q,WN_DET,a,NULL); }
     else if (wn_operator(q,"tr")) { if ((a=wn_argument(q))) out=wn_node(q,WN_TRACE,a,NULL); }
     else if (wn_operator(q,"rank") || wn_operator(q,"rk")) { if ((a=wn_argument(q))) out=wn_node(q,WN_RANK,a,NULL); }
     else if (wn_operator(q,"nullity")) { if ((a=wn_argument(q))) out=wn_node(q,WN_NULLITY,a,NULL); }
@@ -195042,7 +195080,19 @@ static const WnNode *wn_primary(Wn *q) {
     } else {
         int name=wn_name(q,0);
         if (name>=0) { WnNode *n=wn_node(q,WN_NAME,NULL,NULL);n->name=name;out=n; }
-        else {
+        else if (wn_take(s,"\\kappa") || wn_operator(q,"cond")) {
+            /* Il numero di condizionamento, dove \kappa non è una lettera:
+             * un'abbreviazione per ||A|| ||A^{-1}||. */
+            if (wn_take(s,"_") && !(wn_take(s,"{")?wn_take(s,"2") && wn_take(s,"}"):wn_take(s,"2"))) return NULL;
+            wn_space(s);
+            if ((*s->at=='(' || wn_command_at(s->at,"\\left")) && (a=wn_argument(q))) {
+                WnNode *one=wn_node(q,WN_NUM,NULL,NULL),*x=wn_node(q,WN_NORM,a,NULL),*y;
+                one->number=frac_int(-1);
+                y=wn_node(q,WN_NORM,wn_node(q,WN_POW,a,one),NULL);
+                x->set=y->set=q->measured=1;
+                out=wn_node(q,WN_MUL,x,y);
+            }
+        } else {
             /* I è l'identità quando nessuna lettera in vista ha quel nome. */
             wn_space(s);
             if (s->at[0]=='I' && !isalpha((unsigned char)s->at[1])) {
@@ -195130,10 +195180,13 @@ static const WnNode *wn_product(Wn *q) {
             a=wn_node(q,WN_MUL,a,b);
             continue;
         }
-        /* Dentro una norma \| chiude, fuori apre un altro fattore. */
-        wn_space(s);
-        if (q->norm && !strncmp(s->at,"\\|",2)) break;
+        /* Dentro una norma \| chiude, fuori apre un altro fattore; così | . */
         const char *at=s->at;
+        int closed=(q->norm && wn_bars(s,2,1)) || (q->bar && wn_bars(s,1,1));
+        s->at=at;
+        if (closed) break;
+        wn_space(s);
+        at=s->at;
         const WnNode *b=wn_next_factor(q,1,&bare);
         if (!b) { if (s->at!=at) return NULL;break; }
         a=wn_node(q,WN_MUL,a,b);
@@ -195928,6 +195981,9 @@ static WnPoly wn_rank(Wn *q,WnPoly a) {
     return wn_of_atom(q,wn_intern(q,WN_A_RANK,1,1,0,p),1);
 }
 
+/* La norma di a, di Frobenius se kind è 1: la calcola il capitolo 450. */
+static WnPoly nu_norm(Wn *q,WnPoly a,int kind);
+
 /* 304f. Il valore di un termine della sorgente con i legami del ramo. */
 static WnPoly wn_value(Wn *q,const WnNode *n,const WnEnv *env) {
     WnPoly none={1,1,0,NULL},a,b;
@@ -195964,6 +196020,7 @@ static WnPoly wn_value(Wn *q,const WnNode *n,const WnEnv *env) {
     case WN_TRACE: return wn_trace(q,a);
     case WN_RANK: return wn_rank(q,a);
     case WN_ADJ: return wn_adjugate(q,a);
+    case WN_NORM: return nu_norm(q,a,n->set==2);
     case WN_NULLITY:
         /* Il nucleo di A, m x n, ha dimensione n - rank A. */
         if (wn_scalar(a) || !a.cols) { wn_stop(q,"kernel of something that is not a sized matrix");return none; }
@@ -195981,6 +196038,12 @@ static WnPoly wn_value(Wn *q,const WnNode *n,const WnEnv *env) {
     case WN_INNER:
         /* Nei complessi il prodotto scalare coniuga un fattore: non è x^T y. */
         if (q->ambient>WN_SET_R) { wn_stop(q,"inner products are read only over the real numbers");return none; }
+        if (n->set && a.cols!=1) {
+            /* Il quadrato della norma di una matrice. */
+            if (n->set==2) return wn_trace(q,wn_mul(q,wn_transpose(q,a),a));
+            a=nu_norm(q,a,0);
+            return wn_mul(q,a,a);
+        }
         if (a.cols!=1 || b.cols!=1 || a.rows!=b.rows || wn_scalar(a)) { wn_stop(q,"inner products need two column vectors of the same size");return none; }
         return wn_mul(q,wn_transpose(q,a),b);
     default: wn_stop(q,"a formula stands where a term is expected");return none;
@@ -195999,7 +196062,8 @@ static int wn_whole(const Wn *q,WnPoly p) {
             WnAtom a=q->atom[j<t->scalars?t->s[j].atom:abs(t->w[j-t->scalars])-1];
             if (j<t->scalars && t->s[j].power<0) return 0;
             if (a.kind==WN_A_RANK) continue;
-            if (a.kind==WN_A_INVERSE || a.kind==WN_A_RECIPROCAL || (a.kind==WN_A_SPOW && q->var[a.var].set>WN_SET_N0)) return 0;
+            if (a.kind==WN_A_INVERSE || a.kind==WN_A_RECIPROCAL || (a.kind==WN_A_SPOW && q->var[a.var].set>WN_SET_N0) ||
+                (a.kind==WN_A_NORM && !wn_scalar(a.poly))) return 0;
             if (a.kind==WN_A_VAR?q->var[a.var].set>WN_SET_Z:!wn_whole(q,a.poly)) return 0;
         }
     }
@@ -196071,7 +196135,7 @@ typedef struct {
  * fatto. Il passo crea i fatti [from, to) e le variabili [var, var_to). Un
  * passo che divide ha due rami, che cominciano con i fatti side_from[i] ..
  * side_to[i]-1. unit: ha imparato che qualcosa non è zero. keep: serve. */
-typedef enum { WN_DO_EXPAND, WN_DO_TAKE, WN_DO_DERIVE, WN_DO_KERNEL, WN_DO_KERNEL_RANK, WN_DO_DUAL, WN_DO_ABSURD,
+typedef enum { WN_DO_EXPAND, WN_DO_TAKE, WN_DO_DERIVE, WN_DO_KERNEL, WN_DO_KERNEL_RANK, WN_DO_DUAL, WN_DO_SINGULAR, WN_DO_ABSURD,
                WN_DO_SPLIT, WN_DO_CUT, WN_DO_SIGN } WnStepKind;
 typedef struct WnStep WnStep;
 struct WnStep {
@@ -196115,7 +196179,7 @@ typedef struct {
     int version, units_seen, effort, bound, cuts, made, vectors;
 } WnSearch;
 
-enum { WN_REDUCTIONS=400, WN_ROWS=96 };
+enum { WN_REDUCTIONS=400, WN_ROWS=96, WN_SIGNS=176 };
 
 static int wn_ordered(const Wn *q) { return q->ambient<=WN_SET_R; }
 
@@ -196143,10 +196207,10 @@ static const char *wn_text(WnSearch *s) {
 static void wn_put_order(WnSearch *s,int n) { if (n>0) wn_put(s," %d",n);else wn_put(s," v%d",-n-1); }
 static void wn_put_poly(WnSearch *s,WnPoly p);
 static void wn_put_atom(WnSearch *s,int atom) {
-    static const char *const name[]={"","inv","adj","det","tr","rank","pow","pow"};
+    static const char *const name[]={"","inv","adj","det","tr","rank","pow","pow","norm"};
     WnAtom a=s->q->atom[atom];
     if (a.kind==WN_A_VAR) { wn_put(s," v%d",a.var);return; }
-    wn_put(s," (%s",name[a.kind]);
+    wn_put(s,a.kind==WN_A_NORM && a.var?" (%s-f":" (%s",name[a.kind]);
     wn_put_poly(s,a.poly);
     if (a.kind==WN_A_SPOW) wn_put(s,s->q->var[a.var].set==WN_SET_N?" (+ v%d -1)":" v%d",a.var);
     wn_put(s,a.kind==WN_A_RECIPROCAL?" -1)":")");
@@ -196155,6 +196219,11 @@ static void wn_put_letter(WnSearch *s,int l) {
     if (l<0) wn_put(s," (t");
     wn_put_atom(s,abs(l)-1);
     if (l<0) wn_put(s,")");
+}
+/* Vero se i coefficienti di p stanno nel certificato. */
+static int wn_writable(WnPoly p) {
+    for (int i=0;i<p.count;i++) if (frac_is_big(p.t[i].c)) return 0;
+    return 1;
 }
 static void wn_put_number(WnSearch *s,Frac c) {
     if (frac_is_big(c)) wn_stop(s->q,"a coefficient is too large");
@@ -196196,7 +196265,10 @@ static void wn_tex_atom(WnSearch *s,int atom,long long power,int flip) {
     WnAtom a=s->q->atom[atom];
     int inverse=a.kind==WN_A_INVERSE || a.kind==WN_A_RECIPROCAL;
     if (a.kind==WN_A_VAR) wn_tex_var(s,a.var);
-    else {
+    else if (a.kind==WN_A_NORM) {
+        const char *bar=wn_scalar(a.poly)?"|":"\\|";
+        wn_put(s,"%s",bar);wn_tex_poly(s,a.poly);wn_put(s,a.var?"%s_{F}":"%s",bar);
+    } else {
         int plain=(inverse || a.kind==WN_A_SPOW) && a.poly.count==1 && a.poly.t->letters+a.poly.t->scalars==1 && frac_same(a.poly.t->c,frac_int(1));
         static const char *const name[]={"","","\\operatorname{adj}","\\det","\\operatorname{tr}","\\operatorname{rank}","",""};
         wn_put(s,plain?"%s{":"%s(",name[a.kind]);
@@ -196264,7 +196336,7 @@ static WnStatus wn_manifest(Wn *q,WnPoly p) {
             WnPower x=p.t[i].s[j];
             WnAtom a=q->atom[x.atom];
             int strong=wn_positive_atom(q,x.atom);
-            int weak=(a.kind==WN_A_VAR && q->var[a.var].set==WN_SET_N0) || a.kind==WN_A_RANK || (x.power%2==0 && wn_ordered(q));
+            int weak=(a.kind==WN_A_VAR && q->var[a.var].set==WN_SET_N0) || a.kind==WN_A_RANK || a.kind==WN_A_NORM || (x.power%2==0 && wn_ordered(q));
             if (!strong && !weak) return WN_ANY;
             if (!strong && !wn_unit_atom(q,x.atom)) positive=0;
         }
@@ -196448,6 +196520,35 @@ static int wn_divide_scalars(Wn *q,const WnTerm *a,const WnTerm *b,WnTerm *out) 
     return j==b->scalars;
 }
 
+/* Come wn_divide_scalars(), per il termine alto di una regola con una parola:
+ * uno scalare che si sa diverso da zero può passare al denominatore. Così
+ * cF = X riscrive F anche dove c non compare, purché c != 0. La parola di F
+ * deve essere più grande di quelle di X: con cx = x si scriverebbe x, poi
+ * c^{-1}x, poi c^{-2}x, senza fine. I termini di p sono in ordine, quindi
+ * basta guardare il penultimo. */
+static int wn_divide_units(Wn *q,const WnTerm *a,WnPoly p,WnTerm *out) {
+    const WnTerm *b=p.t+p.count-1,*next=p.count>1?b-1:NULL;
+    if (wn_divide_scalars(q,a,b,out)) return 1;
+    if (q->stop || (next && next->weight==b->weight && !wn_compare_word(next->w,next->letters,b->w,b->letters))) return 0;
+    WnPower *x=wn_room(q,(size_t)a->scalars+(size_t)b->scalars,sizeof *x);
+    if (!x) return 0;
+    int n=0;
+    for (int i=0,j=0;i<a->scalars || j<b->scalars;) {
+        WnPower p;
+        int take=j==b->scalars || (i<a->scalars && a->s[i].atom<b->s[j].atom);
+        if (take) p=a->s[i++];
+        else {
+            p=(WnPower){b->s[j].atom,-b->s[j].power};
+            if (i<a->scalars && a->s[i].atom==p.atom) p.power+=a->s[i++].power;
+            j++;
+            if (p.power<0 && !wn_unit_atom(q,p.atom)) return 0;
+        }
+        if (p.power) x[n++]=p;
+    }
+    out->s=x;out->scalars=n;
+    return 1;
+}
+
 /* Riscrive il termine t di un polinomio rows x cols con la regola r, se il
  * termine alto della regola vi compare: nella parola, o dentro una traccia,
  * dove la parola si legge in cerchio. */
@@ -196459,7 +196560,7 @@ static int wn_rewrite(WnSearch *s,WnPoly p,const WnTerm *t,const WnRule *r,WnPol
     if (lead->weight>t->weight && !t->scalars) return 0;
     if (!lead->letters || (!scalar && lead->letters<=t->letters)) for (int at=0;at+lead->letters<=t->letters;at++) {
         if (lead->letters && memcmp(t->w+at,lead->w,(size_t)lead->letters*sizeof *lead->w)) continue;
-        if (!wn_divide_scalars(q,t,lead,&k)) break;
+        if (!(lead->letters?wn_divide_units(q,t,r->p,&k):wn_divide_scalars(q,t,lead,&k))) break;
         k.c=frac_neg(frac_mul(t->c,r->scale));
         WnPoly c=wn_coefficient(q,&k),left,right;
         int rest=at+lead->letters;
@@ -196478,6 +196579,11 @@ static int wn_rewrite(WnSearch *s,WnPoly p,const WnTerm *t,const WnRule *r,WnPol
     for (int i=0;i<t->scalars;i++) {
         WnAtom a=q->atom[t->s[i].atom];
         if (a.kind!=WN_A_TRACE || t->s[i].power<1 || a.poly.t->letters<lead->letters) continue;
+        /* 2vv^T = tr(v^T v)(I - F) riscrive anche tr(v^T v), con sé stessa:
+         * non finirebbe mai. */
+        int itself=0;
+        for (int j=0;j<r->p.count;j++) for (int h=0;h<r->p.t[j].scalars;h++) itself|=r->p.t[j].s[h].atom==t->s[i].atom;
+        if (itself) continue;
         const int *w=a.poly.t->w;int n=a.poly.t->letters;
         for (int at=0;at<n;at++) {
             int j=0;
@@ -196488,7 +196594,7 @@ static int wn_rewrite(WnSearch *s,WnPoly p,const WnTerm *t,const WnRule *r,WnPol
             single.s=&out;single.scalars=1;
             if (!wn_divide_scalars(q,&one,&single,&k)) break;
             one=k;
-            if (!wn_divide_scalars(q,&one,lead,&k)) break;
+            if (!wn_divide_units(q,&one,r->p,&k)) break;
             k.c=frac_neg(frac_mul(t->c,r->scale));
             int rest=n-lead->letters,*tail=wn_room(q,(size_t)rest,sizeof *tail);
             if (!tail) return 0;
@@ -196546,7 +196652,7 @@ static WnPoly wn_strip(WnSearch *s,WnPoly p,int even,WnPoly *k,const WnPoly **le
         }
         if (!low || !wn_unit_atom(q,atom)) continue;
         if (wn_parity_atom(q,atom) && even) continue;
-        if (even && low%2 && !wn_positive_atom(q,atom)) low-=1;
+        if (even && low%2 && !wn_positive_atom(q,atom) && q->atom[atom].kind!=WN_A_NORM) low-=1;
         if (!low) continue;
         WnPoly f=wn_of_atom(q,atom,-low);
         *k=wn_mul(q,*k,f);p=wn_mul(q,f,p);
@@ -196878,6 +196984,7 @@ static int wn_stable(WnSearch *s,WnPoly p) {
 
 /* Propone un fatto con la sua espressione. Ritorna 1 se aggiunge qualcosa. */
 static int wn_try(WnSearch *s,WnPoly p,WnStatus status,const char *cert,const char *tex) {
+    if (!wn_writable(p)) return 0;
     Wn *q=s->q;
     if (q->stop) { (void)wn_resume(q);return 0; }
     /* Lo stesso fatto può essere già stato proposto e poi semplificato. */
@@ -196941,8 +197048,8 @@ static int wn_congruence(WnSearch *s) {
             if (q->stop) return 0;
             if (!parts.count) continue;
             const char *change=wn_sum_cert(s," (* -1 ","",&parts,")");
-            const char *name=a.kind==WN_A_INVERSE?"inverse-equal":a.kind==WN_A_RANK?"rank-equal":"det-equal";
-            WnPoly b=a.kind==WN_A_INVERSE?wn_inverse(q,p):a.kind==WN_A_RANK?wn_rank(q,p):wn_det(q,p);
+            const char *name=a.kind==WN_A_INVERSE?"inverse-equal":a.kind==WN_A_RANK?"rank-equal":a.kind==WN_A_NORM?a.var?"norm-f-equal":"norm-equal":"det-equal";
+            WnPoly b=a.kind==WN_A_INVERSE?wn_inverse(q,p):a.kind==WN_A_RANK?wn_rank(q,p):a.kind==WN_A_NORM?nu_norm(q,p,a.var):wn_det(q,p);
             if (q->stop) {
                 /* L'inversa dell'argomento nuovo: prima il suo determinante. */
                 if (!wn_resume(q) || a.kind!=WN_A_INVERSE) continue;
@@ -197020,17 +197127,31 @@ static int wn_inverse_pairs(WnSearch *s,WnFact f,int determinants) {
 }
 
 /* Il determinante dei due membri di un'equazione tra matrici quadrate: il
- * termine alto da una parte, gli altri dall'altra. */
-static int wn_equation_determinant(WnSearch *s,WnFact f) {
+ * termine alto da una parte, gli altri dall'altra. Con più di due termini, da
+ * una parte sta cX, dove X è una lettera di cui si cerca il determinante e c
+ * non è zero: cX = sI + uv^T dà det X attraverso il lemma sulle somme. n è il
+ * valore di wn_present(). */
+static int wn_equation_determinant(WnSearch *s,WnFact f,int n) {
     Wn *q=s->q;
-    WnPoly p=f.poly,x=wn_term_poly(p,p.count-1);
-    if (p.rows!=p.cols || p.count>2) return 0;
-    WnPoly d=wn_add(q,wn_det(q,x),wn_det(q,wn_add(q,x,p,1)),1);
+    WnPoly p=f.poly;
+    int made=0;
+    if (p.rows!=p.cols || p.count>4) return 0;
     wn_put(s," #%d",f.id);
     const char *ref=wn_text(s);
     wn_put(s,"determinants of the two sides of $@%d$",f.id);
     const char *tex=wn_text(s);
-    return wn_try(s,d,WN_ZERO,wn_call(s,"det-equal",&x,NULL,NULL,ref),tex);
+    for (int i=p.count>2?0:p.count-1;i<p.count && !q->stop;i++) {
+        WnPoly x=wn_term_poly(p,i);
+        if (p.count>2) {
+            int sought=0;
+            for (int a=0;a<n && x.t->letters==1;a++) sought|=s->mark[a] && q->atom[a].kind==WN_A_DET && q->atom[a].poly.count==1 &&
+                q->atom[a].poly.t->letters==1 && abs(*q->atom[a].poly.t->w)==abs(*x.t->w);
+            if (!sought || !wn_unit_poly(q,wn_coefficient(q,x.t))) continue;
+        }
+        WnPoly d=wn_add(q,wn_det(q,x),wn_det(q,wn_add(q,x,p,1)),1);
+        made|=wn_try(s,d,WN_ZERO,wn_call(s,"det-equal",&x,NULL,NULL,ref),tex);
+    }
+    return made;
 }
 
 /* Un'equazione scalare a + c = 0 in cui c non è zero: a non è zero, e così
@@ -197124,6 +197245,41 @@ static int wn_equation_dot(WnSearch *s,WnFact f,int n) {
         const char *tex=wn_text(s);
         made|=wn_try(s,p,WN_ZERO,cert,tex);
         made|=wn_trace_readings(s,p,0);
+    }
+    return made;
+}
+
+/* L'equazione f moltiplicata per v, a sinistra se left e a destra altrimenti. */
+static int wn_equation_times(WnSearch *s,WnFact f,WnPoly v,int left) {
+    Wn *q=s->q;
+    if (left) { wn_put(s,"(*");wn_put_poly(s,v);wn_put(s," #%d)",f.id); }
+    else { wn_put(s,"(* #%d",f.id);wn_put_poly(s,v);wn_put(s,")"); }
+    const char *cert=wn_text(s);
+    if (left) { wn_put(s,"$");wn_tex_poly(s,v);wn_put(s,"\\,E_{@%d}$",f.id); }
+    else { wn_put(s,"$E_{@%d}\\,",f.id);wn_tex_poly(s,v);wn_put(s,"$"); }
+    const char *tex=wn_text(s);
+    return wn_try(s,left?wn_mul(q,v,f.poly):wn_mul(q,f.poly,v),WN_ZERO,cert,tex);
+}
+/* Un'equazione tra matrici il cui termine alto passa per l'ordine 1, uv^T +
+ * ... = 0, moltiplicata per u^T a sinistra e per v a destra: v^T v è un numero,
+ * e la sovrapposizione della regola con sé stessa non si vede nella parola.
+ * Lo stesso con un altro vettore x, se v^T x è un numero scritto: per v^T x = 0
+ * il termine uv^T sparisce. n è il valore di wn_present(). */
+static int wn_equation_outer(WnSearch *s,WnFact f,int n) {
+    Wn *q=s->q;
+    int made=0;
+    if (!f.poly.count || f.poly.rows==1 || f.poly.cols==1) return 0;
+    const WnTerm *t=f.poly.t+f.poly.count-1;
+    for (int cut=1;cut<t->letters && !q->stop;cut++) if (wn_letter_cols(q,t->w[cut-1])==1) for (int turn=0;turn<2 && !q->stop;turn++) {
+        WnPoly half=turn?wn_word(q,t->w,cut,f.poly.rows):wn_word(q,t->w+cut,t->letters-cut,1);
+        made|=wn_equation_times(s,f,wn_transpose(q,half),turn);
+        for (int i=0;i<n && !q->stop;i++) if (s->mark[i] && q->atom[i].kind==WN_A_VAR && q->atom[i].cols==1 && q->atom[i].rows==(turn?half.rows:half.cols)) {
+            WnPoly x=wn_of_atom(q,i,1);
+            if (turn) x=wn_transpose(q,x);
+            WnParts parts={0};
+            WnPoly z=wn_reduce(s,turn?wn_mul(q,x,half):wn_mul(q,half,x),&parts);
+            if (!q->stop && (!z.count || (z.count==1 && !z.t->scalars && !z.t->letters))) made|=wn_equation_times(s,f,x,turn);
+        }
     }
     return made;
 }
@@ -197531,8 +197687,19 @@ static int wn_gram_squares(Wn *q,WnPoly p,WnPoly *list,int n) {
     return n;
 }
 
-/* Se U^T U si riduce a zero, U = 0: si provano le parti delle parole alte
- * delle regole. Per A simmetrica, A^3 = 0 dà (A^2)^T A^2 = A^4 = 0. */
+/* Se tr(U^T U) si riduce a zero, U = 0. */
+static int wn_gram_zero(WnSearch *s,WnPoly u) {
+    Wn *q=s->q;
+    WnPoly z=wn_trace(q,wn_mul(q,wn_transpose(q,u),u));
+    WnParts parts={0},own={0};
+    if (wn_reduce(s,u,&own).count==0 || wn_reduce(s,z,&parts).count || q->stop) return 0;
+    const char *zero=wn_sum_cert(s," (* -1 ","",&parts,")");
+    wn_put(s,"$%s$ shows that a sum of squares vanishes, so every term does",wn_sum_tex(s,"",&parts));
+    const char *tex=wn_text(s);
+    return wn_try(s,u,WN_ZERO,wn_call(s,"gram-zero",&u,NULL,NULL,zero),tex);
+}
+/* La stessa regola per le parti delle parole alte delle regole. Per A
+ * simmetrica, A^3 = 0 dà (A^2)^T A^2 = A^4 = 0. */
 static int wn_gram_vanishing(WnSearch *s) {
     Wn *q=s->q;
     int made=0;
@@ -197542,17 +197709,18 @@ static int wn_gram_vanishing(WnSearch *s) {
         if (rule.dead || lead->scalars || lead->letters<2 || lead->letters>6) continue;
         for (int from=0;from<lead->letters;from++) for (int to=from+1;to<=lead->letters && !q->stop;to++) {
             if (to-from==lead->letters) continue;
-            WnPoly u=wn_word(q,lead->w+from,to-from,0),z=wn_trace(q,wn_mul(q,wn_transpose(q,u),u));
-            WnParts parts={0},own={0};
-            if (wn_reduce(s,u,&own).count==0 || wn_reduce(s,z,&parts).count || q->stop) continue;
-            const char *zero=wn_sum_cert(s," (* -1 ","",&parts,")");
-            wn_put(s,"$%s$ shows that a sum of squares vanishes, so every term does",wn_sum_tex(s,"",&parts));
-            const char *tex=wn_text(s);
-            made|=wn_try(s,u,WN_ZERO,wn_call(s,"gram-zero",&u,NULL,NULL,zero),tex);
+            made|=wn_gram_zero(s,wn_word(q,lead->w+from,to-from,0));
         }
     }
     return made;
 }
+/* La parola t è U^T U? Allora la sua metà destra è U. */
+static int wn_gram_word(const WnTerm *t) {
+    int half=t->letters/2,gram=t->letters>0 && t->letters%2==0;
+    for (int i=0;i<half && gram;i++) gram=t->w[half-1-i]==-t->w[half+i];
+    return gram;
+}
+
 /* Somme di quadrati, per le tracce tr(U^T V) presenti: U, V, U + V, U - V e,
  * più avanti, |V|^2 U - (U.V) V, da cui viene la disuguaglianza di Cauchy e
  * Schwarz. Una matrice non nulla ha somma dei quadrati positiva. */
@@ -197593,20 +197761,25 @@ static int wn_gram_lemmas(WnSearch *s,int n,int level) {
     }
     if (!order) return made;
     if (level) {
-        /* I quadrati nascosti: quelli delle tracce presenti e quelli che le
-         * regole riscrivono, come x^T A^T A x dove A^T A x = y. Di due della
-         * stessa forma servono la somma e la differenza. */
+        /* I quadrati nascosti: prima quelli che le regole riscrivono, come
+         * x^T A^T A x dove A^T A x = y, che in nessuna traccia si vedono più;
+         * poi quelli delle tracce presenti. Di due della stessa forma servono
+         * la somma e la differenza. */
         WnPoly list[WN_GRAMS];
         int grams=0;
-        for (int i=0;i<n;i++) if (s->mark[i] && q->atom[i].kind==WN_A_TRACE) grams=wn_gram_squares(q,wn_of_atom(q,i,1),list,grams);
         for (int r=0,rules=s->rules;r<rules && !q->stop;r++) {
             WnPoly lead=wn_term_poly(s->rule[r].p,s->rule[r].p.count-1);
-            if (s->rule[r].dead || lead.cols!=1 || wn_scalar(lead) || lead.t->scalars) continue;
-            for (int i=0;i<n;i++) if (s->mark[i] && q->atom[i].kind==WN_A_VAR && q->atom[i].cols==1 && q->atom[i].rows==lead.rows)
-                grams=wn_gram_squares(q,wn_mul(q,wn_transpose(q,wn_of_atom(q,i,1)),lead),list,grams);
+            /* Una colonna, o U^T U = ...: allora conta |Ux|^2. */
+            int gram=lead.cols!=1;
+            if (s->rule[r].dead || wn_scalar(lead) || lead.t->scalars || (gram && !wn_gram_word(lead.t))) continue;
+            for (int i=0;i<n;i++) if (s->mark[i] && q->atom[i].kind==WN_A_VAR && q->atom[i].cols==1 && q->atom[i].rows==lead.rows) {
+                WnPoly x=wn_of_atom(q,i,1),turned=wn_transpose(q,x);
+                grams=wn_gram_squares(q,gram?wn_mul(q,wn_mul(q,turned,lead),x):wn_mul(q,turned,lead),list,grams);
+            }
         }
+        for (int i=0;i<n;i++) if (s->mark[i] && q->atom[i].kind==WN_A_TRACE) grams=wn_gram_squares(q,wn_of_atom(q,i,1),list,grams);
         for (int i=0;i<grams && !q->stop;i++) {
-            made|=wn_gram(s,list[i]);
+            made|=wn_gram(s,list[i])|wn_gram_zero(s,list[i]);
             for (int j=0;j<i;j++) if (list[i].rows==list[j].rows && list[i].cols==list[j].cols) for (int minus=0;minus<2;minus++) made|=wn_gram(s,wn_add(q,list[i],list[j],minus));
         }
     }
@@ -197678,8 +197851,27 @@ static int wn_exponent_lemmas(WnSearch *s,WnFact f,int n) {
     return made;
 }
 
-/* Tutti i lemmi di un livello. Ritorna 1 se ha aggiunto fatti, 2 se ha
- * chiuso il ramo. */
+/* I lemmi sulle norme (450b). */
+static int nu_norm_lemmas(WnSearch *s,int level);
+
+/* p >= 0 e -p >= 0 danno p = 0. */
+static int wn_squeeze(WnSearch *s,WnFact f) {
+    Wn *q=s->q;
+    if (f.formula || f.done==2 || f.status!=WN_NONNEG || !f.poly.count) return 0;
+    WnPoly minus=wn_scale(q,f.poly,frac_int(-1));
+    for (int i=0;i<s->facts && !q->stop;i++) {
+        WnFact g=s->fact[i];
+        if (g.formula || g.done==2 || g.status!=WN_NONNEG || g.id<=f.id || !wn_multiple(q,g.poly,minus)) continue;
+        wn_put(s,"(squeeze #%d #%d)",f.id,g.id);
+        const char *cert=wn_text(s);
+        wn_put(s,"$@%d$ and $@%d$ say that a value is neither positive nor negative",f.id,g.id);
+        return wn_try(s,f.poly,WN_ZERO,cert,wn_text(s));
+    }
+    return 0;
+}
+
+/* Tutti i lemmi di un livello, tranne quelli sulle norme. Ritorna 1 se ha
+ * aggiunto fatti, 2 se ha chiuso il ramo. */
 static int wn_lemmas(WnSearch *s,int level) {
     Wn *q=s->q;
     int made=0,n=wn_present(s),determinants=level>0;
@@ -197691,11 +197883,12 @@ static int wn_lemmas(WnSearch *s,int level) {
         made|=wn_unit_consequence(s,f);
         made|=wn_exponent_lemmas(s,f,n);
         if (level) made|=wn_equation_dot(s,f,n);
+        made|=wn_equation_outer(s,f,n);
         if (wn_scalar(f.poly) || f.poly.rows!=f.poly.cols) continue;
         made|=wn_equation_trace(s,f);
         made|=wn_inverse_pairs(s,f,0);
         if (determinants) {
-            made|=wn_equation_determinant(s,f);
+            made|=wn_equation_determinant(s,f,n);
             made|=wn_inverse_pairs(s,f,1);
         }
     }
@@ -197754,10 +197947,45 @@ static int wn_feasible(Wn *q,Frac *t,int rows,int cols,int *base) {
 }
 
 static int wn_add_sign(WnSearch *s,WnSign *item,int n,WnPoly p,int strict,const char *cert,const char *tex) {
-    if (n==WN_ROWS || s->q->stop || !p.count) return n;
+    if (n==(s->q->measured?WN_SIGNS:WN_ROWS) || s->q->stop || !p.count || !wn_writable(p)) return n;
     for (int i=0;i<n;i++) if (item[i].strict>=strict && wn_same(item[i].p,p)) return n;
     item[n]=(WnSign){p,strict,cert,tex};
     return n+1;
+}
+
+/* I prodotti delle disuguaglianze per norme presenti (450c). */
+static int nu_scaled_signs(WnSearch *s,WnSign *item,int n);
+
+/* Toglie le voci che non possono servire. Se un monomio compare sempre con lo
+ * stesso segno niente lo cancella, e ogni voce che lo contiene ha coefficiente
+ * zero; tolte quelle, il discorso si ripete. place dice la riga di ogni
+ * termine, voce dopo voce, e ne esce rinumerata senza le righe rimaste vuote.
+ * Ritorna quante voci restano, *rows quante righe. */
+static int wn_useful_signs(Wn *q,WnSign *item,int n,int *place,int *rows) {
+    int *seen=wn_room(q,2*(size_t)*rows+1,sizeof *seen);
+    if (!seen) return n;
+    for (int again=1;again;) {
+        for (int i=0;i<2**rows;i++) seen[i]=0;
+        for (int i=0,at=0;i<n;i++) for (int j=0;j<item[i].p.count;j++) seen[2*place[at++]+(frac_sign(item[i].p.t[j].c)<0)]++;
+        again=0;
+        int kept=0;
+        for (int i=0,at=0,to=0;i<n;i++) {
+            int count=item[i].p.count,needed=1;
+            for (int j=0;j<count;j++) needed&=seen[2*place[at+j]] && seen[2*place[at+j]+1];
+            if (needed) {
+                for (int j=0;j<count;j++) place[to++]=place[at+j];
+                item[kept++]=item[i];
+            } else again=1;
+            at+=count;
+        }
+        n=kept;
+    }
+    /* Le righe nell'ordine di prima. */
+    int left=0;
+    for (int i=0;i<*rows;i++) seen[i]=seen[2*i]?left++:-1;
+    for (int i=0,at=0;i<n;i++) for (int j=0;j<item[i].p.count;j++) { place[at]=seen[place[at]];at++; }
+    *rows=left;
+    return n;
 }
 
 /* Cerca una combinazione impossibile dei fatti con un segno: a coefficienti
@@ -197765,7 +197993,7 @@ static int wn_add_sign(WnSearch *s,WnSign *item,int n,WnPoly p,int strict,const 
  * il ramo. */
 static int wn_order_close(WnSearch *s,int level) {
     Wn *q=s->q;
-    WnSign item[WN_ROWS];
+    WnSign item[WN_SIGNS];
     int n=0;
     for (int i=0;i<s->facts && !q->stop;i++) {
         WnFact f=s->fact[i];
@@ -197776,7 +198004,8 @@ static int wn_order_close(WnSearch *s,int level) {
     }
     if (!n || q->stop) return 0;
     int facts=n;
-    if (level) for (int i=0;i<facts && i<10;i++) for (int j=i;j<facts && j<10 && n<WN_ROWS*2/3 && !q->stop;j++) {
+    if (level && q->measured) n=nu_scaled_signs(s,item,n);
+    if (level) for (int i=0,room=q->measured?WN_SIGNS*3/4:WN_ROWS*2/3;i<facts && i<10;i++) for (int j=i;j<facts && j<10 && n<room && !q->stop;j++) {
         /* Il prodotto di due fatti, ridotto con le equazioni. */
         WnParts parts={0};
         WnPoly p=wn_reduce(s,wn_mul(q,item[i].p,item[j].p),&parts);
@@ -197802,24 +198031,24 @@ static int wn_order_close(WnSearch *s,int level) {
             n=wn_add_sign(s,item,n,wn_add(q,one,wn_int(q,1),1),0,wn_say(s,"(integer",one,")"),wn_say_tex(s,"(",one,"-1)"));
     }
     /* Una riga per monomio, più quella degli addendi positivi. */
+    size_t terms=0;
+    for (int i=0;i<n;i++) terms+=(size_t)item[i].p.count;
     WnTerm *row=wn_room(q,WN_ROWS*4,sizeof *row);
-    int rows=0;
-    if (!row) return 0;
-    for (int i=0;i<n;i++) for (int j=0;j<item[i].p.count;j++) {
+    int rows=0,*place=wn_room(q,terms+1,sizeof *place);
+    if (!row || !place) return 0;
+    for (int i=0,at=0;i<n;i++) for (int j=0;j<item[i].p.count;j++) {
         int k=0;
         while (k<rows && wn_compare_term(row+k,item[i].p.t+j)) k++;
         if (k==rows) { if (rows==WN_ROWS*4) return 0;row[rows++]=item[i].p.t[j]; }
+        place[at++]=k;
     }
+    n=wn_useful_signs(q,item,n,place,&rows);
     int wide=n+1,*base=wn_room(q,(size_t)rows+1,sizeof *base);
     Frac *t=wn_room(q,(size_t)(rows+1)*(size_t)wide,sizeof *t);
     if (!t || !base) return 0;
     for (int i=0;i<(rows+1)*wide;i++) t[i]=frac_int(0);
-    for (int i=0;i<n;i++) {
-        for (int j=0;j<item[i].p.count;j++) {
-            int k=0;
-            while (wn_compare_term(row+k,item[i].p.t+j)) k++;
-            t[k*wide+i]=item[i].p.t[j].c;
-        }
+    for (int i=0,at=0;i<n;i++) {
+        for (int j=0;j<item[i].p.count;j++) t[place[at++]*wide+i]=item[i].p.t[j].c;
         if (item[i].strict) t[rows*wide+i]=frac_int(1);
     }
     t[rows*wide+n]=frac_int(1);
@@ -198086,6 +198315,7 @@ static int wn_inside(Wn *q,WnPoly p,int set) {
         for (int j=0;j<t->scalars+t->letters;j++) {
             WnAtom a=q->atom[j<t->scalars?t->s[j].atom:abs(t->w[j-t->scalars])-1];
             if (a.kind==WN_A_RANK) continue;
+            if (a.kind==WN_A_NORM && !wn_scalar(a.poly)) return 0;
             if (a.kind==WN_A_VAR?q->var[a.var].set>set:!wn_inside(q,a.poly,set)) return 0;
         }
     }
@@ -198266,6 +198496,9 @@ static const char *wn_rank_gap(WnSearch *s,WnPoly gap) {
     return NULL;
 }
 
+/* Un vettore su cui una matrice raggiunge la sua norma (450d). */
+static int nu_singular_vector(WnSearch *s,int n);
+
 /* Un vettore del nucleo, dove un determinante è zero o un rango è minore
  * delle colonne; due vettori che vedono una matrice non nulla, che servono
  * soltanto se un "per ogni" parla di vettori o di matrici. */
@@ -198280,9 +198513,11 @@ static int wn_vectors(WnSearch *s) {
     for (int i=0;i<2*n && !made && !q->stop;i++) {
         WnAtom a=q->atom[i%n];
         /* Senza un "per ogni" che lo chieda, il vettore serve dove la matrice
-         * è una somma: Xv = 0 è un'equazione nuova. Il nucleo della trasposta
-         * viene dopo, e soltanto se è chiesto. */
-        if (!s->mark[i%n] || (a.kind!=WN_A_DET && a.kind!=WN_A_RANK) || (!asked && (!s->effort || a.poly.count<2 || i>=n))) continue;
+         * è una somma, o un prodotto di matrici non quadrate come A^T A: Xv =
+         * 0 è un'equazione nuova. Dove si parla di norme serve sempre, perché
+         * ||(X - Y)v|| = ||Yv||. Il nucleo della trasposta viene dopo, e
+         * soltanto se è chiesto. */
+        if (!s->mark[i%n] || (a.kind!=WN_A_DET && a.kind!=WN_A_RANK) || (!asked && (i>=n || (a.poly.count<2 && (!s->effort || (!q->measured && a.poly.t->letters<2)))))) continue;
         WnPoly value=wn_of_atom(q,i%n,1),m=i<n?a.poly:wn_transpose(q,a.poly);
         const char *cert=NULL;
         WnStepKind kind=a.kind==WN_A_DET?WN_DO_KERNEL:WN_DO_KERNEL_RANK;
@@ -198324,6 +198559,7 @@ static int wn_vectors(WnSearch *s) {
         wn_step_end(s,step);
         s->vectors++;made=1;
     }
+    if (!made && !q->stop && q->measured && s->effort) made=nu_singular_vector(s,n);
     /* Con un vettore in più i "per ogni" hanno altri casi. */
     for (int i=0;i<s->facts && made;i++) if (s->fact[i].formula && s->fact[i].done==1 && wn_formula_class(s->fact[i])==2) s->fact[i].done=0;
     return made && !q->stop;
@@ -198449,7 +198685,16 @@ static int wn_branch(WnSearch *s,int depth) {
         }
         int level=s->effort<1?0:round<2?round:2;
         if (level>s->effort) level=s->effort;
-        if (q->stop || wn_order_close(s,0)) return !q->stop;
+        if (q->stop || wn_order_close(s,level && q->measured?level:0)) return !q->stop;
+        /* Dove si parla di norme i loro lemmi vengono prima: gli altri, sui
+         * determinanti e sulle tracce, sono molti di più. */
+        int squeezed=0;
+        for (int i=0;i<s->facts && !squeezed && !q->stop;i++) squeezed=wn_squeeze(s,s->fact[i]);
+        if (squeezed) continue;
+        if (s->made<60+60*s->effort && nu_norm_lemmas(s,s->effort)) continue;
+        /* All'ultimo tentativo anche un vettore viene prima dei lemmi generali,
+         * che da soli possono finire il lavoro. */
+        if (s->effort>1 && round && !s->vectors && wn_vectors(s)) continue;
         int lemmas=s->made<60+60*s->effort?wn_lemmas(s,level):0;
         if (lemmas==2) return 1;
         if (lemmas) continue;
@@ -198592,6 +198837,9 @@ static int wn_orderless(const WnNode *n) {
     }
 }
 
+/* La norma di una matrice del modello, se è un razionale (450e). */
+static WnGrid nu_grid_norm(Wn *q,WnGrid a,int frobenius);
+
 static WnGrid wn_model_value(Wn *q,const WnNode *n,const WnCase *env,int want) {
     WnGrid none=wn_grid(1,1,0),a,b;
     if (q->stop || !wn_spend(q,8)) return none;
@@ -198615,7 +198863,7 @@ static WnGrid wn_model_value(Wn *q,const WnNode *n,const WnCase *env,int want) {
      * ordine: somme, confronti e prodotti lo passano da un membro all'altro. */
     int sum=n->kind==WN_ADD || n->kind==WN_SUB;
     int binary=sum || n->kind==WN_MUL || n->kind==WN_INNER || n->kind==WN_DIV;
-    int number=n->kind==WN_INNER || n->kind==WN_DET || n->kind==WN_TRACE || n->kind==WN_RANK || n->kind==WN_NULLITY;
+    int number=n->kind==WN_INNER || n->kind==WN_NORM || n->kind==WN_DET || n->kind==WN_TRACE || n->kind==WN_RANK || n->kind==WN_NULLITY;
     if (sum && wn_orderless(n->a) && !wn_orderless(n->b)) want=wn_model_value(q,n->b,env,want).rows;
     a=wn_model_value(q,n->a,env,number?0:want);
     if (q->stop) return none;
@@ -198625,6 +198873,13 @@ static WnGrid wn_model_value(Wn *q,const WnNode *n,const WnCase *env,int want) {
         if (n->kind==WN_MUL) return wn_grid_mul(q,a,b);
         if (n->kind==WN_INNER) {
             if (q->ambient>WN_SET_R) { wn_stop(q,"inner products are read only over the real numbers");return none; }
+            if (n->set) {
+                /* I quadrati di una colonna e di Frobenius sono razionali. */
+                if (n->set==1 && a.cols!=1) { a=nu_grid_norm(q,a,0);return wn_grid_mul(q,a,a); }
+                none.defined=a.defined;
+                for (int i=0;i<a.rows*a.cols;i++) none.x[0]=frac_add(none.x[0],frac_mul(a.x[i],a.x[i]));
+                return none;
+            }
             if (a.cols!=1 || b.cols!=1 || a.rows!=b.rows) { wn_stop(q,"inner product of vectors of different sizes in a model");return none; }
             return wn_grid_mul(q,wn_grid_transpose(a),b);
         }
@@ -198648,6 +198903,7 @@ static WnGrid wn_model_value(Wn *q,const WnNode *n,const WnCase *env,int want) {
     case WN_TRANSPOSE: return wn_grid_transpose(a);
     case WN_RANK: out.x[0]=frac_int(wn_eliminate(copy.x,a.rows,a.cols,a.cols,&det));return out;
     case WN_NULLITY: out.x[0]=frac_int(a.cols-wn_eliminate(copy.x,a.rows,a.cols,a.cols,&det));return out;
+    case WN_NORM: return nu_grid_norm(q,a,n->set==2);
     default: break;
     }
     if (!square) { wn_stop(q,"an operation on square matrices meets a rectangular one in a model");return none; }
@@ -198861,7 +199117,7 @@ static void wn_write_variables(WnWriter *w,const WnStep *step) {
 /* Scrive i passi da step in poi: insieme il certificato e la spiegazione.
  * facts è quanti fatti ha il ramo. */
 static void wn_write(WnWriter *w,const WnStep *step,int facts,int depth) {
-    static const char *const word[]={"expand","take","derive","kernel","kernel-rank","dual","absurd","split","cut","sign"};
+    static const char *const word[]={"expand","take","derive","kernel","kernel-rank","dual","singular","absurd","split","cut","sign"};
     for (;step && !certificate_broken && !proof_broken;step=step->next) {
         if (!step->keep) continue;
         for (int v=step->var;v<step->var_to;v++) w->var[v]=w->vars++;
@@ -198938,7 +199194,14 @@ static WnType wn_type_of(Wn *q,const WnNode *n,const WnEnv *env) {
         return a;
     case WN_INNER:
         if (q->ambient>WN_SET_R) wn_stop(q,"inner products are read only over the real numbers");
-        if (a.cols!=1 || b.cols!=1 || a.rows!=b.rows || a.rows==1) wn_stop(q,"inner products need two column vectors of the same size");
+        if (n->set && (!a.rows || (a.rows==1 && a.cols==1))) wn_stop(q,"a norm needs a matrix or a vector with known orders");
+        /* Di una colonna il quadrato è un polinomio, di una matrice no. */
+        q->measured|=n->set==1 && a.cols!=1;
+        if (!n->set && (a.cols!=1 || b.cols!=1 || a.rows!=b.rows || a.rows==1)) wn_stop(q,"inner products need two column vectors of the same size");
+        return none;
+    case WN_NORM:
+        if (q->ambient>WN_SET_R) wn_stop(q,"norms are read only over the real numbers");
+        if (n->set==3?!scalar:!a.rows || (a.rows==1 && a.cols==1)) wn_stop(q,n->set==3?"an absolute value needs a number: write the norm of a matrix with \\|":"a norm needs a matrix or a vector with known orders");
         return none;
     case WN_DET: case WN_TRACE: case WN_ADJ:
         if (!a.rows || a.rows!=a.cols) wn_stop(q,"determinant, trace and adjugate need a square matrix with a known order");
@@ -199081,6 +199344,8 @@ static int prove_matrix_calculus(const char *source,Verdict *answer) {
     if (!root || !wn_about_matrices(root)) goto done;
     read=1;
     wn_typed(q,root,NULL);
+    /* La norma di una matrice razionale può essere irrazionale. */
+    if (q->measured && q->ambient<WN_SET_R) q->ambient=WN_SET_R;
     if (q->stop) {
         snprintf(reason,sizeof reason,"matrix statement: %s",q->stop);
         *answer=(Verdict){.outcome=UNSUPPORTED,.reason=reason};
@@ -199135,6 +199400,764 @@ done:
 /* Il verdetto del capitolo con il suo nome, per chi legge un rifiuto. */
 static Verdict wn_route(Verdict v) {
     return nfd_route("matrices of arbitrary order (chapters 303-305)","quantified matrices, vectors and scalars with typed operations",v);
+}
+
+/* =============================================================================
+ * 450. LE NORME DELLE MATRICI DI ORDINE QUALSIASI
+ * =============================================================================
+ *
+ * A che cosa serve. I teoremi del calcolo numerico parlano di grandezze: "una
+ * perturbazione relativa dei dati cresce al più di \kappa(A) volte", "se
+ * ||A|| < 1 allora I - A è invertibile", "un proiettore non nullo ha norma
+ * almeno 1". Qui i capitoli 303-305 imparano a ragionare sulla norma
+ *
+ *     ||X|| = max ||Xv|| / ||v||,
+ *
+ * euclidea per una colonna (è la stessa cosa: una matrice con una colonna
+ * sola), sulla norma di Frobenius ||X||_F, la radice della somma dei quadrati
+ * degli elementi, e sul valore assoluto di un numero.
+ *
+ * L'IDEA. Una norma è un numero reale come un altro: un atomo scalare (304)
+ * che non è mai negativo. Le dimostrazioni restano quelle del capitolo 305,
+ * per assurdo; ciò che manca sono i fatti che legano la norma di una somma o
+ * di un prodotto alle norme dei pezzi. Sono teoremi di algebra lineare, ognuno
+ * con un nome che checker.c giustifica nel suo capitolo 450 e rifà con codice
+ * suo: qui si sceglie soltanto dove usarli.
+ *
+ *   450a. La forma normale: ||cX|| = |c| ||X||, ||X^T|| = ||X||, ||I|| = 1,
+ *         ||U^T U|| = ||U||^2, ||uv^T|| = ||u|| ||v||. Così due scritture
+ *         della stessa norma sono lo stesso atomo.
+ *   450b. I lemmi, proposti per le norme che compaiono già nel ramo: la
+ *         disuguaglianza triangolare, ||XY|| <= ||X|| ||Y|| (soprattutto
+ *         dove le equazioni riducono XY a una matrice di cui si parla), il
+ *         quadrato della norma di una colonna, i confronti con le tracce.
+ *   450c. Le disuguaglianze moltiplicate per norme, perché il simplesso
+ *         (305d) combina soltanto linearmente.
+ *   450d. Il vettore su cui il massimo si raggiunge: serve per dare un
+ *         limite superiore a ||X|| quando nessun prodotto lo dà.
+ *   450e. Nei modelli la norma si calcola in modo esatto, quando è un
+ *         razionale; un modello in cui non lo è non decide niente.
+ */
+
+/* 450a. LA FORMA NORMALE. */
+
+/* L'atomo della norma di p, già in forma normale. */
+static WnPoly nu_atom(Wn *q,WnPoly p,int kind) { return wn_of_atom(q,wn_intern(q,WN_A_NORM,1,1,kind,p),1); }
+
+/* Il valore assoluto dello scalare p. |ab| = |a||b|, e una potenza pari non
+ * cambia: |x^k| = |x| x^{k-1} per k dispari. */
+static WnPoly nu_absolute(Wn *q,WnPoly p) {
+    if (q->stop || !p.count || wn_manifest(q,p)!=WN_ANY) return p;
+    WnPoly minus=wn_scale(q,p,frac_int(-1));
+    if (wn_manifest(q,minus)!=WN_ANY) return minus;
+    Frac c=p.t->c;
+    if (p.count>1) { p=wn_primitive(q,p,&c,NULL);return wn_scale(q,nu_atom(q,p,0),frac_sign(c)<0?frac_neg(c):c); }
+    WnPoly out=wn_number(q,frac_sign(c)<0?frac_neg(c):c);
+    for (int i=0;i<p.t->scalars && !q->stop;i++) {
+        WnPower s=p.t->s[i];
+        WnPoly one=wn_of_atom(q,s.atom,1),x=wn_of_atom(q,s.atom,s.power);
+        if (s.power%2 && wn_manifest(q,one)==WN_ANY) x=wn_mul(q,nu_atom(q,one,0),wn_of_atom(q,s.atom,s.power-1));
+        out=wn_mul(q,out,x);
+    }
+    return out;
+}
+
+/* La norma di a: euclidea (kind 0) o di Frobenius (kind 1). Una colonna ha una
+ * norma sola, e un numero ha il valore assoluto. */
+static WnPoly nu_norm(Wn *q,WnPoly a,int kind) {
+    if (q->stop) return a;
+    if (q->ambient>WN_SET_R) { wn_stop(q,"norms are read only over the real numbers");return a; }
+    if (!a.count) return wn_int(q,0);
+    if (wn_scalar(a)) return nu_absolute(q,a);
+    if (!a.rows) { wn_stop(q,"the norm of an identity matrix without its order");return a; }
+    if (a.rows==1 || a.cols==1) kind=0;
+    WnPoly c=wn_int(q,1);
+    if (a.count==1) {
+        const WnTerm *t=a.t;
+        c=nu_absolute(q,wn_coefficient(q,t));
+        if (!t->letters && !kind) return c;
+        /* Dove la parola passa per l'ordine 1 è una colonna per una riga. */
+        for (int cut=1;cut<t->letters;cut++) if (wn_letter_cols(q,t->w[cut-1])==1) {
+            WnPoly u=nu_norm(q,wn_word(q,t->w,cut,a.rows),0),v=nu_norm(q,wn_word(q,t->w+cut,t->letters-cut,1),0);
+            return wn_mul(q,c,wn_mul(q,u,v));
+        }
+        if (!kind && wn_gram_word(t)) {
+            WnPoly u=nu_norm(q,wn_word(q,t->w+t->letters/2,t->letters/2,0),0);
+            return wn_mul(q,c,wn_mul(q,u,u));
+        }
+        a=wn_word(q,t->w,t->letters,a.rows);
+    } else {
+        Frac k;
+        a=wn_primitive(q,a,&k,NULL);
+        c=wn_number(q,frac_sign(k)<0?frac_neg(k):k);
+    }
+    /* Tra la matrice e la trasposta: una colonna, altrimenti la minore. */
+    Frac k;
+    WnPoly b=wn_primitive(q,wn_transpose(q,a),&k,NULL);
+    int order=q->stop?0:wn_compare(b,a);
+    if (a.rows==1 || (a.cols!=1 && (order<0 || (!order && b.rows<a.rows)))) {
+        a=b;c=wn_scale(q,c,frac_sign(k)<0?frac_neg(k):k);
+    }
+    return wn_mul(q,c,nu_atom(q,a,kind));
+}
+
+/* 450b. I LEMMI. */
+
+/* Una matrice o un numero di cui si guarda la norma: l'argomento di un atomo
+ * del ramo. kind come in nu_norm(); atom è l'atomo. */
+typedef struct { WnPoly p; int kind, atom; } NuItem;
+enum { NU_ITEMS=16, NU_TRIPLES=6 };
+
+/* Le norme che compaiono nel ramo. n è il valore di wn_present(). */
+static int nu_items(WnSearch *s,int n,NuItem *item) {
+    int count=0;
+    for (int i=0;i<n && count<NU_ITEMS;i++) if (s->mark[i] && s->q->atom[i].kind==WN_A_NORM)
+        item[count++]=(NuItem){s->q->atom[i].poly,s->q->atom[i].var,i};
+    return count;
+}
+/* Vero se le norme e le tracce che compaiono in v sono tutte tra quelle del
+ * ramo: un lemma che ne nomina una nuova aprirebbe altri lemmi senza fine. */
+static int nu_known(const WnSearch *s,int n,WnPoly v) {
+    for (int i=0;i<v.count;i++) for (int j=0;j<v.t[i].scalars;j++) {
+        int a=v.t[i].s[j].atom;
+        if ((s->q->atom[a].kind==WN_A_NORM || s->q->atom[a].kind==WN_A_TRACE) && (a>=n || !s->mark[a])) return 0;
+    }
+    return 1;
+}
+/* Il minore e il maggior numero di lettere di un termine di p. */
+static int nu_shortest(WnPoly p) {
+    int least=p.count?p.t->letters:0;
+    for (int i=1;i<p.count;i++) if (p.t[i].letters<least) least=p.t[i].letters;
+    return least;
+}
+static int nu_longest(WnPoly p) {
+    int most=0;
+    for (int i=0;i<p.count;i++) if (p.t[i].letters>most) most=p.t[i].letters;
+    return most;
+}
+/* Il lemma cert dice left - ||raw|| >= 0. Le equazioni riducono raw a z; si
+ * propone left >= ||z|| se di ||z|| si parla già, e altrimenti, se z è una
+ * somma di due pezzi u + w di cui si parla, left + ||w|| >= ||u||. */
+static int nu_compare(WnSearch *s,int n,int level,WnPoly left,WnPoly raw,int kind,const char *cert,const char *tex) {
+    Wn *q=s->q;
+    WnParts parts={0};
+    if (q->stop) { (void)wn_resume(q);return 0; }
+    WnPoly z=wn_reduce(s,raw,&parts);
+    if (q->stop || !z.count) return 0;
+    if (parts.count) {
+        const char *change=wn_sum_cert(s," (* -1 ","",&parts,")"),*equal=wn_call(s,kind?"norm-f-equal":"norm-equal",&raw,NULL,NULL,change);
+        wn_put(s,"(+ %s %s)",cert,equal);cert=wn_text(s);
+        wn_put(s,"%s, with the argument rewritten by the equations",tex);tex=wn_text(s);
+    }
+    WnPoly v=nu_norm(q,z,kind);
+    if (nu_known(s,n,v)) return wn_try(s,wn_add(q,left,v,1),WN_NONNEG,cert,tex);
+    int made=0;
+    for (int i=0;i<z.count && level && z.count<4 && !q->stop;i++) for (int turn=0;turn<2;turn++) {
+        WnPoly u=wn_term_poly(z,i),w=wn_add(q,z,u,1);
+        if (turn) { WnPoly x=u;u=w;w=x; }
+        WnPoly nu=nu_norm(q,u,kind),nw=nu_norm(q,w,kind);
+        if (q->stop || !nu.count || !nw.count || !nu_known(s,n,nu) || !nu_known(s,n,nw)) continue;
+        WnPoly minus=wn_scale(q,w,frac_int(-1));
+        wn_put(s,"(+ %s %s)",cert,wn_call(s,kind?"norm-f-sum":"norm-sum",&z,&minus,NULL,""));
+        const char *sum=wn_text(s);
+        wn_put(s,"%s; then the triangle inequality",tex);
+        made|=wn_try(s,wn_add(q,wn_add(q,left,nw,0),nu,1),WN_NONNEG,sum,wn_text(s));
+    }
+    return made;
+}
+
+/* ||xy|| <= ||x|| ||y||, dove kind è la norma di y e di xy. *joined dice se
+ * nel prodotto qualcosa si semplifica, per un'inversa o per un'equazione. */
+static int nu_product(WnSearch *s,int n,int level,WnPoly x,WnPoly y,int kind,int *joined) {
+    Wn *q=s->q;
+    WnParts parts={0};
+    WnPoly raw=wn_mul(q,x,y),left=wn_mul(q,nu_norm(q,x,0),nu_norm(q,y,kind));
+    *joined=nu_shortest(raw)<nu_shortest(x)+nu_shortest(y);
+    if (!*joined) { (void)wn_reduce(s,raw,&parts);*joined=parts.count>0; }
+    return nu_compare(s,n,level,left,raw,kind,wn_call(s,kind?"norm-f-product":"norm-product",&x,&y,NULL,""),
+        kind?"$\\|XY\\|_{F} \\le \\|X\\|\\,\\|Y\\|_{F}$":"$\\|XY\\| \\le \\|X\\|\\,\\|Y\\|$");
+}
+
+/* ||U||^2 = ||U^T U||, dove le equazioni semplificano U^T U: la accorciano, o
+ * la portano a una matrice di cui si parla. Altrimenti una S simmetrica darebbe
+ * ||S^2||, poi ||S^4||, senza fine. */
+static int nu_square_norm(WnSearch *s,int n,WnPoly u) {
+    Wn *q=s->q;
+    WnParts parts={0};
+    WnPoly g=wn_mul(q,wn_transpose(q,u),u),r=wn_reduce(s,g,&parts),self=nu_norm(q,u,0);
+    if (q->stop || !parts.count) return 0;
+    WnPoly v=nu_norm(q,r,0);
+    if (nu_longest(r)>=nu_longest(g) && !nu_known(s,n,v)) return 0;
+    const char *change=wn_sum_cert(s," (* -1 ","",&parts,")");
+    return wn_try(s,wn_add(q,wn_mul(q,self,self),v,1),WN_ZERO,wn_call(s,"norm-gram",&u,NULL,NULL,change),
+        "$\\|X\\|^{2} = \\|X^{T}X\\|$, with $X^{T}X$ rewritten by the equations");
+}
+
+/* La maggiorazione lettera per lettera, in un fatto solo: ||\sum c_i w_i|| <=
+ * \sum |c_i| \prod ||X||, con X le lettere della parola w_i. Basta quando la
+ * tesi segue la struttura della matrice, come ||(A + B)(x + y)|| <=
+ * (||A|| + ||B||)(||x|| + ||y||): svolti i prodotti sono gli stessi termini. */
+static int nu_letterwise(WnSearch *s,WnPoly x) {
+    Wn *q=s->q;
+    WnPoly rest=x,bound=wn_int(q,0);
+    const char *cert="(+";
+    for (int i=0;i<x.count && !q->stop;i++) {
+        WnPoly u=wn_term_poly(x,i),size=nu_absolute(q,wn_coefficient(q,u.t)),all=size;
+        rest=wn_add(q,rest,u,1);
+        if (rest.count) { wn_put(s,"%s %s",cert,wn_call(s,"norm-sum",&u,&rest,NULL,""));cert=wn_text(s); }
+        wn_put(s,"%s (* (norm-product",cert);
+        for (int j=0;j<u.t->letters;j++) {
+            WnPoly letter=wn_word(q,u.t->w+j,1,0);
+            all=wn_mul(q,all,nu_norm(q,letter,0));
+            wn_put_poly(s,letter);
+        }
+        wn_put(s,")");wn_put_poly(s,size);wn_put(s,")");
+        const char *product=wn_text(s);
+        if (u.t->letters>1 && wn_add(q,all,nu_norm(q,u,0),1).count) cert=product;
+        bound=wn_add(q,bound,all,0);
+    }
+    if (q->stop) { (void)wn_resume(q);return 0; }
+    wn_put(s,"%s)",cert);
+    return wn_try(s,wn_add(q,bound,nu_norm(q,x,0),1),WN_NONNEG,wn_text(s),"the triangle inequality, and the norm of a product does not exceed the product of the norms");
+}
+
+/* Ciò che si sa di ogni norma da sola. */
+static int nu_single(WnSearch *s,int n,int level,NuItem x) {
+    Wn *q=s->q;
+    int made=0,scalar=wn_scalar(x.p),column=x.p.cols==1;
+    WnPoly self=wn_of_atom(q,x.atom,1),square=wn_mul(q,self,self),gram=wn_trace(q,wn_mul(q,wn_transpose(q,x.p),x.p));
+    if (q->stop) { (void)wn_resume(q);return 0; }
+    if (scalar) for (int minus=0;minus<2;minus++) {
+        WnPoly v=minus?wn_scale(q,x.p,frac_int(-1)):x.p;
+        made|=wn_try(s,wn_add(q,self,v,1),WN_NONNEG,wn_call(s,"norm-bound",&v,NULL,NULL,""),"$x \\le |x|$");
+    }
+    if (scalar || column || x.kind)
+        made|=wn_try(s,wn_add(q,square,gram,1),WN_ZERO,wn_call(s,x.kind?"norm-f-square":"norm-square",&x.p,NULL,NULL,""),
+            scalar?"$|x|^{2} = x^{2}$":"the square of this norm is the sum of the squares of the entries");
+    /* Il confronto con la somma dei quadrati, se di essa si parla. */
+    if (!scalar && !column && !x.kind && (nu_known(s,n,nu_norm(q,x.p,1)) || nu_known(s,n,gram))) {
+        WnPoly turned=wn_transpose(q,x.p);
+        made|=wn_try(s,wn_add(q,gram,square,1),WN_NONNEG,wn_call(s,"norm-trace",&x.p,NULL,NULL,""),"$\\|X\\|^{2} \\le \\operatorname{tr}(X^{T}X)$");
+        made|=wn_try(s,wn_add(q,wn_mul(q,wn_order_value(q,x.p.cols),square),gram,1),WN_NONNEG,wn_call(s,"norm-trace-upper",&x.p,NULL,NULL,""),
+            "$\\operatorname{tr}(X^{T}X) \\le n\\|X\\|^{2}$ for a matrix with $n$ columns");
+        made|=wn_try(s,wn_add(q,wn_mul(q,wn_order_value(q,x.p.rows),square),gram,1),WN_NONNEG,wn_call(s,"norm-trace-upper",&turned,NULL,NULL,""),
+            "$\\operatorname{tr}(X^{T}X) \\le m\\|X\\|^{2}$ for a matrix with $m$ rows");
+    }
+    if (x.p.count>1 && !scalar && !x.kind) made|=nu_letterwise(s,x.p);
+    if (x.p.count>1 && x.p.count<=4) for (int i=0;i<x.p.count && !q->stop;i++) {
+        /* Una somma: ogni termine contro gli altri. */
+        WnPoly u=wn_term_poly(x.p,i),w=wn_add(q,x.p,u,1);
+        made|=wn_try(s,wn_add(q,wn_add(q,nu_norm(q,u,x.kind),nu_norm(q,w,x.kind),0),self,1),WN_NONNEG,
+            wn_call(s,x.kind?"norm-f-sum":"norm-sum",&u,&w,NULL,""),"the triangle inequality");
+    }
+    if (x.p.count==1 && x.p.t->letters>1 && !scalar) {
+        /* Un prodotto: tutti i fattori insieme, e poi in due pezzi. */
+        const WnTerm *t=x.p.t;
+        WnPoly all=wn_int(q,1);
+        wn_put(s,"(norm-product");
+        for (int i=0;i<t->letters;i++) { WnPoly one=wn_word(q,t->w+i,1,0);all=wn_mul(q,all,nu_norm(q,one,0));wn_put_poly(s,one); }
+        wn_put(s,")");
+        const char *cert=wn_text(s);
+        if (!x.kind) made|=wn_try(s,wn_add(q,all,self,1),WN_NONNEG,cert,"the norm of a product does not exceed the product of the norms");
+        for (int cut=1;cut<t->letters && (x.kind || (level && t->letters>2 && t->letters<8)) && !q->stop;cut++) {
+            WnPoly u=wn_word(q,t->w,cut,x.p.rows),w=wn_word(q,t->w+cut,t->letters-cut,u.cols);
+            for (int turn=0;turn<=x.kind;turn++) {
+                if (turn) { WnPoly v=wn_transpose(q,w);w=wn_transpose(q,u);u=v; }
+                if (t->letters>2 && !(nu_known(s,n,nu_norm(q,u,0)) && nu_known(s,n,nu_norm(q,w,x.kind)))) continue;
+                made|=wn_try(s,wn_add(q,wn_mul(q,nu_norm(q,u,0),nu_norm(q,w,x.kind)),self,1),WN_NONNEG,
+                    wn_call(s,x.kind?"norm-f-product":"norm-product",&u,&w,NULL,""),"the norm of a product does not exceed the product of the norms");
+            }
+        }
+    }
+    for (int turn=0;turn<2 && !scalar && !x.kind && !q->stop;turn++) made|=nu_square_norm(s,n,turn?wn_transpose(q,x.p):x.p);
+    return made;
+}
+
+/* Una lettera con U^T U = cI è un multiplo di un'isometria: le equazioni ne
+ * danno la norma, anche se la sorgente non la nomina, e la norma di UX, che
+ * serve dove un'equazione riscrive UX. Se U compare già in X il prodotto si
+ * guarda soltanto se si accorcia, o verrebbero UX, UUX, UUUX, senza fine. */
+static int nu_isometries(WnSearch *s,int n,const NuItem *item,int count) {
+    Wn *q=s->q;
+    int made=0;
+    for (int i=0;i<2*n && !q->stop;i++) if (s->mark[i%n] && q->atom[i%n].kind==WN_A_VAR && !wn_scalar(wn_of_atom(q,i%n,1))) {
+        WnPoly u=wn_of_atom(q,i%n,1),g;
+        if (i>=n) u=wn_transpose(q,u);
+        WnParts parts={0};
+        g=wn_reduce(s,wn_mul(q,wn_transpose(q,u),u),&parts);
+        if (q->stop || !parts.count || g.count!=1 || g.t->letters || g.t->scalars) continue;
+        made|=nu_square_norm(s,n,u);
+        for (int j=0;j<2*count && !q->stop;j++) if (!item[j/2].kind && !wn_scalar(item[j/2].p)) {
+            WnPoly x=j%2?wn_transpose(q,item[j/2].p):item[j/2].p;
+            WnParts change={0};
+            if (x.rows!=u.cols || x.rows==1) continue;
+            int length=nu_longest(x),again=0;
+            for (int k=0;k<x.count;k++) for (int l=0;l<x.t[k].letters;l++) again|=abs(x.t[k].w[l])==i%n+1;
+            x=wn_mul(q,u,x);
+            WnPoly z=wn_reduce(s,x,&change);
+            if (z.count && change.count && (!again || nu_longest(z)<length)) made|=nu_square_norm(s,n,x);
+        }
+    }
+    return made;
+}
+
+/* ||X||^2 ||U||_F^2 - ||XU||_F^2, che non è mai negativo. */
+static WnPoly nu_form(Wn *q,WnPoly x,WnPoly u) {
+    WnPoly self=nu_norm(q,x,0),xu=wn_mul(q,x,u);
+    return wn_add(q,wn_mul(q,wn_mul(q,self,self),wn_trace(q,wn_mul(q,wn_transpose(q,u),u))),wn_trace(q,wn_mul(q,wn_transpose(q,xu),xu)),1);
+}
+
+/* Il vettore o la matrice U su cui X raggiunge la sua norma: ||XU||_F =
+ * ||X|| ||U||_F dà X^T X U = ||X||^2 U. */
+static int nu_attained(WnSearch *s,WnPoly x,WnPoly u) {
+    Wn *q=s->q;
+    WnPoly self=nu_norm(q,x,0),xu=wn_mul(q,x,u);
+    WnParts parts={0};
+    self=wn_mul(q,self,self);
+    if (q->stop || wn_reduce(s,nu_form(q,x,u),&parts).count || !parts.count || q->stop) return 0;
+    const char *change=wn_sum_cert(s," (* -1 ","",&parts,")");
+    return wn_try(s,wn_add(q,wn_mul(q,wn_transpose(q,x),xu),wn_mul(q,self,u),1),WN_ZERO,wn_call(s,"norm-attained",&x,&u,NULL,change),
+        "if $\\|XU\\|_{F} = \\|X\\|\\,\\|U\\|_{F}$ then $X^{T}XU = \\|X\\|^{2}U$");
+}
+
+/* La radice di un monomio in \mathbb{Q}, se è il quadrato di un prodotto non
+ * negativo per come è scritto. */
+static int nu_root(Wn *q,WnPoly p,WnPoly *root) {
+    Frac c;
+    if (p.count!=1 || p.t->letters || !frac_square_root(p.t->c,&c)) return 0;
+    *root=wn_number(q,c);
+    for (int i=0;i<p.t->scalars;i++) {
+        if (p.t->s[i].power%2) return 0;
+        *root=wn_mul(q,*root,wn_of_atom(q,p.t->s[i].atom,p.t->s[i].power/2));
+    }
+    return !q->stop && wn_manifest(q,*root)!=WN_ANY;
+}
+
+/* Vero se il monomio m non è negativo: un prodotto di fattori non negativi per
+ * come sono scritti e di somme di quadrati tr(U^T U). In *cert il certificato. */
+static int nu_nonnegative(WnSearch *s,WnPoly m,const char **cert) {
+    Wn *q=s->q;
+    if (m.count!=1 || !wn_scalar(m) || frac_sign(m.t->c)<0) return 0;
+    WnPoly plain=wn_number(q,m.t->c);
+    const char *factors="";
+    for (int i=0;i<m.t->scalars && !q->stop;i++) {
+        WnPower x=m.t->s[i];
+        WnPoly f=wn_of_atom(q,x.atom,x.power),list[WN_GRAMS];
+        if (wn_manifest(q,f)!=WN_ANY) { plain=wn_mul(q,plain,f);continue; }
+        if (x.power<0 || !wn_gram_squares(q,wn_of_atom(q,x.atom,1),list,0)) return 0;
+        /* La potenza è dispari: un quadrato per uno dei fattori. */
+        if (x.power>1) plain=wn_mul(q,plain,wn_of_atom(q,x.atom,x.power-1));
+        wn_put(s,"%s %s",factors,wn_call(s,"gram",&list[0],NULL,NULL,""));
+        factors=wn_text(s);
+    }
+    if (q->stop) return 0;
+    wn_put(s,"(*%s",factors);wn_put_poly(s,plain);wn_put(s,")");
+    *cert=wn_text(s);
+    return 1;
+}
+
+/* Ciò che si ricava da un fatto: una matrice non nulla ha norma positiva; una
+ * di norma zero è nulla; c - d||X|| >= 0 passa alle potenze di ||X|| di cui si
+ * parla; ||x|| > ||y|| passa ai quadrati, e dai quadrati alle radici. */
+static int nu_from_fact(WnSearch *s,int n,WnFact f) {
+    Wn *q=s->q;
+    int made=0;
+    if (f.status==WN_NONZERO && !wn_scalar(f.poly) && f.poly.rows && f.poly.count<=4) {
+        wn_put(s,"(norm #%d)",f.id);
+        const char *cert=wn_text(s);
+        wn_put(s,"the norm of a nonzero matrix is positive ($@%d$)",f.id);
+        return wn_try(s,nu_norm(q,f.poly,0),WN_POS,cert,wn_text(s));
+    }
+    if (!wn_scalar(f.poly) || !f.poly.count) return 0;
+    if (f.status==WN_ZERO && f.poly.count==1 && f.poly.t->scalars==1 && q->atom[f.poly.t->s->atom].kind==WN_A_NORM) {
+        WnAtom a=q->atom[f.poly.t->s->atom];
+        if (f.poly.t->s->power!=1) return 0;
+        wn_put(s," #%d",f.id);
+        const char *ref=wn_text(s);
+        return wn_try(s,a.poly,WN_ZERO,wn_call(s,a.var?"norm-f-zero":"norm-zero",&a.poly,NULL,NULL,ref),"only the zero matrix has norm zero");
+    }
+    if (f.status!=WN_NONZERO && f.poly.count==2) {
+        /* a^2 e b^2, con a e b non negativi, stanno come a e b. */
+        int first=frac_sign(f.poly.t[0].c)>0?0:1;
+        WnPoly a,b;
+        if (nu_root(q,wn_term_poly(f.poly,first),&a) && nu_root(q,wn_scale(q,wn_term_poly(f.poly,!first),frac_int(-1)),&b)) {
+            wn_put(s," #%d",f.id);
+            const char *ref=wn_text(s);
+            made|=wn_try(s,wn_add(q,a,b,1),f.status,wn_call(s,"root",&a,&b,NULL,ref),"square roots keep the order of nonnegative numbers");
+        }
+    }
+    if (f.status<WN_NONNEG || f.poly.count!=2) return made;
+    /* I due addendi, prima il positivo. */
+    WnPoly big=wn_term_poly(f.poly,0),low=wn_term_poly(f.poly,1);
+    if (frac_sign(big.t->c)<0) { WnPoly x=big;big=low;low=x; }
+    low=wn_scale(q,low,frac_int(-1));
+    const char *sign="";
+    if (q->stop || !nu_nonnegative(s,low,&sign)) return made;
+    if (!big.t->scalars && low.t->scalars==1 && low.t->s->power==1 && q->atom[low.t->s->atom].kind==WN_A_NORM) {
+        for (int i=0;i<s->facts;i++) for (int j=0;j<s->fact[i].poly.count && !s->fact[i].formula && s->fact[i].done!=2;j++) for (int k=0;k<s->fact[i].poly.t[j].scalars;k++) {
+            WnPower x=s->fact[i].poly.t[j].s[k];
+            if (x.atom!=low.t->s->atom || x.power<2 || x.power>WN_EXPONENT) continue;
+            /* 0 <= y <= c dà y^k <= c^k. */
+            WnPoly v=wn_add(q,wn_power(q,big,(int)x.power),wn_power(q,low,(int)x.power),1);
+            wn_put(s,"(pow-le #%d",f.id);wn_put_poly(s,low);wn_put(s," %lld)",x.power);
+            const char *cert=wn_text(s);
+            wn_put(s,"powers keep the order of the nonnegative numbers of $@%d$",f.id);
+            made|=wn_try(s,v,WN_NONNEG,cert,wn_text(s));
+        }
+        return made;
+    }
+    if (!big.t->scalars || !low.t->scalars) return made;
+    /* I quadrati servono se altrove se ne parla. Di un fatto tra due quadrati
+     * non si rifanno, o si salirebbe per sempre. Basta che il minore non sia
+     * negativo: a^2 - b^2 = (a - b)^2 + 2b(a - b). */
+    int even=1;
+    for (int i=0;i<big.t->scalars;i++) even&=big.t->s[i].power%2==0;
+    for (int i=0;i<low.t->scalars;i++) even&=low.t->s[i].power%2==0;
+    if (even) return made;
+    WnPoly v=wn_add(q,wn_mul(q,big,big),wn_mul(q,low,low),1);
+    WnParts parts={0};
+    (void)wn_reduce(s,v,&parts);
+    int seen=parts.count>0;
+    for (int i=0;i<s->facts && !seen;i++) for (int j=0;j<s->fact[i].poly.count && !s->fact[i].formula && s->fact[i].done!=2;j++) for (int k=0;k<s->fact[i].poly.t[j].scalars;k++) {
+        WnPower x=s->fact[i].poly.t[j].s[k];
+        seen|=x.power>1 && (x.atom==big.t->s->atom || x.atom==low.t->s->atom);
+    }
+    if (!nu_known(s,n,v) || !seen) return made;
+    wn_put(s,"(+ (* #%d #%d) (* 2 #%d %s))",f.id,f.id,f.id,sign);
+    const char *cert=wn_text(s);
+    wn_put(s,"the squares of the two nonnegative terms of $@%d$ are in the same order",f.id);
+    return wn_try(s,v,f.status,cert,wn_text(s))|made;
+}
+
+/* Vero se una regola riscrive una parola che comincia in x, copre y e finisce
+ * in z: allora il prodotto si semplifica soltanto tutto insieme, come Q^T A Q.
+ * Si guardano i termini alti. */
+static int nu_spans(WnSearch *s,WnPoly x,WnPoly y,WnPoly z) {
+    const WnTerm *a=x.t+x.count-1,*b=y.t+y.count-1,*c=z.t+z.count-1;
+    for (int r=0;r<s->rules;r++) {
+        const WnTerm *t=s->rule[r].p.t+s->rule[r].p.count-1;
+        if (s->rule[r].dead || !wn_spend(s->q,1)) continue;
+        for (int i=1;i<=a->letters && i+b->letters<t->letters;i++) {
+            int rest=t->letters-i-b->letters;
+            if (rest<=c->letters && !memcmp(t->w,a->w+a->letters-i,(size_t)i*sizeof *t->w) &&
+                !memcmp(t->w+i,b->w,(size_t)b->letters*sizeof *t->w) && !memcmp(t->w+i+b->letters,c->w,(size_t)rest*sizeof *t->w)) return 1;
+        }
+    }
+    return 0;
+}
+
+/* Una matrice p con ||p|| <= bound, dimostrato da cert (NULL se bound è la
+ * sua norma): un argomento presente, o il prodotto di due argomenti le cui
+ * norme stanno moltiplicate in un fatto. */
+typedef struct { WnPoly p, bound; const char *cert; } NuPiece;
+enum { NU_PIECES=24 };
+
+/* I pezzi di un tipo di norma: prima i prodotti, contati in *products. */
+static int nu_pieces(WnSearch *s,int count,const NuItem *item,int kind,NuPiece *piece,int *products) {
+    Wn *q=s->q;
+    int n=0;
+    for (int f=0;f<s->facts && !q->stop;f++) for (int k=0;k<s->fact[f].poly.count && !s->fact[f].formula && s->fact[f].done!=2;k++) {
+        const WnTerm *t=s->fact[f].poly.t+k;
+        for (int i=0;i<t->scalars;i++) for (int j=0;j<t->scalars;j++) for (int turn=0;turn<4;turn++) {
+            const WnAtom *a=q->atom+t->s[i].atom,*b=q->atom+t->s[j].atom;
+            if (i==j || a->kind!=WN_A_NORM || b->kind!=WN_A_NORM || a->var || b->var!=kind || n==NU_PIECES/2 || !wn_spend(q,1)) continue;
+            WnPoly x=turn&1?wn_transpose(q,a->poly):a->poly,y=turn&2?wn_transpose(q,b->poly):b->poly;
+            if (wn_scalar(x) || wn_scalar(y) || x.cols!=y.rows || x.cols==1) continue;
+            WnPoly p=wn_mul(q,x,y);
+            int seen=0;
+            for (int o=0;o<n && !q->stop;o++) seen|=!wn_compare(piece[o].p,p);
+            if (seen || q->stop) continue;
+            piece[n++]=(NuPiece){p,wn_mul(q,nu_norm(q,x,0),nu_norm(q,y,kind)),wn_call(s,kind?"norm-f-product":"norm-product",&x,&y,NULL,"")};
+        }
+    }
+    *products=n;
+    for (int i=0;i<count && n<NU_PIECES;i++) if (item[i].kind==kind && !wn_scalar(item[i].p))
+        piece[n++]=(NuPiece){item[i].p,nu_norm(q,item[i].p,kind),NULL};
+    return n;
+}
+
+/* Due spezzamenti che la disuguaglianza triangolare da sola non vede.
+ * ||AB - CD|| <= ||A|| ||B - D|| + ||A - C|| ||D||: la matrice è la somma di
+ * due pezzi, di cui almeno uno è un prodotto. ||X(U + V)|| <= ||X|| (||U|| +
+ * ||V||), dove in U + V qualcosa si cancella e le equazioni riportano X(U + V)
+ * a una matrice presente: x = Gx + c e y = Gy + c danno x - y = G(x - y). */
+static int nu_splits(WnSearch *s,int n,int count,const NuItem *item) {
+    Wn *q=s->q;
+    int made=0;
+    for (int kind=0;kind<2 && !q->stop;kind++) {
+        NuPiece piece[NU_PIECES];
+        int products,pieces=nu_pieces(s,count,item,kind,piece,&products);
+        for (int i=0;i<products && !q->stop;i++) for (int j=i+1;j<pieces && !q->stop;j++) for (int turn=0;turn<4 && !q->stop;turn++) {
+            NuPiece a=piece[i],b=piece[j];
+            if (turn&1) b.p=wn_transpose(q,b.p);
+            if (turn&2) b.p=wn_scale(q,b.p,frac_int(-1));
+            if (a.p.rows!=b.p.rows || a.p.cols!=b.p.cols) continue;
+            wn_put(s,"(+ %s %s %s)",wn_call(s,kind?"norm-f-sum":"norm-sum",&a.p,&b.p,NULL,""),a.cert,b.cert?b.cert:"");
+            made|=nu_compare(s,n,0,wn_add(q,a.bound,b.bound,0),wn_add(q,a.p,b.p,0),kind,wn_text(s),
+                "the triangle inequality, and the norm of a product does not exceed the product of the norms");
+        }
+    }
+    for (int i=0;i<count && !q->stop;i++) for (int j=0;j<count && !q->stop;j++) for (int k=j+1;k<count && !q->stop;k++) for (int turn=0;turn<4;turn++) {
+        WnPoly u=item[j].p,v=turn&1?wn_scale(q,item[k].p,frac_int(-1)):item[k].p,x=turn&2?wn_transpose(q,item[i].p):item[i].p;
+        int kind=item[j].kind;
+        if (item[i].kind || wn_scalar(x) || kind!=item[k].kind || u.rows!=v.rows || u.cols!=v.cols || x.cols!=u.rows || x.cols==1) continue;
+        WnPoly sum=wn_add(q,u,v,0);
+        if (!sum.count || sum.count>(u.count>v.count?u.count:v.count)) continue;
+        WnPoly nx=nu_norm(q,x,0);
+        wn_put(s,"(+ %s (*",wn_call(s,kind?"norm-f-product":"norm-product",&x,&sum,NULL,""));
+        wn_put_poly(s,nx);
+        const char *open=wn_text(s);
+        wn_put(s,"%s %s))",open,wn_call(s,kind?"norm-f-sum":"norm-sum",&u,&v,NULL,""));
+        made|=nu_compare(s,n,0,wn_mul(q,nx,wn_add(q,nu_norm(q,u,kind),nu_norm(q,v,kind),0)),wn_mul(q,x,sum),kind,wn_text(s),
+            "the norm of a product, and the triangle inequality inside it");
+    }
+    return made;
+}
+
+/* Vero se xy, ridotto, è un multiplo dell'identità. */
+static int nu_cancels(WnSearch *s,WnPoly x,WnPoly y) {
+    WnParts parts={0};
+    WnPoly p=wn_reduce(s,wn_mul(s->q,x,y),&parts);
+    return !s->q->stop && p.rows==p.cols && p.count && !nu_longest(p);
+}
+
+/* Tutti i lemmi sulle norme. Ritorna 1 se ha aggiunto fatti. */
+static int nu_norm_lemmas(WnSearch *s,int level) {
+    Wn *q=s->q;
+    NuItem item[NU_ITEMS];
+    if (!q->measured) return 0;
+    int made=0,n=wn_present(s),count=nu_items(s,n,item);
+    for (int i=0,facts=s->facts;i<facts && !q->stop;i++) if (!s->fact[i].formula && s->fact[i].done!=2) {
+        WnFact f=s->fact[i];
+        made|=nu_from_fact(s,n,f);
+        /* Q^T Q = I con Q quadrata dà subito QQ^T = I. */
+        if (f.status==WN_ZERO && f.poly.rows==f.poly.cols && f.poly.count==2) made|=wn_inverse_pairs(s,f,0);
+    }
+    made|=nu_isometries(s,n,item,count);
+    for (int i=0;i<count && !q->stop;i++) made|=nu_single(s,n,level,item[i]);
+    if (level) for (int i=0;i<2*count && !q->stop;i++) if (!item[i/2].kind && !wn_scalar(item[i/2].p)) {
+        WnPoly x=i%2?wn_transpose(q,item[i/2].p):item[i/2].p;
+        for (int j=0;j<2*n && !q->stop;j++) if (s->mark[j/2] && q->atom[j/2].kind==WN_A_VAR) {
+            WnPoly u=wn_of_atom(q,j/2,1);
+            if (j%2) u=wn_transpose(q,u);
+            if (u.rows==x.cols && u.rows!=1) made|=nu_attained(s,x,u);
+        }
+    }
+    /* I prodotti di due norme presenti. YX è la trasposta di X^T Y^T: bastano
+     * le coppie con i <= j, ognuno dritto o trasposto. joined[i][j] ha un bit
+     * per ogni turno in cui il prodotto si semplifica. */
+    unsigned char joined[NU_ITEMS][NU_ITEMS]={{0}};
+    for (int i=0;i<count && !q->stop;i++) for (int j=i;j<count && !q->stop;j++) for (int turn=0;turn<4 && !q->stop;turn++) {
+        WnPoly x=turn&1?wn_transpose(q,item[i].p):item[i].p,y=turn&2?wn_transpose(q,item[j].p):item[j].p;
+        if (wn_scalar(x) || wn_scalar(y)) continue;
+        if (x.cols==y.rows && x.cols!=1) {
+            int joint=0;
+            if (!item[i].kind) made|=nu_product(s,n,level,x,y,item[j].kind,&joint);
+            else if (!item[j].kind) made|=nu_product(s,n,level,wn_transpose(q,y),wn_transpose(q,x),1,&joint);
+            /* (x_i^a x_j^b)^T = x_j^{1-b} x_i^{1-a}. */
+            if (joint) { joined[i][j]|=(unsigned char)(1<<turn);joined[j][i]|=(unsigned char)(1<<((turn&2?0:1)|(turn&1?0:2))); }
+        }
+        if (i!=j && turn<2 && level && x.rows==item[j].p.rows && x.cols==item[j].p.cols && item[i].kind==item[j].kind) for (int sum=0;sum<2;sum++) {
+            /* x e y con x - y (o x + y) di cui si parla. */
+            y=wn_scale(q,item[j].p,frac_int(sum?1:-1));
+            made|=nu_compare(s,n,0,wn_add(q,nu_norm(q,x,item[i].kind),nu_norm(q,y,item[i].kind),0),wn_add(q,x,y,0),item[i].kind,
+                wn_call(s,item[i].kind?"norm-f-sum":"norm-sum",&x,&y,NULL,""),"the triangle inequality");
+        }
+    }
+    /* I prodotti di tre, dove le equazioni li riportano a una norma presente:
+     * A^{-1}(B - A)B^{-1} = A^{-1} - B^{-1}. Se due fattori vicini danno
+     * l'identità si ripeterebbe soltanto la disuguaglianza di quei due. */
+    if (level && count<=NU_TRIPLES) for (int k=0;k<count*count*count*8 && wn_spend(q,1);k++) {
+        NuItem a=item[k/8%count],b=item[k/8/count%count],c=item[k/8/count/count];
+        if (a.kind || b.kind || c.kind || wn_scalar(a.p) || wn_scalar(b.p) || wn_scalar(c.p)) continue;
+        WnPoly x=k&1?wn_transpose(q,a.p):a.p,y=k&2?wn_transpose(q,b.p):b.p,z=k&4?wn_transpose(q,c.p):c.p;
+        if (x.cols!=y.rows || y.cols!=z.rows || x.cols==1 || y.cols==1) continue;
+        if (!(joined[k/8%count][k/8/count%count]>>(k&3)&1) && !(joined[k/8/count%count][k/8/count/count]>>(k>>1&3)&1) && !nu_spans(s,x,y,z)) continue;
+        if (nu_cancels(s,x,y) || nu_cancels(s,y,z)) continue;
+        WnPoly raw=wn_mul(q,wn_mul(q,x,y),z),left=wn_mul(q,wn_mul(q,nu_norm(q,x,0),nu_norm(q,y,0)),nu_norm(q,z,0));
+        made|=nu_compare(s,n,0,left,raw,0,wn_call(s,"norm-product",&x,&y,&z,""),"$\\|XYZ\\| \\le \\|X\\|\\,\\|Y\\|\\,\\|Z\\|$");
+    }
+    if (level) made|=nu_splits(s,n,count,item);
+    /* ||XU||_F^2 <= ||X||^2 ||U||_F^2 per le somme di quadrati presenti. */
+    if (level) {
+        WnPoly list[WN_GRAMS];
+        int grams=0;
+        for (int i=0;i<n;i++) if (s->mark[i] && q->atom[i].kind==WN_A_TRACE) grams=wn_gram_squares(q,wn_of_atom(q,i,1),list,grams);
+        for (int i=0;i<count && !q->stop;i++) for (int j=0;j<grams && !q->stop;j++) for (int turn=0;turn<4 && !q->stop;turn++) {
+            WnPoly x=turn&1?wn_transpose(q,item[i].p):item[i].p,u=turn&2?wn_transpose(q,list[j]):list[j];
+            if (item[i].kind || wn_scalar(x) || x.cols!=u.rows || x.cols==1) continue;
+            WnPoly v=nu_form(q,x,u);
+            WnParts parts={0};
+            if (nu_known(s,n,wn_reduce(s,v,&parts)))
+                made|=wn_try(s,v,WN_NONNEG,wn_call(s,"norm-form",&x,&u,NULL,""),"$\\|XU\\|_{F}^{2} \\le \\|X\\|^{2}\\,\\|U\\|_{F}^{2}$");
+        }
+    }
+    return made;
+}
+
+/* 450c. LE DISUGUAGLIANZE MOLTIPLICATE. Il simplesso cerca una combinazione
+ * con coefficienti numerici, ma ||d|| <= a||e|| e ||b|| <= c||x|| si combinano
+ * dopo averle moltiplicate per ||b|| e per a||e||. Quali fattori servono lo
+ * dicono i monomi. Una combinazione impossibile contiene una voce positiva, e
+ * ogni monomio vi si cancella: se una voce ha +\mu, un'altra deve avere -\mu,
+ * cioè essere un fatto con un termine -\nu, \nu che divide \mu, moltiplicato
+ * per \mu/\nu. Si parte dalle voci positive e si seguono i monomi, finché
+ * c'è posto. */
+enum { NU_SCALED=60 };
+
+/* La voce x moltiplicata per il monomio k, che dev'essere un prodotto di
+ * fattori non negativi, per come sono scritti o per una delle voci in
+ * item[0..n). Ritorna 0 se il segno di k non si conosce. */
+static int nu_scaled(WnSearch *s,const WnSign *item,int n,WnSign x,const WnTerm *k,WnSign *out) {
+    Wn *q=s->q;
+    WnPoly plain=wn_int(q,1),all=plain;
+    int strict=x.strict;
+    wn_put(s,"%s",x.cert);
+    const char *cert=wn_text(s);
+    for (int i=0;i<k->scalars;i++) {
+        WnPoly f=wn_of_atom(q,k->s[i].atom,k->s[i].power);
+        WnStatus m=wn_manifest(q,f);
+        all=wn_mul(q,all,f);
+        if (m!=WN_ANY) { plain=wn_mul(q,plain,f);strict&=m==WN_POS;continue; }
+        int j=0;
+        while (j<n && !(item[j].p.count==1 && frac_same(item[j].p.t->c,frac_int(1)) && wn_same(item[j].p,wn_of_atom(q,k->s[i].atom,1)))) j++;
+        if (j==n || k->s[i].power<0 || k->s[i].power>2) return 0;
+        for (int h=0;h<k->s[i].power;h++) { wn_put(s,"%s %s",cert,item[j].cert);cert=wn_text(s); }
+        strict&=item[j].strict;
+    }
+    if (q->stop) return 0;
+    wn_put(s," (* %s",cert);wn_put_poly(s,plain);wn_put(s,")");
+    cert=wn_text(s);
+    wn_put(s,"%s\\,",x.tex);wn_tex_poly(s,all);
+    const char *tex=wn_text(s);
+    WnParts parts={0};
+    WnPoly p=wn_reduce(s,wn_mul(q,x.p,all),&parts);
+    if (parts.count) {
+        cert=wn_sum_cert(s,"",cert,&parts,"");
+        wn_put(s,"(%s)",wn_sum_tex(s,tex,&parts));tex=wn_text(s);
+    }
+    *out=(WnSign){p,strict,cert,tex};
+    return !q->stop && p.count<=WN_ROWS/2;
+}
+static int nu_scaled_signs(WnSearch *s,WnSign *item,int n) {
+    Wn *q=s->q;
+    int queue[WN_SIGNS],asked[WN_SIGNS]={0},tail=0,facts=n;
+    /* Prima le voci positive con più termini: di solito la tesi negata. */
+    for (int turn=0;turn<2;turn++) for (int i=0;i<facts;i++) if (item[i].strict && (item[i].p.count>1)==!turn) { queue[tail++]=i;asked[i]=1; }
+    for (int head=0;head<tail && !q->stop;head++) {
+        WnPoly wanted=item[queue[head]].p;
+        for (int a=0;a<wanted.count;a++) for (int j=0;j<facts && !q->stop;j++) for (int b=0;b<item[j].p.count && n<facts+NU_SCALED && !q->stop;b++) {
+            WnTerm k={0};
+            if (!wn_spend(q,1)) return n;
+            if (frac_sign(wanted.t[a].c)==frac_sign(item[j].p.t[b].c) || !wn_divide_scalars(q,wanted.t+a,item[j].p.t+b,&k)) continue;
+            if (!k.scalars) { if (!asked[j]) { asked[j]=1;queue[tail++]=j; }continue; }
+            WnSign next;
+            if (!nu_scaled(s,item,facts,item[j],&k,&next)) continue;
+            int before=n;
+            n=wn_add_sign(s,item,n,next.p,next.strict,next.cert,next.tex);
+            if (n>before) queue[tail++]=before;
+        }
+    }
+    return n;
+}
+
+/* 450d. IL VETTORE SINGOLARE. La sfera unitaria è compatta, quindi il massimo
+ * di v^T X^T X v tra i vettori con ||v|| = 1 è raggiunto; il valore è ||X||^2
+ * e il vettore è un autovettore di X^T X con quell'autovalore. Si apre per una
+ * norma che un fatto dice troppo grande, una volta sola, con la matrice o la
+ * trasposta, a seconda di quale X^T X si riduce a meno termini. */
+static int nu_singular_vector(WnSearch *s,int n) {
+    Wn *q=s->q;
+    for (int i=0;i<s->facts && !q->stop;i++) {
+        WnFact f=s->fact[i];
+        if (f.formula || f.done==2 || f.status<WN_NONNEG || !wn_scalar(f.poly)) continue;
+        for (int j=0;j<f.poly.count;j++) for (int k=0;k<f.poly.t[j].scalars && frac_sign(f.poly.t[j].c)>0;k++) {
+            int atom=f.poly.t[j].s[k].atom;
+            WnAtom a=q->atom[atom];
+            if (atom>=n || a.kind!=WN_A_NORM || a.var || a.poly.cols==1 || a.poly.rows==1) continue;
+            int known=0;
+            for (int h=0;h<s->facts && !known;h++) known=s->fact[h].seen==-2-atom;
+            if (known) continue;
+            WnPoly gram[2],x[2]={a.poly,wn_transpose(q,a.poly)};
+            for (int turn=0;turn<2;turn++) { WnParts parts={0};gram[turn]=wn_reduce(s,wn_mul(q,wn_transpose(q,x[turn]),x[turn]),&parts); }
+            if (q->stop) return 0;
+            int turn=wn_compare(gram[1],gram[0])<0;
+            const char *cert=wn_say(s,"",x[turn],""),*tex=wn_say_tex(s,"a unit vector $u$ on which $\\|X\\|$ is attained, for $X = ",x[turn],"$: $X^{T}Xu = \\|X\\|^{2}u$");
+            WnStep *step=wn_step(s,WN_DO_SINGULAR,-1,cert,tex);
+            WnPoly v=wn_variable(q,q->ambient,x[turn].cols,1,-1),self=wn_of_atom(q,atom,2);
+            int at=wn_push_value(s,wn_add(q,nu_norm(q,v,0),wn_int(q,1),1),WN_ZERO);
+            (void)wn_push_value(s,wn_add(q,wn_mul(q,wn_transpose(q,v),v),wn_int(q,1),1),WN_ZERO);
+            (void)wn_push_value(s,wn_add(q,wn_mul(q,wn_mul(q,wn_transpose(q,x[turn]),x[turn]),v),wn_mul(q,self,v),1),WN_ZERO);
+            wn_step_end(s,step);
+            /* Un'equazione non usa seen: vi resta scritto di quale norma è. */
+            if (at>=0) s->fact[at].seen=-2-atom;
+            s->vectors++;
+            return !q->stop;
+        }
+    }
+    return 0;
+}
+
+/* 450e. I MODELLI. */
+
+/* Vero se la matrice simmetrica m, di ordine n, è semidefinita positiva;
+ * *singular dice se ha determinante zero. L'eliminazione simmetrica conserva
+ * il segno: un perno negativo lo smentisce, uno nullo vuole la riga nulla. */
+static int nu_semidefinite(Frac *m,int n,int *singular) {
+    *singular=0;
+    for (int k=0;k<n;k++) {
+        int sign=frac_sign(m[k*n+k]);
+        if (sign<0) return 0;
+        if (!sign) {
+            *singular=1;
+            for (int j=k+1;j<n;j++) if (!frac_is_zero(m[k*n+j])) return 0;
+            continue;
+        }
+        for (int i=k+1;i<n;i++) {
+            Frac r=frac_div(m[i*n+k],m[k*n+k]);
+            for (int j=k+1;j<n;j++) m[i*n+j]=frac_add(m[i*n+j],frac_neg(frac_mul(r,m[k*n+j])));
+        }
+    }
+    return 1;
+}
+/* La norma di a. Se D è il minimo denominatore comune degli elementi,
+ * D ||a|| è la radice di un intero algebrico: razionale, è un intero k, il più
+ * piccolo con k^2 I - D^2 a^T a semidefinita. Altrimenti il modello non decide. */
+static WnGrid nu_grid_norm(Wn *q,WnGrid a,int frobenius) {
+    WnGrid out=wn_grid(1,1,0),g=a.cols<=a.rows?wn_grid_mul(q,wn_grid_transpose(a),a):wn_grid_mul(q,a,wn_grid_transpose(a));
+    out.defined=a.defined;
+    if (q->stop || !a.defined) return out;
+    long long d=1,low=0,high=0;
+    Frac trace=frac_int(0),square;
+    for (int i=0;i<a.rows*a.cols;i++) {
+        if (frac_is_big(a.x[i]) || frac_den(a.x[i])>10000) { wn_stop(q,"a norm of the model has large entries");return out; }
+        long long x=d,y=frac_den(a.x[i]);
+        while (y) { long long t=x%y;x=y;y=t; }
+        d=d/x*frac_den(a.x[i]);
+        if (d>10000) { wn_stop(q,"a norm of the model has large entries");return out; }
+    }
+    for (int i=0;i<g.rows;i++) trace=frac_add(trace,g.x[i*g.rows+i]);
+    square=frac_int(d*d);
+    trace=frac_mul(trace,square);
+    if (frac_is_big(trace) || frac_num(trace)>1000000000000LL) { wn_stop(q,"a norm of the model has large entries");return out; }
+    if (g.rows==1) frobenius=1;
+    while (high*high<frac_num(trace)) high=high?2*high:1;
+    /* Il più piccolo k in [low, high] che va bene; high va sempre bene. */
+    int singular=0,exact=0;
+    while (low<=high && wn_spend(q,16)) {
+        long long k=low+(high-low)/2;
+        int fits;
+        if (frobenius) fits=k*k>=frac_num(trace),singular=k*k==frac_num(trace);
+        else {
+            Frac m[WN_ORDER*WN_ORDER];
+            for (int i=0;i<g.rows;i++) for (int j=0;j<g.rows;j++) m[i*g.rows+j]=frac_add(frac_int(i==j?k*k:0),frac_neg(frac_mul(square,g.x[i*g.rows+j])));
+            fits=nu_semidefinite(m,g.rows,&singular);
+        }
+        if (fits) { high=k-1;exact=singular;out.x[0]=frac_make(k,d); }
+        else low=k+1;
+    }
+    if (!exact) wn_stop(q,"a norm of the model is not a rational number");
+    return out;
 }
 
 /* =============================================================================

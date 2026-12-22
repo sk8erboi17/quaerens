@@ -26748,6 +26748,85 @@ Kernels, eigenvalues and inner products: a singular matrix kills a nonzero vecto
 \end{enumerate}
 
 
+% FILE: mdimn_norms_nu
+\subsection{Norms of matrices and vectors of arbitrary dimension (72)}
+The spectral norm $\|A\|$, the Frobenius norm $\|A\|_{F}$, the Euclidean norm of a vector, the absolute value of a number and the condition number $\kappa(A) = \|A\|\,\|A^{-1}\|$, for real matrices whose orders are letters. The items are the lemmas of a first course in numerical linear algebra (Lee, exercises 6.4, 6.5, 10.1, 11.1, 12.1 and their neighbours): perturbation of inverses and of linear systems, projectors, isometries, stationary iterations, Householder reflections. The first 49 are true, the next 18 are false and usually fail already in order $1$ or $2$, the last 5 are not decided: the norm $\|A\|_{1}$ and complex matrices are not read, a witness $E$ must be built, a counterexample has an irrational norm, an orthogonal matrix must be shown not to exist. The test checks every certificate with the independent checker and prints nothing when all the answers are the expected ones.
+\begin{enumerate}
+\item $\displaystyle \forall m,n \in \mathbb{N}\ \forall A,B \in \mathbb{R}^{m\times n}\ (\|A+B\| \le \|A\|+\|B\|)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall A,B \in \mathbb{R}^{n\times n}\ (\|AB\| \le \|A\|\|B\|)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall A,B \in \mathbb{R}^{n\times n}\ (|\|A\|-\|B\|| \le \|A-B\|)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall A \in \mathbb{R}^{n\times n}\ (\det(A) \ne 0 \implies \|A\|\|A^{-1}\| \ge 1)$
+\item $\displaystyle \forall m,n,p \in \mathbb{N}\ \forall Q \in \mathbb{R}^{m\times n}\ \forall A \in \mathbb{R}^{n\times p}\ (Q^{T}Q = I_{n} \implies \|QA\| = \|A\|)$
+\item $\displaystyle \forall m \in \mathbb{N}\ \forall A,B,Q \in \mathbb{R}^{m\times m}\ (Q^{T}Q = I_{m} \land A = QBQ^{T} \implies \|A\| = \|B\|)$
+\item $\displaystyle \forall m \in \mathbb{N}\ \forall P \in \mathbb{R}^{m\times m}\ (P \ne 0 \land P^{2} = P \implies \|P\| \ge 1)$
+\item $\displaystyle \forall m \in \mathbb{N}\ \forall P \in \mathbb{R}^{m\times m}\ (P \ne 0 \land P^{2} = P \implies (\|P\| = 1 \iff P^{T} = P))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall A \in \mathbb{R}^{n\times n}\ \forall v \in \mathbb{R}^{n}\ \forall t \in \mathbb{R}\ (v \ne 0 \land Av = tv \implies |t| \le \|A\|)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall A \in \mathbb{R}^{n\times n}\ (\|A\| < 1 \implies \det(I-A) \ne 0)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall A \in \mathbb{R}^{n\times n}\ (\|A\| < 1 \implies \|(I-A)^{-1}\| \le \frac{1}{1-\|A\|})$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall A \in \mathbb{R}^{n\times n}\ \forall x,b,d,e \in \mathbb{R}^{n}\ (\det(A) \ne 0 \land b \ne 0 \land Ax = b \land A(x+d) = b+e \implies \frac{\|d\|}{\|x\|} \le \|A\|\|A^{-1}\|\frac{\|e\|}{\|b\|})$
+\item $\displaystyle \forall m,n \in \mathbb{N}\ \forall A \in \mathbb{R}^{m\times n}\ (\|A\|^{2} \le \|A\|_{F}^{2} \land \|A\|_{F}^{2} \le n\|A\|^{2})$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall A,B \in \mathbb{R}^{n\times n}\ (\|AB\|_{F} \le \|A\|_{2}\|B\|_{F})$
+\item $\displaystyle \forall m,n \in \mathbb{N}\ \forall x \in \mathbb{R}^{m}\ \forall y \in \mathbb{R}^{n}\ (\|xy^{T}\| = \|x\|\|y\| \land \|xy^{T}\|_{F} = \|x\|\|y\|)$
+\item $\displaystyle \forall m,n \in \mathbb{N}\ \forall A \in \mathbb{R}^{m\times n}\ (\|A^{T}A\| = \|A\|^{2} \land \|A^{T}\| = \|A\|)$
+\item $\displaystyle \forall m,n \in \mathbb{N}\ \forall A \in \mathbb{R}^{m\times n}\ \forall B \in \mathbb{R}^{n\times n}\ \forall C \in \mathbb{R}^{m\times n}\ (\det(B) \ne 0 \land A^{T}A = B^{T}B + C^{T}C \implies \|(A^{T}A)^{-1}A^{T}\| \le \|B^{-1}\|)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall G \in \mathbb{R}^{n\times n}\ \forall b \in \mathbb{R}^{n}\ (\|G\| \le \frac{1}{2} \implies \|G^{20}b\| \le \frac{1}{10^{6}}\|b\|)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall A,B \in \mathbb{R}^{n\times n}\ (\det(A) \ne 0 \land \det(B) \ne 0 \implies \|A^{-1}-B^{-1}\| \le \|A^{-1}\|\|B^{-1}\|\|A-B\|)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall A,E \in \mathbb{R}^{n\times n}\ (\det(A) \ne 0 \land \det(A+E) = 0 \implies \|E\| \ge \frac{1}{\|A^{-1}\|})$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall A \in \mathbb{R}^{n\times n}\ \forall x,y,b \in \mathbb{R}^{n}\ (\det(A) \ne 0 \land Ax = b \implies \|x-y\| \le \|A^{-1}\|\|b-Ay\|)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall P \in \mathbb{R}^{n\times n}\ (P^{2} = P \land P^{T} = P \implies \|I-2P\| = 1)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall A,B \in \mathbb{R}^{n\times n}\ (\det(A) \ne 0 \land \det(B) \ne 0 \implies \kappa(AB) \le \kappa(A)\kappa(B))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall x,y \in \mathbb{R}^{n}\ (|\langle x,y\rangle| \le \|x\|\|y\|)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall v \in \mathbb{R}^{n}\ \forall F \in \mathbb{R}^{n\times n}\ (v \ne 0 \land F = I - \frac{2}{v^{T}v}vv^{T} \implies F^{T}F = I_{n})$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall A \in \mathbb{R}^{n\times n}\ (\det(A) \ne 0 \implies \kappa(A^{-1}) = \kappa(A))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall c \in \mathbb{R}\ \forall A \in \mathbb{R}^{n\times n}\ (\det(A) \ne 0 \land c \ne 0 \implies \kappa(cA) = \kappa(A))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall A \in \mathbb{R}^{n\times n}\ (\det(A) \ne 0 \implies \kappa(A^{T}A) = \kappa(A)^{2})$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall A,Q \in \mathbb{R}^{n\times n}\ (\det(A) \ne 0 \land Q^{T}Q = I_{n} \implies \kappa(QA) = \kappa(A))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall A \in \mathbb{R}^{n\times n}\ \forall x \in \mathbb{R}^{n}\ (\det(A) \ne 0 \implies \|Ax\| \ge \frac{\|x\|}{\|A^{-1}\|})$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall E \in \mathbb{R}^{n\times n}\ (\|E\| < 1 \implies \|(I+E)^{-1}\| \ge \frac{1}{1+\|E\|})$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall A \in \mathbb{R}^{n\times n}\ (\|A\| < 1 \implies \|(I-A)^{-1}-I\| \le \frac{\|A\|}{1-\|A\|})$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall t \in \mathbb{R}\ \forall A \in \mathbb{R}^{n\times n}\ (\det(A-tI_{n}) = 0 \implies |t| \le \|A\|)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall A \in \mathbb{R}^{n\times n}\ \forall x \in \mathbb{R}^{n}\ (|x^{T}Ax| \le \|A\|\|x\|^{2})$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall A \in \mathbb{R}^{n\times n}\ (A^{T} = A \implies \|A^{2}\| = \|A\|^{2})$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall A \in \mathbb{R}^{n\times n}\ \forall x,y,b \in \mathbb{R}^{n}\ (\det(A) \ne 0 \land b \ne 0 \land Ax = b \implies \frac{\|x-y\|}{\|x\|} \le \kappa(A)\frac{\|b-Ay\|}{\|b\|})$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall A,E \in \mathbb{R}^{n\times n}\ \forall y,b \in \mathbb{R}^{n}\ ((A+E)y = b \implies \|b-Ay\| \le \|E\|\|y\|)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall P \in \mathbb{R}^{n\times n}\ \forall x \in \mathbb{R}^{n}\ (P^{2} = P \land P^{T} = P \implies \|x\|^{2} = \|Px\|^{2}+\|x-Px\|^{2})$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall P \in \mathbb{R}^{n\times n}\ (P^{2} = P \land \|P\| \le 1 \implies P^{T} = P)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall A,B,C,D \in \mathbb{R}^{n\times n}\ (\|AB-CD\| \le \|A\|\|B-D\|+\|A-C\|\|D\|)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall A,B \in \mathbb{R}^{n\times n}\ (\det(A) \ne 0 \land \|A^{-1}\|\|A-B\| < 1 \implies \det(B) \ne 0)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall G \in \mathbb{R}^{n\times n}\ \forall x,y,z,c \in \mathbb{R}^{n}\ (\|G\| < 1 \land x = Gx+c \land z = Gy+c \implies \|z-x\| \le \frac{\|G\|}{1-\|G\|}\|z-y\|)$
+\item $\displaystyle \forall m,n \in \mathbb{N}\ \forall A \in \mathbb{R}^{m\times n}\ (\|A\|_{F} = 0 \iff A = 0)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall v \in \mathbb{R}^{n}\ \forall F \in \mathbb{R}^{n\times n}\ (v \ne 0 \land F = I - \frac{2}{v^{T}v}vv^{T} \implies Fv = -v \land \forall u \in \mathbb{R}^{n}\ (v^{T}u = 0 \implies Fu = u))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall v \in \mathbb{R}^{n}\ \forall F \in \mathbb{R}^{n\times n}\ (v \ne 0 \land F = I - \frac{2}{v^{T}v}vv^{T} \implies \det(F) = -1)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall A,B \in \mathbb{R}^{n\times n}\ (\det(B) \ne 0 \land A = BB^{T} \implies A^{T} = A \land \forall x \in \mathbb{R}^{n}\ (x \ne 0 \implies x^{T}Ax > 0))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall A,B \in \mathbb{R}^{n\times n}\ \forall x,y \in \mathbb{R}^{n}\ (\|(AA-(B-A))(x+y)\| \le (\|A\|\|A\|+\|B\|+\|A\|)(\|x\|+\|y\|))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall A,B,C \in \mathbb{R}^{n\times n}\ (\|(C-B)(C+A)\| \le (\|C\|+\|B\|)(\|C\|+\|A\|))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall A,B \in \mathbb{R}^{n\times n}\ \forall x,y \in \mathbb{R}^{n}\ (\|(I_{n}-A)(I_{n}+B)(x+y)\| \le (1+\|A\|)(1+\|B\|)(\|x\|+\|y\|))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall A,B \in \mathbb{R}^{n\times n}\ (\|A+B\| = \|A\|+\|B\|)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall A,B \in \mathbb{R}^{n\times n}\ (\|AB\| = \|A\|\|B\|)$
+\item $\displaystyle \forall m \in \mathbb{N}\ \forall P \in \mathbb{R}^{m\times m}\ (P^{2} = P \implies \|P\| \ge 1)$
+\item $\displaystyle \forall m \in \mathbb{N}\ \forall P \in \mathbb{R}^{m\times m}\ (P \ne 0 \land P^{2} = P \implies \|P\| = 1)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall A \in \mathbb{R}^{n\times n}\ (\|A\| \le 1 \implies \det(I-A) \ne 0)$
+\item $\displaystyle \forall m,n \in \mathbb{N}\ \forall A \in \mathbb{R}^{m\times n}\ (\|A\|_{F}^{2} \le \|A\|^{2})$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall G \in \mathbb{R}^{n\times n}\ \forall b \in \mathbb{R}^{n}\ (\|G\| \le \frac{1}{2} \implies \|G^{2}b\| \le \frac{1}{5}\|b\|)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall A \in \mathbb{R}^{n\times n}\ (\|A\| < 1 \implies \|(I-A)^{-1}\| \le 1+\|A\|)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall A \in \mathbb{R}^{n\times n}\ (\det(A) \ne 0 \implies \|A\|\|A^{-1}\| = 1)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall A \in \mathbb{R}^{n\times n}\ (\|A^{2}\| = \|A\|^{2})$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall A,B \in \mathbb{R}^{n\times n}\ (\det(A) \ne 0 \land \det(B) \ne 0 \land \det(A+B) \ne 0 \implies \kappa(A+B) \le \kappa(A)+\kappa(B))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall A \in \mathbb{R}^{n\times n}\ (\|A\|_{F} \le \|A\|)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall A \in \mathbb{R}^{n\times n}\ (\det(A) \ne 0 \implies \kappa(A) \ge \|A\|)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall P \in \mathbb{R}^{n\times n}\ (P^{2} = P \land P \ne 0 \implies \|P\| = 1)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall A \in \mathbb{R}^{n\times n}\ (\det(A) \ne 0 \land \kappa(A) = 1 \implies A^{T}A = I_{n})$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall x,y \in \mathbb{R}^{n}\ (\|x+y\| = \|x\|+\|y\| \implies x = y)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall A \in \mathbb{R}^{n\times n}\ (\operatorname{tr}(A) \le \|A\|)$
+\item $\displaystyle \forall m \in \mathbb{N}\ \forall P \in \mathbb{R}^{m\times m}\ (\|P\| = 1 \implies P^{2} = P)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall A \in \mathbb{R}^{n\times n}\ (\|A\|_{1} \le n\|A\|)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall A \in \mathbb{C}^{n\times n}\ (\|A\| \ge 0)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall A \in \mathbb{R}^{n\times n}\ \forall y,b \in \mathbb{R}^{n}\ (y \ne 0 \implies \exists E \in \mathbb{R}^{n\times n}\ ((A+E)y = b \land \|E\|\|y\| = \|b-Ay\|))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall A,B \in \mathbb{R}^{n\times n}\ (\|A\| = \|B\| \implies \|A\|_{F} = \|B\|_{F})$
+\item $\displaystyle \forall m \in \mathbb{N}\ \forall A,B \in \mathbb{R}^{m\times m}\ (AA^{T} = BB^{T} \implies \exists Q \in \mathbb{R}^{m\times m}\ (Q^{T}Q = I_{m} \land A = QBQ^{T}))$
+\end{enumerate}
+
+
 % FILE: mdimn_limits
 \subsection{Statements about matrices of arbitrary order that are not decided (17)}
 The limits of the calculus, where the honest answer is \texttt{NOT PROVED} or \texttt{UNSUPPORTED}: over the complex numbers $\operatorname{tr}(A^{T}A) = 0$ does not give $A = 0$, and the matrix with entries $1$ and $i$ that shows it is not among the rational examples tried; existence over the integers; a symbolic power of a matrix; orders that do not match; an order that can be zero; an absolute value; a determinant whose argument is ambiguous without parentheses; two numbers in a row and a mixed number, which are not products; the identity as an exponent; an exponent $T$ where $T$ is a letter. None of them may receive a certificate.

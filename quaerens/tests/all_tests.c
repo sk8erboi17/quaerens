@@ -413,6 +413,7 @@
  *       14.7 test_sparse_matrix_identities
  *       14.8 test_symbolic_matrix_rules
  *       14.8wn test_matrix_order_calculus
+ *       14.8nu test_matrix_norms_nu
  *       14.9 test_linear_algebra_domains
  *       14.10 test_typed_rank, test_typed_rank_figures
  *       14.11 test_symbolic_vector_spaces
@@ -972,6 +973,7 @@
  *       25.59i test_orthogonal_block_certificates
  *       25.510-25.514 test_matrix_calculus_certificates, _forgeries, _models, _envelope,
  *                _readings
+ *       25.760-25.762 test_matrix_norm_certificates, _forgeries, _models
  *       25.59j test_fixed_system_certificates
  *       25.59k test_symmetric_system_certificates
  *       25.530 test_matrix_system_request_certificates
@@ -30937,24 +30939,16 @@ static int test_symbolic_matrix_rules(void) {
     return failures?1:0;
 }
 
-/* 14.8wn. Teoremi su matrici di ordine qualsiasi (capitoli 303-305). Di ogni
- * blocco si sa la risposta giusta: P dimostrato, F falso, N non deciso. Un
- * verdetto deve avere il certificato, accettato dal verificatore per quella
- * sorgente e per quel risultato e rifiutato per il risultato opposto; una
- * smentita scrive il controesempio, o dice che è dimostrata la negazione.
- * Chi non è deciso non ha certificato, e senza lavoro non si decide nulla. */
-static int test_matrix_order_calculus(void) {
-    static const struct {
-        const char *block, *answers;  /* Un blocco di all.tex e le sue risposte, nell'ordine. */
-    } groups[]={
-        {"mdimn_identities","PFPPFFPPPFFPPPPPFFPPPPPFPPFPFPPPFP"},
-        {"mdimn_invariants","PFFPPPPFPFPPPFPPPFPFPPPFPPPPPFPPFPP"},
-        {"mdimn_ranks","PPFFPPPPPFPFPPFPPFPPPPPPPF"},
-        {"mdimn_vectors","PPPPPPFPPFPPFPFPPPFPPPFF"},
-        {"mdimn_limits","NNNNNNNNNNNNNNNNN"}
-    };
-    engine_init();
-    for (size_t g=0;g<sizeof groups/sizeof *groups;g++) {
+/* Un blocco di all.tex su matrici di ordine qualsiasi e le sue risposte,
+ * nell'ordine: P dimostrato, F falso, N non deciso. */
+typedef struct { const char *block, *answers; } MatrixOrderGroup;
+
+/* Controlla i blocchi. Un verdetto deve avere il certificato, accettato dal
+ * verificatore per quella sorgente e per quel risultato e rifiutato per il
+ * risultato opposto; una smentita scrive il controesempio, o dice che è
+ * dimostrata la negazione. Chi non è deciso non ha certificato. */
+static void check_matrix_order_groups(const MatrixOrderGroup *groups,size_t total) {
+    for (size_t g=0;g<total;g++) {
         char *data=read_domain_file(groups[g].block);
         const char *at=data,*item,*end;
         size_t i=0,count=strlen(groups[g].answers);
@@ -30985,12 +30979,36 @@ static int test_matrix_order_calculus(void) {
         check(i==count,"all statements on matrices of arbitrary order read");
     }
     check(unjustified_steps==0,"no certificate on matrices of arbitrary order was rejected");
+}
+
+/* 14.8wn. Teoremi su matrici di ordine qualsiasi (capitoli 303-305). Senza
+ * lavoro non si decide nulla. */
+static int test_matrix_order_calculus(void) {
+    static const MatrixOrderGroup groups[]={
+        {"mdimn_identities","PFPPFFPPPFFPPPPPFFPPPPPFPPFPFPPPFP"},
+        {"mdimn_invariants","PFFPPPPFPFPPPFPPPFPFPPPFPPPPPFPPFPP"},
+        {"mdimn_ranks","PPFFPPPPPFPFPPFPPFPPPPPPPF"},
+        {"mdimn_vectors","PPPPPPFPPFPPFPFPPPFPPPFF"},
+        {"mdimn_limits","NNNNNNNNNNNNNNNNN"}
+    };
+    engine_init();
+    check_matrix_order_groups(groups,sizeof groups/sizeof *groups);
     unsigned long long saved=verification_work_limit;
     verification_work_limit=0;
     static const char starved[]="\\forall n \\in \\mathbb{N}\\ \\forall A,B \\in \\mathbb{R}^{n\\times n}\\ (A+B = AB \\implies AB = BA)";
     Verdict v=prove_item(starved,starved+sizeof starved-1);
     verification_work_limit=saved;
     check(v.outcome!=PROVED && v.outcome!=REFUTED && !v.certificate,"without work a matrix statement stays undecided");
+    return failures?1:0;
+}
+
+/* 14.8nu. Le norme di matrici e vettori di dimensione qualsiasi (capitolo 450). */
+static int test_matrix_norms_nu(void) {
+    static const MatrixOrderGroup groups[]={
+        {"mdimn_norms_nu","PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPFFFFFFFFFFFFFFFFFFNNNNN"}
+    };
+    engine_init();
+    check_matrix_order_groups(groups,sizeof groups/sizeof *groups);
     return failures?1:0;
 }
 
@@ -273549,14 +273567,29 @@ static CkAnswer matrix_calculus_fixture(const char *source,const char *result,co
     return ck_check_request(&cursor,&why,budget,expected);
 }
 
-/* Ogni riga è una prova buona, che usa almeno un teorema o un passo che le
- * altre non usano, e un enunciato falso che le somiglia: la stessa prova non
- * deve dimostrarlo. */
+/* Una prova buona, che usa almeno un teorema o un passo che le altre della
+ * stessa tavola non usano, e un enunciato falso che le somiglia: la stessa
+ * prova non deve dimostrarlo. */
+typedef struct {
+    const char *source, *proof;  /* Un enunciato vero e la sua prova. */
+    const char *sibling;         /* Un enunciato falso quasi uguale. */
+} MatrixCalculusProof;
+static int check_matrix_calculus_proofs(const MatrixCalculusProof *rows,size_t count) {
+    int before=failures;
+    for (size_t i=0;i<count;i++) {
+        CkExpected expected={rows[i].source,"true"},other={rows[i].sibling,"true"},opposite={rows[i].source,"false"};
+        check(matrix_calculus_fixture(rows[i].source,"true",rows[i].proof,&expected,0)==CK_ACCEPTED,rows[i].source);
+        check(matrix_calculus_fixture(rows[i].source,"true",rows[i].proof,&other,0)==CK_REJECTED,"a matrix proof is bound to the requested source");
+        check(matrix_calculus_fixture(rows[i].source,"true",rows[i].proof,&opposite,0)==CK_REJECTED,"a matrix proof is bound to the requested result");
+        check(matrix_calculus_fixture(rows[i].source,"false",rows[i].proof,NULL,0)==CK_REJECTED,"a proof of truth does not refute the same statement");
+        check(matrix_calculus_fixture(rows[i].sibling,"true",rows[i].proof,NULL,0)==CK_REJECTED,rows[i].sibling);
+        check(matrix_calculus_fixture(rows[i].source,"true",rows[i].proof,NULL,1)==CK_UNSUPPORTED,"an exhausted budget leaves the matrix statement undecided");
+    }
+    return failures!=before;
+}
+
 static int test_matrix_calculus_certificates(void) {
-    static const struct {
-        const char *source, *proof;  /* Un enunciato vero e la sua prova. */
-        const char *sibling;         /* Un enunciato falso quasi uguale. */
-    } rows[]={
+    static const MatrixCalculusProof rows[]={
         {"\\forall n \\in \\mathbb{N}\\ \\exists A \\in \\mathbb{R}^{n\\times n}\\ (A^{2} = A)",
          "proof expand 1 take 2 (zero v1 v1) expand 3 absurd (+ #4)",
          "\\forall n \\in \\mathbb{N}\\ \\exists A \\in \\mathbb{R}^{n\\times n}\\ (A^{2} = -I_{n})"},
@@ -273636,17 +273669,7 @@ static int test_matrix_calculus_certificates(void) {
          "proof expand 1 expand 2 expand 3 expand 4 expand 5 cut (det v2) absurd (+ #7 (* -1 #8 (det v2) (tr v2))) absurd (+ #7 (* -1 (det v2) #6))",
          "\\forall n \\in \\mathbb{N}\\ \\forall A \\in \\mathbb{R}^{n\\times n}\\ (\\det(A)\\operatorname{tr}(A) = 0 \\implies \\det(A)^{2} = 0)"}
     };
-    int before=failures;
-    for (size_t i=0;i<sizeof rows/sizeof *rows;i++) {
-        CkExpected expected={rows[i].source,"true"},other={rows[i].sibling,"true"},opposite={rows[i].source,"false"};
-        check(matrix_calculus_fixture(rows[i].source,"true",rows[i].proof,&expected,0)==CK_ACCEPTED,rows[i].source);
-        check(matrix_calculus_fixture(rows[i].source,"true",rows[i].proof,&other,0)==CK_REJECTED,"a matrix proof is bound to the requested source");
-        check(matrix_calculus_fixture(rows[i].source,"true",rows[i].proof,&opposite,0)==CK_REJECTED,"a matrix proof is bound to the requested result");
-        check(matrix_calculus_fixture(rows[i].source,"false",rows[i].proof,NULL,0)==CK_REJECTED,"a proof of truth does not refute the same statement");
-        check(matrix_calculus_fixture(rows[i].sibling,"true",rows[i].proof,NULL,0)==CK_REJECTED,rows[i].sibling);
-        check(matrix_calculus_fixture(rows[i].source,"true",rows[i].proof,NULL,1)==CK_UNSUPPORTED,"an exhausted budget leaves the matrix statement undecided");
-    }
-    return failures!=before;
+    return check_matrix_calculus_proofs(rows,sizeof rows/sizeof *rows);
 }
 
 /* 25.511. Prove falsificate a mano, regola per regola: un'ipotesi che manca o
@@ -274009,6 +274032,188 @@ static int test_matrix_calculus_readings(void) {
     return failures!=before;
 }
 
+/* 25.760. Le norme di matrici di ordine qualsiasi (450): una prova buona per
+ * ogni regola, e un enunciato falso che le somiglia. */
+static int test_matrix_norm_certificates(void) {
+    static const MatrixCalculusProof rows[]={
+        {"\\forall n \\in \\mathbb{N}\\ \\forall A,B \\in \\mathbb{R}^{n\\times n}\\ (|\\|A\\|-\\|B\\|| \\le \\|A-B\\|)",
+         "proof expand 1 expand 2 expand 3 expand 4 derive (norm-bound (+ (norm v2) (* -1 (norm v3)))) derive (norm-square (+ (norm v2) (* -1 (norm v3)))) derive (norm-sum v2 (+ (* -1 v2) v3)) derive (norm-sum v3 (+ v2 (* -1 v3))) absurd (+ (* 1 (+ (* #5 #5) (* -1 #7))) (* 1 (* #5 #9)) (* 1 (* #6 #8)))",
+         "\\forall n \\in \\mathbb{N}\\ \\forall A,B \\in \\mathbb{R}^{n\\times n}\\ (|\\|A\\|-\\|B\\|| \\ge \\|A-B\\|)"},
+        {"\\forall m,n \\in \\mathbb{N}\\ \\forall Q \\in \\mathbb{R}^{m\\times m}\\ \\forall A \\in \\mathbb{R}^{m\\times n}\\ (Q^{T}Q = I_{m} \\implies \\|QA\\|_{F} = \\|A\\|_{F})",
+         "proof expand 1 expand 2 expand 3 expand 4 expand 5 expand 6 expand 7 derive (norm-gram v3 (* -1 (+ (* -1 #8)))) derive (norm-f-product v3 v4) derive (root (norm v3) (* 1) #10) derive (+ (norm-f-product (t v3) (* v3 v4)) (norm-f-equal (* (t v3) v3 v4) (* -1 (+ (* -1 #8 v4))))) derive (+ #11 (* (* -1 (norm-f v4)) #12)) derive (+ #13 (* (* -1 (norm-f (* v3 v4))) #12)) absurd (+ (* 1/2 #14) (* 1/2 #15))",
+         "\\forall m,n \\in \\mathbb{N}\\ \\forall Q \\in \\mathbb{R}^{m\\times m}\\ \\forall A \\in \\mathbb{R}^{m\\times n}\\ (Q^{T}Q = 2I_{m} \\implies \\|QA\\|_{F} = \\|A\\|_{F})"},
+        {"\\forall m,n \\in \\mathbb{N}\\ \\forall A \\in \\mathbb{R}^{m\\times n}\\ (\\|A\\|^{2} \\le \\|A\\|_{F}^{2} \\land \\|A\\|_{F}^{2} \\le n\\|A\\|^{2})",
+         "proof expand 1 expand 2 expand 3 split 4 expand 5 derive (norm-trace v3) absurd (+ (* 1/2 #6) (* 1/2 #7)) expand 6 derive (norm-trace-upper v3) absurd (+ (* 1/2 #7) (* 1/2 #8))",
+         "\\forall m,n \\in \\mathbb{N}\\ \\forall A \\in \\mathbb{R}^{m\\times n}\\ (\\|A\\|^{2} \\le \\|A\\|_{F}^{2} \\land \\|A\\|_{F}^{2} \\le \\|A\\|^{2})"},
+        {"\\forall n \\in \\mathbb{N}\\ \\forall A,E \\in \\mathbb{R}^{n\\times n}\\ \\forall y,b \\in \\mathbb{R}^{n}\\ ((A+E)y = b \\implies \\|b-Ay\\| \\le \\|E\\|\\|y\\|)",
+         "proof expand 1 expand 2 expand 3 expand 4 expand 5 expand 6 expand 7 expand 8 derive (+ (norm-product v3 v4) (norm-equal (* v3 v4) (* -1 (+ (* -1 #9))))) absurd (+ (* 1/2 #10) (* 1/2 #11))",
+         "\\forall n \\in \\mathbb{N}\\ \\forall A,E \\in \\mathbb{R}^{n\\times n}\\ \\forall y,b \\in \\mathbb{R}^{n}\\ ((A+E)y = b \\implies \\|b-Ay\\| \\le \\|E\\|)"},
+        {"\\forall m,n \\in \\mathbb{N}\\ \\forall A,B \\in \\mathbb{R}^{m\\times n}\\ (\\|A+B\\|_{F} \\le \\|A\\|_{F}+\\|B\\|_{F})",
+         "proof expand 1 expand 2 expand 3 expand 4 expand 5 derive (norm-f-sum v3 v4) absurd (+ (* 1/2 #7) (* 1/2 #6))",
+         "\\forall m,n \\in \\mathbb{N}\\ \\forall A,B \\in \\mathbb{R}^{m\\times n}\\ (\\|A+B\\|_{F} \\le \\|A\\|_{F})"},
+        {"\\forall n \\in \\mathbb{N}\\ \\forall A \\in \\mathbb{R}^{n\\times n}\\ (\\det(A) \\ne 0 \\implies \\|A^{-1}\\| \\ge \\frac{1}{\\|A\\|})",
+         "proof expand 1 expand 2 expand 3 expand 4 cut (norm v2) derive (norm-zero v2 #7) derive (* (* 1) (inv v2) (+ #8)) derive (tr #9) derive (* (pow v1 -1) (+ #10)) absurd (+ (* 1) (* -1 #11)) expand 5 derive (* (norm v2) (+ #8)) derive (norm-product v2 (inv v2)) absurd (+ (* 1/2 #9) (* 1/2 #10))",
+         "\\forall n \\in \\mathbb{N}\\ \\forall A \\in \\mathbb{R}^{n\\times n}\\ (\\det(A) \\ne 0 \\implies \\|A^{-1}\\| \\ge \\|A\\|)"},
+        {"\\forall n \\in \\mathbb{N}\\ \\forall P \\in \\mathbb{R}^{n\\times n}\\ (P^{2} = P \\land \\|P\\| \\le 1 \\implies P^{T} = P)",
+         "proof expand 1 expand 2 expand 3 expand 4 expand 5 expand 6 expand 7 derive (norm #8) derive (+ (norm-product v2 v2) (norm-equal (* v2 v2) (* -1 (+ (* -1 #9))))) derive (norm-sum v2 (* -1 (t v2))) derive (gram #8) derive (+ #14 (* 2 (tr (* #9)))) cut (norm v2) derive (+ #13 (* -2 #16)) absurd (+ (* 1/2 #11) (* 1/2 #17)) derive (* (pow (norm v2) -1) (+ #12)) derive (squeeze #10 #17) derive (norm-attained v2 v2 (* -1 (+ (* (* (norm v2) (tr (* v2 (t v2)))) #18) (* (tr (* v2 (t v2))) #18) (* (* 1) (tr (* #9 (* (t v2) (t v2))))) (* (* 1) (tr (* #9 (t v2))))))) derive (+ #19 (* -1 (t v2) #9) (* (* -1 (norm v2)) #18 v2) (* -1 #18 v2)) absurd (+ #15 (* -2 (tr (* #20))))",
+         "\\forall n \\in \\mathbb{N}\\ \\forall P \\in \\mathbb{R}^{n\\times n}\\ (P^{2} = P \\land \\|P\\| \\le 2 \\implies P^{T} = P)"},
+        {"\\forall m,n,k \\in \\mathbb{N}\\ \\forall A \\in \\mathbb{R}^{m\\times n}\\ \\forall B \\in \\mathbb{R}^{n\\times k}\\ (\\|AB\\|_{F} \\le \\|A\\|_{F}\\|B\\|_{F})",
+         "proof expand 1 expand 2 expand 3 expand 4 expand 5 expand 6 derive (norm-f-square (* v4 v5)) derive (norm-f-square v4) derive (norm-f-square v5) derive (+ (* #7 #7) (* 2 #7 (* (* (norm-f v4) (norm-f v5))))) derive (norm-trace v4) derive (norm-trace v5) derive (norm-form (t v5) (t v4)) derive (+ #11 (* (pow (norm-f v5) 2) #9) (* (tr (* v4 (t v4))) #10) (* -1 #8)) absurd (+ (* 1 #15) (* 1 #14) (* 1 (* #12 #13)) (* 1 (* #13 (pow (norm v4) 2))))",
+         "\\forall m,n,k \\in \\mathbb{N}\\ \\forall A \\in \\mathbb{R}^{m\\times n}\\ \\forall B \\in \\mathbb{R}^{n\\times k}\\ (\\|AB\\|_{F} \\le \\|A\\|\\|B\\|)"},
+        {"\\forall m,n \\in \\mathbb{N}\\ \\forall A \\in \\mathbb{R}^{m\\times n}\\ \\forall B \\in \\mathbb{R}^{n\\times n}\\ \\forall C \\in \\mathbb{R}^{m\\times n}\\ (\\det(B) \\ne 0 \\land A^{T}A = B^{T}B + C^{T}C \\implies \\|(A^{T}A)^{-1}A^{T}\\| \\le \\|B^{-1}\\|)",
+         "proof expand 1 expand 2 expand 3 expand 4 expand 5 expand 6 expand 7 expand 9 expand 10 cut (det (* (t v3) v3)) kernel (* -1 (+ (* -1 #13))) (* (t v3) v3) derive (norm #14) derive (norm-square v6) derive (+ (* -1 (pow (norm v6) 2)) #17) derive (gram-zero (* v3 v6) (* -1 (+ (* -1 (tr (* #15 (t v6))))))) derive (gram (* v5 v6)) derive (+ #20 (* (* 1) (tr (* #12 (* v6 (t v6))))) (* -1 (tr (* #19 (* (t v6) (t v3)))))) derive (gram (* v4 v6)) derive (squeeze #21 #22) derive (gram-zero (* v4 v6) #23) derive (* (* 1) (inv v4) (+ #24)) absurd (+ #14 (* -1 #25)) expand 8 derive (inverse (* (t v3) v3)) derive (inverse-left (* (t v3) v3)) derive (+ (* (* 1) #16 (t (inv (* (t v3) v3)))) (* -1 (inv (* (t v3) v3)) (t #16))) derive (norm-gram (* v3 (t (inv (* (t v3) v3)))) (* -1 (+ (* (* 1) (* (inv (* (t v3) v3)) (t v3) v3) #17) (* -1 (inv (* (t v3) v3)) #15)))) derive (+ (* #14 #14) (* 2 #14 (* (norm (inv v4))))) derive (+ #19 (* -1 #18)) derive (+ (* #20 #20) (* 2 #20 (* (pow (norm (inv v4)) 2)))) singular (* v3 (t (inv (* (t v3) v3)))) derive (+ #24 (* (* 1) (* (inv (* (t v3) v3)) (t v3) v3) #17 v7) (* -1 (inv (* (t v3) v3)) #15 v7) (* (* 1) #18 v7)) derive (+ (* (* 1) #15 v7) (* -1 (* (t v3) v3) #25)) derive (+ (* 1) #22) derive (+ (* 1) #23) derive (gram (* v5 v7)) derive (+ #29 (* (* 1) (tr (* #12 (* v7 (t v7)))))) derive (norm-form (inv v4) (* v4 v7)) derive (+ #31 (* (* 1) #23)) absurd (+ (* 1 #20) (* 1 (* #32 (norm (inv (* (t v3) v3))))) (* 1 (+ (* #30 (* (pow (norm (inv v4)) 2) (norm (inv (* (t v3) v3))))) (* (* -1 (pow (norm (inv v4)) 2)) (tr (* #26 (t v7)))) (* (* -1 (pow (norm (inv v4)) 2)) #23))))",
+         "\\forall m,n \\in \\mathbb{N}\\ \\forall A \\in \\mathbb{R}^{m\\times n}\\ \\forall B \\in \\mathbb{R}^{n\\times n}\\ \\forall C \\in \\mathbb{R}^{m\\times n}\\ (\\det(B) \\ne 0 \\land A^{T}A = B^{T}B - C^{T}C \\implies \\|(A^{T}A)^{-1}A^{T}\\| \\le \\|B^{-1}\\|)"},
+        {"\\forall m,n \\in \\mathbb{N}\\ \\forall A \\in \\mathbb{R}^{m\\times n}\\ (\\|A\\|_{F} = 0 \\implies A = 0)",
+         "proof expand 1 expand 2 expand 3 expand 4 expand 5 expand 6 derive (norm-f-zero v3 #7) absurd (+ #8 (* -1 #9))",
+         "\\forall m,n \\in \\mathbb{N}\\ \\forall A \\in \\mathbb{R}^{m\\times n}\\ (\\|A\\|_{F} = 1 \\implies A = 0)"},
+        {"\\forall n \\in \\mathbb{N}\\ \\forall A \\in \\mathbb{R}^{n\\times n}\\ (\\|A\\| \\le \\frac{1}{2} \\implies \\|A\\|^{3} \\le \\frac{1}{8})",
+         "proof expand 1 expand 2 expand 3 expand 4 expand 5 derive (pow-le #6 (norm v2) 3) absurd (+ #7 #8)",
+         "\\forall n \\in \\mathbb{N}\\ \\forall A \\in \\mathbb{R}^{n\\times n}\\ (\\|A\\| \\le \\frac{1}{2} \\implies \\|A\\|^{3} \\le \\frac{1}{9})"},
+        {"\\forall n \\in \\mathbb{N}\\ \\forall A \\in \\mathbb{R}^{n\\times n}\\ (\\exists x \\in \\mathbb{R}^{n}\\ (\\|x\\| = 1 \\land \\|Ax\\| = \\|A\\|))",
+         "proof expand 1 expand 2 singular v2 take 3 v3 split 7 expand 8 absurd (+ #9 (* -1 #4)) expand 9 derive (root (norm (* v2 v3)) (norm v2) (+ (norm-square (* v2 v3)) (tr (* #6 (t v3))) (* (pow (norm v2) 2) #5))) absurd (+ #10 (* -1 #11))",
+         "\\forall n \\in \\mathbb{N}\\ \\forall A \\in \\mathbb{R}^{n\\times n}\\ (\\exists x \\in \\mathbb{R}^{n}\\ (\\|x\\| = 1 \\land \\|Ax\\| = 2\\|A\\|))"}
+    };
+    return check_matrix_calculus_proofs(rows,sizeof rows/sizeof *rows);
+}
+
+/* 25.761. Le stesse regole falsificate a mano: ogni riga è un enunciato falso,
+ * e la prova si chiuderebbe se una regola non guardasse la premessa, il verso,
+ * gli ordini, il segno o l'insieme degli elementi. */
+static int test_matrix_norm_forgeries(void) {
+    static const struct { const char *what, *source, *proof; } rows[]={
+        {"norm: positive without a nonzero matrix",
+         "\\forall n \\in \\mathbb{N}\\ \\forall A \\in \\mathbb{R}^{n\\times n}\\ (\\|A\\| > 0)",
+         "proof expand 1 expand 2 expand 3 absurd (+ #4 (norm v2))"},
+        {"norm: zero norm of another matrix",
+         "\\forall n \\in \\mathbb{N}\\ \\forall A,B \\in \\mathbb{R}^{n\\times n}\\ (\\|A\\| = 0 \\implies B = 0)",
+         "proof expand 1 expand 2 expand 3 expand 4 expand 5 expand 6 absurd (+ #8 (* -1 (norm-zero v3 #7)))"},
+        {"norm: premise that a norm is not zero",
+         "\\forall n \\in \\mathbb{N}\\ \\forall A \\in \\mathbb{R}^{n\\times n}\\ (\\|A\\| \\ne 0 \\implies A = 0)",
+         "proof expand 1 expand 2 expand 3 expand 4 expand 5 absurd (+ #7 (* -1 (norm-zero v2 #6)))"},
+        {"norm: spectral norm for a premise about the Frobenius norm",
+         "\\forall n \\in \\mathbb{N}\\ \\forall A,B \\in \\mathbb{R}^{n\\times n}\\ (\\|A\\|_{F} = \\|B\\|_{F} \\implies A = B)",
+         "proof expand 1 expand 2 expand 3 expand 4 expand 5 expand 6 absurd (+ #8 (* -1 (norm-f-zero (+ v2 (* -1 v3)) #7)))"},
+        {"norm: equal norms from a premise that is not zero",
+         "\\forall n \\in \\mathbb{N}\\ \\forall A,B \\in \\mathbb{R}^{n\\times n}\\ (A \\ne B \\implies \\|A\\| = \\|B\\|)",
+         "proof expand 1 expand 2 expand 3 expand 4 expand 5 expand 6 absurd (+ #8 (* -1 (norm-equal v2 #7)))"},
+        {"norm: A^2 taken for the Gram matrix",
+         "\\forall n \\in \\mathbb{N}\\ \\forall A \\in \\mathbb{R}^{n\\times n}\\ (A^{2} = 0 \\implies A = 0)",
+         "proof expand 1 expand 2 expand 3 expand 4 expand 5 absurd (+ #7 (* -1 (norm-zero v2 (norm-gram v2 #6))))"},
+        {"norm: spectral norm as a sum of squares",
+         "\\forall n \\in \\mathbb{N}\\ \\forall A \\in \\mathbb{R}^{n\\times n}\\ (\\|A\\|^{2} = \\operatorname{tr}(A^{T}A))",
+         "proof expand 1 expand 2 expand 3 absurd (+ #4 (* -1 (norm-square v2)))"},
+        {"norm: maximum attained at a vector where it is not",
+         "\\forall n \\in \\mathbb{N}\\ \\forall A \\in \\mathbb{R}^{n\\times n}\\ \\forall x \\in \\mathbb{R}^{n}\\ (\\|Ax\\| = \\|x\\| \\implies A^{T}Ax = x)",
+         "proof expand 1 expand 2 expand 3 expand 4 expand 5 expand 6 absurd (+ #8 (* -1 (norm-attained v2 v3 #7)))"},
+        {"norm: product with wrong orders",
+         "\\forall m,n \\in \\mathbb{N}\\ \\forall A \\in \\mathbb{R}^{m\\times n}\\ (\\|A\\| \\le 1)",
+         "proof expand 1 expand 2 expand 3 expand 4 absurd (+ #5 (norm-product v3 v3))"},
+        {"norm: sum with wrong orders",
+         "\\forall m,n \\in \\mathbb{N}\\ \\forall A \\in \\mathbb{R}^{m\\times n}\\ (\\|A\\| \\le 1)",
+         "proof expand 1 expand 2 expand 3 expand 4 absurd (+ #5 (norm-sum v3 (t v3)))"},
+        {"norm: product inequality reversed",
+         "\\forall n \\in \\mathbb{N}\\ \\forall A,B \\in \\mathbb{R}^{n\\times n}\\ (\\|A\\|\\|B\\| \\le \\|AB\\|)",
+         "proof expand 1 expand 2 expand 3 expand 4 absurd (+ #5 (* -1 (norm-product v2 v3)))"},
+        {"norm: triangle inequality reversed",
+         "\\forall n \\in \\mathbb{N}\\ \\forall A,B \\in \\mathbb{R}^{n\\times n}\\ (\\|A\\|+\\|B\\| \\le \\|A+B\\|)",
+         "proof expand 1 expand 2 expand 3 expand 4 absurd (+ #5 (* -1 (norm-sum v2 v3)))"},
+        {"norm: Frobenius norm of a product with two spectral norms",
+         "\\forall n \\in \\mathbb{N}\\ \\forall A,B \\in \\mathbb{R}^{n\\times n}\\ (\\|AB\\|_{F} \\le \\|A\\|\\|B\\|)",
+         "proof expand 1 expand 2 expand 3 expand 4 absurd (+ #5 (norm-f-product v2 v3))"},
+        {"norm: trace bound reversed",
+         "\\forall n \\in \\mathbb{N}\\ \\forall A \\in \\mathbb{R}^{n\\times n}\\ (\\operatorname{tr}(A^{T}A) \\le \\|A\\|^{2})",
+         "proof expand 1 expand 2 expand 3 absurd (+ #4 (* -1 (norm-trace v2)))"},
+        {"norm: trace bound without the number of columns",
+         "\\forall n \\in \\mathbb{N}\\ \\forall A \\in \\mathbb{R}^{n\\times n}\\ (\\operatorname{tr}(A^{T}A) \\le \\|A\\|^{2})",
+         "proof expand 1 expand 2 expand 3 absurd (+ #4 (norm-trace-upper v2))"},
+        {"norm: quadratic form bound reversed",
+         "\\forall n \\in \\mathbb{N}\\ \\forall A \\in \\mathbb{R}^{n\\times n}\\ \\forall x \\in \\mathbb{R}^{n}\\ (\\|A\\|^{2}x^{T}x \\le x^{T}A^{T}Ax)",
+         "proof expand 1 expand 2 expand 3 expand 4 absurd (+ #5 (* -1 (norm-form v2 v3)))"},
+        {"norm: absolute value bound reversed",
+         "\\forall n \\in \\mathbb{N}\\ \\forall A \\in \\mathbb{R}^{n\\times n}\\ (|\\operatorname{tr}(A)| \\le \\operatorname{tr}(A))",
+         "proof expand 1 expand 2 expand 3 absurd (+ #4 (* -1 (norm-bound (tr v2))))"},
+        {"norm: absolute value of a matrix",
+         "\\forall n \\in \\mathbb{N}\\ \\forall A \\in \\mathbb{R}^{n\\times n}\\ (\\|A\\| \\ge 1)",
+         "proof expand 1 expand 2 expand 3 absurd (+ #4 (norm-bound v2))"},
+        {"norm: one bound used from both sides",
+         "\\forall n \\in \\mathbb{N}\\ \\forall A \\in \\mathbb{R}^{n\\times n}\\ (\\|A\\| \\ge 0 \\implies \\|A\\| = 0)",
+         "proof expand 1 expand 2 expand 3 expand 4 expand 5 absurd (+ #7 (* -1 (squeeze #6 #6)))"},
+        {"norm: bounds on two different values",
+         "\\forall n \\in \\mathbb{N}\\ \\forall A,B \\in \\mathbb{R}^{n\\times n}\\ (\\|A\\| \\le \\|B\\| \\implies \\|A\\| = \\|B\\|)",
+         "proof expand 1 expand 2 expand 3 expand 4 expand 5 expand 6 absurd (+ #8 (* -1 (squeeze #7 (norm v2))))"},
+        {"norm: power of a number without a sign",
+         "\\forall n \\in \\mathbb{N}\\ \\forall A \\in \\mathbb{R}^{n\\times n}\\ (\\operatorname{tr}(A) \\le 1 \\implies \\operatorname{tr}(A)^{2} \\le 1)",
+         "proof expand 1 expand 2 expand 3 expand 4 expand 5 absurd (+ #7 (pow-le #6 (tr v2) 2))"},
+        {"norm: power zero or negative of a bound",
+         "\\forall n \\in \\mathbb{N}\\ \\forall A \\in \\mathbb{R}^{n\\times n}\\ (\\|A\\| \\le 1 \\implies \\|A\\|^{2} \\ge 1)",
+         "proof expand 1 expand 2 expand 3 expand 4 expand 5 absurd (+ #7 (pow-le #6 (norm v2) -2))"},
+        {"norm: root of a number without a sign",
+         "\\forall n \\in \\mathbb{N}\\ \\forall A \\in \\mathbb{R}^{n\\times n}\\ (\\operatorname{tr}(A)^{2} = 1 \\implies \\operatorname{tr}(A) = 1)",
+         "proof expand 1 expand 2 expand 3 expand 4 expand 5 absurd (+ #7 (* -1 (root (tr v2) 1 #6)))"},
+        {"norm: root of another number",
+         "\\forall n \\in \\mathbb{N}\\ \\forall A \\in \\mathbb{R}^{n\\times n}\\ (\\|A\\|^{2} = 2 \\implies \\|A\\| = 2)",
+         "proof expand 1 expand 2 expand 3 expand 4 expand 5 absurd (+ #7 (* -1 (root (norm v2) 2 #6)))"},
+        {"norm: root of a premise that says different",
+         "\\forall n \\in \\mathbb{N}\\ \\forall A \\in \\mathbb{R}^{n\\times n}\\ (\\|A\\|^{2} \\ne 4 \\implies \\|A\\| = 2)",
+         "proof expand 1 expand 2 expand 3 expand 4 expand 5 absurd (+ #7 (* -1 (root (norm v2) 2 #6)))"},
+        {"norm: singular vector exchanged with a given vector",
+         "\\forall n \\in \\mathbb{N}\\ \\forall A \\in \\mathbb{R}^{n\\times n}\\ \\forall x \\in \\mathbb{R}^{n}\\ (\\|x\\| = 1 \\implies \\|Ax\\| = \\|A\\|)",
+         "proof expand 1 expand 2 expand 3 expand 4 expand 5 expand 6 singular v2 derive (root (norm (* v2 v4)) (norm v2) (+ (norm-square (* v2 v4)) (tr (* #11 (t v4))) (* (pow (norm v2) 2) #10))) absurd (+ #8 (* -1 #12))"},
+        {"norm: singular vector as an eigenvector of A",
+         "\\forall n \\in \\mathbb{N}\\ \\forall A \\in \\mathbb{R}^{n\\times n}\\ (\\exists x \\in \\mathbb{R}^{n}\\ (x \\ne 0 \\land Ax = \\|A\\|x))",
+         "proof expand 1 expand 2 singular v2 take 3 v3 split 7 expand 8 absurd (+ 1 #5 (* -1 (t v3) #9)) expand 9 absurd (+ #10 (* -1 #6))"},
+        {"norm: singular vector of a column",
+         "\\forall n \\in \\mathbb{N}\\ \\forall x \\in \\mathbb{R}^{n}\\ (\\|x\\| = 1)",
+         "proof expand 1 expand 2 expand 3 singular v2 absurd (+ #4 (* -1 #5))"},
+        {"norm: singular vector with rational entries",
+         "\\forall n \\in \\mathbb{N}\\ \\forall A \\in \\mathbb{Q}^{n\\times n}\\ (\\exists x \\in \\mathbb{Q}^{n}\\ (x \\ne 0 \\land A^{T}Ax = \\|A\\|^{2}x))",
+         "proof expand 1 expand 2 singular v2 take 3 v3 split 7 expand 8 absurd (+ 1 #5 (* -1 (t v3) #9)) expand 9 absurd (+ #10 (* -1 #6))"}
+    };
+    int before=failures;
+    for (size_t i=0;i<sizeof rows/sizeof *rows;i++) check(matrix_calculus_fixture(rows[i].source,"true",rows[i].proof,NULL,0)==CK_REJECTED,rows[i].what);
+    return failures!=before;
+}
+
+/* 25.762. Le norme nei modelli: si calcolano se sono razionali, altrimenti il
+ * verificatore dice che non lo sa. */
+static int test_matrix_norm_models(void) {
+    static const struct { const char *source, *result, *model; } right[]={
+        {"\\forall n \\in \\mathbb{N}\\ \\forall A,B \\in \\mathbb{R}^{n\\times n}\\ (\\|A+B\\| = \\|A\\|+\\|B\\|)", "false", "model 1 1 -1"},
+        {"\\forall n \\in \\mathbb{N}\\ \\forall A \\in \\mathbb{R}^{n\\times n}\\ (\\|A^{2}\\| = \\|A\\|^{2})", "false", "model 2 0 1 0 0"},
+        {"\\forall n \\in \\mathbb{N}\\ \\forall A \\in \\mathbb{R}^{n\\times n}\\ (\\|A\\|_{F} \\le \\|A\\|)", "false", "model 2 3/5 0 0 4/5"},
+        {"\\forall n \\in \\mathbb{N}\\ \\forall A \\in \\mathbb{R}^{n\\times n}\\ (\\kappa(A) = 1)", "false", "model 2 2 0 0 1"},
+        {"\\forall n \\in \\mathbb{N}\\ \\forall A \\in \\mathbb{R}^{n\\times n}\\ (\\|A\\| = 1 \\implies A^{T}A = I_{n})", "false", "model 2 1 0 0 0"},
+        {"\\exists A \\in \\mathbb{R}^{2\\times 2}\\ (\\|A\\| = 1 \\land \\|A\\|_{F} = 1)", "true", "model 3/5 4/5 0 0"}
+    };
+    static const struct { const char *what, *result, *source, *model; CkAnswer answer; } wrong[]={
+        {"model: the inequality between norms holds at that case", "false",
+         "\\forall n \\in \\mathbb{N}\\ \\forall A \\in \\mathbb{R}^{n\\times n}\\ (\\|A\\| \\le \\operatorname{tr}(A))",
+         "model 2 1 0 0 1", CK_REJECTED},
+        {"model: the norm of a rotation is one", "false",
+         "\\forall n \\in \\mathbb{N}\\ \\forall A \\in \\mathbb{R}^{n\\times n}\\ (A^{T}A = I_{n} \\implies \\|A\\| = 1)",
+         "model 2 3/5 -4/5 4/5 3/5", CK_REJECTED},
+        {"model: one case does not prove a bound on every norm", "true",
+         "\\forall n \\in \\mathbb{N}\\ \\forall A \\in \\mathbb{R}^{n\\times n}\\ (\\|A\\| \\le 1)",
+         "model 1 1", CK_REJECTED},
+        {"model: a norm that is the root of two", "false",
+         "\\forall n \\in \\mathbb{N}\\ \\forall A \\in \\mathbb{R}^{n\\times n}\\ (\\|A\\|_{F} = 1)",
+         "model 2 1 0 0 1", CK_UNSUPPORTED},
+        {"model: a spectral norm that is not rational", "false",
+         "\\forall n \\in \\mathbb{N}\\ \\forall A \\in \\mathbb{R}^{n\\times n}\\ (\\|A\\| \\le 1)",
+         "model 2 1 1 0 1", CK_UNSUPPORTED},
+        {"model: a norm with a large denominator", "false",
+         "\\forall n \\in \\mathbb{N}\\ \\forall A \\in \\mathbb{R}^{n\\times n}\\ (\\|A\\| \\ge 1)",
+         "model 1 1/100000007", CK_UNSUPPORTED},
+        {"norms of complex matrices are not read", "true",
+         "\\forall n \\in \\mathbb{N}\\ \\forall A \\in \\mathbb{C}^{n\\times n}\\ (\\|A\\| = 0 \\implies A = 0)",
+         "proof expand 1 expand 2 expand 3 expand 4 expand 5 absurd (+ #7 (* -1 (norm-zero v2 #6)))", CK_UNSUPPORTED}
+    };
+    int before=failures;
+    for (size_t i=0;i<sizeof right/sizeof *right;i++) check(matrix_calculus_fixture(right[i].source,right[i].result,right[i].model,NULL,0)==CK_ACCEPTED,right[i].source);
+    for (size_t i=0;i<sizeof wrong/sizeof *wrong;i++) check(matrix_calculus_fixture(wrong[i].source,wrong[i].result,wrong[i].model,NULL,0)==wrong[i].answer,wrong[i].what);
+    return failures!=before;
+}
+
 /* 25.392. Costruisce i certificati direttamente dai dati della prova.
  * I prodotti non affini e le divisioni con poli restano vietati anche
  * quando i valori nei due punti di controllo coincidono. */
@@ -274107,6 +274312,9 @@ static const Test tests[] = {
     {"checker/test_matrix_calculus_models", CHECKER_ONLY, IN_CHECKER(test_matrix_calculus_models)},
     {"checker/test_matrix_calculus_envelope", CHECKER_ONLY, IN_CHECKER(test_matrix_calculus_envelope)},
     {"checker/test_matrix_calculus_readings", CHECKER_ONLY, IN_CHECKER(test_matrix_calculus_readings)},
+    {"checker/test_matrix_norm_certificates", CHECKER_ONLY, IN_CHECKER(test_matrix_norm_certificates)},
+    {"checker/test_matrix_norm_forgeries", CHECKER_ONLY, IN_CHECKER(test_matrix_norm_forgeries)},
+    {"checker/test_matrix_norm_models", CHECKER_ONLY, IN_CHECKER(test_matrix_norm_models)},
     {"checker/test_orthogonal_block_certificates", CHECKER_ONLY, IN_CHECKER(test_orthogonal_block_certificates)},
     {"checker/test_fixed_system_certificates", CHECKER_ONLY, IN_CHECKER(test_fixed_system_certificates)},
     {"checker/test_symmetric_system_certificates", CHECKER_ONLY, IN_CHECKER(test_symmetric_system_certificates)},
@@ -275139,6 +275347,7 @@ static const Test tests[] = {
     {"limits/test_constant_limits", WITH_ENGINE, IN_ENGINE(test_constant_limits)},
     {"linear_algebra/test_linear_algebra", WITH_ENGINE, IN_ENGINE(test_linear_algebra)},
     {"linear_algebra/test_matrix_order_calculus", WITH_ENGINE, IN_ENGINE(test_matrix_order_calculus)},
+    {"linear_algebra/test_matrix_norms_nu", WITH_ENGINE, IN_ENGINE(test_matrix_norms_nu)},
     {"linear_algebra/test_linear_algebra_domains", WITH_ENGINE, IN_ENGINE(test_linear_algebra_domains)},
     {"linear_algebra/test_typed_rank", WITH_ENGINE, IN_ENGINE(test_typed_rank)},
     {"linear_algebra/test_typed_rank_figures", WITH_ENGINE, IN_ENGINE(test_typed_rank_figures)},
