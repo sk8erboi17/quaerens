@@ -375,6 +375,7 @@
  *       13.8i-1 test_integer_product_guards
  *       13.8a test_real_analysis_composition
  *       13.9 test_sequence_algebra
+ *       13.9a test_real_definitions_a1
  *       13.10 test_extended_sequence_limits
  *       13.10a test_sequence_index_maps and test_sequence_cover
  *       13.10b test_sequence_bounds
@@ -1093,6 +1094,7 @@
  *       25.446 test_ivx_bare_argument_certificates
  *       25.447 test_ivx_letter_certificates
  *       25.448 test_ivx_logarithm_certificates
+ *       25.940 test_epsilon_certificates
  *   31. Equazioni differenziali
  *       31.1 test_ode_book_first_order
  *       31.2 test_ode_book_constant_coefficients
@@ -13994,7 +13996,8 @@ static int test_greek_readers(void) {
 /* 7.28. La forma precede la prova: lo stesso errore deve fermare il
  * percorso pubblico, quello numerico interno, il grafo e --at. I casi
  * validi coprono grammatiche diverse, inclusi domini impliciti e programmi;
- * i loro esiti/certificati sono quelli caratterizzati prima della patch. */
+ * i loro esiti/certificati sono quelli caratterizzati prima della patch,
+ * tranne well_formed_open_2-5, decisi poi dalle definizioni (650-655). */
 static int test_normal_form_shape(void) {
     static const struct { const char *name; int malformed; Outcome outcome; int certificate; } cases[] = {
         {"probe4_limit_extra_close", 1, UNSUPPORTED, 0},
@@ -14034,10 +14037,10 @@ static int test_normal_form_shape(void) {
         {"preserve_abstract_23", 0, PROVED, 1},
         {"preserve_abstract_24", 0, PROVED, 1},
         {"well_formed_open_1", 0, UNSUPPORTED, 0},
-        {"well_formed_open_2", 0, UNSUPPORTED, 0},
-        {"well_formed_open_3", 0, NOT_PROVED, 0},
-        {"well_formed_open_4", 0, UNSUPPORTED, 0},
-        {"well_formed_open_5", 0, UNSUPPORTED, 0},
+        {"well_formed_open_2", 0, REFUTED, 1},
+        {"well_formed_open_3", 0, REFUTED, 1},
+        {"well_formed_open_4", 0, REFUTED, 1},
+        {"well_formed_open_5", 0, PROVED, 1},
         {"matrix_identity_without_indeterminate", 0, PROVED, 1},
         {"preserve_unique_exists_correspondence", 0, PROVED, 0},
         {"preserve_free_letter_identity", 0, PROVED, 0},
@@ -14438,9 +14441,9 @@ static int test_normal_form_radius(void) {
         {"radius_negative_limit", 1, PROVED, 1, 1, 2, 0},
         {"radius_punctured_limit", 1, PROVED, 1, 1, 2, 1},
         {"radius_positive_domain", 1, PROVED, 1, 1, 2, 0},
-        {"radius_negative_absolute_guard", 0, UNSUPPORTED, 1, 0, 0, 0},
+        {"radius_negative_absolute_guard", 0, REFUTED, 1, 1, 0, 0},
         {"radius_outer_exists", -1, UNSUPPORTED, 1, 0, 0, 0},
-        {"radius_depends_on_local", -1, UNSUPPORTED, 1, 0, 0, 0},
+        {"radius_depends_on_local", -1, REFUTED, 1, 1, 0, 0},
         {"radius_parameter_in_center", 1, PROVED, 1, 1, 2, 0},
         {"radius_parameter_in_comparison", 1, PROVED, 1, 1, 2, 0},
         {"radius_relative_open", 1, PROVED, 1, 1, 2, 0},
@@ -14523,7 +14526,9 @@ static int test_normal_form_radius(void) {
 
 /* 7.32. I rifiuti descrivono il lettore effettivo e conservano i dati del
  * tentativo. Il testo scritto, la vista comune e l'input del metodo non
- * sono intercambiabili, soprattutto dopo la rinomina delle lettere. */
+ * sono intercambiabili, soprattutto dopo la rinomina delle lettere: con
+ * identity 2 l'enunciato è deciso col nome nuovo di e, lungo uguale, ed è
+ * quello il testo della forma identità, che il grafo allora non riporta. */
 static int test_normal_form_diagnostics(void) {
     static const struct {
         const char *name,*formula;
@@ -14531,20 +14536,20 @@ static int test_normal_form_diagnostics(void) {
         const char *method,*phase,*part;
         int clause,identity,integers,reals,rationals;
     } cases[]={
-        {"probe3_zero_radius_guard", "\\forall f \\colon \\mathbb{R} \\to \\mathbb{R}\\ \\forall c,L,\\rho \\in \\mathbb{R}\\ (((\\lim_{x \\to c} f(x)=L) \\land (\\rho=0) \\land (\\forall x \\in \\mathbb{R}\\ (|x-c|<\\rho \\implies f(x)\\ge0))) \\implies L\\ge0)", UNSUPPORTED, "function-germ methods (chapter 57)", "epsilon-delta quantifiers and bound", "hypothesis", 3, 1, 0, 0, 0},
+        {"probe3_zero_radius_guard", "\\forall f \\colon \\mathbb{R} \\to \\mathbb{R}\\ \\forall c,L,\\rho \\in \\mathbb{R}\\ (((\\lim_{x \\to c} f(x)=L) \\land (\\rho=0) \\land (\\forall x \\in \\mathbb{R}\\ (|x-c|<\\rho \\implies f(x)\\ge0))) \\implies L\\ge0)", REFUTED, NULL, NULL, NULL, 0, 1, 0, 0, 0},
         {"probe3_nonnegative_radius_guard", "\\forall f \\colon \\mathbb{R} \\to \\mathbb{R}\\ \\forall c,L,\\rho \\in \\mathbb{R}\\ (((\\lim_{x \\to c} f(x)=L) \\land (\\rho\\ge0) \\land (\\forall x \\in \\mathbb{R}\\ (|x-c|<\\rho \\implies f(x)\\ge0))) \\implies L\\ge0)", UNSUPPORTED, "function-germ methods (chapter 57)", "epsilon-delta quantifiers and bound", "hypothesis", 3, 1, 0, 0, 0},
         {"probe4_limit_extra_close", "\\forall f \\colon \\mathbb{R} \\to \\mathbb{R}\\ \\forall c,L \\in \\mathbb{R}\\ ((\\lim_{x \\to c} f(x)=L) ) \\implies (\\lim_{x \\to c} f(x)=L))", UNSUPPORTED, NULL, NULL, NULL, 0, 0, 0, 0, 0},
         {"probe4_limit_missing_close", "\\forall f \\colon \\mathbb{R} \\to \\mathbb{R}\\ \\forall c,L \\in \\mathbb{R}\\ ((\\lim_{x \\to c} f(x)=L) \\implies (\\lim_{x \\to c} f(x)=L)", UNSUPPORTED, NULL, NULL, NULL, 0, 0, 0, 0, 0},
         {"preserve_integer_maximum_false", "\\exists n \\in \\mathbb{Z}\\ \\forall m \\in \\mathbb{Z}\\ (m\\le n)", NOT_PROVED, "quantified-number methods (chapter 18)", "typed formula", "body", 0, 1, 2, 0, 0},
         {"canonical_integer_maximum", "\\lnot \\forall n\\in\\mathbb{Z}\\ \\exists m\\in\\mathbb{Z}\\ (n<m)", NOT_PROVED, "quantified-number methods (chapter 18)", "typed formula", "body", 0, 0, 2, 0, 0},
         {"arbitrary_sequence_limits_beyond_1", "\\forall a\\in\\mathbb{R}^{\\mathbb{N}}\\ \\forall L,M\\in\\mathbb{R}\\ ((\\forall e\\in\\mathbb{R}^{+}\\ \\exists N\\in\\mathbb{N}\\ \\forall n\\in\\mathbb{N}\\ (n<N\\implies |a_n-L|<e))\\land\\lim_{n\\to\\infty}a_n=M\\implies L=M)", UNSUPPORTED, "sequence-limit methods (chapter 56)", "affine epsilon-N clause", "hypothesis", 1, 1, 0, 0, 0},
-        {"arbitrary_sequence_limits_beyond_2", "\\forall a\\in\\mathbb{R}^{\\mathbb{N}}\\ \\forall L,M\\in\\mathbb{R}\\ ((\\forall e\\in\\mathbb{R}^{+}\\ \\exists N\\in\\mathbb{N}\\ \\forall n\\in\\mathbb{N}\\ (n\\ge N\\implies |a_n-L|<1))\\land\\lim_{n\\to\\infty}a_n=M\\implies L=M)", UNSUPPORTED, "sequence-limit methods (chapter 56)", "affine epsilon-N clause", "hypothesis", 1, 1, 0, 0, 0},
-        {"arbitrary_sequence_limits_beyond_3", "\\forall a\\in\\mathbb{R}^{\\mathbb{N}}\\ \\forall L,M\\in\\mathbb{R}\\ ((\\exists N\\in\\mathbb{N}\\ \\forall e\\in\\mathbb{R}^{+}\\ \\forall n\\in\\mathbb{N}\\ (n\\ge N\\implies |a_n-L|<e))\\land\\lim_{n\\to\\infty}a_n=M\\implies L=M)", UNSUPPORTED, "sequence-limit methods (chapter 56)", "affine epsilon-N clause", "hypothesis", 1, 1, 0, 0, 0},
+        {"arbitrary_sequence_limits_beyond_2", "\\forall a\\in\\mathbb{R}^{\\mathbb{N}}\\ \\forall L,M\\in\\mathbb{R}\\ ((\\forall e\\in\\mathbb{R}^{+}\\ \\exists N\\in\\mathbb{N}\\ \\forall n\\in\\mathbb{N}\\ (n\\ge N\\implies |a_n-L|<1))\\land\\lim_{n\\to\\infty}a_n=M\\implies L=M)", REFUTED, NULL, NULL, NULL, 0, 1, 0, 0, 0},
+        {"arbitrary_sequence_limits_beyond_3", "\\forall a\\in\\mathbb{R}^{\\mathbb{N}}\\ \\forall L,M\\in\\mathbb{R}\\ ((\\exists N\\in\\mathbb{N}\\ \\forall e\\in\\mathbb{R}^{+}\\ \\forall n\\in\\mathbb{N}\\ (n\\ge N\\implies |a_n-L|<e))\\land\\lim_{n\\to\\infty}a_n=M\\implies L=M)", PROVED, NULL, NULL, NULL, 0, 2, 0, 0, 0},
         {"arbitrary_sequence_limits_1", "\\forall a \\in \\mathbb{R}^{\\mathbb{N}}\\ \\forall L,M \\in \\mathbb{R}\\ ((\\forall \\varepsilon \\in \\mathbb{R}^{+}\\ \\exists N \\in \\mathbb{N}\\ \\forall n \\in \\mathbb{N}\\ (n \\ge N \\implies |a_n-L|<\\varepsilon))\\land(\\forall \\delta \\in \\mathbb{R}^{+}\\ \\exists K \\in \\mathbb{N}\\ \\forall j \\in \\mathbb{N}\\ (j \\ge K \\implies |a_j-M|<\\delta))\\implies L=M)", PROVED, NULL, NULL, NULL, 0, 1, 0, 0, 0},
         {"numeric_closed_after_refusals", "\\lnot \\exists x\\in\\mathbb{R}\\ (x^{2}<0)", PROVED, NULL, NULL, NULL, 0, 0, 0, 0, 0},
         {"matrix_identity_view", "\\det\\begin{pmatrix}1&2\\\\3&4\\end{pmatrix}=-2", PROVED, NULL, NULL, NULL, 0, 1, 0, 0, 0},
         {"plain_closed_identity_view", "1=1", PROVED, NULL, NULL, NULL, 0, 1, 0, 0, 0},
-        {"probe3_zero_radius_multiline", "\n\t\\forall f \\colon \\mathbb{R} \\to \\mathbb{R}\\ \n\t\\forall c,L,\\rho \\in \\mathbb{R}\\ (((\\lim_{x \\to c} f(x)=L) \\land (\\rho=0) \\land (\n\t\\forall x \\in \\mathbb{R}\\ (|x-c|<\\rho \\implies f(x)\\ge0))) \\implies L\\ge0)", UNSUPPORTED, "function-germ methods (chapter 57)", "epsilon-delta quantifiers and bound", "hypothesis", 3, 1, 0, 0, 0},
+        {"probe3_zero_radius_multiline", "\n\t\\forall f \\colon \\mathbb{R} \\to \\mathbb{R}\\ \n\t\\forall c,L,\\rho \\in \\mathbb{R}\\ (((\\lim_{x \\to c} f(x)=L) \\land (\\rho=0) \\land (\n\t\\forall x \\in \\mathbb{R}\\ (|x-c|<\\rho \\implies f(x)\\ge0))) \\implies L\\ge0)", REFUTED, NULL, NULL, NULL, 0, 1, 0, 0, 0},
         {"canonical_integer_maximum_multiline", "\\lnot \n\t\\forall n\\in\\mathbb{Z}\\ \\exists m\\in\\mathbb{Z}\\ (n<m)", NOT_PROVED, "quantified-number methods (chapter 18)", "typed formula", "body", 0, 0, 2, 0, 0},
         {"long_integer_maximum", "\\exists n\\in\\mathbb{Z}\\ \\forall m\\in\\mathbb{Z}\\ ((m\\le n)\\land (m\\le n)\\land (m\\le n)\\land (m\\le n)\\land (m\\le n)\\land (m\\le n)\\land (m\\le n)\\land (m\\le n)\\land (m\\le n)\\land (m\\le n)\\land (m\\le n)\\land (m\\le n)\\land (m\\le n)\\land (m\\le n)\\land (m\\le n)\\land (m\\le n)\\land (m\\le n)\\land (m\\le n)\\land (m\\le n)\\land (m\\le n)\\land (m\\le n)\\land (m\\le n)\\land (m\\le n)\\land (m\\le n)\\land (m\\le n)\\land (m\\le n)\\land (m\\le n)\\land (m\\le n)\\land (m\\le n)\\land (m\\le n)\\land (m\\le n)\\land (m\\le n)\\land (m\\le n)\\land (m\\le n)\\land (m\\le n)\\land (m\\le n)\\land (m\\le n)\\land (m\\le n)\\land (m\\le n)\\land (m\\le n)\\land (m\\le n)\\land (m\\le n)\\land (m\\le n)\\land (m\\le n)\\land (m\\le n)\\land (m\\le n)\\land (m\\le n)\\land (m\\le n)\\land (m\\le n)\\land (m\\le n)\\land (m\\le n)\\land (m\\le n)\\land (m\\le n)\\land (m\\le n)\\land (m\\le n)\\land (m\\le n)\\land (m\\le n)\\land (m\\le n)\\land (m\\le n)\\land (m\\le n)\\land (m\\le n)\\land (m\\le n)\\land (m\\le n)\\land (m\\le n)\\land (m\\le n)\\land (m\\le n)\\land (m\\le n)\\land (m\\le n)\\land (m\\le n)\\land (m\\le n)\\land (m\\le n)\\land (m\\le n)\\land (m\\le n)\\land (m\\le n)\\land (m\\le n)\\land (m\\le n)\\land (m\\le n)\\land (m\\le n)\\land (m\\le n)\\land (m\\le n))", NOT_PROVED, "quantified-number methods (chapter 18)", "typed formula", "body", 0, 1, 2, 0, 0},
     };
@@ -14581,7 +14586,8 @@ static int test_normal_form_diagnostics(void) {
         }
         if(cases[i].identity) {
             good=good&&nf_last_identity&&nf_last_identity->reader.count>0&&
-                !strcmp(nf_last_identity->text,cases[i].formula)&&
+                (cases[i].identity==2?strlen(nf_last_identity->text)==strlen(cases[i].formula)&&strcmp(nf_last_identity->text,cases[i].formula):
+                    !strcmp(nf_last_identity->text,cases[i].formula))&&
                 nf_last_identity->reader.text==nf_last_identity->text;
         } else good=good&&!nf_last_identity;
         if (!strcmp(cases[i].name, "long_integer_maximum") && cp_last_stopped)
@@ -14623,7 +14629,7 @@ static int test_normal_form_diagnostics(void) {
             strstr(line,"\"kind\":\"diagnosed_by\"")&&strstr(line,"\"span_source\":\"method_input\"")&&
             strstr(line,"\"accepted_form\":")&&strstr(line,"\"canonical\":")&&strstr(line,"\"written\":");
         else good=good&&!strstr(line,"\"kind\":\"method_refusal\"");
-        if(cases[i].identity)good=good&&strstr(line,"\"identity\":1")&&
+        if(cases[i].identity==1)good=good&&strstr(line,"\"identity\":1")&&
             strstr(line,"\"representation\":\"typed identity structure\"")&&
             !strstr(line,"\"kind\":\"normalization_step\"");
         check_statement(good,(int)i+1,"the graph distinguishes identity, canonical equivalence, method refusal and malformed shape");
@@ -28934,6 +28940,16 @@ static int test_uniform_exponential_sequences(void) {
     return failures != before;
 }
 
+/* L'esito v di un enunciato fuori dal linguaggio di un metodo, che i capitoli
+ * 650-655 possono decidere dalle definizioni: è wanted, con un certificato
+ * epsilon accettato; con wanted UNSUPPORTED non è deciso e non ha
+ * certificato. */
+static int decided_later(const Verdict *v,Outcome wanted) {
+    if (wanted==UNSUPPORTED) return (v->outcome==UNSUPPORTED || v->outcome==NOT_PROVED) && !v->certificate;
+    return v->outcome==wanted && v->proof && *v->proof && v->certificate &&
+        !strncmp(v->certificate,"certificate epsilon\n",20) && checker_answer(v->certificate)==CK_ACCEPTED;
+}
+
 /* 13.8. Successioni arbitrarie: la definizione epsilon-N, la combinazione
  * di piu' limiti, i controesempi costanti e la lettura delle guardie. */
 /* 13.11. Funzioni arbitrarie: i dati contengono le definizioni, non nomi
@@ -28947,7 +28963,7 @@ static int test_arbitrary_function_germs(void) {
         int total=0,right=0;
         while (data && next_item(&at,&item,&end)) {
             Verdict v=prove_item(item,end); total++;
-            int okay=group?((total==9 || total==10)?v.outcome!=PROVED:v.outcome==REFUTED && v.certificate && strstr(v.certificate,"certificate function-model") && checker_answer(v.certificate)==CK_ACCEPTED):v.outcome==PROVED && v.proof && *v.proof && v.certificate &&
+            int okay=group?((total==9 || total==10)?decided_later(&v,total==9?REFUTED:PROVED):v.outcome==REFUTED && v.certificate && strstr(v.certificate,"certificate function-model") && checker_answer(v.certificate)==CK_ACCEPTED):v.outcome==PROVED && v.proof && *v.proof && v.certificate &&
                 strstr(v.certificate,"certificate function-germs\n") && certificate_stream(v.certificate).answer==CK_ACCEPTED &&
                 certificate_stream(v.certificate).complete;
             if (okay) right++; else { printf("  function case %d, group %d: ",total,group); verdict_print(stdout,&v); putchar('\n'); }
@@ -29676,6 +29692,7 @@ static int test_abstract_series_cauchy(void) {
 }
 
 static int test_arbitrary_sequence_limits(void) {
+    static const Outcome later[]={UNSUPPORTED,REFUTED,PROVED,UNSUPPORTED,UNSUPPORTED,PROVED};
     static const char *const paths[]={
         "tests/limits/arbitrary_sequence_limits.tex",
         "tests/limits/false_arbitrary_sequence_limits.tex",
@@ -29690,7 +29707,7 @@ static int test_arbitrary_sequence_limits(void) {
         while (data && next_item(&at,&item,&end)) {
             Verdict v=prove_item(item,end); total++;
             const char *cert=v.certificate,*why=NULL;
-            int got=group==2 ? (v.outcome==UNSUPPORTED || v.outcome==NOT_PROVED) && !cert :
+            int got=group==2 ? total<=expected[2] && decided_later(&v,later[total-1]) :
                 v.outcome==(group==0?PROVED:REFUTED) && v.proof && *v.proof && cert &&
                 !strncmp(cert,"certificate sequence-limits\n",28) && ck_check(&cert,&why,0)==CK_ACCEPTED;
             if (got) right++;
@@ -29734,6 +29751,7 @@ static int test_sequence_algebra(void) {
         "tests/limits/sequence_algebra_beyond.tex"
     };
     static const int expected[]={26,10,11};
+    static const Outcome later[]={REFUTED,REFUTED,REFUTED,REFUTED,REFUTED,REFUTED,REFUTED,UNSUPPORTED,PROVED,REFUTED,PROVED};
     engine_init();
     for (int group=0;group<3;group++) {
         char *data=read_domain_file(paths[group]);
@@ -29742,7 +29760,7 @@ static int test_sequence_algebra(void) {
         while (data && next_item(&at,&item,&end)) {
             Verdict v=prove_item(item,end); total++;
             const char *cert=v.certificate,*why=NULL;
-            int got=group==2 ? (v.outcome==UNSUPPORTED || v.outcome==NOT_PROVED) && !cert :
+            int got=group==2 ? total<=expected[2] && decided_later(&v,later[total-1]) :
                 v.outcome==(group==0?PROVED:REFUTED) && v.proof && *v.proof && cert &&
                 (!strncmp(cert,"certificate sequence-algebra\n",29) ||
                  (group==0 && total==20 && !strncmp(cert,"certificate sequence-limits\n",28))) &&
@@ -29779,15 +29797,66 @@ static int test_sequence_algebra(void) {
 }
 
 
+/* 13.9a. Enunciati su successioni, funzioni e insiemi qualsiasi, dalle
+ * definizioni (650-655). I veri si dimostrano e i falsi si smentiscono, con
+ * un certificato legato alla sorgente; quelli che chiedono un principio che
+ * manca non ricevono mai il verdetto sbagliato. */
+static int test_real_definitions_a1(void) {
+    static const struct { const char *block; int total; Outcome wanted; } groups[] = {
+        {"real_definitions_a1", 53, PROVED},
+        {"false_real_definitions_a1", 26, REFUTED},
+        {"real_definitions_beyond_a1", 40, REFUTED},
+        {"false_real_definitions_beyond_a1", 16, PROVED},
+    };
+    int definitions = 0;
+    engine_init();
+    for (size_t g = 0; g < sizeof groups / sizeof *groups; g++) {
+        char *data = read_domain_file(groups[g].block);
+        const char *at = data, *item, *end;
+        int total = 0, right = 0, open = g > 1;
+        while (data && next_item(&at, &item, &end)) {
+            Item original;
+            total++;
+            if (read_item(item, end, &original)) continue;
+            Verdict v = prove_item(item, end);
+            /* Per quelli ancora aperti basta che il verdetto non sia quello
+             * sbagliato. */
+            int good = open ? v.outcome != groups[g].wanted : v.outcome == groups[g].wanted && v.proof && *v.proof && v.certificate;
+            if (good && !open && !strncmp(v.certificate, "certificate epsilon\n", 20)) {
+                /* Una lettera riservata (e) si rinomina prima di dimostrare: il
+                 * certificato è allora dell'enunciato rinominato, e la nota
+                 * lo dice. Gli altri sono legati al testo scritto. */
+                const int holds = groups[g].wanted == PROVED, renamed = v.note && strstr(v.note, "bound letters renamed");
+                const CkExpected own = {original.formula, holds ? "true" : "false"}, opposite = {original.formula, holds ? "false" : "true"};
+                const char *text = v.certificate, *why = NULL;
+                good = ck_check_request(&text, &why, checker_steps(), renamed ? NULL : &own) == CK_ACCEPTED && !strcmp(text, "\n");
+                text = v.certificate;
+                good = good && ck_check_request(&text, &why, checker_steps(), &opposite) == CK_REJECTED;
+                definitions++;
+            }
+            if (good) right++;
+            else { printf("  %s, item %d: ", groups[g].block, total); verdict_print(stdout, &v); putchar('\n'); }
+        }
+        free(data);
+        char message[160];
+        snprintf(message, sizeof message, "%d of %d statements of %s have an admissible verdict", right, total, groups[g].block);
+        check(total == groups[g].total && right == total, message);
+    }
+    check(definitions >= 40, "most statements are decided by the calculus of the definitions");
+    check(unjustified_steps == 0, "no certificate from the definitions was rejected");
+    return failures ? 1 : 0;
+}
+
 /* 13.10. Limiti estesi: nessuna forma indeterminata e' una regola. */
 static int test_extended_sequence_limits(void) {
-    static const Outcome expected[]={PROVED,PROVED,PROVED,PROVED,PROVED,PROVED,NOT_PROVED,PROVED,NOT_PROVED,PROVED,PROVED,PROVED,NOT_PROVED,PROVED,NOT_PROVED,PROVED,PROVED,PROVED,UNSUPPORTED};
+    static const Outcome expected[]={PROVED,PROVED,PROVED,PROVED,PROVED,PROVED,REFUTED,PROVED,NOT_PROVED,PROVED,PROVED,PROVED,NOT_PROVED,PROVED,REFUTED,PROVED,PROVED,PROVED,REFUTED};
     engine_init();char *data=read_domain_file("tests/limits/extended_sequence_limits.tex");
     const char *at=data,*item,*end;size_t i=0;
     while(data&&next_item(&at,&item,&end)) {
         Verdict v=prove_item(item,end);int ok=i<sizeof expected/sizeof *expected&&v.outcome==expected[i];
         if(ok&&v.outcome==PROVED) ok=v.certificate&&checker_answer(v.certificate)==CK_ACCEPTED&&v.proof&&*v.proof;
-        if(ok&&v.outcome!=PROVED) ok=!v.certificate;
+        if(ok&&v.outcome==REFUTED) ok=decided_later(&v,REFUTED);
+        if(ok&&v.outcome!=PROVED&&v.outcome!=REFUTED) ok=!v.certificate;
         if(!ok) {printf("  extended limit %zu: ",i+1);verdict_print(stdout,&v);putchar('\n');}
         check(ok,"extended sequence limit outcome and independent certificate");i++;
     }
@@ -29809,15 +29878,15 @@ static int seqmap_changed(const char *original,const char *before,const char *af
 /* Prova i blocchi paths[0..2] (veri, falsi, fuori) e copia in kept[] i
  * certificati dei primi enunciati dei primi due; marker[] sono i pezzi
  * (uno basta, il secondo può mancare) che il certificato di un vero deve
- * avere. */
-static int seqmap_groups(const char *const *paths,const int *expected,const char *const *marker,char kept[2][CERTIFICATE_BYTES]) {
+ * avere; later[] gli esiti attesi del terzo blocco (decided_later()). */
+static int seqmap_groups(const char *const *paths,const int *expected,const char *const *marker,const Outcome *later,char kept[2][CERTIFICATE_BYTES]) {
     int passed=1;
     for (int group=0;group<3;group++) {
         char *data=read_domain_file(paths[group]); const char *at=data,*item,*end;
         int total=0,right=0;
         while (data && next_item(&at,&item,&end)) {
             Verdict v=prove_item(item,end); total++;
-            int got=group==2?v.outcome!=PROVED && v.outcome!=REFUTED && !v.certificate:
+            int got=group==2?total<=expected[2] && decided_later(&v,later[total-1]):
                 v.outcome==(group?REFUTED:PROVED) && v.proof && *v.proof && v.certificate &&
                 !strncmp(v.certificate,"certificate sequence-algebra\n",29) &&
                 (group?strstr(v.certificate,"\nmodel 2\n")!=NULL:strstr(v.certificate,marker[0])!=NULL || (marker[1] && strstr(v.certificate,marker[1]))) &&
@@ -29861,10 +29930,11 @@ static int test_sequence_index_maps(void) {
     static const char *const paths[]={"tests/limits/sequence_index_maps.tex","tests/limits/false_sequence_index_maps.tex",
         "tests/limits/sequence_index_maps_beyond.tex"};
     static const int expected[]={14,7,5};
+    static const Outcome later[]={PROVED,REFUTED,UNSUPPORTED,UNSUPPORTED,UNSUPPORTED};
     static char kept[2][CERTIFICATE_BYTES];
     engine_init();
     static const char *const marker[]={"\nterms ",NULL};
-    int passed=seqmap_groups(paths,expected,marker,kept);
+    int passed=seqmap_groups(paths,expected,marker,later,kept);
     /* La condizione di Cauchy: la colonna a_n nella seconda lettera, e la
      * copia dell'ipotesi che il checker calcola da sé. */
     passed=check_result(*kept[0] && strstr(kept[0],"term 1 2 1 0\n"),"the Cauchy condition reads its second letter as a composite-index column") && passed;
@@ -29893,10 +29963,11 @@ static int test_sequence_bounds(void) {
     static const char *const paths[]={"tests/limits/sequence_bounds.tex","tests/limits/false_sequence_bounds.tex",
         "tests/limits/sequence_bounds_beyond.tex"};
     static const int expected[]={11,8,3};
+    static const Outcome later[]={UNSUPPORTED,UNSUPPORTED,UNSUPPORTED};
     static char kept[2][CERTIFICATE_BYTES];
     engine_init();
     static const char *const marker[]={"\nbounded ","\nconverges\n"};
-    int passed=seqmap_groups(paths,expected,marker,kept);
+    int passed=seqmap_groups(paths,expected,marker,later,kept);
     passed=check_result(*kept[1] && strstr(kept[1],"piece 1 0 0 1 1\npiece 1 1 0 -1 1\n") && strstr(kept[1],"converges\n"),
         "the bounded sequence that does not converge is 1 on even and -1 on odd indices") && passed;
     static const struct {const char *before,*after;} bound[]={
@@ -85790,6 +85861,292 @@ static int test_sequence_limit_certificates(void) {
         check(ck_check(&at,&why,0)==(i<3?CK_ACCEPTED:CK_REJECTED),i<3?"valid affine witness":"malformed affine witness rejected");
     }
     return failures?1:0;
+}
+
+/* 25.940. I certificati epsilon (650-651 del verificatore): dimostrazioni e
+ * smentite di enunciati su successioni, funzioni e insiemi qualsiasi. Ognuno
+ * è accettato, legato al suo enunciato, e respinto se l'enunciato atteso è un
+ * altro o se il verdetto atteso è l'opposto. Poi le falsificazioni a mano:
+ * un'ipotesi tolta, una soglia troppo piccola, un caso dimenticato, un peso
+ * negativo, una costante non ancora nata, una divisione per ciò che può
+ * essere zero, una mappa definita male. Nessuna deve passare. */
+static int test_epsilon_certificates(void) {
+    static const struct { const char *source, *claim, *steps; } valid[] = {
+        {"\\forall q\\in\\mathbb{R}\\ \\exists n\\in\\mathbb{N}\\ (n>q)", "true",
+            "large N ((+ 1 e0) (one))\n"
+            "inst 1 e2\n"
+            "split 4\n"
+            "close farkas 1 (one) 1 (f 2) 1 (n 5)\n"
+            "close farkas 1 (f 5) 1 (f 3)\n"
+            "end\n"},
+        {"\\forall a\\in\\mathbb{R}^{\\mathbb{N}}\\ \\forall L\\in\\mathbb{R}\\ (\\lim_{n\\to\\infty} a_n=L\\land L>0\\implies \\exists N\\in\\mathbb{N}\\ \\forall n\\in\\mathbb{N}\\ (n\\ge N\\implies a_n>\\frac{L}{2}))", "true",
+            "small (2 1/2 (f 3))\n"
+            "inst 2 e5\n"
+            "split 8\n"
+            "close farkas 1 (f 5) 1 (f 9)\n"
+            "large N ((app real e9) (one))\n"
+            "inst 4 e12\n"
+            "split 14\n"
+            "close farkas 1 (one) 1 (f 12) 1 (n 15)\n"
+            "inst 11 e15\n"
+            "split 19\n"
+            "close farkas 1 (f 17) 1 (n 20) 1 (f 13)\n"
+            "bounds (abs (+ (* -1 e1) (app e0 e15)))\n"
+            "close farkas 1 (f 7) 1/2 (f 3) 2 (f 18) 2 (f 20) 2 (f 22)\n"
+            "end\n"},
+        {"\\lim_{n\\to\\infty}\\frac{1}{n}=0", "true",
+            "large N ((+ 2 e0) (f 1))\n"
+            "inst 2 e3\n"
+            "split 5\n"
+            "close farkas 1 (one) 1 (f 3) 1 (n 6)\n"
+            "split 8\n"
+            "close farkas 1 (one) 1 (f 3) 1 (f 7)\n"
+            "def (app div 1 (app real e6))\n"
+            "bounds (abs (app div 1 (app real e6)))\n"
+            "split 10\n"
+            "close farkas 1 (one) 1 (f 3) 1 (f 7)\n"
+            "def (abs (app div 1 (app real e6)))\n"
+            "split 14\n"
+            "close farkas 1/2 (f 12) 1 (f 13) 1/2 (p (f 7) (f 12)) 1 (p (f 3) (f 9)) 1 (f 4)\n"
+            "close farkas 1/2 (one) 1/2 (f 1) 1/2 (f 9) -1/2 (f 13) 1/4 (p (f 7) (f 11)) 1/4 (p (f 3) (f 11))\n"
+            "end\n"},
+        {"\\forall a,b\\in\\mathbb{R}^{\\mathbb{N}}\\ (\\lim_{n\\to\\infty} a_n=0\\land (\\exists M\\in\\mathbb{R}\\ \\forall n\\in\\mathbb{N}\\ (|b_n|\\le M))\\implies \\lim_{n\\to\\infty} (a_nb_n)=0)", "true",
+            "small (e3 1/2 (f 6))\n"
+            "inst 2 e8\n"
+            "split 11\n"
+            "close farkas 1 (f 8) 1 (f 12)\n"
+            "large N ((app real e12) (one))\n"
+            "inst 7 e15\n"
+            "split 17\n"
+            "close farkas 1 (one) 1 (f 15) 1 (n 18)\n"
+            "inst 4 e18\n"
+            "split 21\n"
+            "close farkas 1 (one) 1 (f 15) 1 (f 19) 1 (n 22)\n"
+            "inst 14 e18\n"
+            "split 23\n"
+            "close farkas 1 (f 19) 1 (n 24) 1 (f 16)\n"
+            "close farkas 1 (f 10) 1/2 (f 6) 1 (f 20) 1 (b (* (app e0 e18) (app e1 e18)) ((1 (app e0 e18) (app e1 e18))) ()) 1 (s (f 24) (abs (app e1 e18))) 1 (s (f 22) e8)\n"
+            "end\n"},
+        {"\\forall S\\subseteq\\mathbb{R}\\ \\forall s\\in\\mathbb{R}\\ ((\\forall x\\in S\\ (x\\le s))\\land (\\forall e\\in\\mathbb{R}^{+}\\ \\exists x\\in S\\ (s-e<x))\\implies \\forall y\\in\\mathbb{R}\\ ((\\forall x\\in S\\ (x\\le y))\\implies s\\le y))", "true",
+            "small (1 1/2 (f 6))\n"
+            "inst 3 e7\n"
+            "split 10\n"
+            "close farkas 1 (f 7) 1 (f 11)\n"
+            "inst 5 e11\n"
+            "split 14\n"
+            "close cc\n"
+            "close farkas 1 (f 9) 1/2 (f 6) 1 (f 13) 1 (f 15)\n"
+            "end\n"},
+        {"\\forall f\\colon\\mathbb{R}\\to\\mathbb{R}\\ \\forall c,D\\in\\mathbb{R}\\ (\\lim_{h\\to 0}\\frac{f(c+h)-f(c)}{h}=D\\land (\\forall x\\in\\mathbb{R}\\ (f(x)\\le f(c)))\\implies D=0)", "true",
+            "apart 5\n"
+            "small (1 1/2 (f 6))\n"
+            "inst 3 e7\n"
+            "split 10\n"
+            "close farkas 1 (f 7) 1 (f 11)\n"
+            "small (1 1/2 (f 12))\n"
+            "inst 13 e14\n"
+            "split 17\n"
+            "split 18\n"
+            "bounds (abs e14)\n"
+            "close farkas 1 (f 14) 1 (f 19) 1 (f 20)\n"
+            "close farkas 1 (f 16) 1/2 (f 12) 1 (f 19) 1 (b e14 ((1 e14)) ())\n"
+            "inst 13 (* -1 e14)\n"
+            "split 20\n"
+            "split 21\n"
+            "bounds (abs (* -1 e14))\n"
+            "close farkas 1 (f 14) 1 (f 22) 1 (f 24)\n"
+            "close farkas 1 (f 16) 1/2 (f 12) 1 (f 22) 1 (b (* -1 e14) ((-1 e14)) ())\n"
+            "bounds (abs e14)\n"
+            "def (app div (+ (* -1 (app e0 e1)) (app e0 (+ e1 e14))) e14)\n"
+            "bounds (abs (+ (* -1 e2) (app div (+ (* -1 (app e0 e1)) (app e0 (+ e1 e14))) e14)))\n"
+            "def (app div (+ (* -1 (app e0 e1)) (app e0 (+ e1 (* -1 e14)))) (* -1 e14))\n"
+            "bounds (abs (+ (* -1 e2) (app div (+ (* -1 (app e0 e1)) (app e0 (+ e1 (* -1 e14)))) (* -1 e14))))\n"
+            "split 25\n"
+            "close cc\n"
+            "split 28\n"
+            "close cc\n"
+            "inst 4 (+ e1 e14)\n"
+            "inst 4 (+ e1 (* -1 e14))\n"
+            "cancel 14 33 (<= (app div (+ (* -1 (app e0 e1)) (app e0 (+ e1 e14))) e14) 0)\n"
+            "cancel 14 34 (<= (* -1 (app div (+ (* -1 (app e0 e1)) (app e0 (+ e1 (* -1 e14)))) (* -1 e14))) 0)\n"
+            "def (app div 1 0)\n"
+            "split 37\n"
+            "def (abs e2)\n"
+            "def (abs e14)\n"
+            "def (abs (* -1 e14))\n"
+            "split 39\n"
+            "close farkas 1 (f 9) 1/2 (f 6) 1 (f 19) 1 (f 27) 1 (f 35)\n"
+            "split 40\n"
+            "close farkas 1 (f 9) 1/2 (f 6) 1 (f 22) 1 (f 29) 1 (f 36)\n"
+            "split 41\n"
+            "close farkas 1 (f 14) 1/2 (f 23)\n"
+            "close farkas 1 (f 14) 1/2 (f 23)\n"
+            "close cc\n"
+            "end\n"},
+        {"\\forall a\\in\\mathbb{R}^{\\mathbb{N}}\\ ((\\exists M\\in\\mathbb{R}\\ \\forall n\\in\\mathbb{N}\\ (|a_n|\\le M))\\implies \\forall e\\in\\mathbb{R}^{+}\\ \\exists N\\in\\mathbb{N}\\ \\forall m,n\\in\\mathbb{N}\\ (m\\ge N\\land n\\ge N\\implies |a_m-a_n|<e))", "false",
+            "let N R (on v5 0) (on v5 1)\n"
+            "inst 0 e1\n"
+            "large R\n"
+            "small\n"
+            "inst 3 e4 e5\n"
+            "split 7\n"
+            "residue 2 e8\n"
+            "def (abs (app e1 e8))\n"
+            "split 13\n"
+            "split 12\n"
+            "inst 1 e11\n"
+            "close farkas 1/2 (one) 1/2 (f 4) 1/2 (f 10)\n"
+            "inst 2 e11\n"
+            "close farkas 1 (f 4) 1 (f 10)\n"
+            "split 12\n"
+            "inst 1 e11\n"
+            "close farkas 1/2 (one) 1/2 (f 4) 1/2 (f 10)\n"
+            "inst 2 e11\n"
+            "close farkas 2/3 (one) 1/3 (f 4) 1/3 (f 10)\n"
+            "split 8\n"
+            "close farkas 1 (f 5) 1 (f 9)\n"
+            "large N ((* 1/2 (app real e9)) (one)) ((+ 1/2 (* 1/2 (app real e9))) (one))\n"
+            "inst 11 (* 2 e12) (+ 1 (* 2 e12))\n"
+            "split 15\n"
+            "close farkas 1 (one) 1 (f 12) 1/2 (n 16)\n"
+            "split 16\n"
+            "close farkas 1 (one) 2/3 (f 12) 1/3 (n 17)\n"
+            "split 17\n"
+            "split 18\n"
+            "close farkas 1/2 (n 19) 1 (f 14)\n"
+            "close farkas 1/2 (n 19) 1 (f 13)\n"
+            "bounds (abs (+ (app e1 (* 2 e12)) (* -1 (app e1 (+ 1 (* 2 e12))))))\n"
+            "inst 1 e12\n"
+            "inst 2 e12\n"
+            "close farkas 1 (f 6) 1 (f 18) 1 (f 20)\n"
+            "end\n"},
+        {"\\forall f\\colon\\mathbb{R}\\to\\mathbb{R}\\ ((\\forall x\\in[0,1]\\ (0\\le f(x)\\land f(x)\\le1))\\implies \\exists x\\in[0,1]\\ (f(x)=x))", "false",
+            "let R R (0) (on v5 0) (on v5 1) (on v5 0)\n"
+            "inst 0 e1\n"
+            "split 2\n"
+            "inst 1 e3\n"
+            "split 7\n"
+            "close farkas 1 (f 4) 1 (f 8)\n"
+            "split 8\n"
+            "split 6\n"
+            "close farkas 1/2 (one) 1/2 (f 11)\n"
+            "close farkas 1 (f 11)\n"
+            "split 6\n"
+            "close farkas 1 (f 11)\n"
+            "close farkas 1/2 (one) 1/2 (f 11)\n"
+            "inst 1 e3\n"
+            "split 7\n"
+            "close farkas 1 (f 8)\n"
+            "split 8\n"
+            "close cc\n"
+            "close farkas 1 (f 9)\n"
+            "end\n"},
+        {"\\forall f\\colon\\mathbb{R}\\to\\mathbb{R}\\ ((\\forall x,y\\in\\mathbb{R}\\ (|f(x)-f(y)|\\le|x-y|))\\implies \\forall x,y\\in\\mathbb{R}\\ (f(x)=f(y)))", "false",
+            "inst 0 (on v5 v5) 0 1\n"
+            "split 1\n"
+            "close farkas 1 (f 4)\n"
+            "close cc\n"
+            "end\n"},
+    };
+    static const struct { int base; const char *old, *new, *what; } forged[] = {
+        {0, "(+ 1 e0)", "e0", "a threshold one too small"},
+        {0, "close farkas 1 (f 5) 1 (f 3)", "close farkas -1 (f 5) 1 (f 3)", "a negative weight on an inequality"},
+        {0, "claim true", "claim false", "the opposite claim"},
+        {0, "close farkas 1 (one) 1 (f 2) 1 (n 5)\n", "", "a dropped case"},
+        {0, "(n>q)", "(q>n)", "another statement"},
+        {0, "((+ 1 e0) (one))", "((+ 1 e2) (one))", "a threshold after its own constant"},
+        {0, "((+ 1 e0) (one))", "((+ 1 e0) (f 1))", "a threshold over a quantity that can be zero"},
+        {0, "end\n", "close cc\nend\n", "steps after the end of the proof"},
+        {1, "L\\land L>0\\implies", "L\\implies L=L\\implies", "the hypothesis on the sign of the limit removed"},
+        {1, "(2 1/2 (f 3))", "(2 0 (f 3))", "a tolerance bound with coefficient zero"},
+        {1, "(2 1/2 (f 3))", "(2 -1/2 (f 3))", "a tolerance bound with a negative coefficient"},
+        {1, "(2 1/2 (f 3))", "(2 1/2 (f 2))", "a tolerance bounded by a formula that is not a comparison"},
+        {1, "inst 2 e5", "inst 4 e5", "an instance at another formula"},
+        {1, "inst 4 e12", "inst 4 e5", "an instance with a constant of another kind"},
+        {1, "inst 4 e12", "inst 4 e15", "a constant that is not born yet"},
+        {1, "1 (f 5) 1 (f 9)", "1 (n 5) 1 (f 9)", "the strengthening of a comparison between real numbers"},
+        {1, "\\frac{L}{2}", "\\frac{L}{1}", "a stronger conclusion"},
+        {1, "bounds (abs (+ (* -1 e1) (app e0 e15)))\n", "", "a triangle inequality without its bounds"},
+        {2, "\\frac{1}{n}=0", "\\frac{1}{n}=1", "another limit"},
+        {2, "split 10\nclose farkas 1 (one) 1 (f 3) 1 (f 7)\n", "", "a division whose divisor may vanish"},
+        {2, "(p (f 3) (f 9))", "(p (f 3) (f 3))", "a product with a changed factor"},
+        {2, "def (app div 1 (app real e6))", "def (app div 2 (app real e6))", "the definition of another quotient"},
+        {3, "\\land (\\exists M\\in\\mathbb{R}\\ \\forall n\\in\\mathbb{N}\\ (|b_n|\\le M))", "\\land (\\exists M\\in\\mathbb{R}\\ \\forall n\\in\\mathbb{N}\\ (|a_n|\\le M))", "the boundedness hypothesis removed"},
+        {4, "s-e<x", "s-1<x", "the approximation hypothesis weakened"},
+        {4, "inst 5 e11\nsplit 14\nclose cc\n", "", "membership closed without the instance"},
+        {5, "cancel 14 33", "cancel 33 14", "a division by a factor of unknown sign"},
+        {5, "f(x)\\le f(c)", "f(x)\\le f(x)", "the hypothesis of a maximum removed"},
+        {6, "residue 2 e8", "residue 1 e8", "a residue class left out"},
+        {6, "residue 2 e8", "residue 3 e8", "another modulus"},
+        {6, "(on v5 0) (on v5 1)", "(on v5 0) (on v5 0)", "a constant sequence"},
+        {6, "claim false", "claim true", "the opposite claim"},
+        {6, "let N R (on v5 0) (on v5 1)", "let N R (on v5 0)", "one class only"},
+        {7, "let R R (0) (on v5 0)", "let R R (0 0) (on v5 0) (on v5 0) (on v5 0)", "break points that do not increase"},
+        {7, "(on v5 1) (on v5 0)", "(on v5 1)", "a missing piece"},
+        {7, "(on v5 1)", "(on v5 e3)", "a value that depends on a constant not born yet"},
+        {7, "(on v5 1)", "(on v5 v6)", "a letter that is not bound"},
+        {7, "0\\le f(x)\\land f(x)\\le1", "0\\le f(x)\\land f(x)=x", "a true statement"},
+        {8, "(on v5 v5) 0 1", "(on v5 0) 0 1", "a map with values of the wrong kind"},
+        {8, "(on v5 v5) 0 1", "(on v5 v5) 1 1", "two equal points"},
+    };
+    static char text[8192], changed[8192];
+    const int count = (int)(sizeof valid / sizeof *valid);
+    for (int i = 0; i < count; i++) {
+        snprintf(text, sizeof text, "certificate epsilon\nversion 1\nsource-bytes %d\n%s\nclaim %s\nproof\n%s",
+                 (int)strlen(valid[i].source), valid[i].source, valid[i].claim, valid[i].steps);
+        const int holds = !strcmp(valid[i].claim, "true");
+        const CkExpected right = {valid[i].source, valid[i].claim}, opposite = {valid[i].source, holds ? "false" : "true"},
+                         other = {valid[(i + 1) % count].source, valid[i].claim};
+        const char *at = text, *why = NULL;
+        CkAnswer answer = ck_check_request(&at, &why, 0, &right);
+        if (answer != CK_ACCEPTED) printf("  certificate %d: %s\n", i + 1, why);
+        check(answer == CK_ACCEPTED, "a proof from the definitions is accepted for its own statement");
+        at = text;
+        check(ck_check_request(&at, &why, 0, &opposite) == CK_REJECTED, "the opposite verdict is rejected");
+        at = text;
+        check(ck_check_request(&at, &why, 0, &other) == CK_REJECTED, "the certificate of another statement is rejected");
+        at = text;
+        check(ck_check_request(&at, &why, 5, &right) == CK_UNSUPPORTED, "a small work budget is not an acceptance");
+    }
+    for (size_t i = 0; i < sizeof forged / sizeof *forged; i++) {
+        /* La falsificazione cambia l'enunciato, il verdetto o i passi; la
+         * lunghezza dichiarata resta quella giusta. */
+        const int b = forged[i].base;
+        snprintf(text, sizeof text, "%s\nclaim %s\nproof\n%s", valid[b].source, valid[b].claim, valid[b].steps);
+        char *found = strstr(text, forged[i].old);
+        check(found != NULL, "the text to forge is in the certificate");
+        if (!found) continue;
+        const int length = (int)strlen(valid[b].source) + (found < text + strlen(valid[b].source) ? (int)strlen(forged[i].new) - (int)strlen(forged[i].old) : 0);
+        snprintf(changed, sizeof changed, "certificate epsilon\nversion 1\nsource-bytes %d\n%.*s%s%s", length, (int)(found - text), text,
+                 forged[i].new, found + strlen(forged[i].old));
+        const char *at = changed, *why = NULL;
+        CkAnswer answer = ck_check(&at, &why, 0);
+        /* Un certificato giusto seguito da altro testo si legge fino al suo
+         * end: ciò che resta lo rifiuta chi legge il file. */
+        if (answer == CK_ACCEPTED) printf("  forged certificate accepted: %s\n", forged[i].what);
+        check(answer != CK_ACCEPTED, "a forged proof from the definitions is not accepted");
+    }
+    /* Il certificato di un falso che il 22 dicembre 2026 passava: il limite
+     * in un estremo del dominio era letto come falso, e un'ipotesi falsa
+     * dimostra tutto. Ora una f su un intervallo non si legge. */
+    const char *vacuous = "certificate epsilon\nversion 1\nsource-bytes 136\n"
+        "\\displaystyle \\forall f\\colon[0,1]\\to\\mathbb{R}\\ \\forall a\\in\\mathbb{R}^{\\mathbb{N}}\\ (\\lim_{x\\to0}f(x)=1\\implies\\lim_{n\\to\\infty}a_n=0)\nclaim true\nproof\n"
+        "small\n"
+        "inst 2 e6\n"
+        "split 8\n"
+        "close farkas 1 (f 6) 1 (f 9)\n"
+        "small (1 1/2 (f 10))\n"
+        "inst 11 (* -1 e12)\n"
+        "split 15\n"
+        "split 16\n"
+        "bounds (abs (* -1 e12))\n"
+        "close farkas 1 (f 12) 1 (f 17) 1 (f 19)\n"
+        "close farkas 1 (f 14) 1/2 (f 10) 1 (f 17) 1 (b (* -1 e12) ((-1 e12)) ())\n"
+        "close farkas 1 (f 12) 1 (f 16)\n"
+        "end\n";
+    const char *reason = NULL;
+    check(ck_check(&vacuous, &reason, 0) != CK_ACCEPTED, "a limit at an endpoint of the domain is not a false hypothesis");
+    return failures ? 1 : 0;
 }
 
 /* 33a del verificatore: le identita e le ipotesi si ricontrollano
@@ -274727,6 +275084,7 @@ static const Test tests[] = {
     {"checker/test_ode_pole_certificates", CHECKER_ONLY, IN_CHECKER(test_ode_pole_certificates)},
     {"checker/test_ode_series_initial_certificates", CHECKER_ONLY, IN_CHECKER(test_ode_series_initial_certificates)},
     {"checker/test_ode_parameter_certificates", CHECKER_ONLY, IN_CHECKER(test_ode_parameter_certificates)},
+    {"checker/test_epsilon_certificates", CHECKER_ONLY, IN_CHECKER(test_epsilon_certificates)},
     {"checker/test_exact_root_certificates", CHECKER_ONLY, IN_CHECKER(test_exact_root_certificates)},
     {"checker/test_fourier_coefficient_certificates", CHECKER_ONLY, IN_CHECKER(test_fourier_coefficient_certificates)},
     {"checker/test_fourier_bilinear_certificates", CHECKER_ONLY, IN_CHECKER(test_fourier_bilinear_certificates)},
@@ -275129,6 +275487,7 @@ static const Test tests[] = {
     {"limits/test_function_interval_domains", WITH_ENGINE, IN_ENGINE(test_function_interval_domains)},
     {"limits/test_arbitrary_function_models", WITH_ENGINE, IN_ENGINE(test_arbitrary_function_models)},
     {"limits/test_arbitrary_sequence_limits", WITH_ENGINE, IN_ENGINE(test_arbitrary_sequence_limits)},
+    {"analysis1/test_real_definitions_a1", WITH_ENGINE, IN_ENGINE(test_real_definitions_a1)},
     {"limits/test_sequence_algebra", WITH_ENGINE, IN_ENGINE(test_sequence_algebra)},
     {"limits/test_extended_sequence_limits", WITH_ENGINE, IN_ENGINE(test_extended_sequence_limits)},
     {"limits/test_sequence_cover", WITH_ENGINE, IN_ENGINE(test_sequence_cover)},

@@ -22668,8 +22668,8 @@ Each case exercises typed function germs, distinct point values, one-sided scope
 \end{enumerate}
 
 % FILE: false_arbitrary_function_germs
-\subsection{False variants and malformed scopes; none may be proved (11)}
-Each case exercises typed function germs, distinct point values, one-sided scopes, and independently replayed proof rules.
+\subsection{False variants and malformed scopes (11)}
+Each case exercises typed function germs, distinct point values, one-sided scopes, and independently replayed proof rules. The tenth is outside the language of the germs but true, with $x=c$: chapters 650--655 prove it from the definitions and refute the ninth.
 \begin{enumerate}
 \item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}\ \forall c,L \in \mathbb{R}\ ((\lim_{x \to c} f(x)=L) \implies L=f(c))$
 \item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}\ \forall c,D \in \mathbb{R}\ ((\exists r \in \mathbb{R}^{+}\ \forall x \in \mathbb{R}\ (0<x-c \land x-c<r \implies f(x)\le f(c))) \land (\forall \varepsilon \in \mathbb{R}^{+}\ \exists \delta \in \mathbb{R}^{+}\ \forall h \in \mathbb{R}\ (0<|h| \land |h|<\delta \implies |\frac{f(c+h)-f(c)}{h}-D|<\varepsilon)) \implies D=0)$
@@ -22910,6 +22910,172 @@ A positive initial value and an attracting fixed point determine the limits for 
 \item $\displaystyle a_{0}=4\land\forall n\in\mathbb{N}_{0}\ (a_{n+1}=2/(1+a_n))\implies\lim_{n\to+\infty}a_n=1$
 \end{enumerate}
 
+% FILE: real_definitions_a1
+\subsection{Theorems on arbitrary sequences, functions and sets, from the definitions (53)}
+Every statement quantifies over all sequences, functions or sets of real numbers, with its limits and epsilon-delta clauses as
+hypotheses and conclusion. The proofs choose thresholds and tolerances and close by weighted sums of inequalities; no theorem is
+quoted by name. All are true and must be proved with a certificate bound to the source.
+\begin{enumerate}
+\item $\displaystyle \forall q\in\mathbb{R}\ \exists n\in\mathbb{N}\ (n>q)$
+\item $\displaystyle \forall e\in\mathbb{R}^{+}\ \exists n\in\mathbb{N}\ (\frac{1}{n}<e)$
+\item $\displaystyle \forall a\in\mathbb{R}^{\mathbb{N}}\ \forall L,M\in\mathbb{R}\ (\lim_{n\to\infty} a_n=L\land \lim_{n\to\infty} a_n=M\implies L=M)$
+\item $\displaystyle \forall a\in\mathbb{R}^{\mathbb{N}}\ ((\exists K\in\mathbb{R}\ (\lim_{n\to\infty} a_n=K))\implies \forall e\in\mathbb{R}^{+}\ \exists N\in\mathbb{N}\ \forall m,n\in\mathbb{N}\ (m\ge N\land n\ge N\implies |a_m-a_n|<e))$
+\item $\displaystyle \forall a,b\in\mathbb{R}^{\mathbb{N}}\ \forall L,M\in\mathbb{R}\ (\lim_{n\to\infty} a_n=L\land \lim_{n\to\infty} b_n=M\land (\forall n\in\mathbb{N}\ (a_n\le b_n))\implies L\le M)$
+\item $\displaystyle \forall a,b\in\mathbb{R}^{\mathbb{N}}\ (\lim_{n\to\infty} a_n=0\land (\exists M\in\mathbb{R}\ \forall n\in\mathbb{N}\ (|b_n|\le M))\implies \lim_{n\to\infty} (a_nb_n)=0)$
+\item $\displaystyle \forall a\in\mathbb{R}^{\mathbb{N}}\ \forall L\in\mathbb{R}\ (\lim_{n\to\infty} a_n=L\implies \lim_{n\to\infty} |a_n|=|L|)$
+\item $\displaystyle \forall a\in\mathbb{R}^{\mathbb{N}}\ (\lim_{n\to\infty} |a_n|=0\implies \lim_{n\to\infty} a_n=0)$
+\item $\displaystyle \forall a\in\mathbb{R}^{\mathbb{N}}\ \forall L\in\mathbb{R}\ (\lim_{n\to\infty} a_{n+1}=L\implies \lim_{n\to\infty} a_n=L)$
+\item $\displaystyle \forall a,b\in\mathbb{R}^{\mathbb{N}}\ (\lim_{n\to\infty} a_n=+\infty\land (\exists M\in\mathbb{R}\ \forall n\in\mathbb{N}\ (b_n\ge M))\implies \lim_{n\to\infty} (a_n+b_n)=+\infty)$
+\item $\displaystyle \forall a\in\mathbb{R}^{\mathbb{N}}\ (\lim_{n\to\infty} a_n=+\infty\implies \lim_{n\to\infty} \frac{1}{a_n}=0)$
+\item $\displaystyle \forall a\in\mathbb{R}^{\mathbb{N}}\ (\lim_{n\to\infty} a_n=0\land (\forall n\in\mathbb{N}\ (a_n>0))\implies \lim_{n\to\infty} \frac{1}{a_n}=+\infty)$
+\item $\displaystyle \forall x\in\mathbb{R}\ \exists n\in\mathbb{N}\ (n>x)$
+\item $\displaystyle \forall a\in\mathbb{R}^{\mathbb{N}}\ \forall L\in\mathbb{R}\ (\lim_{n\to\infty} a_n=L\land L>0\implies \exists N\in\mathbb{N}\ \forall n\in\mathbb{N}\ (n\ge N\implies a_n>\frac{L}{2}))$
+\item $\displaystyle \forall a,b\in\mathbb{R}^{\mathbb{N}}\ \forall L\in\mathbb{R}\ (\lim_{n\to\infty} a_n=L\land \lim_{n\to\infty} (a_n-b_n)=0\implies \lim_{n\to\infty} b_n=L)$
+\item $\displaystyle \forall a\in\mathbb{R}^{\mathbb{N}}\ \forall L\in\mathbb{R}\ (\lim_{n\to\infty} a_{2n}=L\land \lim_{n\to\infty} a_{2n+1}=L\implies \lim_{n\to\infty} a_n=L)$
+\item $\displaystyle \forall S\subseteq\mathbb{R}\ \forall s\in\mathbb{R}\ ((\forall x\in S\ (x\le s))\land (\forall e\in\mathbb{R}^{+}\ \exists x\in S\ (s-e<x))\implies \forall y\in\mathbb{R}\ ((\forall x\in S\ (x\le y))\implies s\le y))$
+\item $\displaystyle \forall f,g\colon\mathbb{R}\to\mathbb{R}\ \forall c\in\mathbb{R}\ ((\forall \varepsilon\in\mathbb{R}^{+}\ \exists\delta\in\mathbb{R}^{+}\ \forall x\in \mathbb{R}\ (|x-c|<\delta\implies |f(x)-f(c)|<\varepsilon))\land (\forall \varepsilon\in\mathbb{R}^{+}\ \exists\delta\in\mathbb{R}^{+}\ \forall x\in \mathbb{R}\ (|x-c|<\delta\implies |g(x)-g(c)|<\varepsilon))\implies \forall \varepsilon\in\mathbb{R}^{+}\ \exists\delta\in\mathbb{R}^{+}\ \forall x\in\mathbb{R}\ (|x-c|<\delta\implies |f(x)+g(x)-f(c)-g(c)|<\varepsilon))$
+\item $\displaystyle \forall f,g\colon\mathbb{R}\to\mathbb{R}\ \forall c\in\mathbb{R}\ ((\forall \varepsilon\in\mathbb{R}^{+}\ \exists\delta\in\mathbb{R}^{+}\ \forall x\in \mathbb{R}\ (|x-c|<\delta\implies |f(x)-f(c)|<\varepsilon))\land (\forall \varepsilon\in\mathbb{R}^{+}\ \exists\delta\in\mathbb{R}^{+}\ \forall x\in \mathbb{R}\ (|x-c|<\delta\implies |g(x)-g(c)|<\varepsilon))\implies \forall \varepsilon\in\mathbb{R}^{+}\ \exists\delta\in\mathbb{R}^{+}\ \forall x\in\mathbb{R}\ (|x-c|<\delta\implies |f(x)g(x)-f(c)g(c)|<\varepsilon))$
+\item $\displaystyle \forall f,g\colon\mathbb{R}\to\mathbb{R}\ \forall c\in\mathbb{R}\ ((\forall \varepsilon\in\mathbb{R}^{+}\ \exists\delta\in\mathbb{R}^{+}\ \forall x\in \mathbb{R}\ (|x-c|<\delta\implies |f(x)-f(c)|<\varepsilon))\land (\forall \varepsilon\in\mathbb{R}^{+}\ \exists\delta\in\mathbb{R}^{+}\ \forall x\in \mathbb{R}\ (|x-f(c)|<\delta\implies |g(x)-g(f(c))|<\varepsilon))\implies \forall \varepsilon\in\mathbb{R}^{+}\ \exists\delta\in\mathbb{R}^{+}\ \forall x\in\mathbb{R}\ (|x-c|<\delta\implies |g(f(x))-g(f(c))|<\varepsilon))$
+\item $\displaystyle \forall f\colon\mathbb{R}\to\mathbb{R}\ \forall a\in\mathbb{R}^{\mathbb{N}}\ \forall c\in\mathbb{R}\ ((\forall \varepsilon\in\mathbb{R}^{+}\ \exists\delta\in\mathbb{R}^{+}\ \forall x\in \mathbb{R}\ (|x-c|<\delta\implies |f(x)-f(c)|<\varepsilon))\land \lim_{n\to\infty} a_n=c\implies \lim_{n\to\infty} f(a_n)=f(c))$
+\item $\displaystyle \forall f\colon\mathbb{R}\to\mathbb{R}\ ((\forall \varepsilon\in\mathbb{R}^{+}\ \exists\delta\in\mathbb{R}^{+}\ \forall x,y\in \mathbb{R}\ (|x-y|<\delta\implies |f(x)-f(y)|<\varepsilon))\implies \forall u\in \mathbb{R}\ \forall \varepsilon\in\mathbb{R}^{+}\ \exists\delta\in\mathbb{R}^{+}\ \forall x\in \mathbb{R}\ (|x-u|<\delta\implies |f(x)-f(u)|<\varepsilon))$
+\item $\displaystyle \forall f\colon\mathbb{R}\to\mathbb{R}\ \forall a\in\mathbb{R}^{\mathbb{N}}\ ((\forall \varepsilon\in\mathbb{R}^{+}\ \exists\delta\in\mathbb{R}^{+}\ \forall x,y\in \mathbb{R}\ (|x-y|<\delta\implies |f(x)-f(y)|<\varepsilon))\land (\forall e\in\mathbb{R}^{+}\ \exists N\in\mathbb{N}\ \forall m,n\in\mathbb{N}\ (m\ge N\land n\ge N\implies |a_m-a_n|<e))\implies \forall e\in\mathbb{R}^{+}\ \exists N\in\mathbb{N}\ \forall m,n\in\mathbb{N}\ (m\ge N\land n\ge N\implies |f(a_m)-f(a_n)|<e))$
+\item $\displaystyle \forall f\colon\mathbb{R}\to\mathbb{R}\ \forall K\in\mathbb{R}\ ((\forall x,y\in\mathbb{R}\ (|f(x)-f(y)|\le K|x-y|))\implies \forall \varepsilon\in\mathbb{R}^{+}\ \exists\delta\in\mathbb{R}^{+}\ \forall x,y\in \mathbb{R}\ (|x-y|<\delta\implies |f(x)-f(y)|<\varepsilon))$
+\item $\displaystyle \forall f\colon\mathbb{R}\to\mathbb{R}\ \forall c\in\mathbb{R}\ ((\forall \varepsilon\in\mathbb{R}^{+}\ \exists\delta\in\mathbb{R}^{+}\ \forall x\in \mathbb{R}\ (|x-c|<\delta\implies |f(x)-f(c)|<\varepsilon))\land f(c)>0\implies \exists\delta\in\mathbb{R}^{+}\ \forall x\in\mathbb{R}\ (|x-c|<\delta\implies f(x)>0))$
+\item $\displaystyle \forall f\colon\mathbb{R}\to\mathbb{R}\ ((\forall x,y\in\mathbb{R}\ (f(x+y)=f(x)+f(y)))\land (\forall \varepsilon\in\mathbb{R}^{+}\ \exists\delta\in\mathbb{R}^{+}\ \forall x\in \mathbb{R}\ (|x-0|<\delta\implies |f(x)-f(0)|<\varepsilon))\implies \forall u\in \mathbb{R}\ \forall \varepsilon\in\mathbb{R}^{+}\ \exists\delta\in\mathbb{R}^{+}\ \forall x\in \mathbb{R}\ (|x-u|<\delta\implies |f(x)-f(u)|<\varepsilon))$
+\item $\displaystyle \forall f,g\colon\mathbb{R}\to\mathbb{R}\ ((\forall \varepsilon\in\mathbb{R}^{+}\ \exists\delta\in\mathbb{R}^{+}\ \forall x,y\in \mathbb{R}\ (|x-y|<\delta\implies |f(x)-f(y)|<\varepsilon))\land (\forall \varepsilon\in\mathbb{R}^{+}\ \exists\delta\in\mathbb{R}^{+}\ \forall x,y\in \mathbb{R}\ (|x-y|<\delta\implies |g(x)-g(y)|<\varepsilon))\implies \forall \varepsilon\in\mathbb{R}^{+}\ \exists\delta\in\mathbb{R}^{+}\ \forall x,y\in\mathbb{R}\ (|x-y|<\delta\implies |f(x)+g(x)-f(y)-g(y)|<\varepsilon))$
+\item $\displaystyle \forall f,g\colon\mathbb{R}\to\mathbb{R}\ ((\forall \varepsilon\in\mathbb{R}^{+}\ \exists\delta\in\mathbb{R}^{+}\ \forall x,y\in \mathbb{R}\ (|x-y|<\delta\implies |f(x)-f(y)|<\varepsilon))\land (\forall \varepsilon\in\mathbb{R}^{+}\ \exists\delta\in\mathbb{R}^{+}\ \forall x,y\in \mathbb{R}\ (|x-y|<\delta\implies |g(x)-g(y)|<\varepsilon))\implies \forall \varepsilon\in\mathbb{R}^{+}\ \exists\delta\in\mathbb{R}^{+}\ \forall x,y\in\mathbb{R}\ (|x-y|<\delta\implies |f(g(x))-f(g(y))|<\varepsilon))$
+\item $\displaystyle \forall f\colon\mathbb{R}\to\mathbb{R}\ \forall c\in\mathbb{R}\ ((\forall \varepsilon\in\mathbb{R}^{+}\ \exists\delta\in\mathbb{R}^{+}\ \forall x\in \mathbb{R}\ (|x-c|<\delta\implies |f(x)-f(c)|<\varepsilon))\implies \forall \varepsilon\in\mathbb{R}^{+}\ \exists\delta\in\mathbb{R}^{+}\ \forall x\in\mathbb{R}\ (|x-c|<\delta\implies ||f(x)|-|f(c)||<\varepsilon))$
+\item $\displaystyle \forall f\colon\mathbb{R}\to\mathbb{R}\ \forall c,D\in\mathbb{R}\ (\lim_{h\to 0}\frac{f(c+h)-f(c)}{h}=D\implies \forall \varepsilon\in\mathbb{R}^{+}\ \exists\delta\in\mathbb{R}^{+}\ \forall x\in \mathbb{R}\ (|x-c|<\delta\implies |f(x)-f(c)|<\varepsilon))$
+\item $\displaystyle \forall f,g\colon\mathbb{R}\to\mathbb{R}\ \forall c,D,E\in\mathbb{R}\ (\lim_{h\to 0}\frac{f(c+h)-f(c)}{h}=D\land \lim_{h\to 0}\frac{g(c+h)-g(c)}{h}=E\implies \lim_{h\to 0}\frac{f(c+h)g(c+h)-f(c)g(c)}{h}=Dg(c)+f(c)E)$
+\item $\displaystyle \forall f\colon\mathbb{R}\to\mathbb{R}\ \forall c,D\in\mathbb{R}\ (\lim_{h\to 0}\frac{f(c+h)-f(c)}{h}=D\land (\forall x\in\mathbb{R}\ (f(x)\le f(c)))\implies D=0)$
+\item $\displaystyle \forall a,b\in\mathbb{R}^{\mathbb{N}}\ \forall L,M\in\mathbb{R}\ (\lim_{n\to\infty}a_n=L\land \lim_{n\to\infty}b_n=M\implies \lim_{n\to\infty}(a_n+b_n)=L+M)$
+\item $\displaystyle \forall a,b\in\mathbb{R}^{\mathbb{N}}\ \forall L,M\in\mathbb{R}\ (\lim_{n\to\infty}a_n=L\land \lim_{n\to\infty}b_n=M\implies \lim_{n\to\infty}(a_nb_n)=LM)$
+\item $\displaystyle \forall a,b\in\mathbb{R}^{\mathbb{N}}\ \forall L,M\in\mathbb{R}\ (\lim_{n\to\infty}a_n=L\land \lim_{n\to\infty}b_n=M\land M\ne0\implies \lim_{n\to\infty}\frac{a_n}{b_n}=\frac{L}{M})$
+\item $\displaystyle \forall a,b\in\mathbb{R}^{\mathbb{N}}\ \forall L,M\in\mathbb{R}\ (\lim_{n\to\infty}a_n=L\land \lim_{n\to\infty}b_n=M\land M\ne0\implies \lim_{n\to\infty}\frac{1}{b_n}=\frac{1}{M})$
+\item $\displaystyle \forall a,b\in\mathbb{R}^{\mathbb{N}}\ \forall L,M\in\mathbb{R}\ (\lim_{n\to\infty}a_n=L\land \lim_{n\to\infty}b_n=M\implies \lim_{n\to\infty}(3a_n-2b_n)=3L-2M)$
+\item $\displaystyle \forall a,b\in\mathbb{R}^{\mathbb{N}}\ \forall L,M\in\mathbb{R}\ (\lim_{n\to\infty}a_n=L\land \lim_{n\to\infty}b_n=M\implies \lim_{n\to\infty}a_n^2=L^2)$
+\item $\displaystyle \forall a,b\in\mathbb{R}^{\mathbb{N}}\ \forall L,M\in\mathbb{R}\ (\lim_{n\to\infty}a_n=L\land \lim_{n\to\infty}b_n=M\implies \lim_{n\to\infty}a_n^3=L^3)$
+\item $\displaystyle \forall a,b\in\mathbb{R}^{\mathbb{N}}\ \forall L,M\in\mathbb{R}\ (\lim_{n\to\infty}a_n=L\land \lim_{n\to\infty}b_n=M\implies \lim_{n\to\infty}\max(a_n,b_n)=\max(L,M))$
+\item $\displaystyle \forall a,b\in\mathbb{R}^{\mathbb{N}}\ \forall L,M\in\mathbb{R}\ (\lim_{n\to\infty}a_n=L\land \lim_{n\to\infty}b_n=M\implies \lim_{n\to\infty}|a_n-b_n|=|L-M|)$
+\item $\displaystyle \forall a,b\in\mathbb{R}^{\mathbb{N}}\ \forall L,M\in\mathbb{R}\ (\lim_{n\to\infty}a_n=L\land \lim_{n\to\infty}b_n=L\implies \forall c\in\mathbb{R}^{\mathbb{N}}\ ((\forall n\in\mathbb{N}\ (a_n\le c_n\land c_n\le b_n))\implies \lim_{n\to\infty}c_n=L))$
+\item $\displaystyle \forall f,g\colon\mathbb{R}\to\mathbb{R}\ \forall c,L,M\in\mathbb{R}\ (\lim_{x\to c}f(x)=L\land \lim_{x\to c}g(x)=M\implies \lim_{x\to c}(f(x)+g(x))=L+M)$
+\item $\displaystyle \forall f,g\colon\mathbb{R}\to\mathbb{R}\ \forall c,L,M\in\mathbb{R}\ (\lim_{x\to c}f(x)=L\land \lim_{x\to c}g(x)=M\implies \lim_{x\to c}(f(x)g(x))=LM)$
+\item $\displaystyle \forall f,g\colon\mathbb{R}\to\mathbb{R}\ \forall c,L,M\in\mathbb{R}\ (\lim_{x\to c}f(x)=L\land \lim_{x\to c}g(x)=M\land M\ne0\implies \lim_{x\to c}\frac{f(x)}{g(x)}=\frac{L}{M})$
+\item $\displaystyle \forall f,g\colon\mathbb{R}\to\mathbb{R}\ \forall c,L,M\in\mathbb{R}\ (\lim_{x\to c}f(x)=L\land \lim_{x\to c}g(x)=M\implies \lim_{x\to c}f(x)^2g(x)=L^2M)$
+\item $\displaystyle \forall a,b\in\mathbb{R}^{\mathbb{N}}\ \forall L,M\in\mathbb{R}\ (\lim_{n\to\infty}a_n=L\land \lim_{n\to\infty}b_n=M\implies \lim_{n\to\infty}(a_n(b_n-M))=0)$
+\item $\displaystyle \forall a,b\in\mathbb{R}^{\mathbb{N}}\ \forall L,M\in\mathbb{R}\ (\lim_{n\to\infty}a_n=L\land \lim_{n\to\infty}b_n=M\implies \lim_{n\to\infty}(a_nb_n^2-a_n)=LM^2-L)$
+\item $\displaystyle \forall a,b\in\mathbb{R}^{\mathbb{N}}\ \forall L,M\in\mathbb{R}\ (\lim_{n\to\infty}a_n=+\infty\land \lim_{n\to\infty}b_n=+\infty\implies \lim_{n\to\infty}(a_nb_n)=+\infty)$
+\item $\displaystyle \forall a,b\in\mathbb{R}^{\mathbb{N}}\ \forall L,M\in\mathbb{R}\ (\lim_{n\to\infty}a_n=L\land \lim_{n\to\infty}b_n=+\infty\implies \lim_{n\to\infty}\frac{a_n}{b_n}=0)$
+\item $\displaystyle \forall a,b\in\mathbb{R}^{\mathbb{N}}\ \forall L,M\in\mathbb{R}\ (\lim_{n\to\infty}a_n=L\land \lim_{n\to\infty}b_n=M\implies \lim_{n\to\infty}(a_n+b_{n+1})=L+M)$
+\item $\displaystyle \forall a,b\in\mathbb{R}^{\mathbb{N}}\ \forall L,M\in\mathbb{R}\ (\lim_{n\to\infty}a_n=L\land \lim_{n\to\infty}b_n=M\implies \lim_{n\to\infty}(a_{2n}b_{n+3})=LM)$
+\item $\displaystyle \forall f,g\colon\mathbb{R}\to\mathbb{R}\ \forall c,L,M\in\mathbb{R}\ (\lim_{x\to c}f(x)=L\implies \forall a\in\mathbb{R}^{\mathbb{N}}\ ((\lim_{n\to\infty}a_n=c\land \forall n\in\mathbb{N}\ (a_n\ne c))\implies \lim_{n\to\infty}f(a_n)=L))$
+\end{enumerate}
+
+% FILE: false_real_definitions_a1
+\subsection{The same statements with a hypothesis removed or a conclusion changed (26)}
+Each statement is false. The program must find sequences, functions or numbers that refute it and certify the refutation against
+the source.
+\begin{enumerate}
+\item $\displaystyle \forall a\in\mathbb{R}^{\mathbb{N}}\ (\forall n\in\mathbb{N}\ (a_n\le a_{n+1})\implies \exists K\in\mathbb{R}\ (\lim_{n\to\infty} a_n=K))$
+\item $\displaystyle \forall a\in\mathbb{R}^{\mathbb{N}}\ \forall M\in\mathbb{R}\ (\forall n\in\mathbb{N}\ (a_n\le M)\implies \exists K\in\mathbb{R}\ (\lim_{n\to\infty} a_n=K))$
+\item $\displaystyle \forall a\in\mathbb{R}^{\mathbb{N}}\ ((\exists M\in\mathbb{R}\ \forall n\in\mathbb{N}\ (|a_n|\le M))\implies \forall e\in\mathbb{R}^{+}\ \exists N\in\mathbb{N}\ \forall m,n\in\mathbb{N}\ (m\ge N\land n\ge N\implies |a_m-a_n|<e))$
+\item $\displaystyle \forall a\in\mathbb{R}^{\mathbb{N}}\ \forall k\colon\mathbb{N}\to\mathbb{N}\ \forall L\in\mathbb{R}\ ((\forall n\in\mathbb{N}\ (k_n<k_{n+1}))\land \lim_{n\to\infty} a_{k_n}=L\implies \lim_{n\to\infty} a_n=L)$
+\item $\displaystyle \forall a,b\in\mathbb{R}^{\mathbb{N}}\ \forall L,M\in\mathbb{R}\ (\lim_{n\to\infty} a_n=L\land \lim_{n\to\infty} b_n=M\land (\forall n\in\mathbb{N}\ (a_n<b_n))\implies L<M)$
+\item $\displaystyle \forall a,b\in\mathbb{R}^{\mathbb{N}}\ (\lim_{n\to\infty} a_n=0\implies \lim_{n\to\infty} (a_nb_n)=0)$
+\item $\displaystyle \forall a\in\mathbb{R}^{\mathbb{N}}\ \forall L\in\mathbb{R}\ (\lim_{n\to\infty} |a_n|=|L|\implies \lim_{n\to\infty} a_n=L)$
+\item $\displaystyle \forall a\in\mathbb{R}^{\mathbb{N}}\ \forall k\colon\mathbb{N}\to\mathbb{N}\ \forall L\in\mathbb{R}\ (\lim_{n\to\infty} a_n=L\implies \lim_{n\to\infty} a_{k_n}=L)$
+\item $\displaystyle \forall a,b\in\mathbb{R}^{\mathbb{N}}\ (\lim_{n\to\infty} a_n=+\infty\implies \lim_{n\to\infty} (a_n+b_n)=+\infty)$
+\item $\displaystyle \forall a\in\mathbb{R}^{\mathbb{N}}\ (\lim_{n\to\infty} a_n=0\land (\forall n\in\mathbb{N}\ (a_n\ne0))\implies \lim_{n\to\infty} \frac{1}{a_n}=+\infty)$
+\item $\displaystyle \forall a\in\mathbb{R}^{\mathbb{N}}\ ((\forall M\in\mathbb{R}\ \exists n\in\mathbb{N}\ (a_n>M))\implies \lim_{n\to\infty} a_n=+\infty)$
+\item $\displaystyle \forall a\in\mathbb{R}^{\mathbb{N}}\ ((\forall n\in\mathbb{N}\ (|a_{n+1}|\le |a_n|))\implies \lim_{n\to\infty} a_n=0)$
+\item $\displaystyle \forall S\subseteq\mathbb{R}\ \forall z,M\in\mathbb{R}\ (z\in S\land (\forall x\in S\ (x\le M))\implies \exists s\in S\ (\forall x\in S\ (x\le s)))$
+\item $\displaystyle \forall f\colon\mathbb{R}\to\mathbb{R}\ \forall a\in\mathbb{R}^{\mathbb{N}}\ \forall c\in\mathbb{R}\ (\lim_{n\to\infty} a_n=c\implies \lim_{n\to\infty} f(a_n)=f(c))$
+\item $\displaystyle \forall f\colon\mathbb{R}\to\mathbb{R}\ ((\forall x\in[0,1]\ (0\le f(x)\land f(x)\le1))\implies \exists x\in[0,1]\ (f(x)=x))$
+\item $\displaystyle \forall f\colon\mathbb{R}\to\mathbb{R}\ \forall a,b\in\mathbb{R}\ (a<b\land (\forall u\in (a,b)\ \forall \varepsilon\in\mathbb{R}^{+}\ \exists\delta\in\mathbb{R}^{+}\ \forall x\in (a,b)\ (|x-u|<\delta\implies |f(x)-f(u)|<\varepsilon))\implies \exists M\in\mathbb{R}\ \forall x\in(a,b)\ (|f(x)|\le M))$
+\item $\displaystyle \forall f\colon\mathbb{R}\to\mathbb{R}\ \forall c\in\mathbb{R}\ ((\forall x,y\in\mathbb{R}\ (x\le y\implies f(x)\le f(y)))\implies \exists L\in\mathbb{R}\ (\lim_{x\to c}f(x)=L))$
+\item $\displaystyle \forall f\colon\mathbb{R}\to\mathbb{R}\ \forall c\in\mathbb{R}\ ((\forall \varepsilon\in\mathbb{R}^{+}\ \exists\delta\in\mathbb{R}^{+}\ \forall x\in\mathbb{R}\ (|x-c|<\delta\implies ||f(x)|-|f(c)||<\varepsilon))\implies \forall \varepsilon\in\mathbb{R}^{+}\ \exists\delta\in\mathbb{R}^{+}\ \forall x\in \mathbb{R}\ (|x-c|<\delta\implies |f(x)-f(c)|<\varepsilon))$
+\item $\displaystyle \forall f\colon\mathbb{R}\to\mathbb{R}\ \forall c\in\mathbb{R}\ ((\forall \varepsilon\in\mathbb{R}^{+}\ \exists\delta\in\mathbb{R}^{+}\ \forall x\in \mathbb{R}\ (|x-c|<\delta\implies |f(x)-f(c)|<\varepsilon))\implies \exists D\in\mathbb{R}\ (\lim_{h\to 0}\frac{f(c+h)-f(c)}{h}=D))$
+\item $\displaystyle \forall f,g\colon\mathbb{R}\to\mathbb{R}\ \forall c,D,E\in\mathbb{R}\ (\lim_{h\to 0}\frac{f(c+h)-f(c)}{h}=D\land \lim_{h\to 0}\frac{g(c+h)-g(c)}{h}=E\implies \lim_{h\to 0}\frac{f(c+h)g(c+h)-f(c)g(c)}{h}=DE)$
+\item $\displaystyle \forall f\colon\mathbb{R}\to\mathbb{R}\ ((\forall x,y\in\mathbb{R}\ (|f(x)-f(y)|\le|x-y|))\implies \forall x,y\in\mathbb{R}\ (f(x)=f(y)))$
+\item $\displaystyle \forall a,b\in\mathbb{R}^{\mathbb{N}}\ \forall L,M\in\mathbb{R}\ (\lim_{n\to\infty}a_n=L\land \lim_{n\to\infty}b_n=M\implies \lim_{n\to\infty}(a_nb_n)=L+M)$
+\item $\displaystyle \forall a,b\in\mathbb{R}^{\mathbb{N}}\ \forall L,M\in\mathbb{R}\ (\lim_{n\to\infty}a_n=L\land \lim_{n\to\infty}b_n=M\implies \lim_{n\to\infty}\frac{a_n}{b_n}=\frac{L}{M})$
+\item $\displaystyle \forall a,b\in\mathbb{R}^{\mathbb{N}}\ \forall L,M\in\mathbb{R}\ (\lim_{n\to\infty}a_n=L\land \lim_{n\to\infty}b_n=M\implies \lim_{n\to\infty}a_n^2=L)$
+\item $\displaystyle \forall a,b\in\mathbb{R}^{\mathbb{N}}\ \forall L,M\in\mathbb{R}\ (\lim_{n\to\infty}a_n=L\land \lim_{n\to\infty}b_n=M\implies \forall c\in\mathbb{R}^{\mathbb{N}}\ ((\forall n\in\mathbb{N}\ (a_n\le c_n\land c_n\le b_n))\implies \lim_{n\to\infty}c_n=L))$
+\item $\displaystyle \forall a,b\in\mathbb{R}^{\mathbb{N}}\ \forall L,M\in\mathbb{R}\ (\lim_{n\to\infty}a_n=+\infty\land \lim_{n\to\infty}b_n=M\implies \lim_{n\to\infty}(a_nb_n)=+\infty)$
+\end{enumerate}
+
+% FILE: real_definitions_beyond_a1
+\subsection{True statements still beyond the definitions calculus (40)}
+These theorems need a principle that the calculus does not have yet (completeness, induction, choice). They are true, so they
+must not be refuted.
+\begin{enumerate}
+\item $\displaystyle \forall a\in\mathbb{R}^{\mathbb{N}}\ \forall L\in\mathbb{R}\ (\lim_{n\to\infty} a_n=L\implies \exists M\in\mathbb{R}\ \forall n\in\mathbb{N}\ (|a_n|\le M))$
+\item $\displaystyle \forall a\in\mathbb{R}^{\mathbb{N}}\ \forall M\in\mathbb{R}\ ((\forall n\in\mathbb{N}\ (a_n\le a_{n+1}))\land (\forall n\in\mathbb{N}\ (a_n\le M))\implies \exists K\in\mathbb{R}\ (\lim_{n\to\infty} a_n=K))$
+\item $\displaystyle \forall a\in\mathbb{R}^{\mathbb{N}}\ ((\forall e\in\mathbb{R}^{+}\ \exists N\in\mathbb{N}\ \forall m,n\in\mathbb{N}\ (m\ge N\land n\ge N\implies |a_m-a_n|<e))\implies \exists K\in\mathbb{R}\ (\lim_{n\to\infty} a_n=K))$
+\item $\displaystyle \forall a\in\mathbb{R}^{\mathbb{N}}\ ((\forall e\in\mathbb{R}^{+}\ \exists N\in\mathbb{N}\ \forall m,n\in\mathbb{N}\ (m\ge N\land n\ge N\implies |a_m-a_n|<e))\implies \exists M\in\mathbb{R}\ \forall n\in\mathbb{N}\ (|a_n|\le M))$
+\item $\displaystyle \forall a\in\mathbb{R}^{\mathbb{N}}\ \forall k\colon\mathbb{N}\to\mathbb{N}\ \forall L\in\mathbb{R}\ ((\forall e\in\mathbb{R}^{+}\ \exists N\in\mathbb{N}\ \forall m,n\in\mathbb{N}\ (m\ge N\land n\ge N\implies |a_m-a_n|<e))\land (\forall n\in\mathbb{N}\ (k_n<k_{n+1}))\land \lim_{n\to\infty} a_{k_n}=L\implies \lim_{n\to\infty} a_n=L)$
+\item $\displaystyle \forall a\in\mathbb{R}^{\mathbb{N}}\ \forall k\colon\mathbb{N}\to\mathbb{N}\ \forall L\in\mathbb{R}\ (\lim_{n\to\infty} a_n=L\land (\forall n\in\mathbb{N}\ (k_n<k_{n+1}))\implies \lim_{n\to\infty} a_{k_n}=L)$
+\item $\displaystyle \forall a\in\mathbb{R}^{\mathbb{N}}\ ((\forall n\in\mathbb{N}\ (a_n\le a_{n+1}))\land (\forall M\in\mathbb{R}\ \exists n\in\mathbb{N}\ (a_n>M))\implies \lim_{n\to\infty} a_n=+\infty)$
+\item $\displaystyle \forall a,b\in\mathbb{R}^{\mathbb{N}}\ ((\forall n\in\mathbb{N}\ (a_n\le a_{n+1}\land a_{n+1}\le b_{n+1}\land b_{n+1}\le b_n))\implies \exists x\in\mathbb{R}\ \forall n\in\mathbb{N}\ (a_n\le x\land x\le b_n))$
+\item $\displaystyle \forall x,y\in\mathbb{R}\ (x<y\implies \exists q\in\mathbb{Q}\ (x<q\land q<y))$
+\item $\displaystyle \forall a\in\mathbb{R}^{\mathbb{N}}\ \forall q\in\mathbb{R}\ (0<q\land q<1\land (\forall n\in\mathbb{N}\ (|a_{n+1}|\le q|a_n|))\implies \lim_{n\to\infty} a_n=0)$
+\item $\displaystyle \forall S\subseteq\mathbb{R}\ \forall z,M\in\mathbb{R}\ (z\in S\land (\forall x\in S\ (x\le M))\implies \exists s\in\mathbb{R}\ ((\forall x\in S\ (x\le s))\land(\forall e\in\mathbb{R}^{+}\ \exists x\in S\ (s-e<x))))$
+\item $\displaystyle \forall f\colon\mathbb{R}\to\mathbb{R}\ \forall c\in\mathbb{R}\ ((\forall a\in\mathbb{R}^{\mathbb{N}}\ (\lim_{n\to\infty}a_n=c\implies\lim_{n\to\infty}f(a_n)=f(c)))\implies \forall \varepsilon\in\mathbb{R}^{+}\ \exists\delta\in\mathbb{R}^{+}\ \forall x\in \mathbb{R}\ (|x-c|<\delta\implies |f(x)-f(c)|<\varepsilon))$
+\item $\displaystyle \forall f\colon\mathbb{R}\to\mathbb{R}\ \forall a,b\in\mathbb{R}\ (a<b\land (\forall u\in [a,b]\ \forall \varepsilon\in\mathbb{R}^{+}\ \exists\delta\in\mathbb{R}^{+}\ \forall x\in [a,b]\ (|x-u|<\delta\implies |f(x)-f(u)|<\varepsilon))\land f(a)\le0\land 0\le f(b)\implies \exists x\in[a,b]\ (f(x)=0))$
+\item $\displaystyle \forall f\colon\mathbb{R}\to\mathbb{R}\ ((\forall u\in [0,1]\ \forall \varepsilon\in\mathbb{R}^{+}\ \exists\delta\in\mathbb{R}^{+}\ \forall x\in [0,1]\ (|x-u|<\delta\implies |f(x)-f(u)|<\varepsilon))\land (\forall x\in[0,1]\ (0\le f(x)\land f(x)\le1))\implies \exists x\in[0,1]\ (f(x)=x))$
+\item $\displaystyle \forall f\colon\mathbb{R}\to\mathbb{R}\ \forall a,b\in\mathbb{R}\ (a<b\land (\forall u\in [a,b]\ \forall \varepsilon\in\mathbb{R}^{+}\ \exists\delta\in\mathbb{R}^{+}\ \forall x\in [a,b]\ (|x-u|<\delta\implies |f(x)-f(u)|<\varepsilon))\implies \exists M\in\mathbb{R}\ \forall x\in[a,b]\ (|f(x)|\le M))$
+\item $\displaystyle \forall f\colon\mathbb{R}\to\mathbb{R}\ \forall a,b\in\mathbb{R}\ (a<b\land (\forall u\in [a,b]\ \forall \varepsilon\in\mathbb{R}^{+}\ \exists\delta\in\mathbb{R}^{+}\ \forall x\in [a,b]\ (|x-u|<\delta\implies |f(x)-f(u)|<\varepsilon))\implies \exists p\in[a,b]\ \forall x\in[a,b]\ (f(x)\le f(p)))$
+\item $\displaystyle \forall f\colon\mathbb{R}\to\mathbb{R}\ \forall a,b\in\mathbb{R}\ (a<b\land (\forall u\in [a,b]\ \forall \varepsilon\in\mathbb{R}^{+}\ \exists\delta\in\mathbb{R}^{+}\ \forall x\in [a,b]\ (|x-u|<\delta\implies |f(x)-f(u)|<\varepsilon))\implies \forall \varepsilon\in\mathbb{R}^{+}\ \exists\delta\in\mathbb{R}^{+}\ \forall x,y\in [a,b]\ (|x-y|<\delta\implies |f(x)-f(y)|<\varepsilon))$
+\item $\displaystyle \forall f\colon\mathbb{R}\to\mathbb{R}\ ((\forall u\in \mathbb{R}\ \forall \varepsilon\in\mathbb{R}^{+}\ \exists\delta\in\mathbb{R}^{+}\ \forall x\in \mathbb{R}\ (|x-u|<\delta\implies |f(x)-f(u)|<\varepsilon))\land (\forall q\in\mathbb{Q}\ (f(q)=0))\implies \forall x\in\mathbb{R}\ (f(x)=0))$
+\item $\displaystyle \forall f\colon\mathbb{R}\to\mathbb{R}\ \forall c\in\mathbb{R}\ ((\forall x,y\in\mathbb{R}\ (x\le y\implies f(x)\le f(y)))\implies \exists L\in\mathbb{R}\ (\lim_{x\to c^{-}}f(x)=L))$
+\item $\displaystyle \forall f,g\colon\mathbb{R}\to\mathbb{R}\ \forall c,D,E\in\mathbb{R}\ (\lim_{h\to 0}\frac{f(c+h)-f(c)}{h}=D\land \lim_{h\to 0}\frac{g(f(c)+h)-g(f(c))}{h}=E\implies \lim_{h\to 0}\frac{g(f(c+h))-g(f(c))}{h}=ED)$
+\item $\displaystyle \forall f,d\colon\mathbb{R}\to\mathbb{R}\ \forall a,b\in\mathbb{R}\ (a<b\land (\forall u\in [a,b]\ \forall \varepsilon\in\mathbb{R}^{+}\ \exists\delta\in\mathbb{R}^{+}\ \forall x\in [a,b]\ (|x-u|<\delta\implies |f(x)-f(u)|<\varepsilon))\land (\forall x\in (a,b)\ \lim_{h\to 0}\frac{f(x+h)-f(x)}{h}=d(x))\land f(a)=f(b)\implies \exists c\in(a,b)\ (d(c)=0))$
+\item $\displaystyle \forall f,d\colon\mathbb{R}\to\mathbb{R}\ \forall a,b\in\mathbb{R}\ (a<b\land (\forall u\in [a,b]\ \forall \varepsilon\in\mathbb{R}^{+}\ \exists\delta\in\mathbb{R}^{+}\ \forall x\in [a,b]\ (|x-u|<\delta\implies |f(x)-f(u)|<\varepsilon))\land (\forall x\in (a,b)\ \lim_{h\to 0}\frac{f(x+h)-f(x)}{h}=d(x))\implies \exists c\in(a,b)\ (f(b)-f(a)=d(c)(b-a)))$
+\item $\displaystyle \forall f,g,d,e\colon\mathbb{R}\to\mathbb{R}\ \forall a,b\in\mathbb{R}\ (a<b\land (\forall u\in [a,b]\ \forall \varepsilon\in\mathbb{R}^{+}\ \exists\delta\in\mathbb{R}^{+}\ \forall x\in [a,b]\ (|x-u|<\delta\implies |f(x)-f(u)|<\varepsilon))\land (\forall u\in [a,b]\ \forall \varepsilon\in\mathbb{R}^{+}\ \exists\delta\in\mathbb{R}^{+}\ \forall x\in [a,b]\ (|x-u|<\delta\implies |g(x)-g(u)|<\varepsilon))\land (\forall x\in (a,b)\ \lim_{h\to 0}\frac{f(x+h)-f(x)}{h}=d(x))\land (\forall x\in (a,b)\ \lim_{h\to 0}\frac{g(x+h)-g(x)}{h}=e(x))\implies \exists c\in(a,b)\ ((g(b)-g(a))d(c)=(f(b)-f(a))e(c)))$
+\item $\displaystyle \forall f\colon\mathbb{R}\to\mathbb{R}\ ((\forall x\in\mathbb{R}\ \lim_{h\to 0}\frac{f(x+h)-f(x)}{h}=0)\implies \forall x,y\in\mathbb{R}\ (f(x)=f(y)))$
+\item $\displaystyle \forall f,d\colon\mathbb{R}\to\mathbb{R}\ ((\forall x\in \mathbb{R}\ \lim_{h\to 0}\frac{f(x+h)-f(x)}{h}=d(x))\land (\forall x\in\mathbb{R}\ (d(x)>0))\implies \forall x,y\in\mathbb{R}\ (x<y\implies f(x)<f(y)))$
+\item $\displaystyle \forall f,d\colon\mathbb{R}\to\mathbb{R}\ \forall K\in\mathbb{R}\ ((\forall x\in \mathbb{R}\ \lim_{h\to 0}\frac{f(x+h)-f(x)}{h}=d(x))\land (\forall x\in\mathbb{R}\ (|d(x)|\le K))\implies \forall x,y\in\mathbb{R}\ (|f(x)-f(y)|\le K|x-y|))$
+\item $\displaystyle \forall f,d\colon\mathbb{R}\to\mathbb{R}\ \forall a,b\in\mathbb{R}\ (a<b\land (\forall x\in \mathbb{R}\ \lim_{h\to 0}\frac{f(x+h)-f(x)}{h}=d(x))\land d(a)<0\land 0<d(b)\implies \exists c\in(a,b)\ (d(c)=0))$
+\item $\displaystyle \forall f\colon\mathbb{R}\to\mathbb{R}\ ((\forall x,y\in\mathbb{R}\ (|f(x)-f(y)|\le(x-y)^2))\implies \forall x,y\in\mathbb{R}\ (f(x)=f(y)))$
+\item $\displaystyle \forall f,g\colon\mathbb{R}\to\mathbb{R}\ \forall c,D,E\in\mathbb{R}\ (\lim_{h\to 0}\frac{f(c+h)-f(c)}{h}=D\land \lim_{h\to 0}\frac{g(c+h)-g(c)}{h}=E\land f(c)=0\land g(c)=0\land E\ne0\implies \lim_{h\to 0}\frac{f(c+h)}{g(c+h)}=\frac{D}{E})$
+\item $\displaystyle \forall a\in\mathbb{R}^{\mathbb{N}}\ (\sum_{k=1}^{\infty}a_k\in\mathbb{R}\implies \lim_{n\to\infty} a_n=0)$
+\item $\displaystyle \forall a,b\in\mathbb{R}^{\mathbb{N}}\ ((\forall n\in\mathbb{N}\ (0\le a_n\land a_n\le b_n))\land \sum_{k=1}^{\infty}b_k\in\mathbb{R}\implies \sum_{k=1}^{\infty}a_k\in\mathbb{R})$
+\item $\displaystyle \forall a\in\mathbb{R}^{\mathbb{N}}\ (\sum_{k=1}^{\infty}|a_k|\in\mathbb{R}\implies \sum_{k=1}^{\infty}a_k\in\mathbb{R})$
+\item $\displaystyle \forall a,b\in\mathbb{R}^{\mathbb{N}}\ (\sum_{k=1}^{\infty}a_k\in\mathbb{R}\land \sum_{k=1}^{\infty}b_k\in\mathbb{R}\implies \sum_{k=1}^{\infty}(a_k+b_k)\in\mathbb{R})$
+\item $\displaystyle \forall b\in\mathbb{R}^{\mathbb{N}}\ ((\forall n\in\mathbb{N}\ (b_{n+1}\le b_n))\land \lim_{n\to\infty} b_n=0\implies \sum_{k=1}^{\infty}(-1)^kb_k\in\mathbb{R})$
+\item $\displaystyle \forall a\in\mathbb{R}^{\mathbb{N}}\ \forall q\in\mathbb{R}\ (0<q\land q<1\land (\forall n\in\mathbb{N}\ (|a_{n+1}|\le q|a_n|))\implies \sum_{k=1}^{\infty}a_k\in\mathbb{R})$
+\item $\displaystyle \forall a,b\in\mathbb{R}^{\mathbb{N}}\ \forall M\in\mathbb{R}\ ((\forall n\in\mathbb{N}\ (|\sum_{k=1}^{n}a_k|\le M))\land (\forall n\in\mathbb{N}\ (b_{n+1}\le b_n))\land \lim_{n\to\infty} b_n=0\implies \sum_{k=1}^{\infty}a_kb_k\in\mathbb{R})$
+\item $\displaystyle \forall a\in\mathbb{R}^{\mathbb{N}}\ ((\forall n\in\mathbb{N}\ (0\le a_n))\land \sum_{k=1}^{\infty}a_k\in\mathbb{R}\implies \sum_{k=1}^{\infty}a_k^2\in\mathbb{R})$
+\item $\displaystyle \forall a,b\in\mathbb{R}^{\mathbb{N}}\ (\sum_{k=1}^{\infty}a_k^2\in\mathbb{R}\land \sum_{k=1}^{\infty}b_k^2\in\mathbb{R}\implies \sum_{k=1}^{\infty}a_kb_k\in\mathbb{R})$
+\item $\displaystyle \forall a,b\in\mathbb{R}^{\mathbb{N}}\ \forall L,M\in\mathbb{R}\ (\lim_{n\to\infty}a_n=L\land \lim_{n\to\infty}b_n=M\implies \lim_{n\to\infty}\frac{a_n+1}{b_n^2+1}=\frac{L+1}{M^2+1})$
+\item $\displaystyle \forall a,b\in\mathbb{R}^{\mathbb{N}}\ \forall L,M\in\mathbb{R}\ (\lim_{n\to\infty}a_n=+\infty\land \lim_{n\to\infty}b_n=M\land M>0\implies \lim_{n\to\infty}(a_nb_n)=+\infty)$
+\end{enumerate}
+
+% FILE: false_real_definitions_beyond_a1
+\subsection{False statements whose counterexample is not found (16)}
+Their counterexamples need a function outside the catalog, for instance one built from a series or a sine. They are false, so
+they must not be proved.
+The last one
+was proved on 22 December 2026, when the limit at an endpoint of the domain was read as false; a function on an interval is not read any more.
+\begin{enumerate}
+\item $\displaystyle \forall f,g\colon\mathbb{R}\to\mathbb{R}\ \forall c\in\mathbb{R}\ ((\forall \varepsilon\in\mathbb{R}^{+}\ \exists\delta\in\mathbb{R}^{+}\ \forall x\in \mathbb{R}\ (|x-c|<\delta\implies |f(x)-f(c)|<\varepsilon))\land (\forall \varepsilon\in\mathbb{R}^{+}\ \exists\delta\in\mathbb{R}^{+}\ \forall x\in \mathbb{R}\ (|x-c|<\delta\implies |g(x)-g(c)|<\varepsilon))\implies \forall \varepsilon\in\mathbb{R}^{+}\ \exists\delta\in\mathbb{R}^{+}\ \forall x\in\mathbb{R}\ (|x-c|<\delta\implies |g(f(x))-g(f(c))|<\varepsilon))$
+\item $\displaystyle \forall f\colon\mathbb{R}\to\mathbb{R}\ ((\forall u\in \mathbb{R}\ \forall \varepsilon\in\mathbb{R}^{+}\ \exists\delta\in\mathbb{R}^{+}\ \forall x\in \mathbb{R}\ (|x-u|<\delta\implies |f(x)-f(u)|<\varepsilon))\implies \forall \varepsilon\in\mathbb{R}^{+}\ \exists\delta\in\mathbb{R}^{+}\ \forall x,y\in \mathbb{R}\ (|x-y|<\delta\implies |f(x)-f(y)|<\varepsilon))$
+\item $\displaystyle \forall f\colon\mathbb{R}\to\mathbb{R}\ \forall a\in\mathbb{R}^{\mathbb{N}}\ ((\forall e\in\mathbb{R}^{+}\ \exists N\in\mathbb{N}\ \forall m,n\in\mathbb{N}\ (m\ge N\land n\ge N\implies |a_m-a_n|<e))\implies \forall e\in\mathbb{R}^{+}\ \exists N\in\mathbb{N}\ \forall m,n\in\mathbb{N}\ (m\ge N\land n\ge N\implies |f(a_m)-f(a_n)|<e))$
+\item $\displaystyle \forall f\colon\mathbb{R}\to\mathbb{R}\ ((\forall \varepsilon\in\mathbb{R}^{+}\ \exists\delta\in\mathbb{R}^{+}\ \forall x,y\in \mathbb{R}\ (|x-y|<\delta\implies |f(x)-f(y)|<\varepsilon))\implies \exists K\in\mathbb{R}\ \forall x,y\in\mathbb{R}\ (|f(x)-f(y)|\le K|x-y|))$
+\item $\displaystyle \forall f\colon\mathbb{R}\to\mathbb{R}\ \forall a,b\in\mathbb{R}\ (a<b\land f(a)\le0\land 0\le f(b)\implies \exists x\in[a,b]\ (f(x)=0))$
+\item $\displaystyle \forall f\colon\mathbb{R}\to\mathbb{R}\ ((\forall u\in \mathbb{R}\ \forall \varepsilon\in\mathbb{R}^{+}\ \exists\delta\in\mathbb{R}^{+}\ \forall x\in \mathbb{R}\ (|x-u|<\delta\implies |f(x)-f(u)|<\varepsilon))\land (\forall x\in\mathbb{R}\ (|f(x)|\le1))\implies \exists p\in\mathbb{R}\ \forall x\in\mathbb{R}\ (f(x)\le f(p)))$
+\item $\displaystyle \forall f\colon\mathbb{R}\to\mathbb{R}\ \forall a,b\in\mathbb{R}\ (a<b\land (\forall u\in (a,b)\ \forall \varepsilon\in\mathbb{R}^{+}\ \exists\delta\in\mathbb{R}^{+}\ \forall x\in (a,b)\ (|x-u|<\delta\implies |f(x)-f(u)|<\varepsilon))\implies \forall \varepsilon\in\mathbb{R}^{+}\ \exists\delta\in\mathbb{R}^{+}\ \forall x,y\in (a,b)\ (|x-y|<\delta\implies |f(x)-f(y)|<\varepsilon))$
+\item $\displaystyle \forall f\colon\mathbb{R}\to\mathbb{R}\ ((\forall q\in\mathbb{Q}\ (f(q)=0))\implies \forall x\in\mathbb{R}\ (f(x)=0))$
+\item $\displaystyle \forall f,d\colon\mathbb{R}\to\mathbb{R}\ \forall a,b\in\mathbb{R}\ (a<b\land (\forall x\in (a,b)\ \lim_{h\to 0}\frac{f(x+h)-f(x)}{h}=d(x))\land f(a)=f(b)\implies \exists c\in(a,b)\ (d(c)=0))$
+\item $\displaystyle \forall f,d\colon\mathbb{R}\to\mathbb{R}\ ((\forall x\in \mathbb{R}\ \lim_{h\to 0}\frac{f(x+h)-f(x)}{h}=d(x))\land (\forall x,y\in\mathbb{R}\ (x<y\implies f(x)<f(y)))\implies \forall x\in\mathbb{R}\ (d(x)>0))$
+\item $\displaystyle \forall a\in\mathbb{R}^{\mathbb{N}}\ (\lim_{n\to\infty} a_n=0\implies \sum_{k=1}^{\infty}a_k\in\mathbb{R})$
+\item $\displaystyle \forall a,b\in\mathbb{R}^{\mathbb{N}}\ ((\forall n\in\mathbb{N}\ (a_n\le b_n))\land \sum_{k=1}^{\infty}b_k\in\mathbb{R}\implies \sum_{k=1}^{\infty}a_k\in\mathbb{R})$
+\item $\displaystyle \forall a\in\mathbb{R}^{\mathbb{N}}\ (\sum_{k=1}^{\infty}a_k\in\mathbb{R}\implies \sum_{k=1}^{\infty}|a_k|\in\mathbb{R})$
+\item $\displaystyle \forall b\in\mathbb{R}^{\mathbb{N}}\ ((\forall n\in\mathbb{N}\ (0\le b_n))\land \lim_{n\to\infty} b_n=0\implies \sum_{k=1}^{\infty}(-1)^kb_k\in\mathbb{R})$
+\item $\displaystyle \forall a\in\mathbb{R}^{\mathbb{N}}\ (\sum_{k=1}^{\infty}a_k\in\mathbb{R}\implies \sum_{k=1}^{\infty}a_k^2\in\mathbb{R})$
+\item $\displaystyle \forall f\colon[0,1]\to\mathbb{R}\ \forall a\in\mathbb{R}^{\mathbb{N}}\ (\lim_{x\to0}f(x)=1\implies\lim_{n\to\infty}a_n=0)$
+\end{enumerate}
+
 % FILE: arbitrary_sequence_limits
 \subsection{Arbitrary real sequences and epsilon-N reasoning (12)}
 These are universally quantified statements about sequences whose terms are not given by formulas. The first is uniqueness of a finite limit, with both definitions expanded. The others vary domains, binders, coefficients, number of hypotheses and conclusions, and the rank of the affine system.
@@ -22944,7 +23110,7 @@ Each has a rational constant-sequence counterexample. In particular, dropping on
 
 % FILE: arbitrary_sequence_limits_beyond
 \subsection{Unsupported predicates and scope errors (6)}
-These statements are outside the sequence language or are not the definition of a limit. They must not be certified: wrong threshold direction, tolerance, existential order, unbound index, ambiguous outer scope and a mixed domain. The product and variable-coefficient cases formerly here are retained in sequence_algebra.
+These statements are outside the sequence language of chapter 56 or are not the definition of a limit: wrong threshold direction, tolerance, existential order, unbound index, ambiguous outer scope and a mixed domain. The rules of that chapter must not certify them. Chapters 650--655 decide three of them from the definitions: the second is false, the third and the sixth are true. The product and variable-coefficient cases formerly here are retained in sequence_algebra.
 \begin{enumerate}
 \item $\displaystyle \forall a\in\mathbb{R}^{\mathbb{N}}\ \forall L,M\in\mathbb{R}\ ((\forall e\in\mathbb{R}^{+}\ \exists N\in\mathbb{N}\ \forall n\in\mathbb{N}\ (n<N\implies |a_n-L|<e))\land\lim_{n\to\infty}a_n=M\implies L=M)$
 \item $\displaystyle \forall a\in\mathbb{R}^{\mathbb{N}}\ \forall L,M\in\mathbb{R}\ ((\forall e\in\mathbb{R}^{+}\ \exists N\in\mathbb{N}\ \forall n\in\mathbb{N}\ (n\ge N\implies |a_n-L|<1))\land\lim_{n\to\infty}a_n=M\implies L=M)$
@@ -23004,7 +23170,7 @@ Each statement has a rational constant-sequence counterexample, satisfying every
 
 % FILE: sequence_algebra_beyond
 \subsection{Limits not established by the sequence algebra fragment (11)}
-These statements have missing domain or convergence hypotheses, an invalid bound or an unsupported syntax. They must not produce a proof or a certificate. In particular, cancellation and multiplication by zero must not remove an undefined divisor.
+These statements have missing domain or convergence hypotheses, an invalid bound or an unsupported syntax. The rules of chapter 56 must not certify them. In particular, cancellation and multiplication by zero must not remove an undefined divisor. Chapters 650--655 decide ten of them from the definitions, where an atomic formula with an undefined term is false: the ninth and the eleventh are true, the eighth has an unbound index and stays undecided, the others are false.
 \begin{enumerate}
 \item $\displaystyle \forall a,b\in\mathbb{R}^{\mathbb{N}}\ \forall A,B\in\mathbb{R}\ (\lim_{n\to\infty}a_n=A\land\lim_{n\to\infty}b_n=B\implies\lim_{n\to\infty}\frac{a_n}{b_n}=\frac{A}{B})$
 \item $\displaystyle \forall a,b\in\mathbb{R}^{\mathbb{N}}\ \forall A,B\in\mathbb{R}\ (\lim_{n\to\infty}a_n=A\land\lim_{n\to\infty}b_n=B\land B\ge0\implies\lim_{n\to\infty}\frac{a_n}{b_n}=\frac{A}{B})$
@@ -23021,7 +23187,7 @@ These statements have missing domain or convergence hypotheses, an invalid bound
 
 % FILE: extended_sequence_limits
 \subsection{Extended limits of arbitrary real sequences (19)}
-Exact finite and infinite limits, inverse algebraic rules, rational orders at a finite puncture, degrees at infinity, eventual inequalities, and nonlinear nonzero hypotheses. Insufficient hypotheses must not yield a proof.
+Exact finite and infinite limits, inverse algebraic rules, rational orders at a finite puncture, degrees at infinity, eventual inequalities, and nonlinear nonzero hypotheses. Insufficient hypotheses must not yield a proof. Chapters 650--655 refute the seventh, the fifteenth and the nineteenth from the definitions, where an atomic formula with an undefined term is false; the ninth and the thirteenth are false too, but stay undecided.
 \begin{enumerate}
 \item $\displaystyle \forall a,b\in\mathbb{R}^{\mathbb{N}}\ (\lim_{n\to\infty}a_n=+\infty\land\lim_{n\to\infty}b_n=2\implies\lim_{n\to\infty}(a_nb_n)=+\infty)$
 \item $\displaystyle \forall a,b\in\mathbb{R}^{\mathbb{N}}\ (\lim_{n\to\infty}a_n=-\infty\land\lim_{n\to\infty}b_n=2\implies\lim_{n\to\infty}\frac{b_n}{a_n}=0)$
@@ -23102,7 +23268,7 @@ a target index whose powers miss an entire residue class.
 
 % FILE: sequence_index_maps_beyond
 \subsection{Composite indices outside the language (5)}
-These statements must produce neither a proof nor a certificate. An index below its letter ($n-1$), a conclusion about an unrelated sequence, and a Cauchy guard on one letter only are not read; the fourth and the fifth are probes 53 and 54 of the consolidation audit, true, but their proofs need the completeness of the real numbers, which is not a rule of the checker. None of them may be declared false either.
+The rules of chapter 56 must not certify these statements. An index below its letter ($n-1$), a conclusion about an unrelated sequence, and a Cauchy guard on one letter only are not read; from the definitions (chapters 650--655) the first is true and the second is false; the fourth and the fifth are probes 53 and 54 of the consolidation audit, true, but their proofs need the completeness of the real numbers, which is not a rule of the sequence certificates. The true ones may not be declared false either.
 \begin{enumerate}
 \item $\displaystyle \forall a\in\mathbb{R}^{\mathbb{N}}\ \forall L\in\mathbb{R}\ (\lim_{n\to\infty}a_n=L\implies\lim_{n\to\infty}a_{n-1}=L)$
 \item $\displaystyle \forall a,b\in\mathbb{R}^{\mathbb{N}}\ \forall L\in\mathbb{R}\ (\lim_{n\to\infty}a_{2n}=L\implies\lim_{n\to\infty}b_n=L)$

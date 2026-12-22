@@ -9596,6 +9596,66 @@ the tail from \(m+1\) through \(n\). This identity and completeness
 of \(\mathbb R\) justify the Cauchy criterion. The checker reads the
 original LaTeX with the sequence domains, prefix and tail scopes.
 
+### 5.19b Arbitrary sequences, functions and sets, from the definitions
+
+Chapters 650–655 decide statements about every sequence, every function or
+every set of real numbers when no earlier method has decided them. They quote
+no theorem by name. Each limit, series and epsilon-delta clause is written out
+with its quantifiers, the statement is negated, and the search looks for
+thresholds and tolerances that make the inequalities add up to a contradiction.
+A false statement is refuted by an object it finds: a sequence defined on
+residue classes, a function or set defined piecewise, a number.
+
+**Declarations.** `\forall` or `\exists`, in any order and nesting, over
+
+- numbers: `x\in\mathbb{R}`, `\mathbb{R}^{+}`, `\mathbb{Q}`, `\mathbb{Z}`,
+  `\mathbb{N}` (from 1), `\mathbb{N}_0`, an interval such as `[a,b)`, or a
+  declared set `S`;
+- sequences: `a\in\mathbb{R}^{\mathbb{N}}` or `a\colon\mathbb{N}\to\mathbb{R}`,
+  and index maps `k\colon\mathbb{N}\to\mathbb{N}`;
+- functions: `f\colon\mathbb{R}\to\mathbb{R}`;
+- sets: `S\subseteq\mathbb{R}`.
+
+**Formulas.** `\land`, `\lor`, `\lnot`, `\implies`, `\iff`, comparisons,
+membership, and
+
+- `\lim_{n\to\infty}e=v`, `\lim_{x\to c}e=v`, `\lim_{x\to c^{+}}`,
+  `\lim_{x\to c^{-}}`, `\lim_{x\to\pm\infty}`, where `v` is a term, `+\infty`
+  or `-\infty`; `\lim ...\in\mathbb{R}` says that the limit exists and is
+  finite;
+- `\sum_{k=b}^{\infty}t\in\mathbb{R}` or `=s`, by partial sums.
+
+Terms use `+`, `-`, products, `\frac{}{}`, powers with a natural exponent,
+`|\cdot|`, `\max`, `\min`, finite sums, `a_n`, `a_{2n+1}`, `a_{k_n}`, `f(x)`.
+
+**Existence.** An atomic formula holds only where its terms exist:
+`\lim_{n\to\infty}\frac{1}{a_n}=0` says that from some index on `a_n\ne0`. A
+function given on a part of the line, such as `f\colon[a,b]\to\mathbb{R}`, is not
+read here: the other methods take its limits within the domain. Declare
+`f\colon\mathbb{R}\to\mathbb{R}` and restrict the variables, as in
+`\forall x\in[a,b]`.
+
+```latex
+\forall f\colon\mathbb{R}\to\mathbb{R}\ \forall a\in\mathbb{R}^{\mathbb{N}}\ \forall c\in\mathbb{R}\ (
+(\forall\varepsilon\in\mathbb{R}^{+}\ \exists\delta\in\mathbb{R}^{+}\ \forall x\in\mathbb{R}\ (|x-c|<\delta\implies|f(x)-f(c)|<\varepsilon))
+\land\lim_{n\to\infty}a_n=c\implies\lim_{n\to\infty}f(a_n)=f(c))
+```
+
+is proved; without the continuity hypothesis it is `FALSE`, with a function
+equal to 0 on one side of `c` and to 1 on the other.
+
+**Certificate.** `epsilon` carries the statement as written, the claim
+(`true` or `false`) and the steps: the terms put in place of the universal
+letters, the cases, the bounds imposed on each tolerance and threshold, the
+definitions by cases, and the weights of the final sums of inequalities.
+Checker chapters 650–651 read the original text again and replay every step.
+
+**Limits of the method.** The calculus has no completeness axiom, no induction
+and no choice of sequences, so theorems that need them (a bounded monotone
+sequence converges, a continuous function on `[a,b]` is bounded) stay undecided
+here; section 5.19a has some of them as typed facts. A counterexample outside
+the catalog of piecewise maps is not found either.
+
 ### 5.20 Arbitrary real functions, limits and derivatives (epsilon-delta)
 
 Declare an arbitrary real function by `\forall f \colon \mathbb{R} \to \mathbb{R}`,

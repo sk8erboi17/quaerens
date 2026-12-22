@@ -1185,6 +1185,15 @@
  *  168. Spazi metrici: i controesempi tra gli spazi finiti, e il verdetto
  *       (168a il catalogo, 168b il calcolo, 168c-168d i modelli, 168e la
  *       dimostrazione scritta, 168f la gara)
+ *  650. Analisi reale dalle definizioni: notazione e albero (650a gli
+ *       oggetti, 650b le condizioni di esistenza, 650c le abbreviazioni)
+ *  651. Analisi reale dalle definizioni: l'aritmetica delle chiusure
+ *  652. Analisi reale dalle definizioni: la ricerca della dimostrazione
+ *       (652b i ruoli delle lettere, 652f le mappe definite e i resti)
+ *  653. Analisi reale dalle definizioni: il certificato (653b la
+ *       dimostrazione scritta)
+ *  654. Analisi reale dalle definizioni: i controesempi
+ *  655. Analisi reale dalle definizioni: il verdetto
  *   20. Dimostrare un enunciato (20a: più enunciati uniti da \land, anche sotto un \forall;
  *       20b: un enunciato senza n; 20c: le identità nelle lettere, con
  *       l'unità immaginaria o con un controesempio)
@@ -269808,6 +269817,11 @@ static int mt_signature(int t) {
 /* La differenza a - b, sostituita. */
 static MtPoly mt_difference(int a, int b) { return mt_poly_rep(mt_poly_axpy(mt_poly(a), frac_int(-1), mt_poly(b))); }
 
+/* Quanto conviene ricavare l'atomo x da un'uguaglianza in cui ha il
+ * coefficiente c (651): vince il più alto, poi il numero di nodo. NULL: conta
+ * solo il numero di nodo. */
+static int (*mt_solving_rank)(int x, Frac c);
+
 /* Risolve l'uguaglianza a = b (166b). Ritorna -1 su una contraddizione
  * (un numero diverso da zero uguale a zero), 1 se ha dato un valore a un
  * atomo, 0 se non ha cambiato nulla. */
@@ -269841,7 +269855,9 @@ static int mt_solve_equality(int a, int b) {
             for (int j = 0; j < d.count && !nonlinear; j++)
                 if (d.mono[j].degree > 1)
                     for (int k = 0; k < d.mono[j].degree; k++) nonlinear |= d.mono[j].factor[k] == x;
-            if (!nonlinear && x > u) { u = x; cu = d.mono[i].coef; }
+            if (nonlinear) continue;
+            int better = u >= 0 && mt_solving_rank ? mt_solving_rank(x, d.mono[i].coef) - mt_solving_rank(u, cu) : 0;
+            if (u < 0 || better > 0 || (!better && x > u)) { u = x; cu = d.mono[i].coef; }
         }
         if (u >= 0) {
             mt_cc_add(u);
@@ -273204,6 +273220,4058 @@ static Verdict prove_metric(const char *formula) {
         verdict.detail = detail;
     }
     return verdict;
+}
+
+/* =============================================================================
+ * 650. ANALISI REALE DALLE DEFINIZIONI: NOTAZIONE E ALBERO
+ * ============================================================================
+ *
+ * A che cosa serve. "Se a_n \to L e a_n \to M allora L = M", "una funzione
+ * continua su [a, b] vi è limitata", "una serie assolutamente convergente
+ * converge": sono enunciati su OGNI successione, OGNI funzione, OGNI
+ * insieme di numeri reali. Gli oggetti non hanno una formula, quindi non c'è
+ * niente da calcolare: si ragiona sulle definizioni. Questo capitolo legge
+ * l'enunciato e scrive ogni abbreviazione per esteso, come formula del
+ * primo ordine a più generi sul grafo del capitolo 165 (reali, interi,
+ * valori di verità, mappe tra questi). I capitoli 651-653 cercano la
+ * dimostrazione, il 654 il controesempio.
+ *
+ * 650a. GLI OGGETTI. a \in \mathbb{R}^{\mathbb{N}} è una mappa dagli interi
+ * ai reali di cui contano i valori sugli indici da 1 (da 0 per
+ * \mathbb{N}_0); k \in \mathbb{N}^{\mathbb{N}} ha in più l'ipotesi k_n \ge 1;
+ * f \colon \mathbb{R} \to \mathbb{R} è una mappa sui reali; S \subseteq
+ * \mathbb{R} un predicato. Una f \colon [a, b] \to \mathbb{R} non si legge
+ * (a1_map_type()): altrove f(h) non esiste, una formula con f(h) per ogni h
+ * reale sarebbe falsa, e un'ipotesi falsa dimostra qualunque cosa; gli altri
+ * capitoli ne prendono invece il limite dentro il dominio.
+ *
+ * 650b. LE CONDIZIONI DI ESISTENZA. Una formula elementare è vera solo se
+ * i suoi termini esistono: \frac{1}{a_n} chiede a_n \ne 0. Le condizioni si
+ * raccolgono mentre si legge una
+ * formula elementare e si scrivono davanti, con \land. Dentro un limite
+ * stanno sotto il quantificatore della variabile: \lim 1/a_n = 0 dice che
+ * da un certo indice in poi a_n \ne 0 e |1/a_n - 0| < \varepsilon. La
+ * divisione è un simbolo di funzione div(e, t) di cui si sa solo che t \ne 0
+ * implica div(e, t) t = e: dove t = 0 il suo valore non conta, perché la
+ * condizione accanto è falsa.
+ *
+ * 650c. LE ABBREVIAZIONI:
+ *
+ *   \lim_{n \to \infty} e = L     \forall \varepsilon > 0 \exists N \ge 1
+ *                                 \forall n \ge N (|e - L| < \varepsilon)
+ *   \lim_{x \to c} e = L          \forall \varepsilon > 0 \exists \delta > 0
+ *                                 \forall x (0 < |x - c| < \delta \implies
+ *                                 |e - L| < \varepsilon); c^{\pm} da un lato
+ *   \lim_{x \to \pm\infty}        \exists K > 0 \forall x (K < x \implies ...)
+ *   ... = \pm\infty               \forall M (M < e), \forall M (e < -M)
+ *   \sum_{k=b}^{\infty} t \in \mathbb{R}, = s    le somme parziali
+ *                                 \sum_{k=b}^{n} t hanno limite reale, o s
+ *
+ * Un numero intero in un confronto tra reali passa per il simbolo real(n);
+ * \mathbb{Q} è il predicato rational(x); x^{n} con n un intero variabile è
+ * pow(x, n). Il significato di questi simboli sta nei passi del capitolo
+ * 652 e nel capitolo 650 di checker.c.
+ *
+ * Warning: l'albero letto qui e quello del lettore di checker.c (capitolo
+ * 650) devono avere le stesse congiunzioni e disgiunzioni nello stesso
+ * ordine, perché i passi del certificato nominano le formule per posto. Se
+ * cambi un'abbreviazione qui, cambiala là.
+ */
+
+/* Un nome visibile durante la lettura e il nodo della sua lettera. */
+typedef struct { char name[MT_NAME]; int node; } A1Name;
+
+static A1Name a1_name[MT_MAX_SCOPE];
+static int a1_names;
+static const char *a1_at;        /* il cursore nel testo */
+static int a1_condition[64], a1_conditions; /* 650b: quelle della formula elementare in lettura */
+static int a1_bars;              /* quante | sono aperte */
+
+/* I simboli con un significato fisso (650c), creati a ogni lettura. */
+static int a1_div, a1_real, a1_sum, a1_rational, a1_pow, a1_mark_sym;
+
+static int a1_formula(void);
+static int a1_term(void);
+
+/* Annota il primo motivo per cui il testo non si legge. */
+static int a1_syntax(const char *what) {
+    static char text[200];
+    if (!failure) {
+        snprintf(text, sizeof text, "real analysis from the definitions does not read %s", what);
+        fail(text);
+    }
+    return -1;
+}
+
+/* Salta spazi e comandi di sola spaziatura, \left e \right. */
+static void a1_blank(void) {
+    static const char *const skip[] = {"\\left", "\\right", "\\quad", "\\qquad", "\\displaystyle", "\\bigl", "\\bigr", "\\big", "\\Big"};
+    for (;;) {
+        while (isspace((unsigned char)*a1_at) || *a1_at == '~') a1_at++;
+        if (*a1_at != '\\') return;
+        if (a1_at[1] && strchr(" ,;:!", a1_at[1])) { a1_at += 2; continue; }
+        size_t i = 0, n = 0;
+        for (; i < sizeof skip / sizeof *skip; i++) {
+            n = strlen(skip[i]);
+            if (!strncmp(a1_at, skip[i], n) && !isalpha((unsigned char)a1_at[n])) break;
+        }
+        if (i == sizeof skip / sizeof *skip) return;
+        a1_at += n;
+    }
+}
+
+/* Il testo che segue comincia con word? Un comando non può continuare con
+ * una lettera. a1_take() lo supera. */
+static int a1_is(const char *word) {
+    a1_blank();
+    size_t n = strlen(word);
+    if (strncmp(a1_at, word, n)) return 0;
+    return !(word[0] == '\\' && isalpha((unsigned char)word[n - 1]) && isalpha((unsigned char)a1_at[n]));
+}
+static int a1_take(const char *word) { if (!a1_is(word)) return 0; a1_at += strlen(word); return 1; }
+static int a1_need(const char *word) {
+    if (a1_take(word)) return 1;
+    char what[96];
+    snprintf(what, sizeof what, "the text \"%.20s\" where %s is expected", *a1_at ? a1_at : "end", word);
+    a1_syntax(what);
+    return 0;
+}
+
+/* La lettera al cursore, latina o un comando greco, senza pedice: la copia
+ * in out e la supera. Ritorna 0 se non c'è una lettera. */
+static int a1_letter(char *out) {
+    static const char *const greek[] = {"\\alpha", "\\beta", "\\gamma", "\\delta", "\\varepsilon", "\\epsilon", "\\eta", "\\theta", "\\lambda",
+                                        "\\mu", "\\nu", "\\xi", "\\rho", "\\sigma", "\\tau", "\\varphi", "\\phi", "\\psi", "\\omega", "\\ell"};
+    a1_blank();
+    if (isalpha((unsigned char)*a1_at)) { out[0] = *a1_at++; out[1] = 0; return 1; }
+    for (size_t i = 0; i < sizeof greek / sizeof *greek; i++)
+        if (a1_take(greek[i])) { snprintf(out, MT_NAME, "%s", greek[i]); return 1; }
+    return 0;
+}
+
+/* Il pedice scritto al cursore dopo _, copiato in out senza spazi; il
+ * cursore va dopo. */
+static int a1_subscript(char *out, size_t size) {
+    size_t n = 0;
+    a1_blank();
+    if (*a1_at != '{') {
+        if (!*a1_at) return 0;
+        out[n++] = *a1_at++;
+        out[n] = 0;
+        return 1;
+    }
+    int depth = 0;
+    for (; *a1_at; a1_at++) {
+        if (*a1_at == '{' && depth++ == 0) continue;
+        if (*a1_at == '}' && --depth == 0) { a1_at++; out[n] = 0; return 1; }
+        if (isspace((unsigned char)*a1_at)) continue;
+        if (n + 1 >= size) return 0;
+        out[n++] = *a1_at;
+    }
+    return 0;
+}
+
+static const A1Name *a1_lookup(const char *name) {
+    for (int i = a1_names - 1; i >= 0; i--) if (!strcmp(a1_name[i].name, name)) return &a1_name[i];
+    return NULL;
+}
+
+static int a1_declare(const char *name, int node) {
+    if (a1_names == MT_MAX_SCOPE) { a1_syntax("a statement with so many letters" RESOURCE_LIMIT(RESOURCE_SIZE)); return 0; }
+    if (a1_lookup(name)) { a1_syntax("a letter bound twice"); return 0; }
+    A1Name *n = &a1_name[a1_names++];
+    snprintf(n->name, sizeof n->name, "%s", name);
+    n->node = node;
+    return 1;
+}
+
+/* Un nome da legare: la lettera e il pedice, se c'è (x_1, \delta_{0}). */
+static int a1_binder(char *out) {
+    char sub[MT_NAME / 2];
+    if (!a1_letter(out)) return a1_syntax("a quantifier without a letter"), 0;
+    if (a1_take("_")) {
+        if (!a1_subscript(sub, sizeof sub)) return a1_syntax("a subscript"), 0;
+        size_t n = strlen(out);
+        snprintf(out + n, MT_NAME - n, "_%.30s", sub);
+    }
+    return 1;
+}
+
+/* real(t): un intero visto tra i reali. Si distribuisce sulla forma
+ * scritta di t, così gli atomi reali sono real(n) con n un atomo intero. */
+static int a1_to_real(int t) {
+    if (t < 0 || mt_node[t].sort == MT_REAL) return t;
+    if (mt_node[t].sort != MT_INDEX) return a1_syntax("a number of another kind");
+    const MtNode n = mt_node[t];
+    if (n.kind == MT_NUM) return mt_num(n.num, MT_REAL);
+    if (n.kind == MT_ADD || n.kind == MT_MUL) {
+        int r = a1_to_real(mt_k(t, 0));
+        for (int i = 1; i < n.count; i++) r = n.kind == MT_ADD ? mt_add(r, a1_to_real(mt_k(t, i))) : mt_mul(r, a1_to_real(mt_k(t, i)));
+        return r;
+    }
+    return mt_apply(mt_symn(a1_real), 1, &t);
+}
+
+/* Porta x e y allo stesso genere: un numero scritto prende il genere
+ * dell'altro, un intero accanto a un reale passa per real(). */
+static int a1_unify(int *x, int *y) {
+    if (*x < 0 || *y < 0 || failure) return 0;
+    if (mt_node[*x].kind == MT_NUM) *x = mt_coerce(*x, mt_node[*y].sort);
+    if (mt_node[*y].kind == MT_NUM) *y = mt_coerce(*y, mt_node[*x].sort);
+    if (mt_node[*x].sort != mt_node[*y].sort) { *x = a1_to_real(*x); *y = a1_to_real(*y); }
+    if (failure || mt_node[*x].sort != mt_node[*y].sort || !mt_numeric(mt_node[*x].sort)) { a1_syntax("an operation between terms that are not numbers"); return 0; }
+    return 1;
+}
+
+/* Aggiunge una condizione di esistenza (650b), se non c'è già. */
+static void a1_require(int f) {
+    if (f < 0 || failure) return;
+    for (int i = 0; i < a1_conditions; i++) if (a1_condition[i] == f) return;
+    if (a1_conditions == 64) { a1_syntax("a formula with so many divisions" RESOURCE_LIMIT(RESOURCE_SIZE)); return; }
+    a1_condition[a1_conditions++] = f;
+}
+
+/* Le condizioni raccolte da from in poi, davanti a f; poi si dimenticano. */
+static int a1_with_conditions(int from, int f) {
+    for (int i = a1_conditions - 1; i >= from && f >= 0; i--) f = mt_and(a1_condition[i], f);
+    a1_conditions = from;
+    return f;
+}
+
+/* Applica la mappa del nome n ai count argomenti, portandoli ai generi
+ * giusti, con la condizione del suo dominio. */
+static int a1_apply(const A1Name *n, int count, int *arg) {
+    const MtSort s = mt_sort[mt_node[n->node].sort];
+    if (s.kind != MT_S_MAP || s.arity != count) return a1_syntax("a letter with the wrong number of arguments");
+    for (int i = 0; i < count; i++) {
+        if (arg[i] < 0) return -1;
+        arg[i] = mt_coerce(arg[i], s.arg[i]);
+        if (s.arg[i] == MT_REAL) arg[i] = a1_to_real(arg[i]);
+        if (arg[i] < 0 || mt_node[arg[i]].sort != s.arg[i]) return a1_syntax("an argument of another kind");
+    }
+    return mt_apply(n->node, count, arg);
+}
+
+/* Gli argomenti tra parentesi, dopo i given già presenti. */
+static int a1_arguments(int *arg, int given) {
+    int bars = a1_bars;
+    a1_bars = 0;
+    do {
+        if (given == MT_MAX_ARITY) return a1_syntax("so many arguments");
+        arg[given++] = a1_term();
+    } while (a1_take(","));
+    a1_bars = bars;
+    return a1_need(")") ? given : -1;
+}
+
+/* Un nome in un termine: una lettera, x_1, a_n, f(t), f_n(t). */
+static int a1_named(void) {
+    char name[MT_NAME], sub[MT_NAME / 2], full[2 * MT_NAME];
+    if (!a1_letter(name)) return a1_syntax("a term");
+    int arg[MT_MAX_ARITY], count = 0;
+    const A1Name *n = NULL;
+    if (a1_take("_")) {
+        const char *start = a1_at;
+        if (!a1_subscript(sub, sizeof sub)) return a1_syntax("a subscript");
+        snprintf(full, sizeof full, "%s_%s", name, sub);
+        n = a1_lookup(full);
+        if (!n) {
+            /* Il pedice è un argomento: si rilegge come termine. */
+            const char *end = a1_at;
+            a1_at = start;
+            int braces = a1_take("{");
+            if (braces) {
+                do { if (count == MT_MAX_ARITY) return a1_syntax("so many arguments"); arg[count++] = a1_term(); } while (a1_take(","));
+                if (!a1_need("}")) return -1;
+            } else {
+                static char one[2];
+                one[0] = *a1_at;
+                a1_at = one;
+                arg[count++] = a1_term();
+                a1_at = end;
+            }
+        }
+    }
+    if (!n) n = a1_lookup(name);
+    if (!n) return a1_syntax("a letter that is not bound");
+    A1Name copy = *n;
+    int map = mt_sort[mt_node[copy.node].sort].kind == MT_S_MAP;
+    if (!map) return count ? a1_syntax("a subscript on a letter that is not a sequence") : copy.node;
+    if (count < mt_sort[mt_node[copy.node].sort].arity && a1_take("(")) {
+        count = a1_arguments(arg, count);
+        if (count < 0) return -1;
+    }
+    return a1_apply(&copy, count, arg);
+}
+
+/* x^{e}: con e un intero scritto da 1 a MT_MAX_DEGREE è un prodotto, con e
+ * un termine intero è pow(x, e). */
+static int a1_power(int x) {
+    int e, braces = a1_take("{");
+    if (braces) { e = a1_term(); if (!a1_need("}")) return -1; }
+    else {
+        a1_blank();
+        if (isdigit((unsigned char)*a1_at)) e = mt_int(*a1_at++ - '0', MT_REAL);
+        else {
+            char one[MT_NAME];
+            if (!a1_letter(one)) return a1_syntax("an exponent");
+            const A1Name *n = a1_lookup(one);
+            if (!n) return a1_syntax("a letter that is not bound");
+            e = n->node;
+        }
+    }
+    if (e < 0 || x < 0) return -1;
+    if (mt_node[e].kind == MT_NUM) {
+        if (!frac_is_int(mt_node[e].num) || frac_cmp(mt_node[e].num, frac_int(1)) < 0 || frac_cmp(mt_node[e].num, frac_int(MT_MAX_DEGREE)) > 0)
+            return a1_syntax("a power with this exponent");
+        int r = x;
+        for (long long i = 1; i < frac_num(mt_node[e].num); i++) r = mt_mul(r, x);
+        return r;
+    }
+    if (mt_node[e].sort != MT_INDEX) return a1_syntax("a power whose exponent is not an integer");
+    int arg[2] = {a1_to_real(x), e};
+    if (mt_node[arg[0]].kind == MT_NUM) arg[0] = mt_num(mt_node[arg[0]].num, MT_REAL);
+    return mt_apply(mt_symn(a1_pow), 2, arg);
+}
+
+/* Il segno e la variabile di una somma: \sum_{k = b}; mette in *var la
+ * lettera e in *low l'estremo. La lettera resta dichiarata. */
+static int a1_sum_head(int *var, int *low) {
+    char name[MT_NAME];
+    if (!a1_need("_") || !a1_need("{") || !a1_binder(name) || !a1_need("=")) return 0;
+    *low = mt_coerce(a1_term(), MT_INDEX);
+    if (*low < 0 || mt_node[*low].sort != MT_INDEX || !a1_need("}") || !a1_need("^")) { a1_syntax("the bounds of a sum"); return 0; }
+    *var = mt_new_var(MT_INDEX, name);
+    return a1_declare(name, mt_varn(*var));
+}
+
+static int a1_product(void);
+
+/* sum(k \mapsto t, low, high), con high un termine intero. */
+static int a1_sum_node(int var, int body, int low, int high) {
+    int kid[2] = {mt_varn(var), body}, seq = mt_map_sort(1, (int[]){MT_INDEX}, MT_REAL);
+    int arg[3] = {mt_make(MT_LAM, seq, 1, frac_int(0), 2, kid), low, high};
+    return mt_apply(mt_symn(a1_sum), 3, arg);
+}
+
+/* Una somma finita dopo \sum, con l'estremo superiore un intero. Un
+ * termine della somma deve esistere per ogni indice: le condizioni che
+ * nominano k non si sanno portare fuori. */
+static int a1_finite_sum(void) {
+    int var, low, high, from = a1_conditions;
+    if (!a1_sum_head(&var, &low)) return -1;
+    A1Name k = a1_name[--a1_names];
+    if (a1_take("{")) { high = a1_term(); if (!a1_need("}")) return -1; }
+    else high = a1_named();
+    high = mt_coerce(high, MT_INDEX);
+    if (high < 0 || mt_node[high].sort != MT_INDEX) return a1_syntax("the upper bound of a sum");
+    if (!a1_declare(k.name, k.node)) return -1;
+    int body = a1_to_real(mt_coerce(a1_product(), MT_REAL));
+    a1_names--;
+    if (body < 0) return -1;
+    for (int i = from; i < a1_conditions; i++) {
+        int outside = 0;
+        MtBlock b = {1, {var}, 0};
+        if (mt_free_in(a1_condition[i], &b, &outside)) return a1_syntax("a sum whose terms may not exist");
+    }
+    return a1_sum_node(var, body, low, high);
+}
+
+static int a1_factor(void) {
+    int x;
+    a1_blank();
+    if (isdigit((unsigned char)*a1_at)) {
+        Frac v = frac_int(0);
+        while (isdigit((unsigned char)*a1_at)) v = frac_add(frac_mul(v, frac_int(10)), frac_int(*a1_at++ - '0'));
+        x = mt_num(v, MT_REAL);
+    } else if (a1_take("(")) {
+        int bars = a1_bars;
+        a1_bars = 0;
+        x = a1_term();
+        a1_bars = bars;
+        if (!a1_need(")")) return -1;
+    } else if (a1_take("|") || a1_take("\\lvert")) {
+        a1_bars++;
+        x = a1_to_real(mt_coerce(a1_term(), MT_REAL));
+        a1_bars--;
+        if (!a1_take("\\rvert") && !a1_need("|")) return -1;
+        if (x < 0) return -1;
+        x = mt_one(MT_ABS, MT_REAL, x);
+    } else if (a1_take("\\frac") || a1_take("\\tfrac") || a1_take("\\dfrac")) {
+        int bars = a1_bars;
+        a1_bars = 0;
+        if (!a1_need("{")) return -1;
+        int a = a1_term();
+        if (!a1_need("}") || !a1_need("{")) return -1;
+        int b = a1_term();
+        if (!a1_need("}")) return -1;
+        a1_bars = bars;
+        a = a1_to_real(mt_coerce(a, MT_REAL));
+        b = a1_to_real(mt_coerce(b, MT_REAL));
+        if (a < 0 || b < 0) return -1;
+        int d = mt_canon(b);
+        if (mt_node[d].kind == MT_NUM) {
+            if (frac_is_zero(mt_node[d].num)) return a1_syntax("a division by zero");
+            Frac inverse = frac_div(frac_int(1), mt_node[d].num);
+            x = mt_node[a].kind == MT_NUM ? mt_num(frac_mul(mt_node[a].num, inverse), MT_REAL) : mt_scale(inverse, a);
+        } else {
+            a1_require(mt_not(mt_eq(b, mt_int(0, MT_REAL))));
+            int arg[2] = {a, b};
+            x = mt_apply(mt_symn(a1_div), 2, arg);
+        }
+    } else if (a1_is("\\min") || a1_is("\\max")) {
+        int is_min = a1_take("\\min");
+        if (!is_min) a1_take("\\max");
+        int braces = a1_take("\\{");
+        if (!braces && !a1_need("(")) return -1;
+        int a = a1_term();
+        if (!a1_need(",")) return -1;
+        int b = a1_term();
+        if (braces ? !a1_need("\\}") : !a1_need(")")) return -1;
+        a = a1_to_real(mt_coerce(a, MT_REAL));
+        b = a1_to_real(mt_coerce(b, MT_REAL));
+        if (a < 0 || b < 0) return -1;
+        x = mt_two(is_min ? MT_MIN : MT_MAX, MT_REAL, a, b);
+    } else if (a1_take("\\sum")) return a1_finite_sum();
+    else x = a1_named();
+    /* c^{+} e c^{-} nel pedice di un limite non sono potenze. */
+    while (x >= 0 && a1_is("^") && !a1_is("^{+}") && !a1_is("^{-}") && !a1_is("^+") && !a1_is("^-") && a1_take("^")) x = a1_power(x);
+    return failure ? -1 : x;
+}
+
+/* Un fattore scritto accanto al precedente, senza segno? */
+static int a1_factor_ahead(void) {
+    a1_blank();
+    if (isalnum((unsigned char)*a1_at) || *a1_at == '(') return 1;
+    if (*a1_at == '|') return a1_bars == 0;
+    if (*a1_at != '\\') return 0;
+    if (a1_is("\\frac") || a1_is("\\tfrac") || a1_is("\\dfrac") || a1_is("\\min") || a1_is("\\max") || a1_is("\\sum")) return 1;
+    const char *at = a1_at;
+    char name[MT_NAME];
+    int letter = a1_letter(name);
+    a1_at = at;
+    return letter;
+}
+
+static int a1_product(void) {
+    int x;
+    if (a1_take("-")) {
+        x = a1_product();
+        return x < 0 ? -1 : mt_node[x].kind == MT_NUM ? mt_num(frac_neg(mt_node[x].num), mt_node[x].sort) : mt_scale(frac_int(-1), x);
+    }
+    x = a1_factor();
+    while (x >= 0 && !failure) {
+        int y;
+        if (a1_take("\\cdot") || a1_take("\\times")) y = a1_take("-") ? mt_scale(frac_int(-1), a1_factor()) : a1_factor();
+        else if (a1_factor_ahead()) y = a1_factor();
+        else break;
+        if (!a1_unify(&x, &y)) return -1;
+        x = mt_mul(x, y);
+    }
+    return failure ? -1 : x;
+}
+
+static int a1_term(void) {
+    a1_take("+");
+    int x = a1_product();
+    while (x >= 0 && !failure) {
+        int minus = a1_is("-");
+        if (!minus && !a1_is("+")) break;
+        a1_at++;
+        int y = a1_product();
+        if (!a1_unify(&x, &y)) return -1;
+        x = minus ? mt_sub(x, y) : mt_add(x, y);
+    }
+    return failure ? -1 : x;
+}
+
+/* Un dominio dopo \in: il genere in *sort, la guardia sulla lettera
+ * segnaposto *place in *guard (-1 se non c'è). */
+static int a1_domain(int *sort, int *place, int *guard) {
+    *place = *guard = -1;
+    a1_take("\\mathbf");
+    if (a1_take("\\mathbb{R}") || a1_take("\\R")) {
+        *sort = MT_REAL;
+        if (a1_take("^") || a1_take("_")) {
+            int braces = a1_take("{");
+            if (a1_take("+") || a1_take(">0")) {
+                *place = mt_new_var(MT_REAL, "p");
+                *guard = mt_lt(mt_int(0, MT_REAL), mt_varn(*place));
+            } else if (a1_take("\\mathbb{N}")) {
+                if (a1_take("_")) { int b = a1_take("{"); if (!a1_need("0") || (b && !a1_need("}"))) return 0; }
+                *sort = mt_map_sort(1, (int[]){MT_INDEX}, MT_REAL);
+            } else return a1_syntax("this power of \\mathbb{R}"), 0;
+            return !braces || a1_need("}");
+        }
+        return 1;
+    }
+    if (a1_take("\\mathbb{Q}")) {
+        *sort = MT_REAL;
+        *place = mt_new_var(MT_REAL, "p");
+        int x = mt_varn(*place);
+        *guard = mt_apply(mt_symn(a1_rational), 1, &x);
+        return 1;
+    }
+    if (a1_take("\\mathbb{Z}")) { *sort = MT_INDEX; return 1; }
+    if (a1_take("\\mathbb{N}")) {
+        int from = 1;
+        if (a1_take("_")) { int b = a1_take("{"); if (!a1_need("0") || (b && !a1_need("}"))) return 0; from = 0; }
+        if (a1_take("^")) {
+            /* Una mappa di indici: i valori sugli indici da 1 sono da from in su. */
+            if (!a1_need("{") || !a1_need("\\mathbb{N}") || !a1_need("}")) return 0;
+            *sort = mt_map_sort(1, (int[]){MT_INDEX}, MT_INDEX);
+            *place = mt_new_var(*sort, "p");
+            int k = mt_new_var(MT_INDEX, "k"), i = mt_varn(k);
+            *guard = mt_quant(MT_ALL, k, mt_imp(mt_le(mt_int(1, MT_INDEX), i), mt_le(mt_int(from, MT_INDEX), mt_apply(mt_varn(*place), 1, &i))));
+            return 1;
+        }
+        *sort = MT_INDEX;
+        *place = mt_new_var(MT_INDEX, "p");
+        *guard = mt_le(mt_int(from, MT_INDEX), mt_varn(*place));
+        return 1;
+    }
+    if (a1_is("[") || a1_is("(") || a1_is("]")) {
+        int open_low = !a1_take("[");
+        if (open_low) a1_at++;
+        *sort = MT_REAL;
+        *place = mt_new_var(MT_REAL, "p");
+        int x = mt_varn(*place), low = -1, high = -1;
+        if (!a1_take("-\\infty") && !(a1_is("-") && strstr(a1_at, "\\infty") && a1_take("-") && a1_take("\\infty"))) low = a1_to_real(mt_coerce(a1_term(), MT_REAL));
+        if (!a1_need(",")) return 0;
+        a1_take("+");
+        if (!a1_take("\\infty")) high = a1_to_real(mt_coerce(a1_term(), MT_REAL));
+        int open_high = !a1_take("]");
+        if (open_high && !a1_take(")") && !a1_need("[")) return 0;
+        if (failure) return 0;
+        if (low >= 0) *guard = open_low ? mt_lt(low, x) : mt_le(low, x);
+        if (high >= 0) {
+            int h = open_high ? mt_lt(x, high) : mt_le(x, high);
+            *guard = *guard >= 0 ? mt_and(*guard, h) : h;
+        }
+        if (*guard < 0) *place = -1;
+        return 1;
+    }
+    char name[MT_NAME];
+    const char *at = a1_at;
+    if (a1_binder(name)) {
+        const A1Name *n = a1_lookup(name);
+        if (n && mt_sort[mt_node[n->node].sort].kind == MT_S_MAP && mt_sort[mt_node[n->node].sort].result == MT_BOOL && mt_sort[mt_node[n->node].sort].arity == 1) {
+            *sort = mt_sort[mt_node[n->node].sort].arg[0];
+            *place = mt_new_var(*sort, "p");
+            int x = mt_varn(*place);
+            *guard = mt_apply(n->node, 1, &x);
+            return 1;
+        }
+    }
+    a1_at = at;
+    a1_syntax("this domain");
+    return 0;
+}
+
+/* La guardia di un dominio applicata al termine t, con lettere legate
+ * nuove. */
+static int a1_guard_at(int guard, int place, int t) { return guard < 0 ? -1 : mt_fresh_copy(mt_subst(guard, place, t)); }
+
+/* Il limite scritto per esteso (650c), dopo \lim. body(e) si legge una volta
+ * sola; le condizioni di esistenza di e stanno sotto il quantificatore. */
+static int a1_infinite(int e, int var, int kind, int c, int from) {
+    /* kind: 0 n \to \infty; 1 x \to c; 2 x \to c^+; 3 x \to c^-; 4 x \to +\infty; 5 x \to -\infty. */
+    int value = 0, l = -1;     /* 0 finito, 1 +\infty, -1 -\infty, 2 un reale qualsiasi */
+    /* Le condizioni di e vanno sotto il quantificatore; quelle del valore
+     * scritto dopo = restano fuori, davanti alla formula elementare. */
+    int inner[64], inners = 0;
+    while (a1_conditions > from) inner[inners++] = a1_condition[--a1_conditions];
+    if (a1_take("\\in")) { if (!a1_need("\\mathbb{R}")) return -1; value = 2; }
+    else {
+        if (!a1_need("=")) return -1;
+        const char *at = a1_at;
+        int minus = a1_take("-");
+        if (!minus) a1_take("+");
+        if (a1_take("\\infty")) value = minus ? -1 : 1;
+        else {
+            a1_at = at;
+            l = a1_to_real(mt_coerce(a1_term(), MT_REAL));
+            if (l < 0) return -1;
+        }
+    }
+    int exists = -1;
+    if (value == 2) { exists = mt_new_var(MT_REAL, "L"); l = mt_varn(exists); }
+    int finite = value == 0 || value == 2;
+    int eps = mt_new_var(MT_REAL, finite ? "\\varepsilon" : "M"), E = mt_varn(eps), x = mt_varn(var);
+    int close = finite ? mt_lt(mt_one(MT_ABS, MT_REAL, mt_sub(e, l)), E) : value > 0 ? mt_lt(E, e) : mt_lt(e, mt_scale(frac_int(-1), E));
+    for (int i = 0; i < inners && close >= 0; i++) close = mt_and(inner[i], close);
+    int zero = mt_int(0, MT_REAL), body;
+    if (kind == 0) {
+        int big = mt_new_var(MT_INDEX, "N"), B = mt_varn(big);
+        body = mt_quant(MT_EX, big, mt_and(mt_le(mt_int(1, MT_INDEX), B), mt_quant(MT_ALL, var, mt_imp(mt_le(B, x), close))));
+    } else {
+        int del = mt_new_var(MT_REAL, kind < 4 ? "\\delta" : "K"), D = mt_varn(del), near;
+        if (kind == 1) {
+            int gap = mt_one(MT_ABS, MT_REAL, mt_sub(x, c));
+            near = mt_and(mt_lt(zero, gap), mt_lt(gap, D));
+        } else if (kind == 2) near = mt_and(mt_lt(c, x), mt_lt(x, mt_add(c, D)));
+        else if (kind == 3) near = mt_and(mt_lt(mt_sub(c, D), x), mt_lt(x, c));
+        else if (kind == 4) near = mt_lt(D, x);
+        else near = mt_lt(x, mt_scale(frac_int(-1), D));
+        body = mt_quant(MT_EX, del, mt_and(mt_lt(zero, D), mt_quant(MT_ALL, var, mt_imp(near, close))));
+    }
+    int f = mt_quant(MT_ALL, eps, finite ? mt_imp(mt_lt(zero, E), body) : body);
+    return exists >= 0 ? mt_quant(MT_EX, exists, f) : f;
+}
+
+static int a1_limit(void) {
+    char name[MT_NAME];
+    if (!a1_need("_") || !a1_need("{") || !a1_binder(name)) return -1;
+    if (!a1_take("\\to") && !a1_need("\\rightarrow")) return -1;
+    int kind, c = -1, sequence = 0;
+    int minus = a1_is("-") && strncmp(a1_at + 1, "\\infty", 6) == 0;
+    if (minus) a1_at++;
+    else if (a1_is("+")) a1_at++;
+    if (a1_take("\\infty")) {
+        /* n tende all'infinito tra gli interi se il termine lo usa come
+         * indice, tra i reali altrimenti: decide il nome, come nei libri. */
+        sequence = !minus && strchr("ijklmnpq", name[0]) != NULL;
+        kind = sequence ? 0 : minus ? 5 : 4;
+    } else {
+        c = a1_to_real(mt_coerce(a1_term(), MT_REAL));
+        if (c < 0) return -1;
+        kind = 1;
+        if (a1_take("^")) {
+            int braces = a1_take("{");
+            kind = a1_take("+") ? 2 : a1_take("-") ? 3 : 0;
+            if (!kind || (braces && !a1_need("}"))) return a1_syntax("this side of a limit");
+        }
+    }
+    if (!a1_need("}")) return -1;
+    int var = mt_new_var(sequence ? MT_INDEX : MT_REAL, name), from = a1_conditions;
+    if (!a1_declare(name, mt_varn(var))) return -1;
+    int e = a1_to_real(mt_coerce(a1_term(), MT_REAL));
+    a1_names--;
+    return e < 0 ? -1 : a1_infinite(e, var, kind, c, from);
+}
+
+/* \sum_{k=b}^{\infty} t, dopo \sum: il limite delle somme parziali. Se il
+ * testo non è una somma infinita, torna indietro e ritorna -2. */
+static int a1_series(void) {
+    const char *at = a1_at;
+    const char *p = strchr(a1_at, '^');
+    if (!p) return -2;
+    p++;
+    while (*p == ' ' || *p == '{' || *p == '+') p++;
+    if (strncmp(p, "\\infty", 6)) return -2;
+    (void)at;
+    int var, low, from = a1_conditions;
+    if (!a1_sum_head(&var, &low)) return -1;
+    int braces = a1_take("{");
+    a1_take("+");
+    if (!a1_need("\\infty") || (braces && !a1_need("}"))) return -1;
+    int body = a1_to_real(mt_coerce(a1_product(), MT_REAL));
+    a1_names--;
+    if (body < 0) return -1;
+    if (a1_conditions != from) return a1_syntax("a series whose terms may not exist");
+    int n = mt_new_var(MT_INDEX, "n");
+    return a1_infinite(a1_sum_node(var, body, low, mt_varn(n)), n, 0, -1, from);
+}
+
+/* Una formula elementare: un limite, una serie, una catena di confronti,
+ * un'appartenenza. Le condizioni di esistenza (650b) davanti. */
+static int a1_atom(void) {
+    int from = a1_conditions;
+    if (a1_take("\\lim")) return a1_with_conditions(from, a1_limit());
+    if (a1_is("\\sum")) {
+        const char *at = a1_at;
+        a1_take("\\sum");
+        int s = a1_series();
+        if (s != -2) return a1_with_conditions(from, s);
+        a1_at = at;
+    }
+    int x = a1_term(), result = -1;
+    while (x >= 0 && !failure) {
+        static const char *const ops[] = {"=", "\\neq", "\\ne", "<", ">", "\\leq", "\\le", "\\geq", "\\ge", "\\notin", "\\in"};
+        int op = 0, r;
+        while (op < 11 && !a1_take(ops[op])) op++;
+        if (op == 11) break;
+        if (op >= 9) {
+            int sort, place, guard;
+            if (!a1_domain(&sort, &place, &guard)) return -1;
+            x = mt_coerce(x, sort);
+            if (sort == MT_REAL) x = a1_to_real(x);
+            if (x < 0 || mt_node[x].sort != sort) return a1_syntax("a membership between different kinds");
+            r = guard < 0 ? mt_truth(1) : a1_guard_at(guard, place, x);
+            if (op == 9) r = mt_not(r);
+            result = result < 0 ? r : mt_and(result, r);
+            break;
+        }
+        int y = a1_term();
+        if (!a1_unify(&x, &y)) return -1;
+        r = op == 0 ? mt_eq(x, y) : op <= 2 ? mt_not(mt_eq(x, y)) : op == 3 ? mt_lt(x, y) : op == 4 ? mt_lt(y, x) : op <= 6 ? mt_le(x, y) : mt_le(y, x);
+        result = result < 0 ? r : mt_and(result, r);
+        x = y;
+    }
+    if (failure) return -1;
+    if (result < 0) return a1_syntax("a term where a formula is expected");
+    return a1_with_conditions(from, result);
+}
+
+/* Il tipo di una mappa dopo \colon: argomenti \times ..., \to, codominio.
+ * Un argomento reale corre su tutto \mathbb{R} (650a). */
+static int a1_map_type(int *place, int *guard) {
+    int arg[MT_MAX_ARITY], count = 0;
+    do {
+        int g, p;
+        if (count == MT_MAX_ARITY || !a1_domain(&arg[count], &p, &g)) return -1;
+        if (arg[count] == MT_REAL && g >= 0) return a1_syntax("a function given on a part of the real line");
+        if (arg[count] != MT_REAL && arg[count] != MT_INDEX) return a1_syntax("a map of maps");
+        count++;
+    } while (a1_take("\\times"));
+    if (!a1_need("\\to")) return -1;
+    int result, p, g;
+    if (!a1_domain(&result, &p, &g) || (result != MT_REAL && result != MT_INDEX)) return -1;
+    int sort = mt_map_sort(count, arg, result);
+    *place = *guard = -1;
+    if (g >= 0) {
+        /* Il codominio: la guardia su tutti i valori. */
+        *place = mt_new_var(sort, "p");
+        int var[MT_MAX_ARITY], node[MT_MAX_ARITY];
+        for (int i = 0; i < count; i++) { var[i] = mt_new_var(arg[i], "t"); node[i] = mt_varn(var[i]); }
+        int f = mt_subst(g, p, mt_apply(mt_varn(*place), count, node));
+        for (int i = count - 1; i >= 0; i--) {
+            if (arg[i] == MT_INDEX) f = mt_imp(mt_le(mt_int(1, MT_INDEX), node[i]), f);
+            f = mt_quant(MT_ALL, var[i], f);
+        }
+        *guard = f;
+    }
+    return sort;
+}
+
+static int a1_quantifier(int exists);
+
+static int a1_unary(void) {
+    if (failure) return -1;
+    if (a1_take("\\lnot") || a1_take("\\neg")) { int f = a1_unary(); return f < 0 ? -1 : mt_not(f); }
+    if (a1_take("\\forall")) return a1_quantifier(0);
+    if (a1_take("\\exists")) return a1_quantifier(1);
+    if (a1_is("(") || a1_is("\\{")) {
+        /* Una formula tra parentesi, o un termine che comincia con (. */
+        const char *at = a1_at;
+        int names = a1_names, conditions = a1_conditions;
+        a1_at += *a1_at == '(' ? 1 : 2;
+        int f = a1_formula();
+        if (!failure && f >= 0 && a1_take(")")) {
+            a1_blank();
+            if (!*a1_at || *a1_at == ')' || a1_is("\\land") || a1_is("\\lor") || a1_is("\\implies") || a1_is("\\iff") || a1_is("\\wedge") || a1_is("\\vee")) return f;
+        }
+        const char *deep = failure;
+        a1_at = at;
+        a1_names = names;
+        a1_conditions = conditions;
+        failure = NULL;
+        f = a1_atom();
+        if (f < 0 && deep) failure = deep;
+        return f;
+    }
+    return a1_atom();
+}
+
+static int a1_conjunction(void) {
+    int f = a1_unary();
+    while (f >= 0 && (a1_take("\\land") || a1_take("\\wedge"))) { int g = a1_unary(); f = g < 0 ? -1 : mt_and(f, g); }
+    return f;
+}
+static int a1_disjunction(void) {
+    int f = a1_conjunction();
+    while (f >= 0 && (a1_take("\\lor") || a1_take("\\vee"))) { int g = a1_conjunction(); f = g < 0 ? -1 : mt_or(f, g); }
+    return f;
+}
+static int a1_implication(void) {
+    int f = a1_disjunction();
+    if (f >= 0 && a1_take("\\implies")) { int g = a1_implication(); return g < 0 ? -1 : mt_imp(f, g); }
+    return f;
+}
+static int a1_formula(void) {
+    int f = a1_implication();
+    if (f >= 0 && a1_take("\\iff")) { int g = a1_implication(); return g < 0 ? -1 : mt_iff(f, g); }
+    return f;
+}
+
+/* Un quantificatore: i nomi, il dominio, il corpo che segue subito. */
+static int a1_quantifier(int exists) {
+    char names[8][MT_NAME];
+    int count = 0, sort = -1, place = -1, guard = -1;
+    do { if (count == 8 || !a1_binder(names[count++])) return a1_syntax("so many letters in a quantifier"); } while (a1_take(","));
+    if (a1_take("\\in")) { if (!a1_domain(&sort, &place, &guard)) return -1; }
+    else if (a1_take("\\colon") || a1_take(":")) { sort = a1_map_type(&place, &guard); if (sort < 0) return -1; }
+    else if (a1_take("\\subseteq")) {
+        if (!a1_need("\\mathbb{R}")) return -1;
+        sort = mt_map_sort(1, (int[]){MT_REAL}, MT_BOOL);
+    } else return a1_syntax("a quantifier without its domain");
+    if (sort < 0) return -1;
+    int var[8];
+    for (int i = 0; i < count; i++) {
+        var[i] = mt_new_var(sort, names[i]);
+        if (!a1_declare(names[i], mt_varn(var[i]))) return -1;
+    }
+    int body = a1_unary();
+    a1_names -= count;
+    for (int i = count - 1; i >= 0 && body >= 0; i--) {
+        int g = a1_guard_at(guard, place, mt_varn(var[i]));
+        if (g >= 0) body = exists ? mt_and(g, body) : mt_imp(g, body);
+        body = mt_quant(exists ? MT_EX : MT_ALL, var[i], body);
+    }
+    return body;
+}
+
+/* I simboli fissi (650c), nell'ordine in cui li crea anche checker.c. */
+static void a1_builtins(void) {
+    int real2[2] = {MT_REAL, MT_REAL}, seq = mt_map_sort(1, (int[]){MT_INDEX}, MT_REAL);
+    a1_div = mt_new_sym(mt_map_sort(2, real2, MT_REAL), MT_DEFINED, "div", "\\operatorname{div}");
+    a1_real = mt_new_sym(seq, MT_DEFINED, "real", "\\operatorname{real}");
+    a1_sum = mt_new_sym(mt_map_sort(3, (int[]){seq, MT_INDEX, MT_INDEX}, MT_REAL), MT_DEFINED, "sum", "\\sum");
+    a1_rational = mt_new_sym(mt_map_sort(1, (int[]){MT_REAL}, MT_BOOL), MT_DEFINED, "rational", "\\mathbb{Q}");
+    a1_mark_sym = mt_new_sym(mt_map_sort(1, (int[]){MT_REAL}, MT_REAL), MT_DEFINED, "mark", "mark");
+    a1_pow = mt_new_sym(mt_map_sort(2, (int[]){MT_REAL, MT_INDEX}, MT_REAL), MT_DEFINED, "pow", "\\operatorname{pow}");
+}
+
+/* Legge l'enunciato text: la formula chiusa, o -1 con il motivo in failure. */
+static int a1_read(const char *text) {
+    mt_reset();
+    failure = NULL;
+    a1_names = a1_conditions = a1_bars = 0;
+    a1_builtins();
+    a1_at = text;
+    int f = a1_formula();
+    if (f < 0 || failure) { a1_syntax("this statement"); return -1; }
+    a1_take(".");
+    a1_blank();
+    if (*a1_at) return a1_syntax("the text after the statement");
+    return f;
+}
+
+/* =============================================================================
+ * 651. ANALISI REALE DALLE DEFINIZIONI: L'ARITMETICA DEGLI INFINITESIMI
+ * ============================================================================
+ *
+ * A che cosa serve. Una dimostrazione con le definizioni è fatta di due
+ * cose: scegliere con che valore usare ogni "per ogni", e chiudere con una
+ * disuguaglianza. Le scelte difficili sono le tolleranze: "prendi
+ * \varepsilon / (2(|M| + 1))", "prendi N maggiore di N_1 e N_2". Nessuno le
+ * indovina prima: si scrive la stima, si guarda che cosa serve, e si torna
+ * indietro a scegliere. Qui si fa lo stesso.
+ *
+ * 651a. PARAMETRI PICCOLI E GRANDI. La ricerca (652) prende come tolleranza
+ * una costante nuova E di cui sa solo E > 0, "piccola quanto servirà"
+ * rispetto a tutto ciò che sul ramo esisteva già; e come soglia una
+ * costante nuova M, "grande quanto servirà". Finché la stima non è
+ * chiusa E e M non hanno altre proprietà. Quando il ramo si chiude, il
+ * calcolo dice quali condizioni sono servite, per esempio E \cdot |M| \le
+ * \frac{1}{3} \varepsilon, e solo quelle si aggiungono alla scelta di E.
+ * Scegliere così è lecito: le condizioni su E sono in numero finito, della
+ * forma E y \le c g con c > 0 e g > 0 e y fatti di costanti più vecchie di
+ * E, e un numero positivo che le soddisfa tutte c'è sempre (il minimo dei
+ * c g / (|y| + 1)); quelle su M sono t \le M g, e basta un numero grande
+ * (per un intero, la proprietà di Archimede).
+ *
+ * 651b. LA CHIUSURA. I confronti del ramo sono p_i < 0, p_i \le 0, p_i = 0
+ * con p_i polinomi negli atomi. Il lemma di Farkas chiude il ramo con pesi
+ * \lambda_i \ge 0 per cui \sum \lambda_i p_i = 0 con un peso su una
+ * disuguaglianza stretta (o una costante positiva). Con i parametri la
+ * somma non deve annullarsi del tutto. Tre modi:
+ *
+ *   semplice  la somma si annulla in tutti i monomi;
+ *   piccoli   si fissa un confronto stretto -g < 0 del ramo, il margine, con
+ *             peso \lambda > 0. I monomi E y con E un parametro piccolo
+ *             nato dopo il margine e y più vecchio di E possono restare: la
+ *             somma \sum_j E_j Y_j che avanza è più piccola di \lambda g,
+ *             purché ogni E_j rispetti -E_j Y_j \le \frac{\lambda}{k + 1} g
+ *             (k i parametri coinvolti);
+ *   grande    si fissa un parametro grande M. La somma vale M G + R con R
+ *             fatto di cose più vecchie di M, e G una somma con pesi
+ *             positivi di quantità positive più vecchie di M (la costante
+ *             1, o i margini del ramo). Allora M G + R \le 0 è falso, purché
+ *             M g \ge 1 - R per una di esse.
+ *
+ * In ogni modo i pesi sono la soluzione di un sistema lineare con incognite
+ * non negative: lo risolve la prima fase del simplesso, con i numeri
+ * esatti. Prima si buttano i confronti che non possono servire: se un
+ * monomio che deve sparire compare con un segno solo, chi lo contiene ha
+ * peso zero.
+ *
+ * 651c. I PRODOTTI. |a_n b_n| < \varepsilon non segue da combinazioni
+ * lineari di |a_n| < E e |b_n| \le K: serve il prodotto (E - a_n)(K + b_n)
+ * \ge 0. Quando la chiusura lineare non basta si aggiungono come righe i
+ * prodotti di due confronti del ramo che danno un monomio già presente, e
+ * i quadrati (u \pm w)^2 \ge 0 per i monomi u w presenti. Restano scelte
+ * del calcolo: nel certificato entrano solo quelli con peso non nullo.
+ *
+ * 651d. LE STIME. a_n b_n è vicino a L M perché a_n = L + u, b_n = M + v con
+ * u e v piccoli, e a_n b_n - L M = L v + M u + u v: ogni addendo ha un
+ * fattore piccolo. In generale, se il ramo limita |p| e p = x - c (x l'atomo
+ * più giovane), x si scrive c + p; dopo la sostituzione e = \sum_i c_i
+ * \prod_j p_{ij} e per la disuguaglianza triangolare
+ *
+ *     |e| \le \sum_i |c_i| \prod_j |p_{ij}|        (riga A1_FROM_NORM)
+ *
+ * e ogni |p_{ij}| si sostituisce col suo limite moltiplicando la riga che lo
+ * dà per gli altri fattori, che sono \ge 0 (A1_FROM_SCALE). Un quoziente q
+ * = e/b con b = B + w, w piccolo e B vecchio, si scrive con r = 1/B: da q b
+ * = e viene q = r e - r w q, e |q| \le |r| |e| + |r| |w| |q|: il
+ * coefficiente dell'ultimo |q| è minuscolo, e basta che sia \le 1/8
+ * (A1_FROM_TINY: E y t \le \frac{1}{8} t, con la richiesta E y \le
+ * \frac{1}{8} al parametro). Le uguaglianze del ramo usate per arrivare a
+ * \sum c_i \prod p_{ij} restano annotate con i loro coefficienti: il
+ * checker controlla un'identità di polinomi.
+ *
+ * Tutto ciò che questo capitolo trova è rifatto dal capitolo 651 di
+ * checker.c con una somma di polinomi.
+ */
+
+#define A1_MAX_FACTS 4096
+#define A1_MAX_PRODUCTS 1500   /* prodotti provati in una chiusura (651c) */
+
+/* Il ruolo di una costante nuova (651a). */
+typedef enum { A1_PLAIN, A1_SMALL, A1_LARGE } A1Role;
+
+/* Il ramo: le formule chiuse e canoniche, nell'ordine di arrivo, con la
+ * generazione (il giro della ricerca in cui sono arrivate). Il posto di
+ * una formula è la sua età: una costante nata al posto p è più vecchia di
+ * una nata al posto q > p. */
+static int a1_fact[A1_MAX_FACTS], a1_fact_gen[A1_MAX_FACTS];
+static int a1_facts;
+static long a1_version;          /* cambia a ogni aggiunta e a ogni ritorno indietro */
+
+static unsigned char *a1_role;   /* per simbolo */
+static size_t a1_role_cap;
+static int *a1_level_of;         /* per nodo: -2 non calcolato */
+static size_t a1_level_cap, a1_level_filled;
+
+/* Una costante nuova del genere sort nata al posto position. Lo stesso
+ * posto, genere e ruolo danno lo stesso simbolo, così i rami provati e
+ * abbandonati non riempiono il grafo. */
+static int a1_fresh(int position, int sort, A1Role role) {
+    if (!mt_grow((void **)&a1_role, &a1_role_cap, (size_t)mt_sym_count + 1, 1)) return -1;
+    for (int s = 0; s < mt_sym_count; s++)
+        if (mt_sym[s].origin == MT_FRESH && mt_sym[s].position == position && mt_sym[s].sort == sort && a1_role[s] == role) return mt_symn(s);
+    char name[MT_NAME];
+    snprintf(name, sizeof name, "%s%d", role == A1_SMALL ? "s" : role == A1_LARGE ? "g" : "c", position);
+    int s = mt_new_sym(sort, MT_FRESH, name, name);
+    if (s < 0 || !mt_grow((void **)&a1_role, &a1_role_cap, (size_t)mt_sym_count + 1, 1)) return -1;
+    mt_sym[s].position = position;
+    a1_role[s] = (unsigned char)role;
+    return mt_symn(s);
+}
+
+/* L'età di un termine: il posto della sua costante più giovane, -1 se non
+ * ne ha. */
+static int a1_level(int t) {
+    if (!mt_grow((void **)&a1_level_of, &a1_level_cap, (size_t)mt_node_count + 1, sizeof *a1_level_of)) return -1;
+    while (a1_level_filled < a1_level_cap) a1_level_of[a1_level_filled++] = -2;
+    if (a1_level_of[t] != -2) return a1_level_of[t];
+    int level = mt_node[t].kind == MT_SYM ? mt_sym[mt_node[t].a].origin == MT_FRESH ? mt_sym[mt_node[t].a].position : -1 : -1;
+    for (int i = 0; i < mt_node[t].count; i++) {
+        int k = a1_level(mt_k(t, i));
+        if (k > level) level = k;
+    }
+    a1_level_of[t] = level;
+    return level;
+}
+
+/* t è real(x), un intero visto tra i reali? */
+static int a1_is_real_of(int t) { return mt_node[t].kind == MT_APP && mt_k(t, 0) == mt_symn(a1_real); }
+
+/* Il ruolo dell'atomo t: quello del simbolo, anche dentro real(); A1_PLAIN
+ * per il resto. */
+static A1Role a1_atom_role(int t) {
+    if (a1_is_real_of(t)) t = mt_k(t, 1);
+    return mt_node[t].kind == MT_SYM && mt_sym[mt_node[t].a].origin == MT_FRESH ? (A1Role)a1_role[mt_node[t].a] : A1_PLAIN;
+}
+
+/* Da dove viene una riga: il confronto al posto a; il suo rafforzamento
+ * p + 1 \le 0 se è p < 0 tra interi; il prodotto delle righe a e b; il
+ * quadrato del nodo a; il fatto -1 < 0; la stima a1_norm[a]; la riga a
+ * moltiplicata per il termine b \ge 0; E y b \le b / 8 con E y = a1_tiny[a]
+ * (651d); la richiesta a1_wish[a] fatta a un parametro (solo in una
+ * dimostrazione, 652e). */
+typedef enum { A1_FROM_FACT, A1_FROM_NEXT, A1_FROM_PRODUCT, A1_FROM_SQUARE, A1_FROM_ONE, A1_FROM_NORM, A1_FROM_SCALE, A1_FROM_TINY, A1_FROM_WISH } A1From;
+
+/* Una riga: il polinomio (count monomi da first in a1_mono, con le forme
+ * risolte del ramo sostituite) che è < 0 (strict), = 0 (equal) o \le 0. */
+typedef struct { A1From from; int a, b, first, count, strict, equal; } A1Row;
+
+static A1Row *a1_row;
+static size_t a1_row_cap;
+static int a1_rows;
+static MtMono *a1_mono;
+static size_t a1_mono_cap;
+static int a1_monos;
+static long a1_base_version = -1;
+static int a1_base_conflict;     /* il ramo è chiuso dalle uguaglianze */
+static int a1_base_solved;       /* le uguaglianze danno un valore a qualche atomo */
+
+static int a1_literal(int f) {
+    MtKind k = mt_node[f].kind;
+    return k == MT_LT || k == MT_LE || k == MT_EQ || k == MT_APP || k == MT_NOT;
+}
+
+/* Il polinomio p tra interi visto tra i reali: ogni atomo x diventa real(x).
+ * È lecito perché real conserva somme, prodotti e ordine. */
+static MtPoly a1_image(MtPoly p) {
+    MtPoly r = mt_poly_alloc(0);
+    for (int i = 0; i < p.count; i++) {
+        MtPoly m = mt_poly_const(p.mono[i].coef);
+        for (int d = 0; d < p.mono[i].degree; d++) m = mt_poly_mul(m, mt_poly_atom(a1_to_real(p.mono[i].factor[d])));
+        r = mt_poly_axpy(r, frac_int(1), m);
+    }
+    return r;
+}
+
+/* t con ogni real(x + y), real(x y) distribuito: dopo una sostituzione gli
+ * atomi restano real di un atomo intero. */
+static int a1_spread(int t) {
+    const MtNode n = mt_node[t];
+    if (!n.count) return t;
+    if (n.kind == MT_ALL || n.kind == MT_EX) { int b = a1_spread(mt_k(t, 0)); return b == mt_k(t, 0) ? t : mt_make(n.kind, n.sort, n.a, n.num, 1, &b); }
+    if (a1_is_real_of(t)) { int x = mt_node[mt_k(t, 1)].kind; if (x == MT_ADD || x == MT_MUL || x == MT_NUM) return a1_to_real(mt_k(t, 1)); }
+    int kid[64], changed = 0;
+    if (n.count > 64) return t;
+    for (int i = 0; i < n.count; i++) { kid[i] = a1_spread(mt_k(t, i)); changed |= kid[i] != mt_k(t, i); }
+    return changed ? mt_make(n.kind, n.sort, n.a, n.num, n.count, kid) : t;
+}
+static int a1_canon(int t) { return t < 0 ? -1 : mt_canon(a1_spread(t)); }
+
+/* f è un confronto numerico (non una negazione)? */
+static int a1_comparison(int f) {
+    MtKind k = mt_node[f].kind;
+    return (k == MT_LT || k == MT_LE || k == MT_EQ) && mt_numeric(mt_node[mt_k(f, 0)].sort);
+}
+
+static void a1_add_row(A1From from, int a, int b, MtPoly p, int strict, int equal) {
+    if (failure || !mt_grow((void **)&a1_row, &a1_row_cap, (size_t)a1_rows + 1, sizeof *a1_row) ||
+        !mt_grow((void **)&a1_mono, &a1_mono_cap, (size_t)a1_monos + (size_t)p.count + 1, sizeof *a1_mono)) return;
+    a1_row[a1_rows++] = (A1Row){from, a, b, a1_monos, p.count, strict, equal};
+    if (p.count) memcpy(a1_mono + a1_monos, p.mono, (size_t)p.count * sizeof *p.mono);
+    a1_monos += p.count;
+}
+
+/* La riga del confronto f, che sta (o starebbe) al posto at. Le righe sono
+ * tutte tra i reali: un confronto tra interi vi passa con a1_image(), e p <
+ * 0 vi arriva come p + 1 \le 0. Un'uguaglianza tra interi resta come è
+ * scritta, perché lega real(n) agli altri atomi. */
+static void a1_rows_of(int f, int at) {
+    if (!a1_comparison(f)) return;
+    size_t mark = arena_used;
+    MtKind k = mt_node[f].kind;
+    int whole = mt_node[mt_k(f, 0)].sort == MT_INDEX;
+    MtPoly p = whole && k == MT_EQ ? mt_poly_axpy(mt_poly(mt_k(f, 0)), frac_int(-1), mt_poly(mt_k(f, 1))) : mt_difference(mt_k(f, 0), mt_k(f, 1));
+    if (whole) p = mt_poly_rep(a1_image(p));
+    if (k == MT_LT && whole) a1_add_row(A1_FROM_NEXT, at, -1, mt_poly_axpy(p, frac_int(1), mt_poly_const(frac_int(1))), 0, 0);
+    else if (p.count || k != MT_EQ) a1_add_row(A1_FROM_FACT, at, -1, p, k == MT_LT, k == MT_EQ);
+    arena_used = mark;
+}
+
+static int a1_is_div(int t) { return mt_node[t].kind == MT_APP && mt_k(t, 0) == mt_symn(a1_div); }
+
+/* f è la definizione x t = e di una divisione x = div(e, t)? Ritorna x, o
+ * -1. */
+static int a1_division_fact(int f) {
+    if (mt_node[f].kind != MT_EQ || mt_node[mt_k(f, 0)].sort != MT_REAL) return -1;
+    size_t mark = arena_used;
+    int q = -1;
+    for (int side = 0; side < 2 && q < 0; side++) {
+        MtPoly p = mt_poly(mt_k(f, side));
+        for (int k = 0; k < p.count && q < 0; k++)
+            for (int d = 0; d < p.mono[k].degree && p.mono[k].degree > 1 && q < 0; d++) {
+                int y = p.mono[k].factor[d];
+                if (a1_is_div(y) && f == mt_canon(mt_eq(mt_mul(y, mt_k(y, 2)), mt_k(y, 1)))) q = y;
+            }
+    }
+    arena_used = mark;
+    return q;
+}
+
+/* Le forme risolte senza le definizioni delle divisioni: le stime (651d) le
+ * usano come regole di riduzione, e non vogliono a_n sostituito da b_n
+ * \cdot div(a_n, b_n). a1_swap_forms() le scambia con quelle complete. */
+static int *a1_light;
+static size_t a1_light_cap, a1_light_filled;
+static void a1_swap_forms(void) {
+    if (!a1_light_filled) return;
+    int *p = mt_sol; mt_sol = a1_light; a1_light = p;
+    size_t n = mt_sol_filled; mt_sol_filled = a1_light_filled; a1_light_filled = n;
+    n = mt_sol_cap; mt_sol_cap = a1_light_cap; a1_light_cap = n;
+}
+
+/* Per ultimi si ricavano i parametri, che le chiusure devono riconoscere; tra
+ * interi conviene un atomo con coefficiente \pm 1, perché da t = 2q si vuole
+ * il valore di t e non q = t / 2. */
+static int a1_solving_rank(int x, Frac c) {
+    if (a1_atom_role(x) != A1_PLAIN) return 0;
+    return mt_node[x].sort != MT_INDEX || frac_same(c, frac_int(1)) || frac_same(c, frac_int(-1)) ? 2 : 1;
+}
+
+/* Le righe di base del ramo, con le forme risolte (166b) degli atomi che vi
+ * compaiono, anche dentro le disgiunzioni aperte: si rifanno solo quando il
+ * ramo cambia. */
+static void a1_build(void) {
+    if (a1_base_version == a1_version) return;
+    size_t mark = arena_used;
+    int *lit = arena_alloc((size_t)(a1_facts + 1) * sizeof *lit), count = 0;
+    if (!lit) return;
+    for (int i = 0; i < a1_facts; i++) if (a1_literal(a1_fact[i])) lit[count++] = a1_fact[i];
+    int divisions = 0, kept = 0, *plain = arena_alloc((size_t)(count + 1) * sizeof *plain);
+    if (!plain) return;
+    for (int i = 0; i < count; i++) if (a1_division_fact(lit[i]) >= 0) divisions++; else plain[kept++] = lit[i];
+    a1_light_filled = 0;
+    if (divisions) {
+        mt_congruence(plain, kept);
+        if (!mt_grow((void **)&a1_light, &a1_light_cap, mt_sol_filled + 1, sizeof *a1_light)) return;
+        memcpy(a1_light, mt_sol, mt_sol_filled * sizeof *mt_sol);
+        a1_light_filled = mt_sol_filled;
+    }
+    a1_base_conflict = mt_congruence(lit, count);
+    a1_base_solved = 0;
+    for (int i = 0; i < mt_cc_count && !a1_base_solved; i++) a1_base_solved = mt_sol[mt_cc_atom[i]] >= 0;
+    a1_rows = a1_monos = 0;
+    a1_add_row(A1_FROM_ONE, -1, -1, mt_poly_const(frac_int(-1)), 1, 0);
+    for (int i = 0; i < a1_facts; i++) a1_rows_of(a1_fact[i], i);
+    arena_used = mark;
+    a1_base_version = a1_version;
+}
+
+/* --- Il sistema lineare dei pesi ------------------------------------------- */
+
+/* Una colonna del sistema: una riga del ramo (row) o, nel modo grande, una
+ * quantità positiva (gap: la riga del margine). free: può avere un peso di
+ * ogni segno. Le voci non nulle stanno in a1_cell da first. */
+typedef struct { int row, gap, free, first, count, active; } A1Column;
+typedef struct { int at; Frac v; } A1Cell;
+static A1Column *a1_column;
+static size_t a1_column_cap;
+static A1Cell *a1_cell;
+static size_t a1_cell_cap;
+
+/* La soluzione: il peso di ogni colonna. */
+static Frac *a1_weight;
+static size_t a1_weight_cap;
+
+/* I monomi che devono sparire, uno per equazione: una tavola a indirizzamento
+ * aperto sulle chiavi. */
+static MtMono *a1_key;
+static size_t a1_key_cap;
+static int a1_keys;
+static int a1_key_hash[4096];
+
+static unsigned a1_mono_hash(const MtMono *m) {
+    unsigned h = (unsigned)m->degree * 2654435761u;
+    for (int i = 0; i < m->degree; i++) h = (h ^ (unsigned)m->factor[i]) * 16777619u;
+    return h % 4096;
+}
+
+/* Il numero dell'equazione del monomio m (add: lo crea), o -1. */
+static int a1_key_of(const MtMono *m, int add) {
+    unsigned h = a1_mono_hash(m);
+    while (a1_key_hash[h] >= 0) {
+        if (!mt_mono_cmp(&a1_key[a1_key_hash[h]], m)) return a1_key_hash[h];
+        h = (h + 1) % 4096;
+    }
+    if (!add || a1_keys >= 3000 || !mt_grow((void **)&a1_key, &a1_key_cap, (size_t)a1_keys + 1, sizeof *a1_key)) return -1;
+    a1_key[a1_keys] = *m;
+    a1_key_hash[h] = a1_keys;
+    return a1_keys++;
+}
+
+/* Il modo di una chiusura (651b): cut il posto dopo il quale un parametro
+ * piccolo è trascurabile (INT_MAX nel modo semplice), big l'atomo grande (-1
+ * se non c'è) nato al posto cut. */
+typedef struct { int cut, big; } A1Mode;
+
+/* Che cosa fare del monomio m nel modo mode: 0 deve sparire, 1 può
+ * restare, 2 contiene l'atomo grande una volta sola (il resto in *rest). */
+static int a1_monomial(const MtMono *m, A1Mode mode, MtMono *rest) {
+    int newest = -1, at = -1, level = -1;
+    for (int i = 0; i < m->degree; i++) {
+        int l = a1_level(m->factor[i]);
+        if (l > newest) { level = newest; newest = l; at = i; }
+        else if (l > level) level = l;
+    }
+    /* level: l'età degli altri fattori; newest nato al fattore at. */
+    if (mode.big >= 0) {
+        int times = 0, others = -1;
+        for (int i = 0; i < m->degree; i++)
+            if (m->factor[i] == mode.big) times++;
+            else if (a1_level(m->factor[i]) > others) others = a1_level(m->factor[i]);
+        if (!times && others < mode.cut) return 1;
+        if (times == 1 && others < mode.cut) {
+            *rest = *m;
+            rest->degree = 0;
+            for (int i = 0; i < m->degree; i++) if (m->factor[i] != mode.big) rest->factor[rest->degree++] = m->factor[i];
+            return 2;
+        }
+    }
+    if (mode.big < 0 && at >= 0 && newest >= mode.cut && level < newest && a1_atom_role(m->factor[at]) == A1_SMALL) return 1;
+    return 0;
+}
+
+/* Una riga può fare da margine: un confronto stretto del ramo nato prima di
+ * cut, o -1 < 0. */
+static int a1_margin(const A1Row *r, A1Mode mode) {
+    if (r->from == A1_FROM_ONE) return 1;
+    return r->from == A1_FROM_FACT && r->strict && r->a < mode.cut;
+}
+
+/* La prima fase del simplesso: cerca pesi x \ge 0 con A x = b, b tutto zero
+ * tranne 1 nell'ultima equazione (la somma dei pesi dei margini). use[]
+ * elenca le colonne attive, equations le equazioni che servono. */
+static int a1_simplex(const int *use, int n, const int *equation, int m, long long *work) {
+    /* Le colonne libere si sdoppiano: x = x' - x''. */
+    int width = 0;
+    int *col = arena_alloc((size_t)(2 * n + 1) * sizeof *col), *sign = arena_alloc((size_t)(2 * n + 1) * sizeof *sign);
+    if (!col || !sign) return 0;
+    for (int j = 0; j < n; j++) {
+        col[width] = use[j]; sign[width++] = 1;
+        if (a1_column[use[j]].free) { col[width] = use[j]; sign[width++] = -1; }
+    }
+    int *place = arena_alloc((size_t)(a1_keys + 2) * sizeof *place), *basis = arena_alloc((size_t)(m + 1) * sizeof *basis);
+    Frac *t = arena_alloc((size_t)(m + 1) * (size_t)(width + 1) * sizeof *t);
+    if (!place || !basis || !t) return 0;
+#define A1_T(i, j) t[(size_t)(i) * (size_t)(width + 1) + (size_t)(j)]
+    for (int i = 0; i <= a1_keys; i++) place[i] = -1;
+    for (int i = 0; i < m; i++) place[equation[i]] = i;
+    for (int i = 0; i <= m; i++) for (int j = 0; j <= width; j++) A1_T(i, j) = frac_int(0);
+    A1_T(m - 1, width) = frac_int(1);
+    for (int j = 0; j < width; j++) {
+        const A1Column *c = &a1_column[col[j]];
+        for (int k = 0; k < c->count; k++) {
+            int i = place[a1_cell[c->first + k].at];
+            if (i >= 0) A1_T(i, j) = sign[j] > 0 ? a1_cell[c->first + k].v : frac_neg(a1_cell[c->first + k].v);
+        }
+    }
+    for (int i = 0; i < m; i++) basis[i] = width + i;
+    /* La riga dei costi ridotti: meno la somma delle equazioni. */
+    for (int i = 0; i < m; i++) for (int j = 0; j <= width; j++) if (!frac_is_zero(A1_T(i, j))) A1_T(m, j) = frac_add(A1_T(m, j), frac_neg(A1_T(i, j)));
+    int found = 0;
+    for (int step = 0; step < 400 && !failure; step++) {
+        if (frac_is_zero(A1_T(m, width))) { found = 1; break; }
+        /* Colonna entrante: la più negativa, poi (contro i cicli) la prima. */
+        int in = -1;
+        for (int j = 0; j < width; j++) {
+            if (frac_sign(A1_T(m, j)) >= 0) continue;
+            if (in < 0 || (step < 60 && frac_cmp(A1_T(m, j), A1_T(m, in)) < 0)) in = j;
+            if (step >= 60) break;
+        }
+        if (in < 0) break;
+        int out = -1;
+        Frac best = frac_int(0);
+        for (int i = 0; i < m; i++) {
+            if (frac_sign(A1_T(i, in)) <= 0) continue;
+            Frac r = frac_div(A1_T(i, width), A1_T(i, in));
+            int c = out < 0 ? -1 : frac_cmp(r, best);
+            if (c < 0 || (c == 0 && basis[i] < basis[out])) { out = i; best = r; }
+        }
+        if (out < 0) break;
+        Frac pivot = A1_T(out, in);
+        for (int j = 0; j <= width; j++) if (!frac_is_zero(A1_T(out, j))) A1_T(out, j) = frac_div(A1_T(out, j), pivot);
+        for (int i = 0; i <= m; i++) {
+            Frac f = A1_T(i, in);
+            if (i == out || frac_is_zero(f)) continue;
+            f = frac_neg(f);
+            for (int j = 0; j <= width; j++) if (!frac_is_zero(A1_T(out, j))) A1_T(i, j) = frac_add(A1_T(i, j), frac_mul(f, A1_T(out, j)));
+        }
+        basis[out] = in;
+        *work += 1 + m * width / 64;
+    }
+    if (found && !failure) {
+        for (int i = 0; i < m; i++) {
+            if (basis[i] >= width) continue;
+            Frac v = A1_T(i, width);
+            int j = basis[i];
+            a1_weight[col[j]] = frac_add(a1_weight[col[j]], sign[j] > 0 ? v : frac_neg(v));
+        }
+    }
+#undef A1_T
+    return found && !failure;
+}
+
+/* Cerca i pesi di una chiusura nel modo mode tra le righe a1_row. Se li
+ * trova stanno in a1_weight, per colonna (a1_columns di esse). */
+static int a1_columns;
+static int a1_solve(A1Mode mode, long long *work) {
+    a1_keys = a1_columns = 0;
+    int cells = 0;
+    for (int i = 0; i < 4096; i++) a1_key_hash[i] = -1;
+    /* Le colonne: le righe del ramo, poi le quantità positive del modo
+     * grande. L'equazione dei margini è l'ultima: numero -1 finché non si
+     * conosce il numero delle altre. */
+    for (int pass = 0; pass < (mode.big >= 0 ? 2 : 1); pass++)
+        for (int r = 0; r < a1_rows; r++) {
+            const A1Row *row = &a1_row[r];
+            if (pass && !a1_margin(row, mode)) continue;
+            if (!pass && mode.big >= 0 && row->from == A1_FROM_ONE) continue;
+            if (!mt_grow((void **)&a1_column, &a1_column_cap, (size_t)a1_columns + 1, sizeof *a1_column) ||
+                !mt_grow((void **)&a1_cell, &a1_cell_cap, (size_t)cells + (size_t)row->count + 2, sizeof *a1_cell)) return 0;
+            A1Column *c = &a1_column[a1_columns++];
+            *c = (A1Column){pass ? -1 : r, pass ? r : -1, !pass && row->equal, cells, 0, 1};
+            for (int k = 0; k < row->count; k++) {
+                const MtMono *m = &a1_mono[row->first + k];
+                MtMono rest;
+                int what = 0, key;
+                if (!pass) {
+                    what = a1_monomial(m, mode, &rest);
+                    if (what == 1) continue;
+                }
+                if (pass || what == 2) {
+                    /* Un'equazione del modo grande: la chiave porta l'atomo grande
+                     * due volte, che nessun altro monomio può avere. */
+                    if (pass) rest = *m;
+                    if (rest.degree + 2 > MT_MAX_DEGREE) { c->active = 0; continue; }
+                    rest.factor[rest.degree++] = mode.big;
+                    rest.factor[rest.degree++] = -1;
+                    key = a1_key_of(&rest, 1);
+                } else key = a1_key_of(m, 1);
+                if (key < 0) return 0;
+                /* gap = -p, e nel sistema entra col segno meno: +p. */
+                a1_cell[cells++] = (A1Cell){key, m->coef};
+                c->count++;
+            }
+            if (mode.big < 0 ? a1_margin(row, mode) || (mode.cut == INT_MAX && row->strict) : pass) { a1_cell[cells++] = (A1Cell){-1, frac_int(1)}; c->count++; }
+        }
+    /* I segni di ogni equazione: le colonne che non possono servire. */
+    size_t mark = arena_used;
+    int *plus = arena_alloc((size_t)(a1_keys + 1) * sizeof *plus), *minus = arena_alloc((size_t)(a1_keys + 1) * sizeof *minus);
+    if (!plus || !minus) return 0;
+    for (int i = 0; i < cells; i++) if (a1_cell[i].at < 0) a1_cell[i].at = a1_keys;
+    for (int changed = 1; changed;) {
+        changed = 0;
+        memset(plus, 0, (size_t)(a1_keys + 1) * sizeof *plus);
+        memset(minus, 0, (size_t)(a1_keys + 1) * sizeof *minus);
+        for (int j = 0; j < a1_columns; j++) {
+            const A1Column *c = &a1_column[j];
+            if (!c->active) continue;
+            for (int k = 0; k < c->count; k++) {
+                int e = a1_cell[c->first + k].at, s = frac_sign(a1_cell[c->first + k].v);
+                plus[e] += s > 0 || c->free;
+                minus[e] += s < 0 || c->free;
+            }
+        }
+        *work += 1 + cells / 128;
+        if (!plus[a1_keys]) { arena_used = mark; return 0; }
+        for (int j = 0; j < a1_columns; j++) {
+            A1Column *c = &a1_column[j];
+            if (!c->active) continue;
+            for (int k = 0; k < c->count && c->active; k++) {
+                int e = a1_cell[c->first + k].at;
+                if (e == a1_keys) continue;
+                /* Una colonna libera sta da entrambe le parti: serve un'altra
+                 * colonna che la compensi. */
+                if (c->free ? plus[e] + minus[e] <= 2 : !plus[e] || !minus[e]) { c->active = 0; changed = 1; }
+            }
+        }
+    }
+    int *use = arena_alloc((size_t)(a1_columns + 1) * sizeof *use), n = 0, *equation = arena_alloc((size_t)(a1_keys + 2) * sizeof *equation), m = 0;
+    if (!use || !equation) return 0;
+    for (int j = 0; j < a1_columns; j++) if (a1_column[j].active) use[n++] = j;
+    for (int e = 0; e < a1_keys; e++) if (plus[e] + minus[e]) equation[m++] = e;
+    equation[m++] = a1_keys;
+    int ok = 0;
+    if (mt_grow((void **)&a1_weight, &a1_weight_cap, (size_t)a1_columns + 1, sizeof *a1_weight) && n <= 1200 && m <= 600) {
+        for (int j = 0; j < a1_columns; j++) a1_weight[j] = frac_int(0);
+        ok = a1_simplex(use, n, equation, m, work);
+    }
+    arena_used = mark;
+    return ok;
+}
+
+/* --- I prodotti (651c) ------------------------------------------------------ */
+
+/* m1 m2 = m? Mette in *rest il quoziente m / m1. */
+static int a1_divides(const MtMono *m1, const MtMono *m, MtMono *rest) {
+    *rest = *m;
+    rest->degree = 0;
+    int i = 0;
+    for (int k = 0; k < m->degree; k++) {
+        if (i < m1->degree && m->factor[k] == m1->factor[i]) i++;
+        else rest->factor[rest->degree++] = m->factor[k];
+    }
+    return i == m1->degree;
+}
+
+static int a1_row_has(const A1Row *r, const MtMono *m) {
+    for (int k = 0; k < r->count; k++) if (!mt_mono_cmp(&a1_mono[r->first + k], m)) return 1;
+    return 0;
+}
+
+static MtPoly a1_row_poly(const A1Row *r) { MtPoly p; p.count = r->count; p.mono = a1_mono + r->first; return p; }
+
+/* Aggiunge alle righe di base i prodotti utili ai monomi che nel modo mode
+ * devono sparire, in passes giri: ogni giro guarda i monomi nuovi. */
+static void a1_products(A1Mode mode, int passes, int cap) {
+    int base = a1_rows, scanned = 0;
+    size_t mark = arena_used;
+    MtMono *want = arena_alloc(400 * sizeof *want);
+    int wants = 0, done = 0;
+    if (!want) return;
+    for (int pass = 0; pass < passes && !failure; pass++) {
+        int limit = a1_rows;
+        for (; scanned < limit; scanned++)
+            for (int k = 0; k < a1_row[scanned].count && wants < 400; k++) {
+                MtMono m = a1_mono[a1_row[scanned].first + k], rest;
+                if (m.degree < 2 || a1_monomial(&m, mode, &rest) == 1) continue;
+                int seen = 0;
+                for (int w = 0; w < wants && !seen; w++) seen = !mt_mono_cmp(&want[w], &m);
+                if (!seen) want[wants++] = m;
+            }
+        for (int top = wants; done < top; done++) {
+            const MtMono m = want[done];
+            /* Il quadrato di u - w e di u + w quando m = u w. */
+            if (m.degree == 2) {
+                int u = m.factor[0], w = m.factor[1];
+                for (int s = u == w ? 1 : -1; s <= 1 && a1_rows - base < cap; s += 2) {
+                    int t = u == w ? u : mt_canon(mt_add(u, mt_scale(frac_int(s), w)));
+                    MtPoly p = mt_poly_rep(mt_poly(t));
+                    a1_add_row(A1_FROM_SQUARE, t, -1, mt_poly_scale(frac_int(-1), mt_poly_mul(p, p)), 0, 0);
+                }
+            }
+            for (int i = 0; i < base; i++) {
+                if (a1_row[i].from != A1_FROM_FACT && a1_row[i].from != A1_FROM_NEXT) continue;
+                for (int k = 0; k < a1_row[i].count && a1_rows - base < cap; k++) {
+                    MtMono x = a1_mono[a1_row[i].first + k], y;
+                    if (!x.degree || 2 * x.degree > m.degree || !a1_divides(&x, &m, &y)) continue;
+                    for (int j = 0; j < base && a1_rows - base < cap; j++) {
+                        if (a1_row[j].from != A1_FROM_FACT && a1_row[j].from != A1_FROM_NEXT) continue;
+                        if (2 * x.degree == m.degree && !mt_mono_cmp(&x, &y) && j < i) continue;
+                        if (!a1_row_has(&a1_row[j], &y)) continue;
+                        int lo = i < j ? i : j, hi = i < j ? j : i, seen = 0;
+                        for (int r = base; r < a1_rows && !seen; r++) seen = a1_row[r].from == A1_FROM_PRODUCT && a1_row[r].a == lo && a1_row[r].b == hi;
+                        if (seen) continue;
+                        size_t inner = arena_used;
+                        /* p \le 0 e q \le 0 danno p q \ge 0; con un'uguaglianza p q = 0. */
+                        MtPoly p = mt_poly_mul(a1_row_poly(&a1_row[lo]), a1_row_poly(&a1_row[hi]));
+                        int equal = a1_row[lo].equal || a1_row[hi].equal, strict = a1_row[lo].strict && a1_row[hi].strict;
+                        a1_add_row(A1_FROM_PRODUCT, lo, hi, mt_poly_scale(frac_int(-1), p), strict && !equal, equal);
+                        arena_used = inner;
+                    }
+                }
+            }
+        }
+    }
+    arena_used = mark;
+}
+
+/* --- Le stime (651d) --------------------------------------------------------- */
+
+/* Una stima |e| \le \sum |c_i| \prod |p_ij|: e, il polinomio body nei
+ * segnaposto, e le uguaglianze del ramo usate, ciascuna (al posto eq[k]) col
+ * suo coefficiente cofactor[k]: body = e - \sum cofactor[k] (primo membro -
+ * secondo membro). Il segnaposto di p è mark(|p|), un atomo a sé: |p| da
+ * solo potrebbe comparire in e col suo valore vero. */
+#define A1_NORM_EQS 6
+typedef struct { int e, body, eqs, eq[A1_NORM_EQS], cofactor[A1_NORM_EQS]; } A1Norm;
+static A1Norm *a1_norm;
+static size_t a1_norm_cap;
+static int a1_norms;
+
+/* La richiesta di una riga A1_FROM_TINY: param y \le 1/8. */
+typedef struct { int param, y; } A1Tiny;
+static A1Tiny *a1_tiny;
+static size_t a1_tiny_cap;
+static int a1_tinies;
+
+/* Una sostituzione: l'atomo x vale rest + p / c, con p rappresentato dal suo
+ * segnaposto |p| (size); oppure (inverse) x è una divisione e al posto eq del
+ * ramo c'è un'uguaglianza x den = num, la sua definizione o una sua
+ * semplificazione. */
+typedef struct { int x, size, rest, eq; Frac c; int inverse, num, den; } A1Shift;
+static A1Shift a1_shift[256];
+static int a1_shifts;
+
+static int a1_nonneg(int t) { return mt_node[t].kind == MT_ABS || a1_atom_role(t) == A1_SMALL || a1_atom_role(t) == A1_LARGE; }
+
+/* Il segnaposto di p, dato |p|; a1_unmark() rimette p in un termine. */
+static int a1_mark_of(int size) { return mt_apply(mt_symn(a1_mark_sym), 1, &size); }
+static int a1_is_mark(int t) { return mt_node[t].kind == MT_APP && mt_k(t, 0) == mt_symn(a1_mark_sym); }
+static int a1_unmark(int t) {
+    if (a1_is_mark(t)) return mt_k(mt_k(t, 1), 0);
+    const MtNode n = mt_node[t];
+    int kid[MT_MAX_ARITY + 60], changed = 0;
+    if (!n.count || n.count > MT_MAX_ARITY + 60 || n.kind == MT_LAM) return t;
+    for (int i = 0; i < n.count; i++) { kid[i] = a1_unmark(mt_k(t, i)); changed |= kid[i] != mt_k(t, i); }
+    return changed ? mt_make(n.kind, n.sort, n.a, n.num, n.count, kid) : t;
+}
+
+/* L'atomo |t|: t stesso se già non negativo, |p| per il segnaposto di p. */
+static int a1_size_of(int t) { return a1_is_mark(t) ? mt_k(t, 1) : a1_nonneg(t) ? t : mt_canon(mt_one(MT_ABS, mt_node[t].sort, t)); }
+
+static MtPoly a1_monomial_poly(const MtMono *m) {
+    MtPoly p = mt_poly_alloc(1);
+    if (p.mono) { p.mono[0] = *m; p.count = 1; }
+    return p;
+}
+
+/* Le sostituzioni che il ramo offre: una per ogni |p| limitato dall'alto da
+ * una riga, con p non ridotto a un atomo solo; e una per ogni divisione. */
+static void a1_find_shifts(void) {
+    a1_shifts = 0;
+    for (int r = 0; r < a1_rows && a1_shifts < 255; r++) {
+        if (a1_row[r].from != A1_FROM_FACT || a1_row[r].equal) continue;
+        for (int k = 0; k < a1_row[r].count && a1_shifts < 255; k++) {
+            const MtMono *m = &a1_mono[a1_row[r].first + k];
+            if (m->degree != 1 || mt_node[m->factor[0]].kind != MT_ABS || frac_sign(m->coef) < 0) continue;
+            int size = m->factor[0], sort = mt_node[size].sort, x = -1;
+            if (sort != MT_REAL) continue;
+            size_t mark = arena_used;
+            MtPoly p = mt_poly_rep(mt_poly(mt_k(size, 0)));
+            Frac c = frac_int(0);
+            for (int i = 0; i < p.count; i++) {
+                if (p.mono[i].degree != 1) continue;
+                int y = p.mono[i].factor[0], uses = 0;
+                for (int j = 0; j < p.count; j++) for (int d = 0; d < p.mono[j].degree; d++) uses += p.mono[j].factor[d] == y;
+                if (uses == 1 && (x < 0 || a1_level(y) > a1_level(x) || (a1_level(y) == a1_level(x) && y > x))) { x = y; c = p.mono[i].coef; }
+            }
+            int seen = x < 0;
+            for (int i = 0; i < a1_shifts; i++) seen |= a1_shift[i].x == x;
+            if (!seen) {
+                MtPoly rest = mt_poly_scale(frac_neg(frac_div(frac_int(1), c)), mt_poly_axpy(p, frac_neg(c), mt_poly_atom(x)));
+                if (p.count > 1 || !frac_same(c, frac_int(1))) a1_shift[a1_shifts++] = (A1Shift){x, size, mt_poly_node(rest, sort), -1, c, 0, -1, -1};
+            }
+            arena_used = mark;
+        }
+    }
+    for (int i = 0; i < a1_facts && a1_shifts < 255; i++) {
+        int f = a1_fact[i], x = a1_division_fact(f);
+        if (mt_node[f].kind != MT_EQ || mt_node[mt_k(f, 0)].sort != MT_REAL) continue;
+        size_t mark = arena_used;
+        MtPoly p = mt_poly_rep(mt_poly_axpy(mt_poly(mt_k(f, 0)), frac_int(-1), mt_poly(mt_k(f, 1)))), den = mt_poly_alloc(0), num = den;
+        for (int k = 0; k < p.count && x < 0; k++)
+            for (int d = 0; d < p.mono[k].degree && p.mono[k].degree > 1 && x < 0; d++) if (a1_is_div(p.mono[k].factor[d])) x = p.mono[k].factor[d];
+        for (int k = 0; k < p.count && x >= 0; k++) {
+            MtMono one = {frac_int(1), 1, {x}}, rest;
+            if (a1_divides(&one, &p.mono[k], &rest)) den = mt_poly_axpy(den, frac_int(1), a1_monomial_poly(&rest));
+            else num = mt_poly_axpy(num, frac_int(-1), a1_monomial_poly(&p.mono[k]));
+        }
+        if (x >= 0 && den.count) a1_shift[a1_shifts++] = (A1Shift){x, -1, -1, i, frac_int(1), 1, mt_poly_node(num, MT_REAL), mt_poly_node(den, MT_REAL)};
+        arena_used = mark;
+    }
+}
+
+/* Aggiunge alla stima n il multiplo w dell'uguaglianza al posto eq. */
+static int a1_norm_eq(A1Norm *n, int eq, MtPoly w) {
+    int k = 0;
+    while (k < n->eqs && n->eq[k] != eq) k++;
+    if (k == n->eqs) {
+        if (n->eqs == A1_NORM_EQS) return 0;
+        n->eq[n->eqs++] = eq;
+        n->cofactor[k] = mt_int(0, MT_REAL);
+    }
+    n->cofactor[k] = mt_poly_node(mt_poly_axpy(mt_poly(n->cofactor[k]), frac_int(1), w), MT_REAL);
+    return 1;
+}
+
+/* Sostituisce in p gli atomi delle sostituzioni semplici, dal più giovane,
+ * finché ce ne sono. */
+static MtPoly a1_shift_all(MtPoly p) {
+    for (int step = 0; step < 24 && !failure; step++) {
+        int best = -1;
+        for (int i = 0; i < p.count; i++) for (int d = 0; d < p.mono[i].degree; d++)
+            for (int s = 0; s < a1_shifts; s++)
+                if (a1_shift[s].x == p.mono[i].factor[d] && !a1_shift[s].inverse && (best < 0 || a1_level(a1_shift[s].x) > a1_level(a1_shift[best].x))) best = s;
+        if (best < 0 || p.count > 60) return p;
+        const A1Shift *s = &a1_shift[best];
+        MtPoly value = mt_poly_axpy(mt_poly(s->rest), frac_div(frac_int(1), s->c), mt_poly_atom(a1_mark_of(s->size))), r = mt_poly_alloc(0);
+        for (int i = 0; i < p.count; i++) {
+            MtPoly m = mt_poly_const(p.mono[i].coef);
+            for (int d = 0; d < p.mono[i].degree; d++) m = mt_poly_mul(m, p.mono[i].factor[d] == s->x ? value : mt_poly_atom(p.mono[i].factor[d]));
+            r = mt_poly_axpy(r, frac_int(1), m);
+        }
+        p = r;
+    }
+    return p;
+}
+
+/* Riduce con le uguaglianze x b = e del ramo, x = div(e, b): il monomio x m,
+ * con c m il monomio di b di grado più alto, diventa (e - x (b - c m)) / c. */
+static MtPoly a1_reduce_inverses(MtPoly p, A1Norm *n) {
+    for (int step = 0; step < 24 && !failure; step++) {
+        int done = 1;
+        for (int s = 0; s < a1_shifts && done; s++) {
+            if (!a1_shift[s].inverse) continue;
+            int x = a1_shift[s].x;
+            MtPoly b = mt_poly(a1_shift[s].den);
+            if (!b.count || !b.mono[b.count - 1].degree || b.mono[b.count - 1].degree >= MT_MAX_DEGREE) continue;
+            MtPoly lead = mt_poly_mul(mt_poly_atom(x), a1_monomial_poly(&b.mono[b.count - 1]));
+            MtMono rest;
+            for (int i = 0; i < p.count && done; i++) {
+                if (!a1_divides(&lead.mono[0], &p.mono[i], &rest)) continue;
+                rest.coef = frac_div(p.mono[i].coef, lead.mono[0].coef);
+                MtPoly w = a1_monomial_poly(&rest), e = mt_poly(a1_shift[s].num);
+                if (!a1_norm_eq(n, a1_shift[s].eq, w)) return p;
+                /* p - w (x b - e) */
+                p = mt_poly_axpy(p, frac_int(-1), mt_poly_mul(w, mt_poly_axpy(mt_poly_mul(mt_poly_atom(x), b), frac_int(-1), e)));
+                done = 0;
+            }
+        }
+        if (done) return p;
+    }
+    return p;
+}
+
+/* La sostituzione (diversa da s) di una divisione 1 / b del ramo, o -1. */
+static int a1_inverse_of(MtPoly b, int s) {
+    int B = mt_poly_node(b, MT_REAL);
+    for (int k = 0; k < a1_shifts; k++)
+        if (k != s && a1_shift[k].inverse && a1_shift[k].num == mt_int(1, MT_REAL) && a1_shift[k].den == B) return k;
+    return -1;
+}
+
+/* La stima di |e|: aggiunge la riga, o niente se non dice nulla di nuovo.
+ * Ritorna 1 se l'ha aggiunta. */
+static int a1_add_norm(int size, A1Mode mode) {
+    A1Norm n;
+    memset(&n, 0, sizeof n);
+    n.e = mt_k(size, 0);
+    size_t mark = arena_used;
+    MtPoly p = mt_poly_rep(mt_poly(n.e));
+    if (p.count == 1 && p.mono[0].degree == 1 && a1_size_of(p.mono[0].factor[0]) == size) {
+        int x = p.mono[0].factor[0], known = 0;
+        for (int s = 0; s < a1_shifts; s++) known |= a1_shift[s].x == x;
+        if (!known) { arena_used = mark; return 0; }
+    }
+    /* I quozienti, una volta ciascuno: x = r e se r = 1/b è nel ramo,
+     * altrimenti x = r e - r w x con b = B + w e r = 1/B. */
+    for (int s = 0; s < a1_shifts && !failure; s++) {
+        if (!a1_shift[s].inverse) continue;
+        int x = a1_shift[s].x, uses = 0;
+        for (int i = 0; i < p.count; i++) for (int d = 0; d < p.mono[i].degree; d++) uses |= p.mono[i].factor[d] == x;
+        if (!uses) continue;
+        MtPoly b = mt_poly(a1_shift[s].den), e = mt_poly(a1_shift[s].num), old = b, w = mt_poly_alloc(0), r;
+        Frac c;
+        int inverse = a1_inverse_of(b, s);
+        if (inverse < 0) {
+            if (a1_level(x) < mode.cut) continue;
+            b = a1_shift_all(b);
+            old = mt_poly_alloc(0);
+            for (int i = 0; i < b.count; i++) {
+                int level = -1;
+                for (int d = 0; d < b.mono[i].degree; d++) if (a1_level(b.mono[i].factor[d]) > level) level = a1_level(b.mono[i].factor[d]);
+                if (level < mode.cut) old = mt_poly_axpy(old, frac_int(1), a1_monomial_poly(&b.mono[i]));
+            }
+            if (old.count == b.count || !old.count) continue;
+            w = mt_poly_axpy(b, frac_int(-1), old);
+            if (!mt_poly_is_const(old, &c) && (inverse = a1_inverse_of(old, s)) < 0) continue;
+        }
+        r = inverse >= 0 ? mt_poly_atom(a1_shift[inverse].x) : mt_poly_const(frac_div(frac_int(1), c));
+        /* x = r e - r w x + r (x b - e) - x (r B - 1): gli ultimi due sono
+         * multipli di uguaglianze del ramo. */
+        MtPoly value = mt_poly_axpy(mt_poly_mul(r, e), frac_int(-1), mt_poly_mul(r, mt_poly_mul(w, mt_poly_atom(x)))), sum = mt_poly_alloc(0);
+        for (int i = 0; i < p.count; i++) {
+            MtMono rest = p.mono[i];
+            int at = -1;
+            for (int d = 0; d < rest.degree; d++) if (rest.factor[d] == x) at = d;
+            if (at < 0) { sum = mt_poly_axpy(sum, frac_int(1), a1_monomial_poly(&rest)); continue; }
+            for (int d = at; d + 1 < rest.degree; d++) rest.factor[d] = rest.factor[d + 1];
+            rest.degree--;
+            MtPoly q = a1_monomial_poly(&rest);
+            sum = mt_poly_axpy(sum, frac_int(1), mt_poly_mul(q, value));
+            if (!a1_norm_eq(&n, a1_shift[s].eq, mt_poly_mul(q, r)) ||
+                (inverse >= 0 && !a1_norm_eq(&n, a1_shift[inverse].eq, mt_poly_mul(q, mt_poly_scale(frac_int(-1), mt_poly_atom(x)))))) { arena_used = mark; return 0; }
+        }
+        p = sum;
+    }
+    p = a1_reduce_inverses(a1_shift_all(p), &n);
+    /* La riga |e| - \sum |c| \prod |p| \le 0. */
+    MtPoly row = mt_poly_atom(size);
+    int trivial = 0;
+    for (int i = 0; i < p.count && !failure; i++) {
+        MtPoly m = mt_poly_const(frac_sign(p.mono[i].coef) < 0 ? p.mono[i].coef : frac_neg(p.mono[i].coef));
+        for (int d = 0; d < p.mono[i].degree; d++) m = mt_poly_mul(m, mt_poly_atom(a1_size_of(p.mono[i].factor[d])));
+        trivial |= p.count == 1 && m.count == 1 && m.mono[0].degree == 1 && m.mono[0].factor[0] == size;
+        row = mt_poly_axpy(row, frac_int(1), m);
+    }
+    int ok = !trivial && !failure && mt_grow((void **)&a1_norm, &a1_norm_cap, (size_t)a1_norms + 1, sizeof *a1_norm);
+    if (ok) {
+        n.body = mt_poly_node(p, MT_REAL);
+        a1_norm[a1_norms] = n;
+        a1_add_row(A1_FROM_NORM, a1_norms++, -1, row, 0, 0);
+    }
+    arena_used = mark;
+    return ok;
+}
+
+/* Aggiunge la riga r moltiplicata per il monomio non negativo rest. */
+static void a1_scale_row(int r, const MtMono *rest) {
+    if (!rest->degree) return;
+    for (int k = 0; k < a1_row[r].count; k++) if (a1_mono[a1_row[r].first + k].degree + rest->degree > MT_MAX_DEGREE) return;
+    size_t mark = arena_used;
+    MtPoly q = a1_monomial_poly(rest);
+    a1_add_row(A1_FROM_SCALE, r, mt_poly_node(q, MT_REAL), mt_poly_mul(a1_row_poly(&a1_row[r]), q), 0, 0);
+    arena_used = mark;
+}
+
+/* Aggiunge E y t \le t / 8 per il monomio m = E y t, con E l'unico parametro
+ * piccolo, y più vecchio di lui e t il resto. */
+static void a1_add_tiny(const MtMono *m, A1Mode mode) {
+    MtMono y = {frac_int(1), 0, {0}}, t = y, whole = *m;
+    int param = -1;
+    for (int d = 0; d < m->degree; d++) {
+        if (a1_atom_role(m->factor[d]) == A1_SMALL && a1_level(m->factor[d]) >= mode.cut) param = m->factor[d];
+        else if (a1_level(m->factor[d]) < mode.cut) y.factor[y.degree++] = m->factor[d];
+        else t.factor[t.degree++] = m->factor[d];
+    }
+    if (param < 0 || !t.degree || !mt_grow((void **)&a1_tiny, &a1_tiny_cap, (size_t)a1_tinies + 1, sizeof *a1_tiny)) return;
+    whole.coef = frac_int(1);
+    size_t mark = arena_used;
+    MtPoly tp = a1_monomial_poly(&t);
+    a1_tiny[a1_tinies] = (A1Tiny){param, mt_poly_node(a1_monomial_poly(&y), MT_REAL)};
+    a1_add_row(A1_FROM_TINY, a1_tinies++, mt_poly_node(tp, MT_REAL), mt_poly_axpy(a1_monomial_poly(&whole), frac_make(-1, 8), tp), 0, 0);
+    arena_used = mark;
+}
+
+/* Aggiunge le righe delle stime che servono nel modo mode: per ogni monomio
+ * non negativo con coefficiente negativo, che per sparire ha bisogno di un
+ * limite dall'alto, le righe che ne limitano un fattore moltiplicate per
+ * gli altri; per un |t| senza limiti la sua stima. */
+static void a1_estimates(A1Mode mode, int cap) {
+    int base = a1_rows, wants = 0;
+    size_t mark = arena_used;
+    MtMono *want = arena_alloc(200 * sizeof *want);
+    if (!want) return;
+    a1_swap_forms();
+    a1_find_shifts();
+    a1_swap_forms();
+    for (int scanned = 0, done = 0; a1_rows - base < cap && !failure; done++) {
+        for (; scanned < a1_rows; scanned++) {
+            const A1Row row = a1_row[scanned];
+            for (int k = 0; k < row.count && wants < 200; k++) {
+                MtMono m = a1_mono[row.first + k], rest;
+                if (!m.degree || a1_monomial(&m, mode, &rest) == 1 || (frac_sign(m.coef) > 0 && !row.equal)) continue;
+                int skip = m.degree == 1 && mt_node[m.factor[0]].kind != MT_ABS;
+                for (int d = 0; d < m.degree; d++) skip |= !a1_nonneg(m.factor[d]);
+                for (int w = 0; w < wants && !skip; w++) skip = !mt_mono_cmp(&want[w], &m);
+                if (!skip) want[wants++] = m;
+            }
+        }
+        if (done == wants) break;
+        const MtMono m = want[done];
+        int smalls = 0;
+        for (int d = 0; d < m.degree; d++) smalls += a1_atom_role(m.factor[d]) == A1_SMALL;
+        for (int d = 0; d < m.degree && a1_rows - base < cap; d++) {
+            int t = m.factor[d], top = a1_rows, found = 0;
+            /* Di due parametri piccoli insieme E \le 1 ne toglie uno. */
+            if ((d && t == m.factor[d - 1]) || (a1_atom_role(t) == A1_SMALL && smalls < 2)) continue;
+            MtMono rest = m, one = {frac_int(1), 1, {t}};
+            rest.coef = frac_int(1);
+            rest.degree = 0;
+            for (int j = 0; j < m.degree; j++) if (j != d) rest.factor[rest.degree++] = m.factor[j];
+            for (int r = 0; r < top && a1_rows - base < cap; r++) {
+                const A1Row row = a1_row[r];
+                int upper = 0;
+                if (row.equal || (row.from != A1_FROM_FACT && row.from != A1_FROM_NORM)) continue;
+                for (int k = 0; k < row.count; k++) upper |= !mt_mono_cmp(&a1_mono[row.first + k], &one) && frac_sign(a1_mono[row.first + k].coef) > 0;
+                if (!upper) continue;
+                found = 1;
+                a1_scale_row(r, &rest);
+            }
+            if (found || mt_node[t].kind != MT_ABS) continue;
+            a1_swap_forms();
+            int added = a1_add_norm(t, mode);
+            a1_swap_forms();
+            if (!added) continue;
+            /* Le altre righe hanno le forme risolte complete: anche questa. */
+            A1Row last = a1_row[--a1_rows];
+            a1_add_row(last.from, last.a, last.b, mt_poly_rep(a1_row_poly(&last)), 0, 0);
+            a1_scale_row(a1_rows - 1, &rest);
+        }
+        if (smalls == 1 && mode.cut != INT_MAX && mode.big < 0) a1_add_tiny(&m, mode);
+    }
+    arena_used = mark;
+}
+
+/* =============================================================================
+ * 652. ANALISI REALE DALLE DEFINIZIONI: LA RICERCA DELLA DIMOSTRAZIONE
+ * ============================================================================
+ *
+ * 652a. L'ALBERO. Si suppone falso l'enunciato e si cerca una
+ * contraddizione. La negazione in forma normale (mt_nnf()) entra nel ramo:
+ * le congiunzioni si separano, un \exists dà una costante nuova. Restano da
+ * scegliere i valori dei \forall, le divisioni delle disgiunzioni e la
+ * chiusura (651).
+ *
+ * 652b. I RUOLI. Il valore giusto per una lettera di un \forall dipende da
+ * come essa compare nel corpo:
+ *
+ *   PICCOLA  \varepsilon in \varepsilon \le 0 \lor ... |a_n - L| <
+ *            \varepsilon: più è piccola più la formula dice. Si usa un
+ *            parametro piccolo (651a).
+ *   GRANDE   N in \exists n \ge N, M in M < a_n: più è grande più la
+ *            formula dice. Si usa un parametro grande.
+ *   PUNTO    n in a_n, x in f(x): si usano i termini del ramo a cui la
+ *            funzione è già applicata, risolvendo per la lettera (da
+ *            a_{n + 1} e a_t si ricava n = t - 1); se non ce ne sono, un
+ *            indice grande, o i punti vicini a quelli nominati dalle
+ *            guardie (c \pm s se il corpo dice |x - c| < \delta).
+ *
+ * Il ruolo si legge dal segno dei coefficienti della lettera nei confronti
+ * del corpo: è la monotonia della formula, non la forma di un teorema.
+ *
+ * 652c. L'ORDINE. Un parametro piccolo o grande si confronta solo con cose
+ * nate prima, quindi l'ordine conta: prima i \forall che dopo la costante
+ * nuova danno un altro \forall (le ipotesi: da \varepsilon la soglia N),
+ * poi quelli che danno solo un testimone (la tesi negata: dalla soglia il
+ * punto n che la smentisce), poi le lettere PUNTO. Ogni giro usa parametri
+ * nuovi; la profondità cresce a ogni tentativo.
+ *
+ * 652d. LE DISGIUNZIONI. Una parte contraddetta dal ramo si chiude subito e
+ * resta l'altra. Un'istanza di un \forall con lettere PUNTO si tiene, in un
+ * primo tempo, solo se così le resta al più una parte. Solo quando non c'è
+ * altro da fare il ramo si divide. |t|, min e max danno le disuguaglianze
+ * che valgono sempre (t \le |t|) senza divisioni, e i loro casi solo se
+ * servono.
+ *
+ * 652e. LA DIMOSTRAZIONE è un albero di passi (A1Step). Ogni sottoalbero
+ * sa quali formule del ramo usa davvero: un passo le cui formule non
+ * servono non entra, e una divisione che non è servita si butta con la sua
+ * metà da fare.
+ *
+ * 652f. MAPPE DEFINITE E RESTI. Una successione, una funzione o un insieme
+ * si possono definire: a_n vale 1 sui pari e -1 sui dispari, f(x) vale 0
+ * per x < 0 e 1 per x \ge 0. Un passo A1_LET aggiunge il simbolo e le
+ * formule che lo descrivono, una per classe di resti: \forall x\ e(2x + 1)
+ * = -1. Per usarle su un indice t qualsiasi serve sapere il suo resto: il
+ * passo A1_RESIDUE dice t = 2q \lor t = 2q + 1. Lo stesso passo serve quando
+ * un'ipotesi parla di a_{2n} e a_{2n + 1} e la tesi di a_n.
+ */
+
+#define A1_MAX_STEPS 200000
+#define A1_WORDS (A1_MAX_FACTS / 64)
+
+typedef enum {
+    A1_INST,     /* il \forall al posto entry con i termini */
+    A1_DEF,      /* i casi di |t|, min, max, o t = 0 \lor div(e, t) t = e */
+    A1_BOUNDS,   /* t \le |t| e -t \le |t|; min \le ...; ... \le max */
+    A1_NEQ,      /* da x \ne y: 0 < |x - y| tra reali, x < y \lor y < x tra interi */
+    A1_CANCEL,   /* da p t \le 0 con t > 0: p \le 0; da p t = 0 con t \ne 0: p = 0 */
+    A1_PARAM,    /* un parametro nuovo, piccolo o grande */
+    A1_LET,      /* una mappa nuova definita per casi (652f): a1_map[first] */
+    A1_RESIDUE,  /* term = m q + r con 0 \le r < m, m = first (652f) */
+    A1_SPLIT,    /* la disgiunzione al posto entry: due rami */
+    A1_CLOSE     /* la chiusura */
+} A1Kind;
+
+/* Un passo della dimostrazione. Le formule che aggiunge stanno ai posti
+ * from..to-1; next è il passo che segue (il primo ramo di una divisione),
+ * other il secondo ramo; di una divisione term è la disgiunzione. formula è
+ * ciò che il passo aggiunge, prima di separare le congiunzioni; -1 per
+ * A1_PARAM, A1_LET e A1_SPLIT. need: le formule del ramo che il sottoalbero
+ * usa. */
+typedef struct {
+    A1Kind kind;
+    int entry, term, formula, from, to;
+    int first, count;            /* INST: termini in a1_term_list; CLOSE: pesi in a1_use */
+    int need_first, need_count;  /* CLOSE: richieste ai parametri in a1_wish */
+    int next, other;
+    uint64_t *need;
+} A1Step;
+
+/* Una riga usata, fuori dalla tavola delle righe che cambia a ogni chiusura:
+ * come A1Row, ma a (e b, per un prodotto) sono i posti in a1_source delle
+ * righe da cui viene, e per A1_FROM_FACT e A1_FROM_NEXT il posto nel ramo. */
+typedef struct { A1From from; int a, b; } A1Source;
+
+/* Una riga usata da una chiusura, col suo peso. */
+typedef struct { int source; Frac weight; } A1Use;
+
+/* Una richiesta al parametro param (651a): E y \le c g per uno piccolo, t
+ * \le M g per uno grande; g è la quantità positiva del margine (la riga
+ * a1_source[source], letta -g < 0). */
+typedef struct { int param, source; Frac c; int term; } A1Wish;
+
+static A1Step *a1_step;
+static size_t a1_step_cap;
+static int a1_steps;
+static int *a1_term_list;
+static size_t a1_term_cap;
+static int a1_terms;
+static A1Source *a1_source;
+static size_t a1_source_cap;
+static int a1_sources;
+static A1Use *a1_use;
+static size_t a1_use_cap;
+static int a1_uses;
+static A1Wish *a1_wish;
+static size_t a1_wish_cap;
+static int a1_wishes;
+
+/* Una mappa definita per casi (652f). Con classes > 0 è su \mathbb{Z}, e
+ * nella classe r modulo classes vale body[r]; con classes = 0 è su
+ * \mathbb{R}, e i breaks punti at (crescenti) la dividono in 2 breaks + 1
+ * pezzi, intervalli e punti alternati, con i valori body. I valori sono
+ * termini nella lettera letter; per un insieme, vero o falso. */
+#define A1_PIECES 7
+typedef struct { int sort, classes, breaks, letter; Frac at[A1_PIECES / 2]; int body[A1_PIECES]; } A1Map;
+static A1Map a1_map[32];
+static int a1_maps;
+static int a1_map_symbol[32];    /* il simbolo che la ricerca le ha dato */
+
+/* I valori che i \forall in testa ricevono (654): la lettera e il termine;
+ * per una lettera che è una mappa per casi, -1 - il numero in a1_map. */
+typedef struct { int var, value; } A1Choice;
+static A1Choice a1_choice[MT_MAX_BLOCK];
+static int a1_choices;
+
+static unsigned char a1_spent[A1_MAX_FACTS]; /* disgiunzioni già divise, \forall già usati nel giro */
+static unsigned char a1_defines[A1_MAX_FACTS]; /* la formula descrive una mappa di 652f */
+static int a1_inst[A1_MAX_FACTS], a1_insts;  /* istanze già fatte sul ramo */
+static int a1_params[256], a1_param_count;   /* i parametri del ramo, in ordine */
+static int a1_gen;
+static long long a1_work, a1_budget;
+
+typedef struct { int facts, insts, params; } A1Mark;
+static A1Mark a1_mark(void) { return (A1Mark){a1_facts, a1_insts, a1_param_count}; }
+static void a1_undo(A1Mark m) { a1_facts = m.facts; a1_insts = m.insts; a1_param_count = m.params; a1_version++; }
+
+static int a1_out(void) { return failure || a1_work > a1_budget || a1_steps > A1_MAX_STEPS || a1_facts > A1_MAX_FACTS - 64; }
+
+
+/* Aggiunge al ramo la formula canonica f (652a). */
+static void a1_push(int f) {
+    if (f < 0 || failure || a1_facts >= A1_MAX_FACTS) return;
+    const MtNode n = mt_node[f];
+    if (n.kind == MT_TRUE) return;
+    if (n.kind == MT_AND) { a1_push(mt_k(f, 0)); a1_push(mt_k(f, 1)); return; }
+    int position = a1_facts;
+    a1_fact[a1_facts] = f;
+    a1_fact_gen[a1_facts] = a1_gen;
+    a1_defines[a1_facts] = 0;
+    a1_spent[a1_facts++] = 0;
+    a1_version++;
+    if (n.kind == MT_EX) a1_push(a1_canon(mt_subst(mt_k(f, 0), n.a, a1_fresh(position, mt_var[n.a].sort, A1_PLAIN))));
+}
+
+static int a1_new_step(A1Kind kind, int entry, int term) {
+    if (!mt_grow((void **)&a1_step, &a1_step_cap, (size_t)a1_steps + 1, sizeof *a1_step)) return -1;
+    A1Step *s = &a1_step[a1_steps];
+    memset(s, 0, sizeof *s);
+    s->kind = kind; s->entry = entry; s->term = term;
+    s->from = s->to = a1_facts;
+    s->next = s->other = s->formula = -1;
+    s->need = arena_alloc(A1_WORDS * sizeof *s->need);
+    if (!s->need) return -1;
+    memset(s->need, 0, A1_WORDS * sizeof *s->need);
+    return a1_steps++;
+}
+
+#define A1_NEEDS(s, i) ((a1_step[s].need[(i) / 64] >> ((i) % 64)) & 1)
+static void a1_need_fact(int s, int i) { if (i >= 0) a1_step[s].need[i / 64] |= (uint64_t)1 << (i % 64); }
+
+/* Le costanti nuove che t nomina devono esistere: servono le formule da cui
+ * sono nate. */
+static void a1_need_term(int s, int t) {
+    if (a1_level(t) < 0) return;
+    if (mt_node[t].kind == MT_SYM) a1_need_fact(s, a1_level(t));
+    for (int i = 0; i < mt_node[t].count; i++) a1_need_term(s, mt_k(t, i));
+}
+
+/* Le formule from..to-1 servono al sottoalbero s? */
+static int a1_needs_any(int s, int from, int to) {
+    for (int i = from; i < to; i++) if (A1_NEEDS(s, i)) return 1;
+    return 0;
+}
+
+/* Mette il passo s davanti al sottoalbero rest (652e): se le sue formule
+ * non servono, resta rest. */
+static int a1_before(int s, int rest) {
+    if (rest < 0) return -1;
+    A1Step *p = &a1_step[s];
+    if (!a1_needs_any(rest, p->from, p->to)) return rest;
+    memcpy(p->need, a1_step[rest].need, A1_WORDS * sizeof *p->need);
+    for (int i = p->from; i < p->to; i++) p->need[i / 64] &= ~((uint64_t)1 << (i % 64));
+    p->next = rest;
+    a1_need_fact(s, p->entry);
+    if (p->kind == A1_CANCEL) a1_need_fact(s, p->first);
+    if (p->kind == A1_INST) for (int i = 0; i < p->count; i++) a1_need_term(s, a1_term_list[p->first + i]);
+    if (p->kind != A1_PARAM && p->term >= 0) a1_need_term(s, p->term);
+    return s;
+}
+
+/* --- La chiusura (651b) come passo ------------------------------------------ */
+
+static int a1_new_source(A1Source k) {
+    if (!mt_grow((void **)&a1_source, &a1_source_cap, (size_t)a1_sources + 1, sizeof *a1_source)) return -1;
+    a1_source[a1_sources] = k;
+    return a1_sources++;
+}
+static void a1_add_use(int source, Frac w) {
+    if (!mt_grow((void **)&a1_use, &a1_use_cap, (size_t)a1_uses + 1, sizeof *a1_use)) return;
+    a1_use[a1_uses++] = (A1Use){source, w};
+}
+static void a1_add_wish(int s, int param, int source, Frac c, int term) {
+    if (!mt_grow((void **)&a1_wish, &a1_wish_cap, (size_t)a1_wishes + 1, sizeof *a1_wish)) return;
+    a1_wish[a1_wishes++] = (A1Wish){param, source, c, term};
+    a1_need_fact(s, a1_level(param));
+    a1_need_term(s, term);
+}
+
+/* Annota la riga r per la chiusura s: ritorna il posto in a1_source, e segna
+ * le formule del ramo di cui ha bisogno. */
+static int a1_keep(int r, int s) {
+    A1Source k = {a1_row[r].from, a1_row[r].a, a1_row[r].b};
+    if (k.from == A1_FROM_FACT || k.from == A1_FROM_NEXT) a1_need_fact(s, k.a);
+    if (k.from == A1_FROM_PRODUCT || k.from == A1_FROM_SCALE) k.a = a1_keep(k.a, s);
+    if (k.from == A1_FROM_PRODUCT) k.b = a1_keep(k.b, s);
+    if (k.from == A1_FROM_SQUARE) a1_need_term(s, k.a);
+    if (k.from == A1_FROM_SCALE || k.from == A1_FROM_TINY) a1_need_term(s, k.b);
+    if (k.from == A1_FROM_NORM) {
+        const A1Norm *n = &a1_norm[k.a];
+        a1_need_term(s, n->e);
+        a1_need_term(s, n->body);
+        for (int i = 0; i < n->eqs; i++) { a1_need_fact(s, n->eq[i]); a1_need_term(s, n->cofactor[i]); }
+    }
+    if (k.from == A1_FROM_TINY) {
+        const A1Tiny *t = &a1_tiny[k.a];
+        a1_add_wish(s, t->param, a1_new_source((A1Source){A1_FROM_ONE, -1, -1}), frac_make(1, 8), t->y);
+        k.from = A1_FROM_SCALE;
+        k.a = a1_new_source((A1Source){A1_FROM_WISH, a1_wishes - 1, -1});
+    }
+    return a1_new_source(k);
+}
+
+/* Scrive la chiusura trovata da a1_solve() nel modo mode. */
+static int a1_write_close(A1Mode mode) {
+    int s = a1_new_step(A1_CLOSE, -1, -1);
+    if (s < 0) return -1;
+    a1_step[s].first = a1_uses;
+    a1_step[s].need_first = a1_wishes;
+    size_t mark = arena_used;
+    MtPoly sum = mt_poly_alloc(0);
+    int margin = -1, big = -1, big_column = -1;
+    for (int j = 0; j < a1_columns; j++) {
+        const A1Column *c = &a1_column[j];
+        Frac w = a1_weight[j];
+        if (!c->active || frac_is_zero(w)) continue;
+        if (c->gap >= 0) { if (big < 0) { big = c->gap; big_column = j; } continue; }
+        const A1Row *r = &a1_row[c->row];
+        sum = mt_poly_axpy(sum, w, a1_row_poly(r));
+        if (mode.big < 0 && margin < 0 && a1_margin(r, mode)) margin = j;
+    }
+    /* I parametri coinvolti, con ciò che resta di ciascuno. */
+    int params = 0, param[64];
+    MtPoly left[64];
+    Frac share = frac_int(0);
+    if (mode.big < 0 && mode.cut != INT_MAX) {
+        for (int i = 0; i < sum.count; i++) {
+            const MtMono *m = &sum.mono[i];
+            if (!m->degree) continue;
+            int at = 0, k = 0;
+            for (int d = 1; d < m->degree; d++) if (a1_level(m->factor[d]) > a1_level(m->factor[at])) at = d;
+            while (k < params && param[k] != m->factor[at]) k++;
+            if (k == params) { if (params == 64) return -1; param[params] = m->factor[at]; left[params++] = mt_poly_alloc(0); }
+            MtMono y = *m;
+            y.degree = 0;
+            for (int d = 0; d < m->degree; d++) if (d != at) y.factor[y.degree++] = m->factor[d];
+            left[k] = mt_poly_axpy(left[k], frac_int(-1), a1_monomial_poly(&y));
+        }
+        share = frac_div(a1_weight[margin], frac_int(params + 1));
+        int source = params ? a1_keep(a1_column[margin].row, s) : -1;
+        for (int k = 0; k < params; k++) {
+            a1_add_wish(s, param[k], source, share, mt_poly_node(left[k], MT_REAL));
+            a1_add_use(a1_new_source((A1Source){A1_FROM_WISH, a1_wishes - 1, -1}), frac_int(1));
+        }
+    }
+    /* Una parte del margine paga le richieste: il suo peso scende. */
+    for (int j = 0; j < a1_columns; j++) {
+        const A1Column *c = &a1_column[j];
+        Frac w = a1_weight[j];
+        if (!c->active || c->gap >= 0 || frac_is_zero(w)) continue;
+        if (j == margin && params) w = frac_add(w, frac_neg(frac_mul(frac_int(params), share)));
+        a1_add_use(a1_keep(c->row, s), w);
+    }
+    if (mode.big >= 0) {
+        /* La somma è M G + R, con R quello che non nomina M. */
+        MtPoly r = mt_poly_alloc(0);
+        for (int i = 0; i < sum.count; i++) {
+            int has = 0;
+            for (int d = 0; d < sum.mono[i].degree; d++) has |= sum.mono[i].factor[d] == mode.big;
+            if (has) continue;
+            r = mt_poly_axpy(r, frac_int(1), a1_monomial_poly(&sum.mono[i]));
+        }
+        Frac mu = a1_weight[big_column], scale = frac_div(frac_int(1), mu);
+        /* t = (1 - R) / mu. */
+        MtPoly t = mt_poly_scale(scale, mt_poly_axpy(mt_poly_const(frac_int(1)), frac_int(-1), r));
+        a1_add_wish(s, a1_is_real_of(mode.big) ? mt_k(mode.big, 1) : mode.big, a1_keep(big, s), frac_int(1), mt_poly_node(t, MT_REAL));
+        /* La somma chiusa: M G + R, più la richiesta t \le M g col peso mu,
+         * più M (-g_j) \le 0 per le altre quantità positive di G. */
+        a1_add_use(a1_new_source((A1Source){A1_FROM_WISH, a1_wishes - 1, -1}), mu);
+        for (int j = 0; j < a1_columns; j++) {
+            const A1Column *c = &a1_column[j];
+            if (!c->active || c->gap < 0 || j == big_column || frac_is_zero(a1_weight[j])) continue;
+            a1_add_use(a1_new_source((A1Source){A1_FROM_SCALE, a1_keep(c->gap, s), mode.big}), a1_weight[j]);
+        }
+    }
+    arena_used = mark;
+    a1_step[s].count = a1_uses - a1_step[s].first;
+    a1_step[s].need_count = a1_wishes - a1_step[s].need_first;
+    /* Se le uguaglianze hanno dato un valore a qualche atomo, servono tutte. */
+    if (a1_base_solved) for (int i = 0; i < a1_facts; i++) if (mt_node[a1_fact[i]].kind == MT_EQ) a1_need_fact(s, i);
+    return failure ? -1 : s;
+}
+
+/* Prova a chiudere il ramo; products: anche con i prodotti. Ritorna il
+ * passo, o -1. */
+static int a1_close(int products) {
+    if (a1_out()) return -1;
+    a1_build();
+    a1_work++;
+    if (failure) return -1;
+    if (a1_base_conflict) {
+        int s = a1_new_step(A1_CLOSE, -1, -1);
+        if (s < 0) return -1;
+        a1_step[s].first = -1;
+        for (int i = 0; i < a1_facts; i++) { MtKind k = mt_node[a1_fact[i]].kind; if (k == MT_EQ || k == MT_APP || k == MT_NOT) a1_need_fact(s, i); }
+        return s;
+    }
+    for (int i = 0; i < a1_facts; i++) if (mt_node[a1_fact[i]].kind == MT_FALSE) {
+        int s = a1_new_step(A1_CLOSE, i, -1);
+        if (s >= 0) { a1_step[s].first = -1; a1_need_fact(s, i); }
+        return s;
+    }
+    /* Prima le righe del ramo da sole, poi con le stime, poi coi prodotti. */
+    for (int with = 0; with <= 1 + products; with++)
+        for (int m = -1; m < a1_param_count; m++) {
+            A1Mode mode = {INT_MAX, -1};
+            if (m >= 0) {
+                int p = a1_params[m];
+                mode.cut = a1_level(p);
+                if (a1_atom_role(p) == A1_LARGE) mode.big = a1_to_real(p);
+            }
+            int rows = a1_rows, monos = a1_monos;
+            int norms = a1_norms, tinies = a1_tinies;
+            if (with == 1) a1_estimates(mode, 120);
+            if (with == 2) a1_products(mode, 2, 240);
+            if (with && a1_rows == rows) continue;
+            int ok = a1_solve(mode, &a1_work), s = -1;
+            if (ok) s = a1_write_close(mode);
+            a1_rows = rows;
+            a1_monos = monos;
+            if (ok || failure) return s;
+            a1_norms = norms;
+            a1_tinies = tinies;
+            if (a1_out()) return -1;
+        }
+    return -1;
+}
+
+/* --- I passi che aggiungono formule ----------------------------------------- */
+
+/* t \le |t|, -t \le |t|; min(a, b) \le a, b; a, b \le max(a, b): valgono
+ * sempre, senza dividere (652d). */
+static int a1_bounds_of(int t) {
+    int x = mt_k(t, 0);
+    if (mt_node[t].kind == MT_ABS) return mt_and(mt_canon(mt_le(x, t)), mt_canon(mt_le(mt_scale(frac_int(-1), x), t)));
+    int y = mt_k(t, 1);
+    if (mt_node[t].kind == MT_MIN) return mt_and(mt_canon(mt_le(t, x)), mt_canon(mt_le(t, y)));
+    return mt_and(mt_canon(mt_le(x, t)), mt_canon(mt_le(y, t)));
+}
+
+/* I casi di t: |x| è x o -x, min e max uno dei due, e per una divisione t =
+ * 0 \lor div(e, t) t = e. */
+static int a1_cases_of(int t) {
+    int zero = mt_int(0, MT_REAL);
+    if (mt_node[t].kind == MT_APP) {
+        int e = mt_k(t, 1), d = mt_k(t, 2);
+        return mt_or(mt_canon(mt_eq(d, zero)), mt_canon(mt_eq(mt_mul(t, d), e)));
+    }
+    int x = mt_k(t, 0);
+    if (mt_node[t].kind == MT_ABS)
+        return mt_or(mt_and(mt_canon(mt_le(zero, x)), mt_canon(mt_eq(t, x))), mt_and(mt_canon(mt_le(x, zero)), mt_canon(mt_eq(t, mt_scale(frac_int(-1), x)))));
+    int y = mt_k(t, 1), low = mt_node[t].kind == MT_MIN ? x : y, high = mt_node[t].kind == MT_MIN ? y : x;
+    /* min: x \le y \land min = x, o y \le x \land min = y; max al contrario. */
+    return mt_or(mt_and(mt_canon(mt_le(x, y)), mt_canon(mt_eq(t, low))), mt_and(mt_canon(mt_le(y, x)), mt_canon(mt_eq(t, high))));
+}
+
+/* La formula del passo A1_NEQ per \lnot (x = y). */
+static int a1_apart(int f) {
+    int x = mt_k(mt_k(f, 0), 0), y = mt_k(mt_k(f, 0), 1);
+    if (mt_node[x].sort == MT_INDEX) return mt_or(mt_canon(mt_lt(x, y)), mt_canon(mt_lt(y, x)));
+    return mt_canon(mt_lt(mt_int(0, MT_REAL), mt_one(MT_ABS, MT_REAL, mt_sub(x, y))));
+}
+
+/* La formula aggiunta da un passo che non è un'istanza né un parametro. */
+static int a1_push_formula(A1Kind kind, int entry, int term, int f) {
+    int s = a1_new_step(kind, entry, term);
+    if (s < 0) return -1;
+    a1_step[s].formula = f;
+    a1_push(f);
+    a1_step[s].to = a1_facts;
+    return s;
+}
+
+/* t (chiuso) contiene un |x|, min, max o una divisione non ancora trattati
+ * (done)? Li mette in list. */
+static void a1_defined_terms(int t, int *list, int *count, int cap) {
+    const MtNode n = mt_node[t];
+    if (n.kind == MT_ALL || n.kind == MT_EX || n.kind == MT_LAM || *count >= cap) return;
+    for (int i = 0; i < n.count; i++) a1_defined_terms(mt_k(t, i), list, count, cap);
+    if (n.kind != MT_ABS && n.kind != MT_MIN && n.kind != MT_MAX && !a1_is_div(t)) return;
+    for (int i = 0; i < *count; i++) if (list[i] == t) return;
+    if (*count < cap) list[(*count)++] = t;
+}
+
+/* La formula f sta nel ramo, o è stata fatta? */
+static int a1_has(int f) {
+    for (int i = 0; i < a1_facts; i++) if (a1_fact[i] == f) return 1;
+    for (int i = 0; i < a1_insts; i++) if (a1_inst[i] == f) return 1;
+    return 0;
+}
+static void a1_remember(int f) { if (a1_insts < A1_MAX_FACTS) a1_inst[a1_insts++] = f; }
+
+/* --- Le disgiunzioni (652d) -------------------------------------------------- */
+
+/* Unisce i due rami di una divisione s già aperta (652e): closed è quello
+ * già chiuso, a sinistra se left; rest l'altro. Un ramo che non usa la sua
+ * parte vale da solo. */
+static int a1_join(int s, int closed, int left, int rest) {
+    if (closed < 0 || rest < 0) return -1;
+    int from = a1_step[s].from;
+    if (!a1_needs_any(closed, from, A1_MAX_FACTS)) return closed;
+    if (!a1_needs_any(rest, from, A1_MAX_FACTS)) return rest;
+    a1_step[s].next = left ? closed : rest;
+    a1_step[s].other = left ? rest : closed;
+    for (int w = 0; w < A1_WORDS; w++) a1_step[s].need[w] = a1_step[closed].need[w] | a1_step[rest].need[w];
+    for (int i = from; i < A1_MAX_FACTS; i++) a1_step[s].need[i / 64] &= ~((uint64_t)1 << (i % 64));
+    a1_need_fact(s, a1_step[s].entry);
+    return s;
+}
+
+
+/* Un |t|, min o max del confronto f di cui serve il valore, non solo le
+ * disuguaglianze di sempre: quello limitato dal basso. -1 se non c'è. */
+static int a1_wanted_case(int f) {
+    if (!a1_comparison(f)) return -1;
+    size_t mark = arena_used;
+    MtPoly p = mt_poly_axpy(mt_poly(mt_k(f, 0)), frac_int(-1), mt_poly(mt_k(f, 1)));
+    int found = -1;
+    for (int k = 0; k < p.count && found < 0; k++)
+        for (int d = 0; d < p.mono[k].degree && found < 0; d++) {
+            int t = p.mono[k].factor[d], up = frac_sign(p.mono[k].coef) < 0;
+            MtKind kind = mt_node[t].kind;
+            if (kind != MT_ABS && kind != MT_MIN && kind != MT_MAX) continue;
+            if (p.mono[k].degree == 1 && mt_node[f].kind != MT_EQ && (kind == MT_MIN ? up : !up)) continue;
+            int always = a1_bounds_of(t);
+            if (f != mt_k(always, 0) && f != mt_k(always, 1) && !a1_has(a1_cases_of(t))) found = t;
+        }
+    arena_used = mark;
+    return found;
+}
+
+/* Le chiusure dentro a1_refute() usano anche i prodotti? */
+static int a1_effort;
+
+/* Il sottoalbero che chiude il ramo con f in più: chiusure, le
+ * disuguaglianze di |t|, min e max che f nomina, i casi di f stessa e, fino
+ * a cases, quelli di un |t| che le serve. -1 se non si trova. */
+static int a1_refute(int f, int cases) {
+    if (a1_out() || mt_node[f].kind == MT_ALL || mt_node[f].kind == MT_EX) return -1;
+    A1Mark mark = a1_mark();
+    int s = -1;
+    a1_push(f);
+    if (mt_node[f].kind == MT_OR) {
+        int split = a1_new_step(A1_SPLIT, mark.facts, f), left = a1_refute(mt_k(f, 0), cases);
+        if (split >= 0 && left >= 0) s = a1_join(split, left, 1, a1_refute(mt_k(f, 1), cases));
+    } else {
+        int list[16], count = 0, step[16], steps = 0;
+        a1_defined_terms(f, list, &count, 16);
+        for (int i = 0; i < count; i++) {
+            if (a1_is_div(list[i]) || a1_has(a1_bounds_of(list[i]))) continue;
+            step[steps++] = a1_push_formula(A1_BOUNDS, -1, list[i], a1_bounds_of(list[i]));
+        }
+        s = a1_close(a1_effort);
+        int t = s < 0 && cases > 0 ? a1_wanted_case(f) : -1;
+        if (t >= 0) {
+            int g = a1_cases_of(t), def = a1_push_formula(A1_DEF, -1, t, g), split = a1_new_step(A1_SPLIT, a1_facts - 1, g);
+            int left = a1_refute(mt_k(g, 0), cases - 1);
+            if (left >= 0 && def >= 0 && split >= 0) s = a1_before(def, a1_join(split, left, 1, a1_refute(mt_k(g, 1), cases - 1)));
+        }
+        while (s >= 0 && steps > 0) s = a1_before(step[--steps], s);
+    }
+    a1_undo(mark);
+    return s;
+}
+
+/* --- I ruoli delle lettere (652b) -------------------------------------------- */
+
+typedef enum { A1_AS_POINT, A1_AS_SMALL, A1_AS_LARGE, A1_AS_FREE } A1Part;
+
+/* Che cosa fa la lettera v nella formula f: *app dentro un'applicazione,
+ * *plus e *minus confronti in cui ha coefficiente positivo e negativo (la
+ * guardia v \le 0 non conta), *other ogni altro posto. */
+static void a1_signs(int f, int v, int *app, int *plus, int *minus, int *other) {
+    const MtNode n = mt_node[f];
+    if (n.kind == MT_LT || n.kind == MT_LE) {
+        size_t mark = arena_used;
+        MtPoly p = mt_poly(mt_k(f, 0));
+        int bare = p.count == 1;
+        for (int i = 0; i < p.count; i++)
+            for (int d = 0; d < p.mono[i].degree; d++) {
+                int x = p.mono[i].factor[d];
+                if (x == mt_varn(v) || (a1_is_real_of(x) && mt_k(x, 1) == mt_varn(v))) {
+                    if (p.mono[i].degree > 1) *other = 1;
+                    else if (frac_sign(p.mono[i].coef) < 0) *minus = 1;
+                    else if (bare) *plus |= 2;
+                    else *plus |= 1;
+                } else a1_signs(x, v, app, plus, minus, other);
+            }
+        arena_used = mark;
+        return;
+    }
+    if (n.kind == MT_VAR) { if (n.a == v) *other = 1; return; }
+    if (n.kind == MT_APP) {
+        int outside = 0;
+        MtBlock b = {1, {v}, 0};
+        if (mt_free_in(f, &b, &outside)) *app = 1;
+        return;
+    }
+    for (int i = 0; i < n.count; i++) a1_signs(mt_k(f, i), v, app, plus, minus, other);
+}
+
+static A1Part a1_role_of(int v, int body) {
+    int app = 0, plus = 0, minus = 0, other = 0;
+    a1_signs(body, v, &app, &plus, &minus, &other);
+    if (app) return A1_AS_POINT;
+    if (other) return A1_AS_FREE;
+    if (mt_var[v].sort == MT_REAL && minus && plus == 2) return A1_AS_SMALL;
+    if (plus && !minus) return A1_AS_LARGE;
+    return A1_AS_FREE;
+}
+
+/* Dopo le costanti nuove il corpo dà ancora un \forall (652c)? */
+static int a1_yields(int f) {
+    MtKind k = mt_node[f].kind;
+    if (k == MT_ALL) return 1;
+    if (k != MT_AND && k != MT_OR && k != MT_EX) return 0;
+    for (int i = 0; i < mt_node[f].count; i++) if (a1_yields(mt_k(f, i))) return 1;
+    return 0;
+}
+
+/* Un \forall del ramo, letto: il blocco, i ruoli, che cosa dà. */
+typedef struct { MtBlock b; A1Part role[MT_MAX_BLOCK]; int points, scales, yields; } A1Head;
+
+static A1Head a1_head(int f) {
+    A1Head h;
+    h.b = mt_block(f);
+    h.points = h.scales = 0;
+    for (int i = 0; i < h.b.count; i++) {
+        h.role[i] = a1_role_of(h.b.var[i], h.b.body);
+        if (h.role[i] == A1_AS_SMALL || h.role[i] == A1_AS_LARGE) h.scales++; else h.points++;
+    }
+    h.yields = a1_yields(h.b.body);
+    return h;
+}
+
+/* --- La ricerca (652c) --------------------------------------------------------- */
+
+/* La catena dei passi del ramo in corso, da chiudere dal fondo. */
+typedef struct { int step[1024], closed[1024], left[1024], count; } A1Chain;
+
+static void a1_link(A1Chain *c, int step) {
+    if (step < 0 || c->count >= 1024) { if (!failure && step >= 0) a1_budget = 0; return; }
+    c->step[c->count] = step;
+    c->closed[c->count++] = -1;
+}
+
+/* Chiude la catena da at in poi con il sottoalbero last. */
+static int a1_fold(const A1Chain *c, int last) {
+    for (int i = c->count - 1; i >= 0 && last >= 0; i--)
+        last = c->closed[i] >= 0 ? a1_join(c->step[i], c->closed[i], c->left[i], last) : a1_before(c->step[i], last);
+    return last;
+}
+
+/* Un parametro nuovo (651a), con 0 < s \le 1 o 1 \le M. */
+static int a1_new_param(A1Chain *c, A1Role role, int sort) {
+    int p = a1_fresh(a1_facts, sort, role), s = a1_new_step(A1_PARAM, -1, p);
+    if (s < 0 || a1_param_count == 256) return -1;
+    if (role == A1_SMALL) a1_push(mt_and(mt_canon(mt_lt(mt_int(0, sort), p)), mt_canon(mt_le(p, mt_int(1, sort)))));
+    else a1_push(mt_canon(mt_le(mt_int(1, sort), p)));
+    a1_step[s].to = a1_facts;
+    a1_params[a1_param_count++] = p;
+    a1_link(c, s);
+    return p;
+}
+
+/* L'ultimo parametro del ruolo e del genere dati, o -1. */
+static int a1_last_param(A1Role role, int sort) {
+    for (int i = a1_param_count - 1; i >= 0; i--) if (a1_atom_role(a1_params[i]) == role && mt_node[a1_params[i]].sort == sort) return a1_params[i];
+    return -1;
+}
+
+/* Aggiunge al ramo l'istanza del \forall al posto entry. */
+static int a1_instance(A1Chain *c, int entry, const MtBlock *b, const int *value, int inst) {
+    int s = a1_new_step(A1_INST, entry, -1);
+    if (s < 0 || !mt_grow((void **)&a1_term_list, &a1_term_cap, (size_t)(a1_terms + b->count) + 1, sizeof *a1_term_list)) return 0;
+    a1_step[s].first = a1_terms;
+    a1_step[s].count = b->count;
+    for (int i = 0; i < b->count; i++) a1_term_list[a1_terms++] = value[i];
+    a1_step[s].formula = inst;
+    a1_remember(inst);
+    a1_push(inst);
+    a1_step[s].to = a1_facts;
+    a1_link(c, s);
+    return 1;
+}
+
+/* Dove mettere i valori (1 = disuguaglianze che valgono sempre e casi delle
+ * divisioni) per i termini nuovi del ramo. Ritorna quanti passi. */
+static int a1_settle(A1Chain *c) {
+    int made = 0;
+    for (int i = 0; i < a1_facts && !a1_out(); i++) {
+        int list[64], count = 0, f = a1_fact[i], gen = a1_gen;
+        a1_gen = a1_fact_gen[i];
+        /* x \ne y tra reali dà un margine: 0 < |x - y|. */
+        if (mt_node[f].kind == MT_NOT && mt_node[mt_k(f, 0)].kind == MT_EQ && mt_node[mt_k(mt_k(f, 0), 0)].sort == MT_REAL) {
+            int g = a1_apart(f);
+            if (!a1_has(g)) { a1_remember(g); a1_link(c, a1_push_formula(A1_NEQ, i, -1, g)); made++; }
+        }
+        a1_defined_terms(f, list, &count, 60);
+        /* Accanto a e / t con t più vecchio dei parametri serve anche 1 / t:
+         * le stime dei quozienti moltiplicano per l'inverso (651d). */
+        for (int k = 0, top = count; k < top && count < 64; k++) {
+            int one = mt_int(1, MT_REAL);
+            if (!a1_is_div(list[k]) || mt_k(list[k], 1) == one || (a1_param_count && a1_level(list[k]) > a1_level(a1_params[0]))) continue;
+            int arg[2] = {one, mt_k(list[k], 2)};
+            list[count++] = mt_apply(mt_symn(a1_div), 2, arg);
+        }
+        for (int k = 0; k < count; k++) {
+            int div = a1_is_div(list[k]), g = div ? a1_cases_of(list[k]) : a1_bounds_of(list[k]);
+            if (a1_has(g)) continue;
+            a1_remember(g);
+            a1_link(c, a1_push_formula(div ? A1_DEF : A1_BOUNDS, -1, list[k], g));
+            made++;
+        }
+        a1_gen = gen;
+    }
+    return made;
+}
+
+/* Se una parte della disgiunzione al posto i è contraddetta (con al più
+ * cases divisioni sui casi di un |t|), aggiunge l'altra. */
+static int a1_reduce(A1Chain *c, int i, int cases) {
+    for (int side = 0; side < 2; side++) {
+        int split = a1_new_step(A1_SPLIT, i, a1_fact[i]), closed = a1_refute(mt_k(a1_fact[i], side), cases);
+        if (split < 0 || closed < 0) continue;
+        if (c->count >= 1024) { a1_budget = 0; return 0; }
+        a1_spent[i] = 1;
+        c->step[c->count] = split;
+        c->closed[c->count] = closed;
+        c->left[c->count++] = side == 0;
+        int gen = a1_gen;
+        a1_gen = a1_fact_gen[i];
+        a1_push(mt_k(a1_fact[i], !side));
+        a1_gen = gen;
+        return 1;
+    }
+    return 0;
+}
+
+/* Un giro sulle disgiunzioni aperte: quelle con una parte contraddetta
+ * lasciano l'altra. */
+static int a1_propagate(A1Chain *c) {
+    int made = 0;
+    for (int i = 0; i < a1_facts && !a1_out(); i++)
+        if (!a1_spent[i] && mt_node[a1_fact[i]].kind == MT_OR) made += a1_reduce(c, i, 0);
+    return made;
+}
+
+/* I termini chiusi applicati del ramo, con la generazione. */
+typedef struct { int term, gen; } A1Ground;
+static A1Ground a1_ground[2048];
+static int a1_grounds;
+
+static void a1_collect(int f, int gen) {
+    const MtNode n = mt_node[f];
+    if (n.kind == MT_ALL || n.kind == MT_EX || n.kind == MT_LAM) return;
+    for (int i = 0; i < n.count; i++) a1_collect(mt_k(f, i), gen);
+    if (n.kind != MT_APP) return;
+    for (int i = 0; i < a1_grounds; i++) if (a1_ground[i].term == f) { if (gen < a1_ground[i].gen) a1_ground[i].gen = gen; return; }
+    if (a1_grounds < 2048) a1_ground[a1_grounds++] = (A1Ground){f, gen};
+}
+
+/* Risolve p = g per la lettera v (l'unica in p): v = (g - p(0)) / c, se p è
+ * lineare in v e il quoziente è scrivibile; -1 altrimenti. */
+static int a1_solve_for(int p, int v, int g) {
+    size_t mark = arena_used;
+    MtPoly q = mt_poly(mt_canon(p)), rest = mt_poly_alloc(0);
+    Frac c = frac_int(0);
+    int x = mt_varn(v), bad = 0;
+    for (int i = 0; i < q.count && !bad; i++) {
+        int uses = 0;
+        for (int d = 0; d < q.mono[i].degree; d++) uses |= !mt_ground(q.mono[i].factor[d]);
+        if (!uses) rest = mt_poly_axpy(rest, frac_int(1), a1_monomial_poly(&q.mono[i]));
+        else if (q.mono[i].degree == 1 && q.mono[i].factor[0] == x) c = q.mono[i].coef;
+        else bad = 1;
+    }
+    int result = -1;
+    /* Tra interi il quoziente può esserci solo dopo le forme risolte: da t = 2q
+     * si legge n = q in a_{2n} = a_t. */
+    for (int solved = 0; solved < 2 && result < 0 && !bad && !frac_is_zero(c); solved++) {
+        MtPoly r = mt_poly_scale(frac_div(frac_int(1), c), mt_poly_axpy(solved ? mt_poly_rep(mt_poly(g)) : mt_poly(g), frac_int(-1), rest));
+        int whole = 1;
+        for (int i = 0; i < r.count && mt_var[v].sort == MT_INDEX; i++) whole &= frac_is_int(r.mono[i].coef);
+        if (whole) result = mt_poly_node(r, mt_var[v].sort);
+    }
+    arena_used = mark;
+    return result;
+}
+
+/* Confronta l'innesco p con il termine chiuso g: lega le lettere del blocco
+ * ancora libere (bind[i] < 0). 1 se con quei valori p è g. */
+static int a1_fit(int p, int g, const MtBlock *b, int *bind) {
+    if (mt_node[g].count != mt_node[p].count || mt_k(p, 0) != mt_k(g, 0)) return 0;
+    for (int pass = 0; pass < 2; pass++)
+        for (int i = 1; i < mt_node[p].count; i++) {
+            int a = mt_k(p, i), free_var = -1, many = 0;
+            for (int v = 0; v < b->count; v++) {
+                if (bind[v] >= 0) { a = mt_subst(a, b->var[v], bind[v]); continue; }
+                MtBlock one = {1, {b->var[v]}, 0};
+                int outside = 0;
+                if (mt_free_in(mt_k(p, i), &one, &outside)) { many += free_var >= 0; free_var = v; }
+            }
+            if (free_var < 0) {
+                a = mt_canon(a);
+                if (a != mt_k(g, i) && mt_value(a) != mt_value(mt_k(g, i))) return 0;
+            } else if (!many) {
+                if (mt_node[a].kind == MT_VAR) bind[free_var] = mt_k(g, i);
+                else if (mt_numeric(mt_node[a].sort)) bind[free_var] = a1_solve_for(a, b->var[free_var], mt_k(g, i));
+            }
+        }
+    int f = p;
+    for (int v = 0; v < b->count; v++) if (bind[v] >= 0) f = mt_subst(f, b->var[v], bind[v]);
+    f = a1_canon(f);
+    return f == g || (mt_ground(f) && mt_signature(f) == mt_signature(g));
+}
+
+/* Gli inneschi: come mt_triggers(), ma con argomenti lineari nelle lettere. */
+static void a1_triggers(int t, const MtBlock *b, int *trigger, int *count, int cap) {
+    const MtNode n = mt_node[t];
+    if (n.kind == MT_APP) {
+        int outside = 0, seen = 0;
+        if (mt_free_in(t, b, &outside) && !outside) {
+            for (int i = 0; i < *count; i++) seen |= trigger[i] == t;
+            if (!seen && *count < cap) trigger[(*count)++] = t;
+        }
+    }
+    for (int i = 0; i < n.count; i++) a1_triggers(mt_k(t, i), b, trigger, count, cap);
+}
+
+/* Quante parti di f il ramo non contraddice, fino a 2 (652d). */
+static int a1_open(int f) {
+    if (mt_node[f].kind == MT_OR) {
+        int n = a1_open(mt_k(f, 0));
+        return n >= 2 ? n : n + a1_open(mt_k(f, 1));
+    }
+    if (mt_node[f].kind == MT_ALL || mt_node[f].kind == MT_EX || mt_node[f].kind == MT_AND) return 1;
+    return a1_refute(f, 1) < 0;
+}
+
+typedef struct { A1Chain *c; int entry, phase, cap, made, deferred; const A1Head *h; const int *trigger; int triggers; } A1Matching;
+
+/* Prova l'istanza con i valori bind: la aggiunge se è nuova e se la fase lo
+ * permette (1: al più una parte aperta). */
+static void a1_offer(A1Matching *m, const int *bind, int gen) {
+    if (m->made >= m->cap || a1_out()) return;
+    int inst = a1_canon(mt_subst_many(m->h->b.body, m->h->b.count, m->h->b.var, bind));
+    if (inst < 0 || a1_has(inst) || mt_node[inst].kind == MT_TRUE) return;
+    if (m->phase == 1 && a1_open(inst) > 1) { m->deferred = 1; return; }
+    int saved = a1_gen;
+    a1_gen = gen;
+    int at = a1_facts;
+    if (a1_instance(m->c, m->entry, &m->h->b, bind, inst)) m->made++;
+    /* Le parti che a1_open() ha contraddetto si chiudono subito. */
+    while (m->phase == 1 && at < a1_facts && mt_node[a1_fact[at]].kind == MT_OR) {
+        int next = a1_facts;
+        if (!a1_reduce(m->c, at, 1)) break;
+        at = next;
+    }
+    a1_gen = saved;
+}
+
+/* Lega le lettere PUNTO una alla volta, provando tutti i termini del ramo. */
+static void a1_match_all(A1Matching *m, const int *bind, int gen, int limit) {
+    int v = 0;
+    while (v < m->h->b.count && bind[v] >= 0) v++;
+    if (v == m->h->b.count) { a1_offer(m, bind, gen); return; }
+    for (int t = 0; t < m->triggers; t++) {
+        MtBlock one = {1, {m->h->b.var[v]}, 0};
+        int outside = 0;
+        if (!mt_free_in(m->trigger[t], &one, &outside)) continue;
+        for (int g = 0; g < a1_grounds; g++) {
+            int next[MT_MAX_BLOCK];
+            if (a1_ground[g].gen + 1 > limit || m->made >= m->cap || a1_out()) continue;
+            memcpy(next, bind, sizeof next);
+            int fits = a1_fit(m->trigger[t], a1_ground[g].term, &m->h->b, next);
+            if (!fits || next[v] < 0) continue;
+            a1_match_all(m, next, gen > a1_ground[g].gen + 1 ? gen : a1_ground[g].gen + 1, limit);
+        }
+    }
+}
+
+/* Un giro di istanze delle lettere PUNTO; le altre prendono gli ultimi
+ * parametri. Ritorna quante ne ha fatte. */
+static int a1_points(A1Chain *c, int phase, int limit, int *deferred) {
+    a1_build();
+    a1_grounds = 0;
+    for (int i = 0; i < a1_facts; i++) a1_collect(a1_fact[i], a1_fact_gen[i]);
+    int made = 0, top = a1_facts;
+    for (int i = 0; i < top && !a1_out(); i++) {
+        if (mt_node[a1_fact[i]].kind != MT_ALL) continue;
+        A1Head h = a1_head(a1_fact[i]);
+        if (!h.points) continue;
+        int trigger[16], count = 0, bind[MT_MAX_BLOCK], ready = 1;
+        a1_triggers(h.b.body, &h.b, trigger, &count, 16);
+        for (int v = 0; v < h.b.count; v++) {
+            bind[v] = h.role[v] == A1_AS_SMALL ? a1_last_param(A1_SMALL, MT_REAL) : h.role[v] == A1_AS_LARGE ? a1_last_param(A1_LARGE, mt_var[h.b.var[v]].sort) : -1;
+            if ((h.role[v] == A1_AS_SMALL || h.role[v] == A1_AS_LARGE) && bind[v] < 0) ready = 0;
+        }
+        if (!ready) continue;
+        A1Matching m = {c, i, phase, phase == 1 ? 40 : 6, 0, 0, &h, trigger, count};
+        a1_match_all(&m, bind, a1_fact_gen[i], limit);
+        made += m.made;
+        *deferred |= m.deferred;
+        if (phase == 2 && made) return made;
+    }
+    return made;
+}
+
+/* I valori notevoli della lettera v nel corpo f: le radici dei confronti
+ * lineari in v, anche dentro |...|. */
+static void a1_anchors(int f, int v, int *list, int *count, int cap) {
+    const MtNode n = mt_node[f];
+    if (n.kind == MT_LT || n.kind == MT_LE || n.kind == MT_EQ || n.kind == MT_ABS) {
+        int side = n.kind == MT_EQ ? mt_canon(mt_sub(mt_k(f, 0), mt_k(f, 1))) : mt_k(f, 0);
+        if (mt_numeric(mt_node[side].sort)) {
+            int r = a1_solve_for(side, v, mt_int(0, mt_node[side].sort)), seen = 0;
+            for (int i = 0; i < *count; i++) seen |= list[i] == r;
+            if (r >= 0 && mt_ground(r) && !seen && *count < cap) list[(*count)++] = r;
+        }
+    }
+    for (int i = 0; i < n.count; i++) a1_anchors(mt_k(f, i), v, list, count, cap);
+}
+
+/* Le istanze con punti generici (652b): un indice grande nuovo (uno per
+ * resto se c'è una mappa definita sui resti), e per le lettere reali i
+ * valori notevoli, da soli e spostati di \pm s. Con due lettere PUNTO si
+ * provano le coppie. Le formule che definiscono una mappa non ne hanno
+ * bisogno: servono solo dove la mappa è già applicata. */
+static int a1_generic(A1Chain *c, int phase) {
+    int top = a1_facts, made = 0, big = -1, small = -1;
+    for (int i = 0; i < top && !a1_out(); i++) {
+        if (mt_node[a1_fact[i]].kind != MT_ALL || a1_defines[i]) continue;
+        A1Head h = a1_head(a1_fact[i]);
+        if (h.points != 1 && h.points != 2) continue;
+        int point[2], points = 0, bind[MT_MAX_BLOCK], ready = 1, list[2][24], count[2] = {0, 0};
+        for (int k = 0; k < h.b.count; k++) {
+            bind[k] = h.role[k] == A1_AS_SMALL ? a1_last_param(A1_SMALL, MT_REAL) : h.role[k] == A1_AS_LARGE ? a1_last_param(A1_LARGE, mt_var[h.b.var[k]].sort) : -1;
+            if (h.role[k] == A1_AS_POINT || h.role[k] == A1_AS_FREE) point[points++] = k; else if (bind[k] < 0) ready = 0;
+        }
+        if (!ready) continue;
+        int body = h.b.body;
+        for (int k = 0; k < h.b.count; k++) if (bind[k] >= 0) body = mt_subst(body, h.b.var[k], bind[k]);
+        body = a1_canon(body);
+        for (int p = 0; p < points; p++) {
+            int var = h.b.var[point[p]], *l = list[p], n = 0;
+            if (mt_var[var].sort == MT_INDEX) {
+                if (big < 0) big = a1_new_param(c, A1_LARGE, MT_INDEX);
+                l[n++] = big;
+                for (int k = 0; k < a1_maps; k++)
+                    for (int r = 0; a1_map[k].classes > 1 && r < a1_map[k].classes && n < 24; r++)
+                        l[n++] = mt_canon(mt_add(mt_mul(mt_int(a1_map[k].classes, MT_INDEX), big), mt_int(r, MT_INDEX)));
+            } else if (mt_var[var].sort == MT_REAL) {
+                a1_anchors(body, var, l, &n, 6);
+                for (int k = 0; k < a1_maps; k++)
+                    for (int r = 0; r < a1_map[k].breaks && n < 7; r++) {
+                        int x = mt_num(a1_map[k].at[r], MT_REAL), seen = 0;
+                        for (int j = 0; j < n; j++) seen |= l[j] == x;
+                        if (!seen) l[n++] = x;
+                    }
+                if (n && small < 0) small = a1_new_param(c, A1_SMALL, MT_REAL);
+                int base = n;
+                for (int k = 0; k < base; k++) {
+                    l[n++] = mt_canon(mt_add(l[k], small));
+                    l[n++] = mt_canon(mt_sub(l[k], small));
+                }
+            }
+            count[p] = n;
+        }
+        A1Matching m = {c, i, phase, 6, 0, 0, &h, NULL, 0};
+        for (int k = 0; k < count[0]; k++) {
+            bind[point[0]] = list[0][k];
+            if (points == 1) { a1_offer(&m, bind, a1_fact_gen[i]); continue; }
+            for (int j = 0; j < count[1]; j++) if (j != k) { bind[point[1]] = list[1][j]; a1_offer(&m, bind, a1_fact_gen[i]); }
+        }
+        made += m.made;
+    }
+    return made;
+}
+
+/* Un giro di parametri nuovi (652c). stage: 0 i \forall mai usati che danno
+ * altri \forall; 1 tutti questi, di nuovo, con parametri più fini (la
+ * tolleranza di una funzione interna si sceglie dopo il \delta di quella
+ * esterna); 2 il primo di quelli che danno solo un testimone. Ritorna 1 se
+ * ha aggiunto qualcosa. */
+static int a1_scales(A1Chain *c, int stage) {
+    int again = stage == 1;
+    int pick = -1, yields = 0;
+    for (int i = 0; i < a1_facts; i++) {
+        if (mt_node[a1_fact[i]].kind != MT_ALL) continue;
+        A1Head h = a1_head(a1_fact[i]);
+        if (!h.scales) continue;
+        if (stage < 2 && h.yields && (!a1_spent[i] || again)) yields = 1;
+        if (stage == 2 && !h.points && !h.yields && !a1_spent[i] && pick < 0) pick = i;
+    }
+    if (!yields && pick < 0) return 0;
+    int small = -1, large[2] = {-1, -1}, top = a1_facts;
+    for (int i = 0; i < top && !a1_out(); i++) {
+        if (mt_node[a1_fact[i]].kind != MT_ALL) continue;
+        A1Head h = a1_head(a1_fact[i]);
+        if (!h.scales || (yields ? !h.yields || (a1_spent[i] && !again) : i != pick)) continue;
+        int bind[MT_MAX_BLOCK];
+        for (int k = 0; k < h.b.count; k++) {
+            int sort = mt_var[h.b.var[k]].sort;
+            bind[k] = -1;
+            if (h.role[k] == A1_AS_SMALL) bind[k] = small = small < 0 ? a1_new_param(c, A1_SMALL, MT_REAL) : small;
+            if (h.role[k] == A1_AS_LARGE) bind[k] = large[sort == MT_INDEX] = large[sort == MT_INDEX] < 0 ? a1_new_param(c, A1_LARGE, sort) : large[sort == MT_INDEX];
+        }
+        a1_spent[i] = 1;
+        if (h.points) continue;       /* i punti li sceglie a1_points() con questi parametri */
+        int inst = a1_canon(mt_subst_many(h.b.body, h.b.count, h.b.var, bind));
+        if (inst >= 0 && !a1_has(inst)) a1_instance(c, i, &h.b, bind, inst);
+    }
+    return 1;
+}
+
+/* Il segno di un atomo che il ramo dà con una formula sola: 1 per -t < 0, -1
+ * per t < 0, 2 per t \ne 0; l'atomo in *t. 0 se f non dice questo. */
+static int a1_sign_fact(int f, int *t) {
+    int g = mt_node[f].kind == MT_NOT ? mt_k(f, 0) : f;
+    if (mt_node[g].kind != (g == f ? MT_LT : MT_EQ) || mt_node[mt_k(g, 0)].sort != MT_REAL) return 0;
+    size_t mark = arena_used;
+    MtPoly d = mt_poly_axpy(mt_poly(mt_k(g, 0)), frac_int(-1), mt_poly(mt_k(g, 1)));
+    int sign = d.count == 1 && d.mono[0].degree == 1 ? g != f ? 2 : -frac_sign(d.mono[0].coef) : 0;
+    if (sign) *t = d.mono[0].factor[0];
+    arena_used = mark;
+    return sign;
+}
+
+/* Se ogni monomio di p contiene t, il nodo del quoziente p / t; -1
+ * altrimenti. */
+static int a1_quotient(MtPoly p, int t) {
+    MtPoly q = mt_poly_alloc(0);
+    MtMono x = {frac_int(1), 1, {t}}, rest;
+    if (!p.count) return -1;
+    for (int k = 0; k < p.count; k++) {
+        if (!a1_divides(&x, &p.mono[k], &rest)) return -1;
+        q = mt_poly_axpy(q, frac_int(1), a1_monomial_poly(&rest));
+    }
+    return mt_poly_node(q, MT_REAL);
+}
+
+/* Divide per un fattore comune t di segno noto (A1_CANCEL): da p t = 0 con t
+ * \ne 0 viene p = 0, da p t \le 0 con t > 0 viene p \le 0. È il passo con cui
+ * il rapporto incrementale di un prodotto si riduce ai rapporti
+ * incrementali dei fattori. */
+static int a1_cancel(A1Chain *c) {
+    int made = 0, top = a1_facts;
+    for (int i = 0; i < top && !a1_out(); i++) {
+        int t = -1, sign = a1_sign_fact(a1_fact[i], &t);
+        if (!sign) continue;
+        a1_build();
+        size_t mark = arena_used;
+        int found[32], from[32], count = 0, nonlinear[64], pending = 0;
+        for (int r = 0; r < a1_rows && count < 32 && sign != 2; r++) {
+            const A1Row *row = &a1_row[r];
+            if (row->from != A1_FROM_FACT || row->equal || row->a == i) continue;
+            int q = a1_quotient(a1_row_poly(row), t);
+            if (q < 0) continue;
+            if (sign < 0) q = mt_canon(mt_scale(frac_int(-1), q));
+            from[count] = row->a;
+            found[count++] = mt_canon(mt_two(row->strict ? MT_LT : MT_LE, MT_BOOL, q, mt_int(0, MT_REAL)));
+        }
+        /* Un'uguaglianza con le forme risolte delle altre: si toglie dal ramo
+         * mentre si calcolano. */
+        for (int j = 0; j < top && pending < 64; j++) {
+            if (mt_node[a1_fact[j]].kind != MT_EQ || mt_node[mt_k(a1_fact[j], 0)].sort != MT_REAL) continue;
+            MtPoly p = mt_poly_axpy(mt_poly(mt_k(a1_fact[j], 0)), frac_int(-1), mt_poly(mt_k(a1_fact[j], 1)));
+            int uses = 0;
+            for (int k = 0; k < p.count; k++) if (p.mono[k].degree > 1) for (int d = 0; d < p.mono[k].degree; d++) uses |= p.mono[k].factor[d] == t;
+            if (uses) nonlinear[pending++] = j;
+        }
+        for (int n = 0; n < pending && count < 32; n++) {
+            int j = nonlinear[n], *lit = arena_alloc((size_t)(a1_facts + 1) * sizeof *lit), lits = 0;
+            if (!lit) return made;
+            for (int k = 0; k < a1_facts; k++) if (k != j && a1_literal(a1_fact[k])) lit[lits++] = a1_fact[k];
+            a1_base_version = -1;
+            a1_work++;
+            if (mt_congruence(lit, lits)) continue;
+            int q = a1_quotient(mt_difference(mt_k(a1_fact[j], 0), mt_k(a1_fact[j], 1)), t);
+            if (q < 0) continue;
+            from[count] = j;
+            found[count++] = mt_canon(mt_eq(q, mt_int(0, MT_REAL)));
+        }
+        arena_used = mark;
+        for (int k = 0; k < count; k++) {
+            if (a1_has(found[k])) continue;
+            a1_remember(found[k]);
+            int s = a1_push_formula(A1_CANCEL, i, found[k], found[k]);
+            if (s < 0) return made;
+            a1_step[s].first = from[k];
+            a1_link(c, s);
+            made++;
+        }
+    }
+    return made;
+}
+
+/* I casi di |t|, min e max che servono: quelli il cui valore è limitato dal
+ * basso (coefficiente negativo in un confronto che non sia una delle sue
+ * disuguaglianze di sempre) o compare in un'uguaglianza; e x < y \lor y < x
+ * per x \ne y tra interi. */
+static int a1_cases(A1Chain *c) {
+    int made = 0, top = a1_facts;
+    for (int i = 0; i < top && !a1_out(); i++) {
+        int f = a1_fact[i];
+        if (mt_node[f].kind == MT_NOT && mt_node[mt_k(f, 0)].kind == MT_EQ && mt_node[mt_k(mt_k(f, 0), 0)].sort == MT_INDEX) {
+            int g = a1_apart(f);
+            if (a1_has(g)) continue;
+            a1_remember(g);
+            a1_link(c, a1_push_formula(A1_NEQ, i, -1, g));
+            made++;
+            continue;
+        }
+        for (int t; (t = a1_wanted_case(f)) >= 0; made++) {
+            int g = a1_cases_of(t);
+            a1_remember(g);
+            a1_link(c, a1_push_formula(A1_DEF, -1, t, g));
+        }
+    }
+    return made;
+}
+
+/* Quando il ramo ha prodotti di atomi, |y| per ogni atomo reale y più
+ * vecchio dell'ultimo parametro piccolo: una stima come |M (b_n - L)| \le
+ * |M| s ha bisogno di |M| anche se l'enunciato non lo nomina. */
+static int a1_magnitudes(A1Chain *c) {
+    a1_build();
+    int s = a1_last_param(A1_SMALL, MT_REAL), made = 0, list[64], count = 0, product = 0;
+    if (s < 0 || failure) return 0;
+    for (int i = 0; i < a1_rows; i++)
+        for (int k = 0; k < a1_row[i].count; k++) {
+            const MtMono *m = &a1_mono[a1_row[i].first + k];
+            product |= m->degree > 1;
+            for (int d = 0; d < m->degree; d++) {
+                int y = m->factor[d], seen = a1_level(y) >= a1_level(s) || mt_node[y].sort != MT_REAL || mt_node[y].kind == MT_ABS || a1_atom_role(y) != A1_PLAIN;
+                for (int j = 0; j < count && !seen; j++) seen = list[j] == y;
+                if (!seen && count < 64) list[count++] = y;
+            }
+        }
+    for (int i = 0; product && i < count && !a1_out(); i++) {
+        int t = mt_canon(mt_one(MT_ABS, MT_REAL, list[i])), f = a1_bounds_of(t);
+        if (a1_has(f)) continue;
+        a1_remember(f);
+        a1_link(c, a1_push_formula(A1_BOUNDS, -1, t, f));
+        made++;
+    }
+    return made;
+}
+
+/* L'istanza dei \forall le cui lettere hanno un valore scelto (654). */
+static int a1_chosen(A1Chain *c) {
+    for (int i = 0; i < a1_facts; i++) {
+        MtBlock b = {0, {0}, a1_fact[i]};
+        int value[MT_MAX_BLOCK];
+        if (a1_spent[i]) continue;
+        while (mt_node[b.body].kind == MT_ALL && b.count < MT_MAX_BLOCK) {
+            int k = 0;
+            while (k < a1_choices && a1_choice[k].var != mt_node[b.body].a) k++;
+            if (k == a1_choices) break;
+            value[b.count] = a1_choice[k].value >= 0 ? a1_choice[k].value : a1_map_symbol[-1 - a1_choice[k].value];
+            b.var[b.count++] = a1_choice[k].var;
+            b.body = mt_k(b.body, 0);
+        }
+        if (!b.count) continue;
+        a1_spent[i] = 1;
+        return a1_instance(c, i, &b, value, a1_canon(mt_subst_many(b.body, b.count, b.var, value)));
+    }
+    return 0;
+}
+
+/* La formula che descrive la classe o il pezzo r della mappa m, col nome
+ * symbol: vale per ogni x. */
+static int a1_piece(const A1Map *m, int symbol, int r) {
+    int var = mt_new_var(m->classes ? MT_INDEX : MT_REAL, "x"), x = mt_varn(var), t = x;
+    if (var < 0) return -1;
+    if (m->classes > 1) t = mt_add(mt_mul(mt_int(m->classes, MT_INDEX), x), mt_int(r, MT_INDEX));
+    int value = mt_subst(m->body[r], m->letter, t), here = mt_apply(symbol, 1, &t);
+    int f = mt_node[value].kind == MT_TRUE ? here : mt_node[value].kind == MT_FALSE ? mt_not(here) : mt_eq(here, value);
+    if (!m->classes) {
+        /* I pezzi da r in poi: x < c, x = c, c < x. */
+        int k = r / 2, last = r == 2 * m->breaks;
+        if (r % 2) f = mt_and(mt_eq(x, mt_num(m->at[k], MT_REAL)), f);
+        else {
+            if (k < m->breaks) f = mt_and(mt_lt(x, mt_num(m->at[k], MT_REAL)), f);
+            if (k > 0) f = mt_and(mt_lt(mt_num(m->at[k - 1], MT_REAL), x), f);
+        }
+        if (!last) {
+            int rest = a1_piece(m, symbol, r + 1);
+            if (rest < 0) return -1;
+            f = mt_or(f, mt_subst(mt_k(rest, 0), mt_node[rest].a, x));
+        }
+    }
+    return mt_quant(MT_ALL, var, f);
+}
+
+/* Aggiunge al ramo la mappa a1_map[k] (652f). Ritorna il suo simbolo. */
+static int a1_let(A1Chain *c, int k) {
+    const A1Map *m = &a1_map[k];
+    int symbol = a1_fresh(a1_facts, m->sort, A1_PLAIN), s = a1_new_step(A1_LET, -1, symbol);
+    if (s < 0) return -1;
+    a1_step[s].first = k;
+    a1_map_symbol[k] = symbol;
+    int from = a1_facts;
+    for (int r = 0; r < (m->classes ? m->classes : 1); r++) a1_push(a1_canon(a1_piece(m, symbol, r)));
+    for (int i = from; i < a1_facts; i++) a1_defines[i] = 1;
+    a1_step[s].to = a1_facts;
+    a1_link(c, s);
+    return symbol;
+}
+
+/* Il passo del = q m + r per i termini t a cui è applicata una mappa di cui
+ * il ramo parla solo con argomenti m n + r, quando il resto di t non si
+ * vede (652f). */
+static int a1_residues(A1Chain *c) {
+    int made = 0, top = a1_facts;
+    a1_build();
+    a1_grounds = 0;
+    for (int i = 0; i < a1_facts; i++) a1_collect(a1_fact[i], a1_fact_gen[i]);
+    for (int i = 0; i < top && !a1_out(); i++) {
+        if (mt_node[a1_fact[i]].kind != MT_ALL) continue;
+        MtBlock b = mt_block(a1_fact[i]);
+        int trigger[16], count = 0;
+        a1_triggers(b.body, &b, trigger, &count, 16);
+        for (int k = 0; k < count; k++)
+            for (int j = 1; j < mt_node[trigger[k]].count; j++) {
+                if (mt_node[mt_k(trigger[k], j)].sort != MT_INDEX) continue;
+                size_t mark = arena_used;
+                MtPoly p = mt_poly(mt_k(trigger[k], j));
+                long long m = 0;
+                for (int d = 0; d < p.count; d++)
+                    if (p.mono[d].degree == 1 && mt_node[p.mono[d].factor[0]].kind == MT_VAR) m = m || !frac_is_int(p.mono[d].coef) ? -1 : llabs(frac_num(p.mono[d].coef));
+                for (int g = 0; g < a1_grounds && m > 1 && m <= A1_PIECES; g++) {
+                    int t = a1_ground[g].term;
+                    if (mt_k(t, 0) != mt_k(trigger[k], 0)) continue;
+                    t = mt_k(t, j);
+                    MtPoly q = mt_poly_rep(mt_poly(t));
+                    int clear = 1;
+                    for (int d = 0; d < q.count; d++) clear &= !q.mono[d].degree || frac_is_int(frac_div(q.mono[d].coef, frac_int(m)));
+                    if (clear) continue;
+                    /* \exists q (t = m q \lor t = m q + 1 \lor ...), una volta per t. */
+                    int key = mt_eq(t, mt_int(m, MT_INDEX));
+                    if (a1_has(key)) continue;
+                    a1_remember(key);
+                    int var = mt_new_var(MT_INDEX, "q"), f = -1;
+                    if (var < 0) return made;
+                    for (int r = (int)m; r-- > 0;) {
+                        int here = mt_eq(t, mt_add(mt_mul(mt_int(m, MT_INDEX), mt_varn(var)), mt_int(r, MT_INDEX)));
+                        f = f < 0 ? here : mt_or(here, f);
+                    }
+                    int s = a1_push_formula(A1_RESIDUE, -1, t, mt_canon(mt_quant(MT_EX, var, f)));
+                    if (s < 0) return made;
+                    a1_step[s].first = (int)m;
+                    a1_link(c, s);
+                    made++;
+                }
+                arena_used = mark;
+            }
+    }
+    return made;
+}
+
+/* I limiti di un tentativo: quante volte rifare i parametri, quanti rami
+ * uno dentro l'altro, quanto lontano spingere i termini. */
+typedef struct { int again, splits, gen; } A1Depth;
+
+
+/* Cerca la chiusura del ramo. lets: le prime mappe di a1_map da aggiungere
+ * in testa. */
+static int a1_search(A1Depth d, int lets) {
+    A1Chain *c = malloc(sizeof *c);
+    if (!c) { fail(OUT_OF_MEMORY); return -1; }
+    c->count = 0;
+    A1Mark mark = a1_mark();
+    unsigned char *spent = arena_alloc((size_t)mark.facts + 1);
+    int result = -1, generic = 0, second = 0;
+    if (!spent) { free(c); return -1; }
+    memcpy(spent, a1_spent, (size_t)mark.facts);
+    for (int k = 0; k < lets; k++) if (a1_let(c, k) < 0) a1_budget = 0;
+    while (!a1_out()) {
+        int made = a1_settle(c), last = a1_close(0);
+        if (last >= 0) { result = a1_fold(c, last); break; }
+        made = a1_propagate(c);
+        if (made || a1_chosen(c)) continue;
+        int deferred = 0;
+        if (a1_points(c, 1, d.gen, &deferred)) continue;
+        if (a1_cancel(c)) continue;
+        a1_magnitudes(c);
+        if ((last = a1_close(1)) >= 0) { result = a1_fold(c, last); break; }
+        a1_effort = 1;
+        made = a1_propagate(c);
+        a1_effort = 0;
+        if (made) continue;
+        if (a1_scales(c, 0)) continue;
+        if (d.again > 0) { d.again--; if (a1_scales(c, 1)) continue; }
+        if (a1_scales(c, 2)) continue;
+        if (a1_residues(c)) continue;
+        if (!generic++ && a1_generic(c, 1)) continue;
+        if (deferred && !second++ && a1_points(c, 2, d.gen, &deferred)) continue;
+        if (a1_cases(c)) continue;
+        /* Una divisione: la disgiunzione più recente. */
+        int at = -1;
+        for (int i = 0; i < a1_facts; i++) if (mt_node[a1_fact[i]].kind == MT_OR && !a1_spent[i]) at = i;
+        if (at < 0) break;
+        if (d.splits <= 0) break;
+        d.splits--;
+        a1_spent[at] = 1;
+        int split = a1_new_step(A1_SPLIT, at, a1_fact[at]);
+        A1Mark here = a1_mark();
+        a1_push(mt_k(a1_fact[at], 0));
+        int left = a1_search(d, 0);
+        a1_undo(here);
+        if (left < 0 || split < 0) break;
+        if (!a1_needs_any(left, a1_step[split].from, A1_MAX_FACTS)) { result = a1_fold(c, left); break; }
+        a1_push(mt_k(a1_fact[at], 1));
+        int right = a1_search(d, 0);
+        a1_undo(here);
+        result = a1_fold(c, a1_join(split, left, 1, right));
+        break;
+    }
+    a1_undo(mark);
+    memcpy(a1_spent, spent, (size_t)mark.facts);
+    free(c);
+    return failure ? -1 : result;
+}
+
+/* Cerca una contraddizione dalla formula f già in forma normale. Ritorna la
+ * radice della dimostrazione, o -1. */
+static int a1_refutation(int f, long long budget) {
+    static const A1Depth depth[] = {{0, 2, 1}, {0, 4, 2}, {1, 4, 2}, {1, 8, 3}, {2, 8, 3}, {2, 14, 4}};
+    a1_work = 0;
+    a1_level_filled = 0;     /* i numeri dei nodi sono di un altro enunciato */
+    mt_solving_rank = a1_solving_rank;
+    for (size_t i = 0; i < sizeof depth / sizeof *depth && !failure; i++) {
+        a1_budget = budget * (long long)(i + 1) / (long long)(sizeof depth / sizeof *depth);
+        a1_facts = a1_insts = a1_param_count = a1_steps = a1_terms = a1_uses = a1_wishes = a1_sources = a1_norms = a1_tinies = a1_gen = 0;
+        a1_version++;
+        size_t mark = arena_used;
+        a1_push(f);
+        int root = a1_search(depth[i], a1_maps);
+        if (root >= 0) { mt_solving_rank = NULL; return root; }
+        arena_used = mark;
+    }
+    mt_solving_rank = NULL;
+    return -1;
+}
+
+/* =============================================================================
+ * 653. ANALISI REALE DALLE DEFINIZIONI: IL CERTIFICATO
+ * ============================================================================
+ *
+ *     certificate epsilon
+ *     version 1
+ *     source-bytes 120                  la lunghezza dell'enunciato, poi
+ *     F                                 l'enunciato com'è scritto
+ *     claim true
+ *     proof
+ *     inst 6 e10 (+ e11 1)              l'istanza del \forall al posto 6
+ *     def (abs t), bounds (abs t)       casi e disuguaglianze di |t|, min, max,
+ *                                       e i casi di una divisione
+ *     apart 7                           da x \ne y (652, A1_NEQ)
+ *     cancel 7 9 (= q 0)                il fattore comune (A1_CANCEL)
+ *     small (y c R) ...                 0 < E \le 1, ed E y \le c g per ogni
+ *                                       richiesta, g la quantità della riga R
+ *     large N (t R) ...                 1 \le M, e t \le M g
+ *     split 22                          poi i due sottoalberi, prima il sinistro
+ *     close farkas 1 (f 3) 1/2 (p (f 4) (f 5)) ...
+ *     close cc, close false 8
+ *     end
+ *
+ * Il ramo si numera come nella ricerca, ma solo con le formule dei passi
+ * rimasti (652e) e con le richieste ai parametri, che la ricerca conosce
+ * solo alla fine: a1_place[] porta dai posti della ricerca a quelli scritti.
+ * Una costante nuova si chiama e<posto>.
+ *
+ * Le righe R di una chiusura (A1From): (f i) il confronto al posto i; (n i)
+ * il suo rafforzamento tra interi; (one) -1 < 0; (p R R) il prodotto; (q t)
+ * -t^2 \le 0; (s R t) R per t \ge 0; (b e (M ...) ((i t) ...)) la stima
+ * |e| \le \sum M, con M = (c p_1 p_2 ...) e le uguaglianze i usate col
+ * coefficiente t.
+ */
+
+static int *a1_place;             /* dal posto della ricerca a quello scritto */
+static size_t a1_place_cap;
+static int *a1_wish_place;        /* il posto scritto di ogni richiesta */
+static size_t a1_wish_place_cap;
+static int a1_placed;             /* quante formule ha il ramo scritto */
+typedef void (*A1Put)(const char *, ...);
+
+/* Scrive il termine t: le costanti nuove col loro posto scritto. */
+static void a1_rename(int t) {
+    if (mt_node[t].kind == MT_SYM && mt_sym[mt_node[t].a].origin == MT_FRESH) {
+        MtSym *s = &mt_sym[mt_node[t].a];
+        snprintf(s->name, sizeof s->name, "e%d", a1_place[s->position]);
+    }
+    for (int i = 0; i < mt_node[t].count; i++) a1_rename(mt_k(t, i));
+}
+static void a1_put_term(int t, A1Put put) { a1_rename(t); mt_write_node(t, put); }
+static void a1_put_number(Frac v, A1Put put) { mt_write_node(mt_num(v, MT_REAL), put); }
+
+/* Quante formule aggiunge al ramo a1_push(f). */
+static int a1_pushed(int f) {
+    MtKind k = mt_node[f].kind;
+    if (k == MT_TRUE) return 0;
+    if (k == MT_AND) return a1_pushed(mt_k(f, 0)) + a1_pushed(mt_k(f, 1));
+    return k == MT_EX ? 1 + a1_pushed(mt_k(f, 0)) : 1;
+}
+
+/* Dà un posto scritto alle formule da from a to - 1 della ricerca. */
+static void a1_give_places(int from, int to) {
+    if (!mt_grow((void **)&a1_place, &a1_place_cap, (size_t)to + 1, sizeof *a1_place)) return;
+    for (int i = from; i < to; i++) a1_place[i] = a1_placed++;
+}
+
+/* La riga in a1_source[k]. */
+static void a1_put_row(int k, A1Put put) {
+    const A1Source r = a1_source[k];
+    switch (r.from) {
+    case A1_FROM_FACT: put("(f %d)", a1_place[r.a]); return;
+    case A1_FROM_NEXT: put("(n %d)", a1_place[r.a]); return;
+    case A1_FROM_WISH: put("(f %d)", a1_wish_place[r.a]); return;
+    case A1_FROM_ONE: put("(one)"); return;
+    case A1_FROM_PRODUCT: put("(p "); a1_put_row(r.a, put); put(" "); a1_put_row(r.b, put); put(")"); return;
+    case A1_FROM_SQUARE: put("(q "); a1_put_term(r.a, put); put(")"); return;
+    case A1_FROM_SCALE: put("(s "); a1_put_row(r.a, put); put(" "); a1_put_term(r.b, put); put(")"); return;
+    case A1_FROM_NORM: {
+        const A1Norm *n = &a1_norm[r.a];
+        size_t mark = arena_used;
+        MtPoly p = mt_poly(n->body);
+        put("(b "); a1_put_term(n->e, put); put(" (");
+        for (int i = 0; i < p.count; i++) {
+            put(i ? " (" : "("); a1_put_number(p.mono[i].coef, put);
+            for (int d = 0; d < p.mono[i].degree; d++) { put(" "); a1_put_term(a1_unmark(p.mono[i].factor[d]), put); }
+            put(")");
+        }
+        put(") (");
+        for (int i = 0; i < n->eqs; i++) { put(i ? " (%d " : "(%d ", a1_place[n->eq[i]]); a1_put_term(a1_unmark(n->cofactor[i]), put); put(")"); }
+        put("))");
+        arena_used = mark;
+        return;
+    }
+    case A1_FROM_TINY: put("?"); return;  /* a1_keep() la scrive come (s R t) */
+    }
+}
+
+/* Due righe uguali? (Per non scrivere due volte la stessa richiesta.) */
+static int a1_same_row(int j, int k) {
+    const A1Source x = a1_source[j], y = a1_source[k];
+    if (x.from != y.from) return 0;
+    if (x.from == A1_FROM_PRODUCT) return a1_same_row(x.a, y.a) && a1_same_row(x.b, y.b);
+    if (x.from == A1_FROM_SCALE) return a1_same_row(x.a, y.a) && x.b == y.b;
+    return x.a == y.a && x.b == y.b;
+}
+
+/* Le richieste fatte al parametro param dalle chiusure del sottoalbero s: le
+ * scrive, ne assegna il posto, e ritorna quante sono (first la prima già
+ * scritta, per i doppioni). */
+static void a1_put_wishes(int s, int param, int *list, int *count, A1Put put) {
+    while (s >= 0) {
+        const A1Step *p = &a1_step[s];
+        if (p->kind == A1_SPLIT) a1_put_wishes(p->other, param, list, count, put);
+        for (int i = 0; p->kind == A1_CLOSE && p->first >= 0 && i < p->need_count; i++) {
+            const A1Wish *w = &a1_wish[p->need_first + i];
+            int same = -1;
+            if (w->param != param) continue;
+            for (int k = 0; k < *count && same < 0; k++) {
+                const A1Wish *o = &a1_wish[list[k]];
+                if (o->term == w->term && frac_same(o->c, w->c) && a1_same_row(o->source, w->source)) same = list[k];
+            }
+            if (same >= 0) { a1_wish_place[p->need_first + i] = a1_wish_place[same]; continue; }
+            if (*count == 4096) { fail("a proof with too many requirements" RESOURCE_LIMIT(RESOURCE_SIZE)); return; }
+            list[(*count)++] = p->need_first + i;
+            a1_wish_place[p->need_first + i] = a1_placed++;
+            put(" (");
+            a1_put_term(w->term, put);
+            if (a1_atom_role(param) == A1_SMALL) { put(" "); a1_put_number(w->c, put); }
+            put(" ");
+            a1_put_row(w->source, put);
+            put(")");
+        }
+        s = p->next;
+    }
+}
+
+/* Il passo let della mappa m: i generi, i punti, i valori. */
+static void a1_put_map(const A1Map *m, A1Put put) {
+    put(m->classes ? "let N " : "let R ");
+    mt_write_sort(mt_sort[m->sort].result, put);
+    if (!m->classes) { put(" ("); for (int i = 0; i < m->breaks; i++) { if (i) put(" "); a1_put_number(m->at[i], put); } put(")"); }
+    for (int r = 0; r < (m->classes ? m->classes : 2 * m->breaks + 1); r++) { put(" (on v%d ", m->letter); a1_put_term(m->body[r], put); put(")"); }
+}
+
+/* Il sottoalbero s, in preordine. */
+static void a1_put_steps(int s, A1Put put) {
+    while (s >= 0 && !failure) {
+        const A1Step *p = &a1_step[s];
+        switch (p->kind) {
+        case A1_INST:
+            put("inst %d", a1_place[p->entry]);
+            for (int i = 0; i < p->count; i++) {
+                int t = a1_term_list[p->first + i];
+                put(" ");
+                if (mt_node[t].kind != MT_LAM) { a1_put_term(t, put); continue; }
+                put("(on v%d ", mt_node[mt_k(t, 0)].a);
+                a1_put_term(mt_k(t, 1), put);
+                put(")");
+            }
+            break;
+        case A1_DEF: put("def "); a1_put_term(p->term, put); break;
+        case A1_BOUNDS: put("bounds "); a1_put_term(p->term, put); break;
+        case A1_NEQ: put("apart %d", a1_place[p->entry]); break;
+        case A1_CANCEL: put("cancel %d %d ", a1_place[p->entry], a1_place[p->first]); a1_put_term(p->term, put); break;
+        case A1_PARAM: put(a1_atom_role(p->term) == A1_SMALL ? "small" : mt_node[p->term].sort == MT_REAL ? "large R" : "large N"); break;
+        case A1_LET: a1_put_map(&a1_map[p->first], put); break;
+        case A1_RESIDUE: put("residue %d ", p->first); a1_put_term(p->term, put); break;
+        case A1_SPLIT: put("split %d", a1_place[p->entry]); break;
+        case A1_CLOSE:
+            if (p->entry >= 0) put("close false %d\n", a1_place[p->entry]);
+            else if (p->first < 0) put("close cc\n");
+            else {
+                put("close farkas");
+                for (int i = 0; i < p->count; i++) {
+                    const A1Use *u = &a1_use[p->first + i];
+                    if (frac_is_zero(u->weight)) continue;
+                    put(" "); a1_put_number(u->weight, put); put(" "); a1_put_row(u->source, put);
+                }
+                put("\n");
+            }
+            return;
+        }
+        if (p->kind == A1_SPLIT) {
+            /* I due rami cominciano allo stesso posto, coi loro numeri. */
+            int from = a1_placed;
+            put("\n");
+            for (int side = 0; side < 2; side++) {
+                a1_placed = from;
+                a1_give_places(p->from, p->from + a1_pushed(mt_k(p->term, side)));
+                a1_put_steps(side ? p->other : p->next, put);
+            }
+            return;
+        }
+        a1_give_places(p->from, p->to);
+        if (p->kind == A1_PARAM) {
+            int *list = arena_alloc(4096 * sizeof *list), count = 0;
+            if (list) a1_put_wishes(p->next, p->term, list, &count, put);
+        }
+        put("\n");
+        s = p->next;
+    }
+}
+
+/* Scrive il certificato della dimostrazione con radice root dell'enunciato
+ * source, la cui negazione f (in forma normale) ha aperto il ramo. */
+static void a1_write_certificate(const char *source, int holds, int f, int root, A1Put put) {
+    if (!mt_grow((void **)&a1_wish_place, &a1_wish_place_cap, (size_t)a1_wishes + 1, sizeof *a1_wish_place)) return;
+    put("certificate epsilon\nversion 1\nsource-bytes %d\n%s\nclaim %s\nproof\n", (int)strlen(source), source, holds ? "true" : "false");
+    a1_placed = 0;
+    a1_give_places(0, a1_pushed(f));
+    a1_put_steps(root, put);
+    put("end\n");
+}
+
+/* --- La dimostrazione scritta (653b) ------------------------------------------- */
+
+/* Dà alla costante symbol, nata adesso, il nome con cui si scrive: la lettera
+ * da cui viene, col posto della formula che la presenta. */
+static void a1_name_latex(int symbol, const char *letter) {
+    MtSym *s = &mt_sym[mt_node[symbol].a];
+    int bare = !strpbrk(letter, "_^{");
+    snprintf(s->latex, sizeof s->latex, bare ? "%s_{(%d)}" : "{%s}_{(%d)}", letter, a1_place[s->position]);
+}
+
+static void a1_latex(int n);
+
+/* Il posto delle richieste si assegna scrivendole: qui non si scrive nulla. */
+static void a1_say_nothing(const char *format, ...) { (void)format; }
+
+/* La somma dei monomi di p di segno sign, coi coefficienti in valore
+ * assoluto; 0 se non ce ne sono. */
+static void a1_latex_part(MtPoly p, int sign) {
+    int written = 0;
+    for (int i = p.count; i-- > 0;) {
+        const MtMono *m = &p.mono[i];
+        if (sign && frac_sign(m->coef) != sign) continue;
+        int minus = !sign && frac_sign(m->coef) < 0;
+        Frac c = frac_sign(m->coef) < 0 ? frac_neg(m->coef) : m->coef;
+        proof_add("%s", minus ? written ? " - " : "-" : written ? " + " : "");
+        if (!m->degree || !frac_same(c, frac_int(1))) mt_latex(mt_num(c, MT_REAL), mt_proof_put);
+        for (int d = 0; d < m->degree; d++) { proof_add(" "); a1_latex(m->factor[d]); }
+        written = 1;
+    }
+    if (!written) proof_add("0");
+}
+
+/* Scrive il termine o la formula n. */
+static void a1_latex(int n) {
+    const MtNode x = mt_node[n];
+    static const char *const joint[] = {" \\land ", " \\lor "};
+    size_t mark = arena_used;
+    switch (x.kind) {
+    case MT_ADD: case MT_MUL: a1_latex_part(mt_poly(n), 0); arena_used = mark; return;
+    case MT_ABS: proof_add("|"); a1_latex(mt_k(n, 0)); proof_add("|"); return;
+    case MT_MIN: case MT_MAX: proof_add(x.kind == MT_MIN ? "\\min(" : "\\max("); a1_latex(mt_k(n, 0)); proof_add(", "); a1_latex(mt_k(n, 1)); proof_add(")"); return;
+    case MT_LT: case MT_LE: case MT_EQ: {
+        if (!mt_numeric(mt_node[mt_k(n, 0)].sort)) break;
+        /* p \le 0 si scrive coi termini negativi dall'altra parte. */
+        MtPoly p = mt_poly_axpy(mt_poly(mt_k(n, 0)), frac_int(-1), mt_poly(mt_k(n, 1)));
+        a1_latex_part(p, 1);
+        proof_add("%s", x.kind == MT_LT ? " < " : x.kind == MT_LE ? " \\le " : " = ");
+        a1_latex_part(p, -1);
+        arena_used = mark;
+        return;
+    }
+    case MT_NOT: {
+        int f = mt_k(n, 0);
+        if (mt_node[f].kind == MT_EQ) { a1_latex(mt_k(f, 0)); proof_add(" \\ne "); a1_latex(mt_k(f, 1)); return; }
+        proof_add("\\lnot "); a1_latex(f);
+        return;
+    }
+    case MT_AND: case MT_OR: proof_add("("); a1_latex(mt_k(n, 0)); proof_add("%s", joint[x.kind == MT_OR]); a1_latex(mt_k(n, 1)); proof_add(")"); return;
+    case MT_ALL: case MT_EX: proof_add("%s %s\\ ", x.kind == MT_ALL ? "\\forall" : "\\exists", mt_var[x.a].name); a1_latex(mt_k(n, 0)); return;
+    case MT_LAM: proof_add("("); a1_latex(mt_k(n, 0)); proof_add(" \\mapsto "); a1_latex(mt_k(n, x.a)); proof_add(")"); return;
+    case MT_APP: {
+        int head = mt_k(n, 0);
+        if (head == mt_symn(a1_real)) { a1_latex(mt_k(n, 1)); return; }
+        if (head == mt_symn(a1_div)) { proof_add("\\frac{"); a1_latex(mt_k(n, 1)); proof_add("}{"); a1_latex(mt_k(n, 2)); proof_add("}"); return; }
+        if (head == mt_symn(a1_rational)) { a1_latex(mt_k(n, 1)); proof_add(" \\in \\mathbb{Q}"); return; }
+        if (head == mt_symn(a1_pow)) { proof_add("("); a1_latex(mt_k(n, 1)); proof_add(")^{"); a1_latex(mt_k(n, 2)); proof_add("}"); return; }
+        if (head == mt_symn(a1_sum) && mt_node[mt_k(n, 1)].kind == MT_LAM) {
+            int f = mt_k(n, 1);
+            proof_add("\\sum_{"); a1_latex(mt_k(f, 0)); proof_add(" = "); a1_latex(mt_k(n, 2)); proof_add("}^{"); a1_latex(mt_k(n, 3)); proof_add("} "); a1_latex(mt_k(f, 1));
+            return;
+        }
+        a1_latex(head);
+        proof_add("(");
+        for (int i = 1; i < x.count; i++) { if (i > 1) proof_add(", "); a1_latex(mt_k(n, i)); }
+        proof_add(")");
+        return;
+    }
+    default: break;
+    }
+    mt_latex(n, mt_proof_put);
+}
+
+/* Le formule che un passo aggiunge al ramo dalla formula f, ciascuna col suo
+ * numero; *position è il posto della prossima nella ricerca. */
+static void a1_say_formula(int f, int *position) {
+    const MtNode n = mt_node[f];
+    if (n.kind == MT_TRUE) return;
+    if (n.kind == MT_AND) { a1_say_formula(mt_k(f, 0), position); a1_say_formula(mt_k(f, 1), position); return; }
+    int at = (*position)++;
+    if (n.kind == MT_EX) {
+        /* La costante nuova nasce qui: \exists x A dice A(e). */
+        int e = a1_fresh(at, mt_var[n.a].sort, A1_PLAIN);
+        int body = a1_canon(mt_subst(mt_k(f, 0), n.a, e));
+        a1_name_latex(e, mt_var[n.a].name);
+        proof_add(" there is $");
+        a1_latex(e);
+        proof_add(mt_node[body].kind == MT_EX ? "$," : "$ with");
+        a1_say_formula(body, position);
+        return;
+    }
+    proof_add(" (%d)~$", a1_place[at]);
+    a1_latex(f);
+    proof_add("$,");
+}
+
+/* Chiude con un punto l'elenco delle formule appena scritte. */
+static void a1_say_stop(void) {
+    if (proof_length && proof_text[proof_length - 1] == ',') proof_text[--proof_length] = 0;
+    proof_add(".\n");
+}
+
+/* La riga in a1_source[k], a parole. */
+static void a1_say_row(int k) {
+    const A1Source r = a1_source[k];
+    switch (r.from) {
+    case A1_FROM_FACT: case A1_FROM_NEXT: proof_add("(%d)", a1_place[r.a]); return;
+    case A1_FROM_WISH: proof_add("(%d)", a1_wish_place[r.a]); return;
+    case A1_FROM_ONE: proof_add("$0 < 1$"); return;
+    case A1_FROM_PRODUCT: proof_add("the product of "); a1_say_row(r.a); proof_add(" and "); a1_say_row(r.b); return;
+    case A1_FROM_SQUARE: proof_add("$0 \\le ("); a1_latex(r.a); proof_add(")^{2}$"); return;
+    case A1_FROM_SCALE: a1_say_row(r.a); proof_add(" times $"); a1_latex(r.b); proof_add("$"); return;
+    case A1_FROM_NORM: {
+        size_t mark = arena_used;
+        MtPoly p = mt_poly(a1_norm[r.a].body);
+        proof_add("the triangle inequality $|"); a1_latex(a1_norm[r.a].e); proof_add("| \\le ");
+        if (!p.count) proof_add("0");
+        for (int i = 0; i < p.count; i++) {
+            Frac c = frac_sign(p.mono[i].coef) < 0 ? frac_neg(p.mono[i].coef) : p.mono[i].coef;
+            if (i) proof_add(" + ");
+            if (!p.mono[i].degree || !frac_same(c, frac_int(1))) mt_latex(mt_num(c, MT_REAL), mt_proof_put);
+            for (int d = 0; d < p.mono[i].degree; d++) { proof_add(" "); a1_latex(a1_size_of(p.mono[i].factor[d])); }
+        }
+        proof_add("$");
+        arena_used = mark;
+        return;
+    }
+    case A1_FROM_TINY: return;
+    }
+}
+
+/* Il termine t di un'istanza. */
+static void a1_say_terms(const A1Step *p) {
+    for (int i = 0; i < p->count; i++) { proof_add(i ? ", $" : " $"); a1_latex(a1_term_list[p->first + i]); proof_add("$"); }
+}
+
+/* La mappa m come tabella dei casi. */
+static void a1_say_map(const A1Map *m) {
+    int cases = m->classes ? m->classes : 2 * m->breaks + 1, x = mt_varn(m->letter);
+    for (int r = 0; r < cases; r++) {
+        proof_add(r ? ", $" : "$");
+        a1_latex(m->body[r]);
+        proof_add("$ for $");
+        a1_latex(x);
+        if (m->classes) proof_add(" \\equiv %d \\pmod{%d}$", r, m->classes);
+        else if (r % 2) { proof_add(" = "); mt_latex(mt_num(m->at[r / 2], MT_REAL), mt_proof_put); proof_add("$"); }
+        else {
+            if (r) { proof_add(" > "); mt_latex(mt_num(m->at[r / 2 - 1], MT_REAL), mt_proof_put); }
+            if (r && r < cases - 1) proof_add("$ and $");
+            if (r < cases - 1) { if (r) a1_latex(x); proof_add(" < "); mt_latex(mt_num(m->at[r / 2], MT_REAL), mt_proof_put); }
+            proof_add("$");
+        }
+    }
+}
+
+/* La lettera dell'enunciato che riceve la mappa k. */
+static const char *a1_map_name(int k) {
+    for (int i = 0; i < a1_choices; i++) if (a1_choice[i].value == -1 - k) return mt_var[a1_choice[i].var].name;
+    return "f";
+}
+
+#define A1_WRITTEN_STEPS 400     /* i passi scritti per esteso; il certificato li ha tutti */
+
+/* Scrive i passi del sottoalbero s; label è il caso in cui si è. I posti sono
+ * quelli del certificato, assegnati come in a1_put_steps(). */
+static void a1_say_steps(int s, const char *label, int *written) {
+    while (s >= 0 && !failure) {
+        const A1Step *p = &a1_step[s];
+        int show = (*written)++ < A1_WRITTEN_STEPS, position = p->from;
+        if (p->kind == A1_CLOSE) {
+            if (!show) return;
+            if (p->first < 0) { proof_add("\\par The formulas of this case contradict one another.\n"); return; }
+            proof_add("\\par Adding");
+            for (int i = 0; i < p->count; i++) {
+                const A1Use *u = &a1_use[p->first + i];
+                if (frac_is_zero(u->weight)) continue;
+                proof_add(i ? ", " : " ");
+                if (!frac_same(u->weight, frac_int(1))) { proof_add("$"); mt_latex(mt_num(u->weight, MT_REAL), mt_proof_put); proof_add("$ times "); }
+                a1_say_row(u->source);
+            }
+            proof_add(" gives a false inequality between numbers: contradiction.\n");
+            return;
+        }
+        if (p->kind == A1_SPLIT) {
+            int from = a1_placed;
+            for (int side = 0; side < 2; side++) {
+                char inner[160];
+                snprintf(inner, sizeof inner, "%s%d", label, side + 1);
+                a1_placed = from;
+                a1_give_places(p->from, p->from + a1_pushed(mt_k(p->term, side)));
+                if (show) {
+                    proof_add("\\par\\textbf{Case %s}, by (%d):", inner, a1_place[p->entry]);
+                    position = p->from;
+                    a1_say_formula(mt_k(p->term, side), &position);
+                    a1_say_stop();
+                }
+                strncat(inner, ".", sizeof inner - strlen(inner) - 1);
+                a1_say_steps(side ? p->other : p->next, inner, written);
+            }
+            return;
+        }
+        a1_give_places(p->from, p->to);
+        if (p->kind == A1_PARAM) a1_name_latex(p->term, a1_atom_role(p->term) == A1_SMALL ? "\\delta" : "N");
+        if (p->kind == A1_LET) a1_name_latex(p->term, a1_map_name(p->first));
+        if (show) proof_add("\\par ");
+        switch (show ? p->kind : A1_CLOSE) {
+        case A1_INST: proof_add("By (%d) with", a1_place[p->entry]); a1_say_terms(p); proof_add(":"); break;
+        case A1_DEF: proof_add("By the definition of $"); a1_latex(p->term); proof_add("$:"); break;
+        case A1_BOUNDS: proof_add("In every case"); break;
+        case A1_NEQ: proof_add("By (%d):", a1_place[p->entry]); break;
+        case A1_CANCEL: proof_add("Dividing (%d) by the factor whose sign is known from (%d):", a1_place[p->first], a1_place[p->entry]); break;
+        case A1_RESIDUE: proof_add("Dividing by %d with remainder,", p->first); break;
+        case A1_LET: proof_add("Let $"); a1_latex(p->term); proof_add("$ be the map with values "); a1_say_map(&a1_map[p->first]); proof_add(": formulas"); for (int i = p->from; i < p->to; i++) proof_add(" (%d)", a1_place[i]); break;
+        default: break;
+        }
+        if (show && p->formula >= 0) a1_say_formula(p->formula, &position);
+        if (p->kind == A1_PARAM) {
+            int *list = arena_alloc(4096 * sizeof *list), count = 0, small = a1_atom_role(p->term) == A1_SMALL, from = a1_placed;
+            if (list) a1_put_wishes(p->next, p->term, list, &count, a1_say_nothing);
+            if (show) {
+                proof_add("Choose $"); a1_latex(p->term); proof_add(small ? "$ with $0 < " : "$ with $1 \\le ");
+                a1_latex(p->term); proof_add(small ? " \\le 1$ (%d), (%d)" : "$ (%d)", a1_place[p->from], a1_place[p->to - 1]);
+                proof_add(count ? small ? " so small that" : " so large that" : "");
+                for (int i = 0; i < count; i++) {
+                    const A1Wish *w = &a1_wish[list[i]];
+                    /* E y \le c g o t \le M g, con g la quantità positiva del margine. */
+                    proof_add(" (%d)~$", from + i);
+                    if (small) { a1_latex(p->term); proof_add(" \\cdot ("); }
+                    a1_latex(w->term);
+                    proof_add(small ? ") \\le " : " \\le ");
+                    /* Il margine di 0 < 1 è 1 e non si scrive. */
+                    int unit = a1_source[w->source].from == A1_FROM_ONE;
+                    if (small && (unit || !frac_same(w->c, frac_int(1)))) { mt_latex(mt_num(w->c, MT_REAL), mt_proof_put); proof_add(" "); }
+                    if (!small) { a1_latex(p->term); proof_add(" "); }
+                    proof_add(unit ? "$" : "g$ with $g > 0$ the margin of ");
+                    if (!unit) a1_say_row(w->source);
+                    proof_add(",");
+                }
+            }
+        }
+        if (show) a1_say_stop();
+        s = p->next;
+    }
+}
+
+/* La dimostrazione scritta: si suppone il contrario di ciò che il verdetto
+ * dice, cioè f, e ogni caso finisce in una contraddizione. */
+static void a1_write_proof(int holds, int f, int root) {
+    int written = 0, position = 0;
+    proof_reset();
+    proof_growable = 1;
+    if (!mt_grow((void **)&a1_wish_place, &a1_wish_place_cap, (size_t)a1_wishes + 1, sizeof *a1_wish_place)) return;
+    a1_placed = 0;
+    a1_give_places(0, a1_pushed(f));
+    proof_add("Suppose the statement %s, with every limit written out by its definition:", holds ? "false" : "true");
+    a1_say_formula(f, &position);
+    a1_say_stop();
+    a1_say_steps(root, "", &written);
+    proof_add("\\par Every case is contradictory, so the statement is %s.\n", holds ? "true" : "false");
+    if (written > A1_WRITTEN_STEPS) proof_add("The argument has %d steps; the first %d are written above, and the certificate lists them all.\n", written, A1_WRITTEN_STEPS);
+}
+
+/* =============================================================================
+ * 654. ANALISI REALE DALLE DEFINIZIONI: I CONTROESEMPI
+ * ============================================================================
+ *
+ * A che cosa serve. "Ogni successione limitata converge" è falso perché c'è
+ * (-1)^n. Un controesempio è una scelta delle lettere in testa: mappe
+ * definite per casi (652f) e numeri. Che la scelta smentisca l'enunciato si
+ * dimostra con la stessa ricerca del capitolo 652, partendo dall'enunciato
+ * supposto vero: da "limitata \implies converge", con a_n = (-1)^n, esce una
+ * contraddizione. La stessa strada, partendo dalla negazione, dimostra gli
+ * enunciati "esiste una successione tale che".
+ *
+ * 654a. IL CATALOGO. Le mappe nascono da pochi termini di base (costanti, n,
+ * 1/n, e i loro opposti; x, |x|, x^2, 1/x) messi su una o due classi di
+ * resti, o a sinistra, sopra e a destra di un punto. Non è un elenco di
+ * controesempi famosi: è la chiusura per casi di quei termini, dal più
+ * semplice.
+ *
+ * 654b. IL SETACCIO. Le scelte sono migliaia e una ricerca a testa sarebbe
+ * troppo cara. Prima si valuta l'enunciato con numeri esatti dando a ogni
+ * quantificatore interno pochi valori: tanto più piccoli (o grandi) quanto
+ * più il quantificatore è interno, come in \varepsilon, \delta, x. Il
+ * setaccio può sbagliare nei due sensi e non decide nulla: sceglie solo che
+ * cosa provare a dimostrare.
+ */
+
+/* Un valore del setaccio: un numero, o la mappa a1_menu[k] (map = k), o un
+ * simbolo fisso (map = -2 - simbolo). known è 0 se non si sa. */
+typedef struct { Frac v; int map, known; } A1Value;
+typedef struct { int var; A1Value value; } A1Bound;
+
+static A1Map a1_menu[1200];
+static int a1_menus;
+static A1Bound a1_bound[64];
+static int a1_bounds_count;
+static int *a1_sift_roles;       /* per lettera, il suo ruolo (A1Part) o -1 */
+static size_t a1_sift_roles_cap;
+static int a1_sift_roles_known;
+static long a1_sift_work;
+#define A1_SIEVE_WORK 3000000    /* nodi valutati per un enunciato */
+
+/* --- Il catalogo (654a) ------------------------------------------------------ */
+
+/* I termini di base nella lettera var; quanti. */
+static int a1_base_terms(int from, int to, int var, int *term) {
+    int x = mt_varn(var), n = 0;
+    if (to == MT_BOOL) { term[n++] = mt_truth(0); term[n++] = mt_truth(1); return n; }
+    if (to == MT_INDEX) {
+        term[n++] = x;
+        term[n++] = mt_int(1, MT_INDEX);
+        term[n++] = mt_add(x, mt_int(1, MT_INDEX));
+        term[n++] = mt_add(x, x);
+        term[n++] = mt_add(x, mt_int(-1, MT_INDEX));
+        return n;
+    }
+    int r = from == MT_INDEX ? a1_to_real(x) : x, inverse[2] = {mt_int(1, MT_REAL), r};
+    int over = mt_apply(mt_symn(a1_div), 2, inverse);
+    term[n++] = mt_int(0, MT_REAL);
+    term[n++] = mt_int(1, MT_REAL);
+    term[n++] = mt_int(-1, MT_REAL);
+    term[n++] = r;
+    term[n++] = over;
+    term[n++] = mt_scale(frac_int(-1), r);
+    if (from == MT_INDEX) term[n++] = mt_scale(frac_int(-1), over);
+    else { term[n++] = mt_mul(r, r); term[n++] = mt_one(MT_ABS, MT_REAL, r); }
+    return n;
+}
+
+static void a1_menu_add(int sort, int classes, int breaks, int letter, const int *body, long long at) {
+    if (a1_menus == (int)(sizeof a1_menu / sizeof *a1_menu)) return;
+    A1Map *m = &a1_menu[a1_menus++];
+    memset(m, 0, sizeof *m);
+    m->sort = sort; m->classes = classes; m->breaks = breaks; m->letter = letter;
+    m->at[0] = frac_int(at);
+    m->at[1] = frac_int(at + 1);
+    for (int i = 0; i < (classes ? classes : 2 * breaks + 1); i++) m->body[i] = body[i];
+}
+
+/* Mette nel catalogo le mappe del genere sort, dalle più semplici; ritorna
+ * la prima, *count quante. */
+static int a1_menu_of(int sort, int *count) {
+    const MtSort s = mt_sort[sort];
+    int first = a1_menus, term[12], body[A1_PIECES];
+    *count = 0;
+    if (s.kind != MT_S_MAP || s.arity != 1 || !mt_numeric(s.arg[0]) || s.result > MT_BOOL) return first;
+    int from = s.arg[0], var = mt_new_var(from, "x"), n = a1_base_terms(from, s.result, var, term);
+    if (var < 0) return first;
+    for (int i = 0; i < n; i++) a1_menu_add(sort, from == MT_INDEX, 0, var, &term[i], 0);
+    /* Due classi, o un punto di divisione: la somma dei posti cresce. */
+    for (int total = 1; total < 3 * n; total++)
+        for (int i = 0; i < n; i++)
+            for (int j = 0; j < n; j++) {
+                body[0] = term[i];
+                body[1] = term[j];
+                if (from == MT_INDEX) { if (i != j && i + j == total) a1_menu_add(sort, 2, 0, var, body, 0); continue; }
+                int k = total - i - j;
+                if (k < 0 || k >= n || (i == j && j == k)) continue;
+                body[2] = term[k];
+                a1_menu_add(sort, 0, 1, var, body, 0);
+                if (total < 4) a1_menu_add(sort, 0, 1, var, body, 1);
+            }
+    /* Un insieme limitato: un intervallo tra 0 e 1, con o senza estremi. */
+    for (int ends = 0; s.result == MT_BOOL && from == MT_REAL && ends < 4; ends++) {
+        int f = mt_truth(0), t = mt_truth(1), pieces[5] = {f, ends & 1 ? t : f, t, ends & 2 ? t : f, f};
+        a1_menu_add(sort, 0, 2, var, pieces, 0);
+    }
+    *count = a1_menus - first;
+    return first;
+}
+
+/* --- Il setaccio (654b) ------------------------------------------------------- */
+
+static A1Value a1_sift_term(int t);
+
+static A1Value a1_exact(Frac v) { return (A1Value){v, -1, 1}; }
+static const A1Value a1_dark = {{0}, -1, 0};
+
+/* Il valore della mappa del catalogo m nel punto x. */
+static A1Value a1_menu_at(const A1Map *m, Frac x) {
+    int k = 0;
+    if (m->classes) {
+        if (!frac_is_int(x)) return a1_dark;
+        long long r = frac_num(x) % m->classes;
+        k = (int)(r < 0 ? r + m->classes : r);
+    } else for (int i = 0; i < m->breaks; i++) { int c = frac_cmp(x, m->at[i]); if (c >= 0) k = 2 * i + 1 + (c > 0); }
+    if (mt_node[m->body[k]].kind == MT_TRUE || mt_node[m->body[k]].kind == MT_FALSE) return a1_exact(frac_int(mt_node[m->body[k]].kind == MT_TRUE));
+    if (a1_bounds_count == 64) return a1_dark;
+    a1_bound[a1_bounds_count++] = (A1Bound){m->letter, a1_exact(x)};
+    A1Value v = a1_sift_term(m->body[k]);
+    a1_bounds_count--;
+    return v;
+}
+
+static A1Value a1_sift_term(int t) {
+    const MtNode n = mt_node[t];
+    a1_sift_work++;
+    if (failure) return a1_dark;
+    switch (n.kind) {
+    case MT_NUM: return a1_exact(n.num);
+    case MT_VAR: for (int i = a1_bounds_count; i-- > 0;) if (a1_bound[i].var == n.a) return a1_bound[i].value; return a1_dark;
+    case MT_ADD: case MT_MUL: {
+        Frac r = frac_int(n.kind == MT_MUL);
+        for (int i = 0; i < n.count; i++) {
+            A1Value v = a1_sift_term(mt_k(t, i));
+            if (!v.known || v.map != -1) return a1_dark;
+            r = n.kind == MT_MUL ? frac_mul(r, v.v) : frac_add(r, v.v);
+        }
+        return a1_exact(r);
+    }
+    case MT_ABS: { A1Value v = a1_sift_term(mt_k(t, 0)); if (v.known && frac_sign(v.v) < 0) v.v = frac_neg(v.v); return v; }
+    case MT_MIN: case MT_MAX: {
+        A1Value x = a1_sift_term(mt_k(t, 0)), y = a1_sift_term(mt_k(t, 1));
+        if (!x.known || !y.known) return a1_dark;
+        return (frac_cmp(x.v, y.v) <= 0) == (n.kind == MT_MIN) ? x : y;
+    }
+    case MT_APP: {
+        int head = mt_k(t, 0);
+        const int known = mt_node[head].kind == MT_SYM ? mt_node[head].a : -1;
+        if (known == a1_div) {
+            A1Value e = a1_sift_term(mt_k(t, 1)), d = a1_sift_term(mt_k(t, 2));
+            return e.known && d.known ? a1_exact(frac_is_zero(d.v) ? frac_int(0) : frac_div(e.v, d.v)) : a1_dark;
+        }
+        if (known == a1_real) return a1_sift_term(mt_k(t, 1));
+        if (known == a1_rational) return a1_exact(frac_int(1));
+        if (known == a1_sum) {
+            A1Value low = a1_sift_term(mt_k(t, 2)), high = a1_sift_term(mt_k(t, 3));
+            int f = mt_k(t, 1);
+            if (!low.known || !high.known || mt_node[f].kind != MT_LAM || a1_bounds_count == 64 || frac_cmp(high.v, frac_add(low.v, frac_int(60))) > 0) return a1_dark;
+            Frac sum = frac_int(0);
+            for (Frac k = low.v; frac_cmp(k, high.v) <= 0; k = frac_add(k, frac_int(1))) {
+                a1_bound[a1_bounds_count++] = (A1Bound){mt_node[mt_k(f, 0)].a, a1_exact(k)};
+                A1Value v = a1_sift_term(mt_k(f, 1));
+                a1_bounds_count--;
+                if (!v.known) return a1_dark;
+                sum = frac_add(sum, v.v);
+            }
+            return a1_exact(sum);
+        }
+        if (mt_node[t].count != 2) return a1_dark;
+        A1Value f = a1_sift_term(head), x = a1_sift_term(mt_k(t, 1));
+        return f.known && f.map >= 0 && x.known ? a1_menu_at(&a1_menu[f.map], x.v) : a1_dark;
+    }
+    default: return a1_dark;
+    }
+}
+
+/* Il ruolo della lettera var, legata da un quantificatore di verso all col
+ * corpo body, per la scelta dei valori di prova. Di \exists x A conta \lnot
+ * A: il valore migliore per l'uno è il più scomodo per l'altro. */
+static A1Part a1_sift_role(int var, int all, int body) {
+    while (a1_sift_roles_known <= var) {
+        if (!mt_grow((void **)&a1_sift_roles, &a1_sift_roles_cap, (size_t)a1_sift_roles_known + 1, sizeof *a1_sift_roles)) return A1_AS_FREE;
+        a1_sift_roles[a1_sift_roles_known++] = -1;
+    }
+    if (a1_sift_roles[var] < 0) a1_sift_roles[var] = a1_role_of(var, all ? body : mt_nnf(body, 1));
+    return (A1Part)a1_sift_roles[var];
+}
+
+/* I valori di prova di un quantificatore interno su un genere, a
+ * profondità depth. Dove la formula è monotona nella lettera ne basta uno: il
+ * più piccolo o il più grande della scala. Altrimenti, per un reale, numeri
+ * semplici, i numeri già scelti e i loro vicini; per un indice i primi e
+ * quelli dopo gli indici già scelti. */
+static int a1_samples(int sort, int depth, A1Part role, A1Value *out, int cap) {
+    int n = 0;
+    Frac small = frac_make(1, 2);
+    for (int i = 0; i < depth && i < 8; i++) small = frac_div(small, frac_int(5));
+    if (mt_numeric(sort) && (role == A1_AS_SMALL || role == A1_AS_LARGE)) {
+        if (role == A1_AS_SMALL && sort == MT_REAL) { out[0] = a1_exact(small); return 1; }
+        Frac top = frac_div(frac_int(1), small);
+        for (int i = 0; i < a1_bounds_count; i++) {
+            const A1Value v = a1_bound[i].value;
+            if (v.known && v.map == -1 && frac_is_int(v.v) && frac_cmp(v.v, top) > 0) top = v.v;
+        }
+        out[0] = a1_exact(role == A1_AS_LARGE ? frac_mul(top, frac_int(2)) : frac_int(1));
+        return 1;
+    }
+    if (sort == MT_REAL) {
+        static const int plain[] = {0, 1, -1, 2, -2, 7};
+        out[n++] = a1_exact(small);
+        for (int i = 0; i < 6; i++) out[n++] = a1_exact(frac_int(plain[i]));
+        for (int i = 0; i < a1_bounds_count && n + 3 < cap; i++) {
+            const A1Value v = a1_bound[i].value;
+            if (!v.known || v.map != -1) continue;
+            out[n++] = v;
+            out[n++] = a1_exact(frac_add(v.v, small));
+            out[n++] = a1_exact(frac_add(v.v, frac_neg(small)));
+        }
+    } else if (sort == MT_INDEX) {
+        static const int plain[] = {1, 2, 3, 40, 41};
+        for (int i = 0; i < 5; i++) out[n++] = a1_exact(frac_int(plain[i]));
+        for (int i = 0; i < a1_bounds_count && n + 4 < cap; i++) {
+            const A1Value v = a1_bound[i].value;
+            if (!v.known || v.map != -1 || !frac_is_int(v.v)) continue;
+            out[n++] = v;
+            out[n++] = a1_exact(frac_add(v.v, frac_int(1)));
+            out[n++] = a1_exact(frac_add(v.v, frac_int(2)));
+            out[n++] = a1_exact(frac_add(frac_add(v.v, v.v), frac_int(1)));
+        }
+    } else {
+        int count, first = a1_menus;
+        for (int i = 0; i < a1_menus; i++) if (a1_menu[i].sort == sort) { first = i; break; }
+        if (first == a1_menus) first = a1_menu_of(sort, &count);
+        for (int i = first; i < a1_menus && a1_menu[i].sort == sort && n < 9 && n < cap; i++) out[n++] = (A1Value){frac_int(0), i, 1};
+    }
+    return n;
+}
+
+/* La formula f vale, nei valori di prova? 1 sì, 0 no, -1 non si sa. */
+static int a1_sift(int f, int depth) {
+    const MtNode n = mt_node[f];
+    if (a1_sift_work++ > 60000 || failure) return -1;
+    switch (n.kind) {
+    case MT_TRUE: return 1;
+    case MT_FALSE: return 0;
+    case MT_NOT: { int v = a1_sift(mt_k(f, 0), depth); return v < 0 ? v : !v; }
+    case MT_AND: { int x = a1_sift(mt_k(f, 0), depth); if (!x) return 0; int y = a1_sift(mt_k(f, 1), depth); return !y ? 0 : x < 0 ? x : y; }
+    case MT_OR: { int x = a1_sift(mt_k(f, 0), depth); if (x == 1) return 1; int y = a1_sift(mt_k(f, 1), depth); return y == 1 ? 1 : x < 0 ? x : y; }
+    case MT_LT: case MT_LE: case MT_EQ: {
+        A1Value x = a1_sift_term(mt_k(f, 0)), y = a1_sift_term(mt_k(f, 1));
+        if (!x.known || !y.known || x.map != -1 || y.map != -1) return -1;
+        int c = frac_cmp(x.v, y.v);
+        return n.kind == MT_LT ? c < 0 : n.kind == MT_LE ? c <= 0 : c == 0;
+    }
+    case MT_APP: { A1Value v = a1_sift_term(f); return v.known ? !frac_is_zero(v.v) : -1; }
+    case MT_ALL: case MT_EX: {
+        A1Value list[64];
+        const int all = n.kind == MT_ALL;
+        int count = a1_samples(mt_var[n.a].sort, depth, a1_sift_role(n.a, all, mt_k(f, 0)), list, 64), unknown = !count;
+        if (a1_bounds_count == 64) return -1;
+        for (int i = 0; i < count; i++) {
+            a1_bound[a1_bounds_count++] = (A1Bound){n.a, list[i]};
+            int v = a1_sift(mt_k(f, 0), depth + 1);
+            a1_bounds_count--;
+            if (v == !all) return !all;
+            unknown |= v < 0;
+        }
+        return unknown ? -1 : all;
+    }
+    default: return -1;
+    }
+}
+
+/* --- La scelta ------------------------------------------------------------------ */
+
+/* Una lettera in testa, coi candidati: first e count nel catalogo per una
+ * mappa, count numeri altrimenti. */
+typedef struct { int var, sort, first, count; } A1Leader;
+
+/* Le lettere in testa alla formula f: i \forall fino alla prima cosa che
+ * non è una guardia (654). Un \varepsilon, che la ricerca sceglie da sé,
+ * ferma la raccolta. */
+static int a1_leaders(int f, A1Leader *head, int cap) {
+    int n = 0;
+    while (n < cap) {
+        if (mt_node[f].kind == MT_OR) { f = mt_k(f, 1); continue; }
+        if (mt_node[f].kind != MT_ALL) break;
+        int v = mt_node[f].a, sort = mt_var[v].sort;
+        A1Part role = a1_role_of(v, mt_k(f, 0));
+        if (mt_numeric(sort) && (role == A1_AS_SMALL || role == A1_AS_LARGE || (sort == MT_INDEX && !n))) break;
+        head[n].var = v;
+        head[n].sort = sort;
+        if (mt_numeric(sort)) { head[n].first = -1; head[n].count = sort == MT_REAL ? 6 : 4; }
+        else {
+            head[n].first = -1;
+            for (int i = 0; i < n; i++) if (head[i].sort == sort) { head[n].first = head[i].first; head[n].count = head[i].count; }
+            if (head[n].first < 0) head[n].first = a1_menu_of(sort, &head[n].count);
+            if (!head[n].count) return 0;
+        }
+        n++;
+        f = mt_k(f, 0);
+    }
+    return n;
+}
+
+static Frac a1_number_of(int sort, int k) {
+    static const int whole[] = {1, 2, 3, 4};
+    return sort == MT_INDEX ? frac_int(whole[k]) : k == 4 ? frac_make(1, 2) : frac_int((int[]){0, 1, -1, 2, 0, -2}[k]);
+}
+
+/* Le scelte che il setaccio propone per una formula: le lettere in testa e,
+ * per ogni scelta, il posto di ognuna tra i suoi candidati. */
+#define A1_TRIALS 12
+typedef struct { int leaders, count; A1Leader head[MT_MAX_BLOCK]; int pick[A1_TRIALS][MT_MAX_BLOCK]; } A1Models;
+
+/* La scelta pick smentisce f nei valori di prova? */
+static int a1_sift_choice(const A1Models *m, const int *pick, int f) {
+    size_t mark = arena_used;
+    a1_bounds_count = 0;
+    for (int i = 0; i < m->leaders; i++)
+        a1_bound[a1_bounds_count++] = (A1Bound){m->head[i].var, m->head[i].first < 0 ? a1_exact(a1_number_of(m->head[i].sort, pick[i])) : (A1Value){frac_int(0), m->head[i].first + pick[i], 1}};
+    /* I \forall delle lettere scelte e le loro guardie vere si saltano. */
+    for (int i = 0; i < m->leaders;) {
+        if (mt_node[f].kind != MT_OR) { f = mt_k(f, 0); i++; continue; }
+        if (a1_sift(mt_k(f, 0), 0) == 1) break;
+        f = mt_k(f, 1);
+    }
+    int value = a1_sift(f, 0);
+    arena_used = mark;
+    a1_bounds_count = 0;
+    if (failure && strcmp(failure, OUT_OF_MEMORY)) { failure = NULL; return 0; }
+    return value == 0;
+}
+
+/* Il setaccio (654b): le prime scelte che smentiscono f, in ordine di
+ * semplicità, cioè della somma dei posti. */
+static void a1_sieve(int f, A1Models *m) {
+    int pick[MT_MAX_BLOCK];
+    long total_work = 0;
+    m->count = a1_sift_roles_known = 0;
+    m->leaders = a1_leaders(f, m->head, MT_MAX_BLOCK);
+    const int n = m->leaders;
+    for (int total = 0; n && total < 400 && !failure; total++) {
+        int at = 0, left = total;
+        pick[0] = -1;
+        while (at >= 0 && !failure) {
+            if (at == n - 1) {
+                /* L'ultima lettera prende il posto che resta. */
+                pick[at] = left;
+                if (left < m->head[at].count) {
+                    a1_sift_work = 0;
+                    if (a1_sift_choice(m, pick, f)) { memcpy(m->pick[m->count++], pick, sizeof pick); if (m->count == A1_TRIALS) return; }
+                    total_work += a1_sift_work + 1;
+                    if (total_work > A1_SIEVE_WORK) return;
+                }
+                if (--at >= 0) left += pick[at];
+                continue;
+            }
+            /* La lettera at passa al posto seguente. */
+            pick[at]++;
+            if (pick[at] > left || pick[at] >= m->head[at].count) { if (--at >= 0) left += pick[at]; continue; }
+            left -= pick[at++];
+            if (at < n - 1) pick[at] = -1;
+        }
+        if (n == 1 && total >= m->head[0].count) return;
+    }
+}
+
+/* Cerca una contraddizione da f, in forma normale, con le scelte del
+ * setaccio, ciascuna col lavoro budget. Ritorna la radice della
+ * dimostrazione, con le scelte in a1_choice, o -1. */
+static int a1_model_search(int f, const A1Models *m, long long budget) {
+    for (int k = 0; k < m->count && !failure; k++) {
+        a1_maps = a1_choices = 0;
+        for (int i = 0; i < m->leaders; i++) {
+            /* Una mappa senza casi è il suo termine, x \mapsto t; una per casi si
+             * definisce sul ramo (652f). */
+            const A1Leader *h = &m->head[i];
+            int value = -1 - a1_maps;
+            if (h->first < 0) value = mt_num(a1_number_of(h->sort, m->pick[k][i]), h->sort);
+            else {
+                const A1Map *map = &a1_menu[h->first + m->pick[k][i]];
+                if (map->classes == 1 || (!map->classes && !map->breaks)) value = mt_make(MT_LAM, map->sort, 1, frac_int(0), 2, (int[]){mt_varn(map->letter), map->body[0]});
+                else a1_map[a1_maps++] = *map;
+            }
+            a1_choice[a1_choices++] = (A1Choice){h->var, value};
+        }
+        int root = a1_refutation(f, budget);
+        if (root >= 0) return root;
+        /* Un calcolo troppo grande ferma questa scelta, non le altre. */
+        if (failure && strcmp(failure, OUT_OF_MEMORY)) failure = NULL;
+    }
+    a1_maps = a1_choices = 0;
+    return -1;
+}
+
+/* =============================================================================
+ * 655. ANALISI REALE DALLE DEFINIZIONI: IL VERDETTO
+ * ============================================================================
+ *
+ * Le due ricerche si alternano a fette di lavoro in un ordine fisso: quella
+ * di una dimostrazione dell'enunciato (dalla sua negazione) e quella di una
+ * smentita (dall'enunciato stesso). In entrambe la formula di partenza può
+ * cominciare con lettere universali, che sono "ogni successione", o con
+ * lettere esistenziali, che danno subito un simbolo nuovo: nel primo caso si
+ * provano i valori del catalogo (654), nel secondo si cerca subito la
+ * contraddizione (652). Perciò lo stesso codice dimostra "per ogni
+ * successione", smentisce "per ogni successione" con un controesempio,
+ * dimostra "esiste una successione" con un esempio, smentisce "esiste".
+ *
+ * Vince la prima contraddizione il cui certificato checker.c accetta,
+ * legandolo all'enunciato com'è scritto.
+ */
+
+static const long long A1_SLICES[] = {30000, 200000};
+
+static const char *const A1_METHOD = "from the definitions of limit, continuity and the other notions of real analysis, with thresholds and "
+                                     "tolerances chosen so that the inequalities add up to a contradiction";
+static const char *const A1_WITNESS = "by a sequence, function or set defined by cases, on which the definitions decide the statement";
+
+/* 1 se nell'enunciato letto un quantificatore è su un genere in sorts (bit 1
+ * << genere; 8 le mappe e gli insiemi). */
+static int a1_quantifies(int f, int sorts) {
+    const MtNode n = mt_node[f];
+    if ((n.kind == MT_ALL || n.kind == MT_EX) && (sorts & (mt_numeric(mt_var[n.a].sort) ? 1 << mt_var[n.a].sort : 8))) return 1;
+    if (n.kind < MT_NOT) return 0;
+    for (int i = 0; i < n.count; i++) if (a1_quantifies(mt_k(f, i), sorts)) return 1;
+    return 0;
+}
+
+/* Le lettere in testa scelte dalla ricerca dei controesempi, coi loro
+ * valori, in out. */
+static void a1_choices_latex(char *out, size_t size) {
+    proof_reset();
+    proof_growable = 1;
+    for (int k = 0; k < a1_choices; k++) {
+        const A1Choice *c = &a1_choice[k];
+        proof_add("%s", k ? "; " : "");
+        if (c->value >= 0 && mt_node[c->value].kind == MT_LAM) {
+            proof_add("$%s = ", mt_var[c->var].name); a1_latex(c->value); proof_add("$");
+        } else if (c->value >= 0) { proof_add("$%s = ", mt_var[c->var].name); a1_latex(c->value); proof_add("$"); }
+        else { proof_add("$%s$ with values ", mt_var[c->var].name); a1_say_map(&a1_map[-1 - c->value]); }
+    }
+    snprintf(out, size, "%s", proof_text);
+}
+
+/* Cerca una contraddizione da f col lavoro budget: con una scelta del
+ * setaccio, poi con le costanti nuove che la ricerca introduce da sé. */
+static int a1_contradiction(int f, const A1Models *models, long long budget) {
+    int root = a1_model_search(f, models, budget / 4);
+    return root >= 0 || failure ? root : a1_refutation(f, budget);
+}
+
+/* Decide un enunciato su successioni, funzioni e insiemi di numeri reali
+ * qualsiasi (650). Ritorna 1 se lo ha deciso, col verdetto in *verdict; 0
+ * se l'enunciato non è di questi capitoli o resta aperto, e allora *verdict
+ * non cambia. */
+static int prove_from_definitions(const char *formula, Verdict *verdict) {
+    static char detail[2048];
+    if (!strstr(formula, "\\mathbb{R}") && !strstr(formula, "\\lim")) return 0;
+    if (!qa_work(0)) return 0;
+    const char *const kept = failure;
+    failure = NULL;
+    arena_used = arena_keep;
+    big_restart();
+    mt_clear_memos();
+    int read = a1_read(formula), decided = 0;
+    /* Il dominio di questi capitoli: mappe e insiemi qualsiasi, o reali e
+     * interi insieme (la proprietà di Archimede). Solo reali, o solo interi,
+     * hanno i loro metodi. */
+    if (read < 0 || !(a1_quantifies(read, 8) || (a1_quantifies(read, 1 << MT_REAL) && a1_quantifies(read, 1 << MT_INDEX)))) { failure = kept; return 0; }
+    static A1Models models[2];
+    a1_menus = a1_level_filled = 0;
+    for (int holds = 0; holds < 2; holds++) a1_sieve(mt_nnf(read, !holds), &models[holds]);
+    /* Ogni giro si paga prima, dalla quota comune se c'è (qa_work()). */
+    for (size_t slice = 0; slice < sizeof A1_SLICES / sizeof *A1_SLICES && !decided && qa_work((unsigned long long)A1_SLICES[slice]); slice++)
+        for (int holds = 1; holds >= 0 && !decided; holds--) {
+            int f = mt_nnf(read, !holds), root = a1_contradiction(f, &models[holds], A1_SLICES[slice]);
+            failure = NULL;
+            if (root < 0) continue;
+            certificate_length = 0;
+            certificate_broken = 0;
+            certificate_text[0] = 0;
+            a1_write_certificate(formula, holds, f, root, cert_add);
+            if (failure || certificate_broken) { failure = NULL; continue; }
+            const char *text = certificate_text, *why = NULL;
+            const CkExpected expected = {formula, holds ? "true" : "false"};
+            CkAnswer answer = ck_check_request(&text, &why, checker_steps(), &expected);
+            if (answer == CK_REJECTED) unjustified_steps++;
+            if (answer != CK_ACCEPTED) continue;
+            detail[0] = 0;
+            if (a1_choices) a1_choices_latex(detail, sizeof detail);
+            a1_write_proof(holds, f, root);
+            if (failure || proof_broken) { failure = NULL; continue; }
+            *verdict = (Verdict){.outcome = holds ? PROVED : REFUTED, .method = a1_choices ? A1_WITNESS : A1_METHOD,
+                                 .detail = !holds && a1_choices ? detail : NULL, .proof = proof_text, .certificate = certificate_text};
+            decided = 1;
+        }
+    if (!decided) failure = kept;
+    return decided;
 }
 
 /* =============================================================================
@@ -327409,6 +331477,12 @@ static Verdict prove_core(const Item *item) {
         if(prove_parameter_cases(item->formula,&v)&&v.outcome==NOT_PROVED)
             v=nfd_route("cases on the letters (chapter 294)",
                 "determinants, ranks, inverses and linear systems whose coefficients are polynomials in quantified letters",v);
+    /* 650-655. Un enunciato su successioni, funzioni o insiemi di reali
+     * qualsiasi che nessun metodo ha deciso: si ragiona sulle definizioni. */
+    if(nfd_core_depth==1&&(v.outcome==UNSUPPORTED||v.outcome==NOT_PROVED)&&!work_allocation_failed&&!stack_exhausted)
+        if(prove_from_definitions(item->formula,&v))
+            v=nfd_route("real analysis from the definitions (chapters 650-655)",
+                "a statement about arbitrary sequences, functions or sets of real numbers",v);
     statement_read=here.outer;
 
     /* 31. Una lettera dell'enunciato al posto della trasposta o dell'identità:

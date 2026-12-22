@@ -1357,6 +1357,11 @@
  *     ricalcola l'enunciato su ogni permutazione coinvolta, e le lettere
  *     intere solo modulo un multiplo di ogni periodo (22a). Il teorema
  *     esatto è in testa al capitolo 22.
+ *   - "certificate epsilon" (capitoli 650-651): un enunciato su ogni
+ *     successione, funzione o insieme di numeri reali è vero, o falso, dove
+ *     limiti, serie e condizioni di esistenza sono scritti per esteso: il
+ *     certificato porta i termini, i casi, le tolleranze e i pesi di una
+ *     riduzione all'assurdo. Il teorema esatto è in testa al capitolo 650.
  *   - "certificate metric" (capitoli 120-122): un enunciato su ogni spazio
  *     metrico, normato o vettoriale (le lettere degli insiemi in testa, le
  *     distanze, le norme e le mappe quantificate, i loro assiomi come
@@ -2052,6 +2057,8 @@
  *  120. Spazi metrici: l'enunciato, i termini, le forme canoniche (120a-120d)
  *  121. Spazi metrici: i polinomi, le forme risolte, i pesi di Farkas
  *  122. Spazi metrici: il tableau, le code, i modelli finiti e ck_metric()
+ *  650. Analisi reale dalle definizioni: la lettura dell'enunciato
+ *  651. Analisi reale dalle definizioni: i passi, le chiusure e ck_epsilon()
  *  163. Certificati composti: la colla tra i certificati dei lemmi (164 gli
  *       alberi, 165 il legame di un lemma al suo figlio, con 165g i
  *       transcendental, 165h gli exp-bound e 165i i derivative, 166 la
@@ -98921,6 +98928,1421 @@ static CkAnswer ck_metric(const char **text, const char **why, long long steps) 
 }
 
 /* =============================================================================
+ * 650. ANALISI REALE DALLE DEFINIZIONI: LA LETTURA DELL'ENUNCIATO
+ * ============================================================================
+ *
+ *     certificate epsilon
+ *     version 1
+ *     source-bytes 57
+ *     \forall a \in \mathbb{R}^{\mathbb{N}}\ (...)
+ *     claim true
+ *     proof
+ *     ...                               i passi (capitolo 651)
+ *     end
+ *
+ * TEOREMA. Un certificato accettato dimostra l'enunciato LaTeX scritto dopo
+ * source-bytes, dove successioni, funzioni e insiemi di numeri reali sono
+ * qualsiasi e
+ *
+ *   - una formula elementare è vera solo se i suoi termini esistono (650b);
+ *   - \lim e \sum^{\infty} sono le definizioni con \varepsilon, N e \delta
+ *     (650c), \mathbb{N} comincia da 1 e \mathbb{N}_0 da 0;
+ *   - \forall x \in D\ A è \forall x (x \in D \implies A), \exists x \in D\ A
+ *     è \exists x (x \in D \land A).
+ *
+ * L'enunciato diventa una formula del primo ordine a più generi sui nodi del
+ * capitolo 120: R i reali, N gli interi (tutti: i naturali sono una
+ * condizione), B i valori di verità, le mappe tra questi. Se il capitolo
+ * 651 porta a una contraddizione la sua negazione, l'enunciato è vero: ogni
+ * modello di quella negazione, coi significati fissi di 650d, è escluso.
+ *
+ * 650a. LA GRAMMATICA. Il testo si spezza in parole: un comando \nome, una
+ * lettera, una cifra, un segno. Poi, per ordine di forza: \iff, \implies (a
+ * destra), \lor, \land, \lnot e i quantificatori (che prendono solo la
+ * formula che segue), le formule elementari. Una parentesi contiene una
+ * formula se tra essa e la sua chiusa c'è, fuori dalle graffe, un segno di
+ * relazione o un quantificatore, altrimenti un termine: un termine non ne
+ * ha mai fuori dai pedici.
+ *
+ * 650b. LE CONDIZIONI DI ESISTENZA. \frac{e}{t} con t non numerico chiede t
+ * \ne 0. Una f \colon D \to \mathbb{R} con D diverso da \mathbb{R} non si
+ * legge: dove f non esiste la formula sarebbe falsa, mentre un limite si
+ * prende dentro il dominio. Le condizioni della formula elementare le stanno davanti con
+ * \land, nell'ordine in cui si leggono e ciascuna una volta. Quelle del
+ * termine dentro un limite stanno dopo il quantificatore della variabile.
+ *
+ * 650c. I LIMITI. Con C(\varepsilon) la vicinanza al valore (|e - L| <
+ * \varepsilon, o M < e, e < -M per \pm\infty) e K le condizioni di e:
+ *
+ *   n \to \infty    \forall \varepsilon (0 < \varepsilon \implies \exists N (1
+ *                   \le N \land \forall n (N \le n \implies K \land C)))
+ *   x \to c         \exists \delta (0 < \delta \land \forall x (0 < |x - c|
+ *                   \land |x - c| < \delta \implies K \land C)); per c^+ c < x
+ *                   \land x < c + \delta, per c^- c - \delta < x \land x < c,
+ *                   per +\infty \delta < x, per -\infty x < -\delta
+ *
+ * La guardia 0 < \varepsilon manca quando il valore è \pm\infty. "\in
+ * \mathbb{R}" mette davanti \exists L. La variabile è un indice se si
+ * chiama con una delle lettere da i a n, p, q e tende a \infty. Una serie
+ * è il limite delle somme parziali sum(k \mapsto t, b, n).
+ *
+ * 650d. I SIMBOLI FISSI: div(e, t) è un numero reale con div(e, t) t = e se
+ * t \ne 0; real(n) è l'intero n come reale; sum(g, b, n) è la somma dei g(k)
+ * con b \le k \le n; pow(x, n) è la potenza; rational(x) dice x \in
+ * \mathbb{Q}.
+ */
+
+/* Una parola del testo: dove comincia, quanto è lunga, e se tocca quella
+ * prima (le cifre di un numero si toccano). */
+typedef struct { const char *at; int length, glued; } CkA1Token;
+
+/* Un nome legato e il nodo della sua lettera. */
+typedef struct { char name[CK_MT_NAME]; int node; } CkA1Name;
+
+#define CK_A1_TOKENS 16384
+static _Thread_local CkA1Token *ck_a1_token;
+static _Thread_local int ck_a1_tokens, ck_a1_pos;
+static _Thread_local CkA1Name ck_a1_name[256];
+static _Thread_local int ck_a1_names;
+static _Thread_local int ck_a1_need[64], ck_a1_needs;   /* le condizioni (650b) in attesa */
+static _Thread_local int ck_a1_bars;                    /* i | aperti fuori da parentesi */
+static _Thread_local int ck_a1_fixed[5];                /* i simboli 650d: i nodi */
+enum { CK_A1_DIV, CK_A1_REAL, CK_A1_SUM, CK_A1_RATIONAL, CK_A1_POW };
+
+static int ck_a1_formula(void);
+static int ck_a1_term(void);
+
+static int ck_a1_bad(const char *what) { ck_reject(what); return -1; }
+
+/* Spezza source in parole; salta spazi e comandi di sola spaziatura. */
+static int ck_a1_split(const char *source) {
+    static const char *const drop[] = {"\\left", "\\right", "\\quad", "\\qquad", "\\displaystyle", "\\bigl", "\\bigr", "\\big", "\\Big"};
+    ck_a1_token = ck_alloc(CK_A1_TOKENS * sizeof *ck_a1_token);
+    ck_a1_tokens = ck_a1_pos = 0;
+    if (ck_status != CK_ACCEPTED) return 0;
+    const char *p = source, *end = NULL;
+    while (*p) {
+        if (isspace((unsigned char)*p) || *p == '~') { p++; continue; }
+        int n = 1;
+        if (*p == '\\') {
+            while (isalpha((unsigned char)p[n])) n++;
+            if (n == 1) {
+                if (!p[1]) return ck_a1_bad("a backslash at the end of the statement"), 0;
+                n = 2;
+                if (strchr(" ,;:!", p[1])) { p += 2; continue; }
+            }
+            int skip = 0;
+            for (size_t i = 0; i < sizeof drop / sizeof *drop; i++) skip |= (int)strlen(drop[i]) == n && !strncmp(p, drop[i], (size_t)n);
+            if (skip) { p += n; continue; }
+        }
+        if (ck_a1_tokens == CK_A1_TOKENS - 1) { ck_unsupported("a statement of too many words"); return 0; }
+        ck_a1_token[ck_a1_tokens++] = (CkA1Token){p, n, p == end};
+        p += n;
+        end = p;
+    }
+    ck_a1_token[ck_a1_tokens] = (CkA1Token){p, 0, 0};
+    return 1;
+}
+
+/* La parola a distanza k dal cursore è word? */
+static int ck_a1_peek(int k, const char *word) {
+    int i = ck_a1_pos + k;
+    return i < ck_a1_tokens && (int)strlen(word) == ck_a1_token[i].length && !strncmp(ck_a1_token[i].at, word, strlen(word));
+}
+static int ck_a1_eat(const char *word) { if (!ck_a1_peek(0, word)) return 0; ck_a1_pos++; return 1; }
+static int ck_a1_want(const char *word) { if (ck_a1_eat(word)) return 1; ck_a1_bad("the statement does not follow the grammar of this certificate"); return 0; }
+
+/* La parola al cursore è una lettera (latina o greca)? */
+static int ck_a1_is_letter(void) {
+    static const char greek[] = " \\alpha \\beta \\gamma \\delta \\varepsilon \\epsilon \\eta \\theta \\lambda \\mu \\nu \\xi \\rho \\sigma \\tau \\varphi \\phi \\psi \\omega \\ell ";
+    if (ck_a1_pos >= ck_a1_tokens) return 0;
+    const CkA1Token *t = &ck_a1_token[ck_a1_pos];
+    if (t->length == 1) return isalpha((unsigned char)*t->at) != 0;
+    char word[24];
+    if (t->length > 20) return 0;
+    snprintf(word, sizeof word, " %.*s ", t->length, t->at);
+    return strstr(greek, word) != NULL;
+}
+
+/* Aggiunge a out il testo della parola al cursore e la supera. */
+static int ck_a1_copy(char *out) {
+    const CkA1Token *t = &ck_a1_token[ck_a1_pos];
+    size_t n = strlen(out);
+    if (ck_a1_pos >= ck_a1_tokens || n + (size_t)t->length + 1 >= CK_MT_NAME) return 0;
+    memcpy(out + n, t->at, (size_t)t->length);
+    out[n + (size_t)t->length] = 0;
+    ck_a1_pos++;
+    return 1;
+}
+
+/* Il pedice dopo _, aggiunto a out: una parola, o quelle tra graffe. */
+static int ck_a1_sub(char *out) {
+    if (!ck_a1_eat("{")) return ck_a1_copy(out);
+    for (int depth = 1; ck_a1_pos < ck_a1_tokens;) {
+        if (ck_a1_peek(0, "{")) { depth++; ck_a1_pos++; continue; }
+        if (ck_a1_peek(0, "}")) { ck_a1_pos++; if (!--depth) return 1; continue; }
+        if (!ck_a1_copy(out)) return 0;
+    }
+    return 0;
+}
+
+static const CkA1Name *ck_a1_find(const char *name) {
+    for (int i = ck_a1_names; i-- > 0;) if (!strcmp(ck_a1_name[i].name, name)) return &ck_a1_name[i];
+    return NULL;
+}
+
+/* Lega il nome name: ogni nome si lega una volta sola tra quelli visibili. */
+static int ck_a1_bind(const char *name, int node) {
+    if (ck_a1_names == 256) { ck_unsupported("a statement with too many letters"); return 0; }
+    if (ck_a1_find(name)) { ck_a1_bad("a letter bound twice"); return 0; }
+    CkA1Name *n = &ck_a1_name[ck_a1_names++];
+    snprintf(n->name, sizeof n->name, "%s", name);
+    n->node = node;
+    return 1;
+}
+
+/* Il nome da legare al cursore: lettera e pedice. */
+static int ck_a1_new_name(char *out) {
+    out[0] = 0;
+    if (!ck_a1_is_letter() || !ck_a1_copy(out)) { ck_a1_bad("a quantifier without its letter"); return 0; }
+    if (ck_a1_eat("_")) { strcat(out, "_"); if (!ck_a1_sub(out)) { ck_a1_bad("a malformed subscript"); return 0; } }
+    return 1;
+}
+
+static int ck_a1_letter_node(int var) { return ck_mt_make(CK_MT_VAR, ck_mt_var_sort[var], var, ck_num_int(0), 0, NULL); }
+static int ck_a1_int(long long v, int sort) { return ck_mt_num(ck_num_int(v), sort); }
+static int ck_a1_quant(CkMtKind kind, int var, int body) { return body < 0 ? -1 : ck_mt_make(kind, 2, var, ck_num_int(0), 1, &body); }
+static int ck_a1_pair(CkMtKind kind, int a, int b) { return a < 0 || b < 0 ? -1 : ck_mt_two(kind, 2, a, b); }
+static int ck_a1_times(CkNum c, int t) { return ck_mt_two(CK_MT_MUL, ck_mt_node[t].sort, ck_mt_num(c, ck_mt_node[t].sort), t); }
+static int ck_a1_minus(int x, int y) { return ck_mt_two(CK_MT_ADD, ck_mt_node[x].sort, x, ck_a1_times(ck_num_int(-1), y)); }
+
+/* Un intero come reale: real(n) sugli atomi, la somma e il prodotto termine
+ * per termine. */
+static int ck_a1_as_real(int t) {
+    if (t < 0) return -1;
+    const CkMtNode n = ck_mt_node[t];
+    if (n.sort == 0) return t;
+    if (n.sort != 1) return ck_a1_bad("a term that is not a number");
+    if (n.kind == CK_MT_NUM) return ck_mt_num(n.num, 0);
+    if (n.kind != CK_MT_ADD && n.kind != CK_MT_MUL) return ck_mt_apply(ck_a1_fixed[CK_A1_REAL], 1, &t);
+    int r = ck_a1_as_real(ck_mt_k(t, 0));
+    for (int i = 1; i < n.count && r >= 0; i++) {
+        int next = ck_a1_as_real(ck_mt_k(t, i));
+        if (next < 0) return -1;
+        r = ck_mt_two(n.kind, 0, r, next);
+    }
+    return r;
+}
+
+/* Un numero scritto diventa del genere sort (tra gli interi solo un intero). */
+static int ck_a1_to_sort(int t, int sort) {
+    if (t < 0) return -1;
+    if (ck_mt_node[t].kind == CK_MT_NUM && ck_mt_numeric(sort)) t = ck_mt_coerce(t, sort);
+    else if (sort == 0) t = ck_a1_as_real(t);
+    if (t >= 0 && ck_mt_node[t].sort != sort) return ck_a1_bad("a term of the wrong kind");
+    return t;
+}
+static int ck_a1_real_term(int t) { return ck_a1_to_sort(t, 0); }
+
+/* I due termini di un'operazione, portati allo stesso genere: interi se lo
+ * sono entrambi (i numeri scritti seguono l'altro), reali altrimenti. */
+static int ck_a1_align(int *x, int *y) {
+    if (*x < 0 || *y < 0) return 0;
+    int nx = ck_mt_node[*x].kind == CK_MT_NUM, ny = ck_mt_node[*y].kind == CK_MT_NUM;
+    int sx = ck_mt_node[*x].sort, sy = ck_mt_node[*y].sort, sort = nx && ny ? sx == sy ? sx : 0 : nx ? sy : ny ? sx : sx == sy ? sx : 0;
+    if (!ck_mt_numeric(sx) || !ck_mt_numeric(sy)) { ck_a1_bad("an operation between terms that are not numbers"); return 0; }
+    /* Un numero non intero accanto a un intero porta tutto tra i reali. */
+    if (sort == 1 && ((nx && !ck_num_is_int(ck_mt_node[*x].num)) || (ny && !ck_num_is_int(ck_mt_node[*y].num)))) sort = 0;
+    *x = ck_a1_to_sort(*x, sort);
+    *y = ck_a1_to_sort(*y, sort);
+    return *x >= 0 && *y >= 0;
+}
+
+static void ck_a1_condition(int f) {
+    if (f < 0) return;
+    for (int i = 0; i < ck_a1_needs; i++) if (ck_a1_need[i] == f) return;
+    if (ck_a1_needs == 64) { ck_unsupported("a formula with too many conditions"); return; }
+    ck_a1_need[ck_a1_needs++] = f;
+}
+
+/* f con davanti le condizioni da from in poi, che non sono più in attesa. */
+static int ck_a1_guarded(int from, int f) {
+    while (ck_a1_needs > from) f = ck_a1_pair(CK_MT_AND, ck_a1_need[--ck_a1_needs], f);
+    return f;
+}
+
+/* La copia di f con lettere legate nuove: una condizione di dominio si usa
+ * più volte, e la forma 120b vuole ogni lettera legata una volta. */
+static int ck_a1_copy_bound(int f) {
+    const CkMtNode n = ck_mt_node[f];
+    if (!n.count) return f;
+    if (n.kind == CK_MT_ALL || n.kind == CK_MT_EX) {
+        int var = ck_mt_new_var(ck_mt_var_sort[n.a]);
+        if (var < 0) return -1;
+        int node = ck_a1_letter_node(var), old = n.a;
+        return ck_a1_quant(n.kind, var, ck_a1_copy_bound(ck_mt_subst_many(ck_mt_k(f, 0), 1, &old, &node)));
+    }
+    int kid[8];
+    if (n.count > 8 || n.kind == CK_MT_LAM) return f;
+    for (int i = 0; i < n.count; i++) if ((kid[i] = ck_a1_copy_bound(ck_mt_k(f, i))) < 0) return -1;
+    return ck_mt_make(n.kind, n.sort, n.a, n.num, n.count, kid);
+}
+
+/* La condizione guard sul segnaposto place, detta del termine t. */
+static int ck_a1_said_of(int guard, int place, int t) { return ck_a1_copy_bound(ck_mt_subst_many(guard, 1, &place, &t)); }
+
+/* L'applicazione della mappa n. */
+static int ck_a1_call(const CkA1Name *n, int count, int *arg) {
+    const CkMtSort s = ck_mt_sort[ck_mt_node[n->node].sort];
+    if (s.kind != CK_MT_S_MAP || s.arity != count) return ck_a1_bad("a map with the wrong number of arguments");
+    for (int i = 0; i < count; i++) if ((arg[i] = ck_a1_to_sort(arg[i], s.arg[i])) < 0) return -1;
+    return ck_mt_apply(n->node, count, arg);
+}
+
+/* I termini separati da virgole fino a close, dopo i count già letti. */
+static int ck_a1_list(int *arg, int count, const char *close) {
+    int bars = ck_a1_bars;
+    ck_a1_bars = 0;
+    do {
+        if (count == CK_MT_ARITY) return ck_a1_bad("a map with too many arguments");
+        arg[count++] = ck_a1_term();
+    } while (ck_a1_eat(","));
+    ck_a1_bars = bars;
+    return ck_a1_want(close) ? count : -1;
+}
+
+/* Una lettera in un termine, coi suoi argomenti: x, x_1, a_n, f(t), f_n(t). */
+static int ck_a1_mention(void) {
+    char name[CK_MT_NAME] = "", full[CK_MT_NAME];
+    int arg[CK_MT_ARITY], count = 0;
+    if (!ck_a1_copy(name)) return ck_a1_bad("a malformed letter");
+    const CkA1Name *n = NULL;
+    if (ck_a1_eat("_")) {
+        int back = ck_a1_pos;
+        snprintf(full, sizeof full, "%.40s_", name);
+        if (!ck_a1_sub(full)) return ck_a1_bad("a malformed subscript");
+        n = ck_a1_find(full);
+        if (!n) {
+            int after = ck_a1_pos;
+            ck_a1_pos = back;
+            if (ck_a1_eat("{")) { count = ck_a1_list(arg, 0, "}"); if (count < 0) return -1; }
+            else {
+                /* Una cifra sola, o una lettera senza pedice. */
+                ck_a1_pos = after;
+                const CkA1Token *t = &ck_a1_token[back];
+                if (isdigit((unsigned char)*t->at)) arg[count++] = ck_a1_int(*t->at - '0', 0);
+                else {
+                    char one[CK_MT_NAME];
+                    snprintf(one, sizeof one, "%.*s", t->length < 40 ? t->length : 40, t->at);
+                    const CkA1Name *k = ck_a1_find(one);
+                    if (!k) return ck_a1_bad("a subscript that is not a bound letter");
+                    arg[count++] = k->node;
+                }
+            }
+        }
+    }
+    if (!n) n = ck_a1_find(name);
+    if (!n) return ck_a1_bad("a letter that no quantifier binds");
+    const CkA1Name copy = *n;
+    const CkMtSort s = ck_mt_sort[ck_mt_node[copy.node].sort];
+    if (s.kind != CK_MT_S_MAP) return count ? ck_a1_bad("a subscript on a number") : copy.node;
+    if (count < s.arity && ck_a1_eat("(")) { count = ck_a1_list(arg, count, ")"); if (count < 0) return -1; }
+    return ck_a1_call(&copy, count, arg);
+}
+
+/* Il numero scritto al cursore: cifre che si toccano. */
+static int ck_a1_digits(void) {
+    CkNum v = ck_num_int(0);
+    int first = 1;
+    while (ck_a1_pos < ck_a1_tokens && isdigit((unsigned char)*ck_a1_token[ck_a1_pos].at) && (first || ck_a1_token[ck_a1_pos].glued)) {
+        v = ck_num_add(ck_num_mul(v, ck_num_int(10)), ck_num_int(*ck_a1_token[ck_a1_pos++].at - '0'));
+        first = 0;
+    }
+    return ck_mt_num(v, 0);
+}
+
+/* x^{e}: un prodotto se e è un numero tra 1 e 6, pow(x, e) se è un intero
+ * variabile. */
+static int ck_a1_raise(int x) {
+    int e;
+    if (ck_a1_eat("{")) { e = ck_a1_term(); if (!ck_a1_want("}")) return -1; }
+    else if (ck_a1_pos < ck_a1_tokens && isdigit((unsigned char)*ck_a1_token[ck_a1_pos].at)) e = ck_a1_int(*ck_a1_token[ck_a1_pos++].at - '0', 0);
+    else {
+        char one[CK_MT_NAME] = "";
+        if (!ck_a1_is_letter() || !ck_a1_copy(one) || !ck_a1_find(one)) return ck_a1_bad("a malformed exponent");
+        e = ck_a1_find(one)->node;
+    }
+    if (e < 0 || x < 0) return -1;
+    if (ck_mt_node[e].kind == CK_MT_NUM) {
+        int k = 1;
+        while (k <= 6 && !ck_num_same(ck_mt_node[e].num, ck_num_int(k))) k++;
+        if (k > 6) return ck_a1_bad("a power with this exponent");
+        int r = x;
+        while (--k > 0) r = ck_mt_two(CK_MT_MUL, ck_mt_node[x].sort, r, x);
+        return r;
+    }
+    if (ck_mt_node[e].sort != 1) return ck_a1_bad("a power whose exponent is not an integer");
+    int arg[2] = {ck_a1_real_term(x), e};
+    return arg[0] < 0 ? -1 : ck_mt_apply(ck_a1_fixed[CK_A1_POW], 2, arg);
+}
+
+/* "_{k = b}^" dopo \sum: la lettera k, legata qui, e b. */
+static int ck_a1_sum_from(int *var, int *low) {
+    char name[CK_MT_NAME];
+    if (!ck_a1_want("_") || !ck_a1_want("{") || !ck_a1_new_name(name) || !ck_a1_want("=")) return 0;
+    *low = ck_a1_to_sort(ck_a1_term(), 1);
+    if (*low < 0 || !ck_a1_want("}") || !ck_a1_want("^")) return 0;
+    *var = ck_mt_new_var(1);
+    return *var >= 0 && ck_a1_bind(name, ck_a1_letter_node(*var));
+}
+
+static int ck_a1_product(void);
+
+static int ck_a1_sum_of(int var, int body, int low, int high) {
+    int kid[2] = {ck_a1_letter_node(var), body}, one = 1, sort = ck_mt_map_sort(1, &one, 0);
+    int arg[3] = {ck_mt_make(CK_MT_LAM, sort, 1, ck_num_int(0), 2, kid), low, high};
+    return ck_mt_apply(ck_a1_fixed[CK_A1_SUM], 3, arg);
+}
+
+/* La lettera var compare in t? */
+static int ck_a1_uses(int t, int var) {
+    if (ck_mt_node[t].kind == CK_MT_VAR && ck_mt_node[t].a == var) return 1;
+    for (int i = 0; i < ck_mt_node[t].count; i++) if (ck_a1_uses(ck_mt_k(t, i), var)) return 1;
+    return 0;
+}
+
+/* Una somma finita, dopo \sum. */
+static int ck_a1_finite(void) {
+    int var, low, high, from = ck_a1_needs;
+    if (!ck_a1_sum_from(&var, &low)) return -1;
+    const CkA1Name k = ck_a1_name[--ck_a1_names];     /* l'estremo superiore non vede k */
+    if (ck_a1_eat("{")) { high = ck_a1_term(); if (!ck_a1_want("}")) return -1; }
+    else high = ck_a1_is_letter() ? ck_a1_mention() : ck_a1_bad("the upper bound of a sum");
+    high = ck_a1_to_sort(high, 1);
+    if (high < 0 || !ck_a1_bind(k.name, k.node)) return -1;
+    int body = ck_a1_real_term(ck_a1_product());
+    ck_a1_names--;
+    if (body < 0) return -1;
+    for (int i = from; i < ck_a1_needs; i++) if (ck_a1_uses(ck_a1_need[i], var)) return ck_a1_bad("a sum whose terms may not exist");
+    return ck_a1_sum_of(var, body, low, high);
+}
+
+/* {a}{b} di una frazione, o (a, b), \{a, b\} di un minimo. */
+static int ck_a1_two_terms(const char *open, const char *between, const char *again, const char *close, int *a, int *b) {
+    int bars = ck_a1_bars;
+    ck_a1_bars = 0;
+    if (!ck_a1_want(open)) return 0;
+    *a = ck_a1_real_term(ck_a1_term());
+    if (*a < 0 || !ck_a1_want(between) || (again && !ck_a1_want(again))) return 0;
+    *b = ck_a1_real_term(ck_a1_term());
+    if (*b < 0 || !ck_a1_want(close)) return 0;
+    ck_a1_bars = bars;
+    return 1;
+}
+
+static int ck_a1_factor(void) {
+    int x, a, b;
+    if (ck_a1_pos >= ck_a1_tokens) return ck_a1_bad("a missing term");
+    if (isdigit((unsigned char)*ck_a1_token[ck_a1_pos].at)) x = ck_a1_digits();
+    else if (ck_a1_eat("(")) {
+        int bars = ck_a1_bars;
+        ck_a1_bars = 0;
+        x = ck_a1_term();
+        ck_a1_bars = bars;
+        if (!ck_a1_want(")")) return -1;
+    } else if (ck_a1_eat("|") || ck_a1_eat("\\lvert")) {
+        ck_a1_bars++;
+        x = ck_a1_real_term(ck_a1_term());
+        ck_a1_bars--;
+        if (x < 0 || (!ck_a1_eat("\\rvert") && !ck_a1_want("|"))) return -1;
+        x = ck_mt_one(CK_MT_ABS, 0, x);
+    } else if (ck_a1_eat("\\frac") || ck_a1_eat("\\tfrac") || ck_a1_eat("\\dfrac")) {
+        if (!ck_a1_two_terms("{", "}", "{", "}", &a, &b)) return -1;
+        int value = ck_mt_canon(b);
+        if (value < 0) return -1;
+        if (ck_mt_node[value].kind == CK_MT_NUM) {
+            /* Un denominatore numerico: il prodotto per l'inverso. */
+            if (ck_num_is_zero(ck_mt_node[value].num)) return ck_a1_bad("a division by zero");
+            CkNum inverse = ck_num_inv(ck_mt_node[value].num);
+            x = ck_mt_node[a].kind == CK_MT_NUM ? ck_mt_num(ck_num_mul(ck_mt_node[a].num, inverse), 0) : ck_a1_times(inverse, a);
+        } else {
+            ck_a1_condition(ck_mt_one(CK_MT_NOT, 2, ck_mt_two(CK_MT_EQ, 2, b, ck_a1_int(0, 0))));
+            int arg[2] = {a, b};
+            x = ck_mt_apply(ck_a1_fixed[CK_A1_DIV], 2, arg);
+        }
+    } else if (ck_a1_peek(0, "\\min") || ck_a1_peek(0, "\\max")) {
+        CkMtKind kind = ck_a1_peek(0, "\\min") ? CK_MT_MIN : CK_MT_MAX;
+        ck_a1_pos++;
+        int braces = ck_a1_peek(0, "\\{");
+        if (!ck_a1_two_terms(braces ? "\\{" : "(", ",", NULL, braces ? "\\}" : ")", &a, &b)) return -1;
+        x = ck_mt_two(kind, 0, a, b);
+    } else if (ck_a1_eat("\\sum")) return ck_a1_finite();
+    else if (ck_a1_is_letter()) x = ck_a1_mention();
+    else return ck_a1_bad("a term that this certificate does not read");
+    /* In \lim_{x \to c^{+}} il segno non è un esponente. */
+    while (x >= 0 && ck_a1_peek(0, "^")) {
+        int sign = ck_a1_peek(1, "{") ? (ck_a1_peek(2, "+") || ck_a1_peek(2, "-")) && ck_a1_peek(3, "}") : ck_a1_peek(1, "+") || ck_a1_peek(1, "-");
+        if (sign) break;
+        ck_a1_pos++;
+        x = ck_a1_raise(x);
+    }
+    return ck_status == CK_ACCEPTED ? x : -1;
+}
+
+/* Comincia qui un altro fattore, senza segno di prodotto? */
+static int ck_a1_juxtaposed(void) {
+    static const char *const start[] = {"(", "\\frac", "\\tfrac", "\\dfrac", "\\min", "\\max", "\\sum"};
+    if (ck_a1_pos >= ck_a1_tokens) return 0;
+    if (ck_a1_is_letter() || isdigit((unsigned char)*ck_a1_token[ck_a1_pos].at)) return 1;
+    if (ck_a1_peek(0, "|")) return !ck_a1_bars;
+    for (size_t i = 0; i < sizeof start / sizeof *start; i++) if (ck_a1_peek(0, start[i])) return 1;
+    return 0;
+}
+
+/* L'opposto di t: un numero scritto resta un numero. */
+static int ck_a1_opposite(int t) {
+    if (t < 0) return -1;
+    return ck_mt_node[t].kind == CK_MT_NUM ? ck_mt_num(ck_num_neg(ck_mt_node[t].num), ck_mt_node[t].sort) : ck_a1_times(ck_num_int(-1), t);
+}
+
+static int ck_a1_product(void) {
+    if (ck_a1_eat("-")) return ck_a1_opposite(ck_a1_product());
+    int x = ck_a1_factor();
+    while (x >= 0) {
+        int dot = ck_a1_eat("\\cdot") || ck_a1_eat("\\times");
+        if (!dot && !ck_a1_juxtaposed()) break;
+        int y = dot && ck_a1_eat("-") ? ck_a1_opposite(ck_a1_factor()) : ck_a1_factor();
+        if (!ck_a1_align(&x, &y)) return -1;
+        x = ck_mt_two(CK_MT_MUL, ck_mt_node[x].sort, x, y);
+    }
+    return x;
+}
+
+static int ck_a1_term(void) {
+    (void)ck_a1_eat("+");
+    int x = ck_a1_product();
+    while (x >= 0 && (ck_a1_peek(0, "+") || ck_a1_peek(0, "-"))) {
+        int minus = ck_a1_peek(0, "-");
+        ck_a1_pos++;
+        int y = ck_a1_product();
+        if (!ck_a1_align(&x, &y)) return -1;
+        x = minus ? ck_a1_minus(x, y) : ck_mt_two(CK_MT_ADD, ck_mt_node[x].sort, x, y);
+    }
+    return x;
+}
+
+/* \mathbb{letter} al cursore. */
+static int ck_a1_blackboard(const char *letter) {
+    if (!ck_a1_peek(0, "\\mathbb") || !ck_a1_peek(1, "{") || !ck_a1_peek(2, letter) || !ck_a1_peek(3, "}")) return 0;
+    ck_a1_pos += 4;
+    return 1;
+}
+
+/* _0 o _{0} dopo \mathbb{N}. */
+static int ck_a1_from_zero(void) {
+    if (ck_a1_peek(0, "_") && ck_a1_peek(1, "0")) { ck_a1_pos += 2; return 1; }
+    if (ck_a1_peek(0, "_") && ck_a1_peek(1, "{") && ck_a1_peek(2, "0") && ck_a1_peek(3, "}")) { ck_a1_pos += 4; return 1; }
+    return 0;
+}
+
+/* Un insieme dopo \in: il genere, e la condizione guard sul segnaposto place
+ * (-1 se è tutto il genere). */
+static int ck_a1_set(int *sort, int *place, int *guard) {
+    int one = 1;
+    *place = *guard = -1;
+    if (ck_a1_blackboard("R")) {
+        *sort = 0;
+        int braces = ck_a1_peek(1, "{");
+        if (!ck_a1_peek(0, "^") && !ck_a1_peek(0, "_")) return 1;
+        ck_a1_pos += 1 + braces;
+        if (ck_a1_blackboard("N")) { (void)ck_a1_from_zero(); *sort = ck_mt_map_sort(1, &one, 0); }
+        else if (ck_a1_eat("+") || (ck_a1_peek(0, ">") && ck_a1_peek(1, "0") && (ck_a1_pos += 2))) {
+            *place = ck_mt_new_var(0);
+            *guard = ck_mt_two(CK_MT_LT, 2, ck_a1_int(0, 0), ck_a1_letter_node(*place));
+        } else { ck_a1_bad("a set of numbers that this certificate does not read"); return 0; }
+        return !braces || ck_a1_want("}");
+    }
+    if (ck_a1_blackboard("Q")) {
+        *sort = 0;
+        *place = ck_mt_new_var(0);
+        int x = ck_a1_letter_node(*place);
+        *guard = ck_mt_apply(ck_a1_fixed[CK_A1_RATIONAL], 1, &x);
+        return 1;
+    }
+    if (ck_a1_blackboard("Z")) { *sort = 1; return 1; }
+    if (ck_a1_blackboard("N")) {
+        int from = !ck_a1_from_zero();
+        if (ck_a1_eat("^")) {
+            /* Le successioni di naturali: ogni valore di indice \ge 1 lo è. */
+            if (!ck_a1_want("{") || !ck_a1_blackboard("N") || !ck_a1_want("}")) { ck_a1_bad("a set of maps that this certificate does not read"); return 0; }
+            *sort = ck_mt_map_sort(1, &one, 1);
+            *place = ck_mt_new_var(*sort);
+            int k = ck_mt_new_var(1), n = ck_a1_letter_node(k), v = ck_mt_apply(ck_a1_letter_node(*place), 1, &n);
+            *guard = ck_a1_quant(CK_MT_ALL, k, ck_a1_pair(CK_MT_IMP, ck_mt_two(CK_MT_LE, 2, ck_a1_int(1, 1), n), ck_mt_two(CK_MT_LE, 2, ck_a1_int(from, 1), v)));
+            return 1;
+        }
+        *sort = 1;
+        *place = ck_mt_new_var(1);
+        *guard = ck_mt_two(CK_MT_LE, 2, ck_a1_int(from, 1), ck_a1_letter_node(*place));
+        return 1;
+    }
+    if (ck_a1_peek(0, "[") || ck_a1_peek(0, "(") || ck_a1_peek(0, "]")) {
+        int closed = ck_a1_peek(0, "[");
+        ck_a1_pos++;
+        *sort = 0;
+        *place = ck_mt_new_var(0);
+        int x = ck_a1_letter_node(*place), low = -1, high = -1;
+        if (ck_a1_peek(0, "-") && ck_a1_peek(1, "\\infty")) ck_a1_pos += 2;
+        else if ((low = ck_a1_real_term(ck_a1_term())) < 0) return 0;
+        if (!ck_a1_want(",")) return 0;
+        if (ck_a1_peek(0, "+") && ck_a1_peek(1, "\\infty")) ck_a1_pos += 2;
+        else if (!ck_a1_eat("\\infty") && (high = ck_a1_real_term(ck_a1_term())) < 0) return 0;
+        int closes = ck_a1_eat("]");
+        if (!closes && !ck_a1_eat(")") && !ck_a1_want("[")) return 0;
+        if (low >= 0) *guard = ck_mt_two(closed ? CK_MT_LE : CK_MT_LT, 2, low, x);
+        if (high >= 0) {
+            int h = ck_mt_two(closes ? CK_MT_LE : CK_MT_LT, 2, x, high);
+            *guard = *guard >= 0 ? ck_a1_pair(CK_MT_AND, *guard, h) : h;
+        }
+        if (*guard < 0) *place = -1;
+        return 1;
+    }
+    char name[CK_MT_NAME];
+    if (ck_a1_is_letter() && ck_a1_new_name(name)) {
+        const CkA1Name *n = ck_a1_find(name);
+        const CkMtSort *s = n ? &ck_mt_sort[ck_mt_node[n->node].sort] : NULL;
+        if (s && s->kind == CK_MT_S_MAP && s->result == 2 && s->arity == 1) {
+            *sort = s->arg[0];
+            *place = ck_mt_new_var(*sort);
+            int x = ck_a1_letter_node(*place);
+            *guard = ck_mt_apply(ck_a1_find(name)->node, 1, &x);
+            return 1;
+        }
+    }
+    ck_a1_bad("a set that this certificate does not read");
+    return 0;
+}
+
+/* Come la variabile di un limite si avvicina (650c). */
+typedef enum { CK_A1_INDEX, CK_A1_BOTH, CK_A1_RIGHT, CK_A1_LEFT, CK_A1_UP, CK_A1_DOWN } CkA1Way;
+
+/* Il limite di e nella lettera var (650c); le condizioni di e sono quelle in
+ * attesa da from in poi. Il valore si legge qui: = L, = \pm\infty, \in
+ * \mathbb{R}. */
+static int ck_a1_limit_of(int e, int var, CkA1Way way, int c, int from) {
+    int held[64], holds = ck_a1_needs - from, value = -1, infinite = 0, exists = -1;
+    for (int i = 0; i < holds; i++) held[i] = ck_a1_need[from + i];
+    ck_a1_needs = from;
+    if (ck_a1_eat("\\in")) {
+        if (!ck_a1_blackboard("R")) return ck_a1_bad("a limit in a set that is not \\mathbb{R}");
+        exists = ck_mt_new_var(0);
+        value = ck_a1_letter_node(exists);
+    } else {
+        if (!ck_a1_want("=")) return -1;
+        int sign = ck_a1_peek(0, "-") || ck_a1_peek(0, "+");
+        if (ck_a1_peek(sign, "\\infty")) { infinite = ck_a1_peek(0, "-") ? -1 : 1; ck_a1_pos += sign + 1; }
+        else if ((value = ck_a1_real_term(ck_a1_term())) < 0) return -1;
+    }
+    int bound = ck_mt_new_var(0), B = ck_a1_letter_node(bound), x = ck_a1_letter_node(var), zero = ck_a1_int(0, 0), near;
+    if (infinite > 0) near = ck_mt_two(CK_MT_LT, 2, B, e);
+    else if (infinite < 0) near = ck_mt_two(CK_MT_LT, 2, e, ck_a1_times(ck_num_int(-1), B));
+    else near = ck_mt_two(CK_MT_LT, 2, ck_mt_one(CK_MT_ABS, 0, ck_a1_minus(e, value)), B);
+    while (holds > 0) near = ck_a1_pair(CK_MT_AND, held[--holds], near);
+    int start, D, close, positive;
+    if (way == CK_A1_INDEX) {
+        start = ck_mt_new_var(1);
+        D = ck_a1_letter_node(start);
+        close = ck_mt_two(CK_MT_LE, 2, D, x);
+        positive = ck_mt_two(CK_MT_LE, 2, ck_a1_int(1, 1), D);
+    } else {
+        start = ck_mt_new_var(0);
+        D = ck_a1_letter_node(start);
+        positive = ck_mt_two(CK_MT_LT, 2, zero, D);
+        if (way == CK_A1_BOTH) {
+            int gap = ck_mt_one(CK_MT_ABS, 0, ck_a1_minus(x, c));
+            close = ck_a1_pair(CK_MT_AND, ck_mt_two(CK_MT_LT, 2, zero, gap), ck_mt_two(CK_MT_LT, 2, gap, D));
+        } else if (way == CK_A1_RIGHT) close = ck_a1_pair(CK_MT_AND, ck_mt_two(CK_MT_LT, 2, c, x), ck_mt_two(CK_MT_LT, 2, x, ck_mt_two(CK_MT_ADD, 0, c, D)));
+        else if (way == CK_A1_LEFT) close = ck_a1_pair(CK_MT_AND, ck_mt_two(CK_MT_LT, 2, ck_a1_minus(c, D), x), ck_mt_two(CK_MT_LT, 2, x, c));
+        else if (way == CK_A1_UP) close = ck_mt_two(CK_MT_LT, 2, D, x);
+        else close = ck_mt_two(CK_MT_LT, 2, x, ck_a1_times(ck_num_int(-1), D));
+    }
+    int f = ck_a1_quant(CK_MT_EX, start, ck_a1_pair(CK_MT_AND, positive, ck_a1_quant(CK_MT_ALL, var, ck_a1_pair(CK_MT_IMP, close, near))));
+    if (!infinite) f = ck_a1_pair(CK_MT_IMP, ck_mt_two(CK_MT_LT, 2, zero, B), f);
+    f = ck_a1_quant(CK_MT_ALL, bound, f);
+    return exists >= 0 ? ck_a1_quant(CK_MT_EX, exists, f) : f;
+}
+
+/* Un limite, dopo \lim. */
+static int ck_a1_limit(void) {
+    char name[CK_MT_NAME];
+    CkA1Way way;
+    int c = -1;
+    if (!ck_a1_want("_") || !ck_a1_want("{") || !ck_a1_new_name(name)) return -1;
+    if (!ck_a1_eat("\\to") && !ck_a1_want("\\rightarrow")) return -1;
+    int sign = ck_a1_peek(0, "-") || ck_a1_peek(0, "+");
+    if (ck_a1_peek(sign, "\\infty")) {
+        int down = ck_a1_peek(0, "-");
+        way = down ? CK_A1_DOWN : strchr("ijklmnpq", name[0]) ? CK_A1_INDEX : CK_A1_UP;
+        ck_a1_pos += sign + 1;
+    } else {
+        if ((c = ck_a1_real_term(ck_a1_term())) < 0) return -1;
+        way = CK_A1_BOTH;
+        if (ck_a1_eat("^")) {
+            int braces = ck_a1_eat("{");
+            way = ck_a1_peek(0, "+") ? CK_A1_RIGHT : CK_A1_LEFT;
+            if ((!ck_a1_eat("+") && !ck_a1_want("-")) || (braces && !ck_a1_want("}"))) return -1;
+        }
+    }
+    if (!ck_a1_want("}")) return -1;
+    /* Le condizioni del punto c restano fuori, con quelle del valore. */
+    int from = ck_a1_needs;
+    int var = ck_mt_new_var(way == CK_A1_INDEX);
+    if (var < 0 || !ck_a1_bind(name, ck_a1_letter_node(var))) return -1;
+    int e = ck_a1_real_term(ck_a1_term());
+    ck_a1_names--;
+    return e < 0 ? -1 : ck_a1_limit_of(e, var, way, c, from);
+}
+
+/* La somma al cursore, dopo \sum, arriva a \infty? */
+static int ck_a1_endless(void) {
+    for (int k = 0; ck_a1_pos + k < ck_a1_tokens; k++) {
+        if (!ck_a1_peek(k, "^")) continue;
+        k++;
+        if (ck_a1_peek(k, "{")) k++;
+        if (ck_a1_peek(k, "+")) k++;
+        return ck_a1_peek(k, "\\infty");
+    }
+    return 0;
+}
+
+static int ck_a1_series(void) {
+    int var, low, from = ck_a1_needs;
+    if (!ck_a1_sum_from(&var, &low)) return -1;
+    int braces = ck_a1_eat("{");
+    (void)ck_a1_eat("+");
+    if (!ck_a1_want("\\infty") || (braces && !ck_a1_want("}"))) return -1;
+    int body = ck_a1_real_term(ck_a1_product());
+    ck_a1_names--;
+    if (body < 0) return -1;
+    if (ck_a1_needs != from) return ck_a1_bad("a series whose terms may not exist");
+    int n = ck_mt_new_var(1);
+    return ck_a1_limit_of(ck_a1_sum_of(var, body, low, ck_a1_letter_node(n)), n, CK_A1_INDEX, -1, from);
+}
+
+/* Una formula elementare con le sue condizioni davanti. */
+static int ck_a1_atom(void) {
+    static const struct { const char *word; int kind; } relation[] = {
+        {"=", 0}, {"\\neq", 1}, {"\\ne", 1}, {"<", 2}, {">", 3}, {"\\leq", 4}, {"\\le", 4}, {"\\geq", 5}, {"\\ge", 5}, {"\\in", 6}, {"\\notin", 7}};
+    int from = ck_a1_needs;
+    if (ck_a1_eat("\\lim")) return ck_a1_guarded(from, ck_a1_limit());
+    if (ck_a1_peek(0, "\\sum")) {
+        ck_a1_pos++;
+        if (ck_a1_endless()) return ck_a1_guarded(from, ck_a1_series());
+        ck_a1_pos--;
+    }
+    int x = ck_a1_term(), all = -1;
+    while (x >= 0) {
+        size_t i = 0;
+        while (i < sizeof relation / sizeof *relation && !ck_a1_eat(relation[i].word)) i++;
+        if (i == sizeof relation / sizeof *relation) break;
+        int kind = relation[i].kind, r;
+        if (kind >= 6) {
+            int sort, place, guard;
+            if (!ck_a1_set(&sort, &place, &guard) || (x = ck_a1_to_sort(x, sort)) < 0) return -1;
+            r = guard < 0 ? ck_mt_truth(1) : ck_a1_said_of(guard, place, x);
+            if (kind == 7) r = ck_mt_one(CK_MT_NOT, 2, r);
+            all = all < 0 ? r : ck_a1_pair(CK_MT_AND, all, r);
+            break;
+        }
+        int y = ck_a1_term();
+        if (!ck_a1_align(&x, &y)) return -1;
+        if (kind < 2) { r = ck_mt_two(CK_MT_EQ, 2, x, y); if (kind) r = ck_mt_one(CK_MT_NOT, 2, r); }
+        else r = ck_mt_two(kind < 4 ? CK_MT_LT : CK_MT_LE, 2, kind % 2 ? y : x, kind % 2 ? x : y);
+        all = all < 0 ? r : ck_a1_pair(CK_MT_AND, all, r);
+        x = y;
+    }
+    if (ck_status != CK_ACCEPTED) return -1;
+    if (all < 0) return ck_a1_bad("a term where a formula is expected");
+    return ck_a1_guarded(from, all);
+}
+
+/* Il genere di una mappa dopo i due punti, con la condizione sui valori
+ * (place, guard). */
+static int ck_a1_map(int *place, int *guard) {
+    int arg[CK_MT_ARITY], count = 0, result, p, g;
+    *place = *guard = -1;
+    do {
+        if (count == CK_MT_ARITY || !ck_a1_set(&arg[count], &p, &g)) return -1;
+        if (!ck_mt_numeric(arg[count])) return ck_a1_bad("a map whose argument is a map");
+        /* La condizione n \ge 1 di un indice non limita la mappa: i valori
+         * altrove non contano. */
+        if (arg[count] == 0 && g >= 0) return ck_a1_bad("a function given on a part of the real line");
+        count++;
+    } while (ck_a1_eat("\\times"));
+    if (!ck_a1_want("\\to") || !ck_a1_set(&result, &p, &g)) return -1;
+    if (!ck_mt_numeric(result)) return ck_a1_bad("a map whose values are maps");
+    int sort = ck_mt_map_sort(count, arg, result);
+    if (g < 0 || sort < 0) return sort;
+    *place = ck_mt_new_var(sort);
+    int var[CK_MT_ARITY], node[CK_MT_ARITY];
+    for (int i = 0; i < count; i++) { var[i] = ck_mt_new_var(arg[i]); node[i] = ck_a1_letter_node(var[i]); }
+    int value = ck_mt_apply(ck_a1_letter_node(*place), count, node), f = ck_mt_subst_many(g, 1, &p, &value);
+    for (int i = count; i-- > 0;) {
+        if (arg[i] == 1) f = ck_a1_pair(CK_MT_IMP, ck_mt_two(CK_MT_LE, 2, ck_a1_int(1, 1), node[i]), f);
+        f = ck_a1_quant(CK_MT_ALL, var[i], f);
+    }
+    *guard = f;
+    return sort;
+}
+
+static int ck_a1_unary(void);
+
+/* Dopo \forall o \exists: i nomi, il dominio, la formula che segue. */
+static int ck_a1_quantified(CkMtKind kind) {
+    char name[8][CK_MT_NAME];
+    int count = 0, sort = -1, place = -1, guard = -1, var[8], one = 0;
+    do { if (count == 8) return ck_a1_bad("too many letters in a quantifier"); if (!ck_a1_new_name(name[count++])) return -1; } while (ck_a1_eat(","));
+    if (ck_a1_eat("\\in")) { if (!ck_a1_set(&sort, &place, &guard)) return -1; }
+    else if (ck_a1_eat("\\colon") || ck_a1_eat(":")) sort = ck_a1_map(&place, &guard);
+    else if (ck_a1_eat("\\subseteq")) { if (!ck_a1_blackboard("R")) return ck_a1_bad("a set of something that is not a number"); sort = ck_mt_map_sort(1, &one, 2); }
+    else return ck_a1_bad("a quantifier without its domain");
+    if (sort < 0) return -1;
+    for (int i = 0; i < count; i++) {
+        var[i] = ck_mt_new_var(sort);
+        if (var[i] < 0 || !ck_a1_bind(name[i], ck_a1_letter_node(var[i]))) return -1;
+    }
+    int body = ck_a1_unary();
+    ck_a1_names -= count;
+    for (int i = count; i-- > 0 && body >= 0;) {
+        if (guard >= 0) body = ck_a1_pair(kind == CK_MT_ALL ? CK_MT_IMP : CK_MT_AND, ck_a1_said_of(guard, place, ck_a1_letter_node(var[i])), body);
+        body = ck_a1_quant(kind, var[i], body);
+    }
+    return body;
+}
+
+/* La parentesi al cursore contiene una formula (650a)? */
+static int ck_a1_holds_formula(void) {
+    static const char *const mark[] = {"=", "<", ">", "\\neq", "\\ne", "\\le", "\\leq", "\\ge", "\\geq", "\\in", "\\notin", "\\forall", "\\exists", "\\lnot", "\\neg"};
+    int depth = 0, braces = 0;
+    for (int k = 0; ck_a1_pos + k < ck_a1_tokens; k++) {
+        if (ck_a1_peek(k, "(")) depth++;
+        else if (ck_a1_peek(k, ")")) { if (!--depth) return 0; }
+        else if (ck_a1_peek(k, "{")) braces++;
+        else if (ck_a1_peek(k, "}")) braces--;
+        else if (!braces) for (size_t i = 0; i < sizeof mark / sizeof *mark; i++) if (ck_a1_peek(k, mark[i])) return 1;
+    }
+    return 0;
+}
+
+static int ck_a1_unary(void) {
+    if (ck_status != CK_ACCEPTED) return -1;
+    if (ck_a1_eat("\\lnot") || ck_a1_eat("\\neg")) { int f = ck_a1_unary(); return f < 0 ? -1 : ck_mt_one(CK_MT_NOT, 2, f); }
+    if (ck_a1_eat("\\forall")) return ck_a1_quantified(CK_MT_ALL);
+    if (ck_a1_eat("\\exists")) return ck_a1_quantified(CK_MT_EX);
+    if (ck_a1_peek(0, "(") && ck_a1_holds_formula()) {
+        ck_a1_pos++;
+        int f = ck_a1_formula();
+        return f >= 0 && ck_a1_want(")") ? f : -1;
+    }
+    return ck_a1_atom();
+}
+
+/* Le formule unite da \land (level 0) e \lor (level 1). */
+static int ck_a1_joined(int level) {
+    int f = level ? ck_a1_joined(0) : ck_a1_unary();
+    while (f >= 0 && (level ? ck_a1_eat("\\lor") || ck_a1_eat("\\vee") : ck_a1_eat("\\land") || ck_a1_eat("\\wedge")))
+        f = ck_a1_pair(level ? CK_MT_OR : CK_MT_AND, f, level ? ck_a1_joined(0) : ck_a1_unary());
+    return f;
+}
+static int ck_a1_implied(void) {
+    int f = ck_a1_joined(1);
+    return f >= 0 && ck_a1_eat("\\implies") ? ck_a1_pair(CK_MT_IMP, f, ck_a1_implied()) : f;
+}
+static int ck_a1_formula(void) {
+    int f = ck_a1_implied();
+    return f >= 0 && ck_a1_eat("\\iff") ? ck_a1_pair(CK_MT_IFF, f, ck_a1_implied()) : f;
+}
+
+/* I tre generi fissi e i simboli 650d, coi nomi usati nei passi. */
+static void ck_a1_symbols(void) {
+    static const char *const sort[3] = {"R", "N", "B"};
+    static const char *const name[5] = {"div", "real", "sum", "rational", "pow"};
+    for (int i = 0; i < 3; i++) {
+        if (!ck_mt_grow((void **)&ck_mt_sort, &ck_mt_sort_cap, ck_mt_sort_count + 1L, sizeof *ck_mt_sort)) return;
+        memset(&ck_mt_sort[i], 0, sizeof *ck_mt_sort);
+        ck_mt_sort[i].kind = i == 0 ? CK_MT_S_REAL : i == 1 ? CK_MT_S_INDEX : CK_MT_S_BOOL;
+        snprintf(ck_mt_sort[i].name, CK_MT_NAME, "%s", sort[i]);
+        ck_mt_sort_count++;
+    }
+    int index = 1, real = 0, sequence = ck_mt_map_sort(1, &index, 0);
+    int sum[3] = {sequence, 1, 1}, two[2] = {0, 0}, power[2] = {0, 1};
+    int type[5] = {ck_mt_map_sort(2, two, 0), sequence, ck_mt_map_sort(3, sum, 0), ck_mt_map_sort(1, &real, 2), ck_mt_map_sort(2, power, 0)};
+    for (int i = 0; i < 5 && ck_status == CK_ACCEPTED; i++) {
+        int s = ck_mt_new_sym(type[i], name[i]);
+        if (s >= 0) ck_a1_fixed[i] = ck_mt_sym_node(s);
+    }
+    ck_mt_model_syms = 5;
+}
+
+/* La formula chiusa dell'enunciato source, -1 dopo aver annotato il
+ * motivo. */
+static int ck_a1_statement(const char *source) {
+    ck_a1_names = ck_a1_needs = ck_a1_bars = 0;
+    if (!ck_a1_split(source)) return -1;
+    int f = ck_a1_formula();
+    if (f < 0) return -1;
+    (void)ck_a1_eat(".");
+    if (ck_a1_pos < ck_a1_tokens) return ck_a1_bad("text after the statement");
+    return f;
+}
+
+/* =============================================================================
+ * 651. ANALISI REALE DALLE DEFINIZIONI: I PASSI E LE CHIUSURE
+ * ============================================================================
+ *
+ * Si mette nel ramo nnf(\lnot F) (120b, 122) e si ripercorrono i passi. Il
+ * ramo è l'elenco delle formule che un modello di \lnot F dovrebbe
+ * soddisfare; ogni passo aggiunge formule vere in quel modello, una
+ * divisione lo prende in uno dei due rami, una chiusura mostra che le
+ * formule del ramo si contraddicono. Se tutti i rami si chiudono \lnot F non
+ * ha modelli. Le costanti nuove si chiamano e<posto della formula da cui
+ * nascono>.
+ *
+ * 651a. I PASSI.
+ *
+ *   inst i t_1 ... t_k   al posto i sta \forall x_1 ... x_k A: A(t); per una
+ *                        mappa t può essere (on v s), cioè v \mapsto s
+ *   bounds t             t \le |t|, -t \le |t|; \min \le a, b; a, b \le \max
+ *   def t                (0 \le x \land |x| = x) \lor (x \le 0 \land |x| =
+ *                        -x); a \le b \land \min = a \lor b \le a \land \min
+ *                        = b, e \max al contrario; per q = div(e, d): d = 0
+ *                        \lor q d = e
+ *   apart i              al posto i sta x \ne y: 0 < |x - y| tra i reali, x <
+ *                        y \lor y < x tra gli interi
+ *   cancel i j G         al posto i un segno di t (t > 0, o t \ne 0 se G è
+ *                        un'uguaglianza), al posto j il confronto p R 0, e G
+ *                        è q R 0 con t q = p nelle forme risolte (121b)
+ *   split i              la disgiunzione al posto i: due rami, il sinistro
+ *                        prima
+ *   small (y c R) ...    una costante reale nuova E: 0 < E, E \le 1, e E y \le
+ *                        c g per ogni voce, con c > 0 un numero e g > 0 (la
+ *                        riga stretta R è -g < 0)
+ *   large S (t R) ...    una costante nuova M di genere S (R o N): 1 \le M,
+ *                        e t \le M g per ogni voce
+ *
+ *   let N S b_0 ... b_{m-1}      una successione nuova di valori S: b_r(n)
+ *                                sugli n \equiv r \pmod m
+ *   let R S (c_1 ... c_k) b_0 ... b_{2k}   una funzione (o, con S = B, un
+ *                                insieme) che vale b_0 prima di c_1, b_1 in
+ *                                c_1, b_2 tra c_1 e c_2, ...
+ *                                (ogni b è (on v t), un termine t in v)
+ *   residue m t          \exists q (t = m q \lor ... \lor t = m q + m - 1)
+ *
+ * PERCHÉ I PARAMETRI ESISTONO. I termini y, t e le quantità g nominano solo
+ * costanti già nate, quindi nel modello sono numeri fissati prima di E e di
+ * M. Le voci sono in numero finito: E = \min(1, c g / (|y| + 1), ...) è
+ * positivo e le soddisfa tutte, perché E y \le E (|y| + 1) \le c g; M è un
+ * intero maggiore di 1 e di ogni t / g (la proprietà di Archimede).
+ *
+ * 651b. LE RIGHE. Una riga è un polinomio p con un segno: p < 0, p \le 0 o p
+ * = 0, vero nel modello.
+ *
+ *   (f i)     il confronto al posto i, lato sinistro meno lato destro; tra
+ *             interi la sua immagine tra i reali, x \mapsto real(x)
+ *   (n i)     da p < 0 al posto i, con p a coefficienti interi in termini
+ *             interi: l'immagine di p + 1 \le 0
+ *   (one)     -1 < 0
+ *   (p R S)   -r s \le 0 (stretto se lo sono entrambe): il prodotto di due
+ *             numeri \le 0 è \ge 0; r s = 0 se una delle due è r = 0
+ *   (q t)     -t^2 \le 0
+ *   (s R t)   r t col segno di R (non più stretto), per t somma di prodotti
+ *             con coefficienti positivi di |...| e di parametri small, large
+ *   (b e ((c a_1 a_2 ...) ...) ((i w) ...))  |e| - \sum |c| |a_1| |a_2| ... \le
+ *             0, se e - \sum w (l_i - r_i) = \sum c a_1 a_2 ... come polinomi,
+ *             nelle forme risolte, con l_i = r_i l'uguaglianza al posto i: è la
+ *             disuguaglianza triangolare
+ *
+ * 651c. LE CHIUSURE. close farkas w_1 R_1 w_2 R_2 ...: pesi w \ge 0 (di ogni
+ * segno sulle righe = 0) per cui \sum w r è, nelle forme risolte, una
+ * costante positiva, o zero con un peso positivo su una riga stretta. close
+ * cc e close false i sono quelle del capitolo 121.
+ */
+
+/* Una riga (651b): il polinomio e il suo segno, strict per <, equal per =. */
+typedef struct { CkMtPoly p; int strict, equal; } CkA1Row;
+
+static _Thread_local unsigned char *ck_a1_positive;   /* per simbolo: è un parametro small o large */
+static _Thread_local int ck_a1_positive_cap;
+
+/* Una costante nuova di genere sort, al prossimo posto del ramo. */
+static int ck_a1_parameter(int sort) {
+    char name[32];
+    snprintf(name, sizeof name, "e%d", ck_mt_branch_count);
+    int s = ck_mt_new_sym(sort, name), old = ck_a1_positive_cap;
+    if (s < 0 || !ck_mt_grow((void **)&ck_a1_positive, &ck_a1_positive_cap, s + 1L, 1)) return -1;
+    memset(ck_a1_positive + old, 0, (size_t)(ck_a1_positive_cap - old));
+    ck_a1_positive[s] = 1;
+    return s;
+}
+
+/* t è real(x), un intero visto tra i reali? */
+static int ck_a1_is_real(int t) { return ck_mt_node[t].kind == CK_MT_APP && ck_mt_k(t, 0) == ck_a1_fixed[CK_A1_REAL]; }
+
+/* f con ogni real(x + y) e real(x y) distribuito (650d): dopo una
+ * sostituzione gli atomi restano real di un atomo intero. */
+static int ck_a1_spread(int f) {
+    const CkMtNode n = ck_mt_node[f];
+    int kid[64], changed = 0;
+    if (!n.count || n.count > 64) return f;
+    if (ck_a1_is_real(f)) { CkMtKind k = ck_mt_node[ck_mt_k(f, 1)].kind; if (k == CK_MT_ADD || k == CK_MT_MUL || k == CK_MT_NUM) return ck_a1_as_real(ck_mt_k(f, 1)); }
+    for (int i = 0; i < n.count; i++) { kid[i] = ck_a1_spread(ck_mt_k(f, i)); if (kid[i] < 0) return -1; changed |= kid[i] != ck_mt_k(f, i); }
+    return changed ? ck_mt_make(n.kind, n.sort, n.a, n.num, n.count, kid) : f;
+}
+
+/* Aggiunge f al ramo, in forma canonica. */
+static void ck_a1_push(int f) { if (f >= 0 && (f = ck_a1_spread(f)) >= 0) ck_mt_push(ck_mt_canon(f)); }
+
+/* Il polinomio p tra interi visto tra i reali: ogni atomo x diventa real(x).
+ * real conserva somme, prodotti e ordine, quindi il segno di p è quello
+ * dell'immagine. */
+static CkMtPoly ck_a1_image(CkMtPoly p) {
+    CkMtPoly r = ck_mt_poly_alloc(0);
+    for (int i = 0; i < p.count && ck_status == CK_ACCEPTED; i++) {
+        CkMtPoly m = ck_mt_poly_const(p.mono[i].coef);
+        for (int d = 0; d < p.mono[i].degree; d++) m = ck_mt_mul(m, ck_mt_poly_atom(ck_a1_as_real(p.mono[i].factor[d])));
+        r = ck_mt_axpy(r, ck_num_int(1), m);
+    }
+    return r;
+}
+
+/* L'atomo t è certamente \ge 0? */
+static int ck_a1_nonnegative(int t) {
+    if (ck_a1_is_real(t)) t = ck_mt_k(t, 1);
+    const CkMtNode *n = &ck_mt_node[t];
+    return n->kind == CK_MT_ABS || (n->kind == CK_MT_SYM && n->a < ck_a1_positive_cap && ck_a1_positive[n->a]);
+}
+
+static int ck_a1_place(int *at) {
+    long long i;
+    if (!ck_read_integer(&i) || i < 0 || i >= ck_mt_branch_count) { ck_reject("a step names a formula that is not on the branch"); return 0; }
+    *at = (int)i;
+    return 1;
+}
+
+/* Un termine reale chiuso. */
+static int ck_a1_read_real(void) {
+    int t = ck_mt_coerce(ck_mt_read_ground(), 0);
+    if (t >= 0 && ck_mt_node[t].sort != 0) { ck_reject("a term that is not real in a real row"); return -1; }
+    return t;
+}
+
+static int ck_a1_read_ratio(CkNum *v) {
+    char word[CK_MT_NAME * 8];
+    if (ck_mt_word(word, sizeof word) && ck_mt_parse_number(word, v)) return 1;
+    ck_reject("a malformed number in a row");
+    return 0;
+}
+
+/* Il confronto f come riga tra i reali. Tra interi: i valori delle forme
+ * risolte e poi l'immagine; un'uguaglianza resta come è scritta. next: p < 0
+ * tra interi si rafforza in p + 1 \le 0. */
+static CkA1Row ck_a1_comparison(int f, int next) {
+    CkA1Row r = {ck_mt_poly_alloc(0), 0, 0};
+    CkMtKind k = ck_mt_node[f].kind;
+    if ((k != CK_MT_LT && k != CK_MT_LE && k != CK_MT_EQ) || !ck_mt_numeric(ck_mt_node[ck_mt_k(f, 0)].sort)) { ck_reject("a row from a formula that is not a numeric comparison"); return r; }
+    int whole = ck_mt_node[ck_mt_k(f, 0)].sort == 1;
+    r.p = ck_mt_axpy(ck_mt_poly(ck_mt_k(f, 0)), ck_num_int(-1), ck_mt_poly(ck_mt_k(f, 1)));
+    r.strict = k == CK_MT_LT;
+    r.equal = k == CK_MT_EQ;
+    if (next) {
+        for (int i = 0; i < r.p.count; i++) whole &= ck_num_is_int(r.p.mono[i].coef);
+        if (!whole || !r.strict) { ck_reject("an integer step on a formula that is not a strict comparison of integers"); return r; }
+        r.strict = 0;
+    }
+    if (whole) r.p = ck_a1_image(r.equal ? r.p : ck_mt_poly_rep(r.p));
+    if (next) r.p = ck_mt_axpy(r.p, ck_num_int(1), ck_mt_poly_const(ck_num_int(1)));
+    return r;
+}
+
+/* La riga b (651b): "(b" è già letto. */
+static CkA1Row ck_a1_estimate(void) {
+    CkA1Row r = {ck_mt_poly_alloc(0), 0, 0};
+    int e = ck_a1_read_real();
+    if (e < 0 || !ck_mt_open()) { ck_reject("a malformed estimate"); return r; }
+    CkMtPoly gap = ck_mt_poly(e);
+    r.p = ck_mt_poly_atom(ck_mt_canon(ck_mt_one(CK_MT_ABS, 0, e)));
+    while (ck_status == CK_ACCEPTED && ck_mt_open()) {
+        CkNum c;
+        if (!ck_a1_read_ratio(&c)) return r;
+        CkMtPoly value = ck_mt_poly_const(c), size = ck_mt_poly_const(ck_num_sign(c) < 0 ? c : ck_num_neg(c));
+        for (ck_skip(); ck_status == CK_ACCEPTED && *ck_cursor && *ck_cursor != ')'; ck_skip()) {
+            int a = ck_mt_canon(ck_a1_read_real());
+            if (a < 0) return r;
+            value = ck_mt_mul(value, ck_mt_poly(a));
+            size = ck_mt_mul(size, ck_mt_poly_atom(ck_a1_nonnegative(a) ? a : ck_mt_canon(ck_mt_one(CK_MT_ABS, 0, a))));
+        }
+        if (!ck_mt_close()) return r;
+        gap = ck_mt_axpy(gap, ck_num_int(-1), value);
+        r.p = ck_mt_axpy(r.p, ck_num_int(1), size);
+    }
+    if (!ck_mt_close() || !ck_mt_open()) { ck_reject("a malformed estimate"); return r; }
+    while (ck_status == CK_ACCEPTED && ck_mt_open()) {
+        int at, w;
+        if (!ck_a1_place(&at) || (w = ck_a1_read_real()) < 0 || !ck_mt_close()) return r;
+        CkA1Row q = ck_a1_comparison(ck_mt_branch[at], 0);
+        if (!q.equal) { ck_reject("an estimate uses a formula that is not an equality"); return r; }
+        gap = ck_mt_axpy(gap, ck_num_int(-1), ck_mt_mul(ck_mt_poly(w), q.p));
+    }
+    if (!ck_mt_close()) return r;
+    if (ck_status == CK_ACCEPTED && ck_mt_poly_rep(gap).count) ck_reject("an estimate whose terms do not add up to the estimated quantity");
+    return r;
+}
+
+/* Legge una riga; le forme risolte del ramo sono già calcolate. */
+static CkA1Row ck_a1_row(int depth) {
+    CkA1Row r = {ck_mt_poly_alloc(0), 0, 0};
+    char word[CK_MT_NAME];
+    int at;
+    if (depth > 40) { ck_unsupported("a row nested too deeply"); return r; }
+    if (ck_status != CK_ACCEPTED || !ck_mt_open() || !ck_mt_word(word, sizeof word)) { ck_reject("a malformed row"); return r; }
+    ck_mt_work++;
+    if (!strcmp(word, "f") || !strcmp(word, "n")) {
+        if (ck_a1_place(&at)) r = ck_a1_comparison(ck_mt_branch[at], word[0] == 'n');
+    } else if (!strcmp(word, "one")) { r.p = ck_mt_poly_const(ck_num_int(-1)); r.strict = 1; }
+    else if (!strcmp(word, "p")) {
+        CkA1Row a = ck_a1_row(depth + 1), b = ck_a1_row(depth + 1);
+        r.p = ck_mt_axpy(ck_mt_poly_alloc(0), ck_num_int(-1), ck_mt_mul(a.p, b.p));
+        r.equal = a.equal || b.equal;
+        r.strict = a.strict && b.strict;
+    } else if (!strcmp(word, "q")) {
+        CkMtPoly t = ck_mt_poly(ck_a1_read_real());
+        r.p = ck_mt_axpy(ck_mt_poly_alloc(0), ck_num_int(-1), ck_mt_mul(t, t));
+    } else if (!strcmp(word, "s")) {
+        r = ck_a1_row(depth + 1);
+        CkMtPoly t = ck_mt_poly(ck_a1_read_real());
+        for (int i = 0; i < t.count; i++) {
+            int good = ck_num_sign(t.mono[i].coef) > 0;
+            for (int d = 0; d < t.mono[i].degree; d++) good &= ck_a1_nonnegative(t.mono[i].factor[d]);
+            if (!good) { ck_reject("a row multiplied by a quantity that may be negative"); return r; }
+        }
+        r.p = ck_mt_mul(r.p, t);
+        r.strict = 0;
+    } else if (!strcmp(word, "b")) r = ck_a1_estimate();
+    else ck_reject("an unknown row");
+    (void)(ck_status == CK_ACCEPTED && ck_mt_close());
+    return r;
+}
+
+static int ck_a1_line_ends(void) { ck_skip(); return *ck_cursor == '\n' || !*ck_cursor; }
+
+/* Le forme risolte dei letterali del ramo, tranne quello al posto without; 1
+ * se si contraddicono da sole. */
+static int ck_a1_solve(int without) {
+    size_t mark = ck_used;
+    int *lit = ck_alloc((size_t)(ck_mt_branch_count + 1) * sizeof *lit), count = 0;
+    if (ck_status != CK_ACCEPTED) return 0;
+    for (int i = 0; i < ck_mt_branch_count; i++) if (i != without && ck_mt_literal(ck_mt_branch[i])) lit[count++] = ck_mt_branch[i];
+    ck_mt_work += count;
+    int conflict = ck_mt_congruence(lit, count);
+    ck_used = mark;
+    return conflict;
+}
+
+static int ck_a1_close(void) {
+    int at;
+    if (ck_word("false")) return ck_a1_place(&at) && ck_mt_node[ck_mt_branch[at]].kind == CK_MT_FALSE;
+    if (ck_word("cc")) return ck_a1_solve(-1);
+    if (!ck_word("farkas")) { ck_reject("an unknown closure"); return 0; }
+    (void)ck_a1_solve(-1);
+    size_t mark = ck_used;
+    CkMtPoly sum = ck_mt_poly_alloc(0);
+    int strict = 0;
+    while (ck_status == CK_ACCEPTED && !ck_a1_line_ends()) {
+        CkNum w;
+        if (!ck_a1_read_ratio(&w)) return 0;
+        CkA1Row r = ck_a1_row(0);
+        if (ck_status != CK_ACCEPTED) return 0;
+        if (!r.equal && ck_num_sign(w) < 0) { ck_reject("a negative weight on an inequality"); return 0; }
+        strict |= r.strict && !r.equal && ck_num_sign(w) > 0;
+        sum = ck_mt_axpy(sum, w, r.p);
+    }
+    sum = ck_mt_poly_rep(sum);
+    int closed = ck_status == CK_ACCEPTED && (sum.count ? sum.count == 1 && !sum.mono[0].degree && ck_num_sign(sum.mono[0].coef) > 0 : strict);
+    ck_used = mark;
+    return closed;
+}
+
+/* Le formule di small (is_small) e large, con le voci lette (651a). */
+static int ck_a1_parameter_step(int is_small) {
+    int sort = 0, voices = 0, zero = ck_a1_int(0, 0);
+    if (!is_small) { sort = ck_word("N") ? 1 : ck_word("R") ? 0 : -1; if (sort < 0) { ck_reject("a large constant without its kind"); return 0; } }
+    /* Le voci si leggono prima che la costante abbia un nome nel ramo. */
+    CkMtPoly *term = ck_alloc(4096 * sizeof *term), *gap = ck_alloc(4096 * sizeof *gap);
+    CkNum *share = ck_alloc(4096 * sizeof *share);
+    if (ck_status != CK_ACCEPTED) return 0;
+    (void)ck_a1_solve(-1);
+    while (ck_status == CK_ACCEPTED && !ck_a1_line_ends()) {
+        if (voices == 4096) { ck_unsupported("a constant with too many requirements"); return 0; }
+        if (!ck_mt_open()) { ck_reject("a malformed requirement"); return 0; }
+        int t = ck_a1_read_real();
+        if (t < 0) return 0;
+        share[voices] = ck_num_int(1);
+        if (is_small && (!ck_a1_read_ratio(&share[voices]) || ck_num_sign(share[voices]) <= 0)) { ck_reject("a requirement whose factor is not positive"); return 0; }
+        CkA1Row r = ck_a1_row(0);
+        if (ck_status != CK_ACCEPTED || !ck_mt_close()) return 0;
+        if (!r.strict || r.equal) { ck_reject("a requirement whose margin is not a strict inequality"); return 0; }
+        term[voices] = ck_mt_poly(t);
+        gap[voices++] = r.p;
+    }
+    int s = ck_status == CK_ACCEPTED ? ck_a1_parameter(sort) : -1;
+    if (s < 0) return 0;
+    int at = ck_mt_branch_count, one = ck_a1_int(1, sort), E = ck_mt_sym_node(s);
+    CkMtPoly atom = ck_mt_poly_atom(ck_a1_as_real(E));
+    if (is_small) ck_mt_push(ck_mt_canon(ck_mt_two(CK_MT_LT, 2, zero, E)));
+    ck_mt_push(ck_mt_canon(is_small ? ck_mt_two(CK_MT_LE, 2, E, one) : ck_mt_two(CK_MT_LE, 2, one, E)));
+    if (ck_status != CK_ACCEPTED) return 0;
+    ck_mt_fresh_at[at] = s;
+    for (int i = 0; i < voices && ck_status == CK_ACCEPTED; i++) {
+        /* E y - c g \le 0 e t - M g \le 0, con gap = -g. */
+        CkMtPoly p = is_small ? ck_mt_axpy(ck_mt_mul(atom, term[i]), share[i], gap[i]) : ck_mt_axpy(term[i], ck_num_int(1), ck_mt_mul(atom, gap[i]));
+        ck_mt_push(ck_mt_two(CK_MT_LE, 2, ck_mt_poly_node(p, 0), zero));
+    }
+    return ck_status == CK_ACCEPTED;
+}
+
+/* Un caso (on v7 t): un termine t di genere to nella lettera v7, di genere
+ * from, che si mette in *letter. */
+static int ck_a1_read_case(int from, int to, int *letter) {
+    char word[CK_MT_NAME];
+    if (!ck_mt_open() || !ck_mt_word(word, sizeof word) || strcmp(word, "on") || !ck_mt_word(word, sizeof word) || word[0] != 'v' || !isdigit((unsigned char)word[1])) { ck_reject("a case that is not a term in its letter"); return -1; }
+    *letter = ck_mt_new_var(from);
+    ck_mt_scope[0].name = strtol(word + 1, NULL, 10);
+    ck_mt_scope[0].var = *letter;
+    ck_mt_scope_count = 1;
+    int t = ck_mt_coerce(ck_mt_read_node(), to);
+    ck_mt_scope_count = 0;
+    return ck_mt_close() ? t : -1;
+}
+
+/* Il valore di una lettera di genere sort in un'istanza: un termine, o (on v
+ * t) per la mappa v \mapsto t. */
+static int ck_a1_read_value(int sort) {
+    const CkMtSort s = ck_mt_sort[sort];
+    ck_skip();
+    if (s.kind != CK_MT_S_MAP || strncmp(ck_cursor, "(on ", 4)) return ck_mt_coerce(ck_mt_read_ground(), sort);
+    int letter, t = ck_a1_read_case(s.arg[0], s.result, &letter);
+    if (t < 0 || s.arity != 1 || ck_mt_node[t].sort != s.result) return -1;
+    int kid[2] = {ck_a1_letter_node(letter), t};
+    return ck_mt_make(CK_MT_LAM, sort, 1, ck_num_int(0), 2, kid);
+}
+
+/* Il passo let: definisce una mappa per casi e aggiunge le formule che la
+ * descrivono. I casi sono disgiunti e coprono tutto (le classi modulo m, o
+ * gli intervalli e i punti tra i c_i crescenti), quindi la mappa esiste. */
+static void ck_a1_let(void) {
+    CkNum at[32];
+    int points = 0, body[65], letter[65], bodies = 0;
+    int from = ck_word("N") ? 1 : ck_word("R") ? 0 : -1, to = ck_mt_read_sort();
+    if (from < 0 || to < 0 || to > 2) { ck_reject("a definition that is not of a sequence, a function or a set"); return; }
+    if (!from) {
+        if (!ck_mt_open()) { ck_reject("a function without its division points"); return; }
+        for (ck_skip(); ck_status == CK_ACCEPTED && *ck_cursor && *ck_cursor != ')'; ck_skip()) {
+            if (points == 32) { ck_unsupported("a function of too many pieces"); return; }
+            if (!ck_a1_read_ratio(&at[points])) return;
+            if (points && ck_num_sign(ck_num_add(at[points], ck_num_neg(at[points - 1]))) <= 0) { ck_reject("division points that are not increasing"); return; }
+            points++;
+        }
+        if (!ck_mt_close()) return;
+    }
+    while (ck_status == CK_ACCEPTED && !ck_a1_line_ends()) {
+        body[bodies] = bodies == 65 ? -1 : ck_a1_read_case(from, to, &letter[bodies]);
+        if (body[bodies] < 0 || ck_mt_node[body[bodies]].sort != to) { ck_reject("a case with a value of another kind"); return; }
+        if (to == 2 && ck_mt_node[body[bodies]].kind != CK_MT_TRUE && ck_mt_node[body[bodies]].kind != CK_MT_FALSE) { ck_reject("a set whose cases are not true or false"); return; }
+        bodies++;
+    }
+    if (ck_status != CK_ACCEPTED) return;
+    if (from ? !bodies : bodies != 2 * points + 1) { ck_reject("a definition with the wrong number of cases"); return; }
+    char name[32];
+    snprintf(name, sizeof name, "e%d", ck_mt_branch_count);
+    int place = ck_mt_branch_count, s = ck_mt_new_sym(ck_mt_map_sort(1, &from, to), name), all = -1;
+    if (s < 0) return;
+    /* Tra interi una formula per classe; tra i reali una sola, col primo pezzo
+     * davanti. */
+    for (int r = bodies; r-- > 0 && ck_status == CK_ACCEPTED;) {
+        int i = from ? bodies - 1 - r : r, var = ck_mt_new_var(from), x = ck_a1_letter_node(var), t = x;
+        if (from && bodies > 1) t = ck_mt_two(CK_MT_ADD, 1, ck_a1_times(ck_num_int(bodies), x), ck_a1_int(i, 1));
+        int value = ck_mt_subst_many(body[i], 1, &letter[i], &t), here = ck_mt_apply(ck_mt_sym_node(s), 1, &t);
+        int f = to == 2 ? ck_mt_node[value].kind == CK_MT_TRUE ? here : ck_mt_one(CK_MT_NOT, 2, here) : ck_mt_two(CK_MT_EQ, 2, here, value);
+        if (from) { ck_a1_push(ck_a1_quant(CK_MT_ALL, var, f)); continue; }
+        if (i % 2) f = ck_a1_pair(CK_MT_AND, ck_mt_two(CK_MT_EQ, 2, x, ck_mt_num(at[i / 2], 0)), f);
+        else {
+            if (i / 2 < points) f = ck_a1_pair(CK_MT_AND, ck_mt_two(CK_MT_LT, 2, x, ck_mt_num(at[i / 2], 0)), f);
+            if (i) f = ck_a1_pair(CK_MT_AND, ck_mt_two(CK_MT_LT, 2, ck_mt_num(at[i / 2 - 1], 0), x), f);
+        }
+        if (all >= 0) { int old = ck_mt_node[all].a; f = ck_a1_pair(CK_MT_OR, f, ck_mt_subst_many(ck_mt_k(all, 0), 1, &old, &x)); }
+        all = ck_a1_quant(CK_MT_ALL, var, f);
+    }
+    if (!from) ck_a1_push(all);
+    if (ck_status == CK_ACCEPTED && ck_mt_branch_count > place) ck_mt_fresh_at[place] = s;
+}
+
+/* Le formule di bounds t. */
+static int ck_a1_bounds(int t) {
+    const CkMtNode n = ck_mt_node[t];
+    if (n.kind != CK_MT_ABS && n.kind != CK_MT_MIN && n.kind != CK_MT_MAX) { ck_reject("bounds of a term that is not |a|, min or max"); return -1; }
+    int x = ck_mt_k(t, 0), y = n.kind == CK_MT_ABS ? ck_a1_times(ck_num_int(-1), x) : ck_mt_k(t, 1), below = n.kind != CK_MT_MIN;
+    return ck_a1_pair(CK_MT_AND, ck_mt_two(CK_MT_LE, 2, below ? x : t, below ? t : x), ck_mt_two(CK_MT_LE, 2, below ? y : t, below ? t : y));
+}
+
+/* I casi di def t. */
+static int ck_a1_cases(int t) {
+    const CkMtNode n = ck_mt_node[t];
+    int zero = ck_a1_int(0, 0);
+    if (n.kind == CK_MT_APP && ck_mt_k(t, 0) == ck_a1_fixed[CK_A1_DIV])
+        return ck_a1_pair(CK_MT_OR, ck_mt_two(CK_MT_EQ, 2, ck_mt_k(t, 2), zero), ck_mt_two(CK_MT_EQ, 2, ck_mt_two(CK_MT_MUL, 0, t, ck_mt_k(t, 2)), ck_mt_k(t, 1)));
+    if (n.kind != CK_MT_ABS && n.kind != CK_MT_MIN && n.kind != CK_MT_MAX) { ck_reject("the cases of a term that has none"); return -1; }
+    int x = ck_mt_k(t, 0), y = n.kind == CK_MT_ABS ? ck_a1_times(ck_num_int(-1), x) : ck_mt_k(t, 1);
+    int low = n.kind == CK_MT_ABS ? zero : x, high = n.kind == CK_MT_ABS ? x : y;
+    int first = n.kind == CK_MT_MAX ? y : x, second = n.kind == CK_MT_MAX ? x : y;
+    return ck_a1_pair(CK_MT_OR, ck_a1_pair(CK_MT_AND, ck_mt_two(CK_MT_LE, 2, low, high), ck_mt_two(CK_MT_EQ, 2, t, first)),
+                      ck_a1_pair(CK_MT_AND, ck_mt_two(CK_MT_LE, 2, high, low), ck_mt_two(CK_MT_EQ, 2, t, second)));
+}
+
+/* cancel i j G: verifica e ritorna G, o -1. */
+static int ck_a1_cancelled(void) {
+    int i, j;
+    if (!ck_a1_place(&i) || !ck_a1_place(&j)) return -1;
+    int g = ck_mt_read_ground();
+    if (g < 0) return -1;
+    CkMtKind k = ck_mt_node[g].kind;
+    int f = ck_mt_branch[i], apart = ck_mt_node[f].kind == CK_MT_NOT;
+    /* Senza p, che nelle proprie forme risolte varrebbe zero. */
+    (void)ck_a1_solve(j);
+    CkA1Row sign = ck_a1_comparison(apart ? ck_mt_k(f, 0) : f, 0), from = ck_a1_comparison(ck_mt_branch[j], 0), to = ck_a1_comparison(g, 0);
+    if (ck_status != CK_ACCEPTED) return -1;
+    if ((apart ? !sign.equal : !sign.strict) || k != ck_mt_node[ck_mt_branch[j]].kind || (apart && k != CK_MT_EQ)) { ck_reject("a common factor whose sign is not known"); return -1; }
+    /* t = -sign > 0, o t = sign \ne 0: t q - p = 0. */
+    CkMtPoly t = apart ? sign.p : ck_mt_axpy(ck_mt_poly_alloc(0), ck_num_int(-1), sign.p);
+    if (ck_mt_poly_rep(ck_mt_axpy(ck_mt_mul(t, to.p), ck_num_int(-1), from.p)).count) { ck_reject("a quotient that does not give back the product"); return -1; }
+    return ck_status == CK_ACCEPTED ? g : -1;
+}
+
+/* Ripercorre il sottoalbero di passi al cursore; 1 se si chiude. Il ramo
+ * torna com'era. */
+static int ck_a1_replay(int depth) {
+    int saved = ck_mt_branch_count, closed = 0, at;
+    if (depth > CK_MT_DEPTH) { ck_unsupported("a proof tree too deep"); return 0; }
+    while (ck_status == CK_ACCEPTED) {
+        size_t mark = ck_used;
+        if (++ck_mt_work > ck_eval_limit) { ck_unsupported("the work of checking this proof is exhausted"); break; }
+        ck_next_line();
+        if (ck_word("close")) {
+            closed = ck_a1_close();
+            if (ck_status == CK_ACCEPTED && !closed) ck_reject("a branch that the certificate says closed is not closed");
+            break;
+        }
+        if (ck_word("inst")) {
+            if (!ck_a1_place(&at)) break;
+            int f = ck_mt_branch[at], var[64], term[64], k = 0;
+            while (ck_status == CK_ACCEPTED && !ck_a1_line_ends()) {
+                if (k == 64 || ck_mt_node[f].kind != CK_MT_ALL) { ck_reject("an instance with more terms than letters"); break; }
+                var[k] = ck_mt_node[f].a;
+                term[k] = ck_a1_read_value(ck_mt_var_sort[var[k]]);
+                if (term[k] < 0 || ck_mt_node[term[k]].sort != ck_mt_var_sort[var[k]]) { ck_reject("an instance with a term of the wrong kind"); break; }
+                f = ck_mt_k(f, 0);
+                k++;
+            }
+            if (!k) ck_reject("an instance without terms");
+            if (ck_status == CK_ACCEPTED) ck_a1_push(ck_mt_subst_many(f, k, var, term));
+        } else if (ck_word("bounds")) { int t = ck_mt_canon(ck_mt_read_ground()); if (t >= 0) ck_a1_push(ck_a1_bounds(t)); }
+        else if (ck_word("def")) { int t = ck_mt_canon(ck_mt_read_ground()); if (t >= 0) ck_a1_push(ck_a1_cases(t)); }
+        else if (ck_word("apart")) {
+            if (!ck_a1_place(&at)) break;
+            int f = ck_mt_branch[at], g = ck_mt_node[f].kind == CK_MT_NOT ? ck_mt_k(f, 0) : f;
+            if (g == f || ck_mt_node[g].kind != CK_MT_EQ || !ck_mt_numeric(ck_mt_node[ck_mt_k(g, 0)].sort)) { ck_reject("apart of a formula that is not a numeric disequality"); break; }
+            int x = ck_mt_k(g, 0), y = ck_mt_k(g, 1);
+            ck_a1_push(ck_mt_node[x].sort == 1 ? ck_a1_pair(CK_MT_OR, ck_mt_two(CK_MT_LT, 2, x, y), ck_mt_two(CK_MT_LT, 2, y, x))
+                                                           : ck_mt_two(CK_MT_LT, 2, ck_a1_int(0, 0), ck_mt_one(CK_MT_ABS, 0, ck_a1_minus(x, y))));
+        } else if (ck_word("cancel")) { int g = ck_a1_cancelled(); if (g >= 0) ck_a1_push(g); }
+        else if (ck_word("let")) ck_a1_let();
+        else if (ck_word("residue")) {
+            long long m;
+            if (!ck_read_integer(&m) || m < 2 || m > 64) { ck_reject("a division with remainder by a number that is not between 2 and 64"); break; }
+            int t = ck_mt_coerce(ck_mt_read_ground(), 1), var = ck_mt_new_var(1), f = -1;
+            if (t < 0 || var < 0 || ck_mt_node[t].sort != 1) { ck_reject("the remainder of a term that is not an integer"); break; }
+            for (int r = (int)m; r-- > 0;) {
+                int here = ck_mt_two(CK_MT_EQ, 2, t, ck_mt_two(CK_MT_ADD, 1, ck_a1_times(ck_num_int(m), ck_a1_letter_node(var)), ck_a1_int(r, 1)));
+                f = f < 0 ? here : ck_a1_pair(CK_MT_OR, here, f);
+            }
+            ck_a1_push(ck_a1_quant(CK_MT_EX, var, f));
+        }
+        else if (ck_word("small")) (void)ck_a1_parameter_step(1);
+        else if (ck_word("large")) (void)ck_a1_parameter_step(0);
+        else if (ck_word("split")) {
+            if (!ck_a1_place(&at)) break;
+            int f = ck_mt_branch[at], here = ck_mt_branch_count;
+            if (ck_mt_node[f].kind != CK_MT_OR) { ck_reject("a split of a formula that is not a disjunction"); break; }
+            closed = 1;
+            for (int side = 0; side < 2 && closed; side++) {
+                ck_mt_push(ck_mt_k(f, side));
+                closed = ck_a1_line_ends() && ck_a1_replay(depth + 1);
+                ck_mt_branch_count = here;
+            }
+            break;
+        } else { ck_reject("an unknown step"); break; }
+        if (!ck_a1_line_ends()) ck_reject("extra text after a step");
+        ck_used = mark;
+    }
+    ck_mt_branch_count = saved;
+    return closed && ck_status == CK_ACCEPTED;
+}
+
+/* Il controllo di un certificato epsilon. */
+static CkAnswer ck_epsilon(const char **text, const char **why, long long steps, const CkExpected *expected) {
+    ck_begin(*text, steps);
+    ck_mt_free();
+    ck_mt_scope_count = ck_mt_bound_count = ck_mt_atom_count = ck_mt_statement = ck_mt_branch_count = 0;
+    ck_mt_work = 0;
+    long long length = 0;
+    char *source = NULL;
+    if (!ck_word("certificate") || !ck_word("epsilon") || (ck_next_line(), !ck_word("version")) || !ck_word("1") ||
+        (ck_next_line(), !ck_word("source-bytes")) || !ck_read_integer(&length) || *ck_cursor != '\n' || length < 1 || length > 200000 ||
+        strnlen(ck_cursor + 1, (size_t)length) != (size_t)length) ck_reject("a certificate without its statement");
+    else if ((source = malloc((size_t)length + 1))) {
+        memcpy(source, ck_cursor + 1, (size_t)length);
+        source[length] = 0;
+        ck_cursor += length + 1;
+    } else ck_unsupported("checker memory exhausted");
+    int holds = 1;
+    if (source) {
+        ck_next_line();
+        if (!ck_word("claim") || !((holds = ck_word("true")) || ck_word("false")) || (ck_next_line(), !ck_word("proof"))) ck_reject("a certificate without its claim");
+    }
+    if (ck_status == CK_ACCEPTED) {
+        ck_a1_symbols();
+        int f = ck_a1_statement(source);
+        if (f >= 0) ck_mt_push(ck_mt_nnf(f, !holds));
+        if (ck_status == CK_ACCEPTED && !ck_a1_replay(0)) ck_reject("the proof does not close");
+        ck_next_line();
+        if (ck_status == CK_ACCEPTED && (!ck_word("end") || !ck_a1_line_ends())) ck_reject("a certificate without its end");
+    }
+    ck_expect_theorem(expected, source, holds ? "true" : "false");
+    CkAnswer answer = ck_status;
+    *why = ck_reason;
+    *text = ck_cursor;
+    ck_finish();
+    ck_mt_free();
+    free(source);
+    free(ck_mt_branch); ck_mt_branch = NULL; ck_mt_branch_cap = 0;
+    free(ck_mt_fresh_at); ck_mt_fresh_at = NULL; ck_mt_fresh_cap = 0;
+    free(ck_mt_atom); ck_mt_atom = NULL; ck_mt_atom_cap = 0;
+    free(ck_mt_canon_of); ck_mt_canon_of = NULL; ck_mt_canon_cap = 0;
+    free(ck_mt_sol); ck_mt_sol = NULL; ck_mt_sol_cap = 0;
+    free(ck_a1_positive); ck_a1_positive = NULL; ck_a1_positive_cap = 0;
+    return answer;
+}
+
+/* =============================================================================
  * 163. CERTIFICATI COMPOSTI: LA COLLA TRA I CERTIFICATI DEI LEMMI
  * =============================================================================
  *
@@ -184352,6 +185774,9 @@ static CkAnswer ck_check_request(const char **text,const char **why,long long st
     static const char tuples_header[]="certificate tuple-elimination";
     if (!strncmp(start,tuples_header,sizeof tuples_header-1) && isspace((unsigned char)start[sizeof tuples_header-1]))
         return ck_tuple_elimination(text,why,steps,expected);
+    static const char epsilon_header[]="certificate epsilon";
+    if (!strncmp(start,epsilon_header,sizeof epsilon_header-1) && isspace((unsigned char)start[sizeof epsilon_header-1]))
+        return ck_epsilon(text,why,steps,expected);
     static const char balls_header[]="certificate metric-balls";
     if (!strncmp(start,balls_header,sizeof balls_header-1) && isspace((unsigned char)start[sizeof balls_header-1]))
         return ck_metric_balls(text,why,steps,expected);
