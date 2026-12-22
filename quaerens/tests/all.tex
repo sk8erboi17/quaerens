@@ -11173,6 +11173,705 @@ Two constants, an inequality in the place of an excluded curve, another interval
 \item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y' = y(x - 1)y)\} = \{x \mapsto 0\} \cup \{y \in C^{1}(\mathbb{R}) \mid \exists c \in \mathbb{R}\ \forall x \in \mathbb{R}\ (y \ne 0 \land -\frac{1}{y} = \frac{x^{2}}{2} - x + c)\}$
 \end{enumerate}
 
+% FILE: laplace_trench_transforms
+\subsection{Trench 8.1 and 8.4: Laplace transforms, the printed answers}
+Powers, exponentials, sines, cosines and their products, then functions given in pieces. The interval of $s$ is the largest one on which the integral converges. All are proved.
+\begin{enumerate}
+% 8.1.1(a)
+\item $\displaystyle \forall s \in (0, \infty)\ (\int_{0}^{\infty} e^{-st} t\,dt = \frac{1}{s^{2}})$
+% 8.1.1(b)
+\item $\displaystyle \forall s \in (-1, \infty)\ (\int_{0}^{\infty} e^{-st} te^{-t}\,dt = \frac{1}{(s + 1)^{2}})$
+% 8.1.1(d)
+\item $\displaystyle \forall s \in (2, \infty)\ (\int_{0}^{\infty} e^{-st} (e^{2t} - 3e^{t})\,dt = \frac{-2s + 5}{(s - 1)(s - 2)})$
+% 8.1.1(e)
+\item $\displaystyle \forall s \in (0, \infty)\ (\int_{0}^{\infty} e^{-st} t^{2}\,dt = \frac{2}{s^{3}})$
+% 8.1.2(a)
+\item $\displaystyle \forall s \in (1, \infty)\ (\int_{0}^{\infty} e^{-st} \cosh(t) \sin(t)\,dt = \frac{s^{2} + 2}{((s - 1)^{2} + 1)((s + 1)^{2} + 1)})$
+% 8.1.2(b)
+\item $\displaystyle \forall s \in (0, \infty)\ (\int_{0}^{\infty} e^{-st} \sin^{2}(t)\,dt = \frac{2}{s(s^{2} + 4)})$
+% 8.1.2(c)
+\item $\displaystyle \forall s \in (0, \infty)\ (\int_{0}^{\infty} e^{-st} \cos^{2}(2t)\,dt = \frac{s^{2} + 8}{s(s^{2} + 16)})$
+% 8.1.2(d)
+\item $\displaystyle \forall s \in (2, \infty)\ (\int_{0}^{\infty} e^{-st} \cosh^{2}(t)\,dt = \frac{s^{2} - 2}{s(s^{2} - 4)})$
+% 8.1.2(e)
+\item $\displaystyle \forall s \in (2, \infty)\ (\int_{0}^{\infty} e^{-st} t \sinh(2t)\,dt = \frac{4s}{(s^{2} - 4)^{2}})$
+% 8.1.2(f)
+\item $\displaystyle \forall s \in (0, \infty)\ (\int_{0}^{\infty} e^{-st} \sin(t) \cos(t)\,dt = \frac{1}{s^{2} + 4})$
+% 8.1.2(g)
+\item $\displaystyle \forall s \in (0, \infty)\ (\int_{0}^{\infty} e^{-st} \sin(t + \frac{\pi}{4})\,dt = \frac{1}{\sqrt{2}} \cdot \frac{s + 1}{s^{2} + 1})$
+% 8.1.2(h)
+\item $\displaystyle \forall s \in (0, \infty)\ (\int_{0}^{\infty} e^{-st} (\cos(2t) - \cos(3t))\,dt = \frac{5s}{(s^{2} + 4)(s^{2} + 9)})$
+% 8.1.2(i)
+\item $\displaystyle \forall s \in (0, \infty)\ (\int_{0}^{\infty} e^{-st} (\sin(2t) + \cos(4t))\,dt = \frac{s^{3} + 2s^{2} + 4s + 32}{(s^{2} + 4)(s^{2} + 16)})$
+% 8.1.5(a)
+\item $\displaystyle \forall s \in (-1, \infty)\ (\int_{0}^{\infty} e^{-st} \begin{cases} e^{-t} & 0 \le t < 1 \\ e^{-2t} & t \ge 1 \end{cases}\,dt = \frac{1 - e^{-(s + 1)}}{s + 1} + \frac{e^{-(s + 2)}}{s + 2})$
+% 8.1.5(b)
+\item $\displaystyle \forall s \in (0, \infty)\ (\int_{0}^{\infty} e^{-st} \begin{cases} 1 & 0 \le t < 4 \\ t & t \ge 4 \end{cases}\,dt = \frac{1}{s} + e^{-4s}(\frac{1}{s^{2}} + \frac{3}{s}))$
+% 8.1.5(c)
+\item $\displaystyle \forall s \in (0, \infty)\ (\int_{0}^{\infty} e^{-st} \begin{cases} t & 0 \le t < 1 \\ 1 & t \ge 1 \end{cases}\,dt = \frac{1 - e^{-s}}{s^{2}})$
+% 8.1.5(d)
+\item $\displaystyle \forall s \in (1, \infty)\ (\int_{0}^{\infty} e^{-st} \begin{cases} te^{t} & 0 \le t < 1 \\ e^{t} & t \ge 1 \end{cases}\,dt = \frac{1 - e^{-(s - 1)}}{(s - 1)^{2}})$
+% 8.4.3
+\item $\displaystyle \forall s \in (0, \infty)\ (\int_{0}^{\infty} e^{-st} \begin{cases} 2t - 1 & 0 \le t < 2 \\ t & t \ge 2 \end{cases}\,dt = (\frac{2}{s^{2}} - \frac{1}{s}) - e^{-2s}(\frac{1}{s^{2}} + \frac{1}{s}))$
+% 8.4.4
+\item $\displaystyle \forall s \in (0, \infty)\ (\int_{0}^{\infty} e^{-st} \begin{cases} 1 & 0 \le t < 1 \\ t + 2 & t \ge 1 \end{cases}\,dt = \frac{1}{s} + e^{-s}(\frac{1}{s^{2}} + \frac{2}{s}))$
+% 8.4.5
+\item $\displaystyle \forall s \in (0, \infty)\ (\int_{0}^{\infty} e^{-st} \begin{cases} t - 1 & 0 \le t < 2 \\ 4 & t \ge 2 \end{cases}\,dt = \frac{1}{s^{2}} - \frac{1}{s} - e^{-2s}(\frac{1}{s^{2}} - \frac{3}{s}))$
+% 8.4.6
+\item $\displaystyle \forall s \in (0, \infty)\ (\int_{0}^{\infty} e^{-st} \begin{cases} t^{2} & 0 \le t < 1 \\ 0 & t \ge 1 \end{cases}\,dt = \frac{2}{s^{3}} - e^{-s}(\frac{2}{s^{3}} + \frac{2}{s^{2}} + \frac{1}{s}))$
+% 8.4.7
+\item $\displaystyle \forall s \in (0, \infty)\ (\int_{0}^{\infty} e^{-st} \begin{cases} 0 & 0 \le t < 2 \\ t^{2} + 3t & t \ge 2 \end{cases}\,dt = e^{-2s}(\frac{2}{s^{3}} + \frac{7}{s^{2}} + \frac{10}{s}))$
+% 8.4.8
+\item $\displaystyle \forall s \in (0, \infty)\ (\int_{0}^{\infty} e^{-st} \begin{cases} t^{2} + 2 & 0 \le t < 1 \\ t & t \ge 1 \end{cases}\,dt = \frac{2}{s^{3}} + \frac{2}{s} - e^{-s}(\frac{2}{s^{3}} + \frac{1}{s^{2}} + \frac{2}{s}))$
+% 8.4.11
+\item $\displaystyle \forall s \in (0, \infty)\ (\int_{0}^{\infty} e^{-st} \begin{cases} -t & 0 \le t < 2 \\ t - 4 & 2 \le t < 3 \\ 1 & t \ge 3 \end{cases}\,dt = -\frac{1}{s^{2}} + \frac{2e^{-2s}}{s^{2}} + e^{-3s}(\frac{2}{s} - \frac{1}{s^{2}}))$
+% 8.4.12
+\item $\displaystyle \forall s \in (0, \infty)\ (\int_{0}^{\infty} e^{-st} \begin{cases} 0 & 0 \le t < 1 \\ t & 1 \le t < 2 \\ 0 & t \ge 2 \end{cases}\,dt = e^{-s}(\frac{1}{s^{2}} + \frac{1}{s}) - e^{-2s}(\frac{1}{s^{2}} + \frac{2}{s}))$
+% 8.4.13
+\item $\displaystyle \forall s \in (0, \infty)\ (\int_{0}^{\infty} e^{-st} \begin{cases} t & 0 \le t < 1 \\ t^{2} & 1 \le t < 2 \\ 0 & t \ge 2 \end{cases}\,dt = \frac{1}{s^{2}} + e^{-s}(\frac{2}{s^{3}} + \frac{1}{s^{2}}) - e^{-2s}(\frac{2}{s^{3}} + \frac{4}{s^{2}} + \frac{4}{s}))$
+% 8.4.14
+\item $\displaystyle \forall s \in (0, \infty)\ (\int_{0}^{\infty} e^{-st} \begin{cases} t & 0 \le t < 1 \\ 2 - t & 1 \le t < 2 \\ 6 & t \ge 2 \end{cases}\,dt = \frac{1}{s^{2}} - \frac{2e^{-s}}{s^{2}} + e^{-2s}(\frac{1}{s^{2}} + \frac{6}{s}))$
+% 8.4.15
+\item $\displaystyle \forall s \in (0, \infty)\ (\int_{0}^{\infty} e^{-st} \begin{cases} \sin(t) & 0 \le t < \frac{\pi}{2} \\ 2\sin(t) & \frac{\pi}{2} \le t < \pi \\ \cos(t) & t \ge \pi \end{cases}\,dt = \frac{1 + se^{-\frac{\pi s}{2}} - (s - 2)e^{-\pi s}}{s^{2} + 1})$
+% 8.4.16
+\item $\displaystyle \forall s \in (0, \infty)\ (\int_{0}^{\infty} e^{-st} \begin{cases} 2 & 0 \le t < 1 \\ -2t + 2 & 1 \le t < 3 \\ 3t & t \ge 3 \end{cases}\,dt = \frac{2}{s} - e^{-s}(\frac{2}{s^{2}} + \frac{2}{s}) + e^{-3s}(\frac{5}{s^{2}} + \frac{13}{s}))$
+% 8.4.17
+\item $\displaystyle \forall s \in (0, \infty)\ (\int_{0}^{\infty} e^{-st} \begin{cases} 3 & 0 \le t < 2 \\ 3t + 2 & 2 \le t < 4 \\ 4t & t \ge 4 \end{cases}\,dt = \frac{3}{s} + e^{-2s}(\frac{3}{s^{2}} + \frac{5}{s}) + e^{-4s}(\frac{1}{s^{2}} + \frac{2}{s}))$
+% 8.4.18
+\item $\displaystyle \forall s \in (0, \infty)\ (\int_{0}^{\infty} e^{-st} \begin{cases} (t + 1)^{2} & 0 \le t < 1 \\ (t + 2)^{2} & t \ge 1 \end{cases}\,dt = \frac{2}{s^{3}} + \frac{2}{s^{2}} + \frac{1}{s} + e^{-s}(\frac{2}{s^{2}} + \frac{5}{s}))$
+\end{enumerate}
+
+% FILE: laplace_trench_transforms_requests
+\subsection{Trench 8.1 and 8.4: Laplace transforms, as requests}
+The same integrals. The answer is the function of $s$. All are solved.
+\begin{enumerate}
+% 8.1.1(a)
+\item $\displaystyle \{F \in C((0, \infty)) \mid \forall s \in (0, \infty)\ (F(s) = \int_{0}^{\infty} e^{-st} t\,dt)\}$
+% 8.1.1(b)
+\item $\displaystyle \{F \in C((-1, \infty)) \mid \forall s \in (-1, \infty)\ (F(s) = \int_{0}^{\infty} e^{-st} te^{-t}\,dt)\}$
+% 8.1.1(d)
+\item $\displaystyle \{F \in C((2, \infty)) \mid \forall s \in (2, \infty)\ (F(s) = \int_{0}^{\infty} e^{-st} (e^{2t} - 3e^{t})\,dt)\}$
+% 8.1.1(e)
+\item $\displaystyle \{F \in C((0, \infty)) \mid \forall s \in (0, \infty)\ (F(s) = \int_{0}^{\infty} e^{-st} t^{2}\,dt)\}$
+% 8.1.2(a)
+\item $\displaystyle \{F \in C((1, \infty)) \mid \forall s \in (1, \infty)\ (F(s) = \int_{0}^{\infty} e^{-st} \cosh(t) \sin(t)\,dt)\}$
+% 8.1.2(b)
+\item $\displaystyle \{F \in C((0, \infty)) \mid \forall s \in (0, \infty)\ (F(s) = \int_{0}^{\infty} e^{-st} \sin^{2}(t)\,dt)\}$
+% 8.1.2(c)
+\item $\displaystyle \{F \in C((0, \infty)) \mid \forall s \in (0, \infty)\ (F(s) = \int_{0}^{\infty} e^{-st} \cos^{2}(2t)\,dt)\}$
+% 8.1.2(d)
+\item $\displaystyle \{F \in C((2, \infty)) \mid \forall s \in (2, \infty)\ (F(s) = \int_{0}^{\infty} e^{-st} \cosh^{2}(t)\,dt)\}$
+% 8.1.2(e)
+\item $\displaystyle \{F \in C((2, \infty)) \mid \forall s \in (2, \infty)\ (F(s) = \int_{0}^{\infty} e^{-st} t \sinh(2t)\,dt)\}$
+% 8.1.2(f)
+\item $\displaystyle \{F \in C((0, \infty)) \mid \forall s \in (0, \infty)\ (F(s) = \int_{0}^{\infty} e^{-st} \sin(t) \cos(t)\,dt)\}$
+% 8.1.2(g)
+\item $\displaystyle \{F \in C((0, \infty)) \mid \forall s \in (0, \infty)\ (F(s) = \int_{0}^{\infty} e^{-st} \sin(t + \frac{\pi}{4})\,dt)\}$
+% 8.1.2(h)
+\item $\displaystyle \{F \in C((0, \infty)) \mid \forall s \in (0, \infty)\ (F(s) = \int_{0}^{\infty} e^{-st} (\cos(2t) - \cos(3t))\,dt)\}$
+% 8.1.2(i)
+\item $\displaystyle \{F \in C((0, \infty)) \mid \forall s \in (0, \infty)\ (F(s) = \int_{0}^{\infty} e^{-st} (\sin(2t) + \cos(4t))\,dt)\}$
+% 8.1.5(a)
+\item $\displaystyle \{F \in C((-1, \infty)) \mid \forall s \in (-1, \infty)\ (F(s) = \int_{0}^{\infty} e^{-st} \begin{cases} e^{-t} & 0 \le t < 1 \\ e^{-2t} & t \ge 1 \end{cases}\,dt)\}$
+% 8.1.5(b)
+\item $\displaystyle \{F \in C((0, \infty)) \mid \forall s \in (0, \infty)\ (F(s) = \int_{0}^{\infty} e^{-st} \begin{cases} 1 & 0 \le t < 4 \\ t & t \ge 4 \end{cases}\,dt)\}$
+% 8.1.5(c)
+\item $\displaystyle \{F \in C((0, \infty)) \mid \forall s \in (0, \infty)\ (F(s) = \int_{0}^{\infty} e^{-st} \begin{cases} t & 0 \le t < 1 \\ 1 & t \ge 1 \end{cases}\,dt)\}$
+% 8.1.5(d)
+\item $\displaystyle \{F \in C((1, \infty)) \mid \forall s \in (1, \infty)\ (F(s) = \int_{0}^{\infty} e^{-st} \begin{cases} te^{t} & 0 \le t < 1 \\ e^{t} & t \ge 1 \end{cases}\,dt)\}$
+% 8.4.3
+\item $\displaystyle \{F \in C((0, \infty)) \mid \forall s \in (0, \infty)\ (F(s) = \int_{0}^{\infty} e^{-st} \begin{cases} 2t - 1 & 0 \le t < 2 \\ t & t \ge 2 \end{cases}\,dt)\}$
+% 8.4.4
+\item $\displaystyle \{F \in C((0, \infty)) \mid \forall s \in (0, \infty)\ (F(s) = \int_{0}^{\infty} e^{-st} \begin{cases} 1 & 0 \le t < 1 \\ t + 2 & t \ge 1 \end{cases}\,dt)\}$
+% 8.4.5
+\item $\displaystyle \{F \in C((0, \infty)) \mid \forall s \in (0, \infty)\ (F(s) = \int_{0}^{\infty} e^{-st} \begin{cases} t - 1 & 0 \le t < 2 \\ 4 & t \ge 2 \end{cases}\,dt)\}$
+% 8.4.6
+\item $\displaystyle \{F \in C((0, \infty)) \mid \forall s \in (0, \infty)\ (F(s) = \int_{0}^{\infty} e^{-st} \begin{cases} t^{2} & 0 \le t < 1 \\ 0 & t \ge 1 \end{cases}\,dt)\}$
+% 8.4.7
+\item $\displaystyle \{F \in C((0, \infty)) \mid \forall s \in (0, \infty)\ (F(s) = \int_{0}^{\infty} e^{-st} \begin{cases} 0 & 0 \le t < 2 \\ t^{2} + 3t & t \ge 2 \end{cases}\,dt)\}$
+% 8.4.8
+\item $\displaystyle \{F \in C((0, \infty)) \mid \forall s \in (0, \infty)\ (F(s) = \int_{0}^{\infty} e^{-st} \begin{cases} t^{2} + 2 & 0 \le t < 1 \\ t & t \ge 1 \end{cases}\,dt)\}$
+% 8.4.11
+\item $\displaystyle \{F \in C((0, \infty)) \mid \forall s \in (0, \infty)\ (F(s) = \int_{0}^{\infty} e^{-st} \begin{cases} -t & 0 \le t < 2 \\ t - 4 & 2 \le t < 3 \\ 1 & t \ge 3 \end{cases}\,dt)\}$
+% 8.4.12
+\item $\displaystyle \{F \in C((0, \infty)) \mid \forall s \in (0, \infty)\ (F(s) = \int_{0}^{\infty} e^{-st} \begin{cases} 0 & 0 \le t < 1 \\ t & 1 \le t < 2 \\ 0 & t \ge 2 \end{cases}\,dt)\}$
+% 8.4.13
+\item $\displaystyle \{F \in C((0, \infty)) \mid \forall s \in (0, \infty)\ (F(s) = \int_{0}^{\infty} e^{-st} \begin{cases} t & 0 \le t < 1 \\ t^{2} & 1 \le t < 2 \\ 0 & t \ge 2 \end{cases}\,dt)\}$
+% 8.4.14
+\item $\displaystyle \{F \in C((0, \infty)) \mid \forall s \in (0, \infty)\ (F(s) = \int_{0}^{\infty} e^{-st} \begin{cases} t & 0 \le t < 1 \\ 2 - t & 1 \le t < 2 \\ 6 & t \ge 2 \end{cases}\,dt)\}$
+% 8.4.15
+\item $\displaystyle \{F \in C((0, \infty)) \mid \forall s \in (0, \infty)\ (F(s) = \int_{0}^{\infty} e^{-st} \begin{cases} \sin(t) & 0 \le t < \frac{\pi}{2} \\ 2\sin(t) & \frac{\pi}{2} \le t < \pi \\ \cos(t) & t \ge \pi \end{cases}\,dt)\}$
+% 8.4.16
+\item $\displaystyle \{F \in C((0, \infty)) \mid \forall s \in (0, \infty)\ (F(s) = \int_{0}^{\infty} e^{-st} \begin{cases} 2 & 0 \le t < 1 \\ -2t + 2 & 1 \le t < 3 \\ 3t & t \ge 3 \end{cases}\,dt)\}$
+% 8.4.17
+\item $\displaystyle \{F \in C((0, \infty)) \mid \forall s \in (0, \infty)\ (F(s) = \int_{0}^{\infty} e^{-st} \begin{cases} 3 & 0 \le t < 2 \\ 3t + 2 & 2 \le t < 4 \\ 4t & t \ge 4 \end{cases}\,dt)\}$
+% 8.4.18
+\item $\displaystyle \{F \in C((0, \infty)) \mid \forall s \in (0, \infty)\ (F(s) = \int_{0}^{\infty} e^{-st} \begin{cases} (t + 1)^{2} & 0 \le t < 1 \\ (t + 2)^{2} & t \ge 1 \end{cases}\,dt)\}$
+\end{enumerate}
+
+% FILE: laplace_trench_inverses
+\subsection{Trench 8.2 and 8.4: inverse Laplace transforms, the printed answers}
+The claim says that one function, and no other of its class, has the given transform. The class is that of the continuous functions, or, when the answer has jumps, that of the functions continuous from the right with a limit from the left, $D([0, \infty))$. All are proved.
+\begin{enumerate}
+% 8.2.1(a)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (7, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{3}{(s - 7)^{4}})\} = \{t \mapsto \frac{t^{3}e^{7t}}{2}\}$
+% 8.2.1(b)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (2, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{2s - 4}{s^{2} - 4s + 13})\} = \{t \mapsto 2e^{2t}\cos(3t)\}$
+% 8.2.1(c)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (-2, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{1}{s^{2} + 4s + 20})\} = \{t \mapsto \frac{e^{-2t}}{4}\sin(4t)\}$
+% 8.2.1(d)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (0, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{2}{s^{2} + 9})\} = \{t \mapsto \frac{2}{3}\sin(3t)\}$
+% 8.2.1(e)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (0, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{s^{2} - 1}{(s^{2} + 1)^{2}})\} = \{t \mapsto t\cos(t)\}$
+% 8.2.1(f)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (4, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{1}{(s - 2)^{2} - 4})\} = \{t \mapsto \frac{e^{2t}}{2}\sinh(2t)\}$
+% 8.2.1(g)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (2, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{12s - 24}{(s^{2} - 4s + 85)^{2}})\} = \{t \mapsto \frac{2te^{2t}}{3}\sin(9t)\}$
+% 8.2.1(h)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (6, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{2}{(s - 3)^{2} - 9})\} = \{t \mapsto \frac{2e^{3t}}{3}\sinh(3t)\}$
+% 8.2.1(i)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (2, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{s^{2} - 4s + 3}{(s^{2} - 4s + 5)^{2}})\} = \{t \mapsto e^{2t}t\cos(t)\}$
+% 8.2.2(a)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (7, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{2s + 3}{(s - 7)^{4}})\} = \{t \mapsto t^{2}e^{7t} + \frac{17}{6}t^{3}e^{7t}\}$
+% 8.2.2(b)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (2, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{s^{2} - 1}{(s - 2)^{6}})\} = \{t \mapsto e^{2t}(\frac{1}{6}t^{3} + \frac{1}{6}t^{4} + \frac{1}{40}t^{5})\}$
+% 8.2.2(c)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (-3, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{s + 5}{s^{2} + 6s + 18})\} = \{t \mapsto e^{-3t}(\cos(3t) + \frac{2}{3}\sin(3t))\}$
+% 8.2.2(d)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (0, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{2s + 1}{s^{2} + 9})\} = \{t \mapsto 2\cos(3t) + \frac{1}{3}\sin(3t)\}$
+% 8.2.2(e)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (-1, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{s}{s^{2} + 2s + 1})\} = \{t \mapsto (1 - t)e^{-t}\}$
+% 8.2.2(f)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (3, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{s + 1}{s^{2} - 9})\} = \{t \mapsto \cosh(3t) + \frac{1}{3}\sinh(3t)\}$
+% 8.2.2(g)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (-1, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{s^{3} + 2s^{2} - s - 3}{(s + 1)^{4}})\} = \{t \mapsto (1 - t - t^{2} - \frac{1}{6}t^{3})e^{-t}\}$
+% 8.2.2(h)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (1, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{2s + 3}{(s - 1)^{2} + 4})\} = \{t \mapsto e^{t}(2\cos(2t) + \frac{5}{2}\sin(2t))\}$
+% 8.2.2(i)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (0, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{1}{s} - \frac{s}{s^{2} + 1})\} = \{t \mapsto 1 - \cos(t)\}$
+% 8.2.2(j)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (1, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{3s + 4}{s^{2} - 1})\} = \{t \mapsto 3\cosh(t) + 4\sinh(t)\}$
+% 8.2.2(k)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (1, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{3}{s - 1} + \frac{4s + 1}{s^{2} + 9})\} = \{t \mapsto 3e^{t} + 4\cos(3t) + \frac{1}{3}\sin(3t)\}$
+% 8.2.2(l)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (0, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{3}{(s + 2)^{2}} - \frac{2s + 6}{s^{2} + 4})\} = \{t \mapsto 3te^{-2t} - 2\cos(2t) - 3\sin(2t)\}$
+% 8.2.3(a)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (2, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{3 - (s + 1)(s - 2)}{(s + 1)(s + 2)(s - 2)})\} = \{t \mapsto \frac{1}{4}e^{2t} - \frac{1}{4}e^{-2t} - e^{-t}\}$
+% 8.2.3(b)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (3, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{7 + (s + 4)(18 - 3s)}{(s - 3)(s - 1)(s + 4)})\} = \{t \mapsto \frac{1}{5}e^{-4t} - \frac{41}{5}e^{t} + 5e^{3t}\}$
+% 8.2.3(c)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (3, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{2 + (s - 2)(3 - 2s)}{(s - 2)(s + 2)(s - 3)})\} = \{t \mapsto -\frac{1}{2}e^{2t} - \frac{13}{10}e^{-2t} - \frac{1}{5}e^{3t}\}$
+% 8.2.3(d)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (2, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{3 - (s - 1)(s + 1)}{(s + 4)(s - 2)(s - 1)})\} = \{t \mapsto -\frac{2}{5}e^{-4t} - \frac{3}{5}e^{t}\}$
+% 8.2.3(e)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (2, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{3 + (s - 2)(10 - 2s - s^{2})}{(s - 2)(s + 2)(s - 1)(s + 3)})\} = \{t \mapsto \frac{3}{20}e^{2t} - \frac{37}{12}e^{-2t} + \frac{1}{3}e^{t} + \frac{8}{5}e^{-3t}\}$
+% 8.2.3(f)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (3, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{3 + (s - 3)(2s^{2} + s - 21)}{(s - 3)(s - 1)(s + 4)(s - 2)})\} = \{t \mapsto \frac{39}{10}e^{t} + \frac{3}{14}e^{3t} + \frac{23}{105}e^{-4t} - \frac{7}{3}e^{2t}\}$
+% 8.2.4(a)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (0, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{2 + 3s}{(s^{2} + 1)(s + 2)(s + 1)})\} = \{t \mapsto \frac{4}{5}e^{-2t} - \frac{1}{2}e^{-t} - \frac{3}{10}\cos(t) + \frac{11}{10}\sin(t)\}$
+% 8.2.4(b)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (0, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{3s^{2} + 2s + 1}{(s^{2} + 1)(s^{2} + 2s + 2)})\} = \{t \mapsto \frac{2}{5}\sin(t) + \frac{6}{5}\cos(t) + \frac{7}{5}e^{-t}\sin(t) - \frac{6}{5}e^{-t}\cos(t)\}$
+% 8.2.4(c)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (2, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{3s + 2}{(s - 2)(s^{2} + 2s + 5)})\} = \{t \mapsto \frac{8}{13}e^{2t} - \frac{8}{13}e^{-t}\cos(2t) + \frac{15}{26}e^{-t}\sin(2t)\}$
+% 8.2.4(d)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (1, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{3s^{2} + 2s + 1}{(s - 1)^{2}(s + 2)(s + 3)})\} = \{t \mapsto \frac{1}{2}te^{t} + \frac{3}{8}e^{t} + e^{-2t} - \frac{11}{8}e^{-3t}\}$
+% 8.2.4(e)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (1, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{2s^{2} + s + 3}{(s - 1)^{2}(s + 2)^{2}})\} = \{t \mapsto \frac{2}{3}te^{t} + \frac{1}{9}e^{t} + te^{-2t} - \frac{1}{9}e^{-2t}\}$
+% 8.2.4(f)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (1, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{3s + 2}{(s^{2} + 1)(s - 1)^{2}})\} = \{t \mapsto -e^{t} + \frac{5}{2}te^{t} + \cos(t) - \frac{3}{2}\sin(t)\}$
+% 8.2.5(a)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (0, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{3s + 2}{(s^{2} + 4)(s^{2} + 9)})\} = \{t \mapsto \frac{3}{5}\cos(2t) + \frac{1}{5}\sin(2t) - \frac{3}{5}\cos(3t) - \frac{2}{15}\sin(3t)\}$
+% 8.2.5(b)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (0, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{-4s + 1}{(s^{2} + 1)(s^{2} + 16)})\} = \{t \mapsto -\frac{4}{15}\cos(t) + \frac{1}{15}\sin(t) + \frac{4}{15}\cos(4t) - \frac{1}{60}\sin(4t)\}$
+% 8.2.5(c)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (0, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{5s + 3}{(s^{2} + 1)(s^{2} + 4)})\} = \{t \mapsto \frac{5}{3}\cos(t) + \sin(t) - \frac{5}{3}\cos(2t) - \frac{1}{2}\sin(2t)\}$
+% 8.2.5(d)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (0, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{-s + 1}{(4s^{2} + 1)(s^{2} + 1)})\} = \{t \mapsto -\frac{1}{3}\cos(\frac{t}{2}) + \frac{2}{3}\sin(\frac{t}{2}) + \frac{1}{3}\cos(t) - \frac{1}{3}\sin(t)\}$
+% 8.2.5(e)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (0, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{17s - 34}{(s^{2} + 16)(16s^{2} + 1)})\} = \{t \mapsto \frac{1}{15}\cos(\frac{t}{4}) - \frac{8}{15}\sin(\frac{t}{4}) - \frac{1}{15}\cos(4t) + \frac{1}{30}\sin(4t)\}$
+% 8.2.5(f)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (0, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{2s - 1}{(4s^{2} + 1)(9s^{2} + 1)})\} = \{t \mapsto \frac{2}{5}\cos(\frac{t}{3}) - \frac{3}{5}\sin(\frac{t}{3}) - \frac{2}{5}\cos(\frac{t}{2}) + \frac{2}{5}\sin(\frac{t}{2})\}$
+% 8.2.6(a)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (1, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{17s - 15}{(s^{2} - 2s + 5)(s^{2} + 2s + 10)})\} = \{t \mapsto e^{t}(\cos(2t) + \sin(2t)) - e^{-t}(\cos(3t) + \frac{4}{3}\sin(3t))\}$
+% 8.2.6(b)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (3, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{8s + 56}{(s^{2} - 6s + 13)(s^{2} + 2s + 5)})\} = \{t \mapsto e^{3t}(-\cos(2t) + \frac{3}{2}\sin(2t)) + e^{-t}(\cos(2t) + \frac{1}{2}\sin(2t))\}$
+% 8.2.6(c)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (2, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{s + 9}{(s^{2} + 4s + 5)(s^{2} - 4s + 13)})\} = \{t \mapsto e^{-2t}(\frac{1}{8}\cos(t) + \frac{1}{4}\sin(t)) - e^{2t}(\frac{1}{8}\cos(3t) - \frac{1}{12}\sin(3t))\}$
+% 8.2.6(d)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (3, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{3s - 2}{(s^{2} - 4s + 5)(s^{2} - 6s + 13)})\} = \{t \mapsto e^{2t}(\cos(t) + \frac{1}{2}\sin(t)) - e^{3t}(\cos(2t) - \frac{1}{4}\sin(2t))\}$
+% 8.2.6(e)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (1, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{3s - 1}{(s^{2} - 2s + 2)(s^{2} + 2s + 5)})\} = \{t \mapsto e^{t}(\frac{1}{5}\cos(t) + \frac{2}{5}\sin(t)) - e^{-t}(\frac{1}{5}\cos(2t) + \frac{2}{5}\sin(2t))\}$
+% 8.2.6(f)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (\frac{1}{2}, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{20s + 40}{(4s^{2} - 4s + 5)(4s^{2} + 4s + 5)})\} = \{t \mapsto e^{\frac{t}{2}}(-\cos(t) + \frac{9}{8}\sin(t)) + e^{-\frac{t}{2}}(\cos(t) - \frac{1}{8}\sin(t))\}$
+% 8.2.7(a)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (0, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{1}{s(s^{2} + 1)})\} = \{t \mapsto 1 - \cos(t)\}$
+% 8.2.7(b)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (1, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{1}{(s - 1)(s^{2} - 2s + 17)})\} = \{t \mapsto \frac{e^{t}}{16}(1 - \cos(4t))\}$
+% 8.2.7(c)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (2, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{3s + 2}{(s - 2)(s^{2} + 2s + 10)})\} = \{t \mapsto \frac{4}{9}e^{2t} + \frac{5}{9}e^{-t}\sin(3t) - \frac{4}{9}e^{-t}\cos(3t)\}$
+% 8.2.7(d)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (1, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{34 - 17s}{(2s - 1)(s^{2} - 2s + 5)})\} = \{t \mapsto 3e^{\frac{t}{2}} - \frac{7}{2}e^{t}\sin(2t) - 3e^{t}\cos(2t)\}$
+% 8.2.7(e)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (3, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{s + 2}{(s - 3)(s^{2} + 2s + 5)})\} = \{t \mapsto \frac{1}{4}e^{3t} - \frac{1}{4}e^{-t}\cos(2t)\}$
+% 8.2.7(f)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (2, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{2s - 2}{(s - 2)(s^{2} + 2s + 10)})\} = \{t \mapsto \frac{1}{9}e^{2t} - \frac{1}{9}e^{-t}\cos(3t) + \frac{5}{9}e^{-t}\sin(3t)\}$
+% 8.2.8(a)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (3, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{2s + 1}{(s^{2} + 1)(s - 1)(s - 3)})\} = \{t \mapsto -\frac{3}{10}\sin(t) + \frac{2}{5}\cos(t) - \frac{3}{4}e^{t} + \frac{7}{20}e^{3t}\}$
+% 8.2.8(b)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (1, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{s + 2}{(s^{2} + 2s + 2)(s^{2} - 1)})\} = \{t \mapsto -\frac{3}{5}e^{-t}\sin(t) + \frac{1}{5}e^{-t}\cos(t) - \frac{1}{2}e^{-t} + \frac{3}{10}e^{t}\}$
+% 8.2.8(c)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (2, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{2s - 1}{(s^{2} - 2s + 2)(s + 1)(s - 2)})\} = \{t \mapsto -\frac{1}{10}e^{t}\sin(t) - \frac{7}{10}e^{t}\cos(t) + \frac{1}{5}e^{-t} + \frac{1}{2}e^{2t}\}$
+% 8.2.8(d)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (1, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{s - 6}{(s^{2} - 1)(s^{2} + 4)})\} = \{t \mapsto -\frac{1}{2}e^{t} + \frac{7}{10}e^{-t} - \frac{1}{5}\cos(2t) + \frac{3}{5}\sin(2t)\}$
+% 8.2.8(e)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (2, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{2s - 3}{s(s - 2)(s^{2} - 2s + 5)})\} = \{t \mapsto \frac{3}{10} + \frac{1}{10}e^{2t} + \frac{1}{10}e^{t}\sin(2t) - \frac{2}{5}e^{t}\cos(2t)\}$
+% 8.2.8(f)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (2, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{5s - 15}{(s^{2} - 4s + 13)(s - 2)(s - 1)})\} = \{t \mapsto -\frac{4}{9}e^{2t}\cos(3t) + \frac{1}{3}e^{2t}\sin(3t) - \frac{5}{9}e^{2t} + e^{t}\}$
+% 8.4.19
+\item $\displaystyle \{f \in D([0, \infty)) \mid \forall s \in (2, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{e^{-2s}}{s - 2})\} = \{t \mapsto \begin{cases} 0 & 0 \le t < 2 \\ e^{2(t - 2)} & t \ge 2 \end{cases}\}$
+% 8.4.20
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (0, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{e^{-s}}{s(s + 1)})\} = \{t \mapsto \begin{cases} 0 & 0 \le t < 1 \\ 1 - e^{-(t - 1)} & t \ge 1 \end{cases}\}$
+% 8.4.21
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (0, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{e^{-s}}{s^{3}} + \frac{e^{-2s}}{s^{2}})\} = \{t \mapsto \begin{cases} 0 & 0 \le t < 1 \\ \frac{(t - 1)^{2}}{2} & 1 \le t < 2 \\ \frac{t^{2} - 3}{2} & t \ge 2 \end{cases}\}$
+% 8.4.22
+\item $\displaystyle \{f \in D([0, \infty)) \mid \forall s \in (0, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = (\frac{2}{s} + \frac{1}{s^{2}}) + e^{-s}(\frac{3}{s} - \frac{1}{s^{2}}) + e^{-3s}(\frac{1}{s} + \frac{1}{s^{2}}))\} = \{t \mapsto \begin{cases} 2 + t & 0 \le t < 1 \\ 6 & 1 \le t < 3 \\ t + 4 & t \ge 3 \end{cases}\}$
+% 8.4.23
+\item $\displaystyle \{f \in D([0, \infty)) \mid \forall s \in (0, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = (\frac{5}{s} - \frac{1}{s^{2}}) + e^{-3s}(\frac{6}{s} + \frac{7}{s^{2}}) + \frac{3e^{-6s}}{s^{3}})\} = \{t \mapsto \begin{cases} 5 - t & 0 \le t < 3 \\ 6t - 10 & 3 \le t < 6 \\ 44 - 12t + \frac{3}{2}t^{2} & t \ge 6 \end{cases}\}$
+% 8.4.24
+\item $\displaystyle \{f \in D([0, \infty)) \mid \forall s \in (-2, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{e^{-\pi s}(1 - 2s)}{s^{2} + 4s + 5})\} = \{t \mapsto \begin{cases} 0 & 0 \le t < \pi \\ e^{-2(t - \pi)}(2\cos(t) - 5\sin(t)) & t \ge \pi \end{cases}\}$
+% 8.4.25
+\item $\displaystyle \{f \in D([0, \infty)) \mid \forall s \in (0, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = (\frac{1}{s} - \frac{s}{s^{2} + 1}) + e^{-\frac{\pi s}{2}} \cdot \frac{3s - 1}{s^{2} + 1})\} = \{t \mapsto \begin{cases} 1 - \cos(t) & 0 \le t < \frac{\pi}{2} \\ 1 + 3\sin(t) & t \ge \frac{\pi}{2} \end{cases}\}$
+% 8.4.26
+\item $\displaystyle \{f \in D([0, \infty)) \mid \forall s \in (2, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = e^{-2s}(\frac{3(s - 3)}{(s + 1)(s - 2)} - \frac{s + 1}{(s - 1)(s - 2)}))\} = \{t \mapsto \begin{cases} 0 & 0 \le t < 2 \\ 4e^{-(t - 2)} - 4e^{2(t - 2)} + 2e^{t - 2} & t \ge 2 \end{cases}\}$
+% 8.4.27
+\item $\displaystyle \{f \in D([0, \infty)) \mid \forall s \in (0, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{1}{s} + \frac{1}{s^{2}} + e^{-s}(\frac{3}{s} + \frac{2}{s^{2}}) + e^{-3s}(\frac{4}{s} + \frac{3}{s^{2}}))\} = \{t \mapsto \begin{cases} t + 1 & 0 \le t < 1 \\ 3t + 2 & 1 \le t < 3 \\ 6t - 3 & t \ge 3 \end{cases}\}$
+% 8.4.28
+\item $\displaystyle \{f \in D([0, \infty)) \mid \forall s \in (0, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{1}{s} - \frac{2}{s^{3}} + e^{-2s}(\frac{3}{s} - \frac{1}{s^{3}}) + \frac{e^{-4s}}{s^{2}})\} = \{t \mapsto \begin{cases} 1 - t^{2} & 0 \le t < 2 \\ -\frac{3t^{2}}{2} + 2t + 2 & 2 \le t < 4 \\ -\frac{3t^{2}}{2} + 3t - 2 & t \ge 4 \end{cases}\}$
+\end{enumerate}
+
+% FILE: laplace_trench_inverses_requests
+\subsection{Trench 8.2 and 8.4: inverse Laplace transforms, as requests}
+The same functions of $s$. All are solved.
+\begin{enumerate}
+% 8.2.1(a)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (7, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{3}{(s - 7)^{4}})\}$
+% 8.2.1(b)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (2, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{2s - 4}{s^{2} - 4s + 13})\}$
+% 8.2.1(c)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (-2, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{1}{s^{2} + 4s + 20})\}$
+% 8.2.1(d)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (0, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{2}{s^{2} + 9})\}$
+% 8.2.1(e)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (0, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{s^{2} - 1}{(s^{2} + 1)^{2}})\}$
+% 8.2.1(f)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (4, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{1}{(s - 2)^{2} - 4})\}$
+% 8.2.1(g)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (2, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{12s - 24}{(s^{2} - 4s + 85)^{2}})\}$
+% 8.2.1(h)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (6, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{2}{(s - 3)^{2} - 9})\}$
+% 8.2.1(i)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (2, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{s^{2} - 4s + 3}{(s^{2} - 4s + 5)^{2}})\}$
+% 8.2.2(a)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (7, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{2s + 3}{(s - 7)^{4}})\}$
+% 8.2.2(b)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (2, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{s^{2} - 1}{(s - 2)^{6}})\}$
+% 8.2.2(c)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (-3, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{s + 5}{s^{2} + 6s + 18})\}$
+% 8.2.2(d)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (0, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{2s + 1}{s^{2} + 9})\}$
+% 8.2.2(e)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (-1, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{s}{s^{2} + 2s + 1})\}$
+% 8.2.2(f)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (3, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{s + 1}{s^{2} - 9})\}$
+% 8.2.2(g)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (-1, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{s^{3} + 2s^{2} - s - 3}{(s + 1)^{4}})\}$
+% 8.2.2(h)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (1, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{2s + 3}{(s - 1)^{2} + 4})\}$
+% 8.2.2(i)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (0, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{1}{s} - \frac{s}{s^{2} + 1})\}$
+% 8.2.2(j)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (1, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{3s + 4}{s^{2} - 1})\}$
+% 8.2.2(k)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (1, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{3}{s - 1} + \frac{4s + 1}{s^{2} + 9})\}$
+% 8.2.2(l)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (0, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{3}{(s + 2)^{2}} - \frac{2s + 6}{s^{2} + 4})\}$
+% 8.2.3(a)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (2, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{3 - (s + 1)(s - 2)}{(s + 1)(s + 2)(s - 2)})\}$
+% 8.2.3(b)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (3, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{7 + (s + 4)(18 - 3s)}{(s - 3)(s - 1)(s + 4)})\}$
+% 8.2.3(c)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (3, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{2 + (s - 2)(3 - 2s)}{(s - 2)(s + 2)(s - 3)})\}$
+% 8.2.3(d)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (2, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{3 - (s - 1)(s + 1)}{(s + 4)(s - 2)(s - 1)})\}$
+% 8.2.3(e)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (2, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{3 + (s - 2)(10 - 2s - s^{2})}{(s - 2)(s + 2)(s - 1)(s + 3)})\}$
+% 8.2.3(f)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (3, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{3 + (s - 3)(2s^{2} + s - 21)}{(s - 3)(s - 1)(s + 4)(s - 2)})\}$
+% 8.2.4(a)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (0, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{2 + 3s}{(s^{2} + 1)(s + 2)(s + 1)})\}$
+% 8.2.4(b)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (0, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{3s^{2} + 2s + 1}{(s^{2} + 1)(s^{2} + 2s + 2)})\}$
+% 8.2.4(c)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (2, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{3s + 2}{(s - 2)(s^{2} + 2s + 5)})\}$
+% 8.2.4(d)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (1, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{3s^{2} + 2s + 1}{(s - 1)^{2}(s + 2)(s + 3)})\}$
+% 8.2.4(e)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (1, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{2s^{2} + s + 3}{(s - 1)^{2}(s + 2)^{2}})\}$
+% 8.2.4(f)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (1, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{3s + 2}{(s^{2} + 1)(s - 1)^{2}})\}$
+% 8.2.5(a)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (0, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{3s + 2}{(s^{2} + 4)(s^{2} + 9)})\}$
+% 8.2.5(b)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (0, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{-4s + 1}{(s^{2} + 1)(s^{2} + 16)})\}$
+% 8.2.5(c)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (0, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{5s + 3}{(s^{2} + 1)(s^{2} + 4)})\}$
+% 8.2.5(d)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (0, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{-s + 1}{(4s^{2} + 1)(s^{2} + 1)})\}$
+% 8.2.5(e)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (0, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{17s - 34}{(s^{2} + 16)(16s^{2} + 1)})\}$
+% 8.2.5(f)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (0, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{2s - 1}{(4s^{2} + 1)(9s^{2} + 1)})\}$
+% 8.2.6(a)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (1, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{17s - 15}{(s^{2} - 2s + 5)(s^{2} + 2s + 10)})\}$
+% 8.2.6(b)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (3, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{8s + 56}{(s^{2} - 6s + 13)(s^{2} + 2s + 5)})\}$
+% 8.2.6(c)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (2, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{s + 9}{(s^{2} + 4s + 5)(s^{2} - 4s + 13)})\}$
+% 8.2.6(d)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (3, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{3s - 2}{(s^{2} - 4s + 5)(s^{2} - 6s + 13)})\}$
+% 8.2.6(e)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (1, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{3s - 1}{(s^{2} - 2s + 2)(s^{2} + 2s + 5)})\}$
+% 8.2.6(f)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (\frac{1}{2}, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{20s + 40}{(4s^{2} - 4s + 5)(4s^{2} + 4s + 5)})\}$
+% 8.2.7(a)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (0, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{1}{s(s^{2} + 1)})\}$
+% 8.2.7(b)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (1, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{1}{(s - 1)(s^{2} - 2s + 17)})\}$
+% 8.2.7(c)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (2, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{3s + 2}{(s - 2)(s^{2} + 2s + 10)})\}$
+% 8.2.7(d)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (1, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{34 - 17s}{(2s - 1)(s^{2} - 2s + 5)})\}$
+% 8.2.7(e)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (3, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{s + 2}{(s - 3)(s^{2} + 2s + 5)})\}$
+% 8.2.7(f)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (2, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{2s - 2}{(s - 2)(s^{2} + 2s + 10)})\}$
+% 8.2.8(a)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (3, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{2s + 1}{(s^{2} + 1)(s - 1)(s - 3)})\}$
+% 8.2.8(b)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (1, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{s + 2}{(s^{2} + 2s + 2)(s^{2} - 1)})\}$
+% 8.2.8(c)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (2, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{2s - 1}{(s^{2} - 2s + 2)(s + 1)(s - 2)})\}$
+% 8.2.8(d)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (1, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{s - 6}{(s^{2} - 1)(s^{2} + 4)})\}$
+% 8.2.8(e)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (2, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{2s - 3}{s(s - 2)(s^{2} - 2s + 5)})\}$
+% 8.2.8(f)
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (2, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{5s - 15}{(s^{2} - 4s + 13)(s - 2)(s - 1)})\}$
+% 8.4.19
+\item $\displaystyle \{f \in D([0, \infty)) \mid \forall s \in (2, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{e^{-2s}}{s - 2})\}$
+% 8.4.20
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (0, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{e^{-s}}{s(s + 1)})\}$
+% 8.4.21
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (0, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{e^{-s}}{s^{3}} + \frac{e^{-2s}}{s^{2}})\}$
+% 8.4.22
+\item $\displaystyle \{f \in D([0, \infty)) \mid \forall s \in (0, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = (\frac{2}{s} + \frac{1}{s^{2}}) + e^{-s}(\frac{3}{s} - \frac{1}{s^{2}}) + e^{-3s}(\frac{1}{s} + \frac{1}{s^{2}}))\}$
+% 8.4.23
+\item $\displaystyle \{f \in D([0, \infty)) \mid \forall s \in (0, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = (\frac{5}{s} - \frac{1}{s^{2}}) + e^{-3s}(\frac{6}{s} + \frac{7}{s^{2}}) + \frac{3e^{-6s}}{s^{3}})\}$
+% 8.4.24
+\item $\displaystyle \{f \in D([0, \infty)) \mid \forall s \in (-2, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{e^{-\pi s}(1 - 2s)}{s^{2} + 4s + 5})\}$
+% 8.4.25
+\item $\displaystyle \{f \in D([0, \infty)) \mid \forall s \in (0, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = (\frac{1}{s} - \frac{s}{s^{2} + 1}) + e^{-\frac{\pi s}{2}} \cdot \frac{3s - 1}{s^{2} + 1})\}$
+% 8.4.26
+\item $\displaystyle \{f \in D([0, \infty)) \mid \forall s \in (2, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = e^{-2s}(\frac{3(s - 3)}{(s + 1)(s - 2)} - \frac{s + 1}{(s - 1)(s - 2)}))\}$
+% 8.4.27
+\item $\displaystyle \{f \in D([0, \infty)) \mid \forall s \in (0, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{1}{s} + \frac{1}{s^{2}} + e^{-s}(\frac{3}{s} + \frac{2}{s^{2}}) + e^{-3s}(\frac{4}{s} + \frac{3}{s^{2}}))\}$
+% 8.4.28
+\item $\displaystyle \{f \in D([0, \infty)) \mid \forall s \in (0, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{1}{s} - \frac{2}{s^{3}} + e^{-2s}(\frac{3}{s} - \frac{1}{s^{3}}) + \frac{e^{-4s}}{s^{2}})\}$
+\end{enumerate}
+
+% FILE: ode_trench_staged
+\subsection{Trench 8.5: equations whose right side is given in pieces, the printed answers}
+The points where the formula of the right side changes are excluded from the equation, and the class $C^{1}$ joins the pieces. The printed answers, written there with unit steps, are written out on each piece. In 8.5.8 the sign in front of the term that starts at $\frac{3\pi}{2}$ is a misprint, $-$ for $+$, and stands here corrected. All are proved.
+\begin{enumerate}
+% 8.5.1
+\item $\displaystyle \{y \in C^{1}([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{\pi\}\ (y'' + y = \begin{cases} 3 & 0 \le t < \pi \\ 0 & t \ge \pi \end{cases}) \land y(0) = 0 \land y'(0) = 0\} = \{t \mapsto \begin{cases} 3(1 - \cos(t)) & 0 \le t < \pi \\ 3(1 - \cos(t)) + (-3(1 + \cos(t))) & t \ge \pi \end{cases}\}$
+% 8.5.2
+\item $\displaystyle \{y \in C^{1}([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{4\}\ (y'' + y = \begin{cases} 3 & 0 \le t < 4 \\ 2t - 5 & t \ge 4 \end{cases}) \land y(0) = 1 \land y'(0) = 0\} = \{t \mapsto \begin{cases} 3 - 2\cos(t) & 0 \le t < 4 \\ 3 - 2\cos(t) + 2(t - 4 - \sin(t - 4)) & t \ge 4 \end{cases}\}$
+% 8.5.3
+\item $\displaystyle \{y \in C^{1}([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{1\}\ (y'' - 2y' = \begin{cases} 4 & 0 \le t < 1 \\ 6 & t \ge 1 \end{cases}) \land y(0) = -6 \land y'(0) = 1\} = \{t \mapsto \begin{cases} -\frac{15}{2} + \frac{3}{2}e^{2t} - 2t & 0 \le t < 1 \\ -\frac{15}{2} + \frac{3}{2}e^{2t} - 2t + \frac{e^{2(t - 1)} - 2t + 1}{2} & t \ge 1 \end{cases}\}$
+% 8.5.4
+\item $\displaystyle \{y \in C^{1}([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{2\}\ (y'' - y = \begin{cases} e^{2t} & 0 \le t < 2 \\ 1 & t \ge 2 \end{cases}) \land y(0) = 3 \land y'(0) = -1\} = \{t \mapsto \begin{cases} \frac{1}{2}e^{t} + \frac{13}{6}e^{-t} + \frac{1}{3}e^{2t} & 0 \le t < 2 \\ \frac{1}{2}e^{t} + \frac{13}{6}e^{-t} + \frac{1}{3}e^{2t} + (-1 + \frac{1}{2}e^{t - 2} + \frac{1}{2}e^{-(t - 2)} + \frac{1}{2}e^{t + 2} - \frac{1}{6}e^{-(t - 6)} - \frac{1}{3}e^{2t}) & t \ge 2 \end{cases}\}$
+% 8.5.5
+\item $\displaystyle \{y \in C^{1}([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{1, 2\}\ (y'' - 3y' + 2y = \begin{cases} 0 & 0 \le t < 1 \\ 1 & 1 \le t < 2 \\ -1 & t \ge 2 \end{cases}) \land y(0) = -3 \land y'(0) = 1\} = \{t \mapsto \begin{cases} -7e^{t} + 4e^{2t} & 0 \le t < 1 \\ -7e^{t} + 4e^{2t} + \frac{1}{2} - e^{t - 1} + \frac{1}{2}e^{2(t - 1)} & 1 \le t < 2 \\ -7e^{t} + 4e^{2t} + \frac{1}{2} - e^{t - 1} + \frac{1}{2}e^{2(t - 1)} + (-2(\frac{1}{2} - e^{t - 2} + \frac{1}{2}e^{2(t - 2)})) & t \ge 2 \end{cases}\}$
+% 8.5.6
+\item $\displaystyle \{y \in C^{1}([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{\pi, 2\pi\}\ (y'' + 4y = \begin{cases} \sin(t) & 0 \le t < \pi \\ -\sin(t) & \pi \le t < 2\pi \\ 0 & t \ge 2\pi \end{cases}) \land y(0) = -3 \land y'(0) = 1\} = \{t \mapsto \begin{cases} \frac{1}{3}\sin(2t) - 3\cos(2t) + \frac{1}{3}\sin(t) & 0 \le t < \pi \\ \frac{1}{3}\sin(2t) - 3\cos(2t) + \frac{1}{3}\sin(t) + (-2(\frac{1}{3}\sin(t) + \frac{1}{6}\sin(2t))) & \pi \le t < 2\pi \\ \frac{1}{3}\sin(2t) - 3\cos(2t) + \frac{1}{3}\sin(t) + (-2(\frac{1}{3}\sin(t) + \frac{1}{6}\sin(2t))) + \frac{1}{3}\sin(t) - \frac{1}{6}\sin(2t) & t \ge 2\pi \end{cases}\}$
+% 8.5.7
+\item $\displaystyle \{y \in C^{1}([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{1, 2\}\ (y'' - 5y' + 4y = \begin{cases} 1 & 0 \le t < 1 \\ -1 & 1 \le t < 2 \\ 0 & t \ge 2 \end{cases}) \land y(0) = 3 \land y'(0) = -5\} = \{t \mapsto \begin{cases} \frac{1}{4} - \frac{31}{12}e^{4t} + \frac{16}{3}e^{t} & 0 \le t < 1 \\ \frac{1}{4} - \frac{31}{12}e^{4t} + \frac{16}{3}e^{t} + \frac{2}{3}e^{t - 1} - \frac{1}{6}e^{4(t - 1)} - \frac{1}{2} & 1 \le t < 2 \\ \frac{1}{4} - \frac{31}{12}e^{4t} + \frac{16}{3}e^{t} + \frac{2}{3}e^{t - 1} - \frac{1}{6}e^{4(t - 1)} - \frac{1}{2} + \frac{1}{4} + \frac{1}{12}e^{4(t - 2)} - \frac{1}{3}e^{t - 2} & t \ge 2 \end{cases}\}$
+% 8.5.8
+\item $\displaystyle \{y \in C^{1}([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{\frac{3\pi}{2}\}\ (y'' + 9y = \begin{cases} \cos(t) & 0 \le t < \frac{3\pi}{2} \\ \sin(t) & t \ge \frac{3\pi}{2} \end{cases}) \land y(0) = 0 \land y'(0) = 0\} = \{t \mapsto \begin{cases} \frac{1}{8}(\cos(t) - \cos(3t)) & 0 \le t < \frac{3\pi}{2} \\ \frac{1}{8}(\cos(t) - \cos(3t)) + \frac{1}{8}(\sin(t) - \cos(t) + \sin(3t) - \frac{1}{3}\cos(3t)) & t \ge \frac{3\pi}{2} \end{cases}\}$
+% 8.5.9
+\item $\displaystyle \{y \in C^{1}([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{\frac{\pi}{2}\}\ (y'' + 4y = \begin{cases} t & 0 \le t < \frac{\pi}{2} \\ \pi & t \ge \frac{\pi}{2} \end{cases}) \land y(0) = 0 \land y'(0) = 0\} = \{t \mapsto \begin{cases} \frac{t}{4} - \frac{1}{8}\sin(2t) & 0 \le t < \frac{\pi}{2} \\ \frac{t}{4} - \frac{1}{8}\sin(2t) + \frac{1}{8}(\pi\cos(2t) - \sin(2t) + 2\pi - 2t) & t \ge \frac{\pi}{2} \end{cases}\}$
+% 8.5.10
+\item $\displaystyle \{y \in C^{1}([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{\pi\}\ (y'' + y = \begin{cases} t & 0 \le t < \pi \\ -t & t \ge \pi \end{cases}) \land y(0) = 0 \land y'(0) = 0\} = \{t \mapsto \begin{cases} t - \sin(t) & 0 \le t < \pi \\ t - \sin(t) + (-2(t + \sin(t) + \pi\cos(t))) & t \ge \pi \end{cases}\}$
+% 8.5.11
+\item $\displaystyle \{y \in C^{1}([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{2\}\ (y'' - 3y' + 2y = \begin{cases} 0 & 0 \le t < 2 \\ 2t - 4 & t \ge 2 \end{cases}) \land y(0) = 0 \land y'(0) = 0\} = \{t \mapsto \begin{cases} 0 & 0 \le t < 2 \\ t - \frac{1}{2} + \frac{e^{2(t - 2)}}{2} - 2e^{t - 2} & t \ge 2 \end{cases}\}$
+% 8.5.12
+\item $\displaystyle \{y \in C^{1}([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{2\pi\}\ (y'' + y = \begin{cases} t & 0 \le t < 2\pi \\ -2t & t \ge 2\pi \end{cases}) \land y(0) = 1 \land y'(0) = 2\} = \{t \mapsto \begin{cases} t + \sin(t) + \cos(t) & 0 \le t < 2\pi \\ t + \sin(t) + \cos(t) + (-(3t - 3\sin(t) - 6\pi\cos(t))) & t \ge 2\pi \end{cases}\}$
+% 8.5.13
+\item $\displaystyle \{y \in C^{1}([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{2\}\ (y'' + 3y' + 2y = \begin{cases} 1 & 0 \le t < 2 \\ -1 & t \ge 2 \end{cases}) \land y(0) = 0 \land y'(0) = 0\} = \{t \mapsto \begin{cases} \frac{1}{2} + \frac{1}{2}e^{-2t} - e^{-t} & 0 \le t < 2 \\ \frac{1}{2} + \frac{1}{2}e^{-2t} - e^{-t} + 2e^{-(t - 2)} - e^{-2(t - 2)} - 1 & t \ge 2 \end{cases}\}$
+% 8.5.14
+\item $\displaystyle \{y \in C^{1}([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{1\}\ (y'' - 4y' + 3y = \begin{cases} -1 & 0 \le t < 1 \\ 1 & t \ge 1 \end{cases}) \land y(0) = 0 \land y'(0) = 0\} = \{t \mapsto \begin{cases} -\frac{1}{3} - \frac{1}{6}e^{3t} + \frac{1}{2}e^{t} & 0 \le t < 1 \\ -\frac{1}{3} - \frac{1}{6}e^{3t} + \frac{1}{2}e^{t} + \frac{2}{3} + \frac{1}{3}e^{3(t - 1)} - e^{t - 1} & t \ge 1 \end{cases}\}$
+% 8.5.15
+\item $\displaystyle \{y \in C^{1}([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{1\}\ (y'' + 2y' + y = \begin{cases} e^{t} & 0 \le t < 1 \\ e^{t} - 1 & t \ge 1 \end{cases}) \land y(0) = 3 \land y'(0) = -1\} = \{t \mapsto \begin{cases} \frac{1}{4}(e^{t} + e^{-t}(11 + 6t)) & 0 \le t < 1 \\ \frac{1}{4}(e^{t} + e^{-t}(11 + 6t)) + te^{-(t - 1)} - 1 & t \ge 1 \end{cases}\}$
+% 8.5.16
+\item $\displaystyle \{y \in C^{1}([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{1\}\ (y'' + 2y' + y = \begin{cases} 4e^{t} & 0 \le t < 1 \\ 0 & t \ge 1 \end{cases}) \land y(0) = 0 \land y'(0) = 0\} = \{t \mapsto \begin{cases} e^{t} - e^{-t} - 2te^{-t} & 0 \le t < 1 \\ e^{t} - e^{-t} - 2te^{-t} + (-(e^{t} - e^{-(t - 2)} - 2(t - 1)e^{-(t - 2)})) & t \ge 1 \end{cases}\}$
+% 8.5.17
+\item $\displaystyle \{y \in C^{1}([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{1\}\ (y'' + 3y' + 2y = \begin{cases} e^{-t} & 0 \le t < 1 \\ 0 & t \ge 1 \end{cases}) \land y(0) = 1 \land y'(0) = -1\} = \{t \mapsto \begin{cases} te^{-t} + e^{-2t} & 0 \le t < 1 \\ te^{-t} + e^{-2t} + e^{-t}(2 - t) - e^{-(2t - 1)} & t \ge 1 \end{cases}\}$
+% 8.5.18
+\item $\displaystyle \{y \in C^{1}([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{2\}\ (y'' - 4y' + 4y = \begin{cases} e^{2t} & 0 \le t < 2 \\ -e^{2t} & t \ge 2 \end{cases}) \land y(0) = 0 \land y'(0) = -1\} = \{t \mapsto \begin{cases} \frac{t^{2}e^{2t}}{2} - te^{2t} & 0 \le t < 2 \\ \frac{t^{2}e^{2t}}{2} - te^{2t} + (-(t - 2)^{2}e^{2t}) & t \ge 2 \end{cases}\}$
+% 8.5.19
+\item $\displaystyle \{y \in C^{1}([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{1, 2\}\ (y'' = \begin{cases} t^{2} & 0 \le t < 1 \\ -t & 1 \le t < 2 \\ t + 1 & t \ge 2 \end{cases}) \land y(0) = 1 \land y'(0) = 0\} = \{t \mapsto \begin{cases} \frac{t^{4}}{12} + 1 & 0 \le t < 1 \\ \frac{t^{4}}{12} + 1 + (-\frac{1}{12}(t^{4} + 2t^{3} - 10t + 7)) & 1 \le t < 2 \\ \frac{t^{4}}{12} + 1 + (-\frac{1}{12}(t^{4} + 2t^{3} - 10t + 7)) + \frac{1}{6}(2t^{3} + 3t^{2} - 36t + 44) & t \ge 2 \end{cases}\}$
+% 8.5.20
+\item $\displaystyle \{y \in C^{1}([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{2\pi, 3\pi\}\ (y'' + 2y' + 2y = \begin{cases} 1 & 0 \le t < 2\pi \\ t & 2\pi \le t < 3\pi \\ -1 & t \ge 3\pi \end{cases}) \land y(0) = 2 \land y'(0) = -1\} = \{t \mapsto \begin{cases} \frac{1}{2}e^{-t}(3\cos(t) + \sin(t)) + \frac{1}{2} & 0 \le t < 2\pi \\ \frac{1}{2}e^{-t}(3\cos(t) + \sin(t)) + \frac{1}{2} + (-(e^{-(t - 2\pi)}((\pi - 1)\cos(t) + \frac{2\pi - 1}{2}\sin(t)) + 1 - \frac{t}{2})) & 2\pi \le t < 3\pi \\ \frac{1}{2}e^{-t}(3\cos(t) + \sin(t)) + \frac{1}{2} + (-(e^{-(t - 2\pi)}((\pi - 1)\cos(t) + \frac{2\pi - 1}{2}\sin(t)) + 1 - \frac{t}{2})) + (-\frac{1}{2}(e^{-(t - 3\pi)}(3\pi\cos(t) + (3\pi + 1)\sin(t)) + t)) & t \ge 3\pi \end{cases}\}$
+\end{enumerate}
+
+% FILE: ode_trench_staged_requests
+\subsection{Trench 8.5: equations whose right side is given in pieces, as requests}
+The same problems. All are solved.
+\begin{enumerate}
+% 8.5.1
+\item $\displaystyle \{y \in C^{1}([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{\pi\}\ (y'' + y = \begin{cases} 3 & 0 \le t < \pi \\ 0 & t \ge \pi \end{cases}) \land y(0) = 0 \land y'(0) = 0\}$
+% 8.5.2
+\item $\displaystyle \{y \in C^{1}([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{4\}\ (y'' + y = \begin{cases} 3 & 0 \le t < 4 \\ 2t - 5 & t \ge 4 \end{cases}) \land y(0) = 1 \land y'(0) = 0\}$
+% 8.5.3
+\item $\displaystyle \{y \in C^{1}([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{1\}\ (y'' - 2y' = \begin{cases} 4 & 0 \le t < 1 \\ 6 & t \ge 1 \end{cases}) \land y(0) = -6 \land y'(0) = 1\}$
+% 8.5.4
+\item $\displaystyle \{y \in C^{1}([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{2\}\ (y'' - y = \begin{cases} e^{2t} & 0 \le t < 2 \\ 1 & t \ge 2 \end{cases}) \land y(0) = 3 \land y'(0) = -1\}$
+% 8.5.5
+\item $\displaystyle \{y \in C^{1}([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{1, 2\}\ (y'' - 3y' + 2y = \begin{cases} 0 & 0 \le t < 1 \\ 1 & 1 \le t < 2 \\ -1 & t \ge 2 \end{cases}) \land y(0) = -3 \land y'(0) = 1\}$
+% 8.5.6
+\item $\displaystyle \{y \in C^{1}([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{\pi, 2\pi\}\ (y'' + 4y = \begin{cases} \sin(t) & 0 \le t < \pi \\ -\sin(t) & \pi \le t < 2\pi \\ 0 & t \ge 2\pi \end{cases}) \land y(0) = -3 \land y'(0) = 1\}$
+% 8.5.7
+\item $\displaystyle \{y \in C^{1}([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{1, 2\}\ (y'' - 5y' + 4y = \begin{cases} 1 & 0 \le t < 1 \\ -1 & 1 \le t < 2 \\ 0 & t \ge 2 \end{cases}) \land y(0) = 3 \land y'(0) = -5\}$
+% 8.5.8
+\item $\displaystyle \{y \in C^{1}([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{\frac{3\pi}{2}\}\ (y'' + 9y = \begin{cases} \cos(t) & 0 \le t < \frac{3\pi}{2} \\ \sin(t) & t \ge \frac{3\pi}{2} \end{cases}) \land y(0) = 0 \land y'(0) = 0\}$
+% 8.5.9
+\item $\displaystyle \{y \in C^{1}([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{\frac{\pi}{2}\}\ (y'' + 4y = \begin{cases} t & 0 \le t < \frac{\pi}{2} \\ \pi & t \ge \frac{\pi}{2} \end{cases}) \land y(0) = 0 \land y'(0) = 0\}$
+% 8.5.10
+\item $\displaystyle \{y \in C^{1}([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{\pi\}\ (y'' + y = \begin{cases} t & 0 \le t < \pi \\ -t & t \ge \pi \end{cases}) \land y(0) = 0 \land y'(0) = 0\}$
+% 8.5.11
+\item $\displaystyle \{y \in C^{1}([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{2\}\ (y'' - 3y' + 2y = \begin{cases} 0 & 0 \le t < 2 \\ 2t - 4 & t \ge 2 \end{cases}) \land y(0) = 0 \land y'(0) = 0\}$
+% 8.5.12
+\item $\displaystyle \{y \in C^{1}([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{2\pi\}\ (y'' + y = \begin{cases} t & 0 \le t < 2\pi \\ -2t & t \ge 2\pi \end{cases}) \land y(0) = 1 \land y'(0) = 2\}$
+% 8.5.13
+\item $\displaystyle \{y \in C^{1}([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{2\}\ (y'' + 3y' + 2y = \begin{cases} 1 & 0 \le t < 2 \\ -1 & t \ge 2 \end{cases}) \land y(0) = 0 \land y'(0) = 0\}$
+% 8.5.14
+\item $\displaystyle \{y \in C^{1}([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{1\}\ (y'' - 4y' + 3y = \begin{cases} -1 & 0 \le t < 1 \\ 1 & t \ge 1 \end{cases}) \land y(0) = 0 \land y'(0) = 0\}$
+% 8.5.15
+\item $\displaystyle \{y \in C^{1}([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{1\}\ (y'' + 2y' + y = \begin{cases} e^{t} & 0 \le t < 1 \\ e^{t} - 1 & t \ge 1 \end{cases}) \land y(0) = 3 \land y'(0) = -1\}$
+% 8.5.16
+\item $\displaystyle \{y \in C^{1}([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{1\}\ (y'' + 2y' + y = \begin{cases} 4e^{t} & 0 \le t < 1 \\ 0 & t \ge 1 \end{cases}) \land y(0) = 0 \land y'(0) = 0\}$
+% 8.5.17
+\item $\displaystyle \{y \in C^{1}([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{1\}\ (y'' + 3y' + 2y = \begin{cases} e^{-t} & 0 \le t < 1 \\ 0 & t \ge 1 \end{cases}) \land y(0) = 1 \land y'(0) = -1\}$
+% 8.5.18
+\item $\displaystyle \{y \in C^{1}([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{2\}\ (y'' - 4y' + 4y = \begin{cases} e^{2t} & 0 \le t < 2 \\ -e^{2t} & t \ge 2 \end{cases}) \land y(0) = 0 \land y'(0) = -1\}$
+% 8.5.19
+\item $\displaystyle \{y \in C^{1}([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{1, 2\}\ (y'' = \begin{cases} t^{2} & 0 \le t < 1 \\ -t & 1 \le t < 2 \\ t + 1 & t \ge 2 \end{cases}) \land y(0) = 1 \land y'(0) = 0\}$
+% 8.5.20
+\item $\displaystyle \{y \in C^{1}([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{2\pi, 3\pi\}\ (y'' + 2y' + 2y = \begin{cases} 1 & 0 \le t < 2\pi \\ t & 2\pi \le t < 3\pi \\ -1 & t \ge 3\pi \end{cases}) \land y(0) = 2 \land y'(0) = -1\}$
+\end{enumerate}
+
+% FILE: ode_trench_impulses
+\subsection{Trench 8.7: impulses, the printed answers}
+An impulse $k\delta(t - p)$ in $ay'' + by' + cy$ is the jump $k/a$ of $y'$ at $p$, with $y$ continuous; an impulse at $0$ adds $k/a$ to $y'(0)$. Three answers are misprinted, and stand here corrected: in 8.7.15 the terms of the two impulses lack the factor $\frac{1}{4}$; in 8.7.18 the terms of the two impulses lack the factors $t - 1$ and $t - 2$; in 8.7.22 the exponent $3t$ must be $2t$. All are proved.
+\begin{enumerate}
+% 8.7.1
+\item $\displaystyle \{y \in C([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{1\}\ (y'' + 3y' + 2y = 6e^{2t}) \land y(0) = 2 \land y'(0) = -6 \land y'(1^{+}) - y'(1^{-}) = 2\} = \{t \mapsto \begin{cases} \frac{1}{2}e^{2t} - 4e^{-t} + \frac{11}{2}e^{-2t} & 0 \le t < 1 \\ \frac{1}{2}e^{2t} - 4e^{-t} + \frac{11}{2}e^{-2t} + 2(e^{-(t - 1)} - e^{-2(t - 1)}) & t \ge 1 \end{cases}\}$
+% 8.7.2
+\item $\displaystyle \{y \in C([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{1\}\ (y'' + y' - 2y = -10e^{-t}) \land y(0) = 7 \land y'(0) = -9 \land y'(1^{+}) - y'(1^{-}) = 5\} = \{t \mapsto \begin{cases} 2e^{-2t} + 5e^{-t} & 0 \le t < 1 \\ 2e^{-2t} + 5e^{-t} + \frac{5}{3}(e^{t - 1} - e^{-2(t - 1)}) & t \ge 1 \end{cases}\}$
+% 8.7.3
+\item $\displaystyle \{y \in C([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{1\}\ (y'' - 4y = 2e^{-t}) \land y(0) = -1 \land y'(0) = 2 \land y'(1^{+}) - y'(1^{-}) = 5\} = \{t \mapsto \begin{cases} \frac{1}{6}e^{2t} - \frac{2}{3}e^{-t} - \frac{1}{2}e^{-2t} & 0 \le t < 1 \\ \frac{1}{6}e^{2t} - \frac{2}{3}e^{-t} - \frac{1}{2}e^{-2t} + \frac{5}{2}\sinh(2(t - 1)) & t \ge 1 \end{cases}\}$
+% 8.7.4
+\item $\displaystyle \{y \in C([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{\frac{\pi}{2}\}\ (y'' + y = \sin(3t)) \land y(0) = 1 \land y'(0) = -1 \land y'(\frac{\pi}{2}^{+}) - y'(\frac{\pi}{2}^{-}) = 2\} = \{t \mapsto \begin{cases} \frac{1}{8}(8\cos(t) - 5\sin(t) - \sin(3t)) & 0 \le t < \frac{\pi}{2} \\ \frac{1}{8}(8\cos(t) - 5\sin(t) - \sin(3t)) - 2\cos(t) & t \ge \frac{\pi}{2} \end{cases}\}$
+% 8.7.5
+\item $\displaystyle \{y \in C([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{3\pi\}\ (y'' + 4y = 4) \land y(0) = 0 \land y'(0) = 1 \land y'(3\pi^{+}) - y'(3\pi^{-}) = 1\} = \{t \mapsto \begin{cases} 1 - \cos(2t) + \frac{1}{2}\sin(2t) & 0 \le t < 3\pi \\ 1 - \cos(2t) + \frac{1}{2}\sin(2t) + \frac{1}{2}\sin(2t) & t \ge 3\pi \end{cases}\}$
+% 8.7.6
+\item $\displaystyle \{y \in C([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{2\}\ (y'' - y = 8) \land y(0) = -1 \land y'(0) = 1 \land y'(2^{+}) - y'(2^{-}) = 2\} = \{t \mapsto \begin{cases} 4e^{t} + 3e^{-t} - 8 & 0 \le t < 2 \\ 4e^{t} + 3e^{-t} - 8 + 2\sinh(t - 2) & t \ge 2 \end{cases}\}$
+% 8.7.7
+\item $\displaystyle \{y \in C([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{6\}\ (y'' + y' = e^{t}) \land y(0) = -1 \land y'(0) = 4 \land y'(6^{+}) - y'(6^{-}) = 3\} = \{t \mapsto \begin{cases} \frac{1}{2}e^{t} - \frac{7}{2}e^{-t} + 2 & 0 \le t < 6 \\ \frac{1}{2}e^{t} - \frac{7}{2}e^{-t} + 2 + 3(1 - e^{-(t - 6)}) & t \ge 6 \end{cases}\}$
+% 8.7.8
+\item $\displaystyle \{y \in C([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{\frac{\pi}{2}\}\ (y'' + 4y = 8e^{2t}) \land y(0) = 8 \land y'(0) = 0 \land y'(\frac{\pi}{2}^{+}) - y'(\frac{\pi}{2}^{-}) = 1\} = \{t \mapsto \begin{cases} e^{2t} + 7\cos(2t) - \sin(2t) & 0 \le t < \frac{\pi}{2} \\ e^{2t} + 7\cos(2t) - \sin(2t) - \frac{1}{2}\sin(2t) & t \ge \frac{\pi}{2} \end{cases}\}$
+% 8.7.9
+\item $\displaystyle \{y \in C([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{1\}\ (y'' + 3y' + 2y = 1) \land y(0) = 1 \land y'(0) = -1 \land y'(1^{+}) - y'(1^{-}) = 1\} = \{t \mapsto \begin{cases} \frac{1}{2}(1 + e^{-2t}) & 0 \le t < 1 \\ \frac{1}{2}(1 + e^{-2t}) + e^{-(t - 1)} - e^{-2(t - 1)} & t \ge 1 \end{cases}\}$
+% 8.7.10
+\item $\displaystyle \{y \in C([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{2\}\ (y'' + 2y' + y = e^{t}) \land y(0) = -1 \land y'(0) = 2 \land y'(2^{+}) - y'(2^{-}) = 2\} = \{t \mapsto \begin{cases} \frac{1}{4}e^{t} + \frac{1}{4}e^{-t}(2t - 5) & 0 \le t < 2 \\ \frac{1}{4}e^{t} + \frac{1}{4}e^{-t}(2t - 5) + 2(t - 2)e^{-(t - 2)} & t \ge 2 \end{cases}\}$
+% 8.7.11
+\item $\displaystyle \{y \in C([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{\frac{\pi}{2}\}\ (y'' + 4y = \sin(t)) \land y(0) = 0 \land y'(0) = 2 \land y'(\frac{\pi}{2}^{+}) - y'(\frac{\pi}{2}^{-}) = 1\} = \{t \mapsto \begin{cases} \frac{1}{6}(2\sin(t) + 5\sin(2t)) & 0 \le t < \frac{\pi}{2} \\ \frac{1}{6}(2\sin(t) + 5\sin(2t)) - \frac{1}{2}\sin(2t) & t \ge \frac{\pi}{2} \end{cases}\}$
+% 8.7.12
+\item $\displaystyle \{y \in C([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{\pi, 2\pi\}\ (y'' + 2y' + 2y = 0) \land y(0) = -1 \land y'(0) = 2 \land y'(\pi^{+}) - y'(\pi^{-}) = 1 \land y'(2\pi^{+}) - y'(2\pi^{-}) = -3\} = \{t \mapsto \begin{cases} e^{-t}(\sin(t) - \cos(t)) & 0 \le t < \pi \\ e^{-t}(\sin(t) - \cos(t)) + (-e^{-(t - \pi)}\sin(t)) & \pi \le t < 2\pi \\ e^{-t}(\sin(t) - \cos(t)) + (-e^{-(t - \pi)}\sin(t)) + (-3e^{-(t - 2\pi)}\sin(t)) & t \ge 2\pi \end{cases}\}$
+% 8.7.13
+\item $\displaystyle \{y \in C([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{\frac{\pi}{6}, \frac{\pi}{3}\}\ (y'' + 4y' + 13y = 0) \land y(0) = 1 \land y'(0) = 2 \land y'(\frac{\pi}{6}^{+}) - y'(\frac{\pi}{6}^{-}) = 1 \land y'(\frac{\pi}{3}^{+}) - y'(\frac{\pi}{3}^{-}) = 2\} = \{t \mapsto \begin{cases} e^{-2t}(\cos(3t) + \frac{4}{3}\sin(3t)) & 0 \le t < \frac{\pi}{6} \\ e^{-2t}(\cos(3t) + \frac{4}{3}\sin(3t)) + (-\frac{1}{3}e^{-2(t - \frac{\pi}{6})}\cos(3t)) & \frac{\pi}{6} \le t < \frac{\pi}{3} \\ e^{-2t}(\cos(3t) + \frac{4}{3}\sin(3t)) + (-\frac{1}{3}e^{-2(t - \frac{\pi}{6})}\cos(3t)) + (-\frac{2}{3}e^{-2(t - \frac{\pi}{3})}\sin(3t)) & t \ge \frac{\pi}{3} \end{cases}\}$
+% 8.7.14
+\item $\displaystyle \{y \in C([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{2\}\ (2y'' - 3y' - 2y = 1) \land y(0) = -1 \land y'(0) = 2 \land y'(2^{+}) - y'(2^{-}) = \frac{1}{2}\} = \{t \mapsto \begin{cases} \frac{7}{10}e^{2t} - \frac{6}{5}e^{-\frac{t}{2}} - \frac{1}{2} & 0 \le t < 2 \\ \frac{7}{10}e^{2t} - \frac{6}{5}e^{-\frac{t}{2}} - \frac{1}{2} + \frac{1}{5}(e^{2(t - 2)} - e^{-\frac{t - 2}{2}}) & t \ge 2 \end{cases}\}$
+% 8.7.15
+\item $\displaystyle \{y \in C([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{\frac{\pi}{2}, \pi\}\ (4y'' - 4y' + 5y = 4\sin(t) - 4\cos(t)) \land y(0) = 1 \land y'(0) = 1 \land y'(\frac{\pi}{2}^{+}) - y'(\frac{\pi}{2}^{-}) = \frac{1}{4} \land y'(\pi^{+}) - y'(\pi^{-}) = -\frac{1}{4}\} = \{t \mapsto \begin{cases} \frac{1}{17}(12\cos(t) + 20\sin(t)) + \frac{1}{34}e^{\frac{t}{2}}(10\cos(t) - 11\sin(t)) & 0 \le t < \frac{\pi}{2} \\ \frac{1}{17}(12\cos(t) + 20\sin(t)) + \frac{1}{34}e^{\frac{t}{2}}(10\cos(t) - 11\sin(t)) + (-\frac{1}{4}e^{\frac{2t - \pi}{4}}\cos(t)) & \frac{\pi}{2} \le t < \pi \\ \frac{1}{17}(12\cos(t) + 20\sin(t)) + \frac{1}{34}e^{\frac{t}{2}}(10\cos(t) - 11\sin(t)) + (-\frac{1}{4}e^{\frac{2t - \pi}{4}}\cos(t)) + \frac{1}{4}e^{\frac{t - \pi}{2}}\sin(t) & t \ge \pi \end{cases}\}$
+% 8.7.16
+\item $\displaystyle \{y \in C([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{\frac{\pi}{2}, \pi\}\ (y'' + y = \cos(2t)) \land y(0) = 0 \land y'(0) = -1 \land y'(\frac{\pi}{2}^{+}) - y'(\frac{\pi}{2}^{-}) = 2 \land y'(\pi^{+}) - y'(\pi^{-}) = -3\} = \{t \mapsto \begin{cases} \frac{1}{3}(\cos(t) - \cos(2t) - 3\sin(t)) & 0 \le t < \frac{\pi}{2} \\ \frac{1}{3}(\cos(t) - \cos(2t) - 3\sin(t)) - 2\cos(t) & \frac{\pi}{2} \le t < \pi \\ \frac{1}{3}(\cos(t) - \cos(2t) - 3\sin(t)) - 2\cos(t) + 3\sin(t) & t \ge \pi \end{cases}\}$
+% 8.7.17
+\item $\displaystyle \{y \in C([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{1, 2\}\ (y'' - y = 4e^{-t}) \land y(0) = 0 \land y'(0) = 0 \land y'(1^{+}) - y'(1^{-}) = -5 \land y'(2^{+}) - y'(2^{-}) = 3\} = \{t \mapsto \begin{cases} e^{t} - e^{-t}(1 + 2t) & 0 \le t < 1 \\ e^{t} - e^{-t}(1 + 2t) + (-5\sinh(t - 1)) & 1 \le t < 2 \\ e^{t} - e^{-t}(1 + 2t) + (-5\sinh(t - 1)) + 3\sinh(t - 2) & t \ge 2 \end{cases}\}$
+% 8.7.18
+\item $\displaystyle \{y \in C([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{1, 2\}\ (y'' + 2y' + y = e^{t}) \land y(0) = 0 \land y'(0) = -1 \land y'(1^{+}) - y'(1^{-}) = -1 \land y'(2^{+}) - y'(2^{-}) = 2\} = \{t \mapsto \begin{cases} \frac{1}{4}(e^{t} - e^{-t}(1 + 6t)) & 0 \le t < 1 \\ \frac{1}{4}(e^{t} - e^{-t}(1 + 6t)) + (-(t - 1)e^{-(t - 1)}) & 1 \le t < 2 \\ \frac{1}{4}(e^{t} - e^{-t}(1 + 6t)) + (-(t - 1)e^{-(t - 1)}) + 2(t - 2)e^{-(t - 2)} & t \ge 2 \end{cases}\}$
+% 8.7.19
+\item $\displaystyle \{y \in C([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{\pi, 2\pi\}\ (y'' + y = \begin{cases} \sin(2t) & 0 \le t < \pi \\ 0 & t \ge \pi \end{cases}) \land y(0) = 0 \land y'(0) = 1 \land y'(\pi^{+}) - y'(\pi^{-}) = 0 \land y'(2\pi^{+}) - y'(2\pi^{-}) = 1\} = \{t \mapsto \begin{cases} \frac{5}{3}\sin(t) - \frac{1}{3}\sin(2t) & 0 \le t < \pi \\ \frac{5}{3}\sin(t) - \frac{1}{3}\sin(2t) + \frac{1}{3}(\sin(2t) + 2\sin(t)) & \pi \le t < 2\pi \\ \frac{5}{3}\sin(t) - \frac{1}{3}\sin(2t) + \frac{1}{3}(\sin(2t) + 2\sin(t)) + \sin(t) & t \ge 2\pi \end{cases}\}$
+% 8.7.20
+\item $\displaystyle \{y \in C([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{\frac{\pi}{2}, \pi, \frac{3\pi}{2}\}\ (y'' + 4y = \begin{cases} 1 & 0 \le t < \frac{\pi}{2} \\ 2 & t \ge \frac{\pi}{2} \end{cases}) \land y(0) = 1 \land y'(0) = -1 \land y'(\frac{\pi}{2}^{+}) - y'(\frac{\pi}{2}^{-}) = 0 \land y'(\pi^{+}) - y'(\pi^{-}) = 1 \land y'(\frac{3\pi}{2}^{+}) - y'(\frac{3\pi}{2}^{-}) = -3\} = \{t \mapsto \begin{cases} \frac{3}{4}\cos(2t) - \frac{1}{2}\sin(2t) + \frac{1}{4} & 0 \le t < \frac{\pi}{2} \\ \frac{3}{4}\cos(2t) - \frac{1}{2}\sin(2t) + \frac{1}{4} + \frac{1}{4}(1 + \cos(2t)) & \frac{\pi}{2} \le t < \pi \\ \frac{3}{4}\cos(2t) - \frac{1}{2}\sin(2t) + \frac{1}{4} + \frac{1}{4}(1 + \cos(2t)) + \frac{1}{2}\sin(2t) & \pi \le t < \frac{3\pi}{2} \\ \frac{3}{4}\cos(2t) - \frac{1}{2}\sin(2t) + \frac{1}{4} + \frac{1}{4}(1 + \cos(2t)) + \frac{1}{2}\sin(2t) + \frac{3}{2}\sin(2t) & t \ge \frac{3\pi}{2} \end{cases}\}$
+% 8.7.21
+\item $\displaystyle \{y \in C^{1}([0, \infty)) \mid \forall t \in [0, \infty)\ (y'' + y = 0) \land y(0) = 1 \land y'(0) = -2 + 1\} = \{t \mapsto \cos(t) - \sin(t)\}$
+% 8.7.22
+\item $\displaystyle \{y \in C^{1}([0, \infty)) \mid \forall t \in [0, \infty)\ (y'' - 4y = 0) \land y(0) = -1 \land y'(0) = 7 + 3\} = \{t \mapsto \frac{1}{4}(8e^{2t} - 12e^{-2t})\}$
+% 8.7.23
+\item $\displaystyle \{y \in C^{1}([0, \infty)) \mid \forall t \in [0, \infty)\ (y'' + 3y' + 2y = 0) \land y(0) = 0 \land y'(0) = 0 - 5\} = \{t \mapsto 5(e^{-2t} - e^{-t})\}$
+% 8.7.24
+\item $\displaystyle \{y \in C^{1}([0, \infty)) \mid \forall t \in [0, \infty)\ (y'' + 4y' + 4y = 0) \land y(0) = 1 \land y'(0) = 5 - 1\} = \{t \mapsto e^{-2t}(1 + 6t)\}$
+% 8.7.25
+\item $\displaystyle \{y \in C^{1}([0, \infty)) \mid \forall t \in [0, \infty)\ (4y'' + 4y' + y = 0) \land y(0) = 1 \land y'(0) = -6 + \frac{3}{4}\} = \{t \mapsto \frac{1}{4}e^{-\frac{t}{2}}(4 - 19t)\}$
+\end{enumerate}
+
+% FILE: ode_trench_impulses_requests
+\subsection{Trench 8.7: impulses, as requests}
+The same problems. All are solved.
+\begin{enumerate}
+% 8.7.1
+\item $\displaystyle \{y \in C([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{1\}\ (y'' + 3y' + 2y = 6e^{2t}) \land y(0) = 2 \land y'(0) = -6 \land y'(1^{+}) - y'(1^{-}) = 2\}$
+% 8.7.2
+\item $\displaystyle \{y \in C([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{1\}\ (y'' + y' - 2y = -10e^{-t}) \land y(0) = 7 \land y'(0) = -9 \land y'(1^{+}) - y'(1^{-}) = 5\}$
+% 8.7.3
+\item $\displaystyle \{y \in C([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{1\}\ (y'' - 4y = 2e^{-t}) \land y(0) = -1 \land y'(0) = 2 \land y'(1^{+}) - y'(1^{-}) = 5\}$
+% 8.7.4
+\item $\displaystyle \{y \in C([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{\frac{\pi}{2}\}\ (y'' + y = \sin(3t)) \land y(0) = 1 \land y'(0) = -1 \land y'(\frac{\pi}{2}^{+}) - y'(\frac{\pi}{2}^{-}) = 2\}$
+% 8.7.5
+\item $\displaystyle \{y \in C([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{3\pi\}\ (y'' + 4y = 4) \land y(0) = 0 \land y'(0) = 1 \land y'(3\pi^{+}) - y'(3\pi^{-}) = 1\}$
+% 8.7.6
+\item $\displaystyle \{y \in C([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{2\}\ (y'' - y = 8) \land y(0) = -1 \land y'(0) = 1 \land y'(2^{+}) - y'(2^{-}) = 2\}$
+% 8.7.7
+\item $\displaystyle \{y \in C([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{6\}\ (y'' + y' = e^{t}) \land y(0) = -1 \land y'(0) = 4 \land y'(6^{+}) - y'(6^{-}) = 3\}$
+% 8.7.8
+\item $\displaystyle \{y \in C([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{\frac{\pi}{2}\}\ (y'' + 4y = 8e^{2t}) \land y(0) = 8 \land y'(0) = 0 \land y'(\frac{\pi}{2}^{+}) - y'(\frac{\pi}{2}^{-}) = 1\}$
+% 8.7.9
+\item $\displaystyle \{y \in C([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{1\}\ (y'' + 3y' + 2y = 1) \land y(0) = 1 \land y'(0) = -1 \land y'(1^{+}) - y'(1^{-}) = 1\}$
+% 8.7.10
+\item $\displaystyle \{y \in C([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{2\}\ (y'' + 2y' + y = e^{t}) \land y(0) = -1 \land y'(0) = 2 \land y'(2^{+}) - y'(2^{-}) = 2\}$
+% 8.7.11
+\item $\displaystyle \{y \in C([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{\frac{\pi}{2}\}\ (y'' + 4y = \sin(t)) \land y(0) = 0 \land y'(0) = 2 \land y'(\frac{\pi}{2}^{+}) - y'(\frac{\pi}{2}^{-}) = 1\}$
+% 8.7.12
+\item $\displaystyle \{y \in C([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{\pi, 2\pi\}\ (y'' + 2y' + 2y = 0) \land y(0) = -1 \land y'(0) = 2 \land y'(\pi^{+}) - y'(\pi^{-}) = 1 \land y'(2\pi^{+}) - y'(2\pi^{-}) = -3\}$
+% 8.7.13
+\item $\displaystyle \{y \in C([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{\frac{\pi}{6}, \frac{\pi}{3}\}\ (y'' + 4y' + 13y = 0) \land y(0) = 1 \land y'(0) = 2 \land y'(\frac{\pi}{6}^{+}) - y'(\frac{\pi}{6}^{-}) = 1 \land y'(\frac{\pi}{3}^{+}) - y'(\frac{\pi}{3}^{-}) = 2\}$
+% 8.7.14
+\item $\displaystyle \{y \in C([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{2\}\ (2y'' - 3y' - 2y = 1) \land y(0) = -1 \land y'(0) = 2 \land y'(2^{+}) - y'(2^{-}) = \frac{1}{2}\}$
+% 8.7.15
+\item $\displaystyle \{y \in C([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{\frac{\pi}{2}, \pi\}\ (4y'' - 4y' + 5y = 4\sin(t) - 4\cos(t)) \land y(0) = 1 \land y'(0) = 1 \land y'(\frac{\pi}{2}^{+}) - y'(\frac{\pi}{2}^{-}) = \frac{1}{4} \land y'(\pi^{+}) - y'(\pi^{-}) = -\frac{1}{4}\}$
+% 8.7.16
+\item $\displaystyle \{y \in C([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{\frac{\pi}{2}, \pi\}\ (y'' + y = \cos(2t)) \land y(0) = 0 \land y'(0) = -1 \land y'(\frac{\pi}{2}^{+}) - y'(\frac{\pi}{2}^{-}) = 2 \land y'(\pi^{+}) - y'(\pi^{-}) = -3\}$
+% 8.7.17
+\item $\displaystyle \{y \in C([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{1, 2\}\ (y'' - y = 4e^{-t}) \land y(0) = 0 \land y'(0) = 0 \land y'(1^{+}) - y'(1^{-}) = -5 \land y'(2^{+}) - y'(2^{-}) = 3\}$
+% 8.7.18
+\item $\displaystyle \{y \in C([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{1, 2\}\ (y'' + 2y' + y = e^{t}) \land y(0) = 0 \land y'(0) = -1 \land y'(1^{+}) - y'(1^{-}) = -1 \land y'(2^{+}) - y'(2^{-}) = 2\}$
+% 8.7.19
+\item $\displaystyle \{y \in C([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{\pi, 2\pi\}\ (y'' + y = \begin{cases} \sin(2t) & 0 \le t < \pi \\ 0 & t \ge \pi \end{cases}) \land y(0) = 0 \land y'(0) = 1 \land y'(\pi^{+}) - y'(\pi^{-}) = 0 \land y'(2\pi^{+}) - y'(2\pi^{-}) = 1\}$
+% 8.7.20
+\item $\displaystyle \{y \in C([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{\frac{\pi}{2}, \pi, \frac{3\pi}{2}\}\ (y'' + 4y = \begin{cases} 1 & 0 \le t < \frac{\pi}{2} \\ 2 & t \ge \frac{\pi}{2} \end{cases}) \land y(0) = 1 \land y'(0) = -1 \land y'(\frac{\pi}{2}^{+}) - y'(\frac{\pi}{2}^{-}) = 0 \land y'(\pi^{+}) - y'(\pi^{-}) = 1 \land y'(\frac{3\pi}{2}^{+}) - y'(\frac{3\pi}{2}^{-}) = -3\}$
+% 8.7.21
+\item $\displaystyle \{y \in C^{1}([0, \infty)) \mid \forall t \in [0, \infty)\ (y'' + y = 0) \land y(0) = 1 \land y'(0) = -2 + 1\}$
+% 8.7.22
+\item $\displaystyle \{y \in C^{1}([0, \infty)) \mid \forall t \in [0, \infty)\ (y'' - 4y = 0) \land y(0) = -1 \land y'(0) = 7 + 3\}$
+% 8.7.23
+\item $\displaystyle \{y \in C^{1}([0, \infty)) \mid \forall t \in [0, \infty)\ (y'' + 3y' + 2y = 0) \land y(0) = 0 \land y'(0) = 0 - 5\}$
+% 8.7.24
+\item $\displaystyle \{y \in C^{1}([0, \infty)) \mid \forall t \in [0, \infty)\ (y'' + 4y' + 4y = 0) \land y(0) = 1 \land y'(0) = 5 - 1\}$
+% 8.7.25
+\item $\displaystyle \{y \in C^{1}([0, \infty)) \mid \forall t \in [0, \infty)\ (4y'' + 4y' + y = 0) \land y(0) = 1 \land y'(0) = -6 + \frac{3}{4}\}$
+\end{enumerate}
+
+% FILE: ode_transform_unseen
+\subsection{Transforms and equations in pieces that the book does not have}
+Transforms, inverse transforms and equations of order one to four, with irrational roots, phases and points that are multiples of $\pi$. All are solved.
+\begin{enumerate}
+\item $\displaystyle \{F \in C((2, \infty)) \mid \forall s \in (2, \infty)\ (F(s) = \int_{0}^{\infty} e^{-st} (t^{2}e^{2t}\cos(3t) - 5t^{4})\,dt)\}$
+\item $\displaystyle \{F \in C((-1, \infty)) \mid \forall s \in (-1, \infty)\ (F(s) = \int_{0}^{\infty} e^{-st} e^{-t}\cos(\sqrt{3} t)\,dt)\}$
+\item $\displaystyle \{F \in C((0, \infty)) \mid \forall s \in (0, \infty)\ (F(s) = \int_{0}^{\infty} e^{-st} \begin{cases} \sin(t) & 0 \le t < \frac{\pi}{2} \\ t & t \ge \frac{\pi}{2} \end{cases}\,dt)\}$
+\item $\displaystyle \{F \in C((0, \infty)) \mid \forall s \in (0, \infty)\ (F(s) = \int_{0}^{\infty} e^{-st} \cos(t + \frac{\pi}{3})\,dt)\}$
+\item $\displaystyle \{F \in C((0, \infty)) \mid \forall s \in (0, \infty)\ (F(s) = \int_{0}^{\infty} e^{-st} \begin{cases} 1 & 0 \le t < \frac{1}{2} \\ -1 & \frac{1}{2} \le t < 1 \\ 0 & t \ge 1 \end{cases}\,dt)\}$
+\item $\displaystyle \{F \in C((0, \infty)) \mid \forall s \in (0, \infty)\ (F(s) = \int_{0}^{\infty} e^{-st} \sin^{3}(t)\,dt)\}$
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (2, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{1}{s^{2} - 2})\}$
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (0, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{s}{s^{2} + s + 1})\}$
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (0, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{s^{3} + 1}{(s^{2} + 1)^{2}(s + 3)})\}$
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (0, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{e^{-s}}{s^{2} + 9})\}$
+\item $\displaystyle \{f \in D([0, \infty)) \mid \forall s \in (-1, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{se^{-\pi s}}{(s + 1)^{2}})\}$
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (0, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{(1 - e^{-s})^{2}}{s^{2}})\}$
+\item $\displaystyle \{y \in C([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{1\}\ (y' + 2y = \begin{cases} t & 0 \le t < 1 \\ 1 & t \ge 1 \end{cases}) \land y(0) = 1\}$
+\item $\displaystyle \{y \in C^{2}([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{2\}\ (y''' - y' = \begin{cases} 1 & 0 \le t < 2 \\ 0 & t \ge 2 \end{cases}) \land y(0) = 0 \land y'(0) = 1 \land y''(0) = 0\}$
+\item $\displaystyle \{y \in C^{1}([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{\frac{\pi}{2}, \pi\}\ (y'' + y = \begin{cases} \sin(t) & 0 \le t < \frac{\pi}{2} \\ 0 & \frac{\pi}{2} \le t < \pi \\ \cos(t) & t \ge \pi \end{cases}) \land y(0) = 0 \land y'(0) = 0\}$
+\item $\displaystyle \{y \in C([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{\pi, 2\pi\}\ (y'' + 2y' + 2y = 0) \land y(0) = 1 \land y'(0) = 0 \land y'(\pi^{+}) - y'(\pi^{-}) = 1 \land y'((2\pi)^{+}) - y'((2\pi)^{-}) = -1\}$
+\item $\displaystyle \{y \in C([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{1\}\ (y'' - 2y = 0) \land y(0) = 0 \land y'(0) = 0 \land y'(1^{+}) - y'(1^{-}) = 1\}$
+\item $\displaystyle \{y \in C^{3}([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{1\}\ (y'''' + 5y'' + 4y = \begin{cases} 0 & 0 \le t < 1 \\ 4 & t \ge 1 \end{cases}) \land y(0) = 1 \land y'(0) = 0 \land y''(0) = 0 \land y'''(0) = 0\}$
+\item $\displaystyle \{y \in C^{1}([0, \infty)) \mid \forall t \in [0, \infty)\ (y'' + 4y = t) \land y(0) = 0 \land y'(0) = 0\}$
+\item $\displaystyle \{y \in C^{1}([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{2\}\ (4y'' + 4y' + y = \begin{cases} e^{-t} & 0 \le t < 2 \\ 0 & t \ge 2 \end{cases}) \land y(0) = 0 \land y'(0) = \frac{1}{2}\}$
+\end{enumerate}
+
+% FILE: false_ode_transform
+\subsection{Wrong transforms and wrong solutions in pieces}
+A sign, a factor or a shift is wrong in the transforms; in the equations a piece is taken from another problem, starts from another value, does not join, or ignores an impulse. All are false.
+\begin{enumerate}
+\item $\displaystyle \forall s \in (1, \infty)\ (\int_{0}^{\infty} e^{-st} te^{t}\,dt = \frac{1}{(s + 1)^{2}})$
+\item $\displaystyle \forall s \in (0, \infty)\ (\int_{0}^{\infty} e^{-st} \sin(3t)\,dt = \frac{3s}{s^{2} + 9})$
+\item $\displaystyle \forall s \in (0, \infty)\ (\int_{0}^{\infty} e^{-st} \begin{cases} 1 & 0 \le t < 1 \\ 3 & t \ge 1 \end{cases}\,dt = \frac{1}{s} + \frac{2}{s})$
+\item $\displaystyle \forall s \in (0, \infty)\ (\int_{0}^{\infty} e^{-st} \begin{cases} t & 0 \le t < 1 \\ 1 & t \ge 1 \end{cases}\,dt = \frac{1}{s^{2}} - \frac{e^{-s}}{s^{2}} - \frac{e^{-s}}{s})$
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (2, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{1}{(s - 2)^{3}})\} = \{t \mapsto t^{2}e^{2t}\}$
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (0, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{s}{(s^{2} + 1)^{2}})\} = \{t \mapsto \frac{t\cos(t)}{2}\}$
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (0, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{e^{-2s}}{s^{2}})\} = \{t \mapsto \begin{cases} 0 & 0 \le t < 2 \\ t & t \ge 2 \end{cases}\}$
+\item $\displaystyle \{F \in C((0, \infty)) \mid \forall s \in (0, \infty)\ (F(s) = \int_{0}^{\infty} e^{-st} \sin(t + \frac{\pi}{4})\,dt)\} = \{s \mapsto \frac{s + 1}{\sqrt{2}(s^{2} + 2)}\}$
+\item $\displaystyle \{y \in C^{1}([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{\pi\}\ (y'' + y = \begin{cases} 3 & 0 \le t < \pi \\ 0 & t \ge \pi \end{cases}) \land y(0) = 0 \land y'(0) = 0\} = \{t \mapsto \begin{cases} 3(1 - \cos(t)) & 0 \le t < \pi \\ 3(1 + \cos(t)) & t \ge \pi \end{cases}\}$
+\item $\displaystyle \{y \in C^{1}([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{\pi\}\ (y'' + y = \begin{cases} 3 & 0 \le t < \pi \\ 0 & t \ge \pi \end{cases}) \land y(0) = 0 \land y'(0) = 0\} = \{t \mapsto \begin{cases} 3 - 2\cos(t) & 0 \le t < \pi \\ -4\cos(t) & t \ge \pi \end{cases}\}$
+\item $\displaystyle \{y \in C^{1}([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{\pi\}\ (y'' + y = \begin{cases} 3 & 0 \le t < \pi \\ 0 & t \ge \pi \end{cases}) \land y(0) = 0 \land y'(0) = 0\} = \{t \mapsto \begin{cases} 3(1 - \cos(t)) & 0 \le t < \pi \\ -6\cos(t) + \sin(t) & t \ge \pi \end{cases}\}$
+\item $\displaystyle \{y \in C^{1}([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{\pi\}\ (y'' + y = \begin{cases} 3 & 0 \le t < \pi \\ 0 & t \ge \pi \end{cases}) \land y(0) = 0 \land y'(0) = 0\} = \{t \mapsto 3(1 - \cos(t))\}$
+\item $\displaystyle \{y \in C([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{\pi\}\ (y'' + y = 0) \land y(0) = 1 \land y'(0) = 0 \land y'(\pi^{+}) - y'(\pi^{-}) = 2\} = \{t \mapsto \cos(t)\}$
+\item $\displaystyle \{y \in C([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{\pi\}\ (y'' + y = 0) \land y(0) = 1 \land y'(0) = 0 \land y'(\pi^{+}) - y'(\pi^{-}) = 2\} = \{t \mapsto \begin{cases} \cos(t) & 0 \le t < \pi \\ \cos(t) + 2\sin(t) & t \ge \pi \end{cases}\}$
+\item $\displaystyle \{y \in C([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{1\}\ (y' + y = \begin{cases} 1 & 0 \le t < 1 \\ 0 & t \ge 1 \end{cases}) \land y(0) = 0\} = \{t \mapsto \begin{cases} 1 - e^{-t} & 0 \le t < 1 \\ e^{-t} & t \ge 1 \end{cases}\}$
+\end{enumerate}
+
+% FILE: ode_transform_open
+\subsection{Transforms and equations in pieces that stay open}
+The first three name an interval on which the integral of the function diverges; the fourth asks a function with a jump to be continuous. Then functions of $s$ without an inverse transform, or whose denominator has roots that cannot be written, two frequencies whose ratio is irrational, a characteristic polynomial of the same kind, and an equation asked also at the point where its right side jumps. None is decided.
+\begin{enumerate}
+\item $\displaystyle \forall s \in (0, \infty)\ (\int_{0}^{\infty} e^{-st} e^{t}\,dt = \frac{1}{s - 1})$
+\item $\displaystyle \forall s \in (\frac{1}{2}, \infty)\ (\int_{0}^{\infty} e^{-st} e^{t}\,dt = \frac{1}{s - 1})$
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (0, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{1}{s - 2})\} = \{t \mapsto e^{2t}\}$
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (0, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{e^{-s}}{s})\} = \{t \mapsto \begin{cases} 0 & 0 \le t < 1 \\ 1 & t \ge 1 \end{cases}\}$
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (0, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{e^{-s}}{s})\}$
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (0, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{s}{s + 1})\}$
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (2, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{1}{s^{3} - 2})\}$
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (0, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \ln(\frac{s + 1}{s}))\}$
+\item $\displaystyle \{F \in C((0, \infty)) \mid \forall s \in (0, \infty)\ (F(s) = \int_{0}^{\infty} e^{-st} \sin(\sqrt{2} t)\cos(t)\,dt)\}$
+\item $\displaystyle \{y \in C^{2}([0, \infty)) \mid \forall t \in [0, \infty)\ (y''' + y' + y = 0) \land y(0) = 1 \land y'(0) = 0 \land y''(0) = 0\}$
+\item $\displaystyle \{y \in C^{1}([0, \infty)) \mid \forall t \in [0, \infty)\ (y'' + y = \begin{cases} 3 & 0 \le t < \pi \\ 0 & t \ge \pi \end{cases}) \land y(0) = 0 \land y'(0) = 0\}$
+\end{enumerate}
+
+% FILE: ode_transform_unread
+\subsection{Texts that are not problems in pieces}
+A jump for a class that forbids it, a class that needs one, a missing initial value, two jumps at one point, a jump at a point that is not excluded, a coefficient that is not a number, a nonlinear equation, a right side and a point outside the notation. All are unsupported.
+\begin{enumerate}
+\item $\displaystyle \{y \in C^{1}([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{1\}\ (y'' + y = 0) \land y(0) = 1 \land y'(0) = 0 \land y'(1^{+}) - y'(1^{-}) = 2\}$
+\item $\displaystyle \{y \in C([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{1\}\ (y'' + y = 0) \land y(0) = 1 \land y'(0) = 0\}$
+\item $\displaystyle \{y \in C^{1}([0, \infty)) \mid \forall t \in [0, \infty)\ (y'' + y = 0) \land y(0) = 1\}$
+\item $\displaystyle \{y \in C([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{1\}\ (y'' + y = 0) \land y(0) = 1 \land y'(0) = 0 \land y'(1^{+}) - y'(1^{-}) = 2 \land y'(1^{+}) - y'(1^{-}) = 3\}$
+\item $\displaystyle \{y \in C([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{1\}\ (y'' + y = 0) \land y(0) = 1 \land y'(0) = 0 \land y'(2^{+}) - y'(2^{-}) = 2\}$
+\item $\displaystyle \{y \in C^{1}([0, \infty)) \mid \forall t \in [0, \infty)\ (y'' + ty = 0) \land y(0) = 1 \land y'(0) = 0\}$
+\item $\displaystyle \{y \in C^{1}([0, \infty)) \mid \forall t \in [0, \infty)\ (y'' + y^{2} = 0) \land y(0) = 1 \land y'(0) = 0\}$
+\item $\displaystyle \{y \in C^{1}([0, \infty)) \mid \forall t \in [0, \infty)\ (y'' + y = \frac{1}{t + 1}) \land y(0) = 1 \land y'(0) = 0\}$
+\item $\displaystyle \{y \in C^{1}([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{\sqrt{2}\}\ (y'' + y = 0) \land y(0) = 1 \land y'(0) = 0\}$
+\end{enumerate}
+
 % FILE: ode_unseen
 \subsection{Differential equations not taken from a book}
 Unseen problems for the methods of chapters 172 and 125: a root of multiplicity three with the forcing term of the same exponential, resonance with a polynomial ($x\sin x$ for $y''+y$), a pair of irrational real roots with the initial conditions at $x=1$ (the basis normalized in $t=x-1$, 172b), the biquadratic $r^4+4$ and the square $(r^2+1)^2$ (172c), a linear first order equation on a negative half line, the forcing term $e^{2x}\cos 2x$ for $y''+3y'-2y$, whose basis has a sum in the exponent, a nonlinear initial value problem decided with the theorem of Picard and Lindel\"of (125e), and a subset claim. Requests must be solved, and claims proved, each with a certificate ode.

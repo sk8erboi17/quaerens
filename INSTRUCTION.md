@@ -13383,6 +13383,66 @@ solution (a "particular solution"), `F \subseteq S` that every member of the
 family is. A request, `S` alone, is answered `SOLVED` with the family, which
 the program reads back and certifies as `S = F` before giving it.
 
+**Laplace transforms.** The transform of a function of `t` is written with its
+integral, on an open half line of `s`:
+
+```latex
+\forall s \in (0, \infty)\ (\int_{0}^{\infty} e^{-st} \sin(3t)\,dt = \frac{3}{s^{2} + 9})   % proved
+\{F \in C((2, \infty)) \mid \forall s \in (2, \infty)\ (F(s) = \int_{0}^{\infty} e^{-st} te^{2t}\,dt)\}   % solved: \{s \mapsto \frac{1}{(s - 2)^{2}}\}
+\{f \in C([0, \infty)) \mid \forall s \in (0, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{1}{s(s^{2} + 1)})\} = \{t \mapsto 1 - \cos(t)\}   % proved: the inverse transform
+\{f \in D([0, \infty)) \mid \forall s \in (0, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{e^{-s}}{s})\} = \{t \mapsto \begin{cases} 0 & 0 \le t < 1 \\ 1 & t \ge 1 \end{cases}\}   % proved
+```
+
+`C([0, \infty))` is the class of the continuous functions, `D([0, \infty))`
+that of the functions continuous from the right with a limit from the left: in
+either class two functions with the same transform are equal, which is not true
+without a class. The end of the half line is rational and the integral must
+converge on the whole of it; `s` and `t` can be other letters. A function in
+pieces is written with `cases`, a piece on each line, with conditions `p \le t <
+q` and, for the last one, `t \ge p`, that start from 0 and follow one another.
+The unit step functions of the books are written out in this way.
+
+The functions are, on each piece, sums and products of numbers, powers of `t`,
+`e^{at + b}`, `\sin(wt + f)` and `\cos(wt + f)`, `\sinh` and `\cosh`, with `a` and
+`w` rational, or rational multiples of the root of an integer, `b` and `f` also
+with a multiple of `\pi`, and the points `u + v\pi` with `u` and `v` rational.
+
+**Right sides in pieces and impulses.** A linear equation with constant rational
+coefficients on `[0, \infty)` whose right side changes formula, or that receives
+impulses, is written with the points excluded:
+
+```latex
+\{y \in C^{1}([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{\pi\}\ (y'' + y = \begin{cases} 3 & 0 \le t < \pi \\ 0 & t \ge \pi \end{cases}) \land y(0) = 0 \land y'(0) = 0\}   % solved
+\{y \in C([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{1, 2\}\ (y'' + y = 0) \land y(0) = 1 \land y'(0) = 0 \land y'(1^{+}) - y'(1^{-}) = 3 \land y'(2^{+}) - y'(2^{-}) = -1\}   % solved
+```
+
+For an equation of order `n` the class is `C^{n-1}`, and it joins the pieces. The
+class `C^{n-2}` leaves `y^{(n-1)}` free to jump: then every excluded point has its
+jump, `y'(p^{+}) - y'(p^{-}) = w`, also when `w` is 0. An impulse
+`k\delta(t - p)` on the right of `ay'' + by' + cy` is the jump `w = k/a`, and an
+impulse at 0 adds `k/a` to `y'(0)`: `\delta` itself is not read. All the `n` initial
+values are needed. The set can be equal to a single function, `\{t \mapsto G\}`.
+
+The certificates `laplace` and `ode-staged` (checker.c, chapters 600 and 601)
+hold the statement and, for a request, the answer: the checker does the whole
+computation again. For a transform it adds, over the points where the formula
+changes, the transforms of the jumps, `\int_{0}^{\infty} e^{-st}t^{n}e^{mt}\,dt =
+n!/(s - m)^{n+1}` for a complex `m`, and compares the sum with the written function
+as an identity between rational functions of `s` for every `e^{-ps}`. For an
+equation it substitutes each piece, and checks the initial values and the joins:
+on each piece the equation and the data at its left end have one solution, so
+there is no other. A claim is `FALSE` with a point where the two sides differ, an
+initial value, or a join that fails. An answer that has a jump is refused for the
+class `C([0, \infty))`, but the claim is not refuted: it stays `NOT PROVED`, as when
+the integral does not converge on the whole half line.
+
+The engine (chapters 599 to 601 of main.c) inverts a transform by partial
+fractions, with a linear system for all the coefficients at once, and finds the
+solution of an equation from its transform. It needs the roots of the denominator,
+which must be rational, or quadratic over the rational numbers. Not read: an
+infinite number of pieces (periodic functions), convolutions, a transform with
+parameters.
+
 **Polynomial forcing with a real parameter.** For one real parameter, a
 polynomial right-hand side in the independent variable and the parameter,
 and a complete set of rational initial data at a common rational point,
@@ -13586,7 +13646,7 @@ arithmetic and work limits are covered by these refutations.
 With `n` initial conditions at one point the constants are solved exactly.
 
 **Not yet.** Equations with parameters; intervals or initial points at
-irrational numbers (`\frac{\pi}{2}`); linear equations whose solutions are not
+irrational numbers (`\frac{\pi}{2}`), except for the right sides in pieces above; linear equations whose solutions are not
 of the forms above (Bessel, `y'' + e^{x} y = 0`); a leading coefficient that
 vanishes inside `I`; families whose regularity depends on the
 constants; nonlinear equations of the first order whose solutions are not
@@ -13594,7 +13654,7 @@ unique at some points of `I` (`y' = 3\sqrt[3]{y^{2}}`), or whose solutions pass
 through a point where `M` is not defined; initial value problems that need the
 root of a square simplified (`y' - y = xy^{\frac{1}{2}}`); equations of higher
 degree in `y'`; the solution set of a nonlinear system; systems of higher order, which are written with the
-derivatives as further unknowns; Laplace transforms; series outside the polynomial-linear fragment above; boundary value problems. Nonrational poles, removable holes and other failures of smoothness are not covered by the rational pole refutation rule; if no other certificate applies, the claim stays `NOT PROVED`.
+derivatives as further unknowns; series outside the polynomial-linear fragment above; boundary value problems. Nonrational poles, removable holes and other failures of smoothness are not covered by the rational pole refutation rule; if no other certificate applies, the claim stays `NOT PROVED`.
 
 ### 5.48 Fourier analysis
 

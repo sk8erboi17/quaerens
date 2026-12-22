@@ -1096,6 +1096,7 @@
  *       25.850 test_ode_domain_sign_certificates_dq
  *       25.851 test_ode_system_certificates_dq
  *       25.852 test_ode_implicit_certificates_dq
+ *       25.853 test_ode_transform_certificates_dq
  *   31. Equazioni differenziali
  *       31.1 test_ode_book_first_order
  *       31.2 test_ode_book_constant_coefficients
@@ -1110,6 +1111,8 @@
  *              test_ode_systems_open_dq
  *       31.4dq-3 test_ode_book_implicit_dq, test_ode_book_nonlinear_initial_dq, test_ode_implicit_unseen_dq,
  *              test_ode_implicit_false_dq, test_ode_implicit_open_dq
+ *       31.4dq-4 test_laplace_book_dq, test_ode_book_staged_dq, test_ode_transform_unseen_dq,
+ *              test_ode_transform_false_dq, test_ode_transform_open_dq
  *       31.5 test_ode_unseen
  *       31.6 test_ode_false
  *       31.6a test_ode_linear_characteristic
@@ -61421,10 +61424,16 @@ static int test_fourier_strided_series(void) {
 static int ode_source_accepted(const char *item, const char *end, const Verdict *v) {
     Item input;
     if (!v->certificate || read_item(item, end, &input)) return 0;
-    if (strncmp(v->certificate, "certificate ode-source\n", sizeof "certificate ode-source\n" - 1) &&
-        strncmp(v->certificate, "certificate ode-system-source\n", sizeof "certificate ode-system-source\n" - 1) &&
-        strncmp(v->certificate, "certificate ode-implicit-source\n", sizeof "certificate ode-implicit-source\n" - 1) &&
-        strncmp(v->certificate, "certificate ode-series\n", sizeof "certificate ode-series\n" - 1)) return 0;
+    /* I certificati che portano la sorgente. */
+    static const char *const kinds[] = {"ode-source", "ode-system-source", "ode-implicit-source", "ode-series", "laplace", "ode-staged"};
+    size_t known = 0, count = sizeof kinds / sizeof *kinds;
+    while (known < count) {
+        char line[64];
+        snprintf(line, sizeof line, "certificate %s\n", kinds[known]);
+        if (!strncmp(v->certificate, line, strlen(line))) break;
+        known++;
+    }
+    if (known == count) return 0;
     CkExpected expectation = {input.formula, v->outcome == SOLVED ? v->detail :
                                v->outcome == PROVED ? "true" : "false"};
     const char *cursor = v->certificate, *why = NULL;
@@ -61447,8 +61456,7 @@ static int ode_block(const char *path, Outcome wanted, const int *open, int coun
         seen++;
         for (int i = 0; i < count; i++) expected_open |= open[i] == seen;
         int good = expected_open ? v.outcome == NOT_PROVED
-                                 : v.outcome == wanted && v.certificate && strstr(v.certificate, "certificate ode") &&
-                                       ode_source_accepted(item, end, &v) && v.proof && v.proof[0];
+                                 : v.outcome == wanted && ode_source_accepted(item, end, &v) && v.proof && v.proof[0];
         if (good) right++;
         else { printf("  item %d of %s: ", seen, path); verdict_print(stdout, &v); putchar('\n'); }
     }
@@ -61696,6 +61704,56 @@ static int test_ode_implicit_open_dq(void) {
     }
     free(text);
     return !(passed && seen == 7);
+}
+
+/* 31.4dq-4. La trasformata di Laplace e le equazioni a tratti (599-601)
+ *
+ * Trench, capitolo 8: trasformate (8.1, 8.4) e antitrasformate (8.2, 8.4). */
+static int test_laplace_book_dq(void) {
+    engine_init();
+    int transforms = ode_block("laplace_trench_transforms", PROVED, NULL, 0, 31) & ode_block("laplace_trench_transforms_requests", SOLVED, NULL, 0, 31);
+    int inverses = ode_block("laplace_trench_inverses", PROVED, NULL, 0, 67) & ode_block("laplace_trench_inverses_requests", SOLVED, NULL, 0, 67);
+    return !(transforms && inverses);
+}
+
+/* Trench 8.5 e 8.7: secondi membri a tratti e impulsi. */
+static int test_ode_book_staged_dq(void) {
+    engine_init();
+    int staged = ode_block("ode_trench_staged", PROVED, NULL, 0, 20) & ode_block("ode_trench_staged_requests", SOLVED, NULL, 0, 20);
+    int impulses = ode_block("ode_trench_impulses", PROVED, NULL, 0, 25) & ode_block("ode_trench_impulses_requests", SOLVED, NULL, 0, 25);
+    return !(staged && impulses);
+}
+
+static int test_ode_transform_unseen_dq(void) {
+    engine_init();
+    return !ode_block("ode_transform_unseen", SOLVED, NULL, 0, 20);
+}
+
+static int test_ode_transform_false_dq(void) {
+    engine_init();
+    static const int refuted[] = {1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1};
+    return !(check_wrong_steps("false_ode_transform", refuted, 15) && !unjustified_steps);
+}
+
+/* 1 se nessuno dei count enunciati del blocco name è deciso: il verdetto è outcome, senza
+ * certificato. */
+static int ode_undecided(const char *name, int outcome, int count) {
+    char *text = read_domain_file(name);
+    const char *position = text, *item, *end;
+    int seen = 0, passed = 1;
+    while (text && next_item(&position, &item, &end)) {
+        Verdict v = prove_item(item, end);
+        passed = check_result((int)v.outcome == outcome && !v.certificate, "a statement outside the family is not decided") && passed;
+        seen++;
+    }
+    free(text);
+    return passed && seen == count;
+}
+
+/* Nessuno è deciso; i testi del secondo blocco non sono nemmeno letti. */
+static int test_ode_transform_open_dq(void) {
+    engine_init();
+    return !(ode_undecided("ode_transform_open", NOT_PROVED, 11) & ode_undecided("ode_transform_unread", UNSUPPORTED, 9));
 }
 
 /* -----------------------------------------------------------------------------
@@ -143848,6 +143906,256 @@ static int test_ode_implicit_certificates_dq(void) {
         snprintf(out, sizeof text - (size_t)(out - text), "\nanswer 0 -\n%send\n", child);
         if ((ck_check(&at, &why, 200000) == CK_ACCEPTED) != swap[i].accepted) {
             fprintf(stderr, "Unexpected implicit binding verdict: %s -> %s (%s)\n", swap[i].from, swap[i].to, why);
+            passed = 0;
+        }
+    }
+    return !passed;
+}
+
+/* 25.853 test_ode_transform_certificates_dq. I capitoli 599-601 di checker.c: il
+ * certificato contiene l'enunciato e la tesi, e il verificatore rifà i conti da sé.
+ * Accanto a ogni enunciato giusto ne stanno di sbagliati per un numero, un punto, un
+ * segno, una classe, una lettera, che vanno respinti. */
+static int test_ode_transform_certificates_dq(void) {
+    static const struct { int accepted, staged; const char *claim, *answer, *source; } cases[] = {
+        /* La trasformata di t: ogni numero cambiato va respinto. */
+        {1, 0, "true", "",
+         "\\forall s \\in (0, \\infty)\\ (\\int_{0}^{\\infty} e^{-st} t\\,dt = \\frac{1}{s^{2}})"},
+        {0, 0, "true", "",
+         "\\forall s \\in (0, \\infty)\\ (\\int_{0}^{\\infty} e^{-st} t\\,dt = \\frac{1}{s^{3}})"},
+        {0, 0, "true", "",
+         "\\forall s \\in (0, \\infty)\\ (\\int_{0}^{\\infty} e^{-st} t\\,dt = \\frac{2}{s^{2}})"},
+        {0, 0, "true", "",
+         "\\forall s \\in (0, \\infty)\\ (\\int_{0}^{\\infty} e^{-st} t^{2}\\,dt = \\frac{1}{s^{2}})"},
+        /* e^{2t} converge solo per s > 2, e una confutazione dove l'integrale diverge non vale. */
+        {1, 0, "true", "",
+         "\\forall s \\in (2, \\infty)\\ (\\int_{0}^{\\infty} e^{-st} e^{2t}\\,dt = \\frac{1}{s - 2})"},
+        {0, 0, "true", "",
+         "\\forall s \\in (1, \\infty)\\ (\\int_{0}^{\\infty} e^{-st} e^{2t}\\,dt = \\frac{1}{s - 2})"},
+        {0, 0, "true", "",
+         "\\forall s \\in (\\frac{3}{2}, \\infty)\\ (\\int_{0}^{\\infty} e^{-st} e^{2t}\\,dt = \\frac{1}{s - 2})"},
+        {0, 0, "false 2", "",
+         "\\forall s \\in (1, \\infty)\\ (\\int_{0}^{\\infty} e^{-st} e^{2t}\\,dt = \\frac{1}{s + 2})"},
+        {1, 0, "false 3", "",
+         "\\forall s \\in (1, \\infty)\\ (\\int_{0}^{\\infty} e^{-st} e^{2t}\\,dt = \\frac{1}{s + 2})"},
+        /* Una confutazione chiede un punto dell'intervallo in cui i due membri differiscono. */
+        {1, 0, "false 2", "",
+         "\\forall s \\in (0, \\infty)\\ (\\int_{0}^{\\infty} e^{-st} t\\,dt = \\frac{1}{s^{3}})"},
+        {0, 0, "false 1", "",
+         "\\forall s \\in (0, \\infty)\\ (\\int_{0}^{\\infty} e^{-st} t\\,dt = \\frac{1}{s^{3}})"},
+        {0, 0, "false 2", "",
+         "\\forall s \\in (0, \\infty)\\ (\\int_{0}^{\\infty} e^{-st} t\\,dt = \\frac{1}{s^{2}})"},
+        {0, 0, "false 0", "",
+         "\\forall s \\in (0, \\infty)\\ (\\int_{0}^{\\infty} e^{-st} t\\,dt = \\frac{1}{s^{3}})"},
+        {0, 0, "false -1", "",
+         "\\forall s \\in (0, \\infty)\\ (\\int_{0}^{\\infty} e^{-st} t\\,dt = \\frac{1}{s^{3}})"},
+        /* Onde, prodotti e fasi. */
+        {1, 0, "true", "",
+         "\\forall s \\in (0, \\infty)\\ (\\int_{0}^{\\infty} e^{-st} \\cos(3t)\\,dt = \\frac{s}{s^{2} + 9})"},
+        {0, 0, "true", "",
+         "\\forall s \\in (3, \\infty)\\ (\\int_{0}^{\\infty} e^{-st} \\cos(3t)\\,dt = \\frac{s}{s^{2} - 9})"},
+        {0, 0, "true", "",
+         "\\forall s \\in (0, \\infty)\\ (\\int_{0}^{\\infty} e^{-st} \\cos(3t)\\,dt = \\frac{3}{s^{2} + 9})"},
+        {1, 0, "true", "",
+         "\\forall s \\in (0, \\infty)\\ (\\int_{0}^{\\infty} e^{-st} te^{-t}\\sin(2t)\\,dt = \\frac{4(s + 1)}{((s + 1)^{2} + 4)^{2}})"},
+        {0, 0, "true", "",
+         "\\forall s \\in (0, \\infty)\\ (\\int_{0}^{\\infty} e^{-st} te^{-t}\\sin(2t)\\,dt = \\frac{4(s + 1)}{((s + 1)^{2} + 4)})"},
+        {1, 0, "true", "",
+         "\\forall s \\in (0, \\infty)\\ (\\int_{0}^{\\infty} e^{-st} \\sin(t + \\frac{\\pi}{6})\\,dt = \\frac{\\sqrt{3} + s}{2(s^{2} + 1)})"},
+        {0, 0, "true", "",
+         "\\forall s \\in (0, \\infty)\\ (\\int_{0}^{\\infty} e^{-st} \\sin(t + \\frac{\\pi}{6})\\,dt = \\frac{\\sqrt{3}s + 1}{2(s^{2} + 1)})"},
+        /* I tratti: la traslazione, gli estremi, i buchi e le sovrapposizioni. */
+        {1, 0, "true", "",
+         "\\forall s \\in (0, \\infty)\\ (\\int_{0}^{\\infty} e^{-st} \\begin{cases} t & 0 \\le t < 1 \\\\ 1 & t \\ge 1 \\end{cases}\\,dt = \\frac{1 - e^{-s}}{s^{2}})"},
+        {0, 0, "true", "",
+         "\\forall s \\in (0, \\infty)\\ (\\int_{0}^{\\infty} e^{-st} \\begin{cases} t & 0 \\le t < 1 \\\\ 1 & t \\ge 1 \\end{cases}\\,dt = \\frac{1 - e^{-2s}}{s^{2}})"},
+        {0, 0, "true", "",
+         "\\forall s \\in (0, \\infty)\\ (\\int_{0}^{\\infty} e^{-st} \\begin{cases} t & 0 \\le t < 1 \\\\ 1 & t \\ge 1 \\end{cases}\\,dt = \\frac{1 + e^{-s}}{s^{2}})"},
+        {0, 0, "true", "",
+         "\\forall s \\in (0, \\infty)\\ (\\int_{0}^{\\infty} e^{-st} \\begin{cases} t & 0 \\le t < 1 \\\\ 1 & t \\ge 2 \\end{cases}\\,dt = \\frac{1 - e^{-s}}{s^{2}})"},
+        {0, 0, "true", "",
+         "\\forall s \\in (0, \\infty)\\ (\\int_{0}^{\\infty} e^{-st} \\begin{cases} t & 0 \\le t < 1 \\\\ 1 & t \\ge \\frac{1}{2} \\end{cases}\\,dt = \\frac{1 - e^{-s}}{s^{2}})"},
+        {0, 0, "true", "",
+         "\\forall s \\in (0, \\infty)\\ (\\int_{0}^{\\infty} e^{-st} \\begin{cases} t & 1 \\le t < 1 \\\\ 1 & t \\ge 1 \\end{cases}\\,dt = \\frac{1 - e^{-s}}{s^{2}})"},
+        {0, 0, "true", "",
+         "\\forall s \\in (0, \\infty)\\ (\\int_{0}^{\\infty} e^{-st} \\begin{cases} t & 0 \\le t < 1 \\\\ 1 & 1 \\le t < 2 \\end{cases}\\,dt = \\frac{1 - e^{-s}}{s^{2}})"},
+        {0, 0, "true", "",
+         "\\forall s \\in (0, \\infty)\\ (\\int_{0}^{\\infty} e^{-st} \\begin{cases} t & 0 \\le s < 1 \\\\ 1 & t \\ge 1 \\end{cases}\\,dt = \\frac{1 - e^{-s}}{s^{2}})"},
+        /* Un punto multiplo di \pi. */
+        {1, 0, "true", "",
+         "\\forall s \\in (0, \\infty)\\ (\\int_{0}^{\\infty} e^{-st} \\begin{cases} \\sin(t) & 0 \\le t < \\pi \\\\ 0 & t \\ge \\pi \\end{cases}\\,dt = \\frac{1 + e^{-\\pi s}}{s^{2} + 1})"},
+        {0, 0, "true", "",
+         "\\forall s \\in (0, \\infty)\\ (\\int_{0}^{\\infty} e^{-st} \\begin{cases} \\sin(t) & 0 \\le t < \\pi \\\\ 0 & t \\ge \\pi \\end{cases}\\,dt = \\frac{1 - e^{-\\pi s}}{s^{2} + 1})"},
+        {0, 0, "true", "",
+         "\\forall s \\in (0, \\infty)\\ (\\int_{0}^{\\infty} e^{-st} \\begin{cases} \\sin(t) & 0 \\le t < \\pi \\\\ 0 & t \\ge \\pi \\end{cases}\\,dt = \\frac{1 + e^{-3 s}}{s^{2} + 1})"},
+        /* Le lettere: il nucleo, il differenziale e l'intervallo devono dire la stessa cosa. */
+        {0, 0, "true", "",
+         "\\forall s \\in (0, \\infty)\\ (\\int_{0}^{\\infty} e^{-st} t\\,ds = \\frac{1}{s^{2}})"},
+        {0, 0, "true", "",
+         "\\forall s \\in (0, \\infty)\\ (\\int_{0}^{\\infty} e^{st} t\\,dt = \\frac{1}{s^{2}})"},
+        {0, 0, "true", "",
+         "\\forall s \\in (0, \\infty)\\ (\\int_{0}^{\\infty} e^{-2st} t\\,dt = \\frac{1}{s^{2}})"},
+        {0, 0, "true", "",
+         "\\forall s \\in (0, \\infty)\\ (\\int_{1}^{\\infty} e^{-st} t\\,dt = \\frac{1}{s^{2}})"},
+        {0, 0, "true", "",
+         "\\forall s \\in (0, \\infty)\\ (\\int_{0}^{9} e^{-st} t\\,dt = \\frac{1}{s^{2}})"},
+        {0, 0, "true", "",
+         "\\forall s \\in (-1, \\infty)\\ (\\int_{0}^{\\infty} e^{-st} t\\,dt = \\frac{1}{s^{2}})"},
+        {0, 0, "true", "",
+         "\\exists s \\in (0, \\infty)\\ (\\int_{0}^{\\infty} e^{-st} t\\,dt = \\frac{1}{s^{2}})"},
+        /* L'insieme delle f: C vuole una risposta continua, D continua da destra. */
+        {1, 0, "true", "",
+         "\\{f \\in C([0, \\infty)) \\mid \\forall s \\in (2, \\infty)\\ (\\int_{0}^{\\infty} e^{-st} f(t)\\,dt = \\frac{1}{(s - 2)^{2}})\\} = \\{t \\mapsto te^{2t}\\}"},
+        {0, 0, "true", "",
+         "\\{f \\in C([0, \\infty)) \\mid \\forall s \\in (0, \\infty)\\ (\\int_{0}^{\\infty} e^{-st} f(t)\\,dt = \\frac{1}{(s - 2)^{2}})\\} = \\{t \\mapsto te^{2t}\\}"},
+        {0, 0, "true", "",
+         "\\{f \\in C([0, \\infty)) \\mid \\forall s \\in (2, \\infty)\\ (\\int_{0}^{\\infty} e^{-st} f(t)\\,dt = \\frac{1}{(s - 2)^{2}})\\} = \\{t \\mapsto e^{2t}\\}"},
+        {0, 0, "true", "",
+         "\\{f \\in C([0, \\infty)) \\mid \\forall s \\in (0, \\infty)\\ (\\int_{0}^{\\infty} e^{-st} f(t)\\,dt = \\frac{e^{-s}}{s})\\} = \\{t \\mapsto \\begin{cases} 0 & 0 \\le t < 1 \\\\ 1 & t \\ge 1 \\end{cases}\\}"},
+        {1, 0, "true", "",
+         "\\{f \\in D([0, \\infty)) \\mid \\forall s \\in (0, \\infty)\\ (\\int_{0}^{\\infty} e^{-st} f(t)\\,dt = \\frac{e^{-s}}{s})\\} = \\{t \\mapsto \\begin{cases} 0 & 0 \\le t < 1 \\\\ 1 & t \\ge 1 \\end{cases}\\}"},
+        {0, 0, "true", "",
+         "\\{f \\in D([0, \\infty)) \\mid \\forall s \\in (0, \\infty)\\ (\\int_{0}^{\\infty} e^{-st} f(t)\\,dt = \\frac{e^{-s}}{s})\\} = \\{t \\mapsto \\begin{cases} 0 & 0 \\le t \\le 1 \\\\ 1 & t > 1 \\end{cases}\\}"},
+        {1, 0, "true", "",
+         "\\{f \\in C([0, \\infty)) \\mid \\forall s \\in (0, \\infty)\\ (\\int_{0}^{\\infty} e^{-st} f(t)\\,dt = \\frac{e^{-s}}{s^{2}})\\} = \\{t \\mapsto \\begin{cases} 0 & 0 \\le t < 1 \\\\ t - 1 & t \\ge 1 \\end{cases}\\}"},
+        {0, 0, "true", "",
+         "\\{f \\in C([0, \\infty)) \\mid \\forall s \\in (0, \\infty)\\ (\\int_{0}^{\\infty} e^{-st} f(t)\\,dt = \\frac{e^{-s}}{s^{2}})\\} = \\{t \\mapsto \\begin{cases} 0 & 0 \\le t < 1 \\\\ t & t \\ge 1 \\end{cases}\\}"},
+        {1, 0, "false 1", "",
+         "\\{f \\in C([0, \\infty)) \\mid \\forall s \\in (0, \\infty)\\ (\\int_{0}^{\\infty} e^{-st} f(t)\\,dt = \\frac{e^{-s}}{s^{2}})\\} = \\{t \\mapsto \\begin{cases} 0 & 0 \\le t < 1 \\\\ t & t \\ge 1 \\end{cases}\\}"},
+        {0, 0, "true", "",
+         "\\{f \\in C([0, \\infty)) \\mid \\forall s \\in (0, \\infty)\\ (\\int_{0}^{\\infty} e^{-st} f(2t)\\,dt = \\frac{1}{s^{2}})\\} = \\{t \\mapsto t\\}"},
+        {0, 0, "true", "",
+         "\\{f \\in C([0, \\infty)) \\mid \\forall s \\in (0, \\infty)\\ (\\int_{0}^{\\infty} e^{-st} f(t)\\,dt = \\frac{1}{s^{2}})\\} \\subseteq \\{t \\mapsto t\\}"},
+        {0, 0, "true", "",
+         "\\{f \\in C([0, \\infty)) \\mid \\forall s \\in (0, \\infty)\\ (\\int_{0}^{\\infty} e^{-st} f(t)\\,dt = \\frac{1}{s^{2}})\\} = \\{x \\mapsto t\\}"},
+        {0, 0, "true", "",
+         "\\{f \\in C([0, \\infty)) \\mid \\forall s \\in (0, \\infty)\\ (\\int_{0}^{\\infty} e^{-st} f(t)\\,dt = \\frac{1}{s^{2}})\\}"},
+        {1, 0, "true", "\\{t \\mapsto t\\}",
+         "\\{f \\in C([0, \\infty)) \\mid \\forall s \\in (0, \\infty)\\ (\\int_{0}^{\\infty} e^{-st} f(t)\\,dt = \\frac{1}{s^{2}})\\}"},
+        {0, 0, "true", "\\{t \\mapsto 2t\\}",
+         "\\{f \\in C([0, \\infty)) \\mid \\forall s \\in (0, \\infty)\\ (\\int_{0}^{\\infty} e^{-st} f(t)\\,dt = \\frac{1}{s^{2}})\\}"},
+        {0, 0, "false 1", "\\{t \\mapsto 2t\\}",
+         "\\{f \\in C([0, \\infty)) \\mid \\forall s \\in (0, \\infty)\\ (\\int_{0}^{\\infty} e^{-st} f(t)\\,dt = \\frac{1}{s^{2}})\\}"},
+        /* La F cercata. */
+        {1, 0, "true", "\\{s \\mapsto \\frac{1}{s^{2}}\\}",
+         "\\{F \\in C((0, \\infty)) \\mid \\forall s \\in (0, \\infty)\\ (F(s) = \\int_{0}^{\\infty} e^{-st} t\\,dt)\\}"},
+        {0, 0, "true", "\\{s \\mapsto \\frac{1}{s}\\}",
+         "\\{F \\in C((0, \\infty)) \\mid \\forall s \\in (0, \\infty)\\ (F(s) = \\int_{0}^{\\infty} e^{-st} t\\,dt)\\}"},
+        {0, 0, "true", "\\{s \\mapsto \\frac{1}{s^{2}}\\}",
+         "\\{F \\in C((1, \\infty)) \\mid \\forall s \\in (0, \\infty)\\ (F(s) = \\int_{0}^{\\infty} e^{-st} t\\,dt)\\}"},
+        /* y'' + y = 3 fino a \pi, poi 0: la risposta, e poi un tratto, un dato e un raccordo sbagliati. */
+        {1, 1, "true", "",
+         "\\{y \\in C^{1}([0, \\infty)) \\mid \\forall t \\in [0, \\infty) \\setminus \\{\\pi\\}\\ (y'' + y = \\begin{cases} 3 & 0 \\le t < \\pi \\\\ 0 & t \\ge \\pi \\end{cases}) \\land y(0) = 0 \\land y'(0) = 0\\} = \\{t \\mapsto \\begin{cases} 3(1 - \\cos(t)) & 0 \\le t < \\pi \\\\ -6\\cos(t) & t \\ge \\pi \\end{cases}\\}"},
+        {0, 1, "true", "",
+         "\\{y \\in C^{1}([0, \\infty)) \\mid \\forall t \\in [0, \\infty) \\setminus \\{\\pi\\}\\ (y'' + y = \\begin{cases} 3 & 0 \\le t < \\pi \\\\ 0 & t \\ge \\pi \\end{cases}) \\land y(0) = 0 \\land y'(0) = 0\\} = \\{t \\mapsto \\begin{cases} 3(1 - \\cos(t)) & 0 \\le t < \\pi \\\\ 6\\cos(t) & t \\ge \\pi \\end{cases}\\}"},
+        {0, 1, "true", "",
+         "\\{y \\in C^{1}([0, \\infty)) \\mid \\forall t \\in [0, \\infty) \\setminus \\{\\pi\\}\\ (y'' + y = \\begin{cases} 3 & 0 \\le t < \\pi \\\\ 0 & t \\ge \\pi \\end{cases}) \\land y(0) = 0 \\land y'(0) = 0\\} = \\{t \\mapsto \\begin{cases} 3(1 - \\cos(t)) & 0 \\le t < \\pi \\\\ -6\\cos(t) + \\sin(t) & t \\ge \\pi \\end{cases}\\}"},
+        {0, 1, "true", "",
+         "\\{y \\in C^{1}([0, \\infty)) \\mid \\forall t \\in [0, \\infty) \\setminus \\{\\pi\\}\\ (y'' + y = \\begin{cases} 3 & 0 \\le t < \\pi \\\\ 0 & t \\ge \\pi \\end{cases}) \\land y(0) = 0 \\land y'(0) = 0\\} = \\{t \\mapsto \\begin{cases} 3(1 - \\cos(t)) & 0 \\le t < 3 \\\\ -6\\cos(t) & t \\ge 3 \\end{cases}\\}"},
+        {0, 1, "true", "",
+         "\\{y \\in C^{1}([0, \\infty)) \\mid \\forall t \\in [0, \\infty) \\setminus \\{\\pi\\}\\ (y'' + y = \\begin{cases} 3 & 0 \\le t < \\pi \\\\ 0 & t \\ge \\pi \\end{cases}) \\land y(0) = 0 \\land y'(0) = 0\\} = \\{t \\mapsto 3(1 - \\cos(t))\\}"},
+        {0, 1, "true", "",
+         "\\{y \\in C^{1}([0, \\infty)) \\mid \\forall t \\in [0, \\infty) \\setminus \\{\\pi\\}\\ (y'' + y = \\begin{cases} 3 & 0 \\le t < \\pi \\\\ 0 & t \\ge \\pi \\end{cases}) \\land y(0) = 0 \\land y'(0) = 1\\} = \\{t \\mapsto \\begin{cases} 3(1 - \\cos(t)) & 0 \\le t < \\pi \\\\ -6\\cos(t) & t \\ge \\pi \\end{cases}\\}"},
+        {0, 1, "true", "",
+         "\\{y \\in C^{1}([0, \\infty)) \\mid \\forall t \\in [0, \\infty) \\setminus \\{\\pi\\}\\ (y'' + y = \\begin{cases} 3 & 0 \\le t < \\pi \\\\ 0 & t \\ge \\pi \\end{cases}) \\land y(0) = 1 \\land y'(0) = 0\\} = \\{t \\mapsto \\begin{cases} 3(1 - \\cos(t)) & 0 \\le t < \\pi \\\\ -6\\cos(t) & t \\ge \\pi \\end{cases}\\}"},
+        /* Senza un dato, con la classe sbagliata o senza escludere il punto l'insieme è un altro. */
+        {0, 1, "true", "",
+         "\\{y \\in C^{1}([0, \\infty)) \\mid \\forall t \\in [0, \\infty) \\setminus \\{\\pi\\}\\ (y'' + y = \\begin{cases} 3 & 0 \\le t < \\pi \\\\ 0 & t \\ge \\pi \\end{cases}) \\land y(0) = 0\\} = \\{t \\mapsto \\begin{cases} 3(1 - \\cos(t)) & 0 \\le t < \\pi \\\\ -6\\cos(t) & t \\ge \\pi \\end{cases}\\}"},
+        {0, 1, "true", "",
+         "\\{y \\in C([0, \\infty)) \\mid \\forall t \\in [0, \\infty) \\setminus \\{\\pi\\}\\ (y'' + y = \\begin{cases} 3 & 0 \\le t < \\pi \\\\ 0 & t \\ge \\pi \\end{cases}) \\land y(0) = 0 \\land y'(0) = 0\\} = \\{t \\mapsto \\begin{cases} 3(1 - \\cos(t)) & 0 \\le t < \\pi \\\\ -6\\cos(t) & t \\ge \\pi \\end{cases}\\}"},
+        {0, 1, "true", "",
+         "\\{y \\in C^{2}([0, \\infty)) \\mid \\forall t \\in [0, \\infty) \\setminus \\{\\pi\\}\\ (y'' + y = \\begin{cases} 3 & 0 \\le t < \\pi \\\\ 0 & t \\ge \\pi \\end{cases}) \\land y(0) = 0 \\land y'(0) = 0\\} = \\{t \\mapsto \\begin{cases} 3(1 - \\cos(t)) & 0 \\le t < \\pi \\\\ -6\\cos(t) & t \\ge \\pi \\end{cases}\\}"},
+        {0, 1, "true", "",
+         "\\{y \\in C^{1}([0, \\infty)) \\mid \\forall t \\in [0, \\infty)\\ (y'' + y = \\begin{cases} 3 & 0 \\le t < \\pi \\\\ 0 & t \\ge \\pi \\end{cases}) \\land y(0) = 0 \\land y'(0) = 0\\} = \\{t \\mapsto \\begin{cases} 3(1 - \\cos(t)) & 0 \\le t < \\pi \\\\ -6\\cos(t) & t \\ge \\pi \\end{cases}\\}"},
+        {0, 1, "true", "",
+         "\\{y \\in C^{1}([0, \\infty)) \\mid \\forall t \\in [0, \\infty) \\setminus \\{3\\}\\ (y'' + y = \\begin{cases} 3 & 0 \\le t < \\pi \\\\ 0 & t \\ge \\pi \\end{cases}) \\land y(0) = 0 \\land y'(0) = 0\\} = \\{t \\mapsto \\begin{cases} 3(1 - \\cos(t)) & 0 \\le t < \\pi \\\\ -6\\cos(t) & t \\ge \\pi \\end{cases}\\}"},
+        {1, 1, "true", "",
+         "\\{y \\in C^{1}([0, \\infty)) \\mid \\forall t \\in [0, \\infty) \\setminus \\{\\pi, 5\\}\\ (y'' + y = \\begin{cases} 3 & 0 \\le t < \\pi \\\\ 0 & t \\ge \\pi \\end{cases}) \\land y(0) = 0 \\land y'(0) = 0\\} = \\{t \\mapsto \\begin{cases} 3(1 - \\cos(t)) & 0 \\le t < \\pi \\\\ -6\\cos(t) & t \\ge \\pi \\end{cases}\\}"},
+        {0, 1, "true", "",
+         "\\{y \\in C^{1}([0, \\infty)) \\mid \\forall t \\in (0, \\infty) \\setminus \\{\\pi\\}\\ (y'' + y = \\begin{cases} 3 & 0 \\le t < \\pi \\\\ 0 & t \\ge \\pi \\end{cases}) \\land y(0) = 0 \\land y'(0) = 0\\} = \\{t \\mapsto \\begin{cases} 3(1 - \\cos(t)) & 0 \\le t < \\pi \\\\ -6\\cos(t) & t \\ge \\pi \\end{cases}\\}"},
+        {0, 1, "true", "",
+         "\\{y \\in C^{1}([0, \\infty)) \\mid \\forall t \\in [0, \\infty) \\setminus \\{\\pi\\}\\ (y'' + y = \\begin{cases} 3 & 0 \\le t < \\pi \\\\ 0 & t \\ge \\pi \\end{cases}) \\land y(0) = 0 \\land y'(0) = 0\\} \\subseteq \\{t \\mapsto \\begin{cases} 3(1 - \\cos(t)) & 0 \\le t < \\pi \\\\ -6\\cos(t) & t \\ge \\pi \\end{cases}\\}"},
+        {0, 1, "true", "",
+         "\\{y \\in C^{1}([0, \\infty)) \\mid \\forall t \\in [0, \\infty) \\setminus \\{\\pi\\}\\ (y'' + y^{2} = \\begin{cases} 3 & 0 \\le t < \\pi \\\\ 0 & t \\ge \\pi \\end{cases}) \\land y(0) = 0 \\land y'(0) = 0\\} = \\{t \\mapsto \\begin{cases} 3(1 - \\cos(t)) & 0 \\le t < \\pi \\\\ -6\\cos(t) & t \\ge \\pi \\end{cases}\\}"},
+        {0, 1, "true", "",
+         "\\{y \\in C^{1}([0, \\infty)) \\mid \\forall t \\in [0, \\infty) \\setminus \\{\\pi\\}\\ (y'' + ty = \\begin{cases} 3 & 0 \\le t < \\pi \\\\ 0 & t \\ge \\pi \\end{cases}) \\land y(0) = 0 \\land y'(0) = 0\\} = \\{t \\mapsto \\begin{cases} 3(1 - \\cos(t)) & 0 \\le t < \\pi \\\\ -6\\cos(t) & t \\ge \\pi \\end{cases}\\}"},
+        /* Le confutazioni: un residuo, un dato, un raccordo; e le stesse contro la risposta giusta. */
+        {1, 1, "false residual 4", "",
+         "\\{y \\in C^{1}([0, \\infty)) \\mid \\forall t \\in [0, \\infty) \\setminus \\{\\pi\\}\\ (y'' + y = \\begin{cases} 3 & 0 \\le t < \\pi \\\\ 0 & t \\ge \\pi \\end{cases}) \\land y(0) = 0 \\land y'(0) = 0\\} = \\{t \\mapsto \\begin{cases} 3(1 - \\cos(t)) & 0 \\le t < \\pi \\\\ 1 & t \\ge \\pi \\end{cases}\\}"},
+        {0, 1, "false residual 1", "",
+         "\\{y \\in C^{1}([0, \\infty)) \\mid \\forall t \\in [0, \\infty) \\setminus \\{\\pi\\}\\ (y'' + y = \\begin{cases} 3 & 0 \\le t < \\pi \\\\ 0 & t \\ge \\pi \\end{cases}) \\land y(0) = 0 \\land y'(0) = 0\\} = \\{t \\mapsto \\begin{cases} 3(1 - \\cos(t)) & 0 \\le t < \\pi \\\\ 1 & t \\ge \\pi \\end{cases}\\}"},
+        {1, 1, "false initial 0", "",
+         "\\{y \\in C^{1}([0, \\infty)) \\mid \\forall t \\in [0, \\infty) \\setminus \\{\\pi\\}\\ (y'' + y = \\begin{cases} 3 & 0 \\le t < \\pi \\\\ 0 & t \\ge \\pi \\end{cases}) \\land y(0) = 0 \\land y'(0) = 0\\} = \\{t \\mapsto \\begin{cases} 3 - 2\\cos(t) & 0 \\le t < \\pi \\\\ -6\\cos(t) & t \\ge \\pi \\end{cases}\\}"},
+        {0, 1, "false initial 1", "",
+         "\\{y \\in C^{1}([0, \\infty)) \\mid \\forall t \\in [0, \\infty) \\setminus \\{\\pi\\}\\ (y'' + y = \\begin{cases} 3 & 0 \\le t < \\pi \\\\ 0 & t \\ge \\pi \\end{cases}) \\land y(0) = 0 \\land y'(0) = 0\\} = \\{t \\mapsto \\begin{cases} 3 - 2\\cos(t) & 0 \\le t < \\pi \\\\ -6\\cos(t) & t \\ge \\pi \\end{cases}\\}"},
+        {1, 1, "false node 1 1", "",
+         "\\{y \\in C^{1}([0, \\infty)) \\mid \\forall t \\in [0, \\infty) \\setminus \\{\\pi\\}\\ (y'' + y = \\begin{cases} 3 & 0 \\le t < \\pi \\\\ 0 & t \\ge \\pi \\end{cases}) \\land y(0) = 0 \\land y'(0) = 0\\} = \\{t \\mapsto \\begin{cases} 3(1 - \\cos(t)) & 0 \\le t < \\pi \\\\ -6\\cos(t) + \\sin(t) & t \\ge \\pi \\end{cases}\\}"},
+        {0, 1, "false node 1 0", "",
+         "\\{y \\in C^{1}([0, \\infty)) \\mid \\forall t \\in [0, \\infty) \\setminus \\{\\pi\\}\\ (y'' + y = \\begin{cases} 3 & 0 \\le t < \\pi \\\\ 0 & t \\ge \\pi \\end{cases}) \\land y(0) = 0 \\land y'(0) = 0\\} = \\{t \\mapsto \\begin{cases} 3(1 - \\cos(t)) & 0 \\le t < \\pi \\\\ -6\\cos(t) + \\sin(t) & t \\ge \\pi \\end{cases}\\}"},
+        {0, 1, "false node 2 1", "",
+         "\\{y \\in C^{1}([0, \\infty)) \\mid \\forall t \\in [0, \\infty) \\setminus \\{\\pi\\}\\ (y'' + y = \\begin{cases} 3 & 0 \\le t < \\pi \\\\ 0 & t \\ge \\pi \\end{cases}) \\land y(0) = 0 \\land y'(0) = 0\\} = \\{t \\mapsto \\begin{cases} 3(1 - \\cos(t)) & 0 \\le t < \\pi \\\\ -6\\cos(t) + \\sin(t) & t \\ge \\pi \\end{cases}\\}"},
+        {0, 1, "false residual 1", "",
+         "\\{y \\in C^{1}([0, \\infty)) \\mid \\forall t \\in [0, \\infty) \\setminus \\{\\pi\\}\\ (y'' + y = \\begin{cases} 3 & 0 \\le t < \\pi \\\\ 0 & t \\ge \\pi \\end{cases}) \\land y(0) = 0 \\land y'(0) = 0\\} = \\{t \\mapsto \\begin{cases} 3(1 - \\cos(t)) & 0 \\le t < \\pi \\\\ -6\\cos(t) & t \\ge \\pi \\end{cases}\\}"},
+        {0, 1, "false residual 4", "",
+         "\\{y \\in C^{1}([0, \\infty)) \\mid \\forall t \\in [0, \\infty) \\setminus \\{\\pi\\}\\ (y'' + y = \\begin{cases} 3 & 0 \\le t < \\pi \\\\ 0 & t \\ge \\pi \\end{cases}) \\land y(0) = 0 \\land y'(0) = 0\\} = \\{t \\mapsto \\begin{cases} 3(1 - \\cos(t)) & 0 \\le t < \\pi \\\\ -6\\cos(t) & t \\ge \\pi \\end{cases}\\}"},
+        {0, 1, "false initial 0", "",
+         "\\{y \\in C^{1}([0, \\infty)) \\mid \\forall t \\in [0, \\infty) \\setminus \\{\\pi\\}\\ (y'' + y = \\begin{cases} 3 & 0 \\le t < \\pi \\\\ 0 & t \\ge \\pi \\end{cases}) \\land y(0) = 0 \\land y'(0) = 0\\} = \\{t \\mapsto \\begin{cases} 3(1 - \\cos(t)) & 0 \\le t < \\pi \\\\ -6\\cos(t) & t \\ge \\pi \\end{cases}\\}"},
+        {0, 1, "false initial 1", "",
+         "\\{y \\in C^{1}([0, \\infty)) \\mid \\forall t \\in [0, \\infty) \\setminus \\{\\pi\\}\\ (y'' + y = \\begin{cases} 3 & 0 \\le t < \\pi \\\\ 0 & t \\ge \\pi \\end{cases}) \\land y(0) = 0 \\land y'(0) = 0\\} = \\{t \\mapsto \\begin{cases} 3(1 - \\cos(t)) & 0 \\le t < \\pi \\\\ -6\\cos(t) & t \\ge \\pi \\end{cases}\\}"},
+        {0, 1, "false node 1 0", "",
+         "\\{y \\in C^{1}([0, \\infty)) \\mid \\forall t \\in [0, \\infty) \\setminus \\{\\pi\\}\\ (y'' + y = \\begin{cases} 3 & 0 \\le t < \\pi \\\\ 0 & t \\ge \\pi \\end{cases}) \\land y(0) = 0 \\land y'(0) = 0\\} = \\{t \\mapsto \\begin{cases} 3(1 - \\cos(t)) & 0 \\le t < \\pi \\\\ -6\\cos(t) & t \\ge \\pi \\end{cases}\\}"},
+        {0, 1, "false node 1 1", "",
+         "\\{y \\in C^{1}([0, \\infty)) \\mid \\forall t \\in [0, \\infty) \\setminus \\{\\pi\\}\\ (y'' + y = \\begin{cases} 3 & 0 \\le t < \\pi \\\\ 0 & t \\ge \\pi \\end{cases}) \\land y(0) = 0 \\land y'(0) = 0\\} = \\{t \\mapsto \\begin{cases} 3(1 - \\cos(t)) & 0 \\le t < \\pi \\\\ -6\\cos(t) & t \\ge \\pi \\end{cases}\\}"},
+        /* Dopo \pi il residuo è la costante 3: le onde che si cancellano non impediscono di calcolarlo in
+         * un punto qualsiasi. */
+        {1, 1, "false residual (/ 66 16)", "",
+         "\\{y \\in C^{1}([0, \\infty)) \\mid \\forall t \\in [0, \\infty) \\setminus \\{\\pi\\}\\ (y'' + y = \\begin{cases} 3 & 0 \\le t < \\pi \\\\ 0 & t \\ge \\pi \\end{cases}) \\land y(0) = 0 \\land y'(0) = 0\\} = \\{t \\mapsto 3(1 - \\cos(t))\\}"},
+        {0, 1, "false residual (/ 33 16)", "",
+         "\\{y \\in C^{1}([0, \\infty)) \\mid \\forall t \\in [0, \\infty) \\setminus \\{\\pi\\}\\ (y'' + y = \\begin{cases} 3 & 0 \\le t < \\pi \\\\ 0 & t \\ge \\pi \\end{cases}) \\land y(0) = 0 \\land y'(0) = 0\\} = \\{t \\mapsto 3(1 - \\cos(t))\\}"},
+        /* Un punto scritto fra parentesi, (2\pi)^{+}, con il suo salto. */
+        {1, 1, "true", "",
+         "\\{y \\in C([0, \\infty)) \\mid \\forall t \\in [0, \\infty) \\setminus \\{\\pi, 2\\pi\\}\\ (y''+y = 0) \\land y(0) = 1 \\land y'(0) = 0 \\land y'(\\pi^{+}) - y'(\\pi^{-}) = 1 \\land y'((2\\pi)^{+}) - y'((2\\pi)^{-}) = -1\\} = \\{t \\mapsto \\begin{cases} \\cos(t) & 0 \\le t < \\pi \\\\ \\cos(t) - \\sin(t) & \\pi \\le t < 2\\pi \\\\ \\cos(t) - 2\\sin(t) & t \\ge 2\\pi \\end{cases}\\}"},
+        {0, 1, "true", "",
+         "\\{y \\in C([0, \\infty)) \\mid \\forall t \\in [0, \\infty) \\setminus \\{\\pi, 2\\pi\\}\\ (y''+y = 0) \\land y(0) = 1 \\land y'(0) = 0 \\land y'(\\pi^{+}) - y'(\\pi^{-}) = 1 \\land y'((2\\pi)^{+}) - y'((2\\pi)^{-}) = 1\\} = \\{t \\mapsto \\begin{cases} \\cos(t) & 0 \\le t < \\pi \\\\ \\cos(t) - \\sin(t) & \\pi \\le t < 2\\pi \\\\ \\cos(t) - 2\\sin(t) & t \\ge 2\\pi \\end{cases}\\}"},
+        /* Un impulso: y'' + y = 0 con un salto di 2 in \pi. */
+        {1, 1, "true", "",
+         "\\{y \\in C([0, \\infty)) \\mid \\forall t \\in [0, \\infty) \\setminus \\{\\pi\\}\\ (y'' + y = 0) \\land y(0) = 1 \\land y'(0) = 0 \\land y'(\\pi^{+}) - y'(\\pi^{-}) = 2\\} = \\{t \\mapsto \\begin{cases} \\cos(t) & 0 \\le t < \\pi \\\\ \\cos(t) - 2\\sin(t) & t \\ge \\pi \\end{cases}\\}"},
+        {0, 1, "true", "",
+         "\\{y \\in C([0, \\infty)) \\mid \\forall t \\in [0, \\infty) \\setminus \\{\\pi\\}\\ (y'' + y = 0) \\land y(0) = 1 \\land y'(0) = 0 \\land y'(\\pi^{+}) - y'(\\pi^{-}) = 2\\} = \\{t \\mapsto \\begin{cases} \\cos(t) & 0 \\le t < \\pi \\\\ \\cos(t) + 2\\sin(t) & t \\ge \\pi \\end{cases}\\}"},
+        {0, 1, "true", "",
+         "\\{y \\in C([0, \\infty)) \\mid \\forall t \\in [0, \\infty) \\setminus \\{\\pi\\}\\ (y'' + y = 0) \\land y(0) = 1 \\land y'(0) = 0 \\land y'(\\pi^{+}) - y'(\\pi^{-}) = 2\\} = \\{t \\mapsto \\cos(t)\\}"},
+        {0, 1, "true", "",
+         "\\{y \\in C([0, \\infty)) \\mid \\forall t \\in [0, \\infty) \\setminus \\{\\pi\\}\\ (y'' + y = 0) \\land y(0) = 1 \\land y'(0) = 0 \\land y'(\\pi^{+}) - y'(\\pi^{-}) = -2\\} = \\{t \\mapsto \\begin{cases} \\cos(t) & 0 \\le t < \\pi \\\\ \\cos(t) - 2\\sin(t) & t \\ge \\pi \\end{cases}\\}"},
+        {0, 1, "true", "",
+         "\\{y \\in C([0, \\infty)) \\mid \\forall t \\in [0, \\infty) \\setminus \\{\\pi\\}\\ (y'' + y = 0) \\land y(0) = 1 \\land y'(0) = 0 \\land y'(\\pi^{-}) - y'(\\pi^{+}) = 2\\} = \\{t \\mapsto \\begin{cases} \\cos(t) & 0 \\le t < \\pi \\\\ \\cos(t) - 2\\sin(t) & t \\ge \\pi \\end{cases}\\}"},
+        {0, 1, "true", "",
+         "\\{y \\in C([0, \\infty)) \\mid \\forall t \\in [0, \\infty) \\setminus \\{\\pi\\}\\ (y'' + y = 0) \\land y(0) = 1 \\land y'(0) = 0 \\land y'(\\pi^{+}) - y'(3^{-}) = 2\\} = \\{t \\mapsto \\begin{cases} \\cos(t) & 0 \\le t < \\pi \\\\ \\cos(t) - 2\\sin(t) & t \\ge \\pi \\end{cases}\\}"},
+        {0, 1, "true", "",
+         "\\{y \\in C([0, \\infty)) \\mid \\forall t \\in [0, \\infty) \\setminus \\{\\pi\\}\\ (y'' + y = 0) \\land y(0) = 1 \\land y'(0) = 0 \\land y(\\pi^{+}) - y(\\pi^{-}) = 2\\} = \\{t \\mapsto \\begin{cases} \\cos(t) & 0 \\le t < \\pi \\\\ \\cos(t) - 2\\sin(t) & t \\ge \\pi \\end{cases}\\}"},
+        {0, 1, "true", "",
+         "\\{y \\in C([0, \\infty)) \\mid \\forall t \\in [0, \\infty) \\setminus \\{\\pi\\}\\ (y'' + y = 0) \\land y(0) = 1 \\land y'(0) = 0\\} = \\{t \\mapsto \\begin{cases} \\cos(t) & 0 \\le t < \\pi \\\\ \\cos(t) - 2\\sin(t) & t \\ge \\pi \\end{cases}\\}"},
+        {0, 1, "true", "",
+         "\\{y \\in C^{1}([0, \\infty)) \\mid \\forall t \\in [0, \\infty) \\setminus \\{\\pi\\}\\ (y'' + y = 0) \\land y(0) = 1 \\land y'(0) = 0 \\land y'(\\pi^{+}) - y'(\\pi^{-}) = 2\\} = \\{t \\mapsto \\begin{cases} \\cos(t) & 0 \\le t < \\pi \\\\ \\cos(t) - 2\\sin(t) & t \\ge \\pi \\end{cases}\\}"},
+        {0, 1, "true", "",
+         "\\{y \\in C([0, \\infty)) \\mid \\forall t \\in [0, \\infty) \\setminus \\{\\pi, 5\\}\\ (y'' + y = 0) \\land y(0) = 1 \\land y'(0) = 0 \\land y'(\\pi^{+}) - y'(\\pi^{-}) = 2\\} = \\{t \\mapsto \\begin{cases} \\cos(t) & 0 \\le t < \\pi \\\\ \\cos(t) - 2\\sin(t) & t \\ge \\pi \\end{cases}\\}"},
+        {1, 1, "true", "",
+         "\\{y \\in C([0, \\infty)) \\mid \\forall t \\in [0, \\infty) \\setminus \\{\\pi, 5\\}\\ (y'' + y = 0) \\land y(0) = 1 \\land y'(0) = 0 \\land y'(\\pi^{+}) - y'(\\pi^{-}) = 2 \\land y'(5^{+}) - y'(5^{-}) = 0\\} = \\{t \\mapsto \\begin{cases} \\cos(t) & 0 \\le t < \\pi \\\\ \\cos(t) - 2\\sin(t) & t \\ge \\pi \\end{cases}\\}"},
+        {1, 1, "true", "\\{t \\mapsto \\begin{cases} \\cos(t) & 0 \\le t < \\pi \\\\ \\cos(t) - 2\\sin(t) & t \\ge \\pi \\end{cases}\\}",
+         "\\{y \\in C([0, \\infty)) \\mid \\forall t \\in [0, \\infty) \\setminus \\{\\pi\\}\\ (y'' + y = 0) \\land y(0) = 1 \\land y'(0) = 0 \\land y'(\\pi^{+}) - y'(\\pi^{-}) = 2\\}"},
+        {0, 1, "true", "\\{t \\mapsto \\cos(t)\\}",
+         "\\{y \\in C([0, \\infty)) \\mid \\forall t \\in [0, \\infty) \\setminus \\{\\pi\\}\\ (y'' + y = 0) \\land y(0) = 1 \\land y'(0) = 0 \\land y'(\\pi^{+}) - y'(\\pi^{-}) = 2\\}"},
+    };
+    int passed = 1;
+    for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
+        char text[4096], *out = text;
+        const char *why = "", *at = text;
+        out += sprintf(out, "certificate %s\nversion 1\nsource %zu ", cases[i].staged ? "ode-staged" : "laplace", strlen(cases[i].source));
+        for (const char *p = cases[i].source; *p; p++) out += sprintf(out, "%02x", (unsigned char)*p);
+        out += sprintf(out, "\nanswer %zu %s", strlen(cases[i].answer), *cases[i].answer ? "" : "-");
+        for (const char *p = cases[i].answer; *p; p++) out += sprintf(out, "%02x", (unsigned char)*p);
+        sprintf(out, "\nclaim %s\nend\n", cases[i].claim);
+        if ((ck_check(&at, &why, 200000) == CK_ACCEPTED) != cases[i].accepted) {
+            fprintf(stderr, "Unexpected transform verdict %zu: %s, claim %s (%s)\n", i, cases[i].source, cases[i].claim, why);
             passed = 0;
         }
     }
@@ -275258,6 +275566,7 @@ static const Test tests[] = {
     {"checker/test_ode_domain_sign_certificates_dq", CHECKER_ONLY, IN_CHECKER(test_ode_domain_sign_certificates_dq)},
     {"checker/test_ode_system_certificates_dq", CHECKER_ONLY, IN_CHECKER(test_ode_system_certificates_dq)},
     {"checker/test_ode_implicit_certificates_dq", CHECKER_ONLY, IN_CHECKER(test_ode_implicit_certificates_dq)},
+    {"checker/test_ode_transform_certificates_dq", CHECKER_ONLY, IN_CHECKER(test_ode_transform_certificates_dq)},
     {"checker/test_ode_parameter_certificates", CHECKER_ONLY, IN_CHECKER(test_ode_parameter_certificates)},
     {"checker/test_exact_root_certificates", CHECKER_ONLY, IN_CHECKER(test_exact_root_certificates)},
     {"checker/test_fourier_coefficient_certificates", CHECKER_ONLY, IN_CHECKER(test_fourier_coefficient_certificates)},
@@ -275413,6 +275722,11 @@ static const Test tests[] = {
     {"differential_equations/test_ode_implicit_unseen_dq", WITH_ENGINE, IN_ENGINE(test_ode_implicit_unseen_dq)},
     {"differential_equations/test_ode_implicit_false_dq", WITH_ENGINE, IN_ENGINE(test_ode_implicit_false_dq)},
     {"differential_equations/test_ode_implicit_open_dq", WITH_ENGINE, IN_ENGINE(test_ode_implicit_open_dq)},
+    {"differential_equations/test_laplace_book_dq", WITH_ENGINE, IN_ENGINE(test_laplace_book_dq)},
+    {"differential_equations/test_ode_book_staged_dq", WITH_ENGINE, IN_ENGINE(test_ode_book_staged_dq)},
+    {"differential_equations/test_ode_transform_unseen_dq", WITH_ENGINE, IN_ENGINE(test_ode_transform_unseen_dq)},
+    {"differential_equations/test_ode_transform_false_dq", WITH_ENGINE, IN_ENGINE(test_ode_transform_false_dq)},
+    {"differential_equations/test_ode_transform_open_dq", WITH_ENGINE, IN_ENGINE(test_ode_transform_open_dq)},
     {"differential_equations/test_ode_parameter", WITH_ENGINE, IN_ENGINE(test_ode_parameter)},
     {"differential_equations/test_ode_solution_figures", WITH_ENGINE, IN_ENGINE(test_ode_solution_figures)},
     {"differential_equations/test_ode_unseen", WITH_ENGINE, IN_ENGINE(test_ode_unseen)},

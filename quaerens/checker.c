@@ -1915,6 +1915,10 @@
  *        soluzioni (593a-593d) e la sorgente riletta (presso il 252x)
  *   596. Equazioni del primo ordine: le soluzioni date da una relazione
  *        (596a-596e) e la sorgente riletta (596f, presso il 252x)
+ *   599. Somme di potenze per esponenziali per seni e coseni, e le funzioni a
+ *        tratti di una sorgente (599a-599e)
+ *   600. La trasformata di Laplace di una funzione a tratti e la sua inversa
+ *   601. Equazioni lineari con il secondo membro a tratti e con impulsi
  *  125. Equazioni differenziali ordinarie: l'insieme delle soluzioni
  *       (125a-125i; 125h presso il 240a e 125i presso il 252x)
  *   138. Minimi quadrati esatti: sorgente riletta, testimone completo del
@@ -120544,6 +120548,819 @@ done:
     return result;
 }
 
+/* =============================================================================
+ * 599. SOMME DI ONDE: POLINOMI PER ESPONENZIALI PER SENI E COSENI
+ * ============================================================================
+ *
+ * Le funzioni dei capitoli 600 e 601 sono, su ogni pezzo di [0, +inf), somme di
+ *
+ *     t^n e^{a t} cos(w t),   t^n e^{a t} sin(w t).
+ *
+ * Con i numeri complessi sono tutte dello stesso tipo: t^n e^{(a + i w) t} per un
+ * coefficiente c = re + i im. Questo capitolo le chiama onde. Somme,
+ * prodotti, derivate e traslazioni di somme di onde sono somme di onde, con
+ * regole che non cercano nulla:
+ *
+ *   599a. La lettura. cos u = (e^{iu} + e^{-iu}) / 2 e sin u = (e^{iu} -
+ *         e^{-iu}) / (2i), con u = w t + f; un esponente è a t + b. Si divide
+ *         solo per numeri. I coefficienti a, w, re e im non dipendono da t e
+ *         si calcolano con l'algebra esatta del capitolo 13.
+ *   599b. La derivata: (t^n e^{mt})' = n t^{n-1} e^{mt} + m t^n e^{mt}.
+ *   599c. La traslazione: (t + p)^n e^{m (t + p)} con il binomio, e
+ *         e^{mp} = e^{ap} (cos wp + i sin wp). In t = 0 dà il valore in p.
+ *   599d. Una somma è nulla se lo è ogni coefficiente, dopo aver raccolto le
+ *         onde con gli stessi n, a, w. Il viceversa vale (funzioni
+ *         t^n e^{mt} distinte sono indipendenti) ma non serve.
+ *
+ * Una funzione reale scritta così ha la parte immaginaria nulla: dove serve
+ * il suo valore si prende la parte reale.
+ */
+
+#define CK_DQ_WAVES 64   /* le onde di una somma */
+#define CK_DQ_POWER 40   /* la potenza di t più alta */
+#define CK_DQ_PARTS 9    /* i pezzi di una funzione a tratti */
+
+/* Un'onda, (re + i im) t^power e^{(rate + i turn) t}: i quattro coefficienti
+ * sono numeri. */
+typedef struct {
+    long long power;
+    CkRat rate, turn, re, im;
+} CkDqWave;
+
+/* Una somma di onde a due a due diverse in (power, rate, turn); term è un
+ * blocco dell'arena di CK_DQ_WAVES elementi. */
+typedef struct {
+    int count;
+    CkDqWave *term;
+} CkDqWaves;
+
+/* Una somma vuota. Se l'arena è finita ck_status lo dice, e ck_dq_wave_add()
+ * non scrive nulla. */
+static CkDqWaves ck_dq_waves_empty(void) {
+    return (CkDqWaves){0, ck_alloc(sizeof(CkDqWave) * CK_DQ_WAVES)};
+}
+
+/* 1 se il numero r si riduce a zero con l'algebra di 13d. */
+static int ck_dq_vanishes(CkRat r) { return !ck_reduce(r.num, 1).count; }
+
+/* 1 se a e b sono di sicuro lo stesso numero. */
+static int ck_dq_same_number(CkRat a, CkRat b) { return ck_dq_vanishes(ck_rat_add(a, b, 1)); }
+
+/* Il segno sicuro del numero r, con gli intervalli; 0 se non si sa. */
+static int ck_dq_number_sign(CkRat r) {
+    CkDqBox box;
+    CkIv top, bottom;
+    box.known = 0;
+    if (!ck_dq_poly_box(&box, r.num, &top, CK_DQ_DEPTH) || !ck_dq_poly_box(&box, r.den, &bottom, CK_DQ_DEPTH)) return 0;
+    return ck_iv_sign(&top) * ck_iv_sign(&bottom);
+}
+
+/* 599d. Aggiunge w alla somma, raccogliendola con l'onda uguale se c'è. */
+static void ck_dq_wave_add(CkDqWaves *sum, CkDqWave w) {
+    if (ck_status != CK_ACCEPTED || !ck_finite_step()) return;
+    for (int i = 0; i < sum->count; i++) {
+        CkDqWave *t = &sum->term[i];
+        if (t->power != w.power || !ck_dq_same_number(t->rate, w.rate) || !ck_dq_same_number(t->turn, w.turn)) continue;
+        t->re = ck_rat_add(t->re, w.re, 0);
+        t->im = ck_rat_add(t->im, w.im, 0);
+        return;
+    }
+    if (sum->count == CK_DQ_WAVES || w.power > CK_DQ_POWER) { ck_unsupported("a function of the certificate has too many terms, or too high a power"); return; }
+    sum->term[sum->count++] = w;
+}
+
+/* Aggiunge a sum la somma b moltiplicata per il numero scale. */
+static void ck_dq_waves_combine(CkDqWaves *sum, const CkDqWaves *b, CkRat scale) {
+    for (int i = 0; i < b->count; i++) {
+        CkDqWave w = b->term[i];
+        w.re = ck_rat_mul(w.re, scale);
+        w.im = ck_rat_mul(w.im, scale);
+        ck_dq_wave_add(sum, w);
+    }
+}
+
+/* Il prodotto di due somme. */
+static CkDqWaves ck_dq_waves_product(const CkDqWaves *a, const CkDqWaves *b) {
+    CkDqWaves out = ck_dq_waves_empty();
+    for (int i = 0; i < a->count; i++)
+        for (int j = 0; j < b->count; j++) {
+            const CkDqWave *x = &a->term[i], *y = &b->term[j];
+            ck_dq_wave_add(&out, (CkDqWave){x->power + y->power, ck_rat_add(x->rate, y->rate, 0), ck_rat_add(x->turn, y->turn, 0),
+                                            ck_rat_add(ck_rat_mul(x->re, y->re), ck_rat_mul(x->im, y->im), 1),
+                                            ck_rat_add(ck_rat_mul(x->re, y->im), ck_rat_mul(x->im, y->re), 0)});
+        }
+    return out;
+}
+
+/* 599a. u = slope t + phase, letta da una somma di onde; 0 se u non ha
+ * questa forma. */
+static int ck_dq_linear(const CkDqWaves *u, CkRat *slope, CkRat *phase) {
+    *slope = *phase = ck_rat_int(0);
+    for (int i = 0; i < u->count; i++) {
+        const CkDqWave *w = &u->term[i];
+        if (w->power > 1 || !ck_dq_vanishes(w->rate) || !ck_dq_vanishes(w->turn) || !ck_dq_vanishes(w->im)) return 0;
+        *(w->power ? slope : phase) = w->re;
+    }
+    return 1;
+}
+
+/* 599a. La somma di onde dell'espressione n nella lettera t; ck_status dice
+ * se non lo è. */
+static CkDqWaves ck_dq_waves_of(const CkNode *n, char t) {
+    CkDqWaves out = ck_dq_waves_empty(), a, b;
+    CkRat zero = ck_rat_int(0), one = ck_rat_int(1), slope, phase;
+    long long k;
+    if (ck_status != CK_ACCEPTED || !ck_finite_step()) return out;
+    if (!ck_mentions(n, t)) {
+        ck_dq_wave_add(&out, (CkDqWave){0, zero, zero, ck_eval(n), zero});
+        return out;
+    }
+    switch (n->kind) {
+    case CK_LETTER:
+        ck_dq_wave_add(&out, (CkDqWave){1, zero, zero, one, zero});
+        return out;
+    case CK_NEG: case CK_ADD: case CK_SUB:
+        a = ck_dq_waves_of(n->a, t);
+        ck_dq_waves_combine(&out, &a, n->kind == CK_NEG ? ck_rat_int(-1) : one);
+        if (n->kind == CK_NEG) return out;
+        b = ck_dq_waves_of(n->b, t);
+        ck_dq_waves_combine(&out, &b, n->kind == CK_SUB ? ck_rat_int(-1) : one);
+        return out;
+    case CK_MUL:
+        a = ck_dq_waves_of(n->a, t);
+        b = ck_dq_waves_of(n->b, t);
+        return ck_dq_waves_product(&a, &b);
+    case CK_DIV:
+        if (ck_mentions(n->b, t)) break;
+        a = ck_dq_waves_of(n->a, t);
+        ck_dq_waves_combine(&out, &a, ck_rat_div(one, ck_eval(n->b)));
+        return out;
+    case CK_POW:
+        if (!ck_exponent(n->b, &k) || k < 0 || k > CK_DQ_POWER) break;
+        a = ck_dq_waves_of(n->a, t);
+        ck_dq_wave_add(&out, (CkDqWave){0, zero, zero, one, zero});
+        while (k-- > 0 && ck_status == CK_ACCEPTED) out = ck_dq_waves_product(&out, &a);
+        return out;
+    case CK_EXP:
+        a = ck_dq_waves_of(n->a, t);
+        if (!ck_dq_linear(&a, &slope, &phase)) break;
+        ck_dq_wave_add(&out, (CkDqWave){0, slope, zero, ck_real_exp(phase), zero});
+        return out;
+    case CK_SIN: case CK_COS: {
+        a = ck_dq_waves_of(n->a, t);
+        if (!ck_dq_linear(&a, &slope, &phase)) break;
+        CkRat half = ck_rat_poly(ck_poly_number(ck_num_make(1, 2)));
+        CkRat c = ck_rat_mul(half, ck_rat_poly(ck_real_trig(phase, 1))), s = ck_rat_mul(half, ck_rat_poly(ck_real_trig(phase, 0)));
+        /* cos: (cos f ± i sin f) / 2 per ±w; sin: (sin f ∓ i cos f) / 2. */
+        for (int side = 1; side >= -1; side -= 2) {
+            CkRat sign = ck_rat_int(side), turn = ck_rat_mul(slope, sign);
+            ck_dq_wave_add(&out, n->kind == CK_COS ? (CkDqWave){0, zero, turn, c, ck_rat_mul(s, sign)}
+                                                   : (CkDqWave){0, zero, turn, s, ck_rat_mul(c, ck_rat_int(-side))});
+        }
+        return out;
+    }
+    default:
+        break;
+    }
+    ck_unsupported("a function of the certificate is not a sum of powers times exponentials times sines and cosines");
+    return out;
+}
+
+/* 599b. La derivata di una somma di onde. */
+static CkDqWaves ck_dq_waves_derivative(const CkDqWaves *f) {
+    CkDqWaves out = ck_dq_waves_empty();
+    for (int i = 0; i < f->count; i++) {
+        CkDqWave w = f->term[i], lower = w;
+        lower.power--;
+        lower.re = ck_rat_mul(w.re, ck_rat_int(w.power));
+        lower.im = ck_rat_mul(w.im, ck_rat_int(w.power));
+        if (w.power) ck_dq_wave_add(&out, lower);
+        CkRat re = ck_rat_add(ck_rat_mul(w.re, w.rate), ck_rat_mul(w.im, w.turn), 1);
+        w.im = ck_rat_add(ck_rat_mul(w.re, w.turn), ck_rat_mul(w.im, w.rate), 0);
+        w.re = re;
+        ck_dq_wave_add(&out, w);
+    }
+    return out;
+}
+
+/* 599c. La somma f calcolata in t + p. */
+static CkDqWaves ck_dq_waves_shift(const CkDqWaves *f, CkRat p) {
+    CkDqWaves out = ck_dq_waves_empty();
+    for (int i = 0; i < f->count && ck_status == CK_ACCEPTED; i++) {
+        CkDqWave w = f->term[i];
+        long long n = w.power;
+        /* Un'onda che si è cancellata non ha un angolo da calcolare. */
+        if (ck_dq_vanishes(w.re) && ck_dq_vanishes(w.im)) continue;
+        CkRat angle = ck_rat_mul(w.turn, p), size = ck_real_exp(ck_rat_mul(w.rate, p));
+        CkRat c = ck_rat_mul(size, ck_rat_poly(ck_real_trig(angle, 1))), s = ck_rat_mul(size, ck_rat_poly(ck_real_trig(angle, 0)));
+        CkRat re = ck_rat_add(ck_rat_mul(w.re, c), ck_rat_mul(w.im, s), 1), im = ck_rat_add(ck_rat_mul(w.re, s), ck_rat_mul(w.im, c), 0);
+        /* (t + p)^n, dal termine più alto: C(n, k) p^k t^{n-k}. */
+        CkRat factor = ck_rat_int(1);
+        for (long long k = 0; k <= n && ck_status == CK_ACCEPTED; k++) {
+            ck_dq_wave_add(&out, (CkDqWave){n - k, w.rate, w.turn, ck_rat_mul(re, factor), ck_rat_mul(im, factor)});
+            factor = ck_rat_mul(factor, ck_rat_mul(p, ck_rat_poly(ck_poly_number(ck_num_make(n - k, k + 1)))));
+        }
+    }
+    return out;
+}
+
+/* Il valore di f in t = p. */
+static CkRat ck_dq_waves_at(const CkDqWaves *f, CkRat p) {
+    CkDqWaves moved = ck_dq_waves_shift(f, p);
+    CkRat value = ck_rat_int(0);
+    for (int i = 0; i < moved.count; i++)
+        if (!moved.term[i].power) value = ck_rat_add(value, moved.term[i].re, 0);
+    return value;
+}
+
+/* 599d. Controlla che f sia la funzione nulla. */
+static void ck_dq_waves_zero(const CkDqWaves *f, const char *wrong) {
+    for (int i = 0; i < f->count; i++) {
+        ck_calculus_zero(f->term[i].re, wrong);
+        ck_calculus_zero(f->term[i].im, wrong);
+    }
+}
+
+/* a - b. */
+static CkDqWaves ck_dq_waves_difference(const CkDqWaves *a, const CkDqWaves *b) {
+    CkDqWaves out = ck_dq_waves_empty();
+    ck_dq_waves_combine(&out, a, ck_rat_int(1));
+    ck_dq_waves_combine(&out, b, ck_rat_int(-1));
+    return out;
+}
+
+/* 599e. LE FUNZIONI A TRATTI NELLA SORGENTE
+ *
+ * Una funzione su [0, +inf) scritta per casi, \begin{cases} V & C \\ ...
+ * \end{cases}, con le condizioni in ordine: 0 \le t < p_1, p_1 \le t < p_2,
+ * ..., t \ge p_k. Gli intervalli si toccano, e il punto comune sta in uno solo
+ * dei due. Senza \begin{cases} il pezzo è uno. */
+typedef struct {
+    int count;
+    const CkNode *node[CK_DQ_PARTS];   /* l'inizio di ogni pezzo; il primo è 0 */
+    int closed[CK_DQ_PARTS];           /* 1 se il punto node[j] sta nel pezzo j */
+    const CkNode *piece[CK_DQ_PARTS];  /* il valore nel pezzo, nella lettera del capitolo */
+} CkDqPieces;
+
+/* Legge un'espressione nella variabile, scritta variable nella sorgente e x
+ * nel certificato: una somma, o con product un solo prodotto. Un differenziale e
+ * i separatori di una tabella la chiudono. */
+static const CkNode *ck_dq_expression(CkLaSource *s, int variable, char x, int product) {
+    CkOde letters = {.x = x};
+    CkObScope scope = {.ode = &letters, .variable = variable};
+    CkScReader reader = {.input = *s, .tuple = 1, .rounding = 1, .divisibility = 1, .differential = 1, .matrix_cell = 1,
+                         .bound_atom = ck_ob_atom, .bound_context = &scope};
+    const CkNode *n = product ? ck_sc_product_source(&reader) : ck_sc_sum_source(&reader);
+    *s = reader.input;
+    return n && ck_sc_tree_room(s->work, n, 0) ? n : NULL;
+}
+
+/* Legge < o \le (1 stretta, 2 larga), o con lower > o \ge; 0 se non c'è. */
+static int ck_dq_order(CkLaSource *s, int lower) {
+    if (ck_la_take(s, lower ? ">" : "<")) return 1;
+    return ck_la_take(s, lower ? "\\ge" : "\\le") || ck_la_take(s, lower ? "\\geq" : "\\leq") ? 2 : 0;
+}
+
+/* Legge la condizione di un pezzo: a < t < b, t < b oppure t > a, con le
+ * relazioni strette o larghe. Gli estremi assenti restano NULL. */
+static int ck_dq_guard(CkLaSource *s, int variable, const CkNode **low, int *low_closed, const CkNode **high, int *high_closed) {
+    *low = *high = NULL;
+    *low_closed = *high_closed = 0;
+    ck_la_space(s);
+    CkLaSource probe = *s;
+    if (*probe.at == variable && (probe.at++, ck_dq_order(&probe, 1) || ck_dq_order(&probe, 0))) {
+        s->at++;
+        int relation = ck_dq_order(s, 1);
+        const CkNode **end = relation ? low : high;
+        int *closed = relation ? low_closed : high_closed;
+        if (!relation) relation = ck_dq_order(s, 0);
+        *closed = relation == 2;
+        return (*end = ck_dq_expression(s, 0, 0, 0)) != NULL;
+    }
+    int name, relation;
+    if (!(*low = ck_dq_expression(s, 0, 0, 0)) || !(relation = ck_dq_order(s, 0)) || !ck_lp_bound_letter(s, &name) || name != variable) return 0;
+    *low_closed = relation == 2;
+    if (!(relation = ck_dq_order(s, 0))) return 1;
+    *high_closed = relation == 2;
+    return (*high = ck_dq_expression(s, 0, 0, 0)) != NULL;
+}
+
+/* 599e. Legge una funzione della variabile, a tratti o no; con product una
+ * funzione non a tratti è un solo prodotto. */
+static int ck_dq_pieces(CkLaSource *s, int variable, char x, int product, CkDqPieces *f) {
+    f->count = 1;
+    f->node[0] = ck_number_node(0);
+    f->closed[0] = 1;
+    if (!ck_la_take(s, "\\begin{cases}")) return (f->piece[0] = ck_dq_expression(s, variable, x, product)) != NULL;
+    const CkNode *low, *high, *end = NULL;
+    int low_closed, high_closed, end_closed = 0, more = 1;
+    for (f->count = 0; more; f->count++) {
+        int j = f->count;
+        if (j == CK_DQ_PARTS || (j && !end) || !(f->piece[j] = ck_dq_expression(s, variable, x, 0)) || !ck_la_take(s, "&") ||
+            !ck_dq_guard(s, variable, &low, &low_closed, &high, &high_closed)) return 0;
+        CkNum start;
+        if (j) {
+            if (!low || low_closed == end_closed || !ck_sc_same_source(low, end, s->work)) return 0;
+            f->node[j] = low;
+            f->closed[j] = low_closed;
+        } else if (low && (!low_closed || !ck_osc_rational(low, &start) || !ck_num_is_zero(start))) return 0;
+        end = high;
+        end_closed = high_closed;
+        more = ck_la_take(s, "\\\\");
+        if (ck_la_take(s, "\\end{cases}")) more = 0;
+        else if (!more) return 0;
+    }
+    return !end && ck_status == CK_ACCEPTED;
+}
+
+/* Legge "[0, \infty)". */
+static int ck_dq_half_line(CkLaSource *s) {
+    CkNum zero;
+    return ck_la_take(s, "[") && ck_ob_number(s, &zero) && ck_num_is_zero(zero) && ck_la_take(s, ",") &&
+           (ck_la_take(s, "+\\infty") || ck_la_take(s, "\\infty")) && ck_la_take(s, ")");
+}
+
+/* Legge la famiglia di una sola funzione, \{t \mapsto G\}, dove G può essere a
+ * tratti. */
+static int ck_dq_single_family(const char *text, CkLaWork *work, char x, CkDqPieces *f) {
+    CkLaSource s = {.at = text, .work = work};
+    int variable;
+    return ck_ob_delimiter(&s, "\\{", 1) && ck_lp_bound_letter(&s, &variable) && ck_la_take(&s, "\\mapsto") &&
+           ck_dq_pieces(&s, variable, x, 0, f) && ck_ob_delimiter(&s, "\\}", 0) && ck_ob_finished(&s);
+}
+
+/* Controlla che gli inizi dei pezzi crescano, e li calcola in at. */
+static void ck_dq_nodes(const CkNode *const node[], int count, CkRat at[], int final) {
+    for (int j = 0; j < count && ck_status == CK_ACCEPTED; j++) {
+        at[j] = ck_eval(node[j]);
+        if (final && j && ck_dq_number_sign(ck_rat_add(at[j], at[j - 1], 1)) <= 0) ck_unsupported("cannot establish that the pieces are in increasing order");
+    }
+}
+
+/* =============================================================================
+ * 600. LA TRASFORMATA DI LAPLACE
+ * ============================================================================
+ *
+ * Il certificato laplace porta la sorgente, la risposta (vuota per
+ * un'affermazione) e la tesi; tutto il resto lo calcola il verificatore.
+ *
+ *     certificate laplace
+ *     version 1
+ *     source N ...                   il testo, in esadecimale
+ *     answer N ...                   o: answer 0 -
+ *     claim true                     o: claim false P, un numero razionale
+ *     end
+ *
+ * GLI ENUNCIATI. f è una funzione a tratti di 599e, a un numero razionale, e
+ *
+ *   (i)   \forall s \in (a, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = F(s));
+ *   (ii)  \{f \in C([0, \infty)) \mid \forall s \in (a, \infty)\ (\int_{0}^{\infty}
+ *         e^{-st} f(t)\,dt = F(s))\} = \{t \mapsto G\}, l'antitrasformata, e lo
+ *         stesso con D([0, \infty)), le funzioni continue da destra e con limite
+ *         finito da sinistra;
+ *   (iii) \{F \in C((a, \infty)) \mid \forall s \in (a, \infty)\ (F(s) = \int_{0}^{\infty}
+ *         e^{-st} f(t)\,dt)\} = \{s \mapsto G\}.
+ *
+ * L'uguaglianza chiede che l'integrale converga e che F(s) sia definita.
+ *
+ * IL TEOREMA. Per un'onda e s > rate,
+ *
+ *     \int_0^{+inf} e^{-st} t^n e^{mt} dt = n! / (s - m)^{n+1},   m = rate + i turn,
+ *
+ * per induzione su n, integrando per parti. Una f a tratti è la somma dei salti:
+ * se f_j è il pezzo che comincia in p_j (p_0 = 0, f_{-1} = 0), f(t) è la somma
+ * degli f_j - f_{j-1} con p_j <= t, e con t = p_j + r
+ *
+ *     \int_0^{+inf} e^{-st} f dt = \sum_j e^{-s p_j} L[(f_j - f_{j-1})(p_j + r)](s)
+ *
+ * per s maggiore di ogni rate. I valori di f nei p_j non contano.
+ *
+ *   600a. Il dominio. L'integrale converge in ogni s > a se ogni onda non nulla
+ *         dell'ULTIMO pezzo ha rate <= a: gli altri pezzi sono limitati. Lì è una
+ *         funzione analitica di s. La F scritta, se i suoi divisori non si
+ *         annullano in (a, +inf), è analitica anche lei. Il conto dice che
+ *         coincidono per s grande: coincidono allora su tutto (a, +inf).
+ *   600b. L'unicità in (ii) (teorema di Lerch). Due funzioni localmente
+ *         integrabili con la stessa trasformata per s > a sono uguali quasi
+ *         ovunque. Se sono continue, o continue da destra, sono uguali. Resta
+ *         da vedere che G sta nella classe: per C i pezzi si raccordano, per D
+ *         ogni salto sta in un punto che appartiene al pezzo di destra.
+ *   600c. La confutazione: in s = P > a, più grande di ogni rate, l'integrale
+ *         converge e la differenza con F(P) è di sicuro diversa da zero. Allora
+ *         (i) è falsa e in (ii) e (iii) G non sta nell'insieme.
+ */
+
+/* Dove sta l'incognita: nessuna, f continua, f continua da destra, F. */
+enum { CK_DQ_NO_UNKNOWN, CK_DQ_CONTINUOUS, CK_DQ_RIGHT, CK_DQ_TRANSFORM };
+
+/* Un enunciato del capitolo 600: f nella lettera 't', transform nella 's'. */
+typedef struct {
+    int unknown;              /* CK_DQ_NO_UNKNOWN, ... */
+    CkDqPieces f;
+    const CkNode *transform;
+    CkNum low;                /* a */
+    int refuted;              /* 1 per claim false */
+    CkNum point;              /* P */
+} CkDqLaplace;
+
+/* Legge "s \in (a, \infty)" e la parentesi aperta che segue. */
+static int ck_dq_laplace_every(CkLaSource *s, int *name, CkNum *low) {
+    return ck_la_take(s, "\\forall") && ck_lp_bound_letter(s, name) && ck_la_take(s, "\\in") && ck_la_take(s, "(") && ck_ob_number(s, low) &&
+           ck_la_take(s, ",") && (ck_la_take(s, "+\\infty") || ck_la_take(s, "\\infty")) && ck_la_take(s, ")") && ck_la_take(s, "(");
+}
+
+/* Legge "\int_{0}^{\infty} e^{-st} f(t)\,dt": con hidden, la lettera
+ * dell'incognita, f è lei; altrimenti va in p->f, e senza un fattore vale 1. */
+static int ck_dq_laplace_integral(CkLaSource *s, int name, int hidden, CkDqLaplace *p) {
+    int t, letter;
+    CkNum zero;
+    if (!ck_la_take(s, "\\int") || !ck_la_take(s, "_")) return 0;
+    if (ck_la_take(s, "{")) { if (!ck_ob_number(s, &zero) || !ck_num_is_zero(zero) || !ck_la_take(s, "}")) return 0; }
+    else if (!ck_la_take(s, "0")) return 0;
+    if (!ck_la_take(s, "^")) return 0;
+    if (ck_la_take(s, "{")) { if ((!ck_la_take(s, "+\\infty") && !ck_la_take(s, "\\infty")) || !ck_la_take(s, "}")) return 0; }
+    else if (!ck_la_take(s, "\\infty")) return 0;
+    if (!ck_la_take(s, "e") || !ck_la_take(s, "^") || !ck_la_take(s, "{") || !ck_la_take(s, "-") || !ck_lp_bound_letter(s, &letter) || letter != name ||
+        !ck_lp_bound_letter(s, &t) || t == name || t == hidden || t == 'e' || t == 'd' || !ck_la_take(s, "}")) return 0;
+    if (hidden) {
+        if (!ck_lp_bound_letter(s, &letter) || letter != hidden) return 0;
+        if (ck_la_take(s, "(") && (!ck_lp_bound_letter(s, &letter) || letter != t || !ck_la_take(s, ")"))) return 0;
+    } else {
+        CkLaSource probe = *s;
+        if (ck_la_take(&probe, "d") && *probe.at == t) {
+            p->f = (CkDqPieces){.count = 1, .node = {ck_number_node(0)}, .closed = {1}, .piece = {ck_number_node(1)}};
+        } else if (!ck_dq_pieces(s, t, 't', 1, &p->f)) return 0;
+    }
+    return ck_la_take(s, "d") && ck_lp_bound_letter(s, &letter) && letter == t;
+}
+
+/* Legge l'insieme di (ii) o (iii), tranne la funzione cercata. */
+static int ck_dq_laplace_set(const char *text, CkLaWork *work, CkDqLaplace *p) {
+    CkLaSource s = {.at = text, .work = work};
+    int hidden, name, letter;
+    CkNum low;
+    if (!ck_ob_delimiter(&s, "\\{", 1) || !ck_lp_bound_letter(&s, &hidden) || !ck_la_take(&s, "\\in")) return 0;
+    int right = ck_la_take(&s, "D");
+    if ((!right && !ck_la_take(&s, "C")) || !ck_la_take(&s, "(")) return 0;
+    CkLaSource probe = s;
+    if (ck_la_take(&probe, "[")) {
+        p->unknown = right ? CK_DQ_RIGHT : CK_DQ_CONTINUOUS;
+        if (!ck_dq_half_line(&s)) return 0;
+    } else {
+        p->unknown = CK_DQ_TRANSFORM;
+        if (right || !ck_la_take(&s, "(") || !ck_ob_number(&s, &low) || !ck_la_take(&s, ",") ||
+            (!ck_la_take(&s, "+\\infty") && !ck_la_take(&s, "\\infty")) || !ck_la_take(&s, ")")) return 0;
+    }
+    if (!ck_la_take(&s, ")") || !ck_la_take(&s, "\\mid") || !ck_dq_laplace_every(&s, &name, &p->low) || name == hidden) return 0;
+    if (p->unknown == CK_DQ_TRANSFORM) {
+        if (!ck_num_same(low, p->low) || !ck_lp_bound_letter(&s, &letter) || letter != hidden || !ck_la_take(&s, "(") ||
+            !ck_lp_bound_letter(&s, &letter) || letter != name || !ck_la_take(&s, ")") || !ck_la_take(&s, "=") ||
+            !ck_dq_laplace_integral(&s, name, 0, p)) return 0;
+    } else if (!ck_dq_laplace_integral(&s, name, hidden, p) || !ck_la_take(&s, "=") || !(p->transform = ck_dq_expression(&s, name, 's', 0))) return 0;
+    return ck_la_take(&s, ")") && ck_ob_delimiter(&s, "\\}", 0) && ck_ob_finished(&s);
+}
+
+/* Legge l'enunciato intero, o la richiesta con la sua risposta. */
+static int ck_dq_laplace_source(const char *source, const char *answer, CkLaWork *work, CkDqLaplace *p) {
+    CkLaSource s = {.at = source, .work = work};
+    CkLaSource probe = s;
+    int name, ok = 0;
+    if (ck_la_take(&probe, "\\forall"))
+        return !*answer && ck_dq_laplace_every(&s, &name, &p->low) && ck_dq_laplace_integral(&s, name, 0, p) && ck_la_take(&s, "=") &&
+               (p->transform = ck_dq_expression(&s, name, 's', 0)) && ck_la_take(&s, ")") && ck_ob_finished(&s);
+    char *set = NULL, *family = NULL;
+    if (ck_ob_split(source, answer, work, CK_ODE_EQUAL, &set, &family) && ck_dq_laplace_set(set, work, p)) {
+        CkDqPieces g;
+        ok = ck_dq_single_family(family, work, p->unknown == CK_DQ_TRANSFORM ? 's' : 't', &g);
+        if (ok && p->unknown == CK_DQ_TRANSFORM) { ok = g.count == 1; p->transform = g.piece[0]; }
+        else if (ok) p->f = g;
+    }
+    free(set); free(family);
+    return ok;
+}
+
+/* La trasformata in s di un'onda: la parte reale di c n! / (s - m)^{n+1}, cioè di
+ * c n! (x + i turn)^{n+1} / (x^2 + turn^2)^{n+1} con x = s - rate. */
+static CkRat ck_dq_wave_transform(const CkDqWave *w, CkRat s) {
+    CkRat x = ck_rat_add(s, w->rate, 1), re = ck_rat_int(1), im = ck_rat_int(0), below = re, factor = re;
+    int still = ck_dq_vanishes(w->turn);
+    CkRat size = still ? x : ck_rat_add(ck_rat_mul(x, x), ck_rat_mul(w->turn, w->turn), 0);
+    for (long long k = 0; k <= w->power && ck_status == CK_ACCEPTED; k++) {
+        if (k) factor = ck_rat_mul(factor, ck_rat_int(k));
+        below = ck_rat_mul(below, size);
+        if (still) continue;
+        CkRat next = ck_rat_add(ck_rat_mul(re, x), ck_rat_mul(im, w->turn), 1);
+        im = ck_rat_add(ck_rat_mul(re, w->turn), ck_rat_mul(im, x), 0);
+        re = next;
+    }
+    CkRat top = ck_rat_add(ck_rat_mul(w->re, re), ck_rat_mul(w->im, im), 1);
+    return ck_rat_div(ck_rat_mul(top, factor), below);
+}
+
+/* 600. Una valutazione dell'enunciato; con final = 0 è di prova (13f). */
+static void ck_dq_laplace_pass(const CkDqLaplace *p, int final) {
+    CkOde domain = {.x = 's', .high_infinite = 1, .low = p->low};
+    int none[1];
+    ck_ode_open(&domain, none, none);
+    CkRat s = p->refuted ? ck_rat_poly(ck_poly_number(p->point)) : ck_rat_poly(ck_poly_variable(0));
+    CkRat total = ck_rat_int(0), low = ck_rat_poly(ck_poly_number(p->low)), node[CK_DQ_PARTS];
+    CkDqWaves before = ck_dq_waves_empty();
+    ck_dq_nodes(p->f.node, p->f.count, node, final);
+    for (int j = 0; j < p->f.count && ck_status == CK_ACCEPTED; j++) {
+        CkDqWaves piece = ck_dq_waves_of(p->f.piece[j], 't');
+        /* 600a, 600c. La convergenza. */
+        for (int i = 0; i < piece.count && final && ck_status == CK_ACCEPTED; i++) {
+            const CkDqWave *w = &piece.term[i];
+            if (ck_dq_vanishes(w->re) && ck_dq_vanishes(w->im)) continue;
+            CkRat room = ck_rat_add(p->refuted ? s : low, w->rate, 1);
+            if (p->refuted ? ck_dq_number_sign(room) <= 0 : j == p->f.count - 1 && ck_dq_number_sign(room) <= 0 && !ck_dq_vanishes(room))
+                ck_unsupported("cannot establish that the integral converges");
+        }
+        CkDqWaves jump = ck_dq_waves_difference(&piece, &before);
+        jump = ck_dq_waves_shift(&jump, node[j]);
+        /* 600b. La classe di f. */
+        if (j && final && !p->refuted && (p->unknown == CK_DQ_CONTINUOUS || (p->unknown == CK_DQ_RIGHT && !p->f.closed[j])))
+            ck_calculus_zero(ck_dq_waves_at(&jump, ck_rat_int(0)), "the function is not in the class of the statement at a point where its formula changes");
+        CkRat part = ck_rat_int(0);
+        for (int i = 0; i < jump.count; i++) part = ck_rat_add(part, ck_dq_wave_transform(&jump.term[i], s), 0);
+        total = ck_rat_add(total, ck_rat_mul(part, ck_real_exp(ck_rat_mul(ck_rat_mul(node[j], s), ck_rat_int(-1)))), 0);
+        before = piece;
+    }
+    /* La trasformata scritta, con i suoi divisori. */
+    ck_recording = 1;
+    if (p->refuted) ck_ode_bind('s', s);
+    CkRat written = ck_eval(p->transform);
+    if (final) ck_ode_conditions_on(&domain);
+    ck_recording = 0;
+    if (!final || ck_status != CK_ACCEPTED) return;
+    CkRat gap = ck_rat_add(total, written, 1);
+    if (p->refuted) ck_ode_nonzero(gap, "cannot establish that the two sides differ at the point");
+    else ck_calculus_zero(gap, "the transform is not the one computed by the checker");
+}
+
+/* =============================================================================
+ * 601. EQUAZIONI LINEARI CON IL SECONDO MEMBRO A TRATTI E CON IMPULSI
+ * ============================================================================
+ *
+ * Il certificato ode-staged ha la forma del capitolo 600, con le tesi
+ *
+ *     claim true
+ *     claim false residual P         in t = P l'equazione non vale
+ *     claim false initial K          y^{(K)}(0) non è il dato
+ *     claim false node J K           nel punto J-esimo y^{(K)} non si raccorda
+ *
+ * L'ENUNCIATO. S = \{t \mapsto G\}, con G a tratti, dove S è
+ *
+ *     \{y \in C^{m}([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{p_1, ..., p_k\}\
+ *       (L(y) = f(t)) \land y(0) = v_0 \land ... \land y^{(n-1)}(0) = v_{n-1}\}
+ *
+ * L(y) = A_n y^{(n)} + ... + A_0 y ha coefficienti costanti, A_n diverso da zero,
+ * f è una funzione a tratti di 599e e i suoi punti di passaggio stanno tra i
+ * p_j > 0, crescenti. Le derivate in 0 sono da destra. La classe dice come le
+ * soluzioni attraversano i p_j:
+ *
+ *   - m = n - 1: y^{(n-1)} è continua, il caso di una forza che salta;
+ *   - m = n - 2 (C si scrive senza esponente per m = 0): in ogni p_j si dà il
+ *     salto y^{(n-1)}(p_j^{+}) - y^{(n-1)}(p_j^{-}) = w_j dei limiti laterali. È un
+ *     impulso: a y'' + b y' + c y = f + q d(t - p), con d la delta di Dirac, vuol
+ *     dire y continua e un salto q / a di y'.
+ *
+ * IL TEOREMA. Su ogni [p_j, p_{j+1}] (p_0 = 0) l'equazione equivale a un sistema
+ * lineare del primo ordine con coefficienti costanti e termine noto continuo nel
+ * vettore (y, ..., y^{(n-1)}), che ha limiti finiti negli estremi: è
+ * determinato dal suo valore, o limite da destra, in p_j. In 0 lo danno i dati;
+ * in p_j lo dà il tratto precedente, con il salto w_j. Per induzione su j c'è una
+ * sola soluzione, ed è G se
+ *
+ *   601a. su ogni tratto L(G_j) - f_j è la somma nulla di onde;
+ *   601b. G_0^{(i)}(0) = v_i per ogni i < n;
+ *   601c. in p_j le G_{j-1}^{(i)} e G_j^{(i)} coincidono per ogni i < n, tranne il
+ *         salto w_j per i = n - 1 quando m = n - 2.
+ *
+ * Una confutazione mostra un punto in cui una di queste condizioni fallisce con
+ * un numero di sicuro diverso da zero: G allora non sta in S. */
+
+/* Le tesi di un certificato ode-staged. */
+enum { CK_DQ_HOLDS, CK_DQ_BAD_RESIDUAL, CK_DQ_BAD_INITIAL, CK_DQ_BAD_NODE };
+
+/* Un enunciato del capitolo 601, con la variabile nella lettera 't'. */
+typedef struct {
+    CkOde o;                                   /* x, order, unknown: le lettere di y, ..., y^(n) */
+    int smooth;                                /* m */
+    const CkNode *left;                        /* L(y) */
+    CkDqPieces f, g;
+    int stages;                                /* k + 1: i tratti, con node[0] = 0 */
+    const CkNode *node[CK_DQ_PARTS];
+    const CkNode *initial[CK_ODE_MAX_ORDER];   /* v_i */
+    const CkNode *jump[CK_DQ_PARTS];           /* w_j, NULL per m = n - 1 */
+    int thesis;                                /* CK_DQ_HOLDS, ... */
+    CkNum point;                               /* P */
+    long long where, order;                    /* J e K */
+} CkDqStaged;
+
+/* Legge "p^{+}" o "p^{-}", il segno in side, fino alla parentesi chiusa. */
+static const CkNode *ck_dq_one_sided(CkLaSource *s, const char *side) {
+    const char *end = strstr(s->at, side);
+    char *text = end ? ck_ob_copy(s->work, s->at, (size_t)(end - s->at)) : NULL;
+    if (!text) return NULL;
+    CkLaSource part = {.at = text, .work = s->work};
+    const CkNode *n = ck_dq_expression(&part, 0, 0, 0);
+    if (!ck_ob_finished(&part)) n = NULL;
+    free(text);
+    s->at = end + strlen(side);
+    return n && ck_ob_delimiter(s, ")", 0) ? n : NULL;
+}
+
+/* Legge una condizione: y^{(i)}(0) = v, o il salto di y^{(n-1)} in un p_j. */
+static int ck_dq_staged_condition(CkLaSource *s, int unknown, CkDqStaged *p) {
+    int name, i = 0;
+    const CkNode *at;
+    if (!ck_lp_bound_letter(s, &name) || name != unknown || (i = ck_ob_marks(s)) < 0 || i >= p->o.order || !ck_ob_delimiter(s, "(", 1)) return 0;
+    /* La parentesi che chiude l'argomento, che può averne altre: (2\pi)^{+}. */
+    const char *close = s->at, *side = strstr(s->at, "^{+}");
+    for (int depth = 0; *close && (depth || *close != ')'); close++) depth += (*close == '(') - (*close == ')');
+    if (!side || side > close) {
+        CkNum zero;
+        return ck_ob_number(s, &zero) && ck_num_is_zero(zero) && ck_ob_delimiter(s, ")", 0) && ck_la_take(s, "=") && !p->initial[i] &&
+               (p->initial[i] = ck_dq_expression(s, 0, 0, 0)) != NULL;
+    }
+    if (i != p->o.order - 1 || p->smooth != p->o.order - 2 || !(at = ck_dq_one_sided(s, "^{+}")) || !ck_la_take(s, "-") ||
+        !ck_lp_bound_letter(s, &name) || name != unknown || ck_ob_marks(s) != i || !ck_ob_delimiter(s, "(", 1) ||
+        !ck_sc_same_source(at, ck_dq_one_sided(s, "^{-}"), s->work) || !ck_la_take(s, "=")) return 0;
+    int j = 1;
+    while (j < p->stages && !ck_sc_same_source(at, p->node[j], s->work)) j++;
+    return j < p->stages && !p->jump[j] && (p->jump[j] = ck_dq_expression(s, 0, 0, 0)) != NULL;
+}
+
+/* Legge S. */
+static int ck_dq_staged_set(const char *text, CkLaWork *work, CkDqStaged *p) {
+    static const char letters[] = "ypqruvw";
+    CkLaSource s = {.at = text, .work = work};
+    long long smooth = 0;
+    int unknown, variable;
+    p->o.x = 't';
+    p->o.order = CK_ODE_MAX_ORDER;
+    p->o.high_infinite = 1;
+    memcpy(p->o.unknown, letters, CK_ODE_MAX_ORDER + 1);
+    if (!ck_ob_delimiter(&s, "\\{", 1) || !ck_lp_bound_letter(&s, &unknown) || !ck_la_take(&s, "\\in") || !ck_la_take(&s, "C") ||
+        (ck_la_take(&s, "^{") && (!ck_la_bound_integer(&s, &smooth, 0, 0) || !ck_la_take(&s, "}"))) || !ck_la_take(&s, "(") || !ck_dq_half_line(&s) ||
+        !ck_la_take(&s, ")") || !ck_la_take(&s, "\\mid") || !ck_la_take(&s, "\\forall") || !ck_lp_bound_letter(&s, &variable) || variable == unknown ||
+        !ck_la_take(&s, "\\in") || !ck_dq_half_line(&s)) return 0;
+    p->stages = 1;
+    p->node[0] = ck_number_node(0);
+    if (ck_la_take(&s, "\\setminus")) {
+        if (!ck_ob_delimiter(&s, "\\{", 1)) return 0;
+        do {
+            if (p->stages == CK_DQ_PARTS || !(p->node[p->stages++] = ck_dq_expression(&s, 0, 0, 0))) return 0;
+        } while (ck_la_take(&s, ","));
+        if (!ck_ob_delimiter(&s, "\\}", 0)) return 0;
+    }
+    CkObScope scope = {.ode = &p->o, .unknown = unknown, .variable = variable, .highest = -1};
+    if (!ck_la_take(&s, "(") || !(p->left = ck_ob_expression(&s, &scope)) || !ck_la_take(&s, "=") || !ck_dq_pieces(&s, variable, 't', 0, &p->f) || !ck_la_take(&s, ")") ||
+        scope.highest < 1 || (smooth != scope.highest - 1 && smooth != scope.highest - 2)) return 0;
+    p->o.order = scope.highest;
+    p->o.letters = p->o.order + 1;
+    p->smooth = (int)smooth;
+    while (ck_la_take(&s, "\\land")) if (!ck_dq_staged_condition(&s, unknown, p)) return 0;
+    for (int i = 0; i < p->o.order; i++) if (!p->initial[i]) return 0;
+    for (int j = 1; j < p->stages; j++) if (p->smooth == p->o.order - 2 && !p->jump[j]) return 0;
+    return ck_ob_delimiter(&s, "\\}", 0) && ck_ob_finished(&s);
+}
+
+/* I coefficienti A_i di L(y), numeri; annota se L non è una combinazione
+ * lineare a coefficienti costanti delle derivate. */
+static void ck_dq_staged_operator(const CkDqStaged *p, const int unknown_var[], CkRat a[], int final) {
+    int count = p->o.letters;
+    if (ck_mentions(p->left, 't')) { ck_unsupported("the coefficients of the equation are not constant"); return; }
+    CkRat value = ck_ode_affine(&p->o, p->left, unknown_var, count);
+    if (ck_status != CK_ACCEPTED) return;
+    if (final) ck_calculus_zero((CkRat){ck_ode_coefficient(value.num, unknown_var, count, -1), value.den}, "the left side of the equation has a term without the unknown");
+    for (int i = 0; i < count; i++) a[i] = (CkRat){ck_ode_coefficient(value.num, unknown_var, count, unknown_var[i]), value.den};
+    if (final) ck_ode_nonzero(a[count - 1], "cannot establish that the coefficient of the highest derivative is not zero");
+}
+
+/* 601. Una valutazione dell'enunciato; con final = 0 è di prova (13f). */
+static void ck_dq_staged_pass(const CkDqStaged *p, int final) {
+    int n = p->o.order, none[1], unknown_var[CK_ODE_MAX_LETTERS], fi = 0, gi = 0, seen = 0;
+    CkRat a[CK_ODE_MAX_LETTERS], node[CK_DQ_PARTS], f_node[CK_DQ_PARTS], g_node[CK_DQ_PARTS], point = ck_rat_poly(ck_poly_number(p->point));
+    CkDqWaves before[CK_ODE_MAX_ORDER], d[CK_ODE_MAX_ORDER + 1];
+    ck_ode_open(&p->o, none, unknown_var);
+    ck_recording = 1;
+    ck_dq_staged_operator(p, unknown_var, a, final);
+    ck_dq_nodes(p->node, p->stages, node, final);
+    ck_dq_nodes(p->f.node, p->f.count, f_node, final);
+    ck_dq_nodes(p->g.node, p->g.count, g_node, final);
+    for (int j = 0; j < p->stages && ck_status == CK_ACCEPTED; j++) {
+        /* I pezzi di f e di G su questo tratto. */
+        if (j && fi + 1 < p->f.count && ck_dq_same_number(f_node[fi + 1], node[j])) fi++;
+        if (j && gi + 1 < p->g.count && ck_dq_same_number(g_node[gi + 1], node[j])) gi++;
+        CkDqWaves f = ck_dq_waves_of(p->f.piece[fi], 't'), residual = ck_dq_waves_empty();
+        d[0] = ck_dq_waves_of(p->g.piece[gi], 't');
+        for (int i = 1; i <= n; i++) d[i] = ck_dq_waves_derivative(&d[i - 1]);
+        for (int i = 0; i <= n; i++) ck_dq_waves_combine(&residual, &d[i], a[i]);
+        ck_dq_waves_combine(&residual, &f, ck_rat_int(-1));
+        if (final && p->thesis == CK_DQ_HOLDS) ck_dq_waves_zero(&residual, "the function does not satisfy the equation on one of the pieces");
+
+        /* Il punto P sta in questo tratto se è dopo node[j] (o in 0) e prima
+         * del seguente. */
+        if (final && p->thesis == CK_DQ_BAD_RESIDUAL && !seen && (j ? ck_dq_number_sign(ck_rat_add(point, node[j], 1)) > 0 : ck_num_sign(p->point) >= 0) &&
+            (j == p->stages - 1 || ck_dq_number_sign(ck_rat_add(node[j + 1], point, 1)) > 0)) {
+            seen = 1;
+            ck_ode_nonzero(ck_dq_waves_at(&residual, point), "cannot establish that the equation fails at the point");
+        }
+
+        /* I dati in 0 e i raccordi in node[j]. */
+        for (int i = 0; i < n && ck_status == CK_ACCEPTED; i++) {
+            CkRat gap = ck_dq_waves_at(&d[i], node[j]);
+            if (j) gap = ck_rat_add(gap, ck_dq_waves_at(&before[i], node[j]), 1);
+            const CkNode *given = !j ? p->initial[i] : i == n - 1 ? p->jump[j] : NULL;
+            if (given) gap = ck_rat_add(gap, ck_eval(given), 1);
+            if (!final) continue;
+            if (p->thesis == CK_DQ_HOLDS) ck_calculus_zero(gap, j ? "the pieces of the function do not join as the statement asks" : "the function does not satisfy an initial condition");
+            else if (p->thesis == (j ? CK_DQ_BAD_NODE : CK_DQ_BAD_INITIAL) && p->where == j && p->order == i) {
+                seen = 1;
+                ck_ode_nonzero(gap, "cannot establish that the condition fails");
+            }
+        }
+        for (int i = 0; i < n; i++) before[i] = d[i];
+    }
+    if (final) {
+        ck_ode_conditions_on(&p->o);
+        if (fi != p->f.count - 1 || gi != p->g.count - 1) ck_unsupported("a formula changes at a point that the statement does not exclude");
+        if (p->thesis != CK_DQ_HOLDS && !seen) ck_reject("the refutation names no condition of the statement");
+    }
+    ck_recording = 0;
+}
+
+/* 600, 601. Controlla un certificato laplace, o con staged ode-staged: la
+ * sorgente e la risposta si leggono una volta, poi le tre valutazioni di 13f. */
+static CkAnswer ck_dq_transform(const char **text, const char **why, long long steps, const CkExpected *expected, int staged) {
+    CkDqLaplace laplace = {0};
+    CkDqStaged stage = {0};
+    ck_begin(*text, steps);
+    CkLaWork work = {(unsigned long long)ck_eval_limit, 128u*1024u*1024u};
+    char *source = NULL, *answer = NULL, *set = NULL, *family = NULL;
+    long long version, length;
+    int ok = 0, truth = 0;
+    if (!ck_word("certificate") || !ck_word(staged ? "ode-staged" : "laplace") || !ck_tr_line() || !ck_word("version") ||
+        !ck_tr_ll(&version, 1, 1) || !ck_tr_line() || !(source = ck_la_source_text(&work))) goto done;
+    const char *entry = ck_cursor;
+    if (!ck_word("answer") || !ck_tr_ll(&length, 0, LLONG_MAX)) goto done;
+    ck_cursor = entry;
+    if (!(answer = ck_ls_answer_text(&work, length == 0)) || !ck_word("claim")) goto done;
+    truth = ck_word("true");
+    if (!truth) {
+        if (*answer || !ck_word("false")) goto done;
+        if (!staged) {
+            laplace.refuted = 1;
+            if (!ck_ode_rational(&laplace.point) || ck_status != CK_ACCEPTED) goto done;
+        } else if (ck_word("residual")) {
+            stage.thesis = CK_DQ_BAD_RESIDUAL;
+            if (!ck_ode_rational(&stage.point) || ck_status != CK_ACCEPTED) goto done;
+        } else {
+            stage.thesis = ck_word("initial") ? CK_DQ_BAD_INITIAL : ck_word("node") ? CK_DQ_BAD_NODE : CK_DQ_HOLDS;
+            if (stage.thesis == CK_DQ_HOLDS || (stage.thesis == CK_DQ_BAD_NODE && !ck_tr_ll(&stage.where, 1, CK_DQ_PARTS)) ||
+                !ck_tr_ll(&stage.order, 0, CK_ODE_MAX_ORDER)) goto done;
+        }
+    }
+    if (!ck_tr_line() || !ck_word("end") || !ck_tr_line() || !ck_certificate_boundary()) goto done;
+    if (staged) ok = ck_ob_split(source, answer, &work, CK_ODE_EQUAL, &set, &family) && ck_dq_staged_set(set, &work, &stage) &&
+                     ck_dq_single_family(family, &work, 't', &stage.g);
+    else ok = ck_dq_laplace_source(source, answer, &work, &laplace);
+    if (ok && laplace.refuted && ck_num_cmp(laplace.point, laplace.low) <= 0) ok = 0;
+    if (ok) ck_expect_theorem(expected, source, *answer ? answer : truth ? "true" : "false");
+done:
+    if (!ok && ck_status == CK_ACCEPTED) ck_reject("the certificate does not match a statement of chapters 600 and 601");
+    free(source); free(answer); free(set); free(family);
+    const char *after = ck_cursor;
+    size_t mark = ck_used;
+    int twelfths = ck_partial_constants;
+    ck_unit = 1;
+    ck_root_unit_count = 0;
+    /* I multipli di pi/12 sono angoli esatti. */
+    ck_partial_constants = 1;
+    for (int pass = 0; pass < 3 && ck_status == CK_ACCEPTED; pass++) {
+        ck_trial = pass < 2;
+        ck_learning = pass == 0;
+        if (pass < 2) {
+            ck_used = mark;
+            ck_var_count = 0;
+            ck_sign_var = -1;
+        }
+        ck_dx = staged ? 't' : 's';
+        if (staged) ck_dq_staged_pass(&stage, pass == 2);
+        else ck_dq_laplace_pass(&laplace, pass == 2);
+    }
+    ck_partial_constants = twelfths;
+    ck_real = ck_hinting = ck_recording = 0;
+    ck_env_count = 0;
+    CkAnswer result = ck_status;
+    *why = ck_reason;
+    ck_finish();
+    *text = after;
+    return result;
+}
+
 /* Legge la voce intera e ne confronta indice, primo termine, espressione
  * e conclusione. Per una richiesta senza relazione, *claim vale -1 e deve
  * seguire una risposta che afferma una proprietà della stessa serie. */
@@ -185841,6 +186658,9 @@ static CkAnswer ck_check_request(const char **text,const char **why,long long st
         return ck_ode_source(text, why, steps, expected, CK_DQ_IMPLICIT);
     if (!strncmp(start, implicit_child, sizeof implicit_child - 1) && isspace((unsigned char)start[sizeof implicit_child - 1]))
         return ck_dq_implicit(text, why, steps);
+    static const char laplace[] = "certificate laplace", staged[] = "certificate ode-staged";
+    if (!strncmp(start, laplace, sizeof laplace - 1) && isspace((unsigned char)start[sizeof laplace - 1])) return ck_dq_transform(text, why, steps, expected, 0);
+    if (!strncmp(start, staged, sizeof staged - 1) && isspace((unsigned char)start[sizeof staged - 1])) return ck_dq_transform(text, why, steps, expected, 1);
     if (!strncmp(start,"certificate ode-series",22) && isspace((unsigned char)start[22])) return ck_ode_series(text,why,steps,expected);
     if (!strncmp(start,"certificate positive-recurrence",31) && isspace((unsigned char)start[31])) return ck_positive_recurrence(text,why,steps,expected);
     if (!strncmp(start,"certificate logarithmic-series-order",sizeof "certificate logarithmic-series-order"-1) &&

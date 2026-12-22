@@ -1172,6 +1172,10 @@
  *  598. Le soluzioni implicite (598a il fattore, 598b le curve escluse, 598c le
  *       funzioni esplicite, 598d le confutazioni, 598e il testo, 598f le
  *       affermazioni, 598g le richieste)
+ *  599. Somme di potenze, esponenziali e onde con costanti esatte (599a la
+ *       forma normale, 599b i conti, 599c la lettura, 599d la scrittura)
+ *  600. La trasformata di Laplace (600a) e la sua inversa (600b, 600c)
+ *  601. Equazioni lineari con il secondo membro a tratti e con impulsi
  *  173. Equazioni differenziali: verdetto, dimostrazione, proiezioni di
  *       fase di un ramo, famiglie di Taylor (173c) e dati con parametro (173d)
  *  181. Analisi di Fourier: i coefficienti per ogni indice intero (181a la
@@ -332430,6 +332434,1415 @@ static Verdict dq_prove_first_order(const char *formula) {
 }
 
 /* =============================================================================
+ * 599. SOMME DI POTENZE, ESPONENZIALI E ONDE CON COSTANTI ESATTE
+ * ============================================================================
+ *
+ * I capitoli 600 e 601 lavorano su funzioni di t che sono, tratto per tratto,
+ * somme di termini
+ *
+ *     q \pi^{m} \sqrt{d}^{h} t^{p} e^{E} W(A),   W = 1, cos o sin,
+ *     E = a t + b + c \pi + \sqrt{d} (a' t + b'),
+ *     A = \sqrt{d} (w t + f) + g \pi,
+ *
+ * con q, a, b, c, a', b', w, f, g razionali. Questa famiglia è chiusa per somma,
+ * prodotto (con le formule di Werner per i prodotti di seni e coseni) e per la
+ * traslazione t -> t + u + v \pi, e i conti sono sempre esatti: e^{2}, \cos 3 e
+ * \pi^{2} restano simboli, e due termini uguali si riconoscono confrontando i
+ * numeri che li descrivono. Un termine senza t è una costante della stessa forma.
+ *
+ *   599a. La forma normale: l'angolo A ha w > 0, o w = 0 e il resto non negativo, e
+ *         g in [0, 1/2), con cos(A + \pi / 2) = -sin A.
+ *   599b. Somme, prodotti e traslazioni.
+ *   599c. La lettura da un albero.
+ *   599d. La scrittura: si raccoglie ciò che ha lo stesso esponenziale, scritto
+ *         come lo scrivono i libri, e^{2(t - 1)}.
+ */
+
+#define DQ_MAX_WAVES 64
+
+/* Un termine della somma, come nella formula qui sopra. */
+typedef struct {
+    Frac weight;                /* q */
+    int pi, power;              /* m, p */
+    Frac rate, shift, turns;    /* a, b, c */
+    Frac swing, offset;         /* a', b' */
+    int wave;                   /* 0, DQ_COS, DQ_SIN */
+    Frac turn, phase, angle;    /* w, f, g */
+    long long radicand;         /* d, senza quadrati; 1 se non serve */
+    int surd;                   /* h: 0 o 1 */
+} DqWave;
+
+/* Una somma di termini a due a due diversi in tutto fuorché in weight. */
+typedef struct {
+    int count;
+    DqWave term[DQ_MAX_WAVES];
+} DqWaves;
+
+enum { DQ_COS = 1, DQ_SIN };
+
+/* Un punto u + v \pi della retta. */
+typedef struct {
+    Frac u, v;
+} DqSpot;
+
+/* Il termine costante q. */
+static DqWave dq_constant_term(Frac q) {
+    Frac zero = frac_int(0);
+    return (DqWave){.weight = q, .rate = zero, .shift = zero, .turns = zero, .swing = zero, .offset = zero,
+                    .turn = zero, .phase = zero, .angle = zero, .radicand = 1};
+}
+
+/* 599a. Porta *t in forma normale. */
+static void dq_wave_normal(DqWave *t) {
+    if (t->wave) {
+        int sign = frac_sign(t->turn);
+        if (!sign) sign = frac_sign(t->phase);
+        if (!sign) sign = frac_sign(t->angle);
+        if (sign < 0) {
+            t->turn = frac_neg(t->turn);
+            t->phase = frac_neg(t->phase);
+            t->angle = frac_neg(t->angle);
+            if (t->wave == DQ_SIN) t->weight = frac_neg(t->weight);
+        }
+        /* g = k / 2 + resto: ogni quarto di giro scambia cos e sin. */
+        long long top = 2 * frac_num(t->angle), bottom = frac_den(t->angle), k = top / bottom - (top % bottom < 0);
+        t->angle = frac_add(t->angle, frac_make(-k, 2));
+        for (k = ((k % 4) + 4) % 4; k > 0; k--) {
+            if (t->wave == DQ_COS) t->weight = frac_neg(t->weight);
+            t->wave = DQ_COS + DQ_SIN - t->wave;
+        }
+        if (frac_is_zero(t->turn) && frac_is_zero(t->phase)) {
+            /* Un numero: cos(g \pi) = sin((1/2 - g) \pi), e i valori noti. */
+            if (frac_cmp(t->angle, frac_make(1, 4)) > 0 || (t->wave == DQ_SIN && frac_same(t->angle, frac_make(1, 4)))) {
+                t->angle = frac_add(frac_make(1, 2), frac_neg(t->angle));
+                t->wave = DQ_COS + DQ_SIN - t->wave;
+            }
+            if (frac_is_zero(t->angle)) {
+                if (t->wave == DQ_SIN) t->weight = frac_int(0);
+                t->wave = 0;
+            } else if (t->wave == DQ_SIN && frac_same(t->angle, frac_make(1, 6))) {
+                t->weight = frac_mul(t->weight, frac_make(1, 2));
+                t->wave = 0;
+            }
+            if (!t->wave) t->angle = frac_int(0);
+        }
+    }
+    if (!t->surd && frac_is_zero(t->swing) && frac_is_zero(t->offset) && frac_is_zero(t->turn) && frac_is_zero(t->phase)) t->radicand = 1;
+}
+
+/* Ritorna 1 se a e b differiscono al più nel coefficiente. */
+static int dq_same_wave(const DqWave *a, const DqWave *b) {
+    return a->pi == b->pi && a->power == b->power && a->wave == b->wave && a->radicand == b->radicand && a->surd == b->surd &&
+           frac_same(a->rate, b->rate) && frac_same(a->shift, b->shift) && frac_same(a->turns, b->turns) && frac_same(a->swing, b->swing) &&
+           frac_same(a->offset, b->offset) && frac_same(a->turn, b->turn) && frac_same(a->phase, b->phase) && frac_same(a->angle, b->angle);
+}
+
+/* 599b. Aggiunge t a sum; 0 se non c'è posto. */
+static int dq_waves_add(DqWaves *sum, DqWave t) {
+    dq_wave_normal(&t);
+    if (frac_is_zero(t.weight)) return !failure;
+    for (int i = 0; i < sum->count; i++) {
+        if (!dq_same_wave(&sum->term[i], &t)) continue;
+        sum->term[i].weight = frac_add(sum->term[i].weight, t.weight);
+        if (frac_is_zero(sum->term[i].weight)) {
+            for (int j = i + 1; j < sum->count; j++) sum->term[j - 1] = sum->term[j];
+            sum->count--;
+        }
+        return !failure;
+    }
+    if (sum->count == DQ_MAX_WAVES || t.power > DE_MAX_POLY) return 0;
+    sum->term[sum->count++] = t;
+    return !failure;
+}
+
+/* Aggiunge a sum la somma b per il razionale scale. */
+static int dq_waves_combine(DqWaves *sum, const DqWaves *b, Frac scale) {
+    for (int i = 0; i < b->count; i++) {
+        DqWave t = b->term[i];
+        t.weight = frac_mul(t.weight, scale);
+        if (!dq_waves_add(sum, t)) return 0;
+    }
+    return 1;
+}
+
+/* 599b. Aggiunge a sum il prodotto di a e b. Con due onde usa
+ * cos A cos B = (cos(A - B) + cos(A + B)) / 2 e le sue compagne. Ritorna 0 se
+ * nominano due radici diverse, o due volte onde irrazionali con angoli razionali. */
+static int dq_waves_add_product(DqWaves *sum, const DqWave *a, const DqWave *b) {
+    DqWave t = *a;
+    t.weight = frac_mul(a->weight, b->weight);
+    t.pi += b->pi;
+    t.power += b->power;
+    t.rate = frac_add(a->rate, b->rate);
+    t.shift = frac_add(a->shift, b->shift);
+    t.turns = frac_add(a->turns, b->turns);
+    t.swing = frac_add(a->swing, b->swing);
+    t.offset = frac_add(a->offset, b->offset);
+    if (a->radicand != b->radicand) {
+        /* Una radice sola per termine; se l'altro ne nomina una con d = 1 si può
+         * scrivere con questa solo quando non ha un angolo in t o un numero. */
+        const DqWave *plain = a->radicand == 1 ? a : b, *other = plain == a ? b : a;
+        if (plain->radicand != 1 || !frac_is_zero(plain->turn) || !frac_is_zero(plain->phase)) return 0;
+        t.radicand = other->radicand;
+    }
+    t.surd = a->surd + b->surd;
+    if (t.surd == 2) t.weight = frac_mul(t.weight, frac_int(t.radicand)), t.surd = 0;
+    if (!a->wave || !b->wave) {
+        const DqWave *w = a->wave ? a : b;
+        t.wave = w->wave;
+        t.turn = w->turn;
+        t.phase = w->phase;
+        t.angle = w->angle;
+        return dq_waves_add(sum, t);
+    }
+    /* cos cos: (cos(A-B) + cos(A+B))/2; sin sin: (cos(A-B) - cos(A+B))/2;
+     * sin A cos B: (sin(A-B) + sin(A+B))/2; cos A sin B: (sin(A+B) - sin(A-B))/2. */
+    for (int side = -1; side <= 1; side += 2) {
+        DqWave p = t;
+        Frac s = frac_int(side);
+        p.wave = a->wave == b->wave ? DQ_COS : DQ_SIN;
+        p.turn = frac_add(a->turn, frac_mul(s, b->turn));
+        p.phase = frac_add(a->phase, frac_mul(s, b->phase));
+        p.angle = frac_add(a->angle, frac_mul(s, b->angle));
+        int negative = (a->wave == DQ_SIN && b->wave == DQ_SIN && side > 0) || (a->wave == DQ_COS && b->wave == DQ_SIN && side < 0);
+        p.weight = frac_mul(p.weight, frac_make(negative ? -1 : 1, 2));
+        if (!dq_waves_add(sum, p)) return 0;
+    }
+    return 1;
+}
+
+/* *out = a b. */
+static int dq_waves_product(const DqWaves *a, const DqWaves *b, DqWaves *out) {
+    DqWaves r = {0};
+    for (int i = 0; i < a->count; i++)
+        for (int j = 0; j < b->count; j++) if (!dq_waves_add_product(&r, &a->term[i], &b->term[j])) return 0;
+    *out = r;
+    return 1;
+}
+
+/* 599b. *out = f(t + p). Ritorna 0 se serve \pi \sqrt{d}, che la forma non ha. */
+static int dq_waves_shift(const DqWaves *f, DqSpot p, DqWaves *out) {
+    DqWaves r = {0};
+    for (int i = 0; i < f->count; i++) {
+        DqWave t = f->term[i];
+        int power = t.power;
+        t.shift = frac_add(t.shift, frac_mul(t.rate, p.u));
+        t.turns = frac_add(t.turns, frac_mul(t.rate, p.v));
+        t.offset = frac_add(t.offset, frac_mul(t.swing, p.u));
+        t.phase = frac_add(t.phase, frac_mul(t.turn, p.u));
+        if (t.radicand == 1) t.angle = frac_add(t.angle, frac_mul(t.turn, p.v));
+        else if (!frac_is_zero(p.v) && (!frac_is_zero(t.turn) || !frac_is_zero(t.swing))) return 0;
+        /* (t + u + v \pi)^n: il coefficiente multinomiale n!/(j! k! l!). */
+        Frac first = frac_int(1);
+        for (int j = 0; j <= power; j++) {
+            Frac second = first;
+            for (int k = 0; j + k <= power; k++) {
+                DqWave s = t;
+                s.power = power - j - k;
+                s.pi += k;
+                s.weight = frac_mul(t.weight, second);
+                if (!frac_is_zero(second) && !dq_waves_add(&r, s)) return 0;
+                second = frac_mul(second, frac_mul(p.v, frac_make(power - j - k, k + 1)));
+            }
+            first = frac_mul(first, frac_mul(p.u, frac_make(power - j, j + 1)));
+        }
+    }
+    *out = r;
+    return !failure;
+}
+
+/* 599c. Mette in *out il termine e^{u}, o l'onda wave di angolo u, dove u deve
+ * essere di primo grado in t; 0 se non è uno di quelli della famiglia. */
+static int dq_read_argument(const DqWaves *u, int wave, DqWave *out) {
+    *out = dq_constant_term(frac_int(1));
+    out->wave = wave;
+    for (int i = 0; i < u->count; i++) {
+        const DqWave *t = &u->term[i];
+        if (t->power > 1 || t->pi < 0 || t->pi + t->power > 1 || t->wave || !frac_is_zero(t->rate) || !frac_is_zero(t->shift) || !frac_is_zero(t->turns) ||
+            !frac_is_zero(t->swing) || !frac_is_zero(t->offset) || (t->pi && t->surd)) return 0;
+        if (t->surd && out->radicand != 1 && out->radicand != t->radicand) return 0;
+        if (t->surd) out->radicand = t->radicand;
+        if (t->pi) *(wave ? &out->angle : &out->turns) = t->weight;
+        else if (wave) *(t->power ? &out->turn : &out->phase) = t->weight;
+        else if (t->surd) *(t->power ? &out->swing : &out->offset) = t->weight;
+        else *(t->power ? &out->rate : &out->shift) = t->weight;
+    }
+    /* Un angolo è tutto multiplo di \sqrt{d}, o niente. */
+    for (int i = 0; i < u->count && wave; i++) if (!u->term[i].pi && u->term[i].surd != (out->radicand > 1)) return 0;
+    return !failure;
+}
+
+/* 599c. Scrive tree, nella lettera x, come somma di termini; 0 se non ha questa
+ * forma. */
+static int dq_waves_read(const Node *tree, int x, DqWaves *out) {
+    DqWaves a, b;
+    DqWave t;
+    Frac value;
+    long long k;
+    memset(out, 0, sizeof *out);
+    if (!tree || failure) return 0;
+    if (!de_node_letters(tree) && de_rational(tree, &value)) return dq_waves_add(out, dq_constant_term(value));
+    switch (tree->kind) {
+    case N_VAR:
+        t = dq_constant_term(frac_int(1));
+        if (tree->name == x) t.power = 1;
+        else if (tree->name == VAR_PI) t.pi = 1;
+        else if (tree->name == 'e') t.shift = frac_int(1);
+        else return 0;
+        return dq_waves_add(out, t);
+    case N_NEG:
+        return dq_waves_read(tree->a, x, &a) && dq_waves_combine(out, &a, frac_int(-1));
+    case N_ADD: case N_SUB:
+        return dq_waves_read(tree->a, x, &a) && dq_waves_read(tree->b, x, &b) && dq_waves_combine(out, &a, frac_int(1)) &&
+               dq_waves_combine(out, &b, frac_int(tree->kind == N_ADD ? 1 : -1));
+    case N_MUL:
+        return dq_waves_read(tree->a, x, &a) && dq_waves_read(tree->b, x, &b) && dq_waves_product(&a, &b, out);
+    case N_DIV:
+        /* Si divide per un termine solo, senza t e senza onde. */
+        if (!dq_waves_read(tree->a, x, &a) || !dq_waves_read(tree->b, x, &b) || b.count != 1 || b.term[0].power || b.term[0].wave ||
+            !frac_is_zero(b.term[0].rate) || !frac_is_zero(b.term[0].swing)) return 0;
+        t = b.term[0];
+        t.weight = frac_div(frac_int(1), t.weight);
+        t.pi = -t.pi;
+        t.shift = frac_neg(t.shift);
+        t.turns = frac_neg(t.turns);
+        t.offset = frac_neg(t.offset);
+        if (t.surd) t.weight = frac_div(t.weight, frac_int(t.radicand));
+        b.term[0] = t;
+        return dq_waves_product(&a, &b, out);
+    case N_POW:
+        if (tree->a->kind == N_VAR && tree->a->name == 'e') return dq_waves_read(tree->b, x, &a) && dq_read_argument(&a, 0, &t) && dq_waves_add(out, t);
+        if (!node_is_number(tree->b, &k) || k < 0 || k > DE_MAX_POLY || !dq_waves_read(tree->a, x, &a)) return 0;
+        dq_waves_add(out, dq_constant_term(frac_int(1)));
+        while (k-- > 0) if (!dq_waves_product(out, &a, out)) return 0;
+        return 1;
+    case N_CALL:
+        if (tree->op == FN_SIN || tree->op == FN_COS)
+            return dq_waves_read(tree->a, x, &a) && dq_read_argument(&a, tree->op == FN_SIN ? DQ_SIN : DQ_COS, &t) && dq_waves_add(out, t);
+        if (tree->op == FN_ROOT && node_is_number(tree->b, &k) && k == 2 && de_rational(tree->a, &value) && frac_sign(value) > 0 && !frac_is_big(value)) {
+            /* \sqrt{p / q} = \sqrt{p q} / q. */
+            long long scale, radicand, p = frac_num(value), q = frac_den(value);
+            if (p > (1LL << 40) / q) return 0;
+            de_square_free(p * q, &scale, &radicand);
+            t = dq_constant_term(frac_make(scale, q));
+            t.radicand = radicand;
+            t.surd = radicand > 1;
+            return dq_waves_add(out, t);
+        }
+        return 0;
+    default:
+        return 0;
+    }
+}
+
+/* Mette in *p il punto u + v \pi scritto in tree, senza lettere. */
+static int dq_spot(const Node *tree, DqSpot *p) {
+    DqWaves s;
+    DqWave t;
+    if (de_node_letters(tree) || !dq_waves_read(tree, 0, &s) || !dq_read_argument(&s, 0, &t) || t.radicand != 1) return 0;
+    *p = (DqSpot){t.shift, t.turns};
+    return 1;
+}
+
+/* Il valore approssimato di p: serve solo a ordinare i punti e a scegliere dove
+ * provare, e il verificatore decide da sé. */
+static double dq_spot_value(DqSpot p) {
+    return (double)frac_num(p.u) / (double)frac_den(p.u) + 3.14159265358979 * (double)frac_num(p.v) / (double)frac_den(p.v);
+}
+
+/* 599d. Aggiunge a text q x, o solo il segno se q è 1 o -1: "2t", "-\frac{t}{2}". */
+static void dq_part_text(Frac q, const char *x, char *text, size_t size) {
+    long long p = frac_num(q), d = frac_den(q);
+    char top[96] = "";
+    term_latex(frac_int(p < 0 ? -p : p), x, top, sizeof top);
+    text_add(text, size, !text[0] ? "%s" : p < 0 ? " - " : " + ", p < 0 ? "-" : "");
+    if (d == 1) text_add(text, size, "%s", top);
+    else text_add(text, size, "\\frac{%s}{%lld}", top, d);
+}
+
+/* 599d. Scrive in out l'espressione q t + b + c \pi, nella variabile x; quando il
+ * resto è un multiplo comodo di q la scrive q (t - p). */
+static void dq_line_text(Frac q, Frac b, Frac c, const char *x, char *out, size_t size) {
+    out[0] = 0;
+    if (!frac_is_zero(q)) {
+        Frac u = frac_div(b, q), v = frac_div(c, q);
+        int whole = frac_same(q, frac_int(1)) || (frac_is_zero(b) && frac_is_zero(c));
+        if (!whole && frac_den(u) == 1 && frac_den(v) <= 6) {
+            char inside[160] = "";
+            dq_line_text(frac_int(1), u, v, x, inside, sizeof inside);
+            char body[200];
+            snprintf(body, sizeof body, "(%s)", inside);
+            if (frac_den(q) == 1) { dq_part_text(q, body, out, size); return; }
+            long long p = frac_num(q);
+            if (p == 1 || p == -1) snprintf(body, sizeof body, "%s", inside);
+            text_add(out, size, "%s\\frac{", p < 0 ? "-" : "");
+            if (p != 1 && p != -1) text_add(out, size, "%lld", p < 0 ? -p : p);
+            text_add(out, size, "%s}{%lld}", body, (long long)frac_den(q));
+            return;
+        }
+        dq_part_text(q, x, out, size);
+    }
+    if (!frac_is_zero(b) || (frac_is_zero(q) && frac_is_zero(c))) term_latex(b, "", out, size);
+    if (frac_is_zero(b) && frac_is_zero(q) && frac_is_zero(c)) text_add(out, size, "0");
+    if (!frac_is_zero(c)) dq_part_text(c, "\\pi", out, size);
+}
+
+/* 599d. Come dq_line_text() per \sqrt{d} (w t + f) + g \pi. */
+static void dq_angle_text(const DqWave *t, const char *x, char *out, size_t size) {
+    char root[64] = "", line[256];
+    if (t->radicand == 1) { dq_line_text(t->turn, t->phase, t->angle, x, out, size); return; }
+    snprintf(root, sizeof root, "\\sqrt{%lld} ", t->radicand);
+    dq_line_text(t->turn, t->phase, frac_int(0), x, line, sizeof line);
+    int simple = frac_is_zero(t->phase) || frac_is_zero(t->turn);
+    snprintf(out, size, simple ? "%s%s" : "%s(%s)", root, line);
+    if (!frac_is_zero(t->angle)) dq_part_text(t->angle, "\\pi", out, size);
+}
+
+/* 599d. Aggiunge alla somma text il termine t senza il suo esponenziale. */
+static void dq_factor_text(const DqWave *t, const char *x, char *text, size_t size) {
+    char body[512] = "", angle[256];
+    if (t->surd) text_add(body, sizeof body, "\\sqrt{%lld} ", t->radicand);
+    if (t->pi == 1) text_add(body, sizeof body, "\\pi ");
+    else if (t->pi) text_add(body, sizeof body, "\\pi^{%d} ", t->pi);
+    if (t->power == 1) text_add(body, sizeof body, "%s", x);
+    else if (t->power) text_add(body, sizeof body, "%s^{%d}", x, t->power);
+    if (t->wave) {
+        dq_angle_text(t, x, angle, sizeof angle);
+        text_add(body, sizeof body, "%s\\%s(%s)", body[0] ? " " : "", t->wave == DQ_COS ? "cos" : "sin", angle);
+    }
+    term_latex(t->weight, body, text, size);
+}
+
+/* 599d. Scrive in out la somma f nella variabile x. */
+static void dq_waves_text(const DqWaves *f, const char *x, char *out, size_t size) {
+    int done[DQ_MAX_WAVES] = {0};
+    out[0] = 0;
+    for (int i = 0; i < f->count; i++) {
+        const DqWave *t = &f->term[i];
+        char inside[ANSWER_BYTES / 2] = "", exponent[256] = "";
+        int members = 0;
+        if (done[i]) continue;
+        for (int j = i; j < f->count; j++) {
+            const DqWave *s = &f->term[j];
+            if (done[j] || !frac_same(s->rate, t->rate) || !frac_same(s->shift, t->shift) || !frac_same(s->turns, t->turns) ||
+                !frac_same(s->swing, t->swing) || !frac_same(s->offset, t->offset)) continue;
+            if (!frac_is_zero(s->swing) && s->radicand != t->radicand) continue;
+            done[j] = 1;
+            members++;
+        }
+        int bare = frac_is_zero(t->rate) && frac_is_zero(t->shift) && frac_is_zero(t->turns), wild = !frac_is_zero(t->swing) || !frac_is_zero(t->offset);
+        if (!bare) dq_line_text(t->rate, t->shift, t->turns, x, exponent, sizeof exponent);
+        if (wild) {
+            char line[200];
+            dq_line_text(t->swing, t->offset, frac_int(0), x, line, sizeof line);
+            int simple = frac_is_zero(t->offset) || frac_is_zero(t->swing), negative = simple && line[0] == '-';
+            text_add(exponent, sizeof exponent, "%s\\sqrt{%lld} ", negative ? (exponent[0] ? " - " : "-") : exponent[0] ? " + " : "", t->radicand);
+            text_add(exponent, sizeof exponent, simple ? "%s" : "(%s)", line + negative);
+        }
+        /* Un membro solo sta davanti all'esponenziale, più membri tra parentesi. */
+        for (int j = i; j < f->count; j++) {
+            const DqWave *s = &f->term[j];
+            int mine = j == i || (done[j] && frac_same(s->rate, t->rate) && frac_same(s->shift, t->shift) && frac_same(s->turns, t->turns) &&
+                                  frac_same(s->swing, t->swing) && frac_same(s->offset, t->offset) && (!wild || s->radicand == t->radicand));
+            if (!mine) continue;
+            if ((bare && !wild) || members > 1) { dq_factor_text(s, x, bare && !wild ? out : inside, bare && !wild ? size : sizeof inside); continue; }
+            char body[600] = "";
+            DqWave front = *s, wave = *s;
+            front.wave = 0;
+            front.weight = wave.weight = frac_int(1);
+            wave.pi = wave.power = wave.surd = 0;
+            if (s->pi || s->power || s->surd) dq_factor_text(&front, x, body, sizeof body);
+            text_add(body, sizeof body, "e^{%s}", exponent);
+            if (s->wave) { char last[300] = ""; dq_factor_text(&wave, x, last, sizeof last); text_add(body, sizeof body, " %s", last); }
+            term_latex(s->weight, body, out, size);
+        }
+        if ((!bare || wild) && members > 1) text_add(out, size, "%se^{%s}(%s)", out[0] ? " + " : "", exponent, inside);
+    }
+    if (!out[0]) text_add(out, size, "0");
+}
+
+/* =============================================================================
+ * 600. LA TRASFORMATA DI LAPLACE E LA SUA INVERSA
+ * ============================================================================
+ *
+ * Gli enunciati, e il loro certificato laplace, sono descritti nel capitolo 600
+ * di checker.c. Qui si cercano le risposte.
+ *
+ *   600a. La trasformata. Per una f a tratti con i pezzi f_j da p_j in poi, è la
+ *         somma degli e^{-p_j s} L[(f_j - f_{j-1})(t + p_j)], e
+ *         L[t^n e^{at} C(t)] + w L[t^n e^{at} S(t)] = n! (x + w)^{n+1} / (x^2 - D)^{n+1}
+ *         con x = s - a e w^2 = D: i coefficienti di 1 e di w danno le trasformate
+ *         delle due funzioni di base C = cosh(wt), S = sinh(wt)/w, che per D < 0
+ *         sono cos e sin(|w|t)/|w|. Così si lavora sempre con numeri razionali.
+ *   600b. L'antitrasformata. Una frazione N / M ridotta ai minimi termini, con
+ *         M = \prod m_i^{k_i} e m_i = s - a o (s - a)^2 - D, è combinazione delle
+ *         trasformate delle t^n e^{a t}, t^n e^{a t} C e t^n e^{a t} S con n < k_i:
+ *         sono tante quante il grado di M, e i coefficienti risolvono un sistema
+ *         lineare (i fratti semplici, senza distinguerne i tipi).
+ *   600c. Un fattore e^{-p s} trasla: L^{-1}[e^{-p s} G] = g(t - p) da p in poi.
+ *
+ * La lettura taglia il testo come il capitolo 170; il verificatore rilegge la
+ * sorgente da sé.
+ */
+
+#define DQ_MAX_PARTS 9    /* i pezzi di una funzione a tratti, come CK_DQ_PARTS */
+#define DQ_MAX_POLES 12   /* i fattori diversi di un denominatore */
+#define DQ_MAX_FRACTIONS 32
+
+/* Una funzione a tratti su [0, +inf): il pezzo j vale da start[j] a
+ * start[j + 1]. start[0] è 0. */
+typedef struct {
+    int count;
+    DqSpot start[DQ_MAX_PARTS];
+    DqWaves piece[DQ_MAX_PARTS];
+} DqPieces;
+
+/* Un fattore del denominatore: s - a, o (s - a)^2 - square se quadratic, con
+ * square non un quadrato; order è quante volte compare. */
+typedef struct {
+    Frac a, square;
+    int quadratic, order;
+} DqPole;
+
+/* I fattori distinti di un denominatore: i primi count di pole. */
+typedef struct {
+    int count;
+    DqPole pole[DQ_MAX_POLES];
+} DqPoles;
+
+/* Un addendo di una trasformata: constant e^{-at s} num / den. constant è un
+ * termine senza t e di peso 1; i fattori di den stanno in poles. */
+typedef struct {
+    DqWave constant;
+    DqSpot at;
+    DePoly num, den;
+    DqPoles poles;
+} DqFraction;
+
+/* Una trasformata: la somma dei primi count addendi di part. */
+typedef struct {
+    int count;
+    DqFraction part[DQ_MAX_FRACTIONS];
+} DqTransform;
+
+static const DePoly dq_poly_one = {0, {{1, 1}}};
+
+/* Aggiunge il fattore p a list, se non c'è. */
+static int dq_pole_add(DqPoles *list, DqPole p) {
+    for (int i = 0; i < list->count; i++)
+        if (list->pole[i].quadratic == p.quadratic && frac_same(list->pole[i].a, p.a) && (!p.quadratic || frac_same(list->pole[i].square, p.square))) return 1;
+    if (list->count == DQ_MAX_POLES) return 0;
+    list->pole[list->count++] = p;
+    return 1;
+}
+
+/* Il polinomio di un fattore. */
+static DePoly dq_pole_poly(const DqPole *p) {
+    if (!p->quadratic) return (DePoly){1, {frac_neg(p->a), frac_int(1)}};
+    return (DePoly){2, {frac_add(frac_mul(p->a, p->a), frac_neg(p->square)), frac_mul(frac_int(-2), p->a), frac_int(1)}};
+}
+
+/* Aggiunge a list i fattori del polinomio p, se le sue radici si scrivono. */
+static int dq_poles_of(const DePoly *p, DqPoles *list) {
+    DeRoot roots[2 * DE_MAX_ORDER];
+    int count;
+    if (p->degree < 1) return p->degree == 0;
+    if (p->degree > DE_MAX_ORDER || !de_roots(p->c, p->degree, roots, &count)) return 0;
+    for (int i = 0; i < count; i++) {
+        Frac square = frac_mul(frac_mul(roots[i].scale, roots[i].scale), frac_int(roots[i].radicand));
+        DqPole pole = {roots[i].re, roots[i].complex ? frac_neg(square) : square, roots[i].radicand > 0, 0};
+        if (!dq_pole_add(list, pole)) return 0;
+    }
+    return !failure;
+}
+
+/* Raccoglie in list i fattori dei denominatori dell'albero tree, una funzione
+ * razionale di s: ogni fattore di un prodotto si scompone da sé, e un grado alto
+ * scritto già in fattori non costa nulla. */
+static int dq_poles_below(const Node *tree, int s, int below, DqPoles *list) {
+    DePoly num, den;
+    Frac power;
+    if (!tree || !node_has_variable(tree, s)) return 1;
+    if (tree->kind == N_POW) return de_rational(tree->b, &power) && dq_poles_below(tree->a, s, frac_sign(power) < 0 ? !below : below, list);
+    if (tree->kind == N_DIV) return dq_poles_below(tree->a, s, below, list) && dq_poles_below(tree->b, s, !below, list);
+    if (tree->kind == N_MUL || !below) return dq_poles_below(tree->a, s, below, list) && dq_poles_below(tree->b, s, below, list);
+    return de_rational_function(tree, s, &num, &den) && den.degree == 0 && dq_poles_of(&num, list);
+}
+
+/* Riduce la frazione f ai minimi termini, con den monico, e scompone den nei
+ * fattori candidates; 0 se non bastano. */
+static int dq_fraction_reduce(DqFraction *f, const DqPoles *candidates) {
+    DePoly a = f->num, b = f->den, q;
+    while (b.degree >= 0 && !failure) {
+        DePoly r = a;
+        de_poly_remainder(&r, &b, NULL);
+        a = b;
+        b = r;
+    }
+    if (failure || a.degree < 0 || f->den.degree < 0) return 0;
+    de_poly_remainder(&f->num, &a, &q), f->num = q;
+    de_poly_remainder(&f->den, &a, &q), f->den = q;
+    Frac lead = f->den.c[f->den.degree];
+    for (int i = 0; i <= f->num.degree; i++) f->num.c[i] = frac_div(f->num.c[i], lead);
+    for (int i = 0; i <= f->den.degree; i++) f->den.c[i] = frac_div(f->den.c[i], lead);
+    DePoly rest = f->den;
+    f->poles.count = 0;
+    for (int i = 0; i < candidates->count && rest.degree > 0; i++) {
+        DqPole p = candidates->pole[i];
+        DePoly factor = dq_pole_poly(&p);
+        for (p.order = 0; rest.degree >= factor.degree; p.order++) {
+            DePoly remainder = rest;
+            de_poly_remainder(&remainder, &factor, &q);
+            if (remainder.degree >= 0) break;
+            rest = q;
+        }
+        if (p.order) f->poles.pole[f->poles.count++] = p;
+    }
+    return !failure && rest.degree == 0;
+}
+
+/* Aggiunge f a sum: due addendi con la stessa costante e lo stesso esponenziale
+ * diventano una frazione sola. */
+static int dq_transform_add(DqTransform *sum, DqFraction f) {
+    DqPoles all;
+    if (f.num.degree < 0) return !failure;
+    for (int i = 0; i < sum->count; i++) {
+        DqFraction *g = &sum->part[i];
+        DePoly a, b;
+        if (!dq_same_wave(&g->constant, &f.constant) || !frac_same(g->at.u, f.at.u) || !frac_same(g->at.v, f.at.v)) continue;
+        all = g->poles;
+        for (int k = 0; k < f.poles.count; k++) if (!dq_pole_add(&all, f.poles.pole[k])) return 0;
+        if (!de_poly_combine(&g->num, &f.den, 0, &a) || !de_poly_combine(&f.num, &g->den, 0, &b) || !de_poly_combine(&a, &b, 1, &g->num) ||
+            !de_poly_combine(&g->den, &f.den, 0, &g->den)) return 0;
+        if (g->num.degree >= 0) return dq_fraction_reduce(g, &all);
+        for (int j = i + 1; j < sum->count; j++) sum->part[j - 1] = sum->part[j];
+        sum->count--;
+        return !failure;
+    }
+    if (sum->count == DQ_MAX_FRACTIONS) return 0;
+    all = f.poles;
+    if (!dq_fraction_reduce(&f, &all)) return 0;
+    sum->part[sum->count++] = f;
+    return 1;
+}
+
+/* 600a. Le trasformate di t^n e^{at} (kind 0), t^n e^{at} C (1) e t^n e^{at} S (2)
+ * come *num / *den. */
+static int dq_basis_transform(const DqPole *pole, int n, int kind, DePoly *num, DePoly *den) {
+    DePoly x = {1, {frac_neg(pole->a), frac_int(1)}}, one = dq_poly_one, plus = one, with = {-1, {{0, 1}}}, t1, t2, factor = dq_pole_poly(pole);
+    Frac factorial = frac_int(1);
+    *den = one;
+    for (int k = 0; k <= n; k++) {
+        if (k) factorial = frac_mul(factorial, frac_int(k));
+        if (!de_poly_combine(den, &factor, 0, den)) return 0;
+        if (!kind) continue;
+        /* (plus + with w)(x + w) = plus x + with D + (plus + with x) w. */
+        DePoly square = {frac_is_zero(pole->square) ? -1 : 0, {pole->square}};
+        if (!de_poly_combine(&plus, &x, 0, &t1) || !de_poly_combine(&with, &square, 0, &t2) || !de_poly_combine(&t1, &t2, 1, &t1) ||
+            !de_poly_combine(&with, &x, 0, &t2) || !de_poly_combine(&t2, &plus, 1, &with)) return 0;
+        plus = t1;
+    }
+    *num = kind == 1 ? plus : kind == 2 ? with : one;
+    for (int i = 0; i <= num->degree; i++) num->c[i] = frac_mul(num->c[i], factorial);
+    return !failure;
+}
+
+/* 600a. Aggiunge a sum la trasformata di f(t), traslata di at: ogni fase esce come
+ * numero, cos(A + g) = cos g cos A - sin g sin A. */
+static int dq_transform_sum(const DqWaves *f, DqSpot at, DqTransform *sum) {
+    for (int i = 0; i < f->count; i++) {
+        const DqWave *t = &f->term[i];
+        /* e^{a' \sqrt{d} t} ha una trasformata a coefficienti irrazionali. */
+        if (!frac_is_zero(t->swing)) return 0;
+        int moving = t->wave && !frac_is_zero(t->turn);
+        for (int part = 0; part < (moving ? 2 : 1); part++) {
+            DqWaves one = {0};
+            DqWave constant = *t;
+            constant.power = 0;
+            constant.rate = constant.turn = frac_int(0);
+            DqPole pole = {t->rate, frac_int(0), moving, 1};
+            int kind = 0;
+            if (moving) {
+                pole.square = frac_neg(frac_mul(frac_mul(t->turn, t->turn), frac_int(t->radicand)));
+                /* Parte C: cos A -> cos g, sin A -> sin g; parte S, che è sin(|w|t)/|w|:
+                 * cos A -> -|w| sin g, sin A -> |w| cos g. */
+                kind = part + 1;
+                if (part) {
+                    constant.wave = DQ_COS + DQ_SIN - t->wave;
+                    constant.weight = frac_mul(t->weight, t->wave == DQ_COS ? frac_neg(t->turn) : t->turn);
+                    if (t->radicand > 1 && constant.surd++) constant.weight = frac_mul(constant.weight, frac_int(t->radicand)), constant.surd = 0;
+                }
+            }
+            if (!dq_waves_add(&one, constant)) return 0;
+            for (int j = 0; j < one.count; j++) {
+                DqFraction g = {.constant = one.term[j], .at = at, .poles = {1, {pole}}};
+                Frac weight = g.constant.weight;
+                g.constant.weight = frac_int(1);
+                if (!dq_basis_transform(&pole, t->power, kind, &g.num, &g.den)) return 0;
+                for (int k = 0; k <= g.num.degree; k++) g.num.c[k] = frac_mul(g.num.c[k], weight);
+                if (!dq_transform_add(sum, g)) return 0;
+            }
+        }
+    }
+    return !failure;
+}
+
+/* 600a. La trasformata di una funzione a tratti. */
+static int dq_transform_pieces(const DqPieces *f, DqTransform *sum) {
+    for (int j = 0; j < f->count; j++) {
+        DqWaves jump = f->piece[j];
+        if ((j && !dq_waves_combine(&jump, &f->piece[j - 1], frac_int(-1))) || !dq_waves_shift(&jump, f->start[j], &jump) ||
+            !dq_transform_sum(&jump, f->start[j], sum)) return 0;
+    }
+    return 1;
+}
+
+/* 600b. Aggiunge a out l'antitrasformata della frazione f, senza il suo
+ * esponenziale: una somma in t. */
+static int dq_invert_fraction(const DqFraction *f, DqWaves *out) {
+    static Frac m[MAX_QPOLY + 1][MAX_QPOLY + 2];
+    Frac y[MAX_QPOLY + 1];
+    int size = f->den.degree, column = 0;
+    if (f->num.degree >= size || size > MAX_QPOLY) return 0;
+    for (int row = 0; row < size; row++) m[row][size] = row <= f->num.degree ? f->num.c[row] : frac_int(0);
+    for (int i = 0; i < f->poles.count; i++)
+        for (int n = 0; n < f->poles.pole[i].order; n++)
+            for (int kind = f->poles.pole[i].quadratic; kind <= 2 * f->poles.pole[i].quadratic; kind++, column++) {
+                DePoly num, den, rest = f->den, q;
+                if (!dq_basis_transform(&f->poles.pole[i], n, kind, &num, &den)) return 0;
+                de_poly_remainder(&rest, &den, &q);
+                if (rest.degree >= 0 || !de_poly_combine(&num, &q, 0, &num)) return 0;
+                for (int row = 0; row < size; row++) m[row][column] = row <= num.degree ? num.c[row] : frac_int(0);
+            }
+    if (column != size || !solve_linear(size, m, y)) return 0;
+    column = 0;
+    for (int i = 0; i < f->poles.count; i++) {
+        const DqPole *p = &f->poles.pole[i];
+        long long scale = 1, radicand = 1, top = frac_num(p->square), bottom = frac_den(p->square);
+        if (p->quadratic) {
+            if (frac_is_big(p->square) || (top < 0 ? -top : top) > (1LL << 40) / bottom) return 0;
+            de_square_free((top < 0 ? -top : top) * bottom, &scale, &radicand);
+        }
+        Frac size_of = frac_make(scale, bottom);   /* |w| = size_of \sqrt{radicand} */
+        for (int n = 0; n < p->order; n++)
+            for (int kind = p->quadratic; kind <= 2 * p->quadratic; kind++, column++) {
+                DqWave t = f->constant;
+                t.weight = y[column];
+                t.power = n;
+                t.rate = frac_add(t.rate, p->a);
+                DqWave wave = dq_constant_term(frac_int(1));
+                wave.radicand = radicand;
+                /* S = sin(|w|t)/|w| o sinh(wt)/w, con 1/\sqrt{d} = \sqrt{d}/d. */
+                Frac over = frac_div(frac_int(1), size_of);
+                if (radicand > 1) over = frac_div(over, frac_int(radicand));
+                if (kind == 2) wave.weight = over, wave.surd = radicand > 1;
+                if (p->quadratic && top < 0) {
+                    wave.wave = kind == 1 ? DQ_COS : DQ_SIN;
+                    wave.turn = size_of;
+                    if (!dq_waves_add_product(out, &t, &wave)) return 0;
+                } else if (p->quadratic) {
+                    /* D > 0: C = (e^{wt} + e^{-wt})/2, S = (e^{wt} - e^{-wt})/(2w). */
+                    for (int side = 1; side >= -1; side -= 2) {
+                        DqWave half = wave;
+                        half.weight = frac_mul(wave.weight, frac_make(kind == 2 ? side : 1, 2));
+                        half.swing = frac_mul(size_of, frac_int(side));
+                        if (!dq_waves_add_product(out, &t, &half)) return 0;
+                    }
+                } else if (!dq_waves_add(out, t)) return 0;
+            }
+    }
+    return !failure;
+}
+
+/* Ordina i punti di p, che crescono, e toglie i doppi; aggiunge q al suo posto. */
+static int dq_spot_insert(DqSpot *p, int *count, DqSpot q) {
+    int at = 0;
+    while (at < *count && dq_spot_value(p[at]) < dq_spot_value(q) - 1e-9) at++;
+    if (at < *count && frac_same(p[at].u, q.u) && frac_same(p[at].v, q.v)) return 1;
+    if (*count == DQ_MAX_PARTS) return 0;
+    for (int i = (*count)++; i > at; i--) p[i] = p[i - 1];
+    p[at] = q;
+    return 1;
+}
+
+/* 600b, 600c. L'antitrasformata della somma F, una funzione a tratti. */
+static int dq_invert(const DqTransform *F, DqPieces *f) {
+    memset(f, 0, sizeof *f);
+    if (!dq_spot_insert(f->start, &f->count, (DqSpot){frac_int(0), frac_int(0)})) return 0;
+    for (int i = 0; i < F->count; i++) {
+        if (dq_spot_value(F->part[i].at) < 0 || !dq_spot_insert(f->start, &f->count, F->part[i].at)) return 0;
+    }
+    for (int i = 0; i < F->count; i++) {
+        const DqFraction *g = &F->part[i];
+        DqWaves local = {0};
+        DqSpot back = {frac_neg(g->at.u), frac_neg(g->at.v)};
+        if (!dq_invert_fraction(g, &local) || !dq_waves_shift(&local, back, &local)) return 0;
+        for (int j = 0; j < f->count; j++)
+            if (dq_spot_value(f->start[j]) > dq_spot_value(g->at) - 1e-9 && !dq_waves_combine(&f->piece[j], &local, frac_int(1))) return 0;
+    }
+    /* Un punto dove la formula non cambia non serve. */
+    for (int j = 1; j < f->count; j++) {
+        DqWaves gap = f->piece[j];
+        if (!dq_waves_combine(&gap, &f->piece[j - 1], frac_int(-1))) return 0;
+        if (gap.count) continue;
+        for (int k = j + 1; k < f->count; k++) f->start[k - 1] = f->start[k], f->piece[k - 1] = f->piece[k];
+        f->count--, j--;
+    }
+    return 1;
+}
+
+/* 600. Scrive tree, nella lettera s, come somma di costanti per e^{-p s} per
+ * funzioni razionali. */
+static int dq_transform_read(const Node *tree, int s, DqTransform *out) {
+    DqTransform a, b;
+    DqFraction f;
+    memset(out, 0, sizeof *out);
+    if (!tree || failure) return 0;
+    memset(&f, 0, sizeof f);
+    f.constant = dq_constant_term(frac_int(1));
+    f.at = (DqSpot){frac_int(0), frac_int(0)};
+    if (de_rational_function(tree, s, &f.num, &f.den)) return dq_poles_below(tree, s, 0, &f.poles) && dq_transform_add(out, f);
+    failure = NULL;
+    if (!node_has_variable(tree, s)) {
+        /* Un numero non razionale: le sue costanti. */
+        DqWaves c;
+        if (!dq_waves_read(tree, s, &c)) return 0;
+        for (int i = 0; i < c.count; i++) {
+            f.constant = c.term[i];
+            f.num = (DePoly){0, {f.constant.weight}};
+            f.den = dq_poly_one;
+            f.constant.weight = frac_int(1);
+            if (!dq_transform_add(out, f)) return 0;
+        }
+        return 1;
+    }
+    switch (tree->kind) {
+    case N_NEG: case N_ADD: case N_SUB:
+        if (!dq_transform_read(tree->a, s, &a) || (tree->kind != N_NEG && !dq_transform_read(tree->b, s, &b))) return 0;
+        if (tree->kind == N_NEG) b = a, a.count = 0;
+        *out = a;
+        for (int i = 0; i < b.count; i++) {
+            if (tree->kind != N_ADD) for (int k = 0; k <= b.part[i].num.degree; k++) b.part[i].num.c[k] = frac_neg(b.part[i].num.c[k]);
+            if (!dq_transform_add(out, b.part[i])) return 0;
+        }
+        return 1;
+    case N_DIV:
+        /* Il divisore è una funzione razionale, che si moltiplica rovesciata. */
+        if (!dq_transform_read(tree->a, s, &a) || !dq_transform_read(node_new(N_DIV, node_num(1), tree->b), s, &b) || b.count != 1) return 0;
+        break;
+    case N_MUL:
+        if (!dq_transform_read(tree->a, s, &a) || !dq_transform_read(tree->b, s, &b)) return 0;
+        break;
+    case N_POW: {
+        DqWaves u;
+        DqWave t;
+        if (tree->b->kind == N_NUM && tree->b->value > 0 && tree->b->value <= DE_MAX_ORDER && node_has_variable(tree->a, s)) {
+            /* Una potenza di una somma, (1 - e^{-s})^2: un fattore alla volta. */
+            if (tree->b->value == 1) return dq_transform_read(tree->a, s, out);
+            if (!dq_transform_read(tree->a, s, &a) || !dq_transform_read(node_new(N_POW, tree->a, node_num(tree->b->value - 1)), s, &b)) return 0;
+            break;
+        }
+        if (tree->a->kind != N_VAR || tree->a->name != 'e') return 0;
+        /* e^{E} con E = -p s + q: p può avere un multiplo di \pi. */
+        if (!dq_waves_read(tree->b, s, &u)) return 0;
+        DqWaves rest = {0};
+        for (int i = 0; i < u.count; i++) {
+            const DqWave *k = &u.term[i];
+            if (k->power != 1) { if (!dq_waves_add(&rest, *k)) return 0; continue; }
+            DqWave slope = *k;
+            slope.power = 0;
+            slope.weight = frac_int(1);
+            if (k->pi < 0 || k->pi > 1) return 0;
+            slope.pi = 0;
+            DqWave unit = dq_constant_term(frac_int(1));
+            if (!dq_same_wave(&slope, &unit)) return 0;
+            *(k->pi ? &f.at.v : &f.at.u) = frac_neg(k->weight);
+        }
+        if (!dq_read_argument(&rest, 0, &t)) return 0;
+        f.constant = t;
+        f.num = f.den = dq_poly_one;
+        return dq_transform_add(out, f);
+    }
+    default:
+        return 0;
+    }
+    for (int i = 0; i < a.count; i++)
+        for (int j = 0; j < b.count; j++) {
+            DqWaves c = {0};
+            if (!dq_waves_add_product(&c, &a.part[i].constant, &b.part[j].constant)) return 0;
+            for (int k = 0; k < c.count; k++) {
+                f = a.part[i];
+                f.constant = c.term[k];
+                f.constant.weight = frac_int(1);
+                f.at = (DqSpot){frac_add(a.part[i].at.u, b.part[j].at.u), frac_add(a.part[i].at.v, b.part[j].at.v)};
+                for (int q = 0; q < b.part[j].poles.count; q++) if (!dq_pole_add(&f.poles, b.part[j].poles.pole[q])) return 0;
+                if (!de_poly_combine(&a.part[i].num, &b.part[j].num, 0, &f.num) || !de_poly_combine(&a.part[i].den, &b.part[j].den, 0, &f.den)) return 0;
+                for (int d = 0; d <= f.num.degree; d++) f.num.c[d] = frac_mul(f.num.c[d], c.term[k].weight);
+                if (!dq_transform_add(out, f)) return 0;
+            }
+        }
+    return !failure;
+}
+
+/* Scrive in out il polinomio p nella variabile x, come lo scrivono i libri. */
+static void dq_poly_text(const DePoly *p, int x, char *out, size_t size) {
+    QPoly q = {.degree = p->degree};
+    for (int i = 0; i <= p->degree; i++) q.c[i] = p->c[i];
+    out[0] = 0;
+    qpoly_latex(q, x, out, size);
+}
+
+/* Scrive in out la somma F nella variabile s: ogni addendo ha un denominatore, perché la
+ * trasformata di un'onda è una frazione propria. */
+static void dq_transform_text(const DqTransform *F, int s, char *out, size_t size) {
+    char x[2] = {(char)s, 0};
+    out[0] = 0;
+    for (int i = 0; i < F->count; i++) {
+        const DqFraction *f = &F->part[i];
+        char top[ANSWER_BYTES / 2] = "", bottom[ANSWER_BYTES / 2] = "", front[512] = "", exponent[256] = "";
+        DePoly num = f->num;
+        int negative = frac_sign(num.c[num.degree]) < 0;
+        for (int k = 0; k <= num.degree && negative; k++) num.c[k] = frac_neg(num.c[k]);
+        /* La costante, senza il suo esponenziale, e l'esponenziale tutto insieme. */
+        DqWave c = f->constant;
+        dq_factor_text(&c, x, front, sizeof front);
+        DqWave e = dq_constant_term(frac_int(1));
+        e.rate = frac_neg(f->at.u);
+        e.shift = c.shift;
+        e.turns = c.turns;
+        int moves = !frac_is_zero(e.rate) || !frac_is_zero(e.shift) || !frac_is_zero(e.turns) || !frac_is_zero(f->at.v) || !frac_is_zero(c.offset);
+        if (!frac_is_zero(f->at.v)) {
+            char slope[64];
+            snprintf(slope, sizeof slope, "\\pi %s", x);
+            dq_part_text(frac_neg(f->at.v), slope, exponent, sizeof exponent);
+            if (!frac_is_zero(e.rate)) dq_part_text(e.rate, x, exponent, sizeof exponent);
+            term_latex(e.shift, "", exponent, sizeof exponent);
+            if (!frac_is_zero(e.turns)) dq_part_text(e.turns, "\\pi", exponent, sizeof exponent);
+        } else if (moves) dq_line_text(e.rate, e.shift, e.turns, x, exponent, sizeof exponent);
+        if (!frac_is_zero(c.offset)) {
+            char root[64];
+            snprintf(root, sizeof root, "\\sqrt{%lld}", c.radicand);
+            term_latex(c.offset, root, exponent, sizeof exponent);
+        }
+        dq_poly_text(&num, s, top, sizeof top);
+        for (int k = 0; k < f->poles.count; k++) {
+            DePoly factor = dq_pole_poly(&f->poles.pole[k]);
+            char body[256] = "";
+            dq_poly_text(&factor, s, body, sizeof body);
+            int bare = !strcmp(body, x);
+            if (f->poles.count == 1 && f->poles.pole[k].order == 1) text_add(bottom, sizeof bottom, "%s", body);
+            else text_add(bottom, sizeof bottom, bare ? "%s" : "(%s)", body);
+            if (f->poles.pole[k].order > 1) text_add(bottom, sizeof bottom, "^{%d}", f->poles.pole[k].order);
+        }
+        text_add(out, size, "%s", !out[0] ? negative ? "-" : "" : negative ? " - " : " + ");
+        int plain = !strcmp(front, "1");
+        if (!plain) text_add(out, size, "%s ", front);
+        if (moves) text_add(out, size, "e^{%s}", exponent);
+        text_add(out, size, "%s\\frac{%s}{%s}", plain && !moves ? "" : " \\cdot ", top, bottom);
+    }
+    if (!out[0]) text_add(out, size, "0");
+}
+
+/* Scrive in out la funzione a tratti f nella variabile x, senza parentesi. */
+static void dq_pieces_text(const DqPieces *f, int x, char *out, size_t size) {
+    char name[2] = {(char)x, 0}, low[128] = "0", high[128];
+    out[0] = 0;
+    if (f->count > 1) text_add(out, size, "\\begin{cases} ");
+    for (int j = 0; j < f->count; j++) {
+        char value[ANSWER_BYTES];
+        dq_waves_text(&f->piece[j], name, value, sizeof value);
+        text_add(out, size, "%s%s", j ? " \\\\ " : "", value);
+        if (f->count == 1) break;
+        if (j + 1 == f->count) { text_add(out, size, " & %s \\ge %s", name, low); break; }
+        dq_line_text(frac_int(0), f->start[j + 1].u, f->start[j + 1].v, name, high, sizeof high);
+        text_add(out, size, " & %s \\le %s < %s", low, name, high);
+        snprintf(low, sizeof low, "%s", high);
+    }
+    if (f->count > 1) text_add(out, size, " \\end{cases}");
+}
+
+/* L'albero di t, un'espressione nella sola lettera x (0: un numero), o NULL. */
+static Node *dq_text_tree(DeSpan t, int x) {
+    char text[MAX_FORMULA];
+    t = de_trim(t);
+    if (t.e <= t.s || t.e - t.s >= (long)sizeof text) return NULL;
+    snprintf(text, sizeof text, "%.*s", (int)(t.e - t.s), t.s);
+    Node *tree = text_tree(text);
+    failure = syntax_error = NULL;
+    return tree && !(de_node_letters(tree) & ~(x ? letter_bit(x) : 0)) ? tree : NULL;
+}
+
+/* Legge t, una funzione di x a tratti o no; 0 se un pezzo non è della famiglia del
+ * capitolo 599 o le condizioni non sono in ordine. */
+static int dq_read_pieces(DeSpan t, int x, DqPieces *f) {
+    memset(f, 0, sizeof *f);
+    f->start[0] = (DqSpot){frac_int(0), frac_int(0)};
+    t = de_trim(t);
+    static const char open[] = "\\begin{cases}", close[] = "\\end{cases}";
+    if (t.e - t.s < (long)(sizeof open + sizeof close) || strncmp(t.s, open, sizeof open - 1)) {
+        f->count = 1;
+        return dq_waves_read(dq_text_tree(t, x), x, &f->piece[0]);
+    }
+    if (strncmp(t.e - (sizeof close - 1), close, sizeof close - 1)) return 0;
+    t.s += sizeof open - 1;
+    t.e -= sizeof close - 1;
+    for (t = de_trim(t); t.s < t.e; f->count++) {
+        const char *end = de_top(t, "\\\\"), *stop = end ? end : t.e, *amp = de_top((DeSpan){t.s, stop}, "&");
+        if (!amp || f->count == DQ_MAX_PARTS || !dq_waves_read(dq_text_tree((DeSpan){t.s, amp}, x), x, &f->piece[f->count])) return 0;
+        /* L'inizio del pezzo: ciò che precede la variabile, o segue x \ge. */
+        DeSpan guard = de_trim((DeSpan){amp + 1, stop});
+        const char *at = guard.s;
+        while (at < guard.e && *at != x) at += *at == '\\' && at + 1 < guard.e ? 2 : 1;
+        if (f->count) {
+            DeSpan low = {at + 1, guard.e};
+            if (at > guard.s) {
+                low = (DeSpan){guard.s, at};
+                const char *relation = de_top(low, "\\le");
+                if (!relation) relation = de_top(low, "\\leq");
+                if (!relation) relation = de_top(low, "<");
+                if (!relation) return 0;
+                low.e = relation;
+            } else if (!de_eat(&low, "\\ge") && !de_eat(&low, "\\geq") && !de_eat(&low, ">")) return 0;
+            Node *start = dq_text_tree(low, 0);
+            if (!start || !dq_spot(start, &f->start[f->count])) return 0;
+        }
+        t.s = end ? end + 2 : t.e;
+        t = de_trim(t);
+    }
+    return f->count > 0;
+}
+
+/* Dove sta l'incognita di un enunciato: nessuna, f nella classe C o D, F. */
+typedef enum { DQ_ASSERTED, DQ_INVERSE, DQ_FORWARD } DqWanted;
+
+/* Un enunciato del capitolo 600 o la sua metà: il testo di f e di F, le lettere e
+ * l'estremo a. */
+typedef struct {
+    DqWanted wanted;
+    int s, t;             /* le lettere */
+    DeSpan function, transform;   /* f(t) e F(s), dove non sono l'incognita */
+    Frac low;             /* a */
+    DeSpan set;           /* il testo dell'insieme, per una richiesta o un'uguaglianza */
+} DqLaplace;
+
+/* Legge \forall s \in (a, \infty)\ (\int_{0}^{\infty} e^{-st} f\,dt = F), con i due
+ * membri scambiati per DQ_FORWARD; t finisce con la parentesi. */
+static int dq_read_laplace_body(DeSpan t, DqLaplace *p) {
+    DeSpan range, body;
+    if (!de_eat(&t, "\\forall")) return 0;
+    t = de_trim(t);
+    p->s = t.s < t.e && isalpha((unsigned char)*t.s) ? *t.s++ : 0;
+    DeInterval I;
+    if (!p->s || !de_eat(&t, "\\in")) return 0;
+    t = de_trim(t);
+    DeSpan whole = t;
+    if (!de_group(&t, '(', &range)) return 0;
+    whole.e = t.s;
+    if (!de_interval(whole, &I) || I.low_infinite || !I.high_infinite || !de_group(&t, '(', &body) || de_trim(t).s < de_trim(t).e) return 0;
+    p->low = I.low;
+    const char *equal = de_top(body, "=");
+    if (!equal) return 0;
+    DeSpan integral = {body.s, equal}, other = {equal + 1, body.e};
+    if (p->wanted == DQ_FORWARD) integral = other, other = (DeSpan){body.s, equal};
+    p->transform = other;
+    if (!de_eat(&integral, "\\int") || !de_eat(&integral, "_{0}") || (!de_eat(&integral, "^{\\infty}") && !de_eat(&integral, "^{+\\infty}")) ||
+        !de_eat(&integral, "e^{-")) return 0;
+    integral = de_trim(integral);
+    if (integral.e - integral.s < 4 || *integral.s != p->s) return 0;
+    integral.s = de_space(integral.s + 1, integral.e);
+    p->t = isalpha((unsigned char)*integral.s) ? *integral.s : 0;
+    if (!p->t || p->t == p->s || integral.s[1] != '}') return 0;
+    integral.s += 2;
+    /* Il differenziale: d e la variabile, in fondo. */
+    if (integral.e[-1] != p->t || integral.e[-2] != 'd') return 0;
+    integral.e -= 2;
+    p->function = de_trim(integral);
+    return 1;
+}
+
+/* Legge \{f \in C([0, \infty)) \mid ...\} o \{F \in C((a, \infty)) \mid ...\}. */
+static int dq_read_laplace_set(DeSpan t, DqLaplace *p) {
+    DeSpan inside, class;
+    p->set = t = de_trim(t);
+    if (!de_group(&t, '{', &inside) || de_trim(t).s < de_trim(t).e) return 0;
+    const char *bar = de_top(inside, "\\mid");
+    inside = de_trim(inside);
+    if (!bar || !isalpha((unsigned char)*inside.s)) return 0;
+    DeSpan head = {inside.s + 1, bar};
+    if (!de_eat(&head, "\\in") || (!de_eat(&head, "C") && !de_eat(&head, "D")) || !de_group(&head, '(', &class)) return 0;
+    class = de_trim(class);
+    p->wanted = *class.s == '[' ? DQ_INVERSE : DQ_FORWARD;
+    return dq_read_laplace_body((DeSpan){bar + 4, inside.e}, p);
+}
+
+/* Ritorna 1 se formula nomina la trasformata, cioè \int_{0}^{\infty} e^{-st}
+ * sotto un \forall s \in (a, \infty): il capitolo 600 legge solo questa forma. */
+static int dq_laplace_ours(const char *formula, DqLaplace *p) {
+    DeSpan t = de_trim((DeSpan){formula, formula + strlen(formula)});
+    const char *kernel = strstr(formula, "\\int_{0}^{");
+    if (!kernel || !strstr(kernel, "e^{-")) return 0;
+    memset(p, 0, sizeof *p);
+    DeSpan probe = t;
+    int ok = 0;
+    if (de_eat(&probe, "\\forall")) ok = dq_read_laplace_body(t, p);
+    else {
+        const char *equal = de_top(t, "=");
+        ok = dq_read_laplace_set((DeSpan){t.s, equal ? equal : t.e}, p);
+    }
+    failure = syntax_error = NULL;
+    return ok;
+}
+
+/* Scrive il certificato kind della sorgente, con la risposta answer (NULL per
+ * un'affermazione) e la tesi claim, e lo fa controllare. */
+static int dq_sourced(const char *kind, const char *source, const char *answer, const char *claim, const char **why) {
+    certificate_length = 0;
+    certificate_broken = certificate_sequences = 0;
+    de_expected = (CkExpected){source, answer ? answer : !strncmp(claim, "false", 5) ? "false" : "true"};
+    cert_add("certificate %s\nversion 1\nsource %zu ", kind, strlen(source));
+    for (const unsigned char *p = (const unsigned char *)source; *p; p++) cert_add("%02x", (unsigned)*p);
+    if (answer) {
+        cert_add("\nanswer %zu ", strlen(answer));
+        for (const unsigned char *p = (const unsigned char *)answer; *p; p++) cert_add("%02x", (unsigned)*p);
+    } else cert_add("\nanswer 0 -");
+    cert_add("\nclaim %s\nend\n", claim);
+    *why = "the statement does not fit in a certificate";
+    if (certificate_broken || de_check(why) != CK_ACCEPTED) return 0;
+    de_keep_certificate();
+    return 1;
+}
+
+/* La risposta answer alla richiesta formula, se il verificatore la accetta. */
+static Verdict dq_sourced_answer(const char *kind, const char *formula, const char *answer, const char *how, const char *proof) {
+    Verdict verdict = {.outcome = NOT_PROVED};
+    const char *why;
+    if (!dq_sourced(kind, formula, answer, "true", &why)) { verdict.reason = why; return verdict; }
+    return (Verdict){.outcome = SOLVED, .detail = answer, .proof = proof, .certificate = de_accepted_certificate, .method = how};
+}
+
+static const char dq_laplace_method[] = "transforms of powers, exponentials and waves, and shifts";
+
+/* 600. Decide l'enunciato p, di testo formula. */
+static Verdict dq_prove_laplace(const char *formula, const DqLaplace *p) {
+    static char answer[2 * ANSWER_BYTES], detail[512], claim[128], proof[1024];
+    static DqTransform F;
+    static DqPieces f;
+    Verdict verdict = {.outcome = NOT_PROVED};
+    const char *why = NULL;
+    int asked = p->wanted != DQ_ASSERTED && !de_top((DeSpan){formula, formula + strlen(formula)}, "=");
+    failure = NULL;
+    if (!asked) {
+        if (dq_sourced("laplace", formula, NULL, "true", &why)) {
+            verdict = (Verdict){.outcome = PROVED, .certificate = de_accepted_certificate, .method = dq_laplace_method};
+            verdict.proof = "\\textbf{Proof.} The integral is the sum, over the points where the formula changes, of the transforms of the jumps, shifted there; "
+                            "each is computed from $\\int_{0}^{\\infty} e^{-st} t^{n} e^{mt}\\,dt = \\frac{n!}{(s - m)^{n + 1}}$, and the sum agrees with the written function. "
+                            "Two functions of the class of the statement with the same transform are equal. The certificate is accepted by the independent checker.";
+            return verdict;
+        }
+        verdict.reason = why;
+        /* La confutazione: un punto dove i due membri differiscono. */
+        static const int steps[] = {1, 2, 3, 5, 9};
+        for (size_t i = 0; i < sizeof steps / sizeof *steps; i++) {
+            Frac at = frac_add(p->low, frac_int(steps[i]));
+            char number[64];
+            de_frac_latex(at, number, sizeof number);
+            if (frac_is_big(at)) break;
+            snprintf(claim, sizeof claim, "false %s%lld%s%lld%s", frac_den(at) > 1 ? "(/ " : "", (long long)frac_num(at), frac_den(at) > 1 ? " " : "", (long long)frac_den(at), frac_den(at) > 1 ? ")" : "");
+            if (frac_den(at) == 1) snprintf(claim, sizeof claim, "false %lld", (long long)frac_num(at));
+            const char *refused;
+            if (!dq_sourced("laplace", formula, NULL, claim, &refused)) continue;
+            snprintf(detail, sizeof detail, "at $%c = %s$ the integral converges and is not the value written", p->s, number);
+            return (Verdict){.outcome = REFUTED, .detail = detail, .certificate = de_accepted_certificate, .method = dq_laplace_method};
+        }
+        return verdict;
+    }
+    if (p->wanted == DQ_FORWARD) {
+        static const char unread[] = "the function is not a sum of powers times exponentials times sines and cosines on each piece";
+        memset(&F, 0, sizeof F);
+        DeSpan function = p->function;
+        int ok = function.s == function.e ? (memset(&f, 0, sizeof f), f.count = 1, f.start[0] = (DqSpot){frac_int(0), frac_int(0)}, dq_waves_add(&f.piece[0], dq_constant_term(frac_int(1))))
+                                          : dq_read_pieces(function, p->t, &f);
+        if (!ok || !dq_transform_pieces(&f, &F)) { failure = NULL; verdict.reason = unread; return verdict; }
+        char body[ANSWER_BYTES];
+        dq_transform_text(&F, p->s, body, sizeof body);
+        snprintf(answer, sizeof answer, "\\{%c \\mapsto %s\\}", p->s, body);
+        snprintf(proof, sizeof proof, "The transform is the sum of the transforms of the jumps, each shifted to the point where the formula changes. "
+                 "The answer is read back, and the certificate is accepted by the independent checker.");
+    } else {
+        memset(&F, 0, sizeof F);
+        if (!dq_transform_read(dq_text_tree(p->transform, p->s), p->s, &F) || !dq_invert(&F, &f)) {
+            failure = NULL;
+            verdict.reason = "the function is not a sum of proper fractions times exponentials whose denominators have roots that can be written";
+            return verdict;
+        }
+        char body[ANSWER_BYTES];
+        dq_pieces_text(&f, p->t, body, sizeof body);
+        snprintf(answer, sizeof answer, "\\{%c \\mapsto %s\\}", p->t, body);
+        snprintf(proof, sizeof proof, "Partial fractions write the function as a sum of transforms of powers, exponentials and waves, and a factor $e^{-ps}$ moves "
+                 "the function to the right by $p$. The transform of the answer is the given function, and no other function of the class has the same transform "
+                 "(Lerch). The certificate is accepted by the independent checker.");
+    }
+    failure = NULL;
+    return dq_sourced_answer("laplace", formula, answer, dq_laplace_method, proof);
+}
+
+/* =============================================================================
+ * 601. EQUAZIONI LINEARI CON IL SECONDO MEMBRO A TRATTI E CON IMPULSI
+ * ============================================================================
+ *
+ * Gli enunciati e il certificato ode-staged sono nel capitolo 601 di checker.c.
+ * Qui la soluzione si trova con la trasformata di Laplace (600): da L(y) = f, con
+ * P(s) = A_n s^n + ... + A_0,
+ *
+ *     P(s) Y = F(s) + \sum_i A_i \sum_{k < i} s^{i-1-k} y^{(k)}(0) + A_n \sum_j w_j e^{-p_j s},
+ *
+ * dove w_j è il salto di y^{(n-1)} in p_j. L'antitrasformata di Y dà la soluzione su
+ * ogni tratto, e il verificatore controlla l'equazione, i dati e i raccordi: che y
+ * abbia una trasformata non va dimostrato, serve solo a trovarla.
+ */
+
+/* Un enunciato del capitolo 601. */
+typedef struct {
+    int unknown, t, order, smooth;                 /* y, la variabile, n, m */
+    DeSpan body;                                   /* il testo tra le graffe dopo \mid */
+    Frac a[DE_MAX_ORDER + 1];                      /* A_i */
+    DqPieces f;
+    int nodes;                                     /* k */
+    DqSpot node[DQ_MAX_PARTS];                     /* p_1, ..., p_k */
+    DqWaves initial[DE_MAX_ORDER], jump[DQ_MAX_PARTS]; /* y^{(i)}(0), w_j */
+    int given[DE_MAX_ORDER], jumps[DQ_MAX_PARTS];  /* quali dati sono scritti */
+} DqStaged;
+
+/* Mangia "[0, \infty)" all'inizio di *t; 0 se non c'è. */
+static int dq_half_line(DeSpan *t) {
+    if (!de_eat(t, "[") || !de_eat(t, "0") || !de_eat(t, ",")) return 0;
+    if (!de_eat(t, "+\\infty") && !de_eat(t, "\\infty")) return 0;
+    return de_eat(t, ")");
+}
+
+/* Ritorna 1 se formula è un insieme di funzioni su [0, \infty), da sola o uguale a un
+ * altro insieme, con un'equazione differenziale. */
+static int dq_staged_ours(const char *formula) {
+    DeSpan t = de_trim((DeSpan){formula, formula + strlen(formula)}), inside;
+    if (!de_group(&t, '{', &inside)) return 0;
+    const char *bar = de_top(inside, "\\mid");
+    if (!bar) return 0;
+    inside = de_trim(inside);
+    DeSpan head = {inside.s + 1, bar}, class;
+    if (!de_eat(&head, "\\in") || !de_eat(&head, "C")) return 0;
+    if (de_eat(&head, "^{")) while (head.s < head.e && *head.s++ != '}') continue;
+    return de_group(&head, '(', &class) && dq_half_line(&class) && !strstr(formula, "\\int");
+}
+
+/* Legge i numeri separati da virgole tra le graffe di \setminus. */
+static int dq_read_nodes(DeSpan t, DqStaged *p) {
+    while (de_trim(t).s < de_trim(t).e) {
+        const char *comma = de_top(t, ",");
+        Node *tree = dq_text_tree((DeSpan){t.s, comma ? comma : t.e}, 0);
+        if (!tree || p->nodes == DQ_MAX_PARTS - 1 || !dq_spot(tree, &p->node[p->nodes])) return 0;
+        p->nodes++;
+        if (!comma) return 1;
+        t.s = comma + 1;
+    }
+    return 0;
+}
+
+/* Legge una condizione: y^{(i)}(0) = v o y^{(n-1)}(p^{+}) - y^{(n-1)}(p^{-}) = w. */
+static int dq_read_staged_condition(DeSpan t, DqStaged *p) {
+    DeSpan point;
+    t = de_trim(t);
+    const char *equal = de_top(t, "=");
+    if (!equal || t.s >= t.e || *t.s++ != p->unknown) return 0;
+    int k = de_marks(&t.s, t.e);
+    Node *value = dq_text_tree((DeSpan){equal + 1, t.e}, 0);
+    if (!value || !de_group(&t, '(', &point) || k >= p->order) return 0;
+    point = de_trim(point);
+    if (point.e - point.s < 4 || strncmp(point.e - 4, "^{+}", 4)) {
+        Frac zero;
+        if (!de_number(point, &zero) || !frac_is_zero(zero) || p->given[k] || de_trim((DeSpan){t.s, equal}).s != de_trim((DeSpan){t.s, equal}).e) return 0;
+        p->given[k] = 1;
+        return dq_waves_read(value, 0, &p->initial[k]);
+    }
+    point.e -= 4;
+    DqSpot at;
+    Node *tree = dq_text_tree(point, 0);
+    if (k != p->order - 1 || !tree || !dq_spot(tree, &at)) return 0;
+    for (int j = 0; j < p->nodes; j++) {
+        if (!frac_same(p->node[j].u, at.u) || !frac_same(p->node[j].v, at.v) || p->jumps[j]) continue;
+        p->jumps[j] = 1;
+        return dq_waves_read(value, 0, &p->jump[j]);
+    }
+    return 0;
+}
+
+/* Legge l'insieme scritto in t. Ritorna NULL, o perché non lo sa leggere. */
+static const char *dq_read_staged(DeSpan t, DqStaged *p) {
+    static const char shape[] = "a problem on $[0, \\infty)$ is written $\\{y \\in C^{n-1}([0, \\infty)) \\mid \\forall t \\in [0, \\infty) \\setminus \\{p\\}\\ (E) \\land y(0) = v \\land \\ldots\\}$, "
+                                "with all the initial values, and with one jump of $y^{(n-1)}$ at every excluded point for the class $C^{n-2}$";
+    DeSpan inside, class, body, points;
+    memset(p, 0, sizeof *p);
+    if (!de_group(&t, '{', &inside)) return shape;
+    inside = de_trim(inside);
+    const char *bar = de_top(inside, "\\mid");
+    p->unknown = *inside.s;
+    DeSpan head = {inside.s + 1, bar};
+    if (!isalpha((unsigned char)p->unknown) || !de_eat(&head, "\\in") || !de_eat(&head, "C")) return shape;
+    if (de_eat(&head, "^{")) {
+        while (head.s < head.e && isdigit((unsigned char)*head.s) && p->smooth < 100) p->smooth = 10 * p->smooth + (*head.s++ - '0');
+        if (!de_eat(&head, "}")) return shape;
+    }
+    if (!de_group(&head, '(', &class)) return shape;
+    t = (DeSpan){bar + 4, inside.e};
+    if (!de_eat(&t, "\\forall")) return shape;
+    t = de_trim(t);
+    p->t = t.s < t.e && isalpha((unsigned char)*t.s) ? *t.s++ : 0;
+    if (!p->t || p->t == p->unknown || !de_eat(&t, "\\in") || !dq_half_line(&t)) return shape;
+    if (de_eat(&t, "\\setminus") && (!de_group(&t, '{', &points) || !dq_read_nodes(points, p))) return "an excluded point is not of the form $u + v\\pi$ with rational numbers";
+    if (!de_group(&t, '(', &body)) return shape;
+
+    /* L'equazione: il primo membro si riscrive con una lettera per derivata. */
+    const char *equal = de_top(body, "=");
+    if (!equal) return shape;
+    static DeStatement names;
+    char left[MAX_FORMULA];
+    memset(&names, 0, sizeof names);
+    names.used = letter_bit(p->t) | letter_bit(p->unknown);
+    names.set.unknown = p->unknown;
+    names.set.x = p->t;
+    for (int k = 0; k <= DE_MAX_ORDER; k++) if (!(names.set.letter[k] = de_fresh(&names))) return shape;
+    if (!de_rewrite_unknown((DeSpan){body.s, equal}, &names.set, &p->order, left, sizeof left)) return "the order of the equation is too high";
+    Node *tree = text_tree(left);
+    failure = syntax_error = NULL;
+    if (!tree || p->order < 1) return shape;
+    for (int k = 0; k <= p->order; k++) {
+        Node *slope = derive(tree, names.set.letter[k]);
+        if (failure || !de_rational(slope, &p->a[k])) { failure = NULL; return "the equation is not linear with constant rational coefficients"; }
+        tree = node_replace(tree, names.set.letter[k], node_num(0));
+    }
+    Frac rest;
+    if (!de_rational(tree, &rest) || !frac_is_zero(rest) || frac_is_zero(p->a[p->order])) return "the left side is not a combination of the unknown and its derivatives";
+    if (!dq_read_pieces((DeSpan){equal + 1, body.e}, p->t, &p->f)) return "the right side is not, on each piece, a sum of powers times exponentials times sines and cosines";
+    if (p->smooth != p->order - 1 && p->smooth != p->order - 2) return shape;
+
+    while (de_trim(t).s < de_trim(t).e) {
+        if (!de_eat(&t, "\\land")) return shape;
+        const char *next = de_top(t, "\\land"), *stop = next ? next : t.e;
+        if (!dq_read_staged_condition((DeSpan){t.s, stop}, p)) return shape;
+        t.s = stop;
+    }
+    for (int k = 0; k < p->order; k++) if (!p->given[k]) return shape;
+    for (int j = 0; j < p->nodes; j++) if ((p->smooth == p->order - 2) != p->jumps[j]) return shape;
+    return failure ? shape : NULL;
+}
+
+/* Aggiunge a Y l'addendo c e^{-at s} q / P per ogni costante di c. */
+static int dq_add_response(const DqWaves *c, DqSpot at, const DePoly *q, const DePoly *P, const DqPoles *poles, DqTransform *Y) {
+    for (int i = 0; i < c->count; i++) {
+        DqFraction g = {.constant = c->term[i], .at = at, .num = *q, .den = *P, .poles = *poles};
+        for (int k = 0; k <= g.num.degree; k++) g.num.c[k] = frac_mul(g.num.c[k], g.constant.weight);
+        g.constant.weight = frac_int(1);
+        if (!dq_transform_add(Y, g)) return 0;
+    }
+    return 1;
+}
+
+/* La soluzione di p, a tratti; 0 se le radici di P non si scrivono o i conti escono
+ * dalla famiglia del capitolo 599. */
+static int dq_solve_staged(const DqStaged *p, DqPieces *y) {
+    static DqTransform F, Y;
+    DqSpot zero = {frac_int(0), frac_int(0)};
+    DePoly P = {p->order, {{0, 1}}};
+    DqPoles poles = {0};
+    memset(&F, 0, sizeof F);
+    memset(&Y, 0, sizeof Y);
+    for (int i = 0; i <= p->order; i++) P.c[i] = p->a[i];
+    if (!dq_poles_of(&P, &poles) || !dq_transform_pieces(&p->f, &F)) return 0;
+    for (int i = 0; i < F.count; i++) {
+        DqFraction g = F.part[i];
+        for (int k = 0; k < poles.count; k++) if (!dq_pole_add(&g.poles, poles.pole[k])) return 0;
+        if (!de_poly_combine(&g.den, &P, 0, &g.den) || !dq_transform_add(&Y, g)) return 0;
+    }
+    for (int k = 0; k < p->order; k++) {
+        /* y^{(k)}(0) moltiplica la somma degli A_i s^{i-1-k} con i > k. */
+        DePoly q = {p->order - 1 - k, {{0, 1}}};
+        for (int i = k + 1; i <= p->order; i++) q.c[i - 1 - k] = p->a[i];
+        if (!dq_add_response(&p->initial[k], zero, &q, &P, &poles, &Y)) return 0;
+    }
+    DePoly lead = {0, {p->a[p->order]}};
+    for (int j = 0; j < p->nodes; j++) if (!dq_add_response(&p->jump[j], p->node[j], &lead, &P, &poles, &Y)) return 0;
+    return dq_invert(&Y, y);
+}
+
+/* 601. Le confutazioni dell'uguaglianza formula: i dati, i raccordi, l'equazione in
+ * tre punti di ogni tratto. Il verificatore decide ognuna. */
+static int dq_refute_staged(const char *formula, const DqStaged *p, char *detail, size_t size) {
+    char claim[96];
+    const char *why;
+    for (int k = 0; k < p->order; k++) {
+        snprintf(claim, sizeof claim, "false initial %d", k);
+        if (!dq_sourced("ode-staged", formula, NULL, claim, &why)) continue;
+        snprintf(detail, size, "the function written does not have the given value of $%c^{(%d)}(0)$", p->unknown, k);
+        return 1;
+    }
+    for (int j = 0; j <= p->nodes; j++) {
+        /* Il primo intero dentro il tratto, che il verificatore calcola anche quando un seno
+         * resta, e due razionali con denominatore 16. */
+        double low = j ? dq_spot_value(p->node[j - 1]) : 0, high = j < p->nodes ? dq_spot_value(p->node[j]) : low + 3;
+        for (int i = 0; i <= 2; i++) {
+            long long at = i ? (long long)((low + (high - low) * i / 3) * 16) : 16 * ((long long)low + 1);
+            if (at / 16.0 <= low || at / 16.0 >= high) continue;
+            snprintf(claim, sizeof claim, "false residual (/ %lld 16)", at);
+            if (!dq_sourced("ode-staged", formula, NULL, claim, &why)) continue;
+            snprintf(detail, size, "the function written does not satisfy the equation at $%c = \\frac{%lld}{16}$", p->t, at);
+            return 1;
+        }
+        for (int k = 0; k < p->order && j; k++) {
+            snprintf(claim, sizeof claim, "false node %d %d", j, k);
+            if (!dq_sourced("ode-staged", formula, NULL, claim, &why)) continue;
+            snprintf(detail, size, "at the excluded point number %d the pieces of the function do not join as the statement asks, for the derivative of order %d", j, k);
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static const char dq_staged_method[] = "the Laplace transform, partial fractions and shifts; the pieces are read back and certified";
+
+/* 601. Decide l'enunciato formula, che dq_staged_ours() ha riconosciuto. */
+static Verdict dq_prove_staged(const char *formula) {
+    static DqStaged p;
+    static DqPieces y;
+    static char answer[2 * ANSWER_BYTES], detail[512];
+    DeSpan t = de_trim((DeSpan){formula, formula + strlen(formula)});
+    const char *equal = de_top(t, "="), *why;
+    failure = syntax_error = NULL;
+    if ((why = dq_read_staged((DeSpan){t.s, equal ? equal : t.e}, &p)) != NULL) {
+        failure = syntax_error = NULL;
+        return (Verdict){.outcome = UNSUPPORTED, .reason = why};
+    }
+    static const char proof[] = "\\textbf{Proof.} On each piece the function is a sum of powers times exponentials times waves, and substituting it the equation becomes an identity. "
+        "At the start it has the given values, and at every excluded point the two pieces join as the class and the written jumps ask. "
+        "On the closure of each piece the equation, with its data at the left endpoint, has one solution; so, piece after piece, there is no other. "
+        "The certificate is accepted by the independent checker.";
+    if (equal) {
+        if (dq_sourced("ode-staged", formula, NULL, "true", &why))
+            return (Verdict){.outcome = PROVED, .proof = proof, .certificate = de_accepted_certificate, .method = "substitution on each piece and the joins at the excluded points"};
+        const char *refused = why;
+        if (dq_refute_staged(formula, &p, detail, sizeof detail))
+            return (Verdict){.outcome = REFUTED, .detail = detail, .certificate = de_accepted_certificate, .method = "evaluation at a point"};
+        return (Verdict){.outcome = NOT_PROVED, .reason = refused};
+    }
+    if (!dq_solve_staged(&p, &y)) {
+        failure = NULL;
+        return (Verdict){.outcome = NOT_PROVED, .reason = "the roots of the characteristic polynomial, or the constants at the excluded points, cannot be written"};
+    }
+    char body[ANSWER_BYTES];
+    dq_pieces_text(&y, p.t, body, sizeof body);
+    snprintf(answer, sizeof answer, "\\{%c \\mapsto %s\\}", p.t, body);
+    return dq_sourced_answer("ode-staged", formula, answer, dq_staged_method, proof);
+}
+
+/* =============================================================================
  * 270. FASI CON UNA MISURA COMUNE QUALSIASI
  * =============================================================================
  *
@@ -334053,7 +335466,10 @@ static Verdict prove_with_context_raw(const Item *item) {
      * Si richiedono comunque il controllo numerico e la lettura completa. */
     SpTest product;
     int space=sp_read(item->formula,&product);
-    int own = space || de_ours(item->formula) || prob_ours(item->formula);
+    DqLaplace laplace;
+    int transform = !space && dq_laplace_ours(item->formula, &laplace);
+    int staged = !space && dq_staged_ours(item->formula);
+    int own = space || transform || staged || de_ours(item->formula) || prob_ours(item->formula);
     if (nf_shape_refused(own ? normal_numbers_check(item->formula) : normal_shape_check(item->formula), &verdict)) {
         solution_plots_clear(); circles_clear(); explanation.steps = explanation.turns = 0;
         display_root_count = display_endpoint_count = 0; display_trig_basis = -1;
@@ -334076,6 +335492,20 @@ static Verdict prove_with_context_raw(const Item *item) {
     /* 170-173. Gli insiemi di soluzioni delle equazioni differenziali,
      * \{y \in C^{n}(I) \mid ...\}: y' e la classe C^{n} non sono della
      * forma comune (59a), e li legge il loro capitolo, prima. */
+    if (transform) {
+        solution_plots_clear(); circles_clear(); explanation.steps = explanation.turns = 0;
+        stack_guard = 0;
+        return nfd_route("the Laplace transform (chapters 599 and 600)",
+                         "\\forall s \\in (a, \\infty)\\ (\\int_{0}^{\\infty} e^{-st} f\\,dt = F(s)), \\{f \\in C([0, \\infty)) \\mid ...\\} or \\{F \\in C((a, \\infty)) \\mid ...\\}, as in section 5.47",
+                         dq_prove_laplace(item->formula, &laplace));
+    }
+    if (staged) {
+        solution_plots_clear(); circles_clear(); explanation.steps = explanation.turns = 0;
+        stack_guard = 0;
+        return nfd_route("linear differential equations with a forcing in pieces and with impulses (chapters 599-601)",
+                         "\\{y \\in C^{n-1}([0, \\infty)) \\mid \\forall t \\in [0, \\infty) \\setminus \\{p\\}\\ (E) \\land y(0) = v \\land ...\\}, alone or with = \\{t \\mapsto G\\}, as in section 5.47",
+                         dq_prove_staged(item->formula));
+    }
     if (de_ours(item->formula)) {
         solution_plots_clear(); circles_clear(); explanation.steps = explanation.turns = 0;
         stack_guard = 0;

@@ -1,4 +1,4 @@
-"""Fuzzing differenziale delle equazioni e dei sistemi differenziali (capitoli 170-173 e 590-598 di main.c, 125, 590, 593 e 596 di checker.c).
+"""Fuzzing differenziale delle equazioni e dei sistemi differenziali (capitoli 170-173 e 590-601 di main.c, 125, 590, 593, 596 e 599-601 di checker.c).
 
 Uso:
 
@@ -6,6 +6,8 @@ Uso:
   python3 -I fuzz_differential_equations.py fuzz-variable <eseguibile> <seme> <quanti> <cartella di lavoro>
   python3 -I fuzz_differential_equations.py fuzz-systems <eseguibile> <seme> <quanti> <cartella di lavoro>
   python3 -I fuzz_differential_equations.py fuzz-nonlinear <eseguibile> <seme> <quanti> <cartella di lavoro>
+  python3 -I fuzz_differential_equations.py fuzz-transform <eseguibile> <seme> <quanti> <cartella di lavoro>
+  python3 -I fuzz_differential_equations.py forge-transform <verificatore> <file .cert> <seme> <quanti> <cartella di lavoro>
   python3 -I fuzz_differential_equations.py forge <verificatore> <file .cert> <seme> <quanti> <cartella di lavoro>
 
 Costruisce equazioni a coefficienti costanti di ordine da 1 a 4 da radici
@@ -47,6 +49,13 @@ soluzione costante persa, una funzione in più. Ciò che il programma dimostra o
 risolve si giudica in punti a caso, senza guardare i dati della prova: la tangente a
 ogni curva della relazione deve risolvere l'equazione, e nessuna soluzione deve
 sfuggire toccando una curva esclusa.
+
+Con fuzz-transform si scrivono trasformate e antitrasformate di Laplace di funzioni a
+tratti, e problemi su [0, +inf) con il secondo membro a tratti o con impulsi,
+costruiti dalla soluzione (la trasformata si calcola qui). Ciò che il programma decide
+si giudica con i numeri: l'integrale con la formula di Gauss, l'equazione, i dati e i
+raccordi con i getti di Taylor. Con forge-transform si cambia una parola nei certificati
+laplace e ode-staged, che contengono l'enunciato, e si giudica ciò che resta accettato.
 
 Con forge i certificati ode, ode-system e ode-implicit scritti dal programma
 (--certificates) si alterano in una parola, perdono una riga, o ricevono
@@ -263,6 +272,16 @@ class Reader:
             return v if v.c[0].real >= 0 else -v
         if t.isdigit():
             return Jet.const(int(t))
+        if t == '\\pi':
+            return Jet.const(math.pi)
+        if t in ('\\sinh', '\\cosh'):
+            exponent = None
+            if self.peek() == '^':
+                self.take()
+                exponent = self.group()
+            a = self.atom()
+            v = (jexp(a) - jexp(-a) if t == '\\sinh' else jexp(a) + jexp(-a)) * Jet.const(0.5)
+            return jpow(v, exponent) if exponent is not None else v
         if t == '\\frac':
             a = self.group(); b = self.group(); return a / b
         if t == '\\sqrt':
@@ -1282,6 +1301,373 @@ def same_equation(body, equation):
             return False
     return True
 
+# --- Trasformate di Laplace, secondi membri a tratti e impulsi -----------------
+
+def number_at(text):
+    """Il valore di un numero scritto in LaTeX."""
+    reader = Reader(text, {})
+    value = reader.expr()
+    if reader.peek() is not None:
+        raise ValueError('trailing ' + reader.peek())
+    return value.c[0].real
+
+def value_at(text, name, x):
+    """Il getto dell'espressione text nella variabile name, in x."""
+    reader = Reader(text, {name: Jet([complex(x), 1.0])})
+    value = reader.expr()
+    if reader.peek() is not None:
+        raise ValueError('trailing ' + reader.peek())
+    return value
+
+def read_pieces(text, name):
+    """I tratti (inizio, fine, testo, inizio compreso) di una funzione su [0, +inf)."""
+    text = text.strip()
+    if not text.startswith('\\begin{cases}'):
+        return [(0.0, math.inf, text, True)]
+    if not text.endswith('\\end{cases}'):
+        raise ValueError('unfinished cases')
+    pieces, last = [], (0.0, True)
+    for row in text[len('\\begin{cases}'):-len('\\end{cases}')].split('\\\\'):
+        value, guard = row.split('&')
+        found = re.fullmatch(r'(.*?)(\\leq?|<) %s (\\leq?|<) (.*)' % name, guard.strip())
+        if found:
+            low, high = number_at(found.group(1)), number_at(found.group(4))
+            closed, ends = found.group(2) != '<', found.group(3) != '<'
+        else:
+            found = re.fullmatch(r'%s (\\geq?|>|\\leq?|<) (.*)' % name, guard.strip())
+            if not found:
+                raise ValueError('guard ' + guard)
+            low, high, closed, ends = number_at(found.group(2)), math.inf, found.group(1) != '>', False
+            if found.group(1).startswith('\\l') or found.group(1) == '<':
+                low, high, closed, ends = 0.0, low, True, found.group(1) != '<'
+        if abs(low - last[0]) > 1e-9 or closed != last[1] or not low < high:
+            raise ValueError('the pieces do not follow one another')
+        pieces.append((low, high, value.strip(), closed))
+        last = (high, not ends)
+    if last[0] != math.inf:
+        raise ValueError('the pieces do not cover the half line')
+    return pieces
+
+GAUSS = [(0.1488743389816312, 0.2955242247147529), (0.4333953941292472, 0.2692667193099963), (0.6794095682990244, 0.2190863625159820),
+         (0.8650633666889845, 0.1494513491505806), (0.9739065285171717, 0.0666713443086881)]
+
+def transform_holds(f, F, a, s, t):
+    """Confronta in due punti l'integrale, calcolato con la formula di Gauss a
+    pezzetti di mezza unità, con F. Vicino ad a l'integrale deve convergere."""
+    pieces = read_pieces(f, t)
+    if not abs(value_at(pieces[-1][2], t, 90.0).c[0]) * math.exp(-(a + 0.3) * 90) < 1:
+        return False
+    for point in (a + 2.3, a + 3.9):
+        total = 0.0
+        for low, high, text, _ in pieces:
+            high, start = min(high, 24.0), low
+            while start < high:
+                end = min(start + 0.5, high)
+                middle, half = (start + end) / 2, (end - start) / 2
+                for node, weight in GAUSS:
+                    for x in (middle - half * node, middle + half * node):
+                        total += half * weight * (value_at(text, t, x).c[0].real * math.exp(-point * x))
+                start = end
+        if abs(total - value_at(F, s, point).c[0]) > 1e-7 * (1 + abs(total)):
+            return False
+    return True
+
+def staged_holds(order, smooth, equation, nodes, conditions, answer):
+    """La funzione a tratti answer risolve il problema: l'equazione in tre punti di
+    ogni tratto, i valori iniziali, i salti nei punti esclusi, e la regolarità in
+    ogni altro punto dove cambia una formula."""
+    left, right = equation
+    y, f = read_pieces(answer, 't'), read_pieces(right, 't')
+    piece = lambda pieces, x, side: next(p for p in pieces if (p[0] <= x + 1e-9 if side > 0 else p[0] < x - 1e-9) and (p[1] > x + 1e-9 if side > 0 else p[1] >= x - 1e-9))
+    def derivatives(x, side):
+        jet = value_at(piece(y, x, side)[2], 't', x)
+        return [jet.c[k] * math.factorial(k) for k in range(K)]
+    def residual(x, side):
+        d = derivatives(x, side)
+        env = {'y' + "'" * k: d[k] for k in range(order + 1)}
+        text = re.sub(r"y('*)", lambda m: '(Y_%d)' % len(m.group(1)), left)
+        reader = Reader(text, {'Y_%d' % k: Jet.const(env['y' + "'" * k]) for k in range(order + 1)})
+        value = reader.expr().c[0]
+        wanted = value_at(piece(f, x, side)[2], 't', x).c[0]
+        return abs(value - wanted) <= 1e-6 * (1 + abs(value) + abs(wanted) + sum(map(abs, d)))
+    marks = sorted(set([0.0] + [p[0] for p in y] + [p[0] for p in f] + nodes))
+    marks = [m for i, m in enumerate(marks) if not i or m - marks[i - 1] > 1e-9]
+    for i, low in enumerate(marks):
+        high = marks[i + 1] if i + 1 < len(marks) else low + 3
+        if not all(residual(low + (high - low) * part, 1) for part in (0.21, 0.5, 0.83)):
+            return False
+    start, given = derivatives(0.0, 1), {}
+    for k, point, value in conditions:
+        if point == 0.0:
+            given[k] = value
+            if not close(start[k], value):
+                return False
+    if sorted(given) != list(range(order)):
+        raise ValueError('initial values')
+    jumps = {}
+    for k, point, value in conditions:
+        if point != 0.0:
+            jumps[min(nodes, key=lambda p: abs(p - point))] = value
+    for mark in marks[1:]:
+        excluded = any(abs(mark - p) < 1e-9 for p in nodes)
+        before, after = derivatives(mark, -1), derivatives(mark, 1)
+        size = 1 + sum(map(abs, before)) + sum(map(abs, after))
+        for k in range(order + (not excluded)):
+            wanted = jumps.get(next((p for p in nodes if abs(p - mark) < 1e-9), None), 0.0) if k == order - 1 else 0.0
+            if abs(after[k] - before[k] - wanted) > 1e-6 * size:
+                return False
+    if (smooth == order - 2) != bool(jumps) and nodes and smooth != order - 1:
+        raise ValueError('jumps')
+    return True
+
+STAGED = re.compile(r"\\\{y \\in C(?:\^\{(\d+)\})?\(\[0, \\infty\)\) \\mid \\forall t \\in \[0, \\infty\)(?: \\setminus \\\{(.*?)\\\})?\\ \((.*?) = (.*?)\)((?: \\land y[^=]*? = (?:(?! \\land ).)*)+)\\\}")
+KERNEL = r'\\int_\{0\}\^\{\\infty\} e\^\{-(\w)(\w)\} (.*?)\\,d(\w)'
+
+def transform_statement_holds(source, answer):
+    """Il giudizio dell'oracolo sull'enunciato source, o source = answer."""
+    text = source.replace('\\displaystyle ', '').strip()
+    if answer:
+        text += ' = ' + answer
+    found = re.fullmatch(r'\\forall (\w) \\in \((.*?), \\infty\)\\ \(' + KERNEL + r' = (.*)\)', text)
+    if found:
+        s, a, k1, k2, f, d, F = found.groups()
+        return k1 == s and k2 == d and transform_holds(f, F, number_at(a), s, d)
+    cut = text.rindex('\\} = \\{')
+    left, right = text[:cut + 2], text[cut + 5:]
+    mapped = re.fullmatch(r'\\\{(\w) \\mapsto (.*)\\\}', right)
+    if not mapped:
+        raise ValueError('the right side is not one function')
+    letter, body = mapped.groups()
+    found = re.fullmatch(r'\\\{(\w) \\in ([CD])\(\[0, \\infty\)\) \\mid \\forall (\w) \\in \((.*?), \\infty\)\\ \(' + KERNEL + r' = (.*)\)\\\}', left)
+    if found:
+        name, space, s, a, k1, k2, f, d, F = found.groups()
+        if f != '%s(%s)' % (name, d) or k1 != s or k2 != d or letter != d:
+            raise ValueError('letters')
+        pieces = read_pieces(body, d)
+        for before, after in zip(pieces, pieces[1:]):
+            jump = value_at(after[2], d, after[0]).c[0] - value_at(before[2], d, after[0]).c[0]
+            if abs(jump) > 1e-7 and (space == 'C' or not after[3]):
+                return False
+        return transform_holds(body, F, number_at(a), s, d)
+    found = re.fullmatch(r'\\\{(\w) \\in C\(\((.*?), \\infty\)\) \\mid \\forall (\w) \\in \((.*?), \\infty\)\\ \((\w)\((\w)\) = ' + KERNEL + r'\)\\\}', left)
+    if found:
+        name, a, s, a2, name2, s2, k1, k2, f, d = found.groups()
+        if name != name2 or s != s2 or k1 != s or k2 != d or letter != s or number_at(a) != number_at(a2):
+            raise ValueError('letters')
+        return transform_holds(f, body, number_at(a), s, d)
+    found = STAGED.fullmatch(left)
+    if not found or letter != 't':
+        raise ValueError('not a statement of this kind')
+    smooth, nodes, L, f, rest = found.groups()
+    conditions = []
+    for part in rest.split(' \\land ')[1:]:
+        name, value = part.split(' = ')
+        marks = len(re.match(r"y('*)", name).group(1))
+        points = [number_at(p) for p in re.findall(r"y'*\((.*?)(?:\^\{[+-]\})?\)(?: |$)", name)]
+        if len(points) == 2 and abs(points[0] - points[1]) > 1e-9:
+            raise ValueError('a jump at two points')
+        conditions.append((marks, points[0], number_at(value)))
+    order = max(len(m) for m in re.findall(r"y('*)", L))
+    return staged_holds(order, int(smooth or 0), (L, f), [number_at(p) for p in nodes.split(', ')] if nodes else [], conditions, body)
+
+def shifted(f, point):
+    """Il testo di f(t - point), con f nell'algebra di questo script."""
+    return f_tex(f).replace('x', 't' if point == '0' else '(t - %s)' % point)
+
+def power_times(f, n):
+    """x^{n} f."""
+    return {key: ([Fr(0)] * n + list(P), [Fr(0)] * n + list(Q)) for key, (P, Q) in f.items()}
+
+def transform_tex(f):
+    """La trasformata di f, un addendo per ogni potenza: k! (u + ib)^{k + 1} su
+    (u^{2} + b^{2})^{k + 1}, con u = s - a."""
+    terms = []
+    for (a, b), (P, Q) in sorted(f.items()):
+        u = 's' if a == 0 else '(s %s %s)' % ('-' if a > 0 else '+', frac_tex(abs(a)))
+        for k in range(max(len(P), len(Q))):
+            real, imaginary = [Fr(0)] * (k + 2), [Fr(0)] * (k + 2)
+            for j in range(k + 2):
+                size = Fr(math.comb(k + 1, j) * b ** j * math.factorial(k))
+                (imaginary if j % 2 else real)[k + 1 - j] += size * (-1) ** (j // 2)
+            top = padd(pscale(real, P[k] if k < len(P) else 0), pscale(imaginary, Q[k] if k < len(Q) and b else 0))
+            if any(top):
+                bottom = '%s^{%d}' % (u, k + 1) if b == 0 else '(%s^{2} + %d)^{%d}' % (u, b * b, k + 1)
+                if b == 0:
+                    top = [top[k + 1]]
+                terms.append('\\frac{%s}{%s}' % (poly_tex(top).replace('x', u), bottom))
+    return ' + '.join(terms) if terms else '0'
+
+def staged_text(pieces):
+    """pieces è una lista di (punto, testo): la funzione a tratti."""
+    if len(pieces) == 1:
+        return pieces[0][1]
+    rows = ['%s & %s \\le t < %s' % (text, p, pieces[j + 1][0]) if j + 1 < len(pieces) else '%s & t \\ge %s' % (text, p) for j, (p, text) in enumerate(pieces)]
+    return '\\begin{cases} ' + ' \\\\ '.join(rows) + ' \\end{cases}'
+
+def transform_cases(rng):
+    """Alcuni enunciati, ognuno con il suo genere e la sua verità (None: la decide
+    l'oracolo)."""
+    points = rng.sample(['1', '2', '\\frac{5}{2}', '3', '\\frac{\\pi}{2}', '\\pi', '2\\pi'], rng.randint(0, 2))
+    points = ['0'] + sorted(points, key=number_at)
+    def cumulative(parts):
+        out, total = [], ''
+        for p, f in zip(points, parts):
+            text = shifted(f, p)
+            total = text if total in ('', '0') else total if text == '0' else total + ' + ' + text
+            out.append((p, total))
+        return staged_text(out)
+    def bent(text):
+        """Cambia un numero di text."""
+        spots = [m for m in re.finditer(r'(?<!_\{)(?<!\^\{)\d+', text) if m.group() != '0'] or list(re.finditer(r'\d+', text))
+        spot = rng.choice(spots)
+        return text[:spot.start()] + str(int(spot.group()) + 1) + text[spot.end():]
+    out = []
+    if rng.random() < 0.5:
+        joined = rng.random() < 0.5
+        parts = [random_particular(rng) for _ in points]
+        parts = [parts[0]] + [power_times(f, 1) if joined else f for f in parts[1:]]
+        f = cumulative(parts)
+        F = ' + '.join(transform_tex(g) if p == '0' else 'e^{-%s}(%s)' % ('s' if p == '1' else p + ' s', transform_tex(g)) for p, g in zip(points, parts) if f_tex(g) != '0') or '0'
+        a = max([0] + [key[0] for g in parts for key in g]) if f != '0' else 0
+        kernel = '\\int_{0}^{\\infty} e^{-st} %s\\,dt'
+        name = 'C' if joined or len(points) == 1 else 'D'
+        body = f if f.startswith('\\begin') else '(%s)' % f
+        forward = '\\{F \\in C((%d, \\infty)) \\mid \\forall s \\in (%d, \\infty)\\ (F(s) = %s)\\}' % (a, a, kernel % body)
+        backward = '\\{f \\in %s([0, \\infty)) \\mid \\forall s \\in (%d, \\infty)\\ (%s = %%s)\\}' % (name, a, kernel % 'f(t)')
+        integral = '\\forall s \\in (%d, \\infty)\\ (%s = %%s)' % (a, kernel % body)
+        out += [('transform', forward, True), ('inverse', backward % F, True), ('true-integral', integral % F, True), ('bent-integral', integral % bent(F), None),
+                ('true-inverse', backward % F + ' = \\{t \\mapsto %s\\}' % f, True), ('bent-inverse', backward % F + ' = \\{t \\mapsto %s\\}' % bent(f), None)]
+        return out
+    n = rng.randint(1, 3)
+    p = char_poly(random_roots(rng, n))
+    impulses = n > 1 and len(points) > 1 and rng.random() < 0.5
+    def problem(f, values, jumps):
+        nodes = ' \\setminus \\{%s\\}' % ', '.join(points[1:]) if points[1:] else ''
+        smooth = n - 2 if impulses else n - 1
+        data = ''.join(" \\land y%s(0) = %s" % ("'" * k, frac_tex(v)) for k, v in enumerate(values))
+        for q, w in zip(points[1:], jumps):
+            q = '(%s)' % q if q == '2\\pi' or q.startswith('\\frac') else q
+            data += " \\land y%s(%s^{+}) - y%s(%s^{-}) = %s" % ("'" * (n - 1), q, "'" * (n - 1), q, frac_tex(w))
+        return '\\{y \\in C%s([0, \\infty)) \\mid \\forall t \\in [0, \\infty)%s\\ (%s = %s)%s\\}' % ('^{%d}' % smooth if smooth else '', nodes, operator_tex(p), f, data)
+    # Un problema costruito dalla sua soluzione: ogni tratto aggiunge x^m h(x).
+    parts = [random_particular(rng)]
+    for g in basis_of(random_roots(rng, n)):
+        parts[0] = fadd(parts[0], g, rng.randint(-2, 2))
+    for _ in points[1:]:
+        parts.append(power_times(random_particular(rng), n - 1 if impulses else n))
+    values, current = [], parts[0]
+    for _ in range(n):
+        values.append(at_zero(current))
+        current = fder(current)
+    jumps = []
+    for g in parts[1:]:
+        for _ in range(n - 1):
+            g = fder(g)
+        jumps.append(at_zero(g))
+    forcing = cumulative([apply_operator(p, g) for g in parts])
+    S = problem(forcing, values, jumps if impulses else [])
+    answer = cumulative(parts)
+    out += [('built', S, True), ('true-built', S + ' = \\{t \\mapsto %s\\}' % answer, True), ('bent-built', S + ' = \\{t \\mapsto %s\\}' % bent(answer), None)]
+    k = rng.randrange(n)
+    moved = [v + (j == k) for j, v in enumerate(values)]
+    out.append(('moved-start', problem(forcing, moved, jumps if impulses else []) + ' = \\{t \\mapsto %s\\}' % answer, False))
+    if impulses:
+        out.append(('moved-jump', problem(forcing, values, [jumps[0] + 1] + jumps[1:]) + ' = \\{t \\mapsto %s\\}' % answer, False))
+    # Un problema con secondo membro e dati scelti: la soluzione la trova il programma.
+    plain = staged_text([(q, f_tex(random_particular(rng)).replace('x', 't') if rng.random() < 0.7 else '0') for q in points])
+    out.append(('natural', problem(plain, [Fr(rng.randint(-3, 3)) for _ in range(n)], [Fr(rng.randint(-3, 3)) for _ in points[1:]] if impulses else []), True))
+    return out
+
+def transform_blocks(path):
+    """I certificati laplace e ode-staged di un file: (tipo, sorgente, risposta, tesi)."""
+    with open(path) as source:
+        text = source.read()
+    out = []
+    for m in re.finditer(r'^certificate (laplace|ode-staged)\nversion 1\nsource \d+ ([0-9a-f]+)\nanswer \d+ ([0-9a-f]+|-)\nclaim (.*)\nend$', text, re.M):
+        answer = '' if m.group(3) == '-' else bytes.fromhex(m.group(3)).decode()
+        out.append((m.group(1), bytes.fromhex(m.group(2)).decode(), answer, m.group(4)))
+    return out
+
+def fuzz_transform(executable, seed, count, work):
+    rng = random.Random(seed)
+    os.makedirs(work, exist_ok=True)
+    cases = [case for _ in range(count) for case in transform_cases(rng)]
+    name = os.path.join(work, 'transform_%d.tex' % seed)
+    with open(name, 'w') as out:
+        out.write('\\begin{enumerate}\n' + ''.join('\\item $\\displaystyle %s$\n' % text for _, text, _ in cases) + '\\end{enumerate}\n')
+    output = subprocess.run([executable, '--certificates', name[:-4] + '.cert', name], capture_output=True, text=True, timeout=3600).stdout
+    verdicts = [line for line in output.split('\n') if re.match(r' *\d+\. ', line)]
+    answers = {source.replace('\\displaystyle ', ''): (answer, claim) for _, source, answer, claim in transform_blocks(name[:-4] + '.cert')}
+    if len(verdicts) != len(cases):
+        print('BUG: %d verdicts for %d statements' % (len(verdicts), len(cases)))
+    stats = {}
+    for (kind, text, truth), line in zip(cases, verdicts):
+        verdict = line.split('.', 1)[1].split()[0]
+        stats[kind + ' ' + verdict] = stats.get(kind + ' ' + verdict, 0) + 1
+        positive = verdict in ('PROVED', 'SOLVED')
+        if os.environ.get('FUZZ_NOTES') and not positive and (truth or truth is None and verdict != 'FALSE'):
+            print('NOTE: %s not decided: %s\n  %s' % (kind, text, line.strip()[:200]))
+        if verdict not in ('PROVED', 'SOLVED', 'FALSE'):
+            continue
+        if positive and truth is False or verdict == 'FALSE' and truth:
+            print('BUG: %s is %s: %s' % (kind, verdict, text))
+        if text not in answers:
+            print('BUG: %s without a certificate: %s' % (verdict, text))
+            continue
+        try:
+            right = transform_statement_holds(text, answers[text][0])
+        except (KeyError, IndexError, TypeError, ValueError, ZeroDivisionError, OverflowError, StopIteration) as error:
+            print('SUSPECT: %s cannot be judged (%s): %s' % (kind, error, text))
+            continue
+        if right != positive:
+            print('BUG: %s, %s, but the oracle disagrees: %s\n  %s' % (kind, verdict, text, answers[text][0]))
+    print('seed %d: %d statements; %s' % (seed, len(cases), ', '.join('%s %d' % kv for kv in sorted(stats.items()))))
+
+def forge_transform(checker, path, seed, count, work):
+    """Cambia una parola nella sorgente, nella risposta o nella tesi di un certificato
+    laplace o ode-staged, e lo dà al verificatore: ciò che accetta deve essere vero per
+    l'oracolo, o falso se la tesi è una confutazione."""
+    rng = random.Random(seed)
+    os.makedirs(work, exist_ok=True)
+    blocks = transform_blocks(path)
+    print('%d certificates' % len(blocks))
+    swaps = {'\\sin': '\\cos', '\\cos': '\\sin', '+': '-', '-': '+', '\\le': '<', '<': '\\le', '\\ge': '>', 't': 's', 's': 't', 'C': 'D', 'D': 'C', '\\pi': '1', "'": "''", 'e': '2'}
+    accepted = truths = made = 0
+    for _ in range(count):
+        kind, source, answer, claim = rng.choice(blocks)
+        part = rng.choice(['source', 'answer', 'claim'] if answer else ['source', 'source', 'claim'])
+        text = {'source': source, 'answer': answer, 'claim': claim}[part]
+        words = re.findall(r"\\[A-Za-z]+|\d+|\s+|.", text)
+        spots = [i for i, w in enumerate(words) if re.fullmatch(r'\d+', w) or w in swaps]
+        if part == 'claim' and not spots:
+            text = 'true' if claim != 'true' else rng.choice(['false 3', 'false residual 1', 'false initial 0', 'false node 1 0'])
+        elif spots:
+            i = rng.choice(spots)
+            words[i] = str(max(0, int(words[i]) + rng.choice([-1, 1, 2]))) if words[i].isdigit() else rng.choice([swaps[words[i]], ''])
+            text = ''.join(words)
+        changed = {'source': source, 'answer': answer, 'claim': claim, part: text}
+        if changed == {'source': source, 'answer': answer, 'claim': claim}:
+            continue
+        made += 1
+        name = os.path.join(work, 'forged_%d.cert' % seed)
+        with open(name, 'w') as out:
+            encoded = changed['answer'].encode()
+            out.write('certificate %s\nversion 1\nsource %d %s\nanswer %d %s\nclaim %s\nend\n' % (kind, len(changed['source'].encode()), changed['source'].encode().hex(), len(encoded), encoded.hex() or '-', changed['claim']))
+        result = subprocess.run([checker, name], capture_output=True, text=True, timeout=600).stdout
+        if '1 certificates accepted' not in result:
+            continue
+        accepted += 1
+        try:
+            right = transform_statement_holds(changed['source'], changed['answer'])
+        except (KeyError, IndexError, TypeError, ValueError, ZeroDivisionError, OverflowError, StopIteration) as error:
+            print('SUSPECT: cannot be judged (%s): %s = %s (%s)' % (error, changed['source'], changed['answer'], changed['claim']))
+            continue
+        if right == (changed['claim'] == 'true'):
+            truths += 1
+        else:
+            print('BUG: a false certificate is accepted: %s = %s (%s)' % (changed['source'], changed['answer'], changed['claim']))
+    print('seed %d: %d altered certificates, %d accepted, %d of them true' % (seed, made, accepted, truths))
+
 # --- I certificati alterati ---------------------------------------------------
 
 def tree_of(text):
@@ -1546,6 +1932,10 @@ if __name__ == '__main__':
         fuzz_systems(sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), sys.argv[5])
     elif len(sys.argv) == 6 and sys.argv[1] == 'fuzz-nonlinear':
         fuzz_nonlinear(sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), sys.argv[5])
+    elif len(sys.argv) == 6 and sys.argv[1] == 'fuzz-transform':
+        fuzz_transform(sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), sys.argv[5])
+    elif len(sys.argv) == 7 and sys.argv[1] == 'forge-transform':
+        forge_transform(sys.argv[2], sys.argv[3], int(sys.argv[4]), int(sys.argv[5]), sys.argv[6])
     elif len(sys.argv) == 7 and sys.argv[1] == 'forge':
         forge(sys.argv[2], sys.argv[3], int(sys.argv[4]), int(sys.argv[5]), sys.argv[6])
     else:
