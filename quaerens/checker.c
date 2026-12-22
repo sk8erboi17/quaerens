@@ -99837,6 +99837,9 @@ static int ck_a1_statement(const char *source) {
  *                                c_1, b_2 tra c_1 e c_2, ...
  *                                (ogni b è (on v t), un termine t in v)
  *   residue m t          \exists q (t = m q \lor ... \lor t = m q + m - 1)
+ *   case F               \lnot F \lor F
+ *   cut R (on v P)       il punto critico di P (651d), P una formula nella
+ *   cut N (on v P)       lettera v, reale o intera
  *
  * PERCHÉ I PARAMETRI ESISTONO. I termini y, t e le quantità g nominano solo
  * costanti già nate, quindi nel modello sono numeri fissati prima di E e di
@@ -99866,6 +99869,26 @@ static int ck_a1_statement(const char *source) {
  * segno sulle righe = 0) per cui \sum w r è, nelle forme risolte, una
  * costante positiva, o zero con un peso positivo su una riga stretta. close
  * cc e close false i sono quelle del capitolo 121.
+ *
+ * 651d. IL PUNTO CRITICO. È l'assioma di completezza in una forma che si usa
+ * senza costruire insiemi. TEOREMA (cut R). Sia P una proprietà dei numeri
+ * reali, p \le q, P(p) vera e P(q) falsa. Allora c'è s in [p, q] vicino al
+ * quale P cambia valore: per ogni d > 0 ci sono t e u con p \le t \le s \le u
+ * \le q, s - d < t, u < s + d, P(t) vera e P(u) falsa. Dimostrazione. Sia s
+ * l'estremo superiore dei t in [p, q] con P(t): l'insieme contiene p e ha
+ * maggiorante q. Per la proprietà del sup c'è t > s - d nell'insieme, e t \le
+ * s. Se s < q, ogni u in (s, q] sta fuori dall'insieme, quindi P(u) è falsa,
+ * e se ne prende uno minore di s + d; se s = q si prende u = q. Il passo
+ * aggiunge \forall p \forall q di questa implicazione.
+ *
+ * TEOREMA (cut N). Sia P una proprietà degli interi, p \le q, P(p) vera e
+ * P(q) falsa. Allora c'è k con p \le k < q, P(k) vera e P(k + 1) falsa: se no
+ * P passerebbe da ogni intero al seguente, e da p arriverebbe a q. È il
+ * principio di induzione.
+ *
+ * case è il terzo escluso.
+ * P può nominare le costanti del ramo: nel modello sono numeri, successioni
+ * e funzioni fissati, e i teoremi valgono per ogni P.
  */
 
 /* Una riga (651b): il polinomio e il suo segno, strict per <, equal per =. */
@@ -100111,16 +100134,17 @@ static int ck_a1_parameter_step(int is_small) {
 }
 
 /* Un caso (on v7 t): un termine t di genere to nella lettera v7, di genere
- * from, che si mette in *letter. */
-static int ck_a1_read_case(int from, int to, int *letter) {
+ * from, che si mette in *letter. Con inner \ge 0 è (on v7 (on v8 t)), con v8
+ * di genere inner in *second. */
+static int ck_a1_read_case(int from, int to, int *letter, int inner, int *second) {
     char word[CK_MT_NAME];
     if (!ck_mt_open() || !ck_mt_word(word, sizeof word) || strcmp(word, "on") || !ck_mt_word(word, sizeof word) || word[0] != 'v' || !isdigit((unsigned char)word[1])) { ck_reject("a case that is not a term in its letter"); return -1; }
     *letter = ck_mt_new_var(from);
-    ck_mt_scope[0].name = strtol(word + 1, NULL, 10);
-    ck_mt_scope[0].var = *letter;
-    ck_mt_scope_count = 1;
-    int t = ck_mt_coerce(ck_mt_read_node(), to);
-    ck_mt_scope_count = 0;
+    if (*letter < 0 || ck_mt_scope_count == CK_MT_SCOPE) return -1;
+    ck_mt_scope[ck_mt_scope_count].name = strtol(word + 1, NULL, 10);
+    ck_mt_scope[ck_mt_scope_count++].var = *letter;
+    int t = inner < 0 ? ck_mt_coerce(ck_mt_read_node(), to) : ck_a1_read_case(inner, to, second, -1, NULL);
+    ck_mt_scope_count--;
     return ck_mt_close() ? t : -1;
 }
 
@@ -100130,7 +100154,7 @@ static int ck_a1_read_value(int sort) {
     const CkMtSort s = ck_mt_sort[sort];
     ck_skip();
     if (s.kind != CK_MT_S_MAP || strncmp(ck_cursor, "(on ", 4)) return ck_mt_coerce(ck_mt_read_ground(), sort);
-    int letter, t = ck_a1_read_case(s.arg[0], s.result, &letter);
+    int letter, t = ck_a1_read_case(s.arg[0], s.result, &letter, -1, NULL);
     if (t < 0 || s.arity != 1 || ck_mt_node[t].sort != s.result) return -1;
     int kid[2] = {ck_a1_letter_node(letter), t};
     return ck_mt_make(CK_MT_LAM, sort, 1, ck_num_int(0), 2, kid);
@@ -100155,7 +100179,7 @@ static void ck_a1_let(void) {
         if (!ck_mt_close()) return;
     }
     while (ck_status == CK_ACCEPTED && !ck_a1_line_ends()) {
-        body[bodies] = bodies == 65 ? -1 : ck_a1_read_case(from, to, &letter[bodies]);
+        body[bodies] = bodies == 65 ? -1 : ck_a1_read_case(from, to, &letter[bodies], -1, NULL);
         if (body[bodies] < 0 || ck_mt_node[body[bodies]].sort != to) { ck_reject("a case with a value of another kind"); return; }
         if (to == 2 && ck_mt_node[body[bodies]].kind != CK_MT_TRUE && ck_mt_node[body[bodies]].kind != CK_MT_FALSE) { ck_reject("a set whose cases are not true or false"); return; }
         bodies++;
@@ -100184,6 +100208,41 @@ static void ck_a1_let(void) {
     }
     if (!from) ck_a1_push(all);
     if (ck_status == CK_ACCEPTED && ck_mt_branch_count > place) ck_mt_fresh_at[place] = s;
+}
+
+/* La formula P, letta nella lettera var, nel termine t: vera se holds, negata
+ * se no. */
+static int ck_a1_at(int P, int var, int t, int holds) { return ck_mt_nnf(ck_mt_subst_many(P, 1, &var, &t), holds); }
+
+/* cut R|N (on v P): la formula del punto critico (651d). */
+static int ck_a1_critical(void) {
+    int sort = ck_word("N") ? 1 : ck_word("R") ? 0 : -1, letter, v[6];
+    if (sort < 0) { ck_reject("a cut without its kind"); return -1; }
+    int P = ck_a1_read_case(sort, 2, &letter, -1, NULL);
+    if (P < 0 || ck_status != CK_ACCEPTED || ck_mt_node[P].sort != 2) { ck_reject("a cut whose property is not a formula"); return -1; }
+    /* p, q, s, t, u; d è reale anche lui. */
+    for (int i = 0; i < 6; i++) { int var = ck_mt_new_var(sort); if (var < 0) return -1; v[i] = var; }
+    int p = ck_a1_letter_node(v[0]), q = ck_a1_letter_node(v[1]), s = ck_a1_letter_node(v[2]), t = ck_a1_letter_node(v[3]), u = ck_a1_letter_node(v[4]), d = ck_a1_letter_node(v[5]);
+    int change;
+    if (sort) {
+        int next = ck_mt_two(CK_MT_ADD, 1, s, ck_a1_int(1, 1));
+        change = ck_a1_pair(CK_MT_AND, ck_mt_two(CK_MT_LE, 2, p, s), ck_a1_pair(CK_MT_AND, ck_mt_two(CK_MT_LT, 2, s, q),
+                 ck_a1_pair(CK_MT_AND, ck_a1_at(P, letter, s, 1), ck_a1_at(P, letter, next, 0))));
+    } else {
+        int near = ck_a1_pair(CK_MT_AND, ck_a1_at(P, letter, t, 1), ck_a1_at(P, letter, u, 0));
+        near = ck_a1_pair(CK_MT_AND, ck_mt_two(CK_MT_LT, 2, u, ck_mt_two(CK_MT_ADD, 0, s, d)), near);
+        near = ck_a1_pair(CK_MT_AND, ck_mt_two(CK_MT_LT, 2, s, ck_mt_two(CK_MT_ADD, 0, t, d)), near);
+        near = ck_a1_pair(CK_MT_AND, ck_mt_two(CK_MT_LE, 2, u, q), near);
+        near = ck_a1_pair(CK_MT_AND, ck_mt_two(CK_MT_LE, 2, s, u), near);
+        near = ck_a1_pair(CK_MT_AND, ck_mt_two(CK_MT_LE, 2, t, s), near);
+        near = ck_a1_pair(CK_MT_AND, ck_mt_two(CK_MT_LE, 2, p, t), near);
+        near = ck_a1_quant(CK_MT_EX, v[3], ck_a1_quant(CK_MT_EX, v[4], near));
+        near = ck_a1_quant(CK_MT_ALL, v[5], ck_a1_pair(CK_MT_OR, ck_mt_two(CK_MT_LE, 2, d, ck_a1_int(0, 0)), near));
+        change = ck_a1_pair(CK_MT_AND, ck_mt_two(CK_MT_LE, 2, p, s), ck_a1_pair(CK_MT_AND, ck_mt_two(CK_MT_LE, 2, s, q), near));
+    }
+    int f = ck_a1_pair(CK_MT_OR, ck_a1_at(P, letter, q, 1), ck_a1_quant(CK_MT_EX, v[2], change));
+    f = ck_a1_pair(CK_MT_OR, ck_mt_two(CK_MT_LT, 2, q, p), ck_a1_pair(CK_MT_OR, ck_a1_at(P, letter, p, 0), f));
+    return ck_a1_quant(CK_MT_ALL, v[0], ck_a1_quant(CK_MT_ALL, v[1], f));
 }
 
 /* Le formule di bounds t. */
@@ -100265,6 +100324,12 @@ static int ck_a1_replay(int depth) {
                                                            : ck_mt_two(CK_MT_LT, 2, ck_a1_int(0, 0), ck_mt_one(CK_MT_ABS, 0, ck_a1_minus(x, y))));
         } else if (ck_word("cancel")) { int g = ck_a1_cancelled(); if (g >= 0) ck_a1_push(g); }
         else if (ck_word("let")) ck_a1_let();
+        else if (ck_word("cut")) ck_a1_push(ck_a1_critical());
+        else if (ck_word("case")) {
+            int f = ck_mt_read_ground();
+            if (f < 0 || ck_mt_node[f].sort != 2) { ck_reject("a case that is not a formula"); break; }
+            ck_a1_push(ck_a1_pair(CK_MT_OR, ck_mt_nnf(f, 0), ck_mt_nnf(f, 1)));
+        }
         else if (ck_word("residue")) {
             long long m;
             if (!ck_read_integer(&m) || m < 2 || m > 64) { ck_reject("a division with remainder by a number that is not between 2 and 64"); break; }

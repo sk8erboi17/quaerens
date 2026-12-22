@@ -274121,6 +274121,12 @@ static int a1_read(const char *text) {
  * \sum c_i \prod p_{ij} restano annotate con i loro coefficienti: il
  * checker controlla un'identità di polinomi.
  *
+ * 651e. LE RICHIESTE MOLTIPLICATE. In \varepsilon (u - t) \le (u - t)^2 con 0
+ * \le u - t \le 2 E il margine \varepsilon (u - t) è nato dopo E, perché t e u
+ * dipendono da E. Il modo dei piccoli non basta: si chiede subito E \le
+ * \frac{1}{8} \varepsilon, e la richiesta si moltiplica per u - t \ge 0 come una
+ * riga qualsiasi (A1_FROM_HOPE). È la mossa di chi stima un incremento.
+ *
  * Tutto ciò che questo capitolo trova è rifatto dal capitolo 651 di
  * checker.c con una somma di polinomi.
  */
@@ -274138,6 +274144,7 @@ typedef enum { A1_PLAIN, A1_SMALL, A1_LARGE } A1Role;
 static int a1_fact[A1_MAX_FACTS], a1_fact_gen[A1_MAX_FACTS];
 static int a1_facts;
 static long a1_version;          /* cambia a ogni aggiunta e a ogni ritorno indietro */
+static int a1_params[256], a1_param_count;   /* i parametri del ramo, in ordine */
 
 static unsigned char *a1_role;   /* per simbolo */
 static size_t a1_role_cap;
@@ -274191,7 +274198,7 @@ static A1Role a1_atom_role(int t) {
  * moltiplicata per il termine b \ge 0; E y b \le b / 8 con E y = a1_tiny[a]
  * (651d); la richiesta a1_wish[a] fatta a un parametro (solo in una
  * dimostrazione, 652e). */
-typedef enum { A1_FROM_FACT, A1_FROM_NEXT, A1_FROM_PRODUCT, A1_FROM_SQUARE, A1_FROM_ONE, A1_FROM_NORM, A1_FROM_SCALE, A1_FROM_TINY, A1_FROM_WISH } A1From;
+typedef enum { A1_FROM_FACT, A1_FROM_NEXT, A1_FROM_PRODUCT, A1_FROM_SQUARE, A1_FROM_ONE, A1_FROM_NORM, A1_FROM_SCALE, A1_FROM_TINY, A1_FROM_WISH, A1_FROM_HOPE } A1From;
 
 /* Una riga: il polinomio (count monomi da first in a1_mono, con le forme
  * risolte del ramo sostituite) che è < 0 (strict), = 0 (equal) o \le 0. */
@@ -274302,10 +274309,12 @@ static void a1_swap_forms(void) {
 
 /* Per ultimi si ricavano i parametri, che le chiusure devono riconoscere; tra
  * interi conviene un atomo con coefficiente \pm 1, perché da t = 2q si vuole
- * il valore di t e non q = t / 2. */
+ * il valore di t e non q = t / 2. Poi si ricava il più giovane: un valore
+ * vecchio può stare nelle richieste a più parametri. */
 static int a1_solving_rank(int x, Frac c) {
     if (a1_atom_role(x) != A1_PLAIN) return 0;
-    return mt_node[x].sort != MT_INDEX || frac_same(c, frac_int(1)) || frac_same(c, frac_int(-1)) ? 2 : 1;
+    int unit = mt_node[x].sort != MT_INDEX || frac_same(c, frac_int(1)) || frac_same(c, frac_int(-1));
+    return a1_level(x) + 2 + (unit ? A1_MAX_FACTS : 0);
 }
 
 /* Le righe di base del ramo, con le forme risolte (166b) degli atomi che vi
@@ -274418,45 +274427,102 @@ static int a1_margin(const A1Row *r, A1Mode mode) {
     return r->from == A1_FROM_FACT && r->strict && r->a < mode.cut;
 }
 
-/* La prima fase del simplesso: cerca pesi x \ge 0 con A x = b, b tutto zero
- * tranne 1 nell'ultima equazione (la somma dei pesi dei margini). use[]
- * elenca le colonne attive, equations le equazioni che servono. */
-static int a1_simplex(const int *use, int n, const int *equation, int m, long long *work) {
-    /* Le colonne libere si sdoppiano: x = x' - x''. */
-    int width = 0;
-    int *col = arena_alloc((size_t)(2 * n + 1) * sizeof *col), *sign = arena_alloc((size_t)(2 * n + 1) * sizeof *sign);
-    if (!col || !sign) return 0;
-    for (int j = 0; j < n; j++) {
-        col[width] = use[j]; sign[width++] = 1;
-        if (a1_column[use[j]].free) { col[width] = use[j]; sign[width++] = -1; }
-    }
-    int *place = arena_alloc((size_t)(a1_keys + 2) * sizeof *place), *basis = arena_alloc((size_t)(m + 1) * sizeof *basis);
-    Frac *t = arena_alloc((size_t)(m + 1) * (size_t)(width + 1) * sizeof *t);
-    if (!place || !basis || !t) return 0;
-#define A1_T(i, j) t[(size_t)(i) * (size_t)(width + 1) + (size_t)(j)]
-    for (int i = 0; i <= a1_keys; i++) place[i] = -1;
-    for (int i = 0; i < m; i++) place[equation[i]] = i;
-    for (int i = 0; i <= m; i++) for (int j = 0; j <= width; j++) A1_T(i, j) = frac_int(0);
-    A1_T(m - 1, width) = frac_int(1);
-    for (int j = 0; j < width; j++) {
-        const A1Column *c = &a1_column[col[j]];
-        for (int k = 0; k < c->count; k++) {
-            int i = place[a1_cell[c->first + k].at];
-            if (i >= 0) A1_T(i, j) = sign[j] > 0 ? a1_cell[c->first + k].v : frac_neg(a1_cell[c->first + k].v);
+/* La tabella di un sistema A x = 0, c x = 1 con x \ge 0 (le colonne libere
+ * hanno x qualsiasi): c è l'ultima delle m righe. live: righe e colonne non
+ * ancora eliminate; plus e minus: quanti coefficienti positivi e negativi ha
+ * ogni riga tra le colonne vive, contando le libere da entrambe le parti. */
+typedef struct { Frac *a; int m, n; unsigned char *row_live, *col_live, *free; int *plus, *minus; } A1Table;
+#define A1_A(t, i, j) (t)->a[(size_t)(i) * (size_t)(t)->n + (size_t)(j)]
+
+/* Aggiunge by (1 o -1) ai conteggi della riga i per la colonna j. */
+static void a1_tally(A1Table *t, int i, int j, int by) {
+    int s = frac_sign(A1_A(t, i, j));
+    if (!s) return;
+    if (s > 0 || t->free[j]) t->plus[i] += by;
+    if (s < 0 || t->free[j]) t->minus[i] += by;
+}
+static void a1_drop_column(A1Table *t, int j) {
+    for (int i = 0; i < t->m; i++) if (t->row_live[i]) a1_tally(t, i, j, -1);
+    t->col_live[j] = 0;
+}
+
+/* Elimina dalla tabella le righe che danno una colonna come somma con pesi
+ * positivi delle altre: è l'unica del suo segno, o è libera. x_j = -\sum
+ * a_{ik} x_k / a_{ij} è \ge 0 da sé, e la riga non serve più. In order le
+ * colonne eliminate, in from le loro righe; ritorna quante. Una riga con
+ * un segno solo annulla le sue colonne. */
+static int a1_presolve(A1Table *t, int *order, int *from, long long *work) {
+    int count = 0;
+    while (!failure) {
+        int best = -1, pick = -1, cost = 0;
+        for (int i = 0; i < t->m - 1; i++) {
+            if (!t->row_live[i]) continue;
+            int p = t->plus[i], q = t->minus[i], low = p < q ? p : q, c = p + q;
+            if (!p && !q) { t->row_live[i] = 0; continue; }
+            if (low > 1) {
+                /* Solo una colonna libera può eliminarla. */
+                int any = 0;
+                for (int j = 0; j < t->n && !any; j++) any = t->col_live[j] && t->free[j] && !frac_is_zero(A1_A(t, i, j));
+                if (!any) continue;
+            }
+            if (best < 0 || !low || c < cost) { best = i; cost = c; }
+            if (!low) break;
         }
+        if (best < 0) return count;
+        int alone = t->plus[best] == 1 ? 1 : t->minus[best] == 1 ? -1 : 0;
+        for (int j = 0; j < t->n && pick < 0; j++) {
+            int s = t->col_live[j] ? frac_sign(A1_A(t, best, j)) : 0;
+            if (!s) continue;
+            if (!t->plus[best] || !t->minus[best]) a1_drop_column(t, j);
+            else if (t->free[j] || s == alone) pick = j;
+        }
+        t->row_live[best] = 0;
+        if (pick < 0) continue;
+        /* Una colonna libera tra le altre toglie il segno solo a pick. */
+        for (int j = 0; j < t->n; j++) if (t->col_live[j] && t->free[j] && !frac_is_zero(A1_A(t, best, j))) { pick = j; break; }
+        a1_drop_column(t, pick);
+        int touched = 0;
+        for (int k = 0; k < t->n; k++) {
+            if (!t->col_live[k] || frac_is_zero(A1_A(t, best, k))) continue;
+            Frac f = frac_neg(frac_div(A1_A(t, best, k), A1_A(t, best, pick)));
+            for (int i = 0; i < t->m; i++) {
+                if (!t->row_live[i] || frac_is_zero(A1_A(t, i, pick))) continue;
+                a1_tally(t, i, k, -1);
+                A1_A(t, i, k) = frac_add(A1_A(t, i, k), frac_mul(f, A1_A(t, i, pick)));
+                a1_tally(t, i, k, 1);
+            }
+            touched++;
+        }
+        *work += 1 + (long long)t->m * touched / 256;
+        order[count] = pick;
+        from[count++] = best;
     }
+    return count;
+}
+
+/* La prima fase del simplesso sulle righe e colonne vive; pesi in x. */
+static int a1_simplex(const A1Table *t, Frac *x, long long *work) {
+    int m = 0, width = 0, *row = arena_alloc((size_t)(t->m + 1) * sizeof *row), *col = arena_alloc((size_t)(t->n + 1) * sizeof *col);
+    int *basis = arena_alloc((size_t)(t->m + 1) * sizeof *basis);
+    if (!row || !col || !basis) return 0;
+    for (int i = 0; i < t->m; i++) if (t->row_live[i]) row[m++] = i;
+    for (int j = 0; j < t->n; j++) if (t->col_live[j]) col[width++] = j;
+    Frac *b = arena_alloc((size_t)(m + 1) * (size_t)(width + 1) * sizeof *b);
+    if (!b) return 0;
+#define A1_T(i, j) b[(size_t)(i) * (size_t)(width + 1) + (size_t)(j)]
+    for (int i = 0; i <= m; i++) for (int j = 0; j <= width; j++) A1_T(i, j) = i < m && j < width ? A1_A(t, row[i], col[j]) : frac_int(i == m - 1 && j == width);
     for (int i = 0; i < m; i++) basis[i] = width + i;
     /* La riga dei costi ridotti: meno la somma delle equazioni. */
     for (int i = 0; i < m; i++) for (int j = 0; j <= width; j++) if (!frac_is_zero(A1_T(i, j))) A1_T(m, j) = frac_add(A1_T(m, j), frac_neg(A1_T(i, j)));
     int found = 0;
-    for (int step = 0; step < 400 && !failure; step++) {
+    for (int step = 0; step < 600 && !failure; step++) {
         if (frac_is_zero(A1_T(m, width))) { found = 1; break; }
         /* Colonna entrante: la più negativa, poi (contro i cicli) la prima. */
         int in = -1;
         for (int j = 0; j < width; j++) {
             if (frac_sign(A1_T(m, j)) >= 0) continue;
-            if (in < 0 || (step < 60 && frac_cmp(A1_T(m, j), A1_T(m, in)) < 0)) in = j;
-            if (step >= 60) break;
+            if (in < 0 || (step < 200 && frac_cmp(A1_T(m, j), A1_T(m, in)) < 0)) in = j;
+            if (step >= 200) break;
         }
         if (in < 0) break;
         int out = -1;
@@ -274479,16 +274545,50 @@ static int a1_simplex(const int *use, int n, const int *equation, int m, long lo
         basis[out] = in;
         *work += 1 + m * width / 64;
     }
-    if (found && !failure) {
-        for (int i = 0; i < m; i++) {
-            if (basis[i] >= width) continue;
-            Frac v = A1_T(i, width);
-            int j = basis[i];
-            a1_weight[col[j]] = frac_add(a1_weight[col[j]], sign[j] > 0 ? v : frac_neg(v));
-        }
-    }
+    for (int i = 0; i < m && found; i++) if (basis[i] < width) x[col[basis[i]]] = A1_T(i, width);
 #undef A1_T
     return found && !failure;
+}
+
+/* Cerca i pesi delle n colonne use[] che annullano le m equazioni, tranne
+ * l'ultima (la somma dei margini) che vale 1; li mette in a1_weight. */
+static int a1_combine(const int *use, int n, const int *equation, int m, long long *work) {
+    size_t cells = (size_t)m * (size_t)n;
+    A1Table t = {arena_alloc(cells * sizeof *t.a), m, n, arena_alloc((size_t)m), arena_alloc((size_t)n), arena_alloc((size_t)n), arena_alloc((size_t)m * sizeof *t.plus), arena_alloc((size_t)m * sizeof *t.minus)};
+    int *place = arena_alloc((size_t)(a1_keys + 1) * sizeof *place), *order = arena_alloc((size_t)(m + 1) * sizeof *order), *from = arena_alloc((size_t)(m + 1) * sizeof *from);
+    Frac *x = arena_alloc((size_t)n * sizeof *x);
+    if (!t.a || !t.row_live || !t.col_live || !t.free || !t.plus || !t.minus || !place || !order || !from || !x) return 0;
+    for (int i = 0; i <= a1_keys; i++) place[i] = -1;
+    for (int i = 0; i < m; i++) { place[equation[i]] = i; t.row_live[i] = 1; t.plus[i] = t.minus[i] = 0; }
+    for (size_t k = 0; k < cells; k++) t.a[k] = frac_int(0);
+    for (int j = 0; j < n; j++) {
+        const A1Column *c = &a1_column[use[j]];
+        t.col_live[j] = 1;
+        t.free[j] = (unsigned char)c->free;
+        x[j] = frac_int(0);
+        for (int k = 0; k < c->count; k++) {
+            int i = place[a1_cell[c->first + k].at];
+            if (i >= 0) A1_A(&t, i, j) = a1_cell[c->first + k].v;
+        }
+        for (int i = 0; i < m; i++) a1_tally(&t, i, j, 1);
+    }
+    int gone = a1_presolve(&t, order, from, work), found = 0;
+    /* Una colonna libera viva conta solo nell'ultima riga. */
+    for (int j = 0; j < n && !found; j++)
+        if (t.col_live[j] && t.free[j]) {
+            if (!frac_is_zero(A1_A(&t, m - 1, j))) { x[j] = frac_div(frac_int(1), A1_A(&t, m - 1, j)); found = 1; }
+            else t.col_live[j] = 0;
+        }
+    if (!found && t.plus[m - 1]) found = a1_simplex(&t, x, work);
+    if (!found || failure) return 0;
+    /* All'indietro: ogni colonna eliminata dalle altre, com'erano allora. */
+    for (int k = gone - 1; k >= 0; k--) {
+        Frac sum = frac_int(0);
+        for (int j = 0; j < n; j++) if (j != order[k] && !frac_is_zero(x[j])) sum = frac_add(sum, frac_mul(x[j], A1_A(&t, from[k], j)));
+        x[order[k]] = frac_neg(frac_div(sum, A1_A(&t, from[k], order[k])));
+    }
+    for (int j = 0; j < n; j++) a1_weight[use[j]] = x[j];
+    return !failure;
 }
 
 /* Cerca i pesi di una chiusura nel modo mode tra le righe a1_row. Se li
@@ -274574,7 +274674,7 @@ static int a1_solve(A1Mode mode, long long *work) {
     int ok = 0;
     if (mt_grow((void **)&a1_weight, &a1_weight_cap, (size_t)a1_columns + 1, sizeof *a1_weight) && n <= 1200 && m <= 600) {
         for (int j = 0; j < a1_columns; j++) a1_weight[j] = frac_int(0);
-        ok = a1_simplex(use, n, equation, m, work);
+        ok = a1_combine(use, n, equation, m, work);
     }
     arena_used = mark;
     return ok;
@@ -274600,6 +274700,117 @@ static int a1_row_has(const A1Row *r, const MtMono *m) {
 }
 
 static MtPoly a1_row_poly(const A1Row *r) { MtPoly p; p.count = r->count; p.mono = a1_mono + r->first; return p; }
+
+/* Il parametro piccolo più giovane del ramo, o -1. */
+static int a1_youngest(void) {
+    for (int k = a1_param_count - 1; k >= 0; k--) if (a1_atom_role(a1_params[k]) == A1_SMALL) return a1_params[k];
+    return -1;
+}
+
+/* Le richieste da moltiplicare (651e): per ogni parametro piccolo E, E \le g/8
+ * con g una quantità positiva del ramo più vecchia di E, la costante 1 o un
+ * atomo. Non le costanti nate dai parametri: sono i \delta delle ipotesi, che
+ * limitano distanze, non pendenze. */
+static void a1_hopes(void) {
+    int top = a1_rows, first = -1;
+    for (int k = 0; k < a1_param_count; k++) {
+        int e = a1_params[k];
+        if (a1_atom_role(e) != A1_SMALL) continue;
+        if (first < 0) first = a1_level(e);
+        for (int r = 0; r < top; r++) {
+            const A1Row row = a1_row[r];
+            const MtMono *m = &a1_mono[row.first];
+            if (!a1_margin(&row, (A1Mode){a1_level(e), -1}) || row.count != 1 || m->degree > 1) continue;
+            if (m->degree) {
+                int g = m->factor[0], level = a1_level(g);
+                if (level >= a1_level(e) || (level > first && mt_node[g].kind == MT_SYM && a1_atom_role(g) == A1_PLAIN)) continue;
+            }
+            size_t mark = arena_used;
+            MtPoly p = mt_poly_scale(frac_make(1, 8), a1_row_poly(&row));
+            a1_add_row(A1_FROM_HOPE, e, r, mt_poly_axpy(p, frac_int(1), mt_poly_rep(mt_poly(e))), 0, 0);
+            arena_used = mark;
+        }
+    }
+}
+
+/* Aggiunge il prodotto delle righe i e j, se tra le righe da base in poi non
+ * c'è già. */
+static void a1_add_product(int i, int j, int base) {
+    int lo = i < j ? i : j, hi = i < j ? j : i;
+    for (int r = base; r < a1_rows; r++) if (a1_row[r].from == A1_FROM_PRODUCT && a1_row[r].a == lo && a1_row[r].b == hi) return;
+    size_t mark = arena_used;
+    /* p \le 0 e q \le 0 danno p q \ge 0; con un'uguaglianza p q = 0. */
+    MtPoly p = mt_poly_mul(a1_row_poly(&a1_row[lo]), a1_row_poly(&a1_row[hi]));
+    int equal = a1_row[lo].equal || a1_row[hi].equal, strict = a1_row[lo].strict && a1_row[hi].strict;
+    a1_add_row(A1_FROM_PRODUCT, lo, hi, mt_poly_scale(frac_int(-1), p), strict && !equal, equal);
+    arena_used = mark;
+}
+
+/* Le pendenze del ramo: i valori che una riga lineare confronta con un
+ * quoziente, come d(x) in |q - d(x)| < E. */
+static int a1_slope[32], a1_slopes;
+
+/* t è una divisione o una pendenza, o ne contiene una? */
+static int a1_sloped(int t) {
+    if (a1_is_div(t)) return 1;
+    for (int i = 0; i < a1_slopes; i++) if (a1_slope[i] == t) return 1;
+    for (int i = 0; i < mt_node[t].count; i++) if (a1_sloped(mt_k(t, i))) return 1;
+    return 0;
+}
+static int a1_linear(const A1Row *row) {
+    for (int k = 0; k < row->count; k++) if (a1_mono[row->first + k].degree > 1) return 0;
+    return row->from == A1_FROM_FACT && !row->equal && row->count <= 4;
+}
+static void a1_find_slopes(void) {
+    int top = a1_slopes = 0;
+    for (int r = 0; r < a1_rows; r++) {
+        const A1Row row = a1_row[r];
+        int divided = 0;
+        if (!a1_linear(&row)) continue;
+        for (int k = 0; k < row.count; k++) if (a1_mono[row.first + k].degree) divided |= a1_is_div(a1_mono[row.first + k].factor[0]);
+        for (int k = 0; k < row.count && divided; k++) {
+            int x = a1_mono[row.first + k].degree ? a1_mono[row.first + k].factor[0] : -1, seen = x < 0 || mt_node[x].kind == MT_ABS || a1_is_div(x);
+            for (int i = 0; i < top && !seen; i++) seen = a1_slope[i] == x;
+            if (!seen && top < 32) a1_slope[top++] = x;
+        }
+    }
+    a1_slopes = top;
+}
+
+/* La riga r è un incremento (651e): una disuguaglianza lineare tra costanti,
+ * con una nata dopo l'ultimo parametro piccolo. Ritorna 2; 1 se la riga dice
+ * solo il segno di un atomo, o limita un quoziente o una pendenza, o è una
+ * richiesta; se no 0. */
+static int a1_increment(int r, int last) {
+    const A1Row row = a1_row[r];
+    if (row.from == A1_FROM_HOPE) return 1;
+    if (!a1_linear(&row)) return 0;
+    int young = 0, sloped = 0, plain = 1;
+    for (int k = 0; k < row.count; k++) {
+        if (!a1_mono[row.first + k].degree) continue;
+        int x = a1_mono[row.first + k].factor[0];
+        sloped |= a1_sloped(x);
+        plain &= mt_node[x].kind == MT_SYM;
+        young |= a1_level(x) > last;
+    }
+    if (plain && young) return 2;
+    return sloped || (row.strict && row.count == 1 && a1_mono[row.first].degree);
+}
+
+/* Aggiunge le richieste e i prodotti degli incrementi tra loro, con i
+ * parametri e con i quozienti. */
+static void a1_increments(void) {
+    int e = a1_youngest(), top = a1_rows, any = 0;
+    a1_find_slopes();
+    for (int r = 0; r < top && e >= 0 && !any; r++) any = a1_increment(r, a1_level(e)) == 2;
+    if (!any) return;
+    a1_hopes();
+    int base = a1_rows;
+    for (int i = 0; i < base; i++) {
+        if (a1_increment(i, a1_level(e)) < 2) continue;
+        for (int j = 0; j < base; j++) { int k = a1_increment(j, a1_level(e)); if (k == 1 || (k == 2 && j >= i)) a1_add_product(i, j, base); }
+    }
+}
 
 /* Aggiunge alle righe di base i prodotti utili ai monomi che nel modo mode
  * devono sparire, in passes giri: ogni giro guarda i monomi nuovi. */
@@ -274639,15 +274850,7 @@ static void a1_products(A1Mode mode, int passes, int cap) {
                         if (a1_row[j].from != A1_FROM_FACT && a1_row[j].from != A1_FROM_NEXT) continue;
                         if (2 * x.degree == m.degree && !mt_mono_cmp(&x, &y) && j < i) continue;
                         if (!a1_row_has(&a1_row[j], &y)) continue;
-                        int lo = i < j ? i : j, hi = i < j ? j : i, seen = 0;
-                        for (int r = base; r < a1_rows && !seen; r++) seen = a1_row[r].from == A1_FROM_PRODUCT && a1_row[r].a == lo && a1_row[r].b == hi;
-                        if (seen) continue;
-                        size_t inner = arena_used;
-                        /* p \le 0 e q \le 0 danno p q \ge 0; con un'uguaglianza p q = 0. */
-                        MtPoly p = mt_poly_mul(a1_row_poly(&a1_row[lo]), a1_row_poly(&a1_row[hi]));
-                        int equal = a1_row[lo].equal || a1_row[hi].equal, strict = a1_row[lo].strict && a1_row[hi].strict;
-                        a1_add_row(A1_FROM_PRODUCT, lo, hi, mt_poly_scale(frac_int(-1), p), strict && !equal, equal);
-                        arena_used = inner;
+                        a1_add_product(i, j, base);
                     }
                 }
             }
@@ -275037,6 +275240,41 @@ static void a1_estimates(A1Mode mode, int cap) {
  * = -1. Per usarle su un indice t qualsiasi serve sapere il suo resto: il
  * passo A1_RESIDUE dice t = 2q \lor t = 2q + 1. Lo stesso passo serve quando
  * un'ipotesi parla di a_{2n} e a_{2n + 1} e la tesi di a_n.
+ *
+ * 652g. I PRINCIPI. Dalle sole definizioni non segue nulla che dipenda dalla
+ * completezza dei reali o dall'induzione. Il passo A1_CUT li aggiunge in una
+ * forma unica, il PUNTO CRITICO: se P vale in p e non in q \ge p, da qualche
+ * parte tra i due P cambia. Tra i reali: c'è s con punti t \le s \le u vicini
+ * quanto si vuole, P(t) vera e P(u) falsa. Tra gli interi: c'è k con P(k)
+ * vera e P(k + 1) falsa. Il primo è la completezza, il secondo l'induzione.
+ * Per chiudere il ramo basta mostrare che vicino a s P non cambia, cioè
+ * un'informazione locale (la continuità in s, la derivata in s): è la
+ * dimostrazione "per intervallo che avanza", e il passo dal locale al
+ * globale. L'ordine conta: prima si applicano le ipotesi in s, ognuna con
+ * una tolleranza sola, la prima nata dopo il punto; quanto vicini a s
+ * prendere t e u si decide dopo, perché dipende dai \delta trovati.
+ *
+ * 652h. QUALE P. Nessun elenco di teoremi: P si ricava dalla negazione della
+ * tesi, che è nel ramo.
+ *
+ *   FINO A t     il ramo dice che qualcosa va storto per qualche x in [a,
+ *                b]: P(t) dice che in [a, t] non succede. P si ottiene
+ *                mettendo t al posto dell'estremo b, in tutta la formula o
+ *                solo nella guardia di x.
+ *   UN LATO      il ramo dice \forall x B(x), "nessun x va bene": P(x) è la
+ *                parte di B che spinge x da un lato, con f(x) < 0 al posto di
+ *                f(x) \ne 0 e \varepsilon \le a_n - x al posto di \varepsilon \le
+ *                |a_n - x|. Il punto critico è allora lo zero di f, o il
+ *                limite cercato.
+ *   DA a A t     il ramo dice che f(a) e f(b) non stanno come vuole la tesi:
+ *                P(t) è la tesi tra a e t, con uno scarto \sigma (t - a)
+ *                quando la tesi non è stretta.
+ *
+ * 652i. LEMMI. Un'ipotesi \forall n\ T(n) \le T(n + 1) vale tra vicini; serve
+ * tra lontani. Prima di cercare, A1_CASE divide il ramo sul lemma \forall i
+ * \le j\ T(i) \le T(j): nel ramo in cui è falso lo smentisce il punto critico
+ * intero, nell'altro lo si usa. Da k_n < k_{n+1} tra interi T(n) = k_n - n, e
+ * viene k_n \ge n.
  */
 
 #define A1_MAX_STEPS 200000
@@ -275051,6 +275289,8 @@ typedef enum {
     A1_PARAM,    /* un parametro nuovo, piccolo o grande */
     A1_LET,      /* una mappa nuova definita per casi (652f): a1_map[first] */
     A1_RESIDUE,  /* term = m q + r con 0 \le r < m, m = first (652f) */
+    A1_CUT,      /* il punto critico della proprietà term nella lettera first (652g) */
+    A1_CASE,     /* \lnot term \lor term (652i) */
     A1_SPLIT,    /* la disgiunzione al posto entry: due rami */
     A1_CLOSE     /* la chiusura */
 } A1Kind;
@@ -275117,15 +275357,25 @@ static A1Choice a1_choice[MT_MAX_BLOCK];
 static int a1_choices;
 
 static unsigned char a1_spent[A1_MAX_FACTS]; /* disgiunzioni già divise, \forall già usati nel giro */
-static unsigned char a1_defines[A1_MAX_FACTS]; /* la formula descrive una mappa di 652f */
+static unsigned char a1_defines[A1_MAX_FACTS]; /* la formula descrive una mappa di 652f, o (A1_DONE) non serve più */
+#define A1_DONE 2
+static unsigned char a1_urgent[A1_MAX_FACTS]; /* disgiunzione di un taglio (652g): si divide appena si può */
 static int a1_inst[A1_MAX_FACTS], a1_insts;  /* istanze già fatte sul ramo */
-static int a1_params[256], a1_param_count;   /* i parametri del ramo, in ordine */
 static int a1_gen;
 static long long a1_work, a1_budget;
 
-typedef struct { int facts, insts, params; } A1Mark;
-static A1Mark a1_mark(void) { return (A1Mark){a1_facts, a1_insts, a1_param_count}; }
-static void a1_undo(A1Mark m) { a1_facts = m.facts; a1_insts = m.insts; a1_param_count = m.params; a1_version++; }
+/* I punti notevoli del ramo: gli estremi e il punto critico di un taglio
+ * (652g). Le lettere PUNTO li provano anche se nessuna funzione vi è ancora
+ * applicata. a1_hot_var sono le lettere da cui nascono i punti critici. */
+static int a1_hot[64], a1_hots, a1_hot_var[64], a1_near_var[64], a1_hot_vars;
+
+typedef struct { int facts, insts, params, hots; } A1Mark;
+static A1Mark a1_mark(void) { return (A1Mark){a1_facts, a1_insts, a1_param_count, a1_hots}; }
+static void a1_undo(A1Mark m) { a1_facts = m.facts; a1_insts = m.insts; a1_param_count = m.params; a1_hots = m.hots; a1_version++; }
+static void a1_heat(int t) {
+    for (int i = 0; i < a1_hots; i++) if (a1_hot[i] == t) return;
+    if (a1_hots < 64) a1_hot[a1_hots++] = t;
+}
 
 static int a1_out(void) { return failure || a1_work > a1_budget || a1_steps > A1_MAX_STEPS || a1_facts > A1_MAX_FACTS - 64; }
 
@@ -275139,10 +275389,13 @@ static void a1_push(int f) {
     int position = a1_facts;
     a1_fact[a1_facts] = f;
     a1_fact_gen[a1_facts] = a1_gen;
-    a1_defines[a1_facts] = 0;
+    a1_defines[a1_facts] = a1_urgent[a1_facts] = 0;
     a1_spent[a1_facts++] = 0;
     a1_version++;
-    if (n.kind == MT_EX) a1_push(a1_canon(mt_subst(mt_k(f, 0), n.a, a1_fresh(position, mt_var[n.a].sort, A1_PLAIN))));
+    if (n.kind != MT_EX) return;
+    int e = a1_fresh(position, mt_var[n.a].sort, A1_PLAIN);
+    for (int i = 0; i < a1_hot_vars; i++) if (n.a == a1_hot_var[i]) a1_heat(e);
+    a1_push(a1_canon(mt_subst(mt_k(f, 0), n.a, e)));
 }
 
 static int a1_new_step(A1Kind kind, int entry, int term) {
@@ -275229,6 +275482,11 @@ static int a1_keep(int r, int s) {
         a1_add_wish(s, t->param, a1_new_source((A1Source){A1_FROM_ONE, -1, -1}), frac_make(1, 8), t->y);
         k.from = A1_FROM_SCALE;
         k.a = a1_new_source((A1Source){A1_FROM_WISH, a1_wishes - 1, -1});
+    }
+    if (k.from == A1_FROM_HOPE) {
+        int margin = a1_keep(k.b, s);
+        a1_add_wish(s, k.a, margin, frac_make(1, 8), mt_int(1, MT_REAL));
+        k = (A1Source){A1_FROM_WISH, a1_wishes - 1, -1};
     }
     return a1_new_source(k);
 }
@@ -275332,8 +275590,10 @@ static int a1_close(int products) {
         if (s >= 0) { a1_step[s].first = -1; a1_need_fact(s, i); }
         return s;
     }
-    /* Prima le righe del ramo da sole, poi con le stime, poi coi prodotti. */
-    for (int with = 0; with <= 1 + products; with++)
+    /* Prima le righe del ramo da sole, poi con le stime, poi coi prodotti: degli
+     * incrementi (le richieste fanno già il lavoro del modo dei piccoli), e di
+     * tutti. */
+    for (int with = 0; with <= 1 + 2 * products; with++)
         for (int m = -1; m < a1_param_count; m++) {
             A1Mode mode = {INT_MAX, -1};
             if (m >= 0) {
@@ -275344,7 +275604,8 @@ static int a1_close(int products) {
             int rows = a1_rows, monos = a1_monos;
             int norms = a1_norms, tinies = a1_tinies;
             if (with == 1) a1_estimates(mode, 120);
-            if (with == 2) a1_products(mode, 2, 240);
+            if (with == 2 && m < 0) a1_increments();
+            if (with == 3) a1_products(mode, 2, 240);
             if (with && a1_rows == rows) continue;
             int ok = a1_solve(mode, &a1_work), s = -1;
             if (ok) s = a1_write_close(mode);
@@ -275466,7 +275727,7 @@ static int a1_effort;
 
 /* Il sottoalbero che chiude il ramo con f in più: chiusure, le
  * disuguaglianze di |t|, min e max che f nomina, i casi di f stessa e, fino
- * a cases, quelli di un |t| che le serve. -1 se non si trova. */
+ * a cases, quelli di un |t| che le serve; m \ne n tra interi è m < n o n < m. -1 se non si trova. */
 static int a1_refute(int f, int cases) {
     if (a1_out() || mt_node[f].kind == MT_ALL || mt_node[f].kind == MT_EX) return -1;
     A1Mark mark = a1_mark();
@@ -275483,6 +275744,13 @@ static int a1_refute(int f, int cases) {
             step[steps++] = a1_push_formula(A1_BOUNDS, -1, list[i], a1_bounds_of(list[i]));
         }
         s = a1_close(a1_effort);
+        int differ = s < 0 && cases > 0 && mt_node[f].kind == MT_NOT && mt_node[mt_k(f, 0)].kind == MT_EQ && mt_node[mt_k(mt_k(f, 0), 0)].sort == MT_INDEX;
+        if (differ) {
+            /* La disgiunzione sta già sul ramo, dove l'ha messa il passo. */
+            int g = a1_apart(f), apart = a1_push_formula(A1_NEQ, mark.facts, -1, g), split = a1_new_step(A1_SPLIT, a1_facts - 1, g);
+            int left = apart < 0 || split < 0 ? -1 : a1_refute(mt_k(g, 0), cases);
+            if (left >= 0) s = a1_before(apart, a1_join(split, left, 1, a1_refute(mt_k(g, 1), cases)));
+        }
         int t = s < 0 && cases > 0 ? a1_wanted_case(f) : -1;
         if (t >= 0) {
             int g = a1_cases_of(t), def = a1_push_formula(A1_DEF, -1, t, g), split = a1_new_step(A1_SPLIT, a1_facts - 1, g);
@@ -275662,7 +275930,9 @@ static int a1_reduce(A1Chain *c, int i, int cases) {
         c->left[c->count++] = side == 0;
         int gen = a1_gen;
         a1_gen = a1_fact_gen[i];
+        int rest = a1_facts;
         a1_push(mt_k(a1_fact[i], !side));
+        if (side == 0) a1_urgent[rest] = a1_urgent[i];
         a1_gen = gen;
         return 1;
     }
@@ -275759,25 +276029,64 @@ static void a1_triggers(int t, const MtBlock *b, int *trigger, int *count, int c
     for (int i = 0; i < n.count; i++) a1_triggers(mt_k(t, i), b, trigger, count, cap);
 }
 
-/* Quante parti di f il ramo non contraddice, fino a 2 (652d). */
-static int a1_open(int f) {
+/* Quante parti di f il ramo non contraddice, fino a 2 (652d). Una parte aperta
+ * |h| \le 0 non si conta: h va in *flat. */
+static int a1_open(int f, int *flat) {
     if (mt_node[f].kind == MT_OR) {
-        int n = a1_open(mt_k(f, 0));
-        return n >= 2 ? n : n + a1_open(mt_k(f, 1));
+        int n = a1_open(mt_k(f, 0), flat);
+        return n >= (a1_hot_vars ? 3 : 2) ? n : n + a1_open(mt_k(f, 1), flat);
     }
     if (mt_node[f].kind == MT_ALL || mt_node[f].kind == MT_EX || mt_node[f].kind == MT_AND) return 1;
-    return a1_refute(f, 1) < 0;
+    if (a1_refute(f, 1) >= 0) return 0;
+    if (mt_node[f].kind != MT_LE || mt_node[mt_k(f, 0)].kind != MT_ABS || mt_k(f, 1) != mt_int(0, MT_REAL)) return 1;
+    *flat = mt_k(mt_k(f, 0), 0);
+    return 0;
 }
 
-typedef struct { A1Chain *c; int entry, phase, cap, made, deferred; const A1Head *h; const int *trigger; int triggers; } A1Matching;
+/* L'uguaglianza h = 0 che conviene decidere (652g), o -1: l'ha trovata
+ * l'ultimo giro di a1_points(). */
+static int a1_meet;
+static int a1_either(int f) { return mt_or(mt_nnf(f, 0), mt_nnf(f, 1)); }
+
+typedef struct { A1Chain *c; int entry, phase, cap, made, deferred; const A1Head *h; const int *trigger; int triggers, wanted; } A1Matching;
+
+/* f è vera da sola: una sua parte è un confronto tra numeri, vero, o |0| \le 0? */
+static int a1_plain_truth(int f) {
+    const MtNode n = mt_node[f];
+    if (n.kind == MT_OR) return a1_plain_truth(mt_k(f, 0)) || a1_plain_truth(mt_k(f, 1));
+    if (n.kind == MT_TRUE) return 1;
+    if (n.kind == MT_LE && mt_node[mt_k(f, 0)].kind == MT_ABS && mt_k(mt_k(f, 0), 0) == mt_int(0, MT_REAL) && mt_k(f, 1) == mt_int(0, MT_REAL)) return 1;
+    if ((n.kind != MT_LT && n.kind != MT_LE) || mt_node[mt_k(f, 0)].kind != MT_NUM || mt_node[mt_k(f, 1)].kind != MT_NUM) return 0;
+    int sign = frac_cmp(mt_node[mt_k(f, 0)].num, mt_node[mt_k(f, 1)].num);
+    return sign < 0 || (sign == 0 && n.kind == MT_LE);
+}
+
+/* L'istanza rimandata dall'ultimo giro di a1_points() con meno parti aperte
+ * (open, 0 se non ce n'è): formula di partenza, istanza, lettere e valori. */
+typedef struct { int open, entry, inst; MtBlock b; int bind[MT_MAX_BLOCK]; } A1PutOff;
+static A1PutOff a1_put_off;
 
 /* Prova l'istanza con i valori bind: la aggiunge se è nuova e se la fase lo
  * permette (1: al più una parte aperta). */
 static void a1_offer(A1Matching *m, const int *bind, int gen) {
     if (m->made >= m->cap || a1_out()) return;
     int inst = a1_canon(mt_subst_many(m->h->b.body, m->h->b.count, m->h->b.var, bind));
-    if (inst < 0 || a1_has(inst) || mt_node[inst].kind == MT_TRUE) return;
-    if (m->phase == 1 && a1_open(inst) > 1) { m->deferred = 1; return; }
+    if (inst < 0 || a1_has(inst) || a1_plain_truth(inst)) return;
+    if (m->phase == 1 && !m->wanted) {
+        int flat = -1, open = a1_open(inst, &flat);
+        if (open == 1 && flat >= 0 && a1_meet < 0) {
+            int equal = mt_canon(mt_eq(flat, mt_int(0, MT_REAL)));
+            if (!a1_has(a1_either(equal))) a1_meet = equal;
+        }
+        if (open + (flat >= 0) > 1) {
+            m->deferred = 1;
+            if (!a1_put_off.open || open <= a1_put_off.open) {
+                a1_put_off = (A1PutOff){open, m->entry, inst, m->h->b, {0}};
+                memcpy(a1_put_off.bind, bind, (size_t)m->h->b.count * sizeof *bind);
+            }
+            return;
+        }
+    }
     int saved = a1_gen;
     a1_gen = gen;
     int at = a1_facts;
@@ -275788,18 +276097,48 @@ static void a1_offer(A1Matching *m, const int *bind, int gen) {
         if (!a1_reduce(m->c, at, 1)) break;
         at = next;
     }
+    /* Quello che resta al punto critico si divide subito: le costanti che ne
+     * nascono devono precedere le tolleranze. */
+    for (int i = at; m->wanted && i < a1_facts; i++) if (mt_node[a1_fact[i]].kind == MT_OR) a1_urgent[i] = 1;
     a1_gen = saved;
 }
 
-/* Lega le lettere PUNTO una alla volta, provando tutti i termini del ramo. */
+/* Con un taglio: la tolleranza con cui usare una formula in un punto è la
+ * prima nata dopo il punto (e dopo l'ultimo giro di tolleranze più fini). Un
+ * punto con una sua tolleranza non la riusa con ogni tolleranza che nasce poi,
+ * e uno più giovane di tutte la aspetta. Ritorna 0 se deve aspettare. */
+static int a1_renewed;   /* il posto del parametro dell'ultimo giro */
+static int a1_timely(const A1Head *h, int *bind) {
+    int age = a1_renewed;
+    for (int v = 0; v < h->b.count; v++) if ((h->role[v] == A1_AS_POINT || h->role[v] == A1_AS_FREE) && a1_level(bind[v]) >= age) age = a1_level(bind[v]) + 1;
+    for (int v = 0; v < h->b.count; v++) {
+        if (h->role[v] != A1_AS_SMALL) continue;
+        int i = 0;
+        while (i < a1_param_count && (a1_atom_role(a1_params[i]) != A1_SMALL || a1_level(a1_params[i]) < age)) i++;
+        if (i == a1_param_count) return 0;
+        bind[v] = a1_params[i];
+    }
+    return 1;
+}
+
+/* Lega le lettere PUNTO una alla volta, provando tutti i termini del ramo; una
+ * lettera che nessun innesco contiene, i punti notevoli. */
 static void a1_match_all(A1Matching *m, const int *bind, int gen, int limit) {
     int v = 0;
     while (v < m->h->b.count && bind[v] >= 0) v++;
-    if (v == m->h->b.count) { a1_offer(m, bind, gen); return; }
+    if (v == m->h->b.count) {
+        int timed[MT_MAX_BLOCK];
+        memcpy(timed, bind, sizeof timed);
+        if (a1_hot_vars && m->phase == 1 && !a1_timely(m->h, timed)) { m->deferred = 1; return; }
+        a1_offer(m, timed, gen);
+        return;
+    }
+    int used = 0;
     for (int t = 0; t < m->triggers; t++) {
         MtBlock one = {1, {m->h->b.var[v]}, 0};
         int outside = 0;
         if (!mt_free_in(m->trigger[t], &one, &outside)) continue;
+        used = 1;
         for (int g = 0; g < a1_grounds; g++) {
             int next[MT_MAX_BLOCK];
             if (a1_ground[g].gen + 1 > limit || m->made >= m->cap || a1_out()) continue;
@@ -275809,17 +276148,38 @@ static void a1_match_all(A1Matching *m, const int *bind, int gen, int limit) {
             a1_match_all(m, next, gen > a1_ground[g].gen + 1 ? gen : a1_ground[g].gen + 1, limit);
         }
     }
+    for (int k = 0; k < a1_hots && !used; k++) {
+        int next[MT_MAX_BLOCK];
+        if (mt_node[a1_hot[k]].sort != mt_var[m->h->b.var[v]].sort) continue;
+        memcpy(next, bind, sizeof next);
+        next[v] = a1_hot[k];
+        /* È il punto per cui il taglio è stato fatto: si tiene anche se divide. */
+        m->wanted++;
+        a1_match_all(m, next, gen, limit);
+        m->wanted--;
+    }
+}
+
+/* Divide sul caso h = 0 dell'incremento trovato da a1_points(): il punto
+ * vicino al punto critico può essere il punto critico stesso. */
+static int a1_coincide(A1Chain *c) {
+    if (a1_meet < 0) return 0;
+    a1_link(c, a1_push_formula(A1_CASE, -1, a1_meet, a1_either(a1_meet)));
+    a1_urgent[a1_facts - 1] = 1;
+    return 1;
 }
 
 /* Un giro di istanze delle lettere PUNTO; le altre prendono gli ultimi
  * parametri. Ritorna quante ne ha fatte. */
 static int a1_points(A1Chain *c, int phase, int limit, int *deferred) {
+    a1_meet = -1;
+    a1_put_off.open = 0;
     a1_build();
     a1_grounds = 0;
     for (int i = 0; i < a1_facts; i++) a1_collect(a1_fact[i], a1_fact_gen[i]);
     int made = 0, top = a1_facts;
     for (int i = 0; i < top && !a1_out(); i++) {
-        if (mt_node[a1_fact[i]].kind != MT_ALL) continue;
+        if (mt_node[a1_fact[i]].kind != MT_ALL || a1_defines[i] == A1_DONE) continue;
         A1Head h = a1_head(a1_fact[i]);
         if (!h.points) continue;
         int trigger[16], count = 0, bind[MT_MAX_BLOCK], ready = 1;
@@ -275829,7 +276189,10 @@ static int a1_points(A1Chain *c, int phase, int limit, int *deferred) {
             if ((h.role[v] == A1_AS_SMALL || h.role[v] == A1_AS_LARGE) && bind[v] < 0) ready = 0;
         }
         if (!ready) continue;
-        A1Matching m = {c, i, phase, phase == 1 ? 40 : 6, 0, 0, &h, trigger, count};
+        for (int t = 0; t < count; t++)
+            for (int k = 0; k < a1_hots && mt_node[trigger[t]].count == 2 && mt_numeric(mt_node[trigger[t]].sort) && mt_ground(mt_k(trigger[t], 0)); k++)
+                if (mt_node[mt_k(trigger[t], 1)].sort == mt_node[a1_hot[k]].sort) a1_collect(mt_apply(mt_k(trigger[t], 0), 1, &a1_hot[k]), 0);
+        A1Matching m = {c, i, phase, phase == 1 ? 40 : 6, 0, 0, &h, trigger, count, 0};
         a1_match_all(&m, bind, a1_fact_gen[i], limit);
         made += m.made;
         *deferred |= m.deferred;
@@ -275898,7 +276261,7 @@ static int a1_generic(A1Chain *c, int phase) {
             }
             count[p] = n;
         }
-        A1Matching m = {c, i, phase, 6, 0, 0, &h, NULL, 0};
+        A1Matching m = {c, i, phase, 6, 0, 0, &h, NULL, 0, 0};
         for (int k = 0; k < count[0]; k++) {
             bind[point[0]] = list[0][k];
             if (points == 1) { a1_offer(&m, bind, a1_fact_gen[i]); continue; }
@@ -275909,27 +276272,49 @@ static int a1_generic(A1Chain *c, int phase) {
     return made;
 }
 
+/* f dà i due punti vicini al punto critico, a meno di d per ogni d (652g)? */
+static int a1_near(int f) {
+    for (int i = 0; i < a1_hot_vars; i++) if (mt_node[f].a == a1_near_var[i]) return 1;
+    return 0;
+}
+
+/* Il posto della formula di cui il taglio del ramo dice una parte, o -1. */
+static int a1_local;
+
+/* La formula al posto i non serve più: lo dice a1_defines, o è a1_local e il
+ * ramo ha il suo punto critico. */
+static int a1_idle(int i) {
+    if (a1_defines[i] == A1_DONE) return 1;
+    for (int k = a1_facts; i == a1_local && k-- > 0;)
+        for (int j = 0; j < a1_hot_vars && mt_node[a1_fact[k]].kind == MT_EX; j++) if (mt_node[a1_fact[k]].a == a1_hot_var[j]) return 1;
+    return 0;
+}
+
 /* Un giro di parametri nuovi (652c). stage: 0 i \forall mai usati che danno
  * altri \forall; 1 tutti questi, di nuovo, con parametri più fini (la
  * tolleranza di una funzione interna si sceglie dopo il \delta di quella
- * esterna); 2 il primo di quelli che danno solo un testimone. Ritorna 1 se
- * ha aggiunto qualcosa. */
+ * esterna); 2 il primo di quelli che danno solo un testimone. I punti vicini
+ * al punto critico si scelgono dopo aver guardato che cosa vale lì: quanto
+ * vicini lo dicono i \delta degli altri. Ritorna 1 se ha aggiunto qualcosa. */
 static int a1_scales(A1Chain *c, int stage) {
     int again = stage == 1;
-    int pick = -1, yields = 0;
+    int pick = -1, yields = 0, others = 0;
     for (int i = 0; i < a1_facts; i++) {
-        if (mt_node[a1_fact[i]].kind != MT_ALL) continue;
+        if (mt_node[a1_fact[i]].kind != MT_ALL || a1_idle(i)) continue;
         A1Head h = a1_head(a1_fact[i]);
         if (!h.scales) continue;
-        if (stage < 2 && h.yields && (!a1_spent[i] || again)) yields = 1;
-        if (stage == 2 && !h.points && !h.yields && !a1_spent[i] && pick < 0) pick = i;
+        if (stage < 2 && h.yields && (!a1_spent[i] || again)) { yields = 1; others |= !again && !a1_near(a1_fact[i]); }
+        /* Con un taglio per ultima la più vecchia, la tesi al punto critico: la
+         * soglia deve superare gli indici che danno le altre. */
+        if (stage == 2 && !h.points && !h.yields && !a1_spent[i] && (pick < 0 || a1_hot_vars)) pick = i;
     }
     if (!yields && pick < 0) return 0;
     int small = -1, large[2] = {-1, -1}, top = a1_facts;
     for (int i = 0; i < top && !a1_out(); i++) {
-        if (mt_node[a1_fact[i]].kind != MT_ALL) continue;
+        if (mt_node[a1_fact[i]].kind != MT_ALL || a1_idle(i)) continue;
         A1Head h = a1_head(a1_fact[i]);
         if (!h.scales || (yields ? !h.yields || (a1_spent[i] && !again) : i != pick)) continue;
+        if (others && a1_near(a1_fact[i])) continue;
         int bind[MT_MAX_BLOCK];
         for (int k = 0; k < h.b.count; k++) {
             int sort = mt_var[h.b.var[k]].sort;
@@ -276049,6 +276434,148 @@ static int a1_cases(A1Chain *c) {
             a1_link(c, a1_push_formula(A1_DEF, -1, t, g));
         }
     }
+    return made;
+}
+
+/* t è fatto solo di costanti e numeri? */
+static int a1_bare(int t) {
+    if (mt_node[t].kind == MT_APP) return 0;
+    for (int i = 0; i < mt_node[t].count; i++) if (!a1_bare(mt_k(t, i))) return 0;
+    return 1;
+}
+
+/* Il lemma |x| = \pm x (il caso side di t = |x|) quando il ramo dà x \ge 0 o x \le
+ * 0: se fosse falso, nel caso side si chiude da sé, e nell'altro x è zero e
+ * 0 < ||x| \mp x| non può essere. Ritorna 0 se non si chiude. */
+static int a1_value_lemma(A1Chain *c, int t, int side) {
+    int cases = a1_cases_of(t), equal = mt_k(mt_k(cases, side), 1), either = a1_either(equal), closed[2] = {-1, -1};
+    a1_link(c, a1_push_formula(A1_CASE, -1, equal, either));
+    int at = a1_facts - 1, differ = mt_k(either, 0), outer = a1_new_step(A1_SPLIT, at, either);
+    A1Mark here = a1_mark();
+    a1_spent[at] = 1;
+    a1_push(differ);
+    int def = a1_push_formula(A1_DEF, -1, t, cases), split = a1_new_step(A1_SPLIT, a1_facts - 1, cases);
+    A1Mark inner = a1_mark();
+    for (int k = 0; k < 2 && split >= 0; k++) {
+        a1_push(mt_k(cases, k));
+        closed[k] = a1_close(0);
+        if (closed[k] < 0) {
+            int apart = a1_push_formula(A1_NEQ, here.facts, -1, a1_apart(differ));
+            closed[k] = a1_before(apart, a1_refute(a1_apart(differ), 1));
+        }
+        a1_undo(inner);
+        if (closed[k] < 0) break;
+    }
+    int s = closed[0] < 0 || closed[1] < 0 ? -1 : a1_before(def, a1_join(split, closed[0], 1, closed[1]));
+    a1_undo(here);
+    if (s < 0 || outer < 0 || c->count >= 1024) return 0;
+    c->step[c->count] = outer;
+    c->closed[c->count] = s;
+    c->left[c->count++] = 1;
+    a1_push(equal);
+    return 1;
+}
+
+/* Se il ramo dà il segno stretto di x, i casi di |x|: uno si chiude subito, e
+ * resta il valore. Se dà solo x \ge 0 o x \le 0, e loose, il valore è un
+ * lemma. */
+static int a1_sign_of(A1Chain *c, int t, int loose) {
+    if (mt_node[t].kind != MT_ABS || a1_has(a1_cases_of(t))) return 0;
+    int cases = a1_cases_of(t);
+    if (a1_refute(mt_k(cases, 0), 0) >= 0 || a1_refute(mt_k(cases, 1), 0) >= 0) {
+        a1_remember(cases);
+        a1_link(c, a1_push_formula(A1_DEF, -1, t, cases));
+        return a1_reduce(c, a1_facts - 1, 0);
+    }
+    for (int side = 0; side < 2 && loose; side++) {
+        if (a1_refute(mt_nnf(mt_k(mt_k(cases, side), 0), 0), 0) < 0) continue;
+        a1_remember(cases);
+        return a1_value_lemma(c, t, side);
+    }
+    return 0;
+}
+
+/* I segni già noti: di x - y per ogni x \ne y tra reali (se x \le y resta x <
+ * y), e, con un taglio, degli incrementi |x - y| tra costanti. */
+static int a1_strict(A1Chain *c) {
+    int made = 0, top = a1_facts;
+    for (int i = 0; i < top && !a1_out(); i++) {
+        int f = a1_fact[i], g = mt_node[f].kind == MT_NOT ? mt_k(f, 0) : f;
+        if (g != f && mt_node[g].kind == MT_EQ && mt_node[mt_k(g, 0)].sort == MT_REAL)
+            made += a1_sign_of(c, mt_canon(mt_one(MT_ABS, MT_REAL, mt_sub(mt_k(g, 0), mt_k(g, 1)))), 0);
+        if (!a1_hot_vars || !a1_literal(f)) continue;
+        int list[16], count = 0;
+        a1_defined_terms(f, list, &count, 16);
+        for (int k = 0; k < count; k++) if (mt_node[mt_k(list[k], 0)].kind == MT_ADD && a1_bare(list[k])) made += a1_sign_of(c, list[k], 1);
+    }
+    return made;
+}
+
+/* t con new al posto di ogni old. */
+static int a1_exchange(int t, int old, int new) {
+    if (t == old) return new;
+    const MtNode n = mt_node[t];
+    int kid[MT_MAX_BLOCK + 1], changed = 0;
+    if (!n.count || n.count > MT_MAX_BLOCK) return t;
+    for (int i = 0; i < n.count; i++) { kid[i] = a1_exchange(mt_k(t, i), old, new); changed |= kid[i] != mt_k(t, i); }
+    return changed ? mt_make(n.kind, n.sort, n.a, n.num, n.count, kid) : t;
+}
+
+/* Dopo y = t tra interi: nomina f(t) per ogni valore reale f(y) dei
+ * confronti del ramo. f(y) = f(t) lo sa poi la congruenza, e f(t), più
+ * vecchio, può stare nelle richieste ai parametri. */
+static void a1_name_again(A1Chain *c, int y, int by) {
+    int list[32], count = 0;
+    a1_build();
+    for (int i = 0; i < a1_monos && !failure; i++)
+        for (int d = 0; d < a1_mono[i].degree; d++) {
+            int x = a1_mono[i].factor[d];
+            if (mt_node[x].kind == MT_ABS) x = mt_k(x, 0);
+            int fresh = mt_node[x].kind == MT_APP && mt_node[x].sort == MT_REAL && a1_exchange(x, y, by) != x;
+            for (int j = 0; j < count && fresh; j++) fresh = list[j] != x;
+            if (fresh && count < 32) list[count++] = x;
+        }
+    for (int i = 0; i < count && !failure; i++) {
+        int t = mt_canon(mt_one(MT_ABS, MT_REAL, a1_canon(a1_exchange(list[i], y, by)))), f = a1_bounds_of(t);
+        if (!a1_has(f)) a1_link(c, a1_push_formula(A1_BOUNDS, -1, t, f));
+    }
+}
+
+/* Tra interi m \le t \le m dà t = m: la mossa di n \le k + 1 e n > k. Cerca due
+ * confronti opposti e aggiunge l'uguaglianza come lemma. */
+static int a1_squeeze(A1Chain *c) {
+    int made = 0, top = a1_facts, *side = malloc((size_t)top * sizeof *side), sides = 0;
+    if (!side) { fail("out of memory in the real definitions"); return 0; }
+    for (int i = 0; i < top; i++) {
+        const MtNode n = mt_node[a1_fact[i]];
+        if ((n.kind != MT_LE && n.kind != MT_LT) || mt_node[mt_k(a1_fact[i], 0)].sort != MT_INDEX) continue;
+        int d = mt_sub(mt_k(a1_fact[i], 0), mt_k(a1_fact[i], 1));
+        side[sides++] = mt_canon(n.kind == MT_LT ? mt_add(d, mt_int(1, MT_INDEX)) : d);
+    }
+    for (int i = 0; i < sides && !a1_out(); i++) {
+        if (mt_node[side[i]].kind == MT_NUM) continue;
+        int minus = mt_canon(mt_scale(frac_int(-1), side[i]));
+        for (int k = i + 1; k < sides; k++) {
+            if (side[k] != minus) continue;
+            int equal = mt_canon(mt_eq(side[i], mt_int(0, MT_INDEX))), either = a1_either(equal);
+            if (a1_has(equal) || a1_has(either)) continue;
+            a1_link(c, a1_push_formula(A1_CASE, -1, equal, either));
+            if (!a1_reduce(c, a1_facts - 1, 1)) continue;
+            made++;
+            /* La costante più giovane, se ha coefficiente \pm 1. */
+            size_t mark = arena_used;
+            MtPoly p = mt_poly(side[i]);
+            int young = -1;
+            for (int j = 0; j < p.count; j++)
+                if (p.mono[j].degree == 1 && (young < 0 || a1_level(p.mono[j].factor[0]) > a1_level(p.mono[young].factor[0]))) young = j;
+            if (young >= 0 && frac_same(frac_mul(p.mono[young].coef, p.mono[young].coef), frac_int(1)) && a1_atom_role(p.mono[young].factor[0]) == A1_PLAIN) {
+                int y = p.mono[young].factor[0];
+                a1_name_again(c, y, mt_canon(mt_sub(y, mt_scale(p.mono[young].coef, side[i]))));
+            }
+            arena_used = mark;
+        }
+    }
+    free(side);
     return made;
 }
 
@@ -276191,89 +276718,504 @@ static int a1_residues(A1Chain *c) {
     return made;
 }
 
+/* --- I principi (652g) ---------------------------------------------------------- */
+
+/* Un taglio da provare (652h): la proprietà body nella lettera letter; gli
+ * estremi low e high, chiusi, o -1 se vanno scelti molto lontani; slack la
+ * lettera dello scarto \sigma in body (-1 se non c'è); mirror il taglio per
+ * quando gli estremi stanno nell'altro ordine (-1 se non c'è); source il posto
+ * della formula di cui body dice una parte ("fino a t"), o -1: al punto
+ * critico quella formula non dice più di body. */
+typedef struct { int letter, body, low, high, slack, mirror, source; } A1Cut;
+#define A1_MAX_CUTS 40
+static A1Cut a1_plan[A1_MAX_CUTS + 1];   /* l'ultimo posto è per i lemmi */
+static int a1_plans;
+
+/* Un lemma di catena (652i): formula è \forall i \forall j (i < g \lor j < i
+ * \lor T(i) \le T(j)), T(n) è term nella lettera var e g è floor, o -1. source
+ * è il posto dell'ipotesi da cui viene, se il lemma dice anche tutto quello che
+ * dice lei; se no -1. */
+typedef struct { int formula, term, var, floor, source; } A1Lemma;
+static A1Lemma a1_lemma[8];
+static int a1_lemmas;
+
+/* Il simbolo k è una costante di genere sort nata da un \exists del ramo? */
+static int a1_alive(int k, int sort) {
+    const MtSym *s = &mt_sym[k];
+    return s->origin == MT_FRESH && s->sort == sort && s->position < a1_facts && a1_role[k] == A1_PLAIN && mt_node[a1_fact[s->position]].kind == MT_EX;
+}
+
+/* P, nella lettera letter, nel termine t; negata se !holds. */
+static int a1_property(int P, int letter, int t, int holds) { return mt_nnf(mt_subst(P, letter, t), holds); }
+
+/* a \le b, o a < b se strict, in forma canonica. */
+static int a1_order(int a, int b, int strict) { return mt_canon(strict ? mt_lt(a, b) : mt_le(a, b)); }
+
+/* La formula del punto critico di P nella lettera letter. */
+static int a1_critical(int P, int letter) {
+    static const char *const name[] = {"p", "q", "s", "t", "u", "d"};
+    int sort = mt_var[letter].sort, v[6], change;
+    for (int i = 0; i < 6; i++) if ((v[i] = mt_new_var(sort, name[i])) < 0) return -1;
+    int p = mt_varn(v[0]), q = mt_varn(v[1]), s = mt_varn(v[2]), t = mt_varn(v[3]), u = mt_varn(v[4]), d = mt_varn(v[5]);
+    if (sort == MT_INDEX)
+        change = mt_and(a1_order(p, s, 0), mt_and(a1_order(s, q, 1), mt_and(a1_property(P, letter, s, 1), a1_property(P, letter, mt_add(s, mt_int(1, sort)), 0))));
+    else {
+        int near = mt_and(a1_property(P, letter, t, 1), a1_property(P, letter, u, 0));
+        near = mt_and(a1_order(s, u, 0), mt_and(a1_order(u, q, 0), mt_and(a1_order(s, mt_add(t, d), 1), mt_and(a1_order(u, mt_add(s, d), 1), near))));
+        near = mt_quant(MT_EX, v[3], mt_quant(MT_EX, v[4], mt_and(a1_order(p, t, 0), mt_and(a1_order(t, s, 0), near))));
+        change = mt_and(a1_order(p, s, 0), mt_and(a1_order(s, q, 0), mt_quant(MT_ALL, v[5], mt_or(a1_order(d, mt_int(0, sort), 0), near))));
+    }
+    if (a1_hot_vars < 64) { a1_near_var[a1_hot_vars] = v[5]; a1_hot_var[a1_hot_vars++] = v[2]; }
+    int f = mt_or(a1_property(P, letter, q, 1), mt_quant(MT_EX, v[2], change));
+    return mt_quant(MT_ALL, v[0], mt_quant(MT_ALL, v[1], mt_or(a1_order(q, p, 1), mt_or(a1_property(P, letter, p, 0), f))));
+}
+
+/* In f una lettera legata è confrontata con la costante x? */
+static int a1_guards(int f, int x) {
+    const MtNode n = mt_node[f];
+    if (n.kind == MT_LT || n.kind == MT_LE) {
+        size_t mark = arena_used;
+        MtPoly p = mt_poly(mt_k(f, 0));
+        int bound = 0, plain = 0;
+        for (int i = 0; i < p.count; i++)
+            if (p.mono[i].degree == 1) { bound |= mt_node[p.mono[i].factor[0]].kind == MT_VAR; plain |= p.mono[i].factor[0] == x; }
+        arena_used = mark;
+        return bound && plain;
+    }
+    for (int i = 0; i < n.count; i++) if (a1_guards(mt_k(f, i), x)) return 1;
+    return 0;
+}
+
+/* Aggiunge al ramo il taglio cut tra i suoi estremi. In *flip il caso
+ * "estremi nell'altro ordine". Ritorna 1 se è riuscito. */
+static int a1_apply_cut(A1Chain *c, A1Cut cut, int *flip) {
+    int sort = mt_var[cut.letter].sort;
+    if (cut.slack >= 0) cut.body = mt_canon(mt_subst(cut.body, cut.slack, a1_new_param(c, A1_SMALL, MT_REAL)));
+    if (cut.high < 0) {
+        /* Un estremo lontano si confronta con ciò che già c'è: i valori delle
+         * successioni alle soglie già trovate. */
+        for (int k = 0; k < mt_sym_count; k++) if (a1_alive(k, MT_INDEX)) a1_heat(mt_symn(k));
+        /* E un punto c da cui ci si avvicina, x < c, non basta: serve un punto
+         * a distanza fissa, dove la funzione ha un valore vecchio. */
+        for (int k = 0; k < mt_sym_count && sort == MT_REAL; k++) {
+            int x = mt_symn(k);
+            if (!a1_alive(k, MT_REAL) || !a1_guards(cut.body, x)) continue;
+            a1_heat(mt_canon(mt_sub(x, mt_int(1, MT_REAL))));
+            a1_heat(mt_canon(mt_add(x, mt_int(1, MT_REAL))));
+        }
+        cut.high = a1_new_param(c, A1_LARGE, sort);
+        if (sort == MT_INDEX) a1_heat(cut.high);
+        if (cut.low < 0) cut.low = mt_canon(mt_scale(frac_int(-1), cut.high));
+    } else if (sort == MT_REAL) { a1_heat(cut.low); a1_heat(cut.high); }
+    if (cut.body < 0 || cut.high < 0) return 0;
+    a1_local = cut.source;
+    int s = a1_push_formula(A1_CUT, -1, cut.body, a1_canon(a1_critical(cut.body, cut.letter)));
+    if (s < 0) return 0;
+    a1_step[s].first = cut.letter;
+    a1_link(c, s);
+    int at = a1_facts - 1, value[2] = {cut.low, cut.high};
+    a1_defines[at] = A1_DONE;
+    MtBlock b = {2, {mt_node[a1_fact[at]].a, mt_node[mt_k(a1_fact[at], 0)].a}, mt_k(mt_k(a1_fact[at], 0), 0)};
+    int next = a1_facts;
+    a1_instance(c, at, &b, value, a1_canon(mt_subst_many(b.body, 2, b.var, value)));
+    if (next < a1_facts) a1_urgent[next] = 1;
+    *flip = a1_canon(mt_lt(cut.high, cut.low));
+    return !failure;
+}
+
+/* --- Quale proprietà (652h) ------------------------------------------------------ */
+
+/* Se il confronto f è una guardia di x, cioè x contro un termine chiuso: il
+ * segno di x a sinistra (1 per x \le r, -1 per r \le x) e r in *r; 0 se no. */
+static int a1_guard_of(int f, int x, int *r) {
+    const MtNode n = mt_node[f];
+    if ((n.kind != MT_LT && n.kind != MT_LE) || mt_node[mt_k(f, 0)].sort != mt_node[x].sort) return 0;
+    size_t mark = arena_used;
+    MtPoly p = mt_poly_axpy(mt_poly(mt_k(f, 0)), frac_int(-1), mt_poly(mt_k(f, 1))), rest = mt_poly_alloc(0);
+    Frac c = frac_int(0);
+    int fits = 1;
+    for (int i = 0; i < p.count && fits; i++) {
+        if (p.mono[i].degree == 1 && p.mono[i].factor[0] == x) { c = p.mono[i].coef; continue; }
+        for (int d = 0; d < p.mono[i].degree; d++) fits &= mt_ground(p.mono[i].factor[d]);
+        rest = mt_poly_axpy(rest, frac_int(1), a1_monomial_poly(&p.mono[i]));
+    }
+    int sign = fits ? frac_sign(c) : 0;
+    if (sign && mt_node[x].sort == MT_INDEX && !frac_same(frac_mul(c, c), frac_int(1))) sign = 0;
+    if (sign) *r = mt_poly_node(mt_poly_scale(frac_div(frac_int(-1), c), rest), mt_node[x].sort);
+    arena_used = mark;
+    return sign;
+}
+
+/* f con t al posto dell'estremo r nelle guardie delle lettere legate: x \le r
+ * di una lettera \exists, e se everywhere anche r < x di una lettera
+ * \forall. */
+static int a1_until(int f, int r, int t, int everywhere) {
+    const MtNode n = mt_node[f];
+    if (n.kind == MT_ALL || n.kind == MT_EX) return mt_quant(n.kind, n.a, a1_until(mt_k(f, 0), r, t, everywhere));
+    if (n.kind == MT_AND || n.kind == MT_OR) return mt_two(n.kind, MT_BOOL, a1_until(mt_k(f, 0), r, t, everywhere), a1_until(mt_k(f, 1), r, t, everywhere));
+    if (n.kind != MT_LT && n.kind != MT_LE) return f;
+    size_t mark = arena_used;
+    MtPoly p = mt_poly_axpy(mt_poly(mt_k(f, 0)), frac_int(-1), mt_poly(mt_k(f, 1)));
+    int x = -1, at = -1;
+    for (int i = 0; i < p.count; i++) if (p.mono[i].degree == 1 && mt_node[p.mono[i].factor[0]].kind == MT_VAR) x = p.mono[i].factor[0];
+    arena_used = mark;
+    int sign = x < 0 ? 0 : a1_guard_of(f, x, &at);
+    if (at != r || !sign || (sign < 0 && !everywhere)) return f;
+    return sign > 0 ? mt_two(n.kind, MT_BOOL, x, t) : mt_two(n.kind, MT_BOOL, t, x);
+}
+
+/* Aggiunge un taglio al piano, se non c'è già. Ritorna il suo numero, o -1. */
+static int a1_plan_cut(int letter, int body, int low, int high, int slack, int source) {
+    int outside = 0;
+    MtBlock b = {1, {letter}, 0};
+    if (body < 0 || failure || a1_plans == A1_MAX_CUTS || !mt_free_in(body, &b, &outside)) return -1;
+    for (int k = 0; k < a1_plans; k++) if (a1_plan[k].letter == letter && a1_plan[k].body == body && a1_plan[k].low == low && a1_plan[k].high == high) return -1;
+    a1_plan[a1_plans] = (A1Cut){letter, body, low, high, slack, -1, source};
+    return a1_plans++;
+}
+
+/* Gli estremi di x nelle guardie della congiunzione f. */
+static void a1_limits(int f, int x, int *low, int *high) {
+    if (mt_node[f].kind == MT_AND) { a1_limits(mt_k(f, 0), x, low, high); a1_limits(mt_k(f, 1), x, low, high); return; }
+    int r, sign = a1_guard_of(f, x, &r);
+    if (sign) *(sign > 0 ? high : low) = r;
+}
+
+/* FINO A t, per la formula F al posto at del ramo: cerca in f, parte di F, le lettere
+ * \exists x con una guardia x \le r; tra interi, se non ne ha, la guardia x
+ * \le t si aggiunge. letters: la lettera t dei reali e degli interi, o -1. */
+static void a1_plan_until(int at, int f, int letters[2]) {
+    const MtNode n = mt_node[f];
+    int F = a1_fact[at];
+    if (n.kind == MT_EX && mt_numeric(mt_var[n.a].sort)) {
+        int x = mt_varn(n.a), sort = mt_var[n.a].sort, low = -1, high = -1;
+        a1_limits(mt_k(f, 0), x, &low, &high);
+        if (low >= 0 && (high >= 0 || sort == MT_INDEX)) {
+            int *own = &letters[sort == MT_INDEX], letter = *own < 0 ? *own = mt_new_var(sort, "t") : *own, t = mt_varn(letter);
+            /* Prima del primo intero permesso non c'è nulla da dire. */
+            if (sort == MT_INDEX) low = mt_canon(mt_sub(low, mt_int(1, sort)));
+            if (high < 0) {
+                int body = mt_quant(MT_EX, n.a, mt_and(mt_le(x, t), mt_k(f, 0)));
+                a1_plan_cut(letter, mt_nnf(a1_exchange(F, f, body), 0), low, -1, -1, at);
+            } else {
+                int inner = a1_until(F, high, t, 0), whole = a1_until(F, high, t, 1);
+                a1_plan_cut(letter, mt_nnf(inner, 0), low, high, -1, at);
+                if (whole != inner) a1_plan_cut(letter, mt_nnf(whole, 0), low, high, -1, at);
+            }
+        }
+    }
+    if (n.kind == MT_ALL || n.kind == MT_EX || n.kind == MT_AND || n.kind == MT_OR)
+        for (int i = 0; i < n.count; i++) a1_plan_until(at, mt_k(f, i), letters);
+}
+
+/* a \land b, a \lor b, con \top e \bot assorbiti. */
+static int a1_join_sides(MtKind kind, int a, int b) {
+    MtKind zero = kind == MT_AND ? MT_FALSE : MT_TRUE, one = kind == MT_AND ? MT_TRUE : MT_FALSE;
+    if (a < 0 || b < 0) return -1;
+    if (mt_node[a].kind == zero || mt_node[b].kind == one) return a;
+    if (mt_node[b].kind == zero || mt_node[a].kind == one) return b;
+    return mt_two(kind, MT_BOOL, a, b);
+}
+
+/* UN LATO: la parte di f, nella lettera reale x, vera per gli x piccoli. top:
+ * f è una parte della disgiunzione esterna, dove x < a e b < x sono gli
+ * estremi (*low e *high). below: di E \ne 0 si prende E < 0, se no 0 < E. In
+ * a1_sided si segna se si è tolto qualcosa: se no la parte è f stessa, vera
+ * ovunque. */
+static int a1_sided;
+static int a1_side(int f, int x, int top, int below, int *low, int *high) {
+    const MtNode n = mt_node[f];
+    MtBlock b = {1, {mt_node[x].a}, 0};
+    int outside = 0, r;
+    if (!mt_free_in(f, &b, &outside)) return f;
+    if (n.kind == MT_AND || n.kind == MT_OR)
+        return a1_join_sides(n.kind, a1_side(mt_k(f, 0), x, top && n.kind == MT_OR, below, low, high), a1_side(mt_k(f, 1), x, top && n.kind == MT_OR, below, low, high));
+    if (n.kind == MT_ALL || n.kind == MT_EX) {
+        int g = a1_side(mt_k(f, 0), x, top && n.kind == MT_ALL, below, low, high);
+        return g < 0 || mt_node[g].kind == MT_TRUE || mt_node[g].kind == MT_FALSE ? g : mt_quant(n.kind, n.a, g);
+    }
+    if (n.kind == MT_NOT && mt_node[mt_k(f, 0)].kind == MT_EQ && mt_node[mt_k(mt_k(f, 0), 0)].sort == MT_REAL) {
+        int a = mt_k(mt_k(f, 0), 0), c = mt_k(mt_k(f, 0), 1);
+        a1_sided = 1;
+        return mt_canon(below ? mt_lt(a, c) : mt_lt(c, a));
+    }
+    if (n.kind != MT_LT && n.kind != MT_LE) return f;
+    int sign = top ? a1_guard_of(f, x, &r) : 0;
+    if (sign) { *(sign > 0 ? low : high) = r; return mt_truth(0); }
+    size_t mark = arena_used;
+    MtPoly p = mt_poly_axpy(mt_poly(mt_k(f, 0)), frac_int(-1), mt_poly(mt_k(f, 1)));
+    int result = f;
+    for (int i = 0; i < p.count; i++) {
+        const MtMono m = p.mono[i];
+        if (m.degree != 1) continue;
+        if (m.factor[0] == x && frac_sign(m.coef) < 0) { result = mt_truth(0); a1_sided = 1; }
+        if (mt_node[m.factor[0]].kind != MT_ABS || frac_sign(m.coef) > 0) continue;
+        /* -c |Y|: Y o -Y, quello in cui x ha coefficiente negativo. */
+        MtPoly inside = mt_poly(mt_k(m.factor[0], 0));
+        for (int k = 0; k < inside.count; k++) if (inside.mono[k].degree == 1 && inside.mono[k].factor[0] == x) {
+            Frac c = frac_sign(inside.mono[k].coef) < 0 ? m.coef : frac_neg(m.coef);
+            MtPoly q = mt_poly_axpy(mt_poly_axpy(p, frac_neg(m.coef), mt_poly(m.factor[0])), c, inside);
+            result = mt_canon(mt_two(n.kind, MT_BOOL, mt_poly_node(q, MT_REAL), mt_int(0, MT_REAL)));
+            a1_sided = 1;
+            break;
+        }
+    }
+    arena_used = mark;
+    return result;
+}
+
+/* 1 se t contiene x; con applied, dentro un'applicazione. */
+static int a1_contains(int t, int x, int applied) {
+    if (t == x) return !applied;
+    int inside = applied && mt_node[t].kind == MT_APP ? 0 : applied;
+    for (int i = 0; i < mt_node[t].count; i++) if (a1_contains(mt_k(t, i), x, inside)) return 1;
+    return 0;
+}
+
+/* DA a A t: la tesi che il confronto f nega, tra a e t invece che tra a e
+ * b, con lo scarto quando non è stretta. */
+static int a1_plan_between(int f, int a, int b) {
+    int letter = mt_new_var(MT_REAL, "t"), t = mt_varn(letter), slack = -1, body, g = a1_exchange(f, b, t);
+    if (letter < 0 || g < 0) return -1;
+    int gap = mt_sub(t, a);
+    if (mt_node[g].kind == MT_LE) body = mt_or(mt_le(t, a), mt_nnf(g, 0));
+    else {
+        slack = mt_new_var(MT_REAL, "r");
+        int room = mt_mul(mt_varn(slack), gap);
+        if (mt_node[g].kind == MT_LT) body = mt_le(mt_k(g, 1), mt_add(mt_k(g, 0), room));
+        else { g = mt_k(g, 0); body = mt_le(mt_one(MT_ABS, MT_REAL, mt_sub(mt_k(g, 0), mt_k(g, 1))), room); }
+    }
+    return a1_plan_cut(letter, mt_canon(body), a, b, slack, -1);
+}
+
+/* Il piano dei tagli, dalle formule del ramo (652h). Le ultime formule sono
+ * quelle della tesi negata: si guardano per prime. */
+static void a1_make_plan(void) {
+    int letters[2] = {-1, -1};
+    a1_plans = 0;
+    for (int i = a1_facts; i-- > 0 && !failure;) {
+        int f = a1_fact[i];
+        if (mt_node[f].kind != MT_ALL) continue;
+        if (mt_var[mt_node[f].a].sort == MT_REAL)
+            for (int below = 1; below >= 0; below--) {
+                a1_sided = 0;
+                int low = -1, high = -1, letter = mt_node[f].a, body = a1_side(mt_k(f, 0), mt_varn(letter), 1, below, &low, &high);
+                if (!a1_sided || body < 0 || mt_node[body].kind == MT_FALSE || (low < 0) != (high < 0)) continue;
+                if (!below && a1_plans && a1_plan[a1_plans - 1].body == body) continue;
+                a1_plan_cut(letter, body, low, high, -1, -1);
+            }
+        a1_plan_until(i, f, letters);
+    }
+    for (int i = a1_facts; i-- > 0 && !failure;) {
+        int f = a1_fact[i], g = mt_node[f].kind == MT_NOT ? mt_k(f, 0) : f, point[8], points = 0;
+        if (mt_node[f].kind == MT_EQ || (mt_node[g].kind != MT_LT && mt_node[g].kind != MT_LE && mt_node[g].kind != MT_EQ) || mt_node[mt_k(g, 0)].sort != MT_REAL) continue;
+        /* I reali del ramo a cui f applica una funzione. */
+        for (int k = 0; k < mt_sym_count && points < 8; k++)
+            if (a1_alive(k, MT_REAL) && a1_contains(g, mt_symn(k), 1)) point[points++] = mt_symn(k);
+        for (int x = 0; x < points; x++)
+            for (int y = 0; y < x; y++) {
+                int one = a1_plan_between(f, point[y], point[x]), other = a1_plan_between(f, point[x], point[y]);
+                if (one >= 0 && other >= 0) { a1_plan[one].mirror = other; a1_plan[other].mirror = one; }
+            }
+    }
+}
+
+/* I lemmi di catena (652i) dai confronti di f, corpo di un \forall n con le
+ * guardie già viste; floor è il più piccolo n permesso, o -1. */
+static void a1_find_chains(int f, int var, int floor, int source) {
+    const MtNode n = mt_node[f];
+    int x = mt_varn(var), r;
+    if (n.kind == MT_AND) { a1_find_chains(mt_k(f, 0), var, floor, -1); a1_find_chains(mt_k(f, 1), var, floor, -1); return; }
+    if (n.kind == MT_OR) {
+        if (a1_guard_of(mt_k(f, 0), x, &r) <= 0) return;
+        /* n < g, o n \le g - 1. */
+        a1_find_chains(mt_k(f, 1), var, mt_canon(mt_node[mt_k(f, 0)].kind == MT_LT ? r : mt_add(r, mt_int(1, MT_INDEX))), floor < 0 ? source : -1);
+        return;
+    }
+    if ((n.kind != MT_LT && n.kind != MT_LE) || a1_lemmas == 8) return;
+    /* p(n) = T(n) - T(n + 1) + c: ogni monomio m(n) con coefficiente w deve
+     * avere il compagno m(n + 1) con coefficiente -w; la costante c si
+     * assorbe in T(n) - c n. */
+    MtPoly p = mt_poly_axpy(mt_poly(mt_k(f, 0)), frac_int(-1), mt_poly(mt_k(f, 1))), T = mt_poly_alloc(0);
+    int sort = mt_node[mt_k(f, 0)].sort, next = mt_add(x, mt_int(1, MT_INDEX)), used[64] = {0}, pairs = 0;
+    Frac c = n.kind == MT_LT && sort == MT_INDEX ? frac_int(1) : frac_int(0);
+    if (p.count > 64) return;
+    for (int i = 0; i < p.count; i++) {
+        if (!p.mono[i].degree) { c = frac_add(c, p.mono[i].coef); used[i] = 1; continue; }
+        if (used[i]) continue;
+        MtPoly one = a1_monomial_poly(&p.mono[i]), moved = mt_poly(a1_canon(mt_subst(mt_poly_node(one, sort), var, next)));
+        for (int k = 0; k < p.count && !used[i]; k++) {
+            if (used[k] || k == i || !p.mono[k].degree) continue;
+            if (mt_poly_axpy(a1_monomial_poly(&p.mono[k]), frac_int(1), moved).count) continue;
+            used[i] = used[k] = 1;
+            T = mt_poly_axpy(T, frac_int(1), one);
+            pairs++;
+        }
+    }
+    /* I compagni possono precedere: un monomio in n + 1 si salta alla prima
+     * passata e resta segnato da quello in n. */
+    for (int i = 0; i < p.count; i++) if (!used[i]) return;
+    if (!pairs) return;
+    int count = sort == MT_INDEX ? x : a1_to_real(x), term = mt_poly_node(mt_poly_axpy(T, frac_neg(c), mt_poly(count)), sort);
+    int a = mt_new_var(MT_INDEX, "i"), b = mt_new_var(MT_INDEX, "j");
+    if (term < 0 || b < 0) return;
+    int order = mt_or(mt_lt(mt_varn(b), mt_varn(a)), mt_le(mt_subst(term, var, mt_varn(a)), mt_subst(term, var, mt_varn(b))));
+    if (floor >= 0) order = mt_or(mt_lt(mt_varn(a), floor), order);
+    a1_lemma[a1_lemmas++] = (A1Lemma){a1_canon(mt_quant(MT_ALL, a, mt_quant(MT_ALL, b, order))), term, var, floor, n.kind == MT_LE || sort == MT_INDEX ? source : -1};
+}
+
+/* La disgiunzione aperta più recente del ramo, o -1. */
+static int a1_undivided(void) {
+    for (int i = a1_facts; i-- > 0;) if (mt_node[a1_fact[i]].kind == MT_OR && !a1_spent[i]) return i;
+    return -1;
+}
+
 /* I limiti di un tentativo: quante volte rifare i parametri, quanti rami
  * uno dentro l'altro, quanto lontano spingere i termini. */
 typedef struct { int again, splits, gen; } A1Depth;
 
 
 /* Cerca la chiusura del ramo. lets: le prime mappe di a1_map da aggiungere
- * in testa. */
-static int a1_search(A1Depth d, int lets) {
+ * in testa; lemmas: i primi lemmi di a1_lemma; cut: il taglio del piano da
+ * fare, o -1. */
+static int a1_search(A1Depth d, int lets, int lemmas, int cut) {
     A1Chain *c = malloc(sizeof *c);
     if (!c) { fail(OUT_OF_MEMORY); return -1; }
     c->count = 0;
     A1Mark mark = a1_mark();
     unsigned char *spent = arena_alloc((size_t)mark.facts + 1);
-    int result = -1, generic = 0, second = 0;
+    int result = -1, generic = 0, second = 0, flip = -1, mirror = -1, renewed = a1_renewed, local = a1_local;
     if (!spent) { free(c); return -1; }
     memcpy(spent, a1_spent, (size_t)mark.facts);
     for (int k = 0; k < lets; k++) if (a1_let(c, k) < 0) a1_budget = 0;
+    for (int k = 0; k < lemmas && !a1_out(); k++) {
+        /* Il lemma falso si smentisce col taglio tra le sue due costanti. */
+        const A1Lemma *l = &a1_lemma[k];
+        int either = a1_either(l->formula);
+        a1_link(c, a1_push_formula(A1_CASE, -1, l->formula, either));
+        int at = a1_facts - 1, split = a1_new_step(A1_SPLIT, at, a1_fact[at]);
+        if (split < 0) break;
+        a1_spent[at] = 1;
+        A1Mark here = a1_mark();
+        a1_push(mt_k(a1_fact[at], 0));
+        int i = a1_fresh(here.facts, MT_INDEX, A1_PLAIN), j = a1_fresh(here.facts + 1, MT_INDEX, A1_PLAIN);
+        a1_plan[A1_MAX_CUTS] = (A1Cut){l->var, mt_canon(mt_le(mt_subst(l->term, l->var, i), l->term)), i, j, -1, -1, -1};
+        int vars = a1_hot_vars, left = a1_search((A1Depth){0, 2, 2}, 0, 0, A1_MAX_CUTS);
+        a1_undo(here);
+        a1_hot_vars = vars;
+        if (left < 0) continue;
+        c->step[c->count] = split;
+        c->closed[c->count] = left;
+        c->left[c->count++] = 1;
+        a1_push(mt_k(a1_fact[at], 1));
+        if (l->floor >= 0) a1_heat(l->floor);
+        if (l->source >= 0) a1_defines[l->source] = A1_DONE;
+    }
     while (!a1_out()) {
         int made = a1_settle(c), last = a1_close(0);
         if (last >= 0) { result = a1_fold(c, last); break; }
         made = a1_propagate(c);
-        if (made || a1_chosen(c)) continue;
-        int deferred = 0;
-        if (a1_points(c, 1, d.gen, &deferred)) continue;
-        if (a1_cancel(c)) continue;
-        a1_magnitudes(c);
-        if ((last = a1_close(1)) >= 0) { result = a1_fold(c, last); break; }
-        a1_effort = 1;
-        made = a1_propagate(c);
-        a1_effort = 0;
-        if (made) continue;
-        if (a1_scales(c, 0)) continue;
-        if (d.again > 0) { d.again--; if (a1_scales(c, 1)) continue; }
-        if (a1_scales(c, 2)) continue;
-        if (a1_residues(c)) continue;
-        if (!generic++ && a1_generic(c, 1)) continue;
-        if (deferred && !second++ && a1_points(c, 2, d.gen, &deferred)) continue;
-        if (a1_cases(c)) continue;
-        /* Una divisione: la disgiunzione più recente. */
-        int at = -1;
-        for (int i = 0; i < a1_facts; i++) if (mt_node[a1_fact[i]].kind == MT_OR && !a1_spent[i]) at = i;
-        if (at < 0) break;
-        if (d.splits <= 0) break;
-        d.splits--;
+        if (made || a1_chosen(c) || a1_strict(c)) continue;
+        int at = -1, deferred = 0;
+        for (int i = 0; i < a1_facts; i++) if (a1_urgent[i] && mt_node[a1_fact[i]].kind == MT_OR && !a1_spent[i]) at = i;
+        if (at < 0) {
+            if (cut >= 0 && a1_plan[cut].high >= 0) { mirror = a1_plan[cut].mirror; if (!a1_apply_cut(c, a1_plan[cut], &flip)) break; cut = -1; continue; }
+            if (a1_points(c, 1, d.gen, &deferred)) continue;
+            if (a1_hot_vars && (a1_squeeze(c) || a1_coincide(c))) continue;
+            if (a1_cancel(c)) continue;
+            a1_magnitudes(c);
+            if ((last = a1_close(1)) >= 0) { result = a1_fold(c, last); break; }
+            a1_effort = 1;
+            made = a1_propagate(c);
+            a1_effort = 0;
+            if (made) continue;
+            if (a1_scales(c, 0)) continue;
+            if (cut >= 0) { if (!a1_apply_cut(c, a1_plan[cut], &flip)) break; cut = -1; continue; }
+            if (d.again > 0) { d.again--; a1_renewed = a1_facts; if (a1_scales(c, 1)) continue; }
+            if (a1_scales(c, 2)) continue;
+            /* Con un taglio i punti che contano ci sono già: prima si dividono i
+             * casi, poi si provano punti generici. */
+            if (a1_hot_vars) {
+                if (a1_cases(c)) continue;
+                at = a1_undivided();
+                if (at < 0 && a1_put_off.open == 2 && !a1_has(a1_put_off.inst)) {
+                    int next = a1_facts;
+                    if (a1_instance(c, a1_put_off.entry, &a1_put_off.b, a1_put_off.bind, a1_put_off.inst) && next < a1_facts) { a1_urgent[next] = 1; a1_reduce(c, next, 1); continue; }
+                }
+            }
+            if (at < 0) {
+                if (a1_residues(c)) continue;
+                if (!generic++ && a1_generic(c, 1)) continue;
+                if (deferred && !second++ && a1_points(c, 2, d.gen, &deferred)) continue;
+                if (a1_cases(c)) continue;
+                at = a1_undivided();
+            }
+            if (at < 0) break;
+            if (d.splits <= 0) break;
+            d.splits--;
+        }
         a1_spent[at] = 1;
-        int split = a1_new_step(A1_SPLIT, at, a1_fact[at]);
+        int split = a1_new_step(A1_SPLIT, at, a1_fact[at]), turned = mt_k(a1_fact[at], 0) == flip ? mirror : cut;
         A1Mark here = a1_mark();
         a1_push(mt_k(a1_fact[at], 0));
-        int left = a1_search(d, 0);
+        int left = a1_search(d, 0, 0, turned);
         a1_undo(here);
         if (left < 0 || split < 0) break;
         if (!a1_needs_any(left, a1_step[split].from, A1_MAX_FACTS)) { result = a1_fold(c, left); break; }
         a1_push(mt_k(a1_fact[at], 1));
-        int right = a1_search(d, 0);
+        if (here.facts < a1_facts) a1_urgent[here.facts] = a1_urgent[at];
+        int right = a1_search(d, 0, 0, cut);
         a1_undo(here);
         result = a1_fold(c, a1_join(split, left, 1, right));
         break;
     }
     a1_undo(mark);
+    a1_renewed = renewed;
+    a1_local = local;
     memcpy(a1_spent, spent, (size_t)mark.facts);
     free(c);
     return failure ? -1 : result;
 }
 
+/* I limiti dei tentativi: prima senza tagli, poi, per ogni taglio del piano,
+ * i due di A1_CUT_DEPTH. */
+static const A1Depth A1_DEPTH[] = {{0, 2, 1}, {0, 4, 2}, {1, 4, 2}, {1, 8, 3}, {2, 8, 3}, {2, 14, 4}};
+#define A1_DEPTHS (int)(sizeof A1_DEPTH / sizeof *A1_DEPTH)
+static const A1Depth A1_CUT_DEPTH[] = {{0, 6, 2}, {1, 6, 2}, {2, 10, 3}};
+#define A1_CUT_DEPTHS (int)(sizeof A1_CUT_DEPTH / sizeof *A1_CUT_DEPTH)
+
+/* Un tentativo dalla formula f, col lavoro budget. Ritorna la radice della
+ * dimostrazione, o -1. */
+static int a1_attempt(int f, A1Depth d, int cut, long long budget) {
+    a1_work = 0;
+    a1_budget = budget;
+    a1_facts = a1_insts = a1_param_count = a1_steps = a1_terms = a1_uses = a1_wishes = a1_sources = a1_norms = a1_tinies = a1_gen = a1_hots = a1_hot_vars = a1_renewed = 0;
+    a1_local = -1;
+    a1_version++;
+    size_t mark = arena_used;
+    a1_push(f);
+    int root = a1_search(d, a1_maps, a1_lemmas, cut);
+    if (root < 0) arena_used = mark;
+    return root;
+}
+
 /* Cerca una contraddizione dalla formula f già in forma normale. Ritorna la
  * radice della dimostrazione, o -1. */
 static int a1_refutation(int f, long long budget) {
-    static const A1Depth depth[] = {{0, 2, 1}, {0, 4, 2}, {1, 4, 2}, {1, 8, 3}, {2, 8, 3}, {2, 14, 4}};
-    a1_work = 0;
+    int root = -1;
     a1_level_filled = 0;     /* i numeri dei nodi sono di un altro enunciato */
     mt_solving_rank = a1_solving_rank;
-    for (size_t i = 0; i < sizeof depth / sizeof *depth && !failure; i++) {
-        a1_budget = budget * (long long)(i + 1) / (long long)(sizeof depth / sizeof *depth);
-        a1_facts = a1_insts = a1_param_count = a1_steps = a1_terms = a1_uses = a1_wishes = a1_sources = a1_norms = a1_tinies = a1_gen = 0;
-        a1_version++;
-        size_t mark = arena_used;
-        a1_push(f);
-        int root = a1_search(depth[i], a1_maps);
-        if (root >= 0) { mt_solving_rank = NULL; return root; }
-        arena_used = mark;
-    }
+    /* I lemmi e i tagli si ricavano dalle formule del ramo appena aperto. */
+    a1_facts = a1_hots = a1_hot_vars = a1_lemmas = 0;
+    a1_push(f);
+    for (int i = 0; i < a1_facts; i++)
+        if (mt_node[a1_fact[i]].kind == MT_ALL && mt_var[mt_node[a1_fact[i]].a].sort == MT_INDEX) a1_find_chains(mt_k(a1_fact[i], 0), mt_node[a1_fact[i]].a, -1, i);
+    a1_make_plan();
+    for (int i = 0; i < A1_DEPTHS && root < 0 && !failure; i++) root = a1_attempt(f, A1_DEPTH[i], -1, budget * (i + 1) / A1_DEPTHS);
+    for (int i = 0; i < A1_CUT_DEPTHS && root < 0 && !failure; i++)
+        for (int k = 0; k < a1_plans && root < 0 && !failure; k++) root = a1_attempt(f, A1_CUT_DEPTH[i], k, i ? budget / 4 : budget / 2);
     mt_solving_rank = NULL;
-    return -1;
+    return root;
 }
 
 /* =============================================================================
@@ -276291,6 +277233,8 @@ static int a1_refutation(int f, long long budget) {
  *                                       e i casi di una divisione
  *     apart 7                           da x \ne y (652, A1_NEQ)
  *     cancel 7 9 (= q 0)                il fattore comune (A1_CANCEL)
+ *     cut R (on v3 P), cut N (on v3 P)  il punto critico di P (652g)
+ *     case F                            \lnot F \lor F (652i)
  *     small (y c R) ...                 0 < E \le 1, ed E y \le c g per ogni
  *                                       richiesta, g la quantità della riga R
  *     large N (t R) ...                 1 \le M, e t \le M g
@@ -276370,7 +277314,7 @@ static void a1_put_row(int k, A1Put put) {
         arena_used = mark;
         return;
     }
-    case A1_FROM_TINY: put("?"); return;  /* a1_keep() la scrive come (s R t) */
+    case A1_FROM_TINY: case A1_FROM_HOPE: put("?"); return;  /* a1_keep() le scrive con (s R t) e (f i) */
     }
 }
 
@@ -276444,6 +277388,8 @@ static void a1_put_steps(int s, A1Put put) {
         case A1_PARAM: put(a1_atom_role(p->term) == A1_SMALL ? "small" : mt_node[p->term].sort == MT_REAL ? "large R" : "large N"); break;
         case A1_LET: a1_put_map(&a1_map[p->first], put); break;
         case A1_RESIDUE: put("residue %d ", p->first); a1_put_term(p->term, put); break;
+        case A1_CUT: put(mt_var[p->first].sort == MT_INDEX ? "cut N (on v%d " : "cut R (on v%d ", p->first); a1_put_term(p->term, put); put(")"); break;
+        case A1_CASE: put("case "); a1_put_term(p->term, put); break;
         case A1_SPLIT: put("split %d", a1_place[p->entry]); break;
         case A1_CLOSE:
             if (p->entry >= 0) put("close false %d\n", a1_place[p->entry]);
@@ -276627,7 +277573,7 @@ static void a1_say_row(int k) {
         arena_used = mark;
         return;
     }
-    case A1_FROM_TINY: return;
+    case A1_FROM_TINY: case A1_FROM_HOPE: return;
     }
 }
 
@@ -276712,6 +277658,12 @@ static void a1_say_steps(int s, const char *label, int *written) {
         case A1_NEQ: proof_add("By (%d):", a1_place[p->entry]); break;
         case A1_CANCEL: proof_add("Dividing (%d) by the factor whose sign is known from (%d):", a1_place[p->first], a1_place[p->entry]); break;
         case A1_RESIDUE: proof_add("Dividing by %d with remainder,", p->first); break;
+        case A1_CASE: proof_add("Either the lemma $"); a1_latex(p->term); proof_add("$ holds or not:"); break;
+        case A1_CUT:
+            proof_add(mt_var[p->first].sort == MT_INDEX ? "By induction, a property that holds at $p$ and not at $q \\ge p$ holds at some $k$ between them and not at $k + 1$. For $P("
+                                                        : "By completeness, a property that holds at $p$ and not at $q \\ge p$ changes next to some point $s$ between them, the supremum of the points of $[p, q]$ where it holds. For $P(");
+            a1_latex(mt_varn(p->first)); proof_add(")$: $"); a1_latex(p->term); proof_add("$ this says");
+            break;
         case A1_LET: proof_add("Let $"); a1_latex(p->term); proof_add("$ be the map with values "); a1_say_map(&a1_map[p->first]); proof_add(": formulas"); for (int i = p->from; i < p->to; i++) proof_add(" (%d)", a1_place[i]); break;
         default: break;
         }

@@ -9650,11 +9650,25 @@ letters, the cases, the bounds imposed on each tolerance and threshold, the
 definitions by cases, and the weights of the final sums of inequalities.
 Checker chapters 650–651 read the original text again and replay every step.
 
-**Limits of the method.** The calculus has no completeness axiom, no induction
-and no choice of sequences, so theorems that need them (a bounded monotone
-sequence converges, a continuous function on `[a,b]` is bounded) stay undecided
-here; section 5.19a has some of them as typed facts. A counterexample outside
-the catalog of piecewise maps is not found either.
+**Completeness and induction.** They enter in one form, the critical point of a
+property `P` that the search derives from the negated statement. If `P(p)` holds,
+`P(q)` fails and `p\le q`, then
+
+- over the reals (`cut R`) there is a point `s` with points `t\le s\le u` as close
+  as required, `P(t)` true and `P(u)` false;
+- over the integers (`cut N`) there is an index `k` with `P(k)` true and
+  `P(k+1)` false.
+
+A `case` step splits a branch on any formula of the language (excluded middle).
+With these steps the engine proves, for instance, that a continuous function
+that changes sign on `[a,b]` has a zero, that a function continuous on `[a,b]` is
+bounded, and that a bounded monotone sequence converges.
+
+**Limits of the method.** There is no choice of sequences, and the search does not
+find proofs that need a maximum that is attained as a lemma (Rolle, the mean value
+theorem), the density of the rationals, a recursion on partial sums or a Riemann
+integral. These statements stay undecided, and an undecided one can take several
+seconds. A counterexample outside the catalog of piecewise maps is not found either.
 
 ### 5.20 Arbitrary real functions, limits and derivatives (epsilon-delta)
 
