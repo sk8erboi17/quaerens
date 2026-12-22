@@ -4,6 +4,8 @@
  *
  * COSA FA
  *
+ * L'ordine dell'immagine di 1 determina il nucleo di una mappa
+ * additiva da un gruppo ciclico a un prodotto di anelli residui (473).
  * Alle radici reali la riduzione per fattori conserva i domini (472).
  * La chiusura per prodotti dei generatori determina i sottocampi (471).
  * Nei campi reali il rango delle coordinate decide l'indipendenza su Q
@@ -1224,6 +1226,7 @@
  *       un intero che sta in un angolo solo (290b)
  *   58. Casi, testimoni e composizione delle prove locali (con 18n-4,
  *       18n-5 e 18p-261: gli interi dove un divisore si annulla)
+ *  473. Omomorfismi da un gruppo ciclico e nuclei.
  *  472. Identita' razionali alle radici reali di un polinomio.
  *  471. Chiusura dei sottocampi reali, gradi, basi e inclusioni.
  *  470. Indipendenza razionale e polinomi minimi nei campi reali.
@@ -28426,6 +28429,121 @@ static long long rg_read_index(void) {
     if (braced) expect_char('}', "the brace after the index is missing");
     if (n < 2 || n > RG_MAX_N) { syntax("the index of \\mathbb{Z}_{n} is between 2 and 10^9"); return 0; }
     return n;
+}
+
+/* 473a. Una mappa da un gruppo ciclico e' specificata dall'immagine
+ * di 1. La firma distingue additivita', prodotto, unita', suriettivita'
+ * e isomorfismo. Il controllo delle proprieta' e' nel capitolo 473. */
+typedef enum { AL_ADD, AL_RING, AL_UNIT, AL_EPI, AL_ISO } AlMapKind;
+
+/* Una richiesta su una mappa, o sull'intero insieme degli omomorfismi.
+ * Le coordinate sono nell'ordine dei fattori scritti. */
+typedef struct {
+    AlMapKind kind;              /* Proprieta' richiesta alla mappa. */
+    long long source;            /* Modulo della sorgente, zero indica Z. */
+    int width;                   /* Numero di fattori, da 1 a RG_FACTORS. */
+    long long mod[RG_FACTORS];   /* Moduli del bersaglio, fra 2 e RG_MAX_N. */
+    long long image[RG_FACTORS]; /* Residui canonici proposti per l'unita'. */
+    long long kernel;            /* Generatore dichiarato, -1 se assente. */
+    long long *list;             /* Lista posseduta dei residui proposti, NULL per una mappa. */
+    size_t count,room;           /* Voci lette e capacita' in residui. */
+} AlMap;
+
+/* Legge un'intera tupla o un solo coefficiente, sempre con le graffe
+ * dell'indice. Restituisce la lunghezza, zero se il testo e' incompleto. */
+static int al_read_image(long long *c,int capacity) {
+    if(!is_command("mu"))return 0;
+    next_token();
+    if(!is_char('_'))return 0;
+    next_token();
+    if(!is_char('{'))return 0;
+    next_token();
+    int tuple=token.kind==T_OPEN && token.ch=='(',n=0;
+    if(tuple)next_token();
+    for(;;){
+        if(n==capacity || token.kind!=T_NUM || token.value<0 || token.value>=RG_MAX_N)return 0;
+        c[n++]=token.value;
+        next_token();
+        if(!tuple || !is_char(','))break;
+        next_token();
+    }
+    if(tuple){
+        if(n<2 || token.kind!=T_CLOSE || token.ch!=')')return 0;
+        next_token();
+    }
+    if(!is_char('}'))return 0;
+    next_token();
+    return n;
+}
+
+/* Z corrisponde alla relazione nulla. Nei bersagli l'indice e'
+ * obbligatorio e usa le stesse regole del capitolo 50. */
+static int al_read_modulus(long long *m) {
+    if(!al_domain('Z'))return 0;
+    *m=is_char('_')?rg_read_index():0;
+    return !syntax_error;
+}
+
+/* Il secondo riferimento alla mappa e il dominio del nucleo devono
+ * coincidere con quelli gia' letti. Il chiamante libera sempre list. */
+static int al_read_map(const char *source,AlMap *m) {
+    cursor=source;
+    next_token();
+    int single=is_command("mu");
+    if(single){
+        m->width=al_read_image(m->image,RG_FACTORS);
+        if(!m->width || !is_command("in"))return 0;
+        next_token();
+    }else m->width=1;
+    const char *end;
+    if((end=operator_word_ahead("RingHom")))m->kind=AL_RING;
+    else if((end=operator_word_ahead("AddHom")))m->kind=AL_ADD;
+    else if((end=operator_word_ahead("UnitalHom")))m->kind=AL_UNIT;
+    else if((end=operator_word_ahead("RingEpi")))m->kind=AL_EPI;
+    else if((end=operator_word_ahead("RingIso")))m->kind=AL_ISO;
+    else return 0;
+    cursor=end;
+    next_token();
+    if(token.kind!=T_OPEN || token.ch!='(')return 0;
+    next_token();
+    if(!al_read_modulus(&m->source) || !is_char(','))return 0;
+    for(int i=0;i<m->width;i++){
+        if(i && !is_command("times"))return 0;
+        next_token();
+        if(!al_read_modulus(&m->mod[i]) || !m->mod[i] || m->image[i]>=m->mod[i])return 0;
+    }
+    if(token.kind!=T_CLOSE || token.ch!=')')return 0;
+    next_token();
+
+    /* Una lista di mappe si legge solo per un singolo bersaglio. */
+    if(!single){
+        if(m->kind!=AL_RING || !is_char('='))return 0;
+        next_token();
+        if(!is_char(ESCAPED+'{'))return 0;
+        do{
+            next_token();
+            long long c;
+            if(!al_read_image(&c,1) || c>=m->mod[0] ||
+               !work_reserve((void**)&m->list,&m->room,m->count+1,sizeof c))return 0;
+            m->list[m->count++]=c;
+        }while(is_char(','));
+        if(!is_char(ESCAPED+'}'))return 0;
+        next_token();
+    }else if(is_command("land")){
+        long long again[RG_FACTORS],domain;
+        next_token();
+        if(!is_command("ker"))return 0;
+        next_token();
+        if(al_read_image(again,RG_FACTORS)!=m->width)return 0;
+        for(int i=0;i<m->width;i++)if(again[i]!=m->image[i])return 0;
+        if(!is_char('='))return 0;
+        next_token();
+        if(token.kind!=T_NUM || token.value<0 || token.value>RG_MAX_ORDER)return 0;
+        m->kernel=token.value;
+        next_token();
+        if(!al_read_modulus(&domain) || domain!=m->source)return 0;
+    }
+    return token.kind==T_END && !syntax_error && !failure;
 }
 
 /* anello := \mathbb{Z}_{n} [ '[' x ']' [ '/' '(' termine ')' ] ], con il
@@ -294145,6 +294263,110 @@ done:
 }
 
 /* =============================================================================
+ * 473. OMOMORFISMI DA UN GRUPPO CICLICO E NUCLEI
+ * =============================================================================
+ * Per additivita' f(x)=x c dove c=f(1). In Z/m la definizione scende ai
+ * rappresentanti esattamente quando m c=0. Moltiplicativita' equivale
+ * a c^2=c: e' necessaria su 1 per 1 e sufficiente su ogni coppia.
+ * Il periodo minimo e' l'ordine additivo di c, quindi genera il nucleo
+ * sui rappresentanti e conta gli elementi dell'immagine. Nel prodotto
+ * e' il minimo comune multiplo degli ordini delle coordinate.
+ */
+
+/* In Z/p^e un idempotente e' zero o uno: p^e divide c(c-1) e i due
+ * fattori sono coprimi. Per il teorema cinese le scelte sono indipendenti.
+ * Uno e' ammesso esattamente quando p^e divide il modulo sorgente
+ * (anche zero). Il prodotto dei numeri di scelte non supera n. */
+static int al_map_list(const AlMap *m,long long *count,int *truth) {
+    long long n=m->mod[0],rest=n;
+    *count=1;
+    for(long long p=2;p*p<=rest;p++){
+        if(!qa_work(1))return 0;
+        if(rest%p)continue;
+        long long power=1;
+        do{power*=p;rest/=p;}while(rest%p==0);
+        if(m->source%power==0)*count*=2;
+    }
+    if(rest>1 && m->source%rest==0)*count*=2;
+
+    /* L'uguaglianza di insiemi richiede l'inclusione e lo stesso numero
+     * di elementi distinti. Una ripetizione non compensa un'omissione. */
+    long long distinct=0;
+    int valid=1;
+    for(size_t i=0;i<m->count;i++){
+        long long c=m->list[i];
+        if(!qa_work(i+1))return 0;
+        if(c*c%n!=c || m->source*c%n)valid=0;
+        size_t j=0;
+        while(j<i && m->list[j]!=c)j++;
+        if(j==i)distinct++;
+    }
+    *truth=valid && distinct==*count;
+    return 1;
+}
+
+/* Calcola il periodo e verifica le condizioni richieste. I moduli
+ * individuali non superano 10^9, quindi c^2 e mc entrano in long long.
+ * Il periodo divide il prodotto, limitato come nel capitolo 50. */
+static int al_map_single(const AlMap *m,long long *period,int *truth) {
+    long long size=1;
+    *period=1;
+    *truth=1;
+    for(int i=0;i<m->width;i++){
+        long long n=m->mod[i],c=m->image[i];
+        if(!qa_work(1) || size>RG_MAX_ORDER/n)return 0;
+        size*=n;
+        long long order=n/rg_gcd(n,c);
+        *period*=order/rg_gcd(*period,order);
+        if(m->kind!=AL_ADD && c*c%n!=c)*truth=0;
+        if(m->kind==AL_UNIT && c!=1)*truth=0;
+    }
+    if(m->source%*period)*truth=0;
+    if((m->kind==AL_EPI || m->kind==AL_ISO) && *period!=size)*truth=0;
+    if(m->kind==AL_ISO && *period!=m->source)*truth=0;
+    if(m->kernel>=0 && rg_gcd(m->kernel,m->source)!=*period)*truth=0;
+    return 1;
+}
+
+/* Un calcolo finito produce sia le conferme sia le confutazioni.
+ * Il certificato conserva il dato decisivo e la sorgente completa. */
+static int al_cyclic_map(const char *source,Verdict *verdict) {
+    if(!strstr(source,"\\mu") || !strstr(source,"\\operatorname"))return 0;
+    failure=syntax_error=NULL;
+    AlMap m={.kernel=-1};
+    int ok=0,truth;
+    long long value;
+    if(!al_read_map(source,&m) ||
+       !(m.list?al_map_list(&m,&value,&truth):al_map_single(&m,&value,&truth)))goto done;
+    certificate_length=certificate_broken=0;
+    cert_add("certificate cyclic-map\nversion 1\n");
+    series_certificate_text("source",source);
+    cert_add("%s %lld\n",m.list?"count":"period",value);
+    if(!al_check(source,truth))goto done;
+    proof_reset();
+    proof_add("Additivity forces $f(x)=xc$ with $c=f(1)$. ");
+    if(m.kind!=AL_ADD)proof_add("Multiplication is preserved exactly when $c^2=c$. ");
+    if(m.list){
+        proof_add("Each prime-power component admits zero, and also one if the source relation kills it. "
+                  "The Chinese remainder theorem gives %lld maps. Check the listed values and count distinct entries.",value);
+    }else{
+        proof_add("The least common multiple of the coordinate orders $n/\\gcd(n,c)$ is %lld. ",value);
+        if(m.source)proof_add("The map descends exactly when this divides %lld. ",m.source);
+        if(m.kind==AL_UNIT)proof_add("Each coordinate must equal one. ");
+        if(m.kind==AL_EPI || m.kind==AL_ISO)proof_add("Surjectivity requires the period to equal the target size. ");
+        if(m.kind==AL_ISO)proof_add("Bijectivity also requires the source to have this size. ");
+        if(m.kernel>=0)proof_add("For a well-defined map the kernel consists of the multiples of the period.");
+    }
+    *verdict=(Verdict){.outcome=truth?PROVED:REFUTED,.method="by the image of a cyclic generator",
+                       .proof=proof_text,.certificate=certificate_text};
+    ok=1;
+done:
+    free(m.list);
+    failure=syntax_error=NULL;
+    return ok;
+}
+
+/* =============================================================================
  * 300. MATRICI CON COSTANTI IRRAZIONALI, TRASCENDENTI E FUNZIONI
  * =============================================================================
  * Un solo campo di lavoro per entrate come \sqrt{2}, \sqrt[3]{4},
@@ -326954,6 +327176,7 @@ static Verdict prove_core_body(const Item *item) {
         if (prove_sparse_real(formula,&algebraic_value)) return nfd_route("sparse real arithmetic (chapter 198h)","sums and products of real monomials with domain guards",algebraic_value);
         if (prove_real_congruence(formula,&algebraic_value)) return nfd_route("real equality saturation (chapter 198j)","compositions of real operators with explicit domain guards",algebraic_value);
         if (prove_wide_rational_order(formula,&algebraic_value)) return nfd_route("exact rational comparison","a closed order relation over defined rationals",algebraic_value);
+        if (al_cyclic_map(formula,&algebraic_value)) return nfd_route("cyclic maps (chapter 473)","a map into residue rings or a complete list of ring homomorphisms",algebraic_value);
         if (al_root_identity(formula,&algebraic_value)) return nfd_route("real algebraic roots (chapter 472)","a rational identity at every eligible real root of a polynomial",algebraic_value);
         if (al_prove(formula,&algebraic_value)) return nfd_route("real number fields (chapters 470 and 471)","rational independence and generated fields of real radical expressions",algebraic_value);
         if (prove_radical_field(formula,&algebraic_value)) return nfd_route("isolated real algebraic fields (chapter 251)","closed real radicals and affine radical towers with independent branch witnesses",algebraic_value);

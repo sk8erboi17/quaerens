@@ -4,6 +4,9 @@
  *
  * COSA FA
  *
+ * Il capitolo 473 certifica il valore di verita' delle proprieta'
+ * richieste alla mappa ciclica, compreso il nucleo se dichiarato,
+ * oppure l'uguaglianza con l'insieme di tutti gli omomorfismi di anelli.
  * Nel capitolo 472 l'accettazione certifica la verita' o falsita'
  * dell'identita' su tutte le radici reali ammesse, con tutti i divisori
  * definiti e non nulli in ciascun punto, anche prima delle cancellazioni.
@@ -2205,6 +2208,7 @@
  *       sorgente di una tabella dei segni (277a-1).
  *  278. Una richiesta risolta a pezzi.
  *  240. Serie: dominio originale, criteri logaritmici, Dirichlet e Stirling
+ *  473. Mappe cicliche, minimo periodo e completezza.
  *  472. Identita' razionali alle radici reali ammesse.
  *  471. Spazi generati e uguaglianza di sottocampi reali.
  *  470. Indipendenza su Q in una immersione reale certificata.
@@ -123623,6 +123627,147 @@ done:
 }
 
 /* =============================================================================
+ * 473. MAPPE CICLICHE, MINIMO PERIODO E COMPLETEZZA
+ * =============================================================================
+ * Ogni omomorfismo additivo e' determinato da c=f(1). Discende da Z
+ * a Z/m se e solo se mc=0, e rispetta il prodotto se e solo se c^2=c.
+ * Si controllano il minimo periodo mediante divisibilita' e il numero
+ * di mappe mediante i divisori coprimi, senza cercare mappe candidate.
+ */
+
+/* Rilegge un modulo di 50. Lo zero interno rappresenta Z, mai Z/0
+ * scritto come anello finito. */
+static int ck_al_modulus(CkLaSource *s,long long *m) {
+    if(!ck_la_expect(s,"\\mathbb{Z}"))return 0;
+    *m=0;
+    if(!ck_la_take(s,"_"))return 1;
+    int brace=ck_la_take(s,"{");
+    return ck_la_bound_integer(s,m,0,!brace) && *m>=2 && *m<=1000000000 &&
+           (!brace || ck_la_expect(s,"}"));
+}
+
+/* Legge le coordinate di mu. La dimensione effettiva determina quanti
+ * fattori cercare nel bersaglio. Un indice malformato restituisce zero. */
+static int ck_al_image(CkLaSource *s,long long *out) {
+    if(!ck_la_expect(s,"\\mu") || !ck_la_expect(s,"_") || !ck_la_expect(s,"{"))return 0;
+    int tuple=ck_la_take(s,"("),n=0;
+    do{
+        if(n==CK_RG_FACTORS || !ck_la_bound_integer(s,&out[n],0,0))return 0;
+        n++;
+    }while(tuple && ck_la_take(s,","));
+    if(tuple && (n<2 || !ck_la_expect(s,")")))return 0;
+    return ck_la_expect(s,"}")?n:0;
+}
+
+/* Per c idempotente, n si spezza in due fattori coprimi: d su cui
+ * c vale uno ed n/d su cui vale zero. Infatti ogni potenza primaria
+ * divide uno solo fra c e c-1. Viceversa ogni d con gcd(d,n/d)=1
+ * da' una sola soluzione per il teorema cinese. Serve d|m per mc=0.
+ * A ogni divisore fino alla radice corrisponde il complementare. */
+static int ck_al_list(CkLaSource *s,long long m,long long n,long long count,int *truth) {
+    long long total=0;
+    for(long long d=1;d*d<=n;d++){
+        if(!ck_la_spend(s->work,1))return 0;
+        if(n%d || ck_rg_gcd(d,n/d)!=1)continue;
+        if(m%d==0)total++;
+        if(d!=n/d && m%(n/d)==0)total++;
+    }
+    if(count!=total || !ck_la_expect(s,"=") || !ck_la_expect(s,"\\{"))return 0;
+    long long *seen=ck_la_alloc(s->work,(size_t)total,sizeof *seen);
+    if(!seen)return 0;
+    long long used=0;
+    int ok=0,valid=1;
+    do{
+        long long a[CK_RG_FACTORS];
+        if(ck_al_image(s,a)!=1 || a[0]>=n || !ck_la_spend(s->work,used+1))goto done;
+        if(a[0]*(a[0]-1)%n || a[0]*m%n)valid=0;
+        long long i=0;
+        while(i<used && seen[i]!=a[0])i++;
+        if(i==used){
+            if(used<total)seen[used++]=a[0];
+            else valid=0;
+        }
+    }while(ck_la_take(s,","));
+    *truth=valid && used==total;
+    ok=ck_la_expect(s,"\\}");
+done:
+    free(seen);
+    return ok;
+}
+
+/* Il certificato propone P. Ogni ordine d_i=n_i/gcd(n_i,c_i) deve
+ * dividere P. Se il loro minimo comune multiplo e' L, il mcd dei
+ * rapporti P/d_i e' P/L: vale uno proprio per il periodo minimo.
+ * L'immagine ha P elementi, il nucleo sui rappresentanti e' PZ. */
+static int ck_al_map_source(CkLaSource *s,int *truth) {
+    long long c[CK_RG_FACTORS],m,order=1,period,common=0,n=0;
+    int single=ck_la_command_at(s->at,"\\mu");
+    int width=single?ck_al_image(s,c):1;
+    if(!width || (single && !ck_la_expect(s,"\\in")))return 0;
+    int add=0,unit=0,epi=0,iso=0;
+    if(single && ck_la_take(s,"\\operatorname{AddHom}"))add=1;
+    else if(single && ck_la_take(s,"\\operatorname{UnitalHom}"))unit=1;
+    else if(single && ck_la_take(s,"\\operatorname{RingEpi}"))epi=1;
+    else if(single && ck_la_take(s,"\\operatorname{RingIso}"))iso=1;
+    else if(!ck_la_expect(s,"\\operatorname{RingHom}"))return 0;
+    if(!ck_la_expect(s,"(") || !ck_al_modulus(s,&m) || !ck_la_expect(s,",") ||
+       !ck_word(single?"period":"count") || !ck_tr_ll(&period,1,CK_RG_MAX_ORDER) || !ck_tr_line())return 0;
+    *truth=1;
+    for(int i=0;i<width;i++){
+        if((i && !ck_la_expect(s,"\\times")) || !ck_al_modulus(s,&n) || !n || order>CK_RG_MAX_ORDER/n)return 0;
+        order*=n;
+        if(!single)break;
+        if(c[i]>=n)return 0;
+        long long step=n/ck_rg_gcd(n,c[i]);
+        if(period%step)return 0;
+        common=ck_rg_gcd(common,period/step);
+        if(m*c[i]%n || (!add && c[i]*(c[i]-1)%n) || (unit && c[i]!=1))*truth=0;
+    }
+    if(!ck_la_expect(s,")"))return 0;
+    if(!single)return ck_al_list(s,m,n,period,truth);
+    if(common!=1)return 0;
+    if(((epi || iso) && order!=period) || (iso && m!=period))*truth=0;
+    if(ck_la_take(s,"\\land")){
+        long long again[CK_RG_FACTORS],k,domain;
+        if(!ck_la_expect(s,"\\ker") || ck_al_image(s,again)!=width)return 0;
+        for(int i=0;i<width;i++)if(again[i]!=c[i])return 0;
+        if(!ck_la_expect(s,"=") || !ck_la_bound_integer(s,&k,0,0) || k>CK_RG_MAX_ORDER ||
+           !ck_al_modulus(s,&domain) || domain!=m)return 0;
+        if(ck_rg_gcd(m,k)!=period)*truth=0;
+    }
+    return 1;
+}
+
+/* Una sola conclusione per l'intera sorgente, inclusa l'eventuale
+ * congiunzione sul nucleo. Il bilancio esaurito non vale accettazione. */
+static CkAnswer ck_al_map_check(const char **text,const char **why,long long budget,const CkExpected *expected) {
+    ck_begin(*text,budget);
+    CkLaWork w={(unsigned long long)ck_eval_limit,SIZE_MAX};
+    char *source=NULL;
+    int truth,ok=0;
+    if(!ck_word("certificate") || !ck_word("cyclic-map") || !ck_tr_line() ||
+       !ck_word("version") || !ck_word("1") || !ck_tr_line())goto done;
+    source=ck_la_source_text(&w);
+    if(!source)goto done;
+    CkLaSource s={.at=source,.work=&w};
+    ck_la_space(&s);
+    if(!ck_al_map_source(&s,&truth))goto done;
+    ck_la_space(&s);
+    const char *result=truth?"true":"false";
+    if(*s.at || !ck_word("result") || !ck_word(result) || !ck_tr_line() || !ck_word("end") || !ck_tr_line())goto done;
+    ck_expect_theorem(expected,source,result);
+    ok=ck_status==CK_ACCEPTED;
+done:
+    if(!ok && ck_status==CK_ACCEPTED)ck_reject("inconsistent cyclic map, kernel or map count");
+    *text=ck_cursor;
+    *why=ck_status==CK_ACCEPTED?"checked the cyclic map assertion against its source":ck_reason;
+    free(source);
+    CkAnswer status=ck_status;
+    ck_finish();
+    return status;
+}
+
+/* =============================================================================
  * 241. LIMITI DI INTEGRALI: DOMINI, PRIMITIVE E RESTI COMPOSTI
  * ============================================================================
  *
@@ -184876,6 +185021,9 @@ static CkAnswer ck_check_request(const char **text,const char **why,long long st
     if (!strncmp(start, "certificate statement", 21) && isspace((unsigned char)start[21])) return ck_statement(text, why, steps,expected);
     if (!strncmp(start, "certificate dag", 15) && isspace((unsigned char)start[15])) return ck_dag(text, why, steps,expected);
     if (!strncmp(start,"certificate rational-order",26) && isspace((unsigned char)start[26])) return ck_rational_order(text,why,steps,expected);
+    static const char ck_al_map_header[]="certificate cyclic-map";
+    if(!strncmp(start,ck_al_map_header,sizeof ck_al_map_header-1) && isspace((unsigned char)start[sizeof ck_al_map_header-1]))
+        return ck_al_map_check(text,why,steps,expected);
     static const char ck_al_root_header[]="certificate root-identity";
     if(!strncmp(start,ck_al_root_header,sizeof ck_al_root_header-1) && isspace((unsigned char)start[sizeof ck_al_root_header-1]))
         return ck_al_root_check(text,why,steps,expected);
