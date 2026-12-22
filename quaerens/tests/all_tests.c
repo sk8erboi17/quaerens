@@ -491,6 +491,7 @@
  *       16.22 test_estimability_targets
  *       16.23 test_event_probabilities
  *       16.24 test_expectation_statements
+ *       16.25 test_maximum_points
  *   17. Analisi in più variabili
  *       17.1 test_multivariable_calculus
  *       17.2 test_book_free_extrema
@@ -1046,6 +1047,7 @@
  *       25.85b test_expectation_certificates
  *       25.85c test_estimability_certificates
  *       25.85d test_statement_mean_certificates
+ *       25.85e test_maximum_certificates
  *       25.86 test_normal_product_certificates
  *       25.87 test_witness_chain_certificates
  *       25.88 test_case_tree_certificates
@@ -40460,6 +40462,28 @@ static int test_expectation_statements(void) {
     static const char *const values[] = {"\\frac{1}{12}", "s", "\\frac{5}{2}", "\\frac{28}{5}", "\\ln"};
     for (int i = 0; i < 5; i++) parts[24 + i] = values[i];
     return test_checked_block("expectation_statements", "certificate composition\n", outcomes, parts);
+}
+
+/* 16.25. Punti di massimo e di minimo e stime di massima verosimiglianza
+ * (capitolo 320): richieste, uguaglianze vere e false, e le richieste che
+ * devono restare senza verdetto. I valori sono calcolati a mano dalla
+ * derivata della log-verosimiglianza o dal bordo del sostegno. */
+static int test_maximum_points(void) {
+    static const char outcomes[] = "SSSSSSSSSSSSSSSSSSSSSSSSSSPPPFFFFNNNNNNNNNNNX";
+    const char *parts[sizeof outcomes] = {
+        "\\frac{\\sum_{i=1}^{n} X_{i}}{2n}",
+        "\\frac{\\sum_{i=1}^{n} X_{i}}{k \\cdot n}\\quad\\text{for }\\sum_{i=1}^{n} X_{i}>0,k \\cdot n - \\sum_{i=1}^{n} X_{i}>0",
+        "\\frac{r \\cdot n}{r \\cdot n + \\sum_{i=1}^{n} X_{i}}\\quad\\text{for }\\sum_{i=1}^{n} X_{i}>0",
+        "\\ln\\left(\\frac{\\sum_{i=1}^{n} X_{i}}{n}\\right)\\quad\\text{for }\\sum_{i=1}^{n} X_{i}>0", "\\frac{\\sum_{i=1}^{n} X_{i}}{n}",
+        "\\sqrt{\\frac{\\sum_{i=1}^{n} \\left(X_{i} - m\\right)^{2}}{n}}\\quad\\text{for }\\sum_{i=1}^{n} \\left(X_{i} - m\\right)^{2}>0",
+        "\\left|X_{i} - m\\right|}{n}", "\\frac{n}{\\sum_{i=1}^{n} \\ln\\left(X_{i}\\right) - \\ln\\left(c\\right) \\cdot n}",
+        "\\frac{-n}{\\sum_{i=1}^{n} \\ln\\left(X_{i}\\right)}", "\\ln\\left(\\frac{\\sum_{i=1}^{n} X_{i}}{n - \\sum_{i=1}^{n} X_{i}}\\right)",
+        "n - 2\\sum_{i=1}^{n} X_{i}>0", "\\max_{1\\le i\\le n}X_{i}", "\\min_{1\\le i\\le n}X_{i}", "\\min_{1\\le i\\le n}X_{i}",
+        "\\sqrt{\\max_{1\\le i\\le n}X_{i}}", "\\frac{1}{\\max_{1\\le i\\le n}X_{i}}", "\\frac{3}{2}", "5", "3",
+        "\\ln\\left(7\\right) - 2 \\cdot \\ln\\left(2\\right)", "\\sqrt{3}", "\\frac{s}{n}\\quad\\text{for }n>0,s>0,n - s>0",
+        "\\sqrt{a}\\quad\\text{for }a>0", "e^{-1}", "\\frac{-b}{2a}\\quad\\text{for }a>0", "\\sqrt[3]{\\frac{2}{3}}"
+    };
+    return test_checked_block("maximum_points", "certificate maximum\n", outcomes, parts);
 }
 
 #endif
@@ -140083,6 +140107,257 @@ static int test_statement_mean_certificates(void) {
         const char *at = text, *why = NULL;
         if ((ck_check(&at, &why, 2000000) == CK_ACCEPTED) == c->accepted) continue;
         fprintf(stderr, "Unexpected composition verdict for %s: %s\n", c->what, why ? why : "accepted");
+        passed = 0;
+    }
+    return passed ? 0 : 1;
+}
+
+/* -----------------------------------------------------------------------------
+ * 25.85e test_maximum_certificates
+ * -----------------------------------------------------------------------------
+ *
+ * Certificati maximum (capitolo 320 di checker.c): il punto di massimo di una
+ * funzione o della verosimiglianza di un campione. Il verificatore scrive da sé
+ * la derivata, dalla legge o dalla funzione dell'enunciato. Le falsificazioni
+ * cambiano il punto, la statistica, il verso della crescita, le condizioni,
+ * l'insieme del parametro, la legge o un'osservazione; una mette due fatti
+ * positivi in una differenza, che non ha un segno.
+ */
+
+/* Un certificato maximum: l'enunciato, il punto dichiarato, la risposta (NULL
+ * se è il punto), la lettera di una statistica (0 se non c'è) con il suo
+ * addendo oppure max o min, e le righe dalla prima condizione in poi. */
+typedef struct {
+    int accepted;
+    const char *what, *source, *value, *answer;
+    char letter;
+    const char *summand, *body;
+} MaximumCase;
+
+static int test_maximum_certificates(void) {
+#define CONDITION "\\quad\\text{for }"
+#define ARGMIN "\\operatorname{argmin}_"
+#define ARGMAX "\\operatorname{argmax}_"
+#define MLE "\\operatorname{MLE}_"
+#define SAMPLE "X_{1},\\ldots,X_{n}\\sim"
+#define SMALLEST "\\min_{1\\le i\\le n}X_{i}"
+#define LARGEST "\\max_{1\\le i\\le n}X_{i}"
+#define SUM "\\sum_{i=1}^{n} X_{i}"
+#define LOGARITHMS "\\sum_{i=1}^{n} \\ln(X_{i})"
+#define DISTANCES "\\sum_{i=1}^{n} \\left|X_{i}-m\\right|"
+#define SQUARES "\\sum_{i=1}^{n} \\left(X_{i}-m\\right)^{2}"
+#define LOGISTIC_POINT "\\ln\\left(\\frac{" SUM "}{n-" SUM "}\\right)" CONDITION SUM ">0,n-" SUM ">0"
+#define EVENT_BODY "score (- (/ s p) (/ (- n s) (- 1 p)))\nlevel p\ntarget (/ s n)\nfactor (/ n (* p (- 1 p)))\nrise 1\nabove (/ s n)\nbelow (/ (- n s) n)\n"
+#define CUBE_BODY "score (- (/ 2 t) (* 3 (^ t 2)))\nlevel (^ t 3)\ntarget (/ 2 3)\nfactor (/ 3 t)\nrise (* 3 (^ t 2))\nabove (root 3 (/ 2 3))\n"
+#define LOGISTIC_BODY "domain (/ (exp t) (+ 1 (exp t)))\ndomain (/ 1 (+ 1 (exp t)))\nscore (- S (/ (* n (exp t)) (+ 1 (exp t))))\nlevel (exp t)\ntarget (/ S (- n S))\nfactor (/ (- n S) (+ 1 (exp t)))\nrise (exp t)\n"
+#define SHRINKING_BODY "domain (/ 1 t)\nscore (/ n t)\npull (/ n t)\nfall (/ 1 (^ t 2))\nabove (/ 1 M)\n"
+#define UNIFORM_BODY "score (neg (/ n t))\npull (/ n t)\nrise 1\nabove M\n"
+#define BINOMIAL_BODY "score (- (/ S p) (/ (- (* n k) S) (- 1 p)))\nlevel p\ntarget (/ S (* n k))\nfactor (/ (* n k) (* p (- 1 p)))\nrise 1\nabove (/ S (* n k))\nbelow (/ (- (* n k) S) (* n k))\n"
+#define GAMMA_BODY "score (- (/ S (^ t 2)) (/ (* 2 n) t))\nlevel t\ntarget (/ S (* 2 n))\nfactor (/ (* 2 n) (^ t 2))\nrise 1\nabove (/ S (* 2 n))\n"
+#define LIST_BODY "score (- (/ 9 (^ t 2)) (/ 6 t))\nlevel t\ntarget (/ 3 2)\nfactor (/ 6 (^ t 2))\nrise 1\nabove (/ 3 2)\n"
+    static const MaximumCase cases[] = {
+        {1, "gamma scale", MLE "{t>0}(" SAMPLE "\\operatorname{Gamma}(2,t))",
+         "\\frac{" SUM "}{2n}", NULL, 'S', "X_{i}",
+         GAMMA_BODY},
+        {1, "binomial", MLE "{0<p<1}(" SAMPLE "\\operatorname{Bin}(k,p))",
+         "\\frac{" SUM "}{nk}" CONDITION SUM ">0,nk-" SUM ">0", NULL, 'S', "X_{i}",
+         BINOMIAL_BODY},
+        {1, "uniform", MLE "{t>0}(" SAMPLE "\\operatorname{Uniform}(0,t))",
+         LARGEST CONDITION LARGEST ">0", NULL, 'M', "max",
+         UNIFORM_BODY},
+        {1, "pareto scale", MLE "{c>0}(" SAMPLE "\\operatorname{Pareto}(c,k))",
+         SMALLEST, NULL, 'M', "min",
+         "score (/ (* n k) c)\npull (/ (* n k) c)\nrise 1\nabove M\n"},
+        {1, "poisson e^t", MLE "{t\\in\\mathbb{R}}(" SAMPLE "\\operatorname{Poisson}(e^{t}))",
+         "\\ln\\left(\\frac{" SUM "}{n}\\right)" CONDITION SUM ">0", NULL, 'S', "X_{i}",
+         "score (- S (* n (exp t)))\nlevel (exp t)\ntarget (/ S n)\nfactor n\nrise (exp t)\n"},
+        {1, "argmax", ARGMAX "{0<p<1}(s\\ln(p)+(n-s)\\ln(1-p))",
+         "\\frac{s}{n}" CONDITION "n>0,s>0,n-s>0", NULL, 0, NULL,
+         EVENT_BODY},
+        {1, "list", MLE "{t>0}(1,3,5\\sim\\operatorname{Gamma}(2,t))",
+         "\\frac{3}{2}", NULL, 0, NULL,
+         LIST_BODY},
+        {1, "list true", MLE "{t>0}(1,3,5\\sim\\operatorname{Gamma}(2,t))=\\frac{3}{2}",
+         "\\frac{3}{2}", "true", 0, NULL,
+         LIST_BODY},
+        {1, "list false", MLE "{t>0}(1,3,5\\sim\\operatorname{Gamma}(2,t))=\\frac{5}{2}",
+         "\\frac{3}{2}", "false", 0, NULL,
+         LIST_BODY},
+        {1, "normal scale", MLE "{s>0}(" SAMPLE "\\operatorname{N}(m,s^{2}))",
+         "\\sqrt{\\frac{1}{n}" SQUARES "}" CONDITION SQUARES ">0", NULL, 'Q', "\\left(X_{i}-m\\right)^{2}",
+         "score (- (/ Q (^ s 3)) (/ n s))\nlevel (^ s 2)\ntarget (/ Q n)\nfactor (/ n (^ s 3))\nrise (* 2 s)\nabove (root 2 (/ Q n))\n"},
+        {1, "ln x / x", ARGMAX "{x>0}(\\frac{\\ln(x)}{x})",
+         "e", NULL, 0, NULL,
+         "score (/ (- 1 (ln x)) (^ x 2))\nlevel (ln x)\ntarget 1\nfactor (/ 1 (^ x 2))\nrise (/ 1 x)\nabove (exp 1)\n"},
+        {1, "laplace scale", MLE "{b>0}(" SAMPLE "\\operatorname{Laplace}(m,b))",
+         "\\frac{1}{n}" DISTANCES CONDITION DISTANCES ">0", NULL, 'Q', "\\left|X_{i}-m\\right|",
+         "score (- (/ Q (^ b 2)) (/ n b))\nlevel b\ntarget (/ Q n)\nfactor (/ n (^ b 2))\nrise 1\nabove (/ Q n)\n"},
+        {0, "normal scale with the variance", MLE "{s>0}(" SAMPLE "\\operatorname{N}(m,s^{2}))",
+         "\\frac{1}{n}" SQUARES CONDITION SQUARES ">0", NULL, 'Q', "\\left(X_{i}-m\\right)^{2}",
+         "score (- (/ Q (^ s 3)) (/ n s))\nlevel (^ s 2)\ntarget (/ Q n)\nfactor (/ n (^ s 3))\nrise (* 2 s)\nabove (/ Q n)\n"},
+        {0, "normal scale on the whole line", MLE "{s\\in\\mathbb{R}}(" SAMPLE "\\operatorname{N}(m,s^{2}))",
+         "\\sqrt{\\frac{1}{n}" SQUARES "}" CONDITION SQUARES ">0", NULL, 'Q', "\\left(X_{i}-m\\right)^{2}",
+         "score (- (/ Q (^ s 3)) (/ n s))\nlevel (^ s 2)\ntarget (/ Q n)\nfactor (/ n (^ s 3))\nrise (* 2 s)\n"},
+        {0, "two facts are two numbers", ARGMAX "{x\\in\\mathbb{R}}(x-\\frac{((a-b)-(c-d)+1)x^{2}}{2})",
+         "\\frac{1}{(a-b)-(c-d)+1}" CONDITION "a-b>0,c-d>0", NULL, 0, NULL,
+         "score (- 1 (* (+ (- (- a b) (- c d)) 1) x))\nlevel (* (+ (- (- a b) (- c d)) 1) x)\ntarget 1\nfactor 1\nrise (+ (- (- a b) (- c d)) 1)\n"},
+        {1, "one half inside one", MLE "{0<p<\\frac{1}{2}}(" SAMPLE "\\operatorname{Bin}(1,p))",
+         "\\frac{" SUM "}{n}" CONDITION SUM ">0,n-2(" SUM ")>0", NULL, 'S', "X_{i}",
+         "score (- (/ S p) (/ (- n S) (- 1 p)))\nlevel p\ntarget (/ S n)\nfactor (/ n (* p (- 1 p)))\nrise 1\nabove (/ S n)\nbelow (/ (- n (* 2 S)) (* 2 n))\n"},
+        {1, "square end", MLE "{t>0}(" SAMPLE "\\operatorname{Uniform}(0,t^{2}))",
+         "\\sqrt{" LARGEST "}", NULL, 'M', "max",
+         "score (neg (/ (* 2 n) t))\npull (/ (* 2 n) t)\nrise (* 2 t)\nabove (root 2 M)\n"},
+        {1, "uniform without a condition", MLE "{t>0}(" SAMPLE "\\operatorname{Uniform}(0,t))",
+         LARGEST, NULL, 'M', "max",
+         UNIFORM_BODY},
+        {1, "beta power", MLE "{a>0}(" SAMPLE "\\operatorname{Beta}(a,1))",
+         "-\\frac{n}{" LOGARITHMS "}", NULL, 'Q', "\\ln(X_{i})",
+         "score (+ (/ n a) Q)\nlevel a\ntarget (neg (/ n Q))\nfactor (/ (neg Q) a)\nrise 1\nabove (neg (/ n Q))\n"},
+        {0, "beta power with the sign lost", MLE "{a>0}(" SAMPLE "\\operatorname{Beta}(a,1))",
+         "\\frac{n}{" LOGARITHMS "}", NULL, 'Q', "\\ln(X_{i})",
+         "score (+ (/ n a) Q)\nlevel a\ntarget (/ n Q)\nfactor (/ (neg Q) a)\nrise 1\nabove (/ n Q)\n"},
+        {0, "beta with a half", MLE "{a>0}(" SAMPLE "\\operatorname{Beta}(a,\\frac{1}{2}))",
+         "-\\frac{n}{" LOGARITHMS "}", NULL, 'Q', "\\ln(X_{i})",
+         "score (+ (/ n a) Q)\nlevel a\ntarget (neg (/ n Q))\nfactor (/ (neg Q) a)\nrise 1\nabove (neg (/ n Q))\n"},
+        {0, "list called true", MLE "{t>0}(1,3,5\\sim\\operatorname{Gamma}(2,t))=\\frac{5}{2}",
+         "\\frac{3}{2}", "true", 0, NULL,
+         LIST_BODY},
+        {0, "list called false", MLE "{t>0}(1,3,5\\sim\\operatorname{Gamma}(2,t))=\\frac{3}{2}",
+         "\\frac{3}{2}", "false", 0, NULL,
+         LIST_BODY},
+        {0, "gamma wrong n", MLE "{t>0}(" SAMPLE "\\operatorname{Gamma}(2,t))",
+         "\\frac{" SUM "}{n}", NULL, 'S', "X_{i}",
+         GAMMA_BODY},
+        {0, "gamma wrong score", MLE "{t>0}(" SAMPLE "\\operatorname{Gamma}(2,t))",
+         "\\frac{" SUM "}{n}", NULL, 'S', "X_{i}",
+         "score (- (/ S (^ t 2)) (/ (* 1 n) t))\nlevel t\ntarget (/ S (* 1 n))\nfactor (/ (* 1 n) (^ t 2))\nrise 1\nabove (/ S (* 1 n))\n"},
+        {0, "square of the sum read as sum of squares", MLE "{t>0}(" SAMPLE "\\operatorname{Gamma}(2,t))",
+         "\\frac{" SUM "^{2}}{2n}", NULL, 'S', "X_{i}",
+         GAMMA_BODY},
+        {0, "binomial without conditions", MLE "{0<p<1}(" SAMPLE "\\operatorname{Bin}(k,p))",
+         "\\frac{" SUM "}{nk}", NULL, 'S', "X_{i}",
+         BINOMIAL_BODY},
+        {0, "uniform minimum", MLE "{t>0}(" SAMPLE "\\operatorname{Uniform}(0,t))",
+         SMALLEST CONDITION SMALLEST ">0", NULL, 'M', "min",
+         UNIFORM_BODY},
+        {0, "pareto maximum", MLE "{c>0}(" SAMPLE "\\operatorname{Pareto}(c,k))",
+         LARGEST CONDITION LARGEST ">0", NULL, 'M', "max",
+         "score (/ (* n k) c)\npull (/ (* n k) c)\nrise 1\nabove M\n"},
+        {0, "argmin of a maximum", ARGMIN "{0<p<1}(s\\ln(p)+(n-s)\\ln(1-p))",
+         "\\frac{s}{n}" CONDITION "n>0,s>0,n-s>0", NULL, 0, NULL,
+         EVENT_BODY},
+        {0, "argmax without conditions", ARGMAX "{0<p<1}(s\\ln(p)+(n-s)\\ln(1-p))",
+         "\\frac{s}{n}", NULL, 0, NULL,
+         EVENT_BODY},
+        {0, "nonlinear score", MLE "{t>0}(" SAMPLE "\\operatorname{Gamma}(2,t))",
+         "\\frac{" SUM "}{2n}", NULL, 'S', "X_{i}",
+         "score (- (/ S (^ t 2)) (/ (* 2 (/ (* n n) n)) t))\nlevel t\ntarget (/ S (* 2 n))\nfactor (/ (* 2 n) (^ t 2))\nrise 1\nabove (/ S (* 2 n))\n"},
+        {0, "sample size as a parameter", MLE "{m\\in\\mathbb{R}}(" SAMPLE "\\operatorname{N}(m,n))",
+         "\\frac{" SUM "}{n}", NULL, 'S', "X_{i}",
+         "score (- (/ S n) m)\nlevel m\ntarget (/ S n)\nfactor 1\nrise 1\n"},
+        {0, "the letter of a statistic in the answer", MLE "{t>0}(" SAMPLE "\\operatorname{Gamma}(2,t))",
+         "\\frac{S}{2n}", NULL, 'S', "X_{i}",
+         GAMMA_BODY},
+        {0, "negative observation", MLE "{t>0}(-1,3,7\\sim\\operatorname{Gamma}(2,t))",
+         "\\frac{3}{2}", NULL, 0, NULL,
+         LIST_BODY},
+        {0, "half success", MLE "{0<p<1}(\\frac{1}{2}\\sim\\operatorname{Bin}(1,p))",
+         "\\frac{1}{2}", NULL, 0, NULL,
+         "score (- (/ (/ 1 2) p) (/ (/ 1 2) (- 1 p)))\nlevel p\ntarget (/ 1 2)\nfactor (/ 1 (* p (- 1 p)))\nrise 1\nabove (/ 1 2)\nbelow (/ 1 2)\n"},
+        {0, "set outside the law", MLE "{t>-1}(" SAMPLE "\\operatorname{Gamma}(2,t))",
+         "\\frac{" SUM "}{2n}", NULL, 'S', "X_{i}",
+         "score (- (/ S (^ t 2)) (/ (* 2 n) t))\nlevel t\ntarget (/ S (* 2 n))\nfactor (/ (* 2 n) (^ t 2))\nrise 1\nabove (+ 1 (/ S (* 2 n)))\n"},
+        {0, "argmin of the opposite", ARGMAX "{x\\in\\mathbb{R}}(x^{2})",
+         "0", NULL, 0, NULL,
+         "score (* 2 x)\nlevel (neg x)\ntarget 0\nfactor 2\nrise (neg 1)\n"},
+        {0, "an absolute value", ARGMIN "{x\\in\\mathbb{R}}(|x|+x)",
+         "0", NULL, 0, NULL,
+         "score 1\nlevel x\ntarget 0\nfactor 1\nrise 1\n"},
+        {1, "a support that shrinks", MLE "{t>0}(" SAMPLE "\\operatorname{Uniform}(0,\\frac{1}{t}))",
+         "\\frac{1}{" LARGEST "}", NULL, 'M', "max",
+         SHRINKING_BODY},
+        {0, "a support that shrinks called growing", MLE "{t>0}(" SAMPLE "\\operatorname{Uniform}(0,\\frac{1}{t}))",
+         "\\frac{1}{" LARGEST "}", NULL, 'M', "max",
+         "domain (/ 1 t)\nscore (/ n t)\npull (/ n t)\nrise (/ 1 (^ t 2))\nabove (/ 1 M)\n"},
+        {0, "a support that shrinks with the opposite pull", MLE "{t>0}(" SAMPLE "\\operatorname{Uniform}(0,\\frac{1}{t}))",
+         "\\frac{1}{" LARGEST "}", NULL, 'M', "max",
+         "domain (/ 1 t)\nscore (/ n t)\npull (/ (neg 1) (/ n t))\nfall (/ 1 (^ t 2))\nabove (/ 1 M)\n"},
+        {0, "a support that grows called shrinking", MLE "{t>0}(" SAMPLE "\\operatorname{Uniform}(0,t))",
+         LARGEST, NULL, 'M', "max",
+         "score (neg (/ n t))\npull (/ n t)\nfall 1\nabove M\n"},
+        {0, "a level that falls", MLE "{t>0}(" SAMPLE "\\operatorname{Gamma}(2,t))",
+         "\\frac{" SUM "}{2n}", NULL, 'S', "X_{i}",
+         "score (- (/ S (^ t 2)) (/ (* 2 n) t))\nlevel t\ntarget (/ S (* 2 n))\nfactor (/ (* 2 n) (^ t 2))\nfall 1\nabove (/ S (* 2 n))\n"},
+        {1, "a logistic parameter", MLE "{t\\in\\mathbb{R}}(" SAMPLE "\\operatorname{Bin}(1,\\frac{e^{t}}{1+e^{t}}))",
+         LOGISTIC_POINT, NULL, 'S', "X_{i}",
+         LOGISTIC_BODY},
+        {0, "another function for a condition of the law", MLE "{t\\in\\mathbb{R}}(" SAMPLE "\\operatorname{Bin}(1,\\frac{e^{t}}{1+e^{t}}))",
+         LOGISTIC_POINT, NULL, 'S', "X_{i}",
+         "domain (/ (exp t) (+ 2 (exp t)))\ndomain (/ 1 (+ 1 (exp t)))\nscore (- S (/ (* n (exp t)) (+ 1 (exp t))))\nlevel (exp t)\ntarget (/ S (- n S))\nfactor (/ (- n S) (+ 1 (exp t)))\nrise (exp t)\n"},
+        {0, "the conditions of the law in the wrong order", MLE "{t\\in\\mathbb{R}}(" SAMPLE "\\operatorname{Bin}(1,\\frac{e^{t}}{1+e^{t}}))",
+         LOGISTIC_POINT, NULL, 'S', "X_{i}",
+         "domain (/ 1 (+ 1 (exp t)))\ndomain (/ (exp t) (+ 1 (exp t)))\nscore (- S (/ (* n (exp t)) (+ 1 (exp t))))\nlevel (exp t)\ntarget (/ S (- n S))\nfactor (/ (- n S) (+ 1 (exp t)))\nrise (exp t)\n"},
+        {1, "a constant with a positive sign", ARGMAX "{x>0}(2(\\ln(3)-1)x-x^{2})",
+         "\\ln(3)-1", NULL, 0, NULL,
+         "score (- (* 2 (- (ln 3) 1)) (* 2 x))\nlevel x\ntarget (- (ln 3) 1)\nfactor 2\nrise 1\nabove (- (ln 3) 1)\n"},
+        {0, "a constant with a negative sign", ARGMAX "{x>0}(2(\\ln(2)-1)x-x^{2})",
+         "\\ln(2)-1", NULL, 0, NULL,
+         "score (- (* 2 (- (ln 2) 1)) (* 2 x))\nlevel x\ntarget (- (ln 2) 1)\nfactor 2\nrise 1\nabove (- (ln 2) 1)\n"},
+        {1, "two cube roots that differ", ARGMIN "{t>0}(t^{3}-2\\ln(t))=\\sqrt[3]{\\frac{2}{3}}+\\frac{1}{7}",
+         "\\sqrt[3]{\\frac{2}{3}}", "false", 0, NULL,
+         CUBE_BODY},
+        {0, "two cube roots called equal", ARGMIN "{t>0}(t^{3}-2\\ln(t))=\\sqrt[3]{\\frac{2}{3}}+\\frac{1}{7}",
+         "\\sqrt[3]{\\frac{2}{3}}", "true", 0, NULL,
+         CUBE_BODY},
+        {0, "the sum of the squares for the sum", MLE "{t>0}(" SAMPLE "\\operatorname{Gamma}(2,t))",
+         "\\frac{" SUM "^{2}}{2n}", NULL, 'S', "X_{i}^{2}",
+         GAMMA_BODY},
+        {0, "a statistic that is not declared", MLE "{t>0}(" SAMPLE "\\operatorname{Gamma}(2,t))",
+         "\\frac{" SUM "}{2n}", NULL, 0, NULL,
+         GAMMA_BODY},
+        {0, "the largest observation for the smallest", MLE "{c>0}(" SAMPLE "\\operatorname{Pareto}(c,k))",
+         LARGEST, NULL, 'M', "max",
+         "score (/ (* n k) c)\npull (/ (* n k) c)\nrise 1\nabove M\n"},
+    };
+#undef CONDITION
+#undef ARGMIN
+#undef ARGMAX
+#undef MLE
+#undef SAMPLE
+#undef SMALLEST
+#undef LARGEST
+#undef SUM
+#undef LOGARITHMS
+#undef DISTANCES
+#undef SQUARES
+#undef LOGISTIC_POINT
+#undef EVENT_BODY
+#undef CUBE_BODY
+#undef LOGISTIC_BODY
+#undef SHRINKING_BODY
+#undef UNIFORM_BODY
+#undef BINOMIAL_BODY
+#undef GAMMA_BODY
+#undef LIST_BODY
+    static char text[8192];
+    int passed = 1;
+    for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
+        const MaximumCase *c = &cases[i];
+        snprintf(text, sizeof text, "certificate maximum\nversion 1\n");
+        expectation_entry(text, sizeof text, "source", c->source);
+        expectation_entry(text, sizeof text, "answer", c->answer ? c->answer : c->value);
+        expectation_entry(text, sizeof text, "value", c->value);
+        size_t used = strlen(text);
+        if (c->letter) {
+            int extreme = !strcmp(c->summand, "max") || !strcmp(c->summand, "min");
+            snprintf(text + used, sizeof text - used, "statistic %c %s\n", c->letter, extreme ? c->summand : "sum");
+            if (!extreme) expectation_entry(text, sizeof text, "summand", c->summand);
+        }
+        used = strlen(text);
+        snprintf(text + used, sizeof text - used, "%send\n", c->body);
+        const char *at = text, *why = NULL;
+        if ((ck_check(&at, &why, 2000000) == CK_ACCEPTED) == c->accepted) continue;
+        fprintf(stderr, "Unexpected maximum verdict for %s: %s\n", c->what, why ? why : "accepted");
         passed = 0;
     }
     return passed ? 0 : 1;
@@ -263777,6 +264052,7 @@ static const Test tests[] = {
     {"checker/test_expectation_certificates", CHECKER_ONLY, IN_CHECKER(test_expectation_certificates)},
     {"checker/test_estimability_certificates", CHECKER_ONLY, IN_CHECKER(test_estimability_certificates)},
     {"checker/test_statement_mean_certificates", CHECKER_ONLY, IN_CHECKER(test_statement_mean_certificates)},
+    {"checker/test_maximum_certificates", CHECKER_ONLY, IN_CHECKER(test_maximum_certificates)},
     {"checker/test_ode_certificates", CHECKER_ONLY, IN_CHECKER(test_ode_certificates)},
     {"checker/test_ode_source_certificates", CHECKER_ONLY, IN_CHECKER(test_ode_source_certificates)},
     {"checker/test_ode_domain_hole_certificates", CHECKER_ONLY, IN_CHECKER(test_ode_domain_hole_certificates)},
@@ -264332,6 +264608,7 @@ static const Test tests[] = {
     {"mathematical_statistics/test_estimability_targets", WITH_ENGINE, IN_ENGINE(test_estimability_targets)},
     {"mathematical_statistics/test_event_probabilities", WITH_ENGINE, IN_ENGINE(test_event_probabilities)},
     {"mathematical_statistics/test_expectation_statements", WITH_ENGINE, IN_ENGINE(test_expectation_statements)},
+    {"mathematical_statistics/test_maximum_points", WITH_ENGINE, IN_ENGINE(test_maximum_points)},
     {"mathematical_statistics/test_special_integrals", WITH_ENGINE, IN_ENGINE(test_special_integrals)},
     {"mathematical_statistics/test_shifted_integrals", WITH_ENGINE, IN_ENGINE(test_shifted_integrals)},
     {"mathematical_statistics/test_classical_series", WITH_ENGINE, IN_ENGINE(test_classical_series)},

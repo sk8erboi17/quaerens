@@ -3923,6 +3923,50 @@ the statement, the answer, the certificate of every expectation in the order of
 the substitution, and the point of a refutation. The checker finds the
 expectations in the text and repeats the substitution itself.
 
+**Maxima, minima and maximum likelihood** (chapter 320).
+`\operatorname{argmax}_{I}(f)` and `\operatorname{argmin}_{I}(f)` ask for the
+point of an open interval where a function of one variable is largest or
+smallest. `\operatorname{MLE}_{I}(sample\sim L)` asks for the value of a
+parameter of the law `L` that maximizes the likelihood of a sample. The
+subscript `I` names the variable and its interval: `t>0`, `t<b`, `0<p<1` or
+`m\in\mathbb{R}`. The sample is `X_{1},\ldots,X_{n}`, with letters, or a list
+of observations such as `1,3,5`:
+
+```latex
+\operatorname{MLE}_{t>0}(X_{1},\ldots,X_{n}\sim\operatorname{Gamma}(2,t))          % \frac{\sum_{i=1}^{n} X_{i}}{2n}
+\operatorname{MLE}_{s>0}(X_{1},\ldots,X_{n}\sim\operatorname{N}(m,s^{2}))
+\operatorname{MLE}_{t>0}(X_{1},\ldots,X_{n}\sim\operatorname{Uniform}(0,t))        % \max_{1\le i\le n}X_{i}
+\operatorname{MLE}_{t>0}(1,3,5\sim\operatorname{Gamma}(2,t)) = \frac{3}{2}         % true
+\operatorname{argmax}_{0<p<1}(s\ln(p)+(n-s)\ln(1-p))                              % \frac{s}{n}, with conditions
+\operatorname{argmin}_{x>0}(x+\frac{a}{x})                                         % \sqrt{a} for a>0
+```
+
+The laws are `Uniform`, `Gamma`, `Beta`, `N`, `Pareto`, `Laplace`, `Bin`,
+`NegBin` and `Poisson`; the parameter may enter through a function, as in
+`\operatorname{Poisson}(e^{t})`. With `= E` after the request the answer is
+`PROVED` or `FALSE`. The answer lists the conditions it needs, as in
+`\quad\text{for }\sum_{i=1}^{n} X_{i}>0`: with no successes a probability in
+`(0,1)` has no maximum likelihood estimate. The conditions are sufficient. The
+density is taken on the closed support, so the estimate may be an observation.
+
+The method covers two families. In the first, the derivative is a positive
+factor times `A-h(t)`, where `h` increases and has an inverse the program can
+write; this is so when the derivative has two kinds of terms in the variable.
+In the second, one end of the support is monotone in the parameter and the
+likelihood is monotone where it is positive. The program does not decide a
+parameter inside a Gamma function, the centre of a Laplace or a Cauchy law,
+`\operatorname{N}(t,t^{2})`, `\operatorname{Uniform}(-t,t)`, a derivative with
+three kinds of terms, two parameters at once, or a function without an
+extremum inside the interval.
+
+The certificate (`certificate maximum`, chapter 320 of `checker.c`) holds the
+request, the point, the derivative, and either the constant, the increasing
+function and the factor, or the end of the support that touches the sample.
+The checker takes the density from its own table, differentiates it, and
+verifies that the derivative summed over the sample is the one stated.
+The script `tools/fuzz/fuzz_statistics.py` compares random expectations and
+random maxima with numerical oracles and alters their certificates.
+
 **Estimability under a binomial law** (chapters 44 and 318). The request
 `\operatorname{Estimable}_{X\sim\operatorname{Bin}(n,p)}(g)` asks for which
 sample sizes `n` some statistic of `X` has expectation `g` for every `p` in

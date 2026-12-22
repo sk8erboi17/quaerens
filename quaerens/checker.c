@@ -1621,6 +1621,12 @@
  *     true), è falso per almeno uno (answer false), oppure l'espressione
  *     source vale answer. Tutte le medie di source esistono, finite o
  *     infinite, per quei valori.
+ *   - "certificate maximum" (capitolo 320): il punto value è l'unico massimo
+ *     (o minimo) della funzione scritta in source, o della verosimiglianza del
+ *     campione, sull'intervallo aperto del pedice, per ogni valore delle altre
+ *     lettere ammesso dalla legge e dalle condizioni scritte con il valore.
+ *     Con answer true o false, source è l'uguaglianza tra quel punto e un
+ *     numero. La densità si intende sul sostegno chiuso.
  *
  * COMPILAZIONE
  *
@@ -2017,6 +2023,8 @@
  *  318. Stimabilità sotto Bin(n, p): quando un bersaglio è un polinomio.
  *  319. Medie, probabilità e varianze dentro un enunciato: la sostituzione
  *       dei valori certificati, e il confronto che resta.
+ *  320. Il massimo di una funzione di una variabile e la massima
+ *       verosimiglianza: il segno della derivata, o il bordo del sostegno.
  *  312. Controimmagini di semirette, intersezioni e separazione razionale.
  *  276. Finestre con un estremo irrazionale o un polo: carte accanto agli
  *       estremi, e la sorgente di una partizione (276a-276d).
@@ -14295,8 +14303,9 @@ enum { CK_NEGATIVE_BIT=1, CK_ZERO_BIT=2, CK_POSITIVE_BIT=4, CK_ALL_SIGNS=7 };
  * (voce "positive", 13e): per ck_global_signs() hanno il solo segno +; e
  * quelle che dichiara diverse da zero (voce "nonzero"): i segni - e +.
  * Vuote fuori da ck_check_calculus(), che le riempie e il cui chiamante le
- * svuota: un altro certificato non deve trovarci lettere di questo. */
-enum { CK_MAX_POSITIVE = 8 };
+ * svuota: un altro certificato non deve trovarci lettere di questo. Agli
+ * integrali ne bastano poche; il capitolo 320 ne usa una per ogni fatto. */
+enum { CK_MAX_POSITIVE = 40 };
 static _Thread_local char ck_positive[CK_MAX_POSITIVE + 1], ck_nonzero[CK_MAX_POSITIVE + 1];
 
 /* 13e-2. Due lettere che il certificato global-integral in corso dichiara in
@@ -50994,15 +51003,20 @@ static int ck_iv_ncdf(CkIv *out, const CkIv *a, long long bits) {
 /* 257. Intervalli diadici indipendenti per costanti elementari chiuse.
  * Ogni operando viene valutato, anche in un prodotto per zero. La
  * precisione aumenta soltanto finche' il budget e la rappresentazione
- * lo consentono; una cella intera non separata non viene indovinata. */
-static int ck_floor_constant_tree(const CkNode *n) {
+ * lo consentono; una cella intera non separata non viene indovinata.
+ *
+ * roots e' il piu' grande indice di radice ammesso: due per i certificati
+ * nati con le sole radici quadrate (questo e il 40), CK_ANY_ROOT per i segni
+ * dei capitoli 316-320. */
+#define CK_ANY_ROOT LLONG_MAX
+static int ck_floor_constant_tree(const CkNode *n,long long roots) {
     if(!n || !ck_finite_step())return 0;
     if(n->kind==CK_NUMBER || n->kind==CK_PI)return 1;
-    if(n->kind==CK_RADICAL)return n->a && n->a->kind==CK_NUMBER && n->a->value==2 && ck_floor_constant_tree(n->b);
+    if(n->kind==CK_RADICAL)return n->a && n->a->kind==CK_NUMBER && n->a->value>=2 && n->a->value<=roots && ck_floor_constant_tree(n->b,roots);
     if(n->kind==CK_NEG || n->kind==CK_EXP || n->kind==CK_LN || n->kind==CK_SIN || n->kind==CK_COS ||
-        n->kind==CK_TAN || n->kind==CK_ATAN || n->kind==CK_SQRT || n->kind==CK_ABS || n->kind==CK_NCDF)return ck_floor_constant_tree(n->a);
+        n->kind==CK_TAN || n->kind==CK_ATAN || n->kind==CK_SQRT || n->kind==CK_ABS || n->kind==CK_NCDF)return ck_floor_constant_tree(n->a,roots);
     if(n->kind==CK_ADD || n->kind==CK_SUB || n->kind==CK_MUL || n->kind==CK_DIV || n->kind==CK_POW)
-        return ck_floor_constant_tree(n->a) && ck_floor_constant_tree(n->b);
+        return ck_floor_constant_tree(n->a,roots) && ck_floor_constant_tree(n->b,roots);
     return 0;
 }
 static int ck_floor_constant_box(const CkNode *n,long long bits,CkIv *out) {
@@ -51010,7 +51024,21 @@ static int ck_floor_constant_box(const CkNode *n,long long bits,CkIv *out) {
     CkIv a,b;ck_iv_unknown(out);
     if(n->kind==CK_NUMBER){ck_iv_int(out,n->value);return 1;}
     if(n->kind==CK_PI)return ck_iv_pi(out,bits);
-    if(n->kind==CK_RADICAL)return ck_floor_constant_box(n->b,bits,&a) && a.known && !a.lo_inf && !a.hi_inf && ck_iv_sqrt(out,&a,bits);
+    if(n->kind==CK_RADICAL){
+        if(!ck_floor_constant_box(n->b,bits,&a) || !a.known || a.lo_inf || a.hi_inf)return 0;
+        if(n->a->value==2)return ck_iv_sqrt(out,&a,bits);
+
+        /* Con u > 0 la radice di indice k è e^{(\ln u)/k}; con u < 0 e k dispari
+         * è l'opposto di quella di -u. */
+        int side=ck_iv_sign(&a);
+        CkIv size,log,index,part,root;
+        if(!side || (side<0 && n->a->value%2==0))return 0;
+        if(side>0)ck_iv_copy(&size,&a);else ck_iv_neg(&size,&a);
+        ck_iv_int(&index,n->a->value);
+        if(!ck_iv_ln(&log,&size,bits) || !ck_iv_div(&part,&log,&index,bits) || !ck_iv_exp(&root,&part,bits))return 0;
+        if(side>0)ck_iv_copy(out,&root);else ck_iv_neg(out,&root);
+        return 1;
+    }
     if(!ck_floor_constant_box(n->a,bits,&a) || !a.known || a.lo_inf || a.hi_inf)return 0;
     if(n->kind==CK_NEG){ck_iv_neg(out,&a);return 1;}
     if(n->kind==CK_EXP)return ck_iv_exp(out,&a,bits);
@@ -51042,7 +51070,7 @@ static CkNum ck_floor_dyadic(const CkDy *x) {
     return ck_num_floor(ck_num_mul(value,scale));
 }
 static int ck_closed_floor(const CkNode *n,CkNum *value) {
-    if(!ck_floor_constant_tree(n))return 0;
+    if(!ck_floor_constant_tree(n,2))return 0;
     for(long long bits=64;ck_status==CK_ACCEPTED;){
         CkIv box;
         if(!ck_floor_constant_box(n,bits,&box) || !box.known || box.lo_inf || box.hi_inf)return 0;
@@ -128737,11 +128765,11 @@ static CkAnswer ck_constant_order(const char **text,const char **why,long long b
     CkScReader reader={.input={.at=source,.work=&work},.exponential=1};
     const CkNode *lhs=ck_sc_sum_source(&reader);
     int op=ck_rf_relation(&reader.input);
-    if (!lhs || !op || op>6 || !ck_sc_tree_room(&work,lhs,0) || !ck_floor_constant_tree(lhs)) goto done;
+    if (!lhs || !op || op>6 || !ck_sc_tree_room(&work,lhs,0) || !ck_floor_constant_tree(lhs,2)) goto done;
     const CkNode *rhs=ck_sc_sum_source(&reader);
     ck_la_space(&reader.input);
     if (!rhs || *reader.input.at || !ck_sc_tree_room(&work,rhs,0) ||
-        !ck_floor_constant_tree(rhs) || !ck_word("result")) goto done;
+        !ck_floor_constant_tree(rhs,2) || !ck_word("result")) goto done;
     int truth=ck_word("true");
     long long order,bits;
     if ((!truth && !ck_word("false")) || !ck_tr_line() || !ck_word("order") || !ck_read_integer(&order) ||
@@ -167334,7 +167362,7 @@ static void ck_prim_enclose(CkPrimEnd *e) {
     if (ck_ha_rational(e->node, &q)) { e->low = e->high = q; e->exact = 1; return; }
     CkIv box;
     if (ck_status != CK_ACCEPTED) return;
-    if (!ck_floor_constant_tree(e->node) || !ck_floor_constant_box(e->node, 96, &box) || !box.known || box.lo_inf || box.hi_inf) {
+    if (!ck_floor_constant_tree(e->node, CK_ANY_ROOT) || !ck_floor_constant_box(e->node, 96, &box) || !box.known || box.lo_inf || box.hi_inf) {
         ck_unsupported("an endpoint that the checker cannot locate");
         return;
     }
@@ -167394,12 +167422,10 @@ static int ck_prim_polynomial_sign(const CkPrimEnd end[2], char x, const CkNode 
     return ck_status == CK_ACCEPTED ? ck_num_sign(ck_uni_at(&whole, point)) * ck_num_sign(r.den.term[0].coef) : 0;
 }
 
-/* 316b. La maschera dei segni di n su I = (end[0], end[1]): vedi la testa del
- * capitolo. 0 dice che manca la garanzia che n sia definita e regolare. */
 /* Il segno di un numero scritto senza lettere, o 2 se non si sa. */
 static int ck_constant_sign(const CkNode *n) {
     CkIv box;
-    if (!ck_floor_constant_tree(n) || !ck_floor_constant_box(n, 128, &box) || !box.known) return 2;
+    if (!ck_floor_constant_tree(n, CK_ANY_ROOT) || !ck_floor_constant_box(n, 128, &box) || !box.known) return 2;
     return ck_iv_zero(&box) ? 0 : ck_iv_sign(&box) ? ck_iv_sign(&box) : 2;
 }
 
@@ -167466,12 +167492,13 @@ static int ck_prim_gap(const CkPrimEnd end[2], char x, const CkNode *u, const Ck
     }
 }
 
-/* Vedi 316b. */
+/* 316b. La maschera dei segni di n su I = (end[0], end[1]): vedi la testa del
+ * capitolo. 0 dice che manca la garanzia che n sia definita e regolare. */
 static int ck_prim_mask(const CkPrimEnd end[2], char x, const CkNode *n) {
     if (!n || ck_status != CK_ACCEPTED) return 0;
     if (!ck_mentions(n, x)) {
         CkIv box;
-        if (ck_floor_constant_tree(n) && ck_floor_constant_box(n, 128, &box) && box.known) {
+        if (ck_floor_constant_tree(n, CK_ANY_ROOT) && ck_floor_constant_box(n, 128, &box) && box.known) {
             int side = ck_iv_sign(&box);
             return side > 0 ? CK_POSITIVE_BIT : side < 0 ? CK_NEGATIVE_BIT : ck_iv_zero(&box) ? CK_ZERO_BIT : CK_ALL_SIGNS;
         }
@@ -169346,6 +169373,814 @@ done:;
 }
 
 /* =============================================================================
+ * 320. IL MASSIMO DI UNA FUNZIONE E LA MASSIMA VEROSIMIGLIANZA
+ * =============================================================================
+ *
+ * A che cosa serve. Una stima di massima verosimiglianza è il punto in cui una
+ * funzione del parametro è più grande:
+ *
+ *     \operatorname{MLE}_{\theta>0}(X_{1},\ldots,X_{n}\sim\operatorname{Gamma}(2,\theta))
+ *     \operatorname{argmax}_{0<p<1}(s\ln p+(n-s)\ln(1-p))
+ *
+ * La prima richiesta diventa la seconda: \ell(\theta) = \sum_i \ln f(X_i;\theta)
+ * è una funzione di una variabile. Il verificatore la scrive da sé, dalla
+ * tabella delle leggi, e poi controlla un fatto di analisi.
+ *
+ *     certificate maximum
+ *     version 1
+ *     source N ...                 la richiesta, in esadecimale
+ *     answer N ...                 il punto, oppure true o false
+ *     value N ...                  il punto t0, con le condizioni
+ *     statistic S sum              S = \sum_i T(X_i); segue "summand N ..." con T
+ *     statistic M max | min        il massimo o il minimo del campione
+ *     domain G                     facoltativa, per ogni condizione della legge
+ *                                  che contiene t: un'altra sua scrittura
+ *     score D                      la derivata \ell'(t)
+ *     level h  target A  factor P  \ell'(t) = (A - h(t)) P(t)
+ *       oppure pull Q              \ell' ha un segno solo, e |\ell'| = Q
+ *     rise R                       la derivata di h, o dell'estremo del sostegno
+ *       oppure fall R              l'opposto, se l'estremo del sostegno cala
+ *     above U  below V             t0 meno l'estremo inferiore, e il superiore meno t0
+ *     end
+ *
+ * 320a. IL MASSIMO INTERNO. Su un intervallo aperto I la funzione \ell è
+ * derivabile, \ell'(t) = (A - h(t)) P(t) con P > 0 e h' > 0, e t0 è un punto
+ * di I con h(t0) = A. Allora h(t) < A prima di t0 e h(t) > A dopo: \ell cresce
+ * fino a t0 e poi cala, quindi t0 è l'unico punto di massimo su I. Per argmin
+ * si guarda -\ell. Con h(t) = t si hanno le medie; con h(t) = e^t, o t^2, la
+ * stessa prova vale per un parametro scritto in un altro modo.
+ *
+ * 320b. LA DERIVATA. La densità è un prodotto di fattori positivi, e
+ * \partial_t \ln f si calcola fattore per fattore. Un fattore senza t, come
+ * 1/\Gamma(a) o un coefficiente binomiale, dà zero: per questo nella tabella
+ * basta la lettera g. La somma sul campione si controlla per linearità: se
+ * D(S_1, ..., S_k, n) è lineare omogenea nelle statistiche e in n, e mettendo
+ * T_j(x) al posto di S_j e 1 al posto di n si ottiene \partial_t \ln f(x;t),
+ * allora sommando su x = X_1, ..., X_n si ottiene D.
+ *
+ * 320c. IL MASSIMO AL BORDO. Se un estremo B(t) del sostegno dipende da t la
+ * verosimiglianza è zero quando un'osservazione ne resta fuori. Con B
+ * crescente, tutte stanno sotto B(t) se e solo se t >= t0, dove B(t0) è il
+ * massimo del campione; lì \ell' = -Q < 0, e il massimo è in t0. Per l'estremo
+ * inferiore, o per uno che cala, si scambiano i versi. La densità è quella sul
+ * sostegno chiuso: con l'intervallo aperto t0 sarebbe un estremo superiore non
+ * raggiunto.
+ *
+ * 320d. I SEGNI. P > 0, R > 0, U > 0 e V > 0 si leggono dalla forma con cui
+ * sono scritti (ck_global_signs()), a partire dai fatti noti: t sta in I, i
+ * parametri senza t stanno nel dominio della legge, le osservazioni nel
+ * sostegno, n > 0, e le condizioni scritte dopo il valore. Una differenza è
+ * positiva se è un fatto noto, o un fatto più un numero non negativo. Di una
+ * costante come \ln 7 - 2\ln 2 dicono il segno gli intervalli certi, e di un
+ * massimo o di un minimo del campione i segni delle osservazioni. Ogni fatto è
+ * una quantità a sé: due fatti positivi non dicono niente della loro
+ * differenza. Che ogni scrittura sia uguale a ciò che dice di essere è
+ * un'identità controllata a parte (319c).
+ *
+ * Il teorema. Per ogni campione nel sostegno e ogni valore delle altre lettere
+ * con cui la legge e le condizioni valgono, value è l'unico punto di massimo
+ * (minimo per argmin) sull'insieme scritto nel pedice. Con answer true la
+ * sorgente aggiunge "= E" ed E è quel punto; con false i due numeri sono
+ * diversi. */
+
+enum { CK_MX_FACTS = 24, CK_MX_FACT_LETTER = 8, CK_MX_STATISTICS = 8, CK_MX_SAMPLE = 32, CK_MX_MODULI = 4, CK_MX_SHAPE = 9 };
+
+/* Le leggi discrete, nella notazione di ck_density_laws[] (317a): g raccoglie
+ * i fattori che non dipendono dal secondo parametro (o dall'unico). Qui
+ * normalizer è 1 se il primo parametro sta in quei fattori, e perciò non può
+ * contenere t. */
+static const CkDensityLaw ck_count_laws[] = {
+    {"Bin", 1, "0", "p", "(* g (* (^ q x) (^ (- 1 q) (- p x))))", {"q", "(- 1 q)"}},
+    {"NegBin", 1, "0", NULL, "(* g (* (^ q p) (^ (- 1 q) x)))", {"q", "(- 1 q)"}},
+    {"Poisson", 0, "0", NULL, "(* g (* (exp (neg p)) (^ p x)))", {"p", NULL}},
+};
+
+/* Una statistica del campione: la lettera che la indica nel certificato, il
+ * suo addendo T nella lettera observed (NULL per il massimo e il minimo), il
+ * testo da sostituire nella risposta, e il segno se è certo. */
+typedef struct {
+    char name;
+    int extreme, sign; /* extreme: +1 il massimo, -1 il minimo, 0 una somma. */
+    const CkNode *summand;
+    char *text;
+} CkStatistic;
+
+/* Un problema di massimo. t è la variabile, tra low e high (NULL se
+ * infiniti); function è la funzione, o la densità nella lettera observed con
+ * il sostegno da from a to. size è la lettera di n, 0 se il campione è
+ * elencato in sample. fact sono espressioni positive; indicated il nome della
+ * lettera X del campione. */
+typedef struct {
+    int t, observed, size, indicated, likelihood, minimum, discrete, facts, statistics, count;
+    const CkNode *low, *high, *function, *from, *to, *fact[CK_MX_FACTS], *sample[CK_MX_SAMPLE], *letters[256];
+    const CkNode *domain[2]; /* Le condizioni della legge che contengono t, NULL le altre. */
+    const CkNode *modulus[CK_MX_MODULI]; /* Gli argomenti dei valori assoluti già visti (ck_mx_opaque()). */
+    CkStatistic statistic[CK_MX_STATISTICS];
+} CkOptimum;
+
+/* 1 se a e b sono la stessa funzione; un no non cambia l'esito in corso. */
+static int ck_mx_equal(const CkNode *a, const CkNode *b) {
+    if (ck_status != CK_ACCEPTED) return 0;
+    if (ck_same(a, b)) return 1;
+    ck_comp_zero(ck_pair(CK_SUB, a, b));
+    int equal = ck_status == CK_ACCEPTED;
+    ck_status = CK_ACCEPTED;
+    ck_reason = "";
+    return equal;
+}
+
+/* n scritta come un fatto noto più un numero non negativo, o NULL: da
+ * 1/2 - p > 0 segue 1 - p = (1/2 - p) + 1/2 > 0. Il numero si legge in t = 0,
+ * e l'uguaglianza si controlla per ogni t. */
+static const CkNode *ck_mx_from_fact(const CkOptimum *o, const CkNode *n) {
+    const CkNode *start[256] = {0};
+    start[o->t] = ck_number_node(0);
+    for (int i = 0; i < o->facts && ck_status == CK_ACCEPTED; i++) {
+        const CkNode *letter = ck_tp_variable(CK_MX_FACT_LETTER + i);
+        CkNum margin;
+        if (ck_mx_equal(n, o->fact[i])) return letter;
+        if (!ck_mentions(o->fact[i], (char)o->t) || !ck_mentions(n, (char)o->t)) continue;
+        const CkNode *at = ck_ev_fill(ck_pair(CK_SUB, n, o->fact[i]), start);
+        int more = ck_ha_rational(at, &margin) && ck_num_sign(margin) > 0;
+
+        /* In t = 0 può esserci una divisione per zero: allora non si sa. */
+        ck_status = CK_ACCEPTED;
+        ck_reason = "";
+        if (more && ck_mx_equal(n, ck_pair(CK_ADD, o->fact[i], at))) return ck_pair(CK_ADD, letter, at);
+    }
+    return NULL;
+}
+
+/* Mette n > 0, già controllato, tra i fatti. */
+static void ck_mx_store(CkOptimum *o, const CkNode *n) {
+    if (o->facts == CK_MX_FACTS) { ck_unsupported("too many conditions in the request"); return; }
+    ck_ev_declare(ck_positive, (char)(CK_MX_FACT_LETTER + o->facts));
+    o->fact[o->facts++] = n;
+}
+
+/* Copia n con una lettera positiva nuova al posto di ogni fatto noto. Ogni
+ * fatto ha la sua: con una sola, la differenza di due fatti sembrerebbe zero.
+ * I nomi vanno da CK_MX_FACT_LETTER in poi, e non possono venire da un
+ * testo. Una costante come \ln(5/7), di cui gli intervalli dicono il segno,
+ * diventa un fatto quando la si incontra. */
+static const CkNode *ck_mx_known(CkOptimum *o, const CkNode *n) {
+    CkNum value;
+    if (!n || ck_status != CK_ACCEPTED || n->kind == CK_NUMBER) return n;
+    if (ck_only_letter(n, 0)) {
+        int sign = ck_ha_rational(n, &value) ? 0 : ck_constant_sign(n);
+        if (sign != 1 && sign != -1) return n;
+        const CkNode *size = sign > 0 ? n : ck_pair(CK_NEG, n, NULL), *letter = ck_mx_from_fact(o, size);
+        if (!letter) { letter = ck_tp_variable(CK_MX_FACT_LETTER + o->facts); ck_mx_store(o, size); }
+        return sign > 0 ? letter : ck_pair(CK_NEG, letter, NULL);
+    }
+    if (n->kind == CK_LETTER || n->kind == CK_ADD || n->kind == CK_SUB || n->kind == CK_NEG) {
+        const CkNode *known = ck_mx_from_fact(o, n);
+        if (known) return known;
+        const CkNode *opposite = ck_mx_from_fact(o, ck_pair(CK_NEG, n, NULL));
+        if (opposite) return ck_pair(CK_NEG, opposite, NULL);
+    }
+    if (n->kind == CK_LETTER) return n;
+    CkNode *copy = ck_node(n->kind);
+    *copy = *n;
+    copy->a = ck_mx_known(o, n->a);
+    copy->b = ck_mx_known(o, n->b);
+    copy->c = ck_mx_known(o, n->c);
+    return copy;
+}
+
+/* I segni possibili di n (ck_global_signs()); 0 se n può non essere definita. */
+static int ck_mx_signs(CkOptimum *o, const CkNode *n) {
+    const CkNode *known = ck_mx_known(o, n);
+    return ck_status == CK_ACCEPTED ? ck_global_signs(known, 1) : 0;
+}
+
+/* Vuole n > 0. */
+static void ck_mx_positive(CkOptimum *o, const CkNode *n, const char *why) {
+    if (ck_status != CK_ACCEPTED) return;
+    int signs = ck_only_letter(n, 0) && ck_constant_sign(n) == 1 ? CK_POSITIVE_BIT : ck_mx_signs(o, n);
+    if (ck_status == CK_ACCEPTED && signs != CK_POSITIVE_BIT) ck_reject(why);
+}
+
+/* 1 se n ha un valore assoluto che contiene t: lì può non essere derivabile. */
+static int ck_mx_kinked(const CkNode *n, char t) {
+    if (!n) return 0;
+    if (n->kind == CK_ABS || n->kind == CK_LNABS) return ck_mentions(n, t);
+    return ck_mx_kinked(n->a, t) || ck_mx_kinked(n->b, t) || ck_mx_kinked(n->c, t);
+}
+
+/* Aggiunge n > 0 ai fatti: una lettera si dichiara positiva, un numero si
+ * controlla. */
+static void ck_mx_fact(CkOptimum *o, const CkNode *n) {
+    if (ck_status != CK_ACCEPTED) return;
+    if (n->kind == CK_LETTER) { ck_ev_declare(ck_positive, n->name); return; }
+    if (ck_only_letter(n, 0)) {
+        int sign = ck_constant_sign(n);
+        if (sign == 2) ck_unsupported("cannot tell whether a number of the request is positive");
+        else if (sign <= 0) ck_reject("a parameter, an observation or a condition of the request is not positive");
+        return;
+    }
+    ck_mx_store(o, n);
+}
+
+/* 320b. La derivata di n rispetto alla lettera t. */
+static const CkNode *ck_mx_derivative(const CkNode *n, char t) {
+    if (ck_status != CK_ACCEPTED || !ck_mentions(n, t)) return ck_number_node(0);
+    const CkNode *da = n->a ? ck_mx_derivative(n->a, t) : NULL, *db = n->b ? ck_mx_derivative(n->b, t) : NULL;
+    switch (n->kind) {
+    case CK_LETTER: return ck_number_node(1);
+    case CK_NEG: return ck_pair(CK_NEG, da, NULL);
+    case CK_ADD: case CK_SUB: return ck_pair(n->kind, da, db);
+    case CK_MUL: return ck_pair(CK_ADD, ck_pair(CK_MUL, da, n->b), ck_pair(CK_MUL, n->a, db));
+    case CK_DIV: return ck_pair(CK_DIV, ck_pair(CK_SUB, ck_pair(CK_MUL, da, n->b), ck_pair(CK_MUL, n->a, db)), ck_pair(CK_MUL, n->b, n->b));
+    case CK_EXP: return ck_pair(CK_MUL, n, da);
+    case CK_LN: return ck_pair(CK_DIV, da, n->a);
+    case CK_SIN: return ck_pair(CK_MUL, ck_pair(CK_COS, n->a, NULL), da);
+    case CK_COS: return ck_pair(CK_NEG, ck_pair(CK_MUL, ck_pair(CK_SIN, n->a, NULL), da), NULL);
+    case CK_ATAN: return ck_pair(CK_DIV, da, ck_pair(CK_ADD, ck_number_node(1), ck_pair(CK_MUL, n->a, n->a)));
+    case CK_RADICAL:
+        if (n->a->kind == CK_NUMBER) return ck_pair(CK_DIV, ck_pair(CK_MUL, n, db), ck_pair(CK_MUL, n->a, n->b));
+        break;
+    case CK_POW: {
+        /* (a^b)' = a^b (b a'/a + b' \ln a); con b senza t il fattore a^{b-1}
+         * evita di dividere per a, che può valere zero. */
+        if (!ck_mentions(n->b, t)) return ck_pair(CK_MUL, ck_pair(CK_MUL, n->b, ck_pair(CK_POW, n->a, ck_pair(CK_SUB, n->b, ck_number_node(1)))), da);
+        const CkNode *slope = ck_pair(CK_MUL, db, ck_pair(CK_LN, n->a, NULL));
+        if (ck_mentions(n->a, t)) slope = ck_pair(CK_ADD, slope, ck_pair(CK_DIV, ck_pair(CK_MUL, n->b, da), n->a));
+        return ck_pair(CK_MUL, n, slope);
+    }
+    default: break;
+    }
+    ck_unsupported("the maximum certificate does not differentiate this function");
+    return ck_number_node(0);
+}
+
+/* 320b. La derivata di \ln n rispetto a t, per n > 0 prodotto di fattori
+ * positivi. */
+static const CkNode *ck_mx_score(const CkNode *n, char t) {
+    if (ck_status != CK_ACCEPTED || !ck_mentions(n, t)) return ck_number_node(0);
+    switch (n->kind) {
+    case CK_MUL: return ck_pair(CK_ADD, ck_mx_score(n->a, t), ck_mx_score(n->b, t));
+    case CK_DIV: return ck_pair(CK_SUB, ck_mx_score(n->a, t), ck_mx_score(n->b, t));
+    case CK_EXP: return ck_mx_derivative(n->a, t);
+    case CK_RADICAL: return ck_pair(CK_DIV, ck_mx_score(n->b, t), n->a);
+    case CK_POW: {
+        const CkNode *by_base = ck_pair(CK_MUL, n->b, ck_mx_score(n->a, t));
+        return ck_mentions(n->b, t) ? ck_pair(CK_ADD, by_base, ck_pair(CK_MUL, ck_mx_derivative(n->b, t), ck_pair(CK_LN, n->a, NULL))) : by_base;
+    }
+    default: return ck_pair(CK_DIV, ck_mx_derivative(n, t), n);
+    }
+}
+
+/* Il grado di n nelle statistiche e in n, se è omogenea di grado 0 o 1; -1
+ * altrimenti. Lo zero scritto come numero ha qualunque grado: conta 0. */
+static int ck_mx_degree(const CkOptimum *o, const CkNode *n) {
+    if (!n || n->kind == CK_NUMBER) return 0;
+    if (n->kind == CK_LETTER) {
+        for (int i = 0; i < o->statistics; i++) if (o->statistic[i].name == n->name) return 1;
+        return n->name == o->size;
+    }
+    int a = ck_mx_degree(o, n->a), b = ck_mx_degree(o, n->b), c = ck_mx_degree(o, n->c);
+    if (a < 0 || b < 0 || c) return -1;
+    switch (n->kind) {
+    case CK_NEG: return a;
+    case CK_ADD: case CK_SUB: return a == b ? a : -1;
+    case CK_MUL: return a + b <= 1 ? a + b : -1;
+    case CK_DIV: return b ? -1 : a;
+    default: return a || b ? -1 : 0;
+    }
+}
+
+/* Legge il pedice: t \in \mathbb{R}, t > a, t < b oppure a < t < b. */
+static int ck_mx_interval(CkOptimum *o, CkScReader *r) {
+    CkLaSource *s = &r->input;
+    ck_la_space(s);
+    const char *before = s->at;
+    int first = isalpha((unsigned char)*before) && ck_lu_letter(s, &o->t);
+    ck_la_space(s);
+    if (!first || (!ck_la_command_at(s->at, "\\in") && *s->at != '>' && *s->at != '<')) {
+        s->at = before;
+        if (!(o->low = ck_sc_sum_source(r)) || !ck_la_take(s, "<") || !ck_lu_letter(s, &o->t)) return 0;
+    } else if (ck_la_take(s, "\\in")) return ck_la_take(s, "\\mathbb{R}");
+    else if (ck_la_take(s, ">")) return (o->low = ck_sc_sum_source(r)) != NULL;
+    return ck_la_take(s, "<") && (o->high = ck_sc_sum_source(r)) != NULL;
+}
+
+/* Legge il campione, X_{1},\ldots,X_{n} o un elenco di valori; end è la
+ * posizione di \sim. */
+static int ck_mx_sample(CkOptimum *o, CkScReader *r) {
+    CkLaSource *s = &r->input;
+    ck_la_space(s);
+    const char *before = s->at;
+    int again = 0;
+    if (isalpha((unsigned char)*before) && ck_lu_letter(s, &o->indicated) && ck_la_take(s, "_{1}") && ck_la_take(s, ",")) {
+        return (ck_la_take(s, "\\ldots") || ck_la_take(s, "\\dots")) && ck_la_take(s, ",") && ck_lu_letter(s, &again) && again == o->indicated &&
+               ck_la_take(s, "_{") && ck_lu_letter(s, &o->size) && ck_la_take(s, "}");
+    }
+    if (ck_status != CK_ACCEPTED) return 0;
+    s->at = before;
+    o->indicated = 0;
+    do {
+        if (o->count == CK_MX_SAMPLE) { ck_unsupported("too many observations in the sample"); return 0; }
+        if (!(o->sample[o->count] = ck_sc_sum_source(r))) return 0;
+        o->count++;
+    } while (ck_la_take(s, ","));
+    return 1;
+}
+
+/* Legge la legge e i suoi parametri, e ne dichiara il dominio: dove non c'è t
+ * è un'ipotesi, dove c'è t deve seguire dai fatti (ck_mx_domain()). */
+static int ck_mx_law(CkOptimum *o, CkScReader *r) {
+    CkLaSource *s = &r->input;
+    const CkDensityLaw *law = NULL;
+    const CkNode *with[256] = {0};
+    char t = (char)o->t;
+    if (!ck_la_take(s, "\\operatorname{")) return 0;
+    for (int kind = 0; kind < 2 && !law; kind++) {
+        const CkDensityLaw *list = kind ? ck_count_laws : ck_density_laws;
+        size_t count = kind ? sizeof ck_count_laws / sizeof *ck_count_laws : sizeof ck_density_laws / sizeof *ck_density_laws;
+        for (size_t i = 0; i < count && !law; i++) {
+            size_t length = strlen(list[i].name);
+            if (strncmp(s->at, list[i].name, length) || s->at[length] != '}') continue;
+            law = &list[i];
+            o->discrete = kind;
+            s->at += length + 1;
+        }
+    }
+    if (!law) { ck_unsupported("a law without a density in the table"); return 0; }
+    if (!ck_la_take(s, "(") || !(with['p'] = ck_sc_sum_source(r))) return 0;
+    if (strcmp(law->name, "Poisson") && (!ck_la_take(s, ",") || !(with['q'] = ck_sc_sum_source(r)))) return 0;
+    if (!ck_la_take(s, ")")) return 0;
+
+    /* Con t in p la costante della Beta si scrive se q è un intero k:
+     * B(p, k) = (k-1)! / (p (p+1) ... (p+k-1)), da \Gamma(p+k) =
+     * (p+k-1) ... p \Gamma(p). Con t in q si scambiano p e q. */
+    const CkNode *constant = ck_tp_variable('\2'); /* Nessun testo può usare questo nome. */
+    ck_ev_declare(ck_positive, '\2');
+    int in_p = ck_mentions(with['p'], t), in_q = law->normalizer == 2 && ck_mentions(with['q'], t);
+    if (law->normalizer && (in_p || in_q)) {
+        CkNum whole;
+        const CkNode *other = in_p ? with['q'] : with['p'], *shape = in_p ? with['p'] : with['q'];
+        int k = 0;
+        if (law->normalizer == 2 && in_p != in_q && ck_ha_rational(other, &whole) && ck_num_is_int(whole))
+            while (k < CK_MX_SHAPE && ck_num_cmp(ck_num_int(k), whole)) k++;
+        if (!k || k == CK_MX_SHAPE) { ck_unsupported("the parameter is inside a factor of the density that the table does not write"); return 0; }
+        constant = ck_number_node(1);
+        for (int i = 0; i < k; i++) {
+            const CkNode *factor = ck_pair(CK_DIV, ck_number_node(i ? i : 1), ck_pair(CK_ADD, shape, ck_number_node(i)));
+            constant = ck_pair(CK_MUL, constant, factor);
+        }
+    }
+
+    /* Il numero di prove di una binomiale è un intero positivo. */
+    CkNum trials;
+    if (o->discrete && law->normalizer) {
+        ck_mx_fact(o, with['p']);
+        if (!strcmp(law->name, "Bin") && ck_ha_rational(with['p'], &trials) && !ck_num_is_int(trials)) ck_reject("the number of trials is not an integer");
+    }
+    with['x'] = ck_tp_variable(o->observed);
+    with['g'] = constant;
+    for (int k = 0; k < 2 && law->domain[k] && ck_status == CK_ACCEPTED; k++) {
+        const CkNode *need = ck_ev_template(law->domain[k], with);
+        if (ck_mentions(need, t)) o->domain[k] = need;
+        else ck_mx_fact(o, need);
+    }
+    o->function = ck_ev_template(law->density, with);
+    o->from = law->low ? ck_ev_template(law->low, with) : NULL;
+    o->to = law->high ? ck_ev_template(law->high, with) : NULL;
+    return ck_status == CK_ACCEPTED;
+}
+
+/* Legge la richiesta in *o. In *claim resta il testo dopo "=", o NULL. */
+static int ck_mx_source(CkOptimum *o, CkLaWork *work, char *source, const char **claim) {
+    CkScReader r = {.input = {.at = source, .work = work}, .coordinates = o->letters, .tuple = 1, .exponential = 1};
+    CkLaSource *s = &r.input;
+    char *sim = NULL;
+    (void)ck_la_take(s, "\\displaystyle");
+    o->likelihood = ck_la_take(s, "\\operatorname{MLE}");
+    o->minimum = !o->likelihood && ck_la_take(s, "\\operatorname{argmin}");
+    if ((!o->likelihood && !o->minimum && !ck_la_take(s, "\\operatorname{argmax}")) || !ck_la_take(s, "_") || !ck_la_take(s, "{")) return 0;
+    for (int c = 0; c < 128; c++) if (isalpha(c) && c != 'e') o->letters[c] = ck_tp_variable(c);
+    if (!ck_mx_interval(o, &r) || !ck_la_take(s, "}") || !ck_la_take(s, "(")) return 0;
+    if (o->t == 'e' || (o->low && ck_mentions(o->low, (char)o->t)) || (o->high && ck_mentions(o->high, (char)o->t))) return 0;
+    const CkNode *t = ck_tp_variable(o->t);
+    if (o->low) {
+        ck_mx_fact(o, ck_pair(CK_SUB, t, o->low));
+        CkNum bound;
+        if ((ck_ha_rational(o->low, &bound) && ck_num_sign(bound) >= 0)) ck_ev_declare(ck_positive, (char)o->t);
+    }
+    if (o->high) ck_mx_fact(o, ck_pair(CK_SUB, o->high, t));
+    if (o->likelihood) {
+        /* Il campione finisce a \sim, che il lettore delle espressioni non
+         * conosce: si taglia lì il testo mentre lo si legge. */
+        if (!(sim = strstr(s->at, "\\sim"))) return 0;
+        *sim = 0;
+        int read = ck_mx_sample(o, &r) && (ck_la_space(s), !*s->at);
+        *sim = '\\';
+        if (!read || !ck_la_take(s, "\\sim")) return 0;
+        if (o->size) {
+            if (o->size == o->t || o->size == o->indicated || o->indicated == o->t || o->size == 'e' || o->indicated == 'e') return 0;
+            ck_ev_declare(ck_positive, (char)o->size);
+            o->letters[o->indicated] = NULL;
+        }
+        for (int i = 0; i < o->count; i++) if (ck_mentions(o->sample[i], (char)o->t)) return 0;
+        if (!ck_mx_law(o, &r)) return 0;
+        if (o->size && ck_mentions(o->function, (char)o->size)) { ck_unsupported("the sample size is also a parameter of the law"); return 0; }
+    } else if (!(o->function = ck_sc_sum_source(&r))) return 0;
+    if (!ck_la_take(s, ")")) return 0;
+    *claim = ck_la_take(s, "=") ? s->at : NULL;
+    ck_la_space(s);
+    return (*claim || !*s->at) && ck_status == CK_ACCEPTED;
+}
+
+/* I fatti sul campione: le osservazioni stanno nel sostegno. Un estremo che
+ * dipende da t si guarda in 320c; se quello inferiore è positivo lo sono anche
+ * le osservazioni, per ogni t con cui la verosimiglianza non è zero. */
+static void ck_mx_support(CkOptimum *o) {
+    char t = (char)o->t;
+    const CkNode *end[2] = {o->from, o->to};
+    CkNum bound;
+    int positive = o->from && !o->discrete && ((ck_ha_rational(o->from, &bound) && ck_num_sign(bound) >= 0) || ck_mx_signs(o, o->from) == CK_POSITIVE_BIT);
+    for (int i = -1; i < o->count && ck_status == CK_ACCEPTED; i++) {
+        /* Prima l'osservazione generica, poi i valori elencati. */
+        const CkNode *x = i < 0 ? ck_tp_variable(o->observed) : o->sample[i];
+        if (positive && x->kind == CK_LETTER) ck_ev_declare(ck_positive, x->name);
+        for (int k = 0; k < 2; k++) {
+            if (!end[k] || ck_mentions(end[k], t)) continue;
+            const CkNode *gap = k ? ck_pair(CK_SUB, end[k], x) : ck_pair(CK_SUB, x, end[k]);
+            if (!o->discrete) ck_mx_fact(o, gap);
+            else if (ck_only_letter(gap, 0) && ck_constant_sign(gap) != 0 && ck_constant_sign(gap) != 1) ck_reject("an observation is outside the support of the law");
+        }
+    }
+    for (int i = 0; o->discrete && i < o->count && ck_status == CK_ACCEPTED; i++) {
+        CkNum x;
+        if (ck_ha_rational(o->sample[i], &x) && !ck_num_is_int(x)) ck_reject("an observation of a discrete law is not an integer");
+    }
+}
+
+/* I fatti sul massimo o sul minimo del campione, che è una delle osservazioni:
+ * sta nel sostegno, dove l'estremo non dipende da t. Se poi l'estremo che
+ * tocca è t stesso, il campione dice che t0 è dalla parte giusta dell'altro
+ * lato di I: X_i >= t > low, o X_i <= t < high. */
+static void ck_mx_extreme(CkOptimum *o, const CkStatistic *a) {
+    char t = (char)o->t;
+    const CkNode *m = ck_tp_variable(a->name), *touched = a->extreme > 0 ? o->to : o->from;
+    if (o->discrete) return;
+    if (o->from && !ck_mentions(o->from, t)) ck_mx_fact(o, ck_pair(CK_SUB, m, o->from));
+    if (o->to && !ck_mentions(o->to, t)) ck_mx_fact(o, ck_pair(CK_SUB, o->to, m));
+    if (touched && touched->kind == CK_LETTER && touched->name == t) {
+        if (a->extreme < 0 && o->low) ck_mx_fact(o, ck_pair(CK_SUB, m, o->low));
+        if (a->extreme > 0 && o->high) ck_mx_fact(o, ck_pair(CK_SUB, o->high, m));
+    }
+}
+
+/* Legge le righe statistic. L'addendo è scritto con X_{i}: si rilegge con la
+ * lettera observed, e deve essere un fattore solo, perché dopo
+ * \sum_{i=1}^{n} una somma o un prodotto si leggerebbero in due modi. */
+static void ck_mx_statistics(CkOptimum *o, CkLaWork *work) {
+    char index[8];
+    snprintf(index, sizeof index, "%c_{i}", o->indicated);
+    while (ck_status == CK_ACCEPTED && ck_word("statistic")) {
+        if (o->statistics == CK_MX_STATISTICS || !o->size) { ck_reject("a statistic without a sample, or too many"); return; }
+        CkStatistic *a = &o->statistic[o->statistics];
+        ck_skip();
+        a->name = *ck_cursor;
+        if (!isalpha((unsigned char)a->name) || a->name == 'e' || isalnum((unsigned char)ck_cursor[1])) { ck_reject("malformed statistic"); return; }
+        ck_cursor++;
+        for (int i = 0; i < o->statistics; i++) if (o->statistic[i].name == a->name) { ck_reject("a statistic is declared twice"); return; }
+        a->extreme = ck_word("max") ? 1 : ck_word("min") ? -1 : 0;
+        if (!a->extreme && !ck_word("sum")) { ck_reject("malformed statistic"); return; }
+        if (!ck_tr_line()) { ck_reject("malformed statistic"); return; }
+        o->statistics++;
+        if (a->extreme) continue;
+        if (!(a->text = ck_ev_optional(work, "summand"))) { ck_reject("a sum without its summand"); return; }
+        CkPbText plain = {0};
+        for (const char *p = a->text; *p;) {
+            if (!strncmp(p, index, 5)) { ck_pb_put(&plain, "(%c)", o->observed); p += 5; }
+            else ck_pb_put(&plain, "%c", *p++);
+        }
+        CkScReader r = {.input = {.at = plain.text ? plain.text : "", .work = work}, .coordinates = o->letters, .exponential = 1};
+        a->summand = ck_sc_factor_source(&r);
+        ck_la_space(&r.input);
+        if (!a->summand || *r.input.at || ck_status != CK_ACCEPTED || ck_mentions(a->summand, (char)o->t)) ck_reject("the summand of a statistic is not one factor without the parameter");
+        else {
+            /* Il segno di \ln u è quello di u - 1, dove u > 0. */
+            const CkNode *decides = a->summand->kind == CK_LN ? ck_pair(CK_SUB, a->summand->a, ck_number_node(1)) : a->summand;
+            int signs = ck_mx_signs(o, a->summand) ? ck_mx_signs(o, decides) : 0;
+            a->sign = signs == CK_POSITIVE_BIT ? 1 : signs == CK_NEGATIVE_BIT ? -1 : 0;
+            if (a->sign) ck_mx_fact(o, a->sign > 0 ? ck_tp_variable(a->name) : ck_pair(CK_NEG, ck_tp_variable(a->name), NULL));
+        }
+        free(plain.text);
+    }
+}
+
+/* Riscrive in out il testo della risposta con la lettera di ogni statistica,
+ * tra parentesi, al posto di \sum_{i=1}^{n} T(X_{i}), di
+ * \max_{1\le i\le n}X_{i} e di \min_{1\le i\le n}X_{i}. */
+static void ck_mx_rewrite(const CkOptimum *o, CkPbText *out, const char *s) {
+    char head[3][40], index[8];
+    snprintf(index, sizeof index, "%c_{i}", o->indicated);
+    snprintf(head[0], sizeof head[0], "\\min_{1\\le i\\le %c}", o->size);
+    snprintf(head[1], sizeof head[1], "\\sum_{i=1}^{%c}", o->size);
+    snprintf(head[2], sizeof head[2], "\\max_{1\\le i\\le %c}", o->size);
+    while (*s) {
+        const CkStatistic *found = NULL;
+        size_t length = 0;
+        for (int i = 0; o->size && i < o->statistics && !found; i++) {
+            const CkStatistic *a = &o->statistic[i];
+            const char *term = a->extreme ? index : a->text;
+            size_t n = strlen(head[a->extreme + 1]);
+            if (strncmp(s, head[a->extreme + 1], n)) continue;
+            while (s[n] == ' ') n++;
+            if (strncmp(s + n, term, strlen(term))) continue;
+            n += strlen(term);
+
+            /* Un esponente dopo T(X_{i}) starebbe dentro la somma. */
+            size_t next = n + strspn(s + n, " ");
+            if (s[next] == '^' || s[next] == '_') continue;
+            found = a;
+            length = n;
+        }
+        if (found) { ck_pb_put(out, "(%c)", found->name); s += length; }
+        else ck_pb_put(out, "%c", *s++);
+    }
+}
+
+/* Legge il valore e le condizioni L > 0. */
+static const CkNode *ck_mx_value(CkOptimum *o, CkLaWork *work, char *text, int *conditions) {
+    static const char joint[] = "\\quad\\text{for }";
+    CkScReader r = {.input = {.at = text, .work = work}, .coordinates = o->letters, .tuple = 1, .exponential = 1};
+    CkLaSource *s = &r.input;
+    char *at = strstr(text, joint);
+    if (at) *at = 0;
+    const CkNode *value = ck_sc_sum_source(&r);
+    ck_la_space(s);
+    if (!value || *s->at) return NULL;
+    if (!at) return value;
+    s->at = at + sizeof joint - 1;
+    do {
+        const CkNode *need = ck_sc_sum_source(&r);
+        if (!need || ck_mentions(need, (char)o->t) || !ck_la_take(s, ">") || !ck_la_take(s, "0")) return NULL;
+        ck_mx_fact(o, need);
+        ++*conditions;
+    } while (ck_la_take(s, ","));
+    ck_la_space(s);
+    return !*s->at && ck_status == CK_ACCEPTED ? value : NULL;
+}
+
+/* Legge l'espressione di una riga dopo la sua parola, fino a fine riga. */
+static const CkNode *ck_mx_entry(const CkOptimum *o) {
+    const CkNode *n = ck_status == CK_ACCEPTED ? ck_read() : NULL;
+    if (ck_status == CK_ACCEPTED && (ck_mentions(n, (char)o->observed) || !ck_tr_line())) ck_reject("malformed certificate: an entry of the maximum");
+    return ck_status == CK_ACCEPTED ? n : NULL;
+}
+
+/* Legge la riga word con la sua espressione. */
+static const CkNode *ck_mx_line(const CkOptimum *o, const char *word) {
+    if (ck_status == CK_ACCEPTED && !ck_word(word)) ck_reject("malformed certificate: an entry of the maximum is missing");
+    return ck_mx_entry(o);
+}
+
+/* Copia n con una lettera nuova, da '\3' in poi, al posto di ogni valore
+ * assoluto: due valori assoluti con lo stesso argomento hanno la stessa
+ * lettera, quindi un'uguaglianza tra le copie vale anche tra gli originali.
+ * Il valore assoluto di un numero si calcola. */
+static const CkNode *ck_mx_opaque(CkOptimum *o, const CkNode *n) {
+    if (!n || ck_status != CK_ACCEPTED || n->kind == CK_NUMBER || n->kind == CK_LETTER) return n;
+    if (n->kind == CK_ABS && ck_only_letter(n->a, 0)) {
+        int sign = ck_constant_sign(n->a);
+        if (sign != 2) return sign < 0 ? ck_pair(CK_NEG, ck_mx_opaque(o, n->a), NULL) : ck_mx_opaque(o, n->a);
+    }
+    if (n->kind == CK_ABS)
+        for (int i = 0; i < CK_MX_MODULI; i++) {
+            if (!o->modulus[i]) o->modulus[i] = n->a;
+            if (ck_same(o->modulus[i], n->a)) return ck_tp_variable('\3' + i);
+        }
+    CkNode *copy = ck_node(n->kind);
+    *copy = *n;
+    copy->a = ck_mx_opaque(o, n->a);
+    copy->b = ck_mx_opaque(o, n->b);
+    copy->c = ck_mx_opaque(o, n->c);
+    return copy;
+}
+
+/* Vuole che a e b siano la stessa funzione. */
+static void ck_mx_identity(CkOptimum *o, const CkNode *a, const CkNode *b) {
+    a = ck_mx_opaque(o, a);
+    b = ck_mx_opaque(o, b);
+    if (ck_status == CK_ACCEPTED && !ck_same(a, b)) ck_comp_zero(ck_pair(CK_SUB, a, b));
+}
+
+/* Il primo logaritmo in n, o NULL. */
+static const CkNode *ck_mx_logarithm(const CkNode *n) {
+    if (!n || n->kind == CK_LN) return n;
+    const CkNode *found = ck_mx_logarithm(n->a);
+    if (!found) found = ck_mx_logarithm(n->b);
+    return found ? found : ck_mx_logarithm(n->c);
+}
+
+/* Copia n con u al posto di e^{\ln u} e 1/u al posto di e^{-\ln u}, dove
+ * u > 0 perché il logaritmo è definito. */
+static const CkNode *ck_mx_unlog(const CkNode *n) {
+    if (!n || ck_status != CK_ACCEPTED || n->kind == CK_NUMBER || n->kind == CK_LETTER) return n;
+    const CkNode *l = n->kind == CK_EXP ? ck_mx_logarithm(n->a) : NULL;
+    if (l && ck_mx_equal(n->a, l)) return l->a;
+    if (l && ck_mx_equal(n->a, ck_pair(CK_NEG, l, NULL))) return ck_pair(CK_DIV, ck_number_node(1), l->a);
+    CkNode *copy = ck_node(n->kind);
+    *copy = *n;
+    copy->a = ck_mx_unlog(n->a);
+    copy->b = ck_mx_unlog(n->b);
+    copy->c = ck_mx_unlog(n->c);
+    return copy;
+}
+
+/* Le condizioni della legge che contengono t valgono in tutto I: ognuna è
+ * uguale alla scrittura della riga domain, o a se stessa se la riga manca, che
+ * è positiva. Da qui in poi è un fatto. */
+static void ck_mx_domain(CkOptimum *o) {
+    for (int k = 0; k < 2 && ck_status == CK_ACCEPTED; k++) {
+        if (!o->domain[k]) continue;
+        const CkNode *written = ck_word("domain") ? ck_mx_entry(o) : o->domain[k];
+        ck_mx_positive(o, written, "the set of the parameter is not inside the domain of the law");
+        ck_mx_identity(o, written, o->domain[k]);
+        ck_mx_fact(o, o->domain[k]);
+    }
+}
+
+/* 320b. Controlla che score sia la derivata di \ell. */
+static void ck_mx_check_score(CkOptimum *o, const CkNode *score) {
+    char t = (char)o->t;
+    if (ck_status != CK_ACCEPTED) return;
+    if (!ck_mx_signs(o, score) || ck_mx_kinked(o->function, t)) { if (ck_status == CK_ACCEPTED) ck_unsupported("the function is not known to be differentiable"); return; }
+    if (!o->likelihood) {
+        if (!ck_mx_signs(o, o->function)) { if (ck_status == CK_ACCEPTED) ck_unsupported("the function is not known to be defined on the whole set"); return; }
+        const CkNode *slope = ck_mx_derivative(o->function, t);
+        ck_mx_identity(o, score, o->minimum ? ck_pair(CK_NEG, slope, NULL) : slope);
+        return;
+    }
+    ck_mx_positive(o, o->function, "the density is not positive on its support");
+    const CkNode *one = ck_mx_score(o->function, t);
+    if (o->size) {
+        const CkNode *with[256] = {0};
+        if (ck_mx_degree(o, score) != 1) { ck_reject("the score is not a sum over the sample"); return; }
+        for (int i = 0; i < o->statistics; i++) {
+            if (o->statistic[i].extreme && ck_mentions(score, o->statistic[i].name)) { ck_reject("the score contains an extreme of the sample"); return; }
+            with[(unsigned char)o->statistic[i].name] = o->statistic[i].summand;
+        }
+        with[o->size] = ck_number_node(1);
+        ck_mx_identity(o, ck_ev_fill(score, with), one);
+        return;
+    }
+    const CkNode *sum = ck_number_node(0);
+    for (int i = 0; i < o->count; i++) {
+        const CkNode *with[256] = {0};
+        with[o->observed] = o->sample[i];
+        sum = ck_pair(CK_ADD, sum, ck_ev_fill(one, with));
+    }
+    ck_mx_identity(o, score, sum);
+}
+
+/* 320c. Controlla che value sia dove l'estremo del sostegno tocca il campione;
+ * ritorna l'estremo, con *side +1 per il superiore e -1 per l'inferiore. */
+static const CkNode *ck_mx_boundary(CkOptimum *o, const CkNode *value, int *side) {
+    char t = (char)o->t;
+    int low = o->from && ck_mentions(o->from, t), high = o->to && ck_mentions(o->to, t);
+    if (ck_status != CK_ACCEPTED) return NULL;
+    if (!o->likelihood || o->discrete || low == high) { ck_unsupported("a maximum on the boundary needs one end of the support that depends on the parameter"); return NULL; }
+    const CkNode *end = low ? o->from : o->to, *at = ck_mx_unlog(ck_prim_at(end, t, value));
+    *side = low ? -1 : 1;
+    if (o->size) {
+        for (int i = 0; i < o->statistics; i++)
+            if (o->statistic[i].extreme == *side) { ck_mx_identity(o, at, ck_tp_variable(o->statistic[i].name)); return end; }
+        ck_reject("the extreme of the sample is not declared");
+        return NULL;
+    }
+    int touched = 0;
+    for (int i = 0; i < o->count && ck_status == CK_ACCEPTED; i++) {
+        const CkNode *gap = low ? ck_pair(CK_SUB, o->sample[i], at) : ck_pair(CK_SUB, at, o->sample[i]);
+        int sign = ck_mx_equal(o->sample[i], at) ? 0 : ck_only_letter(gap, 0) ? ck_constant_sign(gap) : 2;
+        if (sign == 2) ck_unsupported("the extreme of a sample with letters is not known");
+        else if (sign < 0) ck_reject("an observation is outside the support at the stated point");
+        touched |= !sign;
+    }
+    if (ck_status == CK_ACCEPTED && !touched) ck_reject("no observation touches the end of the support at the stated point");
+    return end;
+}
+
+/* Il certificato maximum. */
+static CkAnswer ck_maximum(const char **text, const char **why, long long steps, const CkExpected *expected) {
+    char *source = NULL, *answer = NULL, *value = NULL;
+    const char *claim = NULL;
+    CkPbText plain = {0};
+    CkOptimum o = {0};
+    int conditions = 0, side = 0;
+    ck_begin(*text, steps);
+    ck_positive[0] = ck_nonzero[0] = '\0';
+    ck_unit_letter = 0;
+    CkLaWork work = {(unsigned long long)ck_eval_limit, CK_ARENA_BYTES};
+    if (!ck_word("certificate") || !ck_word("maximum") || !ck_tr_line() || !ck_word("version") || !ck_word("1") || !ck_tr_line() ||
+        !(source = ck_la_source_text(&work)) || !(answer = ck_ls_answer_text(&work, 0)) || !(value = ck_ev_optional(&work, "value"))) {
+        ck_reject("malformed certificate: the header of the maximum");
+        goto done;
+    }
+
+    /* La lettera dell'osservazione è nuova. */
+    for (int c = 'z'; c >= 'a' && !o.observed; c--)
+        if (c != 'e' && c != 'i' && !strchr(source, c) && !strchr(value, c)) o.observed = c;
+    for (int c = 'Z'; c >= 'A' && !o.observed; c--)
+        if (!strchr(source, c) && !strchr(value, c)) o.observed = c;
+    if (!o.observed) { ck_unsupported("every letter is used in the request"); goto done; }
+    if (!ck_mx_source(&o, &work, source, &claim)) { if (ck_status == CK_ACCEPTED) ck_unsupported("the source is not a request for a maximum in one real variable"); goto done; }
+    if (o.likelihood) ck_mx_support(&o);
+    ck_mx_statistics(&o, &work);
+    ck_mx_domain(&o);
+    if (ck_status != CK_ACCEPTED) goto done;
+    for (int i = 0; i < o.statistics; i++)
+        if (o.statistic[i].name == 'i' || o.statistic[i].name == o.observed || ck_comp_letter(source, strlen(source), o.statistic[i].name) ||
+            ck_comp_letter(value, strlen(value), o.statistic[i].name)) {
+            ck_reject("the letter of a statistic is not new");
+            goto done;
+        }
+
+    for (int i = 0; i < o.statistics; i++) if (o.statistic[i].extreme) ck_mx_extreme(&o, &o.statistic[i]);
+    ck_mx_rewrite(&o, &plain, value);
+    const CkNode *point = plain.text ? ck_mx_value(&o, &work, plain.text, &conditions) : NULL;
+    if (!point || ck_mentions(point, (char)o.t)) { if (ck_status == CK_ACCEPTED) ck_reject("the stated point is not an expression without the variable, with conditions L > 0"); goto done; }
+    if (!ck_mx_signs(&o, point)) { if (ck_status == CK_ACCEPTED) ck_unsupported("the stated point is not known to be defined"); goto done; }
+
+    /* Il segno della derivata. */
+    char t = (char)o.t;
+    const CkNode *score = ck_mx_line(&o, "score"), *rising = NULL, *pull = NULL, *entry;
+    ck_mx_check_score(&o, score);
+    if (ck_status == CK_ACCEPTED && ck_word("pull")) {
+        pull = ck_mx_entry(&o);
+        rising = ck_mx_boundary(&o, point, &side);
+        ck_mx_positive(&o, pull, "the likelihood is not monotone where it is positive");
+    } else {
+        const CkNode *level = ck_mx_line(&o, "level"), *target = ck_mx_line(&o, "target"), *factor = ck_mx_line(&o, "factor");
+        if (ck_status != CK_ACCEPTED) goto done;
+        if (o.likelihood && ((o.from && ck_mentions(o.from, t)) || (o.to && ck_mentions(o.to, t)))) { ck_reject("the support depends on the parameter"); goto done; }
+        if (ck_mentions(target, t) || !ck_mx_signs(&o, target) || !ck_mx_signs(&o, level) || ck_mx_kinked(level, t)) {
+            if (ck_status == CK_ACCEPTED) ck_reject("the level or the target of the maximum is not an admissible function");
+            goto done;
+        }
+        ck_mx_positive(&o, factor, "the factor of the derivative is not positive");
+        if (ck_status == CK_ACCEPTED) ck_mx_identity(&o, score, ck_pair(CK_MUL, ck_pair(CK_SUB, target, level), factor));
+        if (ck_status == CK_ACCEPTED) ck_mx_identity(&o, ck_common_form(ck_semantic_real(ck_mx_unlog(ck_prim_at(level, t, point)))), ck_common_form(target));
+        rising = level;
+    }
+
+    /* La crescita, e il punto dentro I. Un estremo del sostegno può anche
+     * calare: allora la parte di I in cui il campione sta nel sostegno è quella
+     * dall'altro lato di t0, e \ell' deve avere l'altro segno. */
+    int falls = side && ck_status == CK_ACCEPTED && ck_word("fall");
+    if (pull) ck_mx_identity(&o, pull, (side > 0) != falls ? ck_pair(CK_NEG, score, NULL) : score);
+    if ((entry = falls ? ck_mx_entry(&o) : ck_mx_line(&o, "rise"))) {
+        const CkNode *slope = ck_mx_derivative(rising, t);
+        ck_mx_positive(&o, entry, "the level is not increasing");
+        ck_mx_identity(&o, entry, falls ? ck_pair(CK_NEG, slope, NULL) : slope);
+    }
+    if (o.low && (entry = ck_mx_line(&o, "above"))) {
+        ck_mx_positive(&o, entry, "the stated point is not above the lower end of the set");
+        ck_mx_identity(&o, entry, ck_pair(CK_SUB, point, o.low));
+    }
+    if (o.high && (entry = ck_mx_line(&o, "below"))) {
+        ck_mx_positive(&o, entry, "the stated point is not below the upper end of the set");
+        ck_mx_identity(&o, entry, ck_pair(CK_SUB, o.high, point));
+    }
+    if (ck_status == CK_ACCEPTED && (!ck_word("end") || !ck_tr_line())) ck_reject("the end of the maximum is missing");
+    if (ck_status != CK_ACCEPTED) goto done;
+
+    /* La risposta. */
+    if (!claim) { if (strcmp(answer, value)) ck_reject("the answer is not the certified point"); }
+    else if (conditions) ck_unsupported("an equality needs a maximum without conditions");
+    else {
+        CkPbText other = {0};
+        ck_mx_rewrite(&o, &other, claim);
+        const CkNode *stated = other.text ? ck_mx_value(&o, &work, other.text, &conditions) : NULL;
+        free(other.text);
+        const CkNode *gap = stated && !conditions ? ck_pair(CK_SUB, stated, point) : NULL;
+        if (!gap || ck_mentions(stated, t)) { if (ck_status == CK_ACCEPTED) ck_unsupported("the other side of the equality is not an expression"); }
+        else if (!strcmp(answer, "true")) ck_mx_identity(&o, stated, point);
+        else if (strcmp(answer, "false")) ck_reject("the answer to an equality is true or false");
+        else {
+            int sign = ck_only_letter(gap, 0) ? ck_constant_sign(gap) : 2;
+            if (sign == 2) ck_unsupported("the two points are not two different numbers");
+            else if (!sign) ck_reject("the two points are equal");
+        }
+    }
+    ck_expect_theorem(expected, source, answer);
+done:;
+    CkAnswer found = ck_status;
+    *why = ck_reason;
+    if (ck_cursor > *text) *text = ck_cursor;
+    ck_positive[0] = ck_nonzero[0] = '\0';
+    ck_finish();
+    for (int i = 0; i < o.statistics; i++) free(o.statistic[i].text);
+    free(plain.text); free(source); free(answer); free(value);
+    return found;
+}
+
+/* =============================================================================
  * 312. CONTROIMMAGINI DI SEMIRETTE: CONTROLLO DELLA DERIVAZIONE
  * =============================================================================
  *
@@ -169935,6 +170770,7 @@ static CkAnswer ck_check_request(const char **text,const char **why,long long st
         return ck_direct_answer(text, why, steps, expected, "interval-pullback", ck_tc_verify);
     if (!strncmp(start, "certificate expectation", 23) && isspace((unsigned char)start[23])) return ck_expectation(text, why, steps, expected);
     if (!strncmp(start, "certificate estimability", 24) && isspace((unsigned char)start[24])) return ck_estimability(text, why, steps, expected);
+    if (!strncmp(start, "certificate maximum", 19) && isspace((unsigned char)start[19])) return ck_maximum(text, why, steps, expected);
     if (!strncmp(start, "certificate composition", 23) && isspace((unsigned char)start[23])) return ck_composition(text, why, steps, expected);
     if (!strncmp(start, "certificate moment-mean", 23) && isspace((unsigned char)start[23])) return ck_moment_mean(text, why, steps, expected);
     static const char derivation[]="certificate cs-derive";

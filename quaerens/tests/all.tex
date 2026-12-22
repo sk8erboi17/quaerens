@@ -29807,6 +29807,67 @@ domain errors, mismatched thresholds and the use of distinct model symbols.
 \end{enumerate}
 
 
+% FILE: maximum_points
+\subsection{Maxima, minima and maximum likelihood estimates}
+The point where a function of one variable, or the likelihood of a sample, is
+largest or smallest. The derivative is written as a positive factor times the
+difference between a constant and an increasing function, or, when an end of
+the support depends on the parameter, the estimate is the value at which that
+end touches the sample. Twenty-six requests ask for the point: sixteen for a
+sample of $n$ observations, five for a sample of numbers, five for a function.
+Three equalities are true and four are false. The last twelve must stay without a
+verdict: a function without an interior extremum, a sample without successes,
+both ends of the support or two kinds of terms that depend on the parameter,
+a likelihood that is not differentiable, a wrong estimate, a parameter inside
+a Gamma function.
+\begin{enumerate}
+\item $\displaystyle \operatorname{MLE}_{t>0}(X_{1},\ldots,X_{n}\sim\operatorname{Gamma}(2,t))$
+\item $\displaystyle \operatorname{MLE}_{0<p<1}(X_{1},\ldots,X_{n}\sim\operatorname{Bin}(k,p))$
+\item $\displaystyle \operatorname{MLE}_{0<p<1}(X_{1},\ldots,X_{n}\sim\operatorname{NegBin}(r,p))$
+\item $\displaystyle \operatorname{MLE}_{t\in\mathbb{R}}(X_{1},\ldots,X_{n}\sim\operatorname{Poisson}(e^{t}))$
+\item $\displaystyle \operatorname{MLE}_{m\in\mathbb{R}}(X_{1},\ldots,X_{n}\sim\operatorname{N}(m,v))$
+\item $\displaystyle \operatorname{MLE}_{s>0}(X_{1},\ldots,X_{n}\sim\operatorname{N}(m,s^{2}))$
+\item $\displaystyle \operatorname{MLE}_{b>0}(X_{1},\ldots,X_{n}\sim\operatorname{Laplace}(m,b))$
+\item $\displaystyle \operatorname{MLE}_{k>0}(X_{1},\ldots,X_{n}\sim\operatorname{Pareto}(c,k))$
+\item $\displaystyle \operatorname{MLE}_{a>0}(X_{1},\ldots,X_{n}\sim\operatorname{Beta}(a,1))$
+\item $\displaystyle \operatorname{MLE}_{t\in\mathbb{R}}(X_{1},\ldots,X_{n}\sim\operatorname{Bin}(1,\frac{e^{t}}{1+e^{t}}))$
+\item $\displaystyle \operatorname{MLE}_{0<p<\frac{1}{2}}(X_{1},\ldots,X_{n}\sim\operatorname{Bin}(1,p))$
+\item $\displaystyle \operatorname{MLE}_{t>0}(X_{1},\ldots,X_{n}\sim\operatorname{Uniform}(0,t))$
+\item $\displaystyle \operatorname{MLE}_{t<b}(X_{1},\ldots,X_{n}\sim\operatorname{Uniform}(t,b))$
+\item $\displaystyle \operatorname{MLE}_{c>0}(X_{1},\ldots,X_{n}\sim\operatorname{Pareto}(c,k))$
+\item $\displaystyle \operatorname{MLE}_{t>0}(X_{1},\ldots,X_{n}\sim\operatorname{Uniform}(0,t^{2}))$
+\item $\displaystyle \operatorname{MLE}_{t>0}(X_{1},\ldots,X_{n}\sim\operatorname{Uniform}(0,\frac{1}{t}))$
+\item $\displaystyle \operatorname{MLE}_{t>0}(1,3,5\sim\operatorname{Gamma}(2,t))$
+\item $\displaystyle \operatorname{MLE}_{t>0}(1,3,5\sim\operatorname{Uniform}(0,t))$
+\item $\displaystyle \operatorname{MLE}_{t>0}(2,8,1,\frac{1}{3}\sim\operatorname{Pareto}(\frac{1}{t},3))$
+\item $\displaystyle \operatorname{MLE}_{t>0}(\frac{4}{7}\sim\operatorname{Beta}(\frac{1}{t},1))$
+\item $\displaystyle \operatorname{MLE}_{t>0}(2,1,4,5\sim\operatorname{Poisson}(t^{2}))$
+\item $\displaystyle \operatorname{argmax}_{0<p<1}(s\ln(p)+(n-s)\ln(1-p))$
+\item $\displaystyle \operatorname{argmin}_{x>0}(x+\frac{a}{x})$
+\item $\displaystyle \operatorname{argmin}_{x>0}(x^{x})$
+\item $\displaystyle \operatorname{argmin}_{x\in\mathbb{R}}(a x^{2}+b x+c)$
+\item $\displaystyle \operatorname{argmin}_{t>0}(t^{3}-2\ln(t))$
+\item $\displaystyle \operatorname{MLE}_{t>0}(1,3,5\sim\operatorname{Gamma}(2,t))=\frac{3}{2}$
+\item $\displaystyle \operatorname{MLE}_{t>0}(X_{1},\ldots,X_{n}\sim\operatorname{Gamma}(2,t))=\frac{1}{2n}\sum_{i=1}^{n} X_{i}$
+\item $\displaystyle \operatorname{argmax}_{x>1}(\frac{\ln(x)}{x})=e$
+\item $\displaystyle \operatorname{MLE}_{t>0}(1,3,5\sim\operatorname{Gamma}(2,t))=\frac{5}{2}$
+\item $\displaystyle \operatorname{MLE}_{t>0}(1,3,5\sim\operatorname{Uniform}(0,t))=3$
+\item $\displaystyle \operatorname{argmax}_{x>1}(\frac{\ln(x)}{x})=\frac{27}{10}$
+\item $\displaystyle \operatorname{argmin}_{t>0}(t^{3}-2\ln(t))=\sqrt[3]{\frac{2}{3}}+\frac{1}{7}$
+\item $\displaystyle \operatorname{argmax}_{x\in\mathbb{R}}(x^{2})$
+\item $\displaystyle \operatorname{argmax}_{0<x<1}(x)$
+\item $\displaystyle \operatorname{argmin}_{0<x<1}(x^{2}-4x)$
+\item $\displaystyle \operatorname{argmin}_{t>0}(\frac{t}{1+t^{2}})$
+\item $\displaystyle \operatorname{argmax}_{x>0}(x^{x})$
+\item $\displaystyle \operatorname{MLE}_{0<p<1}(0\sim\operatorname{Bin}(10,p))$
+\item $\displaystyle \operatorname{MLE}_{t>0}(X_{1},\ldots,X_{n}\sim\operatorname{N}(t,t^{2}))$
+\item $\displaystyle \operatorname{MLE}_{t>0}(X_{1},\ldots,X_{n}\sim\operatorname{Uniform}(-t,t))$
+\item $\displaystyle \operatorname{MLE}_{m\in\mathbb{R}}(X_{1},\ldots,X_{n}\sim\operatorname{Laplace}(m,1))$
+\item $\displaystyle \operatorname{MLE}_{a>0}(X_{1},\ldots,X_{n}\sim\operatorname{Beta}(a,2))$
+\item $\displaystyle \operatorname{MLE}_{t>0}(X_{1},\ldots,X_{n}\sim\operatorname{Gamma}(2,t))=\frac{1}{n}\sum_{i=1}^{n} X_{i}$
+\item $\displaystyle \operatorname{MLE}_{a>0}(X_{1},\ldots,X_{n}\sim\operatorname{Gamma}(a,2))$
+\end{enumerate}
+
 % FILE: expectation_integrals
 \subsection{Expectations as integrals against the density}
 Under a law with a density $k$ the expectation of $g(X)$ is the integral of
