@@ -1069,6 +1069,7 @@
  *       estremi, Weierstrass e Abel, la somma con l'equazione differenziale)
  *   51. Anelli finiti e polinomi: il conto completo (51a-51f)
  *   54. Tipi induttivi: definizioni, valutazione, induzione strutturale
+ *   742. I lemmi che mancano: trovati con gli esempi, poi dimostrati (742a-742g)
  *   71. Potenze di un elemento: il calcolo sugli esponenti (71a-71e, 71b-1 periodi)
  *   72. Le parti di un insieme a meno di finitezza (72a: le regioni; 72b: il
  *       teorema di 15f con l'infinito; 72c: il conto)
@@ -29206,6 +29207,7 @@ static int parse_ring_statement(const char *text, RingStatement *out) {
 #define DT_ARITY 8         /* campi di un costruttore, parametri di una funzione */
 #define DT_FUNCTIONS 32    /* funzioni in una voce */
 #define DT_CLAIMS 16       /* lemmi più l'enunciato */
+#define DT_FOUND 40        /* lemmi trovati dal motore (742) */
 #define DT_LETTERS 52      /* lettere del prefisso: le latine, maiuscole e minuscole, tranne e */
 #define DT_NAME 32         /* caratteri di un nome, \operatorname{...} */
 #define DT_BLOCK 1048576   /* byte di un blocco del deposito */
@@ -29313,7 +29315,7 @@ typedef struct {
     int ctors;
     DtFunction function[DT_FUNCTIONS];
     int functions;
-    DtClaim claim[DT_CLAIMS];
+    DtClaim claim[DT_CLAIMS + DT_FOUND];
     int claims;
 } DtItem;
 
@@ -211399,6 +211401,8 @@ static int uses_rings(const char *formula) {
  *        distinguono i costruttori di una lettera su cui un \mathbf{match}
  *        si è fermato. Ogni clausola di una foglia si dimostra con prove().
  *        Il certificato e la dimostrazione scritta crescono con la ricerca.
+ *   742. Quando la ricerca si ferma, i lemmi che mancano: trovati
+ *        confrontando i termini sui valori piccoli e dimostrati con 54j.
  *   54k. Il verdetto.
  *
  * Perché l'astrazione è corretta. Se \forall a, b, ...\ P(a, b, ...) vale
@@ -211429,7 +211433,8 @@ static Verdict prove_numbers_leaf(const char *formula, const char *header, size_
 #define DT_MAX_LIFTS 64           /* \mathbf{if} portati fuori in una foglia */
 #define DT_MAX_PROVE 600          /* chiamate di prove() per una voce */
 #define DT_SPLIT_DEPTH 3          /* casi uno dentro l'altro sotto una foglia */
-#define DT_MAX_INSTANCES 10       /* ipotesi di una foglia */
+#define DT_MAX_INSTANCES 10       /* ipotesi di una foglia, scelte come in 54i */
+#define DT_HYPOTHESES 32          /* ipotesi di una foglia, quando le sceglie la riscrittura (742e) */
 #define DT_CERT_VARS 1000000      /* le lettere di un certificato sono numeri sotto questo (checker.c) */
 #define DT_MAX_TRIALS 20000       /* valori provati cercando un controesempio a un enunciato */
 #define DT_VALUES 400             /* valori piccoli di un tipo */
@@ -211480,6 +211485,14 @@ static void dt_cut(DtText *out, size_t used) {
 #define DT_RENAMED 1000
 static long dt_steps;
 static int dt_prove_calls, dt_failed, dt_fresh, dt_case_names;
+
+/* Quante chiamate di prove() il lavoro in corso può arrivare a fare, e se il
+ * motore sta cercando i lemmi che mancano (742): allora le istanze di una
+ * foglia le sceglie la riscrittura. */
+static int dt_prove_limit = DT_MAX_PROVE, dt_exploring;
+
+/* Gli enunciati già dimostrati, nell'ordine: quelli che una foglia può usare. */
+static int dt_sequence[DT_CLAIMS + DT_FOUND], dt_sequence_count;
 
 /* =============================================================================
  * 54a. Le definizioni
@@ -212089,7 +212102,7 @@ static DtTerm *dt_premises(DtTerm *f) {
  * in forma (dt_settle()), riscritta con le uguaglianze delle ipotesi e con
  * le premesse semplificate. */
 static DtTerm *dt_leaf_formula(DtTerm *const *hyps, int count, DtTerm *goal) {
-    DtTerm *from[DT_MAX_INSTANCES], *to[DT_MAX_INSTANCES], *all = NULL;
+    DtTerm *from[DT_HYPOTHESES], *to[DT_HYPOTHESES], *all = NULL;
     int rules = 0;
     for (int i = 0; i < count; i++) {
         DtTerm *h = dt_settle(hyps[i]);
@@ -212537,9 +212550,9 @@ static void dt_prepare_values(void) {
         for (int c = 0; c < dt_item.ctors; c++) dt_grow(c, 0, size - 1, args, size);
 }
 
-/* Cerca un controesempio all'enunciato numero k. Ritorna 1, con i valori
- * delle sue lettere in values[], se ne trova uno. */
-static int dt_refute(int k, DtTerm **values) {
+/* Cerca un controesempio all'enunciato numero k tra i primi shots valori.
+ * Ritorna 1, con i valori delle sue lettere in values[], se ne trova uno. */
+static int dt_refute(int k, int shots, DtTerm **values) {
     static const long long window[3][6] = {{0, 1, -1, 2, -2, 3}, {0, 1, 2, 3}, {1, 2, 3}};
     static const int width[3] = {6, 4, 3};
     const DtClaim *claim = &dt_item.claim[k];
@@ -212556,8 +212569,8 @@ static int dt_refute(int k, DtTerm **values) {
 
     /* Per livelli: al livello L ogni lettera prende i valori di dimensione
      * fino a L, e almeno una ne prende uno di dimensione L. */
-    long budget = 4 * DT_MAX_STEPS;
-    for (int level = 1, trials = 0; level <= DT_VALUE_SIZE && trials < DT_MAX_TRIALS && budget > 0 && !dt_broken; level++) {
+    long budget = 800L * shots;
+    for (int level = 1, trials = 0; level <= DT_VALUE_SIZE && trials < shots && budget > 0 && !dt_broken; level++) {
         int allowed[DT_LETTERS], any = claim->count == 0;
         for (int i = 0; i < claim->count; i++) {
             for (allowed[i] = 0; allowed[i] < count[i] && sizes[i][allowed[i]] <= level; allowed[i]++) continue;
@@ -212565,7 +212578,7 @@ static int dt_refute(int k, DtTerm **values) {
             index[i] = 0;
         }
         if (any < 0) continue;
-        for (long visited = 0; visited < 50L * DT_MAX_TRIALS && trials < DT_MAX_TRIALS && budget > 0; visited++) {
+        for (long visited = 0; visited < 50L * shots && trials < shots && budget > 0; visited++) {
             int top = claim->count == 0 && level == 1;
             for (int i = 0; i < claim->count; i++) top |= sizes[i][index[i]] == level;
             if (top) {
@@ -212693,10 +212706,10 @@ static void dt_collect_calls(DtTerm *t, DtTerm **calls, int *count, int cap) {
     for (int i = 0; i < last; i++) dt_collect_calls(t->arg[i], calls, count, cap);
 }
 
-/* Aggiunge a list (count elementi, al più DT_MAX_INSTANCES) l'istanza
- * candidate, se non c'è già. */
-static void dt_add_instance(DtInstance *list, int *count, DtInstance *candidate, int letters) {
-    if (*count == DT_MAX_INSTANCES) return;
+/* Aggiunge a list (count elementi, al più limit) l'istanza candidate, se non
+ * c'è già. */
+static void dt_add_instance(DtInstance *list, int *count, DtInstance *candidate, int letters, int limit) {
+    if (*count >= limit) return;
     for (int i = 0; i < *count; i++) {
         int same = list[i].lemma == candidate->lemma && list[i].field == candidate->field;
         for (int j = 0; same && j < letters; j++) same = dt_same(list[i].terms[j], candidate->terms[j]);
@@ -212706,18 +212719,17 @@ static void dt_add_instance(DtInstance *list, int *count, DtInstance *candidate,
     list[(*count)++] = *candidate;
 }
 
-/* Le istanze di una foglia, in out[]: prima quelle dell'ipotesi induttiva
- * (dagli schemi, o identiche), poi quelle dei lemmi. Ritorna quante sono. */
-static int dt_gather(const DtLeaf *leaf, DtInstance *out) {
-    enum { TARGETS = 128, TRIGGERS = 32 };
-    const DtClaim *claim = &dt_item.claim[leaf->claim];
-    DtTerm *targets[TARGETS], *triggers[TRIGGERS];
-    int count = 0, target_count = 0;
-    dt_collect_calls(dt_settle(leaf->goal), targets, &target_count, TARGETS);
+enum { DT_TARGETS = 128, DT_TRIGGERS = 32 }; /* chiamate di una condizione, e di un'ipotesi, che si confrontano */
 
-    /* L'ipotesi induttiva, per ogni campo del tipo della lettera. */
+/* Aggiunge a out[] (count elementi, al più limit) le istanze dell'ipotesi
+ * induttiva della foglia, per ogni campo del tipo della lettera: dagli
+ * schemi confrontati con le chiamate targets[], o identica se per quel
+ * campo non ce n'è nessuna. */
+static void dt_gather_hypotheses(const DtLeaf *leaf, DtTerm **targets, int target_count, DtInstance *out, int *count, int limit) {
+    const DtClaim *claim = &dt_item.claim[leaf->claim];
+    DtTerm *triggers[DT_TRIGGERS];
     for (int j = 0; j < leaf->field_count && leaf->induction >= 0; j++) {
-        int v = claim->var[leaf->induction], field = leaf->fields[j], others[DT_LETTERS], m = 0, before = count;
+        int v = claim->var[leaf->induction], field = leaf->fields[j], others[DT_LETTERS], m = 0, given = 0;
         if (dt_vars[field].sort != dt_vars[v].sort) continue;
         DtTerm *image = dt_sigma(leaf, dt_var(field));
         DtInstance candidate = {.lemma = -1, .field = field, .source = leaf->claim};
@@ -212729,7 +212741,7 @@ static int dt_gather(const DtLeaf *leaf, DtInstance *out) {
         /* Gli schemi: le chiamate dell'ipotesi che nominano le altre
          * lettere; una lettera che lo schema non lega resta com'è. */
         int trigger_count = 0;
-        dt_collect_calls(dt_settle(dt_subst(claim->body, 1, &v, &image)), triggers, &trigger_count, TRIGGERS);
+        dt_collect_calls(dt_settle(dt_subst(claim->body, 1, &v, &image)), triggers, &trigger_count, DT_TRIGGERS);
         for (int t = 0; t < trigger_count; t++) {
             if (!dt_mentions(triggers[t], others, m)) continue;
             for (int s = 0; s < target_count; s++) {
@@ -212738,48 +212750,197 @@ static int dt_gather(const DtLeaf *leaf, DtInstance *out) {
                 DtInstance found = candidate;
                 for (int i = 0, o = 0; i < claim->count; i++)
                     if (i != leaf->induction && bind[o++]) found.terms[i] = bind[o - 1];
-                dt_add_instance(out, &count, &found, claim->count);
+                dt_add_instance(out, count, &found, claim->count, limit);
             }
         }
-        if (count == before) dt_add_instance(out, &count, &candidate, claim->count);
+        for (int i = 0; i < *count; i++) given |= out[i].lemma < 0 && out[i].field == field;
+        if (!given) dt_add_instance(out, count, &candidate, claim->count, limit);
+    }
+}
+
+/* Aggiunge a out[] le istanze del lemma numero k dagli schemi, una chiamata o
+ * due, confrontati con le chiamate targets[]. */
+static void dt_gather_lemma(int k, DtTerm **targets, int target_count, DtInstance *out, int *count, int limit) {
+    const DtClaim *lemma = &dt_item.claim[k];
+    DtTerm *triggers[DT_TRIGGERS];
+    DtInstance partial[16];
+    int partial_count = 0, trigger_count = 0;
+    if (!lemma->count) {
+        DtInstance ground = {.lemma = k, .field = -1, .source = k};
+        dt_add_instance(out, count, &ground, 0, limit);
+        return;
+    }
+    dt_collect_calls(dt_settle(lemma->body), triggers, &trigger_count, DT_TRIGGERS);
+    for (int t = 0; t < trigger_count; t++) {
+        if (!dt_mentions(triggers[t], lemma->var, lemma->count)) continue;
+        for (int s = 0; s < target_count; s++) {
+            DtInstance found = {.lemma = k, .field = -1, .source = k};
+            if (!dt_unify(triggers[t], targets[s], lemma->var, lemma->count, found.terms)) continue;
+            int full = 1;
+            for (int i = 0; i < lemma->count; i++) full &= found.terms[i] != NULL;
+            if (full) dt_add_instance(out, count, &found, lemma->count, limit);
+            else if (partial_count < 16) partial[partial_count++] = found;
+        }
     }
 
-    /* I lemmi dimostrati prima: le istanze dagli schemi, una chiamata o due. */
-    for (int k = 0; k < leaf->claim; k++) {
-        const DtClaim *lemma = &dt_item.claim[k];
-        DtInstance partial[16];
-        int partial_count = 0, trigger_count = 0;
-        if (!lemma->count) {
-            DtInstance ground = {.lemma = k, .field = -1, .source = k};
-            dt_add_instance(out, &count, &ground, 0);
-            continue;
-        }
-        dt_collect_calls(dt_settle(lemma->body), triggers, &trigger_count, TRIGGERS);
-        for (int t = 0; t < trigger_count; t++) {
-            if (!dt_mentions(triggers[t], lemma->var, lemma->count)) continue;
-            for (int s = 0; s < target_count; s++) {
-                DtInstance found = {.lemma = k, .field = -1, .source = k};
-                if (!dt_unify(triggers[t], targets[s], lemma->var, lemma->count, found.terms)) continue;
-                int full = 1;
-                for (int i = 0; i < lemma->count; i++) full &= found.terms[i] != NULL;
-                if (full) dt_add_instance(out, &count, &found, lemma->count);
-                else if (partial_count < 16) partial[partial_count++] = found;
+    /* Due chiamate insieme: le scelte che non si contraddicono. */
+    for (int a = 0; a < partial_count; a++)
+        for (int b = a + 1; b < partial_count; b++) {
+            DtInstance merged = partial[a];
+            int full = 1;
+            for (int i = 0; i < lemma->count && full; i++) {
+                if (!merged.terms[i]) merged.terms[i] = partial[b].terms[i];
+                else if (partial[b].terms[i] && !dt_same(merged.terms[i], partial[b].terms[i])) full = 0;
+                full &= merged.terms[i] != NULL;
             }
+            if (full) dt_add_instance(out, count, &merged, lemma->count, limit);
         }
+}
 
-        /* Due chiamate insieme: le scelte che non si contraddicono. */
-        for (int a = 0; a < partial_count; a++)
-            for (int b = a + 1; b < partial_count; b++) {
-                DtInstance merged = partial[a];
-                int full = 1;
-                for (int i = 0; i < lemma->count && full; i++) {
-                    if (!merged.terms[i]) merged.terms[i] = partial[b].terms[i];
-                    else if (partial[b].terms[i] && !dt_same(merged.terms[i], partial[b].terms[i])) full = 0;
-                    full &= merged.terms[i] != NULL;
-                }
-                if (full) dt_add_instance(out, &count, &merged, lemma->count);
-            }
+/* Le istanze di una foglia, in out[]: prima quelle dell'ipotesi induttiva
+ * (dagli schemi, o identiche), poi quelle dei lemmi. Ritorna quante sono. */
+static int dt_gather(const DtLeaf *leaf, DtInstance *out) {
+    DtTerm *targets[DT_TARGETS];
+    int count = 0, target_count = 0;
+    dt_collect_calls(dt_settle(leaf->goal), targets, &target_count, DT_TARGETS);
+    dt_gather_hypotheses(leaf, targets, target_count, out, &count, DT_MAX_INSTANCES);
+    for (int s = 0; s < dt_sequence_count; s++) dt_gather_lemma(dt_sequence[s], targets, target_count, out, &count, DT_MAX_INSTANCES);
+    return count;
+}
+
+/* -----------------------------------------------------------------------------
+ * 742b. L'ordine sui termini
+ * -----------------------------------------------------------------------------
+ *
+ * Per usare un'uguaglianza come regola serve un verso, e serve che a forza
+ * di applicare regole ci si fermi. L'ordine lessicografico dei cammini
+ * (Dershowitz) dà tutte e due le cose. Si fissa quale simbolo pesa di più:
+ * qui i numeri, poi l'aritmetica, i costruttori e le funzioni, ognuna più
+ * della precedente, perché una funzione dichiarata dopo si spiega con
+ * quelle dichiarate prima. Allora s > t se t è un argomento di s o ne è
+ * superato, oppure se il simbolo di s pesa di più di quello di t e s supera
+ * ogni argomento di t, oppure se il simbolo è lo stesso, s supera ogni
+ * argomento di t e il primo argomento diverso di s supera il suo. L'ordine
+ * è ben fondato, si conserva sostituendo le lettere, e s > t chiede che t
+ * non nomini lettere che s non ha.
+ *
+ * Un'uguaglianza che non si lascia ordinare, come
+ * \operatorname{Add}(m, n) = \operatorname{Add}(n, m), si usa solo sulle
+ * istanze che scendono: lì le lettere del caso contano come costanti, in
+ * ordine (ground).
+ */
+
+/* Il peso del simbolo in testa a t. */
+static int dt_rank(const DtTerm *t) {
+    return t->kind == DT_CALL ? 1000 + t->symbol : t->kind == DT_CTOR ? 100 + t->symbol : t->kind == DT_NUM ? 0 : 2 + (int)t->kind;
+}
+
+/* Ritorna 1 se t nomina la lettera v fuori dai casi. */
+static int dt_names(const DtTerm *t, int v) {
+    if (t->kind == DT_VAR) return t->symbol == v;
+    int last = t->kind == DT_MATCH ? 1 : t->count;
+    for (int i = 0; i < last; i++)
+        if (dt_names(t->arg[i], v)) return 1;
+    return 0;
+}
+
+/* Ritorna 1 se s supera t nell'ordine di 742b; ground: le lettere sono
+ * costanti, ordinate dal loro numero, sotto ogni altro simbolo. */
+static int dt_above(const DtTerm *s, const DtTerm *t, int ground) {
+    if (dt_same(s, t)) return 0;
+    if (t->kind == DT_VAR && s->kind != DT_VAR) return ground || dt_names(s, t->symbol);
+    if (s->kind == DT_VAR) return ground && t->kind == DT_VAR && s->symbol > t->symbol;
+    int last = s->kind == DT_MATCH ? 1 : s->count, other = t->kind == DT_MATCH ? 1 : t->count;
+    for (int i = 0; i < last; i++)
+        if (dt_same(s->arg[i], t) || dt_above(s->arg[i], t, ground)) return 1;
+    int a = dt_rank(s), b = dt_rank(t);
+    if (a < b) return 0;
+    if (a == b && s->kind == DT_NUM) return s->value > t->value;
+    for (int i = 0; i < other; i++)
+        if (!dt_above(s, t->arg[i], ground)) return 0;
+    if (a > b) return 1;
+    for (int i = 0; i < last && i < other; i++)
+        if (!dt_same(s->arg[i], t->arg[i])) return dt_above(s->arg[i], t->arg[i], ground);
+    return 0;
+}
+
+/* -----------------------------------------------------------------------------
+ * 742e. La foglia riscritta con i lemmi
+ * -----------------------------------------------------------------------------
+ *
+ * Con molti lemmi le istanze possibili sono troppe, e quelle di 54i, prese
+ * nell'ordine, non sono le più utili. Qui le sceglie la riscrittura: si
+ * guarda la condizione della foglia com'è dopo le istanze già prese, e in
+ * ogni chiamata ferma che è il lato grande di un lemma si applica il lemma,
+ * dalle chiamate più interne, finché nessuna si riscrive più. Ogni
+ * applicazione è un'istanza; l'uguaglianza che dice riscrive la condizione
+ * da sé (54e), e checker.c rifà lo stesso conto. I lemmi che non sono
+ * uguaglianze danno alla fine le loro istanze sulle chiamate rimaste.
+ */
+
+#define DT_ROUNDS 8 /* giri di riscrittura di una foglia */
+#define DT_FACTS 10 /* istanze di lemmi che non sono uguaglianze, in una foglia */
+
+/* Ritorna 1 se t ha s tra i suoi sottotermini propri, fuori dai casi. */
+static int dt_inside(const DtTerm *t, const DtTerm *s) {
+    int last = t->kind == DT_MATCH ? 1 : t->count;
+    for (int i = 0; i < last; i++)
+        if (dt_same(t->arg[i], s) || dt_inside(t->arg[i], s)) return 1;
+    return 0;
+}
+
+/* Le istanze per la foglia leaf, in out[] (al più DT_HYPOTHESES). */
+static int dt_gather_by_rewriting(const DtLeaf *leaf, DtInstance *out) {
+    DtTerm *targets[DT_TARGETS], *hyps[DT_HYPOTHESES];
+    int count = 0, target_count = 0;
+    DtTerm *body[DT_CLAIMS + DT_FOUND], *side[DT_CLAIMS + DT_FOUND];
+    for (int s = 0; s < dt_sequence_count; s++) {
+        const DtClaim *lemma = &dt_item.claim[dt_sequence[s]];
+        body[s] = dt_settle(lemma->body);
+        side[s] = NULL;
+        if (body[s]->kind != DT_EQ) continue;
+        DtTerm *from = body[s]->arg[dt_rewritable(body[s]->arg[0]) ? 0 : 1];
+        int full = from->kind == DT_CALL;
+        for (int i = 0; full && i < lemma->count; i++) full = dt_names(from, lemma->var[i]);
+        if (full) side[s] = from;
     }
+    if (dt_failed) return 0;
+    for (int round = 0; round < DT_ROUNDS; round++) {
+        int before = count;
+        DtTerm *f = dt_leaf_formula(hyps, count, leaf->goal);
+        if (dt_failed) return count;
+        target_count = 0;
+        dt_collect_calls(f, targets, &target_count, DT_TARGETS);
+        dt_gather_hypotheses(leaf, targets, target_count, out, &count, DT_HYPOTHESES / 2);
+
+        /* Le chiamate che un lemma riscrive; poi solo le più interne. */
+        int chosen[DT_TARGETS];
+        DtInstance found[DT_TARGETS];
+        for (int t = 0; t < target_count; t++) {
+            chosen[t] = 0;
+            for (int s = 0; s < dt_sequence_count && !chosen[t]; s++) {
+                const DtClaim *lemma = &dt_item.claim[dt_sequence[s]];
+                if (!side[s]) continue;
+                found[t] = (DtInstance){.lemma = dt_sequence[s], .field = -1, .source = dt_sequence[s]};
+                if (!dt_unify(side[s], targets[t], lemma->var, lemma->count, found[t].terms)) continue;
+                DtTerm *other = body[s]->arg[side[s] == body[s]->arg[0]];
+                other = dt_normal(dt_subst(other, lemma->count, lemma->var, found[t].terms));
+                chosen[t] = !dt_failed && dt_above(targets[t], other, 1);
+            }
+        }
+        for (int t = 0; t < target_count; t++) {
+            int inner = chosen[t];
+            for (int u = 0; u < target_count && inner; u++) inner = !(chosen[u] && dt_inside(targets[t], targets[u]));
+            if (inner) dt_add_instance(out, &count, &found[t], dt_item.claim[found[t].lemma].count, DT_HYPOTHESES - DT_FACTS);
+        }
+        for (int i = before; i < count; i++) hyps[i] = out[i].formula;
+        if (count == before) break;
+    }
+
+    /* I lemmi che non riscrivono, sulle chiamate rimaste. */
+    int limit = count + DT_FACTS;
+    for (int s = 0; s < dt_sequence_count; s++)
+        if (!side[s]) dt_gather_lemma(dt_sequence[s], targets, target_count, out, &count, limit);
     return count;
 }
 
@@ -212851,7 +213012,7 @@ static char dt_method[256];
 static int dt_numbers(DtTerm *f, DtText *lines, int *refuted) {
     DtText latex = {0}, sexpr = {0}, header = {0};
     int done = 0;
-    if (dt_abstract(f, &latex, &sexpr) && dt_prove_calls < DT_MAX_PROVE) {
+    if (dt_abstract(f, &latex, &sexpr) && dt_prove_calls < dt_prove_limit) {
         dt_prove_calls++;
         dt_put(&header, "certificate numbers\nkind int\nstatement %s\nholds\n", sexpr.text);
         Verdict verdict = prove_numbers_leaf(latex.text, header.text, header.used);
@@ -212927,10 +213088,10 @@ static DtTerm *dt_prune(DtTerm *f, int *drop, int *dropped) {
  * clausola per clausola (FM_CASES). Se ci riesce scrive la foglia nel
  * certificato e nella dimostrazione e ritorna 1. */
 static int dt_attempt(const DtLeaf *leaf) {
-    DtInstance instance[DT_MAX_INSTANCES];
-    DtTerm *hyps[DT_MAX_INSTANCES], *clause[DT_PREMISES];
+    DtInstance instance[DT_HYPOTHESES];
+    DtTerm *hyps[DT_HYPOTHESES], *clause[DT_PREMISES];
     dt_failed = 0;
-    int count = dt_gather(leaf, instance), clauses = 0;
+    int count = dt_exploring ? dt_gather_by_rewriting(leaf, instance) : dt_gather(leaf, instance), clauses = 0;
     for (int i = 0; i < count; i++) hyps[i] = instance[i].formula;
     DtTerm *f = dt_leaf_formula(hyps, count, leaf->goal);
     int closed = !dt_failed && f->kind != DT_FALSE && (f->kind == DT_TRUE || dt_conjuncts(f, clause, &clauses));
@@ -213036,7 +213197,7 @@ static int dt_close(const DtLeaf *leaf, int depth) {
     dt_cut(&dt_cert, cert_mark);
     dt_cut(&dt_proof, proof_mark);
     dt_release(memory);
-    if (depth == 0 || dt_steps < 0 || dt_prove_calls >= DT_MAX_PROVE) return 0;
+    if (depth == 0 || dt_steps < 0 || dt_prove_calls >= dt_prove_limit) return 0;
 
     /* La lettera su cui distinguere i casi. */
     int v = dt_split_candidate(dt_settle(leaf->goal));
@@ -213108,7 +213269,7 @@ static int dt_prove_claim(int k) {
         while (at > 0 && score[claim->var[order[at - 1]]] < score[claim->var[i]]) { order[at] = order[at - 1]; at--; }
         order[at] = i;
     }
-    for (int n = 0; n < candidates && dt_steps >= 0 && dt_prove_calls < DT_MAX_PROVE; n++) {
+    for (int n = 0; n < candidates && dt_steps >= 0 && dt_prove_calls < dt_prove_limit; n++) {
         int p = order[n], v = claim->var[p], proved = 1;
         const DtType *type = &dt_item.type[dt_vars[v].sort];
         dt_case_names = 0;
@@ -213137,6 +213298,848 @@ static int dt_prove_claim(int k) {
     dt_cut(&dt_cert, cert_mark);
     dt_cut(&dt_proof, proof_mark);
     return 0;
+}
+
+/* =============================================================================
+ * 742. I LEMMI CHE MANCANO: TROVATI CON GLI ESEMPI, POI DIMOSTRATI
+ * ============================================================================
+ *
+ * Il problema. L'induzione di 54j si ferma spesso su un fatto vero che
+ * nessuno ha scritto. Per dimostrare \operatorname{Reverse}(\operatorname{Reverse}(a)) = a
+ * serve sapere che rovesciare una lista concatenata è concatenare le due
+ * rovesciate, nell'altro ordine; per dimostrare che un accumulatore vuoto
+ * dà la lista rovesciata serve dire che cosa fa un accumulatore qualunque.
+ * Sono i lemmi ausiliari che un libro chiede al lettore di inventare.
+ *
+ * L'idea: guardare gli esempi. Le funzioni della voce si calcolano, quindi
+ * due espressioni si possono confrontare su molti valori: se
+ * \operatorname{Append}(\operatorname{Append}(a, b), c) e
+ * \operatorname{Append}(a, \operatorname{Append}(b, c)) danno lo stesso
+ * risultato su 64 scelte di a, b, c, che siano uguali è una buona
+ * congettura. Una congettura non è un fatto: diventa un lemma solo se 54j la
+ * dimostra per induzione, con i lemmi trovati prima, e checker.c la
+ * ricontrolla come ogni altro enunciato del certificato. Gli esempi
+ * scelgono che cosa provare, non decidono nulla.
+ *
+ * È il metodo delle ricerche sull'esplorazione di teorie (QuickSpec,
+ * HipSpec: Claessen, Johansson, Rosén, Smallbone), adattato a ciò che c'è:
+ * i valori piccoli di 54h, la valutazione N di 54c, la dimostrazione di
+ * 54j. Non contiene nessun lemma noto né nessun nome: le congetture
+ * nascono dalle definizioni della voce.
+ *
+ *   742a. I valori come numeri. Un valore chiuso si conserva una volta sola
+ *         e si nomina con un indice, così confrontare due espressioni su
+ *         tutti gli esempi è confrontare due vettori di interi, e un conto
+ *         già fatto si ritrova in una memoria.
+ *   742b. L'ordine sui termini, che dice quale lato di un'uguaglianza si
+ *         riscrive nell'altro.
+ *   742c. Le congetture, con le loro prove.
+ *   742d. I termini, per dimensione crescente. Un termine che vale sempre
+ *         quanto uno già visto dà un'uguaglianza e non si usa per costruirne
+ *         altri; uno nuovo si prova a scrivere con quelli più semplici:
+ *         un intero come polinomio di grado al più 2, una condizione come
+ *         congiunzione o disgiunzione; poi le disuguaglianze e le
+ *         implicazioni tra i termini più semplici.
+ *   742e. La foglia riscritta con i lemmi: quali istanze servono.
+ *   742f. Il giro: un livello di termini, le dimostrazioni delle sue
+ *         congetture, di nuovo l'enunciato.
+ *   742g. Il certificato: solo i lemmi che servono, nell'ordine in cui
+ *         sono dimostrati.
+ */
+
+#define DT_SAMPLES 64          /* scelte di valori su cui si confrontano i termini */
+#define DT_CLOSED 65536        /* valori chiusi distinti */
+#define DT_MEMO 131072         /* conti ricordati */
+#define DT_THEORY 3000         /* termini esaminati */
+#define DT_THEORY_SIZE 5       /* dimensione dei termini */
+#define DT_CONJECTURES 600     /* congetture per una voce */
+#define DT_ATOMS 12            /* termini con cui se ne scrive un altro */
+#define DT_QUADRATIC_ATOMS 6   /* quelli di cui si prendono anche i prodotti */
+#define DT_SHOTS 400           /* valori provati su una congettura prima di cercarne la dimostrazione */
+#define DT_LEMMA_PROVE 40      /* chiamate di prove() per una congettura */
+#define DT_PROVE_STEPS 20000L     /* quanti passi di N vale una chiamata di prove() */
+#define DT_SEARCH_STEPS 60000000L /* passi di N per tutta la ricerca di una voce */
+
+/* -----------------------------------------------------------------------------
+ * 742a. I valori come numeri
+ * -----------------------------------------------------------------------------
+ *
+ * Un valore chiuso (un numero, un valore di verità, un albero di
+ * costruttori) si scrive come la sequenza dei suoi nodi in ordine
+ * anticipato: due valori sono uguali se e solo se lo sono le sequenze,
+ * perché il costruttore dice quanti campi seguono.
+ */
+
+/* Un valore chiuso conservato: dove comincia la sua sequenza in dt_codes,
+ * quanto è lunga, e l'albero nel deposito. next è il valore seguente con la
+ * stessa impronta, o -1. */
+typedef struct {
+    size_t at, length;
+    DtTerm *term;
+    int next;
+} DtClosed;
+
+/* Un conto ricordato: il nodo (kind, symbol) applicato ai valori arg[] dà
+ * value (-1: il conto non arriva a un valore). */
+typedef struct {
+    int used, kind, symbol, arg[DT_ARITY], value;
+} DtMemo;
+
+static DtClosed dt_closed[DT_CLOSED];
+static int dt_closed_count, dt_closed_first[4096];
+static long long *dt_codes;
+static size_t dt_codes_used, dt_codes_capacity;
+static DtMemo dt_memo[DT_MEMO];
+static long dt_search_steps;    /* i passi di N che restano alla ricerca dei lemmi */
+
+/* Aggiunge a dt_codes la sequenza di t. Ritorna 0 se t non è un valore
+ * chiuso o la memoria manca. */
+static int dt_encode(const DtTerm *t) {
+    if (dt_codes_used + 2 > dt_codes_capacity) {
+        size_t capacity = dt_codes_capacity ? 2 * dt_codes_capacity : 65536;
+        long long *grown = realloc(dt_codes, capacity * sizeof *grown);
+        if (!grown) return 0;
+        dt_codes = grown;
+        dt_codes_capacity = capacity;
+    }
+    if (t->kind == DT_NUM || t->kind == DT_TRUE || t->kind == DT_FALSE) {
+        dt_codes[dt_codes_used++] = -1 - (long long)t->kind;
+        dt_codes[dt_codes_used++] = t->kind == DT_NUM ? t->value : 0;
+        return 1;
+    }
+    if (t->kind != DT_CTOR) return 0;
+    dt_codes[dt_codes_used++] = t->symbol;
+    for (int i = 0; i < t->count; i++)
+        if (!dt_encode(t->arg[i])) return 0;
+    return 1;
+}
+
+/* L'albero della sequenza che comincia in *at; porta *at dopo di lei. */
+static DtTerm *dt_decode(const long long **at) {
+    long long head = *(*at)++;
+    if (head < 0) {
+        long long value = *(*at)++;
+        return head == -1 - (long long)DT_NUM ? dt_num(value) : dt_constant(head == -1 - (long long)DT_TRUE);
+    }
+    DtTerm *t = dt_node(DT_CTOR, dt_item.ctor[head].arity);
+    t->symbol = (int)head;
+    t->sort = dt_item.ctor[head].type;
+    for (int i = 0; i < t->count; i++) t->arg[i] = dt_decode(at);
+    return t;
+}
+
+/* Il numero del valore t, conservato se è nuovo; -1 se t non è un valore
+ * chiuso o non c'è posto. Libera il deposito fino a mark: t e i conti che
+ * l'hanno prodotto non servono più, resta la copia. */
+static int dt_intern(const DtTerm *t, DtMark mark) {
+    size_t at = dt_codes_used;
+    int closed = dt_encode(t);
+    dt_release(mark);
+    size_t length = dt_codes_used - at;
+    dt_codes_used = at;
+    if (!closed) return -1;
+    unsigned long long h = 1469598103934665603ULL;
+    for (size_t i = 0; i < length; i++) h = (h ^ (unsigned long long)dt_codes[at + i]) * 1099511628211ULL;
+    int slot = (int)(h >> 20 & 4095);
+    for (int k = dt_closed_first[slot]; k >= 0; k = dt_closed[k].next)
+        if (dt_closed[k].length == length && !memcmp(dt_codes + dt_closed[k].at, dt_codes + at, length * sizeof *dt_codes)) return k;
+    if (dt_closed_count == DT_CLOSED) return -1;
+    dt_codes_used = at + length;
+    const long long *from = dt_codes + at;
+    DtTerm *copy = dt_decode(&from);
+    if (dt_broken) return -1;
+    dt_closed[dt_closed_count] = (DtClosed){at, length, copy, dt_closed_first[slot]};
+    dt_closed_first[slot] = dt_closed_count;
+    return dt_closed_count++;
+}
+
+/* Il valore (il suo numero) del nodo kind, symbol, sort applicato ai valori
+ * args[0..count), o -1. */
+static int dt_apply(DtKind kind, int symbol, int sort, int count, const int *args) {
+    unsigned h = (unsigned)kind * 31u + (unsigned)symbol;
+    for (int i = 0; i < count; i++) {
+        if (args[i] < 0) return -1;
+        h = (h ^ (unsigned)args[i]) * 2654435761u;
+    }
+    DtMemo *memo = &dt_memo[(h >> 8) % DT_MEMO];
+    int same = memo->used && memo->kind == (int)kind && memo->symbol == symbol;
+    for (int i = 0; same && i < count; i++) same = memo->arg[i] == args[i];
+    if (same) return memo->value;
+    DtMark mark = dt_mark();
+    DtTerm *t = dt_node(kind, count);
+    t->symbol = symbol;
+    t->sort = sort;
+    for (int i = 0; i < count; i++) t->arg[i] = dt_closed[args[i]].term;
+    long kept = dt_steps;
+    dt_failed = 0;
+    dt_steps = 20000;
+    DtTerm *value = dt_normal(t);
+    dt_search_steps -= 20000 - (dt_steps > 0 ? dt_steps : 0);
+    dt_steps = kept;
+    int number = dt_failed ? (dt_release(mark), -1) : dt_intern(value, mark);
+    dt_failed = 0;
+    *memo = (DtMemo){1, (int)kind, symbol, {0}, number};
+    for (int i = 0; i < count; i++) memo->arg[i] = args[i];
+    return number;
+}
+
+/* -----------------------------------------------------------------------------
+ * 742c. Le congetture
+ * -----------------------------------------------------------------------------
+ */
+
+/* Una congettura: la condizione body, che vale su tutti gli esempi. weight
+ * è la somma delle dimensioni dei suoi lati: le più semplici si provano per
+ * prime. state: 0 da provare, 1 chiusa (dimostrata, smentita o già
+ * conseguenza dei lemmi). tried è quanti lemmi c'erano all'ultimo tentativo
+ * fallito: con gli stessi lemmi non si riprova. */
+typedef struct {
+    DtTerm *body;
+    int weight, state, tried;
+} DtConjecture;
+
+static DtConjecture dt_conjecture[DT_CONJECTURES];
+static int dt_conjecture_count;
+
+/* Dove stanno in dt_cert e in dt_proof le dimostrazioni di ogni enunciato. */
+static struct { size_t cert, cert_end, proof, proof_end; } dt_slice[DT_CLAIMS + DT_FOUND];
+
+/* Aggiunge in fondo agli enunciati la condizione body, con le sue lettere
+ * nell'ordine in cui sono state create, e il nome name. Ritorna il suo
+ * numero, o -1 se non c'è posto. L'enunciato vale finché dt_item.claims non
+ * torna indietro. */
+static int dt_propose(DtTerm *body, const char *name) {
+    if (dt_item.claims == DT_CLAIMS + DT_FOUND) return -1;
+    DtClaim *claim = &dt_item.claim[dt_item.claims];
+    memset(claim, 0, sizeof *claim);
+    snprintf(claim->name, sizeof claim->name, "%s", name);
+    claim->body = body;
+    for (int v = 0; v < dt_var_count && claim->count < DT_LETTERS; v++)
+        if (dt_names(body, v)) claim->var[claim->count++] = v;
+    return dt_item.claims++;
+}
+
+/* Aggiunge la congettura body se i primi DT_SHOTS valori piccoli (54h) non la
+ * smentiscono. Ritorna 0 se la smentiscono. */
+static int dt_suppose(DtTerm *body, int weight) {
+    DtTerm *values[DT_LETTERS];
+    int k = dt_propose(body, "");
+    if (k < 0 || dt_conjecture_count == DT_CONJECTURES) { if (k >= 0) dt_item.claims--; return 1; }
+    long kept = dt_steps;
+    int refuted = dt_refute(k, DT_SHOTS, values);
+    dt_steps = kept;
+    dt_search_steps -= 20000;
+    dt_item.claims--;
+    if (refuted) return 0;
+    dt_conjecture[dt_conjecture_count++] = (DtConjecture){body, weight, 0, -1};
+    return 1;
+}
+
+/* -----------------------------------------------------------------------------
+ * 742d. I termini, per dimensione
+ * -----------------------------------------------------------------------------
+ *
+ * La dimensione conta i simboli e le lettere dei tipi; le lettere intere non
+ * contano, perché un parametro intero di una funzione non la rende più
+ * complicata. Si costruiscono solo termini in forma normale: le chiamate a
+ * funzioni ricorsive il cui argomento di misura non è un costruttore (le
+ * altre si svolgono), e i costruttori. Gli argomenti sono termini vivi, cioè
+ * i più semplici tra quelli con gli stessi valori.
+ */
+
+/* Un termine esaminato: i suoi valori sugli esempi (742a), la sua
+ * dimensione, le sue lettere (un bit per posizione in dt_theory_letter[]).
+ * alive si spegne quando il termine si riscrive in un altro. simple dice che
+ * è una chiamata con lettere tutte diverse come argomenti; unfolds che è una
+ * chiamata con un costruttore al posto della misura, che si svolge: serve
+ * solo per dire che un altro termine vale quanto lei. */
+typedef struct {
+    DtTerm *term;
+    int size, alive, simple, unfolds;
+    unsigned letters;
+    int value[DT_SAMPLES];
+} DtExplored;
+
+static DtExplored dt_theory[DT_THEORY];
+static int dt_theory_count, dt_theory_level;
+static int dt_theory_letter[32], dt_theory_letters;
+static char dt_theory_function[DT_FUNCTIONS], dt_theory_type[DT_TYPES];
+
+/* Il numero n del valore intero o di verità conservato k. */
+static long long dt_number(int k) {
+    const DtTerm *t = dt_closed[k].term;
+    return t->kind == DT_NUM ? t->value : t->kind == DT_TRUE;
+}
+
+/* Ritorna 1 se le lettere di t compaiono, insieme per insieme, nell'ordine
+ * di dt_theory_letter[]: un rappresentante per ogni scelta dei nomi. next[]
+ * è la posizione della prossima lettera nuova di ogni insieme. */
+static int dt_ordered(const DtTerm *t, int *next) {
+    if (t->kind == DT_VAR) {
+        int at = 0, sort = dt_vars[t->symbol].sort, rank = 0;
+        while (at < dt_theory_letters && dt_theory_letter[at] != t->symbol) rank += dt_vars[dt_theory_letter[at++]].sort == sort;
+        int *seen = &next[sort >= 0 ? sort + 3 : -1 - sort];
+        if (rank > *seen) return 0;
+        *seen += rank == *seen;
+        return 1;
+    }
+    for (int i = 0; i < t->count; i++)
+        if (!dt_ordered(t->arg[i], next)) return 0;
+    return 1;
+}
+
+static int dt_canonical(const DtTerm *a, const DtTerm *b) {
+    int next[DT_TYPES + 3] = {0};
+    return dt_ordered(a, next) && (!b || dt_ordered(b, next));
+}
+
+/* Segna le funzioni e i tipi che t usa, e quelli che le loro definizioni
+ * usano. */
+static void dt_reach(const DtTerm *t) {
+    if (t->kind == DT_CTOR) dt_theory_type[dt_item.ctor[t->symbol].type] = 1;
+    if (t->kind == DT_CALL && !dt_theory_function[t->symbol]) {
+        const DtFunction *f = &dt_item.function[t->symbol];
+        dt_theory_function[t->symbol] = 1;
+        for (int i = 0; i < f->arity; i++)
+            if (dt_vars[f->param[i]].sort >= 0) dt_theory_type[dt_vars[f->param[i]].sort] = 1;
+        dt_reach(f->body);
+    }
+    for (int i = 0; i < t->count; i++) dt_reach(t->arg[i]);
+}
+
+/* La combinazione dei monomi con i coefficienti coefficient[] (monomio 0 è
+ * 1; il monomio m è first[m], per second[m] se non è NULL). */
+static DtTerm *dt_polynomial(const long long *coefficient, DtTerm *const *first, DtTerm *const *second, int count) {
+    DtTerm *sum = NULL;
+    for (int m = 1; m < count; m++) {
+        long long c = coefficient[m];
+        if (!c) continue;
+        DtTerm *t = second[m] ? dt_binary(DT_MUL, first[m], second[m]) : first[m];
+        long long size = c < 0 ? -c : c;
+        if (size != 1) t = dt_binary(DT_MUL, dt_num(size), t);
+        sum = !sum ? (c < 0 ? dt_unary(DT_NEG, t) : t) : dt_binary(c < 0 ? DT_SUB : DT_ADD, sum, t);
+    }
+    if (!sum) return dt_num(coefficient[0]);
+    if (coefficient[0]) sum = dt_binary(coefficient[0] < 0 ? DT_SUB : DT_ADD, sum, dt_num(coefficient[0] < 0 ? -coefficient[0] : coefficient[0]));
+    return sum;
+}
+
+/* Scrive il termine intero numero n come polinomio di grado al più degree
+ * nei termini interi più semplici con le sue lettere: il sistema lineare
+ * nei coefficienti, un'equazione per esempio, si risolve modulo il primo
+ * 2^31 - 1, e i coefficienti piccoli trovati si ricontrollano sugli esempi
+ * con gli interi. I monomi stanno dal più semplice, e quelli che dipendono
+ * dai precedenti restano fuori: la scrittura è la più semplice. Ritorna
+ * NULL se non c'è. */
+static DtTerm *dt_fit(int n, int degree) {
+    enum { P = 2147483647, MONOMIALS = 1 + DT_ATOMS + DT_QUADRATIC_ATOMS * (DT_QUADRATIC_ATOMS + 1) / 2 };
+    static long long row[DT_SAMPLES][MONOMIALS + 1], value[DT_SAMPLES][MONOMIALS];
+    const DtExplored *left = &dt_theory[n];
+    int atom[DT_ATOMS], atoms = 0, limit = degree == 1 ? DT_ATOMS : DT_QUADRATIC_ATOMS;
+    for (int i = 0; i < n && atoms < limit; i++) {
+        const DtExplored *t = &dt_theory[i];
+        if (t->alive && !t->unfolds && dt_integer(t->term->sort) && !(t->letters & ~left->letters) && dt_above(left->term, t->term, 0)) atom[atoms++] = i;
+    }
+    DtTerm *first[MONOMIALS] = {NULL}, *second[MONOMIALS] = {NULL};
+    int count = 1;
+    for (int s = 0; s < DT_SAMPLES; s++) value[s][0] = 1;
+    for (int i = 0; i < atoms; i++, count++) {
+        first[count] = dt_theory[atom[i]].term;
+        for (int s = 0; s < DT_SAMPLES; s++) value[s][count] = dt_number(dt_theory[atom[i]].value[s]);
+    }
+    for (int i = 0; degree == 2 && i < atoms; i++)
+        for (int j = i; j < atoms; j++, count++) {
+            first[count] = dt_theory[atom[i]].term;
+            second[count] = dt_theory[atom[j]].term;
+            for (int s = 0; s < DT_SAMPLES; s++) value[s][count] = value[s][1 + i] * value[s][1 + j];
+        }
+
+    /* La riduzione a scala, da sinistra: ogni colonna trova il suo perno o
+     * resta fuori. */
+    for (int s = 0; s < DT_SAMPLES; s++) {
+        for (int m = 0; m < count; m++) row[s][m] = (value[s][m] % P + P) % P;
+        row[s][count] = (dt_number(left->value[s]) % P + P) % P;
+    }
+    int pivot[MONOMIALS], rank = 0;
+    for (int m = 0; m < count; m++) {
+        int at = rank;
+        pivot[m] = -1;
+        while (at < DT_SAMPLES && !row[at][m]) at++;
+        if (at == DT_SAMPLES) continue;
+        for (int k = 0; k <= count; k++) { long long x = row[at][k]; row[at][k] = row[rank][k]; row[rank][k] = x; }
+        long long inverse = 1, base = row[rank][m];
+        for (long long e = P - 2; e; e >>= 1, base = base * base % P)
+            if (e & 1) inverse = inverse * base % P;
+        for (int k = m; k <= count; k++) row[rank][k] = row[rank][k] * inverse % P;
+        for (int r = 0; r < DT_SAMPLES; r++) {
+            long long f = row[r][m];
+            if (r == rank || !f) continue;
+            for (int k = m; k <= count; k++) row[r][k] = (row[r][k] + (P - f) * row[rank][k]) % P;
+        }
+        pivot[m] = rank++;
+    }
+    for (int r = rank; r < DT_SAMPLES; r++)
+        if (row[r][count]) return NULL;
+
+    /* I coefficienti, tra -P/2 e P/2, e la prova sugli esempi. */
+    long long coefficient[MONOMIALS];
+    for (int m = 0; m < count; m++) {
+        long long c = pivot[m] < 0 ? 0 : row[pivot[m]][count];
+        coefficient[m] = c > P / 2 ? c - P : c;
+        if (coefficient[m] > 1000 || coefficient[m] < -1000) return NULL;
+    }
+    for (int s = 0; s < DT_SAMPLES; s++) {
+        long long sum = 0;
+        for (int m = 0; m < count; m++) sum += coefficient[m] * value[s][m];
+        if (sum != dt_number(left->value[s])) return NULL;
+    }
+    return dt_polynomial(coefficient, first, second, count);
+}
+
+/* Il confronto numero which (0: \le, 1: <, 2: =) tra le lettere intere i e j
+ * di dt_theory[], sull'esempio s. */
+static int dt_compare(int which, int i, int j, int s) {
+    long long a = dt_number(dt_theory[i].value[s]), b = dt_number(dt_theory[j].value[s]);
+    return which == 0 ? a <= b : which == 1 ? a < b : a == b;
+}
+static const DtKind dt_comparison[3] = {DT_LE, DT_LT, DT_EQ};
+
+/* Le parti con cui dt_connect() scrive una condizione, e la loro verità su
+ * ogni esempio. */
+enum { DT_PARTS_OF_CONDITION = 48 };
+static DtTerm *dt_part[DT_PARTS_OF_CONDITION];
+static char dt_part_truth[DT_PARTS_OF_CONDITION][DT_SAMPLES];
+
+/* Aggiunge alle count parti quella di verità truth[] se la condizione numero
+ * n la implica (conjunction) o ne è implicata. Ritorna quante sono. */
+static int dt_add_part(int count, int n, int conjunction, DtTerm *part, const char *truth) {
+    if (count == DT_PARTS_OF_CONDITION) return count;
+    for (int s = 0; s < DT_SAMPLES; s++) {
+        int whole = (int)dt_number(dt_theory[n].value[s]);
+        if (conjunction ? whole && !truth[s] : truth[s] && !whole) return count;
+    }
+    dt_part[count] = part;
+    memcpy(dt_part_truth[count], truth, DT_SAMPLES);
+    return count + 1;
+}
+
+/* Ritorna 1 se le parti non tolte, unite, danno la condizione numero n su
+ * ogni esempio. */
+static int dt_parts_suffice(int n, int conjunction, int count, const char *drop) {
+    for (int s = 0; s < DT_SAMPLES; s++) {
+        int joined = conjunction;
+        for (int k = 0; k < count; k++)
+            if (!drop[k]) joined = conjunction ? joined && dt_part_truth[k][s] : joined || dt_part_truth[k][s];
+        if (joined != (int)dt_number(dt_theory[n].value[s])) return 0;
+    }
+    return 1;
+}
+
+/* Scrive la condizione numero n come congiunzione (conjunction) o
+ * disgiunzione di condizioni più semplici con le sue lettere: chiamate, e
+ * confronti tra lettere intere. Prende tutte quelle che n implica (che
+ * implicano n), controlla che bastino, e toglie quelle inutili, cominciando
+ * dall'ultima, la più complicata. NULL se non bastano. */
+static DtTerm *dt_connect(int n, int conjunction) {
+    const DtExplored *left = &dt_theory[n];
+    char truth[DT_SAMPLES], drop[DT_PARTS_OF_CONDITION] = {0};
+    int count = 0;
+    for (int i = 0; i < n; i++) {
+        const DtExplored *t = &dt_theory[i];
+        if (!t->alive || t->unfolds || t->letters & ~left->letters) continue;
+        if (t->term->sort == DT_BOOL && dt_above(left->term, t->term, 0)) {
+            for (int s = 0; s < DT_SAMPLES; s++) truth[s] = (char)dt_number(t->value[s]);
+            count = dt_add_part(count, n, conjunction, t->term, truth);
+        }
+        if (t->term->kind != DT_VAR || !dt_integer(t->term->sort)) continue;
+        for (int j = 0; j < dt_theory_letters; j++) {
+            const DtExplored *u = &dt_theory[j];
+            if (i == j || !dt_integer(u->term->sort) || u->letters & ~left->letters) continue;
+            for (int which = 0; which < 3; which++) {
+                if (which == 2 && i > j) continue;
+                for (int s = 0; s < DT_SAMPLES; s++) truth[s] = (char)dt_compare(which, i, j, s);
+                count = dt_add_part(count, n, conjunction, dt_binary(dt_comparison[which], t->term, u->term), truth);
+            }
+        }
+    }
+    if (!count || !dt_parts_suffice(n, conjunction, count, drop)) return NULL;
+    DtTerm *all = NULL;
+    for (int k = count - 1; k >= 0; k--) {
+        drop[k] = 1;
+        if (!dt_parts_suffice(n, conjunction, count, drop)) drop[k] = 0;
+    }
+    for (int k = 0; k < count; k++)
+        if (!drop[k]) all = !all ? dt_part[k] : dt_binary(conjunction ? DT_AND : DT_OR, all, dt_part[k]);
+    return all;
+}
+
+/* Ritorna 1 se sugli esempi ogni volta che holds[] vale vale anche la
+ * condizione numero n, e la cosa dice qualcosa: holds[] vale almeno quattro
+ * volte e n è falsa almeno quattro volte. */
+static int dt_entails(const char *holds, int n) {
+    int yes = 0, no = 0;
+    for (int s = 0; s < DT_SAMPLES; s++) {
+        int truth = (int)dt_number(dt_theory[n].value[s]);
+        if (holds[s] && !truth) return 0;
+        yes += holds[s];
+        no += !truth;
+    }
+    return yes >= 4 && no >= 4;
+}
+
+/* Le congetture che nascono dal termine nuovo numero n: come si scrive con i
+ * più semplici, e se è una chiamata semplice le disuguaglianze e le
+ * implicazioni con le altre. Ritorna 1 se il termine si riscrive in altri. */
+static int dt_describe(int n) {
+    DtExplored *t = &dt_theory[n];
+    if (t->term->kind != DT_CALL || !dt_canonical(t->term, NULL)) return 0;
+
+    if (dt_integer(t->term->sort)) {
+        for (int degree = 1; degree <= 2; degree++) {
+            DtTerm *sum = dt_fit(n, degree);
+            if (sum && dt_suppose(dt_binary(DT_EQ, t->term, sum), t->size + 1)) return 1;
+        }
+        if (!t->simple) return 0;
+        long long least = dt_number(t->value[0]);
+        for (int s = 1; s < DT_SAMPLES; s++)
+            if (dt_number(t->value[s]) < least) least = dt_number(t->value[s]);
+        if (least == 0 || least == 1) dt_suppose(dt_binary(DT_LE, dt_num(least), t->term), t->size);
+        for (int i = 0; i < n; i++) {
+            const DtExplored *u = &dt_theory[i];
+            if (!u->alive || !u->simple || !dt_integer(u->term->sort) || !(u->letters & t->letters)) continue;
+            int below = 1, above = 1;
+            for (int s = 0; s < DT_SAMPLES; s++) {
+                below &= dt_number(t->value[s]) <= dt_number(u->value[s]);
+                above &= dt_number(t->value[s]) >= dt_number(u->value[s]);
+            }
+            if (below && dt_canonical(t->term, u->term)) dt_suppose(dt_binary(DT_LE, t->term, u->term), t->size + u->size);
+            else if (above && dt_canonical(t->term, u->term)) dt_suppose(dt_binary(DT_LE, u->term, t->term), t->size + u->size);
+        }
+        return 0;
+    }
+    if (t->term->sort != DT_BOOL) return 0;
+    int yes = 0;
+    for (int s = 0; s < DT_SAMPLES; s++) yes += (int)dt_number(t->value[s]);
+    if (yes == DT_SAMPLES) return dt_suppose(t->term, t->size);
+    if (!yes) return dt_suppose(dt_unary(DT_NOT, t->term), t->size);
+    for (int conjunction = 1; conjunction >= 0; conjunction--) {
+        DtTerm *parts = dt_connect(n, conjunction);
+        if (parts && dt_suppose(dt_binary(DT_IFF, t->term, parts), t->size + 1)) return 1;
+    }
+
+    /* Le implicazioni tra due condizioni, anche con un confronto tra due
+     * lettere intere come seconda premessa: la forma di "se tutti gli
+     * elementi sono minori di y e y \le z, tutti sono minori di z". */
+    for (int i = 0; i < n; i++) {
+        const DtExplored *u = &dt_theory[i];
+        char holds[DT_SAMPLES];
+        if (!u->alive || u->unfolds || u->term->kind != DT_CALL || u->term->sort != DT_BOOL || !(u->letters & t->letters) || t->size + u->size > 6) continue;
+        for (int forward = 1; forward >= 0; forward--) {
+            int from = forward ? n : i, to = forward ? i : n;
+            const DtExplored *a = &dt_theory[from], *b = &dt_theory[to];
+            for (int s = 0; s < DT_SAMPLES; s++) holds[s] = (char)dt_number(a->value[s]);
+            if (!dt_canonical(a->term, b->term)) continue;
+            if (dt_entails(holds, to)) { dt_suppose(dt_binary(DT_IMPLIES, a->term, b->term), a->size + b->size); continue; }
+            for (int p = 0; p < n && dt_theory[p].term->kind == DT_VAR; p++)
+                for (int q = 0; q < n && dt_theory[q].term->kind == DT_VAR; q++) {
+                    const DtExplored *x = &dt_theory[p], *y = &dt_theory[q];
+                    if (p == q || !dt_integer(x->term->sort) || !dt_integer(y->term->sort)) continue;
+                    if (((x->letters | y->letters) & ~(a->letters | b->letters)) || !((x->letters | y->letters) & ~a->letters)) continue;
+                    for (int which = 0; which < 2; which++) {
+                        for (int s = 0; s < DT_SAMPLES; s++) holds[s] = (char)(dt_number(a->value[s]) && dt_compare(which, p, q, s));
+                        if (!dt_entails(holds, to)) continue;
+                        DtTerm *premises = dt_binary(DT_AND, a->term, dt_binary(dt_comparison[which], x->term, y->term));
+                        dt_suppose(dt_binary(DT_IMPLIES, premises, b->term), a->size + b->size + 1);
+                        break;
+                    }
+                }
+        }
+    }
+    return 0;
+}
+
+/* Esamina il nodo kind, symbol con gli argomenti choice[0..arity) (posizioni
+ * in dt_theory[]), di dimensione size. Lo aggiunge se i suoi valori sono
+ * nuovi; se sono quelli di un termine già visto, ne nasce un'uguaglianza. */
+static void dt_consider(DtKind kind, int symbol, int sort, int arity, const int *choice, int size, int unfolds) {
+    if (dt_theory_count == DT_THEORY || dt_search_steps < 0 || dt_broken) return;
+    DtExplored *t = &dt_theory[dt_theory_count];
+    *t = (DtExplored){.size = size, .alive = 1, .simple = kind == DT_CALL && !unfolds, .unfolds = unfolds};
+    for (int i = 0; i < arity; i++) {
+        const DtExplored *a = &dt_theory[choice[i]];
+        t->simple &= a->term->kind == DT_VAR && !(t->letters & a->letters);
+        t->letters |= a->letters;
+    }
+    for (int s = 0; s < DT_SAMPLES; s++) {
+        int args[DT_ARITY];
+        for (int i = 0; i < arity; i++) args[i] = dt_theory[choice[i]].value[s];
+        if ((t->value[s] = dt_apply(kind, symbol, sort, arity, args)) < 0) return;
+    }
+    t->term = dt_node(kind, arity);
+    t->term->symbol = symbol;
+    t->term->sort = sort;
+    for (int i = 0; i < arity; i++) t->term->arg[i] = dt_theory[choice[i]].term;
+
+    /* Un termine con gli stessi valori: chi supera l'altro si riscrive. */
+    for (int i = 0; i < dt_theory_count; i++) {
+        DtExplored *u = &dt_theory[i];
+        if (!u->alive || u->term->sort != sort || memcmp(u->value, t->value, sizeof t->value)) continue;
+        if (unfolds) return;
+        int down = dt_above(t->term, u->term, 0), up = !down && dt_above(u->term, t->term, 0);
+        const DtTerm *from = up ? u->term : t->term, *to = up ? t->term : u->term;
+        if (from->kind != DT_CALL) return;
+        if (up && u->unfolds) { from = t->term; to = u->term; }
+        if (dt_canonical(from, to) &&
+            !dt_suppose(sort == DT_BOOL ? dt_binary(DT_IFF, (DtTerm *)from, (DtTerm *)to) : dt_binary(DT_EQ, (DtTerm *)from, (DtTerm *)to), t->size + u->size)) continue;
+        if (!up) return;
+        if (u->unfolds) continue;
+        u->alive = 0;
+        break;
+    }
+    int n = dt_theory_count++;
+    if (!unfolds && dt_describe(n)) t->alive = 0;
+}
+
+/* Ritorna 1 se il costruttore t ha solo lettere tra i campi. */
+static int dt_flat(const DtTerm *t) {
+    for (int i = 0; i < t->count; i++)
+        if (t->arg[i]->kind != DT_VAR) return 0;
+    return 1;
+}
+
+/* Sceglie gli argomenti dalla posizione at in poi, tra i termini dei livelli
+ * precedenti (known), che pesano in tutto left. */
+static void dt_choose(DtKind kind, int symbol, int sort, int arity, const int *want, int measure, int at, int left, int *choice, int size, int known) {
+    if (at == arity) {
+        int unfolds = measure >= 0 && dt_theory[choice[measure]].term->kind == DT_CTOR;
+        for (int i = 0; i < arity && unfolds; i++) unfolds = i == measure || dt_theory[choice[i]].term->kind == DT_VAR;
+        if (!left && (measure < 0 || unfolds || dt_theory[choice[measure]].term->kind != DT_CTOR)) dt_consider(kind, symbol, sort, arity, choice, size, unfolds);
+        return;
+    }
+    for (int i = 0; i < known && dt_theory[i].size <= left; i++) {
+        const DtExplored *t = &dt_theory[i];
+        if (!t->alive || t->unfolds || !dt_fits(t->term, t->term->sort, want[at])) continue;
+        if (want[at] < 0 && t->term->kind == DT_VAR && t->term->sort != want[at]) continue;
+        if (at == measure && t->term->kind == DT_CTOR && !dt_flat(t->term)) continue;
+        choice[at] = i;
+        dt_choose(kind, symbol, sort, arity, want, measure, at + 1, left - t->size, choice, size, known);
+    }
+}
+
+/* Aggiunge il termine lettera v, con i valori presi dai valori piccoli del
+ * suo insieme: i primi, poi scelti da un generatore lineare con un seme
+ * fisso, così che la stessa voce dia sempre gli stessi esempi. */
+static void dt_add_letter(int v, unsigned *seed) {
+    DtExplored *t = &dt_theory[dt_theory_count];
+    int sort = dt_vars[v].sort;
+    *t = (DtExplored){.term = dt_var(v), .size = sort >= 0, .alive = 1, .letters = 1u << dt_theory_letters};
+    for (int s = 0; s < DT_SAMPLES; s++) {
+        *seed = *seed * 1103515245u + 12345u;
+        unsigned pick = *seed >> 16;
+        DtMark mark = dt_mark();
+        const DtTerm *value = sort >= 0 ? dt_small[sort][pick % (unsigned)dt_small_count[sort]]
+                                        : dt_num(sort == DT_NAT ? pick % 6 : sort == DT_POS ? 1 + pick % 5 : (long long)(pick % 9) - 3);
+        t->value[s] = dt_intern(value, mark);
+        if (t->value[s] < 0) return;
+    }
+    dt_theory_letter[dt_theory_letters++] = v;
+    dt_theory_count++;
+}
+
+/* Comincia l'esplorazione per l'enunciato numero k: le funzioni e i tipi che
+ * nomina, e le lettere. Di ogni tipo tre lettere, perché l'associatività ne
+ * vuole tre; degli interi una più di quante ne prende una funzione, almeno
+ * due: per ogni insieme prima le lettere della voce, poi altre nuove. */
+static void dt_begin_theory(int k) {
+    dt_theory_count = dt_theory_letters = dt_conjecture_count = 0;
+    dt_theory_level = 1;
+    dt_closed_count = 0;
+    dt_codes_used = 0;
+    memset(dt_closed_first, -1, sizeof dt_closed_first);
+    memset(dt_memo, 0, sizeof dt_memo);
+    memset(dt_theory_function, 0, sizeof dt_theory_function);
+    memset(dt_theory_type, 0, sizeof dt_theory_type);
+    dt_reach(dt_item.claim[k].body);
+    int need[3] = {0, 0, 0};
+    for (int f = 0; f < dt_item.functions; f++) {
+        int own[3] = {0, 0, 0};
+        if (!dt_theory_function[f]) continue;
+        for (int i = 0; i < dt_item.function[f].arity; i++) {
+            int sort = dt_vars[dt_item.function[f].param[i]].sort;
+            if (sort < 0) own[-1 - sort]++;
+        }
+        for (int w = 0; w < 3; w++)
+            if (own[w] && own[w] + 1 > need[w]) need[w] = own[w] + 1;
+    }
+    for (int c = 0; c < dt_item.ctors; c++)
+        for (int j = 0; dt_theory_type[dt_item.ctor[c].type] && j < dt_item.ctor[c].arity; j++) {
+            int sort = dt_item.ctor[c].field[j];
+            if (sort < 0 && need[-1 - sort] < 2) need[-1 - sort] = 2;
+        }
+
+    /* Le lettere intere stanno davanti: pesano zero, e i termini sono in
+     * ordine di dimensione. */
+    unsigned seed = 20261222u;
+    for (int sort = -3; sort < dt_item.types; sort++) {
+        int wanted = sort < 0 ? need[-1 - sort] : dt_theory_type[sort] ? 3 : 0, last = -1;
+        if (wanted > 4) wanted = 4;
+        for (int v = 0; v < dt_prefix_count && wanted; v++)
+            if (dt_vars[v].sort == sort) { dt_add_letter(v, &seed); last = v; wanted--; }
+        for (int index = 1; wanted > 0 && dt_theory_letters < 31; index++, wanted--)
+            dt_add_letter(dt_new_var(last >= 0 ? dt_vars[last].name : sort < 0 ? 'k' : 'u', index, sort), &seed);
+    }
+}
+
+/* Esamina i termini del livello seguente. */
+static void dt_next_level(void) {
+    int size = dt_theory_level++, known = dt_theory_count, choice[DT_ARITY], want[DT_ARITY];
+    for (int c = 0; c < dt_item.ctors; c++) {
+        const DtConstructor *ctor = &dt_item.ctor[c];
+        if (dt_theory_type[ctor->type]) dt_choose(DT_CTOR, c, ctor->type, ctor->arity, ctor->field, -1, 0, size - 1, choice, size, known);
+    }
+    for (int f = 0; f < dt_item.functions; f++) {
+        const DtFunction *function = &dt_item.function[f];
+        if (!dt_theory_function[f] || function->measure < 0) continue;
+        for (int i = 0; i < function->arity; i++) want[i] = dt_vars[function->param[i]].sort;
+        dt_choose(DT_CALL, f, function->result, function->arity, want, function->measure, 0, size - 1, choice, size, known);
+    }
+}
+
+/* -----------------------------------------------------------------------------
+ * 742f. Il giro
+ * -----------------------------------------------------------------------------
+ */
+
+/* Dimostra l'enunciato numero k e, se ci riesce, lo mette tra quelli che le
+ * foglie possono usare, con il posto della sua dimostrazione. */
+static int dt_establish(int k) {
+    dt_slice[k].cert = dt_cert.used;
+    dt_slice[k].proof = dt_proof.used;
+    if (!dt_prove_claim(k)) return 0;
+    dt_slice[k].cert_end = dt_cert.used;
+    dt_slice[k].proof_end = dt_proof.used;
+    dt_sequence[dt_sequence_count++] = k;
+    return 1;
+}
+
+/* Prova la congettura c con i lemmi che ci sono. Una che segue da loro senza
+ * induzione non aggiunge nulla e si chiude. Ritorna 1 se è un lemma nuovo. */
+static int dt_try_conjecture(DtConjecture *c, int *found) {
+    char name[DT_NAME];
+    snprintf(name, sizeof name, "Found%d", *found + 1);
+    int k = dt_propose(c->body, name);
+    if (k < 0) return 0;
+    size_t cert = dt_cert.used, proof = dt_proof.used;
+    DtMark mark = dt_mark();
+    DtLeaf direct = {.claim = k, .induction = -1, .goal = c->body};
+    long start = dt_steps;
+    int calls = dt_prove_calls, known = dt_close(&direct, 0), proved = 0;
+    dt_cut(&dt_cert, cert);
+    dt_cut(&dt_proof, proof);
+    if (known) c->state = 1;
+    else if ((proved = dt_establish(k))) c->state = 1, ++*found;
+    else c->tried = dt_sequence_count;
+
+    /* I nodi si restituiscono; i numeri delle lettere no, perché quelle di un
+     * certificato non si confondano. */
+    if (proved) mark.vars = dt_var_count;
+    dt_release(mark);
+    if (!proved) dt_item.claims--;
+    dt_search_steps -= start - (dt_steps > 0 ? dt_steps : 0) + DT_PROVE_STEPS * (dt_prove_calls - calls);
+    return proved;
+}
+
+/* Cerca i lemmi che servono all'enunciato numero k, che 54j da sola non ha
+ * dimostrato, e lo dimostra con loro. */
+static int dt_discover(int k) {
+    int calls = dt_prove_calls, found = 0, result = 0;
+    if (dt_small_count[0] == 0) return 0;
+    dt_exploring = 1;
+    dt_search_steps = DT_SEARCH_STEPS;
+    dt_begin_theory(k);
+    while (!result && dt_theory_level <= DT_THEORY_SIZE && dt_search_steps > 0 && !dt_broken) {
+        int before = dt_sequence_count, progress = 1;
+        dt_next_level();
+        while (progress && dt_search_steps > 0) {
+            progress = 0;
+            for (int weight = 0; weight <= 2 * DT_THEORY_SIZE + 2; weight++)
+                for (int i = 0; i < dt_conjecture_count && dt_search_steps > 0; i++) {
+                    DtConjecture *c = &dt_conjecture[i];
+                    if (c->weight != weight || c->state || c->tried == dt_sequence_count) continue;
+                    dt_prove_limit = dt_prove_calls + DT_LEMMA_PROVE;
+                    dt_steps = DT_MAX_STEPS / 10;
+                    progress |= dt_try_conjecture(c, &found);
+                }
+        }
+        if (dt_sequence_count == before) continue;
+        dt_steps = DT_MAX_STEPS;
+        dt_prove_limit = dt_prove_calls + DT_MAX_PROVE;
+        DtMark mark = dt_mark();
+        result = dt_establish(k);
+        if (!result) dt_release(mark);
+    }
+    dt_exploring = 0;
+    dt_prove_calls = calls;
+    dt_prove_limit = DT_MAX_PROVE;
+    dt_steps = DT_MAX_STEPS;
+    return result;
+}
+
+/* -----------------------------------------------------------------------------
+ * 742g. Il certificato
+ * -----------------------------------------------------------------------------
+ */
+
+/* Scrive in out le righe del certificato [from, to) di un enunciato, con i
+ * numeri dei lemmi secondo place[]; con place NULL non scrive nulla e segna
+ * in needed[] i lemmi che nomina. Le righe tra numbers ed end sono di un
+ * altro certificato, e non si toccano. */
+static void dt_put_lines(DtText *out, const char *from, const char *to, const int *place, char *needed) {
+    for (int numbers = 0; from < to;) {
+        const char *end = memchr(from, '\n', (size_t)(to - from));
+        end = end ? end + 1 : to;
+        int length = (int)(end - from);
+        if (!numbers && !strncmp(from, "lemma ", 6)) {
+            char *rest;
+            int k = (int)strtol(from + 6, &rest, 10);
+            if (needed) needed[k] = 1;
+            if (place) dt_put(out, "lemma %d%.*s", place[k], (int)(end - rest), rest);
+        } else if (place) dt_put(out, "%.*s", length, from);
+        if (!strncmp(from, "numbers\n", 8)) numbers = 1;
+        else if (numbers && !strncmp(from, "end\n", 4)) numbers = 0;
+        from = end;
+    }
+}
+
+/* Riscrive dt_cert e dt_proof con le definizioni (i primi definitions e
+ * introduction byte) e i soli enunciati della voce (i primi own) e lemmi
+ * trovati che servono, nell'ordine in cui sono dimostrati. */
+static void dt_keep_needed(size_t definitions, size_t introduction, int own) {
+    char needed[DT_CLAIMS + DT_FOUND] = {0};
+    int place[DT_CLAIMS + DT_FOUND] = {0}, kept = 0;
+    DtText cert = {0}, proof = {0};
+    for (int s = dt_sequence_count - 1; s >= 0; s--) {
+        int k = dt_sequence[s];
+        if (k < own) needed[k] = 1;
+        if (needed[k]) dt_put_lines(NULL, dt_cert.text + dt_slice[k].cert, dt_cert.text + dt_slice[k].cert_end, NULL, needed);
+    }
+    dt_put(&cert, "%.*s", (int)definitions, dt_cert.text);
+    dt_put(&proof, "%.*s", (int)introduction, dt_proof.text);
+    for (int s = 0; s < dt_sequence_count; s++) {
+        int k = dt_sequence[s];
+        if (!needed[k]) continue;
+        place[k] = kept++;
+        dt_put_lines(&cert, dt_cert.text + dt_slice[k].cert, dt_cert.text + dt_slice[k].cert_end, place, NULL);
+        dt_put(&proof, "%.*s", (int)(dt_slice[k].proof_end - dt_slice[k].proof), dt_proof.text + dt_slice[k].proof);
+    }
+    dt_cut(&dt_cert, 0);
+    dt_cut(&dt_proof, 0);
+    dt_put(&dt_cert, "%s", cert.text ? cert.text : "");
+    dt_put(&dt_proof, "%s", proof.text ? proof.text : "");
+    dt_cert.broken |= cert.broken;
+    dt_proof.broken |= proof.broken;
+    free(cert.text);
+    free(proof.text);
 }
 
 /* =============================================================================
@@ -213169,7 +214172,7 @@ static Verdict prove_datatypes(const char *formula) {
     dt_cut(&dt_proof, 0);
     dt_cut(&detail, 0);
     dt_cert.broken = dt_proof.broken = detail.broken = 0;
-    dt_prove_calls = dt_failed = 0;
+    dt_prove_calls = dt_failed = dt_sequence_count = 0;
     dt_fresh = DT_RENAMED;
     dt_steps = DT_MAX_STEPS;
 
@@ -213192,13 +214195,14 @@ static Verdict prove_datatypes(const char *formula) {
         dt_put(&dt_proof, "$ (structural recursion)");
     }
     dt_put(&dt_proof, ".");
-    size_t definitions = dt_cert.used;
+    size_t definitions = dt_cert.used, introduction = dt_proof.used;
+    int own = dt_item.claims;
 
     /* I controesempi, per ogni enunciato. */
     dt_prepare_values();
     for (int k = 0; k < dt_item.claims; k++) {
         DtTerm *values[DT_LETTERS];
-        if (!dt_refute(k, values)) continue;
+        if (!dt_refute(k, DT_MAX_TRIALS, values)) continue;
         const DtClaim *claim = &dt_item.claim[k];
         dt_write_claim(&dt_cert, k);
         dt_put(&dt_cert, "fails\n");
@@ -213234,20 +214238,21 @@ static Verdict prove_datatypes(const char *formula) {
     dt_steps = DT_MAX_STEPS;
 
     /* Le dimostrazioni, un enunciato dopo l'altro: ognuno può usare quelli
-     * prima di lui. */
-    for (int k = 0; k < dt_item.claims; k++) {
-        if (dt_prove_claim(k)) continue;
+     * prima di lui, e quando non bastano i lemmi che il motore trova (742). */
+    for (int k = 0; k < own; k++) {
+        if (dt_establish(k) || dt_discover(k)) continue;
         DtText name = {0};
         dt_latex_claim_name(&name, k);
         snprintf(problem, sizeof problem, "no proof by structural induction was found for %s", name.broken ? "a lemma" : name.text);
         free(name.text);
         return (Verdict){NOT_PROVED, 0, 0, 0, problem, NULL, NULL, NULL, NULL, NULL};
     }
+    if (dt_item.claims > own) dt_keep_needed(definitions, introduction, own);
     dt_put(&dt_cert, "end\n");
     if (!dt_certified(problem, sizeof problem) || dt_proof.broken)
         return (Verdict){NOT_PROVED, 0, 0, 0, problem, NULL, NULL, NULL, NULL, NULL};
     verdict.outcome = PROVED;
-    verdict.method = dt_item.claims ? DATATYPES_METHOD : "by checking that the definitions are well founded";
+    verdict.method = own ? DATATYPES_METHOD : "by checking that the definitions are well founded";
     verdict.proof = dt_proof.text;
     verdict.certificate = dt_cert.text;
     return verdict;

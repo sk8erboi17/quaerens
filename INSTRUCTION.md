@@ -9119,7 +9119,14 @@ name         := \operatorname{ letters, digits and ' }
   one induction hypothesis per recursive field; the definitions are
   unfolded, the conditions of the `\mathbf{if}` are split into cases, the
   calls that remain become integer letters, and each case is proved by the
-  arithmetic of the rest of the program. The verdict `PROVED` requires
+  arithmetic of the rest of the program. When the induction does not close,
+  the engine looks for the missing lemmas: it builds the terms of the
+  functions of the item by increasing size, compares them on small values,
+  and tries to prove by induction the equalities, inequalities and
+  implications that hold on all of them; the ones it proves are used like
+  the lemmas of the item, and the proof names them `Found1`, `Found2`, ...
+  A conjecture that is not proved is never used, and the search stops at a
+  fixed amount of work. The verdict `PROVED` requires
   that `checker` accepts the certificate, which carries the tree of the
   proof and recomputes by itself the checks of the definitions, the
   unfolding and the arithmetic of every case; for `FALSE` it evaluates the
@@ -9148,7 +9155,8 @@ not a triple, so:
 ```
 
 The blocks `datatypes`, `false_datatypes`, `refused_datatypes`,
-`book_datatypes`, `book_false_datatypes` and `beyond_datatypes` of
+`book_datatypes`, `book_false_datatypes`, `beyond_datatypes`,
+`found_lemmas_pg` and `false_found_lemmas_pg` of
 `quaerens/tests/all.tex` use every construct.
 
 ### 5.18 Cardinality, counting and constructions of maps and orders
@@ -14132,9 +14140,10 @@ expected verdict is `UNSUPPORTED` or `NOT PROVED`.
   functions, no sets, multisets or maps among the values, and no contract
   on a function. The proof is by induction on one letter of the statement,
   with the induction hypotheses and the lemmas instantiated at the calls
-  that appear: a statement that needs a stronger or more general one
-  (an accumulator, a lemma the book leaves to the reader) gives
-  `NOT PROVED` until that lemma is written before it.
+  that appear, and with the lemmas the engine finds among small terms: a
+  statement that needs a larger lemma, one with several hypotheses, or the
+  cases on the value of a call that returns a pair, gives `NOT PROVED`
+  until that lemma is written before it.
 - [Work budgets and remaining boundaries](docs/BUDGET_AND_LIMITS.md)
   describes resource limits. The [research roadmap](docs/RESIDUAL_PLAN.md)
   tracks the open work by mathematical domain.

@@ -744,6 +744,7 @@
  *   24b. I tipi induttivi
  *       24b.1 test_datatypes
  *       24b.2 test_book_datatypes
+ *       24b.3 test_found_lemmas_pg
  *   24c. La logica del primo ordine
  *       24c.1 test_array_properties
  *       24c.2 test_beyond_array_fragment
@@ -60053,8 +60054,8 @@ static int test_datatypes(void) {
  * 10), formalizzati nella notazione di INSTRUCTION.md: quelli che il motore
  * dimostra, le loro compagne false (un lemma con una costante sbagliata, un
  * corpo di funzione sbagliato, un enunciato falso su un albero piccolo), e
- * gli stessi enunciati senza i lemmi ausiliari, che il motore non sa
- * ancora dimostrare da solo ma non deve mai dichiarare falsi.
+ * enunciati veri di un altro libro che il motore non sa ancora dimostrare
+ * da solo ma non deve mai dichiarare falsi.
  */
 
 static int test_book_datatypes(void) {
@@ -60064,6 +60065,27 @@ static int test_book_datatypes(void) {
     passed = datatype_check_block("tests/inductive_datatypes/book_false_datatypes.tex", REFUTED,
                                   "%d of %d false companions of the book exercises refuted, each with an accepted certificate") && passed;
     passed = check_none_refuted("tests/inductive_datatypes/beyond_datatypes.tex") && passed;
+    passed = check_result(unjustified_steps == 0, "every step passed its independent check") && passed;
+    return passed ? 0 : 1;
+}
+
+/* -----------------------------------------------------------------------------
+ * 24b.3 test_found_lemmas_pg
+ * -----------------------------------------------------------------------------
+ *
+ * Gli esercizi che chiedono un lemma o una generalizzazione che nessuno ha
+ * scritto (capitolo 742 di main.c): il motore li trova confrontando i termini
+ * sui valori piccoli, li dimostra per induzione e li mette nel certificato,
+ * che checker.c rilegge come tutti gli altri. Le compagne con una
+ * conclusione o una definizione sbagliata si smentiscono prima di cercare.
+ */
+
+static int test_found_lemmas_pg(void) {
+    engine_init();
+    int passed = datatype_check_block("tests/inductive_datatypes/found_lemmas_pg.tex", PROVED,
+                                      "%d of %d statements proved with the lemmas found by the engine, each with an accepted certificate");
+    passed = datatype_check_block("tests/inductive_datatypes/false_found_lemmas_pg.tex", REFUTED,
+                                  "%d of %d wrong companions refuted, each with an accepted certificate") && passed;
     passed = check_result(unjustified_steps == 0, "every step passed its independent check") && passed;
     return passed ? 0 : 1;
 }
@@ -275593,6 +275615,7 @@ static const Test tests[] = {
     {"geometry/test_geometry_theorems", WITH_ENGINE, IN_ENGINE(test_geometry_theorems)},
     {"geometry/test_polynomial_ideals", WITH_ENGINE, IN_ENGINE(test_polynomial_ideals)},
     {"inductive_datatypes/test_book_datatypes", WITH_ENGINE, IN_ENGINE(test_book_datatypes)},
+    {"inductive_datatypes/test_found_lemmas_pg", WITH_ENGINE, IN_ENGINE(test_found_lemmas_pg)},
     {"first_order_logic/test_array_properties", WITH_ENGINE, IN_ENGINE(test_array_properties)},
     {"first_order_logic/test_beyond_array_fragment", WITH_ENGINE, IN_ENGINE(test_beyond_array_fragment)},
     {"first_order_logic/test_first_order_solidity", WITH_ENGINE, IN_ENGINE(test_first_order_solidity)},
