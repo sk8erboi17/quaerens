@@ -1105,6 +1105,11 @@
  *       35.9 test_lie_heisenberg
  *       35.10 test_lie_exponential_image
  *       35.11 test_lie_campbell_hausdorff
+ *       35.12 test_lie_ideals_killing
+ *       35.13 test_lie_sl2_representations
+ *       35.14 test_lie_sl3_weights
+ *       35.15 test_lie_root_systems
+ *       35.16 test_lie_dimension_formulas
  *   31. Equazioni differenziali
  *       31.1 test_ode_book_first_order
  *       31.2 test_ode_book_constant_coefficients
@@ -63801,6 +63806,50 @@ static int test_lie_exponential_image(void) {
  * commutatore è un multiplo di un fattore. */
 static int test_lie_campbell_hausdorff(void) {
     return lie_check_block("lie_campbell_hausdorff", "PPFFPFtfxtxtxtxtPFFP", NULL);
+}
+
+/* 35.12. Ideali, forma di Killing e l'algebra uguale alla propria derivata che non è
+ * semisemplice. */
+static int test_lie_ideals_killing(void) {
+    static const char *const answers[] = {
+        "(2,1,0)",
+        "(0,3,0)",
+        "\\substack{\\alpha_{1}=(-2)\\\\\\alpha_{2}=(-1)\\\\\\alpha_{3}=(0)\\\\\\alpha_{4}=(1)\\\\\\alpha_{5}=(2)}\\quad\\{\\alpha_{1},\\alpha_{2},\\alpha_{3},\\alpha_{4},\\alpha_{5}\\}",
+    };
+    return lie_check_block("lie_ideals_killing",
+        "xtxtxfxfxtxtxfxtxfPPFPSSPxtPFxtxfxtxfPPxtPFxtxfPPFPPxtPPPPxtxfxfPSPxtxtxfxtPFxt"
+        "xtxfxtxtxtxf", answers);
+}
+
+/* 35.13. Le rappresentazioni di sl(2;C): relazioni sui coefficienti, elemento di Casimir,
+ * autovalori interi e simmetrici, prodotti tensoriali. */
+static int test_lie_sl2_representations(void) {
+    return lie_check_block("lie_sl2_representations", "tPPPfPPPFPFPPfPtxttPPFxttxtPFxtPPFxtPPf", NULL);
+}
+
+/* 35.14. Radici e pesi di sl(3;C). Un peso è la coppia dei suoi valori su H_1 e H_2. */
+static int test_lie_sl3_weights(void) {
+    static const char *const answers[] = {
+        "4",
+    };
+    return lie_check_block("lie_sl3_weights", "PPFPxtPFxttfxtPSPPPFxtxtPFPPPFxtxtxfxtxtxtxtPxtxttPFPxtPFPPPfPPPxfxtPFt", answers);
+}
+
+/* 35.15. Sistemi di radici: riflessioni in R^n, gruppi di Weyl di rango due come gruppi
+ * di permutazioni, matrici di Cartan, camere. */
+static int test_lie_root_systems(void) {
+    static const char *const answers[] = {
+        "(4,0,0)",
+        "(2,0,1)",
+    };
+    return lie_check_block("lie_root_systems",
+        "PPPPFPxtxtPPPPFPPPPFPPxtPxtxfxtxfxtxtxtxfxtPPFPFPPPFxtPFxtxtxtxtxtxtxfPPFxtxtxtP"
+        "PFPPPPPPPPFSS", answers);
+}
+
+/* 35.16. La formula di Weyl per la dimensione in tipo B_2 e G_2 e le funzioni alternanti. */
+static int test_lie_dimension_formulas(void) {
+    return lie_check_block("lie_dimension_formulas", "PFPFxttxtPPxfxtPPPFxtPPFxtxtxtxf", NULL);
 }
 
 #endif
@@ -275434,6 +275483,11 @@ static const Test tests[] = {
     {"lie_theory/test_lie_heisenberg", WITH_ENGINE, IN_ENGINE(test_lie_heisenberg)},
     {"lie_theory/test_lie_exponential_image", WITH_ENGINE, IN_ENGINE(test_lie_exponential_image)},
     {"lie_theory/test_lie_campbell_hausdorff", WITH_ENGINE, IN_ENGINE(test_lie_campbell_hausdorff)},
+    {"lie_theory/test_lie_ideals_killing", WITH_ENGINE, IN_ENGINE(test_lie_ideals_killing)},
+    {"lie_theory/test_lie_sl2_representations", WITH_ENGINE, IN_ENGINE(test_lie_sl2_representations)},
+    {"lie_theory/test_lie_sl3_weights", WITH_ENGINE, IN_ENGINE(test_lie_sl3_weights)},
+    {"lie_theory/test_lie_root_systems", WITH_ENGINE, IN_ENGINE(test_lie_root_systems)},
+    {"lie_theory/test_lie_dimension_formulas", WITH_ENGINE, IN_ENGINE(test_lie_dimension_formulas)},
     {"logs_trig_powers_roots/test_analytic_induction", WITH_ENGINE, IN_ENGINE(test_analytic_induction)},
     {"logs_trig_powers_roots/test_logs_trig_powers_roots_inductions", WITH_ENGINE, IN_ENGINE(test_logs_trig_powers_roots_inductions)},
     {"mathematical_statistics/test_shao_coverage", WITH_ENGINE, IN_ENGINE(test_shao_coverage)},

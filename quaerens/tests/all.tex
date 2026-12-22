@@ -46903,6 +46903,343 @@ Not decided yet, or decided without a certificate: 7--12.
 \item $\displaystyle \forall n \in \mathbb{N}\ \forall X,Y \in \mathbb{C}^{n \times n}\ (\operatorname{tr}((X+Y)^{4}) = \operatorname{tr}(X^{4})+4\operatorname{tr}(X^{3}Y)+4\operatorname{tr}(X^{2}Y^{2})+2\operatorname{tr}(XYXY)+4\operatorname{tr}(XY^{3})+\operatorname{tr}(Y^{4}))$
 \end{enumerate}
 
+% FILE: lie_ideals_killing
+\subsection{Ideals, the Killing form and an algebra that is not semisimple}
+Ideals and homomorphisms, the Killing form of small algebras as a matrix, its invariance, real
+forms, and the algebra of the matrices $\begin{pmatrix} A & B \\ 0 & 0 \end{pmatrix}$ with
+$\operatorname{tr} A = 0$, which is equal to its derived algebra without being semisimple.
+Whole exercises: 3.1a (item 1); 3.1b (item 2); 3.6a (item 5); 3.6b (item 6); 3.8 (item 8); 7.3a
+(item 26); 7.3b (item 29); 7.5a (item 47); 7.5b (item 50); 7.6a (item 17); 7.6b (item 20); 7.7 (item
+22); 7.8a (item 35); 7.8b (item 36); 7.8c (item 41); 7.8e (item 46); 7.9 (item 53); 7.12a (item 56);
+7.12b (item 57); 7.13 (item 58).
+Exercises said by several items together: 7.2 (items 31, 34); 7.8b (items 38--40); 7.8d (items 44,
+45).
+Instances, parts and false neighbours of exercises: 3.1a (item 4); 3.1b (item 3); 3.6b (item 7); 3.8
+(item 9); 7.2 (items 32, 33); 7.3a (items 27, 28); 7.3b (item 30); 7.5a (items 48, 49); 7.5b (items
+51, 52); 7.6a (items 18, 19); 7.6b (items 10--15, 21); 7.7 (items 23--25); 7.8b (item 37); 7.8c
+(items 42, 43); 7.13 (item 59).
+Items 16, 54, 55 go beyond the book.
+False: 3, 4, 7, 9, 12, 19, 21, 23, 28, 30, 33, 42, 43, 49, 52, 55, 59. Requests, with one answer:
+14, 15, 45. All the others are true.
+Not decided yet, or decided without a certificate: 1--9, 17, 20--23, 26, 29, 30, 36, 41--43, 47--50,
+53--59.
+\begin{enumerate}
+\item $\displaystyle \forall \mathfrak{g} \in \mathbf{LieAlg}_{\mathbb{R}}\ (Z(\mathfrak{g}) \trianglelefteq \mathfrak{g})$
+\item $\displaystyle \forall \mathfrak{g},\mathfrak{h} \in \mathbf{LieAlg}_{\mathbb{R}}\ \forall \varphi \in \operatorname{Hom}(\mathfrak{g},\mathfrak{h})\ (\ker(\varphi) \trianglelefteq \mathfrak{g})$
+\item $\displaystyle \forall \mathfrak{g},\mathfrak{h} \in \mathbf{LieAlg}_{\mathbb{R}}\ \forall \varphi \in \operatorname{Hom}(\mathfrak{g},\mathfrak{h})\ (\varphi(\mathfrak{g}) \trianglelefteq \mathfrak{h})$
+\item $\displaystyle \forall \mathfrak{g} \in \mathbf{LieAlg}_{\mathbb{R}}\ \forall \mathfrak{h} \le \mathfrak{g}\ (\mathfrak{h} \trianglelefteq \mathfrak{g})$
+\item $\displaystyle \forall G \in \mathbf{MatLieGrp}\ \forall H \le G\ (\operatorname{Closed}(H) \land H \trianglelefteq G \implies \operatorname{Lie}(H) \trianglelefteq \operatorname{Lie}(G))$
+\item $\displaystyle \forall G \in \mathbf{MatLieGrp}\ \forall H \le G\ (\operatorname{Closed}(H) \land \operatorname{Connected}(G) \land \operatorname{Connected}(H) \land \operatorname{Lie}(H) \trianglelefteq \operatorname{Lie}(G) \implies H \trianglelefteq G)$
+\item $\displaystyle \forall G \in \mathbf{MatLieGrp}\ \forall H \le G\ (\operatorname{Closed}(H) \land \operatorname{Lie}(H) \trianglelefteq \operatorname{Lie}(G) \implies H \trianglelefteq G)$
+\item $\displaystyle \forall G,H \in \mathbf{MatLieGrp}\ (G \cong H \implies \operatorname{Lie}(G) \cong_{\mathbb{R}} \operatorname{Lie}(H))$
+\item $\displaystyle \forall G,H \in \mathbf{MatLieGrp}\ (\operatorname{Lie}(G) \cong_{\mathbb{R}} \operatorname{Lie}(H) \implies G \cong H)$
+\item $\displaystyle \forall a,b,c \in \mathbb{C}\ (\begin{pmatrix} a & b \\ c & -a \end{pmatrix} \begin{pmatrix} 0 & 1 \\ 0 & 0 \end{pmatrix} - \begin{pmatrix} 0 & 1 \\ 0 & 0 \end{pmatrix} \begin{pmatrix} a & b \\ c & -a \end{pmatrix} = 2a \cdot \begin{pmatrix} 0 & 1 \\ 0 & 0 \end{pmatrix} - c \cdot \begin{pmatrix} 1 & 0 \\ 0 & -1 \end{pmatrix} \land \begin{pmatrix} a & b \\ c & -a \end{pmatrix} \begin{pmatrix} 0 & 0 \\ 1 & 0 \end{pmatrix} - \begin{pmatrix} 0 & 0 \\ 1 & 0 \end{pmatrix} \begin{pmatrix} a & b \\ c & -a \end{pmatrix} = b \cdot \begin{pmatrix} 1 & 0 \\ 0 & -1 \end{pmatrix} - 2a \cdot \begin{pmatrix} 0 & 0 \\ 1 & 0 \end{pmatrix})$
+\item $\displaystyle \forall a,b,c,x,y,z \in \mathbb{C}\ (\operatorname{tr}(\begin{pmatrix} 2a & 0 & -2b \\ 0 & -2a & 2c \\ -c & b & 0 \end{pmatrix} \begin{pmatrix} 2x & 0 & -2y \\ 0 & -2x & 2z \\ -z & y & 0 \end{pmatrix}) = 4\operatorname{tr}(\begin{pmatrix} a & b \\ c & -a \end{pmatrix} \begin{pmatrix} x & y \\ z & -x \end{pmatrix}))$
+\item $\displaystyle \forall a,b,c,x,y,z \in \mathbb{C}\ (\operatorname{tr}(\begin{pmatrix} 2a & 0 & -2b \\ 0 & -2a & 2c \\ -c & b & 0 \end{pmatrix} \begin{pmatrix} 2x & 0 & -2y \\ 0 & -2x & 2z \\ -z & y & 0 \end{pmatrix}) = 2\operatorname{tr}(\begin{pmatrix} a & b \\ c & -a \end{pmatrix} \begin{pmatrix} x & y \\ z & -x \end{pmatrix}))$
+\item $\displaystyle \forall a,b,c \in \mathbb{C}\ ((\forall x,y,z \in \mathbb{C}\ (8ax+4bz+4cy = 0)) \implies a = 0 \land b = 0 \land c = 0)$
+\item $\displaystyle \operatorname{inertia}_{\mathbb{R}}(\begin{pmatrix} 0 & 4 & 0 \\ 4 & 0 & 0 \\ 0 & 0 & 8 \end{pmatrix})$
+\item $\displaystyle \operatorname{inertia}_{\mathbb{R}}(\begin{pmatrix} -2 & 0 & 0 \\ 0 & -2 & 0 \\ 0 & 0 & -2 \end{pmatrix})$
+\item $\displaystyle \forall a,b,c,x,y,z \in \mathbb{R}\ (\operatorname{tr}(\begin{pmatrix} 0 & -c & b \\ c & 0 & -a \\ -b & a & 0 \end{pmatrix} \begin{pmatrix} 0 & -z & y \\ z & 0 & -x \\ -y & x & 0 \end{pmatrix}) = -2(ax+by+cz))$
+\item $\displaystyle \forall \mathfrak{g} \in \mathbf{LieAlg}_{\mathbb{C}}\ \forall X,Y,Z \in \mathfrak{g}\ (\kappa_{\mathfrak{g}}(\operatorname{ad}_{X}(Y),Z) = -\kappa_{\mathfrak{g}}(Y,\operatorname{ad}_{X}(Z)))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall A,B,C \in \mathbb{C}^{n \times n}\ (\operatorname{tr}((AB-BA)C) = -\operatorname{tr}(B(AC-CA)))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall A,B,C \in \mathbb{R}^{n \times n}\ (\operatorname{tr}((AB-BA)C) = \operatorname{tr}(B(AC-CA)))$
+\item $\displaystyle \forall \mathfrak{g} \in \mathbf{LieAlg}_{\mathbb{C}}\ (\operatorname{Semisimple}(\mathfrak{g}) \implies \forall X \in \mathfrak{g}\ (X \ne 0 \implies \exists Y \in \mathfrak{g}\ (\kappa_{\mathfrak{g}}(X,Y) \ne 0)))$
+\item $\displaystyle \forall \mathfrak{g} \in \mathbf{LieAlg}_{\mathbb{C}}\ \forall X \in \mathfrak{g}\ (X \ne 0 \implies \exists Y \in \mathfrak{g}\ (\kappa_{\mathfrak{g}}(X,Y) \ne 0))$
+\item $\displaystyle \forall \mathfrak{g} \in \mathbf{LieAlg}_{\mathbb{C}}\ (\operatorname{Nilpotent}(\mathfrak{g}) \implies \forall X,Y \in \mathfrak{g}\ (\kappa_{\mathfrak{g}}(X,Y) = 0))$
+\item $\displaystyle \forall \mathfrak{g} \in \mathbf{LieAlg}_{\mathbb{C}}\ (\operatorname{Solvable}(\mathfrak{g}) \implies \forall X,Y \in \mathfrak{g}\ (\kappa_{\mathfrak{g}}(X,Y) = 0))$
+\item $\displaystyle \forall a,b,c,x,y,z \in \mathbb{C}\ (\operatorname{tr}(\begin{pmatrix} 0 & 0 & 0 \\ 0 & 0 & 0 \\ -c & a & 0 \end{pmatrix} \begin{pmatrix} 0 & 0 & 0 \\ 0 & 0 & 0 \\ -z & x & 0 \end{pmatrix}) = 0)$
+\item $\displaystyle \forall a,b,x,y \in \mathbb{C}\ (\operatorname{tr}(\begin{pmatrix} 0 & 0 \\ -b & a \end{pmatrix} \begin{pmatrix} 0 & 0 \\ -y & x \end{pmatrix}) = ax)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall U,X,Y \in \mathbb{C}^{n \times n}\ (U^{*}U = I_{n} \implies \operatorname{tr}((UXU^{*})^{*}UYU^{*}) = \operatorname{tr}(X^{*}Y))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall U,X,Y \in \mathbb{R}^{n \times n}\ (U^{T}U = I_{n} \implies \operatorname{tr}((UXU^{T})^{T}UYU^{T}) = \operatorname{tr}(X^{T}Y))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall U,X,Y \in \mathbb{R}^{n \times n}\ (\det(U) = 1 \implies \operatorname{tr}((UXU^{-1})^{T}UYU^{-1}) = \operatorname{tr}(X^{T}Y))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall X,Y \in \mathbb{C}^{n \times n}\ (X^{*} = -X \land Y^{*} = -Y \implies \operatorname{tr}(X^{*}Y) \in \mathbb{R})$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall X,Y \in \mathbb{C}^{n \times n}\ (X^{*} = -X \implies \operatorname{tr}(X^{*}Y) \in \mathbb{R})$
+\item $\displaystyle \forall A \in \mathbb{C}^{2 \times 2}\ (\operatorname{tr}(A) = 0 \land A\begin{pmatrix} 0 & 1 \\ 0 & 0 \end{pmatrix} = \begin{pmatrix} 0 & 1 \\ 0 & 0 \end{pmatrix}A \iff \exists t \in \mathbb{C}\ (A = t \cdot \begin{pmatrix} 0 & 1 \\ 0 & 0 \end{pmatrix}))$
+\item $\displaystyle \lnot \exists P \in \mathbb{C}^{2 \times 2}\ \exists a,b \in \mathbb{C}\ (\det P \ne 0 \land \begin{pmatrix} 0 & 1 \\ 0 & 0 \end{pmatrix} P = P \begin{pmatrix} a & 0 \\ 0 & b \end{pmatrix})$
+\item $\displaystyle \lnot \exists P \in \mathbb{C}^{2 \times 2}\ \exists a,b \in \mathbb{C}\ (\det P \ne 0 \land \begin{pmatrix} 0 & 1 \\ 1 & 0 \end{pmatrix} P = P \begin{pmatrix} a & 0 \\ 0 & b \end{pmatrix})$
+\item $\displaystyle \lnot \exists P \in \mathbb{C}^{3 \times 3}\ \exists a,b,c \in \mathbb{C}\ (\det P \ne 0 \land \begin{pmatrix} 0 & 0 & -2 \\ 0 & 0 & 0 \\ 0 & 1 & 0 \end{pmatrix} P = P \begin{pmatrix} a & 0 & 0 \\ 0 & b & 0 \\ 0 & 0 & c \end{pmatrix})$
+\item $\displaystyle \forall a,b,c,p,q,x,y,z,r,s \in \mathbb{C}\ (\begin{pmatrix} a & b & p \\ c & -a & q \\ 0 & 0 & 0 \end{pmatrix} \begin{pmatrix} x & y & r \\ z & -x & s \\ 0 & 0 & 0 \end{pmatrix} - \begin{pmatrix} x & y & r \\ z & -x & s \\ 0 & 0 & 0 \end{pmatrix} \begin{pmatrix} a & b & p \\ c & -a & q \\ 0 & 0 & 0 \end{pmatrix} = \begin{pmatrix} bz-cy & 2ay-2bx & ar+bs-xp-yq \\ 2cx-2az & cy-bz & cr-as-zp+xq \\ 0 & 0 & 0 \end{pmatrix})$
+\item $\displaystyle \forall X,Y,H,E,F \in \mathbb{C}^{3 \times 3}\ (X = \begin{pmatrix} 0 & 1 & 0 \\ 0 & 0 & 0 \\ 0 & 0 & 0 \end{pmatrix} \land Y = \begin{pmatrix} 0 & 0 & 0 \\ 1 & 0 & 0 \\ 0 & 0 & 0 \end{pmatrix} \land H = \begin{pmatrix} 1 & 0 & 0 \\ 0 & -1 & 0 \\ 0 & 0 & 0 \end{pmatrix} \land E = \begin{pmatrix} 0 & 0 & 1 \\ 0 & 0 & 0 \\ 0 & 0 & 0 \end{pmatrix} \land F = \begin{pmatrix} 0 & 0 & 0 \\ 0 & 0 & 1 \\ 0 & 0 & 0 \end{pmatrix} \implies XY-YX = H \land HX-XH = 2X \land HY-YH = -2Y \land XE-EX = 0 \land XF-FX = E \land YE-EY = F \land YF-FY = 0 \land HE-EH = E \land HF-FH = -F \land EF-FE = 0)$
+\item $\displaystyle \begin{pmatrix} 0 & 1 & 0 \\ 0 & 0 & 0 \\ 0 & 0 & 0 \end{pmatrix} \begin{pmatrix} 0 & 0 & 0 \\ 0 & 0 & 1 \\ 0 & 0 & 0 \end{pmatrix} - \begin{pmatrix} 0 & 0 & 0 \\ 0 & 0 & 1 \\ 0 & 0 & 0 \end{pmatrix} \begin{pmatrix} 0 & 1 & 0 \\ 0 & 0 & 0 \\ 0 & 0 & 0 \end{pmatrix} = \begin{pmatrix} 0 & 0 & 1 \\ 0 & 0 & 0 \\ 0 & 0 & 0 \end{pmatrix} \land \begin{pmatrix} 0 & 0 & 0 \\ 1 & 0 & 0 \\ 0 & 0 & 0 \end{pmatrix} \begin{pmatrix} 0 & 0 & 1 \\ 0 & 0 & 0 \\ 0 & 0 & 0 \end{pmatrix} - \begin{pmatrix} 0 & 0 & 1 \\ 0 & 0 & 0 \\ 0 & 0 & 0 \end{pmatrix} \begin{pmatrix} 0 & 0 & 0 \\ 1 & 0 & 0 \\ 0 & 0 & 0 \end{pmatrix} = \begin{pmatrix} 0 & 0 & 0 \\ 0 & 0 & 1 \\ 0 & 0 & 0 \end{pmatrix}$
+\item $\displaystyle \begin{pmatrix} 0 & 1 & 0 \\ 0 & 0 & 0 \\ 0 & 0 & 0 \end{pmatrix} \begin{pmatrix} 0 & 0 & 0 \\ 1 & 0 & 0 \\ 0 & 0 & 0 \end{pmatrix} - \begin{pmatrix} 0 & 0 & 0 \\ 1 & 0 & 0 \\ 0 & 0 & 0 \end{pmatrix} \begin{pmatrix} 0 & 1 & 0 \\ 0 & 0 & 0 \\ 0 & 0 & 0 \end{pmatrix} = \begin{pmatrix} 1 & 0 & 0 \\ 0 & -1 & 0 \\ 0 & 0 & 0 \end{pmatrix} \land \begin{pmatrix} 1 & 0 & 0 \\ 0 & -1 & 0 \\ 0 & 0 & 0 \end{pmatrix} \begin{pmatrix} 0 & 1 & 0 \\ 0 & 0 & 0 \\ 0 & 0 & 0 \end{pmatrix} - \begin{pmatrix} 0 & 1 & 0 \\ 0 & 0 & 0 \\ 0 & 0 & 0 \end{pmatrix} \begin{pmatrix} 1 & 0 & 0 \\ 0 & -1 & 0 \\ 0 & 0 & 0 \end{pmatrix} = \begin{pmatrix} 0 & 2 & 0 \\ 0 & 0 & 0 \\ 0 & 0 & 0 \end{pmatrix} \land \begin{pmatrix} 1 & 0 & 0 \\ 0 & -1 & 0 \\ 0 & 0 & 0 \end{pmatrix} \begin{pmatrix} 0 & 0 & 0 \\ 1 & 0 & 0 \\ 0 & 0 & 0 \end{pmatrix} - \begin{pmatrix} 0 & 0 & 0 \\ 1 & 0 & 0 \\ 0 & 0 & 0 \end{pmatrix} \begin{pmatrix} 1 & 0 & 0 \\ 0 & -1 & 0 \\ 0 & 0 & 0 \end{pmatrix} = \begin{pmatrix} 0 & 0 & 0 \\ -2 & 0 & 0 \\ 0 & 0 & 0 \end{pmatrix}$
+\item $\displaystyle \begin{pmatrix} 0 & 1 & 0 \\ 0 & 0 & 0 \\ 0 & 0 & 0 \end{pmatrix} \begin{pmatrix} 0 & 0 & 1 \\ 0 & 0 & 0 \\ 0 & 0 & 0 \end{pmatrix} = \begin{pmatrix} 0 & 0 & 1 \\ 0 & 0 & 0 \\ 0 & 0 & 0 \end{pmatrix} \begin{pmatrix} 0 & 1 & 0 \\ 0 & 0 & 0 \\ 0 & 0 & 0 \end{pmatrix} \land \begin{pmatrix} 0 & 1 & 0 \\ 0 & 0 & 0 \\ 0 & 0 & 0 \end{pmatrix} \begin{pmatrix} 0 & 0 & 0 \\ 0 & 0 & 1 \\ 0 & 0 & 0 \end{pmatrix} - \begin{pmatrix} 0 & 0 & 0 \\ 0 & 0 & 1 \\ 0 & 0 & 0 \end{pmatrix} \begin{pmatrix} 0 & 1 & 0 \\ 0 & 0 & 0 \\ 0 & 0 & 0 \end{pmatrix} = \begin{pmatrix} 0 & 0 & 1 \\ 0 & 0 & 0 \\ 0 & 0 & 0 \end{pmatrix} \land \begin{pmatrix} 0 & 0 & 0 \\ 1 & 0 & 0 \\ 0 & 0 & 0 \end{pmatrix} \begin{pmatrix} 0 & 0 & 1 \\ 0 & 0 & 0 \\ 0 & 0 & 0 \end{pmatrix} - \begin{pmatrix} 0 & 0 & 1 \\ 0 & 0 & 0 \\ 0 & 0 & 0 \end{pmatrix} \begin{pmatrix} 0 & 0 & 0 \\ 1 & 0 & 0 \\ 0 & 0 & 0 \end{pmatrix} = \begin{pmatrix} 0 & 0 & 0 \\ 0 & 0 & 1 \\ 0 & 0 & 0 \end{pmatrix} \land \begin{pmatrix} 0 & 0 & 0 \\ 1 & 0 & 0 \\ 0 & 0 & 0 \end{pmatrix} \begin{pmatrix} 0 & 0 & 0 \\ 0 & 0 & 1 \\ 0 & 0 & 0 \end{pmatrix} = \begin{pmatrix} 0 & 0 & 0 \\ 0 & 0 & 1 \\ 0 & 0 & 0 \end{pmatrix} \begin{pmatrix} 0 & 0 & 0 \\ 1 & 0 & 0 \\ 0 & 0 & 0 \end{pmatrix}$
+\item $\displaystyle \begin{pmatrix} 1 & 0 & 0 \\ 0 & -1 & 0 \\ 0 & 0 & 0 \end{pmatrix} \begin{pmatrix} 0 & 0 & 1 \\ 0 & 0 & 0 \\ 0 & 0 & 0 \end{pmatrix} - \begin{pmatrix} 0 & 0 & 1 \\ 0 & 0 & 0 \\ 0 & 0 & 0 \end{pmatrix} \begin{pmatrix} 1 & 0 & 0 \\ 0 & -1 & 0 \\ 0 & 0 & 0 \end{pmatrix} = \begin{pmatrix} 0 & 0 & 1 \\ 0 & 0 & 0 \\ 0 & 0 & 0 \end{pmatrix} \land \begin{pmatrix} 0 & 0 & 0 \\ 0 & 0 & 1 \\ 0 & 0 & 0 \end{pmatrix} \begin{pmatrix} 1 & 0 & 0 \\ 0 & -1 & 0 \\ 0 & 0 & 0 \end{pmatrix} - \begin{pmatrix} 1 & 0 & 0 \\ 0 & -1 & 0 \\ 0 & 0 & 0 \end{pmatrix} \begin{pmatrix} 0 & 0 & 0 \\ 0 & 0 & 1 \\ 0 & 0 & 0 \end{pmatrix} = \begin{pmatrix} 0 & 0 & 0 \\ 0 & 0 & 1 \\ 0 & 0 & 0 \end{pmatrix} \land \begin{pmatrix} 0 & 0 & 1 \\ 0 & 0 & 0 \\ 0 & 0 & 0 \end{pmatrix} \begin{pmatrix} 0 & 0 & 0 \\ 0 & 0 & 1 \\ 0 & 0 & 0 \end{pmatrix} = \begin{pmatrix} 0 & 0 & 0 \\ 0 & 0 & 1 \\ 0 & 0 & 0 \end{pmatrix} \begin{pmatrix} 0 & 0 & 1 \\ 0 & 0 & 0 \\ 0 & 0 & 0 \end{pmatrix}$
+\item $\displaystyle \forall \mathfrak{i} \trianglelefteq \mathfrak{sl}(2,\mathbb{C}) \ltimes \mathbb{C}^{2}\ (\mathfrak{i} = \{0\} \lor \mathfrak{i} = \mathbb{C}^{2} \lor \mathfrak{i} = \mathfrak{sl}(2,\mathbb{C}) \ltimes \mathbb{C}^{2})$
+\item $\displaystyle \operatorname{Simple}(\mathfrak{sl}(2,\mathbb{C}) \ltimes \mathbb{C}^{2})$
+\item $\displaystyle \operatorname{Semisimple}(\mathfrak{sl}(2,\mathbb{C}) \ltimes \mathbb{C}^{2})$
+\item $\displaystyle \forall a,b,c,p,q \in \mathbb{C}\ (\begin{pmatrix} a & b & p \\ c & -a & q \\ 0 & 0 & 0 \end{pmatrix} \begin{pmatrix} 1 & 0 & 0 \\ 0 & -1 & 0 \\ 0 & 0 & 0 \end{pmatrix} = \begin{pmatrix} 1 & 0 & 0 \\ 0 & -1 & 0 \\ 0 & 0 & 0 \end{pmatrix} \begin{pmatrix} a & b & p \\ c & -a & q \\ 0 & 0 & 0 \end{pmatrix} \iff b = 0 \land c = 0 \land p = 0 \land q = 0)$
+\item $\displaystyle \operatorname{Spec}_{\mathbb{R}}(\begin{pmatrix} 2 & 0 & 0 & 0 & 0 \\ 0 & -2 & 0 & 0 & 0 \\ 0 & 0 & 0 & 0 & 0 \\ 0 & 0 & 0 & 1 & 0 \\ 0 & 0 & 0 & 0 & -1 \end{pmatrix})$
+\item $\displaystyle \forall p,q \in \mathbb{C}\ (\begin{pmatrix} 0 & 0 & p \\ 0 & 0 & 0 \\ 0 & 0 & 0 \end{pmatrix} \begin{pmatrix} 0 & 0 & 0 \\ 0 & 0 & q \\ 0 & 0 & 0 \end{pmatrix} - \begin{pmatrix} 0 & 0 & 0 \\ 0 & 0 & q \\ 0 & 0 & 0 \end{pmatrix} \begin{pmatrix} 0 & 0 & p \\ 0 & 0 & 0 \\ 0 & 0 & 0 \end{pmatrix} = 0)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall \mathfrak{g} \le_{\mathbb{C}} \mathfrak{gl}(n,\mathbb{C})\ ((\forall X \in \mathfrak{g}\ (X^{*} \in \mathfrak{g})) \implies \mathfrak{g} \cong_{\mathbb{C}} (\mathfrak{g} \cap \mathfrak{u}(n))_{\mathbb{C}})$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall Z \in \mathbb{C}^{n \times n}\ \exists X,Y \in \mathbb{C}^{n \times n}\ (X^{*} = -X \land Y^{*} = -Y \land Z = X+iY)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall \mathfrak{g} \le_{\mathbb{C}} \mathfrak{gl}(n,\mathbb{C})\ (\mathfrak{g} \cong_{\mathbb{C}} (\mathfrak{g} \cap \mathfrak{u}(n))_{\mathbb{C}})$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall X,Y,Z \in \mathbb{C}^{n \times n}\ (X^{*} = -X \implies \operatorname{tr}((XY-YX)^{*}Z) = -\operatorname{tr}(Y^{*}(XZ-ZX)))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall X,Y,Z \in \mathbb{R}^{n \times n}\ (X^{T} = -X \implies \operatorname{tr}((XY-YX)^{T}Z) = -\operatorname{tr}(Y^{T}(XZ-ZX)))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall X,Y,Z \in \mathbb{R}^{n \times n}\ (\operatorname{tr}((XY-YX)^{T}Z) = -\operatorname{tr}(Y^{T}(XZ-ZX)))$
+\item $\displaystyle \operatorname{Simple}(\mathfrak{so}(5,\mathbb{C}))$
+\item $\displaystyle \forall n \in \mathbb{N}\ (n \ge 2 \implies \operatorname{Simple}(\mathfrak{sl}(n,\mathbb{C})))$
+\item $\displaystyle \forall n \in \mathbb{N}\ (n \ge 3 \implies \operatorname{Simple}(\mathfrak{so}(n,\mathbb{C})))$
+\item $\displaystyle \forall \mathfrak{g} \in \mathbf{LieAlg}_{\mathbb{C}}\ (\operatorname{Simple}(\mathfrak{g}) \implies (\mathfrak{g}_{\mathbb{R}})_{\mathbb{C}} \cong_{\mathbb{C}} \mathfrak{g} \oplus \mathfrak{g})$
+\item $\displaystyle \forall \mathfrak{g} \in \mathbf{LieAlg}_{\mathbb{C}}\ (\operatorname{Simple}(\mathfrak{g}) \implies \operatorname{Simple}(\mathfrak{g}_{\mathbb{R}}))$
+\item $\displaystyle \forall \mathfrak{h} \in \mathbf{LieAlg}_{\mathbb{R}}\ (\operatorname{Simple}(\mathfrak{h}) \land \lnot \operatorname{Simple}(\mathfrak{h}_{\mathbb{C}}) \implies \exists \mathfrak{g} \in \mathbf{LieAlg}_{\mathbb{C}}\ (\operatorname{Simple}(\mathfrak{g}) \land \mathfrak{h} \cong_{\mathbb{R}} \mathfrak{g}_{\mathbb{R}}))$
+\item $\displaystyle \forall \mathfrak{h} \in \mathbf{LieAlg}_{\mathbb{R}}\ (\operatorname{Simple}(\mathfrak{h}) \implies \operatorname{Simple}(\mathfrak{h}_{\mathbb{C}}))$
+\end{enumerate}
+
+% FILE: lie_sl2_representations
+\subsection{Representations of sl(2;C)}
+Representations of $\mathfrak{sl}(2,\mathbb{C})$: the lowering relation for every order of the
+matrices, the relations on the coefficients of the irreducible representation $V_{m}$, the Casimir
+element, the symmetry and integrality of the eigenvalues, tensor products. The false statements move
+a coefficient by one, forget a term of the Casimir element or take the wrong exponent.
+Whole exercises: 4.3 (item 1); 4.4 (item 7); 4.12a (item 24); 4.12b (item 27); 4.13a (item 16);
+4.13b (item 17); 4.14a (item 19); 4.14b (item 22).
+Instances, parts and false neighbours of exercises: 4.3 (items 2--6); 4.4 (items 8--11); 4.12a
+(items 25, 26, 29, 30); 4.12b (item 28); 4.13b (item 18); 4.14a (items 20, 21); 4.14b (item 23).
+Items 12--15, 31--34 go beyond the book.
+False: 5, 9, 11, 14, 21, 26, 30, 34. All the others are true.
+Not decided yet, or decided without a certificate: 1, 5, 14, 16--18, 22--24, 27, 31, 34.
+\begin{enumerate}
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall H,X,Y \in \mathbb{C}^{n \times n}\ \forall u \in \mathbb{C}^{n}\ \forall \lambda \in \mathbb{C}\ \forall k \in \mathbb{N}\ (XY-YX = H \land HY-YH = -2Y \land Hu = \lambda u \land Xu = 0 \implies XY^{k}u = k(\lambda-(k-1))Y^{k-1}u)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall H,X,Y \in \mathbb{C}^{n \times n}\ \forall u \in \mathbb{C}^{n}\ \forall c \in \mathbb{C}\ (XY-YX = H \land HY-YH = -2Y \land Hu = cu \land Xu = 0 \implies XYu = cu)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall H,X,Y \in \mathbb{C}^{n \times n}\ \forall u \in \mathbb{C}^{n}\ \forall c \in \mathbb{C}\ (XY-YX = H \land HY-YH = -2Y \land Hu = cu \land Xu = 0 \implies XY^{2}u = 2(c-1)Yu)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall H,X,Y \in \mathbb{C}^{n \times n}\ \forall u \in \mathbb{C}^{n}\ \forall c \in \mathbb{C}\ (XY-YX = H \land HY-YH = -2Y \land Hu = cu \land Xu = 0 \implies XY^{3}u = 3(c-2)Y^{2}u)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall H,X,Y \in \mathbb{C}^{n \times n}\ \forall u \in \mathbb{C}^{n}\ \forall c \in \mathbb{C}\ (XY-YX = H \land HY-YH = -2Y \land Hu = cu \land Xu = 0 \implies XY^{2}u = 2(c+1)Yu)$
+\item $\displaystyle \forall c \in \mathbb{R}\ \forall k \in \mathbb{N}\ (k(c-(k-1))+(c-2k) = (k+1)(c-k))$
+\item $\displaystyle \forall m,k \in \mathbb{N}_{0}\ (k \le m \implies (k+1)(m-k)-k(m-(k-1)) = m-2k \land (m-2(k+1))-(m-2k) = -2 \land (m-2(k-1))-(m-2k) = 2)$
+\item $\displaystyle \forall m,k \in \mathbb{N}_{0}\ ((k+1)(m-k)-k(m-(k-1)) = m-2k)$
+\item $\displaystyle \forall m,k \in \mathbb{N}_{0}\ ((k+1)(m-k)-k(m-(k-1)) = m-k)$
+\item $\displaystyle \begin{pmatrix} 0 & 3 & 0 & 0 \\ 0 & 0 & 4 & 0 \\ 0 & 0 & 0 & 3 \\ 0 & 0 & 0 & 0 \end{pmatrix} \begin{pmatrix} 0 & 0 & 0 & 0 \\ 1 & 0 & 0 & 0 \\ 0 & 1 & 0 & 0 \\ 0 & 0 & 1 & 0 \end{pmatrix} - \begin{pmatrix} 0 & 0 & 0 & 0 \\ 1 & 0 & 0 & 0 \\ 0 & 1 & 0 & 0 \\ 0 & 0 & 1 & 0 \end{pmatrix} \begin{pmatrix} 0 & 3 & 0 & 0 \\ 0 & 0 & 4 & 0 \\ 0 & 0 & 0 & 3 \\ 0 & 0 & 0 & 0 \end{pmatrix} = \begin{pmatrix} 3 & 0 & 0 & 0 \\ 0 & 1 & 0 & 0 \\ 0 & 0 & -1 & 0 \\ 0 & 0 & 0 & -3 \end{pmatrix}$
+\item $\displaystyle \begin{pmatrix} 0 & 3 & 0 & 0 \\ 0 & 0 & 3 & 0 \\ 0 & 0 & 0 & 3 \\ 0 & 0 & 0 & 0 \end{pmatrix} \begin{pmatrix} 0 & 0 & 0 & 0 \\ 1 & 0 & 0 & 0 \\ 0 & 1 & 0 & 0 \\ 0 & 0 & 1 & 0 \end{pmatrix} - \begin{pmatrix} 0 & 0 & 0 & 0 \\ 1 & 0 & 0 & 0 \\ 0 & 1 & 0 & 0 \\ 0 & 0 & 1 & 0 \end{pmatrix} \begin{pmatrix} 0 & 3 & 0 & 0 \\ 0 & 0 & 3 & 0 \\ 0 & 0 & 0 & 3 \\ 0 & 0 & 0 & 0 \end{pmatrix} = \begin{pmatrix} 3 & 0 & 0 & 0 \\ 0 & 1 & 0 & 0 \\ 0 & 0 & -1 & 0 \\ 0 & 0 & 0 & -3 \end{pmatrix}$
+\item $\displaystyle \forall m,k \in \mathbb{N}_{0}\ ((m-2k)^{2}+2(m-2k)+4k(m-k+1) = m(m+2))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall H,X,Y \in \mathbb{C}^{n \times n}\ (XY-YX = H \land HX-XH = 2X \land HY-YH = -2Y \implies (H^{2}+2H+4YX)X = X(H^{2}+2H+4YX) \land (H^{2}+2H+4YX)H = H(H^{2}+2H+4YX) \land (H^{2}+2H+4YX)Y = Y(H^{2}+2H+4YX))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall H,X,Y \in \mathbb{C}^{n \times n}\ (XY-YX = H \land HX-XH = 2X \land HY-YH = -2Y \implies (H^{2}+4YX)X = X(H^{2}+4YX))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall H,X,Y \in \mathbb{C}^{n \times n}\ (XY-YX = H \implies \operatorname{tr}(H) = 0)$
+\item $\displaystyle e^{2\pi i \begin{pmatrix} 1 & 0 \\ 0 & -1 \end{pmatrix}} = \begin{pmatrix} 1 & 0 \\ 0 & 1 \end{pmatrix}$
+\item $\displaystyle \forall \pi \in \operatorname{Rep}(\operatorname{SL}(2,\mathbb{C}))\ \forall \lambda \in \operatorname{Spec}_{\mathbb{C}}(\pi_{*}(H))\ (\lambda \in \mathbb{Z})$
+\item $\displaystyle \forall x,y \in \mathbb{R}\ (\cos(2\pi x)e^{-2\pi y} = 1 \land \sin(2\pi x)e^{-2\pi y} = 0 \implies y = 0 \land x \in \mathbb{Z})$
+\item $\displaystyle e^{\begin{pmatrix} 0 & 1 \\ 0 & 0 \end{pmatrix}}e^{-\begin{pmatrix} 0 & 0 \\ 1 & 0 \end{pmatrix}}e^{\begin{pmatrix} 0 & 1 \\ 0 & 0 \end{pmatrix}} \begin{pmatrix} 1 & 0 \\ 0 & -1 \end{pmatrix} (e^{\begin{pmatrix} 0 & 1 \\ 0 & 0 \end{pmatrix}}e^{-\begin{pmatrix} 0 & 0 \\ 1 & 0 \end{pmatrix}}e^{\begin{pmatrix} 0 & 1 \\ 0 & 0 \end{pmatrix}})^{-1} = -\begin{pmatrix} 1 & 0 \\ 0 & -1 \end{pmatrix}$
+\item $\displaystyle \begin{pmatrix} 1 & 1 \\ 0 & 1 \end{pmatrix} \begin{pmatrix} 1 & 0 \\ -1 & 1 \end{pmatrix} \begin{pmatrix} 1 & 1 \\ 0 & 1 \end{pmatrix} = \begin{pmatrix} 0 & 1 \\ -1 & 0 \end{pmatrix} \land \begin{pmatrix} 0 & 1 \\ -1 & 0 \end{pmatrix} \begin{pmatrix} 1 & 0 \\ 0 & -1 \end{pmatrix} = -\begin{pmatrix} 1 & 0 \\ 0 & -1 \end{pmatrix} \begin{pmatrix} 0 & 1 \\ -1 & 0 \end{pmatrix}$
+\item $\displaystyle \begin{pmatrix} 1 & 1 \\ 0 & 1 \end{pmatrix} \begin{pmatrix} 1 & 0 \\ 1 & 1 \end{pmatrix} \begin{pmatrix} 1 & 1 \\ 0 & 1 \end{pmatrix} = \begin{pmatrix} 0 & 1 \\ -1 & 0 \end{pmatrix}$
+\item $\displaystyle \forall \pi \in \operatorname{Rep}(\mathfrak{sl}(2,\mathbb{C}))\ \forall k \in \mathbb{Z}\ (k \in \operatorname{Spec}_{\mathbb{C}}(\pi(H)) \implies -k \in \operatorname{Spec}_{\mathbb{C}}(\pi(H)))$
+\item $\displaystyle \forall m,k \in \mathbb{N}_{0}\ (k \le m \implies \exists j \in \mathbb{N}_{0}\ (j \le m \land m-2j = -(m-2k)))$
+\item $\displaystyle \lnot \operatorname{Irreducible}_{\mathfrak{sl}(2,\mathbb{C})}(V_{1} \otimes V_{1})$
+\item $\displaystyle \begin{pmatrix} 0 & 1 & 1 & 0 \\ 0 & 0 & 0 & 1 \\ 0 & 0 & 0 & 1 \\ 0 & 0 & 0 & 0 \end{pmatrix} \begin{pmatrix} 0 \\ 1 \\ -1 \\ 0 \end{pmatrix} = \begin{pmatrix} 0 \\ 0 \\ 0 \\ 0 \end{pmatrix} \land \begin{pmatrix} 0 & 0 & 0 & 0 \\ 1 & 0 & 0 & 0 \\ 1 & 0 & 0 & 0 \\ 0 & 1 & 1 & 0 \end{pmatrix} \begin{pmatrix} 0 \\ 1 \\ -1 \\ 0 \end{pmatrix} = \begin{pmatrix} 0 \\ 0 \\ 0 \\ 0 \end{pmatrix} \land \begin{pmatrix} 2 & 0 & 0 & 0 \\ 0 & 0 & 0 & 0 \\ 0 & 0 & 0 & 0 \\ 0 & 0 & 0 & -2 \end{pmatrix} \begin{pmatrix} 0 \\ 1 \\ -1 \\ 0 \end{pmatrix} = \begin{pmatrix} 0 \\ 0 \\ 0 \\ 0 \end{pmatrix}$
+\item $\displaystyle \begin{pmatrix} 0 & 1 & 1 & 0 \\ 0 & 0 & 0 & 1 \\ 0 & 0 & 0 & 1 \\ 0 & 0 & 0 & 0 \end{pmatrix} \begin{pmatrix} 0 \\ 1 \\ 1 \\ 0 \end{pmatrix} = \begin{pmatrix} 0 \\ 0 \\ 0 \\ 0 \end{pmatrix}$
+\item $\displaystyle \operatorname{Irreducible}_{\mathfrak{sl}(2,\mathbb{C}) \oplus \mathfrak{sl}(2,\mathbb{C})}(V_{1} \otimes V_{1})$
+\item $\displaystyle \operatorname{dim}_{\mathbb{C}}(\{A \in \mathbb{C}^{4 \times 4} \mid A\begin{pmatrix} 0 & 0 & 1 & 0 \\ 0 & 0 & 0 & 1 \\ 0 & 0 & 0 & 0 \\ 0 & 0 & 0 & 0 \end{pmatrix} = \begin{pmatrix} 0 & 0 & 1 & 0 \\ 0 & 0 & 0 & 1 \\ 0 & 0 & 0 & 0 \\ 0 & 0 & 0 & 0 \end{pmatrix}A \land A\begin{pmatrix} 0 & 0 & 0 & 0 \\ 0 & 0 & 0 & 0 \\ 1 & 0 & 0 & 0 \\ 0 & 1 & 0 & 0 \end{pmatrix} = \begin{pmatrix} 0 & 0 & 0 & 0 \\ 0 & 0 & 0 & 0 \\ 1 & 0 & 0 & 0 \\ 0 & 1 & 0 & 0 \end{pmatrix}A \land A\begin{pmatrix} 0 & 1 & 0 & 0 \\ 0 & 0 & 0 & 0 \\ 0 & 0 & 0 & 1 \\ 0 & 0 & 0 & 0 \end{pmatrix} = \begin{pmatrix} 0 & 1 & 0 & 0 \\ 0 & 0 & 0 & 0 \\ 0 & 0 & 0 & 1 \\ 0 & 0 & 0 & 0 \end{pmatrix}A \land A\begin{pmatrix} 0 & 0 & 0 & 0 \\ 1 & 0 & 0 & 0 \\ 0 & 0 & 0 & 0 \\ 0 & 0 & 1 & 0 \end{pmatrix} = \begin{pmatrix} 0 & 0 & 0 & 0 \\ 1 & 0 & 0 & 0 \\ 0 & 0 & 0 & 0 \\ 0 & 0 & 1 & 0 \end{pmatrix}A\}) = 1$
+\item $\displaystyle \operatorname{dim}_{\mathbb{C}}(\{A \in \mathbb{C}^{4 \times 4} \mid A\begin{pmatrix} 0 & 1 & 1 & 0 \\ 0 & 0 & 0 & 1 \\ 0 & 0 & 0 & 1 \\ 0 & 0 & 0 & 0 \end{pmatrix} = \begin{pmatrix} 0 & 1 & 1 & 0 \\ 0 & 0 & 0 & 1 \\ 0 & 0 & 0 & 1 \\ 0 & 0 & 0 & 0 \end{pmatrix}A \land A\begin{pmatrix} 0 & 0 & 0 & 0 \\ 1 & 0 & 0 & 0 \\ 1 & 0 & 0 & 0 \\ 0 & 1 & 1 & 0 \end{pmatrix} = \begin{pmatrix} 0 & 0 & 0 & 0 \\ 1 & 0 & 0 & 0 \\ 1 & 0 & 0 & 0 \\ 0 & 1 & 1 & 0 \end{pmatrix}A\}) = 2$
+\item $\displaystyle \operatorname{dim}_{\mathbb{C}}(\{A \in \mathbb{C}^{4 \times 4} \mid A\begin{pmatrix} 0 & 1 & 1 & 0 \\ 0 & 0 & 0 & 1 \\ 0 & 0 & 0 & 1 \\ 0 & 0 & 0 & 0 \end{pmatrix} = \begin{pmatrix} 0 & 1 & 1 & 0 \\ 0 & 0 & 0 & 1 \\ 0 & 0 & 0 & 1 \\ 0 & 0 & 0 & 0 \end{pmatrix}A \land A\begin{pmatrix} 0 & 0 & 0 & 0 \\ 1 & 0 & 0 & 0 \\ 1 & 0 & 0 & 0 \\ 0 & 1 & 1 & 0 \end{pmatrix} = \begin{pmatrix} 0 & 0 & 0 & 0 \\ 1 & 0 & 0 & 0 \\ 1 & 0 & 0 & 0 \\ 0 & 1 & 1 & 0 \end{pmatrix}A\}) = 1$
+\item $\displaystyle \forall m,n \in \mathbb{N}_{0}\ (m \ge n \implies \sum_{k=0}^{n} (m+n-2k+1) = (m+1)(n+1))$
+\item $\displaystyle \forall m \in \mathbb{N}\ (\sum_{k=0}^{m} (2m-2k+1) = (m+1)^{2})$
+\item $\displaystyle \forall m \in \mathbb{N}\ (\sum_{k=0}^{m} (m-2k)^{2} = \frac{m(m+1)(m+2)}{3})$
+\item $\displaystyle \forall m \in \mathbb{N}\ (\sum_{k=0}^{m} (m-2k)^{2} = \frac{m(m+1)(2m+1)}{6})$
+\end{enumerate}
+
+% FILE: lie_sl3_weights
+\subsection{Roots and weights of sl(3;C)}
+Roots and weights of $\mathfrak{sl}(3,\mathbb{C})$: the root vectors as solutions of matrix
+equations, the action of the Weyl group on the integral weights, dual representations,
+multiplicities and dimensions. A weight is written as the pair of its values on $H_{1}$ and $H_{2}$.
+Whole exercises: 6.1 (item 1); 6.2 (item 5); 6.3a (item 8); 6.3b (item 11); 6.3c (item 12); 6.4
+(item 18); 6.5 (item 19); 6.6 (item 29); 6.7a (item 26); 6.7b (item 27); 6.8a (item 30); 6.8b (item
+31); 6.8c (item 32); 6.9a (item 34); 6.9b (item 35); 6.10 (item 37); 6.10a (item 39); 6.10b (item
+40); 6.11 (item 51); 6.12a (item 43); 6.12b (item 47); 6.12c (item 49).
+Exercises said by several items together: 6.4 (items 14--16).
+Instances, parts and false neighbours of exercises: 6.1 (items 2--4); 6.2 (items 6, 7); 6.3a (items
+9, 10); 6.4 (items 13, 17); 6.5 (items 20, 21); 6.7a (items 24, 25); 6.7b (items 22, 23, 28); 6.8c
+(item 33); 6.9b (item 36); 6.10 (item 38); 6.10b (items 41, 42); 6.12a (items 44--46); 6.12b (item
+48); 6.12c (item 50).
+Items 52--54 go beyond the book.
+False: 3, 7, 10, 17, 21, 25, 28, 38, 42, 46, 50, 53. Requests, with one answer: 13. All the others
+are true.
+Not decided yet, or decided without a certificate: 5, 8--11, 18, 19, 26--32, 34--36, 40, 46, 50, 51,
+54.
+\begin{enumerate}
+\item $\displaystyle \forall Z \in \mathbb{C}^{3 \times 3}\ \forall a,b \in \mathbb{C}\ (Z \ne 0 \land \operatorname{tr}(Z) = 0 \land \begin{pmatrix} 1 & 0 & 0 \\ 0 & -1 & 0 \\ 0 & 0 & 0 \end{pmatrix}Z-Z\begin{pmatrix} 1 & 0 & 0 \\ 0 & -1 & 0 \\ 0 & 0 & 0 \end{pmatrix} = aZ \land \begin{pmatrix} 0 & 0 & 0 \\ 0 & 1 & 0 \\ 0 & 0 & -1 \end{pmatrix}Z-Z\begin{pmatrix} 0 & 0 & 0 \\ 0 & 1 & 0 \\ 0 & 0 & -1 \end{pmatrix} = bZ \implies a = 0 \land b = 0 \lor a = 2 \land b = -1 \lor a = -1 \land b = 2 \lor a = 1 \land b = 1 \lor a = -2 \land b = 1 \lor a = 1 \land b = -2 \lor a = -1 \land b = -1)$
+\item $\displaystyle \begin{pmatrix} 1 & 0 & 0 \\ 0 & -1 & 0 \\ 0 & 0 & 0 \end{pmatrix} \begin{pmatrix} 0 & 0 & 1 \\ 0 & 0 & 0 \\ 0 & 0 & 0 \end{pmatrix} - \begin{pmatrix} 0 & 0 & 1 \\ 0 & 0 & 0 \\ 0 & 0 & 0 \end{pmatrix} \begin{pmatrix} 1 & 0 & 0 \\ 0 & -1 & 0 \\ 0 & 0 & 0 \end{pmatrix} = \begin{pmatrix} 0 & 0 & 1 \\ 0 & 0 & 0 \\ 0 & 0 & 0 \end{pmatrix} \land \begin{pmatrix} 0 & 0 & 0 \\ 0 & 1 & 0 \\ 0 & 0 & -1 \end{pmatrix} \begin{pmatrix} 0 & 0 & 1 \\ 0 & 0 & 0 \\ 0 & 0 & 0 \end{pmatrix} - \begin{pmatrix} 0 & 0 & 1 \\ 0 & 0 & 0 \\ 0 & 0 & 0 \end{pmatrix} \begin{pmatrix} 0 & 0 & 0 \\ 0 & 1 & 0 \\ 0 & 0 & -1 \end{pmatrix} = \begin{pmatrix} 0 & 0 & 1 \\ 0 & 0 & 0 \\ 0 & 0 & 0 \end{pmatrix}$
+\item $\displaystyle \begin{pmatrix} 1 & 0 & 0 \\ 0 & -1 & 0 \\ 0 & 0 & 0 \end{pmatrix} \begin{pmatrix} 0 & 1 & 0 \\ 0 & 0 & 0 \\ 0 & 0 & 0 \end{pmatrix} - \begin{pmatrix} 0 & 1 & 0 \\ 0 & 0 & 0 \\ 0 & 0 & 0 \end{pmatrix} \begin{pmatrix} 1 & 0 & 0 \\ 0 & -1 & 0 \\ 0 & 0 & 0 \end{pmatrix} = \begin{pmatrix} 0 & 1 & 0 \\ 0 & 0 & 0 \\ 0 & 0 & 0 \end{pmatrix}$
+\item $\displaystyle \operatorname{dim}_{\mathbb{C}}(\{Z \in \mathbb{C}^{3 \times 3} \mid \begin{pmatrix} 1 & 0 & 0 \\ 0 & -1 & 0 \\ 0 & 0 & 0 \end{pmatrix}Z-Z\begin{pmatrix} 1 & 0 & 0 \\ 0 & -1 & 0 \\ 0 & 0 & 0 \end{pmatrix} = Z \land \begin{pmatrix} 0 & 0 & 0 \\ 0 & 1 & 0 \\ 0 & 0 & -1 \end{pmatrix}Z-Z\begin{pmatrix} 0 & 0 & 0 \\ 0 & 1 & 0 \\ 0 & 0 & -1 \end{pmatrix} = Z\}) = 1$
+\item $\displaystyle \forall \pi \in \operatorname{Irr}(\mathfrak{sl}(3,\mathbb{C}))\ (\operatorname{wt}(\pi^{*}) = \{-\mu \mid \mu \in \operatorname{wt}(\pi)\})$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall A \in \mathbb{R}^{n \times n}\ \forall c \in \mathbb{R}\ (\det(A-cI_{n}) = 0 \iff \det(-A^{T}+cI_{n}) = 0)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall A \in \mathbb{R}^{n \times n}\ \forall c \in \mathbb{R}\ (\det(A-cI_{n}) = 0 \iff \det(-A^{T}-cI_{n}) = 0)$
+\item $\displaystyle \forall m_{1},m_{2} \in \mathbb{N}_{0}\ \forall \nu \in \operatorname{wt}(V_{(m_{1},m_{2})})\ \exists p,q \in \mathbb{N}_{0}\ (\nu-(-m_{2},-m_{1}) = p(2,-1)+q(-1,2))$
+\item $\displaystyle \forall a,b \in \mathbb{N}_{0}\ \exists p,q \in \mathbb{N}_{0}\ (a+b = 2p-q \land a+b = -p+2q)$
+\item $\displaystyle \forall a,b \in \mathbb{N}_{0}\ \exists p,q \in \mathbb{N}_{0}\ (2a = 2p-q \land 2b = -p+2q)$
+\item $\displaystyle \forall m_{1},m_{2} \in \mathbb{N}_{0}\ (V_{(m_{1},m_{2})}^{*} \cong V_{(m_{2},m_{1})})$
+\item $\displaystyle \forall a,b \in \mathbb{R}\ (-\frac{1}{3}(-a-2b) = \frac{1}{3}(2b+a) \land -\frac{1}{3}(b-a) = \frac{1}{3}(a-b) \land -\frac{1}{3}(2a+b) = \frac{1}{3}(-b-2a))$
+\item $\displaystyle \operatorname{dim}_{\mathbb{C}}(\{Z \in \mathbb{C}^{3 \times 3} \mid \operatorname{tr}(Z) = 0 \land \begin{pmatrix} 0 & 1 & 0 \\ 0 & 0 & 0 \\ 0 & 0 & 0 \end{pmatrix}Z = Z\begin{pmatrix} 0 & 1 & 0 \\ 0 & 0 & 0 \\ 0 & 0 & 0 \end{pmatrix}\})$
+\item $\displaystyle \operatorname{dim}_{\mathbb{C}}(\{Z \in \mathbb{C}^{3 \times 3} \mid \operatorname{tr}(Z) = 0 \land \begin{pmatrix} 0 & 1 & 0 \\ 0 & 0 & 0 \\ 0 & 0 & 0 \end{pmatrix}Z = Z\begin{pmatrix} 0 & 1 & 0 \\ 0 & 0 & 0 \\ 0 & 0 & 0 \end{pmatrix} \land \begin{pmatrix} 1 & 0 & 0 \\ 0 & -1 & 0 \\ 0 & 0 & 0 \end{pmatrix}Z-Z\begin{pmatrix} 1 & 0 & 0 \\ 0 & -1 & 0 \\ 0 & 0 & 0 \end{pmatrix} = 2Z\}) = 1$
+\item $\displaystyle \operatorname{dim}_{\mathbb{C}}(\{Z \in \mathbb{C}^{3 \times 3} \mid \operatorname{tr}(Z) = 0 \land \begin{pmatrix} 0 & 1 & 0 \\ 0 & 0 & 0 \\ 0 & 0 & 0 \end{pmatrix}Z = Z\begin{pmatrix} 0 & 1 & 0 \\ 0 & 0 & 0 \\ 0 & 0 & 0 \end{pmatrix} \land \begin{pmatrix} 1 & 0 & 0 \\ 0 & -1 & 0 \\ 0 & 0 & 0 \end{pmatrix}Z-Z\begin{pmatrix} 1 & 0 & 0 \\ 0 & -1 & 0 \\ 0 & 0 & 0 \end{pmatrix} = Z\}) = 2$
+\item $\displaystyle \operatorname{dim}_{\mathbb{C}}(\{Z \in \mathbb{C}^{3 \times 3} \mid \operatorname{tr}(Z) = 0 \land \begin{pmatrix} 0 & 1 & 0 \\ 0 & 0 & 0 \\ 0 & 0 & 0 \end{pmatrix}Z = Z\begin{pmatrix} 0 & 1 & 0 \\ 0 & 0 & 0 \\ 0 & 0 & 0 \end{pmatrix} \land \begin{pmatrix} 1 & 0 & 0 \\ 0 & -1 & 0 \\ 0 & 0 & 0 \end{pmatrix}Z-Z\begin{pmatrix} 1 & 0 & 0 \\ 0 & -1 & 0 \\ 0 & 0 & 0 \end{pmatrix} = 0\}) = 1$
+\item $\displaystyle \operatorname{dim}_{\mathbb{C}}(\{Z \in \mathbb{C}^{3 \times 3} \mid \operatorname{tr}(Z) = 0 \land \begin{pmatrix} 0 & 1 & 0 \\ 0 & 0 & 0 \\ 0 & 0 & 0 \end{pmatrix}Z = Z\begin{pmatrix} 0 & 1 & 0 \\ 0 & 0 & 0 \\ 0 & 0 & 0 \end{pmatrix}\}) = 3$
+\item $\displaystyle \mathfrak{sl}(3,\mathbb{C}) \cong_{\mathfrak{sl}(2,\mathbb{C})} V_{2} \oplus V_{1} \oplus V_{1} \oplus V_{0}$
+\item $\displaystyle \forall V,W \in \mathbf{Hilb}_{\mathbb{C}}\ (\operatorname{dim}(V) < \infty \land \operatorname{dim}(W) < \infty \implies \exists! \beta \in \operatorname{InnerProduct}(V \otimes W)\ \forall v,w \in V\ \forall x,y \in W\ (\beta(v \otimes x,w \otimes y) = \langle v,w \rangle\langle x,y \rangle))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall v,w,x,y \in \mathbb{R}^{n}\ (\operatorname{tr}((vx^{T})^{T}wy^{T}) = \langle v,w \rangle \langle x,y \rangle)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall v,w,x,y \in \mathbb{R}^{n}\ (\operatorname{tr}((vx^{T})^{T}wy^{T}) = \langle v,y \rangle \langle x,w \rangle)$
+\item $\displaystyle \operatorname{dim}_{\mathbb{C}}(\{M \in \mathbb{C}^{3 \times 3} \mid \begin{pmatrix} 0 & 1 & 0 \\ 0 & 0 & 0 \\ 0 & 0 & 0 \end{pmatrix}M+M\begin{pmatrix} 0 & 0 & 0 \\ 1 & 0 & 0 \\ 0 & 0 & 0 \end{pmatrix} = 0 \land \begin{pmatrix} 0 & 0 & 0 \\ 0 & 0 & 1 \\ 0 & 0 & 0 \end{pmatrix}M+M\begin{pmatrix} 0 & 0 & 0 \\ 0 & 0 & 0 \\ 0 & 1 & 0 \end{pmatrix} = 0\}) = 2$
+\item $\displaystyle \operatorname{dim}_{\mathbb{C}}(\{M \in \mathbb{C}^{3 \times 3} \mid M^{T} = M \land \begin{pmatrix} 0 & 1 & 0 \\ 0 & 0 & 0 \\ 0 & 0 & 0 \end{pmatrix}M+M\begin{pmatrix} 0 & 0 & 0 \\ 1 & 0 & 0 \\ 0 & 0 & 0 \end{pmatrix} = 0 \land \begin{pmatrix} 0 & 0 & 0 \\ 0 & 0 & 1 \\ 0 & 0 & 0 \end{pmatrix}M+M\begin{pmatrix} 0 & 0 & 0 \\ 0 & 0 & 0 \\ 0 & 1 & 0 \end{pmatrix} = 0\}) = 1$
+\item $\displaystyle \operatorname{dim}_{\mathbb{C}}(\{M \in \mathbb{C}^{3 \times 3} \mid \begin{pmatrix} 0 & 1 & 0 \\ 0 & 0 & 0 \\ 0 & 0 & 0 \end{pmatrix}M = M\begin{pmatrix} 0 & 1 & 0 \\ 0 & 0 & 0 \\ 0 & 0 & 0 \end{pmatrix} \land \begin{pmatrix} 0 & 0 & 0 \\ 0 & 0 & 1 \\ 0 & 0 & 0 \end{pmatrix}M = M\begin{pmatrix} 0 & 0 & 0 \\ 0 & 0 & 1 \\ 0 & 0 & 0 \end{pmatrix}\}) = 2$
+\item $\displaystyle \operatorname{dim}_{\mathbb{C}}(\{M \in \mathbb{C}^{3 \times 3} \mid \begin{pmatrix} 0 & 1 & 0 \\ 0 & 0 & 0 \\ 0 & 0 & 0 \end{pmatrix}M = M\begin{pmatrix} 0 & 1 & 0 \\ 0 & 0 & 0 \\ 0 & 0 & 0 \end{pmatrix}\}) = 2$
+\item $\displaystyle V_{(1,0)} \otimes V_{(0,1)} \cong V_{(1,1)} \oplus V_{(0,0)}$
+\item $\displaystyle V_{(1,0)} \otimes V_{(1,0)} \cong V_{(2,0)} \oplus V_{(0,1)}$
+\item $\displaystyle V_{(1,0)} \otimes V_{(1,0)} \cong V_{(1,1)} \oplus V_{(0,0)}$
+\item $\displaystyle \operatorname{wt}(V_{(2,0)}) = \{(2,0),(0,1),(-2,2),(1,-1),(-1,0),(0,-2)\} \land \forall \mu \in \operatorname{wt}(V_{(2,0)})\ (\operatorname{mult}_{V_{(2,0)}}(\mu) = 1) \land \operatorname{dim}(V_{(2,0)}) = 6$
+\item $\displaystyle \forall m \in \mathbb{N}_{0}\ (\operatorname{HighestWeightVector}_{\mathfrak{sl}(3,\mathbb{C})}(z_{3}^{m},(0,m)))$
+\item $\displaystyle \forall m \in \mathbb{N}_{0}\ \forall U \le_{\mathfrak{sl}(3,\mathbb{C})} \operatorname{Hom}_{m}(\mathbb{C}[z_{1},z_{2},z_{3}])\ (U \ne \{0\} \implies z_{3}^{m} \in U)$
+\item $\displaystyle \forall m \in \mathbb{N}_{0}\ (\operatorname{Hom}_{m}(\mathbb{C}[z_{1},z_{2},z_{3}]) \cong_{\mathfrak{sl}(3,\mathbb{C})} V_{(0,m)})$
+\item $\displaystyle \forall m \in \mathbb{N}\ (\sum_{k=0}^{m} (k+1) = \frac{(0+1)(m+1)(0+m+2)}{2})$
+\item $\displaystyle Z_{\operatorname{SU}(3,\mathbb{C})}(\mathfrak{h}) \le \operatorname{SU}(3,\mathbb{C}) \land N_{\operatorname{SU}(3,\mathbb{C})}(\mathfrak{h}) \le \operatorname{SU}(3,\mathbb{C})$
+\item $\displaystyle Z_{\operatorname{SU}(3,\mathbb{C})}(\mathfrak{h}) \trianglelefteq N_{\operatorname{SU}(3,\mathbb{C})}(\mathfrak{h})$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall A,B,X,Y \in \mathbb{C}^{n \times n}\ (\det(A) \ne 0 \land A^{-1}XA = Y \land BY = YB \implies (ABA^{-1})X = X(ABA^{-1}))$
+\item $\displaystyle \forall a,b \in \mathbb{Z}\ (a \ge 0 \land b \ge 0 \lor -a \ge 0 \land a+b \ge 0 \lor a+b \ge 0 \land -b \ge 0 \lor b \ge 0 \land -a-b \ge 0 \lor -a-b \ge 0 \land a \ge 0 \lor -b \ge 0 \land -a \ge 0)$
+\item $\displaystyle \forall a,b \in \mathbb{Z}\ (a \ge 0 \land b \ge 0 \lor -a \ge 0 \land a+b \ge 0 \lor a+b \ge 0 \land -b \ge 0 \lor b \ge 0 \land -a-b \ge 0 \lor -a-b \ge 0 \land a \ge 0)$
+\item $\displaystyle \exists a,b \in \mathbb{Z}\ (\lnot(-a = a \land -b = b) \land \lnot(-a = -a \land -b = a+b) \land \lnot(-a = a+b \land -b = -b) \land \lnot(-a = b \land -b = -a-b) \land \lnot(-a = -a-b \land -b = a) \land \lnot(-a = -b \land -b = -a))$
+\item $\displaystyle \forall m_{1},m_{2} \in \mathbb{N}_{0}\ ((\forall \nu \in \operatorname{wt}(V_{(m_{1},m_{2})})\ (-\nu \in \operatorname{wt}(V_{(m_{1},m_{2})}))) \iff m_{1} = m_{2})$
+\item $\displaystyle \forall a,b \in \mathbb{N}_{0}\ (-a = a \land -b = b \lor -a = -a \land -b = a+b \lor -a = a+b \land -b = -b \lor -a = b \land -b = -a-b \lor -a = -a-b \land -b = a \lor -a = -b \land -b = -a \iff a = b)$
+\item $\displaystyle \forall a,b \in \mathbb{N}_{0}\ (-a = a \land -b = b \lor -a = -a \land -b = a+b \lor -a = a+b \land -b = -b \lor -a = b \land -b = -a-b \lor -a = -a-b \land -b = a \lor -a = -b \land -b = -a)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall X,Y,H,U,V,W \in \mathbb{C}^{n \times n}\ \forall u \in \mathbb{C}^{n}\ \forall a,b \in \mathbb{C}\ (XY-YX = H \land UV-VU = W \land XV = VX \land UY = YU \land HV-VH = V \land WY-YW = Y \land Xu = 0 \land Uu = 0 \land Hu = au \land Wu = bu \implies UXYVu = b(a+1)u \land XUVYu = a(b+1)u \land XUYVu = abu)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall X,Y,H,U,V,W \in \mathbb{C}^{n \times n}\ \forall u \in \mathbb{C}^{n}\ \forall a,b \in \mathbb{C}\ (XY-YX = H \land UV-VU = W \land XV = VX \land UY = YU \land HV-VH = V \land WY-YW = Y \land Xu = 0 \land Uu = 0 \land Hu = au \land Wu = bu \implies UXYVu = b(a+1)u)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall X,Y,H,U,V,W \in \mathbb{C}^{n \times n}\ \forall u \in \mathbb{C}^{n}\ \forall a,b \in \mathbb{C}\ (XY-YX = H \land UV-VU = W \land XV = VX \land UY = YU \land HV-VH = V \land WY-YW = Y \land Xu = 0 \land Uu = 0 \land Hu = au \land Wu = bu \implies XUYVu = abu)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall X,Y,H,U,V,W \in \mathbb{C}^{n \times n}\ \forall u \in \mathbb{C}^{n}\ \forall a,b \in \mathbb{C}\ (XY-YX = H \land UV-VU = W \land XV = VX \land UY = YU \land HV-VH = V \land WY-YW = Y \land Xu = 0 \land Uu = 0 \land Hu = au \land Wu = bu \implies UXYVu = a(b+1)u)$
+\item $\displaystyle \forall a,b \in \mathbb{N}\ (b(a+1) \cdot a(b+1)-(ab)^{2} > 0)$
+\item $\displaystyle \forall a,b \in \mathbb{Z}\ (b(a+1) \cdot a(b+1)-(ab)^{2} = ab(a+b+1))$
+\item $\displaystyle \forall a,b \in \mathbb{N}_{0}\ (ab = 0 \land a+b \ge 1 \implies b(a+1) \cdot a(b+1)-(ab)^{2} = 0 \land b(a+1)+a(b+1) > 0)$
+\item $\displaystyle \forall a,b \in \mathbb{N}_{0}\ (b(a+1) \cdot a(b+1)-(ab)^{2} > 0)$
+\item $\displaystyle \forall m_{1},m_{2} \in \mathbb{N}_{0}\ (\operatorname{mult}_{V_{(m_{1},m_{2})}}((m_{1}-1,m_{2}-1)) \le 2)$
+\item $\displaystyle \forall m,n \in \mathbb{N}_{0}\ (2 \mid (m+1)(n+1)(m+n+2))$
+\item $\displaystyle \forall m,n \in \mathbb{N}_{0}\ (6 \mid (m+1)(n+1)(m+n+2))$
+\item $\displaystyle \forall m,n \in \mathbb{N}_{0}\ ((m+1)(n+1)(m+n+2) = 20 \implies m = 0 \land n = 3 \lor m = 3 \land n = 0)$
+\end{enumerate}
+
+% FILE: lie_root_systems
+\subsection{Root systems, Weyl groups and Dynkin diagrams}
+Root systems and Weyl groups. The systems of rank two enter as permutation groups of the roots, as
+Cartan matrices and as integer conditions on two roots; the statements for every order use
+reflections $x \mapsto x-\frac{2\langle a,x \rangle}{\langle a,a \rangle}a$ of $\mathbb{R}^{n}$. The
+general statements name a root system $R$, its Weyl group and its diagram.
+Whole exercises: 7.10 (item 8); 7.11 (item 7); 8.1a (item 27); 8.1b (item 28); 8.2 (item 31); 8.3
+(item 35); 8.4 (item 38); 8.5 (item 41); 8.6 (item 44); 8.7 (item 45); 8.8a (item 46); 8.8b (item
+47); 8.8c (item 48); 8.9 (item 54); 8.10 (item 23); 8.12 (item 21); 8.13 (item 55); 8.14 (item 25).
+Exercises said by several items together: 8.11 (items 1--4).
+Instances, parts and false neighbours of exercises: 7.10 (items 11--14, 16--18); 7.11 (items 9, 10);
+8.1b (items 29, 30); 8.2 (items 32--34); 8.3 (items 36, 37); 8.4 (items 39, 40); 8.6 (items 42, 43);
+8.8c (items 49, 50); 8.9 (items 51--53); 8.10 (item 24); 8.11 (item 5); 8.12 (items 20, 22); 8.13
+(item 56); 8.14 (item 26); 13.13 (item 70).
+Items 6, 15, 19, 57--69 go beyond the book.
+False: 5, 13, 18, 24, 26, 30, 34, 36, 40, 43, 50, 53, 59, 68. Requests, with one answer: 69, 70. All
+the others are true.
+Not decided yet, or decided without a certificate: 7, 8, 21, 23--31, 41, 44--50, 54--56.
+\begin{enumerate}
+\item $\displaystyle (1\,6)(2\,5)(3\,4) \notin \langle (1\,3)(2\,5)(4\,6),(1\,2)(3\,4)(5\,6) \rangle$
+\item $\displaystyle (1\,4)(2\,3) \in \langle (1\,2)(3\,4),(2\,3) \rangle$
+\item $\displaystyle (1\,6)(2\,5)(3\,4) \in \langle (1\,3)(2\,5)(4\,6),(1\,5)(2\,6) \rangle$
+\item $\displaystyle (1\,2)(3\,4) \in \langle (1\,2),(3\,4) \rangle$
+\item $\displaystyle (1\,6)(2\,5)(3\,4) \in \langle (1\,3)(2\,5)(4\,6),(1\,2)(3\,4)(5\,6) \rangle$
+\item $\displaystyle |\langle (1\,3)(2\,5)(4\,6),(1\,2)(3\,4)(5\,6) \rangle| = 6 \land |\langle (1\,2)(3\,4),(2\,3) \rangle| = 8 \land |\langle (1\,3)(2\,5)(4\,6),(1\,5)(2\,6) \rangle| = 12$
+\item $\displaystyle \forall n \in \mathbb{N}\ (W(B_{n}) = \{(x_{1},\ldots,x_{n}) \mapsto (\varepsilon_{1}x_{\sigma(1)},\ldots,\varepsilon_{n}x_{\sigma(n)}) \mid \sigma \in \mathrm{Sym}(n) \land \varepsilon \in \{-1,1\}^{n}\})$
+\item $\displaystyle \forall n \in \mathbb{N}\ (n \ge 2 \implies W(D_{n}) = \{(x_{1},\ldots,x_{n}) \mapsto (\varepsilon_{1}x_{\sigma(1)},\ldots,\varepsilon_{n}x_{\sigma(n)}) \mid \sigma \in \mathrm{Sym}(n) \land \varepsilon \in \{-1,1\}^{n} \land \prod_{j=1}^{n} \varepsilon_{j} = 1\})$
+\item $\displaystyle |\langle (1\,2)(4\,5),(2\,3)(5\,6),(3\,6) \rangle| = 48$
+\item $\displaystyle (1\,4) \in \langle (1\,2)(4\,5),(2\,3)(5\,6),(3\,6) \rangle$
+\item $\displaystyle |\langle (1\,2)(4\,5),(2\,3)(5\,6),(2\,6)(3\,5) \rangle| = 24$
+\item $\displaystyle (1\,4)(2\,5) \in \langle (1\,2)(4\,5),(2\,3)(5\,6),(2\,6)(3\,5) \rangle$
+\item $\displaystyle (1\,4) \in \langle (1\,2)(4\,5),(2\,3)(5\,6),(2\,6)(3\,5) \rangle$
+\item $\displaystyle (1\,4)(2\,5)(3\,6) \notin \langle (1\,2)(4\,5),(2\,3)(5\,6),(2\,6)(3\,5) \rangle$
+\item $\displaystyle \langle (1\,2)(4\,5),(2\,3)(5\,6),(2\,6)(3\,5) \rangle \cong \mathrm{Sym}(4)$
+\item $\displaystyle |\langle (1\,2)(5\,6),(2\,3)(6\,7),(3\,4)(7\,8),(3\,8)(4\,7) \rangle| = 192$
+\item $\displaystyle (1\,5)(2\,6)(3\,7)(4\,8) \in \langle (1\,2)(5\,6),(2\,3)(6\,7),(3\,4)(7\,8),(3\,8)(4\,7) \rangle$
+\item $\displaystyle (1\,5)(2\,6)(3\,7) \in \langle (1\,2)(5\,6),(2\,3)(6\,7),(3\,4)(7\,8),(3\,8)(4\,7) \rangle$
+\item $\displaystyle |\langle (4\,6)(5\,7)(10\,11)(14\,15)(18\,20)(19\,21),(3\,4)(7\,8)(11\,12)(13\,14)(17\,18)(21\,22),(2\,3)(4\,5)(6\,7)(8\,9)(12\,13)(16\,17)(18\,19)(20\,21)(22\,23),(1\,2)(5\,10)(7\,11)(8\,12)(9\,16)(13\,17)(14\,18)(15\,20)(23\,24) \rangle| = 1152$
+\item $\displaystyle (1\,12)(2\,11)(3\,10)(4\,9)(5\,8)(6\,7) \notin \langle (1\,4)(2\,5)(3\,10)(8\,11)(9\,12),(2\,3)(4\,6)(5\,8)(7\,9)(10\,11),(1\,2)(4\,5)(6\,7)(8\,9)(11\,12) \rangle$
+\item $\displaystyle \forall n \in \mathbb{N}\ (-I \in W(A_{n}) \iff n = 1)$
+\item $\displaystyle \exists a,b,c \in \mathbb{Z}\ (a+b+c = 0 \land \lnot(-a = a \land -b = b \land -c = c) \land \lnot(-a = b \land -b = a \land -c = c) \land \lnot(-a = c \land -b = b \land -c = a) \land \lnot(-a = a \land -b = c \land -c = b) \land \lnot(-a = b \land -b = c \land -c = a) \land \lnot(-a = c \land -b = a \land -c = b))$
+\item $\displaystyle \forall R \in \mathbf{Root}\ (-I \notin W(R) \implies \exists \sigma \in \operatorname{Aut}(\operatorname{Dynkin}(R))\ (\sigma \ne \mathrm{id}))$
+\item $\displaystyle \forall R \in \mathbf{Root}\ ((\exists \sigma \in \operatorname{Aut}(\operatorname{Dynkin}(R))\ (\sigma \ne \mathrm{id})) \implies -I \notin W(R))$
+\item $\displaystyle \forall R \in \mathbf{Root}\ (\operatorname{Irreducible}(R) \implies (|\operatorname{Aut}(\operatorname{Dynkin}(R))| \ge 2 \iff (\exists n \ge 2\ (R \cong A_{n})) \lor (\exists n \ge 4\ (R \cong D_{n})) \lor R \cong E_{6}) \land (|\operatorname{Aut}(\operatorname{Dynkin}(R))| > 2 \iff R \cong D_{4}))$
+\item $\displaystyle |\operatorname{Aut}(\operatorname{Dynkin}(D_{4}))| = 2$
+\item $\displaystyle \forall R \in \mathbf{Root}\ \forall \alpha,\beta \in R\ \forall k,l \in \mathbb{N}\ (\alpha \ne \beta \land \alpha \ne -\beta \land l < k \land \alpha+k\beta \in R \implies \alpha+l\beta \in R)$
+\item $\displaystyle \max \{k+1 \mid R \in \mathbf{Root}, \alpha,\beta \in R, k \in \mathbb{N}_{0}, \alpha \ne \beta, \alpha \ne -\beta, \forall l \in \{0,\ldots,k\}\ (\alpha+l\beta \in R)\} = 4$
+\item $\displaystyle \forall p,q \in \mathbb{Z}\ (p q \le 3 \land p q \ge 0 \land (p = 0 \implies q = 0) \land (q = 0 \implies p = 0) \implies p \le 3 \land p \ge -3)$
+\item $\displaystyle \forall p,q \in \mathbb{Z}\ (p q \le 3 \land p q \ge 0 \land (p = 0 \implies q = 0) \land (q = 0 \implies p = 0) \implies p \le 2 \land p \ge -2)$
+\item $\displaystyle \forall E \in \mathbf{Vec}_{\mathbb{R}}\ \forall k \in \mathbb{N}\ \forall V_{1},\ldots,V_{k} \le E\ (\operatorname{dim}(E) < \infty \land \forall j \in \{1,\ldots,k\}\ (V_{j} \ne E) \implies \bigcup_{j=1}^{k} V_{j} \ne E)$
+\item $\displaystyle \forall a,b,c,d \in \mathbb{R}\ ((a \ne 0 \lor b \ne 0) \land (c \ne 0 \lor d \ne 0) \implies \exists x,y \in \mathbb{R}\ (ax+by \ne 0 \land cx+dy \ne 0))$
+\item $\displaystyle \forall a,b,c,d,p,q \in \mathbb{R}\ ((a \ne 0 \lor b \ne 0) \land (c \ne 0 \lor d \ne 0) \land (p \ne 0 \lor q \ne 0) \implies \exists x,y \in \mathbb{R}\ (ax+by \ne 0 \land cx+dy \ne 0 \land px+qy \ne 0))$
+\item $\displaystyle \forall a,b,c,d \in \mathbb{R}\ ((a \ne 0 \lor b \ne 0) \implies \exists x,y \in \mathbb{R}\ (ax+by \ne 0 \land cx+dy \ne 0))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall B,C \in \mathbb{R}^{n \times n}\ (C^{T}B = I_{n} \implies (B^{T}B)(C^{T}C) = I_{n})$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall B,C \in \mathbb{R}^{n \times n}\ (C^{T}B = I_{n} \implies (BB^{T})(C^{T}C) = I_{n})$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall B \in \mathbb{R}^{n \times n}\ (\det(B) \ne 0 \implies (B^{T}B)^{-1} = B^{-1}(B^{-1})^{T})$
+\item $\displaystyle \forall x,y,z \in \mathbb{R}\ (x > y \land y > z \implies z-x < 0 \land z-y < 0 \land y-x < 0)$
+\item $\displaystyle \forall x,y,z \in \mathbb{R}\ (x > y \land y > z \implies y-x < 0 \land x-z > 0 \land y-z > 0)$
+\item $\displaystyle \forall x,y,z \in \mathbb{R}\ (x > y \land y > z \implies z-x < 0 \land z-y > 0)$
+\item $\displaystyle \forall R \in \mathbf{Root}\ \forall V \le \operatorname{span}(R)\ (\operatorname{Irreducible}(R) \land (\forall w \in W(R)\ (w(V) \subseteq V)) \implies V = \{0\} \lor V = \operatorname{span}(R))$
+\item $\displaystyle \operatorname{dim}_{\mathbb{R}}(\{S \in \mathbb{R}^{2 \times 2} \mid S^{T} = S \land \begin{pmatrix} -1 & 1 \\ 0 & 1 \end{pmatrix}^{T} S \begin{pmatrix} -1 & 1 \\ 0 & 1 \end{pmatrix} = S \land \begin{pmatrix} 1 & 0 \\ 1 & -1 \end{pmatrix}^{T} S \begin{pmatrix} 1 & 0 \\ 1 & -1 \end{pmatrix} = S\}) = 1$
+\item $\displaystyle \operatorname{dim}_{\mathbb{R}}(\{S \in \mathbb{R}^{2 \times 2} \mid S^{T} = S \land \begin{pmatrix} -1 & 0 \\ 0 & 1 \end{pmatrix}^{T} S \begin{pmatrix} -1 & 0 \\ 0 & 1 \end{pmatrix} = S \land \begin{pmatrix} 1 & 0 \\ 0 & -1 \end{pmatrix}^{T} S \begin{pmatrix} 1 & 0 \\ 0 & -1 \end{pmatrix} = S\}) = 1$
+\item $\displaystyle \forall R \in \mathbf{Root}\ \forall \beta \in \operatorname{InnerProduct}(\operatorname{span}(R))\ (\operatorname{Irreducible}(R) \land (\forall w \in W(R)\ \forall x,y \in \operatorname{span}(R)\ (\beta(wx,wy) = \beta(x,y))) \implies \exists c \in \mathbb{R}\ \forall x,y \in \operatorname{span}(R)\ (\beta(x,y) = c\langle x,y \rangle))$
+\item $\displaystyle \forall R,S \in \mathbf{Root}\ \forall A \in \operatorname{Iso}(R,S)\ (\operatorname{Irreducible}(R) \land \operatorname{Irreducible}(S) \implies \exists c \in \mathbb{R}\ \forall x \in \operatorname{span}(R)\ (\|Ax\| = c\|x\|))$
+\item $\displaystyle \forall R \in \mathbf{Root}\ \forall \lambda,\mu \in \operatorname{span}(R)\ (\mu \succeq \lambda \implies \forall H \in C(R)\ (\langle \mu-\lambda,H \rangle \ge 0))$
+\item $\displaystyle \forall R \in \mathbf{Root}\ \forall \gamma \in \operatorname{span}(R)\ ((\forall H \in C(R)\ (\langle \gamma,H \rangle \ge 0)) \implies \forall j \in \{1,\ldots,\operatorname{rank}(R)\}\ (\langle \gamma,\alpha_{j}^{*} \rangle \ge 0))$
+\item $\displaystyle \forall R \in \mathbf{Root}\ \forall \lambda,\mu \in \operatorname{span}(R)\ ((\forall H \in C(R)\ (\langle \mu-\lambda,H \rangle \ge 0)) \implies \mu \succeq \lambda)$
+\item $\displaystyle \forall p,q \in \mathbb{R}\ ((\forall x,y \in \mathbb{R}\ (x > 0 \land y > 0 \implies px+qy \ge 0)) \implies p \ge 0 \land q \ge 0)$
+\item $\displaystyle \forall p,q \in \mathbb{R}\ ((\forall x,y \in \mathbb{R}\ (x > 0 \land y > 0 \implies px+qy \ge 0)) \implies p > 0 \land q > 0)$
+\item $\displaystyle \forall x,y,z \in \mathbb{R}\ ((y-x)(y-z)(x-z) = -(x-y)(x-z)(y-z))$
+\item $\displaystyle \forall x,y \in \mathbb{R}\ (yx(y-x)(y+x) = -xy(x-y)(x+y) \land x(-y)(x+y)(x-y) = -xy(x-y)(x+y))$
+\item $\displaystyle \forall x,y,z \in \mathbb{R}\ ((y-x)(y-z)(x-z) = (x-y)(x-z)(y-z))$
+\item $\displaystyle \forall R \in \mathbf{Root}\ \forall w \in W(R)\ \forall H \in \operatorname{span}(R)\ (\prod_{\alpha \in R^{+}} \langle \alpha,wH \rangle = \det(w)\prod_{\alpha \in R^{+}} \langle \alpha,H \rangle)$
+\item $\displaystyle \forall n \in \mathbb{N}\ (\operatorname{Spans}(BC_{n}) \land (\forall \alpha,\beta \in BC_{n}\ (s_{\alpha}(\beta) \in BC_{n} \land \frac{2\langle \alpha,\beta \rangle}{\langle \alpha,\alpha \rangle} \in \mathbb{Z})) \land \lnot \operatorname{Reduced}(BC_{n}))$
+\item $\displaystyle \forall a,b,c,d \in \{-1,0,1\}\ (\lnot(a = 0 \land b = 0) \land \lnot(c = 0 \land d = 0) \implies a^{2}+b^{2} \mid 2(ac+bd))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall a,v \in \mathbb{R}^{n}\ (a \ne 0 \implies \|v-\frac{2\langle v,a \rangle}{\langle a,a \rangle}a\|^{2} = \|v\|^{2})$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall a,v \in \mathbb{R}^{n}\ (\langle a,a \rangle = 2 \implies (v-\langle v,a \rangle a)-\langle v-\langle v,a \rangle a,a \rangle a = v)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall a,v \in \mathbb{R}^{n}\ (\langle v-\langle v,a \rangle a,v-\langle v,a \rangle a \rangle = \langle v,v \rangle)$
+\item $\displaystyle \det \begin{pmatrix} 2 & -1 \\ -1 & 2 \end{pmatrix} = 3$
+\item $\displaystyle \det \begin{pmatrix} 2 & -1 & 0 \\ -1 & 2 & -1 \\ 0 & -1 & 2 \end{pmatrix} = 4$
+\item $\displaystyle \det \begin{pmatrix} 2 & -1 & 0 & 0 \\ -1 & 2 & -1 & 0 \\ 0 & -1 & 2 & -1 \\ 0 & 0 & -1 & 2 \end{pmatrix} = 5$
+\item $\displaystyle \det \begin{pmatrix} 2 & -1 & 0 \\ -1 & 2 & -2 \\ 0 & -1 & 2 \end{pmatrix} = 2$
+\item $\displaystyle \det \begin{pmatrix} 2 & -1 & 0 \\ -1 & 2 & -1 \\ 0 & -2 & 2 \end{pmatrix} = 2$
+\item $\displaystyle \det \begin{pmatrix} 2 & -1 & 0 & 0 \\ -1 & 2 & -1 & -1 \\ 0 & -1 & 2 & 0 \\ 0 & -1 & 0 & 2 \end{pmatrix} = 4$
+\item $\displaystyle \det \begin{pmatrix} 2 & -1 & 0 & 0 \\ -1 & 2 & -2 & 0 \\ 0 & -1 & 2 & -1 \\ 0 & 0 & -1 & 2 \end{pmatrix} = 1$
+\item $\displaystyle \det \begin{pmatrix} 2 & -1 \\ -3 & 2 \end{pmatrix} = 1$
+\item $\displaystyle \det \begin{pmatrix} 2 & -1 & 0 & 0 \\ -1 & 2 & -1 & -1 \\ 0 & -1 & 2 & 0 \\ 0 & -1 & 0 & 2 \end{pmatrix} = 2$
+\item $\displaystyle \operatorname{inertia}_{\mathbb{R}}(\begin{pmatrix} 2 & -1 & 0 & 0 \\ -1 & 2 & -1 & -1 \\ 0 & -1 & 2 & 0 \\ 0 & -1 & 0 & 2 \end{pmatrix})$
+\item $\displaystyle \operatorname{inertia}_{\mathbb{R}}(\begin{pmatrix} 2 & -1 & -1 \\ -1 & 2 & -1 \\ -1 & -1 & 2 \end{pmatrix})$
+\end{enumerate}
+
+% FILE: lie_dimension_formulas
+\subsection{Dimension formulas and the Weyl denominator}
+The formula of Weyl for the dimension of an irreducible representation in type $B_{2}$ and $G_{2}$,
+the smallest dimensions, the determinant of Vandermonde and the properties of alternating functions
+behind the denominator of Weyl.
+Whole exercises: 10.3 (item 16); 10.4 (item 20); 10.5 (item 21); 10.6 (item 22); 10.7 (item 1);
+10.8a (item 5); 10.8b (item 7); 10.9 (item 11).
+Instances, parts and false neighbours of exercises: 10.3 (item 17); 10.4 (items 18, 19); 10.6 (item
+23); 10.7 (item 2); 10.8b (items 8--10); 10.9 (items 12--15).
+Items 3, 4, 6 go beyond the book.
+False: 2, 4, 10, 15, 19, 23. All the others are true.
+Not decided yet, or decided without a certificate: 5--7, 10, 11, 16, 20--23.
+\begin{enumerate}
+\item $\displaystyle \forall x,y,a,b \in \mathbb{R}\ (x = \frac{a}{2}+b+\frac{3}{2} \land y = \frac{a}{2}+\frac{1}{2} \implies \frac{xy(x-y)(x+y)}{\frac{3}{2} \cdot \frac{1}{2} \cdot 1 \cdot 2} = \frac{(a+1)(b+1)(a+b+2)(a+2b+3)}{6})$
+\item $\displaystyle \forall x,y,a,b \in \mathbb{R}\ (x = \frac{a}{2}+b+\frac{3}{2} \land y = \frac{a}{2}+\frac{1}{2} \implies \frac{2}{3}xy(x-y)(x+y) = \frac{(a+1)(b+1)(a+b+2)(2a+b+3)}{6})$
+\item $\displaystyle \forall a,b \in \mathbb{N}_{0}\ (6 \mid (a+1)(b+1)(a+b+2)(a+2b+3))$
+\item $\displaystyle \forall a,b \in \mathbb{N}_{0}\ (12 \mid (a+1)(b+1)(a+b+2)(a+2b+3))$
+\item $\displaystyle \forall \mu \in \mathbb{N}_{0}^{2}\ (\operatorname{dim}(V_{\mu}^{G_{2}}) = \frac{(\mu_{1}+1)(\mu_{2}+1)(\mu_{1}+\mu_{2}+2)(\mu_{1}+2\mu_{2}+3)(\mu_{1}+3\mu_{2}+4)(2\mu_{1}+3\mu_{2}+5)}{120})$
+\item $\displaystyle \forall a,b \in \mathbb{N}_{0}\ (120 \mid (a+1)(b+1)(a+b+2)(a+2b+3)(a+3b+4)(2a+3b+5))$
+\item $\displaystyle \forall a,b \in \mathbb{N}_{0}\ (a+b \ge 1 \implies (a+1)(b+1)(a+b+2)(a+2b+3)(a+3b+4)(2a+3b+5) \ge 840)$
+\item $\displaystyle (1+1)(0+1)(1+0+2)(1+2 \cdot 0+3)(1+3 \cdot 0+4)(2 \cdot 1+3 \cdot 0+5) = 7 \cdot 120$
+\item $\displaystyle (0+1)(1+1)(0+1+2)(0+2 \cdot 1+3)(0+3 \cdot 1+4)(2 \cdot 0+3 \cdot 1+5) = 14 \cdot 120$
+\item $\displaystyle \forall a,b \in \mathbb{N}_{0}\ (a+b \ge 1 \implies (a+1)(b+1)(a+b+2)(a+2b+3)(a+3b+4)(2a+3b+5) \ge 960)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall z \in \mathbb{C}^{n+1}\ (\det (z_{j}^{n-k})_{0 \le j,k \le n} = \prod_{0 \le j<k \le n} (z_{j}-z_{k}))$
+\item $\displaystyle \forall x,y \in \mathbb{C}\ (\det \begin{pmatrix} x & 1 \\ y & 1 \end{pmatrix} = x-y)$
+\item $\displaystyle \forall x,y,z \in \mathbb{C}\ (\det \begin{pmatrix} x^{2} & x & 1 \\ y^{2} & y & 1 \\ z^{2} & z & 1 \end{pmatrix} = (x-y)(x-z)(y-z))$
+\item $\displaystyle \forall x,y,z,t \in \mathbb{C}\ (\det \begin{pmatrix} x^{3} & x^{2} & x & 1 \\ y^{3} & y^{2} & y & 1 \\ z^{3} & z^{2} & z & 1 \\ t^{3} & t^{2} & t & 1 \end{pmatrix} = (x-y)(x-z)(x-t)(y-z)(y-t)(z-t))$
+\item $\displaystyle \forall x,y,z \in \mathbb{C}\ (\det \begin{pmatrix} 1 & x & x^{2} \\ 1 & y & y^{2} \\ 1 & z & z^{2} \end{pmatrix} = (x-y)(x-z)(y-z))$
+\item $\displaystyle \forall R \in \mathbf{Root}\ \forall w \in W(R)\ \forall H \in \operatorname{span}(R)_{\mathbb{C}}\ (q_{R}(wH) = \det(w)q_{R}(H))$
+\item $\displaystyle \forall x,y,z \in \mathbb{R}\ (e^{y-z}+e^{z-x}+e^{x-y}-e^{x-z}-e^{y-x}-e^{z-y} = -(e^{x-z}+e^{z-y}+e^{y-x}-e^{y-z}-e^{x-y}-e^{z-x}))$
+\item $\displaystyle \forall a,b,c,x,y \in \mathbb{R}\ ((\forall t \in \mathbb{R}\ (at^{2}+bt \cdot t+ct^{2} = 0)) \implies ax^{2}+bxy+cy^{2} = (x-y)(ax-cy))$
+\item $\displaystyle \forall a,b,c,x,y \in \mathbb{R}\ ((\forall t \in \mathbb{R}\ (at^{2}+bt \cdot t+ct^{2} = 0)) \implies ax^{2}+bxy+cy^{2} = (x-y)^{2})$
+\item $\displaystyle \forall r \in \mathbb{N}\ \forall f \in \mathbb{C}[x_{1},\ldots,x_{r}]\ \forall \ell \in \operatorname{Hom}(\mathbb{C}^{r},\mathbb{C})\ (\ell \ne 0 \land (\forall H \in \mathbb{C}^{r}\ (\ell(H) = 0 \implies f(H) = 0)) \implies \ell \mid f)$
+\item $\displaystyle \forall R \in \mathbf{Root}\ \forall f \in C^{\omega}(\operatorname{span}(R))\ ((\forall w \in W(R)\ (f \circ w = \det(w)f)) \implies \forall k \in \mathbb{N}_{0}\ \forall w \in W(R)\ (f_{k} \circ w = \det(w)f_{k}))$
+\item $\displaystyle \forall E \in \mathbf{Poset}\ \forall n \in \mathbb{N}\ (|E| = n \implies \exists f \in \operatorname{Bij}(\{1,\ldots,n\},E)\ \forall j,k \in \{1,\ldots,n\}\ (f(j) \le f(k) \implies j \le k))$
+\item $\displaystyle \forall E \in \mathbf{Poset}\ \forall n \in \mathbb{N}\ (|E| = n \implies \exists f \in \operatorname{Bij}(\{1,\ldots,n\},E)\ \forall j,k \in \{1,\ldots,n\}\ (j \le k \implies f(j) \le f(k)))$
+\end{enumerate}
+
 
 \section{computational\_topology}
 
