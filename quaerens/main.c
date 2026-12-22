@@ -317997,6 +317997,10 @@ static int lt_decide(char *answer, size_t size, LtPoint *point, int *refuted) {
             return lt_running() && lt_certificate_end(lt.source, "false");
         } while (lt_next(shape, &env));
     }
+    /* Un esempio in cui la tesi vale non smentisce niente, e una dimensione
+     * sola non dimostra l'enunciato: il verificatore rifiuterebbe il
+     * certificato, e il rifiuto conterebbe come un errore del motore. */
+    if (lt.trial) { lt_stop("the example satisfies the conclusion", 0); return 0; }
     if (!lt_defined()) return 0;
     snprintf(answer, size, "true");
     lt_certificate_begin(lt.source, answer);
