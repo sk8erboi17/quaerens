@@ -3016,18 +3016,20 @@ static int test_book_polynomials_and_fields(void) {
 }
 
 /* 4.5al. La base deve generare proprio il campo dichiarato. I controlli
- * negativi comprendono due spazi distinti della stessa dimensione. */
+ * negativi comprendono due spazi distinti della stessa dimensione.
+ * Lo zero appartiene a ogni campo ma da solo genera lo spazio nullo. */
 static int test_algebraic_fields(void) {
     static const char *const expected[][2]={
         {"P",NULL},{"P",NULL},{"P",NULL},{"P",NULL},{"P",NULL},{"P",NULL},
         {"P",NULL},{"P",NULL},{"P",NULL},{"P",NULL},{"P",NULL},{"P",NULL},
-        {"F",NULL},{"F",NULL},{"F",NULL},{"F",NULL},{"F",NULL},{"F",NULL},{"F",NULL},{"U",NULL}
+        {"P",NULL},{"F",NULL},{"F",NULL},{"F",NULL},{"F",NULL},{"F",NULL},{"F",NULL},{"F",NULL},{"F",NULL},{"U",NULL}
     };
     return !public_query_results("algebraic_fields.tex",expected,sizeof expected/sizeof *expected);
 }
 
 /* 4.4al. Il grado minimo richiede anche l'indipendenza. Controlla il
- * percorso del documento e la rilettura di ciascun certificato. */
+ * percorso del documento e la rilettura di ciascun certificato,
+ * anche per la matrice nulla con testimoni di rango zero. */
 static int test_algebraic_independence(void) {
     int before=failures, count=0;
     engine_init();
@@ -3036,12 +3038,12 @@ static int test_algebraic_independence(void) {
     while(data && next_item(&at,&item,&end)){
         Verdict v=prove_item(item,end);
         count++;
-        int good=count==24 ? (v.outcome==NOT_PROVED || v.outcome==UNSUPPORTED) && !v.certificate :
+        int good=count==25 ? (v.outcome==NOT_PROVED || v.outcome==UNSUPPORTED) && !v.certificate :
             v.outcome==(count<=20?PROVED:REFUTED) && v.certificate && checker_answer(v.certificate)==CK_ACCEPTED;
         if(!good) fprintf(stderr,"rational independence item %d failed\n",count);
         check(good,"independence and vanishing must both be established");
     }
-    check(count==24 && !unjustified_steps,"all field tests ran without invalid steps");
+    check(count==25 && !unjustified_steps,"all field tests ran without invalid steps");
     free(data);
     return failures!=before;
 }
