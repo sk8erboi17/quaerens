@@ -16577,6 +16577,126 @@ halves diverge.
 \item $\displaystyle \forall a \in \mathbb{R}\ \left(a > 0 \implies \sum_{n \in \mathbb{Z}} \frac{n}{n^{2} + a^{2}} = 0\right)$
 \end{enumerate}
 
+% FILE: book_gaussian_integrals_fr
+\subsection{Gaussian integrals with letters}
+Theorems and exercises of Stein and Shakarchi, \emph{Fourier Analysis: An
+Introduction} (chapters 5 and 6), whose integrals contain
+$e^{-A x^{2} + B x + C}$ with letters in $A$, $B$ and $C$.
+
+\paragraph{What it exercises.} The completed square over the whole line, with
+$B$ complex, and the reduction of the powers of $x$ (chapter 620 of
+\texttt{main.c} and of \texttt{checker.c}, section 620d). The square roots of
+a sum, as in $\sqrt{4\pi (s + t)}$, are logarithms of a positive polynomial
+(620b).
+
+\paragraph{Reading of the book.} Statement 5 is $\mathcal{H}_{s} *
+\mathcal{H}_{t} = \mathcal{H}_{s + t}$, exercise 11(a) of chapter 5, written
+for the heat kernel of the line. Statement 8 is exercise 13 of chapter 6: the
+integral of the Gaussian of the plane along a line.
+
+\paragraph{How truth was checked.} The book prints these values. Each
+statement was evaluated at five random admissible points by Simpson's rule,
+outside the program.
+
+\paragraph{Expected result.} Every statement proved, each with a
+certificate accepted by \texttt{checker}.
+
+\begin{enumerate}
+% Chapter 5, theorem 1.4.
+\item $\displaystyle \forall k \in \mathbb{R}\ \left(\int_{-\infty}^{\infty} e^{-\pi x^{2}} e^{-2\pi i x k} \, dx = e^{-\pi k^{2}}\right)$
+% Chapter 5, corollary 1.5.
+\item $\displaystyle \forall \delta, k \in \mathbb{R}\ \left(\delta > 0 \implies \int_{-\infty}^{\infty} \frac{1}{\sqrt{\delta}} e^{-\frac{\pi x^{2}}{\delta}} \cos(2\pi x k) \, dx = e^{-\pi \delta k^{2}}\right)$
+% Chapter 5, section 2.1: the heat kernel and its transform.
+\item $\displaystyle \forall x, t \in \mathbb{R}\ \left(t > 0 \implies \int_{-\infty}^{\infty} e^{-4\pi^{2} k^{2} t} e^{2\pi i k x} \, dk = \frac{1}{\sqrt{4\pi t}} e^{-\frac{x^{2}}{4 t}}\right)$
+\item $\displaystyle \forall t, k \in \mathbb{R}\ \left(t > 0 \implies \left(f(x) = \frac{1}{\sqrt{4\pi t}} e^{-\frac{x^{2}}{4 t}} \implies \hat{f}(k) = e^{-4\pi^{2} k^{2} t}\right)\right)$
+\item $\displaystyle \forall s, t, x \in \mathbb{R}\ \left(s > 0 \land t > 0 \implies \int_{-\infty}^{\infty} \frac{1}{\sqrt{4\pi t}} e^{-\frac{(x - y)^{2}}{4 t}} \frac{1}{\sqrt{4\pi s}} e^{-\frac{y^{2}}{4 s}} \, dy = \frac{1}{\sqrt{4\pi (s + t)}} e^{-\frac{x^{2}}{4 (s + t)}}\right)$
+% Chapter 5, theorem 1.9: inversion, for the Gaussian.
+\item $\displaystyle \forall x \in \mathbb{R}\ \left(f(t) = e^{-\pi t^{2}} \implies \int_{-\infty}^{\infty} \hat{f}(k) e^{2\pi i k x} \, dk = f(x)\right)$
+% Chapter 5, theorem 1.12: Plancherel, for the Gaussian.
+\item $\displaystyle f(x) = e^{-\pi x^{2}} \implies \int_{-\infty}^{\infty} |\hat{f}(k)|^{2} \, dk = \int_{-\infty}^{\infty} |f(x)|^{2} \, dx$
+% Chapter 6, exercise 13.
+\item $\displaystyle \forall t, a \in \mathbb{R}\ \left(\int_{-\infty}^{\infty} e^{-\pi ((t \cos(a) + s \sin(a))^{2} + (t \sin(a) - s \cos(a))^{2})} \, ds = e^{-\pi t^{2}}\right)$
+\end{enumerate}
+
+% FILE: gaussian_integrals_engine_fr
+\subsection{Gaussian integrals built for the family}
+Statements built for the general family: moments of every parity, a half line
+that starts at the centre of the Gaussian, an integral over any interval whose
+primitive is elementary, the moments of a normal law with two letters.
+
+\paragraph{What it exercises.} The reduction of $x^{m}$ (1, 2, 5, 7), the half
+line (2, 3), the absolute value that divides the line at the centre (4), a
+primitive without the error function (6), the product of two Gaussians (8).
+
+\paragraph{How truth was checked.} By hand, and at five random admissible
+points by Simpson's rule, outside the program.
+
+\paragraph{Expected result.} Every statement proved, each with a
+certificate accepted by \texttt{checker}.
+
+\begin{enumerate}
+\item $\displaystyle \forall k \in \mathbb{R}\ \left(\int_{-\infty}^{\infty} x e^{-\pi x^{2}} e^{-2\pi i x k} \, dx = -i k e^{-\pi k^{2}}\right)$
+\item $\displaystyle \forall a \in \mathbb{R}\ \left(a > 0 \implies \int_{0}^{\infty} x^{2} e^{-a x^{2}} \, dx = \frac{\sqrt{\pi}}{4 a \sqrt{a}}\right)$
+\item $\displaystyle \forall b \in \mathbb{R}\ \left(\int_{b}^{\infty} (x - b) e^{-(x - b)^{2}} \, dx = \frac{1}{2}\right)$
+\item $\displaystyle \int_{-\infty}^{\infty} |x| e^{-x^{2}} \, dx = 1$
+\item $\displaystyle \forall x \in \mathbb{R}\ \left(\int_{-\infty}^{\infty} (4\pi^{2} t^{2} - 2\pi) e^{-\pi t^{2}} e^{-2\pi i x t} \, dt = -4\pi^{2} x^{2} e^{-\pi x^{2}}\right)$
+\item $\displaystyle \forall a, b \in \mathbb{R}\ \left(\int_{a}^{b} x e^{-x^{2}} \, dx = \frac{e^{-a^{2}} - e^{-b^{2}}}{2}\right)$
+\item $\displaystyle \forall m, s \in \mathbb{R}\ \left(s > 0 \implies \frac{1}{s \sqrt{2\pi}} \int_{-\infty}^{\infty} x^{2} e^{-\frac{(x - m)^{2}}{2 s^{2}}} \, dx = m^{2} + s^{2}\right)$
+\item $\displaystyle \forall a, b \in \mathbb{R}\ \left(a > 0 \land b > 0 \implies \int_{-\infty}^{\infty} e^{-a x^{2}} e^{-b (x - 1)^{2}} \, dx = \frac{\sqrt{\pi}}{\sqrt{a + b}} e^{-\frac{a b}{a + b}}\right)$
+\end{enumerate}
+
+% FILE: false_gaussian_integrals_fr
+\subsection{False Gaussian integrals}
+Companions of the two blocks above, each with one mistake: the convention
+without $\pi$, a missing square root, the whole line for half of it, a sum of
+two widths without its root.
+
+\paragraph{How truth was checked.} Simpson's rule, outside the program,
+gives two different sides at each of five random points.
+
+\paragraph{Expected result.} Every statement refuted, with a certificate that
+gives every letter an exact value.
+
+\begin{enumerate}
+\item $\displaystyle \forall k \in \mathbb{R}\ \left(\int_{-\infty}^{\infty} e^{-x^{2}} e^{-2\pi i x k} \, dx = e^{-\pi k^{2}}\right)$
+\item $\displaystyle \forall t \in \mathbb{R}\ \left(t > 0 \implies \int_{-\infty}^{\infty} e^{-t x^{2}} \, dx = \frac{\sqrt{\pi}}{t}\right)$
+\item $\displaystyle \forall a \in \mathbb{R}\ \left(a > 0 \implies \int_{0}^{\infty} x^{2} e^{-a x^{2}} \, dx = \frac{\sqrt{\pi}}{2 a \sqrt{a}}\right)$
+\item $\displaystyle \int_{0}^{\infty} e^{-x^{2}} \, dx = \sqrt{\pi}$
+\item $\displaystyle \forall a, b \in \mathbb{R}\ \left(a > 0 \land b > 0 \implies \int_{-\infty}^{\infty} e^{-a x^{2}} e^{-b (x - 1)^{2}} \, dx = \frac{\sqrt{\pi}}{\sqrt{a + b}} e^{-\frac{a b}{2 (a + b)}}\right)$
+\end{enumerate}
+
+% FILE: gaussian_integrals_requests_fr
+\subsection{Gaussian integrals to compute}
+Expressions to compute, for every value of their letters.
+
+\paragraph{Expected result.} Every request solved, each answer read back and
+proved as an equality, with a certificate accepted by \texttt{checker}.
+
+\begin{enumerate}
+\item $\displaystyle \forall a, b \in \mathbb{R}\ \left(a > 0 \implies \int_{-\infty}^{\infty} e^{-a x^{2} + b x} \, dx\right)$
+\item $\displaystyle \forall a \in \mathbb{R}\ \left(a > 0 \implies \int_{-\infty}^{\infty} x^{4} e^{-a x^{2}} \, dx\right)$
+\end{enumerate}
+
+% FILE: gaussian_integrals_limits_fr
+\subsection{What the Gaussian integrals must leave undecided}
+An integral that diverges for some admitted value, values that need the error
+function, and a decay that comes from two different terms.
+
+\paragraph{What it exercises.} In statement 1 the integral diverges for
+$a \le 0$. Statement 2 is false, and its integral is a value of the error
+function. Statement 3 is false for $a \neq 0$, where the value is again a value
+of the error function. In statement 4 the half line does not start at the
+centre of the Gaussian, and the formula is false.
+
+\paragraph{Expected result.} None proved.
+
+\begin{enumerate}
+\item $\displaystyle \forall a \in \mathbb{R}\ \left(\int_{-\infty}^{\infty} e^{-a x^{2}} \, dx = \sqrt{\frac{\pi}{a}}\right)$
+\item $\displaystyle \int_{0}^{1} e^{-x^{2}} \, dx = \frac{\sqrt{\pi}}{2}$
+\item $\displaystyle \forall a \in \mathbb{R}\ \left(a \ge 0 \implies \int_{-\infty}^{\infty} e^{-a x^{2}} e^{-|x|} \, dx = 2\right)$
+\item $\displaystyle \forall b \in \mathbb{R}\ \left(b > 0 \implies \int_{0}^{\infty} e^{-x^{2} + b x} \, dx = \frac{\sqrt{\pi}}{2} e^{\frac{b^{2}}{4}}\right)$
+\end{enumerate}
+
 \section{geometry}
 
 % FILE: geometry_theorems

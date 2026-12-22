@@ -1346,7 +1346,7 @@
  *  270. Condizioni periodiche con una misura comune qualsiasi delle fasi: \pi x, \sqrt{2} x (prima di prove()).
  *  620. Calcolo esponenziale con parametri: integrali di polinomi esponenziali
  *       con lettere reali e intere,
- *       somme finite, serie geometriche e razionali (620a la lettura, 620b le somme di
+ *       gaussiane, somme finite, serie geometriche e razionali (620a la lettura, 620b le somme di
  *       esponenziali, 620c i campioni, 620d il valore di un'espressione, 620e
  *       l'albero dei casi, 620f la scrittura, 620g il certificato e l'ingresso;
  *       prima di pu_prove()).
@@ -329398,7 +329398,8 @@ static Verdict pu_prove(const Item *item) {
  * coefficienti \hat{f}(u), somme finite di polinomi esponenziali nell'indice,
  * con estremi letterali, serie geometriche e serie di funzioni razionali per
  * esponenziali periodici. Restano fuori le integrande in cui la variabile sta
- * a un denominatore, sotto una radice o in un esponente di secondo grado.
+ * a un denominatore, sotto una radice o in un esponente di grado superiore al
+ * secondo.
  *
  * COME SI CERCA (una sola ricerca per la prova e per il controesempio)
  *
@@ -330031,6 +330032,7 @@ static int fr_poly_uses(Poly p, int atom) {
     for (int k = 0; k < p.count; k++) for (int j = 0; j < p.term[k].mono.count; j++) {
         int a = p.term[k].mono.factor[j].atom;
         if (a == atom || (atoms[a].kind == ATOM_LN && atoms[a].base == BASE_ATOM && atoms[a].id == atom)) return 1;
+        if (atoms[a].kind == ATOM_LN && atoms[a].base == BASE_POLY && fr_poly_uses(base_polys[atoms[a].id], atom)) return 1;
     }
     return 0;
 }
@@ -330072,6 +330074,21 @@ static void fr_upright(Rat r, Poly *num, Poly *den) {
         *num = poly_mul(*num, poly_term(up)); *den = poly_mul(*den, poly_term(up));
     }
 }
+/* Toglie da num e den gli esponenti negativi e i denominatori dei numeri. */
+static void fr_clear(Rat r, Poly *num, Poly *den) {
+    Poly *side[2] = {num, den};
+    fr_upright(r, num, den);
+    long long scale = 1;
+    for (int pass = 0; pass < 2; pass++) for (int k = 0; k < side[pass]->count; k++) for (int w = 0; w < 2; w++) {
+        Frac v = w ? side[pass]->term[k].coef.im : side[pass]->term[k].coef.re;
+        if (frac_is_big(v)) { fail("a number is too large to be written"); return; }
+        long long d = frac_den(v), g = fseries_gcd(scale, d);
+        if (d / g > 1000000000LL / scale) { fail("a number is too large to be written"); return; }
+        scale *= d / g;
+    }
+    Poly times = poly_const(num_int(scale));
+    *num = poly_mul(*num, times); *den = poly_mul(*den, times);
+}
 /* La lettera intera, o FR_LETTERS più la somma aperta, a cui corrisponde un
  * atomo; -1 se l'atomo non è intero. */
 static int fr_whole_atom(const Fr *q, int atom) {
@@ -330097,10 +330114,48 @@ static int fr_is_whole(const Fr *q, Rat r) {
     return 1;
 }
 
+/* La quantità positiva di cui atom è il logaritmo. */
+static Rat fr_logged(int atom) {
+    const Atom *a = &atoms[atom];
+    if (a->base == BASE_PRIME) return rat_int(a->id);
+    if (a->base == BASE_POLY) return (Rat){base_polys[a->id], poly_const(num_int(1))};
+    return a->offset < 0 ? rat_mul(rat_int(-1), rat_atom((int)a->id)) : rat_atom((int)a->id);
+}
+/* 1 se t = share atom + (qualcosa senza atom), con share un numero razionale. */
+static int fr_share(Rat t, int atom, Frac *share) {
+    Poly part = {0, NULL};
+    if (fr_poly_uses(t.den, atom)) return 0;
+    for (int k = 0; k < t.num.count; k++) {
+        Term one = t.num.term[k];
+        Frac e = mono_exponent(&one.mono, atom);
+        if (frac_is_zero(e)) continue;
+        if (!frac_same(e, frac_int(1))) return 0;
+        one.mono = mono_with_exponent(&one.mono, atom, frac_int(0));
+        part = poly_add(part, poly_term(one), 0);
+    }
+    Rat r = rat_make(part, t.den);
+    if (!poly_is_one(r.den) || !poly_is_constant(r.num)) return 0;
+    Num c = r.num.count ? r.num.term[0].coef : num_int(0);
+    *share = c.re;
+    return frac_is_zero(c.im);
+}
+
 /* Porta in forma c e^{t}: di i\pi r M, con M monomio di lettere intere, conta
  * r modulo 2; i quarti di giro costanti e i multipli interi di un logaritmo
  * passano in c. */
 static void fr_tidy(const Fr *q, FrTerm *x) {
+    /* In un esponente con un denominatore il coefficiente di un logaritmo si
+     * legge dalla frazione intera. */
+    Poly logs = poly_is_one(x->t.den) ? (Poly){0, NULL} : x->t.num;
+    for (int k = 0; k < logs.count && !failure; k++) for (int j = 0; j < logs.term[k].mono.count; j++) {
+        int atom = logs.term[k].mono.factor[j].atom;
+        Frac share;
+        if (atoms[atom].kind != ATOM_LN || !fr_share(x->t, atom, &share)) continue;
+        Frac whole = frac_floor_exact(share);
+        if (frac_is_big(whole) || llabs(frac_num(whole)) > 200) { fail("an exponent is too large"); return; }
+        x->c = rat_mul(x->c, rat_pow_int(fr_logged(atom), frac_num(whole)));
+        x->t = rat_add(x->t, rat_mul(rat_frac(whole), rat_atom(atom)), 1);
+    }
     if (!poly_is_one(x->t.den)) return;
     Rat t = rat_int(0);
     int pi = atom_var(VAR_PI);
@@ -330121,9 +330176,8 @@ static void fr_tidy(const Fr *q, FrTerm *x) {
         const Atom *a = one.mono.count == 1 ? &atoms[one.mono.factor[0].atom] : NULL;
         if (a && a->kind == ATOM_LN && frac_same(one.mono.factor[0].exp, frac_int(1)) && frac_is_zero(one.coef.im)) {
             Frac whole = frac_floor_exact(one.coef.re);
-            Rat base = a->base == BASE_PRIME ? rat_int(a->id) : rat_atom((int)a->id);
             if (frac_is_big(whole) || llabs(frac_num(whole)) > 200) { fail("an exponent is too large"); return; }
-            x->c = rat_mul(x->c, rat_pow_int(a->base == BASE_ATOM && a->offset < 0 ? rat_mul(rat_int(-1), base) : base, frac_num(whole)));
+            x->c = rat_mul(x->c, rat_pow_int(fr_logged(one.mono.factor[0].atom), frac_num(whole)));
             one.coef.re = frac_add(one.coef.re, frac_neg(whole));
         }
         if (!num_is_zero(one.coef)) t = rat_add(t, (Rat){poly_term(one), poly_const(num_int(1))}, 0);
@@ -330199,9 +330253,11 @@ static double fr_power_number(double x, double e) {
 
 static double fr_mid(const Fr *q, int cell, int i);
 static FrPoint fr_rat_number(const Fr *q, Rat r, int i);
+static FrPoint fr_poly_number(const Fr *q, Poly p, int i);
 /* Il valore di un atomo nel campione i. */
 static double fr_atom_number(const Fr *q, int atom, int i) {
     const Atom *a = &atoms[atom];
+    if (a->kind == ATOM_LN && a->base == BASE_POLY) return tr_dlog(fr_poly_number(q, base_polys[a->id], i).re);
     if (a->kind == ATOM_LN) return tr_dlog(tr_dabs(a->base == BASE_PRIME ? (double)a->id : fr_atom_number(q, (int)a->id, i)));
     if (a->id == VAR_PI) return FR_PI;
     if (a->id >= FR_DUMMY) return fr_mid(q, (int)(a->id - FR_DUMMY), i);
@@ -330774,33 +330830,60 @@ static FrValue fr_integer_power(Fr *q, FrValue base, long long e) {
 }
 /* e^{t}. */
 static FrValue fr_exponential(const Fr *q, Rat t) { return fr_value(q, fr_single(q, rat_int(1), t)); }
-/* \ln di un monomio positivo: la somma dei logaritmi dei suoi fattori. */
+/* Aggiunge a *sum, col segno, il logaritmo del monomio t in valore assoluto. */
+static void fr_logarithm_of(Fr *q, Term t, int minus, Rat *sum) {
+    for (int j = 0; j < t.mono.count; j++) {
+        int atom = t.mono.factor[j].atom;
+        if (atoms[atom].kind != ATOM_VAR || atoms[atom].id >= FR_DUMMY) { fr_stop(q, "a logarithm or a power of the variable of integration"); return; }
+        int ln = atom_ln(BASE_ATOM, atom), sign = fr_signs(q, rat_atom(atom));
+        if (sign != FR_POSITIVE && sign != FR_NEGATIVE) { fr_needs(q, rat_atom(atom), sign); return; }
+        atoms[ln].offset = sign == FR_NEGATIVE ? -1 : 0;     /* il segno della base, per fr_tidy() */
+        *sum = rat_add(*sum, rat_mul(rat_frac(t.mono.factor[j].exp), rat_atom(ln)), minus);
+    }
+    if (frac_is_big(t.coef.re)) { fr_stop(q, "a number is too large"); return; }
+    for (int side = 0; side < 2; side++) {
+        long long part = llabs(side ? frac_den(t.coef.re) : frac_num(t.coef.re));
+        for (long long f = 2; part > 1; f++) {
+            if (f * f > part) f = part;
+            if (f > 1000000) { fr_stop(q, "a number is too large"); return; }
+            for (; part % f == 0; part /= f) *sum = rat_add(*sum, rat_atom(atom_ln(BASE_PRIME, f)), side != minus);
+        }
+    }
+}
+/* \ln a per a > 0: i logaritmi dei numeri primi, delle lettere e, se il
+ * numeratore o il denominatore ha più termini, del polinomio a coefficienti
+ * interi che resta tolto il fattore comune. */
 static Rat fr_logarithm(Fr *q, Rat a) {
     Rat sum = rat_int(0);
+    Poly side[2];
     int seen = fr_signs(q, a);
     if (fr_halted(q)) return sum;
     if (seen != FR_POSITIVE) {
         if (seen & FR_POSITIVE) fr_needs(q, a, seen); else fr_stop(q, "a logarithm of a quantity that is not positive");
         return sum;
     }
-    if (a.num.count != 1 || !poly_is_one(a.den)) { fr_stop(q, "a logarithm needs a product of letters"); return sum; }
-    const Term *t = &a.num.term[0];
-    for (int j = 0; j < t->mono.count; j++) {
-        int atom = t->mono.factor[j].atom;
-        if (atoms[atom].kind != ATOM_VAR || atoms[atom].id >= FR_DUMMY) { fr_stop(q, "a logarithm or a power of the variable of integration"); return sum; }
-        int ln = atom_ln(BASE_ATOM, atom), sign = fr_signs(q, rat_atom(atom));
-        if (sign != FR_POSITIVE && sign != FR_NEGATIVE) { fr_needs(q, rat_atom(atom), sign); return sum; }
-        atoms[ln].offset = sign == FR_NEGATIVE ? -1 : 0;     /* il segno della base, per fr_tidy() */
-        sum = rat_add(sum, rat_mul(rat_frac(t->mono.factor[j].exp), rat_atom(ln)), 0);
-    }
-    if (frac_is_big(t->coef.re)) { fr_stop(q, "a number is too large"); return sum; }
-    for (int side = 0; side < 2; side++) {
-        long long part = llabs(side ? frac_den(t->coef.re) : frac_num(t->coef.re));
-        for (long long f = 2; part > 1; f++) {
-            if (f * f > part) f = part;
-            if (f > 1000000) { fr_stop(q, "a number is too large"); return sum; }
-            for (; part % f == 0; part /= f) sum = rat_add(sum, rat_atom(atom_ln(BASE_PRIME, f)), side);
+    fr_upright(a, &side[0], &side[1]);
+    for (int k = 0; k < 2 && !fr_halted(q); k++) {
+        Term common = side[k].term[0];
+        for (int m = 1; m < side[k].count; m++) for (int j = 0; j < common.mono.count; j++) {
+            Frac e = mono_exponent(&side[k].term[m].mono, common.mono.factor[j].atom);
+            if (frac_cmp(e, common.mono.factor[j].exp) < 0) { common.mono = mono_with_exponent(&common.mono, common.mono.factor[j].atom, e); j = -1; }
         }
+        if (side[k].count > 1) {
+            Poly rest, scale;
+            Rat r = rat_div((Rat){side[k], poly_const(num_int(1))}, (Rat){poly_term(common), poly_const(num_int(1))});
+            fr_clear(r, &rest, &scale);
+            seen = fr_signs(q, r);
+            if (fr_halted(q)) return sum;
+            if (seen != FR_POSITIVE && seen != FR_NEGATIVE) { fr_needs(q, r, seen); return sum; }
+            if (seen == FR_NEGATIVE) rest = poly_mul(rest, poly_const(num_int(-1)));
+            if (!poly_is_constant(scale)) { fr_stop(q, "a logarithm needs a positive quantity"); return sum; }
+            common.coef = num_mul(common.coef, num_inv(scale.term[0].coef));
+            for (int m = 0; m < rest.count; m++) for (int j = 0; j < rest.term[m].mono.count; j++)
+                if (atoms[rest.term[m].mono.factor[j].atom].kind != ATOM_VAR || atoms[rest.term[m].mono.factor[j].atom].id >= FR_DUMMY) { fr_stop(q, "a logarithm or a power of the variable of integration"); return sum; }
+            sum = rat_add(sum, rat_atom(atom_ln(BASE_POLY, base_poly_intern(rest))), k);
+        }
+        fr_logarithm_of(q, common, k, &sum);
     }
     return sum;
 }
@@ -330907,12 +330990,52 @@ static FrEnd fr_end(Fr *q, const FrNode *n) {
     if (n->op == FR_NEG && n->a->op == FR_INF) return (FrEnd){rat_int(0), -1};
     return (FrEnd){fr_ratio(q, n), 0};
 }
+/* \int c e^{t} dx con t di secondo grado in x, -A x^2 + B x + C con A reale: la
+ * riduzione e la formula del 620d di checker.c (ck_fr_bell). */
+static FrValue fr_bell(Fr *q, FrTerm f, int atom, const FrEnd end[2]) {
+    FrValue total = fr_plain(q, rat_int(0));
+    Poly part[FR_DEGREE + 1], t[3];
+    Rat c[FR_DEGREE + 1], p[FR_DEGREE + 1];
+    int degree = poly_split(f.c.num, atom, part, FR_DEGREE), open = end[0].infinite || end[1].infinite, seen;
+    poly_split(f.t.num, atom, t, 2);
+    if (degree < 0) { fr_stop(q, "the integrand is not an exponential polynomial"); return total; }
+    Rat A = rat_mul(rat_int(-1), rat_make(t[2], f.t.den)), B = rat_make(t[1], f.t.den), C = rat_make(t[0], f.t.den), twice = rat_mul(rat_int(2), A);
+    if (fr_side(A, 1).num.count) { fr_stop(q, "the integral of a Gaussian with a complex square"); return total; }
+    if (!fr_nonzero(q, A)) return total;
+    for (int m = 0; m <= degree; m++) c[m] = rat_make(part[m], f.c.den);
+    for (int m = degree; m > 0; m--) {
+        Rat r = rat_div(c[m], twice);
+        p[m - 1] = rat_mul(rat_int(-1), r);
+        c[m - 1] = rat_add(c[m - 1], rat_mul(r, B), 0);
+        if (m > 1) c[m - 2] = rat_add(c[m - 2], rat_mul(r, rat_int(m - 1)), 0);
+    }
+    if (open || c[0].num.count) {
+        seen = fr_signs(q, A);
+        if (!fr_halted(q) && !(seen & FR_POSITIVE)) fr_stop(q, open ? "the integral does not converge absolutely" : "the integral of a Gaussian over an interval has no elementary value");
+        else if (!fr_halted(q) && seen != FR_POSITIVE) fr_needs(q, A, seen);
+    }
+    for (int side = 0; side < 2 && !fr_halted(q); side++) if (!end[side].infinite) {
+        Rat x = end[side].at, sum = rat_int(0), top = rat_add(C, rat_mul(x, rat_add(B, rat_mul(A, x), 1)), 0);
+        for (int m = degree - 1; m >= 0; m--) sum = rat_add(rat_mul(sum, x), p[m], 0);
+        total = fr_add(q, total, fr_value(q, fr_single(q, sum, top)), !side);
+        if (c[0].num.count && !(end[!side].infinite && fr_same(x, rat_div(B, twice)))) fr_stop(q, "the integral of a Gaussian over an interval has no elementary value");
+        c[0] = rat_div(c[0], rat_int(2));
+    }
+    if (fr_halted(q) || !c[0].num.count) return total;
+    Rat root = rat_mul(rat_frac(frac_make(1, 2)), fr_logarithm(q, rat_div(fr_pi(), A))), top = rat_add(C, rat_div(rat_mul(B, B), rat_mul(rat_int(2), twice)), 0);
+    return fr_halted(q) ? total : fr_add(q, total, fr_value(q, fr_single(q, c[0], rat_add(top, root, 0))), 0);
+}
 /* \int f dx tra i due estremi, per f = \sum c e^{t}, con c un polinomio in x e
  * t di primo grado: la primitiva del 620d di checker.c. */
 static FrValue fr_primitive(Fr *q, FrSum f, int atom, const FrEnd end[2]) {
     FrSum total = fr_room(2 * f.n);
+    FrValue bells = fr_plain(q, rat_int(0));
     for (int k = 0; k < f.n && !fr_halted(q); k++) {
-        Poly c[25], t[2];
+        Poly c[25], t[3];
+        if (!fr_poly_uses(f.at[k].t.den, atom) && !fr_poly_uses(f.at[k].c.den, atom) && poly_split(f.at[k].t.num, atom, t, 2) == 2) {
+            bells = fr_add(q, bells, fr_bell(q, f.at[k], atom, end), 0);
+            continue;
+        }
         int degree = fr_poly_uses(f.at[k].c.den, atom) ? -1 : poly_split(f.at[k].c.num, atom, c, 24);
         if (degree < 0 || fr_poly_uses(f.at[k].t.den, atom) || poly_split(f.at[k].t.num, atom, t, 1) < 0) {
             fr_stop(q, "the integrand is not an exponential polynomial");
@@ -330944,7 +331067,7 @@ static FrValue fr_primitive(Fr *q, FrSum f, int atom, const FrEnd end[2]) {
             fr_gather(q, &total, (FrTerm){sum, rat_add(rat_mul(z, x), w, 0)});
         }
     }
-    return fr_value(q, total);
+    return fr_add(q, bells, fr_value(q, total), 0);
 }
 /* L'integrale sulla cella più interna, diviso nei punti che il corpo chiede. */
 static FrValue fr_cell(Fr *q, const FrNode *n, FrEnd from, FrEnd to, Rat frequency, int bounded, int depth) {
@@ -331603,12 +331726,13 @@ static void fr_put(FrOut *o, const char *format, ...) {
 static void fr_put_letter(FrOut *o, int name) {
     if (name >= FR_GREEK) fr_put(o, "%s", fr_greek[name - FR_GREEK]); else fr_put(o, "%c", name);
 }
+static void fr_put_poly(const Fr *q, FrOut *o, Poly p);
 /* Scrive un atomo: una lettera, \pi o un logaritmo. */
 static void fr_put_atom(const Fr *q, FrOut *o, int atom) {
     const Atom *a = &atoms[atom];
     if (a->kind == ATOM_LN) {
         fr_put(o, "\\ln(");
-        if (a->base == BASE_PRIME) fr_put(o, "%lld", a->id); else { if (a->offset < 0) fr_put(o, "-"); fr_put_atom(q, o, (int)a->id); }
+        if (a->base == BASE_PRIME) fr_put(o, "%lld", a->id); else if (a->base == BASE_POLY) fr_put_poly(q, o, base_polys[a->id]); else { if (a->offset < 0) fr_put(o, "-"); fr_put_atom(q, o, (int)a->id); }
         fr_put(o, ")");
     } else if (a->id == VAR_PI) fr_put(o, "\\pi");
     else fr_put_letter(o, q->letter[a->id - FR_ATOM].name);
@@ -331637,21 +331761,6 @@ static void fr_put_term(const Fr *q, FrOut *o, Num c, const Mono *m, int first) 
 static void fr_put_poly(const Fr *q, FrOut *o, Poly p) {
     if (!p.count) fr_put(o, "0");
     for (int k = 0; k < p.count; k++) fr_put_term(q, o, p.term[k].coef, &p.term[k].mono, !k);
-}
-/* Toglie da num e den gli esponenti negativi e i denominatori dei numeri. */
-static void fr_clear(Rat r, Poly *num, Poly *den) {
-    Poly *side[2] = {num, den};
-    fr_upright(r, num, den);
-    long long scale = 1;
-    for (int pass = 0; pass < 2; pass++) for (int k = 0; k < side[pass]->count; k++) for (int w = 0; w < 2; w++) {
-        Frac v = w ? side[pass]->term[k].coef.im : side[pass]->term[k].coef.re;
-        if (frac_is_big(v)) { fail("a number is too large to be written"); return; }
-        long long d = frac_den(v), g = fseries_gcd(scale, d);
-        if (d / g > 1000000000LL / scale) { fail("a number is too large to be written"); return; }
-        scale *= d / g;
-    }
-    Poly times = poly_const(num_int(scale));
-    *num = poly_mul(*num, times); *den = poly_mul(*den, times);
 }
 /* r scritta con le lettere dell'enunciato al posto degli atomi del caso, prima
  * come atomi FR_LETTER, poi come lettere mai cambiate. */
@@ -331756,9 +331865,10 @@ static int fr_parts(FrSum s, Poly *part, int parts) {
     return parts;
 }
 /* Un addendo di una somma come la scrive un libro: c per e^{u} (FR_WAVE_EXP),
- * \cos u, \sin u o (-1)^{u}; con u = 0 l'addendo è c. */
+ * \cos u, \sin u o (-1)^{u}; con u = 0 l'addendo è c. root, se non è vuoto, è
+ * un altro fattore: la sua radice quadrata. */
 enum { FR_WAVE_EXP, FR_WAVE_COS, FR_WAVE_SIN, FR_WAVE_SIGN, FR_PIECES = 256 };
-typedef struct { Poly c; int wave; Rat u; } FrPiece;
+typedef struct { Poly c, root; int wave; Rat u; } FrPiece;
 /* Gli addendi di s moltiplicata per il prodotto delle part: le coppie
  * e^{iu}, e^{-iu} con coefficienti uguali o opposti diventano 2 \cos u e
  * 2 i \sin u; e^{i\pi M} con M intero diventa (-1)^{M}. Ritorna il loro
@@ -331776,6 +331886,14 @@ static int fr_pieces(const Fr *q, FrSum s, const Poly *part, int parts, FrPiece 
             if (fr_same(c, s.at[j].c)) { x->wave = FR_WAVE_COS; c = rat_mul(rat_int(2), c); }
             else if (fr_same(c, rat_mul(rat_int(-1), s.at[j].c))) { x->wave = FR_WAVE_SIN; c = rat_mul(rat_mul(rat_int(2), fr_i()), c); }
             if (x->wave) { used[j] = 1; x->u = u; }
+        }
+        /* \frac{1}{2} \ln r nell'esponente è una radice di r. */
+        for (int j = 0; j < t.num.count && !x->wave; j++) for (int l = 0; l < t.num.term[j].mono.count; l++) {
+            int atom = t.num.term[j].mono.factor[l].atom;
+            Frac share;
+            if (atoms[atom].kind != ATOM_LN || !fr_share(x->u, atom, &share) || !frac_same(share, frac_make(1, 2))) continue;
+            x->root = poly_mul(x->root.count ? x->root : poly_const(num_int(1)), fr_logged(atom).num);
+            x->u = rat_add(x->u, rat_mul(rat_frac(share), rat_atom(atom)), 1);
         }
         if (!fr_lowest(c, &x->c, &den)) return -1;
         for (int j = 0; j < parts; j++) if (!poly_equal(part[j], den)) x->c = poly_mul(x->c, part[j]);
@@ -331795,14 +331913,15 @@ static void fr_put_pieces(const Fr *q, FrOut *o, const FrPiece *x, int count, Po
         Poly c = poly_mul(x[k].c, times);
         if (fr_minus(c) != minus) continue;
         if (minus) c = poly_mul(c, poly_const(num_int(-1)));
-        int waves = x[k].u.num.count > 0, bare = waves && poly_is_one(c), braces = c.count > 1 && (minus || waves);
+        int waves = x[k].u.num.count > 0, rooted = x[k].root.count > 0, bare = (waves || rooted) && poly_is_one(c), braces = c.count > 1 && (minus || waves || rooted);
         fr_put(o, first ? (minus ? "-" : "") : minus ? " - " : " + ");
         first = 0;
         if (braces) fr_put(o, "(");
         if (!bare) fr_put_poly(q, o, c);
         if (braces) fr_put(o, ")");
+        if (rooted) { fr_put(o, "%s\\sqrt{", bare ? "" : " "); fr_put_poly(q, o, x[k].root); fr_put(o, "}"); }
         if (!waves) continue;
-        fr_put(o, "%s%s", bare ? "" : " ", open[x[k].wave]); fr_put_rat(q, o, x[k].u); fr_put(o, "%s", close[x[k].wave]);
+        fr_put(o, "%s%s", bare && !rooted ? "" : " ", open[x[k].wave]); fr_put_rat(q, o, x[k].u); fr_put(o, "%s", close[x[k].wave]);
     }
 }
 /* Il valore come una sola frazione senza monomi comuni sopra e sotto. */

@@ -782,6 +782,7 @@
  *       24f.5 test_exponential_calculus_fr
  *       24f.6 test_exponential_sums_fr
  *       24f.7 test_rational_series_fr
+ *       24f.8 test_gaussian_integrals_fr
  *   25. Il verificatore da solo
  *       25.146 test_polynomial_operation_certificates
  *       25.146a test_dynamic_polynomial_certificates
@@ -1100,6 +1101,7 @@
  *       25.910 test_exponential_calculus_certificates_fr
  *       25.911 test_exponential_sum_certificates_fr
  *       25.912 test_rational_series_certificates_fr
+ *       25.913 test_gaussian_integral_certificates_fr
  *   31. Equazioni differenziali
  *       31.1 test_ode_book_first_order
  *       31.2 test_ode_book_constant_coefficients
@@ -61470,6 +61472,23 @@ static int test_rational_series_fr(void) {
     passed = exponential_check_refuted_fr("tests/fourier/false_rational_series_fr.tex") && passed;
     passed = fourier_check_requests("tests/fourier/rational_series_requests_fr.tex", 3) && passed;
     passed = check_none_proved("tests/fourier/rational_series_limits_fr.tex") && passed;
+    return check_result(unjustified_steps == 0, "every value passed its independent check") && passed ? 0 : 1;
+}
+
+/* -----------------------------------------------------------------------------
+ * 24f.8 test_gaussian_integrals_fr
+ * -----------------------------------------------------------------------------
+ *
+ * Integrali di gaussiane con lettere (capitolo 620 di main.c): le trasformate
+ * di Fourier, il nucleo del calore e la sua legge di composizione, i momenti.
+ */
+static int test_gaussian_integrals_fr(void) {
+    engine_init();
+    int passed = fourier_check_certified("tests/fourier/book_gaussian_integrals_fr.tex", 8);
+    passed = fourier_check_certified("tests/fourier/gaussian_integrals_engine_fr.tex", 8) && passed;
+    passed = exponential_check_refuted_fr("tests/fourier/false_gaussian_integrals_fr.tex") && passed;
+    passed = fourier_check_requests("tests/fourier/gaussian_integrals_requests_fr.tex", 2) && passed;
+    passed = check_none_proved("tests/fourier/gaussian_integrals_limits_fr.tex") && passed;
     return check_result(unjustified_steps == 0, "every value passed its independent check") && passed ? 0 : 1;
 }
 
@@ -154419,6 +154438,68 @@ static int test_rational_series_certificates_fr(void) {
          "\\forall a, b \\in \\mathbb{R}\\ (a > 0 \\land b > 0 \\implies \\sum_{n \\in \\mathbb{Z}} \\frac{1}{(n^{2} + a^{2}) (n^{2} + b^{2})} = \\frac{\\pi}{b^{2} - a^{2}} (\\frac{\\coth(\\pi a)}{a} - \\frac{\\coth(\\pi b)}{b}))"},
         {0,"the same without the point where the poles meet","true","leaf\n",
          "\\forall a \\in \\mathbb{R}\\ (0 < a < 1 \\implies \\sum_{n=0}^{\\infty} (\\frac{1}{(n + a)^{2}} + \\frac{1}{(n + 1 - a)^{2}}) = \\frac{\\pi^{2}}{\\sin^{2}(\\pi a)})"}
+    };
+    return exponential_certificates_fr(cases, sizeof cases / sizeof *cases) ? 0 : 1;
+}
+
+/* -----------------------------------------------------------------------------
+ * 25.913 test_gaussian_integral_certificates_fr
+ * -----------------------------------------------------------------------------
+ *
+ * Gli integrali di gaussiane del 620d di checker.c. I certificati da rifiutare
+ * usano un esponente che può non decadere, un intervallo su cui l'integrale non
+ * ha un valore elementare, un termine quadratico complesso.
+ */
+static int test_gaussian_integral_certificates_fr(void) {
+    static const ExponentialCertificateFr cases[] = {
+        {1,"the transform of a Gaussian","true","leaf\n",
+         "\\forall k \\in \\mathbb{R}\\ (\\int_{-\\infty}^{\\infty} e^{-\\pi x^{2}} e^{-2 \\pi i x k} \\, dx = e^{-\\pi k^{2}})"},
+        {1,"a Gaussian whose width is a letter","true","leaf\n",
+         "\\forall a, b \\in \\mathbb{R}\\ (a > 0 \\implies \\int_{-\\infty}^{\\infty} e^{-a x^{2} + b x} \\, dx = \\frac{\\sqrt{\\pi}}{\\sqrt{a}} e^{\\frac{b^{2}}{4 a}})"},
+        {1,"the root of a sum of two widths","true","leaf\n",
+         "\\forall s, t \\in \\mathbb{R}\\ (s > 0 \\land t > 0 \\implies \\int_{-\\infty}^{\\infty} e^{-(s + t) x^{2}} \\, dx = \\sqrt{\\frac{\\pi}{s + t}})"},
+        {1,"half of the line from the centre","true","leaf\n",
+         "\\forall a \\in \\mathbb{R}\\ (a > 0 \\implies \\int_{0}^{\\infty} x^{2} e^{-a x^{2}} \\, dx = \\frac{\\sqrt{\\pi}}{4 a \\sqrt{a}})"},
+        {1,"half of the line from a letter at the centre","true","leaf\n",
+         "\\forall b \\in \\mathbb{R}\\ (\\int_{-\\infty}^{b} e^{-(x - b)^{2}} \\, dx = \\frac{\\sqrt{\\pi}}{2})"},
+        {1,"a primitive without the error function","true","leaf\n",
+         "\\forall a, b \\in \\mathbb{R}\\ (\\int_{a}^{b} x e^{-x^{2}} \\, dx = \\frac{e^{-a^{2}} - e^{-b^{2}}}{2})"},
+        {1,"a primitive that grows, on a bounded interval","true","leaf\n",
+         "\\int_{0}^{1} x e^{x^{2}} \\, dx = \\frac{e - 1}{2}"},
+        {1,"a wrong width at a point","false","at t 2 ;\nleaf\n",
+         "\\forall t \\in \\mathbb{R}\\ (t > 0 \\implies \\int_{-\\infty}^{\\infty} e^{-t x^{2}} \\, dx = \\frac{\\sqrt{\\pi}}{t})"},
+        {0,"a width that may be negative","true","leaf\n",
+         "\\forall a \\in \\mathbb{R}\\ (\\int_{-\\infty}^{\\infty} e^{-a x^{2}} \\, dx = \\sqrt{\\frac{\\pi}{a}})"},
+        {0,"a width that may vanish","true","leaf\n",
+         "\\forall a \\in \\mathbb{R}\\ (a \\ge 0 \\implies \\int_{-\\infty}^{\\infty} e^{-a x^{2}} \\, dx = \\sqrt{\\frac{\\pi}{a}})"},
+        {0,"the same with the zero split off","true","zero a a ;\nleaf\nleaf\n",
+         "\\forall a \\in \\mathbb{R}\\ (a \\ge 0 \\implies \\int_{-\\infty}^{\\infty} e^{-a x^{2}} \\, dx = \\sqrt{\\frac{\\pi}{a}})"},
+        {0,"a Gaussian that grows","true","leaf\n",
+         "\\int_{-\\infty}^{\\infty} e^{x^{2}} \\, dx = \\sqrt{\\pi}"},
+        {0,"a complex quadratic term","true","leaf\n",
+         "\\int_{-\\infty}^{\\infty} e^{i x^{2}} \\, dx = \\sqrt{\\pi}"},
+        {0,"a value of the error function","true","leaf\n",
+         "\\int_{0}^{1} e^{-x^{2}} \\, dx = \\frac{\\sqrt{\\pi}}{2}"},
+        {0,"half of the line away from the centre","true","leaf\n",
+         "\\forall b \\in \\mathbb{R}\\ (b > 0 \\implies \\int_{0}^{\\infty} e^{-x^{2} + b x} \\, dx = \\frac{\\sqrt{\\pi}}{2} e^{\\frac{b^{2}}{4}})"},
+        {0,"half of the line with a complex centre","true","leaf\n",
+         "\\forall k \\in \\mathbb{R}\\ (\\int_{0}^{\\infty} e^{-x^{2} + i k x} \\, dx = \\frac{\\sqrt{\\pi}}{2} e^{-\\frac{k^{2}}{4}})"},
+        {0,"the whole line for half of it","true","leaf\n",
+         "\\int_{0}^{\\infty} e^{-x^{2}} \\, dx = \\sqrt{\\pi}"},
+        {0,"an exponent of the third degree","true","leaf\n",
+         "\\int_{0}^{\\infty} x^{2} e^{-x^{3}} \\, dx = \\frac{1}{3}"},
+        {0,"a series of Gaussians","true","leaf\n",
+         "\\sum_{n=0}^{\\infty} e^{-n^{2}} = \\frac{\\sqrt{\\pi}}{2}"},
+        {0,"the root of a sum split as a product","true","leaf\n",
+         "\\forall s, t \\in \\mathbb{R}\\ (s > 0 \\land t > 0 \\implies \\int_{-\\infty}^{\\infty} e^{-(s + t) x^{2}} \\, dx = \\frac{\\sqrt{\\pi}}{\\sqrt{s} \\sqrt{t}})"},
+        {0,"the root of a sum that may be negative","true","leaf\n",
+         "\\forall s, t \\in \\mathbb{R}\\ (\\sqrt{s + t}^{2} = s + t)"},
+        {0,"a root that contains the variable of integration","true","leaf\n",
+         "\\int_{0}^{1} \\sqrt{x + 1} \\, dx = 1"},
+        {0,"the product of two widths taken for a square","true","leaf\n",
+         "\\forall a \\in \\mathbb{R}\\ (a \\neq 0 \\implies \\int_{-\\infty}^{\\infty} e^{-a^{2} x^{2}} \\, dx = \\frac{\\sqrt{\\pi}}{a})"},
+        {0,"the logarithm of a square plus one","true","zero a a - \\ln(b^{2} + 1) ;\nmod b 2\nleaf\nleaf\nleaf\n",
+         "\\forall a \\in \\mathbb{R}\\ \\forall b \\in \\mathbb{Z}\\ (\\begin{cases} 0 & a \\neq \\ln(b^{2} + 1) \\lor \\frac{b}{2} \\notin \\mathbb{Z} \\\\ a - \\ln(\\frac{b^{2}}{4} + 1) & a = \\ln(b^{2} + 1) \\land \\frac{b}{2} \\in \\mathbb{Z} \\end{cases} = 0)"}
     };
     return exponential_certificates_fr(cases, sizeof cases / sizeof *cases) ? 0 : 1;
 }
@@ -274960,6 +275041,7 @@ static const Test tests[] = {
     {"checker/test_exponential_calculus_certificates_fr", CHECKER_ONLY, IN_CHECKER(test_exponential_calculus_certificates_fr)},
     {"checker/test_exponential_sum_certificates_fr", CHECKER_ONLY, IN_CHECKER(test_exponential_sum_certificates_fr)},
     {"checker/test_rational_series_certificates_fr", CHECKER_ONLY, IN_CHECKER(test_rational_series_certificates_fr)},
+    {"checker/test_gaussian_integral_certificates_fr", CHECKER_ONLY, IN_CHECKER(test_gaussian_integral_certificates_fr)},
     {"checker/test_transcendental_certificates", CHECKER_ONLY, IN_CHECKER(test_transcendental_certificates)},
     {"checker/test_trig_preimage_partial_domain_certificates", CHECKER_ONLY, IN_CHECKER(test_trig_preimage_partial_domain_certificates)},
     {"checker/test_affine_tangent_preimage_certificates", CHECKER_ONLY, IN_CHECKER(test_affine_tangent_preimage_certificates)},
@@ -275436,6 +275518,7 @@ static const Test tests[] = {
     {"fourier/test_exponential_calculus_fr", WITH_ENGINE, IN_ENGINE(test_exponential_calculus_fr)},
     {"fourier/test_exponential_sums_fr", WITH_ENGINE, IN_ENGINE(test_exponential_sums_fr)},
     {"fourier/test_rational_series_fr", WITH_ENGINE, IN_ENGINE(test_rational_series_fr)},
+    {"fourier/test_gaussian_integrals_fr", WITH_ENGINE, IN_ENGINE(test_gaussian_integrals_fr)},
     {"geometry/test_geometry_angle_measures", WITH_ENGINE, IN_ENGINE(test_geometry_angle_measures)},
     {"geometry/test_geometry_reader", WITH_ENGINE, IN_ENGINE(test_geometry_reader)},
     {"geometry/test_geometry_requests", WITH_ENGINE, IN_ENGINE(test_geometry_requests)},

@@ -13606,8 +13606,7 @@ definitions and hypotheses in front of equalities:
   letters, `\pi` and `i`; `e^{u}`, `\exp`, `\sin`, `\cos`, `\tan`, `\cot`,
   `\sinh`, `\cosh`, `\tanh`, `\coth` of rational expressions in the letters;
   `|u|` of a real `u`, `|z|^{2}`, `\overline{z}`; `r^{u}`, `\sqrt{r}` and
-  `\ln r` for a positive product `r` of letters that are not variables of
-  integration; cases; integrals; sums; `f(u)`; `\hat{f}(u)`.
+  `\ln r` for a positive `r` that contains no variable of integration; cases; integrals; sums; `f(u)`; `\hat{f}(u)`.
 - *The transform on the line.* When some row of `f` holds on an unbounded
   set, or `f` is given without cases, `\hat{f}(u)` is the Fourier transform
   `\int_{-\infty}^{\infty} f(x) e^{-2 \pi i u x} \, dx`. When every row holds
@@ -13615,8 +13614,27 @@ definitions and hypotheses in front of equalities:
 
 The integrand, after division of the interval where an absolute value or a
 case changes, must be a sum of terms `c x^{m} e^{z x + w}` in which `c`, `z`
-and `w` do not contain `x`. An infinite endpoint needs the real part of `z`
+and `w` do not contain `x`, or a Gaussian (below). An infinite endpoint needs the real part of `z`
 to have a certain sign: the integral then converges absolutely.
+
+**Gaussian integrals.** The exponent may have the second degree in the
+variable of integration, `c x^{m} e^{-A x^{2} + B x + C}`:
+
+```latex
+\forall x, t \in \mathbb{R}\ (t > 0 \implies \int_{-\infty}^{\infty} e^{-4\pi^{2} k^{2} t} e^{2\pi i k x} \, dk = \frac{1}{\sqrt{4\pi t}} e^{-\frac{x^{2}}{4 t}})
+\forall a \in \mathbb{R}\ (a > 0 \implies \int_{0}^{\infty} x^{2} e^{-a x^{2}} \, dx = \frac{\sqrt{\pi}}{4 a \sqrt{a}})
+\forall a, b \in \mathbb{R}\ (\int_{a}^{b} x e^{-x^{2}} \, dx = \frac{e^{-a^{2}} - e^{-b^{2}}}{2})
+```
+
+- `A` is real, and positive for certain when an endpoint is infinite; `B` may
+  be complex.
+- Over the whole line the integral is computed for every `m`. Over half of the
+  line, or a bounded interval, the part with `m \ge 1` reduces to values at the
+  endpoints; the part that remains, `\int e^{-A x^{2} + B x}`, must vanish, or
+  the interval must be half of the line starting at the centre `\frac{B}{2A}`.
+  Otherwise the value needs the error function and the statement is undecided.
+- `\sqrt{r}`, `r^{u}` and `\ln r` accept as `r` any polynomial in the letters,
+  such as `4\pi (s + t)`, that the hypotheses make positive.
 
 **Finite sums and geometric series.** The same expressions may contain sums
 over an integer index, with integer bounds that contain letters:
@@ -13691,13 +13709,13 @@ An expression without `=` is a request: the answer lists the cases the
 letters need, is written into the statement and is proved like any other.
 
 Outside this family remain integrands with the variable of integration in a
-divisor, under a root, in a logarithm or squared in an exponent, such as
-\(\ln x\), \(1/x\), \(e^{-x^{2}}\) and \(e^{\sin x}\), and conditions that
+divisor, under a root, in a logarithm or in an exponent of degree three or
+more, such as \(\ln x\), \(1/x\), \(e^{-x^{4}}\) and \(e^{\sin x}\), and conditions that
 are not of first degree in the variable of integration.
 
 The blocks of `quaerens/tests/all.tex` whose names contain
-`exponential_calculus`, `exponential_sums` or `rational_series` use these
-constructs; `tools/fuzz/fuzz_fourier_parameters.py` compares the program with
+`exponential_calculus`, `exponential_sums`, `rational_series` or
+`gaussian_integrals` use these constructs; `tools/fuzz/fuzz_fourier_parameters.py` compares the program with
 numerical quadrature and summation on random identities.
 
 **Sums of series.** The numerical series of section 5.14 whose sums the

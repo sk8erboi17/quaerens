@@ -2225,8 +2225,8 @@
  *       lettura, 311b righe e foglie, 311c enunciati, 311d sorgente, 311e
  *       un parametro reale e forme quadratiche con segno, 311f certificato)
  *  620. Calcolo esponenziale con parametri: integrali di polinomi
- *       esponenziali, somme finite, serie geometriche e razionali, casi sulle
- *       lettere, trasformate e coefficienti.
+ *       esponenziali, gaussiane, somme finite, serie geometriche e razionali,
+ *       casi sulle lettere, trasformate e coefficienti.
  *   16. main
  */
 
@@ -184261,7 +184261,8 @@ typedef struct { int name,var; const CkFrNode *body; } CkFrFunction;
  * sono lettere, variabili legate (dummy) o logaritmi: whole dice che
  * l'indeterminata è intera; un logaritmo è quello del numero primo prime,
  * oppure quello di |v|, con v l'indeterminata of (anche \pi) e sign il segno di
- * v: sign è 1 o -1 per ogni logaritmo, 0 per lettere e variabili legate.
+ * v, oppure quello del polinomio positivo form[of]: sign è 1 o -1 per i primi
+ * due, 2 per il terzo, 0 per lettere e variabili legate.
  * fact[]: i fatti del caso in corso, quelli dei rami in branch[]. seen[]: le
  * quantità già dimostrate non nulle. point: si valuta un integrando in un punto
  * di divisione, dove una funzione per casi può non essere definita.
@@ -184284,6 +184285,8 @@ typedef struct {
     int bound,point;
     struct { int whole,dummy,of,sign; long long prime; } var[CK_MAX_VARS];
     int used;
+    CkPoly form[CK_FR_ITEMS];
+    int forms;
     CkFrFact fact[CK_FR_FACTS],branch[CK_FR_ITEMS],seen[CK_FR_FACTS];
     int facts,branches,seens;
     int fail,depth,fresh;
@@ -184952,6 +184955,17 @@ static void ck_fr_fail(CkFr *q,const char *why) { if (!q->fail) { q->fail=2;q->w
  * dicono: chi integra in una variabile di p può dividere l'intervallo. */
 static void ck_fr_wants(CkFr *q,CkPoly p) { if (!q->fail) { q->fail=1;q->need=p;q->why="a case of the parameters is not decided"; } }
 
+/* La quantità positiva di cui l'indeterminata v è il logaritmo. */
+static CkPoly ck_fr_logged(const CkFr *q,int v) {
+    if (q->var[v].prime) return ck_poly_number(ck_num_int(q->var[v].prime));
+    return q->var[v].sign==2?q->form[q->var[v].of]:ck_fr_scaled(ck_poly_variable(q->var[v].of),ck_num_int(q->var[v].sign));
+}
+/* 1 se p è un numero: non contiene lettere né variabili legate, nemmeno sotto un
+ * logaritmo. */
+static int ck_fr_numeric(const CkFr *q,CkPoly p) {
+    for (int v=CK_FR_FREE;v<q->used;v++) if (ck_poly_uses(p,v) && !(q->var[v].sign && ck_fr_numeric(q,ck_fr_logged(q,v)))) return 0;
+    return 1;
+}
 /* Il valore di p, senza lettere, in un intervallo: \pi e i logaritmi dei
  * numeri primi hanno il loro. Ritorna 0 se p contiene altro. */
 static int ck_fr_enclose(const CkFr *q,CkPoly p,long long bits,CkIv *out) {
@@ -184964,11 +184978,7 @@ static int ck_fr_enclose(const CkFr *q,CkPoly p,long long bits,CkIv *out) {
         for (int v=0;v<CK_MAX_VARS;v++) if (p.term[k].e[v]) {
             if (!ready[v]) {
                 if (v==CK_FR_PI) { if (!ck_iv_pi(&box[v],bits)) return 0; }
-                else if (v>=CK_FR_FREE && q->var[v].prime) {
-                    CkDy prime;
-                    ck_dy_set(&prime,q->var[v].prime);
-                    if (!ck_dy_ln(&box[v],&prime,bits)) return 0;
-                } else return 0;
+                else if (v<CK_FR_FREE || !q->var[v].sign || !ck_fr_enclose(q,ck_fr_logged(q,v),bits,&box[v]) || !ck_iv_ln(&box[v],&box[v],bits)) return 0;
                 ready[v]=1;
             }
             if (!ck_iv_powi(&power,&box[v],p.term[k].e[v],bits) || !ck_iv_mul(&term,&term,&power,bits)) return 0;
@@ -185070,7 +185080,7 @@ static int ck_fr_letter_sign(CkFr *q,int v,int depth) {
     if (v==CK_FR_PI) return 2;
     if (q->var[v].prime) return 2;
     if (q->var[v].sign) {
-        int s=ck_fr_sign(q,ck_poly_add(ck_fr_scaled(ck_poly_variable(q->var[v].of),ck_num_int(q->var[v].sign)),ck_poly_number(ck_num_int(1)),1),depth+1);
+        int s=ck_fr_sign(q,ck_poly_add(ck_fr_logged(q,v),ck_poly_number(ck_num_int(1)),1),depth+1);
         return s==3?0:s;
     }
     CkPoly x=ck_poly_variable(v);
@@ -185092,9 +185102,8 @@ static int ck_fr_sign(CkFr *q,CkPoly p,int depth) {
     if (!p.count) return 3;
     if (depth>6 || ck_poly_uses(p,CK_FR_I) || !ck_finite_step()) return 0;
     if (ck_poly_is_constant(p)) return 2*ck_num_sign(p.term[0].coef);
-    int numeric=1,letter[CK_MAX_VARS];
-    for (int v=CK_FR_FREE;v<q->used;v++) if (!q->var[v].prime && ck_poly_uses(p,v)) numeric=0;
-    if (numeric) {
+    int letter[CK_MAX_VARS];
+    if (ck_fr_numeric(q,p)) {
         for (long long bits=128;bits<=2048;bits*=4) {
             CkIv box;
             if (!ck_fr_enclose(q,p,bits,&box)) return 0;
@@ -185200,8 +185209,8 @@ static int ck_fr_nonzero(CkFr *q,CkPoly p,int depth) {
         if (!low) continue;
         if (p.count==1 && !memcmp(p.term[0].e,ck_poly_variable(v).term[0].e,CK_MAX_VARS)) {
             /* \ln |a| = 0 soltanto dove |a| = 1. */
-            if (v>=CK_FR_FREE && q->var[v].sign && !q->var[v].prime && ck_fr_nonzero(q,ck_poly_add(ck_fr_scaled(ck_poly_variable(q->var[v].of),
-                ck_num_int(q->var[v].sign)),ck_poly_number(ck_num_int(1)),1),depth+1)) return 1;
+            if (v>=CK_FR_FREE && q->var[v].sign && !q->var[v].prime &&
+                ck_fr_nonzero(q,ck_poly_add(ck_fr_logged(q,v),ck_poly_number(ck_num_int(1)),1),depth+1)) return 1;
             break;
         }
         CkPoly x=ck_poly_variable(v);
@@ -185361,7 +185370,7 @@ static CkFrSum ck_fr_nothing(void) { return (CkFrSum){0,NULL}; }
 /* Il logaritmo del numero primo p, o di |v|: l'indeterminata, creata al primo
  * uso. Il segno di v deve essere noto. Ritorna 0 se non si può. */
 static int ck_fr_log(CkFr *q,long long prime,int of) {
-    for (int v=CK_FR_FREE;v<q->used;v++) if (q->var[v].sign && q->var[v].prime==prime && q->var[v].of==of) return v;
+    for (int v=CK_FR_FREE;v<q->used;v++) if (abs(q->var[v].sign)==1 && q->var[v].prime==prime && q->var[v].of==of) return v;
     int sign=1;
     /* Il logaritmo di una variabile legata sarebbe un'indeterminata che non
      * mostra di dipendere da quella variabile: l'integrale la prenderebbe per
@@ -185378,6 +185387,21 @@ static int ck_fr_log(CkFr *q,long long prime,int of) {
     q->var[q->used].sign=sign>0?1:-1;
     return q->used++;
 }
+/* Il logaritmo del polinomio p, che è positivo, ha più di un termine e nessun
+ * fattore comune ai termini: l'indeterminata, o 0 se non si può. */
+static int ck_fr_log_poly(CkFr *q,CkPoly p) {
+    for (int v=CK_FR_FREE;v<q->used;v++) {
+        if (q->var[v].sign==2 && ck_poly_equal(q->form[q->var[v].of],p)) return v;
+        if (q->var[v].dummy && ck_poly_uses(p,v)) { ck_fr_fail(q,"a logarithm or a power of the variable of integration"); return 0; }
+    }
+    if (q->used==CK_MAX_VARS || q->forms==CK_FR_ITEMS) { ck_fr_fail(q,"too many quantities"); return 0; }
+    q->var[q->used].whole=q->var[q->used].dummy=0;
+    q->var[q->used].prime=0;
+    q->var[q->used].sign=2;
+    q->var[q->used].of=q->forms;
+    q->form[q->forms++]=p;
+    return q->used++;
+}
 /* i^{quarter}. */
 static CkRat ck_fr_unit(int quarter) {
     quarter&=3;
@@ -185390,6 +185414,17 @@ static CkRat ck_fr_unit(int quarter) {
  * quarti di giro passano in c come potenze di i. Un multiplo intero k di
  * \ln|v| passa in c come |v|^k. */
 static void ck_fr_canonical(CkFr *q,CkFrTerm *x) {
+    /* In un esponente con un denominatore il coefficiente di un logaritmo si
+     * legge dalla frazione intera. */
+    if (!ck_poly_is_constant(x->t.den)) for (int l=CK_FR_FREE;l<q->used;l++) if (q->var[l].sign && !ck_poly_uses(x->t.den,l) && ck_fr_degree(x->t.num,l)==1) {
+        CkNum c;
+        __int128 k;
+        if (!ck_rat_number(ck_fr_make(ck_fr_coefficient(x->t.num,l,1),x->t.den),&c) || !(k=ck_num_top(ck_num_floor(c)))) continue;
+        if (k>CK_MAX_EXPONENT || k< -CK_MAX_EXPONENT) { ck_fr_fail(q,"an exponent is too large"); return; }
+        CkRat power=ck_fr_raise(ck_rat_poly(ck_fr_logged(q,l)),abs((int)k));
+        x->c=k<0?ck_fr_over(x->c,power):ck_fr_times(x->c,power);
+        x->t=ck_fr_plus(x->t,ck_fr_times(ck_rat_int((long long)k),ck_fr_symbol(l)),1);
+    }
     if (!x->t.num.count || !ck_poly_is_constant(x->t.den) || ck_status!=CK_ACCEPTED) return;
     CkTerm *t=ck_alloc(sizeof *t*(size_t)x->t.num.count);
     int n=0;
@@ -185414,8 +185449,7 @@ static void ck_fr_canonical(CkFr *q,CkFrTerm *x) {
             CkNum whole=ck_num_floor(one.coef);
             if (!ck_num_is_zero(whole)) {
                 __int128 k128=ck_num_top(whole);
-                CkRat base=q->var[single].prime?ck_rat_int(q->var[single].prime)
-                                               :ck_fr_times(ck_rat_int(q->var[single].sign),ck_fr_symbol(q->var[single].of));
+                CkRat base=ck_rat_poly(ck_fr_logged(q,single));
                 if (k128>CK_MAX_EXPONENT || k128< -CK_MAX_EXPONENT) { ck_fr_fail(q,"an exponent is too large"); return; }
                 CkRat power=ck_fr_raise(base,abs((int)k128));
                 x->c=k128<0?ck_fr_over(x->c,power):ck_fr_times(x->c,power);
@@ -185699,22 +185733,41 @@ static CkFrValue ck_fr_power_of(CkFr *q,CkFrValue base,long long e) {
 }
 /* e^{t}, con t una frazione. */
 static CkFrValue ck_fr_exp(CkFr *q,CkRat t) { return ck_fr_of_sum(ck_fr_single(q,ck_rat_int(1),t)); }
-/* \ln di una quantità positiva fatta di numeri e lettere in un monomio. */
+/* Toglie da p, che ha più di un termine, il fattore comune ai termini: ritorna
+ * quel monomio e lascia in p un polinomio positivo, oppure fallisce. Il segno
+ * del monomio può restare negativo: di lui conta il valore assoluto. */
+static CkTerm ck_fr_common_term(CkFr *q,CkPoly *p) {
+    CkTerm common=p->term[p->count-1];
+    for (int v=0;v<CK_MAX_VARS;v++) for (int k=0;k<p->count;k++) if (p->term[k].e[v]<common.e[v]) common.e[v]=p->term[k].e[v];
+    CkPoly unit=ck_poly_build(&common,1),rest;
+    if (ck_poly_is_constant(unit)) rest=ck_fr_scaled(*p,ck_num_inv(common.coef));
+    else if (!ck_poly_try_divides(unit,*p,&rest)) { ck_fr_fail(q,"a logarithm needs a positive quantity"); return common; }
+    int s=ck_fr_sign(q,rest,0);
+    if (abs(s)!=2) ck_fr_wants(q,rest);
+    *p=s<0?ck_fr_scaled(rest,ck_num_int(-1)):rest;
+    return common;
+}
+/* \ln di una quantità positiva: di ogni fattore del numeratore e del
+ * denominatore, cioè dei numeri primi, delle lettere e del polinomio che resta
+ * tolti i fattori comuni ai suoi termini. */
 static CkRat ck_fr_ln(CkFr *q,CkRat a) {
     CkRat sum=ck_rat_int(0);
     if (q->fail) return sum;
     int positive=ck_fr_rational_sign(q,a);
     if (!positive || positive==1) { ck_fr_wants(q,a.num); return sum; }
-    if (positive!=2 || a.num.count!=1 || a.den.count!=1) {
-        ck_fr_fail(q,"a logarithm needs a positive product of letters");
+    if (positive!=2) {
+        ck_fr_fail(q,"a logarithm needs a positive quantity");
         return sum;
     }
     for (int side=0;side<2 && !q->fail;side++) {
-        CkTerm t=side?a.den.term[0]:a.num.term[0];
+        CkPoly p=side?a.den:a.num;
+        CkTerm t=p.count==1?p.term[0]:ck_fr_common_term(q,&p);
+        if (p.count>1 && !q->fail) sum=ck_fr_plus(sum,ck_fr_symbol(ck_fr_log_poly(q,p)),side);
+        if (q->fail) return sum;
         __int128 part[2];
         CkRat minus=ck_rat_int(side?-1:1);
         for (int v=0;v<q->used;v++) if (t.e[v]) {
-            if (v!=CK_FR_PI && v<CK_FR_FREE) { ck_fr_fail(q,"a logarithm needs a positive product of letters");return sum; }
+            if (v!=CK_FR_PI && v<CK_FR_FREE) { ck_fr_fail(q,"a logarithm of a complex quantity");return sum; }
             sum=ck_fr_plus(sum,ck_fr_times(ck_fr_times(minus,ck_rat_int(t.e[v])),ck_fr_symbol(ck_fr_log(q,0,v))),0);
         }
         if (!ck_num_small_parts(t.coef,&part[0],&part[1])) { ck_fr_fail(q,"a number is too large");return sum; }
@@ -185865,6 +185918,51 @@ static void ck_fr_fact(CkFr *q,CkRat p,int rel) {
     q->fact[q->facts++]=(CkFrFact){p,rel};
 }
 
+static CkRat ck_fr_ln(CkFr *q,CkRat a);
+/* L'integrale di x^m e^{-Ax^2+Bx+C}, sommato con i coefficienti di c, per A
+ * reale. Dalla derivata di x^{m-1} e^{-Ax^2+Bx+C} si ha
+ *
+ *     x^m e^{...} = (-x^{m-1} e^{...}/(2A))' + ((m-1) x^{m-2} + B x^{m-1}) e^{...}/(2A),
+ *
+ * e scendendo da m = grado di c resta un termine già integrato P(x) e^{...} e
+ * una costante r per l'integrale di e^{-Ax^2+Bx+C}. Se r non è zero questo ha un
+ * valore elementare soltanto su tutta la retta, dove per A > 0 vale
+ * \sqrt{\pi/A} e^{C+B^2/(4A)}, e sulla metà della retta che comincia o finisce
+ * nel centro B/(2A), dove vale la metà. La formula sulla retta vale anche con B
+ * complesso: i due membri sono funzioni intere di B, uguali per B reale. Con A > 0
+ * tutto converge assolutamente e P(x) e^{...} tende a zero all'infinito. */
+static CkFrValue ck_fr_bell(CkFr *q,CkFrTerm f,int v,const CkFrEnd end[2]) {
+    CkRat A=ck_fr_make(ck_fr_scaled(ck_fr_coefficient(f.t.num,v,2),ck_num_int(-1)),f.t.den),B=ck_fr_make(ck_fr_coefficient(f.t.num,v,1),f.t.den);
+    CkRat C=ck_fr_make(ck_fr_coefficient(f.t.num,v,0),f.t.den),twice=ck_fr_times(A,ck_rat_int(2)),c[CK_MAX_EXPONENT+1],p[CK_MAX_EXPONENT+1];
+    CkFrValue total=ck_fr_zero();
+    int degree=ck_fr_degree(f.c.num,v),open=end[0].infinite || end[1].infinite,s;
+    if (ck_poly_uses(A.num,CK_FR_I)) { ck_fr_fail(q,"the integral of a Gaussian with a complex square"); return total; }
+    if (!ck_fr_must_not_vanish(q,A.num)) return total;
+    for (int m=0;m<=degree;m++) c[m]=ck_fr_make(ck_fr_coefficient(f.c.num,v,m),f.c.den);
+    for (int m=degree;m>0 && ck_status==CK_ACCEPTED;m--) {
+        CkRat part=ck_fr_over(c[m],twice);
+        p[m-1]=ck_fr_times(part,ck_rat_int(-1));
+        c[m-1]=ck_fr_plus(c[m-1],ck_fr_times(part,B),0);
+        if (m>1) c[m-2]=ck_fr_plus(c[m-2],ck_fr_times(part,ck_rat_int(m-1)),0);
+    }
+    if (open || c[0].num.count) {
+        s=ck_fr_rational_sign(q,A);
+        if (s==-2) ck_fr_fail(q,open?"the integral does not converge absolutely":"the integral of a Gaussian over an interval has no elementary value");
+        else if (s!=2) ck_fr_wants(q,A.num);
+    }
+    for (int side=0;side<2 && !q->fail;side++) if (!end[side].infinite) {
+        CkRat x=end[side].at,sum=ck_rat_int(0),t=ck_fr_plus(C,ck_fr_times(x,ck_fr_plus(B,ck_fr_times(A,x),1)),0);
+        for (int m=degree-1;m>=0;m--) sum=ck_fr_plus(ck_fr_times(sum,x),p[m],0);
+        total=ck_fr_add(q,total,ck_fr_of_sum(ck_fr_single(q,sum,t)),!side);
+        if (c[0].num.count && !(end[!side].infinite && ck_fr_same(x,ck_fr_over(B,twice))))
+            ck_fr_fail(q,"the integral of a Gaussian over an interval has no elementary value");
+        c[0]=ck_fr_over(c[0],ck_rat_int(2));
+    }
+    if (q->fail || !c[0].num.count) return q->fail?ck_fr_zero():total;
+    CkRat root=ck_fr_over(ck_fr_ln(q,ck_fr_over(ck_fr_symbol(CK_FR_PI),A)),ck_rat_int(2));
+    CkRat top=ck_fr_plus(C,ck_fr_over(ck_fr_times(B,B),ck_fr_times(twice,ck_rat_int(2))),0);
+    return ck_fr_add(q,total,ck_fr_of_sum(ck_fr_single(q,c[0],ck_fr_plus(top,root,0))),0);
+}
 /* L'integrale di f in v tra i due estremi: la differenza delle primitive, con
  * il limite dove l'estremo è infinito. */
 static CkFrValue ck_fr_between(CkFr *q,CkFrSum f,int v,const CkFrEnd end[2]) {
@@ -185872,10 +185970,11 @@ static CkFrValue ck_fr_between(CkFr *q,CkFrSum f,int v,const CkFrEnd end[2]) {
     for (int k=0;k<f.n && !q->fail && ck_status==CK_ACCEPTED;k++) {
         CkRat c=f.at[k].c,t=f.at[k].t;
         int degree=ck_fr_degree(c.num,v);
-        if (ck_poly_uses(c.den,v) || ck_poly_uses(t.den,v) || ck_fr_degree(t.num,v)>1) {
+        if (ck_poly_uses(c.den,v) || ck_poly_uses(t.den,v) || ck_fr_degree(t.num,v)>2) {
             ck_fr_fail(q,"the integrand is not an exponential polynomial");
             break;
         }
+        if (ck_fr_degree(t.num,v)==2) { total=ck_fr_add(q,total,ck_fr_bell(q,f.at[k],v,end),0); continue; }
         CkRat z=ck_fr_make(ck_fr_coefficient(t.num,v,1),t.den),w=ck_fr_make(ck_fr_coefficient(t.num,v,0),t.den);
         if (z.num.count && !ck_fr_must_not_vanish(q,z.num)) break;
         for (int side=0;side<2 && !q->fail;side++) {
@@ -186961,12 +187060,13 @@ static void ck_fr_substitute(CkFr *q,int v,CkRat value) {
  * di prima: se un valore conservato lo contiene il caso non si tratta, altrimenti
  * il logaritmo si dimentica (of = -1 non è mai cercato), con il suo segno. */
 static int ck_fr_rename(CkFr *q,int v,CkRat value) {
-    for (int l=CK_FR_FREE;l<q->used;l++) if (q->var[l].sign && !q->var[l].prime && q->var[l].of==v) {
+    for (int l=CK_FR_FREE;l<q->used;l++) if (q->var[l].sign && !q->var[l].prime &&
+        (q->var[l].sign==2?ck_poly_uses(q->form[q->var[l].of],v):q->var[l].of==v)) {
         int stays=ck_fr_depends(value,l);
         for (int k=0;k<q->bound;k++) stays=stays || ck_fr_depends(q->at[k].value,l);
         for (int k=0;k<q->branches;k++) stays=stays || ck_fr_depends(q->branch[k].p,l);
         if (stays) { ck_unsupported("a case split changes a letter whose logarithm is in use"); return 0; }
-        q->var[l].of=-1;
+        q->var[l].of=-1;q->var[l].sign=1;
     }
     ck_fr_substitute(q,v,value);
     return 1;
