@@ -357946,9 +357946,16 @@ static int cs_run_violates(const CsTriple *t, int routine, const CsState *input,
  * negativi tranne al più l'ultimo, quindi finisce; l'ordine lessicografico
  * di ordini ben fondati è ben fondato. Un'esecuzione che non finisse
  * farebbe una catena infinita di chiamate con le misure in discesa: non
- * c'è. Le misure nominano solo i parametri, che nel corpo di un metodo non
- * cambiano: la misura di C, scritta con le sue lettere, è quella
- * dell'ingresso.
+ * c'è. La catena confronta le misure agli ingressi. Le misure nominano solo
+ * i parametri: uno scalare nel corpo di un metodo non cambia, ma un array
+ * che \mathbf{modifies} nomina, o il campo di un oggetto, sì. Perciò c è
+ * la misura di C con la copia di partenza di ogni parametro che cambia
+ * (cs_entry_expr()), e g quella di G nei valori che la chiamata passa, con
+ * le lunghezze e gli indirizzi degli argomenti (cs_bind_params()). Fino al
+ * 22 dicembre 2026 c si leggeva nello stato della chiamata, e di G si
+ * sostituivano le sole lettere dei parametri: a[0] := b[0] + 1;
+ * \operatorname{Ping}(b, a) scendeva, e un metodo che non finisce mai
+ * risultava dimostrato con la postcondizione falsa.
  *
  * I FATTI. Dentro la componente di C la postcondizione di G non si può
  * usare come regola, perché è ciò che si sta dimostrando: vale per
@@ -358280,18 +358287,36 @@ static int cs_same_component(const CsTriple *t, int a, int b) {
     return a >= 0 && t->reach[a][b] && t->reach[b][a];
 }
 
+/* L'espressione e della dichiarazione k, che nomina i suoi parametri, nello
+ * stato dell'ingresso: ogni parametro che il corpo può cambiare (un array,
+ * una mappa dello heap, un altro nome dell'oggetto cambiato), e la sua
+ * lunghezza se cambia, sono la copia di partenza. */
+static const CsExpr *cs_entry_expr(const CsTriple *t, int k, const CsExpr *e) {
+    const CsRoutine *d = &t->routine[k];
+    int letters[2 * CS_ARGS], count = 0;
+    const CsExpr *values[2 * CS_ARGS];
+    for (int i = 0; i < d->params; i++) {
+        int param = (unsigned char)d->param[i], old = cs_old_of(t, k, param);
+        if (!old) continue;
+        letters[count] = param, values[count++] = cs_expr_letter(old);
+        if (cs_resizes(t, k, param)) letters[count] = (unsigned char)t->length[param], values[count++] = cs_expr_length(t, old);
+    }
+    return cs_expr_subst(e, count, letters, values);
+}
+
 /* Term(G, a): la chiamata della dichiarazione k con gli argomenti args[],
  * dentro t->current, abbassa la misura (vedi in testa al capitolo). Falso
  * se una delle due dichiarazioni non ha misura. */
 static const CsCond *cs_term(const CsTriple *t, int k, const CsExpr *const *args) {
     const CsRoutine *caller = &t->routine[t->current], *callee = &t->routine[k];
     if (!caller->measures || !callee->measures) return &cs_cond_false;
-    int letters[CS_ARGS];
-    for (int i = 0; i < callee->params; i++) letters[i] = (unsigned char)callee->param[i];
+    int letters[4 * CS_ARGS];
+    const CsExpr *values[4 * CS_ARGS];
+    int bound = cs_bind_params(t, k, args, NULL, letters, values);
     const CsCond *lower = &cs_cond_false, *equal = &cs_cond_true;
     int common = caller->measures < callee->measures ? caller->measures : callee->measures;
     for (int j = 0; j < common; j++) {
-        const CsExpr *g = cs_expr_subst(callee->measure[j], callee->params, letters, args), *c = caller->measure[j];
+        const CsExpr *g = cs_expr_subst(callee->measure[j], bound, letters, values), *c = cs_entry_expr(t, t->current, caller->measure[j]);
 
         /* Una componente scritta allo stesso modo non scende: è uguale. */
         if (cs_expr_same(g, c)) continue;
@@ -359368,7 +359393,12 @@ typedef struct {
  * sono quelle della mappa spec di j (capitolo C3c): con l'array della
  * mappa e la sua lunghezza al posto del parametro array, con le lettere
  * delle regole (CsRoutine.rule) al posto degli altri parametri, sotto il
- * loro \forall, e vanno in p->rule[]. Ritorna 0 se sono troppe. */
+ * loro \forall, e vanno in p->rule[]. Quel \forall è sugli interi: un
+ * parametro in \mathbb{N}_{0} o \mathbb{N} mette il suo insieme tra le
+ * premesse della regola, perché fuori la funzione vale qualsiasi cosa.
+ * (Fino al 22 dicembre 2026 la premessa mancava, e di una funzione con la
+ * postcondizione \operatorname{G}(a, n) = n, n da 1 in poi, si
+ * dimostrava \operatorname{G}(a, 0) = 0.) Ritorna 0 se sono troppe. */
 static int cs_premise_rules(const CsTriple *t, int j, int spec, CsPremise *p, char *called, char *specs, int *missing) {
     const CsRoutine *f = &t->routine[j];
     const CsExpr *params[CS_ARGS];
@@ -359390,9 +359420,11 @@ static int cs_premise_rules(const CsTriple *t, int j, int spec, CsPremise *p, ch
     for (int i = 0; i < many; i++) rules[count++] = cs_cond_implies(f->requires, parts[i]);
     int letters[CS_ARGS], bound = 0;
     const CsExpr *values[CS_ARGS];
+    const CsCond *sets = &cs_cond_true;
     char names[CS_ARGS];
     for (int i = 0; i < f->params && spec >= 0; i++) {
         if (i == f->array_param) continue;
+        sets = cs_cond_and(sets, cs_domain_condition(t, (unsigned char)f->param[i], params[i]));
         letters[bound] = (unsigned char)f->param[i];
         names[bound] = f->rule[bound];
         values[bound] = cs_expr_letter((unsigned char)f->rule[bound]);
@@ -359400,7 +359432,7 @@ static int cs_premise_rules(const CsTriple *t, int j, int spec, CsPremise *p, ch
     }
     for (int i = 0; i < count; i++) {
         const CsCond *rule = rules[i];
-        if (spec >= 0) rule = cs_spec_rule(t, spec, cs_cond_subst(rule, bound, letters, values));
+        if (spec >= 0) rule = cs_spec_rule(t, spec, cs_cond_subst(cs_cond_implies(sets, rule), bound, letters, values));
         rule = cs_translate(t, rule);
         if (rule->kind == CS_TRUE) continue;
         cs_cond_calls(rule, called);

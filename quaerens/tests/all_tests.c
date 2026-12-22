@@ -736,6 +736,8 @@
  *       24a.140 test_cost_whole_certificates
  *       24a.141 test_program_whole_extensions
  *       24a.141a test_program_method_graphs
+ *       24a.141d test_entry_measures_pg
+ *       24a.141e test_natural_array_functions_pg
  *   24b. I tipi induttivi
  *       24b.1 test_datatypes
  *       24b.2 test_book_datatypes
@@ -58111,6 +58113,83 @@ static int test_program_method_graphs(void) {
             }
     passed = check_result(generated == 32, "16 generated compositions certified and 16 changed conclusions refuted") && passed;
     return !(check_result(!unjustified_steps, "method dependencies pass independent replay") && passed);
+}
+
+/* -----------------------------------------------------------------------------
+ * 24a.141d test_entry_measures_pg
+ * -----------------------------------------------------------------------------
+ *
+ * Antiregressione su una dimostrazione falsa trovata il 22 dicembre 2026
+ * (Term(G, a), capitolo C8 di main.c). La misura di chi chiama si leggeva
+ * nello stato della chiamata, non in quello dell'ingresso, e di quella del
+ * metodo chiamato si sostituivano le lettere degli array ma non le loro
+ * lunghezze: \operatorname{Ping}(a, b), che scrive a[0] := b[0] + 1 e chiama
+ * \operatorname{Ping}(b, a), risultava dimostrato con la postcondizione
+ * \mathbf{false}. Il primo blocco sono discese vere, il secondo chiamate
+ * che non finiscono mai.
+ *
+ * La famiglia generata non viene da un libro: finché l'elemento letto dalla
+ * misura è positivo, il corpo gli somma d e richiama il metodo, per d da -3
+ * a 3 e con un array, un riferimento ad array e il campo di un oggetto.
+ * La discesa c'è se e solo se d < 0.
+ */
+static int test_entry_measures_pg(void) {
+    engine_init();
+    int before = unjustified_steps;
+    int passed = program_check_block("tests/programs/entry_measures_pg.tex", PROVED, NULL, 0, "%d of %d descents from the entry proved with checked certificates");
+    passed = program_check_block("tests/programs/wrong_entry_measures_pg.tex", NOT_PROVED, NULL, 0, "%d of %d endless recursions left unproved") && passed;
+
+    static const struct {
+        const char *head, *needs, *cell;
+    } places[] = {
+        {"\\forall a \\in \\mathbb{Z}^{*}", "\\operatorname{len}(a) > 0", "a[0]"},
+        {"\\forall a \\in \\mathbf{ref}\\ \\mathbb{Z}^{*}", "\\operatorname{len}(a) > 0", "a[0]"},
+        {"\\forall a \\in \\mathbf{ref}\\ \\langle v \\colon \\mathbb{Z} \\rangle", "\\operatorname{alloc}(a) = 1", "a.v"},
+    };
+    int generated = 0;
+    for (int k = 0; k < 3; k++)
+        for (int d = -3; d <= 3; d++) {
+            char formula[1024];
+            const char *cell = places[k].cell;
+            int n = snprintf(formula, sizeof formula,
+                             "%s\\ \\mathbf{method}\\ \\operatorname{Move}(a)\\ \\mathbf{requires}\\ %s\\ \\mathbf{modifies}\\ a\\ "
+                             "\\mathbf{ensures}\\ %s \\le 0\\ \\mathbf{decreases}\\ %s\\ \\mathbf{do}\\ \\mathbf{if}\\ %s > 0\\ \\mathbf{then}\\ "
+                             "%s := %s %+d;\\ \\operatorname{Move}(a)\\ \\mathbf{fi}\\ \\mathbf{od}",
+                             places[k].head, places[k].needs, cell, cell, cell, cell, cell, d);
+            if (n < 0 || (size_t)n >= sizeof formula) continue;
+            CsVerdict v = cs_decide(formula);
+            int good = d < 0 ? v.outcome == PROVED && v.certified == v.conditions : v.outcome == NOT_PROVED;
+            generated += good;
+            if (!good) {
+                printf("  generated place %d, step %+d: ", k, d);
+                cs_verdict_print(stdout, &v);
+                putchar('\n');
+            }
+        }
+    passed = check_result(generated == 21, "9 generated descents proved and 12 endless recursions left unproved") && passed;
+    passed = check_result(unjustified_steps == before, "every step passed its independent check") && passed;
+    return !passed;
+}
+
+/* -----------------------------------------------------------------------------
+ * 24a.141e test_natural_array_functions_pg
+ * -----------------------------------------------------------------------------
+ *
+ * Antiregressione: le regole di una funzione sugli array (capitolo C3c di
+ * main.c, cs_premise_rules()) si scrivono sotto un \forall sugli interi, e
+ * l'insieme di un parametro in \mathbb{N}_{0} o \mathbb{N} era caduto. Di
+ * una funzione con la postcondizione \operatorname{G}(a, n) = n + 7, con n
+ * da 1 in poi, si dimostrava \operatorname{G}(a, 0) = 7, che la
+ * dichiarazione non promette. Il primo blocco usa le regole dove valgono,
+ * il secondo fuori.
+ */
+static int test_natural_array_functions_pg(void) {
+    engine_init();
+    int before = unjustified_steps;
+    int passed = program_check_block("tests/programs/natural_array_functions_pg.tex", PROVED, NULL, 0, "%d of %d uses inside the set of the parameter proved");
+    passed = program_check_block("tests/programs/wrong_natural_array_functions_pg.tex", NOT_PROVED, NULL, 0, "%d of %d uses outside it left unproved") && passed;
+    passed = check_result(unjustified_steps == before, "every step passed its independent check") && passed;
+    return !passed;
 }
 
 /* -----------------------------------------------------------------------------
@@ -275496,6 +275575,8 @@ static const Test tests[] = {
     {"programs/test_cost_whole_certificates", WITH_ENGINE, IN_ENGINE(test_cost_whole_certificates)},
     {"programs/test_program_whole_extensions", WITH_ENGINE, IN_ENGINE(test_program_whole_extensions)},
     {"programs/test_program_method_graphs", WITH_ENGINE, IN_ENGINE(test_program_method_graphs)},
+    {"programs/test_entry_measures_pg", WITH_ENGINE, IN_ENGINE(test_entry_measures_pg)},
+    {"programs/test_natural_array_functions_pg", WITH_ENGINE, IN_ENGINE(test_natural_array_functions_pg)},
     {"plot/test_plot", WITH_ENGINE, IN_ENGINE(test_plot)},
     {"recurrences/test_recurrences", WITH_ENGINE, IN_ENGINE(test_recurrences)},
     {"set_theory/test_dynamic_models", WITH_ENGINE, IN_ENGINE(test_dynamic_models)},

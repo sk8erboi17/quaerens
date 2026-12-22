@@ -5532,6 +5532,9 @@ functions, methods and lemmas, separated by `;`, each with its contract:
   its group; the components common to a caller and a callee are compared,
   and a callee with a longer measure whose common components are equal
   also decreases (as in Dafny).
+  The measure of the caller is the one of its entry: an element of an array
+  or a field that the body changed before the call counts with its starting
+  value.
 - **What a declaration promises.** A declaration with a body promises that,
   from every input where its precondition holds, the body ends, without
   dividing by zero and without calling outside a precondition, and gives
@@ -5916,8 +5919,10 @@ aliasing.
   the function with `c` and `\operatorname{len}(c)` in place of the
   parameter, and since they name the length of `c`, a letter of the
   condition, they stand among the hypotheses of the condition, each under
-  its `\forall`, and are decided as in section 5.35. Not handled: a
-  function with more than two integer parameters (the maps of Quaerens Math
+  its `\forall`, and are decided as in section 5.35. That `\forall` ranges
+  over the integers: a parameter of `\mathbb{N}_{0}` or `\mathbb{N}` puts its
+  set among the premises of the rule, since the function promises nothing
+  outside it. Not handled: a function with more than two integer parameters (the maps of Quaerens Math
   have one or two arguments); a call on an array that the program has
   changed before the condition, `\operatorname{Sum}(a[k \leftarrow 0], 0, k)`
   after `a[k] := 0` (relating it to the sum of `a` needs an induction, a
