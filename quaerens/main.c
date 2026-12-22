@@ -1398,6 +1398,7 @@
  *  28ab-9a. Completamenti antitoni di una singola porta CMOS.
  *  800. Reti di contatti con il minimo numero di interruttori.
  *  801. Collegamento dei pin di una rete fissata.
+ *  802. Processi concorrenti con semafori come sistemi di transizione finiti.
  *  28aa-1. Fattori primi certificati e quantificatori sui divisori interi.
  *  28aa-1b. Insiemi soluzione di prodotti separabili sugli interi.
  *  28aa-2. Divisibilità di successioni polinomiali ed esponenziali.
@@ -277921,6 +277922,650 @@ done:
     return 1;
 }
 
+/* =============================================================================
+ * 802. PROCESSI CONCORRENTI COME SISTEMI DI TRANSIZIONE FINITI
+ * =============================================================================
+ *
+ * Alcuni processi condividono delle variabili intere e avanzano un passo
+ * atomico alla volta, in un ordine qualunque. Uno stato è la posizione di
+ * ogni processo con il valore di ogni variabile. Il passo P(s) è possibile
+ * solo con s positivo e lo diminuisce, V(s) lo aumenta: sono wait e signal
+ * di Dijkstra. Un'esecuzione è una successione di passi possibili, e
+ * nessuna ipotesi di equità obbliga lo scheduler a servire un processo.
+ *
+ * Il metodo è la visita in ampiezza di tutti gli stati raggiungibili. Se
+ * finisce, ogni domanda sugli stati è una scansione: estremi di
+ * un'espressione, valori dove nessun passo è possibile, blocchi. Il padre
+ * di uno stato dà un'esecuzione più corta possibile che lo raggiunge.
+ *
+ * Le uscite. Alla posizione dei processi si aggiunge un nodo dell'albero
+ * delle parole stampate. Per sapere se una parola è un'uscita basta un
+ * albero con quella sola parola. Per l'insieme delle uscite massimali
+ * l'albero cresce durante la visita.
+ *   (a) Se in un cammino lo stesso stato del sistema torna con una parola
+ *       più lunga, il giro si può ripetere: l'uscita è infinita.
+ *   (b) Se l'uscita non è mai infinita, l'albero è finito: ha rami finiti
+ *       e a ogni nodo un numero finito di figli (lemma di König).
+ *   (c) Un'esecuzione è massimale se si ferma dove nessun passo è
+ *       possibile, oppure se continua per sempre. In questo caso, senza
+ *       uscite infinite, da un certo punto non stampa più. Gli stati da
+ *       cui si può continuare in silenzio per sempre sono quelli che
+ *       restano togliendo, finché si può, chi non ha passi silenziosi
+ *       verso uno stato rimasto.
+ */
+
+#define HT_PROCESSES 16
+#define HT_VARIABLES 40
+#define HT_VALUE_LIMIT (1LL<<40)   /* somme e prodotti delle espressioni restano in 64 bit */
+
+/* Espressione lineare: costante e coefficiente di ogni variabile. */
+typedef struct { long long constant,factor[HT_VARIABLES]; } HtLinear;
+
+/* Passo atomico. kind è 'P' o 'V' su target, '=' per target \leftarrow value, 'o'
+ * per la stampa di symbol. */
+typedef struct { int kind,target,symbol; HtLinear value; } HtStep;
+
+/* Un processo: i passi da first, length in tutto, ripetuti se cyclic. */
+typedef struct { size_t first,length; int cyclic; } HtProcess;
+
+/* Nodo dell'albero delle parole: il padre, il carattere e la profondità.
+ * complete vale uno se la parola è un'uscita massimale. */
+typedef struct { size_t parent,depth; int symbol,complete; } HtWord;
+
+/* Richiesta e visita. Uno stato occupa cells celle: le posizioni dei
+ * processi, i valori delle variabili, il nodo della parola. cell, parent e
+ * mover hanno room posti; slot è la tabella di dispersione, con 0 libero
+ * e j+1 per lo stato j. next[j*processes+i] è il successore di j col passo
+ * di i, o SIZE_MAX. Tutti gli array sono posseduti dalla richiesta. */
+typedef struct {
+    LaWork work;
+    char name[HT_VARIABLES];
+    int variables,processes,semaphore[HT_VARIABLES],assigned[HT_VARIABLES];
+    long long initial[HT_VARIABLES];
+    HtProcess process[HT_PROCESSES];
+    HtStep *step;
+    size_t steps,step_room;
+    HtWord *word;
+    size_t words,word_room;
+    int growing;                      /* l'albero accoglie parole nuove */
+    size_t cells,states,room,slots;
+    long long *cell;
+    size_t *parent,*slot,*next;
+    int *mover;
+    size_t loop_start,loop_end;       /* il giro del punto (a), se trovato */
+} HtSystem;
+
+/* Rialloca un array del conto da old a fresh posti di width byte. */
+static int ht_grow(LaWork *work,void **at,size_t old,size_t fresh,size_t width) {
+    void *wide=la_allocate(work,fresh,width);
+    if (!wide) return 0;
+    if (*at) memcpy(wide,*at,old*width);
+    la_release(work,*at,old*width);
+    *at=wide;
+    return 1;
+}
+
+/* Indice della variabile scritta con una lettera, -1 se non dichiarata. */
+static int ht_variable(const HtSystem *q) {
+    if (token.kind!=T_LETTER || !token.ch) return -1;
+    for (int j=0;j<q->variables;j++) if (q->name[j]==token.ch) return j;
+    return -1;
+}
+
+/* Legge una somma con segno di interi, variabili e interi per variabili. */
+static int ht_linear(const HtSystem *q,HtLinear *out) {
+    memset(out,0,sizeof *out);
+    for (int first=1;;first=0) {
+        long long sign=1,number=1;
+        if (hardware_delimiter('-')) sign=-1;
+        else if (!hardware_delimiter('+') && !first) return 1;
+        int written=token.kind==T_NUM;
+        if (written && (!hardware_natural(&number) || number>1000000)) return 0;
+        int v=ht_variable(q);
+        if (v<0 && !written) return 0;
+        long long *slot=v<0?&out->constant:&out->factor[v];
+        *slot+=sign*number;
+        if (*slot>1000000 || *slot< -1000000) return 0;
+        if (v>=0) next_token();
+    }
+}
+
+/* Valore di un'espressione sulle variabili di uno stato. I coefficienti
+ * sono sotto 10^6 e i valori sotto 2^40: 41 termini stanno in 128 bit, e
+ * un risultato fuori dal limite ferma il calcolo. */
+static int ht_evaluate(HtSystem *q,const HtLinear *e,const long long *value,long long *out) {
+    __int128 sum=e->constant;
+    for (int j=0;j<q->variables;j++) sum+=(__int128)e->factor[j]*value[j];
+    if (sum>HT_VALUE_LIMIT || sum< -HT_VALUE_LIMIT)
+        return la_error(&q->work,"a shared variable exceeds the value limit" RESOURCE_LIMIT(RESOURCE_WIDTH));
+    *out=(long long)sum;
+    return 1;
+}
+
+/* Legge \mathtt{w} di lettere e cifre. */
+static int ht_typed(const char **at,size_t *length) {
+    if (!is_command("mathtt")) return 0;
+    const char *p=cursor;
+    while (isspace((unsigned char)*p)) p++;
+    if (*p++!='{') return 0;
+    *at=p;
+    while (isalnum((unsigned char)*p)) p++;
+    *length=(size_t)(p-*at);
+    if (!*length || *p!='}') return 0;
+    cursor=p+1;
+    next_token();
+    return 1;
+}
+
+/* Legge un passo atomico e lo accoda. */
+static int ht_step(HtSystem *q) {
+    if (q->steps==q->step_room) {
+        size_t fresh=q->step_room?2*q->step_room:64;
+        if (!ht_grow(&q->work,(void **)&q->step,q->step_room,fresh,sizeof *q->step)) return 0;
+        q->step_room=fresh;
+    }
+    HtStep *s=&q->step[q->steps];
+    memset(s,0,sizeof *s);
+    const char *at;
+    size_t length;
+    if (ht_typed(&at,&length)) {
+        s->kind='o';
+        s->symbol=*at;
+        if (length!=1) return 0;
+    } else if (token.kind==T_LETTER && (token.ch=='P' || token.ch=='V')) {
+        s->kind=token.ch;
+        next_token();
+        if (!hardware_delimiter('(') || (s->target=ht_variable(q))<0) return 0;
+        q->semaphore[s->target]=1;
+        next_token();
+        if (!hardware_delimiter(')')) return 0;
+    } else {
+        s->kind='=';
+        if ((s->target=ht_variable(q))<0) return 0;
+        q->assigned[s->target]=1;
+        next_token();
+        if (!is_command("leftarrow")) return 0;
+        next_token();
+        if (!ht_linear(q,&s->value)) return 0;
+    }
+    q->steps++;
+    return 1;
+}
+
+/* Legge ((x=1,...),((passo,...),(passo,...)^{\omega},...)). Un semaforo è
+ * una variabile usata da P o V: parte da un naturale e nessuno la assegna. */
+static int ht_system(HtSystem *q) {
+    if (!hardware_delimiter('(') || !hardware_delimiter('(')) return 0;
+    if (!hardware_delimiter(')')) for (;;) {
+        if (token.kind!=T_LETTER || token.ch=='P' || token.ch=='V' || q->variables==HT_VARIABLES || ht_variable(q)>=0) return 0;
+        q->name[q->variables]=(char)token.ch;
+        next_token();
+        if (!hardware_delimiter('=')) return 0;
+        int minus=hardware_delimiter('-');
+        long long value;
+        if (!hardware_natural(&value) || value>HT_VALUE_LIMIT) return 0;
+        q->initial[q->variables++]=minus?-value:value;
+        if (hardware_delimiter(')')) break;
+        if (!hardware_delimiter(',')) return 0;
+    }
+    if (!hardware_delimiter(',') || !hardware_delimiter('(')) return 0;
+    do {
+        if (q->processes==HT_PROCESSES) return la_error(&q->work,"at most sixteen processes are explored" RESOURCE_LIMIT(RESOURCE_WORK));
+        HtProcess *p=&q->process[q->processes++];
+        p->first=q->steps;
+        if (!hardware_delimiter('(')) return 0;
+        if (!hardware_delimiter(')')) for (;;) {
+            if (!ht_step(q)) return 0;
+            if (hardware_delimiter(')')) break;
+            if (!hardware_delimiter(',')) return 0;
+        }
+        p->length=q->steps-p->first;
+        if (hardware_delimiter('^')) {
+            int braced=hardware_delimiter('{');
+            if (!is_command("omega") || !p->length) return 0;
+            next_token();
+            if (braced && !hardware_delimiter('}')) return 0;
+            p->cyclic=1;
+        }
+    } while (hardware_delimiter(','));
+    if (!hardware_delimiter(')') || !hardware_delimiter(')')) return 0;
+    for (int j=0;j<q->variables;j++) if (q->semaphore[j] && (q->assigned[j] || q->initial[j]<0)) return 0;
+    return 1;
+}
+
+/* Figlio di un nodo dell'albero col carattere dato. Un albero che cresce
+ * lo crea; altrimenti ritorna SIZE_MAX se manca. Ogni nodo sta in almeno
+ * una parola completa, quindi il testo delle parole è lungo almeno quanto
+ * l'albero: un albero oltre la risposta massima non servirebbe. */
+static size_t ht_word_child(HtSystem *q,size_t node,int symbol) {
+    if (!la_spend(&q->work,q->words-node)) return SIZE_MAX;
+    for (size_t j=node+1;j<q->words;j++) if (q->word[j].parent==node && q->word[j].symbol==symbol) return j;
+    if (!q->growing) return SIZE_MAX;
+    if (q->words==ANSWER_BYTES) {la_error(&q->work,"the outputs exceed the answer length" RESOURCE_LIMIT(RESOURCE_LENGTH));return SIZE_MAX;}
+    if (q->words==q->word_room) {
+        if (!ht_grow(&q->work,(void **)&q->word,q->word_room,2*q->word_room,sizeof *q->word)) return SIZE_MAX;
+        q->word_room*=2;
+    }
+    q->word[q->words]=(HtWord){.parent=node,.depth=q->word[node].depth+1,.symbol=symbol};
+    return q->words++;
+}
+
+/* Il passo che il processo i eseguirebbe, NULL se ha finito. */
+static const HtStep *ht_next_step(const HtSystem *q,const long long *state,int i) {
+    const HtProcess *p=&q->process[i];
+    return (size_t)state[i]<p->length?&q->step[p->first+(size_t)state[i]]:NULL;
+}
+
+/* Scrive in out lo stato dopo il passo di i. Ritorna 0 se il passo non è
+ * possibile, o se l'albero delle parole non ammette la stampa. */
+static int ht_move(HtSystem *q,const long long *state,int i,long long *out) {
+    const HtStep *s=ht_next_step(q,state,i);
+    long long *value=out+q->processes;
+    if (!s || !la_spend(&q->work,q->cells)) return 0;
+    memcpy(out,state,q->cells*sizeof *out);
+    if (s->kind=='P' && value[s->target]--<=0) return 0;
+    if (s->kind=='V' && ++value[s->target]>HT_VALUE_LIMIT) return la_error(&q->work,"a semaphore exceeds the value limit" RESOURCE_LIMIT(RESOURCE_WIDTH));
+    if (s->kind=='=' && !ht_evaluate(q,&s->value,state+q->processes,&value[s->target])) return 0;
+    if (s->kind=='o' && q->words) {
+        size_t child=ht_word_child(q,(size_t)out[q->cells-1],s->symbol);
+        if (child==SIZE_MAX) return 0;
+        out[q->cells-1]=(long long)child;
+    }
+    out[i]++;
+    if (q->process[i].cyclic && (size_t)out[i]==q->process[i].length) out[i]=0;
+    return 1;
+}
+
+/* Posto della tabella dove lo stato si trova, o dove andrebbe messo. */
+static size_t ht_locate(HtSystem *q,const long long *state) {
+    unsigned long long h=1469598103934665603ULL;
+    for (size_t j=0;j<q->cells;j++) h=(h^(unsigned long long)state[j])*1099511628211ULL;
+    size_t at=(size_t)(h^h>>29)&(q->slots-1);
+    while (q->slot[at] && memcmp(q->cell+(q->slot[at]-1)*q->cells,state,q->cells*sizeof *state)) {
+        if (!la_spend(&q->work,1)) break;
+        at=(at+1)&(q->slots-1);
+    }
+    return at;
+}
+
+/* Aggiunge uno stato se è nuovo e ne ritorna l'indice, SIZE_MAX a limite
+ * raggiunto. La tabella resta piena al massimo a metà. */
+static size_t ht_add_state(HtSystem *q,const long long *state,size_t parent,int mover) {
+    if (q->states==q->room) {
+        size_t old=q->room,fresh=old?2*old:256;
+        if (!ht_grow(&q->work,(void **)&q->cell,old,fresh,q->cells*sizeof *q->cell) ||
+            !ht_grow(&q->work,(void **)&q->parent,old,fresh,sizeof *q->parent) ||
+            !ht_grow(&q->work,(void **)&q->mover,old,fresh,sizeof *q->mover) ||
+            !ht_grow(&q->work,(void **)&q->next,old,fresh,(size_t)q->processes*sizeof *q->next)) return SIZE_MAX;
+        la_release(&q->work,q->slot,q->slots*sizeof *q->slot);
+        q->slots=2*fresh;
+        if (!(q->slot=la_allocate(&q->work,q->slots,sizeof *q->slot))) return SIZE_MAX;
+        memset(q->slot,0,q->slots*sizeof *q->slot);
+        q->room=fresh;
+        for (size_t j=0;j<q->states;j++) q->slot[ht_locate(q,q->cell+j*q->cells)]=j+1;
+    }
+    size_t at=ht_locate(q,state);
+    if (q->work.error[0]) return SIZE_MAX;
+    if (q->slot[at]) return q->slot[at]-1;
+    memcpy(q->cell+q->states*q->cells,state,q->cells*sizeof *state);
+    q->parent[q->states]=parent;
+    q->mover[q->states]=mover;
+    q->slot[at]=++q->states;
+    return q->states-1;
+}
+
+/* Il punto (a): cerca fra gli antenati di j lo stesso stato del sistema
+ * con una parola più corta. */
+static int ht_endless_output(HtSystem *q,size_t j) {
+    const long long *state=q->cell+j*q->cells;
+    size_t depth=q->word[state[q->cells-1]].depth;
+    for (size_t k=q->parent[j];k!=SIZE_MAX;k=q->parent[k]) {
+        const long long *before=q->cell+k*q->cells;
+        if (!la_spend(&q->work,1)) return 0;
+        if (q->word[before[q->cells-1]].depth<depth && !memcmp(before,state,(q->cells-1)*sizeof *state)) {
+            q->loop_start=k;
+            q->loop_end=j;
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* Visita tutti gli stati raggiungibili. Ritorna 0 a limite raggiunto o,
+ * con un albero che cresce, quando trova un'uscita infinita. */
+static int ht_explore(HtSystem *q) {
+    q->cells=(size_t)(q->processes+q->variables)+1;
+    long long *fresh=la_allocate(&q->work,q->cells,sizeof *fresh);
+    if (!fresh) return 0;
+    memset(fresh,0,q->cells*sizeof *fresh);
+    memcpy(fresh+q->processes,q->initial,(size_t)q->variables*sizeof *fresh);
+    int complete=ht_add_state(q,fresh,SIZE_MAX,0)!=SIZE_MAX;
+    for (size_t j=0;complete && j<q->states;j++) for (int i=0;complete && i<q->processes;i++) {
+        size_t known=q->states,to=SIZE_MAX;
+        if (ht_move(q,q->cell+j*q->cells,i,fresh)) to=ht_add_state(q,fresh,j,i);
+        if (q->work.error[0]) {complete=0;break;}
+        q->next[j*(size_t)q->processes+(size_t)i]=to;
+        if (q->growing && to==known && fresh[q->cells-1]!=q->cell[j*q->cells+q->cells-1] && ht_endless_output(q,to)) complete=0;
+    }
+    la_release(&q->work,fresh,q->cells*sizeof *fresh);
+    return complete && !q->work.error[0];
+}
+
+/* Dice se nello stato j nessun processo può muoversi. */
+static int ht_halted(const HtSystem *q,size_t j) {
+    for (int i=0;i<q->processes;i++) if (q->next[j*(size_t)q->processes+(size_t)i]!=SIZE_MAX) return 0;
+    return 1;
+}
+/* Dice se nello stato j un processo ha ancora passi da fare. */
+static int ht_unfinished(const HtSystem *q,size_t j) {
+    for (int i=0;i<q->processes;i++) if (ht_next_step(q,q->cell+j*q->cells,i)) return 1;
+    return 0;
+}
+
+/* Scrive la successione dei processi, da 1, che porta da from a to. */
+static int ht_schedule(HtSystem *q,size_t from,size_t to,char *out,size_t size) {
+    size_t length=0,k=to;
+    while (k!=from) {length++;k=q->parent[k];}
+    int *move=la_allocate(&q->work,length+1,sizeof *move);
+    if (!move) return 0;
+    k=to;
+    for (size_t j=length;j--;k=q->parent[k]) move[j]=q->mover[k]+1;
+    int good=text_add(out,size,"(");
+    for (size_t j=0;j<length && good;j++) good=text_add(out,size,"%s%d",j?",":"",move[j]);
+    la_release(&q->work,move,(length+1)*sizeof *move);
+    return good && text_add(out,size,")");
+}
+
+/* Il punto (c): segna complete le parole degli stati fermi e di quelli da
+ * cui si può continuare per sempre senza stampare. degree conta i passi
+ * silenziosi verso stati non ancora tolti. */
+static int ht_complete_words(HtSystem *q) {
+    size_t n=q->states,processes=(size_t)q->processes,head=0,tail=0;
+    size_t *degree=la_allocate(&q->work,n,sizeof *degree),*queue=la_allocate(&q->work,n,sizeof *queue);
+    size_t *start=la_allocate(&q->work,n+1,sizeof *start),*from=la_allocate(&q->work,n*processes+1,sizeof *from);
+    int good=degree && queue && start && from && la_spend(&q->work,4*n*processes);
+#define HT_WORD(j) q->cell[(j)*q->cells+q->cells-1]
+#define HT_SILENT(j,i) (q->next[(j)*processes+(i)]!=SIZE_MAX && HT_WORD(q->next[(j)*processes+(i)])==HT_WORD(j))
+    if (good) {
+        /* Gli archi silenziosi entranti, raggruppati per arrivo. */
+        memset(start,0,(n+1)*sizeof *start);
+        for (size_t j=0;j<n;j++) {
+            degree[j]=0;
+            for (size_t i=0;i<processes;i++) if (HT_SILENT(j,i)) {degree[j]++;start[q->next[j*processes+i]]++;}
+            if (!degree[j]) queue[tail++]=j;
+        }
+        for (size_t j=0;j<n;j++) start[j+1]+=start[j];
+        for (size_t j=n;j--;) for (size_t i=0;i<processes;i++) if (HT_SILENT(j,i)) from[--start[q->next[j*processes+i]]]=j;
+        while (head<tail) {
+            size_t j=queue[head++];
+            for (size_t k=start[j];k<start[j+1];k++) if (!--degree[from[k]]) queue[tail++]=from[k];
+        }
+        for (size_t j=0;j<n;j++) if (degree[j] || ht_halted(q,j)) q->word[HT_WORD(j)].complete=1;
+    }
+#undef HT_SILENT
+#undef HT_WORD
+    la_release(&q->work,from,(n*processes+1)*sizeof *from);
+    la_release(&q->work,start,(n+1)*sizeof *start);
+    la_release(&q->work,queue,n*sizeof *queue);
+    la_release(&q->work,degree,n*sizeof *degree);
+    return good;
+}
+
+/* Scrive le parole complete sotto un nodo in ordine alfabetico. */
+static int ht_words_write(HtSystem *q,size_t node,char *prefix,char *out,size_t size) {
+    size_t depth=q->word[node].depth;
+    if (node) prefix[depth-1]=(char)q->word[node].symbol;
+    prefix[depth]=0;
+    if (q->word[node].complete) {
+        if (out[strlen(out)-1]!='{' && !text_add(out,size,",")) return 0;
+        if (depth?!text_add(out,size,"\\mathtt{%s}",prefix):!text_add(out,size,"\\varepsilon")) return 0;
+    }
+    /* Ogni giro trova il figlio col carattere più piccolo dopo last. */
+    for (int last=0;;) {
+        size_t child=SIZE_MAX;
+        if (!la_spend(&q->work,q->words)) return 0;
+        for (size_t j=node+1;j<q->words;j++)
+            if (q->word[j].parent==node && q->word[j].symbol>last && (child==SIZE_MAX || q->word[j].symbol<q->word[child].symbol)) child=j;
+        if (child==SIZE_MAX) return 1;
+        last=q->word[child].symbol;
+        if (!ht_words_write(q,child,prefix,out,size)) return 0;
+    }
+}
+
+/* Le cinque domande sul sistema. */
+typedef enum { HT_RANGE, HT_FINAL, HT_OUTPUTS, HT_MAXIMAL, HT_DEADLOCK } HtQuestion;
+
+/* Confronta due interi per qsort. */
+static int ht_order(const void *a,const void *b) {
+    long long x=*(const long long *)a,y=*(const long long *)b;
+    return (x>y)-(x<y);
+}
+
+/* Legge {e,...} di interi con segno, o \varnothing, e dice in *same se è
+ * l'insieme dei count valori distinti di value. */
+static int ht_same_values(HtSystem *q,const long long *value,size_t count,int *same) {
+    *same=1;
+    if (is_command("varnothing")) {next_token();*same=!count;return 1;}
+    if (!hardware_delimiter(ESCAPED+'{')) return 0;
+    unsigned char *seen=la_allocate(&q->work,count+1,1);
+    if (!seen) return 0;
+    memset(seen,0,count+1);
+    int good=1;
+    for (;;) {
+        int minus=hardware_delimiter('-');
+        long long number;
+        if (!hardware_natural(&number)) {good=0;break;}
+        if (minus) number=-number;
+        size_t j=0;
+        while (j<count && value[j]!=number) j++;
+        seen[j]=1;
+        if (hardware_delimiter(',')) continue;
+        good=hardware_delimiter(ESCAPED+'}');
+        break;
+    }
+    for (size_t j=0;j<count;j++) if (!seen[j]) *same=0;
+    if (seen[count]) *same=0;
+    la_release(&q->work,seen,count+1);
+    return good;
+}
+
+/* Legge {\mathtt{w},\varepsilon,...} e dice in *same se le parole scritte
+ * sono esattamente quelle complete dell'albero. */
+static int ht_same_words(HtSystem *q,int *same) {
+    *same=1;
+    if (!hardware_delimiter(ESCAPED+'{')) return 0;
+    unsigned char *seen=la_allocate(&q->work,q->words,1);
+    if (!seen) return 0;
+    memset(seen,0,q->words);
+    int good=1;
+    for (;;) {
+        const char *at="";
+        size_t length=0,node=0;
+        if (is_command("varepsilon")) next_token();
+        else if (!ht_typed(&at,&length)) {good=0;break;}
+        for (size_t k=0;k<length && node!=SIZE_MAX;k++) node=ht_word_child(q,node,at[k]);
+        if (node==SIZE_MAX || !q->word[node].complete) *same=0;
+        else seen[node]=1;
+        if (hardware_delimiter(',')) continue;
+        good=hardware_delimiter(ESCAPED+'}');
+        break;
+    }
+    for (size_t j=0;j<q->words;j++) if (q->word[j].complete && !seen[j]) *same=0;
+    la_release(&q->work,seen,q->words);
+    return good && !q->work.error[0];
+}
+
+/* Esegue una successione (i,...) scritta nella sorgente e dice in *blocks
+ * se è possibile e porta a un blocco. */
+static int ht_offered_schedule(HtSystem *q,int *blocks) {
+    size_t state=0;
+    if (!hardware_delimiter('(')) return 0;
+    if (!hardware_delimiter(')')) for (;;) {
+        size_t i;
+        if (!switch_index((size_t)q->processes+1,&i) || !i) return 0;
+        if (state!=SIZE_MAX) state=q->next[state*(size_t)q->processes+i-1];
+        if (hardware_delimiter(')')) break;
+        if (!hardware_delimiter(',')) return 0;
+    }
+    *blocks=state!=SIZE_MAX && ht_halted(q,state) && ht_unfinished(q,state);
+    return 1;
+}
+
+static int prove_process_system(const char *source,Verdict *answer) {
+    static const char *const names[]={"ReachRange","FinalValues","Outputs","MaximalOutputs","Deadlock"};
+    static const char *const methods[]={"by visiting every reachable state","by visiting every reachable state","by visiting every state along the word",
+        "by visiting every state with its output","by visiting every reachable state"};
+    static char detail[ANSWER_BYTES];
+    int question=-1;
+    if (!strstr(source,"{ReachRange}") && !strstr(source,"{FinalValues}") && !strstr(source,"Outputs}") && !strstr(source,"{Deadlock}")) return 0;
+    matrix_start(source);
+    const char *after=NULL;
+    for (int j=0;j<5 && !after;j++) if ((after=operator_word_ahead(names[j]))) question=j;
+    if (!after) {syntax_error=NULL;return 0;}
+    cursor=after;
+    next_token();
+
+    HtSystem q={.work=la_work()};
+    HtLinear e={0};
+    long long *value=NULL;
+    size_t values=0;
+    int claim=0,holds=0;
+    q.work.operation_limit*=10;
+    if (qa_budget_left()<q.work.operation_limit) q.work.operation_limit=qa_budget_left();
+    detail[0]=0;
+    *answer=(Verdict){.outcome=UNSUPPORTED,.reason="a process system needs initial values, processes made of P, V, assignment and one-character output steps, and a well-formed question"};
+
+    /* L'espressione precede il sistema che dichiara le sue variabili: si
+     * legge prima il sistema e poi si torna al pedice. */
+    int subscripted=question==HT_RANGE || question==HT_FINAL;
+    const char *subscript=cursor;
+    if (subscripted) {
+        if (token.kind!=T_CHAR || token.ch!='_') goto done;
+        const char *close=strchr(cursor,'}');
+        if (!close) goto done;
+        cursor=close+1;
+        next_token();
+    }
+    if (!ht_system(&q)) goto done;
+    if (subscripted) {
+        const char *rest=cursor;
+        Token here=token;
+        cursor=subscript;
+        next_token();
+        if (!hardware_delimiter('{') || !ht_linear(&q,&e) || token.kind!=T_CHAR || token.ch!='}') goto done;
+        cursor=rest;
+        token=here;
+    }
+
+    /* L'albero delle parole: una sola parola fissata, oppure crescente. */
+    if (question==HT_OUTPUTS || question==HT_MAXIMAL) {
+        q.word_room=64;
+        if (!(q.word=la_allocate(&q.work,q.word_room,sizeof *q.word))) goto done;
+        q.word[0]=(HtWord){.parent=SIZE_MAX};
+        q.words=1;
+        q.growing=1;
+        if (question==HT_OUTPUTS) {
+            const char *at;
+            size_t length,node=0;
+            if (!is_command("ni")) goto done;
+            next_token();
+            if (!ht_typed(&at,&length) || token.kind!=T_END) goto done;
+            for (size_t k=0;k<length;k++) if ((node=ht_word_child(&q,node,at[k]))==SIZE_MAX) goto done;
+            q.growing=0;
+        }
+    }
+    if (!ht_explore(&q)) {
+        if (q.work.error[0] || !q.loop_end) goto done;
+        /* Un'uscita infinita smentisce ogni insieme finito di parole. */
+        if (token.kind==T_END) {answer->reason="some run of this system prints forever, so the maximal outputs are not a finite list of words";goto done;}
+        int same;
+        if (!hardware_delimiter('=') || !ht_same_words(&q,&same) || token.kind!=T_END || syntax_error) goto done;
+        if (!text_add(detail,sizeof detail,"(") || !ht_schedule(&q,0,q.loop_start,detail,sizeof detail) || !text_add(detail,sizeof detail,",") ||
+            !ht_schedule(&q,q.loop_start,q.loop_end,detail,sizeof detail) || !text_add(detail,sizeof detail,"^{\\omega})")) goto done;
+        if (!ht_deliver("process-system",source,"",detail,1,0,methods[question],answer)) goto done;
+        proof_add("The schedule $%s$ first reaches a state and then returns to it after printing at least one more character. Repeating the second part gives an output longer than every word of the proposed finite set.",detail);
+        answer->proof=proof_text;
+        goto done;
+    }
+
+    /* La risposta, letta sugli stati visitati. */
+    if (question==HT_RANGE || question==HT_FINAL) {
+        if (!(value=la_allocate(&q.work,q.states,sizeof *value))) goto done;
+        for (size_t j=0;j<q.states;j++) if (question==HT_RANGE || ht_halted(&q,j))
+            if (!ht_evaluate(&q,&e,q.cell+j*q.cells+q.processes,&value[values++])) goto done;
+        qsort(value,values,sizeof *value,ht_order);
+        size_t distinct=0;
+        for (size_t j=0;j<values;j++) if (!j || value[j]!=value[distinct-1]) value[distinct++]=value[j];
+        values=distinct;
+        if (question==HT_RANGE) {if (!text_add(detail,sizeof detail,"(%lld,%lld)",value[0],value[values-1])) goto done;}
+        else if (!values) {if (!text_add(detail,sizeof detail,"\\varnothing")) goto done;}
+        else {
+            for (size_t j=0;j<values;j++) if (!text_add(detail,sizeof detail,"%s%lld",j?",":"\\{",value[j])) goto done;
+            if (!text_add(detail,sizeof detail,"\\}")) goto done;
+        }
+    } else if (question==HT_MAXIMAL) {
+        char prefix[ANSWER_BYTES+1];
+        if (!ht_complete_words(&q) || !text_add(detail,sizeof detail,"\\{") || !ht_words_write(&q,0,prefix,detail,sizeof detail) ||
+            !text_add(detail,sizeof detail,"\\}")) goto done;
+    } else {
+        size_t found=0;
+        while (found<q.states && !(question==HT_OUTPUTS?(size_t)q.cell[found*q.cells+q.cells-1]==q.words-1:ht_halted(&q,found) && ht_unfinished(&q,found))) found++;
+        if (found<q.states?!ht_schedule(&q,0,found,detail,sizeof detail):!text_add(detail,sizeof detail,"\\varnothing")) goto done;
+        if (question==HT_OUTPUTS) {claim=1;holds=found<q.states;}
+        else if (is_command("ni")) {
+            claim=1;
+            next_token();
+            if (!ht_offered_schedule(&q,&holds)) goto done;
+        } else if (hardware_delimiter('=')) {
+            claim=1;
+            holds=found==q.states;
+            if (!is_command("varnothing")) goto done;
+            next_token();
+        }
+    }
+
+    /* L'affermazione sugli insiemi e sugli estremi. */
+    if (question!=HT_OUTPUTS && question!=HT_DEADLOCK && token.kind!=T_END) {
+        claim=1;
+        if (question==HT_FINAL && is_command("ni")) {
+            next_token();
+            int minus=hardware_delimiter('-');
+            long long number;
+            if (!hardware_natural(&number)) goto done;
+            for (size_t j=0;j<values;j++) if (value[j]==(minus?-number:number)) holds=1;
+        } else {
+            if (!hardware_delimiter('=')) goto done;
+            if (question==HT_FINAL?!ht_same_values(&q,value,values,&holds):question==HT_MAXIMAL && !ht_same_words(&q,&holds)) goto done;
+            if (question==HT_RANGE) {
+                long long bound[2];
+                if (!hardware_delimiter('(')) goto done;
+                for (int k=0;k<2;k++) {
+                    int minus=hardware_delimiter('-');
+                    if (!hardware_natural(&bound[k]) || !hardware_delimiter(k?')':',')) goto done;
+                    if (minus) bound[k]=-bound[k];
+                }
+                holds=bound[0]==value[0] && bound[1]==value[values-1];
+            }
+        }
+    }
+    if (token.kind!=T_END || syntax_error || q.work.error[0]) goto done;
+    if (!ht_deliver("process-system",source,"",detail,claim,holds,methods[question],answer)) goto done;
+    proof_add("A state records the position of each process and the value of each shared variable. Starting from the initial state and trying the next step of each process reaches exactly $%zu$ states%s. ",q.states,
+        q.words?", counted with the printed word":"");
+    if (question==HT_RANGE) proof_add("Over these states the least and the greatest value are $%s$.",detail);
+    else if (question==HT_FINAL) proof_add("In the states where no step is possible the values are $%s$.",detail);
+    else if (question==HT_MAXIMAL) proof_add("The runs that stop, together with those that continue forever without printing, print the words $%s$.",detail);
+    else if (!strcmp(detail,"\\varnothing")) proof_add(question==HT_OUTPUTS?"No run prints the required word.":"In every state either some process can move or all processes are finished.");
+    else proof_add(question==HT_OUTPUTS?"The schedule $%s$, which names the process that moves at each step, prints the required word.":
+        "After the schedule $%s$, which names the process that moves at each step, some process is unfinished and no step is possible.",detail);
+    answer->proof=proof_text;
+done:
+    ht_finish(&q.work,"concurrent process systems",answer);
+    la_release(&q.work,value,q.states*sizeof *value);
+    free(q.step);free(q.word);free(q.cell);free(q.parent);free(q.mover);free(q.next);free(q.slot);
+    return 1;
+}
+
 /* 18n-2. L'INDUZIONE SCRITTA CON IL QUANTIFICATORE
  *
  * "\forall n \in \mathbb{N}\ (2^{n} \ge n + 1)" chiede di dimostrare
@@ -326982,6 +327627,9 @@ static Verdict prove_core_body(const Item *item) {
             return nfd_route("minimum switch networks (chapter 800)","a Boolean table and the admissible kinds of switches",switch_design);
         if (prove_pin_wiring(formula,&switch_design))
             return nfd_route("pin wiring (chapter 801)","a fixed switch network with declared pins and a Boolean table",switch_design);
+        Verdict process_result;
+        if (prove_process_system(formula,&process_result))
+            return nfd_route("concurrent processes (chapter 802)","initial values, processes with semaphores and a question on their runs",process_result);
         Verdict channel_result;
         if (prove_parity_channel(formula,&channel_result))
             return nfd_route("affine parity codes","binary parity-check rows and a received syndrome",channel_result);

@@ -473,6 +473,10 @@
  * e che nessuna rete con meno interruttori degli stessi tipi lo fa.
  * pin-wiring certifica un collegamento dei pin di una rete fissata che dà
  * la tavola voluta, oppure che non ne esiste nessuno.
+ * process-system certifica, per processi con semafori e passi atomici in
+ * ordine qualunque, gli estremi e i valori finali di un'espressione, le
+ * uscite possibili e quelle massimali, e i blocchi. Nessuna ipotesi di
+ * equità entra nel teorema.
  * pipeline-cuts certifica un circuito aciclico con ritardi interi,
  * pin fisici distinti e blocchi sincroni a latenza esplicita. A profondità
  * fissata o libera certifica il periodo e il costo minimo in registri
@@ -2111,6 +2115,7 @@
  *  28ab-9a. Profili antitoni e chiusura delle implicazioni booleane.
  *  800. Minimo numero di interruttori, con esclusione completa delle reti minori.
  *  801. Collegamento dei pin di una rete fissata.
+ *  802. Processi concorrenti: visita degli stati, uscite e blocchi.
  *  28aa-1. Fattori primi certificati e quantificatori sui divisori interi.
  *  28aa-1b. Insiemi soluzione di prodotti separabili sugli interi.
  *  28aa-2. Divisibilità su una semiretta naturale.
@@ -123184,6 +123189,550 @@ done:
     return status;
 }
 
+/* 802. PROCESSI CONCORRENTI
+ *
+ * Teorema certificato: la risposta scritta è quella del sistema di
+ * transizione della sorgente, senza ipotesi di equità. A seconda della
+ * domanda:
+ *   ReachRange      minimo e massimo dell'espressione sugli stati
+ *                   raggiungibili;
+ *   FinalValues     i suoi valori negli stati senza passi possibili;
+ *   Outputs         una successione di processi che stampa la parola,
+ *                   oppure l'insieme vuoto se nessuna la stampa;
+ *   MaximalOutputs  le uscite delle esecuzioni che si fermano o che
+ *                   continuano per sempre in silenzio, oppure (x,y^\omega):
+ *                   dopo x, il giro y torna allo stesso stato e stampa;
+ *   Deadlock        una successione che porta a uno stato senza passi
+ *                   possibili con un processo non finito, o l'insieme
+ *                   vuoto se non ce n'è.
+ *
+ * Una successione si controlla eseguendola. Il resto si controlla con una
+ * sola visita in profondità di tutti gli stati. Per le uscite lo stato
+ * contiene anche un nodo dell'albero delle parole dichiarate:
+ *   (a) una stampa che esce dall'albero smentisce la risposta. Se non
+ *       succede mai, ogni uscita è prefisso di una parola dichiarata:
+ *       in particolare nessuna è infinita;
+ *   (b) l'albero non ha cicli, quindi un ciclo di stati non stampa. Ogni
+ *       componente fortemente connessa non banale ha un arco verso uno
+ *       stato ancora aperto della visita: gli archi all'indietro trovano
+ *       tutte e sole le parole delle esecuzioni silenziose infinite;
+ *   (c) le parole trovate in uno stato fermo o in un ciclo devono essere
+ *       esattamente quelle dichiarate.
+ */
+#define CK_HT_VARIABLES 40
+#define CK_HT_PROCESSES 16
+#define CK_HT_LARGEST (1LL<<40)
+
+/* Somma costante+factor*variabili. */
+typedef struct { long long constant,factor[CK_HT_VARIABLES]; } CkHtSum;
+
+/* Un passo: 'P', 'V' o ':' su target, '!' per la stampa di sign. */
+typedef struct { int kind,target,sign; CkHtSum sum; } CkHtStep;
+
+/* Il sistema letto e la sua visita. L'albero ha nodes nodi: up il padre,
+ * sign il carattere, listed se la parola è dichiarata, met se è stata
+ * trovata. Uno stato ha width celle: posizioni, valori, nodo dell'albero.
+ * link concatena gli stati dello stesso bucket, con 0 per finire; open vale
+ * uno finché la visita è dentro lo stato. Tutti gli array sono posseduti. */
+typedef struct {
+    CkLaWork *work;
+    char name[CK_HT_VARIABLES];
+    int variables,processes,cyclic[CK_HT_PROCESSES];
+    long long start[CK_HT_VARIABLES];
+    size_t first[CK_HT_PROCESSES],length[CK_HT_PROCESSES],steps;
+    CkHtStep *step;
+    size_t *up,nodes;
+    char *sign;
+    unsigned char *listed,*met;
+    int astray;
+    size_t width,count,room,buckets;
+    long long *state;
+    size_t *link,*bucket;
+    unsigned char *open;
+} CkHtMachine;
+
+/* Nome dichiarato all'inizio di s: ne consuma la lettera e lo ritorna. */
+static int ck_ht_name(const CkHtMachine *m,CkLaSource *s) {
+    ck_la_space(s);
+    for (int j=0;j<m->variables;j++) if (*s->at==m->name[j]) {s->at++;return j;}
+    return -1;
+}
+/* Legge un intero con segno facoltativo. */
+static int ck_ht_integer(CkLaSource *s,long long *out) {
+    ck_la_space(s);
+    return (isdigit((unsigned char)*s->at) || *s->at=='-') && ck_la_bound_integer(s,out,1,0);
+}
+static int ck_ht_sum(const CkHtMachine *m,CkLaSource *s,CkHtSum *out) {
+    memset(out,0,sizeof *out);
+    for (int first=1;;first=0) {
+        int minus=ck_la_take(s,"-");
+        if (!minus && !ck_la_take(s,"+") && !first) return 1;
+        ck_la_space(s);
+        long long number=1;
+        int written=isdigit((unsigned char)*s->at);
+        if (written && !ck_la_bound_integer(s,&number,0,0)) return 0;
+        int v=ck_ht_name(m,s);
+        if ((v<0 && !written) || number>1000000) return 0;
+        long long *at=v<0?&out->constant:&out->factor[v];
+        *at+=minus?-number:number;
+        if (*at>1000000 || *at< -1000000) return 0;
+    }
+}
+static int ck_ht_total(const CkHtMachine *m,const CkHtSum *e,const long long *value,long long *out) {
+    __int128 total=e->constant;
+    for (int j=0;j<m->variables;j++) total+=(__int128)value[j]*e->factor[j];
+    if (total>CK_HT_LARGEST || total< -CK_HT_LARGEST) {ck_unsupported("a process variable exceeds the checked range");return 0;}
+    *out=(long long)total;
+    return 1;
+}
+
+/* Legge una parola: \varepsilon o \mathtt{...} di lettere e cifre. */
+static int ck_ht_word(CkLaSource *s,const char **at,size_t *n) {
+    *n=0;
+    *at=s->at;
+    if (ck_la_take(s,"\\varepsilon")) return 1;
+    if (!ck_la_take(s,"\\mathtt") || !ck_la_take(s,"{")) return 0;
+    ck_la_space(s);
+    for (*at=s->at;isalnum((unsigned char)*s->at);s->at++) ++*n;
+    return *n && ck_la_spend(s->work,*n) && ck_la_take(s,"}");
+}
+
+/* Il sistema ((x=1,...),(processi)). Un semaforo è un naturale che nessun
+ * passo assegna. */
+static int ck_ht_machine(CkHtMachine *m,CkLaSource *s) {
+    int counted[CK_HT_VARIABLES]={0},written[CK_HT_VARIABLES]={0};
+    m->step=ck_la_alloc(m->work,strlen(s->at)/4+1,sizeof *m->step);
+    if (!m->step || !ck_la_take(s,"(") || !ck_la_take(s,"(")) return 0;
+    if (!ck_la_take(s,")")) {
+        do {
+            if (m->variables==CK_HT_VARIABLES || ck_ht_name(m,s)>=0 || !isalpha((unsigned char)*s->at) || *s->at=='P' || *s->at=='V') return 0;
+            m->name[m->variables]=*s->at++;
+            if (!ck_la_take(s,"=") || !ck_ht_integer(s,&m->start[m->variables])) return 0;
+            if (m->start[m->variables]>CK_HT_LARGEST || m->start[m->variables]< -CK_HT_LARGEST) return 0;
+            m->variables++;
+        } while (ck_la_take(s,","));
+        if (!ck_la_take(s,")")) return 0;
+    }
+    if (!ck_la_take(s,",") || !ck_la_take(s,"(")) return 0;
+    do {
+        if (m->processes==CK_HT_PROCESSES || !ck_la_take(s,"(")) return 0;
+        int i=m->processes++;
+        m->first[i]=m->steps;
+        if (!ck_la_take(s,")")) {
+            do {
+                CkHtStep *e=&m->step[m->steps++];
+                memset(e,0,sizeof *e);
+                const char *at;
+                size_t n;
+                ck_la_space(s);
+                if (*s->at=='P' || *s->at=='V') {
+                    e->kind=*s->at++;
+                    if (!ck_la_take(s,"(") || (e->target=ck_ht_name(m,s))<0 || !ck_la_take(s,")")) return 0;
+                    counted[e->target]=1;
+                } else if (*s->at=='\\') {
+                    e->kind='!';
+                    if (!ck_ht_word(s,&at,&n) || n!=1) return 0;
+                    e->sign=*at;
+                } else {
+                    e->kind=':';
+                    if ((e->target=ck_ht_name(m,s))<0 || !ck_la_take(s,"\\leftarrow") || !ck_ht_sum(m,s,&e->sum)) return 0;
+                    written[e->target]=1;
+                }
+            } while (ck_la_take(s,","));
+            if (!ck_la_take(s,")")) return 0;
+        }
+        m->length[i]=m->steps-m->first[i];
+        if (ck_la_take(s,"^")) {
+            int braced=ck_la_take(s,"{");
+            if (!m->length[i] || !ck_la_take(s,"\\omega") || (braced && !ck_la_take(s,"}"))) return 0;
+            m->cyclic[i]=1;
+        }
+    } while (ck_la_take(s,","));
+    for (int j=0;j<m->variables;j++) if (counted[j] && (written[j] || m->start[j]<0)) return 0;
+    m->width=(size_t)(m->processes+m->variables)+1;
+    return ck_la_take(s,")") && ck_la_take(s,")");
+}
+
+/* Segue una parola nell'albero; con add crea i nodi mancanti. Ritorna il
+ * nodo, o SIZE_MAX se manca. room è la capienza dell'albero. */
+static size_t ck_ht_node(CkHtMachine *m,const char *at,size_t n,size_t room,int add) {
+    size_t node=0;
+    for (size_t k=0;k<n;k++) {
+        size_t next=node+1;
+        if (!ck_la_spend(m->work,m->nodes)) return SIZE_MAX;
+        while (next<m->nodes && (m->up[next]!=node || m->sign[next]!=at[k])) next++;
+        if (next==m->nodes) {
+            if (!add || m->nodes==room) return SIZE_MAX;
+            m->up[next]=node;
+            m->sign[next]=at[k];
+            m->nodes++;
+        }
+        node=next;
+    }
+    return node;
+}
+/* Prepara l'albero con al più room nodi e la sola radice. */
+static int ck_ht_tree(CkHtMachine *m,size_t room) {
+    m->up=ck_la_alloc(m->work,room,sizeof *m->up);
+    m->sign=ck_la_alloc(m->work,room,1);
+    m->listed=ck_la_alloc(m->work,room,1);
+    m->met=ck_la_alloc(m->work,room,1);
+    if (!m->up || !m->sign || !m->listed || !m->met) return 0;
+    memset(m->listed,0,room);
+    memset(m->met,0,room);
+    m->nodes=1;
+    return 1;
+}
+
+/* Il passo del processo i da state, scritto in out. Ritorna 0 se non è
+ * possibile. printed, se non è nullo, conta le stampe e sostituisce
+ * l'albero; altrimenti una stampa fuori dall'albero alza astray. */
+static int ck_ht_fire(CkHtMachine *m,const long long *state,int i,long long *out,size_t *printed) {
+    if (!ck_la_spend(m->work,m->width)) return 0;
+    if ((size_t)state[i]==m->length[i]) return 0;
+    const CkHtStep *e=&m->step[m->first[i]+(size_t)state[i]];
+    memcpy(out,state,m->width*sizeof *out);
+    long long *value=out+m->processes;
+    if (e->kind=='P') {
+        if (value[e->target]<1) return 0;
+        value[e->target]--;
+    } else if (e->kind=='V') {
+        if (++value[e->target]>CK_HT_LARGEST) {ck_unsupported("a semaphore exceeds the checked range");return 0;}
+    } else if (e->kind==':') {
+        if (!ck_ht_total(m,&e->sum,state+m->processes,&value[e->target])) return 0;
+    } else if (printed) ++*printed;
+    else if (m->nodes) {
+        size_t child=(size_t)state[m->width-1]+1;
+        if (!ck_la_spend(m->work,m->nodes)) return 0;
+        while (child<m->nodes && (m->up[child]!=(size_t)state[m->width-1] || m->sign[child]!=e->sign)) child++;
+        if (child==m->nodes) {m->astray=1;return 0;}
+        out[m->width-1]=(long long)child;
+    }
+    out[i]=(size_t)out[i]+1==m->length[i] && m->cyclic[i]?0:out[i]+1;
+    return 1;
+}
+
+/* Esegue la successione (i,...) scritta in s a partire da state, che alla
+ * fine contiene l'arrivo. *possible dice se ogni passo lo era. */
+static int ck_ht_run(CkHtMachine *m,CkLaSource *s,long long *state,size_t *printed,int *possible) {
+    *possible=1;
+    if (!ck_la_take(s,"(")) return 0;
+    if (ck_la_take(s,")")) return 1;
+    long long *after=ck_la_alloc(m->work,m->width,sizeof *after);
+    int good=after!=NULL;
+    if (good) do {
+        size_t i;
+        if (!ck_switch_index(s,(size_t)m->processes+1,&i) || !i) {good=0;break;}
+        if (*possible) *possible=ck_ht_fire(m,state,(int)i-1,after,printed);
+        if (*possible) memcpy(state,after,m->width*sizeof *state);
+    } while (ck_la_take(s,","));
+    free(after);
+    return good && ck_status==CK_ACCEPTED && ck_la_take(s,")");
+}
+static void ck_ht_origin(const CkHtMachine *m,long long *state) {
+    memset(state,0,m->width*sizeof *state);
+    memcpy(state+m->processes,m->start,(size_t)m->variables*sizeof *state);
+}
+/* Nessun passo è possibile, ma qualche processo non ha finito. */
+static int ck_ht_stuck(CkHtMachine *m,const long long *state) {
+    long long *after=ck_la_alloc(m->work,m->width,sizeof *after);
+    int waiting=0,moves=!after;
+    size_t ignored=0;
+    for (int i=0;i<m->processes && !moves;i++) {
+        waiting|=(size_t)state[i]<m->length[i];
+        moves=ck_ht_fire(m,state,i,after,&ignored);
+    }
+    free(after);
+    return !moves && waiting;
+}
+
+static size_t ck_ht_bucket(const CkHtMachine *m,const long long *state) {
+    unsigned long long h=0;
+    for (size_t j=0;j<m->width;j++) h=(h+(unsigned long long)state[j]+1)*11400714819323198485ULL,h^=h>>31;
+    return (size_t)(h%m->buckets);
+}
+/* Sostituisce un array con uno più lungo e restituisce il vecchio al conto. */
+static int ck_ht_widen(CkLaWork *w,void **at,size_t old,size_t fresh,size_t unit) {
+    void *wide=ck_la_alloc(w,fresh,unit);
+    if (!wide) return 0;
+    if (*at) {memcpy(wide,*at,old*unit);free(*at);w->memory+=old*unit;}
+    *at=wide;
+    return 1;
+}
+/* Trova o aggiunge uno stato. *fresh dice se è nuovo. */
+static size_t ck_ht_state(CkHtMachine *m,const long long *state,int *fresh) {
+    *fresh=0;
+    if (m->count==m->room) {
+        size_t old=m->room,room=old?2*old:128;
+        if (!ck_ht_widen(m->work,(void **)&m->state,old,room,m->width*sizeof *m->state) ||
+            !ck_ht_widen(m->work,(void **)&m->link,old,room,sizeof *m->link) ||
+            !ck_ht_widen(m->work,(void **)&m->open,old,room,1)) return SIZE_MAX;
+        free(m->bucket);
+        m->work->memory+=m->buckets*sizeof *m->bucket;
+        m->buckets=2*room+1;
+        if (!(m->bucket=ck_la_alloc(m->work,m->buckets,sizeof *m->bucket))) return SIZE_MAX;
+        memset(m->bucket,0,m->buckets*sizeof *m->bucket);
+        m->room=room;
+        for (size_t j=0;j<m->count;j++) {
+            size_t b=ck_ht_bucket(m,m->state+j*m->width);
+            m->link[j]=m->bucket[b];
+            m->bucket[b]=j+1;
+        }
+    }
+    size_t b=ck_ht_bucket(m,state);
+    for (size_t j=m->bucket[b];j;j=m->link[j-1]) {
+        if (!ck_la_spend(m->work,1)) return SIZE_MAX;
+        if (!memcmp(m->state+(j-1)*m->width,state,m->width*sizeof *state)) return j-1;
+    }
+    memcpy(m->state+m->count*m->width,state,m->width*sizeof *state);
+    m->link[m->count]=m->bucket[b];
+    m->open[m->count]=0;
+    m->bucket[b]=++m->count;
+    *fresh=1;
+    return m->count-1;
+}
+
+/* Quello che la visita raccoglie. low e high sono gli estremi di sum;
+ * wanted sono count valori finali dichiarati, seen quelli trovati, extra
+ * se ne compare un altro; stuck se c'è un blocco. */
+typedef struct { const CkHtSum *sum; long long low,high; const long long *wanted; size_t count; unsigned char *seen; int extra,stuck; } CkHtSurvey;
+
+/* Un posto della pila della visita: lo stato aperto at, il prossimo
+ * processo da provare e se qualche processo si è già mosso. */
+typedef struct { size_t at; int next,moved; } CkHtFrame;
+
+/* La visita in profondità, che riempie v. Ritorna 0 se una stampa esce
+ * dall'albero o se finiscono lavoro e memoria. */
+static int ck_ht_survey(CkHtMachine *m,CkHtSurvey *v) {
+    CkHtFrame *stack=NULL;
+    size_t room=0,depth=0;
+    long long *state=ck_la_alloc(m->work,m->width,sizeof *state);
+    int fresh,first=1;
+    if (state) ck_ht_origin(m,state);
+    while (state && ck_status==CK_ACCEPTED && !m->astray) {
+        if (first || state[0]>=0) {
+            /* state contiene uno stato raggiunto adesso. */
+            size_t at=ck_ht_state(m,state,&fresh);
+            if (at==SIZE_MAX) break;
+            if (!fresh) {if (m->open[at] && m->nodes) m->met[state[m->width-1]]=1;}
+            else {
+                if (depth==room) {
+                    size_t wide=room?2*room:128;
+                    if (!ck_ht_widen(m->work,(void **)&stack,room,wide,sizeof *stack)) break;
+                    room=wide;
+                }
+                m->open[at]=1;
+                stack[depth++]=(CkHtFrame){at,0,0};
+                if (v->sum) {
+                    long long x;
+                    if (!ck_ht_total(m,v->sum,state+m->processes,&x)) break;
+                    if (first || x<v->low) v->low=x;
+                    if (first || x>v->high) v->high=x;
+                }
+            }
+            first=0;
+        }
+        if (!depth) break;
+        CkHtFrame *top=&stack[depth-1];
+        if (top->next<m->processes) {
+            /* Una cella negativa segnala che il passo non è possibile. */
+            if (ck_ht_fire(m,m->state+top->at*m->width,top->next++,state,NULL)) top->moved=1;
+            else state[0]=-1;
+            continue;
+        }
+        const long long *here=m->state+top->at*m->width;
+        if (!top->moved) {
+            if (m->nodes) m->met[here[m->width-1]]=1;
+            for (int i=0;i<m->processes;i++) if ((size_t)here[i]<m->length[i]) v->stuck=1;
+            if (v->seen) {
+                long long x;
+                size_t j=0;
+                if (!ck_ht_total(m,v->sum,here+m->processes,&x) || !ck_la_spend(m->work,v->count+1)) break;
+                while (j<v->count && v->wanted[j]!=x) j++;
+                if (j<v->count) v->seen[j]=1; else v->extra=1;
+            }
+        }
+        m->open[top->at]=0;
+        depth--;
+        state[0]=-1;
+    }
+    free(stack);free(state);
+    return ck_status==CK_ACCEPTED && !m->astray && !depth;
+}
+
+/* Legge \varnothing oppure \{x,...\} in *list, posseduto da chi chiama. */
+static int ck_ht_values(CkLaSource *s,long long **list,size_t *n) {
+    *n=0;
+    *list=ck_la_alloc(s->work,strlen(s->at)+1,sizeof **list);
+    if (!*list) return 0;
+    if (ck_la_take(s,"\\varnothing")) return 1;
+    if (!ck_la_take(s,"\\{")) return 0;
+    do if (!ck_ht_integer(s,&(*list)[(*n)++])) return 0; while (ck_la_take(s,","));
+    return ck_la_take(s,"\\}");
+}
+/* Ogni valore di a compare in b. */
+static int ck_ht_within(const long long *a,size_t n,const long long *b,size_t m) {
+    for (size_t j=0;j<n;j++) {
+        size_t k=0;
+        while (k<m && b[k]!=a[j]) k++;
+        if (k==m) return 0;
+    }
+    return 1;
+}
+/* Legge \{parole\}. Con add le aggiunge all'albero come dichiarate; senza,
+ * dice in *same se sono esattamente quelle dichiarate, usando met. */
+static int ck_ht_words(CkHtMachine *m,CkLaSource *s,size_t room,int add,int *same) {
+    *same=1;
+    if (!ck_la_take(s,"\\{")) return 0;
+    if (!add) memset(m->met,0,m->nodes);
+    do {
+        const char *at;
+        size_t n;
+        if (!ck_ht_word(s,&at,&n)) return 0;
+        size_t node=ck_ht_node(m,at,n,room,add);
+        if (node==SIZE_MAX) {if (add) return 0;*same=0;}
+        else if (add) m->listed[node]=1;
+        else m->met[node]=1;
+    } while (ck_la_take(s,","));
+    for (size_t j=0;j<m->nodes && !add;j++) if (m->met[j]!=m->listed[j]) *same=0;
+    return ck_status==CK_ACCEPTED && ck_la_take(s,"\\}");
+}
+
+static CkAnswer ck_ht_process_system(const char **text,const char **why,long long steps,const CkExpected *expected) {
+    ck_begin(*text,steps);
+    CkLaWork work={(unsigned long long)ck_eval_limit-ck_finite_work,CK_ARENA_BYTES};
+    CkHtMachine m={.work=&work};
+    CkHtSum sum={0};
+    CkHtSurvey survey={0};
+    char *source=NULL,*answer=NULL;
+    long long *state=NULL,*mark=NULL,*value=NULL,*claimed=NULL;
+    size_t values=0,others=0,printed=0;
+    int verified=0,claim=0,holds=0,possible=0,same=0;
+    if (!ck_word("certificate") || !ck_word("process-system") || !ck_tr_line() || !ck_word("version") || !ck_word("1") ||
+        !ck_tr_line() || !(source=ck_la_source_text(&work)) || !(answer=ck_ls_answer_text(&work,0)) || !ck_word("end") || !ck_tr_line()) goto done;
+    CkLaSource s={.at=source,.work=&work},r={.at=answer,.work=&work};
+    static const char *const names[]={"{ReachRange}","{FinalValues}","{Outputs}","{MaximalOutputs}","{Deadlock}"};
+    int question=0;
+    if (!ck_la_take(&s,"\\operatorname")) goto done;
+    while (question<5 && !ck_la_take(&s,names[question])) question++;
+    if (question==5) goto done;
+
+    /* Il pedice usa le variabili dichiarate dopo: si rilegge alla fine. */
+    CkLaSource e=s;
+    const char *body=s.at;
+    if (question<2) {
+        const char *close=strchr(s.at,'}');
+        if (!ck_la_take(&e,"_") || !ck_la_take(&e,"{") || !close) goto done;
+        s.at=body=close+1;
+    }
+    if (!ck_ht_machine(&m,&s) || (question<2 && (!ck_ht_sum(&m,&e,&sum) || !ck_la_take(&e,"}") || e.at!=body))) goto done;
+    state=ck_la_alloc(&work,m.width,sizeof *state);
+    if (!state) goto done;
+    ck_ht_origin(&m,state);
+
+    if (question<2) {
+        /* Estremi o valori finali, dalla visita completa. */
+        survey.sum=&sum;
+        if (question==0) {
+            long long low,high;
+            if (!ck_la_take(&r,"(") || !ck_ht_integer(&r,&low) || !ck_la_take(&r,",") || !ck_ht_integer(&r,&high) || !ck_la_take(&r,")") ||
+                !ck_ht_survey(&m,&survey) || survey.low!=low || survey.high!=high) goto done;
+            if (ck_la_take(&s,"=")) {
+                long long from,to;
+                claim=1;
+                if (!ck_la_take(&s,"(") || !ck_ht_integer(&s,&from) || !ck_la_take(&s,",") || !ck_ht_integer(&s,&to) || !ck_la_take(&s,")")) goto done;
+                holds=from==low && to==high;
+            }
+        } else {
+            if (!ck_ht_values(&r,&value,&values) || !(survey.seen=ck_la_alloc(&work,values+1,1))) goto done;
+            memset(survey.seen,0,values+1);
+            survey.wanted=value;
+            survey.count=values;
+            if (!ck_ht_survey(&m,&survey) || survey.extra) goto done;
+            for (size_t j=0;j<values;j++) if (!survey.seen[j]) goto done;
+            if (ck_la_take(&s,"\\ni")) {
+                long long one;
+                claim=1;
+                if (!ck_ht_integer(&s,&one)) goto done;
+                holds=ck_ht_within(&one,1,value,values);
+            } else if (ck_la_take(&s,"=")) {
+                claim=1;
+                if (!ck_ht_values(&s,&claimed,&others)) goto done;
+                holds=ck_ht_within(value,values,claimed,others) && ck_ht_within(claimed,others,value,values);
+            }
+        }
+    } else if (question==2) {
+        const char *at;
+        size_t n,goal;
+        claim=1;
+        if (!ck_la_take(&s,"\\ni") || !ck_ht_word(&s,&at,&n) || !n || !ck_ht_tree(&m,n+1) || (goal=ck_ht_node(&m,at,n,n+1,1))==SIZE_MAX) goto done;
+        holds=!ck_la_take(&r,"\\varnothing");
+        if (holds) {if (!ck_ht_run(&m,&r,state,NULL,&possible) || !possible || (size_t)state[m.width-1]!=goal) goto done;}
+        else {
+            /* Si visitano gli stati raggiunti stampando prefissi della
+             * parola. Una stampa diversa chiude soltanto il suo ramo, e
+             * arrivare alla parola intera smentisce l'insieme vuoto. */
+            size_t j=0;
+            int fresh;
+            if (ck_ht_state(&m,state,&fresh)==SIZE_MAX) goto done;
+            for (;j<m.count;j++) for (int i=0;i<m.processes;i++) {
+                if (ck_ht_fire(&m,m.state+j*m.width,i,state,NULL)) {
+                    if ((size_t)state[m.width-1]==goal || ck_ht_state(&m,state,&fresh)==SIZE_MAX) goto done;
+                }
+                if (ck_status!=CK_ACCEPTED) goto done;
+            }
+        }
+    } else if (question==3) {
+        size_t room=strlen(answer)+1;
+        if (ck_la_take(&r,"(")) {
+            /* Il giro che stampa: stesso stato, almeno un carattere. */
+            size_t before;
+            if (!(mark=ck_la_alloc(&work,m.width,sizeof *mark)) || !ck_ht_run(&m,&r,state,&printed,&possible) || !possible || !ck_la_take(&r,",")) goto done;
+            memcpy(mark,state,m.width*sizeof *mark);
+            before=printed;
+            if (!ck_ht_run(&m,&r,state,&printed,&possible) || !possible || printed==before || memcmp(mark,state,m.width*sizeof *mark) ||
+                !ck_la_take(&r,"^") || !ck_la_take(&r,"{") || !ck_la_take(&r,"\\omega") || !ck_la_take(&r,"}") || !ck_la_take(&r,")")) goto done;
+            room=strlen(s.at)+1;
+            claim=1;
+            if (!ck_ht_tree(&m,room) || !ck_la_take(&s,"=") || !ck_ht_words(&m,&s,room,1,&same)) goto done;
+        } else {
+            if (!ck_ht_tree(&m,room) || !ck_ht_words(&m,&r,room,1,&same) || !ck_ht_survey(&m,&survey) ||
+                memcmp(m.met,m.listed,m.nodes)) goto done;
+            if (ck_la_take(&s,"=")) {
+                claim=1;
+                if (!ck_ht_words(&m,&s,room,0,&holds)) goto done;
+            }
+        }
+    } else {
+        int none=ck_la_take(&r,"\\varnothing");
+        if (none) {if (!ck_ht_survey(&m,&survey) || survey.stuck) goto done;}
+        else if (!ck_ht_run(&m,&r,state,&printed,&possible) || !possible || !ck_ht_stuck(&m,state)) goto done;
+        if (ck_la_take(&s,"=")) {
+            claim=1;
+            holds=none;
+            if (!ck_la_take(&s,"\\varnothing")) goto done;
+        } else if (ck_la_take(&s,"\\ni")) {
+            claim=1;
+            ck_ht_origin(&m,state);
+            if (!ck_ht_run(&m,&s,state,&printed,&possible)) goto done;
+            holds=possible && ck_ht_stuck(&m,state);
+        }
+    }
+    ck_la_space(&s);
+    ck_la_space(&r);
+    if (*s.at || *r.at || ck_status!=CK_ACCEPTED) goto done;
+    ck_expect_theorem(expected,source,claim?(holds?"true":"false"):answer);
+    verified=1;
+done:
+    if (!verified && ck_status==CK_ACCEPTED) ck_reject("the schedule, the visit of the reachable states, the answer or the claim about the process system failed");
+    free(source);free(answer);free(state);free(mark);free(value);free(claimed);free(survey.seen);
+    free(m.step);free(m.up);free(m.sign);free(m.listed);free(m.met);free(m.state);free(m.link);free(m.bucket);free(m.open);
+    CkAnswer status=ck_status;
+    *text=ck_cursor;*why=ck_reason;
+    ck_finish();
+    return status;
+}
+
 /* 28ab-2. Il verificatore rilegge direttamente le coppie della sorgente.
  * Per ogni via conserva l'istante dell'ultimo accesso (oppure del
  * riempimento, per FIFO). Il minimo fra
@@ -184716,6 +185265,7 @@ static CkAnswer ck_check_request(const char **text,const char **why,long long st
     if (!strncmp(start,"certificate cmos-profile",24) && isspace((unsigned char)start[24])) return ck_cmos_profile(text,why,steps,expected);
     if (!strncmp(start,"certificate switch-minimum",26) && isspace((unsigned char)start[26])) return ck_ht_switch_minimum(text,why,steps,expected);
     if (!strncmp(start,"certificate pin-wiring",22) && isspace((unsigned char)start[22])) return ck_ht_pin_wiring(text,why,steps,expected);
+    if (!strncmp(start,"certificate process-system",26) && isspace((unsigned char)start[26])) return ck_ht_process_system(text,why,steps,expected);
     if (!strncmp(start,"certificate parity-channel",26) && isspace((unsigned char)start[26])) return ck_parity_channel(text,why,steps,expected);
     if (!strncmp(start,"certificate binary-channel",26) && isspace((unsigned char)start[26])) return ck_binary_channel(text,why,steps,expected);
     if (!strncmp(start,"certificate fixed-word",22) && isspace((unsigned char)start[22])) return ck_fixed_word(text,why,steps,expected);

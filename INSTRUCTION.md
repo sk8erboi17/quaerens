@@ -14986,6 +14986,35 @@ The answer lists one source for each pin: `0` is low, `1` to `k` are the inputs 
 
 The standalone `pin-wiring` certificate contains the answer and a part number. For a wiring the checker evaluates the network. For an impossibility the part names the necessary condition that fails: the paths from the output to ground, the paths to the supply, the separation of the rails, or all three together. The checker then repeats the exhaustive choice of the pins for that condition.
 
+## Concurrent processes with semaphores (chapter 802)
+
+A system `S` is a pair `((x=1,...),(Q,...))` with the initial integer values of the shared variables and the list of the processes. Variables are single letters other than `P` and `V`. A process is a list of atomic steps in parentheses, followed by `^{\omega}` when it repeats forever. The steps are:
+
+- `P(s)`, which waits until `s` is positive and decreases it;
+- `V(s)`, which increases `s`;
+- `x\leftarrow e`, where `e` is a sum of integers and integer multiples of variables, as in `x\leftarrow 2a-b+1`;
+- `\mathtt{A}`, which prints one letter or digit.
+
+A variable used by `P` or `V` starts from a natural number and is never assigned. Steps of different processes interleave in any order, without a fairness assumption.
+
+```tex
+\operatorname{ReachRange}_{c}((s=1,c=0),((P(s),c\leftarrow c+1,c\leftarrow c-1,V(s))^{\omega},(P(s),c\leftarrow c+1,c\leftarrow c-1,V(s))^{\omega}))=(0,1)
+\operatorname{FinalValues}_{c}((c=10,r=0,q=0),((r\leftarrow c,c\leftarrow r+1),(q\leftarrow c,c\leftarrow q+2)))
+\operatorname{Outputs}((s=0),((\mathtt{A},V(s),\mathtt{B}),(P(s),\mathtt{C})))\ni\mathtt{AC}
+\operatorname{MaximalOutputs}((s=0),((\mathtt{A},V(s),\mathtt{B}),(P(s),\mathtt{C})))
+\operatorname{Deadlock}((s=1,t=1),((P(s),P(t),V(t),V(s)),(P(t),P(s),V(s),V(t))))
+```
+
+- `ReachRange` gives the least and the greatest value of the expression in the subscript over all reachable states.
+- `FinalValues` gives the set of its values in the states where no step is possible. A membership tests one value.
+- `Outputs` accepts only a membership. It holds when some run prints that word, possibly before going on.
+- `MaximalOutputs` gives the words printed by the runs that stop or that continue forever. `\varepsilon` is the empty word. When some run prints forever the request is unsupported, and every proposed finite set is false.
+- `Deadlock` gives a schedule, the list of the processes that move, numbered from one. It ends in a state where no step is possible and some process is unfinished. A repeating process never finishes. The answer is `\varnothing` when no such state is reachable. A membership tests one schedule.
+
+The second query gives `\{11,12,13\}`, the fourth `\{\mathtt{ABC},\mathtt{ACB}\}` and the last `(1,2)`. An equality tests the whole range, set or the absence of deadlocks. Since fairness is not assumed, a process that can loop silently forever contributes the output printed until then.
+
+The program visits every reachable state. An unbounded system, or one with too many states, remains not proved. The number of processes is fixed: a statement about any number of copies is outside this notation. The standalone `process-system` certificate contains the source and the answer. The checker runs the written schedules and repeats the visit in another order, following the tree of the declared words.
+
 ## Binary error detection and correction (chapter 28ab-8)
 
 A binary codebook is an ordered list of distinct equal-width words. Write a word as `\mathtt{0101}`, retaining every leading zero. The empty string has width zero.

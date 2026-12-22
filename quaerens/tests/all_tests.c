@@ -520,7 +520,7 @@
  *        test_finite_cohomology, test_integral_cohomology_pullbacks, test_finite_cohomology_uct, test_finite_morse, test_finite_surfaces, test_surface_mesh_figures,
  *        test_finite_regions, test_finite_ball_unions, test_finite_polygon_cw, test_finite_van_kampen
  *   32b. Architettura hardware: test_hardware_cache_access_time, test_hardware_cache_addresses, test_hardware_boolean_covers, test_hardware_lenient_circuits, test_hardware_lru_traces
- *        test_hardware_cmos_timing, test_hardware_cmos_profiles, test_hardware_minimum_switches_ht, test_hardware_pin_wiring_ht, test_hardware_switch_networks, test_hardware_digital_voltages, test_hardware_digital_curves, test_hardware_channel_distances, test_hardware_parity_checks, test_hardware_fixed_words, test_hardware_information_content, test_hardware_huffman_codes, test_hardware_sequential_timing, test_hardware_toggle_counter, test_hardware_registered_components, test_hardware_clock_pipelines, test_hardware_free_pipeline_cuts, test_hardware_pipeline_ports, test_hardware_pipeline_cuts, test_hardware_partial_fsm_tables, test_hardware_moore_partitions, test_hardware_fsm_transitions, test_hardware_cache_critical_paths, test_hardware_switch_catalogs, test_hardware_combinational_rows, test_hardware_sop_capacity, test_hardware_cache_words, test_hardware_cache_dirty_history, test_hardware_cache_set_observations, test_hardware_cache_index_geometry,
+ *        test_hardware_cmos_timing, test_hardware_cmos_profiles, test_hardware_minimum_switches_ht, test_hardware_pin_wiring_ht, test_hardware_processes_ht, test_hardware_switch_networks, test_hardware_digital_voltages, test_hardware_digital_curves, test_hardware_channel_distances, test_hardware_parity_checks, test_hardware_fixed_words, test_hardware_information_content, test_hardware_huffman_codes, test_hardware_sequential_timing, test_hardware_toggle_counter, test_hardware_registered_components, test_hardware_clock_pipelines, test_hardware_free_pipeline_cuts, test_hardware_pipeline_ports, test_hardware_pipeline_cuts, test_hardware_partial_fsm_tables, test_hardware_moore_partitions, test_hardware_fsm_transitions, test_hardware_cache_critical_paths, test_hardware_switch_catalogs, test_hardware_combinational_rows, test_hardware_sop_capacity, test_hardware_cache_words, test_hardware_cache_dirty_history, test_hardware_cache_set_observations, test_hardware_cache_index_geometry,
  *        test_hardware_strided_traces, test_hardware_cache_conflicts, test_hardware_cache_way_tables, test_hardware_gate_bases, test_hardware_gate_minima
  *   32. Spazi metrici
  *       32.1 test_metric_spaces
@@ -807,6 +807,7 @@
  *       25.147p-1 test_cmos_profile_certificates
  *       25.1090 test_switch_minimum_certificates
  *       25.1091 test_pin_wiring_certificates
+ *       25.1092 test_process_system_certificates
  *       25.147k test_pipeline_cut_certificates
  *       25.147j test_moore_partition_certificates
  *       25.147i test_gate_catalog_certificates
@@ -45370,6 +45371,19 @@ static int test_hardware_pin_wiring_ht(void) {
         "FlexGate wirings, impossible functions, shared pins and altered connections certified");
 }
 
+/* I processi del foglio di sincronizzazione. Ogni ordine dei passi è
+ * possibile, quindi un'affermazione vera deve reggere su tutti. */
+static int test_hardware_processes_ht(void) {
+    static const char *const values[]={"true","true","true",NULL,"(0,2)",NULL,"true","true","\\{\\mathtt{HELLO}\\}","true",NULL,"\\{13\\}","\\{12\\}",
+        "\\{11\\}","\\{11\\}","\\{12\\}","\\{13\\}","\\{11,12,13\\}","true","true","true","true",NULL,
+        "\\{\\mathtt{ABCD}\\}","true","\\{\\mathtt{ACBD},\\mathtt{ACDB},\\mathtt{CABD},\\mathtt{CADB}\\}",NULL,"true",
+        "(0,3)","true","true",NULL,NULL,"true",NULL,"()","\\varnothing","(1,3,3)","true",NULL,"true",NULL,"!unsupported",
+        "\\{\\varepsilon,\\mathtt{x}\\}","(7,8)","!resource limit","\\varnothing","!unsupported","!unsupported",
+        "!unsupported","!unsupported","!unsupported","!unsupported"};
+    return hardware_value_block("tests/hardware_architecture/hardware_processes.tex",values,sizeof values/sizeof *values,
+        "outputs, final values, ranges and deadlocks of semaphore programs certified, wrong synchronizations refuted");
+}
+
 /* I circuiti sono dati come archi fra morsetti. Un circuito aperto
  * conserva Z e un corto altrove nella rete invalida entrambi i binari. */
 static int test_hardware_switch_networks(void) {
@@ -65470,6 +65484,77 @@ static int test_pin_wiring_certificates(void) {
     printf("%s: wirings, unsupported impossibility claims, altered pins, source binding and work checked\n",passed?"PASS":"FAIL");
     return passed?0:1;
 #undef HT_NAND
+}
+
+/* 25.1092. Due processi con un semaforo: con s=1 la sezione critica è di
+ * uno solo, con s=2 di due. Le risposte alterate devono cadere. */
+static int test_process_system_certificates(void) {
+#define HT_LOCK(s) "((s=" #s ",c=0),((P(s),c\\leftarrow c+1,c\\leftarrow c-1,V(s))^{\\omega},(P(s),c\\leftarrow c+1,c\\leftarrow c-1,V(s))^{\\omega}))"
+#define HT_PAIR "((s=0),((\\mathtt{A},V(s),\\mathtt{B}),(P(s),\\mathtt{C})))"
+#define HT_CROSS "((s=1,t=1),((P(s),P(t),V(t),V(s)),(P(t),P(s),V(s),V(t))))"
+#define HT_SPIN "((s=1),((P(s),V(s))^{\\omega},(\\mathtt{x})))"
+#define HT_LOOP "((),((\\mathtt{x},\\mathtt{y})^{\\omega}))"
+    /* Sorgente, risposta e risultato atteso: accettato oppure respinto. */
+    static const struct { const char *source,*answer; int good; } trial[]={
+        {"\\operatorname{ReachRange}_{c}" HT_LOCK(1),"(0,1)",1},
+        {"\\operatorname{ReachRange}_{c}" HT_LOCK(1),"(0,2)",0},
+        {"\\operatorname{ReachRange}_{c}" HT_LOCK(2),"(0,1)",0},   /* un estremo troppo piccolo */
+        {"\\operatorname{ReachRange}_{c}" HT_LOCK(2),"(0,2)",1},
+        {"\\operatorname{ReachRange}_{2c-1}" HT_LOCK(2),"(-1,3)",1},
+        {"\\operatorname{ReachRange}_{c}" HT_LOCK(1),"\\varnothing",0},
+        {"\\operatorname{FinalValues}_{c}" HT_LOCK(1),"\\varnothing",1},
+        {"\\operatorname{FinalValues}_{c}" HT_LOCK(1),"\\{0\\}",0},  /* nessuno stato è fermo */
+        {"\\operatorname{FinalValues}_{s}" HT_PAIR,"\\{0\\}",1},
+        {"\\operatorname{FinalValues}_{s}" HT_PAIR,"\\{0,1\\}",0},   /* un valore mai raggiunto */
+        {"\\operatorname{FinalValues}_{s}" HT_PAIR,"\\varnothing",0},
+        {"\\operatorname{Outputs}" HT_PAIR "\\ni\\mathtt{AC}","(1,1,2,2)",1},
+        {"\\operatorname{Outputs}" HT_PAIR "\\ni\\mathtt{AC}","(1,2,2)",0},   /* wait prima di signal */
+        {"\\operatorname{Outputs}" HT_PAIR "\\ni\\mathtt{AC}","(1,1,1,2,2)",0},
+        {"\\operatorname{Outputs}" HT_PAIR "\\ni\\mathtt{AC}","\\varnothing",0},
+        {"\\operatorname{Outputs}" HT_PAIR "\\ni\\mathtt{CA}","\\varnothing",1},
+        {"\\operatorname{MaximalOutputs}" HT_PAIR,"\\{\\mathtt{ABC},\\mathtt{ACB}\\}",1},
+        {"\\operatorname{MaximalOutputs}" HT_PAIR,"\\{\\mathtt{ACB},\\mathtt{ABC}\\}",1},
+        {"\\operatorname{MaximalOutputs}" HT_PAIR,"\\{\\mathtt{ABC}\\}",0},   /* un'uscita taciuta */
+        {"\\operatorname{MaximalOutputs}" HT_PAIR,"\\{\\mathtt{ABC},\\mathtt{ACB},\\mathtt{AB}\\}",0},  /* un prefisso spacciato per massimale */
+        {"\\operatorname{MaximalOutputs}" HT_PAIR,"\\{\\mathtt{ABC},\\mathtt{ACB},\\mathtt{CAB}\\}",0},
+        {"\\operatorname{MaximalOutputs}" HT_SPIN,"\\{\\varepsilon,\\mathtt{x}\\}",1},
+        {"\\operatorname{MaximalOutputs}" HT_SPIN,"\\{\\mathtt{x}\\}",0},     /* il giro silenzioso taciuto */
+        {"\\operatorname{MaximalOutputs}" HT_LOOP,"((),(1,1)^{\\omega})",0}, /* una richiesta non ha un insieme finito */
+        {"\\operatorname{MaximalOutputs}" HT_LOOP "=\\{\\mathtt{xy}\\}","((),(1,1)^{\\omega})",1},
+        {"\\operatorname{MaximalOutputs}" HT_LOOP "=\\{\\mathtt{xy}\\}","((1),(1)^{\\omega})",0},  /* il giro non si chiude */
+        {"\\operatorname{MaximalOutputs}" HT_SPIN "=\\{\\mathtt{x}\\}","((),(1,1)^{\\omega})",0},  /* il giro non stampa */
+        {"\\operatorname{MaximalOutputs}" HT_LOOP "=\\{\\mathtt{xy}\\}","\\{\\mathtt{xy}\\}",0},
+        {"\\operatorname{Deadlock}" HT_CROSS,"(1,2)",1},
+        {"\\operatorname{Deadlock}" HT_CROSS,"(1,1)",0},
+        {"\\operatorname{Deadlock}" HT_CROSS,"(1,3)",0},
+        {"\\operatorname{Deadlock}" HT_CROSS,"\\varnothing",0},
+        {"\\operatorname{Deadlock}" HT_PAIR,"\\varnothing",1},
+        {"\\operatorname{Deadlock}" HT_PAIR,"(1,1,1,2,2)",0},                /* fine regolare, non un blocco */
+        {"\\operatorname{Deadlock}((s=1),((P(s),s\\leftarrow 1)))","\\varnothing",0},   /* un semaforo assegnato */
+        {"\\operatorname{Deadlock}((s=-1),((V(s))))","\\varnothing",0},
+    };
+    int passed=1;
+    for (size_t j=0;j<sizeof trial/sizeof *trial;j++) {
+        CkAnswer got=hardware_fixture("process-system",trial[j].source,"",trial[j].answer,NULL,0);
+        if (got!=(trial[j].good?CK_ACCEPTED:CK_REJECTED)) {printf("process system %zu: wrong checker answer\n",j);passed=0;}
+    }
+    const char *claim="\\operatorname{Deadlock}" HT_CROSS "=\\varnothing",*range="\\operatorname{ReachRange}_{c}" HT_LOCK(1);
+    CkExpected expected={claim,"false"};
+    passed=passed && hardware_fixture("process-system",claim,"","(1,2)",&expected,0)==CK_ACCEPTED;
+    expected.result="true";
+    passed=passed && hardware_fixture("process-system",claim,"","(1,2)",&expected,0)==CK_REJECTED;
+    expected=(CkExpected){range,"(0,1)"};
+    passed=passed && hardware_fixture("process-system",range,"","(0,1)",&expected,0)==CK_ACCEPTED &&
+        hardware_fixture("process-system",range,"","(0,1)",&expected,60)==CK_UNSUPPORTED;
+    expected.result="(0,2)";
+    passed=passed && hardware_fixture("process-system",range,"","(0,1)",&expected,0)==CK_REJECTED;
+    printf("%s: ranges, final values, outputs, endless runs, schedules, source binding and work checked\n",passed?"PASS":"FAIL");
+    return passed?0:1;
+#undef HT_LOCK
+#undef HT_PAIR
+#undef HT_CROSS
+#undef HT_SPIN
+#undef HT_LOOP
 }
 
 /* 25.147o. La sola equazione dispari ammette tre minimi di peso uno.
@@ -274442,6 +274527,7 @@ static const Test tests[] = {
     {"checker/test_cmos_profile_certificates", CHECKER_ONLY, IN_CHECKER(test_cmos_profile_certificates)},
     {"checker/test_switch_minimum_certificates", CHECKER_ONLY, IN_CHECKER(test_switch_minimum_certificates)},
     {"checker/test_pin_wiring_certificates", CHECKER_ONLY, IN_CHECKER(test_pin_wiring_certificates)},
+    {"checker/test_process_system_certificates", CHECKER_ONLY, IN_CHECKER(test_process_system_certificates)},
     {"checker/test_parity_channel_certificates", CHECKER_ONLY, IN_CHECKER(test_parity_channel_certificates)},
     {"checker/test_fixed_word_certificates", CHECKER_ONLY, IN_CHECKER(test_fixed_word_certificates)},
     {"checker/test_huffman_certificates", CHECKER_ONLY, IN_CHECKER(test_huffman_certificates)},
@@ -275430,6 +275516,7 @@ static const Test tests[] = {
     {"hardware_architecture/test_cmos_profiles", WITH_ENGINE, IN_ENGINE(test_hardware_cmos_profiles)},
     {"hardware_architecture/test_minimum_switches_ht", WITH_ENGINE, IN_ENGINE(test_hardware_minimum_switches_ht)},
     {"hardware_architecture/test_pin_wiring_ht", WITH_ENGINE, IN_ENGINE(test_hardware_pin_wiring_ht)},
+    {"hardware_architecture/test_processes_ht", WITH_ENGINE, IN_ENGINE(test_hardware_processes_ht)},
     {"hardware_architecture/test_switch_networks", WITH_ENGINE, IN_ENGINE(test_hardware_switch_networks)},
     {"hardware_architecture/test_digital_voltages", WITH_ENGINE, IN_ENGINE(test_hardware_digital_voltages)},
     {"hardware_architecture/test_digital_curves", WITH_ENGINE, IN_ENGINE(test_hardware_digital_curves)},
