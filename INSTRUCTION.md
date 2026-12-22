@@ -15015,6 +15015,169 @@ The second query gives `\{11,12,13\}`, the fourth `\{\mathtt{ABC},\mathtt{ACB}\}
 
 The program visits every reachable state. An unbounded system, or one with too many states, remains not proved. The number of processes is fixed: a statement about any number of copies is outside this notation. The standalone `process-system` certificate contains the source and the answer. The checker runs the written schedules and repeats the visit in another order, following the tree of the declared words.
 
+## Real-time tasks with fixed priorities (chapter 803)
+
+A task is a triple `(T,S,D)` of positive integers in one time unit: the least time between two requests, the service time and the deadline measured from the request. The tuple of tasks lists the highest priority first. With strong priorities a request interrupts every task of lower priority. With weak priorities a running task always finishes.
+
+```tex
+\operatorname{WeakResponse}(((80,20,40),(60,10,50),(200,20,200)))=(40,50,50)
+\operatorname{StrongOrders}(((800,400,800),(1000,250,300),(800,100,400)))
+\operatorname{MaxStrongService}(((80,20,40),(60,10,50),(200,x,200)))=100
+```
+
+- `WeakResponse` and `StrongResponse` give, for each task, the least upper bound of the time from a request to its completion over all admissible requests. The entry is `\infty` when the task and those of higher priority overload the processor.
+- `WeakOrders` and `StrongOrders` ignore the listed order. They give the set of all priority orders in which every bound is within its deadline. An order names the tasks by position, from the highest priority. An equality tests the whole set and `\ni` tests one order.
+- `MaxWeakService` and `MaxStrongService` have one service time written `x`. They give the greatest positive real value that meets every deadline, as an integer or a reduced `\frac{p}{q}`. The answer is `\varnothing` when no value works, or when the admissible values have no greatest element.
+
+The second query gives `\{(2,3,1)\}`. With weak priorities a task may start just before a more urgent request, so its whole service time enters the bound. Such a bound is approached and never reached, and a request that arrives exactly at the end of the wait comes too late to extend it. The idle fraction of a processor needs no operator, since `1-\frac{20}{80}-\frac{10}{60}` is ordinary arithmetic.
+
+At most eight tasks are accepted. The program solves the fixed-point equations of the busy period for every request in one common period. The standalone `task-schedule` certificate contains the source, the answer and, for a greatest service time, its numerical bound. The checker simulates the worst case event by event. For a greatest service time it repeats the simulation at the bound and at an infinitesimally larger value, which excludes every larger one because longer services never shorten a response.
+
+## Execution timelines with priorities (chapter 804)
+
+A job `(h,a,s)` asks handler `h` for `s` units of work at time `a`. Handlers are numbered from one without gaps. The subscript lists the handlers from the highest priority to the lowest.
+
+```tex
+\operatorname{WeakTimeline}_{(3,2,1)}(((1,0,11),(2,5,11),(3,10,11)))
+\operatorname{StrongTimeline}_{(3,2,1)}(((1,0,11),(2,5,11),(3,10,11)))=((1,0,5),(2,5,10),(3,10,21),(2,21,27),(1,27,33))
+\operatorname{StrongTimelineOrders}(((1,0,6),(2,5,6),(3,9,6)),((1,0,6),(2,6,9),(3,9,15),(2,15,18)))
+```
+
+A timeline is the list of the blocks `(h,b,e)` in which one job runs without interruption from `b` to `e`. Requests to one handler are served in order of arrival, and requests that arrive when a job ends are considered before the next one starts. `WeakTimelineOrders` and `StrongTimelineOrders` take the jobs and a drawn timeline, and give the set of the priority orders that produce it. The third query gives `\{(1,3,2),(3,1,2)\}`. A drawing explained by orders of both kinds does not reveal which priorities the system uses.
+
+The standalone `priority-timeline` certificate contains the source and the answer. The checker does not rebuild the drawing. It tests the rules that determine it, block by block.
+
+## Page maps and translation buffers (chapter 805)
+
+A resident page `(v,f,d)` has virtual page `v`, physical page `f` and dirty bit `d`. Every physical page is in use, so an access to a missing page replaces the least recently used one. The first subscript is the number of offset bits. The arguments are the resident pages, the least recently used pages known to the source from the oldest, and the accesses `(i,a)`, `(r,a)` or `(w,a)` at byte address `a`.
+
+```tex
+\operatorname{PageRows}_{12}(((0,1,1),(1,0,0),(2,6,1)),(2),((i,4660),(w,13512)))
+\operatorname{PageMap}_{12}(((0,1,1),(1,0,0),(2,6,1)),(2),((i,4660),(w,13512)))
+\operatorname{PageWrites}_{12}(((0,1,1),(1,0,0),(2,6,1)),(2),((i,4660),(w,13512)))=(6)
+\operatorname{TLBRows}_{(12,2)}(((0,1,1),(1,0,0),(2,6,1)),(2),(0,2),(0),((i,4660),(w,13512)))
+```
+
+- `PageRows` gives a pair (fault, physical address) for each access. The first query gives `((0,564),(1,25800))`.
+- `PageMap` gives the resident pages after the last access, ordered by virtual page. A write sets the dirty bit.
+- `PageWrites` gives the physical pages written to disk, in order: the replaced pages that were dirty. It is `()` when there are none.
+- `TLBRows` adds a fully associative translation buffer. Its capacity follows the offset bits, and two more arguments list its valid virtual pages and its known oldest ones. The rows are (buffer hit, fault, physical address). The buffer replaces its own least recently used entry and loses the entry of a replaced page. The fourth query gives `((0,0,564),(0,1,25800))`.
+
+Recency lists may be partial. A request stays not proved when the replaced page or entry depends on an order that the source does not give. An equality tests the whole answer. The number of entries `2^{v-p}` and the bits of an entry `m-p+2`, for `v` virtual, `m` physical and `p` offset bits, are ordinary arithmetic.
+
+The standalone `page-map` certificate contains the source and the answer. The checker replays the accesses with the time of the last use of each physical page.
+
+## Register transfer programs (chapter 806)
+
+An instruction is written as the register transfers that its manual entry defines, so the engine contains no instruction set. The subscript gives the bits of a word, from 1 to 63, and the step of the program counter `p`. The arguments are the initial state, the lines of the program and the values to report.
+
+```tex
+\operatorname{WordRun}_{(32,4)}((p=0,r=0,m_{16}=5),((0,r_1\leftarrow m_{16}),(4,r_2\leftarrow r_2+r_1,r_1\leftarrow r_1-1),(8,r_1\ne0\implies p\leftarrow4),(12)),(r_1,r_2))
+\operatorname{WordBreak}_{(32,4,8,2)}((p=0,r=0,m_{16}=5),((0,r_1\leftarrow m_{16}),(4,r_2\leftarrow r_2+r_1,r_1\leftarrow r_1-1),(8,r_1\ne0\implies p\leftarrow4),(12)),(r_1,r_2))=(3,9)
+\operatorname{WordCounts}_{(32,4)}((p=0,r=0,m_{16}=5),((0,r_1\leftarrow m_{16}),(4,r_2\leftarrow r_2+r_1,r_1\leftarrow r_1-1),(8,r_1\ne0\implies p\leftarrow4),(12)))
+```
+
+- A line is `(address, transfer, ...)`. Its transfers are simultaneous: every right side and address uses the state before the line. If no transfer assigns `p`, it advances by the step. A line with only its address halts the program.
+- A transfer writes `p`, a register `r_i` with `i` below 64, or a memory word `m_{E}`. The prefix `E = E' \implies` makes it conditional, with any of `= < > \ne \le \ge`.
+- Expressions use `+ - \cdot`, the shifts `\ll`, `\gg` and `\ggg` (arithmetic), the bit operations `\land \lor \oplus \neg`, and comparisons in square brackets, worth 1 or 0. Different bit operations need parentheses. Arithmetic is modulo `2^w`, and comparisons read words as signed.
+- The state names `p`, registers and memory words with constant expressions. `r=0` or `m=0` clears everything else of that kind. What is not given is unknown.
+- `WordRun` reports values when the program halts. The first query gives `(0,15)`. `WordBreak_{(w,s,a,n)}` reports them before the `n`-th execution of address `a`.
+- `WordCounts` gives the executed instructions, memory reads and memory writes. The third query gives `(11,1,0)`.
+
+Values are written from 0 to `2^w-1`. A claim may also write a word as a negative signed number. A request stays not proved when a condition, a jump, a store address or a reported value depends on something that the state does not give, when the program writes over its own lines, leaves them or uses a misaligned address, and when the work budget ends before the program halts.
+
+The standalone `word-run` certificate contains the source and the answer. The checker executes the text of the program again, reading each line every time it runs.
+
+## Pipelined runs (chapter 807)
+
+A pipeline is described by when a line reads its registers, one line per cycle and in order. After the word size and step of chapter 806, the subscript gives three least distances in cycles, from 1 to 64: `a` from the line that computes a register to a line that reads it, `l` from the line that loads it, and `t` from a taken jump to its target. The other `t-1` cycles are annulled. The initial state and the program are those of chapter 806.
+
+```tex
+\operatorname{PipelineRows}_{(32,4,1,3,2)}(1,(p=0,r_1=64),((0,r_2\leftarrow m_{r_1}),(4,r_3\leftarrow r_2+r_1),(8)))
+\operatorname{PipelineSources}_{(32,4,1,3,2)}(1,(p=0,r_1=64),((0,r_2\leftarrow m_{r_1}),(4,r_3\leftarrow r_2+r_1),(8)))
+\operatorname{PipelineCounts}_{(32,4,1,3,2)}((p=0,r_1=64),((0,r_2\leftarrow m_{r_1}),(4,r_3\leftarrow r_2+r_1),(8)))=(2,2,0)
+\operatorname{ExposedRun}_{(32,4,1,3,2,1)}((p=0,r_1=5,m_{64}=7),((0,r_1\leftarrow m_{64}),(4,r_2\leftarrow r_1),(8)),(r_1,r_2))
+```
+
+- `PipelineRows` gives `(address, arrival at the reading stage, cycle of reading)` for each executed line. The first argument is the cycle of the first reading. The first query gives `((0,1,1),(4,2,4))`: two stalled cycles.
+- `PipelineSources` gives `(cycle, register, distance)` for each register read: the distance from the line that last wrote it, or 0 if no executed line did. The second query gives `((1,1,0),(4,1,0),(4,2,3))`.
+- `PipelineCounts` gives the executed lines, the stalled cycles and the annulled cycles. Their sum is the number of cycles from the first reading to that of the line where the run stops.
+- Two more numbers `q,n` in the subscript of these three stop the run before the `n`-th execution of address `q`. That line is not listed or counted, but its wait is.
+- `ExposedRun` describes a pipeline without interlocks. A register read too early gives its earlier value, and the fourth number says how many lines after a taken jump are executed anyway, fewer than `t`. The last query gives `(7,5)`.
+
+A line waits for every register that it names as an operand, even in a transfer whose condition fails. Memory writes are visible to the next line. A five-stage processor that reads registers in its second stage has `a=1`, `l=3`, `t=2` with bypass paths from every later stage and loads available in the last one. With no bypass path both distances are 4.
+
+The standalone `pipeline-run` certificate contains the source and the answer. The checker advances one cycle at a time and keeps the latest writes of each register.
+
+## Shared memory programs (chapter 808)
+
+Several threads run the register transfers of chapter 806 on their own registers and on common memory. The subscript gives the bits of a word, the address step and the pairs of accesses that a thread may exchange, with `r` for a read and `w` for a write. `\varnothing` is sequential consistency, `\{(w,r)\}` total store ordering, `\{(w,r),(w,w)\}` partial store ordering, and all four pairs weak ordering. The arguments are the initial state, the threads and the final values to report.
+
+```tex
+\operatorname{MemoryOutcomes}_{(32,4,\{(w,r)\})}((m=0),((m_0\leftarrow1,r_1\leftarrow m_4),(m_4\leftarrow1,r_1\leftarrow m_0)),(r_{1,1},r_{2,1}))
+\operatorname{MemoryOutcomes}_{(32,4,\varnothing)}((m=0),((m_0\leftarrow1,r_1\leftarrow m_4),(m_4\leftarrow1,r_1\leftarrow m_0)),(r_{1,1},r_{2,1}))\ni(0,0)
+\operatorname{MinFences}_{(32,4,\{(w,r)\},(\{(w,r)\},\{(w,w)\}))}((m=0),((m_0\leftarrow1,r_1\leftarrow m_4),(m_4\leftarrow1,r_1\leftarrow m_0)),(r_{1,1},r_{2,1}))
+```
+
+- An instruction is one transfer, or a group of simultaneous transfers in parentheses such as the atomic exchange `(r_1\leftarrow m_0,m_0\leftarrow1)`. Memory addresses are constants, and there are no jumps. A set of pairs between two instructions is a memory barrier.
+- An instruction may pass an earlier one of its thread unless it uses a register that the earlier one is the last to write, they touch a common cell, one of their pairs of accesses is not in the subscript, or a barrier between them contains one of those pairs. Every write becomes visible to all threads at once.
+- A reported value is a memory word `m_a` or `r_{t,i}`, the register `r_i` of thread `t`, counted from 1.
+- `MemoryOutcomes` gives the set of all final tuples. The first query gives `\{(0,0),(0,1),(1,0),(1,1)\}`. A claim compares the whole set with `=` or one tuple with `\ni`; the second one is false.
+- `MinFences` lists the available barriers after the relaxed pairs. It gives the least number of them, placed anywhere among the instructions, for which the reported tuples are exactly those of sequential consistency, or `\varnothing` when no placement works. The third query gives `2`. The proof names a placement.
+
+At most eight threads, sixty-two instructions per thread and sixty-four cells are explored. The request stays not proved when a condition or a reported value depends on something that the state does not give, or when the work budget ends.
+
+The standalone `memory-outcomes` certificate contains the source and the answer, and the checker visits all the states again. The `fence-minimum` certificate adds the placement and a list of runs. The checker verifies that the placement leaves only sequential outcomes, that every run follows the relaxed model and ends with a forbidden outcome, and that no smaller set of barriers stops all the runs.
+
+## Branch prediction (chapters 810 and 811)
+
+A predictor is a table of identical automata. The automaton is written as
+data, `((g,a,b),...)`: state j, counted from zero, guesses g (1 for taken),
+goes to state a after a branch that is not taken and to b after a taken
+one. The subscript `(L,h)` gives L rows and h bits of global history. A
+branch at address c uses the entry (c mod L)·2^h + q, where q is the
+history. After an outcome x the history becomes ⌊q/2⌋ + 2^(h−1)·x. The
+pair `(q,s)` gives the initial history and the initial state of every
+entry, or `(q,(s_0,...))` one state per entry.
+
+A trace is a list `((c,p),...)` of branch addresses with their
+probabilities of being taken, independent of each other. The numbers 0 and
+1 describe a fixed trace.
+
+- `\operatorname{Mispredictions}_{(L,h)}(A,(q,s),n,T)` is the expected
+  number of wrong guesses in n repetitions of T.
+- `\operatorname{Predictions}_{(L,h)}(A,(q,s),T)` lists, for each branch of
+  T, the probability that it is predicted taken.
+- `\operatorname{MispredictionRate}_{(L,h)}(A,(q,s),T)` is the limit of the
+  expected fraction of wrong guesses when T is repeated forever. It is
+  exact also when the chain has several recurrent classes.
+
+The first and the third accept the comparisons `=`, `<`, `>`, `\ne`, `\le`
+and `\ge` with a rational number; the second accepts `=(...)`.
+
+A processor that reads ahead uses the subscript `(d,r,L,h,u)`. It reads one
+line per cycle, starting in cycle 1 with the first line of the program. A
+branch read in cycle t is predicted in cycle t+d and resolved in cycle t+r,
+with d < r. A branch predicted taken annuls the lines read after it, and a
+wrong guess annuls them when it is resolved. The history is written at the
+resolution (u = 0), or at the prediction and corrected after a wrong guess
+(u = 1). The program is a list of ordinary lines `(a)` and of branches
+`(a,t,x)` with target t and outcome x, or `(a,t,(x_1,...))` with outcomes
+that repeat.
+
+- `\operatorname{FetchRows}_{(d,r,L,h,u)}(A,(q,s),n,P)` lists (cycle,
+  address, kept) up to the n-th line that is kept.
+- `\operatorname{PredictorRows}_{(d,r,L,h,u)}(A,(q,s),n,P)` lists (cycle,
+  history, states) for the cycles in which the predictor is written.
+- `\operatorname{FetchCounts}_{(d,r,L,h,u)}(A,(q,s),n,P)` is the pair of
+  the cycle of the n-th kept line and the number of annulled lines before
+  it.
+
+```latex
+\operatorname{MispredictionRate}_{(1,0)}(((0,0,1),(1,0,1)),(0,0),((0,\frac{1}{3})))=\frac{4}{9}
+\operatorname{FetchCounts}_{(1,4,1,0,0)}(((0,0,0)),(0,0),3,((1,3,1),(2),(3),(4),(5),(6)))=(7,4)
+```
+
 ## Binary error detection and correction (chapter 28ab-8)
 
 A binary codebook is an ordered list of distinct equal-width words. Write a word as `\mathtt{0101}`, retaining every leading zero. The empty string has width zero.
@@ -19065,6 +19228,48 @@ also recognizes free groups and presentations with explicit relations
 showing all generators commute after Tietze elimination. Abelian answers
 use additive notation, including `\{0\}` for the trivial group. Unresolved
 group forms still have a separately verifiable presentation.
+
+### Homology manifolds of any dimension (chapter 809)
+
+A finite simplicial complex is a homology n-manifold over a field F when
+every simplex has the local homology of an interior point of R^n, or of a
+boundary point for the simplices of the boundary, and the boundary is
+itself a homology (n−1)-manifold without boundary. Closed topological
+manifolds have this property in every triangulation, and Poincaré duality
+needs nothing more. Unlike the recognition of spheres, it is a finite rank
+computation in every dimension.
+
+`\operatorname{ManifoldInvariants}_{F}(K)`, with F equal to `\mathbb{Q}`
+or `\mathbb{F}_{p}`, returns (dimension, components, orientable, boundary
+components, Euler characteristic), or `\varnothing` when K is not a
+homology manifold over F. The facets are orientable when signs 1 and −1
+can cancel on every shared face; this does not depend on F. A claim is
+written with `=(3,1,1,0,0)` or `=\varnothing`. For example, over
+`\mathbb{Q}` the suspension of a triangulated projective space
+`\mathbb{RP}^{3}` is a homology manifold, and over `\mathbb{F}_{2}` it is
+not.
+
+`\operatorname{IntersectionInertia}(K)` returns the numbers of positive
+and negative squares (p,q) of the rational intersection form of a closed,
+connected, oriented homology manifold whose dimension is divisible by 4.
+The first facet, in the documented basis order, is positive. Reversing the
+orientation exchanges p and q, and p−q is the signature.
+
+`\operatorname{FundamentalCycle}_{R}(K)` and
+`\operatorname{PoincarePairing}_{F}(p,K)` keep the meaning described for
+surfaces and accept a closed connected complex of any dimension. The cycle
+requires that every codimension-one face lies in two facets. The pairing
+also requires a homology manifold over F, and its rows and columns are the
+certified cohomology bases of degrees p and n−p.
+
+```latex
+\operatorname{ManifoldInvariants}_{\mathbb{F}_{2}}(\{\{0,1,2,3\}\})
+\operatorname{IntersectionInertia}(\{\{0,1,2,3,4\},\{0,1,2,3,5\},\{0,1,2,4,5\},\{0,1,3,4,5\},\{0,2,3,4,5\},\{1,2,3,4,5\}\})
+```
+
+A request fails with a stated reason when the complex is not a closed,
+connected and oriented homology manifold over the coefficient field of the
+pairing.
 
 ### Discrete Morse matching and elementary collapses
 

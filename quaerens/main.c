@@ -1399,6 +1399,15 @@
  *  800. Reti di contatti con il minimo numero di interruttori.
  *  801. Collegamento dei pin di una rete fissata.
  *  802. Processi concorrenti con semafori come sistemi di transizione finiti.
+ *  803. Tempi di risposta con priorità fisse e massimo servizio ammesso.
+ *  804. Diagrammi di esecuzione con priorità.
+ *  805. Mappe delle pagine e memoria di traduzione, con recenza data in parte.
+ *  806. Programmi di trasferimenti fra registri, su parole con valori ignoti.
+ *  807. Tempi di un processore a stadi: stalli, annullamenti, scorciatoie.
+ *  808. Memoria condivisa con accessi riordinati e minimo numero di barriere.
+ *  809. Varietà omologiche di ogni dimensione, classe fondamentale e forma d'intersezione.
+ *  810. Predittori di salto: errori attesi, previsioni e frequenza a lungo andare.
+ *  811. Lettura anticipata delle istruzioni, con le righe annullate.
  *  28aa-1. Fattori primi certificati e quantificatori sui divisori interi.
  *  28aa-1b. Insiemi soluzione di prodotti separabili sugli interi.
  *  28aa-2. Divisibilità di successioni polinomiali ed esponenziali.
@@ -39787,6 +39796,7 @@ typedef struct {
     size_t length, count, capacity;
     NfToken *token;
     NormalShape shape;
+    int transfers;          /* Vero se il testo è un programma di trasferimenti fra registri (806). */
 } NfReader;
 
 static size_t nf_character(const char *text, size_t at) {
@@ -40260,7 +40270,10 @@ static int nf_unary(NfReader *r,size_t *position,size_t to,int depth) {
     if(p>=to) {nf_problem(r,NF_SHAPE_MALFORMED,r->length,r->length,(size_t)-1,"a condition","a condition is missing after the connective");return 0;}
     if(r->token[p].kind==NF_OPEN && r->token[p].ch!= '{' && r->token[p].ch!=256+'{' &&
        !r->token[p].interval && r->token[p].mate<to && nf_boolean_group(r,p+1,r->token[p].mate) &&
-       !(r->token[p].mate+1<to && nf_char(r,r->token[p].mate+1,','))) {
+       !(r->token[p].mate+1<to && (nf_char(r,r->token[p].mate+1,',') || (r->transfers && !nf_joint(r,r->token[p].mate+1))))) {
+        /* 806. Fra registri \land, \lor e \neg operano sui bit: una
+         * parentesi seguita da un operatore aritmetico è un operando, e
+         * la controlla il lettore delle espressioni. */
         /* A grouped condition followed by a comma is one argument of a
          * longer list. The expression reader must also check every later
          * argument instead of ending the complete formula at this group. */
@@ -40766,6 +40779,7 @@ static NormalShape normal_shape_read(const char *text,NfReader *retained) {
             r.shape.family="finite fixed point system";
             if(why) nf_problem(&r,NF_SHAPE_UNSUPPORTED,0,r.length,(size_t)-1,"a system of set constraints between parentheses after \\operatorname{lfp}, \\operatorname{gfp} or \\operatorname{mop}",why);
         } else {
+            for(size_t i=0;i<r.count && nf_word(&r,0,"operatorname") && !r.transfers;i++)r.transfers=nf_word(&r,i,"leftarrow");
             int statistical=nf_statistical_request(&r);
             int read=statistical?statistical>0:nf_formula(&r,0,r.count,0);
             if(!read && r.shape.status==NF_SHAPE_VALID)
@@ -278566,6 +278580,3035 @@ done:
     return 1;
 }
 
+/* =============================================================================
+ * 803. TEMPI DI RISPOSTA CON PRIORITÀ FISSE
+ * =============================================================================
+ *
+ * Un compito chiede il processore a distanza di almeno T, ogni volta per un
+ * tempo S, e deve finire entro D dalla richiesta. Con priorità forti una
+ * richiesta interrompe chi ha priorità minore; con priorità deboli chi è
+ * partito finisce sempre. Si cerca il limite superiore del tempo di
+ * risposta su tutti gli arrivi permessi.
+ *
+ * Istante critico. Si fissa una richiesta del compito i e si torna indietro
+ * fino all'ultimo istante t0 in cui nessuna richiesta di priorità almeno i
+ * era in attesa. Da t0 alla fine il processore lavora solo per queste
+ * richieste, salvo un compito minore già partito se le priorità sono
+ * deboli. Anticipare a t0 la prima richiesta di ognuno, e le altre il più
+ * possibile, può solo aumentare il lavoro arrivato entro ogni istante. Il
+ * caso peggiore è quindi: tutti insieme al tempo zero e poi ogni T, dopo
+ * un blocco B uguale al più lungo servizio minore (zero se le priorità
+ * sono forti). Con priorità deboli il blocco parte un attimo prima di
+ * zero, e il valore è un estremo superiore che gli arrivi avvicinano.
+ *
+ * La richiesta numero q di i, contata da zero, parte o finisce al minimo
+ * punto fisso (Lehoczky 1990; Davis, Burns, Bril, Lukkien 2007):
+ *   forti:  R = (q+1) S_i + somma ceil(R/T_j) S_j,   risposta R - q T_i;
+ *   deboli: w = B + q S_i + somma n_j(w) S_j,        risposta w + S_i - q T_i,
+ * con j fra le priorità maggiori. Con priorità deboli n_j(w) conta le
+ * richieste arrivate quando il processore sceglie. Senza blocco è
+ * floor(w/T_j)+1: una richiesta che arriva in quell'istante passa avanti.
+ * Con un blocco è ceil(w/T_j): tutto è anticipato di un attimo, il blocco è
+ * partito prima dello zero, e la richiesta dell'istante w arriva tardi. Partendo dal basso l'iterazione cresce e
+ * si ferma sul minimo. Se il carico fino a i supera uno la risposta non ha
+ * limite. Altrimenti sia H il minimo comune multiplo dei periodi: se w è
+ * punto fisso per q, w+H lo è al più per q + H/T_i, perché in H arriva
+ * lavoro per al più H. Bastano le richieste con q < H/T_i.
+ *
+ * Il massimo servizio. Aumentare un S aumenta ogni punto fisso: i valori
+ * ammessi formano un intervallo da zero. Il suo estremo è razionale,
+ * perché ogni vincolo è lineare in S a conteggi fissati, e la discesa di
+ * Stern-Brocot lo raggiunge. Per sapere che oltre x non si può andare si
+ * ripete l'analisi in x+e con e infinitesimo positivo: i conteggi sono
+ * costanti subito a destra di x, dunque se x+e fallisce falliscono tutti i
+ * valori appena maggiori, e per monotonia tutti gli altri.
+ */
+
+#define HT_TASKS 8
+#define HT_TIME_LIMIT (1LL<<60)
+
+/* Tempo unit + tiny*e, con e infinitesimo positivo. */
+typedef struct { long long unit,tiny; } HtTime;
+
+/* Un compito nella scala comune: periodo, servizio, scadenza. */
+typedef struct { long long period,deadline; HtTime service; } HtTask;
+
+/* La richiesta: i compiti dati, l'indice del servizio incognito o -1. */
+typedef struct {
+    LaWork work;
+    HtTask task[HT_TASKS];
+    int tasks,unknown,strong;
+} HtTaskSystem;
+
+/* Confronta due tempi: prima la parte intera, poi l'infinitesimo. */
+static int ht_time_less(HtTime a,HtTime b) { return a.unit<b.unit || (a.unit==b.unit && a.tiny<b.tiny); }
+
+/* a += count*b, con il limite sui valori. */
+static int ht_time_add(LaWork *work,HtTime *a,HtTime b,long long count) {
+    __int128 unit=(__int128)b.unit*count+a->unit,tiny=(__int128)b.tiny*count+a->tiny;
+    if (unit>HT_TIME_LIMIT || unit< -HT_TIME_LIMIT || tiny>HT_TIME_LIMIT || tiny< -HT_TIME_LIMIT)
+        return la_error(work,"a schedule time exceeds the exact range" RESOURCE_LIMIT(RESOURCE_WIDTH));
+    *a=(HtTime){(long long)unit,(long long)tiny};
+    return 1;
+}
+
+/* Risposta peggiore del compito order[rank] quando i compiti hanno le
+ * priorità di order, dalla maggiore. *finite è zero se non ha limite.
+ * Ritorna 0 a limite di calcolo raggiunto. */
+static int ht_worst_response(HtTaskSystem *q,const HtTask *task,const int *order,int rank,HtTime *worst,int *finite) {
+    const HtTask *own=&task[order[rank]];
+    long long cycle=1;
+    for (int j=0;j<=rank;j++) {
+        long long period=task[order[j]].period,g=(long long)gcd128(cycle,period);
+        if (cycle/g>HT_TIME_LIMIT/period) return la_error(&q->work,"the hyperperiod exceeds the exact range" RESOURCE_LIMIT(RESOURCE_WIDTH));
+        cycle=cycle/g*period;
+    }
+    HtTime load={0,0},block={0,0},w;
+    for (int j=0;j<=rank;j++) if (!ht_time_add(&q->work,&load,task[order[j]].service,cycle/task[order[j]].period)) return 0;
+    *finite=!ht_time_less((HtTime){cycle,0},load);
+    *worst=(HtTime){0,0};
+    if (!*finite) return 1;
+    for (int j=rank+1;j<q->tasks && !q->strong;j++) if (ht_time_less(block,task[order[j]].service)) block=task[order[j]].service;
+    int strict=q->strong || rank+1<q->tasks;
+    w=block;
+    for (long long k=0;k<cycle/own->period;k++) {
+        /* L'iterazione riparte dal punto precedente, che è più basso. */
+        for (;;) {
+            HtTime next=block;
+            if (!la_spend(&q->work,(unsigned)rank+1) || !ht_time_add(&q->work,&next,own->service,k+q->strong)) return 0;
+            for (int j=0;j<rank;j++) {
+                long long period=task[order[j]].period,whole=w.unit/period,rest=w.unit%period;
+                /* Quante richieste arrivano prima di w (priorità forti, o
+                 * dopo un blocco), o fino a w compreso (deboli senza
+                 * blocco). Un istante w - e non vede quelle in w. */
+                long long count=whole+(strict?rest || w.tiny>0:rest || w.tiny>=0);
+                if (!ht_time_add(&q->work,&next,task[order[j]].service,count)) return 0;
+            }
+            if (!ht_time_less(w,next)) break;
+            w=next;
+        }
+        HtTime answer=w;
+        if (!ht_time_add(&q->work,&answer,(HtTime){own->period,0},-k) || (!q->strong && !ht_time_add(&q->work,&answer,own->service,1))) return 0;
+        if (ht_time_less(*worst,answer)) *worst=answer;
+    }
+    return 1;
+}
+
+/* Dice in *meets se tutti i compiti rispettano la scadenza. */
+static int ht_deadlines(HtTaskSystem *q,const HtTask *task,const int *order,int *meets) {
+    *meets=1;
+    for (int j=0;j<q->tasks && *meets;j++) {
+        HtTime worst;
+        int finite;
+        if (!ht_worst_response(q,task,order,j,&worst,&finite)) return 0;
+        *meets=finite && !ht_time_less((HtTime){task[order[j]].deadline,0},worst);
+    }
+    return 1;
+}
+
+/* Le scadenze col servizio incognito uguale a top/bottom + tiny*e. Tutti i
+ * tempi si moltiplicano per bottom. */
+static int ht_service_meets(HtTaskSystem *q,long long top,long long bottom,int tiny,int *meets) {
+    static const int order[HT_TASKS]={0,1,2,3,4,5,6,7};
+    HtTask scaled[HT_TASKS];
+    if (bottom>1000000 || top>HT_TIME_LIMIT/1000000) return la_error(&q->work,"the greatest service time exceeds the exact range" RESOURCE_LIMIT(RESOURCE_WIDTH));
+    for (int j=0;j<q->tasks;j++) {
+        scaled[j]=q->task[j];
+        scaled[j].period*=bottom;
+        scaled[j].deadline*=bottom;
+        scaled[j].service=j==q->unknown?(HtTime){top,tiny}:(HtTime){scaled[j].service.unit*bottom,0};
+    }
+    return ht_deadlines(q,scaled,order,meets);
+}
+
+/* Cerca l'estremo dei servizi ammessi, scritto in top/bottom. Ritorna 1 se
+ * è raggiunto, 0 se non lo è o se nessun servizio va bene (allora vale
+ * 0/1), -1 a limite di calcolo raggiunto. */
+static int ht_greatest_service(HtTaskSystem *q,long long *top,long long *bottom) {
+    int meets;
+    *top=0;
+    *bottom=1;
+    if (!ht_service_meets(q,0,1,1,&meets)) return -1;
+    if (!meets) return 0;
+
+    /* Il più grande intero ammesso: la scadenza propria è un limite. */
+    long long low=0,high=q->task[q->unknown].deadline+1;
+    while (high-low>1) {
+        long long middle=low+(high-low)/2;
+        if (!ht_service_meets(q,middle,1,0,&meets)) return -1;
+        if (meets) low=middle; else high=middle;
+    }
+    *top=low;
+    if (!ht_service_meets(q,low,1,1,&meets)) return -1;
+    if (!meets) return 1;
+    *top=high;
+    if (!ht_service_meets(q,high,1,-1,&meets)) return -1;
+    if (meets) return 0;
+
+    /* La discesa di Stern-Brocot fra low e high. */
+    long long left[2]={low,1},right[2]={high,1};
+    for (;;) {
+        int beyond;
+        *top=left[0]+right[0];
+        *bottom=left[1]+right[1];
+        if (!ht_service_meets(q,*top,*bottom,0,&meets) || !ht_service_meets(q,*top,*bottom,meets?1:-1,&beyond)) return -1;
+        if (meets!=beyond) return meets;
+        long long *side=meets?left:right;
+        side[0]=*top;
+        side[1]=*bottom;
+    }
+}
+
+/* Passa alla permutazione successiva in ordine lessicografico. Ritorna 0
+ * dopo l'ultima. */
+static int ht_next_order(int *order,int n) {
+    int j=n-2,k=n-1;
+    while (j>=0 && order[j]>order[j+1]) j--;
+    if (j<0) return 0;
+    while (order[k]<order[j]) k--;
+    int swap=order[j];order[j]=order[k];order[k]=swap;
+    for (int a=j+1,b=n-1;a<b;a++,b--) {swap=order[a];order[a]=order[b];order[b]=swap;}
+    return 1;
+}
+
+/* Legge una permutazione di 1..n fra parentesi, scritta da zero in order. */
+static int ht_read_order(int *order,int n) {
+    int used=0;
+    for (int j=0;j<n;j++) {
+        size_t k;
+        if (!hardware_delimiter(j?',':'(') || !switch_index((size_t)n+1,&k) || !k || (used>>k&1)) return 0;
+        used|=1<<k;
+        order[j]=(int)k-1;
+    }
+    return hardware_delimiter(')');
+}
+
+/* Scrive una permutazione in coda all'insieme aperto in out. */
+static int ht_write_order(const int *order,int n,char *out,size_t size) {
+    if (!text_add(out,size,out[0]?",":"\\{")) return 0;
+    for (int j=0;j<n;j++) if (!text_add(out,size,"%s%d",j?",":"(",order[j]+1)) return 0;
+    return text_add(out,size,")");
+}
+
+/* Un'affermazione sull'insieme di permutazioni scritto in detail: uguale a
+ * un insieme, vuoto, o contenente una permutazione. valid dice, per il
+ * numero lessicografico di ogni permutazione, se sta nell'insieme. */
+static int ht_order_claim(LaWork *work,int n,const unsigned char *valid,size_t orders,int *holds) {
+    int member=is_command("ni"),order[HT_TASKS];
+    unsigned char *seen;
+    if (member) next_token();
+    else if (!hardware_delimiter('=')) return 0;
+    *holds=1;
+    if (!member && is_command("varnothing")) {
+        next_token();
+        for (size_t j=0;j<orders;j++) if (valid[j]) *holds=0;
+        return 1;
+    }
+    if (!member && !hardware_delimiter(ESCAPED+'{')) return 0;
+    if (!(seen=la_allocate(work,orders,1))) return 0;
+    memset(seen,0,orders);
+    int good=1;
+    do {
+        size_t index=0;
+        if (!ht_read_order(order,n)) {good=0;break;}
+        for (int j=0;j<n;j++) {
+            int smaller=0;
+            for (int k=j+1;k<n;k++) smaller+=order[k]<order[j];
+            index=index*(size_t)(n-j)+(size_t)smaller;
+        }
+        seen[index]=1;
+        if (!valid[index]) *holds=0;
+    } while (!member && hardware_delimiter(','));
+    for (size_t j=0;j<orders && !member;j++) if (valid[j] && !seen[j]) *holds=0;
+    la_release(work,seen,orders);
+    return good && (member || hardware_delimiter(ESCAPED+'}'));
+}
+
+/* Legge ((T,S,D),...) con al più un servizio scritto x. */
+static int ht_task_list(HtTaskSystem *q) {
+    q->unknown=-1;
+    if (!hardware_delimiter('(') || !hardware_delimiter('(')) return 0;
+    do {
+        if (q->tasks==HT_TASKS) return la_error(&q->work,"at most eight tasks are scheduled" RESOURCE_LIMIT(RESOURCE_WORK));
+        HtTask *t=&q->task[q->tasks];
+        if (!hardware_delimiter('(') || !hardware_natural(&t->period) || !hardware_delimiter(',')) return 0;
+        t->service=(HtTime){1,0};
+        if (token.kind==T_LETTER && token.ch=='x' && q->unknown<0) {q->unknown=q->tasks;next_token();}
+        else if (!hardware_natural(&t->service.unit)) return 0;
+        if (!hardware_delimiter(',') || !hardware_natural(&t->deadline) || !hardware_delimiter(')')) return 0;
+        if (t->period<1 || t->service.unit<1 || t->deadline<1 || t->period>1000000000 || t->service.unit>1000000000 || t->deadline>1000000000) return 0;
+        q->tasks++;
+    } while (hardware_delimiter(','));
+    return hardware_delimiter(')') && hardware_delimiter(')');
+}
+
+/* Riconosce le sei domande del capitolo, calcola la risposta, la confronta
+ * con l'eventuale affermazione e scrive il certificato con l'estremo del
+ * servizio, se chiesto. Ritorna 0 se la sorgente non le contiene. */
+static int prove_task_schedule(const char *source,Verdict *answer) {
+    static const char *const names[]={"WeakResponse","StrongResponse","WeakOrders","StrongOrders","MaxWeakService","MaxStrongService"};
+    static const char *const methods[]={"by worst-case response times","by testing every priority order","by the greatest admissible service time"};
+    static char detail[ANSWER_BYTES];
+    if (!strstr(source,"Response}") && !strstr(source,"Orders}") && !strstr(source,"Service}")) return 0;
+    matrix_start(source);
+    const char *after=NULL;
+    int question=0;
+    for (int j=0;j<6 && !after;j++) if ((after=operator_word_ahead(names[j]))) question=j;
+    if (!after) {syntax_error=NULL;return 0;}
+    cursor=after;
+    next_token();
+    HtTaskSystem q={.work=la_work(),.strong=question%2};
+    int kind=question/2,claim,holds=1,order[HT_TASKS];
+    char evidence[64]="";
+    unsigned char *valid=NULL;
+    size_t orders=1;
+    q.work.operation_limit*=10;
+    if (qa_budget_left()<q.work.operation_limit) q.work.operation_limit=qa_budget_left();
+    detail[0]=0;
+    *answer=(Verdict){.outcome=UNSUPPORTED,.reason="a task system needs triples of positive period, service time and deadline, an unknown service time x only for its maximum, and a well-formed claim"};
+    if (!ht_task_list(&q) || (q.unknown>=0)!=(kind==2)) goto done;
+    claim=token.kind!=T_END;
+    for (int j=0;j<q.tasks;j++) order[j]=j;
+
+    if (kind==0) {
+        /* Le risposte, confrontate una a una con quelle affermate. */
+        if (claim && (!hardware_delimiter('=') || !hardware_delimiter('('))) goto done;
+        for (int j=0;j<q.tasks;j++) {
+            HtTime worst;
+            int finite;
+            long long stated=0;
+            if (!ht_worst_response(&q,q.task,order,j,&worst,&finite)) goto done;
+            if (finite?!text_add(detail,sizeof detail,"%s%lld",j?",":"(",worst.unit):!text_add(detail,sizeof detail,"%s\\infty",j?",":"(")) goto done;
+            if (!claim) continue;
+            int endless=is_command("infty");
+            if (endless) next_token(); else if (!hardware_natural(&stated)) goto done;
+            if (endless==finite || (finite && stated!=worst.unit)) holds=0;
+            if (!hardware_delimiter(j+1<q.tasks?',':')')) goto done;
+        }
+        if (!text_add(detail,sizeof detail,")")) goto done;
+    } else if (kind==1) {
+        for (int j=2;j<=q.tasks;j++) orders*=(size_t)j;
+        if (!(valid=la_allocate(&q.work,orders,1))) goto done;
+        for (size_t j=0;j<orders;j++) {
+            int meets;
+            if (!ht_deadlines(&q,q.task,order,&meets)) goto done;
+            valid[j]=(unsigned char)meets;
+            if (meets && !ht_write_order(order,q.tasks,detail,sizeof detail)) goto done;
+            ht_next_order(order,q.tasks);
+        }
+        if (!text_add(detail,sizeof detail,detail[0]?"\\}":"\\varnothing")) goto done;
+        if (claim && !ht_order_claim(&q.work,q.tasks,valid,orders,&holds)) goto done;
+    } else {
+        long long top,bottom;
+        int found=ht_greatest_service(&q,&top,&bottom);
+        if (found<0) goto done;
+        snprintf(evidence,sizeof evidence,"bound %lld %lld\n",top,bottom);
+        if (!found?!text_add(detail,sizeof detail,"\\varnothing"):bottom==1?!text_add(detail,sizeof detail,"%lld",top):
+            !text_add(detail,sizeof detail,"\\frac{%lld}{%lld}",top,bottom)) goto done;
+        if (claim) {
+            long long part[2]={0,1};
+            if (!hardware_delimiter('=')) goto done;
+            if (is_command("varnothing")) {next_token();holds=!found;}
+            else {
+                if (is_command("frac")) {
+                    next_token();
+                    for (int k=0;k<2;k++) if (!hardware_delimiter('{') || !hardware_natural(&part[k]) || !hardware_delimiter('}')) goto done;
+                } else if (!hardware_natural(&part[0])) goto done;
+                if (!part[1]) goto done;
+                holds=found && (__int128)part[0]*bottom==(__int128)part[1]*top;
+            }
+        }
+    }
+    if (token.kind!=T_END || syntax_error || q.work.error[0]) goto done;
+    if (!ht_deliver("task-schedule",source,evidence,detail,claim,holds,methods[kind],answer)) goto done;
+    if (kind==2 && detail[0]=='\\' && detail[1]=='v') proof_add("The admissible service times have no greatest element: %s",
+        evidence[6]=='0'?"even an arbitrarily small service time misses a deadline.":"every value below their least upper bound meets the deadlines and that bound does not.");
+    else {
+        proof_add(q.strong?"The worst case for a task starts when it and all tasks of higher priority request service together and then as often as possible. ":
+            "The worst case for a task starts when it and all tasks of higher priority request service together, just after the longest task of lower priority has started. ");
+        proof_add("The completion time is the least fixed point of the service requested up to that time, computed for every request in one common period. ");
+        proof_add(kind==0?"The largest differences between completion and request are $%s$.":kind==1?"The priority orders that meet every deadline are $%s$.":
+            "Every deadline is met with service time $%s$, and any larger value misses one, since larger service times never shorten a response.",detail);
+    }
+    answer->proof=proof_text;
+done:
+    ht_finish(&q.work,"prioritized task schedules",answer);
+    la_release(&q.work,valid,orders);
+    return 1;
+}
+
+/* =============================================================================
+ * 804. DIAGRAMMI DI ESECUZIONE CON PRIORITÀ
+ * =============================================================================
+ *
+ * Qui gli arrivi sono dati, e l'esecuzione è determinata dalle priorità.
+ * Il processore, quando è libero, prende la richiesta in attesa di
+ * priorità massima; con priorità forti la rivaluta a ogni arrivo. La
+ * simulazione passa da un evento al successivo, arrivo o fine, quindi il
+ * suo costo non dipende dalle durate. Un disegno è spiegato da un ordine
+ * di priorità se la simulazione con quell'ordine lo riproduce: gli ordini
+ * sono finiti e si provano tutti.
+ */
+
+/* Una richiesta: gestore da zero, arrivo, lavoro richiesto e rimasto. */
+typedef struct { int handler; long long arrival,length,left; } HtJob;
+
+/* Un blocco: il gestore lavora senza interruzioni da start a end. */
+typedef struct { int handler; long long start,end; } HtBlock;
+
+/* Simula i lavori con le priorità order (dalla maggiore) e scrive i
+ * blocchi in block, che ha posto per 2*jobs. rank[h] è la posizione di h.
+ * Fra richieste dello stesso gestore passa quella arrivata prima, poi
+ * quella scritta prima. Ritorna 0 a budget finito. */
+static int ht_timeline(LaWork *work,HtJob *job,size_t jobs,const int *order,int handlers,int strong,HtBlock *block,size_t *blocks) {
+    int rank[HT_TASKS]={0};
+    long long now=0;
+    size_t running=SIZE_MAX;
+    for (int j=0;j<handlers;j++) rank[order[j]]=j;
+    for (size_t j=0;j<jobs;j++) job[j].left=job[j].length;
+    for (*blocks=0;;) {
+        /* La richiesta scelta adesso, e il primo arrivo futuro. */
+        size_t best=SIZE_MAX;
+        long long later=LLONG_MAX;
+        if (!la_spend(work,jobs)) return 0;
+        for (size_t j=0;j<jobs;j++) if (job[j].left) {
+            if (job[j].arrival>now) {if (job[j].arrival<later) later=job[j].arrival;continue;}
+            if (best==SIZE_MAX || rank[job[j].handler]<rank[job[best].handler] ||
+                (job[j].handler==job[best].handler && job[j].arrival<job[best].arrival)) best=j;
+        }
+        if (best==SIZE_MAX) {
+            if (later==LLONG_MAX) return 1;
+            now=later;
+            running=SIZE_MAX;
+            continue;
+        }
+        long long end=now+job[best].left;
+        if (strong && later<end) end=later;
+        if (best==running) block[*blocks-1].end=end;
+        else block[(*blocks)++]=(HtBlock){job[best].handler,now,end};
+        job[best].left-=end-now;
+        running=job[best].left?best:SIZE_MAX;
+        now=end;
+    }
+}
+
+/* Legge ((h,a,b),...) in *item, posseduto da chi chiama. I gestori vanno da
+ * 1 a HT_TASKS; i tempi stanno sotto 2^40. */
+static int ht_triples(LaWork *work,size_t room,long long (**item)[3],size_t *count) {
+    *item=la_allocate(work,room,sizeof **item);
+    if (!*item || !hardware_delimiter('(')) return 0;
+    do {
+        long long *t=(*item)[(*count)++];
+        for (int k=0;k<3;k++) if (!hardware_delimiter(k?',':'(') || !hardware_natural(&t[k]) || t[k]>1LL<<40) return 0;
+        if (!hardware_delimiter(')') || t[0]<1 || t[0]>HT_TASKS) return 0;
+    } while (hardware_delimiter(','));
+    return hardware_delimiter(')');
+}
+
+/* Dice se i blocchi simulati sono quelli dati. */
+static int ht_same_blocks(const HtBlock *block,size_t blocks,const long long (*item)[3],size_t count) {
+    if (blocks!=count) return 0;
+    for (size_t j=0;j<count;j++) if (block[j].handler+1!=item[j][0] || block[j].start!=item[j][1] || block[j].end!=item[j][2]) return 0;
+    return 1;
+}
+
+/* Riconosce le quattro domande del capitolo e simula: un solo ordine, o
+ * tutti contro un disegno. Ritorna 0 se la sorgente non le contiene. */
+static int prove_timeline(const char *source,Verdict *answer) {
+    static const char *const names[]={"WeakTimeline","StrongTimeline","WeakTimelineOrders","StrongTimelineOrders"};
+    static char detail[ANSWER_BYTES];
+    if (!strstr(source,"Timeline}") && !strstr(source,"TimelineOrders}")) return 0;
+    matrix_start(source);
+    const char *after=NULL;
+    int question=0;
+    for (int j=0;j<4 && !after;j++) if ((after=operator_word_ahead(names[j]))) question=j;
+    if (!after) {syntax_error=NULL;return 0;}
+    cursor=after;
+    next_token();
+    LaWork work=la_work();
+    size_t room=strlen(source)/7+1,jobs=0,drawn=0,claimed=0,blocks=0,orders=1;
+    long long (*data)[3]=NULL,(*drawing)[3]=NULL,(*claim_data)[3]=NULL;
+    HtJob *job=NULL;
+    HtBlock *block=NULL;
+    unsigned char *valid=NULL;
+    int strong=question%2,handlers=0,order[HT_TASKS],claim=0,holds=1,used=0;
+    if (qa_budget_left()<work.operation_limit) work.operation_limit=qa_budget_left();
+    detail[0]=0;
+    *answer=(Verdict){.outcome=UNSUPPORTED,.reason="a timeline needs jobs (handler, arrival, work) with positive work, handlers numbered from one without gaps, a priority order or a drawing, and a well-formed claim"};
+    const char *subscript=cursor;
+    if (question<2) {
+        /* L'ordine sta nel pedice, ma il numero dei gestori nei lavori. */
+        const char *close=token.kind==T_CHAR && token.ch=='_'?strchr(cursor,'}'):NULL;
+        if (!close) goto done;
+        cursor=close+1;
+        next_token();
+    }
+    if (!hardware_delimiter('(') || !ht_triples(&work,room,&data,&jobs)) goto done;
+    if (question>1 && (!hardware_delimiter(',') || !ht_triples(&work,room,&drawing,&drawn))) goto done;
+    if (!hardware_delimiter(')')) goto done;
+    if (!(job=la_allocate(&work,jobs,sizeof *job)) || !(block=la_allocate(&work,2*jobs,sizeof *block))) goto done;
+    for (size_t j=0;j<jobs;j++) {
+        if (!data[j][2]) goto done;
+        job[j]=(HtJob){(int)data[j][0]-1,data[j][1],data[j][2],0};
+        used|=1<<job[j].handler;
+        if (job[j].handler>=handlers) handlers=job[j].handler+1;
+    }
+    if (used!=(1<<handlers)-1) goto done;
+    claim=token.kind!=T_END;
+    if (question<2) {
+        const char *rest=cursor;
+        Token here=token;
+        cursor=subscript;
+        next_token();
+        if (!hardware_delimiter('{') || !ht_read_order(order,handlers) || token.kind!=T_CHAR || token.ch!='}') goto done;
+        cursor=rest;
+        token=here;
+        if (!ht_timeline(&work,job,jobs,order,handlers,strong,block,&blocks)) goto done;
+        for (size_t j=0;j<blocks;j++)
+            if (!text_add(detail,sizeof detail,"%s(%d,%lld,%lld)",j?",":"(",block[j].handler+1,block[j].start,block[j].end)) goto done;
+        if (!text_add(detail,sizeof detail,")")) goto done;
+        if (claim) {
+            if (!hardware_delimiter('=') || !ht_triples(&work,room,&claim_data,&claimed)) goto done;
+            holds=ht_same_blocks(block,blocks,(const long long (*)[3])claim_data,claimed);
+        }
+    } else {
+        for (int j=0;j<handlers;j++) {order[j]=j;orders*=(size_t)j+1;}
+        if (!(valid=la_allocate(&work,orders,1))) goto done;
+        for (size_t j=0;j<orders;j++) {
+            if (!ht_timeline(&work,job,jobs,order,handlers,strong,block,&blocks)) goto done;
+            valid[j]=(unsigned char)ht_same_blocks(block,blocks,(const long long (*)[3])drawing,drawn);
+            if (valid[j] && !ht_write_order(order,handlers,detail,sizeof detail)) goto done;
+            ht_next_order(order,handlers);
+        }
+        if (!text_add(detail,sizeof detail,detail[0]?"\\}":"\\varnothing")) goto done;
+        if (claim && !ht_order_claim(&work,handlers,valid,orders,&holds)) goto done;
+    }
+    if (token.kind!=T_END || syntax_error || work.error[0]) goto done;
+    if (!ht_deliver("priority-timeline",source,"",detail,claim,holds,"by simulating the prioritized handlers",answer)) goto done;
+    proof_add(strong?"At every request and at every completion the pending job of highest priority runs. ":"At every completion the pending job of highest priority starts, and it is never interrupted. ");
+    proof_add(question<2?"The blocks are $%s$.":"Simulating every priority order, the ones that reproduce the drawing are $%s$.",detail);
+    answer->proof=proof_text;
+done:
+    ht_finish(&work,"priority timelines",answer);
+    la_release(&work,valid,orders);
+    la_release(&work,block,2*jobs*sizeof *block);
+    la_release(&work,job,jobs*sizeof *job);
+    la_release(&work,claim_data,room*sizeof *claim_data);
+    la_release(&work,drawing,room*sizeof *drawing);
+    la_release(&work,data,room*sizeof *data);
+    return 1;
+}
+
+/* =============================================================================
+ * 805. MAPPE DELLE PAGINE E MEMORIA DI TRADUZIONE
+ * =============================================================================
+ *
+ * Un indirizzo virtuale si divide in pagina e spostamento: con p bit di
+ * spostamento, a = v 2^p + s. La mappa dice quali pagine virtuali sono in
+ * memoria e in quale pagina fisica. Un accesso a una pagina assente la
+ * carica al posto di quella usata meno di recente; se la pagina tolta era
+ * stata scritta, prima torna su disco. La memoria di traduzione conserva
+ * poche righe della mappa, con la stessa politica, e perde la riga di una
+ * pagina tolta.
+ *
+ * La recenza è data solo in parte: il libro segna la pagina più vecchia e
+ * la seguente, non le altre. Si tiene una lista divisa in tre tratti: le
+ * vecchie in ordine noto, le altre in ordine ignoto, quelle toccate dal
+ * programma di nuovo in ordine. Se la vittima cade fra due o più pagine di
+ * ordine ignoto la risposta dipenderebbe da un dato mancante, e non si dà.
+ */
+
+/* Chiavi dalla meno alla più recente: le prime known in ordine noto, le
+ * loose seguenti in ordine ignoto, le altre in ordine noto. */
+typedef struct { long long *key; size_t count,known,loose; } HtRecency;
+
+/* Toglie la chiave di posto at. */
+static void ht_recency_drop(HtRecency *r,size_t at) {
+    if (at<r->known) r->known--;
+    else if (at<r->known+r->loose) r->loose--;
+    memmove(&r->key[at],&r->key[at+1],(--r->count-at)*sizeof *r->key);
+}
+
+/* Posto di key, oppure count se non c'è. */
+static size_t ht_recency_find(const HtRecency *r,long long key) {
+    size_t at=0;
+    while (at<r->count && r->key[at]!=key) at++;
+    return at;
+}
+
+/* La vittima è al posto zero se è determinata. */
+static int ht_recency_clear(const HtRecency *r) { return r->known || r->loose<2; }
+
+/* Una pagina in memoria: virtuale, fisica, scritta. Un accesso: 'i', 'r'
+ * o 'w' a un indirizzo. */
+typedef struct { long long page,frame; int dirty; } HtPage;
+typedef struct { int kind; long long address; } HtAccess;
+
+/* Legge una lista di naturali fra parentesi, anche vuota, in list, che ha
+ * posto per room valori. */
+static int ht_naturals(long long *list,size_t room,size_t *count) {
+    if (!hardware_delimiter('(')) return 0;
+    if (hardware_delimiter(')')) return 1;
+    do if (*count==room || !hardware_natural(&list[(*count)++])) return 0;
+    while (hardware_delimiter(','));
+    return hardware_delimiter(')');
+}
+
+/* Mette in r le chiavi di old, in ordine, e poi le altre di all. Ritorna 0
+ * se una chiave è ripetuta o se old non sta in all. */
+static int ht_recency_start(HtRecency *r,const long long *all,size_t count,const long long *old,size_t known) {
+    for (size_t j=0;j<known;j++) {
+        size_t k=0;
+        while (k<count && all[k]!=old[j]) k++;
+        if (k==count || ht_recency_find(r,old[j])<r->count) return 0;
+        r->key[r->count++]=old[j];
+    }
+    r->known=known;
+    for (size_t j=0;j<count;j++) {
+        for (size_t k=0;k<j;k++) if (all[k]==all[j]) return 0;
+        if (ht_recency_find(r,all[j])==r->count) r->key[r->count++]=all[j];
+    }
+    r->loose=count-known;
+    return 1;
+}
+
+/* Legge le righe (numeri dati da width) di un'affermazione e le confronta
+ * con quelle calcolate. */
+static int ht_rows_claim(const long long *row,size_t rows,size_t width,int *holds) {
+    size_t seen=0;
+    *holds=1;
+    if (!hardware_delimiter('(')) return 0;
+    if (!hardware_delimiter(')')) {
+        do {
+            if (width>1 && !hardware_delimiter('(')) return 0;
+            for (size_t k=0;k<width;k++) {
+                long long value;
+                if ((k && !hardware_delimiter(',')) || !hardware_natural(&value)) return 0;
+                if (seen>=rows || row[seen*width+k]!=value) *holds=0;
+            }
+            if (width>1 && !hardware_delimiter(')')) return 0;
+            seen++;
+        } while (hardware_delimiter(','));
+        if (!hardware_delimiter(')')) return 0;
+    }
+    if (seen!=rows) *holds=0;
+    return 1;
+}
+
+static int prove_page_map(const char *source,Verdict *answer) {
+    static const char *const names[]={"PageRows","PageMap","PageWrites","TLBRows"};
+    static char detail[ANSWER_BYTES];
+    if (!strstr(source,"{Page") && !strstr(source,"{TLBRows}")) return 0;
+    matrix_start(source);
+    const char *after=NULL;
+    int question=0;
+    for (int j=0;j<4 && !after;j++) if ((after=operator_word_ahead(names[j]))) question=j;
+    if (!after) {syntax_error=NULL;return 0;}
+    cursor=after;
+    next_token();
+    LaWork work=la_work();
+    size_t room=strlen(source)/2+1,pages=0,known=0,held=0,oldest=0,events=0,rows=0,capacity=0;
+    long long *list=la_allocate(&work,4*room,sizeof *list),*row=NULL,shift;
+    HtPage *page=la_allocate(&work,room,sizeof *page);
+    HtAccess *event=la_allocate(&work,room,sizeof *event);
+    HtRecency order={0},buffer={0};
+    int claim=0,holds=1,ambiguous=0;
+    size_t width=question==3 || question==1?3:question?1:2;
+    if (qa_budget_left()<work.operation_limit) work.operation_limit=qa_budget_left();
+    detail[0]=0;
+    *answer=(Verdict){.outcome=UNSUPPORTED,.reason="a page map needs offset bits, distinct resident pages (virtual, physical, dirty), known least recently used pages among them, accesses i, r or w at natural addresses, and a well-formed claim"};
+    if (!list || !page || !event) goto done;
+    if (!hardware_delimiter('_') || !hardware_delimiter('{')) goto done;
+    if (question==3 && !hardware_delimiter('(')) goto done;
+    if (!hardware_natural(&shift) || shift>60) goto done;
+    if (question==3 && (!hardware_delimiter(',') || !switch_index(SIZE_MAX,&capacity) || !hardware_delimiter(')'))) goto done;
+    if (!hardware_delimiter('}') || !hardware_delimiter('(') || !hardware_delimiter('(')) goto done;
+    do {
+        HtPage *q=&page[pages];
+        long long dirty;
+        if (!hardware_delimiter('(') || !hardware_natural(&q->page) || !hardware_delimiter(',') || !hardware_natural(&q->frame) ||
+            !hardware_delimiter(',') || !hardware_natural(&dirty) || !hardware_delimiter(')') || dirty>1) goto done;
+        if (q->page>LLONG_MAX>>shift || q->frame>LLONG_MAX>>shift || !la_spend(&work,pages+1)) goto done;
+        for (size_t j=0;j<pages;j++) if (page[j].frame==q->frame) goto done;
+        q->dirty=(int)dirty;
+        list[pages++]=q->page;
+    } while (hardware_delimiter(','));
+    if (!hardware_delimiter(')') || !hardware_delimiter(',') || !ht_naturals(list+room,room,&known) || !hardware_delimiter(',')) goto done;
+    if (!la_spend(&work,(pages+known)*(pages+1))) goto done;
+    if (!(order.key=la_allocate(&work,pages+1,sizeof *order.key)) || !ht_recency_start(&order,list,pages,list+room,known)) goto done;
+    if (question==3) {
+        /* Le righe valide della memoria di traduzione, tutte residenti. */
+        if (!ht_naturals(list+2*room,room,&held) || !hardware_delimiter(',') || !ht_naturals(list+3*room,room,&oldest) || !hardware_delimiter(',')) goto done;
+        if (!capacity || held>capacity || !la_spend(&work,(held+oldest)*(pages+held+1))) goto done;
+        for (size_t j=0;j<held;j++) if (ht_recency_find(&order,list[2*room+j])==order.count) goto done;
+        if (!(buffer.key=la_allocate(&work,room,sizeof *buffer.key)) || !ht_recency_start(&buffer,list+2*room,held,list+3*room,oldest)) goto done;
+    }
+    if (!hardware_delimiter('(')) goto done;
+    do {
+        HtAccess *e=&event[events++];
+        if (!hardware_delimiter('(') || token.kind!=T_LETTER || (token.ch!='i' && token.ch!='r' && token.ch!='w')) goto done;
+        e->kind=token.ch;
+        next_token();
+        if (!hardware_delimiter(',') || !hardware_natural(&e->address) || !hardware_delimiter(')')) goto done;
+    } while (hardware_delimiter(','));
+    if (!hardware_delimiter(')') || !hardware_delimiter(')')) goto done;
+    if (!(row=la_allocate(&work,question==1?3*pages:width*events,sizeof *row))) goto done;
+
+    /* Un accesso alla volta. slot è la riga della pagina toccata. */
+    for (size_t j=0;j<events;j++) {
+        long long wanted=event[j].address>>shift;
+        size_t at=ht_recency_find(&order,wanted),line=ht_recency_find(&buffer,wanted),slot=0;
+        int fault=at==order.count,hit=line<buffer.count;
+        if (!la_spend(&work,2*pages+buffer.count+1)) goto done;
+        if (fault && !ht_recency_clear(&order)) {ambiguous=1;goto done;}
+        while (page[slot].page!=(fault?order.key[0]:wanted)) slot++;
+        if (fault) {
+            size_t gone=ht_recency_find(&buffer,order.key[0]);
+            if (gone<buffer.count) ht_recency_drop(&buffer,gone);
+            if (page[slot].dirty && question==2) row[rows++]=page[slot].frame;
+            page[slot]=(HtPage){wanted,page[slot].frame,0};
+        }
+        ht_recency_drop(&order,fault?0:at);
+        order.key[order.count++]=wanted;
+        if (event[j].kind=='w') page[slot].dirty=1;
+        if (question==3) {
+            if (!hit && buffer.count==capacity && !ht_recency_clear(&buffer)) {ambiguous=1;goto done;}
+            if (hit) ht_recency_drop(&buffer,line);
+            else if (buffer.count==capacity) ht_recency_drop(&buffer,0);
+            buffer.key[buffer.count++]=wanted;
+            row[3*rows]=hit;
+        }
+        if (question==0 || question==3) {
+            row[rows*width+width-2]=fault;
+            row[rows*width+width-1]=(page[slot].frame<<shift)|(event[j].address&((1LL<<shift)-1));
+            rows++;
+        }
+    }
+    if (question==1) for (long long last=-1;rows<pages;) {
+        /* La mappa finale in ordine di pagina virtuale. */
+        size_t best=SIZE_MAX;
+        if (!la_spend(&work,pages)) goto done;
+        for (size_t j=0;j<pages;j++) if (page[j].page>last && (best==SIZE_MAX || page[j].page<page[best].page)) best=j;
+        long long *line=&row[3*rows++];
+        last=line[0]=page[best].page;
+        line[1]=page[best].frame;
+        line[2]=page[best].dirty;
+    }
+    if (!text_add(detail,sizeof detail,"(")) goto done;
+    for (size_t j=0;j<rows;j++) {
+        for (size_t k=0;k<width;k++)
+            if (!text_add(detail,sizeof detail,"%s%lld",k?",":width==1?(j?",":""):j?",(":"(",row[j*width+k])) goto done;
+        if (width>1 && !text_add(detail,sizeof detail,")")) goto done;
+    }
+    if (!text_add(detail,sizeof detail,")")) goto done;
+    claim=token.kind!=T_END;
+    if (claim && (!hardware_delimiter('=') || !ht_rows_claim(row,rows,width,&holds))) goto done;
+    if (token.kind!=T_END || syntax_error || work.error[0]) goto done;
+    if (!ht_deliver("page-map",source,"",detail,claim,holds,"by replaying the accesses",answer)) goto done;
+    proof_add("An address splits into its virtual page and an offset of $%lld$ bits. A missing page replaces the least recently used one, which is written to disk first when it is dirty. ",shift);
+    if (question==3) proof_add("The translation buffer replaces its own least recently used entry and discards the entry of a replaced page. ");
+    proof_add(question==0?"The pairs (fault, physical address) are $%s$.":question==1?"The final resident pages are $%s$.":
+        question==2?"The physical pages written to disk are, in order, $%s$.":"The triples (buffer hit, fault, physical address) are $%s$.",detail);
+    answer->proof=proof_text;
+done:
+    ht_finish(&work,"page maps",answer);
+    if (ambiguous && !work.error[0]) *answer=(Verdict){.outcome=NOT_PROVED,.reason="the replaced entry depends on a recency order that the source does not give"};
+    la_release(&work,row,(question==1?3*pages:width*events)*sizeof *row);
+    la_release(&work,buffer.key,room*sizeof *buffer.key);
+    la_release(&work,order.key,(pages+1)*sizeof *order.key);
+    la_release(&work,event,room*sizeof *event);
+    la_release(&work,page,room*sizeof *page);
+    la_release(&work,list,4*room*sizeof *list);
+    return 1;
+}
+
+/* =============================================================================
+ * 806. PROGRAMMI DI TRASFERIMENTI FRA REGISTRI
+ * =============================================================================
+ *
+ * Ogni processore dei libri descrive le istruzioni come trasferimenti:
+ * ADD(Ra,Rb,Rc) è r_c <- r_a + r_b, un salto assegna il contatore p. Qui il
+ * programma si scrive già così, quindi nessun insieme di istruzioni entra
+ * nel motore: larghezza della parola, passo del contatore, stato iniziale,
+ * trasferimenti e guasti sono dati.
+ *
+ * Una riga ha un indirizzo e dei trasferimenti contemporanei: i membri
+ * destri si calcolano tutti nello stato di prima. Se nessuno assegna p, p
+ * avanza del passo. Una riga vuota ferma il programma. I conti sono modulo
+ * 2^w; i confronti e lo scorrimento aritmetico leggono la parola con segno.
+ *
+ * Ciò che la sorgente non dà resta ignoto: un'operazione su un valore
+ * ignoto dà un valore ignoto. Un salto, un indirizzo di scrittura o una
+ * risposta che ne dipendono fermano la prova invece di scegliere un
+ * valore. Lo stesso vale per una scrittura sul programma, per un indirizzo
+ * fuori passo e per un'esecuzione che esce dalle righe date.
+ */
+
+#define HT_REGISTERS 64
+
+/* Una parola, oppure un valore ignoto se known è zero. */
+typedef struct { unsigned long long word; int known; } HtDatum;
+
+/* Nodo di espressione. op: '#' costante value, 'r' registro value, 'p'
+ * contatore, 'M' memoria all'indirizzo a, 'N' opposto e '!' complemento di
+ * a; '+' '-' '*' '&' '|' '^' fra a e b; 'L' 'R' 'S' scorrimenti a sinistra,
+ * a destra e aritmetico; '?' vale uno se a sta nella relazione value con b. */
+typedef struct { int op; size_t a,b; unsigned long long value; } HtNode;
+
+/* Un trasferimento verso 'p', il registro where o la memoria di indirizzo
+ * dato dal nodo where. test è il nodo della condizione, o SIZE_MAX. */
+typedef struct { int place; size_t where,value,test; } HtTransfer;
+
+/* Una riga: indirizzo e trasferimenti da first, count in tutto. */
+typedef struct { unsigned long long address; size_t first,count; } HtLine;
+
+/* Una cella di memoria usata; la tabella è ad indirizzamento aperto. */
+typedef struct { unsigned long long address; HtDatum word; int used; } HtCell;
+
+/* La macchina: programma, stato e contatori di righe eseguite, letture e
+ * scritture. blank dice che la memoria non nominata vale zero, constant
+ * che si leggono espressioni senza stato. next e place tengono valori e
+ * posti di una riga prima di scriverli. trouble è il motivo per cui
+ * l'esecuzione non è determinata. */
+typedef struct {
+    LaWork work;
+    HtNode *node;
+    HtTransfer *transfer;
+    HtLine *line;
+    HtCell *cell;
+    size_t room,nodes,transfers,lines,cells,used;
+    int width,blank,constant,depth;
+    unsigned long long mask;
+    long long step,executed,reads,writes;
+    HtDatum reg[HT_REGISTERS],counter,*next,*place;
+    const char *trouble;
+} HtMachine;
+
+/* Annota il primo motivo che ferma l'esecuzione. Ritorna sempre 0. */
+static int ht_trouble(HtMachine *q,const char *reason) {
+    if (!q->trouble) q->trouble=reason;
+    return 0;
+}
+
+/* La cella di address, aggiunta se manca. NULL a memoria finita. */
+static HtCell *ht_cell(HtMachine *q,unsigned long long address) {
+    if (2*(q->used+1)>q->cells) {
+        /* La tabella raddoppia e le celle si rimettono a posto. */
+        size_t cells=q->cells?2*q->cells:64;
+        HtCell *cell=la_allocate(&q->work,cells,sizeof *cell),*old=q->cell;
+        if (!cell || !la_spend(&q->work,cells)) {la_release(&q->work,cell,cells*sizeof *cell);return NULL;}
+        memset(cell,0,cells*sizeof *cell);
+        for (size_t j=0;j<q->cells;j++) if (old[j].used) {
+            size_t at=(size_t)(old[j].address*0x9E3779B97F4A7C15ULL>>20)&(cells-1);
+            while (cell[at].used) at=(at+1)&(cells-1);
+            cell[at]=old[j];
+        }
+        la_release(&q->work,old,q->cells*sizeof *old);
+        q->cell=cell;
+        q->cells=cells;
+    }
+    size_t at=(size_t)(address*0x9E3779B97F4A7C15ULL>>20)&(q->cells-1);
+    while (q->cell[at].used && q->cell[at].address!=address) at=(at+1)&(q->cells-1);
+    if (!q->cell[at].used) {
+        q->cell[at]=(HtCell){address,{0,q->blank},1};
+        q->used++;
+    }
+    return &q->cell[at];
+}
+
+/* Legge la memoria. Un indirizzo ignoto dà un valore ignoto. */
+static HtDatum ht_load(HtMachine *q,HtDatum address) {
+    HtCell *cell;
+    if (!address.known) return address;
+    if (address.word%(unsigned long long)q->step) return (HtDatum){0,ht_trouble(q,"a memory address is not a multiple of the word step")};
+    return (cell=ht_cell(q,address.word))?cell->word:(HtDatum){0,0};
+}
+
+/* Valore del nodo n nello stato corrente. Con q->reads conta le letture. */
+static HtDatum ht_value(HtMachine *q,size_t n) {
+    const HtNode *e=&q->node[n];
+    HtDatum a={0,1},b={0,1};
+    unsigned long long sign=1ULL<<(q->width-1),r=0;
+    if (!la_spend(&q->work,1)) return (HtDatum){0,0};
+    if (e->op=='#') return (HtDatum){e->value&q->mask,1};
+    if (e->op=='r') return q->reg[e->value];
+    if (e->op=='p') return q->counter;
+    a=ht_value(q,e->a);
+    if (e->op=='M') {q->reads++;return ht_load(q,a);}
+    if (e->op!='N' && e->op!='!') b=ht_value(q,e->b);
+    if (!a.known || !b.known) return (HtDatum){0,0};
+    unsigned long long x=a.word,y=b.word;
+    switch (e->op) {
+        case 'N': r=0-x; break;
+        case '!': r=~x; break;
+        case '+': r=x+y; break;
+        case '-': r=x-y; break;
+        case '*': r=x*y; break;
+        case '&': r=x&y; break;
+        case '|': r=x|y; break;
+        case '^': r=x^y; break;
+        case 'L': r=y<(unsigned)q->width?x<<y:0; break;
+        case 'R': r=y<(unsigned)q->width?x>>y:0; break;
+        case 'S':
+            /* Le posizioni liberate prendono il bit di segno. */
+            if (y>=(unsigned)q->width) y=(unsigned)q->width-1;
+            r=x>>y;
+            if (x&sign) r|=~(q->mask>>y);
+            break;
+        default:
+            /* Il segno invertito trasforma l'ordine con segno in quello senza. */
+            r=(unsigned)ht_compare((long long)(x^sign),(int)e->value,(long long)(y^sign));
+    }
+    return (HtDatum){r&q->mask,1};
+}
+
+/* Aggiunge un nodo e ne scrive l'indice. */
+static int ht_node(HtMachine *q,int op,size_t a,size_t b,unsigned long long value,size_t *out) {
+    if (q->nodes==q->room) return 0;
+    q->node[*out=q->nodes++]=(HtNode){op,a,b,value};
+    return 1;
+}
+
+static int ht_word_expression(HtMachine *q,size_t *out);
+
+/* Indice di un registro dopo la r: una cifra, o un numero fra graffe. */
+static int ht_register(unsigned long long *index) {
+    long long value;
+    if (!hardware_delimiter('_')) return 0;
+    int braced=hardware_delimiter('{');
+    if (!hardware_natural(&value) || value>=HT_REGISTERS || (!braced && value>9) || (braced && !hardware_delimiter('}'))) return 0;
+    *index=(unsigned long long)value;
+    return 1;
+}
+
+/* Numero, p, r_i, m_{E}, (E), [E rel E] oppure \neg fattore. */
+static int ht_factor(HtMachine *q,size_t *out) {
+    long long value;
+    unsigned long long index;
+    size_t a,b;
+    int relation;
+    if (q->depth>100) return la_error(&q->work,"an expression is nested too deeply" RESOURCE_LIMIT(RESOURCE_LENGTH));
+    if (token.kind==T_NUM) return hardware_natural(&value) && ht_node(q,'#',0,0,(unsigned long long)value,out);
+    if (q->constant && token.kind==T_LETTER) return 0;
+    if (token.kind==T_LETTER && token.ch=='p') {next_token();return ht_node(q,'p',0,0,0,out);}
+    if (token.kind==T_LETTER && token.ch=='r') {next_token();return ht_register(&index) && ht_node(q,'r',0,0,index,out);}
+    if (is_command("neg") || is_command("lnot")) {
+        next_token();
+        q->depth++;
+        int good=ht_factor(q,&a) && ht_node(q,'!',a,0,0,out);
+        q->depth--;
+        return good;
+    }
+    q->depth++;
+    int good=0;
+    if (token.kind==T_LETTER && token.ch=='m') {
+        next_token();
+        if (hardware_delimiter('_')) {
+            if (hardware_delimiter('{')) good=ht_word_expression(q,&a) && hardware_delimiter('}');
+            else good=hardware_natural(&value) && value<10 && ht_node(q,'#',0,0,(unsigned long long)value,&a);
+            good=good && ht_node(q,'M',a,0,0,out);
+        }
+    } else if (hardware_delimiter('('))
+        good=ht_word_expression(q,out) && hardware_delimiter(')');
+    else if (hardware_delimiter('['))
+        good=ht_word_expression(q,&a) && ht_relation(&relation) && ht_word_expression(q,&b) && hardware_delimiter(']') &&
+            ht_node(q,'?',a,b,(unsigned long long)relation,out);
+    q->depth--;
+    return good;
+}
+
+/* Somma di prodotti, con un segno iniziale. */
+static int ht_sum(HtMachine *q,size_t *out) {
+    size_t term;
+    int sign=hardware_delimiter('-')?'N':0;
+    for (int first=1;;first=0) {
+        if (!ht_factor(q,&term)) return 0;
+        while (is_command("cdot")) {
+            size_t other;
+            next_token();
+            if (!ht_factor(q,&other) || !ht_node(q,'*',term,other,0,&term)) return 0;
+        }
+        if (first) {if (sign && !ht_node(q,'N',term,0,0,&term)) return 0;*out=term;}
+        else if (!ht_node(q,sign,*out,term,0,out)) return 0;
+        if (hardware_delimiter('+')) sign='+';
+        else if (hardware_delimiter('-')) sign='-';
+        else return 1;
+    }
+}
+
+/* Uno scorrimento di somme, oppure una catena dello stesso operatore sui
+ * bit. Operatori diversi vogliono le parentesi. */
+static int ht_word_expression(HtMachine *q,size_t *out) {
+    static const struct { const char *name; int op; } bitwise[]={{"land",'&'},{"wedge",'&'},{"lor",'|'},{"vee",'|'},{"oplus",'^'}},
+        shift[]={{"ll",'L'},{"gg",'R'},{"ggg",'S'}};
+    int chain=0;
+    for (;;) {
+        size_t part,amount;
+        if (!ht_sum(q,&part)) return 0;
+        for (int j=0;j<3;j++) if (is_command(shift[j].name)) {
+            next_token();
+            if (!ht_sum(q,&amount) || !ht_node(q,shift[j].op,part,amount,0,&part)) return 0;
+            break;
+        }
+        if (!chain) *out=part;
+        else if (!ht_node(q,chain,*out,part,0,out)) return 0;
+        int next=0;
+        for (int j=0;j<5;j++) if (is_command(bitwise[j].name)) next=bitwise[j].op;
+        if (!next || (chain && next!=chain)) return !next;
+        chain=next;
+        next_token();
+    }
+}
+
+/* Legge un trasferimento e lo accoda a quelli della riga. */
+static int ht_transfer(HtMachine *q,HtLine *line) {
+    HtTransfer *t=&q->transfer[q->transfers++];
+    size_t left,right;
+    int relation;
+    t->test=SIZE_MAX;
+    line->count++;
+    /* Una destinazione è un fattore senza parentesi: si legge come
+     * espressione, e se segue un confronto era la condizione. */
+    int plain=token.kind==T_LETTER;
+    if (!ht_word_expression(q,&left)) return 0;
+    if (!is_command("leftarrow")) {
+        if (!ht_relation(&relation) || !ht_word_expression(q,&right) || !is_command("implies") ||
+            !ht_node(q,'?',left,right,(unsigned long long)relation,&t->test)) return 0;
+        next_token();
+        plain=token.kind==T_LETTER;
+        if (!ht_word_expression(q,&left) || !is_command("leftarrow")) return 0;
+    }
+    next_token();
+    const HtNode *place=&q->node[left];
+    if (!plain || (place->op!='p' && place->op!='r' && place->op!='M')) return 0;
+    t->place=place->op;
+    t->where=place->op=='M'?place->a:(size_t)place->value;
+    return ht_word_expression(q,&t->value);
+}
+
+/* Legge lo stato iniziale: p, r_i, m_{E} uguali a espressioni costanti;
+ * r=0 e m=0 azzerano tutto ciò che non è nominato altrove. */
+static int ht_state(HtMachine *q) {
+    size_t node,address;
+    unsigned long long named=0,index;
+    int blank=0;
+    if (!hardware_delimiter('(')) return 0;
+    q->constant=1;
+    do {
+        int place=token.kind==T_LETTER?token.ch:0;
+        if (place!='p' && place!='r' && place!='m') return 0;
+        next_token();
+        if ((place=='r' || place=='m') && hardware_delimiter('=')) {
+            long long zero;
+            if (!hardware_natural(&zero) || zero) return 0;
+            /* Le celle si creano solo quando sono nominate o lette. */
+            if (place=='r') blank=1; else q->blank=1;
+            continue;
+        }
+        HtCell *cell=NULL;
+        if (place=='r' && !ht_register(&index)) return 0;
+        if (place=='m') {
+            long long value;
+            if (!hardware_delimiter('_')) return 0;
+            if (hardware_delimiter('{')) {if (!ht_word_expression(q,&address) || !hardware_delimiter('}')) return 0;}
+            else if (!hardware_natural(&value) || value>9 || !ht_node(q,'#',0,0,(unsigned long long)value,&address)) return 0;
+        }
+        if (!hardware_delimiter('=') || !ht_word_expression(q,&node)) return 0;
+        HtDatum value=ht_value(q,node);
+        if (place=='p') {if (q->counter.known) return 0;q->counter=value;}
+        else if (place=='r') {if (named>>index&1) return 0;named|=1ULL<<index;q->reg[index]=value;}
+        else {
+            HtDatum at=ht_value(q,address);
+            size_t before=q->used;
+            if (at.word%(unsigned long long)q->step || !(cell=ht_cell(q,at.word)) || q->used==before) return 0;
+            cell->word=value;
+        }
+    } while (hardware_delimiter(','));
+    for (int j=0;j<HT_REGISTERS && blank;j++) if (!(named>>j&1)) q->reg[j]=(HtDatum){0,1};
+    q->constant=0;
+    return hardware_delimiter(')');
+}
+
+/* Legge stato e righe, "(stato),(riga,...)". Gli indirizzi delle righe
+ * sono distinti e multipli del passo. */
+static int ht_program(HtMachine *q) {
+    if (!ht_state(q) || !q->counter.known || !hardware_delimiter(',') || !hardware_delimiter('(')) return 0;
+    do {
+        HtLine *line=&q->line[q->lines];
+        long long address;
+        if (!hardware_delimiter('(') || !hardware_natural(&address) || (unsigned long long)address>q->mask || address%q->step) return 0;
+        *line=(HtLine){.address=(unsigned long long)address};
+        if (!la_spend(&q->work,q->lines+1)) return 0;
+        for (size_t j=0;j<q->lines;j++) if (q->line[j].address==line->address) return 0;
+        line->first=q->transfers;
+        while (hardware_delimiter(',')) if (!ht_transfer(q,line)) return 0;
+        if (!hardware_delimiter(')')) return 0;
+        q->lines++;
+    } while (hardware_delimiter(','));
+    return hardware_delimiter(')');
+}
+
+/* Legge "(w,s" del pedice: bit della parola e passo del contatore. */
+static int ht_word_size(HtMachine *q) {
+    long long width;
+    if (!hardware_delimiter('_') || !hardware_delimiter('{') || !hardware_delimiter('(') || !hardware_natural(&width) || width<1 || width>63 ||
+        !hardware_delimiter(',') || !hardware_natural(&q->step) || q->step<1) return 0;
+    q->width=(int)width;
+    q->mask=~0ULL>>(64-width);
+    return 1;
+}
+
+/* Prepara e libera la macchina per una sorgente. */
+static int ht_machine_open(HtMachine *q,const char *source) {
+    *q=(HtMachine){.work=la_work(),.room=strlen(source)+1};
+    if (qa_budget_left()<q->work.operation_limit) q->work.operation_limit=qa_budget_left();
+    q->node=la_allocate(&q->work,q->room,sizeof *q->node);
+    q->transfer=la_allocate(&q->work,q->room,sizeof *q->transfer);
+    q->line=la_allocate(&q->work,q->room,sizeof *q->line);
+    q->next=la_allocate(&q->work,q->room,sizeof *q->next);
+    q->place=la_allocate(&q->work,q->room,sizeof *q->place);
+    return q->node && q->transfer && q->line && q->next && q->place;
+}
+static void ht_machine_close(HtMachine *q) {
+    la_release(&q->work,q->cell,q->cells*sizeof *q->cell);
+    la_release(&q->work,q->place,q->room*sizeof *q->place);
+    la_release(&q->work,q->next,q->room*sizeof *q->next);
+    la_release(&q->work,q->line,q->room*sizeof *q->line);
+    la_release(&q->work,q->transfer,q->room*sizeof *q->transfer);
+    la_release(&q->work,q->node,q->room*sizeof *q->node);
+}
+
+/* La riga all'indirizzo del contatore, cercata a partire da quella che
+ * segue *at. NULL se l'esecuzione esce dal programma. */
+static const HtLine *ht_fetch(HtMachine *q,size_t *at) {
+    for (size_t looked=0;looked<q->lines;looked++) {
+        *at=*at%q->lines;
+        const HtLine *line=&q->line[(*at)++];
+        if (line->address==q->counter.word) return la_spend(&q->work,looked+1)?line:NULL;
+    }
+    ht_trouble(q,"the execution leaves the written program");
+    return NULL;
+}
+
+/* Esegue una riga: i trasferimenti si calcolano tutti in next, poi si
+ * scrivono. place[j].known dice quali avvengono. Ritorna 0 a budget finito
+ * o con q->trouble scritto. */
+static int ht_run_line(HtMachine *q,const HtLine *line) {
+    const HtTransfer *t=&q->transfer[line->first];
+    HtDatum *next=q->next,*place=q->place;
+    for (size_t j=0;j<line->count;j++) {
+        HtDatum go=t[j].test==SIZE_MAX?(HtDatum){1,1}:ht_value(q,t[j].test);
+        if (!go.known) return ht_trouble(q,"a condition depends on a value that the source does not give");
+        place[j].known=(int)go.word;
+        if (!go.word) continue;
+        next[j]=ht_value(q,t[j].value);
+        if (t[j].place!='M') {place[j].word=t[j].where;continue;}
+        HtDatum address=ht_value(q,t[j].where);
+        if (!address.known) return ht_trouble(q,"a store address depends on a value that the source does not give");
+        if (address.word%(unsigned long long)q->step) return ht_trouble(q,"a memory address is not a multiple of the word step");
+        if (!la_spend(&q->work,q->lines)) return 0;
+        for (size_t k=0;k<q->lines;k++) if (q->line[k].address==address.word) return ht_trouble(q,"the program writes over its own instructions");
+        place[j].word=address.word;
+    }
+
+    /* Due scritture dello stesso posto non hanno un esito. */
+    if (!la_spend(&q->work,line->count*line->count+1)) return 0;
+    for (size_t j=0;j<line->count;j++) for (size_t k=0;k<j;k++)
+        if (place[j].known && place[k].known && t[j].place==t[k].place && place[j].word==place[k].word) return ht_trouble(q,"one instruction writes the same place twice");
+    q->executed++;
+    q->counter.word=(q->counter.word+(unsigned long long)q->step)&q->mask;
+    for (size_t j=0;j<line->count;j++) if (place[j].known) {
+        if (t[j].place=='p') q->counter=next[j];
+        else if (t[j].place=='r') q->reg[t[j].where]=next[j];
+        else {
+            HtCell *cell=ht_cell(q,place[j].word);
+            if (!cell) return 0;
+            cell->word=next[j];
+            q->writes++;
+        }
+    }
+    if (q->trouble || q->work.error[0]) return 0;
+    return q->counter.known?1:ht_trouble(q,"a jump target depends on a value that the source does not give");
+}
+
+/* Vero se l'esecuzione si ferma prima di line: è vuota, o è il passaggio
+ * numero *times da stop. Una riga vuota prima di quel passaggio è un
+ * motivo scritto in q->trouble. */
+static int ht_stops(HtMachine *q,const HtLine *line,long long stop,long long *times) {
+    if (*times && line->address==(unsigned long long)stop && !--*times) return 1;
+    if (!line->count && *times) ht_trouble(q,"the program halts before the requested stop");
+    return !line->count;
+}
+
+/* Legge un numero affermato e lo confronta con value. Una parola si può
+ * scrivere anche come intero negativo, un conto no. */
+static int ht_claimed_word(const HtMachine *q,HtDatum value,int word,int *holds) {
+    long long stated;
+    int minus=hardware_delimiter('-');
+    if (!hardware_natural(&stated)) return 0;
+    if (minus?!word || stated<1 || (unsigned long long)stated>1ULL<<(q->width-1) || ((0-(unsigned long long)stated)&q->mask)!=value.word:
+        (unsigned long long)stated!=value.word) *holds=0;
+    return 1;
+}
+
+/* Riconosce le tre domande del capitolo: valori alla fine, valori a un
+ * passaggio, conti. Ritorna 0 se la sorgente non le contiene. */
+static int prove_word_program(const char *source,Verdict *answer) {
+    static const char *const names[]={"WordRun","WordBreak","WordCounts"};
+    static char detail[ANSWER_BYTES];
+    if (!strstr(source,"{WordRun}") && !strstr(source,"{WordBreak}") && !strstr(source,"{WordCounts}")) return 0;
+    matrix_start(source);
+    const char *after=NULL;
+    int question=0;
+    for (int j=0;j<3 && !after;j++) if ((after=operator_word_ahead(names[j]))) question=j;
+    if (!after) {syntax_error=NULL;return 0;}
+    cursor=after;
+    next_token();
+    HtMachine q;
+    int ready=ht_machine_open(&q,source),claim=0,holds=1;
+    size_t asked=0,at=0;
+    long long stop=0,times=0;
+    size_t *ask=la_allocate(&q.work,q.room,sizeof *ask);
+    detail[0]=0;
+    *answer=(Verdict){.outcome=UNSUPPORTED,.reason="a register transfer program needs a width from 1 to 63 and a word step, an initial state with p, lines (address, transfers) at distinct multiples of the step, expressions to report, and a well-formed claim"};
+    if (!ask || !ready || !ht_word_size(&q)) goto done;
+    if (question==1 && (!hardware_delimiter(',') || !hardware_natural(&stop) || !hardware_delimiter(',') || !hardware_natural(&times) || times<1)) goto done;
+    if (!hardware_delimiter(')') || !hardware_delimiter('}') || !hardware_delimiter('(') || !ht_program(&q)) goto done;
+    if (question<2) {
+        if (!hardware_delimiter(',') || !hardware_delimiter('(')) goto done;
+        do if (!ht_word_expression(&q,&ask[asked++])) goto done; while (hardware_delimiter(','));
+        if (!hardware_delimiter(')')) goto done;
+    }
+    if (!hardware_delimiter(')')) goto done;
+    claim=token.kind!=T_END;
+    if (claim && (!hardware_delimiter('=') || !hardware_delimiter('('))) goto done;
+    for (const HtLine *line;(line=ht_fetch(&q,&at)) && !ht_stops(&q,line,stop,&times);) if (!ht_run_line(&q,line)) break;
+    if (q.trouble || q.work.error[0]) goto done;
+
+    /* I valori chiesti, ognuno confrontato con quello affermato. */
+    long long counts[3]={q.executed,q.reads,q.writes};
+    for (size_t j=0;j<(question<2?asked:3);j++) {
+        HtDatum value=question<2?ht_value(&q,ask[j]):(HtDatum){(unsigned long long)counts[j],1};
+        if (q.trouble || q.work.error[0]) goto done;
+        if (!value.known) {ht_trouble(&q,"a requested value depends on a value that the source does not give");goto done;}
+        if (!text_add(detail,sizeof detail,"%s%llu",j?",":"(",value.word)) goto done;
+        if (claim && ((j && !hardware_delimiter(',')) || !ht_claimed_word(&q,value,question<2,&holds))) goto done;
+    }
+    if (!text_add(detail,sizeof detail,")") || (claim && !hardware_delimiter(')'))) goto done;
+    if (token.kind!=T_END || syntax_error) goto done;
+    if (!ht_deliver("word-run",source,"",detail,claim,holds,"by executing the register transfers",answer)) goto done;
+    proof_add("The transfers of one line use the state before it, with arithmetic modulo $2^{%d}$. ",q.width);
+    proof_add(question==1?"The execution reaches the requested stop after $%lld$ instructions. ":"The execution halts after $%lld$ instructions. ",q.executed);
+    proof_add(question<2?"The requested values are $%s$.":"The executed instructions, memory reads and memory writes are $%s$.",detail);
+    answer->proof=proof_text;
+done:
+    ht_finish(&q.work,"register transfer programs",answer);
+    if (q.trouble && !q.work.error[0]) *answer=(Verdict){.outcome=NOT_PROVED,.reason=q.trouble};
+    la_release(&q.work,ask,q.room*sizeof *ask);
+    ht_machine_close(&q);
+    return 1;
+}
+
+/* =============================================================================
+ * 807. TEMPI DI UN PROCESSORE A STADI
+ * =============================================================================
+ *
+ * Il programma è quello del capitolo 806; qui si aggiunge quando ogni riga
+ * passa dallo stadio che legge i registri. Uno stadio contiene una riga per
+ * volta e le righe non si sorpassano, quindi la cronologia di tutti gli
+ * stadi segue da quella dello stadio di lettura. Tre numeri descrivono il
+ * processore, qualunque sia il numero degli stadi e delle scorciatoie:
+ *   a  la distanza minima fra la lettura di chi calcola un registro e la
+ *      lettura di chi lo usa;
+ *   l  la stessa distanza se il valore viene dalla memoria;
+ *   t  la distanza fra un salto preso e la riga di arrivo: i t-1 cicli in
+ *      mezzo sono occupati da righe annullate.
+ * Il Beta a cinque stadi con tutte le scorciatoie ha (1,3,2); senza
+ * scorciatoie il valore si legge dopo l'ultimo stadio, (4,4,2).
+ *
+ * Una riga entra nello stadio un ciclo dopo la lettura della precedente, o
+ * t cicli dopo un salto preso, e legge al primo ciclo in cui ogni registro
+ * nominato è abbastanza lontano da chi l'ha scritto. L'attesa è uno stallo.
+ * Contano i registri nominati, anche in un trasferimento che poi non
+ * avviene, perché il processore li confronta prima di saperlo.
+ *
+ * ExposedRun descrive invece un processore senza controllo: nessuno stallo,
+ * chi legge troppo presto trova il valore vecchio, e dopo un salto preso si
+ * eseguono comunque e righe.
+ */
+
+#define HT_LATENCY 64
+
+/* I numeri a, l, t, e. */
+typedef struct { long long result,load,branch,exposed; } HtPipeline;
+
+/* Una scrittura non ancora leggibile: registro, valore e primo ciclo. */
+typedef struct { size_t index; HtDatum value; long long visible; } HtPending;
+
+/* Aggiunge a *reads i registri letti dal nodo n; *loads se legge memoria. */
+static int ht_operands(HtMachine *q,size_t n,unsigned long long *reads,int *loads) {
+    const HtNode *e=&q->node[n];
+    if (!la_spend(&q->work,1)) return 0;
+    if (e->op=='r') *reads|=1ULL<<e->value;
+    if (e->op=='M') *loads=1;
+    if (e->op=='#' || e->op=='r' || e->op=='p') return 1;
+    return ht_operands(q,e->a,reads,loads) && (e->op=='N' || e->op=='!' || e->op=='M' || ht_operands(q,e->b,reads,loads));
+}
+
+/* I registri che la riga nomina come operandi. */
+static int ht_line_reads(HtMachine *q,const HtLine *line,unsigned long long *reads) {
+    int loads;
+    *reads=0;
+    for (size_t j=0;j<line->count;j++) {
+        const HtTransfer *t=&q->transfer[line->first+j];
+        if (!ht_operands(q,t->value,reads,&loads) || (t->test!=SIZE_MAX && !ht_operands(q,t->test,reads,&loads)) ||
+            (t->place=='M' && !ht_operands(q,t->where,reads,&loads))) return 0;
+    }
+    return 1;
+}
+
+/* Distanza minima da rispettare per il registro scritto da t. */
+static long long ht_latency(HtMachine *q,const HtTransfer *t,const HtPipeline *pipe) {
+    unsigned long long reads=0;
+    int loads=0;
+    ht_operands(q,t->value,&reads,&loads);
+    return loads?pipe->load:pipe->result;
+}
+
+/* Vero se l'ultima riga eseguita ha assegnato il contatore. */
+static int ht_jumped(const HtMachine *q,const HtLine *line) {
+    for (size_t j=0;j<line->count;j++) if (q->place[j].known && q->transfer[line->first+j].place=='p') return 1;
+    return 0;
+}
+
+/* Esegue con gli stalli, dal ciclo first. Con question 0 scrive in row le
+ * terne (indirizzo, ingresso, lettura), con 1 le terne (ciclo, registro,
+ * distanza da chi l'ha scritto, zero se nessuna riga eseguita), fino a room.
+ * lost conta stalli e cicli annullati, quelli della riga finale compresi. */
+static int ht_pipe_schedule(HtMachine *q,const HtPipeline *pipe,int question,long long first,long long stop,long long times,
+                       long long (*row)[3],size_t room,size_t *rows,long long lost[2]) {
+    long long ready[HT_REGISTERS]={0},written[HT_REGISTERS]={0},read=first-1;
+    unsigned long long known=0;
+    int jumped=0;
+    for (size_t at=0;;) {
+        const HtLine *line=ht_fetch(q,&at);
+        if (!line) return 0;
+        int last=ht_stops(q,line,stop,&times);
+        unsigned long long reads;
+        if (q->trouble || !ht_line_reads(q,line,&reads)) return 0;
+        long long enter=read+1+(jumped?pipe->branch-1:0);
+        lost[1]+=jumped?pipe->branch-1:0;
+        read=enter;
+        for (int r=0;r<HT_REGISTERS;r++) if ((reads&known)>>r&1 && ready[r]>read) read=ready[r];
+        lost[0]+=read-enter;
+        if (last) return 1;
+        if (question==0) {
+            if (*rows==room) return la_error(&q->work,"the pipeline table is too long" RESOURCE_LIMIT(RESOURCE_LENGTH));
+            memcpy(row[(*rows)++],(long long[3]){(long long)line->address,enter,read},sizeof *row);
+        }
+        for (int r=0;r<HT_REGISTERS && question==1;r++) if (reads>>r&1) {
+            if (*rows==room) return la_error(&q->work,"the pipeline table is too long" RESOURCE_LIMIT(RESOURCE_LENGTH));
+            memcpy(row[(*rows)++],(long long[3]){read,r,known>>r&1?read-written[r]:0},sizeof *row);
+        }
+        if (!ht_run_line(q,line)) return 0;
+        for (size_t j=0;j<line->count;j++) {
+            const HtTransfer *t=&q->transfer[line->first+j];
+            if (!q->place[j].known || t->place!='r') continue;
+            known|=1ULL<<t->where;
+            written[t->where]=read;
+            ready[t->where]=read+ht_latency(q,t,pipe);
+        }
+        jumped=ht_jumped(q,line);
+    }
+}
+
+/* Rende leggibili le scritture in attesa fino al ciclo now. Fra due
+ * scritture dello stesso registro vince la riga più recente, anche se la
+ * più vecchia diventa leggibile dopo. */
+static void ht_settle(HtMachine *q,HtPending *wait,size_t *waiting,long long now) {
+    size_t kept=0;
+    for (size_t j=0;j<*waiting;j++) {
+        if (wait[j].visible>now) {wait[kept++]=wait[j];continue;}
+        q->reg[wait[j].index]=wait[j].value;
+        /* Quelle più vecchie dello stesso registro sono già in testa. */
+        size_t left=0;
+        for (size_t k=0;k<kept;k++) if (wait[k].index!=wait[j].index) wait[left++]=wait[k];
+        kept=left;
+    }
+    *waiting=kept;
+}
+
+/* Esegue senza stalli, con le scritture visibili dopo la loro distanza. */
+static int ht_exposed(HtMachine *q,const HtPipeline *pipe) {
+    size_t room=(size_t)HT_LATENCY*HT_REGISTERS,waiting=0;
+    HtPending *wait=la_allocate(&q->work,room,sizeof *wait);
+    HtDatum before[HT_REGISTERS],target={0,0};
+    long long now=0,slots=0,times=0;
+    int good=0;
+    if (!wait) return 0;
+    for (size_t at=0;;now++) {
+        const HtLine *line=ht_fetch(q,&at);
+        if (!line || !la_spend(&q->work,HT_REGISTERS+waiting)) break;
+        if (ht_stops(q,line,0,&times)) {
+            if (slots) ht_trouble(q,"the program halts among the lines that follow a taken jump");
+            else good=1;
+            break;
+        }
+        ht_settle(q,wait,&waiting,now);
+        memcpy(before,q->reg,sizeof before);
+        if (!ht_run_line(q,line)) break;
+        for (size_t j=0;j<line->count;j++) {
+            const HtTransfer *t=&q->transfer[line->first+j];
+            if (!q->place[j].known || t->place!='r') continue;
+            wait[waiting++]=(HtPending){t->where,q->next[j],now+ht_latency(q,t,pipe)};
+            q->reg[t->where]=before[t->where];
+        }
+
+        /* Il salto ha effetto dopo le righe che lo seguono. */
+        if (ht_jumped(q,line)) {
+            if (slots) {ht_trouble(q,"a taken jump stands among the lines that follow another one");break;}
+            target=q->counter;
+            slots=pipe->exposed+1;
+            q->counter=(HtDatum){(line->address+(unsigned long long)q->step)&q->mask,1};
+        }
+        if (slots && !--slots) {q->counter=target;now+=pipe->branch-1-pipe->exposed;}
+    }
+    ht_settle(q,wait,&waiting,LLONG_MAX);
+    la_release(&q->work,wait,room*sizeof *wait);
+    return good;
+}
+
+/* Confronta le terne affermate, "((x,y,z),...)", con quelle calcolate. */
+static int ht_claimed_rows(const long long (*row)[3],size_t rows,int *holds) {
+    size_t count=0;
+    if (!hardware_delimiter('(')) return 0;
+    while (!hardware_delimiter(')')) {
+        if (count && !hardware_delimiter(',')) return 0;
+        for (int k=0;k<3;k++) {
+            long long stated;
+            if (!hardware_delimiter(k?',':'(') || !hardware_natural(&stated)) return 0;
+            if (count>=rows || stated!=row[count][k]) *holds=0;
+        }
+        if (!hardware_delimiter(')')) return 0;
+        count++;
+    }
+    if (count!=rows) *holds=0;
+    return 1;
+}
+
+/* Riconosce le quattro domande del capitolo: cronologia, provenienza degli
+ * operandi, conti dei cicli, valori di un processore senza controllo.
+ * Ritorna 0 se la sorgente non le contiene. */
+static int prove_pipeline(const char *source,Verdict *answer) {
+    static const char *const names[]={"PipelineRows","PipelineSources","PipelineCounts","ExposedRun"};
+    static char detail[ANSWER_BYTES];
+    if (!strstr(source,"{Pipeline") && !strstr(source,"{ExposedRun}")) return 0;
+    matrix_start(source);
+    const char *after=NULL;
+    int question=0;
+    for (int j=0;j<4 && !after;j++) if ((after=operator_word_ahead(names[j]))) question=j;
+    if (!after) {syntax_error=NULL;return 0;}
+    cursor=after;
+    next_token();
+    HtMachine q;
+    int ready=ht_machine_open(&q,source),claim=0,holds=1;
+    size_t asked=0,rows=0,room=ANSWER_BYTES/8;
+    long long first=1,stop=0,times=0,lost[2]={0,0},(*row)[3]=la_allocate(&q.work,room,sizeof *row);
+    size_t *ask=la_allocate(&q.work,q.room,sizeof *ask);
+    HtPipeline pipe={0};
+    detail[0]=0;
+    *answer=(Verdict){.outcome=UNSUPPORTED,.reason="a pipelined run needs the word size and step, the distances from a result, a load and a taken jump from 1 to 64, a register transfer program, and a well-formed claim"};
+    if (!row || !ask || !ready || !ht_word_size(&q)) goto done;
+    if (!hardware_delimiter(',') || !hardware_natural(&pipe.result) || !hardware_delimiter(',') || !hardware_natural(&pipe.load) ||
+        !hardware_delimiter(',') || !hardware_natural(&pipe.branch) || pipe.result<1 || pipe.load<1 || pipe.branch<1 ||
+        pipe.result>HT_LATENCY || pipe.load>HT_LATENCY || pipe.branch>HT_LATENCY) goto done;
+    if (question==3) {if (!hardware_delimiter(',') || !hardware_natural(&pipe.exposed) || pipe.exposed>=pipe.branch) goto done;}
+    else if (hardware_delimiter(',') && (!hardware_natural(&stop) || !hardware_delimiter(',') || !hardware_natural(&times) || times<1)) goto done;
+    if (!hardware_delimiter(')') || !hardware_delimiter('}') || !hardware_delimiter('(')) goto done;
+    if (question<2 && (!hardware_natural(&first) || first>1LL<<40 || !hardware_delimiter(','))) goto done;
+    if (!ht_program(&q)) goto done;
+    if (question==3) {
+        if (!hardware_delimiter(',') || !hardware_delimiter('(')) goto done;
+        do if (!ht_word_expression(&q,&ask[asked++])) goto done; while (hardware_delimiter(','));
+        if (!hardware_delimiter(')')) goto done;
+    }
+    if (!hardware_delimiter(')')) goto done;
+    claim=token.kind!=T_END;
+    if (claim && !hardware_delimiter('=')) goto done;
+    if (question==3?!ht_exposed(&q,&pipe):!ht_pipe_schedule(&q,&pipe,question,first,stop,times,row,room,&rows,lost)) goto done;
+
+    if (question<2) {
+        for (size_t j=0;j<rows;j++) if (!text_add(detail,sizeof detail,"%s(%lld,%lld,%lld)",j?",":"(",row[j][0],row[j][1],row[j][2])) goto done;
+        if (!text_add(detail,sizeof detail,rows?")":"()") || (claim && !ht_claimed_rows((const long long (*)[3])row,rows,&holds))) goto done;
+    } else {
+        long long counts[3]={q.executed,lost[0],lost[1]};
+        if (claim && !hardware_delimiter('(')) goto done;
+        for (size_t j=0;j<(question==3?asked:3);j++) {
+            HtDatum value=question==3?ht_value(&q,ask[j]):(HtDatum){(unsigned long long)counts[j],1};
+            if (q.trouble || q.work.error[0]) goto done;
+            if (!value.known) {ht_trouble(&q,"a requested value depends on a value that the source does not give");goto done;}
+            if (!text_add(detail,sizeof detail,"%s%llu",j?",":"(",value.word) || (claim && j && !hardware_delimiter(','))) goto done;
+            if (claim && !ht_claimed_word(&q,value,question==3,&holds)) goto done;
+        }
+        if (!text_add(detail,sizeof detail,")") || (claim && !hardware_delimiter(')'))) goto done;
+    }
+    if (token.kind!=T_END || syntax_error) goto done;
+    if (!ht_deliver("pipeline-run",source,"",detail,claim,holds,"by timing the register read of every executed line",answer)) goto done;
+    if (question==3) {
+        proof_add("Lines are read in consecutive cycles without waiting. A register shows a computed value after $%lld$ cycles and a loaded value after $%lld$, and its earlier value until then. ",pipe.result,pipe.load);
+        proof_add("After a taken jump $%lld$ further lines run, and the target is read $%lld$ cycles after the jump. The requested values are $%s$.",pipe.exposed,pipe.branch,detail);
+    } else {
+        proof_add("A line reads its registers at least $%lld$ cycles after the line that computed them, or $%lld$ if the value was loaded, and a target is read at least $%lld$ cycles after a taken jump. ",pipe.result,pipe.load,pipe.branch);
+        proof_add("Each line reads at the first cycle that respects these distances and follows the previous line. ");
+        proof_add(question==0?"The address, the cycle of arrival at the reading stage and the cycle of reading of each line are $%s$.":
+            question==1?"The cycle, the register and the distance from the line that wrote it, or zero if none did, are $%s$.":
+            "The executed instructions, the stalled cycles and the annulled cycles are $%s$.",detail);
+    }
+    answer->proof=proof_text;
+done:
+    ht_finish(&q.work,"pipelined runs",answer);
+    if (q.trouble && !q.work.error[0]) *answer=(Verdict){.outcome=NOT_PROVED,.reason=q.trouble};
+    la_release(&q.work,ask,q.room*sizeof *ask);
+    la_release(&q.work,row,room*sizeof *row);
+    ht_machine_close(&q);
+    return 1;
+}
+
+/* =============================================================================
+ * 808. MEMORIA CONDIVISA CON ACCESSI RIORDINATI
+ * =============================================================================
+ *
+ * Alcuni fili eseguono istruzioni atomiche del capitolo 806 su registri
+ * propri e celle comuni. Con la coerenza sequenziale ogni filo segue il
+ * suo testo e i fili si alternano in un ordine qualunque. Un modello
+ * rilassato lascia passare un'istruzione davanti a una precedente del suo
+ * filo. Il modello è un dato: l'insieme delle coppie (prima, dopo) che si
+ * possono scambiare, con r lettura e w scrittura. (w,r) da sola è il total
+ * store ordering, con (w,w) il partial store ordering, tutte e quattro il
+ * weak ordering, nessuna la coerenza sequenziale.
+ *
+ * Un'istruzione aspetta una precedente dello stesso filo se
+ *   (a) usa un registro che quella è l'ultima a scrivere prima di lei;
+ *   (b) toccano una cella comune;
+ *   (c) una coppia dei loro accessi non è fra quelle rilassate;
+ *   (d) una barriera scritta in mezzo contiene una coppia dei loro accessi.
+ * I registri si rinominano: ogni lettura prende il valore dello scrittore
+ * (a), quindi due scritture dello stesso registro non si aspettano. Ogni
+ * scrittura diventa visibile a tutti i fili nello stesso momento.
+ *
+ * Gli esiti sono i valori chiesti quando tutto è eseguito, letti da una
+ * visita di tutti gli stati. Un'istruzione che non tocca la memoria
+ * commuta con ogni altra: appena è pronta si esegue lei sola.
+ *
+ * Il minimo numero di barriere. Una barriera ferma un'esecuzione se questa
+ * scambia una coppia che la barriera separa. Ogni esecuzione con un esito
+ * non sequenziale deve essere fermata, quindi le barriere sono un insieme
+ * che interseca tutti gli insiemi di quelle che fermano le singole
+ * esecuzioni. Il metodo alterna due passi:
+ *   1. il più piccolo insieme che ferma le esecuzioni trovate finora;
+ *   2. la visita con quelle barriere, che trova altre esecuzioni da
+ *      fermare oppure mostra che gli esiti sono quelli sequenziali.
+ * Al passo 1 ogni insieme più piccolo lascia passare un'esecuzione
+ * vietata; al passo 2 l'insieme trovato basta: il numero è il minimo.
+ */
+
+#define HT_THREADS 8
+
+/* Un'istruzione, riga della macchina. kind ha il bit 1 se legge la memoria
+ * e il bit 2 se la scrive; cells le celle comuni toccate, fence le coppie
+ * delle barriere scritte subito prima, need le istruzioni del filo che
+ * deve aspettare. Una coppia (a,b) è il bit 2a+b, con r=0 e w=1. */
+typedef struct { int kind,fence; unsigned long long registers,cells,need; } HtAtom;
+
+/* Un valore chiesto: la cella where, o il registro which del filo where. */
+typedef struct { int place; size_t where,which; } HtWanted;
+
+/* I fili sono le righe da first[t] a first[t+1] della macchina, con lines
+ * righe in tutto. place sono gli indirizzi delle celle comuni e start i
+ * registri iniziali. Uno stato ha una maschera di istruzioni eseguite per
+ * filo, il valore scritto da ogni trasferimento e quello di ogni cella; un
+ * valore ignoto vale -1. */
+typedef struct {
+    HtMachine m;
+    HtAtom *access;
+    HtWanted *wanted;
+    HtDatum start[HT_REGISTERS];
+    unsigned long long place[64];
+    size_t lines,threads,places,asked,first[HT_THREADS+1];
+    int relaxed;
+} HtThreads;
+
+/* Insieme ordinato di n-uple di parole, width ciascuna. */
+typedef struct { unsigned long long *value; size_t count,room,width; } HtTuples;
+
+/* Indice della cella comune di indirizzo address, aggiunta se manca.
+ * SIZE_MAX se l'indirizzo è fuori passo. */
+static size_t ht_shared_place(HtThreads *q,unsigned long long address) {
+    size_t j=0;
+    if (address%(unsigned long long)q->m.step) return SIZE_MAX;
+    while (j<q->places && q->place[j]!=address) j++;
+    if (j==64) {la_error(&q->m.work,"at most sixty-four shared cells are explored" RESOURCE_LIMIT(RESOURCE_WORK));return SIZE_MAX;}
+    if (j==q->places) q->place[q->places++]=address;
+    return j;
+}
+
+/* Raccoglie registri e celle usati dal nodo n. Gli indirizzi sono
+ * costanti: le celle toccate non dipendono dall'esecuzione. */
+static int ht_thread_operands(HtThreads *q,size_t n,unsigned long long *registers,unsigned long long *cells) {
+    const HtNode *e=&q->m.node[n];
+    if (e->op=='#') return 1;
+    if (e->op=='p') return 0;
+    if (e->op=='r') {*registers|=1ULL<<e->value;return 1;}
+    if (e->op=='M') {
+        HtDatum address=ht_value(&q->m,e->a);
+        size_t at=address.known?ht_shared_place(q,address.word):SIZE_MAX;
+        if (at==SIZE_MAX) return 0;
+        *cells|=1ULL<<at;
+        return 1;
+    }
+    return ht_thread_operands(q,e->a,registers,cells) && (e->op=='N' || e->op=='!' || ht_thread_operands(q,e->b,registers,cells));
+}
+
+/* Legge \varnothing o {(a,b),...} con a e b fra r e w. */
+static int ht_access_pairs(int *pairs) {
+    *pairs=0;
+    if (is_command("varnothing")) {next_token();return 1;}
+    if (!hardware_delimiter(ESCAPED+'{')) return 0;
+    do {
+        int bit=0;
+        for (int k=0;k<2;k++) {
+            if (!hardware_delimiter(k?',':'(') || token.kind!=T_LETTER || (token.ch!='r' && token.ch!='w')) return 0;
+            bit=2*bit+(token.ch=='w');
+            next_token();
+        }
+        *pairs|=1<<bit;
+        if (!hardware_delimiter(')')) return 0;
+    } while (hardware_delimiter(','));
+    return hardware_delimiter(ESCAPED+'}');
+}
+
+/* Le coppie di accessi fra un'istruzione di tipo a e una di tipo b. */
+static int ht_pairs(int a,int b) { return (a&1?b:0)|(a&2?b<<2:0); }
+
+/* Calcola need dalle regole (a)-(d) dell'apertura. */
+static int ht_requirements(HtThreads *q) {
+    for (size_t t=0;t<q->threads;t++) for (size_t b=q->first[t];b<q->first[t+1];b++) {
+        HtAtom *x=&q->access[b];
+        unsigned long long open=x->registers;
+        int fence=0;
+        x->need=0;
+        if (!la_spend(&q->m.work,b-q->first[t]+1)) return 0;
+        for (size_t a=b;a-->q->first[t];) {
+            const HtAtom *y=&q->access[a];
+            const HtLine *line=&q->m.line[a];
+            int pairs=ht_pairs(y->kind,x->kind),wait=(y->cells&x->cells)!=0;
+            fence|=q->access[a+1].fence;
+            wait|=(pairs&(~q->relaxed|fence))!=0;
+            for (size_t k=line->first;k<line->first+line->count;k++) {
+                const HtTransfer *w=&q->m.transfer[k];
+                if (w->place!='r' || !(open>>w->where&1)) continue;
+                wait=1;
+                open&=~(1ULL<<w->where);
+            }
+            if (wait) x->need|=1ULL<<(a-q->first[t]);
+        }
+    }
+    return 1;
+}
+
+/* Legge ((passo,...),...). Un passo è un trasferimento, un gruppo di
+ * trasferimenti contemporanei fra parentesi o una barriera. */
+static int ht_threads(HtThreads *q) {
+    if (!hardware_delimiter('(')) return 0;
+    do {
+        if (q->threads==HT_THREADS) return la_error(&q->m.work,"at most eight threads are explored" RESOURCE_LIMIT(RESOURCE_WORK));
+        q->first[q->threads]=q->lines;
+        if (!hardware_delimiter('(')) return 0;
+        do {
+            HtLine *line=&q->m.line[q->lines];
+            HtAtom *x=&q->access[q->lines];
+            int pairs;
+            if (is_command("varnothing") || (token.kind==T_CHAR && token.ch==ESCAPED+'{')) {
+                if (!ht_access_pairs(&pairs)) return 0;
+                x->fence|=pairs;
+                continue;
+            }
+            if (q->lines-q->first[q->threads]==62) return la_error(&q->m.work,"at most sixty-two instructions per thread are explored" RESOURCE_LIMIT(RESOURCE_WORK));
+            *line=(HtLine){.first=q->m.transfers};
+            int group=hardware_delimiter('(');
+            do if (!ht_transfer(&q->m,line)) return 0; while (group && hardware_delimiter(','));
+            if (group && !hardware_delimiter(')')) return 0;
+            q->lines++;
+        } while (hardware_delimiter(','));
+        if (!hardware_delimiter(')')) return 0;
+        q->first[++q->threads]=q->lines;
+    } while (hardware_delimiter(','));
+    if (!hardware_delimiter(')')) return 0;
+
+    /* Che cosa tocca ogni istruzione. Una scrittura condizionata di un
+     * registro ne usa anche il valore di prima. */
+    for (size_t j=0;j<q->lines;j++) for (size_t k=0;k<q->m.line[j].count;k++) {
+        const HtTransfer *t=&q->m.transfer[q->m.line[j].first+k];
+        HtAtom *x=&q->access[j];
+        unsigned long long cells=0;
+        if (t->place=='p' || !ht_thread_operands(q,t->value,&x->registers,&cells) || (t->test!=SIZE_MAX && !ht_thread_operands(q,t->test,&x->registers,&cells))) return 0;
+        if (cells) x->kind|=1;
+        if (t->place=='r' && t->test!=SIZE_MAX) x->registers|=1ULL<<t->where;
+        if (t->place=='M') {
+            HtDatum address=ht_value(&q->m,t->where);
+            size_t at=address.known?ht_shared_place(q,address.word):SIZE_MAX;
+            if (at==SIZE_MAX) return 0;
+            cells|=1ULL<<at;
+            x->kind|=2;
+        }
+        x->cells|=cells;
+    }
+    return 1;
+}
+
+/* Legge i valori chiesti, "(m_a,r_{t,i},...)" con i fili da uno. */
+static int ht_wanted(HtThreads *q) {
+    if (!hardware_delimiter('(')) return 0;
+    do {
+        HtWanted *w=&q->wanted[q->asked++];
+        long long thread,index;
+        if (token.kind!=T_LETTER || (token.ch!='m' && token.ch!='r')) return 0;
+        w->place=token.ch;
+        next_token();
+        if (!hardware_delimiter('_')) return 0;
+        int braced=hardware_delimiter('{');
+        if (!hardware_natural(&thread) || (!braced && (thread>9 || w->place=='r'))) return 0;
+        if (w->place=='m') {if ((w->where=ht_shared_place(q,(unsigned long long)thread&q->m.mask))==SIZE_MAX) return 0;}
+        else {
+            if (thread<1 || (size_t)thread>q->threads || !hardware_delimiter(',') || !hardware_natural(&index) || index>=HT_REGISTERS) return 0;
+            w->where=(size_t)thread-1;
+            w->which=(size_t)index;
+        }
+        if (braced && !hardware_delimiter('}')) return 0;
+    } while (hardware_delimiter(','));
+    return hardware_delimiter(')');
+}
+
+/* Una parola nelle celle di uno stato: -1 se è ignota. */
+static long long ht_packed(HtDatum v) { return v.known?(long long)v.word:-1; }
+static HtDatum ht_unpacked(long long v) { return v<0?(HtDatum){0,0}:(HtDatum){(unsigned long long)v,1}; }
+
+/* Mette in m->reg i registri del filo t come li vede la riga b. */
+static void ht_view(HtThreads *q,const long long *state,size_t t,size_t b) {
+    memcpy(q->m.reg,q->start,sizeof q->start);
+    for (size_t k=q->m.line[q->first[t]].first,a=q->first[t];a<b;a++)
+        for (;k<q->m.line[a].first+q->m.line[a].count;k++)
+            if (q->m.transfer[k].place=='r') q->m.reg[q->m.transfer[k].where]=ht_unpacked(state[q->threads+k]);
+}
+
+/* Esegue la riga b del filo t da state e scrive in out lo stato dopo. */
+static int ht_issue(HtThreads *q,const long long *state,size_t t,size_t b,long long *out,size_t cells) {
+    const HtLine *line=&q->m.line[b];
+    const long long *shared=state+q->threads+q->m.transfers;
+    if (!la_spend(&q->m.work,HT_REGISTERS+cells)) return 0;
+    ht_view(q,state,t,b);
+    memcpy(out,state,cells*sizeof *out);
+    for (size_t j=0;j<q->places;j++) if (q->access[b].cells>>j&1) {
+        HtCell *cell=ht_cell(&q->m,q->place[j]);
+        if (!cell) return 0;
+        cell->word=ht_unpacked(shared[j]);
+    }
+    q->m.counter=(HtDatum){0,1};
+    if (!ht_run_line(&q->m,line)) return 0;
+    out[t]|=1LL<<(b-q->first[t]);
+    for (size_t k=line->first;k<line->first+line->count;k++)
+        if (q->m.transfer[k].place=='r') out[q->threads+k]=ht_packed(q->m.reg[q->m.transfer[k].where]);
+    for (size_t j=0;j<q->places;j++) if (q->access[b].cells>>j&1)
+        out[q->threads+q->m.transfers+j]=ht_packed(ht_cell(&q->m,q->place[j])->word);
+    return 1;
+}
+
+/* Visita gli stati raggiungibili con il modello corrente, nella tabella
+ * del capitolo 802. mover è la riga eseguita. */
+static int ht_visit(HtThreads *q,HtSystem *seen) {
+    *seen=(HtSystem){.work=la_work(),.processes=1,.cells=q->threads+q->m.transfers+q->places};
+    seen->work.operation_limit=q->m.work.operation_limit-q->m.work.operations;
+    long long *fresh=la_allocate(&q->m.work,seen->cells,sizeof *fresh);
+    int good=fresh && ht_requirements(q);
+    if (good) {
+        memset(fresh,0,seen->cells*sizeof *fresh);
+        for (size_t j=0;good && j<q->places;j++) {
+            HtCell *cell=ht_cell(&q->m,q->place[j]);
+            if (cell) fresh[q->threads+q->m.transfers+j]=ht_packed(cell->word); else good=0;
+        }
+        good=good && ht_add_state(seen,fresh,SIZE_MAX,0)!=SIZE_MAX;
+    }
+    for (size_t at=0;good && at<seen->states;at++) for (int local=1;local>=0;local--) {
+        /* Prima si cerca un'istruzione locale pronta, che basta da sola. */
+        int moved=0;
+        for (size_t t=0;good && t<q->threads && !(local && moved);t++) for (size_t b=q->first[t];good && b<q->first[t+1];b++) {
+            const long long *state=seen->cell+at*seen->cells;
+            unsigned long long done=(unsigned long long)state[t];
+            if (done>>(b-q->first[t])&1 || (q->access[b].need&~done) || (local && q->access[b].kind)) continue;
+            good=ht_issue(q,state,t,b,fresh,seen->cells) && ht_add_state(seen,fresh,at,(int)b)!=SIZE_MAX;
+            moved=1;
+            if (local) break;
+        }
+        if (moved) break;
+    }
+    la_release(&q->m.work,fresh,seen->cells*sizeof *fresh);
+    /* I lavori della tabella rientrano nel conto della macchina. */
+    if (seen->work.error[0]) la_error(&q->m.work,seen->work.error);
+    q->m.work.operations+=seen->work.operations;
+    return good && !q->m.work.error[0];
+}
+static void ht_visit_close(HtSystem *seen) {free(seen->cell);free(seen->parent);free(seen->mover);free(seen->next);free(seen->slot);}
+
+/* Se in state tutto è eseguito scrive in out i valori chiesti. Ritorna 0
+ * se manca un'istruzione o se un valore è ignoto, che è un motivo. */
+static int ht_outcome(HtThreads *q,const long long *state,unsigned long long *out) {
+    for (size_t t=0;t<q->threads;t++) if (state[t]!=(1LL<<(q->first[t+1]-q->first[t]))-1) return 0;
+    for (size_t j=0;j<q->asked;j++) {
+        const HtWanted *w=&q->wanted[j];
+        if (w->place=='r') ht_view(q,state,w->where,q->first[w->where+1]);
+        HtDatum value=w->place=='r'?q->m.reg[w->which]:ht_unpacked(state[q->threads+q->m.transfers+w->where]);
+        if (!value.known) return ht_trouble(&q->m,"a requested value depends on a value that the source does not give");
+        out[j]=value.word;
+    }
+    return 1;
+}
+
+/* Posto della n-upla nell'insieme ordinato; *found dice se c'è. */
+static size_t ht_tuple_at(HtThreads *q,const HtTuples *s,const unsigned long long *v,int *found) {
+    size_t low=0,high=s->count;
+    *found=0;
+    while (low<high) {
+        size_t middle=low+(high-low)/2,k=0;
+        const unsigned long long *x=s->value+middle*s->width;
+        if (!la_spend(&q->m.work,s->width)) return 0;
+        while (k<s->width && x[k]==v[k]) k++;
+        if (k==s->width) {*found=1;return middle;}
+        if (x[k]<v[k]) low=middle+1; else high=middle;
+    }
+    return low;
+}
+/* Aggiunge una n-upla se manca. *fresh dice se mancava. */
+static int ht_tuple_add(HtThreads *q,HtTuples *s,const unsigned long long *v,int *fresh) {
+    int found;
+    size_t at=ht_tuple_at(q,s,v,&found);
+    *fresh=!found;
+    if (found || q->m.work.error[0]) return found;
+    if (s->count==s->room) {
+        size_t room=s->room?2*s->room:16;
+        if (!ht_grow(&q->m.work,(void **)&s->value,s->room*s->width,room*s->width,sizeof *s->value)) return 0;
+        s->room=room;
+    }
+    if (!la_spend(&q->m.work,(s->count-at)*s->width+1)) return 0;
+    memmove(s->value+(at+1)*s->width,s->value+at*s->width,(s->count++-at)*s->width*sizeof *v);
+    memcpy(s->value+at*s->width,v,s->width*sizeof *v);
+    return 1;
+}
+/* Gli esiti del modello relaxed, con le barriere della sorgente. */
+static int ht_all_outcomes(HtThreads *q,int relaxed,HtTuples *out) {
+    HtSystem seen;
+    unsigned long long *value=la_allocate(&q->m.work,q->asked,sizeof *value);
+    int kept=q->relaxed,fresh;
+    q->relaxed=relaxed;
+    *out=(HtTuples){.width=q->asked};
+    int good=ht_visit(q,&seen) && value;
+    q->relaxed=kept;
+    for (size_t j=0;good && j<seen.states;j++) if (ht_outcome(q,seen.cell+j*seen.cells,value)) good=ht_tuple_add(q,out,value,&fresh);
+    ht_visit_close(&seen);
+    la_release(&q->m.work,value,q->asked*sizeof *value);
+    return good && !q->m.trouble;
+}
+
+/* La ricerca delle barriere. Un posto è la riga prima di cui si scrive la
+ * barriera e il suo tipo, p*kinds+f. rank[e*lines+b] è il turno della riga
+ * b nell'esecuzione e; chosen sono i posti scelti, count in tutto. */
+typedef struct { int *kind; size_t kinds,runs,room,count; size_t *rank,*chosen; } HtFences;
+
+/* Dice se la barriera nel posto dato ferma l'esecuzione e. */
+static int ht_fence_stops(const HtThreads *q,const HtFences *f,size_t e,size_t place) {
+    const size_t *rank=f->rank+e*q->lines;
+    size_t p=place/f->kinds,t=0;
+    while (p>=q->first[t+1]) t++;
+    for (size_t a=q->first[t];a<p;a++) for (size_t b=p;b<q->first[t+1];b++)
+        if (rank[b]<rank[a] && (ht_pairs(q->access[a].kind,q->access[b].kind)&f->kind[place%f->kinds])) return 1;
+    return 0;
+}
+/* Prova a fermare ogni esecuzione con left barriere oltre a quelle già
+ * scelte: una deve fermare la prima esecuzione ancora libera. */
+static int ht_cover_runs(HtThreads *q,HtFences *f,size_t left) {
+    size_t e=0;
+    for (;e<f->runs;e++) {
+        size_t k=0;
+        if (!la_spend(&q->m.work,(f->count+1)*q->lines)) return 0;
+        while (k<f->count && !ht_fence_stops(q,f,e,f->chosen[k])) k++;
+        if (k==f->count) break;
+    }
+    if (e==f->runs) return 1;
+    if (!left) return 0;
+    for (size_t place=0;place<q->lines*f->kinds;place++) {
+        if (!la_spend(&q->m.work,q->lines)) return 0;
+        if (!ht_fence_stops(q,f,e,place)) continue;
+        f->chosen[f->count++]=place;
+        if (ht_cover_runs(q,f,left-1)) return 1;
+        f->count--;
+    }
+    return 0;
+}
+/* Il passo 2: visita con le barriere scelte e registra una esecuzione per
+ * ogni esito fuori da goal. Ritorna quante, o SIZE_MAX a limite raggiunto. */
+static size_t ht_astray_runs(HtThreads *q,HtFences *f,const HtTuples *goal) {
+    HtSystem seen;
+    HtTuples bad={.width=q->asked};
+    size_t before=f->runs;
+    unsigned long long *value=la_allocate(&q->m.work,q->asked,sizeof *value);
+    int *written=la_allocate(&q->m.work,q->lines+1,sizeof *written),found,fresh=0;
+    if (!value || !written) return SIZE_MAX;
+    for (size_t j=0;j<=q->lines;j++) written[j]=q->access[j].fence;
+    for (size_t k=0;k<f->count;k++) q->access[f->chosen[k]/f->kinds].fence|=f->kind[f->chosen[k]%f->kinds];
+    int good=ht_visit(q,&seen);
+    for (size_t j=0;j<=q->lines;j++) q->access[j].fence=written[j];
+    for (size_t j=0;good && j<seen.states;j++) {
+        if (!ht_outcome(q,seen.cell+j*seen.cells,value)) continue;
+        ht_tuple_at(q,goal,value,&found);
+        if (found) continue;
+        good=ht_tuple_add(q,&bad,value,&fresh);
+        if (!good || !fresh) continue;
+        if (f->runs==f->room) {
+            size_t room=f->room?2*f->room:16;
+            if (!(good=ht_grow(&q->m.work,(void **)&f->rank,f->room*q->lines,room*q->lines,sizeof *f->rank))) break;
+            f->room=room;
+        }
+        /* Dall'arrivo ai padri, i turni si assegnano a ritroso. */
+        size_t turn=q->lines;
+        for (size_t k=j;turn;k=seen.parent[k]) f->rank[f->runs*q->lines+(size_t)seen.mover[k]]=--turn;
+        f->runs++;
+    }
+    ht_visit_close(&seen);
+    la_release(&q->m.work,bad.value,bad.room*bad.width*sizeof *bad.value);
+    la_release(&q->m.work,written,(q->lines+1)*sizeof *written);
+    la_release(&q->m.work,value,q->asked*sizeof *value);
+    return good && !q->m.trouble && !q->m.work.error[0]?f->runs-before:SIZE_MAX;
+}
+/* Alterna i due passi. *none dice che nessuna barriera basta. */
+static int ht_least_fences(HtThreads *q,HtFences *f,const HtTuples *goal,int *none) {
+    size_t left=0,found;
+    *none=0;
+    if (!(f->chosen=la_allocate(&q->m.work,q->lines*f->kinds+1,sizeof *f->chosen))) return 0;
+    while ((found=ht_astray_runs(q,f,goal)) && found!=SIZE_MAX) {
+        /* Un'esecuzione che nessuna barriera ferma chiude la ricerca. */
+        for (size_t e=f->runs-found;e<f->runs;e++) {
+            size_t place=0;
+            if (!la_spend(&q->m.work,q->lines*q->lines*f->kinds)) return 0;
+            while (place<q->lines*f->kinds && !ht_fence_stops(q,f,e,place)) place++;
+            if (place<q->lines*f->kinds) continue;
+            *none=1;
+            f->count=0;
+            memmove(f->rank,f->rank+e*q->lines,q->lines*sizeof *f->rank);
+            f->runs=1;
+            return 1;
+        }
+        for (f->count=0;!ht_cover_runs(q,f,left);f->count=0,left++) if (q->m.work.error[0]) return 0;
+    }
+    return found!=SIZE_MAX;
+}
+
+/* Scrive nelle prove del certificato le barriere e le esecuzioni. */
+static int ht_fence_evidence(const HtThreads *q,const HtFences *f,char *out,size_t size) {
+    out[0]=0;
+    if (!text_add(out,size,"fences %zu\n",f->count)) return 0;
+    for (size_t k=0;k<f->count;k++) if (!text_add(out,size,"%zu %zu\n",f->chosen[k]/f->kinds,f->chosen[k]%f->kinds)) return 0;
+    if (!text_add(out,size,"runs %zu\n",f->runs)) return 0;
+    for (size_t e=0;e<f->runs;e++) for (size_t turn=0;turn<q->lines;turn++) {
+        size_t b=0;
+        while (f->rank[e*q->lines+b]!=turn) b++;
+        if (!text_add(out,size,turn+1<q->lines?"%zu ":"%zu\n",b)) return 0;
+    }
+    return 1;
+}
+
+/* Legge una n-upla di parole, anche con il segno. *possible è zero se un
+ * numero non è una parola. */
+static int ht_stated_tuple(HtThreads *q,unsigned long long *out,int *possible) {
+    *possible=1;
+    if (!hardware_delimiter('(')) return 0;
+    for (size_t j=0;j<q->asked;j++) {
+        long long v;
+        if (j && !hardware_delimiter(',')) return 0;
+        int minus=hardware_delimiter('-');
+        if (!hardware_natural(&v)) return 0;
+        out[j]=(minus?0-(unsigned long long)v:(unsigned long long)v)&q->m.mask;
+        if (minus?(unsigned long long)v>1ULL<<(q->m.width-1):(unsigned long long)v>q->m.mask) *possible=0;
+    }
+    return hardware_delimiter(')');
+}
+
+/* L'affermazione sugli esiti: \ni una n-upla, oppure = un insieme. */
+static int ht_claimed_outcomes(HtThreads *q,const HtTuples *all,int *holds) {
+    unsigned long long *value=la_allocate(&q->m.work,q->asked,sizeof *value);
+    HtTuples said={.width=q->asked};
+    int possible,found,fresh,good=value!=NULL;
+    *holds=1;
+    if (good && is_command("ni")) {
+        next_token();
+        good=ht_stated_tuple(q,value,&possible);
+        if (good) {ht_tuple_at(q,all,value,&found);*holds=possible && found;}
+    } else if ((good=good && hardware_delimiter('=') && hardware_delimiter(ESCAPED+'{'))) {
+        do {
+            good=ht_stated_tuple(q,value,&possible);
+            if (!good) break;
+            ht_tuple_at(q,all,value,&found);
+            if (!possible || !found) *holds=0; else good=ht_tuple_add(q,&said,value,&fresh);
+        } while (good && hardware_delimiter(','));
+        good=good && hardware_delimiter(ESCAPED+'}');
+        if (said.count!=all->count) *holds=0;
+    }
+    la_release(&q->m.work,said.value,said.room*said.width*sizeof *said.value);
+    la_release(&q->m.work,value,q->asked*sizeof *value);
+    return good && !q->m.work.error[0];
+}
+
+/* Riconosce le due domande del capitolo. */
+static int prove_shared_memory(const char *source,Verdict *answer) {
+    static const char *const names[]={"MemoryOutcomes","MinFences"};
+    static char detail[ANSWER_BYTES],evidence[ANSWER_BYTES];
+    if (!strstr(source,"{MemoryOutcomes}") && !strstr(source,"{MinFences}")) return 0;
+    matrix_start(source);
+    const char *after=operator_word_ahead(names[0]);
+    int least=!after;
+    if (!after && !(after=operator_word_ahead(names[1]))) {syntax_error=NULL;return 0;}
+    cursor=after;
+    next_token();
+    HtThreads q={0};
+    HtTuples all={0};
+    HtFences f={0};
+    int ready=ht_machine_open(&q.m,source),claim=0,holds=1,none=0;
+    q.access=la_allocate(&q.m.work,q.m.room+1,sizeof *q.access);
+    q.wanted=la_allocate(&q.m.work,q.m.room,sizeof *q.wanted);
+    f.kind=la_allocate(&q.m.work,q.m.room,sizeof *f.kind);
+    detail[0]=evidence[0]=0;
+    *answer=(Verdict){.outcome=UNSUPPORTED,.reason="a shared memory question needs the word size and address step, the pairs of accesses that may be exchanged, an initial state without p, threads of register transfers at constant addresses, final values to report, and a well-formed claim"};
+    if (!ready || !q.access || !q.wanted || !f.kind) goto done;
+    memset(q.access,0,(q.m.room+1)*sizeof *q.access);
+    if (!ht_word_size(&q.m) || !hardware_delimiter(',') || !ht_access_pairs(&q.relaxed)) goto done;
+    if (least) {
+        if (!hardware_delimiter(',') || !hardware_delimiter('(')) goto done;
+        do if (!ht_access_pairs(&f.kind[f.kinds++])) goto done; while (hardware_delimiter(','));
+        if (!hardware_delimiter(')')) goto done;
+    }
+    if (!hardware_delimiter(')') || !hardware_delimiter('}') || !hardware_delimiter('(') || !ht_state(&q.m) || q.m.counter.known ||
+        !hardware_delimiter(',')) goto done;
+    memcpy(q.start,q.m.reg,sizeof q.start);
+    if (!ht_threads(&q) || !hardware_delimiter(',') || !ht_wanted(&q) || !hardware_delimiter(')')) goto done;
+    claim=token.kind!=T_END;
+
+    if (!ht_all_outcomes(&q,least?0:q.relaxed,&all)) goto done;
+    if (!least) {
+        for (size_t j=0;j<all.count;j++) for (size_t k=0;k<all.width;k++)
+            if (!text_add(detail,sizeof detail,"%s%llu",k?",":j?"),(":"\\{(",all.value[j*all.width+k])) goto done;
+        if (!text_add(detail,sizeof detail,")\\}") || (claim && !ht_claimed_outcomes(&q,&all,&holds))) goto done;
+    } else {
+        if (!ht_least_fences(&q,&f,&all,&none) || !ht_fence_evidence(&q,&f,evidence,sizeof evidence)) goto done;
+        if (none?!text_add(detail,sizeof detail,"\\varnothing"):!text_add(detail,sizeof detail,"%zu",f.count)) goto done;
+        if (claim) {
+            long long said=-1;
+            if (!hardware_delimiter('=')) goto done;
+            if (is_command("varnothing")) next_token(); else if (!hardware_natural(&said)) goto done;
+            holds=none?said<0:said==(long long)f.count;
+        }
+    }
+    if (token.kind!=T_END || syntax_error || q.m.trouble || q.m.work.error[0]) goto done;
+    if (!ht_deliver(least?"fence-minimum":"memory-outcomes",source,evidence,detail,claim,holds,
+        least?"by visiting the executions and stopping the forbidden ones":"by visiting every order of the accesses",answer)) goto done;
+    if (!least) proof_add("Each thread may exchange two of its accesses only when their pair is relaxed, their cells differ, no fence separates the pair and the later one does not use a register written by the earlier one. Visiting every resulting order gives exactly the outcomes $%s$.",detail);
+    else {
+        proof_add("Under sequential consistency the program has $%zu$ outcomes. ",all.count);
+        if (none) proof_add("One run of the relaxed machine has a different outcome and exchanges no pair that an available fence can separate, so no placement restores sequential consistency.");
+        else {
+            proof_add("Each of $%zu$ listed runs of the relaxed machine has a different outcome, and no smaller set of fences stops all of them. ",f.runs);
+            for (size_t k=0;k<f.count;k++) {
+                size_t p=f.chosen[k]/f.kinds,t=0;
+                while (p>=q.first[t+1]) t++;
+                proof_add("%s fence $%zu$ of the list after instruction $%zu$ of thread $%zu$",k?(k+1<f.count?",":" and"):"Placing",f.chosen[k]%f.kinds+1,p-q.first[t],t+1);
+            }
+            proof_add(f.count?" leaves exactly the outcomes of sequential consistency.":"Without any fence the relaxed machine has the same outcomes.");
+        }
+    }
+    answer->proof=proof_text;
+done:
+    ht_finish(&q.m.work,"shared memory programs",answer);
+    if (q.m.trouble && !q.m.work.error[0]) *answer=(Verdict){.outcome=NOT_PROVED,.reason=q.m.trouble};
+    free(all.value);free(f.rank);
+    la_release(&q.m.work,f.chosen,(q.lines*f.kinds+1)*sizeof *f.chosen);
+    la_release(&q.m.work,f.kind,q.m.room*sizeof *f.kind);
+    la_release(&q.m.work,q.wanted,q.m.room*sizeof *q.wanted);
+    la_release(&q.m.work,q.access,(q.m.room+1)*sizeof *q.access);
+    ht_machine_close(&q.m);
+    return 1;
+}
+
+
+/* =============================================================================
+ * 809. VARIETÀ OMOLOGICHE DI OGNI DIMENSIONE
+ * =============================================================================
+ *
+ * Il capitolo 263 riconosce le superfici dal link dei vertici, che è un
+ * cerchio o un arco. Da dimensione quattro in su nessun algoritmo decide
+ * in generale se un link è una sfera; la sua omologia invece si calcola,
+ * ed è ciò che serve alla dualità di Poincaré. Un complesso finito K è una
+ * varietà omologica di dimensione n sul campo F se ogni simplesso s ha
+ * omologia locale nulla fuori dal grado n, e in quel grado di dimensione
+ * uno, all'interno, o zero, sul bordo; e se il bordo è a sua volta una
+ * varietà omologica di dimensione n-1 senza bordo.
+ *
+ * L'omologia locale senza costruire il link. Le facce che non contengono s
+ * formano un sottocomplesso. Il quoziente ha per base le facce che
+ * contengono s e per bordo lo stesso bordo, senza le facce cadute: la sua
+ * omologia nel grado k è quella ridotta del link di s nel grado
+ * k-dim(s)-1. Un simplesso massimale di dimensione i ha un solo
+ * generatore, nel grado i: se i<n la condizione fallisce, e K è puro
+ * senza un controllo a parte.
+ *
+ * Il campo. Su F_p i ranghi si calcolano modulo p. Su Q basta un primo
+ * grande: il rango modulo p è al più quello razionale ed è uguale se p non
+ * divide la torsione. Il motore usa un primo solo e lascia al
+ * verificatore, che ne usa abbastanza, il controllo che non sia uno di
+ * quelli sfortunati.
+ *
+ * Orientazione. In una varietà omologica connessa due facce massime si
+ * raggiungono passando per facce di dimensione n-1. Il segno della prima
+ * decide quindi tutti gli altri, e K è orientabile se nessuna faccia
+ * comune li contraddice. La somma con segno delle facce massime è allora
+ * la classe fondamentale, e valuta il prodotto cup di due cocicli di gradi
+ * complementari: è l'accoppiamento di Poincaré, perfetto sulle varietà
+ * omologiche. Se n=4m, nel grado 2m è una forma simmetrica: i segni della
+ * sua diagonale non dipendono dalla base, per la legge d'inerzia.
+ */
+
+/* Le facce di K nell'ordine della base, prima per numero di vertici: la
+ * faccia f ha size[f] vertici, e drop[f*width+j] è quella senza il j-esimo,
+ * -1 se è vuota. first[k] è la prima di dimensione k. Per la faccia numero
+ * r di dimensione n-1, holders[r] conta le facce massime che la contengono
+ * e pair[2r], pair[2r+1] sono le prime due. border segna le facce del bordo
+ * e sign il segno di ogni faccia massima. */
+typedef struct {
+    int width,count,parts,orientable,borders,chi;
+    int *first,*size,*drop,*holders,*pair,*sign;
+    unsigned char *border;
+} HtManifold;
+
+static void ht_manifold_close(HtManifold *m) {
+    free(m->first);free(m->size);free(m->drop);free(m->holders);free(m->pair);free(m->sign);free(m->border);
+}
+
+/* Copia le incidenze di un complesso letto dal capitolo 259 e trova il
+ * bordo: le facce di dimensione n-1 in una sola faccia massima, con tutte
+ * le loro facce. */
+static int ht_manifold_open(LaWork *w,const CtMapObject *obj,HtManifold *m) {
+    int width=obj->data.width,count=obj->data.count,n=width-1,at=0;
+    if (width>INT_MAX/2/(count+1)) return la_incomplete(w,"the complex exceeds the index budget");
+    *m=(HtManifold){.width=width,.count=count};
+    m->first=la_allocate(w,(size_t)width+1,sizeof(int));
+    m->size=la_allocate(w,(size_t)count+1,sizeof(int));
+    m->drop=la_allocate(w,(size_t)count*width+1,sizeof(int));
+    m->holders=la_allocate(w,(size_t)count+1,sizeof(int));
+    m->pair=la_allocate(w,2*(size_t)count+2,sizeof(int));
+    m->sign=la_allocate(w,(size_t)count+1,sizeof(int));
+    m->border=la_allocate(w,(size_t)count+1,1);
+    if (!m->first || !m->size || !m->drop || !m->holders || !m->pair || !m->sign || !m->border) return 0;
+    memset(m->holders,0,((size_t)count+1)*sizeof(int));
+    memset(m->sign,0,((size_t)count+1)*sizeof(int));
+    memset(m->border,0,(size_t)count+1);
+    m->first[0]=0;
+    for (int k=0;k<width;k++) m->first[k+1]=m->first[k]+obj->dim[k];
+    for (const CtFace *f=obj->data.first;f;f=f->next,at++) {
+        if (!la_spend(w,(unsigned)f->n)) return 0;
+        m->size[at]=f->n;
+        for (int j=0;j<f->n;j++) m->drop[at*width+j]=f->n>1?m->first[f->n-2]+f->boundary[j]->row:-1;
+        m->chi+=f->n%2?1:-1;
+        if (f->n==width && n) for (int j=0;j<width;j++) {
+            int r=f->boundary[j]->row;
+            if (m->holders[r]<2) m->pair[2*r+m->holders[r]]=at;
+            m->holders[r]++;
+        }
+    }
+    if (n) for (int r=0;r<obj->dim[n-1];r++) m->border[m->first[n-1]+r]=m->holders[r]==1;
+    for (int f=count;f-->0;) if (m->border[f]) for (int j=0;j<m->size[f];j++) if (m->drop[f*width+j]>=0) m->border[m->drop[f*width+j]]=1;
+    return la_spend(w,(size_t)count*width);
+}
+
+/* Rango del bordo di grado k+1 fra le facce della stella, modulo p. place
+ * dà il posto di ogni faccia fra quelle del suo grado, -1 fuori. */
+static int ht_star_rank(LaWork *w,const HtManifold *m,const int *place,int k,int rows,int cols,long long p) {
+    int rank=0;
+    if (!rows || !cols) return 0;
+    long long *basis=la_allocate(w,(size_t)rows*rows,sizeof *basis),*v=la_allocate(w,(size_t)rows,sizeof *v);
+    unsigned char *pivot=la_allocate(w,(size_t)rows,1);
+    if (basis && v && pivot) {
+        memset(pivot,0,(size_t)rows);
+        for (int f=m->first[k+1];f<m->first[k+2] && rank<rows;f++) if (place[f]>=0) {
+            memset(v,0,(size_t)rows*sizeof *v);
+            for (int j=0;j<m->size[f];j++) {
+                int d=place[m->drop[f*m->width+j]];
+                if (d>=0) v[d]=j%2?p-1:1;
+            }
+            for (int r=0;r<rows;r++) if (v[r]) {
+                if (!la_spend(w,(unsigned)rows)) goto done;
+                long long *b=basis+(size_t)r*rows,factor=v[r];
+                if (pivot[r]) {
+                    for (int j=r;j<rows;j++) v[j]=(long long)((v[j]+(__int128)(p-factor)*b[j])%p);
+                    continue;
+                }
+                /* L'inverso di factor è factor^(p-2), per Fermat. */
+                long long inverse=1;
+                for (long long e=p-2,s=factor;e>0;e>>=1,s=(long long)((__int128)s*s%p)) if (e&1) inverse=(long long)((__int128)inverse*s%p);
+                for (int j=r;j<rows;j++) b[j]=(long long)((__int128)v[j]*inverse%p);
+                pivot[r]=1;
+                rank++;
+                break;
+            }
+        }
+    }
+done:
+    la_release(w,basis,(size_t)rows*rows*sizeof *basis);
+    la_release(w,v,(size_t)rows*sizeof *v);
+    la_release(w,pivot,(size_t)rows);
+    return rank;
+}
+
+/* Omologia locale di s fra le facce di inside, o fra tutte se è nullo: 1 se
+ * ha il solo grado top, di dimensione uno, 0 se è nulla, -1 altrimenti. */
+static int ht_local_homology(LaWork *w,const HtManifold *m,const unsigned char *inside,int s,int top,long long p) {
+    int *place=la_allocate(w,(size_t)m->count+1,sizeof *place),*cells=la_allocate(w,(size_t)m->width+1,sizeof *cells);
+    int type=0,below=0;
+    if (!place || !cells || !la_spend(w,(size_t)m->count*m->width)) type=-1;
+    else {
+        memset(cells,0,((size_t)m->width+1)*sizeof *cells);
+        /* Una faccia più grande contiene s se la contiene una sua faccia. */
+        for (int f=0;f<m->count;f++) {
+            int in=f==s;
+            for (int j=0;f>s && j<m->size[f] && !in;j++) in=m->drop[f*m->width+j]>=0 && place[m->drop[f*m->width+j]]>=0;
+            place[f]=in && (!inside || inside[f])?cells[m->size[f]-1]++:-1;
+        }
+        for (int k=m->size[s]-1;k<m->width && type>=0;k++) {
+            int above=k+1<m->width?ht_star_rank(w,m,place,k,cells[k],cells[k+1],p):0,h=cells[k]-below-above;
+            if (h && (k!=top || h>1)) type=-1; else type+=h;
+            below=above;
+        }
+    }
+    la_release(w,place,((size_t)m->count+1)*sizeof *place);
+    la_release(w,cells,((size_t)m->width+1)*sizeof *cells);
+    return type;
+}
+
+/* La prima faccia la cui omologia locale non è quella giusta, o -1 se K è
+ * una varietà omologica sul campo con p elementi. */
+static int ht_manifold_flaw(LaWork *w,const HtManifold *m,long long p) {
+    for (int s=0;s<m->count && !w->error[0];s++)
+        if (ht_local_homology(w,m,NULL,s,m->width-1,p)!=!m->border[s] ||
+            (m->border[s] && ht_local_homology(w,m,m->border,s,m->width-2,p)!=1)) return s;
+    return -1;
+}
+
+/* Numero di componenti connesse del bordo: le classi dei suoi vertici, unendo
+ * gli estremi di ogni suo spigolo. */
+static int ht_border_parts(LaWork *w,const HtManifold *m,int *parts) {
+    int vertices=m->first[1],*root=la_allocate(w,(size_t)vertices+1,sizeof *root);
+    if (!root) return 0;
+    *parts=0;
+    for (int v=0;v<vertices;v++) root[v]=v;
+    for (int e=vertices;m->width>1 && e<m->first[2];e++) if (m->border[e]) {
+        int a=ctp_root(w,root,m->drop[e*m->width]),b=ctp_root(w,root,m->drop[e*m->width+1]);
+        if (a<0 || b<0) break;
+        root[a]=b;
+    }
+    for (int v=0;v<vertices;v++) *parts+=m->border[v] && root[v]==v;
+    la_release(w,root,((size_t)vertices+1)*sizeof *root);
+    return !w->error[0];
+}
+
+/* Segno della faccia di dimensione n-1 numero r nel bordo della massima f. */
+static int ht_incidence_sign(const HtManifold *m,int f,int r) {
+    int j=0;
+    while (m->drop[f*m->width+j]!=m->first[m->width-2]+r) j++;
+    return j%2?-1:1;
+}
+/* Propaga i segni attraverso le facce comuni a due sole facce massime.
+ * parts conta le classi raggiunte, ognuna con la prima faccia positiva. */
+static int ht_manifold_signs(LaWork *w,HtManifold *m) {
+    int top=m->first[m->width-1],*queue=la_allocate(w,(size_t)(m->count-top)+1,sizeof *queue);
+    if (!queue) return 0;
+    m->orientable=1;
+    for (int start=top;start<m->count;start++) if (!m->sign[start]) {
+        int length=1;
+        m->parts++;
+        m->sign[start]=1;
+        queue[0]=start;
+        for (int at=0;at<length;at++) for (int j=0;j<m->width && m->width>1;j++) {
+            int f=queue[at],r=m->drop[f*m->width+j]-m->first[m->width-2];
+            if (!la_spend(w,(unsigned)m->width)) goto done;
+            if (m->holders[r]!=2) continue;
+            int other=m->pair[2*r+(m->pair[2*r]==f)],sign=-m->sign[f]*ht_incidence_sign(m,f,r)*ht_incidence_sign(m,other,r);
+            if (!m->sign[other]) {m->sign[other]=sign;queue[length++]=other;}
+            else if (m->sign[other]!=sign) m->orientable=0;
+        }
+    }
+done:
+    la_release(w,queue,((size_t)(m->count-top)+1)*sizeof *queue);
+    return !w->error[0];
+}
+
+/* Dice se K ha una classe fondamentale sull'anello scelto: ogni faccia sta
+ * in una massima, ogni faccia di dimensione n-1 in due, e i segni si
+ * propagano a tutte senza contraddizioni, che in caratteristica due non
+ * esistono. Allora i cicli di grado n sono i multipli della somma con
+ * segno. */
+static int ht_fundamental(LaWork *w,const HtManifold *m,int mod2) {
+    int n=m->width-1,good=m->parts==1 && (m->orientable || mod2);
+    unsigned char *covered=la_allocate(w,(size_t)m->count+1,1);
+    if (!covered) return 0;
+    memset(covered,0,(size_t)m->count+1);
+    for (int f=m->count;f-->0;) if (covered[f] || m->size[f]==m->width) {
+        covered[f]=1;
+        for (int j=0;j<m->size[f];j++) if (m->drop[f*m->width+j]>=0) covered[m->drop[f*m->width+j]]=1;
+    }
+    if (memchr(covered,0,(size_t)m->count)) good=0;
+    for (int r=0;n && r<m->first[n]-m->first[n-1];r++) if (m->holders[r]!=2) good=0;
+    la_release(w,covered,(size_t)m->count+1);
+    return good || la_error(w,"a closed connected manifold oriented over the coefficients is required");
+}
+
+/* Valuta sulla classe fondamentale i prodotti di una base di H^p per una
+ * base di H^(n-p). */
+static int ht_duality_pairing(CtComplex *c,const CtMapObject *obj,const HtManifold *m,int p,LaMatrix *out) {
+    LaWork *w=&c->work;
+    LaMatrix basis[2]={{0},{0}},cup={0};
+    int n=m->width-1,ok=0,top=m->first[n];
+    if (p>n) return la_error(w,"the degree of the pairing exceeds the dimension");
+    if (!ctc_space(c,obj,p,CTC_BASIS,basis,NULL)) goto done;
+    LaMatrix *b=basis;
+    if (2*p!=n) {if (!ctc_space(c,obj,n-p,CTC_BASIS,basis+1,NULL)) goto done;b=basis+1;}
+    if (!ctc_cup(c,obj,p,n-p,basis,b,&cup) || !la_matrix_new(w,&c->domain,la_columns(basis),la_columns(b),out)) goto done;
+    for (int i=0;i<la_rows(out);i++) for (int j=0;j<la_columns(out);j++) {
+        Num value=num_int(0);
+        for (int t=0;t<m->count-top;t++) {
+            Num v=*la_at(&cup,t,i*la_columns(out)+j);
+            if ((m->sign[top+t]<0 && !la_scalar_neg(w,&c->domain,v,&v)) || !la_scalar_add(w,&c->domain,value,v,&value)) goto done;
+        }
+        *la_at(out,i,j)=value;
+    }
+    ok=1;
+done:
+    la_matrix_clear(w,basis);la_matrix_clear(w,basis+1);la_matrix_clear(w,&cup);
+    return ok;
+}
+
+/* Segni di una forma simmetrica razionale, con la riduzione di Lagrange:
+ * un elemento diagonale non nullo elimina la sua riga e la sua colonna; se
+ * la diagonale è nulla e a_ij no, sommare la riga e la colonna j alla i dà
+ * 2a_ij sulla diagonale. La matrice viene consumata. */
+static int ht_form_signs(LaWork *w,LaMatrix *a,int sign[2]) {
+    int n=la_rows(a);
+    unsigned char *used=la_allocate(w,(size_t)n+1,1);
+    if (!used) return 0;
+    memset(used,0,(size_t)n+1);
+    sign[0]=sign[1]=0;
+    for (;;) {
+        int i=0,j=0;
+        while (i<n && (used[i] || num_is_zero(*la_at(a,i,i)))) i++;
+        if (i==n) {
+            int found=0;
+            for (i=0;i<n && !found;i++) for (j=0;j<n && !found;j++) found=!used[i] && !used[j] && !num_is_zero(*la_at(a,i,j));
+            if (!found) break;
+            i--;j--;
+            for (int k=0;k<n;k++) if (!la_scalar_add(w,&a->domain,*la_at(a,i,k),*la_at(a,j,k),la_at(a,i,k))) goto done;
+            for (int k=0;k<n;k++) if (!la_scalar_add(w,&a->domain,*la_at(a,k,i),*la_at(a,k,j),la_at(a,k,i))) goto done;
+        }
+        Num inverse;
+        sign[frac_sign(la_at(a,i,i)->re)<0]++;
+        used[i]=1;
+        if (!la_scalar_inverse(w,&a->domain,*la_at(a,i,i),&inverse)) goto done;
+        for (int h=0;h<n;h++) if (!used[h] && !num_is_zero(*la_at(a,h,i))) {
+            Num factor;
+            if (!la_scalar_mul(w,&a->domain,*la_at(a,h,i),inverse,&factor) || !la_scalar_neg(w,&a->domain,factor,&factor)) goto done;
+            for (int k=0;k<n;k++) if (!used[k]) {
+                Num term;
+                if (!la_scalar_mul(w,&a->domain,factor,*la_at(a,i,k),&term) || !la_scalar_add(w,&a->domain,*la_at(a,h,k),term,la_at(a,h,k))) goto done;
+            }
+        }
+    }
+done:
+    la_release(w,used,(size_t)n+1);
+    return !w->error[0];
+}
+
+/* Legge "=valore" con lo stesso valore di detail, una n-upla di numeri o
+ * \varnothing. *claim è zero se non c'è. */
+static int ht_manifold_claim(CtComplex *c,const int *value,int count,int *claim,int *holds) {
+    *holds=1;
+    if (!(*claim=ct_take(c,"="))) return 1;
+    if (ct_take(c,"\\varnothing")) {*holds=!count;return 1;}
+    if (!count) *holds=0;
+    for (int j=0;j<(count?count:5);j++) {
+        int said;
+        if (!ct_take(c,j?",":"(") || !ct_integer(c,&said)) return 0;
+        if (count && said!=value[j]) *holds=0;
+    }
+    return ct_take(c,")");
+}
+
+/* Le quattro domande. FundamentalCycle e PoincarePairing su un complesso di
+ * dimensione due restano al capitolo 263. */
+typedef enum {HT_INVARIANTS,HT_INERTIA,HT_CYCLE,HT_PAIRING} HtManifoldQuestion;
+
+/* Riconosce le domande del capitolo. */
+static int prove_manifold(const char *source,Verdict *v) {
+    static const char *const names[]={"\\operatorname{ManifoldInvariants}","\\operatorname{IntersectionInertia}",
+        "\\operatorname{FundamentalCycle}","\\operatorname{PoincarePairing}"};
+    static char answer[ANSWER_BYTES],reason[512];
+    CtComplex c={.at=skip_layout(source),.work=la_work()};
+    int question=0,mine=1;
+    while (question<4 && !ct_take(&c,names[question])) question++;
+    if (question==4) return 0;
+    CtMapObject obj={0};
+    CtScratch scratch={0};
+    HtManifold m={0};
+    LaMatrix result={0};
+    size_t bytes=strlen(source);
+    int k=0,prime=0,flaw=-1,claim=0,holds=1,value[5],count=0;
+    *v=(Verdict){.outcome=UNSUPPORTED,.method="by the local homology of every simplex"};
+    if (qa_budget_left()<c.work.operation_limit) c.work.operation_limit=qa_budget_left();
+    arena_used=arena_keep;big_restart();failure=NULL;proof_reset();certificate_length=certificate_broken=0;
+    if (bytes>=INT_MAX/2) {la_incomplete(&c.work,"the manifold input exceeds the index budget");goto done;}
+    cert_add("certificate homology-manifold\nversion 1\nsource %zu ",bytes);
+    for (size_t j=0;j<bytes;j++) cert_add("%02x",(unsigned char)source[j]);
+    cert_add("\n");
+    if (question==HT_INERTIA) {if (!la_domain(&c.work,LA_Q,0,&c.domain)) goto done;}
+    else {
+        if (!ct_take(&c,"_") || !ct_take(&c,"{")) goto done;
+        if (question==HT_CYCLE && ct_take(&c,"\\mathbb{Z}")) {if (!la_domain(&c.work,LA_Z,0,&c.domain)) goto done;}
+        else if (ct_take(&c,"\\mathbb{Q}")) {if (!la_domain(&c.work,LA_Q,0,&c.domain)) goto done;}
+        else if (!ct_take(&c,"\\mathbb{F}") || !ct_take(&c,"_") || !ct_take(&c,"{") || !ct_integer(&c,&prime) || !ct_take(&c,"}") || !la_domain(&c.work,LA_FP,prime,&c.domain)) goto done;
+        if (!ct_take(&c,"}")) goto done;
+    }
+    if (!ct_take(&c,"(") || (question==HT_PAIRING && (!ct_integer(&c,&k) || k<0 || !ct_take(&c,",")))) goto done;
+    scratch.facet=la_allocate(&c.work,bytes,sizeof *scratch.facet);
+    scratch.subset=la_allocate(&c.work,bytes,sizeof *scratch.subset);
+    scratch.index=la_allocate(&c.work,bytes+1,sizeof *scratch.index);
+    if (!scratch.facet || !scratch.subset || !scratch.index || !ctm_object(&c,scratch,&obj)) goto done;
+    if (question>=HT_CYCLE && (!obj.simplicial || obj.data.width==3)) {mine=0;goto done;}
+    if (!obj.simplicial || !obj.data.count) {la_error(&c.work,"a homology manifold must be a nonempty simplicial complex");goto done;}
+    if (!ct_take(&c,")") || !ht_manifold_open(&c.work,&obj,&m) || !ht_manifold_signs(&c.work,&m)) goto done;
+    int n=m.width-1;
+
+    /* La classe fondamentale usa solo le facce massime; le altre domande
+     * chiedono l'omologia locale di ogni faccia. */
+    if (question!=HT_CYCLE) {
+        flaw=ht_manifold_flaw(&c.work,&m,prime?prime:2147483647);
+        if (c.work.error[0]) goto done;
+        if (flaw>=0 && question!=HT_INVARIANTS) {la_error(&c.work,"the complex is not a homology manifold over the coefficient field");goto done;}
+    }
+    if (question!=HT_INVARIANTS && !ht_fundamental(&c.work,&m,prime==2)) goto done;
+    if (question==HT_INVARIANTS && flaw<0) {
+        if (!ht_border_parts(&c.work,&m,&m.borders)) goto done;
+        int all[]={n,m.parts,m.orientable,m.borders,m.chi};
+        memcpy(value,all,sizeof all);
+        count=5;
+    } else if (question==HT_INERTIA) {
+        if (n%4) {la_error(&c.work,"the intersection form is symmetric in dimensions divisible by four");goto done;}
+        if (!ht_duality_pairing(&c,&obj,&m,n/2,&result) || !ht_form_signs(&c.work,&result,value)) goto done;
+        count=2;
+    } else if (question==HT_CYCLE) {
+        int top=m.first[n];
+        if (!la_matrix_new(&c.work,&c.domain,m.count-top,1,&result)) goto done;
+        for (int j=0;j<m.count-top;j++) if (!la_integer(&c.work,&c.domain,prime==2?1:m.sign[top+j],la_at(&result,j,0))) goto done;
+        la_put_matrix(&result);
+    } else if (question==HT_PAIRING) {
+        if (!ht_duality_pairing(&c,&obj,&m,k,&result)) goto done;
+        la_put_matrix(&result);
+    }
+    if (question<HT_CYCLE) {
+        if (!ht_manifold_claim(&c,value,count,&claim,&holds)) goto done;
+        if (!count) proof_add("\\varnothing");
+        for (int j=0;j<count;j++) proof_add("%s%d",j?",":"(",value[j]);
+        if (count) proof_add(")");
+    }
+    if (*skip_layout(c.at)) goto done;
+    if (proof_broken || strlen(proof_text)>=sizeof answer) {la_incomplete(&c.work,"the manifold result exceeds the output budget");goto done;}
+    memcpy(answer,proof_text,strlen(proof_text)+1);
+    cert_add("answer %s\nclaim %s\nend\n",answer,!claim?"value":holds?"true":"false");
+    if (certificate_broken || failure) goto done;
+    CkExpected expectation={source,claim?(holds?"true":"false"):answer};
+    const char *cur=certificate_text,*why=NULL;
+    if (ck_check_request(&cur,&why,checker_steps(),&expectation)!=CK_ACCEPTED) {
+        snprintf(reason,sizeof reason,"%s",why?why:"the homology manifold could not be verified");
+        v->reason=reason;v->outcome=NOT_PROVED;
+        goto done;
+    }
+    proof_reset();
+    if (flaw>=0) {
+        const CtFace *f=obj.data.first;
+        for (int j=0;j<flaw;j++) f=f->next;
+        proof_add("The faces that contain $\\{");
+        for (int j=0;j<f->n;j++) proof_add("%s%.*s",j?",":"",f->vertex[j].bytes,f->vertex[j].at);
+        proof_add("\\}$ do not have the local homology of a point of a manifold of dimension $%d$ or of its boundary.",n);
+    } else if (question==HT_CYCLE)
+        proof_add("Every face of dimension $%d$ lies in exactly two of the $%d$ facets, and the facets form one connected class. The signs therefore follow from the first facet, and the signed sum generates every cycle of degree $%d$.",n-1,m.count-m.first[n],n);
+    else {
+        proof_add("Each of the $%d$ simplices has the local homology of an interior point%s, so the complex is a homology manifold of dimension $%d$.",m.count,m.borders?" or of a boundary point":"",n);
+        if (question!=HT_INVARIANTS) proof_add(" The signed sum of the facets is the fundamental class, and the cup products of complementary cocycles are evaluated on it.");
+        if (question==HT_INERTIA) proof_add(" A diagonal form of this symmetric pairing has $%d$ positive and $%d$ negative entries, a count that does not depend on the basis.",value[0],value[1]);
+    }
+    v->certificate=certificate_text;v->proof=proof_text;
+    v->outcome=claim?(holds?PROVED:REFUTED):SOLVED;
+    v->detail=claim?NULL:answer;
+    v->note=claim && !holds?answer:NULL;
+done:
+    if (!qa_work(c.work.operations)) {*v=(Verdict){.outcome=NOT_PROVED,.reason="homology manifold verification exhausted the shared work budget" RESOURCE_LIMIT(RESOURCE_WORK)};mine=1;}
+    if (mine && !v->certificate && !v->reason) {
+        snprintf(reason,sizeof reason,"%s",c.work.error[0]?c.work.error:failure?failure:certificate_broken?"the manifold certificate exceeds the output budget":"a manifold question needs a coefficient field, a simplicial complex and a well-formed claim");
+        v->reason=reason;
+        if (resource_named(reason) || c.work.incomplete || failure || certificate_broken) v->outcome=NOT_PROVED;
+    }
+    ht_manifold_close(&m);
+    la_matrix_clear(&c.work,&result);
+    ctm_clear_object(&obj);
+    free(scratch.facet);free(scratch.subset);free(scratch.index);
+    return mine;
+}
+
+/* =============================================================================
+ * 810. PREDITTORI DI SALTO
+ * =============================================================================
+ *
+ * Un predittore è una tabella di automi uguali. Il salto di indirizzo c usa
+ * la riga c mod L e, nella riga, il posto indicato dagli ultimi h esiti di
+ * tutti i salti (la storia). L'automa di quel posto indovina e poi passa a
+ * uno stato che dipende dall'esito vero. Automa, dimensioni, stato iniziale
+ * e traccia sono dati della sorgente.
+ *
+ * Una traccia è una lista di salti, ciascuno con la probabilità di essere
+ * preso, indipendente dagli altri: zero e uno danno una traccia fissa. La
+ * storia nuova è quella vecchia divisa per due, più 2^{h-1} se il salto è
+ * preso.
+ *
+ * Perché un posto alla volta. Il numero di errori è la somma, su tutti i
+ * posti, degli errori fatti usando quel posto, e il valore atteso di una
+ * somma è la somma dei valori attesi. Per un posto fissato conta solo la
+ * coppia (storia, stato del suo automa): gli altri automi non la
+ * influenzano. Bastano quindi le probabilità di m 2^h coppie, invece che
+ * quelle di tutti gli stati della tabella, che sono m^(L 2^h).
+ *
+ * La frequenza a lungo andare. La traccia si ripete senza fine. Le coppie
+ * all'inizio di ogni ripetizione formano una catena di Markov finita con
+ * matrice P, e r(i) è il numero atteso di errori di una ripetizione che
+ * parte da i. Se due vettori g e b soddisfano
+ *     g = P g      e      g + b = r + P b,
+ * allora sommando n volte la seconda si ha che gli errori attesi di n
+ * ripetizioni da i sono n g(i) + b(i) - E[b(X_n)]. L'ultimo addendo è
+ * limitato, quindi g(i) è la media per ripetizione. Il sistema ha sempre
+ * soluzione; g è unico, b no. Il certificato porta i due vettori.
+ */
+#define HT_COUNTER_STATES 16
+#define HT_PREDICTOR_CELLS 64  /* coppie nella ricerca della frequenza: 128 incognite */
+
+/* Un salto della traccia: indirizzo e probabilità di essere preso. */
+typedef struct { long long address; Num taken; } HtBranch;
+
+/* Un predittore e la sua traccia. L'automa nello stato j indovina guess[j]
+ * e va in next[2*j+esito]. La tabella ha rows righe di 2^bits posti, e
+ * state[i] è lo stato iniziale del posto i. */
+typedef struct {
+    LaWork work;
+    int states,guess[HT_COUNTER_STATES],next[2*HT_COUNTER_STATES];
+    long long rows,bits,history;
+    int *state;
+    size_t places,length,room;
+    HtBranch *branch;
+} HtPredictor;
+
+/* Legge un razionale non negativo: n oppure \frac{n}{m}. */
+static int ht_rational(Num *out) {
+    long long part[2]={0,1};
+    if (!is_command("frac")) {
+        if (!hardware_natural(part)) return 0;
+    } else {
+        next_token();
+        for (int k=0;k<2;k++) if (!hardware_delimiter('{') || !hardware_natural(&part[k]) || !hardware_delimiter('}')) return 0;
+        if (!part[1]) return 0;
+    }
+    *out=num_frac(frac_make(part[0],part[1]));
+    return 1;
+}
+/* Aggiunge a text un razionale in LaTeX. */
+static int ht_put_rational(Num v,char *text,size_t size) {
+    char top[FRAC_DIGITS],bottom[FRAC_DIGITS];
+    if (frac_is_int(v.re)) return text_add(text,size,"%s",frac_digits(v.re,FRAC_TOP,top));
+    return text_add(text,size,"\\frac{%s}{%s}",frac_digits(v.re,FRAC_TOP,top),frac_digits(v.re,FRAC_BOTTOM,bottom));
+}
+
+/* Legge ((g,a,b),...), l'automa: g la previsione, a lo stato dopo un salto
+ * non preso, b dopo un salto preso. */
+static int ht_counter(HtPredictor *q) {
+    if (!hardware_delimiter('(')) return 0;
+    do {
+        long long v[3];
+        if (q->states==HT_COUNTER_STATES) return la_error(&q->work,"a predictor automaton has at most sixteen states" RESOURCE_LIMIT(RESOURCE_WORK));
+        for (int k=0;k<3;k++) if (!hardware_delimiter(k?',':'(') || !hardware_natural(&v[k]) || v[k]>=(k?HT_COUNTER_STATES:2)) return 0;
+        if (!hardware_delimiter(')')) return 0;
+        q->guess[q->states]=(int)v[0];
+        q->next[2*q->states]=(int)v[1];
+        q->next[2*q->states+1]=(int)v[2];
+        q->states++;
+    } while (hardware_delimiter(','));
+    for (int j=0;j<2*q->states;j++) if (q->next[j]>=q->states) return 0;
+    return hardware_delimiter(')');
+}
+
+/* Legge (storia,stato) oppure (storia,(stato,...)) con uno stato per posto. */
+static int ht_predictor_state(HtPredictor *q) {
+    size_t s;
+    q->places=(size_t)q->rows<<q->bits;
+    if (!(q->state=la_allocate(&q->work,q->places,sizeof *q->state))) return 0;
+    if (!hardware_delimiter('(') || !hardware_natural(&q->history) || q->history>>q->bits || !hardware_delimiter(',')) return 0;
+    if (switch_index((size_t)q->states,&s)) for (size_t j=0;j<q->places;j++) q->state[j]=(int)s;
+    else for (size_t j=0;j<q->places;j++) {
+        if (!hardware_delimiter(j?',':'(') || !switch_index((size_t)q->states,&s)) return 0;
+        q->state[j]=(int)s;
+        if (j+1==q->places && !hardware_delimiter(')')) return 0;
+    }
+    return hardware_delimiter(')');
+}
+
+/* Legge la traccia ((indirizzo,probabilità),...). */
+static int ht_trace(HtPredictor *q) {
+    if (!(q->branch=la_allocate(&q->work,q->room,sizeof *q->branch)) || !hardware_delimiter('(')) return 0;
+    do {
+        HtBranch *b=&q->branch[q->length++];
+        if (!hardware_delimiter('(') || !hardware_natural(&b->address) || !hardware_delimiter(',') || !ht_rational(&b->taken) || !hardware_delimiter(')')) return 0;
+        if (frac_cmp(b->taken.re,frac_int(1))>0) return 0;
+    } while (hardware_delimiter(','));
+    return hardware_delimiter(')');
+}
+
+/* Un passo del posto place: da in, le probabilità delle coppie prima del
+ * salto, a out. In *missed e *guessed si aggiungono le probabilità che il
+ * salto usi il posto e sia sbagliato, o previsto preso. */
+static int ht_predict(HtPredictor *q,const HtBranch *b,size_t place,const Num *in,Num *out,Num *missed,Num *guessed) {
+    size_t cells=(size_t)q->states<<q->bits;
+    for (size_t j=0;j<cells;j++) out[j]=num_int(0);
+    if (!la_spend(&q->work,cells)) return 0;
+    for (size_t j=0;j<cells;j++) {
+        if (num_is_zero(in[j])) continue;
+        size_t history=j/(size_t)q->states;
+        int s=(int)(j%(size_t)q->states),used=((size_t)(b->address%q->rows)<<q->bits|history)==place;
+        if (used && q->guess[s]) *guessed=num_add(*guessed,in[j]);
+        for (int taken=0;taken<2;taken++) {
+            Num p=num_mul(in[j],taken?b->taken:num_add(num_int(1),num_neg(b->taken)));
+            if (num_is_zero(p)) continue;
+            if (!la_spend(&q->work,8)) return 0;
+            size_t to=q->bits?history>>1|(size_t)taken<<(q->bits-1):0;
+            to=to*(size_t)q->states+(size_t)(used?q->next[2*s+taken]:s);
+            out[to]=num_add(out[to],p);
+            if (used && q->guess[s]!=taken) *missed=num_add(*missed,p);
+        }
+    }
+    return !failure;
+}
+/* Una ripetizione della traccia per il posto place. A ogni salto t si
+ * aggiunge a guess[t], se guess non è nullo. */
+static int ht_predict_trace(HtPredictor *q,size_t place,Num *now,Num *after,Num *missed,Num *guess) {
+    size_t bytes=((size_t)q->states<<q->bits)*sizeof *now;
+    Num unused=num_int(0);
+    for (size_t t=0;t<q->length;t++) {
+        if (!ht_predict(q,&q->branch[t],place,now,after,missed,guess?&guess[t]:&unused)) return 0;
+        memcpy(now,after,bytes);
+    }
+    return 1;
+}
+
+/* Dice se qualche salto della traccia usa la riga del posto. */
+static int ht_place_used(const HtPredictor *q,size_t place) {
+    for (size_t t=0;t<q->length;t++) if ((size_t)(q->branch[t].address%q->rows)==place>>q->bits) return 1;
+    return 0;
+}
+
+/* Risolve il sistema quadrato di lato n scritto per righe larghe n+1, con
+ * il termine noto in fondo: eliminazione completa, incognite libere zero.
+ * Ritorna 0 a limite raggiunto o se il sistema non ha soluzione. */
+static int ht_solve(LaWork *work,Num *a,size_t n,Num *x) {
+    size_t row=0,*lead=la_allocate(work,n,sizeof *lead);
+    if (!lead) return 0;
+    for (size_t j=0;j<n;j++) {x[j]=num_int(0);lead[j]=n;}
+    int good=1;
+    for (size_t col=0;col<n && good;col++) {
+        size_t k=row;
+        while (k<n && num_is_zero(a[k*(n+1)+col])) k++;
+        if (k==n) continue;
+        for (size_t j=0;j<=n;j++) {Num v=a[k*(n+1)+j];a[k*(n+1)+j]=a[row*(n+1)+j];a[row*(n+1)+j]=v;}
+        Num inverse=num_inv(a[row*(n+1)+col]);
+        for (size_t j=col;j<=n;j++) if (!num_is_zero(a[row*(n+1)+j])) a[row*(n+1)+j]=num_mul(a[row*(n+1)+j],inverse);
+        for (size_t i=0;i<n && good;i++) {
+            Num factor=num_neg(a[i*(n+1)+col]);
+            if (i==row || num_is_zero(factor)) continue;
+            good=la_spend(work,n);
+            for (size_t j=col;j<=n;j++) if (!num_is_zero(a[row*(n+1)+j])) a[i*(n+1)+j]=num_add(a[i*(n+1)+j],num_mul(factor,a[row*(n+1)+j]));
+        }
+        good=good && !failure;
+        lead[row++]=col;
+    }
+    for (size_t i=0;i<n && good;i++) {
+        if (i<row) x[lead[i]]=a[i*(n+1)+n];
+        else if (!num_is_zero(a[i*(n+1)+n])) good=0;
+    }
+    la_release(work,lead,n*sizeof *lead);
+    return good;
+}
+
+/* Trova g e b per il posto place e li scrive in evidence. In *rate si
+ * aggiunge g della coppia iniziale. */
+static int ht_place_rate(HtPredictor *q,size_t place,char *evidence,size_t size,Num *rate) {
+    size_t cells=(size_t)q->states<<q->bits,n=2*cells,good=0;
+    Num *a=la_allocate(&q->work,n*(n+1),sizeof *a),*x=la_allocate(&q->work,n,sizeof *x);
+    Num *now=la_allocate(&q->work,cells,sizeof *now),*after=la_allocate(&q->work,cells,sizeof *after);
+    if (!a || !x || !now || !after) goto done;
+    /* Incognite: g, poi b. Righe: g - P g = 0, poi g + b - P b = r. */
+    for (size_t j=0;j<n*(n+1);j++) a[j]=num_int(0);
+    for (size_t i=0;i<cells;i++) {
+        Num missed=num_int(0);
+        for (size_t j=0;j<cells;j++) now[j]=num_int(j==i);
+        if (!ht_predict_trace(q,place,now,after,&missed,NULL)) goto done;
+        for (size_t j=0;j<cells;j++) a[i*(n+1)+j]=a[(cells+i)*(n+1)+cells+j]=num_add(num_int(j==i),num_neg(now[j]));
+        a[(cells+i)*(n+1)+i]=num_int(1);
+        a[(cells+i)*(n+1)+n]=missed;
+    }
+    if (!ht_solve(&q->work,a,n,x) || !text_add(evidence,size,"place %zu\n",place)) goto done;
+    for (size_t i=0;i<cells;i++) {
+        char part[4][FRAC_DIGITS];
+        if (!text_add(evidence,size,"%s %s %s %s\n",frac_digits(x[i].re,FRAC_TOP,part[0]),frac_digits(x[i].re,FRAC_BOTTOM,part[1]),
+            frac_digits(x[cells+i].re,FRAC_TOP,part[2]),frac_digits(x[cells+i].re,FRAC_BOTTOM,part[3]))) goto done;
+    }
+    *rate=num_add(*rate,x[(size_t)q->history*(size_t)q->states+(size_t)q->state[place]]);
+    good=1;
+done:
+    la_release(&q->work,a,n*(n+1)*sizeof *a);
+    la_release(&q->work,x,n*sizeof *x);
+    la_release(&q->work,now,cells*sizeof *now);
+    la_release(&q->work,after,cells*sizeof *after);
+    return (int)good;
+}
+
+/* Confronto fra razionali con il segno letto da ht_relation(). */
+static int ht_compare_rational(Num a,int relation,Num b) { return ht_compare(frac_cmp(a.re,b.re),relation,0); }
+
+/* Riconosce le tre domande: errori attesi in n ripetizioni, previsioni di
+ * una ripetizione, frequenza a lungo andare. Ritorna 0 se la sorgente non
+ * le contiene. */
+static int prove_predictor(const char *source,Verdict *answer) {
+    static const char *const names[]={"Mispredictions","Predictions","MispredictionRate"};
+    static char detail[ANSWER_BYTES],evidence[1<<16];
+    if (!strstr(source,"{Mispredictions}") && !strstr(source,"{Predictions}") && !strstr(source,"{MispredictionRate}")) return 0;
+    matrix_start(source);
+    const char *after=NULL;
+    int question=0;
+    for (int j=0;j<3 && !after;j++) if ((after=operator_word_ahead(names[j]))) question=j;
+    if (!after) {syntax_error=NULL;return 0;}
+    cursor=after;
+    next_token();
+    HtPredictor q={.work=la_work(),.room=strlen(source)/4+1};
+    long long times=1;
+    int claim=0,holds=1,relation=0;
+    size_t cells=0;
+    Num total=num_int(0),*now=NULL,*next=NULL,*guess=NULL;
+    q.work.operation_limit*=10;
+    if (qa_budget_left()<q.work.operation_limit) q.work.operation_limit=qa_budget_left();
+    detail[0]=evidence[0]=0;
+    *answer=(Verdict){.outcome=UNSUPPORTED,.reason="a branch predictor needs the numbers of rows and history bits, an automaton of (guess, next if not taken, next if taken), an initial history and state, a trace of addresses with probabilities, and a well-formed claim"};
+    if (!hardware_delimiter('_') || !hardware_delimiter('{') || !hardware_delimiter('(') || !hardware_natural(&q.rows) || !hardware_delimiter(',') ||
+        !hardware_natural(&q.bits) || !hardware_delimiter(')') || !hardware_delimiter('}') || !hardware_delimiter('(') || q.rows<1) goto done;
+    if (q.rows>4096 || q.bits>8) {la_error(&q.work,"a predictor table has at most 4096 rows and eight history bits" RESOURCE_LIMIT(RESOURCE_WORK));goto done;}
+    if (!ht_counter(&q) || !hardware_delimiter(',') || !ht_predictor_state(&q) || !hardware_delimiter(',')) goto done;
+    if (question==0 && (!hardware_natural(&times) || !hardware_delimiter(','))) goto done;
+    if (!ht_trace(&q) || !hardware_delimiter(')')) goto done;
+    claim=token.kind!=T_END;
+    cells=(size_t)q.states<<q.bits;
+    if (question==2 && cells>HT_PREDICTOR_CELLS) {la_error(&q.work,"the long-run rate has more than 64 pairs of history and state" RESOURCE_LIMIT(RESOURCE_WORK));goto done;}
+    if (!(now=la_allocate(&q.work,cells,sizeof *now)) || !(next=la_allocate(&q.work,cells,sizeof *next)) ||
+        !(guess=la_allocate(&q.work,q.length,sizeof *guess))) goto done;
+    for (size_t t=0;t<q.length;t++) guess[t]=num_int(0);
+
+    /* Un posto alla volta; quelli che nessun salto usa non contano. */
+    for (size_t place=0;place<q.places;place++) {
+        if (!la_spend(&q.work,q.length)) goto done;
+        if (!ht_place_used(&q,place)) continue;
+        if (question==2) {if (!ht_place_rate(&q,place,evidence,sizeof evidence,&total)) goto done;continue;}
+        for (size_t j=0;j<cells;j++) now[j]=num_int(j==(size_t)q.history*(size_t)q.states+(size_t)q.state[place]);
+        for (long long n=0;n<times;n++) if (!ht_predict_trace(&q,place,now,next,&total,question==1?guess:NULL)) goto done;
+    }
+    if (question==2) total=num_mul(total,num_inv(num_int((long long)q.length)));
+
+    if (question==1) {
+        if (claim && (!hardware_delimiter('=') || !hardware_delimiter('('))) goto done;
+        for (size_t t=0;t<q.length;t++) {
+            Num stated;
+            if (!text_add(detail,sizeof detail,t?",":"(") || !ht_put_rational(guess[t],detail,sizeof detail)) goto done;
+            if (claim && ((t && !hardware_delimiter(',')) || !ht_rational(&stated))) goto done;
+            if (claim && !num_equal(stated,guess[t])) holds=0;
+        }
+        if (!text_add(detail,sizeof detail,")") || (claim && !hardware_delimiter(')'))) goto done;
+    } else {
+        Num stated;
+        if (!ht_put_rational(total,detail,sizeof detail)) goto done;
+        if (claim && (!ht_relation(&relation) || !ht_rational(&stated))) goto done;
+        if (claim) holds=ht_compare_rational(total,relation,stated);
+    }
+    if (token.kind!=T_END || syntax_error) goto done;
+    if (!ht_deliver("branch-predictor",source,evidence,detail,claim,holds,"by following one table entry at a time",answer)) goto done;
+    proof_add("The predictor table has $%zu$ entries, chosen by the branch address and by the last $%lld$ outcomes. The expected number of errors is the sum of the errors made with each entry, and for one entry only the pair (history, state of that entry) matters. ",q.places,q.bits);
+    if (question==2) proof_add("Over one repetition of the trace these pairs form a finite Markov chain. For every entry the certificate gives vectors $g$ and $b$ with $g=Pg$ and $g+b=r+Pb$, where $r$ counts the expected errors of one repetition. Hence $n$ repetitions make $n\\,g+b-E[b(X_n)]$ expected errors and the last two terms stay bounded. The long-run fraction of mispredicted branches is $%s$.",detail);
+    else if (question==1) proof_add("The probabilities that the successive branches are predicted taken are $%s$; $0$ and $1$ are certain predictions.",detail);
+    else proof_add("Following the $%zu$ branches of the trace $%lld$ times gives $%s$ expected mispredictions.",q.length,times,detail);
+    answer->proof=proof_text;
+done:
+    ht_finish(&q.work,"branch predictors",answer);
+    la_release(&q.work,now,cells*sizeof *now);
+    la_release(&q.work,next,cells*sizeof *next);
+    la_release(&q.work,guess,q.length*sizeof *guess);
+    la_release(&q.work,q.branch,q.room*sizeof *q.branch);
+    la_release(&q.work,q.state,q.places*sizeof *q.state);
+    return 1;
+}
+
+/* =============================================================================
+ * 811. LETTURA ANTICIPATA DELLE ISTRUZIONI
+ * =============================================================================
+ *
+ * Un processore a stadi legge una riga del programma in ogni ciclo, prima
+ * di sapere come finiscono i salti già letti. Un salto letto nel ciclo t
+ * viene previsto dal predittore del capitolo 810 nel ciclo t+d e risolto
+ * nel ciclo t+r. Se è previsto preso, le righe lette dopo di lui fino a
+ * quel ciclo sono annullate e la lettura passa alla destinazione. Se la
+ * previsione era sbagliata, al momento della risoluzione si annullano tutte
+ * le righe lette dopo il salto e si riprende da quella giusta.
+ *
+ * Gli istanti. Previsione e risoluzione leggono la tabella e la storia come
+ * sono all'inizio del ciclo e le scrivono alla fine. La risoluzione aggiorna
+ * il posto usato dalla previsione. La storia cambia alla risoluzione (modo
+ * 0), oppure già alla previsione (modo 1); nel secondo caso una previsione
+ * sbagliata rimette la storia di allora, seguita dall'esito vero. Se nello
+ * stesso ciclo un salto risolto annulla uno in via di previsione, vale solo
+ * il primo.
+ *
+ * Quali righe restano. Una riga letta su una strada sbagliata è annullata
+ * prima di arrivare alla risoluzione, perché il salto colpevole la precede:
+ * quindi i salti risolti sono proprio quelli eseguiti, nell'ordine, e gli
+ * esiti scritti nella sorgente si consumano uno alla volta. Una riga letta
+ * nel ciclo f è al sicuro dal ciclo f+r in poi.
+ */
+/* Una riga: indirizzo, destinazione (-1 se non è un salto) ed esiti, che si
+ * ripetono; used conta quelli consumati. */
+typedef struct { long long address,target; size_t first,count,used; } HtCode;
+/* Una riga letta: quale, se è ancora viva; per un salto, posto usato,
+ * previsione e storia di quel momento. */
+typedef struct { size_t code,place; int alive,guess; long long history; } HtFetched;
+/* Le distanze d e r, il modo della storia, il programma, le righe lette (il
+ * ciclo di read[j] è j+1) e le scritture del predittore: write contiene, per
+ * ogni ciclo in cui cambia, ciclo, storia e stati dei posti. */
+typedef struct {
+    HtPredictor p;
+    long long predict,resolve,early;
+    HtCode *code;
+    size_t codes,outcomes,reads,room,writes,space;
+    int *outcome;
+    HtFetched *read;
+    long long *write;
+} HtFrontEnd;
+
+/* La storia h seguita dall'esito taken. */
+static long long ht_shifted(const HtFrontEnd *q,long long h,int taken) { return q->p.bits?h>>1|(long long)taken<<(q->p.bits-1):0; }
+
+/* Raddoppia un vettore pieno, copiandolo. */
+static int ht_wider(LaWork *work,void **at,size_t *room,size_t unit) {
+    void *larger=la_allocate(work,2**room,unit);
+    if (!larger) return 0;
+    memcpy(larger,*at,*room*unit);
+    la_release(work,*at,*room*unit);
+    *at=larger;
+    *room*=2;
+    return 1;
+}
+
+/* Legge ((a),(a,t,x),(a,t,(x,...)),...): righe comuni e salti. */
+static int ht_code(HtFrontEnd *q,size_t room) {
+    q->code=la_allocate(&q->p.work,room,sizeof *q->code);
+    q->outcome=la_allocate(&q->p.work,room,sizeof *q->outcome);
+    if (!q->code || !q->outcome || !hardware_delimiter('(')) return 0;
+    do {
+        HtCode *c=&q->code[q->codes];
+        *c=(HtCode){.target=-1,.first=q->outcomes};
+        if (!hardware_delimiter('(') || !hardware_natural(&c->address) || !la_spend(&q->p.work,q->codes+1)) return 0;
+        for (size_t j=0;j<q->codes;j++) if (q->code[j].address==c->address) return 0;
+        q->codes++;
+        if (hardware_delimiter(')')) continue;
+        if (!hardware_delimiter(',') || !hardware_natural(&c->target) || !hardware_delimiter(',')) return 0;
+        int many=hardware_delimiter('(');
+        do {
+            size_t x;
+            if (!switch_index(2,&x)) return 0;
+            q->outcome[q->outcomes++]=(int)x;
+            c->count++;
+        } while (many && hardware_delimiter(','));
+        if ((many && !hardware_delimiter(')')) || !hardware_delimiter(')')) return 0;
+    } while (hardware_delimiter(','));
+    return hardware_delimiter(')');
+}
+
+/* Annulla le righe lette dopo la numero j. */
+static void ht_annul(HtFrontEnd *q,size_t j) { while (++j<q->reads) q->read[j].alive=0; }
+
+/* Segue i cicli finché la riga viva numero wanted è al sicuro. In *last il
+ * numero di righe lette fino a quella compresa, in *killed quante di esse
+ * sono annullate. */
+static int ht_fetch_run(HtFrontEnd *q,long long wanted,size_t *last,size_t *killed) {
+    long long pc=q->code[0].address,h=q->p.history,kept=0;
+    size_t width=q->p.places+2;
+    for (;;) {
+        size_t line=0,now=q->reads;
+        if (!la_spend(&q->p.work,q->codes+q->p.places)) return 0;
+        while (line<q->codes && q->code[line].address!=pc) line++;
+        if (line==q->codes) return la_error(&q->p.work,"the processor reads an address that the program does not give");
+        if (q->reads==q->room && !ht_wider(&q->p.work,(void **)&q->read,&q->room,sizeof *q->read)) return 0;
+        q->read[q->reads++]=(HtFetched){.code=line,.alive=1};
+        pc++;
+
+        /* La previsione legge lo stato di inizio ciclo. */
+        long long after=h;
+        int wrote=0;
+        if (now>=(size_t)q->predict) {
+            size_t j=now-(size_t)q->predict;
+            HtFetched *f=&q->read[j];
+            const HtCode *c=&q->code[f->code];
+            if (f->alive && c->target>=0) {
+                f->history=h;
+                f->place=(size_t)(c->address%q->p.rows)<<q->p.bits|(size_t)h;
+                f->guess=q->p.guess[q->p.state[f->place]];
+                if (f->guess) {ht_annul(q,j);pc=c->target;}
+                if (q->early) {after=ht_shifted(q,h,f->guess);wrote=1;}
+            }
+        }
+        /* La risoluzione, di un salto più vecchio, prevale. */
+        if (now>=(size_t)q->resolve) {
+            size_t j=now-(size_t)q->resolve;
+            HtFetched *f=&q->read[j];
+            HtCode *c=&q->code[f->code];
+            if (f->alive && c->target>=0) {
+                int taken=q->outcome[c->first+c->used++%c->count],wrong=taken!=f->guess;
+                q->p.state[f->place]=q->p.next[2*q->p.state[f->place]+taken];
+                if (wrong) {ht_annul(q,j);pc=taken?c->target:c->address+1;}
+                if (!q->early) after=ht_shifted(q,h,taken);
+                else if (wrong) after=ht_shifted(q,f->history,taken);
+                wrote=1;
+            }
+            if (f->alive && ++kept==wanted) {*last=j+1;break;}
+            *killed+=!f->alive;
+        }
+        h=after;
+        if (!wrote) continue;
+        if ((q->writes+1)*width>q->space && !ht_wider(&q->p.work,(void **)&q->write,&q->space,sizeof *q->write)) return 0;
+        long long *w=q->write+q->writes++*width;
+        w[0]=(long long)now+1;
+        w[1]=h;
+        for (size_t k=0;k<q->p.places;k++) w[2+k]=q->p.state[k];
+    }
+    return !q->p.work.error[0];
+}
+
+/* Riconosce le tre domande: righe lette, scritture del predittore, conti.
+ * Ritorna 0 se la sorgente non le contiene. */
+static int prove_front_end(const char *source,Verdict *answer) {
+    static const char *const names[]={"FetchRows","PredictorRows","FetchCounts"};
+    static char detail[ANSWER_BYTES];
+    if (!strstr(source,"{FetchRows}") && !strstr(source,"{PredictorRows}") && !strstr(source,"{FetchCounts}")) return 0;
+    matrix_start(source);
+    const char *after=NULL;
+    int question=0;
+    for (int j=0;j<3 && !after;j++) if ((after=operator_word_ahead(names[j]))) question=j;
+    if (!after) {syntax_error=NULL;return 0;}
+    cursor=after;
+    next_token();
+    size_t text=strlen(source)/2+1,last=0,killed=0,width=3,count=0,cells=0;
+    HtFrontEnd q={.p={.work=la_work()},.room=64,.space=4096};
+    long long wanted,*row=NULL;
+    int claim=0,holds=1;
+    q.p.work.operation_limit*=10;
+    if (qa_budget_left()<q.p.work.operation_limit) q.p.work.operation_limit=qa_budget_left();
+    detail[0]=0;
+    *answer=(Verdict){.outcome=UNSUPPORTED,.reason="a speculative fetch needs the distances of prediction and resolution, the predictor table and the mode of its history, the number of kept lines, a program of (address) and (address, target, outcomes), and a well-formed claim"};
+    if (!hardware_delimiter('_') || !hardware_delimiter('{') || !hardware_delimiter('(') || !hardware_natural(&q.predict) || !hardware_delimiter(',') ||
+        !hardware_natural(&q.resolve) || !hardware_delimiter(',') || !hardware_natural(&q.p.rows) || !hardware_delimiter(',') || !hardware_natural(&q.p.bits) ||
+        !hardware_delimiter(',') || !hardware_natural(&q.early) || !hardware_delimiter(')') || !hardware_delimiter('}') || !hardware_delimiter('(')) goto done;
+    if (q.p.rows<1 || q.predict>=q.resolve || q.resolve>64 || q.early>1) goto done;
+    if (q.p.rows>256 || q.p.bits>6) {la_error(&q.p.work,"a fetch predictor has at most 256 rows and six history bits" RESOURCE_LIMIT(RESOURCE_WORK));goto done;}
+    if (!ht_counter(&q.p) || !hardware_delimiter(',') || !ht_predictor_state(&q.p) || !hardware_delimiter(',') || !hardware_natural(&wanted) || wanted<1 ||
+        !hardware_delimiter(',') || !ht_code(&q,text) || !hardware_delimiter(')')) goto done;
+    claim=token.kind!=T_END;
+    if (claim && !hardware_delimiter('=')) goto done;
+    if (!(q.read=la_allocate(&q.p.work,q.room,sizeof *q.read)) || !(q.write=la_allocate(&q.p.work,q.space,sizeof *q.write)) ||
+        !ht_fetch_run(&q,wanted,&last,&killed)) goto done;
+
+    /* Le righe della risposta, tutte larghe width. */
+    if (question==1) {
+        width=q.p.places+2;
+        while (count<q.writes && q.write[count*width]<=(long long)last) count++;
+    } else count=question?1:last;
+    if (question==2) width=2;
+    cells=count*width;
+    if (cells && !(row=la_allocate(&q.p.work,cells,sizeof *row))) goto done;
+    for (size_t j=0;j<count;j++) {
+        if (question==1) memcpy(row+j*width,q.write+j*width,width*sizeof *row);
+        else if (question==0) {row[3*j]=(long long)j+1;row[3*j+1]=q.code[q.read[j].code].address;row[3*j+2]=q.read[j].alive;}
+        else {row[0]=(long long)last;row[1]=(long long)killed;}
+    }
+    if (question<2 && !text_add(detail,sizeof detail,"(")) goto done;
+    for (size_t j=0;j<cells;j++) if (!text_add(detail,sizeof detail,"%s%lld%s",j%width?",":j?",(":"(",row[j],(j+1)%width?"":")")) goto done;
+    if (question<2 && !text_add(detail,sizeof detail,")")) goto done;
+
+    /* L'affermazione è un elenco qualsiasi della stessa forma. */
+    if (claim) {
+        size_t seen=0;
+        int open=question<2,more=1;
+        if (open && !hardware_delimiter('(')) goto done;
+        if (open && hardware_delimiter(')')) more=open=0;
+        while (more) {
+            for (size_t k=0;k<width;k++) {
+                long long stated;
+                if (!hardware_delimiter(k?',':'(') || !hardware_natural(&stated)) goto done;
+                if (seen>=count || stated!=row[seen*width+k]) holds=0;
+            }
+            if (!hardware_delimiter(')')) goto done;
+            seen++;
+            more=open && hardware_delimiter(',');
+        }
+        if (open && !hardware_delimiter(')')) goto done;
+        if (seen!=count) holds=0;
+    }
+    if (token.kind!=T_END || syntax_error) goto done;
+    if (!ht_deliver("speculative-fetch",source,"",detail,claim,holds,"by reading one line per cycle along the predicted path",answer)) goto done;
+    proof_add("One line is read in every cycle. A branch read in cycle $t$ is predicted in cycle $t+%lld$ and resolved in cycle $t+%lld$; a branch predicted taken, or a wrong prediction, annuls the lines read after the branch. ",q.predict,q.resolve);
+    proof_add(q.early?"The history changes at the prediction and is restored after a wrong one. ":"The history changes at the resolution. ");
+    proof_add(question==0?"The cycles, the addresses read and the marks $1$ for a kept line and $0$ for an annulled one are $%s$.":
+        question==1?"The cycles in which the predictor is written, the history and the states of its entries are $%s$.":
+        "The cycle in which the last requested line is read and the number of annulled lines before it are $%s$.",detail);
+    answer->proof=proof_text;
+done:
+    ht_finish(&q.p.work,"speculative fetches",answer);
+    la_release(&q.p.work,row,cells*sizeof *row);
+    la_release(&q.p.work,q.read,q.room*sizeof *q.read);
+    la_release(&q.p.work,q.write,q.space*sizeof *q.write);
+    la_release(&q.p.work,q.code,text*sizeof *q.code);
+    la_release(&q.p.work,q.outcome,text*sizeof *q.outcome);
+    la_release(&q.p.work,q.p.state,q.p.places*sizeof *q.p.state);
+    return 1;
+}
+
 /* 18n-2. L'INDUZIONE SCRITTA CON IL QUANTIFICATORE
  *
  * "\forall n \in \mathbb{N}\ (2^{n} \ge n + 1)" chiede di dimostrare
@@ -327531,6 +330574,8 @@ static Verdict prove_core_body(const Item *item) {
         return nfd_route("radial semialgebraic domains (chapter 265)", "typed real or complex planar region", simplicial);
     if (prove_fundamental_group(formula,&simplicial))
         return nfd_route("fundamental group (chapter 264)", "typed finite regular cell complex", simplicial);
+    if (prove_manifold(formula,&simplicial))
+        return nfd_route("homology manifolds (chapter 809)", "typed finite simplicial complex of any dimension", simplicial);
     if (prove_surface(formula,&simplicial))
         return nfd_route("triangulated surfaces (chapter 263)", "typed finite surface request", simplicial);
     if (prove_morse(formula,&simplicial))
@@ -327630,6 +330675,25 @@ static Verdict prove_core_body(const Item *item) {
         Verdict process_result;
         if (prove_process_system(formula,&process_result))
             return nfd_route("concurrent processes (chapter 802)","initial values, processes with semaphores and a question on their runs",process_result);
+        Verdict schedule_result;
+        if (prove_task_schedule(formula,&schedule_result))
+            return nfd_route("prioritized tasks (chapter 803)","tasks with period, service time and deadline",schedule_result);
+        if (prove_timeline(formula,&schedule_result))
+            return nfd_route("priority timelines (chapter 804)","jobs with handler, arrival and work, and a priority order or a drawing",schedule_result);
+        Verdict page_result;
+        if (prove_page_map(formula,&page_result))
+            return nfd_route("page maps (chapter 805)","resident pages, least recently used pages and accesses",page_result);
+        Verdict transfer_result;
+        if (prove_word_program(formula,&transfer_result))
+            return nfd_route("register transfer programs (chapter 806)","an initial state, lines of register transfers and values to report",transfer_result);
+        if (prove_pipeline(formula,&transfer_result))
+            return nfd_route("pipelined runs (chapter 807)","the distances of a pipeline and a register transfer program",transfer_result);
+        if (prove_shared_memory(formula,&transfer_result))
+            return nfd_route("shared memory programs (chapter 808)","threads of register transfers and the pairs of accesses that may be exchanged",transfer_result);
+        if (prove_predictor(formula,&transfer_result))
+            return nfd_route("branch predictors (chapter 810)","a predictor automaton, its table and a trace of branches",transfer_result);
+        if (prove_front_end(formula,&transfer_result))
+            return nfd_route("speculative fetches (chapter 811)","the distances of prediction and resolution, a predictor and a program",transfer_result);
         Verdict channel_result;
         if (prove_parity_channel(formula,&channel_result))
             return nfd_route("affine parity codes","binary parity-check rows and a received syndrome",channel_result);

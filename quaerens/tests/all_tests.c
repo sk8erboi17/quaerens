@@ -517,10 +517,10 @@
  *       17.9a test_translated_parameter_regions
  *       17.9b test_parameter_center_regions
  *   32a. Complessi finiti: test_finite_simplicial, test_topological_maps, test_finite_persistence, test_cubical_geometric,
- *        test_finite_cohomology, test_integral_cohomology_pullbacks, test_finite_cohomology_uct, test_finite_morse, test_finite_surfaces, test_surface_mesh_figures,
+ *        test_finite_cohomology, test_integral_cohomology_pullbacks, test_finite_cohomology_uct, test_finite_morse, test_finite_surfaces, test_homology_manifolds_ht, test_surface_mesh_figures,
  *        test_finite_regions, test_finite_ball_unions, test_finite_polygon_cw, test_finite_van_kampen
  *   32b. Architettura hardware: test_hardware_cache_access_time, test_hardware_cache_addresses, test_hardware_boolean_covers, test_hardware_lenient_circuits, test_hardware_lru_traces
- *        test_hardware_cmos_timing, test_hardware_cmos_profiles, test_hardware_minimum_switches_ht, test_hardware_pin_wiring_ht, test_hardware_processes_ht, test_hardware_switch_networks, test_hardware_digital_voltages, test_hardware_digital_curves, test_hardware_channel_distances, test_hardware_parity_checks, test_hardware_fixed_words, test_hardware_information_content, test_hardware_huffman_codes, test_hardware_sequential_timing, test_hardware_toggle_counter, test_hardware_registered_components, test_hardware_clock_pipelines, test_hardware_free_pipeline_cuts, test_hardware_pipeline_ports, test_hardware_pipeline_cuts, test_hardware_partial_fsm_tables, test_hardware_moore_partitions, test_hardware_fsm_transitions, test_hardware_cache_critical_paths, test_hardware_switch_catalogs, test_hardware_combinational_rows, test_hardware_sop_capacity, test_hardware_cache_words, test_hardware_cache_dirty_history, test_hardware_cache_set_observations, test_hardware_cache_index_geometry,
+ *        test_hardware_cmos_timing, test_hardware_cmos_profiles, test_hardware_minimum_switches_ht, test_hardware_pin_wiring_ht, test_hardware_processes_ht, test_hardware_task_schedules_ht, test_hardware_timelines_ht, test_hardware_page_maps_ht, test_hardware_word_programs_ht, test_hardware_pipelines_ht, test_hardware_shared_memory_ht, test_hardware_branch_prediction_ht, test_hardware_switch_networks, test_hardware_digital_voltages, test_hardware_digital_curves, test_hardware_channel_distances, test_hardware_parity_checks, test_hardware_fixed_words, test_hardware_information_content, test_hardware_huffman_codes, test_hardware_sequential_timing, test_hardware_toggle_counter, test_hardware_registered_components, test_hardware_clock_pipelines, test_hardware_free_pipeline_cuts, test_hardware_pipeline_ports, test_hardware_pipeline_cuts, test_hardware_partial_fsm_tables, test_hardware_moore_partitions, test_hardware_fsm_transitions, test_hardware_cache_critical_paths, test_hardware_switch_catalogs, test_hardware_combinational_rows, test_hardware_sop_capacity, test_hardware_cache_words, test_hardware_cache_dirty_history, test_hardware_cache_set_observations, test_hardware_cache_index_geometry,
  *        test_hardware_strided_traces, test_hardware_cache_conflicts, test_hardware_cache_way_tables, test_hardware_gate_bases, test_hardware_gate_minima
  *   32. Spazi metrici
  *       32.1 test_metric_spaces
@@ -808,6 +808,14 @@
  *       25.1090 test_switch_minimum_certificates
  *       25.1091 test_pin_wiring_certificates
  *       25.1092 test_process_system_certificates
+ *       25.1093 test_task_schedule_certificates
+ *       25.1094 test_priority_timeline_certificates
+ *       25.1095 test_page_map_certificates
+ *       25.1096 test_word_run_certificates
+ *       25.1097 test_pipeline_run_certificates
+ *       25.1098 test_shared_memory_certificates
+ *       25.1099 test_homology_manifold_certificates
+ *       25.1100 test_branch_predictor_certificates
  *       25.147k test_pipeline_cut_certificates
  *       25.147j test_moore_partition_certificates
  *       25.147i test_gate_catalog_certificates
@@ -44938,6 +44946,26 @@ static int test_finite_surfaces(void) {
     return public_query_results("tests/computational_topology/finite_surfaces.tex",expected,sizeof expected/sizeof *expected)?0:1;
 }
 
+/* Varietà omologiche di ogni dimensione: invarianti, classe fondamentale e
+ * segni della forma d'intersezione, con spazi che lo sono su un campo e non
+ * su un altro. */
+static int test_homology_manifolds_ht(void) {
+    static const char *const expected[][2]={
+        {"S","(0,2,1,0,2)"}, {"S","(1,1,1,0,0)"}, {"S","(1,1,1,2,1)"}, {"S","\\varnothing"}, {"S","(2,2,1,0,4)"}, {"S","(2,1,0,1,0)"},
+        {"S","\\varnothing"}, {"S","\\varnothing"}, {"S","\\varnothing"}, {"S","(3,1,1,0,0)"}, {"S","(3,1,1,1,1)"}, {"S","(3,1,1,0,0)"},
+        {"S","(3,1,1,0,0)"}, {"S","(3,1,1,0,0)"}, {"S","(3,1,1,0,0)"}, {"S","(3,1,0,0,0)"}, {"S","(3,1,1,1,0)"}, {"S","(3,1,1,2,2)"},
+        {"S","\\varnothing"}, {"S","\\varnothing"}, {"S","\\varnothing"}, {"S","\\varnothing"}, {"S","(3,1,1,1,1)"}, {"S","(4,1,1,0,2)"},
+        {"S","(4,1,1,0,3)"}, {"S","(4,1,1,0,3)"}, {"S","(4,1,1,0,2)"}, {"S","(4,1,1,0,2)"}, {"S","\\varnothing"}, {"S","(5,1,1,0,0)"}, {"P",""},
+        {"F",""}, {"F",""}, {"P",""}, {"F",""}, {"S","\\begin{pmatrix}1 \\\\ -1 \\\\ 1 \\\\ -1 \\\\ 1\\end{pmatrix}"},
+        {"S","\\begin{pmatrix}1 \\\\ -1 \\\\ 1\\end{pmatrix}"}, {"S","\\begin{pmatrix}1 \\\\ 2 \\\\ 1 \\\\ 2 \\\\ 1 \\\\ 2\\end{pmatrix}"},
+        {"S","\\begin{pmatrix}1 \\\\ 1 \\\\ 1 \\\\ 1 \\\\ 1 \\\\ 1 \\\\ 1 \\\\ 1 \\\\ 1 \\\\ 1 \\\\ 1 \\\\ 1 \\\\ 1 \\\\ 1 \\\\ 1 \\\\ 1 \\\\ 1 \\\\ 1 \\\\ 1 \\\\ 1 \\\\ 1 \\\\ 1 \\\\ 1 \\\\ 1 \\\\ 1 \\\\ 1 \\\\ 1 \\\\ 1 \\\\ 1 \\\\ 1 \\\\ 1 \\\\ 1 \\\\ 1 \\\\ 1 \\\\ 1 \\\\ 1 \\\\ 1 \\\\ 1 \\\\ 1 \\\\ 1 \\\\ 1 \\\\ 1 \\\\ 1 \\\\ 1 \\\\ 1 \\\\ 1 \\\\ 1 \\\\ 1 \\\\ 1 \\\\ 1 \\\\ 1 \\\\ 1 \\\\ 1 \\\\ 1 \\\\ 1 \\\\ 1 \\\\ 1 \\\\ 1 \\\\ 1 \\\\ 1 \\\\ 1 \\\\ 1 \\\\ 1 \\\\ 1 \\\\ 1 \\\\ 1 \\\\ 1 \\\\ 1 \\\\ 1 \\\\ 1 \\\\ 1 \\\\ 1 \\\\ 1 \\\\ 1 \\\\ 1 \\\\ 1 \\\\ 1 \\\\ 1 \\\\ 1 \\\\ 1 \\\\ 1 \\\\ 1 \\\\ 1 \\\\ 1 \\\\ 1 \\\\ 1 \\\\ 1 \\\\ 1 \\\\ 1 \\\\ 1\\end{pmatrix}"},
+        {"U",""},
+        {"S","\\begin{pmatrix}1 \\\\ -1 \\\\ 1 \\\\ 1 \\\\ -1 \\\\ 1 \\\\ -1 \\\\ -1 \\\\ 1 \\\\ -1 \\\\ 1 \\\\ -1 \\\\ 1 \\\\ -1 \\\\ -1 \\\\ -1 \\\\ 1 \\\\ 1 \\\\ 1 \\\\ -1 \\\\ -1 \\\\ 1 \\\\ 1 \\\\ -1 \\\\ 1 \\\\ 1 \\\\ -1 \\\\ -1 \\\\ 1 \\\\ -1 \\\\ 1 \\\\ -1 \\\\ -1 \\\\ 1 \\\\ -1 \\\\ 1 \\\\ 1 \\\\ -1 \\\\ -1 \\\\ 1 \\\\ 1 \\\\ -1 \\\\ -1 \\\\ 1 \\\\ -1 \\\\ 1 \\\\ 1 \\\\ -1 \\\\ -1 \\\\ 1\\end{pmatrix}"},
+        {"S","(0,1)"}, {"S","(1,1)"}, {"S","(1,1)"}, {"S","(0,2)"}, {"S","(0,0)"}, {"S","(0,0)"}, {"P",""}, {"F",""}, {"P",""}, {"U",""}, {"U",""},
+        {"U",""}, {"U",""}, {"U",""}, {"U",""}, {"U",""}, {"U",""}};
+    return public_query_results("tests/computational_topology/homology_manifolds.tex",expected,sizeof expected/sizeof *expected)?0:1;
+}
+
 /* Componenti contenenti il centro e corone hanno retrazioni diverse.
  * Le sezioni e gli intervalli del parametro verificano i valori critici. */
 static int test_finite_regions(void) {
@@ -45382,6 +45410,123 @@ static int test_hardware_processes_ht(void) {
         "!unsupported","!unsupported","!unsupported","!unsupported"};
     return hardware_value_block("tests/hardware_architecture/hardware_processes.tex",values,sizeof values/sizeof *values,
         "outputs, final values, ranges and deadlocks of semaphore programs certified, wrong synchronizations refuted");
+}
+
+/* Le risposte del foglio sugli interrupt. Un tempo di risposta è il
+ * peggiore su tutti gli arrivi, quindi anche sulla seconda richiesta. */
+static int test_hardware_task_schedules_ht(void) {
+    static const char *const values[]={"20","100","(40,50,50)","(20,30,200)",NULL,"true",NULL,"true","true",NULL,"15","10","\\{(3,1,2),(3,2,1)\\}",
+        "65","(10,15,25)","true","\\{(2,3,1)\\}",NULL,NULL,"(26,118)","(1,\\infty)","(1,4)","\\frac{3}{2}","true",NULL,
+        "\\varnothing","\\varnothing","\\{(1)\\}","(7,11,\\infty)",NULL,"!unsupported","!unsupported","!unsupported","!unsupported"};
+    return hardware_value_block("tests/hardware_architecture/hardware_task_schedules.tex",values,sizeof values/sizeof *values,
+        "response times, priority orders and greatest service times certified, wrong latencies refuted");
+}
+
+/* I disegni del foglio. Il disegno C ammette priorità di tutti e due i
+ * tipi: per questo il foglio risponde che non si può dire. */
+static int test_hardware_timelines_ht(void) {
+    static const char *const values[]={"((1,0,11),(3,11,22),(2,22,33))","((1,0,5),(2,5,10),(3,10,21),(2,21,27),(1,27,33))",
+        "((1,0,11),(2,14,19),(3,19,30),(2,30,36))",NULL,"true","true","\\{(1,3,2),(3,1,2)\\}",
+        "\\{(2,3,1),(3,1,2),(3,2,1)\\}","true","\\{(1,2,3),(1,3,2),(2,1,3),(2,3,1),(3,1,2),(3,2,1)\\}","\\{(1,2,3)\\}",
+        "\\varnothing","true",NULL,NULL,NULL,"((2,3,7),(1,7,9),(1,9,10))","((1,0,2),(1,2,4))","!unsupported",
+        "!unsupported","!unsupported","\\varnothing"};
+    return hardware_value_block("tests/hardware_architecture/hardware_timelines.tex",values,sizeof values/sizeof *values,
+        "weak and strong timelines and the priority orders that explain a drawing certified");
+}
+
+/* Le mappe delle pagine del foglio, con le risposte scritte a mano. Dove la
+ * recenza data non basta il motore non deve scegliere. */
+static int test_hardware_page_maps_ht(void) {
+    static const char *const values[]={"true","((0,698),(0,1224))","((0,2,0),(2,4,0),(4,0,1),(5,1,1),(6,5,1),(12,7,1),(13,6,1),(15,3,0))","true",
+        "true","((0,0,28672),(1,0,28676),(1,0,14336),(1,0,28680),(0,1,4352))","(1)",NULL,"true","true","true",NULL,
+        "((0,1,1),(1,0,0),(2,6,1),(3,7,1),(4,4,0),(5,2,0),(7,3,0))","(7)",NULL,"true","true",NULL,
+        "((0,4092),(1,25800),(1,16384),(0,28676))","((0,1,1),(1,0,0),(2,4,0),(3,6,0),(5,2,0),(6,7,1),(7,3,0))","(6)",
+        NULL,"true","((1,0,3195691012))","((0,0,524934))","((0,0,7372848))","((0,1,573167))",
+        "((0,0),(0,1),(1,2),(1,0))","!recency","!recency","((1,1),(0,2),(0,0),(1,1))","((0,1,0),(0,1,1),(0,0,2))",
+        "((0,1,1),(1,0,2))","(0,1)","((5,3,1))","!unsupported","!unsupported","!unsupported","!unsupported",
+        "!unsupported"};
+    return hardware_value_block("tests/hardware_architecture/hardware_page_maps.tex",values,sizeof values/sizeof *values,
+        "page faults, translations, replaced pages and write-backs certified, unknown recency left open");
+}
+
+/* I programmi dei fogli scritti come trasferimenti, con le risposte scritte
+ * a mano: registri finali, pile ricostruite, processori guasti e accessi
+ * alla memoria. Un valore non dato non deve essere scelto dal motore. */
+static int test_hardware_word_programs_ht(void) {
+    static const char *const values[]={
+        "(1)", "(0)", NULL, "(2271560481)", "(872415232,22,20,10)", "(9216)", "(12,1)", "(2198222112,4,1)", "true", NULL, "(53,1)", "(0,3,20)",
+        "(2271560481,12,4168504370)", "(12,12648430)", "(3294756924,50214)", "(0,20,20)", "(24580)", "(24579)", "(8)", "(24581)", "(42,1,12,0)",
+        "(16,8,12,16)", "(0,0,0,4294967254)", "(20,1,12,42)", "(42,1,12,42)", "(2271560481,1,12)", "(16,8,12)", "(4,34)",
+        "(196,368,1,35,34,35,76,408,1,17,35,17,76,432,1,8,17,456,468)", NULL, "(708,260,3,2,8,840,292,2,1,6,840,312,1,0,4,840,332,0,332,336)",
+        "(2,3,284)", "(2,3,284)", "(36,112,72,104,32,72,124,176,40,32,32,40,124,200,8,32,32,8,32,224,124,232)",
+        "(5,424,520,2,5,2,424,540,1,2,1,424,560,0,1,0,1,588,580,424)", "true", "!a jump target depends on a value that the source does not give",
+        "(102,40,22)", "(45)", "(44,0,2)", "(45)", "(34,0,2)", "(45)", NULL, "(144,200,1,55,200)", "true",
+        "!a requested value depends on a value that the source does not give", "!the program writes over its own instructions",
+        "!a memory address is not a multiple of the word step", "!the execution leaves the written program",
+        "!one instruction writes the same place twice", "!the program halts before the requested stop", "!unsupported", "!unsupported",
+        "!unsupported", "(867,13312,3)", NULL};
+    return hardware_value_block("tests/hardware_architecture/hardware_word_programs.tex",values,sizeof values/sizeof *values,
+        "register values, stack dumps, faulty control signals and access counts certified, unknown words left open");
+}
+
+/* Il foglio sui processori a stadi: i cicli di ogni lettura, da dove viene
+ * ogni operando, i cicli persi e i valori dei processori difettosi. */
+static int test_hardware_pipelines_ht(void) {
+    static const char *const values[]={
+        "((8,100,100),(12,101,101),(16,102,102),(20,103,105),(24,106,106),(8,108,108))",
+        "((100,0,0),(101,0,1),(102,2,1),(105,1,0),(105,3,3),(106,0,6),(108,0,8))", "(5,2,1)", "(83,32,16)",
+        "((0,998,998),(4,999,999),(8,1000,1000),(0,1002,1002),(4,1003,1003),(8,1004,1004),(12,1005,1005))",
+        "((997,27,0),(998,27,0),(999,29,0),(1001,17,3),(1002,1,1),(1002,29,3))",
+        "((997,1,0),(997,2,0),(998,2,0),(999,1,2),(999,2,1),(1000,1,3),(1000,3,1),(1001,2,1),(1001,3,2),(1002,3,1))",
+        "((0,301,301),(4,302,302),(8,303,303),(20,305,305),(24,306,308),(28,309,309))",
+        "((301,0,0),(302,0,1),(303,1,1),(305,0,4),(308,2,3),(309,0,8))", NULL, "(8)", "(0)", "(16)", NULL, "(6,0,2)", "(5,0,2)", "(13,0,3)", "true",
+        "true", NULL, "(3,1,0)", "(3,2,0)", "(3,6,0)", "(3,4,0)", "(0,3)", "(0,0)", "!unsupported", "(7,7,7)", "(5,5,9)",
+        "!a taken jump stands among the lines that follow another one", "!the program halts among the lines that follow a taken jump",
+        "!a requested value depends on a value that the source does not give", "!a condition depends on a value that the source does not give",
+        "!unsupported", "!unsupported", "true"};
+    return hardware_value_block("tests/hardware_architecture/hardware_pipelines.tex",values,sizeof values/sizeof *values,
+        "register reads, bypass distances, stalls, annulled cycles and uncontrolled pipelines certified");
+}
+
+/* Il foglio sui modelli di memoria: quali valori finali sono possibili con
+ * le letture e le scritture scambiate, e quante barriere servono per
+ * tornare alla coerenza sequenziale. */
+static int test_hardware_shared_memory_ht(void) {
+    static const char *const values[]={
+        "\\{(2),(4),(6),(8),(10),(12),(14),(16),(24),(26),(28),(48),(50),(52),(56)\\}",
+        "\\{(2),(4),(6),(8),(10),(12),(14),(16),(24),(26),(28),(48),(50),(52),(56)\\}", "true", NULL, "true", "\\{(1,1,0),(1,1,1),(2,0,1),(2,1,1)\\}",
+        "\\{(1,0,0),(1,0,1),(1,1,0),(1,1,1),(2,0,0),(2,0,1),(2,1,0),(2,1,1)\\}",
+        "\\{(1,0,0),(1,0,1),(1,1,0),(1,1,1),(2,0,0),(2,0,1),(2,1,0),(2,1,1)\\}",
+        "\\{(1,0,0),(1,0,1),(1,1,0),(1,1,1),(2,0,0),(2,0,1),(2,1,0),(2,1,1)\\}", NULL, "4", "2", "4", "4", NULL, "true", NULL,
+        "\\{(6,6,6),(6,6,8),(7,6,6),(7,6,7),(7,6,8),(7,7,7),(7,8,7),(7,8,8),(8,8,8)\\}",
+        "\\{(6,6,6),(6,6,8),(7,6,6),(7,6,7),(7,6,8),(7,7,7),(7,8,7),(7,8,8)\\}", "true", NULL, NULL, "true", "true", NULL, NULL, "true", NULL,
+        "\\{(0,1),(1,0),(1,1)\\}", "\\{(0,0),(0,1),(1,0),(1,1)\\}", "\\{(0,0),(0,1),(1,1)\\}", "\\{(0,0),(0,1),(1,0),(1,1)\\}", NULL, "true", NULL,
+        "true", NULL, "true", "2", "2", "0", "\\varnothing", "true", NULL, "\\{(0,1,1),(1,0,2)\\}", "\\{(2)\\}", "\\{(1),(2)\\}", NULL, "true", NULL,
+        "!a requested value depends on a value that the source does not give", "!a condition depends on a value that the source does not give",
+        "!unsupported", "!unsupported", "!unsupported", "!unsupported"};
+    return hardware_value_block("tests/hardware_architecture/hardware_shared_memory.tex",values,sizeof values/sizeof *values,
+        "outcomes of reordered shared memory programs and minimum numbers of barriers certified");
+}
+
+/* Predittori di salto: errori attesi, previsioni e frequenze a lungo andare
+ * di M3.6, poi le letture anticipate di M3.7 nei due modi della storia. */
+static int test_hardware_branch_prediction_ht(void) {
+    static const char *const values[]={
+        "7", "(0,0,0,0,0,1,0,1,0,1,0,1,0,1,0,1)", "9", "(0,0,0,0,0,0,0,0,0,1,0,1,0,1,0,1)", "7", "(0,0,0,0,0,0,0,0,0,1,1,1,0,1,1,1)", "true", "true",
+        NULL, "\\frac{1}{4}", "\\frac{1}{4}", "\\frac{1}{4}", "\\frac{1}{4}", "0", "\\frac{1}{4}", "6", "6", "true", NULL, NULL, "\\frac{3}{8}",
+        "\\frac{33}{104}", "0", "\\frac{17}{36}", "3", "2", "\\frac{37}{18}", "(1,\\frac{1}{3},\\frac{1}{6})", "true", NULL, "\\frac{1}{2}",
+        "\\frac{3}{8}",
+        "((1,1,1),(2,2,0),(3,4,0),(4,5,0),(5,6,0),(6,2,1),(7,3,1),(8,4,1),(9,5,1),(10,6,0),(11,1,1),(12,2,0),(13,4,0),(14,5,0),(15,6,0),(16,2,1),(17,3,1),(18,4,1),(19,5,1),(20,6,0),(21,1,1))",
+        "((5,0,1,2),(13,1,0,2),(15,0,1,2))", "(21,10)",
+        "((1,1,1),(2,2,0),(3,4,0),(4,5,0),(5,6,0),(6,2,1),(7,3,1),(8,4,1),(9,5,1),(10,6,0),(11,1,1),(12,2,1),(13,3,1),(14,4,1),(15,5,1),(16,6,0),(17,1,1))",
+        "((2,1,1,1),(5,0,1,2),(10,1,1,2),(12,0,1,2),(13,0,0,2),(15,0,0,2),(16,1,0,2))", "(17,6)", "(8,6)", "(5,3)",
+        "((1,1,1),(2,2,0),(3,3,0),(4,4,0),(5,10,1),(6,11,1))", "(72,32)",
+        "((1,1,1),(2,2,1),(3,3,0),(4,1,1),(5,2,1),(6,3,0),(7,1,1),(8,2,1),(9,3,0),(10,1,0),(11,2,0),(12,3,1),(13,4,0),(14,1,1),(15,2,1))", "(72,32)",
+        "((1,1,1),(2,2,1),(3,3,0),(4,1,1),(5,2,1),(6,3,0),(7,1,1),(8,2,1),(9,3,0),(10,1,0),(11,2,0),(12,3,1),(13,4,0),(14,1,1),(15,2,1))", "true",
+        NULL, "true", NULL, "true", NULL, "true", "!unsupported", "!unsupported", "!unsupported", "!unsupported", "!unsupported", "!64 pairs",
+        "!unsupported", "!does not give", "!unsupported", "!unsupported"};
+    return hardware_value_block("tests/hardware_architecture/hardware_branch_prediction.tex",values,sizeof values/sizeof *values,
+        "branch predictors, long-run error rates and speculative fetches certified");
 }
 
 /* I circuiti sono dati come archi fra morsetti. Un circuito aperto
@@ -65555,6 +65700,539 @@ static int test_process_system_certificates(void) {
 #undef HT_CROSS
 #undef HT_SPIN
 #undef HT_LOOP
+}
+
+/* 25.1093. Il secondo compito del primo sistema aspetta di più alla sua
+ * seconda richiesta: 118 contro 114. Un controllo della sola prima
+ * richiesta accetterebbe un falso. */
+static int test_task_schedule_certificates(void) {
+#define HT_BUSY "(((70,26,70),(100,62,115)))"
+#define HT_BEN(x) "(((80,20,40),(60,10,50),(200," x ",200)))"
+#define HT_THREE "(((800,400,800),(1000,250,300),(800,100,400)))"
+    /* Sorgente, testimone, risposta e risultato atteso. */
+    static const struct { const char *source,*evidence,*answer; int good; } trial[]={
+        {"\\operatorname{StrongResponse}" HT_BUSY,"","(26,118)",1},
+        {"\\operatorname{StrongResponse}" HT_BUSY,"","(26,114)",0},   /* solo la prima richiesta */
+        {"\\operatorname{StrongResponse}" HT_BUSY,"","(26,\\infty)",0},
+        {"\\operatorname{StrongResponse}(((2,1,2),(3,2,9)))","","(1,\\infty)",1},
+        {"\\operatorname{StrongResponse}(((2,1,2),(3,2,9)))","","(1,5)",0},
+        {"\\operatorname{WeakResponse}" HT_BEN("20"),"","(40,50,50)",1},
+        {"\\operatorname{WeakResponse}" HT_BEN("20"),"","(20,30,50)",0},   /* il blocco dimenticato */
+        {"\\operatorname{WeakResponse}" HT_BEN("20"),"","(40,50)",0},
+        {"\\operatorname{WeakResponse}" HT_BEN("x"),"","(40,50,50)",0},
+        /* Il secondo compito parte un attimo prima di 9: la richiesta che
+         * arriva in 9 non lo ferma, e la risposta non raggiunge 12. */
+        {"\\operatorname{WeakResponse}(((3,1,6),(5,2,4),(12,6,23)))","","(7,11,\\infty)",1},
+        {"\\operatorname{WeakResponse}(((3,1,6),(5,2,4),(12,6,23)))","","(7,12,\\infty)",0},
+        /* Senza blocco la richiesta dello stesso istante passa avanti. */
+        {"\\operatorname{WeakResponse}(((4,1,11),(9,3,14),(10,3,7)))","","(4,7,8)",1},
+        {"\\operatorname{WeakResponse}(((4,1,11),(9,3,14),(10,3,7)))","","(4,7,7)",0},
+        {"\\operatorname{WeakResponse}(((4,1,11),(9,3,14),(10,3,7)))","","(4,8,8)",0},
+        {"\\operatorname{StrongOrders}" HT_THREE,"","\\{(2,3,1)\\}",1},
+        {"\\operatorname{StrongOrders}" HT_THREE,"","\\{(2,3,1),(2,1,3)\\}",0},
+        {"\\operatorname{StrongOrders}" HT_THREE,"","\\varnothing",0},
+        {"\\operatorname{StrongOrders}" HT_THREE,"","\\{(2,3)\\}",0},
+        {"\\operatorname{WeakOrders}" HT_THREE,"","\\varnothing",1},
+        {"\\operatorname{WeakOrders}" HT_THREE,"","\\{(2,3,1)\\}",0},
+        {"\\operatorname{MaxWeakService}" HT_BEN("x"),"bound 20 1\n","20",1},
+        {"\\operatorname{MaxWeakService}" HT_BEN("x"),"bound 19 1\n","19",0},   /* ammesso ma non massimo */
+        {"\\operatorname{MaxWeakService}" HT_BEN("x"),"bound 21 1\n","21",0},   /* oltre il massimo */
+        {"\\operatorname{MaxWeakService}" HT_BEN("x"),"bound 20 1\n","19",0},
+        {"\\operatorname{MaxWeakService}" HT_BEN("x"),"bound 20 1\n","\\varnothing",0},
+        {"\\operatorname{MaxStrongService}(((3,x,3),(7,3,7)))","bound 3 2\n","\\frac{3}{2}",1},
+        {"\\operatorname{MaxStrongService}(((3,x,3),(7,3,7)))","bound 4 3\n","\\frac{4}{3}",0},
+        {"\\operatorname{MaxStrongService}(((3,x,3),(7,3,7)))","bound 6 4\n","\\frac{6}{4}",0},
+        {"\\operatorname{MaxWeakService}(((4,1,11),(9,x,14),(10,3,7)))","bound 3 1\n","\\varnothing",1},
+        {"\\operatorname{MaxWeakService}(((4,1,11),(9,x,14),(10,3,7)))","bound 3 1\n","3",0},   /* l'estremo non è raggiunto */
+        {"\\operatorname{MaxWeakService}(((4,1,11),(9,x,14),(10,3,7)))","bound 2 1\n","\\varnothing",0},
+        {"\\operatorname{MaxWeakService}(((4,1,11),(9,x,14),(10,3,7)))","bound 0 1\n","\\varnothing",0},
+        {"\\operatorname{MaxStrongService}(((5,6,5),(9,x,9)))","bound 0 1\n","\\varnothing",1},
+    };
+    int passed=1;
+    for (size_t j=0;j<sizeof trial/sizeof *trial;j++) {
+        CkAnswer got=hardware_fixture("task-schedule",trial[j].source,trial[j].evidence,trial[j].answer,NULL,0);
+        if (got!=(trial[j].good?CK_ACCEPTED:CK_REJECTED)) {printf("task schedule %zu: wrong checker answer\n",j);passed=0;}
+    }
+    const char *claim="\\operatorname{StrongOrders}" HT_THREE "\\ni(2,1,3)",*busy="\\operatorname{StrongResponse}" HT_BUSY;
+    CkExpected expected={claim,"false"};
+    passed=passed && hardware_fixture("task-schedule",claim,"","\\{(2,3,1)\\}",&expected,0)==CK_ACCEPTED;
+    expected.result="true";
+    passed=passed && hardware_fixture("task-schedule",claim,"","\\{(2,3,1)\\}",&expected,0)==CK_REJECTED;
+    expected=(CkExpected){busy,"(26,118)"};
+    passed=passed && hardware_fixture("task-schedule",busy,"","(26,118)",&expected,0)==CK_ACCEPTED &&
+        hardware_fixture("task-schedule",busy,"","(26,118)",&expected,60)==CK_UNSUPPORTED;
+    printf("%s: response times, overload, priority orders, greatest service times, source binding and work checked\n",passed?"PASS":"FAIL");
+    return passed?0:1;
+#undef HT_BUSY
+#undef HT_BEN
+#undef HT_THREE
+}
+
+/* 25.1094. Un disegno alterato in un solo punto viola una regola: chi
+ * parte, quando si interrompe, dove il processore resta fermo. */
+static int test_priority_timeline_certificates(void) {
+#define HT_THREE "(((1,0,11),(2,5,11),(3,10,11)))"
+#define HT_DRAWN "(((1,0,6),(2,5,6),(3,9,6)),((1,0,6),(2,6,9),(3,9,15),(2,15,18)))"
+    /* Sorgente, risposta e risultato atteso. */
+    static const struct { const char *source,*answer; int good; } trial[]={
+        {"\\operatorname{WeakTimeline}_{(3,2,1)}" HT_THREE,"((1,0,11),(3,11,22),(2,22,33))",1},
+        {"\\operatorname{WeakTimeline}_{(3,2,1)}" HT_THREE,"((1,0,11),(2,11,22),(3,22,33))",0},   /* priorità ignorata */
+        {"\\operatorname{WeakTimeline}_{(3,2,1)}" HT_THREE,"((1,0,5),(2,5,10),(3,10,21),(2,21,27),(1,27,33))",0},
+        {"\\operatorname{WeakTimeline}_{(3,2,1)}" HT_THREE,"((1,0,11),(3,11,22))",0},             /* un lavoro perso */
+        {"\\operatorname{WeakTimeline}_{(3,2,1)}" HT_THREE,"((1,0,11),(3,12,23),(2,23,34))",0},   /* una pausa inutile */
+        {"\\operatorname{WeakTimeline}_{(3,2,1)}" HT_THREE,"((1,0,11),(3,11,22),(2,22,34))",0},
+        {"\\operatorname{StrongTimeline}_{(3,2,1)}" HT_THREE,"((1,0,5),(2,5,10),(3,10,21),(2,21,27),(1,27,33))",1},
+        {"\\operatorname{StrongTimeline}_{(3,2,1)}" HT_THREE,"((1,0,11),(3,11,22),(2,22,33))",0},
+        {"\\operatorname{StrongTimeline}_{(3,2,1)}" HT_THREE,"((1,0,5),(2,5,10),(3,10,21),(1,21,27),(2,27,33))",0},
+        {"\\operatorname{StrongTimeline}_{(3,2,1)}" HT_THREE,"((1,0,3),(1,3,5),(2,5,10),(3,10,21),(2,21,27),(1,27,33))",0},
+        {"\\operatorname{StrongTimeline}_{(1,1,2)}" HT_THREE,"((1,0,11),(2,11,22),(3,22,33))",0},
+        {"\\operatorname{StrongTimelineOrders}" HT_DRAWN,"\\{(1,3,2),(3,1,2)\\}",1},
+        {"\\operatorname{StrongTimelineOrders}" HT_DRAWN,"\\{(1,3,2)\\}",0},
+        {"\\operatorname{StrongTimelineOrders}" HT_DRAWN,"\\{(1,3,2),(3,1,2),(3,2,1)\\}",0},
+        {"\\operatorname{WeakTimelineOrders}" HT_DRAWN,"\\varnothing",1},
+        {"\\operatorname{WeakTimelineOrders}" HT_DRAWN,"\\{(3,1,2)\\}",0},
+    };
+    int passed=1;
+    for (size_t j=0;j<sizeof trial/sizeof *trial;j++) {
+        CkAnswer got=hardware_fixture("priority-timeline",trial[j].source,"",trial[j].answer,NULL,0);
+        if (got!=(trial[j].good?CK_ACCEPTED:CK_REJECTED)) {printf("priority timeline %zu: wrong checker answer\n",j);passed=0;}
+    }
+    const char *claim="\\operatorname{WeakTimelineOrders}" HT_DRAWN "=\\varnothing";
+    CkExpected expected={claim,"true"};
+    passed=passed && hardware_fixture("priority-timeline",claim,"","\\varnothing",&expected,0)==CK_ACCEPTED &&
+        hardware_fixture("priority-timeline",claim,"","\\varnothing",&expected,60)==CK_UNSUPPORTED;
+    expected.result="false";
+    passed=passed && hardware_fixture("priority-timeline",claim,"","\\varnothing",&expected,0)==CK_REJECTED;
+    printf("%s: timelines, preemption, idle time, explaining orders, source binding and work checked\n",passed?"PASS":"FAIL");
+    return passed?0:1;
+#undef HT_THREE
+#undef HT_DRAWN
+}
+
+/* 25.1095. Le alterazioni toccano una regola per volta: la vittima, il bit
+ * di scrittura, l'indirizzo, la riga perduta con la sua pagina e la
+ * recenza che la sorgente non dà. */
+static int test_page_map_certificates(void) {
+#define HT_PAGES "((0,1,1),(1,0,0),(2,6,1),(4,4,0),(5,2,0),(6,7,0),(7,3,0)),(2,4)"
+#define HT_RUN "((i,8188),(r,13512),(i,8192),(w,24580))"
+#define HT_SMALL "((0,0,0),(1,1,0),(2,2,0))"
+    /* Sorgente, risposta e risultato atteso. */
+    static const struct { const char *source,*answer; int good; } trial[]={
+        {"\\operatorname{PageRows}_{12}(" HT_PAGES "," HT_RUN ")","((0,4092),(1,25800),(1,16384),(0,28676))",1},
+        {"\\operatorname{PageRows}_{12}(" HT_PAGES "," HT_RUN ")","((0,4092),(1,17608),(1,24576),(0,28676))",0},   /* vittime scambiate */
+        {"\\operatorname{PageRows}_{12}(" HT_PAGES "," HT_RUN ")","((0,4092),(1,25800),(0,16384),(0,28676))",0},
+        {"\\operatorname{PageRows}_{12}(" HT_PAGES "," HT_RUN ")","((0,4092),(1,25800),(1,16384))",0},
+        {"\\operatorname{PageRows}_{12}(" HT_PAGES "," HT_RUN ")","((0,4092),(1,25800),(1,16384),(0,28676),(0,28676))",0},
+        {"\\operatorname{PageMap}_{12}(" HT_PAGES "," HT_RUN ")","((0,1,1),(1,0,0),(2,4,0),(3,6,0),(5,2,0),(6,7,1),(7,3,0))",1},
+        {"\\operatorname{PageMap}_{12}(" HT_PAGES "," HT_RUN ")","((0,1,1),(1,0,0),(2,4,0),(3,6,0),(5,2,0),(6,7,0),(7,3,0))",0},
+        {"\\operatorname{PageMap}_{12}(" HT_PAGES "," HT_RUN ")","((0,1,1),(1,0,0),(2,4,0),(3,6,1),(5,2,0),(6,7,1),(7,3,0))",0},
+        {"\\operatorname{PageWrites}_{12}(" HT_PAGES "," HT_RUN ")","(6)",1},
+        {"\\operatorname{PageWrites}_{12}(" HT_PAGES "," HT_RUN ")","(6,4)",0},                                   /* 4 non era stata scritta */
+        {"\\operatorname{PageWrites}_{12}(" HT_PAGES "," HT_RUN ")","()",0},
+        {"\\operatorname{PageRows}_{0}(" HT_SMALL ",(),((r,0),(r,1),(r,5)))","((0,0),(0,1),(1,2))",1},
+        {"\\operatorname{PageRows}_{0}(" HT_SMALL ",(),((r,0),(r,5)))","((0,0),(1,1))",0},                       /* recenza ignota */
+        {"\\operatorname{PageRows}_{0}(" HT_SMALL ",(),((r,0),(r,5)))","((0,0),(1,2))",0},
+        {"\\operatorname{PageRows}_{0}(((0,0,0),(1,0,0)),(0),((r,5)))","((1,0))",0},                             /* pagina fisica doppia */
+        {"\\operatorname{TLBRows}_{(0,2)}(" HT_SMALL ",(1,0,2),(1,2),(2,1),((w,3),(r,2)))","((0,1,1),(1,0,2))",1},
+        {"\\operatorname{TLBRows}_{(0,2)}(" HT_SMALL ",(1,0,2),(1,2),(2,1),((w,3),(r,2)))","((0,1,1),(0,0,2))",0}, /* la riga di 1 non liberata */
+        {"\\operatorname{TLBRows}_{(0,1)}(" HT_SMALL ",(1,0,2),(1,2),(2,1),((w,3),(r,2)))","((0,1,1),(1,0,2))",0}, /* oltre la capienza */
+    };
+    int passed=1;
+    for (size_t j=0;j<sizeof trial/sizeof *trial;j++) {
+        CkAnswer got=hardware_fixture("page-map",trial[j].source,"",trial[j].answer,NULL,0);
+        if (got!=(trial[j].good?CK_ACCEPTED:CK_REJECTED)) {printf("page map %zu: wrong checker answer\n",j);passed=0;}
+    }
+    /* Un'affermazione più corta, più lunga o diversa è falsa. */
+    static const struct { const char *source,*result; } claim[]={
+        {"\\operatorname{PageWrites}_{12}(" HT_PAGES "," HT_RUN ")=(6)","true"},
+        {"\\operatorname{PageWrites}_{12}(" HT_PAGES "," HT_RUN ")=()","false"},
+        {"\\operatorname{PageWrites}_{12}(" HT_PAGES "," HT_RUN ")=(6,4)","false"},
+        {"\\operatorname{PageWrites}_{12}(" HT_PAGES "," HT_RUN ")=(4)","false"},
+    };
+    for (size_t j=0;j<4;j++) for (int right=0;right<2;right++) {
+        CkExpected expected={claim[j].source,right?claim[j].result:claim[j].result[0]=='t'?"false":"true"};
+        if (hardware_fixture("page-map",claim[j].source,"","(6)",&expected,0)!=(right?CK_ACCEPTED:CK_REJECTED)) passed=0;
+    }
+    passed=passed && hardware_fixture("page-map",trial[0].source,"",trial[0].answer,NULL,60)==CK_UNSUPPORTED;
+    printf("%s: replacement, write-back, addresses, buffer invalidation, unknown recency, claims and work checked\n",passed?"PASS":"FAIL");
+    return passed?0:1;
+#undef HT_PAGES
+#undef HT_RUN
+#undef HT_SMALL
+}
+
+/* 25.1096. Ogni certificato alterato tocca una regola: il segno nei
+ * confronti e negli scorrimenti, il modulo, i trasferimenti contemporanei,
+ * il valore ignoto, il programma sovrascritto, l'indirizzo fuori passo. */
+static int test_word_run_certificates(void) {
+#define HT_WORDS "\\operatorname{WordRun}_{(8,1)}"
+#define HT_BREAK "\\operatorname{WordBreak}_{(8,1,"
+#define HT_LOOP "((p=0,r_1=3,r_2=0),((0,r_1=0\\implies p\\leftarrow4),(1,r_2\\leftarrow r_2+r_1,m_{r_1+16}\\leftarrow r_2),(2,r_1\\leftarrow r_1-1),(3,p\\leftarrow0),(4))"
+    /* Sorgente, risposta e risultato atteso. */
+    static const struct { const char *source,*answer; int good; } trial[]={
+        {HT_WORDS HT_LOOP ",(r_1,r_2,m_{17}))","(0,6,5)",1},
+        {HT_WORDS HT_LOOP ",(r_1,r_2,m_{17}))","(0,6,6)",0},                             /* scrive il valore di dopo */
+        {HT_WORDS HT_LOOP ",(r_1,r_2,m_{17}))","(0,6)",0},
+        {HT_WORDS HT_LOOP ",(r_1,r_2,m_{17}))","(0,6,5,0)",0},
+        {HT_WORDS HT_LOOP ",(m_{16}))","(0)",0},                                         /* cella mai data */
+        {HT_WORDS HT_LOOP ",(r_3))","(0)",0},                                            /* registro mai dato */
+        {HT_BREAK "2,2)}" HT_LOOP ",(r_1,r_2))","(2,5)",1},
+        {HT_BREAK "2,2)}" HT_LOOP ",(r_1,r_2))","(3,3)",0},                              /* il primo passaggio */
+        {HT_BREAK "2,4)}" HT_LOOP ",(r_1,r_2))","(0,6)",0},                              /* un passaggio che non c'è */
+        {"\\operatorname{WordCounts}_{(8,1)}" HT_LOOP ")","(13,0,3)",1},
+        {"\\operatorname{WordCounts}_{(8,1)}" HT_LOOP ")","(14,0,3)",0},                 /* la riga finale non si esegue */
+        {"\\operatorname{WordCounts}_{(8,1)}" HT_LOOP ")","(13,3,3)",0},
+        {HT_WORDS "((p=0,r_1=200),((0,r_1\\leftarrow r_1+r_1,r_2\\leftarrow r_1),(1)),(r_1,r_2))","(144,200)",1},
+        {HT_WORDS "((p=0,r_1=200),((0,r_1\\leftarrow r_1+r_1,r_2\\leftarrow r_1),(1)),(r_1,r_2))","(400,200)",0},
+        {HT_WORDS "((p=0,r_1=200),((0,r_1\\leftarrow r_1+r_1,r_2\\leftarrow r_1),(1)),(r_1,r_2))","(144,144)",0},
+        {HT_WORDS "((p=0,r_1=200),((0)),([r_1<100],r_1\\ggg2,r_1\\gg2,r_1\\ggg9,r_1\\ll8))","(1,242,50,255,0)",1},
+        {HT_WORDS "((p=0,r_1=200),((0)),([r_1<100],r_1\\ggg2))","(0,242)",0},            /* confronto senza segno */
+        {HT_WORDS "((p=0,r_1=200),((0)),([r_1<100],r_1\\ggg2))","(1,50)",0},             /* scorrimento senza segno */
+        {HT_WORDS "((p=0,r_1=200),((0)),(\\neg r_1\\land15,-r_1,3\\cdot r_1))","(7,56,88)",1},
+        {HT_WORDS "((p=0,r_1=200),((0)),(r_1\\land1\\lor2))","(2)",0},                   /* operatori mescolati */
+        {HT_WORDS "((p=0,r_2=0),((0,r_1=0\\implies r_2\\leftarrow1),(1)),(r_2))","(0)",0}, /* condizione ignota */
+        {HT_WORDS "((p=0,r_2=0),((0,r_1=0\\implies r_2\\leftarrow1),(1)),(r_2))","(1)",0},
+        {HT_WORDS "((p=0,r=0),((0,m_{r_2+1}\\leftarrow r_1),(1)),(r_1))","(0)",0},       /* scrive sul programma */
+        {HT_WORDS "((p=0,r_1=0),((0,m_{r_2}\\leftarrow r_1),(1)),(r_1))","(0)",0},       /* indirizzo ignoto */
+        {HT_WORDS "((p=0,r=0),((0,r_1\\leftarrow1,r_1\\leftarrow2),(1)),(r_1))","(2)",0},
+        {HT_WORDS "((p=0,r=0),((0,p\\leftarrow7),(1)),(r_1))","(0)",0},                  /* fuori dal programma */
+        {HT_WORDS "((p=0,r_1=0,r_1=1),((0)),(r_1))","(1)",0},                            /* stato contraddittorio */
+        {HT_WORDS "((p=0,r=0),((0),(0)),(r_1))","(0)",0},                                /* indirizzo ripetuto */
+        {"\\operatorname{WordRun}_{(8,2)}((p=0,r=0,m=0),((0,r_1\\leftarrow m_{r_2+5}),(2)),(r_1))","(0)",0},
+        {"\\operatorname{WordRun}_{(8,2)}((p=0,r=0,m=0),((0,r_1\\leftarrow m_{r_2+6}),(2)),(r_1))","(0)",1},
+    };
+    int passed=1;
+    for (size_t j=0;j<sizeof trial/sizeof *trial;j++) {
+        CkAnswer got=hardware_fixture("word-run",trial[j].source,"",trial[j].answer,NULL,0);
+        if (got!=(trial[j].good?CK_ACCEPTED:CK_REJECTED)) {printf("word run %zu: wrong checker answer\n",j);passed=0;}
+    }
+    /* Una parola si può affermare con o senza segno, ma non oltre il modulo. */
+    static const struct { const char *source,*result; } claim[]={
+        {HT_WORDS "((p=0,r_1=200),((0)),(r_1,1))=(200,1)","true"},
+        {HT_WORDS "((p=0,r_1=200),((0)),(r_1,1))=(-56,1)","true"},
+        {HT_WORDS "((p=0,r_1=200),((0)),(r_1,1))=(456,1)","false"},
+        {HT_WORDS "((p=0,r_1=200),((0)),(r_1,1))=(200,0)","false"},
+        {HT_WORDS "((p=0,r_1=200),((0)),(r_1,1))=(56,1)","false"},
+    };
+    for (size_t j=0;j<sizeof claim/sizeof *claim;j++) for (int right=0;right<2;right++) {
+        CkExpected expected={claim[j].source,right?claim[j].result:claim[j].result[0]=='t'?"false":"true"};
+        if (hardware_fixture("word-run",claim[j].source,"","(200,1)",&expected,0)!=(right?CK_ACCEPTED:CK_REJECTED)) {printf("word claim %zu: wrong checker answer\n",j);passed=0;}
+    }
+    /* Un ciclo senza fine esaurisce il lavoro e non dà una risposta. */
+    passed=passed && hardware_fixture("word-run",HT_WORDS "((p=0,r=0),((0,p\\leftarrow0),(1)),(r_1))","","(0)",NULL,100000)==CK_UNSUPPORTED;
+    printf("%s: parallel transfers, signed words, unknown values, stores, stops, counts, claims and work checked\n",passed?"PASS":"FAIL");
+    return passed?0:1;
+#undef HT_WORDS
+#undef HT_BREAK
+#undef HT_LOOP
+}
+
+/* 25.1097. Le alterazioni toccano una regola per volta: lo stallo dopo un
+ * caricamento, il ciclo annullato dopo un salto, la distanza dalla
+ * scrittura più recente, il valore vecchio, le righe dopo il salto. */
+static int test_pipeline_run_certificates(void) {
+#define HT_FIVE "_{(8,1,1,3,2)}"
+#define HT_LOAD "((p=0,r_1=9),((0,r_2\\leftarrow m_{r_1}),(1,r_3\\leftarrow r_2+r_1),(2,r_1=9\\implies p\\leftarrow4),(3),(4,r_4\\leftarrow r_1),(5)))"
+#define HT_LINES "(p=0,r_1=9),((0,r_2\\leftarrow m_{r_1}),(1,r_3\\leftarrow r_2+r_1),(2,r_1=9\\implies p\\leftarrow4),(3),(4,r_4\\leftarrow r_1),(5))"
+#define HT_SLOTS ",2,1)}((p=0,r_1=1),((0,r_1\\leftarrow r_1+1,p\\leftarrow2),(1,r_1\\leftarrow r_1+5),(2,r_2\\leftarrow r_1),(3)),(r_1,r_2))"
+    /* Sorgente, risposta e risultato atteso. */
+    static const struct { const char *source,*answer; int good; } trial[]={
+        {"\\operatorname{PipelineRows}" HT_FIVE "(7," HT_LINES ")","((0,7,7),(1,8,10),(2,11,11),(4,13,13))",1},
+        {"\\operatorname{PipelineRows}" HT_FIVE "(7," HT_LINES ")","((0,7,7),(1,8,8),(2,9,9),(4,11,11))",0},      /* senza lo stallo */
+        {"\\operatorname{PipelineRows}" HT_FIVE "(7," HT_LINES ")","((0,7,7),(1,8,11),(2,12,12),(4,14,14))",0},   /* uno stallo di troppo */
+        {"\\operatorname{PipelineRows}" HT_FIVE "(7," HT_LINES ")","((0,7,7),(1,8,10),(2,11,11),(4,12,12))",0},   /* nessun ciclo annullato */
+        {"\\operatorname{PipelineRows}" HT_FIVE "(7," HT_LINES ")","((0,7,7),(1,8,10),(2,11,11))",0},
+        {"\\operatorname{PipelineRows}" HT_FIVE "(7," HT_LINES ")","((0,7,7),(1,8,10),(2,11,11),(4,13,13),(5,14,14))",0},
+        {"\\operatorname{PipelineSources}" HT_FIVE "(7," HT_LINES ")","((7,1,0),(10,1,0),(10,2,3),(11,1,0),(13,1,0))",1},
+        {"\\operatorname{PipelineSources}" HT_FIVE "(7," HT_LINES ")","((7,1,0),(10,1,0),(10,2,1),(11,1,0),(13,1,0))",0},
+        {"\\operatorname{PipelineSources}" HT_FIVE "(7," HT_LINES ")","((7,1,0),(10,2,3),(10,1,0),(11,1,0),(13,1,0))",0},
+        {"\\operatorname{PipelineCounts}" HT_FIVE HT_LOAD,"(4,2,1)",1},
+        {"\\operatorname{PipelineCounts}" HT_FIVE HT_LOAD,"(4,3,0)",0},
+        {"\\operatorname{PipelineCounts}" HT_FIVE HT_LOAD,"(4,0,1)",0},
+        {"\\operatorname{PipelineCounts}_{(8,1,1,3,2,1,1)}" HT_LOAD,"(1,2,0)",1},                             /* anche la riga finale aspetta */
+        {"\\operatorname{PipelineCounts}_{(8,1,1,3,2,1,1)}" HT_LOAD,"(1,0,0)",0},
+        {"\\operatorname{PipelineCounts}_{(8,1,1,3,65)}" HT_LOAD,"(4,2,64)",0},                                /* distanza oltre il limite */
+        {"\\operatorname{ExposedRun}_{(8,1,1,1" HT_SLOTS,"(7,7)",1},
+        {"\\operatorname{ExposedRun}_{(8,1,1,1" HT_SLOTS,"(2,2)",0},                                           /* la riga dopo il salto annullata */
+        {"\\operatorname{ExposedRun}_{(8,1,2,2" HT_SLOTS,"(6,2)",1},
+        {"\\operatorname{ExposedRun}_{(8,1,2,2" HT_SLOTS,"(7,7)",0},                                           /* come se nessuno leggesse presto */
+        {"\\operatorname{ExposedRun}_{(8,1,2,2" HT_SLOTS,"(6,1)",0},
+        {"\\operatorname{ExposedRun}_{(8,1,3,3" HT_SLOTS,"(6,1)",1},
+        {"\\operatorname{ExposedRun}_{(8,1,1,1,2,2)}((p=0),((0,r_1\\leftarrow1),(1)),(r_1))","(1)",0},        /* più righe dei cicli */
+        {"\\operatorname{ExposedRun}_{(8,1,4,4,2,0)}((p=0),((0,r_1\\leftarrow1),(1,r_2\\leftarrow r_1),(2)),(r_2))","(1)",0}, /* valore vecchio ignoto */
+        {"\\operatorname{ExposedRun}_{(8,1,1,1,3,2)}((p=0,r=0),((0,p\\leftarrow3),(1,p\\leftarrow0),(2,r_1\\leftarrow1),(3)),(r_1))","(0)",0},
+        {"\\operatorname{ExposedRun}_{(8,1,1,1,3,2)}((p=0,r=0),((0,p\\leftarrow3),(1),(2,r_1\\leftarrow1),(3)),(r_1))","(0)",0},
+    };
+    int passed=1;
+    for (size_t j=0;j<sizeof trial/sizeof *trial;j++) {
+        CkAnswer got=hardware_fixture("pipeline-run",trial[j].source,"",trial[j].answer,NULL,0);
+        if (got!=(trial[j].good?CK_ACCEPTED:CK_REJECTED)) {printf("pipeline run %zu: wrong checker answer\n",j);passed=0;}
+    }
+    /* Affermazioni uguali, diverse, più corte e più lunghe. */
+#define HT_SHORT "\\operatorname{PipelineRows}" HT_FIVE "(1,(p=0,r_1=0),((0,r_1\\leftarrow1),(1,r_1\\leftarrow r_1),(2)))"
+    static const struct { const char *source,*result; } claim[]={
+        {HT_SHORT "=((0,1,1),(1,2,2))","true"},
+        {HT_SHORT "=((0,1,1),(1,2,3))","false"},
+        {HT_SHORT "=((0,1,1))","false"},
+        {HT_SHORT "=()","false"},
+        {HT_SHORT "=((0,1,1),(1,2,2),(2,3,3))","false"},
+        {HT_SHORT "=((1,1,1),(1,2,2))","false"},
+    };
+    for (size_t j=0;j<sizeof claim/sizeof *claim;j++) for (int right=0;right<2;right++) {
+        CkExpected expected={claim[j].source,right?claim[j].result:claim[j].result[0]=='t'?"false":"true"};
+        if (hardware_fixture("pipeline-run",claim[j].source,"","((0,1,1),(1,2,2))",&expected,0)!=(right?CK_ACCEPTED:CK_REJECTED)) {printf("pipeline claim %zu: wrong checker answer\n",j);passed=0;}
+    }
+    passed=passed && hardware_fixture("pipeline-run",HT_SHORT,"","((0,1,1),(1,2,2))",NULL,60)==CK_UNSUPPORTED;
+    printf("%s: stalls, annulled cycles, operand sources, uncontrolled reads, following lines, claims and work checked\n",passed?"PASS":"FAIL");
+    return passed?0:1;
+#undef HT_FIVE
+#undef HT_LOAD
+#undef HT_LINES
+#undef HT_SLOTS
+#undef HT_SHORT
+}
+
+/* 25.1098. Ogni certificato alterato tocca una regola: un esito mancante o
+ * in più, i registri che legano due istruzioni, la cella comune, le
+ * barriere, e per il minimo una disposizione che non basta, un'esecuzione
+ * che il modello non ammette, o troppo poche esecuzioni. */
+static int test_shared_memory_certificates(void) {
+#define HT_ORDERS(S) "\\operatorname{MemoryOutcomes}_{(8,1," S ")}"
+#define HT_BUFFER "((m=0),((m_0\\leftarrow1,r_1\\leftarrow m_1),(m_1\\leftarrow1,r_1\\leftarrow m_0)),(r_{1,1},r_{2,1}))"
+#define HT_WEAK "\\{(r,r),(r,w),(w,r),(w,w)\\}"
+#define HT_LEAST(S,F) "\\operatorname{MinFences}_{(8,1," S ",(" F "))}"
+    static const struct { const char *family,*source,*evidence,*answer; int good; } trial[]={
+        {"memory-outcomes",HT_ORDERS("\\varnothing") HT_BUFFER,"","\\{(0,1),(1,0),(1,1)\\}",1},
+        {"memory-outcomes",HT_ORDERS("\\varnothing") HT_BUFFER,"","\\{(0,0),(0,1),(1,0),(1,1)\\}",0},
+        {"memory-outcomes",HT_ORDERS("\\varnothing") HT_BUFFER,"","\\{(0,1),(1,0)\\}",0},
+        {"memory-outcomes",HT_ORDERS("\\varnothing") HT_BUFFER,"","\\{(1,0),(0,1),(1,1)\\}",0},
+        {"memory-outcomes",HT_ORDERS("\\varnothing") HT_BUFFER,"","\\{(0,1),(1,0),(1,0),(1,1)\\}",0},
+        {"memory-outcomes",HT_ORDERS("\\{(w,r)\\}") HT_BUFFER,"","\\{(0,0),(0,1),(1,0),(1,1)\\}",1},
+        {"memory-outcomes",HT_ORDERS("\\{(w,r)\\}") HT_BUFFER,"","\\{(0,1),(1,0),(1,1)\\}",0},
+        {"memory-outcomes",HT_ORDERS("\\{(r,w)\\}") HT_BUFFER,"","\\{(0,1),(1,0),(1,1)\\}",1},
+        /* Due barriere fermano l'esito (0,0), una sola o di altro tipo no. */
+        {"memory-outcomes",HT_ORDERS(HT_WEAK) "((m=0),((m_0\\leftarrow1,\\{(w,r)\\},r_1\\leftarrow m_1),(m_1\\leftarrow1,\\{(w,r)\\},r_1\\leftarrow m_0)),(r_{1,1},r_{2,1}))","","\\{(0,1),(1,0),(1,1)\\}",1},
+        {"memory-outcomes",HT_ORDERS(HT_WEAK) "((m=0),((m_0\\leftarrow1,\\{(w,r)\\},r_1\\leftarrow m_1),(m_1\\leftarrow1,\\{(r,w)\\},r_1\\leftarrow m_0)),(r_{1,1},r_{2,1}))","","\\{(0,1),(1,0),(1,1)\\}",0},
+        /* Il valore letto passa dal registro: la scrittura lo aspetta. */
+        {"memory-outcomes",HT_ORDERS(HT_WEAK) "((m=0),((r_1\\leftarrow m_0,m_1\\leftarrow r_1+1),(r_1\\leftarrow m_1,m_0\\leftarrow r_1)),(m_0,m_1))","","\\{(0,1),(1,1)\\}",1},
+        {"memory-outcomes",HT_ORDERS(HT_WEAK) "((m=0),((r_1\\leftarrow m_0,m_1\\leftarrow r_1+1),(r_1\\leftarrow m_1,m_0\\leftarrow r_1)),(m_0,m_1))","","\\{(0,1),(1,1),(1,2)\\}",0},
+        /* La stessa cella non si scambia mai. */
+        {"memory-outcomes",HT_ORDERS(HT_WEAK) "((m=0),((m_0\\leftarrow1,r_1\\leftarrow m_0)),(r_{1,1}))","","\\{(1)\\}",1},
+        {"memory-outcomes",HT_ORDERS(HT_WEAK) "((m=0),((m_0\\leftarrow1,r_1\\leftarrow m_0)),(r_{1,1}))","","\\{(0),(1)\\}",0},
+        /* Il registro riscritto dopo non cambia il valore già scritto. */
+        {"memory-outcomes",HT_ORDERS(HT_WEAK) "((m=0),((r_1\\leftarrow m_0,m_1\\leftarrow r_1,r_1\\leftarrow2)),(m_1,r_{1,1}))","","\\{(0,2)\\}",1},
+        {"memory-outcomes",HT_ORDERS(HT_WEAK) "((m=0),((r_1\\leftarrow m_0,m_1\\leftarrow r_1,r_1\\leftarrow2)),(m_1,r_{1,1}))","","\\{(2,2)\\}",0},
+        /* Una condizione falsa lascia il valore di prima. */
+        {"memory-outcomes",HT_ORDERS(HT_WEAK) "((r=0,m=0),((r_2\\leftarrow3,r_1=1\\implies r_2\\leftarrow5)),(r_{1,2}))","","\\{(3)\\}",1},
+        {"memory-outcomes",HT_ORDERS(HT_WEAK) "((r=0,m=0),((r_2\\leftarrow3,r_1=1\\implies r_2\\leftarrow5)),(r_{1,2}))","","\\{(5)\\}",0},
+        {"memory-outcomes",HT_ORDERS(HT_WEAK) "((r=0,m=0),((r_2\\leftarrow3,r_1=1\\implies r_2\\leftarrow5)),(r_{1,2}))","","\\{(0)\\}",0},
+        /* Lo scambio atomico non si divide. */
+        {"memory-outcomes",HT_ORDERS("\\varnothing") "((m=0),(((r_1\\leftarrow m_0,m_0\\leftarrow1)),((r_1\\leftarrow m_0,m_0\\leftarrow1))),(r_{1,1},r_{2,1}))","","\\{(0,1),(1,0)\\}",1},
+        {"memory-outcomes",HT_ORDERS("\\varnothing") "((m=0),(((r_1\\leftarrow m_0,m_0\\leftarrow1)),((r_1\\leftarrow m_0,m_0\\leftarrow1))),(r_{1,1},r_{2,1}))","","\\{(0,0),(0,1),(1,0)\\}",0},
+        {"memory-outcomes",HT_ORDERS("\\varnothing") "((m_0=0),((r_1\\leftarrow m_1)),(r_{1,1}))","","\\{(0)\\}",0},        /* cella mai data */
+        {"memory-outcomes",HT_ORDERS("\\varnothing") "((r=0,m=0),((m_{r_1}\\leftarrow1)),(m_0))","","\\{(1)\\}",0},            /* indirizzo variabile */
+        {"memory-outcomes",HT_ORDERS("\\varnothing") "((p=0,m=0),((m_0\\leftarrow1)),(m_0))","","\\{(1)\\}",0},
+        {"fence-minimum",HT_LEAST("\\{(w,r)\\}","\\{(w,w)\\},\\{(w,r)\\}") HT_BUFFER,"fences 2\n1 1\n3 1\nruns 2\n1 2 3 0\n3 0 1 2\n","2",1},
+        {"fence-minimum",HT_LEAST("\\{(w,r)\\}","\\{(w,w)\\},\\{(w,r)\\}") HT_BUFFER,"fences 2\n1 1\n3 1\nruns 1\n1 3 0 2\n","2",0},  /* una sola barriera la ferma */
+        {"fence-minimum",HT_LEAST("\\{(w,r)\\}","\\{(w,w)\\},\\{(w,r)\\}") HT_BUFFER,"fences 2\n1 1\n3 0\nruns 2\n1 2 3 0\n3 0 1 2\n","2",0},
+        {"fence-minimum",HT_LEAST("\\{(w,r)\\}","\\{(w,w)\\},\\{(w,r)\\}") HT_BUFFER,"fences 1\n1 1\nruns 2\n1 2 3 0\n3 0 1 2\n","1",0},
+        {"fence-minimum",HT_LEAST("\\{(w,r)\\}","\\{(w,w)\\},\\{(w,r)\\}") HT_BUFFER,"fences 3\n1 1\n3 1\n3 0\nruns 2\n1 2 3 0\n3 0 1 2\n","3",0},
+        {"fence-minimum",HT_LEAST("\\{(w,r)\\}","\\{(w,w)\\},\\{(w,r)\\}") HT_BUFFER,"fences 2\n1 1\n3 1\nruns 2\n0 2 1 3\n3 0 1 2\n","2",0},  /* esito sequenziale */
+        {"fence-minimum",HT_LEAST("\\{(w,r)\\}","\\{(w,w)\\},\\{(w,r)\\}") HT_BUFFER,"fences 2\n1 1\n3 1\nruns 2\n1 2 3 3\n3 0 1 2\n","2",0},
+        {"fence-minimum",HT_LEAST("\\{(w,r)\\}","\\{(w,w)\\},\\{(w,r)\\}") HT_BUFFER,"fences 2\n1 1\n3 2\nruns 2\n1 2 3 0\n3 0 1 2\n","2",0},  /* tipo inesistente */
+        {"fence-minimum",HT_LEAST("\\{(r,w)\\}","\\{(w,r)\\}") HT_BUFFER,"fences 2\n1 0\n3 0\nruns 2\n1 2 3 0\n3 0 1 2\n","2",0},               /* ordine non ammesso */
+        {"fence-minimum",HT_LEAST("\\{(r,w)\\}","\\{(w,r)\\}") HT_BUFFER,"fences 0\nruns 0\n","0",1},
+        {"fence-minimum",HT_LEAST("\\{(w,r)\\}","\\{(w,r)\\}") HT_BUFFER,"fences 0\nruns 0\n","0",0},
+        {"fence-minimum",HT_LEAST("\\{(w,r)\\}","\\{(w,w)\\}") HT_BUFFER,"fences 0\nruns 1\n1 3 0 2\n","\\varnothing",1},
+        {"fence-minimum",HT_LEAST("\\{(w,r)\\}","\\{(w,w)\\},\\{(w,r)\\}") HT_BUFFER,"fences 0\nruns 1\n1 3 0 2\n","\\varnothing",0},
+        {"fence-minimum",HT_LEAST("\\{(w,r)\\}","\\{(w,w)\\}") HT_BUFFER,"fences 0\nruns 0\n","\\varnothing",0},
+    };
+    int passed=1;
+    for (size_t j=0;j<sizeof trial/sizeof *trial;j++) {
+        CkAnswer got=hardware_fixture(trial[j].family,trial[j].source,trial[j].evidence,trial[j].answer,NULL,0);
+        if (got!=(trial[j].good?CK_ACCEPTED:CK_REJECTED)) {printf("shared memory %zu: wrong checker answer\n",j);passed=0;}
+    }
+    static const struct { const char *claim,*result; } said[]={
+        {"\\ni(0,1)","true"},{"\\ni(0,0)","false"},{"\\ni(256,1)","false"},{"=\\{(1,1),(0,1),(1,0)\\}","true"},
+        {"=\\{(1,1),(0,1)\\}","false"},{"=\\{(1,1),(0,1),(1,0),(0,0)\\}","false"},
+    };
+    for (size_t j=0;j<sizeof said/sizeof *said;j++) for (int right=0;right<2;right++) {
+        char source[400];
+        snprintf(source,sizeof source,"%s%s",HT_ORDERS("\\varnothing") HT_BUFFER,said[j].claim);
+        CkExpected expected={source,right?said[j].result:said[j].result[0]=='t'?"false":"true"};
+        if (hardware_fixture("memory-outcomes",source,"","\\{(0,1),(1,0),(1,1)\\}",&expected,0)!=(right?CK_ACCEPTED:CK_REJECTED)) {printf("shared memory claim %zu: wrong checker answer\n",j);passed=0;}
+    }
+    passed=passed && hardware_fixture("memory-outcomes",HT_ORDERS("\\varnothing") HT_BUFFER,"","\\{(0,1),(1,0),(1,1)\\}",NULL,300)==CK_UNSUPPORTED;
+    printf("%s: outcomes, dependences, shared cells, barriers, listed runs, minimum, claims and work checked\n",passed?"PASS":"FAIL");
+    return passed?0:1;
+#undef HT_ORDERS
+#undef HT_BUFFER
+#undef HT_WEAK
+#undef HT_LEAST
+}
+
+/* Controlla il certificato homology-manifold con sorgente, facce, risposta e
+ * verdetto dati: value, true o false. */
+static CkAnswer manifold_fixture(const char *source,const char *faces,const char *answer,const char *claim,const CkExpected *expected,long long steps) {
+    char text[4096];
+    size_t used=(size_t)snprintf(text,sizeof text,"certificate homology-manifold\nversion 1\nsource %zu ",strlen(source));
+    for (const char *p=source;*p;p++) used+=(size_t)snprintf(text+used,sizeof text-used,"%02x",(unsigned)(unsigned char)*p);
+    snprintf(text+used,sizeof text-used,"\n%sanswer %s\nclaim %s\nend\n",faces,answer,claim);
+    const char *cursor=text,*why=NULL;
+    return ck_check_request(&cursor,&why,steps,expected);
+}
+
+/* 25.1099. Varietà omologiche: gli invarianti di spazi piccoli, scritti a
+ * mano, e per ogni regola una risposta che la viola: dimensione, componenti,
+ * segni, bordo, caratteristica, un punto singolare, uno spigolo in tre facce
+ * e una faccia tolta o aggiunta all'elenco. Per l'accoppiamento si cambiano
+ * i cocicli e i loro testimoni. */
+static int test_homology_manifold_certificates(void) {
+#define HT_IS(F,K) "\\operatorname{ManifoldInvariants}_{" F "}(" K ")"
+#define HT_Q "\\mathbb{Q}"
+#define HT_RING "\\{\\{0,1\\},\\{0,2\\},\\{1,2\\}\\}"
+#define HT_RING_FACES "faces 6\nface 1 0\nface 1 1\nface 1 2\nface 2 0 1\nface 2 0 2\nface 2 1 2\n"
+#define HT_PATH "\\{\\{0,1\\},\\{1,2\\}\\}"
+#define HT_PATH_FACES "faces 5\nface 1 0\nface 1 1\nface 1 2\nface 2 0 1\nface 2 1 2\n"
+#define HT_PINCH "\\{\\{0,1,2\\},\\{0,3,4\\}\\}"
+#define HT_PINCH_FACES "faces 13\nface 1 0\nface 1 1\nface 1 2\nface 1 3\nface 1 4\nface 2 0 1\nface 2 0 2\nface 2 0 3\nface 2 0 4\nface 2 1 2\nface 2 3 4\nface 3 0 1 2\nface 3 0 3 4\n"
+#define HT_BOOK "\\{\\{0,1,2\\},\\{0,1,3\\},\\{0,1,4\\}\\}"
+#define HT_BOOK_FACES "faces 15\nface 1 0\nface 1 1\nface 1 2\nface 1 3\nface 1 4\nface 2 0 1\nface 2 0 2\nface 2 0 3\nface 2 0 4\nface 2 1 2\nface 2 1 3\nface 2 1 4\nface 3 0 1 2\nface 3 0 1 3\nface 3 0 1 4\n"
+#define HT_CYCLE_OF(R,K) "\\operatorname{FundamentalCycle}_{" R "}(" K ")"
+    static const struct { const char *source,*evidence,*answer; int good; } trial[]={
+        {HT_IS(HT_Q,HT_RING),HT_RING_FACES,"(1,1,1,0,0)",1},
+        {HT_IS("\\mathbb{F}_{2}",HT_RING),HT_RING_FACES,"(1,1,1,0,0)",1},
+        {HT_IS("\\mathbb{F}_{4}",HT_RING),HT_RING_FACES,"(1,1,1,0,0)",0},      /* quattro non è primo */
+        {HT_IS("\\mathbb{Z}",HT_RING),HT_RING_FACES,"(1,1,1,0,0)",0},          /* Z non è un campo */
+        {HT_IS(HT_Q,HT_RING),HT_RING_FACES,"(2,1,1,0,0)",0},
+        {HT_IS(HT_Q,HT_RING),HT_RING_FACES,"(1,2,1,0,0)",0},
+        {HT_IS(HT_Q,HT_RING),HT_RING_FACES,"(1,1,0,0,0)",0},
+        {HT_IS(HT_Q,HT_RING),HT_RING_FACES,"(1,1,1,1,0)",0},
+        {HT_IS(HT_Q,HT_RING),HT_RING_FACES,"(1,1,1,0,1)",0},
+        {HT_IS(HT_Q,HT_RING),HT_RING_FACES,"\\varnothing",0},
+        {HT_IS(HT_Q,HT_RING),HT_PATH_FACES,"(1,1,1,2,1)",0},                   /* le facce di un altro spazio */
+        {HT_IS(HT_Q,HT_PATH),HT_PATH_FACES,"(1,1,1,2,1)",1},
+        {HT_IS(HT_Q,HT_PATH),HT_PATH_FACES,"(1,1,1,1,1)",0},
+        {HT_IS(HT_Q,HT_PATH),HT_RING_FACES,"(1,1,1,0,0)",0},
+        {HT_IS(HT_Q,HT_PINCH),HT_PINCH_FACES,"\\varnothing",1},                /* il link di 0 sono due archi */
+        {HT_IS(HT_Q,HT_PINCH),HT_PINCH_FACES,"(2,1,1,1,1)",0},
+        {HT_IS(HT_Q,HT_BOOK),HT_BOOK_FACES,"\\varnothing",1},                  /* lo spigolo 01 sta in tre facce */
+        {HT_IS(HT_Q,HT_BOOK),HT_BOOK_FACES,"(2,1,1,1,1)",0},
+        {HT_CYCLE_OF("\\mathbb{Z}",HT_RING),HT_RING_FACES,"\\begin{pmatrix}1\\\\-1\\\\1\\end{pmatrix}",1},
+        {HT_CYCLE_OF("\\mathbb{Z}",HT_RING),HT_RING_FACES,"\\begin{pmatrix}1\\\\1\\\\1\\end{pmatrix}",0},
+        {HT_CYCLE_OF("\\mathbb{Z}",HT_RING),HT_RING_FACES,"\\begin{pmatrix}2\\\\-2\\\\2\\end{pmatrix}",0},
+        {HT_CYCLE_OF("\\mathbb{F}_{2}",HT_RING),HT_RING_FACES,"\\begin{pmatrix}1\\\\1\\\\1\\end{pmatrix}",1},
+        {HT_CYCLE_OF("\\mathbb{Z}",HT_PATH),HT_PATH_FACES,"\\begin{pmatrix}1\\\\1\\end{pmatrix}",0}, /* ha bordo */
+        {HT_CYCLE_OF("\\mathbb{F}_{2}",HT_PINCH),HT_PINCH_FACES,"\\begin{pmatrix}1\\\\1\\end{pmatrix}",0},
+    };
+    int passed=1;
+    for (size_t j=0;j<sizeof trial/sizeof *trial;j++) {
+        CkAnswer got=manifold_fixture(trial[j].source,trial[j].evidence,trial[j].answer,"value",NULL,0);
+        if (got!=(trial[j].good?CK_ACCEPTED:CK_REJECTED)) {printf("homology manifold %zu: wrong checker answer\n",j);passed=0;}
+    }
+    static const struct { const char *space,*faces,*claim,*answer,*result; } said[]={
+        {HT_RING,HT_RING_FACES,"=(1,1,1,0,0)","(1,1,1,0,0)","true"},{HT_RING,HT_RING_FACES,"=(1,1,1,0,1)","(1,1,1,0,0)","false"},
+        {HT_RING,HT_RING_FACES,"=\\varnothing","(1,1,1,0,0)","false"},{HT_PINCH,HT_PINCH_FACES,"=\\varnothing","\\varnothing","true"},
+        {HT_PINCH,HT_PINCH_FACES,"=(2,1,1,1,1)","\\varnothing","false"},
+    };
+    for (size_t j=0;j<sizeof said/sizeof *said;j++) for (int right=0;right<2;right++) {
+        char source[400];
+        snprintf(source,sizeof source,"\\operatorname{ManifoldInvariants}_{" HT_Q "}(%s)%s",said[j].space,said[j].claim);
+        const char *claim=right?said[j].result:said[j].result[0]=='t'?"false":"true";
+        CkExpected expected={source,claim};
+        if (manifold_fixture(source,said[j].faces,said[j].answer,claim,&expected,0)!=(right?CK_ACCEPTED:CK_REJECTED)) {
+            printf("homology manifold claim %zu: wrong checker answer\n",j);
+            passed=0;
+        }
+    }
+    passed=passed && manifold_fixture(HT_IS(HT_Q,HT_BOOK),HT_BOOK_FACES,"\\varnothing","value",NULL,300)==CK_UNSUPPORTED;
+    printf("%s: local homology, orientation, boundary, fundamental cycle, claims and work checked\n",passed?"PASS":"FAIL");
+    return passed?0:1;
+#undef HT_IS
+#undef HT_Q
+#undef HT_RING
+#undef HT_RING_FACES
+#undef HT_PATH
+#undef HT_PATH_FACES
+#undef HT_PINCH
+#undef HT_PINCH_FACES
+#undef HT_BOOK
+#undef HT_BOOK_FACES
+#undef HT_CYCLE_OF
+}
+
+/* 25.1100. Predittori di salto: conti e previsioni con un numero cambiato,
+ * i due vettori della frequenza a lungo andare alterati uno alla volta, un
+ * posto mancante, e una lettura anticipata con una riga in meno, un segno
+ * sbagliato o un ciclo spostato. */
+static int test_branch_predictor_certificates(void) {
+#define HT_FLIP "((0,0,1),(1,0,1))"
+#define HT_COIN "\\operatorname{MispredictionRate}_{(1,0)}(" HT_FLIP ",(0,0),((0,\\frac{1}{2})))"
+#define HT_ERRORS(N,T) "\\operatorname{Mispredictions}_{(1,0)}(" HT_FLIP ",(0,0)," N "," T ")"
+#define HT_FETCH(F,N) "\\operatorname{" F "}_{(1,2,1,0,0)}(" HT_FLIP ",(0,0)," N ",((1),(2,1,1),(3),(4)))"
+    static const struct { const char *family,*source,*evidence,*answer; int good; } trial[]={
+        /* Un bit: sbaglia quando l'esito cambia. */
+        {"branch-predictor",HT_ERRORS("1","((0,1),(0,1),(0,0))"),"","2",1},
+        {"branch-predictor",HT_ERRORS("1","((0,1),(0,1),(0,0))"),"","1",0},
+        {"branch-predictor",HT_ERRORS("5","((0,1),(0,1),(0,0))"),"","10",1},
+        {"branch-predictor",HT_ERRORS("5","((0,1),(0,1),(0,0))"),"","2",0},
+        {"branch-predictor",HT_ERRORS("2","((0,\\frac{1}{2}))"),"","1",1},
+        {"branch-predictor",HT_ERRORS("2","((0,\\frac{3}{2}))"),"","1",0},            /* non è una probabilità */
+        {"branch-predictor","\\operatorname{Predictions}_{(1,0)}(" HT_FLIP ",(0,0),((0,1),(0,1),(0,0)))","","(0,1,1)",1},
+        {"branch-predictor","\\operatorname{Predictions}_{(1,0)}(" HT_FLIP ",(0,0),((0,1),(0,1),(0,0)))","","(0,1,0)",0},
+        {"branch-predictor","\\operatorname{Predictions}_{(1,0)}(" HT_FLIP ",(0,0),((0,1),(0,1),(0,0)))","","(0,1)",0},
+        {"branch-predictor","\\operatorname{Predictions}_{(1,0)}(" HT_FLIP ",(0,1),((0,1),(0,1),(0,0)))","","(0,1,1)",0},
+        /* g = 1/2 ovunque, r = 1/2 ovunque, quindi b costante. */
+        {"branch-predictor",HT_COIN,"place 0\n1 2 0 1\n1 2 0 1\n","\\frac{1}{2}",1},
+        {"branch-predictor",HT_COIN,"place 0\n1 2 7 3\n1 2 7 3\n","\\frac{1}{2}",1},   /* b non è unico */
+        {"branch-predictor",HT_COIN,"place 0\n1 2 0 1\n1 2 1 1\n","\\frac{1}{2}",0},
+        {"branch-predictor",HT_COIN,"place 0\n1 3 0 1\n1 3 0 1\n","\\frac{1}{3}",0},
+        {"branch-predictor",HT_COIN,"place 0\n1 2 0 1\n1 3 0 1\n","\\frac{1}{2}",0},
+        {"branch-predictor",HT_COIN,"place 0\n1 2 0 1\n1 2 0 1\n","\\frac{1}{3}",0},
+        {"branch-predictor",HT_COIN,"place 1\n1 2 0 1\n1 2 0 1\n","\\frac{1}{2}",0},
+        {"branch-predictor",HT_COIN,"place 0\n1 0 0 1\n1 2 0 1\n","\\frac{1}{2}",0},
+        {"branch-predictor",HT_COIN,"","0",0},
+        /* La riga 2 torna alla 1; previsto non preso la prima volta. */
+        {"speculative-fetch",HT_FETCH("FetchRows","5"),"","((1,1,1),(2,2,1),(3,3,0),(4,4,0),(5,1,1),(6,2,1),(7,3,0),(8,1,1))",1},
+        {"speculative-fetch",HT_FETCH("FetchRows","5"),"","((1,1,1),(2,2,1),(3,3,0),(4,4,0),(5,1,1),(6,2,1),(7,3,0))",0},
+        {"speculative-fetch",HT_FETCH("FetchRows","5"),"","((1,1,1),(2,2,1),(3,3,1),(4,4,0),(5,1,1),(6,2,1),(7,3,0),(8,1,1))",0},
+        {"speculative-fetch",HT_FETCH("FetchRows","5"),"","((1,1,1),(2,2,1),(3,3,0),(5,4,0),(5,1,1),(6,2,1),(7,3,0),(8,1,1))",0},
+        {"speculative-fetch",HT_FETCH("FetchRows","5"),"","((1,1,1),(2,2,1),(3,3,0),(4,4,0),(5,1,1),(6,2,1),(7,3,0),(8,1,1),(9,2,1))",0},
+        {"speculative-fetch",HT_FETCH("PredictorRows","5"),"","((4,0,1),(8,0,1))",1},
+        {"speculative-fetch",HT_FETCH("PredictorRows","5"),"","((4,0,0),(8,0,1))",0},
+        {"speculative-fetch",HT_FETCH("PredictorRows","5"),"","((4,0,1))",0},
+        {"speculative-fetch",HT_FETCH("FetchCounts","5"),"","(8,3)",1},
+        {"speculative-fetch",HT_FETCH("FetchCounts","5"),"","(8,2)",0},
+        {"speculative-fetch",HT_FETCH("FetchCounts","5"),"","(5,0)",0},
+    };
+    int passed=1;
+    for (size_t j=0;j<sizeof trial/sizeof *trial;j++) {
+        CkAnswer got=hardware_fixture(trial[j].family,trial[j].source,trial[j].evidence,trial[j].answer,NULL,0);
+        if (got!=(trial[j].good?CK_ACCEPTED:CK_REJECTED)) {printf("branch predictor %zu: wrong checker answer\n",j);passed=0;}
+    }
+    static const struct { const char *family,*source,*claim,*answer,*result; } said[]={
+        {"branch-predictor",HT_ERRORS("5","((0,1),(0,1),(0,0))"),"=10","10","true"},{"branch-predictor",HT_ERRORS("5","((0,1),(0,1),(0,0))"),"\\le 9","10","false"},
+        {"branch-predictor",HT_ERRORS("5","((0,1),(0,1),(0,0))"),">\\frac{19}{2}","10","true"},
+        {"speculative-fetch",HT_FETCH("FetchCounts","5"),"=(8,3)","(8,3)","true"},{"speculative-fetch",HT_FETCH("FetchCounts","5"),"=(8,4)","(8,3)","false"},
+        {"speculative-fetch",HT_FETCH("PredictorRows","5"),"=((4,0,1),(8,0,1))","((4,0,1),(8,0,1))","true"},
+        {"speculative-fetch",HT_FETCH("PredictorRows","5"),"=((4,0,1))","((4,0,1),(8,0,1))","false"},
+        {"speculative-fetch",HT_FETCH("PredictorRows","5"),"=()","((4,0,1),(8,0,1))","false"},
+        {"speculative-fetch",HT_FETCH("PredictorRows","5"),"=((4,0,1),(8,0,1),(9,0,1))","((4,0,1),(8,0,1))","false"},
+        {"speculative-fetch",HT_FETCH("PredictorRows","1"),"=()","()","true"},{"speculative-fetch",HT_FETCH("PredictorRows","1"),"=((1,0,0))","()","false"},
+    };
+    for (size_t j=0;j<sizeof said/sizeof *said;j++) for (int right=0;right<2;right++) {
+        char source[400];
+        snprintf(source,sizeof source,"%s%s",said[j].source,said[j].claim);
+        CkExpected expected={source,right?said[j].result:said[j].result[0]=='t'?"false":"true"};
+        if (hardware_fixture(said[j].family,source,"",said[j].answer,&expected,0)!=(right?CK_ACCEPTED:CK_REJECTED)) {printf("branch predictor claim %zu: wrong checker answer\n",j);passed=0;}
+    }
+    passed=passed && hardware_fixture("branch-predictor",HT_ERRORS("500","((0,1),(0,0))"),"","1000",NULL,900)==CK_UNSUPPORTED;
+    printf("%s: error counts, predictions, long-run equations, fetched lines, claims and work checked\n",passed?"PASS":"FAIL");
+    return passed?0:1;
+#undef HT_FLIP
+#undef HT_COIN
+#undef HT_ERRORS
+#undef HT_FETCH
 }
 
 /* 25.147o. La sola equazione dispari ammette tre minimi di peso uno.
@@ -274528,6 +275206,14 @@ static const Test tests[] = {
     {"checker/test_switch_minimum_certificates", CHECKER_ONLY, IN_CHECKER(test_switch_minimum_certificates)},
     {"checker/test_pin_wiring_certificates", CHECKER_ONLY, IN_CHECKER(test_pin_wiring_certificates)},
     {"checker/test_process_system_certificates", CHECKER_ONLY, IN_CHECKER(test_process_system_certificates)},
+    {"checker/test_task_schedule_certificates", CHECKER_ONLY, IN_CHECKER(test_task_schedule_certificates)},
+    {"checker/test_priority_timeline_certificates", CHECKER_ONLY, IN_CHECKER(test_priority_timeline_certificates)},
+    {"checker/test_page_map_certificates", CHECKER_ONLY, IN_CHECKER(test_page_map_certificates)},
+    {"checker/test_word_run_certificates", CHECKER_ONLY, IN_CHECKER(test_word_run_certificates)},
+    {"checker/test_pipeline_run_certificates", CHECKER_ONLY, IN_CHECKER(test_pipeline_run_certificates)},
+    {"checker/test_shared_memory_certificates", CHECKER_ONLY, IN_CHECKER(test_shared_memory_certificates)},
+    {"checker/test_homology_manifold_certificates", CHECKER_ONLY, IN_CHECKER(test_homology_manifold_certificates)},
+    {"checker/test_branch_predictor_certificates", CHECKER_ONLY, IN_CHECKER(test_branch_predictor_certificates)},
     {"checker/test_parity_channel_certificates", CHECKER_ONLY, IN_CHECKER(test_parity_channel_certificates)},
     {"checker/test_fixed_word_certificates", CHECKER_ONLY, IN_CHECKER(test_fixed_word_certificates)},
     {"checker/test_huffman_certificates", CHECKER_ONLY, IN_CHECKER(test_huffman_certificates)},
@@ -275517,6 +276203,13 @@ static const Test tests[] = {
     {"hardware_architecture/test_minimum_switches_ht", WITH_ENGINE, IN_ENGINE(test_hardware_minimum_switches_ht)},
     {"hardware_architecture/test_pin_wiring_ht", WITH_ENGINE, IN_ENGINE(test_hardware_pin_wiring_ht)},
     {"hardware_architecture/test_processes_ht", WITH_ENGINE, IN_ENGINE(test_hardware_processes_ht)},
+    {"hardware_architecture/test_task_schedules_ht", WITH_ENGINE, IN_ENGINE(test_hardware_task_schedules_ht)},
+    {"hardware_architecture/test_timelines_ht", WITH_ENGINE, IN_ENGINE(test_hardware_timelines_ht)},
+    {"hardware_architecture/test_page_maps_ht", WITH_ENGINE, IN_ENGINE(test_hardware_page_maps_ht)},
+    {"hardware_architecture/test_word_programs_ht", WITH_ENGINE, IN_ENGINE(test_hardware_word_programs_ht)},
+    {"hardware_architecture/test_pipelines_ht", WITH_ENGINE, IN_ENGINE(test_hardware_pipelines_ht)},
+    {"hardware_architecture/test_shared_memory_ht", WITH_ENGINE, IN_ENGINE(test_hardware_shared_memory_ht)},
+    {"hardware_architecture/test_branch_prediction_ht", WITH_ENGINE, IN_ENGINE(test_hardware_branch_prediction_ht)},
     {"hardware_architecture/test_switch_networks", WITH_ENGINE, IN_ENGINE(test_hardware_switch_networks)},
     {"hardware_architecture/test_digital_voltages", WITH_ENGINE, IN_ENGINE(test_hardware_digital_voltages)},
     {"hardware_architecture/test_digital_curves", WITH_ENGINE, IN_ENGINE(test_hardware_digital_curves)},
@@ -275548,6 +276241,7 @@ static const Test tests[] = {
     {"computational_topology/test_finite_ball_unions", WITH_ENGINE, IN_ENGINE(test_finite_ball_unions)},
     {"computational_topology/test_finite_regions", WITH_ENGINE, IN_ENGINE(test_finite_regions)},
     {"computational_topology/test_finite_surfaces", WITH_ENGINE, IN_ENGINE(test_finite_surfaces)},
+    {"computational_topology/test_homology_manifolds_ht", WITH_ENGINE, IN_ENGINE(test_homology_manifolds_ht)},
     {"computational_topology/test_surface_mesh_figures", WITH_ENGINE, IN_ENGINE(test_surface_mesh_figures)},
     {"computational_topology/test_finite_morse", WITH_ENGINE, IN_ENGINE(test_finite_morse)},
     {"computational_topology/test_finite_cohomology", WITH_ENGINE, IN_ENGINE(test_finite_cohomology)},
