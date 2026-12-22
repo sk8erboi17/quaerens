@@ -13145,7 +13145,7 @@ hypothesis: a point inside two angles, the crossing of two segments) keeps
 its own parameters, with their signs: the point is `s A + t B` with
 `s, t \ge 0`, or `O + s (A - O) + t (C - O)` with `s, t > 0`.
 
-**How it is decided** (chapters 90 to 96 and 680 to 684 of `main.c`).
+**How it is decided** (chapters 90 to 96 and 680 to 685 of `main.c`).
 
 - In the plane the first search is a deduction like the ones of the books
   (chapters 680 to 683). Its facts are: distinct points; rays from a vertex
@@ -13223,7 +13223,20 @@ its own parameters, with their signs: the point is `s A + t B` with
   a rational linear combination for every conclusion.
 - A false statement is refuted by an exact counterexample: rational
   coordinates where every hypothesis holds and the claim fails, the roots
-  computed in `\mathbb{Q}(\sqrt{p_{1}}, \ldots, \sqrt{p_{k}})`.
+  computed in `\mathbb{Q}(\sqrt{p_{1}}, \ldots, \sqrt{p_{k}})`. When the figure
+  has no such coordinates (an angle of `50^{\circ}`, a convex polygon with
+  equal sides) it is a **certified figure** (chapter 685): small boxes around a
+  numerical solution of the hypotheses, where the interval test described
+  below proves that the hypotheses have a solution and the claim is false on
+  the whole boxes. The verdict prints the approximate coordinates
+  (`A \approx (-2.117, -0.9688)`). Every kind of claim can be refuted this way:
+  equalities of lengths and angles, letters, orders between lengths, points of
+  segments and rays, interiors of angles, convexity, parallel and
+  perpendicular lines, congruence and similarity. The search starts from a few
+  generic figures; for a claim that is an inequality it also looks where the
+  opposite sign holds; then it tries the special positions that a statement
+  forgets, two points in the same place (`D \in \overline{AB}` may be `A`, and
+  a claim on the angle `ADC` is not true there) and all the points on one line.
 - A request is computed in two configurations of the hypotheses, solved
   from the angle measures, or, when no configuration with rational
   coordinates is found, computed from the normal forms of a Groebner basis:
@@ -13276,14 +13289,18 @@ Every other geometry verdict `PROVED`, `FALSE` and `SOLVED` has a `geometry` cer
 which `checker.c` checks by applying again every step of a deduction with its
 own tables of facts and its own linear algebra (its chapter 680), or by
 translating the statement into polynomials by itself and multiplying out each
-identity (its chapter 59), or by recomputing the counterexample; the certificate of a `SOLVED` also carries the witness
+identity (its chapter 59), or by recomputing the counterexample, or by
+verifying the boxes of a certified figure and that the claim is false on them
+(its section 680h); the certificate of a `SOLVED` also carries the witness
 of the hypotheses, which the checker verifies with exact numbers and
 rational intervals.
 
-**Not decided yet** (`NOT PROVED`, never `FALSE`): inequalities as claims
-(a point between two others, `|AB| < |AC|`), relations between angle
-measures that are not refuted (a wrong angle sum stays `NOT PROVED`), angle
-measures in space, values whose minimal polynomial has degree above 4 or
+**Not decided yet** (`NOT PROVED`): true inequalities as claims (`|AB| <
+|AC|`, unless the deduction reaches them: a point between two others, a
+convex polygon), false claims that fail only in figures where the equations
+are not independent (an angle that turns out to be null or straight, without
+a hypothesis that says it or puts the three points on a line), orders between
+angle measures, angle measures in space, values whose minimal polynomial has degree above 4 or
 roots that need more than one square root, circles and arcs as objects (an
 arc is measured by its central angle), transformations, volumes, and loci
 and constructions, which are not statements.
@@ -13299,7 +13316,8 @@ decided yet: chapters 1 to 5 of B. Rich, P. Schmidt, *Schaum's Outline of
 Geometry*) of `quaerens/tests/all.tex` use every construct. The blocks
 `geometry_deductions` and `false_geometry_deductions` have one statement for
 each rule of the deduction, and the same statements with a hypothesis removed
-or the conclusion changed. The direct angular incidence cases are in
+or the conclusion changed; `false_geometry_refutations` has false claims of
+every kind, refuted by a certified figure. The direct angular incidence cases are in
 `book_geometry_ch02_incidence_theorems`, `geometry_incidence_angles`
 and `false_geometry_incidence_angles`.
 

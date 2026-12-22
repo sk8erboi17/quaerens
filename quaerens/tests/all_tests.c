@@ -776,6 +776,7 @@
  *       24e.13 test_geometry_convex_ge
  *       24e.14 test_book_geometry_ch04_ge
  *       24e.15 test_book_geometry_ch05_ge
+ *       24e.16 test_geometry_refutations_ge
  *   24f. L'analisi di Fourier
  *       24f.1 test_fourier_coefficients
  *       24f.1a test_fourier_bilinear
@@ -1057,6 +1058,7 @@
  *       25.971 test_geometry_case_certificates_ge
  *       25.972 test_geometry_implied_certificates_ge
  *       25.973 test_geometry_convex_certificates_ge
+ *       25.974 test_geometry_refutation_certificates_ge
  *       25.84 test_galois_certificates
  *       25.180 test_interval_hull_certificates
  *       25.180a test_induced_widening_certificates
@@ -60747,7 +60749,7 @@ static int test_galois_connections(void) {
  * compagne false, le richieste, le relazioni tra le misure degli angoli e
  * gli esercizi dei capitoli da 1 a 5 di Rich--Schmidt, quattro famiglie di
  * misure determinate da una configurazione e la deduzione dei capitoli
- * 680-684, una regola alla volta.
+ * 680-684, una regola alla volta, e la smentita con una figura (685).
  */
 
 #ifdef ENGINE_BUILD
@@ -61152,18 +61154,41 @@ static int geometry_theorems_ge(const char *path, int expected) {
     return check_result(total == expected && right == total && !unjustified_steps, line);
 }
 
+/* Gli enunciati falsi di path: refuted sono smentiti, con un certificato che
+ * checker.c accetta di nuovo; gli altri, open, non sono dimostrati. */
+static int geometry_refuted_ge(const char *path, int refuted, int open) {
+    char *text = read_domain_file(path), line[256];
+    const char *position = text, *item, *end;
+    int total = 0, right = 0, left = 0;
+    while (text && next_item(&position, &item, &end)) {
+        size_t mark = arena_used;
+        total++;
+        Verdict v = prove_item(item, end);
+        int certified = v.outcome == REFUTED && exercise_certificate_accepted(&v);
+        right += certified;
+        left += v.outcome == NOT_PROVED;
+        if (!certified && (v.outcome != NOT_PROVED || !open)) { printf("  statement %d: ", total); verdict_print(stdout, &v); putchar('\n'); }
+        arena_used = mark;
+    }
+    free(text);
+    snprintf(line, sizeof line, "%d of %d false statements of %s refuted, each with an accepted certificate", right, total, path);
+    return check_result(total == refuted + open && right == refuted && left == open && !unjustified_steps, line);
+}
+
 /* -----------------------------------------------------------------------------
  * 24e.12 test_geometry_deductions_ge
  * -----------------------------------------------------------------------------
  *
  * Le regole della deduzione (681), una per enunciato: dimostrato con il
  * certificato accettato. Gli stessi enunciati con un'ipotesi in meno o con
- * un'altra conclusione non sono mai dimostrati.
+ * un'altra conclusione sono smentiti da una figura (685), tranne uno: le sue
+ * figure hanno un angolo nullo e uno piatto, dove le equazioni sono singolari,
+ * e resta non dimostrato.
  */
 static int test_geometry_deductions_ge(void) {
     engine_init();
     int passed = geometry_theorems_ge("tests/geometry/geometry_deductions.tex", 33);
-    return check_none_proved("tests/geometry/false_geometry_deductions.tex") && passed ? 0 : 1;
+    return geometry_refuted_ge("tests/geometry/false_geometry_deductions.tex", 99, 1) && passed ? 0 : 1;
 }
 
 /* -----------------------------------------------------------------------------
@@ -61182,8 +61207,8 @@ static int test_geometry_convex_ge(void) {
     static const struct { const char *statement; Outcome outcome; const char *part; } cases[] = {
         {"\\forall A, B, C, D \\in \\mathbb{E}^{2}\\ (\\operatorname{convex}(ABCD) \\implies \\operatorname{convex}(BCDA))", PROVED, NULL},
         {"\\forall A, B, C, D \\in \\mathbb{E}^{2}\\ (\\operatorname{convex}(ABCD) \\implies \\operatorname{convex}(DCBA))", PROVED, NULL},
-        {"\\forall A, B, C, D \\in \\mathbb{E}^{2}\\ (\\operatorname{convex}(ABCD) \\implies \\operatorname{convex}(BACD))", NOT_PROVED, NULL},
-        {"\\forall A, B, C, D \\in \\mathbb{E}^{2}\\ ((AB \\parallel CD \\land AD \\parallel BC) \\implies \\operatorname{convex}(ABCD))", NOT_PROVED, NULL},
+        {"\\forall A, B, C, D \\in \\mathbb{E}^{2}\\ (\\operatorname{convex}(ABCD) \\implies \\operatorname{convex}(BACD))", REFUTED, NULL},
+        {"\\forall A, B, C, D \\in \\mathbb{E}^{2}\\ ((AB \\parallel CD \\land AD \\parallel BC) \\implies \\operatorname{convex}(ABCD))", REFUTED, NULL},
         {"\\forall A, B, C, D \\in \\mathbb{E}^{2}\\ ((\\operatorname{convex}(ABCD) \\land AB \\parallel CD \\land AD \\parallel BC) \\implies |AC|^{2} + |BD|^{2} = 2|AB|^{2} + 2|AD|^{2})", PROVED, NULL},
         {"\\forall A, B, C, D \\in \\mathbb{E}^{2}\\ ((\\operatorname{convex}(ABCD) \\land AB \\parallel CD \\land AD \\parallel BC) \\implies |AC| = |BD|)", REFUTED, NULL},
         {"\\forall A, B, C, D \\in \\mathbb{E}^{2}\\ ((\\operatorname{convex}(ABCD) \\land AB \\parallel CD \\land AD \\parallel BC \\land A = (0, 0) \\land B = (3, 0) \\land D = (1, 2)) \\implies |AC|)", SOLVED, "|AC| = 2\\sqrt{5}"},
@@ -61191,7 +61216,7 @@ static int test_geometry_convex_ge(void) {
         {"\\forall A, B \\in \\mathbb{E}^{2}\\ (\\operatorname{convex}(AB) \\implies A \\ne B)", UNSUPPORTED, NULL},
         {"\\forall A, B, P, Q \\in \\mathbb{E}^{2}\\ ((P \\in \\overline{AB} \\land Q \\in \\overline{PB}) \\implies Q \\in \\overline{AB})", PROVED, NULL},
         {"\\forall A, B, C, D \\in \\mathbb{E}^{2}\\ ((\\triangle ABC \\land D \\in \\overleftrightarrow{BC} \\land AD \\perp BC \\land \\angle ABC = 60^{\\circ}) \\implies \\angle BAD = 30^{\\circ})", PROVED, NULL},
-        {"\\forall A, B, C, D \\in \\mathbb{E}^{2}\\ ((\\triangle ABC \\land D \\in \\overleftrightarrow{BC} \\land AD \\perp BC \\land \\angle ABC = 60^{\\circ}) \\implies \\angle ACD = 60^{\\circ})", NOT_PROVED, NULL},
+        {"\\forall A, B, C, D \\in \\mathbb{E}^{2}\\ ((\\triangle ABC \\land D \\in \\overleftrightarrow{BC} \\land AD \\perp BC \\land \\angle ABC = 60^{\\circ}) \\implies \\angle ACD = 60^{\\circ})", REFUTED, NULL},
     };
     int passed = 1;
     engine_init();
@@ -61212,14 +61237,14 @@ static int test_geometry_convex_ge(void) {
  *
  * Il capitolo 4 di Rich--Schmidt, rette parallele e somme di angoli: le
  * misure calcolate e certificate, le conclusioni dimostrate, i valori e le
- * conclusioni sbagliati mai dimostrati, l'esercizio aperto mai smentito.
+ * conclusioni sbagliati smentiti, l'esercizio aperto mai smentito.
  */
 static int test_book_geometry_ch04_ge(void) {
     engine_init();
     int passed = check_book_requests("tests/geometry/book_geometry_ch04.tex", 146);
     passed = geometry_theorems_ge("tests/geometry/book_geometry_ch04_theorems.tex", 29) && passed;
-    passed = check_none_proved("tests/geometry/book_geometry_ch04_false.tex") && passed;
-    passed = check_none_proved("tests/geometry/book_geometry_ch04_theorems_false.tex") && passed;
+    passed = geometry_refuted_ge("tests/geometry/book_geometry_ch04_false.tex", 146, 0) && passed;
+    passed = geometry_refuted_ge("tests/geometry/book_geometry_ch04_theorems_false.tex", 30, 0) && passed;
     return check_none_refuted("tests/geometry/book_geometry_ch04_beyond.tex") && passed ? 0 : 1;
 }
 
@@ -61234,8 +61259,43 @@ static int test_book_geometry_ch05_ge(void) {
     engine_init();
     int passed = check_book_requests("tests/geometry/book_geometry_ch05.tex", 99);
     passed = geometry_theorems_ge("tests/geometry/book_geometry_ch05_theorems.tex", 41) && passed;
-    passed = check_none_proved("tests/geometry/book_geometry_ch05_false.tex") && passed;
-    return check_none_proved("tests/geometry/book_geometry_ch05_theorems_false.tex") && passed ? 0 : 1;
+    passed = geometry_refuted_ge("tests/geometry/book_geometry_ch05_false.tex", 99, 0) && passed;
+    return geometry_refuted_ge("tests/geometry/book_geometry_ch05_theorems_false.tex", 41, 0) && passed ? 0 : 1;
+}
+
+/* -----------------------------------------------------------------------------
+ * 24e.16 test_geometry_refutations_ge
+ * -----------------------------------------------------------------------------
+ *
+ * La smentita con una figura (685): enunciati falsi le cui figure non hanno
+ * coordinate razionali, o che falliscono solo in una posizione dimenticata.
+ * E enunciati veri vicini a quelli, che nessuna figura smentisce: una tesi
+ * che vale con il segno di uguaglianza (|BC| <= 8 con |AB| = 3 e |AC| = 5),
+ * una che vale solo perché le ipotesi escludono la posizione speciale, una le
+ * cui ipotesi non hanno figure.
+ */
+static int test_geometry_refutations_ge(void) {
+    static const char *const truths[] = {
+        "\\forall A, B, C \\in \\mathbb{E}^{2}\\ ((|AB| = 3 \\land |AC| = 5) \\implies |BC| \\le 8)",
+        "\\forall A, B, C \\in \\mathbb{E}^{2}\\ ((|AB| = 3 \\land |AC| = 5) \\implies |BC| \\ge 2)",
+        "\\forall A, B, C \\in \\mathbb{E}^{2}\\ ((|AB| = 3 \\land |AC| = 5) \\implies |BC| \\ne 9)",
+        "\\forall A, B, C, D \\in \\mathbb{E}^{2}\\ ((\\triangle ABC \\land \\triangle ABD \\land \\angle ACB = \\angle ADB \\land \\operatorname{convex}(ABCD)) \\implies \\angle ABD = \\angle ACD)",
+        "\\forall A, B, C, D \\in \\mathbb{E}^{2}\\ ((AD \\parallel BC \\land |AB| = |DC| \\land |AD| \\ne |BC|) \\implies \\angle DAB = \\angle ADC)",
+        "\\forall A, B, C \\in \\mathbb{E}^{2}\\ ((\\triangle ABC \\land |AB| = 4 \\land |BC| = 5 \\land |CA| = 10) \\implies \\angle ABC = 90^{\\circ})",
+        "\\forall A, B, C \\in \\mathbb{E}^{2}\\ ((\\triangle ABC \\land \\angle ABC = 100^{\\circ}) \\implies \\angle BCA < 80^{\\circ})",
+        "\\forall A, B, C, D \\in \\mathbb{E}^{2}\\ ((\\triangle ABC \\land D \\in \\overline{BC} \\land D \\ne B \\land D \\ne C) \\implies D \\in \\operatorname{int}\\angle BAC)",
+        "\\forall A, B, C, D \\in \\mathbb{E}^{2}\\ ((\\triangle ABC \\land \\angle BDC = 180^{\\circ}) \\implies \\angle ADB + \\angle ADC = 180^{\\circ})",
+        "\\forall A, B, C, D \\in \\mathbb{E}^{2}\\ ((\\triangle ABC \\land \\angle CBD = 0^{\\circ}) \\implies \\angle ABD = \\angle ABC)",
+    };
+    engine_init();
+    int passed = geometry_refuted_ge("tests/geometry/false_geometry_refutations.tex", 40, 0);
+    for (size_t i = 0; i < sizeof truths / sizeof *truths; i++) {
+        size_t mark = arena_used;
+        Verdict v = geometry_formula_ge(truths[i]);
+        if (v.outcome == REFUTED) { printf("  true statement %zu: ", i + 1); verdict_print(stdout, &v); putchar('\n'); passed = 0; }
+        arena_used = mark;
+    }
+    return check_result(passed && !unjustified_steps, "no figure refutes a true statement") ? 0 : 1;
 }
 
 /* =============================================================================
@@ -138832,6 +138892,316 @@ static int test_geometry_convex_certificates_ge(void) {
     int passed = 1;
     for (size_t i = 0; i < sizeof altered / sizeof *altered; i++)
         if (!geometry_altered_ge(altered[i].text, altered[i].from, altered[i].to, altered[i].expected)) { fprintf(stderr, "convex certificate %zu\n", i); passed = 0; }
+    return passed ? 0 : 1;
+}
+
+/* -----------------------------------------------------------------------------
+ * 25.974 test_geometry_refutation_certificates_ge
+ * -----------------------------------------------------------------------------
+ *
+ * La figura che smentisce una tesi (680h). I certificati giusti: un triangolo
+ * piatto (l'equazione della tesi nel sistema), un ordine tra lunghezze, una
+ * misura di 89 gradi in un angolo retto, i punti insieme (same), un'ipotesi
+ * implicata; e una deduzione, da attaccare con same. Alterazioni: la tesi che
+ * non c'è, una tesi vera nella figura o che la scatola non decide,
+ * l'equazione della tesi tolta o scambiata, un'ipotesi in più che la figura
+ * non soddisfa, la scatola allargata, un valore spostato, il testimone tolto,
+ * l'angolo della tesi senza la sua scatola; e le righe same malformate,
+ * tolte, davanti a una deduzione, a un controesempio o a un testimone da
+ * solo, o contro un'ipotesi che vuole i due punti distinti.
+ */
+static int test_geometry_refutation_certificates_ge(void) {
+    static const char triangle[] =
+        "certificate geometry\n"
+        "dimension 2\n"
+        "points 3\n"
+        "hypothesis (pne p0 p1)\n"
+        "claim (triangle p0 p1 p2)\n"
+        "point 0 free\n"
+        "point 1 free\n"
+        "point 2 free\n"
+        "refutation 0\n"
+        "witness\n"
+        "value y0 39/256\n"
+        "value x1 -33/256\n"
+        "value y1 -107/128\n"
+        "value x2 -169/128\n"
+        "value y2 107/128\n"
+        "box x0 -916082435373/1099511627776 -916082375303/1099511627776\n"
+        "equation claim\n"
+        "row -160559525/268435456\n"
+        "end-witness\n"
+        "end\n";
+    static const char length[] =
+        "certificate geometry\n"
+        "dimension 2\n"
+        "points 3\n"
+        "hypothesis (eq (length p0 p1) 3)\n"
+        "hypothesis (eq (length p0 p2) 5)\n"
+        "claim (le (length p1 p2) 7)\n"
+        "point 0 free\n"
+        "point 1 free\n"
+        "point 2 free\n"
+        "refutation 0\n"
+        "witness\n"
+        "value y0 -31/32\n"
+        "value x1 113/128\n"
+        "value y1 -253/256\n"
+        "value x2 -1313/256\n"
+        "box x0 -145487651231/68719476736 -1163901158777/549755813888\n"
+        "box y2 1661574285921/549755813888 103848396989/34359738368\n"
+        "box l0_1 50331647/16777216 50331649/16777216\n"
+        "box l0_2 167772157/33554432 167772163/33554432\n"
+        "box l1_2 1986479570369/274877906944 3972959275525/549755813888\n"
+        "equation hypothesis 0 0\n"
+        "equation hypothesis 1 0\n"
+        "equation relation l0_1\n"
+        "equation relation l0_2\n"
+        "equation relation l1_2\n"
+        "row -268441145/268435456 0 178960763/1073741824 0 0\n"
+        "row 405140933/536870912 336289531/268435456 -67523489/536870912 -33628953/268435456 0\n"
+        "row 1 0 0 0 0\n"
+        "row 0 1 0 0 0\n"
+        "row 224842543/536870912 746527317/1073741824 -37473757/536870912 -18663183/268435456 37144593/536870912\n"
+        "end-witness\n"
+        "end\n";
+    static const char angle[] =
+        "certificate geometry\n"
+        "dimension 2\n"
+        "points 3\n"
+        "hypothesis (perp p1 p0 p1 p2)\n"
+        "claim (eq (angle p0 p1 p2) (degrees 89))\n"
+        "point 0 free\n"
+        "point 1 free\n"
+        "point 2 free\n"
+        "refutation 0\n"
+        "witness\n"
+        "value x0 -297/256\n"
+        "value y0 -129/256\n"
+        "value y1 39/64\n"
+        "value x2 -555/256\n"
+        "value y2 839/256\n"
+        "box x1 18076144105/137438953472 72304594959/549755813888\n"
+        "box l0_1 468731381545/274877906944 937462807413/549755813888\n"
+        "box l1_2 3872671496869/1099511627776 3872671645051/1099511627776\n"
+        "angle 0 1 2 49478022504447/549755813888 49478023995391/549755813888\n"
+        "equation hypothesis 0 0\n"
+        "equation link 0 1 2\n"
+        "equation relation l0_1\n"
+        "equation relation l1_2\n"
+        "row 149497595/536870912 0 0 0\n"
+        "row 226482213/1073741824 0 157418465/536870912 0\n"
+        "row 97601141/536870912 0 0 152425993/1073741824\n"
+        "row -1280375835/134217728 1280375835/134217728 0 0\n"
+        "end-witness\n"
+        "end\n";
+    static const char special[] =
+        "certificate geometry\n"
+        "dimension 2\n"
+        "points 3\n"
+        "hypothesis (eq (length p0 p1) (length p0 p2))\n"
+        "claim (eq (angle p0 p1 p2) (angle p0 p2 p1))\n"
+        "same 1 0\n"
+        "same 2 0\n"
+        "point 0 free\n"
+        "point 1 free\n"
+        "point 2 free\n"
+        "refutation 0\n"
+        "witness\n"
+        "end-witness\n"
+        "end\n";
+    static const char implied[] =
+        "certificate geometry\n"
+        "dimension 2\n"
+        "points 6\n"
+        "hypothesis (eq (length p0 p1) (length p3 p4))\n"
+        "hypothesis (eq (length p1 p2) (length p4 p5))\n"
+        "hypothesis (eq (length p2 p0) (length p5 p3))\n"
+        "claim (eq (angle p0 p1 p2) (angle p3 p4 p5))\n"
+        "same 1 0\n"
+        "same 4 3\n"
+        "point 0 free\n"
+        "point 1 free\n"
+        "point 2 free\n"
+        "point 3 free\n"
+        "point 4 free\n"
+        "point 5 free\n"
+        "refutation 0\n"
+        "implied 2\n"
+        "end-implied\n"
+        "witness\n"
+        "value x0 -303/256\n"
+        "value y0 -3/64\n"
+        "value x2 -587/256\n"
+        "value y2 283/256\n"
+        "value x3 1/2\n"
+        "value y3 -19/64\n"
+        "value x5 83/128\n"
+        "box y5 -519392252513/274877906944 -259696114421/137438953472\n"
+        "box l3_5 1758740555969/1099511627776 1758740641151/1099511627776\n"
+        "equation hypothesis 1 0\n"
+        "equation relation l3_5\n"
+        "row 1078395213/1073741824 21068131/67108864\n"
+        "row -1 0\n"
+        "end-witness\n"
+        "end\n";
+    static const char chase[] =
+        "certificate geometry\n"
+        "dimension 2\n"
+        "points 4\n"
+        "hypothesis (on-segment p2 p0 p1)\n"
+        "hypothesis (on-segment p3 p2 p1)\n"
+        "claim (on-segment p3 p0 p1)\n"
+        "chase\n"
+        "split 2 0\n"
+        "split 3 0\n"
+        "end-chase\n"
+        "split 3 1\n"
+        "end-chase\n"
+        "end-chase\n"
+        "split 3 2\n"
+        "end-chase\n"
+        "split 3 1\n"
+        "end-chase\n"
+        "end-chase\n"
+        "end\n";
+    static const char midpoint[] =
+        "certificate geometry\n"
+        "dimension 2\n"
+        "points 4\n"
+        "hypothesis (triangle p0 p1 p2)\n"
+        "hypothesis (eq (length p1 p3) (length p3 p2))\n"
+        "hypothesis (on-segment p3 p1 p2)\n"
+        "claim (eq (angle p1 p3 p2) (degrees 170))\n"
+        "point 0 free\n"
+        "point 1 free\n"
+        "point 2 free\n"
+        "point 3 define 2\n"
+        "refutation 0\n"
+        "witness\n"
+        "value x0 -39/32\n"
+        "value y0 -3/256\n"
+        "value x1 -345/256\n"
+        "value y1 9/8\n"
+        "value x2 -191/256\n"
+        "value y2 41/256\n"
+        "box t2 67108861/134217728 67108867/134217728\n"
+        "box s2 67108861/134217728 67108867/134217728\n"
+        "box l1_3 312540023751/549755813888 312540049449/549755813888\n"
+        "box l2_3 312540023751/549755813888 312540049449/549755813888\n"
+        "flat 1 3 2 180\n"
+        "equation hypothesis 1 0\n"
+        "equation relation s2\n"
+        "equation relation l1_3\n"
+        "equation relation l2_3\n"
+        "row 236088077/536870912 1574855137/1073741824 -207638667/536870912 207638667/536870912\n"
+        "row -236088077/536870912 -501113313/1073741824 207638667/536870912 -207638667/536870912\n"
+        "row 1/2 0 236088077/536870912 236088077/536870912\n"
+        "row -1/2 0 236088077/536870912 236088077/536870912\n"
+        "end-witness\n"
+        "end\n";
+    static const char flat[] =
+        "certificate geometry\n"
+        "dimension 2\n"
+        "points 4\n"
+        "hypothesis (triangle p0 p1 p2)\n"
+        "hypothesis (eq (angle p1 p3 p2) (degrees 180))\n"
+        "claim (eq (angle p0 p3 p1) (degrees 90))\n"
+        "point 0 free\n"
+        "point 1 free\n"
+        "point 2 free\n"
+        "point 3 free\n"
+        "refutation 0\n"
+        "witness\n"
+        "value x0 -39/32\n"
+        "value y0 -3/256\n"
+        "value x1 11/32\n"
+        "value y1 7/128\n"
+        "value x2 167/128\n"
+        "value y2 -171/128\n"
+        "value y3 -1/16\n"
+        "box x3 116748304623/274877906944 233496632589/549755813888\n"
+        "flat 1 3 2 180\n"
+        "equation flat 1 3 2\n"
+        "row 96516119/134217728\n"
+        "end-witness\n"
+        "end\n";
+    static const struct { const char *text, *from, *to; CkAnswer expected; } altered[] = {
+        {triangle, NULL, NULL, CK_ACCEPTED},
+        {triangle, "refutation 0\n", "refutation 1\n", CK_REJECTED},
+        {triangle, "refutation 0\n", "refutation -1\n", CK_REJECTED},
+        {triangle, "refutation 0\n", "refutation\n", CK_REJECTED},
+        {triangle, "refutation 0\n", "refutation 0 0\n", CK_REJECTED},
+        {triangle, "equation claim\n", "equation hypothesis 0 0\n", CK_REJECTED},
+        {triangle, "equation claim\n", "", CK_REJECTED},
+        {triangle, "claim (triangle p0 p1 p2)", "claim (pne p0 p1)", CK_UNSUPPORTED},
+        {triangle, "claim (triangle p0 p1 p2)", "claim (parallel p0 p1 p0 p2)", CK_REJECTED},
+        {triangle, "hypothesis (pne p0 p1)", "hypothesis (triangle p0 p1 p2)", CK_UNSUPPORTED},
+        {triangle, "hypothesis (pne p0 p1)", "hypothesis (eq (length p0 p1) 1)", CK_REJECTED},
+        {length, NULL, NULL, CK_ACCEPTED},
+        {length, "claim (le (length p1 p2) 7)", "claim (le (length p1 p2) 8)", CK_UNSUPPORTED},
+        {length, "claim (le (length p1 p2) 7)", "claim (lt 7 (length p1 p2))", CK_UNSUPPORTED},
+        {length, "claim (le (length p1 p2) 7)", "claim (eq (length p1 p2) 7)", CK_ACCEPTED},
+        {length, "claim (le (length p1 p2) 7)", "claim (on-segment p2 p0 p1)", CK_REJECTED},
+        {length, "claim (le (length p1 p2) 7)", "claim (le (length p1 p2) 7)\nclaim (le (length p0 p1) 3)", CK_ACCEPTED},
+        {length, "claim (le (length p1 p2) 7)", "claim (le (length p0 p1) 3)\nclaim (le (length p1 p2) 7)", CK_REJECTED},
+        {length, "hypothesis (eq (length p0 p2) 5)", "hypothesis (eq (length p0 p2) 6)", CK_UNSUPPORTED},
+        {length, "hypothesis (eq (length p0 p2) 5)", "hypothesis (eq (length p0 p2) 5)\nhypothesis (lt (length p1 p2) 7)", CK_UNSUPPORTED},
+        {length, "box l1_2 1986479570369/274877906944 3972959275525/549755813888", "box l1_2 1 100", CK_UNSUPPORTED},
+        {length, "value y0 -31/32", "value y0 31/32", CK_UNSUPPORTED},
+        {length, "equation relation l1_2\n", "", CK_REJECTED},
+        {length, "refutation 0\nwitness", "refutation 0\nend", CK_REJECTED},
+        {length, "dimension 2", "dimension 3", CK_REJECTED},
+        {angle, NULL, NULL, CK_ACCEPTED},
+        {angle, "(degrees 89)", "(degrees 90)", CK_UNSUPPORTED},
+        {angle, "claim (eq (angle p0 p1 p2) (degrees 89))", "claim (eq (angle p0 p2 p1) (degrees 89))", CK_REJECTED},
+        {angle, "claim (eq (angle p0 p1 p2) (degrees 89))", "claim (lt (angle p0 p1 p2) (degrees 89))", CK_UNSUPPORTED},
+        {angle, "box l1_2 3872671496869/1099511627776 3872671645051/1099511627776", "box l1_2 3 4", CK_ACCEPTED},
+        {angle, "box l1_2 3872671496869/1099511627776 3872671645051/1099511627776", "box l1_2 1 100", CK_UNSUPPORTED},
+        {angle, "angle 0 1 2 49478022504447/549755813888 49478023995391/549755813888", "angle 0 1 2 80 100", CK_UNSUPPORTED},
+        {special, NULL, NULL, CK_ACCEPTED},
+        {special, "same 1 0\n", "same 1 1\n", CK_REJECTED},
+        {special, "same 1 0\n", "same 1 3\n", CK_REJECTED},
+        {special, "same 1 0\n", "same 1\n", CK_REJECTED},
+        {special, "same 1 0\n", "", CK_REJECTED},
+        {special, "same 2 0\n", "", CK_REJECTED},
+        {special, "same 1 0\nsame 2 0\n", "same 1 2\nsame 2 0\n", CK_ACCEPTED},
+        {special, "refutation 0\nwitness\nend-witness\n", "", CK_REJECTED},
+        {special, "refutation 0\nwitness\nend-witness\n", "counterexample\n", CK_REJECTED},
+        {special, "refutation 0\n", "", CK_REJECTED},
+        {special, "hypothesis (eq", "hypothesis (pne p0 p1)\nhypothesis (eq", CK_REJECTED},
+        {implied, NULL, NULL, CK_ACCEPTED},
+        {implied, "implied 2\n", "implied 1\n", CK_REJECTED},
+        {implied, "implied 2\nend-implied\n", "", CK_REJECTED},
+        {implied, "same 4 3\n", "", CK_REJECTED},
+        {implied, "equation hypothesis 1 0\n", "equation hypothesis 0 0\n", CK_REJECTED},
+        {chase, NULL, NULL, CK_ACCEPTED},
+        {chase, "claim (on-segment p3 p0 p1)\n", "claim (on-segment p3 p0 p1)\nsame 3 2\n", CK_REJECTED},
+        {midpoint, NULL, NULL, CK_ACCEPTED},
+        {midpoint, "flat 1 3 2 180", "flat 1 3 2 0", CK_UNSUPPORTED},
+        {midpoint, "flat 1 3 2 180", "flat 1 3 2 170", CK_REJECTED},
+        {midpoint, "flat 1 3 2 180", "flat 1 3 2", CK_REJECTED},
+        {midpoint, "flat 1 3 2 180", "flat 2 3 1 180", CK_REJECTED},
+        {midpoint, "flat 1 3 2 180", "flat 1 3 2 180\nflat 1 3 2 180", CK_REJECTED},
+        {midpoint, "flat 1 3 2 180", "flat 1 3 2 180\nflat 1 0 2 180", CK_REJECTED},
+        {midpoint, "flat 1 3 2 180\n", "", CK_REJECTED},
+        {midpoint, "(degrees 170)", "(degrees 180)", CK_UNSUPPORTED},
+        {midpoint, "flat 1 3 2 180\n", "flat 1 3 2 180\nequation flat 1 3 2\n", CK_REJECTED},
+        {flat, NULL, NULL, CK_ACCEPTED},
+        {flat, "flat 1 3 2 180", "flat 1 3 2 0", CK_REJECTED},
+        {flat, "flat 1 3 2 180", "flat 1 3 2 180\nangle 1 3 2 179 180", CK_REJECTED},
+        {flat, "flat 1 3 2 180\nequation flat 1 3 2\n", "angle 1 3 2 179 180\nequation link 1 3 2\n", CK_REJECTED},
+        {flat, "equation flat 1 3 2\n", "", CK_REJECTED},
+        {flat, "equation flat 1 3 2\n", "equation flat 0 3 2\n", CK_REJECTED},
+        {flat, "(degrees 180)", "(degrees 179)", CK_REJECTED},
+        {flat, "(degrees 180)", "(degrees 0)", CK_REJECTED},
+        {flat, "claim (eq (angle p0 p3 p1) (degrees 90))", "claim (eq (angle p1 p3 p2) (degrees 180))", CK_REJECTED},
+        {flat, "hypothesis (eq (angle p1 p3 p2) (degrees 180))", "hypothesis (eq (angle p1 p0 p2) (degrees 180))", CK_REJECTED},
+        {flat, "hypothesis (triangle p0 p1 p2)", "hypothesis (eq (angle p0 p1 p2) (degrees 0))", CK_REJECTED},
+    };
+    int passed = 1;
+    for (size_t i = 0; i < sizeof altered / sizeof *altered; i++)
+        if (!geometry_altered_ge(altered[i].text, altered[i].from, altered[i].to, altered[i].expected)) { fprintf(stderr, "refutation certificate %zu\n", i); passed = 0; }
     return passed ? 0 : 1;
 }
 
@@ -275104,6 +275474,7 @@ static const Test tests[] = {
     {"checker/test_geometry_case_certificates_ge", CHECKER_ONLY, IN_CHECKER(test_geometry_case_certificates_ge)},
     {"checker/test_geometry_implied_certificates_ge", CHECKER_ONLY, IN_CHECKER(test_geometry_implied_certificates_ge)},
     {"checker/test_geometry_convex_certificates_ge", CHECKER_ONLY, IN_CHECKER(test_geometry_convex_certificates_ge)},
+    {"checker/test_geometry_refutation_certificates_ge", CHECKER_ONLY, IN_CHECKER(test_geometry_refutation_certificates_ge)},
     {"checker/test_normal_product_certificates", CHECKER_ONLY, IN_CHECKER(test_normal_product_certificates)},
     {"checker/test_witness_chain_certificates", CHECKER_ONLY, IN_CHECKER(test_witness_chain_certificates)},
     {"checker/test_case_tree_certificates", CHECKER_ONLY, IN_CHECKER(test_case_tree_certificates)},
@@ -275452,6 +275823,7 @@ static const Test tests[] = {
     {"geometry/test_geometry_convex_ge", WITH_ENGINE, IN_ENGINE(test_geometry_convex_ge)},
     {"geometry/test_book_geometry_ch04_ge", WITH_ENGINE, IN_ENGINE(test_book_geometry_ch04_ge)},
     {"geometry/test_book_geometry_ch05_ge", WITH_ENGINE, IN_ENGINE(test_book_geometry_ch05_ge)},
+    {"geometry/test_geometry_refutations_ge", WITH_ENGINE, IN_ENGINE(test_geometry_refutations_ge)},
     {"fourier/test_fourier_coefficients", WITH_ENGINE, IN_ENGINE(test_fourier_coefficients)},
     {"fourier/test_fourier_bilinear", WITH_ENGINE, IN_ENGINE(test_fourier_bilinear)},
     {"fourier/test_fourier_original_domains", WITH_ENGINE, IN_ENGINE(test_fourier_original_domains)},

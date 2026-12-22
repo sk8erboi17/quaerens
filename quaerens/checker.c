@@ -1433,7 +1433,8 @@
  *     vale per ogni scelta dei punti e delle lettere che soddisfa le
  *     ipotesi (le identità dei cofattori, le relazioni tra le misure degli
  *     angoli e le loro combinazioni), o non vale in un punto razionale dato
- *     (il controesempio); con il testimone, le ipotesi hanno una figura (un
+ *     (il controesempio) o in una figura certificata con gli intervalli (la
+ *     confutazione, 680h); con il testimone, le ipotesi hanno una figura (un
  *     punto esatto, o una scatola in cui il teorema di Krawczyk, con gli
  *     intervalli razionali, mostra una soluzione). Questo programma traduce
  *     l'enunciato in polinomi con regole sue e moltiplica. Il teorema
@@ -2032,7 +2033,9 @@
  *       59h le combinazioni di incidenze, presso l'ingresso del checker
  *  680. Geometria: la figura dedotta (680a i fatti, 680b ciò che segue da
  *       sé, 680c le ipotesi, 680d le regole, 680e le tesi e il blocco, 680f
- *       le ipotesi implicate, 680g i casi)
+ *       le ipotesi implicate, 680g i casi); 680h, una tesi falsa in una
+ *       figura, e 680i, gli angoli nulli e piatti, stanno con il testimone
+ *       di 59g
  *   86. Integrali impropri con parametri: il limite della primitiva (86b la
  *       regola del limite)
  *   83. I casi della negazione per rami: la voce tree (83a i confronti,
@@ -62806,6 +62809,10 @@ finish:
  *     oppure, da solo o dopo le dimostrazioni, un testimone delle ipotesi:
  *     witness ... end-witness           (59g; davanti può stare implied ... end-implied, 680f)
  *     end
+ *     oppure, dopo i punti, una figura in cui la tesi c è falsa:
+ *     refutation c, poi il testimone   (680h)
+ *     con, dopo le tesi, le righe same i j delle figure in cui p{i} è p{j}
+ *     end
  *
  * Le espressioni: S scalare, V vettore, P polinomio.
  *
@@ -62921,8 +62928,9 @@ finish:
  * IL TEOREMA. Con le dimostrazioni accettate: per ogni scelta dei punti
  * p_0, ..., p_{N-1} in \mathbb{R}^d e delle lettere reali (positive quelle
  * dette positive) in cui ogni ipotesi vale, ogni tesi vale, con il
- * significato degli atomi di 59a e 59b. Con il controesempio accettato:
- * c'è una scelta in cui ogni ipotesi vale e una tesi no. Con il testimone
+ * significato degli atomi di 59a e 59b. Con il controesempio accettato, o
+ * con la figura di una confutazione (680h): c'è una scelta in cui ogni
+ * ipotesi vale e una tesi no. Con il testimone
  * accettato (59g): c'è una scelta in cui ogni ipotesi vale; con le
  * dimostrazioni e il testimone, le tesi valgono in una figura che esiste,
  * e non solo perché le ipotesi non ne hanno nessuna. Gli atomi del
@@ -63228,7 +63236,12 @@ static CkGeoValue ck_geo_scalar(const CkGeoSx *x) {
         r.num = ck_geo_var_poly(name);
         return r;
     }
-    if (ck_geo_is(x, "length", 2)) { r.num = ck_geo_length(ck_geo_point_at(x, 0), ck_geo_point_at(x, 1)); return r; }
+    if (ck_geo_is(x, "length", 2)) {
+        /* |PP| = 0, come numero (680h la scrive con due punti insieme): chi
+         * divide per |PP| vuole P distinto da P (ck_geo_needs()). */
+        if (ck_geo_point_at(x, 0) != ck_geo_point_at(x, 1)) r.num = ck_geo_length(ck_geo_point_at(x, 0), ck_geo_point_at(x, 1));
+        return r;
+    }
     if (ck_geo_is(x, "perimeter", -1)) {
         if (x->count < 3) { ck_reject("geometry certificate: a polygon with fewer than three vertices"); return r; }
         for (int i = 0; i < x->count; i++) r.num = ck_poly_add(r.num, ck_geo_length(ck_geo_point_at(x, i), ck_geo_point_at(x, (i + 1) % x->count)), 0);
@@ -64520,8 +64533,11 @@ static CkWi ck_wi_poly(CkPoly p, const CkWi *value, int partial) {
  *     box V lo hi               V sta nell'intervallo [lo, hi] (multipli di 2^-64)
  *     angle a b c lo hi         la misura in gradi dell'angolo abc (a < c) sta
  *                               in [lo, hi], dentro [0, 180]
+ *     flat a b c d              l'angolo abc (a < c) è nullo (d = 0) o piatto
+ *                               (d = 180): 680i
  *     equation hypothesis h k | equation relation V | equation link a b c
- *       | equation measure h    le equazioni del sistema, in ordine
+ *       | equation measure h | equation flat a b c | equation claim (680h)
+ *                               le equazioni del sistema, in ordine
  *     row q ...                 le righe della matrice Y, una per incognita
  *     end-witness
  *
@@ -64580,6 +64596,7 @@ static CkWi ck_wi_poly(CkPoly p, const CkWi *value, int partial) {
  */
 
 #define CK_WIT_UNKNOWNS 48
+#define CK_WIT_DENIALS 128   /* 680h: le aree di un poligono di 12 vertici sono 120 */
 
 /* Un'equazione del testimone (59g). kind 'p': il polinomio p = 0; 'l': il
  * legame p - cos(d) q = 0 dell'angolo angle (p il prodotto scalare, q il
@@ -64607,18 +64624,21 @@ typedef struct {
  * delle ipotesi usano l'indeterminata v; state[v] è 0 se v non ha ancora
  * un valore, 2 se è esatta (exact[v]), 3 se sta nella scatola (incognita
  * unknown_of[v]). Poi le incognite, e gli angoli (angle[k] = a, b, c, con
- * l'incognita angle_unknown[k] e la colonna angle_column[k] della tabella
- * di 59e). */
+ * l'incognita angle_unknown[k], o -1 se è nullo o piatto e misura
+ * angle_flat[k] gradi, e la colonna angle_column[k] della tabella di 59e). */
 static _Thread_local struct {
     int need[CK_MAX_VARS], state[CK_MAX_VARS], unknown_of[CK_MAX_VARS];
     CkGeoRoot exact[CK_MAX_VARS];
     int unknowns, unknown_var[CK_WIT_UNKNOWNS];      /* l'indeterminata, o -1 - k per l'angolo k */
     CkWi box[CK_WIT_UNKNOWNS];
-    int angles, angle[CK_GEO_ANGLES][3], angle_unknown[CK_GEO_ANGLES], angle_column[CK_GEO_ANGLES];
+    int angles, angle[CK_GEO_ANGLES][3], angle_unknown[CK_GEO_ANGLES], angle_flat[CK_GEO_ANGLES], angle_column[CK_GEO_ANGLES];
     int equations;
     CkGeoEquation equation[3 * CK_GEO_ATOMS + CK_MAX_VARS + CK_GEO_ANGLES];
     int inequalities;
     CkGeoInequality inequality[4 * CK_GEO_ATOMS + CK_MAX_VARS];
+    int denials;                                     /* 680h */
+    CkGeoInequality denial[CK_WIT_DENIALS];
+    CkGeoEquation denied;   /* kind 'm': form non nulla; 'u': la tesi non vale perché non esiste, o è un \ne che è nullo */
 } ck_wit;
 
 /* Aggiunge un'equazione del testimone e ritorna il suo posto. */
@@ -64665,7 +64685,7 @@ static void ck_wit_values(const __int128 *center, CkWi *value, CkWi *angle) {
     }
     for (int k = 0; k < ck_wit.angles; k++) {
         int j = ck_wit.angle_unknown[k];
-        angle[k] = center ? ck_wi_point(center[j]) : ck_wit.box[j];
+        angle[k] = j < 0 ? ck_wi_number(ck_num_int(ck_wit.angle_flat[k])) : center ? ck_wi_point(center[j]) : ck_wit.box[j];
     }
 }
 
@@ -64755,15 +64775,217 @@ static int ck_wit_exact_holds(const CkGeoInequality *x) {
     return 0;
 }
 
-/* Legge e controlla il blocco witness (59g), dopo la parola witness. */
-static void ck_geo_witness(const unsigned char *implied) {
+/* 680h. Aggiunge p ai modi in cui la tesi in esame fallisce: p > 0 (strict
+ * 1) o p \ne 0 (strict 2). Ne basta uno. */
+static void ck_wit_denial(CkPoly p, int strict) {
+    if (ck_wit.denials == (int)(sizeof ck_wit.denial / sizeof *ck_wit.denial)) { ck_unsupported("geometry certificate: too many ways for the claim to fail"); return; }
+    ck_wit.denial[ck_wit.denials++] = (CkGeoInequality){p, strict};
+    ck_wit_need(p);
+}
+
+/* Il prodotto scalare (a - o).(b - o), con a un vettore già tradotto. */
+static CkPoly ck_wit_dot(const CkPoly *a, int o, int b) {
+    CkPoly sum = ck_geo_zero();
+    for (int k = 0; k < ck_geo.dimension; k++) sum = ck_poly_add(sum, ck_poly_mul(ck_poly_add(a[k], ck_geo.point[o][k], 1), ck_geo_diff(o, b, k)), 0);
+    return sum;
+}
+
+/* GLI ANGOLI NULLI E PIATTI (680i). Con D \in \overline{BC} l'angolo BDC è
+ * piatto in ogni figura, e l'equazione del legame dot = cos(d) l l non serve
+ * a Krawczyk: in d = 180 la derivata del coseno è nulla, e il sistema è
+ * singolare. La riga
+ *
+ *     flat a b c d              d = 0 o 180
+ *
+ * dà la misura esatta. Perché vale: con u = A - B e v = C - B, se u x v = 0 e
+ * u.v > 0 allora u e v sono non nulli e hanno la stessa direzione e lo stesso
+ * verso, e l'angolo è nullo; se u x v = 0 e u.v < 0, versi opposti, è piatto.
+ * Quindi u x v = 0 è un'equazione del testimone ("equation flat a b c"; con D
+ * costruito su BC è l'identità 0 = 0 e non si scrive), e il segno di u.v una
+ * disuguaglianza. (Nel prodotto vettore il complemento s di un parametro si
+ * scrive 1 - t, che è il suo valore: con D = s B + t C l'identità si vede
+ * solo così.) Un'ipotesi \angle ABC = 180^{\circ} con la sua riga flat è
+ * soddisfatta così, e il suo polinomio dot + l l, che lì ha un minimo e non
+ * cambia segno, non entra nel sistema.
+ *
+ * Ritorna p con 1 - t al posto di ogni complemento s. */
+static CkPoly ck_wit_plain(CkPoly p) {
+    for (int v = 0; v < ck_geo.var_count; v++) {
+        CkPoly relation, sum = ck_geo_zero();
+        if (ck_geo.var[v][0] != 's' || !ck_geo_relation(ck_geo.var[v], &relation)) continue;
+        CkPoly value = ck_poly_add(ck_poly_variable(v), relation, 1);
+        for (int i = 0; i < p.count; i++) {
+            CkTerm t = p.term[i];
+            int power = t.e[v];
+            t.e[v] = 0;
+            CkPoly part = {1, &t};
+            for (; power > 0; power--) part = ck_poly_mul(part, value);
+            sum = ck_poly_add(sum, part, 0);
+        }
+        p = sum;
+    }
+    return p;
+}
+
+/* Ritorna 1 se l'ipotesi x dice proprio la misura di una riga flat (680i). */
+static int ck_wit_says_flat(const CkGeoSx *x) {
+    if (!ck_geo_is(x, "eq", 2)) return 0;
+    for (int side = 0; side < 2; side++) {
+        const CkGeoSx *t = x->item[side];
+        CkNum q;
+        if (!ck_geo_is(t, "angle", 3) || !ck_geo_angle_constant(x->item[1 - side], &q)) continue;
+        int a = ck_geo_point_at(t, 0), b = ck_geo_point_at(t, 1), c = ck_geo_point_at(t, 2);
+        for (int k = 0; k < ck_wit.angles; k++) {
+            const int *w = ck_wit.angle[k];
+            if (ck_wit.angle_unknown[k] < 0 && w[1] == b && ((w[0] == a && w[2] == c) || (w[0] == c && w[2] == a)) &&
+                ck_num_is_zero(ck_num_add(ck_num_mul(q, ck_num_int(180)), ck_num_int(-ck_wit.angle_flat[k])))) return 1;
+        }
+    }
+    return 0;
+}
+
+/* UNA TESI FALSA IN UNA FIGURA (680h).
+ *
+ *     refutation c
+ *     [implied ... end-implied]
+ *     witness ... end-witness
+ *
+ * A che cosa serve. Un controesempio (59d) ha coordinate razionali, e una
+ * figura con un angolo di 50 gradi o con |AB| = 7 su un segmento non ne ha.
+ * Il testimone (59g) dice che in ogni caso c'è, in una scatola piccola, una
+ * figura z* che soddisfa ogni ipotesi. Se in tutta la scatola la tesi c è
+ * falsa, lo è in z*, e l'enunciato è falso.
+ *
+ * Quando la tesi x è falsa in tutta la scatola. Prima, ciò che nomina deve
+ * esistere: le sue coppie distinte (ck_geo_needs()) stanno tra le
+ * disuguaglianze del testimone. Poi basta uno di questi segni, certo con gli
+ * intervalli di 59f:
+ *   - un'uguaglianza (di lunghezze, di punti, un coseno noto, parallele,
+ *     perpendicolari, congruenti, simili, un punto su una retta): uno dei
+ *     suoi polinomi (59a) non è zero;
+ *   - una relazione tra misure (59e): la sua forma lineare non è zero, con
+ *     ogni suo angolo tra quelli del testimone;
+ *   - a < b, a \le b: b - a < 0;
+ *   - P sul segmento AB: P non è sulla retta, o (A - P).(B - P) > 0 (sul
+ *     segmento A - P e B - P hanno versi opposti, o uno è nullo);
+ *   - P sulla semiretta AB: P non è sulla retta, o (P - A).(B - A) < 0;
+ *   - P dentro l'angolo AOC: P - O = s (A - O) + t (C - O) dà (P - O) x
+ *     (C - O) = s D e (A - O) x (P - O) = t D con D = (A - O) x (C - O):
+ *     uno dei due prodotti con D è negativo (dentro sono s D^2, t D^2 \ge
+ *     0);
+ *   - un poligono convesso: due aree con segno di segno opposto;
+ *   - un triangolo del piano, a \ne b tra numeri: il suo polinomio g (59b) è
+ *     nullo. Una scatola non lo direbbe, quindi g = 0 è un'equazione del
+ *     sistema (equation claim), e vale in z*.
+ *   - una coppia che la tesi vuole distinta è un punto solo, il polinomio di
+ *     un \ne o un'area di un poligono convesso sono nulli identicamente: la
+ *     tesi non vale in nessuna figura.
+ *
+ * LE POSIZIONI SPECIALI. Molte tesi false falliscono solo quando due punti
+ * coincidono (D su AB può essere A, e l'angolo ADC non c'è). Le righe
+ *
+ *     same i j
+ *
+ * dopo le tesi scrivono p_j al posto di p_i in tutto l'enunciato. Una figura
+ * dell'enunciato così riscritto è una figura di quello di partenza, con p_i
+ * messo in p_j: se lì una tesi è falsa l'enunciato di partenza è falso. Il
+ * contrario non vale, e con una riga same non si accetta altro che una
+ * confutazione. Un'appartenenza come A \in \overline{AB} vale da sé, con la
+ * sua coppia distinta. */
+static void ck_wit_denials(const CkGeoSx *x) {
+    int pairs[32][2], count = ck_geo_needs(x, pairs, 0, 32);
+    for (int i = 0; i < count; i++) if (pairs[i][0] == pairs[i][1]) { ck_wit.denied.kind = 'u'; return; }
+    for (int i = 0; i < count; i++) ck_wit_inequality(ck_geo_square_distance(pairs[i][0], pairs[i][1]), 1);
+    CkGeoAtom atom = ck_geo_atom(x);
+    if (ck_status != CK_ACCEPTED) return;
+    if (atom.ne_count) {
+        int zero = 1;
+        for (int k = 0; k < atom.ne_components; k++) zero &= !atom.ne[k].count;
+        if (!zero && atom.ne_components > 1) { ck_unsupported("geometry certificate: a claim that a box cannot refute"); return; }
+        if (!zero) ck_wit_equation('p', "c")->p = atom.ne[0];
+        ck_wit.denied.kind = 'u';
+        return;
+    }
+    if (atom.measure) {
+        ck_wit.denied.kind = 'm';
+        ck_geo_measure_form(x, ck_wit.denied.form);
+        for (int i = 0; i < ck_geo_angles && ck_status == CK_ACCEPTED; i++) {
+            int k = 0;
+            while (k < ck_wit.angles && ck_wit.angle_column[k] != i) k++;
+            if (!ck_num_is_zero(ck_wit.denied.form[i]) && k == ck_wit.angles) { ck_reject("geometry certificate: an angle of the refuted claim without its box in the witness"); return; }
+        }
+        for (int j = 0; j < ck_geo.letters; j++) {
+            char name[16];
+            snprintf(name, sizeof name, "u%d", j);
+            if (!ck_num_is_zero(ck_wit.denied.form[CK_GEO_ANGLES + j])) ck_wit_need(ck_geo_var_poly(name));
+        }
+        return;
+    }
+    for (int k = 0; k < atom.eq_count; k++) ck_wit_denial(atom.eq[k], 2);
+    if (atom.strict >= 0) ck_wit_denial(ck_poly_add(ck_geo_zero(), atom.pos, 1), 1);
+    int ray = ck_geo_is(x, "on-ray", 3);
+    if (ray || ck_geo_is(x, "on-segment", 3)) {
+        CkPoly P[3];
+        int a = ck_geo_point_at(x, 1), b = ck_geo_point_at(x, 2);
+        ck_geo_vector(x->item[0], P);
+        /* (A - P).(B - P) = (P - A).(P - B) = |P - A|^2 - (P - A).(B - A). */
+        CkPoly along = ck_wit_dot(P, a, b), square = ck_geo_zero();
+        for (int k = 0; k < ck_geo.dimension; k++) { CkPoly d = ck_poly_add(P[k], ck_geo.point[a][k], 1); square = ck_poly_add(square, ck_poly_mul(d, d), 0); }
+        ck_wit_denial(ck_poly_add(ray ? ck_geo_zero() : square, along, 1), 1);
+    }
+    if (ck_geo_is(x, "in-angle", 4) && ck_geo.dimension == 2) {
+        CkPoly P[3], u[2], v[2], p[2], turn[1], left[1], right[1];
+        int a = ck_geo_point_at(x, 1), o = ck_geo_point_at(x, 2), c = ck_geo_point_at(x, 3);
+        ck_geo_vector(x->item[0], P);
+        for (int k = 0; k < 2; k++) { u[k] = ck_geo_diff(o, a, k); v[k] = ck_geo_diff(o, c, k); p[k] = ck_poly_add(P[k], ck_geo.point[o][k], 1); }
+        ck_geo_cross(u, v, turn);
+        ck_geo_cross(p, v, left);
+        ck_geo_cross(u, p, right);
+        ck_wit_denial(ck_poly_add(ck_geo_zero(), ck_poly_mul(turn[0], left[0]), 1), 1);
+        ck_wit_denial(ck_poly_add(ck_geo_zero(), ck_poly_mul(turn[0], right[0]), 1), 1);
+    }
+    if (ck_geo_is(x, "convex", -1)) {
+        /* Se due aree hanno segni opposti, una li ha opposti alla prima (o
+         * la prima è nulla, e allora la scatola non decide). */
+        CkPoly first = ck_geo_convex_area(x, 0, 2);
+        for (int i = 0; i < x->count; i++)
+            for (int j = 0; j < x->count; j++) {
+                if (j == i || j == (i + 1) % x->count) continue;
+                CkPoly area = ck_geo_convex_area(x, i, j);
+                if (!area.count) { ck_wit.denied.kind = 'u'; return; }
+                if (i || j != 2) ck_wit_denial(ck_poly_add(ck_geo_zero(), ck_poly_mul(first, area), 1), 1);
+            }
+    }
+    if (!ck_wit.denials) ck_unsupported("geometry certificate: a claim that a box cannot refute");
+}
+
+/* 680h. L'appartenenza x vale da sé (A sulla retta, sul segmento o sulla
+ * semiretta AB, o B)? */
+static int ck_ge_trivial(const CkGeoSx *x) {
+    if (!ck_geo_is(x, "on-line", 3) && !ck_geo_is(x, "on-segment", 3) && !ck_geo_is(x, "on-ray", 3)) return 0;
+    return x->item[0]->kind == 'p' && (x->item[0]->point == ck_geo_point_at(x, 1) || x->item[0]->point == ck_geo_point_at(x, 2));
+}
+
+/* 59g. La disuguaglianza x vale in tutta la scatola, con le indeterminate in
+ * value[]? 1 sì, 0 no con valori esatti, 2 non si sa. */
+static int ck_wit_certain(const CkGeoInequality *x, const CkWi *value) {
+    int holds = ck_wit_exact_holds(x);
+    if (holds != 2) return holds;
+    CkWi w = ck_wi_poly(x->p, value, -1);
+    return (x->strict == 2 ? w.lo > 0 || w.hi < 0 : x->strict ? w.lo > 0 : w.lo >= 0) ? 1 : 2;
+}
+
+/* Legge e controlla il blocco witness (59g), dopo la parola witness. Con
+ * refuted la tesi x deve essere falsa in tutta la scatola (680h). */
+static void ck_geo_witness(const unsigned char *implied, const CkGeoSx *refuted) {
     static _Thread_local CkNum y[CK_WIT_UNKNOWNS][CK_WIT_UNKNOWNS];
     static _Thread_local CkWi value[CK_MAX_VARS], angle[CK_GEO_ANGLES], fm[3 * CK_GEO_ATOMS + CK_MAX_VARS + CK_GEO_ANGLES];
     static _Thread_local __int128 center[CK_WIT_UNKNOWNS];
     int listed_count = 0, rows = 0;
     memset(ck_wit.state, 0, sizeof ck_wit.state);
     memset(ck_wit.need, 0, sizeof ck_wit.need);
-    ck_wit.unknowns = ck_wit.angles = ck_wit.equations = ck_wit.inequalities = 0;
+    ck_wit.unknowns = ck_wit.angles = ck_wit.equations = ck_wit.inequalities = ck_wit.denials = 0;
+    memset(&ck_wit.denied, 0, sizeof ck_wit.denied);
     ck_geo_primes = 0;
 
     /* 1. Le righe. */
@@ -64799,6 +65021,17 @@ static void ck_geo_witness(const unsigned char *implied) {
             ck_wit.angle_unknown[k] = ck_wit.unknowns;
             ck_wit.unknown_var[ck_wit.unknowns] = -1 - k;
             ck_wit.box[ck_wit.unknowns++] = (CkWi){x.lo, z.lo};
+        } else if (ck_word("flat")) {
+            long long a, b, c, d;
+            if (!ck_read_integer(&a) || !ck_read_integer(&b) || !ck_read_integer(&c) || !ck_read_integer(&d) || (d && d != 180) || ck_geo.dimension != 2 ||
+                a < 0 || a >= c || c >= ck_geo.points || b < 0 || b >= ck_geo.points || b == a || b == c) { ck_reject("geometry certificate: a malformed flat angle of the witness"); return; }
+            for (int k = 0; k < ck_wit.angles; k++)
+                if (ck_wit.angle[k][0] == a && ck_wit.angle[k][1] == b && ck_wit.angle[k][2] == c) { ck_reject("geometry certificate: an angle of the witness given twice"); return; }
+            if (ck_wit.angles == CK_GEO_ANGLES) { ck_unsupported("geometry certificate: too many angles in the witness"); return; }
+            int k = ck_wit.angles++;
+            ck_wit.angle[k][0] = (int)a; ck_wit.angle[k][1] = (int)b; ck_wit.angle[k][2] = (int)c;
+            ck_wit.angle_unknown[k] = -1;
+            ck_wit.angle_flat[k] = (int)d;
         } else if (ck_word("equation")) {
             /* Si legge la chiave; il confronto con le equazioni richieste
              * viene dopo, quando le si conosce tutte. */
@@ -64809,6 +65042,8 @@ static void ck_geo_witness(const unsigned char *implied) {
             else if (ck_word("relation") && ck_name(&name)) snprintf(key, sizeof key, "r %s", name);
             else if (ck_word("link") && ck_read_integer(&a) && ck_read_integer(&b) && ck_read_integer(&c)) snprintf(key, sizeof key, "l %lld %lld %lld", a, b, c);
             else if (ck_word("measure") && ck_read_integer(&h)) snprintf(key, sizeof key, "m %lld", h);
+            else if (ck_word("flat") && ck_read_integer(&a) && ck_read_integer(&b) && ck_read_integer(&c)) snprintf(key, sizeof key, "f %lld %lld %lld", a, b, c);
+            else if (ck_word("claim")) snprintf(key, sizeof key, "c");
             else { ck_reject("geometry certificate: a malformed equation of the witness"); return; }
             if (listed_count == CK_WIT_UNKNOWNS) { ck_reject("geometry certificate: more equations than unknowns in the witness"); return; }
             /* Le chiavi scritte sono le prime equazioni, con il loro posto
@@ -64848,7 +65083,7 @@ static void ck_geo_witness(const unsigned char *implied) {
             if (pairs[i][0] == pairs[i][1]) { ck_reject("geometry certificate: a hypothesis needs a point distinct from itself"); return; }
             ck_wit_inequality(ck_geo_square_distance(pairs[i][0], pairs[i][1]), 1);
         }
-        if (ck_geo.definition[h]) continue;
+        if (ck_geo.definition[h] || ck_ge_trivial(x) || ck_wit_says_flat(x)) continue;
         if (ck_geo_constraint(h)) {
             CkPoly c[3];
             ck_geo_constraint_polys(h, c);
@@ -64894,9 +65129,20 @@ static void ck_geo_witness(const unsigned char *implied) {
                     if (j != i && j != (i + 1) % x->count) ck_wit_inequality(ck_poly_mul(first, ck_geo_convex_area(x, i, j)), 1);
         }
     }
+    if (refuted && ck_status == CK_ACCEPTED) ck_wit_denials(refuted);
     for (int k = 0; k < ck_wit.angles && ck_status == CK_ACCEPTED; k++) {
         int a = ck_wit.angle[k][0], b = ck_wit.angle[k][1], c = ck_wit.angle[k][2];
         char key[48];
+        if (ck_wit.angle_unknown[k] < 0) {
+            /* 680i: u x v = 0, e il segno di u.v. */
+            CkPoly u[2], v[2], turn[1], along = ck_geo_dot(a, b, c);
+            for (int i = 0; i < 2; i++) { u[i] = ck_geo_diff(b, a, i); v[i] = ck_geo_diff(b, c, i); }
+            ck_geo_cross(u, v, turn);
+            snprintf(key, sizeof key, "f %d %d %d", a, b, c);
+            ck_wit_equation('p', key)->p = ck_wit_plain(turn[0]);
+            ck_wit_inequality(ck_wit.angle_flat[k] ? ck_poly_add(ck_geo_zero(), along, 1) : along, 1);
+            continue;
+        }
         snprintf(key, sizeof key, "l %d %d %d", a, b, c);
         CkGeoEquation *e = ck_wit_equation('l', key);
         e->p = ck_geo_dot(a, b, c);
@@ -64983,14 +65229,24 @@ static void ck_geo_witness(const unsigned char *implied) {
         if (sign) ck_wit_inequality(ck_poly_variable(v), sign == 2);
     }
     for (int i = 0; i < ck_wit.inequalities && ck_status == CK_ACCEPTED; i++) {
-        const CkGeoInequality *x = &ck_wit.inequality[i];
-        int holds = ck_wit_exact_holds(x);
-        if (holds == 2) {
-            CkWi w = ck_wi_poly(x->p, value, -1);
-            holds = x->strict == 2 ? w.lo > 0 || w.hi < 0 : x->strict ? w.lo > 0 : w.lo >= 0;
-            if (!holds && ck_status == CK_ACCEPTED) { ck_unsupported("geometry certificate: a condition of the hypotheses is not certain on the box of the witness"); return; }
-        }
+        int holds = ck_wit_certain(&ck_wit.inequality[i], value);
+        if (holds == 2 && ck_status == CK_ACCEPTED) { ck_unsupported("geometry certificate: a condition of the hypotheses is not certain on the box of the witness"); return; }
         if (!holds && ck_status == CK_ACCEPTED) { ck_reject("geometry certificate: a condition of the hypotheses fails at the exact values of the witness"); return; }
+    }
+    if (refuted && ck_status == CK_ACCEPTED) {
+        int fails = ck_wit.denied.kind == 'u', unknown = 0;
+        for (int i = 0; i < ck_wit.denials && !fails && ck_status == CK_ACCEPTED; i++) {
+            int holds = ck_wit_certain(&ck_wit.denial[i], value);
+            fails = holds == 1;
+            unknown |= holds == 2;
+        }
+        if (ck_wit.denied.kind == 'm' && ck_status == CK_ACCEPTED) {
+            CkWi w = ck_wit_eval(&ck_wit.denied, value, angle, -1, pi);
+            fails = w.lo > 0 || w.hi < 0;
+            unknown = !fails;
+        }
+        if (!fails && unknown) { ck_unsupported("geometry certificate: the claim is not certainly false on the box of the witness"); return; }
+        if (!fails && ck_status == CK_ACCEPTED) { ck_reject("geometry certificate: the refuted claim holds at the exact values of the witness"); return; }
     }
     if (ck_status != CK_ACCEPTED) return;
 
@@ -66254,8 +66510,9 @@ static int ck_word_is(const char *word) {
 
 /* 680f. Il testimone (59g), con davanti, se c'è, il blocco implied: i passi
  * dimostrano le ipotesi nominate dalle altre, e la figura del testimone,
- * che soddisfa le altre, soddisfa anche quelle. */
-static void ck_ge_figure(void) {
+ * che soddisfa le altre, soddisfa anche quelle. refuted è la tesi che la
+ * figura smentisce (680h), o NULL. */
+static void ck_ge_figure(const CkGeoSx *refuted) {
     unsigned char implied[CK_GEO_ATOMS] = {0};
     if (ck_word("implied")) {
         long long h;
@@ -66273,7 +66530,7 @@ static void ck_ge_figure(void) {
         ck_next_line();
         if (ck_status == CK_ACCEPTED && !ck_word("witness")) ck_reject("geometry certificate: implied hypotheses without a witness");
     }
-    if (ck_status == CK_ACCEPTED) ck_geo_witness(implied);
+    if (ck_status == CK_ACCEPTED) ck_geo_witness(implied, refuted);
 }
 
 /* -----------------------------------------------------------------------------
@@ -66310,6 +66567,15 @@ static CkAnswer ck_geometry(const char **text, const char **why, long long steps
         ck_next_line();
     }
     if (ck_status == CK_ACCEPTED && !ck_geo.claims) ck_reject("geometry certificate: no claim");
+    /* Le posizioni speciali (680h): solo per una confutazione. */
+    int special = 0;
+    for (; ck_status == CK_ACCEPTED && ck_word("same"); ck_next_line()) {
+        long long from, to;
+        if (!ck_read_integer(&from) || !ck_read_integer(&to) || from < 0 || from >= ck_geo.points || to < 0 || to >= ck_geo.points || from == to) { ck_reject("geometry certificate: a malformed line same"); break; }
+        for (int h = 0; h < ck_geo.hypotheses; h++) ck_geo.hypothesis[h] = ck_ge_rename(ck_geo.hypothesis[h], (int)from, (int)to);
+        for (int c = 0; c < ck_geo.claims; c++) ck_geo.claim[c] = ck_ge_rename(ck_geo.claim[c], (int)from, (int)to);
+        special = 1;
+    }
 
     /* Una deduzione (680) non ha bisogno delle coordinate: i punti si
      * costruiscono solo se poi c'è un testimone. */
@@ -66360,11 +66626,20 @@ static CkAnswer ck_geometry(const char **text, const char **why, long long steps
         }
     }
 
+    if (ck_status == CK_ACCEPTED && special && !ck_word_is("refutation")) ck_reject("geometry certificate: a special position proves nothing about the other figures");
     if (ck_status == CK_ACCEPTED && !chase && ck_word("counterexample")) ck_geo_counterexample();
-    else if (ck_status == CK_ACCEPTED && (ck_word_is("implied") || ck_word("witness"))) {
+    else if (ck_status == CK_ACCEPTED && !chase && ck_word("refutation")) {
+        /* Una figura in cui una tesi è falsa (680h). */
+        long long c;
+        if (!ck_read_integer(&c) || c < 0 || c >= ck_geo.claims) ck_reject("geometry certificate: a refutation of a claim that is not there");
+        ck_next_line();
+        if (ck_status == CK_ACCEPTED && !ck_word_is("implied") && !ck_word("witness")) ck_reject("geometry certificate: a refutation without its figure");
+        ck_geo_angles = ck_geo_relations = 0;
+        if (ck_status == CK_ACCEPTED) ck_ge_figure(ck_geo.claim[c]);
+    } else if (ck_status == CK_ACCEPTED && (ck_word_is("implied") || ck_word("witness"))) {
         /* Il testimone da solo: le ipotesi hanno una figura (59g). */
         ck_geo_angles = ck_geo_relations = 0;
-        ck_ge_figure();
+        ck_ge_figure(NULL);
     } else if (chase) { if (built) ck_reject("geometry certificate: after the points of a deduction only a witness"); }
     else {
         /* Le dimostrazioni: ogni componente di ogni tesi, ogni \ne, ogni
@@ -66453,7 +66728,7 @@ static CkAnswer ck_geometry(const char **text, const char **why, long long steps
         }
         /* Dopo le dimostrazioni, il testimone se c'è (59g): le ipotesi
          * hanno una figura. */
-        if (ck_status == CK_ACCEPTED && (ck_word_is("implied") || ck_word("witness"))) ck_ge_figure();
+        if (ck_status == CK_ACCEPTED && (ck_word_is("implied") || ck_word("witness"))) ck_ge_figure(NULL);
     }
     ck_next_line();
     if (ck_status == CK_ACCEPTED && !ck_word("end")) ck_reject("\"end\" is missing");

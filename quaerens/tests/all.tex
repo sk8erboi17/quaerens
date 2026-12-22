@@ -16777,10 +16777,10 @@ Exercises of chapter 3 (Congruent Triangles) of B. Rich, P. Schmidt, \emph{Schau
 \end{enumerate}
 
 % FILE: book_geometry_ch03_theorems_false
-\subsection{Chapter 3: conclusions changed (36)}
+\subsection{Chapter 3: conclusions changed (56)}
 The claims of \texttt{book\_geometry\_ch03\_theorems.tex} with the right side of the first equality doubled, or with the correspondence of a congruence changed (two vertices of the second triangle exchanged); each is false in the configurations of the figure. None may be proved.
 
-\paragraph{Expected result.} The line \texttt{PASS: 36 of 36 false statements rejected in tests/geometry/book\_geometry\_ch03\_theorems\_false.tex}.
+\paragraph{Expected result.} The line \texttt{PASS: 56 of 56 false statements rejected in tests/geometry/book\_geometry\_ch03\_theorems\_false.tex}.
 
 \begin{enumerate}
 % S3.7: if the opposite sides of a quadrilateral are equal and a diagonal is drawn, equal angles are formed between the diagonal and the sides (AB = CD, BC = AD, diagonal AC: angle BAC = angle ACD, angle CAD = angle BCA).; claim changed: \angle BAC = 2 \angle ACD
@@ -16849,12 +16849,52 @@ The claims of \texttt{book\_geometry\_ch03\_theorems.tex} with the right side of
 \item $\displaystyle \forall A, B, C, D, E, F \in \mathbb{E}^{2}\ ((\triangle ABC \land |AB| = |BC| \land |BC| = |CA| \land D \in \overline{AB} \land E \in \overline{BC} \land F \in \overline{CA} \land |AF| = |BD| \land |BD| = |CE|) \implies \triangle ADF \cong \triangle BDE \land \triangle ADF \cong \triangle CFE)$
 % P3.2(h): diagonals AC and DB meet at E; Given AD perpendicular to AC, BC perpendicular to AC, BD bisects AC; to prove triangle ADE congruent to triangle CBE (E built as the midpoint of AC, B beyond E on the line DE).; the second triangle with two vertices exchanged
 \item $\displaystyle \forall A, C, E, D, B \in \mathbb{E}^{2}\ ((A \ne C \land E = \frac{A + C}{2} \land AD \perp AC \land E \ne D \land E \in \overline{DB} \land E \ne B \land BC \perp AC) \implies \triangle ADE \cong \triangle CEB)$
+% S3.6: Given BF perpendicular to DE and to AC, angle 3 = angle DBA congruent to angle 4 = angle EBC (D, B, E on a line with B between); to prove AF = FC.; claim changed: |AF| = 2 |FC|
+\item $\displaystyle \forall D, E, B, A, C, F \in \mathbb{E}^{2}\ ((D \ne E \land B \in \overline{DE} \land B \ne D \land B \ne E \land \triangle ABC \land F \in \overline{AC} \land BF \perp DE \land BF \perp AC \land \angle DBA = \angle EBC) \implies |AF| = 2 |FC|)$
 % S3.11: Given AB = BC, AC trisected at D and E (A, D, E, C in this order); to prove angle 1 = angle BDE congruent to angle 2 = angle BED.; claim changed: \angle BDE = 2 \angle BED
 \item $\displaystyle \forall A, C, B, D, E \in \mathbb{E}^{2}\ ((\triangle ABC \land |AB| = |BC| \land D \in \overline{AC} \land E \in \overline{DC} \land |AD| = |DE| \land |DE| = |EC|) \implies \angle BDE = 2 \angle BED)$
 % P3.6(b): Given BD the altitude to AC, BD bisects angle B; to prove angle A congruent to angle C (D on AC, as in the figure).; claim changed: \angle BAC = 2 \angle BCA
 \item $\displaystyle \forall A, C, B, D \in \mathbb{E}^{2}\ ((\triangle ABC \land D \in \overline{AC} \land BD \perp AC \land \angle ABD = \angle DBC) \implies \angle BAC = 2 \angle BCA)$
+% P3.7(a): if a line bisects an angle of a triangle and is perpendicular to the opposite side, then it bisects that side.; claim changed: |AD| = 2 |DC|
+\item $\displaystyle \forall A, C, B, D \in \mathbb{E}^{2}\ ((\triangle ABC \land D \in \overline{AC} \land \angle ABD = \angle DBC \land BD \perp AC) \implies |AD| = 2 |DC|)$
+% P3.12(a), Fig. 3-34: Given AB = AC, F the midpoint of BC, angle 1 = angle BFD congruent to angle 2 = angle CFE (D on AB, E on AC); to prove FD = FE.; claim changed: |FD| = 2 |FE|
+\item $\displaystyle \forall A, B, C, F, D, E \in \mathbb{E}^{2}\ ((\triangle ABC \land |AB| = |AC| \land F = \frac{B + C}{2} \land D \in \overline{AB} \land E \in \overline{AC} \land D \ne B \land E \ne C \land \angle BFD = \angle CFE) \implies |FD| = 2 |FE|)$
+% P3.12(c), Fig. 3-35: D, B, C, E collinear in this order; Given AB = AC, angle A trisected (only angle 1 = angle DAB congruent to angle 2 = angle CAE is used, see the transcription's note); to prove AD = AE.; claim changed: |AD| = 2 |AE|
+\item $\displaystyle \forall B, C, A, D, E \in \mathbb{E}^{2}\ ((\triangle ABC \land |AB| = |AC| \land B \ne C \land B \in \overline{DC} \land C \in \overline{BE} \land D \ne B \land E \ne C \land \angle DAB = \angle CAE) \implies |AD| = 2 |AE|)$
+% P3.13(b): if the bisector of an angle of a triangle is also an altitude to the opposite side, then the other two sides of the triangle are congruent.; claim changed: |AB| = 2 |BC|
+\item $\displaystyle \forall A, C, B, D \in \mathbb{E}^{2}\ ((\triangle ABC \land D \in \overline{AC} \land \angle ABD = \angle DBC \land BD \perp AC) \implies |AB| = 2 |BC|)$
+% P3.13(e): in an isosceles triangle, the bisectors of the base angles are congruent.; claim changed: |AD| = 2 |CE|
+\item $\displaystyle \forall A, C, B, D, E \in \mathbb{E}^{2}\ ((\triangle ABC \land |AB| = |BC| \land D \in \overline{BC} \land \angle BAD = \angle DAC \land E \in \overline{AB} \land \angle BCE = \angle ECA) \implies |AD| = 2 |CE|)$
+% S3.2(a), Fig. 3-7(a): Given angle 1 = angle BAC congruent to angle 4 = angle ACD, angle 2 = angle CAD congruent to angle 3 = angle BCA; to prove triangle ABC congruent to triangle CDA (a.s.a.).; claim changed: the second triangle written DCA
+\item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ ((\triangle ABC \land \triangle ACD \land \angle BAC = \angle ACD \land \angle CAD = \angle BCA) \implies \triangle ABC \cong \triangle DCA)$
+% S3.4(c): diagonals AC and BD meet at E, BE = EC, AE = ED; the remaining congruent parts: angle 2 = angle ABE and angle 3 = angle DCE, angle 1 = angle BAE and angle 4 = angle CDE, AB and CD. Choice: the figure shows triangle ABE, and with A = B the angles named by the claim do not exist, so \triangle ABE is a hypothesis.; claim changed: \angle ABE = 2 \angle DCE
+\item $\displaystyle \forall E, A, B, C, D \in \mathbb{E}^{2}\ ((E \in \overline{AC} \land E \in \overline{BD} \land E \ne A \land E \ne B \land E \ne C \land E \ne D \land \triangle ABE \land |BE| = |EC| \land |AE| = |ED|) \implies \angle ABE = 2 \angle DCE \land \angle BAE = \angle CDE \land |AB| = |CD|)$
+% S3.9(b): triangle ABC, D on AC, angle A congruent to angle 1 = angle ABD, angle 2 = angle DBC congruent to angle C: AD = BD, BD = CD.; claim changed: |AD| = 2 |BD|
+\item $\displaystyle \forall A, C, B, D \in \mathbb{E}^{2}\ ((\triangle ABC \land D \in \overline{AC} \land \angle BAD = \angle ABD \land \angle DBC = \angle BCD) \implies |AD| = 2 |BD| \land |BD| = |CD|)$
+% S3.9(c): quadrilateral ABCD with diagonal AC, angle 1 = angle BAC congruent to angle 3 = angle BCA, angle 2 = angle CAD, angle 4 = angle ACD and angle D congruent: AB = BC, CD = AD = AC.; claim changed: |AB| = 2 |BC|
+\item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ ((\triangle ABC \land \triangle ACD \land \angle BAC = \angle BCA \land \angle CAD = \angle ACD \land \angle ACD = \angle ADC) \implies |AB| = 2 |BC| \land |CD| = |AD| \land |AD| = |AC|)$
+% S3.9(d): quadrilateral ABCD with diagonal BD, angle A, angle 1 = angle ABD, angle 4 = angle ADB congruent, angle 2 = angle DBC congruent to angle C: AB = BD = AD, BD = CD (the printed solution names angle 3 for angle C, a misprint).; claim changed: |AB| = 2 |BD|
+\item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ ((\triangle ABD \land \triangle BCD \land \angle DAB = \angle ABD \land \angle ABD = \angle ADB \land \angle DBC = \angle BCD) \implies |AB| = 2 |BD| \land |BD| = |AD| \land |BD| = |CD|)$
 % P3.4(a): triangle ABC, D, E on AC (A, D, E, C), AB = BC, AD = EC, angle A congruent to angle C; name the remaining congruent parts: angle 1 = angle ABD and angle 3 = angle EBC, angle 2 = angle ADB and angle 4 = angle BEC, BD and BE. Choice: the four points are distinct in the figure; with D = A the angle ADB does not exist, so D \ne A is a hypothesis.; claim changed: \angle ABD = 2 \angle EBC
 \item $\displaystyle \forall A, C, B, D, E \in \mathbb{E}^{2}\ ((\triangle ABC \land |AB| = |BC| \land D \in \overline{AC} \land D \ne A \land E \in \overline{DC} \land |AD| = |EC|) \implies \angle ABD = 2 \angle EBC \land \angle ADB = \angle BEC \land |BD| = |BE|)$
+% P3.8(c): diagonals AC and BD meet at E, AB = CD = AE = ED: angle 1 = angle ABE and angle 5 = angle AEB, angle 4 = angle ECD and angle 6 = angle CED, angle EAD and angle EDA.; claim changed: \angle ABE = 2 \angle AEB
+\item $\displaystyle \forall E, A, B, C, D \in \mathbb{E}^{2}\ ((E \in \overline{AC} \land E \in \overline{BD} \land E \ne A \land E \ne B \land E \ne C \land E \ne D \land |AB| = |CD| \land |CD| = |AE| \land |AE| = |ED|) \implies \angle ABE = 2 \angle AEB \land \angle ECD = \angle CED \land \angle EAD = \angle EDA)$
+% P3.9(b): quadrilateral ABCD with diagonal BD, angle A, angle 1 = angle ABD, angle 4 = angle ADB congruent, angle 2 = angle DBC congruent to angle 3 = angle BDC: AB = BD = AD, BC = CD.; claim changed: |AB| = 2 |BD|
+\item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ ((\triangle ABD \land \triangle BCD \land \angle DAB = \angle ABD \land \angle ABD = \angle ADB \land \angle DBC = \angle BDC) \implies |AB| = 2 |BD| \land |BD| = |AD| \land |BC| = |CD|)$
+% P3.9(c): triangle ABC, D on AB, F on AC, E on BC, angle B, angle 1 = angle DEB, angle 2 = angle FEC and angle C congruent: BD = DE, EF = FC, AB = AC.; claim changed: |BD| = 2 |DE|
+\item $\displaystyle \forall A, B, C, D, E, F \in \mathbb{E}^{2}\ ((\triangle ABC \land D \in \overline{AB} \land E \in \overline{BC} \land F \in \overline{AC} \land \angle DBE = \angle DEB \land \angle DEB = \angle FEC \land \angle FEC = \angle FCE) \implies |BD| = 2 |DE| \land |EF| = |FC| \land |AB| = |AC|)$
+% S3.10(b): Given AB = AC, BC trisected at E and G, DE perpendicular to BC, FG perpendicular to BC (D on AB, F on AC); to prove triangle BDE congruent to triangle CFG.; claim changed: the second triangle written FCG
+\item $\displaystyle \forall B, C, A, E, G, D, F \in \mathbb{E}^{2}\ ((\triangle ABC \land |AB| = |AC| \land E \in \overline{BC} \land G \in \overline{EC} \land |BE| = |EG| \land |EG| = |GC| \land D \in \overline{AB} \land F \in \overline{AC} \land DE \perp BC \land FG \perp BC) \implies \triangle BDE \cong \triangle FCG)$
+% P3.2(e): D on BC with AD perpendicular to BC, E on the extension of DA beyond A; Given angle EAB congruent to angle EAC; to prove triangle ABD congruent to triangle ACD.; claim changed: the second triangle written CAD
+\item $\displaystyle \forall B, C, A, D, E \in \mathbb{E}^{2}\ ((\triangle ABC \land D \in \overline{BC} \land AD \perp BC \land A \ne D \land A \in \overline{DE} \land A \ne E \land \angle EAB = \angle EAC) \implies \triangle ABD \cong \triangle CAD)$
+% P3.10(a): D, A, C, E collinear in this order, B above; Given AD = CE, angle 1 = angle BAC congruent to angle 2 = angle BCA; to prove triangle ABD congruent to triangle CBE.; claim changed: the second triangle written BCE
+\item $\displaystyle \forall A, C, B, D, E \in \mathbb{E}^{2}\ ((\triangle ABC \land A \ne C \land A \in \overline{DC} \land C \in \overline{AE} \land A \ne D \land C \ne E \land |AD| = |CE| \land \angle BAC = \angle BCA) \implies \triangle ABD \cong \triangle BCE)$
+% P3.10(c): D on BA, E on BC; Given angle 1 = angle BDE congruent to angle 2 = angle BED, AD = EC; to prove triangle ABE congruent to triangle BCD [sic: the correspondence A to C, B to B, E to D makes it triangle CBD, as written here].; claim changed: the second triangle written BCD
+\item $\displaystyle \forall B, A, C, D, E \in \mathbb{E}^{2}\ ((\triangle ABC \land D \in \overline{BA} \land E \in \overline{BC} \land D \ne B \land E \ne B \land \angle BDE = \angle BED \land |AD| = |EC|) \implies \triangle ABE \cong \triangle BCD)$
+% P3.11(b): equilateral triangle ABC, F on the extension of BA beyond A, D of CB beyond B, E of AC beyond C; Given angle 1 = angle ACF, angle 2 = angle BAD, angle 3 = angle CBE congruent; to prove triangles ACF, BAD, CBE congruent.; claim changed: the second triangle written ABD
+\item $\displaystyle \forall A, B, C, F, D, E \in \mathbb{E}^{2}\ ((\triangle ABC \land |AB| = |BC| \land |BC| = |CA| \land A \ne B \land A \in \overline{BF} \land A \ne F \land B \ne C \land B \in \overline{CD} \land B \ne D \land C \ne A \land C \in \overline{AE} \land C \ne E \land \angle ACF = \angle BAD \land \angle BAD = \angle CBE) \implies \triangle ACF \cong \triangle ABD \land \triangle ACF \cong \triangle CBE)$
+% P3.2(a): A, B, C and D, F, E collinear with B and F between; BF and CD cross at G; Given angle 1 = angle ABG congruent to angle 2 = angle GFE, G the midpoint of BF; to prove triangle BCG congruent to triangle FDG.; claim changed: the second triangle written DFG
+\item $\displaystyle \forall B, F, G, C, D, A, E \in \mathbb{E}^{2}\ ((G = \frac{B + F}{2} \land G \ne C \land G \in \overline{CD} \land G \ne D \land B \ne C \land B \in \overline{AC} \land B \ne A \land F \ne D \land F \in \overline{DE} \land F \ne E \land \triangle BCG \land \angle ABF = \angle BFE) \implies \triangle BCG \cong \triangle DFG)$
 \end{enumerate}
 
 % FILE: book_geometry_ch03_beyond
@@ -17175,10 +17215,10 @@ Exercises of chapter 4 (Parallel Lines, Distances, and Angle Sums) of B. Rich, P
 \end{enumerate}
 
 % FILE: book_geometry_ch04_false
-\subsection{Chapter 4: wrong values (127)}
-Answers of \texttt{book\_geometry\_ch04.tex} written as claims with another value, one that a wrong reading of the figure would give (the supplementary angle, the wrong base). None may be proved.
+\subsection{Chapter 4: wrong values (146)}
+Answers of \texttt{book\_geometry\_ch04.tex} written as claims with another value, one that a wrong reading of the figure would give (the supplementary angle, the wrong base). Each is refuted by a figure of its hypotheses (685).
 
-\paragraph{Expected result.} The line \texttt{PASS: 127 of 127 false statements rejected in tests/geometry/book\_geometry\_ch04\_false.tex}.
+\paragraph{Expected result.} The line \texttt{PASS: 146 of 146 false statements of tests/geometry/book\_geometry\_ch04\_false.tex refuted, each with an accepted certificate}.
 
 \begin{enumerate}
 % S4.1(a), p. 51: AB and CD parallel, cut by EF at G and H; angle GHD = 130; wrong value 50 instead of 130
@@ -17189,6 +17229,10 @@ Answers of \texttt{book\_geometry\_ch04.tex} written as claims with another valu
 \item $\displaystyle \forall A, B, C, D, E \in \mathbb{E}^{2}\ ((\triangle ABC \land \angle BAC = 80^{\circ} \land \angle ABC = 70^{\circ} \land CD \parallel BA \land \operatorname{convex}(ABCD) \land C \in \overline{BE} \land C \ne B \land C \ne E) \implies \angle ACD = 70^{\circ})$
 % S4.1(b), p. 51: triangle ABC, CD parallel to BA, E on BC extended; wrong value 80 instead of 70
 \item $\displaystyle \forall A, B, C, D, E \in \mathbb{E}^{2}\ ((\triangle ABC \land \angle BAC = 80^{\circ} \land \angle ABC = 70^{\circ} \land CD \parallel BA \land \operatorname{convex}(ABCD) \land C \in \overline{BE} \land C \ne B \land C \ne E) \implies \angle DCE = 80^{\circ})$
+% S4.1(c), p. 51: three parallel lines AB, CD, EF cut by GH at P, Q, R; wrong value 105 instead of 75
+\item $\displaystyle \forall A, B, C, D, E, F, P, Q, R \in \mathbb{E}^{2}\ ((P \in \overline{AB} \land P \ne A \land P \ne B \land Q \in \overline{CD} \land Q \ne C \land Q \ne D \land R \in \overline{EF} \land R \ne E \land R \ne F \land AB \parallel CD \land CD \parallel EF \land Q \in \overline{PR} \land Q \ne P \land Q \ne R \land \operatorname{convex}(APQC) \land \operatorname{convex}(CQRE) \land \angle CQR = 75^{\circ}) \implies \angle APQ = 105^{\circ})$
+% S4.1(c), p. 51: three parallel lines AB, CD, EF cut by GH at P, Q, R; wrong value 75 instead of 105
+\item $\displaystyle \forall A, B, C, D, E, F, P, Q, R \in \mathbb{E}^{2}\ ((P \in \overline{AB} \land P \ne A \land P \ne B \land Q \in \overline{CD} \land Q \ne C \land Q \ne D \land R \in \overline{EF} \land R \ne E \land R \ne F \land AB \parallel CD \land CD \parallel EF \land Q \in \overline{PR} \land Q \ne P \land Q \ne R \land \operatorname{convex}(APQC) \land \operatorname{convex}(CQRE) \land \angle CQR = 75^{\circ}) \implies \angle ERQ = 75^{\circ})$
 % S4.1(d), p. 51: CA = CB, CD parallel to AB, E on AC extended; wrong value 60 instead of 65
 \item $\displaystyle \forall A, B, C, D, E \in \mathbb{E}^{2}\ ((\triangle ABC \land |CA| = |CB| \land \angle CAB = 65^{\circ} \land C \in \overline{AE} \land C \ne A \land C \ne E \land CD \parallel AB \land \operatorname{convex}(ABDC)) \implies \angle ECD = 60^{\circ})$
 % S4.1(d), p. 51: CA = CB, CD parallel to AB, E on AC extended; wrong value 50 instead of 65
@@ -17239,6 +17283,10 @@ Answers of \texttt{book\_geometry\_ch04.tex} written as claims with another valu
 \item $\displaystyle \forall A, B, C, D, E, F \in \mathbb{E}^{2}\ ((\triangle ABC \land A \in \overline{DC} \land A \ne D \land A \ne C \land C \in \overline{EB} \land C \ne E \land C \ne B \land B \in \overline{AF} \land B \ne A \land B \ne F \land DC \perp EB \land \angle DAB = 120^{\circ}) \implies \angle ECA = 60^{\circ})$
 % S4.11(d), p. 60: DC perpendicular to EB, exterior angles of the triangle ABC; wrong value 120 instead of 150
 \item $\displaystyle \forall A, B, C, D, E, F \in \mathbb{E}^{2}\ ((\triangle ABC \land A \in \overline{DC} \land A \ne D \land A \ne C \land C \in \overline{EB} \land C \ne E \land C \ne B \land B \in \overline{AF} \land B \ne A \land B \ne F \land DC \perp EB \land \angle DAB = 120^{\circ}) \implies \angle CBF = 120^{\circ})$
+% S4.11(e), p. 60: AB parallel to DE; the line GC meets DE at F; wrong value 45 instead of 50
+\item $\displaystyle \forall A, B, D, E, G, F, C \in \mathbb{E}^{2}\ ((G \in \overline{AB} \land G \ne A \land G \ne B \land F \in \overline{DE} \land F \ne D \land F \ne E \land C \in \overline{GF} \land C \ne G \land C \ne F \land AB \parallel DE \land \operatorname{convex}(AGFD) \land \angle AGF = 50^{\circ} \land \angle FEC = 45^{\circ}) \implies \angle CFE = 45^{\circ})$
+% S4.11(e), p. 60: AB parallel to DE; the line GC meets DE at F; wrong value 85 instead of 95
+\item $\displaystyle \forall A, B, D, E, G, F, C \in \mathbb{E}^{2}\ ((G \in \overline{AB} \land G \ne A \land G \ne B \land F \in \overline{DE} \land F \ne D \land F \ne E \land C \in \overline{GF} \land C \ne G \land C \ne F \land AB \parallel DE \land \operatorname{convex}(AGFD) \land \angle AGF = 50^{\circ} \land \angle FEC = 45^{\circ}) \implies \angle GCE = 85^{\circ})$
 % S4.11(f), p. 60: AB parallel to CD, BD bisects angle CBG; wrong value 80 instead of 50
 \item $\displaystyle \forall A, B, C, D, G, H \in \mathbb{E}^{2}\ ((B \in \overline{AG} \land B \ne A \land B \ne G \land D \in \overline{CH} \land D \ne C \land D \ne H \land AG \parallel CH \land \operatorname{convex}(BCDG) \land \angle CBD = \angle DBG \land \angle BCD = 80^{\circ}) \implies \angle DBG = 80^{\circ})$
 % S4.11(f), p. 60: AB parallel to CD, BD bisects angle CBG; wrong value 120 instead of 130
@@ -17253,6 +17301,8 @@ Answers of \texttt{book\_geometry\_ch04.tex} written as claims with another valu
 \item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ ((\operatorname{convex}(ABDC) \land |AB| = |BC| \land |BC| = |CA| \land |BD| = |DC| \land \angle BDC = 90^{\circ}) \implies \angle ABD = 75^{\circ})$
 % S4.12(c), p. 61: AB = AC, angle A = 80, BD and CD bisect the base angles; wrong value 40 instead of 50
 \item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ ((\triangle ABC \land |AB| = |AC| \land \angle BAC = 80^{\circ} \land D \in \operatorname{int}\angle ABC \land D \in \operatorname{int}\angle BCA \land \angle ABD = \angle DBC \land \angle ACD = \angle DCB) \implies \angle ABC = 40^{\circ})$
+% S4.12(c), p. 61: AB = AC, angle A = 80, BD and CD bisect the base angles; wrong value 120 instead of 130
+\item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ ((\triangle ABC \land |AB| = |AC| \land \angle BAC = 80^{\circ} \land D \in \operatorname{int}\angle ABC \land D \in \operatorname{int}\angle BCA \land \angle ABD = \angle DBC \land \angle ACD = \angle DCB) \implies \angle BDC = 120^{\circ})$
 % S4.13(a), p. 61: the angles of a triangle are in the ratio 3:4:5; wrong value 40 instead of 45
 \item $\displaystyle \forall A, B, C \in \mathbb{E}^{2}\ \forall x \in \mathbb{R}\ ((\triangle ABC \land \angle BAC = (3x)^{\circ} \land \angle ABC = (4x)^{\circ} \land \angle ACB = (5x)^{\circ}) \implies \angle BAC = 40^{\circ})$
 % S4.13(a), p. 61: the angles of a triangle are in the ratio 3:4:5; wrong value 50 instead of 60
@@ -17295,6 +17345,10 @@ Answers of \texttt{book\_geometry\_ch04.tex} written as claims with another valu
 \item $\displaystyle \forall A, B, C, D, E \in \mathbb{E}^{2}\ ((\triangle ABC \land A \in \overline{DE} \land A \ne D \land A \ne E \land DE \parallel BC \land \operatorname{convex}(DACB) \land \angle ABC = 60^{\circ} \land \angle ACB = 40^{\circ}) \implies \angle DAB = 80^{\circ})$
 % P4.1(b), p. 68: DE through A parallel to BC; wrong value 60 instead of 40
 \item $\displaystyle \forall A, B, C, D, E \in \mathbb{E}^{2}\ ((\triangle ABC \land A \in \overline{DE} \land A \ne D \land A \ne E \land DE \parallel BC \land \operatorname{convex}(DACB) \land \angle ABC = 60^{\circ} \land \angle ACB = 40^{\circ}) \implies \angle EAC = 60^{\circ})$
+% P4.1(c), p. 68: AB, CD, EF parallel cut by GH at P, Q, R; wrong value 95 instead of 85
+\item $\displaystyle \forall A, B, C, D, E, F, P, Q, R \in \mathbb{E}^{2}\ ((P \in \overline{AB} \land P \ne A \land P \ne B \land Q \in \overline{CD} \land Q \ne C \land Q \ne D \land R \in \overline{EF} \land R \ne E \land R \ne F \land AB \parallel CD \land CD \parallel EF \land Q \in \overline{PR} \land Q \ne P \land Q \ne R \land \operatorname{convex}(APQC) \land \operatorname{convex}(CQRE) \land \angle CQR = 95^{\circ}) \implies \angle ERQ = 95^{\circ})$
+% P4.1(c), p. 68: AB, CD, EF parallel cut by GH at P, Q, R; wrong value 85 instead of 95
+\item $\displaystyle \forall A, B, C, D, E, F, P, Q, R \in \mathbb{E}^{2}\ ((P \in \overline{AB} \land P \ne A \land P \ne B \land Q \in \overline{CD} \land Q \ne C \land Q \ne D \land R \in \overline{EF} \land R \ne E \land R \ne F \land AB \parallel CD \land CD \parallel EF \land Q \in \overline{PR} \land Q \ne P \land Q \ne R \land \operatorname{convex}(APQC) \land \operatorname{convex}(CQRE) \land \angle CQR = 95^{\circ}) \implies \angle APQ = 85^{\circ})$
 % P4.1(d), p. 68: AB parallel to DF, AC parallel to DE; wrong value 130 instead of 50
 \item $\displaystyle \forall A, B, C, D, E, F \in \mathbb{E}^{2}\ ((C \in \overline{DF} \land C \ne D \land C \ne F \land AB \parallel DF \land AC \parallel DE \land \operatorname{convex}(ADEC) \land \operatorname{convex}(ACFB) \land \angle ACF = 130^{\circ}) \implies \angle BAC = 130^{\circ})$
 % P4.1(d), p. 68: AB parallel to DF, AC parallel to DE; wrong value 60 instead of 50
@@ -17319,12 +17373,22 @@ Answers of \texttt{book\_geometry\_ch04.tex} written as claims with another valu
 \item $\displaystyle \forall A, B, C, D, E, F \in \mathbb{E}^{2}\ ((AB \parallel CF \land DE \parallel CF \land \operatorname{convex}(ACFB) \land D \in \operatorname{int}\angle BCF \land \operatorname{convex}(DCFE) \land \angle ABC = 50^{\circ} \land \angle BCD = 20^{\circ}) \implies \angle DCF = 20^{\circ})$
 % P4.1(k), p. 68: AB, DE, CF parallel; wrong value 130 instead of 150
 \item $\displaystyle \forall A, B, C, D, E, F \in \mathbb{E}^{2}\ ((AB \parallel CF \land DE \parallel CF \land \operatorname{convex}(ACFB) \land D \in \operatorname{int}\angle BCF \land \operatorname{convex}(DCFE) \land \angle ABC = 50^{\circ} \land \angle BCD = 20^{\circ}) \implies \angle CDE = 130^{\circ})$
+% P4.2(a), p. 69: corresponding angles 3x + 36 and 5x - 8, y vertical to 5x - 8; wrong value 20 instead of 22
+\item $\displaystyle \forall A, B, C, D, G, H, E, F \in \mathbb{E}^{2}\ \forall x, y \in \mathbb{R}\ ((G \in \overline{AB} \land G \ne A \land G \ne B \land H \in \overline{CD} \land H \ne C \land H \ne D \land AB \parallel CD \land \operatorname{convex}(AGHC) \land H \in \overline{GF} \land H \ne G \land H \ne F \land G \in \overline{HE} \land G \ne H \land G \ne E \land \angle AGE = (3x + 36)^{\circ} \land \angle CHG = (5x - 8)^{\circ} \land \angle DHF = y^{\circ}) \implies x = 20)$
+% P4.2(a), p. 69: corresponding angles 3x + 36 and 5x - 8, y vertical to 5x - 8; wrong value 78 instead of 102
+\item $\displaystyle \forall A, B, C, D, G, H, E, F \in \mathbb{E}^{2}\ \forall x, y \in \mathbb{R}\ ((G \in \overline{AB} \land G \ne A \land G \ne B \land H \in \overline{CD} \land H \ne C \land H \ne D \land AB \parallel CD \land \operatorname{convex}(AGHC) \land H \in \overline{GF} \land H \ne G \land H \ne F \land G \in \overline{HE} \land G \ne H \land G \ne E \land \angle AGE = (3x + 36)^{\circ} \land \angle CHG = (5x - 8)^{\circ} \land \angle DHF = y^{\circ}) \implies y = 78)$
 % P4.2(b), p. 69: same-side interior angles 3x - 20 and 2x, y supplementary to 2x; wrong value 30 instead of 40
 \item $\displaystyle \forall A, B, C, D, G, H, F \in \mathbb{E}^{2}\ \forall x, y \in \mathbb{R}\ ((G \in \overline{AB} \land G \ne A \land G \ne B \land H \in \overline{CD} \land H \ne C \land H \ne D \land AB \parallel CD \land \operatorname{convex}(AGHC) \land H \in \overline{GF} \land H \ne G \land H \ne F \land \angle AGH = (3x - 20)^{\circ} \land \angle CHG = (2x)^{\circ} \land \angle CHF = y^{\circ}) \implies x = 30)$
 % P4.2(b), p. 69: same-side interior angles 3x - 20 and 2x, y supplementary to 2x; wrong value 80 instead of 100
 \item $\displaystyle \forall A, B, C, D, G, H, F \in \mathbb{E}^{2}\ \forall x, y \in \mathbb{R}\ ((G \in \overline{AB} \land G \ne A \land G \ne B \land H \in \overline{CD} \land H \ne C \land H \ne D \land AB \parallel CD \land \operatorname{convex}(AGHC) \land H \in \overline{GF} \land H \ne G \land H \ne F \land \angle AGH = (3x - 20)^{\circ} \land \angle CHG = (2x)^{\circ} \land \angle CHF = y^{\circ}) \implies y = 80)$
+% P4.2(c), p. 69: alternate interior angles x + y and 120, 2x - y vertical to 120; wrong value 70 instead of 80
+\item $\displaystyle \forall A, B, C, D, G, H, F \in \mathbb{E}^{2}\ \forall x, y \in \mathbb{R}\ ((G \in \overline{AB} \land G \ne A \land G \ne B \land H \in \overline{CD} \land H \ne C \land H \ne D \land AB \parallel CD \land \operatorname{convex}(AGHC) \land H \in \overline{GF} \land H \ne G \land H \ne F \land \angle AGH = (x + y)^{\circ} \land \angle GHD = 120^{\circ} \land \angle CHF = (2x - y)^{\circ}) \implies x = 70)$
+% P4.2(c), p. 69: alternate interior angles x + y and 120, 2x - y vertical to 120; wrong value 50 instead of 40
+\item $\displaystyle \forall A, B, C, D, G, H, F \in \mathbb{E}^{2}\ \forall x, y \in \mathbb{R}\ ((G \in \overline{AB} \land G \ne A \land G \ne B \land H \in \overline{CD} \land H \ne C \land H \ne D \land AB \parallel CD \land \operatorname{convex}(AGHC) \land H \in \overline{GF} \land H \ne G \land H \ne F \land \angle AGH = (x + y)^{\circ} \land \angle GHD = 120^{\circ} \land \angle CHF = (2x - y)^{\circ}) \implies y = 50)$
 % P4.3(a), p. 69: alternate interior angles 3x and 5x - 70; wrong value 75 instead of 105
 \item $\displaystyle \forall A, B, C, D, G, H \in \mathbb{E}^{2}\ \forall x \in \mathbb{R}\ ((G \in \overline{AB} \land G \ne A \land G \ne B \land H \in \overline{CD} \land H \ne C \land H \ne D \land AB \parallel CD \land \operatorname{convex}(AGHC) \land \angle AGH = (3x)^{\circ} \land \angle GHD = (5x - 70)^{\circ}) \implies \angle AGH = 75^{\circ})$
+% P4.3(b), p. 69: corresponding angles 2x + 10 and 4x - 50; wrong value 110 instead of 70
+\item $\displaystyle \forall A, B, C, D, G, H, E \in \mathbb{E}^{2}\ \forall x \in \mathbb{R}\ ((G \in \overline{AB} \land G \ne A \land G \ne B \land H \in \overline{CD} \land H \ne C \land H \ne D \land AB \parallel CD \land \operatorname{convex}(AGHC) \land G \in \overline{HE} \land G \ne H \land G \ne E \land \angle AGE = (2x + 10)^{\circ} \land \angle CHG = (4x - 50)^{\circ}) \implies \angle AGE = 110^{\circ})$
 % P4.3(c), p. 69: same-side interior angles 2x and 3x; wrong value 60 instead of 72
 \item $\displaystyle \forall A, B, C, D, G, H \in \mathbb{E}^{2}\ \forall x \in \mathbb{R}\ ((G \in \overline{AB} \land G \ne A \land G \ne B \land H \in \overline{CD} \land H \ne C \land H \ne D \land AB \parallel CD \land \operatorname{convex}(AGHC) \land \angle AGH = (2x)^{\circ} \land \angle CHG = (3x)^{\circ}) \implies \angle AGH = 60^{\circ})$
 % P4.3(c), p. 69: same-side interior angles 2x and 3x; wrong value 120 instead of 108
@@ -17351,6 +17415,10 @@ Answers of \texttt{book\_geometry\_ch04.tex} written as claims with another valu
 \item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ ((\triangle ABC \land D \in \overline{AB} \land D \ne A \land D \ne B \land \angle BAC = 70^{\circ} \land \angle ABC = 50^{\circ} \land \angle ACD = \angle DCB) \implies \angle DCA = 60^{\circ})$
 % P4.12(c), p. 71: CD bisects angle C; wrong value 80 instead of 100
 \item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ ((\triangle ABC \land D \in \overline{AB} \land D \ne A \land D \ne B \land \angle BAC = 70^{\circ} \land \angle ABC = 50^{\circ} \land \angle ACD = \angle DCB) \implies \angle BDC = 80^{\circ})$
+% P4.12(d), p. 71: BD and CD bisect the angles B and C; wrong value 34 instead of 51
+\item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ ((\triangle ABC \land D \in \operatorname{int}\angle ABC \land D \in \operatorname{int}\angle BCA \land \angle BAC = 44^{\circ} \land \angle ACB = 34^{\circ} \land \angle ABD = \angle DBC \land \angle ACD = \angle DCB) \implies \angle DBC = 34^{\circ})$
+% P4.12(d), p. 71: BD and CD bisect the angles B and C; wrong value 102 instead of 112
+\item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ ((\triangle ABC \land D \in \operatorname{int}\angle ABC \land D \in \operatorname{int}\angle BCA \land \angle BAC = 44^{\circ} \land \angle ACB = 34^{\circ} \land \angle ABD = \angle DBC \land \angle ACD = \angle DCB) \implies \angle BDC = 102^{\circ})$
 % P4.12(e), p. 71: two parallels and a broken line, 92 at V and 52 at R; wrong value 92 instead of 52
 \item $\displaystyle \forall P, Q, R, S, V \in \mathbb{E}^{2}\ ((\triangle PQR \land PQ \parallel RS \land \operatorname{convex}(PRSQ) \land V \in \overline{QR} \land V \ne Q \land V \ne R \land \angle PVR = 92^{\circ} \land \angle VRS = 52^{\circ}) \implies \angle PQV = 92^{\circ})$
 % P4.12(e), p. 71: two parallels and a broken line, 92 at V and 52 at R; wrong value 52 instead of 40
@@ -17375,6 +17443,8 @@ Answers of \texttt{book\_geometry\_ch04.tex} written as claims with another valu
 \item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ ((\triangle ABC \land |AB| = |BC| \land |BC| = |CA| \land D \in \operatorname{int}\angle ABC \land D \in \operatorname{int}\angle BCA \land \angle ABD = \angle DBC \land \angle ACD = \angle DCB) \implies \angle DBC = 60^{\circ})$
 % P4.13(e), p. 71: equilateral ABC, BD and CD bisect the angles B and C; wrong value 90 instead of 120
 \item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ ((\triangle ABC \land |AB| = |BC| \land |BC| = |CA| \land D \in \operatorname{int}\angle ABC \land D \in \operatorname{int}\angle BCA \land \angle ABD = \angle DBC \land \angle ACD = \angle DCB) \implies \angle BDC = 90^{\circ})$
+% P4.13(f), p. 71: equilateral ABC, BE bisects angle B, CE bisects the exterior angle at C; wrong value 60 instead of 90
+\item $\displaystyle \forall A, B, C, D, E, F \in \mathbb{E}^{2}\ ((\triangle ABC \land |AB| = |BC| \land |BC| = |CA| \land C \in \overline{BD} \land C \ne B \land C \ne D \land F \in \overline{AC} \land F \ne A \land F \ne C \land F \in \overline{BE} \land F \ne B \land F \ne E \land \angle ABE = \angle EBC \land E \in \operatorname{int}\angle ACD \land \angle ACE = \angle ECD) \implies \angle AFB = 60^{\circ})$
 % P4.13(f), p. 71: equilateral ABC, BE bisects angle B, CE bisects the exterior angle at C; wrong value 60 instead of 30
 \item $\displaystyle \forall A, B, C, D, E, F \in \mathbb{E}^{2}\ ((\triangle ABC \land |AB| = |BC| \land |BC| = |CA| \land C \in \overline{BD} \land C \ne B \land C \ne D \land F \in \overline{AC} \land F \ne A \land F \ne C \land F \in \overline{BE} \land F \ne B \land F \ne E \land \angle ABE = \angle EBC \land E \in \operatorname{int}\angle ACD \land \angle ACE = \angle ECD) \implies \angle BEC = 60^{\circ})$
 % P4.14(a), p. 71: angles in the ratio 1:3:6; wrong value 10 instead of 18
@@ -17435,6 +17505,14 @@ Answers of \texttt{book\_geometry\_ch04.tex} written as claims with another valu
 \item $\displaystyle \forall W, X, P, Q, R, S, T, U, V \in \mathbb{E}^{2}\ ((P \in \overline{WQ} \land P \ne W \land P \ne Q \land Q \in \overline{PR} \land Q \ne P \land Q \ne R \land R \in \overline{QX} \land R \ne Q \land R \ne X \land PS \parallel QT \land QU \parallel RV \land \operatorname{convex}(PQTS) \land \operatorname{convex}(QRVU) \land U \in \operatorname{int}\angle TQR \land \angle WPS = 55^{\circ} \land \angle TQU = 40^{\circ}) \implies \angle UQR = 95^{\circ})$
 % P4.1(l), p. 68: parallel rays PS, QT and parallel rays QU, RV from the line WX, angles 55 and 40; wrong value 85 instead of 95
 \item $\displaystyle \forall W, X, P, Q, R, S, T, U, V \in \mathbb{E}^{2}\ ((P \in \overline{WQ} \land P \ne W \land P \ne Q \land Q \in \overline{PR} \land Q \ne P \land Q \ne R \land R \in \overline{QX} \land R \ne Q \land R \ne X \land PS \parallel QT \land QU \parallel RV \land \operatorname{convex}(PQTS) \land \operatorname{convex}(QRVU) \land U \in \operatorname{int}\angle TQR \land \angle WPS = 55^{\circ} \land \angle TQU = 40^{\circ}) \implies \angle QRV = 85^{\circ})$
+% P4.12(f), p. 71: two parallels cut by AB, the interior angles on the same side bisected by AC and BC; wrong value 60 instead of 120
+\item $\displaystyle \forall A, B, C, D, E, F \in \mathbb{E}^{2}\ ((AD \parallel BE \land \operatorname{convex}(ABED) \land F \ne B \land B \in \overline{FE} \land B \ne F \land B \ne E \land \angle DAC = \angle CAB \land C \in \operatorname{int}\angle DAB \land \angle ABC = \angle CBE \land C \in \operatorname{int}\angle ABE \land \angle DAB = 120^{\circ}) \implies \angle ABF = 60^{\circ})$
+% P4.12(f), p. 71: two parallels cut by AB, the interior angles on the same side bisected by AC and BC; wrong value 80 instead of 90
+\item $\displaystyle \forall A, B, C, D, E, F \in \mathbb{E}^{2}\ ((AD \parallel BE \land \operatorname{convex}(ABED) \land F \ne B \land B \in \overline{FE} \land B \ne F \land B \ne E \land \angle DAC = \angle CAB \land C \in \operatorname{int}\angle DAB \land \angle ABC = \angle CBE \land C \in \operatorname{int}\angle ABE \land \angle DAB = 120^{\circ}) \implies \angle ACB = 80^{\circ})$
+% S4.16(a), p. 64: each exterior angle of a regular polygon of 9 sides (only its equal angles are needed); wrong value 36 instead of 40
+\item $\displaystyle \forall A, B, C, D, E, F, G, H, I, K \in \mathbb{E}^{2}\ ((\operatorname{convex}(ABCDEFGHI) \land \angle IAB = \angle ABC \land \angle IAB = \angle BCD \land \angle IAB = \angle CDE \land \angle IAB = \angle DEF \land \angle IAB = \angle EFG \land \angle IAB = \angle FGH \land \angle IAB = \angle GHI \land \angle IAB = \angle HIA \land B \in \overline{AK} \land B \ne A \land B \ne K) \implies \angle KBC = 36^{\circ})$
+% S4.16(b), p. 64: each interior angle of a regular polygon of 9 sides (only its equal angles are needed); wrong value 144 instead of 140
+\item $\displaystyle \forall A, B, C, D, E, F, G, H, I \in \mathbb{E}^{2}\ ((\operatorname{convex}(ABCDEFGHI) \land \angle IAB = \angle ABC \land \angle IAB = \angle BCD \land \angle IAB = \angle CDE \land \angle IAB = \angle DEF \land \angle IAB = \angle EFG \land \angle IAB = \angle FGH \land \angle IAB = \angle GHI \land \angle IAB = \angle HIA) \implies \angle ABC = 144^{\circ})$
 \end{enumerate}
 
 % FILE: book_geometry_ch04_theorems
@@ -17507,10 +17585,10 @@ The exercises of chapter 4 that ask for a proof, with the conventions of \texttt
 \end{enumerate}
 
 % FILE: book_geometry_ch04_theorems_false
-\subsection{Chapter 4: conclusions changed (11)}
-The hypotheses of \texttt{book\_geometry\_ch04\_theorems.tex} with a conclusion that they do not give (another side, parallel instead of perpendicular). None may be proved.
+\subsection{Chapter 4: conclusions changed (30)}
+The hypotheses of \texttt{book\_geometry\_ch04\_theorems.tex} with a conclusion that they do not give (another side, parallel instead of perpendicular). Each is refuted by a figure of its hypotheses (685).
 
-\paragraph{Expected result.} The line \texttt{PASS: 11 of 11 false statements rejected in tests/geometry/book\_geometry\_ch04\_theorems\_false.tex}.
+\paragraph{Expected result.} The line \texttt{PASS: 30 of 30 false statements of tests/geometry/book\_geometry\_ch04\_theorems\_false.tex refuted, each with an accepted certificate}.
 
 \begin{enumerate}
 % S4.4, p. 53: AB = AC, AE parallel to BC, D on BA extended: AE bisects angle DAC; claim changed
@@ -17519,22 +17597,60 @@ The hypotheses of \texttt{book\_geometry\_ch04\_theorems.tex} with a conclusion 
 \item $\displaystyle \forall A, B, C, D, E \in \mathbb{E}^{2}\ ((\triangle ABC \land E = \frac{A + C}{2} \land E = \frac{B + D}{2}) \implies AB \perp CD)$
 % S4.14(a), p. 62: one angle of a triangle is the sum of the other two: the triangle is right; claim changed
 \item $\displaystyle \forall A, B, C \in \mathbb{E}^{2}\ ((\triangle ABC \land \angle BAC + \angle ABC = \angle ACB) \implies \angle ACB = 60^{\circ})$
+% S4.14(b), p. 62: the opposite angles of a quadrilateral are equal: its opposite sides are parallel; claim changed
+\item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ ((\operatorname{convex}(ABCD) \land \angle DAB = \angle BCD \land \angle ABC = \angle CDA) \implies AB \parallel BC)$
+% S4.20, p. 67: DF and BE perpendicular to AC, AE = FC, BC = AD; claim changed
+\item $\displaystyle \forall A, B, C, D, E, F \in \mathbb{E}^{2}\ ((\triangle ABC \land \triangle ACD \land E \in \overline{AF} \land E \ne A \land E \ne F \land F \in \overline{EC} \land F \ne E \land F \ne C \land DF \perp AC \land BE \perp AC \land |AE| = |FC| \land |BC| = |AD|) \implies |BE| = |AE|)$
 % S4.21, p. 67: the altitudes to the equal sides of an isosceles triangle are equal; claim changed
 \item $\displaystyle \forall A, B, C, D, E \in \mathbb{E}^{2}\ ((\triangle ABC \land |AB| = |BC| \land D \in \overleftrightarrow{BC} \land AD \perp BC \land E \in \overleftrightarrow{AB} \land CE \perp AB) \implies |AD| = |BD|)$
 % P4.4(a), p. 69: AB = CD, BC = AD in a quadrilateral: the opposite sides are parallel; claim changed
 \item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ ((\operatorname{convex}(ABCD) \land |AB| = |CD| \land |BC| = |AD|) \implies AB \parallel BC)$
+% P4.4(b), p. 69: A, B, D, E on a line, AB = DE, AC parallel to DF, BC parallel to EF; claim changed
+\item $\displaystyle \forall A, B, C, D, E, F \in \mathbb{E}^{2}\ ((B \in \overline{AD} \land B \ne A \land B \ne D \land D \in \overline{BE} \land D \ne B \land D \ne E \land \operatorname{convex}(ADFC) \land \triangle ABC \land |AB| = |DE| \land AC \parallel DF \land BC \parallel EF) \implies |AC| = |BC|)$
+% P4.5(b), p. 69: AE and BD cross at C, AC = BC, angle B = angle E; claim changed
+\item $\displaystyle \forall A, B, C, D, E \in \mathbb{E}^{2}\ ((\triangle ABC \land C \in \overline{AE} \land C \ne A \land C \ne E \land C \in \overline{BD} \land C \ne B \land C \ne D \land |AC| = |BC| \land \angle ABC = \angle DEC) \implies AB \perp DE)$
+% P4.5(c), p. 69: quadrilateral ABCD, AD parallel to BC, angle B = angle D; claim changed
+\item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ ((\operatorname{convex}(ABCD) \land AD \parallel BC \land \angle ABC = \angle CDA) \implies AB \parallel AC)$
+% P4.5(d), p. 69: AC parallel to BD, AE bisects angle CAB, BF bisects angle ABD; claim changed
+\item $\displaystyle \forall A, B, C, D, E, F \in \mathbb{E}^{2}\ ((AC \parallel BD \land \operatorname{convex}(ACBD) \land E \in \operatorname{int}\angle CAB \land \angle CAE = \angle EAB \land F \in \operatorname{int}\angle ABD \land \angle ABF = \angle FBD) \implies BF \parallel AB)$
 % P4.6(a), p. 69: the opposite sides of a quadrilateral are parallel: they are equal; claim changed
 \item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ ((\triangle ABC \land AB \parallel CD \land AD \parallel BC) \implies |AB| = |BC|)$
+% P4.6(b), p. 70: AB and CD bisect each other at E: AC is parallel to BD; claim changed
+\item $\displaystyle \forall A, B, C, D, E \in \mathbb{E}^{2}\ ((\triangle ACE \land E \in \overline{AB} \land E \in \overline{CD} \land |AE| = |EB| \land |CE| = |ED|) \implies AC \parallel AB)$
+% P4.6(c), p. 70: BC parallel to AD, the diagonals meet at E, AE = DE: BE = CE; claim changed
+\item $\displaystyle \forall A, B, C, D, E \in \mathbb{E}^{2}\ ((\triangle ABC \land BC \parallel AD \land E \in \overline{AC} \land E \ne A \land E \ne C \land E \in \overline{BD} \land E \ne B \land E \ne D \land |AE| = |DE|) \implies |BE| = |AE|)$
+% P4.6(d), p. 70: the bisectors of corresponding angles are parallel; claim changed
+\item $\displaystyle \forall A, B, C, D, E, F, G, H, K \in \mathbb{E}^{2}\ ((E \in \overline{AB} \land E \ne A \land E \ne B \land F \in \overline{CD} \land F \ne C \land F \ne D \land AB \parallel CD \land \operatorname{convex}(AEFC) \land E \in \overline{FK} \land E \ne F \land E \ne K \land G \in \operatorname{int}\angle AEK \land \angle AEG = \angle GEK \land H \in \operatorname{int}\angle CFE \land \angle CFH = \angle HFE) \implies EG \parallel AB)$
+% P4.6(e), p. 70: BE parallel to AC bisects the exterior angle at B: the triangle is isosceles; claim changed
+\item $\displaystyle \forall A, B, C, D, E \in \mathbb{E}^{2}\ ((\triangle ABC \land B \in \overline{AD} \land B \ne A \land B \ne D \land BE \parallel AC \land E \in \operatorname{int}\angle CBD \land \angle CBE = \angle EBD) \implies |AB| = |AC|)$
+% P4.15(a), p. 72: angle A = angle D, angle B = angle C in a quadrilateral: BC is parallel to AD; claim changed
+\item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ ((\operatorname{convex}(ABCD) \land \angle DAB = \angle CDA \land \angle ABC = \angle BCD) \implies AB \parallel CD)$
+% P4.15(b), p. 72: the bisectors of two interior angles on the same side of a transversal are perpendicular; claim changed
+\item $\displaystyle \forall A, B, C, D, P \in \mathbb{E}^{2}\ ((\operatorname{convex}(ABCD) \land AB \parallel CD \land P \in \operatorname{int}\angle DAB \land \angle DAP = \angle PAB \land P \in \operatorname{int}\angle CDA \land \angle CDP = \angle PDA) \implies AP \parallel DP)$
 % P4.16(a), p. 72: angles x + 15, 3x - 75, 2x - 30: equilateral; claim changed
 \item $\displaystyle \forall A, B, C \in \mathbb{E}^{2}\ \forall x \in \mathbb{R}\ ((\triangle ABC \land \angle BAC = (x + 15)^{\circ} \land \angle ABC = (3x - 75)^{\circ} \land \angle ACB = (2x - 30)^{\circ}) \implies |AB| = 2|BC|)$
 % P4.16(b), p. 72: angles x + 15, 3x - 35, 4x: isosceles; claim changed
 \item $\displaystyle \forall A, B, C \in \mathbb{E}^{2}\ \forall x \in \mathbb{R}\ ((\triangle ABC \land \angle BAC = (x + 15)^{\circ} \land \angle ABC = (3x - 35)^{\circ} \land \angle ACB = (4x)^{\circ}) \implies |BC| = |AB|)$
 % P4.16(c), p. 72: angles in the ratio 2:3:5: right; claim changed
 \item $\displaystyle \forall A, B, C \in \mathbb{E}^{2}\ \forall x \in \mathbb{R}\ ((\triangle ABC \land \angle BAC = (2x)^{\circ} \land \angle ABC = (3x)^{\circ} \land \angle ACB = (5x)^{\circ}) \implies \angle ACB = 100^{\circ})$
+% P4.22(a), p. 73: angle B = angle D, BC parallel to AD: BC = AD; claim changed
+\item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ ((\operatorname{convex}(ABCD) \land \angle ABC = \angle CDA \land BC \parallel AD) \implies |BC| = |AB|)$
+% P4.22(b), p. 73: the diagonals meet at E, AE = EC, BD perpendicular to BC and AD; claim changed
+\item $\displaystyle \forall A, B, C, D, E \in \mathbb{E}^{2}\ ((\triangle BCE \land E \in \overline{AC} \land E \ne A \land E \ne C \land E \in \overline{BD} \land E \ne B \land E \ne D \land |AE| = |EC| \land BD \perp BC \land BD \perp AD) \implies |BE| = |BC|)$
 % P4.22(c), p. 73: BD = DC, BD perpendicular to AB, DC perpendicular to AC: AD bisects angle A; claim changed
 \item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ ((\operatorname{convex}(ABDC) \land |BD| = |DC| \land BD \perp AB \land DC \perp AC) \implies \angle BAD = \angle ADB)$
 % P4.22(d), p. 73: AC = BD, AB and CD perpendicular to AD; claim changed
 \item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ ((\operatorname{convex}(ABCD) \land |AC| = |BD| \land AB \perp AD \land CD \perp AD) \implies |AB| = |AD|)$
+% P4.23(a), p. 73: the perpendiculars from the midpoint of a side to the other two are equal: isosceles; claim changed
+\item $\displaystyle \forall A, B, C, M, D, E \in \mathbb{E}^{2}\ ((\triangle ABC \land M = \frac{B + C}{2} \land D \in \overline{AB} \land D \ne A \land D \ne B \land MD \perp AB \land E \in \overline{AC} \land E \ne A \land E \ne C \land ME \perp AC \land |MD| = |ME|) \implies |AB| = |BC|)$
+% P4.23(b), p. 73: the perpendiculars from a point of the bisector of an angle to its sides are equal; claim changed
+\item $\displaystyle \forall A, B, C, P, D, E \in \mathbb{E}^{2}\ ((\triangle ABC \land P \in \operatorname{int}\angle BAC \land \angle BAP = \angle PAC \land D \in \overleftrightarrow{AB} \land PD \perp AB \land E \in \overleftrightarrow{AC} \land PE \perp AC) \implies |PD| = |AD|)$
+% P4.23(c), p. 73: two altitudes of a triangle are equal: isosceles; claim changed
+\item $\displaystyle \forall A, B, C, D, E \in \mathbb{E}^{2}\ ((\triangle ABC \land D \in \overleftrightarrow{BC} \land AD \perp BC \land E \in \overleftrightarrow{AB} \land CE \perp AB \land |AD| = |CE|) \implies |AB| = |AC|)$
+% P4.23(d), p. 73: right triangles with equal hypotenuses and an equal acute angle; claim changed
+\item $\displaystyle \forall A, B, C, D, E, F \in \mathbb{E}^{2}\ ((\triangle ABC \land \triangle DEF \land \angle ACB = 90^{\circ} \land \angle DFE = 90^{\circ} \land |AB| = |DE| \land \angle BAC = \angle EDF) \implies |AC| = |EF|)$
+% S4.15(a), p. 64: the sum of the interior angles of a polygon of 9 sides; claim changed
+\item $\displaystyle \forall A, B, C, D, E, F, G, H, I \in \mathbb{E}^{2}\ ((\operatorname{convex}(ABCDEFGHI)) \implies \angle IAB + \angle ABC + \angle BCD + \angle CDE + \angle DEF + \angle EFG + \angle FGH + \angle GHI + \angle HIA = 1440^{\circ})$
 \end{enumerate}
 
 % FILE: book_geometry_ch04_beyond
@@ -17760,10 +17876,10 @@ Exercises of chapter 5 (Parallelograms, Trapezoids, Medians, and Midpoints) of B
 \end{enumerate}
 
 % FILE: book_geometry_ch05_false
-\subsection{Chapter 5: wrong values (43)}
-Answers of \texttt{book\_geometry\_ch05.tex} written as claims with another value, one that a wrong reading of the figure would give (the supplementary angle, the wrong base). None may be proved.
+\subsection{Chapter 5: wrong values (99)}
+Answers of \texttt{book\_geometry\_ch05.tex} written as claims with another value, one that a wrong reading of the figure would give (the supplementary angle, the wrong base). Each is refuted by a figure of its hypotheses (685).
 
-\paragraph{Expected result.} The line \texttt{PASS: 43 of 43 false statements rejected in tests/geometry/book\_geometry\_ch05\_false.tex}.
+\paragraph{Expected result.} The line \texttt{PASS: 99 of 99 false statements of tests/geometry/book\_geometry\_ch05\_false.tex refuted, each with an accepted certificate}.
 
 \begin{enumerate}
 % S5.1(a), p. 74: trapezoid ABCD, BC parallel to AD; wrong value 65 instead of 60
@@ -17778,6 +17894,14 @@ Answers of \texttt{book\_geometry\_ch05.tex} written as claims with another valu
 \item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ \forall x, y \in \mathbb{R}\ ((\operatorname{convex}(ABCD) \land BC \parallel AD \land |AB| = |CD| \land |BC| \ne |AD| \land \angle ABC = (3x)^{\circ} \land \angle DAB = (2x)^{\circ} \land \angle CDA = y^{\circ}) \implies x = 30)$
 % S5.1(c), p. 74: isosceles trapezoid; wrong value 108 instead of 72
 \item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ \forall x, y \in \mathbb{R}\ ((\operatorname{convex}(ABCD) \land BC \parallel AD \land |AB| = |CD| \land |BC| \ne |AD| \land \angle ABC = (3x)^{\circ} \land \angle DAB = (2x)^{\circ} \land \angle CDA = y^{\circ}) \implies y = 108)$
+% S5.3(a), p. 77: parallelogram with perimeter 40; wrong value 5 instead of 4
+\item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ \forall x, y \in \mathbb{R}\ ((\operatorname{convex}(ABCD) \land AB \parallel CD \land BC \parallel AD \land |AB| = 2x \land |BC| = 2y - 2 \land |AD| = 3x \land \operatorname{perimeter}(ABCD) = 40) \implies x = 5)$
+% S5.3(a), p. 77: parallelogram with perimeter 40; wrong value 6 instead of 7
+\item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ \forall x, y \in \mathbb{R}\ ((\operatorname{convex}(ABCD) \land AB \parallel CD \land BC \parallel AD \land |AB| = 2x \land |BC| = 2y - 2 \land |AD| = 3x \land \operatorname{perimeter}(ABCD) = 40) \implies y = 6)$
+% S5.3(b), p. 77: the diagonals of a parallelogram; wrong value 15 instead of 9
+\item $\displaystyle \forall A, B, C, D, E \in \mathbb{E}^{2}\ \forall x, y \in \mathbb{R}\ ((\operatorname{convex}(ABCD) \land AB \parallel CD \land BC \parallel AD \land E \in \overline{AC} \land E \in \overline{BD} \land |BE| = x \land |ED| = 3y \land |AE| = x + 2y \land |EC| = 15) \implies x = 15)$
+% S5.3(b), p. 77: the diagonals of a parallelogram; wrong value 5 instead of 3
+\item $\displaystyle \forall A, B, C, D, E \in \mathbb{E}^{2}\ \forall x, y \in \mathbb{R}\ ((\operatorname{convex}(ABCD) \land AB \parallel CD \land BC \parallel AD \land E \in \overline{AC} \land E \in \overline{BD} \land |BE| = x \land |ED| = 3y \land |AE| = x + 2y \land |EC| = 15) \implies y = 5)$
 % S5.3(c), p. 77: the angles of a parallelogram; wrong value 40 instead of 30
 \item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ \forall x, y \in \mathbb{R}\ ((\operatorname{convex}(ABCD) \land AB \parallel CD \land BC \parallel AD \land \angle ABC = y^{\circ} \land \angle BCD = (x + 40)^{\circ} \land \angle DAB = (3x - 20)^{\circ}) \implies x = 40)$
 % S5.3(c), p. 77: the angles of a parallelogram; wrong value 70 instead of 110
@@ -17786,20 +17910,56 @@ Answers of \texttt{book\_geometry\_ch05.tex} written as claims with another valu
 \item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ \forall x, y \in \mathbb{R}\ ((\operatorname{convex}(ABCD) \land |AB| = |BC| \land |BC| = |CD| \land |CD| = |DA| \land |AB| = 20 \land |AD| = 3x - 7 \land \angle DAB = 60^{\circ} \land |BD| = y) \implies x = 8)$
 % S5.7(a), p. 81: rhombus with an angle of 60; wrong value 10 instead of 20
 \item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ \forall x, y \in \mathbb{R}\ ((\operatorname{convex}(ABCD) \land |AB| = |BC| \land |BC| = |CD| \land |CD| = |DA| \land |AB| = 20 \land |AD| = 3x - 7 \land \angle DAB = 60^{\circ} \land |BD| = y) \implies y = 10)$
+% S5.7(b), p. 81: rhombus; wrong value 23 instead of \frac{47}{2}
+\item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ \forall x, y \in \mathbb{R}\ ((\operatorname{convex}(ABCD) \land |AB| = |BC| \land |BC| = |CD| \land |CD| = |DA| \land |AB| = 5y + 6 \land |BC| = y + 20 \land |CD| = x) \implies x = 23)$
+% S5.7(b), p. 81: rhombus; wrong value 4 instead of \frac{7}{2}
+\item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ \forall x, y \in \mathbb{R}\ ((\operatorname{convex}(ABCD) \land |AB| = |BC| \land |BC| = |CD| \land |CD| = |DA| \land |AB| = 5y + 6 \land |BC| = y + 20 \land |CD| = x) \implies y = 4)$
 % S5.7(c), p. 81: rhombus with a diagonal; wrong value 5 instead of 10
 \item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ \forall x, y \in \mathbb{R}\ ((\operatorname{convex}(ABCD) \land |AB| = |BC| \land |BC| = |CD| \land |CD| = |DA| \land \angle BAC = (4x - 5)^{\circ} \land \angle CAD = (2x + 15)^{\circ} \land \angle ABC = y^{\circ}) \implies x = 5)$
 % S5.7(c), p. 81: rhombus with a diagonal; wrong value 70 instead of 110
 \item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ \forall x, y \in \mathbb{R}\ ((\operatorname{convex}(ABCD) \land |AB| = |BC| \land |BC| = |CD| \land |CD| = |DA| \land \angle BAC = (4x - 5)^{\circ} \land \angle CAD = (2x + 15)^{\circ} \land \angle ABC = y^{\circ}) \implies y = 70)$
+% S5.10(a), p. 84: trapezoid ABCD, BC, FG, AD parallel, F the midpoint of AB, the diagonal BD meets FG at E; wrong value 7 instead of 8
+\item $\displaystyle \forall A, B, C, D, E, F, G \in \mathbb{E}^{2}\ \forall x, y \in \mathbb{R}\ ((\operatorname{convex}(ABCD) \land BC \parallel AD \land F \in \overline{AB} \land F \ne A \land F \ne B \land |AF| = |FB| \land G \in \overline{CD} \land G \ne C \land G \ne D \land FG \parallel AD \land E \in \overline{FG} \land E \ne F \land E \ne G \land E \in \overline{BD} \land E \ne B \land E \ne D \land |BE| = x \land |ED| = 8 \land |CG| = y \land |CD| = 15) \implies x = 7)$
+% S5.10(a), p. 84: trapezoid ABCD, BC, FG, AD parallel, F the midpoint of AB, the diagonal BD meets FG at E; wrong value 7 instead of \frac{15}{2}
+\item $\displaystyle \forall A, B, C, D, E, F, G \in \mathbb{E}^{2}\ \forall x, y \in \mathbb{R}\ ((\operatorname{convex}(ABCD) \land BC \parallel AD \land F \in \overline{AB} \land F \ne A \land F \ne B \land |AF| = |FB| \land G \in \overline{CD} \land G \ne C \land G \ne D \land FG \parallel AD \land E \in \overline{FG} \land E \ne F \land E \ne G \land E \in \overline{BD} \land E \ne B \land E \ne D \land |BE| = x \land |ED| = 8 \land |CG| = y \land |CD| = 15) \implies y = 7)$
+% S5.10(b), p. 84: BC, EF, AD parallel, CF = FD, the diagonal AC meets EF at G; wrong value 25 instead of 26
+\item $\displaystyle \forall A, B, C, D, E, F, G \in \mathbb{E}^{2}\ \forall x, y \in \mathbb{R}\ ((\operatorname{convex}(ABCD) \land BC \parallel AD \land E \in \overline{AB} \land E \ne A \land E \ne B \land F \in \overline{CD} \land F \ne C \land F \ne D \land |CF| = |FD| \land EF \parallel AD \land G \in \overline{EF} \land G \ne E \land G \ne F \land G \in \overline{AC} \land G \ne A \land G \ne C \land |BE| = 45 \land |EA| = 2x - 7 \land |CG| = 67 \land |GA| = 3y + 4) \implies x = 25)$
+% S5.10(b), p. 84: BC, EF, AD parallel, CF = FD, the diagonal AC meets EF at G; wrong value 22 instead of 21
+\item $\displaystyle \forall A, B, C, D, E, F, G \in \mathbb{E}^{2}\ \forall x, y \in \mathbb{R}\ ((\operatorname{convex}(ABCD) \land BC \parallel AD \land E \in \overline{AB} \land E \ne A \land E \ne B \land F \in \overline{CD} \land F \ne C \land F \ne D \land |CF| = |FD| \land EF \parallel AD \land G \in \overline{EF} \land G \ne E \land G \ne F \land G \in \overline{AC} \land G \ne A \land G \ne C \land |BE| = 45 \land |EA| = 2x - 7 \land |CG| = 67 \land |GA| = 3y + 4) \implies y = 22)$
+% S5.10(c), p. 84: GH, EF, CD, AB parallel, the diagonal GB cut into three equal parts by EF at I and CD at J; wrong value 5 instead of 10
+\item $\displaystyle \forall A, B, C, D, E, F, G, H, I, J \in \mathbb{E}^{2}\ \forall x, y \in \mathbb{R}\ ((\operatorname{convex}(ABHG) \land GH \parallel AB \land EF \parallel AB \land CD \parallel AB \land E \in \overline{GA} \land E \ne G \land E \ne A \land C \in \overline{EA} \land C \ne E \land C \ne A \land F \in \overline{HB} \land F \ne H \land F \ne B \land D \in \overline{FB} \land D \ne F \land D \ne B \land I \in \overline{EF} \land I \ne E \land I \ne F \land J \in \overline{CD} \land J \ne C \land J \ne D \land I \in \overline{GJ} \land I \ne G \land I \ne J \land J \in \overline{IB} \land J \ne I \land J \ne B \land |GI| = |IJ| \land |IJ| = |JB| \land |GE| = 5 \land |EA| = x \land |HF| = y \land |DB| = 6) \implies x = 5)$
+% S5.10(c), p. 84: GH, EF, CD, AB parallel, the diagonal GB cut into three equal parts by EF at I and CD at J; wrong value 12 instead of 6
+\item $\displaystyle \forall A, B, C, D, E, F, G, H, I, J \in \mathbb{E}^{2}\ \forall x, y \in \mathbb{R}\ ((\operatorname{convex}(ABHG) \land GH \parallel AB \land EF \parallel AB \land CD \parallel AB \land E \in \overline{GA} \land E \ne G \land E \ne A \land C \in \overline{EA} \land C \ne E \land C \ne A \land F \in \overline{HB} \land F \ne H \land F \ne B \land D \in \overline{FB} \land D \ne F \land D \ne B \land I \in \overline{EF} \land I \ne E \land I \ne F \land J \in \overline{CD} \land J \ne C \land J \ne D \land I \in \overline{GJ} \land I \ne G \land I \ne J \land J \in \overline{IB} \land J \ne I \land J \ne B \land |GI| = |IJ| \land |IJ| = |JB| \land |GE| = 5 \land |EA| = x \land |HF| = y \land |DB| = 6) \implies y = 12)$
+% S5.11(a), p. 84: D the midpoint of AB, DE parallel to AC, EF parallel to AB; wrong value 16 instead of 17
+\item $\displaystyle \forall A, B, C, D, E, F \in \mathbb{E}^{2}\ \forall x, y \in \mathbb{R}\ ((\triangle ABC \land D \in \overline{AB} \land D \ne A \land D \ne B \land |BD| = 8 \land |DA| = 8 \land E \in \overline{BC} \land E \ne B \land E \ne C \land DE \parallel AC \land F \in \overline{AC} \land F \ne A \land F \ne C \land EF \parallel AB \land |BE| = 17 \land |EC| = x \land |AF| = 18 \land |AC| = y) \implies x = 16)$
+% S5.11(a), p. 84: D the midpoint of AB, DE parallel to AC, EF parallel to AB; wrong value 34 instead of 36
+\item $\displaystyle \forall A, B, C, D, E, F \in \mathbb{E}^{2}\ \forall x, y \in \mathbb{R}\ ((\triangle ABC \land D \in \overline{AB} \land D \ne A \land D \ne B \land |BD| = 8 \land |DA| = 8 \land E \in \overline{BC} \land E \ne B \land E \ne C \land DE \parallel AC \land F \in \overline{AC} \land F \ne A \land F \ne C \land EF \parallel AB \land |BE| = 17 \land |EC| = x \land |AF| = 18 \land |AC| = y) \implies y = 34)$
 % S5.11(b), p. 84: D, E, F the midpoints of AB, BC, AC; wrong value 25 instead of 24
 \item $\displaystyle \forall A, B, C, D, E, F \in \mathbb{E}^{2}\ \forall x, y \in \mathbb{R}\ ((\triangle ABC \land D = \frac{A + B}{2} \land E = \frac{B + C}{2} \land F = \frac{A + C}{2} \land |DE| = 12 \land |BC| = 25 \land |DF| = y \land |AC| = x) \implies x = 25)$
 % S5.11(b), p. 84: D, E, F the midpoints of AB, BC, AC; wrong value 12 instead of \frac{25}{2}
 \item $\displaystyle \forall A, B, C, D, E, F \in \mathbb{E}^{2}\ \forall x, y \in \mathbb{R}\ ((\triangle ABC \land D = \frac{A + B}{2} \land E = \frac{B + C}{2} \land F = \frac{A + C}{2} \land |DE| = 12 \land |BC| = 25 \land |DF| = y \land |AC| = x) \implies y = 12)$
+% S5.11(c), p. 84: parallelogram, diagonals meet at E, F the midpoint of BC, EG parallel to AD; wrong value 15 instead of \frac{27}{2}
+\item $\displaystyle \forall A, B, C, D, E, F, G \in \mathbb{E}^{2}\ \forall x, y \in \mathbb{R}\ ((\operatorname{convex}(ABCD) \land AB \parallel CD \land BC \parallel AD \land |AB| = 15 \land |AD| = 27 \land E \in \overline{AC} \land E \in \overline{BD} \land F = \frac{B + C}{2} \land G \in \overline{CD} \land G \ne C \land G \ne D \land EG \parallel AD \land |EF| = y \land |EG| = x) \implies x = 15)$
+% S5.11(c), p. 84: parallelogram, diagonals meet at E, F the midpoint of BC, EG parallel to AD; wrong value 7 instead of \frac{15}{2}
+\item $\displaystyle \forall A, B, C, D, E, F, G \in \mathbb{E}^{2}\ \forall x, y \in \mathbb{R}\ ((\operatorname{convex}(ABCD) \land AB \parallel CD \land BC \parallel AD \land |AB| = 15 \land |AD| = 27 \land E \in \overline{AC} \land E \in \overline{BD} \land F = \frac{B + C}{2} \land G \in \overline{CD} \land G \ne C \land G \ne D \land EG \parallel AD \land |EF| = y \land |EG| = x) \implies y = 7)$
 % S5.12(a), p. 84: the median MP of a trapezoid with bases AD and BC; wrong value 25 instead of 24
 \item $\displaystyle \forall A, B, C, D, M, P \in \mathbb{E}^{2}\ ((\operatorname{convex}(ABCD) \land BC \parallel AD \land M = \frac{A + B}{2} \land P = \frac{C + D}{2} \land |AD| = 20 \land |BC| = 28) \implies |MP| = 25)$
 % S5.12(b), p. 84: the median MP of a trapezoid with bases AD and BC; wrong value 28 instead of 22
 \item $\displaystyle \forall A, B, C, D, M, P \in \mathbb{E}^{2}\ ((\operatorname{convex}(ABCD) \land BC \parallel AD \land M = \frac{A + B}{2} \land P = \frac{C + D}{2} \land |AD| = 30 \land |MP| = 26) \implies |BC| = 28)$
 % S5.12(c), p. 84: the median MP of a trapezoid with bases AD and BC; wrong value 35 instead of 45
 \item $\displaystyle \forall A, B, C, D, M, P \in \mathbb{E}^{2}\ ((\operatorname{convex}(ABCD) \land BC \parallel AD \land M = \frac{A + B}{2} \land P = \frac{C + D}{2} \land |BC| = 35 \land |MP| = 40) \implies |AD| = 35)$
+% S5.13(a), p. 85: the median to the hypotenuse; wrong value 7 instead of \frac{20}{3}
+\item $\displaystyle \forall A, B, C, M \in \mathbb{E}^{2}\ \forall x, y \in \mathbb{R}\ ((\triangle ABC \land \angle ACB = 90^{\circ} \land M \in \overline{AB} \land M \ne A \land M \ne B \land |AM| = |MB| \land |AM| = 3x \land |MB| = \frac{y}{3} \land |CM| = 20) \implies x = 7)$
+% S5.13(a), p. 85: the median to the hypotenuse; wrong value 50 instead of 60
+\item $\displaystyle \forall A, B, C, M \in \mathbb{E}^{2}\ \forall x, y \in \mathbb{R}\ ((\triangle ABC \land \angle ACB = 90^{\circ} \land M \in \overline{AB} \land M \ne A \land M \ne B \land |AM| = |MB| \land |AM| = 3x \land |MB| = \frac{y}{3} \land |CM| = 20) \implies y = 50)$
+% S5.13(b), p. 85: the medians BD and AF meet at E; wrong value 9 instead of 8
+\item $\displaystyle \forall A, B, C, D, E, F \in \mathbb{E}^{2}\ \forall x, y \in \mathbb{R}\ ((\triangle ABC \land D = \frac{A + C}{2} \land F = \frac{B + C}{2} \land E \in \overline{BD} \land E \ne B \land E \ne D \land E \in \overline{AF} \land E \ne A \land E \ne F \land |BE| = 16 \land |ED| = x \land |EF| = 7 \land |AF| = y) \implies x = 9)$
+% S5.13(b), p. 85: the medians BD and AF meet at E; wrong value 14 instead of 21
+\item $\displaystyle \forall A, B, C, D, E, F \in \mathbb{E}^{2}\ \forall x, y \in \mathbb{R}\ ((\triangle ABC \land D = \frac{A + C}{2} \land F = \frac{B + C}{2} \land E \in \overline{BD} \land E \ne B \land E \ne D \land E \in \overline{AF} \land E \ne A \land E \ne F \land |BE| = 16 \land |ED| = x \land |EF| = 7 \land |AF| = y) \implies y = 14)$
+% S5.13(c), p. 85: right triangle, the medians CD and AF meet at E; wrong value 6 instead of 5
+\item $\displaystyle \forall A, B, C, D, E, F \in \mathbb{E}^{2}\ \forall x, y \in \mathbb{R}\ ((\triangle ABC \land \angle ACB = 90^{\circ} \land |AB| = 30 \land D = \frac{A + B}{2} \land F = \frac{C + B}{2} \land E \in \overline{CD} \land E \ne C \land E \ne D \land E \in \overline{AF} \land E \ne A \land E \ne F \land |ED| = x \land |CE| = y) \implies x = 6)$
+% S5.13(c), p. 85: right triangle, the medians CD and AF meet at E; wrong value 9 instead of 10
+\item $\displaystyle \forall A, B, C, D, E, F \in \mathbb{E}^{2}\ \forall x, y \in \mathbb{R}\ ((\triangle ABC \land \angle ACB = 90^{\circ} \land |AB| = 30 \land D = \frac{A + B}{2} \land F = \frac{C + B}{2} \land E \in \overline{CD} \land E \ne C \land E \ne D \land E \in \overline{AF} \land E \ne A \land E \ne F \land |ED| = x \land |CE| = y) \implies y = 9)$
 % P5.1(a), p. 86: trapezoid; wrong value 20 instead of 15
 \item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ \forall x, y \in \mathbb{R}\ ((\operatorname{convex}(ABCD) \land BC \parallel AD \land \angle ABC = 105^{\circ} \land \angle BCD = (9x + 5)^{\circ} \land \angle DAB = (3y)^{\circ} \land \angle CDA = (2x + 10)^{\circ}) \implies x = 20)$
 % P5.1(a), p. 86: trapezoid; wrong value 35 instead of 25
@@ -17812,6 +17972,14 @@ Answers of \texttt{book\_geometry\_ch05.tex} written as claims with another valu
 \item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ \forall x, y \in \mathbb{R}\ ((\operatorname{convex}(ABCD) \land BC \parallel AD \land |AB| = |CD| \land |BC| \ne |AD| \land \angle ABC = y^{\circ} \land \angle BCD = (7x)^{\circ} \land \angle CDA = (2x)^{\circ}) \implies x = 10)$
 % P5.1(c), p. 86: isosceles trapezoid; wrong value 40 instead of 140
 \item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ \forall x, y \in \mathbb{R}\ ((\operatorname{convex}(ABCD) \land BC \parallel AD \land |AB| = |CD| \land |BC| \ne |AD| \land \angle ABC = y^{\circ} \land \angle BCD = (7x)^{\circ} \land \angle CDA = (2x)^{\circ}) \implies y = 40)$
+% P5.6(a), p. 87: parallelogram, perimeter 84; wrong value 12 instead of 6
+\item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ \forall x, y \in \mathbb{R}\ ((\operatorname{convex}(ABCD) \land AB \parallel CD \land BC \parallel AD \land |AD| = 5x \land |AB| = 2x \land |CD| = y \land \operatorname{perimeter}(ABCD) = 84) \implies x = 12)$
+% P5.6(a), p. 87: parallelogram, perimeter 84; wrong value 6 instead of 12
+\item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ \forall x, y \in \mathbb{R}\ ((\operatorname{convex}(ABCD) \land AB \parallel CD \land BC \parallel AD \land |AD| = 5x \land |AB| = 2x \land |CD| = y \land \operatorname{perimeter}(ABCD) = 84) \implies y = 6)$
+% P5.6(b), p. 87: parallelogram; wrong value 6 instead of 5
+\item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ \forall x, y \in \mathbb{R}\ ((\operatorname{convex}(ABCD) \land AB \parallel CD \land BC \parallel AD \land |AB| = 2x \land |BC| = 3y + 8 \land |CD| = 7x - 25 \land |AD| = 5y - 10) \implies x = 6)$
+% P5.6(b), p. 87: parallelogram; wrong value 8 instead of 9
+\item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ \forall x, y \in \mathbb{R}\ ((\operatorname{convex}(ABCD) \land AB \parallel CD \land BC \parallel AD \land |AB| = 2x \land |BC| = 3y + 8 \land |CD| = 7x - 25 \land |AD| = 5y - 10) \implies y = 8)$
 % P5.6(c), p. 87: parallelogram; wrong value 60 instead of 120
 \item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ \forall x, y \in \mathbb{R}\ ((\operatorname{convex}(ABCD) \land AB \parallel CD \land BC \parallel AD \land \angle DAB = (4y - 60)^{\circ} \land \angle BCD = (2y)^{\circ} \land \angle CDA = x^{\circ}) \implies x = 60)$
 % P5.6(c), p. 87: parallelogram; wrong value 40 instead of 30
@@ -17820,6 +17988,22 @@ Answers of \texttt{book\_geometry\_ch05.tex} written as claims with another valu
 \item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ \forall x, y \in \mathbb{R}\ ((\operatorname{convex}(ABCD) \land AB \parallel CD \land BC \parallel AD \land \angle DAB = (3x)^{\circ} \land \angle ABC = (10x - 15)^{\circ} \land \angle BCD = y^{\circ}) \implies x = 20)$
 % P5.6(d), p. 87: parallelogram; wrong value 60 instead of 45
 \item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ \forall x, y \in \mathbb{R}\ ((\operatorname{convex}(ABCD) \land AB \parallel CD \land BC \parallel AD \land \angle DAB = (3x)^{\circ} \land \angle ABC = (10x - 15)^{\circ} \land \angle BCD = y^{\circ}) \implies y = 60)$
+% P5.7(a), p. 87: the diagonals of a parallelogram; wrong value 12 instead of 14
+\item $\displaystyle \forall A, B, C, D, E \in \mathbb{E}^{2}\ \forall x, y \in \mathbb{R}\ ((\operatorname{convex}(ABCD) \land AB \parallel CD \land BC \parallel AD \land E \in \overline{AC} \land E \in \overline{BD} \land |AE| = x + y \land |EC| = 20 \land |BE| = x - y \land |ED| = 8) \implies x = 12)$
+% P5.7(a), p. 87: the diagonals of a parallelogram; wrong value 8 instead of 6
+\item $\displaystyle \forall A, B, C, D, E \in \mathbb{E}^{2}\ \forall x, y \in \mathbb{R}\ ((\operatorname{convex}(ABCD) \land AB \parallel CD \land BC \parallel AD \land E \in \overline{AC} \land E \in \overline{BD} \land |AE| = x + y \land |EC| = 20 \land |BE| = x - y \land |ED| = 8) \implies y = 8)$
+% P5.7(b), p. 87: the diagonals of a parallelogram; wrong value 16 instead of 18
+\item $\displaystyle \forall A, B, C, D, E \in \mathbb{E}^{2}\ \forall x, y \in \mathbb{R}\ ((\operatorname{convex}(ABCD) \land AB \parallel CD \land BC \parallel AD \land E \in \overline{AC} \land E \in \overline{BD} \land |AE| = x \land |EC| = 4y \land |BE| = x - 2y \land |ED| = 9) \implies x = 16)$
+% P5.7(b), p. 87: the diagonals of a parallelogram; wrong value 4 instead of \frac{9}{2}
+\item $\displaystyle \forall A, B, C, D, E \in \mathbb{E}^{2}\ \forall x, y \in \mathbb{R}\ ((\operatorname{convex}(ABCD) \land AB \parallel CD \land BC \parallel AD \land E \in \overline{AC} \land E \in \overline{BD} \land |AE| = x \land |EC| = 4y \land |BE| = x - 2y \land |ED| = 9) \implies y = 4)$
+% P5.7(c), p. 87: the diagonals of a parallelogram; wrong value 5 instead of 8
+\item $\displaystyle \forall A, B, C, D, E \in \mathbb{E}^{2}\ \forall x, y \in \mathbb{R}\ ((\operatorname{convex}(ABCD) \land AB \parallel CD \land BC \parallel AD \land E \in \overline{AC} \land E \in \overline{BD} \land |AE| = 3x - 4 \land |EC| = x + 12 \land |BE| = 2y - 7 \land |ED| = x - y) \implies x = 5)$
+% P5.7(c), p. 87: the diagonals of a parallelogram; wrong value 8 instead of 5
+\item $\displaystyle \forall A, B, C, D, E \in \mathbb{E}^{2}\ \forall x, y \in \mathbb{R}\ ((\operatorname{convex}(ABCD) \land AB \parallel CD \land BC \parallel AD \land E \in \overline{AC} \land E \in \overline{BD} \land |AE| = 3x - 4 \land |EC| = x + 12 \land |BE| = 2y - 7 \land |ED| = x - y) \implies y = 8)$
+% P5.7(d), p. 87: the diagonals of a parallelogram; wrong value 4 instead of 3
+\item $\displaystyle \forall A, B, C, D, E \in \mathbb{E}^{2}\ \forall x, y \in \mathbb{R}\ ((\operatorname{convex}(ABCD) \land AB \parallel CD \land BC \parallel AD \land E \in \overline{AC} \land E \in \overline{BD} \land |AE| = 2x + y \land |AC| = 30 \land |BE| = x + y \land |BD| = 24) \implies x = 4)$
+% P5.7(d), p. 87: the diagonals of a parallelogram; wrong value 8 instead of 9
+\item $\displaystyle \forall A, B, C, D, E \in \mathbb{E}^{2}\ \forall x, y \in \mathbb{R}\ ((\operatorname{convex}(ABCD) \land AB \parallel CD \land BC \parallel AD \land E \in \overline{AC} \land E \in \overline{BD} \land |AE| = 2x + y \land |AC| = 30 \land |BE| = x + y \land |BD| = 24) \implies y = 8)$
 % P5.10(a), p. 88: rhombus with an angle of 60; wrong value 6 instead of 5
 \item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ \forall x, y \in \mathbb{R}\ ((\operatorname{convex}(ABCD) \land |AB| = |BC| \land |BC| = |CD| \land |CD| = |DA| \land |BC| = 35 \land |CD| = 8x - 5 \land |BD| = 5y \land \angle BCD = 60^{\circ}) \implies x = 6)$
 % P5.10(a), p. 88: rhombus with an angle of 60; wrong value 5 instead of 7
@@ -17828,6 +18012,14 @@ Answers of \texttt{book\_geometry\_ch05.tex} written as claims with another valu
 \item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ \forall x, y \in \mathbb{R}\ ((\operatorname{convex}(ABCD) \land |AB| = |BC| \land |BC| = |CD| \land |CD| = |DA| \land |AB| = 43 \land |AD| = 4x + 3 \land |BD| = y + 8 \land \angle ABC = 120^{\circ}) \implies x = 11)$
 % P5.10(b), p. 88: rhombus with an angle of 120; wrong value 43 instead of 35
 \item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ \forall x, y \in \mathbb{R}\ ((\operatorname{convex}(ABCD) \land |AB| = |BC| \land |BC| = |CD| \land |CD| = |DA| \land |AB| = 43 \land |AD| = 4x + 3 \land |BD| = y + 8 \land \angle ABC = 120^{\circ}) \implies y = 43)$
+% P5.10(c), p. 88: rhombus; wrong value 3 instead of \frac{5}{2}
+\item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ \forall x, y \in \mathbb{R}\ ((\operatorname{convex}(ABCD) \land |AB| = |BC| \land |BC| = |CD| \land |CD| = |DA| \land |AB| = 7x \land |AD| = 3x + 10 \land |BC| = y) \implies x = 3)$
+% P5.10(c), p. 88: rhombus; wrong value 21 instead of \frac{35}{2}
+\item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ \forall x, y \in \mathbb{R}\ ((\operatorname{convex}(ABCD) \land |AB| = |BC| \land |BC| = |CD| \land |CD| = |DA| \land |AB| = 7x \land |AD| = 3x + 10 \land |BC| = y) \implies y = 21)$
+% P5.10(d), p. 88: rhombus; wrong value 7 instead of 8
+\item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ \forall x, y \in \mathbb{R}\ ((\operatorname{convex}(ABCD) \land |AB| = |BC| \land |BC| = |CD| \land |CD| = |DA| \land |AB| = x + y \land |AD| = 2x - y \land |BC| = 12) \implies x = 7)$
+% P5.10(d), p. 88: rhombus; wrong value 5 instead of 4
+\item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ \forall x, y \in \mathbb{R}\ ((\operatorname{convex}(ABCD) \land |AB| = |BC| \land |BC| = |CD| \land |CD| = |DA| \land |AB| = x + y \land |AD| = 2x - y \land |BC| = 12) \implies y = 5)$
 % P5.10(e), p. 88: rhombus with the diagonal BD; wrong value 30 instead of 25
 \item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ \forall x, y \in \mathbb{R}\ ((\operatorname{convex}(ABCD) \land |AB| = |BC| \land |BC| = |CD| \land |CD| = |DA| \land \angle ABC = 130^{\circ} \land \angle ABD = (3x - 10)^{\circ} \land \angle DAB = (2y)^{\circ}) \implies x = 30)$
 % P5.10(e), p. 88: rhombus with the diagonal BD; wrong value 65 instead of 25
@@ -17836,14 +18028,50 @@ Answers of \texttt{book\_geometry\_ch05.tex} written as claims with another valu
 \item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ \forall x, y \in \mathbb{R}\ ((\operatorname{convex}(ABCD) \land |AB| = |BC| \land |BC| = |CD| \land |CD| = |DA| \land \angle ABD = (8x - 29)^{\circ} \land \angle DBC = (5x + 4)^{\circ} \land \angle CDA = y^{\circ}) \implies x = 10)$
 % P5.10(f), p. 88: rhombus with the diagonal BD; wrong value 59 instead of 118
 \item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ \forall x, y \in \mathbb{R}\ ((\operatorname{convex}(ABCD) \land |AB| = |BC| \land |BC| = |CD| \land |CD| = |DA| \land \angle ABD = (8x - 29)^{\circ} \land \angle DBC = (5x + 4)^{\circ} \land \angle CDA = y^{\circ}) \implies y = 59)$
+% P5.13(a), p. 88: AB, CD, EF parallel, AC = CE, a transversal GHI; wrong value 18 instead of 6
+\item $\displaystyle \forall A, B, C, D, E, F, G, H, I \in \mathbb{E}^{2}\ \forall x, y \in \mathbb{R}\ ((\operatorname{convex}(ABFE) \land AB \parallel CD \land CD \parallel EF \land C \in \overline{AE} \land C \ne A \land C \ne E \land |AC| = |CE| \land D \in \overline{BF} \land D \ne B \land D \ne F \land G \in \overline{AB} \land G \ne A \land G \ne B \land H \in \overline{CD} \land H \ne C \land H \ne D \land I \in \overline{EF} \land I \ne E \land I \ne F \land H \in \overline{GI} \land H \ne G \land H \ne I \land |GH| = 18 \land |HI| = 3x \land |BD| = 20 \land |BF| = y) \implies x = 18)$
+% P5.13(a), p. 88: AB, CD, EF parallel, AC = CE, a transversal GHI; wrong value 20 instead of 40
+\item $\displaystyle \forall A, B, C, D, E, F, G, H, I \in \mathbb{E}^{2}\ \forall x, y \in \mathbb{R}\ ((\operatorname{convex}(ABFE) \land AB \parallel CD \land CD \parallel EF \land C \in \overline{AE} \land C \ne A \land C \ne E \land |AC| = |CE| \land D \in \overline{BF} \land D \ne B \land D \ne F \land G \in \overline{AB} \land G \ne A \land G \ne B \land H \in \overline{CD} \land H \ne C \land H \ne D \land I \in \overline{EF} \land I \ne E \land I \ne F \land H \in \overline{GI} \land H \ne G \land H \ne I \land |GH| = 18 \land |HI| = 3x \land |BD| = 20 \land |BF| = y) \implies y = 20)$
+% P5.13(b), p. 88: AB, CD, EF parallel, the diagonal EB meets CD at its midpoint G; wrong value 4 instead of 3
+\item $\displaystyle \forall A, B, C, D, E, F, G \in \mathbb{E}^{2}\ \forall x, y \in \mathbb{R}\ ((\operatorname{convex}(ABFE) \land AB \parallel CD \land CD \parallel EF \land C \in \overline{AE} \land C \ne A \land C \ne E \land D \in \overline{BF} \land D \ne B \land D \ne F \land G \in \overline{CD} \land G \ne C \land G \ne D \land G \in \overline{EB} \land G \ne E \land G \ne B \land |EG| = |GB| \land |AC| = 8x \land |CE| = 5x + 9 \land |BD| = 7y - 22 \land |DF| = 3y) \implies x = 4)$
+% P5.13(b), p. 88: AB, CD, EF parallel, the diagonal EB meets CD at its midpoint G; wrong value 5 instead of \frac{11}{2}
+\item $\displaystyle \forall A, B, C, D, E, F, G \in \mathbb{E}^{2}\ \forall x, y \in \mathbb{R}\ ((\operatorname{convex}(ABFE) \land AB \parallel CD \land CD \parallel EF \land C \in \overline{AE} \land C \ne A \land C \ne E \land D \in \overline{BF} \land D \ne B \land D \ne F \land G \in \overline{CD} \land G \ne C \land G \ne D \land G \in \overline{EB} \land G \ne E \land G \ne B \land |EG| = |GB| \land |AC| = 8x \land |CE| = 5x + 9 \land |BD| = 7y - 22 \land |DF| = 3y) \implies y = 5)$
+% P5.13(c), p. 88: four parallels, the diagonal AH cut into three equal parts; wrong value 8 instead of \frac{25}{3}
+\item $\displaystyle \forall A, B, C, D, E, F, G, H, I, J \in \mathbb{E}^{2}\ \forall x, y \in \mathbb{R}\ ((\operatorname{convex}(ABHG) \land AB \parallel CD \land CD \parallel EF \land EF \parallel GH \land C \in \overline{AE} \land C \ne A \land C \ne E \land E \in \overline{CG} \land E \ne C \land E \ne G \land D \in \overline{BF} \land D \ne B \land D \ne F \land F \in \overline{DH} \land F \ne D \land F \ne H \land I \in \overline{CD} \land I \ne C \land I \ne D \land J \in \overline{EF} \land J \ne E \land J \ne F \land I \in \overline{AJ} \land I \ne A \land I \ne J \land J \in \overline{IH} \land J \ne I \land J \ne H \land |AI| = |IJ| \land |IJ| = |JH| \land |AG| = 25 \land |AC| = x \land |BD| = 11 \land |DH| = y) \implies x = 8)$
+% P5.13(c), p. 88: four parallels, the diagonal AH cut into three equal parts; wrong value 11 instead of 22
+\item $\displaystyle \forall A, B, C, D, E, F, G, H, I, J \in \mathbb{E}^{2}\ \forall x, y \in \mathbb{R}\ ((\operatorname{convex}(ABHG) \land AB \parallel CD \land CD \parallel EF \land EF \parallel GH \land C \in \overline{AE} \land C \ne A \land C \ne E \land E \in \overline{CG} \land E \ne C \land E \ne G \land D \in \overline{BF} \land D \ne B \land D \ne F \land F \in \overline{DH} \land F \ne D \land F \ne H \land I \in \overline{CD} \land I \ne C \land I \ne D \land J \in \overline{EF} \land J \ne E \land J \ne F \land I \in \overline{AJ} \land I \ne A \land I \ne J \land J \in \overline{IH} \land J \ne I \land J \ne H \land |AI| = |IJ| \land |IJ| = |JH| \land |AG| = 25 \land |AC| = x \land |BD| = 11 \land |DH| = y) \implies y = 11)$
+% P5.14(a), p. 89: D the midpoint of AB, DE parallel to AC, DF parallel to BC; wrong value 25 instead of 28
+\item $\displaystyle \forall A, B, C, D, E, F \in \mathbb{E}^{2}\ \forall x, y \in \mathbb{R}\ ((\triangle ABC \land D \in \overline{AB} \land D \ne A \land D \ne B \land |BD| = 25 \land |DA| = 25 \land E \in \overline{BC} \land E \ne B \land E \ne C \land DE \parallel AC \land F \in \overline{AC} \land F \ne A \land F \ne C \land DF \parallel BC \land |BE| = x \land |EC| = 28 \land |AF| = y \land |AC| = 51) \implies x = 25)$
+% P5.14(a), p. 89: D the midpoint of AB, DE parallel to AC, DF parallel to BC; wrong value 25 instead of \frac{51}{2}
+\item $\displaystyle \forall A, B, C, D, E, F \in \mathbb{E}^{2}\ \forall x, y \in \mathbb{R}\ ((\triangle ABC \land D \in \overline{AB} \land D \ne A \land D \ne B \land |BD| = 25 \land |DA| = 25 \land E \in \overline{BC} \land E \ne B \land E \ne C \land DE \parallel AC \land F \in \overline{AC} \land F \ne A \land F \ne C \land DF \parallel BC \land |BE| = x \land |EC| = 28 \land |AF| = y \land |AC| = 51) \implies y = 25)$
 % P5.14(b), p. 89: D and E midpoints, F not; wrong value 13 instead of 12
 \item $\displaystyle \forall A, B, C, D, E, F \in \mathbb{E}^{2}\ \forall x, y \in \mathbb{R}\ ((\triangle ABC \land D \in \overline{AB} \land D \ne A \land D \ne B \land |BD| = 10 \land |DA| = 10 \land E \in \overline{BC} \land E \ne B \land E \ne C \land |BE| = 9 \land |EC| = 9 \land F \in \overline{AC} \land F \ne A \land F \ne C \land |AF| = 13 \land |FC| = 11 \land |DE| = x \land |EF| = y) \implies x = 13)$
+% P5.14(c), p. 89: trapezoid, EG parallel to the bases through the midpoint F of BD; wrong value 20 instead of 19
+\item $\displaystyle \forall A, B, C, D, E, F, G \in \mathbb{E}^{2}\ \forall x, y \in \mathbb{R}\ ((\operatorname{convex}(ABCD) \land BC \parallel AD \land E \in \overline{AB} \land E \ne A \land E \ne B \land G \in \overline{CD} \land G \ne C \land G \ne D \land EG \parallel AD \land F \in \overline{EG} \land F \ne E \land F \ne G \land F \in \overline{BD} \land F \ne B \land F \ne D \land |BF| = |FD| \land |BC| = 38 \land |AD| = 47 \land |EF| = y \land |FG| = x) \implies x = 20)$
+% P5.14(c), p. 89: trapezoid, EG parallel to the bases through the midpoint F of BD; wrong value 23 instead of \frac{47}{2}
+\item $\displaystyle \forall A, B, C, D, E, F, G \in \mathbb{E}^{2}\ \forall x, y \in \mathbb{R}\ ((\operatorname{convex}(ABCD) \land BC \parallel AD \land E \in \overline{AB} \land E \ne A \land E \ne B \land G \in \overline{CD} \land G \ne C \land G \ne D \land EG \parallel AD \land F \in \overline{EG} \land F \ne E \land F \ne G \land F \in \overline{BD} \land F \ne B \land F \ne D \land |BF| = |FD| \land |BC| = 38 \land |AD| = 47 \land |EF| = y \land |FG| = x) \implies y = 23)$
 % P5.15(a), p. 89: the median MP of a trapezoid; wrong value 20 instead of 19
 \item $\displaystyle \forall A, B, C, D, M, P \in \mathbb{E}^{2}\ ((\operatorname{convex}(ABCD) \land BC \parallel AD \land M = \frac{A + B}{2} \land P = \frac{C + D}{2} \land |AD| = 23 \land |BC| = 15) \implies |MP| = 20)$
 % P5.15(b), p. 89: the median MP of a trapezoid; wrong value 41 instead of 36
 \item $\displaystyle \forall A, B, C, D, M, P \in \mathbb{E}^{2}\ ((\operatorname{convex}(ABCD) \land BC \parallel AD \land M = \frac{A + B}{2} \land P = \frac{C + D}{2} \land |AD| = 46 \land |MP| = 41) \implies |BC| = 41)$
 % P5.15(c), p. 89: the median MP of a trapezoid; wrong value 12 instead of 73
 \item $\displaystyle \forall A, B, C, D, M, P \in \mathbb{E}^{2}\ ((\operatorname{convex}(ABCD) \land BC \parallel AD \land M = \frac{A + B}{2} \land P = \frac{C + D}{2} \land |BC| = 51 \land |MP| = 62) \implies |AD| = 12)$
+% P5.16(a), p. 89: AB and AC cut into three equal parts; wrong value 22 instead of 11
+\item $\displaystyle \forall A, B, C, D, E, F, G \in \mathbb{E}^{2}\ \forall x, y \in \mathbb{R}\ ((\triangle ABC \land D \in \overline{AF} \land D \ne A \land D \ne F \land F \in \overline{DB} \land F \ne D \land F \ne B \land |AD| = |DF| \land |DF| = |FB| \land E \in \overline{AG} \land E \ne A \land E \ne G \land G \in \overline{EC} \land G \ne E \land G \ne C \land |AE| = |EG| \land |EG| = |GC| \land |DE| = x \land |FG| = 22 \land |BC| = y) \implies x = 22)$
+% P5.16(a), p. 89: AB and AC cut into three equal parts; wrong value 44 instead of 33
+\item $\displaystyle \forall A, B, C, D, E, F, G \in \mathbb{E}^{2}\ \forall x, y \in \mathbb{R}\ ((\triangle ABC \land D \in \overline{AF} \land D \ne A \land D \ne F \land F \in \overline{DB} \land F \ne D \land F \ne B \land |AD| = |DF| \land |DF| = |FB| \land E \in \overline{AG} \land E \ne A \land E \ne G \land G \in \overline{EC} \land G \ne E \land G \ne C \land |AE| = |EG| \land |EG| = |GC| \land |DE| = x \land |FG| = 22 \land |BC| = y) \implies y = 44)$
+% P5.16(b), p. 89: four parallels at equal distances; wrong value 31 instead of 32
+\item $\displaystyle \forall A, B, C, D, E, F, G, H \in \mathbb{E}^{2}\ \forall x, y \in \mathbb{R}\ ((\operatorname{convex}(ABHG) \land AB \parallel CD \land CD \parallel EF \land EF \parallel GH \land C \in \overline{AE} \land C \ne A \land C \ne E \land E \in \overline{CG} \land E \ne C \land E \ne G \land D \in \overline{BF} \land D \ne B \land D \ne F \land F \in \overline{DH} \land F \ne D \land F \ne H \land |BD| = |DF| \land |DF| = |FH| \land |AB| = y \land |CD| = 29 \land |EF| = x \land |GH| = 35) \implies x = 31)$
+% P5.16(b), p. 89: four parallels at equal distances; wrong value 23 instead of 26
+\item $\displaystyle \forall A, B, C, D, E, F, G, H \in \mathbb{E}^{2}\ \forall x, y \in \mathbb{R}\ ((\operatorname{convex}(ABHG) \land AB \parallel CD \land CD \parallel EF \land EF \parallel GH \land C \in \overline{AE} \land C \ne A \land C \ne E \land E \in \overline{CG} \land E \ne C \land E \ne G \land D \in \overline{BF} \land D \ne B \land D \ne F \land F \in \overline{DH} \land F \ne D \land F \ne H \land |BD| = |DF| \land |DF| = |FH| \land |AB| = y \land |CD| = 29 \land |EF| = x \land |GH| = 35) \implies y = 23)$
+% P5.16(c), p. 89: AB and AC cut into four equal parts; wrong value 16 instead of 12
+\item $\displaystyle \forall A, B, C, D, E, F, G, H, J \in \mathbb{E}^{2}\ \forall x, y \in \mathbb{R}\ ((\triangle ABC \land D \in \overline{AF} \land D \ne A \land D \ne F \land F \in \overline{DH} \land F \ne D \land F \ne H \land H \in \overline{FB} \land H \ne F \land H \ne B \land |AD| = |DF| \land |DF| = |FH| \land |FH| = |HB| \land E \in \overline{AG} \land E \ne A \land E \ne G \land G \in \overline{EJ} \land G \ne E \land G \ne J \land J \in \overline{GC} \land J \ne G \land J \ne C \land |AE| = |EG| \land |EG| = |GJ| \land |GJ| = |JC| \land |DE| = x \land |HJ| = y \land |BC| = 48) \implies x = 16)$
+% P5.16(c), p. 89: AB and AC cut into four equal parts; wrong value 32 instead of 36
+\item $\displaystyle \forall A, B, C, D, E, F, G, H, J \in \mathbb{E}^{2}\ \forall x, y \in \mathbb{R}\ ((\triangle ABC \land D \in \overline{AF} \land D \ne A \land D \ne F \land F \in \overline{DH} \land F \ne D \land F \ne H \land H \in \overline{FB} \land H \ne F \land H \ne B \land |AD| = |DF| \land |DF| = |FH| \land |FH| = |HB| \land E \in \overline{AG} \land E \ne A \land E \ne G \land G \in \overline{EJ} \land G \ne E \land G \ne J \land J \in \overline{GC} \land J \ne G \land J \ne C \land |AE| = |EG| \land |EG| = |GJ| \land |GJ| = |JC| \land |DE| = x \land |HJ| = y \land |BC| = 48) \implies y = 32)$
+% P5.17(a), p. 89: the median to a hypotenuse of 45; wrong value 22 instead of \frac{45}{2}
+\item $\displaystyle \forall A, B, C, M \in \mathbb{E}^{2}\ ((\triangle ABC \land \angle ACB = 90^{\circ} \land M = \frac{A + B}{2} \land |AB| = 45) \implies |CM| = 22)$
+% P5.17(b), p. 89: the hypotenuse with a median of 35; wrong value 35 instead of 70
+\item $\displaystyle \forall A, B, C, M \in \mathbb{E}^{2}\ ((\triangle ABC \land \angle ACB = 90^{\circ} \land M = \frac{A + B}{2} \land |CM| = 35) \implies |AB| = 35)$
 % P5.18(a), p. 89: the medians meet in D, the shorter segment is 7; wrong value 14 instead of 21
 \item $\displaystyle \forall A, B, C, D, E, F \in \mathbb{E}^{2}\ ((\triangle ABC \land E = \frac{B + C}{2} \land F = \frac{A + C}{2} \land D \in \overline{AE} \land D \ne A \land D \ne E \land D \in \overline{BF} \land D \ne B \land D \ne F \land |DE| = 7) \implies |AE| = 14)$
 % P5.18(b), p. 89: the medians meet in D, the longer segment is 20; wrong value 40 instead of 30
@@ -17948,26 +18176,62 @@ The exercises of chapter 5 that ask for a proof, with the conventions of \texttt
 \end{enumerate}
 
 % FILE: book_geometry_ch05_theorems_false
-\subsection{Chapter 5: conclusions changed (15)}
-The hypotheses of \texttt{book\_geometry\_ch05\_theorems.tex} with a conclusion that they do not give (another side, parallel instead of perpendicular). None may be proved.
+\subsection{Chapter 5: conclusions changed (41)}
+The hypotheses of \texttt{book\_geometry\_ch05\_theorems.tex} with a conclusion that they do not give (another side, parallel instead of perpendicular). Each is refuted by a figure of its hypotheses (685).
 
-\paragraph{Expected result.} The line \texttt{PASS: 15 of 15 false statements rejected in tests/geometry/book\_geometry\_ch05\_theorems\_false.tex}.
+\paragraph{Expected result.} The line \texttt{PASS: 41 of 41 false statements of tests/geometry/book\_geometry\_ch05\_theorems\_false.tex refuted, each with an accepted certificate}.
 
 \begin{enumerate}
+% S5.2, p. 75: the base angles of an isosceles trapezoid are equal; claim changed
+\item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ ((\operatorname{convex}(ABCD) \land BC \parallel AD \land |AB| = |CD| \land |BC| \ne |AD|) \implies \angle DAB = \angle ABC)$
 % S5.4(a), p. 77: ABCD and AECF are parallelograms; claim changed
 \item $\displaystyle \forall A, B, C, D, E, F \in \mathbb{E}^{2}\ ((\operatorname{convex}(ABCD) \land BC \parallel AD \land AB \parallel DC \land E \in \overline{BC} \land E \ne B \land E \ne C \land F \in \overline{AD} \land F \ne A \land F \ne D \land AE \parallel FC) \implies AE \perp EC)$
+% S5.4(b), p. 77: ABFD and BCDE are parallelograms; claim changed
+\item $\displaystyle \forall A, B, C, D, E, F \in \mathbb{E}^{2}\ ((\operatorname{convex}(ABFD) \land C \in \overline{BF} \land C \ne B \land C \ne F \land E \in \overline{AD} \land E \ne A \land E \ne D \land BF \parallel AD \land AB \perp AD \land FD \perp AD \land BE \parallel CD) \implies BE \perp BC)$
 % S5.4(c), p. 77: three parallels cut by two parallel transversals; claim changed
 \item $\displaystyle \forall A, B, C, D, E, F \in \mathbb{E}^{2}\ ((AB \parallel CD \land CD \parallel EF \land C \in \overline{AE} \land C \ne A \land C \ne E \land D \in \overline{BF} \land D \ne B \land D \ne F \land AE \parallel BF \land \operatorname{convex}(ABFE)) \implies |AC| = |CE|)$
+% S5.5(a), p. 77: opposite angles equal (their supplements are marked): parallelogram; claim changed
+\item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ ((\operatorname{convex}(ABCD) \land \angle DAB = \angle BCD \land \angle ABC = \angle CDA) \implies |AB| = |BC|)$
 % S5.5(b), p. 77: AB and CD perpendicular to BD and equal; claim changed
 \item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ ((\operatorname{convex}(ABCD) \land AB \perp BD \land CD \perp BD \land |AB| = |CD|) \implies BC \perp BD)$
+% S5.5(c), p. 77: AG = GC, FG = GE, DF = EB on the diagonal BD; claim changed
+\item $\displaystyle \forall A, B, C, D, E, F, G \in \mathbb{E}^{2}\ ((\operatorname{convex}(ABCD) \land G \in \overline{AC} \land G \ne A \land G \ne C \land G \in \overline{BD} \land G \ne B \land G \ne D \land E \in \overline{GB} \land E \ne G \land E \ne B \land F \in \overline{GD} \land F \ne G \land F \ne D \land |AG| = |GC| \land |FG| = |GE| \land |DF| = |EB|) \implies |AB| = |BC|)$
+% S5.6, p. 78: the perpendiculars from the midpoints of BC and AD to BD; claim changed
+\item $\displaystyle \forall A, B, C, D, E, F, G, H \in \mathbb{E}^{2}\ ((\operatorname{convex}(ABCD) \land AB \parallel CD \land BC \parallel AD \land E = \frac{B + C}{2} \land G = \frac{A + D}{2} \land F \in \overline{BD} \land F \ne B \land F \ne D \land EF \perp BD \land H \in \overline{BD} \land H \ne B \land H \ne D \land GH \perp BD) \implies |EF| = |BF|)$
+% S5.8, p. 81: rectangle ABCD, E midpoint of BC: AE = ED; claim changed
+\item $\displaystyle \forall A, B, C, D, E \in \mathbb{E}^{2}\ ((\operatorname{convex}(ABCD) \land AB \parallel CD \land BC \parallel AD \land \angle ABC = 90^{\circ} \land E = \frac{B + C}{2}) \implies |AE| = |AD|)$
 % S5.9, p. 82: a diagonal of a rhombus bisects the vertex angles; claim changed
 \item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ ((\operatorname{convex}(ABCD) \land |AB| = |BC| \land |BC| = |CD| \land |CD| = |DA|) \implies \angle BAC = \angle ABD)$
 % S5.14, p. 85: the midpoints of the sides of a quadrilateral form a parallelogram; claim changed
 \item $\displaystyle \forall A, B, C, D, E, F, G, H \in \mathbb{E}^{2}\ ((\operatorname{convex}(ABCD) \land E = \frac{A + D}{2} \land F = \frac{A + B}{2} \land G = \frac{B + C}{2} \land H = \frac{C + D}{2}) \implies |EF| = |FG|)$
+% P5.2, p. 86: a trapezoid with equal base angles is isosceles; claim changed
+\item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ ((\operatorname{convex}(ABCD) \land BC \parallel AD \land \angle DAB = \angle CDA) \implies |AB| = |BC|)$
+% P5.3(a), p. 86: the diagonals of an isosceles trapezoid are equal; claim changed
+\item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ ((\operatorname{convex}(ABCD) \land BC \parallel AD \land |AB| = |CD| \land |BC| \ne |AD|) \implies |AC| = |AD|)$
+% P5.3(b), p. 86: the sides AB and CD of an isosceles trapezoid extended to E: ADE is isosceles; claim changed
+\item $\displaystyle \forall A, B, C, D, E \in \mathbb{E}^{2}\ ((\operatorname{convex}(ABCD) \land BC \parallel AD \land |AB| = |CD| \land |BC| \ne |AD| \land B \in \overline{AE} \land B \ne A \land B \ne E \land C \in \overline{DE} \land C \ne D \land C \ne E) \implies |AE| = |AD|)$
+% P5.4(a), p. 86: CD and AB perpendicular to the sides of EFGH; claim changed
+\item $\displaystyle \forall A, B, C, D, E, F, G, H \in \mathbb{E}^{2}\ ((\operatorname{convex}(EFGH) \land C \in \overline{FG} \land C \ne F \land C \ne G \land D \in \overline{EH} \land D \ne E \land D \ne H \land CD \perp FG \land CD \perp EH \land A \in \overline{EF} \land A \ne E \land A \ne F \land B \in \overline{GH} \land B \ne G \land B \ne H \land AB \perp EF \land AB \perp GH) \implies |EF| = |FG|)$
+% P5.4(b), p. 86: ABCD and EBFD are parallelograms; claim changed
+\item $\displaystyle \forall A, B, C, D, E, F \in \mathbb{E}^{2}\ ((\operatorname{convex}(ABCD) \land AB \parallel DC \land AD \parallel BC \land E \in \overline{AB} \land E \ne A \land E \ne B \land F \in \overline{DC} \land F \ne D \land F \ne C \land ED \perp DC \land BF \perp DC) \implies |EB| = |AE|)$
+% P5.4(c), p. 86: GHKJ, HILK, GILJ are parallelograms; claim changed
+\item $\displaystyle \forall A, B, C, D, E, F, G, H, I, J, K, L \in \mathbb{E}^{2}\ ((G \in \overline{AJ} \land G \ne A \land G \ne J \land J \in \overline{GB} \land J \ne G \land J \ne B \land H \in \overline{CK} \land H \ne C \land H \ne K \land K \in \overline{HD} \land K \ne H \land K \ne D \land I \in \overline{EL} \land I \ne E \land I \ne L \land L \in \overline{IF} \land L \ne I \land L \ne F \land AB \parallel CD \land CD \parallel EF \land H \in \overline{GI} \land H \ne G \land H \ne I \land K \in \overline{JL} \land K \ne J \land K \ne L \land GI \perp EF \land JL \perp EF) \implies |GH| = |HI|)$
+% P5.4(d), p. 86: ACHB and CEFH are parallelograms; claim changed
+\item $\displaystyle \forall A, B, C, E, F, G, H \in \mathbb{E}^{2}\ ((\operatorname{convex}(ACHB) \land \operatorname{convex}(CEFH) \land G \in \overline{AE} \land G \ne A \land G \ne E \land G \in \overline{CH} \land G \ne C \land G \ne H \land AB \perp AE \land CH \perp AE \land EF \perp AE \land AC \parallel BH \land CE \parallel HF) \implies |AC| = |CE|)$
 % P5.5(a), p. 86: AB and DC parallel and equal; claim changed
 \item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ ((\operatorname{convex}(ABCD) \land AB \parallel DC \land |AB| = |DC|) \implies |AB| = |BC|)$
+% P5.5(b), p. 86: BE = FD, EC = AF, AB = CD; claim changed
+\item $\displaystyle \forall A, B, C, D, E, F \in \mathbb{E}^{2}\ ((\operatorname{convex}(ABCD) \land E \in \overline{BC} \land E \ne B \land E \ne C \land F \in \overline{AD} \land F \ne A \land F \ne D \land |BE| = |FD| \land |EC| = |AF| \land |AB| = |CD|) \implies |AB| = |BC|)$
+% P5.5(c), p. 86: opposite angles equal; claim changed
+\item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ ((\operatorname{convex}(ABCD) \land \angle DAB = \angle BCD \land \angle ABC = \angle CDA) \implies |AC| = |BD|)$
 % P5.5(d), p. 86: AE, DF parallel, EB, FC parallel, AD, EF, BC parallel; claim changed
 \item $\displaystyle \forall A, B, C, D, E, F \in \mathbb{E}^{2}\ ((\operatorname{convex}(AEFD) \land \operatorname{convex}(EBCF) \land \operatorname{convex}(ABCD) \land AE \parallel DF \land EB \parallel FC \land AD \parallel EF \land EF \parallel BC) \implies |AE| = |EB|)$
+% P5.8(a), p. 87: the perpendiculars at the midpoints of AB and CD; claim changed
+\item $\displaystyle \forall A, B, C, D, E, F, G, H \in \mathbb{E}^{2}\ ((\operatorname{convex}(ABCD) \land AB \parallel CD \land BC \parallel AD \land G = \frac{A + B}{2} \land F = \frac{C + D}{2} \land H \in \overline{AD} \land H \ne A \land H \ne D \land HG \perp AB \land E \in \overline{BC} \land E \ne B \land E \ne C \land EF \perp CD) \implies |EF| = |FC|)$
+% P5.8(b), p. 87: BE = FD on the sides of a parallelogram; claim changed
+\item $\displaystyle \forall A, B, C, D, E, F \in \mathbb{E}^{2}\ ((\operatorname{convex}(ABCD) \land AB \parallel CD \land BC \parallel AD \land E \in \overline{BC} \land E \ne B \land E \ne C \land F \in \overline{AD} \land F \ne A \land F \ne D \land |BE| = |FD|) \implies |BF| = |AB|)$
+% P5.8(c), p. 87: the bisectors of the angles B and D; claim changed
+\item $\displaystyle \forall A, B, C, D, E, F \in \mathbb{E}^{2}\ ((\operatorname{convex}(ABCD) \land AB \parallel CD \land BC \parallel AD \land F \in \overline{AD} \land F \ne A \land F \ne D \land \angle ABF = \angle FBC \land E \in \overline{BC} \land E \ne B \land E \ne C \land \angle CDE = \angle EDA) \implies |BF| = |BE|)$
 % P5.9(a), p. 87: the opposite sides of a parallelogram are equal; claim changed
 \item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ ((\operatorname{convex}(ABCD) \land AB \parallel CD \land BC \parallel AD) \implies |AB| = |BC|)$
 % P5.9(b), p. 87: opposite sides equal: parallelogram; claim changed
@@ -17978,12 +18242,28 @@ The hypotheses of \texttt{book\_geometry\_ch05\_theorems.tex} with a conclusion 
 \item $\displaystyle \forall A, B, C, D, E \in \mathbb{E}^{2}\ ((\operatorname{convex}(ABCD) \land AB \parallel CD \land BC \parallel AD \land E \in \overline{AC} \land E \in \overline{BD}) \implies |AE| = |BE|)$
 % P5.9(e), p. 87: the diagonals bisect each other: parallelogram; claim changed
 \item $\displaystyle \forall A, B, C, D, E \in \mathbb{E}^{2}\ ((\operatorname{convex}(ABCD) \land E = \frac{A + C}{2} \land E = \frac{B + D}{2}) \implies AC \perp BD)$
+% P5.11(a), p. 88: rectangle, E and F on the line AD outside, EA = DF; claim changed
+\item $\displaystyle \forall A, B, C, D, E, F \in \mathbb{E}^{2}\ ((\operatorname{convex}(ABCD) \land AB \parallel CD \land BC \parallel AD \land \angle DAB = 90^{\circ} \land A \in \overline{ED} \land A \ne E \land A \ne D \land D \in \overline{AF} \land D \ne A \land D \ne F \land |EA| = |DF|) \implies |BE| = |BC|)$
+% P5.11(b), p. 88: the midpoints of the sides of a rectangle form a rhombus; claim changed
+\item $\displaystyle \forall A, B, C, D, E, F, G, H \in \mathbb{E}^{2}\ ((\operatorname{convex}(ABCD) \land AB \parallel CD \land BC \parallel AD \land \angle DAB = 90^{\circ} \land E = \frac{A + B}{2} \land F = \frac{B + C}{2} \land G = \frac{C + D}{2} \land H = \frac{D + A}{2}) \implies EF \perp FG)$
 % P5.12(a), p. 88: a parallelogram with equal diagonals is a rectangle; claim changed
 \item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ ((\operatorname{convex}(ABCD) \land AB \parallel CD \land BC \parallel AD \land |AC| = |BD|) \implies |AB| = |BC|)$
 % P5.12(b), p. 88: a parallelogram with perpendicular diagonals is a rhombus; claim changed
 \item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ ((\operatorname{convex}(ABCD) \land AB \parallel CD \land BC \parallel AD \land AC \perp BD) \implies \angle ABC = 90^{\circ})$
+% P5.12(c), p. 88: a diagonal bisects a vertex angle: rhombus; claim changed
+\item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ ((\operatorname{convex}(ABCD) \land AB \parallel CD \land BC \parallel AD \land \angle BAC = \angle CAD) \implies |AC| = |BD|)$
+% P5.12(d), p. 88: the diagonals divide a rhombus into four congruent triangles; claim changed
+\item $\displaystyle \forall A, B, C, D, E \in \mathbb{E}^{2}\ ((\operatorname{convex}(ABCD) \land |AB| = |BC| \land |BC| = |CD| \land |CD| = |DA| \land E \in \overline{AC} \land E \in \overline{BD}) \implies \triangle ABE \cong \triangle BAE)$
+% P5.12(e), p. 88: the diagonals of a rectangle are equal; claim changed
+\item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ ((\operatorname{convex}(ABCD) \land AB \parallel CD \land BC \parallel AD \land \angle DAB = 90^{\circ}) \implies AC \perp BD)$
+% P5.19(a), p. 89: the midpoints of the sides of a rhombus form a rectangle; claim changed
+\item $\displaystyle \forall A, B, C, D, E, F, G, H \in \mathbb{E}^{2}\ ((\operatorname{convex}(ABCD) \land |AB| = |BC| \land |BC| = |CD| \land |CD| = |DA| \land E = \frac{A + B}{2} \land F = \frac{B + C}{2} \land G = \frac{C + D}{2} \land H = \frac{D + A}{2}) \implies |EF| = |FG|)$
+% P5.19(b), p. 89: the midpoints of the sides of a square form a square; claim changed
+\item $\displaystyle \forall A, B, C, D, E, F, G, H \in \mathbb{E}^{2}\ ((\operatorname{convex}(ABCD) \land |AB| = |BC| \land |BC| = |CD| \land |CD| = |DA| \land \angle DAB = 90^{\circ} \land E = \frac{A + B}{2} \land F = \frac{B + C}{2} \land G = \frac{C + D}{2} \land H = \frac{D + A}{2}) \implies |EF| = |AB|)$
 % P5.19(c), p. 89: QMPC is a parallelogram; claim changed
 \item $\displaystyle \forall A, B, C, M, P, Q \in \mathbb{E}^{2}\ ((\triangle ABC \land M = \frac{A + B}{2} \land P = \frac{B + C}{2} \land Q = \frac{A + C}{2}) \implies |QM| = |MP|)$
+% P5.19(d), p. 89: QMPC is a rectangle in a right triangle; claim changed
+\item $\displaystyle \forall A, B, C, M, P, Q \in \mathbb{E}^{2}\ ((\triangle ABC \land \angle ACB = 90^{\circ} \land Q = \frac{A + C}{2} \land M = \frac{A + B}{2} \land P = \frac{B + C}{2}) \implies |QM| = |MP|)$
 \end{enumerate}
 
 % FILE: geometry_deductions
@@ -18064,10 +18344,10 @@ Small statements, each decided by one rule of the deduction (681 of \texttt{main
 \end{enumerate}
 
 % FILE: false_geometry_deductions
-\subsection{Deductions: a hypothesis less, or another conclusion (77)}
-The statements of \texttt{geometry\_deductions.tex} with a hypothesis removed, or with a conclusion that does not follow. None may be proved. The removals that leave a true statement are not here (without $D \neq A$ the interior of an angle still excludes its vertex; without the convexity an isosceles trapezoid may cross itself, and its base angles are still equal).
+\subsection{Deductions: a hypothesis less, or another conclusion (100)}
+The statements of \texttt{geometry\_deductions.tex} with a hypothesis removed, or with a conclusion that does not follow. Each is refuted by a figure of its hypotheses (685), except 1 whose figures have a null or a straight angle, where the equations of the figure are singular: these are not proved. The removals that leave a true statement are not here (without $D \neq A$ the interior of an angle still excludes its vertex; without the convexity an isosceles trapezoid may cross itself, and its base angles are still equal).
 
-\paragraph{Expected result.} The line \texttt{PASS: 77 of 77 false statements rejected in tests/geometry/false\_geometry\_deductions.tex}.
+\paragraph{Expected result.} The line \texttt{PASS: 99 of 100 false statements of tests/geometry/false\_geometry\_deductions.tex refuted, each with an accepted certificate}.
 
 \begin{enumerate}
 % distinct: another conclusion
@@ -18092,6 +18372,8 @@ The statements of \texttt{geometry\_deductions.tex} with a hypothesis removed, o
 \item $\displaystyle \forall A, B, C \in \mathbb{E}^{2}\ ((\angle ABC = 180^{\circ}) \implies A \in \overrightarrow{BC})$
 % value, a null angle: another conclusion
 \item $\displaystyle \forall A, B, C \in \mathbb{E}^{2}\ ((\angle ABC = 0^{\circ}) \implies B \in \overline{AC})$
+% value, a right angle: another conclusion
+\item $\displaystyle \forall A, B, C \in \mathbb{E}^{2}\ ((\angle ABC = 90^{\circ}) \implies BA \parallel BC)$
 % right: another conclusion
 \item $\displaystyle \forall A, B, C \in \mathbb{E}^{2}\ ((BA \perp BC) \implies \angle ABC = 89^{\circ})$
 % measure: another conclusion
@@ -18106,6 +18388,10 @@ The statements of \texttt{geometry\_deductions.tex} with a hypothesis removed, o
 \item $\displaystyle \forall A, B, C \in \mathbb{E}^{2}\ ((|AB| = |AC|) \implies \angle ABC = \angle ACB)$
 % isosceles: without |AB| = |AC|
 \item $\displaystyle \forall A, B, C \in \mathbb{E}^{2}\ ((\triangle ABC) \implies \angle ABC = \angle ACB)$
+% sides-equal: another conclusion
+\item $\displaystyle \forall A, B, C \in \mathbb{E}^{2}\ ((\triangle ABC \land \angle ABC = \angle ACB) \implies |AB| = |BC|)$
+% sides-equal: without \triangle ABC
+\item $\displaystyle \forall A, B, C \in \mathbb{E}^{2}\ ((\angle ABC = \angle ACB) \implies |AB| = |AC|)$
 % sides-equal: without \angle ABC = \angle ACB
 \item $\displaystyle \forall A, B, C \in \mathbb{E}^{2}\ ((\triangle ABC) \implies |AB| = |AC|)$
 % triangle: another conclusion
@@ -18134,8 +18420,16 @@ The statements of \texttt{geometry\_deductions.tex} with a hypothesis removed, o
 \item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ ((D \in \overline{AB} \land CD \perp AB \land D \ne A \land D \ne B) \implies \angle CAB = \angle DCB)$
 % sides, perpendicular: without CD \perp AB
 \item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ ((D \in \overline{AB} \land CA \perp CB \land D \ne A \land D \ne B) \implies \angle CAB = \angle DCB)$
+% lines: another conclusion
+\item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ ((\operatorname{convex}(ABCD) \land \angle BAC = \angle DCA) \implies BC \parallel AD)$
+% lines: without \operatorname{convex}(ABCD)
+\item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ ((\angle BAC = \angle DCA) \implies AB \parallel CD)$
 % lines: without \angle BAC = \angle DCA
 \item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ ((\operatorname{convex}(ABCD)) \implies AB \parallel CD)$
+% lines, right angles: another conclusion
+\item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ ((\operatorname{convex}(ABCD) \land AB \perp BC \land \angle BCD = 90^{\circ}) \implies AB \perp CD)$
+% lines, right angles: without AB \perp BC
+\item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ ((\operatorname{convex}(ABCD) \land \angle BCD = 90^{\circ}) \implies AB \parallel CD)$
 % lines, right angles: without \angle BCD = 90^{\circ}
 \item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ ((\operatorname{convex}(ABCD) \land AB \perp BC) \implies AB \parallel CD)$
 % add: another conclusion
@@ -18164,12 +18458,32 @@ The statements of \texttt{geometry\_deductions.tex} with a hypothesis removed, o
 \item $\displaystyle \forall A, B, C, D, E, F \in \mathbb{E}^{2}\ ((|AB| = |DE| \land |BC| = |EF| \land \triangle ABC) \implies \angle ABC = \angle DEF)$
 % sss: without \triangle ABC
 \item $\displaystyle \forall A, B, C, D, E, F \in \mathbb{E}^{2}\ ((|AB| = |DE| \land |BC| = |EF| \land |CA| = |FD|) \implies \angle ABC = \angle DEF)$
+% sas: another conclusion
+\item $\displaystyle \forall A, B, C, D, E, F \in \mathbb{E}^{2}\ ((|AB| = 2 |DE| \land |BC| = 2 |EF| \land \angle ABC = \angle DEF) \implies |AC| = |DF|)$
+% sas: without |AB| = 2 |DE|
+\item $\displaystyle \forall A, B, C, D, E, F \in \mathbb{E}^{2}\ ((|BC| = 2 |EF| \land \angle ABC = \angle DEF) \implies |AC| = 2 |DF|)$
+% sas: without |BC| = 2 |EF|
+\item $\displaystyle \forall A, B, C, D, E, F \in \mathbb{E}^{2}\ ((|AB| = 2 |DE| \land \angle ABC = \angle DEF) \implies |AC| = 2 |DF|)$
 % sas: without \angle ABC = \angle DEF
 \item $\displaystyle \forall A, B, C, D, E, F \in \mathbb{E}^{2}\ ((|AB| = 2 |DE| \land |BC| = 2 |EF|) \implies |AC| = 2 |DF|)$
+% aas: another conclusion
+\item $\displaystyle \forall A, B, C, D, E, F \in \mathbb{E}^{2}\ ((|BC| = \frac{|EF|}{3} \land \angle ABC = \angle DEF \land \angle BAC = \angle EDF \land \triangle ABC) \implies |AB| = |DE|)$
+% aas: without |BC| = \frac{|EF|}{3}
+\item $\displaystyle \forall A, B, C, D, E, F \in \mathbb{E}^{2}\ ((\angle ABC = \angle DEF \land \angle BAC = \angle EDF \land \triangle ABC) \implies |AB| = \frac{|DE|}{3})$
+% aas: without \angle ABC = \angle DEF
+\item $\displaystyle \forall A, B, C, D, E, F \in \mathbb{E}^{2}\ ((|BC| = \frac{|EF|}{3} \land \angle BAC = \angle EDF \land \triangle ABC) \implies |AB| = \frac{|DE|}{3})$
+% aas: without \angle BAC = \angle EDF
+\item $\displaystyle \forall A, B, C, D, E, F \in \mathbb{E}^{2}\ ((|BC| = \frac{|EF|}{3} \land \angle ABC = \angle DEF \land \triangle ABC) \implies |AB| = \frac{|DE|}{3})$
+% hl: another conclusion
+\item $\displaystyle \forall A, B, C, D, E, F \in \mathbb{E}^{2}\ ((CA \perp CB \land FD \perp FE \land |AB| = |DE| \land |AC| = |DF|) \implies |BC| = |AB|)$
 % hl: without CA \perp CB
 \item $\displaystyle \forall A, B, C, D, E, F \in \mathbb{E}^{2}\ ((FD \perp FE \land |AB| = |DE| \land |AC| = |DF|) \implies |BC| = |EF|)$
+% hl: without FD \perp FE
+\item $\displaystyle \forall A, B, C, D, E, F \in \mathbb{E}^{2}\ ((CA \perp CB \land |AB| = |DE| \land |AC| = |DF|) \implies |BC| = |EF|)$
 % hl: without |AB| = |DE|
 \item $\displaystyle \forall A, B, C, D, E, F \in \mathbb{E}^{2}\ ((CA \perp CB \land FD \perp FE \land |AC| = |DF|) \implies |BC| = |EF|)$
+% hl: without |AC| = |DF|
+\item $\displaystyle \forall A, B, C, D, E, F \in \mathbb{E}^{2}\ ((CA \perp CB \land FD \perp FE \land |AB| = |DE|) \implies |BC| = |EF|)$
 % median: another conclusion
 \item $\displaystyle \forall A, B, C, D, E, F \in \mathbb{E}^{2}\ ((\operatorname{convex}(ABCD) \land AB \parallel DC \land E = \frac{A + D}{2} \land F = \frac{B + C}{2}) \implies |EF| = |AB|)$
 % median: without \operatorname{convex}(ABCD)
@@ -18192,16 +18506,28 @@ The statements of \texttt{geometry\_deductions.tex} with a hypothesis removed, o
 \item $\displaystyle \forall A, B, C, D, E, F \in \mathbb{E}^{2}\ ((\operatorname{convex}(ABCD) \land AB \parallel DC \land AB \parallel EF \land F \in \overline{BC}) \implies |BF| = |FC|)$
 % transversal: without F \in \overline{BC}
 \item $\displaystyle \forall A, B, C, D, E, F \in \mathbb{E}^{2}\ ((\operatorname{convex}(ABCD) \land AB \parallel DC \land AB \parallel EF \land E = \frac{A + D}{2}) \implies |BF| = |FC|)$
+% legs: another conclusion
+\item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ ((\operatorname{convex}(ABCD) \land AD \parallel BC \land |AB| = |DC| \land |AD| \ne |BC|) \implies \angle DAB = \angle ABC)$
 % legs: without AD \parallel BC
 \item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ ((\operatorname{convex}(ABCD) \land |AB| = |DC| \land |AD| \ne |BC|) \implies \angle DAB = \angle ADC)$
 % legs: without |AB| = |DC|
 \item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ ((\operatorname{convex}(ABCD) \land AD \parallel BC \land |AD| \ne |BC|) \implies \angle DAB = \angle ADC)$
 % legs: without |AD| \ne |BC|
 \item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ ((\operatorname{convex}(ABCD) \land AD \parallel BC \land |AB| = |DC|) \implies \angle DAB = \angle ADC)$
+% legs, a constant difference: another conclusion
+\item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ ((\operatorname{convex}(ABCD) \land AD \parallel BC \land |AB| = |DC| \land |AD| = |BC| + 5) \implies \angle DAB = \angle ABC)$
 % legs, a constant difference: without AD \parallel BC
 \item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ ((\operatorname{convex}(ABCD) \land |AB| = |DC| \land |AD| = |BC| + 5) \implies \angle DAB = \angle ADC)$
+% legs, a constant difference: without |AB| = |DC|
+\item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ ((\operatorname{convex}(ABCD) \land AD \parallel BC \land |AD| = |BC| + 5) \implies \angle DAB = \angle ADC)$
 % legs, a constant difference: without |AD| = |BC| + 5
 \item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ ((\operatorname{convex}(ABCD) \land AD \parallel BC \land |AB| = |DC|) \implies \angle DAB = \angle ADC)$
+% bases: another conclusion
+\item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ ((\operatorname{convex}(ABCD) \land AD \parallel BC \land \angle DAB = \angle ADC) \implies |AB| = |AD|)$
+% bases: without \operatorname{convex}(ABCD)
+\item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ ((AD \parallel BC \land \angle DAB = \angle ADC) \implies |AB| = |DC|)$
+% bases: without AD \parallel BC
+\item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ ((\operatorname{convex}(ABCD) \land \angle DAB = \angle ADC) \implies |AB| = |DC|)$
 % bases: without \angle DAB = \angle ADC
 \item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ ((\operatorname{convex}(ABCD) \land AD \parallel BC) \implies |AB| = |DC|)$
 % hypotenuse: another conclusion
@@ -18224,6 +18550,97 @@ The statements of \texttt{geometry\_deductions.tex} with a hypothesis removed, o
 \item $\displaystyle \forall A, B, C, D, E \in \mathbb{E}^{2}\ ((\triangle ABC \land A \in \overline{ED} \land A \ne E \land A \ne D) \implies \triangle BCD)$
 % four: without A \in \overline{ED}
 \item $\displaystyle \forall A, B, C, D, E \in \mathbb{E}^{2}\ ((\triangle ABC \land E \in \operatorname{int}\angle BAC \land A \ne E \land A \ne D) \implies \triangle BCD)$
+\end{enumerate}
+
+% FILE: false_geometry_refutations
+\subsection{Refutations by a figure (40)}
+False statements whose figures have no rational coordinates, or that fail only in a position that the statement forgets: two points in the same place, all the points on one line. The comment above each item says why it is false.
+
+\paragraph{What is being tested.} Chapter 685 of \texttt{main.c}: a figure of the hypotheses in which a claim fails, found numerically and certified with intervals; every kind of claim (lengths, angles, letters, orders, points of segments and rays, interiors of angles, convexity, parallels, congruence, similarity), in the plane and in space.
+
+\paragraph{Expected result.} The line \texttt{PASS: 40 of 40 false statements of tests/geometry/false\_geometry\_refutations.tex refuted, each with an accepted certificate}.
+
+\begin{enumerate}
+% an order relation between lengths, false at the largest value too
+\item $\displaystyle \forall A, B, C \in \mathbb{E}^{2}\ ((|AB| = 3 \land |AC| = 5) \implies |BC| < 7)$
+% the same with the endpoint included
+\item $\displaystyle \forall A, B, C \in \mathbb{E}^{2}\ ((|AB| = 3 \land |AC| = 5) \implies |BC| \le 7)$
+% a triangle with given sides whose vertex is not between the others
+\item $\displaystyle \forall A, B, C \in \mathbb{E}^{2}\ ((|AB| = 3 \land |AC| = 5 \land |BC| = 7) \implies C \in \overline{AB})$
+% a point of a line on the other side of the origin of a ray
+\item $\displaystyle \forall A, B, P \in \mathbb{E}^{2}\ ((P \in \overleftrightarrow{AB} \land |AP| = 2 \land |AB| = 5) \implies P \in \overrightarrow{AB})$
+% a rhombus may be a double segment
+\item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ ((|AB| = 3 \land |BC| = 3 \land |CD| = 3 \land |DA| = 3) \implies \operatorname{convex}(ABCD))$
+% parallel and equal segments with the same direction
+\item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ ((AB \parallel CD \land |AB| = 5 \land |CD| = 5) \implies \operatorname{convex}(ABCD))$
+% the figure is convex unless its points are on one line
+\item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ ((AB \parallel CD \land AD \parallel BC) \implies \operatorname{convex}(ABCD))$
+% the circumcentre is inside only the acute triangles
+\item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ ((\triangle ABC \land |AD| = |BD| \land |AD| = |CD|) \implies D \in \operatorname{int}\angle ACB)$
+% a letter of the hypotheses, wrong value
+\item $\displaystyle \forall A, B, C \in \mathbb{E}^{2}\ \forall x \in \mathbb{R}\ ((|AB| = x \land |AC| = 2x \land |BC| = 7) \implies x = 3)$
+% a letter, wrong lower bound
+\item $\displaystyle \forall A, B, C \in \mathbb{E}^{2}\ \forall x \in \mathbb{R}\ ((|AB| = x \land |AC| = 2x \land |BC| = 7) \implies x \ge 3)$
+% a letter that measures an angle
+\item $\displaystyle \forall A, B, C \in \mathbb{E}^{2}\ \forall x \in \mathbb{R}\ ((\angle ABC = x^{\circ} \land \angle BCA = 2x^{\circ}) \implies x = 45)$
+% two lengths that may be equal
+\item $\displaystyle \forall A, B, C \in \mathbb{E}^{2}\ ((|AB| = 3 \land |AC| = 5) \implies |BC| \ne 7)$
+% the same triangle with two vertices exchanged
+\item $\displaystyle \forall A, B, C \in \mathbb{E}^{2}\ ((|AB| = 3 \land |AC| = 5 \land \angle BAC = 60^{\circ}) \implies \triangle ABC \sim \triangle ACB)$
+% the sum of two adjacent angles, one degree off
+\item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ ((\triangle ABC \land D \in \overline{AB} \land \angle ACD = 20^{\circ} \land \angle BCD = 30^{\circ}) \implies \angle ACB = 51^{\circ})$
+% a point that is not on the segment
+\item $\displaystyle \forall A, B, C \in \mathbb{E}^{2}\ ((|AB| + |BC| = 7) \implies |AC| = 7)$
+% two equal opposite sides of a quadrilateral
+\item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ ((\operatorname{convex}(ABCD) \land |AB| = |CD|) \implies AD \parallel BC)$
+% a triangle that is not right
+\item $\displaystyle \forall A, B, C \in \mathbb{E}^{2}\ ((\triangle ABC \land |AB| = 4 \land |BC| = 5 \land |CA| = 6) \implies \angle ABC = 90^{\circ})$
+% a wrong conclusion in space
+\item $\displaystyle \forall A, B, C \in \mathbb{E}^{3}\ ((|AB| = 3 \land |AC| = 5) \implies |BC| = 4)$
+% four equal sides in space
+\item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{3}\ ((|AB| = |BC| \land |BC| = |CD| \land |CD| = |DA|) \implies AB \parallel CD)$
+% two perpendiculars to a line in space
+\item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{3}\ ((AB \perp BC \land BC \perp CD) \implies AB \parallel CD)$
+% s.s.a. is not a criterion
+\item $\displaystyle \forall A, B, C, D, E, F \in \mathbb{E}^{2}\ ((\triangle ABC \land \triangle DEF \land |AB| = |DE| \land |AC| = |DF| \land \angle ABC = \angle DEF) \implies \triangle ABC \cong \triangle DEF)$
+% nor for similar triangles
+\item $\displaystyle \forall A, B, C, D, E, F \in \mathbb{E}^{2}\ ((\triangle ABC \land \triangle DEF \land \angle ABC = \angle DEF \land \frac{|AB|}{|DE|} = \frac{|AC|}{|DF|}) \implies \triangle ABC \sim \triangle DEF)$
+% two equal angles give similar triangles, not congruent ones
+\item $\displaystyle \forall A, B, C, D, E, F \in \mathbb{E}^{2}\ ((\triangle ABC \land \triangle DEF \land \angle ABC = \angle DEF \land \angle BCA = \angle EFD) \implies \triangle ABC \cong \triangle DEF)$
+% a bisector is not a median
+\item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ ((\triangle ABC \land D \in \overline{BC} \land \angle BAD = \angle DAC) \implies |BD| = |DC|)$
+% a rhombus is not a square
+\item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ ((\operatorname{convex}(ABCD) \land |AB| = |BC| \land |BC| = |CD| \land |CD| = |DA|) \implies AB \perp BC)$
+% equal and perpendicular diagonals do not make a square
+\item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ ((\operatorname{convex}(ABCD) \land |AC| = |BD| \land AC \perp BD) \implies |AB| = |BC|)$
+% an isosceles trapezoid is not a parallelogram
+\item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ ((\operatorname{convex}(ABCD) \land AB \parallel CD \land |AD| = |BC|) \implies AD \parallel BC)$
+% the longer side is opposite the larger angle
+\item $\displaystyle \forall A, B, C \in \mathbb{E}^{2}\ ((\triangle ABC \land \angle ABC = 50^{\circ} \land \angle BCA = 60^{\circ}) \implies |AB| < |AC|)$
+% a side of a triangle with two angles given
+\item $\displaystyle \forall A, B, C \in \mathbb{E}^{2}\ ((\triangle ABC \land \angle ABC = 50^{\circ} \land \angle BCA = 60^{\circ} \land |AB| = 4) \implies |AC| = 3)$
+% half of the third side, not parallel to it
+\item $\displaystyle \forall A, B, C, D, E \in \mathbb{E}^{2}\ ((\triangle ABC \land D \in \overline{AB} \land E \in \overline{AC} \land |DE| = \frac{|BC|}{2}) \implies DE \parallel BC)$
+% corresponding angles one degree apart
+\item $\displaystyle \forall A, B, C, D, E \in \mathbb{E}^{2}\ ((\triangle ABC \land D \in \overline{AB} \land E \in \overline{AC} \land \angle ADE = 70^{\circ} \land \angle ABC = 71^{\circ}) \implies DE \parallel BC)$
+% the claim names an angle that is not there when two points coincide
+\item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ ((D \in \overline{AB} \land |CD| = |DB|) \implies \angle DCB = \angle DBC)$
+% the same for the base angles, with no triangle in the hypotheses
+\item $\displaystyle \forall A, B, C \in \mathbb{E}^{2}\ (|AB| = |AC| \implies \angle ABC = \angle ACB)$
+% the foot of a height may be on either side of a vertex
+\item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ ((\triangle ABC \land D \in \overleftrightarrow{BC} \land AD \perp BC \land \angle ABC = 60^{\circ}) \implies \angle ACD = 60^{\circ})$
+% equal inscribed angles do not make equal chords
+\item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ ((\triangle ABC \land \triangle ABD \land \angle ACB = \angle ADB) \implies |AC| = |AD|)$
+% the angle at the midpoint of a side is straight
+\item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ ((\triangle ABC \land |BD| = |DC| \land D \in \overline{BC}) \implies \angle BDC = 170^{\circ})$
+% a null angle and a straight one, for a point of a side
+\item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ ((\triangle ABC \land D \in \overline{AC} \land D \ne A \land D \ne C) \implies \angle CAD + \angle ADC = 170^{\circ})$
+% a straight angle given in degrees, and another at the same vertex
+\item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ ((\triangle ABC \land \angle BDC = 180^{\circ}) \implies \angle ADB = 90^{\circ})$
+% two adjacent angles, their common side on a straight angle
+\item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ ((\triangle ABC \land \angle BDC = 180^{\circ} \land A \ne D) \implies \angle ADB + \angle ADC = 170^{\circ})$
+% a null angle says nothing on the lengths
+\item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ ((\triangle ABC \land \angle CBD = 0^{\circ}) \implies |BD| = |BC|)$
 \end{enumerate}
 
 % FILE: geometry_measure_families

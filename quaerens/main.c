@@ -1129,13 +1129,16 @@
  *   95. Geometria: il verdetto e le richieste
  *  680. Geometria: la figura dedotta (680a i fatti e le relazioni con un
  *       segno, 680b gli angoli e le forme lineari, 680c la chiusura, 680d le
- *       ipotesi); 680-684 stanno prima di 95, che li usa
+ *       ipotesi); 680-685 stanno presso il 95, che li usa
  *  681. Geometria: le regole della deduzione
  *  682. Geometria: la ricerca dei passi (682a le coppie visibili, 682b i
  *       candidati, 682c lo sfoltimento, 682d i casi)
  *  683. Geometria: la dimostrazione dedotta, scritta e certificata
  *  684. Geometria: una figura delle ipotesi con i minimi quadrati (684a il
  *       problema, 684b il metodo, 684c la fine, 684d le ipotesi di troppo)
+ *  685. Geometria: una figura in cui la tesi è falsa (685a la tesi, 685b la
+ *       ricerca, 685c il certificato, 685d i punti insieme, 685e tutti su
+ *       una retta, 685f gli angoli nulli e piatti)
  *  309. Sistemi polinomiali scritti con le matrici: la lettura (309a le
  *       costanti, 309b le matrici di polinomi, 309c il testo, 309d le
  *       formule, 309e la forma normale)
@@ -235445,20 +235448,22 @@ static Frac gm_random_value(int positive, int unit) {
  * in *x, o 0 dopo GM_TRIES tentativi. Con exact a zero (la ricerca delle
  * relazioni tra gli angoli, 94b) i valori esatti delle radici non si
  * calcolano e il campione non si ricontrolla: lì servono solo i valori di
- * base, e ciò che se ne ricava si dimostra poi esattamente. */
+ * base, e ciò che se ne ricava si dimostra poi esattamente. Con exact a 2 i
+ * punti liberi stanno tutti sul primo asse (685e). */
 static int gm_find_sample(const GmModel *m, GmSample *x, unsigned long long seed, int exact) {
     gm_seed = seed * 0x9E3779B97F4A7C15ULL + 0x2545F4914F6CDD1DULL;
     for (int attempt = 0; attempt < GM_TRIES; attempt++) {
         size_t mark = arena_used;
+        unsigned char fixed[QP_VARS] = {0};
         for (int v = 0; v < m->var_count; v++) {
             x->base[v] = frac_int(0);
             if (!gm_is_base(m, v)) continue;
+            if (exact == 2 && m->var[v].kind == GV_COORD && m->var[v].b) { fixed[v] = 1; continue; }
             int unit = (m->var[v].kind == GV_PARAM && m->var[v].b) || m->var[v].kind == GV_SECOND;
             x->base[v] = gm_random_value(m->var[v].sign == 2, unit);
         }
         /* I vincoli, uno alla volta: si sceglie un'indeterminata di base
          * non ancora fissata in cui il vincolo è di primo grado. */
-        unsigned char fixed[QP_VARS] = {0};
         int ok = 1;
         for (int g = 0; g < m->gen_count && ok; g++) {
             if (m->gen_source[g] < 0) continue;
@@ -237734,9 +237739,10 @@ typedef struct {
  * l'indeterminata v; equation[] le uguaglianze; inequality[k] un polinomio
  * positivo (strict[k] 1), non negativo (0) o non nullo (2); side[i] le
  * componenti x e y dei lati A - B e C - B dell'angolo i della tabella,
- * scritte una volta per la ricerca numerica. */
+ * scritte una volta per la ricerca numerica; flat[i] se l'angolo i è nullo o
+ * piatto (685f). */
 static struct {
-    int need[QP_VARS];
+    int need[QP_VARS], flat[GM_ANGLES];
     QpPoly side[GM_ANGLES][4];
     int equations;
     GmWitEquation equation[GM_WIT_EQUATIONS];
@@ -237751,6 +237757,19 @@ static struct {
  * equazioni di cui una segue dalle altre, e il teorema di Krawczyk vuole
  * equazioni indipendenti. */
 static unsigned char gm_wit_implied[GEO_ATOMS];
+
+/* 685. La tesi che la figura deve smentire, o NULL; e i modi in cui può
+ * fallire: poly[k] > 0 (strict[k] 1) o \ne 0 (strict 2), ne basta uno; o,
+ * con measure, la forma lineare form nelle misure diversa da zero; o, con
+ * always, in ogni figura delle condizioni. */
+static const GeoNode *gm_wit_denied;
+static int gm_wit_pushed = -1;  /* 685b: il modo che la figura deve avere, o -1 */
+#define GM_WIT_DENIALS 128      /* le aree di un poligono di 12 vertici sono 120 */
+static struct {
+    int count, strict[GM_WIT_DENIALS], measure, always;
+    QpPoly poly[GM_WIT_DENIALS];
+    GmLinear form;
+} gm_denial;
 
 /* La ricerca di 96c in corso: il punto di partenza seed già provato (0:
  * nessuno), solved se Newton ci è arrivato, il campione numerico num
@@ -237785,9 +237804,109 @@ static GmWitEquation *gm_wit_equation(char kind, int relation) {
     return e;
 }
 
+/* 685a. Un modo in cui la tesi fallisce: p > 0 (strict 1) o p \ne 0 (2). */
+static void gm_wit_deny(QpPoly p, int strict) {
+    if (gm_denial.count == GM_WIT_DENIALS) { gm_problem("too many ways for a claim to fail" RESOURCE_LIMIT(RESOURCE_SIZE)); return; }
+    gm_denial.poly[gm_denial.count] = p;
+    gm_denial.strict[gm_denial.count++] = strict;
+    gm_wit_need(p);
+}
+
+/* 685a. I modi in cui la tesi n fallisce, in gm_denial, e le condizioni di
+ * esistenza di ciò che nomina tra quelle di gw. Sono quelli di 680h di
+ * checker.c, che ne spiega il perché. Ritorna 0 se una scatola non può
+ * smentirla. */
+static int gm_wit_denials(GmModel *m, const GeoNode *n) {
+    int pairs[32][2], count = gm_needs(n, pairs, 0, 32), ne_count, strict, dim = m->st->dimension;
+    memset(&gm_denial, 0, sizeof gm_denial);
+    for (int i = 0; i < count; i++) if (pairs[i][0] == pairs[i][1]) return gm_denial.always = 1;
+    for (int i = 0; i < count; i++) gm_wit_inequality(gm_square_distance(pairs[i][0], pairs[i][1]), 1);
+    QpPoly eq[3], ne[3], pos[1];
+    int k = gm_atom(n, eq, ne, &ne_count, pos, &strict);
+    if (k == -2) return 0;
+    if (ne_count) {
+        /* Un triangolo del piano o a \ne b: falso dove il polinomio è nullo,
+         * un'equazione in più. */
+        if (ne[0].count && (n->kind == GN_TRIANGLE ? dim != 2 : n->a->vector)) return 0;
+        if (ne[0].count) {
+            GmWitEquation *e = gm_wit_equation('p', -1);
+            e->p = ne[0];
+            snprintf(e->key, sizeof e->key, "claim");
+        }
+        return gm_denial.always = 1;
+    }
+    if (k == -1) {
+        if (!gm_measure_form(n, &gm_denial.form)) return 0;
+        for (int j = 0; j < m->st->letter_count; j++)
+            if (!frac_is_zero(gm_denial.form.letter[j])) gw.need[gm_var(GV_LETTER, j, 0)] = 1;
+        return gm_denial.measure = 1;
+    }
+    for (int i = 0; i < k; i++) gm_wit_deny(eq[i], 2);
+    if (strict >= 0) gm_wit_deny(qp_scale(pos[0], frac_int(-1)), 1);
+    if (n->kind == GN_ON_SEGMENT || n->kind == GN_ON_RAY || (n->kind == GN_IN_ANGLE && dim == 2)) {
+        /* P, e gli altri punti: gli estremi, o A, O, C. */
+        QpPoly P[3], u[3], v[3], p[3], along = qp_zero(), square = qp_zero();
+        int angle = n->kind == GN_IN_ANGLE, from = n->p[angle], a = n->p[0], b = n->p[angle ? 2 : 1];
+        gm_vector(n->a, P);
+        for (int i = 0; i < dim; i++) {
+            u[i] = qp_sub(m->point[a][i], m->point[from][i]);
+            v[i] = qp_sub(m->point[b][i], m->point[from][i]);
+            p[i] = qp_sub(P[i], m->point[from][i]);
+            along = qp_add(along, qp_mul(p[i], v[i]));
+            square = qp_add(square, qp_mul(p[i], p[i]));
+        }
+        if (!angle) gm_wit_deny(qp_sub(n->kind == GN_ON_RAY ? qp_zero() : square, along), 1);
+        else {
+            QpPoly turn = qp_sub(qp_mul(u[0], v[1]), qp_mul(u[1], v[0]));
+            gm_wit_deny(qp_scale(qp_mul(turn, qp_sub(qp_mul(p[0], v[1]), qp_mul(p[1], v[0]))), frac_int(-1)), 1);
+            gm_wit_deny(qp_scale(qp_mul(turn, qp_sub(qp_mul(u[0], p[1]), qp_mul(u[1], p[0]))), frac_int(-1)), 1);
+        }
+    }
+    if (n->kind == GN_CONVEX) {
+        QpPoly area[GM_WIT_DENIALS];
+        int at[GM_WIT_DENIALS][2], areas = gm_convex(n, area, at, GM_WIT_DENIALS);
+        for (int i = 0; i < areas; i++) if (!area[i].count) return gm_denial.always = 1;
+        for (int i = 1; i < areas; i++) gm_wit_deny(qp_scale(qp_mul(area[0], area[i]), frac_int(-1)), 1);
+    }
+    return gm_denial.count > 0;
+}
+
+/* 685d. L'appartenenza n vale da sé (A sulla retta, sul segmento o sulla
+ * semiretta AB, o B)? */
+static int gm_wit_trivial(const GeoNode *n) {
+    return (n->kind == GN_ON_LINE || n->kind == GN_ON_SEGMENT || n->kind == GN_ON_RAY) && n->a->kind == GN_POINT &&
+           (n->a->p[0] == n->p[0] || n->a->p[0] == n->p[1]);
+}
+
+/* 685f. L'ipotesi n dice che un angolo è nullo o piatto (\angle ABC =
+ * 180^{\circ})? Allora ne segna la riga nella tabella, mette il segno di
+ * (A - B).(C - B) tra le condizioni e ritorna 1: il prodotto vettore si
+ * annulla con gli altri legami, in gm_wit_conditions(). */
+static int gm_wit_flat(const GeoNode *n) {
+    GmLinear f;
+    int known = gm_angle_count, i = -1, only = gm->st->dimension == 2 && gm_measure_form(n, &f);
+    const GeoNode *angle = n->a && n->a->kind == GN_ANGLE ? n->a : n->b;
+    if (only && angle->kind == GN_ANGLE) i = gm_angle_index(angle->p[0], angle->p[1], angle->p[2]);
+    only = i >= 0 && !frac_cmp(f.angle[i], frac_int(angle == n->a ? 1 : -1));
+    for (int k = 0; k < gm_angle_count && only; k++) only = k == i || frac_is_zero(f.angle[k]);
+    for (int j = 0; j < GEO_LETTERS && only; j++) only = frac_is_zero(f.letter[j]);
+    int straight = only && !frac_cmp(frac_mul(f.constant, f.angle[i]), frac_int(-180));
+    if (!only || (!straight && !frac_is_zero(f.constant))) {
+        /* Why si tolgono gli angoli appena aggiunti: un'ipotesi \angle ABC =
+         * 60^{\circ} è un polinomio, e la sua misura non serve al sistema. */
+        gm_angle_count = known;
+        return 0;
+    }
+    gw.flat[i] = 1;
+    gm_wit_inequality(qp_scale(gm_dot(angle->p[0], angle->p[1], angle->p[2]), frac_int(straight ? -1 : 1)), 1);
+    return 1;
+}
+
 /* 96a. Le condizioni delle ipotesi del modello m, in gw; gli angoli delle
  * ipotesi di misure nella tabella gm_angle (che si svuota: il capitolo 94
- * ha già finito con lei). Ritorna 0 se un'ipotesi non si traduce. */
+ * ha già finito con lei). Con gm_wit_denied anche ciò che serve per
+ * smentire quella tesi (685a). Ritorna 0 se un'ipotesi non si traduce, o la
+ * tesi non si può smentire così. */
 static int gm_wit_conditions(GmModel *m) {
     const GeoStatement *s = m->st;
     gm = m;
@@ -237798,7 +237917,7 @@ static int gm_wit_conditions(GmModel *m) {
         if (gm_wit_implied[h]) continue;
         int pairs[32][2], count = gm_needs(n, pairs, 0, 32);
         for (int i = 0; i < count; i++) gm_wit_inequality(gm_square_distance(pairs[i][0], pairs[i][1]), 1);
-        if (m->is_definition[h]) continue;
+        if (m->is_definition[h] || gm_wit_trivial(n) || gm_wit_flat(n)) continue;
         if (n->kind == GN_ON_LINE || n->kind == GN_ON_SEGMENT || n->kind == GN_ON_RAY || n->kind == GN_IN_ANGLE) {
             /* Un vincolo: i suoi generatori (92a), uno per componente. */
             for (int g = 0; g < m->gen_count; g++)
@@ -237841,17 +237960,37 @@ static int gm_wit_conditions(GmModel *m) {
             for (int i = 1; i < areas; i++) gm_wit_inequality(qp_mul(area[0], area[i]), 1);
         }
     }
+    if (gm_wit_denied && !m->problem) {
+        if (!gm_wit_denials(m, gm_wit_denied)) return 0;
+        if (gm_wit_pushed >= 0) gm_wit_inequality(gm_denial.poly[gm_wit_pushed], 1);
+    }
     /* I legami degli angoli misurati. */
     for (int i = 0; i < gm_angle_count && !m->problem; i++) {
         int a = gm_angle[i][0], b = gm_angle[i][1], c = gm_angle[i][2];
-        GmWitEquation *e = gm_wit_equation('l', -1);
-        e->p = gm_dot(a, b, c);
-        e->q = qp_mul(gm_length(a, b), gm_length(c, b));
-        e->angle = i;
-        snprintf(e->key, sizeof e->key, "link %d %d %d", a, b, c);
         for (int k = 0; k < 2; k++) {
             gw.side[i][k] = qp_sub(m->point[a][k], m->point[b][k]);
             gw.side[i][2 + k] = qp_sub(m->point[c][k], m->point[b][k]);
+        }
+        QpPoly turn = qp_sub(qp_mul(gw.side[i][0], gw.side[i][3]), qp_mul(gw.side[i][1], gw.side[i][2]));
+        /* I complementi al posto loro: con D = s B + t C il prodotto dei
+         * lati di BDC è nullo perché s = 1 - t. */
+        for (int v = 0; v < m->var_count; v++)
+            if (m->var[v].kind == GV_COMPLEMENT) turn = qp_substitute(turn, v, qp_sub(qp_variable(v), gm_relation(m, v)));
+        if (!turn.count && m->st->dimension == 2) gw.flat[i] = 1;      /* 685f: allineati per costruzione */
+        if (gw.flat[i]) {
+            /* Il segno del prodotto scalare lo decide la figura: se l'angolo
+             * è nullo o piatto lo dice la riga flat del certificato. */
+            if (turn.count) {
+                GmWitEquation *e = gm_wit_equation('p', -1);
+                e->p = turn;
+                snprintf(e->key, sizeof e->key, "flat %d %d %d", a, b, c);
+            }
+        } else {
+            GmWitEquation *e = gm_wit_equation('l', -1);
+            e->p = gm_dot(a, b, c);
+            e->q = qp_mul(gm_length(a, b), gm_length(c, b));
+            e->angle = i;
+            snprintf(e->key, sizeof e->key, "link %d %d %d", a, b, c);
         }
         gm_wit_inequality(gm_square_distance(a, b), 1);
         gm_wit_inequality(gm_square_distance(c, b), 1);
@@ -237939,7 +238078,7 @@ static int gm_wit_inside(const GmModel *m, const double *x, void *data) {
     for (int v = 0; v < m->var_count; v++)
         if (gw.need[v] && (m->var[v].sign || m->var[v].kind == GV_COMPLEMENT) && x[v] < margin) return 0;
     for (int i = 0; i < gm_angle_count; i++)
-        if (degree[i] < margin || degree[i] > 180 - margin) return 0;
+        if (!gw.flat[i] && (degree[i] < margin || degree[i] > 180 - margin)) return 0;
     return 1;
 }
 
@@ -237999,6 +238138,7 @@ static int gm_wit_write(GmModel *m, const GmWitSearch *w, int bits) {
         if (gm_is_base(m, v)) exact[v] = 1;
     }
     for (int j = 0; j < w->num.pivots; j++) exact[w->num.pivot[j]] = 0;
+    gm_primes = 0;
     for (int pass = 0; pass < 2; pass++)
         for (int v = 0; v < m->var_count; v++) {
             if (gm_is_base(m, v) || !gw.need[v] || (m->var[v].kind == GV_COMPLEMENT) != (pass == 0)) continue;
@@ -238013,9 +238153,13 @@ static int gm_wit_write(GmModel *m, const GmWitSearch *w, int bits) {
             Frac at = qp_eval(r, value);
             if (failure) { failure = NULL; continue; }
             if (pass == 0) { value[v] = frac_neg(at); exact[v] = 1; continue; }
-            /* -R: R >= 0 e con numeratore e denominatore piccoli (59d). */
+            /* -R: una radice che checker.c sa scrivere, con i primi delle
+             * altre (59d). */
             Frac R = frac_neg(at);
-            if (frac_sign(R) >= 0 && !frac_is_big(R) && frac_num(R) < 1000000000LL && frac_den(R) < 1000000000LL) exact[v] = 1;
+            int primes = gm_primes;
+            GmRoot root;
+            if (!frac_is_big(R) && frac_num(R) < 1000000000LL && frac_den(R) < 1000000000LL && gm_root_sqrt(R, &root)) exact[v] = 1;
+            else gm_primes = primes;
         }
 
     /* Le incognite: le scelte, le indeterminate usate non esatte, le misure. */
@@ -238027,6 +238171,7 @@ static int gm_wit_write(GmModel *m, const GmWitSearch *w, int bits) {
             box[v] = 1;
         }
     for (int i = 0; i < gm_angle_count; i++) {
+        if (gw.flat[i]) continue;
         if (unknowns == GM_WIT_UNKNOWNS) return 0;
         unknown[unknowns++] = -1 - i;
     }
@@ -238103,6 +238248,8 @@ static int gm_wit_write(GmModel *m, const GmWitSearch *w, int bits) {
         gm_cert_frac(frac_add(middle[j], radius));
         cert_add("\n");
     }
+    for (int i = 0; i < gm_angle_count; i++)
+        if (gw.flat[i]) cert_add("flat %d %d %d %d\n", gm_angle[i][0], gm_angle[i][1], gm_angle[i][2], w->degree[i] > 90 ? 180 : 0);
     for (int e = 0; e < count; e++) cert_add("equation %s\n", gw.equation[listed[e]].key);
     for (int i = 0; i < unknowns; i++) {
         cert_add("row");
@@ -238117,8 +238264,8 @@ static int gm_wit_write(GmModel *m, const GmWitSearch *w, int bits) {
     return !certificate_broken;
 }
 
-/* Le coordinate dei punti con i valori x[], arrotondate, in text: per la
- * dimostrazione scritta, che dice dove sta la figura. */
+/* Le coordinate dei punti e le lettere con i valori x[], arrotondate, in
+ * text: per la dimostrazione scritta, che dice dove sta la figura. */
 static void gm_wit_describe(const GmModel *m, const double *x, char *text, size_t size) {
     text[0] = 0;
     for (int p = 0; p < m->st->point_count; p++) {
@@ -238128,6 +238275,10 @@ static void gm_wit_describe(const GmModel *m, const double *x, char *text, size_
             text_add(text, size, "%s%.4g", k ? ", " : "", gm_num_abs(y) < 5e-5 ? 0.0 : y);
         }
         text_add(text, size, ")");
+    }
+    for (int j = 0; j < m->st->letter_count; j++) {
+        int v = gm_var(GV_LETTER, j, 0);
+        if (gw.need[v]) text_add(text, size, ", %c \\approx %.4g", m->st->letter_name[j], x[v]);
     }
 }
 
@@ -240283,14 +240434,14 @@ typedef struct { int first, count; } GeSparse;
  * inequality[k], side[i] stanno con quelle di gw; relation[v] dice quanto
  * vale l'indeterminata v che non è di base: relation in v = 0. weight_*: la
  * grandezza w di 684a; unknown[] le incognite; scale la lunghezza tipica
- * della figura. */
+ * della figura, margin il margine in uso (684b). */
 static struct {
     int terms;
     struct { double c; int n; unsigned char v[GE_FIGURE_DEGREE]; } term[GE_FIGURE_TERMS];
     GeSparse equation[GM_WIT_EQUATIONS], inequality[GM_WIT_CONDITIONS], side[GM_ANGLES][4], relation[QP_VARS];
     double weight_equation[GM_WIT_EQUATIONS], weight_inequality[GM_WIT_CONDITIONS];
     int unknowns, unknown[QP_VARS];
-    double scale, degree[GM_ANGLES];
+    double scale, margin, degree[GM_ANGLES];
 } ge_figure;
 
 /* Traduce p; con troppi termini il polinomio resta vuoto e *full diventa
@@ -240320,8 +240471,8 @@ static double ge_sparse_value(GeSparse s, const double *x, int size) {
     return sum;
 }
 
-/* 684a. Traduce le condizioni di gw; ritorna 0, e unknowns 0, se sono troppo
- * grandi. */
+/* 684a. Traduce le condizioni di gw; ritorna 0, e unknowns -1, se sono
+ * troppo grandi. Senza incognite ogni figura va bene. */
 static int ge_figure_load(const GmModel *m) {
     int full = 0;
     ge_figure.terms = ge_figure.unknowns = 0;
@@ -240350,8 +240501,8 @@ static int ge_figure_load(const GmModel *m) {
             ge_figure.relation[v] = ge_sparse(rest, &full);
         }
     }
-    if (full || ge_figure.unknowns > GM_NUM_UNKNOWNS) ge_figure.unknowns = 0;
-    return ge_figure.unknowns > 0;
+    if (full || ge_figure.unknowns > GM_NUM_UNKNOWNS) ge_figure.unknowns = -1;
+    return ge_figure.unknowns >= 0;
 }
 
 /* Completa x[] dalle incognite, e calcola le misure degli angoli. */
@@ -240388,14 +240539,15 @@ static int ge_figure_residuals(const GmModel *m, double *x, double *r, int *equa
     for (int i = 0; i < gw.inequalities && count < GE_FIGURE_ROWS; i++) {
         double g = ge_sparse_value(ge_figure.inequality[i], x, 0) / ge_figure.weight_inequality[i];
         if (gw.strict[i] == 2) g = gm_num_abs(g);
-        r[count++] = g < GE_MARGIN ? GE_MARGIN - g : 0;
+        r[count++] = g < ge_figure.margin ? ge_figure.margin - g : 0;
     }
     for (int v = 0; v < m->var_count && count < GE_FIGURE_ROWS; v++)
         if (gw.need[v] && (m->var[v].sign || m->var[v].kind == GV_COMPLEMENT) && (gm_is_base(m, v) || m->var[v].kind == GV_COMPLEMENT))
-            r[count++] = x[v] < GE_MARGIN ? GE_MARGIN - x[v] : 0;
+            r[count++] = x[v] < ge_figure.margin ? ge_figure.margin - x[v] : 0;
     for (int i = 0; i < gm_angle_count && count < GE_FIGURE_ROWS; i++) {
+        if (gw.flat[i]) continue;
         double d = ge_figure.degree[i] / 57, straight = 180.0 / 57;
-        r[count++] = d < GE_MARGIN ? GE_MARGIN - d : d > straight - GE_MARGIN ? d - straight + GE_MARGIN : 0;
+        r[count++] = d < ge_figure.margin ? ge_figure.margin - d : d > straight - ge_figure.margin ? d - straight + ge_figure.margin : 0;
     }
     return count;
 }
@@ -240418,6 +240570,7 @@ static void ge_figure_start(const GmModel *m, int start, double *x) {
         double s = ge_figure.scale;
         if (m->var[v].kind == GV_COORD) x[v] = ge_between_random(-s, s);
         else if (m->var[v].kind == GV_LETTER) x[v] = ge_between_random(1, 40);
+        else if (m->var[v].kind == GV_PARAM && !m->var[v].b) x[v] = ge_between_random(-1.5, 1.5);
         else if (m->var[v].kind == GV_PARAM || m->var[v].kind == GV_SECOND) x[v] = ge_between_random(0.2, 0.8);
     }
     ge_figure_weights(m, x);
@@ -240439,8 +240592,9 @@ static void ge_figure_jacobian(const GmModel *m, double *x, double (*jac)[GM_NUM
     }
 }
 
-/* 684b. Porta i residui a zero da x[]; ritorna 1 se ci riesce. */
-static int ge_figure_descend(const GmModel *m, double *x) {
+/* 684b. Porta i residui a zero da x[], con il margine in uso; ritorna 1 se
+ * ci riesce. */
+static int ge_figure_descend_once(const GmModel *m, double *x) {
     static double jac[GE_FIGURE_ROWS][GM_NUM_UNKNOWNS], normal[GM_NUM_UNKNOWNS][GM_NUM_UNKNOWNS], damped[GM_NUM_UNKNOWNS][GM_NUM_UNKNOWNS];
     double r[GE_FIGURE_ROWS], other[GE_FIGURE_ROWS], gradient[GM_NUM_UNKNOWNS], side[GM_NUM_UNKNOWNS], d[GM_NUM_UNKNOWNS], next[QP_VARS];
     int n = ge_figure.unknowns, equalities, rows = ge_figure_residuals(m, x, r, &equalities);
@@ -240479,6 +240633,19 @@ static int ge_figure_descend(const GmModel *m, double *x) {
         if (!moved) break;
     }
     return sum < 1e-16;
+}
+
+/* 684b. Porta i residui a zero da x[]; ritorna 1 se ci riesce. Why più
+ * margini: rispetto ai termini un'area è piccola quando la figura è lontana
+ * dall'origine, e con le lunghezze fissate (un perimetro di 84) il primo
+ * margine può non avere soluzioni. Dove si è fermata la discesa, i termini
+ * si pesano di nuovo e il margine scende. */
+static int ge_figure_descend(const GmModel *m, double *x) {
+    for (ge_figure.margin = GE_MARGIN; ge_figure.margin > GE_MARGIN / 1000; ge_figure.margin /= 10) {
+        if (ge_figure_descend_once(m, x)) return 1;
+        ge_figure_weights(m, x);
+    }
+    return 0;
 }
 
 /* 684d. Il rango delle derivate delle uguaglianze in x[], per eliminazione
@@ -240542,7 +240709,7 @@ static int ge_figure_solve(GmModel *m, int start, GmWitSearch *w) {
     double x[QP_VARS];
     w->seed = 0;
     w->solved = 0;
-    if (!ge_figure.unknowns) return 0;
+    if (ge_figure.unknowns < 0) return 0;
     ge_figure_start(m, start, x);
     if (!ge_figure_descend(m, x)) return 0;
     /* 684d. Le ipotesi dedotte dalle altre si tolgono una alla volta,
@@ -240602,6 +240769,12 @@ static int ge_figure_candidate(GmModel *m, GmWitSearch *w, int attempt, char *fi
  * (94d), il controesempio (93c), il certificato, la dimostrazione scritta e
  * il verdetto; e le richieste (93e, 94e), il cui valore si calcola, si
  * rilegge e si dimostra.
+ *
+ * L'ordine delle due ricerche è fisso, a fette: la deduzione (682), la
+ * figura che smentisce (685), le dimostrazioni in coordinate (93, 94) e il
+ * campione esatto per le tesi che una scatola non smentisce (93c). Le prime
+ * due sono corte sia quando riescono sia quando no, e il lavoro lungo tocca
+ * solo a chi non è deciso da loro.
  */
 
 /* Le tesi di un enunciato: le sue, oppure quella della richiesta con il
@@ -240877,13 +241050,302 @@ static int gm_deduce(const GeoStatement *s, const GmClaims *claims, int witness,
     return 1;
 }
 
+/* -----------------------------------------------------------------------------
+ * 685. Una figura in cui la tesi è falsa
+ * -----------------------------------------------------------------------------
+ *
+ * La seconda delle due ricerche (quella dei controesempi), per ogni
+ * enunciato la cui tesi fallisce in una figura generica delle ipotesi. Il
+ * campione esatto di 93c vuole coordinate razionali, e non sa mettere un
+ * angolo di 50 gradi o un poligono convesso con due lati uguali; qui la
+ * figura è quella di 684, e la certifica una scatola.
+ *
+ * 685a. LA TESI. Fallisce se uno dei suoi polinomi non è zero, o un segno è
+ *       quello opposto (gm_wit_denials()); gli angoli e le lunghezze che
+ *       nomina entrano nelle condizioni come quelli delle ipotesi.
+ * 685b. LA RICERCA. Da poche partenze di 684 si guarda, in virgola mobile,
+ *       se la tesi fallisce con un margine. Se vale in GE_DENY_FIGURES figure
+ *       si smette: un'uguaglianza che vale lì o è vera, o fallisce solo in
+ *       figure speciali. Una disuguaglianza invece (|BC| < 7, un punto dentro
+ *       un angolo) può fallire in una piccola parte delle figure: il segno
+ *       opposto si aggiunge alle condizioni, e la discesa ci va da sé.
+ * 685c. IL CERTIFICATO. Si prova prima il controesempio esatto di 93c, che si
+ *       legge meglio; poi la figura trovata, con la scatola di 96d:
+ *
+ *           refutation c
+ *           [implied ...]
+ *           witness ...
+ *
+ *       e checker.c (680h) controlla che la figura c'è e che nella scatola la
+ *       tesi è falsa. La virgola mobile non decide nulla.
+ * 685d. LE POSIZIONI SPECIALI. Se nelle figure generiche la tesi vale, può
+ *       ancora fallire dove due punti coincidono, il caso che chi scrive un
+ *       enunciato dimentica: D \in \overline{AB} può essere A, e allora
+ *       l'angolo ADC non c'è. Per ogni coppia si cerca una figura
+ *       dell'enunciato con un punto scritto al posto dell'altro (la riga
+ *       same del certificato).
+ * 685e. TUTTI SU UNA RETTA. L'altra posizione dimenticata: l'angolo ABC è
+ *       uguale all'angolo ACB anche se A sta tra B e C (due angoli nulli), e
+ *       |AB| = |AC| no. Il campione esatto di 93c si cerca anche con le
+ *       coordinate diverse dalla prima tutte nulle.
+ *
+ * 685f. GLI ANGOLI NULLI E PIATTI. Un angolo di tre punti allineati misura 0
+ *       o 180 gradi, dove la derivata del suo coseno è nulla: come incognita
+ *       renderebbe singolare il sistema della scatola. Si riconosce
+ *       dall'enunciato (l'ipotesi dice 0 o 180) o dalla costruzione (il
+ *       prodotto vettore dei lati è il polinomio nullo), e il certificato ne
+ *       dà la misura esatta (680i di checker.c).
+ *
+ * Why prima delle dimostrazioni in coordinate (93): una tesi falsa le fa
+ * lavorare fino in fondo al loro budget, molti secondi, mentre qui bastano
+ * poche partenze; e una tesi vera costa solo quelle.
+ */
+
+#define GE_DENY_STARTS 10       /* partenze per ogni tesi */
+#define GE_DENY_FIGURES 3       /* figure in cui la tesi vale, poi si smette */
+#define GE_DENY_SPECIAL 3       /* partenze per una posizione speciale, o per un segno */
+#define GE_DENY_PUSHED 12       /* segni provati, i primi */
+#define GE_DENY_MARGIN 1e-3     /* quanto deve fallire, rispetto ai termini */
+
+/* 685b. La tesi di gm_denial fallisce nella figura x[] con il margine? Le
+ * condizioni sono già in ge_figure. */
+static int ge_denied(const GmModel *m, double *x) {
+    if (gm_denial.always) return 1;
+    ge_figure_fill(m, x);
+    if (gm_denial.measure) {
+        double sum = gm_double_of(gm_denial.form.constant);
+        for (int k = 0; k < gm_angle_count; k++) sum += gm_double_of(gm_denial.form.angle[k]) * ge_figure.degree[k];
+        for (int j = 0; j < m->st->letter_count; j++)
+            if (!frac_is_zero(gm_denial.form.letter[j])) sum += gm_double_of(gm_denial.form.letter[j]) * x[gm_var(GV_LETTER, j, 0)];
+        return gm_num_abs(sum) > 180 * GE_DENY_MARGIN;
+    }
+    int terms = ge_figure.terms, fails = 0;
+    for (int i = 0; i < gm_denial.count && !fails; i++) {
+        int full = 0;
+        GeSparse p = ge_sparse(gm_denial.poly[i], &full);
+        double value = full ? 0 : ge_sparse_value(p, x, 0), margin = GE_DENY_MARGIN * (1e-3 + ge_sparse_value(p, x, 1));
+        fails = value > margin || (gm_denial.strict[i] == 2 && value < -margin);
+    }
+    ge_figure.terms = terms;
+    return fails;
+}
+
+/* 93c, 685c. Cerca un campione esatto delle ipotesi del modello m, che ha già
+ * tradotto le tesi claims, in cui una è falsa; mode è l'exact di
+ * gm_find_sample(). Ritorna 1 con il verdetto: REFUTED con il certificato
+ * accettato, NOT PROVED se è respinto. */
+static int gm_exact_counterexample(GmModel *m, const GmClaims *claims, int mode, Verdict *verdict) {
+    static char reason[512], detail[2048];
+    GmSample x;
+    for (unsigned long long seed = 1; seed <= 3; seed++) {
+        size_t mark = arena_used;
+        if (!gm_find_sample(m, &x, seed, mode)) { arena_used = mark; continue; }
+        int failing = -1;
+        for (int c = 0; c < claims->count && failing < 0; c++)
+            if (gm_claim_fails(m, claims->claim[c], &x) == 1) failing = c;
+        if (failing < 0) { arena_used = mark; continue; }
+        certificate_length = 0;
+        certificate_broken = 0;
+        certificate_text[0] = 0;
+        gm_cert_statement(m, claims->claim, claims->count);
+        gm_cert_sample(m, &x);
+        cert_add("end\n");
+        const char *checked = NULL;
+        if (!gm_checked(&checked)) {
+            snprintf(reason, sizeof reason, "geometry (chapter 93): %s", checked);
+            *verdict = (Verdict){.outcome = NOT_PROVED, .reason = reason};
+            return 1;
+        }
+        gm_sample_text(m, &x, detail, sizeof detail);
+        proof_reset();
+        proof_add("\\textbf{Counterexample.} With $%s$ every hypothesis holds and $%.*s$ fails; the independent checker "
+                  "recomputed every hypothesis and the claim with exact numbers.", detail, claims->claim[failing]->length,
+                  claims->claim[failing]->text);
+        *verdict = (Verdict){.outcome = REFUTED, .method = "by an exact counterexample", .detail = detail,
+                             .proof = proof_broken ? NULL : proof_text, .certificate = certificate_text};
+        return 1;
+    }
+    return 0;
+}
+
+/* 685d. Una posizione speciale: nell'enunciato, al posto di from[k] si scrive
+ * to[k], in ordine, per k < count. Con count 0 la figura è generica. */
+#define GE_SAME 4
+typedef struct { int count, from[GE_SAME], to[GE_SAME]; } GeSame;
+
+/* 685c. Certifica la figura della partenza start, in cui la tesi c è falsa,
+ * con i punti di same messi insieme. Ritorna 1 con il verdetto REFUTED se il
+ * certificato è accettato. */
+static int ge_refuted_at(const GeoStatement *s, const GmClaims *claims, int c, GmModel *m, const GeSame *same, int start, Verdict *verdict) {
+    static GmWitSearch search;
+    static char figure[1024];
+    for (int attempt = 3 * start; attempt < 3 * start + 3; attempt++) {
+        const char *why = NULL;
+        certificate_length = 0;
+        certificate_broken = 0;
+        certificate_text[0] = 0;
+        gm_cert_header(s, claims->claim, claims->count);
+        for (int k = 0; k < same->count; k++) cert_add("same %d %d\n", same->from[k], same->to[k]);
+        gm_cert_points(m);
+        cert_add("refutation %d\n", c);
+        if (!ge_figure_candidate(m, &search, attempt, figure, sizeof figure)) continue;
+        cert_add("end\n");
+        if (!gm_checked(&why)) continue;
+        const GeoNode *n = claims->claim[c];
+        proof_reset();
+        proof_add("\\textbf{Counterexample.} Near $%s$ every hypothesis holds and $%.*s$ %s: the independent checker verified, "
+                  "with rational intervals, that a configuration satisfying every hypothesis exists in small boxes around these "
+                  "values (Krawczyk's test, chapter 96) and that the claim does not hold in it.", figure, n->length, n->text,
+                  same->count ? "fails or does not exist" : "fails");
+        for (int k = 0; k < same->count; k++)
+            proof_add("%s$%s = %s$%s", k ? ", " : " The hypotheses allow ", s->point_name[same->from[k]], s->point_name[same->to[k]], k + 1 < same->count ? "" : ".");
+        *verdict = (Verdict){.outcome = REFUTED, .method = "by a figure of the hypotheses in which the claim fails, certified with intervals",
+                             .detail = figure, .proof = proof_broken ? NULL : proof_text, .certificate = certificate_text};
+        return 1;
+    }
+    return 0;
+}
+
+/* 685d. Il nodo n con il punto to al posto di from. */
+static GeoNode *ge_renamed(const GeoNode *n, int from, int to) {
+    if (!n) return NULL;
+    GeoNode *r = arena_alloc(sizeof *r);
+    if (!r) return NULL;
+    *r = *n;
+    for (int i = 0; i < GEO_PLIST; i++) if (r->p[i] == from) r->p[i] = to;
+    r->a = ge_renamed(n->a, from, to);
+    r->b = ge_renamed(n->b, from, to);
+    for (int i = 0; i < 3; i++) r->coord[i] = ge_renamed(n->coord[i], from, to);
+    return r;
+}
+
+/* 685d. Il valore di n, somma e prodotto di lunghezze e numeri, è zero perché
+ * vi compare |PP|? Ritorna 1 se sì, 0 se non si vede. */
+static int ge_vanishes(const GeoNode *n) {
+    switch (n->kind) {
+    case GN_NUMBER: return frac_is_zero(n->value);
+    case GN_LENGTH: return n->p[0] == n->p[1];
+    case GN_MUL: return ge_vanishes(n->a) || ge_vanishes(n->b);
+    case GN_DIV: return ge_vanishes(n->a);
+    case GN_ADD: return ge_vanishes(n->a) && ge_vanishes(n->b);
+    default: return 0;
+    }
+}
+
+/* 685d. Il nodo della lunghezza |PQ| se n è |PQ| per un numero diverso da
+ * zero, o NULL. */
+static const GeoNode *ge_sole_length(const GeoNode *n) {
+    if (n->kind == GN_LENGTH) return n->p[0] != n->p[1] ? n : NULL;
+    if (n->kind == GN_MUL && n->a->kind == GN_NUMBER && !frac_is_zero(n->a->value)) return ge_sole_length(n->b);
+    if (n->kind == GN_DIV && n->b->kind == GN_NUMBER) return ge_sole_length(n->a);
+    return NULL;
+}
+
+/* 685d. Mette in *t l'enunciato s con i punti di same insieme. Dove
+ * un'ipotesi dice allora |PQ| = 0 anche P e Q sono un punto solo, e la coppia
+ * si aggiunge a same: con A = B un lato |CD| = |AB| è nullo. Ritorna 0 se
+ * le coppie sono troppe o l'arena è piena. */
+static int ge_special(const GeoStatement *s, GeSame *same, GeoStatement *t) {
+    *t = *s;
+    for (int k = 0; k < same->count; k++) {
+        for (int h = 0; h < t->hypothesis_count; h++) {
+            t->hypothesis[h] = ge_renamed(t->hypothesis[h], same->from[k], same->to[k]);
+            if (!t->hypothesis[h] || failure) return 0;
+        }
+        for (int h = 0; h < t->hypothesis_count && k + 1 == same->count; h++) {
+            const GeoNode *n = t->hypothesis[h], *zero;
+            if (n->kind != GN_EQ || n->a->vector) continue;
+            zero = ge_vanishes(n->a) ? ge_sole_length(n->b) : ge_vanishes(n->b) ? ge_sole_length(n->a) : NULL;
+            if (!zero) continue;
+            if (same->count == GE_SAME) return 0;
+            same->from[same->count] = zero->p[0] > zero->p[1] ? zero->p[0] : zero->p[1];
+            same->to[same->count++] = zero->p[0] < zero->p[1] ? zero->p[0] : zero->p[1];
+        }
+    }
+    return 1;
+}
+
+/* 685. Cerca una figura delle ipotesi di s in cui la tesi c è falsa, con i
+ * punti di same insieme (685d). Ritorna 1 con il verdetto REFUTED. Con
+ * *exact a zero prova prima il controesempio esatto, una volta. */
+static int ge_refute_claim(const GeoStatement *s, const GmClaims *claims, int c, GeSame *same, int *exact, Verdict *verdict) {
+    static GmModel model;
+    static GeoStatement special;
+    const GeoStatement *whole = s;
+    int measure[GEO_ATOMS], measures, pure = 0, ready = 0, holds = 0;
+    gm_wit_denied = claims->claim[c];
+    if (same->count) {
+        if (!ge_special(s, same, &special)) return 0;
+        for (int k = 0; k < same->count && gm_wit_denied; k++) gm_wit_denied = ge_renamed(gm_wit_denied, same->from[k], same->to[k]);
+        if (failure || !gm_wit_denied) return 0;
+        s = &special;
+    }
+    if (!gm_build(s, &model, measure, &measures)) return 0;
+    for (int j = same->count - 1; j >= 0; j--)
+        for (int k = 0; k < s->dimension; k++) model.point[same->from[j]][k] = model.point[same->to[j]][k];
+    for (int k = 0; k < measures; k++) pure |= measure[k] > GM_NICE_MEASURE;
+    for (gm_wit_pushed = -1; gm_wit_pushed < GE_DENY_PUSHED; gm_wit_pushed++) {
+        /* La prima volta la figura è libera; poi un segno opposto alla volta. */
+        int pushed = gm_wit_pushed >= 0, tries = pushed || same->count ? GE_DENY_SPECIAL : GE_DENY_STARTS;
+        if (pushed && (same->count || gm_wit_pushed >= gm_denial.count)) break;
+        if (pushed && gm_denial.strict[gm_wit_pushed] != 1) continue;
+        ready = holds = 0;
+        for (int start = 0; start < tries && holds < GE_DENY_FIGURES; start++) {
+            double x[QP_VARS];
+            /* La certificazione prima può aver tolto delle ipotesi. */
+            if (!ready) {
+                memset(gm_wit_implied, 0, sizeof gm_wit_implied);
+                ready = gm_wit_conditions(&model) && ge_figure_load(&model);
+                for (int i = 0; i < gw.inequalities; i++) if (gw.strict[i] && !gw.inequality[i].count) ready = 0;
+                if (!ready && !pushed) return 0;
+                if (!ready) break;          /* quel segno le ipotesi lo escludono */
+            }
+            ge_figure_start(&model, start, x);
+            if (!ge_figure_descend(&model, x)) continue;
+            if (!ge_denied(&model, x)) { holds++; continue; }
+            if (!*exact && !pure && !same->count && gm_exact_counterexample(&model, claims, 1, verdict)) return 1;
+            *exact = 1;
+            ready = 0;
+            if (ge_refuted_at(whole, claims, c, &model, same, start, verdict)) return 1;
+            failure = NULL;
+        }
+    }
+    /* 685e. L'ultima figura speciale: tutti i punti su una retta. */
+    return !same->count && !pure && gm_exact_counterexample(&model, claims, 2, verdict);
+}
+
+/* 685. Cerca una figura delle ipotesi di s in cui una delle tesi claims è
+ * falsa. Ritorna 1 con il verdetto REFUTED, e il certificato accettato. */
+static int ge_refute(const GeoStatement *s, const GmClaims *claims, Verdict *verdict) {
+    size_t mark = arena_used;
+    int found = 0, exact = 0;
+    for (int c = 0; c < claims->count && !found; c++) {
+        GeSame generic = {0};
+        found = ge_refute_claim(s, claims, c, &generic, &exact, verdict);
+        arena_used = mark;
+        failure = NULL;
+    }
+    for (int c = 0; c < claims->count && !found; c++)
+        for (int b = 1; b < s->point_count && !found; b++)
+            for (int a = 0; a < b && !found; a++) {
+                GeSame same = {.count = 1, .from = {b}, .to = {a}};
+                found = ge_refute_claim(s, claims, c, &same, &exact, verdict);
+                arena_used = mark;
+                failure = NULL;
+            }
+    gm_wit_denied = NULL;
+    gm_wit_pushed = -1;
+    memset(gm_wit_implied, 0, sizeof gm_wit_implied);
+    return found;
+}
+
 /* Decide l'enunciato s con le tesi claims (93a-93c) e ritorna il verdetto:
  * PROVED e REFUTED solo con il certificato accettato. Con witness (una
  * richiesta, 93e) PROVED vuole anche un testimone accettato delle ipotesi
  * (capitolo 96): senza, le ipotesi potrebbero non avere nessuna figura, e
  * la tesi sarebbe vera solo perché non c'è nulla da controllare. */
 static Verdict gm_decide(const GeoStatement *s, GmClaims *claims, int witness) {
-    static char reason[512], detail[2048], figure[1024];
+    static char reason[512], figure[1024];
     static GmModel model;
     GmModel *m = &model;
     /* Why: un conto precedente (il valore di una richiesta) può aver
@@ -240891,8 +241353,11 @@ static Verdict gm_decide(const GeoStatement *s, GmClaims *claims, int witness) {
      * "non lo so" senza provare. */
     failure = NULL;
     gm_statement_work = 0;
-    Verdict deduced;
-    if (gm_deduce(s, claims, witness, &deduced)) return deduced;
+    Verdict decided_early;
+    if (gm_deduce(s, claims, witness, &decided_early)) return decided_early;
+    /* Il valore di una richiesta è già quello di una figura: non c'è da
+     * smentirlo. */
+    if (!witness && ge_refute(s, claims, &decided_early)) return decided_early;
     int measure[GEO_ATOMS], measures;
     if (!gm_build(s, m, measure, &measures)) {
         snprintf(reason, sizeof reason, "geometry (chapter 92): %s", m->problem ? m->problem : "the coordinate model could not be built");
@@ -241107,33 +241572,8 @@ static Verdict gm_decide(const GeoStatement *s, GmClaims *claims, int witness) {
         snprintf(reason, sizeof reason, "geometry (chapter 93): %s", why);
         return (Verdict){.outcome = NOT_PROVED, .reason = reason};
     }
-    GmSample x;
-    for (unsigned long long seed = 1; seed <= 3; seed++) {
-        size_t mark = arena_used;
-        if (!gm_find_sample(m, &x, seed, 1)) { arena_used = mark; continue; }
-        int failing = -1;
-        for (int c = 0; c < claims->count && failing < 0; c++)
-            if (gm_claim_fails(m, claims->claim[c], &x) == 1) failing = c;
-        if (failing < 0) { arena_used = mark; continue; }
-        certificate_length = 0;
-        certificate_broken = 0;
-        certificate_text[0] = 0;
-        gm_cert_statement(m, claims->claim, claims->count);
-        gm_cert_sample(m, &x);
-        cert_add("end\n");
-        const char *checked = NULL;
-        if (!gm_checked(&checked)) {
-            snprintf(reason, sizeof reason, "geometry (chapter 93): %s", checked);
-            return (Verdict){.outcome = NOT_PROVED, .reason = reason};
-        }
-        gm_sample_text(m, &x, detail, sizeof detail);
-        proof_reset();
-        proof_add("\\textbf{Counterexample.} With $%s$ every hypothesis holds and $%.*s$ fails; the independent checker "
-                  "recomputed every hypothesis and the claim with exact numbers.", detail, claims->claim[failing]->length,
-                  claims->claim[failing]->text);
-        return (Verdict){.outcome = REFUTED, .method = "by an exact counterexample", .detail = detail,
-                         .proof = proof_broken ? NULL : proof_text, .certificate = certificate_text};
-    }
+    Verdict refuted;
+    if (gm_exact_counterexample(m, claims, 1, &refuted)) return refuted;
     snprintf(reason, sizeof reason, "geometry (chapter 93): %s", why);
     return (Verdict){.outcome = NOT_PROVED, .reason = reason};
 }

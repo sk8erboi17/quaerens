@@ -37,7 +37,12 @@ tutta (capitoli 92-95 di main.c, sezione 5.31 di INSTRUCTION.md):
              capitoli 680-684);
   chase      le stesse figure contro il solo verificatore (l'eseguibile di
              checker.c, ultimo argomento): si compiono tutti i passi che
-             accetta, poi gli si propongono le tesi false.
+             accetta, poi gli si propongono le tesi false;
+  refutations tesi sbagliate o d'ordine sulle stesse figure, anche con
+             un'ipotesi in meno: la figura di ogni FALSE (capitolo 685, 680h di
+             checker.c) si rilegge e si misura, e i suoi certificati si
+             guastano a caso; quelli ancora accettati devono smentire
+             l'enunciato guastato (vuole il verificatore, ultimo argomento).
 
 Per deductions e chase l'oracolo rifà la figura molte volte con altri
 parametri, controlla che ogni ipotesi valga, e misura la tesi: falsa in una
@@ -626,6 +631,8 @@ def ge_holds(z, atom):
     x, y = ge_value(z, a[0]), ge_value(z, a[1])
     if x is None or y is None:
         return False
+    if w in ('lt', 'le'):
+        return x < y - GE_NEAR if w == 'lt' else x < y + GE_NEAR
     return abs(x - y) < GE_NEAR if w == 'eq' else abs(x - y) > GE_NEAR
 
 
@@ -662,7 +669,7 @@ def ge_tex(x):
         return '%s \\ne %s' % tuple(points)
     # Un'uguaglianza tra ampiezze e numeri: i numeri sono gradi.
     degrees = 'angle' in str(a)
-    return (' = ' if w == 'eq' else ' \\ne ').join(ge_tex(t) + ('^{\\circ}' if degrees and t[0] == 'num' else '') for t in a)
+    return {'eq': ' = ', 'ne': ' \\ne ', 'lt': ' < ', 'le': ' \\le '}[w].join(ge_tex(t) + ('^{\\circ}' if degrees and t[0] == 'num' else '') for t in a)
 
 
 def ge_lisp(x, degrees=False):
@@ -1059,14 +1066,438 @@ def run_chase():
         SEED, total, accepted_steps, bugs, false_tried, true_accepted, true_tried))
 
 
+# -----------------------------------------------------------------------------
+# refutations: le figure che smentiscono (685 di main.c, 680h di checker.c).
+#
+# Un certificato di confutazione dice: c'è una figura delle ipotesi in cui la
+# tesi c è falsa, vicina ai numeri scritti. L'oracolo rilegge il certificato
+# con un valutatore suo, mette i punti dove dicono i numeri, li sistema con
+# Gauss-Newton sulle ipotesi (la scatola può essere larga) e misura ipotesi e
+# tesi in virgola mobile: se un'ipotesi non vale, o la tesi vale, il
+# certificato accettato è falso. Lo stesso per i certificati guastati.
+
+
+class GeUnknown(Exception):
+    """Un'espressione che il valutatore non conosce, o senza valore."""
+
+
+def ge_parse(text):
+    """Un'espressione del certificato: numeri, nomi e liste."""
+    stack = [[]]
+    for w in re.findall(r'[()]|[^\s()]+', text):
+        if w == '(':
+            stack.append([])
+        elif w == ')':
+            done = stack.pop()
+            if not stack:
+                raise GeUnknown(text)
+            stack[-1].append(done)
+        else:
+            stack[-1].append(w)
+    if len(stack) != 1:
+        raise GeUnknown(text)
+    return stack[0]
+
+
+class GeWitness:
+    """Il testo di una confutazione o di un controesempio: le ipotesi, le tesi
+    con i punti di same insieme, le costruzioni dei punti, i valori."""
+
+    def __init__(self, text):
+        self.d, self.hypotheses, self.claims, self.build, self.value, self.boxed = 2, [], [], [], {}, []
+        self.refuted = None
+        for line in text.splitlines():
+            w = line.split()
+            if not w:
+                continue
+            if w[0] == 'dimension':
+                self.d = int(w[1])
+            elif w[0] in ('hypothesis', 'claim'):
+                (self.hypotheses if w[0] == 'hypothesis' else self.claims).append(ge_parse(line[len(w[0]):])[0])
+            elif w[0] == 'same':
+                self.hypotheses = [self.renamed(x, 'p' + w[1], 'p' + w[2]) for x in self.hypotheses]
+                self.claims = [self.renamed(x, 'p' + w[1], 'p' + w[2]) for x in self.claims]
+            elif w[0] == 'point':
+                self.build.append((w[1], None if w[2] == 'free' else int(w[3])))
+            elif w[0] == 'refutation':
+                self.refuted = int(w[1])
+            elif w[0] in ('value', 'box'):
+                self.value[w[1]] = sum(float(Fraction(q)) for q in w[2:]) / len(w[2:])
+                if w[0] == 'box' and w[1][0] in 'xyztuv':
+                    self.boxed.append(w[1])
+
+    def renamed(self, x, old, new):
+        return [self.renamed(y, old, new) for y in x] if isinstance(x, list) else new if x == old else x
+
+    def points(self, value):
+        """I punti dai valori; quelli senza valore non sono nominati."""
+        z = {}
+        for i, h in self.build:
+            try:
+                if h is None:
+                    z['p' + i] = [value[c + i] for c in 'xyz'[:self.d]]
+                    continue
+                x = self.hypotheses[h]
+                if x[0] == 'peq':
+                    z['p' + i] = self.vector(z, value, x[2] if x[1] == 'p' + i else x[1])
+                    continue
+                t = value['t%d' % h]
+                if x[0] == 'in-angle':
+                    a, o, c = (z[k] for k in x[2:])
+                    v = value['v%d' % h]
+                    z['p' + i] = [q + t * (p - q) + v * (r - q) for p, q, r in zip(a, o, c)]
+                elif x[0] == 'on-segment' and x[1] != 'p' + i:
+                    o, a = z[x[1]], z[x[3] if x[2] == 'p' + i else x[2]]
+                    z['p' + i] = [q + t * (q - p) for p, q in zip(a, o)]
+                else:
+                    a, b = z[x[2]], z[x[3]]
+                    z['p' + i] = [p + t * (q - p) for p, q in zip(a, b)]
+            except KeyError:
+                pass
+        return z
+
+    def vector(self, z, value, x):
+        if isinstance(x, str):
+            if x not in z:
+                raise GeUnknown(x)
+            return z[x]
+        if x[0] == '+':
+            return [sum(c) for c in zip(*(self.vector(z, value, y) for y in x[1:]))]
+        if x[0] == '-' and len(x) == 3:
+            return [p - q for p, q in zip(self.vector(z, value, x[1]), self.vector(z, value, x[2]))]
+        if x[0] == '/':
+            k = self.number(z, value, x[2])
+            return [p / k for p in self.vector(z, value, x[1])]
+        if x[0] == '*':
+            k = self.number(z, value, x[1])
+            return [k * p for p in self.vector(z, value, x[2])]
+        raise GeUnknown(str(x))
+
+    def side(self, z, a, b):
+        if a not in z or b not in z:
+            raise GeUnknown(a + b)
+        return [q - p for p, q in zip(z[a], z[b])]
+
+    def number(self, z, value, x):
+        """Il valore di un termine numerico; le ampiezze in gradi."""
+        if isinstance(x, str):
+            try:
+                return float(Fraction(x))
+            except ValueError:
+                raise GeUnknown(x)
+        w = x[0]
+        if w == 'letter':
+            if 'u' + x[1] not in value:
+                raise GeUnknown(str(x))
+            return value['u' + x[1]]
+        if w == 'degrees':
+            return self.number(z, value, x[1])
+        if w == 'length':
+            return math.hypot(*self.side(z, x[1], x[2]))
+        if w == 'angle':
+            u, v = self.side(z, x[2], x[1]), self.side(z, x[2], x[3])
+            if math.hypot(*u) < GE_NEAR or math.hypot(*v) < GE_NEAR:
+                raise ZeroDivisionError
+            cosine = sum(p * q for p, q in zip(u, v)) / math.hypot(*u) / math.hypot(*v)
+            return math.degrees(math.acos(max(-1.0, min(1.0, cosine))))
+        a = [self.number(z, value, y) for y in x[1:]]
+        if w == '+':
+            return sum(a)
+        if w == '*':
+            return math.prod(a)
+        if w == '-':
+            return -a[0] if len(a) == 1 else a[0] - a[1]
+        if w == '/':
+            return a[0] / a[1]
+        if w == '^':
+            return a[0] ** a[1]
+        raise GeUnknown(str(x))
+
+    def cross(self, u, v):
+        if self.d == 2:
+            return [u[0] * v[1] - u[1] * v[0]]
+        return [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]
+
+    def measure(self, z, value, x):
+        """(uguaglianze, segni) dell'atomo x: le prime nulle, i secondi
+        positivi, dove x vale (con le condizioni di esistenza)."""
+        w, a = x[0], x[1:]
+        far = lambda p, q: math.hypot(*self.side(z, p, q))
+        if w in ('eq', 'ne', 'lt', 'le'):
+            gap = self.number(z, value, a[1]) - self.number(z, value, a[0])
+            return ([gap], []) if w == 'eq' else ([], [abs(gap) if w == 'ne' else gap])
+        if w in ('peq', 'pne'):
+            gap = [p - q for p, q in zip(self.vector(z, value, a[0]), self.vector(z, value, a[1]))]
+            return (gap, []) if w == 'peq' else ([], [math.hypot(*gap)])
+        if w in ('parallel', 'perp'):
+            u, v = self.side(z, a[0], a[1]), self.side(z, a[2], a[3])
+            return self.cross(u, v) if w == 'parallel' else [sum(p * q for p, q in zip(u, v))], [math.hypot(*u), math.hypot(*v)]
+        if w == 'triangle':
+            return [], [math.hypot(*self.cross(self.side(z, a[0], a[1]), self.side(z, a[0], a[2])))]
+        if w in ('on-line', 'on-segment', 'on-ray'):
+            p = self.vector(z, value, a[0])
+            u, v = [q - r for q, r in zip(p, z[a[1]])], self.side(z, a[1], a[2])
+            t = sum(q * r for q, r in zip(u, v))
+            signs = [far(a[1], a[2])] + ([t] if w != 'on-line' else []) + ([sum(q * q for q in v) - t] if w == 'on-segment' else [])
+            return self.cross(u, v), signs
+        if w == 'in-angle' and self.d == 2:
+            p = self.vector(z, value, a[0])
+            u, v, p = self.side(z, a[2], a[1]), self.side(z, a[2], a[3]), [q - r for q, r in zip(p, z[a[2]])]
+            turn = self.cross(u, v)[0]
+            return [], [turn * self.cross(p, v)[0], turn * self.cross(u, p)[0]]
+        if w == 'convex' and self.d == 2:
+            n = len(a)
+            area = [self.cross(self.side(z, a[i], a[(i + 1) % n]), self.side(z, a[i], a[k]))[0] for i in range(n) for k in range(n) if k not in (i, (i + 1) % n)]
+            return [], [max(min(area), -max(area))]
+        if w in ('congruent', 'similar'):
+            s = [(far(a[i], a[(i + 1) % 3]), far(a[3 + i], a[3 + (i + 1) % 3])) for i in range(3)]
+            if w == 'congruent':
+                return [p - q for p, q in s], []
+            return [s[0][0] * s[k][1] - s[k][0] * s[0][1] for k in (1, 2)], [q for pair in s for q in pair]
+        raise GeUnknown(str(x))
+
+    def polished(self):
+        """I valori, sistemati sulle uguaglianze delle ipotesi (e, per una
+        tesi \\ne o triangolo, sulla sua) con Gauss-Newton smorzato."""
+        value = dict(self.value)
+        denied = self.claims[self.refuted] if self.refuted is not None else None
+
+        def residual(v):
+            z = self.points(v)
+            r = [e for x in self.hypotheses for e in self.measure(z, v, x)[0]]
+            if denied and denied[0] in ('ne', 'triangle'):
+                r += self.measure(z, v, denied)[1]
+            return r
+        for _ in range(8):
+            r = residual(value)
+            if not self.boxed or max(map(abs, r), default=0) < 1e-11:
+                break
+            jac = []
+            for name_ in self.boxed:
+                moved = dict(value)
+                moved[name_] += 1e-6
+                jac.append([(q - p) / 1e-6 for p, q in zip(r, residual(moved))])
+            n = len(jac)
+            m = [[sum(p * q for p, q in zip(jac[i], jac[j])) + (1e-12 if i == j else 0) for j in range(n)] + [-sum(p * q for p, q in zip(jac[i], r))] for i in range(n)]
+            for i in range(n):
+                k = max(range(i, n), key=lambda j: abs(m[j][i]))
+                m[i], m[k] = m[k], m[i]
+                for j in range(n):
+                    if j != i and m[i][i]:
+                        f = m[j][i] / m[i][i]
+                        m[j] = [p - f * q for p, q in zip(m[j], m[i])]
+            for i, name_ in enumerate(self.boxed):
+                if m[i][i]:
+                    value[name_] += m[i][n] / m[i][i]
+        return value
+
+    def verdict(self):
+        """'' se nella figura ogni ipotesi vale e la tesi no, o il perché."""
+        value = self.polished()
+        z = self.points(value)
+        for x in self.hypotheses:
+            equal, signs = self.measure(z, value, x)
+            if any(abs(e) > 1e-6 for e in equal) or any(s < -1e-6 or (s < 1e-9 and x[0] not in ('le', 'on-segment', 'on-ray')) for s in signs):
+                return 'the hypothesis %s fails: %s %s' % (x, equal, signs)
+        claims = [self.claims[self.refuted]] if self.refuted is not None else self.claims
+        for x in claims:
+            try:
+                equal, signs = self.measure(z, value, x)
+            except ZeroDivisionError:
+                return ''
+            if any(abs(e) > 1e-7 for e in equal) or any(s < (-1e-9 if x[0] in ('le', 'on-segment', 'on-ray') else 1e-6 if x[0] in ('ne', 'triangle') else 1e-9) for s in signs):
+                return ''
+            if self.refuted is not None:
+                return 'the claim %s holds: %s %s' % (x, equal, signs)
+        return 'every claim holds'
+
+
+def ge_mutant(text):
+    """Il certificato text con un guasto a caso nell'enunciato, nei numeri o
+    nelle righe."""
+    lines = text.splitlines()
+    head = [i for i, l in enumerate(lines) if l.startswith(('hypothesis', 'claim'))]
+    kind = rnd.choice(['point', 'point', 'number', 'word', 'claim', 'copy', 'drop', 'value', 'index', 'same', 'swap'])
+    if kind in ('point', 'number', 'word', 'claim', 'copy'):
+        i = rnd.choice([k for k in head if lines[k].startswith('claim')] if kind == 'claim' else head)
+        words = {'eq': ['le', 'lt', 'ne'], 'lt': ['le', 'eq'], 'le': ['lt', 'eq'], 'parallel': ['perp'], 'perp': ['parallel'], 'on-segment': ['on-ray', 'on-line'],
+                 'on-ray': ['on-segment', 'on-line'], 'on-line': ['on-segment', 'on-ray'], 'congruent': ['similar'], 'similar': ['congruent']}
+        line = lines[i]
+        slots = {'point': r'p\d+', 'number': r'(?<![p\w])\d+', 'word': r'(?<=\()(?:%s)(?= )' % '|'.join(words)}
+        found = [(m, k) for k in (('point', 'number', 'word') if kind in ('claim', 'copy') else (kind,)) for m in re.finditer(slots[k], line)]
+        if not found:
+            return None
+        m, what = rnd.choice(found)
+        n = int(re.search(r'^points (\d+)', text, re.M).group(1))
+        new = 'p%d' % rnd.randrange(n) if what == 'point' else str(max(0, int(m.group()) + rnd.choice([-1, 1, 2]))) if what == 'number' else rnd.choice(words[m.group()])
+        line = line[:m.start()] + new + line[m.end():]
+        if kind == 'copy':
+            lines.insert(i + 1, line)
+        else:
+            lines[i] = line
+    elif kind == 'drop':
+        del lines[rnd.randrange(3, len(lines) - 1)]
+    elif kind == 'swap':
+        i, j = rnd.sample(range(3, len(lines) - 1), 2)
+        lines[i], lines[j] = lines[j], lines[i]
+    elif kind == 'value':
+        rows = [i for i, l in enumerate(lines) if l.startswith(('value', 'box', 'row', 'angle'))]
+        if not rows:
+            return None
+        i = rnd.choice(rows)
+        w = lines[i].split()
+        k = len(w) - 1 if w[0] != 'row' else rnd.randrange(1, len(w))
+        q = Fraction(w[k]) + rnd.choice([Fraction(1, 256), Fraction(-1, 256), Fraction(1, 2 ** 30), Fraction(1)])
+        w[k] = '%d' % q.numerator if q.denominator == 1 else '%d/%d' % (q.numerator, q.denominator)
+        lines[i] = ' '.join(w)
+    elif kind == 'index':
+        rows = [i for i, l in enumerate(lines) if l.startswith(('refutation', 'implied', 'equation', 'point'))]
+        if not rows:
+            return None
+        i = rnd.choice(rows)
+        lines[i] = re.sub(r'\d+(?=\D*$)', lambda m: str(int(m.group()) + rnd.choice([-1, 1])), lines[i])
+    else:
+        n = int(re.search(r'^points (\d+)', text, re.M).group(1))
+        if n < 2:
+            return None
+        lines.insert(max(head) + 1, 'same %d %d' % tuple(rnd.sample(range(n), 2)))
+    changed = '\n'.join(lines) + '\n'
+    return None if changed == text else changed
+
+
+def ge_ask(texts):
+    """Le risposte del solo verificatore a molti certificati interi."""
+    path = os.path.join(WORK, 'refutations_%d.cert' % SEED)
+    with open(path, 'w') as f:
+        f.write(''.join(texts))
+    out = subprocess.run([sys.argv[6], path], capture_output=True, text=True, timeout=3600).stdout
+    answers = re.findall(r'^\D*\d+\D*?(ACCEPTED|REJECTED|CANNOT CHECK)', out, re.M)
+    return [a == 'ACCEPTED' for a in answers] if len(answers) == len(texts) else None
+
+
+def ge_order(z, n):
+    """Una tesi d'ordine tra due lunghezze, o tra una lunghezza e un numero."""
+    p, q = rnd.sample(list(itertools.combinations(range(n), 2)), 2)
+    other = ('length',) + q if rnd.random() < 0.6 else ('num', max(1, round(ge_length(z, *p) + rnd.choice([-2, -1, 1, 2]))))
+    pair = [('length',) + p, other]
+    rnd.shuffle(pair)
+    return (rnd.choice(['lt', 'le']),) + tuple(pair)
+
+
+def run_refutations():
+    """Tesi false (o d'ordine) su figure a passi: ogni FALSE deve avere una
+    figura che l'oracolo conferma; e nessun certificato guastato è accettato
+    se la sua figura non smentisce l'enunciato guastato."""
+    made = []
+    while len(made) < COUNT:
+        n, steps, atoms, samples = ge_figure()
+        claims = [c for c in ge_claims(n, samples[0]) if c not in atoms]
+        roll = rnd.random()
+        if roll < 0.25 or not claims:
+            claim = ge_order(samples[0], n)
+        else:
+            claim = rnd.choice(claims) if roll < 0.35 else ge_perturbed(rnd.choice(claims))
+            if max(ge_points(claim)) >= n or len(set(claim[1:])) < len(claim) - 1:
+                continue
+        # A volte un'ipotesi in meno: la tesi può fallire solo allora.
+        if len(atoms) > 2 and rnd.random() < 0.3:
+            atoms = [a for a in atoms if a != atoms[rnd.randrange(1, len(atoms))]]
+            samples = None
+        made.append((n, atoms, claim, samples and all(ge_holds(z, claim) for z in samples)))
+    path = os.path.join(WORK, 'geometry_%s_%d.tex' % (FAMILY, SEED))
+    certificates = path[:-4] + '.cert'
+    with open(path, 'w') as f:
+        f.write('\\begin{enumerate}\n%s\\end{enumerate}\n' % ''.join('\\item $\\displaystyle %s$\n' % ge_text(n, a, c) for n, a, c, _ in made))
+    out = subprocess.run([MR, '--certificates', certificates, path], capture_output=True, text=True, timeout=7200).stdout
+    verdicts = {int(m.group(1)): m.group(2) for m in re.finditer(r'^\s*(\d+)\. (PROVED|FALSE|NOT PROVED|UNSUPPORTED|SOLVED)', out, re.M)}
+    texts = re.findall(r'^certificate geometry\n.*?^end\n', open(certificates).read(), re.M | re.S)
+    figures = [t for t in texts if re.search(r'^(refutation|counterexample)', t, re.M)]
+    refuted = [i for i in range(1, COUNT + 1) if verdicts.get(i) == 'FALSE']
+    bugs = special = unread = 0
+    if len(figures) != len(refuted):
+        print('BUG: %d refutations but %d certificates with a figure' % (len(refuted), len(figures)))
+    for i, text in zip(refuted, figures):
+        n, atoms, claim, truth = made[i - 1]
+        try:
+            w = GeWitness(text)
+            why = w.verdict()
+            # L'enunciato del certificato è quello generato, a meno di same?
+            same = [x for x in re.findall(r'^same (\d+) (\d+)$', text, re.M)]
+            z = w.points(w.polished())
+            where = list(range(n))
+            for a, b in same:
+                where = [int(b) if k == int(a) else k for k in where]
+            figure = [complex(*z['p%d' % k]) if 'p%d' % k in z else None for k in where]
+            if not why and all(p is not None for p in figure):
+                bad = [a for a in atoms if not ge_near(figure, a, True)]
+                if bad or ge_near(figure, claim, False):
+                    why = 'in the statement as generated %s' % (('the hypothesis %s fails' % (bad[0],)) if bad else 'the claim holds')
+        except GeUnknown as e:
+            unread += 1
+            print('SUSPECT %d: the oracle does not read %s' % (i, e))
+            continue
+        special += truth is True and not why
+        if why:
+            bugs += 1
+            print('BUG %d: FALSE, but %s: %s' % (i, why, ge_text(n, atoms, claim)))
+    for i, (n, atoms, claim, truth) in enumerate(made, 1):
+        if truth is False and verdicts.get(i) == 'PROVED':
+            bugs += 1
+            print('BUG %d: PROVED, but the claim fails in a figure of the oracle: %s' % (i, ge_text(n, atoms, claim)))
+        elif truth is False and verdicts.get(i) != 'FALSE':
+            print('NOTE %d: %s, false in a figure: %s' % (i, verdicts.get(i), ge_text(n, atoms, claim)))
+    # I certificati guastati.
+    mutants = [m for t in figures for m in (ge_mutant(t) for _ in range(GE_MUTANTS)) if m]
+    answers = []
+    for k in range(0, len(mutants), 200):
+        block = mutants[k:k + 200]
+        got = ge_ask(block)
+        answers += got if got else [ge_ask([m]) == [True] for m in block]
+    accepted = 0
+    for m, ok in zip(mutants, answers):
+        if not ok:
+            continue
+        accepted += 1
+        try:
+            why = GeWitness(m).verdict() if re.search(r'^(refutation|counterexample)', m, re.M) else ''
+        except GeUnknown:
+            unread += 1
+            continue
+        if why:
+            bugs += 1
+            with open(os.path.join(WORK, 'refutation_bug_%d_%d.cert' % (SEED, bugs)), 'w') as f:
+                f.write(m)
+            print('BUG: the checker accepts an altered refutation, but %s' % why)
+    false = sum(t is False for *_, t in made)
+    print('seed %d, family refutations: %d statements, %d refuted (%d of the %d that fail in a sample, %d in a special position), %d bugs, %d altered certificates, %d still accepted and confirmed, %d not read' % (
+        SEED, COUNT, len(refuted), sum(made[i - 1][3] is False for i in refuted), false, special, bugs, len(mutants), accepted, unread))
+
+
+GE_MUTANTS = 40
+
+
+def ge_near(z, atom, holds):
+    """ge_holds() con la tolleranza dei numeri di una scatola: con holds
+    l'atomo vale a meno di 1e-6, senza vale a meno di 1e-9."""
+    global GE_NEAR
+    kept = GE_NEAR
+    if atom[0] in ('ne', 'triangle', 'convex', 'in-angle', 'lt'):
+        GE_NEAR = 1e-9
+    else:
+        GE_NEAR = 1e-6 if holds else 1e-8
+    answer = ge_holds(z, atom)
+    GE_NEAR = kept
+    return answer
+
+
 def main():
     os.makedirs(WORK, exist_ok=True)
-    if FAMILY in ('deductions', 'chase'):
-        run_deductions() if FAMILY == 'deductions' else run_chase()
+    if FAMILY in ('deductions', 'chase', 'refutations'):
+        {'deductions': run_deductions, 'chase': run_chase, 'refutations': run_refutations}[FAMILY]()
         return
     if FAMILY != 'affine':
         if FAMILY not in REQUESTS:
-            sys.exit('unknown family %s: affine, deductions, chase, %s' % (FAMILY, ', '.join(sorted(REQUESTS))))
+            sys.exit('unknown family %s: affine, deductions, chase, refutations, %s' % (FAMILY, ', '.join(sorted(REQUESTS))))
         run_requests()
         return
     statements = []
