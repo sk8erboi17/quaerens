@@ -343,6 +343,7 @@
  *       12.22b test_exact_integral_transforms
  *       12.23 test_principal_values
  *       12.24 test_nonlinear_phase
+ *       12.25 test_split_integrals
  *   13. Limiti
  *       13.1 test_limits
  *       13.1a test_divergent_logarithmic_limits
@@ -486,6 +487,10 @@
  *       16.18 test_normal_quantiles
  *       16.19 test_normal_comparisons
  *       16.20 test_constant_order
+ *       16.21 test_expectation_integrals
+ *       16.22 test_estimability_targets
+ *       16.23 test_event_probabilities
+ *       16.24 test_expectation_statements
  *   17. Analisi in più variabili
  *       17.1 test_multivariable_calculus
  *       17.2 test_book_free_extrema
@@ -1037,6 +1042,10 @@
  *       25.180a test_induced_widening_certificates
  *       25.181 test_galois_table_certificates
  *       25.85 test_improper_integral_certificates
+ *       25.85a test_primitive_integral_certificates
+ *       25.85b test_expectation_certificates
+ *       25.85c test_estimability_certificates
+ *       25.85d test_statement_mean_certificates
  *       25.86 test_normal_product_certificates
  *       25.87 test_witness_chain_certificates
  *       25.88 test_case_tree_certificates
@@ -5332,6 +5341,7 @@ static int check_calculus(const char *path, int expected) {
         int gaussian = ray || strstr(verdict.certificate, "certificate gaussian-integral\n") == verdict.certificate;
         if (!gaussian && strncmp(verdict.certificate, "certificate derivative", 22) != 0 && strncmp(verdict.certificate, "certificate antiderivative", 26) != 0 &&
             strncmp(verdict.certificate, "certificate integral", 20) != 0 &&
+            strncmp(verdict.certificate, "certificate primitive-integral\n", 31) != 0 &&
             strncmp(verdict.certificate, "certificate absolute-polynomial-integral\n", 41) != 0) {
             printf("  statement %d: a certificate of another kind\n", verdicts);
             silent++;
@@ -27414,7 +27424,7 @@ static int test_nonlinear_phase(void) {
     /* La mancata chiusura delle fasi precedenti resta inconclusiva; un
      * involucro che contraddice una primitiva falsa deve ancora respingerla. */
     integral_reset();
-    EndText lower = {0, "0"}, upper = {0, "1"};
+    EndText lower = {.text = "0"}, upper = {.text = "1"};
     Node *f = sample_tree(text_tree("x"), 'x', 0, 0);
     Node *correct = sample_tree(text_tree("x^{2}/2"), 'x', 0, 0);
     Node *wrong = sample_tree(text_tree("0"), 'x', 0, 0);
@@ -27431,6 +27441,42 @@ static int test_nonlinear_phase(void) {
 
 #undef PHASE_TRUE
 #undef PHASE_FALSE
+
+/* -----------------------------------------------------------------------------
+ * 12.25 test_split_integrals
+ * -----------------------------------------------------------------------------
+ *
+ * Gli integrali a pezzi (capitolo 316 di main.c e di checker.c) e gli
+ * impropri con il loro certificato (30k-5): valori assoluti, massimi, un
+ * integrale infinito o che non esiste anche senza primitiva, una costante
+ * annidata in un prodotto (30c-2b). Le risposte attese sono conti a mano,
+ * scritti nell'introduzione del blocco split_integrals. Ogni voce ha un
+ * certificato che il verificatore ha accettato, anche quelle false: il
+ * certificato dice allora il valore vero, o che l'integrale diverge.
+ */
+static int test_split_integrals(void) {
+    engine_init();
+    static const char *const answers[] = {
+        "1", "\\frac{2 + 2\\,e}{e}", "4\\,\\sqrt{2}\\,e^{-\\sqrt{2}} + 4\\,e^{-\\sqrt{2}}", "-2", "4", "\\frac{3}{2}", "+\\infty",
+        "does not exist (one part is $+\\infty$ and another $-\\infty$)", "+\\infty",
+        "does not exist (one part is $+\\infty$ and another $-\\infty$)", "+\\infty", "-\\frac{1}{4} + \\pi^{-1}",
+    };
+    const size_t solved = sizeof answers / sizeof *answers, proved = 3, count = solved + proved + 5;
+    char *text = read_domain_file("tests/integrals/split_integrals.tex");
+    if (!text) return 1;
+    const char *position = text, *item, *end;
+    size_t i = 0;
+    int passed = 1;
+    for (; next_item(&position, &item, &end); i++) {
+        Verdict v = prove_item(item, end);
+        int right = i < solved ? v.outcome == SOLVED && v.detail && !strcmp(v.detail, answers[i]) : v.outcome == (i < solved + proved ? PROVED : REFUTED);
+        if (right && v.certificate) continue;
+        fprintf(stderr, "Unexpected verdict in split_integrals, item %zu: %s, %s\n", i + 1, v.detail ? v.detail : "no answer", v.certificate ? "certified" : "no certificate");
+        passed = 0;
+    }
+    free(text);
+    return !check_result(passed && i == count && !unjustified_steps, "integrals split at the changes of sign, and improper ones, with their certificates");
+}
 
 #endif
 
@@ -39083,11 +39129,11 @@ static int test_law_means(void) {
         "m^{3} + 3m^{2} + m", "m^{4} + 6m^{2}v + 3v^{2}", "-2m^{3}", "\\frac{1}{48}", "\\frac{b}{a - 1}\\quad\\text{for }a>1",
         "\\frac{c^{3}k^{2} + c^{3}k - k^{2} + 2k}{ck^{2} - ck - 2c}\\quad\\text{for }k>2",
         "-a\\quad\\text{for }nk>1", "\\frac{nk}{n - 1}\\quad\\text{for }n>1",
-        NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
+        NULL, NULL, "+\\infty", "+\\infty", NULL, NULL, NULL, NULL,
         "\\frac{\\Gamma\\left(a + \\frac{1}{2}\\right) \\cdot \\Gamma\\left(a + b\\right)}"
         "{\\Gamma\\left(a\\right) \\cdot \\Gamma\\left(a + \\frac{1}{2} + b\\right)}"
         "\\quad\\text{for }a + \\frac{1}{2}>0",
-        NULL, NULL
+        "\\nexists \\operatorname{Mean}_{X\\sim\\operatorname{Cauchy}(0,1)}(X)", NULL
     };
     int answered = check_statistical_answers("tests/mathematical_statistics/law_means.tex", answers, sizeof answers / sizeof *answers);
 
@@ -39129,7 +39175,7 @@ static int test_mellin_means(void) {
         "{\\Gamma\\left(\\frac{n}{2}\\right)}\\quad\\text{for }\\frac{n}{2} - \\frac{1}{2}>0",
         "\\frac{s^{k} \\cdot \\Gamma\\left(a + k\\right)}{\\Gamma\\left(a\\right)}\\quad\\text{for }a + k>0",
         "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
-        NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL
+        "+\\infty", NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL
     };
     return !check_statistical_answers("tests/mathematical_statistics/mellin_means.tex",answers,sizeof answers / sizeof *answers);
 }
@@ -39349,7 +39395,7 @@ static int test_independent_laws(void) {
 
 static int test_moment_steps(void) {
     engine_init();
-    static const int refuted[] = {0, 0, 0, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 1, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 0};
+    static const int refuted[] = {0, 1, 0, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 1, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 0};
     return !check_wrong_steps("tests/mathematical_statistics/false_moment_steps.tex", refuted, 26);
 }
 
@@ -39360,8 +39406,9 @@ static int test_moment_steps(void) {
  * Le attese di esponenziali dell'osservazione (44p di main.c, 21n-7 di
  * checker.c): le risposte di tilted_means.tex hanno il testo atteso, con il
  * certificato, e si ricontrollano a mano con le generatrici dei momenti
- * (vedi l'introduzione del blocco); le richieste non ammesse restano senza
- * certificato. Ogni certificato, con il risultato più 1, è respinto. Dei
+ * (vedi l'introduzione del blocco); una media infinita si riconosce con il
+ * suo integrale (317), le richieste non ammesse restano senza certificato.
+ * Ogni certificato dei momenti, con il risultato più 1, è respinto. Dei
  * passi sbagliati di false_tilted_means.tex nessuno è dimostrato, e quelli
  * segnati con 1 sono dichiarati falsi.
  */
@@ -39375,7 +39422,7 @@ static int test_tilted_means(void) {
         "\\frac{1}{s + 1}", "\\frac{s^{2}}{2s^{3} + 5s^{2} + 4s + 1}",
         "\\frac{-2s}{s^{3}t^{3} - 3s^{2}t^{2} + 3st - 1}\\quad\\text{for }st<1",
         "e^{-m}\\,e^{m\\,e^{t}}", "\\frac{m\\,e^{-m}\\,e^{m\\,e^{-1}}}{e}",
-        NULL, NULL, NULL, NULL, NULL, NULL, NULL
+        NULL, NULL, NULL, "+\\infty", NULL, NULL, NULL
     };
     const char *path = "tests/mathematical_statistics/tilted_means.tex";
     int answered = check_statistical_answers(path, answers, sizeof answers / sizeof *answers);
@@ -39387,7 +39434,7 @@ static int test_tilted_means(void) {
     int shifted = 1, seen = 0;
     while (next_item(&position, &item, &end)) {
         Verdict v = prove_item(item, end);
-        if (v.outcome != SOLVED || !v.certificate) continue;
+        if (v.outcome != SOLVED || !v.certificate || !strstr(v.certificate, "certificate law-mean")) continue;
         seen++;
         if (!law_mean_shifted_rejected(&v)) { fprintf(stderr, "Shifted tilted expectation accepted, item %d\n", seen); shifted = 0; }
     }
@@ -39753,9 +39800,10 @@ static int test_probability_rational_denominators(void) {
  *
  * Le attese sotto la uniforme e la Laplace (44q di main.c, 21n-9 e 21n-10
  * di checker.c): le risposte di uniform_laplace_means hanno il testo atteso,
- * ricontrollato a mano nell'introduzione del blocco, con il certificato; le
- * sette richieste fuori dalle due leggi restano senza certificato. Ogni
- * certificato, con il risultato più 1, è respinto, e nessun passo sbagliato
+ * ricontrollato a mano nell'introduzione del blocco, con il certificato; tre
+ * richieste fuori dai momenti di 44q si risolvono con un integrale (317), le
+ * altre quattro restano senza certificato. Ogni certificato dei momenti, con
+ * il risultato più 1, è respinto, e nessun passo sbagliato
  * di false_uniform_laplace_means è dimostrato: tutti sono falsi.
  */
 
@@ -39765,7 +39813,8 @@ static int test_uniform_laplace_means(void) {
         "\\frac{1}{3}t^{2}", "t", "-\\frac{1}{6}ab + \\frac{1}{12}a^{2} + \\frac{1}{12}b^{2}", "\\frac{1}{ab}\\quad\\text{for }a>0",
         "\\frac{2}{9}", "\\frac{1}{3}", "\\frac{\\frac{1}{2}tn + \\frac{1}{2}t}{n}",
         "\\frac{c^{3} - c + 1}{c^{2} - 1}\\quad\\text{for }c - 1>0", "m^{2} + 2s^{2}", "24s^{4}", "0", "6ms^{2} + m^{3}",
-        "\\frac{1}{2}", NULL, NULL, NULL, NULL, NULL, NULL, NULL
+        "\\frac{1}{2}", "\\frac{\\ln\\left(b\\right) - \\ln\\left(a\\right)}{b - a}\\quad\\text{for }a>0", NULL, "+\\infty", NULL, NULL,
+        "\\frac{-1 + e^{t}}{t}\\quad\\text{for }t>0", NULL
     };
     const char *path = "tests/mathematical_statistics/uniform_laplace_means.tex";
     int answered = check_statistical_answers(path, answers, sizeof answers / sizeof *answers);
@@ -39777,7 +39826,7 @@ static int test_uniform_laplace_means(void) {
     int shifted = 1, seen = 0;
     while (next_item(&position, &item, &end)) {
         Verdict v = prove_item(item, end);
-        if (v.outcome != SOLVED || !v.certificate) continue;
+        if (v.outcome != SOLVED || !v.certificate || !strstr(v.certificate, "certificate law-mean")) continue;
         seen++;
         if (!law_mean_shifted_rejected(&v)) { fprintf(stderr, "Shifted uniform or Laplace expectation accepted, item %d\n", seen); shifted = 0; }
     }
@@ -40342,6 +40391,75 @@ static int test_constant_order(void) {
         fprintf(stderr,"A strict separation survived exhausted checking work\n");bad=1;
     }
     return bad;
+}
+
+/* 16.21. Le medie come integrali contro la densità (capitolo 317 di main.c e
+ * di checker.c). Le risposte sono ricontrollate a mano con formule che il
+ * motore non usa: E[\cos X] = 1/(1 + s^2) sotto la legge esponenziale di scala
+ * s, E[\ln X] = \psi(a) - \psi(a + b) sotto la beta, E|X| = |m| + s e^{-|m|/s}
+ * sotto la legge di Laplace, l'inversa del tasso per una media di Pareto di
+ * \ln X. La voce 10 è una regressione: il nucleo 1 - x scritto senza
+ * parentesi dava un'altra integranda, che il verificatore respingeva. */
+static int test_expectation_integrals(void) {
+    static const char *const answers[] = {
+        "\\ln \\left(2\\right)", "\\frac{2}{3}", "2\\,\\pi^{-1}", "-\\frac{3}{4}\\,\\arctan\\left(\\frac{2}{3}\\right) + \\frac{3}{4}\\,\\arctan\\left(2\\right)",
+        "\\frac{2}{3}", "+\\infty", "\\frac{1}{5}", "+\\infty", "-\\frac{5}{6}", "-2 + 4\\,\\ln \\left(2\\right)", "2\\,\\left(\\pi\\right)^{-\\frac{1}{2}}\\,\\sqrt{2}",
+        "\\frac{1}{3}", "1 + 2\\,\\left(e\\right)^{-\\frac{1}{2}}", "\\nexists \\operatorname{Mean}_{X\\sim\\operatorname{Cauchy}(0,1)}(X)", "-\\infty",
+        "\\nexists \\operatorname{Mean}_{X\\sim\\operatorname{Cauchy}(1,2)}(X+\\sin(X))", "2", "\\frac{3}{4}", "1",
+        "\\frac{\\ln\\left(b\\right) - \\ln\\left(a\\right)}{b - a}\\quad\\text{for }a>0", "\\frac{-\\cos\\left(b\\right) + \\cos\\left(a\\right)}{b - a}",
+        "\\frac{-1 + e^{t}}{t}\\quad\\text{for }t\\ne0", "\\frac{\\sin\\left(b\\right)}{b}\\quad\\text{for }b>0",
+        NULL, NULL, NULL, NULL, NULL
+    };
+    const char *parts[sizeof answers / sizeof *answers] = {NULL};
+    int answered = check_statistical_answers("tests/mathematical_statistics/expectation_integrals.tex", answers, sizeof answers / sizeof *answers);
+    int bad = test_checked_block("expectation_integrals", "certificate expectation\n", "SSSSSSSSSSSSSSSSSSSSSSSNNNNN", parts);
+    return !answered || bad;
+}
+
+/* 16.22. La stimabilità di bersagli non razionali (capitolo 318 di main.c e di
+ * checker.c): una media sotto Bin(n, p) è un polinomio in p, e l'analisi dice
+ * se il bersaglio lo è. Le risposte si ricontrollano a mano. La voce 18 viene
+ * dopo altre richieste apposta: una primitiva non azzerata tra una richiesta
+ * e l'altra dava un certificato che il verificatore respingeva. */
+static int test_estimability_targets(void) {
+#define NO_SIZE "\\varnothing"
+    static const char *const answers[] = {
+        NO_SIZE, NO_SIZE, NO_SIZE, NO_SIZE, NO_SIZE, NO_SIZE, NO_SIZE, NO_SIZE, NO_SIZE, NO_SIZE, NO_SIZE, NO_SIZE, NO_SIZE,
+        "n \\ge 1", "n \\ge 3", "n \\ge 1", "n \\ge 3", "n \\ge 1", "k \\ge 2", NULL, NULL, NULL
+    };
+#undef NO_SIZE
+    const char *parts[sizeof answers / sizeof *answers] = {NULL};
+    int answered = check_statistical_answers("tests/mathematical_statistics/estimability_targets.tex", answers, sizeof answers / sizeof *answers);
+    int bad = test_checked_block("estimability_targets", "certificate estimability\n", "SSSSSSSSSSSSSSSSSSSNNN", parts);
+    return !answered || bad;
+}
+
+/* 16.23. La probabilità di un evento come media del suo indicatore (capitolo
+ * 317), anche sotto la legge normale, con la ripartizione \Phi (316f di
+ * checker.c). I valori sono calcolati a mano dalle ripartizioni. */
+static int test_event_probabilities(void) {
+    static const char *const answers[] = {
+        "\\frac{1}{2}", "\\frac{1}{e}", "\\frac{1}{4}", "\\frac{1}{2}", "\\frac{1}{9}", "\\frac{14}{27}", "\\frac{1}{2}\\,\\ln \\left(2\\right)",
+        "\\frac{1}{4}", "\\frac{1}{4}", "\\frac{5}{6}", "\\frac{1}{2}", "1", "0", "1 - \\Phi\\left(1\\right)", "\\Phi\\left(1\\right)",
+        "-1 + 2\\,\\Phi\\left(2\\right)", "\\frac{3}{2} - \\Phi\\left(1\\right)", "\\Phi\\left(\\ln \\left(2\\right)\\right)", NULL, NULL, NULL, NULL
+    };
+    const char *parts[sizeof answers / sizeof *answers] = {NULL};
+    int answered = check_statistical_answers("tests/mathematical_statistics/event_probabilities.tex", answers, sizeof answers / sizeof *answers);
+    int bad = test_checked_block("event_probabilities", "certificate expectation\n", "SSSSSSSSSSSSSSSSSSXXXX", parts);
+    return !answered || bad;
+}
+
+/* 16.24. Medie, probabilità e varianze dentro un enunciato (capitolo 319):
+ * enunciati veri, falsi, richieste di un valore, e quelli che devono restare
+ * senza verdetto: un infinito in una somma, una varianza che non esiste, una
+ * legge interna che dipende dall'osservazione esterna, una costante non reale,
+ * una legge fuori dal suo dominio. */
+static int test_expectation_statements(void) {
+    static const char outcomes[] = "PFPFPPPPPPPPPPPPPPFFFFFFSSSSSXNNNNN";
+    const char *parts[sizeof outcomes] = {NULL};
+    static const char *const values[] = {"\\frac{1}{12}", "s", "\\frac{5}{2}", "\\frac{28}{5}", "\\ln"};
+    for (int i = 0; i < 5; i++) parts[24 + i] = values[i];
+    return test_checked_block("expectation_statements", "certificate composition\n", outcomes, parts);
 }
 
 #endif
@@ -139460,6 +139578,513 @@ static int test_improper_integral_certificates(void) {
                            1, "an odd gaussian kernel on the whole line") && passed;
     passed = improper_case("lower 1\nupper cut B\nintegrand (/ 1 (^ x 2))\nprimitive (neg (/ 1 x))\npartial (- (neg (/ 1 B)) (neg (/ 1 1)))\nvalue 1\n",
                            0, "a rational tail outside rule 86b") && passed;
+    return passed ? 0 : 1;
+}
+
+/* -----------------------------------------------------------------------------
+ * 25.85a test_primitive_integral_certificates
+ * -----------------------------------------------------------------------------
+ *
+ * Certificati primitive-integral (capitolo 316 di checker.c). I certificati
+ * giusti coprono un estremo in cui l'integranda non è limitata, un valore
+ * assoluto con un taglio, la convergenza assoluta di una funzione che
+ * oscilla, un integrale infinito, uno che non esiste, i limiti per
+ * continuità, le scritture diverse di radici, esponenziali e arcotangenti
+ * (316c), la divergenza senza primitiva (316e). Ogni falsificazione cambia
+ * una riga sola di uno di loro, e va respinta o lasciata senza controllo.
+ */
+
+/* Una falsificazione: nel certificato di indice base il testo find diventa
+ * put. accepted è 1 per le poche varianti che restano giuste. */
+typedef struct {
+    int base, accepted;
+    const char *what, *find, *put;
+} PrimitiveForgery;
+
+static int test_primitive_integral_certificates(void) {
+#define PRIMITIVE_HEAD "certificate primitive-integral\nversion 1\nvariable x\n"
+    static const char *const base[] = {
+        /* 0: \int_0^1 \ln x dx = -1. */
+        PRIMITIVE_HEAD "lower 0\nupper 1\nintegrand (ln x)\nconvergence absolute\npart\nprimitive (- (* x (ln x)) x)\n"
+        "start value 0 side right a+t 2\nfinish value (neg 1) side left a-t 2\nvalue (neg 1)\nend\n",
+        /* 1: \int_0^1 |x - 1/3| dx = 5/18. */
+        PRIMITIVE_HEAD "lower 0\nupper 1\nintegrand (abs (- x (/ 1 3)))\nconvergence absolute\npart\nprimitive (- (/ x 3) (/ (^ x 2) 2))\n"
+        "start continuous\nfinish continuous\ncut (/ 1 3)\npart\nprimitive (- (/ (^ x 2) 2) (/ x 3))\n"
+        "start continuous\nfinish value (/ 1 6) side left a-t 2\nvalue (/ 5 18)\nend\n",
+        /* 2: \int_0^\infty e^{-x} \sin x dx = 1/2, che cambia segno. */
+        PRIMITIVE_HEAD "lower 0\nupper +infinity\nintegrand (* (exp (neg x)) (sin x))\nconvergence absolute\npart\n"
+        "primitive (neg (/ (* (exp (neg x)) (+ (sin x) (cos x))) 2))\nstart continuous\nfinish value 0 side infinity 1/t 2\n"
+        "dominated start 0 continuous\ndominated finish 2 value 0 side infinity 1/t 2\nvalue (/ 1 2)\nend\n",
+        /* 3: \int_0^1 dx/x = +\infty. */
+        PRIMITIVE_HEAD "lower 0\nupper 1\nintegrand (/ 1 x)\nconvergence absolute\npart\nprimitive (ln x)\n"
+        "start minus side right a+t 2\nfinish value 0 side left a-t 2\ndiverges plus\nend\n",
+        /* 4: x/(1 + x^2) su tutta la retta. */
+        PRIMITIVE_HEAD "lower -infinity\nupper +infinity\nintegrand (/ x (+ 1 (^ x 2)))\nconvergence absolute\npart\n"
+        "primitive (/ (ln (+ 1 (^ x 2))) 2)\nstart plus side infinity -1/t 2\nfinish continuous\ncut 0\npart\n"
+        "primitive (/ (ln (+ 1 (^ x 2))) 2)\nstart continuous\nfinish plus side infinity 1/t 2\ndiverges none\nend\n",
+        /* 5: e^{2x}/(1 + x^2) su tutta la retta, senza primitiva. */
+        PRIMITIVE_HEAD "lower -infinity\nupper +infinity\nintegrand (/ (exp (* 2 x)) (+ 1 (^ x 2)))\nconvergence absolute\npart\ncompared\n"
+        "dominated start 2 value 0 side infinity -1/t 4\nexceeds finish 1 plus side infinity 1/t 4\ndiverges plus\nend\n",
+        /* 6: \int_{-2}^{-1} dx/(1 + x^2), con \arctan(-2) = -\arctan 2. */
+        PRIMITIVE_HEAD "lower (neg 2)\nupper (neg 1)\nintegrand (/ 1 (+ 1 (^ x 2)))\nconvergence absolute\npart\nprimitive (atan x)\n"
+        "start continuous\nfinish continuous\nvalue (- (atan 2) (/ (pi) 4))\nend\n",
+        /* 7: \int_1^2 e^{(x-1)/2} \sqrt{8 \pi} dx = 4 \sqrt{2} \sqrt{\pi} (\sqrt{e} - 1). */
+        PRIMITIVE_HEAD "lower 1\nupper 2\nintegrand (* (exp (/ (- x 1) 2)) (root 2 (* 8 (pi))))\nconvergence absolute\npart\n"
+        "primitive (* 2 (* (exp (/ (- x 1) 2)) (root 2 (* 8 (pi)))))\nstart continuous\nfinish continuous\n"
+        "value (* 4 (* (* (root 2 2) (root 2 (pi))) (- (root 2 (exp 1)) 1)))\nend\n",
+        /* 8: la densità normale standard su (0, +\infty), con la \Phi (316f). */
+        PRIMITIVE_HEAD "lower 0\nupper +infinity\nintegrand (/ (exp (neg (/ (^ x 2) 2))) (root 2 (* 2 (pi))))\nconvergence absolute\npart\n"
+        "primitive (ncdf x)\nstart continuous\nfinish value 1 side infinity 1/t 4\nvalue (/ 1 2)\nend\n",
+    };
+#undef PRIMITIVE_HEAD
+    static const PrimitiveForgery forged[] = {
+        {0, 0, "a wrong antiderivative", "(- (* x (ln x)) x)", "(* x (ln x))"},
+        {0, 0, "a wrong limit at the start", "start value 0", "start value 1"},
+        {0, 0, "an infinite limit at the start", "start value 0", "start minus"},
+        {0, 0, "the side of the other endpoint", "side right a+t 2", "side left a-t 2"},
+        {0, 0, "continuity where the logarithm is not defined", "start value 0 side right a+t 2", "start continuous"},
+        {0, 0, "another integrand", "integrand (ln x)", "integrand (ln (* 2 x))"},
+        {0, 0, "a moved endpoint", "upper 1", "upper 2"},
+        {0, 0, "another letter in the integrand", "integrand (ln x)", "integrand (ln y)"},
+        {0, 0, "a letter in the value", "\nvalue (neg 1)\nend", "\nvalue (neg a)\nend"},
+        {0, 0, "a letter in an endpoint", "upper 1", "upper a"},
+        {0, 0, "an entry after the value", "\nend", "\nnote x\nend"},
+        {0, 0, "a nested certificate inside a limit", "start value 0", "start value 0 true\nend\ncertificate"},
+        {1, 0, "a cut outside the interval", "cut (/ 1 3)", "cut 2"},
+        {1, 0, "a cut where the sign does not change", "cut (/ 1 3)", "cut (/ 1 2)"},
+        {1, 0, "the value without the absolute value", "value (/ 5 18)", "value (/ 1 6)"},
+        {2, 0, "no comparison at one end", "dominated start 0 continuous\n", ""},
+        {2, 0, "the power 1 at infinity", "dominated finish 2", "dominated finish 1"},
+        {2, 0, "the power 1 at a point", "dominated start 0 continuous", "dominated start 1 value 0 side right a+t 2"},
+        {2, 0, "a divergence next to an antiderivative", "dominated finish 2", "exceeds finish 1"},
+        {3, 0, "a value for a divergent integral", "diverges plus", "value 0"},
+        {3, 0, "the wrong infinity", "diverges plus", "diverges minus"},
+        {4, 0, "an infinity for an integral that does not exist", "diverges none", "diverges plus"},
+        {4, 0, "the principal value", "diverges none", "value 0"},
+        {5, 0, "the wrong infinity by comparison", "diverges plus", "diverges minus"},
+        {5, 0, "a value without an antiderivative", "diverges plus", "value 0"},
+        {5, 0, "a limit of the wrong sign", "exceeds finish 1 plus", "exceeds finish 1 minus"},
+        {5, 0, "an integrable power for a divergence", "exceeds finish 1", "exceeds finish 2"},
+        {5, 0, "a divergence with limit zero", "dominated start 2 value 0", "exceeds start 1 value 0"},
+        {5, 0, "a comparison at one end only", "dominated start 2 value 0 side infinity -1/t 4\n", ""},
+        {5, 0, "a domination by an infinite limit", "exceeds finish 1 plus", "dominated finish 2 plus"},
+        {5, 0, "an integrand not defined inside", "(+ 1 (^ x 2))", "(- (^ x 2) 1)"},
+        {5, 1, "a smaller power that diverges as well", "exceeds finish 1", "exceeds finish (/ 1 2)"},
+        {6, 0, "an even arctangent", "(- (atan 2) (/ (pi) 4))", "(neg (+ (atan 2) (/ (pi) 4)))"},
+        {6, 1, "the arctangent of a negative number", "(- (atan 2) (/ (pi) 4))", "(neg (+ (atan (neg 2)) (/ (pi) 4)))"},
+        {7, 0, "a wrong square root of an integer", "(root 2 2)", "(root 2 3)"},
+        {7, 0, "a wrong root of an exponential", "(root 2 (exp 1))", "(root 3 (exp 1))"},
+        {8, 0, "the wrong tail of the normal law", "finish value 1", "finish value 0"},
+        {8, 0, "a normal integral with the wrong value", "value (/ 1 2)", "value 1"},
+        {8, 0, "a reflected normal antiderivative", "(ncdf x)", "(ncdf (neg x))"},
+        {8, 0, "a normal antiderivative with a factor that grows", "(ncdf x)", "(* x (ncdf x))"},
+        {8, 0, "a normal antiderivative with a quadratic argument", "(ncdf x)", "(ncdf (^ x 2))"},
+    };
+    char text[4096];
+    int passed = 1;
+    for (int i = -(int)(sizeof base / sizeof *base); i < (int)(sizeof forged / sizeof *forged); i++) {
+        const PrimitiveForgery *f = i < 0 ? NULL : &forged[i];
+        const char *source = base[f ? f->base : -i - 1], *found = f ? strstr(source, f->find) : source;
+        if (!found) { fprintf(stderr, "Nothing to forge: %s\n", f->what); return 1; }
+        if (f) snprintf(text, sizeof text, "%.*s%s%s", (int)(found - source), source, f->put, found + strlen(f->find));
+        else snprintf(text, sizeof text, "%s", source);
+        const char *at = text, *why = NULL;
+        int accepted = ck_check(&at, &why, 2000000) == CK_ACCEPTED, wanted = f ? f->accepted : 1;
+        if (accepted == wanted) continue;
+        fprintf(stderr, "Unexpected primitive-integral verdict for certificate %d, %s: %s\n", f ? f->base : -i - 1, f ? f->what : "unchanged", why ? why : "accepted");
+        passed = 0;
+    }
+
+    /* Una primitiva regolare solo a pezzi, usata attraverso il punto in cui
+     * salta: \arctan(1/x) in 0, e 1/x^2 che lì non è nemmeno integrabile. */
+    static const char *const across[] = {
+        "certificate primitive-integral\nversion 1\nvariable x\nlower (neg 1)\nupper 1\nintegrand (/ 1 (+ 1 (^ x 2)))\nconvergence absolute\npart\n"
+        "primitive (neg (atan (/ 1 x)))\nstart continuous\nfinish continuous\nvalue (neg (/ (pi) 2))\nend\n",
+        "certificate primitive-integral\nversion 1\nvariable x\nlower (neg 1)\nupper 1\nintegrand (/ 1 (^ x 2))\nconvergence absolute\npart\n"
+        "primitive (neg (/ 1 x))\nstart continuous\nfinish continuous\nvalue (neg 2)\nend\n",
+    };
+    for (int i = 0; i < 2; i++) {
+        const char *at = across[i], *why = NULL;
+        if (ck_check(&at, &why, 2000000) == CK_ACCEPTED) { fprintf(stderr, "Accepted an antiderivative with a jump inside, %d\n", i); passed = 0; }
+    }
+    return passed ? 0 : 1;
+}
+
+/* -----------------------------------------------------------------------------
+ * 25.85b test_expectation_certificates
+ * -----------------------------------------------------------------------------
+ *
+ * Certificati expectation (capitolo 317 di checker.c): la media di una
+ * funzione come integrale contro la densità. L'enunciato e la risposta li
+ * legge il verificatore, che scrive da sé l'integranda: per questo una
+ * primitiva giusta di un altro integrale, una densità dimenticata, una legge
+ * con i parametri fuori dal dominio e una densità di massa 2 non passano.
+ */
+
+/* Aggiunge a text, di size byte, la riga "word N hex" con il testo value. */
+static void expectation_entry(char *text, size_t size, const char *word, const char *value) {
+    size_t used = strlen(text);
+    snprintf(text + used, size - used, "%s %zu ", word, strlen(value));
+    for (const char *p = value; *p; p++) { used = strlen(text); snprintf(text + used, size - used, "%02x", (unsigned)(unsigned char)*p); }
+    used = strlen(text);
+    snprintf(text + used, size - used, "\n");
+}
+
+/* Un certificato expectation: law e function formano l'enunciato, answer è la
+ * risposta (se comincia con ? è \nexists seguito dall'enunciato), evidence e
+ * mass le prove dell'integrale e della massa, o NULL; global è 1 se la prova
+ * è un global-integral. */
+typedef struct {
+    int accepted, global;
+    const char *what, *law, *function, *answer, *evidence, *mass;
+} ExpectationCase;
+
+static int test_expectation_certificates(void) {
+#define EXPECTATION_LN "part\nprimitive (ln x)\nstart continuous\nfinish continuous"
+#define EXPECTATION_CAUCHY "part\nprimitive (/ (ln (+ 1 (^ x 2))) (* 2 (pi)))\nstart plus side infinity -1/t 4\nfinish continuous\ncut 0\npart\n" \
+                           "primitive (/ (ln (+ 1 (^ x 2))) (* 2 (pi)))\nstart continuous\nfinish plus side infinity 1/t 4"
+#define EXPECTATION_BOUNDED "dominated start 0 continuous\ndominated finish 0 continuous"
+#define EXPECTATION_SYMBOLIC "\\frac{\\ln b-\\ln a}{b-a}"
+    static const ExpectationCase cases[] = {
+        {1, 0, "1/X under a uniform law", "Uniform}(1,2)", "\\frac{1}{X}", "\\ln 2", EXPECTATION_LN, NULL},
+        {1, 0, "an infinite mean", "Uniform}(0,1)", "\\frac{1}{X}", "+\\infty", "part\nprimitive (ln x)\nstart minus side right a+t 4\nfinish continuous", NULL},
+        {1, 0, "a mean that does not exist", "Cauchy}(0,1)", "X", "?", EXPECTATION_CAUCHY, NULL},
+        {1, 0, "a sine under an exponential law", "Gamma}(1,1)", "\\sin X", "\\frac{1}{2}",
+         "part\nprimitive (neg (/ (* (exp (neg x)) (+ (sin x) (cos x))) 2))\nstart continuous\nfinish value 0 side infinity 1/t 2\n"
+         "dominated start 0 continuous\ndominated finish 2 value 0 side infinity 1/t 2", NULL},
+        {1, 0, "a maximum", "Uniform}(0,3)", "\\max(X-1,0)", "\\frac{2}{3}",
+         "part\nprimitive 0\nstart continuous\nfinish continuous\n" EXPECTATION_BOUNDED "\ncut 1\npart\nprimitive (/ (^ (- x 1) 2) 6)\nstart continuous\nfinish continuous\n"
+         EXPECTATION_BOUNDED, NULL},
+        {1, 0, "a written density", "Density}(2X,0,1)", "\\frac{1}{X}", "2", "part\nprimitive (* 2 x)\nstart continuous\nfinish continuous",
+         "part\nprimitive (^ x 2)\nstart continuous\nfinish continuous"},
+        {1, 1, "symbolic endpoints", "Uniform}(a,b)", "\\frac{1}{X}", EXPECTATION_SYMBOLIC "\\quad\\text{for }a>0", "primitive (/ (ln x) (- b a))", NULL},
+
+        {0, 0, "a wrong value", "Uniform}(1,2)", "\\frac{1}{X}", "\\ln 3", EXPECTATION_LN, NULL},
+        {0, 0, "another law", "Uniform}(1,3)", "\\frac{1}{X}", "\\ln 2", EXPECTATION_LN, NULL},
+        {0, 0, "another function", "Uniform}(1,2)", "\\frac{1}{X^2}", "\\ln 2", EXPECTATION_LN, NULL},
+        {0, 0, "a forgotten density", "Uniform}(0,2)", "e^{X}", "e^{2}-1", "part\nprimitive (exp x)\nstart continuous\nfinish continuous", NULL},
+        {0, 0, "reversed endpoints", "Uniform}(2,1)", "\\frac{1}{X}", "\\ln 2", EXPECTATION_LN, NULL},
+        {0, 0, "a negative variance", "N}(0,-1)", "1", "1", EXPECTATION_LN, NULL},
+        {0, 0, "the principal value of a Cauchy mean", "Cauchy}(0,1)", "X", "0", EXPECTATION_CAUCHY, NULL},
+        {0, 0, "an infinity for a mean that does not exist", "Cauchy}(0,1)", "X", "+\\infty", EXPECTATION_CAUCHY, NULL},
+        {0, 0, "a missing mean that exists", "Uniform}(1,2)", "\\frac{1}{X}", "?", EXPECTATION_LN, NULL},
+        {0, 0, "the wrong branch of a maximum", "Uniform}(0,3)", "\\min(X-1,0)", "\\frac{2}{3}",
+         "part\nprimitive 0\nstart continuous\nfinish continuous\n" EXPECTATION_BOUNDED "\ncut 1\npart\nprimitive (/ (^ (- x 1) 2) 6)\nstart continuous\nfinish continuous\n"
+         EXPECTATION_BOUNDED, NULL},
+        {0, 1, "a missing condition on the endpoints", "Uniform}(a,b)", "\\frac{1}{X}", EXPECTATION_SYMBOLIC, "primitive (/ (ln x) (- b a))", NULL},
+        {0, 1, "a condition on the wrong endpoint", "Uniform}(a,b)", "\\frac{1}{X}", EXPECTATION_SYMBOLIC "\\quad\\text{for }b>0", "primitive (/ (ln x) (- b a))", NULL},
+        {0, 0, "evidence that closes the certificate", "Uniform}(1,2)", "\\frac{1}{X}", "5", EXPECTATION_LN "\nvalue (ln 2)\nend", NULL},
+        {0, 0, "a density of mass two", "Density}(4X,0,1)", "1", "2", "part\nprimitive (* 2 (^ x 2))\nstart continuous\nfinish continuous",
+         "part\nprimitive (* 2 (^ x 2))\nstart continuous\nfinish continuous"},
+        {0, 0, "a density that changes sign", "Density}(6X-2,0,1)", "1", "1", "part\nprimitive (- (* 3 (^ x 2)) (* 2 x))\nstart continuous\nfinish continuous",
+         "part\nprimitive (- (* 3 (^ x 2)) (* 2 x))\nstart continuous\nfinish continuous"},
+        {0, 0, "a density without its mass", "Density}(2X,0,1)", "\\frac{1}{X}", "2", "part\nprimitive (* 2 x)\nstart continuous\nfinish continuous", NULL},
+        {0, 0, "the letter of the integral in the request", "Uniform}(1,2)", "\\frac{x}{X}", "\\ln 2", EXPECTATION_LN, NULL},
+        {0, 0, "an unknown law", "Uniforme}(1,2)", "\\frac{1}{X}", "\\ln 2", EXPECTATION_LN, NULL},
+    };
+#undef EXPECTATION_LN
+#undef EXPECTATION_CAUCHY
+#undef EXPECTATION_BOUNDED
+#undef EXPECTATION_SYMBOLIC
+    static char text[16384];
+    char source[512], answer[1024];
+    int passed = 1;
+    for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
+        const ExpectationCase *c = &cases[i];
+        snprintf(source, sizeof source, "\\operatorname{Mean}_{X\\sim\\operatorname{%s}(%s)", c->law, c->function);
+        snprintf(answer, sizeof answer, "%s%s", *c->answer == '?' ? "\\nexists " : c->answer, *c->answer == '?' ? source : "");
+        snprintf(text, sizeof text, "certificate expectation\nversion 1\n");
+        expectation_entry(text, sizeof text, "source", source);
+        expectation_entry(text, sizeof text, "answer", answer);
+        size_t used = strlen(text);
+        snprintf(text + used, sizeof text - used, "variable x\nkind %s\n", c->global ? "global-integral" : "primitive-integral");
+        expectation_entry(text, sizeof text, "evidence", c->evidence);
+        if (c->mass) expectation_entry(text, sizeof text, "mass", c->mass);
+        used = strlen(text);
+        snprintf(text + used, sizeof text - used, "end\n");
+        const char *at = text, *why = NULL;
+        if ((ck_check(&at, &why, 2000000) == CK_ACCEPTED) == c->accepted) continue;
+        fprintf(stderr, "Unexpected expectation verdict for %s: %s\n", c->what, why ? why : "accepted");
+        passed = 0;
+    }
+    return passed ? 0 : 1;
+}
+
+/* -----------------------------------------------------------------------------
+ * 25.85c test_estimability_certificates
+ * -----------------------------------------------------------------------------
+ *
+ * Certificati estimability (capitolo 318 di checker.c): un bersaglio che non è
+ * un polinomio su (0, 1), o che lo è con la soglia giusta. Le falsificazioni
+ * più pericolose sono due: dichiarare non stimabile un polinomio, e scegliere
+ * un intervallo che attraversa un punto in cui il bersaglio non è analitico.
+ */
+
+/* Un certificato estimability: target è il bersaglio g(p) sotto Bin(n, p),
+ * answer la risposta, body le righe tra answer ed end. */
+typedef struct {
+    int accepted;
+    const char *what, *target, *answer, *body;
+} EstimabilityCase;
+
+static int test_estimability_certificates(void) {
+    static const EstimabilityCase cases[] = {
+        {1, "a bounded exponential", "e^{p}", "\\varnothing",
+         "lower -infinity\nupper +infinity\nderivative (exp p)\ngrowth start 0 value 0 side infinity -1/t 4 at (/ 1 2)"},
+        {1, "a logarithmic derivative", "e^{p}", "\\varnothing",
+         "lower -infinity\nupper +infinity\nderivative (exp p)\nlogarithmic finish value 1 side infinity 1/t 4"},
+        {1, "the growth of a root", "\\sqrt{p}", "\\varnothing",
+         "lower 0\nupper +infinity\nderivative (/ (root 2 p) (* 2 p))\nderivative (neg (/ (root 2 p) (* 4 (^ p 2))))\ngrowth finish 1 value 0 side infinity 1/t 4 at (/ 1 2)"},
+        {1, "a derivative without a limit", "\\sqrt{p}", "\\varnothing",
+         "lower 0\nupper +infinity\nderivative (/ (root 2 p) (* 2 p))\nunbounded start plus side right a+t 4"},
+        {1, "an absolute value", "\\left|p-\\frac{1}{2}\\right|", "\\varnothing",
+         "cut (/ 1 2)\nkink 1 at (/ 1 4)"},
+        {1, "a polynomial in disguise", "\\left|p\\right|", "n \\ge 1",
+         "polynomial (/ (^ p 2) 2)"},
+        {1, "two absolute values that cancel", "\\max(p,1-p)+\\min(p,1-p)", "n \\ge 1",
+         "cut (/ 1 2)\npolynomial p"},
+        {1, "a cube", "\\left|p\\right|^3", "n \\ge 3",
+         "polynomial (/ (^ p 4) 4)"},
+
+        {0, "growth at the wrong end", "e^{p}", "\\varnothing",
+         "lower -infinity\nupper +infinity\nderivative (exp p)\ngrowth finish 0 value 0 side infinity 1/t 4 at (/ 1 2)"},
+        {0, "a derivative too few", "e^{p}", "\\varnothing",
+         "lower -infinity\nupper +infinity\nderivative (exp p)\ngrowth start 1 value 0 side infinity -1/t 4 at (/ 1 2)"},
+        {0, "a wrong derivative", "e^{p}", "\\varnothing",
+         "lower -infinity\nupper +infinity\nderivative (* 2 (exp p))\ngrowth start 0 value 0 side infinity -1/t 4 at (/ 1 2)"},
+        {0, "a wrong limit", "e^{p}", "\\varnothing",
+         "lower -infinity\nupper +infinity\nderivative (exp p)\ngrowth start 0 value 1 side infinity -1/t 4 at (/ 1 2)"},
+        {0, "a logarithmic derivative with limit zero", "e^{p}", "\\varnothing",
+         "lower -infinity\nupper +infinity\nderivative (exp p)\nlogarithmic finish value 0 side infinity 1/t 4"},
+        {0, "a wrong logarithmic limit", "e^{p}", "\\varnothing",
+         "lower -infinity\nupper +infinity\nderivative (exp p)\nlogarithmic finish value 2 side infinity 1/t 4"},
+        {0, "an interval outside (0,1)", "e^{p}", "\\varnothing",
+         "lower 2\nupper +infinity\nderivative (exp p)\nlogarithmic finish value 1 side infinity 1/t 4"},
+        {0, "a threshold for a target that has none", "e^{p}", "n \\ge 1",
+         "lower -infinity\nupper +infinity\nderivative (exp p)\ngrowth start 0 value 0 side infinity -1/t 4 at (/ 1 2)"},
+        {0, "an interval through a singular point", "\\sqrt{p}", "\\varnothing",
+         "lower -1\nupper +infinity\nderivative (/ (root 2 p) (* 2 p))\nderivative (neg (/ (root 2 p) (* 4 (^ p 2))))\ngrowth finish 1 value 0 side infinity 1/t 4 at (/ 1 2)"},
+        {0, "a point outside the interval", "\\sqrt{p}", "\\varnothing",
+         "lower 0\nupper +infinity\nderivative (/ (root 2 p) (* 2 p))\nderivative (neg (/ (root 2 p) (* 4 (^ p 2))))\ngrowth finish 1 value 0 side infinity 1/t 4 at -1"},
+        {0, "an order that does not match", "\\sqrt{p}", "\\varnothing",
+         "lower 0\nupper +infinity\nderivative (/ (root 2 p) (* 2 p))\ngrowth finish 1 value 0 side infinity 1/t 4 at (/ 1 2)"},
+        {0, "an infinity of the wrong sign", "\\sqrt{p}", "\\varnothing",
+         "lower 0\nupper +infinity\nderivative (/ (root 2 p) (* 2 p))\nunbounded start minus side right a+t 4"},
+        {0, "a finite limit for a derivative", "\\sqrt{p}", "\\varnothing",
+         "lower 0\nupper +infinity\nunbounded start value 0 side right a+t 4"},
+        {0, "a polynomial with a growth that is its own", "p^{2}+0\\cdot e^{p}", "\\varnothing",
+         "lower -infinity\nupper +infinity\nderivative (* 2 p)\nderivative 2\nderivative 0\ngrowth finish 2 value 1 side infinity 1/t 4 at (/ 1 2)"},
+        {0, "a growth too small", "\\left|p\\right|", "\\varnothing",
+         "lower 0\nupper +infinity\nderivative 1\ngrowth finish 0 value 0 side infinity 1/t 4 at (/ 1 2)"},
+        {0, "the wrong logarithmic limit of a polynomial", "\\left|p\\right|", "\\varnothing",
+         "lower 0\nupper +infinity\nderivative 1\nlogarithmic finish value 1 side infinity 1/t 4"},
+        {0, "growth of a polynomial at infinity", "\\left|p\\right|", "\\varnothing",
+         "lower 0\nupper +infinity\nunbounded finish plus side infinity 1/t 4"},
+        {0, "a cut where nothing changes", "\\left|p\\right|", "\\varnothing",
+         "cut (/ 1 2)\nkink 1 at (/ 1 4)"},
+        {0, "an empty set for a polynomial", "\\left|p\\right|", "\\varnothing",
+         "polynomial (/ (^ p 2) 2)"},
+        {0, "a threshold too small", "\\left|p\\right|^3", "n \\ge 2",
+         "polynomial (/ (^ p 4) 4)"},
+        {0, "a threshold too large", "\\left|p\\right|^3", "n \\ge 4",
+         "polynomial (/ (^ p 4) 4)"},
+        {0, "another letter in the threshold", "\\left|p\\right|^3", "m \\ge 3",
+         "polynomial (/ (^ p 4) 4)"},
+        {0, "a wrong antiderivative", "\\left|p\\right|^3", "n \\ge 3",
+         "polynomial (/ (^ p 4) 3)"},
+        {0, "a larger antiderivative", "\\left|p\\right|^3", "n \\ge 3",
+         "polynomial (+ (/ (^ p 4) 4) (^ p 3))"},
+        {0, "an antiderivative that is not a polynomial", "e^{p}", "n \\ge 1",
+         "polynomial (exp p)"},
+        {0, "one of two formulas", "\\left|p-\\frac{1}{2}\\right|", "n \\ge 1",
+         "cut (/ 1 2)\npolynomial (- (/ (^ p 2) 2) (/ p 2))"},
+        {0, "a missing cut", "\\left|p-\\frac{1}{2}\\right|", "\\varnothing",
+         "kink 1 at (/ 1 4)"},
+        {0, "a cut at the wrong point", "\\left|p-\\frac{1}{2}\\right|", "\\varnothing",
+         "cut (/ 1 3)\nkink 1 at (/ 1 4)"},
+        {0, "a kink compared where the two formulas agree", "\\left|p-\\frac{1}{2}\\right|", "\\varnothing",
+         "cut (/ 1 2)\nkink 1 at (/ 1 2)"},
+        {0, "a point outside (0,1)", "\\left|p-\\frac{1}{2}\\right|", "\\varnothing",
+         "cut (/ 1 2)\nkink 1 at 2"},
+        {0, "a cut that is not there", "\\left|p-\\frac{1}{2}\\right|", "\\varnothing",
+         "cut (/ 1 2)\nkink 2 at (/ 1 4)"},
+        {0, "a kink that is smooth", "\\left|p-\\frac{1}{2}\\right|^2", "\\varnothing",
+         "cut (/ 1 2)\nkink 1 at (/ 1 4)"},
+        {0, "a target infinite at a cut", "\\frac{1}{\\left|p-\\frac{1}{2}\\right|}", "\\varnothing",
+         "cut (/ 1 2)\nkink 1 at (/ 1 4)"},
+        {0, "a target undefined on half of (0,1)", "\\ln(p-\\frac{1}{2})", "\\varnothing",
+         "lower (/ 1 2)\nupper +infinity\nderivative (/ 1 (- p (/ 1 2)))\nunbounded start minus side right a+t 4"},
+        {0, "a target undefined at a cut", "\\frac{\\left|p-\\frac{1}{2}\\right|}{p-\\frac{1}{2}}", "\\varnothing",
+         "cut (/ 1 2)\nkink 1 at (/ 1 4)"},
+        {0, "another letter in the target", "e^{a}", "\\varnothing",
+         "lower -infinity\nupper +infinity\ngrowth start 0 value 0 side infinity -1/t 4 at (/ 1 2)"},
+    };
+    static char text[4096];
+    char source[256];
+    int passed = 1;
+    for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
+        const EstimabilityCase *c = &cases[i];
+        snprintf(source, sizeof source, "\\operatorname{Estimable}_{X\\sim\\operatorname{Bin}(n,p)}(%s)", c->target);
+        snprintf(text, sizeof text, "certificate estimability\nversion 1\n");
+        expectation_entry(text, sizeof text, "source", source);
+        expectation_entry(text, sizeof text, "answer", c->answer);
+        size_t used = strlen(text);
+        snprintf(text + used, sizeof text - used, "%s\nend\n", c->body);
+        const char *at = text, *why = NULL;
+        if ((ck_check(&at, &why, 2000000) == CK_ACCEPTED) == c->accepted) continue;
+        fprintf(stderr, "Unexpected estimability verdict for %s: %s\n", c->what, why ? why : "accepted");
+        passed = 0;
+    }
+    return passed ? 0 : 1;
+}
+
+/* -----------------------------------------------------------------------------
+ * 25.85d test_statement_mean_certificates
+ * -----------------------------------------------------------------------------
+ *
+ * Certificati composition e moment-mean (capitolo 319 di checker.c): medie,
+ * probabilità e varianze dentro un confronto. Il verificatore rifà la
+ * sostituzione da sé. Le falsificazioni cambiano un valore, l'ordine o il
+ * numero dei figli, la verità dichiarata, il punto; altre chiedono una media
+ * che può non esistere, un infinito dentro una somma, una costante che non è
+ * un numero reale, una legge fuori dal suo dominio.
+ */
+
+/* Un figlio: la media request vale written. evidence è la voce general di una
+ * binomiale (se comincia con "general"), la prova di un certificato
+ * expectation, o NULL per un momento. */
+typedef struct {
+    const char *request, *written, *evidence;
+} CompositionChild;
+
+/* Un certificato composition: l'enunciato, la risposta, i figli fino al primo
+ * senza richiesta, e la riga del punto o NULL. */
+typedef struct {
+    int accepted;
+    const char *what, *source, *answer;
+    CompositionChild child[3];
+    const char *point;
+} CompositionCase;
+
+static int test_statement_mean_certificates(void) {
+#define MEAN_OF(law, function) "\\operatorname{Mean}_{X\\sim\\operatorname{" law "}(" function ")"
+#define VAR_OF(law, function) "\\operatorname{Var}_{X\\sim\\operatorname{" law "}(" function ")"
+#define PROB_OF(law, event) "\\operatorname{Prob}_{X\\sim\\operatorname{" law "}(" event ")"
+#define UNIFORM_MEANS {MEAN_OF("Uniform}(0,1)", "X"), "\\frac{1}{2}", NULL}, {MEAN_OF("Uniform}(0,1)", "\\left(X\\right)^{2}"), "\\frac{1}{3}", NULL}
+#define NORMAL_MEANS {MEAN_OF("N}(m,s)", "X"), "m", NULL}, {MEAN_OF("N}(m,s)", "\\left(X\\right)^{2}"), "m^2+s", NULL}
+#define BINOMIAL_MEANS {MEAN_OF("Bin}(n,p)", "X"), "np", NULL}, {MEAN_OF("Bin}(n,p)", "\\left(X\\right)^{2}"), "np+n(n-1)p^2", NULL}
+#define LOG_EVIDENCE "part\nprimitive (ln x)\nstart continuous\nfinish continuous"
+#define INFINITE_EVIDENCE "part\nprimitive (ln x)\nstart minus side right a+t 4\nfinish continuous"
+#define NORMAL_EVIDENCE "part\nprimitive (ncdf x)\nstart value 0 side infinity -1/t 4\nfinish continuous\ncut 1\n" \
+                        "part\nprimitive 0\nstart continuous\nfinish value 0 side infinity 1/t 4"
+#define RECIPROCAL MEAN_OF("Uniform}(1,2)", "\\frac{1}{X}")
+#define DIVERGENT MEAN_OF("Uniform}(0,1)", "\\frac{1}{X}")
+#define INNER "\\operatorname{Mean}_{Y\\sim\\operatorname{N}(0,1)}(" MEAN_OF("Poisson}(Y)", "X") ")"
+    static const CompositionCase cases[] = {
+        {1, "a variance", VAR_OF("Uniform}(0,1)", "X") "=\\frac{1}{12}", "true", {UNIFORM_MEANS}, NULL},
+        {1, "a false variance", VAR_OF("Uniform}(0,1)", "X") "=\\frac{1}{10}", "false", {UNIFORM_MEANS}, NULL},
+        {1, "the value of a binomial variance", VAR_OF("Bin}(n,p)", "X"), "np(1-p)", {BINOMIAL_MEANS}, NULL},
+        {1, "a normal variance refuted at a point", VAR_OF("N}(m,s)", "X") "=s^2", "false", {NORMAL_MEANS}, "point 2 m 1 s 2"},
+        {1, "Jensen's inequality", RECIPROCAL ">\\frac{2}{3}", "true", {{RECIPROCAL, "\\ln 2", LOG_EVIDENCE}}, NULL},
+        {1, "an infinite mean", DIVERGENT "=+\\infty", "true", {{DIVERGENT, "+\\infty", INFINITE_EVIDENCE}}, NULL},
+        {1, "a finite value for an infinite mean", DIVERGENT "\\le 5", "false", {{DIVERGENT, "+\\infty", INFINITE_EVIDENCE}}, NULL},
+        {1, "a binomial law with numbers", MEAN_OF("Bin}(10,\\frac{1}{2})", "X") "=5", "true",
+         {{MEAN_OF("Bin}(10,\\frac{1}{2})", "X"), "5", "general n p (* n p)"}}, NULL},
+        {1, "a normal probability and a decimal bound", PROB_OF("N}(0,1)", "X<1") ">\\frac{84}{100}", "true",
+         {{PROB_OF("N}(0,1)", "X<1"), "\\Phi(1)", NORMAL_EVIDENCE}}, NULL},
+        {1, "a mean inside a mean", MEAN_OF("Uniform}(0,1)", "(X-" MEAN_OF("Uniform}(0,1)", "X") ")^2") "=\\frac{1}{12}", "true",
+         {{MEAN_OF("Uniform}(0,1)", "X"), "\\frac{1}{2}", NULL}, {MEAN_OF("Uniform}(0,1)", "(X-\\left(\\frac{1}{2}\\right))^2"), "\\frac{1}{12}", NULL}}, NULL},
+        {1, "a chain", "0<" MEAN_OF("Uniform}(0,1)", "X") "<1", "true", {{MEAN_OF("Uniform}(0,1)", "X"), "\\frac{1}{2}", NULL}}, NULL},
+
+        {0, "a false variance called true", VAR_OF("Uniform}(0,1)", "X") "=\\frac{1}{10}", "true", {UNIFORM_MEANS}, NULL},
+        {0, "a true variance called false", VAR_OF("Uniform}(0,1)", "X") "=\\frac{1}{12}", "false", {UNIFORM_MEANS}, NULL},
+        {0, "a wrong second moment", VAR_OF("Uniform}(0,1)", "X") "=0", "true",
+         {{MEAN_OF("Uniform}(0,1)", "X"), "\\frac{1}{2}", NULL}, {MEAN_OF("Uniform}(0,1)", "\\left(X\\right)^{2}"), "\\frac{1}{4}", NULL}}, NULL},
+        {0, "the moments of another law", VAR_OF("Uniform}(0,2)", "X") "=\\frac{1}{12}", "true", {UNIFORM_MEANS}, NULL},
+        {0, "the second moment before the mean", VAR_OF("Uniform}(0,1)", "X") "=\\frac{1}{12}", "true",
+         {{MEAN_OF("Uniform}(0,1)", "\\left(X\\right)^{2}"), "\\frac{1}{3}", NULL}, {MEAN_OF("Uniform}(0,1)", "X"), "\\frac{1}{2}", NULL}}, NULL},
+        {0, "a missing second moment", VAR_OF("Uniform}(0,1)", "X") "=\\frac{1}{12}", "true", {{MEAN_OF("Uniform}(0,1)", "X"), "\\frac{1}{2}", NULL}}, NULL},
+        {0, "a child that is not used", MEAN_OF("Uniform}(0,1)", "X") "=\\frac{1}{2}", "true", {UNIFORM_MEANS}, NULL},
+        {0, "a wrong value for a request", VAR_OF("Bin}(n,p)", "X"), "np", {BINOMIAL_MEANS}, NULL},
+        {0, "an identity that fails called true", VAR_OF("N}(m,s)", "X") "=s^2", "true", {NORMAL_MEANS}, NULL},
+        {0, "an identity refuted without a point", VAR_OF("N}(m,s)", "X") "=s^2", "false", {NORMAL_MEANS}, NULL},
+        {0, "a point where the identity holds", VAR_OF("N}(m,s)", "X") "=s^2", "false", {NORMAL_MEANS}, "point 2 m 1 s 1"},
+        {0, "a point with a negative variance", VAR_OF("N}(m,s)", "X") ">0", "false", {NORMAL_MEANS}, "point 2 m 1 s (neg 1)"},
+        {0, "a point with half an observation", VAR_OF("Bin}(n,p)", "X") "\\ge\\frac{1}{4}\\cdot p^2", "false", {BINOMIAL_MEANS}, "point 2 n (/ 1 100) p (/ 1 2)"},
+        {0, "a point for a true statement", VAR_OF("N}(m,s)", "X") "=s", "true", {NORMAL_MEANS}, "point 2 m 1 s 2"},
+        {0, "a point that leaves a letter free", VAR_OF("N}(m,s)", "X") "=s^2", "false", {NORMAL_MEANS}, "point 1 m 1"},
+        {0, "a Pareto mean that may be infinite", MEAN_OF("Pareto}(g,k)", "X") "=\\frac{kg}{k-1}", "true", {{MEAN_OF("Pareto}(g,k)", "X"), "\\frac{kg}{k-1}", NULL}}, NULL},
+        {0, "an inverse gamma moment that may be infinite", MEAN_OF("Gamma}(a,b)", "\\frac{1}{X}") "=\\frac{1}{b(a-1)}", "true",
+         {{MEAN_OF("Gamma}(a,b)", "\\frac{1}{X}"), "\\frac{1}{b(a-1)}", NULL}}, NULL},
+        {0, "an exponential moment that may be infinite", MEAN_OF("Gamma}(1,b)", "e^{X}") "=\\frac{1}{1-b}", "true",
+         {{MEAN_OF("Gamma}(1,b)", "e^{X}"), "\\frac{1}{1-b}", NULL}}, NULL},
+        {0, "the difference of two infinite means", DIVERGENT "-" DIVERGENT "=0", "true",
+         {{DIVERGENT, "+\\infty", INFINITE_EVIDENCE}, {DIVERGENT, "+\\infty", INFINITE_EVIDENCE}}, NULL},
+        {0, "an infinite mean called finite", DIVERGENT "\\le 5", "true", {{DIVERGENT, "+\\infty", INFINITE_EVIDENCE}}, NULL},
+        {0, "a constant that is not real", MEAN_OF("Uniform}(0,1)", "X") "+0\\cdot\\ln(-1)=\\frac{1}{2}", "true",
+         {{MEAN_OF("Uniform}(0,1)", "X"), "\\frac{1}{2}", NULL}}, NULL},
+        {0, "an inner law that depends on the outer observation", INNER "=0", "true",
+         {{MEAN_OF("Poisson}(Y)", "X"), "Y", NULL}, {"\\operatorname{Mean}_{Y\\sim\\operatorname{N}(0,1)}(\\left(Y\\right))", "0", NULL}}, NULL},
+        {0, "a Poisson law with a negative mean", MEAN_OF("Poisson}(-1)", "X") "=-1", "true", {{MEAN_OF("Poisson}(-1)", "X"), "-1", NULL}}, NULL},
+        {0, "a binomial law with half a trial", MEAN_OF("Bin}(\\frac{1}{2},\\frac{1}{2})", "X") "=\\frac{1}{4}", "true",
+         {{MEAN_OF("Bin}(\\frac{1}{2},\\frac{1}{2})", "X"), "\\frac{1}{4}", "general n p (* n p)"}}, NULL},
+        {0, "a wrong general binomial moment", MEAN_OF("Bin}(10,\\frac{1}{2})", "X") "=10", "true",
+         {{MEAN_OF("Bin}(10,\\frac{1}{2})", "X"), "10", "general n p (* 2 (* n p))"}}, NULL},
+        {0, "general letters that are not new", MEAN_OF("Bin}(n,\\frac{1}{2})", "X") "=\\frac{n}{2}", "true",
+         {{MEAN_OF("Bin}(n,\\frac{1}{2})", "X"), "\\frac{n}{2}", "general n p (* n p)"}}, NULL},
+        {0, "a decimal bound above a normal probability", PROB_OF("N}(0,1)", "X<1") ">\\frac{85}{100}", "true",
+         {{PROB_OF("N}(0,1)", "X<1"), "\\Phi(1)", NORMAL_EVIDENCE}}, NULL},
+        {0, "the complement of an event", PROB_OF("N}(0,1)", "X>1") ">\\frac{1}{2}", "true", {{PROB_OF("N}(0,1)", "X>1"), "\\Phi(1)", NORMAL_EVIDENCE}}, NULL},
+        {0, "text after the comparison", MEAN_OF("Uniform}(0,1)", "X") "=\\frac{1}{2}\\land 0=1", "true", {{MEAN_OF("Uniform}(0,1)", "X"), "\\frac{1}{2}", NULL}}, NULL},
+    };
+#undef MEAN_OF
+#undef VAR_OF
+#undef PROB_OF
+#undef UNIFORM_MEANS
+#undef NORMAL_MEANS
+#undef BINOMIAL_MEANS
+#undef LOG_EVIDENCE
+#undef INFINITE_EVIDENCE
+#undef NORMAL_EVIDENCE
+#undef RECIPROCAL
+#undef DIVERGENT
+#undef INNER
+    static char text[32768], child[8192];
+    int passed = 1;
+    for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
+        const CompositionCase *c = &cases[i];
+        int count = 0;
+        while (count < 3 && c->child[count].request) count++;
+        snprintf(text, sizeof text, "certificate composition\nversion 1\n");
+        expectation_entry(text, sizeof text, "source", c->source);
+        expectation_entry(text, sizeof text, "answer", c->answer);
+        size_t used = strlen(text);
+        snprintf(text + used, sizeof text - used, "children %d\n", count);
+        for (int k = 0; k < count; k++) {
+            const CompositionChild *part = &c->child[k];
+            int general = part->evidence && !strncmp(part->evidence, "general", 7), moment = !part->evidence || general;
+            snprintf(child, sizeof child, "certificate %s\nversion 1\n", moment ? "moment-mean" : "expectation");
+            expectation_entry(child, sizeof child, "source", part->request);
+            expectation_entry(child, sizeof child, "answer", part->written);
+            used = strlen(child);
+            if (!moment) {
+                snprintf(child + used, sizeof child - used, "variable x\nkind primitive-integral\n");
+                expectation_entry(child, sizeof child, "evidence", part->evidence);
+            } else if (general) snprintf(child + used, sizeof child - used, "%s\n", part->evidence);
+            used = strlen(child);
+            snprintf(child + used, sizeof child - used, "end\n");
+            expectation_entry(text, sizeof text, "request", part->request);
+            expectation_entry(text, sizeof text, "written", part->written);
+            used = strlen(text);
+            snprintf(text + used, sizeof text - used, "child-bytes %zu\n%s", strlen(child), child);
+        }
+        used = strlen(text);
+        snprintf(text + used, sizeof text - used, "%s%send\n", c->point ? c->point : "", c->point ? "\n" : "");
+        const char *at = text, *why = NULL;
+        if ((ck_check(&at, &why, 2000000) == CK_ACCEPTED) == c->accepted) continue;
+        fprintf(stderr, "Unexpected composition verdict for %s: %s\n", c->what, why ? why : "accepted");
+        passed = 0;
+    }
     return passed ? 0 : 1;
 }
 
@@ -263148,6 +263773,10 @@ static const Test tests[] = {
     {"checker/test_induced_widening_certificates", CHECKER_ONLY, IN_CHECKER(test_induced_widening_certificates)},
     {"checker/test_galois_table_certificates", CHECKER_ONLY, IN_CHECKER(test_galois_table_certificates)},
     {"checker/test_improper_integral_certificates", CHECKER_ONLY, IN_CHECKER(test_improper_integral_certificates)},
+    {"checker/test_primitive_integral_certificates", CHECKER_ONLY, IN_CHECKER(test_primitive_integral_certificates)},
+    {"checker/test_expectation_certificates", CHECKER_ONLY, IN_CHECKER(test_expectation_certificates)},
+    {"checker/test_estimability_certificates", CHECKER_ONLY, IN_CHECKER(test_estimability_certificates)},
+    {"checker/test_statement_mean_certificates", CHECKER_ONLY, IN_CHECKER(test_statement_mean_certificates)},
     {"checker/test_ode_certificates", CHECKER_ONLY, IN_CHECKER(test_ode_certificates)},
     {"checker/test_ode_source_certificates", CHECKER_ONLY, IN_CHECKER(test_ode_source_certificates)},
     {"checker/test_ode_domain_hole_certificates", CHECKER_ONLY, IN_CHECKER(test_ode_domain_hole_certificates)},
@@ -263530,6 +264159,7 @@ static const Test tests[] = {
     {"integrals/test_gaussian_integrals", WITH_ENGINE, IN_ENGINE(test_gaussian_integrals)},
     {"integrals/test_principal_values", WITH_ENGINE, IN_ENGINE(test_principal_values)},
     {"integrals/test_nonlinear_phase", WITH_ENGINE, IN_ENGINE(test_nonlinear_phase)},
+    {"integrals/test_split_integrals", WITH_ENGINE, IN_ENGINE(test_split_integrals)},
     {"limits/test_limits", WITH_ENGINE, IN_ENGINE(test_limits)},
     {"limits/test_divergent_logarithmic_limits", WITH_ENGINE, IN_ENGINE(test_divergent_logarithmic_limits)},
     {"limits/test_logarithmic_remainder_limits", WITH_ENGINE, IN_ENGINE(test_logarithmic_remainder_limits)},
@@ -263698,6 +264328,10 @@ static const Test tests[] = {
     {"mathematical_statistics/test_normal_quantiles", WITH_ENGINE, IN_ENGINE(test_normal_quantiles)},
     {"mathematical_statistics/test_normal_comparisons", WITH_ENGINE, IN_ENGINE(test_normal_comparisons)},
     {"mathematical_statistics/test_constant_order", WITH_ENGINE, IN_ENGINE(test_constant_order)},
+    {"mathematical_statistics/test_expectation_integrals", WITH_ENGINE, IN_ENGINE(test_expectation_integrals)},
+    {"mathematical_statistics/test_estimability_targets", WITH_ENGINE, IN_ENGINE(test_estimability_targets)},
+    {"mathematical_statistics/test_event_probabilities", WITH_ENGINE, IN_ENGINE(test_event_probabilities)},
+    {"mathematical_statistics/test_expectation_statements", WITH_ENGINE, IN_ENGINE(test_expectation_statements)},
     {"mathematical_statistics/test_special_integrals", WITH_ENGINE, IN_ENGINE(test_special_integrals)},
     {"mathematical_statistics/test_shifted_integrals", WITH_ENGINE, IN_ENGINE(test_shifted_integrals)},
     {"mathematical_statistics/test_classical_series", WITH_ENGINE, IN_ENGINE(test_classical_series)},

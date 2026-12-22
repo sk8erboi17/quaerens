@@ -2363,6 +2363,20 @@ with rational poles; the value is `F(b) - F(a)` plus the limits of
 \int_{-1}^{1} \frac{1}{x}\, dx \in \mathbb{R}                     % false: the improper integral does not converge
 ```
 
+A definite integral may contain **absolute values, maxima and minima**
+(chapter 316). The interval is split where their arguments vanish, each part
+is integrated with its own antiderivative, and the parts are added. Improper
+integrals and the split ones carry the same certificate, `certificate
+primitive-integral` (chapter 316 of `checker.c`): for each part the
+antiderivative and its limits at the two ends, then the value, `+\infty`,
+`-\infty`, or no value when one part is `+\infty` and another `-\infty`.
+
+```latex
+\int_{-\infty}^{+\infty} e^{-\left|x\right|}\left|x-1\right|\, dx        % solved: \frac{2+2e}{e}
+\int_{0}^{2} \max(x-1,0)\, dx = \frac{1}{2}                      % proved
+\int_{-\infty}^{+\infty} \frac{x}{1+x^{2}}\, dx                  % solved: does not exist
+```
+
 The convergence of an oscillating integral by Dirichlet's test also holds
 with a phase that is not linear (rule 30z-110): `h \sin u` is written `g
 H'` with `g = h/u'` and `H = -\cos u`, so `\int_{1}^{+\infty} \sin(x^{2})\,
@@ -3815,14 +3829,124 @@ forms are those of the `mathematical_statistics` section of
 (scale, shape), `\operatorname{NegBin}(r,p)`, the number of failures
 before success number `r` in trials of success probability `p` (`r>0`,
 `0<p\le1`), `\operatorname{Uniform}(a,b)`, uniform on the interval
-`(a,b)` with `a<b` (the function may contain `X^{-j}` for `j\ge2`, with the
-condition `a>0` in the answer, but not `X^{-1}`, whose mean is a logarithm),
-or `\operatorname{Laplace}(m,s)`, with density
-`e^{-|x-m|/s}/(2s)` (centre `m`, scale `s>0`; only polynomials in `X`):
+`(a,b)` with `a<b`, `\operatorname{Laplace}(m,s)`, with density
+`e^{-|x-m|/s}/(2s)` (centre `m`, scale `s>0`), or
+`\operatorname{Cauchy}(m,s)`, with density `s/(\pi(s^2+(x-m)^2))`:
 
 ```latex
 \operatorname{Mean}_{Z\sim\operatorname{Pareto}(a,nk)}(\frac{(nk-1)Z}{nk})
 ```
+
+**Expectations as integrals** (chapter 317). When the moments of the law do
+not decide the request, and the law has a density `k` on an interval `S`, the
+engine integrates: `E[g(X)] = \int_S g(x)k(x)\,dx`. The function `g` is then
+any function that the integration methods of 5.5 handle, including
+logarithms, roots, sines, quotients, `\left|u\right|`, `\max(u,v)` and
+`\min(u,v)`. The laws are Uniform, Gamma, Beta, N, Pareto, Laplace and Cauchy
+(for Gamma and Beta with integer or half-integer shapes), or a density written
+in the subscript as `\operatorname{Density}(f,a,b)`, with `f` in the letter of
+the observation and `a`, `b` numbers or `-\infty`, `+\infty`:
+
+```latex
+\operatorname{Mean}_{X\sim\operatorname{Uniform}(1,2)}(\frac{1}{X})              % \ln 2
+\operatorname{Mean}_{X\sim\operatorname{N}(0,1)}(\left|X\right|)
+\operatorname{Mean}_{X\sim\operatorname{Uniform}(a,b)}(\frac{1}{X})              % for a>0
+\operatorname{Mean}_{X\sim\operatorname{Density}(2X,0,1)}(\frac{1}{X})          % 2
+\operatorname{Mean}_{X\sim\operatorname{Cauchy}(0,1)}(X)                        % \nexists
+```
+
+The answer is a number, `+\infty` or `-\infty` when only one of the positive
+and negative parts has infinite mean, or `\nexists` followed by the request
+when both do. Convergence must be absolute. Parameters may be letters; the
+answer then lists the conditions it needs beyond the domain of the law, as in
+`\quad\text{for }a>0`. They are sufficient conditions. With letters the
+engine does not split absolute values, and a written density cannot contain
+parameters. A written density is accepted only if its integral is 1 and it is
+nonnegative; both are checked.
+
+The certificate (`certificate expectation`, chapter 317 of `checker.c`) holds
+the request and the answer as written, and the antiderivatives with their
+limits. The checker reads the law, takes the density from its own table,
+writes the integral itself and checks it with chapters 13, 86 or 316, so a
+wrong density or a wrong normalization is rejected. When a part of the
+integral diverges and has no elementary antiderivative, the certificate gives
+a comparison instead: `exceeds` states that the integrand, multiplied by a
+power of the distance from the end that is not integrable, has a nonzero limit.
+
+**Probabilities of events** (chapter 317). `\operatorname{Prob}_{X\sim L}(A)`
+is the expectation of the indicator of `A`. The event `A` is a comparison with
+`<`, `\le`, `>` or `\ge` between functions of the observation, a chain of
+comparisons, or events joined by `\land` and `\lor`. The law must have a
+density, so strict and weak comparisons have the same probability. Under the
+normal law the answer contains `\Phi`, the standard normal distribution
+function:
+
+```latex
+\operatorname{Prob}_{X\sim\operatorname{Uniform}(0,1)}(X^2 < \frac{1}{4})          % \frac{1}{2}
+\operatorname{Prob}_{X\sim\operatorname{N}(0,1)}(\left|X\right| < 2)              % -1 + 2\Phi(2)
+\operatorname{Prob}_{X\sim\operatorname{Beta}(2,2)}(X < \frac{1}{3} \lor X > \frac{2}{3})
+```
+
+The certificate is `certificate expectation`: the checker writes the
+indicator of `u<v` as `(1+|v-u|/(v-u))/2` by itself, takes products for
+`\land`, and `1-(1-A)(1-B)` for `\lor`. That writing is undefined where `u=v`,
+so the integral is certified only if `u=v` at finitely many points. Equalities
+and laws without a density are refused.
+
+**Expectations inside a statement** (chapter 319).
+`\operatorname{Mean}_{X\sim L}(g)`, `\operatorname{Prob}_{X\sim L}(A)` and
+`\operatorname{Var}_{X\sim L}(g)` are numbers, and may stand inside an
+expression, an equality, an inequality or a chain of comparisons. A `Mean` may
+contain another one with its own observation:
+
+```latex
+\operatorname{Var}_{X\sim\operatorname{Bin}(n,p)}(X) = n p (1-p)
+\operatorname{Mean}_{X\sim\operatorname{Uniform}(1,2)}(\frac{1}{X}) > \frac{1}{\operatorname{Mean}_{X\sim\operatorname{Uniform}(1,2)}(X)}
+\operatorname{Var}_{X\sim\operatorname{N}(m,s)}(X) = s^2                          % false: m = 1, s = 2
+\operatorname{Prob}_{X\sim\operatorname{N}(0,1)}(\left|X\right| < 2) > \frac{19}{20}
+\operatorname{Var}_{X\sim\operatorname{Laplace}(m,b)}(X)                          % a request: 2b^2
+```
+
+The letters that remain are the parameters of the laws, and the statement is
+about every value allowed by the laws in it. Each expectation is computed with
+the moments (chapter 44) or with an integral (chapter 317), its value takes its
+place, and the comparison that remains is decided: an equality with letters as
+an identity, a comparison between numbers with certified intervals, a false
+statement with letters by a point of the domain where it fails. A variance is
+`E[g^2]-E[g]^2`. Inequalities with letters are refuted by a point but not yet
+proved, and the statement stays without a verdict when an expectation may not
+exist, when an infinite value enters a sum or a product, or when the inner law
+of a nested expectation depends on the outer observation.
+
+The certificate (`certificate composition`, chapter 319 of `checker.c`) holds
+the statement, the answer, the certificate of every expectation in the order of
+the substitution, and the point of a refutation. The checker finds the
+expectations in the text and repeats the substitution itself.
+
+**Estimability under a binomial law** (chapters 44 and 318). The request
+`\operatorname{Estimable}_{X\sim\operatorname{Bin}(n,p)}(g)` asks for which
+sample sizes `n` some statistic of `X` has expectation `g` for every `p` in
+`(0,1)`. The answer is `n \ge k` or `\varnothing`:
+
+```latex
+\operatorname{Estimable}_{X\sim\operatorname{Bin}(n,p)}(p^3)                      % n \ge 3
+\operatorname{Estimable}_{X\sim\operatorname{Bin}(n,p)}(\sqrt{p})                 % \varnothing
+\operatorname{Estimable}_{X\sim\operatorname{Bin}(n,p)}(\max(p,1-p)+\min(p,1-p)) % n \ge 1
+```
+
+Expectations under `Bin(n,p)` are the polynomials in `p` of degree at most
+`n`, so the engine decides whether `g` is a polynomial on `(0,1)`. The target
+contains the letter `p` only and may use rational operations, roots, real
+powers, `e^{u}`, `\ln`, `\sin`, `\cos`, `\arctan`, `\arcsin`, `\arccos`,
+`\left|u\right|`, `\max` and `\min`. A rational target is divided out
+(`certificate binomial`). For the others (`certificate estimability`) one of
+these facts excludes every polynomial: a growth at infinity with a derivative
+of higher order that is not zero, a limit of `g'/g` at infinity other than
+zero, a derivative that is unbounded near a finite point, or two different
+formulas beside a point where an absolute value changes sign. The checker
+verifies each derivative and each limit again. A target that is undefined
+somewhere in `(0,1)` is refused, and so is a polynomial hidden by a form that
+the engine cannot simplify, such as `(\sqrt{p})^2`.
 
 For Gamma and Beta laws, real powers of the positive observation may
 use a rational expression in the parameters as exponent. The direct

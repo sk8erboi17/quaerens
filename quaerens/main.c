@@ -1325,6 +1325,11 @@
  *  291. Fase comune: l'insieme angolare e la catena del cambio di variabile.
  *  292. Fase comune: i pezzi monotoni e le famiglie di controimmagini.
  *  293. Fase comune: la risposta, la rilettura e il certificato.
+ *  316. Integrali a pezzi: i valori assoluti, i massimi e i minimi (prima di prove_core_body()).
+ *  317. La media di una funzione come integrale contro la densità della legge.
+ *  319. Medie, probabilità e varianze dentro un enunciato: si sostituiscono i
+ *       valori certificati e si decide il confronto che resta.
+ *  318. La stimabilità come problema di analisi: un bersaglio è un polinomio?
  *  312. Controimmagini di semirette e separazione razionale.
  *  277. Il ponte dagli insiemi di soluzioni certificati ai "per ogni" e agli
  *       "esiste", per ogni metodo che risolve richieste (set-bridge).
@@ -40405,6 +40410,7 @@ static int nf_statistical_request(NfReader *r) {
     size_t selected=0;
     while(selected<sizeof names/sizeof *names&&!nf_group_word(r,1,names[selected]))selected++;
     if(selected==sizeof names/sizeof *names)return 0;
+    const char *before=r->shape.family;
     r->shape.family="statistical request";
     size_t p=r->token[1].mate+1;
     if(!nf_char(r,p,'_')) {
@@ -40421,6 +40427,8 @@ static int nf_statistical_request(NfReader *r) {
         nf_problem(r,NF_SHAPE_MALFORMED,p<r->count?r->token[p].at:r->length,p<r->count?r->token[p].end:r->length,0,"the request arguments in parentheses","the statistical request needs its arguments in parentheses");return -1;
     }
     size_t close=r->token[p].mate;
+    /* Una media seguita da altro è un numero dentro un enunciato (319). */
+    if(close+1!=r->count && !strcmp(names[selected],"Mean")) { r->shape.family=before; return 0; }
     if(!nf_formula(r,p+1,close,0))return -1;
     if(close+1!=r->count) {
         nf_problem(r,NF_SHAPE_MALFORMED,r->token[close+1].at,r->token[close+1].end,0,"the end of the statistical request","unexpected text after the statistical request");return -1;
@@ -41755,7 +41763,13 @@ static int ra_naturals(RaProblem *p) {
 static int ra_uses(const char *text) {
     for(size_t i=1;i<sizeof ra_names/sizeof *ra_names;i++) {
         char key[96]; snprintf(key,sizeof key,"\\operatorname{%s}",ra_names[i]);
-        if(strstr(text,key)) return 1;
+        /* Dopo \sim il nome è quello di una legge: la legge di Cauchy non è
+         * una successione di Cauchy. */
+        for(const char *at=strstr(text,key);at;at=strstr(at+1,key)) {
+            const char *before=at;
+            while(before>text&&isspace((unsigned char)before[-1])) before--;
+            if(before-text<4||strncmp(before-4,"\\sim",4)) return 1;
+        }
     }
     return 0;
 }
@@ -139312,6 +139326,7 @@ static void limit_cert_node(const Node *n, int x, int y) {
     static const struct { Function fn; const char *word; } calls[] = {
         {FN_SIN, "sin"}, {FN_COS, "cos"}, {FN_TAN, "tan"}, {FN_COT, "cot"}, {FN_ARCTAN, "atan"},
         {FN_ARCSIN, "arcsin"}, {FN_ARCCOS, "arccos"}, {FN_LN, "ln"}, {FN_ABS, "abs"},
+        {FN_NCDF, "ncdf"}, /* solo nelle primitive: 30k-3a, 316f in checker.c */
     };
     if (n->kind == N_SEQ) {
         cert_add("(seq ");cert_letter(n->name);cert_add(" ");limit_cert_node(n->a,x,y);cert_add(")");return;
@@ -142755,9 +142770,9 @@ static PrimitiveCheck primitive_check(const Node *f, const Node *F, int x, const
  *          logaritmica di un denominatore qualsiasi (30z-30), i binomi di
  *          Čebyšëv (30z-40), i valori assoluti (30z-50), le sostituzioni di
  *          Eulero (30z-60), i radicali annidati (30z-70), la norma dei
- *          coefficienti con una radice quadrata (30z-80) e per ultima la
- *          somma sulle radici (30z-3), che non c'è mai quando un'altra
- *          primitiva c'è.
+ *          coefficienti con una radice quadrata (30z-80), la somma
+ *          sulle radici (30z-3) e per ultimi i fattori costanti annidati
+ *          nei prodotti (30c-2b), che richiamano tutti gli altri.
  *
  * La somma prima delle sostituzioni. Una sostituzione scelta per un termine
  * riscrive tutta la somma: con u = sqrt(6x + 5), il termine
@@ -145673,14 +145688,10 @@ static int constant_method(const Node *f, int x, int depth, char *text, size_t s
     return node_latex(node_new(N_MUL, (Node *)f, letter_node(x)), text, size);
 }
 
-/* 30c-2. Un segno o un fattore senza x si portano fuori dall'integrale. */
-static int factor_method(const Node *f, int x, int depth, char *text, size_t size) {
+/* 30c-2. Integra constant g, dove inside è g e constant non contiene x: la
+ * primitiva è constant per quella di g. */
+static int factor_out(const Node *constant, const Node *inside, int x, int depth, char *text, size_t size) {
     char inner[ANSWER_BYTES];
-    const Node *inside = NULL, *constant = NULL;
-    if (f->kind == N_NEG) inside = f->a, constant = node_num(-1);
-    else if (f->kind == N_MUL && !node_has_variable(f->a, x)) inside = f->b, constant = f->a;
-    else if (f->kind == N_MUL && !node_has_variable(f->b, x)) inside = f->a, constant = f->b;
-    else if (f->kind == N_DIV && !node_has_variable(f->b, x)) inside = f->a, constant = node_new(N_DIV, node_num(1), f->b);
     Node *g;
     if (!inside || !primitive_text(inside, x, depth, inner, sizeof inner) || !(g = text_tree(inner))) return 0;
     const char *method = primitive_method;
@@ -145691,6 +145702,47 @@ static int factor_method(const Node *f, int x, int depth, char *text, size_t siz
     trace_note_tree(TRACE_FACTOR, 2, constant);
     primitive_method = method;
     return 1;
+}
+
+/* 30c-2. Un segno o un fattore senza x si portano fuori dall'integrale. */
+static int factor_method(const Node *f, int x, int depth, char *text, size_t size) {
+    const Node *inside = NULL, *constant = NULL;
+    if (f->kind == N_NEG) inside = f->a, constant = node_num(-1);
+    else if (f->kind == N_MUL && !node_has_variable(f->a, x)) inside = f->b, constant = f->a;
+    else if (f->kind == N_MUL && !node_has_variable(f->b, x)) inside = f->a, constant = f->b;
+    else if (f->kind == N_DIV && !node_has_variable(f->b, x)) inside = f->a, constant = node_new(N_DIV, node_num(1), f->b);
+    return factor_out(constant, inside, x, depth, text, size);
+}
+
+/* 30c-2a. Divide f, prodotti e quozienti di qualunque profondità, in una parte
+ * senza x e nel resto: f = *constant *rest, con NULL che vale 1. */
+static void factor_split(const Node *f, int x, Node **constant, Node **rest) {
+    *constant = *rest = NULL;
+    if (!node_has_variable(f, x)) { *constant = (Node *)f; return; }
+    if (f->kind == N_NEG) {
+        factor_split(f->a, x, constant, rest);
+        *constant = *constant ? node_new(N_NEG, *constant, NULL) : node_num(-1);
+        return;
+    }
+    if (f->kind != N_MUL && f->kind != N_DIV) { *rest = (Node *)f; return; }
+    Node *c, *g;
+    factor_split(f->a, x, constant, rest);
+    factor_split(f->b, x, &c, &g);
+    if (c) *constant = *constant || f->kind == N_DIV ? node_new(f->kind, *constant ? *constant : node_num(1), c) : c;
+    if (g) *rest = *rest || f->kind == N_DIV ? node_new(f->kind, *rest ? *rest : node_num(1), g) : g;
+}
+
+/* 30c-2b. I fattori costanti dentro un prodotto: \frac{1}{\pi} \cdot
+ * \frac{1}{1 + x^{2}} \cdot x^{2} è (\frac{1}{\pi} \cdot \frac{1}{1 + x^{2}})
+ * \cdot x^{2}, e 30c-2 guarda solo i due fattori più esterni. È l'ultimo
+ * metodo, perché ciò che si integrava senza tenga la sua primitiva. Il
+ * fattore 1 di un numeratore non si porta fuori: resterebbe la stessa f. */
+static int nested_factor_method(const Node *f, int x, int depth, char *text, size_t size) {
+    Node *constant, *rest;
+    if (f->kind != N_MUL && f->kind != N_DIV) return 0;
+    factor_split(f, x, &constant, &rest);
+    if (!constant || (constant->kind == N_NUM && constant->value == 1)) return 0;
+    return factor_out(constant, rest, x, depth, text, size);
 }
 
 /* 30c-3. LA REGOLA DELLA POTENZA
@@ -147943,7 +147995,7 @@ static int special_pullback_method(const Node *f,int x,int depth,char *text,size
 static int (*const primitive_methods[])(const Node *, int, int, char *, size_t) = {
     constant_method, rational_method, log_derivative_method, exponential_method, sine_integral_method, special_pullback_method, factor_method, power_method, quadratic_radical_method, parts_method,
     sum_method, substitution_method, root_method, qa_mobius_root_method, exponential_substitution, trig_method, quadratic_convex_method, risch_exponential_method,
-    log_power_method, log_quotient_method, binomial_method, abs_polynomial_method, euler_method, nested_root_method, radical_norm_method, qa_constant_quadratic_method, root_sum_method,
+    log_power_method, log_quotient_method, binomial_method, abs_polynomial_method, euler_method, nested_root_method, radical_norm_method, qa_constant_quadratic_method, root_sum_method, nested_factor_method,
 };
 
 /* Chiude il nodo slot della traccia (trace_close()) con l'integranda f,
@@ -149518,6 +149570,7 @@ static Verdict prove_definite(const Node *f, const Node *lower, const Node *uppe
 typedef struct {
     int infinite;              /* +1 per +\infty, -1 per -\infty, 0 per un numero */
     char text[ANSWER_BYTES];   /* il numero, se infinite è 0: si rilegge con il lettore */
+    char side[40];             /* di un limite: la riga side del suo certificato (29n), o "" se non c'è */
 } EndText;
 
 /* Ciò che si sa di un integrale improprio, o di un suo estremo. */
@@ -149701,7 +149754,7 @@ static int domain_conditions(const Node *tree, int x, char *text, size_t size) {
     case N_CALL:
         if (!domain_conditions(tree->a, x, text, size)) return 0;
         switch ((Function)tree->op) {
-        case FN_SIN: case FN_COS: case FN_ARCTAN: case FN_ARCCOT: case FN_ABS:
+        case FN_SIN: case FN_COS: case FN_ARCTAN: case FN_ARCCOT: case FN_ABS: case FN_NCDF:
             return 1;
         case FN_TAN:
             return condition_nonzero(node_call(FN_COS, tree->a, NULL), x, text, size);
@@ -149803,7 +149856,7 @@ static int improper_domain(const char *conditions, int x) {
         /* Smentite in un punto c: si divide la parte in c. */
         const char *value = table.outcome == REFUTED && table.detail ? strstr(table.detail, "= ") : NULL;
         if (!value || improper_pieces == MAX_IMPROPER_PIECES) return 0;
-        EndText c = {0, ""};
+        EndText c = {.infinite = 0};
         snprintf(c.text, sizeof c.text, "%s", value + 2);
         if (!end_between(p, &c, q, x)) return 0;
         for (int k = improper_pieces; k > i; k--) improper_point[k + 1] = improper_point[k];
@@ -149815,6 +149868,39 @@ static int improper_domain(const char *conditions, int x) {
     return 1;
 }
 
+/* Scrive in question, di MAX_FORMULA byte, la richiesta del limite di
+ * function quando x tende a end, da destra se side è +1 e da sinistra se è
+ * -1. Ritorna 0 se non ci sta. */
+static int end_limit_question(const char *function, int x, const EndText *end, int side, char *question) {
+    int wanted = end->infinite ? snprintf(question, MAX_FORMULA, "\\lim_{%c \\to %s} %s", x, end->infinite > 0 ? "+\\infty" : "-\\infty", function)
+                               : snprintf(question, MAX_FORMULA, "\\lim_{%c \\to %s^{%c}} %s", x, end->text, side > 0 ? '+' : '-', function);
+    return wanted >= 0 && wanted < MAX_FORMULA;
+}
+
+/* 1 se tree contiene \Phi con un argomento che dipende da x. */
+static int tails_present(const Node *tree, int x) {
+    if (!tree || !node_has_variable(tree, x)) return 0;
+    return (tree->kind == N_CALL && tree->op == FN_NCDF) || tails_present(tree->a, x) || tails_present(tree->b, x) || tails_present(tree->c, x);
+}
+
+/* 30k-3a. Copia tree con ogni \Phi(v), v di primo grado in x, sostituita dal
+ * suo limite quando x tende all'infinito di segno side: 1 se v cresce, 0 se
+ * cala. Vale dove \Phi è un addendo con un coefficiente senza x; altrove
+ * *known diventa 0. */
+static Node *tails_replace(const Node *tree, int x, int side, int *known) {
+    if (!tails_present(tree, x)) return (Node *)tree;
+    if (tree->kind == N_CALL && tree->op == FN_NCDF) {
+        Node *slope = node_tidy(derive(tree->a, x));
+        Range value;
+        int sign = 0;
+        if (!failure && !node_has_variable(slope, x) && constant_value(slope, x, &value) && range_side(value, &sign) && sign) return node_num(sign == side);
+    } else if (tree->kind == N_NEG || tree->kind == N_ADD || tree->kind == N_SUB ||
+               (tree->kind == N_MUL && node_has_variable(tree->a, x) != node_has_variable(tree->b, x)) || (tree->kind == N_DIV && !node_has_variable(tree->b, x)))
+        return node_new(tree->kind, tails_replace(tree->a, x, side, known), tree->b ? tails_replace(tree->b, x, side, known) : NULL);
+    *known = 0;
+    return (Node *)tree;
+}
+
 /* 30k-3. Il limite della funzione scritta in function quando x tende
  * all'estremo end, da destra se side è +1 e da sinistra se è -1 (per un
  * estremo infinito side non conta), chiesto al capitolo 29: mette in *out
@@ -149822,12 +149908,34 @@ static int improper_domain(const char *conditions, int x) {
  * dimostrata, distinta da un limite sconosciuto. La
  * dimostrazione del limite entra nel testo, dopo intro. */
 static ImproperResult improper_limit(const char *function, int x, const EndText *end, int side, const char *intro, EndText *out) {
-    static char question[MAX_FORMULA];
-    int wanted = end->infinite ? snprintf(question, sizeof question, "\\lim_{%c \\to %s} %s", x, end->infinite > 0 ? "+\\infty" : "-\\infty", function)
-                               : snprintf(question, sizeof question, "\\lim_{%c \\to %s^{%c}} %s", x, end->text, side > 0 ? '+' : '-', function);
-    if (wanted < 0 || (size_t)wanted >= sizeof question) return IMPROPER_UNKNOWN;
+    static char question[MAX_FORMULA], plain[MAX_FORMULA];
     size_t mark = proof_length;
     proof_add("%s", intro);
+
+    /* Con la \Phi, che il capitolo 29 non conosce: in un numero F è continua,
+     * e il limite è il suo valore; all'infinito si passa a 30k-3a. */
+    integral_reset();
+    Node *tree = strstr(function, "\\Phi") ? text_tree(function) : NULL;
+    if (tree && !failure && tails_present(tree, x)) {
+        int known = 1;
+        Node *at = end->infinite ? NULL : text_tree(end->text);
+        tree = end->infinite ? tails_replace(tree, x, end->infinite, &known) : at ? node_tidy(node_replace(tree, x, at)) : NULL;
+        int written = tree && known && !failure && node_latex(tree, plain, sizeof plain);
+        failure = NULL;
+        if (!written) return IMPROPER_UNKNOWN;
+        if (!end->infinite) {
+            Range value;
+            if (!constant_value(tree, x, &value) || snprintf(out->text, sizeof out->text, "%s", plain) >= (int)sizeof out->text) return IMPROPER_UNKNOWN;
+            out->infinite = 0;
+            out->side[0] = 0;
+            proof_add("By continuity the value there is $%s$.\n", plain);
+            return IMPROPER_FINITE;
+        }
+        proof_add("Each $\\Phi(v)$ tends to $1$ where $v\\to+\\infty$ and to $0$ where $v\\to-\\infty$, so the limit is that of $%s$. ", plain);
+        function = plain;
+    }
+    failure = NULL;
+    if (!end_limit_question(function, x, end, side, question)) return IMPROPER_UNKNOWN;
     Verdict limit = ask_method(prove_limit, question, "The limit, computed with the expansions of chapter 29, is the one written here.", 1);
     proof_add("\n");
     if (limit.outcome != SOLVED || !limit.detail) return IMPROPER_UNKNOWN;
@@ -149843,6 +149951,17 @@ static ImproperResult improper_limit(const char *function, int x, const EndText 
     out->infinite = infinity_text(value, value + strlen(value));
     if (out->infinite == 2) return IMPROPER_UNKNOWN;
     snprintf(out->text, sizeof out->text, "%s", value);
+
+    /* La sostituzione e l'ordine con cui il limite è certificato: servono al
+     * certificato dell'integrale (30k-5). Se il limite è stato trovato per
+     * un'altra strada, all'infinito si propone la sostituzione più semplice,
+     * e in un numero resta vuota: è il valore di una funzione continua. In
+     * tutti e due i casi decide il verificatore, che rifà il conto. */
+    out->side[0] = 0;
+    const char *line = limit.certificate && !strncmp(limit.certificate, "certificate limit\n", 18) ? strstr(limit.certificate, "\nside ") : NULL;
+    size_t written = line ? strcspn(line + 6, "\n") : 0;
+    if (written && written < sizeof out->side) snprintf(out->side, sizeof out->side, "%.*s", (int)written, line + 6);
+    else if (end->infinite) snprintf(out->side, sizeof out->side, "infinity %s1/t 4", end->infinite > 0 ? "" : "-");
     if (compact_proofs) {
         proof_cut(mark);
         char where[ANSWER_BYTES];
@@ -149904,9 +150023,7 @@ static ImproperResult improper_limit(const char *function, int x, const EndText 
 static ImproperResult improper_compare(const char *function, int x, const EndText *end, int side, int proof, const char *subject) {
     static char question[MAX_FORMULA], t[ANSWER_BYTES], ell[ANSWER_BYTES], g[2 * ANSWER_BYTES];
     char e_text[64] = "", d_text[64] = "", where[ANSWER_BYTES];
-    int wanted = end->infinite ? snprintf(question, sizeof question, "\\lim_{%c \\to %s} %s", x, end->infinite > 0 ? "+\\infty" : "-\\infty", function)
-                               : snprintf(question, sizeof question, "\\lim_{%c \\to %s^{%c}} %s", x, end->text, side > 0 ? '+' : '-', function);
-    if (wanted < 0 || (size_t)wanted >= sizeof question) return IMPROPER_UNKNOWN;
+    if (!end_limit_question(function, x, end, side, question)) return IMPROPER_UNKNOWN;
     LeadingTerm lead = limit_leading(question);
     if (!lead.found) return IMPROPER_UNKNOWN;
 
@@ -150262,6 +150379,230 @@ static void improper_explain(const IntegralStatement *st, int x, int proper, con
     if (explanation.steps) explanation.step[0].flag = 1;
 }
 
+/* Perché il verdetto su un integrale improprio può restare senza
+ * certificato: senza primitiva, per la strada che ha deciso la convergenza;
+ * con la primitiva, per i casi che 30k-5 non scrive. */
+static const char *improper_uncertified(int with_F, int by_parts) {
+    return with_F ? "the certificate covers endpoints in increasing order and limits, finite or infinite, of the antiderivative"
+         : by_parts ? "the integral certificate does not cover convergence by integration by parts"
+         : "the integral certificate covers a comparison only at the ends where the distance times the integrand has a limit";
+}
+
+/* 30k-5. IL CERTIFICATO DI UN INTEGRALE IMPROPRIO
+ *
+ * A che cosa serve. Il certificato integral di 30cert vuole una primitiva
+ * regolare sull'intervallo chiuso. Un integrale improprio ha il certificato
+ * primitive-integral (capitolo 316 di checker.c): le parti, la primitiva di
+ * ognuna, i limiti agli estremi con la sostituzione e l'ordine che il
+ * capitolo 29 ha usato, e il valore. Il verificatore rifà la derivata, i
+ * limiti, la regolarità su ogni parte aperta e la somma.
+ *
+ * Si prova prima ad affermare la convergenza assoluta, che dice di più: f è
+ * integrabile secondo Lebesgue, e serve a chi legge l'integrale come una
+ * media (capitolo 317). Se f cambia segno il verificatore vuole un confronto
+ * con una potenza a ogni estremo: dal termine principale f ~ c t^{e} L^{d}
+ * (29m) si sceglie s in modo che w^{s} f abbia limite finito,
+ *
+ *   - all'infinito, con e > 1, s = (1 + e) / 2 > 1: w^{s} f ~ t^{e - s} -> 0;
+ *   - in un punto, s = 0 se f resta limitata, se no s = (1 - e) / 2, che è
+ *     minore di 1 perché e > -1: w^{s} f ~ t^{(1 + e) / 2} -> 0.
+ *
+ * Dove il confronto non c'è (la convergenza viene dall'oscillazione) si
+ * afferma la sola convergenza dell'integrale improprio.
+ *
+ * Senza primitiva un integrale infinito, o che non esiste, si certifica
+ * lo stesso (316e di checker.c): a ogni estremo o il confronto di sopra, o
+ * w f -> L con L diverso da zero o infinito, e allora f supera c/w, che
+ * diverge sia in un punto sia all'infinito. */
+
+/* Un confronto con una potenza a un estremo: w^{power} f ha il limite
+ * limit, finito se exceeds è 0; se è 1 il limite non è zero e l'integrale
+ * diverge. */
+typedef struct {
+    Frac power;
+    EndText limit;
+    int exceeds;
+} EndBound;
+
+/* 30k-5. Il limite all'estremo end di w^{power} f, con w la distanza
+ * dall'estremo, o |x| all'infinito; la potenza è in out->power, e il limite
+ * va in out->limit. Usa il testo della dimostrazione e lo rimette com'era. */
+static ImproperResult improper_scaled_limit(const char *f_text, int x, const EndText *end, int side, EndBound *out) {
+    static char scaled[MAX_FORMULA];
+    char s[FRAC_LATEX_BYTES] = "";
+    int length;
+    frac_latex(out->power, s, sizeof s);
+    if (!frac_sign(out->power)) length = snprintf(scaled, sizeof scaled, "%s", f_text);
+    else if (end->infinite) length = snprintf(scaled, sizeof scaled, "\\left(%s%c\\right)^{%s} \\cdot \\left(%s\\right)", end->infinite < 0 ? "-" : "", x, s, f_text);
+    else if (side > 0) length = snprintf(scaled, sizeof scaled, "\\left(%c - \\left(%s\\right)\\right)^{%s} \\cdot \\left(%s\\right)", x, end->text, s, f_text);
+    else length = snprintf(scaled, sizeof scaled, "\\left(%s - %c\\right)^{%s} \\cdot \\left(%s\\right)", end->text, x, s, f_text);
+    size_t mark = proof_length;
+    ImproperResult result = length > 0 && (size_t)length < sizeof scaled ? improper_limit(scaled, x, end, side, "", &out->limit) : IMPROPER_UNKNOWN;
+    proof_cut(mark);
+    return result;
+}
+
+/* 30k-5. Cerca il confronto di f all'estremo end, da destra se side è +1 e
+ * da sinistra se è -1. Ritorna 0 se non lo trova. Usa il testo della
+ * dimostrazione e lo rimette com'era. */
+static int improper_bound(const char *f_text, int x, const EndText *end, int side, EndBound *out) {
+    static char question[MAX_FORMULA];
+    out->exceeds = 0;
+    if (!end_limit_question(f_text, x, end, side, question)) return 0;
+    LeadingTerm lead = limit_leading(question);
+    if (lead.found && lead.growth > 0) return 0;
+    Frac one = frac_int(1), half = frac_make(1, 2);
+
+    /* Una f che oscilla non ha un termine principale: si propone x^{2} f
+     * all'infinito, che basta a e^{-x} \sin x, e f stessa in un punto. */
+    int bounded = !lead.found || lead.growth < 0 || frac_sign(lead.e) > 0 || (!frac_sign(lead.e) && frac_sign(lead.d) <= 0);
+    if (end->infinite) out->power = !lead.found || lead.growth < 0 ? frac_int(2) : frac_mul(frac_add(one, lead.e), half);
+    else out->power = bounded ? frac_int(0) : frac_mul(frac_add(one, frac_neg(lead.e)), half);
+    if (frac_cmp(out->power, one) * (end->infinite ? 1 : -1) <= 0) return 0;
+    return improper_scaled_limit(f_text, x, end, side, out) == IMPROPER_FINITE && (out->limit.side[0] || !frac_sign(out->power));
+}
+
+/* Scrive nel certificato l'albero del testo LaTeX text, nella variabile x. */
+static void cert_latex(const char *text, int x) {
+    Node *tree = text_tree(text);
+    if (tree) limit_cert_node(tree, x, 0);
+    else certificate_broken = 1;
+}
+
+/* Scrive il limite l e la sua riga side, o che è il valore di una funzione
+ * continua nell'estremo. */
+static void cert_end_limit(const EndText *l) {
+    if (!l->infinite && !l->side[0]) { cert_add("continuous"); return; }
+    if (l->infinite) cert_add(l->infinite > 0 ? "plus" : "minus");
+    else { cert_add("value "); cert_latex(l->text, 0); }
+    cert_add(" side %s", l->side);
+    if (!l->side[0]) certificate_broken = 1;
+}
+
+/* 30k-5. Scrive in certificate_text il certificato: f_text e F_text sono
+ * l'integranda e la primitiva, o NULL se bastano i confronti, from[] e to[] i limiti della primitiva agli
+ * estremi delle parti improper_point[], bound[] i confronti (due per parte)
+ * o NULL, value il valore se result è IMPROPER_FINITE. Ritorna NULL, oppure
+ * il motivo per cui il certificato non c'è. */
+static const char *improper_certificate(int x, const char *f_text, const char *F_text, const EndText *from, const EndText *to,
+                                        const EndBound *bound, int absolute, ImproperResult result, const char *value) {
+    char where[ANSWER_BYTES];
+    integral_reset();
+    certificate_length = 0;
+    certificate_broken = 0;
+    certificate_sequences = 0;
+    cert_add("certificate primitive-integral\nversion 1\nvariable %c", x);
+    for (int end = 0; end < 2; end++) {
+        const EndText *e = &improper_point[end ? improper_pieces : 0];
+        cert_add(end ? "\nupper " : "\nlower ");
+        if (e->infinite) cert_add(e->infinite > 0 ? "+infinity" : "-infinity");
+        else cert_latex(e->text, 0);
+    }
+    cert_add("\nintegrand ");
+    cert_latex(f_text, x);
+    cert_add("\nconvergence %s", absolute ? "absolute" : "improper");
+    for (int i = 0; i < improper_pieces; i++) {
+        if (i) { cert_add("\ncut "); cert_latex(improper_point[i].text, 0); }
+        cert_add("\npart\n%s", F_text ? "primitive " : "compared");
+        if (F_text) {
+            cert_latex(F_text, x);
+            cert_add("\nstart ");
+            cert_end_limit(&from[i]);
+            cert_add("\nfinish ");
+            cert_end_limit(&to[i]);
+        }
+        for (int end = 0; end < 2 && bound; end++) {
+            const EndBound *b = &bound[2 * i + end];
+            where[0] = 0;
+            frac_latex(b->power, where, sizeof where);
+            cert_add("\n%s %s ", b->exceeds ? "exceeds" : "dominated", end ? "finish" : "start");
+            cert_latex(where, 0);
+            cert_add(" ");
+            cert_end_limit(&b->limit);
+        }
+    }
+    if (result == IMPROPER_FINITE) { cert_add("\nvalue "); cert_latex(value, 0); }
+    else cert_add("\ndiverges %s", result == IMPROPER_PLUS ? "plus" : result == IMPROPER_MINUS ? "minus" : "none");
+    cert_add("\nend\n");
+    return certificate_broken ? "an operator is not supported by the certificate of an improper integral" : NULL;
+}
+
+/* 30k-5. Il certificato con i soli confronti di un integrale che vale result,
+ * un infinito o nessun valore; ends[] dice che cosa succede a ogni estremo. Se un
+ * confronto non si trova *verdict resta com'era, senza certificato. */
+static void improper_compare_certify(Verdict *verdict, int x, const char *f_text, const ImproperResult *ends, ImproperResult result) {
+    static EndBound bound[2 * MAX_IMPROPER_PIECES];
+    int steps = explanation.steps, found = 1;
+    for (int i = 0; i < 2 * improper_pieces && found; i++) {
+        const EndText *end = &improper_point[(i + 1) / 2];
+        int side = i % 2 ? -1 : 1;
+        if (ends[i] == IMPROPER_FINITE) { found = improper_bound(f_text, x, end, side, &bound[i]); continue; }
+        bound[i] = (EndBound){.power = frac_int(1), .exceeds = 1};
+        found = improper_scaled_limit(f_text, x, end, side, &bound[i]) != IMPROPER_UNKNOWN && bound[i].limit.side[0];
+    }
+    explanation.steps = steps;
+    if (found) calculus_certify(verdict, improper_certificate(x, f_text, NULL, NULL, NULL, bound, 1, result, NULL), NULL, x);
+}
+
+/* 30k-5. Fa controllare a checker.c l'integrale di *verdict, DIMOSTRATO o
+ * RISOLTO, e aggiorna il verdetto come calculus_certify(). Gli argomenti
+ * sono quelli di improper_certificate(); ends[] dice che cosa succede a ogni
+ * estremo. */
+static void improper_certify(Verdict *verdict, int x, const char *f_text, const char *F_text, const EndText *from, const EndText *to,
+                             const ImproperResult *ends, ImproperResult result, const char *value) {
+    static EndBound bound[2 * MAX_IMPROPER_PIECES];
+    int steps = explanation.steps, bounded = 1;
+    const char *why = improper_certificate(x, f_text, F_text, from, to, NULL, 1, result, value), *text = certificate_text;
+    if (!why && ck_check(&text, &why, checker_steps()) == CK_ACCEPTED) {
+        verdict->certificate = certificate_text;
+        verdict->reason = NULL;
+        return;
+    }
+
+    /* Senza il segno costante, i confronti; poi la sola convergenza. */
+    for (int i = 0; i < 2 * improper_pieces && bounded; i++) bounded = improper_bound(f_text, x, &improper_point[(i + 1) / 2], i % 2 ? -1 : 1, &bound[i]);
+    explanation.steps = steps;
+    if (bounded) {
+        why = improper_certificate(x, f_text, F_text, from, to, bound, 1, result, value);
+        text = certificate_text;
+        if (!why && ck_check(&text, &why, checker_steps()) == CK_ACCEPTED) {
+            verdict->certificate = certificate_text;
+            verdict->reason = NULL;
+            return;
+        }
+    }
+    /* Un integrale infinito di segno variabile: gli estremi in cui diverge non
+     * hanno un confronto integrabile, e la primitiva non serve (316e). */
+    if (!bounded && result != IMPROPER_FINITE) {
+        improper_compare_certify(verdict, x, f_text, ends, result);
+        if (verdict->certificate) return;
+    }
+    calculus_certify(verdict, improper_certificate(x, f_text, F_text, from, to, NULL, 0, result, value), NULL, x);
+    if (verdict->outcome != SOLVED && verdict->outcome != PROVED) explanation.steps = 0;
+}
+
+/* 30k. Ritorna 1 se l'enunciato st su un integrale è vero, 0 se è falso, -1
+ * se non si sa, quando l'integrale vale result; exact è il valore, se valued
+ * è 1 e result è IMPROPER_FINITE. Per una richiesta la risposta è -1. */
+static int improper_holds(const IntegralStatement *st, ImproperResult result, int valued, Rat exact) {
+    int divergent = result == IMPROPER_PLUS || result == IMPROPER_MINUS || result == IMPROPER_NEITHER || result == IMPROPER_NO_LIMIT || result == IMPROPER_DIVERGENT;
+    if (st->membership) return result == IMPROPER_FINITE ? st->membership > 0 : divergent ? st->membership < 0 : -1;
+    if (st->answer_infinite) return result == IMPROPER_PLUS ? st->answer_infinite > 0 : result == IMPROPER_MINUS ? st->answer_infinite < 0
+                                  : result == IMPROPER_FINITE || result == IMPROPER_NEITHER || result == IMPROPER_NO_LIMIT ? 0 : -1;
+    if (st->answer && divergent) return 0;
+    if (!st->answer || result != IMPROPER_FINITE || !valued) return -1;
+    env_count = 0;
+    Rat gap = rat_add(exact, eval(st->answer), 1);
+    int side, holds = -1;
+    if (!failure && poly_vanishes(gap.num)) holds = 1;
+    else if (!failure && range_side(constant_range(gap), &side)) holds = 0;
+    failure = NULL;
+    return holds;
+}
+
+/* La risposta quando due parti di un integrale divergono con segni opposti. */
+static const char *const IMPROPER_OPPOSITE = "does not exist (one part is $+\\infty$ and another $-\\infty$)";
+
 /* 30k. Il verdetto su un integrale improprio, letto da formula: vedi la
  * testa di 30k e di 30l. Svuota l'arena e la tabella degli atomi. */
 static Verdict prove_improper(const char *formula) {
@@ -150287,7 +150628,7 @@ static Verdict prove_improper(const char *formula) {
         verdict.reason = "an improper integral in the letter n, which in limits is the index of a sequence";
         return verdict;
     }
-    EndText a = {st.lower_infinite, ""}, b = {st.upper_infinite, ""};
+    EndText a = {.infinite = st.lower_infinite}, b = {.infinite = st.upper_infinite};
     if ((st.lower && !node_latex(st.lower, a.text, sizeof a.text)) || (st.upper && !node_latex(st.upper, b.text, sizeof b.text)) ||
         !node_latex(st.integrand, f_text, sizeof f_text)) {
         verdict.reason = "an endpoint, or the integrand, too long to be written" RESOURCE_LIMIT(RESOURCE_LENGTH);
@@ -150488,25 +150829,11 @@ static Verdict prove_improper(const char *formula) {
         if (failure) { verdict.reason = failure; failure = NULL; return verdict; }
     }
 
-    /* Il verdetto: holds è 1 se l'enunciato è vero, 0 se è falso, -1 se non
-     * si sa. */
-    int holds = -1;
+    /* Il verdetto. */
+    int holds = improper_holds(&st, result, with_F, exact);
     const char *method = proper ? "by the antiderivative and the limit values at the endpoints of the closed interval"
                         : with_F ? "as an improper integral, by the antiderivative and its limits at the endpoints"
                         : by_parts ? "as an improper integral, by comparison and integration by parts" : "as an improper integral, by comparison";
-    int divergent = result == IMPROPER_PLUS || result == IMPROPER_MINUS || result == IMPROPER_NEITHER || result == IMPROPER_NO_LIMIT || result == IMPROPER_DIVERGENT;
-    if (st.membership) holds = result == IMPROPER_FINITE ? st.membership > 0 : divergent ? st.membership < 0 : -1;
-    else if (st.answer_infinite) holds = result == IMPROPER_PLUS ? st.answer_infinite > 0 : result == IMPROPER_MINUS ? st.answer_infinite < 0
-                                        : result == IMPROPER_FINITE || result == IMPROPER_NEITHER || result == IMPROPER_NO_LIMIT ? 0 : -1;
-    else if (st.answer && divergent) holds = 0;
-    else if (st.answer && result == IMPROPER_FINITE && with_F) {
-        env_count = 0;
-        Rat gap = rat_add(exact, eval(st.answer), 1);
-        int side;
-        if (!failure && poly_vanishes(gap.num)) holds = 1;
-        else if (!failure && range_side(constant_range(gap), &side)) holds = 0;
-        failure = NULL;
-    }
 
     /* La conclusione scritta. */
     if (result == IMPROPER_FINITE) proof_add(compact_proofs ? "The integral converges" : "Hence the integral converges");
@@ -150521,6 +150848,7 @@ static Verdict prove_improper(const char *formula) {
         if (result == IMPROPER_PLUS || result == IMPROPER_MINUS) snprintf(answer, sizeof answer, "%s\\infty", result == IMPROPER_PLUS ? "+" : "-");
         else if (result == IMPROPER_NO_LIMIT)
             snprintf(answer, sizeof answer, "does not exist (the %s has no limit at an endpoint)", with_F ? "antiderivative" : "partial integral");
+        else if (result == IMPROPER_NEITHER) snprintf(answer, sizeof answer, "%s", IMPROPER_OPPOSITE);
         else if (result == IMPROPER_FINITE && with_F) {
             Node *back = rat_latex(exact, answer, sizeof answer) ? text_tree(answer) : NULL;
             env_count = 0;
@@ -150537,7 +150865,6 @@ static Verdict prove_improper(const char *formula) {
             } else proof_add(compact_proofs ? " and its value is $%s$" : ", and its value is $%s$", answer);
         } else {
             verdict.reason = result == IMPROPER_FINITE ? CONVERGES_WITHOUT_VALUE
-                           : result == IMPROPER_NEITHER ? "the integral does not converge, and is neither +\\infty nor -\\infty"
                            : result == IMPROPER_DIVERGENT ? "the integral does not converge, but cannot tell whether it is an infinity"
                            : "cannot determine whether the integral converges";
             return verdict;
@@ -150546,10 +150873,10 @@ static Verdict prove_improper(const char *formula) {
         if (with_F) improper_explain(&st, x, proper, F_text, result == IMPROPER_FINITE ? answer : NULL);
         verdict.outcome = SOLVED;
         verdict.detail = answer;
-        verdict.reason = with_F ? "the integral certificate does not cover the computation through limits of the antiderivative"
-                                : by_parts ? "the integral certificate does not cover convergence by integration by parts"
-                                : "the integral certificate does not cover convergence by comparison";
+        verdict.reason = improper_uncertified(with_F, by_parts);
         verdict.proof = proof_text;
+        if (with_F && !flip && result != IMPROPER_NO_LIMIT) improper_certify(&verdict, x, f_text, F_text, from, to, ends, result, answer);
+        if (!with_F && !flip && result != IMPROPER_NO_LIMIT) improper_compare_certify(&verdict, x, f_text, ends, result);
         return verdict;
     }
     if (holds < 0) {
@@ -150560,6 +150887,8 @@ static Verdict prove_improper(const char *formula) {
         return verdict;
     }
     int valued = result == IMPROPER_FINITE && with_F && rat_latex(exact, answer, sizeof answer);
+    static char stated[ANSWER_BYTES];
+    if (!st.answer || !node_latex(st.answer, stated, sizeof stated)) stated[0] = 0;
     if (valued) proof_add(", and its value is $%s$", answer);
     proof_add(holds ? ". This is what the statement says. $\\Box$" : ". The statement says otherwise, so it is false. $\\Box$");
 
@@ -150567,10 +150896,18 @@ static Verdict prove_improper(const char *formula) {
     if (with_F && holds) improper_explain(&st, x, proper, F_text, valued ? answer : NULL);
     verdict.outcome = holds ? PROVED : REFUTED;
     verdict.method = method;
-    verdict.reason = with_F ? "the integral certificate does not cover the computation through limits of the antiderivative"
-                                : by_parts ? "the integral certificate does not cover convergence by integration by parts"
-                                : "the integral certificate does not cover convergence by comparison";
+    verdict.reason = improper_uncertified(with_F, by_parts);
     verdict.proof = proof_text;
+
+    /* Il valore del certificato è quello dell'enunciato, se c'è. Un integrale
+     * infinito, o che non esiste, ha il suo anche quando l'enunciato è falso:
+     * è ciò che lo smentisce. */
+    int infinite = result == IMPROPER_PLUS || result == IMPROPER_MINUS || result == IMPROPER_NEITHER;
+    if (flip) return verdict;
+    if (with_F && (infinite || (holds && valued))) {
+        if (stated[0]) snprintf(answer, sizeof answer, "%s", stated);
+        improper_certify(&verdict, x, f_text, F_text, from, to, ends, result, answer);
+    } else if (infinite) improper_compare_certify(&verdict, x, f_text, ends, result);
     return verdict;
 }
 
@@ -150997,6 +151334,17 @@ static void sample_values(const Node *t, int x, char *where, size_t size) {
     }
 }
 
+/* Ritorna 1 se l'estremo tree è di sicuro positivo quando lo sono le lettere
+ * di positive: è fatto di quelle, di numeri positivi, e e \pi, con somme,
+ * prodotti, quozienti, potenze e radici. */
+static int positive_end(const Node *tree, const char *positive) {
+    if (tree->kind == N_NUM) return tree->value > 0;
+    if (tree->kind == N_VAR) return tree->name == 'e' || tree->name == VAR_PI || (tree->name < 128 && strchr(positive, tree->name));
+    if (tree->kind == N_POW) return positive_end(tree->a, positive);
+    if (tree->kind == N_CALL && tree->op == FN_ROOT) return positive_end(tree->a, positive);
+    return (tree->kind == N_ADD || tree->kind == N_MUL || tree->kind == N_DIV) && positive_end(tree->a, positive) && positive_end(tree->b, positive);
+}
+
 /* 30j. Calcola F(b)-F(a) con i parametri lasciati liberi. Non occorre
  * fissare l'ordine degli estremi: l'integrale orientato cambia segno
  * scambiandoli. Il risultato, riletto, è valido solo se il verificatore
@@ -151048,7 +151396,18 @@ static Verdict parameter_integral(const IntegralStatement *st, const char *posit
 
     const char *why = calculus_certificate("global-integral", x, NULL, F, st->integrand, st->lower, st->upper, value, positive, nonzero);
     const char *input = certificate_text;
-    if (why || ck_check(&input, &why, checker_steps()) != CK_ACCEPTED) {
+    int accepted = !why && ck_check(&input, &why, checker_steps()) == CK_ACCEPTED;
+
+    /* Tra due estremi positivi è positiva anche x: 1/x e \ln x vi sono
+     * regolari, e il verificatore lo accetta se glielo si dice (13e-1). */
+    char wider[24];
+    if (!accepted && positive_end(st->lower, positive) && positive_end(st->upper, positive) && strlen(positive) + 2 < sizeof wider) {
+        snprintf(wider, sizeof wider, "%s%c", positive, x);
+        why = calculus_certificate("global-integral", x, NULL, F, st->integrand, st->lower, st->upper, value, wider, nonzero);
+        input = certificate_text;
+        accepted = !why && ck_check(&input, &why, checker_steps()) == CK_ACCEPTED;
+    }
+    if (!accepted) {
         verdict.reason = st->answer && !confirmed ? unconfirmed : why;
         return verdict;
     }
@@ -290454,7 +290813,7 @@ static int integral_endpoint_value(RfContext *context,IntegralEnd end,Frac expon
 static void power_integral_domain_proof(const IntegralStatement *st,const IntegralEnd *end) {
     char conditions[MAX_FORMULA]="";
     if (!domain_conditions(st->integrand,st->variable,conditions,sizeof conditions) || !*conditions) return;
-    EndText points[3]={{end[0].infinity,""},{0,"0"},{end[1].infinity,""}};
+    EndText points[3]={{.infinite=end[0].infinity},{.text="0"},{.infinite=end[1].infinity}};
     int signs[2];
     for (int j=0;j<2;j++) {
         signs[j]=end[j].infinity?end[j].infinity:frac_sign(end[j].value);
@@ -308204,6 +308563,1595 @@ static int prove_phase_families(const char *source, const Formula *f, Verdict *v
 }
 
 /* =============================================================================
+ * 316. INTEGRALI A PEZZI: I VALORI ASSOLUTI
+ * =============================================================================
+ *
+ * A che cosa serve. \int_{-\infty}^{+\infty} |x| e^{-x^2/2} dx non ha una
+ * primitiva sola, ma ne ha una a sinistra di 0 e una a destra. Il capitolo 30
+ * integra le funzioni regolari; qui si divide l'intervallo nei punti in cui
+ * cambia il segno di un valore assoluto, si integra ogni pezzo con 30k, e si
+ * somma. max e min sono valori assoluti: max(a, b) = (a + b + |a - b|)/2.
+ *
+ * PERCHÉ È GIUSTO. L'integrale è additivo sugli intervalli, e su un pezzo in
+ * cui u non cambia segno |u| è u oppure -u. Un punto non conta. Se un pezzo
+ * vale +infinito e gli altri convergono o valgono +infinito, il tutto vale
+ * +infinito; se due pezzi valgono infiniti opposti, il tutto non ha un valore.
+ *
+ * I punti di divisione non si indovinano: sono le soluzioni di u = 0
+ * nell'intervallo, che si chiedono a prove() come le chiederebbe un utente.
+ * Se ne mancasse uno il risultato non passerebbe: il certificato
+ * primitive-integral (capitolo 316 di checker.c) vuole che ogni u abbia un
+ * segno costante su ogni parte, e rifà ogni derivata, ogni limite e la somma. */
+
+enum { SPLIT_POINTS = 14 };   /* gli estremi e i punti di divisione, insieme */
+
+/* L'integrale di una funzione su un intervallo, trovato a pezzi. result dice
+ * se è un numero (value), un infinito, o nessuno dei due; absolute è 1 se il
+ * verificatore ha accettato la convergenza assoluta di ogni pezzo. parts è la
+ * parte di un certificato primitive-integral che va da "part" al valore
+ * escluso; proof la dimostrazione scritta. I due testi stanno sullo heap e si
+ * riusano da una chiamata all'altra. */
+typedef struct {
+    ImproperResult result;
+    int absolute;
+    char value[ANSWER_BYTES];
+    DtText parts, proof;
+} SplitIntegral;
+
+/* I punti di divisione, con gli estremi: split_point[0] e
+ * split_point[split_count - 1]. Crescenti. */
+static EndText split_point[SPLIT_POINTS];
+static int split_count;
+
+/* Mette in list[] gli argomenti u dei valori assoluti |u| di tree che
+ * contengono x, i più interni prima. Ritorna 0 se sono troppi. */
+static int split_collect(const Node *tree, int x, const Node **list, int *count) {
+    if (!tree) return 1;
+    if (!split_collect(tree->a, x, list, count) || !split_collect(tree->b, x, list, count) || !split_collect(tree->c, x, list, count)) return 0;
+    if (tree->kind != N_CALL || tree->op != FN_ABS || !node_has_variable(tree->a, x)) return 1;
+    if (*count == MAX_INNER) return 0;
+    list[(*count)++] = tree->a;
+    return 1;
+}
+
+/* Aggiunge a split_point[] il punto scritto in text, al suo posto. Un punto
+ * che c'è già non si ripete. Ritorna 0 se non sa ordinarlo. */
+static int split_insert(const char *text, size_t length, int x) {
+    EndText c = {0};
+    if (!length || length >= sizeof c.text) return 0;
+    memcpy(c.text, text, length);
+    integral_reset();
+    for (int i = 0; i + 1 < split_count; i++) {
+        if (!end_between(&split_point[i], &c, &split_point[i + 1], x)) continue;
+        if (split_count == SPLIT_POINTS) return 0;
+        memmove(&split_point[i + 2], &split_point[i + 1], (size_t)(split_count - i - 1) * sizeof *split_point);
+        split_point[i + 1] = c;
+        split_count++;
+        return 1;
+    }
+    for (int i = 0; i < split_count; i++) {
+        integral_reset();
+        Node *old = split_point[i].infinite ? NULL : text_tree(split_point[i].text), *new = text_tree(c.text);
+        if (!old || !new) continue;
+        Rat gap = rat_add(eval(old), eval(new), 1);
+        if (!failure && poly_vanishes(gap.num)) return 1;
+        failure = NULL;
+    }
+    return 0;
+}
+
+/* Aggiunge a split_point[] i punti di un insieme finito di soluzioni scritto
+ * da un risolutore: "x = c \lor x = d", "\{c, d\}", "\{c\} \cup \{d\}", o un
+ * insieme vuoto. Ritorna 0 se la risposta ha un'altra forma. */
+static int split_read(const char *answer, int x) {
+    static const char *const empty[] = {"\\nexists", "\\varnothing", "\\emptyset"};
+    const char *p = answer;
+    for (size_t i = 0; i < sizeof empty / sizeof *empty; i++)
+        if (!strncmp(skip_layout(p), empty[i], strlen(empty[i]))) return 1;
+    for (;;) {
+        p = skip_layout(p);
+        int set = !strncmp(p, "\\{", 2);
+        if (set) p += 2;
+        else {
+            if (*p != x) return 0;
+            p = skip_layout(p + 1);
+            if (*p++ != '=') return 0;
+        }
+
+        /* Ogni punto finisce a una virgola o a \} in un insieme, a \lor o
+         * alla fine del testo altrimenti, fuori dalle graffe. */
+        for (int more = 1; more;) {
+            const char *start = p = skip_layout(p);
+            int depth = 0;
+            while (*p && !(depth == 0 && (set ? *p == ',' || !strncmp(p, "\\}", 2) : !strncmp(p, "\\lor", 4)))) {
+                if (*p == '\\' && p[1]) { p += 2; continue; }
+                depth += (*p == '{' || *p == '(') - (*p == '}' || *p == ')');
+                p++;
+            }
+            const char *stop = p;
+            while (stop > start && isspace((unsigned char)stop[-1])) stop--;
+            if (!split_insert(start, (size_t)(stop - start), x)) return 0;
+            more = set && *p == ',';
+            if (more) p++;
+        }
+        if (set) {
+            if (strncmp(p, "\\}", 2)) return 0;
+            p = skip_layout(p + 2);
+        }
+        if (!*p) return 1;
+        const char *join = set ? "\\cup" : "\\lor";
+        if (strncmp(p, join, 4)) return 0;
+        p += 4;
+    }
+}
+
+/* Chiede a prove() dove si annulla u, scritto in LaTeX, tra i due estremi, e
+ * aggiunge i punti. Grafici e spiegazioni sono dell'enunciato principale. */
+static int split_zeros(const char *u, int x) {
+    static char question[MAX_FORMULA], answer[ANSWER_BYTES];
+    const EndText *low = &split_point[0], *high = &split_point[split_count - 1];
+    question[0] = 0;
+    if (!text_add(question, sizeof question, "\\{%c \\in \\mathbb{R} \\mid ", x) ||
+        (!low->infinite && !text_add(question, sizeof question, "%s < %c \\land ", low->text, x)) ||
+        (!high->infinite && !text_add(question, sizeof question, "%c < %s \\land ", x, high->text)) ||
+        !text_add(question, sizeof question, "%s = 0\\}", u)) { failure = NULL; return 0; }
+    int figures = figures_wanted, explain = explanations_wanted;
+    figures_wanted = explanations_wanted = 0;
+    Verdict v = prove(question, 'n', 0, 0);
+    figures_wanted = figures;
+    explanations_wanted = explain;
+    if (v.outcome != SOLVED || !v.detail || strlen(v.detail) >= sizeof answer) return 0;
+    snprintf(answer, sizeof answer, "%s", v.detail);
+    return split_read(answer, x);
+}
+
+/* Copia tree con ogni |u| sostituito da u o da -u, secondo il segno che u ha
+ * nel punto at. *known diventa 0 se un segno non è certo. */
+static Node *split_resolve(const Node *tree, int x, Range at, int *known) {
+    if (!tree) return NULL;
+    Node *copy = node_new(tree->kind, split_resolve(tree->a, x, at, known), split_resolve(tree->b, x, at, known));
+    copy->value = tree->value;
+    copy->name = tree->name;
+    copy->op = tree->op;
+    copy->c = split_resolve(tree->c, x, at, known);
+    int side = 0;
+
+    /* |u|/u vale 1 o -1: così è scritto l'indicatore di un evento (317). */
+    if (tree->kind == N_DIV && tree->a->kind == N_CALL && tree->a->op == FN_ABS && node_equal(tree->a->a, tree->b)) {
+        if (range_side(sample_value(sample_tree(copy->b, x, 0, 0), x, at), &side) && side) return node_num(side);
+        *known = 0;
+        return copy;
+    }
+    if (tree->kind != N_CALL || tree->op != FN_ABS) return copy;
+    if (!range_side(sample_value(sample_tree(copy->a, x, 0, 0), x, at), &side) || !side) { *known = 0; return copy; }
+    return side > 0 ? copy->a : node_new(N_NEG, copy->a, NULL);
+}
+
+/* Un punto interno al pezzo tra p e q; un estremo infinito si sostituisce con
+ * l'altro spostato di 2, e tra due infiniti si prende 0. */
+static int split_inside(const EndText *p, const EndText *q, int x, Frac *point) {
+    Range low, high;
+    *point = frac_int(0);
+    if (p->infinite && q->infinite) return 1;
+    if ((!p->infinite && !end_range(p, x, &low)) || (!q->infinite && !end_range(q, x, &high))) return 0;
+    if (p->infinite) low = range_sub(high, range_ratio(2, 1));
+    if (q->infinite) high = range_add(low, range_ratio(2, 1));
+    return inside_point(low, high, point);
+}
+
+/* Aggiunge a out il pezzo appena certificato da prove_improper(): le sue parti
+ * e, dal secondo pezzo in poi, il punto che lo separa dal precedente. Ritorna
+ * 0 se il certificato non è un primitive-integral. */
+static int split_take(SplitIntegral *out, const char *certificate, int first) {
+    static const char *const values[] = {"\nvalue ", "\ndiverges "};
+    const char *kind = strstr(certificate, "\nconvergence "), *lower = strstr(certificate, "\nlower "), *stop = NULL;
+    if (strncmp(certificate, "certificate primitive-integral\n", 31) || !kind || !lower) return 0;
+    const char *body = strchr(kind + 1, '\n');
+    for (int i = 0; i < 2 && body && !stop; i++) stop = strstr(body, values[i]);
+    if (!stop) return 0;
+    if (strncmp(kind, "\nconvergence absolute\n", 22)) out->absolute = 0;
+    lower += 7;
+    if (!first) dt_put(&out->parts, "\ncut %.*s\n", (int)strcspn(lower, "\n"), lower);
+    dt_put(&out->parts, "%.*s", (int)(stop - body - 1), body + 1);
+    return 1;
+}
+
+/* Integra la funzione scritta in f_text, nella sola variabile x, tra low e
+ * high, che devono essere in ordine crescente. Con by_sign divide anche dove
+ * la funzione si annulla: su ogni pezzo ha un segno solo, e i limiti della
+ * primitiva dicono da soli se la convergenza è assoluta. Ritorna NULL e
+ * riempie out, oppure il motivo per cui non sa farlo. Svuota l'arena e la
+ * dimostrazione. */
+static const char *split_integral(const char *f_text, int x, const EndText *low, const EndText *high, int by_sign, SplitIntegral *out) {
+    static char u_text[MAX_INNER][ANSWER_BYTES], g_text[ANSWER_BYTES], request[MAX_FORMULA], sum[MAX_FORMULA];
+    static ImproperResult found[SPLIT_POINTS];
+    const Node *inner[MAX_INNER];
+    int count = 0;
+    dt_cut(&out->parts, 0);
+    dt_cut(&out->proof, 0);
+    out->parts.broken = out->proof.broken = 0;
+    out->absolute = 1;
+    out->value[0] = sum[0] = 0;
+    split_point[0] = *low;
+    split_point[1] = *high;
+    split_count = 2;
+
+    /* I punti di divisione: i testi prima, perché prove() svuota l'arena. */
+    integral_reset();
+    Node *f = text_tree(f_text);
+    if (f) f = qa_semantic_real(f, x);
+    if (!f || failure || !split_collect(f, x, inner, &count)) return "the absolute values of the integrand cannot be separated";
+    for (int i = 0; i < count; i++)
+        if (!node_latex(inner[i], u_text[i], sizeof u_text[i])) return "the argument of an absolute value is too long to be written";
+    for (int i = 0; i < count; i++)
+        if (!split_zeros(u_text[i], x)) return "cannot find where the argument of an absolute value changes sign";
+    if (by_sign && !split_zeros(f_text, x)) return "cannot find where the integrand changes sign";
+
+    /* Un pezzo alla volta. */
+    for (int i = 0; i + 1 < split_count; i++) {
+        const EndText *p = &split_point[i], *q = &split_point[i + 1];
+        char from[ANSWER_BYTES], to[ANSWER_BYTES];
+        Frac point;
+        int known = 1;
+        integral_reset();
+        f = text_tree(f_text);
+        if (f) f = qa_semantic_real(f, x);
+        if (!f || !split_inside(p, q, x, &point)) return "cannot choose a point inside a part of the interval";
+        if (count) f = split_resolve(f, x, range_ratio(frac_num(point), frac_den(point)), &known);
+        if (!known || failure || !node_latex(f, g_text, sizeof g_text)) { failure = NULL; return "the sign of an absolute value on a part is not certain"; }
+        end_latex(p, from, sizeof from);
+        end_latex(q, to, sizeof to);
+        if (snprintf(request, sizeof request, "\\int_{%s}^{%s} \\left(%s\\right) \\, d%c", from, to, g_text, x) >= (int)sizeof request) return "an integral is too long to be written";
+        int figures = figures_wanted, explain = explanations_wanted;
+        figures_wanted = explanations_wanted = 0;
+        Verdict v = prove_improper(request);
+        figures_wanted = figures;
+        explanations_wanted = explain;
+        if (v.outcome != SOLVED || !v.detail) return v.reason ? v.reason : "an integral on a part is not decided";
+        if (!v.certificate || !split_take(out, v.certificate, !i)) return "an integral on a part has no certificate";
+        found[i] = strstr(v.certificate, "\ndiverges plus\n") ? IMPROPER_PLUS : strstr(v.certificate, "\ndiverges minus\n") ? IMPROPER_MINUS
+                 : strstr(v.certificate, "\ndiverges none\n") ? IMPROPER_NEITHER : IMPROPER_FINITE;
+        if (found[i] == IMPROPER_FINITE && !text_add(sum, sizeof sum, "%s\\left(%s\\right)", *sum ? "+" : "", v.detail)) return "the sum of the parts is too long";
+        if (split_count == 2) snprintf(out->value, sizeof out->value, "%s", v.detail);
+        else dt_put(&out->proof, "\\textbf{Part %d.} Between $%s$ and $%s$ the integrand is $%s$. ", i + 1, from, to, g_text);
+        dt_put(&out->proof, "%s\n\n", proof_text);
+    }
+
+    /* Il tutto: un pezzo che non ha un valore lo toglie anche alla somma. */
+    out->result = improper_combine(found, split_count - 1);
+    for (int i = 0; i + 1 < split_count; i++) if (found[i] == IMPROPER_NEITHER) out->result = IMPROPER_NEITHER;
+    if (out->result == IMPROPER_FINITE && split_count > 2) {
+        integral_reset();
+        Node *total = text_tree(sum), *back = NULL;
+        Rat exact = total ? eval(total) : rat_int(0);
+        if (total && !failure && rat_latex(exact, out->value, sizeof out->value)) back = text_tree(out->value);
+        Rat gap = back ? rat_add(exact, eval(back), 1) : rat_int(1);
+        if (!back || failure || !poly_vanishes(gap.num)) { failure = NULL; return "the sum of the parts cannot be written"; }
+    }
+    return out->parts.broken || out->proof.broken ? "not enough memory for the parts of an integral" : NULL;
+}
+
+/* La riga con il valore del certificato: value, o diverges con il segno. */
+static void split_put_value(ImproperResult result, const char *value) {
+    if (result == IMPROPER_FINITE) { cert_add("\nvalue "); cert_latex(value, 0); }
+    else cert_add("\ndiverges %s", result == IMPROPER_PLUS ? "plus" : result == IMPROPER_MINUS ? "minus" : "none");
+}
+
+/* Prova a decidere con split_integral() l'enunciato formula, un integrale
+ * definito senza parametri che contiene un valore assoluto, un massimo o un
+ * minimo. Ritorna 0 se non è di questa forma, e allora non ha toccato altro
+ * che l'arena, o -1 se la strada non arriva in fondo; altrimenti riempie
+ * *verdict e ritorna 1. */
+static int prove_split_integral(const char *formula, Verdict *verdict) {
+    static SplitIntegral found;
+    static char f_text[ANSWER_BYTES], answer[ANSWER_BYTES];
+    IntegralStatement st;
+    integral_reset();
+    int read = parse_integral_statement(formula, &st);
+    syntax_error = NULL;
+    if (!read || !st.definite || st.principal || st.cases || st.lower_infinite > 0 || st.upper_infinite < 0) return 0;
+    int x = st.variable, count = 0;
+    const Node *inner[MAX_INNER];
+    if (x == 'e' || x == 'n' || !only_letters(st.integrand, x) || !only_letters(st.lower, 0) || !only_letters(st.upper, 0) || !only_letters(st.answer, 0)) return 0;
+    Node *real = qa_semantic_real(st.integrand, x);
+    if (failure || !split_collect(real, x, inner, &count) || !count) { failure = NULL; return 0; }
+
+    /* Gli estremi, in ordine. */
+    EndText low = {.infinite = st.lower_infinite}, high = {.infinite = st.upper_infinite};
+    Range from, to;
+    int side = 1;
+    if ((st.lower && !node_latex(st.lower, low.text, sizeof low.text)) || (st.upper && !node_latex(st.upper, high.text, sizeof high.text)) ||
+        !node_latex(real, f_text, sizeof f_text)) return 0;
+    if (!low.infinite && !high.infinite && (!end_range(&low, x, &from) || !end_range(&high, x, &to) || !range_side(range_sub(to, from), &side) || side < 0)) return 0;
+    if (split_integral(f_text, x, &low, &high, 0, &found)) return -1;
+
+    /* L'enunciato, riletto, contro ciò che si è trovato. */
+    integral_reset();
+    parse_integral_statement(formula, &st);
+    syntax_error = NULL;
+    int request = !st.answer && !st.answer_infinite && !st.membership, finite = found.result == IMPROPER_FINITE;
+    Node *value = finite ? text_tree(found.value) : NULL;
+    int holds = request ? 1 : improper_holds(&st, found.result, value != NULL, value ? eval(value) : rat_int(0));
+    if (failure || holds < 0) { failure = NULL; return -1; }
+
+    /* Il certificato: sempre quello del valore trovato, che dimostra
+     * l'enunciato vero e smentisce quello falso. */
+    certificate_length = 0;
+    certificate_broken = certificate_sequences = 0;
+    cert_add("certificate primitive-integral\nversion 1\nvariable %c\nlower ", x);
+    if (low.infinite) cert_add("-infinity"); else cert_latex(low.text, 0);
+    cert_add("\nupper ");
+    if (high.infinite) cert_add("+infinity"); else cert_latex(high.text, 0);
+    cert_add("\nintegrand ");
+    cert_latex(f_text, x);
+    cert_add("\nconvergence %s\n%s", found.absolute ? "absolute" : "improper", found.parts.text);
+    split_put_value(found.result, found.value);
+    cert_add("\nend\n");
+    const char *text = certificate_text, *why = NULL;
+    if (certificate_broken || ck_check(&text, &why, checker_steps()) != CK_ACCEPTED) return -1;
+
+    /* Il testo. */
+    if (finite) snprintf(answer, sizeof answer, "%s", found.value);
+    else if (found.result == IMPROPER_NEITHER) snprintf(answer, sizeof answer, "%s", IMPROPER_OPPOSITE);
+    else snprintf(answer, sizeof answer, "%s\\infty", found.result == IMPROPER_PLUS ? "+" : "-");
+    proof_reset();
+    proof_add("\\textbf{Proof.} Split the interval where the arguments of the absolute values change sign. On each part the "
+              "absolute values disappear, and the integral is the sum of the integrals on the parts.\n\n%s", found.proof.text);
+    proof_add(found.result == IMPROPER_NEITHER ? "One part is $+\\infty$ and another is $-\\infty$, so the integral has no value. " : "Adding the parts gives $%s$. ", answer);
+    proof_add(holds ? "$\\Box$" : "The statement says otherwise, so it is false. $\\Box$");
+    if (proof_broken) return -1;
+    explanation.steps = 0;
+    *verdict = (Verdict){.outcome = request ? SOLVED : holds ? PROVED : REFUTED, .detail = request ? answer : NULL,
+                         .method = "by the antiderivatives between the changes of sign of the absolute values", .proof = proof_text, .certificate = certificate_text};
+    return 1;
+}
+
+/* =============================================================================
+ * 317. LA MEDIA DI UNA FUNZIONE COME INTEGRALE
+ * =============================================================================
+ *
+ * A che cosa serve. Il capitolo 44o calcola le medie con i momenti delle
+ * leggi: E[X^2], E[1/X^2]. Ma E[1/X] sotto l'uniforme su (1, 2) non è un
+ * momento, è \int_1^2 1/x dx = \ln 2, un integrale che il capitolo 30 sa
+ * calcolare. Qui la media diventa quell'integrale:
+ *
+ *     E[g(X)] = \int_S g(x) k(x) dx,    k la densità di X, S il suo sostegno,
+ *
+ * e la risolvono i metodi dell'analisi, senza sapere che era una media. Vale
+ * per ogni funzione g che l'analisi sa integrare e per ogni legge con una
+ * densità: quelle di law_density[] o una scritta nell'enunciato,
+ *
+ *     \operatorname{Mean}_{X\sim\operatorname{Density}(2X,0,1)}(\frac{1}{X}).
+ *
+ * TRE RISPOSTE. Un numero; +infinito o -infinito, se diverge una sola delle
+ * parti positiva e negativa; \nexists, se divergono tutte e due (la media di
+ * una Cauchy). La convergenza dev'essere assoluta: un integrale improprio che
+ * converge solo per oscillazione non è una media.
+ *
+ * LE DUE STRADE.
+ *   317b. Senza parametri: split_integral(), con i valori assoluti.
+ *   317c. Con lettere nei parametri o in g: la costante C della densità esce
+ *         dall'integrale, k = C h, e di \int g h si occupano 30j-1 (estremi
+ *         finiti) e 127 (infiniti), che dimostrano per ogni valore dei
+ *         parametri. Le lettere che la legge vuole positive sono ipotesi; se
+ *         non bastano si prova ad aggiungere L > 0 per una lettera, o
+ *         L \ne 0 quando la risposta è per casi, e la condizione si scrive
+ *         accanto alla risposta.
+ *
+ * IL CERTIFICATO expectation (capitolo 317 di checker.c) porta l'enunciato e
+ * la risposta come sono scritti, e le prove dell'integrale. Il verificatore
+ * rilegge la legge, prende la densità dalla sua tabella e scrive da sé
+ * l'integrale da controllare: se qui la densità fosse sbagliata, la
+ * derivata della primitiva non tornerebbe. */
+
+/* 317a. Una legge con densità: k = constant \cdot kernel sull'intervallo da
+ * low a high (NULL se infinito). Nei testi x è l'osservazione, p e q i
+ * parametri, g la costante di normalizzazione: normalizer è 1 se è
+ * \Gamma(p), 2 se è B(p, q), 0 se non c'è. positive dice quali parametri la
+ * legge vuole positivi (bit 1 p, bit 2 q).
+ *
+ * Warning: è la stessa tabella di ck_density_laws[] nel capitolo 317 di
+ * checker.c, scritta due volte apposta: se aggiungi una legge, aggiorna anche
+ * quella. */
+typedef struct {
+    const char *name;
+    int normalizer;
+    const char *low, *high, *constant, *kernel;
+    int positive;
+} DensityLaw;
+
+static const DensityLaw law_density[] = {
+    {"Uniform", 0, "p", "q", "\\frac{1}{q-p}", "1", 0},
+    {"Gamma", 1, "0", NULL, "\\frac{1}{g \\cdot q^{p}}", "x^{p-1} \\cdot e^{-\\frac{x}{q}}", 3},
+    {"Beta", 2, "0", "1", "\\frac{1}{g}", "x^{p-1} \\cdot \\left(1-x\\right)^{q-1}", 3},
+    {"N", 0, NULL, NULL, "\\frac{1}{\\sqrt{2 \\pi q}}", "e^{-\\frac{\\left(x-p\\right)^{2}}{2q}}", 2},
+    {"Pareto", 0, "p", NULL, "q \\cdot p^{q}", "x^{-\\left(q+1\\right)}", 3},
+    {"Laplace", 0, NULL, NULL, "\\frac{1}{2q}", "e^{-\\frac{\\left|x-p\\right|}{q}}", 2},
+    {"Cauchy", 0, NULL, NULL, "\\frac{q}{\\pi}", "\\frac{1}{q^{2}+\\left(x-p\\right)^{2}}", 2},
+};
+
+/* Una richiesta Mean_{X\sim L}(g). law è NULL per una densità scritta, e
+ * allora density, low e high (NULL se infiniti) la descrivono; altrimenti
+ * contano i parametri. event è 1 per una probabilità, e function è allora
+ * l'indicatore dell'evento. x è la lettera dell'integrale, che l'enunciato non
+ * usa. Gli alberi stanno nell'arena, nella lettera observed. */
+typedef struct {
+    const DensityLaw *law;
+    int observed, x, event;
+    Node *parameter[2], *density, *low, *high, *function;
+} Expectation;
+
+/* Legge un estremo di Density: un'espressione, o l'infinito di segno sign,
+ * per cui ritorna NULL. */
+static Node *expectation_end(int sign) {
+    Token before = token;
+    const char *at = cursor;
+    if (is_char(sign < 0 ? '-' : '+')) next_token();
+    else if (sign < 0) return parse_expr();
+    if (is_command("infty")) { next_token(); return NULL; }
+    token = before;
+    cursor = at;
+    return parse_expr();
+}
+
+/* Legge un evento sull'osservazione, un'unione (\lor) di intersezioni
+ * (\land) di confronti anche a catena, e ne ritorna l'indicatore: quello di
+ * w > 0 è (1 + |w|/w)/2, fuori dagli zeri di w (capitolo 317 di checker.c). */
+static Node *expectation_event(void) {
+    Node *any = NULL, *one = node_num(1);
+    for (;;) {
+        Node *all = NULL;
+        for (;;) {
+            Node *u = parse_expr(), *v;
+            int side, links = 0;
+            for (;; links++, u = v) {
+                side = is_char('<') || is_command("le") || is_command("leq") ? 1 : is_char('>') || is_command("ge") || is_command("geq") ? -1 : 0;
+                if (!side || syntax_error) break;
+                next_token();
+                v = parse_expr();
+                Node *w = side > 0 ? node_new(N_SUB, v, u) : node_new(N_SUB, u, v);
+                Node *indicator = node_new(N_DIV, node_new(N_ADD, one, node_new(N_DIV, node_call(FN_ABS, w, NULL), w)), node_num(2));
+                all = all ? node_new(N_MUL, all, indicator) : indicator;
+            }
+            if (!links) syntax("an event is made of comparisons with <, >, \\le or \\ge, joined by \\land and \\lor");
+            if (syntax_error) return one;
+            if (!is_command("land")) break;
+            next_token();
+        }
+        any = any ? node_new(N_SUB, one, node_new(N_MUL, node_new(N_SUB, one, any), node_new(N_SUB, one, all))) : all;
+        if (!is_command("lor")) return any;
+        next_token();
+    }
+}
+
+/* Legge formula in *q. Ritorna 0 se non è una media, o la probabilità di un
+ * evento, sotto una legge con densità: le altre leggi restano al capitolo 44. */
+static int parse_expectation(const char *formula, Expectation *q) {
+    const char *shape = "a law with a density is needed in the subscript";
+    char word[32];
+    *q = (Expectation){0};
+    syntax_error = NULL;
+    cursor = formula;
+    next_token();
+    if (!is_command("operatorname") || !matrix_word(word, sizeof word) || (strcmp(word, "Mean") && strcmp(word, "Prob"))) return 0;
+    q->event = !strcmp(word, "Prob");
+    next_token();
+    expect_char('_', shape);
+    expect_char('{', shape);
+    q->observed = sampling_letter();
+    if (syntax_error || !is_command("sim")) return 0;
+    next_token();
+    if (!is_command("operatorname") || !matrix_word(word, sizeof word)) return 0;
+    for (size_t i = 0; i < sizeof law_density / sizeof *law_density; i++) if (!strcmp(word, law_density[i].name)) q->law = &law_density[i];
+    if (!q->law && strcmp(word, "Density")) return 0;
+    next_token();
+    sampling_parenthesis(1);
+    if (!syntax_error) q->parameter[0] = parse_expr();
+    expect_char(',', "the next argument of the law is missing");
+    if (!syntax_error && q->law) q->parameter[1] = parse_expr();
+    else if (!syntax_error) {
+        q->density = q->parameter[0];
+        q->parameter[0] = NULL;
+        q->low = expectation_end(-1);
+        expect_char(',', "the upper end of the density is missing");
+        if (!syntax_error) q->high = expectation_end(1);
+    }
+    sampling_parenthesis(0);
+    expect_char('}', "the final brace of the subscript is missing");
+    sampling_parenthesis(1);
+    if (!syntax_error) q->function = q->event ? expectation_event() : parse_expr();
+    sampling_parenthesis(0);
+    if (token.kind != T_END) syntax("unexpected text after the function to be averaged");
+    if (syntax_error || failure) return 0;
+
+    /* La legge non dipende dall'osservazione; la x dell'integrale è nuova. */
+    const Node *fixed[] = {q->parameter[0], q->parameter[1], q->low, q->high}, *all[] = {q->parameter[0], q->parameter[1], q->low, q->high, q->density, q->function};
+    for (size_t i = 0; i < sizeof fixed / sizeof *fixed; i++) if (node_mentions(fixed[i], q->observed)) return 0;
+    for (const char *c = "xtuvwyzs"; *c && !q->x; c++) {
+        int used = *c == q->observed;
+        for (size_t i = 0; i < sizeof all / sizeof *all; i++) used |= node_mentions(all[i], *c);
+        if (!used) q->x = *c;
+    }
+    return q->x != 0;
+}
+
+/* \Gamma(p) per p intero o semintero positivo, come albero: \Gamma(1) = 1,
+ * \Gamma(1/2) = \sqrt{\pi}, \Gamma(z + 1) = z \Gamma(z). NULL altrimenti. */
+static Node *expectation_gamma(Frac p) {
+    Frac z = frac_is_int(p) ? frac_int(1) : frac_make(1, 2), value = frac_int(1);
+    if (frac_sign(p) <= 0 || frac_cmp(p, frac_int(20)) > 0 || !frac_is_int(frac_mul(p, frac_int(2)))) return NULL;
+    for (; frac_cmp(z, p) < 0; z = frac_add(z, frac_int(1))) value = frac_mul(value, z);
+    Node *n = frac_node(value);
+    return frac_is_int(p) ? n : node_new(N_MUL, n, text_tree("\\sqrt{\\pi}"));
+}
+
+/* Copia tree mettendo with[0], with[1], with[2], with[3] al posto delle
+ * lettere x, p, q, g, in un colpo solo: un parametro può chiamarsi p. */
+static Node *expectation_fill(const Node *tree, Node *const *with) {
+    if (!tree) return NULL;
+    if (tree->kind == N_VAR)
+        for (int i = 0; i < 4; i++) if (tree->name == "xpqg"[i] && with[i]) return with[i];
+    Node *copy = node_new(tree->kind, expectation_fill(tree->a, with), expectation_fill(tree->b, with));
+    copy->value = tree->value;
+    copy->name = tree->name;
+    copy->op = tree->op;
+    copy->c = expectation_fill(tree->c, with);
+    return copy;
+}
+
+/* I testi di una media letta, che sopravvivono all'arena: gli estremi, la
+ * costante e il nucleo della densità, la funzione, tutti nella lettera x. */
+typedef struct {
+    int x;
+    EndText low, high;
+    char constant[ANSWER_BYTES], kernel[ANSWER_BYTES], function[ANSWER_BYTES];
+} ExpectationText;
+
+/* Scrive in *t i testi di q. Ritorna NULL, o il motivo per cui non può. */
+static const char *expectation_texts(const Expectation *q, ExpectationText *t) {
+    const char *too_long = "the expectation is too long to be written" RESOURCE_LIMIT(RESOURCE_LENGTH);
+    Node *x = letter_node(q->x), *with[4] = {x, q->parameter[0], q->parameter[1], NULL}, *low = q->low, *high = q->high, *constant, *kernel;
+    *t = (ExpectationText){.x = q->x};
+    if (q->law) {
+        Frac p, r;
+        Range value;
+        for (int i = 0; i < 2; i++) {
+            int side;
+            if (!(q->law->positive >> i & 1) || !only_letters(q->parameter[i], 0)) continue;
+            if (!constant_value(q->parameter[i], 0, &value) || !range_side(value, &side)) return "cannot tell whether a parameter is in the domain of the law";
+            if (side <= 0) return "the parameters are outside the domain of the law";
+        }
+        if (q->law->normalizer) {
+            int two = q->law->normalizer == 2;
+            if (!literal_fraction(q->parameter[0], &p) || (two && !literal_fraction(q->parameter[1], &r))) return "the normalizing constant of the law needs integer or half-integer shapes";
+            with[3] = expectation_gamma(p);
+            if (two && with[3]) {
+                Node *second = expectation_gamma(r), *sum = expectation_gamma(frac_add(p, r));
+                with[3] = second && sum ? node_new(N_DIV, node_new(N_MUL, with[3], second), sum) : NULL;
+            }
+            if (!with[3]) return "the normalizing constant of the law needs integer or half-integer shapes";
+        }
+        low = q->law->low ? expectation_fill(text_tree(q->law->low), with) : NULL;
+        high = q->law->high ? expectation_fill(text_tree(q->law->high), with) : NULL;
+        constant = expectation_fill(text_tree(q->law->constant), with);
+        kernel = expectation_fill(text_tree(q->law->kernel), with);
+    } else {
+        constant = node_num(1);
+        kernel = node_replace(q->density, q->observed, x);
+    }
+    t->low.infinite = low ? 0 : -1;
+    t->high.infinite = high ? 0 : 1;
+    if (low && high && only_letters(low, 0) && only_letters(high, 0)) {
+        Range from, to;
+        int side;
+        if (!constant_value(low, 0, &from) || !constant_value(high, 0, &to) || !range_side(range_sub(to, from), &side)) return "cannot tell whether the ends of the law are in increasing order";
+        if (side < 0) return "the parameters are outside the domain of the law";
+    }
+    if ((low && !node_latex(node_tidy(low), t->low.text, sizeof t->low.text)) || (high && !node_latex(node_tidy(high), t->high.text, sizeof t->high.text)) ||
+        !node_latex(node_tidy(node_fold(constant, &(int){1})), t->constant, sizeof t->constant) ||
+        !node_latex(node_tidy(node_fold(kernel, &(int){1})), t->kernel, sizeof t->kernel) ||
+        !node_latex(node_replace(q->function, q->observed, x), t->function, sizeof t->function)) return too_long;
+    return failure ? failure : NULL;
+}
+
+/* Scrive nel certificato la voce "word N hex" con i byte di text. */
+static void cert_hex_entry(const char *word, const char *text) {
+    cert_add("%s %zu ", word, strlen(text));
+    for (const unsigned char *s = (const unsigned char *)text; *s; s++) cert_add("%02x", (unsigned)*s);
+    cert_add("\n");
+}
+
+/* Scrive e fa controllare il certificato expectation. hints e mass possono
+ * essere NULL. Ritorna NULL, o il motivo per cui non passa. */
+static const char *expectation_certify(const char *source, const char *answer, int x, const char *kind, const char *evidence, const char *hints, const char *mass) {
+    certificate_length = 0;
+    certificate_broken = certificate_sequences = 0;
+    cert_real = 0;
+    cert_add("certificate expectation\nversion 1\n");
+    cert_hex_entry("source", source);
+    cert_hex_entry("answer", answer);
+    cert_add("variable %c\nkind %s\n", x, kind);
+    cert_hex_entry("evidence", evidence);
+    if (hints && *hints) cert_hex_entry("hints", hints);
+    if (mass) cert_hex_entry("mass", mass);
+    cert_add("end\n");
+    const char *text = certificate_text, *why = NULL;
+    if (certificate_broken) return "the certificate of the expectation is too long";
+    return ck_check(&text, &why, checker_steps()) == CK_ACCEPTED ? NULL : why;
+}
+
+/* 317b. La media senza parametri. Scrive la risposta in answer e la
+ * dimostrazione in *shown. Ritorna NULL, o il motivo. */
+static const char *expectation_numeric(const char *source, const Expectation *q, const ExpectationText *t, char *answer, const char **shown) {
+    static SplitIntegral mean, mass;
+    static char integrand[MAX_FORMULA];
+    int declared = !q->law, unit = !strcmp(t->constant, "1");
+    if (snprintf(integrand, sizeof integrand, "%s%s\\left(%s\\right) \\cdot \\left(%s\\right)", unit ? "" : t->constant, unit ? "" : " \\cdot ",
+                 t->kernel, t->function) >= (int)sizeof integrand) return "the integrand of the expectation is too long";
+
+    /* La massa di una densità scritta dev'essere 1. */
+    if (declared) {
+        const char *why = split_integral(t->kernel, t->x, &t->low, &t->high, 0, &mass);
+        if (why) return why;
+        integral_reset();
+        Node *value = mass.result == IMPROPER_FINITE ? text_tree(mass.value) : NULL;
+        Rat gap = value ? rat_add(eval(value), rat_int(1), 1) : rat_int(1);
+        if (!value || failure || !poly_vanishes(gap.num)) { failure = NULL; return "the function declared as a density does not have integral 1"; }
+    }
+    const char *why = split_integral(integrand, t->x, &t->low, &t->high, 0, &mean);
+    if (why) return why;
+    if (!mean.absolute && split_integral(integrand, t->x, &t->low, &t->high, 1, &mean)) mean.absolute = 0;
+    if (!mean.absolute) return "absolute convergence, which an expectation needs, is not established";
+    if (mean.result == IMPROPER_FINITE) snprintf(answer, ANSWER_BYTES, "%s", mean.value);
+    else if (mean.result == IMPROPER_NEITHER) { if (snprintf(answer, ANSWER_BYTES, "\\nexists %s", skip_layout(source)) >= ANSWER_BYTES) return "the answer is too long"; }
+    else snprintf(answer, ANSWER_BYTES, "%s\\infty", mean.result == IMPROPER_PLUS ? "+" : "-");
+    *shown = mean.proof.text;
+    return expectation_certify(source, answer, t->x, "primitive-integral", mean.parts.text, NULL, declared ? mass.parts.text : NULL);
+}
+
+/* Aggiunge a out l'espressione source di un certificato con la lettera name
+ * sostituita dal testo by: le lettere vi stanno da sole, tra spazi e
+ * parentesi, mentre le parole delle funzioni ne hanno più di una. */
+static void expectation_substitute(DtText *out, const char *source, int name, const char *by) {
+    while (*source) {
+        size_t length = strcspn(source, " ()");
+        if (length == 1 && *source == name) dt_put(out, "%s", by);
+        else dt_put(out, "%.*s", (int)length, source);
+        source += length;
+        if (*source) dt_put(out, "%c", *source++);
+    }
+}
+
+/* Aggiunge a letters le lettere di tree che sono parametri. */
+static void expectation_letters(const Node *tree, int observed, char *letters, size_t size) {
+    if (!tree) return;
+    if (tree->kind == N_VAR && tree->name != observed && tree->name != 'e' && tree->name < 128 && isalpha(tree->name)) letters_add(letters, size, tree->name);
+    expectation_letters(tree->a, observed, letters, size);
+    expectation_letters(tree->b, observed, letters, size);
+    expectation_letters(tree->c, observed, letters, size);
+}
+
+/* Copia tree con |u| scritto u dove u è positivo per le lettere positive:
+ * \ln b, non \ln |b|, quando b > 0. */
+static Node *expectation_positive(const Node *tree, const char *positive) {
+    if (!tree) return NULL;
+    if (tree->kind == N_CALL && tree->op == FN_ABS && positive_end(tree->a, positive)) return expectation_positive(tree->a, positive);
+    Node *copy = node_new(tree->kind, expectation_positive(tree->a, positive), expectation_positive(tree->b, positive));
+    copy->value = tree->value;
+    copy->name = tree->name;
+    copy->op = tree->op;
+    copy->c = expectation_positive(tree->c, positive);
+    return copy;
+}
+
+/* 317c. Un tentativo con le lettere positive dichiarate; condition è quella
+ * aggiunta, o 0. Scrive la risposta in answer e la dimostrazione in *shown.
+ * Ritorna NULL, o il motivo. */
+static const char *expectation_symbolic(const char *source, const ExpectationText *t, const char *positive, int condition, char *answer, const char **shown) {
+    static char request[MAX_FORMULA], value[ANSWER_BYTES], factor[ANSWER_BYTES], nonzero[8], end[2][ANSWER_BYTES];
+    static DtText evidence, hints, proof, primitive;
+    char from[ANSWER_BYTES], to[ANSWER_BYTES];
+    int infinite = t->low.infinite || t->high.infinite;
+    end_latex(&t->low, from, sizeof from);
+    end_latex(&t->high, to, sizeof to);
+    if (snprintf(request, sizeof request, "\\int_{%s}^{%s} \\left(%s\\right) \\cdot \\left(%s\\right) \\, d%c", from, to, t->kernel, t->function, t->x) >= (int)sizeof request) return "the integrand of the expectation is too long";
+
+    /* L'integrale di g h. Una risposta per casi si rifà con le lettere del
+     * caso generico dichiarate diverse da zero. */
+    Verdict v = {.outcome = NOT_PROVED};
+    nonzero[0] = 0;
+    for (int pass = 0; pass < 2; pass++) {
+        if (!infinite) v = prove_parameter_integral(request, positive, nonzero);
+        else if (!improper_parameter_integral(request, positive, nonzero, &v)) return "the integral of the expectation cannot be read";
+        if (v.outcome != SOLVED || !v.detail || !v.certificate) return v.reason ? v.reason : "the integral of the expectation is not decided";
+        if (strncmp(v.detail, "\\begin{cases}", 13)) break;
+        int generic = 0;
+        while (generic < parameter_found.count && parameter_found.zero[generic][0]) generic++;
+        if (pass || generic == parameter_found.count) return "the answer needs more than one case";
+        snprintf(nonzero, sizeof nonzero, "%s", parameter_found.nonzero[generic]);
+    }
+
+    /* Dal certificato: la primitiva F e i suggerimenti. */
+    const char *line = strstr(v.certificate, "\nprimitive ");
+    if (!line || strlen(v.detail) >= sizeof value) return "the certificate of the integral has no antiderivative";
+    dt_cut(&evidence, 0); dt_cut(&hints, 0); dt_cut(&proof, 0); dt_cut(&primitive, 0);
+    line += 11;
+    dt_put(&primitive, "%.*s", (int)strcspn(line, "\n"), line);
+    for (const char *brick = strstr(line, "\nbrick "); brick; brick = strstr(brick + 1, "\nbrick ")) dt_put(&hints, "%.*s", (int)strcspn(brick + 1, "\n") + 1, brick + 1);
+    snprintf(value, sizeof value, "%s", v.detail);
+    dt_put(&proof, "%s", v.proof ? v.proof : "");
+
+    /* La costante C, e gli estremi, nella notazione del certificato. */
+    const char *const texts[] = {t->constant, t->low.text, t->high.text};
+    char *const written[] = {factor, end[0], end[1]};
+    integral_reset();
+    for (int i = 0; i < 3; i++) {
+        certificate_length = 0;
+        certificate_text[0] = 0;
+        certificate_broken = 0;
+        cert_real = t->x;
+        Node *tree = *texts[i] ? text_tree(texts[i]) : NULL;
+        if (tree) cert_node(tree);
+        cert_real = 0;
+        if ((*texts[i] && !tree) || certificate_broken || certificate_length >= ANSWER_BYTES) return "the density cannot be written in the certificate";
+        memcpy(written[i], certificate_text, certificate_length + 1);
+    }
+
+    /* C F, e per un integrale improprio C F tra gli estremi mobili A e B, le
+     * lettere che il verificatore usa. */
+    dt_put(&evidence, "primitive (* %s %s)", factor, primitive.text);
+    if (infinite) {
+        dt_put(&evidence, "\npartial (- (* %s ", factor);
+        expectation_substitute(&evidence, primitive.text, t->x, t->high.infinite ? "B" : end[1]);
+        dt_put(&evidence, ") (* %s ", factor);
+        expectation_substitute(&evidence, primitive.text, t->x, t->low.infinite ? "A" : end[0]);
+        dt_put(&evidence, "))");
+    }
+    if (evidence.broken || hints.broken || proof.broken || primitive.broken) return "not enough memory for the expectation";
+
+    /* Il valore C V, ridotto se si rilegge, con le condizioni. */
+    integral_reset();
+    Node *constant = text_tree(t->constant), *integral = text_tree(value), *back = NULL;
+    if (!constant || !integral) return "the value of the integral cannot be read back";
+    Node *product = node_new(N_MUL, constant, integral);
+    Rat exact = eval(product);
+    if (!failure && rat_latex(exact, answer, ANSWER_BYTES)) back = text_tree(answer);
+    Rat gap = back ? rat_add(exact, eval(back), 1) : rat_int(1);
+    if (!back || failure || !poly_vanishes(gap.num)) back = node_tidy(product);
+    failure = NULL;
+    if (!node_latex(expectation_positive(back, positive), answer, ANSWER_BYTES)) return "the value of the expectation cannot be written";
+    const char *joint = "\\quad\\text{for }";
+    int room = 1;
+    if (condition) { room = text_add(answer, ANSWER_BYTES, "%s%c>0", joint, condition); joint = ",\\ "; }
+    for (const char *p = nonzero; *p && room; p++) { room = text_add(answer, ANSWER_BYTES, "%s%c\\ne0", joint, *p); joint = ",\\ "; }
+    if (!room) return "the answer is too long";
+    *shown = proof.text;
+    return expectation_certify(source, answer, t->x, infinite ? "improper-integral" : "global-integral", evidence.text, hints.used ? hints.text : NULL, NULL);
+}
+
+/* Risolve Mean_{X\sim L}(g) come integrale. Ritorna 0 se formula non è una
+ * media sotto una legge con densità; altrimenti riempie *verdict, RISOLTO con
+ * il suo certificato o NON DIMOSTRATO, e ritorna 1. */
+static int solve_expectation(const char *formula, Verdict *verdict) {
+    static char source[MAX_FORMULA], answer[ANSWER_BYTES];
+    static ExpectationText t;
+    Expectation q;
+    char letters[24] = "", positive[24] = "";
+    const char *why = NULL, *shown = "";
+    proof_reset();
+    integral_reset();
+    int read = parse_expectation(formula, &q);
+    syntax_error = failure = NULL;
+    if (!read) return 0;
+    snprintf(source, sizeof source, "%s", formula);
+
+    /* Le lettere: i parametri, e quelle che la legge vuole positive. */
+    const Node *all[] = {q.parameter[0], q.parameter[1], q.low, q.high, q.density, q.function};
+    for (size_t i = 0; i < sizeof all / sizeof *all; i++) expectation_letters(all[i], q.observed, letters, sizeof letters);
+    for (int i = 0; q.law && i < 2; i++)
+        if (q.law->positive >> i & 1 && q.parameter[i]->kind == N_VAR && strchr(letters, q.parameter[i]->name)) letters_add(positive, sizeof positive, q.parameter[i]->name);
+    int low = q.law && !strcmp(q.law->name, "Uniform") && q.parameter[0]->kind == N_VAR ? q.parameter[0]->name : 0;
+    int high = low && q.parameter[1]->kind == N_VAR ? q.parameter[1]->name : 0;
+    why = expectation_texts(&q, &t);
+    failure = NULL;
+
+    if (!why && !*letters) why = expectation_numeric(source, &q, &t, answer, &shown);
+    else if (!why && !q.law) why = "a written density cannot contain parameters";
+    else if (!why) {
+        /* Prima senza condizioni, poi con una lettera in più positiva. Se è
+         * l'estremo sinistro dell'uniforme lo è anche il destro, che lo
+         * supera. Il motivo che resta è quello del primo tentativo. */
+        why = expectation_symbolic(source, &t, positive, 0, answer, &shown);
+        for (const char *p = letters; *p && why; p++) {
+            char more[24];
+            if (strchr(positive, *p)) continue;
+            snprintf(more, sizeof more, "%s", positive);
+            letters_add(more, sizeof more, *p);
+            if (*p == low && high) letters_add(more, sizeof more, high);
+            if (!expectation_symbolic(source, &t, more, *p, answer, &shown)) why = NULL;
+        }
+    }
+    failure = syntax_error = NULL;
+    if (why) {
+        *verdict = (Verdict){.outcome = NOT_PROVED, .reason = why};
+        return 1;
+    }
+
+    /* Il testo: la media è l'integrale, e l'integrale. */
+    char from[ANSWER_BYTES], to[ANSWER_BYTES];
+    end_latex(&t.low, from, sizeof from);
+    end_latex(&t.high, to, sizeof to);
+    proof_reset();
+    proof_add("\\textbf{Proof.} %s", q.event ? "The probability of an event is the expectation of its indicator, and the indicator of $w>0$ is "
+              "$\\frac{1}{2}\\left(1+\\frac{|w|}{w}\\right)$ wherever $w\\ne0$. " : "");
+    proof_add("The law has density $k(%c)=%s%s%s$ between $%s$ and $%s$. The expectation is the Lebesgue integral "
+              "$\\int g(%c)\\,k(%c)\\,d%c$ with $g(%c)=%s$, whenever the positive and the negative part do not both diverge.\n\n%s",
+              t.x, strcmp(t.constant, "1") ? t.constant : "", strcmp(t.constant, "1") ? " \\cdot " : "", t.kernel, from, to, t.x, t.x, t.x, t.x, t.function, shown);
+    if (*letters && strcmp(t.constant, "1")) proof_add("\n\nMultiplying by the constant $%s$ of the density gives the expectation.", t.constant);
+    if (!strncmp(answer, "\\nexists", 8)) proof_add("\n\nBoth the positive and the negative part of the function have infinite mean, so the expectation does not exist. $\\Box$");
+    else proof_add("\n\nHence the expectation is $%s$. $\\Box$", answer);
+    explanation.steps = 0;
+    if (proof_broken) *verdict = (Verdict){.outcome = NOT_PROVED, .reason = "proof too long" RESOURCE_LIMIT(RESOURCE_LENGTH)};
+    else *verdict = (Verdict){.outcome = SOLVED, .detail = answer, .method = "by the integral of the function against the density", .proof = proof_text, .certificate = certificate_text};
+    return 1;
+}
+
+/* Mean_{X\sim L}(g) sotto una legge con nome: prima i momenti (44o), poi
+ * l'integrale (317). Se nessuno dei due decide, il motivo è quello
+ * dell'integrale, che copre più funzioni, tranne quando la legge non ha una
+ * densità. */
+static Verdict law_expectation(const char *formula) {
+    Verdict moments = solve_law_mean(formula), integral;
+    if (moments.outcome == SOLVED || !solve_expectation(formula, &integral)) return moments;
+    return integral;
+}
+
+/* =============================================================================
+ * 319. MEDIE, PROBABILITÀ E VARIANZE DENTRO UN ENUNCIATO
+ * =============================================================================
+ *
+ * I capitoli 44 e 317 rispondono a una domanda alla volta: quanto vale questa
+ * media. Un enunciato di statistica ne contiene di solito più d'una, dentro
+ * un'uguaglianza, una disuguaglianza o un'espressione, e parla di varianze e
+ * probabilità. Il metodo è la sostituzione:
+ *
+ *   a. si cerca nel testo ogni \operatorname{Mean}, \operatorname{Prob} e
+ *      \operatorname{Var} con il suo pedice, a partire dalle più interne; la
+ *      varianza è E[g^2] - E[g]^2, due medie;
+ *   b. ogni media si risolve con i momenti (44) o con un integrale (317), e il
+ *      suo valore certificato va al suo posto nel testo;
+ *   c. quel che resta è un confronto tra espressioni, o un'espressione da
+ *      calcolare: lo decidono i conti esatti e gli intervalli. Se restano i
+ *      parametri delle leggi, un'uguaglianza vera è un'identità, e per una
+ *      falsa si cerca un punto in cui non vale.
+ *
+ * Il certificato e la sua giustificazione sono nel capitolo 319 di checker.c,
+ * che rifà la sostituzione da sé. */
+
+enum { COMPOSITION_CHILDREN = 24, COMPOSITION_SIDES = 6, COMPOSITION_POINTS = 40, COMPOSITION_LETTERS = 4 };
+
+/* Una media trovata in un testo: la parola, il pedice con le graffe, ciò che
+ * sta tra le parentesi e la lettera legata. I puntatori vanno nel testo di chi
+ * chiama; length è la lunghezza di tutto. */
+typedef struct {
+    const char *head, *law, *function;
+    size_t law_length, function_length, length;
+    int observed;
+} CompositionTerm;
+
+/* Ciò che si raccoglie riscrivendo un enunciato: le voci dei figli del
+ * certificato, il loro numero, le frasi della dimostrazione, e il motivo per
+ * cui una media non è decisa, o NULL. */
+typedef struct {
+    DtText children, shown;
+    int count;
+    const char *why;
+} Composition;
+
+/* La lunghezza del gruppo che comincia in s con open; 0 se non si chiude. */
+static size_t composition_group(const char *s, char open, char close) {
+    int depth = 0;
+    for (const char *at = s; *at; at++) {
+        if (*at == '\\' && (at[1] == '{' || at[1] == '}')) { at++; continue; }
+        depth += (*at == open) - (*at == close);
+        if (!depth) return (size_t)(at - s) + 1;
+    }
+    return 0;
+}
+
+/* Legge in *t la media che comincia proprio in s; 0 se non ce n'è una. */
+static int composition_term(const char *s, CompositionTerm *t) {
+    static const char *const heads[] = {"\\operatorname{Mean}", "\\operatorname{Prob}", "\\operatorname{Var}"};
+    *t = (CompositionTerm){0};
+    for (int i = 0; i < 3 && !t->head; i++) {
+        size_t n = strlen(heads[i]);
+        if (strncmp(s, heads[i], n) || strncmp(s + n, "_{", 2)) continue;
+        t->head = heads[i];
+        t->law = s + n + 1;
+    }
+    if (!t->head || !(t->law_length = composition_group(t->law, '{', '}'))) return 0;
+    t->observed = t->law[1 + strspn(t->law + 1, " ")];
+    const char *open = t->law + t->law_length;
+    open += strspn(open, " ");
+    if (!strncmp(open, "\\left(", 6)) open += 5;
+    size_t n = *open == '(' ? composition_group(open, '(', ')') : 0;
+    if (!n || !isalpha((unsigned char)t->observed)) return 0;
+    t->function = open + 1;
+    t->function_length = n - 2;
+    if (t->function_length >= 6 && !strncmp(open + n - 7, "\\right", 6)) t->function_length -= 6;
+    t->length = (size_t)(open - s) + n;
+    return 1;
+}
+
+/* 1 se la lettera name compare nei primi length byte di s, fuori dai comandi
+ * e dai nomi di \operatorname. */
+static int composition_letter(const char *s, size_t length, int name) {
+    for (size_t i = 0; i < length; i++) {
+        if (!strncmp(s + i, "\\operatorname{", 14)) i += strcspn(s + i, "}");
+        else if (s[i] == '\\') while (i + 1 < length && isalpha((unsigned char)s[i + 1])) i++;
+        else if (s[i] == name) return 1;
+    }
+    return 0;
+}
+
+/* Scrive e fa controllare il certificato moment-mean di request, con il
+ * valore value; size, chance e general sono le lettere e la formula generale
+ * di una binomiale, o 0 e NULL. */
+static const char *composition_moment_certify(const char *request, const char *value, int size, int chance, const Node *general) {
+    certificate_length = 0;
+    certificate_broken = certificate_sequences = 0;
+    cert_real = cert_declared = cert_signs = 0;
+    cert_add("certificate moment-mean\nversion 1\n");
+    cert_hex_entry("source", request);
+    cert_hex_entry("answer", value);
+    if (general) { cert_add("general %c %c ", size, chance); cert_node(general); cert_add("\n"); }
+    cert_add("end\n");
+    const char *text = certificate_text, *why = NULL;
+    return certificate_broken ? "the certificate of a moment is too long" : ck_check(&text, &why, checker_steps()) == CK_ACCEPTED ? NULL : why;
+}
+
+/* La media sotto una binomiale con parametri qualunque: si risolve con due
+ * lettere nuove, e la formula si legge nei parametri dati. Scrive il valore in
+ * value e il certificato. Ritorna NULL, o il motivo. */
+static const char *composition_binomial(const char *request, const CompositionTerm *t, char *value) {
+    static char general[ANSWER_BYTES];
+    const char *law = strstr(t->law, "\\operatorname{Bin}"), *open = law ? law + 18 : NULL, *comma = NULL;
+    size_t length = open && *open == '(' ? composition_group(open, '(', ')') : 0;
+    int letter[2] = {0, 0}, depth = 0;
+    for (size_t i = 1; i + 1 < length && !comma; i++) {
+        depth += (open[i] == '(' || open[i] == '{') - (open[i] == ')' || open[i] == '}');
+        if (open[i] == ',' && !depth) comma = open + i;
+    }
+    if (!comma) return "the parameters of the binomial law cannot be read";
+    for (int k = 0; k < 2; k++)
+        for (const char *c = k ? "pqrstuvw" : "nmkljhNM"; *c && !letter[k]; c++) if (!composition_letter(request, strlen(request), *c)) letter[k] = *c;
+    if (!letter[0] || !letter[1]) return "no letters are left for the general binomial law";
+    DtText text = {0};
+    dt_put(&text, "\\operatorname{Mean}_{%c\\sim\\operatorname{Bin}(%c,%c)}(%.*s)", t->observed, letter[0], letter[1], (int)t->function_length, t->function);
+    Verdict v = {.outcome = NOT_PROVED};
+    if (!text.broken) v = solve_binomial_mean(text.text);
+    int known = v.outcome == SOLVED && v.detail && snprintf(general, sizeof general, "%s", v.detail) < (int)sizeof general;
+    if (!known) { free(text.text); return v.reason ? v.reason : "the binomial moment is not decided"; }
+
+    /* R(n, p) nei parametri dell'enunciato. */
+    dt_cut(&text, 0);
+    dt_put(&text, "%.*s", (int)(comma - open - 1), open + 1);
+    integral_reset();
+    Node *formula = text_tree(general), *size = text.broken ? NULL : text_tree(text.text);
+    dt_cut(&text, 0);
+    dt_put(&text, "%.*s", (int)(open + length - 1 - comma - 1), comma + 1);
+    Node *chance = text.broken ? NULL : text_tree(text.text);
+    free(text.text);
+    if (!formula || !size || !chance || failure) { failure = NULL; return "the parameters of the binomial law cannot be read"; }
+    Rat exact = eval(node_replace(node_replace(formula, letter[0], size), letter[1], chance));
+    if (failure || !binomial_moment_formula(exact, value, ANSWER_BYTES)) { failure = NULL; return "the binomial moment cannot be written"; }
+    return composition_moment_certify(request, value, letter[0], letter[1], formula);
+}
+
+/* Risolve la media request, il cui pedice è in t, e ne aggiunge le voci a *c;
+ * scrive il valore in value. Prima i momenti, che valgono anche per leggi
+ * discrete e con parametri; poi l'integrale. Ritorna 0, con il motivo in
+ * c->why, se nessuno dei due la decide. */
+static int composition_child(Composition *c, const char *request, const CompositionTerm *t, char *value) {
+    const char *why = NULL, *method = "by the moments of the law";
+    int binomial = strstr(request, "\\operatorname{Bin}") != NULL, done = 0;
+    if (!strcmp(t->head, "\\operatorname{Prob}")) why = "a probability";
+    else {
+        Verdict v = binomial ? solve_binomial_mean(request) : solve_law_mean(request);
+        syntax_error = failure = NULL;
+        if (v.outcome != SOLVED || !v.detail || strstr(v.detail, "\\text") || snprintf(value, ANSWER_BYTES, "%s", v.detail) >= ANSWER_BYTES)
+            why = v.reason ? v.reason : "the moment depends on conditions";
+        else why = composition_moment_certify(request, value, 0, 0, NULL);
+        if (why && binomial) why = composition_binomial(request, t, value);
+        syntax_error = failure = NULL;
+        done = !why;
+    }
+    Verdict v;
+    if (!done && !binomial && solve_expectation(request, &v)) {
+        done = v.outcome == SOLVED && v.detail && !strstr(v.detail, "\\text") && strncmp(v.detail, "\\nexists", 8) &&
+               snprintf(value, ANSWER_BYTES, "%s", v.detail) < ANSWER_BYTES;
+        method = v.method;
+        why = v.reason ? v.reason : "an expectation in the statement does not exist, or depends on conditions";
+    }
+    if (!done) { c->why = why; return 0; }
+    if (c->count++ == COMPOSITION_CHILDREN) { c->why = "too many expectations in one statement"; return 0; }
+
+    /* Le voci del figlio, e la frase della dimostrazione. */
+    static const char *const words[] = {"request", "written"};
+    for (int i = 0; i < 2; i++) {
+        const char *text = i ? value : request;
+        dt_put(&c->children, "%s %zu ", words[i], strlen(text));
+        for (; *text; text++) dt_put(&c->children, "%02x", (unsigned)(unsigned char)*text);
+        dt_put(&c->children, "\n");
+    }
+    dt_put(&c->children, "child-bytes %zu\n%s", strlen(certificate_text), certificate_text);
+    dt_put(&c->shown, "$$%s=%s$$ %s.\n", request, value, method);
+    if (c->children.broken || c->shown.broken) c->why = "not enough memory for the statement";
+    return !c->why;
+}
+
+/* Aggiunge a out i primi length byte di s con ogni media sostituita dal suo
+ * valore, tra parentesi; outer è l'osservazione della media che contiene s, o
+ * 0. In caso di insuccesso c->why dice il motivo. */
+static void composition_rewrite(Composition *c, DtText *out, const char *s, size_t length, int outer) {
+    char value[2][ANSWER_BYTES];
+    for (size_t i = 0; i < length && !c->why;) {
+        CompositionTerm t;
+        if (s[i] != '\\' || !composition_term(s + i, &t) || t.length > length - i) { dt_put(out, "%c", s[i++]); continue; }
+        if (outer && t.observed != outer && composition_letter(s + i, t.length, outer)) { c->why = "an inner law depends on the observation of an outer one"; return; }
+        DtText inner = {0}, request = {0};
+        dt_put(&inner, "%s", "");
+        composition_rewrite(c, &inner, t.function, t.function_length, t.observed);
+        int variance = !strcmp(t.head, "\\operatorname{Var}");
+        for (int k = 0; k < 1 + variance && !c->why; k++) {
+            CompositionTerm read;
+            dt_cut(&request, 0);
+            dt_put(&request, "%s_%.*s(%s%s%s)", variance ? "\\operatorname{Mean}" : t.head, (int)t.law_length, t.law, k ? "\\left(" : "", inner.text, k ? "\\right)^{2}" : "");
+            if (inner.broken || request.broken || request.used >= MAX_FORMULA || !composition_term(request.text, &read)) c->why = "an expectation of the statement is too long";
+            else composition_child(c, request.text, &read, value[k]);
+        }
+        if (!c->why && variance) dt_put(out, "\\left(\\left(%s\\right)-\\left(%s\\right)^{2}\\right)", value[1], value[0]);
+        else if (!c->why && (!strcmp(value[0], "+\\infty") || !strcmp(value[0], "-\\infty"))) dt_put(out, "%s", value[0]);
+        else if (!c->why) dt_put(out, "\\left(%s\\right)", value[0]);
+        free(inner.text);
+        free(request.text);
+        i += t.length;
+    }
+}
+
+/* Una catena di confronti letta: i membri (tree, o infinite con il suo segno)
+ * e, tra il membro i e il successivo, i segni di L - R con cui il confronto
+ * vale: bit 1 negativo, 2 zero, 4 positivo. Gli alberi stanno nell'arena. */
+typedef struct {
+    Node *tree[COMPOSITION_SIDES];
+    int infinite[COMPOSITION_SIDES], holds[COMPOSITION_SIDES], sides;
+} CompositionChain;
+
+/* Legge un segno di confronto; 0 se non c'è. */
+static int composition_relation(void) {
+    int holds = is_char('=') ? 2 : is_char('<') ? 1 : is_char('>') ? 4 : is_command("le") || is_command("leq") ? 3
+              : is_command("ge") || is_command("geq") ? 6 : is_command("ne") || is_command("neq") ? 5 : 0;
+    if (holds) next_token();
+    return holds;
+}
+
+/* Legge text in *chain; 0 se non è una catena di confronti tra espressioni. */
+static int composition_chain(const char *text, CompositionChain *chain) {
+    *chain = (CompositionChain){0};
+    syntax_error = failure = NULL;
+    cursor = text;
+    next_token();
+    do {
+        int i = chain->sides++;
+        const char *sign = skip_layout(text);
+        int first = chain->sides == 1 && (!strncmp(sign, "+\\infty", 7) || !strncmp(sign, "-\\infty", 7));
+        if (first || is_command("infty") || ((is_char('+') || is_char('-')) && !strncmp(cursor + strspn(cursor, " "), "\\infty", 6))) {
+            chain->infinite[i] = is_char('-') ? -1 : 1;
+            if (!is_command("infty")) next_token();
+            next_token();
+        } else chain->tree[i] = parse_expr();
+        if (syntax_error || failure) return 0;
+    } while (chain->sides < COMPOSITION_SIDES && (chain->holds[chain->sides - 1] = composition_relation()));
+    return token.kind == T_END;
+}
+
+/* Il segno di L - R, membri i e i + 1 della catena, come maschera di un bit; 0
+ * se non si sa. */
+static int composition_sign(const CompositionChain *chain, int i) {
+    int side = chain->infinite[i] - chain->infinite[i + 1];
+    if (!chain->infinite[i] && !chain->infinite[i + 1]) {
+        Node *gap = node_new(N_SUB, chain->tree[i], chain->tree[i + 1]);
+        Rat exact = eval(gap);
+        int zero = !failure && poly_vanishes(exact.num);
+        Range value;
+        failure = NULL;
+        if (zero) return 2;
+        if (!only_letters(gap, 0) || !constant_value(gap, 0, &value) || !range_side(value, &side) || !side) return 0;
+    }
+    return side < 0 ? 1 : side ? 4 : 2;
+}
+
+/* La verità della catena: 1 vera, 0 falsa, -1 se non si sa. */
+static int composition_truth(const CompositionChain *chain) {
+    int truth = 1;
+    for (int i = 0; i + 1 < chain->sides; i++) {
+        int sign = composition_sign(chain, i);
+        if (sign && !(sign & chain->holds[i])) return 0;
+        if (!sign) truth = -1;
+    }
+    return truth;
+}
+
+/* Scrive e fa controllare il certificato composition; point è la voce del
+ * punto, o "". Ritorna NULL, o il motivo per cui non passa. */
+static const char *composition_certify(const char *source, const char *answer, const Composition *c, const char *point) {
+    certificate_length = 0;
+    certificate_broken = certificate_sequences = 0;
+    cert_real = 0;
+    cert_add("certificate composition\nversion 1\n");
+    cert_hex_entry("source", source);
+    cert_hex_entry("answer", answer);
+    cert_add("children %d\n", c->count);
+    cert_add("%s", c->children.text);
+    cert_add("%send\n", point);
+    const char *text = certificate_text, *why = NULL;
+    if (certificate_broken) return "the certificate of the statement is too long";
+    return ck_check(&text, &why, checker_steps()) == CK_ACCEPTED ? NULL : why;
+}
+
+/* Cerca un punto, valori delle lettere letters, in cui la catena plain è
+ * falsa: poche frazioni per ogni lettera, in un ordine fisso. Se una è nel
+ * dominio delle leggi lo dice il verificatore. Scrive in shown il punto e
+ * ritorna 1 se il certificato passa. */
+static int composition_refute(const char *source, const char *plain, const char *letters, const Composition *c, char *shown, size_t size) {
+    static const Frac values[] = {{2, 1}, {1, 2}, {3, 1}, {1, 3}, {1, 1}, {5, 1}, {-1, 1}};
+    enum { VALUES = sizeof values / sizeof *values };
+    int count = (int)strlen(letters), total = 1, tried = 0;
+    for (int i = 0; i < count; i++) total *= VALUES;
+    for (int code = 0; code < total && tried < COMPOSITION_POINTS; code++) {
+        CompositionChain chain;
+        char point[256] = "";
+        integral_reset();
+        if (!composition_chain(plain, &chain)) return 0;
+        text_add(point, sizeof point, "point %d", count);
+        shown[0] = 0;
+        for (int i = 0, rest = code; i < count; i++, rest /= VALUES) {
+            Frac q = values[rest % VALUES];
+            for (int k = 0; k < chain.sides; k++) if (chain.tree[k]) chain.tree[k] = node_replace(chain.tree[k], letters[i], frac_node(q));
+            text_add(point, sizeof point, " %c (/ %lld %lld)", letters[i], (long long)frac_num(q), (long long)frac_den(q));
+            text_add(shown, size, frac_is_int(q) ? "%s%c=%lld" : "%s%c=\\frac{%lld}{%lld}", i ? ",\\ " : "", letters[i], (long long)frac_num(q), (long long)frac_den(q));
+        }
+        text_add(point, sizeof point, "\n");
+        if (composition_truth(&chain) != 0) continue;
+        tried++;
+        if (!composition_certify(source, "false", c, point)) return 1;
+    }
+    return 0;
+}
+
+/* Decide un enunciato che contiene medie, probabilità o varianze con il loro
+ * pedice. Ritorna 0 se formula è una sola media, che è dei capitoli 44 e 317,
+ * o non ne contiene; altrimenti riempie *verdict e ritorna 1. */
+static int solve_composition(const char *formula, Verdict *verdict) {
+    static char source[MAX_FORMULA], answer[ANSWER_BYTES], shown[ANSWER_BYTES];
+    CompositionTerm t;
+    const char *start = skip_layout(formula), *at = start;
+    while (*at && !(*at == '\\' && composition_term(at, &t))) at++;
+    if (!*at) return 0;
+
+    /* Una sola media, senza altre dentro. Una binomiale con parametri che non
+     * sono due lettere diverse resta qui. */
+    int nested = 0, other = 0;
+    CompositionTerm inside;
+    for (size_t i = 0; i < t.function_length && !nested; i++) nested = t.function[i] == '\\' && composition_term(t.function + i, &inside);
+    const char *binomial = strstr(t.law, "\\operatorname{Bin}(");
+    if (binomial && binomial < t.law + t.law_length) {
+        const char *p = binomial + 19;
+        other = !isalpha((unsigned char)p[0]) || p[1] != ',' || !isalpha((unsigned char)p[2 + strspn(p + 2, " ")]) || p[3 + strspn(p + 2, " ")] != ')';
+    }
+    if (at == start && !start[t.length] && strcmp(t.head, "\\operatorname{Var}") && !nested && !other) return 0;
+
+    Composition c = {0};
+    DtText plain = {0};
+    snprintf(source, sizeof source, "%s", formula);
+    *verdict = (Verdict){.outcome = NOT_PROVED};
+    composition_rewrite(&c, &plain, source, strlen(source), 0);
+    if (!c.why && plain.broken) c.why = "not enough memory for the statement";
+
+    /* Il confronto, o il valore. */
+    CompositionChain chain;
+    char letters[24] = "";
+    int truth = -1;
+    integral_reset();
+    if (!c.why && !composition_chain(plain.text, &chain)) {
+        *verdict = (Verdict){.outcome = UNSUPPORTED};
+        c.why = "with the values in place of the expectations the statement is not a comparison of real expressions";
+    }
+    syntax_error = failure = NULL;
+    for (int i = 0; !c.why && i < chain.sides; i++) if (chain.tree[i]) expectation_letters(chain.tree[i], 0, letters, sizeof letters);
+    if (!c.why && chain.sides == 1) {
+        Rat exact = chain.tree[0] ? eval(chain.tree[0]) : rat_int(0);
+        int written = chain.tree[0] && !failure && ((*letters && binomial_moment_formula(exact, answer, sizeof answer)) || rat_latex(exact, answer, sizeof answer));
+        failure = syntax_error = NULL;
+        c.why = written ? composition_certify(source, answer, &c, "") : "the value of the expression cannot be written";
+    } else if (!c.why) {
+        truth = composition_truth(&chain);
+        if (truth >= 0) c.why = composition_certify(source, truth ? "true" : "false", &c, "");
+        else if (*letters && strlen(letters) <= COMPOSITION_LETTERS && composition_refute(source, plain.text, letters, &c, shown, sizeof shown)) truth = 0;
+        else c.why = "with the values in place of the expectations the comparison is not decided";
+    }
+
+    /* La dimostrazione. */
+    proof_reset();
+    if (!c.why) {
+        proof_add("\\textbf{%s} %s", truth ? "Proof." : "Refutation.", strstr(source, "\\operatorname{Var}") ? "The variance of $g$ is $\\mathbb{E}[g^{2}]-\\mathbb{E}[g]^{2}$. " : "");
+        proof_add("Each expectation is a number, or a function of the parameters of its law:\n%s", c.shown.text);
+        proof_add("With these values in their places the statement is\n$$%s$$\n", skip_layout(plain.text));
+        if (chain.sides == 1) proof_add("and the exact computation gives $%s$. $\\Box$", answer);
+        else if (truth) proof_add("%s $\\Box$", *letters ? "and the exact computation shows that it holds for all the parameters in the domain of the laws."
+                                                         : "which holds by exact computation and certified bounds.");
+        else if (*letters && strstr(certificate_text, "\npoint ")) proof_add("which fails at $%s$, where the laws are defined. $\\Box$", shown);
+        else proof_add("which is false by exact computation and certified bounds. $\\Box$");
+        if (proof_broken) c.why = "proof too long" RESOURCE_LIMIT(RESOURCE_LENGTH);
+    }
+    explanation.steps = 0;
+    if (c.why) verdict->reason = c.why;
+    else *verdict = (Verdict){.outcome = truth < 0 ? SOLVED : truth ? PROVED : REFUTED, .detail = truth < 0 ? answer : NULL, .proof = proof_text,
+                              .certificate = certificate_text, .method = "by the certified values of its expectations"};
+    free(c.children.text);
+    free(c.shown.text);
+    free(plain.text);
+    return 1;
+}
+
+/* =============================================================================
+ * 318. LA STIMABILITÀ COME PROBLEMA DI ANALISI
+ * =============================================================================
+ *
+ * Il capitolo 44 decide la stimabilità sotto Bin(n, p) per i bersagli
+ * razionali: le medie degli stimatori sono i polinomi in p. Per \sqrt{p},
+ * e^{p}, \ln(1 + p) o |p - 1/2| la domanda è la stessa, "g è un polinomio su
+ * (0, 1)?", ma risponde l'analisi: come cresce g all'infinito, quanto valgono
+ * le sue derivate vicino a un punto singolare. Le regole, con la loro
+ * giustificazione, sono nel capitolo 318 di checker.c. Qui si cercano i dati:
+ *
+ *   a. i punti in cui g può smettere di essere analitica: gli zeri dei
+ *      divisori, dei radicandi, degli argomenti di logaritmi e valori
+ *      assoluti; li trova prove(). Quelli in (0, 1) la dividono in parti, e
+ *      su ognuna i valori assoluti si sciolgono;
+ *   b. se su ogni parte g è lo stesso polinomio, la soglia per n. Altrimenti,
+ *      per ogni intervallo J tra due punti singolari che incontra (0, 1):
+ *   c. agli estremi infiniti di J, l'esponente m del confronto con w^{m}: dal
+ *      termine principale di g, o per tentativi se g oscilla; poi un punto in
+ *      cui la derivata di ordine m + 1 non è zero. Se g cresce come un
+ *      esponenziale, il limite di g'/g;
+ *   d. agli estremi finiti, la prima derivata con limite infinito;
+ *   e. infine, un taglio con due scritture diverse ai lati.
+ *
+ * Se nulla riesce il verdetto resta "non deciso": non trovare un motivo non
+ * prova che g sia un polinomio. */
+
+enum { TRANSCENDENT_ORDER = 8, TRANSCENDENT_CUTS = 8 };
+
+/* La ricerca su un bersaglio nella lettera x. bound[] sono 0, i cuts tagli e
+ * 1, piece[i] la scrittura di g tra bound[i] e bound[i + 1]. value[i] è il
+ * testo della derivata di ordine i di g sull'intervallo end[], scritta fino a
+ * order. rule, limit e point sono la riga del certificato e i suoi dati,
+ * at_end l'estremo di J, growth l'esponente o il numero del taglio. minimum è
+ * la soglia per n, -1 se nessun n va bene. */
+typedef struct {
+    int x, cuts, order, at_end, growth, minimum;
+    const char *rule;
+    EndText bound[TRANSCENDENT_CUTS + 2], end[2], limit;
+    Frac point;
+    char piece[TRANSCENDENT_CUTS + 1][ANSWER_BYTES], value[TRANSCENDENT_ORDER + 2][ANSWER_BYTES], whole[ANSWER_BYTES];
+} Transcendent;
+
+/* 318a. Mette in list[] le parti di tree i cui zeri possono interrompere
+ * l'analiticità. Ritorna 0 se sono troppe. */
+static int transcendent_collect(const Node *tree, int x, const Node **list, int *count) {
+    if (!tree || !node_has_variable(tree, x)) return 1;
+    if (!transcendent_collect(tree->a, x, list, count) || !transcendent_collect(tree->b, x, list, count) || !transcendent_collect(tree->c, x, list, count)) return 0;
+    const Node *u = NULL;
+    if (tree->kind == N_DIV) u = tree->b;
+    else if (tree->kind == N_POW && (tree->b->kind != N_NUM || tree->b->value < 0)) u = tree->a;
+    else if (tree->kind == N_CALL && (tree->op == FN_ROOT || tree->op == FN_LN || tree->op == FN_ABS)) u = tree->a;
+    else if (tree->kind == N_CALL && (tree->op == FN_ARCSIN || tree->op == FN_ARCCOS))
+        u = node_new(N_SUB, node_num(1), node_new(N_POW, tree->a, node_num(2)));
+    if (!u || !node_has_variable(u, x)) return 1;
+    if (*count == MAX_INNER) return 0;
+    list[(*count)++] = u;
+    return 1;
+}
+
+/* Scrive in out g tra gli estremi p e q, con i valori assoluti sciolti. */
+static int transcendent_resolve(const char *g, int x, const EndText *p, const EndText *q, char *out) {
+    Frac inside;
+    int known = 1;
+    integral_reset();
+    if (!split_inside(p, q, x, &inside)) return 0;
+    Node *f = text_tree(g);
+    if (f) f = qa_semantic_real(f, x);
+    if (f) f = split_resolve(f, x, range_ratio(frac_num(inside), frac_den(inside)), &known);
+    int written = f && known && !failure && node_latex(f, out, ANSWER_BYTES);
+    failure = NULL;
+    return written;
+}
+
+/* Scrive le derivate di g che mancano, fino all'ordine wanted. */
+static int transcendent_derive(Transcendent *t, int wanted) {
+    for (; t->order < wanted; t->order++) {
+        integral_reset();
+        Node *f = text_tree(t->value[t->order]);
+        if (f) f = node_tidy(derive(f, t->x));
+        if (!f || failure || !node_latex(f, t->value[t->order + 1], ANSWER_BYTES)) { failure = NULL; return 0; }
+    }
+    return 1;
+}
+
+/* Cerca in t->point un numero di (0, 1), strettamente tra gli estremi p e q,
+ * in cui la funzione scritta in f non è zero. */
+static int transcendent_point(Transcendent *t, const EndText *p, const EndText *q, const char *f) {
+    static const Frac candidates[] = {{1, 2}, {1, 4}, {3, 4}, {1, 3}, {2, 3}, {1, 5}, {4, 5}, {1, 10}, {9, 10}};
+    integral_reset();
+    Node *tree = text_tree(f);
+    Range low, high;
+    if (!tree || (!p->infinite && !end_range(p, t->x, &low)) || (!q->infinite && !end_range(q, t->x, &high))) return 0;
+    for (size_t i = 0; i < sizeof candidates / sizeof *candidates; i++) {
+        Range at = range_ratio(frac_num(candidates[i]), frac_den(candidates[i]));
+        int side;
+        if ((!p->infinite && (!range_side(range_sub(at, low), &side) || side <= 0)) || (!q->infinite && (!range_side(range_sub(high, at), &side) || side <= 0))) continue;
+        if (!range_side(sample_value(sample_tree(tree, t->x, 0, 0), t->x, at), &side) || !side) continue;
+        t->point = candidates[i];
+        return 1;
+    }
+    return 0;
+}
+
+/* 318b. Se tutte le scritture di g sono lo stesso polinomio, mette in t->whole
+ * una sua primitiva e in t->minimum la soglia. */
+static int transcendent_polynomial(Transcendent *t) {
+    QPoly first = qpoly_zero(), whole = qpoly_zero();
+    for (int i = 0; i <= t->cuts; i++) {
+        QPoly bottom, rest, quotient;
+        integral_reset();
+        Node *f = text_tree(t->piece[i]);
+        int read = f && sampling_division(f, t->x, &quotient, &rest, &bottom) && rest.degree < 0;
+        failure = NULL;
+        if (!read) return 0;
+        if (!i) first = quotient;
+        else if (quotient.degree != first.degree) return 0;
+        for (int k = 0; k <= quotient.degree; k++)
+            if (frac_cmp(quotient.c[k], first.c[k])) return 0;
+    }
+    if (first.degree >= MAX_QPOLY) return 0;
+    for (int k = 0; k <= first.degree; k++) whole.c[k + 1] = frac_div(first.c[k], frac_int(k + 1));
+    if (first.degree >= 0) whole.degree = first.degree + 1;
+    if (failure) { failure = NULL; return 0; }
+    t->whole[0] = 0;
+    qpoly_latex(whole, t->x, t->whole, sizeof t->whole);
+    t->minimum = first.degree > 1 ? first.degree : 1;
+    t->rule = "polynomial";
+    return 1;
+}
+
+/* 318c. Il confronto all'estremo infinito k di J. */
+static int transcendent_growth(Transcendent *t, int k) {
+    static char question[MAX_FORMULA], ratio[MAX_FORMULA];
+    const EndText *end = &t->end[k];
+    if (!end_limit_question(t->value[0], t->x, end, 1, question)) return 0;
+    LeadingTerm lead = limit_leading(question);
+    t->at_end = k;
+
+    /* Una crescita esponenziale supera ogni potenza. */
+    if (lead.found && lead.growth > 0) {
+        if (!transcendent_derive(t, 1) || snprintf(ratio, sizeof ratio, "\\frac{%s}{%s}", t->value[1], t->value[0]) >= (int)sizeof ratio) return 0;
+        t->rule = "logarithmic";
+        ImproperResult found = improper_limit(ratio, t->x, end, 1, "", &t->limit);
+        return found == IMPROPER_PLUS || found == IMPROPER_MINUS || (found == IMPROPER_FINITE && strcmp(t->limit.text, "0"));
+    }
+
+    /* Con f ~ c |x|^{-e} il primo m possibile è il più piccolo intero >= -e;
+     * un logaritmo, o un'oscillazione, può chiedere il successivo. */
+    int m = 0;
+    if (lead.found && !lead.growth)
+        while (m < TRANSCENDENT_ORDER && frac_sign(frac_add(lead.e, frac_int(m))) < 0) m++;
+    t->rule = "growth";
+    for (; m < TRANSCENDENT_ORDER; m++) {
+        EndBound bound = {.power = frac_int(-m)};
+        if (improper_scaled_limit(t->value[0], t->x, end, 1, &bound) != IMPROPER_FINITE || !bound.limit.side[0]) continue;
+        t->limit = bound.limit;
+        t->growth = m;
+        return transcendent_derive(t, m + 1) && transcendent_point(t, &t->end[0], &t->end[1], t->value[m + 1]);
+    }
+    return 0;
+}
+
+/* 318d. La prima derivata senza un limite finito nell'estremo finito k. */
+static int transcendent_unbounded(Transcendent *t, int k) {
+    t->rule = "unbounded";
+    t->at_end = k;
+    for (int order = 0; order <= TRANSCENDENT_ORDER; order++) {
+        if (!transcendent_derive(t, order)) return 0;
+        ImproperResult found = improper_limit(t->value[order], t->x, &t->end[k], k ? -1 : 1, "", &t->limit);
+        if (found != IMPROPER_PLUS && found != IMPROPER_MINUS) continue;
+        t->order = order;
+        return 1;
+    }
+    return 0;
+}
+
+/* 318e. Le due scritture di g accanto al taglio i. */
+static int transcendent_kink(Transcendent *t, int i) {
+    static char difference[2 * ANSWER_BYTES + 64];
+    snprintf(difference, sizeof difference, "\\left(%s\\right) - \\left(%s\\right)", t->piece[i - 1], t->piece[i]);
+    t->rule = "kink";
+    t->growth = i;
+    return transcendent_point(t, &t->bound[i - 1], &t->bound[i + 1], difference);
+}
+
+/* Scrive il certificato e lo fa controllare. */
+static int transcendent_certify(const Transcendent *t, const char *source, const char *answer) {
+    int kink = !strcmp(t->rule, "kink"), growth = !strcmp(t->rule, "growth"), polynomial = !strcmp(t->rule, "polynomial");
+    char point[FRAC_LATEX_BYTES] = "";
+    integral_reset();
+    certificate_length = certificate_broken = certificate_sequences = 0;
+    cert_add("certificate estimability\nversion 1\n");
+    cert_hex_entry("source", source);
+    cert_hex_entry("answer", answer);
+    for (int i = 1; i <= t->cuts; i++) { cert_add("cut "); cert_latex(t->bound[i].text, 0); cert_add("\n"); }
+    if (!kink && !polynomial) {
+        for (int k = 0; k < 2; k++) {
+            cert_add(k ? "upper " : "lower ");
+            if (t->end[k].infinite) cert_add(k ? "+infinity" : "-infinity");
+            else cert_latex(t->end[k].text, 0);
+            cert_add("\n");
+        }
+        for (int i = 1; i <= t->order; i++) { cert_add("derivative "); cert_latex(t->value[i], t->x); cert_add("\n"); }
+    }
+    cert_add("%s ", t->rule);
+    if (polynomial) cert_latex(t->whole, t->x);
+    else if (!kink) cert_add(t->at_end ? "finish " : "start ");
+    if (kink || growth) cert_add("%d ", t->growth);
+    if (!kink && !polynomial) cert_end_limit(&t->limit);
+    if (kink || growth) {
+        frac_latex(t->point, point, sizeof point);
+        cert_add(kink ? "at " : " at ");
+        cert_latex(point, 0);
+    }
+    cert_add("\nend\n");
+    const char *text = certificate_text, *why = NULL;
+    return !certificate_broken && ck_check(&text, &why, checker_steps()) == CK_ACCEPTED;
+}
+
+/* Il motivo, in parole, della riga trovata. */
+static void transcendent_explain(const Transcendent *t) {
+    char low[ANSWER_BYTES], high[ANSWER_BYTES], limit[ANSWER_BYTES], point[FRAC_LATEX_BYTES] = "";
+    int x = t->x;
+    end_latex(&t->end[0], low, sizeof low);
+    end_latex(&t->end[1], high, sizeof high);
+    end_latex(&t->limit, limit, sizeof limit);
+    const char *end = t->at_end ? high : low;
+    frac_latex(t->point, point, sizeof point);
+    proof_add("\\textbf{Proof.} The expectation of any statistic $T(K)$ of the number $K$ of successes in $m$ trials is "
+              "$\\sum_k T(k)\\binom{m}{k}%c^k(1-%c)^{m-k}$, a polynomial in $%c$ of degree at most $m$. ", x, x, x);
+    if (!strcmp(t->rule, "polynomial")) {
+        proof_add("On $(0,1)$ the target is itself a polynomial, the derivative of $%s$. For $0\\le j\\le m$ the statistic "
+                  "$\\binom{K}{j}/\\binom{m}{j}$ has mean $%c^j$, so every polynomial of degree at most $m$ has an unbiased estimator, "
+                  "and a polynomial of larger degree has none. The smallest sample size is $%d$. $\\Box$", t->whole, x, t->minimum);
+        return;
+    }
+    proof_add("It is enough to show that the target $g$ agrees with no polynomial on $(0,1)$.\n\n");
+    if (!strcmp(t->rule, "kink")) {
+        const char *from = t->bound[t->growth - 1].text, *cut = t->bound[t->growth].text, *to = t->bound[t->growth + 1].text;
+        proof_add("On $(%s,%s)$ the target is $%s$, and on $(%s,%s)$ it is $%s$. Both expressions are analytic on $(%s,%s)$. "
+                  "A polynomial equal to $g$ would equal both of them on that whole interval, but they differ at $%c=%s$. $\\Box$",
+                  from, cut, t->piece[t->growth - 1], cut, to, t->piece[t->growth], from, to, x, point);
+        return;
+    }
+    proof_add("On the interval from $%s$ to $%s$ the target is the analytic function $g=%s$. If it agreed with a polynomial $P$ on "
+              "$(0,1)$, it would agree with $P$ on that whole interval, by the identity theorem. ", low, high, t->value[0]);
+    if (!strcmp(t->rule, "growth"))
+        proof_add("As $%c\\to %s$, $g/|%c|^{%d}\\to %s$, so $P$ has degree at most $%d$ and its derivative of order $%d$ is zero. "
+                  "That derivative of $g$ is $%s$, which is not zero at $%c=%s$. ", x, end, x, t->growth, limit, t->growth, t->growth + 1, t->value[t->order], x, point);
+    else if (!strcmp(t->rule, "logarithmic"))
+        proof_add("For a nonzero polynomial $P'/P\\to 0$ as $%c\\to %s$, but here $g'/g\\to %s$, with $g'=%s$. ", x, end, limit, t->value[1]);
+    else proof_add("Every derivative of a polynomial is bounded near $%s$, but the derivative of order $%d$ of $g$, $%s$, tends to $%s$. ", end, t->order, t->value[t->order], limit);
+    proof_add("No such polynomial exists, so no sample size works. $\\Box$");
+}
+
+/* 1 se l'estremo p sta sicuramente prima di q. */
+static int transcendent_before(const EndText *p, const EndText *q, int x) {
+    Range low, high;
+    int side;
+    if (p->infinite || q->infinite) return p->infinite < 0 ? q->infinite >= 0 : !p->infinite && q->infinite > 0;
+    return end_range(p, x, &low) && end_range(q, x, &high) && range_side(range_sub(high, low), &side) && side > 0;
+}
+
+/* Decide se il bersaglio di formula è un polinomio. Ritorna NULL e riempie *t
+ * e answer, con il certificato accettato, oppure il motivo. */
+static const char *transcendent_search(const char *formula, Transcendent *t, char *answer, size_t room) {
+    static char g[ANSWER_BYTES], u_text[MAX_INNER][ANSWER_BYTES];
+    static EndText points[SPLIT_POINTS];
+    static const EndText zero = {.text = "0"}, one = {.text = "1"};
+    const Node *inner[MAX_INNER];
+    int observed, size = 0, parameter = 0, count = 0;
+    integral_reset();
+    Node *target = parse_binomial_operator(formula, "Estimable", &observed, &size, &parameter, NULL);
+    if (!target || failure || !only_letters(target, parameter)) return "the target must depend on the success probability only";
+    t->x = parameter;
+    if (!node_latex(target, g, sizeof g)) return "the target is too long to be written";
+    target = qa_semantic_real(target, t->x);
+    if (failure || !transcendent_collect(target, t->x, inner, &count)) return "the singular points of the target cannot be listed";
+    for (int i = 0; i < count; i++)
+        if (!node_latex(inner[i], u_text[i], sizeof u_text[i])) return "a part of the target is too long to be written";
+    split_point[0] = (EndText){.infinite = -1};
+    split_point[1] = (EndText){.infinite = 1};
+    split_count = 2;
+    for (int i = 0; i < count; i++)
+        if (!split_zeros(u_text[i], t->x)) return "cannot find the singular points of the target";
+    int parts = split_count - 1;
+    memcpy(points, split_point, sizeof points);
+
+    /* I tagli dentro (0, 1), e g su ogni parte. */
+    integral_reset();
+    t->cuts = 0;
+    t->bound[0] = zero;
+    for (int i = 1; i < parts; i++) {
+        if (!transcendent_before(&zero, &points[i], t->x) || !transcendent_before(&points[i], &one, t->x)) continue;
+        if (t->cuts == TRANSCENDENT_CUTS) return "the target has too many singular points between 0 and 1";
+        t->bound[++t->cuts] = points[i];
+    }
+    t->bound[t->cuts + 1] = one;
+    for (int i = 0; i <= t->cuts; i++)
+        if (!transcendent_resolve(g, t->x, &t->bound[i], &t->bound[i + 1], t->piece[i])) return "cannot write the target on a part of the interval from 0 to 1";
+    t->minimum = -1;
+    t->order = 0;
+    if (transcendent_polynomial(t)) {
+        snprintf(answer, room, "%c \\ge %d", size, t->minimum);
+        return transcendent_certify(t, formula, answer) ? NULL : "the target looks like a polynomial, but the identity has no certificate";
+    }
+    snprintf(answer, room, "\\varnothing");
+
+    /* Gli intervalli che incontrano (0, 1): prima i due estremi infiniti, poi
+     * quelli finiti. */
+    for (int i = 0; i < parts; i++) {
+        integral_reset();
+        if (!transcendent_before(&points[i], &one, t->x) || !transcendent_before(&zero, &points[i + 1], t->x)) continue;
+        for (int rule = 0; rule < 4; rule++) {
+            int k = rule % 2;
+            t->end[0] = points[i];
+            t->end[1] = points[i + 1];
+            t->order = 0;
+            if ((t->end[k].infinite != 0) != (rule < 2) || !transcendent_resolve(g, t->x, &t->end[0], &t->end[1], t->value[0])) continue;
+            int found = rule < 2 ? transcendent_growth(t, k) : transcendent_unbounded(t, k);
+            failure = syntax_error = NULL;
+            if (found && transcendent_certify(t, formula, answer)) return NULL;
+        }
+    }
+    for (int i = 1; i <= t->cuts; i++)
+        if (transcendent_kink(t, i) && transcendent_certify(t, formula, answer)) return NULL;
+    return "no growth, singular derivative or change of formula shows that the target is not a polynomial";
+}
+
+/* La stimabilità sotto Bin(n, p): prima i bersagli razionali (44), poi gli
+ * altri. */
+static Verdict estimability_request(const char *formula) {
+    static Transcendent t;
+    static char answer[96];
+    Verdict rational = solve_estimability(formula);
+    if (rational.outcome == SOLVED || syntax_error) return rational;
+    const char *why = transcendent_search(formula, &t, answer, sizeof answer);
+    failure = syntax_error = NULL;
+    if (why) return (Verdict){.outcome = NOT_PROVED, .reason = why};
+    proof_reset();
+    transcendent_explain(&t);
+    explanation.steps = 0;
+    if (proof_broken) return (Verdict){.outcome = NOT_PROVED, .reason = "proof too long" RESOURCE_LIMIT(RESOURCE_LENGTH)};
+    return (Verdict){.outcome = SOLVED, .detail = answer, .method = "by comparison of the target with the polynomials", .proof = proof_text, .certificate = certificate_text};
+}
+
+/* =============================================================================
  * 312. CONTROIMMAGINI DI SEMIRETTE E SEPARAZIONE RAZIONALE
  * =============================================================================
  *
@@ -309265,13 +311213,19 @@ static Verdict prove_core_body(const Item *item) {
         return nfd_route("independent real laws (chapter 44b-6)",
             "an IndependentPr request for an affine comparison under declared laws",solve_independent_probability(formula));
     }
+    if (strstr(formula, "\\operatorname{Mean}_{") || strstr(formula, "\\operatorname{Prob}_{") || strstr(formula, "\\operatorname{Var}_{")) {
+        if (stack_guard) return too_long;
+        Verdict composed;
+        if (solve_composition(formula, &composed)) return nfd_route("expectations inside a statement (chapter 319)",
+            "a comparison, or an expression, with Mean, Prob and Var of laws written in their subscripts", composed);
+    }
     if (strstr(formula, "\\operatorname{Mean}") && strstr(formula, "\\operatorname{Bin}")) {
         if (stack_guard) return too_long;
         return nfd_route("statistical request: binomial_mean (chapter 44)","the named request with a complete model subscript and its parenthesized arguments",solve_binomial_mean(formula));
     }
-    if (strstr(formula, "\\operatorname{Mean}")) {
+    if (strstr(formula, "\\operatorname{Mean}") || strstr(formula, "\\operatorname{Prob}")) {
         if (stack_guard) return too_long;
-        return nfd_route("statistical request: law_mean (chapter 44)","the named request with a complete model subscript and its parenthesized arguments",solve_law_mean(formula));
+        return nfd_route("statistical request: law_mean (chapter 44)","the named request with a complete model subscript and its parenthesized arguments",law_expectation(formula));
     }
     if (strstr(formula, "\\operatorname{CDF}")) {
         if (stack_guard) return too_long;
@@ -309316,7 +311270,7 @@ static Verdict prove_core_body(const Item *item) {
     }
     if (strstr(formula, "\\operatorname{Estimable}")) {
         if (stack_guard) return too_long;
-        return nfd_route("statistical request: estimability (chapter 44)","the named request with a complete model subscript and its parenthesized arguments",solve_estimability(formula));
+        return nfd_route("statistical request: estimability (chapter 44)","the named request with a complete model subscript and its parenthesized arguments",estimability_request(formula));
     }
 
     /* Un enunciato sulle potenze di un elemento in un gruppo dato dagli
@@ -309528,6 +311482,14 @@ static Verdict prove_core_body(const Item *item) {
         if (gaussian_real_integral(formula, &pieces)) return pieces;
         if (integral_transform(formula,&pieces,1)) return pieces;
         Verdict integral = prove_integral(formula, variable, has_base, base);
+
+        /* 316. Un valore assoluto divide l'intervallo. La strada nuova
+         * riscrive la dimostrazione: se si ferma, quella di prima si rifà. */
+        if (integral.outcome != UNSUPPORTED && !integral.certificate) {
+            int split = prove_split_integral(formula, &pieces);
+            if (split > 0) return nfd_route("integrals by parts of the interval (chapter 316)", "a definite integral with absolute values, a maximum or a minimum", pieces);
+            if (split < 0) integral = prove_integral(formula, variable, has_base, base);
+        }
         if (integral_transform(formula,&integral,0)) return integral;
 
         if ((integral.outcome==NOT_PROVED || integral.outcome==UNSUPPORTED) &&
@@ -322956,28 +324918,23 @@ static void ey_points_default(EyPoints *p, const Formula *body, const Formula *w
 }
 
 /* 277b. IL CERTIFICATO */
-static void ey_cert_hex(const char *word, const char *text) {
-    cert_add("%s %zu ", word, strlen(text));
-    for (const unsigned char *s = (const unsigned char *)text; *s; s++) cert_add("%02x", (unsigned)*s);
-    cert_add("\n");
-}
 /* Un figlio: la richiesta, la risposta e il suo certificato. */
 static void ey_cert_child(const char *request, const EyChild *c) {
     size_t n = strlen(c->certificate);
     int line = n && c->certificate[n - 1] == '\n';
-    ey_cert_hex("request", request);
-    ey_cert_hex("written", c->answer);
+    cert_hex_entry("request", request);
+    cert_hex_entry("written", c->answer);
     cert_add("child-bytes %zu\n%s%s", n + !line, c->certificate, line ? "" : "\n");
 }
 /* Scrive il certificato di method con i figli e chiede al verificatore. */
 static int ey_bridge_check(const char *source, const char *method, char *const request[2], const EyChild *child, int children, const char *point, int truth) {
     certificate_length = certificate_broken = 0;
     cert_add("certificate set-bridge\nversion 1\n");
-    ey_cert_hex("source", source);
+    cert_hex_entry("source", source);
     cert_add("method %s\n", method);
     for (int i = 0; i < children; i++) ey_cert_child(request[i], &child[i]);
     if (point) cert_add("point %s\n", point);
-    ey_cert_hex("answer", truth ? "true" : "false");
+    cert_hex_entry("answer", truth ? "true" : "false");
     cert_add("end\n");
     const char *at = certificate_text, *why = NULL;
     CkExpected expected = {source, truth ? "true" : "false"};
@@ -323461,7 +325418,7 @@ static int ey_pieces_try(const char *source, const EyRequest *r, const char *dom
     if (ok) {
         certificate_length = certificate_broken = 0;
         cert_add("certificate request-pieces\nversion 1\n");
-        ey_cert_hex("source", source);
+        cert_hex_entry("source", source);
         if (first) ey_cert_child(request[0], &child[0]); else cert_add("whole\n");
         cert_add("pieces %d\n", pieces);
         for (int i = 0, at = 1; i < pieces; i++) {
@@ -323469,7 +325426,7 @@ static int ey_pieces_try(const char *source, const EyRequest *r, const char *dom
             else if (kind[i] == SOLVED_APART || kind[i] == CUT) { cert_add(kind[i] == CUT ? "cut\n" : "piece\n"); ey_cert_child(request[at], &child[at]); at++; }
             else cert_add("point %d\n", kind[i] == HOLDS);
         }
-        ey_cert_hex("answer", answer);
+        cert_hex_entry("answer", answer);
         cert_add("end\n");
         const char *at = certificate_text, *why = NULL;
         CkExpected expected = {source, answer};

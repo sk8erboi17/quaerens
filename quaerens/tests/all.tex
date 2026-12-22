@@ -19557,6 +19557,45 @@ These requests exercise the derivative of the real sine integral, exact scale fa
 \item $\displaystyle \int_{-1}^{2}\frac{(3x^{2}-1)\sin(x^{3}-x)}{x^{3}-x}\,dx=\operatorname{Si}(6)$
 \end{enumerate}
 
+% FILE: split_integrals
+\subsection{Integrals split at the changes of sign}
+Twelve requests, three true claims and five false ones about definite
+integrals. The integrand contains an absolute value, a maximum or a
+minimum, or the integral is improper. The engine splits the interval where
+the arguments of the absolute values vanish, uses one antiderivative on each
+part and adds the limits at the ends. The expected answers were computed by
+hand: $E|X-1|=1+e^{-1}$ for the law of Laplace with centre $0$ and scale $1$
+gives the second one, $2\int_0^{\sqrt2}(2-x^2)e^{-x}\,dx=
+2\left[(x^2+2x)e^{-x}\right]_0^{\sqrt2}$ the third. Items nine to eleven have
+no elementary antiderivative: the integrand times the distance from an end
+has a limit that is not zero, so the integral is infinite there. Item twelve
+has a constant inside a product of three factors. The false claims include
+the principal value $0$ of an integral that does not exist and the value
+that an antiderivative used across a pole would give. Every item must have a
+certificate accepted by the independent checker.
+\begin{enumerate}
+\item $\displaystyle \int_{0}^{2}\left|x-1\right|\,dx$
+\item $\displaystyle \int_{-\infty}^{+\infty}e^{-\left|x\right|}\left|x-1\right|\,dx$
+\item $\displaystyle \int_{0}^{+\infty}\left|x^2-2\right|e^{-x}\,dx$
+\item $\displaystyle \int_{-1}^{1}\ln(\left|x\right|)\,dx$
+\item $\displaystyle \int_{-1}^{1}\frac{1}{\sqrt{\left|x\right|}}\,dx$
+\item $\displaystyle \int_{0}^{3}\left|\left|x-1\right|-1\right|\,dx$
+\item $\displaystyle \int_{-1}^{1}\frac{1}{\left|x\right|}\,dx$
+\item $\displaystyle \int_{-\infty}^{+\infty}\frac{x}{1+x^2}\,dx$
+\item $\displaystyle \int_{-\infty}^{+\infty}\frac{e^{2x}}{1+x^2}\,dx$
+\item $\displaystyle \int_{-\infty}^{+\infty}\frac{x+\sin(x)}{4+x^2}\,dx$
+\item $\displaystyle \int_{0}^{+\infty}\frac{e^{-x}}{x}\,dx$
+\item $\displaystyle \int_{0}^{1}\frac{1}{\pi}\cdot\frac{1}{1+x^2}\cdot x^2\,dx$
+\item $\displaystyle \int_{0}^{2}\max(x-1,0)\,dx=\frac{1}{2}$
+\item $\displaystyle \int_{-\infty}^{+\infty}\left|x\right|e^{-x^2}\,dx=1$
+\item $\displaystyle \int_{-\infty}^{+\infty}\frac{\left|x\right|}{1+x^2}\,dx=+\infty$
+\item $\displaystyle \int_{0}^{2}\max(x-1,0)\,dx=\frac{1}{3}$
+\item $\displaystyle \int_{-\infty}^{+\infty}e^{-\left|x\right|}\left|x-1\right|\,dx=2$
+\item $\displaystyle \int_{-\infty}^{+\infty}\frac{x}{1+x^2}\,dx=0$
+\item $\displaystyle \int_{0}^{2}\left|x-1\right|\,dx=0$
+\item $\displaystyle \int_{-1}^{1}\frac{1}{\left|x\right|}\,dx=0$
+\end{enumerate}
+
 % FILE: improper_integrals
 \subsection{Improper integrals (67)}
 Every statement below is true: an integral at an infinite bound, or of a function that is not bounded near a bound or near an interior point. It says that the integral has a value, that it is $+\infty$ or $-\infty$, that it converges ($\in \mathbb{R}$), or that it does not converge ($\notin \mathbb{R}$). The engine must prove them all.
@@ -29596,6 +29635,126 @@ Solutions}, Chapter 2, Exercise 42. The remaining items are independent checks.
 \end{enumerate}
 
 
+% FILE: estimability_targets
+\subsection{Estimability of targets that are not rational}
+The expectation of a statistic of $X\sim\operatorname{Bin}(n,p)$ is a
+polynomial in $p$ of degree at most $n$, and every such polynomial is an
+expectation. These requests ask whether a target written with roots,
+exponentials, logarithms, sines or absolute values is a polynomial on
+$(0,1)$, a question of calculus. The first thirteen targets are not: the
+growth at infinity, a derivative without a finite limit at a singular point,
+or two different formulas on the two sides of a point exclude it, so the
+answer is the empty set. Items 14 to 19 are polynomials in disguise, and the
+answer is the least sample size. The last three must be refused: two targets
+are not defined on all of $(0,1)$, and one contains another letter.
+\begin{enumerate}
+\item $\displaystyle \operatorname{Estimable}_{X\sim\operatorname{Bin}(n,p)}(\sqrt{p})$
+\item $\displaystyle \operatorname{Estimable}_{X\sim\operatorname{Bin}(n,p)}(e^{p})$
+\item $\displaystyle \operatorname{Estimable}_{X\sim\operatorname{Bin}(n,p)}(\ln(p))$
+\item $\displaystyle \operatorname{Estimable}_{X\sim\operatorname{Bin}(n,p)}(p\ln(p)+(1-p)\ln(1-p))$
+\item $\displaystyle \operatorname{Estimable}_{X\sim\operatorname{Bin}(n,p)}(\sin(p))$
+\item $\displaystyle \operatorname{Estimable}_{X\sim\operatorname{Bin}(n,p)}(\arcsin(\sqrt{p}))$
+\item $\displaystyle \operatorname{Estimable}_{X\sim\operatorname{Bin}(n,p)}(e^{p^2})$
+\item $\displaystyle \operatorname{Estimable}_{X\sim\operatorname{Bin}(n,p)}(\left|p-\frac{1}{2}\right|)$
+\item $\displaystyle \operatorname{Estimable}_{X\sim\operatorname{Bin}(n,p)}(\left|p-\frac{1}{3}\right|+\left|p-\frac{2}{3}\right|)$
+\item $\displaystyle \operatorname{Estimable}_{Y\sim\operatorname{Bin}(m,q)}(\sqrt{q(1-q)})$
+\item $\displaystyle \operatorname{Estimable}_{X\sim\operatorname{Bin}(n,p)}(\ln(\frac{p}{1-p}))$
+\item $\displaystyle \operatorname{Estimable}_{X\sim\operatorname{Bin}(n,p)}(\frac{1}{1+e^{p}})$
+\item $\displaystyle \operatorname{Estimable}_{X\sim\operatorname{Bin}(n,p)}(p^{\frac{3}{2}})$
+\item $\displaystyle \operatorname{Estimable}_{X\sim\operatorname{Bin}(n,p)}(\left|p-2\right|)$
+\item $\displaystyle \operatorname{Estimable}_{X\sim\operatorname{Bin}(n,p)}(\left|p\right|^3)$
+\item $\displaystyle \operatorname{Estimable}_{X\sim\operatorname{Bin}(n,p)}(\max(p,1-p)+\min(p,1-p))$
+\item $\displaystyle \operatorname{Estimable}_{X\sim\operatorname{Bin}(n,p)}(\left|p-\frac{1}{2}\right|^2+p^3)$
+\item $\displaystyle \operatorname{Estimable}_{X\sim\operatorname{Bin}(n,p)}(\cos(p)^2+\sin(p)^2)$
+\item $\displaystyle \operatorname{Estimable}_{N\sim\operatorname{Bin}(k,t)}(\min(t,t^2))$
+\item $\displaystyle \operatorname{Estimable}_{X\sim\operatorname{Bin}(n,p)}(\frac{1}{\left|p-\frac{1}{2}\right|})$
+\item $\displaystyle \operatorname{Estimable}_{X\sim\operatorname{Bin}(n,p)}(\ln(p-\frac{1}{2}))$
+\item $\displaystyle \operatorname{Estimable}_{X\sim\operatorname{Bin}(n,p)}(e^{p}+a)$
+\end{enumerate}
+
+
+% FILE: event_probabilities
+\subsection{Probabilities of events as expectations}
+The probability of an event is the expectation of its indicator. These
+requests use it with laws that have a density: comparisons of a function of
+the observation, chains, and events joined by $\land$ and $\lor$. Under the
+normal law the answers contain the distribution function $\Phi$. The last four
+must be refused: an event that compares $X$ with itself, an equality, an
+expression that is not an event, and a uniform law with reversed ends.
+\begin{enumerate}
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Uniform}(0,1)}(X^2 < \frac{1}{4})$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Gamma}(1,2)}(X \ge 2)$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Cauchy}(0,1)}(X > 1)$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Cauchy}(0,1)}(\left|X\right| < 1)$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Pareto}(1,2)}(X > 3)$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Beta}(2,2)}(X < \frac{1}{3} \lor X > \frac{2}{3})$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Uniform}(0,2)}(e^{X} < 2)$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Density}(2X,0,1)}(X \le \frac{1}{2})$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Uniform}(-1,1)}(X^2 < \frac{1}{4} \land X > 0)$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Uniform}(0,1)}(X < \frac{1}{4} \lor X > \frac{1}{2} \lor X < \frac{1}{3})$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Uniform}(0,1)}(2X^2-3X+1 > 0)$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Uniform}(0,1)}(X < 2)$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Uniform}(0,1)}(X > 2)$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{N}(0,1)}(X > 1)$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{N}(2,9)}(X < 5)$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{N}(0,1)}(\left|X\right| < 2)$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{N}(1,4)}(X^2 > 1)$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{N}(0,1)}(e^{X} < 2)$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Uniform}(0,1)}(X < X)$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Uniform}(0,1)}(X = \frac{1}{2})$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Uniform}(0,1)}(X)$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Uniform}(2,1)}(X < 1)$
+\end{enumerate}
+
+% FILE: expectation_statements
+\subsection{Expectations, probabilities and variances inside a statement}
+Every expectation is replaced by its certified value, and the comparison that
+remains is decided. The first eighteen statements are true, except the second
+and the fourth; six more are false, among them two identities in the
+parameters of a law, refuted at a point of its domain. Five requests ask for a
+value. The last six must stay without a verdict: an infinite mean in a sum, a
+variance that does not exist, an inner law that depends on the outer
+observation, a constant that is not a real number, a law outside its domain,
+and a division by zero.
+\begin{enumerate}
+\item $\displaystyle \operatorname{Var}_{X\sim\operatorname{Uniform}(0,1)}(X) = \frac{1}{12}$
+\item $\displaystyle \operatorname{Var}_{X\sim\operatorname{Uniform}(0,1)}(X) = \frac{1}{10}$
+\item $\displaystyle \operatorname{Var}_{X\sim\operatorname{Bin}(n,p)}(X) = n p (1-p)$
+\item $\displaystyle \operatorname{Var}_{X\sim\operatorname{Bin}(n,p)}(X) = n p$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Poisson}(r)}(X^2) - \operatorname{Mean}_{X\sim\operatorname{Poisson}(r)}(X)^2 = r$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Uniform}(1,2)}(\frac{1}{X}) = \ln(2)$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Uniform}(1,2)}(\frac{1}{X}) > \frac{1}{\operatorname{Mean}_{X\sim\operatorname{Uniform}(1,2)}(X)}$
+\item $\displaystyle \operatorname{Var}_{X\sim\operatorname{Uniform}(0,1)}(\ln(X)) = 1$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Bin}(10,\frac{1}{5})}(X^2) = \frac{28}{5}$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Bin}(2k,\frac{1}{2})}(X) = k$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{N}(0,1)}(\left|X\right| < 2) > \frac{19}{20}$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{N}(0,1)}(\left|X\right| \ge 2) \le \frac{\operatorname{Var}_{X\sim\operatorname{N}(0,1)}(X)}{4}$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Uniform}(0,1)}((X-\operatorname{Mean}_{X\sim\operatorname{Uniform}(0,1)}(X))^2) = \frac{1}{12}$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Uniform}(0,1)}(\frac{1}{X}) = +\infty$
+\item $\displaystyle 0 < \operatorname{Prob}_{X\sim\operatorname{Gamma}(1,1)}(X > 1) < \frac{1}{2}$
+\item $\displaystyle \operatorname{Var}_{X\sim\operatorname{Laplace}(m,b)}(X) = 2b^2$
+\item $\displaystyle 2\operatorname{Mean}_{X\sim\operatorname{Uniform}(a,b)}(X) - a = b$
+\item $\displaystyle \operatorname{Var}_{X\sim\operatorname{Pareto}(1,3)}(X) = \frac{3}{4}$
+\item $\displaystyle \operatorname{Var}_{X\sim\operatorname{N}(m,s)}(X) = s^2$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Uniform}(1,2)}(\frac{1}{X}) < \frac{2}{3}$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Uniform}(1,2)}(\frac{1}{X}) = \frac{1}{\operatorname{Mean}_{X\sim\operatorname{Uniform}(1,2)}(X)}$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Uniform}(0,1)}(\frac{1}{X}) = 5$
+\item $\displaystyle \operatorname{Var}_{X\sim\operatorname{Gamma}(a,b)}(X) \ne a b^2$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{N}(0,1)}(\left|X\right| < 2) > \frac{24}{25}$
+\item $\displaystyle \operatorname{Var}_{X\sim\operatorname{Uniform}(0,1)}(X)$
+\item $\displaystyle \operatorname{Var}_{X\sim\operatorname{N}(m,s)}(X)$
+\item $\displaystyle \operatorname{Var}_{X\sim\operatorname{Bin}(10,\frac{1}{2})}(X)$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Bin}(10,\frac{1}{5})}(X^2)$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Uniform}(1,2)}(\frac{1}{X}) + \operatorname{Mean}_{X\sim\operatorname{Uniform}(0,1)}(X)$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Uniform}(0,1)}(\frac{1}{X}) + 1 = 5$
+\item $\displaystyle \operatorname{Var}_{X\sim\operatorname{Cauchy}(0,1)}(X) = 1$
+\item $\displaystyle \operatorname{Mean}_{Y\sim\operatorname{N}(0,1)}(\operatorname{Mean}_{X\sim\operatorname{Poisson}(Y)}(X)) = 0$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Uniform}(0,1)}(X) + 0 \cdot \ln(-1) = \frac{1}{2}$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Poisson}(-1)}(X) = -1$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Uniform}(0,1)}(X) = \frac{1}{0}$
+\end{enumerate}
+
+
 % FILE: binomial_log_limit
 \subsection{Almost sure and Gaussian limits for a binomial logarithm}
 Chapter 1, Exercise 61 of Jun Shao's \emph{Mathematical Statistics:
@@ -29648,6 +29807,51 @@ domain errors, mismatched thresholds and the use of distinct model symbols.
 \end{enumerate}
 
 
+% FILE: expectation_integrals
+\subsection{Expectations as integrals against the density}
+Under a law with a density $k$ the expectation of $g(X)$ is the integral of
+$g\,k$ on the support. These requests are not moments of the law: $g$ is a
+logarithm, a sine, a root, an absolute value, a maximum or a quotient. The
+answer is a number, an infinity when only one of the positive and negative
+parts has infinite mean, or $\nexists$ when both do. Items 17 to 19 write the
+density in the statement, items 20 to 23 keep letters and list the
+conditions they need. The last five requests must be refused: the endpoints
+of a uniform law in the wrong order, a function of mass $2$ and one that
+changes sign declared as densities, and two logarithms whose means contain
+Euler's constant, which the engine cannot write. The first twenty-three
+certificates name the request, so the checker rebuilds the density and the
+integral from the statement.
+\begin{enumerate}
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Uniform}(1,2)}(\frac{1}{X})$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Uniform}(0,1)}(\sqrt{X})$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Uniform}(0,\pi)}(\sin(X))$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Uniform}(-2,-\frac{2}{3})}(\frac{1}{1+X^{2}})$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Uniform}(0,3)}(\max(X-1,0))$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Uniform}(0,1)}(\frac{1}{X})$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Gamma}(1,2)}(\cos(X))$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Gamma}(1,3)}(\frac{1}{X})$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Beta}(2,2)}(\ln(X))$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Beta}(1,2)}(\frac{1}{1+X})$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{N}(1,4)}(\left|X-1\right|)$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Pareto}(1,3)}(\ln(X))$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Laplace}(1,2)}(\left|X\right|)$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Cauchy}(0,1)}(X)$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Cauchy}(1,2)}(\min(X,1))$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Cauchy}(1,2)}(X+\sin(X))$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Density}(2X,0,1)}(\frac{1}{X})$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Density}(\frac{3}{2}X^2,-1,1)}(\left|X\right|)$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Density}(e^{-X},0,+\infty)}(X)$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Uniform}(a,b)}(\frac{1}{X})$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Uniform}(a,b)}(\sin(X))$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Uniform}(0,1)}(e^{tX})$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Uniform}(0,b)}(\cos(X))$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Uniform}(2,1)}(\frac{1}{X})$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Density}(4X,0,1)}(X)$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Density}(6X-2,0,1)}(X)$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Gamma}(2,1)}(\ln(X))$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{N}(0,1)}(\ln(X))$
+\end{enumerate}
+
 % FILE: law_means
 \subsection{Expectations under named laws}
 The request $\operatorname{Mean}_{X\sim L}(g)$ asks for $E[g(X)]$ when
@@ -29666,11 +29870,13 @@ $E[Z^j]=kc^j/(k-j)$ for the Pareto law, the Stirling numbers for the
 Poisson moments and $E[X^4]=m^4+6m^2v+3v^2$ for the normal law. Items ten
 and eleven are the two estimators printed in Chapter 3, Exercise 7 (ii)
 and a variant of part (i) with $n$ in place of $n-1$: both are biased.
-Item 20 uses the shifted Beta density to integrate the square root.
+Items 14 and 15 have infinite expectation: the integrand behaves like
+$1/y$ at $0$ and like $1/z$ at infinity. Item 20 uses the shifted Beta
+density to integrate the square root. The Cauchy law in item 21 has no
+expectation, because both its positive and negative parts are infinite.
 The other remaining items must be refused: negative powers under the Poisson and
-normal laws, moments that do not exist for the given parameters,
-parameters outside the domain or depending on the observation, functions
-that are not sums of powers of the observation, an unknown law, and a
+normal laws, parameters outside the domain or depending on the observation,
+functions that are not sums of powers of the observation, and a
 Poisson count in a denominator, where it is zero with positive
 probability.
 \begin{enumerate}
@@ -30322,6 +30528,7 @@ The first nineteen requests use linearity and a density with shifted
 first shape. The shift is the real exponent, including a product,
 quotient or power of monomials in the same positive observation.
 Each shifted shape must be positive for the termwise argument.
+Item 20 is infinite, since the integrand behaves like $1/x$ at $0$.
 The remaining requests include a singular endpoint, an invalid
 parameter, an exponent depending on the observation, nonlinear
 products of sums and functions outside the supported fragment.
@@ -30375,12 +30582,12 @@ and item five its variance $e^{2tm}(e^{vt^2/n}-1)$; items seven and eight
 are $E[e^{-|X|}]=1/(1+s)$ and its variance $1/(1+2s)-1/(1+s)^2$ for $|X|$
 of law $\operatorname{Gamma}(1,s)$, as in Chapter 3, Exercise 23; item
 nine is $2s/(1-st)^3$; items ten and eleven are the Poisson moment
-generating function $e^{m(e^t-1)}$ and $me^{-1}e^{m(e^{-1}-1)}$. The other
-items must be refused: a gamma shape that is not a positive integer
-numeral, the beta and Pareto laws, which have no moment generating
-function in closed form, a gamma law where $su\ge 1$ and the expectation
-is infinite, an exponent that is not linear in the observation, and the
-observation in a denominator.
+generating function $e^{m(e^t-1)}$ and $me^{-1}e^{m(e^{-1}-1)}$. Item
+fifteen is a gamma law where $su\ge 1$: the expectation is $+\infty$, by the
+integral of chapter 317. The other items must be refused: a gamma shape that
+is not a positive integer numeral, the beta and Pareto laws, which have no
+moment generating function in closed form, an exponent that is not linear in
+the observation, and the observation in a denominator.
 \begin{enumerate}
 \item $\displaystyle \operatorname{Mean}_{Y\sim\operatorname{N}(m,v)}(e^{Y})$
 \item $\displaystyle \operatorname{Mean}_{Y\sim\operatorname{N}(m,v)}(e^{2Y})$
@@ -30433,11 +30640,13 @@ $E[X^{-3}]=\frac12\cdot\frac12(1-\frac19)=\frac29$; on $(c-1,c+1)$,
 $E[X^{-2}+X]=\frac{1}{c^2-1}+c$. Under the Laplace law $E[(X-m)^{2i}]=(2i)!s^{2i}$
 and the odd central moments vanish, so $E[X^2]=m^2+2s^2$, $E[X^3]=m^3+6ms^2$.
 The boundary cases are the symmetric interval $(-1,1)$, a numeric scale
-$\frac12$ and a sample-size factor $\frac{n+1}{n}$. The last seven requests
-must stay without a certified answer: $E[1/X]$ under the uniform law is a
-logarithm, $(2,1)$ is not an interval, $1/X^2$ is not integrable on
-$(-1,1)$, the scale $0$ is outside the Laplace law, $1/X$ has no mean under
-it, and an exponential of the observation leaves these two laws.
+$\frac12$ and a sample-size factor $\frac{n+1}{n}$. Three of the last seven
+requests leave rule 44q and are integrals against the density (chapter 317):
+$E[1/X]=\ln(b/a)/(b-a)$ for $a>0$ under the uniform law, $E[X^{-2}]=+\infty$
+on $(-1,1)$, and $E[e^X]=(e^t-1)/t$ on $(0,t)$. The other four must stay
+without a certified answer: $(2,1)$ is not an interval, the scale $0$ is
+outside the Laplace law, $1/X$ has no mean under it, and $e^X$ with letters
+$m$, $s$ would need a condition on $s$ that the integral does not find.
 \begin{enumerate}
 \item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Uniform}(0,t)}(X^{2})$
 \item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Uniform}(t-\frac{1}{2},t+\frac{1}{2})}(X)$
@@ -43444,8 +43653,8 @@ $a$.
 \subsection{Wrong steps of the moment and Bayes computations}
 False companions of the blocks above: each item changes one step,
 and several are the book's misprints. Item one is the UMVUE of $b$ of
-Chapter 3, Exercise 5 with the book's sum $X_{(n)}+X_{(1)}$; item two asks
-for $E[1/R]$ with $n=2$, a moment that does not exist; item three solves
+Chapter 3, Exercise 5 with the book's sum $X_{(n)}+X_{(1)}$; item two gives
+$E[1/R]$ with $n=2$, which is infinite, the finite value $2$; item three solves
 the differentiated equation of Chapter 3, Exercise 11 with $n/(n+1)$ in
 place of $(n+1)/n$. Items four and five are the book's variance with
 $(t^2+2)^2$ and its $\delta$-method factor $1+t/\sqrt{t^2-1}$ in Chapter
@@ -43476,13 +43685,13 @@ sign; $\hat p$ of (v) with $-\hat\mu_1$ in place of $+\hat\mu_1$; the
 estimator of $\alpha$ in (iii) claimed to give $\beta$; and $\hat\alpha$
 of (i) with $\hat\mu_1$ in place of $\hat\mu_1^2$. Item twenty-six is the
 Cram\'er--Rao bound of Chapter 3, Exercise 24 with the information $n/v$
-multiplied instead of divided. None may be proved or solved; items four
+multiplied instead of divided. None may be proved or solved; items two, four
 to eight, ten to fifteen, eighteen to twenty-five are false with a
 counterexample or a proof of the negation, the others stay not proved or
 refused.
 \begin{enumerate}
 \item $\displaystyle \forall n \in \mathbb{N}\ \left(n \ge 3 \implies \frac{n+1}{2(n-1)}\left(\frac{na+nb+a-b}{n+1}+\frac{na-nb+a+b}{n+1}\right)=b\right)$
-\item $\displaystyle \operatorname{Mean}_{R\sim\operatorname{Beta}(1,2)}\left(\frac{1}{R}\right)$
+\item $\displaystyle \operatorname{Mean}_{R\sim\operatorname{Beta}(1,2)}\left(\frac{1}{R}\right)=2$
 \item $\displaystyle \frac{(n+1)t^{n}}{nt^{n-1}}=\frac{nt}{n+1}$
 \item $\displaystyle \frac{t^{3}+2}{3t}-\left(\frac{t^{2}+2}{2t}\right)^{2}=\frac{(t-1)^{3}(t+3)}{12t^{2}}$
 \item $\displaystyle \forall t \in \mathbb{R}\ \left(t > 1 \implies 1+\frac{t}{\sqrt{t^{2}-1}}=\frac{2t^{2}}{t^{2}-1}\right)$
