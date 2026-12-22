@@ -4,6 +4,9 @@
  *
  * COSA FA
  *
+ * Nei campi reali il rango delle coordinate decide l'indipendenza su Q
+ * solo dopo avere certificato l'irriducibilita' del generatore (470).
+ *
  * Legge enunciati nella variabile intera n, scritti in LaTeX, per esempio
  *
  *     \sum_{k=1}^{n} k 2^{k} = \left(n - 1\right) 2^{n + 1} + 2
@@ -1219,6 +1222,7 @@
  *       un intero che sta in un angolo solo (290b)
  *   58. Casi, testimoni e composizione delle prove locali (con 18n-4,
  *       18n-5 e 18p-261: gli interi dove un divisore si annulla)
+ *  470. Indipendenza razionale e polinomi minimi nei campi reali.
  *  251. Campi reali isolati: radicali, torri affini, rami e composizione
  *  300. Matrici con costanti irrazionali, trascendenti e funzioni: un campo
  *       di atomi per prodotti, inverse, sistemi, spazi, spettri e
@@ -9436,6 +9440,72 @@ static int parse_polynomial_set(const char *source, int domain, PolynomialSetSyn
     if (!equality || syntax_error || failure || !is_char(ESCAPED+'}')) return -1;
     next_token();
     return token.kind == T_END && !syntax_error ? 1 : -1;
+}
+
+/* 470a. Una combinazione su Q e l'eventuale uguaglianza chiusa che la
+ * precede. Gli alberi sono dell'arena; i nomi distinti sono le lettere
+ * minuscole della grammatica, nell'ordine delle colonne. */
+typedef struct {
+    Node *equality, *linear;  /* Differenza dei membri chiusi o NULL, poi primo membro omogeneo. */
+    int count, name[26];      /* Numero di quantificati e loro codici. */
+} AlRelation;
+
+/* Legge un'implicazione di indipendenza, senza attribuire ai radicali
+ * alcuna proprieta'. La tesi deve annullare ciascun coefficiente una volta. */
+static int al_read_relation(const char *source, AlRelation *r) {
+    cursor=source;
+    next_token();
+    if(!is_command("forall")){
+        Statement st={0};
+        parse_comparison(&st);
+        if(syntax_error || st.relation!=REL_EQ || !is_command("land"))return 0;
+        r->equality=node_new(N_SUB,st.lhs,st.rhs);
+        next_token();
+    }
+    if(!is_command("forall"))return 0;
+    unsigned names=0;
+    do{
+        next_token();
+        if(token.kind!=T_LETTER || token.ch<'a' || token.ch>'z')return 0;
+        unsigned bit=1u<<(token.ch-'a');
+        if(names&bit)return 0;
+        names|=bit;
+        r->name[r->count++]=token.ch;
+        next_token();
+    }while(is_char(','));
+    if(!is_command("in"))return 0;
+    next_token();
+    if(!is_command("mathbb"))return 0;
+    next_token();
+    if(!is_char('{'))return 0;
+    next_token();
+    if(token.kind!=T_LETTER || token.ch!='Q')return 0;
+    next_token();
+    if(!is_char('}'))return 0;
+    next_token();
+    if(token.kind!=T_OPEN || token.ch!='(')return 0;
+    next_token();
+    r->linear=parse_expr();
+    if(syntax_error || !is_char('='))return 0;
+    next_token();
+    if(token.kind!=T_NUM || token.value!=0)return 0;
+    next_token();
+    if(!is_command("implies"))return 0;
+    do{
+        next_token();
+        if(token.kind!=T_LETTER || token.ch<'a' || token.ch>'z')return 0;
+        unsigned bit=1u<<(token.ch-'a');
+        if(!(names&bit))return 0;
+        names^=bit;
+        next_token();
+        if(!is_char('='))return 0;
+        next_token();
+        if(token.kind!=T_NUM || token.value!=0)return 0;
+        next_token();
+    }while(is_command("land"));
+    if(names || token.kind!=T_CLOSE || token.ch!=')')return 0;
+    next_token();
+    return token.kind==T_END && !syntax_error && !failure;
 }
 
 /* 9o. I VALORI ALGEBRICI E GLI ESTREMI SU UN INTERVALLO
@@ -293491,6 +293561,228 @@ next:
 
 
 /* =============================================================================
+ * 470. INDIPENDENZA RAZIONALE NEI CAMPI REALI
+ * =============================================================================
+ * Il capitolo 251 puo' usare un annullante riducibile, ma le coordinate in
+ * tale algebra non provano l'indipendenza dei valori reali. Qui isoliamo
+ * invece una radice di un fattore irriducibile su Q. Se il grado e' d,
+ * 1,t,...,t^(d-1) sono una base: la divisione da' la generazione e una
+ * relazione non nulla contraddirebbe la minimalita'. Il nucleo della
+ * matrice delle colonne e' quindi esattamente lo spazio delle relazioni.
+ */
+
+/* Raccoglie i radicali esterni distinti: quelli interni di una torre
+ * vengono gia' costruiti da rf_generator. L'elenco e' del chiamante. */
+static int al_radicals(LaWork *w,const Node *n,const Node ***list,size_t *count,size_t *room) {
+    if(!n)return 1;
+    if(!stack_room() || !la_spend(w,1))return 0;
+    if(n->kind==N_CALL && n->op==FN_ROOT){
+        for(size_t i=0;i<*count;i++)if(node_equal(n,(*list)[i]))return 1;
+        if(!work_reserve((void**)list,room,*count+1,sizeof **list))return 0;
+        (*list)[(*count)++]=n;
+        return 1;
+    }
+    return al_radicals(w,n->a,list,count,room) && al_radicals(w,n->b,list,count,room);
+}
+
+/* Una radice di un prodotto puo' gia' stare nel campo dei due fattori.
+ * Il prodotto proposto viene comunque verificato da rf_root_valid, anche
+ * nel segno. Non si aggiunge una terza estensione per un dato ridondante. */
+static int al_bind_products(RfContext *q,const Node *const *nodes,size_t count) {
+    if(q->bindings!=2)return 1;
+    const Node *u=q->binding[0].node,*v=q->binding[1].node;
+    Frac a,b;
+    if(!node_equal(u->b,v->b) || !rf_rational(q,u->a,&a) || !rf_rational(q,v->a,&b))return 1;
+    for(size_t i=0;i<count;i++){
+        Frac c;
+        if(nodes[i]==u || nodes[i]==v || !node_equal(nodes[i]->b,u->b) ||
+           !rf_rational(q,nodes[i]->a,&c) || !frac_same(frac_mul(a,b),c))continue;
+        if(!work_reserve((void**)&q->binding,&q->room,q->bindings+1,sizeof *q->binding))return 0;
+        RfBinding *entry=&q->binding[q->bindings++];
+        *entry=(RfBinding){.node=nodes[i]};
+        if(!las_poly_mul(&q->work,&q->binding[0].value,&q->binding[1].value,&entry->value))return 0;
+    }
+    return !failure;
+}
+
+/* Scrive la colonna nella base delle potenze. Restano fuori le funzioni
+ * razionali per cui occorrerebbe invertire un polinomio non costante. */
+static int al_column(LaMatrix *matrix,int j,const LasAlgebraic *a) {
+    if(a->rational)*la_at(matrix,0,j)=a->scalar;
+    else{
+        if(a->denominator.degree!=0 || !frac_same(a->denominator.at[0].re,frac_int(1)) ||
+           a->numerator.degree>=la_rows(matrix))return 0;
+        for(int i=0;i<=a->numerator.degree;i++)*la_at(matrix,i,j)=a->numerator.at[i];
+    }
+    return 1;
+}
+
+/* Valuta sulla j-esima unita' solo dopo aver verificato la linearita'
+ * per costruzione: somme e differenze di forme, prodotti a destra per
+ * scalari chiusi. rf_evaluate rifiuta lettere anche sotto una radice. */
+static int al_linear(RfContext *q,const AlRelation *r,const Node *n,int j,LasAlgebraic *out) {
+    if(!n || !stack_room() || !la_spend(&q->work,1))return 0;
+    if(n->kind==N_VAR){
+        for(int i=0;i<r->count;i++)if(n->name==r->name[i]){
+            *out=(LasAlgebraic){.rational=1,.scalar=num_int(i==j)};
+            return 1;
+        }
+        return 0;
+    }
+    if(n->kind!=N_ADD && n->kind!=N_SUB && n->kind!=N_MUL)return 0;
+    LasAlgebraic a={0},b={0};
+    int ok=al_linear(q,r,n->a,j,&a) &&
+        (n->kind==N_MUL ? rf_evaluate(q,n->b,&b) : al_linear(q,r,n->b,j,&b)) &&
+        las_alg_binary(&q->work,q->root,&a,&b,n->kind==N_ADD?'+':n->kind==N_SUB?'-':'*',out);
+    las_alg_clear(&q->work,&a);
+    las_alg_clear(&q->work,&b);
+    return ok;
+}
+
+/* La parte comune lega ogni radicale riletto a una sola immersione
+ * dell'estensione di Q. Il polinomio primitivo e' quello del fattore. */
+static void al_certificate(const char *family,const char *source,const RfContext *q,const DpoFactors *f,int k) {
+    certificate_length=certificate_broken=0;
+    cert_add("certificate %s\nversion 1\n",family);
+    series_certificate_text("source",source);
+    las_cert_polynomial("generator",&f->factor[k]);
+    cert_add("irreducible %d\n",f->proof[k]);
+    la_cert_entry(num_frac(f->shift[k]));
+    la_cert_entry(num_frac(f->prime[k]));
+    cert_add("interval\n");
+    la_cert_entry(num_frac(q->root->low));
+    la_cert_entry(num_frac(q->root->high));
+    cert_add("roots %zu\n",q->witnesses);
+    for(size_t i=0;i<q->witnesses;i++)rf_cert_value(&q->witness[i]);
+}
+
+/* Due prodotti per le due disuguaglianze sul rango, anche se nullo. */
+static void al_rank_certificate(const LaRankWitness *r) {
+    cert_add("rank %d\n",r->rank);
+    ls_cert_witness("C",&r->c);
+    ls_cert_witness("F",&r->f);
+    ls_cert_witness("G",&r->g);
+    ls_cert_witness("H",&r->h);
+}
+
+/* Richiede la verifica della sorgente intera e della polarita' dichiarata. */
+static int al_check(const char *source,int truth) {
+    const char *result=truth?"true":"false";
+    cert_add("result %s\nend\n",result);
+    if(failure || certificate_broken)return 0;
+    const char *at=certificate_text,*why=NULL;
+    CkExpected request={source,result};
+    return ck_check_request(&at,&why,checker_steps(),&request)==CK_ACCEPTED && !*at;
+}
+
+/* Decide insieme l'uguaglianza eventuale e il rango. Le colonne visitano
+ * gli stessi radicali: basta conservarne una sola copia nel certificato. */
+static int al_independence(RfContext *q,const AlRelation *r,const char *source,
+                           const DpoFactors *f,int k,Verdict *verdict) {
+    LaWork *w=&q->work;
+    LaMatrix a={0};
+    LaRankWitness rank={0};
+    LasAlgebraic value={0};
+    int vanishes=1,ok=0,d=q->root->defining.degree;
+    if(r->equality){
+        if(!rf_evaluate(q,r->equality,&value) || !las_alg_zero(w,q->root,&value,&vanishes))goto done;
+        las_alg_clear(w,&value);
+    }
+    if(!la_matrix_new(w,&q->domain,d,r->count,&a))goto done;
+    size_t start=q->witnesses;
+    for(int j=0;j<r->count;j++){
+        while(q->witnesses>start)las_alg_clear(w,&q->witness[--q->witnesses]);
+        if(!al_linear(q,r,r->linear,j,&value) || !al_column(&a,j,&value))goto done;
+        las_alg_clear(w,&value);
+    }
+    if(!la_rank(w,&a,&rank))goto done;
+    int truth=vanishes && rank.rank==r->count;
+    al_certificate("algebraic-independence",source,q,f,k);
+    al_rank_certificate(&rank);
+    if(!al_check(source,truth))goto done;
+    proof_reset();
+    if(r->equality)proof_add("The closed equality is %s in the checked real embedding. ",vanishes?"true":"false");
+    proof_add("The generator has irreducible polynomial of degree %d. In its power basis the %d columns "
+              "have rank %d over $\\mathbb{Q}$, checked by $A=CF$ and $GAH=I$. "
+              "The space of rational relations has dimension %d.",d,r->count,rank.rank,r->count-rank.rank);
+    *verdict=(Verdict){.outcome=truth?PROVED:REFUTED,.method="by rational rank in an isolated number field",
+                       .proof=proof_text,.certificate=certificate_text};
+    ok=1;
+done:
+    las_alg_clear(w,&value);
+    la_matrix_clear(w,&a);
+    la_rank_clear(w,&rank);
+    return ok;
+}
+
+/* Prova tutte le immersioni reali di ogni fattore. Un fattore dell'annullante
+ * puo' introdurre radici estranee: ciascun ramo deve superare la rilettura. */
+static int al_embeddings(RfContext *q,const LasPolynomial *p,const AlRelation *r,
+                         const char *source,Verdict *verdict) {
+    DpoFactors f={0};
+    int found=0;
+    LaWork *w=&q->work;
+    if(!dpo_factorize(w,p,&f))goto done;
+    for(int k=0;k<f.count && !found && !w->error[0] && !failure;k++){
+        LasPolynomial *g=&f.factor[k];
+        if(g->degree<2 || g->degree==INT_MAX)continue;
+        LaMatrix coefficients={0};
+        LasSpectrum spectrum={0};
+        if(!la_matrix_new(w,&q->domain,g->degree+1,1,&coefficients))break;
+        for(int i=0;i<=g->degree;i++)*la_at(&coefficients,i,0)=g->at[i];
+        if(las_spectrum_roots(w,&coefficients,0,&spectrum)){
+            for(int i=0;i<spectrum.count && !found && !w->error[0] && !failure;i++){
+                q->root=&spectrum.root[i];
+                found=al_independence(q,r,source,&f,k,verdict);
+                while(q->witnesses)las_alg_clear(w,&q->witness[--q->witnesses]);
+            }
+        }
+        las_spectrum_clear(w,&spectrum);
+        la_matrix_clear(w,&coefficients);
+        q->root=NULL;
+    }
+done:
+    dpo_factors_clear(w,&f);
+    return found;
+}
+
+/* I candidati sono le torri singole e le coppie di radicali. Una base
+ * dipendente e una indipendente sono decise dallo stesso calcolo finito. */
+static int al_prove(const char *source,Verdict *verdict) {
+    if(!strstr(source,"\\sqrt") || !strstr(source,"\\forall") || !strstr(source,"\\mathbb{Q}"))return 0;
+    arena_used=arena_keep;
+    big_restart();
+    failure=syntax_error=NULL;
+    AlRelation r={0};
+    RfContext q={.work=la_work()};
+    if(qa_search_limit && qa_depth && !qa_restoring)q.work.operation_limit=qa_budget_left();
+    const Node **list=NULL;
+    size_t count=0,room=0;
+    int found=0;
+    if(!al_read_relation(source,&r) || !la_domain(&q.work,LA_Q,0,&q.domain) ||
+       !al_radicals(&q.work,r.linear,&list,&count,&room) ||
+       !al_radicals(&q.work,r.equality,&list,&count,&room))goto done;
+    for(int pair=0;pair<=1 && !found;pair++){
+        for(size_t i=0;i<count && !found;i++)for(size_t j=pair?i+1:i;j<(pair?count:i+1) && !found;j++){
+            if(!la_spend(&q.work,1) || failure)goto done;
+            LasPolynomial p={.degree=-1};
+            const Node *nodes[]={list[i],list[j]};
+            int built=pair ? rf_joint_generator(&q,nodes,2,&p) && al_bind_products(&q,list,count)
+                           : rf_generator(&q,list[i],&p);
+            if(built)found=al_embeddings(&q,&p,&r,source,verdict);
+            las_poly_clear(&q.work,&p);
+            rf_clear(&q);
+        }
+    }
+done:
+    free(list);
+    rf_clear(&q);
+    (void)qa_work(q.work.operations);
+    failure=syntax_error=NULL;
+    return found;
+}
+
+/* =============================================================================
  * 300. MATRICI CON COSTANTI IRRAZIONALI, TRASCENDENTI E FUNZIONI
  * =============================================================================
  * Un solo campo di lavoro per entrate come \sqrt{2}, \sqrt[3]{4},
@@ -326300,6 +326592,7 @@ static Verdict prove_core_body(const Item *item) {
         if (prove_sparse_real(formula,&algebraic_value)) return nfd_route("sparse real arithmetic (chapter 198h)","sums and products of real monomials with domain guards",algebraic_value);
         if (prove_real_congruence(formula,&algebraic_value)) return nfd_route("real equality saturation (chapter 198j)","compositions of real operators with explicit domain guards",algebraic_value);
         if (prove_wide_rational_order(formula,&algebraic_value)) return nfd_route("exact rational comparison","a closed order relation over defined rationals",algebraic_value);
+        if (al_prove(formula,&algebraic_value)) return nfd_route("real number fields (chapter 470)","rational linear independence of real radical expressions",algebraic_value);
         if (prove_radical_field(formula,&algebraic_value)) return nfd_route("isolated real algebraic fields (chapter 251)","closed real radicals and affine radical towers with independent branch witnesses",algebraic_value);
 
         Verdict absolute_integral;

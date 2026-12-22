@@ -17670,6 +17670,38 @@ answer. Its independent checker parses the source separately and verifies
 field annotations and the claimed comparison. It only checks the submitted
 isolating interval; it does not search for a suitable one.
 
+### Rational independence in a real number field (chapter 470)
+
+A homogeneous equation with rational unknowns can test independence
+directly. A preceding closed equality can give the vanishing condition
+for a proposed minimal polynomial.
+
+```latex
+\forall u,v \in \mathbb{Q}\ (u+v\sqrt{2}=0 \implies v=0 \land u=0)
+(\sqrt[3]{5})^3-5=0 \land \forall a,b,c \in \mathbb{Q}\ (a+b\sqrt[3]{5}+c(\sqrt[3]{5})^2=0 \implies a=0 \land b=0 \land c=0)
+```
+
+Use distinct lowercase letters and require every coefficient to vanish
+once in the conclusion. The left side is a sum or difference of letters
+or parenthesized linear forms, optionally multiplied on the right by
+closed real factors. Use parentheses for a compound factor. The right
+side is zero. Keep radicals and exponents free of bound letters.
+
+The search tries individual towers from chapter 251 and pairs of rational
+radicals. It factors the defining polynomial over the rationals and
+checks the branch of each radical in a single real embedding of a
+nonlinear irreducible factor. In degree d, reduction gives coordinates
+in the first d powers of the generator. The algebraic-independence
+certificate binds the input and truth value and verifies both rank
+bounds by matrix products. Dependence refutes the implication. A false
+closed equality refutes the conjunction. Minimality follows when the
+equality evaluates a monic polynomial of degree n at the same element
+whose first n powers occur in the independence test.
+
+The search can remain inconclusive for nonconstant reduced denominators,
+incompatible embeddings, rational-only generators, or exhausted work.
+An annihilating polynomial alone gives no lower bound on the degree.
+
 ### Exact trigonometric values and rational logarithm compositions
 
 Closed `sin`, `cos`, `tan` and `cot` requests accept an explicitly grouped

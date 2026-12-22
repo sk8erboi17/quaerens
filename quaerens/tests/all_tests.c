@@ -82,6 +82,7 @@
  *       4.1 test_algebraic_structures
  *       4.2 test_book_groups
  *       4.3 test_book_lattices
+ *       4.4al test_algebraic_independence
  *       4.4 test_book_polynomials_and_fields
  *       4.5 test_book_rings_and_modules
  *       4.6 test_finite_models
@@ -823,6 +824,7 @@
  *       25.147a test_integer_factor_certificates
  *       25.147a test_historical_unsound_certificates
  *       25.390 test_real_analysis_certificates
+ *       25.700 test_algebraic_independence_certificates
  *       25.391 test_radical_field_certificates
  *       25.392 test_polynomial_real_cells_certificates
  *       25.430 test_outer_preimage_certificates
@@ -3009,6 +3011,26 @@ static int test_book_polynomials_and_fields(void) {
     passed = check_block_combined("tests/algebraic_structures/false_book_field_extensions.tex", BLOCK_NONE_PROVED, 14, -1) && passed;
     passed = check_result(unjustified_steps == 0, "every step of the written proofs passed its independent check") && passed;
     return passed ? 0 : 1;
+}
+
+/* 4.4al. Il grado minimo richiede anche l'indipendenza. Controlla il
+ * percorso del documento e la rilettura di ciascun certificato. */
+static int test_algebraic_independence(void) {
+    int before=failures, count=0;
+    engine_init();
+    char *data=read_domain_file("algebraic_independence.tex");
+    const char *at=data,*item,*end;
+    while(data && next_item(&at,&item,&end)){
+        Verdict v=prove_item(item,end);
+        count++;
+        int good=count==24 ? (v.outcome==NOT_PROVED || v.outcome==UNSUPPORTED) && !v.certificate :
+            v.outcome==(count<=20?PROVED:REFUTED) && v.certificate && checker_answer(v.certificate)==CK_ACCEPTED;
+        if(!good) fprintf(stderr,"rational independence item %d failed\n",count);
+        check(good,"independence and vanishing must both be established");
+    }
+    check(count==24 && !unjustified_steps,"all field tests ran without invalid steps");
+    free(data);
+    return failures!=before;
 }
 
 /* -----------------------------------------------------------------------------
@@ -261649,6 +261671,45 @@ static int test_parameter_power_log_certificate(void) {
 #endif
 
 #ifdef CHECKER_ALONE
+/* 25.700. Il certificato per un solo vettore controlla anche il legame
+ * con i quantificatori, il polinomio minimo e il rango. */
+static int test_algebraic_independence_certificates(void) {
+    const char *source="\\forall a\\in\\mathbb{Q}\\ (a\\sqrt{2}=0\\implies a=0)";
+    const char *body=
+        "polynomial generator 2\nentry -2 1 0 1\nentry 0 1 0 1\nentry 1 1 0 1\n"
+        "irreducible 2\nentry 0 1 0 1\nentry 2 1 0 1\n"
+        "interval\nentry 1 1 0 1\nentry 2 1 0 1\nroots 1\nvalue function\n"
+        "polynomial numerator 1\nentry 0 1 0 1\nentry 1 1 0 1\npolynomial denominator 0\nentry 1 1 0 1\n"
+        "rank 1\nwitness C 2 1\nentry 0 1 0 1\nentry 1 1 0 1\nwitness F 1 1\nentry 1 1 0 1\n"
+        "witness G 1 2\nentry 0 1 0 1\nentry 1 1 0 1\nwitness H 1 1\nentry 1 1 0 1\nresult true\n";
+    CkExpected correct={source,"true"},changed={"0=1","true"},wrong={source,"false"};
+    const char *family="algebraic-independence";
+    if(source_answer_fixture(family,source,body,NULL,&correct,1000000)!=CK_ACCEPTED ||
+       source_answer_fixture(family,source,body,NULL,&changed,1000000)!=CK_REJECTED ||
+       source_answer_fixture(family,source,body,NULL,&wrong,1000000)!=CK_REJECTED ||
+       source_answer_fixture(family,source,body,NULL,NULL,1)==CK_ACCEPTED)return 1;
+    const char *bad[]={
+        "\\forall a\\in\\mathbb{R}\\ (a\\sqrt{2}=0\\implies a=0)",
+        "\\forall a\\in\\mathbb{Q}\\ (a\\sqrt{3}=0\\implies a=0)",
+        "\\forall a,b\\in\\mathbb{Q}\\ (a\\sqrt{2}=0\\implies a=0)",
+        "\\forall a\\in\\mathbb{Q}\\ (a^2\\sqrt{2}=0\\implies a=0)",
+        "\\forall a\\in\\mathbb{Q}\\ (a\\sqrt{2}=0\\implies a=1)",
+        "\\forall a\\in\\mathbb{Q}\\ (a\\sqrt{2}=0\\implies a=0)\\land 1=0"
+    };
+    for(size_t i=0;i<sizeof bad/sizeof *bad;i++)
+        if(source_answer_fixture(family,bad[i],body,NULL,NULL,1000000)!=CK_REJECTED)return 1;
+    const char *targets[]={"-2 1","2\nentry 0 1 0 1\nentry 2","1 1 0 1\nentry 2 1 0 1\nroots","1\nvalue","1 1 0 1\nresult","true"};
+    for(size_t i=0;i<sizeof targets/sizeof *targets;i++){
+        char forged[1024];
+        snprintf(forged,sizeof forged,"%s",body);
+        char *hit=strstr(forged,targets[i]);
+        if(!hit)return 1;
+        *hit=i==2?'3':'0';
+        if(source_answer_fixture(family,source,forged,NULL,NULL,1000000)!=CK_REJECTED)return 1;
+    }
+    return 0;
+}
+
 /* 25.391. Il campo e' soltanto un testimone: sorgente, indice, ramo,
  * numero di radici e risposta vengono ricontrollati indipendentemente. */
 static int test_radical_field_certificates(void) {
@@ -274253,6 +274314,7 @@ static const Test tests[] = {
 #endif
     {"physics/test_physical_quantities", WITH_ENGINE, IN_ENGINE(test_physical_quantities)},
     {"checker/test_physical_certificates", CHECKER_ONLY, IN_CHECKER(test_physical_certificates)},
+    {"checker/test_algebraic_independence_certificates", CHECKER_ONLY, IN_CHECKER(test_algebraic_independence_certificates)},
     {"checker/test_radical_field_certificates", CHECKER_ONLY, IN_CHECKER(test_radical_field_certificates)},
     {"analysis1/test_algebraic_root_results", WITH_ENGINE, IN_ENGINE(test_algebraic_root_results)},
     {"analysis1/test_signed_pell_solutions", WITH_ENGINE, IN_ENGINE(test_signed_pell_solutions)},
@@ -274400,6 +274462,7 @@ static const Test tests[] = {
     {"algebraic_structures/test_book_lattices", WITH_ENGINE, IN_ENGINE(test_book_lattices)},
     {"algebraic_structures/test_book_matrix_structures", WITH_ENGINE, IN_ENGINE(test_book_matrix_structures)},
     {"algebraic_structures/test_book_permutation_groups", WITH_ENGINE, IN_ENGINE(test_book_permutation_groups)},
+    {"algebraic_structures/test_algebraic_independence", WITH_ENGINE, IN_ENGINE(test_algebraic_independence)},
     {"algebraic_structures/test_book_polynomials_and_fields", WITH_ENGINE, IN_ENGINE(test_book_polynomials_and_fields)},
     {"algebraic_structures/test_book_rings_and_modules", WITH_ENGINE, IN_ENGINE(test_book_rings_and_modules)},
     {"algebraic_structures/test_finite_groups", WITH_ENGINE, IN_ENGINE(test_finite_groups)},

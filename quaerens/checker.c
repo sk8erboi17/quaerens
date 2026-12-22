@@ -4,6 +4,10 @@
  *
  * COSA FA
  *
+ * Per il capitolo 470 l'accettazione stabilisce il valore di verita'
+ * della relazione su Q scritta, inclusa l'eventuale uguaglianza chiusa.
+ * Il grado minimo segue quando le colonne sono le potenze consecutive.
+ *
  * Per le grandezze fisiche (269) un certificato accettato dimostra il
  * valore SI, la verità o falsità dell'uguaglianza o l'insieme completo
  * delle soluzioni affini della sorgente, assumendo il modello scritto.
@@ -2196,6 +2200,7 @@
  *       sorgente di una tabella dei segni (277a-1).
  *  278. Una richiesta risolta a pezzi.
  *  240. Serie: dominio originale, criteri logaritmici, Dirichlet e Stirling
+ *  470. Indipendenza su Q in una immersione reale certificata.
  *  241. Integrali dipendenti dall'indice e maggiorazioni dei resti
  *  242. Ricorrenze: dati iniziali, regola e modello asintotico
  *  242c. Contrazioni positive in coordinate logaritmiche.
@@ -123179,6 +123184,201 @@ done:
 }
 
 /* =============================================================================
+ * 470. COORDINATE RAZIONALI IN UN CAMPO REALE
+ * =============================================================================
+ * La radice isolata appartiene a un polinomio irriducibile, non soltanto
+ * annullante. Quindi una combinazione delle prime d potenze e' zero se
+ * e solo se tutti i coefficienti sono nulli. La verifica del rango usa
+ * prodotti e non dipende dalla scelta dei pivot del produttore.
+ */
+
+/* Rilegge il campo e le rappresentazioni dei radicali. L'irriducibilita'
+ * si controlla sul polinomio stesso di cui Sturm isola una radice. */
+static int ck_al_field(CkRfContext *q) {
+    CkLaWork *w=&q->work;
+    CkLaDomain d=q->source.domain;
+    CkLaScalar shift,prime,lo,hi;
+    long long rule,count;
+    q->root.kind=CK_LAS_REAL;
+    if(!ck_las_poly_read(w,d,"generator",&q->root.defining) || q->root.defining.degree<2 ||
+       !ck_word("irreducible") || !ck_tr_ll(&rule,2,3) || !ck_tr_line() ||
+       !ck_las_scalar_read(w,d,&shift) || !ck_las_scalar_read(w,d,&prime) ||
+       !ck_dpo_irreducible(w,&q->root.defining,(int)rule,shift,prime) ||
+       !ck_word("interval") || !ck_tr_line() || !ck_las_scalar_read(w,d,&lo) ||
+       !ck_las_scalar_read(w,d,&hi) || ck_num_cmp(lo.re,hi.re)>=0)return 0;
+    q->root.low=lo.re;
+    q->root.high=hi.re;
+    CkLasSturm sturm={0};
+    int roots=0;
+    int valid=ck_las_sturm(w,&q->root.defining,&sturm) &&
+              ck_las_open_roots(w,&sturm,lo.re,hi.re,&roots) && roots==1;
+    ck_las_sturm_free(&sturm);
+    if(!valid || !ck_word("roots") || !ck_tr_ll(&count,1,LLONG_MAX) || !ck_tr_line() ||
+       (unsigned long long)count>strlen(ck_cursor) || (unsigned long long)count>SIZE_MAX/sizeof *q->witness)return 0;
+    q->count=(size_t)count;
+    q->witness=ck_la_alloc(w,q->count,sizeof *q->witness);
+    if(!q->witness)return 0;
+    memset(q->witness,0,q->count*sizeof *q->witness);
+    for(size_t i=0;i<q->count;i++)if(!ck_las_alg_read(w,&q->root,&q->witness[i]))return 0;
+    return 1;
+}
+
+/* Verifica A=CF e GAH=I_r. Il primo prodotto limita il rango a r,
+ * il secondo lo forza ad almeno r, senza presupporre colonne distinte. */
+static int ck_al_rank(CkRfContext *q,const CkLaMatrix *a,int *rank) {
+    CkLaMatrix c={0},f={0},g={0},h={0},ga={0};
+    CkLaWork *w=&q->work;
+    CkLaDomain d=q->source.domain;
+    int r;
+    if(!ck_word("rank") || !ck_la_dimension(&r) || r>a->rows || r>a->cols || !ck_tr_line())return 0;
+    int ok=ck_ls_read_matrix(w,d,"C",a->rows,r,&c) && ck_ls_read_matrix(w,d,"F",r,a->cols,&f) &&
+           ck_ls_read_matrix(w,d,"G",r,a->rows,&g) && ck_ls_read_matrix(w,d,"H",a->cols,r,&h) &&
+           ck_la_product_matches(w,d,&c,&f,a,0) && ck_la_product(w,d,&g,a,&ga) &&
+           ck_ls_product_pattern(w,d,&ga,&h,1);
+    free(c.at);free(f.at);free(g.at);free(h.at);free(ga.at);
+    if(ok)*rank=r;
+    return ok;
+}
+
+/* Le coordinate provengono dal valore ridotto del lettore, mai dalle
+ * colonne dichiarate nei testimoni. La matrice ha d righe. */
+static int ck_al_column(CkLaMatrix *a,int j,const CkLasAlgebraic *v) {
+    if(!v->rational && (v->denominator.degree!=0 ||
+       !ck_num_same(v->denominator.coefficient[0].re,ck_num_int(1)) || v->numerator.degree>=a->rows))return 0;
+    for(int i=0;i<a->rows;i++){
+        CkLaScalar x=ck_la_zero();
+        if(v->rational){if(!i)x=v->scalar;}
+        else if(i<=v->numerator.degree)x=v->numerator.coefficient[i];
+        a->at[(size_t)i*a->cols+j]=x;
+    }
+    return 1;
+}
+
+/* Legge direttamente somme di lettere o forme tra parentesi, ciascuna
+ * eventualmente moltiplicata per un prodotto chiuso. L'induzione sulla
+ * grammatica garantisce l'omogeneita': valutare sui vettori canonici
+ * ricostruisce tutte le colonne, non e' un test su un campione di punti. */
+static int ck_al_linear(CkRfContext *q,const char *names,char unit,CkLasAlgebraic *out) {
+    if(!ck_rf_stack(q) || !ck_la_spend(&q->work,1))return 0;
+    CkLaSource *s=&q->source;
+    int minus=0;
+    *out=(CkLasAlgebraic){.rational=1,.scalar=ck_la_zero()};
+    for(;;){
+        CkLasAlgebraic term={0},scaled={0},next={0};
+        int ok=0;
+        if(ck_la_take(s,"(")){
+            if(!ck_al_linear(q,names,unit,&term) || !ck_la_expect(s,")"))goto done;
+        }else{
+            if(!*s->at || !strchr(names,*s->at))goto done;
+            term=(CkLasAlgebraic){.rational=1,.scalar=*s->at++==unit?ck_la_one():ck_la_zero()};
+        }
+        if(ck_la_take(s,"\\cdot") || ck_rf_starts(s)){
+            CkRfValue scalar=ck_rf_product(q);
+            int valid=ck_status==CK_ACCEPTED &&
+                      ck_las_alg_binary(&q->work,&q->root,&term,&scalar.value,'*',&scaled);
+            ck_rf_free(&scalar);
+            if(!valid)goto done;
+        }else{
+            scaled=term;
+            term=(CkLasAlgebraic){0};
+        }
+        ok=ck_las_alg_binary(&q->work,&q->root,out,&scaled,minus?'-':'+',&next);
+done:
+        ck_las_alg_free(&term);
+        ck_las_alg_free(&scaled);
+        if(!ok){ck_las_alg_free(&next);return 0;}
+        ck_las_alg_free(out);
+        *out=next;
+        minus=ck_la_take(s,"-");
+        if(!minus && !ck_la_take(s,"+"))return ck_status==CK_ACCEPTED;
+    }
+}
+
+/* Rilegge la congiunzione facoltativa, il dominio e la conclusione.
+ * Ogni lettera deve comparire una volta fra gli annullamenti richiesti. */
+static int ck_al_independence(CkRfContext *q,int *truth) {
+    CkLaSource *s=&q->source;
+    CkLaMatrix a={0};
+    int vanishes=1,rank=0,ok=0,n=0;
+    char names[27]={0};
+    if(!ck_la_take(s,"\\forall")){
+        CkRfValue lhs=ck_rf_sum(q),rhs=ck_rf_zero();
+        int valid=ck_la_expect(s,"=");
+        if(valid)rhs=ck_rf_sum(q);
+        vanishes=valid && ck_las_alg_same(&q->work,&q->root,&lhs.value,&rhs.value);
+        ck_rf_free(&lhs);ck_rf_free(&rhs);
+        if(!valid || ck_status!=CK_ACCEPTED || !ck_la_expect(s,"\\land") || !ck_la_expect(s,"\\forall"))return 0;
+    }
+    do{
+        ck_la_space(s);
+        if(*s->at<'a' || *s->at>'z' || strchr(names,*s->at))return 0;
+        names[n++]=*s->at++;
+    }while(ck_la_take(s,","));
+    if(!ck_la_expect(s,"\\in") || !ck_la_expect(s,"\\mathbb{Q}") || !ck_la_expect(s,"(") ||
+       !ck_la_new(&q->work,q->root.defining.degree,n,&a))goto done;
+    const char *from=s->at;
+    size_t start=q->used;
+    for(int j=0;j<n;j++){
+        s->at=from;
+        q->used=start;
+        CkLasAlgebraic value={0};
+        int valid=ck_al_linear(q,names,names[j],&value) && ck_al_column(&a,j,&value);
+        ck_las_alg_free(&value);
+        if(!valid || q->used!=q->count)goto done;
+    }
+    if(!ck_la_expect(s,"=") || !ck_la_expect(s,"0") || !ck_la_expect(s,"\\implies"))goto done;
+    for(int i=0;i<n;i++){
+        if(i && !ck_la_expect(s,"\\land"))goto done;
+        ck_la_space(s);
+        char *hit=*s->at?strchr(names,*s->at):NULL;
+        if(!hit || *hit==' ')goto done;
+        *hit=' ';
+        s->at++;
+        if(!ck_la_expect(s,"=") || !ck_la_expect(s,"0"))goto done;
+    }
+    if(!ck_la_expect(s,")") || !ck_al_rank(q,&a,&rank))goto done;
+    *truth=vanishes && rank==n;
+    ok=1;
+done:
+    free(a.at);
+    return ok;
+}
+
+/* Un solo ingresso vincola il testo originale e la risposta booleana.
+ * L'esaurimento del lavoro conserva il terzo esito del verificatore. */
+static CkAnswer ck_al_check(const char **text,const char **why,long long budget,const CkExpected *expected) {
+    ck_begin(*text,budget);
+    unsigned char marker;
+    CkRfContext q={.stack_origin=(uintptr_t)&marker};
+    q.work=(CkLaWork){budget>0?(unsigned long long)budget:100000000ULL,SIZE_MAX};
+    q.source.work=&q.work;
+    q.source.domain=(CkLaDomain){.kind='Q'};
+    char *source=NULL;
+    int ok=0,truth=0;
+    if(!ck_word("certificate") || !ck_word("algebraic-independence") || !ck_tr_line() ||
+       !ck_word("version") || !ck_word("1") || !ck_tr_line())goto done;
+    source=ck_la_source_text(&q.work);
+    q.source.at=source;
+    if(!source || !ck_al_field(&q) || !ck_al_independence(&q,&truth))goto done;
+    ck_la_space(&q.source);
+    const char *result=truth?"true":"false";
+    if(*q.source.at || q.used!=q.count || !ck_word("result") || !ck_word(result) ||
+       !ck_tr_line() || !ck_word("end") || !ck_tr_line())goto done;
+    ck_expect_theorem(expected,source,result);
+    ok=ck_status==CK_ACCEPTED;
+done:
+    if(!ok && ck_status==CK_ACCEPTED)ck_reject("inconsistent algebraic relation, field or rank certificate");
+    *text=ck_cursor;
+    *why=ck_status==CK_ACCEPTED?"the real embedding and rational coordinates were checked":ck_reason;
+    for(size_t i=0;q.witness && i<q.count;i++)ck_las_alg_free(&q.witness[i]);
+    free(q.witness);free(source);
+    ck_las_poly_free(&q.root.defining);
+    CkAnswer status=ck_status;
+    ck_finish();
+    return status;
+}
+
+/* =============================================================================
  * 241. LIMITI DI INTEGRALI: DOMINI, PRIMITIVE E RESTI COMPOSTI
  * ============================================================================
  *
@@ -184432,6 +184632,9 @@ static CkAnswer ck_check_request(const char **text,const char **why,long long st
     if (!strncmp(start, "certificate statement", 21) && isspace((unsigned char)start[21])) return ck_statement(text, why, steps,expected);
     if (!strncmp(start, "certificate dag", 15) && isspace((unsigned char)start[15])) return ck_dag(text, why, steps,expected);
     if (!strncmp(start,"certificate rational-order",26) && isspace((unsigned char)start[26])) return ck_rational_order(text,why,steps,expected);
+    static const char ck_al_header[]="certificate algebraic-independence";
+    if(!strncmp(start,ck_al_header,sizeof ck_al_header-1) && isspace((unsigned char)start[sizeof ck_al_header-1]))
+        return ck_al_check(text,why,steps,expected);
     if (!strncmp(start, "certificate radical-field", 25) && isspace((unsigned char)start[25])) return ck_radical_field(text,why,steps,expected);
     if (!strncmp(start, "certificate program", 19) && isspace((unsigned char)start[19])) return ck_program(text, why, steps, expected);
     if (!strncmp(start,"certificate absolute-polynomial-integral",40) && isspace((unsigned char)start[40])) return ck_absolute_polynomial_integral(text,why,steps,expected);

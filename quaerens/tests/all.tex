@@ -232,6 +232,58 @@ A number is shown algebraic by the polynomial it is a root of, written as the eq
 \item $\displaystyle (\sqrt{5 - 2\sqrt{6}})^{4} - 10(\sqrt{5 - 2\sqrt{6}})^{2} + 1 = 0$
 \end{enumerate}
 
+% FILE: algebraic_independence
+\subsection{Rational independence in real extensions}
+Franciosi--de Giovanni, sections 7.1 and 7.2. A monic polynomial of degree
+$d$ is minimal when it vanishes and the first $d$ powers are independent.
+The checks below also include changes to the constant term, dependent
+columns and an expression nonlinear in the quantified letters.
+\begin{enumerate}
+% 7.1.3
+\item $\displaystyle (\sqrt[3]{5})^{3} - 5 = 0 \land \forall p, q, r \in \mathbb{Q}\ (p + q\sqrt[3]{5} + r(\sqrt[3]{5})^{2} = 0 \implies p = 0 \land q = 0 \land r = 0)$
+% 7.1.5
+\item $\displaystyle \forall p, q, r, s \in \mathbb{Q}\ (p + q\sqrt{2} + r\sqrt{3} + s\sqrt{6} = 0 \implies p = 0 \land q = 0 \land r = 0 \land s = 0)$
+% 7.1.9
+\item $\displaystyle (\sqrt{1 + \sqrt{2}})^{4} - 2(\sqrt{1 + \sqrt{2}})^{2} - 1 = 0 \land \forall p, q, r, s \in \mathbb{Q}\ (p + q\sqrt{1 + \sqrt{2}} + r(\sqrt{1 + \sqrt{2}})^{2} + s(\sqrt{1 + \sqrt{2}})^{3} = 0 \implies p = 0 \land q = 0 \land r = 0 \land s = 0)$
+% 7.1.9
+\item $\displaystyle (\sqrt{1 + \sqrt{2}})^{2} - (1 + \sqrt{2}) = 0 \land \forall p, q, r, s \in \mathbb{Q}\ ((p + q\sqrt{2}) + (r + s\sqrt{2})\sqrt{1 + \sqrt{2}} = 0 \implies p = 0 \land q = 0 \land r = 0 \land s = 0)$
+% 7.1.12
+\item $\displaystyle (3 + \sqrt[3]{2})^{3} - 9(3 + \sqrt[3]{2})^{2} + 27(3 + \sqrt[3]{2}) - 29 = 0 \land \forall p, q, r \in \mathbb{Q}\ (p + q(3 + \sqrt[3]{2}) + r(3 + \sqrt[3]{2})^{2} = 0 \implies p = 0 \land q = 0 \land r = 0)$
+% 7.1.13
+\item $\displaystyle (\sqrt{2 + \sqrt{6}})^{4} - 4(\sqrt{2 + \sqrt{6}})^{2} - 2 = 0 \land \forall p, q, r, s \in \mathbb{Q}\ (p + q\sqrt{2 + \sqrt{6}} + r(\sqrt{2 + \sqrt{6}})^{2} + s(\sqrt{2 + \sqrt{6}})^{3} = 0 \implies p = 0 \land q = 0 \land r = 0 \land s = 0)$
+% 7.1.13
+\item $\displaystyle (\sqrt{3 - \sqrt{2}})^{4} - 6(\sqrt{3 - \sqrt{2}})^{2} + 7 = 0 \land \forall p, q, r, s \in \mathbb{Q}\ (p + q\sqrt{3 - \sqrt{2}} + r(\sqrt{3 - \sqrt{2}})^{2} + s(\sqrt{3 - \sqrt{2}})^{3} = 0 \implies p = 0 \land q = 0 \land r = 0 \land s = 0)$
+% 7.1.14
+\item $\displaystyle (\sqrt{5 - 2\sqrt{6}})^{4} - 10(\sqrt{5 - 2\sqrt{6}})^{2} + 1 = 0 \land \forall p, q, r, s \in \mathbb{Q}\ (p + q\sqrt{5 - 2\sqrt{6}} + r(\sqrt{5 - 2\sqrt{6}})^{2} + s(\sqrt{5 - 2\sqrt{6}})^{3} = 0 \implies p = 0 \land q = 0 \land r = 0 \land s = 0)$
+% 7.1.14
+\item $\displaystyle (\sqrt{2} + \sqrt{3})^{4} - 10(\sqrt{2} + \sqrt{3})^{2} + 1 = 0 \land \forall p, q, r, s \in \mathbb{Q}\ (p + q(\sqrt{2} + \sqrt{3}) + r(\sqrt{2} + \sqrt{3})^{2} + s(\sqrt{2} + \sqrt{3})^{3} = 0 \implies p = 0 \land q = 0 \land r = 0 \land s = 0)$
+% 7.1.25
+\item $\displaystyle (\sqrt{3 + \sqrt{3}})^{4} - 6(\sqrt{3 + \sqrt{3}})^{2} + 6 = 0 \land \forall p, q, r, s \in \mathbb{Q}\ (p + q\sqrt{3 + \sqrt{3}} + r(\sqrt{3 + \sqrt{3}})^{2} + s(\sqrt{3 + \sqrt{3}})^{3} = 0 \implies p = 0 \land q = 0 \land r = 0 \land s = 0)$
+% 7.2.9
+\item $\displaystyle (\sqrt{\frac{3 + 3\sqrt{5}}{2}})^{4} - 3(\sqrt{\frac{3 + 3\sqrt{5}}{2}})^{2} - 9 = 0 \land \forall p, q, r, s \in \mathbb{Q}\ (p + q(\sqrt{\frac{3 + 3\sqrt{5}}{2}}) + r(\sqrt{\frac{3 + 3\sqrt{5}}{2}})^{2} + s(\sqrt{\frac{3 + 3\sqrt{5}}{2}})^{3} = 0 \implies p = 0 \land q = 0 \land r = 0 \land s = 0)$
+% 7.2.9
+\item $\displaystyle (-\sqrt{\frac{3 + 3\sqrt{5}}{2}})^{4} - 3(-\sqrt{\frac{3 + 3\sqrt{5}}{2}})^{2} - 9 = 0 \land \forall p, q, r, s \in \mathbb{Q}\ (p + q(-\sqrt{\frac{3 + 3\sqrt{5}}{2}}) + r(-\sqrt{\frac{3 + 3\sqrt{5}}{2}})^{2} + s(-\sqrt{\frac{3 + 3\sqrt{5}}{2}})^{3} = 0 \implies p = 0 \land q = 0 \land r = 0 \land s = 0)$
+% 7.2.13
+\item $\displaystyle \forall p, q, r, s \in \mathbb{Q}\ (p + q\sqrt{2} + r\sqrt{5} + s\sqrt{10} = 0 \implies p = 0 \land q = 0 \land r = 0 \land s = 0)$
+% 7.2.13
+\item $\displaystyle (\sqrt{2} + \sqrt{5})^{4} - 14(\sqrt{2} + \sqrt{5})^{2} + 9 = 0 \land \forall p, q, r, s \in \mathbb{Q}\ (p + q(\sqrt{2} + \sqrt{5}) + r(\sqrt{2} + \sqrt{5})^{2} + s(\sqrt{2} + \sqrt{5})^{3} = 0 \implies p = 0 \land q = 0 \land r = 0 \land s = 0)$
+% 7.2.13
+\item $\displaystyle (\sqrt{2} - \sqrt{5})^{4} - 14(\sqrt{2} - \sqrt{5})^{2} + 9 = 0 \land \forall p, q, r, s \in \mathbb{Q}\ (p + q(\sqrt{2} - \sqrt{5}) + r(\sqrt{2} - \sqrt{5})^{2} + s(\sqrt{2} - \sqrt{5})^{3} = 0 \implies p = 0 \land q = 0 \land r = 0 \land s = 0)$
+% 7.2.13
+\item $\displaystyle (-\sqrt{2} + \sqrt{5})^{4} - 14(-\sqrt{2} + \sqrt{5})^{2} + 9 = 0 \land \forall p, q, r, s \in \mathbb{Q}\ (p + q(-\sqrt{2} + \sqrt{5}) + r(-\sqrt{2} + \sqrt{5})^{2} + s(-\sqrt{2} + \sqrt{5})^{3} = 0 \implies p = 0 \land q = 0 \land r = 0 \land s = 0)$
+% 7.2.13
+\item $\displaystyle (-\sqrt{2} - \sqrt{5})^{4} - 14(-\sqrt{2} - \sqrt{5})^{2} + 9 = 0 \land \forall p, q, r, s \in \mathbb{Q}\ (p + q(-\sqrt{2} - \sqrt{5}) + r(-\sqrt{2} - \sqrt{5})^{2} + s(-\sqrt{2} - \sqrt{5})^{3} = 0 \implies p = 0 \land q = 0 \land r = 0 \land s = 0)$
+% 7.2.16
+\item $\displaystyle (\sqrt{1 + \sqrt{5}})^{4} - 2(\sqrt{1 + \sqrt{5}})^{2} - 4 = 0 \land \forall p, q, r, s \in \mathbb{Q}\ (p + q(\sqrt{1 + \sqrt{5}}) + r(\sqrt{1 + \sqrt{5}})^{2} + s(\sqrt{1 + \sqrt{5}})^{3} = 0 \implies p = 0 \land q = 0 \land r = 0 \land s = 0)$
+% 7.2.16
+\item $\displaystyle (-\sqrt{1 + \sqrt{5}})^{4} - 2(-\sqrt{1 + \sqrt{5}})^{2} - 4 = 0 \land \forall p, q, r, s \in \mathbb{Q}\ (p + q(-\sqrt{1 + \sqrt{5}}) + r(-\sqrt{1 + \sqrt{5}})^{2} + s(-\sqrt{1 + \sqrt{5}})^{3} = 0 \implies p = 0 \land q = 0 \land r = 0 \land s = 0)$
+\item $\displaystyle \forall a,b,c \in \mathbb{Q}\ (a+b\sqrt[3]{2}+c\sqrt[3]{4}=0 \implies c=0 \land a=0 \land b=0)$
+\item $\displaystyle \forall u,v \in \mathbb{Q}\ (u\sqrt{2}+v\sqrt{8}=0 \implies u=0 \land v=0)$
+\item $\displaystyle \forall a,b,c \in \mathbb{Q}\ (a+b\sqrt{3}+c(\sqrt{3})^2=0 \implies a=0 \land b=0 \land c=0)$
+\item $\displaystyle (\sqrt[3]{7})^3-8=0 \land \forall a,b \in \mathbb{Q}\ (a+b\sqrt[3]{7}=0 \implies a=0 \land b=0)$
+\item $\displaystyle \forall a,b \in \mathbb{Q}\ (a^2+b\sqrt{2}=0 \implies a=0 \land b=0)$
+\end{enumerate}
+
 % FILE: book_field_extensions_beyond
 \subsection{Textbook exercises on field extensions that the engine does not decide yet (24)}
 A number is shown algebraic by the polynomial it is a root of, written as the equation; roots and factorisations are equations in $x$. A field is declared with its axioms written out ($\oplus$, $\otimes$, $z$, $u$, inverses of the nonzero elements), and a subfield $K$ by closure. Every statement below comes from the same exercises as \texttt{book\_field\_extensions.tex} and is true, but the engine does not decide it yet.
