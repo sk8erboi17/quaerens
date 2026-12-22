@@ -1754,7 +1754,8 @@ static inline CkAnswer checker_answer(const char *text) {
 }
 
 /* Il confronto del risultato include il testo della matrice o del gruppo
- * e il secondo controllo del certificato prodotto dalla via pubblica. */
+ * e il secondo controllo del certificato prodotto dalla via pubblica.
+ * Per il falso si può chiedere anche il controesempio preciso. */
 static int public_query_results(const char *file,const char *const expected[][2],size_t n) {
     char *data=read_domain_file(file);
     if (!data) return 0;
@@ -1768,7 +1769,8 @@ static int public_query_results(const char *file,const char *const expected[][2]
         char want=expected[i][0][0];
         Outcome target=want=='S'?SOLVED:want=='P'?PROVED:want=='F'?REFUTED:want=='N'?NOT_PROVED:UNSUPPORTED;
         int valid=v.outcome==target;
-        if (want=='S') valid=valid && v.detail && !strcmp(v.detail,expected[i][1]);
+        if (want=='S' || (want=='F' && expected[i][1] && *expected[i][1]))
+            valid=valid && v.detail && !strcmp(v.detail,expected[i][1]);
         if (want!='U' && want!='N') valid=valid && v.certificate && checker_answer(v.certificate)==CK_ACCEPTED;
         if (!valid) { printf("Public query %zu: ",i+1); verdict_print(stdout,&v); putchar('\n'); passed=0; }
         i++;
@@ -3045,11 +3047,15 @@ static int test_cyclic_maps(void) {
 }
 
 /* 4.6al. Controlla l'implicazione su tutti i fattori ammessi. Una
- * frazione non definita resta senza verdetto anche dopo cancellazione. */
+ * frazione non definita resta senza verdetto anche dopo cancellazione.
+ * Una confutazione deve conservare il valore che smentisce la tesi. */
 static int test_quantified_roots(void) {
     static const char *const expected[][2]={
         {"P",NULL},{"P",NULL},{"P",NULL},{"P",NULL},{"P",NULL},{"P",NULL},
-        {"F",NULL},{"F",NULL},{"F",NULL},{"F",NULL},{"N",NULL},{"N",NULL},{"N",NULL}
+        {"F","a = 1"},{"F",NULL},{"F",NULL},
+        {"F","b = \\min\\{b \\in \\mathbb{R} \\mid b^{2} - 7 = 0\\}"},
+        {"F","b = 1"},{"F","t = -\\frac{3}{2}"},
+        {"N",NULL},{"N",NULL},{"N",NULL}
     };
     return !public_query_results("quantified_roots.tex",expected,sizeof expected/sizeof *expected) ||
            unjustified_steps!=0;

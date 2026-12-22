@@ -30,7 +30,7 @@ def example(rng):
         c = rng.choice([n for n in range(-10, 11) if n])
     truth = h*a+d*b == c and a+h*b == 0
     return (rf"\forall x\in\mathbb{{R}}\ (({p}=0\land x\notin\mathbb{{Q}})"
-            rf"\implies \frac{{1}}{{x+{h}}}=\frac{{{a}+{b}x}}{{{c}}})", truth)
+            rf"\implies \frac{{1}}{{x+{h}}}=\frac{{{a}+{b}x}}{{{c}}})", truth, d)
 
 
 def main():
@@ -43,7 +43,7 @@ def main():
     source = work / "inputs.tex"
     proof = work / "roots.cert"
     source.write_text("\\begin{enumerate}\n" + "".join(
-        "\\item $\\displaystyle " + s + "$\n" for s, _ in cases) + "\\end{enumerate}\n")
+        "\\item $\\displaystyle " + s + "$\n" for s, _, _ in cases) + "\\end{enumerate}\n")
     run = subprocess.run([engine, "--certificates", proof, source], text=True, capture_output=True)
     (work / "verdicts.log").write_text(run.stdout + run.stderr)
     results = re.findall(r"^\s*(\d+)\. (.*)$", run.stdout, re.M)
@@ -51,12 +51,18 @@ def main():
         raise SystemExit("incomplete engine run")
     bugs = 0
     decided = []
-    for (number, verdict), (s, truth) in zip(results, cases):
+    for (number, verdict), (s, truth, d) in zip(results, cases):
         if not verdict.startswith(("PROVED", "FALSE")):
             print("OPEN", number, s)
             continue
         if verdict.startswith("PROVED") != truth or "certificate checked" not in verdict:
             print("BUG", number, s, verdict)
+            bugs += 1
+        # Fra le radici ammesse restano soltanto le due di x^2-d.
+        # La minore si può indicare senza un'approssimazione decimale.
+        witness = rf"x = \min\{{x \in \mathbb{{R}} \mid x^{{2}} - {d} = 0\}}"
+        if not truth and f"counterexample {witness}" not in verdict:
+            print("BUG: missing or incorrect counterexample", number, s, verdict)
             bugs += 1
         decided.append((s, truth))
     records = re.findall(r"^certificate root-identity\n.*?^end\n", proof.read_text(), re.M | re.S)

@@ -294337,7 +294337,9 @@ static int al_root_count(LaWork *w,const LasPolynomial *f,int *count) {
 
 /* Decide l'implicazione solo con premessa polinomiale non identicamente
  * nulla. La guardia di 197 conserva anche i divisori poi cancellati.
- * I due esiti nascono dalla stessa scansione finita dei fattori. */
+ * I due esiti nascono dalla stessa scansione finita dei fattori.
+ * Per il falso il valore esatto resta in detail fino alla prossima
+ * chiamata, anche se la prova usa tutte le radici di un fattore. */
 static int al_root_identity(const char *source,Verdict *verdict) {
     if(!strstr(source,"\\implies") || !strstr(source,"\\mathbb{R}"))return 0;
     arena_used=arena_keep;
@@ -294371,6 +294373,7 @@ static int al_root_identity(const char *source,Verdict *verdict) {
     al_cert_factors(&f);
     if(!al_check(source,failed<0))goto done;
     proof_reset();
+    static char witness[MAX_FORMULA+128];
     char factors[MAX_FORMULA];
     if(!dpo_answer(&q,&f,factors,sizeof factors))goto done;
     proof_add("Factor the difference in the hypothesis as $%s$ over $\\mathbb{Q}$. ",factors);
@@ -294381,14 +294384,26 @@ static int al_root_identity(const char *source,Verdict *verdict) {
         if(failed<0)proof_add("Each divides the numerator of the difference, so the two values agree at every eligible root.");
         else{
             factors[0]=0;
-            dpo_latex(&f.factor[failed],q.letter,factors,sizeof factors);
+            const LasPolynomial *bad=&f.factor[failed];
+            dpo_latex(bad,q.letter,factors,sizeof factors);
+            /* Il certificato garantisce un insieme finito non vuoto di
+             * radici reali, tutte ammesse e tutte controesempi. Il minimo
+             * ne sceglie una senza approssimarla. Nel caso lineare
+             * conserviamo il valore razionale che i chiamanti usano. */
+            witness[0]=0;
+            text_add(witness,sizeof witness,"%c = ",q.letter);
+            if(bad->degree==1){
+                Frac root=frac_div(frac_neg(bad->at[0].re),bad->at[1].re);
+                if(failure)goto done;
+                frac_latex(root,witness,sizeof witness);
+            }else text_add(witness,sizeof witness,"\\min\\{%c \\in \\mathbb{R} \\mid %s = 0\\}",q.letter,factors);
             proof_add("The numerator of the difference has nonzero remainder modulo $%s$. "
                       "Any real root of this irreducible factor refutes the equality.",factors);
         }
     }else proof_add("No real number satisfies the hypothesis.");
     if(failure || proof_broken)goto done;
     *verdict=(Verdict){.outcome=failed<0?PROVED:REFUTED,.method="by reduction at real algebraic roots",
-                       .proof=proof_text,.certificate=certificate_text};
+                       .detail=failed<0?NULL:witness,.proof=proof_text,.certificate=certificate_text};
     ok=1;
 done:
     dpo_factors_clear(&w,&f);

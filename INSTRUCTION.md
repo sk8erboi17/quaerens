@@ -17816,8 +17816,10 @@ The root-identity certificate includes the exact rational factorization
 with multiplicities. Linear factors have rational roots. Sturm counts
 exclude factors without real roots. On each remaining factor, reduction
 checks every original divisor and the equality. A nonzero remainder of
-the difference refutes the claim when the domain checks pass. An empty
-set of eligible roots makes the implication true. This method abstains
+the difference refutes the claim when the domain checks pass. A
+refutation gives a rational root explicitly for a linear factor, or
+the least real root of a failing irreducible factor otherwise. An
+empty set of eligible roots makes the implication true. This method abstains
 on a pole at any eligible root, even after cancellation, and on incomplete
 factorizations or exhausted work. It checks a proposed expression.
 
