@@ -807,7 +807,8 @@
  *              segno di un prodotto di fattori dati dalle ipotesi; 18p-27: la
  *              proiezione esatta dei quantificatori reali; 18p-28: certificati di positivita';
  *              18p-28b: il Positivstellensatz di grado limitato, con il simplesso;
- *              18p-28b-2: somme di quadrati pesate e Bernstein; 18p-28c: lo stesso tra gli interi,
+ *              18p-28b-2: somme di quadrati pesate e Bernstein; 18p-28b-3: la
+ *              semplificazione di un fattore di segno noto; 18p-28c: lo stesso tra gli interi,
  *              con le divisioni esatte; 18p-28d: lo stesso tra gli interi, nell'ultima eliminazione
  *              senza parametro; 18p-29: quozienti reali con dominio;
  *              18p-29a: i denominatori tolti, caso per caso sui loro segni;
@@ -1368,6 +1369,11 @@
  *       del limite centrale, metodo delta, estremi del campione.
  *  428. Misure su un numero finito di insiemi: celle, misure infinite, e uno
  *       spazio o dei pesi di Farkas.
+ *  429. Disuguaglianze tra medie, per ogni variabile aleatoria: dalla monotonia
+ *       della media, o una legge finita che le smentisce; il problema dei momenti
+ *       quando le ipotesi danno le medie (429e).
+ *  430. La congiunzione di tesi sotto le stesse ipotesi, una parte alla volta.
+ *  431. La probabilità di un intervallo, dalla funzione di ripartizione.
  *  418. La stimabilità come problema di analisi: un bersaglio è un polinomio?
  *  312. Controimmagini di semirette e separazione razionale.
  *  277. Il ponte dagli insiemi di soluzioni certificati ai "per ogni" e agli
@@ -53822,10 +53828,12 @@ static Range range_ncdf_series(double v,int refine) {
 
 static Range range_ncdf_at(double v) {return range_ncdf_series(v,0);}
 
-/* Ritorna \Phi(a): \Phi cresce, bastano i due estremi. */
+/* Ritorna \Phi(a): \Phi cresce, bastano i due estremi. La somma si raffina fino alla
+ * risoluzione dei double: con il solo resto maggiorato l'intervallo è largo circa 1e-6,
+ * e i valori delle tavole, con quattro cifre, spesso distano meno di così. */
 static Range range_ncdf(Range a) {
     if (!range_known(a)) return range_none();
-    Range low = range_ncdf_at(a.low), high = range_ncdf_at(a.high);
+    Range low = range_ncdf_series(a.low, 1), high = range_ncdf_series(a.high, 1);
     return range_known(low) && range_known(high) ? (Range){low.low, high.high} : range_none();
 }
 
@@ -99323,6 +99331,82 @@ static int lp_feasible(int rows, int cols, const Frac *a, const Frac *b, Frac *x
     return lp_feasible_budget(rows,cols,a,b,x,NULL);
 }
 
+/* 18p-260b. IL MINIMO E I MOLTIPLICATORI
+ *
+ * Minimizza c x sugli x >= 0 con A x = b, nella stessa forma di lp_feasible(). La
+ * prima fase è quella di 18p-260a; la seconda parte dalla base trovata e fa entrare
+ * una colonna finché ce n'è una con costo ridotto c_j - y A_j negativo. Una variabile
+ * artificiale rimasta in base vale 0, e lascia la base appena la colonna che entra la
+ * cambierebbe. Alla fine c - y A >= 0 e y b è il minimo: y sono i moltiplicatori, e
+ * dimostrano che nessun x scende sotto (dualità, Chvátal, cap. 5).
+ *
+ * Se la prima fase si ferma con un minimo positivo nessun x va bene, e i suoi
+ * moltiplicatori lo dimostrano: y A <= 0 e y b > 0 (lemma di Farkas).
+ *
+ * Ritorna 1 con la soluzione in x[] e i moltiplicatori in y[], 0 se nessun x va bene, con
+ * i moltiplicatori di Farkas in y[], -1 se i conti o i passi escono dai limiti o se il
+ * minimo non esiste. */
+static int lp_minimum(int rows, int cols, const Frac *a, const Frac *b, const Frac *c, Frac *x, Frac *y) {
+    int width = cols + rows + 1, result = -1, second = 0;
+    if ((long long)(rows + 2) * width > MEAN_LP_CELLS) return -1;
+    Frac *t = malloc(sizeof *t * (size_t)(rows + 2) * (size_t)width);
+    int *basis = malloc(sizeof *basis * (size_t)(rows + 1));
+    if (!t || !basis) { free(t); free(basis); return -1; }
+#define LP(i, j) t[(size_t)(i) * (size_t)width + (size_t)(j)]
+
+    /* In fondo due righe di costi ridotti: le artificiali, poi c. */
+    for (int j = 0; j < width; j++) { LP(rows, j) = frac_int(0); LP(rows + 1, j) = j < cols ? c[j] : frac_int(0); }
+    for (int i = 0; i < rows; i++) {
+        int flip = frac_sign(b[i]) < 0;
+        for (int j = 0; j < width; j++) {
+            Frac v = j < cols ? a[(size_t)i * (size_t)cols + (size_t)j] : j == width - 1 ? b[i] : frac_int(j - cols == i);
+            LP(i, j) = flip && (j < cols || j == width - 1) ? frac_neg(v) : v;
+            if (j < cols || j == width - 1) LP(rows, j) = frac_add(LP(rows, j), frac_neg(LP(i, j)));
+        }
+        basis[i] = cols + i;
+    }
+    for (int step = 0; step < MEAN_LP_PIVOTS && !failure; step++) {
+        int enter = -1, leave = -1;
+        for (int j = 0; j < cols && enter < 0; j++) if (frac_sign(LP(rows + second, j)) < 0) enter = j;
+        if (enter < 0) {
+            if (second || !frac_is_zero(LP(rows, width - 1))) { result = second; break; }
+            second = 1;
+            continue;
+        }
+        Frac best = frac_int(0);
+        for (int i = 0; i < rows; i++) {
+            int stuck = second && basis[i] >= cols && !frac_is_zero(LP(i, enter));
+            if (frac_sign(LP(i, enter)) <= 0 && !stuck) continue;
+            Frac ratio = stuck ? frac_int(0) : frac_div(LP(i, width - 1), LP(i, enter));
+            int order = leave < 0 ? -1 : frac_cmp(ratio, best);
+            if (order < 0 || (order == 0 && basis[i] < basis[leave])) { leave = i; best = ratio; }
+        }
+        if (leave < 0) break;
+        Frac pivot = LP(leave, enter);
+        for (int j = 0; j < width; j++) LP(leave, j) = frac_div(LP(leave, j), pivot);
+        for (int i = 0; i < rows + 2 && !failure; i++) {
+            Frac factor = LP(i, enter);
+            if (i == leave || frac_is_zero(factor)) continue;
+            for (int j = 0; j < width; j++) if (!frac_is_zero(LP(leave, j))) LP(i, j) = frac_add(LP(i, j), frac_neg(frac_mul(factor, LP(leave, j))));
+        }
+        basis[leave] = enter;
+    }
+    for (int j = 0; j < cols && result >= 0; j++) x[j] = frac_int(0);
+    for (int i = 0; i < rows && result >= 0; i++) {
+        if (basis[i] < cols) x[basis[i]] = LP(i, width - 1);
+
+        /* Il costo ridotto dell'artificiale i è -y_i nella seconda fase, dove costa 0, e
+         * 1 - y_i nella prima, dove costa 1. */
+        Frac price = result ? frac_neg(LP(rows + 1, cols + i)) : frac_add(frac_int(1), frac_neg(LP(rows, cols + i)));
+        y[i] = frac_sign(b[i]) < 0 ? frac_neg(price) : price;
+    }
+    if (failure) { failure = NULL; result = -1; }
+#undef LP
+    free(t);
+    free(basis);
+    return result;
+}
+
 /* Legge in *p il polinomio poly nelle lettere p->name[] (p->letters, già
  * scritte, con p->nonneg[]), e segna i termini pari. Ritorna 0 se poly ha
  * altre lettere, esponenti non interi o troppo grandi, troppi termini, o un
@@ -100765,6 +100849,9 @@ static int fm_positive_rows(int *active,int *count,const FmCase *original) {
 #define PSATZ_CANDIDATES 400
 #define PSATZ_MONOMIALS 400
 
+/* Il grado più alto di un prodotto di righe in 18p-28b-3: il tetto di 20i-f. */
+#define PSATZ_DEGREE 8
+
 /* 1 dove 18p-28b può chiudere un caso: dentro
  * decide_by_cleared_denominators(), nell'ultima eliminazione del ramo con
  * più lettere, dopo i segni dei fattori (18p-26) e gli "esiste" (18p-262),
@@ -100794,20 +100881,62 @@ static int psatz_monomial(Mono *list, int *count, const Mono *m) {
     return (*count)++;
 }
 
-/* Aggiunge a c[] (count elementi) il candidato q, se il grado è al più 4
+/* Aggiunge a c[] (count elementi) il candidato q, se il grado è al più PSATZ_DEGREE
  * e c'è posto. */
 static void psatz_add(PsatzCandidate *c, int *count, int kind, int i, int j, int k, Poly q, Poly T, int strict) {
-    if (*count == PSATZ_CANDIDATES || fm_degree(q) > 4 || failure) return;
+    if (*count == PSATZ_CANDIDATES || fm_degree(q) > PSATZ_DEGREE || failure) return;
     c[*count] = (PsatzCandidate){kind, {i, j, k}, strict, q, T};
     (*count)++;
 }
+
+/* 1 se ogni monomio di q, tranne la costante, sta già in una riga di partenza. */
+static int psatz_familiar(Poly q, const Poly *row) {
+    for (int t = 0; t < q.count; t++) {
+        int seen = !q.term[t].mono.count;
+        for (int i = 0; i < fm_given && !seen; i++)
+            for (int s = 0; s < row[i].count && !seen; s++) seen = !mono_cmp(&row[i].term[s].mono, &q.term[t].mono);
+        if (!seen) return 0;
+    }
+    return 1;
+}
+
+/* 18p-28b-3. LA SEMPLIFICAZIONE DI UN FATTORE DI SEGNO NOTO
+ *
+ * Con s > 0, da s^2 a <= s^2 b segue a <= b: la tesi negata a > b, moltiplicata due
+ * volte per s, contraddice l'ipotesi. Il grado del prodotto è quello dell'ipotesi, e
+ * può superare il 4 di 18p-28b. Qui entrano le righe di ogni grado fino a PSATZ_DEGREE
+ * e, come prodotti, una riga per una o due righe di un monomio solo (le lettere di
+ * segno noto), se il risultato non porta monomi nuovi: gli altri non potrebbero
+ * sparire dalla somma. */
+static void psatz_shifts(PsatzCandidate *c, int *count, const Poly *row) {
+    Poly none = {0, NULL};
+    for (int i = 0; i < fm_given; i++)
+        for (int j = 0; j < fm_given; j++) {
+            if (row[j].count != 1 || (row[i].count == 1 && i > j)) continue;
+            Poly once = poly_negate(poly_mul(row[i], row[j]));
+            int strict = fm_row[i].strict && fm_row[j].strict;
+            if (psatz_familiar(once, row)) psatz_add(c, count, 2, i, j, -1, once, none, strict);
+            for (int k = j; k < fm_given; k++) {
+                if (row[k].count != 1) continue;
+                Poly twice = poly_negate(poly_mul(once, row[k]));
+                if (psatz_familiar(twice, row)) psatz_add(c, count, 3, i, j, k, twice, none, strict && fm_row[k].strict);
+            }
+        }
+}
+
+/* Come fm_psatz() sceglie i candidati. */
+typedef enum {
+    PSATZ_PRODUCTS,          /* 18p-28b: prodotti e quadrati fino al grado 4 */
+    PSATZ_WEIGHTED_SQUARES,  /* 18p-28b-1: anche quadrati per righe */
+    PSATZ_SHIFTS             /* 18p-28b-3: righe per lettere di segno noto */
+} PsatzWay;
 
 /* 18p-28b. Cerca i pesi per le righe di partenza del caso (fm_row[0 ..
  * fm_given - 1]); se ci sono aggiunge i prodotti e la catena delle
  * combinazioni, e ritorna 1 con la riga della costante falsa in
  * *contradiction. Ritorna 0 se il caso resta aperto, -1 se i conti
  * escono dai limiti. */
-static int fm_psatz(int *contradiction, int weighted_squares) {
+static int fm_psatz(int *contradiction, PsatzWay way) {
     PsatzCandidate *c = arena_alloc(sizeof *c * PSATZ_CANDIDATES);
     Mono *monomial = arena_alloc(sizeof *monomial * PSATZ_MONOMIALS);
     if (!c || !monomial) return -1;
@@ -100815,19 +100944,25 @@ static int fm_psatz(int *contradiction, int weighted_squares) {
 
     /* I candidati: le righe, i prodotti di due e di tre righe, i quadrati. */
     Poly row[FM_ROWS], none = {0, NULL};
+    int all = way == PSATZ_SHIFTS;
     for (int i = 0; i < fm_given; i++) row[i] = fm_poly(&fm_row[i]);
-    for (int i = 0; i < fm_given; i++) psatz_add(c, &count, 1, i, -1, -1, row[i], none, fm_row[i].strict);
-    for (int i = 0; i < fm_given; i++)
+    for (int i = 0; i < fm_given; i++) if (all || fm_degree(row[i]) <= 4) psatz_add(c, &count, 1, i, -1, -1, row[i], none, fm_row[i].strict);
+    if (all) {
+        int rows = count;
+        psatz_shifts(c, &count, row);
+        if (count == rows) return failure ? -1 : 0;
+    }
+    for (int i = 0; i < fm_given && !all; i++)
         for (int j = i; j < fm_given; j++)
             if (fm_degree(row[i]) + fm_degree(row[j]) <= 4)
                 psatz_add(c, &count, 2, i, j, -1, poly_negate(poly_mul(row[i], row[j])), none, fm_row[i].strict && fm_row[j].strict);
-    for (int i = 0; i < fm_given; i++)
+    for (int i = 0; i < fm_given && !all; i++)
         for (int j = i; j < fm_given; j++)
             for (int k = j; k < fm_given; k++)
                 if (fm_degree(row[i]) + fm_degree(row[j]) + fm_degree(row[k]) <= 4)
                     psatz_add(c, &count, 3, i, j, k, poly_mul(poly_mul(row[i], row[j]), row[k]), none,
                               fm_row[i].strict && fm_row[j].strict && fm_row[k].strict);
-    for (int u = 0; u < fm_letters; u++)
+    for (int u = 0; u < fm_letters && !all; u++)
         for (int v = u; v < fm_letters; v++)
             for (int sign = (u == v ? 0 : -1); sign <= (u == v ? 0 : 1); sign += 2) {
                 Poly T = poly_term((Term){num_int(1), mono_atom(atom_var(fm_letter[u]), frac_int(1))});
@@ -100839,7 +100974,7 @@ static int fm_psatz(int *contradiction, int weighted_squares) {
      * Queste righe, a differenza dei soli prodotti di vincoli, conservano
      * il segno anche quando T cambia segno o si annulla. Il quadrato non
      * e' mai dichiarato stretto. Si usano solo dopo il tentativo precedente. */
-    if (weighted_squares) {
+    if (way == PSATZ_WEIGHTED_SQUARES) {
         int base_count = count;
         for (int k = 0; k < base_count && count < PSATZ_CANDIDATES; k++) {
             if (c[k].kind != 4) continue;
@@ -100884,7 +101019,7 @@ static int fm_psatz(int *contradiction, int weighted_squares) {
     a[(size_t)monomials * (size_t)cols + (size_t)count] = frac_int(1);
     if (failure) return -1;
     int found;
-    if (weighted_squares) {
+    if (way == PSATZ_WEIGHTED_SQUARES) {
         unsigned long long budget = 4000000ULL;
         found = lp_feasible_budget(rows, cols, a, b, x, &budget);
     } else found = lp_feasible(rows, cols, a, b, x);
@@ -101442,10 +101577,10 @@ static int fm_eliminate(int integers,int *contradiction,int real,const FmCase *o
     int higher=0;for(int i=0;i<fm_given;i++)if(fm_sos_degree(fm_poly(&fm_row[i]))>4)higher=1;
     failure=NULL; arena_used=mark; big_pool_used=big_mark;
     if(higher){result=fm_sos_close(contradiction,0);if(result==1&&!failure)return 1;failure=NULL;arena_used=mark;big_pool_used=big_mark;fm_rows=fm_given;fm_columns=cols;}
-    result=fm_psatz(contradiction,0);
+    result=fm_psatz(contradiction,PSATZ_PRODUCTS);
     if(result==1&&!failure)return 1;
     failure=NULL; arena_used=mark; big_pool_used=big_mark; fm_rows=fm_given; fm_columns=cols;
-    result=fm_psatz(contradiction,1);
+    result=fm_psatz(contradiction,PSATZ_WEIGHTED_SQUARES);
     if(result==1&&!failure)return 1;
     failure=NULL; arena_used=mark; big_pool_used=big_mark; fm_rows=fm_given; fm_columns=cols;
     if(!higher){result=fm_sos_close(contradiction,0);if(result==1&&!failure)return 1;failure=NULL;arena_used=mark;big_pool_used=big_mark;fm_rows=fm_given;fm_columns=cols;}
@@ -101456,6 +101591,9 @@ static int fm_eliminate(int integers,int *contradiction,int real,const FmCase *o
         if (result == 1 && !failure) return 1;
         failure = NULL; arena_used = mark; big_pool_used = big_mark; fm_rows = fm_given; fm_columns = cols;
     }
+    result = fm_psatz(contradiction, PSATZ_SHIFTS);
+    if (result == 1 && !failure) return 1;
+    failure = NULL; arena_used = mark; big_pool_used = big_mark; fm_rows = fm_given; fm_columns = cols;
     return fm_eliminate_pass(integers,contradiction,real,original);
 }
 
@@ -317843,6 +317981,52 @@ static void split_put_value(ImproperResult result, const char *value) {
     else cert_add("\ndiverges %s", result == IMPROPER_PLUS ? "plus" : result == IMPROPER_MINUS ? "minus" : "none");
 }
 
+/* 1 se l'espressione scritta in text si annulla con le lettere legate ai valori in uso,
+ * 0 se no, -1 se non si sa. */
+static int split_vanishes(const char *text) {
+    Node *n = text_tree(text);
+    Rat value = n ? eval(n) : rat_int(1);
+    int zero = failure ? -1 : poly_vanishes(value.num);
+    failure = NULL;
+    return zero;
+}
+
+/* 1 se l'argomento di un valore assoluto di f_text ha un buco in un punto di divisione
+ * di split_integral(): un suo divisore vi si annulla, e con lui il numeratore, come in
+ * (x - 1)/(x - 1), o il divisore è sparito nei conti, come in x/x. Lì f non è definita e
+ * non si sa se ha un polo: chiamare improprio l'integrale nasconderebbe un dominio
+ * sbagliato. Svuota l'arena. */
+static int split_hole(const char *f_text, int x) {
+    static char side[2][ANSWER_BYTES];
+    const Node *inner[MAX_INNER], *pole[MAX_INNER];
+    int count = 0, hole = 0;
+    integral_reset();
+    Node *f = text_tree(f_text);
+    if (!f || !split_collect(f, x, inner, &count)) return 1;
+    for (int i = 0; i < count && !hole; i++) {
+        int poles = 0;
+        split_poles(inner[i], x, pole, &poles);
+        if (!poles) continue;
+        Rat u = eval(inner[i]), one = rat_int(1);
+        int written = !failure && rat_latex((Rat){u.num, one.den}, side[0], sizeof side[0]) && rat_latex((Rat){u.den, one.den}, side[1], sizeof side[1]);
+        failure = NULL;
+        for (int k = 0; k < split_count && written; k++) {
+            Node *point = split_point[k].infinite ? NULL : text_tree(split_point[k].text);
+            if (!point) continue;
+            int zero = 0;
+            env_push(x, eval(point));
+            for (int j = 0; j < poles; j++) {
+                Rat value = eval(pole[j]);
+                zero |= !failure && poly_vanishes(value.num);
+                failure = NULL;
+            }
+            hole |= zero && (split_vanishes(side[0]) == 1 || split_vanishes(side[1]) == 0);
+            env_count = 0;
+        }
+    }
+    return hole;
+}
+
 /* Prova a decidere con split_integral() l'enunciato formula, un integrale
  * definito senza parametri che contiene un valore assoluto, un massimo o un
  * minimo. Ritorna 0 se non è di questa forma, e allora non ha toccato altro
@@ -317869,7 +318053,7 @@ static int prove_split_integral(const char *formula, Verdict *verdict) {
     if ((st.lower && !node_latex(st.lower, low.text, sizeof low.text)) || (st.upper && !node_latex(st.upper, high.text, sizeof high.text)) ||
         !node_latex(real, f_text, sizeof f_text)) return 0;
     if (!low.infinite && !high.infinite && (!end_range(&low, x, &from) || !end_range(&high, x, &to) || !range_side(range_sub(to, from), &side) || side < 0)) return 0;
-    if (split_integral(f_text, x, &low, &high, 0, &found)) return -1;
+    if (split_integral(f_text, x, &low, &high, 0, &found) || split_hole(f_text, x)) return -1;
 
     /* L'enunciato, riletto, contro ciò che si è trovato. */
     integral_reset();
@@ -317901,8 +318085,8 @@ static int prove_split_integral(const char *formula, Verdict *verdict) {
     else if (found.result == IMPROPER_NEITHER) snprintf(answer, sizeof answer, "%s", IMPROPER_OPPOSITE);
     else snprintf(answer, sizeof answer, "%s\\infty", found.result == IMPROPER_PLUS ? "+" : "-");
     proof_reset();
-    proof_add("\\textbf{Proof.} Split the interval where the arguments of the absolute values change sign. On each part the "
-              "absolute values disappear, and the integral is the sum of the integrals on the parts.\n\n%s", found.proof.text);
+    proof_add("\\textbf{Proof.} Split the interval where the argument of an absolute value changes sign. On each piece the "
+              "absolute value is its argument or its opposite, and the integral is the sum of the integrals on the pieces.\n\n%s", found.proof.text);
     proof_add(found.result == IMPROPER_NEITHER ? "One part is $+\\infty$ and another is $-\\infty$, so the integral has no value. " : "Adding the parts gives $%s$. ", answer);
     proof_add(holds ? "$\\Box$" : "The statement says otherwise, so it is false. $\\Box$");
     if (proof_broken) return -1;
@@ -317979,12 +318163,15 @@ static const DensityLaw law_density[] = {
 /* Una richiesta Mean_{X\sim L}(g). law è NULL per una densità scritta, e
  * allora density, low e high (NULL se infiniti) la descrivono; altrimenti
  * contano i parametri. event è 1 per una probabilità, e function è allora
- * l'indicatore dell'evento. x è la lettera dell'integrale, che l'enunciato non
- * usa. Gli alberi stanno nell'arena, nella lettera observed. */
+ * l'indicatore dell'evento; i suoi confronti sono side[i][0] <= side[i][1], e
+ * joined dice come sono uniti: 0 uno solo, 1 insieme, 2 in alternativa, 3 in
+ * tutti e due i modi. x è la lettera dell'integrale, che l'enunciato non usa.
+ * Gli alberi stanno nell'arena, nella lettera observed. */
+enum { EVENT_SIDES = 8 };
 typedef struct {
     const DensityLaw *law;
-    int observed, x, event;
-    Node *parameter[2], *density, *low, *high, *function;
+    int observed, x, event, sides, joined;
+    Node *parameter[2], *density, *low, *high, *function, *side[EVENT_SIDES][2];
 } Expectation;
 
 /* Legge un estremo di Density: un'espressione, o l'infinito di segno sign,
@@ -318001,9 +318188,10 @@ static Node *expectation_end(int sign) {
 }
 
 /* Legge un evento sull'osservazione, un'unione (\lor) di intersezioni
- * (\land) di confronti anche a catena, e ne ritorna l'indicatore: quello di
- * w > 0 è (1 + |w|/w)/2, fuori dagli zeri di w (capitolo 417 di checker.c). */
-static Node *expectation_event(void) {
+ * (\land) di confronti anche a catena; ne mette i confronti in *q e ne ritorna
+ * l'indicatore: quello di w > 0 è (1 + |w|/w)/2, fuori dagli zeri di w
+ * (capitolo 417 di checker.c). */
+static Node *expectation_event(Expectation *q) {
     Node *any = NULL, *one = node_num(1);
     for (;;) {
         Node *all = NULL;
@@ -318017,7 +318205,13 @@ static Node *expectation_event(void) {
                 v = parse_expr();
                 Node *w = side > 0 ? node_new(N_SUB, v, u) : node_new(N_SUB, u, v);
                 Node *indicator = node_new(N_DIV, node_new(N_ADD, one, node_new(N_DIV, node_call(FN_ABS, w, NULL), w)), node_num(2));
+                if (all) q->joined |= 1;
                 all = all ? node_new(N_MUL, all, indicator) : indicator;
+
+                /* I confronti di troppo li sa solo l'indicatore. */
+                if (q->sides == EVENT_SIDES) { q->joined = 3; continue; }
+                q->side[q->sides][0] = side > 0 ? u : v;
+                q->side[q->sides++][1] = side > 0 ? v : u;
             }
             if (!links) syntax("an event is made of comparisons with <, >, \\le or \\ge, joined by \\land and \\lor");
             if (syntax_error) return one;
@@ -318026,6 +318220,7 @@ static Node *expectation_event(void) {
         }
         any = any ? node_new(N_SUB, one, node_new(N_MUL, node_new(N_SUB, one, any), node_new(N_SUB, one, all))) : all;
         if (!is_command("lor")) return any;
+        q->joined |= 2;
         next_token();
     }
 }
@@ -318065,7 +318260,7 @@ static int parse_expectation(const char *formula, Expectation *q) {
     sampling_parenthesis(0);
     expect_char('}', "the final brace of the subscript is missing");
     sampling_parenthesis(1);
-    if (!syntax_error) q->function = q->event ? expectation_event() : parse_expr();
+    if (!syntax_error) q->function = q->event ? expectation_event(q) : parse_expr();
     sampling_parenthesis(0);
     if (token.kind != T_END) syntax("unexpected text after the function to be averaged");
     if (syntax_error || failure) return 0;
@@ -322402,14 +322597,592 @@ static int solve_power_mean(const char *formula, Verdict *verdict) {
     return 1;
 }
 
+/* =============================================================================
+ * 431. LA PROBABILITÀ DI UN INTERVALLO, DALLA FUNZIONE DI RIPARTIZIONE
+ * =============================================================================
+ *
+ * A che cosa serve. "I voti sono normali con media 50 e varianza 100: quanti
+ * superano 60?" Il capitolo 417 ci arriva con un integrale, e se gli estremi o
+ * i parametri sono lettere l'integrale si spezza in punti sconosciuti. Ma per
+ * un intervallo l'integrale è già fatto una volta per tutte: è la funzione di
+ * ripartizione F(x) = \Pr(X \le x), e
+ *
+ *     \Pr(l \le X \le h) = F(h) - F(l)    per l \le h.
+ *
+ * Il metodo: l'evento diventa un intervallo, o il complementare di un
+ * intervallo (431b); si sceglie la formula di F in ogni estremo (431a); la
+ * differenza la semplificano i conti esatti. Dove per scegliere serve un ordine
+ * tra lettere che non si sa (431c), si seguono tutti e due i versi, e la risposta
+ * ha un caso per ogni strada (431d):
+ *
+ *     \Pr(X > c) = \frac{b-c}{b-a}  per a \le c, c \le b;   0 per b \le c;   1 per c \le a,
+ *
+ * con X uniforme su (a, b). Il certificato distribution porta solo l'enunciato, la
+ * risposta e, per ogni caso, un punto in cui le condizioni valgono: il capitolo 431 di
+ * checker.c rifà tutto da sé, controlla che i casi coprano ogni valore delle lettere, e
+ * lì sta la giustificazione della tabella. */
+
+enum { DS_PAIRS = 10, DS_DEPTH = 3, DS_LETTERS = 5, DS_TERMS = 24, DS_CASES = 12 };
+
+/* Ciò che separa un valore dalle sue condizioni, qui e nel capitolo 419. */
+static const char composition_joint[] = "\\quad\\text{for }";
+
+/* 431a. La ripartizione della legge con lo stesso indice in law_density[]: cut
+ * sono i punti in cui cambia formula, crescenti, e piece le formule prima, tra
+ * e dopo. Le lettere sono quelle di law_density[], ma g è la somma delle leggi
+ * con una forma intera (ds_sum()).
+ *
+ * Warning: è la stessa tabella di ck_ds_table[] nel capitolo 431 di checker.c,
+ * scritta due volte apposta, e ha l'ordine di law_density[]. */
+static const struct { const char *cut[2], *piece[3]; } ds_table[] = {
+    {{"p", "q"}, {"0", "\\frac{x-p}{q-p}", "1"}},                                                     /* Uniform */
+    {{"0", NULL}, {"0", "1-e^{-\\frac{x}{q}} \\cdot g", NULL}},                                       /* Gamma */
+    {{"0", "1"}, {"0", "g", "1"}},                                                                    /* Beta */
+    {{NULL, NULL}, {"\\Phi\\left(\\frac{x-p}{\\sqrt{q}}\\right)", NULL, NULL}},                       /* N */
+    {{"p", NULL}, {"0", "1-\\left(\\frac{p}{x}\\right)^{q}", NULL}},                                  /* Pareto */
+    {{"p", NULL}, {"\\frac{1}{2} \\cdot e^{\\frac{x-p}{q}}", "1-\\frac{1}{2} \\cdot e^{-\\frac{x-p}{q}}", NULL}}, /* Laplace */
+    {{NULL, NULL}, {"\\frac{1}{2}+\\frac{1}{\\pi} \\cdot \\arctan\\left(\\frac{x-p}{q}\\right)", NULL, NULL}},    /* Cauchy */
+};
+
+/* Una probabilità in corso. law è l'indice della legge; with ha i parametri
+ * nell'ordine di expectation_fill(); l'evento è bound[0] <= X <= bound[1] (NULL
+ * se infinito), nessun valore se empty è 1 o, con outside, il complementare. pair[k]
+ * è un ordine noto, pair[k][0] <= pair[k][1]: i primi `given` li dà il dominio della
+ * legge, gli altri sono le condizioni del caso. Il caso è turned: il bit k dice se il
+ * k-esimo ordine che non si sapeva si prende al contrario; asked è quanti erano.
+ * positive sono le lettere positive; why è il motivo per cui il metodo si ferma, o
+ * NULL. */
+typedef struct {
+    int law, observed, outside, empty, pairs, given, asked;
+    unsigned turned;
+    Node *with[4], *bound[2], *pair[DS_PAIRS][2];
+    char positive[24];
+    const char *why;
+} Distribution;
+
+/* 1 se la base di f è un numero o una lettera sempre positiva, oppure una loro
+ * potenza: la radice di v è l'atomo POW di base v, e la base può essere scritta
+ * come polinomio di un termine solo (4d). */
+static int ds_positive(const Distribution *d, const Factor *f) {
+    const Atom *a = &atoms[f->atom];
+    if (a->kind == ATOM_POW && a->base == BASE_PRIME) return 1;
+    if (a->kind == ATOM_POW && a->base == BASE_POLY) {
+        Poly base = base_polys[a->id];
+        if (base.count != 1 || !frac_is_zero(base.term[0].coef.im) || frac_sign(base.term[0].coef.re) <= 0) return 0;
+        for (int k = 0; k < base.term[0].mono.count; k++)
+            if (!ds_positive(d, &base.term[0].mono.factor[k])) return 0;
+        return 1;
+    }
+    if (a->kind == ATOM_POW && a->base == BASE_ATOM) a = &atoms[a->id];
+    return a->kind == ATOM_VAR && (a->id == 'e' || a->id == VAR_PI || (a->id < 128 && strchr(d->positive, (int)a->id)));
+}
+
+/* 1 se ogni termine di p è >= 0 per ogni valore ammesso delle lettere: il
+ * coefficiente è positivo, e ogni fattore è una potenza pari, una radice di
+ * indice pari (esponente con denominatore pari) o positivo. */
+static int ds_plus(const Distribution *d, Poly p) {
+    for (int i = 0; i < p.count; i++) {
+        if (!frac_is_zero(p.term[i].coef.im) || frac_sign(p.term[i].coef.re) < 0) return 0;
+        for (int k = 0; k < p.term[i].mono.count; k++) {
+            const Factor *f = &p.term[i].mono.factor[k];
+            int even = frac_num(f->exp) % 2 == 0 || frac_den(f->exp) % 2 == 0;
+            if (!even && !ds_positive(d, f)) return 0;
+        }
+    }
+    return 1;
+}
+
+/* p diviso per i fattori positivi che tutti i suoi termini hanno: ha lo stesso
+ * segno. 2k\sqrt{v} diventa 2k. */
+static Poly ds_primitive(const Distribution *d, Poly p) {
+    if (!p.count) return p;
+    Mono common = poly_common(p), positive = {0};
+    for (int k = 0; k < common.count; k++)
+        if (ds_positive(d, &common.factor[k])) positive.factor[positive.count++] = common.factor[k];
+    return poly_mul(p, poly_term((Term){num_int(1), mono_pow(&positive, frac_int(-1))}));
+}
+
+/* Mette in *p il numeratore di n senza i fattori positivi comuni: ne ha il segno, perché
+ * il denominatore è positivo per le lettere. Ritorna 0 se non si sa. */
+static int ds_numerator(const Distribution *d, Node *n, Poly *p) {
+    Rat r = eval(n);
+    int known = !failure && ds_plus(d, r.den);
+    if (known) *p = ds_primitive(d, r.num);
+    known = known && !failure;
+    failure = NULL;
+    return known;
+}
+
+/* 431c. 1 se p >= 0 segue dai polinomi known[], che sono >= 0: p ha solo termini
+ * positivi, è uno di loro per un fattore positivo, o lo diventa togliendo \lambda >= 0
+ * volte uno di loro. Come \lambda si prova solo quello che cancella un termine; se ne
+ * tolgono al più depth. */
+static int ds_follows(const Distribution *d, Poly p, const Poly *known, int count, int depth) {
+    Poly factor;
+    if (ds_plus(d, p)) return 1;
+    for (int k = 0; k < count; k++) {
+        int multiple = poly_proportional(p, known[k]) ? frac_sign(p.term[0].coef.re) == frac_sign(known[k].term[0].coef.re)
+                                                      : poly_divides(known[k], p, &factor) && ds_plus(d, factor);
+        failure = NULL;
+        if (multiple) return 1;
+    }
+    for (int k = 0; k < count && depth; k++)
+        for (int i = 0; i < known[k].count; i++)
+            for (int j = 0; j < p.count; j++) {
+                const Term *own = &p.term[j], *other = &known[k].term[i];
+                if (mono_cmp(&own->mono, &other->mono) || frac_sign(own->coef.re) * frac_sign(other->coef.re) <= 0) continue;
+                Poly rest = poly_add(p, poly_mul(poly_const(num_mul(own->coef, num_inv(other->coef))), known[k]), 1);
+                int found = !failure && ds_follows(d, rest, known, count, depth - 1);
+                failure = NULL;
+                if (found) return 1;
+            }
+    return 0;
+}
+
+/* 431c. 1 se low <= high per ogni valore ammesso delle lettere, 0 se non si sa. */
+static int ds_order(const Distribution *d, Node *low, Node *high) {
+    Node *gap = node_new(N_SUB, high, low);
+    Poly p, known[DS_PAIRS];
+    int count = 0;
+    if (only_letters(gap, 0)) return numeric_side(gap) == 0 || numeric_side(gap) == 1;
+    if (!ds_numerator(d, gap, &p)) return 0;
+    for (int k = 0; k < d->pairs; k++) count += ds_numerator(d, node_new(N_SUB, d->pair[k][1], d->pair[k][0]), &known[count]) && known[count].count;
+    return ds_follows(d, p, known, count, DS_DEPTH);
+}
+
+/* Riscrive l'ordine side[0] <= side[1] senza i fattori positivi comuni e risolto rispetto
+ * a una lettera che vi compare al primo grado con un numero davanti, meglio se è
+ * dell'evento e non della legge: 0 \le 2k\sqrt{v} diventa 0 \le k. */
+static void ds_solved(const Distribution *d, Node *side[2]) {
+    Node *gap = node_new(N_SUB, side[1], side[0]);
+    char letters[24] = "", text[ANSWER_BYTES];
+    Rat whole = eval(gap);
+    if (!failure && ds_plus(d, whole.den)) {
+        Poly part = ds_primitive(d, whole.num);
+        if (!failure && !poly_equal(part, whole.num) && rat_latex((Rat){part, poly_const(num_int(1))}, text, sizeof text)) {
+            side[0] = node_num(0);
+            side[1] = gap = text_tree(text);
+        }
+    }
+    failure = NULL;
+    expectation_letters(gap, 0, letters, sizeof letters);
+    for (int turn = 0; turn < 2; turn++)
+        for (const char *c = letters; *c; c++) {
+            Num slope;
+            if (turn != (node_mentions(d->with[1], *c) || node_mentions(d->with[2], *c))) continue;
+            Node *rest = node_replace(gap, *c, node_num(0));
+            Rat step = eval(node_new(N_SUB, node_replace(gap, *c, node_num(1)), rest));
+            Rat error = eval(node_new(N_SUB, gap, node_new(N_ADD, rest, node_new(N_MUL, letter_node(*c), node_new(N_SUB, node_replace(gap, *c, node_num(1)), rest)))));
+            int linear = !failure && rat_number(step, &slope) && !frac_is_zero(slope.re) && poly_vanishes(error.num);
+            failure = NULL;
+            if (!linear) continue;
+            Rat exact = eval(node_new(N_NEG, node_new(N_DIV, rest, frac_node(slope.re)), NULL));
+            int written = !failure && rat_latex(exact, text, sizeof text), up = frac_sign(slope.re) > 0;
+            failure = NULL;
+            if (!written) continue;
+            side[up] = letter_node(*c);
+            side[!up] = text_tree(text);
+            return;
+        }
+}
+
+/* Chiede l'ordine tra low e high: se non si sa, diventa una condizione del caso, nel
+ * verso che dice turned. */
+static void ds_need(Distribution *d, Node *low, Node *high) {
+    if (d->why || ds_order(d, low, high) || ds_order(d, high, low)) return;
+    if (d->pairs == DS_PAIRS) { d->why = "the event needs too many conditions on the letters"; return; }
+    int back = d->turned >> d->asked++ & 1;
+    Node *side[2] = {back ? high : low, back ? low : high};
+    ds_solved(d, side);
+    d->pair[d->pairs][0] = side[0];
+    d->pair[d->pairs++][1] = side[1];
+}
+
+/* 431b. Interseca l'evento con small <= large, lineare nell'osservazione: u =
+ * large - small è slope X + rest, con rest = u(0) e slope = u(1) - u(0). */
+static void ds_half(Distribution *d, Node *small, Node *large) {
+    Node *u = node_new(N_SUB, large, small), *zero = node_num(0), *rest = node_replace(u, d->observed, zero);
+    Node *slope = node_new(N_SUB, node_replace(u, d->observed, node_num(1)), rest);
+    Rat gap = eval(node_new(N_SUB, u, node_new(N_ADD, node_new(N_MUL, slope, letter_node(d->observed)), rest)));
+    int linear = !failure && poly_vanishes(gap.num), up;
+    failure = NULL;
+    if (d->why) return;
+    if (!linear) { d->why = "a comparison of the event is not linear in the observation"; return; }
+    up = ds_order(d, zero, slope) ? 1 : ds_order(d, slope, zero) ? -1 : 0;
+    if (!up || (only_letters(slope, 0) && numeric_side(slope) == 0)) { d->why = "the sign of the coefficient of the observation is not known"; return; }
+    Node *at = node_new(N_NEG, node_new(N_DIV, rest, slope), NULL), **bound = &d->bound[up < 0];
+
+    /* L'estremo ridotto, se si rilegge uguale. */
+    char text[ANSWER_BYTES];
+    Rat exact = eval(at);
+    Node *plain = !failure && rat_latex(exact, text, sizeof text) ? text_tree(text) : NULL;
+    failure = NULL;
+    if (plain) at = plain;
+    if (*bound) {
+        ds_need(d, at, *bound);
+        if (up > 0 ? ds_order(d, at, *bound) : ds_order(d, *bound, at)) return;
+    }
+    *bound = at;
+}
+
+/* 1 se n è |u| o u^2 con l'osservazione dentro. */
+static int ds_folded(const Node *n, int observed) {
+    int square = n->kind == N_POW && n->b->kind == N_NUM && n->b->value == 2;
+    return (square || (n->kind == N_CALL && n->op == FN_ABS)) && node_mentions(n->a, observed);
+}
+
+/* 431b. Interseca l'evento con small <= large, dove small può essere |u|, che
+ * vale -large <= u <= large, o u^2, che vale |u| <= \sqrt{large} se large >= 0 e
+ * altrimenti non vale mai. */
+static void ds_add(Distribution *d, Node *small, Node *large) {
+    if (!ds_folded(small, d->observed) || node_mentions(large, d->observed)) { ds_half(d, small, large); return; }
+    if (small->kind == N_POW) {
+        ds_need(d, node_num(0), large);
+        if (!ds_order(d, node_num(0), large)) { d->empty = 1; return; }
+        large = node_call(FN_ROOT, large, node_num(2));
+    }
+    ds_half(d, small->a, large);
+    ds_half(d, node_new(N_NEG, small->a, NULL), large);
+}
+
+/* 431a. La somma g della legge nel punto x: per la gamma \sum_{j<p} (x/q)^j/j!,
+ * per la beta \sum_{j=p}^{n} \binom{n}{j} x^j (1-x)^{n-j}, con n = p + q - 1.
+ * NULL se le forme non sono interi fino a 20. */
+static Node *ds_sum(Distribution *d, Node *x) {
+    Frac p, q = frac_int(1), weight = frac_int(1), most = frac_int(20);
+    int beta = !strcmp(law_density[d->law].name, "Beta");
+    if (!literal_fraction(d->with[1], &p) || (beta && !literal_fraction(d->with[2], &q)) || !frac_is_int(p) || !frac_is_int(q) ||
+        frac_sign(p) <= 0 || frac_sign(q) <= 0 || frac_cmp(p, most) > 0 || frac_cmp(q, most) > 0) { d->why = "the distribution function needs integer shapes up to 20"; return NULL; }
+    int first = (int)frac_num(p), n = beta ? first + (int)frac_num(q) - 1 : first - 1;
+    Node *sum = NULL, *u = beta ? x : node_new(N_DIV, x, d->with[2]);
+    for (int j = 0; j <= n; j++) {
+        if (j) weight = frac_mul(weight, frac_make(beta ? n - j + 1 : 1, j));
+        if (beta && j < first) continue;
+        Node *term = frac_node(weight);
+        if (j) term = node_new(N_MUL, term, node_new(N_POW, u, node_num(j)));
+        if (beta && j < n) term = node_new(N_MUL, term, node_new(N_POW, node_new(N_SUB, node_num(1), x), node_num(n - j)));
+        sum = sum ? node_new(N_ADD, sum, term) : term;
+    }
+    return sum;
+}
+
+/* 431a. F nell'estremo at, o NULL con il motivo in d->why. Se non si sa da che
+ * parte di un punto di cambio sta at, si vuole dentro il sostegno. */
+static Node *ds_at(Distribution *d, Node *at) {
+    int i = 0;
+    for (; i < 2 && ds_table[d->law].cut[i] && !d->why; i++) {
+        Node *cut = expectation_fill(text_tree(ds_table[d->law].cut[i]), d->with);
+        if (i) ds_need(d, at, cut); else ds_need(d, cut, at);
+        if (!ds_order(d, cut, at)) break;
+    }
+    if (d->why) return NULL;
+    int summed = i == 1 && law_density[d->law].normalizer;
+    Node *with[4] = {at, d->with[1], d->with[2], summed ? ds_sum(d, at) : NULL};
+    return d->why ? NULL : expectation_fill(text_tree(ds_table[d->law].piece[i]), with);
+}
+
+/* Riduce l'evento di q a un intervallo o al complementare di uno. */
+static void ds_event(Distribution *d, const Expectation *q) {
+    if (!q->sides || q->joined == 3) { d->why = "the event is not an interval or the complement of an interval"; return; }
+    d->outside = q->joined == 2 || (q->sides == 1 && ds_folded(q->side[0][1], d->observed));
+    for (int i = 0; i < q->sides && !d->why; i++) ds_add(d, q->side[i][d->outside], q->side[i][!d->outside]);
+}
+
+/* La probabilità, come albero; value[0] e value[1] sono F nei due estremi, NULL
+ * se infiniti. Prima si chiedono gli ordini che servono, da sinistra a destra,
+ * così la catena low <= high dà gli altri. */
+static Node *ds_probability(Distribution *d, Node *value[2]) {
+    Node *low = d->bound[0], *high = d->bound[1], *one = node_num(1), *inside;
+    const char *const *cut = ds_table[d->law].cut;
+    value[0] = value[1] = NULL;
+    if (low && high) ds_need(d, low, high);
+    if (d->empty || (low && high && !d->why && !ds_order(d, low, high))) inside = node_num(0);
+    else {
+        if (low && cut[0]) ds_need(d, expectation_fill(text_tree(cut[0]), d->with), low);
+        if (high && cut[1]) ds_need(d, high, expectation_fill(text_tree(cut[1]), d->with));
+        if (low) value[0] = ds_at(d, low);
+        if (high) value[1] = ds_at(d, high);
+        if (d->why) return NULL;
+        inside = value[1] ? value[1] : one;
+        if (value[0]) inside = node_new(N_SUB, inside, value[0]);
+    }
+    return d->outside ? node_new(N_SUB, one, inside) : inside;
+}
+
+/* Aggiunge a term[] gli addendi di n, ognuno con il suo segno in sign[]. */
+static void ds_addends(Node *n, int way, Node **term, int *sign, int *count) {
+    if (n->kind == N_ADD || n->kind == N_SUB) {
+        ds_addends(n->a, way, term, sign, count);
+        ds_addends(n->b, n->kind == N_ADD ? way : -way, term, sign, count);
+    } else if (n->kind == N_NEG) ds_addends(n->a, -way, term, sign, count);
+    else if (*count < DS_TERMS) { term[*count] = n; sign[(*count)++] = way; }
+    else *count = DS_TERMS + 1;
+}
+
+/* Copia n con ogni somma scritta come nei libri: i numeri sommati tra loro, prima i
+ * termini con il più. -1 + 2\Phi(2) diventa 2\Phi(2) - 1. */
+static Node *ds_gathered(const Node *n) {
+    if (!n || !n->a) return (Node *)n;
+    Node *copy = node_new(n->kind, ds_gathered(n->a), ds_gathered(n->b)), *term[DS_TERMS + 1], *sum = NULL;
+    int sign[DS_TERMS + 1], count = 0, kept = 0;
+    Frac number = frac_int(0);
+    copy->value = n->value;
+    copy->name = n->name;
+    copy->op = n->op;
+    copy->c = n->c;
+    if (n->kind != N_ADD && n->kind != N_SUB) return copy;
+    ds_addends(copy, 1, term, sign, &count);
+    if (count > DS_TERMS) return copy;
+    for (int i = 0; i < count; i++) {
+        Num value;
+        int plain = rat_number(eval(term[i]), &value) && !failure && frac_is_zero(value.im);
+        failure = NULL;
+        if (plain) number = frac_add(number, sign[i] > 0 ? value.re : frac_neg(value.re));
+        else { term[kept] = term[i]; sign[kept++] = sign[i]; }
+    }
+    if (failure) { failure = NULL; return copy; }
+    if (frac_sign(number) > 0 || !kept) sum = frac_node(number);
+    for (int way = 1; way >= -1; way -= 2)
+        for (int i = 0; i < kept; i++)
+            if (sign[i] == way) sum = sum ? node_new(way > 0 ? N_ADD : N_SUB, sum, term[i]) : way > 0 ? term[i] : node_new(N_NEG, term[i], NULL);
+    return frac_sign(number) < 0 && kept ? node_new(N_SUB, sum, frac_node(frac_neg(number))) : sum;
+}
+
+/* Toglie le condizioni che seguono dalle altre, e aggiunge ad answer quelle che restano.
+ * Ritorna 0 se non si scrivono. */
+static int ds_conditions(Distribution *d, char *answer, size_t size) {
+    char text[2][ANSWER_BYTES];
+    for (int k = d->pairs - 1; k >= d->given; k--) {
+        Node *low = d->pair[k][0], *high = d->pair[k][1], *last[2] = {d->pair[d->pairs - 1][0], d->pair[d->pairs - 1][1]};
+        memcpy(d->pair[k], last, sizeof last);
+        d->pairs--;
+        if (ds_order(d, low, high)) continue;
+        memcpy(d->pair[d->pairs++], last, sizeof last);
+        d->pair[k][0] = low;
+        d->pair[k][1] = high;
+    }
+    for (int k = d->given; k < d->pairs; k++)
+        if (!node_latex(ds_gathered(d->pair[k][0]), text[0], sizeof text[0]) || !node_latex(ds_gathered(d->pair[k][1]), text[1], sizeof text[1]) ||
+            !text_add(answer, size, "%s%s\\le %s", k > d->given ? ",\\ " : composition_joint, text[0], text[1])) return 0;
+    return 1;
+}
+
+/* n con le lettere già scelte sostituite: sono le prime chosen di letters. */
+static Node *ds_placed(Node *n, const char *letters, const Frac *value, int chosen) {
+    for (int i = 0; i < chosen; i++) n = node_replace(n, letters[i], frac_node(value[i]));
+    return n;
+}
+
+/* Sceglie i valori delle lettere da letters[i] in poi in modo che ogni ordine valga
+ * stretto. Un ordine in cui manca solo letters[i], e al primo grado, le dà un estremo:
+ * si provano poche frazioni fisse tra gli estremi, poi il punto in mezzo, o uno appena
+ * oltre se l'estremo è uno solo. Con *tries tentativi in tutto. */
+static int ds_choose(const Distribution *d, const char *letters, Frac *value, int i, int *tries) {
+    Frac at[14] = {{1, 1}, {2, 1}, {3, 1}, {4, 1}, {1, 2}, {0, 1}, {-1, 1}, {10, 1}, {1, 10}, {-10, 1}, {50, 1}, {1, 50}}, end[2];
+    int count = 12, bounded[2] = {0, 0};
+    if (!letters[i]) return 1;
+    for (int k = 0; k < d->pairs; k++) {
+        Node *gap = ds_placed(node_new(N_SUB, d->pair[k][1], d->pair[k][0]), letters, value, i);
+        Num g[3];
+        int linear = node_mentions(gap, letters[i]);
+        for (int j = 0; j < 3 && linear; j++) linear = rat_number(eval(node_replace(gap, letters[i], node_num(j))), &g[j]) && !failure;
+        failure = NULL;
+        if (!linear) continue;
+        Frac slope = frac_add(g[1].re, frac_neg(g[0].re));
+        if (frac_is_zero(slope) || frac_cmp(frac_add(g[2].re, frac_neg(g[1].re)), slope)) continue;
+        Frac root = frac_neg(frac_div(g[0].re, slope));
+        int side = frac_sign(slope) < 0;
+        if (!bounded[side] || (side ? frac_cmp(root, end[1]) < 0 : frac_cmp(root, end[0]) > 0)) end[side] = root;
+        bounded[side] = 1;
+    }
+    if (bounded[0] && bounded[1]) at[count++] = frac_div(frac_add(end[0], end[1]), frac_int(2));
+    else if (bounded[0]) at[count++] = frac_add(frac_floor_exact(end[0]), frac_int(1));
+    else if (bounded[1]) at[count++] = frac_add(frac_floor_exact(end[1]), frac_int(-1));
+    failure = NULL;
+    for (int c = 0; c < count && --*tries > 0; c++) {
+        if ((bounded[0] && frac_cmp(at[c], end[0]) <= 0) || (bounded[1] && frac_cmp(at[c], end[1]) >= 0)) continue;
+        int holds = 1;
+        value[i] = at[c];
+        for (int k = 0; k < d->pairs && holds; k++) {
+            Node *gap = ds_placed(node_new(N_SUB, d->pair[k][1], d->pair[k][0]), letters, value, i + 1);
+            holds = !only_letters(gap, 0) || numeric_side(gap) == 1;
+        }
+        if (holds && ds_choose(d, letters, value, i + 1, tries)) return 1;
+    }
+    return 0;
+}
+
+/* Cerca un punto, un valore per ogni lettera, in cui la legge esiste e le condizioni
+ * valgono strette; ne aggiunge la voce del certificato a point. Ritorna 0 se non lo
+ * trova. */
+static int ds_point(const Distribution *d, const char *letters, char *point, size_t size) {
+    int count = (int)strlen(letters), tries = 2000;
+    Frac value[DS_LETTERS];
+    if (!count) return 1;
+    if (count > DS_LETTERS || !ds_choose(d, letters, value, 0, &tries)) return 0;
+    text_add(point, size, "point %d", count);
+    for (int i = 0; i < count; i++) text_add(point, size, " %c (/ %lld %lld)", letters[i], (long long)frac_num(value[i]), (long long)frac_den(value[i]));
+    return text_add(point, size, "\n");
+}
+
+/* Scrive e fa controllare il certificato distribution. NULL, o il motivo. */
+static const char *ds_certify(const char *source, const char *answer, const char *point) {
+    certificate_length = 0;
+    certificate_broken = certificate_sequences = 0;
+    cert_real = 0;
+    cert_add("certificate distribution\nversion 1\n");
+    cert_hex_entry("source", source);
+    cert_hex_entry("answer", answer);
+    cert_add("%send\n", point);
+    const char *text = certificate_text, *why = NULL;
+    return certificate_broken ? "the certificate of the probability is too long" : ck_check(&text, &why, checker_steps()) == CK_ACCEPTED ? NULL : why;
+}
+
+/* La dimostrazione di un caso: l'evento, F negli estremi, la differenza. answer è il
+ * valore, con le condizioni del caso. */
+static void ds_explain(const Distribution *d, Node *const value[2], const char *answer) {
+    static const char *const name[] = {"lower", "upper"};
+    const char *conditions = strstr(answer, composition_joint);
+    char text[2][ANSWER_BYTES];
+    int shown = 0;
+    if (conditions) proof_add("Let $%s$. ", conditions + sizeof composition_joint - 1);
+    if (d->empty) proof_add("The bound of the square is not positive, so the event %s. ", d->outside ? "is certain" : "has probability zero");
+    else {
+        proof_add("The event is %s", d->outside ? "the complement of the set where " : "the set where ");
+        if (d->bound[0] && node_latex(d->bound[0], text[0], sizeof text[0])) proof_add("$%s\\le %c$%s", text[0], d->observed, d->bound[1] ? " and " : "");
+        if (d->bound[1] && node_latex(d->bound[1], text[1], sizeof text[1])) proof_add("$%c\\le %s$", d->observed, text[1]);
+        proof_add(". ");
+    }
+    for (int i = 0; i < 2; i++) {
+        if (!value[i] || !node_latex(d->bound[i], text[0], sizeof text[0]) || !node_latex(node_tidy(value[i]), text[1], sizeof text[1])) continue;
+        proof_add("At the %s end\n$$F\\left(%s\\right)=%s.$$\n", name[i], text[0], text[1]);
+        shown = 1;
+    }
+    if (!shown && !d->empty) proof_add("The lower end is not below the upper end, so that set has probability zero. ");
+    proof_add("Hence the probability is $%.*s$.\n\n", conditions ? (int)(conditions - answer) : (int)strlen(answer), answer);
+}
+
+/* La scrittura di value come albero, NULL se non si scrive o non si rilegge uguale. */
+static Node *ds_written(Rat value) {
+    char text[ANSWER_BYTES];
+    Node *back = !failure && rat_latex(value, text, sizeof text) ? text_tree(text) : NULL;
+    Rat gap = back ? rat_add(value, eval(back), 1) : rat_int(1);
+    int same = back && !failure && poly_vanishes(gap.num);
+    failure = NULL;
+    return same ? back : NULL;
+}
+
+/* Copia n con ogni sottoalbero nella scrittura più corta tra la sua, quella ridotta e
+ * quella ridotta con il denominatore, se ha un termine solo, diviso in ogni termine:
+ * nell'esponente -\frac{m+s-m}{s} diventa -1. Un quoziente di polinomi proporzionali è
+ * un numero. */
+static Node *ds_short(const Node *n) {
+    char own[ANSWER_BYTES], other[ANSWER_BYTES];
+    if (!n || !n->a) return (Node *)n;
+    Node *copy = node_new(n->kind, ds_short(n->a), ds_short(n->b));
+    copy->value = n->value;
+    copy->name = n->name;
+    copy->op = n->op;
+    copy->c = n->c;
+    copy = node_tidy(copy);
+    Rat exact = eval(copy);
+    if (!failure && poly_proportional(exact.num, exact.den))
+        exact = (Rat){poly_const(num_mul(exact.num.term[0].coef, num_inv(exact.den.term[0].coef))), poly_const(num_int(1))};
+    Node *form[2] = {ds_written(exact), NULL};
+    if (form[0] && exact.den.count == 1) {
+        Term below = exact.den.term[0];
+        Poly split = poly_mul(exact.num, poly_term((Term){num_inv(below.coef), mono_pow(&below.mono, frac_int(-1))}));
+        form[1] = ds_written((Rat){split, poly_const(num_int(1))});
+    }
+    for (int i = 0; i < 2; i++)
+        if (form[i] && node_latex(form[i], other, sizeof other) && (!node_latex(copy, own, sizeof own) || strlen(other) < strlen(own))) copy = form[i];
+    return copy;
+}
+
+/* Risolve Prob_{X\sim L}(evento) quando l'evento è un intervallo o il
+ * complementare di uno. Ritorna 0 se il metodo non si applica o non arriva a un
+ * certificato accettato: resta l'integrale (417). */
+static int solve_distribution(const char *formula, Verdict *verdict) {
+    static char source[MAX_FORMULA], answer[ANSWER_BYTES];
+    char letters[24] = "", point[400 * DS_CASES];
+    Expectation q;
+    Distribution d = {0};
+    integral_reset();
+    int read = parse_expectation(formula, &q) && q.event && q.law;
+    syntax_error = failure = NULL;
+    if (!read || snprintf(source, sizeof source, "%s", formula) >= (int)sizeof source) return 0;
+
+    /* La legge, il suo dominio e le lettere. */
+    d.law = (int)(q.law - law_density);
+    d.observed = q.observed;
+    for (int i = 0; i < 2; i++) {
+        d.with[i + 1] = q.parameter[i];
+        expectation_letters(q.parameter[i], q.observed, letters, sizeof letters);
+        if (!(q.law->positive >> i & 1)) continue;
+        if (q.parameter[i]->kind == N_VAR && strchr(letters, q.parameter[i]->name)) letters_add(d.positive, sizeof d.positive, q.parameter[i]->name);
+        d.pair[d.pairs][0] = node_num(0);
+        d.pair[d.pairs++][1] = q.parameter[i];
+    }
+    if (!strcmp(q.law->name, "Uniform")) {
+        d.pair[d.pairs][0] = q.parameter[0];
+        d.pair[d.pairs++][1] = q.parameter[1];
+    }
+    d.given = d.pairs;
+
+    /* Le condizioni del dominio sono strette: una lettera che ne segue >= 0 è
+     * positiva, come a sotto Uniform(0, a) o Uniform(-a, a). */
+    for (const char *c = letters; *c; c++)
+        if (!strchr(d.positive, *c) && ds_order(&d, node_num(0), letter_node(*c))) letters_add(d.positive, sizeof d.positive, *c);
+    expectation_letters(q.function, q.observed, letters, sizeof letters);
+
+    /* 431d. Un caso per ogni strada: dopo un caso si rovescia l'ultimo ordine preso nel
+     * verso diritto, e quelli chiesti dopo si chiedono di nuovo. Una strada senza un punto
+     * è vuota: se non lo è, i casi non coprono tutto e il verificatore lo dice. */
+    const Distribution law = d;
+    int cases = 0;
+    answer[0] = point[0] = 0;
+    proof_reset();
+    proof_add("\\textbf{Proof.} The law has a density, so its distribution function $F(x)=\\Pr(%c\\le x)$ is continuous and single points have probability zero. "
+              "The probability of an interval is $F$ at its upper end, or $1$ if there is none, minus $F$ at its lower end, or $0$ if there is none; that of a complement is $1$ minus it.\n\n", d.observed);
+    for (int more = 1; more;) {
+        Node *value[2];
+        ds_event(&d, &q);
+        Node *result = d.why ? NULL : ds_probability(&d, value);
+        if (!result || d.why || syntax_error) { syntax_error = failure = NULL; return 0; }
+        if (ds_point(&d, letters, point, sizeof point)) {
+            char text[ANSWER_BYTES];
+            result = ds_gathered(expectation_positive(ds_short(exact_angles(result, 0, rat_int(0))), d.positive));
+            int written = cases < DS_CASES && node_latex(result, text, sizeof text) && text_add(answer, sizeof answer, "%s", cases ? ";\\quad " : "");
+            size_t start = strlen(answer);
+            cases++;
+            written = written && text_add(answer, sizeof answer, "%s", text) && ds_conditions(&d, answer, sizeof answer);
+            if (!written) { syntax_error = failure = NULL; return 0; }
+            ds_explain(&d, value, answer + start);
+        }
+        int last = d.asked;
+        unsigned turned = d.turned;
+        while (last && turned >> (last - 1) & 1) last--;
+        more = last > 0;
+        d = law;
+        if (more) d.turned = (turned & ((1u << (last - 1)) - 1)) | 1u << (last - 1);
+    }
+    const char *why = cases ? ds_certify(source, answer, point) : "no values of the letters were found for which the law exists";
+    syntax_error = failure = NULL;
+    explanation.steps = 0;
+    proof_add("%s$\\Box$", cases > 1 ? "These cases cover all the values of the letters. " : "");
+    if (why || proof_broken) return 0;
+    *verdict = (Verdict){.outcome = SOLVED, .detail = answer, .method = "by the distribution function of the law", .proof = proof_text, .certificate = certificate_text};
+    return 1;
+}
+
 /* Mean_{X\sim L}(g) o Prob_{X\sim L}(A) sotto una legge con nome: prima i
- * momenti (44i, 44o), poi una somma (423), le potenze (427) o un integrale
- * (417). Se nessuno decide, il motivo è quello dell'ultimo, che copre più
+ * momenti (44i, 44o), poi una somma (423), le potenze (427), la funzione di
+ * ripartizione (431) o un integrale (417). Se nessuno decide, il motivo è quello dell'ultimo, che copre più
  * funzioni. */
 static Verdict law_expectation(const char *formula) {
     Verdict moments = strstr(formula, "\\operatorname{Bin}") ? solve_binomial_mean(formula) : solve_law_mean(formula), other;
     if (moments.outcome == SOLVED) return moments;
-    return solve_count_mean(formula, &other) || solve_power_mean(formula, &other) || solve_expectation(formula, &other) ? other : moments;
+    return solve_count_mean(formula, &other) || solve_power_mean(formula, &other) || solve_distribution(formula, &other) || solve_expectation(formula, &other) ? other : moments;
 }
 
 /* =============================================================================
@@ -322439,9 +323212,6 @@ static Verdict law_expectation(const char *formula) {
  * che rifà la sostituzione da sé. */
 
 enum { COMPOSITION_CHILDREN = 24, COMPOSITION_SIDES = 6, COMPOSITION_POINTS = 40, COMPOSITION_LETTERS = 4, COMPOSITION_CONDITIONS = 8 };
-
-/* Ciò che separa un valore dalle sue condizioni. */
-static const char composition_joint[] = "\\quad\\text{for }";
 
 /* Una condizione left > bound sotto cui una media esiste. */
 typedef struct {
@@ -322538,7 +323308,7 @@ static int composition_child(Composition *c, const char *request, const Composit
         done = !why;
     }
     Verdict v;
-    if (!done && (solve_count_mean(request, &v) || solve_power_mean(request, &v) || solve_expectation(request, &v))) {
+    if (!done && (solve_count_mean(request, &v) || solve_power_mean(request, &v) || solve_distribution(request, &v) || solve_expectation(request, &v))) {
         done = v.outcome == SOLVED && v.detail && strncmp(v.detail, "\\nexists", 8) && snprintf(value, ANSWER_BYTES, "%s", v.detail) < ANSWER_BYTES;
         method = v.method;
         why = v.reason ? v.reason : "an expectation in the statement does not exist";
@@ -322745,7 +323515,7 @@ static int solve_composition(const char *formula, Verdict *verdict) {
     }
     syntax_error = failure = NULL;
     for (int i = 0; !c.why && i < chain.sides; i++) if (chain.tree[i]) expectation_letters(chain.tree[i], 0, letters, sizeof letters);
-    if (c.conditions) composition_parameters(source, letters, sizeof letters);
+    if (!c.why && (c.conditions || (chain.sides > 1 && *letters))) composition_parameters(source, letters, sizeof letters);
     if (!c.why && chain.sides == 1) {
         Rat exact = chain.tree[0] ? eval(chain.tree[0]) : rat_int(0);
         int written = chain.tree[0] && !failure && ((*letters && binomial_moment_formula(exact, answer, sizeof answer)) || rat_latex(exact, answer, sizeof answer));
@@ -325198,12 +325968,3172 @@ static Verdict prove_measures(const char *formula) {
         snprintf(method, sizeof method, "by the measures of the atoms, %d case%s of finite and infinite measures", msr.closed, msr.closed == 1 ? "" : "s");
     } else {
         msr_space_latex(detail, sizeof detail);
-        proof_add("Take $$%s.$$ The statement is %s in this space. $\\Box$", detail, exists ? "true" : "false");
+        proof_add("Take\n\\[ %s. \\]\nThe statement is %s in this space. $\\Box$", detail, exists ? "true" : "false");
         snprintf(method, sizeof method, "by a finite measure space");
     }
     failure = NULL;
     if (proof_broken) return (Verdict){.outcome = NOT_PROVED, .reason = "the written proof is too long" RESOURCE_LIMIT(RESOURCE_LENGTH)};
     return (Verdict){.outcome = truth ? PROVED : REFUTED, .detail = none ? NULL : detail, .proof = proof_text, .certificate = certificate_text, .method = method};
+}
+
+/* =============================================================================
+ * 429. DISUGUAGLIANZE TRA MEDIE, PER OGNI VARIABILE ALEATORIA
+ * =============================================================================
+ *
+ * A che cosa serve. I capitoli 44, 417 e 419 calcolano la media sotto una legge
+ * data. La teoria della misura chiede invece cose vere per ogni legge: quanta massa
+ * può stare lontano dalla media (Markov, Chebyshev, Cantelli), come si confrontano i
+ * momenti (Cauchy-Schwarz, Jensen), che cosa limita una varianza (Popoviciu).
+ *
+ *     \forall a\in\mathbb{R}\ \forall X\in L^{2}(\Omega)\
+ *         (a>0\implies\Pr(|X-\mathbb{E}[X]|\ge a)\le\frac{\operatorname{Var}(X)}{a^{2}})
+ *
+ * L'idea. L'integrale è lineare e monotono: se h(X) >= 0 quasi certamente, allora
+ * E[h(X)] >= 0. Una disuguaglianza tra funzioni di una variabile reale diventa così
+ * una disuguaglianza tra medie, e nessuno dei teoremi con un nome serve al motore:
+ * escono tutti dalla scelta di h. Ogni media diventa una lettera, il MOMENTO. Quel
+ * che resta da provare è una disuguaglianza tra numeri reali, e la prova prove().
+ *
+ * 429a. LA LETTURA. Una variabile X diventa una lettera reale x; |u| una lettera b
+ * con b^2 = u^2; \sqrt{u} una lettera g con g >= 0 e g^2 = u, e delle radici non resta
+ * traccia; un confronto la lettera j della sua indicatrice, con j^2 = j, e un evento
+ * composto un'espressione in quelle lettere. Ogni media è una somma di monomi, e a
+ * ogni monomio con le variabili corrisponde un momento. Se X e Y sono indipendenti,
+ * E[f(X) g(Y)] è il prodotto di due momenti.
+ *
+ * 429b. LA RICERCA DI h. Sia N la differenza tra i membri, un'espressione nei
+ * momenti p_k = E[F_k]. Se N è lineare, N = c + \sum c_k p_k, si ritorna alle
+ * funzioni: h(x) = c + \sum c_k F_k(x), e si prova h >= 0 per ogni x. Se nella tesi
+ * c'è una potenza della media m = E[X], si aggiunge \lambda (x - m), che ha media
+ * zero, con \lambda scelto perché h abbia in x = m derivata nulla: è la tangente. Per
+ * la varianza dà (x - m)^2, per E[X^4] >= E[X]^4 la retta tangente a x^4.
+ *
+ * 429c. QUANDO LA LINEARITÀ NON BASTA. Si aggiungono fatti sui momenti:
+ *
+ *   - il prodotto di due ipotesi, (x - a)(b - x) >= 0;
+ *   - Cauchy-Schwarz, E[w f g]^2 <= E[w f^2] E[w g^2], con f e g tra le funzioni
+ *     dell'enunciato: vale perché E[w (r f + g)^2] >= 0 per ogni r;
+ *   - per un evento L >= R, il segno di L - R dove vale e dove non vale. Con
+ *     f = L - R e g = 1 - j danno la disuguaglianza di Cantelli;
+ *   - Jensen, \phi(E[X]) <= E[\phi(X)], quando \phi'' >= 0;
+ *   - una funzione g >= 0 con E[g] <= 0 è zero quasi certamente: da Var(X) = 0 segue
+ *     X = E[X] quasi certamente;
+ *   - la negazione della tesi, per una prova per assurdo. Se \Pr(X > 0) <= 0 allora
+ *     X <= 0 quasi certamente, dunque E[X] <= 0.
+ *
+ * Se la tesi segue da un fatto T >= 0 e da un resto, N = \mu T + R, si prova prima
+ * R >= 0: spesso è un quadrato che dentro N non si vede.
+ *
+ * 429d. LA CONFUTAZIONE. Una disuguaglianza falsa è falsa di solito già per una
+ * variabile con due o tre valori. Si provano leggi con pochi atomi razionali, anche
+ * con media zero o uno, e il prodotto di leggi per le variabili indipendenti. Una
+ * media è allora una somma, e il conto è esatto.
+ *
+ * 429e. I MOMENTI DATI DALLE IPOTESI. Con E[X] = 3 e Var(X) = 2 tra le ipotesi una legge
+ * presa a caso non va quasi mai bene, e per la prova h va scelta tra infinite funzioni.
+ * Una legge sui punti x_1, ..., x_n è una lista di masse m_i >= 0, e in quelle masse tutto
+ * è lineare: la somma è 1, ogni ipotesi E[g_k(X)] = c_k è un'equazione, e la differenza
+ * tra i membri è \sum m_i h(x_i). La legge peggiore è dunque il minimo di un programma
+ * lineare, che il simplesso esatto trova (18p-260b):
+ *
+ *   - se il minimo smentisce la tesi, quella legge è il controesempio;
+ *   - altrimenti il simplesso dà anche un moltiplicatore y_k per ogni ipotesi, e per la
+ *     dualità h - \sum y_k (g_k - c_k) è >= 0 nei punti x_i. La sua media è la stessa di h,
+ *     perché le g_k - c_k hanno media zero. È la h che si cercava: la disuguaglianza si
+ *     prova poi per ogni x reale, non solo nei punti, come in 429b.
+ *
+ * Il programma lineare quindi propone e non decide, e nel certificato non compare. Per
+ * l'esempio sopra, con la tesi \Pr(|X - 3| >= 2) <= 1/2, il moltiplicatore è 1/4 e la
+ * funzione (x - 3)^2/4 - 1_{|x - 3| >= 2}: è la disuguaglianza di Chebyshev.
+ *
+ * I punti che contano spesso non sono nell'enunciato: possono stare in 14/3. Dove la
+ * funzione trovata è negativa una massa abbasserebbe ancora il minimo, e proprio lì si
+ * aggiungono punti prima di rifare il conto (generazione di colonne). Si smette quando il
+ * minimo smentisce la tesi, o quando la funzione non è negativa in nessun punto provato.
+ *
+ *   - Per la prova c'è anche un punto all'infinito nei due versi: conta solo il termine di
+ *     grado più alto, e così la funzione non può andare a -infinito.
+ *   - Se nessuna legge sui punti rispetta le ipotesi, i moltiplicatori della prima fase del
+ *     simplesso danno una funzione > 0 la cui media non può esserlo (lemma di Farkas): le
+ *     ipotesi si contraddicono e l'enunciato vale a vuoto. Con altri punti una legge può
+ *     comparire, perciò anche qui se ne aggiungono dove la funzione non è positiva.
+ *
+ * Le due ricerche si alternano a fette fisse (AGENTS.md, le due ricerche). Il
+ * certificato mean-inequality è nel capitolo 429 di checker.c, che rifà da sé la
+ * lettura, le medie e i testi dei figli, e controlla che ogni espressione scritta
+ * esista.
+ *
+ * Fuori: le successioni di variabili, le medie condizionate (44b), le ipotesi su una
+ * legge, Hölder con esponenti qualsiasi. */
+
+enum {
+    MI_VARIABLES = 4, MI_PARAMETERS = 12, MI_SIDES = 4, MI_SETS = 6, MI_FACTORS = 6, MI_ROWS = 24, MI_MARKS = 8, MI_SIGNS = 5,
+    MI_ITEMS = 48,       /* ipotesi e fatti, come nel verificatore */
+    MI_DECLARED = 40,    /* lettere per moduli, eventi e momenti */
+    MI_BRANCHES = 32,    /* figli di un passo */
+    MI_CHILDREN = 96,    /* figli del certificato */
+    MI_CACHE = 400,      /* domande diverse */
+    MI_ASKS = 160,       /* domande portate a prove() */
+    MI_POINTS = 80,      /* punti con cui si scarta una domanda falsa */
+    MI_ATOMS = 9,
+    MI_SLICE = 700,      /* leggi provate prima di ogni tappa della dimostrazione */
+    MI_REFUSALS = 12     /* confutazioni respinte dal verificatore prima di smettere */
+};
+
+/* Le relazioni, nell'ordine dei codici del certificato: il segno di L - R con cui
+ * valgono (1 negativo, 2 zero, 4 positivo) e la loro negazione. */
+static const struct { const char *word; int opposite, holds; } mi_relation[] = {
+    {"\\le", 3, 3}, {"\\ge", 2, 6}, {"<", 1, 1}, {">", 0, 4}, {"=", 5, 2}, {"\\ne", 4, 5}, {"\\leq", 3, 3}, {"\\geq", 2, 6}, {"\\neq", 4, 5}
+};
+
+/* Un testo dell'enunciato in corso, sullo heap perché le chiamate di prove()
+ * svuotano l'arena. */
+typedef struct MiText {
+    struct MiText *next;
+    char text[];
+} MiText;
+
+/* Una lettera nuova: con relation da 0 a 5 l'indicatrice di left R right, con
+ * MI_MODULUS il modulo |left|, con MI_ROOT la radice \sqrt{left}, con MI_MOMENT la
+ * media di left. depends sono le variabili da cui dipende, un bit ciascuna; growth
+ * il grado con cui cresce, o -1; finite è 1 se il momento è finito. lead, se non è
+ * NULL, è il monomio che un momento composto, come E[(X - m)^2], sostituisce. */
+enum { MI_MODULUS = -1, MI_ROOT = -2, MI_MOMENT = -3 };
+typedef struct {
+    char letter;
+    int relation, growth, finite;
+    unsigned depends;
+    const char *left, *right, *lead;
+} MiLetter;
+
+/* Un enunciato sui numeri reali: il suo certificato, o NULL se non è provato. */
+typedef struct { const char *request, *certificate; } MiChild;
+
+/* Un passo provato: le voci usate, per indice, e i figli. Con same è la voce use[0]
+ * scritta in un altro modo, e i figli non servono. */
+typedef struct {
+    int same, uses, children, use[MI_ITEMS];
+    const MiChild *child[MI_BRANCHES];
+} MiStep;
+
+/* Una voce della dimostrazione: un'ipotesi, o un fatto low R high, di testo text.
+ * random è 1 se contiene le variabili. weight è la voce che dà il segno (il peso di
+ * Cauchy-Schwarz, l'argomento di Jensen, la funzione di media nulla), o -1; owner,
+ * per la media di un confronto quasi certo, è la voce del confronto; variable la
+ * variabile della funzione di Jensen, low. head e tail sono le righe del certificato
+ * prima e dopo quella che nomina altre voci. mean sono le tre medie di
+ * Cauchy-Schwarz. MI_DENY è la negazione della tesi, per una prova per assurdo. */
+typedef enum { MI_GIVEN, MI_POINTWISE, MI_MEAN, MI_DERIVE, MI_GRAM, MI_CONVEX, MI_ZERO, MI_DENY } MiKind;
+typedef struct {
+    MiKind kind;
+    int relation, random, weight, owner;
+    char variable;
+    const char *text, *low, *high, *head, *tail, *mean[3];
+    MiStep step;
+} MiItem;
+
+/* Una legge finita: i pesi degli atomi, i valori delle variabili e dei parametri. */
+typedef struct {
+    int atoms;
+    Frac weight[MI_ATOMS], at[MI_ATOMS][MI_VARIABLES], given[MI_PARAMETERS];
+} MiLaw;
+
+/* L'enunciato in corso. variable[v] è la variabile, value[v] la sua lettera reale;
+ * side e relation sono la tesi, claim il suo testo; body sono le righe delle medie
+ * della sorgente. centered chiede i momenti centrati; factor sono i fattori scritti
+ * nelle medie, come X + 1, per Cauchy-Schwarz. */
+static struct {
+    MiText *texts;
+    int variables, parameters, degree, declared, items, sets, sides, centered, factors, asked, cached, refusals, extreme;
+    unsigned uses, set[MI_SETS];
+    char variable[MI_VARIABLES], value[MI_VARIABLES], parameter[MI_PARAMETERS];
+    MiLetter letter[MI_DECLARED];
+    MiItem item[MI_ITEMS];
+    const char *side[MI_SIDES], *claim, *why, *factor[MI_FACTORS];
+    int relation[MI_SIDES];
+    MiChild cache[MI_CACHE];
+    MiStep last;
+    DtText body;
+    unsigned long long seed;
+    MiLaw law;
+} mi;
+
+/* --- I testi. --- */
+
+/* Porta il testo di out tra quelli dell'enunciato, e svuota out. */
+static const char *mi_keep(DtText *out) {
+    size_t n = out->text && !out->broken ? out->used : 0;
+    MiText *kept = malloc(sizeof *kept + n + 1);
+    if (!kept || out->broken) mi.why = "not enough memory for the statement on expectations";
+    if (kept) {
+        if (n) memcpy(kept->text, out->text, n);
+        kept->text[n] = 0;
+        kept->next = mi.texts;
+        mi.texts = kept;
+    }
+    free(out->text);
+    *out = (DtText){0};
+    return kept ? kept->text : "";
+}
+
+/* Aggiunge a out i primi n byte di s nella scrittura comune, che è quella del
+ * verificatore: senza spazi e comandi senza significato, con uno spazio solo tra un
+ * comando e una lettera. I testi si confrontano segno per segno. */
+static void mi_put(DtText *out, const char *s, size_t n) {
+    static const char *const ignored[] = {"\\left", "\\right", "\\quad", "\\qquad", "\\displaystyle"};
+    for (size_t i = 0; i < n;) {
+        size_t length = 1, end = out->used;
+        int skip = isspace((unsigned char)s[i]) != 0;
+        if (s[i] == '\\' && i + 1 < n && strchr(",;!: ", s[i + 1])) { i += 2; continue; }
+        if (s[i] == '\\') while (i + length < n && isalpha((unsigned char)s[i + length])) length++;
+        for (size_t k = 0; k < sizeof ignored / sizeof *ignored; k++) skip |= length == strlen(ignored[k]) && !strncmp(s + i, ignored[k], length);
+        if (!skip) {
+            while (end && isalpha((unsigned char)out->text[end - 1])) end--;
+            if (isalpha((unsigned char)s[i]) && end && end < out->used && out->text[end - 1] == '\\') dt_put(out, " ");
+            dt_put(out, "%.*s", (int)length, s + i);
+        }
+        i += length;
+    }
+}
+static void mi_add(DtText *out, const char *s) { mi_put(out, s, strlen(s)); }
+
+/* Un testo nuovo, con la sintassi di printf, nella scrittura comune. */
+static const char *mi_format(const char *format, ...) {
+    char *raw = NULL;
+    DtText out = {0};
+    va_list list, again;
+    va_start(list, format);
+    va_copy(again, list);
+    int n = vsnprintf(NULL, 0, format, list);
+    va_end(list);
+    if (n >= 0 && (raw = malloc((size_t)n + 1))) { vsnprintf(raw, (size_t)n + 1, format, again); mi_add(&out, raw); }
+    else mi.why = "not enough memory for the statement on expectations";
+    va_end(again);
+    free(raw);
+    return mi_keep(&out);
+}
+
+/* La lunghezza del gruppo che comincia in s, o 0. */
+static size_t mi_group(const char *s) {
+    int depth = 0;
+    if (!*s || !strchr("([{", *s)) return 0;
+    for (size_t i = 0; s[i]; i++) {
+        depth += strchr("([{", s[i]) != NULL;
+        depth -= strchr(")]}", s[i]) != NULL;
+        if (!depth) return i + 1;
+    }
+    return 0;
+}
+
+/* La posizione della prima parola di words fuori da ogni gruppo, nei primi n byte di
+ * s; n se non c'è. *which è il suo numero. */
+static size_t mi_find(const char *s, size_t n, const char *const *words, int count, int *which) {
+    int depth = 0;
+    for (size_t i = 0; i < n;) {
+        size_t length = 1;
+        if (s[i] == '\\') while (i + length < n && isalpha((unsigned char)s[i + length])) length++;
+        for (*which = 0; !depth && *which < count; ++*which)
+            if (strlen(words[*which]) == length && !strncmp(s + i, words[*which], length)) return i;
+        if (length == 1) depth += (strchr("([{", s[i]) != NULL) - (strchr(")]}", s[i]) != NULL);
+        i += length;
+    }
+    return n;
+}
+
+static const char *const mi_joins[] = {",", "\\land", "\\wedge"}, *const mi_implies[] = {"\\implies", "\\Rightarrow"};
+
+/* Toglie le parentesi che chiudono tutto il testo. */
+static void mi_strip(const char **s, size_t *n) {
+    while (*n > 1 && **s == '(' && mi_group(*s) == *n) { ++*s; *n -= 2; }
+}
+
+/* Divide una catena di confronti nei membri side, lunghi length, con le relazioni in
+ * relation. Ritorna il numero delle relazioni, o 0. */
+static int mi_chain(const char *s, size_t n, const char *side[MI_SIDES], size_t length[MI_SIDES], int relation[MI_SIDES]) {
+    const char *words[9];
+    for (int k = 0; k < 9; k++) words[k] = mi_relation[k].word;
+    for (int links = 0; links < MI_SIDES; links++) {
+        int which;
+        size_t cut = mi_find(s, n, words, 9, &which);
+        side[links] = s;
+        length[links] = cut;
+        if (!cut) return 0;
+        if (cut == n) return links;
+        relation[links] = which < 6 ? which : which == 6 ? 0 : which == 7 ? 1 : 5;
+        cut += strlen(words[which]);
+        s += cut;
+        n -= cut;
+    }
+    return 0;
+}
+
+/* Prosegue *s oltre word, se comincia così. */
+static int mi_take(const char **s, const char *word) {
+    const char *at = *s + (**s == ' ');
+    size_t n = strlen(word);
+    if (strncmp(at, word, n) || (word[0] == '\\' && isalpha((unsigned char)word[n - 1]) && isalpha((unsigned char)at[n]))) return 0;
+    *s = at + n;
+    return 1;
+}
+
+/* 1 se la lettera name compare in s fuori dai comandi. */
+static int mi_names(const char *s, char name) {
+    for (size_t i = 0; s[i]; i++) {
+        if (s[i] == '\\') while (isalpha((unsigned char)s[i + 1])) i++;
+        else if (s[i] == name) return 1;
+    }
+    return 0;
+}
+
+/* L'indice della lettera marcata (indicatrice o modulo) di nome name, o -1. */
+static int mi_mark_index(char name) {
+    for (int k = 0; k < mi.declared; k++) if (mi.letter[k].relation != MI_MOMENT && mi.letter[k].letter == name) return k;
+    return -1;
+}
+
+/* Aggiunge a marked le lettere marcate di cui parla s, un bit per indice. */
+static void mi_text_marks(const char *s, unsigned long long *marked) {
+    for (int k = mi.declared - 1; k >= 0; k--) {
+        const MiLetter *d = &mi.letter[k];
+        if (d->relation == MI_MOMENT || (*marked >> k & 1) || !mi_names(s, d->letter)) continue;
+        *marked |= 1ull << k;
+        mi_text_marks(d->left, marked);
+        if (d->right) mi_text_marks(d->right, marked);
+    }
+}
+
+/* Aggiunge a out il testo s con ogni lettera marcata al valore dato da choice (un
+ * bit per indice), e con by, tra parentesi, al posto della lettera t. */
+static void mi_fill(DtText *out, const char *s, unsigned long long choice, char t, const char *by) {
+    for (size_t i = 0, step; s[i]; i += step) {
+        for (step = 1; s[i] == '\\' && isalpha((unsigned char)s[i + step]);) step++;
+        int k = step == 1 ? mi_mark_index(s[i]) : -1, up = k >= 0 && (choice >> k & 1);
+        if (t && step == 1 && s[i] == t) { mi_add(out, "("); mi_add(out, by); mi_add(out, ")"); }
+        else if (k < 0 || mi.letter[k].relation == MI_ROOT) mi_put(out, s + i, step);
+        else if (mi.letter[k].relation >= 0) mi_add(out, up ? "(1)" : "(0)");
+        else {
+            mi_add(out, up ? "(" : "(-(");
+            mi_fill(out, mi.letter[k].left, choice, 0, NULL);
+            mi_add(out, up ? ")" : "))");
+        }
+    }
+}
+
+/* --- Le lettere e i polinomi. --- */
+
+/* Una lettera che l'enunciato non usa, la prima di prefer se si può. */
+static char mi_fresh(const char *prefer) {
+    static const char all[] = "pqrsuvwtmkxyzabcjlhgdfoPQSTUVWXYZABGHJKLM";
+    for (int pass = 0; pass < 2; pass++)
+        for (const char *c = pass ? all : prefer; *c; c++) {
+            int taken = memchr(mi.parameter, *c, (size_t)mi.parameters) || memchr(mi.value, *c, (size_t)mi.variables);
+            for (int k = 0; k < mi.declared; k++) taken |= mi.letter[k].letter == *c;
+            if (!taken) return *c;
+        }
+    mi.why = "too many letters in the statement on expectations" RESOURCE_LIMIT(RESOURCE_SIZE);
+    return 'p';
+}
+
+/* Svuota l'arena e ridà alle lettere i loro atomi, sempre nello stesso ordine: lo
+ * stesso monomio si scrive così sempre allo stesso modo. */
+static void mi_reset(void) {
+    integral_reset();
+    syntax_error = NULL;
+    for (int v = 0; v < mi.variables; v++) atom_var(mi.value[v]);
+    for (int k = 0; k < mi.declared; k++) atom_var(mi.letter[k].letter);
+    for (int i = 0; i < mi.parameters; i++) atom_var(mi.parameter[i]);
+}
+
+/* Il valore esatto dell'espressione text. */
+static Rat mi_eval(const char *text) {
+    const Node *tree = failure ? NULL : text_tree(text);
+    if (!tree) { if (!failure) fail("an expression of the statement on expectations is not read"); return rat_int(0); }
+    return eval(tree);
+}
+
+/* Le variabili da cui dipende l'atomo, un bit per ciascuna. */
+static unsigned mi_depends(int atom) {
+    unsigned found = 0;
+    for (int v = 0; v < mi.variables; v++) if (atom_involves(atom, atom_var(mi.value[v]))) found |= 1u << v;
+    for (int k = 0; k < mi.declared; k++) if (mi.letter[k].depends && atom_involves(atom, atom_var(mi.letter[k].letter))) found |= mi.letter[k].depends;
+    return found;
+}
+static unsigned mi_poly_depends(Poly p) {
+    unsigned found = 0;
+    for (int i = 0; i < p.count; i++) for (int f = 0; f < p.term[i].mono.count; f++) found |= mi_depends(p.term[i].mono.factor[f].atom);
+    return found;
+}
+
+/* Le variabili nominate dal testo s, anche dove si cancellano, come in X - X: è così
+ * che le conta il verificatore. */
+static unsigned mi_text_depends(const char *s) {
+    unsigned found = 0;
+    for (int v = 0; v < mi.variables; v++) if (mi_names(s, mi.value[v])) found |= 1u << v;
+    for (int k = 0; k < mi.declared; k++) if (mi.letter[k].depends && mi_names(s, mi.letter[k].letter)) found |= mi.letter[k].depends;
+    return found;
+}
+
+/* Divide m nel monomio con le variabili e in quello senza. */
+static void mi_split(const Mono *m, Mono *random, Mono *fixed) {
+    random->count = fixed->count = 0;
+    for (int f = 0; f < m->count; f++) {
+        Mono *to = mi_depends(m->factor[f].atom) ? random : fixed;
+        to->factor[to->count++] = m->factor[f];
+    }
+}
+
+/* p con j^2 = j per ogni indicatrice, b^2 = u^2 per ogni modulo e g^2 = u per ogni
+ * radice. */
+static Poly mi_reduce(Poly p) {
+    for (int k = mi.declared - 1; k >= 0 && !failure; k--) {
+        const MiLetter *d = &mi.letter[k];
+        int x = atom_var(d->letter);
+        if (d->relation == MI_MOMENT || !poly_involves(p, x)) continue;
+        Rat inside = d->relation < 0 ? mi_eval(d->left) : rat_int(0);
+        if (!poly_is_one(inside.den)) { fail("an absolute value or a root of a quotient in the statement on expectations"); break; }
+        Poly square = d->relation == MI_ROOT ? inside.num : poly_mul(inside.num, inside.num), sum = poly_const(num_int(0));
+        for (int i = 0; i < p.count && !failure; i++) {
+            Term t = p.term[i];
+            Frac e = mono_exponent(&t.mono, x);
+            long long power = frac_is_int(e) && frac_sign(e) > 0 ? frac_num(e) : 0;
+            if (power < 2) { sum = poly_add(sum, poly_term(t), 0); continue; }
+            t.mono = mono_with_exponent(&t.mono, x, frac_int(d->relation < 0 ? power % 2 : 1));
+            Poly piece = poly_term(t);
+            for (long long n = power / 2; d->relation < 0 && n > 0 && !failure; n--) piece = poly_mul(piece, square);
+            sum = poly_add(sum, piece, 0);
+        }
+        p = sum;
+    }
+    return p;
+}
+
+static void mi_put_poly(DtText *out, Poly p);
+
+/* Scrive i fattori di m con esponente positivo, o con over = 1 negativo; una potenza
+ * con l'esponente letterale porta il segno in alto, e sta sempre sopra. Gli
+ * esponenziali si riuniscono, e^{u} e^{v} = e^{u+v}: è un numero positivo di cui si
+ * confronta l'esponente. Ritorna il numero dei fattori. */
+static int mi_put_factors(DtText *out, const Mono *m, int over) {
+    static char text[ANSWER_BYTES];
+    int written = 0, base = atom_var('e'), joined = 0;
+    Poly exponent = poly_const(num_int(0));
+    for (int f = 0; f < m->count && !over; f++) {
+        const Atom *a = &atoms[m->factor[f].atom];
+        if (a->kind != ATOM_POW || a->base != BASE_ATOM || a->id != base || !a->exponent.count) continue;
+        exponent = poly_add(exponent, poly_term((Term){num_frac(m->factor[f].exp), a->exponent}), 0);
+        joined++;
+    }
+    if (joined > 1) {
+        written++;
+        mi_add(out, "e^{");
+        mi_put_poly(out, exponent);
+        mi_add(out, "}");
+    }
+    for (int f = 0; f < m->count; f++) {
+        Factor factor = m->factor[f];
+        const Atom *a = &atoms[factor.atom];
+        if (joined > 1 && a->kind == ATOM_POW && a->base == BASE_ATOM && a->id == base && a->exponent.count) continue;
+        int below = frac_sign(factor.exp) < 0 && !(atoms[factor.atom].kind == ATOM_POW && atoms[factor.atom].exponent.count);
+        if (below != over) continue;
+        Mono one = mono_atom(factor.atom, below ? frac_neg(factor.exp) : factor.exp);
+        if (!mono_latex(&one, text, sizeof text)) { fail("an expression of the statement on expectations cannot be written"); return written; }
+        if (written++) mi_add(out, "\\cdot");
+
+        /* \ln|x| si riscrive \ln(x): dove il logaritmo c'era, x era positivo. */
+        for (char *bar = text, open = '('; (bar = strchr(bar, '|')) != NULL; open = open == '(' ? ')' : '(') *bar = open;
+        mi_add(out, text);
+    }
+    return written;
+}
+
+/* Scrive il polinomio p, coi prodotti segnati da \cdot. */
+static void mi_put_poly(DtText *out, Poly p) {
+    p = poly_without_ones(p);
+    if (!p.count) mi_add(out, "0");
+    for (int i = 0; i < p.count && !failure; i++) {
+        const Term *t = &p.term[i];
+        Frac c = t->coef.re;
+        DtText over = {0}, under = {0};
+        if (!frac_is_zero(t->coef.im) || frac_is_big(c)) { fail("a coefficient of the statement on expectations cannot be written"); break; }
+        if (frac_sign(c) < 0) { mi_add(out, "-"); c = frac_neg(c); }
+        else if (i) mi_add(out, "+");
+        int above = mi_put_factors(&over, &t->mono, 0), below = mi_put_factors(&under, &t->mono, 1), unit = frac_num(c) == 1 && frac_is_int(c);
+        if (below) {
+            dt_put(out, "\\frac{");
+            if (!above || frac_num(c) != 1) dt_put(out, above ? "%lld\\cdot" : "%lld", (long long)frac_num(c));
+            if (above) mi_add(out, over.text);
+            dt_put(out, "}{");
+            if (!frac_is_int(c)) dt_put(out, "%lld\\cdot", (long long)frac_den(c));
+            mi_add(out, under.text);
+            dt_put(out, "}");
+        } else {
+            if (!unit || !above) dt_put(out, frac_is_int(c) ? "%lld" : "\\frac{%lld}{%lld}", (long long)frac_num(c), (long long)frac_den(c));
+            if (!unit && above) dt_put(out, "\\cdot");
+            if (above) mi_add(out, over.text);
+        }
+        free(over.text);
+        free(under.text);
+    }
+}
+
+/* Il testo di r. */
+static const char *mi_write(Rat r) {
+    DtText out = {0};
+    int whole = poly_is_one(r.den);
+    if (!whole) dt_put(&out, "\\frac{");
+    mi_put_poly(&out, r.num);
+    if (!whole) { dt_put(&out, "}{"); mi_put_poly(&out, r.den); dt_put(&out, "}"); }
+    return mi_keep(&out);
+}
+
+/* Il grado con cui cresce il monomio m nelle variabili, o -1 se non è una potenza. */
+static int mi_growth(const Mono *m) {
+    int degree = 0;
+    for (int f = 0; f < m->count; f++) {
+        int atom = m->factor[f].atom, each = -1;
+        Frac e = m->factor[f].exp;
+        if (!mi_depends(atom)) continue;
+        if (atoms[atom].kind == ATOM_VAR && frac_is_int(e) && frac_sign(e) > 0) {
+            int k = mi_mark_index((char)atoms[atom].id);
+            each = k < 0 ? 1 : mi.letter[k].growth;
+        }
+        if (each < 0 || frac_num(e) > 64) return -1;
+        degree += each * (int)frac_num(e);
+    }
+    return degree;
+}
+static int mi_poly_growth(Rat r) {
+    int degree = 0;
+    if (failure || mi_poly_depends(r.den)) return -1;
+    for (int i = 0; i < r.num.count; i++) {
+        int each = mi_growth(&r.num.term[i].mono);
+        if (each < 0) return -1;
+        if (each > degree) degree = each;
+    }
+    return degree;
+}
+
+/* Dichiara una lettera. Ritorna il suo indice. */
+static int mi_declare(MiLetter d) {
+    if (mi.declared == MI_DECLARED) { mi.why = "too many expectations in one statement" RESOURCE_LIMIT(RESOURCE_SIZE); return 0; }
+    mi.letter[mi.declared] = d;
+    return mi.declared++;
+}
+
+/* L'indice del momento di function, che cresce con grado growth; nuovo se manca.
+ * prefer sono i nomi preferiti. */
+static int mi_moment(const char *function, int growth, const char *lead, const char *prefer) {
+    for (int k = 0; k < mi.declared; k++) if (mi.letter[k].relation == MI_MOMENT && !strcmp(mi.letter[k].left, function)) return k;
+    int finite = growth >= 0 && growth <= mi.degree;
+    return mi_declare((MiLetter){.letter = mi_fresh(prefer), .relation = MI_MOMENT, .growth = growth, .finite = finite, .left = function, .lead = lead});
+}
+
+/* Il momento m = E[X_v]. */
+static int mi_first(int v) {
+    char name[2] = {mi.value[v], 0};
+    return mi_moment(mi_format("%s", name), 1, NULL, v ? "nuv" : "mpq");
+}
+
+/* 1 se le variabili di mask sono indipendenti tra loro. */
+static int mi_independent(unsigned mask) {
+    int found = 0;
+    for (int k = 0; k < mi.sets; k++) found |= !(mask & ~mi.set[k]);
+    return found;
+}
+
+/* --- 429a. Le medie. --- */
+
+/* Una riga di una media: coefficient per il prodotto dei momenti di indice moment. */
+typedef struct {
+    int factors, moment[MI_VARIABLES];
+    Rat coefficient;
+} MiRow;
+
+/* I momenti centrati che servono a p: per ogni x^2, e per ogni x y di variabili non
+ * indipendenti, E[(x - m)(y - n)] prende il posto di E[x y]. */
+static void mi_center(Poly p) {
+    for (int i = 0; i < p.count && !failure; i++) {
+        Mono random, fixed;
+        mi_split(&p.term[i].mono, &random, &fixed);
+        int v[2], count = 0;
+        for (int f = 0; f < random.count; f++)
+            for (int w = 0; w < mi.variables; w++)
+                if (random.factor[f].atom == atom_var(mi.value[w]) && frac_is_int(random.factor[f].exp))
+                    for (long long n = frac_num(random.factor[f].exp); n > 0; n--) if (count++ < 2) v[count - 1] = w;
+        if (count != 2 || mi_growth(&random) != 2 || (v[0] != v[1] && mi_independent(1u << v[0] | 1u << v[1]))) continue;
+        char m = mi.letter[mi_first(v[0])].letter, n = mi.letter[mi_first(v[1])].letter, x = mi.value[v[0]], y = mi.value[v[1]];
+        const char *centered = v[0] == v[1] ? mi_format("(%c-%c)^{2}", x, m) : mi_format("(%c-%c)\\cdot(%c-%c)", x, m, y, n);
+        mi_moment(centered, 2, v[0] == v[1] ? mi_format("%c^{2}", x) : mi_format("%c\\cdot %c", x, y), "vwc");
+    }
+}
+
+/* 1 se il coefficiente c si riconosce diverso da zero, come nel verificatore: un
+ * numero per potenze negative ed esponenziali. */
+static int mi_nonzero(Rat c) {
+    if (c.num.count != 1) return 0;
+    const Mono *m = &c.num.term[0].mono;
+    for (int f = 0; f < m->count; f++) {
+        const Atom *a = &atoms[m->factor[f].atom];
+        if (frac_sign(m->factor[f].exp) > 0 && !(a->kind == ATOM_POW && a->exponent.count)) return 0;
+    }
+    return 1;
+}
+
+/* Scrive g, una somma di monomi, come righe. Ritorna il loro numero, o -1 se serve
+ * un momento che non si sa finito. */
+static int mi_rows(const char *g, MiRow row[MI_ROWS], int stated) {
+    int count = 0, infinite = -1;
+    mi_reset();
+    Rat value = mi_eval(g);
+    Poly p = mi_reduce(value.num);
+    if (failure || mi_poly_depends(value.den)) return -1;
+    Rat over = {poly_const(num_int(1)), value.den};
+
+    /* I momenti composti, dall'ultimo: ognuno toglie il suo monomio. */
+    if (mi.centered) mi_center(p);
+    for (int k = mi.declared - 1; k >= 0 && !failure; k--) {
+        const MiLetter *d = &mi.letter[k];
+        if (d->relation != MI_MOMENT || !d->lead) continue;
+        Mono lead = mi_eval(d->lead).num.term[0].mono;
+        Poly f = mi_reduce(mi_eval(d->left).num), c = poly_const(num_int(0)), unit = c;
+        for (int side = 0; side < 2 && !failure; side++) {
+            Poly from = side ? f : p;
+            for (int i = 0; i < from.count; i++) {
+                Mono random, fixed;
+                mi_split(&from.term[i].mono, &random, &fixed);
+                if (mono_cmp(&random, &lead)) continue;
+                Poly part = poly_term((Term){from.term[i].coef, fixed});
+                if (side) unit = poly_add(unit, part, 0); else c = poly_add(c, part, 0);
+            }
+        }
+        if (failure || !c.count || !poly_is_constant(unit) || !unit.count) continue;
+        c = poly_mul(c, poly_const(num_inv(unit.term[0].coef)));
+        p = mi_reduce(poly_add(p, poly_mul(c, f), 1));
+        if (count == MI_ROWS) return -1;
+        row[count++] = (MiRow){1, {k}, rat_mul((Rat){c, poly_const(num_int(1))}, over)};
+    }
+
+    /* Gli altri monomi: uno per riga, con i coefficienti raccolti. */
+    Mono seen[MI_ROWS];
+    int first = count;
+    for (int i = 0; i < p.count && !failure; i++) {
+        Mono random, fixed;
+        mi_split(&p.term[i].mono, &random, &fixed);
+        Rat c = rat_mul((Rat){poly_term((Term){p.term[i].coef, fixed}), poly_const(num_int(1))}, over);
+        int k = first;
+        while (k < count && mono_cmp(&seen[k], &random)) k++;
+        if (k < count) { row[k].coefficient = rat_add(row[k].coefficient, c, 0); continue; }
+        if (count == MI_ROWS) return -1;
+        seen[count] = random;
+        row[count++] = (MiRow){0, {0}, c};
+    }
+    for (int k = first; k < count && !failure; k++) {
+        /* Le classi di fattori con variabili in comune: se sono indipendenti, e
+         * tutte integrabili, la media è il prodotto delle medie. */
+        unsigned mask[MI_VARIABLES], all = 0;
+        Mono part[MI_VARIABLES];
+        int classes = 0, split = 1;
+        for (int f = 0; f < seen[k].count; f++) {
+            unsigned depends = mi_depends(seen[k].factor[f].atom);
+            Mono joined = mono_atom(seen[k].factor[f].atom, seen[k].factor[f].exp);
+            all |= depends;
+            for (int c = 0; c < classes;) {
+                if (!(mask[c] & depends)) { c++; continue; }
+                joined = mono_mul(&joined, &part[c]);
+                depends |= mask[c];
+                part[c] = part[--classes];
+                mask[c] = mask[classes];
+            }
+            part[classes] = joined;
+            mask[classes++] = depends;
+        }
+        for (int c = 0; c < classes; c++) { int growth = mi_growth(&part[c]); split &= growth >= 0 && growth <= mi.degree; }
+        if (classes > 1 && !(split && mi_independent(all))) { classes = 1; part[0] = seen[k]; mask[0] = all; }
+        for (int c = 0; c < classes; c++) {
+            const char *text = mi_write((Rat){poly_term((Term){num_int(1), part[c]}), poly_const(num_int(1))});
+            int v = 0;
+            while (v < mi.variables - 1 && mask[c] != 1u << v) v++;
+            int m = strlen(text) == 1 && text[0] == mi.value[v] ? mi_first(v) : mi_moment(text, mi_growth(&part[c]), NULL, "pqrsuw");
+            row[k].moment[c] = m;
+            if (mi.letter[m].finite) continue;
+            if (!stated || infinite >= 0 || !mi_nonzero(row[k].coefficient)) return -1;
+            infinite = m;
+        }
+        row[k].factors = classes;
+    }
+    if (failure || mi.why) return -1;
+    if (infinite >= 0) mi.letter[infinite].finite = 1;
+    return count;
+}
+
+/* La media della funzione g: aggiunge a lines la sua voce, e ne ritorna il testo.
+ * stated è 1 se la media è scritta nella sorgente, e allora è finita per ipotesi: se
+ * i suoi pezzi non lo sono, il momento è quello di g intera. NULL se non si può. */
+static const char *mi_mean(const char *g, DtText *lines, int stated) {
+    MiRow row[MI_ROWS];
+    int before = mi.declared, rows = mi_rows(g, row, stated), whole = -1;
+    if (mi.why) return NULL;
+    if (rows < 0) {
+        failure = NULL;
+        mi.declared = before;
+        for (int k = 0; k < before; k++) if (mi.letter[k].relation == MI_MOMENT && !strcmp(mi.letter[k].left, g)) whole = k;
+        if (whole < 0 && !stated) return NULL;
+        if (whole < 0) whole = mi_moment(mi_format("%s", g), -1, NULL, "pqrsuw");
+        mi.letter[whole].finite = 1;
+        mi_reset();
+        row[0] = (MiRow){1, {whole}, rat_int(1)};
+        rows = 1;
+    }
+
+    /* Il valore, e le righe. */
+    DtText list = {0};
+    Rat total = rat_int(0);
+    for (int k = 0; k < rows; k++) {
+        Rat term = row[k].coefficient;
+        dt_put(&list, "row %d", row[k].factors);
+        for (int c = 0; c < row[k].factors; c++) {
+            char name = mi.letter[row[k].moment[c]].letter;
+            dt_put(&list, " %c", name);
+            term = rat_mul(term, rat_atom(atom_var(name)));
+        }
+        dt_put(&list, "\n");
+        composition_entry(&list, "coefficient", mi_write(row[k].coefficient));
+        total = rat_add(total, term, 0);
+    }
+    const char *text = mi_write(total);
+    if (failure || mi.why || list.broken) { failure = NULL; free(list.text); return NULL; }
+    composition_entry(lines, "mean", text);
+    dt_put(lines, "rows %d\n%s", rows, rows ? list.text : "");
+    free(list.text);
+    return text;
+}
+
+static void mi_rewrite(DtText *out, const char *s, size_t n, int random);
+static const char *mi_side(const char *s, size_t n, int random) {
+    DtText out = {0};
+    mi_rewrite(&out, s, n, random);
+    return mi_keep(&out);
+}
+
+/* Aggiunge a out la lettera di |left| o di \sqrt{left}, o l'indicatrice di left R
+ * right. Come ck_mi_letter(): un confronto letto da destra ha la stessa lettera j, la
+ * negazione è (1-j). */
+static void mi_mark(DtText *out, int relation, const char *left, const char *right) {
+    int marks = 0;
+    for (int k = 0; k < mi.declared; k++) for (int turned = 0; turned < 1 + (relation >= 0); turned++) {
+        const MiLetter *d = &mi.letter[k];
+        int same = turned && relation < 4 ? relation ^ 1 : relation, negated = relation >= 0 && d->relation == mi_relation[same].opposite;
+        marks += !turned && d->relation != MI_MOMENT;
+        if ((d->relation != same && !negated) || strcmp(d->left, turned ? right : left) || (relation >= 0 && strcmp(d->right, turned ? left : right))) continue;
+        mi_add(out, mi_format(negated ? "(1-%c)" : "%c", d->letter));
+        return;
+    }
+    if (marks == MI_MARKS) { mi.why = "too many events and absolute values in one statement" RESOURCE_LIMIT(RESOURCE_SIZE); return; }
+    mi_reset();
+    Rat u = mi_eval(left);
+    unsigned depends = mi_text_depends(left) | (right ? mi_text_depends(right) : 0);
+    int growth = relation < 0 ? mi_poly_growth(u) : 0;
+    if (relation == MI_ROOT && growth > 0) growth = (growth + 1) / 2;
+    if (failure) { mi.why = failure; failure = NULL; }
+    char name = mi_fresh(relation == MI_MODULUS ? "bcd" : relation < 0 ? "gh" : "jkl");
+    mi_declare((MiLetter){.letter = name, .relation = relation, .growth = growth, .depends = depends, .left = left, .right = right});
+    mi_put(out, &name, 1);
+}
+
+/* Come ck_mi_connective(): divide l'evento s in due pezzi, e ritorna '|', '&', '!' o,
+ * per un confronto solo, 0. */
+static char mi_connective(const char **s, size_t *n, size_t *cut, size_t *rest) {
+    static const char *const either[] = {"\\lor", "\\vee"}, *const negations[] = {"\\lnot", "\\neg"};
+    int which, comma;
+    mi_strip(s, n);
+    *cut = mi_find(*s, *n, either, 2, &which);
+    if (*cut < *n) {
+        if (mi_find(*s, *n, mi_joins, 1, &comma) < *n) { mi.why = "a comma next to \\lor can be read in two ways: write brackets"; return 0; }
+        *rest = *cut + strlen(either[which]);
+        return '|';
+    }
+    *cut = mi_find(*s, *n, mi_joins, 3, &which);
+    if (*cut < *n) { *rest = *cut + strlen(mi_joins[which]); return '&'; }
+    *rest = mi_find(*s, *n, negations, 2, &which);
+    if (*rest == *n || *rest > (size_t)(**s == ' ')) return 0;
+    *rest += strlen(negations[which]);
+    return '!';
+}
+
+/* Aggiunge a out l'indicatrice dell'evento s: il prodotto per "e", 1 - A per "non",
+ * 1 - (1 - A)(1 - B) per "o". */
+static void mi_event(DtText *out, const char *s, size_t n, int random) {
+    const char *side[MI_SIDES];
+    size_t length[MI_SIDES], cut, rest;
+    int relation[MI_SIDES], links;
+    char kind = mi_connective(&s, &n, &cut, &rest);
+    if (mi.why) return;
+    if (kind) {
+        if (kind != '&') mi_add(out, kind == '|' ? "(1-(1-" : "(1-");
+        if (kind != '!') {
+            mi_event(out, s, cut, random);
+            mi_add(out, kind == '|' ? ")\\cdot(1-" : "\\cdot");
+        }
+        mi_event(out, s + rest, n - rest, random);
+        if (kind != '&') mi_add(out, kind == '|' ? "))" : ")");
+        return;
+    }
+    if (!(links = mi_chain(s, n, side, length, relation))) { mi.why = "an event is not made of comparisons"; return; }
+    for (int i = 0; i <= links; i++) side[i] = mi_side(side[i], length[i], random);
+    for (int i = 0; i < links; i++) {
+        if (i) mi_add(out, "\\cdot");
+        mi_mark(out, relation[i], side[i], side[i + 1]);
+    }
+}
+
+/* Come ck_mi_operator(): la lunghezza dell'operatore word con il suo gruppo, o 0. */
+static size_t mi_operator(const char *s, const char *word, const char **inside, size_t *length) {
+    size_t head = strlen(word), group = strncmp(s, word, head) ? 0 : mi_group(s + head);
+    if (group < 3) return 0;
+    *inside = s + head + 1;
+    *length = group - 2;
+    return head + group;
+}
+
+/* La media, scritta nella sorgente, della funzione g; "0" se non si può. */
+static const char *mi_stated(const char *g) {
+    const char *text = mi.why ? NULL : mi_mean(g, &mi.body, 1);
+    if (!text && !mi.why) mi.why = "an expectation of the statement is not read";
+    return text ? text : "0";
+}
+
+/* Ricorda i fattori della funzione g, senza gli esponenti. */
+static void mi_factors(const char *g) {
+    static const char *const dot[] = {"\\cdot"};
+    for (size_t n = strlen(g), end; ; g += end + strlen(dot[0]), n -= end + strlen(dot[0])) {
+        const char *at = g;
+        int which, known = 0;
+        size_t length = end = mi_find(g, n, dot, 1, &which);
+        mi_strip(&at, &length);
+        for (size_t k = 1; k + 1 < length; k++) if (at[k] == '^' && at[k + 1] == '{' && k + 1 + mi_group(at + k + 1) == length) { length = k; break; }
+        mi_strip(&at, &length);
+        const char *factor = mi_format("%.*s", (int)length, at);
+        for (int k = 0; k < mi.factors; k++) known |= !strcmp(mi.factor[k], factor);
+        if (length > 1 && !known && mi.factors < MI_FACTORS && mi_text_depends(factor)) mi.factor[mi.factors++] = factor;
+        if (end == n) return;
+    }
+}
+
+/* Aggiunge a out la riscrittura dei primi n byte di s (429a), nello stesso ordine del
+ * verificatore. Con random 0 le variabili stanno solo dentro le medie. */
+static void mi_rewrite(DtText *out, const char *s, size_t n, int random) {
+    static const char *const comma[] = {","}, *const bar[] = {"|"};
+    for (size_t i = 0; i < n && !mi.why;) {
+        const char *in;
+        size_t length, step;
+        unsigned outside = mi.uses;
+        int which;
+        if ((step = mi_operator(s + i, "\\mathbb{E}", &in, &length)) != 0) {
+            const char *g = mi_side(in, length, 1);
+            mi_add(out, mi_format("(%s)", mi_stated(g)));
+            mi_factors(g);
+            mi.uses = outside;
+        } else if ((step = mi_operator(s + i, "\\Pr", &in, &length)) != 0) {
+            DtText event = {0};
+            mi_event(&event, in, length, 1);
+            mi_add(out, mi_format("(%s)", mi_stated(mi_keep(&event))));
+            mi.uses = outside;
+        } else if ((step = mi_operator(s + i, "\\operatorname{Var}", &in, &length)) != 0 || (step = mi_operator(s + i, "\\operatorname{Cov}", &in, &length)) != 0) {
+            int covariance = s[i + 14] == 'C';
+            size_t cut = covariance ? mi_find(in, length, comma, 1, &which) : length;
+            if (covariance && cut == length) { mi.why = "a covariance needs two random variables"; return; }
+            const char *g = mi_side(in, cut, 1), *h = covariance ? mi_side(in + cut + 1, length - cut - 1, 1) : g;
+            const char *first = mi_stated(g), *second = covariance ? mi_stated(h) : first, *both = mi_stated(mi_format("(%s)\\cdot(%s)", g, h));
+            mi_add(out, covariance ? mi_format("((%s)-(%s)\\cdot(%s))", both, first, second) : mi_format("((%s)-(%s)^{2})", both, first));
+            if (g[1]) mi_factors(mi_format("(%s)-(%s)", g, first));
+            if (h[1]) mi_factors(mi_format("(%s)-(%s)", h, second));
+            mi.uses = outside;
+        } else if ((step = mi_operator(s + i, "\\mathbf{1}_", &in, &length)) != 0) {
+            mi_add(out, "(");
+            mi_event(out, in, length, random);
+            mi_add(out, ")");
+        } else if (s[i] == '|') {
+            length = mi_find(s + i + 1, n - i - 1, bar, 1, &which);
+            if (length == n - i - 1 || !length) { mi.why = "an absolute value next to another one needs brackets"; return; }
+            mi_mark(out, MI_MODULUS, mi_side(s + i + 1, length, random), NULL);
+            step = length + 2;
+        } else if ((step = mi_operator(s + i, "\\sqrt", &in, &length)) != 0 && s[i + 5] == '{') {
+            mi_mark(out, MI_ROOT, mi_side(in, length, random), NULL);
+        } else if (s[i] == '\\') {
+            for (step = 1; i + step < n && isalpha((unsigned char)s[i + step]);) step++;
+            mi_put(out, s + i, step);
+        } else {
+            const char *v = isalpha((unsigned char)s[i]) ? memchr(mi.variable, s[i], (size_t)mi.variables) : NULL;
+            step = 1;
+            if (v && !random) { mi.why = "a random variable outside an expectation in the conclusion"; return; }
+            if (isalpha((unsigned char)s[i]) && !v && s[i] != 'e' && !memchr(mi.parameter, s[i], (size_t)mi.parameters)) { mi.why = "the statement on expectations has a letter that is not declared"; return; }
+            if (v) mi.uses |= 1u << (v - mi.variable);
+            mi_put(out, v ? &mi.value[v - mi.variable] : s + i, 1);
+        }
+        i += step;
+    }
+}
+
+/* Aggiunge una voce. Ritorna il suo indice, o -1. */
+static int mi_item(MiItem item) {
+    if (mi.items == MI_ITEMS) return -1;
+    mi.item[mi.items] = item;
+    return mi.items++;
+}
+
+/* L'insieme di variabili indipendenti detto da s, X \perp Y o
+ * \operatorname{Indep}(X,Y,...); 0 se è un'altra ipotesi. */
+static unsigned mi_family(const char *s, size_t n) {
+    static const char head[] = "\\operatorname{Indep}(";
+    int family = !strncmp(s, head, sizeof head - 1);
+    size_t i = family ? sizeof head - 1 : 0;
+    unsigned set = 0;
+    for (int first = 1; i < n; first = 0) {
+        if (!first && !family && strncmp(s + i, "\\perp", 5)) return 0;
+        if (!first) i += family ? 1 : 5;
+        i += s[i] == ' ';
+        const char *v = i < n ? memchr(mi.variable, s[i], (size_t)mi.variables) : NULL;
+        if (!v || set >> (v - mi.variable) & 1) return 0;
+        set |= 1u << (v - mi.variable);
+        i++;
+        if (family && i < n && s[i] == ')') return i + 1 == n && (set & (set - 1)) ? set : 0;
+        if (family && s[i] != ',') return 0;
+    }
+    return !family && (set & (set - 1)) ? set : 0;
+}
+
+/* Legge l'enunciato: i quantificatori, le ipotesi, la tesi. NULL, o il motivo. */
+static const char *mi_read(const char *formula) {
+    static const char unread[] = "the statement on expectations is not of the form \\forall a \\in \\mathbb{R}\\ \\forall X \\in L^{p}\\ (hypotheses \\implies comparison)";
+    const char *s = mi_format("%s", formula);
+    while (mi_take(&s, "\\forall")) {
+        char name[MI_PARAMETERS];
+        int count = 0;
+        do {
+            s += *s == ' ';
+            if (count == MI_PARAMETERS || !isalpha((unsigned char)*s) || strchr("ei", *s) || memchr(name, *s, (size_t)count) ||
+                memchr(mi.parameter, *s, (size_t)mi.parameters) || memchr(mi.variable, *s, (size_t)mi.variables)) return unread;
+            name[count++] = *s++;
+        } while (mi_take(&s, ","));
+        if (!mi_take(&s, "\\in")) return unread;
+        int real = mi_take(&s, "\\mathbb{R}");
+        if (!real) {
+            if (!mi_take(&s, "L^")) return unread;
+            int braces = mi_take(&s, "{"), degree = 0;
+            while (isdigit((unsigned char)*s) && degree < 100) { degree = 10 * degree + *s++ - '0'; if (!braces) break; }
+            if (degree < 1 || degree > 12 || (braces && !mi_take(&s, "}"))) return "the exponent of L^{p} must be an integer between 1 and 12";
+            if (mi.degree && mi.degree != degree) return "all the random variables must belong to the same L^{p}";
+            mi.degree = degree;
+            (void)mi_take(&s, "(\\Omega)");
+        }
+        for (int i = 0; i < count; i++) {
+            if ((isupper((unsigned char)name[i]) == 0) != real) return "real parameters are lowercase letters, random variables are uppercase";
+            if (real ? mi.parameters == MI_PARAMETERS : mi.variables == MI_VARIABLES) return "too many letters in the statement on expectations" RESOURCE_LIMIT(RESOURCE_SIZE);
+            if (real) mi.parameter[mi.parameters++] = name[i]; else mi.variable[mi.variables++] = name[i];
+        }
+    }
+    if (!mi.variables) return unread;
+    for (int v = 0; v < mi.variables; v++) {
+        char name[2] = {(char)tolower((unsigned char)mi.variable[v]), 0};
+        char value = name[0] == 'e' || name[0] == 'i' ? mi_fresh("xyz") : mi_fresh(name);
+        mi.value[v] = value;
+    }
+    mi.centered = strstr(formula, "\\operatorname{Var}") || strstr(formula, "\\operatorname{Cov}");
+
+    /* Prima si legge l'indipendenza, che cambia le medie. */
+    const char *side[MI_SIDES], *claim = s;
+    size_t n = strlen(s), length[MI_SIDES], total;
+    int which, links, relation[MI_SIDES];
+    mi_strip(&claim, &n);
+    size_t cut = mi_find(claim, n, mi_implies, 2, &which);
+    for (int pass = 0; pass < 2 && cut < n; pass++) {
+        static const char *const either[] = {"\\lor", "\\vee"};
+        const char *part = claim;
+        size_t left = cut;
+        mi_strip(&part, &left);
+        if (mi_find(part, left, either, 2, &which) < left) return "the hypotheses of the statement on expectations are joined by \\lor";
+        for (;;) {
+            size_t end = mi_find(part, left, mi_joins + 1, 2, &which);
+            const char *at = part;
+            total = end;
+            mi_strip(&at, &total);
+            unsigned set = mi_family(at, total);
+            if (set && !pass) { if (mi.sets == MI_SETS) return "too many independence hypotheses" RESOURCE_LIMIT(RESOURCE_SIZE); mi.set[mi.sets++] = set; }
+            if (!set && pass) {
+                if (!(links = mi_chain(at, total, side, length, relation))) return "a hypothesis of the statement on expectations is not a comparison";
+                mi.uses = 0;
+                for (int k = 0; k <= links; k++) side[k] = mi_side(side[k], length[k], 1);
+                for (int k = 0; k < links && !mi.why; k++)
+                    if (mi_item((MiItem){.kind = MI_GIVEN, .relation = relation[k], .random = mi.uses != 0, .weight = -1, .owner = -1, .low = side[k], .high = side[k + 1],
+                                         .text = mi_format("%s%s %s", side[k], mi_relation[relation[k]].word, side[k + 1])}) < 0) return "too many hypotheses" RESOURCE_LIMIT(RESOURCE_SIZE);
+                if (mi.why) return mi.why;
+            }
+            if (end == left) break;
+            end += strlen(mi_joins[1 + which]);
+            part += end;
+            left -= end;
+        }
+    }
+    if (cut < n) {
+        (void)mi_find(claim, n, mi_implies, 2, &which);
+        cut += strlen(mi_implies[which]);
+        claim += cut;
+        n -= cut;
+        mi_strip(&claim, &n);
+    }
+    if (!(links = mi_chain(claim, n, side, length, relation))) return "the conclusion of the statement on expectations is not a comparison";
+    DtText out = {0};
+    for (int k = 0; k <= links && !mi.why; k++) {
+        mi_add(&out, mi.side[k] = mi_side(side[k], length[k], 0));
+        if (k < links) mi_add(&out, mi_relation[mi.relation[k] = relation[k]].word);
+    }
+    mi.sides = links + 1;
+    mi.claim = mi_keep(&out);
+    return mi.why;
+}
+
+/* --- I figli. --- */
+
+/* Un numero da 0 a n - 1, da una successione fissa. */
+static int mi_pick(int n) {
+    mi.seed = mi.seed * 6364136223846793005ull + 1442695040888963407ull;
+    return (int)((mi.seed >> 33) % (unsigned)n);
+}
+
+/* Un valore per una variabile o un parametro. */
+static Frac mi_pick_value(void) {
+    static const Frac values[] = {{0, 1}, {1, 1}, {-1, 1}, {2, 1}, {1, 2}, {-2, 1}, {3, 1}, {-1, 2}, {1, 4}, {3, 2}, {5, 1}, {-3, 1}, {1, 10}, {10, 1}};
+    return values[mi_pick(sizeof values / sizeof *values)];
+}
+
+/* Il segno del numero r, come bit (1 negativo, 2 zero, 4 positivo); 0 se non si sa. */
+static int mi_sign(Rat r) {
+    Num value;
+    int side = 0, known = !failure;
+    if (known && rat_number(r, &value) && frac_is_zero(value.im)) return frac_sign(value.re) < 0 ? 1 : frac_sign(value.re) ? 4 : 2;
+    if (known && poly_vanishes(r.num)) return 2;
+    known = known && !failure && range_side(rat_range(r), &side) && !failure;
+    failure = NULL;
+    return !known ? 0 : side < 0 ? 1 : 4;
+}
+
+/* Il valore della lettera marcata d con le lettere legate: 0 se non si sa. */
+static int mi_mark_value(const MiLetter *d, Rat *out) {
+    Rat value = mi_eval(d->relation == MI_ROOT ? mi_format("\\sqrt{%s}", d->left) : d->left);
+    if (d->relation >= 0) {
+        int sign = failure ? 0 : mi_sign(rat_add(value, mi_eval(d->right), 1));
+        value = rat_int((sign & mi_relation[d->relation].holds) != 0);
+        if (!sign) return 0;
+    } else if (d->relation == MI_MODULUS) {
+        int sign = mi_sign(value);
+        if (!sign) return 0;
+        if (sign == 1) value = rat_add(rat_int(0), value, 1);
+    }
+    *out = value;
+    return !failure;
+}
+
+/* La verità di left R right con le lettere legate ai valori in uso: 1, 0, o -1 se non
+ * si sa. */
+static int mi_compare(const char *left, int relation, const char *right) {
+    Rat a = mi_eval(left), b = mi_eval(right);
+    int sign = failure ? 0 : mi_sign(rat_add(a, b, 1));
+    failure = NULL;
+    return !sign ? -1 : (sign & mi_relation[relation].holds) != 0;
+}
+
+/* Dà a una lettera di name[], non ancora fissata, il valore che risolve left = right
+ * quando l'equazione è di primo grado in quella lettera e le altre hanno un valore. */
+static void mi_settle(const char *left, const char *right, const char *name, int letters, unsigned char *fixed) {
+    for (int k = 0; k < letters; k++) {
+        if (fixed[k] || (!mi_names(left, name[k]) && !mi_names(right, name[k]))) continue;
+        int bound = env_count;
+        env_push(name[k], rat_atom(atom_var(name[k])));
+        Rat gap = rat_add(mi_eval(left), mi_eval(right), 1);
+        Frac by[2] = {frac_int(0), frac_int(0)};
+        int linear = !failure;
+        for (int i = 0; i < gap.num.count && linear; i++) {
+            const Term *term = &gap.num.term[i];
+            int degree = term->mono.count;
+            linear = frac_is_zero(term->coef.im) && (!degree || (degree == 1 && term->mono.factor[0].atom == atom_var(name[k]) && !frac_cmp(term->mono.factor[0].exp, frac_int(1))));
+            if (linear) by[degree] = term->coef.re;
+        }
+        failure = NULL;
+        env_count = bound;
+        if (!linear || frac_is_zero(by[1])) continue;
+        env_push(name[k], rat_frac(frac_neg(frac_div(by[0], by[1]))));
+        fixed[k] = 1;
+        return;
+    }
+}
+
+/* 1 se pochi valori delle lettere mostrano che request è falsa: allora non vale la
+ * pena di chiederla. I conti sono esatti, e chi risponde di no non afferma niente. */
+static int mi_fails(const char *request) {
+    enum { LETTERS = 24, COMPARISONS = 24 };
+    const char *open = strstr(request, "\\in\\mathbb{R}("), *side[MI_SIDES], *left[COMPARISONS], *right[COMPARISONS];
+    char name[LETTERS];
+    size_t length[MI_SIDES];
+    int relation[MI_SIDES], kind[COMPARISONS], letters = 0, count = 0, premises = 0, which;
+    if (!open) return 0;
+    for (const char *s = request + 7; s < open; s++) if (isalpha((unsigned char)*s) && letters < LETTERS) name[letters++] = *s;
+    const char *body = open + 14;
+    size_t n = strlen(body) - 1, cut = mi_find(body, n, mi_implies, 2, &which);
+    for (int part = cut == n; part < 2; part++) {
+        const char *s = part && cut < n ? body + cut + strlen(mi_implies[0]) : body;
+        size_t left_over = part ? (size_t)(body + n - s) : cut;
+        for (;;) {
+            size_t end = mi_find(s, left_over, mi_joins + 1, 2, &which);
+            int links = mi_chain(s, end, side, length, relation);
+            if (!links || count + links > COMPARISONS) return 0;
+            for (int k = 0; k < links; k++, count++) {
+                mi_strip(&side[k], &length[k]);
+                left[count] = mi_format("%.*s", (int)length[k], side[k]);
+                right[count] = mi_format("%.*s", (int)length[k + 1], side[k + 1]);
+                kind[count] = relation[k];
+            }
+            if (end == left_over) break;
+            end += strlen(mi_joins[1 + which]);
+            s += end;
+            left_over -= end;
+        }
+        if (!part) premises = count;
+    }
+    for (int point = 0; point < MI_POINTS; point++) {
+        int holds = 1;
+        integral_reset();
+        for (int k = 0; k < letters; k++) env_push(name[k], rat_frac(mi_pick_value()));
+
+        /* A caso un'uguaglianza tra le ipotesi non varrebbe quasi mai. */
+        unsigned char fixed[LETTERS] = {0};
+        for (int i = 0; i < premises; i++) if (kind[i] == 4) mi_settle(left[i], right[i], name, letters, fixed);
+        for (int i = 0; i < premises && holds; i++) holds = mi_compare(left[i], kind[i], right[i]) == 1;
+        for (int i = premises; i < count && holds; i++) if (!mi_compare(left[i], kind[i], right[i])) { env_count = 0; return 1; }
+        env_count = 0;
+    }
+    return 0;
+}
+
+/* Chiede al motore l'enunciato request, e vuole che il verificatore leghi il
+ * certificato al suo testo. Ritorna la domanda provata, o NULL. */
+static const MiChild *mi_ask(const char *request) {
+    for (int k = 0; k < mi.cached; k++) if (!strcmp(mi.cache[k].request, request)) return mi.cache[k].certificate ? &mi.cache[k] : NULL;
+    if (mi.cached == MI_CACHE) return NULL;
+    MiChild *c = &mi.cache[mi.cached++];
+    *c = (MiChild){request, NULL};
+    if (mi_fails(request) || mi.asked == MI_ASKS) return NULL;
+    mi.asked++;
+    int figures = figures_wanted, explain = explanations_wanted;
+    figures_wanted = explanations_wanted = 0;
+    Verdict v = prove(request, 'n', 0, 0);
+    figures_wanted = figures;
+    explanations_wanted = explain;
+    failure = syntax_error = NULL;
+    if (v.outcome != PROVED || !v.certificate) return NULL;
+    DtText copy = {0};
+    dt_put(&copy, "%s", v.certificate);
+    const char *kept = mi_keep(&copy), *at = kept, *why = NULL;
+    CkExpected expected = {request, "true"};
+    int bound = ck_check_request(&at, &why, checker_steps(), &expected) == CK_ACCEPTED;
+    while (bound && isspace((unsigned char)*at)) at++;
+    if (bound && !*at) c->certificate = kept;
+    return c->certificate ? c : NULL;
+}
+
+/* Prova claim sotto le voci use, e sotto premise se non è NULL: un figlio per ogni
+ * scelta delle lettere marcate che vi compaiono, con l'ipotesi che la dice. Il testo
+ * dei figli è quello del verificatore. Riempie *step e ritorna 1 se passano tutti. */
+static int mi_prove(const char *premise, const char *claim, const int *use, int uses, MiStep *step) {
+    unsigned long long marked = 0;
+    int index[MI_MARKS], count = 0;
+    *step = (MiStep){.uses = uses};
+    mi_text_marks(claim, &marked);
+    for (int k = 0; k < uses; k++) { step->use[k] = use[k]; mi_text_marks(mi.item[use[k]].text, &marked); }
+    for (int k = 0; k < mi.declared; k++) if ((marked >> k & 1) && mi.letter[k].relation != MI_ROOT) index[count++] = k;
+    if (count > MI_SIGNS) return 0;
+    for (int code = 0; code < 1 << count && !mi.why; code++) {
+        DtText body = {0}, request = {0};
+        unsigned long long choice = 0;
+        int premises = 0;
+        for (int k = 0; k < count; k++) choice |= (unsigned long long)(code >> k & 1) << index[k];
+        if (premise) { mi_add(&body, premise); premises++; }
+        for (int k = 0; k < uses; k++) {
+            if (premises++) mi_add(&body, "\\land");
+            mi_fill(&body, mi.item[use[k]].text, choice, 0, NULL);
+        }
+        for (int k = 0; k < mi.declared; k++) {
+            const MiLetter *d = &mi.letter[k];
+            int chosen = choice >> k & 1;
+            if (!(marked >> k & 1)) continue;
+            if (premises++) mi_add(&body, "\\land");
+            if (d->relation == MI_ROOT) {
+                DtText under = {0};
+                mi_fill(&under, d->left, choice, 0, NULL);
+                mi_add(&body, mi_format("%c\\ge0\\land %s=%c^{2}", d->letter, mi_keep(&under), d->letter));
+                continue;
+            }
+            mi_fill(&body, d->left, choice, 0, NULL);
+            mi_add(&body, d->relation < 0 ? chosen ? "\\ge0" : "\\le0" : mi_relation[chosen ? d->relation : mi_relation[d->relation].opposite].word);
+            if (d->relation >= 0) mi_fill(&body, d->right, choice, 0, NULL);
+        }
+        if (premises) mi_add(&body, "\\implies");
+        mi_fill(&body, claim, choice, 0, NULL);
+        const char *text = mi_keep(&body);
+        mi_add(&request, "\\forall");
+        for (int c = 'A', first = 1; c <= 'z'; c++) {
+            char name = (char)c;
+            if (!isalpha(c) || c == 'e' || !mi_names(text, name)) continue;
+            if (!first) mi_add(&request, ",");
+            mi_put(&request, &name, 1);
+            first = 0;
+        }
+        mi_add(&request, "\\in\\mathbb{R}(");
+        mi_add(&request, text);
+        mi_add(&request, ")");
+        const MiChild *c = mi_ask(mi_keep(&request));
+        if (!c) return 0;
+        step->child[step->children++] = c;
+    }
+    return !mi.why;
+}
+
+/* --- I fatti. --- */
+
+/* Segna in known le lettere del testo s, e quelle che le sue lettere marcate nominano. */
+static void mi_letters(const char *s, unsigned char known[128]) {
+    unsigned long long marked = 0;
+    mi_text_marks(s, &marked);
+    for (int c = 'A'; c <= 'z'; c++) {
+        if (!isalpha(c)) continue;
+        known[c] |= mi_names(s, (char)c);
+        for (int k = 0; k < mi.declared; k++) {
+            const MiLetter *d = &mi.letter[k];
+            if (marked >> k & 1) known[c] |= d->letter == c || mi_names(d->left, (char)c) || (d->right && mi_names(d->right, (char)c));
+        }
+    }
+}
+
+/* Le voci utili a claim: quelle con lettere in comune, e così via. In |x| = 0 e in
+ * j = 1_{x \ne 0} la lettera comune è x, che sta dentro le lettere marcate. random
+ * ammette le voci con le variabili; facts le medie, le conseguenze e gli zeri già
+ * provati, non le disuguaglianze di Cauchy-Schwarz e di Jensen, che si provano una
+ * alla volta. Ritorna il loro numero. */
+static int mi_relevant(const char *claim, int random, int facts, int use[MI_ITEMS]) {
+    unsigned char known[128] = {0}, taken[MI_ITEMS] = {0};
+    int count = 0;
+    mi_letters(claim, known);
+    for (int again = 1; again;) {
+        again = 0;
+        for (int i = 0; i < mi.items; i++) {
+            const MiItem *item = &mi.item[i];
+            unsigned char own[128] = {0};
+            int shared = 0;
+            if (taken[i] || (item->random && !random) || (item->kind != MI_GIVEN && item->kind != MI_DENY && (!facts || (item->kind != MI_MEAN && item->kind != MI_DERIVE && item->kind != MI_ZERO)))) continue;
+            mi_letters(item->text, own);
+            for (int c = 'A'; c <= 'z'; c++) shared |= known[c] && own[c];
+            if (!shared) continue;
+            for (int c = 'A'; c <= 'z'; c++) known[c] |= own[c];
+            taken[i] = 1;
+            again = 1;
+        }
+    }
+    for (int i = 0; i < mi.items; i++) if (taken[i]) use[count++] = i;
+    return count;
+}
+
+/* Tra le uses voci di use tiene quelle che non portano lettere nuove rispetto a claim: le
+ * ipotesi su altri momenti non aiutano una disuguaglianza punto per punto, e tante
+ * insieme nascondono al motore quelle che servono. Ritorna il loro numero. */
+static int mi_narrow(const char *claim, int *use, int uses) {
+    unsigned char known[128] = {0};
+    int count = 0;
+    mi_letters(claim, known);
+    for (int k = 0; k < uses; k++) {
+        unsigned char own[128] = {0};
+        int inside = 1;
+        mi_letters(mi.item[use[k]].text, own);
+        for (int c = 'A'; c <= 'z'; c++) inside &= !own[c] || known[c];
+        if (inside) use[count++] = use[k];
+    }
+    return count;
+}
+
+/* La voce già provata con questo tipo e questo testo, o -1. */
+static int mi_known(MiKind kind, const char *text) {
+    for (int i = 0; i < mi.items; i++) if (mi.item[i].kind == kind && !strcmp(mi.item[i].text, text)) return i;
+    return -1;
+}
+
+/* Prova low <= high (o <) quasi certamente con le voci use, e ne prende la media.
+ * Ritorna l'indice della voce 0 <= T, o -1. */
+static int mi_pointwise(const char *low, const char *high, int strict, const int *use, int uses) {
+    MiItem item = {.kind = MI_POINTWISE, .relation = strict ? 2 : 0, .random = 1, .weight = -1, .owner = -1, .low = low, .high = high};
+    item.text = mi_format("%s%s %s", low, mi_relation[item.relation].word, high);
+    int old = mi_known(MI_POINTWISE, item.text);
+    if (old >= 0) return old + 1;
+    if (mi.items + 2 > MI_ITEMS || !mi_prove(NULL, item.text, use, uses, &item.step)) return -1;
+    DtText head = {0}, tail = {0};
+    const char *mean = mi_mean(mi_format("(%s)-(%s)", high, low), &tail, 0);
+    if (!mean) { free(tail.text); return -1; }
+    dt_put(&head, "fact pointwise %d\n", strict);
+    composition_entry(&head, "low", low);
+    composition_entry(&head, "high", high);
+    item.head = mi_keep(&head);
+    item.tail = mi_keep(&tail);
+    int owner = mi_item(item);
+    return mi_item((MiItem){.kind = MI_MEAN, .relation = item.relation, .weight = -1, .owner = owner, .low = "0", .high = mi_format("(%s)", mean),
+                            .text = mi_format("0%s(%s)", mi_relation[item.relation].word, mean)});
+}
+
+/* Prova low <= high tra parametri e momenti. Ritorna l'indice della voce, o -1. */
+static int mi_derive(const char *low, const char *high, const int *use, int uses) {
+    MiItem item = {.kind = MI_DERIVE, .weight = -1, .owner = -1, .low = low, .high = high, .text = mi_format("%s\\le %s", low, high)};
+    int old = mi_known(MI_DERIVE, item.text);
+    if (old >= 0) return old;
+    if (!mi_prove(NULL, item.text, use, uses, &item.step)) return -1;
+    DtText head = {0};
+    dt_put(&head, "fact derive 0\n");
+    composition_entry(&head, "low", low);
+    composition_entry(&head, "high", high);
+    item.head = mi_keep(&head);
+    item.tail = "";
+    return mi_item(item);
+}
+
+/* La voce source dice g >= 0 quasi certamente: se E[g] <= 0 segue dalle ipotesi, g = 0
+ * quasi certamente. Ritorna l'indice della nuova voce, o -1. */
+static int mi_zero(int source) {
+    const MiItem *i = &mi.item[source];
+    int less = i->relation == 0 || i->relation == 2, use[MI_ITEMS];
+    const char *high = less ? i->high : i->low, *low = less ? i->low : i->high, *g = strcmp(low, "0") ? mi_format("(%s)-(%s)", high, low) : high;
+    MiItem item = {.kind = MI_ZERO, .relation = 4, .random = 1, .weight = source, .owner = -1, .low = g, .high = "0", .text = mi_format("%s=0", g), .tail = ""};
+    DtText head = {0};
+    composition_entry(&head, "zero", g);
+    const char *mean = mi_known(MI_ZERO, item.text) >= 0 ? NULL : mi_mean(g, &head, 0), *claim = mean ? mi_format("(%s)\\le0", mean) : NULL;
+    int proved = claim && mi_prove(NULL, claim, use, mi_relevant(claim, 0, 1, use), &item.step);
+    item.head = mi_keep(&head);
+    return proved ? mi_item(item) : -1;
+}
+
+/* E[w f g]^2 <= E[w f^2] E[w g^2], con w la differenza della voce weight, o 1 con -1;
+ * known vuole solo momenti già noti. Ritorna l'indice della voce, o -1. */
+static int mi_gram(int weight, const char *f, const char *g, int known) {
+    const char *w = "1", *mean[3], *of[3] = {f, f, g}, *by[3] = {g, f, g};
+    int before = mi.declared;
+    if (weight >= 0) {
+        const MiItem *i = &mi.item[weight];
+        int less = i->relation == 0 || i->relation == 2;
+        w = mi_format("(%s)-(%s)", less ? i->high : i->low, less ? i->low : i->high);
+    }
+    DtText tail = {0};
+    composition_entry(&tail, "left", f);
+    composition_entry(&tail, "right", g);
+    for (int k = 0; k < 3; k++) {
+        mean[k] = mi_mean(mi_format("(%s)\\cdot(%s)\\cdot(%s)", w, of[k], by[k]), &tail, 0);
+        if (mean[k] && (!known || mi.declared == before)) continue;
+        mi.declared = before;
+        free(tail.text);
+        return -1;
+    }
+    MiItem item = {.kind = MI_GRAM, .weight = weight, .owner = -1, .low = f, .high = g, .head = "", .tail = mi_keep(&tail), .mean = {mean[0], mean[1], mean[2]}};
+
+    /* Se parla solo di probabilità, o dice 0 <= 0, non serve. */
+    mi_reset();
+    Rat gap = mi_eval(mi_format("(%s)\\cdot(%s)-(%s)^{2}", mean[1], mean[2], mean[0]));
+    int useful = 0;
+    for (int k = 0; k < mi.declared; k++) useful |= mi.letter[k].relation == MI_MOMENT && mi.letter[k].growth != 0 && poly_involves(gap.num, atom_var(mi.letter[k].letter));
+    failure = NULL;
+    if (!useful) return -1;
+    item.text = mi_format("(%s)^{2}\\le(%s)\\cdot(%s)", mean[0], mean[1], mean[2]);
+    int old = mi_known(MI_GRAM, item.text);
+    return old >= 0 ? old : mi_item(item);
+}
+
+/* Jensen per la funzione function, della sola variabile v e dei parametri, o per il
+ * suo opposto se concave è 1. Ritorna l'indice della voce, o -1. */
+static int mi_convex(const char *function, int v, int concave) {
+    static char written[ANSWER_BYTES];
+    char x[2] = {mi.value[v], 0}, t = mi_fresh("tzykhl");
+    int weight = -1, use[MI_ITEMS], uses;
+
+    /* Se un'ipotesi dice X > 0 basta la convessità su (0, +\infty). */
+    for (int i = 0; i < mi.items; i++) {
+        const MiItem *g = &mi.item[i];
+        if (g->kind == MI_GIVEN && ((g->relation == 3 && !strcmp(g->low, x) && !strcmp(g->high, "0")) || (g->relation == 2 && !strcmp(g->low, "0") && !strcmp(g->high, x)))) weight = i;
+    }
+    DtText out = {0}, tail = {0};
+    if (concave) mi_add(&out, "-(");
+    for (size_t i = 0, step; function[i]; i += step) {
+        for (step = 1; function[i] == '\\' && isalpha((unsigned char)function[i + step]);) step++;
+        mi_put(&out, step == 1 && function[i] == x[0] ? &t : function + i, step);
+    }
+    if (concave) mi_add(&out, ")");
+    const char *phi = mi_keep(&out), *second = NULL;
+    mi_reset();
+    Node *tree = text_tree(phi), *change = tree ? derive(tree, t) : NULL;
+    if (change && !failure) change = derive(change, t);
+    if (change && !failure && node_latex(change, written, sizeof written)) {
+        mi_reset();
+        Rat value = mi_eval(written);
+        if (!failure) second = mi_write(value);
+    }
+    failure = syntax_error = NULL;
+    if (!second) return -1;
+    MiItem item = {.kind = MI_CONVEX, .weight = weight, .owner = -1, .variable = t, .low = phi, .high = ""};
+    const char *claim = mi_format("0\\le %s", second);
+    uses = mi_relevant(claim, 0, 0, use);
+    if (!mi_prove(weight < 0 ? NULL : mi_format("0<%c", t), claim, use, uses, &item.step)) return -1;
+
+    /* Le righe: la funzione, la derivata seconda, l'argomento; poi le due medie. */
+    DtText at = {0};
+    const char *inner = mi_mean(x, &tail, 0);
+    if (inner) for (size_t i = 0, step; phi[i]; i += step) {
+        for (step = 1; phi[i] == '\\' && isalpha((unsigned char)phi[i + step]);) step++;
+        if (step == 1 && phi[i] == t) mi_add(&at, mi_format("(%s)", inner)); else mi_put(&at, phi + i, step);
+    }
+    const char *left = mi_keep(&at), *outer = inner ? mi_mean(concave ? mi_format("-(%s)", function) : function, &tail, 0) : NULL;
+    if (!outer) { free(tail.text); return -1; }
+    DtText head = {0};
+    composition_entry(&head, "function", phi);
+    composition_entry(&head, "second", second);
+    composition_entry(&head, "of", x);
+    item.head = mi_keep(&head);
+    item.tail = mi_keep(&tail);
+    item.text = mi_format("%s\\le(%s)", left, outer);
+    return mi_item(item);
+}
+
+/* --- La tesi. --- */
+
+/* La differenza che il confronto text, uno solo, vuole >= 0, o > 0 con *strict; NULL se
+ * text non è così. */
+static const char *mi_difference(const char *text, int *strict) {
+    const char *side[MI_SIDES];
+    size_t length[MI_SIDES];
+    int relation[MI_SIDES];
+    if (mi_chain(text, strlen(text), side, length, relation) != 1 || relation[0] > 3) return NULL;
+    int less = relation[0] == 0 || relation[0] == 2;
+    *strict = relation[0] > 1;
+    return mi_format("(%.*s)-(%.*s)", (int)length[less], side[less], (int)length[!less], side[!less]);
+}
+
+/* 1 se la tesi è la voce fact scritta in un altro modo. */
+static int mi_same(int fact) {
+    int strict = 0, needed = 0;
+    const char *known = mi_difference(mi.item[fact].text, &strict), *wanted = mi_difference(mi.claim, &needed);
+    if (!known || !wanted || needed > strict) return 0;
+    mi_reset();
+    Rat gap = rat_add(mi_eval(known), mi_eval(wanted), 1);
+    int same = !failure && poly_vanishes(mi_reduce(gap.num)) && !failure;
+    failure = NULL;
+    if (same) mi.last = (MiStep){.same = 1, .uses = 1, .use = {fact}};
+    return same;
+}
+
+/* Prova la tesi dai fatti dati, dalle ipotesi senza variabili e, con all, da tutti i
+ * fatti sui momenti. Riempie mi.last e ritorna 1. */
+static int mi_conclude(const int *fact, int facts, int all) {
+    int use[MI_ITEMS], uses;
+    const char *about = mi.claim;
+    for (int k = 0; k < facts; k++) if (fact[k] >= 0) about = mi_format("%s\\land %s", about, mi.item[fact[k]].text);
+    uses = mi_relevant(about, 0, all, use);
+    for (int k = 0; k < facts; k++) {
+        int seen = fact[k] < 0;
+        if (!seen && mi_same(fact[k])) return 1;
+        for (int i = 0; i < uses; i++) seen |= use[i] == fact[k];
+        if (!seen && uses < MI_ITEMS) use[uses++] = fact[k];
+    }
+    return mi_prove(NULL, mi.claim, use, uses, &mi.last);
+}
+
+/* La differenza tra i membri del confronto link, che la tesi vuole >= 0: con back = 1
+ * quella opposta, per un'uguaglianza. */
+static const char *mi_gap(int link, int back) {
+    int less = mi.relation[link] == 0 || mi.relation[link] == 2 || (mi.relation[link] == 4 && !back);
+    return mi_format("(%s)-(%s)", mi.side[link + less], mi.side[link + !less]);
+}
+
+/* Moltiplica p per la potenza degli atomi che stanno al denominatore. */
+static Poly mi_clear(Poly p) {
+    for (int i = 0; i < p.count && !failure; i++)
+        for (int f = 0; f < p.term[i].mono.count; f++) {
+            Factor factor = p.term[i].mono.factor[f];
+            if (frac_sign(factor.exp) >= 0 || (atoms[factor.atom].kind == ATOM_POW && atoms[factor.atom].exponent.count)) continue;
+            p = poly_mul(p, poly_term((Term){num_int(1), mono_atom(factor.atom, frac_neg(factor.exp))}));
+            i = -1;
+            break;
+        }
+    return p;
+}
+
+/* Dal fatto 0 <= T e dalla tesi: se N = \mu T + R, con \mu numero positivo, prova
+ * 0 <= R e poi la tesi. */
+static int mi_remainder(int fact) {
+    int use[MI_ITEMS], uses;
+    for (int link = 0; link + 1 < mi.sides; link++) {
+        mi_reset();
+        Poly t = mi_clear(mi_eval(mi.item[fact].high).num), n = mi_clear(mi_eval(mi_gap(link, 0)).num);
+        const char *rest = NULL;
+        for (int k = mi.declared - 1; k >= 0 && !failure && !rest; k--) {
+            Poly a[2], b[2];
+            int x = atom_var(mi.letter[k].letter);
+            if (mi.letter[k].relation != MI_MOMENT || poly_split(t, x, a, 1) != 1 || poly_split(n, x, b, 1) != 1) { failure = NULL; continue; }
+            Num top, bottom;
+            Poly one = poly_const(num_int(1));
+            if (!rat_number((Rat){b[1], one}, &top) || !rat_number((Rat){a[1], one}, &bottom)) continue;
+            Num ratio = num_mul(top, num_inv(bottom));
+            if (frac_sign(ratio.re) > 0) rest = mi_write((Rat){poly_add(n, poly_mul(t, poly_const(ratio)), 1), one});
+        }
+        failure = NULL;
+        if (!rest) continue;
+        uses = mi_relevant(rest, 0, 1, use);
+        int both[2] = {fact, mi_derive("0", rest, use, uses)};
+        if (both[1] < 0) both[1] = mi_derive("0", rest, use, 0);
+        if (both[1] >= 0 && mi_conclude(both, 2, 0)) return 1;
+    }
+    return 0;
+}
+
+/* 429b. La funzione h di N, il testo gap in cui i moduli senza variabili hanno già un
+ * segno: i momenti lineari tornano funzioni, e con tangent si aggiunge la tangente
+ * nei momenti primi; cross, se non è zero, aggiunge un multiplo di (x - m)(y - n), con
+ * il suo segno, per ogni coppia indipendente. Il polinomio nullo se non si può. */
+static Poly mi_pull(const char *gap, int tangent, int cross) {
+    static char written[ANSWER_BYTES];
+    mi_reset();
+    Rat value = mi_eval(gap);
+    Poly n = mi_clear(value.num), h = poly_const(num_int(0));
+    int first[MI_DECLARED], slope[MI_VARIABLES + MI_MARKS], of[MI_VARIABLES + MI_MARKS], slopes = 0;
+
+    /* I momenti primi: delle variabili e dei moduli. */
+    for (int k = 0; k < mi.declared; k++) {
+        const MiLetter *d = &mi.letter[k];
+        first[k] = 0;
+        if (d->relation != MI_MOMENT || strlen(d->left) != 1) continue;
+        int mark = mi_mark_index(d->left[0]);
+        first[k] = mark < 0 || mi.letter[mark].relation == MI_MODULUS;
+        if (first[k] && slopes < MI_VARIABLES + MI_MARKS) { slope[slopes] = k; of[slopes++] = d->left[0]; }
+    }
+    for (int i = 0; i < n.count && !failure; i++) {
+        Term t = n.term[i];
+        int moments = 0, others = 0, pick = -1;
+        for (int k = 0; k < mi.declared; k++) {
+            Frac e = mi.letter[k].relation == MI_MOMENT ? mono_exponent(&t.mono, atom_var(mi.letter[k].letter)) : frac_int(0);
+            if (frac_is_zero(e)) continue;
+            int once = frac_is_int(e) && frac_num(e) == 1;
+            moments++;
+            others += !first[k];
+            if (once && (!first[k] || pick < 0)) pick = k;
+        }
+
+        /* Torna funzione un momento solo, l'unico oppure l'unico non primo. */
+        Poly term = poly_term(t);
+        if (pick >= 0 && (moments == 1 || (others == 1 && !first[pick]))) {
+            t.mono = mono_with_exponent(&t.mono, atom_var(mi.letter[pick].letter), frac_int(0));
+            Rat f = mi_eval(mi.letter[pick].left);
+            if (!poly_is_one(f.den)) fail("an expectation of a quotient");
+            term = poly_mul(poly_term(t), f.num);
+        }
+        h = poly_add(h, term, 0);
+    }
+    const char *text = failure ? "0" : mi_write((Rat){h, poly_const(num_int(1))});
+
+    /* Le tangenti: \lambda è l'opposto della derivata di h nel momento primo. */
+    Poly add = poly_const(num_int(0));
+    for (int s = 0; s < slopes && tangent && !failure; s++) {
+        Node *tree = text_tree(text), *change = tree ? derive(tree, of[s]) : NULL;
+        for (int k = 0; k < slopes && change; k++) change = node_replace(change, of[k], letter_node(mi.letter[slope[k]].letter));
+        for (int k = 0; k < mi.declared && change; k++) if (mi.letter[k].relation == MI_MODULUS || mi.letter[k].relation >= 0) change = node_replace(change, mi.letter[k].letter, node_num(0));
+        if (!change || failure || !node_latex(change, written, sizeof written)) { fail("a tangent that is not written"); break; }
+        Rat lambda = mi_eval(written);
+        if (!poly_is_one(lambda.den)) fail("a tangent whose slope is a quotient");
+        Poly step = poly_add(rat_atom(atom_var(of[s])).num, rat_atom(atom_var(mi.letter[slope[s]].letter)).num, 1);
+        add = poly_add(add, poly_mul(lambda.num, step), 1);
+    }
+    for (int s = 0; s < slopes && cross; s++) for (int r = 0; r < s; r++) {
+        const char *v = memchr(mi.value, of[s], (size_t)mi.variables), *w = memchr(mi.value, of[r], (size_t)mi.variables);
+        if (!v || !w || !mi_independent(1u << (v - mi.value) | 1u << (w - mi.value))) continue;
+        Poly a = poly_add(rat_atom(atom_var(of[s])).num, rat_atom(atom_var(mi.letter[slope[s]].letter)).num, 1);
+        Poly b = poly_add(rat_atom(atom_var(of[r])).num, rat_atom(atom_var(mi.letter[slope[r]].letter)).num, 1);
+
+        /* Con p x^2 e q y^2 in h il quadrato di una somma vuole 2 \sqrt{p q}. */
+        Frac square[2], root;
+        for (int k = 0; k < 2; k++) {
+            Mono m = mono_atom(atom_var(k ? *w : *v), frac_int(2));
+            square[k] = frac_int(0);
+            for (int i = 0; i < h.count; i++) if (!mono_cmp(&h.term[i].mono, &m)) square[k] = h.term[i].coef.re;
+        }
+        int exact = !failure && frac_sign(square[0]) > 0 && frac_sign(square[1]) > 0 && frac_square_root(frac_mul(square[0], square[1]), &root) == 1;
+        Frac by = exact ? frac_mul(root, frac_int(cross)) : frac_int(cross);
+        add = poly_add(add, poly_mul(poly_mul(a, b), poly_const(num_frac(by))), 0);
+    }
+    h = mi_reduce(poly_add(h, add, 0));
+    if (failure) h = poly_const(num_int(0));
+    failure = NULL;
+    return h;
+}
+
+/* Prova p >= 0 quasi certamente, o p > 0 con strict: prima come 0 <= p, poi con gli
+ * addendi negativi portati a sinistra; ogni volta con le ipotesi che non portano
+ * lettere nuove, con tutte, e con i fatti sui momenti. Ritorna la voce della media, o
+ * -1. */
+static int mi_nonnegative(Poly p, int strict) {
+    Poly part[2] = {poly_const(num_int(0)), poly_const(num_int(0))}, one = poly_const(num_int(1));
+    int use[MI_ITEMS], found = -1;
+    for (int i = 0; i < p.count && !failure; i++) {
+        int positive = frac_sign(p.term[i].coef.re) > 0;
+        part[positive] = poly_add(part[positive], poly_term(p.term[i]), !positive);
+    }
+    const char *whole = mi_write((Rat){p, one}), *low = mi_write((Rat){part[0], one}), *high = mi_write((Rat){part[1], one});
+    failure = NULL;
+    for (int way = 0; way < 6 && found < 0; way++) {
+        int choice = way % 3, uses = mi_relevant(whole, 1, choice == 2, use), all = uses;
+        if (!choice && (uses = mi_narrow(whole, use, uses)) == all) continue;
+        found = mi_pointwise(way < 3 ? "0" : low, way < 3 ? whole : high, strict, use, uses);
+    }
+    return found;
+}
+
+/* 1 se p nomina un momento. */
+static int mi_with_moment(Poly p) {
+    int found = 0;
+    for (int k = 0; k < mi.declared; k++) found |= mi.letter[k].relation == MI_MOMENT && poly_involves(p, atom_var(mi.letter[k].letter));
+    return found;
+}
+
+/* I modi di leggere la tesi 0 <= gap con le ipotesi sui momenti. */
+enum {
+    MI_PLAIN,        /* com'è */
+    MI_BOUND,        /* al posto di un parametro v il momento che un'ipotesi gli lega, come in E[X^2] = v */
+    MI_SHARED,       /* la media dei momenti che più ipotesi gli legano, come in Var(X) = v e Var(Y) = v */
+    MI_TRADED,       /* MI_TRADED + i: la parte senza momenti sparisce con un multiplo dell'ipotesi i,
+                      * e 1/a^2 diventa E[X^2]/a^2 se E[X^2] = 1 */
+    MI_COMPLEMENT = MI_TRADED + MI_ITEMS  /* + i: lo stesso, ma resta -1, come in Pr(A) - 1 + 1/a^2 */
+};
+
+/* La tesi 0 <= gap letta nel modo way. Che la tesi ne segua si prova dopo. NULL se non
+ * cambia niente. */
+static const char *mi_shift(const char *gap, int way) {
+    if (way == MI_PLAIN) return gap;
+    int times[MI_PARAMETERS] = {0}, trade = way >= MI_TRADED, first = trade ? (way - MI_TRADED) % MI_ITEMS : 0, changed = 0;
+    Rat value[MI_PARAMETERS];
+    const char *text = NULL;
+    mi_reset();
+    env_count = 0;
+    Rat one = rat_int(1);
+    for (int i = first; i < (trade ? first + 1 : mi.items); i++) {
+        const MiItem *g = &mi.item[i];
+        if (g->kind != MI_GIVEN || g->random || g->relation == 5) continue;
+        Rat h = mi_eval(mi_format("(%s)-(%s)", g->high, g->low));
+        if (trade) {
+            /* Le parti senza momenti, e il loro quoziente. */
+            Rat both[2] = {mi_eval(gap), h}, fixed[2];
+            for (int side = 0; side < 2; side++) {
+                fixed[side] = (Rat){poly_const(num_int(0)), both[side].den};
+                for (int t = 0; t < both[side].num.count && !failure; t++)
+                    if (!mi_with_moment(poly_term(both[side].num.term[t]))) fixed[side].num = poly_add(fixed[side].num, poly_term(both[side].num.term[t]), 0);
+            }
+            if (way >= MI_COMPLEMENT) fixed[0] = rat_add(fixed[0], one, 0);
+            changed = !failure && fixed[0].num.count && fixed[1].num.count && mi_with_moment(h.num);
+            if (changed) text = mi_write(rat_add(both[0], rat_mul(rat_div(fixed[0], fixed[1]), h), 1));
+            break;
+        }
+
+        /* Il primo parametro lineare con un coefficiente che è un numero. */
+        for (int p = 0; p < mi.parameters && !failure && mi_with_moment(h.num) && poly_is_one(h.den); p++) {
+            Poly part[2];
+            Num slope;
+            int linear = (!times[p] || way == MI_SHARED) && poly_split(h.num, atom_var(mi.parameter[p]), part, 1) == 1 && rat_number((Rat){part[1], one.den}, &slope);
+            failure = NULL;
+            if (!linear) continue;
+            Rat bound = rat_mul((Rat){part[0], one.den}, (Rat){poly_const(num_neg(num_inv(slope))), one.den});
+            value[p] = times[p]++ ? rat_add(value[p], bound, 0) : bound;
+            break;
+        }
+    }
+    for (int p = 0; p < mi.parameters && !trade; p++) {
+        if (!times[p]) continue;
+        env_push(mi.parameter[p], rat_mul(value[p], rat_frac(frac_make(1, times[p]))));
+        changed |= way == MI_BOUND || times[p] > 1;
+    }
+    if (!trade && changed && !failure) text = mi_write(mi_eval(gap));
+    if (failure) text = NULL;
+    failure = NULL;
+    env_count = 0;
+    return changed ? text : NULL;
+}
+
+/* Prova h >= 0 per ogni confronto della tesi, letta come dice way (mi_shift()), e per
+ * ogni segno dei suoi moduli senza variabili; poi la tesi dai fatti trovati. */
+static int mi_linear(int tangent, int cross, int way) {
+    int fact[MI_BRANCHES], facts = 0;
+    for (int link = 0; link + 1 < mi.sides; link++)
+        for (int back = 0; back < 1 + (mi.relation[link] == 4); back++) {
+            const char *gap = mi_shift(mi_gap(link, back), way);
+            if (!gap) continue;
+            unsigned long long marked = 0;
+            int index[MI_MARKS], count = 0;
+            mi_text_marks(gap, &marked);
+            for (int k = 0; k < mi.declared; k++) if ((marked >> k & 1) && mi.letter[k].relation != MI_ROOT) index[count++] = k;
+            for (int code = 0; code < 1 << count && count <= MI_SIGNS; code++) {
+                DtText out = {0};
+                unsigned long long choice = 0;
+                for (int k = 0; k < count; k++) choice |= (unsigned long long)(code >> k & 1) << index[k];
+                mi_fill(&out, gap, choice, 0, NULL);
+                const char *signed_gap = mi_keep(&out);
+                int strict = mi.relation[link] == 2 || mi.relation[link] == 3, found = -1;
+                for (int less = 0; less < 1 + strict && found < 0 && facts < MI_BRANCHES; less++) {
+                    Poly h = mi_pull(signed_gap, tangent, cross);
+                    if (h.count) found = mi_nonnegative(h, strict && !less);
+                }
+                if (found >= 0) fact[facts++] = found;
+            }
+        }
+    if (!facts) return 0;
+    if (mi_conclude(fact, facts, 0) || mi_conclude(fact, facts, 1)) return 1;
+    for (int k = 0; k < facts; k++) if (mi_remainder(fact[k])) return 1;
+    return 0;
+}
+
+/* Le medie delle ipotesi con le variabili, 0 <= E[differenza]; il segno dei
+ * momenti. */
+static void mi_basics(void) {
+    int given = mi.items;
+    for (int i = 0; i < given; i++) {
+        const MiItem g = mi.item[i];
+        if (!g.random || g.kind != MI_GIVEN || g.relation == 5) continue;
+        int less = g.relation == 0 || g.relation == 2 || g.relation == 4;
+        mi_pointwise(less ? g.low : g.high, less ? g.high : g.low, g.relation == 2 || g.relation == 3, &i, 1);
+        if (g.relation == 4) mi_pointwise(g.high, g.low, 0, &i, 1);
+    }
+    for (int k = 0; k < mi.declared; k++) {
+        /* L'indicatrice sta tra 0 e 1; un modulo, una potenza pari, un prodotto di
+         * variabili positive sono >= 0. */
+        const MiLetter d = mi.letter[k];
+        int use[MI_ITEMS];
+        if (d.relation != MI_MOMENT) continue;
+        int mark = strlen(d.left) == 1 ? mi_mark_index(d.left[0]) : -1;
+        mi_pointwise("0", d.left, 0, use, mi_relevant(d.left, 1, 0, use));
+        if (mark >= 0 && mi.letter[mark].relation >= 0) mi_pointwise(d.left, "1", 0, NULL, 0);
+    }
+}
+
+/* 429c. I prodotti di due ipotesi con le variabili. */
+static int mi_products(void) {
+    for (int i = 0; i < mi.items; i++) for (int j = i; j < mi.items; j++) {
+        const char *part[2];
+        int use[2] = {i, j}, usable = 1;
+        for (int k = 0; k < 2; k++) {
+            const MiItem *g = &mi.item[use[k]];
+            usable &= g->kind == MI_GIVEN && g->random && g->relation < 4;
+            int less = g->relation == 0 || g->relation == 2;
+            part[k] = mi_format("(%s)-(%s)", less ? g->high : g->low, less ? g->low : g->high);
+        }
+        if (!usable) continue;
+        mi_reset();
+        Rat product = rat_mul(mi_eval(part[0]), mi_eval(part[1]));
+        const char *h = failure || !poly_is_one(product.den) ? NULL : mi_write((Rat){mi_reduce(product.num), product.den});
+        failure = NULL;
+        int fact = h ? mi_pointwise("0", h, 0, use, 1 + (i != j)) : -1;
+        if (fact >= 0 && (mi_conclude(&fact, 1, 0) || mi_remainder(fact))) return 1;
+    }
+    return 0;
+}
+
+/* Per ogni ipotesi sui momenti E[f] R 0 prova quasi certamente il contrario, f >= 0
+ * per E[f] <= 0; con contrary un contrario che l'ipotesi esclude, f > 0. Mette in fact
+ * le voci delle medie, e ritorna il loro numero. */
+static int mi_opposed(int contrary, int fact[MI_ITEMS]) {
+    int given = mi.items, facts = 0;
+    for (int i = 0; i < given; i++) {
+        const MiItem g = mi.item[i];
+        for (int back = 0; !g.random && g.kind == MI_GIVEN && back < 1 + (g.relation > 3); back++) {
+            int less = g.relation == 0 || g.relation == 2 || back;
+            Poly h = mi_pull(mi_format("(%s)-(%s)", less ? g.low : g.high, less ? g.high : g.low), 0, 0);
+            int found = h.count ? mi_nonnegative(h, contrary && (g.relation < 2 || g.relation == 4)) : -1;
+            if (found >= 0 && facts < MI_ITEMS) fact[facts++] = found;
+        }
+    }
+    return facts;
+}
+
+/* Le funzioni >= 0 con la media nulla; poi di nuovo la tesi. Tra loro lo scarto
+ * quadratico (x - E[X])^2 di ogni variabile con i due momenti nell'enunciato: se le
+ * ipotesi gli danno media nulla, la variabile è costante. */
+static int mi_zeros(void) {
+    int found = 0, fact[MI_ITEMS];
+    for (int v = 0; v < mi.variables; v++) {
+        const char *power[2] = {mi_format("%c", mi.value[v]), mi_format("%c^{2}", mi.value[v])};
+        char letter[2] = {0};
+        for (int k = 0; k < mi.declared; k++) for (int m = 0; m < 2; m++) if (mi.letter[k].relation == MI_MOMENT && !strcmp(mi.letter[k].left, power[m])) letter[m] = mi.letter[k].letter;
+        if (letter[0] && letter[1]) mi_pointwise("0", mi_format("(%c-%c)^{2}", mi.value[v], letter[0]), 0, NULL, 0);
+    }
+    mi_opposed(0, fact);
+    for (int i = 0; i < mi.items; i++) if (mi.item[i].random && mi.item[i].relation < 4 && mi.item[i].kind != MI_ZERO) found |= mi_zero(i) >= 0;
+    if (!found) return 0;
+    mi_basics();
+    return mi_conclude(NULL, 0, 1) || mi_linear(0, 0, 0) || mi_linear(1, 0, 0);
+}
+
+/* Da p^2 <= q s e dalle radici g^2 = q e h^2 = s della tesi, p <= g h; poi la tesi. */
+static int mi_square_roots(int fact) {
+    char root[2] = {0};
+    for (int m = 0; m < 2; m++) for (int k = 0; k < mi.declared; k++) {
+        if (mi.letter[k].relation != MI_ROOT || mi.letter[k].depends) continue;
+        mi_reset();
+        Rat gap = rat_add(mi_eval(mi.item[fact].mean[1 + m]), mi_eval(mi.letter[k].left), 1);
+        if (!failure && poly_vanishes(gap.num)) root[m] = mi.letter[k].letter;
+        failure = NULL;
+    }
+    if (!root[0] || !root[1]) return 0;
+    int bound = mi_derive(mi.item[fact].mean[0], mi_format("%c\\cdot %c", root[0], root[1]), &fact, 1);
+    return bound >= 0 && mi_conclude(&bound, 1, 0);
+}
+
+/* Cauchy-Schwarz tra le funzioni dell'enunciato, che dia solo momenti già noti: le
+ * variabili, le funzioni delle medie, le stesse centrate, le lettere marcate. */
+static int mi_pairs(void) {
+    const char *pool[32];
+    int size = 0, weight[1 + MI_MARKS + MI_VARIABLES], weights = 0;
+    pool[size++] = "1";
+    for (int v = 0; v < mi.variables; v++) pool[size++] = mi_format("%c", mi.value[v]);
+    for (int k = 0; k < mi.factors; k++) pool[size++] = mi.factor[k];
+    for (int k = 0; k < mi.declared && size < 30; k++) {
+        const MiLetter *d = &mi.letter[k];
+        int variable = strlen(d->left) == 1 && memchr(mi.value, d->left[0], (size_t)mi.variables), mark = strlen(d->left) == 1 && mi_mark_index(d->left[0]) >= 0;
+        if (d->relation == MI_MOMENT && !mark && !d->lead && d->growth > 0) {
+            if (!variable) pool[size++] = d->left;
+            pool[size++] = mi_format("%s-%c", d->left, d->letter);
+        }
+        if (d->relation == MI_MOMENT || !d->depends) continue;
+        pool[size++] = mi_format("%c", d->letter);
+        if (d->relation >= 0) pool[size++] = mi_format("1-%c", d->letter);
+    }
+
+    /* I pesi: 1, le ipotesi >= 0, i moduli e le radici. */
+    weight[weights++] = -1;
+    for (int i = 0; i < mi.items && weights < 1 + MI_VARIABLES; i++) if (mi.item[i].random && mi.item[i].relation < 4) weight[weights++] = i;
+    for (int k = 0; k < mi.declared && weights < 1 + MI_MARKS + MI_VARIABLES; k++) {
+        if (mi.letter[k].relation >= 0 || !mi.letter[k].depends) continue;
+        int fact = mi_pointwise("0", mi_format("%c", mi.letter[k].letter), 0, NULL, 0);
+        if (fact > 0) weight[weights++] = fact - 1;
+    }
+    int found[MI_ITEMS], facts = 0;
+    for (int w = 0; w < weights; w++) for (int i = 0; i < size; i++) for (int j = i + 1; j < size; j++) {
+        int fact = mi_gram(weight[w], pool[i], pool[j], 1), seen = fact < 0;
+        for (int k = 0; k < facts; k++) seen |= found[k] == fact;
+        if (seen || facts == MI_ITEMS) continue;
+        found[facts++] = fact;
+        if (mi_conclude(&fact, 1, 0) || mi_conclude(&fact, 1, 1) || mi_square_roots(fact)) return 1;
+    }
+    return 0;
+}
+
+/* L'evento d, L = R o L \ne R: e = L - R è zero su uno dei due lati, quindi
+ * E[e] = E[e o], con o l'indicatrice dell'altro; poi E[e o]^2 <= E[e^2] E[o]. */
+static int mi_equal_event(const MiLetter *d) {
+    const char *e = mi_format("(%s)-(%s)", d->left, d->right), *o = mi_format(d->relation == 5 ? "%c" : "(1-%c)", d->letter);
+    int fact[3] = {mi_gram(-1, e, o, 0), -1, -1};
+    if (fact[0] < 0) return 0;
+    fact[1] = mi_pointwise("0", mi_format("(%s)\\cdot(1-%s)", e, o), 0, NULL, 0);
+    fact[2] = mi_pointwise("0", mi_format("-(%s)\\cdot(1-%s)", e, o), 0, NULL, 0);
+    return mi_conclude(fact, 3, 0) || mi_conclude(fact, 3, 1);
+}
+
+/* Gli eventi: il segno di e = L - R (o R - L) dove l'evento vale e dove non vale, e
+ * Cauchy-Schwarz con e, o con una variabile, e l'indicatrice. */
+static int mi_events(void) {
+    int declared = mi.declared;
+    for (int k = 0; k < declared; k++) {
+        const MiLetter d = mi.letter[k];
+        if (d.relation > 3 && d.depends && mi_equal_event(&d)) return 1;
+        if (d.relation < 0 || d.relation > 3 || !d.depends) continue;
+        int more = d.relation == 1 || d.relation == 3, use[MI_ITEMS];
+        const char *high = more ? d.left : d.right, *low = more ? d.right : d.left, *e = mi_format("(%s)-(%s)", high, low);
+        for (int way = 0; way < 2; way++) {
+            /* r = E[e (1 - j)], negativo, o r = E[e j], positivo. */
+            int before = mi.declared;
+            const char *of = way ? mi_format("%c", d.letter) : mi_format("(1-%c)", d.letter), *lead = NULL;
+            mi_reset();
+            Rat product = mi_eval(mi_format("(%s)\\cdot %s", e, of));
+            int growth = mi_poly_growth(product);
+            Poly p = failure ? poly_const(num_int(0)) : mi_reduce(product.num);
+            for (int i = 0; i < p.count && !failure && !lead; i++) {
+                Mono random, fixed;
+                mi_split(&p.term[i].mono, &random, &fixed);
+                if (random.count > 1 && !fixed.count) lead = mi_write((Rat){poly_term((Term){num_int(1), random}), poly_const(num_int(1))});
+            }
+            failure = NULL;
+            if (!lead || growth < 0 || growth > mi.degree) continue;
+            int composite = mi_moment(mi_format("(%s)\\cdot %s", e, of), growth, lead, "rsu");
+            int fact[2] = {mi_gram(-1, e, of, 0), -1};
+            const char *sign = way ? mi_format("-(%s)\\cdot(1-%c)", e, d.letter) : mi_format("(%s)\\cdot %c", e, d.letter);
+            int uses = mi_relevant(sign, 1, 0, use);
+            if (fact[0] >= 0) fact[1] = mi_pointwise("0", sign, 0, use, uses);
+            if (fact[1] >= 0 && (mi_conclude(fact, 2, 0) || mi_conclude(fact, 2, 1))) return 1;
+            if (fact[0] < 0) mi.declared = before; else mi.letter[composite].lead = NULL;
+        }
+
+        /* La variabile sull'evento: E[x j]^2 <= E[x^2] E[j], e x (1 - j) <= R. */
+        for (int v = 0; v < mi.variables; v++) {
+            char x = mi.value[v];
+            if (!(d.depends >> v & 1)) continue;
+            int fact[3] = {mi_gram(-1, mi_format("%c", x), mi_format("%c", d.letter), 0), -1, -1};
+            const char *left = more ? mi_format("(%s)\\cdot(1-%c)", high, d.letter) : low, *right = more ? low : mi_format("(%s)\\cdot(1-%c)", high, d.letter);
+            for (int all = 0; all < 2 && fact[0] >= 0 && fact[1] < 0; all++) {
+                int uses = mi_relevant(mi_format("%s%s", left, right), 1, all, use);
+                fact[1] = mi_pointwise(left, right, 0, use, uses);
+            }
+            if (fact[0] >= 0 && (mi_conclude(fact, 2, 0) || mi_conclude(fact, 2, 1))) return 1;
+        }
+    }
+    return 0;
+}
+
+/* Jensen per ogni momento che non è una potenza. */
+static int mi_jensen(void) {
+    int declared = mi.declared, fact[MI_ITEMS], facts = 0;
+    for (int k = 0; k < declared; k++) {
+        const MiLetter d = mi.letter[k];
+        unsigned long long marked = 0;
+        int v = -1, count = 0;
+        if (d.relation != MI_MOMENT || d.growth >= 0) continue;
+        mi_text_marks(d.left, &marked);
+        for (int w = 0; w < mi.variables; w++) if (mi_names(d.left, mi.value[w])) { v = w; count++; }
+        if (count != 1 || marked) continue;
+        for (int concave = 0; concave < 2; concave++) {
+            int found = mi_convex(d.left, v, concave);
+            if (found >= 0 && facts < MI_ITEMS) fact[facts++] = found;
+        }
+    }
+    return facts && (mi_conclude(fact, facts, 0) || mi_conclude(fact, facts, 1));
+}
+
+/* Per assurdo: se la tesi, un confronto solo, è falsa, qualche funzione >= 0 può avere
+ * la media nulla, ed essere zero quasi certamente. Da lì segue la tesi, o il contrario
+ * di un'ipotesi: \Pr(X>0) <= 0 dà X <= 0 quasi certamente, contro E[X] > 0. */
+static int mi_contradiction(void) {
+    int opposite = mi_relation[mi.relation[0]].opposite, fact[MI_ITEMS], facts = 0, declared = mi.declared;
+    if (mi.sides != 2 || mi_item((MiItem){.kind = MI_DENY, .relation = opposite, .weight = -1, .owner = -1, .low = mi.side[0], .high = mi.side[1], .head = "", .tail = "",
+                                          .text = mi_format("%s%s %s", mi.side[0], mi_relation[opposite].word, mi.side[1])}) < 0) return 0;
+    if (mi_zeros()) return 1;
+
+    /* X < E[X] quasi certamente è già un assurdo, 0 < 0; e lo stesso per X > E[X]. */
+    for (int k = 0; k < declared && facts < MI_ITEMS - 1; k++) {
+        const char *f = mi.letter[k].left, *m = mi_format("%c", mi.letter[k].letter);
+        int use[MI_ITEMS], uses;
+        if (mi.letter[k].relation != MI_MOMENT) continue;
+        uses = mi_relevant(f, 1, 1, use);
+        for (int back = 0; back < 2; back++) if ((fact[facts] = mi_pointwise(back ? m : f, back ? f : m, 1, use, uses)) >= 0) return mi_conclude(fact + facts, 1, 0);
+    }
+    facts = mi_opposed(1, fact);
+    return facts && mi_conclude(fact, facts, 1);
+}
+
+/* --- 429e. Il problema dei momenti. --- */
+
+enum { MI_POINT = 220, MI_FORMS = 14, MI_ROUNDS = 8, MI_DRAWS = 6, MI_WORST = 8, MI_SIMPLE = 28 };
+
+/* L'espressione constant + \sum_k by[k] p_k nei momenti p_k, che l'ipotesi vuole = 0
+ * se equal, altrimenti >= 0. Con pair[0] >= 0 è invece la media del prodotto degli
+ * scarti (x - E[X])(y - E[Y]) di due variabili indipendenti, che è zero. */
+typedef struct { int equal, pair[2]; Frac constant, by[MI_DECLARED]; } MiForm;
+
+/* Il problema dei momenti di un confronto: tra le leggi che rispettano le ipotesi, il
+ * minimo della media di h, la differenza tra i membri. I parametri valgono given;
+ * known[k] è 1 se le ipotesi danno al momento k il valore value[k]; mean[v] è il
+ * momento E[X_v], o -1 se l'enunciato non lo nomina. form[0] è h,
+ * le altre sono le ipotesi. at sono i punti in cui la legge può avere massa, f i valori
+ * delle funzioni dei momenti in quei punti, multiplier i moltiplicatori trovati. Un punto
+ * far sta all'infinito. Con impossible nessuna legge sui punti rispetta le ipotesi, e i
+ * moltiplicatori lo dimostrano. */
+static struct {
+    MiLaw law;
+    int known[MI_DECLARED], mean[MI_VARIABLES], forms, points, impossible;
+    unsigned char far[MI_POINT];
+    Frac value[MI_DECLARED], at[MI_POINT][MI_VARIABLES], f[MI_POINT][MI_DECLARED], minimum, multiplier[MI_FORMS];
+    MiForm form[MI_FORMS];
+} mo;
+
+/* Il numero r, se è un razionale piccolo. */
+static int mi_rational(Rat r, Frac *out) {
+    Num value;
+    int known = !failure && rat_number(r, &value) && frac_is_zero(value.im) && !frac_is_big(value.re);
+    failure = NULL;
+    if (known) *out = value.re;
+    return known;
+}
+
+/* 1 se il momento k è E[(X - E[X])(Y - E[Y])] e una delle due medie, scritte in mean[],
+ * non ha ancora un valore. */
+static int mi_unsettled(int k, int mean[2]) {
+    const MiLetter *d = &mi.letter[k];
+    if (d->relation != MI_MOMENT || !d->lead || !strcmp(d->lead, d->left)) return 0;
+    for (int v = 0; v < mi.variables; v++) for (int w = v; w < mi.variables; w++) {
+        const char *plain = v == w ? mi_format("%c^{2}", mi.value[v]) : mi_format("%c\\cdot %c", mi.value[v], mi.value[w]);
+        if (strcmp(d->lead, plain)) continue;
+        mean[0] = mo.mean[v];
+        mean[1] = mo.mean[w];
+        return mean[0] >= 0 && mean[1] >= 0 && (!mo.known[mean[0]] || !mo.known[mean[1]]);
+    }
+    return 0;
+}
+
+/* Lega i parametri ai loro valori e i momenti noti ai loro. Finché una media non è
+ * nota, la lettera di E[(X - E[X])(Y - E[Y])] sta per E[X Y], di cui le ipotesi sono
+ * espressioni lineari. */
+static void mi_bind_known(void) {
+    int mean[2];
+    env_count = 0;
+    for (int i = 0; i < mi.parameters; i++) env_push(mi.parameter[i], rat_frac(mo.law.given[i]));
+    for (int k = 0; k < mi.declared; k++) {
+        if (mo.known[k]) env_push(mi.letter[k].letter, rat_frac(mo.value[k]));
+        else if (mi_unsettled(k, mean)) {
+            Rat product = rat_int(1);
+            for (int s = 0; s < 2; s++) product = rat_mul(product, mo.known[mean[s]] ? rat_frac(mo.value[mean[s]]) : rat_atom(atom_var(mi.letter[mean[s]].letter)));
+            env_push(mi.letter[k].letter, rat_add(rat_atom(atom_var(mi.letter[k].letter)), product, 1));
+        }
+    }
+}
+
+/* Legge text, senza variabili, come forma lineare nei momenti non noti. Ritorna 0 se non
+ * lo è. */
+static int mi_form(const char *text, MiForm *form) {
+    mi_reset();
+    mi_bind_known();
+    Rat r = mi_eval(text);
+    int linear = !failure && poly_is_one(r.den);
+    *form = (MiForm){.pair = {-1, -1}, .constant = frac_int(0)};
+    for (int k = 0; k < mi.declared; k++) form->by[k] = frac_int(0);
+    for (int i = 0; i < r.num.count && linear; i++) {
+        const Term *t = &r.num.term[i];
+        int k = -1;
+        linear = frac_is_zero(t->coef.im) && !frac_is_big(t->coef.re) && t->mono.count < 2;
+        if (linear && !t->mono.count) { form->constant = frac_add(form->constant, t->coef.re); continue; }
+        if (linear) for (k = 0; k < mi.declared && (mi.letter[k].relation != MI_MOMENT || t->mono.factor[0].atom != atom_var(mi.letter[k].letter)); k++) {}
+        linear = linear && k < mi.declared && frac_cmp(t->mono.factor[0].exp, frac_int(1)) == 0;
+        if (linear) form->by[k] = frac_add(form->by[k], t->coef.re);
+    }
+    failure = NULL;
+    env_count = 0;
+    return linear;
+}
+
+/* Il solo momento di form, o -1 se non è uno solo. */
+static int mi_single(const MiForm *form) {
+    int only = -1;
+    for (int k = 0; k < mi.declared; k++) if (!frac_is_zero(form->by[k])) { if (only >= 0) return -1; only = k; }
+    return only;
+}
+
+/* Riduce a scala le count equazioni row[] nei momenti. */
+static void mi_solve(MiForm *row, int count) {
+    for (int k = 0, top = 0; k < mi.declared && top < count; k++) {
+        int pivot = top;
+        while (pivot < count && frac_is_zero(row[pivot].by[k])) pivot++;
+        if (pivot == count) continue;
+        MiForm swap = row[pivot];
+        row[pivot] = row[top];
+        row[top] = swap;
+        for (int i = 0; i < count; i++) {
+            Frac by = i == top ? frac_int(0) : frac_neg(frac_div(row[i].by[k], row[top].by[k]));
+            if (frac_is_zero(by)) continue;
+            row[i].constant = frac_add(row[i].constant, frac_mul(by, row[top].constant));
+            for (int j = 0; j < mi.declared; j++) row[i].by[j] = frac_add(row[i].by[j], frac_mul(by, row[top].by[j]));
+        }
+        top++;
+    }
+}
+
+/* Aggiunge form al problema. Ritorna 0 se non c'è più posto. */
+static int mi_add_form(MiForm form, int equal) {
+    if (mo.forms == MI_FORMS) return 0;
+    form.equal = equal;
+    mo.form[mo.forms++] = form;
+    return 1;
+}
+
+/* Il momento k vale value, per le ipotesi o per scelta. */
+static int mi_fix(int k, Frac value) {
+    MiForm form = {.pair = {-1, -1}, .constant = frac_neg(value)};
+    for (int j = 0; j < mi.declared; j++) form.by[j] = frac_int(j == k);
+    mo.known[k] = 1;
+    mo.value[k] = value;
+    return mi_add_form(form, 1);
+}
+
+/* Legge le ipotesi tra momenti con i parametri di mo.law: prima le uguaglianze, che
+ * insieme possono dare il valore di un momento e rendere lineari le altre. Con guess
+ * le medie delle variabili che non hanno un valore ne prendono uno: 0, o a caso con
+ * guess = 2; le leggi che restano rispettano ancora le ipotesi. Ritorna 0 se una non è
+ * lineare, o non vale. */
+static int mi_conditions(int guess) {
+    MiForm row[MI_ITEMS];
+    memset(mo.known, 0, sizeof mo.known);
+    mo.forms = 1;
+    for (int v = 0; v < mi.variables; v++) {
+        mo.mean[v] = -1;
+        for (int k = 0; k < mi.declared; k++) if (mi.letter[k].relation == MI_MOMENT && mi.letter[k].left[0] == mi.value[v] && !mi.letter[k].left[1]) mo.mean[v] = k;
+    }
+    for (int again = 1; again;) {
+        int rows = 0;
+        again = 0;
+        for (int i = 0; i < mi.items; i++) {
+            const MiItem *g = &mi.item[i];
+            if (g->kind == MI_GIVEN && !g->random && g->relation == 4 && mi_form(mi_format("(%s)-(%s)", g->low, g->high), &row[rows])) rows++;
+        }
+        mi_solve(row, rows);
+
+        /* Una lettera che in queste righe sta per E[X Y] aspetta il giro dopo. */
+        int waits[MI_DECLARED], mean[2];
+        for (int k = 0; k < mi.declared; k++) waits[k] = mo.known[k] || mi_unsettled(k, mean);
+        for (int i = 0; i < rows; i++) {
+            int k = mi_single(&row[i]);
+            if (k < 0 || waits[k]) continue;
+            if (!mi_fix(k, frac_div(frac_neg(row[i].constant), row[i].by[k]))) return 0;
+            again = 1;
+        }
+        for (int v = 0; v < mi.variables && guess && !again; v++) {
+            if (mo.mean[v] < 0 || mo.known[mo.mean[v]]) continue;
+            if (!mi_fix(mo.mean[v], guess == 1 ? frac_int(0) : mi_pick_value())) return 0;
+            again = 1;
+        }
+    }
+    for (int i = 0; i < mi.items; i++) {
+        const MiItem *g = &mi.item[i];
+        MiForm form;
+        if (g->kind != MI_GIVEN || g->random) continue;
+        int up = g->relation == 1 || g->relation == 3, empty = 1;
+        if (!mi_form(mi_format("(%s)-(%s)", up ? g->low : g->high, up ? g->high : g->low), &form)) return 0;
+        for (int k = 0; k < mi.declared; k++) empty &= frac_is_zero(form.by[k]);
+        int sign = frac_sign(form.constant);
+        if (empty && (g->relation == 5 ? !sign : g->relation == 4 ? sign : g->relation > 1 ? sign <= 0 : sign < 0)) return 0;
+        if (!empty && g->relation != 5 && !mi_add_form(form, g->relation == 4)) return 0;
+    }
+
+    /* Gli scarti di due variabili indipendenti. */
+    for (int v = 0; v < mi.variables; v++) for (int w = v + 1; w < mi.variables; w++) {
+        if (!mi_independent(1u << v | 1u << w) || mo.mean[v] < 0 || mo.mean[w] < 0 || !mo.known[mo.mean[v]] || !mo.known[mo.mean[w]]) continue;
+        MiForm form = {.pair = {v, w}, .constant = frac_int(0)};
+        for (int k = 0; k < mi.declared; k++) form.by[k] = frac_int(0);
+        if (!mi_add_form(form, 1)) return 0;
+    }
+    return 1;
+}
+
+/* Aggiunge il punto at, se le ipotesi quasi certe vi valgono e le funzioni dei momenti
+ * hanno valori razionali. Un momento non noto dentro un'altra lettera non ha valore, e
+ * il punto si scarta: il problema non sarebbe lineare. */
+static int mi_point(const Frac at[MI_VARIABLES]) {
+    if (mo.points == MI_POINT) return 0;
+    for (int p = 0; p < mo.points; p++) {
+        int same = 1;
+        for (int v = 0; v < mi.variables; v++) same &= frac_cmp(mo.at[p][v], at[v]) == 0;
+        if (same) return 0;
+    }
+    mi_reset();
+    mi_bind_known();
+    for (int v = 0; v < mi.variables; v++) env_push(mi.value[v], rat_frac(at[v]));
+    int good = 1;
+    for (int k = 0; k < mi.declared && good; k++) {
+        const MiLetter *d = &mi.letter[k];
+        Rat value;
+        mo.f[mo.points][k] = frac_int(0);
+        if (d->relation == MI_MOMENT) good = mi_rational(mi_eval(d->left), &mo.f[mo.points][k]);
+        else if ((good = mi_mark_value(d, &value)) != 0) env_push(d->letter, value);
+    }
+    for (int i = 0; i < mi.items && good; i++) if (mi.item[i].kind == MI_GIVEN && mi.item[i].random) good = mi_compare(mi.item[i].low, mi.item[i].relation, mi.item[i].high) == 1;
+    failure = NULL;
+    env_count = 0;
+    if (!good) return 0;
+    mo.far[mo.points] = 0;
+    memcpy(mo.at[mo.points++], at, sizeof mo.at[0]);
+    return 1;
+}
+
+/* Aggiunge value a list, lungo *count, se non c'è già. */
+static void mi_note(Frac *list, int *count, int limit, Frac value) {
+    for (int i = 0; i < *count; i++) if (!frac_cmp(list[i], value)) return;
+    if (*count < limit && !frac_is_big(value)) list[(*count)++] = value;
+}
+
+/* I numeri scritti in s: interi e frazioni tra interi. */
+static void mi_numbers(const char *s, Frac *list, int *count, int limit) {
+    for (long long top, bottom; *s; s++) {
+        int read = 0;
+        if (sscanf(s, "\\frac{%6lld}{%6lld}%n", &top, &bottom, &read) == 2 && read && bottom) { mi_note(list, count, limit, frac_make(top, bottom)); s += read - 1; }
+        else if (isdigit((unsigned char)*s) && sscanf(s, "%6lld%n", &top, &read) == 1) { mi_note(list, count, limit, frac_int(top)); s += read - 1; }
+    }
+}
+
+/* I punti: i numeri dell'enunciato, i parametri e i momenti noti, le loro somme e i
+ * punti medi, dove stanno gli estremi degli eventi; poi interi, e due punti lontani.
+ * Con più variabili, le terne di pochi valori. */
+static void mi_grid(void) {
+    enum { BASE = 14, VALUES = 130 };
+    Frac base[BASE], list[VALUES], at[MI_VARIABLES];
+    int bases = 0, count = 0;
+    mo.points = 0;
+    for (int i = 0; i < mi.parameters; i++) mi_note(base, &bases, BASE, mo.law.given[i]);
+    for (int k = 0; k < mi.declared; k++) if (mo.known[k] && strlen(mi.letter[k].left) == 1) mi_note(base, &bases, BASE, mo.value[k]);
+    for (int k = 0; k < mi.declared; k++) if (mi.letter[k].relation >= 0) { mi_numbers(mi.letter[k].left, base, &bases, BASE); mi_numbers(mi.letter[k].right, base, &bases, BASE); }
+    mi_note(base, &bases, BASE, frac_int(0));
+    mi_note(base, &bases, BASE, frac_int(1));
+    for (int i = 0; i < mi.items; i++) if (mi.item[i].kind == MI_GIVEN) mi_numbers(mi.item[i].text, base, &bases, BASE);
+    mi_numbers(mi.claim, base, &bases, BASE);
+    if (mi.variables == 1) {
+        for (int i = 0; i < bases; i++) { mi_note(list, &count, VALUES, base[i]); mi_note(list, &count, VALUES, frac_neg(base[i])); }
+        for (int n = 0; n <= 12; n++) mi_note(list, &count, VALUES, frac_int(n % 2 ? -(n + 1) / 2 : n / 2));
+        mi_note(list, &count, VALUES, frac_int(100));
+        mi_note(list, &count, VALUES, frac_int(-100));
+        for (int i = 0; i < bases; i++) for (int k = 0; k < i; k++) {
+            Frac sum = frac_add(base[i], base[k]);
+            mi_note(list, &count, VALUES, sum);
+            mi_note(list, &count, VALUES, frac_add(base[i], frac_neg(base[k])));
+            mi_note(list, &count, VALUES, frac_add(base[k], frac_neg(base[i])));
+            mi_note(list, &count, VALUES, frac_mul(sum, frac_make(1, 2)));
+        }
+    } else {
+        int size = mi.variables == 2 ? 11 : mi.variables == 3 ? 5 : 3;
+        for (int i = 0; i < bases && count < size - 2; i++) mi_note(list, &count, size, base[i]);
+        for (int n = 1; count < size && n < 12; n++) mi_note(list, &count, size, frac_int(n % 2 ? -(n + 1) / 2 : n / 2));
+    }
+
+    /* Il simplesso sceglie la prima colonna che va bene: con i numeri semplici davanti la
+     * legge si legge meglio, e i suoi pesi stanno nel certificato. */
+    for (int i = 1; i < count; i++) {
+        Frac moved = list[i];
+        int k = i;
+        for (; k && (frac_den(list[k - 1]) > frac_den(moved) || (frac_den(list[k - 1]) == frac_den(moved) && llabs(frac_num(list[k - 1])) > llabs(frac_num(moved)))); k--) list[k] = list[k - 1];
+        list[k] = moved;
+    }
+    int total = 1;
+    for (int v = 0; v < mi.variables; v++) total *= count;
+    for (int code = 0; code < total; code++) {
+        for (int v = 0, rest = code; v < mi.variables; v++, rest /= count) at[v] = list[rest % count];
+        mi_point(at);
+    }
+}
+
+/* Aggiunge il punto all'infinito nel verso sign. Una massa t/M^d nel punto M, con M
+ * sempre più grande, non toglie niente alle altre masse, e alla media di una funzione
+ * aggiunge t volte il suo coefficiente di x^d, con d il grado più alto. Senza questa colonna i
+ * moltiplicatori darebbero un polinomio >= 0 nei punti ma con il coefficiente di testa
+ * negativo. Il coefficiente è la differenza finita di ordine d divisa per d!, esatta per i
+ * polinomi, presa oltre tutti gli altri punti. */
+static void mi_infinity(int sign) {
+    int degree = 0, first = mo.points;
+    long long start = 1000, factorial = 1, choose = 1;
+    for (int i = 0; i < mo.forms; i++) for (int k = 0; k < mi.declared; k++) if (!frac_is_zero(mo.form[i].by[k]) && mi.letter[k].growth > degree) degree = mi.letter[k].growth;
+    if (!degree || degree > 12) return;
+    for (int p = 0; p < mo.points; p++) while (start < 1000000000 && frac_cmp(frac_int(start), frac_mul(mo.at[p][0], frac_int(sign))) <= 0) start *= 10;
+    Frac sum[MI_DECLARED];
+    for (int k = 0; k < mi.declared; k++) sum[k] = frac_int(0);
+    for (int j = 0; j <= degree; j++) {
+        Frac at[MI_VARIABLES] = {frac_int(sign * (start + j))};
+        mo.points = first;
+        if (!mi_point(at)) return;
+        for (int k = 0; k < mi.declared; k++) sum[k] = frac_add(sum[k], frac_mul(frac_int((degree - j) % 2 ? -choose : choose), mo.f[first][k]));
+        choose = choose * (degree - j) / (j + 1);
+        factorial *= j ? j : 1;
+    }
+    for (int k = 0; k < mi.declared; k++) mo.f[first][k] = frac_div(sum[k], frac_int(factorial));
+    mo.far[first] = 1;
+}
+
+/* Il valore di form nel punto p, cioè la sua media sotto la massa concentrata lì. */
+static Frac mi_form_at(const MiForm *form, int p) {
+    Frac sum = mo.far[p] ? frac_int(0) : form->constant;
+    if (form->pair[0] >= 0) {
+        sum = frac_int(1);
+        for (int s = 0; s < 2; s++) sum = frac_mul(sum, frac_add(mo.at[p][form->pair[s]], frac_neg(mo.value[mo.mean[form->pair[s]]])));
+        return sum;
+    }
+    for (int k = 0; k < mi.declared; k++) if (!frac_is_zero(form->by[k])) sum = frac_add(sum, frac_mul(form->by[k], mo.f[p][k]));
+    return sum;
+}
+
+/* Risolve il problema sui punti: mette in mo.minimum il minimo, in mo.multiplier i
+ * moltiplicatori delle ipotesi, in mo.law la legge che lo raggiunge. Se nessuna legge sui
+ * punti rispetta le ipotesi mette mo.impossible, e i moltiplicatori sono quelli con cui le
+ * ipotesi g_i danno -\sum y_i g_i >= mo.minimum > 0 nei punti, che è assurdo perché la
+ * media di quella funzione non è positiva. Ritorna 0 se i conti non riescono. */
+static int mi_program(void) {
+    int rows = mo.forms, slacks = 0, points = mo.points, found = 0;
+    for (int i = 1; i < rows; i++) slacks += !mo.form[i].equal;
+    int cols = points + slacks;
+    Frac *a = malloc(sizeof *a * (size_t)rows * (size_t)cols), *cost = malloc(sizeof *cost * (size_t)cols), *mass = malloc(sizeof *mass * (size_t)cols), right[MI_FORMS];
+    if (a && cost && mass && points) {
+        for (int i = 0, slack = points; i < rows; i++) {
+            for (int j = 0; j < cols; j++) a[(size_t)i * (size_t)cols + (size_t)j] = j >= points ? frac_int(0) : i ? mi_form_at(&mo.form[i], j) : frac_int(!mo.far[j]);
+            right[i] = frac_int(!i);
+            if (i && !mo.form[i].equal) a[(size_t)i * (size_t)cols + (size_t)slack++] = frac_int(-1);
+        }
+        for (int j = 0; j < cols; j++) cost[j] = j < points ? mi_form_at(&mo.form[0], j) : frac_int(0);
+        int answer = failure ? -1 : lp_minimum(rows, cols, a, right, cost, mass, mo.multiplier);
+        found = answer >= 0;
+        mo.impossible = !answer;
+        failure = NULL;
+        mo.law.atoms = 0;
+        mo.minimum = found ? mo.multiplier[0] : frac_int(0);
+        for (int j = 0; j < points && answer == 1; j++) {
+            if (frac_is_zero(mass[j])) continue;
+            if (mo.law.atoms == MI_ATOMS) { mo.law.atoms = 0; break; }
+            mo.law.weight[mo.law.atoms] = mass[j];
+            memcpy(mo.law.at[mo.law.atoms++], mo.at[j], sizeof mo.at[j]);
+        }
+    }
+    free(a); free(cost); free(mass);
+    return found;
+}
+
+/* Il valore in at della funzione h - \sum y_i g_i di mi_dual(). Ritorna 0 se at non è un
+ * punto nuovo in cui la legge può avere massa. */
+static int mi_dual_at(Frac at, Frac *value) {
+    Frac point[MI_VARIABLES] = {at};
+    if (frac_is_big(at) || !mi_point(point)) return 0;
+    int p = --mo.points;
+    *value = mo.impossible ? frac_int(0) : mi_form_at(&mo.form[0], p);
+    for (int i = 1; i < mo.forms; i++) *value = frac_add(*value, frac_neg(frac_mul(mo.multiplier[i], mi_form_at(&mo.form[i], p))));
+    failure = NULL;
+    return 1;
+}
+
+/* v, o un numero vicino con tre decimali se il suo denominatore è grande. */
+static Frac mi_near(Frac v) {
+    return !frac_is_big(v) && frac_den(v) <= 100000 ? v : frac_div(frac_floor_exact(frac_mul(v, frac_int(1000))), frac_int(1000));
+}
+
+/* Una frazione con il denominatore più piccolo possibile tra low e high; low se ne serve
+ * uno oltre 60. */
+static Frac mi_simple(Frac low, Frac high) {
+    for (int d = 1; d <= 60; d++) {
+        Frac up = frac_neg(frac_floor_exact(frac_mul(low, frac_int(-d))));
+        if (frac_cmp(up, frac_mul(high, frac_int(d))) <= 0) return frac_div(up, frac_int(d));
+    }
+    return low;
+}
+
+/* Cerca dove la funzione di mi_dual() è negativa: tra due punti vicini nel vertice della
+ * parabola per tre valori interni, che per un polinomio di secondo grado è il minimo
+ * esatto, e nel punto medio; fuori, quattro volte più lontano. Senza limit si cerca un
+ * controesempio, e prima del vertice si prova la frazione più semplice lì accanto: i pesi
+ * della legge devono stare nel certificato. Aggiunge i MI_WORST punti peggiori e ne
+ * ritorna il numero. */
+static int mi_refine(int limit) {
+    Frac worst[MI_WORST], where[MI_WORST];
+    int count = 0, points = mo.points, order[MI_POINT], sorted = 0;
+    if (mi.variables != 1) return 0;
+    for (int p = 0; p < points; p++) {
+        if (mo.far[p]) continue;
+        int k = sorted++;
+        for (; k && frac_cmp(mo.at[order[k - 1]][0], mo.at[p][0]) > 0; k--) order[k] = order[k - 1];
+        order[k] = p;
+    }
+    for (int k = -1; k < sorted && sorted; k++) {
+        Frac try[3], value;
+        int tries = 1;
+        if (k < 0 || k + 1 == sorted) {
+            Frac end = mo.at[order[k < 0 ? 0 : k]][0];
+            try[0] = frac_add(frac_mul(end, frac_int(4)), frac_int(k < 0 ? -1 : 1));
+            if (frac_sign(end) == (k < 0 ? 1 : -1)) try[0] = frac_int(k < 0 ? -1 : 1);
+        } else {
+            Frac low = mo.at[order[k]][0], quarter = frac_mul(frac_add(mo.at[order[k + 1]][0], frac_neg(low)), frac_make(1, 4)), v[3];
+            int inside = 1;
+            for (int s = 0; s < 3 && inside; s++) inside = mi_dual_at(frac_add(low, frac_mul(quarter, frac_int(s + 1))), &v[s]);
+            if (!inside) continue;
+            try[0] = frac_add(low, frac_mul(quarter, frac_int(2)));
+            Frac bend = frac_add(frac_add(v[0], v[2]), frac_mul(v[1], frac_int(-2))), slope = frac_mul(frac_add(v[0], frac_neg(v[2])), frac_make(1, 2));
+            if (frac_sign(bend) > 0) {
+                Frac step = frac_div(slope, bend);
+                if (frac_cmp(step, frac_int(-2)) > 0 && frac_cmp(step, frac_int(2)) < 0) {
+                    Frac vertex = frac_add(try[0], frac_mul(quarter, step)), half = frac_mul(quarter, frac_make(1, 2));
+                    try[tries++] = mi_near(vertex);
+                    if (!limit) try[tries++] = mi_simple(frac_add(vertex, frac_neg(half)), frac_add(vertex, half));
+                }
+            }
+        }
+        for (int s = tries - 1; s >= 0; s--) {
+            if (!mi_dual_at(try[s], &value) || frac_sign(value) >= mo.impossible) continue;
+            if (count == MI_WORST && frac_cmp(value, worst[count - 1]) >= 0) break;
+            int at = count < MI_WORST ? count++ : count - 1;
+            for (; at && frac_cmp(worst[at - 1], value) > 0; at--) { worst[at] = worst[at - 1]; where[at] = where[at - 1]; }
+            worst[at] = value;
+            where[at] = try[s];
+            break;
+        }
+    }
+    int added = 0;
+    for (int i = 0; i < count; i++) added += mi_point((Frac[MI_VARIABLES]){where[i]});
+    return added;
+}
+
+/* Risolve il problema del confronto link, nel verso back, con i parametri già in mo.law e
+ * le medie scelte come dice guess. Aggiunge punti finché il minimo smentisce la tesi, o la
+ * funzione duale non è negativa in nessuno dei punti provati: allora è la candidata per la
+ * prova. Con limit c'è anche la massa all'infinito, che nessuna legge ha: serve alla prova,
+ * non al controesempio. Ritorna 0 se non si può. */
+static int mi_extreme(int link, int back, int guess, int limit) {
+    int strict = mi.relation[link] == 2 || mi.relation[link] == 3;
+    if (!mi_conditions(guess) || !mi_form(mi_gap(link, back), &mo.form[0])) return 0;
+    mi_grid();
+
+    /* Per smentire basta una legge qualsiasi: prima si cerca tra i punti più semplici, dove
+     * i pesi restano corti. */
+    int all = mo.points;
+    if (!limit && all > MI_SIMPLE) {
+        mo.points = MI_SIMPLE;
+        if (mi_program() && !mo.impossible && frac_sign(mo.minimum) < strict) return 1;
+        mo.points = all;
+    }
+    for (int sign = -1; sign < 2 && limit && mi.variables == 1; sign += 2) mi_infinity(sign);
+    for (int round = 0; round < MI_ROUNDS; round++) {
+        if (!mi_program()) return 0;
+        if ((!mo.impossible && frac_sign(mo.minimum) < strict) || !mi_refine(limit)) break;
+    }
+    return 1;
+}
+
+/* La funzione h - \sum y_i g_i, con i moltiplicatori y_i delle ipotesi g_i: è >= 0 nei
+ * punti, e la sua media è la differenza tra i membri meno quel che le ipotesi danno. Con
+ * mo.impossible h manca, e la funzione è > 0. */
+static Poly mi_dual(void) {
+    Poly sum = poly_const(num_int(0));
+    mi_reset();
+    mi_bind_known();
+    for (int i = 0; i < mo.forms && !failure; i++) {
+        Frac by = i ? frac_neg(mo.multiplier[i]) : frac_int(!mo.impossible);
+        if (mo.form[i].pair[0] >= 0) {
+            Poly product = poly_const(num_frac(by));
+            for (int s = 0; s < 2; s++) {
+                int v = mo.form[i].pair[s];
+                product = poly_mul(product, poly_add(rat_atom(atom_var(mi.value[v])).num, poly_const(num_frac(mo.value[mo.mean[v]])), 1));
+            }
+            sum = poly_add(sum, product, 0);
+            continue;
+        }
+        sum = poly_add(sum, poly_const(num_frac(frac_mul(by, mo.form[i].constant))), 0);
+        for (int k = 0; k < mi.declared; k++) {
+            Frac c = frac_mul(by, mo.form[i].by[k]);
+            if (frac_is_zero(c)) continue;
+            Rat f = mi_eval(mi.letter[k].left);
+            if (!poly_is_one(f.den)) fail("an expectation of a quotient");
+            sum = poly_add(sum, poly_mul(f.num, poly_const(num_frac(c))), 0);
+        }
+    }
+    sum = mi_reduce(sum);
+    env_count = 0;
+    if (failure) sum = poly_const(num_int(0));
+    failure = NULL;
+    return sum;
+}
+
+/* Prova la tesi con i moltiplicatori del problema dei momenti. */
+static int mi_multipliers(void) {
+    int fact[MI_BRANCHES], facts = 0;
+
+    /* Con un parametro che l'enunciato usa, i moltiplicatori varrebbero per un solo suo
+     * valore. */
+    for (int i = 0; i < mi.parameters; i++) {
+        if (mi_names(mi.claim, mi.parameter[i])) return 0;
+        for (int k = 0; k < mi.items; k++) if (mi.item[k].kind == MI_GIVEN && mi_names(mi.item[k].text, mi.parameter[i])) return 0;
+    }
+    for (int link = 0; link + 1 < mi.sides; link++) for (int back = 0; back < 1 + (mi.relation[link] == 4); back++) {
+        int strict = mi.relation[link] == 2 || mi.relation[link] == 3;
+        if (mi.relation[link] == 5 || facts == MI_BRANCHES || !mi_extreme(link, back, 0, 1) || frac_sign(mo.minimum) < 0) continue;
+        int found = mi_nonnegative(mi_dual(), mo.impossible || (strict && frac_sign(mo.minimum) > 0));
+        if (found >= 0) fact[facts++] = found;
+    }
+    return facts && (mi_conclude(fact, facts, 0) || mi_conclude(fact, facts, 1));
+}
+
+/* La tesi letta con le ipotesi sui momenti: i parametri, poi le costanti. Con variabili
+ * indipendenti, anche con il prodotto dei loro scarti. */
+static int mi_shifted(void) {
+    int given = 0;
+    while (given < mi.items && mi.item[given].kind == MI_GIVEN) given++;
+    for (int k = MI_BOUND; k < MI_TRADED + 2 * given && !mi.why; k++) {
+        int way = k < MI_TRADED + given ? k : MI_COMPLEMENT + k - MI_TRADED - given;
+        if (mi_linear(0, 0, way) || mi_linear(1, 0, way) || (mi.sets && (mi_linear(1, 2, way) || mi_linear(1, -2, way)))) return 1;
+    }
+    return 0;
+}
+
+/* La tappa stage della dimostrazione: 1 se la tesi è provata, 0 se no, -1 se le tappe
+ * sono finite. */
+static int mi_stage(int stage) {
+    switch (stage) {
+    case 0: return mi_conclude(NULL, 0, 0);
+    case 1: mi_basics(); return mi_conclude(NULL, 0, 1);
+    case 2: return mi_linear(0, 0, 0);
+    case 3: return mi_linear(1, 0, 0);
+    case 4: return mi.sets && (mi_linear(1, 2, 0) || mi_linear(1, -2, 0) || mi_linear(0, 2, 0) || mi_linear(0, -2, 0));
+    case 5: return mi_multipliers();
+    case 6: return mi_shifted();
+    case 7: return mi_products();
+    case 8: return mi_pairs();
+    case 9: return mi_zeros();
+    case 10: return mi_events();
+    case 11: return mi_jensen();
+    case 12: return mi_contradiction();
+    default: return -1;
+    }
+}
+
+/* --- 429d. La confutazione. --- */
+
+/* Variabili di cui si dichiarano indipendenti solo certe coppie. Ognuna è uno di
+ * quattro segni, con due valori suoi: due segni equiprobabili e indipendenti, il loro
+ * prodotto, e una costante. Due segni diversi sono sempre indipendenti, tutti e tre
+ * no, e due variabili con lo stesso segno dipendono l'una dall'altra. Ritorna 0 se una
+ * coppia dichiarata ha preso lo stesso segno. */
+static int mi_draw_pairs(MiLaw *law) {
+    int sign[MI_VARIABLES];
+    for (int v = 0; v < mi.variables; v++) sign[v] = mi_pick(4);
+    for (int k = 0; k < mi.sets; k++) for (int v = 0; v < mi.variables; v++) for (int w = 0; w < v; w++)
+        if ((mi.set[k] >> v & 1) && (mi.set[k] >> w & 1) && sign[v] == sign[w] && sign[v] < 3) return 0;
+    law->atoms = 4;
+    for (int a = 0; a < 4; a++) law->weight[a] = frac_make(1, 4);
+    for (int v = 0; v < mi.variables; v++) {
+        Frac value[2] = {mi_pick_value(), mi_pick_value()};
+        for (int a = 0; a < 4; a++) law->at[a][v] = value[sign[v] == 3 ? 0 : sign[v] == 2 ? (a & 1) ^ (a >> 1) : a >> sign[v] & 1];
+    }
+    return 1;
+}
+
+/* Sceglie una legge finita: per le variabili dichiarate indipendenti il prodotto di
+ * leggi con due o tre valori, altrimenti da uno a quattro atomi. A volte porta la
+ * media a zero o a uno, o anche il secondo momento a uno quando la radice è
+ * razionale: è quel che chiedono molte ipotesi. */
+static void mi_draw(MiLaw *law) {
+    static const Frac two[][2] = {{{1, 2}, {1, 2}}, {{1, 4}, {3, 4}}, {{9, 10}, {1, 10}}, {{1, 3}, {2, 3}}, {{1, 100}, {99, 100}}};
+    static const Frac three[][3] = {{{1, 3}, {1, 3}, {1, 3}}, {{1, 4}, {1, 4}, {1, 2}}, {{1, 10}, {1, 10}, {4, 5}}};
+    unsigned joined = 0;
+    int factors[MI_VARIABLES], count = 0, pairs = mi.sets && mi.variables > 2;
+    for (int k = 0; k < mi.sets; k++) {
+        joined |= mi.set[k];
+        for (unsigned set = mi.set[k], size = 0; set; set &= set - 1) pairs &= ++size < 3;
+    }
+    for (int v = 0; v < mi.variables; v++) if (joined >> v & 1) factors[count++] = v;
+    law->atoms = 1;
+    law->weight[0] = frac_int(1);
+    for (int v = 0; v < mi.variables; v++) law->at[0][v] = mi_pick_value();
+    int laws = count ? count : 1 + mi_pick(2);
+    pairs = pairs && mi_pick(2) && mi_draw_pairs(law);
+    for (int f = 0; f < laws && !pairs; f++) {
+        /* Un fattore: size valori, con i loro pesi, che dividono ogni atomo. */
+        int size = 1 + mi_pick(count == 2 || laws == 1 ? 3 : 2), row = mi_pick(size == 3 ? 3 : 5), old = law->atoms;
+        if (old * size > MI_ATOMS) break;
+        Frac value[3];
+        for (int s = 0; s < size; s++) value[s] = mi_pick_value();
+        for (int s = size - 1; s >= 0; s--) for (int a = 0; a < old; a++) {
+            int to = s * old + a;
+            if (s) memcpy(law->at[to], law->at[a], sizeof law->at[a]);
+            law->weight[to] = size == 1 ? law->weight[a] : frac_mul(law->weight[a], size == 2 ? two[row][s] : three[row][s]);
+            for (int v = 0; v < mi.variables; v++) if (!(joined >> v & 1)) law->at[to][v] = mi_pick_value();
+            if (count) law->at[to][factors[f]] = value[s];
+        }
+        law->atoms = old * size;
+    }
+    for (int v = 0; v < mi.variables; v++) {
+        int mode = mi_pick(5);
+        Frac mean = frac_int(0), square = frac_int(0), root;
+        for (int a = 0; a < law->atoms; a++) mean = frac_add(mean, frac_mul(law->weight[a], law->at[a][v]));
+        if (mode == 1 && !frac_is_zero(mean)) for (int a = 0; a < law->atoms; a++) law->at[a][v] = frac_div(law->at[a][v], mean);
+        if (mode == 2 || mode == 3) for (int a = 0; a < law->atoms; a++) law->at[a][v] = frac_add(law->at[a][v], frac_neg(mean));
+        if (mode < 3) continue;
+        for (int a = 0; a < law->atoms; a++) square = frac_add(square, frac_mul(law->weight[a], frac_mul(law->at[a][v], law->at[a][v])));
+        if (!frac_is_zero(square) && radical_frac_sqrt(square, &root)) for (int a = 0; a < law->atoms; a++) law->at[a][v] = frac_div(law->at[a][v], root);
+    }
+    for (int i = 0; i < mi.parameters; i++) law->given[i] = mi_pick(3) ? mi_pick_value() : law->at[mi_pick(law->atoms)][mi_pick(mi.variables)];
+}
+
+/* Lega i parametri, i momenti già calcolati e, con atom >= 0, le variabili e le
+ * lettere marcate di quell'atomo; declared sono le lettere da legare. */
+static void mi_bind(const MiLaw *law, int atom, const Rat mark[MI_DECLARED][MI_ATOMS], int declared) {
+    env_count = 0;
+    for (int i = 0; i < mi.parameters; i++) env_push(mi.parameter[i], rat_frac(law->given[i]));
+    for (int v = 0; v < mi.variables && atom >= 0; v++) env_push(mi.value[v], rat_frac(law->at[atom][v]));
+    for (int k = 0; k < declared; k++) if (atom >= 0 || !mi.letter[k].depends) env_push(mi.letter[k].letter, mark[k][atom < 0 ? 0 : atom]);
+}
+
+/* Calcola le lettere dichiarate sotto la legge: di un momento la media, uguale in
+ * ogni atomo. Ritorna 0 se un valore non si sa. */
+static int mi_measure(const MiLaw *law, Rat mark[MI_DECLARED][MI_ATOMS]) {
+    for (int k = 0; k < mi.declared; k++) {
+        const MiLetter *d = &mi.letter[k];
+        Rat sum = rat_int(0);
+        for (int a = 0; a < law->atoms; a++) {
+            mi_bind(law, a, mark, k);
+            Rat value;
+            if (d->relation == MI_MOMENT) { value = mi_eval(d->left); sum = rat_add(sum, rat_mul(value, rat_frac(law->weight[a])), 0); }
+            else if (!mi_mark_value(d, &value)) return 0;
+            if (failure) return 0;
+            mark[k][a] = value;
+        }
+        if (d->relation == MI_MOMENT) for (int a = 0; a < law->atoms; a++) mark[k][a] = sum;
+    }
+    return 1;
+}
+
+/* 1 se sotto la legge le ipotesi valgono e la tesi no. Un'ipotesi p = espressione dà
+ * prima il valore al parametro p. */
+static int mi_violates(MiLaw *law) {
+    static Rat mark[MI_DECLARED][MI_ATOMS];
+    integral_reset();
+    for (int pass = 0, change = 1; change && pass < 3; pass++) {
+        change = 0;
+        if (!mi_measure(law, mark)) return 0;
+        for (int i = 0; i < mi.items; i++) {
+            const MiItem *g = &mi.item[i];
+            if (g->kind != MI_GIVEN || g->relation != 4 || g->random) continue;
+            for (int side = 0; side < 2; side++) {
+                const char *name = side ? g->high : g->low, *p = strlen(name) == 1 ? memchr(mi.parameter, *name, (size_t)mi.parameters) : NULL;
+                Num value;
+                if (!p) continue;
+                mi_bind(law, -1, mark, mi.declared);
+                Rat other = mi_eval(side ? g->low : g->high);
+                if (failure || !rat_number(other, &value) || !frac_is_zero(value.im) || frac_is_big(value.re)) return 0;
+                change |= frac_cmp(law->given[p - mi.parameter], value.re) != 0;
+                law->given[p - mi.parameter] = value.re;
+                break;
+            }
+        }
+    }
+    for (int i = 0; i < mi.items; i++) {
+        const MiItem *g = &mi.item[i];
+        for (int a = 0; g->kind == MI_GIVEN && a < (g->random ? law->atoms : 1); a++) {
+            mi_bind(law, g->random ? a : -1, mark, mi.declared);
+            if (mi_compare(g->low, g->relation, g->high) != 1) return 0;
+        }
+    }
+    int truth = 1;
+    mi_bind(law, -1, mark, mi.declared);
+    for (int k = 0; k + 1 < mi.sides && truth; k++) truth = mi_compare(mi.side[k], mi.relation[k], mi.side[k + 1]) != 0;
+    return !truth;
+}
+
+/* Fa controllare il certificato appena scritto; ritorna NULL, o il motivo per cui non
+ * passa. */
+static const char *mi_accepted(void) {
+    const char *text = certificate_text, *why = NULL;
+    if (certificate_broken) return "the certificate of the statement on expectations is too long" RESOURCE_LIMIT(RESOURCE_LENGTH);
+    return ck_check(&text, &why, checker_steps()) == CK_ACCEPTED ? NULL : why;
+}
+
+/* Comincia il certificato di formula con la risposta answer. */
+static void mi_certificate(const char *formula, const char *answer) {
+    certificate_length = 0;
+    certificate_broken = certificate_sequences = 0;
+    cert_real = 0;
+    cert_add("certificate mean-inequality\nversion 1\n");
+    cert_hex_entry("source", formula);
+    cert_hex_entry("answer", answer);
+}
+
+/* Scrive nel certificato il razionale q. */
+static void mi_cert_number(Frac q) {
+    certificate_broken |= frac_is_big(q);
+    cert_add(frac_is_int(q) ? " %lld" : " (/ %lld %lld)", (long long)frac_num(q), (long long)frac_den(q));
+}
+
+/* Riunisce gli atomi con gli stessi valori: la legge è la stessa, e si legge meglio. */
+static void mi_merge(MiLaw *law) {
+    int count = 0;
+    for (int a = 0; a < law->atoms; a++) {
+        int to = 0, same = 0;
+        for (; to < count && !same; to += !same) {
+            same = 1;
+            for (int v = 0; v < mi.variables; v++) same &= frac_cmp(law->at[to][v], law->at[a][v]) == 0;
+        }
+        if (same) { law->weight[to] = frac_add(law->weight[to], law->weight[a]); continue; }
+        memmove(law->at[count], law->at[a], sizeof law->at[a]);
+        law->weight[count++] = law->weight[a];
+    }
+    law->atoms = count;
+}
+
+/* Scrive e fa controllare il certificato della legge, che smentisce la tesi. Ritorna 1
+ * se è accettato, con la legge in mi.law. */
+static int mi_refuted_by(const char *formula, MiLaw *law) {
+    mi_merge(law);
+    mi_certificate(formula, "false");
+    cert_add("given");
+    for (int i = 0; i < mi.parameters; i++) { cert_add(" %c", mi.parameter[i]); mi_cert_number(law->given[i]); }
+    cert_add("\natoms %d\n", law->atoms);
+    for (int a = 0; a < law->atoms; a++) {
+        cert_add("atom");
+        mi_cert_number(law->weight[a]);
+        for (int v = 0; v < mi.variables; v++) mi_cert_number(law->at[a][v]);
+        cert_add("\n");
+    }
+    cert_add("end\n");
+    const char *why = mi_accepted();
+    mi.law = *law;
+    if (!why) return 1;
+    if (++mi.refusals == MI_REFUSALS) mi.why = mi_format("no counterexample was accepted by the checker: %s", why);
+    return 0;
+}
+
+/* Una fetta della ricerca di un controesempio tra leggi a caso. Ritorna 1 se ne trova
+ * uno accettato. */
+static int mi_refute(const char *formula) {
+    for (int trial = 0; trial < MI_SLICE && mi.refusals < MI_REFUSALS && !mi.why; trial++) {
+        MiLaw law;
+        integral_reset();
+        mi_draw(&law);
+        int violates = !failure && mi_violates(&law);
+        failure = syntax_error = NULL;
+        env_count = 0;
+        if (violates && mi_refuted_by(formula, &law)) return 1;
+    }
+    return 0;
+}
+
+/* Cerca la legge che smentisce la tesi nel minimo del problema dei momenti. Con
+ * variabili indipendenti il minimo può non esserlo, e la strada non serve. */
+static int mi_extremal(const char *formula) {
+    int draws = mi.sets ? 0 : mi.parameters ? MI_DRAWS : 2 * !mi.extreme;
+    mi.extreme = 1;
+    for (int d = 0; d < draws; d++) {
+        for (int i = 0; i < mi.parameters; i++) mo.law.given[i] = mi_pick_value();
+        for (int link = 0; link + 1 < mi.sides && !mi.why; link++) for (int back = 0; back < 1 + (mi.relation[link] == 4); back++) {
+            int strict = mi.relation[link] == 2 || mi.relation[link] == 3;
+            if (mi.relation[link] == 5 || !mi_extreme(link, back, 1 + d % 2, 0) || mo.impossible || frac_sign(mo.minimum) >= strict) continue;
+            if (mo.law.atoms && mi_violates(&mo.law) && mi_refuted_by(formula, &mo.law)) return 1;
+            failure = syntax_error = NULL;
+            env_count = 0;
+        }
+    }
+    return 0;
+}
+
+/* --- Il certificato e la dimostrazione. --- */
+
+/* Segna le voci che servono al passo, e quelle che servono a loro. */
+static void mi_need(const MiStep *step, unsigned char needed[MI_ITEMS]) {
+    for (int k = 0; k < step->uses; k++) {
+        const MiItem *item = &mi.item[step->use[k]];
+        int more[2] = {item->owner, item->weight};
+        needed[step->use[k]] = 1;
+        mi_need(&item->step, needed);
+        for (int m = 0; m < 2; m++) if (more[m] >= 0) mi_need(&(MiStep){.uses = 1, .use = {more[m]}}, needed);
+    }
+}
+
+/* Le voci da scrivere, con il loro numero nel certificato: tutte le ipotesi, e i fatti
+ * che servono. La media di un confronto quasi certo segue sempre il confronto. */
+static void mi_number(int number[MI_ITEMS]) {
+    unsigned char needed[MI_ITEMS] = {0};
+    int count = 0;
+    mi_need(&mi.last, needed);
+    for (int i = 0; i < mi.items; i++) {
+        const MiItem *item = &mi.item[i];
+        int written = needed[i] || item->kind == MI_GIVEN || (item->kind == MI_MEAN && needed[item->owner]) || (item->kind == MI_POINTWISE && needed[i + 1]);
+        number[i] = written ? ++count : 0;
+    }
+}
+
+/* Scrive e fa controllare il certificato della dimostrazione. NULL, o il motivo. */
+static const char *mi_certify(const char *formula) {
+    int number[MI_ITEMS], children = mi.last.children;
+    DtText facts = {0};
+    mi_number(number);
+    for (int i = 0; i < mi.items; i++) if (number[i]) children += mi.item[i].step.children;
+    if (children > MI_CHILDREN) return "too many steps in the proof of the statement on expectations" RESOURCE_LIMIT(RESOURCE_LENGTH);
+    mi_certificate(formula, "true");
+    cert_add("children %d\n", children);
+    for (int i = 0; i <= mi.items; i++) {
+        const MiStep *step = i < mi.items ? &mi.item[i].step : &mi.last;
+        if (i < mi.items && !number[i]) continue;
+        for (int k = 0; k < step->children; k++) {
+            cert_hex_entry("request", step->child[k]->request);
+            cert_hex_entry("written", "true");
+            cert_add("child-bytes %zu\n%s", strlen(step->child[k]->certificate), step->child[k]->certificate);
+        }
+
+        /* Il fatto, con i numeri delle voci. */
+        if (i < mi.items && (mi.item[i].kind == MI_GIVEN || mi.item[i].kind == MI_MEAN)) continue;
+        if (i == mi.items) dt_put(&facts, "final\n");
+        else {
+            const MiItem *item = &mi.item[i];
+            int weight = item->weight < 0 ? 0 : number[item->weight];
+            if (item->kind == MI_GRAM) dt_put(&facts, "fact gram %d\n", weight);
+            if (item->kind == MI_CONVEX) dt_put(&facts, "fact convex %c %d\n", item->variable, weight);
+            if (item->kind == MI_ZERO) dt_put(&facts, "fact null %d\n", weight);
+            if (item->kind == MI_DENY) dt_put(&facts, "fact deny\n");
+            dt_put(&facts, "%s", item->head);
+        }
+        if (i == mi.items || (mi.item[i].kind != MI_GRAM && mi.item[i].kind != MI_DENY)) {
+            if (step->same) dt_put(&facts, "same"); else dt_put(&facts, "using %d", step->uses);
+            for (int k = 0; k < step->uses; k++) dt_put(&facts, " %d", number[step->use[k]]);
+            dt_put(&facts, "\n");
+        }
+        if (i < mi.items) dt_put(&facts, "%s", mi.item[i].tail);
+    }
+
+    /* Le lettere, nell'ordine in cui sono nate. */
+    cert_add("values");
+    for (int v = 0; v < mi.variables; v++) cert_add(" %c", mi.value[v]);
+    cert_add("\n");
+    for (int k = 0; k < mi.declared; k++) {
+        const MiLetter *d = &mi.letter[k];
+        if (d->relation >= 0) cert_add("event %c %d\n", d->letter, d->relation);
+        else cert_add("%s %c\n", d->relation == MI_MODULUS ? "modulus" : d->relation == MI_ROOT ? "root" : "moment", d->letter);
+        cert_hex_entry(d->relation == MI_MOMENT ? "of" : "left", d->left);
+        if (d->right) cert_hex_entry("right", d->right);
+    }
+    cert_add("body\n%s%send\n", mi.body.text ? mi.body.text : "", facts.text ? facts.text : "");
+    certificate_broken |= facts.broken || mi.body.broken;
+    free(facts.text);
+    return mi_accepted();
+}
+
+/* Il testo s come lo leggono le persone: le variabili con il loro nome, le lettere
+ * marcate con ciò che indicano, senza parentesi attorno a una lettera sola che non è
+ * l'argomento di una funzione. I momenti restano lettere. */
+static const char *mi_show(const char *s) {
+    DtText out = {0};
+    int function = 0;
+    for (size_t i = 0, step; s[i]; i += step) {
+        for (step = 1; s[i] == '\\' && isalpha((unsigned char)s[i + step]);) step++;
+        if (s[i] == '(' && isalpha((unsigned char)s[i + 1]) && s[i + 2] == ')' && !function) {
+            mi_add(&out, mi_show(mi_format("%c", s[i + 1])));
+            step = 3;
+            continue;
+        }
+        function = step > 2 && (!strncmp(s + i, "\\ln", step) || !strncmp(s + i, "\\sin", step) || !strncmp(s + i, "\\cos", step) || !strncmp(s + i, "\\arctan", step));
+        const char *v = step == 1 && isalpha((unsigned char)s[i]) ? memchr(mi.value, s[i], (size_t)mi.variables) : NULL;
+        int k = step == 1 ? mi_mark_index(s[i]) : -1;
+        if (v) mi_put(&out, &mi.variable[v - mi.value], 1);
+        else if (k < 0) mi_put(&out, s + i, step);
+        else if (mi.letter[k].relation < 0) dt_put(&out, mi.letter[k].relation == MI_ROOT ? "\\sqrt{%s}" : "\\left|%s\\right|", mi_show(mi.letter[k].left));
+        else dt_put(&out, "\\mathbf{1}_{%s%s %s}", mi_show(mi.letter[k].left), mi_relation[mi.letter[k].relation].word, mi_show(mi.letter[k].right));
+    }
+    return mi_keep(&out);
+}
+
+/* 1 se la lettera del momento k compare nella dimostrazione scritta: nella tesi, in
+ * una voce numerata o in un momento che compare. */
+static int mi_shown(int k, const int number[MI_ITEMS]) {
+    char name = mi.letter[k].letter;
+    int found = mi_names(mi.claim, name);
+    for (int i = 0; i < mi.items && !found; i++) found = number[i] && (mi_names(mi.item[i].text, name) || (mi.item[i].kind == MI_GRAM && (mi_names(mi.item[i].low, name) || mi_names(mi.item[i].high, name))));
+    for (int m = k + 1; m < mi.declared && !found; m++) found = mi_names(mi.letter[m].left, name) && (mi.letter[m].relation != MI_MOMENT || mi_shown(m, number));
+    return found;
+}
+
+/* Scrive la dimostrazione, dalle voci del certificato. */
+static void mi_explain(void) {
+    int number[MI_ITEMS], written = 0;
+    mi_number(number);
+    proof_add("\\textbf{Proof.} The expectation is linear and monotone: if $h(X)\\ge 0$ almost surely, then $\\mathbb{E}[h(X)]\\ge 0$. ");
+    for (int k = 0; k < mi.declared; k++) {
+        const MiLetter *d = &mi.letter[k];
+        if (d->relation != MI_MOMENT || !mi_shown(k, number)) continue;
+        proof_add("%s$%c=\\mathbb{E}\\left[%s\\right]$", written++ ? ", " : "Let ", d->letter, mi_show(d->left));
+    }
+    proof_add("%s", written ? ".\n" : "\n");
+    int absurd = 0;
+    for (int i = 0; i < mi.items; i++) {
+        const MiItem *item = &mi.item[i];
+        if (!number[i] || item->kind == MI_GIVEN) continue;
+        int cases = item->step.children;
+        if (item->kind == MI_DENY) {
+            proof_add("\nSuppose that the statement is false, that is\n\\[ %s. \\]\n", mi_show(item->text));
+            absurd = 1;
+            continue;
+        }
+        if (item->kind == MI_POINTWISE) {
+            proof_add("\nAlmost surely\n\\[ %s, \\]\n", mi_show(item->text));
+            proof_add(cases > 1 ? "as one checks in the %d cases for the events and the signs of the absolute values. " : "an inequality between real numbers. ", cases);
+        } else if (item->kind == MI_MEAN) proof_add("Taking expectations,\n\\[ %s. \\]\n", mi_show(item->text));
+        else if (item->kind == MI_ZERO) {
+            proof_add("\nThe function $%s$ is nonnegative almost surely and its expectation is not positive. Since $\\Pr(h\\ge\\frac{1}{k})\\le k\\,\\mathbb{E}[h]$ for every $h\\ge 0$ and every "
+                      "integer $k\\ge 1$, almost surely\n\\[ %s. \\]\n", mi_show(item->low), mi_show(item->text));
+        } else if (item->kind == MI_DERIVE) proof_add("\nMoreover\n\\[ %s. \\]\n", mi_show(item->text));
+        else if (item->kind == MI_GRAM) {
+            proof_add("\nBy the Cauchy--Schwarz inequality for $%s$ and $%s$", mi_show(item->low), mi_show(item->high));
+            if (item->weight >= 0) proof_add(", with the nonnegative weight given by $%s$", mi_show(mi.item[item->weight].text));
+            proof_add(" (call them $f$ and $g$: the expectation of $(\\lambda f+g)^{2}$ is nonnegative for every real $\\lambda$, so its discriminant in $\\lambda$ is not positive),\n\\[ %s. \\]\n", mi_show(item->text));
+        } else proof_add("\nThe function $%s$ of $%c%s$ is convex, because its second derivative is nonnegative. By Jensen's inequality\n\\[ %s. \\]\n", mi_show(item->low), item->variable,
+                         item->weight < 0 ? "" : ">0", mi_show(item->text));
+    }
+    proof_add("\nIn these letters the statement is\n\\[ %s, \\]\nwhich follows%s by the rules of real arithmetic%s. $\\Box$", mi_show(mi.claim), mi.last.uses ? " from the hypotheses and the facts above" : "",
+              absurd ? ": this contradicts the assumption that it is false" : "");
+}
+
+/* Scrive in out la legge del controesempio. */
+static void mi_law_latex(char *out, size_t size) {
+    char q[FRAC_LATEX_BYTES];
+    int parts = 0;
+    *out = 0;
+    for (int i = 0; i < mi.parameters; i++) {
+        *q = 0;
+        frac_latex(mi.law.given[i], q, sizeof q);
+        text_add(out, size, "%s%c=%s", parts++ ? ",\\ " : "", mi.parameter[i], q);
+    }
+    for (int a = 0; a < mi.law.atoms; a++) {
+        text_add(out, size, "%s\\Pr(", parts++ ? ",\\ " : "");
+        for (int v = 0; v < mi.variables; v++) {
+            *q = 0;
+            frac_latex(mi.law.at[a][v], q, sizeof q);
+            text_add(out, size, "%s%c=%s", v ? ",\\," : "", mi.variable[v], q);
+        }
+        *q = 0;
+        frac_latex(mi.law.weight[a], q, sizeof q);
+        text_add(out, size, ")=%s", q);
+    }
+}
+
+/* Libera i testi dell'enunciato. */
+static void mi_free(void) {
+    for (MiText *t = mi.texts, *next; t; t = next) { next = t->next; free(t); }
+    free(mi.body.text);
+    memset(&mi, 0, sizeof mi);
+}
+
+/* Il nome del metodo e la forma che accetta, per i messaggi di chi lo chiama. */
+#define MEAN_ROUTE "expectations of every random variable (chapter 429)"
+#define MEAN_FORM "a comparison between expectations of real random variables in L^p, under pointwise and moment hypotheses"
+
+/* Decide un enunciato sulle medie di variabili aleatorie qualsiasi. */
+static Verdict prove_mean_inequality(const char *formula) {
+    static char reason[ANSWER_BYTES], detail[ANSWER_BYTES], source[MAX_FORMULA], method[128];
+    snprintf(source, sizeof source, "%s", formula);
+    mi_free();
+    mi.seed = 20261222;
+    const char *why = mi_read(source);
+    if (!why) why = mi.why;
+    failure = syntax_error = NULL;
+    if (why) {
+        snprintf(reason, sizeof reason, "%s", why);
+        mi_free();
+        return (Verdict){.outcome = UNSUPPORTED, .reason = reason};
+    }
+
+    /* Le due ricerche, a fette. */
+    int proved = 0, refuted = 0;
+    for (int stage = 0; !proved && !refuted && !mi.why && proved >= 0; stage++) {
+        refuted = mi_refute(source) || mi_extremal(source);
+        if (!refuted && !mi.why) proved = mi_stage(stage);
+        failure = syntax_error = NULL;
+        env_count = 0;
+    }
+    if (proved > 0) why = mi_certify(source);
+    else if (!refuted) why = mi.why ? mi.why : "no combination of monotonicity, tangents, products of hypotheses, Cauchy-Schwarz and Jensen inequalities proves the statement, and no small finite law refutes it";
+    Verdict verdict = {.outcome = NOT_PROVED};
+    proof_reset();
+    explanation.steps = 0;
+    if (!why && refuted) {
+        mi_law_latex(detail, sizeof detail);
+        proof_add("\\textbf{Refutation.} Take\n\\[ %s. \\]\nA random variable with finitely many values has all its moments finite. The hypotheses hold and every expectation is a finite sum; "
+                  "the exact computation shows that the conclusion is false. $\\Box$", detail);
+        snprintf(method, sizeof method, "by a law with %d atom%s", mi.law.atoms, mi.law.atoms == 1 ? "" : "s");
+    } else if (!why) {
+        int number[MI_ITEMS], gram = 0, convex = 0;
+        mi_explain();
+        mi_number(number);
+        for (int i = 0; i < mi.items; i++) { gram |= number[i] && mi.item[i].kind == MI_GRAM; convex |= number[i] && mi.item[i].kind == MI_CONVEX; }
+        snprintf(method, sizeof method, "by linearity and monotonicity of the expectation%s%s", gram ? ", with the Cauchy-Schwarz inequality" : "", convex ? ", with Jensen's inequality" : "");
+        why = mi.why;
+    }
+    if (!why && proof_broken) why = "the written proof is too long" RESOURCE_LIMIT(RESOURCE_LENGTH);
+    if (why) { snprintf(reason, sizeof reason, "%s", why); verdict.reason = reason; }
+    else verdict = (Verdict){.outcome = refuted ? REFUTED : PROVED, .detail = refuted ? detail : NULL, .proof = proof_text, .certificate = certificate_text, .method = method};
+    mi_free();
+    return verdict;
+}
+
+/* =============================================================================
+ * 430. LA CONGIUNZIONE DI TESI SOTTO LE STESSE IPOTESI
+ * =============================================================================
+ *
+ * Il problema. Un esercizio chiede spesso più cose insieme, "trova la media e la
+ * varianza", e la tesi è una congiunzione:
+ *
+ *     \forall X \in L^{2}\ (H \implies \mathbb{E}[X] = 3 \land \operatorname{Var}(X) = 2)
+ *
+ * I metodi sulle medie decidono un confronto alla volta. "Per ogni x, H implica A e B"
+ * vale esattamente quando valgono "per ogni x, H implica A" e "per ogni x, H implica
+ * B": la tesi si divide, ogni parte va a prove() con le sue ipotesi e trova da sé il
+ * suo metodo. La prima parte falsa smentisce tutto. La regola 20a fa lo stesso con gli
+ * enunciati del primo ordine, ma non sotto un'implicazione, e non legge le medie.
+ *
+ * Il certificato conjunction porta i certificati delle parti; il capitolo 430 di
+ * checker.c divide da sé la sorgente e riscrive le richieste. Dove le lettere libere
+ * sono i parametri di leggi scritte con \sim una parte falsa non basta, e il
+ * certificato non passa: potrebbe esserlo dove la legge di un'altra parte non esiste. */
+
+enum { CONJUNCTION_PARTS = 8 };
+
+/* Il nome del metodo e la forma che accetta, per i messaggi di chi lo chiama. */
+#define CONJUNCTION_ROUTE "conjunctions under the same hypotheses (chapter 430)"
+#define CONJUNCTION_FORM "a conclusion made of parts joined by \\land, each decided on its own with a certificate"
+
+/* 1 se il segno di n byte in s, fuori dalle parentesi, può cambiare le parti: un
+ * altro legame, un quantificatore, una virgola. */
+static int conjunction_mixed(const char *s, size_t n) {
+    static const char *const mixed[] = {",", ";", ":", "&", "\\lor", "\\vee", "\\wedge", "\\iff", "\\Leftrightarrow", "\\Longleftrightarrow", "\\leftrightarrow",
+                                        "\\Longrightarrow", "\\to", "\\rightarrow", "\\forall", "\\exists", "\\nexists", "\\lnot", "\\neg", "\\mid", "\\colon",
+                                        "\\text", "\\quad", "\\qquad", "\\begin", "\\end", "\\\\"};
+    for (size_t k = 0; k < sizeof mixed / sizeof *mixed; k++) if (strlen(mixed[k]) == n && !strncmp(s, mixed[k], n)) return 1;
+    return 0;
+}
+
+/* La lunghezza del comando o del segno in s; con depth, aggiorna la profondità. */
+static size_t conjunction_token(const char *s, int *depth) {
+    size_t n = 1;
+    if (*s == '\\') {
+        while (isalpha((unsigned char)s[n])) n++;
+        if (n > 1) return n;
+        n = s[1] ? 2 : 1;
+    }
+    *depth += strchr("([{", s[n - 1]) ? 1 : strchr(")]}", s[n - 1]) ? -1 : 0;
+    return n;
+}
+
+/* Se [*s, *end) è chiuso da una sola coppia di parentesi tonde la toglie, e ritorna 1. */
+static int conjunction_open(const char **s, const char **end) {
+    const char *open = skip_layout(*s), *stop = *end, *at;
+    int depth = 0, sized = !strncmp(open, "\\left(", 6);
+    while (stop > open && isspace((unsigned char)stop[-1])) stop--;
+    open += sized ? 5 : 0;
+    if (*open != '(') return 0;
+    for (at = open; at < stop;) {
+        size_t n = conjunction_token(at, &depth);
+        if (!depth) break;
+        at += n;
+    }
+    if (at != stop - 1 || *at != ')') return 0;
+    if (sized && (at - open < 7 || strncmp(at - 6, "\\right", 6))) return 0;
+    *end = at - (sized ? 6 : 0);
+    *s = open + 1;
+    return 1;
+}
+
+/* Divide formula nelle richieste delle sue parti, in memoria di chi chiama. Ritorna
+ * quante, o 0 se la tesi non è una congiunzione. */
+static int conjunction_split(const char *formula, char *request[CONJUNCTION_PARTS]) {
+    const char *s = skip_layout(formula), *end = formula + strlen(formula), *premise = NULL, *part[CONJUNCTION_PARTS];
+    size_t premise_length = 0, length[CONJUNCTION_PARTS], head = 0;
+    int depth = 0, parts = 0;
+
+    /* I quantificatori arrivano alla parentesi che chiude tutto il resto. */
+    if (!strncmp(s, "\\forall", 7)) {
+        const char *body = s, *close;
+        for (; *body; body += conjunction_token(body, &depth)) {
+            const char *from = body;
+            close = end;
+            if (!depth && (*body == '(' || !strncmp(body, "\\left(", 6)) && conjunction_open(&from, &close)) { s = from; end = close; break; }
+        }
+        if (!*body) return 0;
+        head = (size_t)(body - formula);
+        depth = 0;
+    } else (void)conjunction_open(&s, &end);
+
+    /* Al più un'implicazione; poi le parti. */
+    for (int pass = 0; pass < 2; pass++) {
+        const char *start = s;
+        if (pass) { (void)conjunction_open(&s, &end); start = s; }
+        for (const char *at = s; at <= end;) {
+            size_t n = at < end ? conjunction_token(at, &depth) : 0;
+            if (depth < 0) return 0;
+            if (n && !depth) {
+                int implies = (n == 8 && !strncmp(at, "\\implies", 8)) || (n == 11 && !strncmp(at, "\\Rightarrow", 11));
+                if (conjunction_mixed(at, n) || (implies && (pass || premise))) return 0;
+                if (implies) { premise = s; premise_length = (size_t)(at - s); start = at + n; }
+            }
+            if (pass && (!n || (!depth && n == 5 && !strncmp(at, "\\land", 5)))) {
+                if (parts == CONJUNCTION_PARTS || skip_layout(start) >= at) return 0;
+                part[parts] = start;
+                length[parts++] = (size_t)(at - start);
+                start = at + n;
+            }
+            at += n ? n : 1;
+        }
+        if (depth) return 0;
+        if (!pass) s = start;
+    }
+    if (parts < 2) return 0;
+    for (int k = 0; k < parts; k++) {
+        DtText out = {0};
+        if (premise) dt_put(&out, "%.*s(%.*s\\implies %.*s)", (int)head, formula, (int)premise_length, premise, (int)length[k], part[k]);
+        else if (head) dt_put(&out, "%.*s(%.*s)", (int)head, formula, (int)length[k], part[k]);
+        else dt_put(&out, "%.*s", (int)length[k], part[k]);
+        request[k] = out.text;
+        if (!out.text || out.broken) { for (int i = 0; i <= k; i++) free(request[i]); return 0; }
+    }
+    return parts;
+}
+
+/* Decide una congiunzione, una parte alla volta. Ritorna 0 se formula non lo è;
+ * altrimenti riempie *verdict e ritorna 1. */
+static int prove_joint_claim(const char *formula, Verdict *verdict) {
+    static char reason[ANSWER_BYTES], detail[ANSWER_BYTES], method[160];
+    char *request[CONJUNCTION_PARTS], *source = NULL;
+    DtText children = {0}, proofs = {0}, text = {0};
+    int parts = conjunction_split(formula, request), proved = 0, refuted = -1, open = -1;
+    if (!parts) return 0;
+    dt_put(&text, "%s", formula);
+    source = text.text;
+    *verdict = (Verdict){.outcome = NOT_PROVED};
+    for (int k = 0; k < parts && refuted < 0; k++) {
+        Verdict v = prove(request[k], 'n', 0, 0);
+        failure = syntax_error = NULL;
+        if (!v.certificate || (v.outcome != PROVED && v.outcome != REFUTED)) {
+            if (open < 0) {
+                open = k;
+                verdict->outcome = v.outcome == UNSUPPORTED ? UNSUPPORTED : NOT_PROVED;
+                snprintf(reason, sizeof reason, "part %d of the conjunction is not decided: %s", k + 1, v.reason ? v.reason : "it has no certificate");
+            }
+            continue;
+        }
+        if (v.outcome == REFUTED) {
+            refuted = k;
+            free(children.text); free(proofs.text);
+            children = proofs = (DtText){0};
+            snprintf(detail, sizeof detail, "%s", v.detail ? v.detail : "");
+        }
+        proved += v.outcome == PROVED;
+        composition_entry(&children, "request", request[k]);
+        composition_entry(&children, "written", v.outcome == PROVED ? "true" : "false");
+        dt_put(&children, "child-bytes %zu\n%s", strlen(v.certificate), v.certificate);
+        dt_put(&proofs, "\n\\textbf{Part %d.} %s\n", k + 1, v.proof ? v.proof : "");
+    }
+
+    /* Il certificato e il testo, dalle parti. */
+    if (refuted >= 0 || proved == parts) {
+        const char *why = children.broken || proofs.broken || !source ? "not enough memory for the parts of the conjunction" : NULL;
+        certificate_length = 0;
+        certificate_broken = certificate_sequences = 0;
+        cert_real = 0;
+        if (!why) {
+            cert_add("certificate conjunction\nversion 1\n");
+            cert_hex_entry("source", source);
+            cert_hex_entry("answer", refuted >= 0 ? "false" : "true");
+            cert_add("children %d\n%send\n", refuted >= 0 ? 1 : parts, children.text);
+            const char *at = certificate_text;
+            if (certificate_broken) why = "the certificate of the conjunction is too long" RESOURCE_LIMIT(RESOURCE_LENGTH);
+            else if (ck_check(&at, &why, checker_steps()) == CK_ACCEPTED) why = NULL;
+        }
+        proof_reset();
+        explanation.steps = 0;
+        if (!why) {
+            proof_add("The statement holds exactly when each part of its conclusion follows from the hypotheses.%s\n%s", refuted >= 0 ? " One of them does not." : "", proofs.text);
+            if (proof_broken) why = "the written proof is too long" RESOURCE_LIMIT(RESOURCE_LENGTH);
+        }
+        if (why) { verdict->outcome = NOT_PROVED; snprintf(reason, sizeof reason, "%s", why); }
+        else {
+            if (refuted >= 0) snprintf(method, sizeof method, "by a counterexample to part %d of the conjunction", refuted + 1);
+            else snprintf(method, sizeof method, "by proving the %d parts of the conjunction", parts);
+            *verdict = (Verdict){.outcome = refuted >= 0 ? REFUTED : PROVED, .detail = refuted >= 0 && *detail ? detail : NULL, .proof = proof_text, .certificate = certificate_text, .method = method};
+        }
+    }
+    if (verdict->outcome != PROVED && verdict->outcome != REFUTED) verdict->reason = reason;
+    for (int k = 0; k < parts; k++) free(request[k]);
+    free(children.text); free(proofs.text); free(source);
+    return 1;
 }
 
 /* =============================================================================
@@ -326680,6 +330610,7 @@ static Verdict prove_core_body(const Item *item) {
     if (strstr(formula, "\\operatorname{Mean}_{") || strstr(formula, "\\operatorname{Prob}_{") || strstr(formula, "\\operatorname{Var}_{")) {
         if (stack_guard) return too_long;
         Verdict composed;
+        if (prove_joint_claim(formula, &composed)) return nfd_route(CONJUNCTION_ROUTE, CONJUNCTION_FORM, composed);
         if (solve_mean_limit(formula, &composed)) return nfd_route("limits of expectations (chapter 422)",
             "a limit at a rational point or at infinity of one product, with Mean, Prob and Var of laws written in their subscripts", composed);
         if (solve_composition(formula, &composed)) return nfd_route("expectations inside a statement (chapter 419)",
@@ -326705,8 +330636,26 @@ static Verdict prove_core_body(const Item *item) {
     }
     if ((strstr(formula,"L^{2}") || strstr(formula,"L^2")) && strstr(formula,"\\mathbb{E}")) {
         if (stack_guard) return too_long;
+        static char source[MAX_FORMULA];
+        snprintf(source,sizeof source,"%s",formula);
+        Verdict quadratic=prove_l2_claim(formula,0), parts;
+        if (quadratic.outcome!=UNSUPPORTED && quadratic.outcome!=NOT_PROVED) return quadratic;
+        if (prove_joint_claim(source,&parts)) return nfd_route(CONJUNCTION_ROUTE,CONJUNCTION_FORM,parts);
+        if (!strstr(source,"\\mid")) {
+            /* La forma quadratica con le proiezioni non basta: il metodo per ogni
+             * variabile aleatoria accetta anche eventi, moduli e altri momenti. */
+            Verdict general=prove_mean_inequality(source);
+            if (general.outcome!=UNSUPPORTED) return nfd_route(MEAN_ROUTE,MEAN_FORM,general);
+        }
         return nfd_route("quadratic expectations in L^2 (chapter 44b-2)",
-                         "a comparison of homogeneous quadratic expectations, with optional conditional projections",prove_l2_claim(formula,0));
+                         "a comparison of homogeneous quadratic expectations, with optional conditional projections",quadratic);
+    }
+    if (strstr(formula,"\\in L^") && strstr(formula,"\\forall") && !strstr(formula,"\\mid") &&
+        (strstr(formula,"\\mathbb{E}") || strstr(formula,"\\Pr") || strstr(formula,"\\operatorname{Var}") || strstr(formula,"\\operatorname{Cov}"))) {
+        if (stack_guard) return too_long;
+        Verdict parts;
+        if (prove_joint_claim(formula,&parts)) return nfd_route(CONJUNCTION_ROUTE,CONJUNCTION_FORM,parts);
+        return nfd_route(MEAN_ROUTE,MEAN_FORM,prove_mean_inequality(formula));
     }
     if (strstr(formula, "\\mathbb{E}[") && strstr(formula, "\\implies")) {
         if (stack_guard) return too_long;

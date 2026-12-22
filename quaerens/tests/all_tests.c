@@ -503,6 +503,11 @@
  *       16.33 test_convergence
  *       16.34 test_periodic_events
  *       16.35 test_measure_statements
+ *       16.36 test_mean_inequalities
+ *       16.37 test_moment_hypotheses
+ *       16.38 test_claim_conjunctions
+ *       16.39 test_interval_probabilities
+ *       16.40 test_interval_probability_statements
  *   17. Analisi in più variabili
  *       17.1 test_multivariable_calculus
  *       17.2 test_book_free_extrema
@@ -1068,6 +1073,10 @@
  *       25.85l test_convergence_certificates
  *       25.85m test_periodic_event_certificates
  *       25.85n test_measure_certificates
+ *       25.85o test_mean_inequality_certificates
+ *       25.85p test_universal_sources
+ *       25.85q test_conjunction_certificates
+ *       25.85r test_distribution_certificates
  *       25.86 test_normal_product_certificates
  *       25.87 test_witness_chain_certificates
  *       25.88 test_case_tree_certificates
@@ -21371,7 +21380,7 @@ static int test_bounded_positivstellensatz(void) {
         char summary[256];
         snprintf(summary, sizeof summary, "%d of %d statements of %s are %s", right, count, path,
                  wrong ? "FALSE with a counterexample, none PROVED" : "PROVED with an accepted certificate");
-        passed &= check_result(count == (wrong ? 10 : 12) && right == count, summary);
+        passed &= check_result(count == (wrong ? 13 : 21) && right == count, summary);
     }
     passed &= check_result(products == 2, "the transitivity uses products of rows, the product of three positives a product of three rows");
     passed &= check_result(unjustified_steps == 0, "no step was refuted by the independent checks");
@@ -27555,7 +27564,9 @@ static int test_nonlinear_phase(void) {
  * annidata in un prodotto (30c-2b). Le risposte attese sono conti a mano,
  * scritti nell'introduzione del blocco split_integrals. Ogni voce ha un
  * certificato che il verificatore ha accettato, anche quelle false: il
- * certificato dice allora il valore vero, o che l'integrale diverge.
+ * certificato dice allora il valore vero, o che l'integrale diverge. Le ultime
+ * tre non hanno verdetto: l'integranda non è definita in un punto interno, e il 22
+ * dicembre 2026 il motore riempiva il buco e le dimostrava.
  */
 static int test_split_integrals(void) {
     engine_init();
@@ -27564,7 +27575,7 @@ static int test_split_integrals(void) {
         "does not exist (one part is $+\\infty$ and another $-\\infty$)", "+\\infty",
         "does not exist (one part is $+\\infty$ and another $-\\infty$)", "+\\infty", "-\\frac{1}{4} + \\pi^{-1}",
     };
-    const size_t solved = sizeof answers / sizeof *answers, proved = 3, count = solved + proved + 5;
+    const size_t solved = sizeof answers / sizeof *answers, proved = 5, refuted = 6, holes = 3, count = solved + proved + refuted + holes;
     char *text = read_domain_file("tests/integrals/split_integrals.tex");
     if (!text) return 1;
     const char *position = text, *item, *end;
@@ -27572,8 +27583,9 @@ static int test_split_integrals(void) {
     int passed = 1;
     for (; next_item(&position, &item, &end); i++) {
         Verdict v = prove_item(item, end);
-        int right = i < solved ? v.outcome == SOLVED && v.detail && !strcmp(v.detail, answers[i]) : v.outcome == (i < solved + proved ? PROVED : REFUTED);
-        if (right && v.certificate) continue;
+        int open = i >= solved + proved + refuted;
+        int right = i < solved ? v.outcome == SOLVED && v.detail && !strcmp(v.detail, answers[i]) : v.outcome == (i < solved + proved ? PROVED : open ? NOT_PROVED : REFUTED);
+        if (right && (v.certificate == NULL) == open) continue;
         fprintf(stderr, "Unexpected verdict in split_integrals, item %zu: %s, %s\n", i + 1, v.detail ? v.detail : "no answer", v.certificate ? "certified" : "no certificate");
         passed = 0;
     }
@@ -39285,8 +39297,9 @@ static int test_mellin_means(void) {
 
 /* 16.4b. Ogni confutazione deve fornire un esempio controllabile.
  * Una richiesta fuori dalla grammatica non è una confutazione: 'rest' dice
- * per ognuna se resta fuori (X) o se è falsa e la decidono le matrici di
- * ordine qualsiasi (F, capitoli 303-305). */
+ * per ognuna se resta fuori (X), se nessun metodo la prova (N), o se è falsa e
+ * la decidono le matrici di ordine qualsiasi (F, capitoli 303-305) o una legge
+ * finita (M, capitolo 429). */
 static int check_projection_claims(const char *path,const char *kind,int positive,int negative,const char *rest) {
     char *text=read_domain_file(path);
     if (!text) return 1;
@@ -39295,10 +39308,11 @@ static int check_projection_claims(const char *path,const char *kind,int positiv
     while (next_item(&at,&item,&end)) {
         Verdict v=prove_item(item,end);
         ++n;
-        if (n>count || (n>named && rest[n-named-1]=='X')) passed=v.outcome==UNSUPPORTED && !v.certificate;
+        char other=n>count ? 'X' : n>named ? rest[n-named-1] : 0;
+        const char *family=other=='F' ? "certificate matrix-calculus\n" : other=='M' ? "certificate mean-inequality\n" : kind;
+        if (other=='X' || other=='N') passed=v.outcome==(other=='X'?UNSUPPORTED:NOT_PROVED) && !v.certificate;
         else passed=(n<=positive ? v.outcome==PROVED && v.proof && *v.proof : v.outcome==REFUTED && v.detail && *v.detail) &&
-            v.certificate && strstr(v.certificate,n>named?"certificate matrix-calculus\n":kind) &&
-            shao_certificates(v.certificate,&why);
+            v.certificate && strstr(v.certificate,family) && shao_certificates(v.certificate,&why);
         if (!passed) {
             fprintf(stderr,"Unexpected projection in %s at item %d (%s)\n",path,n,why?why:"outcome or witness");
             break;
@@ -39310,10 +39324,11 @@ static int check_projection_claims(const char *path,const char *kind,int positiv
 
 static int test_l2_projection(void) {
     const char *parts[30]={0};
-    if (test_checked_block("quadratic_moment_premises","certificate l2-projection\n",
-                           "PPPPPPPPFFPFXXXXXFPPPPPPFFPPFN",parts)) return 1;
+    /* L'ultimo item somma due ipotesi: lo prova il capitolo 429, con il suo certificato. */
+    if (test_checked_block_using("quadratic_moment_premises","certificate l2-projection\n",
+                                 "PPPPPPPPFFPFXXXXXFPPPPPPFFPPFP",parts,NULL,1)) return 1;
     engine_init();
-    return !check_projection_claims("tests/mathematical_statistics/l2_projection.tex","certificate l2-projection\n",13,7,"XXXXXXXXX") ||
+    return !check_projection_claims("tests/mathematical_statistics/l2_projection.tex","certificate l2-projection\n",13,7,"XXMMXNMXX") ||
         !check_projection_claims("tests/mathematical_statistics/kernel_projections.tex","certificate l2-projection\n",4,3,"XXX") ||
         !check_projection_claims("tests/mathematical_statistics/vector_kernel_projections.tex","certificate vector-projection\n",3,2,"XX") ||
         !check_projection_claims("tests/mathematical_statistics/vector_projection.tex","certificate vector-projection\n",7,4,"XXXXFFXXXFX");
@@ -40537,18 +40552,18 @@ static int test_estimability_targets(void) {
     return !answered || bad;
 }
 
-/* 16.23. La probabilità di un evento come media del suo indicatore (capitolo
- * 417), anche sotto la legge normale, con la ripartizione \Phi (416f di
- * checker.c). I valori sono calcolati a mano dalle ripartizioni. */
+/* 16.23. La probabilità di un evento: dalla ripartizione della legge se è un intervallo
+ * (capitolo 431), altrimenti come media del suo indicatore (capitolo 417: le voci 7, 8,
+ * 11 e 18). I valori sono calcolati a mano dalle ripartizioni. */
 static int test_event_probabilities(void) {
     static const char *const answers[] = {
-        "\\frac{1}{2}", "\\frac{1}{e}", "\\frac{1}{4}", "\\frac{1}{2}", "\\frac{1}{9}", "\\frac{14}{27}", "\\frac{1}{2}\\,\\ln \\left(2\\right)",
+        "\\frac{1}{2}", "e^{-1}", "\\frac{1}{4}", "\\frac{1}{2}", "\\frac{1}{9}", "\\frac{14}{27}", "\\frac{1}{2}\\,\\ln \\left(2\\right)",
         "\\frac{1}{4}", "\\frac{1}{4}", "\\frac{5}{6}", "\\frac{1}{2}", "1", "0", "1 - \\Phi\\left(1\\right)", "\\Phi\\left(1\\right)",
-        "-1 + 2\\,\\Phi\\left(2\\right)", "\\frac{3}{2} - \\Phi\\left(1\\right)", "\\Phi\\left(\\ln \\left(2\\right)\\right)", NULL, NULL, NULL, NULL
+        "2 \\cdot \\Phi\\left(2\\right) - 1", "\\frac{3}{2} - \\Phi\\left(1\\right)", "\\Phi\\left(\\ln \\left(2\\right)\\right)", NULL, NULL, NULL, NULL
     };
     const char *parts[sizeof answers / sizeof *answers] = {NULL};
     int answered = check_statistical_answers("tests/mathematical_statistics/event_probabilities.tex", answers, sizeof answers / sizeof *answers);
-    int bad = test_checked_block("event_probabilities", "certificate expectation\n", "SSSSSSSSSSSSSSSSSSXXXX", parts);
+    int bad = test_checked_block_using("event_probabilities", "certificate expectation\n", "SSSSSSSSSSSSSSSSSSXXXX", parts, answers, 0);
     return !answered || bad;
 }
 
@@ -40821,6 +40836,108 @@ static int test_measure_statements(void) {
     static const char outcomes[] = "PPPPPPPPPPPPPPPPPPPFFFFFFFFFFNNNXXX";
     static const char *const parts[sizeof outcomes] = {0};
     return test_checked_block("measure_statements", "certificate measure-space\n", outcomes, parts);
+}
+
+/* 16.36. Medie di variabili aleatorie qualsiasi (capitolo 429): le disuguaglianze
+ * con un nome escono dal metodo generale, e le loro versioni false (una costante
+ * cambiata, un'ipotesi tolta, il verso opposto) da una legge finita. Un enunciato vero
+ * che la ricerca non raggiunge resta senza verdetto. Gli enunciati generati a caso li
+ * confronta tools/fuzz/fuzz_statistics.py. */
+static int test_mean_inequalities(void) {
+    static const char outcomes[] =
+        "PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP"
+        "PPPPPPPPPPPPPPPPPPPPPPPFFFFFFFFFFFFFFFFFFFFFFFFFFFNNNNNNNXXX"
+        "XXXXX";
+    static const char *const parts[sizeof outcomes] = {0};
+    return test_checked_block("mean_inequalities", "certificate mean-inequality\n", outcomes, parts);
+}
+
+/* 16.37. Le medie date dalle ipotesi (429e): il motore cerca la legge peggiore con un
+ * programma lineare sui momenti. Se smentisce la tesi è il controesempio, altrimenti i
+ * moltiplicatori danno la disuguaglianza punto per punto. Gli ultimi veri e gli ultimi falsi
+ * vengono dal fuzz: la legge peggiore sta in punti che l'enunciato non nomina, e un
+ * parametro quantificato ma mai usato non deve fermare la ricerca. */
+static int test_moment_hypotheses(void) {
+    static const char outcomes[] =
+        "PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP"
+        "FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF";
+    static const char *const parts[sizeof outcomes] = {0};
+    return test_checked_block("moment_hypotheses", "certificate mean-inequality\n", outcomes, parts);
+}
+
+/* 16.38. Più tesi sotto le stesse ipotesi (capitolo 430): ogni parte ha il suo metodo e
+ * il suo certificato, e la congiunzione è falsa se lo è una parte. */
+static int test_claim_conjunctions(void) {
+    static const char outcomes[] = "PPPPPPPPPPPFFFFFNNNN";
+    static const char *const parts[sizeof outcomes] = {0};
+    return test_checked_block("claim_conjunctions", "certificate conjunction\n", outcomes, parts);
+}
+
+/* 16.39. La probabilità di un intervallo dalla ripartizione della legge (capitolo 431), con
+ * estremi e parametri in lettere, e un caso per ogni posizione degli estremi. Le risposte
+ * si confrontano per intero: sono state ricontrollate con una simulazione scritta fuori dal
+ * programma. */
+static int test_interval_probabilities(void) {
+    static const char outcomes[] = "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSNNNXNN";
+    static const char *const parts[sizeof outcomes] = {
+        "\\Phi\\left(\\frac{12}{5}\\right) - \\Phi\\left(-\\frac{6}{5}\\right)",
+        "\\Phi\\left(\\frac{187}{100}\\right) - \\Phi\\left(\\frac{123}{100}\\right)",
+        "\\Phi\\left(\\frac{47}{20}\\right) - \\Phi\\left(\\frac{1}{2}\\right)",
+        "2 - \\Phi\\left(\\frac{183}{100}\\right) - \\Phi\\left(\\frac{63}{25}\\right)", "2 - 2 \\cdot \\Phi\\left(1\\right)",
+        "1 - \\Phi\\left(\\frac{3}{2}\\right)", "1 - \\Phi\\left(\\frac{3}{2}\\right)", "2 \\cdot \\Phi\\left(\\frac{7}{6}\\right) - 1",
+        "2 - 2 \\cdot \\Phi\\left(\\frac{1}{2}\\right)", "2 \\cdot \\Phi\\left(\\frac{3}{4}\\right) - 1", "2 \\cdot \\Phi\\left(2\\right) - 1",
+        "\\Phi\\left(\\frac{3}{2}\\right)", "2 \\cdot \\Phi\\left(k\\right) - 1\\quad\\text{for }0\\le k;\\quad 0\\quad\\text{for }k\\le 0",
+        "1 - \\Phi\\left(\\frac{c - m}{\\sqrt{v}}\\right)",
+        "\\Phi\\left(\\frac{b - m}{\\sqrt{v}}\\right) - \\Phi\\left(\\frac{a - m}{\\sqrt{v}}\\right)\\quad\\text{for }a\\le b;\\quad "
+        "0\\quad\\text{for }b\\le a",
+        "\\frac{3}{4}", "\\frac{3}{4}", "\\frac{1}{2}",
+        "\\frac{b - c}{b - a}\\quad\\text{for }a\\le c,\\ c\\le b;\\quad 0\\quad\\text{for }b\\le c;\\quad 1\\quad\\text{for }c\\le a",
+        "\\frac{d - c}{b - a}\\quad\\text{for }c\\le d,\\ a\\le c,\\ d\\le b;\\quad \\frac{b - c}{b - a}\\quad\\text{for }c\\le b,\\ a\\le c,\\ "
+        "b\\le d;\\quad 0\\quad\\text{for }c\\le d,\\ b\\le c;\\quad \\frac{d - a}{b - a}\\quad\\text{for }a\\le d,\\ c\\le a,\\ d\\le b;\\quad "
+        "0\\quad\\text{for }c\\le d,\\ d\\le a;\\quad 1\\quad\\text{for }b\\le d,\\ c\\le a;\\quad 0\\quad\\text{for }d\\le c",
+        "\\frac{3}{4}", "\\frac{1}{3}", "\\frac{1}{2}", "1 - \\frac{13 \\cdot e^{-\\frac{1}{2}}}{8}",
+        "\\frac{13 \\cdot e^{-\\frac{1}{2}}}{8} - \\frac{5}{2e}", "e^{-\\frac{c}{s}}\\quad\\text{for }0\\le c;\\quad 1\\quad\\text{for }c\\le 0",
+        "3 \\cdot e^{-2}", "\\frac{5}{16}",
+        "4 \\cdot t^{3} - 3 \\cdot t^{4}\\quad\\text{for }t\\le 1,\\ 0\\le t;\\quad 0\\quad\\text{for }t\\le 0;\\quad 1\\quad\\text{for }1\\le t",
+        "\\frac{1}{8}", "\\frac{a^{2}}{c^{2}}\\quad\\text{for }a\\le c;\\quad 1\\quad\\text{for }c\\le a", "\\left(\\frac{1}{2}\\right)^{t}",
+        "\\frac{1}{e}",
+        "\\frac{e^{\\frac{m - c}{s}}}{2}\\quad\\text{for }m\\le c;\\quad 1 - \\frac{e^{\\frac{c - m}{s}}}{2}\\quad\\text{for }c\\le m", "0",
+        "1 - \\Phi\\left(\\frac{\\frac{c}{2} - m - \\frac{1}{2}}{\\sqrt{v}}\\right)",
+        "\\Phi\\left(\\frac{\\sqrt{c} - m}{\\sqrt{v}}\\right) - \\Phi\\left(\\frac{-\\sqrt{c} - m}{\\sqrt{v}}\\right)\\quad\\text{for }0\\le "
+        "c;\\quad 0\\quad\\text{for }c\\le 0",
+        "\\Phi\\left(2k\\right) - \\Phi\\left(-k\\right)\\quad\\text{for }0\\le k;\\quad 0\\quad\\text{for }k\\le 0",
+        "2 - 2 \\cdot \\Phi\\left(v \\cdot k \\cdot v^{-\\frac{1}{2}}\\right)\\quad\\text{for }0\\le k;\\quad 1\\quad\\text{for }k\\le 0",
+        "\\frac{1}{3}", "b\\quad\\text{for }b\\le 1,\\ 0\\le b;\\quad 0\\quad\\text{for }b\\le 0;\\quad 1\\quad\\text{for }1\\le b",
+        "\\frac{c}{a}\\quad\\text{for }0\\le c,\\ c\\le a;\\quad 1\\quad\\text{for }a\\le c;\\quad 0\\quad\\text{for }c\\le 0", "\\frac{1}{2}",
+        "\\frac{2}{3}", "\\frac{1}{3}", "\\frac{1}{2} + \\pi^{-1} \\cdot \\arctan\\left(\\frac{c - m}{s}\\right)", "1 - \\frac{e^{-1}}{2}",
+        "1 - \\frac{e^{-2}}{2} - \\frac{e^{-1}}{2}", "\\frac{e - 1}{e^{2}}",
+        "e^{-x} \\cdot \\left(1 + x + \\frac{x^{2}}{2} + \\frac{x^{3}}{6}\\right)\\quad\\text{for }0\\le x;\\quad 1\\quad\\text{for }x\\le 0",
+        "t\\quad\\text{for }t\\le 1,\\ 0\\le t;\\quad 0\\quad\\text{for }t\\le 0;\\quad 1\\quad\\text{for }1\\le t", "\\frac{80}{81}",
+        "1 - \\Phi\\left(\\frac{\\frac{3}{2} - \\frac{c}{2} - m}{\\sqrt{v}}\\right)", "1", "0", "0", "1", "0",
+        "1 - \\left(\\frac{a}{c}\\right)^{b}\\quad\\text{for }a\\le c;\\quad 0\\quad\\text{for }c\\le a",
+        "\\Phi\\left(\\frac{\\frac{\\sqrt{2} \\cdot \\sqrt{3}}{3} - m}{2}\\right) - \\Phi\\left(\\frac{-\\frac{\\sqrt{2} \\cdot \\sqrt{3}}{3} - "
+        "m}{2}\\right)",
+        "1 - \\frac{5}{b}\\quad\\text{for }5 - b\\le c,\\ c\\le b - 5;\\quad \\frac{c + b - 5}{2b}\\quad\\text{for }5 - b\\le c,\\ b - 5\\le c,\\ "
+        "c\\le 5 + b;\\quad 1\\quad\\text{for }5 + b\\le c;\\quad 1 - \\frac{5 + c + b}{2b}\\quad\\text{for }c\\le 5 - b,\\ c\\le b - 5,\\ -b - "
+        "5\\le c;\\quad 1\\quad\\text{for }c\\le -b - 5;\\quad 0\\quad\\text{for }c\\le 5 - b,\\ b - 5\\le c",
+        "\\frac{3}{8}",
+        "\\frac{e^{\\frac{m + \\sqrt{2}}{v}}}{2} - \\frac{e^{\\frac{m - \\sqrt{2}}{v}}}{2}\\quad\\text{for }m\\le -\\sqrt{2};\\quad 1 - "
+        "\\frac{e^{\\frac{m - \\sqrt{2}}{v}}}{2} - \\frac{e^{\\frac{-\\sqrt{2} - m}{v}}}{2}\\quad\\text{for }-\\sqrt{2}\\le m,\\ m\\le "
+        "\\sqrt{2};\\quad \\frac{e^{\\frac{\\sqrt{2} - m}{v}}}{2} - \\frac{e^{\\frac{-\\sqrt{2} - m}{v}}}{2}\\quad\\text{for }\\sqrt{2}\\le m",
+        "1 + \\Phi\\left(\\frac{2 - m}{\\sqrt{v}}\\right) - \\Phi\\left(-3\\right)\\quad\\text{for }2 + 3 \\cdot \\sqrt{v}\\le m;\\quad "
+        "1\\quad\\text{for }m\\le 2 + 3 \\cdot \\sqrt{v}"
+    };
+    return test_checked_block("interval_probabilities", "certificate distribution\n", outcomes, parts);
+}
+
+/* 16.40. Le stesse probabilità dentro un enunciato (capitoli 419 e 431): i decimali
+ * stampati nel libro, con il loro errore di arrotondamento, uguaglianze esatte, e
+ * enunciati falsi. Sotto la legge di Cauchy, che non ha momenti, un'uguaglianza falsa si
+ * confuta in un punto del dominio della legge. */
+static int test_interval_probability_statements(void) {
+    static const char outcomes[] = "PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPFFFFFFFFFFFFF";
+    static const char *const parts[sizeof outcomes] = {0};
+    return test_checked_block("interval_probability_statements", "certificate composition\n", outcomes, parts);
 }
 
 #endif
@@ -67448,8 +67565,9 @@ static int test_radical_endpoint_certificates(void) {
  * somma non è più costante), un prodotto di righe diverse, un peso
  * negativo, un prodotto di due righe al posto di tre, una quarta riga, una
  * riga che non esiste, e lo stesso certificato per l'enunciato falso senza
- * z > 0 (la riga di z non c'è). Non controllabile: un prodotto di grado
- * cinque. Tra gli interi (20i-f-2, 18p-28c di main.c): s = (n^3 - n) div 6
+ * z > 0 (la riga di z non c'è), un prodotto di grado sei al posto di quello
+ * giusto. Accettato un prodotto di grado sei per s^2 > 0 (18p-28b-3 di main.c), respinto
+ * se s può essere zero. Non controllabile: un prodotto di grado dieci. Tra gli interi (20i-f-2, 18p-28c di main.c): s = (n^3 - n) div 6
  * >= 1 da n = 2, con la definizione esatta, accettato; respinti con un peso
  * cambiato, con un prodotto di altre righe, e senza la voce exact. */
 static int test_positivstellensatz_certificates(void) {
@@ -67458,6 +67576,8 @@ static int test_positivstellensatz_certificates(void) {
              "(less 0 (sub (mul (var 100) (var 101)) (mul (var 99) (var 102))))) (less 0 (sub (mul (var 98) (var 101)) (mul (var 103) (var 102)))))))))))\nholds\ncase\n"
 #define PS_X(z) "certificate numbers\nkind real\nstatement (forall (var 120) (set gt 0) (forall (var 121) (set gt 0) (forall (var 122) (set" z ") " \
                 "(less 0 (mul (mul (var 120) (var 121)) (var 122))))))\nholds\ncase\n"
+#define PS_K(s) "certificate numbers\nkind real\nstatement (forall (var 107) (set gt 0) (forall (var 115) (set" s ") (forall (var 113) (set) (implies (lesseq 0 (sub (pow (var 115) 2) " \
+                "(mul (mul (var 113) (pow (var 107) 2)) (pow (var 115) 2)))) (lesseq (mul (var 113) (pow (var 107) 2)) 1)))))\nholds\ncase\n"
 #define PS_N(exact) "certificate numbers\nkind int\nstatement (forall (var 110) (set) (forall (var 115) (set) (implies (and (lesseq 2 (var 110)) " \
                     "(= (var 115) (idiv (sub (pow (var 110) 3) (var 110)) 6))) (lesseq 1 (var 115)))))\nholds\n" exact "case\n"
     static const struct { const char *name, *text; CkAnswer expected; } cases[] = {
@@ -67474,8 +67594,13 @@ static int test_positivstellensatz_certificates(void) {
         {"a fourth row", PS_X(" gt 0") "positive-product 1 2 3 3\ncombine 0 1\ncombine 5 1 4 1\nend\n", CK_REJECTED},
         {"a row that is not there", PS_X(" gt 0") "positive-product 1 2 4\ncombine 0 1\ncombine 5 1 4 1\nend\n", CK_REJECTED},
         {"the false statement without z > 0", PS_X("") "positive-product 1 2 3\ncombine 0 1\ncombine 5 1 4 1\nend\n", CK_REJECTED},
-        {"a product of degree five", PS_T "positive-product 0 5 1\npositive-product 1 3\npositive-product 2 4\ncombine 6 1/2\ncombine 9 1 7 1/2\ncombine 10 1 8 1/2\nend\n",
-         CK_UNSUPPORTED},
+        {"a product of higher degree for the right one", PS_T "positive-product 0 5 1\npositive-product 1 3\npositive-product 2 4\ncombine 6 1/2\ncombine 9 1 7 1/2\ncombine 10 1 8 1/2\nend\n",
+         CK_REJECTED},
+        {"a factor of known sign", PS_K(" gt 0") "positive-product 1 3 3\ncombine 0 1\ncombine 5 1 4 1\nend\n", CK_ACCEPTED},
+        {"a factor that may vanish", PS_K("") "positive-product 1 3 3\ncombine 0 1\ncombine 5 1 4 1\nend\n", CK_REJECTED},
+        {"a factor of known sign used once", PS_K(" gt 0") "positive-product 1 3\ncombine 0 1\ncombine 5 1 4 1\nend\n", CK_REJECTED},
+        {"a product of degree ten", "certificate numbers\nkind real\nstatement (forall (var 120) (set) (implies (less 0 (pow (var 120) 5)) (less 0 (var 120))))\nholds\ncase\n"
+         "positive-product 0 0\ncombine 0 1\nend\n", CK_UNSUPPORTED},
         {"an exact quotient among the integers", PS_N("exact 0\n") "positive-product 4 4\npositive-product 4 4 4\ncombine 0 1/6\ncombine 10 1 4 11/6\n"
          "combine 11 1 6 1\ncombine 12 1 7 1\ncombine 13 1 8 1\ncombine 14 1 9 1/6\nend\n", CK_ACCEPTED},
         {"an exact quotient with a weight changed", PS_N("exact 0\n") "positive-product 4 4\npositive-product 4 4 4\ncombine 0 1/6\ncombine 10 1 4 1/6\n"
@@ -67497,6 +67622,7 @@ static int test_positivstellensatz_certificates(void) {
            sizeof cases / sizeof *cases);
 #undef PS_T
 #undef PS_X
+#undef PS_K
 #undef PS_N
     return passed ? 0 : 1;
 }
@@ -142320,6 +142446,559 @@ static int test_measure_certificates(void) {
         passed = 0;
     }
     return passed ? 0 : 1;
+}
+
+/* -----------------------------------------------------------------------------
+ * 25.85o test_mean_inequality_certificates
+ * -----------------------------------------------------------------------------
+ *
+ * Certificati mean-inequality (capitolo 429 di checker.c). Sono scritti in chiaro:
+ * una riga che comincia con @ diventa la parola, la lunghezza e il testo in esadecimale; tra
+ * < e > sta il certificato di un figlio. Ogni caso cambia un punto solo di un
+ * certificato di partenza. Nei cinque falsi costruiti da capo i figli sono tutti
+ * veri: a sbagliare è un'ipotesi che nessuno ha scritto, cioè una radice o un
+ * reciproco che non esistono, una media infinita, un momento definito con se stesso.
+ */
+
+/* Traduce in certificato di tipo kind il testo in chiaro plain, che non contiene '<' o '>' da soli
+ * su una riga se non attorno a un figlio. */
+static void mean_certificate(char *out, size_t size, const char *kind, const char *plain) {
+    size_t used = (size_t)snprintf(out, size, "certificate %s\nversion 1\n", kind);
+    for (const char *line = plain, *next; *line && used < size; line = next) {
+        int n = (int)strcspn(line, "\n");
+        next = line + n + (line[n] == '\n');
+        if (*line == '<' && n == 1) {
+            const char *close = strstr(next, "\n>\n");
+            if (!close) break;
+            used += (size_t)snprintf(out + used, size - used, "child-bytes %d\n%.*s\n", (int)(close + 1 - next), (int)(close - next), next);
+            next = close + 3;
+        } else if (*line == '@') {
+            char word[16], value[1024];
+            int split = (int)strcspn(line, " ");
+            snprintf(word, sizeof word, "%.*s", split - 1, line + 1);
+            snprintf(value, sizeof value, "%.*s", n - split - 1, line + split + 1);
+            expectation_entry(out, size, word, value);
+            used = strlen(out);
+        } else used += (size_t)snprintf(out + used, size - used, "%.*s\n", n, line);
+    }
+    if (used < size) snprintf(out + used, size - used, "end\n");
+}
+
+/* Un caso: il testo base, con la prima occorrenza di from cambiata in to. */
+typedef struct { int accepted; const char *what, *base, *from, *to; } MeanCase;
+
+/* Controlla i casi, certificati del tipo kind. Ritorna 0 se hanno tutti la risposta attesa. */
+static int mean_cases(const char *kind, const MeanCase *cases, size_t count) {
+    static char plain[8192], text[16384];
+    int passed = 1;
+    for (size_t i = 0; i < count; i++) {
+        const MeanCase *c = &cases[i];
+        const char *from = c->from ? strstr(c->base, c->from) : c->base, *why = "the text to change is not there";
+        CkAnswer answer = CK_UNSUPPORTED;
+        if (from) {
+            snprintf(plain, sizeof plain, "%.*s%s%s", (int)(from - c->base), c->base, c->from ? c->to : "", from + (c->from ? strlen(c->from) : 0));
+            mean_certificate(text, sizeof text, kind, plain);
+            const char *at = text;
+            answer = ck_check(&at, &why, 2000000);
+        }
+        if (from && (answer == CK_ACCEPTED) == c->accepted) continue;
+        fprintf(stderr, "Unexpected %s verdict for %s: %s\n", kind, c->what, why ? why : "accepted");
+        passed = 0;
+    }
+    return passed ? 0 : 1;
+}
+
+static int test_mean_inequality_certificates(void) {
+    /* Markov: due casi per l'evento, una riga con il parametro. */
+    static const char MARKOV[] =
+        "@source \\displaystyle \\forall a\\in\\mathbb{R}\\ \\forall X\\in L^{1}\\ (a>0\\land X\\ge 0\\implies a\\cdot\\Pr(X\\ge a)\\le\\mathbb{E}[X])\n"
+        "@answer true\nchildren 2\n@request \\forall a,x\\in\\mathbb{R}(a>0\\land x\\ge0\\land x<a\\implies0\\le x-(0)\\cdot a)\n@written true\n<\n"
+        "certificate normal-form\nversion 2\nkind real\n"
+        "original (forall (var 97) (set) (forall (var 120) (set) (implies (and (and (less 0 (var 97)) (lesseq 0 (var 120))) (less (var 120) (var 97))) (lesseq 0 (sub (var 120) (mul 0 (var 97)))))))\n"
+        "canonical (forall (var 97) (set gt 0) (forall (var 120) (set) (implies (and (lesseq 0 (var 120)) (less (var 120) (var 97))) (lesseq 0 (sub (var 120) (mul 0 (var 97)))))))\n"
+        "claim holds\ninner-bytes 217\ncertificate numbers\nkind real\n"
+        "statement (forall (var 97) (set gt 0) (forall (var 120) (set) (implies (and (lesseq 0 (var 120)) (less (var 120) (var 97))) (lesseq 0 (sub (var 120) (mul 0 (var 97)))))))\n"
+        "holds\nmeans\nend\nend\n>\n@request \\forall a,x\\in\\mathbb{R}(a>0\\land x\\ge0\\land x\\ge a\\implies0\\le x-(1)\\cdot a)\n@written true\n<\n"
+        "certificate normal-form\nversion 2\nkind real\n"
+        "original (forall (var 97) (set) (forall (var 120) (set) (implies (and (and (less 0 (var 97)) (lesseq 0 (var 120))) (lesseq (var 97) (var 120))) (lesseq 0 (sub (var 120) (mul 1 (var 97)))))))\n"
+        "canonical (forall (var 97) (set gt 0) (forall (var 120) (set) (implies (and (lesseq 0 (var 120)) (lesseq (var 97) (var 120))) (lesseq 0 (sub (var 120) (mul 1 (var 97)))))))\n"
+        "claim holds\ninner-bytes 234\ncertificate numbers\nkind real\n"
+        "statement (forall (var 97) (set gt 0) (forall (var 120) (set) (implies (and (lesseq 0 (var 120)) (lesseq (var 97) (var 120))) (lesseq 0 (sub (var 120) (mul 1 (var 97)))))))\n"
+        "holds\ncase\ncombine 2 1 1 1\nend\nend\n>\nvalues x\nevent j 1\n@left x\n@right a\nmoment p\n@of j\nmoment m\n@of x\nbody\n@mean p\nrows 1\n"
+        "row 1 p\n@coefficient 1\n@mean m\nrows 1\nrow 1 m\n@coefficient 1\nfact pointwise 0\n@low 0\n@high x-j\\cdot a\nusing 2 1 2\n@mean -p\\cdot a+m\n"
+        "rows 2\nrow 1 m\n@coefficient 1\nrow 1 p\n@coefficient -a\nfinal\nsame 4\n";
+    /* Jensen con l'esponenziale. */
+    static const char JENSEN[] =
+        "@source \\displaystyle \\forall X\\in L^{1}\\ (e^{\\mathbb{E}[X]}\\le\\mathbb{E}[e^{X}])\n@answer true\nchildren 1\n"
+        "@request \\forall t\\in\\mathbb{R}(0\\le e^{t})\n@written true\n<\ncertificate extrema\nkind real\n"
+        "estimate-source (forall (var 116) (set) (lesseq 0 (exp (var 116))))\nholds\nestimate positive 0 0 0 1 1 0 1\nend\n>\nvalues x\nmoment m\n@of x\n"
+        "moment p\n@of e^{x}\nbody\n@mean m\nrows 1\nrow 1 m\n@coefficient 1\n@mean p\nrows 1\nrow 1 p\n@coefficient 1\nfact convex t 0\n@function e^{t}\n"
+        "@second e^{t}\n@of x\nusing 0\n@mean m\nrows 1\nrow 1 m\n@coefficient 1\n@mean p\nrows 1\nrow 1 p\n@coefficient 1\nfinal\nsame 1\n";
+    /* Cauchy-Schwarz e una radice. */
+    static const char ROOT[] =
+        "@source \\displaystyle \\forall X\\in L^{2}\\ (\\mathbb{E}[X]\\le\\sqrt{\\mathbb{E}[X^{2}]})\n@answer true\nchildren 1\n"
+        "@request \\forall g,m,p\\in\\mathbb{R}((m)^{2}\\le(1)\\cdot(p)\\land g\\ge0\\land(p)=g^{2}\\implies(m)\\le g)\n@written true\n<\n"
+        "certificate numbers\nkind real\n"
+        "statement (forall (var 103) (set) (forall (var 109) (set) (forall (var 112) (set) (implies (and (and (lesseq (pow (var 109) 2) (mul 1 (var 112))) (lesseq 0 (var 103))) (= (var 112) (pow (var 103) 2))) (lesseq (var 109) (var 103))))))\n"
+        "holds\ncase\npositive-product 1 4\npositive-product 4 4\ncombine 0 1\ncombine 7 1 2 1\ncombine 8 1 5 2\ncombine 9 1 6 1\nend\n>\nvalues x\n"
+        "moment m\n@of x\nmoment p\n@of x^{2}\nroot g\n@left (p)\nbody\n@mean m\nrows 1\nrow 1 m\n@coefficient 1\n@mean p\nrows 1\nrow 1 p\n@coefficient 1\n"
+        "fact gram 0\n@left 1\n@right x\n@mean m\nrows 1\nrow 1 m\n@coefficient 1\n@mean 1\nrows 1\n@row \n@coefficient 1\n@mean p\nrows 1\nrow 1 p\n"
+        "@coefficient 1\nfinal\nusing 1 1\n";
+    /* Una funzione nulla quasi certamente. */
+    static const char NULL_FUNCTION[] =
+        "@source \\displaystyle \\forall X\\in L^{1}\\ (X\\ge 0\\land\\mathbb{E}[X]=0\\implies\\Pr(X>0)\\le 0)\n@answer true\nchildren 4\n"
+        "@request \\forall x\\in\\mathbb{R}(x\\ge0\\implies0\\le x)\n@written true\n<\ncertificate signs\nvariable x\ndomain reals\n"
+        "condition (implies (<= 0 x) (<= 0 x))\nclaim forall true\nfactor x\ninterval -2 true\npoint 0 true\ninterval 2 true\nend\n>\n"
+        "@request \\forall m\\in\\mathbb{R}((m)=0\\land0\\le(m)\\implies(m)\\le0)\n@written true\n<\ncertificate signs\nvariable m\ndomain reals\n"
+        "condition (implies (and (= m 0) (<= 0 m)) (<= m 0))\nclaim forall true\nfactor m\ninterval -2 true\npoint 0 true\ninterval 2 true\nend\n>\n"
+        "@request \\forall x\\in\\mathbb{R}(x\\ge0\\land x=0\\land x\\le0\\implies0\\le-(0))\n@written true\n<\ncertificate signs\nvariable x\ndomain reals\n"
+        "condition (implies (and (and (<= 0 x) (= x 0)) (<= x 0)) (<= 0 (neg 0)))\nclaim forall true\nfactor x\ninterval -2 true\npoint 0 true\n"
+        "interval 2 true\nend\n>\n@request \\forall x\\in\\mathbb{R}(x\\ge0\\land x=0\\land x>0\\implies0\\le-(1))\n@written true\n<\n"
+        "certificate normal-form\nversion 2\nkind real\n"
+        "original (forall (var 120) (set) (implies (and (and (lesseq 0 (var 120)) (= (var 120) 0)) (less 0 (var 120))) (lesseq 0 (neg 1))))\n"
+        "canonical (forall (var 120) (set gt 0) (implies (and (lesseq 0 (var 120)) (= (var 120) 0)) (lesseq 0 (neg 1))))\nclaim holds\ninner-bytes 195\n"
+        "certificate signs\nvariable x\ndomain reals\ncondition (implies (< 0 x) (implies (and (<= 0 x) (= x 0)) (<= 0 (neg 1))))\nclaim forall true\n"
+        "factor x\ninterval -2 true\npoint 0 true\ninterval 2 true\nend\nend\n>\nvalues x\nmoment m\n@of x\nevent j 3\n@left x\n@right 0\nmoment p\n@of j\n"
+        "body\n@mean m\nrows 1\nrow 1 m\n@coefficient 1\n@mean p\nrows 1\nrow 1 p\n@coefficient 1\nfact pointwise 0\n@low 0\n@high x\nusing 1 1\n@mean m\n"
+        "rows 1\nrow 1 m\n@coefficient 1\nfact null 1\n@zero x\n@mean m\nrows 1\nrow 1 m\n@coefficient 1\nusing 2 2 4\nfact pointwise 0\n@low 0\n@high -j\n"
+        "using 2 1 5\n@mean -p\nrows 1\nrow 1 p\n@coefficient -1\nfinal\nsame 7\n";
+    /* Una prova per assurdo. */
+    static const char CONTRARY[] =
+        "@source \\displaystyle \\forall X\\in L^{1}\\ (\\Pr(X\\ge\\mathbb{E}[X])>0)\n@answer true\nchildren 8\n"
+        "@request \\forall m,x\\in\\mathbb{R}(x<(m)\\implies0\\le(0))\n@written true\n<\ncertificate numbers\nkind real\n"
+        "statement (forall (var 109) (set) (forall (var 120) (set) (implies (less (var 120) (var 109)) (lesseq 0 0))))\nholds\nmeans\nend\n>\n"
+        "@request \\forall m,x\\in\\mathbb{R}(x\\ge(m)\\implies0\\le(1))\n@written true\n<\ncertificate numbers\nkind real\n"
+        "statement (forall (var 109) (set) (forall (var 120) (set) (implies (lesseq (var 109) (var 120)) (lesseq 0 1))))\nholds\nmeans\nend\n>\n"
+        "@request \\forall m,x\\in\\mathbb{R}(x<(m)\\implies(0)\\le1)\n@written true\n<\ncertificate numbers\nkind real\n"
+        "statement (forall (var 109) (set) (forall (var 120) (set) (implies (less (var 120) (var 109)) (lesseq 0 1))))\nholds\nmeans\nend\n>\n"
+        "@request \\forall m,x\\in\\mathbb{R}(x\\ge(m)\\implies(1)\\le1)\n@written true\n<\ncertificate numbers\nkind real\n"
+        "statement (forall (var 109) (set) (forall (var 120) (set) (implies (lesseq (var 109) (var 120)) (lesseq 1 1))))\nholds\nmeans\nend\n>\n"
+        "@request \\forall p\\in\\mathbb{R}(0\\le(p)\\land0\\le(1-p)\\land(p)\\le0\\implies(p)\\le0)\n@written true\n<\ncertificate signs\nvariable p\n"
+        "domain reals\ncondition (implies (and (and (<= 0 p) (<= 0 (- 1 p))) (<= p 0)) (<= p 0))\nclaim forall true\nfactor p\nfactor (+ p -1)\n"
+        "interval -2 true\npoint 0 true\ninterval (/ 1 2) true\npoint 1 true\ninterval 3 true\nend\n>\n"
+        "@request \\forall m,x\\in\\mathbb{R}((0)=0\\land x<(m)\\implies x<m)\n@written true\n<\ncertificate numbers\nkind real\n"
+        "statement (forall (var 109) (set) (forall (var 120) (set) (implies (and (= 0 0) (less (var 120) (var 109))) (less (var 120) (var 109)))))\nholds\n"
+        "case\ncombine 3 1 2 1\nend\n>\n@request \\forall m,x\\in\\mathbb{R}((1)=0\\land x\\ge(m)\\implies x<m)\n@written true\n<\ncertificate numbers\n"
+        "kind real\n"
+        "statement (forall (var 109) (set) (forall (var 120) (set) (implies (and (= 1 0) (lesseq (var 109) (var 120))) (less (var 120) (var 109)))))\nholds\n"
+        "case\ncombine 0 1\nend\n>\n@request \\forall p\\in\\mathbb{R}((p)\\le0\\land0<(0)\\implies(p)>0)\n@written true\n<\ncertificate signs\nvariable p\n"
+        "domain reals\ncondition (implies (and (<= p 0) (< 0 0)) (< 0 p))\nclaim forall true\nfactor p\ninterval -2 true\npoint 0 true\ninterval 2 true\n"
+        "end\n>\nvalues x\nmoment m\n@of x\nevent j 1\n@left x\n@right (m)\nmoment p\n@of j\nbody\n@mean m\nrows 1\nrow 1 m\n@coefficient 1\n@mean p\n"
+        "rows 1\nrow 1 p\n@coefficient 1\nfact pointwise 0\n@low 0\n@high j\nusing 0\n@mean p\nrows 1\nrow 1 p\n@coefficient 1\nfact pointwise 0\n@low j\n"
+        "@high 1\nusing 0\n@mean 1-p\nrows 2\n@row \n@coefficient 1\nrow 1 p\n@coefficient -1\nfact deny\nfact null 1\n@zero j\n@mean p\nrows 1\nrow 1 p\n"
+        "@coefficient 1\nusing 3 2 4 5\nfact pointwise 1\n@low x\n@high m\nusing 1 6\n@mean 0\nrows 2\nrow 1 m\n@coefficient -1\n@row \n@coefficient m\n"
+        "final\nusing 2 5 8\n";
+    /* Il prodotto di due variabili indipendenti. */
+    static const char PRODUCT[] =
+        "@source \\displaystyle \\forall X,Y\\in L^{2}\\ (X\\perp Y\\implies\\mathbb{E}[X\\cdot Y]=\\mathbb{E}[X]\\cdot\\mathbb{E}[Y])\n@answer true\n"
+        "children 1\n@request \\forall m,n\\in\\mathbb{R}((m\\cdot n)=(m)\\cdot(n))\n@written true\n<\ncertificate numbers\nkind real\n"
+        "statement (forall (var 109) (set) (forall (var 110) (set) (= (mul (var 109) (var 110)) (mul (var 109) (var 110)))))\nholds\ncase\ncombine 0 1\n"
+        "case\ncombine 0 1\nend\n>\nvalues x y\nmoment m\n@of x\nmoment n\n@of y\nbody\n@mean m\\cdot n\nrows 1\nrow 2 m n\n@coefficient 1\n@mean m\nrows 1\n"
+        "row 1 m\n@coefficient 1\n@mean n\nrows 1\nrow 1 n\n@coefficient 1\nfinal\nusing 0\n";
+    /* Un evento composto e la sua negazione. */
+    static const char EVENT[] =
+        "@source \\displaystyle \\forall X\\in L^{1}\\ (\\Pr(\\lnot(X>0\\land X<1))=1-\\Pr(X>0\\land X<1))\n@answer true\nchildren 1\n"
+        "@request \\forall p\\in\\mathbb{R}((1-p)=1-(p))\n@written true\n<\ncertificate signs\nvariable p\ndomain reals\ncondition (= (- 1 p) (- 1 p))\n"
+        "claim forall true\ninterval 0 true\nend\n>\nvalues x\nevent j 3\n@left x\n@right 0\nevent k 2\n@left x\n@right 1\nmoment p\n@of j\\cdot k\nbody\n"
+        "@mean 1-p\nrows 2\n@row \n@coefficient 1\nrow 1 p\n@coefficient -1\n@mean p\nrows 1\nrow 1 p\n@coefficient 1\nfinal\nusing 0\n";
+    /* Una legge che smentisce. */
+    /* Una legge con la media 1/3 - 1/3, che un intervallo non sa dire uguale a zero. */
+    static const char THIRDS[] =
+        "@source \\displaystyle \\forall X\\in L^{1}\\ (\\mathbb{E}[X]=0\\implies\\Pr(X\\ge 1)\\le\\frac{1}{4})\n@answer false\ngiven\natoms 2\n"
+        "atom (/ 1 3) 1\natom (/ 2 3) (/ -1 2)\n";
+    static const char LAW[] =
+        "@source \\displaystyle \\forall a\\in\\mathbb{R}\\ \\forall X\\in L^{1}\\ (a>0\\implies a\\cdot\\Pr(X\\ge a)\\le\\mathbb{E}[X])\n@answer false\n"
+        "given a (/ 1 10)\natoms 2\natom (/ 9 10) (/ 4 5)\natom (/ 1 10) (/ -36 5)\n";
+    /* Indipendenti a due a due, non insieme. */
+    static const char PAIRS[] =
+        "@source \\displaystyle \\forall X,Y,Z\\in L^{3}\\ (X\\perp Y\\land Y\\perp Z\\land X\\perp Z\\implies\\mathbb{E}[X\\cdot Y\\cdot Z]=\\mathbb{E}[X]\\cdot\\mathbb{E}[Y]\\cdot\\mathbb{E}[Z])\n"
+        "@answer false\ngiven\natoms 4\natom (/ 1 4) (/ 2 21) -3 (/ 1 2)\natom (/ 1 4) (/ 40 21) -3 3\natom (/ 1 4) (/ 40 21) 5 (/ 1 2)\n"
+        "atom (/ 1 4) (/ 2 21) 5 3\n";
+    /* Falso, con figli veri: \sqrt{-1}. */
+    static const char MINUS_ROOT[] =
+        "@source \\forall X\\in L^{2}\\ (\\mathbb{E}[X]\\ge 1)\n@answer true\nchildren 1\n"
+        "@request \\forall g,m\\in\\mathbb{R}(g\\ge0\\land(-1)=g^{2}\\implies(m)\\ge1)\n@written true\n<\ncertificate numbers\nkind real\n"
+        "statement (forall (var 103) (set) (forall (var 109) (set) (implies (and (lesseq 0 (var 103)) (= (neg 1) (pow (var 103) 2))) (lesseq 1 (var 109)))))\n"
+        "holds\ncase\npositive-square (var 103)\ncombine 2 1 4 1\nend\n>\nvalues x\nmoment m\n@of x\nroot g\n@left (-1)\nbody\n@mean m\nrows 1\nrow 1 m\n"
+        "@coefficient 1\nfinal\nusing 0\n";
+    /* Falso, con figli veri: 1/x, che dimentica la massa in 0. */
+    static const char HIDDEN_POLE[] =
+        "@source \\forall X\\in L^{2}\\ (\\mathbb{E}[X^{2}]>0)\n@answer true\nchildren 3\n"
+        "@request \\forall x\\in\\mathbb{R}(\\frac{1}{x}\\le0\\implies0<x^{2}+0\\cdot(-(\\frac{1}{x})))\n@written true\n<\ncertificate signs\nvariable x\n"
+        "domain reals\ncondition (implies (<= (/ 1 x) 0) (< 0 (+ (^ x 2) (* 0 (neg (/ 1 x))))))\nclaim forall true\nfactor x\ninterval -2 true\n"
+        "point 0 true\ninterval 2 true\nend\n>\n@request \\forall x\\in\\mathbb{R}(\\frac{1}{x}\\ge0\\implies0<x^{2}+0\\cdot(\\frac{1}{x}))\n@written true\n"
+        "<\ncertificate signs\nvariable x\ndomain reals\ncondition (implies (<= 0 (/ 1 x)) (< 0 (+ (^ x 2) (* 0 (/ 1 x)))))\nclaim forall true\nfactor x\n"
+        "interval -2 true\npoint 0 true\ninterval 2 true\nend\n>\n@request \\forall q\\in\\mathbb{R}(0<(q)\\implies(q)>0)\n@written true\n<\n"
+        "certificate normal-form\nversion 2\nkind real\noriginal (forall (var 113) (set) (implies (less 0 (var 113)) (less 0 (var 113))))\n"
+        "canonical (forall (var 113) (set gt 0) (less 0 (var 113)))\nclaim holds\ninner-bytes 155\ncertificate signs\nvariable q\ndomain reals\n"
+        "condition (implies (< 0 q) (< 0 q))\nclaim forall true\nfactor q\ninterval -2 true\npoint 0 true\ninterval 2 true\nend\nend\n>\nvalues x\n"
+        "modulus b\n@left \\frac{1}{x}\nmoment q\n@of x^{2}\nbody\n@mean q\nrows 1\nrow 1 q\n@coefficient 1\nfact pointwise 1\n@low 0\n"
+        "@high x^{2}+0\\cdot b\nusing 0\n@mean q\nrows 1\nrow 1 q\n@coefficient 1\nfinal\nusing 1 1\n";
+    /* Falso, con figli veri: \infty - \infty. */
+    static const char INFINITE[] =
+        "@source \\forall X\\in L^{1}\\ (\\mathbb{E}[e^{X}-e^{X}]=0)\n@answer true\nchildren 1\n@request \\forall p\\in\\mathbb{R}((p-p)=0)\n@written true\n"
+        "<\ncertificate signs\nvariable p\ndomain reals\ncondition (= (- p p) 0)\nclaim forall true\ninterval 0 true\nend\n>\nvalues x\nmoment p\n@of e^{x}\n"
+        "body\n@mean p-p\nrows 2\nrow 1 p\n@coefficient 1\nrow 1 p\n@coefficient -1\nfinal\nusing 0\n";
+    /* Un momento secondo di cui nessuno dice che è finito. */
+    static const char UNNAMED[] =
+        "@source \\forall X\\in L^{1}\\ (\\mathbb{E}[X]\\le\\mathbb{E}[X])\n@answer true\nchildren 2\n@request \\forall x\\in\\mathbb{R}(0\\le x^{2})\n"
+        "@written true\n<\ncertificate signs\nvariable x\ndomain reals\ncondition (<= 0 (^ x 2))\nclaim forall true\nfactor x\ninterval -2 true\n"
+        "point 0 true\ninterval 2 true\nend\n>\n@request \\forall m\\in\\mathbb{R}((m)\\le(m))\n@written true\n<\ncertificate signs\nvariable m\n"
+        "domain reals\ncondition (<= m m)\nclaim forall true\ninterval 0 true\nend\n>\nvalues x\nmoment m\n@of x\nmoment q\n@of x^{2}\nbody\n@mean m\n"
+        "rows 1\nrow 1 m\n@coefficient 1\n@mean m\nrows 1\nrow 1 m\n@coefficient 1\nfact pointwise 0\n@low 0\n@high x^{2}\nusing 0\n@mean q\nrows 1\n"
+        "row 1 q\n@coefficient 1\nfinal\nusing 0\n";
+    /* Un momento definito con se stesso. */
+    static const char CIRCULAR[] =
+        "@source \\forall X\\in L^{1}\\ (\\mathbb{E}[X]\\ge 1)\n@answer true\nchildren 1\n@request \\forall m\\in\\mathbb{R}((m)\\le(m))\n@written true\n<\n"
+        "certificate signs\nvariable m\ndomain reals\ncondition (<= m m)\nclaim forall true\ninterval 0 true\nend\n>\nvalues x\nmoment p\n@of x+p+1\n"
+        "moment m\n@of x\nbody\n@mean m\nrows 1\nrow 1 m\n@coefficient 1\nfinal\nusing 0\n";
+    static const MeanCase cases[] = {
+        {1, "a law whose mean is zero only in exact fractions", THIRDS, NULL, NULL},
+        {1, "the Markov inequality", MARKOV, NULL, NULL},
+        {1, "the Jensen inequality", JENSEN, NULL, NULL},
+        {1, "a root and a Cauchy-Schwarz inequality", ROOT, NULL, NULL},
+        {1, "a second moment that the source writes, so it is finite", ROOT, "X\\in L^{2}", "X\\in L^{1}"},
+        {1, "a function that vanishes almost surely", NULL_FUNCTION, NULL, NULL},
+        {1, "a proof by contradiction", CONTRARY, NULL, NULL},
+        {1, "a product of independent variables", PRODUCT, NULL, NULL},
+        {1, "the complement of a compound event", EVENT, NULL, NULL},
+        {1, "a finite law against a missing hypothesis", LAW, NULL, NULL},
+        {1, "variables independent only in pairs", PAIRS, NULL, NULL},
+
+        {0, "a root of minus one", MINUS_ROOT, NULL, NULL},
+        {0, "a pole that the source does not mention", HIDDEN_POLE, NULL, NULL},
+        {0, "the difference of two infinite means", INFINITE, NULL, NULL},
+        {0, "a second moment that may be infinite", UNNAMED, NULL, NULL},
+        {0, "a moment defined through itself", CIRCULAR, NULL, NULL},
+        {0, "a larger constant", MARKOV, "\\implies a\\cdot\\Pr(X\\ge a)", "\\implies 2\\cdot a\\cdot\\Pr(X\\ge a)"},
+        {0, "a removed sign hypothesis", MARKOV, "a>0\\land X\\ge 0\\implies a", "a>0\\implies a"},
+        {0, "another event in the source", MARKOV, "\\Pr(X\\ge a)", "\\Pr(X>a)"},
+        {0, "the sign of a coefficient", MARKOV, "@coefficient -a", "@coefficient a"},
+        {0, "a coefficient without its parameter", MARKOV, "@coefficient -a", "@coefficient -1"},
+        {0, "the answer turned over", MARKOV, "@answer true", "@answer false"},
+        {0, "a moment of another function", MARKOV, "moment p\n@of j", "moment p\n@of x"},
+        {0, "an event with another threshold", MARKOV, "@right a", "@right 2\\cdot a"},
+        {0, "an event with another relation", MARKOV, "event j 1", "event j 3"},
+        {0, "a stronger pointwise fact", MARKOV, "@high x-j\\cdot a", "@high x-j\\cdot a-1"},
+        {0, "a forgotten hypothesis", MARKOV, "using 2 1 2", "using 1 1"},
+        {0, "a fact that uses itself", MARKOV, "using 2 1 2", "using 2 1 3"},
+        {0, "a hypothesis on the variables between two numbers", MARKOV, "same 4", "same 2"},
+        {0, "a fact that does not exist", MARKOV, "same 4", "same 5"},
+        {0, "a child that is not proved", MARKOV, "@written true", "@written false"},
+        {0, "a missing row", MARKOV, "rows 2\nrow 1 m\n@coefficient 1\n", "rows 1\n"},
+        {0, "an exponent of the space outside the range", MARKOV, "X\\in L^{1}", "X\\in L^{0}"},
+        {0, "the convexity inequality turned over", JENSEN, "\\le\\mathbb{E}[e^{X}]", "\\ge\\mathbb{E}[e^{X}]"},
+        {0, "a concave function", JENSEN, "@function e^{t}", "@function -e^{t}"},
+        {0, "a wrong second derivative", JENSEN, "@second e^{t}", "@second 1"},
+        {0, "the function of another variable", JENSEN, "@second e^{t}\n@of x", "@second e^{t}\n@of 2\\cdot x"},
+        {0, "a convexity fact with a premise that does not exist", JENSEN, "fact convex t 0", "fact convex t 1"},
+        {0, "half of the root", ROOT, "\\le\\sqrt", "\\le\\frac{1}{2}\\sqrt"},
+        {0, "a root of another moment", ROOT, "@left (p)", "@left (m)"},
+        {0, "another factor in the Cauchy-Schwarz inequality", ROOT, "@right x\n@mean m", "@right x+1\n@mean m"},
+        {0, "an unused inequality", ROOT, "using 1 1", "using 0"},
+        {0, "a zero without its sign hypothesis", NULL_FUNCTION, "X\\ge 0\\land", ""},
+        {0, "another function said to vanish", NULL_FUNCTION, "@zero x", "@zero x-1"},
+        {0, "the function with the opposite sign", NULL_FUNCTION, "@zero x", "@zero -x"},
+        {0, "an event where the function vanishes", NULL_FUNCTION, "\\Pr(X>0)\\le 0", "\\Pr(X\\ge 0)\\le 0"},
+        {0, "a mean that is not zero", NULL_FUNCTION, "\\mathbb{E}[X]=0", "\\mathbb{E}[X]=1"},
+        {0, "a strict event that a constant refutes", CONTRARY, "\\Pr(X\\ge\\mathbb{E}[X])>0", "\\Pr(X>\\mathbb{E}[X])>0"},
+        {0, "a larger probability", CONTRARY, "\\mathbb{E}[X])>0)", "\\mathbb{E}[X])>\\frac{1}{2})"},
+        {0, "a denial with a number", CONTRARY, "fact deny", "fact deny 1"},
+        {0, "a contradiction without one of its facts", CONTRARY, "using 2 5 8", "using 1 8"},
+        {0, "a denial that is not used", CONTRARY, "using 3 2 4 5", "using 2 2 4"},
+        {0, "a product without independence", PRODUCT, "X\\perp Y\\implies", ""},
+        {0, "a row without one of its factors", PRODUCT, "row 2 m n", "row 1 m"},
+        {0, "the same moment twice", PRODUCT, "row 2 m n", "row 2 m m"},
+        {0, "the complement of one of the two events", EVENT, "=1-\\Pr(X>0\\land X<1)", "=1-\\Pr(X>0)"},
+        {0, "a union for an intersection", EVENT, "\\lnot(X>0\\land X<1)", "\\lnot(X>0\\lor X<1)"},
+        {0, "the moment of one of the two events", EVENT, "@of j\\cdot k", "@of j"},
+        {0, "a complement with the wrong sign", EVENT, "@coefficient -1", "@coefficient 1"},
+        {0, "a law with a mean that is almost zero", THIRDS, "(/ -1 2)", "(/ -1000001 2000000)"},
+        {0, "a law that reaches the bound", THIRDS, "\\frac{1}{4}", "\\frac{1}{3}"},
+        {0, "a law said to prove", LAW, "@answer false", "@answer true"},
+        {0, "masses with another sum", LAW, "atom (/ 9 10)", "atom (/ 8 10)"},
+        {0, "a law that breaks a hypothesis", LAW, "(a>0\\implies", "(a>0\\land X\\ge 0\\implies"},
+        {0, "a parameter that breaks a hypothesis", LAW, "given a (/ 1 10)", "given a -1"},
+        {0, "a parameter without a value", LAW, "given a (/ 1 10)", "given b (/ 1 10)"},
+        {0, "a law where the statement holds", LAW, "(/ -36 5)", "(/ -7 5)"},
+        {0, "a missing atom", LAW, "atoms 2", "atoms 1"},
+        {0, "a joint independence", PAIRS, "X\\perp Y\\land Y\\perp Z\\land X\\perp Z", "X\\perp Y\\perp Z"},
+        {0, "a law that is not independent in pairs", PAIRS, "-3 (/ 1 2)", "-3 3"},
+    };
+    return mean_cases("mean-inequality", cases, sizeof cases / sizeof *cases);
+}
+
+/* -----------------------------------------------------------------------------
+ * 25.85p test_universal_sources
+ * -----------------------------------------------------------------------------
+ *
+ * La sorgente di un enunciato sui reali (277a-2 di checker.c). I certificati
+ * signs, normal-form e product-signs qui sotto sono tutti veri: si controlla
+ * che valgano solo per l'enunciato che provano, con la sua verità. Una sorgente con
+ * un'ipotesi in meno, un verso cambiato, un altro insieme o un altro ordine dei
+ * quantificatori deve essere respinta.
+ */
+static int test_universal_sources(void) {
+#define NUMBERS_CHILD "certificate numbers\nkind real\nstatement " CANONICAL "\nholds\ncase\npositive-product 1 2\ncombine 0 1 3 1\nend\n"
+#define CANONICAL "(forall (var 97) (set gt 0) (forall (var 98) (set gt 0) (less 0 (mul (var 97) (var 98)))))"
+    static const char signs[] =
+        "certificate signs\nvariable x\ndomain reals\ncondition (implies (< 1 x) (< x (^ x 2)))\nclaim forall true\nfactor x\nfactor (+ x -1)\n"
+        "interval -2 true\npoint 0 true\ninterval (/ 1 2) true\npoint 1 true\ninterval 3 true\nend\n";
+    static const char refuted[] =
+        "certificate signs\nvariable x\ndomain reals\ncondition (< x (^ x 2))\nclaim forall false\nfactor x\nfactor (+ x -1)\n"
+        "interval -2 true\npoint 0 false\ninterval (/ 1 2) false\npoint 1 false\ninterval 3 true\nend\n";
+    static const char normal[] =
+        "certificate normal-form\nversion 2\nkind real\noriginal (forall (var 97) (set) (forall (var 98) (set) (implies (and (less 0 (var 97)) (less 0 (var 98))) "
+        "(less 0 (mul (var 97) (var 98))))))\ncanonical " CANONICAL "\nclaim holds\ninner-bytes 183\n" NUMBERS_CHILD "end\n";
+    static const char product[] =
+        "certificate product-signs\nstatement (implies (and (<= a x) (<= x b)) (<= 0 (- (- (+ (* x a) (* x b)) (^ x 2)) (* a b))))\n"
+        "gap 1\nfactor 0 1\nfactor 1 1\nend\n";
+#undef CANONICAL
+#undef NUMBERS_CHILD
+#define FORALL_X "\\forall x\\in\\mathbb{R}"
+#define FORALL_AB "\\forall a,b\\in\\mathbb{R}"
+#define FORALL_ABX "\\forall a,b,x\\in\\mathbb{R}"
+    static const struct { int accepted; const char *what, *text, *source, *result; } cases[] = {
+        {1, "a sign table", signs, FORALL_X "(x>1\\implies x^{2}>x)", "true"},
+        {1, "a sign table that refutes", refuted, FORALL_X "(x^{2}>x)", "false"},
+        {1, "a normal form", normal, FORALL_AB "(a>0\\land b>0\\implies a\\cdot b>0)", "true"},
+        {1, "a normal form with its quantifiers apart", normal, "\\forall a\\in\\mathbb{R}\\ \\forall b\\in\\mathbb{R}\\ (a>0\\land b>0\\implies a\\cdot b>0)", "true"},
+        {1, "a product of signs", product, FORALL_ABX "(a\\le x\\land x\\le b\\implies0\\le x\\cdot a+x\\cdot b-x^{2}-a\\cdot b)", "true"},
+
+        {0, "a sign table with the other truth value", signs, FORALL_X "(x>1\\implies x^{2}>x)", "false"},
+        {0, "a refutation said to prove", refuted, FORALL_X "(x^{2}>x)", "true"},
+        {0, "a removed hypothesis", signs, FORALL_X "(x^{2}>x)", "true"},
+        {0, "a closed hypothesis", signs, FORALL_X "(x\\ge1\\implies x^{2}>x)", "true"},
+        {0, "the comparison turned over", signs, FORALL_X "(x>1\\implies x^{2}<x)", "true"},
+        {0, "the integers", signs, "\\forall x\\in\\mathbb{Z}(x>1\\implies x^{2}>x)", "true"},
+        {0, "an interval", signs, "\\forall x\\in(0,2)(x>1\\implies x^{2}>x)", "true"},
+        {0, "an existential statement", signs, "\\exists x\\in\\mathbb{R}(x>1\\implies x^{2}>x)", "true"},
+        {0, "a quantifier too many", signs, "\\forall x,y\\in\\mathbb{R}(x>1\\implies x^{2}>x)", "true"},
+        {0, "text after the statement", signs, FORALL_X "(x>1\\implies x^{2}>x) x", "true"},
+        {0, "a normal form with the other truth value", normal, FORALL_AB "(a>0\\land b>0\\implies a\\cdot b>0)", "false"},
+        {0, "a normal form without a hypothesis", normal, FORALL_AB "(a>0\\implies a\\cdot b>0)", "true"},
+        {0, "a normal form with a disjunction", normal, FORALL_AB "(a>0\\lor b>0\\implies a\\cdot b>0)", "true"},
+        {0, "the canonical statement for the original one", normal, FORALL_AB "(a\\cdot b>0)", "true"},
+        {0, "a normal form with an existential quantifier", normal, "\\forall a\\in\\mathbb{R}\\ \\exists b\\in\\mathbb{R}\\ (a>0\\land b>0\\implies a\\cdot b>0)", "true"},
+        {0, "a product of signs with the other truth value", product, FORALL_ABX "(a\\le x\\land x\\le b\\implies0\\le x\\cdot a+x\\cdot b-x^{2}-a\\cdot b)", "false"},
+        {0, "a product of signs without a hypothesis", product, FORALL_ABX "(a\\le x\\implies0\\le x\\cdot a+x\\cdot b-x^{2}-a\\cdot b)", "true"},
+        {0, "a product of signs with a strict conclusion", product, FORALL_ABX "(a\\le x\\land x\\le b\\implies0<x\\cdot a+x\\cdot b-x^{2}-a\\cdot b)", "true"},
+        {0, "a product of signs over the integers", product, "\\forall a,b,x\\in\\mathbb{Z}(a\\le x\\land x\\le b\\implies0\\le x\\cdot a+x\\cdot b-x^{2}-a\\cdot b)", "true"},
+        {0, "a product of signs with a letter left free", product, "\\forall a,x\\in\\mathbb{R}(a\\le x\\land x\\le b\\implies0\\le x\\cdot a+x\\cdot b-x^{2}-a\\cdot b)", "true"},
+    };
+#undef FORALL_X
+#undef FORALL_AB
+#undef FORALL_ABX
+    int passed = 1;
+    for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
+        const CkExpected expected = {cases[i].source, cases[i].result};
+        const char *at = cases[i].text, *why = NULL;
+        if ((ck_check_request(&at, &why, 2000000, &expected) == CK_ACCEPTED) == cases[i].accepted) continue;
+        fprintf(stderr, "Unexpected answer for %s: %s\n", cases[i].what, why ? why : "accepted");
+        passed = 0;
+    }
+    return passed ? 0 : 1;
+}
+
+/* -----------------------------------------------------------------------------
+ * 25.85q test_conjunction_certificates
+ * -----------------------------------------------------------------------------
+ *
+ * Certificati conjunction (capitolo 430 di checker.c), scritti in chiaro come in
+ * 25.85o. I figli sono tabelle dei segni vere: a sbagliare è il modo di metterli
+ * insieme, cioè una parte che manca, un figlio che parla di un'altra parte, un legame che
+ * non è \land, un'ipotesi o un quantificatore che non coprono la tesi.
+ */
+static int test_conjunction_certificates(void) {
+    /* x > 1 dà x^2 > x e x > 0. */
+    static const char BOTH[] =
+        "@source \\forall x\\in\\mathbb{R}\\ (x>1\\implies x^{2}>x\\land x>0)\n@answer true\nchildren 2\n"
+        "@request \\forall x\\in\\mathbb{R}\\ (x>1\\implies x^{2}>x)\n@written true\n<\n"
+        "certificate signs\nvariable x\ndomain reals\ncondition (implies (< 1 x) (< x (^ x 2)))\nclaim forall true\nfactor x\nfactor (+ x -1)\ninterval -2 true\npoint 0 true\ninterval (/ 1 2) true\npoint 1 true\ninterval 3 true\nend\n>\n"
+        "@request \\forall x\\in\\mathbb{R}\\ (x>1\\implies  x>0)\n@written true\n<\n"
+        "certificate signs\nvariable x\ndomain reals\ncondition (implies (< 1 x) (< 0 x))\nclaim forall true\nfactor x\nfactor (+ x -1)\ninterval -2 true\npoint 0 true\ninterval (/ 1 2) true\npoint 1 true\ninterval 3 true\nend\n>\n";
+    /* x > 0 non dà x^2 > x. */
+    static const char ONE[] =
+        "@source \\forall x\\in\\mathbb{R}\\ (x>0\\implies x^{2}\\ge 0\\land x^{2}>x)\n@answer false\nchildren 1\n"
+        "@request \\forall x\\in\\mathbb{R}\\ (x>0\\implies  x^{2}>x)\n@written false\n<\n"
+        "certificate signs\nvariable x\ndomain reals\ncondition (implies (< 0 x) (< x (^ x 2)))\nclaim forall false\nfactor x\nfactor (+ x -1)\ninterval -2 true\npoint 0 true\ninterval (/ 1 2) false\npoint 1 false\ninterval 3 true\nend\n>\n";
+    /* Due leggi senza parametri: la media della seconda è 1/2, non 1/3. */
+    static const char LAWS[] =
+        "@source \\operatorname{Mean}_{X\\sim\\operatorname{Uniform}(1,2)}(X)=\\frac{3}{2}\\land\\operatorname{Mean}_{X\\sim\\operatorname{Uniform}(0,1)}(X)=\\frac{1}{3}\n"
+        "@answer false\nchildren 1\n@request \\operatorname{Mean}_{X\\sim\\operatorname{Uniform}(0,1)}(X)=\\frac{1}{3}\n@written false\n<\n"
+        "certificate composition\nversion 1\n"
+        "source 69 5c6f70657261746f726e616d657b4d65616e7d5f7b585c73696d5c6f70657261746f726e616d657b556e69666f726d7d28302c31297d2858293d5c667261637b317d7b337d\n"
+        "answer 5 66616c7365\nchildren 1\n"
+        "request 57 5c6f70657261746f726e616d657b4d65616e7d5f7b585c73696d5c6f70657261746f726e616d657b556e69666f726d7d28302c31297d285829\n"
+        "written 11 5c667261637b317d7b327d\nchild-bytes 196\ncertificate moment-mean\nversion 1\n"
+        "source 57 5c6f70657261746f726e616d657b4d65616e7d5f7b585c73696d5c6f70657261746f726e616d657b556e69666f726d7d28302c31297d285829\n"
+        "answer 11 5c667261637b317d7b327d\nend\nend\n>\n";
+    static const MeanCase cases[] = {
+        {1, "two parts", BOTH, NULL, NULL},
+        {1, "a false part", ONE, NULL, NULL},
+        {1, "a false part about a law without parameters", LAWS, NULL, NULL},
+
+        {0, "the other truth value", BOTH, "@answer true", "@answer false"},
+        {0, "an answer that is not a truth value", BOTH, "@answer true", "@answer 1"},
+        {0, "a false conjunction said to hold", ONE, "@answer false", "@answer true"},
+        {0, "a part without a child", BOTH, "children 2", "children 1"},
+        {0, "a third part without a child", BOTH, "\\land x>0)\n@answer", "\\land x>0\\land x>3)\n@answer"},
+        {0, "a child that speaks of the other part", BOTH, "\\implies x^{2}>x)\n@written", "\\implies  x>0)\n@written"},
+        {0, "a part changed in the source", BOTH, "\\land x>0)\n@answer", "\\land x>2)\n@answer"},
+        {0, "a hypothesis changed in the source", BOTH, "(x>1\\implies x^{2}>x\\land", "(x>-1\\implies x^{2}>x\\land"},
+        {0, "a hypothesis changed in a child", BOTH, "(x>1\\implies  x>0)", "(x>2\\implies  x>0)"},
+        {0, "a child with the other truth value", BOTH, "@written true", "@written false"},
+        {0, "another set", BOTH, "@source \\forall x\\in\\mathbb{R}", "@source \\forall x\\in\\mathbb{Z}"},
+        {0, "an existential quantifier", BOTH, "@source \\forall", "@source \\exists"},
+        {0, "a disjunction", BOTH, "x\\land x>0", "x\\lor x>0"},
+        {0, "a disjunction next to the parts", BOTH, "\\land x>0)\n@answer", "\\land x>0\\lor x<0)\n@answer"},
+        {0, "a disjunction next to the hypothesis", BOTH, "(x>1\\implies x^{2}>x\\land", "(x>1\\lor x<0\\implies x^{2}>x\\land"},
+        {0, "an equivalence", BOTH, "(x>1\\implies x^{2}>x\\land", "(x>1\\iff x^{2}>x\\land"},
+        {0, "a second implication", BOTH, "\\land x>0)\n@answer", "\\land x>0\\implies x>3)\n@answer"},
+        {0, "a comma", BOTH, "\\land x>0)\n@answer", "\\land x>0,x>3)\n@answer"},
+        {0, "a quantifier that covers only the hypothesis", BOTH, "\\ (x>1\\implies x^{2}>x\\land x>0)", "\\ (x>1)\\implies (x^{2}>x\\land x>0)"},
+        {0, "brackets that close before they open", BOTH, "\\land x>0)\n@answer", "\\land x>0)\\land(x>3)\n@answer"},
+        {0, "text after the claim", BOTH, "\\land x>0)\n@answer", "\\land x>0) x\n@answer"},
+        {0, "the true part for the false one", ONE, "\\implies  x^{2}>x)", "\\implies x^{2}\\ge 0)"},
+        {0, "a refuted part of another conjunction", ONE, "\\land x^{2}>x)", "\\land x^{2}>-x)"},
+        {0, "a law with a parameter in the other part", LAWS, "Uniform}(1,2)", "Uniform}(1,b)"},
+        {0, "a law turned into its true value", LAWS, "\\frac{1}{3}", "\\frac{1}{2}"},
+    };
+    return mean_cases("conjunction", cases, sizeof cases / sizeof *cases);
+}
+
+/* -----------------------------------------------------------------------------
+ * 25.85r test_distribution_certificates
+ * -----------------------------------------------------------------------------
+ *
+ * Certificati distribution (capitolo 431 di checker.c), scritti in chiaro come in 25.85o:
+ * la richiesta, la risposta con i suoi casi e, per ognuno, un punto in cui valgono le sue
+ * condizioni. A essere cambiati sono la legge, l'evento, i valori, le condizioni e i punti;
+ * oppure un caso manca, o i casi lasciano fuori qualche valore delle lettere. Alla fine, un
+ * enunciato falso sotto la legge di Cauchy (capitolo 419): il punto che lo confuta deve
+ * stare nel dominio della legge.
+ */
+static int test_distribution_certificates(void) {
+#define PROB(law, event) "@source \\operatorname{Prob}_{X\\sim\\operatorname{" law "}(" event ")\n"
+#define FOR "\\quad\\text{for }"
+#define NEGATIVE ";\\quad 0" FOR "k\\le 0"
+#define ONES "point 3 m (/ 1 1) v (/ 1 1) k (/ 1 1)\n"
+    static const char NORMAL[] = PROB("N}(m,v)", "|X-m|<k\\sqrt{v}") "@answer 2\\cdot\\Phi\\left(k\\right)-1" FOR "0\\le k" NEGATIVE "\n"
+        ONES "point 3 m (/ 1 1) v (/ 1 1) k (/ -1 1)\n";
+    static const char UNIFORM[] = PROB("Uniform}(a,b)", "c<X<d") "@answer \\frac{d-c}{b-a}" FOR "c\\le d,\\ a\\le c,\\ d\\le b;\\quad \\frac{b-c}{b-a}" FOR "c\\le b,\\ a\\le c,\\ b\\le d"
+        ";\\quad 0" FOR "c\\le d,\\ b\\le c;\\quad \\frac{d-a}{b-a}" FOR "a\\le d,\\ c\\le a,\\ d\\le b;\\quad 0" FOR "c\\le d,\\ d\\le a;\\quad 1" FOR "b\\le d,\\ c\\le a;\\quad 0" FOR "d\\le c\n"
+        "point 4 a (/ 1 1) b (/ 3 1) c (/ 2 1) d (/ 5 2)\npoint 4 a (/ 1 1) b (/ 3 1) c (/ 2 1) d (/ 4 1)\npoint 4 a (/ 1 1) b (/ 2 1) c (/ 3 1) d (/ 4 1)\n"
+        "point 4 a (/ 1 1) b (/ 3 1) c (/ 0 1) d (/ 2 1)\npoint 4 a (/ 1 1) b (/ 2 1) c (/ -1 1) d (/ 0 1)\npoint 4 a (/ 1 1) b (/ 2 1) c (/ 0 1) d (/ 3 1)\n"
+        "point 4 a (/ 1 1) b (/ 2 1) c (/ 1 1) d (/ 0 1)\n";
+    static const char CAUCHY[] = PROB("Cauchy}(0,2)", "X^{2}\\ge 12") "@answer \\frac{1}{3}\n";
+    static const char PLACED[] = PROB("Cauchy}(m,v)", "X<c") "@answer \\frac{1}{2}+\\pi^{-1}\\cdot\\arctan\\left(\\frac{c-m}{v}\\right)\n"
+        "point 3 m (/ 1 1) v (/ 1 1) c (/ 1 1)\n";
+    static const char GAMMA[] = PROB("Gamma}(3,2)", "X\\le 1") "@answer 1-\\frac{13\\cdot e^{-\\frac{1}{2}}}{8}\n";
+    static const char BETA[] = PROB("Beta}(3,2)", "X<t") "@answer 4\\cdot t^{3}-3\\cdot t^{4}" FOR "t\\le 1,\\ 0\\le t;\\quad 0" FOR "t\\le 0;\\quad 1" FOR "1\\le t\n"
+        "point 1 t (/ 1 2)\npoint 1 t (/ -1 1)\npoint 1 t (/ 2 1)\n";
+    static const char PARETO[] = PROB("Pareto}(a,2)", "X>c") "@answer \\frac{a^{2}}{c^{2}}" FOR "a\\le c;\\quad 1" FOR "c\\le a\npoint 2 a (/ 1 1) c (/ 2 1)\npoint 2 a (/ 1 1) c (/ 1 2)\n";
+    static const char LAPLACE[] = PROB("Laplace}(m,v)", "X>c") "@answer \\frac{e^{\\frac{m-c}{v}}}{2}" FOR "m\\le c;\\quad 1-\\frac{e^{\\frac{c-m}{v}}}{2}" FOR "c\\le m\n"
+        "point 3 m (/ 1 1) v (/ 1 1) c (/ 2 1)\npoint 3 m (/ 1 1) v (/ 1 1) c (/ 0 1)\n";
+    static const char ROOT[] = PROB("Uniform}(-b,b)", "X^{2}<\\frac{2}{3}") "@answer \\frac{\\sqrt{2}\\cdot\\sqrt{3}}{3b}" FOR "\\frac{1}{3}\\cdot\\sqrt{2}\\cdot\\sqrt{3}\\le b"
+        ";\\quad 1" FOR "b\\le \\frac{1}{3}\\cdot\\sqrt{2}\\cdot\\sqrt{3}\npoint 1 b (/ 1 1)\npoint 1 b (/ 1 2)\n";
+    static const char EMPTY[] = PROB("N}(3,2)", "5<X<4") "@answer 0\n";
+    static const MeanCase cases[] = {
+        {1, "a symmetric interval", NORMAL, NULL, NULL},
+        {1, "an interval against the support", UNIFORM, NULL, NULL},
+        {1, "the complement of an interval", CAUCHY, NULL, NULL},
+        {1, "an arctangent with letters", PLACED, NULL, NULL},
+        {1, "a gamma law of integer shape", GAMMA, NULL, NULL},
+        {1, "a beta law of integer shapes", BETA, NULL, NULL},
+        {1, "a power law", PARETO, NULL, NULL},
+        {1, "a law with a corner", LAPLACE, NULL, NULL},
+        {1, "the root of a fraction", ROOT, NULL, NULL},
+        {1, "an empty interval", EMPTY, NULL, NULL},
+        {1, "an interval with its ends", NORMAL, "|<k", "|\\le k"},
+        {1, "a condition multiplied by a positive number", NORMAL, "0\\le k", "0\\le 3k"},
+        {1, "two half-lines that cover the line", EMPTY, "5<X<4)\n@answer 0", "X<5\\lor X>4)\n@answer 1"},
+        {1, "a square below a negative number", EMPTY, "5<X<4", "X^{2}<-1"},
+
+        {0, "the complementary event", NORMAL, "|<k", "|>k"},
+        {0, "the variance for the standard deviation", NORMAL, "k\\sqrt{v}", "k v"},
+        {0, "another variance", NORMAL, "N}(m,v)", "N}(m,4v)"},
+        {0, "another centre", NORMAL, "|X-m|", "|X-2m|"},
+        {0, "another law", NORMAL, "{N}", "{Laplace}"},
+        {0, "a mean for a probability", NORMAL, "{Prob}", "{Mean}"},
+        {0, "a shifted answer", NORMAL, "-1\\quad", "-\\frac{999}{1000}\\quad"},
+        {0, "a shifted second case", NORMAL, "\\quad 0\\quad", "\\quad \\frac{1}{1000}\\quad"},
+        {0, "a missing condition", NORMAL, FOR "0\\le k", ""},
+        {0, "the opposite condition", NORMAL, "0\\le k", "k\\le 0"},
+        {0, "a weaker condition", NORMAL, "0\\le k", "-1\\le k"},
+        {0, "a stronger condition, which leaves a gap", NORMAL, "0\\le k", "\\frac{1}{2}\\le k"},
+        {0, "a strict condition, which leaves out its edge", NORMAL, "0\\le k", "0<k"},
+        {0, "a case left out", NORMAL, NEGATIVE "\n" ONES "point 3 m (/ 1 1) v (/ 1 1) k (/ -1 1)\n", "\n" ONES},
+        {0, "a case under conditions that never hold together", NORMAL, "\\quad 0" FOR "k\\le 0", "\\quad 0" FOR "k\\le 0;\\quad 7" FOR "0\\le k,\\ k\\le -1"},
+        {0, "conditions that never hold together", NORMAL, "0\\le k", "0\\le k,\\ k\\le -1"},
+        {0, "a point outside the conditions", NORMAL, "k (/ 1 1)", "k (/ -1 1)"},
+        {0, "a point on the edge of the conditions", NORMAL, "k (/ 1 1)", "k (/ 0 1)"},
+        {0, "a point outside the domain of the law", NORMAL, "v (/ 1 1)", "v (/ -1 1)"},
+        {0, "a point without a letter", NORMAL, "point 3 m (/ 1 1) v (/ 1 1) k (/ 1 1)", "point 2 m (/ 1 1) v (/ 1 1)"},
+        {0, "a case without a point", NORMAL, ONES, ""},
+        {0, "no points", NORMAL, ONES "point 3 m (/ 1 1) v (/ 1 1) k (/ -1 1)\n", ""},
+        {0, "a point without a case", EMPTY, "@answer 0\n", "@answer 0\npoint 1 m (/ 1 1)\npoint 1 m (/ 1 1)\n"},
+
+        {0, "an end that may lie outside the support", UNIFORM, "c\\le d,\\ a\\le c,\\ d\\le b", "c\\le d,\\ d\\le b"},
+        {0, "an interval that may be reversed", UNIFORM, "0" FOR "c\\le d,\\ b\\le c;\\quad ", "1" FOR "b\\le c;\\quad "},
+        {0, "an end beyond its condition", UNIFORM, "c<X<d", "c<X<2d"},
+        {0, "a support with its ends exchanged", UNIFORM, "Uniform}(a,b)", "Uniform}(b,a)"},
+        {0, "an end of the interval left out", UNIFORM, "c<X<d", "X<d"},
+        {0, "the reversed interval left out", UNIFORM, ";\\quad 0" FOR "d\\le c\n", "\n"},
+        {0, "another square", CAUCHY, "12", "11"},
+        {0, "a wrong angle", CAUCHY, "\\frac{1}{3}", "\\frac{1}{4}"},
+        {0, "another scale", CAUCHY, "(0,2)", "(0,3)"},
+        {0, "the opposite angle", PLACED, "\\frac{c-m}{v}", "\\frac{m-c}{v}"},
+        {0, "another shape of a gamma law", GAMMA, "(3,2)", "(2,2)"},
+        {0, "the rate for the scale", GAMMA, "(3,2)", "(3,\\frac{1}{2})"},
+        {0, "a wrong term of the sum", GAMMA, "13", "12"},
+        {0, "a shape that is not an integer", GAMMA, "(3,2)", "(\\frac{5}{2},2)"},
+        {0, "the shapes of a beta law exchanged", BETA, "(3,2)", "(2,3)"},
+        {0, "an end beyond the support of a beta law", BETA, "t\\le 1,\\ ", ""},
+        {0, "an end below the support of a power law", PARETO, "a\\le c", "c\\le a"},
+        {0, "another exponent", PARETO, "Pareto}(a,2)", "Pareto}(a,3)"},
+        {0, "the other side of the corner", LAPLACE, "m\\le c;", "c\\le m;"},
+        {0, "the same formula on both sides of the corner", LAPLACE, "1-\\frac{e^{\\frac{c-m}{v}}}{2}", "\\frac{e^{\\frac{m-c}{v}}}{2}"},
+        {0, "a wrong root", ROOT, "\\frac{2}{3})", "\\frac{3}{2})"},
+        {0, "an interval that is not empty", EMPTY, "5<X<4", "3<X<4"},
+        {0, "half-lines that leave a gap", EMPTY, "5<X<4)\n@answer 0", "X<4\\lor X>5)\n@answer 1"},
+        {0, "an event that is not linear", NORMAL, "|X-m|", "|X^{2}-m|"},
+        {0, "an equality", EMPTY, "5<X<4", "X=4"},
+        {0, "a law that is not in the table", GAMMA, "{Gamma}", "{Weibull}"},
+        {0, "a law outside its domain", GAMMA, "(3,2)", "(3,-2)"},
+    };
+#undef ONES
+#undef NEGATIVE
+#undef FOR
+#undef PROB
+    /* P(X \le 1) sotto Cauchy(m, v), spostata di 1/7. */
+    static const char SHIFTED[] =
+        "@source \\displaystyle \\operatorname{Prob}_{X\\sim\\operatorname{Cauchy}(m,v)}(X\\le 1)=\\frac{1}{2} + \\pi^{-1} \\cdot \\arctan\\left(\\frac{1 - m}{v}\\right)+\\frac{1}{7}\n"
+        "@answer false\n"
+        "children 1\n"
+        "@request \\operatorname{Prob}_{X\\sim\\operatorname{Cauchy}(m,v)}(X\\le 1)\n"
+        "@written \\frac{1}{2} + \\pi^{-1} \\cdot \\arctan\\left(\\frac{1 - m}{v}\\right)\n"
+        "<\n"
+        "certificate distribution\n"
+        "version 1\n"
+        "source 61 5c6f70657261746f726e616d657b50726f627d5f7b585c73696d5c6f70657261746f726e616d657b4361756368797d286d2c76297d28585c6c65203129\n"
+        "answer 64 5c667261637b317d7b327d202b205c70695e7b2d317d205c63646f74205c61726374616e5c6c656674285c667261637b31202d206d7d7b767d5c726967687429\n"
+        "point 2 m (/ 1 1) v (/ 1 1)\n"
+        "end\n"
+        ">\n"
+        "point 2 m (/ 2 1) v (/ 2 1)\n";
+    static const MeanCase statements[] = {
+        {1, "a false equality at a point", SHIFTED, NULL, NULL},
+        {0, "a point outside the domain of the law", SHIFTED, "v (/ 2 1)", "v (/ -2 1)"},
+        {0, "a point on the edge of the domain", SHIFTED, "v (/ 2 1)", "v (/ 0 1)"},
+        {0, "a point without the scale of the law", SHIFTED, "point 2 m (/ 2 1) v (/ 2 1)", "point 1 m (/ 2 1)"},
+        {0, "a true equality", SHIFTED, "+\\frac{1}{7}", ""},
+    };
+    int wrong = mean_cases("distribution", cases, sizeof cases / sizeof *cases);
+    return mean_cases("composition", statements, sizeof statements / sizeof *statements) || wrong;
 }
 
 /* -----------------------------------------------------------------------------
@@ -274720,6 +275399,10 @@ static const Test tests[] = {
     {"checker/test_convergence_certificates", CHECKER_ONLY, IN_CHECKER(test_convergence_certificates)},
     {"checker/test_periodic_event_certificates", CHECKER_ONLY, IN_CHECKER(test_periodic_event_certificates)},
     {"checker/test_measure_certificates", CHECKER_ONLY, IN_CHECKER(test_measure_certificates)},
+    {"checker/test_mean_inequality_certificates", CHECKER_ONLY, IN_CHECKER(test_mean_inequality_certificates)},
+    {"checker/test_universal_sources", CHECKER_ONLY, IN_CHECKER(test_universal_sources)},
+    {"checker/test_conjunction_certificates", CHECKER_ONLY, IN_CHECKER(test_conjunction_certificates)},
+    {"checker/test_distribution_certificates", CHECKER_ONLY, IN_CHECKER(test_distribution_certificates)},
     {"checker/test_ode_certificates", CHECKER_ONLY, IN_CHECKER(test_ode_certificates)},
     {"checker/test_ode_source_certificates", CHECKER_ONLY, IN_CHECKER(test_ode_source_certificates)},
     {"checker/test_ode_domain_hole_certificates", CHECKER_ONLY, IN_CHECKER(test_ode_domain_hole_certificates)},
@@ -275287,6 +275970,11 @@ static const Test tests[] = {
     {"mathematical_statistics/test_convergence", WITH_ENGINE, IN_ENGINE(test_convergence)},
     {"mathematical_statistics/test_periodic_events", WITH_ENGINE, IN_ENGINE(test_periodic_events)},
     {"mathematical_statistics/test_measure_statements", WITH_ENGINE, IN_ENGINE(test_measure_statements)},
+    {"mathematical_statistics/test_mean_inequalities", WITH_ENGINE, IN_ENGINE(test_mean_inequalities)},
+    {"mathematical_statistics/test_moment_hypotheses", WITH_ENGINE, IN_ENGINE(test_moment_hypotheses)},
+    {"mathematical_statistics/test_claim_conjunctions", WITH_ENGINE, IN_ENGINE(test_claim_conjunctions)},
+    {"mathematical_statistics/test_interval_probabilities", WITH_ENGINE, IN_ENGINE(test_interval_probabilities)},
+    {"mathematical_statistics/test_interval_probability_statements", WITH_ENGINE, IN_ENGINE(test_interval_probability_statements)},
     {"mathematical_statistics/test_special_integrals", WITH_ENGINE, IN_ENGINE(test_special_integrals)},
     {"mathematical_statistics/test_shifted_integrals", WITH_ENGINE, IN_ENGINE(test_shifted_integrals)},
     {"mathematical_statistics/test_classical_series", WITH_ENGINE, IN_ENGINE(test_classical_series)},

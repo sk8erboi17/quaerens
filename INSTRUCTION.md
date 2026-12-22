@@ -1099,7 +1099,11 @@ normalization, with the exact simplex of 18p-260a. The products enter the
 certificate as `positive-product i j` or `positive-product i j k` (three
 original rows; the product of three nonpositive numbers is nonpositive,
 20i-f-1 of `checker.c`) and `positive-square T`, the combination as entries
-`combine`: the checker multiplies the polynomials again. So
+`combine`: the checker multiplies the polynomials again. Rule 18p-28b-3 is tried
+last: a row may also be multiplied by one or two hypotheses about a single letter
+or monomial, such as `s > 0`, up to total degree eight, provided that no new
+monomial appears. It undoes the simplification of a factor, as in
+`k > 0 \land s > 0 \land 0 \le s^{2} - q k^{2} s^{2} \implies q \le \frac{1}{k^{2}}`. So
 
 ```latex
 \forall a, b, c, d, e, f \in \mathbb{R}\ (b > 0 \land d > 0 \land f > 0 \land \frac{a}{b} < \frac{c}{d} \land \frac{c}{d} < \frac{e}{f} \implies \frac{a}{b} < \frac{e}{f}) % PROVED: d (af - be) + b (de - cf) + f (bc - ad) = 0
@@ -2369,7 +2373,10 @@ is integrated with its own antiderivative, and the parts are added. Improper
 integrals and the split ones carry the same certificate, `certificate
 primitive-integral` (chapter 416 of `checker.c`): for each part the
 antiderivative and its limits at the two ends, then the value, `+\infty`,
-`-\infty`, or no value when one part is `+\infty` and another `-\infty`.
+`-\infty`, or no value when one part is `+\infty` and another `-\infty`. The
+argument of an absolute value must be defined where the interval is split: a hole such
+as that of `|\frac{x-1/2}{x-1/2}|` at `1/2` is not filled, and the integral stays
+undecided.
 
 ```latex
 \int_{-\infty}^{+\infty} e^{-\left|x\right|}\left|x-1\right|\, dx        % solved: \frac{2+2e}{e}
@@ -3883,7 +3890,7 @@ function:
 
 ```latex
 \operatorname{Prob}_{X\sim\operatorname{Uniform}(0,1)}(X^2 < \frac{1}{4})          % \frac{1}{2}
-\operatorname{Prob}_{X\sim\operatorname{N}(0,1)}(\left|X\right| < 2)              % -1 + 2\Phi(2)
+\operatorname{Prob}_{X\sim\operatorname{N}(0,1)}(\left|X\right| < 2)              % 2\Phi(2) - 1
 \operatorname{Prob}_{X\sim\operatorname{Beta}(2,2)}(X < \frac{1}{3} \lor X > \frac{2}{3})
 ```
 
@@ -3892,6 +3899,31 @@ indicator of `u<v` as `(1+|v-u|/(v-u))/2` by itself, takes products for
 `\land`, and `1-(1-A)(1-B)` for `\lor`. That writing is undefined where `u=v`,
 so the integral is certified only if `u=v` at finitely many points. Under a law
 with a density, equalities are refused.
+
+**Probabilities of intervals** (chapter 431). When the event is an interval, or the
+complement of one, the answer comes from the distribution function of the law, and the
+parameters and the ends may be letters:
+
+```latex
+\operatorname{Prob}_{X\sim\operatorname{N}(m,v)}(X>c)                              % 1 - \Phi(\frac{c - m}{\sqrt{v}})
+\operatorname{Prob}_{X\sim\operatorname{N}(m,v)}(|X-m|<k\sqrt{v})                  % 2\Phi(k) - 1 for 0 \le k; 0 for k \le 0
+\operatorname{Prob}_{X\sim\operatorname{Uniform}(a,b)}(X>c)                        % \frac{b - c}{b - a} for a \le c, c \le b; 0 for b \le c; 1 for c \le a
+\operatorname{Prob}_{X\sim\operatorname{Cauchy}(0,2)}(X^{2}\ge 12)                 % \frac{1}{3}
+```
+
+- The event is a comparison linear in the observation, $|u|$ or $u^{2}$ compared with
+  an expression that does not contain it, or several of these joined by `\land`. A
+  single comparison `|u|\ge g`, or comparisons joined by `\lor`, give the complement.
+- The laws are `Uniform`, `N`, `Cauchy`, `Laplace`, `Pareto`, and `Gamma` and `Beta`
+  with integer shapes up to 20.
+- Where the position of an end is unknown the answer has one case for each position,
+  separated by `;`. The conditions after `\text{for }` are orders `A\le B`. Together the
+  cases cover every value of the letters for which the law exists; where two of them hold,
+  on a common edge, they give the same number.
+- The certificate `distribution` holds the request, the answer and, for each case, a
+  value of each letter where its conditions hold strictly, which shows that the case is not
+  empty. Chapter 431 of `checker.c` has its own table of distribution functions,
+  derives every order again, and checks that the cases leave nothing out.
 
 **Periodic events** (chapter 416h of `checker.c`). A comparison may contain a
 sine, a cosine, a tangent or a cotangent, and so may an absolute value, a `\max` or
@@ -4960,6 +4992,91 @@ certificate `measure-space` holds only the weights, or the space: chapter 428 of
 `checker.c` reads the statement, lists the cases again and adds the
 inequalities up. Sequences of sets (continuity, Borel–Cantelli), the
 construction of measures, products and densities are not part of this form.
+
+**Inequalities between expectations** (chapter 429). A group
+`\forall X,Y\in L^{p}`, or `L^{p}(\Omega)`, declares real random variables on any
+probability space, without naming a law. There are at most four of them, all with
+the same integer $p$ from 1 to 12; `\forall a\in\mathbb{R}` declares real parameters:
+
+```latex
+\forall a\in\mathbb{R}\ \forall X\in L^{1}\ (a>0\land X\ge 0\implies\Pr(X\ge a)\le\frac{\mathbb{E}[X]}{a})                               % Markov
+\forall a\in\mathbb{R}\ \forall X\in L^{2}\ (a>0\implies\Pr(|X-\mathbb{E}[X]|\ge a)\le\frac{\operatorname{Var}(X)}{a^{2}})                 % Chebyshev
+\forall X\in L^{1}\ (\mathbb{E}[|X|]=0\implies\Pr(X\ne 0)=0)                                                                % true
+\forall X,Y,Z\in L^{3}\ (X\perp Y\perp Z\implies\mathbb{E}[X\cdot Y\cdot Z]=\mathbb{E}[X]\cdot\mathbb{E}[Y]\cdot\mathbb{E}[Z])                  % true
+\forall X,Y,Z\in L^{3}\ (X\perp Y\land Y\perp Z\land X\perp Z\implies\mathbb{E}[X\cdot Y\cdot Z]=\mathbb{E}[X]\cdot\mathbb{E}[Y]\cdot\mathbb{E}[Z])  % false
+```
+
+- The operators are `\mathbb{E}[g]`, `\operatorname{Var}(g)`,
+  `\operatorname{Cov}(g,h)` and `\Pr(A)`, with $g$ and $h$ expressions in the
+  variables. An event $A$ is a comparison, or events joined by `\land`, `\lor`
+  and `\lnot(...)`; a comma means `\land`, and cannot stand next to `\lor`.
+  `\mathbf{1}_{A}` is the indicator of $A$.
+- The hypotheses, joined by `\land`, are comparisons between random variables,
+  which hold almost surely, comparisons between numbers, and `X\perp Y` or
+  `X\perp Y\perp Z` for joint independence. Hypotheses joined by `\lor` are refused.
+- `PROVED` means true for every probability space, every value of the parameters
+  and every choice of the variables in $L^{p}$ for which the written expressions
+  are defined and the written expectations finite. `FALSE` comes with a law on
+  finitely many points, which has all its moments.
+
+No inequality is known by name. The expectation is linear and monotone, so a
+pointwise inequality $h(x)\ge 0$, proved over the reals, gives $\mathbb{E}[h(X)]\ge 0$;
+the search looks for $h$ among combinations of the functions of the statement,
+tangents at the mean and products of the hypotheses. It adds the
+Cauchy–Schwarz inequality with a nonnegative weight, Jensen's inequality for a
+function whose second derivative is proved nonnegative, the fact that a
+nonnegative function with expectation zero vanishes almost surely, and the
+denial of the conclusion for a proof by contradiction. A search over finite laws
+with exact fractions takes turns with it. The certificate `mean-inequality` holds
+the letters, the moments, the facts and the certificates of the inequalities
+over the reals: chapter 429 of `checker.c` writes those inequalities again from
+the statement and checks that every divisor, root and logarithm in the
+proof is defined where the statement is.
+
+**Hypotheses that give the moments** (429e). The hypotheses may fix expectations, and
+an interval that holds the values:
+
+```latex
+\forall X\in L^{2}\ (\mathbb{E}[X]=3\land\operatorname{Var}(X)=2\implies\Pr(|X-3|\ge 2)\le\frac{1}{2})                                    % true
+\forall X\in L^{1}\ (0\le X\le 10\land\mathbb{E}[X]=4\implies\Pr(X\ge 8)\le\frac{2}{5})                                                % false: the best constant is 1/2
+\forall X\in L^{4}\ (\mathbb{E}[X]=0\land\mathbb{E}[X^{2}]=1\land\mathbb{E}[X^{4}]=3\implies\Pr(|X|\ge 3)\le\frac{1}{30})             % true: the best constant is 1/33
+\forall m,s,a\in\mathbb{R}\ \forall X,Y\in L^{2}\ (X\perp Y\land a>0\land\mathbb{E}[X]=m\land\mathbb{E}[Y]=m\land\operatorname{Var}(X)=s\land\operatorname{Var}(Y)=s\implies\Pr(|\frac{X+Y}{2}-m|\ge a)\le\frac{s}{2a^{2}})  % true
+```
+
+Among the laws on a grid of points that have the given moments, the difference of the two
+sides is linear in the masses. The exact simplex finds its minimum. If the
+minimum breaks the conclusion, the law is the counterexample. Otherwise the multipliers of
+the moments give the function $h$, which is then proved nonnegative at every real number,
+not only on the grid. Points are added to the grid where $h$ is still negative, so a law
+with mass at a point that the statement does not name, such as $\frac{14}{3}$, is found
+too. The linear program only proposes: the certificate is the same, and
+does not mention it. Hypotheses that no law satisfies make a statement true, and are
+proved contradictory in the same way.
+
+A true statement may stay `NOT PROVED`: Hölder's and Lyapunov's
+inequalities with odd exponents, and bounds that need a sine or a logarithm.
+Sequences of variables, conditional expectations and named laws are not part of
+this form.
+
+**Several conclusions under the same hypotheses** (chapter 430). A conclusion
+may join from two to eight claims with `\land`:
+
+```latex
+\forall X\in L^{2}\ (\mathbb{E}[X]=2\land\mathbb{E}[X^{2}]=8\implies\operatorname{Var}(X)=4\land\mathbb{E}[X+1]=3)                     % true
+\operatorname{Mean}_{X\sim\operatorname{Bin}(n,p)}(X)=np\land\operatorname{Var}_{X\sim\operatorname{Bin}(n,p)}(X)=np(1-p)          % true
+\operatorname{Mean}_{X\sim\operatorname{Uniform}(1,2)}(X)=\frac{3}{2}\land\operatorname{Var}_{X\sim\operatorname{Uniform}(1,2)}(X)=\frac{1}{13}  % false
+```
+
+When no method decides the whole statement, each claim is decided on its own, under
+the same quantifiers and hypotheses, and may use its own method. The statement is true
+when every claim is, and false when one is. The certificate `conjunction` holds one
+certificate for each claim, or the certificate of the false one. Chapter 430 of
+`checker.c` divides the statement by itself and writes again what each part must
+say. The quantifiers must stand before a parenthesis that encloses the rest. A
+`\lor`, a second implication, an equivalence, a quantifier or a comma outside
+parentheses leaves the statement undivided. A claim that is false for some values of
+the parameters of a law refutes the conjunction only if no law of the statement has
+parameters, since the other laws may not exist for those values.
 
 ### 5.40 Improper integrals with parameters: densities, tails and moments
 

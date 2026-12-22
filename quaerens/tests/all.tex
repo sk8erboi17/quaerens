@@ -13715,10 +13715,12 @@ The statements of \texttt{written\_radical\_solutions} with the written solution
 \end{enumerate}
 
 % FILE: bounded_positivstellensatz
-\subsection{Products of hypotheses: a bounded Positivstellensatz (12)}
+\subsection{Products of hypotheses: a bounded Positivstellensatz (21)}
 Every statement is true. Each one follows from its hypotheses by multiplying them: the transitivity of three fractions with signs on the denominators, the mediant of two fractions, $\frac{a}{b} + \frac{b}{a} \ge 2$ where $a b > 0$, the product of three positive numbers, the monotonicity of products. Once the denominators are cleared, the contradiction with the negated thesis is a combination with nonnegative weights of products of two or three hypotheses, and of squares, of degree at most four, whose monomials need not appear in any hypothesis: $d (a f - b e) + b (d e - c f) + f (b c - a d) = 0$ for the first one.
 
 \paragraph{What it exercises.} Rule 18p-28b of the engine: the weights are found by the exact simplex (a linear program with one equation per monomial and a normalization), the products become rows of the case with the entries \texttt{positive-product} (of two or three rows) and \texttt{positive-square}, and the checker multiplies the polynomials again and redoes the sum (20i-f-1).
+
+\paragraph{Factors of known sign.} From item 13 on, both sides of the conclusion must first be multiplied by a factor such as $k^2s^2$, which the hypotheses make positive (rule 18p-28b-3). The products reach degree 8.
 
 \paragraph{Expected result.} Each statement PROVED with an accepted certificate.
 
@@ -13735,11 +13737,22 @@ Every statement is true. Each one follows from its hypotheses by multiplying the
 \item $\displaystyle \forall x, y, u, v \in \mathbb{R}\ (0 < x \land x < y \land 0 < u \land u < v \implies x u < y v)$
 \item $\displaystyle \forall a, b, c \in \mathbb{R}\ (a > 0 \land b > 0 \land c > 0 \land a < b \implies \frac{a}{b} < \frac{a + c}{b + c})$
 \item $\displaystyle \forall x, y \in \mathbb{R}\ (x > 0 \land y > 0 \implies \frac{x}{y} + \frac{y}{x} \ge 2)$
+\item $\displaystyle \forall s,g\in\mathbb{R}\ (s>0\land 0\le s^{2}g\implies 0\le g)$
+\item $\displaystyle \forall k,s,q\in\mathbb{R}\ (k>0\land s>0\land 0\le s^{2}-qk^{2}s^{2}\implies qk^{2}\le 1)$
+\item $\displaystyle \forall k,s,q\in\mathbb{R}\ (k>0\land s>0\land 0\le s^{2}-qk^{2}s^{2}\implies q\le\frac{1}{k^{2}})$
+\item $\displaystyle \forall k,s,q,v\in\mathbb{R}\ (k>0\land s>0\land v=s^{2}\land 0\le v-qk^{2}s^{2}\implies q\le\frac{1}{k^{2}})$
+\item $\displaystyle \forall k,q\in\mathbb{R}\ (k>0\land 0\le 1-qk^{2}\implies q\le\frac{1}{k^{2}})$
+\item $\displaystyle \forall k,s,q\in\mathbb{R}\ (k>0\land s>0\land 0\le s^{2}(1-qk^{2})\implies 0\le 1-qk^{2})$
+\item $\displaystyle \forall a,b,q\in\mathbb{R}\ (a>0\land b>0\land 0\le a-qab\implies q\le\frac{1}{b})$
+\item $\displaystyle \forall k,s,q,w\in\mathbb{R}\ (k>0\land s>0\land 0\le w-qk^{2}s^{2}\implies q\le\frac{w}{k^{2}s^{2}})$
+\item $\displaystyle \forall k,s,q\in\mathbb{R}\ (k>0\land s>0\land\frac{s^{2}-qk^{2}s^{2}}{k^{2}s^{2}}\ge 0\implies q\le\frac{1}{k^{2}})$
 \end{enumerate}
 
 % FILE: false_bounded_positivstellensatz
-\subsection{The same products without a hypothesis they need (10)}
+\subsection{The same products without a hypothesis they need (13)}
 Each statement is false: a sign hypothesis is dropped ($a b \ne 0$ instead of $a b > 0$, no sign on the multiplier $z$ or on the denominators), an inequality is reversed ($a > b$), $\ge$ becomes $>$ ($\frac{a}{b} + \frac{b}{a} > 2$ fails at $a = b$), or the thesis is made stronger ($\frac{e}{f} - 1$). Each must be declared false with a counterexample, never proved.
+
+\paragraph{Factors that may vanish.} The last two items drop $s>0$: at $s=0$ the hypothesis says nothing.
 
 \paragraph{Expected result.} Each statement FALSE, with a counterexample.
 
@@ -13754,6 +13767,9 @@ Each statement is false: a sign hypothesis is dropped ($a b \ne 0$ instead of $a
 \item $\displaystyle \forall a, b, c \in \mathbb{R}\ (a > 0 \land b > 0 \land c > 0 \land a > b \implies \frac{a}{b} < \frac{a + c}{b + c})$
 \item $\displaystyle \forall a, b \in \mathbb{R}\ (a b > 0 \implies \frac{a}{b} + \frac{b}{a} > 2)$
 \item $\displaystyle \forall a, b, c, d, e, f \in \mathbb{R}\ (b > 0 \land d > 0 \land f > 0 \land \frac{a}{b} < \frac{c}{d} \land \frac{c}{d} < \frac{e}{f} \implies \frac{a}{b} < \frac{e}{f} - 1)$
+\item $\displaystyle \forall k,s,q\in\mathbb{R}\ (k>0\land s>0\land 0\le s^{2}-qk^{2}s^{2}\implies q\le\frac{1}{2k^{2}})$
+\item $\displaystyle \forall s,g\in\mathbb{R}\ (0\le s^{2}g\implies 0\le g)$
+\item $\displaystyle \forall k,s,q\in\mathbb{R}\ (k>0\land 0\le s^{2}-qk^{2}s^{2}\implies qk^{2}\le 1)$
 \end{enumerate}
 
 
@@ -19559,8 +19575,8 @@ These requests exercise the derivative of the real sine integral, exact scale fa
 
 % FILE: split_integrals
 \subsection{Integrals split at the changes of sign}
-Twelve requests, three true claims and five false ones about definite
-integrals. The integrand contains an absolute value, a maximum or a
+Twelve requests, five true claims, six false ones and three without a verdict
+about definite integrals. The integrand contains an absolute value, a maximum or a
 minimum, or the integral is improper. The engine splits the interval where
 the arguments of the absolute values vanish, uses one antiderivative on each
 part and adds the limits at the ends. The expected answers were computed by
@@ -19571,8 +19587,11 @@ no elementary antiderivative: the integrand times the distance from an end
 has a limit that is not zero, so the integral is infinite there. Item twelve
 has a constant inside a product of three factors. The false claims include
 the principal value $0$ of an integral that does not exist and the value
-that an antiderivative used across a pole would give. Every item must have a
-certificate accepted by the independent checker.
+that an antiderivative used across a pole would give. The last three items have an
+integrand that is not defined at an inner point, where a divisor cancels or where
+the quotient is $\frac{0}{0}$: the engine does not fill the hole, and gives no
+verdict. Every other item must have a certificate accepted by the independent
+checker.
 \begin{enumerate}
 \item $\displaystyle \int_{0}^{2}\left|x-1\right|\,dx$
 \item $\displaystyle \int_{-\infty}^{+\infty}e^{-\left|x\right|}\left|x-1\right|\,dx$
@@ -19589,11 +19608,17 @@ certificate accepted by the independent checker.
 \item $\displaystyle \int_{0}^{2}\max(x-1,0)\,dx=\frac{1}{2}$
 \item $\displaystyle \int_{-\infty}^{+\infty}\left|x\right|e^{-x^2}\,dx=1$
 \item $\displaystyle \int_{-\infty}^{+\infty}\frac{\left|x\right|}{1+x^2}\,dx=+\infty$
+\item $\displaystyle \int_{0}^{1}|\ln x|\,dx=1$
+\item $\displaystyle \int_{-1}^{1}|\ln|x||\,dx=2$
 \item $\displaystyle \int_{0}^{2}\max(x-1,0)\,dx=\frac{1}{3}$
 \item $\displaystyle \int_{-\infty}^{+\infty}e^{-\left|x\right|}\left|x-1\right|\,dx=2$
 \item $\displaystyle \int_{-\infty}^{+\infty}\frac{x}{1+x^2}\,dx=0$
 \item $\displaystyle \int_{0}^{2}\left|x-1\right|\,dx=0$
 \item $\displaystyle \int_{-1}^{1}\frac{1}{\left|x\right|}\,dx=0$
+\item $\displaystyle \int_{-1}^{1}|\frac{1}{x}|\,dx=2$
+\item $\displaystyle \int_{0}^{1}|\frac{x-\frac{1}{2}}{x-\frac{1}{2}}|\,dx=1$
+\item $\displaystyle \int_{0}^{1}|\frac{0}{x-\frac{1}{2}}|\,dx=0$
+\item $\displaystyle \int_{0}^{2}|\frac{x^{2}-1}{x-1}|\,dx=4$
 \end{enumerate}
 
 % FILE: improper_integrals
@@ -30433,6 +30458,440 @@ variable next to a measure, and two different quantifiers.
 \item $\displaystyle \forall\mu\in\operatorname{Meas}(\Omega)\ \exists A\in\mathcal{F}\ \mu(A)=1$
 \end{enumerate}
 
+% FILE: mean_inequalities
+\subsection{Expectations of every random variable}
+Each statement speaks of every random variable of $L^{p}$ on every probability
+space. Items 1 to 83 are true: the inequalities of Markov, Chebyshev, Cantelli,
+Popoviciu, Paley and Zygmund, Chernoff, Cauchy and Schwarz, Minkowski and
+Jensen, comparisons between moments, probabilities of compound events, functions
+that vanish almost surely because their expectation does, and conclusions
+reached by contradiction. Items 84 to 110 are false: a constant changed, a
+hypothesis removed, an inequality turned over, a joint independence asked of
+variables that are independent only in pairs. A finite law refutes each of them.
+Items 111 to 117 stay without a verdict. The first two are true, and need
+exponents that one Cauchy--Schwarz inequality does not reach. The others contain
+a logarithm or a sine, for which the steps carry no certificate tied to their
+text, or they divide by zero, or by a variable that may
+vanish. The last 8 are refused: an undeclared variable, disjunctions
+among the hypotheses, a comma next to $\lor$, a lowercase random variable,
+exponents of $L^{p}$ out of range or different from one another.
+\begin{enumerate}
+\item $\displaystyle \forall a\in\mathbb{R}\ \forall X\in L^{1}(\Omega)\ (a>0\land X\ge 0\implies\Pr(X\ge a)\le\frac{\mathbb{E}[X]}{a})$
+\item $\displaystyle \forall a\in\mathbb{R}\ \forall X\in L^{2}(\Omega)\ (a>0\implies\Pr(|X-\mathbb{E}[X]|\ge a)\le\frac{\operatorname{Var}(X)}{a^{2}})$
+\item $\displaystyle \forall X\in L^{1}\ (\mathbb{E}[X]\le\mathbb{E}[|X|])$
+\item $\displaystyle \forall X\in L^{1}\ (|\mathbb{E}[X]|\le\mathbb{E}[|X|])$
+\item $\displaystyle \forall X,Y\in L^{1}\ (\mathbb{E}[|X+Y|]\le\mathbb{E}[|X|]+\mathbb{E}[|Y|])$
+\item $\displaystyle \forall X\in L^{2}\ (\mathbb{E}[X]^{2}\le\mathbb{E}[X^{2}])$
+\item $\displaystyle \forall X,Y\in L^{2}\ (X\perp Y\implies\operatorname{Var}(X+Y)=\operatorname{Var}(X)+\operatorname{Var}(Y))$
+\item $\displaystyle \forall a\in\mathbb{R}\ \forall X\in L^{2}(\Omega)\ (a>0\implies\Pr(X-\mathbb{E}[X]\ge a)\le\frac{\operatorname{Var}(X)}{\operatorname{Var}(X)+a^{2}})$
+\item $\displaystyle \forall a,b\in\mathbb{R}\ \forall X\in L^{2}(\Omega)\ (a\le X\land X\le b\implies\operatorname{Var}(X)\le\frac{(b-a)^{2}}{4})$
+\item $\displaystyle \forall t\in\mathbb{R}\ \forall X\in L^{2}\ (X\ge 0\land 0\le t\le 1\implies(1-t)^{2}\mathbb{E}[X]^{2}\le\Pr(X>t\cdot\mathbb{E}[X])\cdot\mathbb{E}[X^{2}])$
+\item $\displaystyle \forall X\in L^{1}\ (e^{\mathbb{E}[X]}\le\mathbb{E}[e^{X}])$
+\item $\displaystyle \forall X\in L^{1}\ (X>0\implies\mathbb{E}[\ln(X)]\le\ln(\mathbb{E}[X]))$
+\item $\displaystyle \forall a,t\in\mathbb{R}\ \forall X\in L^{1}\ (t>0\implies\Pr(X\ge a)\le e^{-t\cdot a}\cdot\mathbb{E}[e^{t\cdot X}])$
+\item $\displaystyle \forall X,Y\in L^{2}\ (\operatorname{Cov}(X,Y)^{2}\le\operatorname{Var}(X)\cdot\operatorname{Var}(Y))$
+\item $\displaystyle \forall X\in L^{2}\ (\mathbb{E}[|X|]\le\sqrt{\mathbb{E}[X^{2}]})$
+\item $\displaystyle \forall X,Y\in L^{2}\ (\mathbb{E}[X\cdot Y]\le\sqrt{\mathbb{E}[X^{2}]}\cdot\sqrt{\mathbb{E}[Y^{2}]})$
+\item $\displaystyle \forall X,Y\in L^{2}\ (\sqrt{\mathbb{E}[(X+Y)^{2}]}\le\sqrt{\mathbb{E}[X^{2}]}+\sqrt{\mathbb{E}[Y^{2}]})$
+\item $\displaystyle \forall X\in L^{2}\ (X\ge 0\implies\mathbb{E}[\sqrt{X}]\le\sqrt{\mathbb{E}[X]})$
+\item $\displaystyle \forall X\in L^{1}\ (X>0\implies\frac{1}{\mathbb{E}[X]}\le\mathbb{E}[\frac{1}{X}])$
+\item $\displaystyle \forall X\in L^{4}\ (\mathbb{E}[X^{2}]^{2}\le\mathbb{E}[X^{4}])$
+\item $\displaystyle \forall X\in L^{4}\ (\mathbb{E}[X]^{4}\le\mathbb{E}[X^{4}])$
+\item $\displaystyle \forall X\in L^{4}\ (\mathbb{E}[X^{3}]^{2}\le\mathbb{E}[X^{2}]\cdot\mathbb{E}[X^{4}])$
+\item $\displaystyle \forall X\in L^{3}\ (X\ge 0\implies\mathbb{E}[X^{2}]^{2}\le\mathbb{E}[X]\cdot\mathbb{E}[X^{3}])$
+\item $\displaystyle \forall a,b\in\mathbb{R}\ \forall X\in L^{2}\ (a\le X\le b\implies\operatorname{Var}(X)\le(b-\mathbb{E}[X])\cdot(\mathbb{E}[X]-a))$
+\item $\displaystyle \forall X\in L^{1}\ (0\le X\le 1\implies\operatorname{Var}(X)\le\frac{1}{4})$
+\item $\displaystyle \forall X\in L^{2}\ (\Pr(X\ne 0)\cdot\mathbb{E}[X^{2}]\ge\mathbb{E}[X]^{2})$
+\item $\displaystyle \forall X\in L^{2}\ (X\ge 0\implies\Pr(X>0)\cdot\mathbb{E}[X^{2}]\ge\mathbb{E}[X]^{2})$
+\item $\displaystyle \forall c\in\mathbb{R}\ \forall X\in L^{2}\ (\operatorname{Var}(X)\le\mathbb{E}[(X-c)^{2}])$
+\item $\displaystyle \forall X,Y\in L^{2}\ (X\perp Y\implies\operatorname{Cov}(X,Y)=0)$
+\item $\displaystyle \forall X,Y\in L^{2}\ (X\perp Y\implies\mathbb{E}[X\cdot Y]=\mathbb{E}[X]\cdot\mathbb{E}[Y])$
+\item $\displaystyle \forall X,Y\in L^{2}\ (\operatorname{Cov}(X,Y)=0\implies\operatorname{Var}(X+Y)=\operatorname{Var}(X)+\operatorname{Var}(Y))$
+\item $\displaystyle \forall X,Y\in L^{2}\ (\operatorname{Var}(X+Y)\le 2\operatorname{Var}(X)+2\operatorname{Var}(Y))$
+\item $\displaystyle \forall X,Y\in L^{1}\ (X\le Y\implies\mathbb{E}[X]\le\mathbb{E}[Y])$
+\item $\displaystyle \forall X\in L^{1}\ (X>0\implies\mathbb{E}[X]>0)$
+\item $\displaystyle \forall X\in L^{1}\ (\mathbb{E}[X]>0\implies\Pr(X>0)>0)$
+\item $\displaystyle \forall a\in\mathbb{R}\ \forall X\in L^{4}\ (a>0\implies\Pr(|X-\mathbb{E}[X]|\ge a)\le\frac{\mathbb{E}[(X-\mathbb{E}[X])^{4}]}{a^{4}})$
+\item $\displaystyle \forall a\in\mathbb{R}\ \forall X,Y\in L^{2}\ (a>0\land X\perp Y\land\mathbb{E}[X]=0\land\mathbb{E}[Y]=0\implies\Pr(|X+Y|\ge a)\le\frac{\operatorname{Var}(X)+\operatorname{Var}(Y)}{a^{2}})$
+\item $\displaystyle \forall a,b\in\mathbb{R}\ \forall X\in L^{1}\ (a\le b\implies\Pr(X\ge b)\le\Pr(X\ge a))$
+\item $\displaystyle \forall a\in\mathbb{R}\ \forall X\in L^{1}\ (\Pr(X\ge a)+\Pr(X<a)=1)$
+\item $\displaystyle \forall a,b\in\mathbb{R}\ \forall X,Y\in L^{1}\ (X\perp Y\implies\Pr(X\le a\land Y\le b)=\Pr(X\le a)\cdot\Pr(Y\le b))$
+\item $\displaystyle \forall X\in L^{2}\ (\operatorname{Var}(X)=0\implies\mathbb{E}[|X-\mathbb{E}[X]|]=0)$
+\item $\displaystyle \forall X\in L^{1}\ (\mathbb{E}[X^{2}]\ge 0)$
+\item $\displaystyle \forall X\in L^{1}\ (\Pr(X>0\lor X<0)\le 1)$
+\item $\displaystyle \forall X\in L^{1}\ (\mathbb{E}[\mathbb{E}[X]]=\mathbb{E}[X])$
+\item $\displaystyle \forall X,Y,Z\in L^{2}\ (\operatorname{Cov}(X+Y,Z)=\operatorname{Cov}(X,Z)+\operatorname{Cov}(Y,Z))$
+\item $\displaystyle \forall X,Y,Z\in L^{3}\ (\operatorname{Indep}(X,Y,Z)\implies\mathbb{E}[X\cdot Y\cdot Z]=\mathbb{E}[X]\cdot\mathbb{E}[Y]\cdot\mathbb{E}[Z])$
+\item $\displaystyle \forall t\in\mathbb{R}\ \forall X\in L^{1}\ (e^{t\cdot\mathbb{E}[X]}\le\mathbb{E}[e^{t\cdot X}])$
+\item $\displaystyle \forall X\in L^{2}\ (\mathbb{E}[X]=0\land\mathbb{E}[X^{2}]=1\implies\mathbb{E}[|X|]\le 1)$
+\item $\displaystyle \forall X\in L^{4}\ (\mathbb{E}[X]=0\land\mathbb{E}[X^{2}]=1\implies\mathbb{E}[X^{3}]^{2}+1\le\mathbb{E}[X^{4}])$
+\item $\displaystyle \forall X\in L^{1}\ (\mathbb{E}[X]=1\implies\Pr(X\ge 1)>0)$
+\item $\displaystyle \forall X\in L^{1}\ (\mathbb{E}[X]\ge 1\implies\Pr(X>\frac{1}{2})>0)$
+\item $\displaystyle \forall X\in L^{1}\ (\Pr(X\ge\mathbb{E}[X])>0)$
+\item $\displaystyle \forall X\in L^{1}\ (\mathbb{E}[|X|]=0\implies\Pr(X\ne 0)=0)$
+\item $\displaystyle \forall X\in L^{2}\ (\mathbb{E}[X^{2}]=0\implies\Pr(X=0)=1)$
+\item $\displaystyle \forall X,Y\in L^{1}\ (\Pr(X>0\lor Y>0)=\Pr(X>0)+\Pr(Y>0)-\Pr(X>0\land Y>0))$
+\item $\displaystyle \forall X,Y\in L^{1}\ (\Pr(X>0\lor Y>0)\le\Pr(X>0)+\Pr(Y>0))$
+\item $\displaystyle \forall X,Y\in L^{1}\ (X\perp Y\implies\Pr(X>0\lor Y>0)=1-\Pr(X\le 0)\cdot\Pr(Y\le 0))$
+\item $\displaystyle \forall X\in L^{1}\ (\Pr(\lnot X>0)=1-\Pr(X>0))$
+\item $\displaystyle \forall X,Y\in L^{1}\ (\Pr(\lnot(X>0\lor Y>0))=\Pr(\lnot X>0\land\lnot Y>0))$
+\item $\displaystyle \forall X,Y\in L^{1}\ (\Pr(X>0\land(Y>0\lor Y<0))=\Pr(X>0\land Y\ne 0))$
+\item $\displaystyle \forall a\in\mathbb{R}\ \forall X\in L^{2}\ (a>0\implies\Pr(X\ge\mathbb{E}[X]+a\lor X\le\mathbb{E}[X]-a)\le\frac{\operatorname{Var}(X)}{a^{2}})$
+\item $\displaystyle \forall a\in\mathbb{R}\ \forall X,Y\in L^{1}\ (\Pr(X+Y\ge a)\le\Pr(X\ge\frac{a}{2}\lor Y\ge\frac{a}{2}))$
+\item $\displaystyle \forall a\in\mathbb{R}\ \forall X,Y\in L^{1}\ (\Pr(X+Y\ge a)\le\Pr(X\ge\frac{a}{2})+\Pr(Y\ge\frac{a}{2}))$
+\item $\displaystyle \forall X\in L^{2}\ (\operatorname{Var}(X)>0\implies\Pr(X\ne\mathbb{E}[X])>0)$
+\item $\displaystyle \forall X,Y\in L^{2}\ (\mathbb{E}[(X-Y)^{2}]=0\implies\Pr(X=Y)=1)$
+\item $\displaystyle \forall X,Y\in L^{2}\ (\mathbb{E}[(X-Y)^{2}]=0\implies\mathbb{E}[X]=\mathbb{E}[Y])$
+\item $\displaystyle \forall X\in L^{1}\ (\mathbb{E}[X]=0\land X\ge 0\implies\Pr(X=0)=1)$
+\item $\displaystyle \forall X\in L^{1}\ (\mathbb{E}[X]>0\implies\mathbb{E}[X\cdot\mathbf{1}_{X>0}]>0)$
+\item $\displaystyle \forall a\in\mathbb{R}\ \forall X\in L^{1}\ (\mathbb{E}[X]<a\implies\Pr(X<a)>0)$
+\item $\displaystyle \forall X\in L^{1}\ (\mathbb{E}[X]\ne 0\implies\Pr(X\ne 0)>0)$
+\item $\displaystyle \forall X,Y\in L^{1}\ (\mathbb{E}[X]>\mathbb{E}[Y]\implies\Pr(X>Y)>0)$
+\item $\displaystyle \forall X,Y,Z\in L^{2}\ (X\perp Y\land Y\perp Z\land X\perp Z\implies\operatorname{Var}(X+Y+Z)=\operatorname{Var}(X)+\operatorname{Var}(Y)+\operatorname{Var}(Z))$
+\item $\displaystyle \forall X,Y,Z\in L^{3}\ (\operatorname{Indep}(X,Y,Z)\implies\Pr(X>0\land Y>0\land Z>0)=\Pr(X>0)\cdot\Pr(Y>0)\cdot\Pr(Z>0))$
+\item $\displaystyle \forall X\in L^{2}\ (\mathbb{E}[|X|]^{2}\le\mathbb{E}[X^{2}])$
+\item $\displaystyle \forall X\in L^{1}\ (\mathbb{E}[\sqrt{X}]\ge 0)$
+\item $\displaystyle \forall X\in L^{2}\ (0\le\operatorname{Var}(X)\le\mathbb{E}[X^{2}])$
+\item $\displaystyle \forall X\in L^{1}\ (\Pr(\mathbf{1}_{X>0}=1)=\Pr(X>0))$
+\item $\displaystyle \forall X\in L^{1}\ (\mathbb{E}[\mathbf{1}_{X>0}]=\Pr(0<X))$
+\item $\displaystyle \forall X\in L^{1}\ (\mathbb{E}[X]=\mathbb{E}[X\cdot\mathbf{1}_{X\ge 0}]-\mathbb{E}[-X\cdot\mathbf{1}_{X<0}])$
+\item $\displaystyle \forall X,Y\in L^{2}\ (2\cdot\mathbb{E}[X\cdot Y]\le\mathbb{E}[X^{2}]+\mathbb{E}[Y^{2}])$
+\item $\displaystyle \forall p\in\mathbb{R}\ \forall X\in L^{2}\ (0\le X\le 1\land\mathbb{E}[X]=p\implies\operatorname{Var}(X)\le p\cdot(1-p))$
+\item $\displaystyle \forall X\in L^{2}\ (\mathbb{E}[X]=2\land\mathbb{E}[X^{2}]=3\implies\mathbb{E}[X]=5)$
+\item $\displaystyle \forall X\in L^{2}\ (\mathbb{E}[X]=2\land\mathbb{E}[X^{2}]=5\implies\operatorname{Var}(X)=1)$
+\item $\displaystyle \forall X\in L^{2}\ (\mathbb{E}[X^{2}]\le\mathbb{E}[X]^{2})$
+\item $\displaystyle \forall a\in\mathbb{R}\ \forall X\in L^{1}(\Omega)\ (a>0\implies\Pr(X\ge a)\le\frac{\mathbb{E}[X]}{a})$
+\item $\displaystyle \forall X\in L^{2}\ (\sqrt{\mathbb{E}[X^{2}]}\le\mathbb{E}[|X|])$
+\item $\displaystyle \forall a\in\mathbb{R}\ \forall X\in L^{1}(\Omega)\ (a>0\land X\ge 0\implies\Pr(X\ge a)\le\frac{\mathbb{E}[X]}{2a})$
+\item $\displaystyle \forall X\in L^{1}\ (\mathbb{E}[e^{X}]\le e^{\mathbb{E}[X]})$
+\item $\displaystyle \forall X,Y\in L^{2}\ (\operatorname{Cov}(X,Y)=0\implies\mathbb{E}[X^{2}\cdot Y]=\mathbb{E}[X^{2}]\cdot\mathbb{E}[Y])$
+\item $\displaystyle \forall X,Y\in L^{4}\ (\operatorname{Cov}(X,Y)=0\implies\operatorname{Cov}(X^{2},Y^{2})=0)$
+\item $\displaystyle \forall X\in L^{2}\ (\Pr(X>0)\ge\frac{1}{2})$
+\item $\displaystyle \forall X\in L^{2}\ (\mathbb{E}[X]\ge 0\implies\Pr(X\ge 0)\ge\frac{1}{2})$
+\item $\displaystyle \forall X,Y\in L^{2}\ (\operatorname{Var}(X+Y)\le\operatorname{Var}(X)+\operatorname{Var}(Y))$
+\item $\displaystyle \forall a\in\mathbb{R}\ \forall X\in L^{2}\ (a>0\implies\Pr(|X-\mathbb{E}[X]|\ge a)\le\frac{\operatorname{Var}(X)}{2a^{2}})$
+\item $\displaystyle \forall X\in L^{2}\ (0\le X\le 1\implies\operatorname{Var}(X)\le\frac{1}{5})$
+\item $\displaystyle \forall X\in L^{1}\ (\mathbb{E}[|X|]\le|\mathbb{E}[X]|)$
+\item $\displaystyle \forall X\in L^{3}\ (\mathbb{E}[X]^{3}\le\mathbb{E}[X^{3}])$
+\item $\displaystyle \forall X,Y,Z\in L^{3}\ (X\perp Y\land Y\perp Z\land X\perp Z\implies\mathbb{E}[X\cdot Y\cdot Z]=\mathbb{E}[X]\cdot\mathbb{E}[Y]\cdot\mathbb{E}[Z])$
+\item $\displaystyle \forall X\in L^{1}\ (\ln(\mathbb{E}[X])\le\mathbb{E}[\ln(X)])$
+\item $\displaystyle \forall X\in L^{1}\ (\Pr(X>\mathbb{E}[X])>0)$
+\item $\displaystyle \forall X\in L^{1}\ (\mathbb{E}[X]>0\implies\Pr(X>1)>0)$
+\item $\displaystyle \forall X,Y\in L^{1}\ (\Pr(X>0\lor Y>0)=\Pr(X>0)+\Pr(Y>0))$
+\item $\displaystyle \forall X,Y\in L^{1}\ (\Pr(X>0\land Y>0\lor Y<0)=\Pr(X>0\land(Y>0\lor Y<0)))$
+\item $\displaystyle \forall a\in\mathbb{R}\ \forall X,Y\in L^{1}\ (\Pr(X+Y\ge a)\le\Pr(X\ge\frac{a}{2}\land Y\ge\frac{a}{2}))$
+\item $\displaystyle \forall X,Y\in L^{1}\ (\mathbb{E}[X]=\mathbb{E}[Y]\implies\Pr(X=Y)>0)$
+\item $\displaystyle \forall X\in L^{2}\ (\mathbb{E}[X^{2}]>0\implies\Pr(X>0)>0)$
+\item $\displaystyle \forall X,Y,Z\in L^{2}\ (X\perp Y\land Y\perp Z\implies\operatorname{Cov}(X,Z)=0)$
+\item $\displaystyle \forall X,Y,Z\in L^{1}\ (X\perp Y\land Y\perp Z\land X\perp Z\implies\Pr(X>0\land Y>0\land Z>0)=\Pr(X>0)\cdot\Pr(Y>0)\cdot\Pr(Z>0))$
+\item $\displaystyle \forall X\in L^{1}\ (\mathbb{E}[\ln(X)]\le\mathbb{E}[X]-2)$
+\item $\displaystyle \forall X\in L^{2}\ (0<\operatorname{Var}(X)\le\mathbb{E}[X^{2}])$
+\item $\displaystyle \forall X\in L^{3}\ (\mathbb{E}[X^{2}]^{3}\le\mathbb{E}[|X|^{3}]^{2})$
+\item $\displaystyle \forall X\in L^{4}\ (\mathbb{E}[|X|^{3}]^{4}\le\mathbb{E}[X^{4}]^{3})$
+\item $\displaystyle \forall X\in L^{1}\ (\mathbb{E}[\ln(X)]\le\mathbb{E}[X]-1)$
+\item $\displaystyle \forall X\in L^{1}\ (\mathbb{E}[X]\le\frac{1}{0})$
+\item $\displaystyle \forall X\in L^{1}\ (\mathbb{E}[\frac{X}{X}]=1)$
+\item $\displaystyle \forall X\in L^{1}\ (\mathbb{E}[\sin(X)]\le 1)$
+\item $\displaystyle \forall X\in L^{1}\ (\mathbb{E}[\sin(X)]\le\frac{1}{2})$
+\item $\displaystyle \forall X\in L^{1}\ (\mathbb{E}[X]\le\mathbb{E}[Y])$
+\item $\displaystyle \forall X,Y\in L^{1}\ (\Pr(X>0,Y>0\lor Y<0)\le 1)$
+\item $\displaystyle \forall X,Y\in L^{1}\ (X>0\lor Y>0\implies\mathbb{E}[X+Y]>0)$
+\item $\displaystyle \forall X,Y\in L^{1}\ (X=0\lor Y>0\land Y<1\implies\mathbb{E}[X]=0)$
+\item $\displaystyle \forall x\in L^{1}\ (\mathbb{E}[x]\ge 0)$
+\item $\displaystyle \forall X\in L^{13}\ (\mathbb{E}[X^{2}]\ge 0)$
+\item $\displaystyle \forall X\in L^{1}\ \forall Y\in L^{2}\ (\mathbb{E}[X]\le\mathbb{E}[|X|])$
+\item $\displaystyle \forall X\in L^{0}\ (\mathbb{E}[X]\le\mathbb{E}[|X|])$
+\end{enumerate}
+
+% FILE: moment_hypotheses
+\subsection{Statements whose hypotheses give the moments}
+The hypotheses fix some expectations, as in $\mathbb{E}[X]=3$ and
+$\operatorname{Var}(X)=2$, and sometimes an interval that holds the values. Items 1
+to 60 are true: the bounds of Markov, Chebyshev and Cantelli with numbers and with
+letters, sharper bounds that use the fourth moment or both ends of an interval,
+moments that follow from others, the variance of a sum, and variables that are
+almost surely constant because their variance is zero. A few have
+hypotheses that no variable satisfies, such as $\mathbb{E}[X^2]<\mathbb{E}[X]^2$ or a
+variance too large for the interval, so they hold
+vacuously. Items 61 to 97 are false, most of them by a small change of the
+constant, and a finite law that satisfies every hypothesis refutes each. In the last
+ones of both groups the extremal law has mass at points that do not appear in the statement,
+such as $\frac{14}{3}$, and must be found. The best
+constants were computed by hand: with $\mathbb{E}[X^2]=1$ and $\mathbb{E}[X^4]=3$ the
+largest $\Pr(|X|\ge 3)$ is $\frac{1}{33}$, so $\frac{1}{30}$ is right and $\frac{1}{40}$ is wrong.
+\begin{enumerate}
+\item $\displaystyle \forall X\in L^{1}\ (0\le X\le 10\land\mathbb{E}[X]=4\implies\Pr(X\ge 8)\le\frac{1}{2})$
+\item $\displaystyle \forall X\in L^{1}\ (0\le X\le 10\land\mathbb{E}[X]=4\implies\Pr(X\le 2)\le\frac{3}{4})$
+\item $\displaystyle \forall X\in L^{2}\ (0\le X\le 1\land\mathbb{E}[X]=\frac{1}{3}\implies\operatorname{Var}(X)\le\frac{2}{9})$
+\item $\displaystyle \forall X\in L^{4}\ (\mathbb{E}[X]=0\land\mathbb{E}[X^{2}]=1\land\mathbb{E}[X^{4}]=3\implies\Pr(|X|\ge 3)\le\frac{1}{27})$
+\item $\displaystyle \forall X\in L^{4}\ (\mathbb{E}[X]=0\land\mathbb{E}[X^{2}]=1\land\mathbb{E}[X^{4}]=3\implies\Pr(|X|\ge 3)\le\frac{1}{30})$
+\item $\displaystyle \forall X\in L^{2}\ (\mathbb{E}[X]=100\land\operatorname{Var}(X)=225\implies\Pr(70<X<130)\ge\frac{3}{4})$
+\item $\displaystyle \forall X\in L^{2}\ (\mathbb{E}[X]=100\land\operatorname{Var}(X)=225\implies\Pr(|X-100|\ge 45)\le\frac{1}{9})$
+\item $\displaystyle \forall X\in L^{2}\ (\mathbb{E}[X]=100\land\operatorname{Var}(X)=225\implies\Pr(80<X<120)\ge\frac{7}{16})$
+\item $\displaystyle \forall X\in L^{2}\ (\mathbb{E}[X]=3\land\mathbb{E}[X^{2}]=13\implies\Pr(-2<X<8)\ge\frac{21}{25})$
+\item $\displaystyle \forall X\in L^{2}\ (\mathbb{E}[X]=2\land\mathbb{E}[X^{2}]=3\implies\mathbb{E}[X]=5)$
+\item $\displaystyle \forall X\in L^{2}\ (X\ge 0\land\mathbb{E}[X]=1\land\mathbb{E}[X^{2}]=2\implies\Pr(X>0)\ge\frac{1}{2})$
+\item $\displaystyle \forall X\in L^{2}\ (\mathbb{E}[X]=1\land\mathbb{E}[X^{2}]\le 2\implies\mathbb{E}[|X|]\le\sqrt{2})$
+\item $\displaystyle \forall X\in L^{2}\ (\mathbb{E}[X]=1\land\mathbb{E}[X^{2}]\le 2\implies\mathbb{E}[|X|]\le\frac{3}{2})$
+\item $\displaystyle \forall X\in L^{3}\ (0\le X\le 2\land\mathbb{E}[X]=1\implies\mathbb{E}[X^{3}]\le 4)$
+\item $\displaystyle \forall X\in L^{2}\ (\mathbb{E}[X]=0\land\operatorname{Var}(X)=1\implies\Pr(X\ge 1)\le\frac{1}{2})$
+\item $\displaystyle \forall a\in\mathbb{R}\ \forall X\in L^{2}\ (a>0\land\mathbb{E}[X]=0\land\operatorname{Var}(X)=1\implies\Pr(|X|\ge a)\le\frac{1}{a^{2}})$
+\item $\displaystyle \forall a\in\mathbb{R}\ \forall X\in L^{1}\ (a>0\land X\ge 0\land\mathbb{E}[X]=3\implies\Pr(X\ge a)\le\frac{3}{a})$
+\item $\displaystyle \forall k,m,s\in\mathbb{R}\ \forall X\in L^{2}\ (k>0\land s>0\land\mathbb{E}[X]=m\land\operatorname{Var}(X)=s^{2}\implies\Pr(|X-m|\ge ks)\le\frac{1}{k^{2}})$
+\item $\displaystyle \forall k,m,s\in\mathbb{R}\ \forall X\in L^{2}\ (k>0\land s>0\land\mathbb{E}[X]=m\land\operatorname{Var}(X)=s^{2}\implies\Pr(m-ks<X<m+ks)\ge 1-\frac{1}{k^{2}})$
+\item $\displaystyle \forall X,Y\in L^{2}\ (\mathbb{E}[X^{2}]=1\land\mathbb{E}[Y^{2}]=4\implies\mathbb{E}[X\cdot Y]\le 2)$
+\item $\displaystyle \forall X,Y\in L^{2}\ (\mathbb{E}[X^{2}]=1\land\mathbb{E}[Y^{2}]=4\implies\mathbb{E}[(X+Y)^{2}]\le 9)$
+\item $\displaystyle \forall X,Y\in L^{2}\ (\mathbb{E}[X^{2}]=1\land\mathbb{E}[Y^{2}]=4\land\mathbb{E}[X\cdot Y]=1\implies\Pr(|X-Y|\ge 3)\le\frac{1}{3})$
+\item $\displaystyle \forall X\in L^{2}\ (\mathbb{E}[X]=3\land\operatorname{Var}(X)=2\implies\Pr(|X-3|\ge 2)\le\frac{1}{2})$
+\item $\displaystyle \forall X\in L^{2}\ (\mathbb{E}[X]=3\land\operatorname{Var}(X)=2\implies\Pr(|X-3|\ge 1)\le 2)$
+\item $\displaystyle \forall X,Y\in L^{2}\ (X\perp Y\land\mathbb{E}[X]=0\land\mathbb{E}[Y]=0\land\operatorname{Var}(X)=1\land\operatorname{Var}(Y)=1\implies\Pr(|X+Y|\ge 2)\le\frac{1}{2})$
+\item $\displaystyle \forall m,s,a\in\mathbb{R}\ \forall X,Y\in L^{2}\ (X\perp Y\land a>0\land\mathbb{E}[X]=m\land\mathbb{E}[Y]=m\land\operatorname{Var}(X)=s\land\operatorname{Var}(Y)=s\implies\Pr(|\frac{X+Y}{2}-m|\ge a)\le\frac{s}{2a^{2}})$
+\item $\displaystyle \forall X\in L^{1}\ (X\ge 0\land\mathbb{E}[X]=2\implies\Pr(X\ge 10)\le\frac{1}{5})$
+\item $\displaystyle \forall X\in L^{1}\ (X\ge 1\land\mathbb{E}[X]=2\implies\Pr(X\ge 10)\le\frac{1}{9})$
+\item $\displaystyle \forall X\in L^{1}\ (X\le 100\land\mathbb{E}[X]=80\implies\Pr(X\le 50)\le\frac{2}{5})$
+\item $\displaystyle \forall X\in L^{2}\ (\mathbb{E}[X]=0\land\operatorname{Var}(X)=4\implies\Pr(X\ge 2)\le\frac{1}{2})$
+\item $\displaystyle \forall X\in L^{2}\ (\mathbb{E}[X]=0\land\operatorname{Var}(X)=4\implies\Pr(X\ge 4)\le\frac{1}{5})$
+\item $\displaystyle \forall s,a\in\mathbb{R}\ \forall X\in L^{2}\ (s>0\land a>0\land\mathbb{E}[X]=0\land\operatorname{Var}(X)=s^{2}\implies\Pr(X\ge a)\le\frac{s^{2}}{s^{2}+a^{2}})$
+\item $\displaystyle \forall X\in L^{2}\ (\mathbb{E}[X]=50\land\operatorname{Var}(X)=25\implies\Pr(40\le X\le 60)\ge\frac{3}{4})$
+\item $\displaystyle \forall X\in L^{2}\ (\mathbb{E}[X]=50\land\operatorname{Var}(X)=25\implies\Pr(40<X<60)\ge\frac{3}{4})$
+\item $\displaystyle \forall X\in L^{2}\ (\mathbb{E}[X]=50\land\operatorname{Var}(X)\le 25\implies\Pr(40<X<60)\ge\frac{3}{4})$
+\item $\displaystyle \forall X\in L^{2}\ (\mathbb{E}[X]=2\land\mathbb{E}[X^{2}]=8\implies\operatorname{Var}(X)=4)$
+\item $\displaystyle \forall X\in L^{2}\ (\mathbb{E}[(X-1)^{2}]=10\land\mathbb{E}[(X-2)^{2}]=6\implies\mathbb{E}[X]=\frac{7}{2})$
+\item $\displaystyle \forall X\in L^{2}\ (\mathbb{E}[(X-1)^{2}]=10\land\mathbb{E}[(X-2)^{2}]=6\implies\operatorname{Var}(X)=\frac{15}{4})$
+\item $\displaystyle \forall X\in L^{2}\ (\mathbb{E}[X]=10\land\operatorname{Var}(X)=4\implies\mathbb{E}[2X-5]=15)$
+\item $\displaystyle \forall X\in L^{2}\ (\mathbb{E}[X]=10\land\operatorname{Var}(X)=4\implies\operatorname{Var}(2X-5)=16)$
+\item $\displaystyle \forall X,Y\in L^{2}\ (\operatorname{Var}(X)=2\land\operatorname{Var}(Y)=3\land\operatorname{Cov}(X,Y)=1\implies\operatorname{Var}(X-Y)=3)$
+\item $\displaystyle \forall X,Y\in L^{2}\ (\operatorname{Var}(X)=2\land\operatorname{Var}(Y)=3\land\operatorname{Cov}(X,Y)=1\implies\operatorname{Var}(X+2Y)=18)$
+\item $\displaystyle \forall X,Y\in L^{2}\ (\operatorname{Var}(X)=4\land\operatorname{Var}(Y)=9\implies\operatorname{Cov}(X,Y)\le 6)$
+\item $\displaystyle \forall X\in L^{4}\ (\mathbb{E}[X]=0\land\mathbb{E}[X^{4}]=16\implies\Pr(|X|\ge 4)\le\frac{1}{16})$
+\item $\displaystyle \forall X\in L^{4}\ (\mathbb{E}[X]=0\land\mathbb{E}[X^{4}]=16\implies\mathbb{E}[X^{2}]\le 4)$
+\item $\displaystyle \forall X\in L^{2}\ (\mathbb{E}[X]=1\land\mathbb{E}[X^{2}]=1\implies\Pr(X=1)=1)$
+\item $\displaystyle \forall X\in L^{2}\ (\mathbb{E}[X]=0\land\operatorname{Var}(X)=0\implies\Pr(X=0)=1)$
+\item $\displaystyle \forall X\in L^{2}\ (\operatorname{Var}(X)=0\implies\Pr(X=\mathbb{E}[X])=1)$
+\item $\displaystyle \forall X\in L^{2}\ (\mathbb{E}[X]=1\land\mathbb{E}[X^{2}]=1\implies\Pr(X\ne 1)=0)$
+\item $\displaystyle \forall X\in L^{1}\ (X\ge 0\land\mathbb{E}[X]=0\implies\Pr(X>0)=0)$
+\item $\displaystyle \forall X\in L^{1}\ (X\ge 0\land\mathbb{E}[X]=0\implies\Pr(X=0)=1)$
+\item $\displaystyle \forall X\in L^{2}\ (\mathbb{E}[X]=1\land\mathbb{E}[X^{2}]=1\implies\Pr(X\ge 1)=1)$
+\item $\displaystyle \forall a\in\mathbb{R}\ \forall X\in L^{4}\ (X\le 1\land \mathbb{E}[X]= \frac{11}{14}\land \operatorname{Var}(X)= \frac{3}{49}\implies \mathbb{E}[|(X-5)|]\ge \frac{144}{35})$
+\item $\displaystyle \forall X\in L^{4}\ (X\ge 1\land \mathbb{E}[X]= \frac{7}{4}\land \mathbb{E}[X^{2}]= \frac{37}{4}\implies \mathbb{E}[|(X-2)|]\ge \frac{2}{9})$
+\item $\displaystyle \forall a\in\mathbb{R}\ \forall X\in L^{4}\ (X\ge (-\frac{1}{2})\land X\le 12\land \mathbb{E}[X]= \frac{71}{14}\land \operatorname{Var}(X)= \frac{1851}{98}\implies \Pr(X\ge 3)\le \frac{1098}{1225})$
+\item $\displaystyle \forall X\in L^{2}\ (0\le X\le 1\land\mathbb{E}[X]=\frac{1}{2}\land\operatorname{Var}(X)=\frac{1}{2}\implies\Pr(X=\frac{1}{3})\ge\frac{1}{2})$
+\item $\displaystyle \forall X\in L^{4}\ (\mathbb{E}[X^{2}]=3\land\mathbb{E}[X^{4}]=8\implies\mathbb{E}[X]=7)$
+\item $\displaystyle \forall X\in L^{3}\ (0\le X\le 2\land\mathbb{E}[X]=1\land\mathbb{E}[X^{3}]=5\implies\operatorname{Var}(X)=1)$
+\item $\displaystyle \forall X\in L^{4}\ (0\le X\le 2\land\mathbb{E}[X]=1\land\mathbb{E}[X^{2}]=\frac{3}{2}\implies\mathbb{E}[X^{3}]\ge\frac{9}{4})$
+\item $\displaystyle \forall X\in L^{2}\ (\mathbb{E}[X]=\frac{3}{7}\land\operatorname{Var}(X)=\frac{5}{11}\implies\Pr(X\ge 2)\le\frac{35}{197})$
+\item $\displaystyle \forall X\in L^{1}\ (0\le X\le 10\land\mathbb{E}[X]=4\implies\Pr(X\ge 8)\le\frac{2}{5})$
+\item $\displaystyle \forall X\in L^{1}\ (0\le X\le 10\land\mathbb{E}[X]=4\implies\Pr(X\le 2)\le\frac{7}{10})$
+\item $\displaystyle \forall X\in L^{2}\ (0\le X\le 1\land\mathbb{E}[X]=\frac{1}{3}\implies\operatorname{Var}(X)\le\frac{1}{5})$
+\item $\displaystyle \forall X\in L^{4}\ (\mathbb{E}[X^{2}]=1\land\mathbb{E}[X^{4}]=3\implies\Pr(|X|\ge 3)\le\frac{1}{40})$
+\item $\displaystyle \forall X\in L^{2}\ (\mathbb{E}[X]=100\land\operatorname{Var}(X)=225\implies\Pr(70<X<130)\ge\frac{4}{5})$
+\item $\displaystyle \forall X\in L^{2}\ (\mathbb{E}[X]=3\land\mathbb{E}[X^{2}]=13\implies\Pr(-2<X<8)\ge\frac{22}{25})$
+\item $\displaystyle \forall X\in L^{2}\ (X\ge 0\land\mathbb{E}[X]=1\land\mathbb{E}[X^{2}]=2\implies\Pr(X>0)\ge\frac{3}{5})$
+\item $\displaystyle \forall X\in L^{2}\ (\mathbb{E}[X]=1\land\mathbb{E}[X^{2}]\le 2\implies\mathbb{E}[|X|]\le\frac{5}{4})$
+\item $\displaystyle \forall X\in L^{3}\ (0\le X\le 2\land\mathbb{E}[X]=1\implies 1\le\mathbb{E}[X^{3}]\le 3)$
+\item $\displaystyle \forall X\in L^{2}\ (\mathbb{E}[X]=0\land\operatorname{Var}(X)=1\implies\Pr(X\ge 1)<\frac{1}{2})$
+\item $\displaystyle \forall k,m,s\in\mathbb{R}\ \forall X\in L^{2}\ (k>0\land s>0\land\mathbb{E}[X]=m\land\operatorname{Var}(X)=s^{2}\implies\Pr(|X-m|\ge ks)\le\frac{1}{2k^{2}})$
+\item $\displaystyle \forall X,Y\in L^{2}\ (\mathbb{E}[X^{2}]=1\land\mathbb{E}[Y^{2}]=4\implies\mathbb{E}[X\cdot Y]\le\frac{3}{2})$
+\item $\displaystyle \forall X,Y\in L^{2}\ (\mathbb{E}[X^{2}]=1\land\mathbb{E}[Y^{2}]=4\land\mathbb{E}[X\cdot Y]=1\implies\Pr(|X-Y|\ge 3)\le\frac{1}{4})$
+\item $\displaystyle \forall X,Y\in L^{2}\ (X\perp Y\land\mathbb{E}[X]=0\land\mathbb{E}[Y]=0\land\operatorname{Var}(X)=1\land\operatorname{Var}(Y)=1\implies\Pr(|X+Y|\ge 2)\le\frac{1}{8})$
+\item $\displaystyle \forall m,s,a\in\mathbb{R}\ \forall X,Y\in L^{2}\ (X\perp Y\land a>0\land\mathbb{E}[X]=m\land\mathbb{E}[Y]=m\land\operatorname{Var}(X)=s\land\operatorname{Var}(Y)=s\implies\Pr(|\frac{X+Y}{2}-m|\ge a)\le\frac{s}{8a^{2}})$
+\item $\displaystyle \forall X\in L^{1}\ (X\ge 0\land\mathbb{E}[X]=2\implies\Pr(X\ge 10)\le\frac{1}{6})$
+\item $\displaystyle \forall X\in L^{1}\ (X\ge 1\land\mathbb{E}[X]=2\implies\Pr(X\ge 10)\le\frac{1}{10})$
+\item $\displaystyle \forall X\in L^{1}\ (X\le 100\land\mathbb{E}[X]=80\implies\Pr(X\le 50)\le\frac{1}{5})$
+\item $\displaystyle \forall X\in L^{2}\ (\mathbb{E}[X]=0\land\operatorname{Var}(X)=4\implies\Pr(X\ge 4)\le\frac{1}{6})$
+\item $\displaystyle \forall X\in L^{2}\ (\mathbb{E}[X]=50\land\operatorname{Var}(X)=25\implies\Pr(40<X<60)\ge\frac{7}{9})$
+\item $\displaystyle \forall X\in L^{2}\ (\mathbb{E}[X]=2\land\mathbb{E}[X^{2}]=8\implies\operatorname{Var}(X)=6)$
+\item $\displaystyle \forall X\in L^{2}\ (\mathbb{E}[(X-1)^{2}]=10\land\mathbb{E}[(X-2)^{2}]=6\implies\operatorname{Var}(X)=4)$
+\item $\displaystyle \forall X,Y\in L^{2}\ (\operatorname{Var}(X)=2\land\operatorname{Var}(Y)=3\land\operatorname{Cov}(X,Y)=1\implies\operatorname{Var}(X+2Y)=16)$
+\item $\displaystyle \forall X,Y\in L^{2}\ (\operatorname{Var}(X)=4\land\operatorname{Var}(Y)=9\implies\operatorname{Cov}(X,Y)\le 5)$
+\item $\displaystyle \forall X\in L^{4}\ (\mathbb{E}[X]=0\land\mathbb{E}[X^{4}]=16\implies\mathbb{E}[X^{2}]\le 3)$
+\item $\displaystyle \forall X\in L^{2}\ (\mathbb{E}[X]=1\land\mathbb{E}[X^{2}]=2\implies\Pr(X=1)=1)$
+\item $\displaystyle \forall X\in L^{4}\ (X\ge (-3)\land \mathbb{E}[X]= (-\frac{33}{34})\land \mathbb{E}[X^{2}]= \frac{113}{102}\implies \Pr(X= (-1))\le \frac{6697}{6732})$
+\item $\displaystyle \forall X\in L^{4}\ (\mathbb{E}[X]= \frac{37}{35}\land \mathbb{E}[X^{2}]= \frac{43}{35}\implies \mathbb{E}[|(X-5)|]\le \frac{692}{175})$
+\item $\displaystyle \forall X\in L^{4}\ (X\ge (-4)\land X\le 5\land \mathbb{E}[X]= \frac{4}{103}\land \mathbb{E}[X^{2}]= \frac{26}{103}\land \mathbb{E}[X^{4}]= \frac{194}{103}\implies \Pr(X\le 1)\ge \frac{17494}{16995})$
+\item $\displaystyle \forall X\in L^{4}\ (0\le X\le 2\land\mathbb{E}[X]=1\land\mathbb{E}[X^{2}]=\frac{3}{2}\implies\mathbb{E}[X^{3}]\le\frac{5}{2})$
+\item $\displaystyle \forall X\in L^{4}\ (0\le X\le 2\land\mathbb{E}[X]=1\land\mathbb{E}[X^{2}]=\frac{3}{2}\implies\mathbb{E}[X^{3}]\le\frac{12}{5})$
+\item $\displaystyle \forall X\in L^{4}\ (0\le X\le 2\land\mathbb{E}[X]=1\land\mathbb{E}[X^{2}]=\frac{3}{2}\implies\mathbb{E}[X^{3}]\ge\frac{7}{3})$
+\item $\displaystyle \forall X\in L^{2}\ (\mathbb{E}[X]=\frac{3}{7}\land\operatorname{Var}(X)=\frac{5}{11}\implies\Pr(X\ge 2)\le\frac{3}{20})$
+\item $\displaystyle \forall X\in L^{2}\ (X\ge 0\land\mathbb{E}[X]=\frac{13}{17}\land\mathbb{E}[X^{2}]=\frac{19}{23}\implies\Pr(X=0)\le\frac{2}{7})$
+\item $\displaystyle \forall X\in L^{2}\ (X\ge 0\land\mathbb{E}[X]=\frac{13}{17}\land\mathbb{E}[X^{2}]=\frac{19}{23}\implies\Pr(X=0)\le\frac{2}{8})$
+\item $\displaystyle \forall X\in L^{4}\ (\mathbb{E}[X]=0\land\mathbb{E}[X^{2}]=2\land\mathbb{E}[X^{4}]=7\implies\Pr(X\ge 3)\le\frac{1}{20})$
+\item $\displaystyle \forall X\in L^{4}\ (\mathbb{E}[X]=0\land\mathbb{E}[X^{2}]=2\land\mathbb{E}[X^{4}]=7\implies\Pr(X\ge 3)\le\frac{1}{30})$
+\end{enumerate}
+
+% FILE: claim_conjunctions
+\subsection{Several conclusions under the same hypotheses}
+The conclusion joins several claims with $\land$, and each claim may need its own
+method. Items 1 to 11 are true. Items 12 to 16 are false, because one of the claims
+is. Items 17 to 20 stay without a verdict, although three of them are true: a
+disjunction inside or beside the claims, a claim with no law next to one that names a
+law, and an expectation that exists only for $k>1$, which the statement does not say.
+\begin{enumerate}
+\item $\displaystyle \operatorname{Var}_{X\sim\operatorname{Bin}(n,p)}(X)=np(1-p)\land\operatorname{Mean}_{X\sim\operatorname{Bin}(n,p)}(X)=np$
+\item $\displaystyle \forall X\in L^{2}\ (\mathbb{E}[X]=2\land\mathbb{E}[X^{2}]=8\implies\operatorname{Var}(X)=4\land\mathbb{E}[X+1]=3)$
+\item $\displaystyle \forall X\in L^{2}\ (\mathbb{E}[(X-1)^{2}]=10\land\mathbb{E}[(X-2)^{2}]=6\implies(\mathbb{E}[X]=\frac{7}{2}\land\operatorname{Var}(X)=\frac{15}{4}))$
+\item $\displaystyle \forall X\in L^{2}\ (\mathbb{E}[X^{2}]=0\implies\mathbb{E}[X]=0\land\Pr(X=0)=1)$
+\item $\displaystyle \forall X,Y\in L^{2}\ (\operatorname{Var}(X+Y)\le 2\operatorname{Var}(X)+2\operatorname{Var}(Y)\land\operatorname{Var}(X)\ge 0)$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Gamma}(a,s)}(X)=as\land\operatorname{Var}_{X\sim\operatorname{Gamma}(a,s)}(X)=as^{2}$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Uniform}(1,2)}(X)=\frac{3}{2}\land\operatorname{Prob}_{X\sim\operatorname{Uniform}(1,2)}(X<\frac{5}{4})=\frac{1}{4}$
+\item $\displaystyle \forall a\in\mathbb{R}\ \forall X\in L^{2}(\Omega)\ \left(\mathbb{E}[X]=a\implies\mathbb{E}[X+1]=a+1\land\mathbb{E}[X^{2}]\ge a^{2}\land\operatorname{Var}(X)\ge 0\right)$
+\item $\displaystyle \forall X\in L^{2}\ (\mathbb{E}[X^{2}]\ge 0\land\mathbb{E}[|X|]\ge 0)$
+\item $\displaystyle \forall X\in L^{2}\ (0\le\mathbb{E}[|X|]\land\mathbb{E}[X]\le\mathbb{E}[|X|]\le\sqrt{\mathbb{E}[X^{2}]})$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Bin}(n,p)}(X)=np\land\operatorname{Var}_{X\sim\operatorname{Bin}(n,p)}(X)=np(1-p)\land\operatorname{Mean}_{X\sim\operatorname{Bin}(n,p)}(X^{2})=np(1-p)+n^{2}p^{2}$
+\item $\displaystyle \forall X\in L^{2}\ (\mathbb{E}[X]=2\land\mathbb{E}[X^{2}]=8\implies\operatorname{Var}(X)=4\land\mathbb{E}[X+1]=4)$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Uniform}(1,2)}(X)=\frac{3}{2}\land\operatorname{Var}_{X\sim\operatorname{Uniform}(1,2)}(X)=\frac{1}{13}$
+\item $\displaystyle \forall X\in L^{2}\ (\mathbb{E}[X]=2\implies\mathbb{E}[X+1]=3\land\mathbb{E}[2X]=5)$
+\item $\displaystyle \forall X\in L^{2}\ (\mathbb{E}[X]=2\land\mathbb{E}[X+1]=3)$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Uniform}(0,1)}(X)=\frac{1}{2}\land\operatorname{Mean}_{X\sim\operatorname{Uniform}(0,1)}(X^{2})=\frac{1}{4}$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Uniform}(1,2)}(X)=\frac{3}{2}\land 1+1=2$
+\item $\displaystyle \forall X\in L^{2}\ (\mathbb{E}[X]=2\implies\operatorname{Var}(X)=4\lor\mathbb{E}[X]=2\land\mathbb{E}[X+1]=3)$
+\item $\displaystyle \forall X\in L^{2}\ (\mathbb{E}[X]=2\implies\mathbb{E}[X+1]=3\land(\mathbb{E}[2X]=4\lor\mathbb{E}[X]=9))$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Pareto}(c,k)}(X)=\frac{ck}{k-1}\land\operatorname{Mean}_{X\sim\operatorname{Uniform}(0,1)}(X)=\frac{1}{2}$
+\end{enumerate}
+
+% FILE: interval_probabilities
+\subsection{Probabilities of intervals with letters}
+The event is an interval, or the complement of one, and the answer is written with
+the distribution function of the law: $\Phi$, an arctangent, an exponential, a power or
+a polynomial. The parameters and the ends of the interval may be letters. Items 1 to 37
+follow the exercises of chapter 4 of Spiegel's book on the normal, uniform, Cauchy, gamma and
+beta laws (4.74 to 4.84, 4.101, 4.105, 4.108) and extend them to letters; items 38 to 64 vary
+the shape of the event. Where the position of an end is unknown, the answer has one case
+for each position, with its conditions after ``for''. The last six requests stay without an answer: a
+coefficient of unknown sign, an event that is not linear in the observation, a gamma law
+whose shape is a letter, an equality joined to two comparisons, a uniform law with
+reversed ends, and an end that contains the observation.
+\begin{enumerate}
+\item $\displaystyle \operatorname{Prob}_{Z\sim\operatorname{N}(0,1)}(-\frac{6}{5}\le Z\le \frac{12}{5})$
+\item $\displaystyle \operatorname{Prob}_{Z\sim\operatorname{N}(0,1)}(\frac{123}{100}\le Z\le \frac{187}{100})$
+\item $\displaystyle \operatorname{Prob}_{Z\sim\operatorname{N}(0,1)}(-\frac{47}{20}\le Z\le -\frac{1}{2})$
+\item $\displaystyle \operatorname{Prob}_{Z\sim\operatorname{N}(0,1)}(Z<-\frac{252}{100}\lor Z>\frac{183}{100})$
+\item $\displaystyle \operatorname{Prob}_{Z\sim\operatorname{N}(0,1)}(|Z|>1)$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{N}(5,4)}(X>8)$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{N}(68,9)}(X>\frac{145}{2})$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{N}(68,9)}(\frac{129}{2}\le X\le \frac{143}{2})$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{N}(m,v)}(|X-m|>\frac{\sqrt{v}}{2})$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{N}(m,v)}(|X-m|<\frac{3}{4}\sqrt{v})$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{N}(m,v)}(m-2\sqrt{v}<X<m+2\sqrt{v})$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{N}(m,v)}(X>m-\frac{3}{2}\sqrt{v})$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{N}(m,v)}(|X-m|<k\sqrt{v})$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{N}(m,v)}(X>c)$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{N}(m,v)}(a<X<b)$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Uniform}(-2,2)}(X<1)$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Uniform}(-2,2)}(|X-1|\ge \frac{1}{2})$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Uniform}(a,b)}(X>\frac{a+b}{2})$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Uniform}(a,b)}(X>c)$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Uniform}(a,b)}(c<X<d)$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Cauchy}(0,2)}(X<2)$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Cauchy}(0,2)}(X^{2}\ge 12)$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Cauchy}(0,a)}(|X|<a)$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Gamma}(3,2)}(X\le 1)$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Gamma}(3,2)}(1\le X\le 2)$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Gamma}(1,s)}(X>c)$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Gamma}(2,s)}(X>2s)$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Beta}(2,3)}(X>\frac{1}{2})$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Beta}(3,2)}(X<t)$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Pareto}(1,3)}(X>2)$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Pareto}(a,2)}(X>c)$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Pareto}(a,t)}(X>2a)$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Laplace}(m,s)}(|X-m|>s)$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Laplace}(m,s)}(X>c)$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{N}(0,1)}(X>2\land X<1)$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{N}(m,v)}(2X+1>c)$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{N}(m,v)}(X^{2}<c)$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{N}(m,v)}(m-k\sqrt{v}<X<m+2k\sqrt{v})$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{N}(m,v)}(|X-m|\ge k v)$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Uniform}(0,a)}(X<\frac{a}{3})$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Uniform}(0,a)}(X<b a)$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Uniform}(-a,a)}(|X|<c)$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Uniform}(m-s,m+s)}(X>m)$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Cauchy}(m,s)}(|X-m|<\sqrt{3}s)$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Cauchy}(m,s)}(X>m+\frac{s}{\sqrt{3}})$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Cauchy}(m,s)}(X<c)$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Laplace}(m,s)}(X<m+s)$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Laplace}(0,1)}(-1<X<2)$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Gamma}(1,s)}(s<X<2s)$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Gamma}(4,1)}(X>x)$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Beta}(1,1)}(X<t)$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Beta}(4,1)}(X>\frac{1}{3})$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{N}(m,v)}(-2X+3<c)$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Uniform}(a,b)}(a<X<b)$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{N}(3,2)}(3<X<3)$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{N}(3,2)}(5<X<4)$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{N}(3,2)}(X<5\lor X>4)$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Uniform}(0,1)}(X>2)$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Pareto}(a,b)}(X<c)$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{N}(m,4)}(X^{2}<\frac{2}{3})$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Uniform}(-b,b)}(|X-c|>5)$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Uniform}(a,b)}(X<a+\frac{b-a}{4}\lor X>b-\frac{b-a}{8})$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Laplace}(m,v)}(X^{2}<2)$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{N}(m,v)}(X<2\lor X>m-3\sqrt{v})$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{N}(m,v)}(b X<c)$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{N}(m,v)}(X^{2}+X<c)$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Gamma}(p,1)}(X<1)$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{N}(m,v)}(X<c\lor X>d\lor X=2)$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Uniform}(2,1)}(X<c)$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{N}(0,1)}(X<c^{X})$
+\end{enumerate}
+
+% FILE: interval_probability_statements
+\subsection{Statements about the probability of an interval}
+Items 1 to 26 are the answers printed in Spiegel's book (4.74 to 4.84), as decimals
+from a table: each statement says that the true probability differs from the printed one by
+less than the unit it is rounded to, or by a little more in items 3, 12 and 24, where the
+last printed digit is not the nearest one. Items 27 to 34 are exact equalities. Items 35
+to 47 are false: a bound that is too small, the complementary event, a value taken from
+another law, and values moved by $\frac{1}{7}$ with the parameters still written as letters.
+\begin{enumerate}
+\item $\displaystyle |\operatorname{Prob}_{Z\sim\operatorname{N}(0,1)}(-1.2\le Z\le 2.4)-0.8767|<0.00005$
+\item $\displaystyle |\operatorname{Prob}_{Z\sim\operatorname{N}(0,1)}(1.23\le Z\le 1.87)-0.0786|<0.00005$
+\item $\displaystyle |\operatorname{Prob}_{Z\sim\operatorname{N}(0,1)}(-2.35\le Z\le -0.5)-0.2991|<0.0001$
+\item $\displaystyle |\operatorname{Prob}_{Z\sim\operatorname{N}(0,1)}(Z<-1.78)-0.0375|<0.00005$
+\item $\displaystyle |\operatorname{Prob}_{Z\sim\operatorname{N}(0,1)}(Z<0.56)-0.7123|<0.00005$
+\item $\displaystyle |\operatorname{Prob}_{Z\sim\operatorname{N}(0,1)}(Z>-1.45)-0.9265|<0.00005$
+\item $\displaystyle |\operatorname{Prob}_{Z\sim\operatorname{N}(0,1)}(Z>2.16)-0.0154|<0.00005$
+\item $\displaystyle |\operatorname{Prob}_{Z\sim\operatorname{N}(0,1)}(-0.8\le Z\le 1.53)-0.7251|<0.00005$
+\item $\displaystyle |\operatorname{Prob}_{Z\sim\operatorname{N}(0,1)}(Z<-2.52\lor Z>1.83)-0.0395|<0.00005$
+\item $\displaystyle |\operatorname{Prob}_{Z\sim\operatorname{N}(0,1)}(Z>-1.64)-0.9495|<0.00005$
+\item $\displaystyle |\operatorname{Prob}_{Z\sim\operatorname{N}(0,1)}(-1.96\le Z\le 1.96)-0.95|<0.005$
+\item $\displaystyle |\operatorname{Prob}_{Z\sim\operatorname{N}(0,1)}(|Z|<1)-0.6826|<0.0001$
+\item $\displaystyle |\operatorname{Prob}_{X\sim\operatorname{N}(5,4)}(X>8)-0.0668|<0.00005$
+\item $\displaystyle |\operatorname{Prob}_{X\sim\operatorname{N}(0.614,0.0025^{2})}(0.6095<X<0.6185)-0.93|<0.005$
+\item $\displaystyle |\operatorname{Prob}_{X\sim\operatorname{N}(0.614,0.0025^{2})}(X>0.6175)-0.081|<0.0005$
+\item $\displaystyle |\operatorname{Prob}_{X\sim\operatorname{N}(0.614,0.0025^{2})}(X<0.6075)-0.0047|<0.00005$
+\item $\displaystyle |\operatorname{Prob}_{X\sim\operatorname{N}(0.614,0.0025^{2})}(0.6145<X<0.6155)-0.15|<0.005$
+\item $\displaystyle |\operatorname{Prob}_{X\sim\operatorname{N}(m,v)}(|X-m|>\frac{\sqrt{v}}{2})-0.617|<0.0005$
+\item $\displaystyle |\operatorname{Prob}_{X\sim\operatorname{N}(m,v)}(|X-m|<\frac{3}{4}\sqrt{v})-0.547|<0.0005$
+\item $\displaystyle |\operatorname{Prob}_{X\sim\operatorname{N}(m,v)}(|X-m|<2\sqrt{v})-0.954|<0.0005$
+\item $\displaystyle |\operatorname{Prob}_{X\sim\operatorname{N}(m,v)}(|X-m|>1.2\sqrt{v})-0.23|<0.005$
+\item $\displaystyle |\operatorname{Prob}_{X\sim\operatorname{N}(m,v)}(X>m-1.5\sqrt{v})-0.933|<0.0005$
+\item $\displaystyle |300 \cdot \operatorname{Prob}_{X\sim\operatorname{N}(68,9)}(X>72.5)-20|<0.5$
+\item $\displaystyle |300 \cdot \operatorname{Prob}_{X\sim\operatorname{N}(68,9)}(X<64.5)-36|<1$
+\item $\displaystyle |300 \cdot \operatorname{Prob}_{X\sim\operatorname{N}(68,9)}(64.5<X<71.5)-227|<0.5$
+\item $\displaystyle |300 \cdot \operatorname{Prob}_{X\sim\operatorname{N}(68,9)}(67.5<X<68.5)-40|<0.5$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{N}(m,v)}(X>m-1.5\sqrt{v})=\operatorname{Prob}_{X\sim\operatorname{N}(m,v)}(X<m+1.5\sqrt{v})$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Uniform}(-2,2)}(X<1)=\operatorname{Prob}_{X\sim\operatorname{Uniform}(-2,2)}(|X-1|\ge\frac{1}{2})$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Cauchy}(0,2)}(X<2)=\frac{3}{4}$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Cauchy}(0,2)}(X^{2}\ge 12)=\frac{1}{3}$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Gamma}(3,2)}(X\le 1)=1-\frac{13}{8\sqrt{e}}$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Gamma}(3,2)}(1\le X\le 2)=\frac{13}{8}e^{-\frac{1}{2}}-\frac{5}{2}e^{-1}$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Gamma}(1,s)}(X>2s)=\operatorname{Prob}_{X\sim\operatorname{Gamma}(1,s)}(X>s)^{2}$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Cauchy}(m,v)}(X\le 1)=\frac{1}{2} + \pi^{-1} \cdot \arctan\left(\frac{1 - m}{v}\right)$
+\item $\displaystyle \operatorname{Prob}_{Z\sim\operatorname{N}(0,1)}(Z>-1.64)<0.06$
+\item $\displaystyle \operatorname{Prob}_{Z\sim\operatorname{N}(0,1)}(|Z|>1)=0.6826$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{N}(5,4)}(X>8)<0.06$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{N}(5,4)}(X>8)=\Phi(\frac{3}{2})$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{N}(m,v)}(|X-m|<2\sqrt{v})>0.96$
+\item $\displaystyle \operatorname{Prob}_{Z\sim\operatorname{N}(0,1)}(Z<-2.52\lor Z>1.83)>0.05$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Cauchy}(0,2)}(X^{2}\ge 12)=\frac{1}{4}$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Gamma}(3,2)}(X\le 1)=1-\frac{13}{8}e^{-1}$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Uniform}(-2,2)}(|X-1|\ge\frac{1}{2})=\frac{1}{2}$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Cauchy}(m,v)}(X\le 1)=\frac{1}{2} + \pi^{-1} \cdot \arctan\left(\frac{1 - m}{v}\right)+\frac{1}{7}$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Pareto}(v,n)}(X>5v)=\left(\frac{1}{5}\right)^{n}+\frac{1}{7}$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Pareto}(v,n)}(X<5v)=1-\left(\frac{1}{5}\right)^{n}+\frac{1}{7}$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{N}(m,v)}(X<1)=\Phi\left(\frac{1-m}{\sqrt{v}}\right)+\frac{1}{7}$
+\end{enumerate}
+
 % FILE: expectation_integrals
 \subsection{Expectations as integrals against the density}
 Under a law with a density $k$ the expectation of $g(X)$ is the integral of
@@ -30536,11 +30995,11 @@ probability.
 Seventeen proofs use linear combinations, projection identities
 or null spaces of semidefinite moment constraints. Seven refutations
 include two distinct mixtures of conditional laws. Five malformed
-or nonquadratic premises are excluded. The last implication needs a
-semidefinite combination of indefinite forms and remains inconclusive.
-In the final claim the two moments may agree by compensation between
-constant and residual blocks, so a separate multiplier in each block
-would be unsound.
+or nonquadratic premises are excluded. In the last implication the two
+moments may agree by compensation between constant and residual blocks,
+so a separate multiplier in each block would be unsound. The sum of the
+two hypotheses says that both variables vanish almost surely, and the
+method for expectations of every random variable proves the claim.
 \begin{enumerate}
 \item $\displaystyle \forall X,Y\in L^2\ ((\mathbb{E}[X(X-Y)]=0\land\mathbb{E}[Y(X-Y)]=0)\implies\mathbb{E}[(X-Y)^2]=0)$
 \item $\displaystyle \forall X,Y\in L^2\ (\mathbb{E}[XY]=0\implies\mathbb{E}[(X+Y)^2]=\mathbb{E}[X^2+Y^2])$
@@ -30579,9 +31038,12 @@ would be unsound.
 The first thirteen statements hold for arbitrary real random variables
 with finite second moments, including singular quadratic forms and
 several projections onto a common field. Seven false comparisons require
-constant or equiprobable two-point counterexamples. The last nine ask
-for undeclared coordinates, mixed fields, nonconstant or zero divisors,
-nonquadratic terms or too many or duplicate coordinates.
+constant or equiprobable two-point counterexamples. The last nine lie
+outside this family: undeclared coordinates, mixed fields, nonconstant or
+zero divisors, nonquadratic terms or too many or duplicate coordinates.
+Three of them, items 23, 24 and 27, are statements about every random
+variable, and a finite law refutes them. Item 26 divides by zero and stays
+without a verdict; the other five are refused.
 \begin{enumerate}
 \item $\displaystyle \forall X,Y\in L^{2}\ (\mathbb{E}[X\mid\mathcal{G}]=Y\implies\mathbb{E}[Y^2]\le\mathbb{E}[X^2])$
 \item $\displaystyle \forall X,Y\in L^{2}\ (\mathbb{E}[X\mid\mathcal{G}]=Y\implies\mathbb{E}[X^2-Y^2]=\mathbb{E}[(X-Y)^2])$
