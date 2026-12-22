@@ -1627,6 +1627,10 @@
  *     lettere ammesso dalla legge e dalle condizioni scritte con il valore.
  *     Con answer true o false, source è l'uguaglianza tra quel punto e un
  *     numero. La densità si intende sul sostegno chiuso.
+ *   - "certificate completed-squares" (capitolo 321): il punto value è l'unico
+ *     minimo (o massimo) su \mathbb{R}^k della funzione di secondo grado
+ *     scritta in source, per ogni valore reale delle osservazioni e delle
+ *     altre lettere con cui valgono le condizioni scritte in value.
  *
  * COMPILAZIONE
  *
@@ -2025,6 +2029,7 @@
  *       dei valori certificati, e il confronto che resta.
  *  320. Il massimo di una funzione di una variabile e la massima
  *       verosimiglianza: il segno della derivata, o il bordo del sostegno.
+ *  321. I minimi quadrati come completamento dei quadrati
  *  312. Controimmagini di semirette, intersezioni e separazione razionale.
  *  276. Finestre con un estremo irrazionale o un polo: carte accanto agli
  *       estremi, e la sorgente di una partizione (276a-276d).
@@ -51007,7 +51012,7 @@ static int ck_iv_ncdf(CkIv *out, const CkIv *a, long long bits) {
  *
  * roots e' il piu' grande indice di radice ammesso: due per i certificati
  * nati con le sole radici quadrate (questo e il 40), CK_ANY_ROOT per i segni
- * dei capitoli 316-320. */
+ * dei capitoli 316-321. */
 #define CK_ANY_ROOT LLONG_MAX
 static int ck_floor_constant_tree(const CkNode *n,long long roots) {
     if(!n || !ck_finite_step())return 0;
@@ -169443,7 +169448,7 @@ done:;
  * sorgente aggiunge "= E" ed E è quel punto; con false i due numeri sono
  * diversi. */
 
-enum { CK_MX_FACTS = 24, CK_MX_FACT_LETTER = 8, CK_MX_STATISTICS = 8, CK_MX_SAMPLE = 32, CK_MX_MODULI = 4, CK_MX_SHAPE = 9 };
+enum { CK_MX_FACTS = 24, CK_MX_FACT_LETTER = 8, CK_MX_STATISTICS = 16, CK_MX_SAMPLE = 32, CK_MX_MODULI = 4, CK_MX_SHAPE = 9, CK_MX_VARIABLES = 4 };
 
 /* Le leggi discrete, nella notazione di ck_density_laws[] (317a): g raccoglie
  * i fattori che non dipendono dal secondo parametro (o dall'unico). Qui
@@ -169469,8 +169474,11 @@ typedef struct {
  * infiniti); function è la funzione, o la densità nella lettera observed con
  * il sostegno da from a to. size è la lettera di n, 0 se il campione è
  * elencato in sample. fact sono espressioni positive; indicated il nome della
- * lettera X del campione. */
+ * lettera X del campione. variable sono le lettere rispetto a cui si cerca il
+ * massimo (la sola t in questo capitolo, una o più nel 321), e plain[X] la
+ * lettera nuova che nei conti sta per X_{i}, 0 se X non è osservata. */
 typedef struct {
+    char variable[CK_MX_VARIABLES + 1], plain[128];
     int t, observed, size, indicated, likelihood, minimum, discrete, facts, statistics, count;
     const CkNode *low, *high, *function, *from, *to, *fact[CK_MX_FACTS], *sample[CK_MX_SAMPLE], *letters[256];
     const CkNode *domain[2]; /* Le condizioni della legge che contengono t, NULL le altre. */
@@ -169487,6 +169495,40 @@ static int ck_mx_equal(const CkNode *a, const CkNode *b) {
     ck_status = CK_ACCEPTED;
     ck_reason = "";
     return equal;
+}
+
+/* 1 se n contiene una delle variabili del problema. */
+static int ck_mx_varies(const CkOptimum *o, const CkNode *n) {
+    for (const char *v = o->variable; *v; v++) if (ck_mentions(n, *v)) return 1;
+    return 0;
+}
+
+/* 1 se n contiene una lettera che sta per un'osservazione. */
+static int ck_mx_sampled(const CkOptimum *o, const CkNode *n) {
+    for (int c = 'A'; c <= 'z'; c++) if (o->plain[c] && ck_mentions(n, o->plain[c])) return 1;
+    return ck_mentions(n, (char)o->observed);
+}
+
+/* Una lettera nuova per un'osservazione: non compare in source né in value, e
+ * non è già presa. 0 se non ce ne sono. */
+static int ck_mx_fresh(const CkOptimum *o, const char *source, const char *value) {
+    static const char order[] = "zyxwvutsrqponmlkjhgfdcbaZYXWVUTSRQPONMLKJIHGFEDCBA";
+    for (const char *c = order; *c; c++) {
+        int used = strchr(source, *c) || strchr(value, *c) || *c == o->observed;
+        for (int k = 'A'; k <= 'z'; k++) used |= o->plain[k] == *c;
+        if (!used) return *c;
+    }
+    ck_unsupported("every letter is used in the request");
+    return 0;
+}
+
+/* Copia s in out con (x), dove x è plain[X], al posto di ogni X_{i} osservata. */
+static void ck_mx_unindex(const CkOptimum *o, CkPbText *out, const char *s) {
+    while (*s) {
+        int plain = isalpha((unsigned char)*s) ? o->plain[(unsigned char)*s] : 0;
+        if (plain && !strncmp(s + 1, "_{i}", 4)) { ck_pb_put(out, "(%c)", plain); s += 5; }
+        else ck_pb_put(out, "%c", *s++);
+    }
 }
 
 /* n scritta come un fatto noto più un numero non negativo, o NULL: da
@@ -169759,8 +169801,9 @@ static int ck_mx_source(CkOptimum *o, CkLaWork *work, char *source, const char *
     o->likelihood = ck_la_take(s, "\\operatorname{MLE}");
     o->minimum = !o->likelihood && ck_la_take(s, "\\operatorname{argmin}");
     if ((!o->likelihood && !o->minimum && !ck_la_take(s, "\\operatorname{argmax}")) || !ck_la_take(s, "_") || !ck_la_take(s, "{")) return 0;
-    for (int c = 0; c < 128; c++) if (isalpha(c) && c != 'e') o->letters[c] = ck_tp_variable(c);
+    for (int c = 0; c < 128; c++) if (isalpha(c) && c != 'e' && c != 'i') o->letters[c] = ck_tp_variable(c);
     if (!ck_mx_interval(o, &r) || !ck_la_take(s, "}") || !ck_la_take(s, "(")) return 0;
+    o->variable[0] = (char)o->t;
     if (o->t == 'e' || (o->low && ck_mentions(o->low, (char)o->t)) || (o->high && ck_mentions(o->high, (char)o->t))) return 0;
     const CkNode *t = ck_tp_variable(o->t);
     if (o->low) {
@@ -169781,6 +169824,7 @@ static int ck_mx_source(CkOptimum *o, CkLaWork *work, char *source, const char *
             if (o->size == o->t || o->size == o->indicated || o->indicated == o->t || o->size == 'e' || o->indicated == 'e') return 0;
             ck_ev_declare(ck_positive, (char)o->size);
             o->letters[o->indicated] = NULL;
+            o->plain[o->indicated] = (char)o->observed;
         }
         for (int i = 0; i < o->count; i++) if (ck_mentions(o->sample[i], (char)o->t)) return 0;
         if (!ck_mx_law(o, &r)) return 0;
@@ -169837,8 +169881,6 @@ static void ck_mx_extreme(CkOptimum *o, const CkStatistic *a) {
  * lettera observed, e deve essere un fattore solo, perché dopo
  * \sum_{i=1}^{n} una somma o un prodotto si leggerebbero in due modi. */
 static void ck_mx_statistics(CkOptimum *o, CkLaWork *work) {
-    char index[8];
-    snprintf(index, sizeof index, "%c_{i}", o->indicated);
     while (ck_status == CK_ACCEPTED && ck_word("statistic")) {
         if (o->statistics == CK_MX_STATISTICS || !o->size) { ck_reject("a statistic without a sample, or too many"); return; }
         CkStatistic *a = &o->statistic[o->statistics];
@@ -169854,14 +169896,11 @@ static void ck_mx_statistics(CkOptimum *o, CkLaWork *work) {
         if (a->extreme) continue;
         if (!(a->text = ck_ev_optional(work, "summand"))) { ck_reject("a sum without its summand"); return; }
         CkPbText plain = {0};
-        for (const char *p = a->text; *p;) {
-            if (!strncmp(p, index, 5)) { ck_pb_put(&plain, "(%c)", o->observed); p += 5; }
-            else ck_pb_put(&plain, "%c", *p++);
-        }
+        ck_mx_unindex(o, &plain, a->text);
         CkScReader r = {.input = {.at = plain.text ? plain.text : "", .work = work}, .coordinates = o->letters, .exponential = 1};
         a->summand = ck_sc_factor_source(&r);
         ck_la_space(&r.input);
-        if (!a->summand || *r.input.at || ck_status != CK_ACCEPTED || ck_mentions(a->summand, (char)o->t)) ck_reject("the summand of a statistic is not one factor without the parameter");
+        if (!a->summand || *r.input.at || ck_status != CK_ACCEPTED || ck_mx_varies(o, a->summand)) ck_reject("the summand of a statistic is not one factor without the parameter");
         else {
             /* Il segno di \ln u è quello di u - 1, dove u > 0. */
             const CkNode *decides = a->summand->kind == CK_LN ? ck_pair(CK_SUB, a->summand->a, ck_number_node(1)) : a->summand;
@@ -169870,6 +169909,15 @@ static void ck_mx_statistics(CkOptimum *o, CkLaWork *work) {
             if (a->sign) ck_mx_fact(o, a->sign > 0 ? ck_tp_variable(a->name) : ck_pair(CK_NEG, ck_tp_variable(a->name), NULL));
         }
         free(plain.text);
+    }
+}
+
+/* Vuole che le lettere delle statistiche siano nuove. */
+static void ck_mx_names(const CkOptimum *o, const char *source, const char *value) {
+    for (int i = 0; i < o->statistics && ck_status == CK_ACCEPTED; i++) {
+        char name = o->statistic[i].name;
+        if (name == 'i' || ck_mx_sampled(o, ck_tp_variable(name)) || ck_comp_letter(source, strlen(source), name) || ck_comp_letter(value, strlen(value), name))
+            ck_reject("the letter of a statistic is not new");
     }
 }
 
@@ -169905,32 +169953,38 @@ static void ck_mx_rewrite(const CkOptimum *o, CkPbText *out, const char *s) {
     }
 }
 
-/* Legge il valore e le condizioni L > 0. */
-static const CkNode *ck_mx_value(CkOptimum *o, CkLaWork *work, char *text, int *conditions) {
+/* Legge in point il valore, con tante coordinate quante sono le variabili
+ * (tra parentesi se sono più di una), e le condizioni L > 0. Ritorna 0 se non
+ * è scritto così, o se contiene una variabile. */
+static int ck_mx_value(CkOptimum *o, CkLaWork *work, char *text, const CkNode **point, int *conditions) {
     static const char joint[] = "\\quad\\text{for }";
     CkScReader r = {.input = {.at = text, .work = work}, .coordinates = o->letters, .tuple = 1, .exponential = 1};
     CkLaSource *s = &r.input;
     char *at = strstr(text, joint);
+    int count = (int)strlen(o->variable);
     if (at) *at = 0;
-    const CkNode *value = ck_sc_sum_source(&r);
+    if (count > 1 && !ck_la_take(s, "(")) return 0;
+    for (int k = 0; k < count; k++)
+        if ((k && !ck_la_take(s, ",")) || !(point[k] = ck_sc_sum_source(&r)) || ck_mx_varies(o, point[k])) return 0;
+    if (count > 1 && !ck_la_take(s, ")")) return 0;
     ck_la_space(s);
-    if (!value || *s->at) return NULL;
-    if (!at) return value;
+    if (*s->at) return 0;
+    if (!at) return 1;
     s->at = at + sizeof joint - 1;
     do {
         const CkNode *need = ck_sc_sum_source(&r);
-        if (!need || ck_mentions(need, (char)o->t) || !ck_la_take(s, ">") || !ck_la_take(s, "0")) return NULL;
+        if (!need || ck_mx_varies(o, need) || !ck_la_take(s, ">") || !ck_la_take(s, "0")) return 0;
         ck_mx_fact(o, need);
         ++*conditions;
     } while (ck_la_take(s, ","));
     ck_la_space(s);
-    return !*s->at && ck_status == CK_ACCEPTED ? value : NULL;
+    return !*s->at && ck_status == CK_ACCEPTED;
 }
 
 /* Legge l'espressione di una riga dopo la sua parola, fino a fine riga. */
 static const CkNode *ck_mx_entry(const CkOptimum *o) {
     const CkNode *n = ck_status == CK_ACCEPTED ? ck_read() : NULL;
-    if (ck_status == CK_ACCEPTED && (ck_mentions(n, (char)o->observed) || !ck_tr_line())) ck_reject("malformed certificate: an entry of the maximum");
+    if (ck_status == CK_ACCEPTED && (ck_mx_sampled(o, n) || !ck_tr_line())) ck_reject("malformed certificate: an entry of the maximum");
     return ck_status == CK_ACCEPTED ? n : NULL;
 }
 
@@ -170006,6 +170060,21 @@ static void ck_mx_domain(CkOptimum *o) {
     }
 }
 
+/* 320b. Controlla che total sia la somma sul campione di one, dove le lettere
+ * delle osservazioni stanno per X_{i}: total è lineare nelle statistiche e in
+ * n, e con gli addendi al posto delle somme e 1 al posto di n diventa one. */
+static void ck_mx_total(CkOptimum *o, const CkNode *total, const CkNode *one) {
+    const CkNode *with[256] = {0};
+    if (ck_status != CK_ACCEPTED) return;
+    if (ck_mx_degree(o, total) != 1) { ck_reject("the score is not a sum over the sample"); return; }
+    for (int i = 0; i < o->statistics; i++) {
+        if (o->statistic[i].extreme && ck_mentions(total, o->statistic[i].name)) { ck_reject("the score contains an extreme of the sample"); return; }
+        with[(unsigned char)o->statistic[i].name] = o->statistic[i].summand;
+    }
+    with[o->size] = ck_number_node(1);
+    ck_mx_identity(o, ck_ev_fill(total, with), one);
+}
+
 /* 320b. Controlla che score sia la derivata di \ell. */
 static void ck_mx_check_score(CkOptimum *o, const CkNode *score) {
     char t = (char)o->t;
@@ -170019,17 +170088,7 @@ static void ck_mx_check_score(CkOptimum *o, const CkNode *score) {
     }
     ck_mx_positive(o, o->function, "the density is not positive on its support");
     const CkNode *one = ck_mx_score(o->function, t);
-    if (o->size) {
-        const CkNode *with[256] = {0};
-        if (ck_mx_degree(o, score) != 1) { ck_reject("the score is not a sum over the sample"); return; }
-        for (int i = 0; i < o->statistics; i++) {
-            if (o->statistic[i].extreme && ck_mentions(score, o->statistic[i].name)) { ck_reject("the score contains an extreme of the sample"); return; }
-            with[(unsigned char)o->statistic[i].name] = o->statistic[i].summand;
-        }
-        with[o->size] = ck_number_node(1);
-        ck_mx_identity(o, ck_ev_fill(score, with), one);
-        return;
-    }
+    if (o->size) { ck_mx_total(o, score, one); return; }
     const CkNode *sum = ck_number_node(0);
     for (int i = 0; i < o->count; i++) {
         const CkNode *with[256] = {0};
@@ -170066,46 +170125,97 @@ static const CkNode *ck_mx_boundary(CkOptimum *o, const CkNode *value, int *side
     return end;
 }
 
-/* Il certificato maximum. */
-static CkAnswer ck_maximum(const char **text, const char **why, long long steps, const CkExpected *expected) {
-    char *source = NULL, *answer = NULL, *value = NULL;
-    const char *claim = NULL;
-    CkPbText plain = {0};
-    CkOptimum o = {0};
-    int conditions = 0, side = 0;
-    ck_begin(*text, steps);
+/* I testi di un certificato di questo capitolo o del 321, posseduti: la
+ * richiesta, la risposta, il punto, e il punto con le lettere delle
+ * statistiche al posto delle somme. */
+typedef struct {
+    char *source, *answer, *value;
+    CkPbText plain;
+} CkOptimumText;
+
+/* Comincia il certificato di nome kind e ne legge l'intestazione. */
+static int ck_mx_begin(CkOptimumText *t, CkLaWork *work, const char *text, long long steps, const char *kind) {
+    ck_begin(text, steps);
     ck_positive[0] = ck_nonzero[0] = '\0';
     ck_unit_letter = 0;
-    CkLaWork work = {(unsigned long long)ck_eval_limit, CK_ARENA_BYTES};
-    if (!ck_word("certificate") || !ck_word("maximum") || !ck_tr_line() || !ck_word("version") || !ck_word("1") || !ck_tr_line() ||
-        !(source = ck_la_source_text(&work)) || !(answer = ck_ls_answer_text(&work, 0)) || !(value = ck_ev_optional(&work, "value"))) {
-        ck_reject("malformed certificate: the header of the maximum");
-        goto done;
-    }
+    *work = (CkLaWork){(unsigned long long)ck_eval_limit, CK_ARENA_BYTES};
+    if (ck_word("certificate") && ck_word(kind) && ck_tr_line() && ck_word("version") && ck_word("1") && ck_tr_line() &&
+        (t->source = ck_la_source_text(work)) && (t->answer = ck_ls_answer_text(work, 0)) && (t->value = ck_ev_optional(work, "value"))) return 1;
+    ck_reject("malformed certificate: the header of the maximum");
+    return 0;
+}
 
-    /* La lettera dell'osservazione è nuova. */
-    for (int c = 'z'; c >= 'a' && !o.observed; c--)
-        if (c != 'e' && c != 'i' && !strchr(source, c) && !strchr(value, c)) o.observed = c;
-    for (int c = 'Z'; c >= 'A' && !o.observed; c--)
-        if (!strchr(source, c) && !strchr(value, c)) o.observed = c;
-    if (!o.observed) { ck_unsupported("every letter is used in the request"); goto done; }
+/* Legge in point il punto dichiarato, che deve essere definito. */
+static void ck_mx_stated(CkOptimum *o, CkLaWork *work, CkOptimumText *t, const CkNode **point, int *conditions) {
+    if (ck_status != CK_ACCEPTED) return;
+    ck_mx_rewrite(o, &t->plain, t->value);
+    if (!t->plain.text || !ck_mx_value(o, work, t->plain.text, point, conditions)) {
+        if (ck_status == CK_ACCEPTED) ck_reject("the stated point is not an expression without the variable, with conditions L > 0");
+        return;
+    }
+    for (int k = 0; o->variable[k]; k++)
+        if (!ck_mx_signs(o, point[k]) && ck_status == CK_ACCEPTED) ck_unsupported("the stated point is not known to be defined");
+}
+
+/* Controlla la fine del certificato e la risposta: il punto, oppure se è vera
+ * l'uguaglianza con il punto scritto in claim. Due punti sono diversi se lo è
+ * una coordinata. */
+static void ck_mx_answer(CkOptimum *o, CkLaWork *work, const CkOptimumText *t, const char *claim, const CkNode *const *point, int conditions) {
+    if (ck_status == CK_ACCEPTED && (!ck_word("end") || !ck_tr_line())) ck_reject("the end of the maximum is missing");
+    if (ck_status != CK_ACCEPTED) return;
+    if (!claim) { if (strcmp(t->answer, t->value)) ck_reject("the answer is not the certified point"); return; }
+    if (conditions) { ck_unsupported("an equality needs a maximum without conditions"); return; }
+    CkPbText other = {0};
+    const CkNode *stated[CK_MX_VARIABLES] = {0};
+    ck_mx_rewrite(o, &other, claim);
+    int read = other.text && ck_mx_value(o, work, other.text, stated, &conditions) && !conditions, differ = 0, equal = 0;
+    free(other.text);
+    if (!read) { if (ck_status == CK_ACCEPTED) ck_unsupported("the other side of the equality is not an expression"); return; }
+    if (!strcmp(t->answer, "true")) { for (int k = 0; o->variable[k]; k++) ck_mx_identity(o, stated[k], point[k]); return; }
+    if (strcmp(t->answer, "false")) { ck_reject("the answer to an equality is true or false"); return; }
+    for (int k = 0; o->variable[k] && ck_status == CK_ACCEPTED; k++) {
+        const CkNode *gap = ck_pair(CK_SUB, stated[k], point[k]);
+        int sign = ck_mx_equal(stated[k], point[k]) ? 0 : ck_only_letter(gap, 0) ? ck_constant_sign(gap) : 2;
+        differ |= sign == 1 || sign == -1;
+        equal += !sign;
+    }
+    if (ck_status != CK_ACCEPTED || differ) return;
+    if (equal == (int)strlen(o->variable)) ck_reject("the two points are equal");
+    else ck_unsupported("the two points are not two different numbers");
+}
+
+/* Chiude il certificato, libera i testi e ritorna l'esito. */
+static CkAnswer ck_mx_finish(CkOptimum *o, CkOptimumText *t, const char **text, const char **why, const CkExpected *expected) {
+    if (ck_status == CK_ACCEPTED) ck_expect_theorem(expected, t->source, t->answer);
+    CkAnswer found = ck_status;
+    *why = ck_reason;
+    if (ck_cursor > *text) *text = ck_cursor;
+    ck_positive[0] = ck_nonzero[0] = '\0';
+    ck_finish();
+    for (int i = 0; i < o->statistics; i++) free(o->statistic[i].text);
+    free(t->plain.text); free(t->source); free(t->answer); free(t->value);
+    return found;
+}
+
+/* Il certificato maximum. */
+static CkAnswer ck_maximum(const char **text, const char **why, long long steps, const CkExpected *expected) {
+    const char *claim = NULL;
+    const CkNode *point = NULL;
+    CkOptimumText given = {0};
+    CkOptimum o = {0};
+    CkLaWork work;
+    int conditions = 0, side = 0;
+    if (!ck_mx_begin(&given, &work, *text, steps, "maximum") || !(o.observed = ck_mx_fresh(&o, given.source, given.value))) goto done;
+    char *source = given.source;
     if (!ck_mx_source(&o, &work, source, &claim)) { if (ck_status == CK_ACCEPTED) ck_unsupported("the source is not a request for a maximum in one real variable"); goto done; }
     if (o.likelihood) ck_mx_support(&o);
     ck_mx_statistics(&o, &work);
     ck_mx_domain(&o);
+    ck_mx_names(&o, source, given.value);
     if (ck_status != CK_ACCEPTED) goto done;
-    for (int i = 0; i < o.statistics; i++)
-        if (o.statistic[i].name == 'i' || o.statistic[i].name == o.observed || ck_comp_letter(source, strlen(source), o.statistic[i].name) ||
-            ck_comp_letter(value, strlen(value), o.statistic[i].name)) {
-            ck_reject("the letter of a statistic is not new");
-            goto done;
-        }
-
     for (int i = 0; i < o.statistics; i++) if (o.statistic[i].extreme) ck_mx_extreme(&o, &o.statistic[i]);
-    ck_mx_rewrite(&o, &plain, value);
-    const CkNode *point = plain.text ? ck_mx_value(&o, &work, plain.text, &conditions) : NULL;
-    if (!point || ck_mentions(point, (char)o.t)) { if (ck_status == CK_ACCEPTED) ck_reject("the stated point is not an expression without the variable, with conditions L > 0"); goto done; }
-    if (!ck_mx_signs(&o, point)) { if (ck_status == CK_ACCEPTED) ck_unsupported("the stated point is not known to be defined"); goto done; }
+    ck_mx_stated(&o, &work, &given, &point, &conditions);
+    if (ck_status != CK_ACCEPTED) goto done;
 
     /* Il segno della derivata. */
     char t = (char)o.t;
@@ -170147,37 +170257,279 @@ static CkAnswer ck_maximum(const char **text, const char **why, long long steps,
         ck_mx_positive(&o, entry, "the stated point is not below the upper end of the set");
         ck_mx_identity(&o, entry, ck_pair(CK_SUB, o.high, point));
     }
-    if (ck_status == CK_ACCEPTED && (!ck_word("end") || !ck_tr_line())) ck_reject("the end of the maximum is missing");
+    ck_mx_answer(&o, &work, &given, claim, &point, conditions);
+done:
+    return ck_mx_finish(&o, &given, text, why, expected);
+}
+
+/* =============================================================================
+ * 321. I MINIMI QUADRATI COME COMPLETAMENTO DEI QUADRATI
+ * =============================================================================
+ *
+ * A che cosa serve. La retta di regressione è il punto (a, b) in cui una somma
+ * di quadrati è più piccola:
+ *
+ *     \operatorname{argmin}_{(a,b)\in\mathbb{R}^{2}}
+ *         (\sum_{i=1}^{n}(Y_{i}-a-b X_{i})^{2})
+ *
+ * Non serve sapere che è una regressione: è un polinomio di secondo grado
+ * nelle variabili, e la domanda è di algebra lineare.
+ *
+ *     certificate completed-squares
+ *     version 1
+ *     source N ...  answer N ...  value N ...   come nel capitolo 320
+ *     statistic S sum, summand N ...            come nel capitolo 320
+ *     total D                una riga per ogni somma sul campione, in ordine
+ *     order v_1 ... v_k      le variabili, in un ordine qualunque
+ *     weight d_j             poi le k - j righe "shear s_{jl}", l > j
+ *     least c                il valore minimo
+ *     end
+ *
+ * 321a. LE SOMME SUL CAMPIONE. La sorgente è una somma di termini
+ * C \sum_{i=1}^{n} F(X_{i}, Y_{i}, ...), con C senza osservazioni, e di
+ * un'espressione R senza osservazioni. D è una di quelle somme, senza C,
+ * scritta con le statistiche: è lineare in quelle e in n, e l'addendo si
+ * confronta con F (320b). Una somma con estremi numerici si scrive per intero.
+ *
+ * 321b. IL COMPLETAMENTO. Sia q la funzione, con le D al posto delle somme (o
+ * la sua opposta per argmax), t il punto
+ * dichiarato e u_j = v_j - t_j. Il verificatore controlla l'identità
+ *
+ *     q(v) = c + \sum_j d_j (u_j + \sum_{l>j} s_{jl} u_l)^2,
+ *
+ * con d_j > 0, e d_j, s_{jl}, c e t senza variabili. Allora q >= c. Vale
+ * l'uguale solo se tutte le forme sono zero: l'ultima è u_k, quindi u_k = 0;
+ * la penultima diventa u_{k-1}, quindi u_{k-1} = 0; e così via. Il minimo è
+ * raggiunto in t e in nessun altro punto. Che esista e sia uno solo non è
+ * un'ipotesi: lo dicono i pesi positivi. Con la retta di regressione il
+ * secondo peso è (n \sum X_i^2 - (\sum X_i)^2)/n, positivo quando le X_i non
+ * sono tutte uguali.
+ *
+ * Il teorema. Per ogni valore reale delle osservazioni e delle altre lettere
+ * con cui le condizioni scritte in value valgono, value è l'unico punto di
+ * minimo (massimo per argmax) della funzione su tutto \mathbb{R}^k. Con answer
+ * true o false la risposta riguarda l'uguaglianza della sorgente. */
+
+enum { CK_SQ_TERMS = 64, CK_SQ_SUMS = 8 };
+
+/* La funzione di una richiesta: le sums somme sul campione, ognuna con il suo
+ * fattore by[] e l'addendo one[] in cui le lettere nuove stanno per le
+ * osservazioni, più rest (NULL se non c'è). Nomi, fatti e statistiche sono
+ * quelli di un problema di massimo. */
+typedef struct {
+    CkOptimum of;
+    int sums;
+    const CkNode *by[CK_SQ_SUMS], *one[CK_SQ_SUMS], *rest;
+} CkSquares;
+
+/* Legge le variabili: v\in\mathbb{R} oppure (v,w)\in\mathbb{R}^{2}. */
+static int ck_sq_variables(CkOptimum *o, CkLaSource *s) {
+    int tuple = ck_la_take(s, "("), count = 0, name;
+    long long dimension;
+    do {
+        if (count == CK_MX_VARIABLES || !ck_lu_letter(s, &name) || name == 'e' || strchr(o->variable, name)) return 0;
+        o->variable[count++] = (char)name;
+    } while (tuple && ck_la_take(s, ","));
+    if (tuple && (count < 2 || !ck_la_take(s, ")"))) return 0;
+    if (!ck_la_take(s, "\\in") || !ck_la_take(s, "\\mathbb{R}")) return 0;
+    if (!tuple) return 1;
+    if (!ck_la_take(s, "^")) return 0;
+    int braced = ck_la_take(s, "{");
+    return ck_la_bound_integer(s, &dimension, 0, !braced) && (!braced || ck_la_take(s, "}")) && dimension == count;
+}
+
+/* Aggiunge term alla somma *sum. */
+static void ck_sq_add(const CkNode **sum, const CkNode *term) { *sum = *sum ? ck_pair(CK_ADD, *sum, term) : term; }
+
+/* 321a. Legge una somma dopo \sum, moltiplicata per by. Con l'estremo n è sul
+ * campione, e l'indice è i, che compare solo in X_{i}; con due interi si scrive
+ * per intero. */
+static int ck_sq_sum(CkSquares *q, CkScReader *r, const CkNode *by) {
+    CkOptimum *o = &q->of;
+    CkLaSource *s = &r->input;
+    long long from, to = 0;
+    if (!ck_la_take(s, "_") || !ck_la_take(s, "{")) return 0;
+    ck_la_space(s);
+    int index = (unsigned char)*s->at, size = 0;
+    if (!isalpha(index) || index == 'e' || strchr(o->variable, index)) return 0;
+    s->at++;
+    if (!ck_la_take(s, "=") || !ck_la_bound_integer(s, &from, 0, 0) || !ck_la_take(s, "}") || !ck_la_take(s, "^") || !ck_la_take(s, "{")) return 0;
+    ck_la_space(s);
+    if (isdigit((unsigned char)*s->at)) { if (!ck_la_bound_integer(s, &to, 0, 0)) return 0; }
+    else if (!ck_lu_letter(s, &size)) return 0;
+    if (!ck_la_take(s, "}")) return 0;
+
+    /* La lettera i si può usare solo qui, come indice. */
+    const CkNode *outside = o->letters[index];
+    if (index == 'i') o->letters[index] = ck_tp_variable(index);
+    const CkNode *term = ck_sc_product_source(r);
+    o->letters[index] = outside;
+    if (!term) return 0;
+    if (!size) {
+        if (to < from || to - from >= CK_SQ_TERMS) { ck_unsupported("a sum with too many terms, or none"); return 0; }
+        for (long long i = from; i <= to && ck_status == CK_ACCEPTED; i++) {
+            const CkNode *with[256] = {0};
+            with[index] = ck_number_node(i);
+            ck_sq_add(&q->rest, ck_pair(CK_MUL, by, ck_ev_fill(term, with)));
+        }
+        return ck_status == CK_ACCEPTED;
+    }
+    if (index != 'i' || from != 1 || (o->size && o->size != size) || size == 'e' || strchr(o->variable, size) || o->plain[size]) return 0;
+    if (ck_mentions(term, 'i') || ck_mentions(term, (char)size)) { ck_unsupported("the index or the size of the sample is inside the sum"); return 0; }
+    if (q->sums == CK_SQ_SUMS) { ck_unsupported("too many sums over the sample"); return 0; }
+    o->size = size;
+    ck_ev_declare(ck_positive, (char)size);
+    q->by[q->sums] = by;
+    q->one[q->sums++] = term;
+    return ck_status == CK_ACCEPTED;
+}
+
+/* Il \sum fuori dalle parentesi nel termine che comincia in s, o NULL. */
+static char *ck_sq_ahead(char *s) {
+    int depth = 0;
+    for (; *s && depth >= 0 && (depth || (*s != '+' && *s != '-')); s++) {
+        if (!depth && ck_la_command_at(s, "\\sum")) return s;
+        depth += (*s == '(' || *s == '{') - (*s == ')' || *s == '}');
+    }
+    return NULL;
+}
+
+/* Legge la richiesta, con le osservazioni già sostituite dalle loro lettere. */
+static int ck_sq_source(CkSquares *q, CkLaWork *work, char *text) {
+    CkOptimum *o = &q->of;
+    CkScReader r = {.input = {.at = text, .work = work}, .coordinates = o->letters, .tuple = 1, .exponential = 1};
+    CkLaSource *s = &r.input;
+    (void)ck_la_take(s, "\\displaystyle");
+    o->minimum = ck_la_take(s, "\\operatorname{argmin}");
+    if ((!o->minimum && !ck_la_take(s, "\\operatorname{argmax}")) || !ck_la_take(s, "_") || !ck_la_take(s, "{") || !ck_sq_variables(o, s) || !ck_la_take(s, "}") || !ck_la_take(s, "("))
+        return 0;
+    for (int terms = 0; !ck_la_take(s, ")"); terms++) {
+        int minus = ck_la_take(s, "-");
+        if (!minus && !ck_la_take(s, "+") && terms) return 0;
+        char *sum = ck_sq_ahead(text + (s->at - text));
+        if (!sum) {
+            const CkNode *term = ck_sc_product_source(&r);
+            if (!term || ck_mx_sampled(o, term)) return 0;
+            ck_sq_add(&q->rest, minus ? ck_pair(CK_NEG, term, NULL) : term);
+            continue;
+        }
+
+        /* Il fattore davanti alla somma si legge fermandosi prima di \sum. */
+        const CkNode *by = ck_number_node(minus ? -1 : 1);
+        ck_la_space(s);
+        if (s->at < sum) {
+            char *cut = sum;
+            while (cut > s->at && isspace((unsigned char)cut[-1])) cut--;
+            if (cut - s->at > 5 && !strncmp(cut - 5, "\\cdot", 5)) cut -= 5;
+            char kept = *cut;
+            *cut = 0;
+            const CkNode *factor = ck_sc_product_source(&r);
+            ck_la_space(s);
+            int whole = factor && !*s->at && !ck_mx_sampled(o, factor);
+            *cut = kept;
+            if (!whole) return 0;
+            by = ck_pair(CK_MUL, by, factor);
+        }
+        s->at = sum + 4;
+        if (!ck_sq_sum(q, &r, by)) return 0;
+    }
+    ck_la_space(s);
+    return !*s->at && (q->sums || q->rest) && ck_status == CK_ACCEPTED;
+}
+
+/* Legge la riga word: un'espressione definita, senza variabili. */
+static const CkNode *ck_sq_line(CkOptimum *o, const char *word) {
+    const CkNode *n = ck_mx_line(o, word);
+    if (ck_status != CK_ACCEPTED) return NULL;
+    if (ck_mx_varies(o, n)) ck_reject("an entry of the completed squares contains a variable");
+    else if (!ck_mx_signs(o, n) && ck_status == CK_ACCEPTED) ck_unsupported("an entry of the completed squares is not known to be defined");
+    return ck_status == CK_ACCEPTED ? n : NULL;
+}
+
+/* 321b. Legge pesi e forme, e ritorna c + \sum_j d_j (u_j + ...)^2. */
+static const CkNode *ck_sq_forms(CkOptimum *o, const CkNode *const *point) {
+    int count = (int)strlen(o->variable), used = 0;
+    const CkNode *away[CK_MX_VARIABLES], *sum = NULL;
+    if (ck_status == CK_ACCEPTED && !ck_word("order")) ck_reject("the order of the variables is missing");
+    for (int j = 0; j < count && ck_status == CK_ACCEPTED; j++) {
+        ck_skip();
+        const char *at = *ck_cursor ? strchr(o->variable, *ck_cursor) : NULL;
+        int k = at ? (int)(at - o->variable) : -1;
+        if (k < 0 || (used & (1 << k))) { ck_reject("the order of the variables is not a permutation"); return NULL; }
+        ck_cursor++;
+        used |= 1 << k;
+        away[j] = ck_pair(CK_SUB, ck_tp_variable(o->variable[k]), point[k]);
+    }
+    if (ck_status == CK_ACCEPTED && !ck_tr_line()) ck_reject("the order of the variables is not a permutation");
+    for (int j = 0; j < count && ck_status == CK_ACCEPTED; j++) {
+        const CkNode *weight = ck_sq_line(o, "weight"), *form = away[j];
+        ck_mx_positive(o, weight, "a weight of the completed squares is not positive");
+        for (int l = j + 1; l < count && ck_status == CK_ACCEPTED; l++) form = ck_pair(CK_ADD, form, ck_pair(CK_MUL, ck_sq_line(o, "shear"), away[l]));
+        ck_sq_add(&sum, ck_pair(CK_MUL, weight, ck_pair(CK_MUL, form, form)));
+    }
+    const CkNode *least = ck_sq_line(o, "least");
+    return ck_status == CK_ACCEPTED ? ck_pair(CK_ADD, least, sum) : NULL;
+}
+
+/* Il certificato completed-squares. */
+static CkAnswer ck_completed_squares(const char **text, const char **why, long long steps, const CkExpected *expected) {
+    char *end;
+    int depth = 0;
+    const CkNode *point[CK_MX_VARIABLES] = {0};
+    CkOptimumText given = {0};
+    CkPbText plain = {0};
+    CkSquares q = {0};
+    CkOptimum *o = &q.of;
+    CkLaWork work;
+    int conditions = 0;
+    if (!ck_mx_begin(&given, &work, *text, steps, "completed-squares")) goto done;
+
+    /* Ogni X_{i} della sorgente diventa una lettera nuova, e X da sola non si
+     * può più usare. */
+    for (int k = 0; k < 128; k++) if (isalpha(k) && k != 'e' && k != 'i') o->letters[k] = ck_tp_variable(k);
+    for (const char *s = given.source; (s = strstr(s, "_{i}")) && ck_status == CK_ACCEPTED; s++) {
+        int name = s > given.source ? (unsigned char)s[-1] : 0;
+        const char *word = s;
+        while (word > given.source && isalpha((unsigned char)word[-1])) word--;
+        int command = word > given.source && word[-1] == '\\';
+        if (!isalpha(name) || name == 'e' || name == 'i' || command) { ck_unsupported("an index i on something that is not one letter"); goto done; }
+        if (!o->plain[name]) o->plain[name] = (char)ck_mx_fresh(o, given.source, given.value);
+        o->letters[name] = NULL;
+    }
     if (ck_status != CK_ACCEPTED) goto done;
 
-    /* La risposta. */
-    if (!claim) { if (strcmp(answer, value)) ck_reject("the answer is not the certified point"); }
-    else if (conditions) ck_unsupported("an equality needs a maximum without conditions");
-    else {
-        CkPbText other = {0};
-        ck_mx_rewrite(&o, &other, claim);
-        const CkNode *stated = other.text ? ck_mx_value(&o, &work, other.text, &conditions) : NULL;
-        free(other.text);
-        const CkNode *gap = stated && !conditions ? ck_pair(CK_SUB, stated, point) : NULL;
-        if (!gap || ck_mentions(stated, t)) { if (ck_status == CK_ACCEPTED) ck_unsupported("the other side of the equality is not an expression"); }
-        else if (!strcmp(answer, "true")) ck_mx_identity(&o, stated, point);
-        else if (strcmp(answer, "false")) ck_reject("the answer to an equality is true or false");
-        else {
-            int sign = ck_only_letter(gap, 0) ? ck_constant_sign(gap) : 2;
-            if (sign == 2) ck_unsupported("the two points are not two different numbers");
-            else if (!sign) ck_reject("the two points are equal");
-        }
+    /* La richiesta finisce al primo "=" fuori dalle parentesi: dopo c'è il
+     * punto, che si legge più avanti com'è scritto. */
+    for (end = given.source; *end && (depth || *end != '='); end++) depth += (*end == '(' || *end == '{') - (*end == ')' || *end == '}');
+    const char *claim = *end ? end + 1 : NULL;
+    if (claim) *end = 0;
+    ck_mx_unindex(o, &plain, given.source);
+    if (claim) *end = '=';
+    if (!plain.text || !ck_sq_source(&q, &work, plain.text)) {
+        if (ck_status == CK_ACCEPTED) ck_unsupported("the source is not a request for a minimum over real coordinates");
+        goto done;
     }
-    ck_expect_theorem(expected, source, answer);
-done:;
-    CkAnswer found = ck_status;
-    *why = ck_reason;
-    if (ck_cursor > *text) *text = ck_cursor;
-    ck_positive[0] = ck_nonzero[0] = '\0';
-    ck_finish();
-    for (int i = 0; i < o.statistics; i++) free(o.statistic[i].text);
-    free(plain.text); free(source); free(answer); free(value);
-    return found;
+    for (const char *v = o->variable; *v; v++) if (o->plain[(unsigned char)*v]) { ck_reject("a variable is also an observation"); goto done; }
+    ck_mx_statistics(o, &work);
+    ck_mx_names(o, given.source, given.value);
+    for (int i = 0; i < o->statistics && ck_status == CK_ACCEPTED; i++) if (o->statistic[i].extreme) ck_reject("a sum of squares has no extreme of the sample");
+    ck_mx_stated(o, &work, &given, point, &conditions);
+
+    /* La funzione, e la sua scrittura come somma di quadrati. */
+    const CkNode *whole = q.rest;
+    for (int k = 0; k < q.sums && ck_status == CK_ACCEPTED; k++) {
+        const CkNode *total = ck_mx_line(o, "total");
+        ck_mx_total(o, total, q.one[k]);
+        if (ck_status == CK_ACCEPTED && !ck_mx_signs(o, q.one[k])) ck_unsupported("the function is not known to be defined");
+        if (ck_status == CK_ACCEPTED) ck_sq_add(&whole, ck_pair(CK_MUL, q.by[k], total));
+    }
+    if (ck_status == CK_ACCEPTED && !ck_mx_signs(o, whole)) ck_unsupported("the function is not known to be defined");
+    const CkNode *squares = ck_sq_forms(o, point);
+    if (ck_status == CK_ACCEPTED) ck_mx_identity(o, o->minimum ? whole : ck_pair(CK_NEG, whole, NULL), squares);
+    ck_mx_answer(o, &work, &given, claim, point, conditions);
+done:
+    free(plain.text);
+    return ck_mx_finish(o, &given, text, why, expected);
 }
 
 /* =============================================================================
@@ -170771,6 +171123,7 @@ static CkAnswer ck_check_request(const char **text,const char **why,long long st
     if (!strncmp(start, "certificate expectation", 23) && isspace((unsigned char)start[23])) return ck_expectation(text, why, steps, expected);
     if (!strncmp(start, "certificate estimability", 24) && isspace((unsigned char)start[24])) return ck_estimability(text, why, steps, expected);
     if (!strncmp(start, "certificate maximum", 19) && isspace((unsigned char)start[19])) return ck_maximum(text, why, steps, expected);
+    if (!strncmp(start, "certificate completed-squares", 29) && isspace((unsigned char)start[29])) return ck_completed_squares(text, why, steps, expected);
     if (!strncmp(start, "certificate composition", 23) && isspace((unsigned char)start[23])) return ck_composition(text, why, steps, expected);
     if (!strncmp(start, "certificate moment-mean", 23) && isspace((unsigned char)start[23])) return ck_moment_mean(text, why, steps, expected);
     static const char derivation[]="certificate cs-derive";

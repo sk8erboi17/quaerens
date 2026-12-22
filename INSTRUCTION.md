@@ -3964,8 +3964,46 @@ request, the point, the derivative, and either the constant, the increasing
 function and the factor, or the end of the support that touches the sample.
 The checker takes the density from its own table, differentiates it, and
 verifies that the derivative summed over the sample is the one stated.
-The script `tools/fuzz/fuzz_statistics.py` compares random expectations and
-random maxima with numerical oracles and alters their certificates.
+
+**Least squares** (chapter 321). A request with several variables, or whose
+function contains sums, is decided when the function has degree two in the
+variables. The subscript is `m\in\mathbb{R}` or a list of up to four letters
+with the matching dimension, `(a,b)\in\mathbb{R}^{2}`:
+
+```latex
+\operatorname{argmin}_{(a,b)\in\mathbb{R}^{2}}(\sum_{i=1}^{n}(Y_{i}-a-bX_{i})^{2})              % the regression line
+\operatorname{argmin}_{m\in\mathbb{R}}(\frac{1}{n}\sum_{i=1}^{n}(X_{i}-m)^{2})                 % \frac{\sum_{i=1}^{n} X_{i}}{n}
+\operatorname{argmin}_{b\in\mathbb{R}}(\sum_{i=1}^{n}W_{i}(Y_{i}-bX_{i})^{2}+kb^{2})          % weights and a penalty
+\operatorname{argmin}_{(a,b)\in\mathbb{R}^{2}}(\sum_{j=0}^{2}(a+bj-j^{2})^{2}) = (-\frac{1}{3},2)  % true
+```
+
+The function is a sum of terms. A term may be an expression, or a sum with an
+optional factor in front. A sum over the sample is written
+`\sum_{i=1}^{n}`, and what follows it, up to the next `+` or `-`, is its
+summand. There the observations are single letters with the index `i`; the
+index and `n` cannot appear on their own, and outside these sums `i` has no
+meaning. A sum with two whole numbers, `\sum_{j=0}^{2}`, has at most 64 terms
+and may use its index as a number.
+
+The program expands the function, groups the powers of the observations into
+finitely many sums, and completes the squares. The answer is the only minimum
+(maximum for `argmax`) over all real values of the variables. Where the sign of
+a coefficient is not known, it becomes a condition: for the regression line,
+`n \cdot \sum_{i=1}^{n} X_{i}^{2} - \left(\sum_{i=1}^{n} X_{i}\right)^{2}>0`,
+which says that the `X_{i}` are not all equal. The program does not decide a
+minimum reached at more than one point, a function of another degree, a model
+that is not linear in the variables, an equality that depends on the sample, or
+an answer too long to be written, as may happen with three letters and several
+penalties.
+
+The certificate (`certificate completed-squares`, chapter 321 of `checker.c`)
+holds the point, the sums over the sample, the coefficients of the squares and
+the least value. The checker verifies that every sum is the sum of its summand,
+that the function is identically the constant plus the squares, and that each
+coefficient is positive.
+
+The script `tools/fuzz/fuzz_statistics.py` compares random expectations, maxima
+and least squares with independent oracles and alters their certificates.
 
 **Estimability under a binomial law** (chapters 44 and 318). The request
 `\operatorname{Estimable}_{X\sim\operatorname{Bin}(n,p)}(g)` asks for which

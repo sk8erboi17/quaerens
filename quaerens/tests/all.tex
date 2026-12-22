@@ -29807,6 +29807,60 @@ domain errors, mismatched thresholds and the use of distinct model symbols.
 \end{enumerate}
 
 
+% FILE: least_squares
+\subsection{Least squares by completing the squares}
+The point where a function of degree two in one to four real variables is
+smallest or largest: a mean, a weighted mean, a regression line, a parabola, a
+line with a penalty. The function is a sum over a sample of $n$ observations,
+a sum with numeric ends, or an expression, and it is rewritten as a constant
+plus squares with positive coefficients. The first eighteen requests are solved; the
+next three equalities are true, and the three after them are false. The nine that
+follow must stay without a verdict: a minimum reached on a whole line, a saddle,
+a function without a lower bound, a fourth power, an equality that depends on
+the sample, a coefficient that is always negative. The last four are not
+requests of this kind: an index used as a number, an observation outside its
+sum, a dimension that does not agree with the variables.
+\begin{enumerate}
+\item $\displaystyle \operatorname{argmin}_{(a,b)\in\mathbb{R}^{2}}(\sum_{i=1}^{n}(Y_{i}-a-b X_{i})^{2})$
+\item $\displaystyle \operatorname{argmin}_{m\in\mathbb{R}}(\sum_{i=1}^{n} (X_{i}-m)^{2})$
+\item $\displaystyle \operatorname{argmin}_{b\in\mathbb{R}}(\sum_{i=1}^{n} (Y_{i}-b X_{i})^{2})$
+\item $\displaystyle \operatorname{argmin}_{m\in\mathbb{R}}(\sum_{i=1}^{n} W_{i}(X_{i}-m)^{2})$
+\item $\displaystyle \operatorname{argmin}_{b\in\mathbb{R}}(\sum_{i=1}^{n} (Y_{i}-b X_{i})^{2}+k b^{2})$
+\item $\displaystyle \operatorname{argmin}_{(a,b)\in\mathbb{R}^{2}}((1-a)^{2}+(2-a-b)^{2}+(4-a-2b)^{2})$
+\item $\displaystyle \operatorname{argmin}_{(a,b)\in\mathbb{R}^{2}}(\sum_{j=0}^{2}(a+b j-j^{2})^{2})$
+\item $\displaystyle \operatorname{argmin}_{m\in\mathbb{R}}(\sum_{j=1}^{5}(m-j)^{2})$
+\item $\displaystyle \operatorname{argmin}_{b\in\mathbb{R}}((y-b x)^{2}+(z-b w)^{2})$
+\item $\displaystyle \operatorname{argmin}_{(a,b,c)\in\mathbb{R}^{3}}(\sum_{j=0}^{3}(a+b j+c j^{2}-2^{j})^{2})$
+\item $\displaystyle \operatorname{argmax}_{m\in\mathbb{R}}(4m-m^{2})$
+\item $\displaystyle \operatorname{argmax}_{(a,b)\in\mathbb{R}^{2}}(-\sum_{i=1}^{n}(X_{i}-a)^{2}-\sum_{i=1}^{n}(Y_{i}-b)^{2})$
+\item $\displaystyle \operatorname{argmin}_{(a,b)\in\mathbb{R}^{2}}(a^{2}+a b+b^{2}-3a)$
+\item $\displaystyle \operatorname{argmin}_{(a,b)\in\mathbb{R}^{2}}(\frac{1}{2n}\sum_{i=1}^{n}(Y_{i}-a-bX_{i})^{2}+\frac{k}{2}b^{2})$
+\item $\displaystyle \operatorname{argmin}_{(a,b,c)\in\mathbb{R}^{3}}(\frac{1}{n}\sum_{i=1}^{n}(Y_{i}-a-bX_{i}-cX_{i}^{2})^{2})$
+\item $\displaystyle \operatorname{argmin}_{m\in\mathbb{R}}(n m^{2}-2m\sum_{i=1}^{n} X_{i})$
+\item $\displaystyle \operatorname{argmin}_{b\in\mathbb{R}}(\sum_{i=1}^{n}(Y_{i}-b\cdot e^{X_{i}})^{2})$
+\item $\displaystyle \operatorname{argmin}_{m\in\mathbb{R}}((x^{2}+1)m^{2}-2m)$
+\item $\displaystyle \operatorname{argmin}_{m\in\mathbb{R}}(\sum_{i=1}^{n} (X_{i}-m)^{2})=\frac{1}{n}\sum_{i=1}^{n} X_{i}$
+\item $\displaystyle \operatorname{argmin}_{(a,b)\in\mathbb{R}^{2}}((1-a)^{2}+(2-a-b)^{2}+(4-a-2b)^{2})=(\frac{5}{6},\frac{3}{2})$
+\item $\displaystyle \operatorname{argmin}_{m\in\mathbb{R}}(\sum_{j=1}^{5}(m-j)^{2})=3$
+\item $\displaystyle \operatorname{argmin}_{(a,b)\in\mathbb{R}^{2}}((1-a)^{2}+(2-a-b)^{2}+(4-a-2b)^{2})=(\frac{5}{6},1)$
+\item $\displaystyle \operatorname{argmin}_{(a,b)\in\mathbb{R}^{2}}((1-a)^{2}+(2-a-b)^{2}+(4-a-2b)^{2})=(\frac{3}{2},\frac{5}{6})$
+\item $\displaystyle \operatorname{argmin}_{m\in\mathbb{R}}(\sum_{j=1}^{5}(m-j)^{2})=\frac{5}{2}$
+\item $\displaystyle \operatorname{argmin}_{m\in\mathbb{R}}(\sum_{i=1}^{n} (X_{i}-m)^{2})=\sum_{i=1}^{n} X_{i}$
+\item $\displaystyle \operatorname{argmin}_{(a,b)\in\mathbb{R}^{2}}((a+b)^{2})$
+\item $\displaystyle \operatorname{argmin}_{(a,b)\in\mathbb{R}^{2}}((a+b-1)^{2}+(2a+2b-3)^{2})$
+\item $\displaystyle \operatorname{argmin}_{(a,b)\in\mathbb{R}^{2}}(a^{2}-b^{2})$
+\item $\displaystyle \operatorname{argmin}_{(a,b)\in\mathbb{R}^{2}}(a^{2}+b)$
+\item $\displaystyle \operatorname{argmax}_{(a,b)\in\mathbb{R}^{2}}((1-a)^{2}+(2-a-b)^{2}+(4-a-2b)^{2})$
+\item $\displaystyle \operatorname{argmin}_{m\in\mathbb{R}}(\sum_{j=1}^{3}(m-j)^{4})$
+\item $\displaystyle \operatorname{argmin}_{(a,b)\in\mathbb{R}^{2}}(\sum_{i=1}^{n}(Y_{i}-a-b X_{i})^{2})=(0,0)$
+\item $\displaystyle \operatorname{argmin}_{m\in\mathbb{R}}(-(x^{2}+1)m^{2}+m)$
+\item $\displaystyle \operatorname{argmin}_{m\in\mathbb{R}}(\sum_{i=1}^{n} (X_{i}-i m)^{2})$
+\item $\displaystyle \operatorname{argmin}_{m\in\mathbb{R}}(\sum_{i=1}^{n} (X_{i}-m)^{2}+X_{i})$
+\item $\displaystyle \operatorname{argmin}_{(a,b)\in\mathbb{R}^{3}}((1-a)^{2}+(2-a-b)^{2}+(4-a-2b)^{2})$
+\item $\displaystyle \operatorname{argmin}_{(a,b)\in\mathbb{R}^{2}}((a-i)^{2}+b^{2})$
+\end{enumerate}
+
+
 % FILE: maximum_points
 \subsection{Maxima, minima and maximum likelihood estimates}
 The point where a function of one variable, or the likelihood of a sample, is

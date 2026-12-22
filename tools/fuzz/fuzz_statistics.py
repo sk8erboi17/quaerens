@@ -1,11 +1,12 @@
-"""Medie E[g(X)] e punti di massimo: risposte del programma contro due oracoli numerici.
+"""Medie E[g(X)], punti di massimo e minimi quadrati: risposte del programma contro tre oracoli.
 
 Uso: python3 -I fuzz_statistics.py <eseguibile> <verificatore> <seme> <quanti> <cartella>
 
-Si generano <quanti> medie e altrettanti massimi. Le leggi, i parametri e le
-funzioni si estraggono a caso da una grammatica (potenze, esponenziali,
-logaritmi, seni, valori assoluti, massimi, frazioni), e quasi nessuna media è un
-momento scritto in una tabella. Gli oracoli non chiamano il programma.
+Si generano <quanti> medie, altrettanti massimi e minimi quadrati. Le
+leggi, i parametri e le funzioni si estraggono a caso da una grammatica
+(potenze, esponenziali, logaritmi, seni, valori assoluti, massimi, frazioni), e
+quasi nessuna media è un momento scritto in una tabella. Gli oracoli non
+chiamano il programma.
 
   - Medie: si integra g(x) k(x) con la formula di quadratura a doppia
     esponenziale, su tratti di mezza decade verso i punti in cui g o k non è
@@ -16,6 +17,12 @@ momento scritto in una tabella. Gli oracoli non chiamano il programma.
     scritto in modi diversi (t, t^2, 1/t, e^t, ...), oppure una funzione. Il
     valore in t0 deve superare quello in migliaia di altri punti
     dell'intervallo, vicini a t0 e vicini agli estremi.
+  - Minimi quadrati: una somma di quadrati su un campione X_{i}, Y_{i}, Z_{i},
+    W_{i} con fattori, pesi e penalità, non sempre convessa. La funzione si
+    valuta con frazioni esatte su campioni a caso; le differenze finite ne danno
+    la matrice e il gradiente, e il punto è quello di minimo se la matrice è
+    definita positiva. La formula del programma, valutata sugli stessi numeri,
+    deve dare quel punto ogni volta che valgono le sue condizioni.
 
 Righe stampate: BUG se la risposta è sbagliata o se il verificatore da solo
 accetta un certificato con la risposta o l'enunciato alterati; SUSPECT se
@@ -198,15 +205,23 @@ def oracle(f, a, b, points):
 
 # --- Il valore di una risposta scritta in LaTeX. ---
 
+SUM = re.compile(r"\\sum_\{i=1\}\^\{n\}")
 TOKEN = re.compile(r"\\left|\\right|\\,|\\cdot|\\[a-zA-Z]+|\d+|\s+|.")
 CALLS = {r"\ln": log, r"\sin": sin, r"\cos": cos, r"\arctan": atan, r"\Gamma": gamma,
          r"\Phi": lambda x: erfc(-x / sqrt(2)) / 2}
 
 
 class Reader:
-    """Lettore ricorsivo di espressioni numeriche in LaTeX."""
+    """Lettore ricorsivo di espressioni numeriche in LaTeX.
 
-    def __init__(self, text):
+    values dà il valore delle lettere, e la lista dei valori di ogni X_{i}. Una
+    somma sul campione, \\sum_{i=1}^{n}, si legge come un'operazione sul
+    prodotto che la segue, con la lettera "@" al posto della sua intestazione.
+    """
+
+    def __init__(self, text, values=None):
+        self.values, self.row = values or {}, None
+        text = SUM.sub("@", text).replace("_{i}", "_")
         self.t = [m for m in TOKEN.findall(text) if m.strip() and m not in (r"\left", r"\right", r"\,")]
         self.i = 0
 
@@ -283,12 +298,24 @@ class Reader:
             return CALLS[token](self.power()) ** exponent
         if token in (r"\pi", "e"):
             return pi if token == r"\pi" else e
+        if token == "@":
+            start, value = self.i, 0
+            for self.row in range(len(self.values["X"])):
+                self.i = start
+                value += self.product()
+            self.row = None
+            return value
+        if self.peek() == "_" and self.row is not None:
+            self.take()
+            return self.values[token][self.row]
+        if token in self.values and not isinstance(self.values[token], list):
+            return self.values[token]
         raise ValueError(f"unknown token {token}")
 
 
-def answer_value(text):
+def answer_value(text, values=None):
     """Il numero scritto in text, che deve essere letto per intero."""
-    reader = Reader(text)
+    reader = Reader(text, values)
     value = reader.total()
     if reader.peek():
         raise ValueError(f"left over: {reader.peek()}")
@@ -403,6 +430,117 @@ def beaten(f, low, high, point):
     return None
 
 
+# --- I minimi quadrati. ---
+
+def quadratic(rng):
+    """Una richiesta: (LaTeX, variabili, funzione dei valori delle lettere e del punto)."""
+    names = rng.choice(["m", "ab", "ab", "abc"])
+    side, blocks = rng.choice([1, 1, 1, -1]), []
+    bricks = [("", lambda s, i: 1), ("X_{i}", lambda s, i: s["X"][i]), ("X_{i}^{2}", lambda s, i: s["X"][i] ** 2),
+              ("Z_{i}", lambda s, i: s["Z"][i]), (r"X_{i}Z_{i}", lambda s, i: s["X"][i] * s["Z"][i])]
+    factors = [("", lambda s: 1), (r"\frac{1}{n}", lambda s: Fraction(1, len(s["X"]))), ("2", lambda s: 2), (r"\frac{1}{2n}\cdot", lambda s: Fraction(1, 2 * len(s["X"])))]
+    for _ in range(rng.choice([1, 1, 1, 2])):
+        chosen, (front, by) = rng.sample(bricks, len(names)), rng.choice(factors)
+        weight = rng.random() < 0.25
+        target, aim = rng.choice([("Y_{i}", lambda s, i: s["Y"][i]), ("X_{i}^{2}", lambda s, i: s["X"][i] ** 2), ("1", lambda s, i: 1)])
+        text = rf"{front}\sum_{{i=1}}^{{n}}{'W_{i}' if weight else ''}({target}{''.join(f'-{v}{b[0]}' for v, b in zip(names, chosen))})^{{2}}"
+        blocks.append((text, lambda s, v, chosen=chosen, by=by, weight=weight, aim=aim: by(s) * sum(
+            (s["W"][i] if weight else 1) * (aim(s, i) - sum(x * b[1](s, i) for x, b in zip(v, chosen))) ** 2 for i in range(len(s["X"])))))
+    if rng.random() < 0.3:
+        low, high, power = rng.randint(0, 2), rng.randint(3, 5), rng.randint(1, 3)
+        text = rf"\sum_{{j={low}}}^{{{high}}}(j^{{{power}}}{''.join(f'-{v}' + ('' if not k else 'j' if k == 1 else 'j^{2}') for k, v in enumerate(names))})^{{2}}"
+        blocks = blocks[:rng.randint(0, 1)] + [(text, lambda s, v: sum((j ** power - sum(x * j ** k for k, x in enumerate(v))) ** 2 for j in range(low, high + 1)))]
+    for k, v in enumerate(names):
+        if rng.random() < 0.25:
+            blocks.append((f"k{v}^{{2}}", lambda s, x, k=k: s["k"] * x[k] ** 2))
+        if rng.random() < 0.2:
+            blocks.append((f"h{v}", lambda s, x, k=k: s["h"] * x[k]))
+    subscript = rf"{names}\in\mathbb{{R}}" if len(names) == 1 else rf"({','.join(names)})\in\mathbb{{R}}^{{{len(names)}}}"
+    body = "+".join(b[0] for b in blocks) if side > 0 else "-" + "-".join(b[0] for b in blocks)
+    return rf"\operatorname{{arg{'min' if side > 0 else 'max'}}}_{{{subscript}}}({body})", names, lambda s, v: sum(b[1](s, v) for b in blocks)
+
+
+def least(f, size):
+    """Il punto di minimo di f, di secondo grado in size variabili; None se la matrice non è definita positiva."""
+    unit = lambda *on: [on.count(k) for k in range(size)]
+    zero = f(unit())
+    matrix = [[f(unit(i, j)) - f(unit(i)) - f(unit(j)) + zero for j in range(size)] for i in range(size)]
+    row = [matrix[i] + [matrix[i][i] / Fraction(2) - f(unit(i)) + zero] for i in range(size)]
+    for k in range(size):
+        if row[k][k] <= 0:
+            return None
+        row[k] = [Fraction(x) / row[k][k] for x in row[k]]
+        for i in range(k + 1, size):
+            row[i] = [x - row[i][k] * y for x, y in zip(row[i], row[k])]
+    for k in range(size - 1, -1, -1):
+        for i in range(k):
+            row[i] = [x - row[i][k] * y for x, y in zip(row[i], row[k])]
+    return [r[size] for r in row]
+
+
+def pieces(text):
+    """text diviso alle virgole fuori dalle parentesi."""
+    parts, depth = [""], 0
+    for x in text:
+        depth += (x in "({") - (x in ")}")
+        parts = parts + [""] if x == "," and not depth else parts[:-1] + [parts[-1] + x]
+    return parts
+
+
+def squares(engine, checker, seed, count, work):
+    """Genera i minimi quadrati, li confronta con l'oracolo e falsifica i certificati."""
+    rng = random.Random(1000003 * seed + 2)
+    cases = [quadratic(rng) for _ in range(count)]
+    lines, text = run_engine(engine, work, f"squares_{seed}", [c[0] for c in cases])
+    bugs = solved = limits = points = 0
+    for i, (request, names, f) in enumerate(cases, 1):
+        samples = [{"n": size, **{x: [Fraction(rng.randint(-6, 6), rng.randint(1, 2)) for _ in range(size)] for x in "XYZW"},
+                    "k": Fraction(rng.randint(-3, 9), 2), "h": Fraction(rng.randint(-4, 4))} for size in (3, 4, 5, 6, 7, 8)]
+        true = [least(lambda v, s=s: f(s, v), len(names)) for s in samples]
+        found = re.match(r"SOLVED (.*?): (.+)$", lines.get(i, ""))
+        if not found:
+            bad = i not in lines
+            bugs += bad
+            limits += any(true)
+            if bad or any(true):
+                print(f"{'BUG no answer' if bad else 'LIMIT ' + lines[i][:12]} for {request}")
+            continue
+        solved += 1
+        answer, _, condition = found.group(2).partition(r"\quad\text{for }")
+        coordinates = pieces(answer[1:-1]) if len(names) > 1 else [answer]
+        for s, right in zip(samples, true):
+            values = {k: v if isinstance(v, int) else [float(x) for x in v] if isinstance(v, list) else float(v) for k, v in s.items()}
+            holds = all(answer_value(part.removesuffix(">0"), values) > 1e-9 for part in pieces(condition)) if condition else True
+            if not holds:
+                limits += right is not None
+                if right is not None:
+                    print(f"LIMIT {request}: a minimum where the condition {condition} fails")
+                continue
+            points += 1
+            if right is None or any(abs(answer_value(a, values) - r) > 1e-6 * (1 + abs(r)) for a, r in zip(coordinates, right)):
+                bugs += 1
+                print(f"BUG {request} at {answer}; the oracle says {right}")
+                break
+        if "certificate checked" not in found.group(1):
+            bugs += 1
+            print(f"BUG no certificate for {request}")
+
+    # I certificati falsificati: il punto spostato, il massimo al posto del minimo,
+    # un peso cambiato di segno.
+    blocks = [b + "\nend\n" for b in re.split(r"\nend\n", text) if b.strip().startswith("certificate completed-squares")]
+    shift = lambda a: re.sub(r"\)?(\\quad.*)?$", lambda m: rf"+\frac{{1}}{{1000}}{m.group(0)}", a, count=1)
+    forged = [altered(altered(b, "value", shift), "answer", shift) for b in blocks]
+    forged += [altered(b, "source", lambda s: s.replace("argmax", "@").replace("argmin", "argmax").replace("@", "argmin")) for b in blocks]
+    forged += [re.sub(r"\nweight (.+)\n", r"\nweight (neg \1)\n", b, count=1) for b in blocks]
+    wrong = accepted_by(checker, work / f"forged_squares_{seed}.cert", forged)
+    replayed = accepted_by(checker, work / f"replay_squares_{seed}.cert", blocks)
+    bugs += len(wrong)
+    for k in wrong:
+        print(f"BUG forged certificate accepted: {bytes.fromhex(re.search(r'source [0-9]+ ([0-9a-f]+)', forged[k - 1]).group(1)).decode()}")
+    print(f"seed {seed}: {count} least squares, {solved} solved, {points} samples compared, {bugs} BUG, {limits} LIMIT; "
+          f"replayed {len(replayed)}, forged {len(forged)}, accepted forgeries {len(wrong)}")
+
+
 def run_engine(engine, work, name, formulas):
     """Le righe del programma per le formule, e i certificati scritti."""
     source, certificates = work / f"{name}.tex", work / f"{name}.cert"
@@ -415,10 +553,18 @@ def run_engine(engine, work, name, formulas):
 
 
 def accepted_by(checker, path, blocks):
-    """I numeri dei certificati blocks che il verificatore da solo accetta."""
-    path.write_text("\n".join(blocks))
-    out = subprocess.run([checker, str(path)], capture_output=True, text=True).stdout if blocks else ""
-    return [int(m) for m in re.findall(r"^\s*(\d+)\. ACCEPTED", out, re.M)]
+    """I numeri dei certificati blocks che il verificatore da solo accetta.
+
+    Uno per file: se il verificatore ne rifiuta uno a metà, il testo che resta,
+    con i certificati annidati, sembrerebbe l'inizio di altri.
+    """
+    accepted = []
+    for number, block in enumerate(blocks, 1):
+        path.write_text(block)
+        out = subprocess.run([checker, str(path)], capture_output=True, text=True).stdout
+        if re.search(r"^\s*1\. ACCEPTED", out, re.M):
+            accepted.append(number)
+    return accepted
 
 
 def maxima(engine, checker, seed, count, work):
@@ -530,12 +676,13 @@ def expectations(engine, checker, seed, count, work):
 
 
 def main():
-    """Legge gli argomenti ed esegue i due controlli."""
+    """Legge gli argomenti ed esegue i tre controlli."""
     engine, checker, seed, count, folder = sys.argv[1:]
     work = Path(folder)
     work.mkdir(parents=True, exist_ok=True)
     expectations(engine, checker, int(seed), int(count), work)
     maxima(engine, checker, int(seed), int(count), work)
+    squares(engine, checker, int(seed), int(count), work)
 
 
 if __name__ == "__main__":

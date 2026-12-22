@@ -492,6 +492,7 @@
  *       16.23 test_event_probabilities
  *       16.24 test_expectation_statements
  *       16.25 test_maximum_points
+ *       16.26 test_least_squares
  *   17. Analisi in più variabili
  *       17.1 test_multivariable_calculus
  *       17.2 test_book_free_extrema
@@ -1048,6 +1049,7 @@
  *       25.85c test_estimability_certificates
  *       25.85d test_statement_mean_certificates
  *       25.85e test_maximum_certificates
+ *       25.85f test_square_certificates
  *       25.86 test_normal_product_certificates
  *       25.87 test_witness_chain_certificates
  *       25.88 test_case_tree_certificates
@@ -40484,6 +40486,36 @@ static int test_maximum_points(void) {
         "\\sqrt{a}\\quad\\text{for }a>0", "e^{-1}", "\\frac{-b}{2a}\\quad\\text{for }a>0", "\\sqrt[3]{\\frac{2}{3}}"
     };
     return test_checked_block("maximum_points", "certificate maximum\n", outcomes, parts);
+}
+
+/* 16.26. Minimi quadrati (capitolo 321): richieste, uguaglianze vere e false, e
+ * le richieste che devono restare senza verdetto. I valori sono le soluzioni
+ * delle equazioni normali, ricalcolate con l'oracolo di
+ * tools/fuzz/fuzz_statistics.py. Due richieste in una variabile senza somme le
+ * risolve la derivata (capitolo 320), con il suo certificato. */
+static int test_least_squares(void) {
+    static const char outcomes[] = "SSSSSSSSSSSSSSSSSSPPPFFFNNNNNNNNNXXXX";
+    const char *parts[sizeof outcomes] = {
+        "n \\cdot \\sum_{i=1}^{n} X_{i}^{2} - \\left(\\sum_{i=1}^{n} X_{i}\\right)^{2}>0",
+        "\\frac{\\sum_{i=1}^{n} X_{i}}{n}",
+        "\\quad\\text{for }\\sum_{i=1}^{n} X_{i}^{2}>0",
+        "{\\sum_{i=1}^{n} W_{i}}\\quad\\text{for }\\sum_{i=1}^{n} W_{i}>0",
+        "{k + \\sum_{i=1}^{n} X_{i}^{2}}\\quad\\text{for }k + \\sum_{i=1}^{n} X_{i}^{2}>0",
+        "(\\frac{5}{6}, \\frac{3}{2})",
+        "(\\frac{-1}{3}, 2)",
+        "3",
+        "\\frac{y \\cdot x + z \\cdot w}{x^{2} + w^{2}}\\quad\\text{for }x^{2} + w^{2}>0",
+        "(\\frac{21}{20}, \\frac{1}{20}, \\frac{3}{4})",
+        "2",
+        "(\\frac{\\sum_{i=1}^{n} X_{i}}{n}, \\frac{\\sum_{i=1}^{n} Y_{i}}{n})",
+        "(2, -1)",
+        NULL,
+        NULL,
+        "\\frac{\\sum_{i=1}^{n} X_{i}}{n}",
+        "{\\sum_{i=1}^{n} e^{2X_{i}}}",
+        "\\frac{1}{1 + x^{2}}"
+    };
+    return test_checked_block("least_squares", "certificate ", outcomes, parts);
 }
 
 #endif
@@ -140358,6 +140390,201 @@ static int test_maximum_certificates(void) {
         const char *at = text, *why = NULL;
         if ((ck_check(&at, &why, 2000000) == CK_ACCEPTED) == c->accepted) continue;
         fprintf(stderr, "Unexpected maximum verdict for %s: %s\n", c->what, why ? why : "accepted");
+        passed = 0;
+    }
+    return passed ? 0 : 1;
+}
+
+/* -----------------------------------------------------------------------------
+ * 25.85f test_square_certificates
+ * -----------------------------------------------------------------------------
+ *
+ * Certificati completed-squares (capitolo 321 di checker.c): una funzione di
+ * secondo grado scritta come una costante più quadrati con pesi positivi. Le
+ * falsificazioni cambiano il punto, il minimo, un peso, una statistica o una
+ * somma sul campione; tolgono la condizione o un quadrato; mettono una
+ * variabile in un peso, un'osservazione fuori dalla sua somma, o l'indice i al
+ * posto di un numero.
+ */
+
+/* Un certificato completed-squares: l'enunciato, il punto dichiarato, la
+ * risposta (NULL se è il punto), le lettere delle statistiche con i loro
+ * addendi, e le righe da total in poi. */
+typedef struct {
+    int accepted;
+    const char *what, *source, *value, *answer, *letters, *summand[5], *body;
+} SquareCase;
+
+static int test_square_certificates(void) {
+#define LINE "{m\\in\\mathbb{R}}"
+#define PLANE "{(a,b)\\in\\mathbb{R}^{2}}"
+#define ARGMIN "\\operatorname{argmin}_"
+#define THREE_POINTS ARGMIN PLANE "((1-a)^{2}+(2-a-b)^{2}+(4-a-2b)^{2})"
+#define Y_SUM "\\sum_{i=1}^{n} Y_{i}"
+#define X_SUM "\\sum_{i=1}^{n} X_{i}"
+#define DISTANCES "\\sum_{i=1}^{n} (X_{i}-m)^{2}"
+#define PRODUCT_SUM "\\sum_{i=1}^{n} \\left(X_{i} \\cdot Y_{i}\\right)"
+#define SQUARE_SUM X_SUM "^{2}"
+#define LINE_POINT "(\\frac{(" Y_SUM ")(" SQUARE_SUM ")-(" X_SUM ")(" PRODUCT_SUM ")}{(" SQUARE_SUM ")n-(" X_SUM ")^{2}},\\frac{n(" PRODUCT_SUM ")-(" X_SUM ")(" Y_SUM ")}{(" SQUARE_SUM ")n-(" X_SUM ")^{2}})\\quad\\text{for }(" SQUARE_SUM ")n-(" X_SUM ")^{2}>0"
+#define POINTS_BODY "order a b\nweight 3\nshear 1\nweight 2\nleast (/ 1 6)\n"
+#define MEAN_BODY "total (+ (- Q (* (* 2 m) S)) (* n (^ m 2)))\norder m\nweight n\nleast (- Q (/ (^ S 2) n))\n"
+#define LINE_BODY "total (+ (- (- (+ (+ V (* n (^ a 2))) (* (^ b 2) Q)) (* (* 2 a) T)) (* (* 2 b) P)) (* (* (* 2 a) b) S))\norder a b\nweight n\nshear (/ S n)\nweight (/ (- (* n Q) (^ S 2)) n)\nleast (- (- V (/ (^ T 2) n)) (/ (^ (- (* n P) (* S T)) 2) (* n (- (* n Q) (^ S 2)))))\n"
+    static const SquareCase cases[] = {
+        {1, "the regression line", ARGMIN PLANE "(\\sum_{i=1}^{n}(Y_{i}-a-b X_{i})^{2})",
+         LINE_POINT, NULL, "STQPV", {"X_{i}", "Y_{i}", "X_{i}^{2}", "\\left(X_{i} \\cdot Y_{i}\\right)", "Y_{i}^{2}"},
+         LINE_BODY},
+        {1, "the mean", ARGMIN LINE "(" DISTANCES ")",
+         "\\frac{" X_SUM "}{n}", NULL, "SQ", {"X_{i}", "X_{i}^{2}"},
+         MEAN_BODY},
+        {1, "the mean, as an equality", ARGMIN LINE "(" DISTANCES ")=\\frac{1}{n}" X_SUM,
+         "\\frac{" X_SUM "}{n}", "true", "SQ", {"X_{i}", "X_{i}^{2}"},
+         MEAN_BODY},
+        {1, "three points", THREE_POINTS,
+         "(\\frac{5}{6},\\frac{3}{2})", NULL, "", {NULL},
+         POINTS_BODY},
+        {1, "three points, true", THREE_POINTS "=(\\frac{5}{6},\\frac{3}{2})",
+         "(\\frac{5}{6},\\frac{3}{2})", "true", "", {NULL},
+         POINTS_BODY},
+        {1, "three points, one coordinate wrong", THREE_POINTS "=(\\frac{5}{6},1)",
+         "(\\frac{5}{6},\\frac{3}{2})", "false", "", {NULL},
+         POINTS_BODY},
+        {1, "the variables in the other order", THREE_POINTS,
+         "(\\frac{5}{6},\\frac{3}{2})", NULL, "", {NULL},
+         "order b a\nweight 5\nshear (/ 3 5)\nweight (/ 6 5)\nleast (/ 1 6)\n"},
+        {1, "a sum with numeric ends", ARGMIN LINE "(\\sum_{j=1}^{5}(m-j)^{2})",
+         "3", NULL, "", {NULL},
+         "order m\nweight 5\nleast 10\n"},
+        {1, "a maximum", "\\operatorname{argmax}_" LINE "(4m-m^{2})",
+         "2", NULL, "", {NULL},
+         "order m\nweight 1\nleast (neg 4)\n"},
+        {1, "a line through the origin with a penalty", ARGMIN "{b\\in\\mathbb{R}}(\\sum_{i=1}^{n}(Y_{i}-b X_{i})^{2}+k b^{2})",
+         "\\frac{" PRODUCT_SUM "}{" SQUARE_SUM "+k}\\quad\\text{for }" SQUARE_SUM "+k>0", NULL, "QPV", {"X_{i}^{2}", "\\left(X_{i} \\cdot Y_{i}\\right)", "Y_{i}^{2}"},
+         "total (+ (- V (* (* 2 b) P)) (* (^ b 2) Q))\norder b\nweight (+ Q k)\nleast (- V (/ (^ P 2) (+ Q k)))\n"},
+        {1, "the mean square, with a factor in front", ARGMIN LINE "(\\frac{1}{n}\\cdot" DISTANCES ")",
+         "\\frac{" X_SUM "}{n}", NULL, "SQ", {"X_{i}", "X_{i}^{2}"},
+         "total (+ (- Q (* (* 2 m) S)) (* n (^ m 2)))\norder m\nweight 1\nleast (- (/ Q n) (^ (/ S n) 2))\n"},
+        {1, "a square and a sum with the variable in front", ARGMIN LINE "(n m^{2}-2m" X_SUM ")",
+         "\\frac{" X_SUM "}{n}", NULL, "S", {"X_{i}"},
+         "total S\norder m\nweight n\nleast (neg (/ (^ S 2) n))\n"},
+        {1, "two sums", ARGMIN LINE "(m" X_SUM "-" Y_SUM "+m^{2})",
+         "-\\frac{" X_SUM "}{2}", NULL, "ST", {"X_{i}", "Y_{i}"},
+         "total S\ntotal T\norder m\nweight 1\nleast (- (neg T) (/ (^ S 2) 4))\n"},
+        {1, "the index as a number", ARGMIN LINE "(\\sum_{i=1}^{5}(m-i)^{2})",
+         "3", NULL, "", {NULL},
+         "order m\nweight 5\nleast 10\n"},
+        {0, "two sums with their totals exchanged", ARGMIN LINE "(m" X_SUM "-" Y_SUM "+m^{2})",
+         "-\\frac{" X_SUM "}{2}", NULL, "ST", {"X_{i}", "Y_{i}"},
+         "total T\ntotal S\norder m\nweight 1\nleast (- (neg T) (/ (^ S 2) 4))\n"},
+        {0, "an observation in front of a sum", ARGMIN LINE "(X_{i}" DISTANCES ")",
+         "\\frac{" X_SUM "}{n}", NULL, "SQ", {"X_{i}", "X_{i}^{2}"},
+         MEAN_BODY},
+        {0, "the letter i as a number of its own", ARGMIN LINE "((m-i)^{2})",
+         "i", NULL, "", {NULL},
+         "order m\nweight 1\nleast 0\n"},
+        {0, "the letter i in front of a sum", ARGMIN LINE "(i" DISTANCES ")",
+         "\\frac{" X_SUM "}{n}", NULL, "SQ", {"X_{i}", "X_{i}^{2}"},
+         "total (+ (- Q (* (* 2 m) S)) (* n (^ m 2)))\norder m\nweight (* i n)\nleast (- Q (/ (^ S 2) n))\n"},
+        {0, "a forgotten factor in front of a sum", ARGMIN LINE "(m^{2}+k" DISTANCES ")",
+         "\\frac{" X_SUM "}{n}", NULL, "SQ", {"X_{i}", "X_{i}^{2}"},
+         MEAN_BODY},
+        {0, "a command with the index i", ARGMIN LINE "(\\sum_{i=1}^{n}(\\beta_{i}-m)^{2})",
+         "\\frac{" X_SUM "}{n}", NULL, "SQ", {"X_{i}", "X_{i}^{2}"},
+         MEAN_BODY},
+        {0, "the regression line without its condition", ARGMIN PLANE "(\\sum_{i=1}^{n}(Y_{i}-a-b X_{i})^{2})",
+         "(\\frac{(" Y_SUM ")(" SQUARE_SUM ")-(" X_SUM ")(" PRODUCT_SUM ")}{(" SQUARE_SUM ")n-(" X_SUM ")^{2}},\\frac{n(" PRODUCT_SUM ")-(" X_SUM ")(" Y_SUM ")}{(" SQUARE_SUM ")n-(" X_SUM ")^{2}})", NULL, "STQPV", {"X_{i}", "Y_{i}", "X_{i}^{2}", "\\left(X_{i} \\cdot Y_{i}\\right)", "Y_{i}^{2}"},
+         LINE_BODY},
+        {0, "the regression line with the coordinates exchanged", ARGMIN PLANE "(\\sum_{i=1}^{n}(Y_{i}-a-b X_{i})^{2})",
+         "(\\frac{n(" PRODUCT_SUM ")-(" X_SUM ")(" Y_SUM ")}{(" SQUARE_SUM ")n-(" X_SUM ")^{2}},\\frac{(" Y_SUM ")(" SQUARE_SUM ")-(" X_SUM ")(" PRODUCT_SUM ")}{(" SQUARE_SUM ")n-(" X_SUM ")^{2}})\\quad\\text{for }(" SQUARE_SUM ")n-(" X_SUM ")^{2}>0", NULL, "STQPV", {"X_{i}", "Y_{i}", "X_{i}^{2}", "\\left(X_{i} \\cdot Y_{i}\\right)", "Y_{i}^{2}"},
+         LINE_BODY},
+        {0, "the sum of the squares for the sum", ARGMIN LINE "(" DISTANCES ")",
+         "\\frac{" X_SUM "}{n}", NULL, "SQ", {"X_{i}^{2}", "X_{i}^{2}"},
+         MEAN_BODY},
+        {0, "a total of another function", ARGMIN LINE "(" DISTANCES ")",
+         "\\frac{" X_SUM "}{n}", NULL, "SQ", {"X_{i}", "X_{i}^{2}"},
+         "total (+ (- Q (* (* 2 m) S)) (* (* 2 n) (^ m 2)))\norder m\nweight n\nleast (- Q (/ (^ S 2) n))\n"},
+        {0, "a total that is not linear in the statistics", ARGMIN LINE "(" DISTANCES ")",
+         "\\frac{" X_SUM "}{n}", NULL, "SQ", {"X_{i}", "X_{i}^{2}"},
+         "total (+ (- Q (* (* 2 m) S)) (* (/ (* n n) n) (^ m 2)))\norder m\nweight n\nleast (- Q (/ (^ S 2) n))\n"},
+        {0, "a negative weight", ARGMIN LINE "(4m-m^{2})",
+         "2", NULL, "", {NULL},
+         "order m\nweight (neg 1)\nleast 4\n"},
+        {0, "a weight that is zero", ARGMIN PLANE "((a+b)^{2})",
+         "(0,0)", NULL, "", {NULL},
+         "order a b\nweight 1\nshear 1\nweight 0\nleast 0\n"},
+        {0, "a missing square", ARGMIN PLANE "((a+b)^{2})",
+         "(0,0)", NULL, "", {NULL},
+         "order a b\nweight 1\nshear 1\nleast 0\n"},
+        {0, "the same variable twice", ARGMIN PLANE "((a+b)^{2})",
+         "(0,0)", NULL, "", {NULL},
+         "order a a\nweight 1\nshear 1\nweight 1\nleast 0\n"},
+        {0, "a weight with a variable", ARGMIN LINE "(m^{4})",
+         "0", NULL, "", {NULL},
+         "order m\nweight (^ m 2)\nleast 0\n"},
+        {0, "a minimum that is not one point", ARGMIN PLANE "((a+b)^{2})",
+         "(1,-1)", NULL, "", {NULL},
+         "order a b\nweight 1\nshear 1\nweight (/ 1 1000)\nleast 0\n"},
+        {0, "a wrong least value", THREE_POINTS,
+         "(\\frac{5}{6},\\frac{3}{2})", NULL, "", {NULL},
+         "order a b\nweight 3\nshear 1\nweight 2\nleast (/ 1 5)\n"},
+        {0, "a wrong point", THREE_POINTS,
+         "(\\frac{5}{6},1)", NULL, "", {NULL},
+         POINTS_BODY},
+        {0, "two different points called equal", THREE_POINTS "=(\\frac{5}{6},1)",
+         "(\\frac{5}{6},\\frac{3}{2})", "true", "", {NULL},
+         POINTS_BODY},
+        {0, "the same point called different", THREE_POINTS "=(\\frac{5}{6},\\frac{3}{2})",
+         "(\\frac{5}{6},\\frac{3}{2})", "false", "", {NULL},
+         POINTS_BODY},
+        {0, "argmax for argmin", "\\operatorname{argmax}_" PLANE "((1-a)^{2}+(2-a-b)^{2}+(4-a-2b)^{2})",
+         "(\\frac{5}{6},\\frac{3}{2})", NULL, "", {NULL},
+         POINTS_BODY},
+        {0, "the size of the sample inside the sum", ARGMIN LINE "(\\sum_{i=1}^{n} (X_{i}-n m)^{2})",
+         "\\frac{" X_SUM "}{n}", NULL, "SQ", {"X_{i}", "X_{i}^{2}"},
+         MEAN_BODY},
+        {0, "an observation outside the sum", ARGMIN LINE "(" DISTANCES "+X_{i})",
+         "\\frac{" X_SUM "}{n}", NULL, "SQ", {"X_{i}", "X_{i}^{2}"},
+         MEAN_BODY},
+        {0, "another dimension", ARGMIN "{(a,b)\\in\\mathbb{R}^{3}}((1-a)^{2}+(2-a-b)^{2}+(4-a-2b)^{2})",
+         "(\\frac{5}{6},\\frac{3}{2})", NULL, "", {NULL},
+         POINTS_BODY},
+        {0, "a function not defined everywhere", ARGMIN LINE "(m^{2}+0\\cdot\\ln(-1))",
+         "0", NULL, "", {NULL},
+         "order m\nweight 1\nleast 0\n"},
+        {0, "the index as a coefficient", ARGMIN LINE "(\\sum_{i=1}^{n} (X_{i}-i m)^{2})",
+         "\\frac{" X_SUM "}{n}", NULL, "SQ", {"X_{i}", "X_{i}^{2}"},
+         MEAN_BODY},
+    };
+#undef LINE_BODY
+#undef MEAN_BODY
+#undef POINTS_BODY
+#undef LINE_POINT
+#undef SQUARE_SUM
+#undef PRODUCT_SUM
+#undef DISTANCES
+#undef X_SUM
+#undef Y_SUM
+#undef THREE_POINTS
+#undef ARGMIN
+#undef PLANE
+#undef LINE
+    static char text[32768];
+    int passed = 1;
+    for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
+        const SquareCase *c = &cases[i];
+        snprintf(text, sizeof text, "certificate completed-squares\nversion 1\n");
+        expectation_entry(text, sizeof text, "source", c->source);
+        expectation_entry(text, sizeof text, "answer", c->answer ? c->answer : c->value);
+        expectation_entry(text, sizeof text, "value", c->value);
+        size_t used = strlen(text);
+        for (int k = 0; c->letters[k]; k++) {
+            snprintf(text + used, sizeof text - used, "statistic %c sum\n", c->letters[k]);
+            expectation_entry(text, sizeof text, "summand", c->summand[k]);
+            used = strlen(text);
+        }
+        snprintf(text + used, sizeof text - used, "%send\n", c->body);
+        const char *at = text, *why = NULL;
+        if ((ck_check(&at, &why, 2000000) == CK_ACCEPTED) == c->accepted) continue;
+        fprintf(stderr, "Unexpected completed-squares verdict for %s: %s\n", c->what, why ? why : "accepted");
         passed = 0;
     }
     return passed ? 0 : 1;
@@ -264053,6 +264280,7 @@ static const Test tests[] = {
     {"checker/test_estimability_certificates", CHECKER_ONLY, IN_CHECKER(test_estimability_certificates)},
     {"checker/test_statement_mean_certificates", CHECKER_ONLY, IN_CHECKER(test_statement_mean_certificates)},
     {"checker/test_maximum_certificates", CHECKER_ONLY, IN_CHECKER(test_maximum_certificates)},
+    {"checker/test_square_certificates", CHECKER_ONLY, IN_CHECKER(test_square_certificates)},
     {"checker/test_ode_certificates", CHECKER_ONLY, IN_CHECKER(test_ode_certificates)},
     {"checker/test_ode_source_certificates", CHECKER_ONLY, IN_CHECKER(test_ode_source_certificates)},
     {"checker/test_ode_domain_hole_certificates", CHECKER_ONLY, IN_CHECKER(test_ode_domain_hole_certificates)},
@@ -264609,6 +264837,7 @@ static const Test tests[] = {
     {"mathematical_statistics/test_event_probabilities", WITH_ENGINE, IN_ENGINE(test_event_probabilities)},
     {"mathematical_statistics/test_expectation_statements", WITH_ENGINE, IN_ENGINE(test_expectation_statements)},
     {"mathematical_statistics/test_maximum_points", WITH_ENGINE, IN_ENGINE(test_maximum_points)},
+    {"mathematical_statistics/test_least_squares", WITH_ENGINE, IN_ENGINE(test_least_squares)},
     {"mathematical_statistics/test_special_integrals", WITH_ENGINE, IN_ENGINE(test_special_integrals)},
     {"mathematical_statistics/test_shifted_integrals", WITH_ENGINE, IN_ENGINE(test_shifted_integrals)},
     {"mathematical_statistics/test_classical_series", WITH_ENGINE, IN_ENGINE(test_classical_series)},
