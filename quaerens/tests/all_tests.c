@@ -576,6 +576,7 @@
  *       17cx.2 test_complex_paths
  *       17cx.3 test_complex_real_integrals
  *       17cx.4 test_complex_identities
+ *       17cx.5 test_complex_holomorphy
  *   18. Il documento finale
  *       18.1 test_compact_steps
  *       18.2 test_function_study
@@ -1233,6 +1234,7 @@
  *       25.730 test_complex_value_certificates
  *       25.731 test_complex_real_certificates
  *       25.732 test_complex_identity_certificates
+ *       25.733 test_complex_holomorphy_certificates
  *   26. I grafici
  *       26.1 test_plot
  *   27. Le fondamenta comuni
@@ -46085,15 +46087,29 @@ static int test_complex_real_integrals(void) {
  * 17cx.4 test_complex_identities
  * -----------------------------------------------------------------------------
  *
- * Identità con lettere complesse: 36 vere, 15 false, 5 che restano non dimostrate (un
+ * Identità con lettere complesse: 36 vere, 16 false, 5 che restano non dimostrate (un
  * denominatore che può annullarsi, un logaritmo di argomento ignoto, un'equazione
  * esponenziale, una somma di quadrati nulla) e una fuori dalla famiglia. Fra le vere ci
  * sono enunciati con |w| = 1 su cui il checker leggeva una riga oltre l'elenco. Poche
  * voci le decide prima il capitolo dei sistemi, con il suo certificato.
  */
 static int test_complex_identities(void) {
-    static const char *const parts[57] = {NULL};
-    return test_checked_block_using("complex_identities", "certificate complex-value\n", "PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPFFFFFFFFFFFFFFFNNNNNX", parts, NULL, 1);
+    static const char *const parts[58] = {NULL};
+    return test_checked_block_using("complex_identities", "certificate complex-value\n", "PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPFFFFFFFFFFFFFFFFNNNNNX", parts, NULL, 1);
+}
+
+/* -----------------------------------------------------------------------------
+ * 17cx.5 test_complex_holomorphy
+ * -----------------------------------------------------------------------------
+ *
+ * Funzioni olomorfe, armoniche, coniugate armoniche e derivate esatte: 53 enunciati veri,
+ * 21 falsi, 4 che restano non dimostrati (una singolarità eliminabile, un taglio che
+ * attraversa il dominio) e 2 fuori dalla famiglia.
+ */
+static int test_complex_holomorphy(void) {
+    static const char *const parts[80] = {NULL};
+    return test_checked_block("complex_holomorphy", "certificate complex-value\n",
+                              "PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPFFFFFFFFFFFFFFFFFFFFFNNNNXX", parts);
 }
 
 #endif
@@ -258154,6 +258170,69 @@ static int test_complex_identity_certificates(void) {
     return complex_value_cases(cases, sizeof cases / sizeof *cases);
 }
 
+/* -----------------------------------------------------------------------------
+ * 25.733 test_complex_holomorphy_certificates
+ * -----------------------------------------------------------------------------
+ *
+ * Certificati complex-value dei predicati sulle funzioni (capitolo 500 di checker.c, 500m). Sono
+ * respinti: un polo taciuto, escluso senza ragione o fuori dal dominio, una singolarità
+ * eliminabile presa per un polo, un taglio che attraversa il dominio, un punto in cui le
+ * equazioni valgono, un punto che non rispetta le ipotesi come sono scritte, un dominio che non
+ * è aperto, un quadrato che si annulla o cambia segno.
+ */
+static int test_complex_holomorphy_certificates(void) {
+    static const ComplexValueCase cases[] = {
+        {1, "a pole outside the domain", "\\operatorname{Holomorphic}_{\\mathbb{C}\\setminus\\{0\\}}(z\\mapsto \\frac{1}{z})", "true", "order 4\n"},
+        {1, "two poles on the edge of a disc", "\\operatorname{Holomorphic}_{\\{z\\in\\mathbb{C}\\mid |z|<1\\}}(z\\mapsto \\frac{1}{z^{2}+1})", "true", "order 4\napart 1 i\napart 1 -i\n"},
+        {1, "a logarithm away from its cut", "\\operatorname{Holomorphic}_{\\mathbb{C}\\setminus(-\\infty,0]}(z\\mapsto \\ln z)", "true", "order 4\napart 1 0\n"},
+        {1, "a function differentiable at one point", "\\operatorname{Differentiable}_{z=0}(z\\mapsto|z|^{2})", "true", "order 4\n"},
+        {1, "a function not differentiable elsewhere", "\\forall a\\in\\mathbb{C}\\setminus\\{0\\}\\ \\lnot\\operatorname{Differentiable}_{z=a}(z\\mapsto|z|^{2})", "true", "order 4\n"},
+        {1, "a negation shown by a point", "\\lnot\\operatorname{Harmonic}_{\\mathbb{R}^{2}}((x,y)\\mapsto x^{2}+y^{2})", "true", "order 4\nsample 3 1\nsample 1 3\n"},
+        {1, "a pair of harmonic conjugates", "\\operatorname{HarmonicConjugates}_{\\mathbb{R}^{2}}((x,y)\\mapsto 2x(1-y),(x,y)\\mapsto 2y+x^{2}-y^{2})", "true", "order 4\n"},
+        {1, "a pole inside the domain", "\\operatorname{Holomorphic}_{\\mathbb{C}}(z\\mapsto \\frac{1}{z})", "false", "order 4\nat\npoint 0\npole\n"},
+        {1, "an essential singularity", "\\operatorname{Holomorphic}_{\\mathbb{C}}(z\\mapsto e^{\\frac{1}{z}})", "false", "order 4\nat\npoint 0\npole\n"},
+        {1, "a point where the equations fail", "\\operatorname{Holomorphic}_{\\mathbb{C}\\setminus\\{0\\}}(z\\mapsto |z|)", "false", "order 4\nsample 5 13\nsample -12 13\n"},
+        {1, "a derivative with a wrong coefficient", "\\forall z\\in\\mathbb{C}\\ \\frac{d}{dz}(z^{3})=2z^{2}", "false", "order 4\nsample 5 13\nsample -12 13\n"},
+        {1, "a completed square", "\\forall x,y\\in\\mathbb{R}\\ x^{2}+xy+y^{2}+1\\ne 0", "true", "order 4\n"},
+        {1, "a completed square in the plane", "\\forall z\\in\\mathbb{C}\\ |z|^{2}+\\operatorname{Re}(z)+1\\ne 0", "true", "order 4\n"},
+
+        {0, "a conjugate", "\\operatorname{Holomorphic}_{\\mathbb{C}}(z\\mapsto \\overline{z})", "true", "order 4\n"},
+        {0, "a pole ignored", "\\operatorname{Holomorphic}_{\\mathbb{C}}(z\\mapsto \\frac{1}{z})", "true", "order 4\n"},
+        {0, "a pole excluded without a reason", "\\operatorname{Holomorphic}_{\\mathbb{C}}(z\\mapsto \\frac{1}{z})", "true", "order 4\napart 1 0\n"},
+        {0, "two poles without the reason", "\\operatorname{Holomorphic}_{\\{z\\in\\mathbb{C}\\mid |z|<1\\}}(z\\mapsto \\frac{1}{z^{2}+1})", "true", "order 4\n"},
+        {0, "one pole forgotten", "\\operatorname{Holomorphic}_{\\{z\\in\\mathbb{C}\\mid |z|<1\\}}(z\\mapsto \\frac{1}{z^{2}+1})", "true", "order 4\napart 1 i\n"},
+        {0, "two poles inside a larger disc", "\\operatorname{Holomorphic}_{\\{z\\in\\mathbb{C}\\mid |z|<2\\}}(z\\mapsto \\frac{1}{z^{2}+1})", "true", "order 4\napart 1 i\napart 1 -i\n"},
+        {0, "a point that is not a zero", "\\operatorname{Holomorphic}_{\\{z\\in\\mathbb{C}\\mid |z|<1\\}}(z\\mapsto \\frac{1}{z^{2}+1})", "true", "order 4\napart 1 i\napart 1 -2i\n"},
+        {0, "a point named with a letter", "\\operatorname{Holomorphic}_{\\{z\\in\\mathbb{C}\\mid |z|<1\\}}(z\\mapsto \\frac{1}{z^{2}+1})", "true", "order 4\napart 1 z\napart 1 -i\n"},
+        {0, "a point excluded for a letter that is not there", "\\operatorname{Holomorphic}_{\\{z\\in\\mathbb{C}\\mid |z|<1\\}}(z\\mapsto \\frac{1}{z^{2}+1})", "true", "order 4\napart 2 i\napart 2 -i\n"},
+        {0, "a pole on the edge given as a counterexample", "\\operatorname{Holomorphic}_{\\{z\\in\\mathbb{C}\\mid |z|<2\\}}(z\\mapsto \\frac{1}{z^{2}+4})", "false", "order 4\nat\npoint 2i\npole\n"},
+        {0, "a pole where there is none", "\\operatorname{Holomorphic}_{\\{z\\in\\mathbb{C}\\mid |z|<2\\}}(z\\mapsto \\frac{1}{z^{2}+1})", "false", "order 4\nat\npoint 0\npole\n"},
+        {0, "a removable singularity taken for a pole", "\\operatorname{Holomorphic}_{\\mathbb{C}}(z\\mapsto \\frac{\\sin z}{z})", "false", "order 4\nat\npoint 0\npole\n"},
+        {0, "a removable singularity ignored", "\\operatorname{Holomorphic}_{\\mathbb{C}}(z\\mapsto \\frac{\\sin z}{z})", "true", "order 4\n"},
+        {0, "a logarithm that meets its cut", "\\operatorname{Holomorphic}_{\\mathbb{C}\\setminus\\{0\\}}(z\\mapsto \\ln z)", "true", "order 4\napart 1 0\n"},
+        {0, "a square root that meets its cut", "\\operatorname{Holomorphic}_{\\mathbb{C}}(z\\mapsto \\sqrt{z})", "true", "order 4\n"},
+        {0, "a square root on a disc around the origin", "\\operatorname{Holomorphic}_{\\{z\\in\\mathbb{C}\\mid |z|<1\\}}(z\\mapsto \\sqrt{z})", "true", "order 4\napart 1 0\n"},
+        {0, "a point on the cut as a counterexample", "\\operatorname{Holomorphic}_{\\mathbb{C}\\setminus(-\\infty,0]}(z\\mapsto \\ln z)", "false", "order 4\nsample -1 1\nsample 0 1\n"},
+        {0, "a point where the equations hold", "\\operatorname{Holomorphic}_{\\mathbb{C}}(z\\mapsto |z|^{2})", "false", "order 4\nsample 0 1\nsample 0 1\n"},
+        {0, "differentiable at the wrong point", "\\operatorname{Differentiable}_{z=1}(z\\mapsto|z|^{2})", "true", "order 4\n"},
+        {0, "the point where the derivative exists forgotten", "\\forall a\\in\\mathbb{C}\\ \\lnot\\operatorname{Differentiable}_{z=a}(z\\mapsto|z|^{2})", "true", "order 4\n"},
+        {0, "a negation with a point where the equations hold", "\\lnot\\operatorname{Holomorphic}_{\\mathbb{C}}(z\\mapsto z^{2})", "true", "order 4\nsample 1 1\nsample 1 1\n"},
+        {0, "a negation without a point", "\\lnot\\operatorname{Holomorphic}_{\\mathbb{C}}(z\\mapsto \\overline{z})", "true", "order 4\n"},
+        {0, "a function that is not harmonic", "\\operatorname{Harmonic}_{\\mathbb{R}^{2}}((x,y)\\mapsto x^{2}+y^{2})", "true", "order 4\n"},
+        {0, "a harmonic function with a pole", "\\operatorname{Harmonic}_{\\mathbb{R}^{2}}((x,y)\\mapsto\\ln(x^{2}+y^{2}))", "true", "order 4\n"},
+        {0, "two conjugates in the wrong order", "\\operatorname{HarmonicConjugates}_{\\mathbb{R}^{2}}((x,y)\\mapsto 2y+x^{2}-y^{2},(x,y)\\mapsto 2x(1-y))", "true", "order 4\n"},
+        {0, "a complex derivative that does not exist", "\\forall z\\in\\mathbb{C}\\ \\frac{d}{dz}(|z|^{2})=\\overline{z}", "true", "order 4\n"},
+        {0, "a wrong derivative declared right", "\\forall z\\in\\mathbb{C}\\ \\frac{d}{dz}(z^{3})=2z^{2}", "true", "order 4\n"},
+        {0, "a domain that is not open", "\\operatorname{Holomorphic}_{\\{z\\in\\mathbb{C}\\mid |z|\\le 1\\}}(z\\mapsto z^{2})", "true", "order 4\n"},
+        {0, "a negation under a quantifier", "\\forall a\\in\\mathbb{C}\\ \\lnot\\operatorname{Holomorphic}_{\\mathbb{C}}(z\\mapsto a\\overline{z})", "true", "order 4\n"},
+        {0, "a point checked with the rule it breaks", "\\forall z\\in\\mathbb{C}\\ ((z^{2}-1)(z^{2}+z+1)=0\\land z^{2}\\ne 1\\implies\\overline{z}=z^{2})", "false", "order 4\nsample 1 1\nsample 0 1\n"},
+        {0, "a square that can vanish", "\\forall x,y\\in\\mathbb{R}\\ x^{2}+xy+y^{2}\\ne 0", "true", "order 4\n"},
+        {0, "a form of both signs", "\\forall x,y\\in\\mathbb{R}\\ x^{2}+3xy+y^{2}+1\\ne 0", "true", "order 4\n"},
+        {0, "a circle that the plane form contains", "\\forall z\\in\\mathbb{C}\\ |z|^{2}+3\\operatorname{Re}(z)+1\\ne 0", "true", "order 4\n"},
+    };
+    return complex_value_cases(cases, sizeof cases / sizeof *cases);
+}
+
 #endif
 
 /* =============================================================================
@@ -274458,6 +274537,7 @@ static const Test tests[] = {
     {"checker/test_complex_value_certificates", CHECKER_ONLY, IN_CHECKER(test_complex_value_certificates)},
     {"checker/test_complex_real_certificates", CHECKER_ONLY, IN_CHECKER(test_complex_real_certificates)},
     {"checker/test_complex_identity_certificates", CHECKER_ONLY, IN_CHECKER(test_complex_identity_certificates)},
+    {"checker/test_complex_holomorphy_certificates", CHECKER_ONLY, IN_CHECKER(test_complex_holomorphy_certificates)},
     {"checker/test_parameter_fiber_certificates", CHECKER_ONLY, IN_CHECKER(test_parameter_fiber_certificates)},
     {"checker/test_plane_section_certificates", CHECKER_ONLY, IN_CHECKER(test_plane_section_certificates)},
     {"checker/test_matrix_family_certificates", CHECKER_ONLY, IN_CHECKER(test_matrix_family_certificates)},
@@ -275746,6 +275826,7 @@ static const Test tests[] = {
     {"complex_analysis/test_complex_paths", WITH_ENGINE, IN_ENGINE(test_complex_paths)},
     {"complex_analysis/test_complex_real_integrals", WITH_ENGINE, IN_ENGINE(test_complex_real_integrals)},
     {"complex_analysis/test_complex_identities", WITH_ENGINE, IN_ENGINE(test_complex_identities)},
+    {"complex_analysis/test_complex_holomorphy", WITH_ENGINE, IN_ENGINE(test_complex_holomorphy)},
     {"output/test_compact_steps", WITH_ENGINE, IN_ENGINE(test_compact_steps)},
     {"output/test_function_study", WITH_ENGINE, IN_ENGINE(test_function_study)},
     {"output/test_graph_export", WITH_ENGINE, IN_ENGINE(test_graph_export)},

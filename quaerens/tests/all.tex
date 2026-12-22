@@ -7647,11 +7647,11 @@ ask for a value. The test prints one verdict for each item.
 Conjugates, moduli, real and imaginary parts, exponential and trigonometric functions of complex letters, polar forms, and
 quotients whose denominators are kept from zero by the domain or by a hypothesis. A hypothesis can also be an equality, which
 the engine turns into a rewriting rule, also with the inverse of a monomial, or divides by a factor that is not zero. The first 36
-are true and the next 15 false: a lost conjugate, a modulus distributed over a sum, a hypothesis taken for a stronger one, a
+are true and the next 16 false: a lost conjugate, a square root taken for its argument, a modulus distributed over a sum, a hypothesis taken for a stronger one, a
 division by a factor that may vanish, a conjunction with one false part. Five more stay unproved: a denominator that may
 vanish, even where the two sides agree, the principal logarithm of an exponential, an exponential equation, a
-sum of two squares that vanishes. The last is outside the family, since the square root of a
-complex letter has two branches. The test prints one verdict for each item.
+sum of two squares that vanishes. The last is outside the family, which has no
+inverse sine of a complex number. The test prints one verdict for each item.
 
 \begin{enumerate}
 \item $\displaystyle \forall z,w \in \mathbb{C}\ \overline{zw} = \overline{z}\cdot\overline{w}$
@@ -7705,12 +7705,108 @@ complex letter has two branches. The test prints one verdict for each item.
 \item $\displaystyle \forall z \in \mathbb{C}\ (|z| \le 1 \implies 1-z \ne 0)$
 \item $\displaystyle \forall z,w \in \mathbb{C}\ (zw = z \land w \ne 0 \implies w = 1)$
 \item $\displaystyle \forall w \in \mathbb{C}\ (|w| = 1 \implies \left|\frac{1}{\overline{w}}+w\right| = 0)$
+\item $\displaystyle \forall z \in \mathbb{C}\ \sqrt{z^{2}} = z$
 \item $\displaystyle \forall z,w \in \mathbb{C}\ \frac{zw}{w} = z$
 \item $\displaystyle \forall z \in \mathbb{C}\ (z \ne 1 \implies \frac{z^{2}-1}{z^{2}-1} = 1)$
 \item $\displaystyle \forall z \in \mathbb{C}\ \ln(e^{z}) = z$
 \item $\displaystyle \forall z \in \mathbb{C}\ (e^{z} = 1 \implies z = 0)$
 \item $\displaystyle \forall z,w \in \mathbb{C}\ (|z|^{2}+|w|^{2} = 0 \implies z = 0)$
-\item $\displaystyle \forall z \in \mathbb{C}\ \sqrt{z^{2}} = z$
+\item $\displaystyle \forall z \in \mathbb{C}\ \sin(\arcsin z) = z$
+\end{enumerate}
+
+% FILE: complex_holomorphy
+\subsection{Holomorphic and harmonic functions}
+
+Holomorphy on an open set, differentiability at one point, harmonic functions, pairs of harmonic conjugates and exact derivatives,
+also with principal roots and logarithms on the plane without its cut. The proof shows that no divisor vanishes in the domain,
+often because each of its zeros breaks one of the inequalities, and that no logarithm meets its cut; then it compares the derivatives
+along the directions $1$ and $i$. The first 53 are true and the next 21 false: a conjugate, a pole or an essential singularity inside the
+domain, a point where the equations hold although they fail elsewhere, two functions in the wrong order. Another 4 stay
+unproved: a removable singularity, a cut that crosses the domain, a derivative of a function that has none. The last 2 are outside the family: a
+domain that is not open, and a negation under a quantifier. Problem 3.44 of the source states that $z^{2}\overline{z}$ is differentiable
+nowhere; it has the derivative $0$ at the point $0$, and the items use the domain where the claim is true. The test prints one verdict for each item.
+
+\begin{enumerate}
+\item $\displaystyle \operatorname{Holomorphic}_{\mathbb{C}}(z\mapsto z^{2}+5iz+3-i)$
+\item $\displaystyle \operatorname{Holomorphic}_{\mathbb{C}}(z\mapsto ze^{-z})$
+\item $\displaystyle \operatorname{Holomorphic}_{\mathbb{C}}(z\mapsto\sin(2z))$
+\item $\displaystyle \operatorname{Holomorphic}_{\mathbb{C}\setminus\{0\}}\left(z\mapsto\frac{1}{z}\right)$
+\item $\displaystyle \operatorname{Holomorphic}_{\mathbb{C}\setminus\{-1+2i,-1-2i\}}\left(z\mapsto\frac{3z-2}{z^{2}+2z+5}\right)$
+\item $\displaystyle \operatorname{Holomorphic}_{\{z\in\mathbb{C}\mid|z|<1\}}\left(z\mapsto\frac{1}{z^{2}+1}\right)$
+\item $\displaystyle \operatorname{Holomorphic}_{\{z\in\mathbb{C}\mid\operatorname{Im}z>0\}}\left(z\mapsto\frac{z-i}{z+i}\right)$
+\item $\displaystyle \operatorname{Holomorphic}_{\mathbb{C}\setminus(-\infty,0]}(z\mapsto\ln z)$
+\item $\displaystyle \operatorname{Holomorphic}_{\mathbb{C}\setminus(-\infty,0]}(z\mapsto\sqrt{z})$
+\item $\displaystyle \lnot\operatorname{Holomorphic}_{\mathbb{C}}(z\mapsto\overline{z})$
+\item $\displaystyle \lnot\operatorname{Holomorphic}_{\mathbb{C}}(z\mapsto|z|^{2})$
+\item $\displaystyle \forall a\in\mathbb{C}\setminus\{0\}\ \lnot\operatorname{Differentiable}_{z=a}(z\mapsto|z|^{2})$
+\item $\displaystyle \operatorname{Differentiable}_{z=0}(z\mapsto|z|^{2})$
+\item $\displaystyle \forall a\in\mathbb{C}\setminus\{0\}\ \lnot\operatorname{Differentiable}_{z=a}(z\mapsto z^{2}\overline{z})$
+\item $\displaystyle \operatorname{Harmonic}_{\mathbb{R}^{2}}((x,y)\mapsto 2x(1-y))$
+\item $\displaystyle \operatorname{Harmonic}_{\mathbb{C}}(z\mapsto\operatorname{Re}(z^{3}))$
+\item $\displaystyle \lnot\operatorname{Harmonic}_{\mathbb{R}^{2}}((x,y)\mapsto 2xy+3xy^{2}-2y^{3})$
+\item $\displaystyle \operatorname{HarmonicConjugates}_{\mathbb{R}^{2}}((x,y)\mapsto 2x(1-y),(x,y)\mapsto 2y+x^{2}-y^{2})$
+\item $\displaystyle \operatorname{HarmonicConjugates}_{\mathbb{R}^{2}}((x,y)\mapsto xe^{x}\cos y-ye^{x}\sin y,(x,y)\mapsto ye^{x}\cos y+xe^{x}\sin y)$
+\item $\displaystyle \operatorname{HarmonicConjugates}_{\mathbb{R}^{2}}((x,y)\mapsto e^{-2xy}\sin(x^{2}-y^{2}),(x,y)\mapsto -e^{-2xy}\cos(x^{2}-y^{2}))$
+\item $\displaystyle \operatorname{Harmonic}_{\mathbb{R}^{2}\setminus\{(1,2)\}}((x,y)\mapsto\ln((x-1)^{2}+(y-2)^{2}))$
+\item $\displaystyle \operatorname{HarmonicConjugates}_{\{(x,y)\in\mathbb{R}^{2}\mid x>1\}}\left((x,y)\mapsto -2\arctan\left(\frac{y-2}{x-1}\right),(x,y)\mapsto\ln((x-1)^{2}+(y-2)^{2})\right)$
+\item $\displaystyle \forall z\in\mathbb{C}\setminus(-\infty,0]\ \frac{d}{dz}(\ln z)=\frac{1}{z}$
+\item $\displaystyle \forall z\in\mathbb{C}\ \frac{d}{dz}((2iz+1)^{2})=4i-8z$
+\item $\displaystyle \forall z\in\mathbb{C}\ \frac{\partial}{\partial\overline{z}}(|z|^{2})=z$
+\item $\displaystyle \forall x,y\in\mathbb{R}\ \frac{\partial^{2}}{\partial x^{2}}(e^{x}\cos y)=-\frac{\partial^{2}}{\partial y^{2}}(e^{x}\cos y)$
+\item $\displaystyle \operatorname{Holomorphic}_{\mathbb{C}\setminus(-\infty,0]}(z\mapsto z\ln z)$
+\item $\displaystyle \forall z\in\mathbb{C}\setminus(-\infty,0]\ \frac{d}{dz}(z\ln z)=\ln z+1$
+\item $\displaystyle \forall z\in\mathbb{C}\setminus(-\infty,0]\ \frac{d}{dz}(\sqrt{z})=\frac{1}{2\sqrt{z}}$
+\item $\displaystyle \forall z\in\mathbb{C}\setminus(-\infty,0]\ \frac{d}{dz}\left(z^{\frac{1}{3}}\right)=\frac{z^{\frac{1}{3}}}{3z}$
+\item $\displaystyle \forall z\in\mathbb{C}\setminus(-\infty,0]\ \frac{d}{dz}(z^{i})=\frac{iz^{i}}{z}$
+\item $\displaystyle \forall z\in\mathbb{C}\setminus(-\infty,0]\ e^{\ln z}=z$
+\item $\displaystyle \forall z\in\mathbb{C}\ \sqrt{z}^{2}=z$
+\item $\displaystyle \forall z\in\mathbb{C}\setminus(-\infty,0]\ \sqrt{\overline{z}}=\overline{\sqrt{z}}$
+\item $\displaystyle \operatorname{Holomorphic}_{\{z\in\mathbb{C}\mid|z|<1\}}(z\mapsto\ln(1+z))$
+\item $\displaystyle \operatorname{Holomorphic}_{\{z\in\mathbb{C}\mid|z|<1\}}(z\mapsto\sqrt{1-z^{2}})$
+\item $\displaystyle \operatorname{Holomorphic}_{\{z\in\mathbb{C}\mid\operatorname{Re}z>0\}}\left(z\mapsto\frac{\ln z}{z+1}\right)$
+\item $\displaystyle \operatorname{Holomorphic}_{\{z\in\mathbb{C}\mid\operatorname{Re}z>0\}}\left(z\mapsto\frac{1}{z^{2}+3z+2}\right)$
+\item $\displaystyle \operatorname{Holomorphic}_{\{z\in\mathbb{C}\mid 1<|z|<2\}}\left(z\mapsto\frac{e^{z}}{z(z-1)(z+2)}\right)$
+\item $\displaystyle \operatorname{Holomorphic}_{\{z\in\mathbb{C}\mid|z-i|<1\}}\left(z\mapsto\frac{1}{z}\right)$
+\item $\displaystyle \operatorname{Harmonic}_{\mathbb{C}\setminus\{0\}}\left(z\mapsto\operatorname{Re}\left(\frac{1}{z}\right)\right)$
+\item $\displaystyle \operatorname{Harmonic}_{\mathbb{R}^{2}\setminus\{(0,0)\}}\left((x,y)\mapsto\frac{x}{x^{2}+y^{2}}\right)$
+\item $\displaystyle \forall z\in\mathbb{C}\ \frac{\partial}{\partial z}(|z|^{2})=\overline{z}$
+\item $\displaystyle \forall z\in\mathbb{C}\ \frac{\partial}{\partial\overline{z}}(z^{3}+e^{z})=0$
+\item $\displaystyle \forall z\in\mathbb{C}\ \frac{d^{2}}{dz^{2}}(\sin z)=-\sin z$
+\item $\displaystyle \forall z\in\mathbb{C}\ (\cos z\ne 0\implies\frac{d}{dz}(\tan z)=1+\tan(z)^{2})$
+\item $\displaystyle \forall z\in\mathbb{C}\ (|z|>1\implies z^{2}\ne-1)$
+\item $\displaystyle \forall x,y\in\mathbb{R}\ x^{2}+xy+y^{2}+1\ne\operatorname{Re}(i)$
+\item $\displaystyle \operatorname{Holomorphic}_{\{z\in\mathbb{C}\mid\operatorname{Re}z>0\}}\left(z\mapsto e^{-z\ln z}\right)$
+\item $\displaystyle \operatorname{Holomorphic}_{\{z\in\mathbb{C}\mid|z|<1\}}\left(z\mapsto\ln\left(\frac{1+z}{1-z}\right)\right)$
+\item $\displaystyle \operatorname{HarmonicConjugates}_{\{(x,y)\in\mathbb{R}^{2}\mid x>0\}}\left((x,y)\mapsto\frac{1}{2}\ln(x^{2}+y^{2}),(x,y)\mapsto\arctan\left(\frac{y}{x}\right)\right)$
+\item $\displaystyle \forall z\in\mathbb{C}\ (|z|<2\implies 4-z\overline{z}\ne 0)$
+\item $\displaystyle \operatorname{Holomorphic}_{\{z\in\mathbb{C}\mid|z|<1\}}(z\mapsto\ln(1+z^{3}))$
+\item $\displaystyle \operatorname{Holomorphic}_{\mathbb{C}}(z\mapsto\overline{z})$
+\item $\displaystyle \operatorname{Holomorphic}_{\mathbb{C}}\left(z\mapsto\frac{1}{z}\right)$
+\item $\displaystyle \operatorname{Holomorphic}_{\mathbb{C}}\left(z\mapsto e^{\frac{1}{z}}\right)$
+\item $\displaystyle \operatorname{Holomorphic}_{\{z\in\mathbb{C}\mid|z|<2\}}\left(z\mapsto\frac{1}{z^{2}+1}\right)$
+\item $\displaystyle \operatorname{Holomorphic}_{\mathbb{C}}(z\mapsto\tan z)$
+\item $\displaystyle \operatorname{Holomorphic}_{\mathbb{C}\setminus\{0\}}(z\mapsto|z|)$
+\item $\displaystyle \operatorname{Differentiable}_{z=1}(z\mapsto|z|^{2})$
+\item $\displaystyle \forall a\in\mathbb{C}\ \lnot\operatorname{Differentiable}_{z=a}(z\mapsto z^{2}\overline{z})$
+\item $\displaystyle \lnot\operatorname{Holomorphic}_{\mathbb{C}}(z\mapsto z^{2})$
+\item $\displaystyle \operatorname{Harmonic}_{\mathbb{R}^{2}}((x,y)\mapsto x^{2}+y^{2})$
+\item $\displaystyle \operatorname{HarmonicConjugates}_{\mathbb{R}^{2}}((x,y)\mapsto 2x(1-y),(x,y)\mapsto y^{2}-2y-x^{2})$
+\item $\displaystyle \forall z\in\mathbb{C}\ \frac{d}{dz}(z^{3})=2z^{2}$
+\item $\displaystyle \forall z\in\mathbb{C}\setminus(-\infty,0]\ \frac{d}{dz}(\sqrt{z})=\frac{1}{\sqrt{z}}$
+\item $\displaystyle \forall z\in\mathbb{C}\ \sqrt{z^{2}}=z$
+\item $\displaystyle \forall z\in\mathbb{C}\ \sqrt{\overline{z}}=\overline{\sqrt{z}}$
+\item $\displaystyle \operatorname{Holomorphic}_{\{z\in\mathbb{C}\mid|z|<2\}}(z\mapsto|1+z|^{2})$
+\item $\displaystyle \operatorname{Holomorphic}_{\{z\in\mathbb{C}\mid 1<|z|<3\}}\left(z\mapsto\frac{e^{z}}{z(z-1)(z+2)}\right)$
+\item $\displaystyle \operatorname{Holomorphic}_{\{z\in\mathbb{C}\mid|z-i|<2\}}\left(z\mapsto\frac{1}{z}\right)$
+\item $\displaystyle \operatorname{Harmonic}_{\mathbb{R}^{2}\setminus\{(0,0)\}}\left((x,y)\mapsto\frac{x+1}{x^{2}+y^{2}}\right)$
+\item $\displaystyle \forall x,y\in\mathbb{R}\ x^{2}+xy+y^{2}\ne\operatorname{Re}(i)$
+\item $\displaystyle \forall z\in\mathbb{C}\ (|z|\le 2\implies 4-z\overline{z}\ne 0)$
+\item $\displaystyle \operatorname{Holomorphic}_{\mathbb{C}}\left(z\mapsto\frac{\sin z}{z}\right)$
+\item $\displaystyle \operatorname{Holomorphic}_{\mathbb{C}}(z\mapsto\sqrt{z})$
+\item $\displaystyle \operatorname{Holomorphic}_{\{z\in\mathbb{C}\mid|z|<2\}}(z\mapsto\ln(1+z))$
+\item $\displaystyle \forall z\in\mathbb{C}\ \frac{d}{dz}(|z|^{2})=\overline{z}$
+\item $\displaystyle \operatorname{Holomorphic}_{\{z\in\mathbb{C}\mid|z|\le 1\}}(z\mapsto z^{2})$
+\item $\displaystyle \forall a\in\mathbb{C}\ \lnot\operatorname{Holomorphic}_{\mathbb{C}}(z\mapsto a\overline{z})$
 \end{enumerate}
 
 \section{derivatives}
