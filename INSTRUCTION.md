@@ -14956,6 +14956,36 @@ The model uses separate PFET pullup and NFET pulldown circuits sharing only the 
 
 The standalone `cmos-profile` certificate rereads the source and recomputes which values can appear using the implication relation of the constraints. With `checker --expect SOURCE RESULT FILE`, use the exact certified source text, including any leading `\displaystyle`. Use the written profile as the result for a query and `true` or `false` for an equality. Deterministic work, memory and answer-length limits can leave a request unproved.
 
+## Minimum switch networks (chapter 800)
+
+`\operatorname{MinSwitchPath}_{(k,t)}(\mathtt{T})` asks for a network with the fewest switches between terminals `0` and `1`. The number `k` counts the inputs, `t` lists the admissible kinds (`n`, `p` or `np`), and `T` has one character for each of the `2^k` input rows in increasing binary order, with the first input most significant. A `1` requires conduction, a `0` forbids it and an `X` leaves the row free. `\operatorname{MinCMOS}_{k}(\mathtt{T})` asks for a whole gate with output table `T`, without `X`. Its NFET pulldown and PFET pullup share only the output. Ground is node `0`, the supply is node `1` and the output is node `2`.
+
+```tex
+\operatorname{MinSwitchPath}_{(2,np)}(\mathtt{0110})
+\operatorname{MinCMOS}_{3}(\mathtt{11011001})=\varnothing
+\operatorname{MinCMOS}_{3}(\mathtt{11111010})\ni(4,((2,3,n,1),(3,0,n,3),(2,1,p,1),(2,1,p,3)))
+\operatorname{SwitchPathCost}_{(3,n)}(\mathtt{00010111})\ge5
+\operatorname{CMOSCost}_{3}(\mathtt{11101010})=6
+```
+
+An answer `(c,N,E)` gives the number of switches, the number of nodes and the switches `(u,v,t,i)`, each controlled by input `i` from `1` to `k`. The answer is `\varnothing` when no network has the table. A membership proposes a pair `(N,E)` and holds when that network has the table and the minimum number of switches. `SwitchPathCost` and `CMOSCost` compare the minimum with a natural number through `=`, `\ne`, `<`, `>`, `\le` or `\ge`. They are unsupported for a table without a network.
+
+The minimum ranges over every network, including bridges and shared internal nodes. The search enlarges a partial network along a row that must conduct and does not yet: a larger network must contain a closed switch that leaves the part connected to the first terminal. Every such switch is tried, with unused nodes identified. The standalone `switch-minimum` certificate contains only the source and the answer. The checker evaluates the written network and repeats a complete search with one switch less. Tables have at most six inputs, and a table that needs more work than the budget remains not proved.
+
+## Wiring the pins of a switch network (chapter 801)
+
+`\operatorname{PinWiring}_{(k,N,P)}((g,s,o),E,\mathtt{T})` has `k` inputs, `N` nodes and `P` pins. The triple names the ground, supply and output nodes. Each switch `(u,v,t,p)` is controlled by pin `p` from `1` to `P`, and a pin may control several switches. The question is how to connect each pin to an input or to a constant so that the output has table `T`, where `X` leaves a row free.
+
+```tex
+\operatorname{PinWiring}_{(1,3,2)}((0,1,2),((2,0,n,1),(2,1,p,2)),\mathtt{10})
+\operatorname{PinWiring}_{(1,3,1)}((0,1,2),((2,0,n,1),(2,1,p,1)),\mathtt{01})=\varnothing
+\operatorname{PinWiring}_{(1,3,2)}((0,1,2),((2,0,n,1),(2,1,p,2)),\mathtt{10})\ni(1,1)
+```
+
+The answer lists one source for each pin: `0` is low, `1` to `k` are the inputs and `k+1` is high. It is `\varnothing` when no choice works. A membership tests one choice. On every specified row the output must be connected to the required rail, and the two rails must stay separate.
+
+The standalone `pin-wiring` certificate contains the answer and a part number. For a wiring the checker evaluates the network. For an impossibility the part names the necessary condition that fails: the paths from the output to ground, the paths to the supply, the separation of the rails, or all three together. The checker then repeats the exhaustive choice of the pins for that condition.
+
 ## Binary error detection and correction (chapter 28ab-8)
 
 A binary codebook is an ordered list of distinct equal-width words. Write a word as `\mathtt{0101}`, retaining every leading zero. The empty string has width zero.

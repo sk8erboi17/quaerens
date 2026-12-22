@@ -1396,6 +1396,8 @@
  *  28ab-8a. Codici descritti da equazioni di parità affini.
  *  28ab-9. Reti di interruttori, pilotaggio e stabilità sui cubi.
  *  28ab-9a. Completamenti antitoni di una singola porta CMOS.
+ *  800. Reti di contatti con il minimo numero di interruttori.
+ *  801. Collegamento dei pin di una rete fissata.
  *  28aa-1. Fattori primi certificati e quantificatori sui divisori interi.
  *  28aa-1b. Insiemi soluzione di prodotti separabili sugli interi.
  *  28aa-2. Divisibilità di successioni polinomiali ed esponenziali.
@@ -277260,6 +277262,665 @@ done:
     return 1;
 }
 
+/* =============================================================================
+ * 800. RETI DI CONTATTI CON IL MINIMO NUMERO DI INTERRUTTORI
+ * =============================================================================
+ *
+ * Una rete di contatti è un multigrafo con due morsetti. Ogni arco è un
+ * transistor comandato da un ingresso: un NFET chiude sull'uno, un PFET
+ * sullo zero. La rete conduce su una riga quando gli archi chiusi
+ * collegano i morsetti. Il capitolo cerca la rete con meno archi che
+ * conduce su tutte le righe volute e su nessuna di quelle vietate.
+ *
+ * Quando esiste. Sulla riga r sono chiusi al più i letterali ammessi
+ * veri in r. Se sono tutti veri anche su una riga vietata, quella riga
+ * conduce ogni volta che conduce r. Altrimenti la serie di tutti i
+ * letterali veri in r conduce su r e su nessuna riga vietata, e basta
+ * mettere in parallelo una serie per riga. La condizione è quindi
+ * necessaria e sufficiente, purché ogni serie abbia almeno un arco.
+ *
+ * Il minimo. Si prova c = 0, 1, 2, ... con una ricerca completa. Una rete
+ * parziale N va estesa a una rete minima M. Se una riga voluta r non
+ * conduce ancora, il cammino di M su r lascia la componente S del primo
+ * morsetto: M contiene un arco nuovo, chiuso in r, fra un nodo di S e
+ * uno fuori. Questi archi sono finiti: i nodi già presenti più un solo
+ * nodo nuovo, perché i nodi non ancora usati sono intercambiabili. Si
+ * scarta un arco che fa condurre una riga vietata, dato che aggiungere
+ * archi non toglie mai cammini. Esaurito un ramo, il suo arco è escluso
+ * dai fratelli successivi: ogni rete viene visitata una volta sola.
+ *
+ * In una rete minima ogni arco sta su un cammino semplice fra i due
+ * morsetti, altrimenti si potrebbe togliere. Ogni nodo interno ha dunque
+ * grado almeno due: un arco nuovo ne ripara al più due. Inoltre, se
+ * alzare il solo ingresso j può far passare da vietata a voluta, serve
+ * almeno un NFET su j; per il passaggio opposto serve un PFET.
+ *
+ * Porta CMOS: rete NFET fra uscita e massa per gli zeri, rete PFET fra
+ * uscita e alimentazione per gli uni. Le due reti hanno in comune solo
+ * l'uscita, quindi il minimo totale è la somma dei due minimi.
+ */
+
+#define HT_NODES 16       /* le componenti di un nodo stanno in una parola di 16 bit */
+#define HT_CONTACTS 15    /* con c archi i nodi utili sono al più c+1 */
+#define HT_INPUTS 6       /* le righe di una tavola stanno in una parola di 64 bit */
+
+/* Consegna comune ai capitoli 800-829: scrive il certificato della
+ * famiglia, lo fa controllare contro la richiesta originale e riempie il
+ * verdetto. claim distingue un'affermazione, con valore holds, da una
+ * richiesta la cui risposta è detail. evidence è il testo dei testimoni,
+ * eventualmente vuoto. Ritorna 1 se il certificato è stato accettato. */
+static int ht_deliver(const char *family,const char *source,const char *evidence,const char *detail,
+                      int claim,int holds,const char *method,Verdict *answer) {
+    *answer=(Verdict){.outcome=NOT_PROVED,.reason="the certificate of this hardware request exceeds its text length" RESOURCE_LIMIT(RESOURCE_LENGTH)};
+    if (!hardware_answer_certificate(family,source,evidence,detail)) return 0;
+    const char *at=certificate_text,*why=NULL;
+    CkExpected expected={source,claim?(holds?"true":"false"):detail};
+    CkAnswer status=ck_check_request(&at,&why,checker_steps(),&expected);
+    if (status!=CK_ACCEPTED) {
+        answer->reason=why;
+        if (status==CK_REJECTED) unjustified_steps++;
+        return 0;
+    }
+    *answer=(Verdict){.outcome=claim?(holds?PROVED:REFUTED):SOLVED,.detail=claim?NULL:detail,
+        .certificate=certificate_text,.method=method,.note=claim && !holds?detail:NULL};
+    proof_reset();
+    return 1;
+}
+
+/* Chiusura comune: un limite incontrato durante il lavoro sostituisce il
+ * verdetto provvisorio, e il lavoro speso viene addebitato alla quota
+ * generale. topic nomina la famiglia nel messaggio. */
+static void ht_finish(LaWork *work,const char *topic,Verdict *answer) {
+    static char reason[360];
+    if (failure || work->error[0]) {
+        snprintf(reason,sizeof reason,"%s: %s",topic,work->error[0]?work->error:failure);
+        *answer=(Verdict){.outcome=NOT_PROVED,.reason=reason};
+    }
+    failure=syntax_error=NULL;
+    if (!qa_work(work->operations)) {
+        snprintf(reason,sizeof reason,"%s exhausted its work budget" RESOURCE_LIMIT(RESOURCE_WORK),topic);
+        *answer=(Verdict){.outcome=NOT_PROVED,.reason=reason};
+    }
+}
+
+/* Un contatto fra i nodi a e b. Il letterale 2j è l'ingresso j (NFET),
+ * 2j+1 il suo complemento (PFET). */
+typedef struct { int a,b,literal; } HtContact;
+
+/* Arco escluso dai rami successivi. Se from è zero l'arco è a-b; se è
+ * positivo l'esclusione vale fra a e ogni nodo di indice almeno from. */
+typedef struct { int a,b,literal,from; } HtExclusion;
+
+/* Una ricerca: righe volute e vietate come insiemi di bit, i letterali
+ * ammessi (bit 0 NFET, bit 1 PFET), le righe su cui ciascuno è chiuso e
+ * quelli indispensabili. edge contiene la rete in costruzione, poi quella
+ * trovata. component indica, per profondità, riga e nodo, l'insieme dei
+ * nodi collegati. I due vettori allocati sono posseduti dalla ricerca. */
+typedef struct {
+    LaWork *work;
+    int inputs,rows,kinds,needed[HT_INPUTS];
+    unsigned long long on,off,closed[2*HT_INPUTS];
+    HtContact edge[HT_CONTACTS];
+    int count,nodes;
+    uint16_t (*component)[1<<HT_INPUTS][HT_NODES];
+    HtExclusion *excluded;
+    int exclusions;
+} HtContactSearch;
+
+/* Numero massimo di candidati di una riga: due nodi e un letterale. */
+#define HT_CANDIDATES (HT_INPUTS*HT_NODES*HT_NODES)
+
+/* Prepara letterali e indispensabilità. Ritorna 0 se nessuna rete può
+ * esistere, secondo la condizione necessaria e sufficiente del capitolo. */
+static int ht_contacts_prepare(HtContactSearch *s) {
+    for (int l=0;l<2*s->inputs;l++) {
+        s->closed[l]=0;
+        for (int r=0;r<s->rows;r++)
+            if ((((r>>(s->inputs-1-l/2))^l)&1) && (s->kinds>>(l&1)&1)) s->closed[l]|=1ULL<<r;
+    }
+    for (int r=0;r<s->rows;r++) if (s->on>>r&1) {
+        unsigned long long common=~0ULL;
+        int literals=0;
+        for (int l=0;l<2*s->inputs;l++) if (s->closed[l]>>r&1) {common&=s->closed[l];literals++;}
+        if (!literals || (common&s->off)) return 0;
+    }
+    for (int j=0;j<s->inputs;j++) {
+        s->needed[j]=0;
+        int bit=1<<(s->inputs-1-j);
+        for (int r=0;r<s->rows;r++) if (!(r&bit)) {
+            if ((s->off>>r&1) && (s->on>>(r|bit)&1)) s->needed[j]|=1;
+            if ((s->on>>r&1) && (s->off>>(r|bit)&1)) s->needed[j]|=2;
+        }
+    }
+    return 1;
+}
+
+/* Dice se un fratello già esaurito esclude il contatto fra a e b. */
+static int ht_contact_excluded(const HtContactSearch *s,int a,int b,int literal) {
+    for (int i=0;i<s->exclusions;i++) {
+        const HtExclusion *e=&s->excluded[i];
+        if (e->literal!=literal) continue;
+        if (e->from?(e->a==a && b>=e->from) || (e->a==b && a>=e->from):
+                    (e->a==a && e->b==b) || (e->a==b && e->b==a)) return 1;
+    }
+    return 0;
+}
+
+/* Limiti inferiori sul numero di contatti che mancano alla rete. */
+static int ht_contacts_missing(const HtContactSearch *s) {
+    int degree[HT_NODES]={0},present[HT_INPUTS]={0},missing=0,dangling=0;
+    for (int i=0;i<s->count;i++) {
+        degree[s->edge[i].a]++;
+        degree[s->edge[i].b]++;
+        present[s->edge[i].literal/2]|=1<<(s->edge[i].literal&1);
+    }
+    for (int j=0;j<s->inputs;j++) for (int k=1;k<4;k*=2) if (s->needed[j]&k&~present[j]) missing++;
+    for (int v=2;v<s->nodes;v++) if (degree[v]==1) dangling++;
+    return missing>(dangling+1)/2?missing:(dangling+1)/2;
+}
+
+/* Raccoglie in out i contatti possibili per far uscire la riga r dalla
+ * componente del primo morsetto. Un nodo nuovo richiede almeno un altro
+ * arco oltre a questo. Ritorna il numero di candidati, -1 a budget finito. */
+static int ht_contact_candidates(HtContactSearch *s,int r,int left,HtContact *out) {
+    uint16_t (*component)[HT_NODES]=s->component[s->count];
+    unsigned inside=component[r][0];
+    int n=0;
+    for (int l=0;l<2*s->inputs;l++) if (s->closed[l]>>r&1)
+        for (int a=0;a<s->nodes;a++) if (inside>>a&1)
+            for (int b=1;b<=s->nodes && b<HT_NODES;b++) {
+                if (b<s->nodes?(int)(inside>>b&1):left<2) continue;
+                if (!la_spend(s->work,1+(unsigned)s->exclusions/8)) return -1;
+                if (ht_contact_excluded(s,a,b,l)) continue;
+                int shorted=0;
+                if (b<s->nodes) for (int q=0;q<s->rows && !shorted;q++)
+                    if ((s->off&s->closed[l])>>q&1) shorted=((component[q][a]|component[q][b])&3)==3;
+                if (!shorted) out[n++]=(HtContact){a,b,l};
+            }
+    return n;
+}
+
+/* Estende la rete con al più left contatti. Ritorna 1 se tutte le righe
+ * volute conducono, 0 se nessuna estensione può riuscire, -1 a budget
+ * esaurito. A successo edge, count e nodes descrivono la rete. */
+static int ht_contacts_extend(HtContactSearch *s,int left) {
+    uint16_t (*component)[HT_NODES]=s->component[s->count];
+    unsigned long long pending=0;
+    if (!la_spend(s->work,(unsigned)s->rows)) return -1;
+    for (int r=0;r<s->rows;r++) if ((s->on>>r&1) && !(component[r][0]&2)) pending|=1ULL<<r;
+    if (!pending) return 1;
+    if (ht_contacts_missing(s)>left || !left) return 0;
+
+    /* La riga con meno alternative rende il ramo più stretto. */
+    size_t bytes=2*HT_CANDIDATES*sizeof(HtContact);
+    HtContact *best=la_allocate(s->work,2*HT_CANDIDATES,sizeof *best),*trial;
+    if (!best) return -1;
+    trial=best+HT_CANDIDATES;
+    int fewest=INT_MAX,result=0;
+    for (int r=0;r<s->rows && fewest;r++) if (pending>>r&1) {
+        int n=ht_contact_candidates(s,r,left,trial);
+        if (n<0) {result=-1;goto done;}
+        if (n<fewest) {fewest=n;memcpy(best,trial,(size_t)n*sizeof *best);}
+    }
+
+    int mark=s->exclusions,nodes=s->nodes;
+    for (int fresh=0;fresh<2 && !result;fresh++) for (int i=0;i<fewest && !result;i++) {
+        HtContact e=best[i];
+        if ((e.b==nodes)!=fresh) continue;
+        if (!la_spend(s->work,(unsigned)(s->rows*nodes))) {result=-1;break;}
+        uint16_t (*next)[HT_NODES]=s->component[s->count+1];
+        for (int r=0;r<s->rows;r++) {
+            memcpy(next[r],component[r],(size_t)nodes*sizeof **next);
+            if (fresh) next[r][nodes]=(uint16_t)(1u<<nodes);
+            if (!(s->closed[e.literal]>>r&1)) continue;
+            uint16_t joined=(uint16_t)(next[r][e.a]|next[r][e.b]);
+            for (int v=0;v<nodes+fresh;v++) if (joined>>v&1) next[r][v]=joined;
+        }
+        s->edge[s->count++]=e;
+        s->nodes=nodes+fresh;
+        result=ht_contacts_extend(s,left-1);
+        if (result>0) break;
+        s->count--;
+        s->nodes=nodes;
+        s->excluded[s->exclusions++]=(HtExclusion){e.a,e.b,e.literal,fresh?nodes:0};
+    }
+    s->exclusions=mark;
+done:
+    la_release(s->work,best,bytes);
+    return result;
+}
+
+/* Cerca il minimo per profondità crescente. Ritorna 1 con la rete in s,
+ * 0 se nessuna rete realizza la tavola, -1 per un limite scritto in work. */
+static int ht_contacts_minimum(HtContactSearch *s) {
+    if (!ht_contacts_prepare(s)) return 0;
+    int result=-1;
+    size_t excluded=(size_t)HT_CONTACTS*HT_CANDIDATES;
+    s->component=la_allocate(s->work,HT_CONTACTS+1,sizeof *s->component);
+    s->excluded=la_allocate(s->work,excluded,sizeof *s->excluded);
+    if (s->component && s->excluded) {
+        for (int r=0;r<s->rows;r++) for (int v=0;v<2;v++) s->component[0][r][v]=(uint16_t)(1u<<v);
+        result=0;
+        for (int limit=0;!result && limit<=HT_CONTACTS;limit++) {
+            s->count=s->exclusions=0;
+            s->nodes=2;
+            result=ht_contacts_extend(s,limit);
+        }
+        if (!result) {la_error(s->work,"the network needs more switches than the search admits" RESOURCE_LIMIT(RESOURCE_WORK));result=-1;}
+    }
+    la_release(s->work,s->excluded,excluded*sizeof *s->excluded);
+    la_release(s->work,s->component,(HT_CONTACTS+1)*sizeof *s->component);
+    return result;
+}
+
+/* Richiesta su una tavola: cmos distingue la porta intera dalla rete fra
+ * due morsetti, cost l'affermazione sul solo costo. Una proposta può
+ * essere l'insieme vuoto (none) oppure una rete completa con i suoi nodi,
+ * posseduta dalla richiesta. relation è il comando del confronto. */
+typedef struct {
+    LaWork work;
+    int cmos,cost,none,relation,claim;
+    HtContactSearch part[2];
+    long long bound,nodes;
+    SwitchEdge *offer;
+    size_t offered;
+} HtMinimumQuery;
+
+/* Legge un confronto fra naturali: = < > \ne \le \ge. */
+static int ht_relation(int *relation) {
+    static const char *const names[]={"ne","le","ge"};
+    if (token.kind==T_CHAR && (token.ch=='=' || token.ch=='<' || token.ch=='>')) {*relation=token.ch;next_token();return 1;}
+    for (int j=0;j<3;j++) if (is_command(names[j])) {*relation="nlg"[j];next_token();return 1;}
+    return 0;
+}
+static int ht_compare(long long value,int relation,long long bound) {
+    return relation=='='?value==bound:relation=='<'?value<bound:relation=='>'?value>bound:
+        relation=='n'?value!=bound:relation=='l'?value<=bound:value>=bound;
+}
+
+/* Legge ((u,v,tipo,pin),...) con pin fra low e high compresi. nodes è il
+ * numero dei nodi. Gli archi vanno in *edge, posseduto da chi chiama. */
+static int ht_switch_edges(LaWork *work,size_t room,size_t nodes,size_t low,size_t high,SwitchEdge **edge,size_t *count) {
+    *edge=la_allocate(work,room,sizeof **edge);
+    if (!*edge || !hardware_delimiter('(')) return 0;
+    if (hardware_delimiter(')')) return 1;
+    for (;;) {
+        SwitchEdge *e=&(*edge)[(*count)++];
+        if (!hardware_delimiter('(') || !switch_index(nodes,&e->a) || !hardware_delimiter(',') ||
+            !switch_index(nodes,&e->b) || !hardware_delimiter(',') ||
+            token.kind!=T_LETTER || (token.ch!='n' && token.ch!='p')) return 0;
+        e->pfet=token.ch=='p';
+        next_token();
+        if (!hardware_delimiter(',') || !switch_index(high+1,&e->gate) || e->gate<low || !hardware_delimiter(')')) return 0;
+        if (hardware_delimiter(')')) return 1;
+        if (!hardware_delimiter(',')) return 0;
+    }
+}
+
+/* Legge l'operatore, i tipi ammessi, la tavola e l'eventuale proposta. */
+static int ht_minimum_read(const char *source,HtMinimumQuery *q) {
+    static const char *const names[]={"MinSwitchPath","SwitchPathCost","MinCMOS","CMOSCost"};
+    matrix_start(source);
+    const char *after=NULL;
+    for (int j=0;j<4 && !after;j++) if ((after=operator_word_ahead(names[j]))) {q->cmos=j/2;q->cost=j%2;}
+    if (!after) return 0;
+    cursor=after;
+    next_token();
+    long long inputs;
+    int kinds=0;
+    if (!hardware_delimiter('_') || !hardware_delimiter('{') || (!q->cmos && !hardware_delimiter('(')) ||
+        !hardware_natural(&inputs)) return 0;
+    if (!q->cmos) {
+        if (!hardware_delimiter(',')) return 0;
+        if (token.kind==T_LETTER && token.ch=='n') {kinds|=1;next_token();}
+        if (token.kind==T_LETTER && token.ch=='p') {kinds|=2;next_token();}
+        if (!kinds || !hardware_delimiter(')')) return 0;
+    }
+    SwitchText table;
+    if (!hardware_delimiter('}') || !hardware_delimiter('(') || !switch_text(&table) || !hardware_delimiter(')')) return 0;
+    if (inputs>HT_INPUTS) return la_error(&q->work,"minimum switch networks are searched up to six inputs" RESOURCE_LIMIT(RESOURCE_WORK));
+    if (table.n!=(size_t)1<<inputs || memchr(table.at,'Z',table.n) || (q->cmos && memchr(table.at,'X',table.n))) return 0;
+    unsigned long long value[2]={0,0};
+    for (size_t r=0;r<table.n;r++) if (table.at[r]!='X') value[table.at[r]-'0']|=1ULL<<r;
+    for (int j=0;j<=q->cmos;j++)
+        q->part[j]=(HtContactSearch){.work=&q->work,.inputs=(int)inputs,.rows=(int)table.n,.kinds=q->cmos?1<<j:kinds,
+            .on=value[q->cmos?j:1],.off=value[q->cmos?!j:0]};
+
+    /* La proposta: costo, assenza di reti, oppure appartenenza ai minimi. */
+    if (q->cost) {q->claim=1;return ht_relation(&q->relation) && hardware_natural(&q->bound) && token.kind==T_END && !syntax_error;}
+    if (hardware_delimiter('=')) {
+        q->claim=q->none=1;
+        if (!is_command("varnothing")) return 0;
+        next_token();
+    } else if (is_command("ni")) {
+        q->claim=1;
+        next_token();
+        if (!hardware_delimiter('(') || !hardware_natural(&q->nodes) || q->nodes<2+q->cmos || q->nodes>(1<<20) ||
+            !hardware_delimiter(',') ||
+            !ht_switch_edges(&q->work,strlen(source)/8+1,(size_t)q->nodes,1,(size_t)inputs,&q->offer,&q->offered) ||
+            !hardware_delimiter(')')) return 0;
+    }
+    return token.kind==T_END && !syntax_error;
+}
+
+/* Dice se la rete proposta usa solo i tipi ammessi e dà esattamente la
+ * tavola. I morsetti sono 0 e 1 per un cammino; massa 0, alimentazione 1
+ * e uscita 2 per una porta. Nella porta ogni rete usa un solo tipo e non
+ * tocca l'altra: lo garantisce il controllo delle componenti senza i nodi
+ * dell'altro binario e dell'uscita. */
+static int ht_offer_realizes(HtMinimumQuery *q) {
+    const HtContactSearch *first=&q->part[0];
+    SwitchNetwork net={.work=q->work,.variables=(size_t)first->inputs,.nodes=(size_t)q->nodes,.edges=q->offered,
+        .zero=0,.one=1,.out=2,.rows=(size_t)first->rows,.edge=q->offer,.path=!q->cmos};
+    size_t *side=la_allocate(&net.work,net.nodes,sizeof *side);
+    net.parent=la_allocate(&net.work,net.nodes,sizeof *net.parent);
+    int holds=side && net.parent;
+    if (holds && q->cmos) {
+        /* side: 0 libero, 1 NFET, 2 PFET. Un nodo interno di due reti
+         * diverse, o un binario dal lato sbagliato, le mescola. */
+        memset(side,0,net.nodes*sizeof *side);
+        side[0]=1;side[1]=2;
+        for (size_t j=0;j<net.edges;j++) {
+            size_t want=(size_t)net.edge[j].pfet+1,end[2]={net.edge[j].a,net.edge[j].b};
+            for (int k=0;k<2;k++) if (end[k]!=2) {
+                if (side[end[k]] && side[end[k]]!=want) holds=0;
+                side[end[k]]=want;
+            }
+        }
+    } else if (holds) for (size_t j=0;j<net.edges;j++) if (!(first->kinds>>net.edge[j].pfet&1)) holds=0;
+    for (size_t r=0;r<net.rows && holds;r++) {
+        char v=switch_response(&net,net.rows-1,r,0);
+        if (!v) {holds=0;break;}
+        /* Nella porta la prima ricerca chiede conduzione verso massa. */
+        int want=first->on>>r&1?(q->cmos?'0':'1'):first->off>>r&1?(q->cmos?'1':'0'):0;
+        if (want && v!=want) holds=0;
+    }
+    q->work=net.work;
+    la_release(&q->work,net.parent,net.nodes*sizeof *net.parent);
+    la_release(&q->work,side,net.nodes*sizeof *side);
+    return holds;
+}
+
+/* Scrive (costo,nodi,(archi)) con i nodi della notazione di SwitchTable. */
+static int ht_minimum_write(const HtMinimumQuery *q,int cost,char *out,size_t size) {
+    int nodes=2+q->cmos;
+    for (int j=0;j<=q->cmos;j++) nodes+=q->part[j].nodes-2;
+    if (!text_add(out,size,"(%d,%d,(",cost,nodes)) return 0;
+    int inner=2+q->cmos,comma=0;
+    for (int j=0;j<=q->cmos;j++) {
+        const HtContactSearch *s=&q->part[j];
+        for (int i=0;i<s->count;i++) {
+            const HtContact *e=&s->edge[i];
+            int end[2]={e->a,e->b};
+            for (int k=0;k<2;k++) end[k]=end[k]>1?inner+end[k]-2:!q->cmos?end[k]:end[k]?j:2;
+            if (!text_add(out,size,"%s(%d,%d,%c,%d)",comma++?",":"",end[0],end[1],e->literal&1?'p':'n',e->literal/2+1)) return 0;
+        }
+        inner+=s->nodes-2;
+    }
+    return text_add(out,size,"))");
+}
+
+static int prove_minimum_switches(const char *source,Verdict *answer) {
+    if (!strstr(source,"{MinSwitchPath}") && !strstr(source,"{SwitchPathCost}") && !strstr(source,"{MinCMOS}") && !strstr(source,"{CMOSCost}")) return 0;
+    HtMinimumQuery q={.work=la_work()};
+    /* Le visite di una rete costano molto meno di un prodotto razionale. */
+    q.work.operation_limit*=10;
+    if (qa_budget_left()<q.work.operation_limit) q.work.operation_limit=qa_budget_left();
+    static char detail[ANSWER_BYTES];
+    detail[0]=0;
+    *answer=(Verdict){.outcome=UNSUPPORTED,.reason="minimum switch networks need one table character per input row, admissible switch kinds and a well-formed claim"};
+    if (!ht_minimum_read(source,&q)) goto done;
+    int cost=0,exists=1;
+    for (int j=0;j<=q.cmos && exists;j++) {
+        int found=ht_contacts_minimum(&q.part[j]);
+        if (found<0) goto done;
+        exists=found;
+        cost+=q.part[j].count;
+    }
+    if (!exists && q.cost) {answer->reason="the table has no realization with these switches, so it has no switch count";goto done;}
+    if (exists?!ht_minimum_write(&q,cost,detail,sizeof detail):!text_add(detail,sizeof detail,"\\varnothing")) goto done;
+    int holds=q.cost?ht_compare(cost,q.relation,q.bound):q.none?!exists:
+        exists && q.offered==(size_t)cost && ht_offer_realizes(&q);
+    if (q.work.error[0]) goto done;
+    if (!ht_deliver("switch-minimum",source,"",detail,q.claim,holds,"by exhaustive extension of switch networks",answer)) goto done;
+    if (!exists) proof_add("Some input row that must conduct closes no admissible switch, or closes only switches that are also closed on a row that must stay open. A conducting path of the first row would then conduct on the second one.");
+    else {
+        proof_add("The network $%s$ lists the number of switches, the number of nodes and the switches. It has the required conduction on every input row. ",detail);
+        proof_add("For the lower bound, start from an empty network. While a required row does not conduct, a larger network must contain a closed switch that leaves the part already connected to the first terminal. Every such switch is tried, with all unused nodes identified, and a switch that closes a forbidden row is discarded because added switches never remove a path. ");
+        proof_add("The complete search with fewer switches ends without a network%s.",q.cmos?" for the pulldown and for the pullup, which share only the output":"");
+    }
+    answer->proof=proof_text;
+done:
+    ht_finish(&q.work,"minimum switch networks",answer);
+    la_release(&q.work,q.offer,(strlen(source)/8+1)*sizeof *q.offer);
+    return 1;
+}
+
+/* =============================================================================
+ * 801. COLLEGAMENTO DEI PIN DI UNA RETE FISSATA
+ * =============================================================================
+ *
+ * Qui gli interruttori sono già disegnati e si sceglie che cosa collegare
+ * ai loro comandi: un ingresso, il livello basso o quello alto. Un pin può
+ * comandare più interruttori. La domanda è se una scelta dia la tavola
+ * voluta fra massa g, alimentazione s e uscita o.
+ *
+ * La condizione su una riga si divide in tre cammini. Con uscita voluta
+ * zero, o e g devono essere collegati; con uscita uno, o e s; g e s mai.
+ * Questo equivale a chiedere, per ogni riga:
+ *
+ *   parte 0: un cammino o-g che evita s c'è se e solo se il valore è 0;
+ *   parte 1: un cammino o-s che evita g c'è se e solo se il valore è 1;
+ *   parte 2: nessun cammino g-s che evita o.
+ *
+ * Il verso non ovvio: valgano le tre parti e sia zero il valore. Allora
+ * o e g sono collegati. Un cammino semplice da o a s eviterebbe g, contro
+ * la parte 1, oppure passerebbe da g e conterrebbe un cammino g-s che
+ * evita o, contro la parte 2. Quindi l'uscita è pilotata solo da g, e i
+ * binari non si toccano. Il caso uno si ottiene scambiando g e s.
+ *
+ * La ricerca lascia liberi i pin non ancora scelti. Più interruttori
+ * chiusi conducono di più, quindi un cammino voluto deve esserci chiudendo
+ * tutti quelli liberi, e uno vietato non deve esserci già aprendoli
+ * tutti. Se i due casi estremi concordano la riga è decisa, qualunque cosa
+ * si scelga dopo. Altrimenti un cammino del caso chiuso passa da un pin
+ * libero: si provano tutte le sorgenti su quello. Così non si tocca mai
+ * un pin che nessun cammino utile attraversa.
+ *
+ * Le parti si risolvono prima una per una: se una è impossibile lo è
+ * tutto, e il certificato la nomina. Se nessun pin riceve due valori
+ * diversi, le tre soluzioni si accostano. Solo altrimenti si cercano
+ * insieme.
+ */
+
+#define HT_FREE SIZE_MAX  /* pin non ancora scelto, nodo non raggiunto */
+
+/* Una rete con pin da collegare. net contiene gli archi, dove gate è il
+ * pin a partire da zero, e target la tavola voluta. choice è il valore di
+ * ogni pin nella codifica di SwitchTable, oppure HT_FREE. Una proposta è
+ * un vettore offer di valori oppure l'insieme vuoto (none). queue e from
+ * servono a una visita: per ogni nodo raggiunto, l'arco di arrivo. Tutti
+ * i vettori sono posseduti dalla richiesta, room li dimensiona. */
+typedef struct {
+    SwitchNetwork net;
+    SwitchText target;
+    size_t pins,room,*choice,*offer,*queue,*from;
+    int claim,none;
+} HtWiring;
+
+static int ht_wiring_read(const char *source,HtWiring *q) {
+    SwitchNetwork *n=&q->net;
+    matrix_start(source);
+    const char *after=operator_word_ahead("PinWiring");
+    if (!after) return 0;
+    cursor=after;
+    next_token();
+    long long inputs,nodes,pins;
+    q->room=strlen(source)+1;
+    if (!hardware_delimiter('_') || !hardware_delimiter('{') || !hardware_delimiter('(') ||
+        !hardware_natural(&inputs) || !hardware_delimiter(',') || !hardware_natural(&nodes) ||
+        !hardware_delimiter(',') || !hardware_natural(&pins) || !hardware_delimiter(')') || !hardware_delimiter('}') ||
+        !hardware_delimiter('(') || !hardware_delimiter('(') || nodes<3) return 0;
+    if (pins>ANSWER_BYTES/2) return la_error(&n->work,"the wiring answer exceeds its text length" RESOURCE_LIMIT(RESOURCE_LENGTH));
+    if (nodes>(1<<20)) return la_error(&n->work,"the network has too many nodes" RESOURCE_LIMIT(RESOURCE_MEMORY));
+    n->nodes=(size_t)nodes;
+    q->pins=(size_t)pins;
+    if (!switch_index(n->nodes,&n->zero) || !hardware_delimiter(',') || !switch_index(n->nodes,&n->one) ||
+        !hardware_delimiter(',') || !switch_index(n->nodes,&n->out) || !hardware_delimiter(')') || !hardware_delimiter(',') ||
+        n->zero==n->one || n->zero==n->out || n->one==n->out ||
+        !ht_switch_edges(&n->work,q->room,n->nodes,1,q->pins,&n->edge,&n->edges) ||
+        !hardware_delimiter(',') || !switch_text(&q->target) || !hardware_delimiter(')')) return 0;
+    if (inputs>=(long long)(sizeof(size_t)*CHAR_BIT) || q->target.n!=(size_t)1<<inputs || memchr(q->target.at,'Z',q->target.n)) return 0;
+    n->variables=(size_t)inputs;
+    n->rows=q->target.n;
+    for (size_t j=0;j<n->edges;j++) n->edge[j].gate--;
+    q->choice=la_allocate(&n->work,q->pins+1,sizeof *q->choice);
+    q->offer=la_allocate(&n->work,q->pins+1,sizeof *q->offer);
+    q->queue=la_allocate(&n->work,n->nodes,sizeof *q->queue);
+    q->from=la_allocate(&n->work,n->nodes,sizeof *q->from);
+    if (!q->choice || !q->offer || !q->queue || !q->from) return 0;
+    if (hardware_delimiter('=')) {
+        q->claim=q->none=1;
+        if (!is_command("varnothing")) return 0;
+        next_token();
+    } else if (is_command("ni")) {
+        q->claim=1;
+        next_token();
+        if (!hardware_delimiter('(')) return 0;
+        for (size_t j=0;j<q->pins;j++)
+            if ((j && !hardware_delimiter(',')) || !switch_index(n->variables+2,&q->offer[j])) return 0;
+        if (!hardware_delimiter(')')) return 0;
+    }
+    return token.kind==T_END && !syntax_error;
+}
+
+/* Visita dal primo morsetto della parte, sulla riga row, con i pin liberi
+ * tutti chiusi (closed uno) o tutti aperti. Ritorna 1 se raggiunge
+ * l'altro morsetto senza passare dal terzo nodo, 0 se no, -1 a budget
+ * finito. In from resta il cammino: per ogni nodo l'arco di arrivo. */
+static int ht_wiring_path(HtWiring *q,int part,size_t row,int closed) {
+    SwitchNetwork *n=&q->net;
+    size_t start=part==2?n->zero:n->out,goal=part==0?n->zero:n->one,avoid=part==0?n->one:part==1?n->zero:n->out;
+    size_t head=0,tail=0;
+    for (size_t v=0;v<n->nodes;v++) q->from[v]=HT_FREE;
+    q->queue[tail++]=start;
+    if (!la_spend(&n->work,n->nodes)) return -1;
+    while (head<tail) {
+        size_t at=q->queue[head++];
+        if (!la_spend(&n->work,n->edges+1)) return -1;
+        for (size_t j=0;j<n->edges;j++) {
+            const SwitchEdge *e=&n->edge[j];
+            if (e->a!=at && e->b!=at) continue;
+            size_t to=e->a==at?e->b:e->a,pin=q->choice[e->gate];
+            if (to==avoid || to==start || q->from[to]!=HT_FREE) continue;
+            if (pin==HT_FREE?!closed:(pin>n->variables || (pin && (row>>(n->variables-pin)&1)))==e->pfet) continue;
+            q->from[to]=j;
+            if (to==goal) return 1;
+            q->queue[tail++]=to;
+        }
+    }
+    return 0;
+}
+
+/* Cerca i valori dei pin liberi per le parti da first a last. Ritorna 1
+ * con la soluzione in choice, dove un pin ancora libero può avere
+ * qualsiasi valore, 0 se non ne esistono, -1 a budget esaurito. */
+static int ht_wiring_solve(HtWiring *q,int first,int last) {
+    SwitchNetwork *n=&q->net;
+    size_t branch=HT_FREE;
+    for (size_t row=0;row<n->rows;row++) if (q->target.at[row]!='X') for (int part=first;part<=last;part++) {
+        int want=part<2 && q->target.at[row]=='0'+part;
+        int most=ht_wiring_path(q,part,row,1);
+        if (most<0) return -1;
+        if (!most) {if (want) return 0;continue;}
+
+        /* Un pin libero lungo il cammino più ricco, se la riga è aperta. */
+        size_t open=HT_FREE,start=part==2?n->zero:n->out;
+        for (size_t at=part==0?n->zero:n->one;at!=start;) {
+            const SwitchEdge *e=&n->edge[q->from[at]];
+            if (q->choice[e->gate]==HT_FREE) open=e->gate;
+            at=e->a==at?e->b:e->a;
+        }
+        int least=open==HT_FREE?1:ht_wiring_path(q,part,row,0);
+        if (least<0) return -1;
+        if (least && !want) return 0;
+        if (!least && branch==HT_FREE) branch=open;
+    }
+    if (branch==HT_FREE) return 1;
+    size_t values=n->variables+2;
+    for (size_t k=1;k<=values;k++) {
+        /* Prima gli ingressi, poi il livello basso e quello alto. */
+        q->choice[branch]=k<=n->variables?k:k==values?n->variables+1:0;
+        int result=ht_wiring_solve(q,first,last);
+        if (result) return result;
+    }
+    q->choice[branch]=HT_FREE;
+    return 0;
+}
+
+/* Risolve le tre parti e le accosta. failed riceve la parte impossibile
+ * da sola, oppure 3 se lo sono soltanto insieme. Ritorno come sopra. */
+static int ht_wiring_join(HtWiring *q,int *failed) {
+    size_t *joined=la_allocate(&q->net.work,q->pins+1,sizeof *joined);
+    if (!joined) return -1;
+    int result=1,clash=0;
+    for (size_t j=0;j<q->pins;j++) joined[j]=HT_FREE;
+    for (int part=0;part<3 && result==1;part++) {
+        for (size_t j=0;j<q->pins;j++) q->choice[j]=HT_FREE;
+        result=ht_wiring_solve(q,part,part);
+        if (!result) *failed=part;
+        for (size_t j=0;j<q->pins;j++) if (q->choice[j]!=HT_FREE) {
+            if (joined[j]!=HT_FREE && joined[j]!=q->choice[j]) clash=1;
+            joined[j]=q->choice[j];
+        }
+    }
+    if (result==1) {
+        for (size_t j=0;j<q->pins;j++) q->choice[j]=clash?HT_FREE:joined[j];
+        if (clash) {*failed=3;result=ht_wiring_solve(q,0,2);}
+        for (size_t j=0;j<q->pins;j++) if (q->choice[j]==HT_FREE) q->choice[j]=0;
+    }
+    la_release(&q->net.work,joined,(q->pins+1)*sizeof *joined);
+    return result;
+}
+
+static int prove_pin_wiring(const char *source,Verdict *answer) {
+    if (!strstr(source,"{PinWiring}")) return 0;
+    HtWiring q={.net={.work=la_work()}};
+    LaWork *work=&q.net.work;
+    if (qa_budget_left()<work->operation_limit) work->operation_limit=qa_budget_left();
+    static char detail[ANSWER_BYTES],evidence[32];
+    detail[0]=0;
+    *answer=(Verdict){.outcome=UNSUPPORTED,.reason="a pin wiring needs three distinct rail and output nodes, switches with declared pins and one table character per input row"};
+    if (!ht_wiring_read(source,&q)) goto done;
+    int failed=0,exists=ht_wiring_join(&q,&failed),holds=q.none && !exists;
+    if (exists<0) goto done;
+    if (!exists) text_add(detail,sizeof detail,"\\varnothing");
+    else {
+        text_add(detail,sizeof detail,"(");
+        for (size_t j=0;j<q.pins;j++) text_add(detail,sizeof detail,"%s%zu",j?",":"",q.choice[j]);
+        text_add(detail,sizeof detail,")");
+        if (q.claim && !q.none) {
+            /* Con ogni pin fissato la ricerca si riduce alla valutazione. */
+            memcpy(q.choice,q.offer,q.pins*sizeof *q.choice);
+            holds=ht_wiring_solve(&q,0,2);
+        }
+    }
+    if (failure || work->error[0]) goto done;
+    snprintf(evidence,sizeof evidence,"part %d\n",exists?0:failed);
+    if (!ht_deliver("pin-wiring",source,evidence,detail,q.claim,holds,"by pin assignment on conduction paths",answer)) goto done;
+    if (exists) proof_add("The wiring $%s$ lists the source of each pin: $0$ is the low level, the inputs follow in order and $%zu$ is the high level. On every specified row exactly the required rail reaches the output and the rails stay apart.",
+        detail,q.net.variables+1);
+    else {
+        static const char *const path[]={"between the output and the low rail","between the output and the supply","between the two rails","of the three kinds together"};
+        proof_add("No wiring exists already for the paths %s. Every source is tried on a pin met by a path that is still undecided. A partial wiring is discarded when a required path is missing with every free switch closed, or when a forbidden path is present with every free switch open.",path[failed]);
+    }
+    answer->proof=proof_text;
+done:
+    ht_finish(work,"pin wiring",answer);
+    free(q.net.edge);free(q.choice);free(q.offer);free(q.queue);free(q.from);
+    return 1;
+}
+
 /* 18n-2. L'INDUZIONE SCRITTA CON IL QUANTIFICATORE
  *
  * "\forall n \in \mathbb{N}\ (2^{n} \ge n + 1)" chiede di dimostrare
@@ -326316,6 +326977,11 @@ static Verdict prove_core_body(const Item *item) {
         Verdict cmos_profile_result;
         if (prove_cmos_profile(formula,&cmos_profile_result))
             return nfd_route("direct-input CMOS profiles","partial Boolean tables and equality or disequality between rows",cmos_profile_result);
+        Verdict switch_design;
+        if (prove_minimum_switches(formula,&switch_design))
+            return nfd_route("minimum switch networks (chapter 800)","a Boolean table and the admissible kinds of switches",switch_design);
+        if (prove_pin_wiring(formula,&switch_design))
+            return nfd_route("pin wiring (chapter 801)","a fixed switch network with declared pins and a Boolean table",switch_design);
         Verdict channel_result;
         if (prove_parity_channel(formula,&channel_result))
             return nfd_route("affine parity codes","binary parity-check rows and a received syndrome",channel_result);

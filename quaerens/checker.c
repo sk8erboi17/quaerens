@@ -469,6 +469,10 @@
  * sola porta con comandi diretti e senza costanti, quali valori sono
  * possibili su ogni riga con le osservazioni e le parità date, oppure
  * che non esiste alcuna tavola compatibile.
+ * switch-minimum certifica che una rete di interruttori realizza la tavola
+ * e che nessuna rete con meno interruttori degli stessi tipi lo fa.
+ * pin-wiring certifica un collegamento dei pin di una rete fissata che dà
+ * la tavola voluta, oppure che non ne esiste nessuno.
  * pipeline-cuts certifica un circuito aciclico con ritardi interi,
  * pin fisici distinti e blocchi sincroni a latenza esplicita. A profondità
  * fissata o libera certifica il periodo e il costo minimo in registri
@@ -2105,6 +2109,8 @@
  *  28ab-8a. Equazioni di parità e cardinalità dei supporti minimi.
  *  28ab-9. Raggiungibilità dei binari e stabilità nelle reti passive.
  *  28ab-9a. Profili antitoni e chiusura delle implicazioni booleane.
+ *  800. Minimo numero di interruttori, con esclusione completa delle reti minori.
+ *  801. Collegamento dei pin di una rete fissata.
  *  28aa-1. Fattori primi certificati e quantificatori sui divisori interi.
  *  28aa-1b. Insiemi soluzione di prodotti separabili sugli interi.
  *  28aa-2. Divisibilità su una semiretta naturale.
@@ -122684,6 +122690,500 @@ done:
     return status;
 }
 
+/* 800. MINIMO NUMERO DI INTERRUTTORI
+ *
+ * Teorema certificato: per una tavola T e i tipi ammessi, la rete scritta
+ * conduce fra i morsetti su ogni riga 1 e su nessuna riga 0, e nessuna
+ * rete con meno interruttori lo fa. Per una porta CMOS vale lo stesso per
+ * la coppia di reti NFET e PFET che condividono solo l'uscita. L'insieme
+ * vuoto certifica che nessuna rete esiste.
+ *
+ * Non esistenza. Se ogni interruttore ammesso chiuso sulla riga r è chiuso
+ * anche sulla riga vietata q, un cammino di r conduce anche in q. Se r non
+ * chiude nessun interruttore, non conduce mai. In ogni altro caso le
+ * serie, una per riga voluta, realizzano la tavola: dunque il controllo
+ * di questa condizione è esatto nei due versi.
+ *
+ * Limite inferiore. Si suppone che esista una rete minima M con al più
+ * c-1 archi e se ne costruisce una parte N, all'inizio vuota, a meno del
+ * nome dei nodi interni. Su una riga voluta r non ancora condotta, il
+ * cammino di M parte dal morsetto 0 e deve uscire dall'insieme S dei nodi
+ * raggiunti in N: usa un arco di M, chiuso in r, da S a un nodo fuori da
+ * S. Il nodo è già in N oppure è nuovo, e tutti quelli nuovi si
+ * equivalgono. Provando ogni arco possibile si trova quello di M.
+ *   (a) Un arco che collega i morsetti in una riga vietata non è di M,
+ *       perché M contiene tutti i cammini di N.
+ *   (b) Dopo aver esaurito le reti che contengono un arco, i rami
+ *       successivi possono supporlo assente. Se il suo secondo nodo era
+ *       nuovo, sono assenti gli archi uguali verso ogni nodo aggiunto poi.
+ *   (c) M è minima: ogni suo arco è su un cammino semplice fra i
+ *       morsetti, quindi ogni nodo interno ha almeno due archi. Un arco in
+ *       più può sanare al massimo due nodi di grado uno.
+ *   (d) Se cambiare il solo ingresso j da 0 a 1 porta da una riga vietata
+ *       a una voluta, un cammino usa un NFET su j. Lo stesso vale con 1 e
+ *       0 scambiati per un PFET.
+ * Il numero di archi è limitato, quindi il calcolo è finito e completo.
+ */
+#define CK_HT_ROWS 64
+#define CK_HT_NODES 16
+
+/* Un contatto: due nodi, l'ingresso e il tipo (uno per PFET). */
+typedef struct { int u,v,input,pfet; } CkHtContact;
+
+/* Arco supposto assente; con beyond l'assenza vale verso ogni nodo da v
+ * in poi. */
+typedef struct { int u,v,input,pfet,beyond; } CkHtAbsent;
+
+/* Una metà della richiesta: rows voluti (1) e vietati (0), -1 se liberi,
+ * e i tipi ammessi. link è la rete corrente con size archi e nodes nodi.
+ * pool e absent sono posseduti dal controllo del certificato. */
+typedef struct {
+    CkLaWork *work;
+    int inputs,rows,allowed[2],value[CK_HT_ROWS];
+    CkHtContact *link,*pool;
+    int size,nodes;
+    CkHtAbsent *absent;
+    size_t missing,span;
+} CkHtHalf;
+
+static int ck_ht_closed(const CkHtHalf *h,const CkHtContact *e,int row) {
+    return ((row>>(h->inputs-e->input))&1)!=e->pfet;
+}
+/* Nodi raggiunti da start sulla riga, come insieme di bit. */
+static unsigned ck_ht_reach(const CkHtHalf *h,int row,int start) {
+    unsigned seen=1u<<start;
+    for (int grew=1;grew;) {
+        grew=0;
+        for (int i=0;i<h->size;i++) {
+            const CkHtContact *e=&h->link[i];
+            unsigned ends=(1u<<e->u)|(1u<<e->v);
+            if ((seen&ends) && (seen&ends)!=ends && ck_ht_closed(h,e,row)) {seen|=ends;grew=1;}
+        }
+    }
+    return seen;
+}
+/* La condizione esatta di esistenza scritta sopra. */
+static int ck_ht_realizable(const CkHtHalf *h) {
+    for (int r=0;r<h->rows;r++) if (h->value[r]==1) for (int q=-1;q<h->rows;q++) {
+        if (q>=0 && h->value[q]) continue;
+        int separates=0;
+        for (int j=1;j<=h->inputs;j++) for (int p=0;p<2;p++) {
+            CkHtContact e={0,1,j,p};
+            if (h->allowed[p] && ck_ht_closed(h,&e,r) && (q<0 || !ck_ht_closed(h,&e,q))) separates=1;
+        }
+        if (!separates) return 0;
+    }
+    return 1;
+}
+static int ck_ht_absent(const CkHtHalf *h,const CkHtContact *e) {
+    for (size_t i=0;i<h->missing;i++) {
+        const CkHtAbsent *a=&h->absent[i];
+        if (a->input!=e->input || a->pfet!=e->pfet) continue;
+        if ((a->u==e->u && (a->beyond?e->v>=a->v:e->v==a->v)) || (a->u==e->v && (a->beyond?e->u>=a->v:e->u==a->v))) return 1;
+    }
+    return 0;
+}
+/* Le osservazioni (c) e (d): archi che ancora mancano, al minimo. */
+static int ck_ht_lacking(const CkHtHalf *h) {
+    int lone=0,literals=0;
+    for (int v=2;v<h->nodes;v++) {
+        int degree=0;
+        for (int i=0;i<h->size;i++) degree+=(h->link[i].u==v)+(h->link[i].v==v);
+        lone+=degree==1;
+    }
+    for (int j=1;j<=h->inputs;j++) for (int p=0;p<2;p++) {
+        int used=0,wanted=0,bit=1<<(h->inputs-j);
+        for (int i=0;i<h->size;i++) used|=h->link[i].input==j && h->link[i].pfet==p;
+        for (int r=0;r<h->rows && !wanted;r++) if (!(r&bit)) wanted=h->value[p?r|bit:r]==0 && h->value[p?r:r|bit]==1;
+        literals+=wanted && !used;
+    }
+    return literals>(lone+1)/2?literals:(lone+1)/2;
+}
+/* Ritorna 1 se una rete con al più left archi in più realizza la metà, 0
+ * se la visita completa la esclude. Un budget finito resta in ck_status. */
+static int ck_ht_extendable(CkHtHalf *h,int left) {
+    unsigned from[CK_HT_ROWS],to[CK_HT_ROWS];
+    int waiting=0;
+    if (!ck_la_spend(h->work,(unsigned long long)h->rows*(unsigned)(2*h->size+1))) return 0;
+    for (int r=0;r<h->rows;r++) {
+        from[r]=ck_ht_reach(h,r,0);
+        to[r]=ck_ht_reach(h,r,1);
+        waiting|=h->value[r]==1 && !(from[r]&2);
+    }
+    if (!waiting) return 1;
+    if (ck_ht_lacking(h)>left || !left) return 0;
+
+    /* Fra le righe in attesa si sceglie quella con meno archi possibili. */
+    CkHtContact *chosen=h->pool+(size_t)h->size*2*h->span,*trial=chosen+h->span;
+    int fewest=INT_MAX;
+    for (int r=0;r<h->rows && fewest;r++) if (h->value[r]==1 && !(from[r]&2)) {
+        int n=0;
+        for (int j=1;j<=h->inputs;j++) for (int p=0;p<2;p++) for (int u=0;u<h->nodes;u++) for (int v=1;v<=h->nodes;v++) {
+            CkHtContact e={u,v,j,p};
+            if (!h->allowed[p] || !(from[r]>>u&1) || (from[r]>>v&1) || !ck_ht_closed(h,&e,r)) continue;
+            if (v==h->nodes && (left<2 || v==CK_HT_NODES)) continue;
+            if (!ck_la_spend(h->work,1+(unsigned)h->rows/8+h->missing/8)) return 0;
+            int shorted=0;
+            for (int q=0;q<h->rows && !shorted && v<h->nodes;q++) if (!h->value[q] && ck_ht_closed(h,&e,q))
+                shorted=((from[q]>>u&1) && (to[q]>>v&1)) || ((from[q]>>v&1) && (to[q]>>u&1));
+            if (!shorted && !ck_ht_absent(h,&e)) trial[n++]=e;
+        }
+        if (n<fewest) {fewest=n;memcpy(chosen,trial,(size_t)n*sizeof *chosen);}
+    }
+    size_t mark=h->missing;
+    int nodes=h->nodes,found=0;
+    for (int i=0;i<fewest && !found;i++) {
+        CkHtContact e=chosen[i];
+        int grown=e.v==nodes;
+        h->link[h->size++]=e;
+        h->nodes=nodes+grown;
+        found=ck_ht_extendable(h,left-1);
+        h->size--;
+        h->nodes=nodes;
+        if (ck_status!=CK_ACCEPTED) return 0;
+        h->absent[h->missing++]=(CkHtAbsent){e.u,e.v,e.input,e.pfet,grown};
+    }
+    h->missing=mark;
+    return found;
+}
+/* Esclude ogni rete con meno di count archi. */
+static int ck_ht_least(CkHtHalf *h,int count) {
+    if (!count) return 1;
+    h->span=(size_t)h->inputs*CK_HT_NODES*CK_HT_NODES+1;
+    if (count>CK_HT_NODES-1) {ck_unsupported("the lower bound needs more nodes than the checker represents");return 0;}
+    h->link=ck_la_alloc(h->work,(size_t)count,sizeof *h->link);
+    h->pool=ck_la_alloc(h->work,(size_t)count*2*h->span,sizeof *h->pool);
+    h->absent=ck_la_alloc(h->work,(size_t)count*h->span,sizeof *h->absent);
+    int found=1;
+    if (h->link && h->pool && h->absent) {
+        h->size=0;
+        h->missing=0;
+        h->nodes=2;
+        found=ck_ht_extendable(h,count-1);
+    }
+    free(h->link);free(h->pool);free(h->absent);
+    return !found && ck_status==CK_ACCEPTED;
+}
+
+/* Un interruttore scritto: nodi, tipo e pin come nella sorgente. */
+typedef struct { size_t u,v,gate;int pfet; } CkHtSwitch;
+
+/* Legge ((u,v,tipo,pin),...). I nodi sono sotto nodes, i pin fra 1 e
+ * gates. L'array è posseduto da chi chiama. */
+static int ck_ht_switches(CkLaSource *s,size_t nodes,size_t gates,CkHtSwitch **list,size_t *count) {
+    *list=ck_la_alloc(s->work,strlen(s->at)/8+2,sizeof **list);
+    if (!*list || !ck_la_take(s,"(")) return 0;
+    if (ck_la_take(s,")")) return 1;
+    do {
+        CkHtSwitch *e=&(*list)[*count];
+        if (!ck_la_take(s,"(") || !ck_switch_index(s,nodes,&e->u) || !ck_la_take(s,",") ||
+            !ck_switch_index(s,nodes,&e->v) || !ck_la_take(s,",")) return 0;
+        e->pfet=ck_la_take(s,"p");
+        if (!e->pfet && !ck_la_take(s,"n")) return 0;
+        if (!ck_la_take(s,",") || !ck_switch_index(s,gates+1,&e->gate) || !e->gate || !ck_la_take(s,")")) return 0;
+        (*count)++;
+    } while (ck_la_take(s,","));
+    return ck_la_take(s,")");
+}
+
+/* Valuta una rete scritta sulle due metà. In una porta i nodi 0, 1 e 2
+ * sono massa, alimentazione e uscita: gli NFET non toccano
+ * l'alimentazione, i PFET non toccano la massa, e un nodo interno
+ * appartiene a una sola rete. In un cammino i morsetti sono 0 e 1. */
+static int ck_ht_realizes(CkLaWork *w,const CkHtHalf half[2],int gate,size_t nodes,const CkHtSwitch *list,size_t count) {
+    unsigned char *mark=ck_la_alloc(w,nodes,1);
+    int good=mark!=NULL;
+    for (int part=0;part<=gate && good;part++) {
+        const CkHtHalf *h=&half[part];
+        size_t start=gate?2:0,goal=gate?(size_t)part:1;
+        for (size_t i=0;i<count && good;i++) {
+            if (!h->allowed[list[i].pfet]) {if (!gate) good=0;continue;}
+            if (gate && (list[i].u==(size_t)!part || list[i].v==(size_t)!part)) good=0;
+            for (size_t k=0;k<count && gate;k++) if (list[k].pfet!=list[i].pfet)
+                if ((list[k].u>2 && (list[k].u==list[i].u || list[k].u==list[i].v)) ||
+                    (list[k].v>2 && (list[k].v==list[i].u || list[k].v==list[i].v))) good=0;
+        }
+        for (int r=0;r<h->rows && good;r++) {
+            memset(mark,0,nodes);
+            mark[start]=1;
+            for (int grew=1;grew && good;) {
+                grew=0;
+                if (!ck_la_spend(w,count+nodes+1)) good=0;
+                for (size_t i=0;i<count;i++) {
+                    CkHtContact e={0,0,(int)list[i].gate,list[i].pfet};
+                    if (!h->allowed[e.pfet] || mark[list[i].u]==mark[list[i].v] || !ck_ht_closed(h,&e,r)) continue;
+                    mark[list[i].u]=mark[list[i].v]=1;
+                    grew=1;
+                }
+            }
+            if (h->value[r]>=0 && mark[goal]!=h->value[r]) good=0;
+        }
+    }
+    free(mark);
+    return good && ck_status==CK_ACCEPTED;
+}
+
+static CkAnswer ck_ht_switch_minimum(const char **text,const char **why,long long steps,const CkExpected *expected) {
+    ck_begin(*text,steps);
+    CkLaWork work={(unsigned long long)ck_eval_limit-ck_finite_work,CK_ARENA_BYTES};
+    char *source=NULL,*answer=NULL;
+    CkHtSwitch *list=NULL,*offer=NULL;
+    CkHtHalf half[2]={{.work=&work},{.work=&work}};
+    int verified=0,claim=0,holds=0;
+    if (!ck_word("certificate") || !ck_word("switch-minimum") || !ck_tr_line() || !ck_word("version") || !ck_word("1") ||
+        !ck_tr_line() || !(source=ck_la_source_text(&work))) goto done;
+
+    /* L'operatore, i tipi, la tavola. */
+    CkLaSource s={.at=source,.work=&work};
+    int gate,cost;
+    if (!ck_la_take(&s,"\\operatorname")) goto done;
+    if (ck_la_take(&s,"{MinSwitchPath}")) {gate=0;cost=0;}
+    else if (ck_la_take(&s,"{SwitchPathCost}")) {gate=0;cost=1;}
+    else if (ck_la_take(&s,"{MinCMOS}")) {gate=1;cost=0;}
+    else if (ck_la_take(&s,"{CMOSCost}")) {gate=1;cost=1;}
+    else goto done;
+    size_t inputs,length;
+    const char *table;
+    if (!ck_la_take(&s,"_") || !ck_la_take(&s,"{") || (!gate && !ck_la_take(&s,"(")) || !ck_switch_index(&s,7,&inputs)) goto done;
+    if (gate) half[0].allowed[0]=half[1].allowed[1]=1;
+    else {
+        if (!ck_la_take(&s,",")) goto done;
+        half[0].allowed[0]=ck_la_take(&s,"n");
+        half[0].allowed[1]=ck_la_take(&s,"p");
+        if ((!half[0].allowed[0] && !half[0].allowed[1]) || !ck_la_take(&s,")")) goto done;
+    }
+    if (!ck_la_take(&s,"}") || !ck_la_take(&s,"(") || !ck_switch_raw(&s,&table,&length) || length!=(size_t)1<<inputs || !ck_la_take(&s,")")) goto done;
+    for (int part=0;part<2;part++) {
+        half[part].inputs=(int)inputs;
+        half[part].rows=(int)length;
+        for (size_t r=0;r<length;r++) {
+            if (table[r]=='Z' || (gate && table[r]=='X')) goto done;
+            /* Nella porta la prima metà conduce verso massa sugli zeri. */
+            half[part].value[r]=table[r]=='X'?-1:gate?table[r]=='0'+part:table[r]=='1';
+        }
+    }
+
+    /* La risposta e il suo minimo, metà per metà. */
+    if (!(answer=ck_ls_answer_text(&work,0))) goto done;
+    CkLaSource r={.at=answer,.work=&work};
+    size_t count=0,nodes=0;
+    long long least=0;
+    int exists=!ck_la_take(&r,"\\varnothing");
+    if (exists) {
+        long long wide;
+        if (!ck_la_take(&r,"(") || !ck_la_bound_integer(&r,&least,0,0) || !ck_la_take(&r,",") ||
+            !ck_la_bound_integer(&r,&wide,0,0) || wide<2+gate || wide>1<<20 || !ck_la_take(&r,",")) goto done;
+        nodes=(size_t)wide;
+        if (!ck_ht_switches(&r,nodes,inputs,&list,&count) || !ck_la_take(&r,")") || least<0 || (unsigned long long)least!=count ||
+            !ck_ht_realizes(&work,half,gate,nodes,list,count)) goto done;
+        for (int part=0;part<=gate;part++) {
+            int own=0;
+            for (size_t i=0;i<count;i++) own+=!gate || list[i].pfet==part;
+            if (!ck_ht_least(&half[part],own)) goto done;
+        }
+    } else if (ck_ht_realizable(&half[0]) && (!gate || ck_ht_realizable(&half[1]))) goto done;
+    ck_la_space(&r);
+    if (*r.at || !ck_word("end") || !ck_tr_line()) goto done;
+
+    /* L'affermazione della sorgente, valutata sul minimo appena provato. */
+    if (cost) {
+        static const char *const sign[]={"=","<",">","\\ne","\\le","\\ge"};
+        long long bound;
+        int kind=5;
+        while (kind>=0 && !ck_la_take(&s,sign[kind])) kind--;
+        if (kind<0 || !exists || !ck_la_bound_integer(&s,&bound,0,0)) goto done;
+        claim=1;
+        holds=kind==0?least==bound:kind==1?least<bound:kind==2?least>bound:kind==3?least!=bound:kind==4?least<=bound:least>=bound;
+    } else if (ck_la_take(&s,"=")) {
+        if (!ck_la_take(&s,"\\varnothing")) goto done;
+        claim=1;
+        holds=!exists;
+    } else if (ck_la_take(&s,"\\ni")) {
+        long long wide;
+        size_t offered=0;
+        claim=1;
+        if (!ck_la_take(&s,"(") || !ck_la_bound_integer(&s,&wide,0,0) || wide<2+gate || wide>1<<20 || !ck_la_take(&s,",") ||
+            !ck_ht_switches(&s,(size_t)wide,inputs,&offer,&offered) || !ck_la_take(&s,")")) goto done;
+        holds=exists && offered==count && ck_ht_realizes(&work,half,gate,(size_t)wide,offer,offered);
+    }
+    ck_la_space(&s);
+    if (*s.at || ck_status!=CK_ACCEPTED) goto done;
+    ck_expect_theorem(expected,source,claim?(holds?"true":"false"):answer);
+    verified=1;
+done:
+    if (!verified && ck_status==CK_ACCEPTED) ck_reject("the switch network, its conduction table, the exhaustive lower bound or the claim about it failed");
+    free(source);free(answer);free(list);free(offer);
+    CkAnswer status=ck_status;
+    *text=ck_cursor;*why=ck_reason;
+    ck_finish();
+    return status;
+}
+
+/* 801. COLLEGAMENTO DEI PIN
+ *
+ * Teorema certificato: con i valori scritti per i pin, su ogni riga
+ * specificata l'uscita è collegata al solo binario voluto e i due binari
+ * restano separati. L'insieme vuoto certifica che nessuna scelta fra
+ * ingressi e livelli costanti lo ottiene.
+ *
+ * Una scelta si verifica visitando la rete (28ab-9). Per l'impossibilità
+ * il certificato nomina una condizione necessaria, o tutte e tre:
+ *   0: c'è un cammino uscita-massa fuori dall'alimentazione esattamente
+ *      sulle righe a valore 0. Sulle righe 1 un tale cammino metterebbe
+ *      l'uscita a massa; sulle righe 0 il collegamento richiesto non può
+ *      passare dall'alimentazione, che è separata;
+ *   1: lo stesso con i due binari scambiati;
+ *   2: nessun cammino massa-alimentazione evita l'uscita.
+ * Ognuna segue dalla specifica, quindi l'assenza di soluzioni per una sola
+ * basta. La visita lascia liberi alcuni pin. Chiuderli tutti dà il massimo
+ * di cammini, aprirli tutti il minimo. Se un cammino vietato c'è già nel
+ * minimo o uno voluto manca nel massimo, nessun completamento riesce. Se
+ * massimo e minimo concordano su ogni riga, una soluzione c'è. Altrimenti
+ * un cammino del massimo attraversa un pin libero, e si provano tutte le
+ * sorgenti su quel pin: prima o poi i pin finiscono.
+ */
+typedef struct {
+    CkSwitch net;             /* gli archi con il pin in gate, da 1 */
+    size_t *source,free_pin;  /* valore scelto per ogni pin, o free_pin */
+    size_t *arrival;          /* arco con cui la visita ha raggiunto un nodo */
+    const char *wanted;       /* la tavola voluta */
+} CkHtWiring;
+
+static int ck_ht_wire_path(CkHtWiring *q,int part,size_t row,int closed,size_t *open) {
+    CkSwitch *n=&q->net;
+    size_t from=part==2?n->low:n->out,goal=part?n->high:n->low,banned=part==0?n->high:part==1?n->low:n->out,pending=1;
+    if (!ck_la_spend(n->work,n->n+1)) return 0;
+    memset(n->seen,0,n->n);
+    n->seen[from]=n->seen[banned]=1;
+    n->stack[0]=from;
+    while (pending && !n->seen[goal]) {
+        size_t u=n->stack[--pending];
+        if (!ck_la_spend(n->work,n->m+1)) return 0;
+        for (size_t j=0;j<n->m;j++) {
+            const CkSwitchEdge *e=&n->edge[j];
+            if (e->u!=u && e->v!=u) continue;
+            size_t v=e->u==u?e->v:e->u,value=q->source[e->gate];
+            if (n->seen[v]) continue;
+            int level=value==n->k+1 || (value && value<=n->k && (row>>(n->k-value)&1));
+            if (value==q->free_pin?!closed:level==e->opens_high) continue;
+            n->seen[v]=1;
+            q->arrival[v]=j;
+            n->stack[pending++]=v;
+        }
+    }
+    if (!n->seen[goal]) return 0;
+    /* Risalendo il cammino si annota un pin ancora libero. */
+    for (size_t v=goal;v!=from && open;) {
+        const CkSwitchEdge *e=&n->edge[q->arrival[v]];
+        if (q->source[e->gate]==q->free_pin) *open=e->gate;
+        v=e->u==v?e->v:e->u;
+    }
+    return 1;
+}
+/* Ritorna 1 se qualche completamento soddisfa le parti scelte. */
+static int ck_ht_wirable(CkHtWiring *q,int first,int last) {
+    size_t split=0;
+    for (size_t row=0;row<q->net.rows;row++) if (q->wanted[row]!='X') for (int part=first;part<=last;part++) {
+        int want=(part==0 && q->wanted[row]=='0') || (part==1 && q->wanted[row]=='1');
+        size_t open=0;
+        int most=ck_ht_wire_path(q,part,row,1,&open),least=most && (!open || ck_ht_wire_path(q,part,row,0,NULL));
+        if (ck_status!=CK_ACCEPTED || (want && !most) || (!want && least)) return 0;
+        if (most!=least) split=open;
+    }
+    if (!split) return 1;
+    int found=0;
+    for (size_t value=0;value<=q->net.k+1 && !found && ck_status==CK_ACCEPTED;value++) {
+        q->source[split]=value;
+        found=ck_ht_wirable(q,first,last);
+    }
+    q->source[split]=q->free_pin;
+    return found;
+}
+/* Verifica una scelta completa con la stessa visita di SwitchTable. */
+static int ck_ht_wired(CkHtWiring *q,const size_t *pins) {
+    CkSwitch *n=&q->net;
+    CkSwitch fixed=*n;
+    fixed.edge=ck_la_alloc(n->work,n->m+1,sizeof *fixed.edge);
+    if (!fixed.edge) return 0;
+    for (size_t j=0;j<n->m;j++) {fixed.edge[j]=n->edge[j];fixed.edge[j].gate=pins[n->edge[j].gate];}
+    int good=1;
+    for (size_t row=0;row<n->rows && good;row++)
+        if (q->wanted[row]!='X' && ck_switch_response(&fixed,n->rows-1,row,0)!=q->wanted[row]) good=0;
+    free(fixed.edge);
+    return good && ck_status==CK_ACCEPTED;
+}
+/* Legge un valore per ciascuno dei pin dichiarati, da 1 a pins. */
+static int ck_ht_pins(CkLaSource *s,size_t pins,size_t inputs,size_t *value) {
+    if (!ck_la_take(s,"(")) return 0;
+    for (size_t j=1;j<=pins;j++) if ((j>1 && !ck_la_take(s,",")) || !ck_switch_index(s,inputs+2,&value[j])) return 0;
+    return ck_la_take(s,")");
+}
+static CkAnswer ck_ht_pin_wiring(const char **text,const char **why,long long steps,const CkExpected *expected) {
+    ck_begin(*text,steps);
+    CkLaWork work={(unsigned long long)ck_eval_limit-ck_finite_work,CK_ARENA_BYTES};
+    CkHtWiring q={.net={.work=&work},.free_pin=SIZE_MAX};
+    CkSwitch *n=&q.net;
+    char *source=NULL,*answer=NULL;
+    CkHtSwitch *list=NULL;
+    size_t *given=NULL,part=0,length,count=0;
+    int verified=0,claim=0,holds=0;
+    if (!ck_word("certificate") || !ck_word("pin-wiring") || !ck_tr_line() || !ck_word("version") || !ck_word("1") ||
+        !ck_tr_line() || !(source=ck_la_source_text(&work)) || !ck_word("part")) goto done;
+    long long inputs,nodes,pins;
+    CkLaSource s={.at=source,.work=&work};
+    if (ck_word("1")) part=1;
+    else if (ck_word("2")) part=2;
+    else if (ck_word("3")) part=3;
+    else if (!ck_word("0")) goto done;
+    if (!ck_tr_line() || !(answer=ck_ls_answer_text(&work,0)) || !ck_word("end") || !ck_tr_line()) goto done;
+    if (!ck_la_take(&s,"\\operatorname") || !ck_la_take(&s,"{PinWiring}") || !ck_la_take(&s,"_") || !ck_la_take(&s,"{") ||
+        !ck_la_take(&s,"(") || !ck_la_bound_integer(&s,&inputs,0,0) || !ck_la_take(&s,",") || !ck_la_bound_integer(&s,&nodes,0,0) ||
+        !ck_la_take(&s,",") || !ck_la_bound_integer(&s,&pins,0,0) || !ck_la_take(&s,")") || !ck_la_take(&s,"}") ||
+        !ck_la_take(&s,"(") || !ck_la_take(&s,"(") || inputs<0 || inputs>40 || nodes<3 || nodes>1<<20 || pins<0 || pins>1<<20) goto done;
+    n->k=(size_t)inputs;n->n=(size_t)nodes;n->rows=(size_t)1<<inputs;
+    if (!ck_switch_index(&s,n->n,&n->low) || !ck_la_take(&s,",") || !ck_switch_index(&s,n->n,&n->high) || !ck_la_take(&s,",") ||
+        !ck_switch_index(&s,n->n,&n->out) || !ck_la_take(&s,")") || !ck_la_take(&s,",") ||
+        n->low==n->high || n->low==n->out || n->high==n->out || !ck_ht_switches(&s,n->n,(size_t)pins,&list,&count) ||
+        !ck_la_take(&s,",") || !ck_switch_raw(&s,&q.wanted,&length) || length!=n->rows || memchr(q.wanted,'Z',length) || !ck_la_take(&s,")")) goto done;
+    n->m=count;
+    n->edge=ck_la_alloc(&work,count+1,sizeof *n->edge);
+    n->seen=ck_la_alloc(&work,n->n,1);
+    n->stack=ck_la_alloc(&work,n->n,sizeof *n->stack);
+    q.arrival=ck_la_alloc(&work,n->n,sizeof *q.arrival);
+    q.source=ck_la_alloc(&work,(size_t)pins+1,sizeof *q.source);
+    given=ck_la_alloc(&work,(size_t)pins+1,sizeof *given);
+    if (!n->edge || !n->seen || !n->stack || !q.arrival || !q.source || !given) goto done;
+    for (size_t j=0;j<count;j++) n->edge[j]=(CkSwitchEdge){list[j].u,list[j].v,list[j].gate,list[j].pfet};
+    for (size_t j=0;j<=(size_t)pins;j++) q.source[j]=q.free_pin;
+
+    CkLaSource r={.at=answer,.work=&work};
+    int exists=!ck_la_take(&r,"\\varnothing");
+    if (exists?!ck_ht_pins(&r,(size_t)pins,n->k,given) || !ck_ht_wired(&q,given):
+               ck_ht_wirable(&q,part==3?0:(int)part,part==3?2:(int)part) || ck_status!=CK_ACCEPTED) goto done;
+    ck_la_space(&r);
+    if (*r.at) goto done;
+    if (ck_la_take(&s,"=")) {
+        if (!ck_la_take(&s,"\\varnothing")) goto done;
+        claim=1;
+        holds=!exists;
+    } else if (ck_la_take(&s,"\\ni")) {
+        claim=1;
+        if (!ck_ht_pins(&s,(size_t)pins,n->k,given)) goto done;
+        holds=ck_ht_wired(&q,given);
+    }
+    ck_la_space(&s);
+    if (*s.at || ck_status!=CK_ACCEPTED) goto done;
+    ck_expect_theorem(expected,source,claim?(holds?"true":"false"):answer);
+    verified=1;
+done:
+    if (!verified && ck_status==CK_ACCEPTED) ck_reject("the pin sources, the driven rail, the excluded wirings or the claim about them failed");
+    free(source);free(answer);free(list);free(given);free(n->edge);free(n->seen);free(n->stack);free(q.arrival);free(q.source);
+    CkAnswer status=ck_status;
+    *text=ck_cursor;*why=ck_reason;
+    ck_finish();
+    return status;
+}
+
 /* 28ab-2. Il verificatore rilegge direttamente le coppie della sorgente.
  * Per ogni via conserva l'istante dell'ultimo accesso (oppure del
  * riempimento, per FIFO). Il minimo fra
@@ -184214,6 +184714,8 @@ static CkAnswer ck_check_request(const char **text,const char **why,long long st
     if (!strncmp(start,"certificate cache-trace",23) && isspace((unsigned char)start[23])) return ck_cache_trace(text,why,steps,expected);
     if (!strncmp(start,"certificate switch-network",26) && isspace((unsigned char)start[26])) return ck_switch_network(text,why,steps,expected);
     if (!strncmp(start,"certificate cmos-profile",24) && isspace((unsigned char)start[24])) return ck_cmos_profile(text,why,steps,expected);
+    if (!strncmp(start,"certificate switch-minimum",26) && isspace((unsigned char)start[26])) return ck_ht_switch_minimum(text,why,steps,expected);
+    if (!strncmp(start,"certificate pin-wiring",22) && isspace((unsigned char)start[22])) return ck_ht_pin_wiring(text,why,steps,expected);
     if (!strncmp(start,"certificate parity-channel",26) && isspace((unsigned char)start[26])) return ck_parity_channel(text,why,steps,expected);
     if (!strncmp(start,"certificate binary-channel",26) && isspace((unsigned char)start[26])) return ck_binary_channel(text,why,steps,expected);
     if (!strncmp(start,"certificate fixed-word",22) && isspace((unsigned char)start[22])) return ck_fixed_word(text,why,steps,expected);

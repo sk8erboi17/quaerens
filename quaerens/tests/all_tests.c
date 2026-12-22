@@ -520,7 +520,7 @@
  *        test_finite_cohomology, test_integral_cohomology_pullbacks, test_finite_cohomology_uct, test_finite_morse, test_finite_surfaces, test_surface_mesh_figures,
  *        test_finite_regions, test_finite_ball_unions, test_finite_polygon_cw, test_finite_van_kampen
  *   32b. Architettura hardware: test_hardware_cache_access_time, test_hardware_cache_addresses, test_hardware_boolean_covers, test_hardware_lenient_circuits, test_hardware_lru_traces
- *        test_hardware_cmos_timing, test_hardware_cmos_profiles, test_hardware_switch_networks, test_hardware_digital_voltages, test_hardware_digital_curves, test_hardware_channel_distances, test_hardware_parity_checks, test_hardware_fixed_words, test_hardware_information_content, test_hardware_huffman_codes, test_hardware_sequential_timing, test_hardware_toggle_counter, test_hardware_registered_components, test_hardware_clock_pipelines, test_hardware_free_pipeline_cuts, test_hardware_pipeline_ports, test_hardware_pipeline_cuts, test_hardware_partial_fsm_tables, test_hardware_moore_partitions, test_hardware_fsm_transitions, test_hardware_cache_critical_paths, test_hardware_switch_catalogs, test_hardware_combinational_rows, test_hardware_sop_capacity, test_hardware_cache_words, test_hardware_cache_dirty_history, test_hardware_cache_set_observations, test_hardware_cache_index_geometry,
+ *        test_hardware_cmos_timing, test_hardware_cmos_profiles, test_hardware_minimum_switches_ht, test_hardware_pin_wiring_ht, test_hardware_switch_networks, test_hardware_digital_voltages, test_hardware_digital_curves, test_hardware_channel_distances, test_hardware_parity_checks, test_hardware_fixed_words, test_hardware_information_content, test_hardware_huffman_codes, test_hardware_sequential_timing, test_hardware_toggle_counter, test_hardware_registered_components, test_hardware_clock_pipelines, test_hardware_free_pipeline_cuts, test_hardware_pipeline_ports, test_hardware_pipeline_cuts, test_hardware_partial_fsm_tables, test_hardware_moore_partitions, test_hardware_fsm_transitions, test_hardware_cache_critical_paths, test_hardware_switch_catalogs, test_hardware_combinational_rows, test_hardware_sop_capacity, test_hardware_cache_words, test_hardware_cache_dirty_history, test_hardware_cache_set_observations, test_hardware_cache_index_geometry,
  *        test_hardware_strided_traces, test_hardware_cache_conflicts, test_hardware_cache_way_tables, test_hardware_gate_bases, test_hardware_gate_minima
  *   32. Spazi metrici
  *       32.1 test_metric_spaces
@@ -805,6 +805,8 @@
  *       25.147o test_parity_channel_certificates
  *       25.147p test_switch_network_certificates
  *       25.147p-1 test_cmos_profile_certificates
+ *       25.1090 test_switch_minimum_certificates
+ *       25.1091 test_pin_wiring_certificates
  *       25.147k test_pipeline_cut_certificates
  *       25.147j test_moore_partition_certificates
  *       25.147i test_gate_catalog_certificates
@@ -45346,6 +45348,28 @@ static int test_hardware_cmos_profiles(void) {
         "single-gate inference, incompatibility, both possible bits, row relations and profile claims checked");
 }
 
+/* Il minimo vale su tutte le reti, anche con ponti: la rete disegnata
+ * con sei interruttori realizza la maggioranza ma non è minima. */
+static int test_hardware_minimum_switches_ht(void) {
+    static const char *const values[]={"\\varnothing","true","true","true","true",NULL,"true",NULL,"true","true",NULL,
+        "(4,4,((0,2,n,1),(2,3,n,3),(3,1,n,4),(2,3,n,2)))","(2,3,((2,0,n,1),(2,1,p,1)))","true",NULL,"true",NULL,NULL,
+        NULL,"(4,3,((0,2,p,1),(0,2,p,2),(2,1,n,2),(2,1,n,1)))","\\varnothing","true",NULL,"(1,2,((0,1,n,1)))","true",
+        "(0,2,())","(2,2,((0,1,p,1),(0,1,n,1)))","\\varnothing","(0,2,())","\\varnothing",NULL,"!unsupported",
+        "!unsupported","!unsupported","!unsupported","!unsupported","!unsupported","!six inputs"};
+    return hardware_value_block("tests/hardware_architecture/hardware_minimum_switches.tex",values,sizeof values/sizeof *values,
+        "minimum CMOS gates and switch paths, impossible tables, drawn networks and wrong bounds certified");
+}
+
+/* Le tre funzioni della FlexGate hanno molti cablaggi. L'assenza di
+ * cablaggi richiede invece di escludere ogni scelta dei pin. */
+static int test_hardware_pin_wiring_ht(void) {
+    static const char *const values[]={"(2,1,0,0,1,2,1,1,0,0,2,2)","(3,4,2,2,1,4,1,4,2,3,1,4)","(3,2,0,0,1,1,1,2,1,2,1,3)","true","true","true",
+        "true",NULL,NULL,NULL,"\\varnothing","(1,2)","(1,1)","\\varnothing","(0)","true","true","!unsupported",
+        "!unsupported","!unsupported","!unsupported"};
+    return hardware_value_block("tests/hardware_architecture/hardware_pin_wiring.tex",values,sizeof values/sizeof *values,
+        "FlexGate wirings, impossible functions, shared pins and altered connections certified");
+}
+
 /* I circuiti sono dati come archi fra morsetti. Un circuito aperto
  * conserva Z e un corto altrove nella rete invalida entrambi i binari. */
 static int test_hardware_switch_networks(void) {
@@ -65362,6 +65386,90 @@ static int test_cmos_profile_certificates(void) {
     passed=passed && hardware_fixture("cmos-profile",claim,"","\\mathtt{1XX0}",&expected,0)==CK_REJECTED;
     printf("%s: unique bits, ambiguity, contradictory parity cycles, source binding and budget checked\n",passed?"PASS":"FAIL");
     return passed?0:1;
+}
+
+/* 25.1090. La maggioranza di tre ingressi chiede cinque NFET. La rete da
+ * sei è giusta ma non minima: accettarla come minimo sarebbe un falso. */
+static int test_switch_minimum_certificates(void) {
+    const char *majority="\\operatorname{MinSwitchPath}_{(3,n)}(\\mathtt{00010111})";
+    const char *five="(5,4,((0,2,n,1),(2,1,n,2),(2,1,n,3),(0,3,n,2),(3,1,n,3)))";
+    const char *cost="\\operatorname{SwitchPathCost}_{(3,n)}(\\mathtt{00010111})\\le4";
+    const char *none="\\operatorname{MinSwitchPath}_{(2,n)}(\\mathtt{0110})";
+    const char *both="\\operatorname{MinSwitchPath}_{(2,np)}(\\mathtt{0110})";
+    const char *gate="\\operatorname{MinCMOS}_{2}(\\mathtt{1110})";
+    const char *drawn="\\operatorname{MinSwitchPath}_{(1,n)}(\\mathtt{01})\\ni(3,((0,2,n,1),(2,1,n,1)))";
+    const char *empty="\\operatorname{MinCMOS}_{2}(\\mathtt{1110})=\\varnothing";
+    CkExpected expected={majority,five};
+    int passed=hardware_fixture("switch-minimum",majority,"",five,&expected,0)==CK_ACCEPTED &&
+        hardware_fixture("switch-minimum",majority,"",five,&expected,40)==CK_UNSUPPORTED &&
+        hardware_fixture("switch-minimum",gate,"","(4,4,((2,3,n,1),(3,0,n,2),(2,1,p,1),(2,1,p,2)))",NULL,0)==CK_ACCEPTED &&
+        hardware_fixture("switch-minimum",none,"","\\varnothing",NULL,0)==CK_ACCEPTED;
+    static const char *const forged[]={
+        "(6,5,((0,2,n,1),(2,1,n,2),(0,3,n,1),(3,1,n,3),(0,4,n,2),(4,1,n,3)))",  /* giusta ma non minima */
+        "(5,5,((0,2,n,1),(2,1,n,2),(0,3,n,1),(3,1,n,3),(0,4,n,2),(4,1,n,3)))",  /* conteggio alterato */
+        "(4,4,((0,2,n,1),(2,1,n,2),(2,1,n,3),(0,3,n,2)))",                      /* una riga non conduce */
+        "(5,4,((0,2,n,1),(2,1,n,2),(2,1,n,3),(0,3,n,2),(3,1,n,1)))",            /* un comando alterato */
+        "(5,4,((0,2,n,1),(2,1,n,2),(2,1,n,3),(0,3,n,2),(3,1,p,3)))",            /* un tipo non ammesso */
+        "(5,3,((0,2,n,1),(2,1,n,2),(2,1,n,3),(0,3,n,2),(3,1,n,3)))",            /* un nodo non dichiarato */
+        "(5,4,((0,2,n,1),(2,1,n,2),(2,1,n,3),(0,3,n,2),(3,1,n,4)))",            /* un ingresso inesistente */
+        "\\varnothing"
+    };
+    for (size_t j=0;j<sizeof forged/sizeof *forged;j++)
+        if (hardware_fixture("switch-minimum",majority,"",forged[j],NULL,0)!=CK_REJECTED) {printf("accepted forged minimum %zu\n",j);passed=0;}
+    static const char *const gates[]={
+        "(4,3,((2,0,n,1),(2,0,n,2),(2,1,p,1),(2,1,p,2)))",                      /* la rete NFET è quella del NOR */
+        "(4,4,((2,3,n,1),(3,0,n,2),(2,3,p,1),(3,1,p,2)))",                      /* le due reti condividono un nodo */
+        "(5,4,((2,3,n,1),(3,0,n,2),(2,1,p,1),(2,1,p,2),(2,1,p,2)))",            /* un PFET di troppo */
+        "\\varnothing"
+    };
+    for (size_t j=0;j<sizeof gates/sizeof *gates;j++)
+        if (hardware_fixture("switch-minimum",gate,"",gates[j],NULL,0)!=CK_REJECTED) {printf("accepted forged gate %zu\n",j);passed=0;}
+    passed=passed && hardware_fixture("switch-minimum",both,"","\\varnothing",NULL,0)==CK_REJECTED &&
+        hardware_fixture("switch-minimum",none,"","(4,4,((0,2,p,1),(2,1,n,2),(0,3,n,1),(3,1,p,2)))",NULL,0)==CK_REJECTED &&
+        hardware_fixture("switch-minimum",both,"","(4,4,((0,2,p,1),(2,1,n,2),(0,3,n,1),(3,1,p,2)))",NULL,0)==CK_ACCEPTED;
+    expected=(CkExpected){cost,"false"};
+    passed=passed && hardware_fixture("switch-minimum",cost,"",five,&expected,0)==CK_ACCEPTED;
+    expected.result="true";
+    passed=passed && hardware_fixture("switch-minimum",cost,"",five,&expected,0)==CK_REJECTED;
+    expected=(CkExpected){drawn,"true"};
+    passed=passed && hardware_fixture("switch-minimum",drawn,"","(1,2,((0,1,n,1)))",&expected,0)==CK_REJECTED &&
+        hardware_fixture("switch-minimum",drawn,"","(2,3,((0,2,n,1),(2,1,n,1)))",&expected,0)==CK_REJECTED;
+    expected=(CkExpected){empty,"true"};
+    passed=passed && hardware_fixture("switch-minimum",empty,"","(4,4,((2,3,n,1),(3,0,n,2),(2,1,p,1),(2,1,p,2)))",&expected,0)==CK_REJECTED;
+    expected=(CkExpected){gate,five};
+    passed=passed && hardware_fixture("switch-minimum",majority,"",five,&expected,0)==CK_REJECTED;
+    printf("%s: minimum networks, nonminimal and altered networks, mixed rails, impossible tables, claims and work checked\n",passed?"PASS":"FAIL");
+    return passed?0:1;
+}
+
+/* 25.1091. Il NAND ha due PFET in parallelo e due NFET in serie. Nessun
+ * collegamento dei suoi quattro pin lo trasforma in un NOR. */
+static int test_pin_wiring_certificates(void) {
+#define HT_NAND "\\operatorname{PinWiring}_{(2,4,4)}((0,1,2),((2,3,n,1),(3,0,n,2),(2,1,p,3),(2,1,p,4)),"
+    const char *nand=HT_NAND "\\mathtt{1110})",*nor=HT_NAND "\\mathtt{1000})",*claim=HT_NAND "\\mathtt{1110})\\ni(1,2,1,1)";
+    const char *joint="\\operatorname{PinWiring}_{(2,4,3)}((0,1,2),((2,0,n,1),(2,0,n,2),(2,3,p,1),(3,1,p,3)),\\mathtt{1X00})";
+    CkExpected expected={nand,"(1,2,1,2)"};
+    int passed=hardware_fixture("pin-wiring",nand,"part 0\n","(1,2,1,2)",&expected,0)==CK_ACCEPTED &&
+        hardware_fixture("pin-wiring",nand,"part 0\n","(2,1,1,2)",NULL,0)==CK_ACCEPTED &&
+        hardware_fixture("pin-wiring",nand,"part 0\n","(1,2,1,2)",&expected,20)==CK_UNSUPPORTED &&
+        hardware_fixture("pin-wiring",nor,"part 0\n","\\varnothing",NULL,0)==CK_ACCEPTED &&
+        hardware_fixture("pin-wiring",nor,"part 1\n","\\varnothing",NULL,0)==CK_ACCEPTED &&
+        hardware_fixture("pin-wiring",nor,"part 3\n","\\varnothing",NULL,0)==CK_ACCEPTED &&
+        hardware_fixture("pin-wiring",nor,"part 2\n","\\varnothing",NULL,0)==CK_REJECTED &&
+        hardware_fixture("pin-wiring",nor,"part 4\n","\\varnothing",NULL,0)==CK_REJECTED &&
+        hardware_fixture("pin-wiring",joint,"part 0\n","(1,0,1)",NULL,0)==CK_ACCEPTED;
+    static const char *const forged[]={"(1,1,1,2)","(1,2,1,1)","(1,2,1,0)","(1,2,1)","(1,2,1,4)","(1,3,1,2)","\\varnothing"};
+    for (size_t j=0;j<sizeof forged/sizeof *forged;j++)
+        if (hardware_fixture("pin-wiring",nand,"part 3\n",forged[j],NULL,0)!=CK_REJECTED) {printf("accepted forged wiring %zu\n",j);passed=0;}
+    expected=(CkExpected){claim,"false"};
+    passed=passed && hardware_fixture("pin-wiring",claim,"part 0\n","(1,2,1,2)",&expected,0)==CK_ACCEPTED;
+    expected.result="true";
+    passed=passed && hardware_fixture("pin-wiring",claim,"part 0\n","(1,2,1,2)",&expected,0)==CK_REJECTED;
+    expected=(CkExpected){nor,"(1,2,1,2)"};
+    passed=passed && hardware_fixture("pin-wiring",nand,"part 0\n","(1,2,1,2)",&expected,0)==CK_REJECTED;
+    printf("%s: wirings, unsupported impossibility claims, altered pins, source binding and work checked\n",passed?"PASS":"FAIL");
+    return passed?0:1;
+#undef HT_NAND
 }
 
 /* 25.147o. La sola equazione dispari ammette tre minimi di peso uno.
@@ -274332,6 +274440,8 @@ static const Test tests[] = {
     {"checker/test_binary_channel_certificates", CHECKER_ONLY, IN_CHECKER(test_binary_channel_certificates)},
     {"checker/test_switch_network_certificates", CHECKER_ONLY, IN_CHECKER(test_switch_network_certificates)},
     {"checker/test_cmos_profile_certificates", CHECKER_ONLY, IN_CHECKER(test_cmos_profile_certificates)},
+    {"checker/test_switch_minimum_certificates", CHECKER_ONLY, IN_CHECKER(test_switch_minimum_certificates)},
+    {"checker/test_pin_wiring_certificates", CHECKER_ONLY, IN_CHECKER(test_pin_wiring_certificates)},
     {"checker/test_parity_channel_certificates", CHECKER_ONLY, IN_CHECKER(test_parity_channel_certificates)},
     {"checker/test_fixed_word_certificates", CHECKER_ONLY, IN_CHECKER(test_fixed_word_certificates)},
     {"checker/test_huffman_certificates", CHECKER_ONLY, IN_CHECKER(test_huffman_certificates)},
@@ -275318,6 +275428,8 @@ static const Test tests[] = {
     {"hardware_architecture/test_cache_set_observations", WITH_ENGINE, IN_ENGINE(test_hardware_cache_set_observations)},
     {"hardware_architecture/test_cmos_timing", WITH_ENGINE, IN_ENGINE(test_hardware_cmos_timing)},
     {"hardware_architecture/test_cmos_profiles", WITH_ENGINE, IN_ENGINE(test_hardware_cmos_profiles)},
+    {"hardware_architecture/test_minimum_switches_ht", WITH_ENGINE, IN_ENGINE(test_hardware_minimum_switches_ht)},
+    {"hardware_architecture/test_pin_wiring_ht", WITH_ENGINE, IN_ENGINE(test_hardware_pin_wiring_ht)},
     {"hardware_architecture/test_switch_networks", WITH_ENGINE, IN_ENGINE(test_hardware_switch_networks)},
     {"hardware_architecture/test_digital_voltages", WITH_ENGINE, IN_ENGINE(test_hardware_digital_voltages)},
     {"hardware_architecture/test_digital_curves", WITH_ENGINE, IN_ENGINE(test_hardware_digital_curves)},
