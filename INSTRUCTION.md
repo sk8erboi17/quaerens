@@ -13919,6 +13919,68 @@ The certificate `linear-arithmetic` holds the statement, the values of the first
 letters or the number $K$, and the answer. Chapters 837–838 of `checker.c` repeat
 the elimination on their own.
 
+### 5.74 Matrices and exponentials with letters (chapters 839–842)
+
+Statements about matrices of a given order whose entries are letters, with
+conjugates and exponentials, and any alternation of quantifiers:
+
+~~~latex
+\forall X \in \mathbb{C}^{2 \times 2}\ (X^{2} = I_{2} \implies e^{\pi iX} = -I_{2})                                             % true
+\forall a,b \in \mathbb{R}\ (e^{\begin{pmatrix} a & -b \\ b & a \end{pmatrix}} = \begin{pmatrix} e^{a}\cos b & -e^{a}\sin b \\ e^{a}\sin b & e^{a}\cos b \end{pmatrix})   % true
+\forall z \in \mathbb{C}\ (e^{z} = -1 \iff \exists k \in \mathbb{Z}\ (z = \pi i(2k+1)))                                         % true
+\exists A,B \in \operatorname{SU}(2)\ (AB = -BA)                                                                                % true
+\forall X,Y \in \mathbb{R}^{2 \times 2}\ (e^{X}e^{Y} = e^{Y}e^{X})                                                              % false
+\forall A \in \operatorname{O}(2)\ \forall B \in \operatorname{O}(2)\ (AB = BA)                                                 % false
+~~~
+
+**Letters.** A letter ranges over `\mathbb{R}`, `\mathbb{C}`, `\mathbb{Q}`,
+`\mathbb{Z}`, `\mathbb{N}`, `\mathbb{N}_{0}`, a finite set of integers, the matrices
+`\mathbb{K}^{m \times n}`, vectors `\mathbb{K}^{n}`, a set
+`\{X \in \mathbb{C}^{2 \times 2} \mid condition\}`, or one of the sets
+`\operatorname{GL}`, `\operatorname{SL}`, `\operatorname{O}`, `\operatorname{SO}`,
+`\operatorname{U}`, `\operatorname{SU}`, `\operatorname{Sp}` and the Lie algebras of
+section 5.71. These names are abbreviations of their equations: nothing else is
+known about them.
+
+**Terms.** Matrices written by rows, `\operatorname{diag}`, `I_{n}`, `+`, `-`,
+products, powers with a written exponent (also negative), fractions, `X^{T}`,
+`X^{*}`, `\overline{X}`, `[X,Y]`, `\operatorname{tr}(X)`, `\det(X)`, `X_{i,j}`, `e^{X}`
+or `\exp(X)`, `\cos`, `\sin`, `\cosh`, `\sinh`, `\operatorname{Re}`,
+`\operatorname{Im}`, `|x|`, `\pi` and `i`. Comparisons with `<` and `\le` are between
+real numbers. Formulas are written with the connectives, `\in`, `\notin`,
+`\forall`, `\exists` and `\exists!`; a quantifier governs what follows it immediately.
+
+**What is refused.** Whatever has two readings, instead of choosing one: a function
+whose argument has several factors without parentheses (`\cos 2t`, not
+`\cos \pi t \sin t`), `\cos^{-1}`, a digit right after a factor (write `a \cdot 2`),
+`X^{T}` when `T` is a letter, one index on a matrix with several columns, dots with a
+step other than one, a chain of `\iff`, a letter declared twice.
+
+**What is decided.** The opposite of the statement is supposed, or the statement
+itself in order to refute it, and it is taken apart into cases until each one holds a
+contradiction between polynomials in the letters, their conjugates and the
+exponentials $e^{L/D}$, $e^{iL/D}$. Values for the quantified letters are found by
+solving the formula itself for them, with small values for what stays free, roots
+of polynomials, angles of numbers of modulus one and logarithms of numbers
+different from zero. The exponential of a matrix is computed when its eigenvalues
+are found in the case, or when the matrix satisfies an equation of small degree.
+A sum $\sum_{j} c_{j}|P_{j}|^{2} = 0$ with $c_{j} > 0$ gives $P_{j} = 0$ for every $j$;
+inequalities are used only in this form, so an order between real numbers is not
+decided in general.
+
+**Limits.** Order up to 6, at most 31 numbers alive in one case (a complex letter
+counts twice when conjugates occur), and a budget of work. In practice matrices of
+order 2, and of order 3 with an equation that leaves few free entries. A matrix of
+order $n$ with $n$ a letter is not read here. The method is used when the others give
+no verdict, or a verdict without a certificate.
+
+The certificate `lie-exponentials` holds the statement, whether it is supposed true
+or false, and the list of the steps with every value and every combination of
+equations written out. Chapters 839–842 of `checker.c` read the statement again and
+check each step by themselves; an exponential of a matrix is accepted because it
+solves $W' = AW$ and $W(0) = I$, and a constant is called different from zero by
+the theorem of Lindemann and Weierstrass, never by a decimal value.
+
 ## 6. Exercises written in words
 
 The program reads no prose, in any language. An exercise from a book, a

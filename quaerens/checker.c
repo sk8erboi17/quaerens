@@ -2199,6 +2199,10 @@
  *  836. Rappresentazioni: la valutazione dell'enunciato, valori e celle.
  *  837. Aritmetica lineare con quantificatori: formule senza quantificatori.
  *  838. Aritmetica lineare con quantificatori: la valutazione dell'enunciato.
+ *  839. Matrici ed esponenziali con lettere: la lettura.
+ *  840. Matrici ed esponenziali con lettere: i valori.
+ *  841. Matrici ed esponenziali con lettere: i passi.
+ *  842. Matrici ed esponenziali con lettere: il certificato.
  *  312. Controimmagini di semirette, intersezioni e separazione razionale.
  *  276. Finestre con un estremo irrazionale o un polo: carte accanto agli
  *       estremi, e la sorgente di una partizione (276a-276d).
@@ -180099,6 +180103,1881 @@ done:
 }
 
 /* =============================================================================
+ * 839. MATRICI ED ESPONENZIALI CON LETTERE: LA LETTURA
+ * =============================================================================
+ *
+ * Un certificato lie-exponentials porta un enunciato, la risposta, e una
+ * dimostrazione per casi. L'enunciato è una formula con \lnot, \land, \lor,
+ * \implies, \iff e quantificatori su \mathbb{R}, \mathbb{C}, \mathbb{Q}, \mathbb{Z}, \mathbb{N}
+ * (da 1), \mathbb{N}_{0}, insiemi finiti di interi, le matrici con voci in questi
+ * campi, e i sottoinsiemi scritti con una condizione; le espressioni usano
+ * somme, prodotti, quozienti, trasposta, aggiunta, coniugato, traccia,
+ * determinante, commutatore, e^{...}, \cos, \sin, \cosh, \sinh.
+ *
+ * Teorema. Se il certificato è accettato e dice true (false), l'enunciato è
+ * vero (falso), con ogni divisore incontrato diverso da zero e ogni ordine < o
+ * \le fra numeri reali: dove non è così il controllo si ferma.
+ *
+ * Dimostrazione. Un caso è un elenco di formule supposte vere o false, di
+ * equazioni P = 0 e di condizioni N \ne 0 fra polinomi in certe lettere. Il
+ * primo caso ha la sola formula contraria alla risposta. Ogni passo aggiunge al
+ * caso una conseguenza di ciò che c'è già, o una lettera di cui si sa che
+ * esiste, oppure divide il caso in casi che lo esauriscono; un caso è chiuso
+ * quando contiene una contraddizione. Se tutti sono chiusi, la formula
+ * contraria non può valere. I capitoli 840 e 841 giustificano i passi.
+ *
+ * L'albero. Gli indici delle formule nel certificato dipendono dalla forma
+ * dell'albero, che è questa:
+ *
+ *   - \forall x \in \{y \in D \mid c(y)\}\ \varphi è \forall x \in D\ (c(x) \implies \varphi),
+ *     con \exists un \land; più lettere danno c(x_1) \land c(x_2) \land \ldots;
+ *   - x \in \{y \in D \mid c(y)\} è x \in D \land (c(y) con y = x);
+ *   - \exists! x\ \varphi(x) è \exists x\ (\varphi(x) \land \forall y\ (\varphi(y) \implies y = x));
+ *   - a < b < c è a < b \land b < c.
+ */
+
+enum { CK_LX_NAMES = 8, CK_LX_IDS = 120, CK_LX_ORDER = 6, CK_LX_FINITE = 12, CK_LX_NESTED = 60,
+       CK_LX_LETTERS = 31, CK_LX_FORMULAS = 160, CK_LX_EQUATIONS = 500, CK_LX_NONZEROS = 60, CK_LX_CLOSED = 12,
+       CK_LX_POWERS = 40, CK_LX_GRAIN = 12, CK_LX_CASES = 60, CK_LX_POOL = 1 << 26 };
+
+/* Che cos'è un nodo: fino a CK_LX_ABS un'espressione, poi una formula. */
+typedef enum {
+    CK_LX_NUMBER, CK_LX_I, CK_LX_PI, CK_LX_LETTER, CK_LX_IDENTITY, CK_LX_TABLE, CK_LX_DIAGONAL, CK_LX_ADD, CK_LX_SUBTRACT, CK_LX_NEGATE,
+    CK_LX_MULTIPLY, CK_LX_DIVIDE, CK_LX_POWER, CK_LX_TRANSPOSE, CK_LX_ADJOINT, CK_LX_CONJUGATE, CK_LX_TRACE, CK_LX_DET, CK_LX_ENTRY,
+    CK_LX_COMMUTATOR, CK_LX_CROSS, CK_LX_EXP, CK_LX_COS, CK_LX_SIN, CK_LX_COSH, CK_LX_SINH, CK_LX_RE, CK_LX_IM, CK_LX_ABS,
+    CK_LX_COMPARE, CK_LX_MEMBER, CK_LX_LET, CK_LX_NOT, CK_LX_AND, CK_LX_OR, CK_LX_IMPLIES, CK_LX_IFF, CK_LX_FORALL, CK_LX_EXISTS
+} CkLxKind;
+
+/* Un insieme di numeri ('R', 'C', 'Q', 'Z', o 'F' per un elenco item di interi)
+ * o, con rows > 0, di matrici rows x cols. Un intero è almeno low se bounded. */
+typedef struct { int field, rows, cols, bounded, count; long long low, item[CK_LX_FINITE]; } CkLxDomain;
+
+/* Un nodo. id sono le lettere legate (o usate, in id[0]); value un intero;
+ * relation il confronto, con 'l' per \le, 'g' per \ge, '!' per \ne; a, b, c gli
+ * operandi, cell le celle di una tabella. */
+typedef struct CkLxNode CkLxNode;
+struct CkLxNode {
+    CkLxKind kind;
+    int relation, ids, rows, cols, id[CK_LX_NAMES];
+    long long value;
+    CkLxDomain domain;
+    CkLxNode *a, *b, *c, **cell;
+};
+_Static_assert(sizeof(CkLxNode) <= CK_SPARE_BYTES, "the spare block of ck_alloc() must hold a node");
+
+/* Il valore di un'espressione: un numero (rows = 0), una matrice, o con scalar
+ * il multiplo cell[0] di un'identità di ordine non scritto. */
+typedef struct { int rows, cols, scalar; CkRat *cell; } CkLxValue;
+
+/* I valori delle lettere legate, dalla più interna. */
+typedef struct CkLxEnv CkLxEnv;
+struct CkLxEnv { int id; CkLxValue value; const CkLxEnv *next; };
+
+/* Una lettera del caso: 'p' \pi, 'r' un numero reale, 'c' complesso, 'z' intero
+ * (almeno low se bounded), 'u' un'unità, e^{m/D} o con turning e^{i m/D}, dove m è il
+ * monomio power. conjugate è la lettera del coniugato, -1 se non si tiene; per
+ * un'unità con turning il coniugato è l'inverso di quella lettera. */
+typedef struct { int kind, conjugate, turning, bounded; long long low; signed char power[CK_MAX_VARS]; } CkLxLetter;
+
+/* Una formula supposta vera (sign = 1) o falsa nel caso. */
+typedef struct { const CkLxNode *node; const CkLxEnv *env; int sign; } CkLxFormula;
+
+/* Quanto è lungo ogni elenco di un caso: tornare a un caso precedente vuol dire
+ * riaccorciarli. rules conta le equazioni usate per ridurre, da first in poi;
+ * pooled i byte occupati nella riserva. */
+typedef struct { int letters, formulas, equations, nonzeros, closed, rules, first; size_t pooled; } CkLxMark;
+
+/* Il controllo in corso: la lettura (nomi legati, visibili in scope da
+ * base in poi, che è 0 fuori dalle definizioni, da cui non si vedono le lettere
+ * dell'enunciato; flat vale 1 mentre si legge un ordine), l'anello dei polinomi con i^2 = -1, il caso corrente. Un'equazione usata per
+ * ridurre sostituisce il suo termine lead con il resto cambiato di segno. pool è
+ * la memoria di ciò che resta da un passo al successivo. */
+typedef struct {
+    CkLaSource in;
+    struct { char text[24]; int constant, rows; long long value; } name[CK_LX_IDS];
+    int names, scope[CK_LX_IDS], scoped, base, flat, nested;
+    CkWqProblem ring;
+    int grain, conjugates, cases;
+    CkLxMark now;
+    CkLxLetter letter[CK_LX_LETTERS];
+    CkLxFormula formula[CK_LX_FORMULAS];
+    CkPoly equation[CK_LX_EQUATIONS], nonzero[CK_LX_NONZEROS];
+    struct { int equation; CkTerm lead; } rule[CK_LX_EQUATIONS];
+    struct { CkLxValue at, value; } exponential[CK_LX_CLOSED];
+    char *pool;
+} CkLx;
+
+/* I gruppi e le algebre classici: field è 'K' se si scrive, l'ordine è n (o p+q)
+ * per scale, e la condizione è sulla matrice X. Le condizioni sono le
+ * definizioni, non proprietà. */
+static const struct { const char *name, *arguments; char field; int scale; const char *condition; } ck_lx_named[] = {
+    {"GL", "nK", 'K', 1, "\\det X \\ne 0"},
+    {"SL", "nK", 'K', 1, "\\det X = 1"},
+    {"O", "n", 'R', 1, "X^{T}X = I"},
+    {"O", "nK", 'K', 1, "X^{T}X = I"},
+    {"SO", "n", 'R', 1, "X^{T}X = I \\land \\det X = 1"},
+    {"SO", "nK", 'K', 1, "X^{T}X = I \\land \\det X = 1"},
+    {"U", "n", 'C', 1, "X^{*}X = I"},
+    {"U", "nC", 'C', 1, "X^{*}X = I"},
+    {"SU", "n", 'C', 1, "X^{*}X = I \\land \\det X = 1"},
+    {"SU", "nC", 'C', 1, "X^{*}X = I \\land \\det X = 1"},
+    {"Sp", "nK", 'K', 2, "X^{T}\\begin{pmatrix} 0 & I_{n} \\\\ -I_{n} & 0 \\end{pmatrix}X = \\begin{pmatrix} 0 & I_{n} \\\\ -I_{n} & 0 \\end{pmatrix}"},
+    {"gl", "nK", 'K', 1, "X = X"},
+    {"sl", "nK", 'K', 1, "\\operatorname{tr}(X) = 0"},
+    {"so", "n", 'R', 1, "X^{T} = -X"},
+    {"so", "nK", 'K', 1, "X^{T} = -X"},
+    {"so", "pq", 'R', 1, "X^{T}\\operatorname{diag}(I_{p},-I_{q})+\\operatorname{diag}(I_{p},-I_{q})X = 0"},
+    {"sp", "nK", 'K', 2, "X^{T}\\begin{pmatrix} 0 & I_{n} \\\\ -I_{n} & 0 \\end{pmatrix}+\\begin{pmatrix} 0 & I_{n} \\\\ -I_{n} & 0 \\end{pmatrix}X = 0"},
+    {"sp", "n", 'C', 2, "X^{*} = -X \\land X^{T}\\begin{pmatrix} 0 & I_{n} \\\\ -I_{n} & 0 \\end{pmatrix}+\\begin{pmatrix} 0 & I_{n} \\\\ -I_{n} & 0 \\end{pmatrix}X = 0"},
+    {"u", "n", 'C', 1, "X^{*} = -X"},
+    {"u", "nC", 'C', 1, "X^{*} = -X"},
+    {"u", "pq", 'C', 1, "X^{*}\\operatorname{diag}(I_{p},-I_{q})+\\operatorname{diag}(I_{p},-I_{q})X = 0"},
+    {"su", "n", 'C', 1, "X^{*} = -X \\land \\operatorname{tr}(X) = 0"},
+    {"su", "nC", 'C', 1, "X^{*} = -X \\land \\operatorname{tr}(X) = 0"},
+    {"su", "pq", 'C', 1, "X^{*}\\operatorname{diag}(I_{p},-I_{q})+\\operatorname{diag}(I_{p},-I_{q})X = 0 \\land \\operatorname{tr}(X) = 0"},
+    {"heis", "", 'R', 3, "\\forall i,j \\in \\{1,\\ldots,3\\}\\ (i \\ge j \\implies X_{i,j} = 0)"},
+};
+
+static CkLxNode *ck_lx_sum_text(CkLx *q);
+static CkLxNode *ck_lx_factor(CkLx *q);
+static CkLxNode *ck_lx_formula(CkLx *q, int level);
+
+/* Prende la parola word dal testo, se è lì. */
+static int ck_lx_take(CkLx *q, const char *word) { return ck_li_ok() && ck_la_take(&q->in, word); }
+static int ck_lx_expect(CkLx *q, const char *word) {
+    if (ck_lx_take(q, word)) return 1;
+    if (ck_li_ok()) ck_reject("the source is not a statement about matrices and exponentials");
+    return 0;
+}
+/* 1 se il testo continua con word, senza leggerlo. */
+static int ck_lx_ahead(CkLx *q, const char *word) {
+    const char *at = q->in.at;
+    int found = ck_lx_take(q, word);
+    q->in.at = at;
+    return found;
+}
+
+/* Un nodo; non è mai NULL, neppure quando la memoria è finita. */
+static CkLxNode *ck_lx_node(CkLxKind kind, CkLxNode *a, CkLxNode *b) {
+    CkLxNode *n = ck_alloc(sizeof *n);
+    memset(n, 0, sizeof *n);
+    n->kind = kind;
+    n->a = a;
+    n->b = b;
+    return n;
+}
+
+/* Il nome di una lettera, latina o greca, in text; ritorna 0 se non c'è. */
+static int ck_lx_letter_name(CkLx *q, char *text) {
+    static const char *const greek[] = {"\\alpha", "\\beta", "\\gamma", "\\delta", "\\epsilon", "\\varepsilon", "\\zeta", "\\eta", "\\theta", "\\vartheta", "\\kappa",
+                                        "\\lambda", "\\mu", "\\nu", "\\xi", "\\rho", "\\sigma", "\\tau", "\\phi", "\\varphi", "\\chi", "\\psi", "\\omega", "\\Lambda", "\\Phi", "\\Omega"};
+    ck_la_space(&q->in);
+    if (isalpha((unsigned char)*q->in.at)) { text[0] = *q->in.at++; text[1] = 0; return 1; }
+    for (size_t k = 0; k < sizeof greek / sizeof *greek; k++) if (ck_lx_take(q, greek[k])) { strcpy(text, greek[k]); return 1; }
+    return 0;
+}
+
+/* Il pedice che segue un nome, fatto di cifre e lettere: x_1 e x_{1} sono la
+ * stessa lettera. */
+static int ck_lx_mark_name(CkLx *q, char *text) {
+    const char *start = q->in.at;
+    size_t used = strlen(text), n = 0;
+    if (!ck_lx_take(q, "_")) return 0;
+    int braces = ck_lx_take(q, "{");
+    char mark[8];
+    while (isalnum((unsigned char)*q->in.at) && n < (braces ? 6u : 1u)) mark[n++] = *q->in.at++;
+    mark[n] = 0;
+    if (!n || (braces && !ck_lx_take(q, "}"))) { q->in.at = start; return 0; }
+    snprintf(text + used, 12, "_{%s}", mark);
+    return 1;
+}
+
+/* Lega una lettera nuova e ne ritorna il numero. */
+static int ck_lx_bind(CkLx *q, const char *text) {
+    if (q->names == CK_LX_IDS) { ck_unsupported("too many quantified letters"); return 0; }
+    memset(&q->name[q->names], 0, sizeof q->name[0]);
+    snprintf(q->name[q->names].text, sizeof q->name[0].text, "%s", text);
+    return q->names++;
+}
+
+/* La lettera visibile di nome text, o -1. */
+static int ck_lx_find(const CkLx *q, const char *text) {
+    for (int k = q->scoped; k-- > q->base;) if (!strcmp(q->name[q->scope[k]].text, text)) return q->scope[k];
+    return -1;
+}
+/* Il nodo di un nome: una lettera, o il numero che vale nella definizione di un insieme. */
+static CkLxNode *ck_lx_use(const CkLx *q, int id) {
+    CkLxNode *n = ck_lx_node(q->name[id].constant ? CK_LX_NUMBER : CK_LX_LETTER, NULL, NULL);
+    n->id[0] = id;
+    n->value = q->name[id].value;
+    return n;
+}
+
+/* Un intero scritto in cifre, o la sua prima cifra. */
+static CkLxNode *ck_lx_digits(CkLx *q, int one) {
+    CkLxNode *n = ck_lx_node(CK_LX_NUMBER, NULL, NULL);
+    ck_la_space(&q->in);
+    if (!isdigit((unsigned char)*q->in.at)) ck_reject("a number was expected in the source");
+    while (ck_li_ok() && isdigit((unsigned char)*q->in.at)) {
+        if (__builtin_mul_overflow(n->value, 10, &n->value) || __builtin_add_overflow(n->value, *q->in.at++ - '0', &n->value)) ck_unsupported("a number of the source is too large");
+        if (one) break;
+    }
+    return n;
+}
+
+/* Un argomento: fra graffe, una cifra, o una lettera legata. */
+static CkLxNode *ck_lx_argument(CkLx *q) {
+    char text[40];
+    if (ck_lx_take(q, "{")) { CkLxNode *n = ck_lx_sum_text(q); ck_lx_expect(q, "}"); return n; }
+    ck_la_space(&q->in);
+    if (isdigit((unsigned char)*q->in.at)) return ck_lx_digits(q, 1);
+    int id = ck_lx_letter_name(q, text) ? ck_lx_find(q, text) : -1;
+    if (id >= 0) return ck_lx_use(q, id);
+    ck_reject("an argument in braces was expected in the source");
+    return ck_lx_node(CK_LX_NUMBER, NULL, NULL);
+}
+
+/* Le celle di una tabella, fino a \end{pmatrix}, o di diag(...), fino a ")". */
+static CkLxNode *ck_lx_cells(CkLx *q, CkLxKind kind) {
+    CkLxNode *cell[CK_LX_ORDER * CK_LX_ORDER], *n = ck_lx_node(kind, NULL, NULL);
+    int count = 0, row = 0;
+    n->rows = 1;
+    while (ck_li_ok()) {
+        if (count == CK_LX_ORDER * CK_LX_ORDER) { ck_unsupported("a matrix of the source is too large"); break; }
+        cell[count++] = ck_lx_sum_text(q);
+        row++;
+        if (ck_lx_take(q, kind == CK_LX_TABLE ? "&" : ",")) continue;
+        if (n->cols && row != n->cols) ck_reject("the rows of a matrix have different lengths");
+        n->cols = row;
+        row = 0;
+        if (kind == CK_LX_TABLE && ck_lx_take(q, "\\\\") && !ck_lx_ahead(q, "\\end{pmatrix}")) { n->rows++; continue; }
+        ck_lx_expect(q, kind == CK_LX_TABLE ? "\\end{pmatrix}" : ")");
+        break;
+    }
+    CkLxNode **kept = ck_alloc(sizeof *kept * (size_t)(count + 1));
+    if (ck_li_ok()) { memcpy(kept, cell, sizeof *kept * (size_t)count); n->cell = kept; }
+    return n;
+}
+
+/* L'argomento di una funzione senza parentesi: un fattore, o un numero per le
+ * lettere che lo seguono; se poi viene un altro fattore la scrittura ha due
+ * letture e si rifiuta. */
+static CkLxNode *ck_lx_operand(CkLx *q) {
+    static const char *const more[] = {"(", "[", "\\pi", "\\begin{pmatrix}"};
+    char text[40];
+    ck_la_space(&q->in);
+    int number = isdigit((unsigned char)*q->in.at);
+    CkLxNode *n = ck_lx_factor(q);
+    while (ck_li_ok() && number && (ck_la_space(&q->in), isalpha((unsigned char)*q->in.at) || ck_lx_ahead(q, "\\pi"))) { CkLxNode *m = ck_lx_factor(q); n = ck_lx_node(CK_LX_MULTIPLY, n, m); }
+    const char *at = q->in.at;
+    int next = ck_lx_letter_name(q, text);
+    q->in.at = at;
+    for (size_t k = 0; k < sizeof more / sizeof *more; k++) next |= ck_lx_ahead(q, more[k]);
+    if (next) ck_reject("the argument of a function of the source needs parentheses");
+    return n;
+}
+
+/* Un elemento indivisibile. */
+static CkLxNode *ck_lx_primary(CkLx *q) {
+    static const struct { const char *word; CkLxKind kind; } function[] = {
+        {"\\cos", CK_LX_COS}, {"\\sin", CK_LX_SIN}, {"\\cosh", CK_LX_COSH}, {"\\sinh", CK_LX_SINH}, {"\\exp", CK_LX_EXP}, {"\\det", CK_LX_DET},
+        {"\\operatorname{det}", CK_LX_DET}, {"\\operatorname{tr}", CK_LX_TRACE}, {"\\operatorname{Re}", CK_LX_RE}, {"\\operatorname{Im}", CK_LX_IM}};
+    CkLxNode *n, *m;
+    char text[40], full[40];
+    ck_la_space(&q->in);
+    if (isdigit((unsigned char)*q->in.at)) return ck_lx_digits(q, 0);
+    if (ck_lx_take(q, "\\frac")) { n = ck_lx_argument(q); m = ck_lx_argument(q); return ck_lx_node(CK_LX_DIVIDE, n, m); }
+    if (ck_lx_take(q, "\\begin{pmatrix}")) return ck_lx_cells(q, CK_LX_TABLE);
+    if (ck_lx_take(q, "\\operatorname{diag}")) { ck_lx_expect(q, "("); return ck_lx_cells(q, CK_LX_DIAGONAL); }
+    if (ck_lx_take(q, "\\overline")) return ck_lx_node(CK_LX_CONJUGATE, ck_lx_argument(q), NULL);
+    if (ck_lx_take(q, "\\pi")) return ck_lx_node(CK_LX_PI, NULL, NULL);
+    if (ck_lx_take(q, "|")) { n = ck_lx_sum_text(q); ck_lx_expect(q, "|"); return ck_lx_node(CK_LX_ABS, n, NULL); }
+    if (ck_lx_take(q, "(")) { n = ck_lx_sum_text(q); ck_lx_expect(q, ")"); return n; }
+    if (ck_lx_take(q, "[")) { n = ck_lx_sum_text(q); ck_lx_expect(q, ","); m = ck_lx_sum_text(q); ck_lx_expect(q, "]"); return ck_lx_node(CK_LX_COMMUTATOR, n, m); }
+    for (size_t k = 0; k < sizeof function / sizeof *function; k++) {
+        CkLxKind kind = function[k].kind;
+        if (!ck_lx_take(q, function[k].word)) continue;
+        CkLxNode *power = kind >= CK_LX_COS && kind <= CK_LX_SINH && ck_lx_take(q, "^") ? ck_lx_argument(q) : NULL;
+        if (power && power->kind != CK_LX_NUMBER) ck_reject("the exponent of a function of the source is not a positive number");
+        int group = ck_lx_ahead(q, "(");
+        n = ck_lx_node(kind, group ? ck_lx_primary(q) : ck_lx_operand(q), NULL);
+        if (group && kind == CK_LX_TRACE && ck_lx_ahead(q, "^")) ck_reject("a power of a trace needs parentheses in the source");
+        return power ? ck_lx_node(CK_LX_POWER, n, power) : n;
+    }
+    if (ck_lx_letter_name(q, text)) {
+        strcpy(full, text);
+        const char *after = q->in.at;
+        int id = ck_lx_mark_name(q, full) ? ck_lx_find(q, full) : -1;
+        if (id < 0) { q->in.at = after; id = ck_lx_find(q, text); }
+        if (id >= 0) return ck_lx_use(q, id);
+        if (!strcmp(text, "i")) return ck_lx_node(CK_LX_I, NULL, NULL);
+        if (!strcmp(text, "I")) return ck_lx_node(CK_LX_IDENTITY, ck_lx_take(q, "_") ? ck_lx_argument(q) : NULL, NULL);
+        if (!strcmp(text, "e") && ck_lx_take(q, "^")) return ck_lx_node(CK_LX_EXP, ck_lx_argument(q), NULL);
+    }
+    if (ck_li_ok()) ck_reject("an expression of the source is not read");
+    return ck_lx_node(CK_LX_NUMBER, NULL, NULL);
+}
+
+/* Un elemento con esponenti e indici. */
+static CkLxNode *ck_lx_factor(CkLx *q) {
+    CkLxNode *n = ck_lx_primary(q);
+    while (ck_li_ok()) {
+        if (ck_lx_take(q, "^")) {
+            const char *start = q->in.at;
+            int braces = ck_lx_take(q, "{"), star = ck_lx_take(q, "*"), turn = !star && (ck_lx_take(q, "T") || ck_lx_take(q, "\\top"));
+            if ((star || turn) && (!braces || ck_lx_take(q, "}"))) {
+                if (turn && ck_lx_find(q, "T") >= 0) ck_reject("T is a letter of the source and the sign of a transpose");
+                if (turn && !ck_transpose_sign('T')) return n;
+                n = ck_lx_node(star ? CK_LX_ADJOINT : CK_LX_TRANSPOSE, n, NULL);
+                continue;
+            }
+            q->in.at = start;
+            n = ck_lx_node(CK_LX_POWER, n, ck_lx_argument(q));
+        } else if (n->kind == CK_LX_LETTER && q->name[n->id[0]].rows && ck_lx_take(q, "_")) {
+            /* Due cifre in fila, X_{12}, sono un numero solo; X_{i,j} due fattori. */
+            int braces = ck_lx_take(q, "{");
+            ck_la_space(&q->in);
+            CkLxNode *row = !braces ? ck_lx_argument(q) : isdigit((unsigned char)q->in.at[0]) && isdigit((unsigned char)q->in.at[1]) ? ck_lx_digits(q, 1) : ck_lx_factor(q), *col = NULL;
+            if (braces && !ck_lx_ahead(q, "}")) { ck_lx_take(q, ","); col = ck_lx_factor(q); }
+            if (braces) ck_lx_expect(q, "}");
+            n = ck_lx_node(CK_LX_ENTRY, n, row);
+            n->c = col;
+        } else break;
+    }
+    return n;
+}
+
+/* Un prodotto, con il segno meno davanti a tutto. */
+static CkLxNode *ck_lx_product_text(CkLx *q) {
+    static const char *const start[] = {"\\frac", "\\begin{pmatrix}", "\\operatorname{diag}", "\\operatorname{tr}", "\\operatorname{det}", "\\operatorname{Re}", "\\operatorname{Im}",
+                                        "\\overline", "\\pi", "\\cos", "\\sin", "\\cosh", "\\sinh", "\\exp", "\\det", "(", "["};
+    if (ck_lx_take(q, "-")) return ck_lx_node(CK_LX_NEGATE, ck_lx_product_text(q), NULL);
+    CkLxNode *n = ck_lx_factor(q);
+    while (ck_li_ok()) {
+        CkLxKind kind = !q->flat && ck_lx_take(q, "\\times") ? CK_LX_CROSS : CK_LX_MULTIPLY;
+        int more = kind == CK_LX_CROSS || ck_lx_take(q, "\\cdot");
+        char text[40];
+        const char *at = q->in.at;
+        if (!more) { more = ck_lx_letter_name(q, text); q->in.at = at; }
+        for (size_t k = 0; !more && k < sizeof start / sizeof *start; k++) more = ck_lx_ahead(q, start[k]);
+        if (!more) break;
+        CkLxNode *m = ck_lx_factor(q);
+        n = ck_lx_node(kind, n, m);
+    }
+    return n;
+}
+
+/* Una somma. */
+static CkLxNode *ck_lx_sum_text(CkLx *q) {
+    if (++q->nested > CK_LX_NESTED) ck_unsupported("the source is nested too deeply");
+    CkLxNode *n = ck_li_ok() ? ck_lx_product_text(q) : ck_lx_node(CK_LX_NUMBER, NULL, NULL);
+    while (ck_li_ok()) {
+        int minus = ck_lx_ahead(q, "-");
+        if (!ck_lx_take(q, "+") && !ck_lx_take(q, "-")) break;
+        CkLxNode *m = ck_lx_product_text(q);
+        n = ck_lx_node(minus ? CK_LX_SUBTRACT : CK_LX_ADD, n, m);
+    }
+    q->nested--;
+    return n;
+}
+
+/* Il valore di un'espressione di soli interi con +, -, prodotti. */
+static long long ck_lx_whole(const CkLxNode *n) {
+    long long x = 0, y = 0, v = 0;
+    int bad = !ck_li_ok() || (n->kind != CK_LX_NUMBER && n->kind != CK_LX_NEGATE && n->kind != CK_LX_ADD && n->kind != CK_LX_SUBTRACT && n->kind != CK_LX_MULTIPLY);
+    if (!bad && n->kind == CK_LX_NUMBER) return n->value;
+    if (!bad) { x = ck_lx_whole(n->a); y = n->b ? ck_lx_whole(n->b) : 0; }
+    if (!bad) bad = n->kind == CK_LX_NEGATE ? __builtin_sub_overflow(0, x, &v) : n->kind == CK_LX_ADD ? __builtin_add_overflow(x, y, &v) :
+                    n->kind == CK_LX_SUBTRACT ? __builtin_sub_overflow(x, y, &v) : __builtin_mul_overflow(x, y, &v);
+    if (bad && ck_li_ok()) ck_unsupported("an order or an element of a finite set is not an integer");
+    return v;
+}
+
+/* Una copia di n con la lettera from[k] cambiata in to[k]. */
+static CkLxNode *ck_lx_renamed(const CkLxNode *n, const int *from, const int *to, int count) {
+    if (!n || !ck_li_ok()) return NULL;
+    CkLxNode *m = ck_lx_node(n->kind, NULL, NULL);
+    if (!ck_li_ok()) return NULL;
+    *m = *n;
+    for (int k = 0; k < count && n->kind == CK_LX_LETTER; k++) if (n->id[0] == from[k]) { m->id[0] = to[k]; break; }
+    m->a = ck_lx_renamed(n->a, from, to, count);
+    m->b = ck_lx_renamed(n->b, from, to, count);
+    m->c = ck_lx_renamed(n->c, from, to, count);
+    if (n->cell) {
+        m->cell = ck_alloc(sizeof *m->cell * (size_t)(n->rows * n->cols));
+        for (int k = 0; ck_li_ok() && k < n->rows * n->cols; k++) m->cell[k] = ck_lx_renamed(n->cell[k], from, to, count);
+    }
+    return m;
+}
+/* a \land b, dove a può mancare. */
+static CkLxNode *ck_lx_both(CkLxNode *a, CkLxNode *b) { return a ? ck_lx_node(CK_LX_AND, a, b) : b; }
+
+/* Un insieme con nome: \operatorname{SU}(2), \mathfrak{sl}(2,\mathbb{C}). La condizione
+ * della tabella si legge con X, n, p, q legati. */
+static CkLxNode *ck_lx_named_set(CkLx *q, CkLxDomain *d, int *member) {
+    char name[8] = "", signature[4] = "";
+    long long size[2] = {0, 0};
+    int length = 0, count = 0, field = 0;
+    while (isalpha((unsigned char)*q->in.at) && length < 7) name[length++] = *q->in.at++;
+    if (!ck_lx_expect(q, "}")) return NULL;
+    if (!ck_lx_expect(q, "(")) return NULL;
+    do {
+        if ((field = ck_lx_take(q, "\\mathbb{R}") ? 'R' : ck_lx_take(q, "\\mathbb{C}") ? 'C' : 0)) break;
+        if (count == 2) { ck_unsupported("a named set with other arguments"); return NULL; }
+        size[count] = ck_lx_whole(ck_lx_sum_text(q));
+        if (!ck_li_ok() || size[count] < 0 || size[count] > CK_LX_ORDER) { if (ck_li_ok()) ck_unsupported("a matrix of the source is too large"); return NULL; }
+        count++;
+    } while (ck_lx_take(q, ","));
+    if (!ck_lx_expect(q, ")")) return NULL;
+    strcpy(signature, count == 2 ? "pq" : count ? "n" : "");
+    for (size_t k = 0; k < sizeof ck_lx_named / sizeof *ck_lx_named; k++) {
+        const char *wanted = ck_lx_named[k].arguments;
+        size_t letters = strlen(signature);
+        if (strcmp(ck_lx_named[k].name, name) || strncmp(wanted, signature, letters)) continue;
+        /* Dopo gli ordini: niente, K qualsiasi, o proprio C. */
+        if (wanted[letters] ? !field || (wanted[letters] == 'C' && field != 'C') : field) continue;
+        long long order = (count ? size[0] + size[1] : 1) * ck_lx_named[k].scale;
+        if (order < 1 || order > CK_LX_ORDER) { ck_unsupported("a matrix of the source is too large"); return NULL; }
+        *d = (CkLxDomain){.field = ck_lx_named[k].field == 'K' ? field : ck_lx_named[k].field, .rows = (int)order, .cols = (int)order};
+        const char *back = q->in.at;
+        int scoped = q->scoped, base = q->base;
+        /* Dentro la definizione si vedono solo le sue lettere. */
+        q->base = scoped;
+        for (int j = 0; j < count; j++) {
+            int id = ck_lx_bind(q, (char[2]){signature[j], 0});
+            q->name[id].constant = 1;
+            q->name[id].value = size[j];
+            if (ck_li_ok()) q->scope[q->scoped++] = id;
+        }
+        *member = ck_lx_bind(q, "X");
+        q->name[*member].rows = (int)order;
+        if (ck_li_ok()) q->scope[q->scoped++] = *member;
+        q->in.at = ck_lx_named[k].condition;
+        CkLxNode *condition = ck_li_ok() ? ck_lx_formula(q, 0) : NULL;
+        q->in.at = back;
+        q->scoped = scoped;
+        q->base = base;
+        return condition;
+    }
+    ck_unsupported("this named group or Lie algebra has no definition in the checker");
+    return NULL;
+}
+
+/* Un insieme; ritorna la condizione sulla lettera *member, o NULL se non c'è. */
+static CkLxNode *ck_lx_set(CkLx *q, CkLxDomain *d, int *member) {
+    char text[40];
+    *d = (CkLxDomain){0};
+    if (ck_lx_take(q, "\\{")) {
+        const char *start = q->in.at;
+        if (ck_lx_letter_name(q, text)) {
+            ck_lx_mark_name(q, text);
+            if (ck_lx_take(q, "\\in")) {
+                if (ck_lx_set(q, d, member) && ck_li_ok()) ck_unsupported("a condition on a set that already has one");
+                int scoped = q->scoped;
+                *member = ck_lx_bind(q, text);
+                q->name[*member].rows = d->rows;
+                if (!ck_lx_expect(q, "\\mid")) return NULL;
+                q->scope[q->scoped++] = *member;
+                CkLxNode *condition = ck_lx_formula(q, 0);
+                q->scoped = scoped;
+                ck_lx_expect(q, "\\}");
+                return condition;
+            }
+        }
+        q->in.at = start;
+        d->field = 'F';
+        for (int dots = 0; ck_li_ok();) {
+            if (d->count && !dots && (ck_lx_take(q, "\\ldots") || ck_lx_take(q, "\\dots"))) { dots = 1; ck_lx_expect(q, ","); continue; }
+            /* I puntini stanno per gli interi in mezzo, e solo se il passo è 1. */
+            long long v = ck_lx_whole(ck_lx_sum_text(q)), last = dots ? d->item[d->count - 1] : 0;
+            if (dots && (v < last || (d->count > 1 && last - d->item[d->count - 2] != 1))) ck_reject("the dots of a finite set do not stand for consecutive integers");
+            for (long long x = dots ? last + 1 : v; ck_li_ok() && x <= v; x++) {
+                if (d->count == CK_LX_FINITE) { ck_unsupported("a finite set of the source is too large"); break; }
+                d->item[d->count++] = x;
+            }
+            dots = 0;
+            if (ck_lx_take(q, ",")) continue;
+            ck_lx_expect(q, "\\}");
+            break;
+        }
+        return NULL;
+    }
+    if (ck_lx_take(q, "\\mathfrak{") || ck_lx_take(q, "\\operatorname{")) return ck_lx_named_set(q, d, member);
+    static const struct { const char *word; char field; } number[] = {{"\\mathbb{R}", 'R'}, {"\\mathbb{C}", 'C'}, {"\\mathbb{Q}", 'Q'}, {"\\mathbb{Z}", 'Z'}, {"\\mathbb{N}", 'N'}};
+    for (size_t k = 0; k < sizeof number / sizeof *number && !d->field; k++) if (ck_lx_take(q, number[k].word)) d->field = number[k].field;
+    if (!d->field) { if (ck_li_ok()) ck_reject("a set of the source is not read"); return NULL; }
+    if (d->field == 'N') { d->field = 'Z'; d->bounded = 1; d->low = !(ck_lx_take(q, "_{0}") || ck_lx_take(q, "_0")); }
+    if (!ck_lx_take(q, "^")) return NULL;
+    int braces = ck_lx_take(q, "{"), flat = q->flat;
+    long long cols = 1;
+    q->flat = 1;
+    long long rows = ck_lx_whole(braces ? ck_lx_sum_text(q) : ck_lx_argument(q));
+    if (braces && ck_lx_take(q, "\\times")) cols = ck_lx_whole(ck_lx_sum_text(q));
+    q->flat = flat;
+    if (braces) ck_lx_expect(q, "}");
+    if (ck_li_ok() && (rows < 1 || cols < 1 || rows > CK_LX_ORDER || cols > CK_LX_ORDER)) ck_unsupported("a matrix of the source is too large");
+    d->rows = (int)rows;
+    d->cols = (int)cols;
+    return NULL;
+}
+
+/* Un quantificatore, dopo la sua parola. */
+static CkLxNode *ck_lx_quantifier(CkLx *q, CkLxKind kind, int unique) {
+    CkLxNode *n = ck_lx_node(kind, NULL, NULL), *condition = NULL;
+    int scoped = q->scoped, tuple = ck_lx_take(q, "("), member = -1;
+    char text[40];
+    do {
+        if (n->ids == CK_LX_NAMES || !ck_lx_letter_name(q, text)) { if (ck_li_ok()) ck_reject("the letters of a quantifier are not read"); return n; }
+        ck_lx_mark_name(q, text);
+        for (int k = 0; k < n->ids; k++) if (!strcmp(q->name[n->id[k]].text, text)) ck_reject("a quantifier of the source declares the same letter twice");
+        n->id[n->ids++] = ck_lx_bind(q, text);
+    } while (ck_lx_take(q, ","));
+    if (tuple) ck_lx_expect(q, ")");
+    if (!ck_lx_expect(q, "\\in")) return n;
+    CkLxNode *written = ck_lx_set(q, &n->domain, &member);
+    if (tuple) {
+        if (written || n->domain.cols != 1 || n->domain.rows != n->ids) { if (ck_li_ok()) ck_reject("a tuple belongs to a power with as many factors"); return n; }
+        n->domain.rows = n->domain.cols = 0;
+    }
+    for (int k = 0; ck_li_ok() && k < n->ids; k++) {
+        q->name[n->id[k]].rows = n->domain.rows;
+        q->scope[q->scoped++] = n->id[k];
+        if (written) condition = ck_lx_both(condition, ck_lx_renamed(written, &member, &n->id[k], 1));
+    }
+    CkLxNode *body = !ck_li_ok() ? n : ck_lx_take(q, ",") ? ck_lx_quantifier(q, kind, 0) : ck_lx_formula(q, 4);
+    q->scoped = scoped;
+    if (!ck_li_ok()) return n;
+    if (!unique) { n->a = condition ? ck_lx_node(kind == CK_LX_FORALL ? CK_LX_IMPLIES : CK_LX_AND, condition, body) : body; return n; }
+    CkLxNode *whole = ck_lx_both(condition, body), *all = ck_lx_node(CK_LX_FORALL, NULL, NULL), *same = NULL;
+    if (!ck_li_ok()) return n;
+    *all = *n;
+    all->kind = CK_LX_FORALL;
+    for (int k = 0; ck_li_ok() && k < n->ids; k++) {
+        all->id[k] = ck_lx_bind(q, "'");
+        q->name[all->id[k]].rows = n->domain.rows;
+        CkLxNode *equal = ck_lx_node(CK_LX_COMPARE, ck_lx_use(q, all->id[k]), ck_lx_use(q, n->id[k]));
+        equal->relation = '=';
+        same = ck_lx_both(same, equal);
+    }
+    all->a = ck_lx_node(CK_LX_IMPLIES, ck_lx_renamed(whole, n->id, all->id, n->ids), same);
+    n->a = ck_lx_node(CK_LX_AND, whole, all);
+    return n;
+}
+
+/* Un confronto, anche a catena, o un'appartenenza. */
+static CkLxNode *ck_lx_atom(CkLx *q) {
+    static const struct { const char *word; int relation; } sign[] = {{"=", '='}, {"\\neq", '!'}, {"\\ne", '!'}, {"\\leq", 'l'}, {"\\le", 'l'}, {"\\geq", 'g'}, {"\\ge", 'g'}, {"<", '<'}, {">", '>'}};
+    CkLxNode *left = ck_lx_sum_text(q), *all = NULL;
+    while (ck_li_ok()) {
+        int out = ck_lx_take(q, "\\notin"), member = -1;
+        if (out || ck_lx_take(q, "\\in")) {
+            CkLxNode *in = ck_lx_node(CK_LX_MEMBER, left, NULL), *condition = ck_lx_set(q, &in->domain, &member);
+            if (condition) {
+                CkLxNode *let = ck_lx_node(CK_LX_LET, left, condition);
+                let->id[0] = member;
+                in = ck_lx_node(CK_LX_AND, in, let);
+            }
+            return ck_lx_both(all, out ? ck_lx_node(CK_LX_NOT, in, NULL) : in);
+        }
+        size_t k = 0;
+        while (k < sizeof sign / sizeof *sign && !ck_lx_take(q, sign[k].word)) k++;
+        if (k == sizeof sign / sizeof *sign) break;
+        CkLxNode *right = ck_lx_sum_text(q), *next = ck_lx_node(CK_LX_COMPARE, left, right);
+        next->relation = sign[k].relation;
+        all = ck_lx_both(all, next);
+        left = right;
+    }
+    if (!all && ck_li_ok()) ck_reject("a comparison was expected in the source");
+    return all ? all : left;
+}
+
+/* 1 se la parentesi che si apre qui contiene una formula: prima della sua
+ * chiusa c'è un segno di relazione o un connettivo, che in un'espressione non
+ * compaiono mai. */
+static int ck_lx_group_is_formula(const CkLx *q) {
+    static const char *const word[] = {"\\ne", "\\neq", "\\le", "\\leq", "\\ge", "\\geq", "\\in", "\\notin", "\\forall", "\\exists", "\\lnot", "\\neg"};
+    int depth = 0;
+    for (const char *c = q->in.at; *c; c++) {
+        if (*c == '(') depth++;
+        else if (*c == ')' && --depth <= 0) return 0;
+        else if (*c == '=' || *c == '<' || *c == '>') return 1;
+        for (size_t k = 0; *c == '\\' && k < sizeof word / sizeof *word; k++) if (ck_la_command_at(c, word[k])) return 1;
+    }
+    return 0;
+}
+
+/* Livello 0 \iff, 1 \implies, che associa a destra, 2 \lor, 3 \land, 4 un pezzo. */
+static CkLxNode *ck_lx_formula(CkLx *q, int level) {
+    static const struct { const char *word; CkLxKind kind; } joint[4] = {{"\\iff", CK_LX_IFF}, {"\\implies", CK_LX_IMPLIES}, {"\\lor", CK_LX_OR}, {"\\land", CK_LX_AND}};
+    CkLxNode *n;
+    if (level < 4) {
+        n = ck_lx_formula(q, level + 1);
+        while (ck_lx_take(q, joint[level].word)) {
+            CkLxNode *m = ck_lx_formula(q, level == 1 ? 1 : level + 1);
+            n = ck_lx_node(joint[level].kind, n, m);
+            if (!level && ck_lx_ahead(q, joint[level].word)) ck_reject("a chain of equivalences of the source needs parentheses");
+        }
+        return n;
+    }
+    if (++q->nested > CK_LX_NESTED) ck_unsupported("the source is nested too deeply");
+    if (!ck_li_ok()) return ck_lx_node(CK_LX_NUMBER, NULL, NULL);
+    if (ck_lx_take(q, "\\forall")) n = ck_lx_quantifier(q, CK_LX_FORALL, 0);
+    else if (ck_lx_take(q, "\\exists")) { int unique = ck_lx_take(q, "!"); n = ck_lx_quantifier(q, CK_LX_EXISTS, unique); }
+    else if (ck_lx_take(q, "\\lnot") || ck_lx_take(q, "\\neg")) n = ck_lx_node(CK_LX_NOT, ck_lx_formula(q, 4), NULL);
+    else if (ck_lx_ahead(q, "(") && ck_lx_group_is_formula(q)) { ck_lx_take(q, "("); n = ck_lx_formula(q, 0); ck_lx_expect(q, ")"); }
+    else n = ck_lx_atom(q);
+    q->nested--;
+    return n;
+}
+
+/* =============================================================================
+ * 840. MATRICI ED ESPONENZIALI CON LETTERE: I VALORI
+ * =============================================================================
+ *
+ * 840a. Un valore è una frazione num/den di polinomi nelle lettere del caso, a
+ * coefficienti in \mathbb{Q}(i); den è un prodotto di quantità che nel caso non si
+ * annullano. Fra le lettere ci sono le unità e^{m/D} ed e^{i m/D}, con m un monomio
+ * nelle altre lettere e D scritto nel certificato: e^{L}, con L un polinomio,
+ * è il prodotto delle potenze di unità dei suoi termini, perché e^{x+y} = e^{x}
+ * e^{y}; \cos, \sin, \cosh, \sinh si scrivono con le formule di Eulero. Che le
+ * unità siano legate fra loro in altri modi non serve saperlo: trattarle come
+ * indeterminate può solo far mancare un'uguaglianza, mai aggiungerne una falsa.
+ *
+ * Una quantità non si annulla se è un prodotto di unità, di potenze di \pi, di
+ * condizioni del caso e di una costante di \mathbb{Q}(i), oppure se lo diventa
+ * riducendola con le equazioni del caso.
+ *
+ * 840b. Uguali vuol dire che il numeratore della differenza si riduce a zero.
+ * Ridurre è sostituire il termine scritto per primo di un'equazione ricavata
+ * con il resto cambiato di segno: aggiunge un multiplo di un'equazione vera, e
+ * non cambia il valore. Se le sostituzioni non finiscono, finisce il lavoro.
+ */
+
+/* Memoria che dura fino al ritorno a un caso precedente. */
+static void *ck_lx_keep(CkLx *q, size_t bytes) {
+    static _Thread_local _Alignas(16) char spare[CK_SPARE_BYTES];
+    bytes = (bytes + 15) & ~(size_t)15;
+    if (!q->pool || bytes > (size_t)CK_LX_POOL - q->now.pooled) { ck_unsupported("checker memory exhausted by the cases"); return spare; }
+    q->now.pooled += bytes;
+    return q->pool + q->now.pooled - bytes;
+}
+/* Copia p nella memoria del caso, che dura fino alla sua chiusura. */
+static CkPoly ck_lx_keep_poly(CkLx *q, CkPoly p) {
+    CkTerm *t = ck_lx_keep(q, sizeof *t * (size_t)(p.count + 1));
+    if (!ck_li_ok()) return (CkPoly){0, t};
+    memcpy(t, p.term, sizeof *t * (size_t)p.count);
+    return (CkPoly){p.count, t};
+}
+
+/* Un intero come polinomio. */
+static CkPoly ck_lx_int(long long v) { return ck_poly_number(ck_num_int(v)); }
+
+/* Il prodotto, con i^2 = -1. */
+static CkPoly ck_lx_mul(CkLx *q, CkPoly a, CkPoly b) {
+    if (!ck_la_spend(q->in.work, (unsigned long long)a.count * (unsigned long long)b.count / 4 + 1)) return ck_lx_int(0);
+    return ck_wq_mul(&q->ring, a, b);
+}
+/* p^{e}, con e \ge 0. */
+static CkPoly ck_lx_power(CkLx *q, CkPoly p, int e) {
+    CkPoly r = ck_lx_int(1);
+    while (e-- > 0 && ck_li_ok()) r = ck_lx_mul(q, r, p);
+    return r;
+}
+
+/* 840b. Il resto di p rispetto alle equazioni ricavate del caso. */
+static CkPoly ck_lx_reduce(CkLx *q, CkPoly p) {
+    p = ck_wq_norm(&q->ring, p);
+    while (p.count && ck_li_ok()) {
+        int *by = ck_alloc(sizeof *by * (size_t)p.count + 1), found = 0;
+        long long room = 0;
+        if (!ck_la_spend(q->in.work, (unsigned long long)p.count * (unsigned long long)(q->now.rules - q->now.first + 1) / 8 + 1)) break;
+        for (int k = 0; k < p.count; k++) {
+            by[k] = -1;
+            for (int r = q->now.rules; r-- > q->now.first && by[k] < 0;) {
+                int v = 0;
+                while (v < CK_MAX_VARS && p.term[k].e[v] >= q->rule[r].lead.e[v]) v++;
+                if (v == CK_MAX_VARS) by[k] = r;
+            }
+            found |= by[k] >= 0;
+            room += by[k] < 0 ? 1 : q->equation[q->rule[by[k]].equation].count;
+        }
+        if (!found || !ck_product_fits(room, sizeof(CkTerm)) || !ck_la_spend(q->in.work, (unsigned long long)room)) break;
+        CkTerm *t = ck_alloc(sizeof *t * (size_t)(room + 1));
+        int count = 0;
+        for (int k = 0; k < p.count && ck_li_ok(); k++) {
+            if (by[k] < 0) { t[count++] = p.term[k]; continue; }
+            const CkTerm *lead = &q->rule[by[k]].lead;
+            CkPoly e = q->equation[q->rule[by[k]].equation];
+            CkNum c = ck_num_neg(ck_num_mul(p.term[k].coef, ck_num_inv(lead->coef)));
+            for (int j = 0; j < e.count; j++) {
+                if (!ck_term_cmp(&e.term[j], lead)) continue;
+                t[count].coef = ck_num_mul(c, e.term[j].coef);
+                for (int v = 0; v < CK_MAX_VARS; v++) {
+                    int d = p.term[k].e[v] - lead->e[v] + e.term[j].e[v];
+                    if (d > CK_MAX_EXPONENT) { ck_unsupported("exponents too large for the checker"); d = 0; }
+                    t[count].e[v] = (signed char)d;
+                }
+                count++;
+            }
+        }
+        if (ck_li_ok()) p = ck_wq_norm(&q->ring, ck_poly_build(t, count));
+    }
+    return p;
+}
+/* 1 se p è zero per le equazioni del caso. */
+static int ck_lx_zero(CkLx *q, CkPoly p) { return !ck_lx_reduce(q, p).count && ck_li_ok(); }
+
+/* 1 se p è una costante di \mathbb{Q}(i) diversa da zero. */
+static int ck_lx_constant(CkPoly p) {
+    for (int k = 0; k < p.count; k++) for (int v = 0; v < CK_WQ_I; v++) if (p.term[k].e[v]) return 0;
+    return p.count > 0;
+}
+
+/* p diviso per la potenza più alta della lettera v che divide ogni termine. */
+static CkPoly ck_lx_without(CkPoly p, int v) {
+    int least = p.count ? p.term[0].e[v] : 0;
+    for (int k = 1; k < p.count; k++) if (p.term[k].e[v] < least) least = p.term[k].e[v];
+    if (!least) return p;
+    CkTerm *t = ck_alloc(sizeof *t * (size_t)p.count);
+    if (!ck_li_ok()) return p;
+    memcpy(t, p.term, sizeof *t * (size_t)p.count);
+    for (int k = 0; k < p.count; k++) t[k].e[v] = (signed char)(t[k].e[v] - least);
+    return ck_poly_build(t, p.count);
+}
+
+/* p senza i fattori che non si annullano mai: le potenze delle unità e di \pi. */
+static CkPoly ck_lx_stripped(const CkLx *q, CkPoly p) {
+    for (int v = 0; v < q->now.letters; v++) if (q->letter[v].kind == 'u' || q->letter[v].kind == 'p') p = ck_lx_without(p, v);
+    return p;
+}
+
+/* 1 se p è scritto come prodotto di quantità non nulle: una condizione del caso
+ * per una costante, o ciò che resta dopo averne tolte quante si può. */
+static int ck_lx_plain(CkLx *q, CkPoly p) {
+    CkPoly quotient;
+    p = ck_lx_stripped(q, p);
+    for (int k = 0; k < q->now.nonzeros && ck_li_ok(); k++) if (q->nonzero[k].count == p.count && ck_wq_divides(&q->ring, ck_lx_stripped(q, q->nonzero[k]), p, &quotient) && ck_lx_constant(quotient)) return 1;
+    for (int k = 0; k < q->now.nonzeros && p.count && !ck_lx_constant(p) && ck_li_ok(); k++) {
+        CkPoly n = ck_lx_stripped(q, q->nonzero[k]);
+        while (!ck_lx_constant(n) && !ck_lx_constant(p) && ck_la_spend(q->in.work, 1) && ck_wq_divides(&q->ring, n, p, &quotient)) p = quotient;
+    }
+    return ck_li_ok() && ck_lx_constant(p);
+}
+/* 1 se p, o il suo resto, è un prodotto di quantità non nulle. */
+static int ck_lx_nonzero(CkLx *q, CkPoly p) { return p.count && (ck_lx_plain(q, p) || ck_lx_plain(q, ck_lx_reduce(q, p))); }
+
+/* 840a. num/den, con le semplificazioni evidenti: den costante, den che
+ * divide num, i fattori in comune con un den di un termine solo. */
+static CkRat ck_lx_rat(CkLx *q, CkPoly num, CkPoly den) {
+    CkPoly quotient;
+    if (!num.count) return ck_rat_int(0);
+    if (ck_lx_constant(den)) {
+        /* 1/(a + b i) = (a - b i)/(a^2 + b^2). */
+        CkTerm *t = ck_alloc(sizeof *t * (size_t)den.count);
+        if (!ck_li_ok()) return ck_rat_int(0);
+        memcpy(t, den.term, sizeof *t * (size_t)den.count);
+        for (int k = 0; k < den.count; k++) if (t[k].e[CK_WQ_I]) t[k].coef = ck_num_neg(t[k].coef);
+        CkPoly bar = ck_poly_build(t, den.count), norm = ck_lx_mul(q, bar, den);
+        if (!ck_li_ok() || norm.count != 1) return ck_rat_int(0);
+        return ck_rat_poly(ck_lx_mul(q, num, ck_lx_mul(q, bar, ck_poly_number(ck_num_inv(norm.term[0].coef)))));
+    }
+    if (den.count > 1 && ck_la_spend(q->in.work, (unsigned long long)num.count) && ck_wq_divides(&q->ring, den, num, &quotient)) return ck_rat_poly(quotient);
+    for (int v = 0; den.count == 1 && v < CK_WQ_I && ck_li_ok(); v++) {
+        CkPoly less = ck_lx_without(num, v);
+        int cut = den.term[0].e[v], most = less.term[0].e[v] < num.term[0].e[v] ? num.term[0].e[v] - less.term[0].e[v] : 0;
+        if (cut > most) cut = most;
+        if (!cut) continue;
+        CkTerm *t = ck_alloc(sizeof *t * (size_t)num.count), *d = ck_alloc(sizeof *d);
+        if (!ck_li_ok()) break;
+        memcpy(t, num.term, sizeof *t * (size_t)num.count);
+        for (int k = 0; k < num.count; k++) t[k].e[v] = (signed char)(t[k].e[v] - cut);
+        *d = den.term[0];
+        d->e[v] = (signed char)(d->e[v] - cut);
+        num = ck_poly_build(t, num.count);
+        den = (CkPoly){1, d};
+    }
+    if (ck_lx_constant(den) && ck_li_ok()) return ck_lx_rat(q, num, den);
+    return (CkRat){num, den};
+}
+/* a + b, o a - b; se un denominatore divide l'altro non si moltiplicano. */
+static CkRat ck_lx_plus(CkLx *q, CkRat a, CkRat b, int minus) {
+    CkPoly up;
+    if (ck_poly_equal(a.den, b.den)) return ck_lx_rat(q, ck_poly_add(a.num, b.num, minus), a.den);
+    if (ck_wq_divides(&q->ring, b.den, a.den, &up)) return ck_lx_rat(q, ck_poly_add(a.num, ck_lx_mul(q, b.num, up), minus), a.den);
+    if (ck_wq_divides(&q->ring, a.den, b.den, &up)) return ck_lx_rat(q, ck_poly_add(ck_lx_mul(q, a.num, up), b.num, minus), b.den);
+    return ck_lx_rat(q, ck_poly_add(ck_lx_mul(q, a.num, b.den), ck_lx_mul(q, b.num, a.den), minus), ck_lx_mul(q, a.den, b.den));
+}
+/* a b, semplificando prima in croce. */
+static CkRat ck_lx_times(CkLx *q, CkRat a, CkRat b) {
+    CkRat x = ck_lx_rat(q, a.num, b.den), y = ck_lx_rat(q, b.num, a.den);
+    return ck_lx_rat(q, ck_lx_mul(q, x.num, y.num), ck_lx_mul(q, x.den, y.den));
+}
+/* 1/a, se si sa che a non è zero. */
+static CkRat ck_lx_inverse_rat(CkLx *q, CkRat a) {
+    if (!ck_lx_nonzero(q, a.num)) { if (ck_li_ok()) ck_unsupported("a divisor may vanish in a case"); return ck_rat_int(0); }
+    return ck_lx_rat(q, a.den, a.num);
+}
+/* 1 se a = b nel caso corrente. */
+static int ck_lx_same(CkLx *q, CkRat a, CkRat b) { return ck_lx_zero(q, ck_poly_add(ck_lx_mul(q, a.num, b.den), ck_lx_mul(q, b.num, a.den), 1)); }
+
+/* Il coniugato di p, come num/den con den un monomio di unità: quello di
+ * e^{i m/D} è l'inverso di e^{i \overline{m}/D}. Ritorna 0 se di una lettera non si
+ * tiene il coniugato. */
+static int ck_lx_bar_poly(CkLx *q, CkPoly p, CkPoly *num, CkPoly *den) {
+    int most[CK_LX_LETTERS] = {0};
+    CkTerm *t = ck_alloc(sizeof *t * (size_t)(p.count + 1)), *d = ck_alloc(sizeof *d);
+    if (!ck_li_ok()) return 0;
+    for (int k = 0; k < p.count; k++) for (int v = 0; v < q->now.letters; v++) {
+        if (!p.term[k].e[v]) continue;
+        if (q->letter[v].conjugate < 0) return 0;
+        if (q->letter[v].turning && p.term[k].e[v] > most[v]) most[v] = p.term[k].e[v];
+    }
+    memset(d, 0, sizeof *d);
+    d->coef = ck_num_int(1);
+    for (int v = 0; v < q->now.letters; v++) if (most[v]) d->e[q->letter[v].conjugate] = (signed char)most[v];
+    for (int k = 0; k < p.count; k++) {
+        memset(&t[k], 0, sizeof t[k]);
+        t[k].e[CK_WQ_I] = p.term[k].e[CK_WQ_I];
+        t[k].coef = t[k].e[CK_WQ_I] ? ck_num_neg(p.term[k].coef) : p.term[k].coef;
+        for (int v = 0; v < q->now.letters; v++) if (p.term[k].e[v] || most[v]) t[k].e[q->letter[v].conjugate] = (signed char)(q->letter[v].turning ? most[v] - p.term[k].e[v] : p.term[k].e[v]);
+    }
+    *num = ck_poly_build(t, p.count);
+    *den = (CkPoly){1, d};
+    return ck_li_ok();
+}
+/* Il coniugato di a. Si ferma se di una lettera non si conosce. */
+static CkRat ck_lx_bar(CkLx *q, CkRat a) {
+    CkPoly n[2], d[2];
+    if (ck_lx_bar_poly(q, a.num, &n[0], &n[1]) && ck_lx_bar_poly(q, a.den, &d[0], &d[1])) return ck_lx_rat(q, ck_lx_mul(q, n[0], d[1]), ck_lx_mul(q, n[1], d[0]));
+    if (ck_li_ok()) ck_unsupported("a conjugate is needed of a letter that has none");
+    return ck_rat_int(0);
+}
+
+/* 840a. LE LETTERE E GLI ESPONENZIALI. */
+
+/* Una lettera nuova del caso; una reale o intera è il coniugato di sé stessa. */
+static int ck_lx_new_letter(CkLx *q, int kind) {
+    if (q->now.letters == CK_LX_LETTERS) { ck_unsupported("too many letters in a case"); return 0; }
+    int v = q->now.letters++;
+    q->letter[v] = (CkLxLetter){.kind = kind, .conjugate = kind == 'c' || kind == 'u' ? -1 : v};
+    q->ring.letters = q->now.letters;
+    return v;
+}
+/* Una lettera complessa e, se si tiene, quella del suo coniugato. */
+static int ck_lx_new_complex(CkLx *q) {
+    int v = ck_lx_new_letter(q, 'c');
+    if (!q->conjugates) return v;
+    int w = ck_lx_new_letter(q, 'c');
+    q->letter[v].conjugate = w;
+    q->letter[w].conjugate = v;
+    return v;
+}
+
+/* e^{L}: il prodotto delle potenze di unità dei termini di L. */
+static CkRat ck_lx_exponent(CkLx *q, CkRat l) {
+    CkPoly part[2] = {ck_lx_int(1), ck_lx_int(1)};
+    l = ck_lx_rat(q, ck_lx_reduce(q, l.num), l.den);
+    if (ck_li_ok() && !ck_poly_is_constant(l.den)) ck_unsupported("an exponent has a letter in its denominator");
+    for (int k = 0; k < l.num.count && ck_li_ok(); k++) {
+        const CkTerm *t = &l.num.term[k];
+        CkNum c = ck_num_mul(t->coef, ck_num_int(q->grain));
+        int v = 0, turning = t->e[CK_WQ_I] != 0, sign = ck_num_sign(c), power = 0;
+        while (v < q->now.letters && (q->letter[v].kind != 'u' || q->letter[v].turning != turning || memcmp(q->letter[v].power, t->e, CK_WQ_I))) v++;
+        if (v == q->now.letters) { ck_reject("an exponential of the statement has no letter in the certificate"); break; }
+        while (power <= CK_LX_POWERS && !ck_num_same(ck_num_int(sign * power), c)) power++;
+        if (power > CK_LX_POWERS) { ck_unsupported("an exponent is too large, or is not a multiple of the unit of the certificate"); break; }
+        part[sign < 0] = ck_lx_mul(q, part[sign < 0], ck_lx_power(q, ck_poly_variable(v), power));
+    }
+    return (CkRat){part[0], part[1]};
+}
+
+/* 840b. LE MATRICI. */
+
+/* Quante voci ha un valore: una se è un numero. */
+static int ck_lx_cells_of(const CkLxValue *v) { return v->rows ? v->rows * v->cols : 1; }
+/* Una matrice di zeri; con rows = 0 il numero zero. */
+static CkLxValue ck_lx_value(int rows, int cols) {
+    CkLxValue v = {.rows = rows, .cols = cols};
+    v.cell = ck_alloc(sizeof *v.cell * (size_t)ck_lx_cells_of(&v));
+    if (!ck_li_ok()) { static CkRat none[CK_LX_ORDER * CK_LX_ORDER]; v.cell = none; return v; }
+    for (int k = 0; k < ck_lx_cells_of(&v); k++) v.cell[k] = ck_rat_int(0);
+    return v;
+}
+/* Un numero. */
+static CkLxValue ck_lx_single(CkRat r) { CkLxValue v = ck_lx_value(0, 0); v.cell[0] = r; return v; }
+/* L'identità di ordine n. */
+static CkLxValue ck_lx_unit_matrix(int n) {
+    CkLxValue v = ck_lx_value(n, n);
+    for (int k = 0; k < n; k++) v.cell[k * n + k] = ck_rat_int(1);
+    return v;
+}
+/* L'enunciato non ha senso, o esce dalla lettura: non si risponde. */
+static void ck_lx_wrong(const char *why) { if (ck_li_ok()) ck_unsupported(why); }
+
+/* Lo zero, o un multiplo dell'identità, con la forma rows x cols. */
+static CkLxValue ck_lx_shaped(CkLxValue v, int rows, int cols) {
+    if (v.rows == rows && v.cols == cols) return v;
+    if (v.rows) { ck_lx_wrong("two matrices of the source have different sizes"); return ck_lx_value(rows, cols); }
+    if (v.scalar ? rows != cols : v.cell[0].num.count > 0) ck_lx_wrong("a number of the source stands for a matrix");
+    CkLxValue out = ck_lx_value(rows, cols);
+    for (int k = 0; v.scalar && k < rows && k < cols; k++) out.cell[k * cols + k] = v.cell[0];
+    return out;
+}
+/* a + b, o a - b. */
+static CkLxValue ck_lx_joined(CkLx *q, CkLxValue a, CkLxValue b, int minus) {
+    if (a.rows || b.rows) {
+        int rows = a.rows ? a.rows : b.rows, cols = a.rows ? a.cols : b.cols;
+        a = ck_lx_shaped(a, rows, cols);
+        b = ck_lx_shaped(b, rows, cols);
+    } else if (a.scalar != b.scalar && (a.scalar ? b : a).cell[0].num.count) ck_lx_wrong("a number of the source stands for a matrix");
+    CkLxValue v = ck_lx_value(a.rows, a.cols);
+    v.scalar = a.scalar || b.scalar;
+    for (int k = 0; k < ck_lx_cells_of(&v) && ck_li_ok(); k++) v.cell[k] = ck_lx_plus(q, a.cell[k], b.cell[k], minus);
+    return v;
+}
+/* r a. */
+static CkLxValue ck_lx_multiple(CkLx *q, CkRat r, CkLxValue a) {
+    CkLxValue v = ck_lx_value(a.rows, a.cols);
+    v.scalar = a.scalar;
+    for (int k = 0; k < ck_lx_cells_of(&v) && ck_li_ok(); k++) v.cell[k] = ck_lx_times(q, r, a.cell[k]);
+    return v;
+}
+/* Il prodotto a b, con almeno un numero o righe per colonne. */
+static CkLxValue ck_lx_product(CkLx *q, CkLxValue a, CkLxValue b) {
+    if (!a.rows || !b.rows) {
+        CkLxValue v = a.rows ? ck_lx_multiple(q, b.cell[0], a) : ck_lx_multiple(q, a.cell[0], b);
+        v.scalar = !v.rows && (a.scalar || b.scalar);
+        return v;
+    }
+    if (a.cols != b.rows) { ck_lx_wrong("two matrices of the source cannot be multiplied"); return a; }
+    CkLxValue v = ck_lx_value(a.rows, b.cols);
+    for (int i = 0; i < a.rows; i++) for (int j = 0; j < b.cols; j++) for (int k = 0; k < a.cols && ck_li_ok(); k++)
+        if (a.cell[i * a.cols + k].num.count && b.cell[k * b.cols + j].num.count) v.cell[i * v.cols + j] = ck_lx_plus(q, v.cell[i * v.cols + j], ck_lx_times(q, a.cell[i * a.cols + k], b.cell[k * b.cols + j]), 0);
+    return v;
+}
+
+/* Il determinante sviluppato lungo le righe da row in poi, senza le colonne di
+ * gone; con skip >= 0 si salta quella riga. */
+static CkRat ck_lx_determinant(CkLx *q, const CkLxValue *a, int row, int skip, unsigned gone) {
+    CkRat sum = ck_rat_int(0);
+    if (row == skip) row++;
+    if (row >= a->rows) return ck_rat_int(1);
+    for (int j = 0, minus = 0; j < a->cols && ck_li_ok(); j++) {
+        if (gone >> j & 1) continue;
+        if (a->cell[row * a->cols + j].num.count) sum = ck_lx_plus(q, sum, ck_lx_times(q, a->cell[row * a->cols + j], ck_lx_determinant(q, a, row + 1, skip, gone | 1u << j)), minus);
+        minus = !minus;
+    }
+    return sum;
+}
+
+/* L'inversa: la trasposta dei cofattori divisa per il determinante, che non
+ * deve potersi annullare. */
+static CkLxValue ck_lx_inverted(CkLx *q, CkLxValue a) {
+    if (a.rows != a.cols) { ck_lx_wrong("a square matrix was expected in the source"); return a; }
+    CkLxValue v = ck_lx_value(a.rows, a.cols);
+    v.scalar = a.scalar;
+    CkRat down = ck_lx_inverse_rat(q, a.rows ? ck_lx_determinant(q, &a, 0, -1, 0) : a.cell[0]);
+    if (!a.rows) { v.cell[0] = down; return v; }
+    for (int i = 0; i < a.rows; i++) for (int j = 0; j < a.cols && ck_li_ok(); j++) {
+        CkRat minor = ck_lx_determinant(q, &a, 0, i, 1u << j);
+        if ((i + j) % 2) minor = ck_lx_plus(q, ck_rat_int(0), minor, 1);
+        v.cell[j * a.cols + i] = ck_lx_times(q, minor, down);
+    }
+    return v;
+}
+
+static CkLxValue ck_lx_evaluate(CkLx *q, const CkLxNode *n, const CkLxEnv *env);
+
+/* Un indice o un esponente: un intero fissato. */
+static int ck_lx_index(CkLx *q, const CkLxNode *n, const CkLxEnv *env) {
+    CkLxValue v = ck_lx_evaluate(q, n, env);
+    if (!ck_li_ok()) return 0;
+    for (int k = -100; k <= 100 && !v.rows; k++) if (ck_poly_equal(v.cell[0].num, ck_lx_int(k)) && ck_poly_equal(v.cell[0].den, ck_lx_int(1))) return k;
+    ck_unsupported("an index or an exponent of the source is not a fixed small integer");
+    return 0;
+}
+
+/* Una tabella di numeri o a blocchi. Un blocco 0 o I prende la forma delle altre
+ * celle della sua riga e della sua colonna, o 1 x 1. */
+static CkLxValue ck_lx_table(CkLx *q, const CkLxNode *n, const CkLxEnv *env) {
+    int diagonal = n->kind == CK_LX_DIAGONAL, count = n->rows * n->cols, rows = diagonal ? count : n->rows, cols = n->cols, high[CK_LX_ORDER * CK_LX_ORDER] = {0}, wide[CK_LX_ORDER * CK_LX_ORDER] = {0};
+    CkLxValue part[CK_LX_ORDER * CK_LX_ORDER], none = ck_lx_value(0, 0);
+    int height = 0, width = 0;
+    for (int k = 0; k < count && ck_li_ok(); k++) {
+        part[k] = ck_lx_evaluate(q, n->cell[k], env);
+        int i = diagonal ? k : k / cols, j = k % cols;
+        if (part[k].rows && ((high[i] && high[i] != part[k].rows) || (wide[j] && wide[j] != part[k].cols))) ck_lx_wrong("the blocks of a matrix do not fit");
+        if (part[k].rows) { high[i] = part[k].rows; wide[j] = part[k].cols; }
+    }
+    for (int i = 0; i < rows; i++) height += high[i] ? high[i] : (high[i] = 1);
+    for (int j = 0; j < cols; j++) width += wide[j] ? wide[j] : (wide[j] = 1);
+    if (height > CK_LX_ORDER || width > CK_LX_ORDER) ck_lx_wrong("a matrix of the source is too large");
+    if (!ck_li_ok()) return none;
+    CkLxValue v = ck_lx_value(height, width);
+    for (int k = 0; k < count && ck_li_ok(); k++) {
+        int i = diagonal ? k : k / cols, j = k % cols, top = 0, left = 0;
+        for (int r = 0; r < i; r++) top += high[r];
+        for (int c = 0; c < j; c++) left += wide[c];
+        if (!part[k].rows && !part[k].scalar && high[i] == 1 && wide[j] == 1) { v.cell[top * width + left] = part[k].cell[0]; continue; }
+        CkLxValue block = ck_lx_shaped(part[k], high[i], wide[j]);
+        for (int r = 0; r < high[i]; r++) for (int c = 0; c < wide[j]; c++) v.cell[(top + r) * width + left + c] = block.cell[r * wide[j] + c];
+    }
+    return v;
+}
+
+/* Il valore di un'espressione con i valori env delle lettere. */
+static CkLxValue ck_lx_evaluate(CkLx *q, const CkLxNode *n, const CkLxEnv *env) {
+    CkLxValue none = ck_lx_value(0, 0), a, b = none, v;
+    CkRat i = ck_rat_poly(ck_poly_variable(CK_WQ_I)), half = ck_rat_poly(ck_poly_number(ck_num_make(1, 2)));
+    if (!ck_la_spend(q->in.work, 1)) return none;
+    switch (n->kind) {
+    case CK_LX_NUMBER: return ck_lx_single(ck_rat_int(n->value));
+    case CK_LX_I: return ck_lx_single(i);
+    case CK_LX_PI: return ck_lx_single(ck_rat_poly(ck_poly_variable(0)));
+    case CK_LX_LETTER:
+        while (env && env->id != n->id[0]) env = env->next;
+        if (env) return env->value;
+        ck_reject("a letter of the source has no value");
+        return none;
+    case CK_LX_IDENTITY: {
+        if (!n->a) { v = ck_lx_single(ck_rat_int(1)); v.scalar = 1; return v; }
+        int order = ck_lx_index(q, n->a, env);
+        if (ck_li_ok() && order >= 1 && order <= CK_LX_ORDER) return ck_lx_unit_matrix(order);
+        ck_lx_wrong("a matrix of the source is too large");
+        return none;
+    }
+    case CK_LX_TABLE: case CK_LX_DIAGONAL: return ck_lx_table(q, n, env);
+    case CK_LX_POWER: {
+        int e = ck_lx_index(q, n->b, env);
+        if (n->a->kind == CK_LX_ABS) {
+            /* |z|^{2k} = (z \overline{z})^{k}. */
+            a = ck_lx_evaluate(q, n->a->a, env);
+            if (a.rows || a.scalar || e % 2 || e < 0) { ck_lx_wrong("a modulus is read only with an even exponent"); return none; }
+            a = ck_lx_single(ck_lx_times(q, a.cell[0], ck_lx_bar(q, a.cell[0])));
+            e /= 2;
+        } else a = ck_lx_evaluate(q, n->a, env);
+        if (a.rows != a.cols || abs(e) > CK_LX_POWERS) { ck_lx_wrong("a power of the source is not read"); return none; }
+        if (e < 0) a = ck_lx_inverted(q, a);
+        v = a.rows ? ck_lx_unit_matrix(a.rows) : ck_lx_single(ck_rat_int(1));
+        v.scalar = a.scalar;
+        for (int k = abs(e); k > 0 && ck_li_ok(); k--) v = ck_lx_product(q, v, a);
+        return v;
+    }
+    case CK_LX_ENTRY: {
+        a = ck_lx_evaluate(q, n->a, env);
+        int row = ck_lx_index(q, n->b, env), col = n->c ? ck_lx_index(q, n->c, env) : 1;
+        if (!ck_li_ok() || (!n->c && a.cols > 1) || row < 1 || col < 1 || row > a.rows || col > a.cols) { ck_lx_wrong("an entry of the source is outside its matrix"); return none; }
+        return ck_lx_single(a.cell[(row - 1) * a.cols + col - 1]);
+    }
+    default: break;
+    }
+    if (n->kind > CK_LX_ABS) { ck_reject("a formula of the source stands for a number"); return none; }
+    a = ck_lx_evaluate(q, n->a, env);
+    if (n->b) b = ck_lx_evaluate(q, n->b, env);
+    if (!ck_li_ok()) return none;
+    switch (n->kind) {
+    case CK_LX_ADD: return ck_lx_joined(q, a, b, 0);
+    case CK_LX_SUBTRACT: return ck_lx_joined(q, a, b, 1);
+    case CK_LX_NEGATE: return ck_lx_multiple(q, ck_rat_int(-1), a);
+    case CK_LX_MULTIPLY: return ck_lx_product(q, a, b);
+    case CK_LX_COMMUTATOR: return ck_lx_joined(q, ck_lx_product(q, a, b), ck_lx_product(q, b, a), 1);
+    case CK_LX_DIVIDE:
+        if (b.rows || b.scalar) { ck_lx_wrong("a division by a matrix in the source"); return none; }
+        return ck_lx_multiple(q, ck_lx_inverse_rat(q, b.cell[0]), a);
+    case CK_LX_TRANSPOSE: case CK_LX_ADJOINT: case CK_LX_CONJUGATE:
+        v = n->kind == CK_LX_CONJUGATE ? ck_lx_value(a.rows, a.cols) : ck_lx_value(a.cols, a.rows);
+        v.scalar = a.scalar;
+        for (int k = 0; k < ck_lx_cells_of(&a) && ck_li_ok(); k++)
+            v.cell[!a.rows || n->kind == CK_LX_CONJUGATE ? k : k % a.cols * a.rows + k / a.cols] = n->kind == CK_LX_TRANSPOSE ? a.cell[k] : ck_lx_bar(q, a.cell[k]);
+        return v;
+    case CK_LX_RE: case CK_LX_IM:
+        if (a.rows || a.scalar) { ck_lx_wrong("the real part of a matrix is not read"); return none; }
+        v = ck_lx_single(ck_lx_plus(q, a.cell[0], ck_lx_bar(q, a.cell[0]), n->kind == CK_LX_IM));
+        /* (z - \overline{z})/(2i) = -i (z - \overline{z})/2. */
+        if (n->kind == CK_LX_IM) v = ck_lx_multiple(q, ck_lx_times(q, i, ck_rat_int(-1)), v);
+        return ck_lx_multiple(q, half, v);
+    case CK_LX_DET: case CK_LX_TRACE:
+        if (!a.rows || a.rows != a.cols) { ck_lx_wrong("a square matrix was expected in the source"); return none; }
+        if (n->kind == CK_LX_DET) return ck_lx_single(ck_lx_determinant(q, &a, 0, -1, 0));
+        for (int k = 0; k < a.rows; k++) none.cell[0] = ck_lx_plus(q, none.cell[0], a.cell[k * a.cols + k], 0);
+        return none;
+    case CK_LX_CROSS:
+        if (a.rows * a.cols != 3 || b.rows != a.rows || b.cols != a.cols) { ck_lx_wrong("a cross product needs two vectors of three coordinates"); return none; }
+        v = ck_lx_value(a.rows, a.cols);
+        for (int k = 0; k < 3; k++) v.cell[k] = ck_lx_plus(q, ck_lx_times(q, a.cell[(k + 1) % 3], b.cell[(k + 2) % 3]), ck_lx_times(q, a.cell[(k + 2) % 3], b.cell[(k + 1) % 3]), 1);
+        return v;
+    case CK_LX_EXP: case CK_LX_COS: case CK_LX_SIN: case CK_LX_COSH: case CK_LX_SINH: {
+        if (a.rows && n->kind == CK_LX_EXP) {
+            /* e^{X}: il valore verificato per una matrice uguale a X nel caso. */
+            for (int k = 0; k < q->now.closed && ck_li_ok(); k++) {
+                const CkLxValue *at = &q->exponential[k].at;
+                int same = at->rows == a.rows && a.rows == a.cols;
+                for (int j = 0; same && j < ck_lx_cells_of(&a); j++) same = ck_lx_same(q, at->cell[j], a.cell[j]);
+                if (same) return q->exponential[k].value;
+            }
+            if (ck_li_ok()) ck_reject("the exponential of a matrix is not in the certificate");
+            return none;
+        }
+        if (a.rows || (a.scalar && n->kind != CK_LX_EXP)) { ck_lx_wrong("a trigonometric function of a matrix is not read"); return none; }
+        if (n->kind == CK_LX_EXP) { v = ck_lx_single(ck_lx_exponent(q, a.cell[0])); v.scalar = a.scalar; return v; }
+        int circular = n->kind == CK_LX_COS || n->kind == CK_LX_SIN, odd = n->kind == CK_LX_SIN || n->kind == CK_LX_SINH;
+        CkRat z = circular ? ck_lx_times(q, i, a.cell[0]) : a.cell[0];
+        CkRat sum = ck_lx_plus(q, ck_lx_exponent(q, z), ck_lx_exponent(q, ck_lx_times(q, ck_rat_int(-1), z)), odd);
+        if (circular && odd) sum = ck_lx_times(q, sum, ck_lx_times(q, i, ck_rat_int(-1)));
+        return ck_lx_single(ck_lx_times(q, sum, half));
+    }
+    default: ck_lx_wrong("a modulus of the source is read only with an even exponent"); return none;
+    }
+}
+
+/* =============================================================================
+ * 841. MATRICI ED ESPONENZIALI CON LETTERE: I PASSI
+ * =============================================================================
+ *
+ * 841a. I passi che non dividono, e perché sono validi:
+ *
+ *   unit v g n (k e)...   la lettera v è e^{m/D}, o e^{i m/D} se g = 1, con m =
+ *                         \prod k^{e}; se il coniugato di m è un altro monomio, v+1
+ *                         è la stessa cosa con quello. Per e^{i\pi/D} valgono
+ *                         \Phi_{2D}(v) = 0 e, con D pari, v^{D/2} = i; per e^{i\pi m/D}
+ *                         con m un prodotto di interi v^{2D} = 1.
+ *   open k n (P Q)...     la formula k si smonta. \lnot, \land vera, \lor e \implies
+ *                         false: le parti. \exists vera e \forall falsa: lettere nuove
+ *                         nel dominio. \forall vera su un insieme finito: ogni caso. Un
+ *                         confronto o un'appartenenza: P/Q sono le voci della
+ *                         differenza fra i due membri, o di x - \overline{x}, e da V > 0
+ *                         con V reale viene V = r^{2} con r reale non nullo.
+ *   use k (P Q)...        una formula \forall vera (o \exists falsa) vale per il valore
+ *                         scritto, se sta nel dominio.
+ *   derive P n (i C)...   P = \sum C_i E_i, con E_i equazioni del caso: P = 0. Il suo
+ *                         primo termine scritto è quello che si sostituisce (840b).
+ *   restart               da qui si riduce solo con le equazioni ricavate dopo.
+ *   apart P Q R           P Q = R, e R non si annulla: P \ne 0.
+ *   cancel P n (k e)...   P \prod N_k^{e} = 0: P = 0.
+ *   squares n (c P)...    \sum c P \overline{P} = 0 con c > 0: ogni P è zero.
+ *   root P                una lettera nuova z con P(z) = 0: P ha grado almeno uno in z,
+ *                         coefficiente direttivo non nullo, e non contiene \overline{z}.
+ *   carry v k L           l'esponente di v è uguale a L: v^{k} = e^{k L/D}.
+ *   logarithm L           e^{L} = 1: L = 2\pi i m con m un intero nuovo.
+ *   angle P Q             |P/Q| = 1: P/Q = e^{i t/D} con t reale; la riga unit
+ *                         che segue dichiara e^{i t/D}.
+ *   nonzero P Q           P/Q \ne 0: P/Q = e^{z/D} con z complesso, perché l'immagine
+ *                         di z \mapsto e^{z} è \mathbb{C} senza lo zero; segue la riga unit.
+ *   positive P Q R S      P/Q = (R/S)^{2} con R/S reale e non nullo: P/Q = e^{r/D}
+ *                         con r reale; segue la riga unit.
+ *   exponential n A g ... e^{A} = \sum_j e^{\mu_j} \sum_p P_{jp}, con i gruppi rate \mu top
+ *                         P_{0} ... P_{top}. Vale se W(t) = \sum_j e^{\mu_j t} \sum_p
+ *                         t^{p} P_{jp} soddisfa W' = A W e W(0) = I, perché quel
+ *                         problema ha la sola soluzione e^{tA}. Basta che, per ogni j
+ *                         e p, \mu_j P_{jp} + (p+1) P_{j,p+1} = A P_{jp}, e \sum_j P_{j0} = I.
+ *
+ * 841b. I passi che dividono, seguiti dalle dimostrazioni dei casi in ordine:
+ *
+ *   case P                P = 0; P \ne 0.
+ *   split k 0             i casi di una formula: \lor, \implies, \iff vere, \land
+ *                         falsa, un \exists su un insieme finito.
+ *   split k n (P Q)...    due matrici diverse, o una matrice X non reale: un caso
+ *                         per ogni voce non nulla della differenza, o di X - \overline{X}.
+ *   factor i A B n (e F)  A E_i = B \prod F^{|e|}, con A e B costanti non nulle. Un F con e
+ *                         < 0 non si annulla; per gli altri il caso F = 0, con i
+ *                         precedenti non nulli.
+ *
+ * 841c. I passi che chiudono un caso:
+ *
+ *   impossible i          E_i non può essere zero. O è un polinomio non nullo nei
+ *                         soli e^{1/D} ed e^{i/D}, che sono algebricamente
+ *                         indipendenti (Lindemann e Weierstrass: 1 e i sono
+ *                         indipendenti su \mathbb{Q}). O è un polinomio in \pi, i e lettere
+ *                         intere: \pi è trascendente (Lindemann), e dovrebbe
+ *                         annullarsi il coefficiente di ogni \pi^{a} i^{b}, che è c + \sum
+ *                         a_j m_j con m_j interi. Non si annulla se c non è un
+ *                         multiplo intero del massimo comun divisore degli a_j.
+ *   vanishes n (k e)...   \prod N_k^{e} = 0, ma nessun N_k è zero.
+ *
+ * Una equazione nuova si divide per le unità comuni ai suoi termini e si porta
+ * dietro la coniugata, se non è la stessa a meno del segno. Così gli indici
+ * delle equazioni sono fissati dal certificato.
+ */
+
+/* 841a. CIÒ CHE SI AGGIUNGE A UN CASO. */
+
+/* p senza le potenze di esponenziali, che non sono mai zero. */
+static CkPoly ck_lx_unitless(const CkLx *q, CkPoly p) {
+    for (int v = 0; v < q->now.letters; v++) if (q->letter[v].kind == 'u') p = ck_lx_without(p, v);
+    return p;
+}
+/* Scrive p = 0 in fondo all'elenco delle equazioni. */
+static void ck_lx_add_equation(CkLx *q, CkPoly p) {
+    if (q->now.equations == CK_LX_EQUATIONS) { ck_unsupported("too many equations in a case"); return; }
+    p = ck_lx_keep_poly(q, p);
+    if (ck_li_ok()) q->equation[q->now.equations++] = p;
+}
+/* p = 0. */
+static void ck_lx_push_zero(CkLx *q, CkPoly p) {
+    CkPoly num, den;
+    p = ck_lx_unitless(q, ck_wq_norm(&q->ring, p));
+    if (!p.count || !ck_li_ok()) return;
+    ck_lx_add_equation(q, p);
+    if (!ck_lx_bar_poly(q, p, &num, &den)) return;
+    num = ck_lx_unitless(q, ck_wq_norm(&q->ring, num));
+    if (!ck_poly_equal(num, p) && ck_poly_add(num, p, 0).count) ck_lx_add_equation(q, num);
+}
+/* p \ne 0; una costante non nulla non aggiunge niente. */
+static void ck_lx_push_nonzero(CkLx *q, CkPoly p) {
+    p = ck_wq_norm(&q->ring, p);
+    if (ck_lx_constant(p) || !ck_li_ok()) return;
+    if (q->now.nonzeros == CK_LX_NONZEROS) { ck_unsupported("too many conditions in a case"); return; }
+    p = ck_lx_keep_poly(q, p);
+    if (ck_li_ok()) q->nonzero[q->now.nonzeros++] = p;
+}
+/* p \ne 0 se p non è scritto come zero, altrimenti il caso è impossibile: 1 = 0. */
+static void ck_lx_push_different(CkLx *q, CkPoly p) { if (p.count) ck_lx_push_nonzero(q, p); else ck_lx_push_zero(q, ck_lx_int(1)); }
+static void ck_lx_push_formula(CkLx *q, const CkLxNode *n, int sign, const CkLxEnv *env) {
+    if (q->now.formulas == CK_LX_FORMULAS) { ck_unsupported("too many formulas in a case"); return; }
+    if (ck_li_ok()) q->formula[q->now.formulas++] = (CkLxFormula){n, env, sign};
+}
+
+/* Copia un valore nella memoria del caso. */
+static CkLxValue ck_lx_keep_value(CkLx *q, CkLxValue v) {
+    CkRat *cell = ck_lx_keep(q, sizeof *cell * (size_t)ck_lx_cells_of(&v));
+    for (int k = 0; k < ck_lx_cells_of(&v) && ck_li_ok(); k++) cell[k] = (CkRat){ck_lx_keep_poly(q, v.cell[k].num), ck_lx_keep_poly(q, v.cell[k].den)};
+    if (ck_li_ok()) v.cell = cell;
+    return v;
+}
+/* env con in più il valore v per la lettera id. */
+static const CkLxEnv *ck_lx_extend(CkLx *q, const CkLxEnv *env, int id, CkLxValue v) {
+    CkLxEnv *e = ck_lx_keep(q, sizeof *e);
+    v = ck_lx_keep_value(q, v);
+    if (!ck_li_ok()) return env;
+    *e = (CkLxEnv){id, v, env};
+    return e;
+}
+
+/* Un valore di lettere nuove nel dominio d. Un intero con minimo positivo non è
+ * zero; un razionale è un numero reale. */
+static CkLxValue ck_lx_fresh(CkLx *q, const CkLxDomain *d) {
+    CkLxValue v = ck_lx_value(d->rows, d->cols);
+    for (int k = 0; k < ck_lx_cells_of(&v) && ck_li_ok(); k++) {
+        int x = d->field == 'C' ? ck_lx_new_complex(q) : ck_lx_new_letter(q, d->field == 'Z' ? 'z' : 'r');
+        v.cell[k] = ck_rat_poly(ck_poly_variable(x));
+        q->letter[x].bounded = d->bounded;
+        q->letter[x].low = d->low;
+        if (d->bounded && d->low > 0) ck_lx_push_nonzero(q, ck_poly_variable(x));
+    }
+    return v;
+}
+
+/* 1 se il valore sta nel dominio: reale se è uguale al suo coniugato, intero se
+ * è un polinomio a coefficienti interi in lettere intere, razionale se è un
+ * numero. Con un minimo: un numero, o una lettera che ha almeno quel minimo. */
+static int ck_lx_inside(CkLx *q, const CkLxDomain *d, CkRat v) {
+    if (d->field == 'C') return 1;
+    if (d->field == 'R') return ck_lx_same(q, v, ck_lx_bar(q, v));
+    if (!ck_poly_equal(v.den, ck_lx_int(1)) || ck_poly_uses(v.num, CK_WQ_I)) return 0;
+    if (d->field == 'Q') return ck_poly_is_constant(v.num);
+    if (d->field != 'Z') return 0;
+    for (int k = 0; k < v.num.count; k++) {
+        if (!ck_num_is_int(v.num.term[k].coef)) return 0;
+        for (int w = 0; w < q->now.letters; w++) if (v.num.term[k].e[w] && q->letter[w].kind != 'z') return 0;
+    }
+    if (!d->bounded) return 1;
+    if (ck_poly_is_constant(v.num)) return ck_num_cmp(v.num.count ? v.num.term[0].coef : ck_num_int(0), ck_num_int(d->low)) >= 0;
+    for (int w = 0; w < q->now.letters; w++) if (ck_poly_equal(v.num, ck_poly_variable(w))) return q->letter[w].bounded && q->letter[w].low >= d->low;
+    return 0;
+}
+
+/* 841a. LA LETTURA DEI PASSI. */
+
+/* Una riga che non è scritta come dice il capitolo 841. */
+static void ck_lx_malformed(void) { if (ck_li_ok()) ck_reject("malformed certificate: a step on matrices and exponentials"); }
+/* Un intero del certificato fra low e high. */
+static int ck_lx_int_field(int low, int high) {
+    int v = low;
+    if (ck_li_ok() && !ck_tr_int(&v, low, high)) ck_lx_malformed();
+    return v;
+}
+/* La riga deve finire qui. */
+static void ck_lx_line(void) { if (ck_li_ok() && !ck_tr_line()) ck_lx_malformed(); }
+/* Un polinomio del certificato. */
+static CkPoly ck_lx_read_poly(CkLx *q) {
+    CkPoly p = ck_lx_int(0);
+    if (ck_li_ok() && !ck_wq_polynomial(&q->ring, &p)) ck_lx_malformed();
+    return p;
+}
+/* Una frazione del certificato: il denominatore non deve annullarsi. */
+static CkRat ck_lx_read_rat(CkLx *q) {
+    CkRat r;
+    r.num = ck_lx_read_poly(q);
+    r.den = ck_lx_read_poly(q);
+    if (ck_li_ok() && !ck_lx_nonzero(q, r.den)) ck_reject("a denominator of the certificate may vanish");
+    return r;
+}
+/* \prod N_k^{e} delle condizioni scritte: n (k e)..., ridotto. */
+static CkPoly ck_lx_read_product(CkLx *q) {
+    CkPoly p = ck_lx_int(1);
+    for (int n = ck_lx_int_field(1, CK_LX_NONZEROS); n > 0 && ck_li_ok(); n--) {
+        int k = ck_lx_int_field(0, q->now.nonzeros - 1);
+        for (int e = ck_lx_int_field(1, 8); e > 0 && ck_li_ok(); e--) p = ck_lx_reduce(q, ck_lx_mul(q, p, ck_lx_reduce(q, q->nonzero[k])));
+    }
+    return p;
+}
+
+/* 841a. Il passo unit, dopo la sua parola. Ritorna la lettera. */
+static int ck_lx_unit_step(CkLx *q) {
+    signed char power[CK_MAX_VARS] = {0}, bar[CK_MAX_VARS] = {0};
+    int v = ck_lx_int_field(0, CK_LX_LETTERS - 1), turning = ck_lx_int_field(0, 1), used = ck_lx_int_field(0, CK_LX_LETTERS), known = 1, whole = 1;
+    if (ck_li_ok() && v != q->now.letters) ck_reject("the letters of the certificate are not numbered in order");
+    for (int j = 0; j < used && ck_li_ok(); j++) {
+        int k = ck_lx_int_field(0, v - 1), e = ck_lx_int_field(1, CK_MAX_EXPONENT);
+        if (!ck_li_ok() || power[k]) { ck_lx_malformed(); return 0; }
+        power[k] = (signed char)e;
+        if (k && q->letter[k].kind != 'z') whole = 0;
+        if (q->letter[k].conjugate < 0 || q->letter[k].turning) known = 0;
+        else bar[q->letter[k].conjugate] = power[k];
+    }
+    ck_lx_line();
+    if (!ck_li_ok()) return 0;
+    ck_lx_new_letter(q, 'u');
+    q->letter[v].turning = turning;
+    memcpy(q->letter[v].power, power, sizeof power);
+    if (known && memcmp(power, bar, sizeof power)) {
+        int w = ck_lx_new_letter(q, 'u');
+        if (!ck_li_ok()) return 0;
+        q->letter[w].turning = turning;
+        memcpy(q->letter[w].power, bar, sizeof bar);
+        q->letter[v].conjugate = w;
+        q->letter[w].conjugate = v;
+    } else if (known) q->letter[v].conjugate = v;
+    if (!turning || power[0] != 1 || !whole) return v;
+    /* \Phi_n = (x^{n} - 1)/\prod_{d \mid n, d < n} \Phi_d, con n = 2D. */
+    int n = 2 * q->grain;
+    CkPoly phi[2 * CK_LX_GRAIN + 1], x = ck_poly_variable(v), last = ck_poly_add(ck_lx_power(q, x, n), ck_lx_int(1), 1);
+    for (int d = 1; d <= n && used == 1 && ck_li_ok(); d++) {
+        if (n % d) continue;
+        phi[d] = ck_poly_add(ck_lx_power(q, x, d), ck_lx_int(1), 1);
+        for (int e = 1; e < d && ck_li_ok(); e++) if (d % e == 0 && !ck_poly_divides(phi[e], phi[d], &phi[d])) ck_lx_wrong("a cyclotomic polynomial was not found");
+        last = phi[d];
+    }
+    ck_lx_push_zero(q, last);
+    if (used == 1 && q->grain % 2 == 0) ck_lx_push_zero(q, ck_poly_add(ck_lx_power(q, x, q->grain / 2), ck_poly_variable(CK_WQ_I), 1));
+    return v;
+}
+
+/* La relazione di un confronto, contraria se la formula è falsa. */
+static int ck_lx_relation(const CkLxFormula *f) {
+    static const char *const pair[] = {"=!", "<g", ">l"};
+    int r = f->node->relation;
+    for (int k = 0; k < 3 && !f->sign; k++) for (int j = 0; j < 2; j++) if (pair[k][j] == r) return pair[k][1 - j];
+    return r;
+}
+
+/* 1 se una formula quantificata introduce lettere, cioè è un \exists vero o un
+ * \forall falso. */
+static int ck_lx_introduces(const CkLxFormula *f) { return (f->node->kind == CK_LX_EXISTS) == f->sign; }
+
+/* Quante scelte hanno le lettere di un quantificatore su un insieme finito, e
+ * i valori della scelta j. Se sono troppe il controllo si ferma. */
+static int ck_lx_choices(const CkLxNode *n) {
+    int all = 1;
+    for (int k = 0; k < n->ids && ck_li_ok(); k++) if ((all *= n->domain.count) > CK_LX_FORMULAS) ck_unsupported("a finite set of the source has too many choices");
+    return ck_li_ok() ? all : 0;
+}
+/* Le lettere di un quantificatore finito con i valori della scelta numero j. */
+static const CkLxEnv *ck_lx_choice(CkLx *q, const CkLxFormula *f, int j) {
+    const CkLxEnv *env = f->env;
+    for (int k = 0; k < f->node->ids && ck_li_ok(); k++, j /= f->node->domain.count) env = ck_lx_extend(q, env, f->node->id[k], ck_lx_single(ck_rat_int(f->node->domain.item[j % f->node->domain.count])));
+    return env;
+}
+
+/* La differenza fra i due membri di un confronto. */
+static CkLxValue ck_lx_difference(CkLx *q, const CkLxFormula *f, int swap) {
+    CkLxValue a = ck_lx_evaluate(q, f->node->a, f->env), b = ck_lx_evaluate(q, f->node->b, f->env);
+    return ck_lx_joined(q, swap ? b : a, swap ? a : b, 1);
+}
+
+/* Legge i valori scritti da un passo e controlla che siano le voci di v. */
+static CkRat *ck_lx_read_values(CkLx *q, int count, const CkLxValue *v) {
+    CkRat *given = ck_alloc(sizeof *given * (size_t)(count + 1));
+    if (ck_li_ok() && count != ck_lx_cells_of(v)) ck_reject("a step writes another number of values");
+    for (int k = 0; k < count && ck_li_ok(); k++) {
+        given[k] = ck_lx_read_rat(q);
+        if (ck_li_ok() && !ck_lx_same(q, given[k], v->cell[k])) ck_reject("a value written in a step is not the value of the statement");
+    }
+    return given;
+}
+
+/* x - \overline{x} per ogni voce di v: v è reale se sono tutte nulle. */
+static CkLxValue ck_lx_imaginary(CkLx *q, CkLxValue v) {
+    CkLxValue gap = ck_lx_value(v.rows, v.cols);
+    for (int k = 0; k < ck_lx_cells_of(&v) && ck_li_ok(); k++) gap.cell[k] = ck_lx_plus(q, v.cell[k], ck_lx_bar(q, v.cell[k]), 1);
+    return gap;
+}
+
+/* 841a. Il passo open su un'appartenenza. */
+static void ck_lx_open_member(CkLx *q, const CkLxFormula *f, int count) {
+    const CkLxDomain *d = &f->node->domain;
+    CkLxValue v = ck_lx_evaluate(q, f->node->a, f->env), gap = v;
+    if (!ck_li_ok()) return;
+    if (v.rows != d->rows || v.cols != d->cols || v.scalar) { ck_lx_wrong("a value of the source is compared with a set of another size"); return; }
+    if (d->field == 'C') { if (count) ck_lx_malformed(); ck_lx_line(); if (!f->sign) ck_lx_push_zero(q, ck_lx_int(1)); return; }
+    if ((d->field == 'R' && !f->sign && d->rows) || (d->field != 'R' && d->rows) || d->field == 'Q' || (d->field == 'Z' && !f->sign)) { ck_lx_wrong("this membership is not opened"); return; }
+    if (d->field == 'R') gap = ck_lx_imaginary(q, v);
+    else if (d->field == 'F') {
+        gap = ck_lx_single(ck_rat_int(1));
+        for (int k = 0; k < d->count; k++) gap.cell[0] = ck_lx_times(q, gap.cell[0], ck_lx_plus(q, v.cell[0], ck_rat_int(d->item[k]), 1));
+    }
+    CkRat *given = ck_lx_read_values(q, count, &gap);
+    ck_lx_line();
+    if (!ck_li_ok()) return;
+    if (d->field == 'Z') {
+        /* v è un intero nuovo n: P - n Q = 0. */
+        CkLxValue n = ck_lx_fresh(q, d);
+        ck_lx_push_zero(q, ck_poly_add(given[0].num, ck_lx_mul(q, n.cell[0].num, given[0].den), 1));
+        return;
+    }
+    for (int k = 0; k < count; k++) if (f->sign) ck_lx_push_zero(q, given[k].num); else ck_lx_push_different(q, given[k].num);
+}
+
+/* 841a. Il passo open su un confronto. */
+static void ck_lx_open_comparison(CkLx *q, const CkLxFormula *f, int count) {
+    int relation = ck_lx_relation(f), order = relation != '=' && relation != '!';
+    CkLxValue v = ck_lx_difference(q, f, relation == '<' || relation == 'l');
+    if (!ck_li_ok()) return;
+    if ((relation != '=' && v.rows) || (order && v.scalar)) { ck_lx_wrong("a comparison of matrices is not opened"); return; }
+    CkRat *given = ck_lx_read_values(q, count, &v);
+    ck_lx_line();
+    if (!ck_li_ok()) return;
+    if (!order) { for (int k = 0; k < count; k++) if (relation == '=') ck_lx_push_zero(q, given[k].num); else ck_lx_push_different(q, given[k].num); return; }
+    if (!ck_lx_same(q, given[0], ck_lx_bar(q, given[0]))) { ck_lx_wrong("an order of the source is between numbers that may not be real"); return; }
+    /* V > 0: V = r^{2}, r \ne 0. */
+    CkPoly r = ck_poly_variable(ck_lx_new_letter(q, 'r'));
+    ck_lx_push_zero(q, ck_poly_add(ck_lx_mul(q, ck_lx_mul(q, r, r), given[0].den), given[0].num, 1));
+    if (relation == '<' || relation == '>') ck_lx_push_nonzero(q, r);
+}
+
+/* 841a. Il passo open. */
+static void ck_lx_open(CkLx *q) {
+    int k = ck_lx_int_field(0, q->now.formulas - 1), count = ck_lx_int_field(0, CK_LX_ORDER * CK_LX_ORDER);
+    if (!ck_li_ok()) return;
+    const CkLxFormula f = q->formula[k];
+    const CkLxNode *n = f.node;
+    if (n->kind == CK_LX_COMPARE) { ck_lx_open_comparison(q, &f, count); return; }
+    if (n->kind == CK_LX_MEMBER) { ck_lx_open_member(q, &f, count); return; }
+    if (count) ck_lx_malformed();
+    ck_lx_line();
+    if (!ck_li_ok()) return;
+    if (n->kind == CK_LX_NOT) ck_lx_push_formula(q, n->a, !f.sign, f.env);
+    else if ((n->kind == CK_LX_AND && f.sign) || ((n->kind == CK_LX_OR || n->kind == CK_LX_IMPLIES) && !f.sign)) {
+        ck_lx_push_formula(q, n->a, n->kind != CK_LX_OR, f.env);
+        ck_lx_push_formula(q, n->b, f.sign, f.env);
+    } else if (n->kind == CK_LX_LET) ck_lx_push_formula(q, n->b, f.sign, ck_lx_extend(q, f.env, n->id[0], ck_lx_evaluate(q, n->a, f.env)));
+    else if ((n->kind == CK_LX_FORALL || n->kind == CK_LX_EXISTS) && ck_lx_introduces(&f) && n->domain.field != 'F') {
+        const CkLxEnv *env = f.env;
+        for (int j = 0; j < n->ids && ck_li_ok(); j++) env = ck_lx_extend(q, env, n->id[j], ck_lx_fresh(q, &n->domain));
+        ck_lx_push_formula(q, n->a, f.sign, env);
+    } else if ((n->kind == CK_LX_FORALL || n->kind == CK_LX_EXISTS) && !ck_lx_introduces(&f) && n->domain.field == 'F') {
+        for (int j = 0; j < ck_lx_choices(n) && ck_li_ok(); j++) ck_lx_push_formula(q, n->a, f.sign, ck_lx_choice(q, &f, j));
+    } else ck_reject("a formula that divides into cases is opened without dividing");
+}
+
+/* 841a. Il passo use. x \notin \mathbb{Z} dice che x è diverso da ogni intero. */
+static void ck_lx_instance(CkLx *q) {
+    int k = ck_lx_int_field(0, q->now.formulas - 1);
+    if (!ck_li_ok()) return;
+    const CkLxFormula f = q->formula[k];
+    const CkLxNode *n = f.node;
+    const CkLxDomain *d = &n->domain;
+    if (n->kind == CK_LX_MEMBER && d->field == 'Z' && !d->rows && !f.sign) {
+        CkLxValue v = ck_lx_evaluate(q, n->a, f.env);
+        CkRat m = ck_lx_read_rat(q), gap = ck_lx_read_rat(q);
+        ck_lx_line();
+        if (ck_li_ok() && (v.rows || v.scalar || !ck_lx_inside(q, d, m) || !ck_lx_same(q, gap, ck_lx_plus(q, v.cell[0], m, 1)))) ck_reject("a value given to an integer is not in its set");
+        ck_lx_push_different(q, gap.num);
+        return;
+    }
+    if ((n->kind != CK_LX_FORALL && n->kind != CK_LX_EXISTS) || ck_lx_introduces(&f) || d->field == 'F') { ck_reject("a value is given to a formula that does not hold for every value"); return; }
+    const CkLxEnv *env = f.env;
+    for (int j = 0; j < n->ids && ck_li_ok(); j++) {
+        CkLxValue v = ck_lx_value(d->rows, d->cols);
+        for (int c = 0; c < ck_lx_cells_of(&v) && ck_li_ok(); c++) {
+            v.cell[c] = ck_lx_read_rat(q);
+            if (ck_li_ok() && !ck_lx_inside(q, d, v.cell[c])) ck_reject("a value given to a letter is not in its set");
+        }
+        env = ck_lx_extend(q, env, n->id[j], v);
+    }
+    ck_lx_line();
+    ck_lx_push_formula(q, n->a, f.sign, env);
+}
+
+/* 841a. Il passo derive. */
+static void ck_lx_derive(CkLx *q) {
+    const char *start = ck_cursor;
+    CkPoly p = ck_lx_read_poly(q), sum = ck_lx_int(0);
+    if (!ck_li_ok() || !p.count) { ck_lx_malformed(); return; }
+    /* Il primo termine scritto si rilegge: è quello che le riduzioni sostituiscono. */
+    CkTerm lead = {0};
+    CkNum top, bottom;
+    const char *after = ck_cursor;
+    ck_cursor = start;
+    ck_lx_int_field(1, 20000);
+    if (!ck_read_number(&top) || !ck_read_number(&bottom)) { ck_lx_malformed(); return; }
+    lead.coef = ck_num_mul(top, ck_num_inv(bottom));
+    for (int used = ck_lx_int_field(0, CK_MAX_VARS); used > 0 && ck_li_ok(); used--) { int v = ck_lx_int_field(0, CK_WQ_I); lead.e[v] = (signed char)ck_lx_int_field(1, CK_MAX_EXPONENT); }
+    ck_cursor = after;
+    int there = 0;
+    for (int k = 0; k < p.count; k++) there |= !ck_term_cmp(&p.term[k], &lead) && ck_num_same(p.term[k].coef, lead.coef);
+    if (ck_li_ok() && !there) ck_reject("the first term of a derived equation is not one of its terms");
+    for (int n = ck_lx_int_field(1, CK_LX_EQUATIONS); n > 0 && ck_li_ok(); n--) {
+        int i = ck_lx_int_field(0, q->now.equations - 1);
+        CkPoly c = ck_lx_read_poly(q);
+        if (ck_li_ok()) sum = ck_poly_add(sum, ck_lx_mul(q, c, q->equation[i]), 0);
+    }
+    ck_lx_line();
+    if (ck_li_ok() && !ck_poly_equal(ck_wq_norm(&q->ring, sum), p)) ck_reject("a derived equation is not the combination written");
+    if (ck_li_ok() && q->now.rules == CK_LX_EQUATIONS) ck_unsupported("too many equations in a case");
+    ck_lx_add_equation(q, p);
+    if (!ck_li_ok()) return;
+    q->rule[q->now.rules].equation = q->now.equations - 1;
+    q->rule[q->now.rules++].lead = lead;
+}
+
+/* 841a. Il passo exponential. */
+static void ck_lx_exponential(CkLx *q) {
+    int n = ck_lx_int_field(1, CK_LX_ORDER);
+    CkLxValue a = ck_lx_value(n, n), start = ck_lx_value(n, n), whole = ck_lx_value(n, n);
+    for (int k = 0; k < n * n && ck_li_ok(); k++) a.cell[k] = ck_lx_read_rat(q);
+    int groups = ck_lx_int_field(1, CK_LX_ORDER);
+    ck_lx_line();
+    for (int g = 0; g < groups && ck_li_ok(); g++) {
+        if (!ck_word("rate")) { ck_lx_malformed(); return; }
+        CkRat rate = ck_lx_read_rat(q);
+        int top = ck_lx_int_field(0, CK_LX_ORDER);
+        CkLxValue part[CK_LX_ORDER + 2], sum = ck_lx_value(n, n);
+        for (int p = 0; p <= top + 1; p++) {
+            part[p] = ck_lx_value(n, n);
+            for (int k = 0; k < n * n && p <= top && ck_li_ok(); k++) part[p].cell[k] = ck_lx_read_rat(q);
+        }
+        ck_lx_line();
+        for (int p = 0; p <= top && ck_li_ok(); p++) {
+            CkLxValue left = ck_lx_joined(q, ck_lx_multiple(q, rate, part[p]), ck_lx_multiple(q, ck_rat_int(p + 1), part[p + 1]), 0), right = ck_lx_product(q, a, part[p]);
+            for (int k = 0; k < n * n && ck_li_ok(); k++) if (!ck_lx_same(q, left.cell[k], right.cell[k])) { if (ck_li_ok()) ck_reject("the written exponential of a matrix does not satisfy W' = A W"); return; }
+            sum = ck_lx_joined(q, sum, part[p], 0);
+        }
+        start = ck_lx_joined(q, start, part[0], 0);
+        whole = ck_lx_joined(q, whole, ck_lx_multiple(q, ck_lx_exponent(q, rate), sum), 0);
+    }
+    for (int k = 0; k < n * n && ck_li_ok(); k++) if (!ck_lx_same(q, start.cell[k], ck_rat_int(k % (n + 1) == 0))) { if (ck_li_ok()) ck_reject("the written exponential of a matrix is not I at t = 0"); return; }
+    if (q->now.closed == CK_LX_CLOSED) ck_lx_wrong("too many exponentials of matrices");
+    a = ck_lx_keep_value(q, a);
+    whole = ck_lx_keep_value(q, whole);
+    if (!ck_li_ok()) return;
+    q->exponential[q->now.closed].at = a;
+    q->exponential[q->now.closed++].value = whole;
+}
+
+/* 841a. I passi angle, nonzero e positive ('a', 'c', 'r'): un numero è l'esponenziale
+ * di una lettera nuova, reale o complessa. */
+static void ck_lx_new_exponent(CkLx *q, int kind) {
+    CkRat p = ck_lx_read_rat(q), root = kind == 'r' ? ck_lx_read_rat(q) : ck_rat_int(0);
+    signed char power[CK_MAX_VARS] = {0};
+    ck_lx_line();
+    if (!ck_li_ok()) return;
+    if (kind == 'a' && !ck_lx_same(q, ck_lx_times(q, p, ck_lx_bar(q, p)), ck_rat_int(1))) { ck_reject("a number is not shown to have modulus 1"); return; }
+    if (kind == 'c' && !ck_lx_nonzero(q, p.num)) { ck_reject("a number is not shown to be different from zero"); return; }
+    if (kind == 'r' && (!ck_lx_same(q, p, ck_lx_times(q, root, root)) || !ck_lx_same(q, root, ck_lx_bar(q, root)) || !ck_lx_nonzero(q, root.num))) { ck_reject("a number is not shown to be positive"); return; }
+    power[kind == 'c' ? ck_lx_new_complex(q) : ck_lx_new_letter(q, 'r')] = 1;
+    if (!ck_word("unit")) { ck_lx_malformed(); return; }
+    int u = ck_lx_unit_step(q);
+    if (!ck_li_ok()) return;
+    if (q->letter[u].turning != (kind == 'a') || memcmp(power, q->letter[u].power, sizeof power)) { ck_reject("the exponential of a new letter is not the one written"); return; }
+    ck_lx_push_zero(q, ck_poly_add(ck_lx_mul(q, ck_poly_variable(u), p.den), p.num, 1));
+}
+
+/* 841a. I passi più corti. Ritorna 0 se la parola non è di uno di loro. */
+static int ck_lx_simple_step(CkLx *q) {
+    if (ck_word("unit")) { ck_lx_unit_step(q); return 1; }
+    if (ck_word("open")) { ck_lx_open(q); return 1; }
+    if (ck_word("use")) { ck_lx_instance(q); return 1; }
+    if (ck_word("derive")) { ck_lx_derive(q); return 1; }
+    if (ck_word("exponential")) { ck_lx_exponential(q); return 1; }
+    if (ck_word("restart")) { ck_lx_line(); q->now.first = q->now.rules; return 1; }
+    if (ck_word("apart")) {
+        CkPoly p = ck_lx_read_poly(q), other = ck_lx_read_poly(q), r = ck_lx_read_poly(q);
+        ck_lx_line();
+        if (ck_li_ok() && (!ck_lx_zero(q, ck_poly_add(ck_lx_mul(q, p, other), r, 1)) || !ck_lx_plain(q, r))) ck_reject("a quantity is not shown to be different from zero");
+        ck_lx_push_nonzero(q, p);
+        return 1;
+    }
+    if (ck_word("cancel")) {
+        CkPoly p = ck_lx_read_poly(q), product = ck_lx_read_product(q);
+        ck_lx_line();
+        if (ck_li_ok() && !ck_lx_zero(q, ck_lx_mul(q, p, product))) ck_reject("a cancelled product is not zero");
+        ck_lx_push_zero(q, p);
+        return 1;
+    }
+    if (ck_word("squares")) {
+        CkPoly root[CK_LX_LETTERS], sum = ck_lx_int(0), num, den;
+        int n = ck_lx_int_field(1, CK_LX_LETTERS);
+        for (int k = 0; k < n && ck_li_ok(); k++) {
+            CkPoly c = ck_lx_read_poly(q);
+            root[k] = ck_lx_read_poly(q);
+            if (!ck_li_ok()) return 1;
+            if (!c.count || !ck_poly_is_constant(c) || ck_num_sign(c.term[0].coef) <= 0) { ck_reject("a square has a coefficient that is not positive"); return 1; }
+            if (!ck_lx_bar_poly(q, root[k], &num, &den) || !ck_lx_constant(den)) { ck_lx_wrong("a square has no polynomial conjugate"); return 1; }
+            sum = ck_poly_add(sum, ck_lx_mul(q, c, ck_lx_mul(q, root[k], num)), 0);
+        }
+        ck_lx_line();
+        if (ck_li_ok() && !ck_lx_zero(q, sum)) ck_reject("a sum of squares is not zero");
+        for (int k = 0; k < n && ck_li_ok(); k++) ck_lx_push_zero(q, root[k]);
+        return 1;
+    }
+    if (ck_word("root")) {
+        int z = ck_lx_new_complex(q), degree = 0, kept = 0;
+        CkPoly p = ck_lx_read_poly(q);
+        ck_lx_line();
+        for (int k = 0; k < p.count; k++) if (p.term[k].e[z] > degree) degree = p.term[k].e[z];
+        CkTerm *t = ck_alloc(sizeof *t * (size_t)(p.count + 1));
+        for (int k = 0; k < p.count && ck_li_ok(); k++) if (p.term[k].e[z] == degree) { t[kept] = p.term[k]; t[kept++].e[z] = 0; }
+        if (ck_li_ok() && (!degree || (q->conjugates && ck_poly_uses(p, q->letter[z].conjugate)) || !ck_lx_nonzero(q, ck_poly_build(t, kept)))) ck_reject("a new letter is not the root of a polynomial that has one");
+        ck_lx_push_zero(q, p);
+        return 1;
+    }
+    if (ck_word("carry")) {
+        int v = ck_lx_int_field(0, q->now.letters - 1), k = ck_lx_int_field(1, 12);
+        CkPoly l = ck_lx_read_poly(q);
+        ck_lx_line();
+        if (ck_li_ok() && q->letter[v].kind != 'u') ck_lx_malformed();
+        if (!ck_li_ok()) return 1;
+        CkPoly m = ck_lx_int(1);
+        memcpy(m.term[0].e, q->letter[v].power, sizeof m.term[0].e);
+        m.term[0].e[CK_WQ_I] = (signed char)q->letter[v].turning;
+        if (!ck_lx_zero(q, ck_poly_add(m, l, 1))) { if (ck_li_ok()) ck_reject("an exponent does not have the value written"); return 1; }
+        CkRat e = ck_lx_exponent(q, ck_rat_poly(ck_lx_mul(q, l, ck_poly_number(ck_num_make(k, q->grain)))));
+        ck_lx_push_zero(q, ck_poly_add(ck_lx_mul(q, ck_lx_power(q, ck_poly_variable(v), k), e.den), e.num, 1));
+        return 1;
+    }
+    if (ck_word("logarithm")) {
+        CkPoly l = ck_lx_read_poly(q);
+        ck_lx_line();
+        CkRat e = ck_lx_exponent(q, ck_rat_poly(l));
+        if (ck_li_ok() && !ck_lx_zero(q, ck_poly_add(e.num, e.den, 1))) ck_reject("an exponential is not shown to be 1");
+        CkPoly m = ck_poly_variable(ck_lx_new_letter(q, 'z')), turn = ck_lx_mul(q, ck_poly_variable(CK_WQ_I), ck_lx_mul(q, ck_poly_variable(0), ck_lx_int(2)));
+        ck_lx_push_zero(q, ck_poly_add(l, ck_lx_mul(q, turn, m), 1));
+        return 1;
+    }
+    if (ck_word("angle")) { ck_lx_new_exponent(q, 'a'); return 1; }
+    if (ck_word("nonzero")) { ck_lx_new_exponent(q, 'c'); return 1; }
+    if (ck_word("positive")) { ck_lx_new_exponent(q, 'r'); return 1; }
+    return 0;
+}
+
+/* 841c. Il massimo comun divisore di due razionali: il generatore positivo di
+ * a\mathbb{Z} + b\mathbb{Z}, con l'algoritmo di Euclide. */
+static CkNum ck_lx_gcd(CkNum a, CkNum b) {
+    while (!ck_num_is_zero(b) && ck_li_ok()) {
+        CkNum rest = ck_num_add(a, ck_num_neg(ck_num_mul(b, ck_num_floor(ck_num_mul(a, ck_num_inv(b))))));
+        a = b;
+        b = rest;
+    }
+    return a;
+}
+
+/* 841c. 1 se un coefficiente di \pi^{a} i^{b} in p, un polinomio in lettere intere,
+ * non può annullarsi. */
+static int ck_lx_no_integers(CkPoly p) {
+    for (int k = 0; k < p.count && ck_li_ok(); k++) {
+        CkNum g = ck_num_int(0), constant = ck_num_int(0);
+        for (int j = 0; j < p.count; j++) {
+            int letters = 0;
+            if (p.term[j].e[0] != p.term[k].e[0] || p.term[j].e[CK_WQ_I] != p.term[k].e[CK_WQ_I]) continue;
+            for (int v = 1; v < CK_WQ_I; v++) letters |= p.term[j].e[v];
+            if (letters) g = ck_lx_gcd(p.term[j].coef, g);
+            else constant = p.term[j].coef;
+        }
+        if (!ck_num_is_zero(constant) && (ck_num_is_zero(g) || !ck_num_is_int(ck_num_mul(constant, ck_num_inv(g)))) && ck_li_ok()) return 1;
+    }
+    return 0;
+}
+
+/* 1 se E = 0 è impossibile (841c). */
+static int ck_lx_never_zero(const CkLx *q, CkPoly p) {
+    static const signed char none[CK_MAX_VARS];
+    int kinds = 0;
+    for (int v = 0; v < q->now.letters; v++) {
+        if (!ck_poly_uses(p, v)) continue;
+        if (!v || q->letter[v].kind == 'z') kinds |= 1;
+        else if (q->letter[v].kind == 'u' && !memcmp(q->letter[v].power, none, sizeof none)) kinds |= 2;
+        else return 0;
+    }
+    return p.count > 0 && (kinds == 2 || (kinds < 2 && ck_lx_no_integers(p)));
+}
+
+static int ck_lx_close(CkLx *q);
+
+/* Torna al caso com'era in mark. */
+static void ck_lx_back(CkLx *q, CkLxMark mark) {
+    q->now = mark;
+    q->ring.letters = mark.letters;
+}
+
+/* 841b. Il ramo j di una formula che si divide; ritorna 0 se non ce ne sono più. */
+static int ck_lx_child(CkLx *q, const CkLxFormula *f, int j) {
+    const CkLxNode *n = f->node;
+    int finite = (n->kind == CK_LX_FORALL || n->kind == CK_LX_EXISTS) && n->domain.field == 'F' && ck_lx_introduces(f);
+    if ((n->kind == CK_LX_AND && !f->sign) || (n->kind == CK_LX_OR && f->sign)) { if (j < 2) ck_lx_push_formula(q, j ? n->b : n->a, f->sign, f->env); return j < 2; }
+    if (n->kind == CK_LX_IMPLIES && f->sign) { if (j < 2) ck_lx_push_formula(q, j ? n->b : n->a, j, f->env); return j < 2; }
+    if (n->kind == CK_LX_IFF) { if (j < 2) { ck_lx_push_formula(q, n->a, !j, f->env); ck_lx_push_formula(q, n->b, f->sign ? !j : j, f->env); } return j < 2; }
+    if (finite) { if (j < ck_lx_choices(n)) ck_lx_push_formula(q, n->a, f->sign, ck_lx_choice(q, f, j)); return j < ck_lx_choices(n); }
+    ck_reject("a formula that does not divide is split");
+    return 0;
+}
+
+/* 841b. I passi che dividono: legge la riga, poi la dimostrazione di ogni caso. */
+static int ck_lx_cases(CkLx *q) {
+    if (ck_word("case")) {
+        CkPoly p = ck_lx_keep_poly(q, ck_lx_read_poly(q));
+        ck_lx_line();
+        CkLxMark mark = q->now;
+        for (int j = 0; j < 2 && ck_li_ok(); j++) {
+            ck_lx_back(q, mark);
+            if (j) ck_lx_push_different(q, p); else ck_lx_push_zero(q, p);
+            ck_lx_close(q);
+        }
+        return ck_li_ok();
+    }
+    if (ck_word("split")) {
+        int k = ck_lx_int_field(0, q->now.formulas - 1), count = ck_lx_int_field(0, CK_LX_ORDER * CK_LX_ORDER);
+        if (!ck_li_ok()) return 0;
+        const CkLxFormula f = q->formula[k];
+        if (!count) {
+            ck_lx_line();
+            CkLxMark mark = q->now;
+            for (int j = 0; ck_li_ok(); j++) { ck_lx_back(q, mark); if (!ck_lx_child(q, &f, j)) break; ck_lx_close(q); }
+            return ck_li_ok();
+        }
+        const CkLxDomain *d = &f.node->domain;
+        int member = f.node->kind == CK_LX_MEMBER && !f.sign && d->field == 'R';
+        if (!member && (f.node->kind != CK_LX_COMPARE || ck_lx_relation(&f) != '!')) { ck_reject("a formula that does not divide is split"); return 0; }
+        CkLxValue v = member ? ck_lx_evaluate(q, f.node->a, f.env) : ck_lx_difference(q, &f, 0);
+        if (member && (v.rows != d->rows || v.cols != d->cols || v.scalar)) { ck_lx_wrong("a value of the source is compared with a set of another size"); return 0; }
+        if (member) v = ck_lx_imaginary(q, v);
+        CkRat *given = ck_lx_read_values(q, count, &v);
+        ck_lx_line();
+        CkPoly entry[CK_LX_ORDER * CK_LX_ORDER];
+        for (int j = 0; j < count && ck_li_ok(); j++) entry[j] = ck_lx_keep_poly(q, given[j].num);
+        CkLxMark mark = q->now;
+        for (int j = 0; j < count && ck_li_ok(); j++) if (entry[j].count) { ck_lx_back(q, mark); ck_lx_push_nonzero(q, entry[j]); ck_lx_close(q); }
+        return ck_li_ok();
+    }
+    if (!ck_word("factor")) { ck_lx_malformed(); return 0; }
+    int i = ck_lx_int_field(0, q->now.equations - 1), known[CK_LX_LETTERS];
+    CkPoly a = ck_lx_read_poly(q), b = ck_lx_read_poly(q), product = b, factor[CK_LX_LETTERS];
+    int n = ck_lx_int_field(1, CK_LX_LETTERS);
+    for (int j = 0; j < n && ck_li_ok(); j++) {
+        int e = ck_lx_int_field(-CK_MAX_EXPONENT, CK_MAX_EXPONENT);
+        known[j] = e < 0;
+        factor[j] = ck_lx_keep_poly(q, ck_lx_read_poly(q));
+        if (ck_li_ok() && (!e || (known[j] && !ck_lx_plain(q, factor[j])))) ck_reject("a factor is not shown to be different from zero");
+        for (int k = abs(e); k > 0 && ck_li_ok(); k--) product = ck_lx_mul(q, product, factor[j]);
+    }
+    ck_lx_line();
+    if (ck_li_ok() && (!ck_lx_constant(a) || !ck_lx_constant(b) || !ck_poly_equal(ck_lx_mul(q, a, q->equation[i]), product))) ck_reject("an equation is not the product written");
+    CkLxMark mark = q->now;
+    for (int j = 0; j < n && ck_li_ok(); j++) {
+        if (known[j]) continue;
+        ck_lx_back(q, mark);
+        for (int k = 0; k < j; k++) if (!known[k]) ck_lx_push_nonzero(q, factor[k]);
+        ck_lx_push_zero(q, factor[j]);
+        ck_lx_close(q);
+    }
+    return ck_li_ok();
+}
+
+/* 841. Legge i passi del caso corrente fino a quello che lo chiude. */
+static int ck_lx_close(CkLx *q) {
+    if (++q->cases > CK_LX_CASES) ck_unsupported("too many cases one inside the other");
+    for (int closed = 0; !closed && ck_li_ok();) {
+        /* Ciò che resta sta nella riserva: l'arena serve solo dentro un passo. */
+        size_t mark = ck_used;
+        if (!ck_la_spend(q->in.work, 1)) break;
+        if (ck_word("impossible")) {
+            int i = ck_lx_int_field(0, q->now.equations - 1);
+            ck_lx_line();
+            if (ck_li_ok() && !ck_lx_never_zero(q, q->equation[i])) ck_reject("an equation called impossible may hold");
+            closed = 1;
+        } else if (ck_word("vanishes")) {
+            CkPoly p = ck_lx_read_product(q);
+            ck_lx_line();
+            if (ck_li_ok() && !ck_lx_zero(q, p)) ck_reject("a product of nonzero quantities is not shown to vanish");
+            closed = 1;
+        } else if (!ck_lx_simple_step(q)) closed = ck_li_ok() && ck_lx_cases(q);
+        if (ck_li_ok()) ck_used = mark;
+    }
+    q->cases--;
+    return ck_li_ok();
+}
+
+/* =============================================================================
+ * 842. MATRICI ED ESPONENZIALI CON LETTERE: IL CERTIFICATO
+ * =============================================================================
+ *
+ *   certificate lie-exponentials
+ *   version 1
+ *   source <l'enunciato>
+ *   answer true | false
+ *   grain D
+ *   conjugates 0 | 1
+ *   <i passi del primo caso (841)>
+ *   end
+ *
+ * D, da 1 a 12, è l'unità degli esponenti (840a). Con conjugates 0 le lettere
+ * complesse non hanno un coniugato, e chi ne ha bisogno si ferma. La lettera 0
+ * di ogni caso è \pi. La formula 0 è l'enunciato, supposto falso con answer
+ * true e vero con answer false. L'enunciato si legge per intero prima dei
+ * passi, e ciò che non si sa leggere rende il certificato non controllabile.
+ */
+static CkAnswer ck_lie_exponentials(const char **text, const char **why, long long steps, const CkExpected *expected) {
+    CkLx *q = calloc(1, sizeof *q);
+    char *source = NULL;
+    int truth = 0;
+    CkLaWork work;
+    ck_begin(*text, steps);
+    work = (CkLaWork){(unsigned long long)ck_eval_limit, CK_ARENA_BYTES};
+    if (!q || !(q->pool = malloc(CK_LX_POOL))) { ck_unsupported("checker memory exhausted"); goto done; }
+    if (!ck_word("certificate") || !ck_word("lie-exponentials") || !ck_tr_line() || !ck_word("version") || !ck_word("1") || !ck_tr_line() || !(source = ck_la_source_text(&work))) {
+        ck_reject("malformed certificate: the header of a statement about matrices and exponentials");
+        goto done;
+    }
+    q->in = (CkLaSource){.at = source, .domain = {.kind = 'Q'}, .work = &work};
+    q->ring.field = 'C';
+    q->ring.text = q->in;
+    CkLxNode *root = ck_lx_formula(q, 0);
+    ck_la_space(&q->in);
+    if (ck_li_ok() && *q->in.at) ck_reject("text after the statement about matrices and exponentials");
+    if (!ck_li_ok()) goto done;
+    if (!ck_word("answer") || !((truth = ck_word("true")) || ck_word("false")) || !ck_tr_line() || !ck_word("grain")) ck_lx_malformed();
+    q->grain = ck_lx_int_field(1, CK_LX_GRAIN);
+    ck_lx_line();
+    if (ck_li_ok() && !ck_word("conjugates")) ck_lx_malformed();
+    q->conjugates = ck_lx_int_field(0, 1);
+    ck_lx_line();
+    ck_lx_new_letter(q, 'p');
+    ck_lx_push_formula(q, root, !truth, NULL);
+    if (ck_li_ok()) ck_lx_close(q);
+    if (ck_li_ok() && (!ck_word("end") || !ck_tr_line())) ck_reject("text after the last case of the certificate");
+done:
+    if (ck_status == CK_ACCEPTED) ck_expect_theorem(expected, source, truth ? "true" : "false");
+    CkAnswer found = ck_status;
+    *why = ck_reason;
+    if (ck_cursor > *text) *text = ck_cursor;
+    ck_finish();
+    free(source);
+    if (q) free(q->pool);
+    free(q);
+    return found;
+}
+
+/* =============================================================================
  * 312. CONTROIMMAGINI DI SEMIRETTE: CONTROLLO DELLA DERIVAZIONE
  * =============================================================================
  *
@@ -188333,6 +190212,7 @@ static CkAnswer ck_check_request(const char **text,const char **why,long long st
     if (!strncmp(start, "certificate lie-algebra", 23) && isspace((unsigned char)start[23])) return ck_lie_algebra(text, why, steps, expected);
     if (!strncmp(start, "certificate lie-representations", 31) && isspace((unsigned char)start[31])) return ck_lie_representations(text, why, steps, expected);
     if (!strncmp(start, "certificate linear-arithmetic", 29) && isspace((unsigned char)start[29])) return ck_linear_arithmetic(text, why, steps, expected);
+    if (!strncmp(start, "certificate lie-exponentials", 28) && isspace((unsigned char)start[28])) return ck_lie_exponentials(text, why, steps, expected);
     if (!strncmp(start, "certificate power-mean", 22) && isspace((unsigned char)start[22])) return ck_power_mean(text, why, steps, expected);
     if (!strncmp(start, "certificate count-mean", 22) && isspace((unsigned char)start[22])) return ck_count_mean(text, why, steps, expected);
     static const char derivation[]="certificate cs-derive";

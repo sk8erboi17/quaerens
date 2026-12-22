@@ -1071,6 +1071,7 @@
  *       25.1120 test_lie_algebra_certificates
  *       25.1121 test_lie_representation_certificates
  *       25.1122 test_linear_arithmetic_certificates
+ *       25.1123 test_lie_exponential_certificates
  *       25.86 test_normal_product_certificates
  *       25.87 test_witness_chain_certificates
  *       25.88 test_case_tree_certificates
@@ -1120,6 +1121,7 @@
  *       35.21 test_lie_concrete_algebras
  *       35.22 test_lie_representations
  *       35.23 test_lie_lattice_arithmetic
+ *       35.24 test_lie_exponentials_with_letters
  *   31. Equazioni differenziali
  *       31.1 test_ode_book_first_order
  *       31.2 test_ode_book_constant_coefficients
@@ -63745,13 +63747,13 @@ static int lie_check_block(const char *block, const char *codes, const char *con
 /* 35.1. Le matrici che conservano una forma bilineare, per ogni ordine e per ogni
  * segnatura, e i gruppi di ordine due scritti con le loro voci. */
 static int test_lie_form_groups(void) {
-    return lie_check_block("lie_form_groups", "PPPFFxtPxtPPPxtxfFPxfPPPFFFPFPPPPFxtxf", NULL);
+    return lie_check_block("lie_form_groups", "PPPFFxtPxtPPPPFFPFPPPFFFPFPPPPFxtxf", NULL);
 }
 
 /* 35.2. Rotazioni del piano e dello spazio, SU(2) e la forma normale di una rotazione
  * di ordine qualsiasi. */
 static int test_lie_small_rotations(void) {
-    return lie_check_block("lie_small_rotations", "xtPxtxtPFFxtxfxtxtxtxtPtPtfFPPFxtPPFxtPxtxtPPFxtPF", NULL);
+    return lie_check_block("lie_small_rotations", "PPPPPFFPFPPPPPtPtfFPPFxtPPFxtPxtPPPFPPF", NULL);
 }
 
 /* 35.3. Esponenziali di matrici 2x2 con parametri, limiti delle curve che descrivono,
@@ -63762,7 +63764,7 @@ static int test_lie_exponentials(void) {
         "\\begin{pmatrix} \\frac{e^{-t} + e^{3t}}{2} & \\frac{e^{3t} - e^{-t}}{2} \\\\ \\frac{e^{3t} - e^{-t}}{2} & \\frac{e^{-t} + e^{3t}}{2} \\end{pmatrix}",
         "\\begin{pmatrix} \\frac{2e^{3} \\cos\\left(\\sqrt{2} \\right) + \\sqrt{2} e^{3} \\sin\\left(\\sqrt{2} \\right)}{2} & \\frac{3\\sqrt{2} e^{3} \\sin\\left(\\sqrt{2} \\right)}{2} \\\\ \\frac{-\\sqrt{2} e^{3} \\sin\\left(\\sqrt{2} \\right)}{2} & \\frac{2e^{3} \\cos\\left(\\sqrt{2} \\right) - \\sqrt{2} e^{3} \\sin\\left(\\sqrt{2} \\right)}{2} \\end{pmatrix}",
     };
-    return lie_check_block("lie_exponentials", "SSPSPFPPtxtFFPtFPPFPxtxttxtPxtxtxtxfxtPFtPFxtxtxfxtxtxf", answers);
+    return lie_check_block("lie_exponentials", "SSPSPFPPPPFFPPFPPFPPPtxtPxtxtxtxfxtPFtPFxtxtxfxtxtxf", answers);
 }
 
 /* 35.4. Matrici nilpotenti di classe due, tre e quattro: esponenziale e logaritmo sono
@@ -63780,7 +63782,7 @@ static int test_lie_hilbert_schmidt(void) {
 /* 35.6. Il commutatore per ogni ordine: identità di Jacobi, derivazioni, potenze di
  * ad_X, coniugio come automorfismo. */
 static int test_lie_brackets(void) {
-    return lie_check_block("lie_brackets", "PFxtPPPFFxtPFPxtFPPFPPFPFFPFPPxtPxt", NULL);
+    return lie_check_block("lie_brackets", "PFxtPPPFFxtPFPxtFPPFPPFPFFPFPPPPxt", NULL);
 }
 
 /* 35.7. Le algebre dei gruppi classici come spazi di soluzioni di equazioni lineari:
@@ -63792,30 +63794,30 @@ static int test_lie_algebra_dimensions(void) {
         "3",
         "8",
     };
-    return lie_check_block("lie_algebra_dimensions", "xtSPFSPPPFPPPFPFSSPPPFPPPFPxfxt", answers);
+    return lie_check_block("lie_algebra_dimensions", "PSPFSPPPFPPPFPFSSPPPFPPPFPxfxt", answers);
 }
 
 /* 35.8. Le algebre di dimensione al più tre e quelle di dimensione sei che si spezzano
  * dopo la complessificazione. */
 static int test_lie_low_dimension(void) {
-    return lie_check_block("lie_low_dimension", "xtPFPPxtxfxtPFPFxtxfxtxtxfPPPPPFPPFPFPP", NULL);
+    return lie_check_block("lie_low_dimension", "PPFPPPFxtPFPFxtxfxtxtxfPPPPPFPPFPFPP", NULL);
 }
 
 /* 35.9. Il gruppo di Heisenberg: centro, quoziente, esponenziale, sottospazi invarianti. */
 static int test_lie_heisenberg(void) {
-    return lie_check_block("lie_heisenberg", "PFPFPPFPPPtFxtPPxtPFxtPxtxtxtFPxtxtP", NULL);
+    return lie_check_block("lie_heisenberg", "PFPFPPFPPPPFPPPxtPFxtPxtxtxtFPxtxtP", NULL);
 }
 
 /* 35.10. Quali matrici sono esponenziali di matrici dell'algebra. Per il determinante
  * uno decide la traccia: -2 è il caso limite. */
 static int test_lie_exponential_image(void) {
-    return lie_check_block("lie_exponential_image", "xttPxtPFxtxfxfxtxfxtxttfxtxtxtFxtxtPFxtPxfxtPtPtPfPPxtPFxtxf", NULL);
+    return lie_check_block("lie_exponential_image", "PtPxtPFxtxfxfxtxfxtxtPFPPxtFxtxtPFxtPFxtPPPtPFPPxtPFPxf", NULL);
 }
 
 /* 35.11. Il prodotto di due esponenziali fino al terzo ordine, e il caso in cui il
  * commutatore è un multiplo di un fattore. */
 static int test_lie_campbell_hausdorff(void) {
-    return lie_check_block("lie_campbell_hausdorff", "PPFFPFtfxtxtxtxtPFFP", NULL);
+    return lie_check_block("lie_campbell_hausdorff", "PPFFPFPFxtxtPxtPFFP", NULL);
 }
 
 /* 35.12. Ideali, forma di Killing e l'algebra uguale alla propria derivata che non è
@@ -63834,7 +63836,7 @@ static int test_lie_ideals_killing(void) {
 /* 35.13. Le rappresentazioni di sl(2;C): relazioni sui coefficienti, elemento di Casimir,
  * autovalori interi e simmetrici, prodotti tensoriali. */
 static int test_lie_sl2_representations(void) {
-    return lie_check_block("lie_sl2_representations", "tPPPfPPPFPFPPfPtPtPPFPPPPFPPPFxtPPf", NULL);
+    return lie_check_block("lie_sl2_representations", "tPPPfPPPFPFPPfPPPPPPFPPPPFPPPFxtPPf", NULL);
 }
 
 /* 35.14. Radici e pesi di sl(3;C). Un peso è la coppia dei suoi valori su H_1 e H_2. */
@@ -63874,14 +63876,14 @@ static int test_lie_group_topology(void) {
  * riflessioni affini e alcove. */
 static int test_lie_tori_and_lattices(void) {
     return lie_check_block("lie_tori_and_lattices",
-        "PPPFFxtxtxfxtPxfxtxtPFxtxtxtPxttPPxtPPFPPFxtxtxtPFxtxtxtPxtPxtPFPPxtFxtPxtPxtxt"
-        "xfxtPPFxtxtPFxtxtPPPFxtxtxtPPPxtxtxt", NULL);
+        "PPPFFxtxtxfxtPFxtxtPFxtxtPPxtPPPxtPPFPPFxtxtxtPFxtxtxtPxtPxtPFPPxtFxtPxtPxtxtxf"
+        "xtPPFxtxtPFxtxtPPPFPPPPPPxtxtxt", NULL);
 }
 
 /* 35.19. Applicazioni che intrecciano, irriducibilità, completa riducibilità, medie su un
  * gruppo compatto. */
 static int test_lie_representation_theory(void) {
-    return lie_check_block("lie_representation_theory", "xtxfPxtxfPFPxtxtPFPFxtxtxtxfxtxfxtPPxtxfPPPFPFxtPFxtxtPFxtxfxtxf", NULL);
+    return lie_check_block("lie_representation_theory", "xtxfPxtxfPFPxtPPFPFxtxtxtxfxtxfxtPPxtxfPPPFPFxtPFxtxtPFxtxfxtxf", NULL);
 }
 
 /* 35.20. L'algebra inviluppante e i moduli di Verma, con le molteplicità contate come
@@ -63923,6 +63925,13 @@ static int test_lie_representations(void) {
  * radici, stringhe di pesi, camere e alcove, interezza delle dimensioni, e i vicini falsi. */
 static int test_lie_lattice_arithmetic(void) {
     return lie_check_block("lie_lattice_arithmetic", "PFPFPFPPFPPFPFPPFPFPFPFPFPFPFPFPPFPFPFPPtft", NULL);
+}
+
+/* 35.24. Matrici concrete, coniugati ed esponenziali con lettere (capitoli 839-842):
+ * forme chiuse, periodi, gruppi dati da equazioni, testimoni algebrici, e i vicini
+ * falsi. */
+static int test_lie_exponentials_with_letters(void) {
+    return lie_check_block("lie_exponentials_with_letters", "PFPFPFPFPPFPPfPFFfPFPFtFPFPPFFPFPFPPPFPFPFPPPFPFPPFPPPF", NULL);
 }
 
 #endif
@@ -142902,6 +142911,213 @@ static int test_linear_arithmetic_certificates(void) {
 #undef ROOTS
 #undef DIMENSION
     return lie_certificate_cases("linear-arithmetic", cases, sizeof cases / sizeof *cases);
+}
+
+/* -----------------------------------------------------------------------------
+ * 25.1123 test_lie_exponential_certificates
+ * -----------------------------------------------------------------------------
+ *
+ * Certificati lie-exponentials (capitoli 839-842 di checker.c), scritti a mano.
+ * Quelli giusti usano ognuno dei passi. Quelli sbagliati ne violano una
+ * condizione alla volta: una combinazione che non torna, un prodotto diverso
+ * dall'equazione, un quadrato con segno meno, una radice che non c'è, un
+ * esponenziale che non risolve W' = A W o non parte da I, un valore fuori dal
+ * suo insieme, un caso dimenticato, un'equazione che può valere chiamata
+ * impossibile. Le ultime righe sono enunciati con due letture, che il
+ * verificatore deve rifiutare e non scegliere.
+ */
+static int test_lie_exponential_certificates(void) {
+#define ONE " 1 1 1 0"
+#define VALUE(p) " " p ONE
+#define ZERO VALUE("0")
+#define HEAD(answer, grain, conjugates) "answer " answer "\ngrain " grain "\nconjugates " conjugates "\n"
+#define PLAIN HEAD("true", "1", "0")
+#define FALSE_PLAIN HEAD("false", "1", "0")
+#define REAL " \\in \\mathbb{R}\\ "
+#define COMPLEX " \\in \\mathbb{C}\\ "
+#define ABSURD(k) "derive 1 1 1 0 1 " k ONE "\n"
+#define LOG(when, where, of) "\\forall a" COMPLEX "(" when "\\exists z" where "(e^{z} = " of "))"
+#define REAL_LOG(when, of) "\\forall a" REAL "(" when "\\exists z" REAL "(e^{z} = " of "))"
+#define LOG_START "open 0 0\nopen 1 0\nopen 2 1" VALUE("1 1 1 1 1 1") "\n"
+#define LOG_FREE "open 0 0\nopen 1 0\nopen 2 1" ZERO "\n"
+#define LOG_END(of) "derive 2 1 1 1 3 1 " of " 1 0 1 1 1 0\nuse 3" VALUE("1 1 1 1 2 1") "\nopen 4 1" ZERO "\nimpossible 2\n"
+#define REAL_MATRIX(where) "\\forall a,b" where "(\\begin{pmatrix} a & b \\end{pmatrix} \\in \\mathbb{R}^{1 \\times 2})"
+#define NO_ZERO "\\forall a,b" COMPLEX "(ab = 0 \\implies a = 0 \\lor b = 0)"
+#define PRODUCT "open 0 0\nopen 1 0\nopen 2 1" VALUE("1 1 1 2 1 1 2 1") "\nopen 3 0\nopen 4 1" VALUE("1 1 1 1 1 1") "\nopen 5 1" VALUE("1 1 1 1 2 1") "\n"
+#define NILPOTENT "\\forall a" REAL "(e^{\\begin{pmatrix} 0 & a \\\\ 0 & 0 \\end{pmatrix}} = \\begin{pmatrix} 1 & a \\\\ 0 & 1 \\end{pmatrix})"
+#define SHIFT ZERO VALUE("1 1 1 1 1 1") ZERO ZERO
+#define UNIT_MATRIX VALUE("1 1 1 0") ZERO ZERO VALUE("1 1 1 0")
+#define NO_ENTRY "split 1 4" ZERO ZERO ZERO ZERO "\n"
+#define SQUARES "\\forall a,b" REAL "(a^{2}+2b^{2} = 0 \\implies a = 0)"
+#define SQUARE_SUM "open 0 0\nopen 1 0\nopen 2 1" VALUE("2 2 1 1 2 2 1 1 1 1 2") "\nderive 2 1 1 1 1 2 2 1 1 2 2 1 0" ONE "\nopen 3 1" VALUE("1 1 1 1 1 1") "\n"
+#define PERIOD "\\forall z" COMPLEX "(e^{z} = 1 \\implies \\exists k \\in \\mathbb{Z}\\ (z = 2\\pi ik))"
+#define PERIOD_START "open 0 0\nopen 1 0\nunit 2 0 1 1 1\nopen 2 1" VALUE("2 1 1 1 2 1 -1 1 0") "\nderive 2 1 1 1 2 1 -1 1 0 1 0" ONE "\n"
+#define PERIOD_END "use 3" VALUE("1 1 1 1 3 1") "\nopen 4 1" VALUE("2 1 1 1 1 1 -2 1 3 0 1 3 1 31 1") "\nderive 2 1 1 1 1 1 -2 1 3 0 1 3 1 31 1 1 2" ONE "\nvanishes 1 0 1\n"
+#define CIRCLE "\\forall z" COMPLEX "(z\\overline{z} = 1 \\implies \\exists t" REAL "(z = e^{it}))"
+#define CIRCLE_START "open 0 0\nopen 1 0\nopen 2 1" VALUE("2 1 1 2 1 1 2 1 -1 1 0") "\nderive 2 1 1 2 1 1 2 1 -1 1 0 1 0" ONE "\n"
+#define CIRCLE_END "use 3" VALUE("1 1 1 1 3 1") "\nopen 4 1" VALUE("2 1 1 1 1 1 -1 1 1 4 1") "\nderive 2 1 1 1 4 1 -1 1 1 1 1 1 2" ONE "\nvanishes 1 0 1\n"
+#define ROOT "\\exists x" COMPLEX "(x^{2} = 2)"
+#define SIGN "\\forall a" REAL "(a^{2} = 1 \\implies a = 1 \\lor a = -1)"
+#define SIGN_START "open 0 0\nopen 1 0\nopen 2 1" VALUE("2 1 1 1 1 2 -1 1 0") "\n"
+#define SIGN_NOT(k, sign, nonzero) "open 3 0\nopen " k " 1" VALUE("2 1 1 1 1 1 " sign " 1 0") "\nderive 2 1 1 1 1 1 " sign " 1 0 1 1" ONE "\nvanishes 1 " nonzero " 1\n"
+#define CARRIED "\\forall a,b" REAL "(e^{a} = 3 \\land a = 2b \\implies (e^{b})^{2} = 3)"
+#define CARRY(exponent) "open 0 0\nopen 1 0\nopen 2 0\nunit 3 0 1 1 1\nunit 4 0 1 2 1\nopen 4 1" VALUE("2 1 1 1 3 1 -3 1 0") "\nopen 5 1" VALUE("2 1 1 1 1 1 -2 1 1 2 1") \
+    "\nderive 2 1 1 1 1 1 -2 1 1 2 1 1 1" ONE "\ncarry 3 1 " exponent "\nderive 2 1 1 1 4 2 -3 1 0 2 0" ONE " 3 1 -1 1 0\nopen 3 1" VALUE("2 1 1 1 4 2 -3 1 0") "\nvanishes 1 0 1\n"
+#define PARITY "\\exists n \\in \\mathbb{Z}\\ (2n = 1)"
+#define PARITY_END(p) "open 0 0\nopen 1 1" VALUE(p) "\nimpossible 0\n"
+    static const LieCase cases[] = {
+        {1, "one letter for e^{it}", "\\forall t" REAL "(\\cos^{2} t+\\sin^{2} t = 1)", PLAIN "open 0 0\nunit 2 1 1 1 1\nopen 1 1" ZERO "\n" ABSURD("0") "impossible 1\n"},
+        {1, "a power of e", "e^{2} \\ne 3", PLAIN "unit 1 0 0\nopen 0 1" VALUE("2 1 1 1 1 2 -3 1 0") "\nimpossible 0\n"},
+        {1, "a power of pi", "\\pi^{2} \\ne 10", PLAIN "open 0 1" VALUE("2 1 1 1 0 2 -10 1 0") "\nimpossible 0\n"},
+        {1, "an angle of 45 degrees", "\\cos\\left(\\frac{\\pi}{4}\\right)^{2} = \\frac{1}{2}", HEAD("true", "4", "0") "unit 1 1 1 0 1\nopen 0 1 2 1 4 1 1 4 1 4 0 1 1 1 1 1 2\nderive 2 1 1 1 1 2 -1 1 1 31 1 1 1" ONE "\nvanishes 1 0 1\n"},
+        {1, "a whole number of half turns", "\\forall n \\in \\mathbb{Z}\\ (e^{2\\pi in} = 1)", PLAIN "open 0 0\nunit 2 1 2 0 1 1 1\nopen 1 1" VALUE("2 1 1 1 2 2 -1 1 0") "\nderive 2 1 1 1 2 2 -1 1 0 1 0" ONE "\nvanishes 1 0 1\n"},
+        {1, "a parity", PARITY, FALSE_PLAIN PARITY_END("2 2 1 1 1 1 -1 1 0")},
+        {1, "a product that vanishes", NO_ZERO, PLAIN PRODUCT "derive 1 1 1 2 1 1 2 1 1 0" ONE "\nvanishes 2 0 1 1 1\n"},
+        {1, "a cancelled factor", NO_ZERO, PLAIN PRODUCT "derive 1 1 1 2 1 1 2 1 1 0" ONE "\ncancel 1 1 1 1 1 1 1 1 1\nderive 1 1 1 1 1 1 1 2" ONE "\nvanishes 1 0 1\n"},
+        {1, "a nonzero factor of a nonzero product", "\\forall a,b" COMPLEX "(ab = 1 \\implies a \\ne 0)", PLAIN "open 0 0\nopen 1 0\nopen 2 1" VALUE("2 1 1 2 1 1 2 1 -1 1 0") "\nderive 2 1 1 2 1 1 2 1 -1 1 0 1 0" ONE "\napart 1 1 1 1 1 1 1 1 1 1 2 1" ONE "\nopen 3 1" VALUE("1 1 1 1 1 1") "\nderive 1 1 1 1 1 1 1 2" ONE "\nvanishes 1 0 1\n"},
+        {1, "a factorization", SIGN, PLAIN SIGN_START "factor 0" ONE ONE " 2 1 2 1 1 1 1 1 -1 1 0 1 2 1 1 1 1 1 1 1 0\n" SIGN_NOT("4", "-1", "0") SIGN_NOT("5", "1", "1")},
+        {1, "a factor that a condition excludes", SIGN, PLAIN SIGN_START "open 3 0\nopen 4 1" VALUE("2 1 1 1 1 1 -1 1 0") "\nfactor 0" ONE ONE " 2 -1 2 1 1 1 1 1 -1 1 0 1 2 1 1 1 1 1 1 1 0\nopen 5 1" VALUE("2 1 1 1 1 1 1 1 0") "\nderive 2 1 1 1 1 1 1 1 0 1 1" ONE "\nvanishes 1 1 1\n"},
+        {1, "two cases", "\\forall a" COMPLEX "(a = 0 \\lor a \\ne 0)", PLAIN "open 0 0\nopen 1 0\ncase 1 1 1 1 1 1\nopen 2 1" VALUE("1 1 1 1 1 1") "\nderive 1 1 1 1 1 1 1 0" ONE "\nvanishes 1 0 1\nopen 3 1" VALUE("1 1 1 1 1 1") "\nderive 1 1 1 1 1 1 1 0" ONE "\nvanishes 1 0 1\n"},
+        {1, "a sum of squares", SQUARES, PLAIN SQUARE_SUM "squares 2 1 1 1 0 1 1 1 1 1 1 1 2 1 0 1 1 1 1 2 1\nderive 1 1 1 1 1 1 1 2" ONE "\nvanishes 1 0 1\n"},
+        {1, "a positive number is a square", "\\forall x" REAL "(x > 0 \\implies x \\ne 0)", HEAD("true", "1", "1") "open 0 0\nopen 1 0\nopen 2 1" VALUE("1 1 1 1 1 1") "\nopen 3 1" VALUE("1 1 1 1 1 1") "\nderive 1 1 1 1 1 1 1 1" ONE "\nderive 1 1 1 1 2 2 2 0" ONE " 1" ONE "\nvanishes 1 0 2\n"},
+        {1, "a complex root", ROOT, PLAIN "root 2 1 1 1 1 2 -2 1 0\nderive 2 1 1 1 1 2 -2 1 0 1 0" ONE "\n" "use 0" VALUE("1 1 1 1 1 1") "\nopen 1 1" ZERO "\nimpossible 2\n"},
+        {1, "the period of the exponential", PERIOD, PLAIN PERIOD_START "logarithm 1 1 1 1 1 1\n" PERIOD_END},
+        {1, "the angle of a number of modulus 1", CIRCLE, HEAD("true", "1", "1") CIRCLE_START "angle" VALUE("1 1 1 1 1 1") "\nunit 4 1 1 3 1\n" CIRCLE_END},
+        {1, "the same exponent written in two ways", "\\forall a,b" REAL "(a = 2b \\implies e^{a} = (e^{b})^{2})", PLAIN "open 0 0\nopen 1 0\nopen 2 1" VALUE("2 1 1 1 1 1 -2 1 1 2 1") "\nderive 2 1 1 1 1 1 -2 1 1 2 1 1 0" ONE "\nunit 3 0 1 2 1\nopen 3 1" ZERO "\nimpossible 2\n"},
+        {1, "a power of an exponential", CARRIED, PLAIN CARRY("1 2 1 1 2 1")},
+        {1, "the exponential of a nilpotent matrix", NILPOTENT, PLAIN "open 0 0\nexponential 2" SHIFT " 1\nrate" ZERO " 1" UNIT_MATRIX SHIFT "\n" NO_ENTRY},
+        {1, "every value of a finite set", "\\forall k \\in \\{0,1,2\\}\\ (k(k-1)(k-2) = 0)", PLAIN "split 0 0\nopen 1 1" ZERO "\nimpossible 0\nopen 1 1" ZERO "\nimpossible 0\nopen 1 1" ZERO "\nimpossible 0\n"},
+        {1, "a real matrix is a counterexample", "\\forall a" REAL "(e^{a} = 1+a)", FALSE_PLAIN "use 0" VALUE("1 1 1 0") "\nunit 1 0 0\nopen 1 1" VALUE("2 1 1 1 1 1 -2 1 0") "\nimpossible 0\n"},
+        {1, "a number that is not whole", "\\frac{1}{2} \\notin \\mathbb{Z}", PLAIN "open 0 0\nopen 1 1" VALUE("1 1 2 0") "\nimpossible 0\n"},
+        {1, "a letter named as the identity", "\\forall I" COMPLEX "\\forall A \\in \\operatorname{U}(1)\\ (A^{*}A = \\begin{pmatrix} 1 \\end{pmatrix})", HEAD("true", "1", "1") "open 0 0\nopen 1 0\nopen 2 0\nopen 3 1" VALUE("2 1 1 2 3 1 4 1 -1 1 0") "\nderive 2 1 1 2 3 1 4 1 -1 1 0 1 0" ONE "\nsplit 4 1" VALUE("2 1 1 2 3 1 4 1 -1 1 0") "\nvanishes 1 0 1\n"},
+
+        {0, "the answer turned over", "e^{2} \\ne 3", FALSE_PLAIN "unit 1 0 0\nopen 0 1" VALUE("2 1 1 1 1 2 -3 1 0") "\nimpossible 0\n"},
+        {0, "no steps", "e^{2} \\ne 3", PLAIN},
+        {0, "steps after the last case", "e^{2} \\ne 3", PLAIN "unit 1 0 0\nopen 0 1" VALUE("2 1 1 1 1 2 -3 1 0") "\nimpossible 0\nimpossible 0\n"},
+        {0, "exponents without a unit", "e^{2} \\ne 3", HEAD("true", "0", "0") "unit 1 0 0\nopen 0 1" VALUE("2 1 1 1 1 2 -3 1 0") "\nimpossible 0\n"},
+        {0, "another power of e", "e^{2} \\ne 3", PLAIN "unit 1 0 0\nopen 0 1" VALUE("2 1 1 1 1 3 -3 1 0") "\nimpossible 0\n"},
+        {0, "a letter for e^{i} in place of e", "e^{2} \\ne 3", PLAIN "unit 1 1 0\nopen 0 1" VALUE("2 1 1 1 1 2 -3 1 0") "\nimpossible 0\n"},
+        {0, "a letter with another number", "e^{2} \\ne 3", PLAIN "unit 2 0 0\nopen 0 1" VALUE("2 1 1 1 1 2 -3 1 0") "\nimpossible 0\n"},
+        {0, "e and pi together", "e^{1} \\ne \\pi", PLAIN "unit 1 0 0\nopen 0 1" VALUE("2 1 1 1 1 1 -1 1 1 0 1") "\nimpossible 0\n"},
+        {0, "an equation with a solution", "\\forall a" COMPLEX "(a \\ne 1)", PLAIN "open 0 0\nopen 1 1" VALUE("2 1 1 1 1 1 -1 1 0") "\nimpossible 0\n"},
+        {0, "an integer that exists", "\\exists n \\in \\mathbb{Z}\\ (2n = 4)", FALSE_PLAIN PARITY_END("2 2 1 1 1 1 -4 1 0")},
+        {0, "coefficients without a common divisor", "\\exists m,n \\in \\mathbb{Z}\\ (2m+3n = 1)", FALSE_PLAIN PARITY_END("3 2 1 1 1 1 3 1 1 2 1 -1 1 0")},
+        {0, "a real solution called an integer", "\\exists n" REAL "(2n = 1)", FALSE_PLAIN PARITY_END("2 2 1 1 1 1 -1 1 0")},
+        {0, "fractional coefficients", "\\exists n \\in \\mathbb{Z}\\ (\\frac{n}{2} = 1)", FALSE_PLAIN PARITY_END("2 1 2 1 1 1 -1 1 0")},
+        {0, "half turns taken for whole turns", "\\forall n \\in \\mathbb{Z}\\ (e^{\\pi in} = 1)", PLAIN "open 0 0\nunit 2 1 2 0 1 1 1\nopen 1 1" VALUE("2 1 1 1 2 1 -1 1 0") "\nderive 2 1 1 1 2 1 -1 1 0 1 0" ONE "\nvanishes 1 0 1\n"},
+        {0, "a real number of turns", "\\forall n" REAL "(e^{2\\pi in} = 1)", PLAIN "open 0 0\nunit 2 1 2 0 1 1 1\nopen 1 1" VALUE("2 1 1 1 2 2 -1 1 0") "\nderive 2 1 1 1 2 2 -1 1 0 1 0" ONE "\nvanishes 1 0 1\n"},
+        {0, "a value that is not the value of the statement", NO_ZERO, PLAIN "open 0 0\nopen 1 0\nopen 2 1" VALUE("1 1 1 1 1 1") "\n"},
+        {0, "a value over a letter that may vanish", "\\forall a" COMPLEX "(a = 1)", PLAIN "open 0 0\nopen 1 1 2 1 1 1 1 2 -1 1 1 1 1 1 1 1 1 1 1\nimpossible 0\n"},
+        {0, "another combination", NO_ZERO, PLAIN PRODUCT "derive 1 1 1 1 1 1 1 0" ONE "\nvanishes 1 0 1\n"},
+        {0, "a combination of an equation that is not there", NO_ZERO, PLAIN PRODUCT "derive 1 1 1 1 1 1 1 7" ONE "\nvanishes 1 0 1\n"},
+        {0, "nonzero quantities whose product is not zero", NO_ZERO, PLAIN PRODUCT "derive 1 1 1 2 1 1 2 1 1 0" ONE "\nvanishes 1 0 1\n"},
+        {0, "a product cancelled without its factor", NO_ZERO, PLAIN PRODUCT "derive 1 1 1 2 1 1 2 1 1 0" ONE "\ncancel 1 1 1 1 1 1 1 0 1\nderive 1 1 1 1 1 1 1 2" ONE "\nvanishes 1 0 1\n"},
+        {0, "a nonzero quantity from a product that may vanish", "\\forall a,b" COMPLEX "(ab = b \\implies a \\ne 0)", PLAIN "open 0 0\nopen 1 0\nopen 2 1" VALUE("2 1 1 2 1 1 2 1 -1 1 1 2 1") "\nderive 2 1 1 2 1 1 2 1 -1 1 1 2 1 1 0" ONE "\napart 1 1 1 1 1 1 1 1 1 1 2 1 1 1 1 1 2 1\nopen 3 1" VALUE("1 1 1 1 1 1") "\nderive 1 1 1 1 1 1 1 2" ONE "\nvanishes 1 0 1\n"},
+        {0, "factors with another product", SIGN, PLAIN SIGN_START "factor 0" ONE ONE " 1 2 2 1 1 1 1 1 -1 1 0\n" SIGN_NOT("4", "-1", "0")},
+        {0, "a constant that is a letter", SIGN, PLAIN SIGN_START "factor 0 1 1 1 1 1 1 1 1 1 1 1 2 1 2 1 1 1 1 1 -1 1 0 1 2 1 1 1 1 1 1 1 0\n" SIGN_NOT("4", "-1", "0") SIGN_NOT("5", "1", "1")},
+        {0, "a factor called nonzero without a reason", SIGN, PLAIN SIGN_START "factor 0" ONE ONE " 2 1 2 1 1 1 1 1 -1 1 0 -1 2 1 1 1 1 1 1 1 0\n" SIGN_NOT("4", "-1", "0")},
+        {0, "a factor without its case", SIGN, PLAIN SIGN_START "factor 0" ONE ONE " 2 1 2 1 1 1 1 1 -1 1 0 1 2 1 1 1 1 1 1 1 0\n" SIGN_NOT("4", "-1", "0")},
+        {0, "one case out of two", "\\forall a" COMPLEX "(a = 0)", PLAIN "open 0 0\ncase 1 1 1 1 1 1\nopen 1 1" VALUE("1 1 1 1 1 1") "\nderive 1 1 1 1 1 1 1 0" ONE "\nvanishes 1 0 1\n"},
+        {0, "the second case taken for the first", "\\forall a" COMPLEX "(a = 0)", PLAIN "open 0 0\ncase 1 1 1 1 1 1\nopen 1 1" VALUE("1 1 1 1 1 1") "\nderive 1 1 1 1 1 1 1 0" ONE "\nvanishes 1 0 1\nopen 1 1" VALUE("1 1 1 1 1 1") "\nderive 1 1 1 1 1 1 1 0" ONE "\nvanishes 1 0 1\n"},
+        {0, "a square with a negative coefficient", "\\forall a,b" REAL "(a^{2}-2b^{2} = 0 \\implies a = 0)", PLAIN "open 0 0\nopen 1 0\nopen 2 1" VALUE("2 -2 1 1 2 2 1 1 1 1 2") "\nderive 2 1 1 1 1 2 -2 1 1 2 2 1 0" ONE "\nopen 3 1" VALUE("1 1 1 1 1 1") "\nsquares 2 1 1 1 0 1 1 1 1 1 1 1 -2 1 0 1 1 1 1 2 1\nderive 1 1 1 1 1 1 1 2" ONE "\nvanishes 1 0 1\n"},
+        {0, "squares with another sum", SQUARES, PLAIN SQUARE_SUM "squares 1 1 1 1 0 1 1 1 1 1 1\nderive 1 1 1 1 1 1 1 2" ONE "\nvanishes 1 0 1\n"},
+        {0, "squares of complex numbers", "\\forall a,b" COMPLEX "(a^{2}+2b^{2} = 0 \\implies a = 0)", PLAIN SQUARE_SUM "squares 2 1 1 1 0 1 1 1 1 1 1 1 2 1 0 1 1 1 1 2 1\nderive 1 1 1 1 1 1 1 2" ONE "\nvanishes 1 0 1\n"},
+        {0, "squares of complex numbers without their conjugates", "\\forall a,b" COMPLEX "(a^{2}+2b^{2} = 0 \\implies a = 0)", HEAD("true", "1", "1") "open 0 0\nopen 1 0\nopen 2 1" VALUE("2 2 1 1 3 2 1 1 1 1 2") "\nderive 2 1 1 1 1 2 2 1 1 3 2 1 0" ONE "\nopen 3 1" VALUE("1 1 1 1 1 1") "\nsquares 2 1 1 1 0 1 1 1 1 1 1 1 2 1 0 1 1 1 1 3 1\nderive 1 1 1 1 1 1 1 4" ONE "\nvanishes 1 0 1\n"},
+        {0, "a root without a degree", ROOT, PLAIN "root" ONE "\nimpossible 0\n"},
+        {0, "a root of a polynomial that may be constant", "\\forall a" COMPLEX "\\exists x" COMPLEX "(ax = 1)", PLAIN "open 0 0\nroot 2 1 1 2 1 1 2 1 -1 1 0\nuse 1" VALUE("1 1 1 1 2 1") "\nopen 2 1" VALUE("2 1 1 2 1 1 2 1 -1 1 0") "\nderive 2 1 1 2 1 1 2 1 -1 1 0 1 0" ONE "\nvanishes 1 0 1\n"},
+        {0, "a root of an equation with the conjugate", "\\exists z" COMPLEX "(z\\overline{z} = -1)", HEAD("true", "1", "1") "root 2 1 1 2 1 1 2 1 1 1 0\nderive 2 1 1 2 1 1 2 1 1 1 0 1 0" ONE "\nuse 0" VALUE("1 1 1 1 1 1") "\nopen 1 1" VALUE("2 1 1 2 1 1 2 1 1 1 0") "\nvanishes 1 0 1\n"},
+        {0, "a complex root called real", "\\exists x" REAL "(x^{2} = 2)", HEAD("true", "1", "1") "root 2 1 1 1 1 2 -2 1 0\nderive 2 1 1 1 1 2 -2 1 0 1 0" ONE "\nuse 0" VALUE("1 1 1 1 1 1") "\nopen 1 1" ZERO "\nimpossible 3\n"},
+        {0, "a logarithm of a number that may not be 1", PERIOD, PLAIN "open 0 0\nopen 1 0\nunit 2 0 1 1 1\nlogarithm 1 1 1 1 1 1\n" PERIOD_END},
+        {0, "half a period", "\\forall z" COMPLEX "(e^{z} = 1 \\implies \\exists k \\in \\mathbb{Z}\\ (z = 4\\pi ik))", PLAIN PERIOD_START "logarithm 1 1 1 1 1 1\nuse 3" VALUE("1 1 2 1 3 1") "\nopen 4 1" VALUE("2 1 1 1 1 1 -2 1 3 0 1 3 1 31 1") "\nderive 2 1 1 1 1 1 -2 1 3 0 1 3 1 31 1 1 2" ONE "\nvanishes 1 0 1\n"},
+        {0, "an angle of a number of unknown modulus", "\\forall z" COMPLEX "\\exists t" REAL "(z = e^{it})", HEAD("true", "1", "1") "open 0 0\nangle" VALUE("1 1 1 1 1 1") "\nunit 4 1 1 3 1\n"},
+        {0, "an angle without its letter", CIRCLE, HEAD("true", "1", "1") CIRCLE_START "angle" VALUE("1 1 1 1 1 1") "\n" CIRCLE_END},
+        {0, "an angle with another letter", CIRCLE, HEAD("true", "1", "1") CIRCLE_START "angle" VALUE("1 1 1 1 1 1") "\nunit 4 1 1 1 1\n" CIRCLE_END},
+        {0, "an exponent with another value", CARRIED, PLAIN CARRY("1 1 1 1 2 1")},
+        {0, "the exponent of a letter that is not an exponential", "\\forall a" REAL "(a = 1)", PLAIN "open 0 0\ncarry 1 1 1 1 1 1 1 1\n"},
+        {0, "an exponential that does not solve the equation", NILPOTENT, PLAIN "open 0 0\nexponential 2" SHIFT " 1\nrate" ZERO " 0" UNIT_MATRIX "\n" NO_ENTRY},
+        {0, "an exponential that does not start from the identity", NILPOTENT, PLAIN "open 0 0\nexponential 2" SHIFT " 1\nrate" ZERO " 1" SHIFT ZERO ZERO ZERO ZERO "\n" NO_ENTRY},
+        {0, "an exponential with another rate", "\\forall a" REAL "(e^{\\begin{pmatrix} 0 \\end{pmatrix}} = \\begin{pmatrix} e^{1} \\end{pmatrix})", PLAIN "open 0 0\nunit 2 0 0\nexponential 1" ZERO " 1\nrate" VALUE("1 1 1 0") " 0" VALUE("1 1 1 0") "\nsplit 1 1" ZERO "\n"},
+        {0, "the exponential of another matrix", "\\forall a" REAL "(e^{\\begin{pmatrix} 0 & 2a \\\\ 0 & 0 \\end{pmatrix}} = \\begin{pmatrix} 1 & a \\\\ 0 & 1 \\end{pmatrix})", PLAIN "open 0 0\nexponential 2" SHIFT " 1\nrate" ZERO " 1" UNIT_MATRIX SHIFT "\n" NO_ENTRY},
+        {0, "matrices that differ in an entry", "\\forall a" REAL "(e^{\\begin{pmatrix} 0 & a \\\\ 0 & 0 \\end{pmatrix}} = \\begin{pmatrix} 1 & 2a \\\\ 0 & 1 \\end{pmatrix})", PLAIN "open 0 0\nexponential 2" SHIFT " 1\nrate" ZERO " 1" UNIT_MATRIX SHIFT "\n" NO_ENTRY},
+        {0, "an entry without its case", "\\forall a" REAL "(\\begin{pmatrix} 1 & a \\end{pmatrix} = \\begin{pmatrix} 1 & 0 \\end{pmatrix})", PLAIN "open 0 0\nsplit 1 2" ZERO VALUE("1 1 1 1 1 1") "\n"},
+        {0, "equal matrices divided by entry", "\\exists a" REAL "(\\begin{pmatrix} 1 & a \\end{pmatrix} = \\begin{pmatrix} 1 & 0 \\end{pmatrix})", FALSE_PLAIN "open 0 0\nsplit 1 2" ZERO VALUE("1 1 1 1 1 1") "\nvanishes 1 0 1\n"},
+        {0, "a finite set without its last value", "\\forall k \\in \\{0,1,3\\}\\ (k(k-1)(k-2) = 0)", PLAIN "split 0 0\nopen 1 1" ZERO "\nimpossible 0\nopen 1 1" ZERO "\nimpossible 0\n"},
+        {0, "an alternative that is opened and not divided", "\\exists a" COMPLEX "(a = 0 \\lor a = 1)", FALSE_PLAIN "open 0 0\nopen 1 0\n"},
+        {0, "a conjunction that is divided", "\\exists a" COMPLEX "(a = 0 \\land a = 1)", HEAD("true", "1", "0") "split 0 0\n"},
+        {0, "a value for a letter that exists", "\\exists a" COMPLEX "(a = 1)", FALSE_PLAIN "use 0" ZERO "\nopen 1 1" VALUE("1 -1 1 0") "\nimpossible 0\n"},
+        {0, "an imaginary value for a real letter", "\\forall x" REAL "(x^{2} \\ne -1)", FALSE_PLAIN "use 0" VALUE("1 1 1 1 31 1") "\nopen 1 1" ZERO "\nimpossible 0\n"},
+        {0, "half for an integer", "\\forall n \\in \\mathbb{Z}\\ (2n \\ne 1)", FALSE_PLAIN "use 0" VALUE("1 1 2 0") "\nopen 1 1" ZERO "\nimpossible 0\n"},
+        {0, "zero for a natural number", "\\forall n \\in \\mathbb{N}\\ (n \\ne 0)", FALSE_PLAIN "use 0" ZERO "\nopen 1 1" ZERO "\nimpossible 0\n"},
+        {0, "a power of e for a rational number", "\\forall x \\in \\mathbb{Q}\\ (x \\ne e^{1})", FALSE_PLAIN "unit 1 0 0\nuse 0" VALUE("1 1 1 1 1 1") "\nopen 1 1" ZERO "\nimpossible 0\n"},
+        {0, "an integer that is not the number", "\\frac{1}{2} \\in \\mathbb{Z}", PLAIN "use 0" ZERO ZERO "\nimpossible 0\n"},
+        {1, "a logarithm of a number that is not zero", LOG("a \\ne 0 \\implies ", COMPLEX, "a"), PLAIN LOG_START "nonzero" VALUE("1 1 1 1 1 1") "\nunit 3 0 1 2 1\n" LOG_END("-1 1 1 1 1")},
+        {1, "a real logarithm of a square", REAL_LOG("a \\ne 0 \\implies ", "a^{2}"), PLAIN LOG_START "positive" VALUE("1 1 1 1 1 2") VALUE("1 1 1 1 1 1") "\nunit 3 0 1 2 1\n" LOG_END("-1 1 1 1 2")},
+        {1, "a matrix of real numbers", REAL_MATRIX(REAL), HEAD("true", "1", "1") "open 0 0\nsplit 1 2" ZERO ZERO "\n"},
+        {0, "a logarithm of a number that may be zero", LOG("a = a \\implies ", COMPLEX, "a"), PLAIN LOG_FREE "nonzero" VALUE("1 1 1 1 1 1") "\nunit 3 0 1 2 1\n" LOG_END("-1 1 1 1 1")},
+        {0, "a logarithm without its letter", LOG("a \\ne 0 \\implies ", COMPLEX, "a"), PLAIN LOG_START "nonzero" VALUE("1 1 1 1 1 1") "\n" LOG_END("-1 1 1 1 1")},
+        {0, "a logarithm that turns", LOG("a \\ne 0 \\implies ", COMPLEX, "a"), PLAIN LOG_START "nonzero" VALUE("1 1 1 1 1 1") "\nunit 3 1 1 2 1\n" LOG_END("-1 1 1 1 1")},
+        {0, "a complex logarithm taken for a real one", LOG("a \\ne 0 \\implies ", REAL, "a"), PLAIN LOG_START "nonzero" VALUE("1 1 1 1 1 1") "\nunit 3 0 1 2 1\n" LOG_END("-1 1 1 1 1")},
+        {0, "a real logarithm of a number that is not the square", REAL_LOG("a \\ne 0 \\implies ", "a"), PLAIN LOG_START "positive" VALUE("1 1 1 1 1 1") VALUE("1 1 1 1 1 1") "\nunit 3 0 1 2 1\n" LOG_END("-1 1 1 1 1")},
+        {0, "a real logarithm of the square of an imaginary number", REAL_LOG("a \\ne 0 \\implies ", "-a^{2}"), PLAIN LOG_START "positive" VALUE("1 -1 1 1 1 2") VALUE("1 1 1 2 1 1 31 1") "\nunit 3 0 1 2 1\n" LOG_END("1 1 1 1 2")},
+        {0, "a real logarithm of a square that may be zero", REAL_LOG("a = a \\implies ", "a^{2}"), PLAIN LOG_FREE "positive" VALUE("1 1 1 1 1 2") VALUE("1 1 1 1 1 1") "\nunit 3 0 1 2 1\n" LOG_END("-1 1 1 1 2")},
+        {0, "an entry that is not real forgotten", REAL_MATRIX(REAL), HEAD("true", "1", "1") "open 0 0\nsplit 1 1" ZERO "\n"},
+        {0, "a matrix of complex numbers called real", REAL_MATRIX(COMPLEX), HEAD("true", "1", "1") "open 0 0\nsplit 1 2" ZERO ZERO "\n"},
+        {0, "a conjugate that is not kept", "\\forall z" COMPLEX "(z\\overline{z} \\ne -1)", PLAIN "open 0 0\nopen 1 1" VALUE("2 1 1 1 1 2 1 1 0") "\n"},
+        {0, "an order between complex numbers", "\\forall z" COMPLEX "(z^{2} \\ge 0 \\lor z^{2} < 0)", HEAD("true", "1", "1") "open 0 0\nopen 1 0\nopen 2 1" VALUE("1 -1 1 1 1 2") "\n"},
+        {0, "matrices of different sizes", "I_{2} \\ne I_{3}", PLAIN "open 0 4" ZERO ZERO ZERO ZERO "\nimpossible 0\n"},
+        {0, "a matrix equal to a number", "\\forall a" COMPLEX "(\\begin{pmatrix} a \\end{pmatrix} = a)", PLAIN "open 0 0\nsplit 1 1" ZERO "\n"},
+        {0, "a division by zero", "\\frac{1}{0} = 1", PLAIN "open 0 1" VALUE("1 1 1 0") "\n"},
+        {0, "a division by a letter", "\\forall a" COMPLEX "(\\frac{a}{a} = 1)", PLAIN "open 0 0\nopen 1 1" ZERO "\nimpossible 0\n"},
+
+        {0, "dots with another step", "\\forall x \\in \\{2,4,\\ldots,6\\}\\ (x \\ne 5)", FALSE_PLAIN "open 0 0\nopen 4 1" ZERO "\nimpossible 0\n"},
+        {0, "an inverse function written as a power", "\\cos^{-1}(0) = 1", PLAIN "unit 1 1 0\nopen 0 1" ZERO "\nimpossible 0\n"},
+        {0, "a letter T in an exponent", "\\forall T" COMPLEX "\\forall x" COMPLEX "(x^{T} = x)", PLAIN "open 0 0\nopen 1 0\nopen 2 1" ZERO "\nimpossible 0\n"},
+        {0, "a letter declared twice", "\\forall a,a" COMPLEX "(a = a)", PLAIN "open 0 0\nopen 1 1" ZERO "\nimpossible 0\n"},
+        {0, "a chain of equivalences", "0 = 1 \\iff 0 = 1 \\iff 0 = 0", PLAIN "split 0 0\n"},
+        {0, "a number after a letter", "\\forall a" COMPLEX "(a 2 = 2a)", PLAIN "open 0 0\nopen 1 1" ZERO "\nimpossible 0\n"},
+        {0, "a function of two factors", "\\cos \\pi 2 = 1", PLAIN "unit 1 1 1 0 1\nopen 0 1" ZERO "\nimpossible 0\n"},
+        {0, "a letter that is not declared", "a = a", PLAIN "open 0 1" ZERO "\nimpossible 0\n"},
+        {0, "text after the statement", "0 = 0 x", PLAIN "open 0 1" ZERO "\nimpossible 0\n"},
+        {0, "words", "\\text{for every } a, a = a", PLAIN "open 0 1" ZERO "\nimpossible 0\n"},
+    };
+#undef ONE
+#undef VALUE
+#undef ZERO
+#undef HEAD
+#undef PLAIN
+#undef FALSE_PLAIN
+#undef REAL
+#undef COMPLEX
+#undef ABSURD
+#undef LOG
+#undef REAL_LOG
+#undef LOG_START
+#undef LOG_FREE
+#undef LOG_END
+#undef REAL_MATRIX
+#undef NO_ZERO
+#undef PRODUCT
+#undef NILPOTENT
+#undef SHIFT
+#undef UNIT_MATRIX
+#undef NO_ENTRY
+#undef SQUARES
+#undef SQUARE_SUM
+#undef PERIOD
+#undef PERIOD_START
+#undef PERIOD_END
+#undef CIRCLE
+#undef CIRCLE_START
+#undef CIRCLE_END
+#undef ROOT
+#undef SIGN
+#undef SIGN_START
+#undef SIGN_NOT
+#undef CARRIED
+#undef CARRY
+#undef PARITY
+#undef PARITY_END
+    return lie_certificate_cases("lie-exponentials", cases, sizeof cases / sizeof *cases);
 }
 
 /* -----------------------------------------------------------------------------
@@ -275305,6 +275521,7 @@ static const Test tests[] = {
     {"checker/test_lie_algebra_certificates", CHECKER_ONLY, IN_CHECKER(test_lie_algebra_certificates)},
     {"checker/test_lie_representation_certificates", CHECKER_ONLY, IN_CHECKER(test_lie_representation_certificates)},
     {"checker/test_linear_arithmetic_certificates", CHECKER_ONLY, IN_CHECKER(test_linear_arithmetic_certificates)},
+    {"checker/test_lie_exponential_certificates", CHECKER_ONLY, IN_CHECKER(test_lie_exponential_certificates)},
     {"checker/test_ode_certificates", CHECKER_ONLY, IN_CHECKER(test_ode_certificates)},
     {"checker/test_ode_source_certificates", CHECKER_ONLY, IN_CHECKER(test_ode_source_certificates)},
     {"checker/test_ode_domain_hole_certificates", CHECKER_ONLY, IN_CHECKER(test_ode_domain_hole_certificates)},
@@ -275849,6 +276066,7 @@ static const Test tests[] = {
     {"lie_theory/test_lie_concrete_algebras", WITH_ENGINE, IN_ENGINE(test_lie_concrete_algebras)},
     {"lie_theory/test_lie_representations", WITH_ENGINE, IN_ENGINE(test_lie_representations)},
     {"lie_theory/test_lie_lattice_arithmetic", WITH_ENGINE, IN_ENGINE(test_lie_lattice_arithmetic)},
+    {"lie_theory/test_lie_exponentials_with_letters", WITH_ENGINE, IN_ENGINE(test_lie_exponentials_with_letters)},
     {"logs_trig_powers_roots/test_analytic_induction", WITH_ENGINE, IN_ENGINE(test_analytic_induction)},
     {"logs_trig_powers_roots/test_logs_trig_powers_roots_inductions", WITH_ENGINE, IN_ENGINE(test_logs_trig_powers_roots_inductions)},
     {"mathematical_statistics/test_shao_coverage", WITH_ENGINE, IN_ENGINE(test_shao_coverage)},

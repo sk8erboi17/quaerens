@@ -1378,6 +1378,10 @@
  *  836. Rappresentazioni e caratteri: il verdetto, con le lettere e le celle.
  *  837. Aritmetica lineare con quantificatori: la lettura e le formule normali.
  *  838. Aritmetica lineare con quantificatori: l'eliminazione e il verdetto.
+ *  839. Matrici ed esponenziali con lettere: la lettura.
+ *  840. Matrici ed esponenziali con lettere: i valori.
+ *  841. Matrici ed esponenziali con lettere: la ricerca.
+ *  842. Matrici ed esponenziali con lettere: il verdetto.
  *  418. La stimabilità come problema di analisi: un bersaglio è un polinomio?
  *  312. Controimmagini di semirette e separazione razionale.
  *  277. Il ponte dagli insiemi di soluzioni certificati ai "per ogni" e agli
@@ -330068,6 +330072,3323 @@ static Verdict prove_linear_arithmetic(const char *formula) {
 }
 
 /* =============================================================================
+ * 839. MATRICI ED ESPONENZIALI CON LETTERE: LA LETTURA
+ * =============================================================================
+ *
+ * A che cosa serve. I libri sui gruppi di matrici passano di continuo da
+ * un'equazione fra matrici a un esponenziale:
+ *
+ *     \forall X \in \mathbb{C}^{2 \times 2}\ (\operatorname{tr}(X) = 0 \land \det(X) = 0
+ *         \implies e^{X} = I+X)
+ *     \forall A \in \mathbb{R}^{2 \times 2}\ (A^{T}A = I \land \det A = 1 \iff
+ *         \exists t \in \mathbb{R}\ (A = \begin{pmatrix} \cos t & -\sin t \\ \sin t & \cos t \end{pmatrix}))
+ *
+ * I capitoli 306 e 309 decidono le forme chiuse di e^{tA} e i sistemi
+ * polinomiali nelle voci. Qui le voci sono insieme polinomi, coniugati ed
+ * esponenziali, e l'enunciato è una formula qualsiasi, con quantificatori
+ * alternati, su lettere di grandezza concreta.
+ *
+ * Il metodo in breve. Si suppone vero il contrario di ciò che si vuole
+ * dimostrare e si smonta la formula un pezzo alla volta, dividendo in casi,
+ * finché ogni caso contiene una contraddizione fra polinomi (un tableau). Per
+ * smentire un enunciato si parte dall'enunciato stesso. Le due ricerche hanno
+ * quindi le stesse mosse e lo stesso certificato, lie-exponentials.
+ *
+ *   839. La lettura: l'albero dell'enunciato.
+ *   840. I valori: polinomi in lettere, coniugati ed esponenziali; e^{X}.
+ *   841. La ricerca: le mosse, i casi, i testimoni.
+ *   842. Il verdetto: i punti che smentiscono, il certificato, la prova.
+ *
+ * L'albero. Ogni lettera legata riceve un numero suo (id), così due lettere
+ * con lo stesso nome non si confondono. Le notazioni comode spariscono in
+ * lettura:
+ *
+ *   - \forall x \in \{y \in D \mid c(y)\}\ \varphi diventa
+ *     \forall x \in D\ (c(x) \implies \varphi), e con \exists un \land;
+ *   - \mathfrak{sl}(2,\mathbb{C}) e \operatorname{SU}(2) sono gli insiemi scritti in
+ *     li_names (830) e in mx_groups: un nome è una definizione, non un fatto;
+ *   - \exists! x\ \varphi(x) diventa \exists x\ (\varphi(x) \land \forall y\
+ *     (\varphi(y) \implies y = x)).
+ *
+ * La posizione nel testo, gli spazi e le parole sono quelli del capitolo 830.
+ */
+
+#define MX_NAMES 8        /* lettere dichiarate insieme */
+#define MX_IDS 120        /* lettere legate in tutto l'enunciato */
+#define MX_ORDER 6        /* righe e colonne di una matrice */
+#define MX_FINITE 12      /* elementi di un dominio finito */
+#define MX_DEPTH 60       /* annidamento dell'enunciato */
+
+/* Che cos'è un nodo: fino a MX_ABS un'espressione, poi una formula. */
+typedef enum {
+    MX_NUMBER, MX_IMAGINARY, MX_PI, MX_LETTER, MX_IDENTITY, MX_TABLE, MX_DIAGONAL, MX_ADD, MX_SUBTRACT, MX_NEGATE, MX_MULTIPLY,
+    MX_DIVIDE, MX_POWER, MX_TRANSPOSE, MX_ADJOINT, MX_CONJUGATE, MX_TRACE, MX_DET, MX_ENTRY, MX_COMMUTATOR, MX_CROSS,
+    MX_EXP, MX_COS, MX_SIN, MX_COSH, MX_SINH, MX_RE, MX_IM, MX_ABS,
+    MX_COMPARE, MX_MEMBER, MX_LET, MX_NOT, MX_AND, MX_OR, MX_IMPLIES, MX_IFF, MX_FORALL, MX_EXISTS
+} MxKind;
+
+/* Dove varia una lettera. field è 'R', 'C', 'Q', 'Z' oppure 'F', un insieme
+ * finito di interi scritti uno per uno. Con rows = 0 è un numero, altrimenti
+ * una matrice rows x cols (un vettore ha una colonna). bounded dice che un
+ * intero è almeno low. */
+typedef struct {
+    int field, rows, cols, bounded, count;
+    long long low, item[MX_FINITE];
+} MxDomain;
+
+/* Un nodo dell'enunciato. */
+typedef struct MxNode MxNode;
+struct MxNode {
+    MxKind kind;
+    int relation;          /* MX_COMPARE: '=', '!', '<', '>', 'l' (<=), 'g' (>=) */
+    int id[MX_NAMES];      /* MX_LETTER e MX_LET: id[0]; quantificatori: le lettere legate */
+    int ids;
+    long long value;       /* MX_NUMBER */
+    int rows, cols;        /* MX_TABLE, MX_DIAGONAL */
+    MxDomain domain;       /* quantificatori e MX_MEMBER */
+    MxNode *a, *b, *c;     /* operandi; MX_ENTRY: matrice, riga, colonna; quantificatori: a il corpo; MX_LET: a il valore, b il corpo */
+    MxNode **cell;         /* le celle, riga per riga */
+    const char *from;      /* il pezzo di sorgente da cui viene */
+    int length;
+};
+
+/* Un insieme letto: il dominio e, se scritto con \mid, la condition sulla
+ * lettera member; se è un elenco, item ne ha gli elementi. */
+typedef struct {
+    MxDomain domain;
+    int member;
+    MxNode *condition;
+} MxSet;
+
+/* Lo stato della lettura. name[id] è una lettera legata: il testo, e per gli
+ * argomenti di un nome (n in \mathfrak{sl}(n,K)) il valore. scope elenca le
+ * lettere visibili, dall'esterno all'interno. field è il campo K di una
+ * definizione, e base la prima delle sue lettere in scope: dentro non si vedono
+ * quelle dell'enunciato. flat è 1 mentre si legge un ordine, dove \times separa. */
+static struct {
+    const char *why;
+    struct { char text[24]; int constant, rows; long long value; } name[MX_IDS];
+    int names, scope[MX_IDS], scoped, base, field, flat, depth, exponentials, conjugates;
+} mx;
+
+/* I gruppi classici come insiemi, con le convenzioni di li_names. */
+static const struct { const char *name, *arguments, *meaning; } mx_groups[] = {
+    {"GL", "nK", "\\{X \\in \\mathbb{K}^{n \\times n} \\mid \\det X \\ne 0\\}"},
+    {"SL", "nK", "\\{X \\in \\mathbb{K}^{n \\times n} \\mid \\det X = 1\\}"},
+    {"O", "n", "\\{X \\in \\mathbb{R}^{n \\times n} \\mid X^{T}X = I\\}"},
+    {"O", "nK", "\\{X \\in \\mathbb{K}^{n \\times n} \\mid X^{T}X = I\\}"},
+    {"SO", "n", "\\{X \\in \\mathbb{R}^{n \\times n} \\mid X^{T}X = I \\land \\det X = 1\\}"},
+    {"SO", "nK", "\\{X \\in \\mathbb{K}^{n \\times n} \\mid X^{T}X = I \\land \\det X = 1\\}"},
+    {"U", "n", "\\{X \\in \\mathbb{C}^{n \\times n} \\mid X^{*}X = I\\}"},
+    {"U", "nC", "\\{X \\in \\mathbb{C}^{n \\times n} \\mid X^{*}X = I\\}"},
+    {"SU", "n", "\\{X \\in \\mathbb{C}^{n \\times n} \\mid X^{*}X = I \\land \\det X = 1\\}"},
+    {"SU", "nC", "\\{X \\in \\mathbb{C}^{n \\times n} \\mid X^{*}X = I \\land \\det X = 1\\}"},
+    {"Sp", "nK", "\\{X \\in \\mathbb{K}^{2n \\times 2n} \\mid X^{T}\\begin{pmatrix} 0 & I_{n} \\\\ -I_{n} & 0 \\end{pmatrix}X = \\begin{pmatrix} 0 & I_{n} \\\\ -I_{n} & 0 \\end{pmatrix}\\}"},
+};
+
+static MxNode *mx_expression(void);
+static MxNode *mx_formula(int level);
+static int mx_set(MxSet *set);
+
+/* Annota il primo errore; ritorna NULL, per chi deve un nodo. */
+static MxNode *mx_error(const char *why) { if (!mx.why) mx.why = why; return NULL; }
+
+/* Legge word, che lì deve esserci. */
+static int mx_expect(const char *word) {
+    if (li_take(word)) return 1;
+    mx_error("a statement about matrices and exponentials is not written as section 5.74 says");
+    return 0;
+}
+
+/* Un nodo nuovo nell'arena; from è l'inizio del suo testo. */
+static MxNode *mx_node(MxKind kind, MxNode *a, MxNode *b, const char *from) {
+    MxNode *n = mx.why ? NULL : arena_alloc(sizeof *n);
+    if (!n) return mx_error("not enough memory for the statement" RESOURCE_LIMIT(RESOURCE_MEMORY));
+    *n = (MxNode){.kind = kind, .a = a, .b = b, .from = from, .length = (int)(li.at - from)};
+    while (n->length > 0 && isspace((unsigned char)from[n->length - 1])) n->length--;
+    return n;
+}
+
+/* Legge il nome di una lettera, latina o greca, senza pedice. Ritorna 0 e non
+ * avanza se il testo non continua con una lettera. */
+static int mx_symbol(char *text) {
+    static const char *const greek[] = {"alpha", "beta", "gamma", "delta", "epsilon", "varepsilon", "zeta", "eta", "theta", "vartheta", "kappa", "lambda",
+                                        "mu", "nu", "xi", "rho", "sigma", "tau", "phi", "varphi", "chi", "psi", "omega", "Lambda", "Phi", "Omega"};
+    li_space();
+    if (isalpha((unsigned char)*li.at)) { text[0] = *li.at++; text[1] = 0; return 1; }
+    for (size_t k = 0; *li.at == '\\' && k < sizeof greek / sizeof *greek; k++) {
+        char word[16];
+        snprintf(word, sizeof word, "\\%s", greek[k]);
+        if (li_take(word)) { strcpy(text, word); return 1; }
+    }
+    return 0;
+}
+
+/* Aggiunge a text il pedice che segue, x_{1}; ritorna 0 senza avanzare se non
+ * c'è, o non è fatto di poche lettere e cifre. */
+static int mx_subscript(char *text) {
+    const char *start = li.at;
+    char mark[8];
+    int n = 0;
+    if (!li_take("_")) return 0;
+    int braces = li_take("{");
+    while (isalnum((unsigned char)*li.at) && n < (braces ? 6 : 1)) mark[n++] = *li.at++;
+    mark[n] = 0;
+    if (!n || (braces && !li_take("}"))) { li.at = start; return 0; }
+    snprintf(text + strlen(text), 10, "_{%s}", mark);
+    return 1;
+}
+
+/* L'id della lettera visibile di nome text, o -1. */
+static int mx_find(const char *text) {
+    for (int k = mx.scoped - 1; k >= mx.base; k--) if (!strcmp(mx.name[mx.scope[k]].text, text)) return mx.scope[k];
+    return -1;
+}
+
+/* Una lettera nuova; con visible entra fra quelle che si possono scrivere. */
+static int mx_bind(const char *text, int visible) {
+    if (mx.names == MX_IDS) { mx_error("too many quantified letters" RESOURCE_LIMIT(RESOURCE_SIZE)); return 0; }
+    int id = mx.names++;
+    memset(&mx.name[id], 0, sizeof mx.name[id]);
+    snprintf(mx.name[id].text, sizeof mx.name[id].text, "%s", text);
+    if (visible) mx.scope[mx.scoped++] = id;
+    return id;
+}
+
+/* Un intero scritto in cifre. */
+static MxNode *mx_number(void) {
+    li_space();
+    const char *from = li.at;
+    long long v = 0;
+    if (!isdigit((unsigned char)*li.at)) return mx_error("a number was expected in a statement about matrices");
+    while (isdigit((unsigned char)*li.at)) if (!decimal_append_digit(&v, *li.at++ - '0')) return mx_error("a number is too large" RESOURCE_LIMIT(RESOURCE_WIDTH));
+    MxNode *n = mx_node(MX_NUMBER, NULL, NULL, from);
+    if (n) n->value = v;
+    return n;
+}
+
+/* La lettera di nome text, o NULL se non è legata. */
+static MxNode *mx_letter(const char *text, const char *from) {
+    int id = mx_find(text);
+    if (id < 0) return NULL;
+    MxNode *n = mx_node(mx.name[id].constant ? MX_NUMBER : MX_LETTER, NULL, NULL, from);
+    if (n) { n->id[0] = id; n->value = mx.name[id].value; }
+    return n;
+}
+
+/* Un argomento tra graffe, oppure una sola cifra o lettera. */
+static MxNode *mx_argument(void) {
+    if (li_take("{")) { MxNode *n = mx_expression(); return mx_expect("}") ? n : NULL; }
+    li_space();
+    const char *from = li.at;
+    if (isdigit((unsigned char)*li.at)) {
+        MxNode *n = mx_node(MX_NUMBER, NULL, NULL, from);
+        if (n) n->value = *li.at++ - '0';
+        return n;
+    }
+    char text[24];
+    MxNode *n = mx_symbol(text) ? mx_letter(text, from) : NULL;
+    return n ? n : mx_error("an argument in braces was expected");
+}
+
+/* Le celle di una tabella fino a \end{pmatrix}, o gli argomenti di
+ * \operatorname{diag}(...). Una cella può essere a sua volta una matrice. */
+static MxNode *mx_cells(MxKind kind, const char *from) {
+    MxNode *cell[MX_ORDER * MX_ORDER];
+    int count = 0, cols = 0, width = 0, rows = 1;
+    for (;;) {
+        if (count == MX_ORDER * MX_ORDER) return mx_error("the matrix is too large" RESOURCE_LIMIT(RESOURCE_SIZE));
+        cell[count++] = mx_expression();
+        width++;
+        if (mx.why) return NULL;
+        if (li_take(kind == MX_TABLE ? "&" : ",")) continue;
+        if (cols && width != cols) return mx_error("the rows of a matrix have different lengths");
+        cols = width;
+        width = 0;
+        if (kind == MX_TABLE && li_take("\\\\") && !li_ahead("\\end{pmatrix}")) { rows++; continue; }
+        if (!mx_expect(kind == MX_TABLE ? "\\end{pmatrix}" : ")")) return NULL;
+        break;
+    }
+    MxNode *n = mx_node(kind, NULL, NULL, from);
+    if (!n || !(n->cell = arena_alloc(sizeof *n->cell * (size_t)count))) return mx_error("not enough memory for the statement" RESOURCE_LIMIT(RESOURCE_MEMORY));
+    memcpy(n->cell, cell, sizeof *cell * (size_t)count);
+    n->rows = rows;
+    n->cols = cols;
+    return n;
+}
+
+static MxNode *mx_factor(void);
+
+/* L'argomento di una funzione scritta senza parentesi: un fattore solo, ma un
+ * numero seguito da lettere è il loro prodotto (capitolo 9). \cos \pi t e \det AB
+ * si possono leggere in due modi: ci vogliono le parentesi. */
+static MxNode *mx_operand(void) {
+    li_space();
+    const char *from = li.at;
+    int number = isdigit((unsigned char)*from);
+    MxNode *n = mx_factor();
+    while (number && n && (isalpha((unsigned char)*li.at) || li_ahead("\\pi"))) { MxNode *m = mx_factor(); n = mx_node(MX_MULTIPLY, n, m, from); }
+    char text[24];
+    li_space();
+    const char *next = li.at;
+    int more = li_ahead("(") || li_ahead("[") || li_ahead("\\pi") || li_ahead("\\begin{pmatrix}") || mx_symbol(text);
+    li.at = next;
+    return more ? mx_error("write parentheses around the argument of a function that other factors follow") : n;
+}
+
+/* Un elemento indivisibile di un'espressione. */
+static MxNode *mx_primary(void) {
+    static const struct { const char *word; MxKind kind; } function[] = {
+        {"\\cos", MX_COS}, {"\\sin", MX_SIN}, {"\\cosh", MX_COSH}, {"\\sinh", MX_SINH}, {"\\exp", MX_EXP}, {"\\det", MX_DET},
+        {"\\operatorname{det}", MX_DET}, {"\\operatorname{tr}", MX_TRACE}, {"\\operatorname{Re}", MX_RE}, {"\\operatorname{Im}", MX_IM}};
+    li_space();
+    const char *from = li.at;
+    MxNode *n, *m;
+    char text[24], full[40];
+    if (isdigit((unsigned char)*li.at)) return mx_number();
+    if (li_take("\\frac")) { n = mx_argument(); m = mx_argument(); return mx_node(MX_DIVIDE, n, m, from); }
+    if (li_take("\\begin{pmatrix}")) return mx_cells(MX_TABLE, from);
+    if (li_take("\\operatorname{diag}")) return mx_expect("(") ? mx_cells(MX_DIAGONAL, from) : NULL;
+    if (li_take("\\overline")) { mx.conjugates = 1; n = mx_argument(); return mx_node(MX_CONJUGATE, n, NULL, from); }
+    if (li_take("\\pi")) return mx_node(MX_PI, NULL, NULL, from);
+    if (li_take("|")) { mx.conjugates = 1; n = mx_expression(); return mx_expect("|") ? mx_node(MX_ABS, n, NULL, from) : NULL; }
+    if (li_take("(")) { n = mx_expression(); return mx_expect(")") ? n : NULL; }
+    if (li_take("[")) { n = mx_expression(); if (!mx_expect(",")) return NULL; m = mx_expression(); return mx_expect("]") ? mx_node(MX_COMMUTATOR, n, m, from) : NULL; }
+    for (size_t k = 0; k < sizeof function / sizeof *function; k++) {
+        MxKind kind = function[k].kind;
+        if (!li_take(function[k].word)) continue;
+        /* \cos^{2} t è (\cos t)^{2}; \operatorname{tr}(X)^{2} si può leggere in due modi, e \cos^{-1}
+         * anche. */
+        MxNode *power = kind >= MX_COS && kind <= MX_SINH && li_take("^") ? mx_argument() : NULL;
+        if (power && power->kind != MX_NUMBER) return mx_error("the exponent of a function is a positive number: write (\\cos(t))^{-1}");
+        int group = li_ahead("(");
+        n = group ? mx_primary() : mx_operand();
+        if (group && kind == MX_TRACE && li_ahead("^")) return mx_error("write (\\operatorname{tr}(X))^{2} or \\operatorname{tr}((X)^{2})");
+        if (kind == MX_RE || kind == MX_IM) mx.conjugates = 1;
+        mx.exponentials |= kind >= MX_EXP && kind <= MX_SINH;
+        n = mx_node(kind, n, NULL, from);
+        return power ? mx_node(MX_POWER, n, power, from) : n;
+    }
+    if (!mx_symbol(text)) return mx_error("an expression was expected in a statement about matrices");
+    snprintf(full, sizeof full, "%s", text);
+    const char *after = li.at;
+    if (mx_subscript(full)) { if ((n = mx_letter(full, from))) return n; li.at = after; }
+    if ((n = mx_letter(text, from))) return n;
+    if (!strcmp(text, "i")) return mx_node(MX_IMAGINARY, NULL, NULL, from);
+    if (!strcmp(text, "I")) { n = li_take("_") ? mx_argument() : NULL; return mx_node(MX_IDENTITY, n, NULL, from); }
+    if (!strcmp(text, "e") && li_take("^")) { mx.exponentials = 1; n = mx_argument(); return mx_node(MX_EXP, n, NULL, from); }
+    return mx_error("a letter of the statement about matrices is not declared");
+}
+
+/* Un elemento con i suoi esponenti e indici: X^{T}, X^{*}, X^{-1}, X_{1,2}. */
+static MxNode *mx_factor(void) {
+    MxNode *n = mx_primary();
+    while (!mx.why && n) {
+        const char *from = n->from;
+        if (li_take("^")) {
+            const char *start = li.at;
+            int braces = li_take("{"), star = li_take("*"), turn = !star && (li_take("T") || li_take("\\top"));
+            if ((star || turn) && (!braces || li_take("}"))) {
+                if (turn && mx_find("T") >= 0) return mx_error("T is a letter of this statement, so in an exponent it is not the transpose sign: rename the letter");
+                mx.conjugates |= star;
+                n = mx_node(star ? MX_ADJOINT : MX_TRANSPOSE, n, NULL, from);
+                continue;
+            }
+            li.at = start;
+            MxNode *power = mx_argument();
+            n = mx_node(MX_POWER, n, power, from);
+        } else if (n->kind == MX_LETTER && mx.name[n->id[0]].rows && li_take("_")) {
+            /* X_{1,2}, X_{12}, X_{i,j}, e v_{1} per un vettore. */
+            MxNode *row, *col = NULL;
+            int braces = li_take("{");
+            li_space();
+            row = braces && isdigit((unsigned char)li.at[0]) && isdigit((unsigned char)li.at[1]) ? mx_argument() : braces ? mx_factor() : mx_argument();
+            if (braces && !li_ahead("}")) { li_take(","); col = mx_factor(); }
+            if (braces && !mx_expect("}")) return NULL;
+            MxNode *entry = mx_node(MX_ENTRY, n, row, from);
+            if (entry) entry->c = col;
+            n = entry;
+        } else break;
+    }
+    return mx.why ? NULL : n;
+}
+
+/* 1 se il testo continua con un altro fattore dello stesso prodotto; davanti a
+ * un numero ci vuole \cdot. */
+static int mx_factor_ahead(void) {
+    static const char *const start[] = {"\\frac", "\\begin{pmatrix}", "\\operatorname{diag}", "\\operatorname{tr}", "\\operatorname{det}", "\\operatorname{Re}",
+                                        "\\operatorname{Im}", "\\overline", "\\pi", "\\cos", "\\sin", "\\cosh", "\\sinh", "\\exp", "\\det"};
+    li_space();
+    if (isalpha((unsigned char)*li.at) || *li.at == '(' || *li.at == '[') return 1;
+    for (size_t k = 0; k < sizeof start / sizeof *start; k++) if (li_ahead(start[k])) return 1;
+    const char *from = li.at;
+    char text[24];
+    int greek = mx_symbol(text);
+    li.at = from;
+    return greek;
+}
+
+/* Un prodotto di fattori, con \cdot, \times fra vettori, o accostati. */
+static MxNode *mx_product(void) {
+    li_space();
+    const char *from = li.at;
+    if (li_take("-")) { MxNode *n = mx_product(); return mx_node(MX_NEGATE, n, NULL, from); }
+    MxNode *n = mx_factor();
+    while (!mx.why) {
+        if (!mx.flat && li_take("\\times")) { MxNode *m = mx_factor(); n = mx_node(MX_CROSS, n, m, from); }
+        else if (li_take("\\cdot") || mx_factor_ahead()) { MxNode *m = mx_factor(); n = mx_node(MX_MULTIPLY, n, m, from); }
+        else break;
+    }
+    return mx.why ? NULL : n;
+}
+
+/* Una somma di prodotti: un numero o una matrice. */
+static MxNode *mx_expression(void) {
+    li_space();
+    const char *from = li.at;
+    if (++mx.depth > MX_DEPTH) return mx_error("the statement is nested too deeply" RESOURCE_LIMIT(RESOURCE_DEPTH));
+    MxNode *n = mx_product();
+    while (!mx.why) {
+        int minus = li_ahead("-");
+        if (!li_take("+") && !li_take("-")) break;
+        MxNode *m = mx_product();
+        n = mx_node(minus ? MX_SUBTRACT : MX_ADD, n, m, from);
+    }
+    mx.depth--;
+    return mx.why ? NULL : n;
+}
+
+/* Il valore di un'espressione fatta di soli interi: ordini, indici, esponenti. */
+static int mx_integer(const MxNode *n, long long *v) {
+    long long x, y;
+    if (!n || n->kind > MX_POWER || (n->kind > MX_NUMBER && n->kind < MX_ADD) || n->kind == MX_DIVIDE) return 0;
+    if (n->kind == MX_NUMBER) { *v = n->value; return 1; }
+    if (!mx_integer(n->a, &x) || (n->kind != MX_NEGATE && !mx_integer(n->b, &y))) return 0;
+    if (n->kind == MX_NEGATE) return !__builtin_sub_overflow(0, x, v);
+    if (n->kind == MX_ADD) return !__builtin_add_overflow(x, y, v);
+    if (n->kind == MX_SUBTRACT) return !__builtin_sub_overflow(x, y, v);
+    if (n->kind == MX_MULTIPLY) return !__builtin_mul_overflow(x, y, v);
+    *v = 1;
+    if (y < 0 || y > 62) return 0;
+    while (y--) if (__builtin_mul_overflow(*v, x, v)) return 0;
+    return 1;
+}
+
+/* Un ordine n o m \times n dopo K^; ritorna 0 con l'errore annotato. */
+static int mx_sizes(MxDomain *d) {
+    long long size[2] = {0, 1};
+    int braces = li_take("{"), flat = mx.flat;
+    mx.flat = 1;
+    MxNode *n = braces ? mx_expression() : mx_argument();
+    if (braces && li_take("\\times")) { if (!mx_integer(mx_expression(), &size[1])) mx_error("the order of a matrix must be a number"); }
+    mx.flat = flat;
+    if (braces && !mx_expect("}")) return 0;
+    if (!mx.why && !mx_integer(n, &size[0])) mx_error("the order of a matrix must be a number");
+    if (!mx.why && (size[0] < 1 || size[1] < 1 || size[0] > MX_ORDER || size[1] > MX_ORDER)) mx_error("the matrix is too large" RESOURCE_LIMIT(RESOURCE_SIZE));
+    d->rows = (int)size[0];
+    d->cols = (int)size[1];
+    return !mx.why;
+}
+
+/* L'insieme scritto dietro a un nome: legge gli argomenti e poi il testo della
+ * definizione, con le lettere n, p, q e K legate ai loro valori. */
+static int mx_named(const char *name, int algebra, MxSet *set) {
+    char signature[4] = "";
+    long long argument[3] = {0};
+    int count = 0, field = 0;
+    if (!mx_expect("(")) return 0;
+    do {
+        if (count == 3) { mx_error("a named group has at most three arguments"); return 0; }
+        int number = !li_ahead("\\mathbb");
+        if (!number) {
+            field = li_take("\\mathbb{R}") ? 'R' : li_take("\\mathbb{C}") ? 'C' : 0;
+            if (!field) { mx_error("the field of a named group is \\mathbb{R} or \\mathbb{C}"); return 0; }
+        } else if (!mx_integer(mx_expression(), &argument[count])) { mx_error("the order of a named group must be a number"); return 0; }
+        signature[count] = number ? "npq"[count] : 'K';
+        signature[++count] = 0;
+    } while (li_take(","));
+    if (!mx_expect(")")) return 0;
+    if (!strcmp(signature, "np")) strcpy(signature, "pq");
+    size_t total = algebra ? sizeof li_names / sizeof *li_names : sizeof mx_groups / sizeof *mx_groups;
+    for (size_t k = 0; k < total; k++) {
+        const char *written = algebra ? li_names[k].name : mx_groups[k].name, *wanted = algebra ? li_names[k].arguments : mx_groups[k].arguments;
+        char exact[4];
+        /* "nC" vuole proprio C; "nK" un campo qualsiasi. */
+        snprintf(exact, sizeof exact, "%s", signature);
+        for (char *c = exact; *c; c++) if (*c == 'K' && field == 'C' && strchr(wanted, 'C')) *c = 'C';
+        if (strcmp(written, name) || strcmp(wanted, exact)) continue;
+        const char *back = li.at;
+        int outer = mx.field, scoped = mx.scoped, base = mx.base;
+        mx.base = scoped;
+        for (int j = 0; wanted[j]; j++) if (islower((unsigned char)wanted[j])) {
+            int id = mx_bind((char[2]){wanted[j], 0}, 1);
+            mx.name[id].constant = 1;
+            mx.name[id].value = argument[j];
+        }
+        mx.field = field;
+        li.at = algebra ? li_names[k].meaning : mx_groups[k].meaning;
+        int done = mx_set(set);
+        li.at = back;
+        mx.field = outer;
+        mx.base = base;
+        mx.scoped = scoped;
+        return done;
+    }
+    mx_error("this named group or Lie algebra has no definition here");
+    return 0;
+}
+
+/* Legge un insieme: K^{n \times n}, \{1,2,3\}, \{X \in D \mid c\}, un nome. */
+static int mx_set(MxSet *set) {
+    *set = (MxSet){.member = -1};
+    MxDomain *d = &set->domain;
+    char text[40];
+    if (li_take("\\{")) {
+        const char *start = li.at;
+        if (mx_symbol(text)) {
+            mx_subscript(text);
+            if (li_take("\\in")) {
+                /* La lettera dell'insieme si vede solo nella condizione. */
+                if (!mx_set(set)) return 0;
+                if (set->condition) { mx_error("a set of matrices is written with one condition"); return 0; }
+                int scoped = mx.scoped;
+                set->member = mx_bind(text, 1);
+                mx.name[set->member].rows = d->rows;
+                if (!mx_expect("\\mid")) return 0;
+                set->condition = mx_formula(0);
+                mx.scoped = scoped;
+                return mx_expect("\\}");
+            }
+        }
+        li.at = start;
+        d->field = 'F';
+        for (int dots = 0;;) {
+            long long v;
+            if (li_take("\\ldots") || li_take("\\dots")) { dots = 1; if (!d->count || !mx_expect(",")) return 0; continue; }
+            if (!mx_integer(mx_expression(), &v)) { mx_error("a finite set must list integers"); return 0; }
+            /* I puntini stanno per gli interi in mezzo, e solo se il passo è 1. */
+            long long last = dots ? d->item[d->count - 1] : 0;
+            if (dots && (v < last || (d->count > 1 && last - d->item[d->count - 2] != 1))) { mx_error("the dots of a finite set stand for consecutive integers"); return 0; }
+            for (long long x = dots ? last + 1 : v; x <= v; x++) {
+                if (d->count == MX_FINITE) { mx_error("a finite set is too large" RESOURCE_LIMIT(RESOURCE_SIZE)); return 0; }
+                d->item[d->count++] = x;
+            }
+            dots = 0;
+            if (li_take(",")) continue;
+            return mx_expect("\\}");
+        }
+    }
+    int algebra = li_take("\\mathfrak{");
+    if (algebra || li_take("\\operatorname{")) {
+        int n = 0;
+        while (isalpha((unsigned char)*li.at) && n < 7) text[n++] = *li.at++;
+        text[n] = 0;
+        return mx_expect("}") && mx_named(text, algebra, set);
+    }
+    d->field = li_take("\\mathbb{R}") ? 'R' : li_take("\\mathbb{C}") ? 'C' : li_take("\\mathbb{Q}") ? 'Q' : li_take("\\mathbb{Z}") ? 'Z' : li_take("\\mathbb{N}") ? 'N' :
+               mx.field && li_take("\\mathbb{K}") ? mx.field : 0;
+    if (!d->field) { mx_error("a set of the statement about matrices is not one of section 5.74"); return 0; }
+    if (d->field == 'N') { d->field = 'Z'; d->bounded = 1; d->low = li_take("_{0}") || li_take("_0") ? 0 : 1; }
+    return !li_take("^") || mx_sizes(d);
+}
+
+/* Una copia di n con le lettere from[k] cambiate in to[k]. */
+static MxNode *mx_renamed(const MxNode *n, const int *from, const int *to, int count) {
+    if (!n || mx.why) return NULL;
+    MxNode *m = arena_alloc(sizeof *m);
+    if (!m) return mx_error("not enough memory for the statement" RESOURCE_LIMIT(RESOURCE_MEMORY));
+    *m = *n;
+    for (int k = 0; n->kind == MX_LETTER && k < count; k++) if (n->id[0] == from[k]) { m->id[0] = to[k]; break; }
+    m->a = mx_renamed(n->a, from, to, count);
+    m->b = mx_renamed(n->b, from, to, count);
+    m->c = mx_renamed(n->c, from, to, count);
+    int cells = n->cell ? n->rows * n->cols : 0;
+    if (cells && !(m->cell = arena_alloc(sizeof *m->cell * (size_t)cells))) return mx_error("not enough memory for the statement" RESOURCE_LIMIT(RESOURCE_MEMORY));
+    for (int k = 0; k < cells; k++) m->cell[k] = mx_renamed(n->cell[k], from, to, count);
+    return m;
+}
+
+/* La congiunzione di a e b, dove a può mancare. */
+static MxNode *mx_both(MxNode *a, MxNode *b, const char *from) { return a ? mx_node(MX_AND, a, b, from) : b; }
+
+/* Un quantificatore con le sue dichiarazioni e il corpo, già senza \exists! e
+ * senza insiemi con condizione. Le dichiarazioni separate da virgole, con
+ * insiemi diversi, sono quantificatori annidati. */
+static MxNode *mx_quantifier(MxKind kind, int unique, const char *from) {
+    char text[40];
+    MxNode *n = mx_node(kind, NULL, NULL, from), *condition = NULL;
+    int scoped = mx.scoped, tuple = li_take("(");
+    if (!n) return NULL;
+    do {
+        if (n->ids == MX_NAMES) return mx_error("too many letters in one declaration" RESOURCE_LIMIT(RESOURCE_SIZE));
+        if (!mx_symbol(text)) return mx_error("a letter was expected after the quantifier");
+        mx_subscript(text);
+        for (int k = 0; k < n->ids; k++) if (!strcmp(mx.name[n->id[k]].text, text)) return mx_error("a quantifier declares the same letter twice");
+        n->id[n->ids++] = mx_bind(text, 0);
+    } while (li_take(","));
+    if (tuple && !mx_expect(")")) return NULL;
+    MxSet set;
+    if (!mx_expect("\\in") || !mx_set(&set)) return NULL;
+    if (tuple) {
+        /* (a, b) \in K^{2}: tante lettere quante coordinate. */
+        if (set.condition || set.domain.cols != 1 || set.domain.rows != n->ids) return mx_error("a tuple belongs to a power with as many factors");
+        set.domain.rows = set.domain.cols = 0;
+    }
+    n->domain = set.domain;
+    for (int k = 0; k < n->ids; k++) {
+        mx.name[n->id[k]].rows = set.domain.rows;
+        mx.scope[mx.scoped++] = n->id[k];
+        if (set.condition) condition = mx_both(condition, mx_renamed(set.condition, &set.member, &n->id[k], 1), from);
+    }
+    /* Un'altra dichiarazione dopo la virgola, o il corpo. */
+    MxNode *body = li_take(",") ? mx_quantifier(kind, 0, li.at) : mx_formula(4);
+    mx.scoped = scoped;
+    if (mx.why) return NULL;
+    if (unique) {
+        /* \exists! x\ \varphi(x): anche \forall y\ (\varphi(y) \implies y = x). */
+        int other[MX_NAMES];
+        MxNode *same = NULL, *whole = mx_both(condition, body, from);
+        for (int k = 0; k < n->ids; k++) {
+            snprintf(text, sizeof text, "%.18s'", mx.name[n->id[k]].text);
+            other[k] = mx_bind(text, 0);
+            mx.name[other[k]].rows = set.domain.rows;
+            MxNode *x = mx_node(MX_LETTER, NULL, NULL, from), *y = mx_node(MX_LETTER, NULL, NULL, from);
+            if (!x || !y) return NULL;
+            x->id[0] = n->id[k];
+            y->id[0] = other[k];
+            MxNode *equal = mx_node(MX_COMPARE, y, x, from);
+            if (!equal) return NULL;
+            equal->relation = '=';
+            same = mx_both(same, equal, from);
+        }
+        MxNode *all = mx_node(MX_FORALL, NULL, NULL, from);
+        if (!all) return NULL;
+        memcpy(all->id, other, sizeof other);
+        all->ids = n->ids;
+        all->domain = set.domain;
+        all->a = mx_node(MX_IMPLIES, mx_renamed(whole, n->id, other, n->ids), same, from);
+        n->a = mx_node(MX_AND, whole, all, from);
+    } else n->a = !condition ? body : mx_node(kind == MX_FORALL ? MX_IMPLIES : MX_AND, condition, body, from);
+    n->length = (int)(li.at - from);
+    return mx.why ? NULL : n;
+}
+
+/* Un confronto, anche a catena, o un'appartenenza. */
+static MxNode *mx_atom(void) {
+    static const struct { const char *word; int relation; } sign[] = {{"=", '='}, {"\\neq", '!'}, {"\\ne", '!'}, {"\\le", 'l'}, {"\\leq", 'l'}, {"\\ge", 'g'}, {"\\geq", 'g'},
+                                                                     {"<", '<'}, {">", '>'}};
+    li_space();
+    const char *from = li.at;
+    MxNode *left = mx_expression(), *all = NULL;
+    while (!mx.why) {
+        int out = li_take("\\notin");
+        if (out || li_take("\\in")) {
+            MxSet set;
+            if (!mx_set(&set)) return NULL;
+            MxNode *in = mx_node(MX_MEMBER, left, NULL, from);
+            if (!in) return NULL;
+            in->domain = set.domain;
+            mx.conjugates |= set.domain.field == 'R';
+            if (set.condition) {
+                MxNode *let = mx_node(MX_LET, left, set.condition, from);
+                if (!let) return NULL;
+                let->id[0] = set.member;
+                in = mx_node(MX_AND, in, let, from);
+            }
+            return mx_both(all, out ? mx_node(MX_NOT, in, NULL, from) : in, from);
+        }
+        size_t k = 0;
+        while (k < sizeof sign / sizeof *sign && !li_take(sign[k].word)) k++;
+        if (k == sizeof sign / sizeof *sign) break;
+        mx.conjugates |= sign[k].relation != '=' && sign[k].relation != '!';
+        MxNode *right = mx_expression(), *next = mx_node(MX_COMPARE, left, right, from);
+        if (!next) return NULL;
+        next->relation = sign[k].relation;
+        all = mx_both(all, next, from);
+        left = right;
+    }
+    return mx.why ? NULL : all ? all : mx_error("a comparison was expected in a statement about matrices");
+}
+
+/* Livello 0 \iff, 1 \implies (a destra), 2 \lor, 3 \land, 4 un pezzo solo. Una
+ * parentesi può aprire una formula o un'espressione: si prova la formula, e se
+ * dopo la chiusa non finisce un pezzo di formula si torna indietro. */
+static MxNode *mx_formula(int level) {
+    static const char *const word[4] = {"\\iff", "\\implies", "\\lor", "\\land"};
+    static const MxKind kind[4] = {MX_IFF, MX_IMPLIES, MX_OR, MX_AND};
+    li_space();
+    const char *from = li.at;
+    if (mx.why) return NULL;
+    if (level < 4) {
+        MxNode *n = mx_formula(level + 1);
+        while (!mx.why && li_take(word[level])) {
+            MxNode *m = mx_formula(level == 1 ? 1 : level + 1);
+            n = mx_node(kind[level], n, m, from);
+            if (!level && li_ahead(word[level])) return mx_error("write parentheses in a chain of \\iff");
+        }
+        return mx.why ? NULL : n;
+    }
+    if (++mx.depth > MX_DEPTH) return mx_error("the statement is nested too deeply" RESOURCE_LIMIT(RESOURCE_DEPTH));
+    MxNode *n = NULL;
+    if (li_take("\\forall")) n = mx_quantifier(MX_FORALL, 0, from);
+    else if (li_take("\\exists")) { int unique = li_take("!"); n = mx_quantifier(MX_EXISTS, unique, from); }
+    else if (li_take("\\lnot") || li_take("\\neg")) { n = mx_formula(4); n = mx_node(MX_NOT, n, NULL, from); }
+    else {
+        if (li_take("(")) {
+            int names = mx.names, scoped = mx.scoped, depth = mx.depth;
+            n = mx_formula(0);
+            static const char *const stop[] = {")", "\\}", "\\iff", "\\implies", "\\lor", "\\land"};
+            int closed = !mx.why && li_take(")");
+            li_space();
+            for (size_t k = 0; closed && *li.at && k <= sizeof stop / sizeof *stop; k++) {
+                if (k == sizeof stop / sizeof *stop) closed = 0;
+                else if (li_ahead(stop[k])) break;
+            }
+            if (!closed) { n = NULL; mx.why = NULL; mx.names = names; mx.scoped = scoped; mx.depth = depth; li.at = from; }
+        }
+        if (!n) n = mx_atom();
+    }
+    mx.depth--;
+    return mx.why ? NULL : n;
+}
+
+/* 839. Legge un enunciato; ritorna NULL con mx.why se non è di questo capitolo. */
+static MxNode *mx_read(const char *text) {
+    memset(&mx, 0, sizeof mx);
+    memset(&li, 0, sizeof li);
+    li.at = text;
+    MxNode *n = mx_formula(0);
+    li_space();
+    if (n && *li.at) return mx_error("there is text after the statement about matrices");
+    return n;
+}
+
+/* =============================================================================
+ * 840. MATRICI ED ESPONENZIALI CON LETTERE: I VALORI
+ * =============================================================================
+ *
+ * 840a. Le indeterminate. In un caso della dimostrazione sono vive al più
+ * MX_LETTERS lettere, più i; le operazioni (wq_mul(), wq_divide(),
+ * wq_factorize()) sono quelle del capitolo 309, senza le sue radici costanti e
+ * con i loro indici in più per le lettere:
+ * un numero come \sqrt{2} qui è una lettera nuova \rho con \rho^{2} = 2. Una
+ * lettera è \pi; un numero reale; un intero; un numero complesso, che porta con
+ * sé la lettera del suo coniugato; oppure un'unità
+ *
+ *     u = e^{m/D}   o   u = e^{i m/D},     m un monomio nelle altre lettere,
+ *
+ * con D lo stesso per tutto il certificato. Un esponenziale e^{L} con L un
+ * polinomio è allora un prodotto di potenze di unità, perché e^{x+y} = e^{x}
+ * e^{y}: \cos t, \sin 2t, e^{at} stanno tutti nello stesso anello di polinomi.
+ * Le sole relazioni aggiunte sono quelle di e^{i \pi/D}, radice dell'unità di
+ * ordine 2D, e di e^{i \pi n/D} con n intero, la cui potenza 2D vale 1.
+ *
+ * 840b. Le frazioni. Un valore è num/den. Un polinomio diventa un divisore solo
+ * se nel caso corrente non si annulla: è un prodotto di unità e di quantità
+ * supposte diverse da zero. Le equazioni del caso si tengono con una base di
+ * Gröbner (91), e un valore è zero quando il suo numeratore vi si riduce a
+ * zero.
+ *
+ * 840c. L'esponenziale di una matrice. Se W(t) = \sum_k e^{\mu_k t} P_k(t), con
+ * P_k polinomi in t a coefficienti matrici, soddisfa W' = A W e W(0) = I, allora
+ * W(t) = e^{tA}, perché il problema di Cauchy lineare ha una soluzione sola. Le
+ * due condizioni sono uguaglianze fra polinomi e le ricontrolla il
+ * verificatore; qui si trova W. Con \mu_1, ..., \mu_n gli autovalori, contati
+ * con la molteplicità, la formula di interpolazione di Newton dà
+ *
+ *     e^{tA} = \sum_{j=1}^{n} f[\mu_1, ..., \mu_j]\, (A - \mu_1 I) \cdots (A - \mu_{j-1} I),
+ *
+ * dove f[...] sono le differenze divise di f(x) = e^{tx}: vale perché i due
+ * membri sono polinomi in A che coincidono sullo spettro, e per il teorema di
+ * Cayley e Hamilton. Due autovalori si possono trattare solo se si sa se sono
+ * uguali: altrimenti chi chiama divide in casi.
+ *
+ * Gli autovalori. Il polinomio caratteristico si costruisce con la ricorrenza
+ * di Faddeev e LeVerrier; le radici si provano fra gli elementi della diagonale,
+ * lo zero e pochi numeri, e si dividono via; il fattore di grado due che resta
+ * ha le radici -b/2 \pm \sqrt{\Delta}, con \Delta un quadrato nel caso corrente
+ * (per esempio per l'ipotesi w^{2} = \det X). Se \Delta non lo è si aggiunge
+ * una lettera nuova r con r^2 = \Delta: in \mathbb{C} una radice c'è sempre.
+ */
+
+#define MX_LETTERS 31      /* lettere vive in un caso: gli indici 0, ..., 30; il 31 è i */
+#define MX_FORMULAS 160    /* formule vive in un caso */
+#define MX_EQUATIONS 500   /* equazioni, comprese quelle ricavate */
+#define MX_NONZEROS 60     /* quantità diverse da zero */
+#define MX_CLOSED 12       /* esponenziali di matrici già calcolati */
+#define MX_POWERS 40       /* esponente massimo di un'unità */
+
+/* Una frazione di polinomi; den non si annulla nel caso corrente. */
+typedef struct { QpPoly num, den; } MxRat;
+
+/* Il valore di un'espressione: un numero (rows = 0), una matrice, o, con
+ * scalar, il multiplo dell'identità di ordine non scritto. */
+typedef struct { int rows, cols, scalar; MxRat *cell; } MxValue;
+
+/* I valori delle lettere legate, dalla più interna: più formule possono
+ * condividere la stessa coda. */
+typedef struct MxEnvironment MxEnvironment;
+struct MxEnvironment { int id; MxValue value; const MxEnvironment *next; };
+
+/* Che cosa si sa di una lettera del caso: MX_PLAIN è \pi, MX_UNIT un esponenziale. */
+typedef enum { MX_PLAIN, MX_REAL, MX_COMPLEX, MX_INTEGER, MX_UNIT } MxLetterKind;
+
+/* La lettera 0 di ogni caso è \pi. */
+#define MX_PI_LETTER 0
+
+/* Una lettera viva. conjugate è la lettera del coniugato, lei stessa se è
+ * reale, -1 se non è tenuta. Un'unità è e^{m/D}, o e^{i m/D} con turning, con m
+ * il monomio power; il suo coniugato è la lettera conjugate, o l'inverso di
+ * quella con turning. low è il minimo noto di un intero, se bounded. */
+typedef struct {
+    MxLetterKind kind;
+    int conjugate, turning, bounded;
+    long long low;
+    unsigned char power[QP_VARS];
+    char latex[40];
+} MxLetter;
+
+/* Una formula del caso, supposta vera (sign = 1) o falsa (0), con i valori
+ * delle sue lettere. done: è già stata smontata; uses: quanti valori si sono
+ * provati, se è un \forall; facts: quante equazioni e condizioni aveva il caso
+ * quando sono finiti. */
+typedef struct { const MxNode *node; const MxEnvironment *env; int sign, done, uses, facts; } MxFormula;
+
+/* Un caso della dimostrazione. Si copia intero quando ci si divide. rule sono
+ * gli indici, in equation, della base di Gröbner; seen quante equazioni sono
+ * già entrate nella base, refined quante condizioni sono già state scomposte,
+ * cancelled quante equazioni e condizioni c'erano quando si è semplificato. */
+typedef struct {
+    MxLetter letter[MX_LETTERS];
+    int letters, formulas, equations, nonzeros, closed, rules, seen, refined, cancelled;
+    MxFormula formula[MX_FORMULAS];
+    QpPoly equation[MX_EQUATIONS], nonzero[MX_NONZEROS];
+    int rule[MX_EQUATIONS];
+    struct { MxValue at, value; } exponential[MX_CLOSED];
+    unsigned char order[QP_VARS], block[QP_VARS];
+} MxCase;
+
+/* Che cosa manca per calcolare un valore. */
+typedef enum { MX_NOTHING, MX_NONZERO, MX_EXPONENTIAL } MxNeed;
+
+/* Il caso corrente e lo stato della ricerca. why dice perché ci si è fermati;
+ * need, divisor e matrix che cosa manca a un valore; grain è D e finer il D che
+ * servirebbe. silent: si prova un testimone, e i passi non si scrivono. */
+static struct {
+    MxCase now;
+    const char *why;
+    MxNeed need;
+    QpPoly divisor;
+    MxValue matrix;
+    int grain, finer, silent, conjugates;
+    long long left;
+} mxs;
+
+/* Ferma il tentativo e ne annota il primo motivo. */
+static int mx_stop(const char *why) { if (!mxs.why) mxs.why = why; return 0; }
+
+/* Scrive un passo nel certificato, se non si sta provando un testimone. */
+#define mx_step(...) do { if (!mxs.silent) cert_add(__VA_ARGS__); } while (0)
+#define mx_say(...) do { if (!mxs.silent) proof_add(__VA_ARGS__); } while (0)
+/* Scrive nel certificato un polinomio, o una frazione, se non si sta solo provando. */
+static void mx_step_polynomial(QpPoly p) { if (!mxs.silent) wq_cert_poly(p); }
+static void mx_step_fraction(MxRat r) { mx_step_polynomial(r.num); mx_step_polynomial(r.den); }
+
+/* Conta n unità di lavoro. */
+static int mx_work(long long n) {
+    mxs.left -= n;
+    if (mxs.left <= 0) return mx_stop("the search over the cases has used its work" RESOURCE_LIMIT(RESOURCE_WORK));
+    return !failure && !mxs.why;
+}
+
+/* Il resto di p modulo la base del caso, con i^2 = -1. */
+static QpPoly mx_reduce(QpPoly p) {
+    QpPoly g[MX_EQUATIONS + 1];
+    QpBasis basis = {.g = g};
+    p = wq_norm(p);
+    if (!p.count) return p;
+    for (int k = 0; k < mxs.now.rules; k++) g[basis.count++] = mxs.now.equation[mxs.now.rule[k]];
+    g[basis.count++] = qp_add(qp_pow(qp_variable(WQ_I), 2), wq_number(1));
+    qp_work = 0;
+    qp_work_limit = QP_WORK;
+    qp_exhausted = 0;
+    QpPoly r = qp_reduce(p, &basis, NULL);
+    mx_work(1 + qp_work / 16);
+    if (qp_exhausted) mx_stop("an expression is too large" RESOURCE_LIMIT(RESOURCE_SIZE));
+    return r;
+}
+/* 1 se p è zero per le equazioni del caso. */
+static int mx_zero(QpPoly p) { return !p.count || !mx_reduce(p).count; }
+
+/* Il prodotto di a e b, ridotto; a, mai zero per errore, se il lavoro è finito. */
+static QpPoly mx_product_reduced(QpPoly a, QpPoly b) { return mx_work((long long)a.count * b.count / 8) ? mx_reduce(wq_mul(a, b)) : a; }
+
+/* p riscritto nell'ordine dei monomi corrente. */
+static QpPoly mx_resorted(QpPoly p) {
+    int sorted = 1;
+    for (int k = 1; k < p.count && sorted; k++) sorted = qp_mono_cmp(p.t[k - 1].e, p.t[k].e) > 0;
+    QpTerm *t = sorted ? NULL : qp_alloc(p.count);
+    if (!t) return p;
+    memcpy(t, p.t, sizeof *t * (size_t)p.count);
+    return qp_from_terms(t, p.count);
+}
+
+/* 1 se p è un numero di \mathbb{Q}(i) diverso da zero. */
+static int mx_number_only(QpPoly p) {
+    for (int k = 0; k < p.count; k++) for (int v = 0; v < MX_LETTERS; v++) if (p.t[k].e[v]) return 0;
+    return p.count > 0;
+}
+
+/* 840a. LE LETTERE. */
+
+/* Una lettera nuova, la più alta nell'ordine dei monomi; con defined anche nel
+ * blocco delle lettere che una relazione definisce (91a). Un intero va invece in
+ * fondo: di 2x = m si vuole x = m/2, che mostra quali valori ha x. */
+static int mx_new_letter(MxLetterKind kind, const char *latex, int defined) {
+    MxCase *s = &mxs.now;
+    if (s->letters == MX_LETTERS) { mx_stop("too many letters at the same time" RESOURCE_LIMIT(RESOURCE_SIZE)); return 0; }
+    int v = s->letters++;
+    s->letter[v] = (MxLetter){.kind = kind, .conjugate = kind == MX_COMPLEX || kind == MX_UNIT ? -1 : v};
+    snprintf(s->letter[v].latex, sizeof s->letter[v].latex, "%s", latex);
+    qp_order_first(v, defined);
+    if (kind == MX_INTEGER) {
+        memmove(qp_order, qp_order + 1, QP_VARS - 1);
+        qp_order[QP_VARS - 1] = (unsigned char)v;
+        qp_scan_build();
+    }
+    wq->letters = s->letters;
+    return v;
+}
+
+/* Un numero complesso con il suo coniugato, se si tengono i coniugati. */
+static int mx_new_complex(const char *latex, int defined) {
+    int v = mx_new_letter(MX_COMPLEX, latex, defined);
+    if (!mxs.conjugates || mxs.why) return v;
+    char bar[40];
+    snprintf(bar, sizeof bar, "\\overline{%.26s}", latex);
+    int w = mx_new_letter(MX_COMPLEX, bar, defined);
+    mxs.now.letter[v].conjugate = w;
+    mxs.now.letter[w].conjugate = v;
+    return v;
+}
+
+/* Il coniugato di p come frazione num/den: un'unità che gira va nell'inversa
+ * di una lettera, quindi den è un monomio in unità. Ritorna 0 se di una
+ * lettera non si conosce il coniugato. */
+static int mx_conjugate(QpPoly p, QpPoly *num, QpPoly *den) {
+    const MxCase *s = &mxs.now;
+    int most[MX_LETTERS] = {0};
+    for (int v = 0; v < s->letters; v++) {
+        int d = qp_degree_in(p, v);
+        if (d <= 0) continue;
+        if (s->letter[v].conjugate < 0) return 0;
+        if (s->letter[v].turning) most[v] = d;
+    }
+    QpTerm *t = qp_alloc(p.count + 1);
+    if (!t) return 0;
+    for (int k = 0; k < p.count; k++) {
+        t[k] = p.t[k];
+        memset(t[k].e, 0, MX_LETTERS);
+        if (t[k].e[WQ_I]) t[k].c = frac_neg(t[k].c);
+        for (int v = 0; v < s->letters; v++) {
+            const MxLetter *l = &s->letter[v];
+            if (!p.t[k].e[v] && !most[v]) continue;
+            t[k].e[l->conjugate] = (unsigned char)(t[k].e[l->conjugate] + (l->turning ? most[v] - p.t[k].e[v] : p.t[k].e[v]));
+        }
+    }
+    *num = qp_from_terms(t, p.count);
+    *den = wq_number(1);
+    for (int v = 0; v < s->letters; v++) if (most[v]) *den = qp_mul(*den, qp_pow(qp_variable(s->letter[v].conjugate), most[v]));
+    return !failure;
+}
+
+/* p diviso per le potenze di unità comuni a tutti i suoi termini. */
+static QpPoly mx_unitless(QpPoly p) {
+    const MxCase *s = &mxs.now;
+    unsigned char common[QP_VARS] = {0};
+    QpPoly q;
+    for (int v = 0; p.count && v < s->letters; v++) {
+        if (s->letter[v].kind != MX_UNIT) continue;
+        common[v] = p.t[0].e[v];
+        for (int k = 1; k < p.count; k++) if (p.t[k].e[v] < common[v]) common[v] = p.t[k].e[v];
+    }
+    return qp_divide(p, qp_mul_term(wq_number(1), frac_int(1), common), &q) ? q : p;
+}
+
+/* Aggiunge p = 0, senza le unità in comune, e la sua coniugata se è un'altra
+ * equazione. La stessa regola, con lo stesso ordine, è nel verificatore: gli
+ * indici devono coincidere. */
+static void mx_push_zero(QpPoly p) {
+    MxCase *s = &mxs.now;
+    QpPoly num, den;
+    p = mx_unitless(wq_norm(p));
+    if (!p.count) return;
+    if (s->equations + 2 > MX_EQUATIONS) { mx_stop("too many equations in a case" RESOURCE_LIMIT(RESOURCE_SIZE)); return; }
+    s->equation[s->equations++] = p;
+    if (!mx_conjugate(p, &num, &den)) return;
+    num = mx_unitless(wq_norm(num));
+    if (!qp_equal(num, p) && !qp_equal(num, qp_scale(p, frac_int(-1)))) s->equation[s->equations++] = num;
+}
+
+/* Aggiunge p \ne 0; una costante non nulla non aggiunge niente. */
+static void mx_push_nonzero(QpPoly p) {
+    MxCase *s = &mxs.now;
+    p = wq_norm(p);
+    if (mx_number_only(p)) return;
+    if (s->nonzeros == MX_NONZEROS) { mx_stop("too many conditions in a case" RESOURCE_LIMIT(RESOURCE_SIZE)); return; }
+    s->nonzero[s->nonzeros++] = p;
+}
+
+/* 840b. LE FRAZIONI. */
+
+/* p senza i fattori che nel caso non si annullano: \pi, le unità e le quantità
+ * dichiarate diverse da zero. */
+static QpPoly mx_strip(QpPoly p) {
+    const MxCase *s = &mxs.now;
+    QpPoly q;
+    for (int v = 0; v < s->letters && p.count; v++) {
+        if (s->letter[v].kind != MX_UNIT && s->letter[v].kind != MX_PLAIN) continue;
+        while (p.count && qp_uses(p, v) && qp_divide(p, qp_variable(v), &q)) p = q;
+    }
+    for (int k = 0; k < s->nonzeros && !failure; k++) while (p.count && !mx_number_only(p) && wq_divide(p, s->nonzero[k], &q)) p = q;
+    return p;
+}
+
+/* 1 se p è scritto come prodotto di quantità non nulle. */
+static int mx_plain(QpPoly p) { return p.count && (mx_number_only(p) || mx_number_only(mx_strip(p))); }
+
+/* Aggiunge p alle quantità non nulle, perché p q si riduce a r che non lo è. */
+static void mx_apart(QpPoly p, QpPoly q, QpPoly r) {
+    mx_step("apart");
+    mx_step_polynomial(p);
+    mx_step_polynomial(q);
+    mx_step_polynomial(r);
+    mx_step("\n");
+    mx_push_nonzero(p);
+}
+
+/* 1 se p non si annulla nel caso corrente: è scritto come un prodotto di quantità
+ * non nulle, oppure lo diventa p, o p^2, dopo la riduzione. */
+static int mx_known(QpPoly p) {
+    if (mx_plain(p)) return 1;
+    QpPoly r = mx_reduce(p), q = wq_number(1);
+    if (!r.count) return 0;
+    if (!mx_plain(r)) {
+        if (r.count > 8) return 0;
+        q = p;
+        r = mx_reduce(wq_mul(r, r));
+    }
+    if (!mx_plain(r)) return 0;
+    mx_apart(p, q, r);
+    return !mxs.why;
+}
+
+/* num/den con i fattori comuni evidenti tolti e il denominatore razionale
+ * portato sopra. */
+static MxRat mx_fraction(QpPoly num, QpPoly den) {
+    QpPoly q;
+    num = wq_norm(num);
+    den = wq_norm(den);
+    if (!num.count) return (MxRat){num, wq_number(1)};
+    if (mx_number_only(den) && wq_inverse_constant(den, &q)) return (MxRat){wq_mul(num, q), wq_number(1)};
+    if (wq_divide(num, den, &q)) return (MxRat){q, wq_number(1)};
+    if (den.count == 1) {
+        /* Un monomio: se ne toglie la parte comune a tutti i termini. */
+        unsigned char common[QP_VARS];
+        memcpy(common, den.t[0].e, sizeof common);
+        for (int k = 0; k < num.count; k++) for (int v = 0; v < QP_VARS; v++) if (num.t[k].e[v] < common[v]) common[v] = num.t[k].e[v];
+        QpPoly monomial = qp_mul_term(wq_number(1), frac_int(1), common);
+        if (qp_divide(num, monomial, &q)) { num = q; qp_divide(den, monomial, &q); den = q; }
+    }
+    if (wq_constant(wq_lead(den))) {
+        Frac lead = frac_div(frac_int(1), wq_lead(den).t[0].c);
+        num = qp_scale(num, lead);
+        den = qp_scale(den, lead);
+    }
+    return (MxRat){num, den};
+}
+
+/* Un intero, o una lettera, come frazione. */
+static MxRat mx_integer_rat(long long v) { return (MxRat){wq_number(v), wq_number(1)}; }
+static MxRat mx_letter_rat(int v) { return (MxRat){qp_variable(v), wq_number(1)}; }
+
+/* a + f b. */
+static MxRat mx_sum(MxRat a, MxRat b, Frac f) {
+    QpPoly q;
+    if (qp_equal(a.den, b.den)) return mx_fraction(qp_add_scaled(a.num, b.num, f), a.den);
+    if (wq_divide(a.den, b.den, &q)) return mx_fraction(qp_add_scaled(a.num, wq_mul(b.num, q), f), a.den);
+    if (wq_divide(b.den, a.den, &q)) return mx_fraction(qp_add_scaled(wq_mul(a.num, q), b.num, f), b.den);
+    return mx_fraction(qp_add_scaled(wq_mul(a.num, b.den), wq_mul(b.num, a.den), f), wq_mul(a.den, b.den));
+}
+
+/* Il prodotto di due frazioni. */
+static MxRat mx_times(MxRat a, MxRat b) {
+    if (!mx_work((long long)a.num.count * b.num.count / 8)) return a;
+    a = mx_fraction(a.num, a.den);
+    MxRat p = mx_fraction(a.num, b.den), q = mx_fraction(b.num, a.den);
+    return mx_fraction(wq_mul(p.num, q.num), wq_mul(p.den, q.den));
+}
+
+/* a con il numeratore ridotto modulo le equazioni del caso. */
+static MxRat mx_reduced(MxRat a) { return mx_fraction(mx_reduce(a.num), a.den); }
+
+/* a/b; se non si sa che b è diverso da zero annota il divisore e ritorna 0. */
+static int mx_quotient(MxRat a, MxRat b, MxRat *out) {
+    if (!mx_known(b.num)) { mxs.need = MX_NONZERO; mxs.divisor = b.num; return 0; }
+    *out = mx_times(a, (MxRat){b.den, b.num});
+    return !failure;
+}
+
+/* Il coniugato di una frazione. */
+static int mx_conjugate_rat(MxRat a, MxRat *out) {
+    QpPoly n[2], d[2];
+    if (!mx_conjugate(a.num, &n[0], &n[1]) || !mx_conjugate(a.den, &d[0], &d[1])) return mx_stop("a conjugate is needed of a letter that has none");
+    *out = mx_fraction(wq_mul(n[0], d[1]), wq_mul(n[1], d[0]));
+    return !failure;
+}
+
+/* 1 se il valore a coincide con il suo coniugato. */
+static int mx_is_real(MxRat a) {
+    MxRat b;
+    return mx_conjugate_rat(a, &b) && mx_zero(mx_sum(a, b, frac_int(-1)).num);
+}
+
+/* 840a. LE UNITÀ. */
+
+/* La lettera di e^{m/D}, o di e^{i m/D} con turning, con m il monomio power; se
+ * non c'è la crea, insieme alla sua coniugata e alle relazioni con \pi. */
+static int mx_unit(int turning, const unsigned char *power) {
+    MxCase *s = &mxs.now;
+    for (int v = 0; v < s->letters; v++)
+        if (s->letter[v].kind == MX_UNIT && s->letter[v].turning == turning && !memcmp(s->letter[v].power, power, QP_VARS)) return v;
+    unsigned char bar[QP_VARS] = {0};
+    int known = 1, used = 0, whole = 1, turns = 0;
+    for (int v = 0; v < s->letters; v++) {
+        if (!power[v]) continue;
+        used++;
+        if (v == MX_PI_LETTER) turns = power[v];
+        else if (s->letter[v].kind != MX_INTEGER) whole = 0;
+        if (s->letter[v].conjugate < 0 || s->letter[v].turning) known = 0;
+        else bar[s->letter[v].conjugate] = (unsigned char)(bar[s->letter[v].conjugate] + power[v]);
+    }
+    int v = mx_new_letter(MX_UNIT, "", 0);
+    if (mxs.why) return 0;
+    s->letter[v].turning = turning;
+    memcpy(s->letter[v].power, power, QP_VARS);
+    mx_step("unit %d %d %d", v, turning, used);
+    for (int k = 0; k < v; k++) if (power[k]) mx_step(" %d %d", k, power[k]);
+    mx_step("\n");
+    if (known && memcmp(bar, power, QP_VARS)) {
+        int w = mx_new_letter(MX_UNIT, "", 0);
+        if (mxs.why) return 0;
+        s->letter[w].turning = turning;
+        memcpy(s->letter[w].power, bar, QP_VARS);
+        s->letter[v].conjugate = w;
+        s->letter[w].conjugate = v;
+    } else if (known) s->letter[v].conjugate = v;
+    if (turning && turns == 1 && whole) {
+        /* e^{i \pi n/D}: la potenza 2D vale 1; senza n è una radice primitiva. */
+        QpPoly u = qp_variable(v), p = qp_sub(qp_pow(u, 2 * mxs.grain), wq_number(1)), q;
+        if (used == 1) {
+            /* \Phi_{2D} = (u^{2D} - 1) diviso per i \Phi_d con d < 2D: basta togliere
+             * via via il massimo comune divisore con u^{d} - 1. */
+            for (int d = 1; d < 2 * mxs.grain; d++) {
+                if (2 * mxs.grain % d) continue;
+                QpPoly a = p, b = qp_sub(qp_pow(u, d), wq_number(1));
+                while (b.count && !failure) {
+                    while (a.count && qp_degree_in(a, v) >= qp_degree_in(b, v)) {
+                        int up = qp_degree_in(a, v) - qp_degree_in(b, v);
+                        a = qp_add_scaled(a, qp_mul(b, qp_pow(u, up)), frac_neg(frac_div(a.t[0].c, b.t[0].c)));
+                    }
+                    q = a; a = b; b = q;
+                }
+                if (qp_divide(p, a, &q)) p = qp_scale(q, frac_div(frac_int(1), q.t[0].c));
+            }
+        }
+        mx_push_zero(p);
+        if (used == 1 && mxs.grain % 2 == 0) mx_push_zero(qp_sub(qp_pow(u, mxs.grain / 2), qp_variable(WQ_I)));
+    }
+    return v;
+}
+
+/* e^{L}: un prodotto di potenze di unità, una per monomio di L. */
+static int mx_exponent(MxRat l, MxRat *out) {
+    l = mx_reduced(l);
+    if (!wq_constant(l.den)) return mx_stop("an exponent has a letter in its denominator");
+    QpPoly part[2] = {wq_number(1), wq_number(1)};
+    for (int k = 0; k < l.num.count && !failure && !mxs.why; k++) {
+        const QpTerm *t = &l.num.t[k];
+        Frac c = frac_mul(t->c, frac_int(mxs.grain));
+        unsigned char power[QP_VARS];
+        memcpy(power, t->e, sizeof power);
+        if (!frac_is_int(c)) {
+            if (!frac_is_big(c) && frac_den(c) * mxs.grain <= 12) mxs.finer = (int)frac_den(c) * mxs.grain;
+            return mx_stop("an exponent has a denominator that is too large" RESOURCE_LIMIT(RESOURCE_SIZE));
+        }
+        if (frac_is_big(c) || llabs(frac_num(c)) > MX_POWERS) return mx_stop("an exponent is too large" RESOURCE_LIMIT(RESOURCE_SIZE));
+        power[WQ_I] = 0;
+        int v = mx_unit(t->e[WQ_I] != 0, power);
+        if (!mxs.why) part[frac_sign(c) < 0] = qp_mul(part[frac_sign(c) < 0], qp_pow(qp_variable(v), (int)llabs(frac_num(c))));
+    }
+    *out = mx_fraction(part[0], part[1]);
+    return !failure && !mxs.why;
+}
+
+/* 840b. LE MATRICI. */
+
+/* Quante voci ha un valore: una se è un numero. */
+static int mx_cells_of(const MxValue *v) { return v->rows ? v->rows * v->cols : 1; }
+
+/* Una matrice di zeri; con rows = 0 il numero zero. */
+static MxValue mx_value(int rows, int cols) {
+    MxValue v = {.rows = rows, .cols = cols, .cell = arena_alloc(sizeof(MxRat) * (size_t)(rows ? rows * cols : 1))};
+    if (!v.cell) mx_stop("not enough memory for a matrix" RESOURCE_LIMIT(RESOURCE_MEMORY));
+    else for (int k = 0; k < mx_cells_of(&v); k++) v.cell[k] = mx_integer_rat(0);
+    return v;
+}
+
+/* Un numero. */
+static MxValue mx_scalar(MxRat r) {
+    MxValue v = mx_value(0, 0);
+    if (v.cell) v.cell[0] = r;
+    return v;
+}
+
+/* Il numero 0, o un multiplo dell'identità, scritto come matrice rows x cols. */
+static int mx_widen(MxValue *v, int rows, int cols) {
+    if (v->rows) return v->rows == rows && v->cols == cols ? 1 : mx_stop("two matrices have different sizes");
+    if (!v->scalar && v->cell[0].num.count) return mx_stop("a number is added to a matrix");
+    if (v->scalar && rows != cols) return mx_stop("the identity is not a rectangular matrix");
+    MxRat r = v->cell[0];
+    *v = mx_value(rows, cols);
+    for (int k = 0; k < rows && v->cell; k++) if (rows == cols) v->cell[k * cols + k] = r;
+    return !mxs.why;
+}
+
+/* Porta a e b alla stessa forma. */
+static int mx_align(MxValue *a, MxValue *b) {
+    if (a->rows) return mx_widen(b, a->rows, a->cols);
+    if (b->rows) return mx_widen(a, b->rows, b->cols);
+    if (a->scalar != b->scalar) {
+        MxValue *number = a->scalar ? b : a;
+        if (number->cell[0].num.count) return mx_stop("a number is added to a matrix");
+        number->scalar = 1;
+    }
+    return 1;
+}
+
+/* a + sign b. */
+static MxValue mx_combine(MxValue a, MxValue b, int sign) {
+    MxValue v = {0};
+    if (!mx_align(&a, &b)) return v;
+    v = mx_value(a.rows, a.cols);
+    v.scalar = a.scalar;
+    for (int k = 0; !mxs.why && k < mx_cells_of(&v); k++) v.cell[k] = mx_sum(a.cell[k], b.cell[k], frac_int(sign));
+    return v;
+}
+
+/* r a. */
+static MxValue mx_scaled(MxRat r, MxValue a) {
+    MxValue v = mx_value(a.rows, a.cols);
+    v.scalar = a.scalar;
+    for (int k = 0; !mxs.why && k < mx_cells_of(&v); k++) v.cell[k] = mx_times(r, a.cell[k]);
+    return v;
+}
+
+/* Il prodotto a b, con almeno un numero o righe per colonne. */
+static MxValue mx_multiply(MxValue a, MxValue b) {
+    if (!a.rows || !b.rows) {
+        MxValue v = !a.rows ? mx_scaled(a.cell[0], b) : mx_scaled(b.cell[0], a);
+        if (!v.rows) v.scalar = a.scalar || b.scalar;
+        return v;
+    }
+    /* Il prodotto riga per colonna di una riga e una colonna è un numero. */
+    if (a.cols != b.rows) { mx_stop("two matrices cannot be multiplied"); return a; }
+    MxValue v = mx_value(a.rows, b.cols);
+    for (int i = 0; i < a.rows; i++) for (int j = 0; j < b.cols; j++) for (int k = 0; k < a.cols && !mxs.why; k++) {
+        if (!a.cell[i * a.cols + k].num.count || !b.cell[k * b.cols + j].num.count) continue;
+        v.cell[i * v.cols + j] = mx_sum(v.cell[i * v.cols + j], mx_times(a.cell[i * a.cols + k], b.cell[k * b.cols + j]), frac_int(1));
+    }
+    return v;
+}
+
+/* La trasposta. */
+static MxValue mx_transposed(MxValue a) {
+    if (!a.rows) return a;
+    MxValue v = mx_value(a.cols, a.rows);
+    for (int i = 0; !mxs.why && i < a.rows; i++) for (int j = 0; j < a.cols; j++) v.cell[j * v.cols + i] = a.cell[i * a.cols + j];
+    return v;
+}
+
+/* L'identità di ordine n. */
+static MxValue mx_identity(int n) {
+    MxValue v = mx_value(n, n);
+    for (int k = 0; !mxs.why && k < n; k++) v.cell[k * n + k] = mx_integer_rat(1);
+    return v;
+}
+
+/* Il determinante delle righe da from in poi e delle colonne di used non
+ * ancora prese, per sviluppo lungo la prima riga. */
+static MxRat mx_minor(const MxValue *a, int from, unsigned taken) {
+    MxRat sum = mx_integer_rat(0);
+    int sign = 1;
+    if (from == a->rows) return mx_integer_rat(1);
+    for (int j = 0; j < a->cols && !failure; j++) {
+        if (taken >> j & 1) continue;
+        MxRat c = a->cell[from * a->cols + j];
+        if (c.num.count) sum = mx_sum(sum, mx_times(c, mx_minor(a, from + 1, taken | 1u << j)), frac_int(sign));
+        sign = -sign;
+    }
+    return sum;
+}
+
+/* 1 se a è una matrice quadrata; altrimenti ferma il tentativo. */
+static int mx_square_matrix(const MxValue *a) { return a->rows && a->rows == a->cols ? 1 : mx_stop("a square matrix was expected"); }
+
+/* L'inversa, dalla matrice dei cofattori. */
+static MxValue mx_inverse(MxValue a) {
+    MxRat det;
+    MxValue v = a;
+    if (!a.rows) { if (mx_quotient(mx_integer_rat(1), a.cell[0], &det)) { v = mx_scalar(det); v.scalar = a.scalar; } return v; }
+    if (!mx_square_matrix(&a)) return a;
+    det = mx_minor(&a, 0, 0);
+    if (!mx_quotient(mx_integer_rat(1), det, &det)) return a;
+    int n = a.rows;
+    v = mx_value(n, n);
+    for (int i = 0; i < n; i++) for (int j = 0; j < n && !mxs.why; j++) {
+        MxValue m = mx_value(n - 1 ? n - 1 : 1, n - 1 ? n - 1 : 1);
+        if (n == 1) m.cell[0] = mx_integer_rat(1);
+        for (int r = 0, k = 0; r < n; r++) for (int c = 0; c < n; c++) if (r != i && c != j) m.cell[k++] = a.cell[r * n + c];
+        v.cell[j * n + i] = mx_times(mx_sum(mx_integer_rat(0), mx_minor(&m, 0, 0), frac_int((i + j) % 2 ? -1 : 1)), det);
+    }
+    return v;
+}
+
+/* 1 se a e b sono la stessa matrice nel caso corrente. */
+static int mx_same(MxValue a, MxValue b) {
+    if (a.rows != b.rows || a.cols != b.cols) return 0;
+    for (int k = 0; k < mx_cells_of(&a); k++) if (!mx_zero(mx_sum(a.cell[k], b.cell[k], frac_int(-1)).num)) return 0;
+    return !mxs.why;
+}
+
+/* 840b. LE ESPRESSIONI. */
+
+static MxValue mx_evaluate(const MxNode *n, const MxEnvironment *env);
+
+/* Un valore fatto per indici ed esponenti: un intero fissato. */
+static int mx_fixed(const MxNode *n, const MxEnvironment *env, long long *v) {
+    MxValue x = mx_evaluate(n, env);
+    if (mxs.why || mxs.need || x.rows) return 0;
+    if (!wq_constant(x.cell[0].num) || !wq_constant(x.cell[0].den)) return mx_stop("an index or an exponent is not a fixed integer");
+    Frac f = x.cell[0].num.count ? x.cell[0].num.t[0].c : frac_int(0);
+    if (!frac_is_int(f) || frac_is_big(f)) return mx_stop("an index or an exponent is not a fixed integer");
+    *v = frac_num(f);
+    return 1;
+}
+
+/* Una tabella: di numeri, oppure a blocchi, dove lo 0 e la I prendono la forma
+ * del loro posto. */
+static MxValue mx_assemble(const MxNode *n, const MxEnvironment *env) {
+    int diagonal = n->kind == MX_DIAGONAL, rows = diagonal ? n->cols : n->rows, cols = n->cols;
+    int height[MX_ORDER] = {0}, width[MX_ORDER] = {0}, top[MX_ORDER + 1] = {0}, left[MX_ORDER + 1] = {0};
+    MxValue part[MX_ORDER * MX_ORDER], v = {0};
+    for (int k = 0; k < n->rows * n->cols; k++) {
+        part[k] = mx_evaluate(n->cell[k], env);
+        if (mxs.why || mxs.need) return v;
+        int i = diagonal ? k : k / cols, j = k % cols;
+        if (!part[k].rows) continue;
+        if ((height[i] && height[i] != part[k].rows) || (width[j] && width[j] != part[k].cols)) { mx_stop("the blocks of a matrix do not fit"); return v; }
+        height[i] = part[k].rows;
+        width[j] = part[k].cols;
+    }
+    for (int i = 0; i < rows; i++) top[i + 1] = top[i] + (height[i] ? height[i] : 1);
+    for (int j = 0; j < cols; j++) left[j + 1] = left[j] + (width[j] ? width[j] : 1);
+    if (top[rows] > MX_ORDER || left[cols] > MX_ORDER) { mx_stop("the matrix is too large" RESOURCE_LIMIT(RESOURCE_SIZE)); return v; }
+    v = mx_value(top[rows], left[cols]);
+    for (int k = 0; k < n->rows * n->cols && !mxs.why; k++) {
+        int i = diagonal ? k : k / cols, j = k % cols, h = top[i + 1] - top[i], w = left[j + 1] - left[j];
+        if (!part[k].rows && !part[k].scalar && h == 1 && w == 1) { v.cell[top[i] * v.cols + left[j]] = part[k].cell[0]; continue; }
+        if (!mx_widen(&part[k], h, w)) return v;
+        for (int r = 0; r < h; r++) for (int c = 0; c < w; c++) v.cell[(top[i] + r) * v.cols + left[j] + c] = part[k].cell[r * w + c];
+    }
+    return v;
+}
+
+/* e^{z}, \cos z, ... per un numero z, con le formule di Eulero. */
+static MxRat mx_function(MxKind kind, MxRat z) {
+    MxRat plus = z, minus = z, i = mx_letter_rat(WQ_I);
+    if (kind == MX_EXP) return mx_exponent(z, &plus) ? plus : z;
+    if (kind == MX_COS || kind == MX_SIN) z = mx_times(i, z);
+    if (!mx_exponent(z, &plus) || !mx_exponent(mx_sum(mx_integer_rat(0), z, frac_int(-1)), &minus)) return z;
+    MxRat sum = mx_sum(plus, minus, frac_int(kind == MX_SIN || kind == MX_SINH ? -1 : 1));
+    if (kind == MX_SIN) sum = mx_times(sum, mx_sum(mx_integer_rat(0), i, frac_int(-1)));
+    return mx_times(sum, (MxRat){qp_constant(frac_make(1, 2)), wq_number(1)});
+}
+
+/* Il valore di n. Se mancano un divisore non nullo o un esponenziale di matrice
+ * lo dice in mxs.need, e il valore non conta. */
+static MxValue mx_evaluate(const MxNode *n, const MxEnvironment *env) {
+    MxValue a = {0}, b = {0}, v = {0};
+    long long e, row, col = 1;
+    if (!mx_work(1) || mxs.need) return v;
+    switch (n->kind) {
+    case MX_NUMBER: return mx_scalar(mx_integer_rat(n->value));
+    case MX_IMAGINARY: return mx_scalar(mx_letter_rat(WQ_I));
+    case MX_PI: return mx_scalar(mx_letter_rat(MX_PI_LETTER));
+    case MX_LETTER:
+        while (env && env->id != n->id[0]) env = env->next;
+        if (!env) { mx_stop("a letter of the statement has no value"); return v; }
+        /* Il valore può venire da prima di un cambio d'ordine dei monomi. */
+        v = mx_value(env->value.rows, env->value.cols);
+        v.scalar = env->value.scalar;
+        for (int k = 0; !mxs.why && k < mx_cells_of(&v); k++) v.cell[k] = (MxRat){mx_resorted(env->value.cell[k].num), mx_resorted(env->value.cell[k].den)};
+        return v;
+    case MX_IDENTITY:
+        if (!n->a) { v = mx_scalar(mx_integer_rat(1)); v.scalar = 1; return v; }
+        if (!mx_fixed(n->a, env, &e)) return v;
+        if (e < 1 || e > MX_ORDER) { mx_stop("the matrix is too large" RESOURCE_LIMIT(RESOURCE_SIZE)); return v; }
+        return mx_identity((int)e);
+    case MX_TABLE: case MX_DIAGONAL: return mx_assemble(n, env);
+    case MX_POWER:
+        if (!mx_fixed(n->b, env, &e)) return v;
+        if (n->a->kind == MX_ABS) {
+            /* |z|^{2k} = (z \overline{z})^{k}. */
+            if (e % 2 || e < 0) { mx_stop("a modulus is read only with an even exponent"); return v; }
+            a = mx_evaluate(n->a->a, env);
+            if (mxs.why || mxs.need) return v;
+            if (a.rows || !mx_conjugate_rat(a.cell[0], &a.cell[0])) { mx_stop("the modulus of a matrix is not defined"); return v; }
+            b = mx_evaluate(n->a->a, env);
+            a = mx_scalar(mx_times(a.cell[0], b.cell[0]));
+            e /= 2;
+        } else a = mx_evaluate(n->a, env);
+        if (mxs.why || mxs.need) return v;
+        if (a.rows && !mx_square_matrix(&a)) return v;
+        if (e < -MX_POWERS || e > MX_POWERS) { mx_stop("an exponent is too large" RESOURCE_LIMIT(RESOURCE_SIZE)); return v; }
+        if (e < 0) { a = mx_inverse(a); e = -e; if (mxs.need) return v; }
+        v = a.rows ? mx_identity(a.rows) : mx_scalar(mx_integer_rat(1));
+        v.scalar = a.scalar;
+        while (e-- > 0 && !mxs.why) v = mx_multiply(v, a);
+        return v;
+    case MX_ENTRY:
+        a = mx_evaluate(n->a, env);
+        if (!mx_fixed(n->b, env, &row) || (n->c && !mx_fixed(n->c, env, &col))) return v;
+        if ((!n->c && a.cols > 1) || row < 1 || col < 1 || row > a.rows || col > a.cols) { mx_stop("an entry is outside its matrix"); return v; }
+        return mx_scalar(a.cell[(row - 1) * a.cols + col - 1]);
+    default: break;
+    }
+    a = mx_evaluate(n->a, env);
+    if (n->b && !mxs.why && !mxs.need) b = mx_evaluate(n->b, env);
+    if (mxs.why || mxs.need) return v;
+    switch (n->kind) {
+    case MX_ADD: return mx_combine(a, b, 1);
+    case MX_SUBTRACT: return mx_combine(a, b, -1);
+    case MX_NEGATE: return mx_scaled(mx_integer_rat(-1), a);
+    case MX_MULTIPLY: return mx_multiply(a, b);
+    case MX_COMMUTATOR: v = mx_multiply(a, b); return mx_combine(v, mx_multiply(b, a), -1);
+    case MX_DIVIDE:
+        if (b.rows || b.scalar) { mx_stop("a division by a matrix"); return v; }
+        v = mx_inverse(b);
+        return mxs.need ? v : mx_scaled(v.cell[0], a);
+    case MX_TRANSPOSE: return mx_transposed(a);
+    case MX_CONJUGATE: case MX_ADJOINT:
+        if (n->kind == MX_ADJOINT) a = mx_transposed(a);
+        v = mx_value(a.rows, a.cols);
+        v.scalar = a.scalar;
+        for (int k = 0; !mxs.why && k < mx_cells_of(&v); k++) mx_conjugate_rat(a.cell[k], &v.cell[k]);
+        return v;
+    case MX_RE: case MX_IM: {
+        MxRat bar;
+        if (a.rows || !mx_conjugate_rat(a.cell[0], &bar)) { mx_stop("the real part of a matrix is not read"); return v; }
+        bar = mx_sum(a.cell[0], bar, frac_int(n->kind == MX_RE ? 1 : -1));
+        if (n->kind == MX_IM) bar = mx_times(bar, mx_sum(mx_integer_rat(0), mx_letter_rat(WQ_I), frac_int(-1)));
+        return mx_scalar(mx_times(bar, (MxRat){qp_constant(frac_make(1, 2)), wq_number(1)}));
+    }
+    case MX_TRACE: case MX_DET:
+        if (!mx_square_matrix(&a)) return v;
+        if (n->kind == MX_DET) return mx_scalar(mx_minor(&a, 0, 0));
+        v = mx_scalar(mx_integer_rat(0));
+        for (int k = 0; k < a.rows && !mxs.why; k++) v.cell[0] = mx_sum(v.cell[0], a.cell[k * a.cols + k], frac_int(1));
+        return v;
+    case MX_CROSS:
+        if (a.rows * a.cols != 3 || b.rows * b.cols != 3 || a.rows != b.rows) { mx_stop("a cross product needs two vectors of three coordinates"); return v; }
+        v = mx_value(a.rows, a.cols);
+        for (int k = 0; k < 3 && !mxs.why; k++)
+            v.cell[k] = mx_sum(mx_times(a.cell[(k + 1) % 3], b.cell[(k + 2) % 3]), mx_times(a.cell[(k + 2) % 3], b.cell[(k + 1) % 3]), frac_int(-1));
+        return v;
+    case MX_EXP:
+        if (a.rows) {
+            if (!mx_square_matrix(&a)) return v;
+            for (int k = 0; k < mxs.now.closed; k++) if (mx_same(a, mxs.now.exponential[k].at)) return mxs.now.exponential[k].value;
+            mxs.need = MX_EXPONENTIAL;
+            mxs.matrix = a;
+            return v;
+        }
+        /* fall through */
+    case MX_COS: case MX_SIN: case MX_COSH: case MX_SINH:
+        if (a.rows) { mx_stop("a trigonometric function of a matrix is not read"); return v; }
+        v = mx_scalar(mx_function(n->kind, a.cell[0]));
+        v.scalar = a.scalar && n->kind == MX_EXP;
+        return v;
+    default: mx_stop("an expression is not read here"); return v;
+    }
+}
+
+/* 840c. L'ESPONENZIALE DI UNA MATRICE. */
+
+/* La radice quadrata di un razionale o del suo opposto, se è in \mathbb{Q}(i). */
+static int mx_constant_root(Frac c, QpPoly *root) {
+    Frac r;
+    int negative = frac_sign(c) < 0;
+    if (!qp_rational_root(negative ? frac_neg(c) : c, &r)) return 0;
+    *root = qp_scale(negative ? qp_variable(WQ_I) : wq_number(1), r);
+    return 1;
+}
+
+/* 1 se p usa solo lettere prima di known, e forse v. */
+static int mx_settled(QpPoly p, int known, int v) {
+    for (int w = known; w < mxs.now.letters; w++) if (w != v && qp_uses(p, w)) return 0;
+    return 1;
+}
+
+/* La radice quadrata di \Delta nel caso corrente: un polinomio nelle lettere prima
+ * di known che al quadrato dà \Delta modulo le equazioni. Si provano \Delta stesso,
+ * ridotto o meno un multiplo di un'equazione, e il quadrato di una lettera per un
+ * monomio. */
+static int mx_root(MxRat delta, int known, MxRat *root) {
+    const MxCase *s = &mxs.now;
+    QpPoly p = wq_mul(delta.num, delta.den), square, r;
+    for (int k = -2; k < s->equations && !failure; k++) {
+        const QpPoly h = k < 0 ? qp_zero() : s->equation[k];
+        for (int j = 0; j < (k < 0 ? 1 : h.count); j++) {
+            QpPoly q = k == -1 ? mx_reduce(p) : p;
+            if (k >= 0) {
+                int i = 0;
+                while (i < p.count && memcmp(p.t[i].e, h.t[j].e, QP_VARS)) i++;
+                if (i == p.count) continue;
+                q = wq_norm(qp_add_scaled(p, h, frac_neg(frac_div(p.t[i].c, h.t[j].c))));
+            }
+            if (!q.count || !mx_settled(q, known, -1) || !mx_work(1)) continue;
+            Frac c = q.t[0].c;
+            if (qp_square_root(qp_scale(q, frac_div(frac_int(1), c)), &square) && mx_constant_root(c, &r)) { *root = mx_fraction(wq_mul(r, square), delta.den); return 1; }
+        }
+    }
+    /* p = q (v m)^2, con m^2 la parte quadrata del monomio comune a tutto p. */
+    unsigned char common[QP_VARS] = {0};
+    for (int v = 0; p.count && v < MX_LETTERS; v++) {
+        int least = 255;
+        for (int k = 0; k < p.count; k++) if (p.t[k].e[v] < least) least = p.t[k].e[v];
+        common[v] = (unsigned char)(least / 2);
+    }
+    QpPoly m = qp_mul_term(wq_number(1), frac_int(1), common), rest;
+    if (!p.count || !qp_divide(p, qp_mul(m, m), &rest) || !(rest = mx_reduce(rest)).count) return 0;
+    for (int v = 0; v < known && !failure; v++) {
+        QpPoly q = mx_reduce(qp_pow(qp_variable(v), 2));
+        if (q.count != rest.count || memcmp(q.t[0].e, rest.t[0].e, QP_VARS)) continue;
+        Frac c = frac_div(rest.t[0].c, q.t[0].c);
+        if (!qp_equal(qp_scale(q, c), rest) || !mx_constant_root(c, &r)) continue;
+        *root = mx_fraction(wq_mul(r, wq_mul(m, qp_variable(v))), delta.den);
+        return 1;
+    }
+    return 0;
+}
+
+/* Il valore in x del polinomio monico con coefficienti c[0..d-1], c[d] = 1. */
+static MxRat mx_horner(const MxRat *c, int d, MxRat x) {
+    MxRat y = mx_integer_rat(1);
+    for (int k = d - 1; k >= 0; k--) y = mx_reduced(mx_sum(mx_times(y, x), c[k], frac_int(1)));
+    return y;
+}
+
+/* Che cosa manca a mx_spectrum(): niente, un caso su un polinomio, una lettera
+ * nuova radice di un polinomio monico. */
+typedef enum { MX_FOUND, MX_SPLIT, MX_ADJOIN, MX_LOST } MxSpectrum;
+
+/* Gli autovalori di a in root[], i ripetuti uno accanto all'altro. Con
+ * MX_SPLIT mette in *question il polinomio su cui dividersi, con MX_ADJOIN in
+ * poly[0..*degree-1] il polinomio di cui serve una radice. */
+static MxSpectrum mx_spectrum(MxValue a, MxRat *root, QpPoly *question, MxRat *poly, int *degree) {
+    int n = a.rows, found = 0, d = n;
+    MxRat c[MX_ORDER + 1], left[MX_ORDER];
+    /* M_1 = I, c_{n-k} = -tr(A M_k)/k, M_{k+1} = A M_k + c_{n-k} I. */
+    MxValue m = mx_identity(n);
+    for (int k = 1; k <= n && !mxs.why; k++) {
+        MxRat trace = mx_integer_rat(0);
+        m = mx_multiply(a, m);
+        for (int j = 0; j < n; j++) trace = mx_sum(trace, m.cell[j * n + j], frac_int(1));
+        c[n - k] = mx_reduced(mx_times(trace, (MxRat){qp_constant(frac_make(-1, k)), wq_number(1)}));
+        for (int j = 0; j < n; j++) m.cell[j * n + j] = mx_sum(m.cell[j * n + j], c[n - k], frac_int(1));
+    }
+    if (mxs.why || failure) return MX_LOST;
+    static const int small[][2] = {{0, 0}, {1, 0}, {-1, 0}, {2, 0}, {-2, 0}, {3, 0}, {-3, 0}, {0, 1}, {0, -1}, {0, 2}, {0, -2}, {1, 1}, {1, -1}, {-1, 1}, {-1, -1}};
+    int numbers = (int)(sizeof small / sizeof *small);
+    for (int k = 0; k < n + numbers && d > 0 && !mxs.why; k++) {
+        MxRat x = k < n ? mx_reduced(a.cell[k * n + k]) : (MxRat){qp_add_scaled(wq_number(small[k - n][0]), qp_variable(WQ_I), frac_int(small[k - n][1])), wq_number(1)};
+        if (k >= n && d <= 2 && k > n) break;
+        while (d > 0 && !mxs.why && !mx_horner(c, d, x).num.count) {
+            root[found++] = x;
+            /* Divisione per t - x: q_{d-1} = 1, q_{k-1} = c_k + x q_k. */
+            MxRat q[MX_ORDER];
+            q[d - 1] = mx_integer_rat(1);
+            for (int j = d - 1; j > 0; j--) q[j - 1] = mx_reduced(mx_sum(c[j], mx_times(x, q[j]), frac_int(1)));
+            d--;
+            for (int j = 0; j < d; j++) c[j] = q[j];
+        }
+    }
+    if (mxs.why || failure) return MX_LOST;
+    if (d == 1) root[found++] = mx_reduced(mx_sum(mx_integer_rat(0), c[0], frac_int(-1))), d = 0;
+    if (d == 2) {
+        MxRat half = mx_times(c[1], (MxRat){qp_constant(frac_make(-1, 2)), wq_number(1)}), delta = mx_reduced(mx_sum(mx_times(half, half), c[0], frac_int(-1))), r;
+        if (!delta.num.count) { root[found++] = half; root[found++] = half; d = 0; }
+        else if (mx_root(delta, mxs.now.letters, &r)) { root[found++] = mx_reduced(mx_sum(half, r, frac_int(1))); root[found++] = mx_reduced(mx_sum(half, r, frac_int(-1))); d = 0; }
+        else if (!mx_known(delta.num)) { *question = delta.num; return MX_SPLIT; }
+        else { poly[0] = mx_sum(mx_integer_rat(0), delta, frac_int(-1)); poly[1] = mx_integer_rat(0); *degree = 2; return MX_ADJOIN; }
+    }
+    if (mxs.why || failure) return MX_LOST;
+    if (d) { memcpy(poly, c, sizeof *c * (size_t)d); *degree = d; return MX_ADJOIN; }
+    /* Raggruppa le radici uguali; una differenza ignota è un caso da dividere. */
+    memcpy(left, root, sizeof *root * (size_t)n);
+    for (int k = 0, rest = n; k < n;) {
+        MxRat x = left[0];
+        int kept = 0;
+        for (int j = 0; j < rest; j++) {
+            QpPoly gap = mx_reduced(mx_sum(left[j], x, frac_int(-1))).num;
+            if (!gap.count) root[k++] = x;
+            else if (mx_known(gap)) left[kept++] = left[j];
+            else { *question = gap; return MX_SPLIT; }
+        }
+        rest = kept;
+    }
+    return MX_FOUND;
+}
+
+/* Calcola e^{A} con la formula di Newton, scrive il passo exponential e lo
+ * aggiunge al caso. root sono gli autovalori, i ripetuti vicini. */
+static int mx_register(MxValue a, const MxRat *root) {
+    int n = a.rows, group[MX_ORDER], groups = 0, first[MX_ORDER];
+    /* f[i][j][g][p] è il coefficiente di t^{p} e^{\mu_g t} nella differenza
+     * divisa f[\mu_i, ..., \mu_j]; basta la riga corrente. */
+    static MxRat f[MX_ORDER][MX_ORDER][MX_ORDER];
+    if (mxs.now.closed == MX_CLOSED) return mx_stop("too many exponentials of matrices" RESOURCE_LIMIT(RESOURCE_SIZE));
+    for (int k = 0; k < n; k++) {
+        if (!k || !qp_equal(root[k].num, root[k - 1].num) || !qp_equal(root[k].den, root[k - 1].den)) first[groups++] = k;
+        group[k] = groups - 1;
+    }
+    MxValue part[MX_ORDER][MX_ORDER], power = mx_identity(n);
+    for (int g = 0; g < groups; g++) for (int p = 0; p < n; p++) part[g][p] = mx_value(n, n);
+    for (int i = 0; i < n; i++) for (int g = 0; g < groups; g++) for (int p = 0; p < n; p++) f[i][g][p] = mx_integer_rat(g == group[i] && !p);
+    for (int j = 0; j < n && !mxs.why && !failure; j++) {
+        /* All'inizio del giro f[i] è f[\mu_i, ..., \mu_{i+j}]: il termine j usa i = 0. */
+        for (int g = 0; g < groups; g++) for (int p = 0; p < n; p++) if (f[0][g][p].num.count) part[g][p] = mx_combine(part[g][p], mx_scaled(f[0][g][p], power), 1);
+        MxValue step = a;
+        step.cell = arena_alloc(sizeof *step.cell * (size_t)(n * n));
+        if (!step.cell) return mx_stop("not enough memory for a matrix" RESOURCE_LIMIT(RESOURCE_MEMORY));
+        memcpy(step.cell, a.cell, sizeof *step.cell * (size_t)(n * n));
+        for (int k = 0; k < n; k++) step.cell[k * n + k] = mx_sum(step.cell[k * n + k], root[j], frac_int(-1));
+        power = mx_multiply(power, step);
+        for (int k = 0; k < n * n; k++) power.cell[k] = mx_reduced(power.cell[k]);
+        long long factorial = 1;
+        for (int k = 2; k <= j + 1; k++) factorial *= k;
+        for (int i = 0; i + j + 1 < n && !mxs.why; i++) {
+            int last = i + j + 1;
+            if (group[i] == group[last]) {
+                /* Nodi tutti uguali: t^{j+1}/(j+1)! e^{\mu t}. */
+                for (int g = 0; g < groups; g++) for (int p = 0; p < n; p++)
+                    f[i][g][p] = g == group[i] && p == j + 1 ? (MxRat){qp_constant(frac_make(1, factorial)), wq_number(1)} : mx_integer_rat(0);
+                continue;
+            }
+            MxRat gap = mx_reduced(mx_sum(root[last], root[i], frac_int(-1)));
+            for (int g = 0; g < groups; g++) for (int p = 0; p < n; p++)
+                if (!mx_quotient(mx_sum(f[i + 1][g][p], f[i][g][p], frac_int(-1)), gap, &f[i][g][p])) return mx_stop("two eigenvalues cannot be told apart");
+        }
+    }
+    if (mxs.why || failure) return 0;
+    /* Le unità si creano prima del passo: il verificatore le trova già lì. */
+    MxValue whole = mx_value(n, n);
+    MxRat e[MX_ORDER];
+    for (int g = 0; g < groups; g++) if (!mx_exponent(root[first[g]], &e[g])) return 0;
+    mx_step("exponential %d", n);
+    for (int k = 0; k < n * n; k++) mx_step_fraction(a.cell[k]);
+    mx_step(" %d\n", groups);
+    for (int g = 0; g < groups; g++) {
+        int top = 0;
+        for (int p = 0; p < n; p++) for (int k = 0; k < n * n; k++) { part[g][p].cell[k] = mx_reduced(part[g][p].cell[k]); if (part[g][p].cell[k].num.count) top = p; }
+        mx_step("rate");
+        mx_step_fraction(root[first[g]]);
+        mx_step(" %d", top);
+        for (int p = 0; p <= top; p++) for (int k = 0; k < n * n; k++) mx_step_fraction(part[g][p].cell[k]);
+        mx_step("\n");
+    }
+    for (int g = 0; g < groups; g++) for (int p = 0; p < n; p++) whole = mx_combine(whole, mx_scaled(e[g], part[g][p]), 1);
+    for (int k = 0; k < n * n; k++) whole.cell[k] = mx_reduced(whole.cell[k]);
+    mxs.now.exponential[mxs.now.closed].at = a;
+    mxs.now.exponential[mxs.now.closed++].value = whole;
+    return !mxs.why && !failure;
+}
+/* =============================================================================
+ * 841. MATRICI ED ESPONENZIALI CON LETTERE: LA RICERCA
+ * =============================================================================
+ *
+ * 841a. Il tableau. Un caso è un elenco di formule supposte vere, o false, con le
+ * equazioni P = 0 e le condizioni N \ne 0 che ne sono uscite. Si vuole mostrare
+ * che nessun valore delle lettere le soddisfa tutte. Le mosse, che sono anche i
+ * passi del certificato:
+ *
+ *   open k         una formula si smonta senza dividere: \land, \exists x (una
+ *                  lettera nuova), un'uguaglianza (un'equazione per voce), un
+ *                  confronto (V > 0 vuol dire V = r^{2} con r reale non nullo);
+ *   split k        una formula si divide: \lor, \implies, \iff, una matrice
+ *                  diversa da un'altra, o non reale (in almeno una voce);
+ *   use k ...      un \forall x si usa con un valore di x, scritto;
+ *   case P         P = 0 oppure P \ne 0;
+ *   root P         una lettera nuova, radice complessa di P;
+ *   derive P ...   una combinazione delle equazioni: la base di Gröbner;
+ *   apart P Q R    P Q = R e R è un prodotto di quantità non nulle: P \ne 0;
+ *   squares ...    \sum c_j |P_j|^{2} = 0 con c_j > 0: ogni P_j è zero;
+ *   cancel P ...   P per un prodotto di quantità non nulle è zero: P = 0;
+ *   factor i ...   un'equazione che è un prodotto: un caso per fattore;
+ *   carry v k L    l'esponente dell'unità v vale L: v^{k} = e^{k L/D};
+ *   logarithm L    e^{L} = 1: L = 2 \pi i m con m intero;
+ *   angle P        |P| = 1: P = e^{i t/D} con t reale;
+ *   nonzero P      P \ne 0: P = e^{z/D} con z complesso;
+ *   positive P R   P = R^{2} con R reale non nullo: P = e^{r/D} con r reale;
+ *   restart        cambia l'ordine dei monomi: la base si rifà da capo;
+ *   vanishes ...   un prodotto di quantità non nulle è zero: caso chiuso;
+ *   impossible i   l'equazione i non può valere: caso chiuso.
+ *
+ * Una costante non nulla è certa anche con gli esponenziali: gli e^{\alpha_j}
+ * con \alpha_j algebrici distinti sono linearmente indipendenti sui numeri
+ * algebrici (Lindemann e Weierstrass), e \pi è trascendente.
+ *
+ * 841b. L'ordine. Prima ciò che non divide, poi gli esponenziali e i divisori
+ * che mancano ai valori, le disgiunzioni con meno casi, i fattori, per ultimi i
+ * valori da dare ai \forall. Non si torna mai indietro: usare un \forall una volta di
+ * più aggiunge solo un fatto vero, quindi un valore mal scelto costa tempo e
+ * non correttezza. Il lavoro è contato.
+ *
+ * 841c. I testimoni. Per usare \forall x\ \varphi(x) contro il caso servono valori di x
+ * che rendano \varphi falsa. Si prova a supporre \varphi falsa per lettere x ignote, si
+ * smonta, e si risolve: con tutte le altre ignote nel primo blocco la base di
+ * Gröbner contiene i polinomi che legano una sola ignota alle lettere del caso
+ * (la teoria dell'eliminazione). Un'ignota senza equazioni è libera, e prende un
+ * valore piccolo; se si trova solo e^{i x/D} = P, il valore è l'angolo di P. Quello
+ * che si trova qui è una proposta: il passo use e ciò che segue la controllano.
+ */
+
+#define MX_DEPTH_LIMIT 40      /* casi uno dentro l'altro */
+#define MX_CANDIDATES 300       /* valori provati per lo stesso \forall in un caso */
+#define MX_CHOICES 8           /* scelte fra rami e radici per la stessa variazione */
+#define MX_SCRATCH 60000       /* lavoro per cercare un testimone */
+
+/* L'esito di un tentativo di smontare una formula. */
+typedef enum { MX_LATER, MX_DONE, MX_ASK } MxOpened;
+
+static QpPoly mx_question;      /* il polinomio su cui dividere, con MX_ASK, o di cui serve una radice */
+static int mx_unknown;          /* la lettera di quest'ultimo che va sostituita dalla radice */
+static int mx_close(int depth);
+
+/* 841d. COME SI SCRIVE. */
+
+/* Aggiunge a out il monomio delle lettere di power, con le unità raccolte in un
+ * solo esponenziale. */
+static void mx_monomial_latex(const unsigned char *power, char *out, size_t size) {
+    const MxCase *s = &mxs.now;
+    int units = 0;
+    for (int v = 0; v < s->letters; v++) {
+        if (s->letter[v].kind == MX_UNIT) { units += power[v] != 0; continue; }
+        if (power[v]) text_add(out, size, power[v] > 1 ? "%s^{%d}" : "%s", s->letter[v].latex, power[v]);
+        if (power[v] && s->letter[v].latex[0] == '\\' && isalpha((unsigned char)s->letter[v].latex[strlen(s->letter[v].latex) - 1])) text_add(out, size, " ");
+    }
+    if (power[WQ_I]) text_add(out, size, "i");
+    if (!units) return;
+    text_add(out, size, "e^{");
+    for (int v = 0, first = 1; v < s->letters; v++) {
+        if (s->letter[v].kind != MX_UNIT || !power[v]) continue;
+        Frac c = frac_make(power[v], mxs.grain);
+        text_add(out, size, first ? "" : "+");
+        if (!frac_same(c, frac_int(1))) frac_latex(c, out, size);
+        if (s->letter[v].turning) text_add(out, size, "i");
+        size_t before = strlen(out);
+        mx_monomial_latex(s->letter[v].power, out, size);
+        if (strlen(out) == before && frac_same(c, frac_int(1)) && !s->letter[v].turning) text_add(out, size, "1");
+        first = 0;
+    }
+    text_add(out, size, "}");
+}
+
+/* Scrive p in out. */
+static void mx_polynomial_latex(QpPoly p, char *out, size_t size) {
+    if (!p.count) text_add(out, size, "0");
+    for (int k = 0; k < p.count; k++) {
+        Frac c = p.t[k].c, one = frac_int(1);
+        size_t start = strlen(out);
+        text_add(out, size, frac_sign(c) < 0 ? "-" : k ? "+" : "");
+        if (frac_sign(c) < 0) c = frac_neg(c);
+        size_t sign = strlen(out);
+        if (!frac_same(c, one)) frac_latex(c, out, size);
+        size_t before = strlen(out);
+        mx_monomial_latex(p.t[k].e, out, size);
+        if (strlen(out) == before && sign == before) text_add(out, size, "1");
+        if (strlen(out) + 80 > size) { out[start] = 0; text_add(out, size, "+\\cdots"); return; }
+    }
+}
+
+/* Una frazione, in LaTeX. */
+static void mx_fraction_latex(MxRat r, char *out, size_t size) {
+    if (wq_constant(r.den)) { mx_polynomial_latex(r.num, out, size); return; }
+    text_add(out, size, "\\frac{");
+    mx_polynomial_latex(r.num, out, size);
+    text_add(out, size, "}{");
+    mx_polynomial_latex(r.den, out, size);
+    text_add(out, size, "}");
+}
+
+/* Un numero o una matrice, in LaTeX. */
+static void mx_value_latex(MxValue v, char *out, size_t size) {
+    if (!v.rows) { mx_fraction_latex(v.cell[0], out, size); return; }
+    text_add(out, size, "\\begin{pmatrix} ");
+    for (int k = 0; k < v.rows * v.cols; k++) {
+        mx_fraction_latex(v.cell[k], out, size);
+        text_add(out, size, k + 1 == v.rows * v.cols ? " " : (k + 1) % v.cols ? " & " : " \\\\ ");
+    }
+    text_add(out, size, "\\end{pmatrix}");
+}
+
+/* Un polinomio nella dimostrazione. */
+static const char *mx_shown(QpPoly p) {
+    static char text[2][1500];
+    static int turn;
+    char *out = text[turn ^= 1];
+    *out = 0;
+    mx_polynomial_latex(p, out, sizeof text[0]);
+    return out;
+}
+
+/* 841a. LA BASE E LE CONTRADDIZIONI. */
+
+/* Un prodotto diverso da zero ha tutti i fattori diversi da zero: li aggiunge. */
+static void mx_refine(void) {
+    MxCase *s = &mxs.now;
+    WqFactors f;
+    for (; s->refined < s->nonzeros && !mxs.why; s->refined++) {
+        QpPoly n = s->nonzero[s->refined], q;
+        if (n.count > 40 || !wq_factorize(n, &f) || wq->roots) { wq->roots = 0; continue; }
+        for (int j = 0; j < f.count && (f.count > 1 || f.power[0] > 1); j++)
+            if (!mx_plain(f.p[j]) && wq_divide(n, f.p[j], &q)) mx_apart(f.p[j], q, n);
+    }
+}
+
+/* Aggiorna la base di Gröbner con le equazioni nuove; ogni elemento nuovo è un
+ * passo derive con i suoi cofattori. */
+static int mx_refresh(void) {
+    MxCase *s = &mxs.now;
+    mx_refine();
+    if (s->seen == s->equations || mxs.why) return !mxs.why;
+    QpPoly h[MX_EQUATIONS + 1];
+    int from[MX_EQUATIONS + 1], m = 0;
+    for (int k = 0; k < s->rules; k++) { from[m] = s->rule[k]; h[m++] = s->equation[s->rule[k]]; }
+    for (int k = s->seen; k < s->equations; k++) { from[m] = k; h[m++] = s->equation[k]; }
+    from[m] = -1;
+    h[m++] = qp_add(qp_pow(qp_variable(WQ_I), 2), wq_number(1));
+    size_t mark = arena_used;
+    QpBasis basis;
+    qp_work = 0;
+    qp_work_limit = mxs.left * 8 < QP_WORK ? mxs.left * 8 : QP_WORK;
+    qp_exhausted = 0;
+    int whole = qp_groebner(h, m, !mxs.silent, &basis);
+    /* Le coppie della base costano anche quando si riducono a zero. */
+    mx_work(1 + qp_work / 8 + (long long)basis.count * basis.count / 4);
+    if (!whole) { failure = NULL; return mx_stop("the equations of a case are too many or too large" RESOURCE_LIMIT(RESOURCE_WORK)); }
+    /* Restano gli elementi con il termine direttivo non multiplo di un altro. */
+    QpPoly kept[MX_EQUATIONS];
+    int index[MX_EQUATIONS], count = 0;
+    for (int k = 0; k < basis.count; k++) {
+        int needed = 1, known = -2;
+        for (int j = 0; j < basis.count && needed; j++)
+            if (j != k && qp_mono_divides(basis.g[j].t[0].e, basis.g[k].t[0].e) && (j < k || memcmp(basis.g[j].t[0].e, basis.g[k].t[0].e, QP_VARS))) needed = 0;
+        if (!needed) continue;
+        for (int j = 0; j < m; j++) if (qp_equal(h[j], basis.g[k])) { known = from[j]; if (known < 0 || known >= s->seen) continue; break; }
+        if (known == -1) continue;
+        if (count == MX_EQUATIONS) return mx_stop("too many equations in a case" RESOURCE_LIMIT(RESOURCE_SIZE));
+        /* Il resto dei termini si riduce, con i suoi cofattori: ogni elemento ha così la forma più corta. */
+        QpPoly *used = arena_alloc(sizeof *used * (size_t)m);
+        if (!used) return mx_stop("not enough memory for the equations" RESOURCE_LIMIT(RESOURCE_MEMORY));
+        for (int j = 0; j < m; j++) used[j] = qp_zero();
+        QpPoly g = basis.g[k], tail = qp_reduce((QpPoly){g.count - 1, g.t + 1}, &basis, basis.cof ? used : NULL);
+        g = qp_add((QpPoly){1, g.t}, tail);
+        for (int j = 0; j < m; j++) used[j] = basis.cof ? wq_norm(qp_sub(basis.cof[k * m + j], used[j])) : qp_zero();
+        known = -2;
+        for (int j = 0; j < s->rules; j++) if (qp_equal(h[j], g)) known = from[j];
+        /* Un'equazione appena entrata va comunque ricavata: solo i passi derive sono regole. */
+        int rule = -1;
+        for (int j = 0; j < s->rules; j++) if (s->rule[j] == known) rule = known;
+        if (rule < 0 && !mxs.silent) {
+            int parts = 0;
+            for (int j = 0; j < m; j++) parts += from[j] >= 0 && used[j].count > 0;
+            cert_add("derive");
+            wq_cert_poly(g);
+            cert_add(" %d", parts);
+            for (int j = 0; j < m; j++) if (from[j] >= 0 && used[j].count) { cert_add(" %d", from[j]); wq_cert_poly(used[j]); }
+            cert_add("\n");
+        }
+        index[count] = rule;
+        kept[count++] = g;
+    }
+    if (!qp_keep(mark, kept, count)) return mx_stop("not enough memory for the equations" RESOURCE_LIMIT(RESOURCE_MEMORY));
+    for (int k = 0; k < count; k++) {
+        if (index[k] < 0) {
+            if (s->equations == MX_EQUATIONS) return mx_stop("too many equations in a case" RESOURCE_LIMIT(RESOURCE_SIZE));
+            index[k] = s->equations;
+            s->equation[s->equations++] = kept[k];
+        }
+        s->rule[k] = index[k];
+    }
+    s->rules = count;
+    s->seen = s->equations;
+    return !failure;
+}
+
+/* 1 se p, un polinomio in \pi, i e lettere intere, non può essere zero. \pi è
+ * trascendente su \mathbb{Q}(i): dovrebbero annullarsi tutti i coefficienti delle sue
+ * potenze, parte reale e parte immaginaria. Ognuno è un polinomio nelle lettere
+ * intere, e i valori di \sum a_j m_j, con m_j interi, sono multipli del massimo comun
+ * divisore degli a_j: non arrivano a -c se c non lo è. */
+static int mx_no_integers(QpPoly p) {
+    for (int k = 0; k < p.count; k++) {
+        Frac g = frac_int(0), constant = frac_int(0);
+        for (int j = 0; j < p.count; j++) {
+            int letters = 0;
+            if (p.t[j].e[MX_PI_LETTER] != p.t[k].e[MX_PI_LETTER] || p.t[j].e[WQ_I] != p.t[k].e[WQ_I]) continue;
+            for (int v = 0; v < WQ_I; v++) letters |= v != MX_PI_LETTER && p.t[j].e[v];
+            if (letters) g = frac_gcd(g, p.t[j].c);
+            else constant = p.t[j].c;
+        }
+        if (frac_is_zero(constant)) continue;
+        if (frac_is_zero(g) || !frac_is_int(frac_div(constant, g))) return 1;
+    }
+    return 0;
+}
+
+/* 1 se il polinomio p non può essere zero, qualunque valore abbiano le lettere
+ * del caso: per gli interi e \pi vedi sopra; un polinomio non nullo nei soli e^{1/D} e
+ * e^{i/D} no, perché sono algebricamente indipendenti (Lindemann e Weierstrass). */
+static int mx_never_zero(QpPoly p) {
+    const MxCase *s = &mxs.now;
+    int constants = 0;
+    static const unsigned char none[QP_VARS];
+    if (!p.count) return 0;
+    if (mx_number_only(p)) return 1;
+    for (int v = 0; v < s->letters; v++) {
+        if (!qp_uses(p, v)) continue;
+        if (v == MX_PI_LETTER || s->letter[v].kind == MX_INTEGER) constants |= 1;
+        else if (s->letter[v].kind == MX_UNIT && !memcmp(s->letter[v].power, none, QP_VARS)) constants |= 2;
+        else return 0;
+    }
+    return constants == 1 ? mx_no_integers(p) : constants == 2;
+}
+
+/* Cerca una contraddizione fra le equazioni e le condizioni; se c'è scrive il
+ * passo che chiude il caso. */
+static int mx_contradiction(void) {
+    MxCase *s = &mxs.now;
+    for (int k = 0; k < s->rules; k++) {
+        QpPoly p = s->equation[s->rule[k]];
+        int integers = 0;
+        if (!mx_never_zero(p)) continue;
+        for (int v = 0; v < s->letters; v++) integers |= s->letter[v].kind == MX_INTEGER && qp_uses(p, v);
+        mx_step("impossible %d\n", s->rule[k]);
+        if (mx_number_only(p)) mx_say("The equations of this case have no common solution: a combination of them is $%s=0$. ", mx_shown(p));
+        else mx_say("But $%s=0$ is impossible%s. ", mx_shown(p), integers ? ", because the letters are integers and a constant term is not a multiple of the other coefficients" : "");
+        return 1;
+    }
+    for (int k = 0; k < s->nonzeros && !mxs.why; k++) {
+        if (!mx_zero(s->nonzero[k])) continue;
+        mx_step("vanishes 1 %d 1\n", k);
+        mx_say("The equations give $%s=0$, against the hypothesis. ", mx_shown(s->nonzero[k]));
+        return 1;
+    }
+    if (s->nonzeros < 2 || s->nonzeros > 8 || !s->rules) return 0;
+    /* Il prodotto di tutte le quantità non nulle, e il suo quadrato. */
+    QpPoly product = wq_number(1);
+    for (int k = 0; k < s->nonzeros && !mxs.why; k++) if ((product = mx_product_reduced(product, mx_reduce(s->nonzero[k]))).count > 40) return 0;
+    for (int e = 1; e <= 2 && !mxs.why; e++) {
+        if (e == 2) product = mx_product_reduced(product, product);
+        if (!product.count) {
+            mx_step("vanishes %d", s->nonzeros);
+            for (int k = 0; k < s->nonzeros; k++) mx_step(" %d %d", k, e);
+            mx_step("\n");
+            mx_say("The equations make a product of nonzero quantities vanish. ");
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* 841a. LE MOSSE CHE NON DIVIDONO. */
+
+/* p = \pm \sum c_j P_j \overline{P_j} con c_j > 0: con lettere tutte reali completando i
+ * quadrati, altrimenti quando ogni monomio è già il quadrato di un modulo. */
+static int mx_square_sum(QpPoly p, Frac *c, QpPoly *root) {
+    const MxCase *s = &mxs.now;
+    int real = 1, count = 0, sign = 0;
+    if (qp_uses(p, WQ_I)) return 0;
+    for (int v = 0; v < s->letters; v++) if (qp_uses(p, v)) {
+        if (s->letter[v].turning) return 0;
+        if (s->letter[v].conjugate != v) real = 0;
+    }
+    if (real) return wq_squares(p, c, root);
+    if (p.count > WQ_FACTORS) return 0;
+    for (int k = 0; k < p.count; k++) {
+        unsigned char e[QP_VARS] = {0};
+        for (int v = 0; v < s->letters; v++) {
+            int w = s->letter[v].conjugate, power = p.t[k].e[v];
+            if (!power) continue;
+            if (w < 0 || (w == v ? power % 2 : power != p.t[k].e[w])) return 0;
+            e[v] = (unsigned char)(w == v ? power / 2 : v < w ? power : 0);
+        }
+        if (sign && frac_sign(p.t[k].c) != sign) return 0;
+        sign = frac_sign(p.t[k].c);
+        c[count] = sign < 0 ? frac_neg(p.t[k].c) : p.t[k].c;
+        root[count++] = qp_mul_term(wq_number(1), frac_int(1), e);
+    }
+    return count;
+}
+
+/* Un'equazione che è una somma di quadrati annulla ogni termine. Si provano le
+ * equazioni della base e le loro somme con un multiplo semplice di un'altra. */
+static int mx_squares(void) {
+    static const int by[][2] = {{0, 1}, {1, 1}, {-1, 1}, {2, 1}, {-2, 1}, {4, 1}, {-4, 1}, {1, 2}, {-1, 2}};
+    MxCase *s = &mxs.now;
+    Frac c[WQ_FACTORS];
+    QpPoly root[WQ_FACTORS];
+    for (size_t m = 0; m < sizeof by / sizeof *by; m++) for (int k = 0; k < s->rules; k++) for (int j = 0; j < (m ? s->rules : 1); j++) {
+        QpPoly p = s->equation[s->rule[k]], q = s->equation[s->rule[j]];
+        if (p.count > 16 || (m && (j == k || q.count > 16 || qp_degree(q.t[0].e) > 2 || qp_degree(p.t[0].e) > 2)) || !mx_work(1)) continue;
+        if (m) p = qp_add_scaled(p, q, frac_make(by[m][0], by[m][1]));
+        int count = mx_square_sum(p, c, root), useful = 0;
+        for (int i = 0; i < count; i++) useful |= !mx_zero(root[i]);
+        if (!useful) continue;
+        mx_step("squares %d", count);
+        for (int i = 0; i < count; i++) { mx_step_polynomial(qp_constant(c[i])); mx_step_polynomial(root[i]); }
+        mx_step("\n");
+        mx_say("In $%s=0$ a sum of squares with positive coefficients vanishes, so each square does. ", mx_shown(p));
+        for (int i = 0; i < count; i++) mx_push_zero(root[i]);
+        return !mxs.why;
+    }
+    return 0;
+}
+
+/* Se P per un prodotto di quantità non nulle si annulla, P = 0. Questi P sono gli
+ * elementi senza z della base delle equazioni con z \prod N = 1 in più: con z =
+ * 1/\prod N il conto è quello nelle frazioni (l'artificio di Rabinowitsch). */
+static int mx_cancel(void) {
+    MxCase *s = &mxs.now;
+    if (s->cancelled == s->equations + s->nonzeros || !s->rules || !s->nonzeros || s->nonzeros > 12 || s->letters == MX_LETTERS) return 0;
+    s->cancelled = s->equations + s->nonzeros;
+    QpPoly product = wq_number(1), h[MX_EQUATIONS + 2], found = qp_zero();
+    int m = 0, z = s->letters, e = 1;
+    for (int k = 0; k < s->nonzeros; k++) if ((product = mx_product_reduced(product, mx_reduce(s->nonzero[k]))).count > 30 || mxs.why) return 0;
+    if (!product.count) return 0;
+    /* z non è una lettera del caso: vive solo in questo conto. */
+    unsigned char order[QP_VARS], block[QP_VARS];
+    memcpy(order, qp_order, sizeof order);
+    memcpy(block, qp_block, sizeof block);
+    size_t mark = arena_used;
+    qp_order_first(z, 0);
+    for (int v = 0; v < QP_VARS; v++) qp_block[v] = v == z;
+    qp_scan_build();
+    for (int k = 0; k < s->rules; k++) h[m++] = mx_resorted(s->equation[s->rule[k]]);
+    h[m++] = qp_add(qp_pow(qp_variable(WQ_I), 2), wq_number(1));
+    h[m++] = qp_sub(qp_mul(qp_variable(z), mx_resorted(product)), wq_number(1));
+    QpBasis basis;
+    qp_work = 0;
+    qp_work_limit = mxs.left < MX_SCRATCH ? mxs.left : MX_SCRATCH;
+    qp_exhausted = 0;
+    int whole = qp_groebner(h, m, 0, &basis);
+    failure = NULL;
+    memcpy(qp_order, order, sizeof order);
+    memcpy(qp_block, block, sizeof block);
+    qp_scan_build();
+    if (!mx_work(1 + qp_work / 8) || !whole) return 0;
+    for (int k = 0; k < basis.count && !found.count; k++) {
+        if (basis.g[k].count > 60 || qp_uses(basis.g[k], z)) continue;
+        QpPoly p = mx_reduce(mx_resorted(basis.g[k])), test = p;
+        if (!p.count) continue;
+        for (e = 1; e <= 4 && test.count; e++) test = mx_product_reduced(test, product);
+        if (!test.count) { found = p; e--; }
+    }
+    if (!found.count || !qp_keep(mark, &found, 1)) return 0;
+    mx_step("cancel");
+    mx_step_polynomial(found);
+    mx_step(" %d", s->nonzeros);
+    for (int k = 0; k < s->nonzeros; k++) mx_step(" %d %d", k, e);
+    mx_step("\n");
+    mx_say("Dividing by quantities that are not zero, $%s=0$. ", mx_shown(found));
+    mx_push_zero(found);
+    return !mxs.why;
+}
+
+/* L'esponente dell'unità v, senza il fattore 1/D. */
+static QpPoly mx_exponent_of(int v) {
+    QpPoly m = qp_mul_term(wq_number(1), frac_int(1), mxs.now.letter[v].power);
+    return mxs.now.letter[v].turning ? wq_mul(m, qp_variable(WQ_I)) : m;
+}
+
+/* Un'unità il cui esponente ora si riduce a un altro L: v^{k} = e^{k L/D}, con k
+ * il più piccolo che rende interi i coefficienti di k L. */
+static int mx_carry(void) {
+    MxCase *s = &mxs.now;
+    for (int v = 0; v < s->letters && !mxs.why; v++) {
+        if (s->letter[v].kind != MX_UNIT) continue;
+        QpPoly m = mx_exponent_of(v), l = mx_reduce(m);
+        long long k = 1;
+        MxRat e;
+        if (qp_equal(m, l)) continue;
+        for (int j = 0; j < l.count && k <= 12; j++) if (frac_is_big(l.t[j].c)) k = 13; else k *= frac_den(l.t[j].c) / (long long)gcd128(k, frac_den(l.t[j].c));
+        if (k > 12) continue;
+        if (!mx_exponent((MxRat){qp_scale(l, frac_make(k, mxs.grain)), wq_number(1)}, &e)) return 0;
+        QpPoly gap = qp_sub(wq_mul(qp_pow(qp_variable(v), (int)k), e.den), e.num);
+        if (mx_zero(gap)) continue;
+        mx_step("carry %d %lld", v, k);
+        mx_step_polynomial(l);
+        mx_step("\n");
+        mx_push_zero(gap);
+        return !mxs.why;
+    }
+    return 0;
+}
+
+/* Porta la lettera v fra quelle che le relazioni definiscono (91a), e rifà la
+ * base da capo con il nuovo ordine. */
+static void mx_restart(int v) {
+    MxCase *s = &mxs.now;
+    qp_block[v] = 1;
+    qp_scan_build();
+    for (int k = 0; k < s->equations; k++) s->equation[k] = mx_resorted(s->equation[k]);
+    for (int k = 0; k < s->nonzeros; k++) s->nonzero[k] = mx_resorted(s->nonzero[k]);
+    for (int k = 0; k < s->closed; k++) for (int j = 0; j < 2; j++) {
+        MxValue *x = j ? &s->exponential[k].value : &s->exponential[k].at, y = mx_value(x->rows, x->cols);
+        for (int c = 0; !mxs.why && c < mx_cells_of(x); c++) y.cell[c] = (MxRat){mx_resorted(x->cell[c].num), mx_resorted(x->cell[c].den)};
+        *x = y;
+    }
+    s->seen = s->rules = 0;
+    mx_step("restart\n");
+}
+
+/* Un'equazione c y = P, con c un numero e P che contiene un intero ma non y: y si
+ * scrive con P, non il monomio più alto di P con y. Così di y = 2 \pi m si vede
+ * che e^{iy} = 1, e di un intero cercato si trova che è m. */
+static int mx_orient(void) {
+    const MxCase *s = &mxs.now;
+    for (int k = 0; k < s->rules; k++) {
+        const QpPoly p = s->equation[s->rule[k]];
+        int whole = 0, y = -1;
+        for (int j = 0; j < p.count && y < 0; j++) for (int v = 0; v < s->letters; v++) {
+            whole |= p.t[j].e[v] && s->letter[v].kind == MX_INTEGER;
+            if (j && p.t[j].e[v] == 1 && qp_degree(p.t[j].e) == 1 + p.t[j].e[WQ_I] && (s->letter[v].kind == MX_REAL || s->letter[v].kind == MX_COMPLEX) && !qp_block[v] &&
+                qp_degree_in(qp_sub(p, (QpPoly){1, p.t + j}), v) <= 0) y = v;
+        }
+        if (y < 0 || !whole) continue;
+        mx_restart(y);
+        return !mxs.why;
+    }
+    return 0;
+}
+
+/* 1 se si vede già che L è un multiplo intero di 2\pi i: è 2\pi i per un polinomio a
+ * coefficienti interi in lettere intere, o per una lettera intera del caso. */
+static int mx_known_period(QpPoly l) {
+    const MxCase *s = &mxs.now;
+    QpPoly turn = qp_scale(qp_mul(qp_variable(WQ_I), qp_variable(MX_PI_LETTER)), frac_int(2));
+    int whole = 1;
+    l = mx_reduce(l);
+    for (int j = 0; j < l.count; j++) {
+        whole &= l.t[j].e[MX_PI_LETTER] == 1 && l.t[j].e[WQ_I] && frac_is_int(frac_div(l.t[j].c, frac_int(2)));
+        for (int v = 1; v < s->letters; v++) if (l.t[j].e[v] && s->letter[v].kind != MX_INTEGER) whole = 0;
+    }
+    for (int m = 1; m < s->letters && !whole; m++) whole = s->letter[m].kind == MX_INTEGER && mx_zero(qp_sub(l, qp_mul(turn, qp_variable(m))));
+    return whole;
+}
+
+/* Un'equazione fra due monomi in sole unità dice che un esponente è un multiplo
+ * di 2 \pi i. */
+static int mx_logarithms(void) {
+    MxCase *s = &mxs.now;
+    for (int k = 0; k < s->rules && !mxs.why; k++) {
+        QpPoly p = s->equation[s->rule[k]], l = qp_zero();
+        if (p.count != 2) continue;
+        /* M_0/M_1 = ratio i^{turns} = e^{i\pi q}: togliendo i\pi q all'esponente si ha 1. Se
+         * e^{i\pi/2} non è una potenza di e^{i\pi/D} si prende la quarta potenza. */
+        int bad = 0, turns = p.t[1].e[WQ_I] - p.t[0].e[WQ_I], times = turns && mxs.grain % 2 ? 4 : 1;
+        Frac ratio = frac_neg(frac_div(p.t[1].c, p.t[0].c));
+        for (int v = 0; v < s->letters; v++) if ((p.t[0].e[v] || p.t[1].e[v]) && s->letter[v].kind != MX_UNIT) bad = 1;
+        if (bad || !frac_same(frac_mul(ratio, ratio), frac_int(1))) continue;
+        for (int v = 0; v < s->letters; v++) l = qp_add_scaled(l, mx_exponent_of(v), frac_make(s->letter[v].kind == MX_UNIT ? (p.t[0].e[v] - p.t[1].e[v]) * times : 0, mxs.grain));
+        if (times == 1) l = qp_sub(l, qp_scale(qp_mul(qp_variable(WQ_I), qp_variable(MX_PI_LETTER)), frac_make(turns + (frac_sign(ratio) < 0 ? 2 : 0), 2)));
+        if (mx_known_period(l)) continue;
+        MxRat one;
+        /* La base deve sapere delle unità dichiarate per scrivere e^{L}. */
+        if (!mx_exponent((MxRat){l, wq_number(1)}, &one) || !mx_refresh() || !mx_zero(qp_sub(one.num, one.den))) { if (mxs.why) return 0; continue; }
+        char name[16];
+        snprintf(name, sizeof name, "m_{%d}", s->letters);
+        mx_step("logarithm");
+        mx_step_polynomial(l);
+        mx_step("\n");
+        int m = mx_new_letter(MX_INTEGER, name, 0);
+        if (mxs.why) return 0;
+        mx_say("From $e^{L}=1$ with $L=%s$ there is an integer $%s$ with $L=2\\pi i%s$. ", mx_shown(l), name, name);
+        mx_push_zero(qp_sub(l, qp_scale(wq_mul(qp_variable(WQ_I), qp_mul(qp_variable(MX_PI_LETTER), qp_variable(m))), frac_int(2))));
+        return !mxs.why;
+    }
+    return 0;
+}
+
+/* 841a. LE FORMULE. */
+
+/* Aggiunge al caso una formula supposta vera (sign = 1) o falsa. */
+static void mx_push_formula(const MxNode *node, int sign, const MxEnvironment *env) {
+    MxCase *s = &mxs.now;
+    if (s->formulas == MX_FORMULAS) { mx_stop("too many formulas in a case" RESOURCE_LIMIT(RESOURCE_SIZE)); return; }
+    s->formula[s->formulas++] = (MxFormula){.node = node, .env = env, .sign = sign};
+}
+
+/* env con il valore v per la lettera id. */
+static const MxEnvironment *mx_extend(const MxEnvironment *env, int id, MxValue v) {
+    MxEnvironment *e = arena_alloc(sizeof *e);
+    if (!e) { mx_stop("not enough memory for the search" RESOURCE_LIMIT(RESOURCE_MEMORY)); return env; }
+    *e = (MxEnvironment){id, v, env};
+    return e;
+}
+
+/* 1 se la formula introduce lettere (\exists vera, o \forall falsa); -1 se vale per
+ * ogni valore, come m \notin \mathbb{Z}, che è \forall n\ (m \ne n); altrimenti 0. */
+static int mx_introduces(const MxFormula *f) {
+    const MxNode *n = f->node;
+    if (n->kind == MX_MEMBER) return n->domain.field == 'Z' && !f->sign ? -1 : 0;
+    if (n->kind != MX_FORALL && n->kind != MX_EXISTS) return 0;
+    return (n->kind == MX_EXISTS) == f->sign ? 1 : -1;
+}
+
+/* Un valore fatto di lettere nuove nel dominio d, con il nome della lettera id. */
+static MxValue mx_fresh(const MxDomain *d, const char *text) {
+    const MxCase *s = &mxs.now;
+    MxValue v = mx_value(d->rows, d->cols);
+    char base[24], name[40];
+    snprintf(base, sizeof base, "%.18s", text);
+    /* Un nome già in uso nel caso prende un apice. */
+    for (int again = 0, seen = 1; again < 4 && seen; again++) {
+        size_t n = strlen(base);
+        seen = 0;
+        for (int k = 0; k < s->letters; k++) seen |= !strncmp(s->letter[k].latex, base, n) && (!s->letter[k].latex[n] || s->letter[k].latex[n] == '_');
+        if (seen) strcat(base, "'");
+    }
+    for (int k = 0; !mxs.why && k < mx_cells_of(&v); k++) {
+        if (!d->rows) snprintf(name, sizeof name, "%s", base);
+        else if (d->cols == 1) snprintf(name, sizeof name, "%s_{%d}", base, k + 1);
+        else snprintf(name, sizeof name, "%s_{%d%d}", base, k / d->cols + 1, k % d->cols + 1);
+        int x = d->field == 'C' ? mx_new_complex(name, 0) : mx_new_letter(d->field == 'Z' ? MX_INTEGER : MX_REAL, name, 0);
+        if (mxs.why) return v;
+        v.cell[k] = mx_letter_rat(x);
+        if (d->field != 'Z' || !d->bounded) continue;
+        mxs.now.letter[x].bounded = 1;
+        mxs.now.letter[x].low = d->low;
+        if (d->low > 0) mx_push_nonzero(qp_variable(x));
+    }
+    return v;
+}
+
+/* Il dominio di un quantificatore, per la spiegazione. */
+static const char *mx_domain_latex(const MxDomain *d) {
+    static char text[60];
+    int used = snprintf(text, sizeof text, "\\mathbb{%c}", d->field);
+    if (d->bounded) used += snprintf(text + used, sizeof text - (size_t)used, "_{\\ge %lld}", d->low);
+    if (d->rows) snprintf(text + used, sizeof text - (size_t)used, d->cols == 1 ? "^{%d}" : "^{%d \\times %d}", d->rows, d->cols);
+    return text;
+}
+
+/* La relazione di un confronto, negata se la formula è falsa. */
+static int mx_relation(const MxFormula *f) {
+    int r = f->node->relation;
+    if (f->sign) return r;
+    return r == '=' ? '!' : r == '!' ? '=' : r == '<' ? 'g' : r == '>' ? 'l' : r == 'l' ? '>' : '<';
+}
+
+/* a - b per un confronto, con le voci ridotte. */
+static MxValue mx_difference(const MxFormula *f) {
+    MxValue a = mx_evaluate(f->node->a, f->env), b = {0};
+    if (!mxs.why && !mxs.need) b = mx_evaluate(f->node->b, f->env);
+    if (!mxs.why && !mxs.need) a = mx_combine(a, b, -1);
+    for (int k = 0; !mxs.why && !mxs.need && k < mx_cells_of(&a); k++) a.cell[k] = mx_reduced(a.cell[k]);
+    return a;
+}
+
+/* Scrive i count valori da cui escono le equazioni o le condizioni di un passo. */
+static void mx_step_values(const char *word, int k, const MxRat *v, int count) {
+    mx_step("%s %d %d", word, k, count);
+    for (int j = 0; j < count; j++) mx_step_fraction(v[j]);
+    mx_step("\n");
+}
+
+/* I valori della scelta j delle lettere di un quantificatore finito. */
+static const MxEnvironment *mx_finite(const MxFormula *f, int j) {
+    const MxEnvironment *env = f->env;
+    for (int k = 0; k < f->node->ids && !mxs.why; k++) {
+        env = mx_extend(env, f->node->id[k], mx_scalar(mx_integer_rat(f->node->domain.item[j % f->node->domain.count])));
+        j /= f->node->domain.count;
+    }
+    return env;
+}
+
+/* Quante scelte ha un quantificatore finito; ritorna 0 se sono troppe. */
+static int mx_choices(const MxNode *n) {
+    int product = 1;
+    for (int k = 0; k < n->ids; k++) if ((product *= n->domain.count) > MX_FORMULAS) return mx_stop("a finite set has too many choices" RESOURCE_LIMIT(RESOURCE_SIZE));
+    return product;
+}
+
+/* In quanti casi divide la formula; 0 se non divide, o se è una matrice
+ * diversa da un'altra, che ha mx_unequal(). */
+static int mx_children(const MxFormula *f) {
+    const MxNode *n = f->node;
+    switch (n->kind) {
+    case MX_AND: return f->sign ? 0 : 2;
+    case MX_OR: case MX_IMPLIES: return f->sign ? 2 : 0;
+    case MX_IFF: return 2;
+    case MX_FORALL: case MX_EXISTS: return n->domain.field == 'F' && mx_introduces(f) > 0 ? mx_choices(n) : 0;
+    default: return 0;
+    }
+}
+
+/* Aggiunge al caso il ramo j di una formula che si divide. */
+static void mx_take_child(const MxFormula *f, int j) {
+    const MxNode *n = f->node;
+    switch (n->kind) {
+    case MX_AND: case MX_OR: mx_push_formula(j ? n->b : n->a, f->sign, f->env); break;
+    case MX_IMPLIES: mx_push_formula(j ? n->b : n->a, j, f->env); break;
+    case MX_IFF: mx_push_formula(n->a, !j, f->env); mx_push_formula(n->b, f->sign ? !j : j, f->env); break;
+    default: mx_push_formula(n->a, f->sign, mx_finite(f, j)); break;
+    }
+}
+
+/* x - \overline{x}, che è zero se x è reale. */
+static int mx_imaginary(MxRat x, MxRat *gap) {
+    if (!mx_conjugate_rat(x, gap)) return 0;
+    *gap = mx_reduced(mx_sum(x, *gap, frac_int(-1)));
+    return !mxs.why;
+}
+
+/* 1 se la formula dice che una voce di una matrice non è zero, e la mette in *v:
+ * due matrici diverse, o una matrice non reale. */
+static int mx_some_entry(const MxFormula *f, MxValue *v) {
+    const MxNode *n = f->node;
+    int member = n->kind == MX_MEMBER && !f->sign && n->domain.field == 'R' && n->domain.rows;
+    if (!member && (n->kind != MX_COMPARE || mx_relation(f) != '!')) return 0;
+    *v = member ? mx_evaluate(n->a, f->env) : mx_difference(f);
+    if (mxs.why || mxs.need || !v->rows) return 0;
+    if (!member) return 1;
+    if (v->rows != n->domain.rows || v->cols != n->domain.cols) return mx_stop("a matrix is compared with a set of another size");
+    for (int k = 0; k < v->rows * v->cols; k++) if (!mx_imaginary(v->cell[k], &v->cell[k])) return 0;
+    return 1;
+}
+
+/* Smonta un'appartenenza a un insieme di numeri o di matrici. \mathbb{C}: niente da
+ * dire; \mathbb{R}: ogni voce è uguale alla sua coniugata; \mathbb{Z}: è un intero nuovo;
+ * un insieme finito: un prodotto di differenze si annulla. */
+static MxOpened mx_open_member(int k) {
+    const MxFormula f = mxs.now.formula[k];
+    const MxDomain *d = &f.node->domain;
+    MxValue v = mx_evaluate(f.node->a, f.env);
+    if (mxs.why || mxs.need) return MX_LATER;
+    if (v.rows != d->rows || v.cols != d->cols) { mx_stop("a matrix is compared with a set of another size"); return MX_LATER; }
+    int cells = mx_cells_of(&v);
+    MxRat *gap = arena_alloc(sizeof *gap * (size_t)cells);
+    if (!gap) return MX_LATER;
+    if (d->field == 'C') { mx_step("open %d 0\n", k); if (!f.sign) mx_push_zero(wq_number(1)); return MX_DONE; }
+    if (d->field == 'R') {
+        if (!f.sign && d->rows) return MX_LATER;
+        for (int j = 0; j < cells; j++) if (!mx_imaginary(v.cell[j], &gap[j])) return MX_LATER;
+        mx_step_values("open", k, gap, cells);
+        for (int j = 0; j < cells; j++) if (f.sign) mx_push_zero(gap[j].num); else if (gap[j].num.count) mx_push_nonzero(gap[j].num); else mx_push_zero(wq_number(1));
+        return MX_DONE;
+    }
+    if (d->field == 'F') {
+        gap[0] = mx_integer_rat(1);
+        for (int j = 0; j < d->count; j++) gap[0] = mx_times(gap[0], mx_sum(v.cell[0], mx_integer_rat(d->item[j]), frac_int(-1)));
+        gap[0] = mx_reduced(gap[0]);
+        mx_step_values("open", k, gap, 1);
+        if (f.sign) mx_push_zero(gap[0].num); else if (gap[0].num.count) mx_push_nonzero(gap[0].num); else mx_push_zero(wq_number(1));
+        return MX_DONE;
+    }
+    if (d->field != 'Z' || !f.sign || d->rows) { mx_stop("a membership in this set is not read here"); return MX_LATER; }
+    gap[0] = mx_reduced(v.cell[0]);
+    mx_step_values("open", k, gap, 1);
+    MxValue n = mx_fresh(d, "n");
+    if (!mxs.why) mx_push_zero(qp_sub(gap[0].num, wq_mul(n.cell[0].num, gap[0].den)));
+    return MX_DONE;
+}
+
+/* Smonta un confronto che non divide: un'uguaglianza, due numeri diversi, un
+ * ordine V > 0 o V \ge 0 con V reale, che vuol dire V = r^{2} con r reale. */
+static MxOpened mx_open_comparison(int k) {
+    const MxFormula f = mxs.now.formula[k];
+    int relation = mx_relation(&f);
+    MxValue v = mx_difference(&f);
+    if (mxs.why || mxs.need || (relation == '!' && v.rows)) return MX_LATER;
+    int cells = mx_cells_of(&v);
+    if (relation == '=') {
+        mx_step_values("open", k, v.cell, cells);
+        for (int j = 0; j < cells && !mxs.why; j++) mx_push_zero(v.cell[j].num);
+        return MX_DONE;
+    }
+    if (relation == '!') {
+        mx_step_values("open", k, v.cell, 1);
+        if (v.cell[0].num.count) mx_push_nonzero(v.cell[0].num); else mx_push_zero(wq_number(1));
+        return MX_DONE;
+    }
+    if (v.rows || v.scalar) { mx_stop("two matrices are compared with an order"); return MX_LATER; }
+    if (relation == '<' || relation == 'l') v = mx_scaled(mx_integer_rat(-1), v);
+    if (!mx_is_real(v.cell[0])) { mx_stop("an order between numbers that may not be real"); return MX_LATER; }
+    char name[16];
+    snprintf(name, sizeof name, "r_{%d}", mxs.now.letters);
+    mx_step_values("open", k, v.cell, 1);
+    int r = mx_new_letter(MX_REAL, name, 1), strict = relation == '<' || relation == '>';
+    if (mxs.why) return MX_LATER;
+    mx_push_zero(qp_sub(wq_mul(qp_pow(qp_variable(r), 2), v.cell[0].den), v.cell[0].num));
+    if (strict) mx_push_nonzero(qp_variable(r));
+    char value[1500] = "";
+    mx_fraction_latex(v.cell[0], value, sizeof value);
+    mx_say("Write $%s=%s^{2}$ with $%s$ real%s. ", value, name, name, strict ? " and nonzero" : "");
+    return MX_DONE;
+}
+
+/* Prova a smontare la formula k senza dividere. Il passo open si scrive dopo il
+ * calcolo dei valori, perché le unità che nascono lì vengono prima. */
+static MxOpened mx_open(int k) {
+    const MxFormula f = mxs.now.formula[k];
+    const MxNode *n = f.node;
+    MxOpened done = MX_LATER;
+    switch (n->kind) {
+    case MX_NOT: mx_step("open %d 0\n", k); mx_push_formula(n->a, !f.sign, f.env); done = MX_DONE; break;
+    case MX_AND: case MX_OR: case MX_IMPLIES:
+        if ((n->kind == MX_AND) != f.sign) break;
+        mx_step("open %d 0\n", k);
+        mx_push_formula(n->a, n->kind == MX_IMPLIES ? 1 : f.sign, f.env);
+        mx_push_formula(n->b, f.sign, f.env);
+        done = MX_DONE;
+        break;
+    case MX_LET: {
+        MxValue v = mx_evaluate(n->a, f.env);
+        if (mxs.why || mxs.need) break;
+        mx_step("open %d 0\n", k);
+        mx_push_formula(n->b, f.sign, mx_extend(f.env, n->id[0], v));
+        done = MX_DONE;
+        break;
+    }
+    case MX_FORALL: case MX_EXISTS: {
+        int introduces = mx_introduces(&f);
+        const MxEnvironment *env = f.env;
+        if (n->domain.field == 'F' ? introduces > 0 : introduces < 0) break;
+        mx_step("open %d 0\n", k);
+        if (introduces < 0) for (int j = 0; j < mx_choices(n) && !mxs.why; j++) mx_push_formula(n->a, f.sign, mx_finite(&f, j));
+        else {
+            mx_say(f.sign ? "Take" : "Suppose that the claim fails for some");
+            for (int j = 0; j < n->ids && !mxs.why; j++) {
+                mx_say("%s $%s$", j ? "," : "", mx.name[n->id[j]].text);
+                env = mx_extend(env, n->id[j], mx_fresh(&n->domain, mx.name[n->id[j]].text));
+            }
+            mx_say(" in $%s$. ", mx_domain_latex(&n->domain));
+            mx_push_formula(n->a, f.sign, env);
+        }
+        done = MX_DONE;
+        break;
+    }
+    case MX_COMPARE: done = mx_open_comparison(k); break;
+    case MX_MEMBER: if (mx_introduces(&f) >= 0) done = mx_open_member(k); break;
+    default: break;
+    }
+    if (done != MX_DONE || mxs.why) return MX_LATER;
+    mxs.now.formula[k].done = 1;
+    if (n->kind == MX_MEMBER) mx_say("Here $%.*s$ is%s in $%s$. ", n->a->length, n->a->from, f.sign ? "" : " not", n->domain.field == 'F' ? "\\{\\ldots\\}" : mx_domain_latex(&n->domain));
+    if (n->kind == MX_COMPARE && n->length < 400) mx_say(f.sign ? "Here $%.*s$. " : "Here $%.*s$ is false. ", n->length, n->from);
+    return MX_DONE;
+}
+
+/* Una lettera nuova z con \sum_{k <= degree} c_k z^{k} = 0, dove c_{degree} non è zero e
+ * degree > 0: in \mathbb{C} una radice c'è sempre. */
+static int mx_adjoin(const MxRat *c, int degree) {
+    MxRat sum = mx_integer_rat(0);
+    char name[16];
+    snprintf(name, sizeof name, "\\rho_{%d}", mxs.now.letters);
+    int z = mx_new_complex(name, 1);
+    for (int k = 0; k <= degree && !mxs.why; k++) sum = mx_sum(sum, mx_times(c[k], (MxRat){qp_pow(qp_variable(z), k), wq_number(1)}), frac_int(1));
+    if (mxs.why) return 0;
+    mx_step("root");
+    mx_step_polynomial(sum.num);
+    mx_step("\n");
+    mx_push_zero(sum.num);
+    mx_say("Let $%s$ be a complex number with $%s=0$. ", name, mx_shown(sum.num));
+    return !mxs.why;
+}
+
+/* Calcola l'esponenziale di matrice che manca a un valore, con una lettera nuova
+ * per un autovalore o un caso da dividere quando servono. */
+static MxOpened mx_supply(MxValue a) {
+    MxRat root[MX_ORDER], poly[MX_ORDER + 1];
+    int degree = 0;
+    for (int k = 0; k < a.rows * a.cols; k++) a.cell[k] = mx_reduced(a.cell[k]);
+    switch (mx_spectrum(a, root, &mx_question, poly, &degree)) {
+    case MX_FOUND: {
+        if (!mx_register(a, root)) return MX_LATER;
+        char *text = mxs.silent ? NULL : arena_alloc(4000);
+        if (!text) return MX_DONE;
+        *text = 0;
+        text_add(text, 4000, "e^{");
+        mx_value_latex(a, text, 4000);
+        text_add(text, 4000, "}=");
+        mx_value_latex(mxs.now.exponential[mxs.now.closed - 1].value, text, 4000);
+        if (strlen(text) < 3000) mx_say("The eigenvalues give $$%s,$$ because the right side, written for $tA$ instead of $A$, is $I$ at $t=0$ and its derivative is $A$ times itself. ", text);
+        return MX_DONE;
+    }
+    case MX_SPLIT: return MX_ASK;
+    case MX_ADJOIN:
+        /* poly è il polinomio monico degli autovalori che mancano. */
+        poly[degree] = mx_integer_rat(1);
+        return mx_adjoin(poly, degree) ? MX_DONE : MX_LATER;
+    default: return MX_LATER;
+    }
+}
+
+/* 841b. I CASI. */
+
+/* Il caso e l'ordine dei monomi, per ripartire da qui. */
+static MxCase *mx_save(void) {
+    MxCase *p = arena_alloc(sizeof *p);
+    if (!p) { mx_stop("not enough memory for the search" RESOURCE_LIMIT(RESOURCE_MEMORY)); return NULL; }
+    memcpy(mxs.now.order, qp_order, sizeof mxs.now.order);
+    memcpy(mxs.now.block, qp_block, sizeof mxs.now.block);
+    *p = mxs.now;
+    return p;
+}
+
+/* Torna al caso salvato da mx_save(), con il suo ordine dei monomi. */
+static void mx_restore(const MxCase *p) {
+    mxs.now = *p;
+    memcpy(qp_order, p->order, sizeof p->order);
+    memcpy(qp_block, p->block, sizeof p->block);
+    qp_scan_build();
+    wq->letters = p->letters;
+}
+
+/* Chiude i due casi p = 0 e p \ne 0. */
+static int mx_divide_on(QpPoly p, int depth) {
+    MxCase *back = mx_save();
+    if (!back) return 0;
+    p = mx_unitless(p);
+    mx_step("case");
+    mx_step_polynomial(p);
+    mx_step("\n");
+    for (int j = 0; j < 2; j++) {
+        if (j) mx_restore(back);
+        mx_say("\\par\\noindent\\emph{Case} $%s%s0$. ", mx_shown(p), j ? "\\ne " : "=");
+        if (j) mx_push_nonzero(p); else mx_push_zero(p);
+        if (!mx_close(depth + 1)) return 0;
+    }
+    return 1;
+}
+
+/* Un'equazione della base che si scompone: un caso per fattore, con i
+ * precedenti non nulli. Un fattore che non si annulla mai ha esponente negativo
+ * e non dà un caso. Con branch = 0 si fa solo se resta un caso. Ritorna -1 se
+ * non c'è niente da fare. */
+static int mx_factors(int branch, int depth) {
+    MxCase *s = &mxs.now;
+    for (int k = 0; k < s->rules && !mxs.why; k++) {
+        QpPoly p = s->equation[s->rule[k]], product = wq_number(1);
+        WqFactors f;
+        int open = 0, known[WQ_FACTORS], first = 1;
+        if (p.count > 40 || !mx_work(p.count) || !wq_factorize(p, &f)) continue;
+        /* Una radice costante che il capitolo 309 ha aggiunto non serve qui. */
+        if (wq->roots) { wq->roots = 0; continue; }
+        if (f.count == 1 && f.power[0] == 1) continue;
+        for (int j = 0; j < f.count; j++) { known[j] = mx_plain(f.p[j]); open += !known[j]; }
+        if (!branch && open > 1) continue;
+        for (int j = 0; j < f.count; j++) for (int e = 0; e < f.power[j]; e++) product = wq_mul(product, f.p[j]);
+        MxCase *back = mx_save();
+        if (!back) return 0;
+        /* lc(\prod) p = lc(p) \prod: le due costanti, poi i fattori. */
+        mx_step("factor %d", s->rule[k]);
+        mx_step_polynomial(wq_lead(product));
+        mx_step_polynomial(wq_lead(p));
+        mx_step(" %d", f.count);
+        for (int j = 0; j < f.count; j++) { mx_step(" %d", known[j] ? -f.power[j] : f.power[j]); mx_step_polynomial(f.p[j]); }
+        mx_step("\n");
+        mx_say("The equation $%s=0$ is a product. ", mx_shown(p));
+        for (int j = 0; j < f.count; j++) {
+            if (known[j]) continue;
+            if (!first) mx_restore(back);
+            first = 0;
+            for (int i = 0; i < j; i++) if (!known[i]) mx_push_nonzero(f.p[i]);
+            mx_push_zero(f.p[j]);
+            mx_say(open > 1 ? "\\par\\noindent\\emph{Case} $%s=0$. " : "So $%s=0$. ", mx_shown(f.p[j]));
+            if (!mx_close(depth + (open > 1))) return 0;
+        }
+        return 1;
+    }
+    return -1;
+}
+
+/* Divide sulla formula k in count casi. */
+static int mx_split(int k, int count, int depth) {
+    const MxFormula f = mxs.now.formula[k];
+    mxs.now.formula[k].done = 1;
+    MxCase *back = mx_save();
+    if (!back) return 0;
+    mx_step("split %d 0\n", k);
+    if (f.node->length < 400) mx_say("Split on $%.*s$, which %s. ", f.node->length, f.node->from, f.sign ? "holds" : "fails");
+    for (int j = 0; j < count; j++) {
+        if (j) mx_restore(back);
+        mx_say("\\par\\noindent\\emph{Case %d.} ", j + 1);
+        mx_take_child(&f, j);
+        if (mxs.why || !mx_close(depth + 1)) return 0;
+    }
+    return 1;
+}
+
+/* Due matrici diverse differiscono in una voce, e una matrice non reale ne ha
+ * una non reale: un caso per ogni voce che può andare bene. Al più most casi,
+ * altrimenti ritorna -1. */
+static int mx_unequal(int k, int most, int depth) {
+    const MxFormula f = mxs.now.formula[k];
+    MxValue v;
+    int open = 0;
+    if (f.done || !mx_some_entry(&f, &v)) return -1;
+    for (int j = 0; j < v.rows * v.cols; j++) open += v.cell[j].num.count > 0;
+    if (open > most) return -1;
+    mxs.now.formula[k].done = 1;
+    MxCase *back = mx_save();
+    if (!back) return 0;
+    mx_step_values("split", k, v.cell, v.rows * v.cols);
+    if (f.node->length < 400) mx_say(f.node->kind == MX_MEMBER ? open ? "The matrix in $%.*s$ must have an entry that is not real. " : "But every entry of the matrix in $%.*s$ is real. " :
+                                     open ? "The two sides of $%.*s$ must differ in an entry. " : "But the two sides of $%.*s$ agree in every entry. ", f.node->length, f.node->from);
+    for (int j = 0, first = 1; j < v.rows * v.cols; j++) {
+        if (!v.cell[j].num.count) continue;
+        if (!first) mx_restore(back);
+        first = 0;
+        mx_push_nonzero(v.cell[j].num);
+        mx_say("\\par\\noindent\\emph{Entry} (%d, %d). ", j / v.cols + 1, j % v.cols + 1);
+        if (!mx_close(depth + (open > 1))) return 0;
+    }
+    return 1;
+}
+
+/* 841c. I VALORI DEI \forall. */
+
+/* Le due coordinate del numero n, contando \mathbb{N} \times \mathbb{N} per diagonali. */
+static void mx_unpair(int n, int *a, int *b) {
+    int sum = 0;
+    while (n > sum) n -= ++sum;
+    *a = sum - n;
+    *b = n;
+}
+
+/* Rifà la base con le lettere da known in poi, tranne v, nel primo blocco; senza
+ * v anche quelle che una relazione del caso definisce, defined. Ritorna 0 se il
+ * caso è impossibile o il lavoro è finito. */
+static int mx_eliminate(int known, int v) {
+    MxCase *s = &mxs.now;
+    for (int w = 0; w < QP_VARS; w++) qp_block[w] = (w >= known && w < s->letters && w != v) || (v < 0 && s->block[w]);
+    qp_scan_build();
+    for (int k = 0; k < s->equations; k++) s->equation[k] = mx_resorted(s->equation[k]);
+    s->seen = s->rules = 0;
+    if (!mx_refresh() || mx_contradiction() || mxs.why) return 0;
+    /* Il caso serve solo a cercare un valore, senza certificato: basta la base ridotta. */
+    QpPoly base[MX_EQUATIONS];
+    for (int k = 0; k < s->rules; k++) base[k] = s->equation[s->rule[k]];
+    memcpy(s->equation, base, sizeof *base * (size_t)s->rules);
+    for (int k = 0; k < s->rules; k++) s->rule[k] = k;
+    s->equations = s->seen = s->rules;
+    return 1;
+}
+
+/* Il candidato numero n: choice dice quali rami e quali radici prendere, e meno di
+ * MX_CHOICES bastano; il resto numera le variazioni delle ignote libere, che da
+ * sole prendono il primo valore possibile. In una variazione dispari l'ignota
+ * libera numero spot[0] parte dal valore start[0]; in una pari due ignote partono
+ * da 1 e \pm 1, come nelle matrici E_{ij} \pm E_{kl}. */
+static void mx_variation(int n, int *choice, int *spot, int *start) {
+    int variation, a, b;
+    /* Le coppie (choice, variation) per diagonali, in una striscia larga MX_CHOICES. */
+    for (int sum = 0;; sum++) {
+        int wide = sum < MX_CHOICES ? sum + 1 : MX_CHOICES;
+        if (n < wide) { *choice = n; variation = sum - n; break; }
+        n -= wide;
+    }
+    spot[0] = spot[1] = -1;
+    start[0] = start[1] = 0;
+    if (!variation) return;
+    if (variation % 2) { mx_unpair(variation / 2, &spot[0], &start[0]); start[0]++; return; }
+    /* Le coppie a < b, per b crescente. */
+    int pair = variation / 2 - 1, minus = pair % 2;
+    for (a = pair / 2, b = 1; a >= b; b++) a -= b;
+    spot[0] = a;
+    spot[1] = b;
+    start[0] = 1;
+    start[1] = 1 + minus;
+}
+
+/* 1 se la base lega fra loro le lettere prima di known più di quanto faccia il
+ * caso back: le ignote prese così varrebbero solo per certi valori di quelle. */
+static int mx_binds(const MxCase *back, int known) {
+    const MxCase *s = &mxs.now;
+    unsigned char order[QP_VARS], block[QP_VARS];
+    QpPoly g[MX_EQUATIONS + 1];
+    QpBasis basis = {.g = g};
+    int binds = 0;
+    for (int j = 0; j < back->rules; j++) g[basis.count++] = back->equation[back->rule[j]];
+    g[basis.count++] = qp_add(qp_pow(qp_variable(WQ_I), 2), wq_number(1));
+    /* Il resto ha senso solo con l'ordine dei monomi in cui quella base è stata fatta. */
+    memcpy(order, qp_order, sizeof order);
+    memcpy(block, qp_block, sizeof block);
+    memcpy(qp_order, back->order, sizeof order);
+    memcpy(qp_block, back->block, sizeof block);
+    qp_scan_build();
+    qp_work = 0;
+    qp_exhausted = 0;
+    for (int k = 0; k < s->rules && !binds; k++) {
+        QpPoly p = s->equation[s->rule[k]];
+        if (mx_settled(p, known, -1)) binds = qp_reduce(mx_resorted(p), &basis, NULL).count > 0;
+    }
+    memcpy(qp_order, order, sizeof order);
+    memcpy(qp_block, block, sizeof block);
+    qp_scan_build();
+    return binds;
+}
+
+/* Se la base dà w^{m} con le lettere prima di known, c w^{m} + r = 0 con c non
+ * nullo, ne mette il valore in *out. */
+static int mx_solved(int w, int m, int known, MxRat *out) {
+    const MxCase *s = &mxs.now;
+    QpPoly p = mx_reduce(qp_pow(qp_variable(w), m));
+    if (mx_settled(p, known, -1)) { *out = (MxRat){p, wq_number(1)}; return 1; }
+    for (int k = 0; k < s->rules; k++) {
+        QpPoly e = s->equation[s->rule[k]];
+        QpPoly lead = qp_coefficient(e, w, m), rest = qp_coefficient(e, w, 0);
+        if (qp_degree_in(e, w) != m || !mx_settled(e, known, w) || !mx_known(lead) || !qp_equal(e, qp_add(qp_mul(lead, qp_pow(qp_variable(w), m)), rest))) continue;
+        *out = mx_fraction(qp_scale(rest, frac_int(-1)), lead);
+        return !mxs.why;
+    }
+    return 0;
+}
+
+/* Lo stesso per un'unità u, che può mancare (-1): il più piccolo divisore m di D
+ * per cui se ne conosce la potenza m, o 0. */
+static int mx_solved_unit(int u, int known, MxRat *out) {
+    for (int m = 1; u >= 0 && m <= mxs.grain; m++) if (mxs.grain % m == 0 && mx_solved(u, m, known, out)) return m;
+    return 0;
+}
+
+/* La lettera di e^{i v/D}, o di e^{v/D} se turning è 0; se non c'è, -1. */
+static int mx_unit_of(int v, int turning) {
+    unsigned char power[QP_VARS] = {0};
+    power[v] = 1;
+    for (int u = 0; u < mxs.now.letters; u++)
+        if (mxs.now.letter[u].kind == MX_UNIT && mxs.now.letter[u].turning == turning && !memcmp(mxs.now.letter[u].power, power, QP_VARS)) return u;
+    return -1;
+}
+
+/* 1 se la lettera id compare in un esponente o in un angolo dentro n. */
+static int mx_in_exponent(const MxNode *n, int id, int inside) {
+    if (!n) return 0;
+    if (n->kind == MX_LETTER) return inside && n->id[0] == id;
+    inside |= n->kind >= MX_EXP && n->kind <= MX_SINH;
+    for (int k = 0; n->cell && k < n->rows * n->cols; k++) if (mx_in_exponent(n->cell[k], id, inside)) return 1;
+    return mx_in_exponent(n->a, id, inside) || mx_in_exponent(n->b, id, inside) || mx_in_exponent(n->c, id, inside);
+}
+
+/* Un numero da provare per l'ignota v, il k-esimo, fra i multipli di \pi/2 se sta
+ * in un angolo; ritorna 0 quando finiscono. */
+static int mx_guess(int v, int angle, int k, QpPoly *out) {
+    static const struct { int n, d, i, pi; } value[] = {{0, 1, 0, 0}, {1, 1, 0, 0}, {-1, 1, 0, 0}, {1, 1, 1, 0}, {2, 1, 0, 0}, {-2, 1, 0, 0}, {1, 2, 0, 0}, {-1, 2, 0, 0}, {3, 1, 0, 0},
+                                                       {1, 2, 0, 1}, {1, 1, 0, 1}, {1, 1, 0, 0}, {0, 1, 0, 0}};
+    const MxLetter *l = &mxs.now.letter[v];
+    angle &= l->kind == MX_REAL;
+    for (int j = angle ? 9 : 0; j < (angle ? 13 : 9); j++) {
+        if ((value[j].i && l->kind != MX_COMPLEX) || (l->kind == MX_INTEGER && (value[j].d > 1 || (l->bounded && value[j].n < l->low)))) continue;
+        if (k--) continue;
+        *out = qp_constant(frac_make(value[j].n, value[j].d));
+        if (value[j].i) *out = qp_mul(*out, qp_variable(WQ_I));
+        if (value[j].pi) *out = qp_mul(*out, qp_variable(MX_PI_LETTER));
+        return 1;
+    }
+    return 0;
+}
+
+/* Smonta le formule da from in poi, scegliendo per ogni disgiunzione il ramo che
+ * dice choice, una cifra alla volta. */
+static int mx_unfold(int from, int *choice) {
+    for (int again = 1; again && !mxs.why;) {
+        again = 0;
+        for (int k = from; k < mxs.now.formulas && !mxs.why; k++) {
+            const MxFormula f = mxs.now.formula[k];
+            if (f.done) continue;
+            if (mx_open(k) == MX_DONE) { again = 1; continue; }
+            if (mxs.need == MX_EXPONENTIAL) {
+                MxValue a = mxs.matrix;
+                mxs.need = MX_NOTHING;
+                if (!mx_refresh()) return 0;
+                MxOpened r = mx_supply(a);
+                if (r == MX_ASK) mx_push_nonzero(mx_question);
+                again |= r != MX_LATER;
+                continue;
+            }
+            if (mxs.need == MX_NONZERO) { mxs.need = MX_NOTHING; mx_push_nonzero(mxs.divisor); again = 1; continue; }
+            int count = mx_children(&f);
+            MxValue v = {0};
+            if (!count && mx_some_entry(&f, &v)) {
+                /* Solo le voci che possono essere diverse da zero, messe in testa. */
+                for (int j = 0; j < v.rows * v.cols; j++) if (v.cell[j].num.count) v.cell[count++] = v.cell[j];
+                if (!count) return 0;
+            }
+            mxs.need = MX_NOTHING;
+            if (!count) continue;
+            int j = *choice % count;
+            *choice /= count;
+            mxs.now.formula[k].done = again = 1;
+            if (v.rows) mx_push_nonzero(v.cell[j].num);
+            else mx_take_child(&f, j);
+        }
+    }
+    return !mxs.why;
+}
+
+/* Determina l'ignota v, o la sua unità, con ciò che la base dice di lei sola: un
+ * fattore di grado uno, le radici di un'equazione di secondo grado, a scelta di
+ * choice, o una lettera del caso che è già radice. Ritorna 1 se ha aggiunto
+ * un'equazione, 2 se deve prima sapere se mx_question è zero, 3 se al caso serve
+ * una radice di mx_question, 0 se l'ignota è libera, -1 se il caso è impossibile. */
+static int mx_determine(int v, int known, int *choice) {
+    MxCase *s = &mxs.now;
+    /* Se la base ha un polinomio nella sola v ne ha uno con termine direttivo una potenza di v, a meno delle lettere note. */
+    int bound = 0;
+    for (int k = 0; k < s->rules && !bound; k++) {
+        const unsigned char *e = s->equation[s->rule[k]].t[0].e;
+        bound = e[v] > 0;
+        for (int w = known; w < s->letters; w++) if (w != v && e[w]) bound = 0;
+    }
+    if (!bound) return 0;
+    if (!mx_eliminate(known, v)) return -1;
+    for (int k = 0; k < s->rules && !mxs.why; k++) {
+        QpPoly p = s->equation[s->rule[k]];
+        int d = qp_degree_in(p, v);
+        if (d < 1 || !mx_settled(p, known, v)) continue;
+        QpPoly a = qp_coefficient(p, v, d);
+        if (!mx_known(a)) { if (d > 1) continue; mx_question = a; return 2; }
+        if (d == 1) { mx_push_zero(p); return 1; }
+        if (d == 2) {
+            QpPoly b = qp_coefficient(p, v, 1);
+            MxRat r, delta = {mx_reduce(qp_sub(wq_mul(b, b), qp_scale(wq_mul(a, qp_coefficient(p, v, 0)), frac_int(4)))), wq_number(1)};
+            if (delta.num.count && !mx_root(delta, known, &r)) continue;
+            if (!delta.num.count) r = mx_integer_rat(0);
+            else { if (*choice % 2) r = mx_scaled(mx_integer_rat(-1), mx_scalar(r)).cell[0]; *choice /= 2; }
+            mx_push_zero(qp_sub(wq_mul(qp_add(qp_scale(qp_mul(a, qp_variable(v)), frac_int(2)), b), r.den), r.num));
+            return 1;
+        }
+        WqFactors f;
+        if (!wq_factorize(p, &f) || wq->roots) { wq->roots = 0; continue; }
+        if (f.count == 1 && f.power[0] == 1) continue;
+        int j = *choice % f.count;
+        *choice /= f.count;
+        mx_push_zero(f.p[j]);
+        return 1;
+    }
+    /* Nessuna formula: fra i numeri complessi una radice c'è, ed è una lettera. */
+    for (int k = 0; k < s->rules && s->letter[v].kind == MX_COMPLEX && !mxs.why; k++) {
+        QpPoly p = s->equation[s->rule[k]];
+        int d = qp_degree_in(p, v);
+        if (d < 2 || !mx_settled(p, known, v) || !mx_known(qp_coefficient(p, v, d))) continue;
+        for (int z = 1; z < known; z++) if (s->letter[z].kind == MX_COMPLEX && mx_zero(qp_substitute(p, v, qp_variable(z)))) { mx_push_zero(qp_sub(qp_variable(v), qp_variable(z))); return 1; }
+        mx_question = p;
+        mx_unknown = v;
+        return 3;
+    }
+    return 0;
+}
+
+/* Un valore di v quando e^{i m v/D} = p: se p è un prodotto di unità per una radice
+ * quarta di 1 è una somma di angoli già scritti, altrimenti un m-esimo
+ * dell'angolo di p, e turn resta m. */
+static MxRat mx_angle_value(MxRat p, int m, int *turn) {
+    const MxCase *s = &mxs.now;
+    QpPoly sum = qp_zero(), side[2] = {p.num, p.den};
+    *turn = m;
+    for (int j = 0; j < 2; j++) {
+        const QpPoly q = side[j];
+        if (q.count != 1 || !frac_same(frac_mul(q.t[0].c, q.t[0].c), frac_int(1))) return p;
+        int quarter = (frac_sign(q.t[0].c) < 0 ? 2 : 0) + q.t[0].e[WQ_I];
+        for (int v = 0; v < s->letters; v++) {
+            if (!q.t[0].e[v]) continue;
+            if (s->letter[v].kind != MX_UNIT || !s->letter[v].turning) return p;
+            sum = qp_add(sum, qp_mul_term(wq_number(1), frac_int(j ? -q.t[0].e[v] : q.t[0].e[v]), s->letter[v].power));
+        }
+        sum = qp_add(sum, qp_scale(qp_variable(MX_PI_LETTER), frac_make((j ? -quarter : quarter) * mxs.grain, 2)));
+    }
+    *turn = 0;
+    return (MxRat){qp_scale(sum, frac_make(1, m)), wq_number(1)};
+}
+
+/* Cerca il candidato numero n per le lettere della formula k, \forall x\ \varphi(x), e lo
+ * mette in value[]; dove turn[] è m > 0 la voce è un m-esimo dell'angolo del valore
+ * scritto, dove è -m < 0 un m-esimo del suo logaritmo.
+ * Ritorna 1 se l'ha trovato, 2 o 3 se prima serve ciò che dice mx_determine(). */
+static int mx_solve(int k, int n, MxValue *value, int *turn) {
+    const MxFormula f = mxs.now.formula[k];
+    static const MxDomain integers = {.field = 'Z'};
+    const MxDomain *d = f.node->kind == MX_MEMBER ? &integers : &f.node->domain;
+    int names = f.node->kind == MX_MEMBER ? 1 : f.node->ids, cells = d->rows ? d->rows * d->cols : 1;
+    int choice, spot[2], start[2], guesses = 0, found = 1;
+    for (int j = 0; j < names; j++) { value[j] = mx_value(d->rows, d->cols); if (mxs.why) return 0; }
+    MxCase *back = mx_save(), *here = arena_alloc(sizeof *here);
+    if (!back || !here) return 0;
+    size_t mark = arena_used;
+    long long left = mxs.left, room = left / 4 < MX_SCRATCH ? left / 4 : MX_SCRATCH;
+    int silent = mxs.silent, known = mxs.now.letters, from = mxs.now.formulas;
+    const MxEnvironment *env = f.env;
+    mx_variation(n, &choice, spot, start);
+    mxs.silent = 1;
+    mxs.left = room;
+
+    /* Lettere ignote, e la formula contraria. */
+    for (int j = 0; j < names && !mxs.why; j++) {
+        MxValue x = mx_fresh(d, "x");
+        if (f.node->kind == MX_MEMBER) {
+            MxValue v = mx_evaluate(f.node->a, f.env);
+            if (!mxs.why && !mxs.need) mx_push_zero(mx_sum(v.cell[0], x.cell[0], frac_int(-1)).num);
+        } else env = mx_extend(env, f.node->id[j], x);
+    }
+    int unknown = mxs.now.letters, target[MX_LETTERS], targets = 0;
+    if (f.node->kind != MX_MEMBER) mx_push_formula(f.node->a, !f.sign, env);
+    found = !mxs.why && mx_unfold(from, &choice) && mx_eliminate(known, -1) && !mx_binds(back, known);
+    /* Le ignote da trovare: i coniugati seguono dalle altre. */
+    for (int v = known; v < unknown; v++) if (mxs.now.letter[v].conjugate >= v || mxs.now.letter[v].conjugate < 0) target[targets++] = v;
+
+    MxRat r;
+    for (int j = 0; found && j < targets;) {
+        int v = target[j], unit[2] = {mx_unit_of(v, 0), mx_unit_of(v, 1)};
+        if (mx_solved(v, 1, known, &r) || mx_solved_unit(unit[1], known, &r) || mx_solved_unit(unit[0], known, &r)) { j++; continue; }
+        if (!mx_work(1) || mxs.why) { found = 0; break; }
+        int step = mx_determine(v, known, &choice);
+        for (int w = 0; w < 2 && !step; w++) if (unit[w] >= 0) step = mx_determine(unit[w], known, &choice);
+        if (step > 1) { found = step; break; }
+        if (step < 0) { found = 0; break; }
+        /* Un'ignota libera: il primo valore piccolo che non contraddice il resto. */
+        if (!step) {
+            *here = mxs.now;
+            QpPoly guess;
+            for (int g = guesses == spot[0] ? start[0] : guesses == spot[1] ? start[1] : 0;; g++) {
+                if (mxs.why || !mx_guess(v, mx_in_exponent(f.node->a, f.node->id[(v - known) * names / (unknown - known)], 0), g, &guess)) { found = 0; break; }
+                mx_push_zero(qp_sub(qp_variable(v), guess));
+                if ((mx_eliminate(known, -1) && !mx_binds(back, known)) || mxs.why) break;
+                mxs.now = *here;
+            }
+            guesses++;
+        }
+        found = found && !mxs.why && mx_eliminate(known, -1) && !mx_binds(back, known);
+        j = 0;
+    }
+    /* Una scelta o una variazione non usata ripeterebbe un candidato già visto. */
+    if (found == 1 && (choice || guesses <= spot[0] || guesses <= spot[1] || mxs.why)) found = 0;
+
+    QpPoly keep[2 * MX_NAMES * MX_ORDER * MX_ORDER + 1];
+    int kept = 0;
+    for (int j = 0; found == 1 && j < names * cells; j++) {
+        int step = d->field == 'C' && mxs.conjugates ? 2 : 1, v = known + j * step, m;
+        turn[j] = 0;
+        if (mx_solved(v, 1, known, &r)) m = 0;
+        else if ((m = mx_solved_unit(mx_unit_of(v, 1), known, &r))) r = mx_angle_value(r, m, &turn[j]);
+        else if ((m = mx_solved_unit(mx_unit_of(v, 0), known, &r))) turn[j] = -m;
+        else { found = 0; break; }
+        keep[kept++] = r.num;
+        keep[kept++] = r.den;
+    }
+    if (found > 1) keep[kept++] = mx_question;
+    if (failure || !qp_keep(mark, keep, kept)) found = 0;
+    for (int j = 0; found == 1 && j < names * cells; j++) value[j / cells].cell[j % cells] = (MxRat){keep[2 * j], keep[2 * j + 1]};
+    if (found > 1) mx_question = keep[0];
+
+    failure = NULL;
+    mxs.why = NULL;
+    mxs.need = MX_NOTHING;
+    mxs.left = left - (room - (mxs.left > 0 ? mxs.left : 0));
+    mxs.silent = silent;
+    mx_restore(back);
+    /* I polinomi trovati tornano nell'ordine dei monomi del caso. */
+    for (int j = 0; found == 1 && j < names * cells; j++) {
+        MxRat *c = &value[j / cells].cell[j % cells];
+        *c = mx_fraction(mx_resorted(c->num), mx_resorted(c->den));
+    }
+    if (found > 1) mx_question = mx_resorted(mx_question);
+    return found;
+}
+
+/* 1 se il valore sta di sicuro nel dominio d, come lo sa controllare il
+ * verificatore: reale se è uguale al suo coniugato, intero se è un polinomio a
+ * coefficienti interi in lettere intere, razionale se è un numero. */
+static int mx_belongs(const MxDomain *d, MxRat v) {
+    const MxCase *s = &mxs.now;
+    if (d->field == 'C') return 1;
+    if (d->field == 'R') return mx_is_real(v);
+    if (!wq_constant(v.den) || qp_uses(v.num, WQ_I)) return 0;
+    if (d->field == 'Q') return wq_constant(v.num);
+    int positive = 1;
+    for (int k = 0; k < v.num.count; k++) {
+        if (!frac_is_int(v.num.t[k].c)) return 0;
+        for (int w = 0; w < s->letters; w++) if (v.num.t[k].e[w] && s->letter[w].kind != MX_INTEGER) return 0;
+        if (qp_degree(v.num.t[k].e)) positive = 0;
+    }
+    if (!d->bounded) return 1;
+    /* Con un minimo: un numero, o una lettera che ha già quel minimo. */
+    if (positive) return !v.num.count ? d->low <= 0 : !frac_is_big(v.num.t[0].c) && frac_num(v.num.t[0].c) >= d->low;
+    for (int w = 0; w < s->letters; w++) if (qp_equal(v.num, qp_variable(w))) return s->letter[w].bounded && s->letter[w].low >= d->low;
+    return 0;
+}
+
+/* Dichiara e^{v/D}, o e^{i v/D} con turning, per la lettera nuova v, e la dice uguale
+ * a p. */
+static int mx_name_unit(int v, int turning, MxRat p) {
+    unsigned char power[QP_VARS] = {0};
+    power[v] = 1;
+    int u = mxs.why ? 0 : mx_unit(turning, power);
+    if (mxs.why) return 0;
+    mx_push_zero(qp_sub(wq_mul(qp_variable(u), p.den), p.num));
+    return !mxs.why;
+}
+
+/* Come si scrive nella spiegazione una lettera divisa per D. */
+static const char *mx_part(void) {
+    static char part[16];
+    if (mxs.grain > 1) snprintf(part, sizeof part, "/%d", mxs.grain); else *part = 0;
+    return part;
+}
+
+/* Un m-esimo dell'angolo di p, |p| = 1: t/m, con t un numero reale nuovo per cui
+ * e^{i t/D} = p. */
+static int mx_new_angle(MxRat p, int m, MxRat *out) {
+    MxRat bar;
+    if (!mx_conjugate_rat(p, &bar) || !mx_zero(mx_sum(mx_times(p, bar), mx_integer_rat(1), frac_int(-1)).num)) return 0;
+    char name[16], value[1500] = "";
+    snprintf(name, sizeof name, "\\theta_{%d}", mxs.now.letters);
+    mx_step("angle");
+    mx_step_fraction(p);
+    mx_step("\n");
+    int t = mx_new_letter(MX_REAL, name, 0);
+    if (!mx_name_unit(t, 1, p)) return 0;
+    mx_fraction_latex(p, value, sizeof value);
+    mx_say("The number $%s$ has modulus $1$, so it is $e^{i%s%s}$ for a real $%s$. ", value, name, mx_part(), name);
+    *out = (MxRat){qp_scale(qp_variable(t), frac_make(1, m)), wq_number(1)};
+    return 1;
+}
+
+/* Un m-esimo di un logaritmo di p \ne 0: z/m, con z un numero complesso nuovo per cui
+ * e^{z/D} = p; con turning si vuole e^{i m x/D} = p, e x è -i z/m. */
+static int mx_new_logarithm(MxRat p, int m, int turning, MxRat *out) {
+    if (!mx_known(p.num)) return 0;
+    char name[16], value[1500] = "";
+    snprintf(name, sizeof name, "\\zeta_{%d}", mxs.now.letters);
+    mx_step("nonzero");
+    mx_step_fraction(p);
+    mx_step("\n");
+    int z = mx_new_complex(name, 0);
+    if (!mx_name_unit(z, 0, p)) return 0;
+    mx_fraction_latex(p, value, sizeof value);
+    mx_say("The number $%s$ is not zero, so it is $e^{%s%s}$ for a complex $%s$. ", value, name, mx_part(), name);
+    *out = (MxRat){qp_scale(turning ? qp_scale(qp_mul(qp_variable(WQ_I), qp_variable(z)), frac_int(-1)) : qp_variable(z), frac_make(1, m)), wq_number(1)};
+    return 1;
+}
+
+/* Un m-esimo del logaritmo reale di p, se p è il quadrato di un reale s \ne 0. */
+static int mx_real_logarithm(MxRat p, int m, MxRat *out) {
+    MxRat s, bar;
+    if (!mx_root(p, mxs.now.letters, &s) || !mx_conjugate_rat(s, &bar) || !mx_zero(mx_sum(s, bar, frac_int(-1)).num) || !mx_known(s.num) || !mx_plain(s.den)) return 0;
+    char name[16], value[1500] = "";
+    snprintf(name, sizeof name, "\\lambda_{%d}", mxs.now.letters);
+    mx_step("positive");
+    mx_step_fraction(p);
+    mx_step_fraction(s);
+    mx_step("\n");
+    int r = mx_new_letter(MX_REAL, name, 0);
+    if (!mx_name_unit(r, 0, p)) return 0;
+    mx_fraction_latex(p, value, sizeof value);
+    mx_say("The number $%s$ is the square of a nonzero real number, so it is $e^{%s%s}$ for a real $%s$. ", value, name, mx_part(), name);
+    *out = (MxRat){qp_scale(qp_variable(r), frac_make(1, m)), wq_number(1)};
+    return 1;
+}
+
+/* 1 se la formula k è già stata usata con questi valori. */
+static int mx_used(int k, const MxValue *value, int names) {
+    const MxFormula *f = &mxs.now.formula[k];
+    for (int j = 0; j < mxs.now.formulas; j++) {
+        const MxFormula *g = &mxs.now.formula[j];
+        const MxEnvironment *env = g->env;
+        int same = g->node == f->node->a && g->sign == f->sign;
+        for (int i = names - 1; same && i >= 0; i--, env = env->next) same = env && env->id == f->node->id[i] && mx_same(env->value, value[i]);
+        if (same && env == f->env) return 1;
+    }
+    return 0;
+}
+
+/* Usa il \forall k con un candidato nuovo, di numero minore di most. Ritorna 1 se ha aggiunto un'istanza, 2 se
+ * prima serve sapere se mx_question è zero, 0 se i candidati sono finiti. */
+static int mx_instance(int k, int most) {
+    const MxFormula f = mxs.now.formula[k];
+    const MxNode *n = f.node;
+    int member = n->kind == MX_MEMBER, names = member ? 1 : n->ids;
+    static const MxDomain integers = {.field = 'Z'};
+    MxDomain domain = member ? integers : n->domain;
+    if (member) { domain.bounded = n->domain.bounded; domain.low = n->domain.low; }
+    while (mxs.now.formula[k].uses < most && mx_work(1)) {
+        MxValue value[MX_NAMES];
+        int turn[MX_NAMES * MX_ORDER * MX_ORDER], good = 1, cells = domain.rows ? domain.rows * domain.cols : 1;
+        int found = mx_solve(k, mxs.now.formula[k].uses++, value, turn);
+        if (found > 1) mxs.now.formula[k].uses--;
+        if (found == 2) return 2;
+        if (found == 3) {
+            /* Con la radice fra le lettere del caso lo stesso candidato si trova. */
+            MxRat c[QP_VARS];
+            int degree = qp_degree_in(mx_question, mx_unknown);
+            if (degree >= QP_VARS) return 0;
+            for (int j = 0; j <= degree; j++) c[j] = (MxRat){qp_coefficient(mx_question, mx_unknown, j), wq_number(1)};
+            return mx_adjoin(c, degree);
+        }
+        if (found != 1) continue;
+        for (int j = 0; good && j < names * cells; j++) {
+            MxRat *c = &value[j / cells].cell[j % cells];
+            if (!mx_plain(c->den)) good = 0;
+            else if (turn[j] > 0) good = mx_new_angle(*c, turn[j], c) || (domain.field == 'C' && mx_new_logarithm(*c, turn[j], 1, c));
+            else if (turn[j]) good = domain.field == 'C' ? mx_new_logarithm(*c, -turn[j], 0, c) : domain.field == 'R' && mx_real_logarithm(*c, -turn[j], c);
+        }
+        for (int j = 0; good && j < names * cells; j++) good = mx_belongs(&domain, value[j / cells].cell[j % cells]);
+        if (mxs.why) return 0;
+        if (!good || (!member && mx_used(k, value, names))) continue;
+
+        const MxEnvironment *env = f.env;
+        MxRat gap = {0};
+        if (member) {
+            MxValue v = mx_evaluate(n->a, f.env);
+            if (mxs.why || mxs.need || v.rows || v.scalar) return 0;
+            gap = mx_reduced(mx_sum(v.cell[0], value[0].cell[0], frac_int(-1)));
+        }
+        mx_step("use %d", k);
+        mx_say("Take");
+        for (int j = 0; j < names; j++) {
+            for (int c = 0; c < cells; c++) mx_step_fraction(value[j].cell[c]);
+            if (!mxs.silent) {
+                char text[1600] = "";
+                mx_value_latex(value[j], text, sizeof text);
+                mx_say("%s $%s=%s$", j ? "," : "", member ? "n" : mx.name[n->id[j]].text, text);
+            }
+            if (!member) env = mx_extend(env, n->id[j], value[j]);
+        }
+        mx_say(n->length < 300 ? " in $%.*s$. " : ". ", n->length, n->from);
+        if (!member) { mx_step("\n"); mx_push_formula(n->a, f.sign, env); return !mxs.why; }
+        /* m \notin \mathbb{Z} con l'intero trovato: m - n \ne 0. */
+        mx_step_fraction(gap);
+        mx_step("\n");
+        if (gap.num.count) mx_push_nonzero(gap.num); else mx_push_zero(wq_number(1));
+        return !mxs.why;
+    }
+    return 0;
+}
+
+/* 841b. Chiude il caso corrente: 1 se ogni suo ramo ha una contraddizione. */
+static int mx_close(int depth) {
+    MxCase *s = &mxs.now;
+    if (depth > MX_DEPTH_LIMIT) return mx_stop("too many cases one inside the other" RESOURCE_LIMIT(RESOURCE_DEPTH));
+    for (;;) {
+        if (!mx_work(1) || !mx_refresh()) return 0;
+        if (mx_contradiction()) return 1;
+        if (mxs.why) return 0;
+
+        /* Ciò che si smonta con i valori che ci sono già. */
+        MxNeed need = MX_NOTHING;
+        QpPoly divisor = qp_zero();
+        MxValue matrix = {0};
+        int moved = 0, result;
+        for (int k = 0; k < s->formulas && !moved; k++) {
+            if (s->formula[k].done) continue;
+            if (mx_open(k) == MX_DONE) { moved = 1; break; }
+            if (!mxs.need && !mxs.why && (result = mx_unequal(k, 1, depth)) >= 0) return result;
+            if (mxs.why) return 0;
+            /* Il primo valore che manca, un esponenziale prima di un divisore. */
+            if (mxs.need && (!need || (need == MX_NONZERO && mxs.need == MX_EXPONENTIAL))) { need = mxs.need; divisor = mxs.divisor; matrix = mxs.matrix; }
+            mxs.need = MX_NOTHING;
+        }
+        if (moved || mx_orient() || mx_squares() || mx_carry() || mx_logarithms() || mx_cancel()) continue;
+        if (mxs.why) return 0;
+        if ((result = mx_factors(0, depth)) >= 0) return result;
+
+        /* Ciò che manca a un valore. */
+        if (need == MX_EXPONENTIAL) {
+            MxOpened r = mx_supply(matrix);
+            if (r == MX_DONE) continue;
+            return r == MX_ASK && !mxs.why ? mx_divide_on(mx_question, depth) : mx_stop("the eigenvalues of a matrix are not found");
+        }
+        if (need == MX_NONZERO) return mx_zero(divisor) ? mx_stop("a denominator may vanish") : mx_divide_on(divisor, depth);
+
+        /* La disgiunzione con meno casi. */
+        int best = -1, least = 0;
+        for (int k = 0; k < s->formulas; k++) {
+            int count = s->formula[k].done ? 0 : mx_children(&s->formula[k]);
+            if (count && (best < 0 || count < least)) { best = k; least = count; }
+        }
+        if (best >= 0) return mx_split(best, least, depth);
+        for (int k = 0; k < s->formulas; k++) if ((result = mx_unequal(k, MX_ORDER * MX_ORDER, depth)) >= 0) return result;
+        if (mxs.why) return 0;
+
+        /* Un valore per il \forall meno usato, a parità il più recente. Chi li ha provati
+         * tutti ricomincia quando il caso sa qualcosa di più. */
+        for (;;) {
+            best = -1;
+            for (int k = 0; k < s->formulas; k++) if (s->formula[k].uses == MX_CANDIDATES && s->formula[k].facts < s->equations + s->nonzeros) s->formula[k].uses = 0;
+            for (int k = 0; k < s->formulas; k++) {
+                const MxFormula *f = &s->formula[k];
+                if (!f->done && mx_introduces(f) < 0 && f->uses < MX_CANDIDATES && (best < 0 || f->uses <= s->formula[best].uses)) best = k;
+            }
+            if (best < 0) break;
+            moved = mx_instance(best, MX_CANDIDATES);
+            if (mxs.why) return 0;
+            if (moved) break;
+            s->formula[best].facts = s->equations + s->nonzeros;
+        }
+        if (best >= 0 && moved == 2) return mx_divide_on(mx_question, depth);
+        if (best >= 0) continue;
+        if ((result = mx_factors(1, depth)) >= 0) return result;
+        return mx_stop("a case stays open: no contradiction was found");
+    }
+}
+/* =============================================================================
+ * 842. MATRICI ED ESPONENZIALI CON LETTERE: IL VERDETTO
+ * =============================================================================
+ *
+ * Le due ricerche sono lo stesso tableau su due partenze: per dimostrare S si
+ * suppone S falso, per smentirlo si suppone vero, e in tutti e due i casi si
+ * chiudono tutti i rami. Si alternano a fette di lavoro, prima piccole e poi
+ * grandi, in un ordine fisso: la prima che chiude vince. Per smentire \forall x\
+ * \varphi(x) ogni punto è un tentativo a parte: un punto in cui \varphi è vera
+ * aggiungerebbe solo fatti inutili a quelli del punto buono.
+ *
+ * Il divisore D degli esponenti (840a) parte da 1; quando un esponente chiede un
+ * denominatore, si ricomincia con il D che serve.
+ *
+ * Un enunciato che divide per una quantità che può essere zero, o che confronta
+ * con < numeri non reali, resta senza risposta: in quel punto non vuol dire
+ * niente, e nessuno dei due verdetti sarebbe giustificato.
+ */
+
+/* Una fetta della ricerca: chiude il tableau di root con il segno sign, con
+ * left unità di lavoro. Se point non è negativo il \forall in testa si usa una volta
+ * sola, con il candidato di quel numero. Ritorna 1 se ogni ramo è chiuso; il
+ * certificato e la prova sono allora scritti. */
+static int mx_attempt(const char *formula, const MxNode *root, int sign, int point, long long left) {
+    static WqProblem problem;
+    static int grain;
+    for (grain = 1;;) {
+        memset(&mxs, 0, sizeof mxs);
+        problem = (WqProblem){.field = 'C'};
+        wq = &problem;
+        qp_order_reset();
+        mxs.grain = grain;
+        mxs.left = left;
+        mxs.conjugates = mx.conjugates;
+        failure = NULL;
+        certificate_length = certificate_broken = certificate_sequences = 0;
+        proof_reset();
+        cert_add("certificate lie-exponentials\nversion 1\n");
+        cert_hex_entry("source", formula);
+        cert_add("answer %s\ngrain %d\nconjugates %d\n", sign ? "false" : "true", grain, mx.conjugates);
+        proof_add(sign ? "Suppose that the statement is true. " : "Suppose that the statement is false. ");
+        mx_new_letter(MX_PLAIN, "\\pi", 0);
+        mx_push_formula(root, sign, NULL);
+        int ready = 1;
+        if (point >= 0) {
+            MxFormula *f = &mxs.now.formula[0];
+            f->uses = point;
+            ready = mx_instance(0, point + 1) == 1;
+            f->done = 1;
+        }
+        int closed = ready && mx_close(0) && !mxs.why && !failure;
+        if (closed || mxs.finer <= grain) {
+            cert_add("end\n");
+            proof_add("Every case is impossible, so the statement is %s. $\\Box$", sign ? "false" : "true");
+            return closed;
+        }
+        grain = mxs.finer;
+    }
+}
+
+/* 1 se la formula parla di matrici, numeri complessi o esponenziali e si legge
+ * come dice il capitolo 839. I segni evitano soltanto di leggere, e di cercare per
+ * niente, gli enunciati sui soli numeri reali e interi degli altri capitoli. */
+static int mx_ours(const char *text) {
+    static const char *const sign[] = {"pmatrix", "\\times", "\\overline", "e^{", "\\exp", "\\cos", "\\sin", "\\operatorname{diag}", "\\operatorname{tr}",
+                                       "\\pi", "\\mathbb{C}", "\\mathfrak{"};
+    int found = 0;
+    for (size_t k = 0; k < sizeof mx_groups / sizeof *mx_groups && !found; k++) {
+        char name[40];
+        snprintf(name, sizeof name, "\\operatorname{%s}(", mx_groups[k].name);
+        found = strstr(text, name) != NULL;
+    }
+    for (size_t k = 0; k < sizeof sign / sizeof *sign; k++) found |= strstr(text, sign[k]) != NULL;
+    if (!found) return 0;
+    size_t mark = arena_used;
+    found = mx_read(text) != NULL;
+    arena_used = mark;
+    failure = NULL;
+    return found;
+}
+
+/* 842. Decide un enunciato su matrici concrete, coniugati ed esponenziali. */
+static Verdict prove_lie_exponentials(const char *formula) {
+    static const long long slice[] = {5000, 50000, 500000};
+    static char reason[ANSWER_BYTES];
+    const char *why = NULL;
+    size_t mark = arena_used;
+    const MxNode *root = mx_read(formula);
+    if (!root) return (Verdict){.outcome = UNSUPPORTED, .reason = mx.why};
+    size_t read = arena_used;
+    for (size_t k = 0; k < 2 * sizeof slice / sizeof *slice; k++) {
+        int sign = k % 2;
+        arena_used = read;
+        int points = sign && root->kind == MX_FORALL && root->domain.field != 'F' ? MX_CANDIDATES : 0, closed = 0;
+        /* I punti si dividono la fetta: ognuno al più un ottavo. */
+        long long rest = slice[k / 2];
+        for (int p = 0; p < points && !closed && rest > 0; p++) {
+            long long given = rest < slice[k / 2] / 8 ? rest : slice[k / 2] / 8;
+            arena_used = read;
+            closed = mx_attempt(formula, root, sign, p, given);
+            rest -= given - mxs.left;
+        }
+        if (!points) closed = mx_attempt(formula, root, sign, -1, slice[k / 2]);
+        if (!closed) {
+            if (!sign) why = mxs.why ? mxs.why : failure;
+            failure = NULL;
+            continue;
+        }
+        const char *text = certificate_text, *refusal = NULL;
+        arena_used = mark;
+        if (certificate_broken || ck_check(&text, &refusal, checker_steps()) != CK_ACCEPTED) {
+            unjustified_steps += !certificate_broken;
+            snprintf(reason, sizeof reason, "the certificate on matrices and exponentials was not accepted: %s", refusal ? refusal : "too long");
+            return (Verdict){.outcome = NOT_PROVED, .reason = reason};
+        }
+        if (proof_broken) return (Verdict){.outcome = NOT_PROVED, .reason = "the written proof is too long" RESOURCE_LIMIT(RESOURCE_LENGTH)};
+        return (Verdict){.outcome = sign ? REFUTED : PROVED, .proof = proof_text, .certificate = certificate_text,
+                         .method = "by cases with polynomial identities between letters, conjugates and exponentials"};
+    }
+    arena_used = mark;
+    snprintf(reason, sizeof reason, "%s", why ? why : "a case stays open");
+    return (Verdict){.outcome = NOT_PROVED, .reason = reason};
+}
+
+/* =============================================================================
  * 418. LA STIMABILITÀ COME PROBLEMA DI ANALISI
  * =============================================================================
  *
@@ -334881,6 +338202,7 @@ static Verdict prove_with_context_inner(const Item *item) {
  * riduzione esatta senza cambiare la sorgente del documento. Le
  * ipotesi esterne e i risultati certificati conservano il loro percorso. */
 static Verdict prove_with_context(const Item *item) {
+    int checked_at_entry=unjustified_steps;
     Verdict v=prove_with_context_inner(item);
     const char *formula=item->formula;
     if (!item->conditional && !nf_dispatch_depth && !v.certificate && !qa_stopped &&
@@ -334917,6 +338239,15 @@ static Verdict prove_with_context(const Item *item) {
     if (!item->conditional && !nf_dispatch_depth && !v.certificate && v.outcome!=SOLVED && zq_ours(formula)) {
         const char *before=failure;
         Verdict candidate=prove_linear_arithmetic(formula);
+        if (candidate.outcome==PROVED || candidate.outcome==REFUTED) v=candidate;
+        else failure=before;
+    }
+    /* 839. Matrici concrete, coniugati ed esponenziali con lettere, che nessun altro
+     * ha deciso con un certificato. Se un altro metodo si è visto respingere un passo
+     * proprio non si risponde: accanto a quell'errore un verdetto sarebbe sospetto. */
+    if (!item->conditional && !nf_dispatch_depth && !v.certificate && v.outcome!=SOLVED && unjustified_steps==checked_at_entry && mx_ours(formula)) {
+        const char *before=failure;
+        Verdict candidate=prove_lie_exponentials(formula);
         if (candidate.outcome==PROVED || candidate.outcome==REFUTED) v=candidate;
         else failure=before;
     }
