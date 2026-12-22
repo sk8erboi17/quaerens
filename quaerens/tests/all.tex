@@ -47240,6 +47240,277 @@ Not decided yet, or decided without a certificate: 5--7, 10, 11, 16, 20--23.
 \item $\displaystyle \forall E \in \mathbf{Poset}\ \forall n \in \mathbb{N}\ (|E| = n \implies \exists f \in \operatorname{Bij}(\{1,\ldots,n\},E)\ \forall j,k \in \{1,\ldots,n\}\ (j \le k \implies f(j) \le f(k)))$
 \end{enumerate}
 
+% FILE: lie_group_topology
+\subsection{Closed, compact, connected matrix groups and their homomorphisms}
+Closed, compact, connected and simply connected matrix groups, images of homomorphisms, dense
+subgroups of a torus, components and covering maps. The sets of matrices of order two are written as
+sets of $\mathbb{R}^{4}$ where the program already reads them. The false statements remove
+connectedness, compactness or closure, or take a real group for a complex one.
+Whole exercises: 1.6 (item 20); 1.7a (item 17); 1.7b (item 18); 1.9 (item 21); 1.10 (item 25); 1.11
+(item 26); 1.12a (item 9); 1.12b (item 11); 1.13a (item 15); 1.13b (item 13); 1.17 (item 29); 1.18
+(item 32); 3.15 (item 35); 5.7 (item 37); 5.8 (item 39); 5.9 (item 40); 5.12a (item 41); 5.12b (item
+42); 5.13a (item 43); 5.13b (item 44); 5.14a (item 45); 5.14b (item 46); 5.14c (item 47); 11.4 (item
+48); 11.7a (item 51); 11.7b (item 52); 11.8a (item 53); 11.8b (item 54); 13.6 (item 55); 13.7 (item
+56); 13.8 (item 57).
+Instances, parts and false neighbours of exercises: 1.7b (item 19); 1.9 (items 22--24); 1.11 (items
+27, 28); 1.12a (items 8, 10); 1.12b (item 12); 1.13a (item 16); 1.13b (item 14); 1.17 (items 30,
+31); 1.18 (items 33, 34); 3.15 (item 36); 5.7 (item 38); 11.4 (items 49, 50); 13.8 (item 58).
+Items 1--7 go beyond the book.
+False: 3, 7, 10, 12, 14, 22, 24, 27, 28, 30, 33, 36, 38, 49, 58. All the others are true.
+Not decided yet, or decided without a certificate: 5--7, 9--15, 17, 18, 20--33, 35--58.
+\begin{enumerate}
+\item $\displaystyle \operatorname{Closed}_{\mathbb{R}^{4}}(\{(a,b,c,d) \in \mathbb{R}^{4} \mid ad-bc = 1\})$
+\item $\displaystyle \operatorname{Closed}_{\mathbb{R}^{4}}(\{(a,b,c,d) \in \mathbb{R}^{4} \mid a^{2}+c^{2} = 1 \land b^{2}+d^{2} = 1 \land ab+cd = 0\})$
+\item $\displaystyle \operatorname{Closed}_{\mathbb{R}^{4}}(\{(a,b,c,d) \in \mathbb{R}^{4} \mid ad-bc \ne 0\})$
+\item $\displaystyle \operatorname{Open}_{\mathbb{R}^{4}}(\{(a,b,c,d) \in \mathbb{R}^{4} \mid ad-bc \ne 0\})$
+\item $\displaystyle \operatorname{Compact}(\operatorname{O}(2,\mathbb{R})) \land \lnot \operatorname{Compact}(\operatorname{SL}(2,\mathbb{R}))$
+\item $\displaystyle \forall n \in \mathbb{N}\ (\operatorname{Compact}(\operatorname{SU}(n,\mathbb{C})) \land \operatorname{Compact}(\operatorname{SO}(n,\mathbb{R})) \land \operatorname{Compact}(\operatorname{Sp}(n)))$
+\item $\displaystyle \forall n \in \mathbb{N}\ (n \ge 2 \implies \operatorname{Compact}(\operatorname{O}(n,\mathbb{C})))$
+\item $\displaystyle \forall a,b,c,d \in \mathbb{C}\ (ad-bc \ne 0 \implies \exists u,v,w \in \mathbb{C}\ ((u \ne 0 \lor v \ne 0 \lor w \ne 0) \land \forall z \in \mathbb{C}\ ((za+(1-z))(zd+(1-z))-z^{2}bc = uz^{2}+vz+w)))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall A,B \in \mathbb{C}^{n \times n}\ (\det(A) \ne 0 \land \det(B) \ne 0 \implies |\{z \in \mathbb{C} \mid \det(zA+(1-z)B) = 0\}| \le n)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall A,B \in \mathbb{C}^{n \times n}\ (\det(A) \ne 0 \land \det(B) \ne 0 \implies \{z \in \mathbb{C} \mid \det(zA+(1-z)B) = 0\} = \emptyset)$
+\item $\displaystyle \forall n \in \mathbb{N}\ (\operatorname{Connected}(\operatorname{GL}(n,\mathbb{C})))$
+\item $\displaystyle \forall n \in \mathbb{N}\ (\operatorname{Connected}(\operatorname{GL}(n,\mathbb{R})))$
+\item $\displaystyle \forall n \in \mathbb{N}\ (\operatorname{Connected}(\operatorname{SO}(n,\mathbb{R})))$
+\item $\displaystyle \forall n \in \mathbb{N}\ (\operatorname{Connected}(\operatorname{O}(n,\mathbb{R})))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall v \in \mathbb{R}^{n}\ (n \ge 2 \land \|v\| = 1 \implies \exists R \in C([0,1],\operatorname{SO}(n,\mathbb{R}))\ (R(0) = I_{n} \land R(1)v = e_{1}))$
+\item $\displaystyle \forall a,b \in \mathbb{R}\ (a^{2}+b^{2} = 1 \implies \begin{pmatrix} a & b \\ -b & a \end{pmatrix} \begin{pmatrix} a \\ b \end{pmatrix} = \begin{pmatrix} 1 \\ 0 \end{pmatrix} \land \det \begin{pmatrix} a & b \\ -b & a \end{pmatrix} = 1)$
+\item $\displaystyle \forall n \in \mathbb{N}\ (\operatorname{Connected}(\operatorname{Sp}(n)))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall U \in \operatorname{Sp}(n)\ (\det(U) = 1)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall J,U \in \mathbb{C}^{n \times n}\ (U^{T}JU = J \land \det(J) = 1 \implies \det(U) = 1 \lor \det(U) = -1)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall U \in \mathbb{C}^{2n \times 2n}\ \forall u \in (\mathbb{C}^{2n})^{n}\ \forall \theta \in \mathbb{R}^{n}\ ((\forall j \in \{1,\ldots,n\}\ (Uu_{j} = e^{i\theta_{j}}u_{j} \land U J\overline{u_{j}} = e^{-i\theta_{j}}J\overline{u_{j}})) \land \operatorname{OrthonormalBasis}(u_{1},\ldots,u_{n},J\overline{u_{1}},\ldots,J\overline{u_{n}}) \implies U \in \operatorname{Sp}(n))$
+\item $\displaystyle \forall a \in \mathbb{R} \setminus \mathbb{Q}\ (\overline{\{e^{2\pi ina} \mid n \in \mathbb{Z}\}} = \{z \in \mathbb{C} \mid |z| = 1\})$
+\item $\displaystyle \forall a \in \mathbb{R}\ (\overline{\{e^{2\pi ina} \mid n \in \mathbb{Z}\}} = \{z \in \mathbb{C} \mid |z| = 1\})$
+\item $\displaystyle \forall a \in \mathbb{R} \setminus \mathbb{Q}\ \forall n \in \mathbb{Z}\ (n \ne 0 \implies na \notin \mathbb{Z})$
+\item $\displaystyle \forall a \in \mathbb{R}\ \forall n \in \mathbb{Z}\ (n \ne 0 \implies na \notin \mathbb{Z})$
+\item $\displaystyle \forall a \in \mathbb{R} \setminus \mathbb{Q}\ (\overline{\{\operatorname{diag}(e^{it},e^{ita}) \mid t \in \mathbb{R}\}} = \{\operatorname{diag}(e^{is},e^{it}) \mid s,t \in \mathbb{R}\})$
+\item $\displaystyle \forall G \in \mathbf{MatLieGrp}\ \forall N \trianglelefteq G\ (\operatorname{Connected}(G) \land \operatorname{Discrete}(N) \implies N \subseteq Z(G))$
+\item $\displaystyle \forall G \in \mathbf{MatLieGrp}\ \forall N \trianglelefteq G\ (\operatorname{Discrete}(N) \implies N \subseteq Z(G))$
+\item $\displaystyle \forall G \in \mathbf{MatLieGrp}\ \forall N \trianglelefteq G\ (\operatorname{Connected}(G) \implies N \subseteq Z(G))$
+\item $\displaystyle \exists G,H \in \mathbf{MatLieGrp}\ \exists \Phi \in \operatorname{Hom}(G,H)\ (\lnot \operatorname{Closed}_{H}(\Phi(G)))$
+\item $\displaystyle \forall G,H \in \mathbf{MatLieGrp}\ \forall \Phi \in \operatorname{Hom}(G,H)\ (\operatorname{Closed}_{H}(\Phi(G)))$
+\item $\displaystyle \forall G,H \in \mathbf{MatLieGrp}\ \forall \Phi \in \operatorname{Hom}(G,H)\ (\operatorname{Compact}(G) \implies \operatorname{Closed}_{H}(\Phi(G)))$
+\item $\displaystyle \forall \Phi \in \operatorname{Hom}_{\mathbf{TopGrp}}(\mathbb{R},S^{1})\ \exists a \in \mathbb{R}\ \forall x \in \mathbb{R}\ (\Phi(x) = e^{iax})$
+\item $\displaystyle \forall \Phi \in \operatorname{Hom}_{\mathbf{Grp}}(\mathbb{R},S^{1})\ \exists a \in \mathbb{R}\ \forall x \in \mathbb{R}\ (\Phi(x) = e^{iax})$
+\item $\displaystyle \forall a,x,y \in \mathbb{R}\ (e^{ia(x+y)} = e^{iax}e^{iay})$
+\item $\displaystyle \forall G \in \mathbf{MatLieGrp}\ (\operatorname{Compact}(G) \implies |\pi_{0}(G)| < \infty)$
+\item $\displaystyle \forall G \in \mathbf{MatLieGrp}\ (|\pi_{0}(G)| < \infty)$
+\item $\displaystyle \forall G,H \in \mathbf{MatLieGrp}\ \forall \varphi \in \operatorname{Hom}(\operatorname{Lie}(G),\operatorname{Lie}(H))\ (\operatorname{Connected}(G) \land \operatorname{SimplyConnected}(G) \implies \exists! \Phi \in \operatorname{Hom}(G,H)\ (\Phi_{*} = \varphi))$
+\item $\displaystyle \forall G,H \in \mathbf{MatLieGrp}\ \forall \varphi \in \operatorname{Hom}(\operatorname{Lie}(G),\operatorname{Lie}(H))\ (\operatorname{Connected}(G) \implies \exists \Phi \in \operatorname{Hom}(G,H)\ (\Phi_{*} = \varphi))$
+\item $\displaystyle \forall G \in \mathbf{LieGrp}\ \forall (\tilde{G},\Phi) \in \operatorname{UniversalCover}(G)\ (\operatorname{Connected}(G) \implies \Phi(\tilde{G}) = G)$
+\item $\displaystyle \forall G \in \mathbf{LieGrp}\ \forall (P,\Phi),(Q,\Psi) \in \operatorname{UniversalCover}(G)\ (\operatorname{Connected}(G) \implies \exists \Theta \in \operatorname{Iso}(P,Q)\ (\Psi \circ \Theta = \Phi))$
+\item $\displaystyle \forall H \le \operatorname{SU}(2,\mathbb{C})\ (\operatorname{ConnectedLieSubgroup}(H,\operatorname{SU}(2,\mathbb{C})) \implies \operatorname{Closed}(H))$
+\item $\displaystyle \lnot \forall H \le \operatorname{SU}(3,\mathbb{C})\ (\operatorname{ConnectedLieSubgroup}(H,\operatorname{SU}(3,\mathbb{C})) \implies \operatorname{Closed}(H))$
+\item $\displaystyle \forall G,K \in \mathbf{MatLieGrp}\ \forall H \le G\ (\operatorname{ConnectedLieSubgroup}(H,G) \land \operatorname{SimplyConnected}(K) \land \operatorname{Compact}(K) \land \operatorname{Lie}(H) \cong_{\mathbb{R}} \operatorname{Lie}(K) \implies \operatorname{Closed}(H))$
+\item $\displaystyle \lnot \forall G,K \in \mathbf{MatLieGrp}\ \forall H \le G\ (\operatorname{ConnectedLieSubgroup}(H,G) \land \operatorname{SimplyConnected}(K) \land \operatorname{Compact}(K) \land \operatorname{Lie}(H) \cong_{\mathbb{R}} \operatorname{Lie}(K) \implies H \cong K)$
+\item $\displaystyle \forall \mathfrak{g} \in \mathbf{LieAlg}_{\mathbb{R}}\ \forall \mathfrak{h} \trianglelefteq \mathfrak{g}\ \exists N \in \mathbb{N}\ \exists \varphi \in \operatorname{Hom}(\mathfrak{g},\mathfrak{gl}(N,\mathbb{C}))\ (\ker(\varphi) = \mathfrak{h})$
+\item $\displaystyle \forall G \in \mathbf{MatLieGrp}\ \forall H \le G\ (\operatorname{SimplyConnected}(G) \land \operatorname{ConnectedLieSubgroup}(H,G) \land \operatorname{Lie}(H) \trianglelefteq \operatorname{Lie}(G) \implies \operatorname{Closed}(H))$
+\item $\displaystyle \lnot \forall G \in \mathbf{MatLieGrp}\ \forall H \le G\ (\operatorname{ConnectedLieSubgroup}(H,G) \land \operatorname{Lie}(H) \trianglelefteq \operatorname{Lie}(G) \implies \operatorname{Closed}(H))$
+\item $\displaystyle \exists f \in C^{\infty}(S^{1},S^{1})\ (\deg(f) = 0 \land f(S^{1}) = S^{1})$
+\item $\displaystyle \forall f \in C^{\infty}(S^{1},S^{1})\ (\deg(f) = 0 \implies f(S^{1}) \ne S^{1})$
+\item $\displaystyle \forall s \in \mathbb{R}\ (-\pi \le s \land s \le \pi \implies \exists t \in \mathbb{R}\ (4\sin(t) = s))$
+\item $\displaystyle \forall a,b,x,y \in \mathbb{R}\ (a < x \land x < b \land a < y \land y < b \implies \exists f \in C^{\infty}([0,1] \times (a,b),(a,b))\ \exists \varepsilon > 0\ ((\forall z \in (a,b)\ (f(0,z) = z)) \land f(1,x) = y \land \forall t \in [0,1]\ (\operatorname{Diffeomorphism}(f(t,\cdot),(a,b),(a,b)) \land \forall z \in (a,b)\ (z < a+\varepsilon \lor z > b-\varepsilon \implies f(t,z) = z))))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall R \in \operatorname{OpenRectangle}(\mathbb{R}^{n})\ \forall x,y \in R\ \exists \Psi \in C^{\infty}([0,1] \times R,R)\ \exists K \subseteq R\ (\operatorname{Compact}(K) \land \Psi(1,x) = y \land (\forall z \in R\ (\Psi(0,z) = z)) \land \forall t \in [0,1]\ (\operatorname{Diffeomorphism}(\Psi(t,\cdot),R,R) \land \forall z \in R \setminus K\ (\Psi(t,z) = z)))$
+\item $\displaystyle \forall G \in \mathbf{MatLieGrp}\ \forall H \le G\ (\operatorname{Closed}(H) \implies \operatorname{Smooth}(((g,xH) \mapsto gxH),G \times G/H,G/H))$
+\item $\displaystyle \forall G \in \mathbf{MatLieGrp}\ \forall H \le G\ (\operatorname{Closed}(H) \implies \ker(d(g \mapsto gH)_{I}) = \operatorname{Lie}(H))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall \gamma \in \operatorname{Loop}(\operatorname{SO}(n,\mathbb{R}),I_{n})\ (n \ge 3 \land \gamma \not\simeq I_{n} \implies \gamma \simeq (t \mapsto e^{2\pi t(E_{2,1}-E_{1,2})}))$
+\item $\displaystyle \forall G \in \mathbf{MatLieGrp}\ (\operatorname{Connected}(G) \implies \operatorname{Abelian}(\pi_{1}(G)))$
+\item $\displaystyle \forall G,H \in \mathbf{MatLieGrp}\ \forall \Phi \in \operatorname{Hom}(G,H)\ (\operatorname{Connected}(G) \land \operatorname{Connected}(H) \land \operatorname{Isomorphism}(\Phi_{*},\operatorname{Lie}(G),\operatorname{Lie}(H)) \implies \operatorname{CoveringMap}(\Phi,G,H))$
+\item $\displaystyle \forall G,H \in \mathbf{MatLieGrp}\ \forall \Phi \in \operatorname{Hom}(G,H)\ (\operatorname{Isomorphism}(\Phi_{*},\operatorname{Lie}(G),\operatorname{Lie}(H)) \implies \Phi(G) = H)$
+\end{enumerate}
+
+% FILE: lie_tori_and_lattices
+\subsection{Maximal tori, lattices, alcoves and the affine Weyl group}
+Maximal tori and their normalizers, the characters of $\operatorname{SU}(2,\mathbb{C})$ as integrals
+of sines, the kernel of the exponential compared with the lattice of the coroots, affine reflections
+and alcoves. The lattices of the classical groups enter as systems of integer equations, the alcoves
+of rank two as systems of real inequalities.
+Whole exercises: 11.2a (item 6); 11.2b (item 7); 11.3a (item 9); 11.3b (item 12); 11.5a (item 13);
+11.5b (item 16); 11.6 (item 17); 11.9a (item 18); 11.9b (item 20); 11.10 (item 21); 12.1 (item 24);
+12.2a (item 31); 12.2b (item 32); 12.2c (item 33); 12.6 (item 34); 12.7a (item 36); 12.7b (item 37);
+12.9 (item 38); 13.1 (item 42); 13.2 (item 47); 13.3 (item 49); 13.4 (item 51); 13.5 (item 53); 13.9
+(item 56); 13.10 (item 57); 13.11a (item 60); 13.11b (item 61); 13.12a (item 64); 13.12b (item 65);
+13.14a (item 76); 13.14b (item 77); 13.15 (item 78).
+Exercises said by several items together: 11.1 (items 2, 3); 13.13 (items 73--75).
+Instances, parts and false neighbours of exercises: 11.1 (items 1, 4, 5); 11.2a (item 8); 11.3a
+(items 10, 11); 11.5a (items 14, 15); 11.9a (item 19); 11.10 (items 22, 23); 12.2a (items 25--30);
+12.6 (item 35); 12.9 (items 39, 40); 13.1 (items 41, 43, 44); 13.2 (items 45, 46, 48); 13.3 (item
+50); 13.4 (item 52); 13.5 (items 54, 55); 13.10 (items 58, 59); 13.11b (items 62, 63); 13.12b (items
+66--69); 13.13 (items 70--72).
+False: 4, 5, 8, 11, 15, 27, 30, 35, 44, 48, 55, 59, 63, 69. All the others are true.
+Not decided yet, or decided without a certificate: 1--9, 11--13, 16--18, 20, 21, 24, 31--33, 36--38,
+40, 42, 44, 45, 47--51, 53--56, 60--65, 70--72, 76--78.
+\begin{enumerate}
+\item $\displaystyle \forall x,y \in \mathbb{Z}\ ((\exists a,b,c \in \mathbb{Z}\ (x = a+3b+2c \land y = a+b-4c)) \iff 2 \mid x-y)$
+\item $\displaystyle \forall x,y \in \mathbb{Z}\ ((\exists a,b,c \in \mathbb{Z}\ (x = a+3b+2c \land y = a+b-4c)) \implies \exists s,t \in \mathbb{Z}\ (x = s+2t \land y = s))$
+\item $\displaystyle \forall s,t \in \mathbb{Z}\ \exists a,b,c \in \mathbb{Z}\ (s+2t = a+3b+2c \land s = a+b-4c)$
+\item $\displaystyle \forall x,y \in \mathbb{Z}\ \exists a,b,c \in \mathbb{Z}\ (x = a+3b+2c \land y = a+b-4c)$
+\item $\displaystyle \forall x,y \in \mathbb{Z}\ ((\exists a,b,c \in \mathbb{Z}\ (x = a+3b+2c \land y = a+b-4c)) \implies \exists s,t \in \mathbb{Z}\ (x = s+3t \land y = s+t \land 2 \mid t))$
+\item $\displaystyle \forall \Phi \in \operatorname{Hom}_{\mathbf{TopGrp}}(S^{1},S^{1})\ \exists m \in \mathbb{Z}\ \forall u \in S^{1}\ (\Phi(u) = u^{m})$
+\item $\displaystyle \forall k \in \mathbb{N}\ \forall \Phi \in \operatorname{Hom}_{\mathbf{TopGrp}}((S^{1})^{k},S^{1})\ \exists m \in \mathbb{Z}^{k}\ \forall u \in (S^{1})^{k}\ (\Phi(u) = \prod_{j=1}^{k} u_{j}^{m_{j}})$
+\item $\displaystyle \forall \Phi \in \operatorname{Hom}_{\mathbf{TopGrp}}(S^{1},S^{1})\ \exists m \in \mathbb{N}_{0}\ \forall u \in S^{1}\ (\Phi(u) = u^{m})$
+\item $\displaystyle \forall n \in \mathbb{N}\ (Z_{\operatorname{SU}(n,\mathbb{C})}(\{A \in \operatorname{SU}(n,\mathbb{C}) \mid \operatorname{Diagonal}(A)\}) = \{A \in \operatorname{SU}(n,\mathbb{C}) \mid \operatorname{Diagonal}(A)\})$
+\item $\displaystyle \forall A \in \mathbb{C}^{3 \times 3}\ \forall a,b,c \in \mathbb{C}\ (a \ne b \land b \ne c \land a \ne c \land A\begin{pmatrix} a & 0 & 0 \\ 0 & b & 0 \\ 0 & 0 & c \end{pmatrix} = \begin{pmatrix} a & 0 & 0 \\ 0 & b & 0 \\ 0 & 0 & c \end{pmatrix}A \implies \exists x,y,z \in \mathbb{C}\ (A = \begin{pmatrix} x & 0 & 0 \\ 0 & y & 0 \\ 0 & 0 & z \end{pmatrix}))$
+\item $\displaystyle \forall A \in \mathbb{C}^{3 \times 3}\ \forall a,b,c \in \mathbb{C}\ (a \ne b \land b \ne c \land A\begin{pmatrix} a & 0 & 0 \\ 0 & b & 0 \\ 0 & 0 & c \end{pmatrix} = \begin{pmatrix} a & 0 & 0 \\ 0 & b & 0 \\ 0 & 0 & c \end{pmatrix}A \implies \exists x,y,z \in \mathbb{C}\ (A = \begin{pmatrix} x & 0 & 0 \\ 0 & y & 0 \\ 0 & 0 & z \end{pmatrix}))$
+\item $\displaystyle \forall n \in \mathbb{N}\ (N_{\operatorname{SU}(n,\mathbb{C})}(\mathfrak{t})/Z_{\operatorname{SU}(n,\mathbb{C})}(\mathfrak{t}) \cong \mathrm{Sym}(n))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall A \in \operatorname{SO}(n,\mathbb{R})\ (n \ge 3 \land (\forall D \in \operatorname{SO}(n,\mathbb{R})\ (\operatorname{Diagonal}(D) \implies AD = DA)) \implies \operatorname{Diagonal}(A))$
+\item $\displaystyle \forall A \in \mathbb{R}^{3 \times 3}\ (A\begin{pmatrix} -1 & 0 & 0 \\ 0 & -1 & 0 \\ 0 & 0 & 1 \end{pmatrix} = \begin{pmatrix} -1 & 0 & 0 \\ 0 & -1 & 0 \\ 0 & 0 & 1 \end{pmatrix}A \land A\begin{pmatrix} 1 & 0 & 0 \\ 0 & -1 & 0 \\ 0 & 0 & -1 \end{pmatrix} = \begin{pmatrix} 1 & 0 & 0 \\ 0 & -1 & 0 \\ 0 & 0 & -1 \end{pmatrix}A \implies \exists x,y,z \in \mathbb{R}\ (A = \begin{pmatrix} x & 0 & 0 \\ 0 & y & 0 \\ 0 & 0 & z \end{pmatrix}))$
+\item $\displaystyle \forall A \in \mathbb{R}^{2 \times 2}\ (A\begin{pmatrix} -1 & 0 \\ 0 & -1 \end{pmatrix} = \begin{pmatrix} -1 & 0 \\ 0 & -1 \end{pmatrix}A \implies \exists x,y \in \mathbb{R}\ (A = \begin{pmatrix} x & 0 \\ 0 & y \end{pmatrix}))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall T \le \operatorname{SO}(n,\mathbb{R})\ (n \ge 3 \land \operatorname{MaximalTorus}(T,\operatorname{SO}(n,\mathbb{R})) \implies \lnot(\{A \in \operatorname{SO}(n,\mathbb{R}) \mid \operatorname{Diagonal}(A)\} \subseteq T))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall H \le \operatorname{SU}(n,\mathbb{C})\ ((\forall A,B \in H\ (AB = BA)) \implies \exists U \in \operatorname{SU}(n,\mathbb{C})\ \forall A \in H\ (\operatorname{Diagonal}(UAU^{-1})))$
+\item $\displaystyle \forall U \in \operatorname{SU}(2,\mathbb{C})\ \forall t \in \mathbb{R}\ (\det(U-e^{it}I_{2}) = 0 \implies \operatorname{Re}(U_{1,1}) = \cos t)$
+\item $\displaystyle \forall a,b,c,s,x \in \mathbb{R}\ (a^{2}+b^{2} = 1 \land c^{2}+s^{2} = 1 \land s \ne 0 \land c^{2}-s^{2}-2ac+1 = 0 \land 2cs-2as = 0 \implies a = c)$
+\item $\displaystyle \forall U,V \in \operatorname{SU}(2,\mathbb{C})\ ((\exists W \in \operatorname{SU}(2,\mathbb{C})\ (V = WUW^{-1})) \iff \operatorname{Re}(U_{1,1}) = \operatorname{Re}(V_{1,1}))$
+\item $\displaystyle e^{\frac{\pi}{2} \begin{pmatrix} 0 & 1 \\ -1 & 0 \end{pmatrix}} \begin{pmatrix} 1 & 0 \\ 0 & -1 \end{pmatrix} e^{-\frac{\pi}{2} \begin{pmatrix} 0 & 1 \\ -1 & 0 \end{pmatrix}} = -\begin{pmatrix} 1 & 0 \\ 0 & -1 \end{pmatrix}$
+\item $\displaystyle \forall t \in \mathbb{R}\ (e^{t \begin{pmatrix} 0 & 0 & -2 \\ 0 & 0 & -2 \\ 1 & 1 & 0 \end{pmatrix}} = \begin{pmatrix} \frac{1+\cos(2t)}{2} & \frac{\cos(2t)-1}{2} & -\sin(2t) \\ \frac{\cos(2t)-1}{2} & \frac{1+\cos(2t)}{2} & -\sin(2t) \\ \frac{\sin(2t)}{2} & \frac{\sin(2t)}{2} & \cos(2t) \end{pmatrix})$
+\item $\displaystyle \forall t \in \mathbb{R}\ (\begin{pmatrix} \cos t & \sin t \\ -\sin t & \cos t \end{pmatrix} \begin{pmatrix} 1 & 0 \\ 0 & -1 \end{pmatrix} \begin{pmatrix} \cos t & -\sin t \\ \sin t & \cos t \end{pmatrix} = \begin{pmatrix} \cos(2t) & -\sin(2t) \\ -\sin(2t) & -\cos(2t) \end{pmatrix})$
+\item $\displaystyle \forall m \in \mathbb{Z}\ \exists \chi \in \operatorname{Hom}_{\mathbf{TopGrp}}(T_{\operatorname{SU}(2,\mathbb{C})},S^{1})\ (\chi_{*}(iH) = im)$
+\item $\displaystyle \forall m,n \in \mathbb{N}\ (m \ne n \implies \int_{0}^{\pi} \sin(mx)\sin(nx)\,dx = 0)$
+\item $\displaystyle \forall n \in \mathbb{N}\ (\frac{2}{\pi}\int_{0}^{\pi} \sin^{2}(nx)\,dx = 1)$
+\item $\displaystyle \forall m,n \in \mathbb{N}\ (\int_{0}^{\pi} \sin(mx)\sin(nx)\,dx = 0)$
+\item $\displaystyle \forall t \in \mathbb{R}\ (\sin(t)(2\cos(2t)+1) = \sin(3t))$
+\item $\displaystyle \forall t \in \mathbb{R}\ (\sin(t)(2\cos(3t)+2\cos(t)) = \sin(4t))$
+\item $\displaystyle \forall t \in \mathbb{R}\ (\sin(t)(2\cos(2t)+1) = \sin(2t))$
+\item $\displaystyle \forall f \in \operatorname{ClassFunction}(\operatorname{SU}(2,\mathbb{C}))\ ((\forall \pi \in \operatorname{Irr}(\operatorname{SU}(2,\mathbb{C}))\ (\int_{\operatorname{SU}(2,\mathbb{C})} f\overline{\chi_{\pi}} = 0)) \implies \forall m \in \mathbb{N}_{0}\ (\int_{-\pi}^{\pi} f(\operatorname{diag}(e^{i\theta},e^{-i\theta}))\sin(\theta)\sin((m+1)\theta)\,d\theta = 0))$
+\item $\displaystyle \forall f \in \mathbb{R}^{\mathbb{R}}\ ((\forall t \in \mathbb{R}\ (f(-t) = f(t))) \implies \forall t \in \mathbb{R}\ (f(-t)\sin(-t) = -f(t)\sin(t)))$
+\item $\displaystyle \forall f \in \operatorname{ClassFunction}(\operatorname{SU}(2,\mathbb{C}))\ (\operatorname{Continuous}(f) \land (\forall \pi \in \operatorname{Irr}(\operatorname{SU}(2,\mathbb{C}))\ (\int_{\operatorname{SU}(2,\mathbb{C})} f\overline{\chi_{\pi}} = 0)) \implies f = 0)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall a,v \in \mathbb{R}^{n}\ \forall c,m,p \in \mathbb{R}\ (a \ne 0 \land \langle a,v \rangle = 2pc \implies \langle a,v+pm \cdot \frac{2}{\langle a,a \rangle}a \rangle = 2p(c+m))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall a,v \in \mathbb{R}^{n}\ \forall c,m,p \in \mathbb{R}\ (a \ne 0 \land \langle a,v \rangle = 2pc \implies \langle a,v+pm \cdot \frac{2}{\langle a,a \rangle}a \rangle = 2p(c+2m))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall L \in \operatorname{Aff}(\mathbb{R}^{n},\mathbb{R})\ \forall g \in C^{\omega}(\mathbb{R}^{n},\mathbb{C})\ (\lnot \operatorname{Constant}(L) \land (\forall x \in \mathbb{R}^{n}\ (L(x) = 0 \implies g(x) = 0)) \implies \exists h \in C^{\omega}(\mathbb{R}^{n},\mathbb{C})\ (g = Lh))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall L,M \in \operatorname{Aff}(\mathbb{R}^{n},\mathbb{R})\ \forall h \in C(\mathbb{R}^{n},\mathbb{C})\ (\lnot \operatorname{Constant}(L) \land \lnot \operatorname{Constant}(M) \land \{x \mid L(x) = 0\} \ne \{x \mid M(x) = 0\} \land (\forall x \in \mathbb{R}^{n}\ (M(x) = 0 \implies L(x)h(x) = 0)) \implies \forall x \in \mathbb{R}^{n}\ (M(x) = 0 \implies h(x) = 0))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall \theta \in \mathbb{R}^{n}\ (\rho_{\operatorname{U}(n,\mathbb{C})}(\operatorname{diag}(e^{i\theta_{1}},\ldots,e^{i\theta_{n}})) = \prod_{1 \le j<k \le n} |e^{i\theta_{j}}-e^{i\theta_{k}}|^{2})$
+\item $\displaystyle \forall s,t \in \mathbb{R}\ ((\cos s-\cos t)^{2}+(\sin s-\sin t)^{2} = 2-2\cos(s-t))$
+\item $\displaystyle \frac{1}{8\pi^{2}}\int_{0}^{2\pi}\int_{0}^{2\pi} (2-2\cos(x-y))\,dx\,dy = 1$
+\item $\displaystyle \forall a,b,c \in \mathbb{Z}\ (a+b+c = 0 \implies \exists p,q \in \mathbb{Z}\ (a = p \land b = q-p \land c = -q))$
+\item $\displaystyle \forall n \in \mathbb{N}\ (\operatorname{span}_{\mathbb{Z}}(R^{\vee}(\operatorname{SU}(n,\mathbb{C}))) = \{k \in \mathbb{Z}^{n} \mid \sum_{j=1}^{n} k_{j} = 0\} \land \{H \in \mathfrak{t} \mid e^{2\pi H} = I_{n}\} = \operatorname{span}_{\mathbb{Z}}(R^{\vee}(\operatorname{SU}(n,\mathbb{C}))))$
+\item $\displaystyle \forall a,b,c,d \in \mathbb{Z}\ (a+b+c+d = 0 \implies \exists p,q,r \in \mathbb{Z}\ (a = p \land b = q-p \land c = r-q \land d = -r))$
+\item $\displaystyle \forall a,b,c \in \mathbb{Z}\ \exists p,q \in \mathbb{Z}\ (a = p \land b = q-p \land c = -q)$
+\item $\displaystyle \forall a,b,c \in \mathbb{Z}\ (2 \mid a+b+c \iff \exists p,q,r \in \mathbb{Z}\ (a = p \land b = q+r-p \land c = r-q))$
+\item $\displaystyle \forall p,q,r \in \mathbb{Z}\ (2 \mid p+(q+r-p)+(r-q))$
+\item $\displaystyle \forall n \in \mathbb{N}\ (n \ge 2 \implies \operatorname{span}_{\mathbb{Z}}(R^{\vee}(\operatorname{SO}(2n,\mathbb{R}))) = \{k \in \mathbb{Z}^{n} \mid 2 \mid \sum_{j=1}^{n} k_{j}\} \land \{H \in \mathfrak{t} \mid e^{2\pi H} = I_{2n}\} = \mathbb{Z}^{n})$
+\item $\displaystyle \forall a,b,c \in \mathbb{Z}\ \exists p,q,r \in \mathbb{Z}\ (a = p \land b = q+r-p \land c = r-q)$
+\item $\displaystyle \forall n \in \mathbb{N}\ (\operatorname{span}_{\mathbb{Z}}(R^{\vee}(\operatorname{SO}(2n+1,\mathbb{R}))) = \{k \in \mathbb{Z}^{n} \mid 2 \mid \sum_{j=1}^{n} k_{j}\} \land \{H \in \mathfrak{t} \mid e^{2\pi H} = I_{2n+1}\} = \mathbb{Z}^{n})$
+\item $\displaystyle \forall a,b \in \mathbb{Z}\ (2 \mid a+b \implies \exists p,q \in \mathbb{Z}\ (a = p \land b = 2q-p))$
+\item $\displaystyle \forall n \in \mathbb{N}\ (\operatorname{span}_{\mathbb{Z}}(R^{\vee}(\operatorname{Sp}(n))) = \mathbb{Z}^{n} \land \{H \in \mathfrak{t} \mid e^{2\pi H} = I_{2n}\} = \mathbb{Z}^{n})$
+\item $\displaystyle \forall a,b,c \in \mathbb{Z}\ \exists p,q,r \in \mathbb{Z}\ (a = p \land b = q-p \land c = r-q)$
+\item $\displaystyle \pi_{1}(\operatorname{SO}(5,\mathbb{R})) \cong \mathbb{Z}/2\mathbb{Z} \land |\pi_{1}(\operatorname{SU}(3,\mathbb{C}))| = 1 \land \pi_{1}(\operatorname{PSU}(3,\mathbb{C})) \cong \mathbb{Z}/3\mathbb{Z}$
+\item $\displaystyle |\operatorname{coker}(\begin{pmatrix} 2 & -1 \\ -1 & 2 \end{pmatrix})| = 3$
+\item $\displaystyle \pi_{1}(\operatorname{PSU}(3,\mathbb{C})) \cong \mathbb{Z}/2\mathbb{Z}$
+\item $\displaystyle \lnot \forall H,K \in \mathfrak{t}\ \forall x,y \in \operatorname{SU}(2,\mathbb{C})\ (xe^{2\pi H}x^{-1} = ye^{2\pi K}y^{-1} \implies \exists z \in N(T)\ \exists \gamma \in \Gamma\ (K = z \cdot H+\gamma \land yT = xz^{-1}T))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall a,v \in \mathbb{R}^{n}\ \forall c,d \in \mathbb{R}\ (a \ne 0 \land \langle a,v \rangle = c\langle a,a \rangle \implies (v+da)-\frac{2\langle a,v+da \rangle}{\langle a,a \rangle}a+2ca = v-da)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall a,v \in \mathbb{R}^{n}\ \forall c \in \mathbb{R}\ (a \ne 0 \land \langle a,v \rangle = c\langle a,a \rangle \implies v-\frac{2\langle a,v \rangle}{\langle a,a \rangle}a+2ca = v)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall a,v \in \mathbb{R}^{n}\ \forall c \in \mathbb{R}\ (a \ne 0 \land \langle a,v \rangle = c\langle a,a \rangle \implies v-\frac{2\langle a,v \rangle}{\langle a,a \rangle}a+ca = v)$
+\item $\displaystyle \forall R \in \mathbf{Root}\ \forall A \in \operatorname{Alcoves}(R)\ \exists n \in \mathbb{Z}^{R^{+}}\ (A = \{H \in \operatorname{span}(R) \mid \forall \alpha \in R^{+}\ (n_{\alpha} < \langle \alpha,H \rangle \land \langle \alpha,H \rangle < n_{\alpha}+1)\})$
+\item $\displaystyle \forall R \in \mathbf{Root}\ \forall n \in \mathbb{Z}^{R^{+}}\ (\{H \in \operatorname{span}(R) \mid \forall \alpha \in R^{+}\ (n_{\alpha} < \langle \alpha,H \rangle \land \langle \alpha,H \rangle < n_{\alpha}+1)\} \ne \emptyset \implies \{H \in \operatorname{span}(R) \mid \forall \alpha \in R^{+}\ (n_{\alpha} < \langle \alpha,H \rangle \land \langle \alpha,H \rangle < n_{\alpha}+1)\} \in \operatorname{Alcoves}(R))$
+\item $\displaystyle \forall m,n,p \in \mathbb{Z}\ \forall x,y \in \mathbb{R}\ (m < x \land x < m+1 \land n < y \land y < n+1 \land p < x+y \land x+y < p+1 \implies p = m+n \lor p = m+n+1)$
+\item $\displaystyle \forall m,n,p \in \mathbb{Z}\ \forall x,y \in \mathbb{R}\ (m < x \land x < m+1 \land n < y \land y < n+1 \land p < x+y \land x+y < p+1 \implies p = m+n)$
+\item $\displaystyle \forall R \in \mathbf{Root}\ (\operatorname{Irreducible}(R) \implies \{H \in \operatorname{span}(R) \mid \forall \alpha \in R^{+}\ (0 < \langle \alpha,H \rangle \land \langle \alpha,H \rangle < 1)\} \in \operatorname{Alcoves}(R))$
+\item $\displaystyle \forall R \in \mathbf{Root}\ \forall H \in \operatorname{span}(R)\ (\operatorname{Irreducible}(R) \implies ((\forall \alpha \in R^{+}\ (0 < \langle \alpha,H \rangle \land \langle \alpha,H \rangle < 1)) \iff (\forall \alpha \in \Delta\ (\langle \alpha,H \rangle > 0)) \land \langle \beta_{R},H \rangle < 1))$
+\item $\displaystyle \forall x,y \in \mathbb{R}\ (0 < x \land x < 1 \land 0 < y \land y < 1 \land 0 < x+y \land x+y < 1 \iff x > 0 \land y > 0 \land x+y < 1)$
+\item $\displaystyle \forall x,y \in \mathbb{R}\ (0 < x \land x < 1 \land 0 < y \land y < 1 \land 0 < x+y \land x+y < 1 \land 0 < 2x+y \land 2x+y < 1 \iff x > 0 \land y > 0 \land 2x+y < 1)$
+\item $\displaystyle \forall x,y \in \mathbb{R}\ (0 < x \land x < 1 \land 0 < y \land y < 1 \land 0 < x+y \land x+y < 1 \land 0 < 2x+y \land 2x+y < 1 \land 0 < 3x+y \land 3x+y < 1 \land 0 < 3x+2y \land 3x+2y < 1 \iff x > 0 \land y > 0 \land 3x+2y < 1)$
+\item $\displaystyle \forall x,y \in \mathbb{R}\ (0 < x \land x < 1 \land 0 < y \land y < 1 \land 0 < x+y \land x+y < 1 \land 0 < 2x+y \land 2x+y < 1 \iff x > 0 \land y > 0 \land x+y < 1)$
+\item $\displaystyle \det \begin{pmatrix} 2 & -1 & -1 \\ -1 & 2 & -1 \\ -1 & -1 & 2 \end{pmatrix} = 0 \land \begin{pmatrix} 2 & -1 & -1 \\ -1 & 2 & -1 \\ -1 & -1 & 2 \end{pmatrix} \begin{pmatrix} 1 \\ 1 \\ 1 \end{pmatrix} = 0$
+\item $\displaystyle \det \begin{pmatrix} 2 & -1 & -1 \\ -2 & 2 & 0 \\ -2 & 0 & 2 \end{pmatrix} = 0 \land \begin{pmatrix} 2 & 1 & 1 \end{pmatrix} \begin{pmatrix} 2 & -1 & -1 \\ -2 & 2 & 0 \\ -2 & 0 & 2 \end{pmatrix} = 0$
+\item $\displaystyle \det \begin{pmatrix} 2 & -1 & 0 \\ -3 & 2 & -1 \\ 0 & -1 & 2 \end{pmatrix} = 0 \land \begin{pmatrix} 3 & 2 & 1 \end{pmatrix} \begin{pmatrix} 2 & -1 & 0 \\ -3 & 2 & -1 \\ 0 & -1 & 2 \end{pmatrix} = 0$
+\item $\displaystyle \begin{pmatrix} 1 & -1 & 0 \\ 0 & 1 & -1 \\ -1 & 0 & 1 \end{pmatrix} \begin{pmatrix} 1 & -1 & 0 \\ 0 & 1 & -1 \\ -1 & 0 & 1 \end{pmatrix}^{T} = \begin{pmatrix} 2 & -1 & -1 \\ -1 & 2 & -1 \\ -1 & -1 & 2 \end{pmatrix}$
+\item $\displaystyle \begin{pmatrix} 0 & 1 \\ 1 & -1 \\ -1 & -1 \end{pmatrix} \begin{pmatrix} 0 & 1 \\ 1 & -1 \\ -1 & -1 \end{pmatrix}^{T} = \begin{pmatrix} 1 & -1 & -1 \\ -1 & 2 & 0 \\ -1 & 0 & 2 \end{pmatrix}$
+\item $\displaystyle \begin{pmatrix} 1 & -1 & 0 \\ -2 & 1 & 1 \\ 1 & 1 & -2 \end{pmatrix} \begin{pmatrix} 1 & -1 & 0 \\ -2 & 1 & 1 \\ 1 & 1 & -2 \end{pmatrix}^{T} = \begin{pmatrix} 2 & -3 & 0 \\ -3 & 6 & -3 \\ 0 & -3 & 6 \end{pmatrix}$
+\item $\displaystyle \forall K \in \mathbf{MatLieGrp}\ \forall A \in \operatorname{Alcoves}(K)\ (\operatorname{Compact}(K) \land \operatorname{Connected}(K) \land \operatorname{Sym}_{\mathbf{Euc}}(A) = \{\mathrm{id}\} \implies \operatorname{SimplyConnected}(K))$
+\item $\displaystyle \forall K,L \in \mathbf{MatLieGrp}\ \forall A \in \operatorname{Alcoves}(K)\ (\operatorname{Compact}(K) \land \operatorname{Connected}(K) \land \operatorname{Connected}(L) \land \operatorname{Sym}_{\mathbf{Euc}}(A) = \{\mathrm{id}\} \land \operatorname{Lie}(K) \cong_{\mathbb{R}} \operatorname{Lie}(L) \implies K \cong L)$
+\item $\displaystyle \forall K \in \mathbf{MatLieGrp}\ \forall A \in \operatorname{Alcoves}(K)\ (\operatorname{Compact}(K) \land \operatorname{Connected}(K) \land \operatorname{SimplyConnected}(K) \implies \operatorname{Bijective}((H \mapsto W \cdot e^{2\pi H}),\overline{A},T/W))$
+\end{enumerate}
+
+% FILE: lie_representation_theory
+\subsection{Intertwining maps, irreducibility and complete reducibility}
+Intertwining maps, irreducibility, complete reducibility, dual and tensor representations, averages
+over a compact group. Next to the general statements stand the matrix identities they rest on, for
+every order.
+Whole exercises: 4.1 (item 1); 4.6 (item 4); 4.7 (item 9); 4.8a (item 10); 4.8b (item 13); 4.9 (item
+15); 4.10a (item 16); 4.10b (item 17); 4.11 (item 19); 10.1 (item 21); 10.2 (item 24); 10.10a (item
+26); 10.10b (item 27); 10.10c (item 28); 12.3 (item 32); 12.4a (item 35); 12.4b (item 36); 12.5
+(item 39); 12.8 (item 41).
+Instances, parts and false neighbours of exercises: 4.1 (items 2, 3); 4.6 (items 5--8); 4.8a (items
+11, 12); 4.8b (item 14); 4.10b (item 18); 4.11 (item 20); 10.1 (items 22, 23); 10.2 (item 25);
+10.10c (items 29--31); 12.3 (items 33, 34); 12.4b (items 37, 38); 12.5 (item 40); 12.8 (item 42).
+False: 2, 5, 7, 12, 14, 18, 20, 25, 29, 31, 34, 38, 40, 42. All the others are true.
+Not decided yet, or decided without a certificate: 1, 2, 4, 5, 9, 10, 15--21, 24--29, 32, 35, 36,
+39--42.
+\begin{enumerate}
+\item $\displaystyle \forall G \in \mathbf{MatLieGrp}\ \forall V,W \in \operatorname{Rep}(G)\ (\operatorname{Connected}(G) \implies (V \cong_{G} W \iff V \cong_{\operatorname{Lie}(G)} W))$
+\item $\displaystyle \forall G \in \mathbf{MatLieGrp}\ \forall V,W \in \operatorname{Rep}(G)\ (V \cong_{G} W \iff V \cong_{\operatorname{Lie}(G)} W)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall X,Y,S \in \mathbb{C}^{n \times n}\ (X^{3} = 0 \land Y^{3} = 0 \land SX = YS \implies S(I_{n}+X+\frac{1}{2}X^{2}) = (I_{n}+Y+\frac{1}{2}Y^{2})S)$
+\item $\displaystyle \forall G \in \mathbf{Grp}\ \forall V \in \operatorname{Rep}(G)\ ((\operatorname{Irreducible}_{G}(V) \iff \operatorname{Irreducible}_{G}(V^{*})) \land V^{**} \cong_{G} V)$
+\item $\displaystyle \forall G \in \mathbf{Grp}\ \forall V \in \operatorname{Rep}(G)\ (V^{*} \cong_{G} V)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall A,B \in \mathbb{C}^{n \times n}\ (-(AB-BA)^{T} = (-A^{T})(-B^{T})-(-B^{T})(-A^{T}))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall A,B \in \mathbb{C}^{n \times n}\ ((AB-BA)^{T} = A^{T}B^{T}-B^{T}A^{T})$
+\item $\displaystyle \forall A \in \mathbb{C}^{2 \times 2}\ (\operatorname{tr} A = 0 \implies \begin{pmatrix} 0 & 1 \\ -1 & 0 \end{pmatrix} A = -A^{T} \begin{pmatrix} 0 & 1 \\ -1 & 0 \end{pmatrix})$
+\item $\displaystyle \forall U,V \in \mathbf{Vec}_{\mathbb{C}}\ (\operatorname{dim}(U) < \infty \land \operatorname{dim}(V) < \infty \implies \exists W \in \mathbf{Vec}_{\mathbb{C}}\ \exists \varphi \in \operatorname{Bil}(U \times V,W)\ \forall X \in \mathbf{Vec}_{\mathbb{C}}\ \forall \psi \in \operatorname{Bil}(U \times V,X)\ \exists! \tilde{\psi} \in \operatorname{Hom}(W,X)\ (\psi = \tilde{\psi} \circ \varphi))$
+\item $\displaystyle \lnot \exists x,y \in \mathbb{R}\ ((x \ne 0 \lor y \ne 0) \land \forall t \in \mathbb{R}\ \exists c \in \mathbb{R}\ (x\cos t-y\sin t = cx \land x\sin t+y\cos t = cy))$
+\item $\displaystyle \forall x,y,c \in \mathbb{R}\ (-y = cx \land x = cy \implies x = 0 \land y = 0)$
+\item $\displaystyle \forall x,y,c \in \mathbb{C}\ (-y = cx \land x = cy \implies x = 0 \land y = 0)$
+\item $\displaystyle \operatorname{dim}_{\mathbb{R}}(\{A \in \mathbb{R}^{2 \times 2} \mid A\begin{pmatrix} 0 & -1 \\ 1 & 0 \end{pmatrix} = \begin{pmatrix} 0 & -1 \\ 1 & 0 \end{pmatrix}A\}) = 2$
+\item $\displaystyle \forall A \in \mathbb{R}^{2 \times 2}\ (A\begin{pmatrix} 0 & -1 \\ 1 & 0 \end{pmatrix} = \begin{pmatrix} 0 & -1 \\ 1 & 0 \end{pmatrix}A \implies \exists c \in \mathbb{R}\ (A = \begin{pmatrix} c & 0 \\ 0 & c \end{pmatrix}))$
+\item $\displaystyle \forall G \in \mathbf{Grp}\ \forall V \in \operatorname{Rep}(G)\ \forall W \le_{G} V\ (W \ne \{0\} \implies \exists U \le_{G} W\ (\operatorname{Irreducible}_{G}(U)))$
+\item $\displaystyle \forall G \in \mathbf{Grp}\ \forall V,W \in \operatorname{Irr}(G)\ \forall U \le_{G} V \oplus W\ (V \not\cong_{G} W \land \operatorname{Irreducible}_{G}(U) \implies U = V \oplus \{0\} \lor U = \{0\} \oplus W)$
+\item $\displaystyle \forall G \in \mathbf{Grp}\ \forall V,W \in \operatorname{Irr}(G)\ \forall U \le_{G} V \oplus W\ (V \not\cong_{G} W \implies U = \{0\} \lor U = V \oplus \{0\} \lor U = \{0\} \oplus W \lor U = V \oplus W)$
+\item $\displaystyle \forall G \in \mathbf{Grp}\ \forall V,W \in \operatorname{Irr}(G)\ \forall U \le_{G} V \oplus W\ (U = \{0\} \lor U = V \oplus \{0\} \lor U = \{0\} \oplus W \lor U = V \oplus W)$
+\item $\displaystyle \forall G \in \mathbf{Grp}\ \forall V \in \operatorname{Irr}(G)\ \forall U \le_{G} V \oplus V\ (U \ne \{0\} \land U \ne V \oplus V \implies U \cong_{G} V \land \exists a,b \in \mathbb{C}\ ((a \ne 0 \lor b \ne 0) \land U = \{(av,bv) \mid v \in V\}))$
+\item $\displaystyle \forall G \in \mathbf{Grp}\ \forall V \in \operatorname{Irr}(G)\ \forall U \le_{G} V \oplus V\ (U \ne \{0\} \land U \ne V \oplus V \implies U = V \oplus \{0\} \lor U = \{0\} \oplus V)$
+\item $\displaystyle \forall \mathfrak{g} \in \mathbf{LieAlg}_{\mathbb{C}}\ (\operatorname{Reductive}(\mathfrak{g}) \land \lnot \operatorname{Semisimple}(\mathfrak{g}) \implies \exists V \in \operatorname{Rep}(\mathfrak{g})\ (\lnot \operatorname{CompletelyReducible}(V)))$
+\item $\displaystyle \forall x,y \in \mathbb{C}\ (\begin{pmatrix} 0 & x \\ 0 & 0 \end{pmatrix} \begin{pmatrix} 0 & y \\ 0 & 0 \end{pmatrix} = \begin{pmatrix} 0 & y \\ 0 & 0 \end{pmatrix} \begin{pmatrix} 0 & x \\ 0 & 0 \end{pmatrix})$
+\item $\displaystyle \forall a,b,c,x,y \in \mathbb{C}\ (x \ne 0 \land \begin{pmatrix} 0 & x \\ 0 & 0 \end{pmatrix} \begin{pmatrix} a \\ b \end{pmatrix} = c \cdot \begin{pmatrix} a \\ b \end{pmatrix} \implies b = 0)$
+\item $\displaystyle \forall \mathfrak{g} \in \mathbf{LieAlg}_{\mathbb{C}}\ (Z(\mathfrak{g}) = \{0\} \land (\forall V \in \operatorname{Rep}(\mathfrak{g})\ (\operatorname{CompletelyReducible}(V))) \implies \exists k \in \mathbb{N}_{0}\ \exists \mathfrak{s}_{1},\ldots,\mathfrak{s}_{k} \in \mathbf{LieAlg}_{\mathbb{C}}\ (\mathfrak{g} \cong \mathfrak{s}_{1} \oplus \cdots \oplus \mathfrak{s}_{k} \land \forall j \in \{1,\ldots,k\}\ (\operatorname{Simple}(\mathfrak{s}_{j}))))$
+\item $\displaystyle \forall \mathfrak{g} \in \mathbf{LieAlg}_{\mathbb{C}}\ (\operatorname{CompletelyReducible}(\mathfrak{g},\operatorname{ad}) \implies \operatorname{Semisimple}(\mathfrak{g}))$
+\item $\displaystyle \forall \mathfrak{g} \in \mathbf{LieAlg}_{\mathbb{C}}\ \forall V \in \operatorname{Irr}(\mathfrak{g})\ (\operatorname{Semisimple}(\mathfrak{g}) \implies \operatorname{wt}(V^{*}) = \{-\mu \mid \mu \in \operatorname{wt}(V)\})$
+\item $\displaystyle \forall \mathfrak{g} \in \mathbf{LieAlg}_{\mathbb{C}}\ \forall \mu \in \operatorname{Dom}(\mathfrak{g})\ (\operatorname{Semisimple}(\mathfrak{g}) \implies V_{\mu}^{*} \cong V_{-w_{0}\mu})$
+\item $\displaystyle \forall \mathfrak{g} \in \mathbf{LieAlg}_{\mathbb{C}}\ \forall V \in \operatorname{Irr}(\mathfrak{g})\ (\operatorname{Semisimple}(\mathfrak{g}) \land -I \in W(\mathfrak{g}) \implies V^{*} \cong V)$
+\item $\displaystyle \forall \mathfrak{g} \in \mathbf{LieAlg}_{\mathbb{C}}\ \forall V \in \operatorname{Irr}(\mathfrak{g})\ (\operatorname{Semisimple}(\mathfrak{g}) \implies V^{*} \cong V)$
+\item $\displaystyle \lnot \exists S \in \mathbb{C}^{3 \times 3}\ (\det(S) \ne 0 \land S\begin{pmatrix} 1 & 0 & 0 \\ 0 & 1 & 0 \\ 0 & 0 & -2 \end{pmatrix} = -\begin{pmatrix} 1 & 0 & 0 \\ 0 & 1 & 0 \\ 0 & 0 & -2 \end{pmatrix}S)$
+\item $\displaystyle \lnot \exists S \in \mathbb{C}^{3 \times 3}\ (\det(S) \ne 0 \land S\begin{pmatrix} 1 & 0 & 0 \\ 0 & 0 & 0 \\ 0 & 0 & -1 \end{pmatrix} = -\begin{pmatrix} 1 & 0 & 0 \\ 0 & 0 & 0 \\ 0 & 0 & -1 \end{pmatrix}S)$
+\item $\displaystyle \forall G \in \mathbf{Grp}\ \forall V,W \in \operatorname{Rep}(G)\ \forall A \in \operatorname{Hom}(V,W)\ (A \in \operatorname{Hom}_{G}(V,W) \iff \forall g \in G\ (W(g) \circ A \circ V(g)^{-1} = A))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall P,Q,A \in \mathbb{C}^{n \times n}\ (\det(P) \ne 0 \implies (QAP^{-1} = A \iff QA = AP))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall P,Q,A \in \mathbb{R}^{n \times n}\ (\det(P) \ne 0 \implies (QAP = A \iff QA = AP))$
+\item $\displaystyle \forall V,W \in \mathbf{Vec}_{\mathbb{C}}\ (\operatorname{dim}(V) < \infty \land \operatorname{dim}(W) < \infty \implies \exists! \Phi \in \operatorname{Iso}(V^{*} \otimes W,\operatorname{Hom}(V,W))\ \forall f \in V^{*}\ \forall w \in W\ \forall v \in V\ (\Phi(f \otimes w)(v) = f(v)w))$
+\item $\displaystyle \forall G \in \mathbf{Grp}\ \forall V,W \in \operatorname{Rep}(G)\ (V^{*} \otimes W \cong_{G} \operatorname{Hom}(V,W))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall P,Q \in \mathbb{R}^{n \times n}\ \forall f,w \in \mathbb{R}^{n}\ (\det(P) \ne 0 \implies (Qw)((P^{-1})^{T}f)^{T} = Q(wf^{T})P^{-1})$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall P,Q \in \mathbb{R}^{n \times n}\ \forall f,w \in \mathbb{R}^{n}\ (\det(P) \ne 0 \implies (Qw)(Pf)^{T} = Q(wf^{T})P^{-1})$
+\item $\displaystyle \forall K \in \mathbf{MatLieGrp}\ \forall V,W \in \operatorname{Irr}(K)\ \forall A \in \operatorname{End}(V)\ \forall B \in \operatorname{End}(W)\ (\operatorname{Compact}(K) \land V \not\cong_{K} W \implies \int_{K} \overline{\operatorname{tr}(V(x)A)}\operatorname{tr}(W(x)B)\,dx = 0)$
+\item $\displaystyle \forall K \in \mathbf{MatLieGrp}\ \forall V,W \in \operatorname{Irr}(K)\ \forall A \in \operatorname{End}(V)\ \forall B \in \operatorname{End}(W)\ (\operatorname{Compact}(K) \implies \int_{K} \overline{\operatorname{tr}(V(x)A)}\operatorname{tr}(W(x)B)\,dx = 0)$
+\item $\displaystyle \forall K \in \mathbf{MatLieGrp}\ \forall V \in \operatorname{Irr}(K)\ \forall u,v \in V\ (\operatorname{Compact}(K) \land u \ne 0 \land (\forall x \in K\ (\langle u,V(x)v \rangle = 0)) \implies v = 0)$
+\item $\displaystyle \forall K \in \mathbf{MatLieGrp}\ \forall V \in \operatorname{Rep}(K)\ \forall u,v \in V\ (\operatorname{Compact}(K) \land u \ne 0 \land (\forall x \in K\ (\langle u,V(x)v \rangle = 0)) \implies v = 0)$
+\end{enumerate}
+
+% FILE: lie_enveloping_and_verma
+\subsection{The universal enveloping algebra and Verma modules}
+The universal enveloping algebra, the theorem of Poincar\'e, Birkhoff and Witt and the Verma
+modules. The multiplicities of a Verma module are numbers of solutions of integer equations; the
+reordering of monomials is tested on matrices of every order that satisfy the relations of
+$\mathfrak{sl}(2,\mathbb{C})$.
+Whole exercises: 9.1 (item 1); 9.2 (item 2); 9.3 (item 3); 9.4 (item 4); 9.5 (item 5); 9.6 (item 6);
+9.7 (item 7).
+Instances, parts and false neighbours of exercises: 9.7 (items 8--12).
+Items 13--15 go beyond the book.
+False: 11, 15. Requests, with one answer: 8. All the others are true.
+Not decided yet, or decided without a certificate: 1--8, 10--12, 15.
+\begin{enumerate}
+\item $\displaystyle \forall \mathfrak{g} \in \mathbf{LieAlg}_{\mathbb{C}}\ \forall (U,i),(V,j) \in \operatorname{Env}(\mathfrak{g})\ \exists \Phi \in \operatorname{Iso}(U,V)\ (\Phi(1) = 1 \land \forall X \in \mathfrak{g}\ (\Phi(i(X)) = j(X)))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall \mathfrak{g} \le \mathfrak{gl}(n,\mathbb{C})\ (\operatorname{Injective}(i_{\mathfrak{g}}))$
+\item $\displaystyle \forall \mathfrak{g} \in \mathbf{LieAlg}_{\mathbb{C}}\ \forall \mathfrak{h} \le \mathfrak{g}\ (\operatorname{Injective}(U(\mathfrak{h} \hookrightarrow \mathfrak{g})))$
+\item $\displaystyle \forall \mathfrak{g} \in \mathbf{LieAlg}_{\mathbb{C}}\ (\operatorname{Semisimple}(\mathfrak{g}) \implies \forall a \in U(\mathfrak{g})\ \exists! c \in U(\mathfrak{b})^{(\mathbb{N}_{0}^{k})}\ (a = \sum_{n \in \mathbb{N}_{0}^{k}} Y_{1}^{n_{1}} \cdots Y_{k}^{n_{k}}c_{n}))$
+\item $\displaystyle \forall \mathfrak{g} \in \mathbf{LieAlg}_{\mathbb{C}}\ \forall \mu \in \mathfrak{h}^{*}\ \forall V \in \operatorname{HighestWeightCyclic}(\mathfrak{g},\mu)\ (\operatorname{Semisimple}(\mathfrak{g}) \implies \exists f \in \operatorname{Hom}_{\mathfrak{g}}(M_{\mu},V)\ (\operatorname{Surjective}(f)))$
+\item $\displaystyle \forall \mathfrak{g} \in \mathbf{LieAlg}_{\mathbb{C}}\ \forall \mu \in \mathfrak{h}^{*}\ (\operatorname{Semisimple}(\mathfrak{g}) \implies M_{\mu} = \bigoplus_{\lambda \in \mathfrak{h}^{*}} (M_{\mu})_{\lambda})$
+\item $\displaystyle \forall \mathfrak{g} \in \mathbf{LieAlg}_{\mathbb{C}}\ \forall \mu \in \mathfrak{h}^{*}\ \forall \nu \in Q^{+}\ (\operatorname{Semisimple}(\mathfrak{g}) \implies \operatorname{dim}((M_{\mu})_{\mu-\nu}) = |\{n \in \mathbb{N}_{0}^{R^{+}} \mid \sum_{\alpha \in R^{+}} n_{\alpha}\alpha = \nu\}|)$
+\item $\displaystyle |\{(a,b,c) \in \mathbb{N}_{0}^{3} \mid a+c = 2 \land b+c = 3\}|$
+\item $\displaystyle |\{(a,b,c) \in \mathbb{Z}^{3} \mid a \ge 0 \land b \ge 0 \land c \ge 0 \land a+c = 4 \land b+c = 2\}| = 3$
+\item $\displaystyle \forall m,n \in \mathbb{N}_{0}\ (m \le n \implies |\{(a,b,c) \in \mathbb{N}_{0}^{3} \mid a+c = m \land b+c = n\}| = m+1)$
+\item $\displaystyle \forall m,n \in \mathbb{N}_{0}\ (|\{(a,b,c) \in \mathbb{N}_{0}^{3} \mid a+c = m \land b+c = n\}| = m+1)$
+\item $\displaystyle \forall m,n,c \in \mathbb{Z}\ (m \le n \implies (\exists a,b \in \mathbb{N}_{0}\ (a+c = m \land b+c = n) \iff c \le m))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall H,X,Y \in \mathbb{C}^{n \times n}\ (XY-YX = H \implies XY = YX+H)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall H,X,Y \in \mathbb{C}^{n \times n}\ (XY-YX = H \land HX-XH = 2X \land HY-YH = -2Y \implies X^{2}Y = YX^{2}+2HX-2X)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall H,X,Y \in \mathbb{C}^{n \times n}\ (XY-YX = H \land HX-XH = 2X \land HY-YH = -2Y \implies X^{2}Y = YX^{2}+2HX)$
+\end{enumerate}
+
 
 \section{computational\_topology}
 

@@ -1110,6 +1110,10 @@
  *       35.14 test_lie_sl3_weights
  *       35.15 test_lie_root_systems
  *       35.16 test_lie_dimension_formulas
+ *       35.17 test_lie_group_topology
+ *       35.18 test_lie_tori_and_lattices
+ *       35.19 test_lie_representation_theory
+ *       35.20 test_lie_enveloping_and_verma
  *   31. Equazioni differenziali
  *       31.1 test_ode_book_first_order
  *       31.2 test_ode_book_constant_coefficients
@@ -63850,6 +63854,37 @@ static int test_lie_root_systems(void) {
 /* 35.16. La formula di Weyl per la dimensione in tipo B_2 e G_2 e le funzioni alternanti. */
 static int test_lie_dimension_formulas(void) {
     return lie_check_block("lie_dimension_formulas", "PFPFxttxtPPxfxtPPPFxtPPFxtxtxtxf", NULL);
+}
+
+/* 35.17. Gruppi chiusi, compatti, connessi, semplicemente connessi; immagini di
+ * omomorfismi e sottogruppi densi. */
+static int test_lie_group_topology(void) {
+    return lie_check_block("lie_group_topology",
+        "PPFPxtxtxfPxtxfxtxfxtxfxtPxtxtPxtxtxfxtfxtxtxfxfxtxfxtxtxfPxtxfxtxfxtxtxtxtxtxt"
+        "xtxtxtxtxfxtxtxtxtxtxtxtxtxf", NULL);
+}
+
+/* 35.18. Tori massimali, caratteri come integrali di seni, reticoli delle coradici,
+ * riflessioni affini e alcove. */
+static int test_lie_tori_and_lattices(void) {
+    return lie_check_block("lie_tori_and_lattices",
+        "tttffxtxtxfxtPxfxtxtPFxtxtxtPxttPPxtPPFPPFxtxtxtPFxtxtxtPxtPxtPftPxtfxttxtPxtxt"
+        "xfxtPPFxtxtxtxfxtxtPPPFxtxtxtPPPxtxtxt", NULL);
+}
+
+/* 35.19. Applicazioni che intrecciano, irriducibilità, completa riducibilità, medie su un
+ * gruppo compatto. */
+static int test_lie_representation_theory(void) {
+    return lie_check_block("lie_representation_theory", "xtxfPxtxfPFPxtxtPFPFxtxtxtxfxtxfxtPPxtxfxtxtxtxfPFxtPFxtxtPFxtxfxtxf", NULL);
+}
+
+/* 35.20. L'algebra inviluppante e i moduli di Verma, con le molteplicità contate come
+ * soluzioni di equazioni intere. */
+static int test_lie_enveloping_and_verma(void) {
+    static const char *const answers[] = {
+        "3",
+    };
+    return lie_check_block("lie_enveloping_and_verma", "xtxtxtxtxtxtxtxsPxtxfxtPPf", answers);
 }
 
 #endif
@@ -275488,6 +275523,10 @@ static const Test tests[] = {
     {"lie_theory/test_lie_sl3_weights", WITH_ENGINE, IN_ENGINE(test_lie_sl3_weights)},
     {"lie_theory/test_lie_root_systems", WITH_ENGINE, IN_ENGINE(test_lie_root_systems)},
     {"lie_theory/test_lie_dimension_formulas", WITH_ENGINE, IN_ENGINE(test_lie_dimension_formulas)},
+    {"lie_theory/test_lie_group_topology", WITH_ENGINE, IN_ENGINE(test_lie_group_topology)},
+    {"lie_theory/test_lie_tori_and_lattices", WITH_ENGINE, IN_ENGINE(test_lie_tori_and_lattices)},
+    {"lie_theory/test_lie_representation_theory", WITH_ENGINE, IN_ENGINE(test_lie_representation_theory)},
+    {"lie_theory/test_lie_enveloping_and_verma", WITH_ENGINE, IN_ENGINE(test_lie_enveloping_and_verma)},
     {"logs_trig_powers_roots/test_analytic_induction", WITH_ENGINE, IN_ENGINE(test_analytic_induction)},
     {"logs_trig_powers_roots/test_logs_trig_powers_roots_inductions", WITH_ENGINE, IN_ENGINE(test_logs_trig_powers_roots_inductions)},
     {"mathematical_statistics/test_shao_coverage", WITH_ENGINE, IN_ENGINE(test_shao_coverage)},
