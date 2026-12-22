@@ -2034,7 +2034,8 @@
  *  680. Geometria: la figura dedotta (680a i fatti, 680b ciò che segue da
  *       sé, 680c le ipotesi, 680d le regole, 680e le tesi e il blocco, 680f
  *       le ipotesi implicate, 680g i casi); 680h, una tesi falsa in una
- *       figura, e 680i, gli angoli nulli e piatti, stanno con il testimone
+ *       figura, e 680i, gli angoli nulli e piatti, stanno con il testimone;
+ *       680j le regole delle circonferenze
  *       di 59g
  *   86. Integrali impropri con parametri: il limite della primitiva (86b la
  *       regola del limite)
@@ -63460,6 +63461,20 @@ static CkGeoAtom ck_geo_atom(const CkGeoSx *x) {
         return r;
     }
     if (ck_geo_is(x, "in-angle", 4)) return r;   /* come vincolo, nessun generatore */
+    if (ck_geo_is(x, "same-side", 4) || ck_geo_is(x, "crosses", 4)) {
+        /* (same-side P Q A B), il segmento PQ non incontra la retta AB:
+         * [ABP][ABQ] > 0; (crosses P Q A B), la incontra: -[ABP][ABQ] >= 0. */
+        int p = ck_geo_point_at(x, 0), q = ck_geo_point_at(x, 1), a = ck_geo_point_at(x, 2), b = ck_geo_point_at(x, 3);
+        CkPoly u[2], v[2], w[2], side[2];
+        if (d != 2) { ck_reject("geometry certificate: the two sides of a line outside the plane"); return r; }
+        for (int k = 0; k < 2; k++) { u[k] = ck_geo_diff(a, b, k); v[k] = ck_geo_diff(a, p, k); w[k] = ck_geo_diff(a, q, k); }
+        ck_geo_cross(u, v, &side[0]);
+        ck_geo_cross(u, w, &side[1]);
+        r.strict = x->word[0] == 's';
+        r.pos = ck_poly_mul(side[0], side[1]);
+        if (!r.strict) r.pos = ck_poly_add(ck_geo_zero(), r.pos, 1);
+        return r;
+    }
     if (ck_geo_is(x, "convex", -1)) {
         /* Nessun generatore: le sue aree con segno si citano una per volta
          * (ck_geo_convex_area()). */
@@ -63528,6 +63543,9 @@ static int ck_geo_needs(const CkGeoSx *x, int (*pairs)[2], int count, int room) 
     }
     if ((ck_geo_is(x, "on-line", 3) || ck_geo_is(x, "on-segment", 3) || ck_geo_is(x, "on-ray", 3)) && count < room) {
         pairs[count][0] = ck_geo_point_at(x, 1); pairs[count++][1] = ck_geo_point_at(x, 2);
+    }
+    if ((ck_geo_is(x, "same-side", 4) || ck_geo_is(x, "crosses", 4)) && count < room) {
+        pairs[count][0] = ck_geo_point_at(x, 2); pairs[count++][1] = ck_geo_point_at(x, 3);
     }
     if (ck_geo_is(x, "in-angle", 4) && count + 2 <= room) {
         pairs[count][0] = ck_geo_point_at(x, 1); pairs[count++][1] = ck_geo_point_at(x, 2);
@@ -65374,8 +65392,9 @@ static void ck_geo_define(int i, int h) {
  *     ... il caso P = Q, fino a end-chase
  *     ... il caso P \ne Q, fino a end-chase
  *
- * con "orient P Q R S T U" al posto di split per i casi in cui [PQR] e [STU]
- * hanno lo stesso segno o segni opposti.
+ * con "flat P Q R" al posto di split per i casi in cui [PQR] è nulla e in cui
+ * non lo è, e "orient P Q R S T U" per quelli in cui [PQR] e [STU] hanno lo
+ * stesso segno o segni opposti.
  *
  * poi "end", oppure i punti (point ...) e un testimone (59g) e "end". I
  * punti dei passi sono gli indici dell'enunciato.
@@ -65427,7 +65446,9 @@ static void ck_geo_define(int i, int h) {
  *      altri due; con due soli punti, x P - x Q = 0, |PQ| = 0. (similar ...): i lati, non nulli, sono proporzionali, e per
  *      il teorema del coseno gli angoli sono uguali. (convex P1 ... Pn):
  *      tutte le [P_i P_{i+1} P_j] sono non nulle e dello stesso segno (la
- *      definizione di 59a).
+ *      definizione di 59a). (same-side P Q A B): [ABP] e [ABQ] non nulle e
+ *      dello stesso segno; (crosses P Q A B): di segno opposto, quando si
+ *      sanno non nulle.
  *
  * 680d. LE REGOLE, con m(ABC) la misura di \angle ABC. Un angolo si nomina
  *      solo se i suoi lati sono coppie distinte.
@@ -65499,8 +65520,25 @@ static void ck_geo_define(int i, int h) {
  *          m(ADC) o a 180 - m(ADC): |AB| = |DC| = |h| / sin m(DAB).
  *        hypotenuse A B C M: m(ACB) = 90, M tra A e B con |AM| = |MB|: |CM| =
  *          |AM|, dal teorema della mediana e da quello di Pitagora.
+ *        straight A B C: |AB| + |BC| = |AC| con A diverso da C. Con u = B - A
+ *          e v = C - B, |u| + |v| = |u + v| vuol dire u . v = |u| |v|: uno dei
+ *          due è nullo o hanno lo stesso verso, e B sta sul segmento AC.
  *        zero A B: |AB| è una costante negativa, o nulla con A e B distinti:
  *          le ipotesi si contraddicono.
+ *        middle A M B: allineati, |MA| = |MB|, A e B distinti. Su quella retta
+ *          con l'origine in M sono due numeri diversi con lo stesso valore
+ *          assoluto: opposti e non nulli, e M sta tra loro.
+ *        order V A B C: [VAB] e [VAC] non nulle con segno relativo noto, e
+ *          b = m(AVB), c = m(AVC). Con la semiretta VA a 0 gradi, orientata
+ *          perché [VAC] sia positiva, C sta a c; B a b se le aree concordano,
+ *          a -b se no; [VBC] ha il segno di sin(c - b), o di sin(c + b).
+ *          Concordi: è quello di q = c - b. Discordi: quello di q = 180 - b -
+ *          c. La regola chiede che q sia una costante; q = 0: semirette
+ *          uguali, o opposte.
+ *        empty A B C: [ABC] non nulla, ma m(ABC) si riduce a k più termini
+ *          tutti non positivi, k <= 0, o tutti non negativi, k >= 180, con
+ *          sole misure e lunghezze, che non sono negative: contraddizione con
+ *          0 < m(ABC) < 180.
  *
  * 680f. LE IPOTESI IMPLICATE. Il testimone di 59g vuole tante equazioni
  *      indipendenti quante incognite, e delle ipotesi possono dire la stessa
@@ -65517,7 +65555,9 @@ static void ck_geo_define(int i, int h) {
  * 680g. I CASI. In ogni figura P = Q o P \ne Q. Nelle figure con P = Q
  *      valgono le ipotesi e le tesi in cui P è scritto Q, e viceversa:
  *      dimostrare quell'enunciato, che di P non parla più, dimostra le tesi
- *      per loro. Nelle altre vale in più (pne P Q). E in ogni figura vale
+ *      per loro. Nelle altre vale in più (pne P Q). In ogni figura [PQR] è
+ *      nulla o non lo è: i due casi di flat hanno in più l'una o l'altra
+ *      cosa, per tre punti P, Q, R diversi come indici. E in ogni figura vale
  *      "se [PQR] e [STU] non sono nulle hanno lo stesso segno", o "se non
  *      sono nulle hanno segni opposti": i due casi di orient hanno in più
  *      l'uno o l'altro. Ogni caso ricomincia dalle sue ipotesi, senza fatti
@@ -65568,13 +65608,68 @@ static _Thread_local struct {
     CkGeSum difference[CK_GE_DIFFERENT];
 } ck_ge;
 
-/* 680g. Le orientazioni assunte dai casi in cui ci si trova: se le aree
- * delle terne p[0..2] e p[3..5] non sono nulle hanno lo stesso segno, o
- * segni opposti con minus. */
+/* LE CIRCONFERENZE (680j). Le regole di 680d in cui il primo punto O è un
+ * centro: |OA| = |OB| = ... si controlla tra le equazioni. Sia r il raggio.
+ * Per una corda AC, con M il suo punto medio e a = |AC| / 2, e per B sulla
+ * circonferenza diverso da A e da C, la somma e la differenza di A - M e B -
+ * M danno
+ *
+ *     (A - B).(C - B) = |B - M|^2 - a^2 = 2 (B - M).(O - M),
+ *
+ * perché |B - M|^2 = |B - O|^2 + 2 (B - O).(O - M) + |O - M|^2, |B - O|^2 =
+ * r^2 = a^2 + |O - M|^2, e quindi |B - M|^2 - a^2 = 2 |O - M|^2 + 2 (B - O).(O
+ * - M) = 2 (B - M).(O - M). OM è perpendicolare ad AC (o O = M): se h è la
+ * distanza di B da AC, e d quella di O, negativa se O sta dall'altra parte,
+ * il prodotto scalare è 2 h d; il prodotto vettore vale in modulo 2 a h.
+ * Allora
+ *
+ *     cot m(ABC) = d / a,     sin m(ABC) = a / r.                       (*)
+ *
+ *   radius O A B: |OA| = |OB| con A diverso da B: il raggio non è nullo, e O
+ *     è diverso da A e da B.
+ *   axis O P A B: |OA| = |OB|, A diverso da B, O da P. O sta sull'asse di AB,
+ *     il luogo dei punti equidistanti da A e B, che è una retta
+ *     perpendicolare ad AB. Se OP è perpendicolare ad AB è quella retta, e
+ *     |PA| = |PB|; se |PA| = |PB| anche P è sull'asse, e OP gli è uguale. La
+ *     simmetria rispetto all'asse scambia A e B, che non ci stanno: [OPA] e
+ *     [OPB] sono opposte e non nulle.
+ *   round O A B C: |OA| = |OB| = |OC|, distinti a due a due: [ABC] non è
+ *     nulla. Una retta e una circonferenza hanno al più due punti comuni.
+ *   touch O P T A: OP e PT perpendicolari, |OA| = |OP|, A diverso da P. Da
+ *     |A - O|^2 = |P - O|^2 viene 2 (A - P).(O - P) = |A - P|^2 > 0: la
+ *     distanza con segno dalla retta PT, il prodotto scalare con O - P, è
+ *     positiva in A come in O.
+ *   center O A B C: [ABC] non nulla e m(ABC) = q costante. Il segno di d è
+ *     quello di 90 - q: [ACO] concorda con [ACB] se q < 90, è discorde se q >
+ *     90; con q = 90 O = M, tra A e C.
+ *   central O A B C: nel triangolo isoscele AOC, cot(m(AOC) / 2) = |d| / a. O
+ *     e B dalla stessa parte: m(AOC) = 2 m(ABC); da parti opposte: 360 - 2
+ *     m(ABC); O su AC: m(ABC) = 90.
+ *   inscribed O A B C D: [ACB] e [ACD] concordi: lo stesso d in (*), m(ABC) =
+ *     m(ADC); discordi: d opposti, somma 180.
+ *   tangent O P T A B: OP e PT perpendicolari, A e B sulla circonferenza,
+ *     [PAT] e [PAB] non nulle. Con e il versore di A - P, n la normale a PA
+ *     verso T, a = |PA| / 2 e d' la distanza di O da PA, positiva verso T, è O
+ *     - P = a e + d' n; T - P ha la direzione di cos(t) e + sin(t) n con t =
+ *     m(TPA): il prodotto nullo dà cot t = -d' / a. B dall'altra parte: d' =
+ *     -d, t = m(PBA); dalla stessa parte: t + m(PBA) = 180.
+ *   arcs O A B C D: B e D da parti opposte di AC, A e C da parti opposte di
+ *     BD, |AB| = |CD|. Per (*) sin m(ACB) = sin m(CBD): uguali o
+ *     supplementari. I segmenti AC e BD si tagliano in X, all'interno di
+ *     tutti e due, e m(ACB) = m(XCB), m(CBD) = m(CBX) sono due angoli del
+ *     triangolo XBC, con somma minore di 180: uguali.
+ *   chords O A B C Q D E F: [ABC] e [DEF] non nulle, |OA| = |QD|, m(ABC) e
+ *     m(DEF) uguali o supplementari: |AC| = 2 r sin m(ABC) = |DF|.
+ */
+
+/* 680g. Quello che si assume nei casi in cui ci si trova, secondo kind: 'z'
+ * l'area della terna p[0..2] è nulla, 'n' non lo è; '+' le aree delle terne
+ * p[0..2] e p[3..5], se non sono nulle, hanno lo stesso segno, '-' hanno
+ * segni opposti. */
 #define CK_GE_DEPTH 16
 static _Thread_local struct {
     int count;
-    struct { int p[6], minus; } at[CK_GE_DEPTH];
+    struct { int p[6]; char kind; } at[CK_GE_DEPTH];
 } ck_ge_assumed;
 
 /* -----------------------------------------------------------------------------
@@ -65962,6 +66057,10 @@ static void ck_ge_hypothesis(const CkGeoSx *x, int first) {
         }
         return;
     }
+    if (ck_geo_is(x, "crosses", 4)) {
+        if (ck_ge_area(p[2], p[3], p[0]) == 'n' && ck_ge_area(p[2], p[3], p[1]) == 'n') ck_ge_put_ratio(p[2], p[3], p[0], p[2], p[3], p[1], 1);
+        return;
+    }
     if (ck_geo_is(x, "on-line", 3) || ck_geo_is(x, "on-ray", 3) || ck_geo_is(x, "on-segment", 3)) {
         if (points != 3 || p[0] == p[1] || p[0] == p[2]) return;
         ck_ge_put_area(p[0], p[1], p[2], 'z');
@@ -65990,6 +66089,11 @@ static void ck_ge_hypothesis(const CkGeoSx *x, int first) {
         ck_ge_put_ratio(p[2], p[1], p[0], p[2], p[1], p[3], 0);
         ck_ge_put_ratio(p[2], p[0], p[3], p[2], p[1], p[3], 0);
     } else if (ck_geo_is(x, "triangle", 3)) { if (points == 3) ck_ge_put_area(p[0], p[1], p[2], 'n'); }
+    else if (ck_geo_is(x, "same-side", 4)) {
+        ck_ge_put_area(p[2], p[3], p[0], 'n');
+        ck_ge_put_area(p[2], p[3], p[1], 'n');
+        ck_ge_put_ratio(p[2], p[3], p[0], p[2], p[3], p[1], 0);
+    }
     else if (ck_geo_is(x, "convex", -1)) {
         for (int i = 0; i < points; i++)
             for (int j = 0; j < points; j++) {
@@ -66017,8 +66121,9 @@ static void ck_ge_close(int first) {
         for (int h = 0; h < ck_geo.hypotheses; h++) if (!ck_ge.implied[h]) ck_ge_hypothesis(ck_geo.hypothesis[h], first);
         first = 0;
         for (int i = 0; i < ck_ge_assumed.count; i++) {
-            const int *p = ck_ge_assumed.at[i].p;
-            if (ck_ge_area(p[0], p[1], p[2]) == 'n' && ck_ge_area(p[3], p[4], p[5]) == 'n') ck_ge_put_ratio(p[0], p[1], p[2], p[3], p[4], p[5], ck_ge_assumed.at[i].minus);
+            const int *p = ck_ge_assumed.at[i].p, kind = ck_ge_assumed.at[i].kind;
+            if (kind == 'z' || kind == 'n') ck_ge_put_area(p[0], p[1], p[2], (char)kind);
+            else if (ck_ge_area(p[0], p[1], p[2]) == 'n' && ck_ge_area(p[3], p[4], p[5]) == 'n') ck_ge_put_ratio(p[0], p[1], p[2], p[3], p[4], p[5], kind == '-');
         }
         for (int v = 0; v < n; v++) for (int a = 0; a < n; a++) for (int b = a + 1; b < n; b++) {
             if (a == v || b == v) continue;
@@ -66172,6 +66277,122 @@ static int ck_ge_positive(int a, int b) {
         ck_used = mark;
     }
     return positive && ck_status == CK_ACCEPTED;
+}
+
+/* La premessa di empty: la misura m(abc) ridotta è una costante con termini
+ * tutti dalla parte sbagliata di (0, 180). */
+static int ck_ge_out_of_range(int a, int b, int c) {
+    CkGeSum s = ck_ge_sum(ck_num_int(0));
+    CkNum *v;
+    ck_ge_plus_angle(&s, a, b, c, ck_num_int(1));
+    if (s.undefined) return 0;
+    CkNum k = ck_ge_normal(&s, &v);
+    int below = ck_num_sign(k) <= 0, above = ck_num_cmp(k, ck_num_int(180)) >= 0;
+    for (int u = 0; u < ck_ge.unknowns && ck_status == CK_ACCEPTED; u++) {
+        int sign = ck_num_sign(v[u]);
+        if (!sign) continue;
+        if (ck_ge.unknown[u].word == 'x') return 0;     /* una lettera può essere negativa */
+        if (sign > 0) below = 0; else above = 0;
+    }
+    return ck_status == CK_ACCEPTED && (below || above);
+}
+
+/* Ritorna 1 se i count punti p[] stanno alla stessa distanza da o. */
+static int ck_ge_circle(int o, const int *p, int count) {
+    int equal = 1;
+    for (int i = 1; i < count && equal; i++) equal = ck_ge_in_ratio(o, p[i - 1], o, p[i], ck_num_int(1));
+    return equal;
+}
+
+/* 680j. Come ck_ge_rule(), per le regole sulle circonferenze: o è il centro,
+ * p[] gli altri punti. */
+static int ck_ge_circle_rule(const char *word, int o, const int *p) {
+    int a = p[0], b = p[1], c = p[2], d = p[3];
+    CkGeSum s = ck_ge_sum(ck_num_int(0));
+    CkNum q;
+    if (!strcmp(word, "radius")) {
+        if (!ck_ge.apart[a][b] || !ck_ge_circle(o, p, 2)) return 0;
+        ck_ge_put_apart(o, a);
+        ck_ge_put_apart(o, b);
+        return 1;
+    }
+    if (!strcmp(word, "axis")) {
+        /* a è P, b e c gli estremi del segmento. */
+        if (!ck_ge.apart[b][c] || !ck_ge.apart[o][a] || !ck_ge_in_ratio(o, b, o, c, ck_num_int(1))) return 0;
+        if (ck_ge_angle_of_lines(o, a, b, c) != 1 && !ck_ge_in_ratio(a, b, a, c, ck_num_int(1))) return 0;
+        s = ck_ge_two_lengths(a, b, a, c, ck_num_int(1));
+        ck_ge_put_equation(&s);
+        ck_ge_put_lines(o, a, b, c, 1);
+        ck_ge_put_area(o, a, b, 'n');
+        ck_ge_put_area(o, a, c, 'n');
+        if (!ck_ge.clash) ck_ge_put_ratio(o, a, b, o, a, c, 1);
+        return 1;
+    }
+    if (!strcmp(word, "round")) {
+        if (!ck_ge_circle(o, p, 3) || !ck_ge.apart[a][b] || !ck_ge.apart[b][c] || !ck_ge.apart[a][c]) return 0;
+        ck_ge_put_area(a, b, c, 'n');
+        return 1;
+    }
+    if (!strcmp(word, "touch")) {
+        /* a il punto di tangenza, b un altro punto della tangente. */
+        if (ck_ge_angle_of_lines(a, o, a, b) != 1 || !ck_ge.apart[a][c] || !ck_ge_in_ratio(o, a, o, c, ck_num_int(1))) return 0;
+        ck_ge_put_area(a, b, c, 'n');
+        ck_ge_put_area(a, b, o, 'n');
+        if (!ck_ge.clash) ck_ge_put_ratio(a, b, o, a, b, c, 0);
+        return 1;
+    }
+    if (!strcmp(word, "center") || !strcmp(word, "central")) {
+        int center = word[4] == 'e', agree = ck_ge_agree(a, c, b, a, c, o);
+        if (ck_ge_area(a, b, c) != 'n' || !ck_ge_circle(o, p, 3)) return 0;
+        ck_ge_plus_angle(&s, a, b, c, ck_num_int(center ? 1 : 2));
+        if (center ? !ck_ge_is_constant(&s, &q) : !agree && ck_ge_area(a, c, o) != 'z') return 0;
+        /* A e C sono distinti: il raggio non è nullo. */
+        for (int i = 0; i < 3; i++) ck_ge_put_apart(o, p[i]);
+        if (center) {
+            int side = ck_num_cmp(ck_num_int(90), q);
+            if (!side) { ck_ge_put_rays(o, a, c, 1); return 1; }
+            ck_ge_put_area(a, c, o, 'n');
+            if (!ck_ge.clash) ck_ge_put_ratio(a, c, o, a, c, b, side < 0);
+            return 1;
+        }
+        if (agree) ck_ge_plus_angle(&s, a, o, c, ck_num_int(-agree));
+        s.k = ck_num_add(s.k, ck_num_int(agree > 0 ? 0 : agree ? -360 : -180));
+        ck_ge_put_equation(&s);
+        return 1;
+    }
+    if (!strcmp(word, "inscribed")) {
+        int agree = ck_ge_agree(a, c, b, a, c, d);
+        if (!agree || !ck_ge_circle(o, p, 4)) return 0;
+        s = ck_ge_two_angles((int[]){a, b, c}, (int[]){a, d, c}, -agree, agree > 0 ? 0 : -180);
+        ck_ge_put_equation(&s);
+        return 1;
+    }
+    if (!strcmp(word, "tangent")) {
+        /* a il punto di tangenza, b un altro punto della tangente, a c la
+         * corda, d il vertice dell'angolo inscritto. */
+        int agree = ck_ge_agree(a, c, b, a, c, d);
+        if (!agree || ck_ge_angle_of_lines(a, o, a, b) != 1 || !ck_ge_circle(o, (int[]){a, c, d}, 3)) return 0;
+        s = ck_ge_two_angles((int[]){b, a, c}, (int[]){a, d, c}, agree, agree > 0 ? -180 : 0);
+        ck_ge_put_equation(&s);
+        return 1;
+    }
+    if (!strcmp(word, "arcs")) {
+        if (ck_ge_agree(a, c, b, a, c, d) != -1 || ck_ge_agree(b, d, a, b, d, c) != -1 || !ck_ge_circle(o, p, 4) || !ck_ge_in_ratio(a, b, c, d, ck_num_int(1))) return 0;
+        s = ck_ge_two_angles((int[]){a, c, b}, (int[]){c, b, d}, -1, 0);
+        ck_ge_put_equation(&s);
+        return 1;
+    }
+    if (!strcmp(word, "chords")) {
+        const int *w = p + 4;
+        if (ck_ge_area(a, b, c) != 'n' || ck_ge_area(w[0], w[1], w[2]) != 'n' || !ck_ge_circle(o, p, 3) || !ck_ge_circle(d, w, 3) ||
+            !ck_ge_in_ratio(o, a, d, w[0], ck_num_int(1))) return 0;
+        s = ck_ge_two_angles(p, w, 1, -180);
+        if (!ck_ge_vanishes(&s) && !ck_ge_same_angle(a, b, c, w[0], w[1], w[2])) return 0;
+        s = ck_ge_two_lengths(a, c, w[0], w[2], ck_num_int(1));
+        ck_ge_put_equation(&s);
+        return 1;
+    }
+    return 0;
 }
 
 /* Controlla le premesse della regola word sui punti p e con il rapporto k,
@@ -66333,7 +66554,42 @@ static int ck_ge_rule(const char *word, const int *p, CkNum k) {
         ck_ge_put_equation(&s);
         return 1;
     }
-    return 0;
+    if (!strcmp(word, "middle")) {
+        if (a == b || b == c || ck_ge_area(a, b, c) != 'z' || !ck_ge.apart[a][c] || !ck_ge_in_ratio(b, a, b, c, ck_num_int(1))) return 0;
+        ck_ge_put_apart(b, a);
+        ck_ge_put_apart(b, c);
+        ck_ge_put_rays(b, a, c, 1);
+        return 1;
+    }
+    if (!strcmp(word, "straight")) {
+        if (a == b || b == c || !ck_ge.apart[a][c]) return 0;
+        s = ck_ge_two_lengths(a, b, a, c, ck_num_int(1));
+        ck_ge_plus_length(&s, b, c, ck_num_int(1));
+        if (!ck_ge_vanishes(&s)) return 0;
+        ck_ge_put_area(a, b, c, 'z');
+        if (ck_ge.apart[a][b] && ck_ge.apart[b][c]) ck_ge_put_rays(b, a, c, 1);
+        return 1;
+    }
+    if (!strcmp(word, "order")) {
+        /* a il vertice, b il punto della semiretta a zero gradi. */
+        int agree = ck_ge_agree(a, b, c, a, b, d);
+        if (!agree || c == d) return 0;
+        s.k = ck_num_int(agree > 0 ? 0 : 180);
+        ck_ge_plus_angle(&s, b, a, d, ck_num_int(agree));
+        ck_ge_plus_angle(&s, b, a, c, ck_num_int(-1));
+        if (!ck_ge_is_constant(&s, &q)) return 0;
+        int sign = ck_num_sign(q);
+        if (!sign) { ck_ge_put_rays(a, c, d, agree < 0); return 1; }
+        ck_ge_put_area(a, c, d, 'n');
+        if (!ck_ge.clash) ck_ge_put_ratio(a, c, d, a, b, d, sign < 0);
+        return 1;
+    }
+    if (!strcmp(word, "empty")) {
+        if (ck_ge_area(a, b, c) != 'n' || !ck_ge_out_of_range(a, b, c)) return 0;
+        ck_ge.clash = 1;
+        return 1;
+    }
+    return ck_ge_circle_rule(word, p[0], p + 1);
 }
 
 /* -----------------------------------------------------------------------------
@@ -66370,6 +66626,9 @@ static int ck_ge_holds(const CkGeoSx *x) {
         /* P - O = s (A - O) + t (C - O) con t = [OAP] / [OAC], s = [OPC] / [OAC]. */
         return ck_ge_agree(p[2], p[1], p[0], p[2], p[1], p[3]) == 1 && ck_ge_agree(p[2], p[0], p[3], p[2], p[1], p[3]) == 1;
     if (ck_geo_is(x, "triangle", 3)) return ck_ge_area(p[0], p[1], p[2]) == 'n';
+    if (ck_geo_is(x, "same-side", 4)) return ck_ge_agree(p[2], p[3], p[0], p[2], p[3], p[1]) == 1;
+    if (ck_geo_is(x, "crosses", 4))
+        return ck_ge_area(p[2], p[3], p[0]) == 'z' || ck_ge_area(p[2], p[3], p[1]) == 'z' || ck_ge_agree(p[2], p[3], p[0], p[2], p[3], p[1]) == -1;
     if (ck_geo_is(x, "convex", -1)) {
         if (points < 3) return 0;
         for (int i = 0; i < points; i++) for (int j = 0; j < points; j++) {
@@ -66397,7 +66656,8 @@ static void ck_ge_steps(const unsigned char *implied, const char *last) {
     static const struct { const char *word; int points, ratio; } rule[] = {
         {"distinct", 2, 0}, {"zero", 2, 0}, {"value", 3, 0}, {"right", 3, 0}, {"measure", 6, 0}, {"four", 4, 0}, {"five", 5, 0}, {"add", 4, 0}, {"triangle", 3, 0},
         {"sides", 6, 0}, {"lines", 6, 0}, {"isosceles", 3, 0}, {"sides-equal", 3, 0}, {"legs", 4, 0}, {"bases", 4, 0}, {"hypotenuse", 4, 0}, {"sss", 6, 1}, {"sas", 6, 1}, {"aas", 6, 1}, {"hl", 6, 1},
-        {"median", 6, 1}, {"transversal", 6, 1}};
+        {"median", 6, 1}, {"transversal", 6, 1}, {"middle", 3, 0}, {"straight", 3, 0}, {"order", 4, 0}, {"empty", 3, 0},
+        {"radius", 3, 0}, {"axis", 4, 0}, {"round", 4, 0}, {"touch", 4, 0}, {"center", 4, 0}, {"central", 4, 0}, {"inscribed", 5, 0}, {"tangent", 5, 0}, {"arcs", 5, 0}, {"chords", 8, 0}};
     if (ck_geo.dimension != 2) { ck_reject("geometry certificate: a deduction on figures of the plane, in space"); return; }
     memset(&ck_ge, 0, sizeof ck_ge);
     if (implied) memcpy(ck_ge.implied, implied, sizeof ck_ge.implied);
@@ -66409,7 +66669,7 @@ static void ck_ge_steps(const unsigned char *implied, const char *last) {
     ck_ge_close(1);
     for (; ck_status == CK_ACCEPTED && !ck_word(last); ck_next_line()) {
         size_t r = 0;
-        int p[6] = {0};
+        int p[8] = {0};
         CkNum k = ck_num_int(1);
         if (!ck_word("step")) { ck_reject("geometry certificate: a step of the deduction was expected"); return; }
         while (r < sizeof rule / sizeof *rule && !ck_word(rule[r].word)) r++;
@@ -66479,16 +66739,17 @@ static void ck_ge_chase(int depth) {
         ck_geo.hypotheses = kept;
         return;
     }
-    if (ck_status == CK_ACCEPTED && ck_word("orient")) {
+    int flat = ck_status == CK_ACCEPTED && ck_word("flat");
+    if (flat || (ck_status == CK_ACCEPTED && ck_word("orient"))) {
         if (depth == CK_GE_DEPTH) { ck_unsupported("geometry certificate: too many cases"); return; }
-        int at = ck_ge_assumed.count;
+        int at = ck_ge_assumed.count, *p = ck_ge_assumed.at[at].p;
         for (int j = 0; j < 6; j++) {
-            long long x;
-            if (!ck_read_integer(&x) || x < 0 || x >= ck_geo.points) { ck_reject("geometry certificate: a case on a point out of range"); return; }
-            ck_ge_assumed.at[at].p[j] = (int)x;
+            long long x = 0;
+            if ((!flat || j < 3) && (!ck_read_integer(&x) || x < 0 || x >= ck_geo.points)) { ck_reject("geometry certificate: a case on a point out of range"); return; }
+            p[j] = (int)x;
         }
-        for (int minus = 0; minus < 2; minus++) {
-            ck_ge_assumed.at[at].minus = minus;
+        for (int other = 0; other < 2; other++) {
+            ck_ge_assumed.at[at].kind = flat ? "zn"[other] : "+-"[other];
             ck_ge_assumed.count = at + 1;
             ck_ge_chase(depth + 1);
             ck_ge_assumed.count = at;

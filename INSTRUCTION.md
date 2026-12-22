@@ -13100,6 +13100,17 @@ one meaning:
   statement says on which side of a line a point is: "`C` and `D` are on
   opposite sides of `AB`" is `\operatorname{convex}(ACBD)` when the figure
   shows that quadrilateral, "on the same side" `\operatorname{convex}(ABDC)`;
+- `\overline{PQ} \cap \overleftrightarrow{AB} = \emptyset`, in the plane: `P` and
+  `Q` are strictly on the same side of the line `AB`. With `\ne \emptyset` the
+  segment meets the line: `P` and `Q` are on opposite sides, or one of them is
+  on `AB`;
+- `\overset{\frown}{ABC}` is the measure of the arc from `A` to `C` through `B`
+  on the circle through the three points, the measure of its central angle,
+  between `0` and `360^{\circ}`. It is read as `360^{\circ} - 2 \angle ABC` and
+  needs `\triangle ABC`. The other arc `AC` is
+  `360^{\circ} - \overset{\frown}{ABC}`;
+- a circle is given by its center, `|OA| = |OB|`; a tangent at `P` by
+  `AP \perp OP`;
 - a point is also written with its coordinates, `(1, 2)`, or as a
   combination of points: `\frac{A + B}{2}`, `A + t(B - A)`, `2A - B`.
 
@@ -13145,7 +13156,7 @@ hypothesis: a point inside two angles, the crossing of two segments) keeps
 its own parameters, with their signs: the point is `s A + t B` with
 `s, t \ge 0`, or `O + s (A - O) + t (C - O)` with `s, t > 0`.
 
-**How it is decided** (chapters 90 to 96 and 680 to 685 of `main.c`).
+**How it is decided** (chapters 90 to 96 and 680 to 686 of `main.c`).
 
 - In the plane the first search is a deduction like the ones of the books
   (chapters 680 to 683). Its facts are: distinct points; rays from a vertex
@@ -13161,12 +13172,17 @@ its own parameters, with their signs: the point is `s A + t B` with
   two sides of a trapezoid or a triangle parallel to the bases (`median`),
   parallels that cut two lines (`transversal`), the isosceles trapezoid
   (`legs`, `bases`), the median to the hypotenuse, and small rules on
-  distinct points and orientations. An orientation is never read off a
+  distinct points and orientations. On a circle (chapter 686): the axis of a
+  chord (`axis`), the central angle (`central`), two inscribed angles on the
+  same chord (`inscribed`), the angle of a tangent and a chord (`tangent`),
+  equal chords and their inscribed angles (`arcs`, `chords`), and on which
+  side of a chord or a tangent the center is (`center`, `touch`). An orientation is never read off a
   picture: it is a hypothesis (`\operatorname{convex}`, `\operatorname{int}`,
   the order of the points of a line) or a proved fact.
 - When the hypotheses leave two possibilities the proof splits into cases:
-  `P = Q` or `P \ne Q` (a point of a segment that may be an end), two
-  triples of points with the same or the opposite orientation. Each case is a
+  `P = Q` or `P \ne Q` (a point of a segment that may be an end), three
+  points collinear or not, two triples of points with the same or the
+  opposite orientation. Each case is a
   complete deduction, in the proof and in the certificate.
 - The free points get indeterminate coordinates, the defined ones are
   substituted; each hypothesis becomes polynomials that vanish, each `\ne`

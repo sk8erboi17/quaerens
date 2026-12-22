@@ -33,8 +33,8 @@ tutta (capitoli 92-95 di main.c, sezione 5.31 di INSTRUCTION.md):
   deductions figure costruite a passi (triangoli, quadrilateri, parallele,
              punti medi, piedi di altezze e bisettrici, intersezioni) e una
              tesi letta sulla figura: lunghezze e ampiezze uguali o date,
-             parallele, perpendicolari, triangoli congruenti (la deduzione,
-             capitoli 680-684);
+             parallele, perpendicolari, triangoli congruenti, punti di una
+             circonferenza e tangenti (la deduzione, capitoli 680-686);
   chase      le stesse figure contro il solo verificatore (l'eseguibile di
              checker.c, ultimo argomento): si compiono tutti i passi che
              accetta, poi gli si propongono le tesi false;
@@ -728,6 +728,23 @@ def ge_place(z, rng, steps):
             p, q = ge_free(rng), ge_free(rng)
             s = (q - p) * cmath.exp(1j * rng.choice([-1, 1]) * rng.uniform(0.4, 2.7)) * rng.uniform(0.4, 2)
             z.extend([p, q, p + s + (q - p) * rng.uniform(0.3, 2.5), p + s])
+        elif kind == 'circle':
+            # Il centro e i punti in ordine sulla circonferenza; con 'equal'
+            # gli archi AB e CD sono uguali, con 'diameter' O sta su AC.
+            many, how = a
+            o, r = ge_free(rng), rng.uniform(1, 5)
+            turns = sorted(rng.uniform(0, 2 * math.pi) for _ in range(many))
+            if how == 'diameter':
+                turns = [turns[0], turns[0] + rng.uniform(0.2, 2.9), turns[0] + math.pi, turns[0] + math.pi + rng.uniform(0.2, 2.9)][:many]
+            elif how == 'equal':
+                arc, gap = rng.uniform(0.2, 1.4), rng.uniform(0.2, 1.4)
+                turns = [turns[0], turns[0] + arc, turns[0] + arc + gap, turns[0] + 2 * arc + gap]
+            side = rng.choice([-1, 1])
+            z.append(o)
+            z.extend(o + r * cmath.exp(1j * side * t) for t in turns)
+        elif kind == 'tangent':
+            # Un punto della tangente alla circonferenza di centro 0 in a.
+            z.append(z[a] + (z[a] - z[0]) * 1j * rng.choice([-1, 1]) * rng.uniform(0.3, 2.5))
         elif kind == 'midpoint':
             z.append((z[a[0]] + z[a[1]]) / 2)
         elif kind == 'inside':
@@ -769,7 +786,7 @@ def ge_place(z, rng, steps):
 
 def ge_recipe():
     """Una figura a caso: (quanti punti, i passi, le ipotesi)."""
-    kind = rnd.choice(['free', 'isosceles', 'right', 'angles', 'parallelogram', 'trapezoid', 'strip', 'copy'])
+    kind = rnd.choice(['free', 'isosceles', 'right', 'angles', 'parallelogram', 'trapezoid', 'strip', 'copy', 'circle', 'circle'])
     steps, atoms = [], []
     length = lambda p, q: ('length', p, q)
     if kind in ('free', 'copy'):
@@ -805,6 +822,19 @@ def ge_recipe():
             atoms.append(rnd.choice([('perp', 0, 1, 1, 2), ('eq', ('angle', 0, 1, 2), ('num', 90))]))
         if which in ('rhombus', 'square'):
             atoms.append(('eq', length(0, 1), length(1, 2)))
+    elif kind == 'circle':
+        many, how = rnd.choice([(3, 'plain'), (3, 'diameter'), (4, 'plain'), (4, 'plain'), (4, 'diameter'), (4, 'equal')])
+        steps, n = [('circle', (many, how))], many + 1
+        atoms = [('eq', length(0, i), length(0, i + 1)) for i in range(1, many)] + [('triangle', 1, 2, 3) if many == 3 else ('convex', 1, 2, 3, 4)]
+        if how == 'diameter':
+            atoms.append(('on-segment', 0, 1, 3))
+        elif how == 'equal':
+            atoms.append(rnd.choice([('eq', length(1, 2), length(3, 4)), ('eq', ('angle', 1, 0, 2), ('angle', 3, 0, 4))]))
+        if rnd.random() < 0.5:
+            touch = rnd.randrange(1, n)
+            steps.append(('tangent', touch))
+            atoms.append(('perp', 0, touch, touch, n))
+            n += 1
     elif kind == 'trapezoid':
         steps, n = [('trapezoid', None)], 4
         atoms = [('convex', 0, 1, 2, 3), ('parallel', 1, 2, 0, 3)] + rnd.choice([
@@ -975,10 +1005,12 @@ def run_deductions():
         counts.get((False, 'FALSE'), 0), sum(c for (t, _), c in counts.items() if not t), counts.get((False, 'PROVED'), 0)))
 
 
-# Le regole di checker.c (680d): il nome, i punti, il rapporto.
+# Le regole di checker.c (680d, 680j): il nome, i punti, il rapporto.
 GE_RULES = [('distinct', 2, 0), ('zero', 2, 0), ('value', 3, 0), ('right', 3, 0), ('triangle', 3, 0), ('isosceles', 3, 0), ('sides-equal', 3, 0),
             ('add', 4, 0), ('four', 4, 0), ('legs', 4, 0), ('bases', 4, 0), ('hypotenuse', 4, 0), ('five', 5, 0), ('measure', 6, 0), ('sides', 6, 0),
-            ('lines', 6, 0), ('sss', 6, 1), ('sas', 6, 1), ('aas', 6, 1), ('hl', 6, 1), ('median', 6, 1), ('transversal', 6, 1)]
+            ('lines', 6, 0), ('sss', 6, 1), ('sas', 6, 1), ('aas', 6, 1), ('hl', 6, 1), ('median', 6, 1), ('transversal', 6, 1),
+            ('middle', 3, 0), ('straight', 3, 0), ('order', 4, 0), ('empty', 3, 0), ('radius', 3, 0), ('axis', 4, 0), ('round', 4, 0), ('touch', 4, 0),
+            ('center', 4, 0), ('central', 4, 0), ('inscribed', 5, 0), ('tangent', 5, 0), ('arcs', 5, 0), ('chords', 8, 0)]
 
 
 def ge_check(head, bodies, claims):

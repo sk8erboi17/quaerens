@@ -777,6 +777,7 @@
  *       24e.14 test_book_geometry_ch04_ge
  *       24e.15 test_book_geometry_ch05_ge
  *       24e.16 test_geometry_refutations_ge
+ *       24e.17 test_book_geometry_ch06_ge
  *   24f. L'analisi di Fourier
  *       24f.1 test_fourier_coefficients
  *       24f.1a test_fourier_bilinear
@@ -1059,6 +1060,7 @@
  *       25.972 test_geometry_implied_certificates_ge
  *       25.973 test_geometry_convex_certificates_ge
  *       25.974 test_geometry_refutation_certificates_ge
+ *       25.975 test_geometry_circle_certificates_ge
  *       25.84 test_galois_certificates
  *       25.180 test_interval_hull_certificates
  *       25.180a test_induced_widening_certificates
@@ -61296,6 +61298,22 @@ static int test_geometry_refutations_ge(void) {
         arena_used = mark;
     }
     return check_result(passed && !unjustified_steps, "no figure refutes a true statement") ? 0 : 1;
+}
+
+/* -----------------------------------------------------------------------------
+ * 24e.17 test_book_geometry_ch06_ge
+ * -----------------------------------------------------------------------------
+ *
+ * Il capitolo 6 di Rich--Schmidt: le circonferenze (686), come il capitolo 5.
+ * Un esercizio resta aperto: l'ordine dei suoi punti viene da disuguaglianze.
+ */
+static int test_book_geometry_ch06_ge(void) {
+    engine_init();
+    int passed = check_book_requests("tests/geometry/book_geometry_ch06.tex", 226);
+    passed = geometry_theorems_ge("tests/geometry/book_geometry_ch06_theorems.tex", 61) && passed;
+    passed = geometry_refuted_ge("tests/geometry/book_geometry_ch06_false.tex", 226, 0) && passed;
+    passed = geometry_refuted_ge("tests/geometry/book_geometry_ch06_theorems_false.tex", 61, 0) && passed;
+    return check_none_refuted("tests/geometry/book_geometry_ch06_beyond.tex") && passed ? 0 : 1;
 }
 
 /* =============================================================================
@@ -139202,6 +139220,300 @@ static int test_geometry_refutation_certificates_ge(void) {
     int passed = 1;
     for (size_t i = 0; i < sizeof altered / sizeof *altered; i++)
         if (!geometry_altered_ge(altered[i].text, altered[i].from, altered[i].to, altered[i].expected)) { fprintf(stderr, "refutation certificate %zu\n", i); passed = 0; }
+    return passed ? 0 : 1;
+}
+
+/* -----------------------------------------------------------------------------
+ * 25.975 test_geometry_circle_certificates_ge
+ * -----------------------------------------------------------------------------
+ *
+ * Una deduzione di un passo per ogni regola sulle circonferenze (680j), per
+ * middle, straight, order, empty (680d) e per i casi di flat. Alterazioni: un
+ * raggio che manca, due punti forse uguali, l'angolo inscritto dalla parte
+ * sbagliata della corda, la tangente che non è perpendicolare al raggio, i
+ * punti del passo in un altro ordine, la tesi con un altro valore. Due
+ * alterazioni lasciano una prova giusta: angoli inscritti supplementari hanno
+ * corde uguali, e on-line dice già che i due punti della retta sono distinti.
+ */
+static int test_geometry_circle_certificates_ge(void) {
+    static const char radius[] =
+        "certificate geometry\n"
+        "dimension 2\n"
+        "points 3\n"
+        "hypothesis (eq (length p0 p1) (length p0 p2))\n"
+        "hypothesis (pne p1 p2)\n"
+        "claim (pne p0 p1)\n"
+        "chase\n"
+        "step radius 0 1 2\n"
+        "end-chase\n"
+        "end\n";
+    static const char axis[] =
+        "certificate geometry\n"
+        "dimension 2\n"
+        "points 4\n"
+        "hypothesis (eq (length p0 p2) (length p0 p3))\n"
+        "hypothesis (perp p0 p1 p2 p3)\n"
+        "claim (eq (length p1 p2) (length p1 p3))\n"
+        "chase\n"
+        "step axis 0 1 2 3\n"
+        "end-chase\n"
+        "end\n";
+    static const char round[] =
+        "certificate geometry\n"
+        "dimension 2\n"
+        "points 4\n"
+        "hypothesis (eq (length p0 p1) (length p0 p2))\n"
+        "hypothesis (eq (length p0 p1) (length p0 p3))\n"
+        "hypothesis (pne p1 p2)\n"
+        "hypothesis (pne p2 p3)\n"
+        "hypothesis (pne p1 p3)\n"
+        "claim (triangle p1 p2 p3)\n"
+        "chase\n"
+        "step round 0 1 2 3\n"
+        "end-chase\n"
+        "end\n";
+    static const char touch[] =
+        "certificate geometry\n"
+        "dimension 2\n"
+        "points 4\n"
+        "hypothesis (eq (length p0 p1) (length p0 p3))\n"
+        "hypothesis (perp p1 p0 p1 p2)\n"
+        "hypothesis (pne p1 p3)\n"
+        "claim (triangle p1 p2 p3)\n"
+        "chase\n"
+        "step touch 0 1 2 3\n"
+        "end-chase\n"
+        "end\n";
+    static const char center[] =
+        "certificate geometry\n"
+        "dimension 2\n"
+        "points 4\n"
+        "hypothesis (eq (length p0 p1) (length p0 p2))\n"
+        "hypothesis (eq (length p0 p1) (length p0 p3))\n"
+        "hypothesis (triangle p1 p2 p3)\n"
+        "hypothesis (eq (angle p1 p2 p3) (degrees 90))\n"
+        "claim (on-segment p0 p1 p3)\n"
+        "chase\n"
+        "step center 0 1 2 3\n"
+        "end-chase\n"
+        "end\n";
+    static const char central[] =
+        "certificate geometry\n"
+        "dimension 2\n"
+        "points 4\n"
+        "hypothesis (eq (length p0 p1) (length p0 p2))\n"
+        "hypothesis (eq (length p0 p1) (length p0 p3))\n"
+        "hypothesis (same-side p2 p0 p1 p3)\n"
+        "claim (eq (angle p1 p0 p3) (* 2 (angle p1 p2 p3)))\n"
+        "chase\n"
+        "step central 0 1 2 3\n"
+        "end-chase\n"
+        "end\n";
+    static const char inscribed[] =
+        "certificate geometry\n"
+        "dimension 2\n"
+        "points 5\n"
+        "hypothesis (eq (length p0 p1) (length p0 p2))\n"
+        "hypothesis (eq (length p0 p1) (length p0 p3))\n"
+        "hypothesis (eq (length p0 p1) (length p0 p4))\n"
+        "hypothesis (same-side p2 p4 p1 p3)\n"
+        "claim (eq (angle p1 p2 p3) (angle p1 p4 p3))\n"
+        "chase\n"
+        "step inscribed 0 1 2 3 4\n"
+        "end-chase\n"
+        "end\n";
+    static const char tangent[] =
+        "certificate geometry\n"
+        "dimension 2\n"
+        "points 5\n"
+        "hypothesis (eq (length p0 p1) (length p0 p3))\n"
+        "hypothesis (eq (length p0 p1) (length p0 p4))\n"
+        "hypothesis (perp p1 p0 p1 p2)\n"
+        "hypothesis (same-side p2 p4 p1 p3)\n"
+        "claim (eq (+ (angle p2 p1 p3) (angle p1 p4 p3)) (degrees 180))\n"
+        "chase\n"
+        "step tangent 0 1 2 3 4\n"
+        "end-chase\n"
+        "end\n";
+    static const char arcs[] =
+        "certificate geometry\n"
+        "dimension 2\n"
+        "points 5\n"
+        "hypothesis (eq (length p0 p1) (length p0 p2))\n"
+        "hypothesis (eq (length p0 p1) (length p0 p3))\n"
+        "hypothesis (eq (length p0 p1) (length p0 p4))\n"
+        "hypothesis (convex p1 p2 p3 p4)\n"
+        "hypothesis (eq (length p1 p2) (length p3 p4))\n"
+        "claim (eq (angle p1 p3 p2) (angle p3 p2 p4))\n"
+        "chase\n"
+        "step arcs 0 1 2 3 4\n"
+        "end-chase\n"
+        "end\n";
+    static const char chords[] =
+        "certificate geometry\n"
+        "dimension 2\n"
+        "points 8\n"
+        "hypothesis (eq (length p0 p1) (length p0 p2))\n"
+        "hypothesis (eq (length p0 p1) (length p0 p3))\n"
+        "hypothesis (eq (length p4 p5) (length p4 p6))\n"
+        "hypothesis (eq (length p4 p5) (length p4 p7))\n"
+        "hypothesis (eq (length p0 p1) (length p4 p5))\n"
+        "hypothesis (triangle p1 p2 p3)\n"
+        "hypothesis (triangle p5 p6 p7)\n"
+        "hypothesis (eq (angle p1 p2 p3) (angle p5 p6 p7))\n"
+        "claim (eq (length p1 p3) (length p5 p7))\n"
+        "chase\n"
+        "step chords 0 1 2 3 4 5 6 7\n"
+        "end-chase\n"
+        "end\n";
+    static const char middle[] =
+        "certificate geometry\n"
+        "dimension 2\n"
+        "points 3\n"
+        "hypothesis (on-line p1 p0 p2)\n"
+        "hypothesis (eq (length p1 p0) (length p1 p2))\n"
+        "hypothesis (pne p0 p2)\n"
+        "claim (on-segment p1 p0 p2)\n"
+        "chase\n"
+        "step middle 0 1 2\n"
+        "end-chase\n"
+        "end\n";
+    static const char straight[] =
+        "certificate geometry\n"
+        "dimension 2\n"
+        "points 3\n"
+        "hypothesis (eq (+ (length p0 p1) (length p1 p2)) (length p0 p2))\n"
+        "hypothesis (pne p0 p2)\n"
+        "claim (on-line p1 p0 p2)\n"
+        "chase\n"
+        "step straight 0 1 2\n"
+        "end-chase\n"
+        "end\n";
+    static const char order[] =
+        "certificate geometry\n"
+        "dimension 2\n"
+        "points 4\n"
+        "hypothesis (same-side p2 p3 p0 p1)\n"
+        "hypothesis (eq (angle p1 p0 p2) (degrees 30))\n"
+        "hypothesis (eq (angle p1 p0 p3) (degrees 70))\n"
+        "claim (triangle p0 p2 p3)\n"
+        "chase\n"
+        "step order 0 1 2 3\n"
+        "end-chase\n"
+        "end\n";
+    static const char empty[] =
+        "certificate geometry\n"
+        "dimension 2\n"
+        "points 6\n"
+        "hypothesis (triangle p0 p1 p2)\n"
+        "hypothesis (eq (angle p0 p1 p2) (+ (angle p3 p4 p5) (degrees 180)))\n"
+        "claim (triangle p3 p4 p5)\n"
+        "chase\n"
+        "step empty 0 1 2\n"
+        "end-chase\n"
+        "end\n";
+    static const char flat[] =
+        "certificate geometry\n"
+        "dimension 2\n"
+        "points 4\n"
+        "letter 0 real\n"
+        "hypothesis (pne p2 p3)\n"
+        "hypothesis (eq (length p0 p2) (length p0 p3))\n"
+        "hypothesis (perp p1 p3 p0 p3)\n"
+        "hypothesis (crosses p1 p0 p2 p3)\n"
+        "hypothesis (eq (angle p2 p0 p3) (degrees (* 2 (letter 0))))\n"
+        "claim (eq (angle p1 p3 p2) (degrees (letter 0)))\n"
+        "chase\n"
+        "flat 0 2 3\n"
+        "step middle 2 0 3\n"
+        "step right 0 3 1\n"
+        "end-chase\n"
+        "step right 0 3 1\n"
+        "step touch 0 3 1 2\n"
+        "step add 3 1 2 0\n"
+        "step triangle 0 2 3\n"
+        "step isosceles 0 2 3\n"
+        "end-chase\n"
+        "end\n";
+    static const struct { const char *text, *from, *to; CkAnswer expected; } altered[] = {
+        {radius, NULL, NULL, CK_ACCEPTED},
+        {axis, NULL, NULL, CK_ACCEPTED},
+        {round, NULL, NULL, CK_ACCEPTED},
+        {touch, NULL, NULL, CK_ACCEPTED},
+        {center, NULL, NULL, CK_ACCEPTED},
+        {central, NULL, NULL, CK_ACCEPTED},
+        {inscribed, NULL, NULL, CK_ACCEPTED},
+        {tangent, NULL, NULL, CK_ACCEPTED},
+        {arcs, NULL, NULL, CK_ACCEPTED},
+        {chords, NULL, NULL, CK_ACCEPTED},
+        {middle, NULL, NULL, CK_ACCEPTED},
+        {straight, NULL, NULL, CK_ACCEPTED},
+        {order, NULL, NULL, CK_ACCEPTED},
+        {empty, NULL, NULL, CK_ACCEPTED},
+        {flat, NULL, NULL, CK_ACCEPTED},
+        {radius, "hypothesis (pne p1 p2)\n", "", CK_REJECTED},
+        {radius, "claim (pne p0 p1)", "claim (triangle p0 p1 p2)", CK_REJECTED},
+        {axis, "(perp p0 p1 p2 p3)", "(perp p0 p1 p2 p1)", CK_REJECTED},
+        {axis, "hypothesis (eq (length p0 p2) (length p0 p3))\n", "", CK_REJECTED},
+        {axis, "(perp p0 p1 p2 p3)", "(pne p2 p3)", CK_REJECTED},
+        {axis, "claim (eq (length p1 p2) (length p1 p3))", "claim (eq (length p1 p2) (length p0 p2))", CK_REJECTED},
+        {round, "hypothesis (pne p1 p3)\n", "", CK_REJECTED},
+        {round, "hypothesis (eq (length p0 p1) (length p0 p3))\n", "", CK_REJECTED},
+        {round, "step round 0 1 2 3", "step round 1 0 2 3", CK_REJECTED},
+        {touch, "hypothesis (pne p1 p3)\n", "", CK_REJECTED},
+        {touch, "(perp p1 p0 p1 p2)", "(perp p1 p0 p0 p2)", CK_REJECTED},
+        {touch, "hypothesis (eq (length p0 p1) (length p0 p3))\n", "", CK_REJECTED},
+        {touch, "step touch 0 1 2 3", "step touch 0 3 2 1", CK_REJECTED},
+        {center, "(degrees 90)", "(degrees 80)", CK_REJECTED},
+        {center, "(degrees 90)", "(degrees 91)", CK_REJECTED},
+        {center, "hypothesis (eq (length p0 p1) (length p0 p3))\n", "", CK_REJECTED},
+        {center, "claim (on-segment p0 p1 p3)", "claim (on-segment p0 p1 p2)", CK_REJECTED},
+        {central, "(same-side p2 p0 p1 p3)", "(triangle p1 p2 p3)", CK_REJECTED},
+        {central, "(same-side p2 p0 p1 p3)", "(crosses p2 p0 p1 p3)", CK_REJECTED},
+        {central, "(* 2 (angle p1 p2 p3))", "(angle p1 p2 p3)", CK_REJECTED},
+        {central, "(* 2 (angle p1 p2 p3))", "(* 3 (angle p1 p2 p3))", CK_REJECTED},
+        {central, "hypothesis (eq (length p0 p1) (length p0 p2))\n", "", CK_REJECTED},
+        {central, "step central 0 1 2 3", "step central 0 1 3 2", CK_REJECTED},
+        {inscribed, "(same-side p2 p4 p1 p3)", "(crosses p2 p4 p1 p3)", CK_REJECTED},
+        {inscribed, "hypothesis (same-side p2 p4 p1 p3)\n", "hypothesis (triangle p1 p2 p3)\nhypothesis (triangle p1 p4 p3)\n", CK_REJECTED},
+        {inscribed, "hypothesis (eq (length p0 p1) (length p0 p4))\n", "", CK_REJECTED},
+        {inscribed, "claim (eq (angle p1 p2 p3) (angle p1 p4 p3))", "claim (eq (+ (angle p1 p2 p3) (angle p1 p4 p3)) (degrees 180))", CK_REJECTED},
+        {inscribed, "claim (eq (angle p1 p2 p3) (angle p1 p4 p3))", "claim (eq (angle p2 p1 p3) (angle p4 p1 p3))", CK_REJECTED},
+        {tangent, "(same-side p2 p4 p1 p3)", "(triangle p1 p3 p4)", CK_REJECTED},
+        {tangent, "(perp p1 p0 p1 p2)", "(perp p1 p3 p1 p2)", CK_REJECTED},
+        {tangent, "(perp p1 p0 p1 p2)", "(pne p1 p2)", CK_REJECTED},
+        {tangent, "claim (eq (+ (angle p2 p1 p3) (angle p1 p4 p3)) (degrees 180))", "claim (eq (angle p2 p1 p3) (angle p1 p4 p3))", CK_REJECTED},
+        {tangent, "hypothesis (eq (length p0 p1) (length p0 p4))\n", "", CK_REJECTED},
+        {arcs, "(eq (length p1 p2) (length p3 p4))", "(eq (length p1 p3) (length p2 p4))", CK_REJECTED},
+        {arcs, "(convex p1 p2 p3 p4)", "(convex p1 p2 p4 p3)", CK_REJECTED},
+        {arcs, "claim (eq (angle p1 p3 p2) (angle p3 p2 p4))", "claim (eq (angle p1 p3 p2) (angle p1 p3 p4))", CK_REJECTED},
+        {chords, "hypothesis (eq (length p0 p1) (length p4 p5))\n", "", CK_REJECTED},
+        {chords, "hypothesis (triangle p5 p6 p7)\n", "", CK_REJECTED},
+        {chords, "(eq (angle p1 p2 p3) (angle p5 p6 p7))", "(eq (angle p1 p2 p3) (angle p6 p5 p7))", CK_REJECTED},
+        {chords, "claim (eq (length p1 p3) (length p5 p7))", "claim (eq (length p1 p2) (length p5 p6))", CK_REJECTED},
+        {chords, "step chords 0 1 2 3 4 5 6 7", "step chords 0 1 2 3 4 5 6", CK_REJECTED},
+        {chords, "step chords 0 1 2 3 4 5 6 7", "step chords 0 1 2 3 4 5 6 8", CK_REJECTED},
+        {chords, "(eq (angle p1 p2 p3) (angle p5 p6 p7))", "(eq (+ (angle p1 p2 p3) (angle p5 p6 p7)) (degrees 180))", CK_ACCEPTED},
+        {middle, "hypothesis (pne p0 p2)\n", "", CK_ACCEPTED},
+        {middle, "hypothesis (on-line p1 p0 p2)\n", "", CK_REJECTED},
+        {middle, "step middle 0 1 2", "step middle 1 0 2", CK_REJECTED},
+        {straight, "hypothesis (pne p0 p2)\n", "", CK_REJECTED},
+        {straight, "claim (on-line p1 p0 p2)", "claim (eq (length p0 p1) (length p1 p2))", CK_REJECTED},
+        {straight, "(eq (+ (length p0 p1) (length p1 p2)) (length p0 p2))", "(eq (+ (length p0 p1) (length p1 p2)) (* 2 (length p0 p2)))", CK_REJECTED},
+        {order, "(degrees 70)", "(degrees 30)", CK_REJECTED},
+        {order, "(same-side p2 p3 p0 p1)", "(triangle p0 p1 p2)", CK_REJECTED},
+        {empty, "(degrees 180)", "(degrees 170)", CK_REJECTED},
+        {empty, "hypothesis (triangle p0 p1 p2)\n", "", CK_REJECTED},
+        {flat, "flat 0 2 3\nstep middle 2 0 3\nstep right 0 3 1\nend-chase\n", "", CK_REJECTED},
+        {flat, "flat 0 2 3\n", "flat 0 1 3\n", CK_REJECTED},
+        {flat, "flat 0 2 3\n", "flat 0 2 9\n", CK_REJECTED},
+        {flat, "step middle 2 0 3\n", "", CK_REJECTED},
+        {flat, "(crosses p1 p0 p2 p3)", "(same-side p1 p0 p2 p3)", CK_REJECTED},
+        {flat, "claim (eq (angle p1 p3 p2) (degrees (letter 0)))", "claim (eq (angle p1 p3 p2) (degrees (* 2 (letter 0))))", CK_REJECTED},
+    };
+    int passed = 1;
+    for (size_t i = 0; i < sizeof altered / sizeof *altered; i++)
+        if (!geometry_altered_ge(altered[i].text, altered[i].from, altered[i].to, altered[i].expected)) { fprintf(stderr, "circle certificate %zu\n", i); passed = 0; }
     return passed ? 0 : 1;
 }
 
@@ -275475,6 +275787,7 @@ static const Test tests[] = {
     {"checker/test_geometry_implied_certificates_ge", CHECKER_ONLY, IN_CHECKER(test_geometry_implied_certificates_ge)},
     {"checker/test_geometry_convex_certificates_ge", CHECKER_ONLY, IN_CHECKER(test_geometry_convex_certificates_ge)},
     {"checker/test_geometry_refutation_certificates_ge", CHECKER_ONLY, IN_CHECKER(test_geometry_refutation_certificates_ge)},
+    {"checker/test_geometry_circle_certificates_ge", CHECKER_ONLY, IN_CHECKER(test_geometry_circle_certificates_ge)},
     {"checker/test_normal_product_certificates", CHECKER_ONLY, IN_CHECKER(test_normal_product_certificates)},
     {"checker/test_witness_chain_certificates", CHECKER_ONLY, IN_CHECKER(test_witness_chain_certificates)},
     {"checker/test_case_tree_certificates", CHECKER_ONLY, IN_CHECKER(test_case_tree_certificates)},
@@ -275824,6 +276137,7 @@ static const Test tests[] = {
     {"geometry/test_book_geometry_ch04_ge", WITH_ENGINE, IN_ENGINE(test_book_geometry_ch04_ge)},
     {"geometry/test_book_geometry_ch05_ge", WITH_ENGINE, IN_ENGINE(test_book_geometry_ch05_ge)},
     {"geometry/test_geometry_refutations_ge", WITH_ENGINE, IN_ENGINE(test_geometry_refutations_ge)},
+    {"geometry/test_book_geometry_ch06_ge", WITH_ENGINE, IN_ENGINE(test_book_geometry_ch06_ge)},
     {"fourier/test_fourier_coefficients", WITH_ENGINE, IN_ENGINE(test_fourier_coefficients)},
     {"fourier/test_fourier_bilinear", WITH_ENGINE, IN_ENGINE(test_fourier_bilinear)},
     {"fourier/test_fourier_original_domains", WITH_ENGINE, IN_ENGINE(test_fourier_original_domains)},
@@ -276474,6 +276788,7 @@ static int test_priority(const char *name) {
         {"geometry/test_book_geometry_ch03/beyond", 30},
         {"geometry/test_book_geometry_ch04_ge", 120},
         {"geometry/test_book_geometry_ch05_ge", 120},
+        {"geometry/test_book_geometry_ch06_ge", 120},
         {"geometry/test_book_geometry_ch02", 1371},
         {"trigonometry/test_spherical_trigonometry", 1352},
         {"exponentials_logarithms/test_exponentials_logarithms", 1301},
