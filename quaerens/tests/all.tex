@@ -16282,6 +16282,154 @@ proved all five.
 \item $\displaystyle f(x) = \begin{cases} \frac{x^{2}}{x} & -\pi \le x \le \pi \end{cases} \implies \hat{f}(0) = 0$
 \end{enumerate}
 
+% FILE: book_exponential_sums_fr
+\subsection{Kernels and finite Fourier sums}
+Exercises of Stein and Shakarchi, \emph{Fourier Analysis: An Introduction}
+(chapters 1, 2 and 7), about finite sums of exponentials with a symbolic
+number of terms and about absolutely convergent geometric series.
+
+\paragraph{What it exercises.} Sums $\sum_{k=p}^{q} c\,k^{m} e^{z k}$ in which
+$p$, $q$, $c$ and $z$ contain letters (chapter 620 of \texttt{main.c} and of
+\texttt{checker.c}). The closed form divides by $1 - e^{z}$: the proof needs
+that $z$ is not a multiple of $2\pi i$, from a hypothesis such as
+$\sin(\frac{x}{2}) \neq 0$ (1 to 4), from $r < 1$ (5 to 7), or from two
+residues between $0$ and $N$ (9).
+
+\paragraph{How truth was checked.} The book prints these values. All were
+evaluated at random admissible points with the numerical oracle of
+\texttt{tools/fuzz/fuzz\_fourier\_parameters.py}.
+
+\paragraph{Expected result.} Every statement proved, each with a
+certificate accepted by \texttt{checker}.
+
+\begin{enumerate}
+% Chapter 2, section 1, example 4: the Dirichlet kernel.
+\item $\displaystyle \forall N \in \mathbb{N}\ \forall x \in \mathbb{R}\ \left(\sin\left(\frac{x}{2}\right) \neq 0 \implies \sum_{n=-N}^{N} e^{i n x} = \frac{\sin((N + \frac{1}{2}) x)}{\sin(\frac{x}{2})}\right)$
+% Chapter 1, exercise 9 and chapter 2, section 1: the same kernel with cosines.
+\item $\displaystyle \forall N \in \mathbb{N}\ \forall x \in \mathbb{R}\ \left(\sin\left(\frac{x}{2}\right) \neq 0 \implies 1 + 2 \sum_{n=1}^{N} \cos(n x) = \frac{\sin((N + \frac{1}{2}) x)}{\sin(\frac{x}{2})}\right)$
+% Chapter 2, exercise 15: the step that gives the Fejer kernel.
+\item $\displaystyle \forall N \in \mathbb{N}\ \forall x \in \mathbb{R}\ \left(\sin\left(\frac{x}{2}\right) \neq 0 \implies \sum_{n=0}^{N-1} \sin\left(\left(n + \frac{1}{2}\right) x\right) = \frac{\sin^{2}(\frac{N x}{2})}{\sin(\frac{x}{2})}\right)$
+% Chapter 2, exercise 15: the Fejer kernel is the mean of the first N Dirichlet kernels.
+\item $\displaystyle \forall N \in \mathbb{N}\ \forall x \in \mathbb{R}\ \left(\sin\left(\frac{x}{2}\right) \neq 0 \implies \frac{1}{N} \sum_{n=0}^{N-1} \sum_{k=-n}^{n} e^{i k x} = \frac{\sin^{2}(\frac{N x}{2})}{N \sin^{2}(\frac{x}{2})}\right)$
+% Chapter 2, section 1, example 5: the Poisson kernel.
+\item $\displaystyle \forall r, \theta \in \mathbb{R}\ \left(0 \le r < 1 \implies \sum_{n=-\infty}^{\infty} r^{|n|} e^{i n \theta} = \frac{1 - r^{2}}{1 - 2 r \cos(\theta) + r^{2}}\right)$
+% The same kernel with cosines.
+\item $\displaystyle \forall r, \theta \in \mathbb{R}\ \left(0 \le r < 1 \implies 1 + 2 \sum_{n=1}^{\infty} r^{n} \cos(n \theta) = \frac{1 - r^{2}}{1 - 2 r \cos(\theta) + r^{2}}\right)$
+% The conjugate kernel, the imaginary part of the same geometric series.
+\item $\displaystyle \forall r, \theta \in \mathbb{R}\ \left(0 \le r < 1 \implies \sum_{n=1}^{\infty} r^{n} \sin(n \theta) = \frac{r \sin(\theta)}{1 - 2 r \cos(\theta) + r^{2}}\right)$
+% Chapter 2, section 4: the Dirichlet kernels are normalized.
+\item $\displaystyle \forall N \in \mathbb{N}\ \left(\frac{1}{2\pi} \int_{-\pi}^{\pi} \sum_{n=-N}^{N} e^{i n x} \, dx = 1\right)$
+% Chapter 7, lemma 1.1: the characters e_l and e_m of Z(N) are orthogonal.
+\item $\displaystyle \forall N \in \mathbb{N}\ \forall l, m \in \mathbb{N}_{0}\ \left(l < N \land m < N \implies \sum_{k=0}^{N-1} e^{\frac{2\pi i (l - m) k}{N}} = \begin{cases} N & l = m \\ 0 & l \neq m \end{cases}\right)$
+% Chapter 7, section 1: the N-th roots of unity.
+\item $\displaystyle \forall N \in \mathbb{N}\ \forall m \in \mathbb{Z}\ \left(N \nmid m \implies \sum_{k=0}^{N-1} e^{\frac{2\pi i m k}{N}} = 0\right)$
+\end{enumerate}
+
+% FILE: exponential_sums_engine_fr
+\subsection{Finite sums and geometric series with letters}
+Statements built for the general family: powers of the index, sums that may be
+empty, a frequency that may be a multiple of $2\pi$, an index that may lie
+outside the sum, integrals of sums.
+
+\paragraph{What it exercises.} The search for the cases: the frequency is a
+multiple of $2\pi$ or not (4, 5), the index of a coefficient is inside the sum
+or not (6), a remainder modulo $4$ (9), the terms before and after a sign
+change (8). Integrals pass inside a finite sum (6, 7, 11) or a dominated
+series (12).
+
+\paragraph{How truth was checked.} By hand, and at random admissible points
+with the oracle of \texttt{tools/fuzz/fuzz\_fourier\_parameters.py}.
+
+\paragraph{Expected result.} Every statement proved, each with a
+certificate accepted by \texttt{checker}.
+
+\begin{enumerate}
+\item $\displaystyle \forall N \in \mathbb{N}_{0}\ \forall a \in \mathbb{R}\ \left(\sum_{k=1}^{N} a k^{3} = \frac{a N^{2} (N + 1)^{2}}{4}\right)$
+\item $\displaystyle \forall N \in \mathbb{N}\ \forall r \in \mathbb{R}\ \left(r > 0 \land r \neq 1 \implies \sum_{k=0}^{N-1} k r^{k} = \frac{r - N r^{N} + (N - 1) r^{N+1}}{(1 - r)^{2}}\right)$
+\item $\displaystyle \forall r \in \mathbb{R}\ \left(0 < r < 1 \implies \sum_{k=1}^{\infty} k^{2} r^{k} = \frac{r (1 + r)}{(1 - r)^{3}}\right)$
+\item $\displaystyle \forall N \in \mathbb{N}\ \forall m \in \mathbb{Z}\ \left(\sum_{k=0}^{N-1} e^{\frac{2\pi i m k}{N}} = \begin{cases} N & N \mid m \\ 0 & N \nmid m \end{cases}\right)$
+\item $\displaystyle \forall N \in \mathbb{N}\ \forall x \in \mathbb{R}\ \left(\sum_{n=-N}^{N} e^{i n x} = \begin{cases} 2 N + 1 & \frac{x}{2\pi} \in \mathbb{Z} \\ \frac{\sin((N + \frac{1}{2}) x)}{\sin(\frac{x}{2})} & \frac{x}{2\pi} \notin \mathbb{Z} \end{cases}\right)$
+\item $\displaystyle \forall N \in \mathbb{N}\ \forall n \in \mathbb{Z}\ \left(\frac{1}{2\pi} \int_{-\pi}^{\pi} e^{-i n x} \sum_{k=-N}^{N} e^{i k x} \, dx = \begin{cases} 1 & -N \le n \le N \\ 0 & n < -N \lor n > N \end{cases}\right)$
+\item $\displaystyle \forall N \in \mathbb{N}\ \left(\frac{1}{2\pi} \int_{-\pi}^{\pi} \left|\sum_{k=1}^{N} e^{i k x}\right|^{2} \, dx = N\right)$
+\item $\displaystyle \forall N \in \mathbb{N}\ \forall m \in \mathbb{N}\ \left(m \le N \implies \sum_{k=1}^{N} |k - m| = \frac{m (m - 1) + (N - m) (N - m + 1)}{2}\right)$
+\item $\displaystyle \forall N \in \mathbb{N}\ \forall a \in \mathbb{R}\ \left(\sum_{k=1}^{N} a \sin\left(\frac{\pi k}{2}\right) = \frac{a \left(1 + \sin(\frac{\pi N}{2}) - \cos(\frac{\pi N}{2})\right)}{2}\right)$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ \forall N \in \mathbb{N}\ \left(\frac{x - y}{2\pi} \notin \mathbb{Z} \implies \sum_{k=0}^{N} e^{i k x} e^{-i k y} = \frac{1 - e^{i (N + 1) (x - y)}}{1 - e^{i (x - y)}}\right)$
+\item $\displaystyle \forall N \in \mathbb{N}\ \forall t \in \mathbb{R}\ \left(\int_{0}^{t} \sum_{k=1}^{N} k \sin(k x) \, dx = N - \sum_{k=1}^{N} \cos(k t)\right)$
+\item $\displaystyle \forall r \in \mathbb{R}\ \left(0 \le r < 1 \implies \frac{1}{2\pi} \int_{0}^{2\pi} \sum_{n=0}^{\infty} r^{n} \cos(n x) \, dx = 1\right)$
+\end{enumerate}
+
+% FILE: false_exponential_sums_fr
+\subsection{False sums of exponentials}
+Companions of the two blocks above, each with one mistake: one term too many,
+a wrong constant, a case forgotten, a formula that fails for an empty sum.
+
+\paragraph{How truth was checked.} The oracle of
+\texttt{tools/fuzz/fuzz\_fourier\_parameters.py} finds a point of difference
+for each of them.
+
+\paragraph{Expected result.} Every statement refuted, with a certificate that
+gives every letter an exact value.
+
+\begin{enumerate}
+\item $\displaystyle \forall N \in \mathbb{N}\ \forall x \in \mathbb{R}\ \left(\sin\left(\frac{x}{2}\right) \neq 0 \implies \sum_{n=-N}^{N} e^{i n x} = \frac{\sin((N - \frac{1}{2}) x)}{\sin(\frac{x}{2})}\right)$
+\item $\displaystyle \forall N \in \mathbb{N}\ \forall x \in \mathbb{R}\ \left(\sin\left(\frac{x}{2}\right) \neq 0 \implies 1 + \sum_{n=1}^{N} \cos(n x) = \frac{\sin((N + \frac{1}{2}) x)}{\sin(\frac{x}{2})}\right)$
+\item $\displaystyle \forall r, \theta \in \mathbb{R}\ \left(0 \le r < 1 \implies \sum_{n=1}^{\infty} r^{n} \cos(n \theta) = \frac{1 - r^{2}}{1 - 2 r \cos(\theta) + r^{2}}\right)$
+% A multiple of N gives N, not 0.
+\item $\displaystyle \forall N \in \mathbb{N}\ \forall m \in \mathbb{Z}\ \left(\sum_{k=0}^{N-1} e^{\frac{2\pi i m k}{N}} = 0\right)$
+% The sum is empty for N <= 0, where the formula gives N.
+\item $\displaystyle \forall N \in \mathbb{Z}\ \forall a \in \mathbb{R}\ \left(\sum_{k=1}^{N} a = a N\right)$
+% The mean of an empty sum is 0.
+\item $\displaystyle \forall N \in \mathbb{N}_{0}\ \forall a \in \mathbb{R}\ \left(\sum_{k=1}^{N} \frac{a k}{N + 1} = \frac{a (N + 1)}{2}\right)$
+% True only for -N <= n <= N.
+\item $\displaystyle \forall N \in \mathbb{N}\ \forall n \in \mathbb{Z}\ \left(\frac{1}{2\pi} \int_{-\pi}^{\pi} e^{-i n x} \sum_{k=-N}^{N} e^{i k x} \, dx = 1\right)$
+% Parseval needs the factor 1/(2 pi).
+\item $\displaystyle \forall N \in \mathbb{N}\ \left(\int_{-\pi}^{\pi} \left|\sum_{k=1}^{N} e^{i k x}\right|^{2} \, dx = N\right)$
+\item $\displaystyle \forall N \in \mathbb{N}\ \forall m \in \mathbb{N}\ \forall a \in \mathbb{R}\ \left(\sum_{k=1}^{N} a |k - m| = \frac{a \left(m (m - 1) + (N - m) (N - m + 1)\right)}{2}\right)$
+\item $\displaystyle \forall r \in \mathbb{R}\ \left(0 < r < 1 \implies \sum_{k=1}^{\infty} k r^{k} = \frac{r}{1 - r}\right)$
+\end{enumerate}
+
+% FILE: exponential_sums_requests_fr
+\subsection{Sums of exponentials to compute}
+Expressions to compute, for every value of their letters.
+
+\paragraph{What it exercises.} The search finds the cases by itself: the
+frequency is a multiple of $2\pi$ (1), the base is $1$ (2), an index lies
+outside the sum (3). The answer is written into the statement, read back and
+proved as an equality.
+
+\paragraph{Expected result.} Every request solved, each answer with a
+certificate accepted by \texttt{checker}.
+
+\begin{enumerate}
+\item $\displaystyle \forall N \in \mathbb{N}\ \forall x \in \mathbb{R}\ \left(\sum_{k=0}^{N-1} e^{i k x}\right)$
+\item $\displaystyle \forall N \in \mathbb{N}\ \forall r \in \mathbb{R}\ \left(r > 0 \implies \sum_{k=1}^{N} r^{k}\right)$
+\item $\displaystyle \forall N, n \in \mathbb{N}\ \left(\frac{1}{\pi} \int_{-\pi}^{\pi} \cos(n x) \sum_{k=1}^{N} \cos(k x) \, dx\right)$
+\item $\displaystyle \forall r, t \in \mathbb{R}\ \left(0 < r < 1 \implies \sum_{n=0}^{\infty} r^{n} \cos(n t)\right)$
+\end{enumerate}
+
+% FILE: exponential_sums_limits_fr
+\subsection{What sums of exponentials must leave undecided}
+Statements with a side that is not defined for every admitted value, series
+that do not converge absolutely, and false statements that a careless rule
+would prove.
+
+\paragraph{What it exercises.} In statement 1 the divisor vanishes for
+$x = 0$. The series of statement 2 diverges at $r = 1$, and that of
+statement 3 does not converge at all. In statement 4 the formula holds for
+every nonempty sum, and at $N = 0$ its right side is $1$. In statement 5 the
+exchange of series and integral fails: each term integrates to zero over the
+whole half line, and the sum does not.
+
+\paragraph{Expected result.} None proved.
+
+\begin{enumerate}
+\item $\displaystyle \forall N \in \mathbb{N}\ \forall x \in \mathbb{R}\ \left(\sum_{n=-N}^{N} e^{i n x} = \frac{\sin((N + \frac{1}{2}) x)}{\sin(\frac{x}{2})}\right)$
+\item $\displaystyle \forall r, \theta \in \mathbb{R}\ \left(0 \le r \le 1 \implies \sum_{n=1}^{\infty} r^{n} \sin(n \theta) = \frac{r \sin(\theta)}{1 - 2 r \cos(\theta) + r^{2}}\right)$
+\item $\displaystyle \sum_{n=0}^{\infty} (-1)^{n} = \frac{1}{2}$
+\item $\displaystyle \forall N \in \mathbb{N}_{0}\ \left(\sum_{k=1}^{N} \frac{1}{N} = 1\right)$
+\item $\displaystyle \int_{0}^{\infty} \sum_{n=1}^{\infty} (n e^{-n x} - (n + 1) e^{-(n + 1) x}) \, dx = 0$
+\end{enumerate}
+
 \section{geometry}
 
 % FILE: geometry_theorems

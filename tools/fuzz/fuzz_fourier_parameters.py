@@ -5,11 +5,12 @@ Uso:
     python3 -I fuzz_fourier_parameters.py PROGRAMMA CHECKER CARTELLA SEME QUANTI
     python3 -I fuzz_fourier_parameters.py --oracle FILE
 
-Genera enunciati sugli integrali di polinomi esponenziali con lettere reali e
-intere: identita' vere costruite per una via diversa da quella del programma,
-e loro alterazioni. L'oracolo legge il testo LaTeX dell'enunciato con un
-lettore scritto qui e confronta i due membri con la quadratura di Gauss e
-Legendre in punti presi a caso: non chiama mai il programma.
+Genera enunciati sugli integrali e sulle somme, finite o geometriche, di
+polinomi esponenziali con lettere reali e intere: identita' vere costruite per
+una via diversa da quella del programma, e loro alterazioni. L'oracolo legge
+il testo LaTeX dell'enunciato con un lettore scritto qui e confronta i due
+membri in punti presi a caso, con la quadratura di Gauss e Legendre e sommando
+i termini uno per uno: non chiama mai il programma.
 
     BUG      il programma dimostra un enunciato che l'oracolo smentisce, o
              smentisce un enunciato che l'oracolo trova vero in ogni punto, o
@@ -473,17 +474,27 @@ class Reader:
         self.need('_')
         self.need('{')
         var = self.letter()
-        self.need('=')
-        a = self.end()
-        self.need('}')
-        b = self.bound('^')
+        if self.take('\\in'):
+            self.need('\\mathbb{Z}')
+            a, b = (lambda env: complex(-math.inf)), (lambda env: complex(math.inf))
+            self.need('}')
+        else:
+            self.need('=')
+            a = self.end()
+            self.need('}')
+            b = self.bound('^')
         f = self.term()
 
         def total(env):
             lo, hi = a(env).real, b(env).real
-            if math.isinf(lo) or math.isinf(hi):
-                raise Unread('an infinite sum')
-            return sum((f({**env, var: complex(k)}) for k in range(round(lo), round(hi) + 1)), 0j)
+            if any(math.isfinite(x) and abs(x - round(x)) > 1e-9 for x in (lo, hi)):
+                raise Undefined()
+            value = lambda k: f({**env, var: complex(k)})
+            if math.isfinite(lo) and math.isfinite(hi):
+                return sum((value(k) for k in range(round(lo), round(hi) + 1)), 0j)
+            if math.isinf(lo) and math.isinf(hi):
+                return tail(value, 0, 1) + tail(value, -1, -1)
+            return tail(value, round(lo), 1) if math.isfinite(lo) else tail(value, round(hi), -1)
         return total
 
     def hat(self, name, u):
@@ -508,6 +519,40 @@ class Reader:
             g.switches = getattr(f, 'switches', [])
             return integrate(g, var, complex(-math.inf), complex(math.inf), env)
         return value
+
+
+def smooth(x):
+    """1 fino a 1/2, 0 da 1 in poi, e infinitamente derivabile."""
+    if x <= 0.5 or x >= 1:
+        return 1.0 if x <= 0.5 else 0.0
+    a, b = math.exp(-1 / (2 * x - 1)), math.exp(-1 / (2 - 2 * x))
+    return b / (a + b)
+
+
+def tail(value, start, step):
+    """La serie dei termini start, start + step, ... Se i termini diventano presto
+    trascurabili si sommano. Se no si pesano con smooth(k/N): la parte che oscilla
+    sparisce piu' in fretta di ogni potenza di N, e il resto si sviluppa in potenze
+    di 1/N, che N, 2N, 4N, ... eliminano una alla volta (Richardson). La serie
+    converge solo se i termini tendono a zero e le stime si stabilizzano."""
+    terms, total, quiet, size = [], 0j, 0, 3200
+    for k in range(size):
+        x = value(start + step * k)
+        terms.append(x)
+        total += x
+        quiet = quiet + 1 if abs(x) < 1e-13 * (1 + abs(total)) else 0
+        if quiet == 40:
+            return total
+    if max(abs(x) for x in terms[-64:]) > 0.02 * (1 + max(abs(x) for x in terms[:8])):
+        raise Undefined()
+    row = [sum((x * smooth(k / n) for k, x in enumerate(terms[:n])), 0j) for n in (200, 400, 800, 1600, 3200)]
+    last = []
+    for power in range(1, 5):
+        last.append(row[-1])
+        row = [(2 ** power * b - a) / (2 ** power - 1) for a, b in zip(row, row[1:])]
+    if abs(row[0] - last[-1]) > 1e-8 * (1 + abs(row[0])):
+        raise Undefined()
+    return row[0]
 
 
 # ---------------------------------------------------------------------------
@@ -598,7 +643,7 @@ def integrate(f, var, a, b, env):
 # Il giudizio
 # ---------------------------------------------------------------------------
 WHOLE = [-4, -3, -2, -1, 0, 1, 2, 3, 4, 5]
-REAL = [0.0, 1.0, -1.0, 2.0, -2.0, 0.5, -0.5, 1 / 3, 0.7, 1.3, -1.7, 0.25, 0.9, 3.0, 2.6, math.pi, -math.pi, math.pi / 2, math.pi / 3, -math.pi / 4]
+REAL = [0.0, 1.0, -1.0, 2.0, -2.0, 0.5, -0.5, 1 / 3, 0.7, 1.3, -1.7, 0.25, 0.9, 3.0, 2.6, math.pi, -math.pi, math.pi / 2, math.pi / 3, -math.pi / 4, 2 * math.pi, -2 * math.pi]
 
 
 def point(statement, rng):
@@ -715,9 +760,60 @@ class Maker:
         little = '%s \\cdot %s + %s \\cdot %s' % (dq, f.replace('X', x), qx, df.replace('X', x))
         return big, little
 
+    def sums(self):
+        """Identita' tra somme, vere senza calcolare la formula chiusa di una serie geometrica:
+        telescopiche, traslazioni dell'indice, divisioni in due, ortogonalita'."""
+        rng = self.rng
+        way = rng.randrange(8)
+        reals = rng.sample(['a', 'b', 'c'], rng.randint(1, 2))
+        head = r'\forall N \in \mathbb{N}\ \forall %s \in \mathbb{R}\ ' % ', '.join(reals)
+        if way in (0, 1):                            # telescopica: G(k + 1) - G(k), somma anche vuota
+            z = self.pick('i %s', 'i 2 \\cdot %s', '%s', '(%s - 1)', 'i (%s - 1)') % reals[0]
+            q = self.pick('1', 'K', 'K^{2}', '(K - 2)', '(2 K + 1)')
+            big = lambda t: '%s \\cdot e^{%s \\cdot (%s)}' % (q.replace('K', '(' + t + ')'), z, t)
+            low, high = self.pick('1', '0', '-N', '2'), self.pick('N', 'N', '2 N', 'N + 1')
+            return head + r'(\sum_{k=%s}^{%s} (%s - %s) = %s - %s)' % (low, high, big('k + 1'), big('k'), big(high + ' + 1'), big(low)), 'telescoping'
+        if way == 2:                                 # l'indice traslato di una lettera intera
+            f = lambda t: self.kept('k', t)
+            self.kept = self.keep(reals)
+            return head + r'\forall m \in \mathbb{Z}\ (\sum_{k=1}^{N} %s = \sum_{j=1+m}^{N+m} %s)' % (f('k'), f('j - m')), 'index shift'
+        if way == 3:                                 # la somma divisa in due
+            self.kept = self.keep(reals)
+            f = self.kept('k', 'k')
+            return head + r'\forall m \in \mathbb{N}\ (\sum_{k=1}^{N+m} %s = \sum_{k=1}^{N} %s + \sum_{k=N+1}^{N+m} %s)' % (f, f, f), 'two pieces'
+        if way == 4:                                 # radici dell'unita'
+            h = self.pick('1', '2', '3')
+            return head + r'\forall m \in \mathbb{Z}\ (\sum_{k=0}^{N-1} e^{\frac{2 \pi i m k}{N}} \cdot (e^{\frac{2 \pi i m}{N}} - %s) = %s \sum_{k=0}^{N-1} e^{\frac{2 \pi i m k}{N}})' % (
+                h, '0 \\cdot' if h == '1' else '(1 - %s)' % h), 'roots of unity'
+        if way == 5:                                 # la serie geometrica: si toglie il primo termine
+            r, t = reals[0], self.linear(reals)
+            wave = self.pick(r'\cos(k \cdot %s)', r'\sin(k \cdot %s)', r'e^{i k \cdot %s}') % t
+            m = self.pick('1', 'k', '(k + 1)')
+            f = r'%s \cdot %s^{k} \cdot %s' % (m, r, wave)
+            g = f.replace('k', '(k + 1)') if m == '1' else r'%s \cdot %s^{k+1} \cdot %s' % (m.replace('k', '(k + 1)'), r, wave.replace('k', '(k + 1)'))
+            if m == '1':
+                g = r'%s^{k+1} \cdot %s' % (r, wave.replace('i k', 'i (k + 1)').replace('(k \\cdot', '((k + 1) \\cdot'))
+            return head + r'(0 < %s < 1 \implies \sum_{k=1}^{\infty} %s = \sum_{k=0}^{\infty} %s)' % (r, f, g), 'geometric'
+        if way == 6:                                 # il coefficiente di un polinomio trigonometrico
+            n = self.pick('n', '(-n)')
+            return head + r'\forall n \in \mathbb{Z}\ (\int_{0}^{2\pi} e^{i %s x} \sum_{k=-N}^{N} %s e^{i k x} \, dx = \begin{cases} 2 \pi %s & |n| \le N \\ 0 & |n| > N \end{cases})' % (
+                n, reals[0], reals[0]), 'coefficient'
+        c = rng.sample(range(-1, 3), 3)              # Parseval in Z(N): il quadrato del modulo
+        inside = ' + '.join(r'%s \cdot e^{\frac{2 \pi i \cdot %s k}{N}}' % (w, '(%d)' % f) for w, f in zip((reals[0], reals[-1], '1'), c))
+        return head + r'(N > 3 \implies \sum_{k=0}^{N-1} |%s|^{2} = N \cdot (%s^{2} + %s^{2} + 1))' % (inside, reals[0], reals[-1]), 'modulus'
+
+    def keep(self, reals):
+        """Un addendo regolare nell'indice, come funzione del testo dell'indice."""
+        z = self.pick('i \\cdot %s', '%s', '(%s + i)') % self.linear(reals)
+        q = self.pick('1', 'K', '(K^{2} - %s)' % reals[-1])
+        shape = self.pick(r'%s \cdot e^{%s \cdot (K)}' % (q, z), r'%s \cdot \cos(%s \cdot (K))' % (q, self.linear(reals)))
+        return lambda k, t: shape.replace('K', '(' + t + ')')
+
     def statement(self):
         """(testo vero, etichetta). Il testo puo' essere falso solo per un errore di questo generatore."""
         rng = self.rng
+        if rng.random() < 0.5:
+            return self.sums()
         way = rng.randrange(9)
         reals = rng.sample(['a', 'b', 'c'], rng.randint(1, 2))
         whole = rng.sample(['n', 'm'], rng.randint(0, 1) if way else rng.randint(1, 2))
@@ -764,13 +860,13 @@ class Maker:
         start = text.index('(')
         for _ in range(30):
             kind = rng.randrange(5)
-            spots = {0: r'(?<=[ )}]) [+-] ', 1: r'(?<![\w{}])[1-9](?![\w])', 2: r'(?<![\\a-zA-Z{])[abcnm](?![a-zA-Z(])', 3: r'\\(sin|cos)\b', 4: r' > 0 '}[kind]
+            spots = {0: r'(?<=[ )}]) [+-] ', 1: r'(?<![\w{}])[1-9](?![\w])', 2: r'(?<![\\a-zA-Z{])[abcnmkN](?![a-zA-Z(=])', 3: r'\\(sin|cos)\b', 4: r' > 0 '}[kind]
             found = [m for m in re.finditer(spots, text) if m.start() > start]
             if not found:
                 continue
             m = rng.choice(found)
             old = m.group(0)
-            names = sorted(set(re.findall(r'\b[abcnm]\b', text[:start])))
+            names = sorted(set(re.findall(r'\b[abcnmN]\b', text[:start])))
             new = {0: ' - ' if '+' in old else ' + ', 1: str(int(old) + 1) if old.isdigit() else old,
                    2: rng.choice([n for n in names if n != old] + ['(2 %s)' % old, r'\ln(\pi)', r'\ln(2)', r'\pi']), 3: '\\cos' if 'sin' in old else '\\sin', 4: r' \neq 0 '}[kind]
             out = text[:m.start()] + new + text[m.end():]
@@ -830,6 +926,7 @@ def forgeries(rng, body, names):
     out.append('zero %s %s - %s ;\nleaf\nleaf\n' % (a, a, b))
     out.append('sign %s - %s ;\nleaf\nzero %s %s - %s ;\nleaf\nleaf\n' % (a, b, a, a, b))
     out.append('zero %s %s ;\nleaf\nsign %s ;\nleaf\nleaf\n' % (a, a, a))
+    out.append('multiple %s %s / %s ;\nleaf\nleaf\n' % (a, a, rng.choice(['(2 \\pi)', b, '2', '\\pi'])))
     return out
 
 
@@ -868,7 +965,7 @@ def fuzz(program, checker, folder, seed, count):
         else:
             tally['refuted' if word == 'FALSE' else 'open false'] += 1
         # Certificati che affermano il falso: nessuno deve passare.
-        names = sorted(set(re.findall(r'\b[abcnm]\b', text[:text.index('(')])))
+        names = sorted(set(re.findall(r'\b[abcnmN]\b', text[:text.index('(')])))
         if truth == 'false':
             _, tree = solve(program, folder, parent) if altered else (None, None)
             trees = forgeries(rng, tree[1] if tree and tree[0] == 'true' else None, names)

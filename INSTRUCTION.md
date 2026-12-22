@@ -13607,7 +13607,7 @@ definitions and hypotheses in front of equalities:
   `\sinh`, `\cosh`, `\tanh`, `\coth` of rational expressions in the letters;
   `|u|` of a real `u`, `|z|^{2}`, `\overline{z}`; `r^{u}`, `\sqrt{r}` and
   `\ln r` for a positive product `r` of letters that are not variables of
-  integration; cases; integrals; `f(u)`; `\hat{f}(u)`.
+  integration; cases; integrals; sums; `f(u)`; `\hat{f}(u)`.
 - *The transform on the line.* When some row of `f` holds on an unbounded
   set, or `f` is given without cases, `\hat{f}(u)` is the Fourier transform
   `\int_{-\infty}^{\infty} f(x) e^{-2 \pi i u x} \, dx`. When every row holds
@@ -13618,9 +13618,34 @@ case changes, must be a sum of terms `c x^{m} e^{z x + w}` in which `c`, `z`
 and `w` do not contain `x`. An infinite endpoint needs the real part of `z`
 to have a certain sign: the integral then converges absolutely.
 
+**Finite sums and geometric series.** The same expressions may contain sums
+over an integer index, with integer bounds that contain letters:
+
+```latex
+\forall N \in \mathbb{N}\ \forall x \in \mathbb{R}\ (\sin(\frac{x}{2}) \neq 0 \implies \sum_{n=-N}^{N} e^{i n x} = \frac{\sin((N + \frac{1}{2}) x)}{\sin(\frac{x}{2})})
+\forall r, \theta \in \mathbb{R}\ (0 \le r < 1 \implies \sum_{n=-\infty}^{\infty} r^{|n|} e^{i n \theta} = \frac{1 - r^{2}}{1 - 2 r \cos(\theta) + r^{2}})
+\forall N \in \mathbb{N}\ \forall m \in \mathbb{Z}\ (\sum_{k=0}^{N-1} e^{\frac{2\pi i m k}{N}} = \begin{cases} N & N \mid m \\ 0 & N \nmid m \end{cases})
+\forall N \in \mathbb{N}\ (\frac{1}{2\pi} \int_{-\pi}^{\pi} |\sum_{k=1}^{N} e^{i k x}|^{2} \, dx = N)
+```
+
+- `\sum_{k=p}^{q} E`, `\sum_{k=p}^{\infty} E`, `\sum_{k=-\infty}^{\infty} E`
+  and `\sum_{k \in \mathbb{Z}} E`. The body `E` is the whole term that
+  follows, up to the next `+` or `-`: write `\sum_{k=1}^{N} (a + b)`. A sum
+  with `q < p` is empty and has the value 0.
+- The body must be a sum of terms `c k^{m} e^{z k + w}` in the index. The sum
+  is computed from `F(k+1) - F(k) = E`, which needs `e^{z} \neq 1`: the cases
+  `e^{z} = 1` and `e^{z} \neq 1` are separated when the hypotheses allow both.
+- An infinite sum needs `|e^{z}| < 1` in every term, so that it converges
+  absolutely. A two-sided sum is the sum of its two halves, each convergent.
+- An integral passes inside a finite sum, and inside an infinite one when its
+  terms have a convergent bound that does not contain the variable of
+  integration.
+- In a product of sums each index receives its own name.
+
 The engine divides the values of the letters into cases, by the sign of an
-expression, by an expression being zero, or by the remainder of an integer
-letter, until every question has one answer. The certificate
+expression, by an expression being zero, by the remainder of an integer
+letter, or by an expression being an integer, until every question has one
+answer. The certificate
 (`certificate exponential-calculus`, chapter 620 of `checker.c`) holds the
 source and that tree of cases, and nothing else: the checker computes both
 sides again, proves in each case that every divisor is different from zero
@@ -13643,10 +13668,8 @@ divisor, under a root, in a logarithm or squared in an exponent, such as
 \(\ln x\), \(1/x\), \(e^{-x^{2}}\) and \(e^{\sin x}\), and conditions that
 are not of first degree in the variable of integration.
 
-The blocks `book_exponential_calculus_fr`, `exponential_calculus_engine_fr`,
-`false_exponential_calculus_fr`, `exponential_calculus_requests_fr` and
-`exponential_calculus_limits_fr` of `quaerens/tests/all.tex` use these
-constructs; `tools/fuzz/fuzz_fourier_parameters.py` compares the program
+The blocks of `quaerens/tests/all.tex` whose names contain
+`exponential_calculus` or `exponential_sums` use these constructs; `tools/fuzz/fuzz_fourier_parameters.py` compares the program
 with numerical quadrature on random identities.
 
 **Sums of series.** The numerical series of section 5.14 whose sums the
@@ -13768,8 +13791,9 @@ new algebraic fragment (version 2), an incomplete or unsupported certificate
 also leaves the statement `NOT PROVED`. Not yet decided: series whose coefficients contain
 a parameter (the coefficients themselves are: see the exponential calculus
 above), a series whose coefficients are
-not those of the function (`NOT PROVED`, with the reason), and two-sided
-sums `\sum_{n=-\infty}^{\infty}` (write the pairs of `n` and `-n` together).
+not those of the function (`NOT PROVED`, with the reason), and, in this
+rule, two-sided sums `\sum_{n=-\infty}^{\infty}` (write the pairs of `n` and
+`-n` together; the exponential calculus above reads them).
 
 The blocks `book_fourier_series`, `fourier_series_engine`,
 `fourier_strided_series`, `fourier_strided_rejected` and

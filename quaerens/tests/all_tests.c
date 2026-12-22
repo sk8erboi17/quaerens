@@ -780,6 +780,7 @@
  *       24f.3 test_fourier_series
  *       24f.4 test_fourier_strided_series
  *       24f.5 test_exponential_calculus_fr
+ *       24f.6 test_exponential_sums_fr
  *   25. Il verificatore da solo
  *       25.146 test_polynomial_operation_certificates
  *       25.146a test_dynamic_polynomial_certificates
@@ -1096,6 +1097,7 @@
  *       25.447 test_ivx_letter_certificates
  *       25.448 test_ivx_logarithm_certificates
  *       25.910 test_exponential_calculus_certificates_fr
+ *       25.911 test_exponential_sum_certificates_fr
  *   31. Equazioni differenziali
  *       31.1 test_ode_book_first_order
  *       31.2 test_ode_book_constant_coefficients
@@ -61431,6 +61433,24 @@ static int test_exponential_calculus_fr(void) {
     passed = fourier_check_requests("tests/fourier/exponential_calculus_requests_fr.tex", 8) && passed;
     passed = check_none_proved("tests/fourier/exponential_calculus_limits_fr.tex") && passed;
     return check_result(unjustified_steps == 0, "every integral passed its independent check") && passed ? 0 : 1;
+}
+
+/* -----------------------------------------------------------------------------
+ * 24f.6 test_exponential_sums_fr
+ * -----------------------------------------------------------------------------
+ *
+ * Somme finite con estremi letterali e serie geometriche nel calcolo
+ * esponenziale (capitolo 620 di main.c): i nuclei di Dirichlet, di Fejér e di
+ * Poisson, le radici dell'unità, gli integrali di somme.
+ */
+static int test_exponential_sums_fr(void) {
+    engine_init();
+    int passed = fourier_check_certified("tests/fourier/book_exponential_sums_fr.tex", 10);
+    passed = fourier_check_certified("tests/fourier/exponential_sums_engine_fr.tex", 12) && passed;
+    passed = exponential_check_refuted_fr("tests/fourier/false_exponential_sums_fr.tex") && passed;
+    passed = fourier_check_requests("tests/fourier/exponential_sums_requests_fr.tex", 4) && passed;
+    passed = check_none_proved("tests/fourier/exponential_sums_limits_fr.tex") && passed;
+    return check_result(unjustified_steps == 0, "every value passed its independent check") && passed ? 0 : 1;
 }
 
 #endif
@@ -154218,6 +154238,95 @@ static int test_exponential_calculus_certificates_fr(void) {
     passed &= source_answer_fixture_version("exponential-calculus", 2, source, body, NULL, &same, 0) != CK_ACCEPTED;
     passed &= source_answer_fixture("exponential-calculus", source, "result true\nleaf\nleaf\n", NULL, &same, 0) != CK_ACCEPTED;
     return passed ? 0 : 1;
+}
+
+/* -----------------------------------------------------------------------------
+ * 25.911 test_exponential_sum_certificates_fr
+ * -----------------------------------------------------------------------------
+ *
+ * Le somme del 620e di checker.c. I certificati da rifiutare tacciono il caso
+ * e^z = 1, dividono una somma in un punto che può non essere intero, sommano
+ * una serie che non converge, o scambiano una serie con un integrale senza una
+ * maggiorante.
+ */
+static int test_exponential_sum_certificates_fr(void) {
+    static const ExponentialCertificateFr cases[] = {
+        {1,"a geometric sum with the ratio kept from one by a sine","true","leaf\n",
+         "\\forall N \\in \\mathbb{N}\\ \\forall x \\in \\mathbb{R}\\ (\\sin(\\frac{x}{2}) \\neq 0 \\implies \\sum_{n=-N}^{N} e^{i n x} = \\frac{\\sin((N + \\frac{1}{2}) x)}{\\sin(\\frac{x}{2})})"},
+        {1,"a geometric series inside the unit disc","true","zero r r ;\nleaf\nleaf\n",
+         "\\forall r, t \\in \\mathbb{R}\\ (0 \\le r < 1 \\implies 1 + 2 \\sum_{n=1}^{\\infty} r^{n} \\cos(n t) = \\frac{1 - r^{2}}{1 - 2 r \\cos(t) + r^{2}})"},
+        {1,"the multiples of an integer letter split off","true","multiple m m / N ;\nleaf\nleaf\n",
+         "\\forall N \\in \\mathbb{N}\\ \\forall m \\in \\mathbb{Z}\\ (\\sum_{k=0}^{N-1} e^{\\frac{2\\pi i m k}{N}} = \\begin{cases} N & N \\mid m \\\\ 0 & N \\nmid m \\end{cases})"},
+        {1,"the multiples of two pi split off","true","multiple x x / (2 \\pi) ;\nleaf\nleaf\n",
+         "\\forall N \\in \\mathbb{N}\\ \\forall x \\in \\mathbb{R}\\ (\\sum_{k=1}^{N} e^{i k x} (1 - e^{i x}) = e^{i x} - e^{i (N + 1) x})"},
+        {1,"two remainders below the modulus","true","zero l l - m ;\nleaf\nleaf\n",
+         "\\forall N \\in \\mathbb{N}\\ \\forall l, m \\in \\mathbb{N}_{0}\\ (l < N \\land m < N \\implies \\sum_{k=0}^{N-1} e^{\\frac{2\\pi i (l - m) k}{N}} = \\begin{cases} N & l = m \\\\ 0 & l \\neq m \\end{cases})"},
+        {1,"a sum of powers that may be empty","true","leaf\n",
+         "\\forall N \\in \\mathbb{N}_{0}\\ (\\sum_{k=1}^{N} k = \\frac{N (N + 1)}{2})"},
+        {1,"an empty sum with negative bounds","true","sign N ;\nleaf\nleaf\n",
+         "\\forall N \\in \\mathbb{Z}\\ (\\sum_{k=1}^{N} 1 = \\begin{cases} N & N > 0 \\\\ 0 & N \\le 0 \\end{cases})"},
+        {1,"the integral of a finite sum, divided at the resonance","true","leaf\n",
+         "\\forall N \\in \\mathbb{N}\\ (\\frac{1}{2\\pi} \\int_{-\\pi}^{\\pi} \\sum_{n=-N}^{N} e^{i n x} \\, dx = 1)"},
+        {1,"the square of the modulus of a sum","true","leaf\n",
+         "\\int_{0}^{2\\pi} |\\sum_{k=1}^{3} e^{i k x}|^{2} \\, dx = 6 \\pi"},
+        {1,"a function defined by a sum, with the letters of its argument","true","leaf\n",
+         "f(x) = \\sum_{k=1}^{3} k x \\implies \\sum_{k=1}^{2} f(k) = 18"},
+        {1,"a point where a sum is wrong","false","at N 2 ;\nleaf\n",
+         "\\forall N \\in \\mathbb{N}\\ (\\sum_{k=1}^{N} k = N^{2})"},
+        {1,"an empty sum as a counterexample","false","at N -1 ;\nleaf\n",
+         "\\forall N \\in \\mathbb{Z}\\ (\\sum_{k=1}^{N} 1 = N)"},
+        {0,"a geometric sum whose ratio may be one","true","leaf\n",
+         "\\forall N \\in \\mathbb{N}\\ \\forall x \\in \\mathbb{R}\\ (\\sum_{n=-N}^{N} e^{i n x} = \\frac{\\sin((N + \\frac{1}{2}) x)}{\\sin(\\frac{x}{2})})"},
+        {0,"the same with the wrong multiples split off","true","multiple x x / (4 \\pi) ;\nleaf\nleaf\n",
+         "\\forall N \\in \\mathbb{N}\\ \\forall x \\in \\mathbb{R}\\ (\\sum_{k=1}^{N} e^{i k x} (1 - e^{i x}) = e^{i x} - e^{i (N + 1) x})"},
+        {0,"a sum of all the roots of unity for every index","true","multiple m m / N ;\nleaf\nleaf\n",
+         "\\forall N \\in \\mathbb{N}\\ \\forall m \\in \\mathbb{Z}\\ (\\sum_{k=0}^{N-1} e^{\\frac{2\\pi i m k}{N}} = 0)"},
+        {0,"a split by a quantity that may vanish","true","multiple m m / N ;\nleaf\nleaf\n",
+         "\\forall N \\in \\mathbb{Z}\\ \\forall m \\in \\mathbb{Z}\\ (m = m)"},
+        {0,"a split by a quantity of the second degree","true","multiple x x^{2} ;\nleaf\nleaf\n",
+         "\\forall x \\in \\mathbb{R}\\ (x = x)"},
+        {0,"a split without the letter","true","multiple x N / 2 ;\nleaf\nleaf\n",
+         "\\forall N \\in \\mathbb{N}\\ \\forall x \\in \\mathbb{R}\\ (x = x)"},
+        {0,"a formula that fails for negative bounds","true","leaf\n",
+         "\\forall N \\in \\mathbb{Z}\\ (\\sum_{k=1}^{N} 1 = N)"},
+        {0,"the same with the bounds split off","true","sign N ;\nleaf\nleaf\n",
+         "\\forall N \\in \\mathbb{Z}\\ (\\sum_{k=1}^{N} 1 = N)"},
+        {0,"a formula that fails for an empty sum","true","leaf\n",
+         "\\forall N \\in \\mathbb{N}_{0}\\ (\\sum_{k=1}^{N} \\frac{|k|}{N} = \\frac{N + 1}{2})"},
+        {0,"the same without conditions on the index","true","leaf\n",
+         "\\forall N \\in \\mathbb{N}_{0}\\ (\\sum_{k=1}^{N} \\frac{1}{N} = 1)"},
+        {0,"an index outside the sum","true","leaf\n",
+         "\\forall N, n \\in \\mathbb{N}\\ (\\frac{1}{2\\pi} \\int_{-\\pi}^{\\pi} e^{-i n x} \\sum_{k=1}^{N} e^{i k x} \\, dx = 1)"},
+        {0,"a bound that is not an integer","true","leaf\n",
+         "\\forall a \\in \\mathbb{R}\\ (a > 0 \\implies \\sum_{k=1}^{a} 1 = a)"},
+        {0,"a series on the boundary of the disc","true","leaf\n",
+         "\\forall r, t \\in \\mathbb{R}\\ (0 < r \\le 1 \\implies \\sum_{n=1}^{\\infty} r^{n} \\sin(n t) = \\frac{r \\sin(t)}{1 - 2 r \\cos(t) + r^{2}})"},
+        {0,"a series that oscillates","true","leaf\n",
+         "\\sum_{n=0}^{\\infty} (-1)^{n} = \\frac{1}{2}"},
+        {0,"a series exchanged with an integral over a half line","true","leaf\n",
+         "\\int_{0}^{\\infty} \\sum_{n=1}^{\\infty} (n e^{-n x} - (n + 1) e^{-(n + 1) x}) \\, dx = 0"},
+        {0,"a series whose decay depends on the variable of integration","true","leaf\n",
+         "\\int_{0}^{1} \\sum_{n=1}^{\\infty} (n e^{-n x} - (n + 1) e^{-(n + 1) x}) \\, dx = 0"},
+        {0,"the index of a sum captured by a function","true","leaf\n",
+         "f(x) = \\sum_{k=1}^{3} k x \\implies \\sum_{k=1}^{2} f(k) = 28"},
+        {0,"the index of a sum used outside it","true","leaf\n",
+         "\\forall N \\in \\mathbb{N}\\ (\\sum_{k=1}^{N} k \\cdot k = \\frac{N (N + 1)}{2} k)"},
+        {0,"the variable of the integral as an index","true","leaf\n",
+         "\\int_{0}^{1} \\sum_{x=1}^{3} x \\, dx = \\frac{3}{2}"},
+        {0,"two sums with the same index multiplied term by term","true","leaf\n",
+         "(\\sum_{k=1}^{2} k) (\\sum_{k=1}^{2} k) = 5"},
+        {0,"the same product under an integral","true","leaf\n",
+         "\\int_{0}^{1} (\\sum_{k=1}^{2} k x) (\\sum_{k=1}^{2} k) \\, dx = \\frac{5}{2}"},
+        {0,"a mean of a sum that stops one term early","true","leaf\n",
+         "\\int_{0}^{2\\pi} |\\sum_{k=1}^{3} e^{i k x}|^{2} \\, dx = 4 \\pi"},
+        {0,"a point outside the sum given as a resonance","false","at N 1 ;\nat x 0 ;\nleaf\n",
+         "\\forall N \\in \\mathbb{N}\\ \\forall x \\in \\mathbb{R}\\ (\\sin(\\frac{x}{2}) \\neq 0 \\implies \\sum_{n=-N}^{N} e^{i n x} = 0)"},
+        {0,"the logarithm of a letter that changes its meaning","true","multiple a a - \\ln(b) ;\nmultiple b b / 2 ;\nleaf\nleaf\nleaf\n",
+         "\\forall a \\in \\mathbb{R}\\ \\forall b \\in \\mathbb{N}\\ (\\begin{cases} 0 & a - \\ln(b) \\notin \\mathbb{Z} \\lor \\frac{b}{2} \\notin \\mathbb{Z} \\\\ 1 & a - \\ln(b) \\in \\mathbb{Z} \\land \\frac{b}{2} \\in \\mathbb{Z} \\end{cases} = 0)"},
+        {0,"the logarithm of a letter that changes its meaning, in a period","true","multiple a a - \\ln(b) ;\nmultiple b b / 2 ;\nleaf\nleaf\nleaf\n",
+         "\\forall a \\in \\mathbb{R}\\ \\forall b \\in \\mathbb{N}\\ (\\begin{cases} 0 & a - \\ln(b) \\notin \\mathbb{Z} \\lor \\frac{b}{2} \\notin \\mathbb{Z} \\\\ e^{2 \\pi i a} - e^{2 \\pi i (\\ln(b) - \\ln(2))} & a - \\ln(b) \\in \\mathbb{Z} \\land \\frac{b}{2} \\in \\mathbb{Z} \\end{cases} = 0)"}
+    };
+    return exponential_certificates_fr(cases, sizeof cases / sizeof *cases) ? 0 : 1;
 }
 
 /* 25.128 test_radical_rule_certificates. Le regole dei radicali e del conto
@@ -274755,6 +274864,7 @@ static const Test tests[] = {
     {"checker/test_ivx_letter_certificates", CHECKER_ONLY, IN_CHECKER(test_ivx_letter_certificates)},
     {"checker/test_ivx_logarithm_certificates", CHECKER_ONLY, IN_CHECKER(test_ivx_logarithm_certificates)},
     {"checker/test_exponential_calculus_certificates_fr", CHECKER_ONLY, IN_CHECKER(test_exponential_calculus_certificates_fr)},
+    {"checker/test_exponential_sum_certificates_fr", CHECKER_ONLY, IN_CHECKER(test_exponential_sum_certificates_fr)},
     {"checker/test_transcendental_certificates", CHECKER_ONLY, IN_CHECKER(test_transcendental_certificates)},
     {"checker/test_trig_preimage_partial_domain_certificates", CHECKER_ONLY, IN_CHECKER(test_trig_preimage_partial_domain_certificates)},
     {"checker/test_affine_tangent_preimage_certificates", CHECKER_ONLY, IN_CHECKER(test_affine_tangent_preimage_certificates)},
@@ -275229,6 +275339,7 @@ static const Test tests[] = {
     {"fourier/test_fourier_series", WITH_ENGINE, IN_ENGINE(test_fourier_series)},
     {"fourier/test_fourier_strided_series", WITH_ENGINE, IN_ENGINE(test_fourier_strided_series)},
     {"fourier/test_exponential_calculus_fr", WITH_ENGINE, IN_ENGINE(test_exponential_calculus_fr)},
+    {"fourier/test_exponential_sums_fr", WITH_ENGINE, IN_ENGINE(test_exponential_sums_fr)},
     {"geometry/test_geometry_angle_measures", WITH_ENGINE, IN_ENGINE(test_geometry_angle_measures)},
     {"geometry/test_geometry_reader", WITH_ENGINE, IN_ENGINE(test_geometry_reader)},
     {"geometry/test_geometry_requests", WITH_ENGINE, IN_ENGINE(test_geometry_requests)},
