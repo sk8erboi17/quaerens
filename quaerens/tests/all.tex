@@ -7508,6 +7508,86 @@ A polynomial of $\mathbb{Q}[x]$ is defined at the head, $f = P \in \mathbb{Q}[x]
 \item $\displaystyle f = x^{6} + 3x + 3 \in \mathbb{Q}[x] \implies (\deg f \ge 1 \land \forall g, h \in \mathbb{Q}[x]\ (f = g h \implies \deg g = 0 \lor \deg h = 0))$
 \end{enumerate}
 
+\section{complex\_analysis}
+
+% FILE: complex_residues
+\subsection{Residues, orders, limits and contour integrals}
+
+Values that follow from expansions at a point and from the residue theorem. The items come from the
+supplementary problems of Chapters 2, 4, 5 and 7 of Spiegel's \emph{Complex Variables}, with false variants
+obtained by moving the contour, changing the constant or the function of the parameter. The engine must find
+every singularity inside the contour and prove that none lies on it. The test prints one verdict for each item.
+
+\begin{enumerate}
+\item $\displaystyle \operatorname{Res}_{z=0}\left(\frac{1}{z}\right) = 1$
+\item $\displaystyle \operatorname{Res}_{z=0}\left(\frac{\sin z}{z^{4}}\right) = -\frac{1}{6}$
+\item $\displaystyle \oint_{|z|=3} \frac{e^{z}}{z-2}\,dz = 2\pi i e^{2}$
+\item $\displaystyle \oint_{|z|=1} \frac{e^{z}}{z-2}\,dz = 0$
+\item $\displaystyle \forall t \in \mathbb{R}\ \frac{1}{2\pi i} \oint_{|z|=3} \frac{e^{zt}}{z^{2}+1}\,dz = \sin t$
+\item $\displaystyle \forall t \in \mathbb{R}\ \frac{1}{2\pi i} \oint_{|z|=3} \frac{e^{zt}}{(z^{2}+1)^{2}}\,dz = \frac{1}{2}(\sin t - t\cos t)$
+\item $\displaystyle \oint_{|z|=4} \frac{e^{z}}{(z^{2}+\pi^{2})^{2}}\,dz = \frac{i}{\pi}$
+\item $\displaystyle \frac{1}{2\pi i} \oint_{[2-i,2+i,-2+i,-2-i]} \frac{\cos(\pi z)}{z^{2}-1}\,dz = 0$
+\item $\displaystyle \frac{1}{2\pi i} \oint_{[-i,2-i,2+i,i]} \frac{\cos(\pi z)}{z^{2}-1}\,dz = -\frac{1}{2}$
+\item $\displaystyle \oint_{|z|=1} \frac{\sin^{6} z}{\left(z-\frac{\pi}{6}\right)^{3}}\,dz = \frac{21\pi i}{16}$
+\item $\displaystyle \oint_{|z|=1} \frac{\sin^{6} z}{z-\frac{\pi}{6}}\,dz = \frac{\pi i}{32}$
+\item $\displaystyle \oint_{|z|=2} \frac{e^{iz}}{z^{3}}\,dz = -\pi i$
+\item $\displaystyle \oint_{|z|=\pi} \pi\cot(\pi z)\,dz = 14\pi i$
+\item $\displaystyle \operatorname{ord}_{z=0}\left(\frac{1-\cos z}{z^{5}}\right) = -3$
+\item $\displaystyle \lim_{\mathbb{C}\ni z\to 2e^{\frac{\pi i}{3}}} \frac{z^{3}+8}{z^{4}+4z^{2}+16} = \frac{3}{8} - \frac{\sqrt{3}}{8}i$
+\item $\displaystyle \lim_{\mathbb{C}\ni z\to i} \frac{3z^{4}-2z^{3}+8z^{2}-2z+5}{z-i} = 4+4i$
+\item $\displaystyle \oint_{|z-2|=3} \overline{z}\,dz = 18\pi i$
+\item $\displaystyle \oint_{[0,2,2+2i,2i]} \overline{z}\,dz = 8i$
+\item $\displaystyle \forall t \in \mathbb{R}\ \oint_{|z|=1} \frac{\cos^{2}(tz)}{z^{3}}\,dz = -2\pi i t^{2}$
+\item $\displaystyle \operatorname{Res}_{z=0}\left(\frac{\cot z \coth z}{z^{3}}\right) = -\frac{7}{45}$
+\item $\displaystyle \operatorname{ord}_{z=0}\left(e^{\frac{1}{z}}\right) = -\infty$
+\item $\displaystyle \oint_{|z|=2} z^{2} e^{\frac{1}{z}}\,dz = \frac{\pi i}{3}$
+\item $\displaystyle \oint_{|z|=3} \frac{e^{z}}{z-2}\,dz = 2\pi e^{2}$
+\item $\displaystyle \oint_{|z|=1} \frac{e^{z}}{z-2}\,dz = 2\pi i e^{2}$
+\item $\displaystyle \forall t \in \mathbb{R}\ \frac{1}{2\pi i} \oint_{|z|=3} \frac{e^{zt}}{z^{2}+1}\,dz = \cos t$
+\item $\displaystyle \operatorname{ord}_{z=0}\left(\frac{1-\cos z}{z^{5}}\right) = -5$
+\item $\displaystyle \lim_{\mathbb{C}\ni z\to i} \frac{3z^{4}-2z^{3}+8z^{2}-2z+5}{z-i} = 4-4i$
+\item $\displaystyle \oint_{|z-2|=3} \overline{z}\,dz = 0$
+\item $\displaystyle \operatorname{Res}_{z=0}\left(\frac{\sin z}{z}\right) \ne 0$
+\item $\displaystyle \oint_{|z|=2} \frac{e^{z}}{z-2}\,dz = 0$
+\item $\displaystyle \oint_{|z|=\frac{3}{2}} \tan z\,dz = 0$
+\item $\displaystyle \operatorname{Res}_{z=0}(\ln z) = 0$
+\item $\displaystyle \lim_{\mathbb{C}\ni z\to 0} \frac{\overline{z}}{z} = 1$
+\item $\displaystyle \oint_{|z|=5} \frac{e^{2z}}{\sin z}\,dz$
+\item $\displaystyle \operatorname{Res}_{z=e^{\frac{\pi i}{4}}}\left(\frac{1}{z^{4}+1}\right)$
+\item $\displaystyle \lim_{\mathbb{C}\ni z\to 0} \frac{1}{z^{2}}$
+\end{enumerate}
+
+% FILE: complex_paths
+\subsection{Path integrals, principal values and real letters}
+
+Integrals along broken lines, where a primitive is evaluated at the end points, or the conjugate is written on
+each segment; principal roots and logarithms inside the data; statements with a real letter, true and false. The
+last four items are outside the family: a path through a singularity, an odd root of a negative number, whose
+value depends on the convention, a differential in an exponent, and a letter next to the argument of a function. The test prints one verdict for each item.
+
+\begin{enumerate}
+\item $\displaystyle \int_{[i,2-i]} (3zi+z^{2})\,dz$
+\item $\displaystyle \int_{[0,1+i]} \operatorname{Re}(z)\,dz$
+\item $\displaystyle \int_{[0,1,1+i]} |z|^{2}\,dz$
+\item $\displaystyle \oint_{|z|=1} |z-1|^{2}\,dz$
+\item $\displaystyle \sqrt{3+4i} \cdot \operatorname{Res}_{z=0}\left(\frac{1}{z}\right)$
+\item $\displaystyle \operatorname{Res}_{z=\ln(-1)}\left(\frac{1}{e^{z}+1}\right)$
+\item $\displaystyle \operatorname{Res}_{z=0}\left(\frac{2^{z}}{z^{2}}\right)$
+\item $\displaystyle \oint_{[2,2i,-2,-2i,2,2i,-2,-2i]} \frac{dz}{z}$
+\item $\displaystyle \forall t \in \mathbb{R}\ \int_{[0,t]} ze^{2z}\,dz = \frac{(2t-1)e^{2t}+1}{4}$
+\item $\displaystyle \forall t \in \mathbb{R}\ \oint_{|z|=1} \frac{\sin(tz)}{z^{2}}\,dz = 2\pi i t$
+\item $\displaystyle \forall t \in \mathbb{R}\ \lim_{\mathbb{C}\ni z\to 0} \frac{\sin(tz)}{z} = t$
+\item $\displaystyle \forall a \in \mathbb{R}^{+}\ \oint_{|z|=2a} \frac{dz}{z^{2}+a^{2}} = 0$
+\item $\displaystyle \overline{(-1)^{\frac{1}{2}}} \cdot \operatorname{Res}_{z=0}\left(\frac{1}{z}\right) = -i$
+\item $\displaystyle \overline{(-1)^{\frac{1}{2}}} \cdot \operatorname{Res}_{z=0}\left(\frac{1}{z}\right) = i$
+\item $\displaystyle \forall a \in \mathbb{R}^{+}\ \oint_{|z|=a} \frac{dz}{z^{2}+4a^{2}} \ne 0$
+\item $\displaystyle \int_{[0,1+i]} \overline{z}\,dz = \int_{[0,1,1+i]} \overline{z}\,dz$
+\item $\displaystyle \int_{[-1,1]} \frac{dz}{z} = 0$
+\item $\displaystyle \sqrt[3]{-8}\operatorname{Res}_{z=0}\left(\frac{1}{z}\right) = -2$
+\item $\displaystyle \oint_{|z|=1} \frac{e^{dz}}{z} = 2\pi i$
+\item $\displaystyle \forall t \in \mathbb{R}\ \lim_{\mathbb{C}\ni z\to 0} \frac{\sin tz}{z} = \sin t$
+\end{enumerate}
+
 \section{derivatives}
 
 % FILE: book_derivatives

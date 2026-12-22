@@ -571,6 +571,9 @@
  *       33.21 test_and_or_measures
  *       33.22 test_refuted_conjunction_proof
  *       33.23 test_and_or_deep_text
+ *   17cx. Analisi complessa
+ *       17cx.1 test_complex_residues
+ *       17cx.2 test_complex_paths
  *   18. Il documento finale
  *       18.1 test_compact_steps
  *       18.2 test_function_study
@@ -1225,6 +1228,7 @@
  *       25.254 test_dag_certificates
  *       25.255 test_hole_certificates
  *       25.104 test_root_sum_certificates
+ *       25.730 test_complex_value_certificates
  *   26. I grafici
  *       26.1 test_plot
  *   27. Le fondamenta comuni
@@ -46009,6 +46013,51 @@ static int test_metric_work_budget(void) {
     char summary[256];
     snprintf(summary, sizeof summary, "%d of %d open statements stop within the work budget, with the polynomial work counted", bounded, count);
     return check_result(count == 3 && bounded == 3, summary) ? 0 : 1;
+}
+
+/* =============================================================================
+ * 17cx. ANALISI COMPLESSA
+ * =============================================================================
+ *
+ * Funzioni di una variabile complessa (capitoli 500-529 di main.c): valori che
+ * seguono dagli sviluppi e dal teorema dei residui. I dati stanno nella sezione
+ * complex_analysis di all.tex; i certificati falsificati a mano nel 25.730.
+ */
+
+/* -----------------------------------------------------------------------------
+ * 17cx.1 test_complex_residues
+ * -----------------------------------------------------------------------------
+ *
+ * Residui, ordini, limiti e integrali su circonferenze e spezzate: 22 veri, 7
+ * falsi per una costante, una funzione o un contorno cambiati, uno con un polo
+ * sul contorno, che resta non dimostrato, uno che il polo non lo ha, due fuori
+ * dalla famiglia (un punto di diramazione, una funzione non olomorfa) e tre
+ * richieste.
+ */
+static int test_complex_residues(void) {
+    const char *parts[36] = {NULL};
+    parts[33] = "- 2\\pi e^{-2\\pi}";
+    parts[34] = "-\\frac{\\sqrt{2}}{8} - \\frac{\\sqrt{2}}{8}i";
+    parts[35] = "\\infty";
+    test_checked_block("complex_residues", "certificate complex-value\n", "PPPPPPPPPPPPPPPPPPPPPPFFFFFFFNPXXSSS", parts);
+    /* Il blocco non guarda il testo del controesempio: il valore della lettera deve
+     * essere scritto per intero, senza i resti di un buffer mai azzerato. */
+    Verdict v = prove("\\forall t \\in \\mathbb{R}\\ \\frac{1}{2\\pi i} \\oint_{|z|=3} \\frac{e^{zt}}{z^{2}+1}\\,dz = \\cos t", 0, 0, 0);
+    check(v.outcome == REFUTED && v.detail && !strcmp(v.detail, "t = 3"), "the counterexample is written as the letter and its value");
+    return failures != 0;
+}
+
+/* -----------------------------------------------------------------------------
+ * 17cx.2 test_complex_paths
+ * -----------------------------------------------------------------------------
+ *
+ * Integrali lungo spezzate, con e senza coniugate, radici e logaritmi principali
+ * nei dati, lettere reali. Le richieste fuori dalla famiglia dicono perché.
+ */
+static int test_complex_paths(void) {
+    const char *parts[] = {"\\frac{20}{3} + \\frac{8}{3}i", "\\frac{1}{2} + \\frac{1}{2}i", "\\frac{1}{3} + \\frac{4}{3}i", "-2\\pi i", "2 + i", "-1", NULL,
+                           "4\\pi i", NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL};
+    return test_checked_block("complex_paths", "certificate complex-value\n", "SSSSSSSSPPPPPFFFXXXX", parts);
 }
 
 #endif
@@ -257789,6 +257838,125 @@ static int test_matrix_locus_case_certificates(void) {
     return wy_check_rows("matrix-locus",rows,sizeof rows/sizeof *rows);
 }
 
+/* -----------------------------------------------------------------------------
+ * 25.730 test_complex_value_certificates
+ * -----------------------------------------------------------------------------
+ *
+ * Certificati complex-value (capitolo 500 di checker.c), scritti a mano. Il
+ * verificatore rifà gli sviluppi e i residui; dal certificato prende le
+ * singolarità, i rami e il campo, che controlla. Sono respinti: una singolarità
+ * dimenticata, spostata o sul contorno, un periodo sbagliato, un centro mancante
+ * con la coniugata, un campo troppo piccolo, un ramo non principale, un punto di
+ * prova dove i due membri coincidono, e ogni valore diverso da quello vero.
+ */
+
+/* Un certificato: body è ciò che segue la riga answer, senza end. */
+typedef struct { int accepted; const char *what, *source, *answer, *body; } ComplexValueCase;
+
+static int test_complex_value_certificates(void) {
+#define CX_SIMPLE "\\oint_{|z|=3} \\frac{e^{z}}{z-2}\\,dz"
+#define CX_QUARTIC "\\oint_{|z-1|=1} \\frac{dz}{z^{4}+1}"
+#define CX_HALF "\\frac{\\sqrt{2}}{2}"
+#define CX_FOUR "contour 4\nroot " CX_HALF "+" CX_HALF "i\nroot -" CX_HALF "+" CX_HALF "i\nroot " CX_HALF "-" CX_HALF "i\n"
+#define CX_TAN "\\oint_{|z|=2} \\tan z\\,dz"
+#define CX_WAVES "\\oint_{|z|=4} \\frac{dz}{e^{2z}+3e^{z}+2}"
+#define CX_LETTER "\\forall t \\in \\mathbb{R}\\ \\frac{1}{2\\pi i} \\oint_{|z|=3} \\frac{e^{zt}}{z^{2}+1}\\,dz = "
+#define CX_BRANCH "\\operatorname{Res}_{z=\\sqrt{i}}\\left(\\frac{1}{z^{2}-i}\\right)"
+#define CX_LOG "\\operatorname{Res}_{z=\\ln(-1)}\\left(\\frac{1}{e^{z}+1}\\right)"
+#define CX_BAR_CIRCLE "\\oint_{|z|=2} \\frac{\\overline{z}}{z-1}\\,dz"
+    static const ComplexValueCase cases[] = {
+        {1, "a circle around one pole", CX_SIMPLE, "2\\pi i e^{2}", "order 4\ncontour 1\nroot 2\n"},
+        {1, "a listed point that is no singularity", CX_SIMPLE, "2\\pi i e^{2}", "order 4\ncontour 2\nroot 2\nroot 5i\n"},
+        {1, "a field larger than needed", CX_SIMPLE, "2\\pi i e^{2}", "order 12\ncontour 1\nroot 2\n"},
+        {1, "four roots in a cyclotomic field", CX_QUARTIC, "-\\frac{\\sqrt{2}\\pi i}{2}", "order 8\n" CX_FOUR "root -" CX_HALF "-" CX_HALF "i\n"},
+        {1, "the same roots with the square root of two as a power", CX_QUARTIC, "-\\frac{\\sqrt{2}\\pi i}{2}", "order 4\n" CX_FOUR "root -" CX_HALF "-" CX_HALF "i\n"},
+        {1, "a periodic family of poles", CX_TAN, "-4\\pi i", "order 4\ncontour 1\nwave 2i\nstart \\frac{\\pi}{2}\n"},
+        {1, "two periodic families", CX_WAVES, "-2\\pi i", "order 4\ncontour 2\nwave 1\nstart \\pi i\nwave 1\nstart \\ln 2+\\pi i\n"},
+        {1, "a true statement with a letter", CX_LETTER "\\sin t", "true", "order 4\ncontour 2\nroot i\nroot -i\n"},
+        {1, "a false statement refuted at a point", CX_LETTER "\\cos t", "false", "order 4\ncontour 2\nroot i\nroot -i\nsample 3 1\n"},
+        {1, "a false value", CX_SIMPLE " = 2\\pi e^{2}", "false", "order 4\ncontour 1\nroot 2\n"},
+        {1, "a principal square root", CX_BRANCH, "\\frac{\\sqrt{2}}{4}-\\frac{\\sqrt{2}}{4}i", "order 8\nbranch 2 i\nvalue " CX_HALF "+" CX_HALF "i\n"},
+        {1, "a principal logarithm", CX_LOG, "-1", "order 4\nbranch 0 -1\nvalue \\pi i\n"},
+        {1, "the conjugate on a circle", CX_BAR_CIRCLE, "0", "order 4\ncontour 2\nroot 0\nroot 1\n"},
+        {1, "the conjugate on a polygon", "\\oint_{[0,2,2+2i,2i]} \\overline{z}\\,dz", "8i", "order 4\n"},
+        {1, "an essential singularity", "\\operatorname{ord}_{z=0}\\left(e^{\\frac{1}{z}}\\right)", "-\\infty", "order 4\n"},
+        {1, "an infinite limit", "\\lim_{\\mathbb{C}\\ni z\\to 0} \\frac{1}{z}", "\\infty", "order 4\n"},
+        {1, "the conjugate of a principal root", "\\overline{(-1)^{\\frac{1}{2}}}\\operatorname{Res}_{z=0}\\left(\\frac{1}{z}\\right)", "-i", "order 4\nbranch 2 -1\nvalue i\n"},
+
+        {0, "another value", CX_SIMPLE, "2\\pi e^{2}", "order 4\ncontour 1\nroot 2\n"},
+        {0, "a moved pole", CX_SIMPLE, "2\\pi i e^{2}", "order 4\ncontour 1\nroot 1\n"},
+        {0, "no list of poles", CX_SIMPLE, "2\\pi i e^{2}", "order 4\n"},
+        {0, "an empty list of poles", CX_SIMPLE, "0", "order 4\ncontour 0\n"},
+        {0, "a wrong number of poles", CX_SIMPLE, "2\\pi i e^{2}", "order 4\ncontour 2\nroot 2\n"},
+        {0, "a list of poles too many", CX_SIMPLE, "2\\pi i e^{2}", "order 4\ncontour 1\nroot 2\ncontour 1\nroot 2\n"},
+        {0, "a smaller circle with the old value", "\\oint_{|z|=1} \\frac{e^{z}}{z-2}\\,dz", "2\\pi i e^{2}", "order 4\ncontour 1\nroot 2\n"},
+        {0, "a pole on the circle", "\\oint_{|z|=2} \\frac{e^{z}}{z-2}\\,dz", "\\pi i e^{2}", "order 4\ncontour 1\nroot 2\n"},
+        {0, "a pole on the circle left out", "\\oint_{|z|=2} \\frac{e^{z}}{z-2}\\,dz", "0", "order 4\ncontour 0\n"},
+        {0, "a pole on a side", "\\oint_{[-1,1,1+i]} \\frac{dz}{z}", "\\pi i", "order 4\ncontour 1\nroot 0\n"},
+        {0, "a missing root", CX_QUARTIC, "-\\frac{\\sqrt{2}\\pi i}{2}", "order 8\ncontour 3\nroot " CX_HALF "+" CX_HALF "i\nroot -" CX_HALF "+" CX_HALF "i\nroot -" CX_HALF "-" CX_HALF "i\n"},
+        {0, "a field without i", CX_SIMPLE, "2\\pi i e^{2}", "order 6\ncontour 1\nroot 2\n"},
+        {0, "an empty field", CX_SIMPLE, "2\\pi i e^{2}", "order 0\ncontour 1\nroot 2\n"},
+        {0, "a period twice as long", CX_TAN, "-2\\pi i", "order 4\ncontour 1\nwave i\nstart \\frac{\\pi}{2}\n"},
+        {0, "a moved family", CX_TAN, "-4\\pi i", "order 4\ncontour 1\nwave 2i\nstart \\frac{\\pi}{3}\n"},
+        {0, "one point in place of a family", CX_TAN, "-2\\pi i", "order 4\ncontour 1\nroot \\frac{\\pi}{2}\n"},
+        {0, "a family without a period", CX_TAN, "-4\\pi i", "order 4\ncontour 1\nwave 0\nstart \\frac{\\pi}{2}\n"},
+        {0, "a missing family", CX_WAVES, "-2\\pi i", "order 4\ncontour 1\nwave 1\nstart \\pi i\n"},
+        {0, "a true statement said to be false", CX_LETTER "\\sin t", "false", "order 4\ncontour 2\nroot i\nroot -i\nsample 3 1\n"},
+        {0, "a false statement said to be true", CX_LETTER "\\cos t", "true", "order 4\ncontour 2\nroot i\nroot -i\n"},
+        {0, "a point where the two sides agree", CX_LETTER "t\\sin 1", "false", "order 4\ncontour 2\nroot i\nroot -i\nsample 1 1\n"},
+        {0, "no point for a false statement", CX_LETTER "\\cos t", "false", "order 4\ncontour 2\nroot i\nroot -i\n"},
+        {0, "a point without a value", CX_LETTER "\\cos t", "false", "order 4\ncontour 2\nroot i\nroot -i\nsample 3 0\n"},
+        {0, "a point outside the domain of the letter", "\\forall a \\in \\mathbb{R}^{+}\\ \\operatorname{Res}_{z=0}\\left(\\frac{1}{z}\\right) = \\frac{|a|}{a}", "false", "order 4\nsample -1 1\n"},
+        {0, "the other square root", CX_BRANCH, "-\\frac{\\sqrt{2}}{4}+\\frac{\\sqrt{2}}{4}i", "order 8\nbranch 2 i\nvalue -" CX_HALF "-" CX_HALF "i\n"},
+        {0, "the square root of another number", CX_BRANCH, "\\frac{\\sqrt{2}}{4}-\\frac{\\sqrt{2}}{4}i", "order 8\nbranch 2 -i\nvalue " CX_HALF "-" CX_HALF "i\n"},
+        {0, "a missing square root", CX_BRANCH, "\\frac{\\sqrt{2}}{4}-\\frac{\\sqrt{2}}{4}i", "order 8\n"},
+        {0, "a logarithm of the next sheet", CX_LOG, "-1", "order 4\nbranch 0 -1\nvalue 3\\pi i\n"},
+        {0, "the conjugate moved inside a root", "\\overline{(-1)^{\\frac{1}{2}}}\\operatorname{Res}_{z=0}\\left(\\frac{1}{z}\\right)", "i", "order 4\nbranch 2 -1\nvalue i\n"},
+        {0, "the conjugate on a circle without its center", CX_BAR_CIRCLE, "8\\pi i", "order 4\ncontour 1\nroot 1\n"},
+        {0, "a residue of the conjugate", "\\operatorname{Res}_{z=0}\\left(\\overline{z}\\right)", "0", "order 4\n"},
+        {0, "a derivative of the conjugate", "\\lim_{\\mathbb{C}\\ni z\\to 0} \\frac{\\overline{z}}{z}", "1", "order 4\n"},
+        {0, "a path through a pole", "\\int_{[-1,1]} \\frac{dz}{z}", "0", "order 4\n"},
+        {0, "a path around a pole without its logarithm", "\\int_{[1,i]} \\frac{dz}{z}", "0", "order 4\n"},
+        {0, "an order with the wrong sign", "\\operatorname{ord}_{z=0}\\left(\\frac{\\sin z}{z^{3}}\\right)", "2", "order 4\n"},
+        {0, "a pole given as an essential singularity", "\\operatorname{ord}_{z=0}\\left(\\frac{\\sin z}{z^{3}}\\right)", "-\\infty", "order 4\n"},
+        {0, "a limit at an essential singularity", "\\lim_{\\mathbb{C}\\ni z\\to 0} e^{\\frac{1}{z}}", "0", "order 4\n"},
+        {0, "a finite value for an infinite limit", "\\lim_{\\mathbb{C}\\ni z\\to 0} \\frac{1}{z}", "0", "order 4\n"},
+        {0, "the logarithm at its branch point", "\\operatorname{Res}_{z=0}\\left(\\ln z\\right)", "0", "order 4\n"},
+        {0, "an odd root of a negative number", "\\sqrt[3]{-8}\\operatorname{Res}_{z=0}\\left(\\frac{1}{z}\\right)", "-2", "order 12\nbranch 3 -8\nvalue 1+\\sqrt{3}i\n"},
+        {0, "a differential in an exponent", "\\oint_{|z|=1} \\frac{e^{dz}}{z}", "2\\pi i", "order 4\ncontour 1\nroot 0\n"},
+        {0, "a letter next to the argument of a function", "\\forall t \\in \\mathbb{R}\\ \\lim_{\\mathbb{C}\\ni z\\to 0} \\frac{\\sin tz}{z} = \\sin t", "true", "order 4\n"},
+        {0, "an undeclared letter", "\\oint_{|z|=1} \\frac{t}{z}\\,dz", "2\\pi i t", "order 4\ncontour 1\nroot 0\n"},
+        {0, "a letter bound twice", "\\forall z \\in \\mathbb{R}\\ \\oint_{|z|=1} \\frac{z}{z}\\,dz = 0", "true", "order 4\ncontour 1\nroot 0\n"},
+        {0, "a radius of unknown sign", "\\forall a \\in \\mathbb{R}\\ \\oint_{|z|=a} \\overline{z}\\,dz = 2\\pi i a^{2}", "true", "order 4\ncontour 1\nroot 0\n"},
+        {0, "text after the evidence", CX_SIMPLE, "2\\pi i e^{2}", "order 4\ncontour 1\nroot 2\nsample 1 1\n"},
+    };
+#undef CX_SIMPLE
+#undef CX_QUARTIC
+#undef CX_HALF
+#undef CX_FOUR
+#undef CX_TAN
+#undef CX_WAVES
+#undef CX_LETTER
+#undef CX_BRANCH
+#undef CX_LOG
+#undef CX_BAR_CIRCLE
+    int passed = 1;
+    for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
+        const ComplexValueCase *c = &cases[i];
+        char text[4096];
+        snprintf(text, sizeof text, "certificate complex-value\nversion 1\n");
+        expectation_entry(text, sizeof text, "source", c->source);
+        expectation_entry(text, sizeof text, "answer", c->answer);
+        size_t used = strlen(text);
+        snprintf(text + used, sizeof text - used, "%send\n", c->body);
+        const char *at = text, *why = NULL;
+        if ((ck_check(&at, &why, 2000000) == CK_ACCEPTED) == c->accepted) continue;
+        fprintf(stderr, "Unexpected complex value verdict for %s: %s\n", c->what, why ? why : "accepted");
+        passed = 0;
+    }
+    return passed ? 0 : 1;
+}
+
 #endif
 
 /* =============================================================================
@@ -274090,6 +274258,7 @@ static const Test tests[] = {
     {"linear_algebra/test_fixed_systems", WITH_ENGINE, IN_ENGINE(test_fixed_systems)},
     {"linear_algebra/test_elementary_symmetric_systems", WITH_ENGINE, IN_ENGINE(test_elementary_symmetric_systems)},
     {"checker/test_polynomial_fiber_certificates", CHECKER_ONLY, IN_CHECKER(test_polynomial_fiber_certificates)},
+    {"checker/test_complex_value_certificates", CHECKER_ONLY, IN_CHECKER(test_complex_value_certificates)},
     {"checker/test_parameter_fiber_certificates", CHECKER_ONLY, IN_CHECKER(test_parameter_fiber_certificates)},
     {"checker/test_plane_section_certificates", CHECKER_ONLY, IN_CHECKER(test_plane_section_certificates)},
     {"checker/test_matrix_family_certificates", CHECKER_ONLY, IN_CHECKER(test_matrix_family_certificates)},
@@ -275374,6 +275543,8 @@ static const Test tests[] = {
     {"metric_spaces/test_book_metric_spaces/beyond/3", WITH_ENGINE, IN_ENGINE(test_book_metric_spaces_beyond_3)},
     {"metric_spaces/test_book_metric_spaces/beyond/4", WITH_ENGINE, IN_ENGINE(test_book_metric_spaces_beyond_4)},
     {"metric_spaces/test_metric_work_budget", WITH_ENGINE, IN_ENGINE(test_metric_work_budget)},
+    {"complex_analysis/test_complex_residues", WITH_ENGINE, IN_ENGINE(test_complex_residues)},
+    {"complex_analysis/test_complex_paths", WITH_ENGINE, IN_ENGINE(test_complex_paths)},
     {"output/test_compact_steps", WITH_ENGINE, IN_ENGINE(test_compact_steps)},
     {"output/test_function_study", WITH_ENGINE, IN_ENGINE(test_function_study)},
     {"output/test_graph_export", WITH_ENGINE, IN_ENGINE(test_graph_export)},

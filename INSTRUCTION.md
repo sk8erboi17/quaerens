@@ -19728,6 +19728,37 @@ The expression grammar extends chapter 329 with squared moduli, positive real sq
 
 The version 1 **exponential-modes** certificate supplies one bit per component. The checker expands sine and cosine by Euler's formulas, adds exponents in products and collects coefficients after exact phase comparison, allowing integer multiples of $i\pi$ with the corresponding sign. It reduces powers of $i$ and positive square roots independently. Both coefficient components must cancel in every group. A surviving oscillatory term leaves the identity open. A refutation requires a residual of strict real sign at zero phase on a nonempty domain without extra hypotheses. There are at most 32 symbols including internal variables, 64 scalar identities and 256 phase groups per comparison. The checker may reach a resource limit earlier.
 
+## Functions of a complex variable
+
+Chapters 500–504 compute values that follow from expansions at a point and from the residue theorem. A formula is a value, which the program computes (`SOLVED`), or two values joined by `=` or `\ne` (`PROVED` or `FALSE`). At least one of these operators must appear in it:
+
+| Written | Meaning |
+|---|---|
+| `\operatorname{Res}_{z=a}(f)` | the residue at `a`; `a` may be `\infty` |
+| `\operatorname{ord}_{z=a}(f)` | the order at `a`: positive for a zero, negative for a pole, `-\infty` for an essential singularity, `\infty` for the zero function |
+| `\lim_{\mathbb{C}\ni z\to a} f` | the limit in the complex plane, which may be `\infty`; it takes the whole product that follows |
+| `\oint_{\|z-a\|=r} f\,dz` | the integral on the circle, once counterclockwise |
+| `\oint_{[v_1,\ldots,v_n]} f\,dz` | the integral on the closed polygon with these vertices, in this order |
+| `\int_{[v_1,\ldots,v_n]} f\,dz` | the integral on the open broken line |
+
+```latex
+\oint_{|z|=3} \frac{e^{z}}{z-2}\,dz = 2\pi i e^{2}
+\forall t \in \mathbb{R}\ \frac{1}{2\pi i} \oint_{|z|=3} \frac{e^{zt}}{(z^{2}+1)^{2}}\,dz = \frac{1}{2}(\sin t - t\cos t)
+\operatorname{Res}_{z=0}\left(\frac{\cot z \coth z}{z^{3}}\right)
+\operatorname{ord}_{z=0}\left(e^{\frac{1}{z}}\right) = -\infty
+\oint_{[0,2,2+2i,2i]} \overline{z}\,dz
+```
+
+The first two give `PROVED by expansions and residues; certificate checked`, the others `SOLVED`, `PROVED` and `SOLVED`: `-\frac{7}{45}` and `8i`.
+
+- **Constants and letters.** `i` (or `\mathrm{i}`) and `e` are reserved. The other letters are quantified in front of the formula, over `\mathbb{R}` or `\mathbb{R}^{+}`. Rational numbers, `\pi`, roots, logarithms and roots of unity `e^{\frac{2\pi i}{n}}` combine freely.
+- **Functions.** `e^{u}`, `\exp`, `\sin`, `\cos`, `\tan`, `\cot`, `\sec`, `\csc`, the hyperbolic ones, integer powers, and on constants also `\sqrt{u}`, `\sqrt[n]{u}`, `\ln`. `\overline{u}`, `|u|`, `\operatorname{Re}(u)` and `\operatorname{Im}(u)` may contain the variable inside an integral. An argument without parentheses follows the rule of the real functions: one factor with its power, and a number takes the letters and the `\pi` after it. A letter next to an argument that does not begin with a number, `\sin tz`, is refused: write `\sin(tz)` or `z\sin t`.
+- **Principal values.** `\sqrt[n]{u}`, a power with a fractional exponent and `\ln u` are principal values, with `-\pi < \operatorname{Im}(\ln u) \le \pi`. An odd root of a negative real number is refused, since books use it for the real root too.
+- **When the value exists.** Every zero of a denominator must be known in closed form, inside and outside the contour, and none may lie on the contour: then the verdict is `NOT PROVED: a singularity lies on the contour: the integral is not defined`. An integral along an open path needs an integrand without denominators that contain the variable. A residue, an order or a limit of a function that contains the conjugate of the variable is `UNSUPPORTED`. The limit at an essential singularity does not exist and gives `NOT PROVED`.
+- **False statements.** Without letters the verdict gives the value of the left side; with letters also a point where the two sides differ: `FALSE: counterexample t = 3 (the left side is \sin\left(t\right)); certificate checked`.
+
+The version 1 `complex-value` certificate contains the formula, the answer, the order `N` of the roots of unity whose field contains the constants, a `branch` and its `value` for each principal root or logarithm of a number that is not a positive rational, and for each contour the zeros of the denominators: a `root`, or a `wave` with its `start` for the points `start` + 2πik/`wave`. A refutation with letters has one `sample` for each letter. Chapter 500 of `checker.c` reads the formula with its own reader, divides every denominator by the listed factors until a unit is left, so that no singularity is missing, places each point with respect to the contour, and computes the expansions and the sum of the residues again. It accepts a value only if the difference from its own is zero in the reduced form of the field.
+
 ## Dimensionless scalar statements in Physics
 
 Chapter 333 gives the SI reader precedence. When a dimensionless equality is still open, Physics can submit the same expression to Math. This applies to limits with a finite proposed value, definite integrals and closed equalities. Statements involving units stay with the dimensional reader.

@@ -2190,6 +2190,7 @@
  *  427. Medie di potenze e logaritmi, con una lettera nell'esponente
  *  428. Misure su un numero finito di insiemi: celle, infiniti, pesi di Farkas
  *  312. Controimmagini di semirette, intersezioni e separazione razionale.
+ *  500. Valori complessi: residui, ordini, limiti e integrali su contorni.
  *  276. Finestre con un estremo irrazionale o un polo: carte accanto agli
  *       estremi, e la sorgente di una partizione (276a-276d).
  *  277. Dall'insieme delle soluzioni al "per ogni" e all'"esiste", e la
@@ -184108,6 +184109,1564 @@ done:
 }
 
 
+/* =============================================================================
+ * 500. VALORI COMPLESSI: RESIDUI, ORDINI, LIMITI E INTEGRALI SU CONTORNI
+ * =============================================================================
+ *
+ * Il certificato complex-value porta l'enunciato e la risposta, e il teorema che
+ * un certificato accettato dimostra è: la richiesta ha quel valore, oppure
+ * l'enunciato A = B o A \ne B, chiuso da \forall su lettere reali, è vero (o
+ * falso) come scritto. Un integrale su un contorno vi compare solo se è
+ * definito, cioè se nessuna singolarità sta sul contorno.
+ *
+ * Teacher. Tutti i valori stanno nell'anello delle somme
+ *     c x_1^{n_1} \cdots x_m^{n_m} e^{u},   c in F = Q(\zeta), \zeta = e^{2\pi i/N},
+ * con atomi \pi, \ln p, le lettere e la variabile legata z, esponenti interi
+ * anche negativi e u senza esponenziali. F è Q[X] modulo il polinomio
+ * ciclotomico \Phi_N. Due regole vere portano ogni termine alla sua forma:
+ *     e^{u + 2\pi ik/N} = \zeta^{k}e^{u}   e   e^{u + k\ln p} = p^{k}e^{u}.
+ * Una somma che si riduce a nessun termine è zero. L'inverso non si presume
+ * mai: "diverso da zero" si dimostra con un intervallo che esclude lo zero, con
+ * un termine solo, che non si annulla, o con termini tutti dello stesso segno.
+ *
+ * Il teorema dei residui. Sia f costruita da z con somme, prodotti, esponenziali
+ * e quozienti. f è olomorfa dove tutti i denominatori scritti, a ogni livello
+ * dell'albero, sono diversi da zero. Se S contiene tutti gli zeri di quei
+ * denominatori e nessun punto di S sta sul contorno C,
+ *     \oint_C f\,dz = 2\pi i \sum_{a \in S} \operatorname{Ind}_C(a)\operatorname{Res}_{z=a}(f).
+ * Il certificato elenca S: root a, un punto; wave \kappa con start z_0, i punti
+ * z_0 + \frac{2\pi ik}{\kappa}, k intero, che sono tutti gli zeri di e^{\kappa z}
+ * - e^{\kappa z_0}. Che non manchi niente si vede dividendo: ogni denominatore,
+ * diviso per i fattori elencati finché la divisione è esatta, deve ridursi a un
+ * solo termine senza zeri. Un punto in più non fa danno: il suo residuo è zero.
+ *
+ * I radicali e i logaritmi principali di un numero che non è un razionale
+ * positivo arrivano dal certificato (righe branch) e si controllano: w = v^{1/q}
+ * se w^{q} = v e -\pi/q < \arg w \le \pi/q; L = \ln v se e^{L} = v e -\pi <
+ * \operatorname{Im}L \le \pi.
+ *
+ * Il conto è indipendente da quello di main.c: qui seno, tangente, modulo e
+ * parte reale si riscrivono con esponenziali e coniugati già in lettura, le
+ * somme si tengono ordinate inserendo un termine alla volta, le serie si
+ * dividono senza frazioni. La lista degli zeri è l'unico aiuto. */
+enum { CK_CX_ATOMS = 9, CK_CX_DEGREE = 48, CK_CX_ORDER = 240, CK_CX_ROOTS = 48, CK_CX_SERIES = 64, CK_CX_ITEMS = 24, CK_CX_POINTS = 96 };
+enum { CK_CX_PI, CK_CX_LN, CK_CX_LETTER, CK_CX_BOUND };
+
+typedef struct CkCxSum CkCxSum;
+/* Il termine c x^{e} e^{up}; up = NULL vale 0. c ha degree coordinate. */
+typedef struct { CkNum *c; const CkCxSum *up; short e[CK_CX_ATOMS]; } CkCxTerm;
+/* Una somma di termini diversi e non nulli, in ordine di ck_cx_compare(). */
+struct CkCxSum { int count, room; CkCxTerm *term; };
+/* Il quoziente top/bottom; bottom è certamente diverso da zero, o non è la
+ * funzione nulla quando contiene la variabile. */
+typedef struct { CkCxSum top, bottom; } CkCxValue;
+/* Un atomo: \pi, \ln prime, una lettera reale o la variabile legata. sample è il
+ * numero messo al posto della lettera in un controesempio. */
+typedef struct { int kind, name, positive; long long prime; CkNum sample; } CkCxAtom;
+/* Un nodo della formula. op: # numero, v lettera, z variabile, y la sua
+ * coniugata, P \pi, i, + - * / ^, E esponenziale, L logaritmo, r radice di indice
+ * count, ~ coniugato di una costante, 8 infinito; O e G integrale su una
+ * circonferenza (centro a, raggio b) e su un poligono, W su una spezzata aperta,
+ * R residuo, o ordine, l limite: f è la funzione e value il valore, infinite
+ * il segno di un valore infinito. */
+typedef struct CkCxNode CkCxNode;
+struct CkCxNode { int op, name, count, infinite; CkNum number; CkCxValue value; CkCxNode *a, *b, *f, **list; };
+/* Una riga branch: w è la radice principale di indice q di v, il logaritmo se q = 0. */
+typedef struct { int q; CkCxSum v, w; } CkCxBranch;
+/* Un fattore dei denominatori: il punto at, o i punti at + k step se rate non è vuoto. */
+typedef struct { CkCxSum at, rate, step; } CkCxFactor;
+/* Lo stato di un controllo. turn ha N righe di degree coordinate, le potenze di
+ * \zeta; wave i loro intervalli, per livello di precisione. z e bar sono i valori
+ * della variabile legata, bar noto solo se conjugated. I campi da at in poi sono
+ * del lettore: differential è la variabile il cui dz chiude l'integrando. */
+typedef struct {
+    int order, degree, atoms, tasks, branches, factors, sampling, conjugated;
+    long long phi[CK_CX_ORDER + 1], *turn;
+    CkCxAtom atom[CK_CX_ATOMS];
+    CkIv *wave[4];
+    CkCxNode *task[CK_CX_ITEMS];
+    CkCxBranch branch[CK_CX_ITEMS];
+    CkCxFactor factor[CK_CX_ROOTS];
+    CkCxValue z, bar;
+    const char *at;
+    int bound, differential, closed, bars, depth;
+} CkCx;
+
+/* 1 se nessun controllo è fallito finora. */
+static int ck_cx_live(void) { return ck_status == CK_ACCEPTED; }
+/* Ferma il controllo: il certificato chiede qualcosa che il capitolo non sa fare. */
+static int ck_cx_halt(const char *why) { ck_unsupported(why); return 0; }
+/* count elementi di size byte, NULL se il controllo si è fermato. */
+static void *ck_cx_room(size_t count, size_t size) {
+    if (!ck_cx_live()) return NULL;
+    void *p = ck_alloc((count + !count) * size);
+    return ck_cx_live() ? p : NULL;
+}
+
+/* 500a. IL CAMPO F */
+static CkNum *ck_cx_field(const CkCx *q) {
+    CkNum *c = ck_cx_room((size_t)q->degree, sizeof *c);
+    for (int k = 0; c && k < q->degree; k++) c[k] = ck_num_int(0);
+    return c;
+}
+/* 1 se c è lo zero del campo. */
+static int ck_cx_field_zero(const CkCx *q, const CkNum *c) {
+    for (int k = 0; k < q->degree; k++) if (!ck_num_is_zero(c[k])) return 0;
+    return 1;
+}
+/* 1 se c è razionale: tutte le coordinate dopo la prima sono nulle. */
+static int ck_cx_field_rational(const CkCx *q, const CkNum *c) {
+    for (int k = 1; k < q->degree; k++) if (!ck_num_is_zero(c[k])) return 0;
+    return 1;
+}
+/* out <- out + s\zeta^{k}. */
+static void ck_cx_field_turn(const CkCx *q, CkNum *out, long long k, CkNum s) {
+    const long long *row = q->turn + (size_t)(((k % q->order) + q->order) % q->order) * (size_t)q->degree;
+    for (int j = 0; j < q->degree; j++) if (row[j]) out[j] = ck_num_add(out[j], ck_num_mul(s, ck_num_int(row[j])));
+}
+/* out <- ab: il prodotto dei due polinomi in \zeta, poi la divisione per \Phi_N,
+ * che è monico. out può coincidere con a o con b. */
+static void ck_cx_field_times(const CkCx *q, const CkNum *a, const CkNum *b, CkNum *out) {
+    CkNum p[2 * CK_CX_DEGREE];
+    for (int k = 0; k < 2 * q->degree; k++) p[k] = ck_num_int(0);
+    for (int i = 0; i < q->degree; i++) if (!ck_num_is_zero(a[i])) for (int j = 0; j < q->degree; j++)
+        if (!ck_num_is_zero(b[j])) p[i + j] = ck_num_add(p[i + j], ck_num_mul(a[i], b[j]));
+    for (int k = 2 * q->degree - 1; k >= q->degree; k--) if (!ck_num_is_zero(p[k]))
+        for (int j = 0; j < q->degree; j++) if (q->phi[j]) p[k - q->degree + j] = ck_num_add(p[k - q->degree + j], ck_num_mul(p[k], ck_num_int(-q->phi[j])));
+    for (int k = 0; k < q->degree; k++) out[k] = p[k];
+}
+/* Il coniugato: \zeta^{k} diventa \zeta^{-k}. */
+static CkNum *ck_cx_field_bar(const CkCx *q, const CkNum *a) {
+    CkNum *c = ck_cx_field(q);
+    for (int k = 0; c && k < q->degree; k++) if (!ck_num_is_zero(a[k])) ck_cx_field_turn(q, c, -k, a[k]);
+    return c;
+}
+/* L'inverso di a \ne 0 con l'algoritmo di Euclide fra a e \Phi_N: \Phi_N è
+ * irriducibile, quindi l'ultimo resto è una costante r = sa + t\Phi_N. */
+static CkNum *ck_cx_field_inverse(const CkCx *q, const CkNum *a) {
+    int n = q->degree, da = n, db = n - 1;
+    CkNum *r0 = ck_cx_room(4 * (size_t)(n + 1), sizeof *r0), *r1 = r0 + n + 1, *s0 = r1 + n + 1, *s1 = s0 + n + 1;
+    if (!r0) return NULL;
+    for (int k = 0; k <= n; k++) { r0[k] = ck_num_int(q->phi[k]); r1[k] = k < n ? a[k] : ck_num_int(0); s0[k] = ck_num_int(0); s1[k] = ck_num_int(!k); }
+    for (;;) {
+        while (db >= 0 && ck_num_is_zero(r1[db])) db--;
+        if (db < 0 || !ck_cx_live()) { ck_reject("division by zero in the field of roots of unity"); return NULL; }
+        if (!db) break;
+        CkNum lead = ck_num_inv(r1[db]);
+        for (; da >= db; da--) if (!ck_num_is_zero(r0[da])) {
+            CkNum m = ck_num_neg(ck_num_mul(r0[da], lead));
+            for (int j = 0; j <= db; j++) r0[da - db + j] = ck_num_add(r0[da - db + j], ck_num_mul(m, r1[j]));
+            for (int j = 0; j + da - db <= n; j++) s0[da - db + j] = ck_num_add(s0[da - db + j], ck_num_mul(m, s1[j]));
+        }
+        CkNum *t = r0; r0 = r1; r1 = t;
+        t = s0; s0 = s1; s1 = t;
+        int d = da; da = db; db = d;
+    }
+    CkNum *out = ck_cx_field(q), scale = ck_num_inv(r1[0]);
+    for (int k = 0; out && k < n; k++) out[k] = ck_num_mul(s1[k], scale);
+    return out;
+}
+
+/* 500b. LE SOMME */
+/* Un ordine totale sui termini senza coefficiente: esponenti, poi u. */
+static int ck_cx_compare(const CkCx *q, const CkCxTerm *a, const CkCxTerm *b);
+/* L'ordine totale fra due somme ridotte: 0 vuol dire uguali. */
+static int ck_cx_order(const CkCx *q, const CkCxSum *a, const CkCxSum *b) {
+    int n = a ? a->count : 0, m = b ? b->count : 0;
+    if (a == b) return 0;
+    if (n != m) return n < m ? -1 : 1;
+    for (int i = 0; i < n; i++) {
+        int c = ck_cx_compare(q, &a->term[i], &b->term[i]);
+        for (int k = 0; !c && k < q->degree; k++) c = ck_num_cmp(a->term[i].c[k], b->term[i].c[k]);
+        if (c) return c;
+    }
+    return 0;
+}
+/* L'ordine fra due termini: prima le potenze degli atomi, poi gli esponenti di e. */
+static int ck_cx_compare(const CkCx *q, const CkCxTerm *a, const CkCxTerm *b) {
+    for (int k = 0; k < CK_CX_ATOMS; k++) if (a->e[k] != b->e[k]) return a->e[k] < b->e[k] ? -1 : 1;
+    return ck_cx_order(q, a->up, b->up);
+}
+/* 1 se le due somme hanno la stessa forma ridotta. */
+static int ck_cx_same(const CkCx *q, const CkCxSum *a, const CkCxSum *b) { return ck_cx_live() && !ck_cx_order(q, a, b); }
+/* s <- s + t: cerca il posto di t e somma i coefficienti; t.c si copia. */
+static void ck_cx_insert(const CkCx *q, CkCxSum *s, const CkCxTerm *t) {
+    int lo = 0, hi = s->count;
+    if (!ck_cx_live() || ck_cx_field_zero(q, t->c)) return;
+    while (lo < hi) {
+        int mid = (lo + hi) / 2, c = ck_cx_compare(q, &s->term[mid], t);
+        if (!c) {
+            CkNum *sum = s->term[mid].c;
+            for (int k = 0; k < q->degree; k++) if (!ck_num_is_zero(t->c[k])) sum[k] = ck_num_add(sum[k], t->c[k]);
+            if (ck_cx_field_zero(q, sum)) { s->count--; memmove(&s->term[mid], &s->term[mid + 1], (size_t)(s->count - mid) * sizeof *t); }
+            return;
+        }
+        if (c < 0) lo = mid + 1; else hi = mid;
+    }
+    if (s->count == s->room) {
+        int room = s->room ? 2 * s->room : 4;
+        CkCxTerm *more = ck_cx_room((size_t)room, sizeof *more);
+        if (!more) return;
+        if (s->count) memcpy(more, s->term, (size_t)s->count * sizeof *more);
+        s->term = more; s->room = room;
+    }
+    CkNum *c = ck_cx_room((size_t)q->degree, sizeof *c);
+    if (!c) return;
+    memcpy(c, t->c, (size_t)q->degree * sizeof *c);
+    memmove(&s->term[lo + 1], &s->term[lo], (size_t)(s->count - lo) * sizeof *t);
+    s->term[lo] = *t;
+    s->term[lo].c = c;
+    s->count++;
+}
+/* a + sb, in una somma nuova. */
+static CkCxSum ck_cx_plus(const CkCx *q, CkCxSum a, CkCxSum b, CkNum s) {
+    CkCxSum out = {0, 0, NULL};
+    CkNum *c = ck_cx_room((size_t)q->degree, sizeof *c);
+    for (int i = 0; c && i < a.count; i++) ck_cx_insert(q, &out, &a.term[i]);
+    for (int i = 0; c && i < b.count; i++) {
+        CkCxTerm t = b.term[i];
+        for (int k = 0; k < q->degree; k++) c[k] = ck_num_is_zero(t.c[k]) ? t.c[k] : ck_num_mul(t.c[k], s);
+        t.c = c;
+        ck_cx_insert(q, &out, &t);
+    }
+    return out;
+}
+/* Il prodotto di a per un razionale. */
+static CkCxSum ck_cx_scale(const CkCx *q, CkCxSum a, CkNum s) { return ck_cx_plus(q, (CkCxSum){0, 0, NULL}, a, s); }
+/* Un termine solo s\zeta^{turn}x_{atom}^{power}, senza lettera se atom < 0. */
+static CkCxSum ck_cx_single(const CkCx *q, CkNum s, long long turn, int atom, int power) {
+    CkCxSum out = {0, 0, NULL};
+    CkCxTerm t = {ck_cx_field(q), NULL, {0}};
+    if (!t.c) return out;
+    ck_cx_field_turn(q, t.c, turn, s);
+    if (atom >= 0) t.e[atom] = (short)power;
+    ck_cx_insert(q, &out, &t);
+    return out;
+}
+/* L'intero v. */
+static CkCxSum ck_cx_int(const CkCx *q, long long v) { return ck_cx_single(q, ck_num_int(v), 0, -1, 0); }
+/* L'unità immaginaria. */
+static CkCxSum ck_cx_unit(const CkCx *q) { return ck_cx_single(q, ck_num_int(1), q->order / 4, -1, 0); }
+/* \sqrt{p} se sta in F: \zeta_8 + \zeta_8^{-1} per p = 2; per p dispari la somma
+ * di Gauss g = \sum_a (a/p)\zeta_p^{a}, che ha g^{2} = \pm p, con il fattore -i se
+ * p \equiv 3 (mod 4). Il segno, che è il teorema di Gauss, si ricontrolla con un
+ * intervallo in ck_cx_begin() per ogni primo che divide N. */
+static CkNum *ck_cx_root(const CkCx *q, long long p) {
+    if (p == 2 ? q->order % 8 : p > q->order || q->order % p) return NULL;
+    CkNum *c = ck_cx_field(q);
+    if (!c) return NULL;
+    if (p == 2) { ck_cx_field_turn(q, c, q->order / 8, ck_num_int(1)); ck_cx_field_turn(q, c, -q->order / 8, ck_num_int(1)); return c; }
+    for (long long a = 1; a < p; a++) {
+        int square = 0;
+        for (long long b = 1; b < p; b++) square |= b * b % p == a;
+        ck_cx_field_turn(q, c, a * (q->order / p) - (p % 4 == 3 ? q->order / 4 : 0), ck_num_int(square ? 1 : -1));
+    }
+    return c;
+}
+/* La forma di e^{up}: toglie dall'esponente la parte che è una radice dell'unità
+ * di ordine N o una potenza di un primo, e moltiplica c di conseguenza. La
+ * coordinata di i = \zeta^{N/4} (che è una delle degree potenze di base) e quella
+ * di 1 sono funzioni lineari dell'esponente: la parte intera tolta è quindi la
+ * stessa per tutte le scritture di uno stesso termine. */
+static const CkCxSum *ck_cx_fold(const CkCx *q, CkCxSum up, CkNum *c) {
+    CkCxSum *out = ck_cx_room(1, sizeof *out);
+    if (!out) return NULL;
+    *out = (CkCxSum){0, 0, NULL};
+    for (int i = 0; i < up.count; i++) {
+        CkCxTerm t = up.term[i];
+        CkNum *d = ck_cx_room((size_t)q->degree, sizeof *d);
+        int atom = -1, plain = 1;
+        if (!d) return NULL;
+        memcpy(d, t.c, (size_t)q->degree * sizeof *d);
+        t.c = d;
+        for (int k = 0; k < q->atoms; k++) if (t.e[k]) { plain &= atom < 0 && t.e[k] == 1; atom = k; }
+        if (atom >= 0 && plain && q->atom[atom].kind == CK_CX_PI) {
+            CkNum k = ck_num_floor(ck_num_mul(d[q->order / 4], ck_num_make(q->order, 2)));
+            __int128 top, one;
+            if (!ck_num_small_parts(k, &top, &one)) { ck_cx_halt("an angle too large"); return NULL; }
+            CkNum *turn = ck_cx_field(q);
+            if (!turn) return NULL;
+            ck_cx_field_turn(q, turn, (long long)(top % q->order), ck_num_int(1));
+            ck_cx_field_times(q, c, turn, c);
+            d[q->order / 4] = ck_num_add(d[q->order / 4], ck_num_mul(k, ck_num_make(-2, q->order)));
+        } else if (atom >= 0 && plain && q->atom[atom].kind == CK_CX_LN) {
+            CkNum k = ck_num_floor(d[0]), left = ck_num_add(d[0], ck_num_neg(k)), power = ck_num_integer_power(ck_num_int(q->atom[atom].prime), k);
+            CkNum *root = ck_num_cmp(left, ck_num_make(1, 2)) >= 0 ? ck_cx_root(q, q->atom[atom].prime) : NULL;
+            if (!ck_cx_live()) return NULL;
+            for (int j = 0; j < q->degree; j++) c[j] = ck_num_mul(c[j], power);
+            if (root) { ck_cx_field_times(q, c, root, c); left = ck_num_add(left, ck_num_make(-1, 2)); }
+            d[0] = left;
+        }
+        ck_cx_insert(q, out, &t);
+    }
+    return out->count ? out : NULL;
+}
+/* Il prodotto di due somme. */
+static CkCxSum ck_cx_times(const CkCx *q, CkCxSum a, CkCxSum b) {
+    CkCxSum out = {0, 0, NULL};
+    CkNum *c = ck_cx_room((size_t)q->degree, sizeof *c);
+    for (int i = 0; c && i < a.count; i++) for (int j = 0; j < b.count && ck_cx_live(); j++) {
+        const CkCxTerm *x = &a.term[i], *y = &b.term[j];
+        CkCxTerm t = {c, NULL, {0}};
+        ck_cx_field_times(q, x->c, y->c, c);
+        for (int k = 0; k < CK_CX_ATOMS; k++) {
+            int e = x->e[k] + y->e[k];
+            if (e > 4000 || e < -4000) ck_cx_halt("an exponent too large");
+            t.e[k] = (short)e;
+        }
+        t.up = !x->up ? y->up : !y->up ? x->up : ck_cx_fold(q, ck_cx_plus(q, *x->up, *y->up, ck_num_int(1)), c);
+        ck_cx_insert(q, &out, &t);
+    }
+    return out;
+}
+/* a^{n}, con n \ge 0. */
+static CkCxSum ck_cx_power(const CkCx *q, CkCxSum a, long long n) {
+    CkCxSum out = ck_cx_int(q, 1);
+    for (long long k = 0; k < n && ck_cx_live(); k++) out = ck_cx_times(q, out, a);
+    return out;
+}
+/* e^{up}. */
+static CkCxSum ck_cx_exp(const CkCx *q, CkCxSum up) {
+    CkCxSum out = ck_cx_int(q, 1);
+    for (int i = 0; i < up.count; i++) if (up.term[i].up) ck_cx_halt("an exponential inside an exponential");
+    if (ck_cx_live()) out.term->up = ck_cx_fold(q, up, out.term->c);
+    return out;
+}
+/* Il coniugato di una costante: le lettere sono reali. */
+static CkCxSum ck_cx_bar(const CkCx *q, CkCxSum a) {
+    CkCxSum out = {0, 0, NULL};
+    for (int i = 0; i < a.count && ck_cx_live(); i++) {
+        CkCxTerm t = a.term[i];
+        t.c = ck_cx_field_bar(q, t.c);
+        for (int k = 0; k < q->atoms; k++) if (t.e[k] && q->atom[k].kind == CK_CX_BOUND) ck_cx_halt("the conjugate of a function of the variable");
+        if (t.up && t.c) t.up = ck_cx_fold(q, ck_cx_bar(q, *t.up), t.c);
+        ck_cx_insert(q, &out, &t);
+    }
+    return out;
+}
+/* L'inverso di un termine solo. */
+static CkCxSum ck_cx_flip(const CkCx *q, CkCxSum a) {
+    CkCxSum out = ck_cx_int(q, 1);
+    if (!ck_cx_live() || a.count != 1) return out;
+    CkNum *c = ck_cx_field_inverse(q, a.term->c);
+    if (!c) return out;
+    memcpy(out.term->c, c, (size_t)q->degree * sizeof *c);
+    for (int k = 0; k < CK_CX_ATOMS; k++) out.term->e[k] = (short)-a.term->e[k];
+    if (a.term->up) out.term->up = ck_cx_fold(q, ck_cx_scale(q, *a.term->up, ck_num_int(-1)), out.term->c);
+    return out;
+}
+
+/* 500c. I SEGNI, CON INTERVALLI
+ *
+ * out[0] + i out[1] racchiude p. Una lettera ha un valore solo quando il
+ * certificato ne dà uno; la variabile legata non ne ha. */
+static int ck_cx_box_times(CkIv *out, const CkIv *a, const CkIv *b, long long bits) {
+    CkIv x, y, u, v;
+    return ck_iv_mul(&x, &a[0], &b[0], bits) && ck_iv_mul(&y, &a[1], &b[1], bits) && ck_iv_mul(&u, &a[0], &b[1], bits) &&
+           ck_iv_mul(&v, &a[1], &b[0], bits) && ck_iv_add(&out[0], &x, &y, 1, bits) && ck_iv_add(&out[1], &u, &v, 0, bits);
+}
+/* e^{iy}: coseno e seno. */
+static int ck_cx_box_turn(CkIv *out, const CkIv *y, long long bits) {
+    return ck_iv_sincos(&out[0], y, 1, bits) > 0 && ck_iv_sincos(&out[1], y, 0, bits) > 0 && out[0].known && out[1].known;
+}
+/* Un rettangolo che contiene il numero p; 0 se p ha lettere o la precisione non basta. */
+static int ck_cx_box(CkCx *q, const CkCxSum *p, int level, CkIv *out) {
+    long long bits = (64LL << level) + 24;
+    CkIv angle, pi, v, factor[2], term[2];
+    if (!q->wave[level]) {
+        CkIv *w = ck_cx_room(2 * (size_t)q->degree, sizeof *w);
+        if (!w || !ck_iv_pi(&pi, bits)) return 0;
+        for (int k = 0; k < q->degree; k++)
+            if (!ck_iv_ratio(&v, 2 * k, q->order, bits) || !ck_iv_mul(&angle, &pi, &v, bits) || !ck_cx_box_turn(&w[2 * k], &angle, bits)) return 0;
+        q->wave[level] = w;
+    }
+    ck_iv_int(&out[0], 0); ck_iv_int(&out[1], 0);
+    for (int i = 0; i < p->count; i++) {
+        const CkCxTerm *t = &p->term[i];
+        ck_iv_int(&term[0], 0); ck_iv_int(&term[1], 0);
+        for (int k = 0; k < q->degree; k++) if (!ck_num_is_zero(t->c[k])) {
+            if (!ck_wy_number_box(&v, t->c[k], bits)) return 0;
+            for (int part = 0; part < 2; part++)
+                if (!ck_iv_mul(&angle, &v, &q->wave[level][2 * k + part], bits) || !ck_iv_add(&term[part], &term[part], &angle, 0, bits)) return 0;
+        }
+        for (int k = 0; k < q->atoms; k++) if (t->e[k]) {
+            const CkCxAtom *a = &q->atom[k];
+            CkIv x;
+            if (a->kind == CK_CX_PI) { if (!ck_iv_pi(&v, bits)) return 0; }
+            else if (a->kind == CK_CX_LN) { ck_iv_int(&x, a->prime); if (ck_iv_ln(&v, &x, bits) <= 0 || !v.known) return 0; }
+            else if (a->kind == CK_CX_BOUND || !q->sampling || !ck_wy_number_box(&v, a->sample, bits)) return 0;
+            ck_iv_int(&factor[1], 0);
+            if (!ck_iv_powi(&factor[0], &v, t->e[k], bits) || !ck_cx_box_times(term, term, factor, bits)) return 0;
+        }
+        if (t->up) {
+            CkIv up[2], size[2];
+            ck_iv_int(&size[1], 0);
+            if (!ck_cx_box(q, t->up, level, up) || ck_iv_exp(&size[0], &up[0], bits) <= 0 || !size[0].known || !ck_cx_box_turn(factor, &up[1], bits) ||
+                !ck_cx_box_times(factor, factor, size, bits) || !ck_cx_box_times(term, term, factor, bits)) return 0;
+        }
+        for (int part = 0; part < 2; part++) if (!ck_iv_add(&out[part], &out[part], &term[part], 0, bits)) return 0;
+    }
+    return 1;
+}
+/* 1 se nel termine c'è una lettera che vale per ogni suo valore. */
+static int ck_cx_open(const CkCx *q, const CkCxTerm *t) {
+    for (int k = 0; k < q->atoms; k++) if (t->e[k] && q->atom[k].kind >= CK_CX_LETTER) return 1;
+    for (int i = 0; t->up && i < t->up->count; i++) if (ck_cx_open(q, &t->up->term[i])) return 1;
+    return 0;
+}
+/* Il segno di p reale, se è certo: con le lettere, quando ogni termine ha lo
+ * stesso segno (lettere positive o a esponente pari, esponenziali di esponente
+ * reale) e almeno uno non si annulla; senza lettere, con gli intervalli. */
+static int ck_cx_sign(CkCx *q, CkCxSum p, int *sign) {
+    CkIv box[2];
+    int open = 0, common = 0, strict = 0;
+    *sign = 0;
+    if (!ck_cx_live()) return 0;
+    if (!p.count) return 1;
+    CkCxSum bar = ck_cx_bar(q, p);
+    if (!ck_cx_same(q, &p, &bar)) return 0;
+    for (int i = 0; i < p.count; i++) open |= ck_cx_open(q, &p.term[i]);
+    if (!open || q->sampling) {
+        for (int level = 0; level < 4 && ck_cx_box(q, &p, level, box); level++) if ((*sign = ck_iv_sign(&box[0]))) return 1;
+        return 0;
+    }
+    for (int i = 0; i < p.count; i++) {
+        CkCxTerm t = p.term[i];
+        CkCxSum one = {1, 1, &t};
+        int here = 0, sure = 1;
+        if (t.up) { bar = ck_cx_bar(q, *t.up); if (!ck_cx_same(q, t.up, &bar)) return 0; t.up = NULL; }
+        for (int k = 0; k < q->atoms; k++) if (t.e[k] && q->atom[k].kind == CK_CX_LETTER) {
+            if (!q->atom[k].positive) { sure = 0; if (t.e[k] % 2) return 0; }
+            t.e[k] = 0;
+        }
+        for (int level = 0; !here && level < 4 && ck_cx_box(q, &one, level, box); level++) here = ck_iv_sign(&box[0]);
+        if (!here || (common && here != common)) return 0;
+        common = here;
+        strict |= sure;
+    }
+    *sign = common;
+    return strict;
+}
+/* La parte reale o immaginaria. */
+static CkCxSum ck_cx_part(const CkCx *q, CkCxSum p, int imaginary) {
+    CkCxSum s = ck_cx_scale(q, ck_cx_plus(q, p, ck_cx_bar(q, p), ck_num_int(imaginary ? -1 : 1)), ck_num_make(1, 2));
+    return imaginary ? ck_cx_times(q, s, ck_cx_single(q, ck_num_int(1), -q->order / 4, -1, 0)) : s;
+}
+/* 1 se la costante p è diversa da zero per ogni valore delle lettere. */
+static int ck_cx_nonzero(CkCx *q, CkCxSum p) {
+    int sure = p.count == 1, sign;
+    if (!p.count || !ck_cx_live()) return 0;
+    for (int k = 0; k < q->atoms; k++) if (p.term->e[k] && q->atom[k].kind >= CK_CX_LETTER && !q->atom[k].positive) sure = 0;
+    for (int part = 0; !sure && part < 2; part++) sure = ck_cx_sign(q, ck_cx_part(q, p, part), &sign) && sign;
+    return sure;
+}
+
+/* 500d. I QUOZIENTI */
+static int ck_cx_is_one(const CkCx *q, CkCxSum p) { CkCxSum one = ck_cx_int(q, 1); return ck_cx_same(q, &p, &one); }
+/* La somma p come frazione di denominatore 1. */
+static CkCxValue ck_cx_whole(const CkCx *q, CkCxSum p) { return (CkCxValue){p, ck_cx_int(q, 1)}; }
+/* top/bottom; un denominatore con un termine solo passa sopra. */
+static CkCxValue ck_cx_over(const CkCx *q, CkCxSum top, CkCxSum bottom) {
+    if (!top.count) return ck_cx_whole(q, top);
+    if (bottom.count == 1) return ck_cx_whole(q, ck_cx_times(q, top, ck_cx_flip(q, bottom)));
+    return (CkCxValue){top, bottom};
+}
+/* a + s b. */
+static CkCxValue ck_cx_join(const CkCx *q, CkCxValue a, CkCxValue b, long long s) {
+    if (ck_cx_same(q, &a.bottom, &b.bottom)) return ck_cx_over(q, ck_cx_plus(q, a.top, b.top, ck_num_int(s)), a.bottom);
+    return ck_cx_over(q, ck_cx_plus(q, ck_cx_times(q, a.top, b.bottom), ck_cx_times(q, b.top, a.bottom), ck_num_int(s)), ck_cx_times(q, a.bottom, b.bottom));
+}
+/* Il prodotto ab. */
+static CkCxValue ck_cx_product(const CkCx *q, CkCxValue a, CkCxValue b) { return ck_cx_over(q, ck_cx_times(q, a.top, b.top), ck_cx_times(q, a.bottom, b.bottom)); }
+/* La somma scritta senza denominatore; altrimenti il controllo si ferma. */
+static CkCxSum ck_cx_flat(const CkCx *q, CkCxValue v) {
+    if (ck_cx_live() && !ck_cx_is_one(q, v.bottom)) ck_cx_halt("a point or an exponent with a denominator outside the supported constants");
+    return v.top;
+}
+
+/* 500e. LA LETTURA, CON LE FUNZIONI RISCRITTE
+ *
+ * \sin u = -\frac{i}{2}(e^{iu} - e^{-iu}), \tan u = \frac{\sin u}{\cos u}, |u| =
+ * \sqrt{u\overline{u}}, \operatorname{Re}u = \frac{u + \overline{u}}{2}: dopo la
+ * lettura restano le quattro operazioni, potenze, esponenziali e coniugati. */
+static CkCxNode *ck_cx_node(int op, CkCxNode *a, CkCxNode *b) {
+    CkCxNode *n = ck_cx_room(1, sizeof *n);
+    if (n) { memset(n, 0, sizeof *n); n->op = op; n->a = a; n->b = b; n->number = ck_num_int(0); }
+    return n;
+}
+/* Il nodo di un numero. */
+static CkCxNode *ck_cx_literal(CkNum v) { CkCxNode *n = ck_cx_node('#', NULL, NULL); if (n) n->number = v; return n; }
+/* L'opposto di un nodo, scritto 0 - a. */
+static CkCxNode *ck_cx_negative(CkCxNode *a) { return ck_cx_node('-', ck_cx_literal(ck_num_int(0)), a); }
+/* 1 se il nodo è un intero scritto, anche con il segno meno. */
+static int ck_cx_integer(const CkCxNode *n) {
+    if (n && n->op == '-' && n->a && n->a->op == '#' && ck_num_is_zero(n->a->number)) n = n->b;
+    return n && n->op == '#' && ck_num_is_int(n->number);
+}
+/* L'albero del coniugato. Una potenza non intera, un logaritmo e un valore già
+ * calcolato si coniugano dopo il conto. */
+static CkCxNode *ck_cx_mirror(CkCxNode *n) {
+    if (!n) return NULL;
+    switch (n->op) {
+    case '#': case 'v': case 'P': return n;
+    case 'i': return ck_cx_negative(n);
+    case 'z': case 'y': { CkCxNode *m = ck_cx_node(n->op == 'z' ? 'y' : 'z', NULL, NULL); return m; }
+    case '+': case '-': case '*': case '/': return ck_cx_node(n->op, ck_cx_mirror(n->a), ck_cx_mirror(n->b));
+    case 'E': return ck_cx_node('E', ck_cx_mirror(n->a), NULL);
+    case '^': if (ck_cx_integer(n->b)) return ck_cx_node('^', ck_cx_mirror(n->a), n->b); break;
+    default: break;
+    }
+    return ck_cx_node('~', n, NULL);
+}
+/* e^{w} + s e^{-w}, con w = u o w = iu, per \frac{1}{2} o per -\frac{i}{2}. */
+static CkCxNode *ck_cx_wave_node(CkCxNode *u, int sine, int hyperbolic) {
+    CkCxNode *half = ck_cx_literal(ck_num_make(1, 2)), *w = hyperbolic ? u : ck_cx_node('*', ck_cx_node('i', NULL, NULL), u);
+    CkCxNode *sum = ck_cx_node(sine ? '-' : '+', ck_cx_node('E', w, NULL), ck_cx_node('E', ck_cx_negative(w), NULL));
+    if (sine && !hyperbolic) half = ck_cx_negative(ck_cx_node('*', ck_cx_node('i', NULL, NULL), half));
+    return ck_cx_node('*', half, sum);
+}
+/* Salta gli spazi e i comandi che non cambiano il significato. */
+static void ck_cx_blank(CkCx *q) {
+    static const char *const layout[] = {"\\displaystyle", "\\limits", "\\qquad", "\\quad", "\\left", "\\right", "\\,", "\\;", "\\:", "\\!", "\\ "};
+    for (size_t i = 0; i < sizeof layout / sizeof *layout;) {
+        size_t n = strlen(layout[i]);
+        while (isspace((unsigned char)*q->at)) q->at++;
+        if (!strncmp(q->at, layout[i], n) && !(isalpha((unsigned char)layout[i][n - 1]) && isalpha((unsigned char)q->at[n]))) { q->at += n; i = 0; }
+        else i++;
+    }
+}
+/* 1 se il testo che segue comincia con word. */
+static int ck_cx_next(CkCx *q, const char *word) {
+    size_t n = strlen(word);
+    ck_cx_blank(q);
+    return !strncmp(q->at, word, n) && !(word[0] == '\\' && isalpha((unsigned char)word[n - 1]) && isalpha((unsigned char)q->at[n]));
+}
+/* Consuma word, se c'è. */
+static int ck_cx_take(CkCx *q, const char *word) {
+    if (!ck_cx_live() || !ck_cx_next(q, word)) return 0;
+    q->at += strlen(word);
+    return 1;
+}
+/* Consuma word, che deve esserci. */
+static int ck_cx_need(CkCx *q, const char *word) { return ck_cx_take(q, word) || ck_cx_halt("the formula is outside the notation of complex values"); }
+/* Il codice di una lettera latina o greca, 0 se non c'è. */
+static int ck_cx_letter(CkCx *q) {
+    static const char *const greek[] = {"\\alpha", "\\beta", "\\gamma", "\\delta", "\\varepsilon", "\\epsilon", "\\zeta", "\\eta", "\\vartheta", "\\theta", "\\kappa",
+        "\\lambda", "\\mu", "\\nu", "\\xi", "\\rho", "\\sigma", "\\tau", "\\varphi", "\\phi", "\\chi", "\\psi", "\\omega"};
+    ck_cx_blank(q);
+    if (isalpha((unsigned char)*q->at)) return (unsigned char)*q->at++;
+    for (size_t i = 0; i < sizeof greek / sizeof *greek; i++) if (ck_cx_take(q, greek[i])) return 256 + (int)i;
+    return 0;
+}
+/* L'indice dell'atomo della lettera name, -1 se non è quantificata. */
+static int ck_cx_declared(const CkCx *q, int name) {
+    for (int k = 0; k < q->atoms; k++) if (q->atom[k].kind == CK_CX_LETTER && q->atom[k].name == name) return k;
+    return -1;
+}
+static CkCxNode *ck_cx_sum_node(CkCx *q);
+/* Una sottoespressione fra open e close, dove il dz dell'integrale non può stare. */
+static CkCxNode *ck_cx_inside(CkCx *q, const char *open, const char *close) {
+    int differential = q->differential, bars = q->bars, closed = q->closed;
+    CkCxNode *n = NULL;
+    q->differential = q->closed = 0; q->bars = *open == '|';
+    if (ck_cx_need(q, open)) n = ck_cx_sum_node(q);
+    ck_cx_need(q, close);
+    q->differential = differential; q->bars = bars; q->closed = closed;
+    return n;
+}
+/* Un numero intero o decimale. */
+static CkCxNode *ck_cx_decimal(CkCx *q) {
+    CkNum v = ck_num_int(0), unit = ck_num_int(1);
+    for (int point = 0;; q->at++) {
+        if (*q->at == '.' && !point && isdigit((unsigned char)q->at[1])) { point = 1; continue; }
+        if (!isdigit((unsigned char)*q->at)) break;
+        v = ck_num_add(ck_num_mul(v, ck_num_int(10)), ck_num_int(*q->at - '0'));
+        if (point) unit = ck_num_mul(unit, ck_num_int(10));
+    }
+    return ck_cx_literal(ck_num_mul(v, ck_num_inv(unit)));
+}
+/* Registra un nodo da calcolare, nell'ordine del testo; un altro dentro di lui non
+ * è ammesso. */
+static CkCxNode *ck_cx_task(CkCx *q, CkCxNode *n) {
+    if (!n) return NULL;
+    if (q->tasks == CK_CX_ITEMS) { ck_cx_halt("too many integrals, residues and limits"); return NULL; }
+    q->task[q->tasks++] = n;
+    return n;
+}
+/* La lettera di un integrale o di un residuo: non deve essere già in uso. */
+static int ck_cx_bind(CkCx *q, int name) {
+    if (q->bound || !name || name == 'd' || ck_cx_declared(q, name) >= 0) return ck_cx_halt("a bound variable that is nested, missing or already declared");
+    q->bound = name;
+    return 1;
+}
+/* Un integrale; round dice se è \oint. */
+static CkCxNode *ck_cx_contour_node(CkCx *q, int round) {
+    CkCxNode *n = ck_cx_node('O', NULL, NULL), *item[16];
+    int name = 0;
+    if (!n || !ck_cx_need(q, "_") || !ck_cx_need(q, "{")) return NULL;
+    if (ck_cx_take(q, "[")) {
+        n->op = round ? 'G' : 'W';
+        do {
+            if (n->count == 16) { ck_cx_halt("too many vertices"); return NULL; }
+            item[n->count++] = ck_cx_sum_node(q);
+        } while (ck_cx_take(q, ","));
+        n->list = ck_cx_room((size_t)n->count, sizeof *n->list);
+        if (!n->list || !ck_cx_need(q, "]")) return NULL;
+        memcpy(n->list, item, (size_t)n->count * sizeof *item);
+    } else {
+        if (!round || !ck_cx_need(q, "|") || !ck_cx_bind(q, name = ck_cx_letter(q))) { ck_cx_halt("the formula is outside the notation of complex values"); return NULL; }
+        q->bars = 1;
+        /* z - a_1 + a_2: ciò che segue la variabile è l'opposto del centro. */
+        if (!ck_cx_next(q, "|") && !ck_cx_next(q, "-") && !ck_cx_next(q, "+")) { ck_cx_halt("a circle is written |z - a| = r"); return NULL; }
+        n->a = ck_cx_next(q, "|") ? ck_cx_literal(ck_num_int(0)) : ck_cx_negative(ck_cx_sum_node(q));
+        q->bars = 0;
+        if (!ck_cx_need(q, "|") || !ck_cx_need(q, "=")) return NULL;
+        n->b = ck_cx_sum_node(q);
+        q->bound = 0;
+    }
+    if (!ck_cx_need(q, "}")) return NULL;
+    if (!name) {
+        /* Il dz in fondo dice qual è la variabile di un poligono. */
+        for (const char *p = q->at; *p && !name; p++) {
+            if (*p == '\\') while (isalpha((unsigned char)p[1])) p++;
+            else if (*p == 'd' && isalpha((unsigned char)p[1]) && ck_cx_declared(q, p[1]) < 0 && ck_cx_declared(q, 'd') < 0) name = (unsigned char)p[1];
+        }
+    }
+    int differential = q->differential, closed = q->closed, bars = q->bars;
+    if (!ck_cx_bind(q, name)) return NULL;
+    q->differential = name; q->closed = q->bars = 0;
+    n->f = ck_cx_sum_node(q);
+    if (!q->closed) ck_cx_halt("an integral without its differential");
+    q->differential = differential; q->closed = closed; q->bars = bars; q->bound = 0;
+    return ck_cx_task(q, n);
+}
+static CkCxNode *ck_cx_product_node(CkCx *q);
+/* Un residuo (R), un ordine (o) o un limite (l) in un punto. */
+static CkCxNode *ck_cx_point_node(CkCx *q, int op) {
+    CkCxNode *n = ck_cx_node(op, NULL, NULL);
+    if (!n || !ck_cx_need(q, "_") || !ck_cx_need(q, "{") || (op == 'l' && (!ck_cx_need(q, "\\mathbb{C}") || !ck_cx_need(q, "\\ni")))) return NULL;
+    int name = ck_cx_letter(q), differential = q->differential;
+    if (!ck_cx_need(q, op == 'l' ? "\\to" : "=")) return NULL;
+    n->a = ck_cx_sum_node(q);
+    if (!ck_cx_need(q, "}") || !ck_cx_bind(q, name)) return NULL;
+    q->differential = 0;
+    /* Il limite prende tutto il prodotto che segue. */
+    n->f = op == 'l' ? ck_cx_product_node(q) : ck_cx_inside(q, "(", ")");
+    q->differential = differential; q->bound = 0;
+    return ck_cx_task(q, n);
+}
+static CkCxNode *ck_cx_factor_node(CkCx *q);
+/* L'argomento di una funzione senza parentesi: un fattore con la sua potenza, e
+ * un numero prende le lettere e il \pi che lo seguono. \sin tx si rifiuta: molti
+ * la leggono come \sin(tx). */
+static CkCxNode *ck_cx_argument(CkCx *q) {
+    if (ck_cx_next(q, "(")) return ck_cx_inside(q, "(", ")");
+    if (ck_cx_next(q, "{")) return ck_cx_inside(q, "{", "}");
+    int number = isdigit((unsigned char)*q->at) != 0;
+    CkCxNode *n = ck_cx_factor_node(q);
+    while (ck_cx_live() && !q->closed) {
+        ck_cx_blank(q);
+        int letter = isalpha((unsigned char)*q->at) || ck_cx_next(q, "\\pi") || ck_cx_next(q, "\\mathrm{i}");
+        const char *start = q->at;
+        if (!letter && ck_cx_letter(q)) { letter = 1; q->at = start; }
+        if (!letter || (q->differential && *q->at == 'd' && ck_cx_declared(q, 'd') < 0)) break;
+        if (!number) { ck_cx_halt("a letter next to the argument of a function"); break; }
+        n = ck_cx_node('*', n, ck_cx_factor_node(q));
+    }
+    return n;
+}
+/* Un fattore senza la sua potenza. */
+static CkCxNode *ck_cx_primary(CkCx *q) {
+    static const struct { const char *word; char top, bottom; } function[] = {
+        {"\\sinh", 'S', 0}, {"\\cosh", 'C', 0}, {"\\tanh", 'S', 'C'}, {"\\coth", 'C', 'S'}, {"\\operatorname{sech}", '1', 'C'}, {"\\operatorname{csch}", '1', 'S'},
+        {"\\sin", 's', 0}, {"\\cos", 'c', 0}, {"\\tan", 's', 'c'}, {"\\cot", 'c', 's'}, {"\\sec", '1', 'c'}, {"\\csc", '1', 's'},
+        {"\\ln", 'L', 0}, {"\\log", 'L', 0}, {"\\Re", 'R', 0}, {"\\Im", 'I', 0}, {"\\operatorname{Re}", 'R', 0}, {"\\operatorname{Im}", 'I', 0}, {"\\exp", 'E', 0}};
+    ck_cx_blank(q);
+    if (isdigit((unsigned char)*q->at)) {
+        CkCxNode *n = ck_cx_decimal(q);
+        if (ck_cx_next(q, "\\frac")) {
+            /* 2\frac{1}{3}: un numero misto o un prodotto? Non si sceglie. */
+            const char *p = q->at + strlen("\\frac");
+            int plain = 1;
+            for (int part = 0; part < 2 && plain; part++) {
+                p += strspn(p, " ");
+                plain = *p == '{';
+                p += plain;
+                p += strspn(p, "0123456789 ");
+                plain &= *p == '}';
+                p += plain;
+            }
+            if (plain) ck_cx_halt("a number next to a numeric fraction");
+        }
+        return n;
+    }
+    if (ck_cx_next(q, "(")) return ck_cx_inside(q, "(", ")");
+    if (*q->at == '|') { CkCxNode *u = ck_cx_inside(q, "|", "|"), *n = ck_cx_node('r', ck_cx_node('*', u, ck_cx_mirror(u)), NULL); if (n) n->count = 2; return n; }
+    if (ck_cx_take(q, "\\frac")) {
+        if (!ck_cx_need(q, "{")) return NULL;
+        CkCxNode *top = ck_cx_sum_node(q);
+        if (!ck_cx_need(q, "}")) return NULL;
+        return ck_cx_node('/', top, ck_cx_inside(q, "{", "}"));
+    }
+    if (ck_cx_take(q, "\\sqrt")) {
+        CkNum index = ck_num_int(2);
+        if (ck_cx_take(q, "[")) { ck_cx_blank(q); CkCxNode *k = ck_cx_decimal(q); if (k) index = k->number; ck_cx_need(q, "]"); }
+        CkCxNode *n = ck_cx_node('r', ck_cx_inside(q, "{", "}"), NULL);
+        if (!ck_num_is_int(index) || ck_num_cmp(index, ck_num_int(2)) < 0 || ck_num_cmp(index, ck_num_int(48)) > 0) ck_cx_halt("the index of a root");
+        if (n) n->count = (int)index.num128;
+        return n;
+    }
+    if (ck_cx_take(q, "\\overline") || ck_cx_take(q, "\\bar")) return ck_cx_mirror(ck_cx_next(q, "{") ? ck_cx_inside(q, "{", "}") : ck_cx_primary(q));
+    if (ck_cx_take(q, "\\pi")) return ck_cx_node('P', NULL, NULL);
+    if (ck_cx_take(q, "\\mathrm{i}")) return ck_cx_node('i', NULL, NULL);
+    if (ck_cx_take(q, "\\mathrm{e}")) return ck_cx_node('E', ck_cx_literal(ck_num_int(1)), NULL);
+    if (ck_cx_take(q, "\\infty")) return ck_cx_node('8', NULL, NULL);
+    if (ck_cx_take(q, "\\oint")) return ck_cx_contour_node(q, 1);
+    if (ck_cx_take(q, "\\int")) return ck_cx_contour_node(q, 0);
+    if (ck_cx_take(q, "\\operatorname{Res}")) return ck_cx_point_node(q, 'R');
+    if (ck_cx_take(q, "\\operatorname{ord}")) return ck_cx_point_node(q, 'o');
+    if (ck_cx_take(q, "\\lim")) return ck_cx_point_node(q, 'l');
+    for (size_t i = 0; i < sizeof function / sizeof *function; i++) if (ck_cx_take(q, function[i].word)) {
+        CkCxNode *power = NULL, *part[2] = {NULL, NULL}, *u, *n;
+        if (ck_cx_take(q, "^")) {
+            ck_cx_blank(q);
+            power = *q->at == '{' ? ck_cx_inside(q, "{", "}") : ck_cx_literal(ck_num_int(isdigit((unsigned char)*q->at) ? *q->at++ - '0' : -1));
+            if (!power || power->op != '#' || !ck_num_is_int(power->number) || ck_num_sign(power->number) <= 0) { ck_cx_halt("the power of a function is not a positive integer"); return NULL; }
+        }
+        if (!(u = ck_cx_argument(q))) return NULL;
+        for (int k = 0; k < 2; k++) {
+            char f = k ? function[i].bottom : function[i].top;
+            if (f == '1') part[k] = ck_cx_literal(ck_num_int(1));
+            else if (f == 'L' || f == 'E') part[k] = ck_cx_node(f, u, NULL);
+            else if (f == 'R') part[k] = ck_cx_node('*', ck_cx_literal(ck_num_make(1, 2)), ck_cx_node('+', u, ck_cx_mirror(u)));
+            else if (f == 'I') part[k] = ck_cx_node('*', ck_cx_negative(ck_cx_node('*', ck_cx_node('i', NULL, NULL), ck_cx_literal(ck_num_make(1, 2)))), ck_cx_node('-', u, ck_cx_mirror(u)));
+            else if (f) part[k] = ck_cx_wave_node(u, f == 's' || f == 'S', isupper((unsigned char)f) != 0);
+        }
+        n = part[1] ? ck_cx_node('/', part[0], part[1]) : part[0];
+        return power ? ck_cx_node('^', n, power) : n;
+    }
+    int name = ck_cx_letter(q), atom = ck_cx_declared(q, name);
+    if (name && name == q->bound) return ck_cx_node('z', NULL, NULL);
+    if (atom >= 0) { CkCxNode *n = ck_cx_node('v', NULL, NULL); if (n) n->name = atom; return n; }
+    if (name == 'd' && q->differential) {
+        if (ck_cx_letter(q) != q->differential) { ck_cx_halt("a differential of another variable"); return NULL; }
+        q->closed = 1;
+        return ck_cx_literal(ck_num_int(1));
+    }
+    if (name == 'i') return ck_cx_node('i', NULL, NULL);
+    if (name == 'e') return ck_cx_node('E', ck_cx_literal(ck_num_int(1)), NULL);
+    ck_cx_halt("a letter that is not declared, or a sign outside the notation of complex values");
+    return NULL;
+}
+/* Un fattore con la sua potenza. */
+static CkCxNode *ck_cx_factor_node(CkCx *q) {
+    CkCxNode *n = ck_cx_primary(q);
+    if (n && !q->closed && ck_cx_take(q, "^")) {
+        ck_cx_blank(q);
+        CkCxNode *power = *q->at == '{' ? ck_cx_inside(q, "{", "}") : isdigit((unsigned char)*q->at) ? ck_cx_literal(ck_num_int(*q->at++ - '0')) : ck_cx_primary(q);
+        /* e^{u} è un esponenziale, non una potenza con più valori. */
+        int base = n->op == 'E' && n->a && n->a->op == '#' && ck_num_same(n->a->number, ck_num_int(1));
+        if (n->op == 'r' && power && power->op == '#' && ck_num_is_int(ck_num_mul(power->number, ck_num_make(1, n->count)))) {
+            /* (\sqrt[n]{v})^{nk} = v^{k}: così |u|^{2} = u\overline{u}. */
+            power = ck_cx_literal(ck_num_mul(power->number, ck_num_make(1, n->count)));
+            n = n->a;
+        }
+        n = base ? ck_cx_node('E', power, NULL) : ck_cx_node('^', n, power);
+        if (ck_cx_next(q, "^")) ck_cx_halt("a power of a power without parentheses");
+    }
+    return n;
+}
+/* 1 se comincia un altro fattore, accostato senza segno. */
+static int ck_cx_beside(CkCx *q) {
+    ck_cx_blank(q);
+    if (q->closed || !*q->at || strchr("+-=,)}]_^", *q->at) || (*q->at == '|' && q->bars)) return 0;
+    if (*q->at != '\\') return 1;
+    static const char *const stop[] = {"\\cdot", "\\times", "\\ne", "\\neq", "\\to", "\\in"};
+    for (size_t i = 0; i < sizeof stop / sizeof *stop; i++) if (ck_cx_next(q, stop[i])) return 0;
+    return 1;
+}
+/* Fattori accostati o uniti da \cdot e /. */
+static CkCxNode *ck_cx_product_node(CkCx *q) {
+    CkCxNode *n = ck_cx_factor_node(q);
+    while (n && ck_cx_live() && !q->closed) {
+        if (ck_cx_take(q, "\\cdot") || ck_cx_take(q, "\\times")) n = ck_cx_node('*', n, ck_cx_factor_node(q));
+        else if (ck_cx_take(q, "/")) n = ck_cx_node('/', n, ck_cx_factor_node(q));
+        else if (!ck_cx_beside(q)) break;
+        else if (isdigit((unsigned char)*q->at)) { ck_cx_halt("two factors without a sign"); break; }
+        else n = ck_cx_node('*', n, ck_cx_factor_node(q));
+    }
+    return n;
+}
+/* Una somma di prodotti, con il segno iniziale. */
+static CkCxNode *ck_cx_sum_node(CkCx *q) {
+    if (++q->depth > 60) { ck_cx_halt("an expression nested too deeply"); return NULL; }
+    int minus = ck_cx_take(q, "-");
+    if (!minus) ck_cx_take(q, "+");
+    CkCxNode *n = ck_cx_product_node(q);
+    if (minus) n = ck_cx_negative(n);
+    while (n && ck_cx_live() && !q->closed) {
+        int less = ck_cx_next(q, "-");
+        if (!less && !ck_cx_next(q, "+")) break;
+        q->at++;
+        n = ck_cx_node(less ? '-' : '+', n, ck_cx_product_node(q));
+    }
+    q->depth--;
+    return n;
+}
+
+/* 500f. IL VALORE DI UN ALBERO */
+/* 1 se l'albero contiene la variabile legata; con conjugate = 1, la coniugata. */
+static int ck_cx_mentions(const CkCxNode *n, int conjugate) {
+    if (!n) return 0;
+    return n->op == 'y' || (n->op == 'z' && !conjugate) || ck_cx_mentions(n->a, conjugate) || ck_cx_mentions(n->b, conjugate);
+}
+/* \ln v per v razionale positivo: gli esponenti dei suoi primi. */
+static CkCxSum ck_cx_ln(CkCx *q, CkNum v) {
+    CkCxSum sum = {0, 0, NULL};
+    __int128 part[2];
+    if (!ck_num_small_parts(v, &part[0], &part[1])) { ck_cx_halt("the logarithm of a large number"); return sum; }
+    for (int side = 0; side < 2; side++) for (__int128 p = 2, n = part[side]; n > 1 && ck_cx_live(); p++) {
+        if (p > 2000000) { ck_cx_halt("the logarithm of a number with a large prime factor"); break; }
+        if (p * p > n) p = n;
+        int e = 0, k = 0;
+        while (n % p == 0) { n /= p; e++; }
+        if (!e) continue;
+        if (p > LLONG_MAX) { ck_cx_halt("the logarithm of a large number"); break; }
+        while (k < q->atoms && !(q->atom[k].kind == CK_CX_LN && q->atom[k].prime == (long long)p)) k++;
+        if (k == CK_CX_ATOMS) { ck_cx_halt("too many constants and letters"); break; }
+        if (k == q->atoms) q->atom[q->atoms++] = (CkCxAtom){.kind = CK_CX_LN, .prime = (long long)p, .sample = ck_num_int(0)};
+        sum = ck_cx_plus(q, sum, ck_cx_single(q, ck_num_int(1), 0, k, 1), ck_num_int(side ? -e : e));
+    }
+    return sum;
+}
+/* Il valore di una costante se è un razionale. */
+static int ck_cx_rational(const CkCx *q, CkCxSum p, CkNum *out) {
+    *out = ck_num_int(0);
+    if (!p.count) return 1;
+    if (p.count > 1 || p.term->up || !ck_cx_field_rational(q, p.term->c)) return 0;
+    for (int k = 0; k < q->atoms; k++) if (p.term->e[k]) return 0;
+    *out = p.term->c[0];
+    return 1;
+}
+/* La radice principale di indice n di v, il logaritmo principale se n = 0. */
+static CkCxSum ck_cx_branch(CkCx *q, CkCxSum v, int n) {
+    CkNum r;
+    if (ck_cx_live() && ck_cx_rational(q, v, &r)) {
+        if (!ck_num_sign(r) && n) return v;
+        if (ck_num_sign(r) > 0) { CkCxSum log = ck_cx_ln(q, r); return n ? ck_cx_exp(q, ck_cx_scale(q, log, ck_num_make(1, n))) : log; }
+        /* Fra i numeri reali \sqrt[3]{-8} è -2, il valore principale no. */
+        if (n % 2) ck_cx_halt("an odd root of a negative number has two readings");
+    }
+    for (int k = 0; k < q->branches; k++) if (q->branch[k].q == n && ck_cx_same(q, &q->branch[k].v, &v)) return q->branch[k].w;
+    ck_cx_halt("a root or a logarithm without its value in the certificate");
+    return v;
+}
+/* Divide un esponente nei termini con la variabile e in quelli senza. */
+static void ck_cx_split(const CkCx *q, const CkCxSum *up, CkCxSum *with, CkCxSum *rest) {
+    *with = *rest = (CkCxSum){0, 0, NULL};
+    for (int i = 0; up && i < up->count; i++) ck_cx_insert(q, up->term[i].e[1] ? with : rest, &up->term[i]);
+}
+/* I termini di una somma con la stessa potenza della variabile e la stessa parte
+ * with dell'esponente nella variabile; coefficient è ciò che li moltiplica. */
+enum { CK_CX_CLASSES = 61 };
+typedef struct { int power; CkCxSum with, coefficient; } CkCxClass;
+/* Raccoglie in out i termini di p con la stessa potenza della variabile e lo stesso
+ * esponente nella variabile; ritorna quante classi sono. */
+static int ck_cx_classes(const CkCx *q, CkCxSum p, CkCxClass *out) {
+    int count = 0;
+    for (int i = 0; i < p.count && ck_cx_live(); i++) {
+        CkCxTerm t = p.term[i];
+        CkCxSum with, *rest = ck_cx_room(1, sizeof *rest);
+        int k = 0;
+        if (!rest) return 0;
+        ck_cx_split(q, t.up, &with, rest);
+        while (k < count && !(out[k].power == t.e[1] && ck_cx_same(q, &out[k].with, &with))) k++;
+        if (k == CK_CX_CLASSES) return ck_cx_halt("too many different exponentials");
+        if (k == count) out[count++] = (CkCxClass){t.e[1], with, {0, 0, NULL}};
+        t.e[1] = 0; t.up = rest->count ? rest : NULL;
+        ck_cx_insert(q, &out[k].coefficient, &t);
+    }
+    return count;
+}
+/* 1/v. Il divisore non deve essere nullo per nessun valore delle lettere; se
+ * contiene la variabile basta che non sia la funzione nulla, cioè che un
+ * coefficiente non lo sia (le z^{k}e^{u} diverse sono indipendenti): i suoi zeri
+ * sono le singolarità, che si contano a parte. */
+static CkCxValue ck_cx_reverse(CkCx *q, CkCxValue v) {
+    CkCxClass c[CK_CX_CLASSES];
+    int count = ck_cx_classes(q, v.top, c), sure = 0;
+    for (int i = 0; i < count && !sure; i++) sure = ck_cx_nonzero(q, c[i].coefficient);
+    if (!sure) { ck_cx_halt("a divisor is not known to be different from zero"); return v; }
+    return ck_cx_over(q, v.bottom, v.top);
+}
+/* Il valore dell'albero n, con la variabile legata uguale a q->z. */
+static CkCxValue ck_cx_eval(CkCx *q, const CkCxNode *n) {
+    CkCxSum none = {0, 0, NULL};
+    if (!ck_cx_live() || !n) { ck_cx_halt("the formula is outside the notation of complex values"); return ck_cx_whole(q, none); }
+    switch (n->op) {
+    case '#': return ck_cx_whole(q, ck_cx_single(q, n->number, 0, -1, 0));
+    case 'v': return ck_cx_whole(q, ck_cx_single(q, ck_num_int(1), 0, n->name, 1));
+    case 'P': return ck_cx_whole(q, ck_cx_single(q, ck_num_int(1), 0, 0, 1));
+    case 'i': return ck_cx_whole(q, ck_cx_unit(q));
+    case 'z': return q->z;
+    case 'y': if (!q->conjugated) ck_cx_halt("the function contains the conjugate of its variable"); return q->bar;
+    case '+': return ck_cx_join(q, ck_cx_eval(q, n->a), ck_cx_eval(q, n->b), 1);
+    case '-': return ck_cx_join(q, ck_cx_eval(q, n->a), ck_cx_eval(q, n->b), -1);
+    case '*': return ck_cx_product(q, ck_cx_eval(q, n->a), ck_cx_eval(q, n->b));
+    case 'E': return ck_cx_whole(q, ck_cx_exp(q, ck_cx_flat(q, ck_cx_eval(q, n->a))));
+    case '~': {
+        if (ck_cx_mentions(n->a, 0)) ck_cx_halt("the conjugate of this function of the variable");
+        CkCxValue v = ck_cx_eval(q, n->a);
+        return ck_cx_over(q, ck_cx_bar(q, v.top), ck_cx_bar(q, v.bottom));
+    }
+    case 'L': case 'r': {
+        if (ck_cx_mentions(n->a, 0)) ck_cx_halt("a function with several branches");
+        CkCxSum v = ck_cx_flat(q, ck_cx_eval(q, n->a));
+        return ck_cx_whole(q, ck_cx_branch(q, v, n->op == 'r' ? n->count : 0));
+    }
+    case '/': case '^': break;
+    case '8': ck_cx_halt("\\infty inside an expression"); return ck_cx_whole(q, none);
+    default: if (n->infinite) ck_cx_halt("\\infty inside an expression"); return n->value;
+    }
+    CkCxValue v = ck_cx_eval(q, n->a), e = ck_cx_eval(q, n->b);
+    CkNum r;
+    if (n->op == '/') return ck_cx_product(q, v, ck_cx_reverse(q, e));
+    CkCxSum up = ck_cx_flat(q, e);
+    if (!ck_cx_rational(q, up, &r) || !ck_num_is_int(r)) {
+        /* v^{r} = e^{r\ln v}, oppure la potenza intera di una radice principale. */
+        __int128 top, bottom;
+        if (ck_cx_mentions(n->a, 0)) ck_cx_halt("a power with several branches");
+        CkCxSum base = ck_cx_flat(q, v);
+        if (!base.count) ck_cx_halt("a power of zero");
+        if (!ck_cx_rational(q, up, &r)) return ck_cx_whole(q, ck_cx_exp(q, ck_cx_times(q, up, ck_cx_branch(q, base, 0))));
+        if (!ck_num_small_parts(r, &top, &bottom) || bottom > 48) { ck_cx_halt("a power outside the supported constants"); return v; }
+        v = ck_cx_whole(q, ck_cx_branch(q, base, (int)bottom));
+        r = ck_num_make(top, 1);
+    }
+    if (ck_num_cmp(r, ck_num_int(400)) > 0 || ck_num_cmp(r, ck_num_int(-400)) < 0) { ck_cx_halt("an exponent too large"); return v; }
+    long long k = (long long)r.num128;
+    if (k < 0) { v = ck_cx_reverse(q, v); k = -k; }
+    if (!k && !v.top.count) ck_cx_halt("0^{0} has no value");
+    return ck_cx_over(q, ck_cx_power(q, v.top, k), ck_cx_power(q, v.bottom, k));
+}
+
+/* 500g. LO SVILUPPO IN UN PUNTO
+ *
+ * Con z = a + w una funzione è n(w)/d(w), n e d somme di c w^{k}e^{u(w)}. La serie
+ * di E = e^{u}, u(0) = 0, viene da E' = u'E: m E_m = \sum_j j u_j E_{m-j}. */
+/* I primi count coefficienti di p in w, che non deve avere potenze negative. */
+static void ck_cx_series(CkCx *q, CkCxSum p, int count, CkCxSum *out) {
+    CkCxSum u[CK_CX_SERIES], e[CK_CX_SERIES], none = {0, 0, NULL};
+    for (int k = 0; k < count; k++) out[k] = none;
+    for (int i = 0; i < p.count && ck_cx_live(); i++) {
+        CkCxTerm t = p.term[i];
+        CkCxSum with, *rest = ck_cx_room(1, sizeof *rest), one = {1, 1, &t};
+        int from = t.e[1], top = 0;
+        if (!rest) return;
+        ck_cx_split(q, t.up, &with, rest);
+        t.e[1] = 0; t.up = rest->count ? rest : NULL;
+        for (int k = 0; k < CK_CX_SERIES; k++) u[k] = none;
+        for (int j = 0; j < with.count; j++) {
+            CkCxTerm s = with.term[j];
+            int k = s.e[1];
+            if (k < 0 || k >= CK_CX_SERIES) { ck_cx_halt("an expansion outside the supported degrees"); return; }
+            s.e[1] = 0;
+            ck_cx_insert(q, &u[k], &s);
+            if (k > top) top = k;
+        }
+        if (from < 0) { ck_cx_halt("a negative power in an expansion"); return; }
+        for (int m = 0; from + m < count && ck_cx_live(); m++) {
+            e[m] = m ? none : ck_cx_int(q, 1);
+            for (int j = 1; j <= m && j <= top; j++) if (u[j].count) e[m] = ck_cx_plus(q, e[m], ck_cx_times(q, u[j], e[m - j]), ck_num_make(j, m));
+            out[from + m] = ck_cx_plus(q, out[from + m], ck_cx_times(q, one, e[m]), ck_num_int(1));
+            if (!top) break;
+        }
+    }
+}
+/* L'ordine dello zero di p \ne 0 in w = 0: i coefficienti prima sono nulli in
+ * forma ridotta, e con sure il primo che resta deve essere certamente diverso da
+ * zero; senza sure l'ordine è un minimo. In s i coefficienti fino a extra oltre
+ * il primo. */
+static int ck_cx_valuation(CkCx *q, CkCxSum p, int extra, int sure, CkCxSum *s) {
+    for (int count = 8;; count = 2 * count > CK_CX_SERIES ? CK_CX_SERIES : 2 * count) {
+        int k = 0;
+        ck_cx_series(q, p, count, s);
+        while (k < count && !s[k].count) k++;
+        if (!ck_cx_live()) return 0;
+        if (k + extra < count) {
+            if (sure && !ck_cx_nonzero(q, s[k])) ck_cx_halt("the first coefficient of an expansion is not known to be different from zero");
+            return k;
+        }
+        if (count == CK_CX_SERIES) { ck_cx_halt("an expansion outside the supported degrees"); return 0; }
+    }
+}
+/* p per la potenza power della variabile. */
+static CkCxSum ck_cx_shift(CkCx *q, CkCxSum p, int power) { return ck_cx_times(q, p, ck_cx_single(q, ck_num_int(1), 0, 1, power)); }
+/* f in z = a + w, o in z = \frac{1}{w} se a = NULL; le potenze negative di w fuori
+ * dagli esponenti si portano al denominatore. center e square servono a
+ * \overline{z} sulla circonferenza. */
+static CkCxValue ck_cx_local(CkCx *q, const CkCxNode *f, const CkCxSum *a, const CkCxSum *center, const CkCxSum *square) {
+    CkCxSum w = ck_cx_single(q, ck_num_int(1), 0, 1, a ? 1 : -1);
+    q->z = ck_cx_whole(q, a ? ck_cx_plus(q, *a, w, ck_num_int(1)) : w);
+    q->conjugated = center != NULL;
+    if (center) q->bar = ck_cx_join(q, ck_cx_whole(q, ck_cx_bar(q, *center)), ck_cx_over(q, *square, ck_cx_plus(q, q->z.top, *center, ck_num_int(-1))), 1);
+    CkCxValue v = ck_cx_eval(q, f);
+    q->conjugated = 0;
+    int low = 0;
+    for (int i = 0; i < v.top.count; i++) if (v.top.term[i].e[1] < low) low = v.top.term[i].e[1];
+    for (int i = 0; i < v.bottom.count; i++) if (v.bottom.term[i].e[1] < low) low = v.bottom.term[i].e[1];
+    return low ? (CkCxValue){ck_cx_shift(q, v.top, -low), ck_cx_shift(q, v.bottom, -low)} : v;
+}
+/* 1 se un esponente di p ha una potenza della variabile con il segno dato. */
+static int ck_cx_polar(CkCxSum p, int sign) {
+    for (int i = 0; i < p.count; i++) for (int j = 0; p.term[i].up && j < p.term[i].up->count; j++)
+        if (p.term[i].up->term[j].e[1] * sign > 0) return 1;
+    return 0;
+}
+/* Il coefficiente di w^{-1} di v. Caso ordinario: n = w^{z}(n_0 + ...), d =
+ * w^{m}(b + ...); i coefficienti del quoziente sono G_j/b^{j+1} con
+ *     G_j = n_j b^{j} - \sum_{s=1}^{j} d_s b^{s-1}G_{j-s},
+ * e serve j = m - z - 1. Caso essenziale, d = b w^{m} ed esponenti solo in 1/w:
+ * con t = 1/w si cerca il coefficiente di t^{1-m} in n(1/t). */
+static CkCxValue ck_cx_residue(CkCx *q, CkCxValue v) {
+    CkCxSum n[CK_CX_SERIES], d[CK_CX_SERIES], g[CK_CX_SERIES], none = {0, 0, NULL};
+    if (!ck_cx_live() || !v.top.count) return ck_cx_whole(q, none);
+    if (ck_cx_polar(v.top, -1) || ck_cx_polar(v.bottom, -1)) {
+        if (v.bottom.count != 1 || v.bottom.term->up || ck_cx_polar(v.top, 1)) { ck_cx_halt("the residue at this essential singularity"); return v; }
+        int m = v.bottom.term->e[1];
+        CkCxSum sum = none;
+        for (int i = 0; i < v.top.count && ck_cx_live(); i++) {
+            CkCxTerm t = v.top.term[i];
+            CkCxSum up = none, one = {1, 1, &t};
+            int j = 1 - m + t.e[1];
+            if (j < 0) continue;
+            if (j >= CK_CX_SERIES) { ck_cx_halt("an expansion outside the supported degrees"); return v; }
+            for (int k = 0; t.up && k < t.up->count; k++) { CkCxTerm s = t.up->term[k]; s.e[1] = (short)-s.e[1]; ck_cx_insert(q, &up, &s); }
+            t.e[1] = 0; t.up = up.count ? &up : NULL;
+            ck_cx_series(q, one, j + 1, n);
+            sum = ck_cx_plus(q, sum, n[j], ck_num_int(1));
+        }
+        return ck_cx_over(q, sum, ck_cx_shift(q, v.bottom, -m));
+    }
+    int m = ck_cx_valuation(q, v.bottom, 0, 1, d), z = ck_cx_live() ? ck_cx_valuation(q, v.top, 0, 0, n) : 0, k = m - z - 1;
+    if (!ck_cx_live() || k < 0) return ck_cx_whole(q, none);
+    ck_cx_valuation(q, v.bottom, k, 1, d);
+    ck_cx_valuation(q, v.top, k, 0, n);
+    /* Un primo coefficiente con un termine solo si porta a 1. */
+    CkCxSum b = d[m], one = ck_cx_int(q, 1);
+    if (b.count == 1) {
+        CkCxSum inverse = ck_cx_flip(q, b);
+        for (int j = 0; j <= k; j++) { n[z + j] = ck_cx_times(q, n[z + j], inverse); d[m + j] = ck_cx_times(q, d[m + j], inverse); }
+        b = one;
+    }
+    for (int j = 0; j <= k && ck_cx_live(); j++) {
+        g[j] = ck_cx_times(q, n[z + j], ck_cx_power(q, b, j));
+        for (int s = 1; s <= j; s++) if (d[m + s].count) g[j] = ck_cx_plus(q, g[j], ck_cx_times(q, ck_cx_times(q, d[m + s], ck_cx_power(q, b, s - 1)), g[j - s]), ck_num_int(-1));
+    }
+    return ck_cx_live() ? ck_cx_over(q, g[k], ck_cx_power(q, b, k + 1)) : ck_cx_whole(q, none);
+}
+/* L'ordine di v in w = 0. infinite = 1 per la funzione nulla; -1 per una
+ * singolarità essenziale: v = \frac{1}{d}\sum_P g_P e^{P(1/w)} con i P polinomi
+ * diversi e le g_P olomorfe, e le e^{P(1/w)} sono indipendenti sulle funzioni
+ * meromorfe in 0; quindi basta un g_P \ne 0 con P \ne 0. Se fosse \sum_P h_P e^{P}
+ * = 0 una relazione più corta possibile, con h_{P_0} = 1, derivandola se ne
+ * troverebbe una più corta, a meno che h_P' + P'h_P = 0, cioè h_P = c e^{-P}, che
+ * non è meromorfa. */
+static int ck_cx_zero_order(CkCx *q, CkCxValue v, int *infinite) {
+    CkCxSum s[CK_CX_SERIES];
+    *infinite = 0;
+    if (!ck_cx_live()) return 0;
+    if (!v.top.count) { *infinite = 1; return 0; }
+    if (ck_cx_polar(v.bottom, -1)) { ck_cx_halt("a denominator with an essential singularity"); return 0; }
+    if (ck_cx_polar(v.top, -1)) {
+        CkCxClass c[CK_CX_CLASSES];
+        int count = ck_cx_classes(q, v.top, c);
+        for (int i = 0; i < count; i++) for (int j = 0; j < c[i].with.count; j++)
+            if (c[i].with.term[j].e[1] < 0 && ck_cx_nonzero(q, c[i].coefficient)) { *infinite = -1; return 0; }
+        ck_cx_halt("a coefficient of an expansion is not known to be different from zero");
+        return 0;
+    }
+    int n = ck_cx_valuation(q, v.top, 0, 1, s);
+    return n - ck_cx_valuation(q, v.bottom, 0, 1, s);
+}
+
+/* 500h. LA LISTA DEGLI ZERI È COMPLETA */
+/* c[0..n], coefficienti di un polinomio in x, si divide per x - a finché il resto
+ * è zero in forma ridotta. */
+static int ck_cx_peel(CkCx *q, CkCxSum *c, int n, CkCxSum a) {
+    CkCxSum b[CK_CX_CLASSES];
+    while (n > 0 && ck_cx_live()) {
+        b[n] = c[n];
+        for (int k = n - 1; k >= 0; k--) b[k] = ck_cx_plus(q, c[k], ck_cx_times(q, a, b[k + 1]), ck_num_int(1));
+        if (b[0].count) break;
+        for (int k = 1; k <= n; k++) c[k - 1] = b[k];
+        n--;
+    }
+    return n;
+}
+/* 1 se a è fra i punti elencati. */
+static int ck_cx_listed(CkCx *q, CkCxSum a) {
+    for (int k = 0; k < q->factors; k++) if (!q->factor[k].rate.count && ck_cx_same(q, &q->factor[k].at, &a)) return 1;
+    return 0;
+}
+/* Tutti gli zeri di p stanno nella lista: p = z^{k}e^{u}\prod(z - a_i), oppure
+ * p = e^{u}\prod(e^{\kappa z} - \rho_i), con un coefficiente non nullo davanti. */
+static int ck_cx_covered(CkCx *q, CkCxSum p) {
+    CkCxClass k[CK_CX_CLASSES];
+    CkCxSum c[CK_CX_CLASSES], rate[CK_CX_CLASSES], none = {0, 0, NULL};
+    int count = ck_cx_classes(q, p, k), same = 1, low = count ? k[0].power : 0, n = 0;
+    if (!ck_cx_live()) return 0;
+    for (int i = 0; i < CK_CX_CLASSES; i++) c[i] = none;
+    for (int i = 0; i < count; i++) { same &= ck_cx_same(q, &k[i].with, &k[0].with); if (k[i].power < low) low = k[i].power; }
+    if (same) {
+        for (int i = 0; i < count; i++) {
+            if (k[i].power - low >= CK_CX_CLASSES) return ck_cx_halt("a denominator of too large a degree");
+            c[k[i].power - low] = k[i].coefficient;
+            if (k[i].power - low > n) n = k[i].power - low;
+        }
+        for (int i = 0; i < q->factors; i++) if (!q->factor[i].rate.count) n = ck_cx_peel(q, c, n, q->factor[i].at);
+        return !n && (low <= 0 || ck_cx_listed(q, none)) && ck_cx_nonzero(q, c[0]);
+    }
+    for (int i = 0; i < count; i++) {
+        rate[i] = none;
+        for (int j = 0; j < k[i].with.count; j++) {
+            CkCxTerm t = k[i].with.term[j];
+            if (t.e[1] != 1 || k[i].power) return ck_cx_halt("a denominator that mixes powers and exponentials");
+            t.e[1] = 0;
+            ck_cx_insert(q, &rate[i], &t);
+        }
+    }
+    for (int f = 0; f < q->factors && ck_cx_live(); f++) if (q->factor[f].rate.count) {
+        /* Gli esponenti diventano multipli interi m_i di \kappa, a partire dal primo. */
+        int m[CK_CX_CLASSES], least = 0, fits = 1;
+        for (int i = 0; i < count && fits; i++) {
+            CkCxSum gap = ck_cx_plus(q, rate[i], rate[0], ck_num_int(-1));
+            for (m[i] = -CK_CX_CLASSES + 1; m[i] < CK_CX_CLASSES; m[i]++) { CkCxSum s = ck_cx_scale(q, q->factor[f].rate, ck_num_int(m[i])); if (ck_cx_same(q, &gap, &s)) break; }
+            fits = m[i] < CK_CX_CLASSES;
+            if (fits && m[i] < least) least = m[i];
+        }
+        if (!fits) continue;
+        for (int i = 0; i < CK_CX_CLASSES; i++) c[i] = none;
+        n = 0;
+        for (int i = 0; i < count; i++) {
+            if (m[i] - least >= CK_CX_CLASSES) return ck_cx_halt("a denominator of too large a degree");
+            c[m[i] - least] = k[i].coefficient;
+            if (m[i] - least > n) n = m[i] - least;
+        }
+        for (int g = 0; g < q->factors; g++) if (ck_cx_same(q, &q->factor[g].rate, &q->factor[f].rate))
+            n = ck_cx_peel(q, c, n, ck_cx_exp(q, ck_cx_times(q, q->factor[g].rate, q->factor[g].at)));
+        if (!n && ck_cx_nonzero(q, c[0])) return 1;
+    }
+    return 0;
+}
+/* Un divisore: un prodotto si copre fattore per fattore, un quoziente e una
+ * potenza hanno gli zeri del numeratore e della base. */
+static int ck_cx_divisor(CkCx *q, const CkCxNode *n) {
+    if (!n || !ck_cx_live()) return 0;
+    if (!ck_cx_mentions(n, 0) || n->op == 'E') return 1;
+    if (n->op == '*') return ck_cx_divisor(q, n->a) && ck_cx_divisor(q, n->b);
+    if (n->op == '/' || n->op == '^') return ck_cx_divisor(q, n->a);
+    return ck_cx_covered(q, ck_cx_eval(q, n).top);
+}
+/* Visita tutti i divisori di f: quello di ogni quoziente e la base di ogni potenza
+ * negativa. */
+static int ck_cx_cover(CkCx *q, const CkCxNode *n) {
+    if (!ck_cx_live()) return 0;
+    if (!n || !ck_cx_mentions(n, 0)) return 1;
+    if (!ck_cx_cover(q, n->a) || !ck_cx_cover(q, n->b)) return 0;
+    if (n->op == '/') return ck_cx_divisor(q, n->b);
+    if (n->op != '^') return 1;
+    CkNum r;
+    if (ck_cx_mentions(n->b, 0) || !ck_cx_rational(q, ck_cx_flat(q, ck_cx_eval(q, n->b)), &r)) return ck_cx_halt("a power with several branches");
+    return ck_num_sign(r) >= 0 || ck_cx_divisor(q, n->a);
+}
+
+/* 500i. IL CONTORNO */
+/* Il segno di una quantità reale, che deve essere certo. */
+static int ck_cx_must(CkCx *q, CkCxSum p) {
+    int sign;
+    if (!ck_cx_sign(q, p, &sign)) ck_cx_halt("the position of a singularity is not known");
+    return sign;
+}
+/* \overline{a}b: prodotto scalare e area orientata dei due vettori. */
+static CkCxSum ck_cx_dot(CkCx *q, CkCxSum a, CkCxSum b) { return ck_cx_times(q, ck_cx_bar(q, a), b); }
+/* a - b. */
+static CkCxSum ck_cx_minus(CkCx *q, CkCxSum a, CkCxSum b) { return ck_cx_plus(q, a, b, ck_num_int(-1)); }
+/* L'indice del contorno rispetto a p. Per il poligono si contano, con segno, i
+ * lati che attraversano la semiretta orizzontale a destra di p: verso l'alto con
+ * p a sinistra +1, verso il basso con p a destra -1; un lato ha il suo estremo
+ * inferiore e non il superiore. */
+static int ck_cx_index(CkCx *q, const CkCxNode *c, const CkCxSum *v, CkCxSum square, CkCxSum p) {
+    int turns = 0;
+    if (c->op == 'O') {
+        CkCxSum d = ck_cx_minus(q, p, v[0]);
+        int s = ck_cx_must(q, ck_cx_minus(q, ck_cx_dot(q, d, d), square));
+        if (ck_cx_live() && !s) ck_reject("a singularity lies on the contour");
+        return s < 0;
+    }
+    for (int k = 0; k < c->count && ck_cx_live(); k++) {
+        CkCxSum from = v[k], to = v[(k + 1) % c->count], edge = ck_cx_minus(q, to, from), at = ck_cx_minus(q, p, from), pair = ck_cx_dot(q, edge, at);
+        int side = ck_cx_must(q, ck_cx_part(q, pair, 1)), low = ck_cx_must(q, ck_cx_part(q, at, 1)), high = ck_cx_must(q, ck_cx_part(q, ck_cx_minus(q, p, to), 1));
+        if (ck_cx_live() && !side) {
+            CkCxSum along = ck_cx_part(q, pair, 0);
+            if (ck_cx_must(q, along) >= 0 && ck_cx_must(q, ck_cx_minus(q, along, ck_cx_dot(q, edge, edge))) <= 0) ck_reject("a singularity lies on the contour");
+        }
+        if (low >= 0 && high < 0) turns += side > 0;
+        if (high >= 0 && low < 0) turns -= side < 0;
+    }
+    return turns;
+}
+/* \int_a^b della funzione p della variabile z. Una primitiva di z^{k}e^{\alpha z},
+ * con \alpha \ne 0, è
+ *     \frac{e^{\alpha z}}{\alpha^{k+1}}\sum_{j=0}^{k} (-1)^{j}\frac{k!}{(k-j)!}(\alpha z)^{k-j};
+ * con \alpha = 0 è \frac{z^{k+1}}{k+1}. p è olomorfa in tutto il piano, e
+ * l'integrale è la differenza della primitiva agli estremi, per ogni cammino. */
+static CkCxValue ck_cx_segment(CkCx *q, CkCxSum p, CkCxSum a, CkCxSum b) {
+    CkCxValue sum = ck_cx_whole(q, (CkCxSum){0, 0, NULL});
+    CkCxClass c[CK_CX_CLASSES];
+    int count = ck_cx_classes(q, p, c);
+    for (int i = 0; i < count && ck_cx_live(); i++) {
+        int k = c[i].power;
+        CkCxSum rate = {0, 0, NULL}, top = rate;
+        if (k < 0) { ck_cx_halt("an integral along a segment through a singularity"); break; }
+        for (int j = 0; j < c[i].with.count; j++) {
+            CkCxTerm t = c[i].with.term[j];
+            if (t.e[1] != 1) ck_cx_halt("an integral along a segment without an elementary primitive");
+            t.e[1] = 0;
+            ck_cx_insert(q, &rate, &t);
+        }
+        for (int end = 0; end < 2; end++) {
+            CkCxSum z = end ? b : a, u = ck_cx_times(q, rate, z), value = {0, 0, NULL};
+            CkNum f = ck_num_int(1);
+            if (!rate.count) value = ck_cx_scale(q, ck_cx_power(q, z, k + 1), ck_num_make(1, k + 1));
+            else {
+                for (int j = 0; j <= k; j++) {
+                    value = ck_cx_plus(q, value, ck_cx_power(q, u, k - j), f);
+                    f = ck_num_mul(f, ck_num_int(-(long long)(k - j)));
+                }
+                value = ck_cx_times(q, value, ck_cx_exp(q, u));
+            }
+            top = ck_cx_plus(q, value, top, ck_num_int(-1));
+        }
+        if (rate.count && !ck_cx_nonzero(q, rate)) { ck_cx_halt("a divisor is not known to be different from zero"); break; }
+        sum = ck_cx_join(q, sum, ck_cx_over(q, ck_cx_times(q, top, c[i].coefficient), rate.count ? ck_cx_power(q, rate, k + 1) : ck_cx_int(q, 1)), 1);
+    }
+    return sum;
+}
+/* 1 se nessun divisore di f contiene la variabile: f è olomorfa in tutto il piano. */
+static int ck_cx_entire(CkCx *q, const CkCxNode *n) {
+    if (!n || !ck_cx_mentions(n, 0)) return 1;
+    if (n->op == '/' && ck_cx_mentions(n->b, 0)) return 0;
+    if (n->op == '^' && (ck_cx_mentions(n->b, 0) || n->b->op != '#' || ck_num_sign(n->b->number) < 0)) return 0;
+    return ck_cx_entire(q, n->a) && ck_cx_entire(q, n->b);
+}
+/* \int f\,dz lungo una spezzata. Senza coniugate conta solo la primitiva agli
+ * estremi; altrimenti sul lato z = v + td la coniugata vale \overline{v} +
+ * t\overline{d}, e si integra in t da 0 a 1. */
+static CkCxValue ck_cx_along(CkCx *q, const CkCxNode *c, const CkCxSum *v) {
+    CkCxValue sum = ck_cx_whole(q, (CkCxSum){0, 0, NULL});
+    CkCxSum t = ck_cx_single(q, ck_num_int(1), 0, 1, 1);
+    if (!ck_cx_entire(q, c->f)) ck_cx_halt("an integral along a path of a function with singularities");
+    if (!ck_cx_mentions(c->f, 1)) {
+        q->z = ck_cx_whole(q, t);
+        return ck_cx_segment(q, ck_cx_flat(q, ck_cx_eval(q, c->f)), v[0], v[c->op == 'W' ? c->count - 1 : 0]);
+    }
+    for (int k = 0; k + (c->op == 'W') < c->count && ck_cx_live(); k++) {
+        CkCxSum from = v[k], d = ck_cx_minus(q, v[(k + 1) % c->count], from);
+        q->z = ck_cx_whole(q, ck_cx_plus(q, from, ck_cx_times(q, d, t), ck_num_int(1)));
+        q->bar = ck_cx_whole(q, ck_cx_plus(q, ck_cx_bar(q, from), ck_cx_times(q, ck_cx_bar(q, d), t), ck_num_int(1)));
+        q->conjugated = 1;
+        CkCxSum f = ck_cx_flat(q, ck_cx_eval(q, c->f));
+        q->conjugated = 0;
+        sum = ck_cx_join(q, sum, ck_cx_product(q, ck_cx_segment(q, f, (CkCxSum){0, 0, NULL}, ck_cx_int(q, 1)), ck_cx_whole(q, d)), 1);
+    }
+    return sum;
+}
+/* Una riga del certificato come formula: i caratteri fino alla fine della riga. */
+static CkCxNode *ck_cx_line(CkCx *q) {
+    ck_skip();
+    size_t n = strcspn(ck_cursor, "\r\n");
+    char *text = ck_cx_room(n + 1, 1);
+    if (!text) return NULL;
+    memcpy(text, ck_cursor, n);
+    text[n] = 0;
+    ck_cursor += n;
+    q->at = text; q->bound = q->differential = q->closed = q->bars = q->depth = 0;
+    int tasks = q->tasks;
+    CkCxNode *node = ck_cx_sum_node(q);
+    ck_cx_blank(q);
+    if (*q->at || q->tasks != tasks || !ck_tr_line()) { ck_reject("a value of the certificate is not a constant"); return NULL; }
+    return node;
+}
+/* Il valore di una riga del certificato, che deve stare nell'anello. */
+static CkCxSum ck_cx_line_value(CkCx *q) { CkCxNode *n = ck_cx_line(q); return ck_cx_flat(q, ck_cx_eval(q, n)); }
+/* Il punto p entra nella somma dei residui se il contorno gli gira intorno, una
+ * volta sola: due punti della lista devono essere lo stesso o diversi di certo. */
+typedef struct { int count; CkCxSum at[CK_CX_POINTS]; CkCxValue sum; } CkCxTotal;
+/* Aggiunge al totale il residuo in p, contato quante volte il contorno gli gira
+ * intorno; p deve essere diverso dai punti già contati. */
+static void ck_cx_collect(CkCx *q, const CkCxNode *c, const CkCxSum *v, CkCxSum square, CkCxSum p, CkCxTotal *total) {
+    for (int k = 0; k < total->count; k++) if (ck_cx_same(q, &total->at[k], &p)) return;
+    int turns = ck_cx_index(q, c, v, square, p);
+    if (!turns || !ck_cx_live()) return;
+    for (int k = 0; k < total->count; k++) if (!ck_cx_nonzero(q, ck_cx_minus(q, total->at[k], p))) { ck_cx_halt("two singularities are not known to be different"); return; }
+    if (total->count == CK_CX_POINTS) { ck_cx_halt("too many singularities"); return; }
+    total->at[total->count++] = p;
+    CkCxValue near = ck_cx_local(q, c->f, &p, c->op == 'O' ? &v[0] : NULL, &square);
+    total->sum = ck_cx_join(q, total->sum, ck_cx_residue(q, near), turns);
+}
+/* L'integrale di c, con i fattori della sua riga contour. */
+static CkCxValue ck_cx_contour(CkCx *q, const CkCxNode *c) {
+    CkCxSum v[16], square = {0, 0, NULL};
+    CkCxTotal *total = ck_cx_room(1, sizeof *total);
+    CkCxValue zero = ck_cx_whole(q, square);
+    long long count;
+    int conjugate = ck_cx_mentions(c->f, 1);
+    if (!total) return zero;
+    for (int k = 0; k < c->count; k++) v[k] = ck_cx_flat(q, ck_cx_eval(q, c->list[k]));
+    if (c->op == 'W' || (c->op == 'G' && conjugate)) return ck_cx_along(q, c, v);
+    if (c->op == 'O') {
+        v[0] = ck_cx_flat(q, ck_cx_eval(q, c->a));
+        CkCxSum radius = ck_cx_flat(q, ck_cx_eval(q, c->b));
+        if (ck_cx_must(q, radius) <= 0) ck_reject("the radius is not positive");
+        square = ck_cx_times(q, radius, radius);
+    } else for (int k = 1; k < c->count; k++) {
+        /* Un cerchio di centro v_0 che contiene il poligono. */
+        CkCxSum d = ck_cx_minus(q, v[k], v[0]), s = ck_cx_dot(q, d, d);
+        if (ck_cx_must(q, ck_cx_minus(q, s, square)) > 0) square = s;
+    }
+    if (!ck_cx_live()) return zero;
+    if (!ck_word("contour") || !ck_read_integer(&count) || !ck_tr_line() || count < 0 || count > CK_CX_ROOTS) { ck_reject("the list of the singularities is missing"); return zero; }
+    q->factors = 0;
+    for (int k = 0; k < count && ck_cx_live(); k++) {
+        CkCxFactor f = {{0, 0, NULL}, {0, 0, NULL}, {0, 0, NULL}};
+        if (ck_word("root")) f.at = ck_cx_line_value(q);
+        else if (ck_word("wave")) {
+            f.rate = ck_cx_line_value(q);
+            if (!ck_word("start")) { ck_reject("a wave without a starting point"); return zero; }
+            f.at = ck_cx_line_value(q);
+            if (!ck_cx_nonzero(q, f.rate)) { ck_cx_halt("the rate of an exponential is not known to be different from zero"); return zero; }
+            f.step = ck_cx_flat(q, ck_cx_over(q, ck_cx_times(q, ck_cx_single(q, ck_num_int(2), 0, 0, 1), ck_cx_unit(q)), f.rate));
+        } else ck_reject("unknown kind of singularity");
+        q->factor[q->factors++] = f;
+    }
+    /* I divisori di f con z variabile; su C vale \overline{z} = \overline{c} +
+     * \frac{r^{2}}{z - c}, che aggiunge il divisore z - c. */
+    q->z = ck_cx_whole(q, ck_cx_single(q, ck_num_int(1), 0, 1, 1));
+    if (conjugate) {
+        if (!ck_cx_listed(q, v[0])) ck_reject("the center is missing from the list of the singularities");
+        q->bar = ck_cx_join(q, ck_cx_whole(q, ck_cx_bar(q, v[0])), ck_cx_over(q, square, ck_cx_minus(q, q->z.top, v[0])), 1);
+        q->conjugated = 1;
+    }
+    int complete = ck_cx_cover(q, c->f);
+    q->conjugated = 0;
+    if (!ck_cx_live()) return zero;
+    if (!complete) { ck_reject("the list of the singularities does not contain every zero of a divisor"); return zero; }
+    total->count = 0; total->sum = zero;
+    for (int k = 0; k < q->factors && ck_cx_live(); k++) {
+        const CkCxFactor *f = &q->factor[k];
+        if (!f->rate.count) { ck_cx_collect(q, c, v, square, f->at, total); continue; }
+        /* |z_0 + kτ - v_0|^{2} è convessa in k: fuori dal cerchio e in crescita, i
+         * punti seguenti restano fuori. */
+        for (int way = 1; way >= -1; way -= 2) {
+            CkCxSum p = way > 0 ? f->at : ck_cx_minus(q, f->at, f->step), step = ck_cx_scale(q, f->step, ck_num_int(way));
+            for (int j = 0; ck_cx_live(); j++) {
+                CkCxSum d = ck_cx_minus(q, p, v[0]), next = ck_cx_plus(q, d, step, ck_num_int(1)), here = ck_cx_dot(q, d, d);
+                if (j > 400) { ck_cx_halt("too many singularities"); break; }
+                if (ck_cx_must(q, ck_cx_minus(q, here, square)) > 0) { if (ck_cx_must(q, ck_cx_minus(q, ck_cx_dot(q, next, next), here)) >= 0) break; }
+                else ck_cx_collect(q, c, v, square, p, total);
+                p = ck_cx_plus(q, p, step, ck_num_int(1));
+            }
+        }
+    }
+    return ck_cx_product(q, total->sum, ck_cx_whole(q, ck_cx_times(q, ck_cx_single(q, ck_num_int(2), 0, 0, 1), ck_cx_unit(q))));
+}
+/* Il valore di un nodo con una variabile propria. */
+static void ck_cx_settle(CkCx *q, CkCxNode *n) {
+    if (strchr("OGW", n->op)) { n->value = ck_cx_contour(q, n); return; }
+    int far = n->a && n->a->op == '8';
+    CkCxSum a = far ? (CkCxSum){0, 0, NULL} : ck_cx_flat(q, ck_cx_eval(q, n->a)), s[CK_CX_SERIES];
+    CkCxValue v = ck_cx_local(q, n->f, far ? NULL : &a, NULL, NULL);
+    n->value = ck_cx_whole(q, (CkCxSum){0, 0, NULL});
+    if (!ck_cx_live()) return;
+    if (n->op == 'R') {
+        if (far) { v.bottom = ck_cx_shift(q, v.bottom, 2); v.top = ck_cx_scale(q, v.top, ck_num_int(-1)); }
+        n->value = ck_cx_residue(q, v);
+        return;
+    }
+    if (n->op == 'o') { int order = ck_cx_zero_order(q, v, &n->infinite); n->value = ck_cx_whole(q, ck_cx_int(q, order)); return; }
+    /* Il limite complesso di v = \frac{\sum n_j w^{j}}{\sum d_j w^{j}}, con d_m \ne 0
+     * il primo coefficiente sotto. Se n_j = 0 per j < m vale \frac{n_m}{d_m}; se
+     * invece un n_j \ne 0 viene prima, il modulo cresce senza limite. In una
+     * singolarità essenziale il limite non esiste (Casorati e Weierstrass). */
+    if (!v.top.count) return;
+    if (ck_cx_polar(v.top, -1) || ck_cx_polar(v.bottom, -1)) {
+        ck_cx_zero_order(q, v, &n->infinite);
+        if (ck_cx_live()) ck_reject("no limit exists at an essential singularity");
+        return;
+    }
+    int m = ck_cx_valuation(q, v.bottom, 0, 1, s);
+    CkCxSum below = ck_cx_live() ? s[m] : v.bottom;
+    int k = ck_cx_live() ? ck_cx_valuation(q, v.top, 0, 0, s) : m + 1;
+    if (!ck_cx_live() || k > m) return;
+    if (k == m) { n->value = ck_cx_over(q, s[k], below); return; }
+    if (!ck_cx_nonzero(q, s[k])) ck_cx_halt("a coefficient of an expansion is not known to be different from zero");
+    n->infinite = 1;
+}
+
+/* 500j. L'ENUNCIATO */
+static int ck_cx_begin(CkCx *q, long long order) {
+    CkIv box[2];
+    if (order < 4 || order > CK_CX_ORDER || order % 4 || !ck_fou_cyclotomic((int)order, q->phi, &q->degree) || q->degree > CK_CX_DEGREE || order / 4 >= q->degree)
+        return ck_cx_halt("a field of roots of unity outside the supported orders");
+    q->order = (int)order;
+    if (!(q->turn = ck_cx_room((size_t)order * (size_t)q->degree, sizeof *q->turn))) return 0;
+    for (int k = 0; k < q->order; k++) for (int j = 0; j < q->degree; j++) {
+        long long *row = q->turn + k * q->degree;
+        row[j] = !k ? !j : (j ? row[j - 1 - q->degree] : 0) - row[-1] * q->phi[j];
+    }
+    for (long long p = 2; p <= order; p++) {
+        int prime = 1;
+        for (long long d = 2; d * d <= p; d++) prime &= p % d != 0;
+        CkNum *c = prime ? ck_cx_root(q, p) : NULL;
+        if (!c) continue;
+        /* c^{2} = p e c > 0. */
+        CkCxTerm t = {c, NULL, {0}};
+        CkCxSum root = {1, 1, &t}, square = ck_cx_times(q, root, root), prime_sum = ck_cx_int(q, p);
+        if (!ck_cx_same(q, &square, &prime_sum) || !ck_cx_box(q, &root, 0, box) || ck_iv_sign(&box[0]) <= 0) return ck_cx_halt("a square root of a prime in the field of roots of unity");
+    }
+    return ck_cx_live();
+}
+/* Una riga branch q v, seguita da value w. */
+static void ck_cx_read_branch(CkCx *q) {
+    long long n;
+    CkCxBranch b;
+    if (!ck_read_integer(&n) || n < 0 || n == 1 || n > 48 || q->branches == CK_CX_ITEMS) { ck_reject("an invalid branch"); return; }
+    b.q = (int)n;
+    b.v = ck_cx_line_value(q);
+    if (!ck_word("value")) { ck_reject("a branch without its value"); return; }
+    b.w = ck_cx_line_value(q);
+    CkCxSum back = n ? ck_cx_power(q, b.w, n) : ck_cx_exp(q, b.w);
+    if (!ck_cx_live()) return;
+    if (!ck_cx_same(q, &back, &b.v)) { ck_reject("a root or a logarithm with a wrong value"); return; }
+    if (!n) {
+        /* -\pi < \operatorname{Im}L \le \pi */
+        CkCxSum im = ck_cx_part(q, b.w, 1), pi = ck_cx_single(q, ck_num_int(1), 0, 0, 1);
+        if (ck_cx_must(q, ck_cx_plus(q, im, pi, ck_num_int(1))) <= 0 || ck_cx_must(q, ck_cx_minus(q, im, pi)) > 0) ck_reject("a logarithm outside the principal strip");
+    } else if (b.v.count) {
+        /* \arg w \in (-\pi/n, \pi/n]: l'angolo è al più piatto, quindi bastano i
+         * segni delle aree con i due lati; il lato \pi/n appartiene al settore. */
+        CkCxSum side = ck_cx_exp(q, ck_cx_times(q, ck_cx_single(q, ck_num_make(1, n), 0, 0, 1), ck_cx_unit(q)));
+        CkCxSum left = ck_cx_times(q, b.w, ck_cx_bar(q, side)), right = ck_cx_times(q, b.w, side);
+        int s = ck_cx_must(q, ck_cx_part(q, left, 1));
+        if (s ? s > 0 || ck_cx_must(q, ck_cx_part(q, right, 1)) <= 0 : ck_cx_must(q, ck_cx_part(q, left, 0)) <= 0) ck_reject("a root that is not the principal one");
+    }
+    q->branch[q->branches++] = b;
+}
+/* \forall lettere, poi un valore, A = B o A \ne B: 0, 1, 2; -1 se non si legge. */
+static int ck_cx_statement(CkCx *q, const char *source, CkCxNode **left, CkCxNode **right) {
+    int quantified = 0, outer = 0, relation;
+    q->at = source;
+    while (ck_cx_take(q, "\\forall")) {
+        int from = q->atoms;
+        do {
+            int name = ck_cx_letter(q);
+            if (!name || ck_cx_declared(q, name) >= 0 || q->atoms == CK_CX_ATOMS) { ck_cx_halt("the quantified letters"); return -1; }
+            q->atom[q->atoms++] = (CkCxAtom){.kind = CK_CX_LETTER, .name = name, .sample = ck_num_int(1)};
+        } while (ck_cx_take(q, ","));
+        if (!ck_cx_need(q, "\\in") || !ck_cx_need(q, "\\mathbb{R}")) return -1;
+        int positive = ck_cx_take(q, "^{+}") || ck_cx_take(q, "^+") || ck_cx_take(q, "_{>0}");
+        for (int k = from; k < q->atoms; k++) q->atom[k].positive = positive;
+        quantified = 1;
+    }
+    ck_cx_blank(q);
+    if (quantified && *q->at == '(') {
+        /* Una parentesi intorno a tutto l'enunciato. */
+        const char *p = q->at;
+        int depth = 0;
+        do { depth += (*p == '(') - (*p == ')'); p++; } while (*p && depth);
+        while (isspace((unsigned char)*p)) p++;
+        outer = !*p;
+        q->at += outer;
+    }
+    *left = ck_cx_sum_node(q);
+    relation = ck_cx_take(q, "=") ? 1 : ck_cx_take(q, "\\neq") || ck_cx_take(q, "\\ne") ? 2 : 0;
+    if (relation) *right = ck_cx_sum_node(q);
+    if (outer) ck_cx_need(q, ")");
+    ck_cx_blank(q);
+    if (*q->at || (!relation && quantified)) ck_cx_halt("the formula is outside the notation of complex values");
+    return ck_cx_live() ? relation : -1;
+}
+/* Il valore di un lato, o il segno del suo infinito. */
+static CkCxValue ck_cx_side(CkCx *q, const CkCxNode *n, int *infinite) {
+    int sign = 1;
+    while (n && n->op == '-' && n->a->op == '#' && ck_num_is_zero(n->a->number)) { sign = -sign; n = n->b; }
+    *infinite = !n ? 0 : n->op == '8' ? sign : sign * n->infinite;
+    CkCxValue v = *infinite ? ck_cx_whole(q, (CkCxSum){0, 0, NULL}) : ck_cx_eval(q, n);
+    if (sign < 0) v.top = ck_cx_scale(q, v.top, ck_num_int(-1));
+    return v;
+}
+/* Legge enunciato, risposta e dati, rifà il conto e confronta; 0 se non torna. */
+static int ck_cx_verify(const char *source, const char *answer) {
+    CkCx *q = ck_cx_room(1, sizeof *q);
+    CkCxNode *left = NULL, *right = NULL;
+    long long order;
+    int far[2];
+    if (!q) return 0;
+    memset(q, 0, sizeof *q);
+    q->atom[0] = (CkCxAtom){.kind = CK_CX_PI, .sample = ck_num_int(0)};
+    q->atom[1] = (CkCxAtom){.kind = CK_CX_BOUND, .sample = ck_num_int(0)};
+    q->atoms = 2;
+    int relation = ck_cx_statement(q, source, &left, &right), tasks = q->tasks;
+    if (relation < 0) return 0;
+    if (!ck_word("order") || !ck_read_integer(&order) || !ck_tr_line()) return 0;
+    if (!ck_cx_begin(q, order)) return 0;
+    while (ck_cx_live() && ck_word("branch")) ck_cx_read_branch(q);
+    for (int k = 0; k < tasks && ck_cx_live(); k++) ck_cx_settle(q, q->task[k]);
+    if (!relation) {
+        /* La risposta è un valore scritto senza integrali, residui o limiti. */
+        q->at = answer; q->depth = 0;
+        right = ck_cx_sum_node(q);
+        ck_cx_blank(q);
+        if (*q->at || q->tasks != tasks) return 0;
+    }
+    CkCxValue a = ck_cx_side(q, left, &far[0]), b = ck_cx_side(q, right, &far[1]);
+    if (!ck_cx_live()) return 0;
+    if (relation && strcmp(answer, "true") && strcmp(answer, "false")) return 0;
+    int equal = !relation || (relation == 1) == !strcmp(answer, "true");
+    if (far[0] || far[1]) return (far[0] == far[1]) == equal;
+    CkCxSum gap = ck_cx_minus(q, ck_cx_times(q, a.top, b.bottom), ck_cx_times(q, b.top, a.bottom));
+    if (equal) return !gap.count;
+    if (ck_word("sample")) {
+        /* Un controesempio a A = B: un valore ammesso per ogni lettera. */
+        if (relation != 1) return 0;
+        for (int k = 2, first = 1; k < q->atoms && ck_cx_live(); k++) if (q->atom[k].kind == CK_CX_LETTER) {
+            CkNum top, bottom;
+            if ((!first && !ck_word("sample")) || !ck_read_number(&top) || !ck_read_number(&bottom) || ck_num_sign(bottom) <= 0 || !ck_tr_line()) return 0;
+            q->atom[k].sample = ck_num_mul(top, ck_num_inv(bottom));
+            if (q->atom[k].positive && ck_num_sign(top) <= 0) return 0;
+            first = 0;
+        }
+        q->sampling = 1;
+    }
+    return ck_cx_nonzero(q, gap);
+}
+/* Il certificato complex-value: intestazione, enunciato, risposta, poi il resto. */
+static CkAnswer ck_complex_value(const char **text, const char **why, long long steps, const CkExpected *expected) {
+    ck_begin(*text, steps);
+    CkLaWork work = {(unsigned long long)ck_eval_limit, CK_ARENA_BYTES};
+    char *source = NULL, *answer = NULL;
+    if (ck_word("certificate") && ck_word("complex-value") && ck_tr_line() && ck_word("version") && ck_word("1") && ck_tr_line() &&
+        (source = ck_la_source_text(&work)) && (answer = ck_ls_answer_text(&work, 0)) && ck_cx_verify(source, answer) && ck_word("end") && ck_tr_line())
+        ck_expect_theorem(expected, source, answer);
+    else ck_reject("the value does not follow from the listed singularities");
+    free(source); free(answer);
+    *text = ck_cursor; *why = ck_reason;
+    CkAnswer result = ck_status;
+    ck_finish();
+    return result;
+}
+
 /* Controlla il teorema richiesto se il chiamante lo specifica. Le prove
  * interne dei figli mantengono il proprio contratto: l'aspettativa si
  * applica soltanto alla conclusione esterna. */
@@ -184121,6 +185680,9 @@ static CkAnswer ck_check_request(const char **text,const char **why,long long st
     if (expected && (!strncmp(start, "certificate extrema", 19) || !strncmp(start, "certificate numbers", 19)) &&
         isspace((unsigned char)start[19]))
         return ck_e_expected(text, why, steps, expected);
+    static const char complex_value[] = "certificate complex-value";
+    if (!strncmp(start, complex_value, sizeof complex_value - 1) && isspace((unsigned char)start[sizeof complex_value - 1]))
+        return ck_complex_value(text, why, steps, expected);
     static const char matrix_system[] = "certificate matrix-system";
     if (!strncmp(start, matrix_system, sizeof matrix_system - 1) && isspace((unsigned char)start[sizeof matrix_system - 1]))
         return ck_matrix_system(text, why, steps, expected, "matrix-system");
