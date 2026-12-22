@@ -13642,6 +13642,33 @@ over an integer index, with integer bounds that contain letters:
   integration.
 - In a product of sums each index receives its own name.
 
+**Series of rational functions.** An infinite sum may also have terms
+`R(k) e^{i \theta k}`, with `R` a quotient of polynomials in the index whose
+coefficients contain the letters:
+
+```latex
+\forall a \in \mathbb{R}\ (0 < a < 1 \implies \sum_{n=0}^{\infty} (\frac{1}{(n + a)^{2}} + \frac{1}{(n + 1 - a)^{2}}) = \frac{\pi^{2}}{\sin^{2}(\pi a)})
+\forall x, a \in \mathbb{R}\ (0 \le x \le 2\pi \land a > 0 \implies \sum_{n \in \mathbb{Z}} \frac{\cos(n x)}{n^{2} + a^{2}} = \frac{\pi \cosh(a (\pi - x))}{a \sinh(\pi a)})
+f(x) = \begin{cases} |x| & -\pi \le x \le \pi \end{cases} \implies \sum_{n=-\infty}^{\infty} |\hat{f}(n)|^{2} = \frac{1}{2\pi} \int_{-\pi}^{\pi} |f(x)|^{2} \, dx
+```
+
+- The sum over all the integers is computed from the residues of
+  `R(z) \frac{2\pi i e^{i \theta z}}{e^{2\pi i z} - 1}` at the poles of `R`,
+  with `0 \le \theta \le 2\pi` after a multiple of `2\pi` is removed. The poles
+  must be expressions in the letters: the denominator is divided by its roots
+  of first degree, and what remains must have a square discriminant.
+- Each half of the series must converge: the degree of the denominator exceeds
+  that of the numerator by at least two, or by one when `0 < \theta < 2\pi`
+  for certain. A symmetric limit such as `\sum_{n \in \mathbb{Z}} \frac{1}{n + a}`
+  is not a sum of this notation.
+- A sum over half of the integers is computed when a reflection `k \to c - k`
+  exchanges its terms with those of the other half. Without that symmetry, as
+  in `\sum_{n=0}^{\infty} \frac{1}{(n + a)^{2}}`, it is left undecided.
+- An integer at which `R` has a pole must be excluded by the hypotheses or by a
+  case of the term; the terms at such exceptional indices are added apart.
+- Parseval's identity and the pointwise sum of a Fourier series are sums of
+  this kind once `\hat{f}(n)`, or the integral of a coefficient, is computed.
+
 The engine divides the values of the letters into cases, by the sign of an
 expression, by an expression being zero, by the remainder of an integer
 letter, or by an expression being an integer, until every question has one
@@ -13669,8 +13696,9 @@ divisor, under a root, in a logarithm or squared in an exponent, such as
 are not of first degree in the variable of integration.
 
 The blocks of `quaerens/tests/all.tex` whose names contain
-`exponential_calculus` or `exponential_sums` use these constructs; `tools/fuzz/fuzz_fourier_parameters.py` compares the program
-with numerical quadrature on random identities.
+`exponential_calculus`, `exponential_sums` or `rational_series` use these
+constructs; `tools/fuzz/fuzz_fourier_parameters.py` compares the program with
+numerical quadrature and summation on random identities.
 
 **Sums of series.** The numerical series of section 5.14 whose sums the
 books obtain from a Fourier series are decided by rule 182 when chapter 47
@@ -13788,12 +13816,11 @@ polynomial fragment (for example an absolute-value or exponential
 right-hand side) have no source-bound convergence certificate; a rejected
 certificate instead yields `NOT PROVED` with the checker reason. In the
 new algebraic fragment (version 2), an incomplete or unsupported certificate
-also leaves the statement `NOT PROVED`. Not yet decided: series whose coefficients contain
-a parameter (the coefficients themselves are: see the exponential calculus
-above), a series whose coefficients are
-not those of the function (`NOT PROVED`, with the reason), and, in this
-rule, two-sided sums `\sum_{n=-\infty}^{\infty}` (write the pairs of `n` and
-`-n` together; the exponential calculus above reads them).
+also leaves the statement `NOT PROVED`. Not decided by this rule: series
+whose coefficients contain a parameter and two-sided sums
+`\sum_{n=-\infty}^{\infty}` (the exponential calculus above reads both), and
+a series whose coefficients are not those of the function (`NOT PROVED`, with
+the reason).
 
 The blocks `book_fourier_series`, `fourier_series_engine`,
 `fourier_strided_series`, `fourier_strided_rejected` and

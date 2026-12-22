@@ -16430,6 +16430,153 @@ whole half line, and the sum does not.
 \item $\displaystyle \int_{0}^{\infty} \sum_{n=1}^{\infty} (n e^{-n x} - (n + 1) e^{-(n + 1) x}) \, dx = 0$
 \end{enumerate}
 
+% FILE: book_rational_series_fr
+\subsection{Series of rational functions with letters}
+Exercises of Stein and Shakarchi, \emph{Fourier Analysis: An Introduction}
+(chapters 1, 2, 3 and 5), whose series have a rational function of the index
+as their coefficient, and a real letter in it or in the frequency.
+
+\paragraph{What it exercises.} The sum over the integers of
+$R(n) e^{i \theta n}$, with $R$ rational and $0 \le \theta \le 2\pi$, computed
+from the residues at the poles of $R$ (chapter 620 of \texttt{main.c} and of
+\texttt{checker.c}, section 620e-1). A sum over half of the integers is
+brought back to a sum over all of them by a symmetry of its terms. In
+statements 6 and 7 the coefficients $\hat{f}(n)$ are computed first.
+
+\paragraph{Reading of the book.} Statement 3 is written with
+$\cot(\pi a)$: the book writes $\frac{\pi}{2 a \tan(\pi a)}$, which has no
+value at $a = \frac{1}{2}$, where the sum is $\frac{1}{2 a^{2}}$.
+
+\paragraph{How truth was checked.} The book prints these values. Statements 1
+to 4, 9 and 10 were evaluated at random admissible points with the numerical
+oracle of \texttt{tools/fuzz/fuzz\_fourier\_parameters.py}; 5 to 8 with
+partial sums of $20000$ terms, with the coefficients of $f$ computed by hand.
+
+\paragraph{Expected result.} Every statement proved, each with a
+certificate accepted by \texttt{checker}.
+
+\begin{enumerate}
+% Chapter 3, exercise 9: the cosecant sum.
+\item $\displaystyle \forall a \in \mathbb{R}\ \left(0 < a < 1 \implies \sum_{n=0}^{\infty} \left(\frac{1}{(n + a)^{2}} + \frac{1}{(n + 1 - a)^{2}}\right) = \frac{\pi^{2}}{\sin^{2}(\pi a)}\right)$
+% Chapter 5, exercise 15(a).
+\item $\displaystyle \forall a \in \mathbb{R}\ \left(a \notin \mathbb{Z} \implies \sum_{n=-\infty}^{\infty} \frac{1}{(n + a)^{2}} = \frac{\pi^{2}}{\sin^{2}(\pi a)}\right)$
+% Chapter 3, problem 3(b).
+\item $\displaystyle \forall a \in \mathbb{R}\ \left(0 < a < 1 \implies \sum_{n=1}^{\infty} \frac{1}{n^{2} - a^{2}} = \frac{1}{2 a^{2}} - \frac{\pi}{2 a} \cot(\pi a)\right)$
+% Chapter 3, problem 3(c).
+\item $\displaystyle \forall a \in \mathbb{R}\ \left(0 < a < 1 \implies \sum_{n=1}^{\infty} \frac{(-1)^{n-1}}{n^{2} - a^{2}} = \frac{\pi}{2 a \sin(\pi a)} - \frac{1}{2 a^{2}}\right)$
+% Chapter 2, exercise 5: the series of the tent at x = 0.
+\item $\displaystyle \forall \delta \in \mathbb{R}\ \left(0 < \delta < \pi \implies \sum_{n=1}^{\infty} \frac{2 (1 - \cos(n \delta))}{n^{2} \pi \delta} = 1 - \frac{\delta}{2\pi}\right)$
+% Chapter 3, exercise 8(a): Parseval's identity for |x|.
+\item $\displaystyle f(x) = \begin{cases} |x| & -\pi \le x \le \pi \end{cases} \implies \sum_{n=-\infty}^{\infty} |\hat{f}(n)|^{2} = \frac{1}{2\pi} \int_{-\pi}^{\pi} |f(x)|^{2} \, dx$
+% Chapter 3, exercise 9: Parseval's identity for the function of the hint.
+\item $\displaystyle \forall a \in \mathbb{R}\ \left(a \notin \mathbb{Z} \implies \left(f(x) = \begin{cases} \frac{\pi}{\sin(\pi a)} e^{i (\pi - x) a} & 0 \le x \le 2\pi \end{cases} \implies \sum_{n=-\infty}^{\infty} |\hat{f}(n)|^{2} = \frac{\pi^{2}}{\sin^{2}(\pi a)}\right)\right)$
+% Chapter 1, section 1.3: the plucked string is the sum of its series.
+\item $\displaystyle \forall x, p, h \in \mathbb{R}\ \left(0 < p < \pi \land 0 \le x \le \pi \implies \sum_{m=1}^{\infty} \frac{2 h \sin(m p) \sin(m x)}{m^{2} p (\pi - p)} = \begin{cases} \frac{h x}{p} & x \le p \\ \frac{h (\pi - x)}{\pi - p} & x > p \end{cases}\right)$
+% Chapter 5, exercise 19.
+\item $\displaystyle \forall t \in \mathbb{R}\ \left(t > 0 \implies \frac{1}{\pi t} + \frac{2}{\pi} \sum_{n=1}^{\infty} \frac{t}{t^{2} + n^{2}} = \frac{2}{1 - e^{-2\pi t}} - 1\right)$
+% Chapter 5, theorem 3.5: the Poisson kernel of the disc is the periodization of that of the half plane.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ \left(y > 0 \implies \sum_{n=-\infty}^{\infty} \frac{y}{\pi ((x + n)^{2} + y^{2})} = \frac{1 - e^{-4\pi y}}{1 - 2 e^{-2\pi y} \cos(2\pi x) + e^{-4\pi y}}\right)$
+\end{enumerate}
+
+% FILE: rational_series_engine_fr
+\subsection{Series of rational functions built for the family}
+Statements built for the general family: two letters in the poles, a pole at
+an integer that a case leaves out, a frequency in a closed interval, a series
+under an integral, Parseval's identity and the sum of a Fourier series with
+letters in the function.
+
+\paragraph{What it exercises.} The search for the cases: two poles that
+coincide (1, 2), an end of the function that meets the end of the period (3).
+A sum of two series with different terms on the two halves (4), a pole left
+out (5), poles that are not real (6), a frequency at the ends of its period
+(7), a series that converges by the oscillation of its terms (8), a function
+of two variables (9), a dominated series under an integral (10).
+
+\paragraph{How truth was checked.} By hand, and at random admissible points:
+3, 8, 10 and 11 with partial sums, the others with the oracle of
+\texttt{tools/fuzz/fuzz\_fourier\_parameters.py}.
+
+\paragraph{Expected result.} Every statement proved, each with a
+certificate accepted by \texttt{checker}.
+
+\begin{enumerate}
+\item $\displaystyle \forall a, b \in \mathbb{R}\ \left(a > 0 \land b > 0 \implies \sum_{n \in \mathbb{Z}} \frac{1}{(n^{2} + a^{2}) (n^{2} + b^{2})} = \begin{cases} \frac{\pi}{b^{2} - a^{2}} \left(\frac{\coth(\pi a)}{a} - \frac{\coth(\pi b)}{b}\right) & a \neq b \\ \frac{\pi \coth(\pi a)}{2 a^{3}} + \frac{\pi^{2}}{2 a^{2} \sinh^{2}(\pi a)} & a = b \end{cases}\right)$
+\item $\displaystyle \forall a, b \in \mathbb{R}\ \left(0 < a < b < 1 \implies \sum_{n=0}^{\infty} \left(\frac{1}{(n+a)(n+b)} + \frac{1}{(n+1-a)(n+1-b)}\right) = \frac{\pi (\cot(\pi a) - \cot(\pi b))}{b - a}\right)$
+\item $\displaystyle \forall a, b \in \mathbb{R}\ \left(-\pi \le a < b \le \pi \implies \left(f(x) = \begin{cases} 1 & a \le x \le b \\ 0 & -\pi \le x < a \lor b < x \le \pi \end{cases} \implies \sum_{n=-\infty}^{\infty} |\hat{f}(n)|^{2} = \frac{b - a}{2\pi}\right)\right)$
+\item $\displaystyle \forall a \in \mathbb{R}\ \left(0 < a < 1 \implies \sum_{n=0}^{\infty} \left(\frac{1}{n + a} - \frac{1}{n + 1 - a}\right) = \pi \cot(\pi a)\right)$
+\item $\displaystyle \forall m \in \mathbb{N}\ \left(\sum_{n \in \mathbb{Z}} \begin{cases} 0 & n = m \\ \frac{1}{(n - m)^{2}} & n \neq m \end{cases} = \frac{\pi^{2}}{3}\right)$
+\item $\displaystyle \forall a \in \mathbb{R}\ \left(a > 0 \implies \sum_{n \in \mathbb{Z}} \frac{2 a}{a^{2} + 4 \pi^{2} n^{2}} = \sum_{n \in \mathbb{Z}} e^{-a |n|}\right)$
+\item $\displaystyle \forall x, a \in \mathbb{R}\ \left(0 \le x \le 2\pi \land a > 0 \implies \sum_{n \in \mathbb{Z}} \frac{\cos(n x)}{n^{2} + a^{2}} = \frac{\pi \cosh(a (\pi - x))}{a \sinh(\pi a)}\right)$
+\item $\displaystyle \forall x, a \in \mathbb{R}\ \left(0 < x < 2\pi \land a \notin \mathbb{Z} \implies \sum_{n=1}^{\infty} \frac{n \sin(n x)}{n^{2} - a^{2}} = \frac{\pi \sin(a (\pi - x))}{2 \sin(\pi a)}\right)$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ \left(0 < x < y < \pi \implies \sum_{n=1}^{\infty} \frac{\sin(n x) \sin(n y)}{n^{2}} = \frac{x (\pi - y)}{2}\right)$
+\item $\displaystyle \int_{0}^{\pi} \sum_{n=1}^{\infty} \frac{\sin(n x)}{n^{3}} \, dx = \frac{\pi^{4}}{48}$
+\item $\displaystyle \forall x, p \in \mathbb{R}\ \left(0 < p < \pi \land 0 \le x \le \pi \implies \left(f(t) = \begin{cases} \frac{t}{p} & 0 \le t \le p \\ \frac{\pi - t}{\pi - p} & p < t \le \pi \end{cases} \implies \sum_{n=1}^{\infty} \sin(n x) \frac{2}{\pi} \int_{0}^{\pi} f(t) \sin(n t) \, dt = f(x)\right)\right)$
+\item $\displaystyle \forall x, a \in \mathbb{R}\ \left(-\pi \le x \le \pi \land a \notin \mathbb{Z} \implies \frac{\sin(\pi a)}{\pi a} + \sum_{n=1}^{\infty} \frac{2 a (-1)^{n} \sin(\pi a) \cos(n x)}{\pi (a^{2} - n^{2})} = \cos(a x)\right)$
+\end{enumerate}
+
+% FILE: false_rational_series_fr
+\subsection{False series of rational functions}
+Companions of the two blocks above, each with one mistake: a missing square,
+a wrong constant, a frequency beyond the period of the formula, a first term
+added or left out, the wrong normalization in Parseval's identity.
+
+\paragraph{How truth was checked.} The oracle of
+\texttt{tools/fuzz/fuzz\_fourier\_parameters.py} finds a point of difference
+for 1, 2, 3, 6 and 8. In 4 both sides are numbers, $\frac{\pi^{2}}{3}$ and
+$\frac{2\pi^{3}}{3}$. In 5 the two sides differ by the factor $2\pi$, and 7
+fails only at $x = 0$, where every term of the series is $0$.
+
+\paragraph{Expected result.} Every statement refuted, with a certificate that
+gives every letter an exact value.
+
+\begin{enumerate}
+\item $\displaystyle \forall a \in \mathbb{R}\ \left(0 < a < 1 \implies \sum_{n=0}^{\infty} \left(\frac{1}{(n + a)^{2}} + \frac{1}{(n + 1 - a)^{2}}\right) = \frac{\pi^{2}}{\sin(\pi a)}\right)$
+\item $\displaystyle \forall a \in \mathbb{R}\ \left(0 < a < 1 \implies \sum_{n=1}^{\infty} \frac{1}{n^{2} - a^{2}} = \frac{1}{a^{2}} - \frac{\pi}{2 a} \cot(\pi a)\right)$
+\item $\displaystyle \forall a \in \mathbb{R}\ \left(a > 0 \implies \sum_{n=0}^{\infty} \frac{1}{n^{2} + a^{2}} = \frac{\pi}{2 a} \coth(\pi a)\right)$
+\item $\displaystyle f(x) = \begin{cases} |x| & -\pi \le x \le \pi \end{cases} \implies \sum_{n=-\infty}^{\infty} |\hat{f}(n)|^{2} = \int_{-\pi}^{\pi} |f(x)|^{2} \, dx$
+\item $\displaystyle \forall b \in \mathbb{R}\ \left(0 < b < \pi \implies \left(f(x) = \begin{cases} 1 & 0 \le x \le b \\ 0 & -\pi \le x < 0 \lor b < x \le \pi \end{cases} \implies \sum_{n=-\infty}^{\infty} |\hat{f}(n)|^{2} = b\right)\right)$
+% The cosine of statement 7 above, one period too far.
+\item $\displaystyle \forall x, a \in \mathbb{R}\ \left(0 \le x \le 4\pi \land a > 0 \implies \sum_{n \in \mathbb{Z}} \frac{\cos(n x)}{n^{2} + a^{2}} = \frac{\pi \cosh(a (\pi - x))}{a \sinh(\pi a)}\right)$
+% True for 0 < x < 2 pi; at x = 0 the left side is 0 and the right side is pi/2.
+\item $\displaystyle \forall x, a \in \mathbb{R}\ \left(0 \le x < 2\pi \land a > 0 \implies \sum_{n=1}^{\infty} \frac{n \sin(n x)}{n^{2} + a^{2}} = \frac{\pi \sinh(a (\pi - x))}{2 \sinh(\pi a)}\right)$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ \left(y > 0 \implies \sum_{n=-\infty}^{\infty} \frac{y}{\pi ((x + n)^{2} + y^{2})} = \frac{1 - e^{-2\pi y}}{1 - 2 e^{-2\pi y} \cos(2\pi x) + e^{-4\pi y}}\right)$
+\end{enumerate}
+
+% FILE: rational_series_requests_fr
+\subsection{Series of rational functions to compute}
+Expressions to compute, for every value of their letters.
+
+\paragraph{Expected result.} Every request solved, each answer read back and
+proved as an equality, with a certificate accepted by \texttt{checker}.
+
+\begin{enumerate}
+\item $\displaystyle \forall x \in \mathbb{R}\ \left(0 \le x \le 2\pi \implies \sum_{n=1}^{\infty} \frac{\cos(n x)}{n^{4}}\right)$
+\item $\displaystyle \forall a \in \mathbb{R}\ \left(a > 0 \implies \sum_{n \in \mathbb{Z}} \frac{(-1)^{n}}{n^{2} + a^{2}}\right)$
+\item $\displaystyle \forall a \in \mathbb{R}\ \left(0 < a < 1 \implies \sum_{n=1}^{\infty} \frac{1}{n^{2} - a^{2}}\right)$
+\end{enumerate}
+
+% FILE: rational_series_limits_fr
+\subsection{What rational series must leave undecided}
+Series that diverge or do not converge on each half of the integers, a term
+that is not defined, a formula that is wrong with a sum outside the family.
+
+\paragraph{What it exercises.} The two-sided series of statement 1 has a
+symmetric limit, and each of its halves diverges: the notation asks for both
+halves. In statement 2 a term is not defined when $a$ is an integer. The
+series of statement 3 has no symmetry, and the formula holds only at $a = 1$.
+Statement 4 has a divergent series at $x = 0$. Statement 5 is false: the two
+halves diverge.
+
+\paragraph{Expected result.} None proved.
+
+\begin{enumerate}
+\item $\displaystyle \forall a \in \mathbb{R}\ \left(0 < a < 1 \implies \sum_{n \in \mathbb{Z}} \frac{1}{n + a} = \pi \cot(\pi a)\right)$
+\item $\displaystyle \forall a \in \mathbb{R}\ \left(\sum_{n \in \mathbb{Z}} \frac{1}{(n + a)^{2}} = \frac{\pi^{2}}{\sin^{2}(\pi a)}\right)$
+\item $\displaystyle \forall a \in \mathbb{R}\ \left(a > 0 \implies \sum_{n=0}^{\infty} \frac{1}{(n + a)^{2}} = \frac{\pi^{2}}{6}\right)$
+\item $\displaystyle \forall x, a \in \mathbb{R}\ \left(0 \le x < 2\pi \land a > 0 \implies \sum_{n=1}^{\infty} \frac{n \cos(n x)}{n^{2} + a^{2}} = \sum_{n=1}^{\infty} \frac{n \cos(n x)}{n^{2} + a^{2}}\right)$
+\item $\displaystyle \forall a \in \mathbb{R}\ \left(a > 0 \implies \sum_{n \in \mathbb{Z}} \frac{n}{n^{2} + a^{2}} = 0\right)$
+\end{enumerate}
+
 \section{geometry}
 
 % FILE: geometry_theorems

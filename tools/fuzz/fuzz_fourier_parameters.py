@@ -6,8 +6,9 @@ Uso:
     python3 -I fuzz_fourier_parameters.py --oracle FILE
 
 Genera enunciati sugli integrali e sulle somme, finite o geometriche, di
-polinomi esponenziali con lettere reali e intere: identita' vere costruite per
-una via diversa da quella del programma, e loro alterazioni. L'oracolo legge
+polinomi esponenziali con lettere reali e intere, e sulle serie di funzioni
+razionali per esponenziali periodici: identita' vere costruite per una via
+diversa da quella del programma, e loro alterazioni. L'oracolo legge
 il testo LaTeX dell'enunciato con un lettore scritto qui e confronta i due
 membri in punti presi a caso, con la quadratura di Gauss e Legendre e sommando
 i termini uno per uno: non chiama mai il programma.
@@ -802,6 +803,40 @@ class Maker:
         inside = ' + '.join(r'%s \cdot e^{\frac{2 \pi i \cdot %s k}{N}}' % (w, '(%d)' % f) for w, f in zip((reals[0], reals[-1], '1'), c))
         return head + r'(N > 3 \implies \sum_{k=0}^{N-1} |%s|^{2} = N \cdot (%s^{2} + %s^{2} + 1))' % (inside, reals[0], reals[-1]), 'modulus'
 
+    def series(self):
+        """Identita' tra serie di funzioni razionali, vere senza calcolare residui: l'indice
+        traslato, le due meta' degli interi, i fratti semplici, la frequenza
+        divisa in parte reale e immaginaria, le classi di resto dell'indice."""
+        rng = self.rng
+        way = rng.randrange(6)
+        a, b = rng.sample(['a', 'b', 'c'], 2)
+        head = r'\forall %s, %s \in \mathbb{R}\ ' % (a, b)
+        bottom = {'real': '((%s + %s)^{2} + %s^{2})' % ('K', self.pick('0', '1', b), a), 'shift': '(%s + %s)^{2}' % ('K', a), 'pair': '(K^{2} + %s^{2})' % a}
+        kind = rng.choice(sorted(bottom))
+        guard = {'real': '%s > 0' % a, 'shift': '0 < %s < 1' % a, 'pair': '%s > 0' % a}[kind]
+        top = self.pick('1', b, '2')
+        t = self.pick('0', r'\pi', '1', r'\frac{\pi}{2}', '2')
+        f = lambda k, wave='': r'\frac{%s%s}{%s}' % (top, wave.replace('K', '(' + k + ')'), bottom[kind].replace('K', '(' + k + ')'))
+        turn = r' e^{i %s K}' % t if t != '0' else ''
+        if way == 0:                                 # l'indice traslato
+            m = self.pick('1', '2', 'm')
+            more = r'\forall m \in \mathbb{Z}\ ' if m == 'm' else ''
+            return head + more + r'(%s \implies \sum_{n \in \mathbb{Z}} %s = \sum_{n \in \mathbb{Z}} %s)' % (guard, f('n', turn), f('n - ' + m, turn)), 'series shift'
+        if way == 1:                                 # le due meta' degli interi
+            return head + r'(%s \implies \sum_{n=0}^{\infty} (%s + %s) = \sum_{n \in \mathbb{Z}} %s)' % (guard, f('n', turn), f('-n - 1', turn), f('n', turn)), 'series halves'
+        if way == 2:                                 # fratti semplici
+            return head + r'(0 < %s < %s < 1 \implies \sum_{n \in \mathbb{Z}} \frac{%s - %s}{(n + %s)(n + %s)} = \sum_{n=0}^{\infty} (\frac{1}{n + %s} - \frac{1}{n + %s} - \frac{1}{n + 1 - %s} + \frac{1}{n + 1 - %s}))' % (
+                a, b, b, a, a, b, a, b, a, b), 'series fractions'
+        if way == 3:                                 # il coseno e l'esponenziale, con la frequenza letterale
+            return head + r'(0 \le %s \le 2\pi \land %s > 0 \implies \sum_{n \in \mathbb{Z}} \frac{e^{i n %s}}{n^{2} + %s^{2}} = \frac{1}{%s^{2}} + 2 \sum_{n=1}^{\infty} \frac{\cos(n %s)}{n^{2} + %s^{2}})' % (
+                b, a, b, a, a, b, a), 'series cosine'
+        if way == 4:                                 # il quadrato completato: poli reali doppi
+            u = self.pick('1', '2', r'\frac{1}{2}')
+            return head + r'(0 < %s < 1 \implies \sum_{n=-\infty}^{\infty} \frac{%s}{n^{2} + 2 %s n + %s^{2}} = %s \frac{\pi^{2}}{\sin^{2}(\pi %s)})' % (a, u, a, a, u, a), 'series square'
+        d = self.pick('1', '2', '3')                 # i residui dell'indice modulo d
+        each = ' + '.join(r'\frac{1}{(%s n + %d)^{2} + %s^{2}}' % (d, r, a) for r in range(int(d)))
+        return head + r'(%s > 0 \implies \sum_{n \in \mathbb{Z}} \frac{1}{n^{2} + %s^{2}} = \sum_{n \in \mathbb{Z}} (%s))' % (a, a, each), 'series classes'
+
     def keep(self, reals):
         """Un addendo regolare nell'indice, come funzione del testo dell'indice."""
         z = self.pick('i \\cdot %s', '%s', '(%s + i)') % self.linear(reals)
@@ -812,8 +847,9 @@ class Maker:
     def statement(self):
         """(testo vero, etichetta). Il testo puo' essere falso solo per un errore di questo generatore."""
         rng = self.rng
-        if rng.random() < 0.5:
-            return self.sums()
+        which = rng.randrange(3)
+        if which:
+            return self.sums() if which == 1 else self.series()
         way = rng.randrange(9)
         reals = rng.sample(['a', 'b', 'c'], rng.randint(1, 2))
         whole = rng.sample(['n', 'm'], rng.randint(0, 1) if way else rng.randint(1, 2))

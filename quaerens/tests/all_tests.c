@@ -781,6 +781,7 @@
  *       24f.4 test_fourier_strided_series
  *       24f.5 test_exponential_calculus_fr
  *       24f.6 test_exponential_sums_fr
+ *       24f.7 test_rational_series_fr
  *   25. Il verificatore da solo
  *       25.146 test_polynomial_operation_certificates
  *       25.146a test_dynamic_polynomial_certificates
@@ -1098,6 +1099,7 @@
  *       25.448 test_ivx_logarithm_certificates
  *       25.910 test_exponential_calculus_certificates_fr
  *       25.911 test_exponential_sum_certificates_fr
+ *       25.912 test_rational_series_certificates_fr
  *   31. Equazioni differenziali
  *       31.1 test_ode_book_first_order
  *       31.2 test_ode_book_constant_coefficients
@@ -61450,6 +61452,24 @@ static int test_exponential_sums_fr(void) {
     passed = exponential_check_refuted_fr("tests/fourier/false_exponential_sums_fr.tex") && passed;
     passed = fourier_check_requests("tests/fourier/exponential_sums_requests_fr.tex", 4) && passed;
     passed = check_none_proved("tests/fourier/exponential_sums_limits_fr.tex") && passed;
+    return check_result(unjustified_steps == 0, "every value passed its independent check") && passed ? 0 : 1;
+}
+
+/* -----------------------------------------------------------------------------
+ * 24f.7 test_rational_series_fr
+ * -----------------------------------------------------------------------------
+ *
+ * Serie di funzioni razionali per esponenziali periodici, sugli interi o su una
+ * metà di essi (capitolo 620 di main.c): la cosecante, le somme di Bernoulli,
+ * l'identità di Parseval, le serie di Fourier con lettere nei coefficienti.
+ */
+static int test_rational_series_fr(void) {
+    engine_init();
+    int passed = fourier_check_certified("tests/fourier/book_rational_series_fr.tex", 10);
+    passed = fourier_check_certified("tests/fourier/rational_series_engine_fr.tex", 12) && passed;
+    passed = exponential_check_refuted_fr("tests/fourier/false_rational_series_fr.tex") && passed;
+    passed = fourier_check_requests("tests/fourier/rational_series_requests_fr.tex", 3) && passed;
+    passed = check_none_proved("tests/fourier/rational_series_limits_fr.tex") && passed;
     return check_result(unjustified_steps == 0, "every value passed its independent check") && passed ? 0 : 1;
 }
 
@@ -154325,6 +154345,80 @@ static int test_exponential_sum_certificates_fr(void) {
          "\\forall a \\in \\mathbb{R}\\ \\forall b \\in \\mathbb{N}\\ (\\begin{cases} 0 & a - \\ln(b) \\notin \\mathbb{Z} \\lor \\frac{b}{2} \\notin \\mathbb{Z} \\\\ 1 & a - \\ln(b) \\in \\mathbb{Z} \\land \\frac{b}{2} \\in \\mathbb{Z} \\end{cases} = 0)"},
         {0,"the logarithm of a letter that changes its meaning, in a period","true","multiple a a - \\ln(b) ;\nmultiple b b / 2 ;\nleaf\nleaf\nleaf\n",
          "\\forall a \\in \\mathbb{R}\\ \\forall b \\in \\mathbb{N}\\ (\\begin{cases} 0 & a - \\ln(b) \\notin \\mathbb{Z} \\lor \\frac{b}{2} \\notin \\mathbb{Z} \\\\ e^{2 \\pi i a} - e^{2 \\pi i (\\ln(b) - \\ln(2))} & a - \\ln(b) \\in \\mathbb{Z} \\land \\frac{b}{2} \\in \\mathbb{Z} \\end{cases} = 0)"}
+    };
+    return exponential_certificates_fr(cases, sizeof cases / sizeof *cases) ? 0 : 1;
+}
+
+/* -----------------------------------------------------------------------------
+ * 25.912 test_rational_series_certificates_fr
+ * -----------------------------------------------------------------------------
+ *
+ * Le serie razionali del 620e-1 di checker.c. I certificati da rifiutare
+ * sommano una serie che diverge, usano una frequenza fuori dal periodo, tacciono
+ * un polo che può essere un intero, o due poli che possono coincidere.
+ */
+static int test_rational_series_certificates_fr(void) {
+    static const ExponentialCertificateFr cases[] = {
+        {1,"two poles that are never integers","true","zero a a - 1/2 ;\nleaf\nleaf\n",
+         "\\forall a \\in \\mathbb{R}\\ (0 < a < 1 \\implies \\sum_{n=0}^{\\infty} (\\frac{1}{(n + a)^{2}} + \\frac{1}{(n + 1 - a)^{2}}) = \\frac{\\pi^{2}}{\\sin^{2}(\\pi a)})"},
+        {1,"a pole at the integer left out","true","leaf\n",
+         "\\sum_{n=1}^{\\infty} \\frac{1}{n^{2}} = \\frac{\\pi^{2}}{6}"},
+        {1,"a Bernoulli polynomial of the second degree","true","leaf\n",
+         "\\forall x \\in \\mathbb{R}\\ (0 \\le x \\le 2 \\pi \\implies \\sum_{n=1}^{\\infty} \\frac{\\cos(n x)}{n^{2}} = \\frac{\\pi^{2}}{6} - \\frac{\\pi x}{2} + \\frac{x^{2}}{4})"},
+        {1,"a series that converges by oscillation","true","leaf\n",
+         "\\forall x \\in \\mathbb{R}\\ (0 < x < 2 \\pi \\implies \\sum_{n=1}^{\\infty} \\frac{\\sin(n x)}{n} = \\frac{\\pi - x}{2})"},
+        {1,"complex poles","true","leaf\n",
+         "\\forall a \\in \\mathbb{R}\\ (a > 0 \\implies \\sum_{n=1}^{\\infty} \\frac{1}{n^{2} + a^{2}} = \\frac{\\pi}{2 a} \\coth(\\pi a) - \\frac{1}{2 a^{2}})"},
+        {1,"alternating signs","true","leaf\n",
+         "\\forall a \\in \\mathbb{R}\\ (0 < a < 1 \\implies \\sum_{n=1}^{\\infty} \\frac{(-1)^{n - 1}}{n^{2} - a^{2}} = \\frac{\\pi}{2 a \\sin(\\pi a)} - \\frac{1}{2 a^{2}})"},
+        {1,"the Poisson kernel of the half plane","true","leaf\n",
+         "\\forall x, y \\in \\mathbb{R}\\ (y > 0 \\implies \\sum_{n \\in \\mathbb{Z}} \\frac{y}{\\pi ((x + n)^{2} + y^{2})} = \\frac{1 - e^{-4 \\pi y}}{1 - 2 e^{-2 \\pi y} \\cos(2 \\pi x) + e^{-4 \\pi y}})"},
+        {1,"a telescoping rational series","true","leaf\n",
+         "\\sum_{n=1}^{\\infty} \\frac{1}{n (n + 1)} = 1"},
+        {1,"Parseval for a parabola","true","leaf\n",
+         "f(x) = \\begin{cases} |x| & -\\pi \\le x \\le \\pi \\end{cases} \\implies \\sum_{n=-\\infty}^{\\infty} |\\hat{f}(n)|^{2} = \\frac{1}{2\\pi} \\int_{-\\pi}^{\\pi} |f(x)|^{2} \\, dx"},
+        {1,"a series divided at an integer letter","true","leaf\n",
+         "\\forall m \\in \\mathbb{Z}\\ (\\sum_{n \\in \\mathbb{Z}} \\begin{cases} 0 & n = m \\\\ \\frac{1}{(n - m)^{2}} & n \\neq m \\end{cases} = \\frac{\\pi^{2}}{3})"},
+        {1,"a rational series under an integral","true","leaf\n",
+         "\\int_{0}^{2\\pi} \\sum_{n=1}^{\\infty} \\frac{\\cos(n x)}{n^{2}} \\, dx = 0"},
+        {1,"a wrong value at a point","false","at a 1/2 ;\nleaf\n",
+         "\\forall a \\in \\mathbb{R}\\ (0 < a < 1 \\implies \\sum_{n=0}^{\\infty} (\\frac{1}{(n + a)^{2}} + \\frac{1}{(n + 1 - a)^{2}}) = \\frac{\\pi^{2}}{\\sin(\\pi a)^{4}} + 1)"},
+        {0,"the harmonic series","true","leaf\n",
+         "\\sum_{n=1}^{\\infty} \\frac{1}{n} = 1"},
+        {0,"a series of the first degree at the end of the period","true","leaf\n",
+         "\\forall x \\in \\mathbb{R}\\ (0 \\le x < 2 \\pi \\implies \\sum_{n=1}^{\\infty} \\frac{\\sin(n x)}{n} = \\frac{\\pi - x}{2})"},
+        {0,"the same with the end split off","true","zero x x ;\nleaf\nleaf\n",
+         "\\forall x \\in \\mathbb{R}\\ (0 \\le x < 2 \\pi \\implies \\sum_{n=1}^{\\infty} \\frac{\\sin(n x)}{n} = \\frac{\\pi - x}{2})"},
+        {0,"the second degree outside the period","true","leaf\n",
+         "\\forall x \\in \\mathbb{R}\\ (0 \\le x \\le 4 \\pi \\implies \\sum_{n=1}^{\\infty} \\frac{\\cos(n x)}{n^{2}} = \\frac{\\pi^{2}}{6} - \\frac{\\pi x}{2} + \\frac{x^{2}}{4})"},
+        {0,"the second degree on the whole line","true","leaf\n",
+         "\\forall x \\in \\mathbb{R}\\ (\\sum_{n=1}^{\\infty} \\frac{\\cos(n x)}{n^{2}} = \\frac{\\pi^{2}}{6} - \\frac{\\pi x}{2} + \\frac{x^{2}}{4})"},
+        {0,"a pole that may be an integer","true","leaf\n",
+         "\\forall a \\in \\mathbb{R}\\ (\\sum_{n \\in \\mathbb{Z}} \\frac{1}{(n + a)^{2}} = \\frac{\\pi^{2}}{\\sin^{2}(\\pi a)})"},
+        {0,"a pole at an integer inside the series","true","leaf\n",
+         "\\sum_{n=0}^{\\infty} \\frac{1}{(n - 1)^{2}} = 1 + \\frac{\\pi^{2}}{6}"},
+        {0,"the two halves of a divergent series","true","leaf\n",
+         "\\forall a \\in \\mathbb{R}\\ (0 < a < 1 \\implies \\sum_{n \\in \\mathbb{Z}} \\frac{1}{n + a} = \\pi \\cot(\\pi a))"},
+        {0,"a series without reflection","true","leaf\n",
+         "\\sum_{n=0}^{\\infty} \\frac{1}{(3 n + 1)^{2}} = \\frac{\\pi^{2}}{9}"},
+        {0,"a term forgotten in the reflection","true","leaf\n",
+         "\\sum_{n=0}^{\\infty} \\frac{1}{n^{2} + 1} = \\frac{\\pi}{2} \\coth(\\pi) - \\frac{1}{2}"},
+        {0,"half of the terms","true","leaf\n",
+         "\\sum_{n=1}^{\\infty} \\frac{1}{n^{2}} = \\frac{\\pi^{2}}{3}"},
+        {0,"a rational term that grows","true","leaf\n",
+         "\\sum_{n=1}^{\\infty} \\frac{2^{n}}{n^{2}} = 1"},
+        {0,"a numerator of the same degree","true","leaf\n",
+         "\\sum_{n=1}^{\\infty} \\frac{n^{2}}{n^{2} + 1} = 1"},
+        {0,"a conditionally convergent series under an integral","true","leaf\n",
+         "\\int_{0}^{2\\pi} \\sum_{n=1}^{\\infty} \\frac{\\cos(n x)}{n} \\, dx = 0"},
+        {0,"a pole on the variable of integration","true","leaf\n",
+         "\\int_{0}^{1} \\sum_{n=1}^{\\infty} \\frac{1}{(n + x)^{2}} \\, dx = 1"},
+        {0,"a divisor whose leading coefficient may vanish","true","leaf\n",
+         "\\forall a \\in \\mathbb{R}\\ (\\sum_{n=1}^{\\infty} \\frac{1}{a^{2} n^{2} + 1} = \\frac{\\pi}{2 a} \\coth(\\frac{\\pi}{a}) - \\frac{1}{2})"},
+        {0,"poles that may coincide","true","leaf\n",
+         "\\forall a, b \\in \\mathbb{R}\\ (a > 0 \\land b > 0 \\implies \\sum_{n \\in \\mathbb{Z}} \\frac{1}{(n^{2} + a^{2}) (n^{2} + b^{2})} = \\frac{\\pi}{b^{2} - a^{2}} (\\frac{\\coth(\\pi a)}{a} - \\frac{\\coth(\\pi b)}{b}))"},
+        {0,"the same without the point where the poles meet","true","leaf\n",
+         "\\forall a \\in \\mathbb{R}\\ (0 < a < 1 \\implies \\sum_{n=0}^{\\infty} (\\frac{1}{(n + a)^{2}} + \\frac{1}{(n + 1 - a)^{2}}) = \\frac{\\pi^{2}}{\\sin^{2}(\\pi a)})"}
     };
     return exponential_certificates_fr(cases, sizeof cases / sizeof *cases) ? 0 : 1;
 }
@@ -274865,6 +274959,7 @@ static const Test tests[] = {
     {"checker/test_ivx_logarithm_certificates", CHECKER_ONLY, IN_CHECKER(test_ivx_logarithm_certificates)},
     {"checker/test_exponential_calculus_certificates_fr", CHECKER_ONLY, IN_CHECKER(test_exponential_calculus_certificates_fr)},
     {"checker/test_exponential_sum_certificates_fr", CHECKER_ONLY, IN_CHECKER(test_exponential_sum_certificates_fr)},
+    {"checker/test_rational_series_certificates_fr", CHECKER_ONLY, IN_CHECKER(test_rational_series_certificates_fr)},
     {"checker/test_transcendental_certificates", CHECKER_ONLY, IN_CHECKER(test_transcendental_certificates)},
     {"checker/test_trig_preimage_partial_domain_certificates", CHECKER_ONLY, IN_CHECKER(test_trig_preimage_partial_domain_certificates)},
     {"checker/test_affine_tangent_preimage_certificates", CHECKER_ONLY, IN_CHECKER(test_affine_tangent_preimage_certificates)},
@@ -275340,6 +275435,7 @@ static const Test tests[] = {
     {"fourier/test_fourier_strided_series", WITH_ENGINE, IN_ENGINE(test_fourier_strided_series)},
     {"fourier/test_exponential_calculus_fr", WITH_ENGINE, IN_ENGINE(test_exponential_calculus_fr)},
     {"fourier/test_exponential_sums_fr", WITH_ENGINE, IN_ENGINE(test_exponential_sums_fr)},
+    {"fourier/test_rational_series_fr", WITH_ENGINE, IN_ENGINE(test_rational_series_fr)},
     {"geometry/test_geometry_angle_measures", WITH_ENGINE, IN_ENGINE(test_geometry_angle_measures)},
     {"geometry/test_geometry_reader", WITH_ENGINE, IN_ENGINE(test_geometry_reader)},
     {"geometry/test_geometry_requests", WITH_ENGINE, IN_ENGINE(test_geometry_requests)},

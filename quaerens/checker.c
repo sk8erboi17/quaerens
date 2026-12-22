@@ -2225,8 +2225,8 @@
  *       lettura, 311b righe e foglie, 311c enunciati, 311d sorgente, 311e
  *       un parametro reale e forme quadratiche con segno, 311f certificato)
  *  620. Calcolo esponenziale con parametri: integrali di polinomi
- *       esponenziali, somme finite, serie geometriche, casi sulle lettere,
- *       trasformate e coefficienti.
+ *       esponenziali, somme finite, serie geometriche e razionali, casi sulle
+ *       lettere, trasformate e coefficienti.
  *   16. main
  */
 
@@ -184158,8 +184158,9 @@ done:
  *
  * IL TEOREMA. Un certificato accettato con result true dimostra che, per ogni
  * valore delle lettere che soddisfa le ipotesi, i due membri di ogni
- * uguaglianza sono definiti (gli integrali convergono assolutamente) e
- * uguali. Con result false dimostra che nel punto scritto l'enunciato è falso.
+ * uguaglianza sono definiti (gli integrali convergono assolutamente, e così le
+ * serie, tranne quelle del secondo caso di 620e-1, che convergono verso ciascun
+ * infinito) e uguali. Con result false dimostra che nel punto scritto l'enunciato è falso.
  *
  * IL METODO
  *
@@ -184204,12 +184205,14 @@ done:
  *       si divide in -b/a, che deve essere un intero tra gli estremi. Un
  *       integrale entra in una somma finita sempre, in una infinita se i termini
  *       sono maggiorati da una serie convergente che non dipende dalla variabile
- *       dell'integrale.
+ *       dell'integrale. Se f(k) è una funzione razionale per esponenziali
+ *       periodici, la somma su infiniti termini viene dai residui (620e-1).
  */
 
 enum { CK_FR_PI, CK_FR_I, CK_FR_FREE };            /* indeterminate con un significato fisso */
 enum { CK_FR_POS=1, CK_FR_NONNEG, CK_FR_NONZERO, CK_FR_NOTINT };
-enum { CK_FR_FACTS=160, CK_FR_NAMES=48, CK_FR_ROWS=260, CK_FR_ITEMS=24, CK_FR_CELLS=16, CK_FR_POWERS=12, CK_FR_FRESH=2048 };
+enum { CK_FR_FACTS=160, CK_FR_NAMES=48, CK_FR_ROWS=260, CK_FR_ITEMS=24, CK_FR_CELLS=16, CK_FR_POWERS=12, CK_FR_FRESH=2048,
+       CK_FR_POLES=16, CK_FR_TAILS=12, CK_FR_WINDOW=64, CK_FR_SHIFT=12 };
 
 /* I nodi dell'enunciato. Le condizioni usano gli stessi nodi: REL confronta a
  * e b (name è il codice), NEXT unisce una catena, AND e OR congiungono. */
@@ -184237,6 +184240,13 @@ typedef struct { CkRat c,t; } CkFrTerm;
 typedef struct { int n; CkFrTerm *at; } CkFrSum;
 typedef struct { CkFrSum num; int dens; CkFrSum *den; } CkFrValue;
 
+/* Un estremo di un integrale o di una somma: at, oppure +infinito (1) o
+ * -infinito (-1) in infinite. */
+typedef struct { CkRat at; int infinite; } CkFrEnd;
+/* La parte di una serie, nell'indice aperto, che nessuna primitiva scrive: la
+ * somma di f tra i due estremi, di cui almeno uno è infinito (620e-1). */
+typedef struct { CkFrValue f; CkFrEnd end[2]; } CkFrTail;
+
 /* Un fatto su un polinomio reale (o complesso, solo per NONZERO). */
 typedef struct { CkRat p; int rel; } CkFrFact;
 
@@ -184255,7 +184265,9 @@ typedef struct { int name,var; const CkFrNode *body; } CkFrFunction;
  * fact[]: i fatti del caso in corso, quelli dei rami in branch[]. seen[]: le
  * quantità già dimostrate non nulle. point: si valuta un integrando in un punto
  * di divisione, dove una funzione per casi può non essere definita.
- * fresh: quanti indici hanno cambiato nome, da CK_FR_FRESH in su.
+ * fresh: quanti indici hanno cambiato nome, da CK_FR_FRESH in su. pole[]: le
+ * radici, nell'indice v, dei divisori incontrati. tail[]: le code delle serie
+ * aperte.
  * need: quando un valore non si può calcolare senza decidere un segno, fail
  * vale 1 e need è il polinomio; fail 2 dice che la forma non è trattata. */
 typedef struct {
@@ -184275,6 +184287,9 @@ typedef struct {
     CkFrFact fact[CK_FR_FACTS],branch[CK_FR_ITEMS],seen[CK_FR_FACTS];
     int facts,branches,seens;
     int fail,depth,fresh;
+    struct { int v; CkRat at; } pole[CK_FR_POLES];
+    CkFrTail tail[CK_FR_TAILS];
+    int poles,tails;
     CkPoly need;
     const char *why;
 } CkFr;
@@ -185222,11 +185237,111 @@ static int ck_fr_nonzero(CkFr *q,CkPoly p,int depth) {
     }
     return 0;
 }
+/* La parte reale o immaginaria di una frazione (il denominatore è reale). */
+static CkRat ck_fr_side(CkRat a,int imaginary) { return ck_fr_make(ck_fr_part(a.num,imaginary),a.den); }
+/* p come polinomio in v: i coefficienti in c[0..grado]. Ritorna il grado. */
+static int ck_fr_ladder(CkPoly p,int v,CkRat c[CK_MAX_EXPONENT+1]) {
+    int d=ck_fr_degree(p,v);
+    for (int k=0;k<=d;k++) c[k]=ck_rat_poly(ck_fr_coefficient(p,v,k));
+    return d;
+}
+/* Divide per v - root il polinomio di grado d con i coefficienti c (Ruffini).
+ * Ritorna 1, con il quoziente in c, solo se il resto è zero. */
+static int ck_fr_ruffini(CkRat *c,int d,CkRat root) {
+    CkRat quotient[CK_MAX_EXPONENT+1],carry=c[d];
+    if (d<1) return 0;
+    for (int k=d-1;k>=0 && ck_status==CK_ACCEPTED;k--) { quotient[k]=carry;carry=ck_fr_plus(c[k],ck_fr_times(carry,root),0); }
+    if (ck_status!=CK_ACCEPTED || carry.num.count) return 0;
+    for (int k=0;k<d;k++) c[k]=quotient[k];
+    return 1;
+}
+/* La radice quadrata intera di n, o -1 se n non è un quadrato. */
+static __int128 ck_fr_square_root(__int128 n) {
+    __int128 low=0,high=(__int128)1<<62;
+    while (low<high) { __int128 mid=(low+high+1)/2; if (mid*mid<=n) low=mid; else high=mid-1; }
+    return low*low==n?low:-1;
+}
+/* s con s^2 = p, se p è il quadrato di un polinomio reale o il suo opposto (e
+ * allora s contiene i). Il termine con gli esponenti più alti di s viene da
+ * quello di p; ogni altro da ciò che manca, diviso per il doppio del primo. */
+static int ck_fr_poly_root(CkPoly p,CkPoly *s) {
+    CkTerm lead={0};
+    CkNum two=ck_num_int(2);
+    int minus=0;
+    *s=(CkPoly){0,NULL};
+    if (ck_poly_uses(p,CK_FR_I)) return 0;
+    for (int steps=0;ck_status==CK_ACCEPTED && steps<40;steps++) {
+        CkPoly rest=steps?ck_poly_add(p,ck_poly_mul(*s,*s),1):p;
+        if (!rest.count) {
+            if (minus) *s=ck_poly_mul(*s,ck_poly_variable(CK_FR_I));
+            return 1;
+        }
+        CkTerm top=rest.term[0];
+        for (int k=1;k<rest.count;k++) if (memcmp(rest.term[k].e,top.e,CK_MAX_VARS)>0) top=rest.term[k];
+        if (!steps) {
+            __int128 a,b;
+            minus=ck_num_sign(top.coef)<0;
+            if (minus) { p=ck_fr_scaled(p,ck_num_int(-1));top.coef=ck_num_neg(top.coef); }
+            if (!ck_num_small_parts(top.coef,&a,&b) || a>((__int128)1<<100) || b>((__int128)1<<100)) return 0;
+            a=ck_fr_square_root(a);b=ck_fr_square_root(b);
+            if (a<0 || b<0) return 0;
+            for (int v=0;v<CK_MAX_VARS;v++) { if (top.e[v]&1) return 0; top.e[v]=(signed char)(top.e[v]/2); }
+            top.coef=ck_num_make(a,b);
+            lead=top;
+        } else {
+            for (int v=0;v<CK_MAX_VARS;v++) { if (top.e[v]<lead.e[v]) return 0; top.e[v]=(signed char)(top.e[v]-lead.e[v]); }
+            top.coef=ck_num_mul(top.coef,ck_num_inv(ck_num_mul(two,lead.coef)));
+        }
+        *s=ck_poly_add(*s,ck_poly_build(&top,1),0);
+    }
+    return 0;
+}
+/* Ricorda la radice root di un divisore nell'indice v, e la sua coniugata: un
+ * denominatore si scrive reale, e le contiene tutte e due. */
+static void ck_fr_pole(CkFr *q,int v,CkRat root) {
+    for (int bar=0;bar<2;bar++) {
+        int known=0;
+        for (int k=0;k<q->poles;k++) known=known || (q->pole[k].v==v && ck_fr_same(q->pole[k].at,root));
+        if (!known && q->poles==CK_FR_POLES) { ck_fr_fail(q,"a series has too many poles"); return; }
+        if (!known) { q->pole[q->poles].v=v;q->pole[q->poles++].at=root; }
+        root=ck_fr_plus(ck_fr_side(root,0),ck_fr_times(ck_fr_symbol(CK_FR_I),ck_fr_side(root,1)),1);
+    }
+}
+static int ck_fr_must_not_vanish(CkFr *q,CkPoly p);
+/* p, che contiene l'indice v di una somma, si scompone in fattori v - r, di cui
+ * nessuno deve annullarsi sugli indici ammessi dai fatti. Le radici già note si
+ * provano per prime; restano un fattore di primo grado, o uno di secondo il cui
+ * discriminante è un quadrato. */
+static int ck_fr_index_divisor(CkFr *q,CkPoly p,int v) {
+    CkRat c[CK_MAX_EXPONENT+1],root[CK_MAX_EXPONENT+1];
+    int d=ck_fr_ladder(p,v,c),n=0;
+    if (!ck_fr_must_not_vanish(q,c[d].num)) return 0;
+    while (d && !c[0].num.count) { for (int k=0;k<d;k++) c[k]=c[k+1]; d--;root[n++]=ck_rat_int(0); }
+    for (int k=0;k<q->poles;k++) if (q->pole[k].v==v) while (ck_fr_ruffini(c,d,q->pole[k].at)) { d--;root[n++]=q->pole[k].at; }
+    if (d==2) {
+        CkRat half=ck_fr_over(c[1],ck_fr_times(ck_rat_int(-2),c[2])),gap=ck_fr_plus(ck_fr_times(half,half),ck_fr_over(c[0],c[2]),1);
+        CkPoly s;
+        if (ck_fr_poly_root(ck_poly_mul(gap.num,gap.den),&s)) {
+            CkRat step=ck_fr_make(s,gap.den);
+            root[n++]=ck_fr_plus(half,step,0);root[n++]=ck_fr_plus(half,step,1);
+            d=0;
+        }
+    } else if (d==1) { root[n++]=ck_fr_over(ck_fr_times(c[0],ck_rat_int(-1)),c[1]);d=0; }
+    if (d) { ck_fr_fail(q,"a divisor of a series does not split into factors that are linear in the index"); return 0; }
+    for (int k=0;k<n && ck_status==CK_ACCEPTED && !q->fail;k++) {
+        CkRat line=ck_fr_plus(ck_fr_symbol(v),root[k],1);
+        if (!ck_fr_nonzero(q,line.num,0)) ck_fr_wants(q,line.num);
+        ck_fr_pole(q,v,root[k]);
+    }
+    return !q->fail && ck_status==CK_ACCEPTED;
+}
 /* Chiede che p non si annulli e, se lo prova, lo ricorda per i divisori che lo
  * contengono: di un numero complesso si ricorda il quadrato del modulo. Una
- * quantità con una variabile legata vale solo nel suo integrale. */
+ * quantità con una variabile legata vale solo nel suo integrale. Un divisore che
+ * contiene l'indice di una somma si scompone. */
 static int ck_fr_must_not_vanish(CkFr *q,CkPoly p) {
     if (q->fail || ck_status!=CK_ACCEPTED) return 0;
+    for (int v=q->used-1;v>=CK_FR_FREE;v--) if (q->var[v].dummy==1 && q->var[v].whole && ck_poly_uses(p,v)) return ck_fr_index_divisor(q,p,v);
     if (!ck_fr_nonzero(q,p,0)) { ck_fr_wants(q,p); return 0; }
     if (ck_poly_is_constant(p) || q->seens==CK_FR_FACTS) return 1;
     for (int v=CK_FR_FREE;v<q->used;v++) if (q->var[v].dummy && ck_poly_uses(p,v)) return 1;
@@ -185418,8 +185533,6 @@ static int ck_fr_order(CkRat a,CkRat b) {
     }
     return 0;
 }
-/* La parte reale o immaginaria di una frazione (il denominatore è reale). */
-static CkRat ck_fr_side(CkRat a,int imaginary) { return ck_fr_make(ck_fr_part(a.num,imaginary),a.den); }
 /* 1 se è certo che 1 + r e^t non si annulla. Con t = a + i b: se r = -1 basta
  * che a non sia zero o che b/(2 \pi) non sia mai intero; se r = 1 si toglie
  * mezzo giro; se r è reale con r^2 < 1 (o > 1) e a = 0 i moduli sono
@@ -185752,9 +185865,6 @@ static void ck_fr_fact(CkFr *q,CkRat p,int rel) {
     q->fact[q->facts++]=(CkFrFact){p,rel};
 }
 
-/* Il limite della primitiva in un estremo: at è l'estremo, infinite dice che è
- * +infinito (1) o -infinito (-1), dove la primitiva deve tendere a zero. */
-typedef struct { CkRat at; int infinite; } CkFrEnd;
 /* L'integrale di f in v tra i due estremi: la differenza delle primitive, con
  * il limite dove l'estremo è infinito. */
 static CkFrValue ck_fr_between(CkFr *q,CkFrSum f,int v,const CkFrEnd end[2]) {
@@ -186020,10 +186130,243 @@ static CkFrValue ck_fr_total(CkFr *q,CkFrSum f,int v,const CkFrEnd end[2]) {
     }
     return q->fail?ck_fr_zero():total;
 }
+/* 620e-1. LE SERIE DI FUNZIONI RAZIONALI
+ *
+ * IL TEOREMA. Sia R = P/Q una frazione in n, \theta reale, e o deg Q - deg P >= 2
+ * con 0 <= \theta <= 2\pi, o deg Q - deg P = 1 con 0 < \theta < 2\pi. Allora la
+ * somma di R(n) e^{i\theta n} sugli interi che non sono poli di R è
+ *
+ *     - \sum_{\rho polo di R} Res_{z=\rho}  R(z) h(z),
+ *     h(z) = \frac{2\pi i\, e^{i\theta z}}{e^{2\pi i z} - 1}.
+ *
+ * Perché: h ha in ogni intero n un polo semplice con residuo e^{i\theta n}. Sul
+ * cerchio |z| = N + 1/2 h è limitata da una costante che non dipende da N, e
+ * decade come e^{-\delta |Im z|} con \delta = min(\theta, 2\pi - \theta); quindi
+ * \oint R h tende a zero: nel primo caso perché R è O(1/N^2), nel secondo per la
+ * stima di Jordan. La somma di tutti i residui è zero. In un polo non intero h è
+ * regolare; in un polo intero h aggiunge il suo polo, e la formula dà la somma
+ * sugli altri interi (è così che \sum 1/n^2 = \pi^2/6). Un polo contato con un
+ * ordine più alto del vero, o una singolarità eliminabile, non cambia il
+ * coefficiente che si legge.
+ *
+ * LA CONVERGENZA. Nel primo caso la serie converge assolutamente. Nel secondo
+ * R(n) = c/n + O(1/n^2), e \sum e^{i\theta n}/n converge verso +infinito e verso
+ * -infinito per il criterio di Dirichlet, separatamente.
+ *
+ * UNA SOLA CODA. Se G(s - n) = G(n) con s intero, la somma di G per n >= A è la
+ * metà della somma su tutti gli interi, tolti quelli tra s - A + 1 e A - 1 (o
+ * aggiunti quelli contati due volte se s >= 2A). Così si calcolano
+ * \sum_{n>=1} \cos(n\theta)/n^2 e \sum_{n>=0} (1/(n+a)^2 + 1/(n+1-a)^2), dove
+ * s = -1. */
+
+/* I termini di un addendo con la stessa oscillazione: r(n) e^{i angle n + w}. In
+ * ladder i coefficienti del numeratore, fino a top; pole e order le radici del
+ * denominatore, che vale lead per il loro prodotto. */
+typedef struct {
+    CkRat r,angle,w,ladder[CK_MAX_EXPONENT+1],lead,pole[CK_FR_POLES];
+    int top,poles,order[CK_FR_POLES];
+} CkFrGroup;
+
+/* f con l'indice v uguale a x. Con check ogni divisore deve restare diverso da
+ * zero; senza, x contiene v e il divisore resta un polinomio non nullo. */
+static CkFrValue ck_fr_at(CkFr *q,CkFrValue f,int v,CkRat x,int check) {
+    CkFrSum s=ck_fr_room(f.num.n);
+    for (int k=0;k<f.num.n && !q->fail && ck_status==CK_ACCEPTED;k++) {
+        CkRat bottom=ck_fr_replace(ck_rat_poly(f.num.at[k].c.den),v,x);
+        if (check && !ck_fr_must_not_vanish(q,bottom.num)) break;
+        ck_fr_gather(q,&s,(CkFrTerm){ck_fr_replace(f.num.at[k].c,v,x),ck_fr_replace(f.num.at[k].t,v,x)});
+    }
+    return q->fail?ck_fr_zero():(CkFrValue){s,f.dens,f.den};
+}
+/* a + 2k\pi in [0, 2\pi], per un indice intero lo stesso esponenziale; strict
+ * dice che sta nell'aperto. */
+static CkRat ck_fr_period(CkFr *q,CkRat a,int *strict) {
+    CkRat turn=ck_fr_times(ck_rat_int(2),ck_fr_symbol(CK_FR_PI));
+    int ask=0;
+    for (int k=-8;k<=8 && ck_status==CK_ACCEPTED;k++) {
+        CkRat x=ck_fr_plus(a,ck_fr_times(turn,ck_rat_int(k)),0);
+        int low=ck_fr_rational_sign(q,x),high=ck_fr_rational_sign(q,ck_fr_plus(turn,x,1));
+        *strict=low==2 && high==2;
+        if (low>0 && high>0) return x;
+        /* x sta in un intervallo lungo due periodi, e il suo segno lo divide. */
+        if (!low && high>0 && ck_fr_rational_sign(q,ck_fr_plus(turn,x,0))>0) { ck_fr_wants(q,x.num);ask=1; }
+    }
+    if (!ask) ck_fr_fail(q,"the frequency of a series is not known to lie in a period");
+    return a;
+}
+/* I gruppi di f; controlla che le radici siano tutte note e che ogni gruppo
+ * converga verso i due infiniti. Ritorna quanti sono. */
+static int ck_fr_groups(CkFr *q,CkFrSum f,int v,CkFrGroup *g) {
+    int n=0;
+    for (int k=0;k<f.n && !q->fail && ck_status==CK_ACCEPTED;k++) {
+        CkRat t=f.at[k].t,z,w;
+        int strict,j=0;
+        if (ck_poly_uses(t.den,v) || ck_fr_degree(t.num,v)>1) { ck_fr_fail(q,"the summand is not an exponential polynomial"); break; }
+        z=ck_fr_make(ck_fr_coefficient(t.num,v,1),t.den);w=ck_fr_make(ck_fr_coefficient(t.num,v,0),t.den);
+        if (ck_fr_side(z,0).num.count) { ck_fr_fail(q,"a rational series with a factor that grows or decays"); break; }
+        z=ck_fr_period(q,ck_fr_side(z,1),&strict);
+        if (q->fail) break;
+        while (j<n && !(ck_fr_same(g[j].angle,z) && ck_fr_same(g[j].w,w))) j++;
+        if (j==n) g[n++]=(CkFrGroup){.r=ck_rat_int(0),.angle=z,.w=w};
+        g[j].r=ck_fr_plus(g[j].r,f.at[k].c,0);
+    }
+    for (int j=0;j<n && !q->fail && ck_status==CK_ACCEPTED;j++) {
+        CkFrGroup *x=&g[j];
+        CkRat c[CK_MAX_EXPONENT+1];
+        int d,strict,all=0;
+        if (!x->r.num.count) { g[j--]=g[--n]; continue; }
+        x->top=ck_fr_ladder(x->r.num,v,x->ladder);
+        d=ck_fr_ladder(x->r.den,v,c);
+        for (int k=0;k<q->poles;k++) if (q->pole[k].v==v) {
+            int m=0;
+            while (ck_fr_ruffini(c,d,q->pole[k].at)) { d--;m++; }
+            if (m) { x->pole[x->poles]=q->pole[k].at;x->order[x->poles++]=m;all+=m; }
+        }
+        x->lead=c[0];
+        if (d) { ck_fr_fail(q,"a pole of a series is not known"); break; }
+        if (!ck_fr_must_not_vanish(q,x->lead.num)) break;
+        ck_fr_period(q,x->angle,&strict);
+        if (all<=x->top || (all==x->top+1 && !strict)) {
+            CkRat high=ck_fr_plus(ck_fr_times(ck_rat_int(2),ck_fr_symbol(CK_FR_PI)),x->angle,1);
+            if (all==x->top+1 && ck_fr_rational_sign(q,x->angle)==1) ck_fr_wants(q,x->angle.num);
+            else if (all==x->top+1 && ck_fr_rational_sign(q,high)==1) ck_fr_wants(q,high.num);
+            else ck_fr_fail(q,"a rational series does not converge");
+        }
+    }
+    return q->fail || ck_status!=CK_ACCEPTED?0:n;
+}
+/* Il residuo di r(z) h(z) nel polo j di g: con z = \rho + u, il coefficiente di
+ * u^{M-1} in (u^m r) (u^{M-m} h), dove m è l'ordine del polo di r e M - m vale
+ * 1 se \rho è intero, 0 altrimenti. */
+static CkFrValue ck_fr_residue(CkFr *q,const CkFrGroup *g,int j) {
+    CkRat at=g->pole[j],r[CK_FR_POWERS+2],one=ck_rat_int(1),i=ck_fr_symbol(CK_FR_I),turn=ck_fr_times(ck_fr_times(ck_rat_int(2),i),ck_fr_symbol(CK_FR_PI));
+    CkRat spin=ck_fr_times(i,g->angle);
+    int whole=ck_fr_certain_whole(q,at),size=g->order[j]+whole;
+    CkFrValue h[CK_FR_POWERS+2],sum=ck_fr_zero();
+    if (size>CK_FR_POWERS) { ck_fr_fail(q,"a pole of a series has too high an order"); return sum; }
+    /* r: il numeratore in \rho + u, diviso per lead e per gli altri fattori. */
+    for (int k=0;k<size;k++) {
+        r[k]=ck_rat_int(0);
+        for (int m=g->top;m>=k;m--) r[k]=ck_fr_plus(ck_fr_times(r[k],at),ck_fr_times(g->ladder[m],ck_fr_choose(m,k)),0);
+        r[k]=ck_fr_over(r[k],g->lead);
+    }
+    for (int l=0;l<g->poles;l++) if (l!=j) {
+        CkRat gap=ck_fr_plus(at,g->pole[l],1);
+        if (!ck_fr_must_not_vanish(q,gap.num)) return sum;
+        for (int m=0;m<g->order[l];m++) for (int k=0;k<size;k++) r[k]=ck_fr_over(k?ck_fr_plus(r[k],r[k-1],1):r[k],gap);
+    }
+    /* h = e^{i\theta\rho} e^{i\theta u} b(u): con E = e^{2\pi i\rho}, b è l'inverso
+     * di (E e^{2\pi i u} - 1)/(2\pi i), oppure di (e^{2\pi i u} - 1)/(2\pi i u). */
+    CkFrValue b[CK_FR_POWERS+2],e=ck_fr_exp(q,ck_fr_times(turn,at)),first=ck_fr_plain(q,one);
+    CkRat unit[CK_FR_POWERS+2],power=one;
+    if (!whole) first=ck_fr_mul(q,ck_fr_invert(q,ck_fr_add(q,e,first,1)),ck_fr_plain(q,turn));
+    for (int k=0;k<size+1;k++) { unit[k]=power;power=ck_fr_over(ck_fr_times(power,turn),ck_rat_int(k+1)); }     /* (2\pi i)^k / k! */
+    for (int k=0;k<size && !q->fail;k++) {
+        b[k]=k?ck_fr_zero():first;
+        for (int m=1;m<=k && !q->fail;m++)
+            b[k]=ck_fr_add(q,b[k],ck_fr_mul(q,b[k-m],ck_fr_plain(q,whole?ck_fr_over(unit[m+1],turn):ck_fr_over(unit[m],turn))),1);
+        if (k && !whole) b[k]=ck_fr_mul(q,ck_fr_mul(q,b[k],e),first);
+    }
+    power=one;
+    for (int k=0;k<size;k++) h[k]=ck_fr_zero();
+    for (int m=0;m<size && !q->fail;m++) {
+        for (int k=m;k<size && !q->fail;k++) h[k]=ck_fr_add(q,h[k],ck_fr_mul(q,b[k-m],ck_fr_plain(q,power)),0);
+        power=ck_fr_over(ck_fr_times(power,spin),ck_rat_int(m+1));
+    }
+    for (int k=0;k<size && !q->fail;k++) sum=ck_fr_add(q,sum,ck_fr_mul(q,h[size-1-k],ck_fr_plain(q,r[k])),0);
+    return q->fail?ck_fr_zero():ck_fr_mul(q,sum,ck_fr_exp(q,ck_fr_times(spin,at)));
+}
+/* La somma di f su tutti gli interi tranne i count da first in poi, tra cui
+ * devono stare tutti i poli interi. */
+static CkFrValue ck_fr_everywhere(CkFr *q,CkFrValue f,int v,CkRat first,int count) {
+    CkFrGroup *g=ck_alloc(sizeof *g*(size_t)(f.num.n+1));
+    CkFrValue total=ck_fr_zero();
+    if (ck_status!=CK_ACCEPTED) return total;
+    int n=ck_fr_groups(q,f.num,v,g);
+    for (int j=0;j<n && !q->fail && ck_status==CK_ACCEPTED;j++) {
+        CkFrValue part=ck_fr_zero();
+        int out[CK_FR_WINDOW]={0};
+        for (int k=0;k<g[j].poles && !q->fail;k++) {
+            int found=!ck_fr_certain_whole(q,g[j].pole[k]);
+            for (int m=0;m<count;m++) if (ck_fr_same(g[j].pole[k],ck_fr_plus(first,ck_rat_int(m),0))) found=out[m]=1;
+            if (!found) { ck_fr_fail(q,"a term of a series is not defined"); break; }
+            CkFrValue one=ck_fr_residue(q,&g[j],k);
+            if (!q->fail) part=ck_fr_add(q,part,one,1);
+        }
+        for (int m=0;m<count && !q->fail;m++) if (!out[m]) {
+            CkRat x=ck_fr_plus(first,ck_rat_int(m),0),spin=ck_fr_times(ck_fr_symbol(CK_FR_I),g[j].angle);
+            CkFrValue term=ck_fr_of_sum(ck_fr_single(q,g[j].r,ck_fr_times(spin,ck_fr_symbol(v))));
+            term=ck_fr_at(q,term,v,x,1);
+            if (!q->fail) part=ck_fr_add(q,part,term,1);
+        }
+        if (!q->fail) total=ck_fr_add(q,total,ck_fr_mul(q,part,ck_fr_exp(q,g[j].w)),0);
+    }
+    return q->fail?ck_fr_zero():ck_fr_mul(q,total,(CkFrValue){ck_fr_single(q,ck_rat_int(1),ck_rat_int(0)),f.dens,f.den});
+}
+/* a - b, se è un intero numerico piccolo. */
+static int ck_fr_steps(CkRat a,CkRat b,int *n) {
+    CkNum c;
+    __int128 top,bottom;
+    if (!ck_rat_number(ck_fr_plus(a,b,1),&c) || !ck_num_is_int(c) || !ck_num_small_parts(c,&top,&bottom) || top>CK_FR_WINDOW || top< -CK_FR_WINDOW) return 0;
+    *n=(int)top;
+    return 1;
+}
+/* Le code raccolte da base in poi, nell'indice v: una su tutti gli interi, una
+ * verso +infinito, una verso -infinito, o queste due. */
+static CkFrValue ck_fr_tails(CkFr *q,int base,int v) {
+    CkFrTail side[2],*tail=&q->tail[base];
+    int count=q->tails-base,has[2]={0,0},n=0;
+    CkRat one=ck_rat_int(1),x=ck_fr_symbol(v),start=ck_rat_int(0);
+    CkFrValue total=ck_fr_zero();
+    q->tails=base;
+    if (!count || q->fail) return total;
+    if (count==1 && tail->end[0].infinite && tail->end[1].infinite) return ck_fr_everywhere(q,tail->f,v,one,0);
+    CkFrGroup *g=ck_alloc(sizeof *g*(size_t)(tail[0].f.num.n+(count>1?tail[1].f.num.n:0)+1));
+    for (int k=0;k<count && ck_status==CK_ACCEPTED && !q->fail;k++) {
+        int up=tail[k].end[1].infinite!=0;
+        if (count>2 || has[up] || (up && tail[k].end[0].infinite)) { ck_fr_fail(q,"a series is divided into too many parts"); return total; }
+        /* Ogni coda deve convergere da sola. */
+        ck_fr_groups(q,tail[k].f.num,v,g);
+        has[up]=1;side[up]=tail[k];
+    }
+    if (q->fail || ck_status!=CK_ACCEPTED) return total;
+    if (has[0] && has[1] && !ck_fr_add(q,side[0].f,side[1].f,1).num.n && ck_fr_steps(side[1].end[0].at,side[0].end[1].at,&n) && n>0)
+        return ck_fr_everywhere(q,side[1].f,v,ck_fr_plus(side[0].end[1].at,one,0),n-1);
+    if (has[0]) {
+        /* La coda verso -infinito si legge al contrario, con n al posto di -n. */
+        for (int k=0,known=q->poles;k<known;k++) if (q->pole[k].v==v) ck_fr_pole(q,v,ck_fr_times(q->pole[k].at,ck_rat_int(-1)));
+        side[0].f=ck_fr_at(q,side[0].f,v,ck_fr_times(x,ck_rat_int(-1)),0);
+        side[0].end[0]=(CkFrEnd){ck_fr_times(side[0].end[1].at,ck_rat_int(-1)),0};
+    }
+    int from=has[1];
+    start=side[from].end[0].at;
+    CkFrValue f=side[from].f;
+    if (has[0] && has[1]) {
+        /* Un inizio comune: i termini in più dell'altra coda si aggiungono. */
+        if (!ck_fr_steps(side[0].end[0].at,start,&n)) { ck_fr_fail(q,"the two parts of a series do not start together"); return total; }
+        int late=n<0;                                  /* la coda che comincia dopo è side[late] */
+        for (int k=0;k<abs(n) && !q->fail;k++) total=ck_fr_add(q,total,ck_fr_at(q,side[!late].f,v,ck_fr_plus(side[!late].end[0].at,ck_rat_int(k),0),1),0);
+        start=side[late].end[0].at;
+        if (!q->fail) f=ck_fr_add(q,side[0].f,side[1].f,0);
+    }
+    for (int k=0;k<=2*CK_FR_SHIFT && !q->fail && ck_status==CK_ACCEPTED;k++) {
+        int d=k&1?-(k+1)/2:k/2;
+        CkRat s=ck_fr_plus(ck_fr_times(ck_rat_int(2),start),ck_rat_int(d-1),0);
+        if (ck_fr_add(q,ck_fr_at(q,f,v,ck_fr_plus(s,x,1),0),f,1).num.n) continue;
+        /* s - start + 1 = start + d: gli interi tra le due metà, o contati due volte. */
+        CkFrValue half=ck_fr_everywhere(q,f,v,ck_fr_plus(start,ck_rat_int(d),0),d<0?-d:0);
+        for (int m=0;m<d && !q->fail;m++) half=ck_fr_add(q,half,ck_fr_at(q,f,v,ck_fr_plus(start,ck_rat_int(m),0),1),0);
+        return q->fail?ck_fr_zero():ck_fr_add(q,total,ck_fr_mul(q,half,ck_fr_plain(q,ck_fr_ratio(ck_num_make(1,2)))),0);
+    }
+    ck_fr_fail(q,"a rational series has no reflection");
+    return ck_fr_zero();
+}
 /* La somma infinita dei moduli del corpo di x è finita, uniformemente nella
  * variabile dell'integrale, che sta in un intervallo limitato: ogni termine è
  * c(k,x) e^{z k + w(x)}, c è un polinomio e Re z, strettamente del segno giusto,
- * non contiene x. Allora la serie e l'integrale si scambiano (Fubini). */
+ * non contiene x; oppure Re z = 0, e c ha un denominatore senza x, di almeno due
+ * gradi in k più alto del numeratore. Allora la serie e l'integrale si scambiano
+ * (Fubini). */
 static int ck_fr_dominated(CkFr *q,const CkFrInner *x,int v,const CkFrEnd end[2]) {
     if (x->from.infinite || x->to.infinite) { ck_fr_fail(q,"a series under an integral over an unbounded interval"); return 0; }
     int u=ck_fr_dummy(q,0);
@@ -186034,9 +186377,14 @@ static int ck_fr_dominated(CkFr *q,const CkFrInner *x,int v,const CkFrEnd end[2]
         if (ck_fr_depends(f.den[k].at[j].c,u) || ck_fr_depends(f.den[k].at[j].t,u) || ck_fr_depends(f.den[k].at[j].c,v) || ck_fr_depends(f.den[k].at[j].t,v))
             ck_fr_fail(q,"a series under an integral is not dominated");
     for (int k=0;k<f.num.n && !q->fail;k++) {
-        CkRat z,w;
+        CkRat z,w,c=f.num.at[k].c,t=f.num.at[k].t;
+        if (ck_poly_uses(c.den,v)) {
+            if (ck_poly_uses(c.den,u) || ck_fr_degree(c.den,v)<ck_fr_degree(c.num,v)+2 || ck_fr_side(t,0).num.count)
+                ck_fr_fail(q,"a series under an integral is not dominated");
+            continue;
+        }
         if (!ck_fr_linear_term(q,f.num.at[k],v,&z,&w)) break;
-        if (ck_poly_uses(f.num.at[k].c.den,u) || ck_poly_uses(f.num.at[k].t.den,u) || ck_fr_depends(ck_fr_side(z,0),u)) ck_fr_fail(q,"a series under an integral is not dominated");
+        if (ck_poly_uses(c.den,u) || ck_poly_uses(f.num.at[k].t.den,u) || ck_fr_depends(ck_fr_side(z,0),u)) ck_fr_fail(q,"a series under an integral is not dominated");
         for (int side=0;side<2 && !q->fail;side++) if (end[side].infinite) ck_fr_decays(q,z,end[side].infinite);
     }
     q->var[u].dummy=2;
@@ -186046,7 +186394,8 @@ static int ck_fr_dominated(CkFr *q,const CkFrInner *x,int v,const CkFrEnd end[2]
 /* La somma di x nella variabile v, che è l'ultimo nome legato. bounded dice
  * che l'insieme degli indici non è vuoto, e che il corpo può contare su
  * from <= v <= to. Se il corpo chiede il segno di a v + b, la somma si divide in
- * -b/a: i termini prima, quello, i termini dopo. */
+ * -b/a: i termini prima, quello, i termini dopo. I termini razionali di una serie
+ * vanno tra le code; quelli di una somma con pochi addendi si scrivono tutti. */
 static CkFrValue ck_fr_run(CkFr *q,const CkFrInner *x,int v,CkFrEnd from,CkFrEnd to,int bounded,int depth) {
     int mark=q->facts,top=q->bound-1;
     CkFrEnd end[2]={from,to};
@@ -186059,8 +186408,20 @@ static CkFrValue ck_fr_run(CkFr *q,const CkFrInner *x,int v,CkFrEnd from,CkFrEnd
     if (!q->fail) {
         for (int j=0;j<f.dens;j++) for (int m=0;m<f.den[j].n;m++)
             if (ck_fr_depends(f.den[j].at[m].c,v) || ck_fr_depends(f.den[j].at[m].t,v)) ck_fr_fail(q,"the summand is not an exponential polynomial");
-        CkFrValue r=q->fail?ck_fr_zero():ck_fr_total(q,f.num,v,end);
-        return q->fail?ck_fr_zero():ck_fr_mul(q,r,(CkFrValue){ck_fr_single(q,one,ck_rat_int(0)),f.dens,f.den});
+        CkFrSum plain=ck_fr_room(f.num.n),rational=ck_fr_room(f.num.n);
+        int n;
+        for (int j=0;j<f.num.n && ck_status==CK_ACCEPTED;j++)
+            if (ck_poly_uses(f.num.at[j].c.den,v)) rational.at[rational.n++]=f.num.at[j]; else plain.at[plain.n++]=f.num.at[j];
+        CkFrValue r=q->fail?ck_fr_zero():ck_fr_total(q,plain,v,end),shared={ck_fr_single(q,one,ck_rat_int(0)),f.dens,f.den};
+        if (!q->fail) r=ck_fr_mul(q,r,shared);
+        if (q->fail || ck_status!=CK_ACCEPTED || !rational.n) return q->fail?ck_fr_zero():r;
+        CkFrValue odd={rational,f.dens,f.den};
+        if (from.infinite || to.infinite) {
+            if (q->tails==CK_FR_TAILS) { ck_fr_fail(q,"a series is divided into too many parts"); return ck_fr_zero(); }
+            q->tail[q->tails++]=(CkFrTail){odd,{from,to}};
+        } else if (!ck_fr_steps(to.at,from.at,&n)) ck_fr_fail(q,"the summand is not an exponential polynomial");
+        else for (int j=0;j<=n && !q->fail;j++) r=ck_fr_add(q,r,ck_fr_at(q,odd,v,ck_fr_plus(from.at,ck_rat_int(j),0),1),0);
+        return q->fail?ck_fr_zero():r;
     }
     if (q->fail!=1 || !bounded || !ck_poly_uses(q->need,v) || depth==CK_FR_CELLS) return ck_fr_zero();
     CkPoly need=q->need;
@@ -186111,14 +186472,18 @@ static CkFrValue ck_fr_series(CkFr *q,const CkFrNode *n,CkFrInner x) {
         if (s<1) { ck_fr_wants(q,width.num); return r; }
     }
     x.body=n->c;
-    int v=ck_fr_dummy(q,1);
+    int v=ck_fr_dummy(q,1),base=q->tails;
     if (q->fail || !ck_fr_bind(q,n->name,ck_fr_symbol(v))) return r;
+    for (int k=q->poles;k-->0;) if (q->pole[k].v==v) q->pole[k]=q->pole[--q->poles];
     r=ck_fr_run(q,&x,v,from,to,0,0);
     if (q->fail==1 && ck_poly_uses(q->need,v)) {
         q->fail=0;
         int s=ck_fr_rational_sign(q,width);
+        q->tails=base;
         if (s==2) r=ck_fr_run(q,&x,v,from,to,1,0); else ck_fr_wants(q,width.num);
     }
+    if (!q->fail) r=ck_fr_add(q,r,ck_fr_tails(q,base,v),0);
+    q->tails=base;
     q->bound--;
     q->var[v].dummy=2;
     if (q->fail==1 && ck_poly_uses(q->need,v)) { q->fail=2;q->why="a condition is not decided in a sum"; }
@@ -186155,6 +186520,29 @@ static int ck_fr_span(const CkFrNode *when,int var,const CkFrNode **low,const Ck
     *low=when->a->a;*high=when->b->b;
     return 1;
 }
+/* 1 se la condizione when è un'unione di intervalli limitati della variabile. */
+static int ck_fr_bounded(const CkFrNode *when,int var) {
+    const CkFrNode *low,*high;
+    return when->op==CK_FR_OR?ck_fr_bounded(when->a,var) && ck_fr_bounded(when->b,var):ck_fr_span(when,var,&low,&high);
+}
+/* Allarga end fino a contenere gli intervalli di when; any dice che end ne
+ * contiene già uno. */
+static void ck_fr_reach(CkFr *q,const CkFrNode *when,int var,CkFrEnd end[2],int *any) {
+    const CkFrNode *low,*high;
+    if (when->op==CK_FR_OR) { ck_fr_reach(q,when->a,var,end,any);ck_fr_reach(q,when->b,var,end,any);return; }
+    int kind=ck_fr_span(when,var,&low,&high);
+    CkRat side[2];
+    side[1]=ck_fr_ratio_of(q,high);
+    side[0]=kind==2?ck_fr_times(side[1],ck_rat_int(-1)):ck_fr_ratio_of(q,low);
+    for (int k=0;k<2 && !q->fail;k++) {
+        if (!*any) { end[k]=(CkFrEnd){side[k],0};continue; }
+        CkRat gap=ck_fr_plus(side[k],end[k].at,1);
+        int s=ck_fr_rational_sign(q,gap);
+        if (!s) ck_fr_wants(q,gap.num);
+        if (s!=3 && (k?s>0:s<0)) end[k].at=side[k];
+    }
+    *any=1;
+}
 /* \hat{f}(u). Se tutte le righe di f stanno su intervalli limitati, f è data su
  * un periodo [a, b], L = b - a, e il coefficiente è (1/L) \int_a^b f(x)
  * e^{-2\pi i u x/L} dx; se f è data su tutta la retta è la trasformata
@@ -186168,22 +186556,8 @@ static CkFrValue ck_fr_hat(CkFr *q,const CkFrNode *n) {
     CkFrEnd end[2]={{ck_rat_int(0),-1},{ck_rat_int(0),1}};
     CkRat length=ck_rat_int(1);
     int limited=f->body->op==CK_FR_CASES,any=0;
-    const CkFrNode *low,*high;
-    for (const CkFrNode *row=f->body;row && limited;row=row->c) limited=ck_fr_span(row->b,f->var,&low,&high);
-    for (const CkFrNode *row=f->body;row && limited && !q->fail;row=row->c) {
-        int kind=ck_fr_span(row->b,f->var,&low,&high);
-        CkRat side[2];
-        side[1]=ck_fr_ratio_of(q,high);
-        side[0]=kind==2?ck_fr_times(side[1],ck_rat_int(-1)):ck_fr_ratio_of(q,low);
-        for (int k=0;k<2 && !q->fail;k++) {
-            if (!any) { end[k]=(CkFrEnd){side[k],0};continue; }
-            CkRat gap=ck_fr_plus(side[k],end[k].at,1);
-            int s=ck_fr_rational_sign(q,gap);
-            if (!s) ck_fr_wants(q,gap.num);
-            if (s!=3 && (k?s>0:s<0)) end[k].at=side[k];
-        }
-        any=1;
-    }
+    for (const CkFrNode *row=f->body;row && limited;row=row->c) limited=ck_fr_bounded(row->b,f->var);
+    for (const CkFrNode *row=f->body;row && limited && !q->fail;row=row->c) ck_fr_reach(q,row->b,f->var,end,&any);
     if (limited) length=ck_fr_plus(end[1].at,end[0].at,1);
     if (q->fail || (limited && !ck_fr_must_not_vanish(q,length.num))) return ck_fr_zero();
     CkRat turn=ck_fr_times(ck_fr_times(ck_rat_int(-2),ck_fr_symbol(CK_FR_PI)),ck_fr_symbol(CK_FR_I));
@@ -186205,6 +186579,23 @@ static CkFrValue ck_fr_wave(CkFr *q,int op,CkRat u) {
     if (op==CK_FR_SIN) half=ck_fr_over(half,ck_fr_symbol(CK_FR_I));
     return ck_fr_of_sum(ck_fr_sum_add(q,ck_fr_single(q,half,t),ck_fr_single(q,half,ck_fr_times(t,ck_rat_int(-1))),odd));
 }
+/* 1/n: di un prodotto e di una potenza si invertono i fattori, uno alla volta,
+ * perché un divisore di una serie mostri le sue radici. */
+static CkFrValue ck_fr_reciprocal(CkFr *q,const CkFrNode *n) {
+    CkFrValue a,b;
+    if (n->op==CK_FR_MUL) {
+        a=ck_fr_reciprocal(q,n->a);
+        b=q->fail?ck_fr_zero():ck_fr_reciprocal(q,n->b);
+        return q->fail?ck_fr_zero():ck_fr_mul(q,a,b);
+    }
+    if (n->op==CK_FR_POW && n->a->op!=CK_FR_ABS && !ck_fr_constant_name(n->a,'e') && n->b->op==CK_FR_NUM && ck_num_is_int(n->b->value) &&
+        ck_num_sign(n->b->value)>0 && ck_num_cmp(n->b->value,ck_num_int(64))<=0) {
+        a=ck_fr_reciprocal(q,n->a);
+        return q->fail?ck_fr_zero():ck_fr_power_of(q,a,(long long)ck_num_top(n->b->value));
+    }
+    a=ck_fr_eval(q,n);
+    return q->fail?ck_fr_zero():ck_fr_invert(q,a);
+}
 /* Il valore di n nel caso in corso; fallisce se qualcosa non è definito o non
  * si dimostra. */
 static CkFrValue ck_fr_eval(CkFr *q,const CkFrNode *n) {
@@ -186221,8 +186612,7 @@ static CkFrValue ck_fr_eval(CkFr *q,const CkFrNode *n) {
         break;
     case CK_FR_ADD: case CK_FR_SUB: case CK_FR_MUL: case CK_FR_DIV:
         a=ck_fr_eval(q,n->a);
-        b=ck_fr_eval(q,n->b);
-        if (n->op==CK_FR_DIV) b=ck_fr_invert(q,b);
+        b=q->fail?zero:n->op==CK_FR_DIV?ck_fr_reciprocal(q,n->b):ck_fr_eval(q,n->b);
         if (q->fail) return zero;
         return n->op==CK_FR_ADD || n->op==CK_FR_SUB?ck_fr_add(q,a,b,n->op==CK_FR_SUB):ck_fr_mul(q,a,b);
     case CK_FR_NEG:
