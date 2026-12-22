@@ -1097,6 +1097,7 @@
  *       25.851 test_ode_system_certificates_dq
  *       25.852 test_ode_implicit_certificates_dq
  *       25.853 test_ode_transform_certificates_dq
+ *       25.854 test_ode_series_certificates_dq
  *   31. Equazioni differenziali
  *       31.1 test_ode_book_first_order
  *       31.2 test_ode_book_constant_coefficients
@@ -1113,6 +1114,8 @@
  *              test_ode_implicit_false_dq, test_ode_implicit_open_dq
  *       31.4dq-4 test_laplace_book_dq, test_ode_book_staged_dq, test_ode_transform_unseen_dq,
  *              test_ode_transform_false_dq, test_ode_transform_open_dq
+ *       31.4dq-5 test_ode_book_series_dq, test_ode_book_expansions_dq, test_ode_series_unseen_dq,
+ *              test_ode_series_false_dq, test_ode_series_open_dq
  *       31.5 test_ode_unseen
  *       31.6 test_ode_false
  *       31.6a test_ode_linear_characteristic
@@ -61425,7 +61428,8 @@ static int ode_source_accepted(const char *item, const char *end, const Verdict 
     Item input;
     if (!v->certificate || read_item(item, end, &input)) return 0;
     /* I certificati che portano la sorgente. */
-    static const char *const kinds[] = {"ode-source", "ode-system-source", "ode-implicit-source", "ode-series", "laplace", "ode-staged"};
+    static const char *const kinds[] = {"ode-source", "ode-system-source", "ode-implicit-source", "ode-series", "laplace", "ode-staged",
+                                        "ode-power-series", "ode-expansion"};
     size_t known = 0, count = sizeof kinds / sizeof *kinds;
     while (known < count) {
         char line[64];
@@ -61601,8 +61605,8 @@ static int test_ode_linear_false_dq(void) {
 
 static int test_ode_linear_open_dq(void) {
     engine_init();
-    static const int open[] = {1, 2, 3, 4, 5, 6};
-    return !ode_block("ode_linear_open", SOLVED, open, 6, 6);
+    static const int open[] = {1, 2, 3, 4};
+    return !ode_block("ode_linear_open", SOLVED, open, 4, 4);
 }
 
 /* 31.4dq-2. I sistemi lineari del primo ordine (593-595)
@@ -61756,6 +61760,42 @@ static int test_ode_transform_open_dq(void) {
     return !(ode_undecided("ode_transform_open", NOT_PROVED, 11) & ode_undecided("ode_transform_unread", UNSUPPORTED, 9));
 }
 
+/* 31.4dq-5. Le serie di potenze e gli sviluppi delle soluzioni (603-605)
+ *
+ * Trench, capitolo 7: le famiglie di serie con il termine generale scritto. Le risposte
+ * del libro e le richieste. */
+static int test_ode_book_series_dq(void) {
+    engine_init();
+    return !(ode_block("ode_trench_series", PROVED, NULL, 0, 126) & ode_block("ode_trench_series_requests", SOLVED, NULL, 0, 126));
+}
+
+/* Trench, capitolo 7: i primi coefficienti delle soluzioni. */
+static int test_ode_book_expansions_dq(void) {
+    engine_init();
+    return !(ode_block("ode_trench_expansions", PROVED, NULL, 0, 89) & ode_block("ode_trench_expansions_requests", SOLVED, NULL, 0, 88));
+}
+
+/* Problemi che non vengono dal libro, chiesti come richieste. */
+static int test_ode_series_unseen_dq(void) {
+    engine_init();
+    return !ode_block("ode_series_unseen", SOLVED, NULL, 0, 27);
+}
+
+/* Affermazioni sbagliate per un segno, un esponente, un intervallo o una costante persa: tutte
+ * confutate con un certificato. */
+static int test_ode_series_false_dq(void) {
+    engine_init();
+    int refuted[28];
+    for (int i = 0; i < 28; i++) refuted[i] = 1;
+    return !(check_wrong_steps("false_ode_series", refuted, 28) && !unjustified_steps);
+}
+
+/* Nessuno è deciso; i testi del secondo blocco non sono nemmeno letti. */
+static int test_ode_series_open_dq(void) {
+    engine_init();
+    return !(ode_undecided("ode_series_open", NOT_PROVED, 20) & ode_undecided("ode_series_unread", UNSUPPORTED, 6));
+}
+
 /* -----------------------------------------------------------------------------
  * 31.5 test_ode_unseen
  * -----------------------------------------------------------------------------
@@ -61812,7 +61852,8 @@ static int test_ode_false(void) {
 }
 
 /* 31.6a. Le radici oltre i limiti di enumerazione si controllano nel
- * calcolo esatto; il verificatore puo' ancora rifiutarne l'esponente.
+ * calcolo esatto; il verificatore ne rifiuta l'esponente, e le prime due
+ * equazioni si risolvono con la serie dell'esponenziale (604).
  * Per le famiglie rappresentabili si richiede il certificato ode. */
 static int test_ode_linear_characteristic(void) {
     engine_init();
@@ -61847,8 +61888,8 @@ static int test_ode_linear_characteristic(void) {
     int seen = 0, right = 0;
     while (next_item(&position, &item, &end)) {
         Verdict v = prove_item(item, end);
-        Outcome wanted = ++seen <= 3 ? NOT_PROVED : seen <= 7 ? SOLVED : REFUTED;
-        int good = v.outcome == wanted && (wanted == NOT_PROVED ? !v.certificate :
+        Outcome wanted = ++seen == 3 ? NOT_PROVED : seen <= 7 ? SOLVED : REFUTED;
+        int good = v.outcome == wanted && (wanted == NOT_PROVED ? !v.certificate : seen < 3 ? ode_source_accepted(item, end, &v) :
                    v.certificate && strstr(v.certificate, "certificate ode\n") && exercise_certificate_accepted(&v));
         if (good) right++;
         else { printf("  item %d: ", seen); verdict_print(stdout, &v); putchar('\n'); }
@@ -144156,6 +144197,322 @@ static int test_ode_transform_certificates_dq(void) {
         sprintf(out, "\nclaim %s\nend\n", cases[i].claim);
         if ((ck_check(&at, &why, 200000) == CK_ACCEPTED) != cases[i].accepted) {
             fprintf(stderr, "Unexpected transform verdict %zu: %s, claim %s (%s)\n", i, cases[i].source, cases[i].claim, why);
+            passed = 0;
+        }
+    }
+    return !passed;
+}
+
+/* 25.854 test_ode_series_certificates_dq. I capitoli 603-605 di checker.c: il
+ * certificato contiene l'enunciato, il centro o le radici del polinomio indiciale, e la
+ * tesi. Accanto a ogni enunciato giusto ne stanno di sbagliati per un coefficiente, un
+ * estremo, un intervallo, un dato, che vanno respinti. */
+static int test_ode_series_certificates_dq(void) {
+    static const struct { int accepted, expansion; const char *head, *claim, *answer, *source; } cases[] = {
+        /* Il coseno e il seno come serie: un segno, un fattoriale, un esponente o un'equazione cambiati
+         * vanno respinti. */
+        {1, 0, "center 0\nlate 0", "true", "",
+         "\\{y \\in C^{2}(\\mathbb{R}) \\mid \\forall x \\in \\mathbb{R}\\ (y'' + y = 0)\\} = \\{x \\mapsto c_1\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{(2m)!}x^{2m} + c_2\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{(2m + 1)!}x^{2m + 1} \\mid c_1, c_2 \\in \\mathbb{R}\\}"},
+        {1, 0, "center 0\nlate 3", "true", "",
+         "\\{y \\in C^{2}(\\mathbb{R}) \\mid \\forall x \\in \\mathbb{R}\\ (y'' + y = 0)\\} = \\{x \\mapsto c_1\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{(2m)!}x^{2m} + c_2\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{(2m + 1)!}x^{2m + 1} \\mid c_1, c_2 \\in \\mathbb{R}\\}"},
+        {0, 0, "center 0\nlate 0", "true", "",
+         "\\{y \\in C^{2}(\\mathbb{R}) \\mid \\forall x \\in \\mathbb{R}\\ (y'' + y = 0)\\} = \\{x \\mapsto c_1\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{(2m + 1)!}x^{2m} + c_2\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{(2m + 1)!}x^{2m + 1} \\mid c_1, c_2 \\in \\mathbb{R}\\}"},
+        {0, 0, "center 0\nlate 0", "true", "",
+         "\\{y \\in C^{2}(\\mathbb{R}) \\mid \\forall x \\in \\mathbb{R}\\ (y'' + y = 0)\\} = \\{x \\mapsto c_1\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{(2m)!}x^{2m} + c_2\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{(2m + 2)!}x^{2m + 1} \\mid c_1, c_2 \\in \\mathbb{R}\\}"},
+        {0, 0, "center 0\nlate 0", "true", "",
+         "\\{y \\in C^{2}(\\mathbb{R}) \\mid \\forall x \\in \\mathbb{R}\\ (y'' + y = 0)\\} = \\{x \\mapsto c_1\\sum_{m=0}^{\\infty} \\frac{2^{m}}{(2m)!}x^{2m} + c_2\\sum_{m=0}^{\\infty} \\frac{2^{m}}{(2m + 1)!}x^{2m + 1} \\mid c_1, c_2 \\in \\mathbb{R}\\}"},
+        {0, 0, "center 0\nlate 0", "true", "",
+         "\\{y \\in C^{2}(\\mathbb{R}) \\mid \\forall x \\in \\mathbb{R}\\ (y'' - y = 0)\\} = \\{x \\mapsto c_1\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{(2m)!}x^{2m} + c_2\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{(2m + 1)!}x^{2m + 1} \\mid c_1, c_2 \\in \\mathbb{R}\\}"},
+        {0, 0, "center 0\nlate 0", "true", "",
+         "\\{y \\in C^{2}(\\mathbb{R}) \\mid \\forall x \\in \\mathbb{R}\\ (y'' + 4y = 0)\\} = \\{x \\mapsto c_1\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{(2m)!}x^{2m} + c_2\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{(2m + 1)!}x^{2m + 1} \\mid c_1, c_2 \\in \\mathbb{R}\\}"},
+        {0, 0, "center 0\nlate 0", "true", "",
+         "\\{y \\in C^{2}(\\mathbb{R}) \\mid \\forall x \\in \\mathbb{R}\\ (y'' + y = x)\\} = \\{x \\mapsto c_1\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{(2m)!}x^{2m} + c_2\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{(2m + 1)!}x^{2m + 1} \\mid c_1, c_2 \\in \\mathbb{R}\\}"},
+        {0, 0, "center 0\nlate 0", "true", "",
+         "\\{y \\in C^{2}(\\mathbb{R}) \\mid \\forall x \\in \\mathbb{R}\\ (y'' + y = 0)\\} = \\{x \\mapsto c_1\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{(2m)!}x^{3m} + c_2\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{(2m + 1)!}x^{2m + 1} \\mid c_1, c_2 \\in \\mathbb{R}\\}"},
+        {0, 0, "center 0\nlate 0", "true", "",
+         "\\{y \\in C^{2}(\\mathbb{R}) \\mid \\forall x \\in \\mathbb{R}\\ (y'' + y = 0)\\} = \\{x \\mapsto c_1\\sum_{m=1}^{\\infty} \\frac{(-1)^{m}}{(2m)!}x^{2m} + c_2\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{(2m + 1)!}x^{2m + 1} \\mid c_1, c_2 \\in \\mathbb{R}\\}"},
+        {0, 0, "center 0\nlate 0", "true", "",
+         "\\{y \\in C^{2}(\\mathbb{R}) \\mid \\forall x \\in \\mathbb{R}\\ (y'' + y = 0)\\} = \\{x \\mapsto c_1\\sum_{m=0}^{9} \\frac{(-1)^{m}}{(2m)!}x^{2m} + c_2\\sum_{m=0}^{9} \\frac{(-1)^{m}}{(2m + 1)!}x^{2m + 1} \\mid c_1, c_2 \\in \\mathbb{R}\\}"},
+        {1, 0, "center 0\nlate 0", "true", "",
+         "\\{y \\in C^{2}(\\mathbb{R}) \\mid \\forall x \\in \\mathbb{R}\\ (y'' + y = 0)\\} = \\{x \\mapsto \\frac{c_1\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{(2m)!}x^{2m}}{2} + \\frac{c_2\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{(2m + 1)!}x^{2m + 1}}{3} \\mid c_1, c_2 \\in \\mathbb{R}\\}"},
+        {0, 0, "center 0\nlate 0", "true", "",
+         "\\{y \\in C^{2}(\\mathbb{R}) \\mid \\forall x \\in \\mathbb{R}\\ (y'' + y = 0)\\} = \\{x \\mapsto \\frac{c_1\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{(2m)!}x^{2m}}{x} + \\frac{c_2\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{(2m + 1)!}x^{2m + 1}}{3} \\mid c_1, c_2 \\in \\mathbb{R}\\}"},
+        {0, 0, "center 1\nlate 0", "true", "",
+         "\\{y \\in C^{2}(\\mathbb{R}) \\mid \\forall x \\in \\mathbb{R}\\ (y'' + y = 0)\\} = \\{x \\mapsto c_1\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{(2m)!}x^{2m} + c_2\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{(2m + 1)!}x^{2m + 1} \\mid c_1, c_2 \\in \\mathbb{R}\\}"},
+        /* La dimensione: due costanti sulla stessa funzione, o una sola. */
+        {0, 0, "center 0\nlate 0", "true", "",
+         "\\{y \\in C^{2}(\\mathbb{R}) \\mid \\forall x \\in \\mathbb{R}\\ (y'' + y = 0)\\} = \\{x \\mapsto c_1\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{(2m)!}x^{2m} + c_2\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{(2m)!}x^{2m} \\mid c_1, c_2 \\in \\mathbb{R}\\}"},
+        {0, 0, "center 0\nlate 0", "true", "",
+         "\\{y \\in C^{2}(\\mathbb{R}) \\mid \\forall x \\in \\mathbb{R}\\ (y'' + y = 0)\\} = \\{x \\mapsto (c_1 + c_2)\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{(2m)!}x^{2m} \\mid c_1, c_2 \\in \\mathbb{R}\\}"},
+        {0, 0, "center 0\nlate 0", "true", "",
+         "\\{y \\in C^{2}(\\mathbb{R}) \\mid \\forall x \\in \\mathbb{R}\\ (y'' + y = 0)\\} = \\{x \\mapsto c_1\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{(2m)!}x^{2m} \\mid c_1 \\in \\mathbb{R}\\}"},
+        {1, 0, "center 0\nlate 0", "false dimension", "",
+         "\\{y \\in C^{2}(\\mathbb{R}) \\mid \\forall x \\in \\mathbb{R}\\ (y'' + y = 0)\\} = \\{x \\mapsto c_1\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{(2m)!}x^{2m} \\mid c_1 \\in \\mathbb{R}\\}"},
+        {0, 0, "center 0\nlate 0", "false dimension", "",
+         "\\{y \\in C^{2}(\\mathbb{R}) \\mid \\forall x \\in \\mathbb{R}\\ (y'' + y = 0)\\} = \\{x \\mapsto c_1\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{(2m)!}x^{2m} + c_2\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{(2m + 1)!}x^{2m + 1} \\mid c_1, c_2 \\in \\mathbb{R}\\}"},
+        {0, 0, "center 0\nlate 0", "false dimension", "",
+         "\\{y \\in C^{2}(\\mathbb{R}) \\mid \\forall x \\in \\mathbb{R}\\ (y'' + y = 0)\\} = \\{x \\mapsto c_1\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{(2m)!}x^{2m} + c_2\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{(2m)!}x^{2m} \\mid c_1, c_2 \\in \\mathbb{R}\\}"},
+        {0, 0, "center 0\nlate 0", "true", "",
+         "\\{y \\in C^{2}(\\mathbb{R}) \\mid \\forall x \\in \\mathbb{R}\\ (y'' + y = 0)\\} = \\{x \\mapsto c_1c_2\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{(2m)!}x^{2m} + c_2\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{(2m + 1)!}x^{2m + 1} \\mid c_1, c_2 \\in \\mathbb{R}\\}"},
+        /* Le confutazioni nominano un coefficiente dell'equazione che non è zero. */
+        {1, 0, "center 0\nlate 0", "false residual 1 0 0", "",
+         "\\{y \\in C^{2}(\\mathbb{R}) \\mid \\forall x \\in \\mathbb{R}\\ (y'' + y = 0)\\} = \\{x \\mapsto c_1\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{(2m + 1)!}x^{2m} + c_2\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{(2m + 1)!}x^{2m + 1} \\mid c_1, c_2 \\in \\mathbb{R}\\}"},
+        {0, 0, "center 0\nlate 0", "false residual 2 0 0", "",
+         "\\{y \\in C^{2}(\\mathbb{R}) \\mid \\forall x \\in \\mathbb{R}\\ (y'' + y = 0)\\} = \\{x \\mapsto c_1\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{(2m + 1)!}x^{2m} + c_2\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{(2m + 1)!}x^{2m + 1} \\mid c_1, c_2 \\in \\mathbb{R}\\}"},
+        {0, 0, "center 0\nlate 0", "false residual 1 1 0", "",
+         "\\{y \\in C^{2}(\\mathbb{R}) \\mid \\forall x \\in \\mathbb{R}\\ (y'' + y = 0)\\} = \\{x \\mapsto c_1\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{(2m + 1)!}x^{2m} + c_2\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{(2m + 1)!}x^{2m + 1} \\mid c_1, c_2 \\in \\mathbb{R}\\}"},
+        {0, 0, "center 0\nlate 0", "false residual 1 0 0", "",
+         "\\{y \\in C^{2}(\\mathbb{R}) \\mid \\forall x \\in \\mathbb{R}\\ (y'' + y = 0)\\} = \\{x \\mapsto c_1\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{(2m)!}x^{2m} + c_2\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{(2m + 1)!}x^{2m + 1} \\mid c_1, c_2 \\in \\mathbb{R}\\}"},
+        {0, 0, "center 0\nlate 0", "false residual 0 0 0", "",
+         "\\{y \\in C^{2}(\\mathbb{R}) \\mid \\forall x \\in \\mathbb{R}\\ (y'' + y = 0)\\} = \\{x \\mapsto c_1\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{(2m)!}x^{2m} + c_2\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{(2m + 1)!}x^{2m + 1} \\mid c_1, c_2 \\in \\mathbb{R}\\}"},
+        /* I dati iniziali tolgono le costanti. */
+        {1, 0, "center 0\nlate 0", "true", "",
+         "\\{y \\in C^{2}(\\mathbb{R}) \\mid \\forall x \\in \\mathbb{R}\\ (y'' + y = 0) \\land y(0) = 2 \\land y'(0) = -3\\} = \\{x \\mapsto 2\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{(2m)!}x^{2m} - 3\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{(2m + 1)!}x^{2m + 1}\\}"},
+        {0, 0, "center 0\nlate 0", "true", "",
+         "\\{y \\in C^{2}(\\mathbb{R}) \\mid \\forall x \\in \\mathbb{R}\\ (y'' + y = 0) \\land y(0) = 2 \\land y'(0) = -3\\} = \\{x \\mapsto 2\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{(2m)!}x^{2m} + 3\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{(2m + 1)!}x^{2m + 1}\\}"},
+        {1, 0, "center 0\nlate 0", "false initial 0 1", "",
+         "\\{y \\in C^{2}(\\mathbb{R}) \\mid \\forall x \\in \\mathbb{R}\\ (y'' + y = 0) \\land y(0) = 2 \\land y'(0) = -3\\} = \\{x \\mapsto 2\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{(2m)!}x^{2m} + 3\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{(2m + 1)!}x^{2m + 1}\\}"},
+        {0, 0, "center 0\nlate 0", "false initial 0 0", "",
+         "\\{y \\in C^{2}(\\mathbb{R}) \\mid \\forall x \\in \\mathbb{R}\\ (y'' + y = 0) \\land y(0) = 2 \\land y'(0) = -3\\} = \\{x \\mapsto 2\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{(2m)!}x^{2m} + 3\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{(2m + 1)!}x^{2m + 1}\\}"},
+        {0, 0, "center 0\nlate 0", "true", "",
+         "\\{y \\in C^{2}(\\mathbb{R}) \\mid \\forall x \\in \\mathbb{R}\\ (y'' + y = 0) \\land y(0) = 2 \\land y'(0) = -3\\} = \\{x \\mapsto c_1\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{(2m)!}x^{2m} + c_2\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{(2m + 1)!}x^{2m + 1} \\mid c_1, c_2 \\in \\mathbb{R}\\}"},
+        {1, 0, "center 0\nlate 0", "true", "",
+         "\\{y \\in C^{2}(\\mathbb{R}) \\mid \\forall x \\in \\mathbb{R}\\ (y'' + y = 0) \\land y(0) = 2\\} = \\{x \\mapsto 2\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{(2m)!}x^{2m} + c\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{(2m + 1)!}x^{2m + 1} \\mid c \\in \\mathbb{R}\\}"},
+        {0, 0, "center 0\nlate 0", "true", "",
+         "\\{y \\in C^{2}(\\mathbb{R}) \\mid \\forall x \\in \\mathbb{R}\\ (y'' + y = 0) \\land y(0) = 2\\} = \\{x \\mapsto 2\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{(2m)!}x^{2m} + c\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{(2m)!}x^{2m} \\mid c \\in \\mathbb{R}\\}"},
+        {0, 0, "center 0\nlate 0", "true", "",
+         "\\{y \\in C^{2}(\\mathbb{R}) \\mid \\forall x \\in \\mathbb{R}\\ (y'' + y = 0) \\land y(1) = 2\\} = \\{x \\mapsto 2\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{(2m)!}x^{2m} + c\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{(2m + 1)!}x^{2m + 1} \\mid c \\in \\mathbb{R}\\}"},
+        /* Una sola funzione in S. */
+        {1, 0, "center 0\nlate 0", "true", "",
+         "(x \\mapsto \\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{(2m)!}x^{2m}) \\in \\{y \\in C^{2}(\\mathbb{R}) \\mid \\forall x \\in \\mathbb{R}\\ (y'' + y = 0)\\}"},
+        {0, 0, "center 0\nlate 0", "true", "",
+         "(x \\mapsto \\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{(2m)!}x^{2m}) \\in \\{y \\in C^{2}(\\mathbb{R}) \\mid \\forall x \\in \\mathbb{R}\\ (y'' = 0)\\}"},
+        {1, 0, "center 0\nlate 0", "false residual 0 0 0", "",
+         "(x \\mapsto \\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{(2m)!}x^{2m}) \\in \\{y \\in C^{2}(\\mathbb{R}) \\mid \\forall x \\in \\mathbb{R}\\ (y'' = 0)\\}"},
+        {0, 0, "center 0\nlate 0", "false dimension", "",
+         "(x \\mapsto \\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{(2m)!}x^{2m}) \\in \\{y \\in C^{2}(\\mathbb{R}) \\mid \\forall x \\in \\mathbb{R}\\ (y'' + y = 0)\\}"},
+        /* La richiesta con la sua risposta. */
+        {1, 0, "center 0\nlate 0", "true", "\\{x \\mapsto c_1\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{(2m)!}x^{2m} + c_2\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{(2m + 1)!}x^{2m + 1} \\mid c_1, c_2 \\in \\mathbb{R}\\}",
+         "\\{y \\in C^{2}(\\mathbb{R}) \\mid \\forall x \\in \\mathbb{R}\\ (y'' + y = 0)\\}"},
+        {0, 0, "center 0\nlate 0", "true", "\\{x \\mapsto c_1\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{(2m + 1)!}x^{2m} + c_2\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{(2m + 1)!}x^{2m + 1} \\mid c_1, c_2 \\in \\mathbb{R}\\}",
+         "\\{y \\in C^{2}(\\mathbb{R}) \\mid \\forall x \\in \\mathbb{R}\\ (y'' + y = 0)\\}"},
+        {0, 0, "center 0\nlate 0", "false residual 1 0 0", "\\{x \\mapsto c_1\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{(2m + 1)!}x^{2m} + c_2\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{(2m + 1)!}x^{2m + 1} \\mid c_1, c_2 \\in \\mathbb{R}\\}",
+         "\\{y \\in C^{2}(\\mathbb{R}) \\mid \\forall x \\in \\mathbb{R}\\ (y'' + y = 0)\\}"},
+        /* Un fattore 0, un esponente 0 o una semplificazione non cancellano una parte che non è
+         * definita, o che non converge, su tutto I: le prime due famiglie sono giuste, le altre
+         * no, e un tempo erano accettate. */
+        {1, 0, "center 0\nlate 0", "true", "",
+         "\\{y \\in C^{2}(\\mathbb{R}) \\mid \\forall x \\in \\mathbb{R}\\ (y'' + y = 0)\\} = \\{x \\mapsto c_1(\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{(2m)!}x^{2m} + 0\\sum_{m=0}^{\\infty} \\frac{1}{m!}x^{m}) + c_2\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{(2m + 1)!}x^{2m + 1} \\mid c_1, c_2 \\in \\mathbb{R}\\}"},
+        {1, 0, "center 0\nlate 0", "true", "",
+         "\\{y \\in C^{2}(\\mathbb{R}) \\mid \\forall x \\in \\mathbb{R}\\ (y'' + y = 0)\\} = \\{x \\mapsto c_1((\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{(2m)!}x^{2m})(x + 1)^{0}) + c_2\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{(2m + 1)!}x^{2m + 1} \\mid c_1, c_2 \\in \\mathbb{R}\\}"},
+        {0, 0, "center 0\nlate 0", "true", "",
+         "\\{y \\in C^{2}(\\mathbb{R}) \\mid \\forall x \\in \\mathbb{R}\\ (y'' + y = 0)\\} = \\{x \\mapsto c_1(\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{(2m)!}x^{2m} + 0\\sum_{m=0}^{\\infty} \\frac{1}{mm!}x^{m}) + c_2\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{(2m + 1)!}x^{2m + 1} \\mid c_1, c_2 \\in \\mathbb{R}\\}"},
+        {0, 0, "center 0\nlate 0", "true", "",
+         "\\{y \\in C^{2}(\\mathbb{R}) \\mid \\forall x \\in \\mathbb{R}\\ (y'' + y = 0)\\} = \\{x \\mapsto c_1(\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{(2m)!}x^{2m} + 0\\sum_{m=0}^{\\infty} \\frac{1}{(m - 40)m!}x^{m}) + c_2\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{(2m + 1)!}x^{2m + 1} \\mid c_1, c_2 \\in \\mathbb{R}\\}"},
+        {0, 0, "center 0\nlate 0", "true", "",
+         "\\{y \\in C^{2}(\\mathbb{R}) \\mid \\forall x \\in \\mathbb{R}\\ (y'' + y = 0)\\} = \\{x \\mapsto c_1(\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{(2m)!}x^{2m} + 0\\sum_{m=0}^{\\infty} x^{m}) + c_2\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{(2m + 1)!}x^{2m + 1} \\mid c_1, c_2 \\in \\mathbb{R}\\}"},
+        {0, 0, "center 0\nlate 0", "true", "",
+         "\\{y \\in C^{2}(\\mathbb{R}) \\mid \\forall x \\in \\mathbb{R}\\ (y'' + y = 0)\\} = \\{x \\mapsto c_1((\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{(2m)!}x^{2m})(\\ln(x))^{0}) + c_2\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{(2m + 1)!}x^{2m + 1} \\mid c_1, c_2 \\in \\mathbb{R}\\}"},
+        {0, 0, "center 0\nlate 0", "true", "",
+         "\\{y \\in C^{2}(\\mathbb{R}) \\mid \\forall x \\in \\mathbb{R}\\ (y'' + y = 0)\\} = \\{x \\mapsto c_1((\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{(2m)!}x^{2m})(\\frac{1}{x})^{0}) + c_2\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{(2m + 1)!}x^{2m + 1} \\mid c_1, c_2 \\in \\mathbb{R}\\}"},
+        {0, 0, "center 0\nlate 0", "true", "",
+         "\\{y \\in C^{2}(\\mathbb{R}) \\mid \\forall x \\in \\mathbb{R}\\ (y'' + y = 0)\\} = \\{x \\mapsto c_1((\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{(2m)!}x^{2m})(\\sum_{m=0}^{\\infty} x^{m})^{0}) + c_2\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{(2m + 1)!}x^{2m + 1} \\mid c_1, c_2 \\in \\mathbb{R}\\}"},
+        {0, 0, "center 0\nlate 0", "true", "",
+         "\\{y \\in C^{2}(\\mathbb{R}) \\mid \\forall x \\in \\mathbb{R}\\ (y'' + y = 0)\\} = \\{x \\mapsto c_1(\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}x^{4m}}{(2m)!x^{2m}}) + c_2\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{(2m + 1)!}x^{2m + 1} \\mid c_1, c_2 \\in \\mathbb{R}\\}"},
+        {0, 0, "center 0\nlate 0", "true", "",
+         "\\{y \\in C^{2}(\\mathbb{R}) \\mid \\forall x \\in \\mathbb{R}\\ (y'' + y = 0)\\} = \\{x \\mapsto c_1(\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{(2m)!}x^{2m + 1}x^{-1}) + c_2\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{(2m + 1)!}x^{2m + 1} \\mid c_1, c_2 \\in \\mathbb{R}\\}"},
+        /* Airy: i coefficienti sono prodotti. */
+        {1, 0, "center 0\nlate 0", "true", "",
+         "\\{y \\in C^{2}(\\mathbb{R}) \\mid \\forall x \\in \\mathbb{R}\\ (y'' - xy = 0)\\} = \\{x \\mapsto c_1\\sum_{m=0}^{\\infty} \\frac{x^{3m}}{\\prod_{j=1}^{m} (3j - 1)3j} + c_2\\sum_{m=0}^{\\infty} \\frac{x^{3m + 1}}{\\prod_{j=1}^{m} 3j(3j + 1)} \\mid c_1, c_2 \\in \\mathbb{R}\\}"},
+        {0, 0, "center 0\nlate 0", "true", "",
+         "\\{y \\in C^{2}(\\mathbb{R}) \\mid \\forall x \\in \\mathbb{R}\\ (y'' - xy = 0)\\} = \\{x \\mapsto c_1\\sum_{m=0}^{\\infty} \\frac{x^{3m}}{\\prod_{j=1}^{m} (3j + 1)3j} + c_2\\sum_{m=0}^{\\infty} \\frac{x^{3m + 1}}{\\prod_{j=1}^{m} 3j(3j + 1)} \\mid c_1, c_2 \\in \\mathbb{R}\\}"},
+        {0, 0, "center 0\nlate 0", "true", "",
+         "\\{y \\in C^{2}(\\mathbb{R}) \\mid \\forall x \\in \\mathbb{R}\\ (y'' - xy = 0)\\} = \\{x \\mapsto c_1\\sum_{m=0}^{\\infty} \\frac{x^{3m}}{\\prod_{j=1}^{m + 1} (3j - 1)3j} + c_2\\sum_{m=0}^{\\infty} \\frac{x^{3m + 1}}{\\prod_{j=1}^{m} 3j(3j + 1)} \\mid c_1, c_2 \\in \\mathbb{R}\\}"},
+        {0, 0, "center 0\nlate 0", "true", "",
+         "\\{y \\in C^{2}(\\mathbb{R}) \\mid \\forall x \\in \\mathbb{R}\\ (y'' - xy = 0)\\} = \\{x \\mapsto c_1\\sum_{m=0}^{\\infty} \\frac{x^{3m}}{\\prod_{j=2}^{m} (3j - 1)3j} + c_2\\sum_{m=0}^{\\infty} \\frac{x^{3m + 1}}{\\prod_{j=1}^{m} 3j(3j + 1)} \\mid c_1, c_2 \\in \\mathbb{R}\\}"},
+        {0, 0, "center 0\nlate 0", "true", "",
+         "\\{y \\in C^{2}(\\mathbb{R}) \\mid \\forall x \\in \\mathbb{R}\\ (y'' - xy = 0)\\} = \\{x \\mapsto c_1\\sum_{m=0}^{\\infty} \\frac{x^{3m}}{\\prod_{j=1}^{m} (3j - 3)3j} + c_2\\sum_{m=0}^{\\infty} \\frac{x^{3m + 1}}{\\prod_{j=1}^{m} 3j(3j + 1)} \\mid c_1, c_2 \\in \\mathbb{R}\\}"},
+        /* Un altro centro. */
+        {1, 0, "center 1\nlate 0", "true", "",
+         "\\{y \\in C^{2}(\\mathbb{R}) \\mid \\forall x \\in \\mathbb{R}\\ (y'' - (x - 1)y = 0)\\} = \\{x \\mapsto c_1\\sum_{m=0}^{\\infty} \\frac{(x - 1)^{3m}}{\\prod_{j=1}^{m} (3j - 1)3j} + c_2\\sum_{m=0}^{\\infty} \\frac{(x - 1)^{3m + 1}}{\\prod_{j=1}^{m} 3j(3j + 1)} \\mid c_1, c_2 \\in \\mathbb{R}\\}"},
+        {0, 0, "center 0\nlate 0", "true", "",
+         "\\{y \\in C^{2}(\\mathbb{R}) \\mid \\forall x \\in \\mathbb{R}\\ (y'' - (x - 1)y = 0)\\} = \\{x \\mapsto c_1\\sum_{m=0}^{\\infty} \\frac{(x - 1)^{3m}}{\\prod_{j=1}^{m} (3j - 1)3j} + c_2\\sum_{m=0}^{\\infty} \\frac{(x - 1)^{3m + 1}}{\\prod_{j=1}^{m} 3j(3j + 1)} \\mid c_1, c_2 \\in \\mathbb{R}\\}"},
+        {0, 0, "center 0\nlate 0", "true", "",
+         "\\{y \\in C^{2}(\\mathbb{R}) \\mid \\forall x \\in \\mathbb{R}\\ (y'' - (x - 1)y = 0)\\} = \\{x \\mapsto c_1\\sum_{m=0}^{\\infty} \\frac{x^{3m}}{\\prod_{j=1}^{m} (3j - 1)3j} + c_2\\sum_{m=0}^{\\infty} \\frac{x^{3m + 1}}{\\prod_{j=1}^{m} 3j(3j + 1)} \\mid c_1, c_2 \\in \\mathbb{R}\\}"},
+        {0, 0, "center 1\nlate 0", "true", "",
+         "\\{y \\in C^{2}(\\mathbb{R}) \\mid \\forall x \\in \\mathbb{R}\\ (y'' - xy = 0)\\} = \\{x \\mapsto c_1\\sum_{m=0}^{\\infty} \\frac{(x - 1)^{3m}}{\\prod_{j=1}^{m} (3j - 1)3j} + c_2\\sum_{m=0}^{\\infty} \\frac{(x - 1)^{3m + 1}}{\\prod_{j=1}^{m} 3j(3j + 1)} \\mid c_1, c_2 \\in \\mathbb{R}\\}"},
+        /* L'intervallo deve stare nel disco di convergenza. */
+        {1, 0, "center 0\nlate 0", "true", "",
+         "\\{y \\in C^{2}((-1, 1)) \\mid \\forall x \\in (-1, 1)\\ ((1 + x^{2})y'' + 6xy' + 6y = 0)\\} = \\{x \\mapsto c_1\\sum_{m=0}^{\\infty} (-1)^{m}(2m + 1)x^{2m} + c_2\\sum_{m=0}^{\\infty} (-1)^{m}(m + 1)x^{2m + 1} \\mid c_1, c_2 \\in \\mathbb{R}\\}"},
+        {1, 0, "center 0\nlate 0", "true", "",
+         "\\{y \\in C^{2}((-\\frac{1}{2}, 1)) \\mid \\forall x \\in (-\\frac{1}{2}, 1)\\ ((1 + x^{2})y'' + 6xy' + 6y = 0)\\} = \\{x \\mapsto c_1\\sum_{m=0}^{\\infty} (-1)^{m}(2m + 1)x^{2m} + c_2\\sum_{m=0}^{\\infty} (-1)^{m}(m + 1)x^{2m + 1} \\mid c_1, c_2 \\in \\mathbb{R}\\}"},
+        {0, 0, "center 0\nlate 0", "true", "",
+         "\\{y \\in C^{2}((-1, 2)) \\mid \\forall x \\in (-1, 2)\\ ((1 + x^{2})y'' + 6xy' + 6y = 0)\\} = \\{x \\mapsto c_1\\sum_{m=0}^{\\infty} (-1)^{m}(2m + 1)x^{2m} + c_2\\sum_{m=0}^{\\infty} (-1)^{m}(m + 1)x^{2m + 1} \\mid c_1, c_2 \\in \\mathbb{R}\\}"},
+        {0, 0, "center 0\nlate 0", "true", "",
+         "\\{y \\in C^{2}((-\\frac{3}{2}, 1)) \\mid \\forall x \\in (-\\frac{3}{2}, 1)\\ ((1 + x^{2})y'' + 6xy' + 6y = 0)\\} = \\{x \\mapsto c_1\\sum_{m=0}^{\\infty} (-1)^{m}(2m + 1)x^{2m} + c_2\\sum_{m=0}^{\\infty} (-1)^{m}(m + 1)x^{2m + 1} \\mid c_1, c_2 \\in \\mathbb{R}\\}"},
+        {0, 0, "center 0\nlate 0", "true", "",
+         "\\{y \\in C^{2}(\\mathbb{R}) \\mid \\forall x \\in \\mathbb{R}\\ ((1 + x^{2})y'' + 6xy' + 6y = 0)\\} = \\{x \\mapsto c_1\\sum_{m=0}^{\\infty} (-1)^{m}(2m + 1)x^{2m} + c_2\\sum_{m=0}^{\\infty} (-1)^{m}(m + 1)x^{2m + 1} \\mid c_1, c_2 \\in \\mathbb{R}\\}"},
+        /* Una soluzione che finisce accanto a una che non finisce, e il coefficiente che si annulla in un
+         * estremo. */
+        {1, 0, "center 0\nlate 0", "true", "",
+         "\\{y \\in C^{2}((-1, 1)) \\mid \\forall x \\in (-1, 1)\\ ((1 - x^{2})y'' - 2xy' + 2y = 0)\\} = \\{x \\mapsto c_1x + c_2\\sum_{m=0}^{\\infty} \\frac{1}{2m - 1}x^{2m} \\mid c_1, c_2 \\in \\mathbb{R}\\}"},
+        {0, 0, "center 0\nlate 0", "true", "",
+         "\\{y \\in C^{2}((-1, 1)) \\mid \\forall x \\in (-1, 1)\\ ((1 - x^{2})y'' - 2xy' + 2y = 0)\\} = \\{x \\mapsto c_1x^{2} + c_2\\sum_{m=0}^{\\infty} \\frac{1}{2m - 1}x^{2m} \\mid c_1, c_2 \\in \\mathbb{R}\\}"},
+        {0, 0, "center 0\nlate 0", "true", "",
+         "\\{y \\in C^{2}((-1, 1)) \\mid \\forall x \\in (-1, 1)\\ ((1 - x^{2})y'' - 2xy' + 2y = 0)\\} = \\{x \\mapsto c_1x + c_2\\sum_{m=0}^{\\infty} \\frac{1}{m - 1}x^{2m} \\mid c_1, c_2 \\in \\mathbb{R}\\}"},
+        {0, 0, "center 0\nlate 0", "true", "",
+         "\\{y \\in C^{2}((-2, 1)) \\mid \\forall x \\in (-2, 1)\\ ((1 - x^{2})y'' - 2xy' + 2y = 0)\\} = \\{x \\mapsto c_1x + c_2\\sum_{m=0}^{\\infty} \\frac{1}{2m - 1}x^{2m} \\mid c_1, c_2 \\in \\mathbb{R}\\}"},
+        {0, 0, "center 0\nlate 0", "false dimension", "",
+         "\\{y \\in C^{2}((-2, 2)) \\mid \\forall x \\in (-2, 2)\\ ((1 - x^{2})y'' - 2xy' + 2y = 0)\\} = \\{x \\mapsto c_1x \\mid c_1 \\in \\mathbb{R}\\}"},
+        {1, 0, "center 0\nlate 0", "false dimension", "",
+         "\\{y \\in C^{2}((-1, 1)) \\mid \\forall x \\in (-1, 1)\\ ((1 - x^{2})y'' - 2xy' + 2y = 0)\\} = \\{x \\mapsto c_1x \\mid c_1 \\in \\mathbb{R}\\}"},
+        /* Esponenti frazionari: solo a destra del centro. */
+        {1, 0, "center 0\nlate 0", "true", "",
+         "\\{y \\in C^{2}((0, \\infty)) \\mid \\forall x \\in (0, \\infty)\\ (x^{2}y'' + xy' + (x^{2} - \\frac{1}{9})y = 0)\\} = \\{x \\mapsto c_1x^{\\frac{1}{3}}\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{4^{m}m!\\prod_{j=1}^{m} (j + \\frac{1}{3})}x^{2m} + c_2x^{-\\frac{1}{3}}\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{4^{m}m!\\prod_{j=1}^{m} (j - \\frac{1}{3})}x^{2m} \\mid c_1, c_2 \\in \\mathbb{R}\\}"},
+        {1, 0, "center 0\nlate 0", "true", "",
+         "\\{y \\in C^{2}((0, 5)) \\mid \\forall x \\in (0, 5)\\ (x^{2}y'' + xy' + (x^{2} - \\frac{1}{9})y = 0)\\} = \\{x \\mapsto c_1x^{\\frac{1}{3}}\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{4^{m}m!\\prod_{j=1}^{m} (j + \\frac{1}{3})}x^{2m} + c_2x^{-\\frac{1}{3}}\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{4^{m}m!\\prod_{j=1}^{m} (j - \\frac{1}{3})}x^{2m} \\mid c_1, c_2 \\in \\mathbb{R}\\}"},
+        {1, 0, "center 0\nlate 0", "true", "",
+         "\\{y \\in C^{2}((2, 5)) \\mid \\forall x \\in (2, 5)\\ (x^{2}y'' + xy' + (x^{2} - \\frac{1}{9})y = 0)\\} = \\{x \\mapsto c_1x^{\\frac{1}{3}}\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{4^{m}m!\\prod_{j=1}^{m} (j + \\frac{1}{3})}x^{2m} + c_2x^{-\\frac{1}{3}}\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{4^{m}m!\\prod_{j=1}^{m} (j - \\frac{1}{3})}x^{2m} \\mid c_1, c_2 \\in \\mathbb{R}\\}"},
+        {0, 0, "center 0\nlate 0", "true", "",
+         "\\{y \\in C^{2}(\\mathbb{R}) \\mid \\forall x \\in \\mathbb{R}\\ (x^{2}y'' + xy' + (x^{2} - \\frac{1}{9})y = 0)\\} = \\{x \\mapsto c_1x^{\\frac{1}{3}}\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{4^{m}m!\\prod_{j=1}^{m} (j + \\frac{1}{3})}x^{2m} + c_2x^{-\\frac{1}{3}}\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{4^{m}m!\\prod_{j=1}^{m} (j - \\frac{1}{3})}x^{2m} \\mid c_1, c_2 \\in \\mathbb{R}\\}"},
+        {0, 0, "center 0\nlate 0", "true", "",
+         "\\{y \\in C^{2}((-\\infty, 0)) \\mid \\forall x \\in (-\\infty, 0)\\ (x^{2}y'' + xy' + (x^{2} - \\frac{1}{9})y = 0)\\} = \\{x \\mapsto c_1x^{\\frac{1}{3}}\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{4^{m}m!\\prod_{j=1}^{m} (j + \\frac{1}{3})}x^{2m} + c_2x^{-\\frac{1}{3}}\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{4^{m}m!\\prod_{j=1}^{m} (j - \\frac{1}{3})}x^{2m} \\mid c_1, c_2 \\in \\mathbb{R}\\}"},
+        {0, 0, "center 0\nlate 0", "true", "",
+         "\\{y \\in C^{2}((0, \\infty)) \\mid \\forall x \\in (0, \\infty)\\ (x^{2}y'' + xy' + (x^{2} - \\frac{1}{9})y = 0)\\} = \\{x \\mapsto c_1x^{\\frac{1}{3}}\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{4^{m}m!\\prod_{j=1}^{m} (j + \\frac{1}{3})}x^{2m} + c_2x^{-\\frac{1}{3}}\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{4^{m}m!\\prod_{j=1}^{m} (j + \\frac{1}{3})}x^{2m} \\mid c_1, c_2 \\in \\mathbb{R}\\}"},
+        {0, 0, "center 0\nlate 0", "true", "",
+         "\\{y \\in C^{2}((0, \\infty)) \\mid \\forall x \\in (0, \\infty)\\ (x^{2}y'' + xy' + (x^{2} - \\frac{1}{9})y = 0)\\} = \\{x \\mapsto c_1x^{\\frac{1}{3}}\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{4^{m}m!\\prod_{j=1}^{m} (j + \\frac{1}{3})}x^{2m} + c_2x^{-\\frac{1}{3}}\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{2^{m}m!\\prod_{j=1}^{m} (j - \\frac{1}{3})}x^{2m} \\mid c_1, c_2 \\in \\mathbb{R}\\}"},
+        {0, 0, "center 0\nlate 0", "true", "",
+         "\\{y \\in C^{2}((0, \\infty)) \\mid \\forall x \\in (0, \\infty)\\ (x^{2}y'' + xy' + (x^{2} - \\frac{1}{9})y = 0)\\} = \\{x \\mapsto c_1x^{\\frac{1}{3}}\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{4^{m}m!\\prod_{j=1}^{m} (j + \\frac{1}{3})}x^{2m} + c_2x^{\\frac{1}{3}}\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{4^{m}m!\\prod_{j=1}^{m} (j + \\frac{1}{3})}x^{2m} \\mid c_1, c_2 \\in \\mathbb{R}\\}"},
+        {1, 0, "center 0\nlate 0", "false residual 1 (/ 7 3) 0", "",
+         "\\{y \\in C^{2}((0, \\infty)) \\mid \\forall x \\in (0, \\infty)\\ (x^{2}y'' + xy' + (x^{2} - \\frac{1}{9})y = 0)\\} = \\{x \\mapsto c_1x^{\\frac{1}{3}}\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{2^{m}m!\\prod_{j=1}^{m} (j + \\frac{1}{3})}x^{2m} + c_2x^{-\\frac{1}{3}}\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{4^{m}m!\\prod_{j=1}^{m} (j - \\frac{1}{3})}x^{2m} \\mid c_1, c_2 \\in \\mathbb{R}\\}"},
+        /* Il logaritmo e le somme armoniche. */
+        {1, 0, "center 0\nlate 0", "true", "",
+         "\\{y \\in C^{2}((0, \\infty)) \\mid \\forall x \\in (0, \\infty)\\ (xy'' + y' + xy = 0)\\} = \\{x \\mapsto c_1\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{4^{m}(m!)^{2}}x^{2m} + c_2(\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{4^{m}(m!)^{2}}x^{2m}\\ln x - \\sum_{m=1}^{\\infty} \\frac{(-1)^{m}}{4^{m}(m!)^{2}}(\\sum_{j=1}^{m} \\frac{1}{j})x^{2m}) \\mid c_1, c_2 \\in \\mathbb{R}\\}"},
+        {1, 0, "center 0\nlate 0", "true", "",
+         "\\{y \\in C^{2}((0, \\infty)) \\mid \\forall x \\in (0, \\infty)\\ (xy'' + y' + xy = 0)\\} = \\{x \\mapsto c_1\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{4^{m}(m!)^{2}}x^{2m} + c_2(\\ln x\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{4^{m}(m!)^{2}}x^{2m} - \\sum_{m=1}^{\\infty} \\frac{(-1)^{m}}{4^{m}(m!)^{2}}(\\sum_{j=1}^{m} \\frac{1}{j})x^{2m}) \\mid c_1, c_2 \\in \\mathbb{R}\\}"},
+        {0, 0, "center 0\nlate 0", "true", "",
+         "\\{y \\in C^{2}((0, \\infty)) \\mid \\forall x \\in (0, \\infty)\\ (xy'' + y' + xy = 0)\\} = \\{x \\mapsto c_1\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{4^{m}(m!)^{2}}x^{2m} + c_2(\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{4^{m}(m!)^{2}}x^{2m}\\ln x + \\sum_{m=1}^{\\infty} \\frac{(-1)^{m}}{4^{m}(m!)^{2}}(\\sum_{j=1}^{m} \\frac{1}{j})x^{2m}) \\mid c_1, c_2 \\in \\mathbb{R}\\}"},
+        {0, 0, "center 0\nlate 0", "true", "",
+         "\\{y \\in C^{2}((0, \\infty)) \\mid \\forall x \\in (0, \\infty)\\ (xy'' + y' + xy = 0)\\} = \\{x \\mapsto c_1\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{4^{m}(m!)^{2}}x^{2m} + c_2(\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{4^{m}(m!)^{2}}x^{2m}\\ln x - \\sum_{m=1}^{\\infty} \\frac{(-1)^{m}}{4^{m}(m!)^{2}}(\\sum_{j=1}^{m} \\frac{2}{j})x^{2m}) \\mid c_1, c_2 \\in \\mathbb{R}\\}"},
+        {0, 0, "center 0\nlate 0", "true", "",
+         "\\{y \\in C^{2}((0, \\infty)) \\mid \\forall x \\in (0, \\infty)\\ (xy'' + y' + xy = 0)\\} = \\{x \\mapsto c_1\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{4^{m}(m!)^{2}}x^{2m} + c_2\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{4^{m}(m!)^{2}}x^{2m}\\ln x \\mid c_1, c_2 \\in \\mathbb{R}\\}"},
+        {1, 0, "center 0\nlate 0", "false residual 2 1 0", "",
+         "\\{y \\in C^{2}((0, \\infty)) \\mid \\forall x \\in (0, \\infty)\\ (xy'' + y' + xy = 0)\\} = \\{x \\mapsto c_1\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{4^{m}(m!)^{2}}x^{2m} + c_2\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{4^{m}(m!)^{2}}x^{2m}\\ln x \\mid c_1, c_2 \\in \\mathbb{R}\\}"},
+        {0, 0, "center 0\nlate 0", "false residual 2 1 1", "",
+         "\\{y \\in C^{2}((0, \\infty)) \\mid \\forall x \\in (0, \\infty)\\ (xy'' + y' + xy = 0)\\} = \\{x \\mapsto c_1\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{4^{m}(m!)^{2}}x^{2m} + c_2\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{4^{m}(m!)^{2}}x^{2m}\\ln x \\mid c_1, c_2 \\in \\mathbb{R}\\}"},
+        {0, 0, "center 0\nlate 0", "true", "",
+         "\\{y \\in C^{2}(\\mathbb{R}) \\mid \\forall x \\in \\mathbb{R}\\ (xy'' + y' + xy = 0)\\} = \\{x \\mapsto c_1\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{4^{m}(m!)^{2}}x^{2m} + c_2(\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{4^{m}(m!)^{2}}x^{2m}\\ln x - \\sum_{m=1}^{\\infty} \\frac{(-1)^{m}}{4^{m}(m!)^{2}}(\\sum_{j=1}^{m} \\frac{1}{j})x^{2m}) \\mid c_1, c_2 \\in \\mathbb{R}\\}"},
+        {0, 0, "center 0\nlate 0", "false dimension", "",
+         "\\{y \\in C^{2}((-1, 1)) \\mid \\forall x \\in (-1, 1)\\ (xy'' + y' + xy = 0)\\} = \\{x \\mapsto c_1\\sum_{m=0}^{\\infty} \\frac{(-1)^{m}}{4^{m}(m!)^{2}}x^{2m} \\mid c_1 \\in \\mathbb{R}\\}"},
+        /* Radici che differiscono di un intero. */
+        {1, 0, "center 0\nlate 0", "true", "",
+         "\\{y \\in C^{2}((0, \\infty)) \\mid \\forall x \\in (0, \\infty)\\ (xy'' - y = 0)\\} = \\{x \\mapsto c_1\\sum_{m=0}^{\\infty} \\frac{1}{m!(m + 1)!}x^{m + 1} + c_2(\\sum_{m=0}^{\\infty} \\frac{1}{m!(m + 1)!}x^{m + 1}\\ln x + 1 - \\sum_{m=2}^{\\infty} \\frac{1}{m!(m - 1)!}(\\sum_{j=2}^{m} \\frac{2j - 1}{j(j - 1)})x^{m}) \\mid c_1, c_2 \\in \\mathbb{R}\\}"},
+        {1, 0, "center 0\nlate 2", "true", "",
+         "\\{y \\in C^{2}((0, \\infty)) \\mid \\forall x \\in (0, \\infty)\\ (xy'' - y = 0)\\} = \\{x \\mapsto c_1\\sum_{m=0}^{\\infty} \\frac{1}{m!(m + 1)!}x^{m + 1} + c_2(\\sum_{m=0}^{\\infty} \\frac{1}{m!(m + 1)!}x^{m + 1}\\ln x + 1 - \\sum_{m=2}^{\\infty} \\frac{1}{m!(m - 1)!}(\\sum_{j=2}^{m} \\frac{2j - 1}{j(j - 1)})x^{m}) \\mid c_1, c_2 \\in \\mathbb{R}\\}"},
+        {0, 0, "center 0\nlate 0", "true", "",
+         "\\{y \\in C^{2}((0, \\infty)) \\mid \\forall x \\in (0, \\infty)\\ (xy'' - y = 0)\\} = \\{x \\mapsto c_1\\sum_{m=0}^{\\infty} \\frac{1}{m!(m + 1)!}x^{m + 1} + c_2(\\sum_{m=0}^{\\infty} \\frac{1}{m!(m + 1)!}x^{m + 1}\\ln x + 2 - \\sum_{m=2}^{\\infty} \\frac{1}{m!(m - 1)!}(\\sum_{j=2}^{m} \\frac{2j - 1}{j(j - 1)})x^{m}) \\mid c_1, c_2 \\in \\mathbb{R}\\}"},
+        {0, 0, "center 0\nlate 0", "true", "",
+         "\\{y \\in C^{2}((0, \\infty)) \\mid \\forall x \\in (0, \\infty)\\ (xy'' - y = 0)\\} = \\{x \\mapsto c_1\\sum_{m=0}^{\\infty} \\frac{1}{m!(m + 1)!}x^{m + 1} + c_2(\\sum_{m=0}^{\\infty} \\frac{1}{m!(m + 1)!}x^{m + 1}\\ln x + 1 - \\sum_{m=2}^{\\infty} \\frac{1}{m!(m - 1)!}(\\sum_{j=2}^{m} \\frac{2j + 1}{j(j - 1)})x^{m}) \\mid c_1, c_2 \\in \\mathbb{R}\\}"},
+        {0, 0, "center 0\nlate 0", "true", "",
+         "\\{y \\in C^{2}((0, \\infty)) \\mid \\forall x \\in (0, \\infty)\\ (xy'' - y = 0)\\} = \\{x \\mapsto c_1\\sum_{m=0}^{\\infty} \\frac{1}{m!(m + 1)!}x^{m + 1} + c_2(\\sum_{m=0}^{\\infty} \\frac{1}{m!(m + 1)!}x^{m + 1}\\ln x + 1 - \\sum_{m=2}^{\\infty} \\frac{1}{m!(m - 1)!}(\\sum_{j=1}^{m} \\frac{2j - 1}{j(j - 1)})x^{m}) \\mid c_1, c_2 \\in \\mathbb{R}\\}"},
+        /* Con m = 1 la somma interna è vuota: l'addendo in più vale zero. */
+        {1, 0, "center 0\nlate 0", "true", "",
+         "\\{y \\in C^{2}((0, \\infty)) \\mid \\forall x \\in (0, \\infty)\\ (xy'' - y = 0)\\} = \\{x \\mapsto c_1\\sum_{m=0}^{\\infty} \\frac{1}{m!(m + 1)!}x^{m + 1} + c_2(\\sum_{m=0}^{\\infty} \\frac{1}{m!(m + 1)!}x^{m + 1}\\ln x + 1 - \\sum_{m=1}^{\\infty} \\frac{1}{m!(m - 1)!}(\\sum_{j=2}^{m} \\frac{2j - 1}{j(j - 1)})x^{m}) \\mid c_1, c_2 \\in \\mathbb{R}\\}"},
+        {0, 0, "center 0\nlate 0", "true", "",
+         "\\{y \\in C^{2}((0, \\infty)) \\mid \\forall x \\in (0, \\infty)\\ (xy'' - y = 0)\\} = \\{x \\mapsto c_1\\sum_{m=0}^{\\infty} \\frac{1}{m!(m + 1)!}x^{m + 1} + c_2(\\sum_{m=0}^{\\infty} \\frac{1}{m!(m + 1)!}x^{m + 1}\\ln x + 1 - \\sum_{m=3}^{\\infty} \\frac{1}{m!(m - 1)!}(\\sum_{j=2}^{m} \\frac{2j - 1}{j(j - 1)})x^{m}) \\mid c_1, c_2 \\in \\mathbb{R}\\}"},
+        /* 605. Lo sviluppo in un punto ordinario: il grado del divisore e ogni coefficiente contano. */
+        {1, 1, "roots 1 0", "true", "",
+         "\\forall y \\in \\{y \\in C^{2}(\\mathbb{R}) \\mid \\forall x \\in \\mathbb{R}\\ (y'' + y = 0) \\land y(0) = 1 \\land y'(0) = 0\\}\\ (\\lim_{x \\to 0} \\frac{y(x) - (1 - \\frac{x^{2}}{2} + \\frac{x^{4}}{24})}{x^{5}} = 0)"},
+        {1, 1, "roots 1 0", "true", "",
+         "\\displaystyle \\forall y \\in \\{y \\in C^{2}(\\mathbb{R}) \\mid \\forall x \\in \\mathbb{R}\\ (y'' + y = 0) \\land y(0) = 1 \\land y'(0) = 0\\}\\ (\\lim_{x \\to 0} \\frac{y(x) - (1 - \\frac{x^{2}}{2} + \\frac{x^{4}}{24})}{x^{5}} = 0)"},
+        {0, 1, "roots 1 0", "true", "",
+         "\\forall y \\in \\{y \\in C^{2}(\\mathbb{R}) \\mid \\forall x \\in \\mathbb{R}\\ (y'' + y = 0) \\land y(0) = 1 \\land y'(0) = 0\\}\\ (\\lim_{x \\to 0} \\frac{y(x) - (1 - \\frac{x^{2}}{2} + \\frac{x^{4}}{24})}{x^{6}} = 0)"},
+        {1, 1, "roots 1 0", "false", "",
+         "\\forall y \\in \\{y \\in C^{2}(\\mathbb{R}) \\mid \\forall x \\in \\mathbb{R}\\ (y'' + y = 0) \\land y(0) = 1 \\land y'(0) = 0\\}\\ (\\lim_{x \\to 0} \\frac{y(x) - (1 - \\frac{x^{2}}{2} + \\frac{x^{4}}{24})}{x^{6}} = 0)"},
+        {0, 1, "roots 1 0", "false", "",
+         "\\forall y \\in \\{y \\in C^{2}(\\mathbb{R}) \\mid \\forall x \\in \\mathbb{R}\\ (y'' + y = 0) \\land y(0) = 1 \\land y'(0) = 0\\}\\ (\\lim_{x \\to 0} \\frac{y(x) - (1 - \\frac{x^{2}}{2} + \\frac{x^{4}}{24})}{x^{5}} = 0)"},
+        {0, 1, "roots 1 0", "true", "",
+         "\\forall y \\in \\{y \\in C^{2}(\\mathbb{R}) \\mid \\forall x \\in \\mathbb{R}\\ (y'' + y = 0) \\land y(0) = 1 \\land y'(0) = 0\\}\\ (\\lim_{x \\to 0} \\frac{y(x) - (1 - \\frac{x^{2}}{2} + \\frac{x^{4}}{23})}{x^{5}} = 0)"},
+        {1, 1, "roots 1 0", "true", "",
+         "\\forall y \\in \\{y \\in C^{2}(\\mathbb{R}) \\mid \\forall x \\in \\mathbb{R}\\ (y'' + y = 0) \\land y(0) = 1 \\land y'(0) = 0\\}\\ (\\lim_{x \\to 0} \\frac{y(x) - (1 - \\frac{x^{2}}{2} + \\frac{x^{4}}{23})}{x^{3}} = 0)"},
+        {0, 1, "roots 1 0", "true", "",
+         "\\forall y \\in \\{y \\in C^{2}(\\mathbb{R}) \\mid \\forall x \\in \\mathbb{R}\\ (y'' + y = 0)\\}\\ (\\lim_{x \\to 0} \\frac{y(x) - (1 - \\frac{x^{2}}{2} + \\frac{x^{4}}{24})}{x^{5}} = 0)"},
+        {1, 1, "roots 1 0", "false", "",
+         "\\forall y \\in \\{y \\in C^{2}(\\mathbb{R}) \\mid \\forall x \\in \\mathbb{R}\\ (y'' + y = 0)\\}\\ (\\lim_{x \\to 0} \\frac{y(x) - (1 - \\frac{x^{2}}{2} + \\frac{x^{4}}{24})}{x^{5}} = 0)"},
+        {1, 1, "roots 1 0", "true", "",
+         "\\exists y \\in \\{y \\in C^{2}(\\mathbb{R}) \\mid \\forall x \\in \\mathbb{R}\\ (y'' + y = 0)\\}\\ (\\lim_{x \\to 0} \\frac{y(x) - (1 - \\frac{x^{2}}{2} + \\frac{x^{4}}{24})}{x^{5}} = 0)"},
+        {0, 1, "roots 1 0", "true", "",
+         "\\exists y \\in \\{y \\in C^{2}(\\mathbb{R}) \\mid \\forall x \\in \\mathbb{R}\\ (y'' + y = 0)\\}\\ (\\lim_{x \\to 0} \\frac{y(x) - (1 - \\frac{x^{2}}{2} + \\frac{x^{4}}{23})}{x^{5}} = 0)"},
+        {1, 1, "roots 1 0", "false", "",
+         "\\exists y \\in \\{y \\in C^{2}(\\mathbb{R}) \\mid \\forall x \\in \\mathbb{R}\\ (y'' + y = 0)\\}\\ (\\lim_{x \\to 0} \\frac{y(x) - (1 - \\frac{x^{2}}{2} + \\frac{x^{4}}{23})}{x^{5}} = 0)"},
+        {0, 1, "roots 2 0", "true", "",
+         "\\forall y \\in \\{y \\in C^{2}(\\mathbb{R}) \\mid \\forall x \\in \\mathbb{R}\\ (y'' + y = 0) \\land y(0) = 1 \\land y'(0) = 0\\}\\ (\\lim_{x \\to 0} \\frac{y(x) - (1 - \\frac{x^{2}}{2} + \\frac{x^{4}}{24})}{x^{5}} = 0)"},
+        {0, 1, "roots 0 1", "true", "",
+         "\\forall y \\in \\{y \\in C^{2}(\\mathbb{R}) \\mid \\forall x \\in \\mathbb{R}\\ (y'' + y = 0) \\land y(0) = 1 \\land y'(0) = 0\\}\\ (\\lim_{x \\to 0} \\frac{y(x) - (1 - \\frac{x^{2}}{2} + \\frac{x^{4}}{24})}{x^{5}} = 0)"},
+        {0, 1, "roots 1 0", "true", "",
+         "\\forall y \\in \\{y \\in C^{2}(\\mathbb{R}) \\mid \\forall x \\in \\mathbb{R}\\ (y'' + y = 0) \\land y(1) = 1 \\land y'(1) = 0\\}\\ (\\lim_{x \\to 0} \\frac{y(x) - (1 - \\frac{x^{2}}{2} + \\frac{x^{4}}{24})}{x^{5}} = 0)"},
+        {0, 1, "roots 1 0", "true", "",
+         "\\forall y \\in \\{y \\in C^{2}((1, 2)) \\mid \\forall x \\in (1, 2)\\ (y'' + y = 0)\\}\\ (\\lim_{x \\to 0} \\frac{y(x) - (1 - \\frac{x^{2}}{2} + \\frac{x^{4}}{24})}{x^{5}} = 0)"},
+        /* Le richieste: i coefficienti sono determinati, e tutti. */
+        {1, 1, "roots 1 0", "true", "\\{(2, 5, -1, -\\frac{5}{6})\\}",
+         "\\{(a_0, a_1, a_2, a_3) \\in \\mathbb{R}^{4} \\mid \\forall y \\in \\{y \\in C^{2}(\\mathbb{R}) \\mid \\forall x \\in \\mathbb{R}\\ (y'' + y = 0) \\land y(0) = 2 \\land y'(0) = 5\\}\\ (\\lim_{x \\to 0} \\frac{y(x) - (a_0 + a_1x + a_2x^{2} + a_3x^{3})}{x^{3}} = 0)\\}"},
+        {0, 1, "roots 1 0", "true", "\\{(2, 5, 1, -\\frac{5}{6})\\}",
+         "\\{(a_0, a_1, a_2, a_3) \\in \\mathbb{R}^{4} \\mid \\forall y \\in \\{y \\in C^{2}(\\mathbb{R}) \\mid \\forall x \\in \\mathbb{R}\\ (y'' + y = 0) \\land y(0) = 2 \\land y'(0) = 5\\}\\ (\\lim_{x \\to 0} \\frac{y(x) - (a_0 + a_1x + a_2x^{2} + a_3x^{3})}{x^{3}} = 0)\\}"},
+        {0, 1, "roots 1 0", "true", "\\{(2, 5, -1, -\\frac{5}{6})\\}",
+         "\\{(a_0, a_1, a_2, a_3) \\in \\mathbb{R}^{4} \\mid \\forall y \\in \\{y \\in C^{2}(\\mathbb{R}) \\mid \\forall x \\in \\mathbb{R}\\ (y'' + y = 0) \\land y(0) = 2 \\land y'(0) = 5\\}\\ (\\lim_{x \\to 0} \\frac{y(x) - (a_0 + a_1x + a_2x^{2} + a_3x^{3})}{x^{2}} = 0)\\}"},
+        {0, 1, "roots 1 0", "false", "\\{(2, 5, -1, -\\frac{5}{6})\\}",
+         "\\{(a_0, a_1, a_2, a_3) \\in \\mathbb{R}^{4} \\mid \\forall y \\in \\{y \\in C^{2}(\\mathbb{R}) \\mid \\forall x \\in \\mathbb{R}\\ (y'' + y = 0) \\land y(0) = 2 \\land y'(0) = 5\\}\\ (\\lim_{x \\to 0} \\frac{y(x) - (a_0 + a_1x + a_2x^{2} + a_3x^{3})}{x^{3}} = 0)\\}"},
+        {0, 1, "roots 1 0", "true", "\\{(2, 5, -1)\\}",
+         "\\{(a_0, a_1, a_2, a_3) \\in \\mathbb{R}^{4} \\mid \\forall y \\in \\{y \\in C^{2}(\\mathbb{R}) \\mid \\forall x \\in \\mathbb{R}\\ (y'' + y = 0) \\land y(0) = 2 \\land y'(0) = 5\\}\\ (\\lim_{x \\to 0} \\frac{y(x) - (a_0 + a_1x + a_2x^{2} + a_3x^{3})}{x^{3}} = 0)\\}"},
+        {1, 1, "roots 1 0", "true", "",
+         "\\{(a_0, a_1, a_2, a_3) \\in \\mathbb{R}^{4} \\mid \\forall y \\in \\{y \\in C^{2}(\\mathbb{R}) \\mid \\forall x \\in \\mathbb{R}\\ (y'' + y = 0) \\land y(0) = 2 \\land y'(0) = 5\\}\\ (\\lim_{x \\to 0} \\frac{y(x) - (a_0 + a_1x + a_2x^{2} + a_3x^{3})}{x^{3}} = 0)\\} = \\{(2, 5, -1, -\\frac{5}{6})\\}"},
+        {0, 1, "roots 1 0", "true", "",
+         "\\{(a_0, a_1, a_2, a_3) \\in \\mathbb{R}^{4} \\mid \\forall y \\in \\{y \\in C^{2}(\\mathbb{R}) \\mid \\forall x \\in \\mathbb{R}\\ (y'' + y = 0) \\land y(0) = 2 \\land y'(0) = 5\\}\\ (\\lim_{x \\to 0} \\frac{y(x) - (a_0 + a_1x + a_2x^{2} + a_3x^{3})}{x^{3}} = 0)\\} = \\{(2, 5, -1, -\\frac{5}{7})\\}"},
+        {1, 1, "roots 1 0", "false", "",
+         "\\{(a_0, a_1, a_2, a_3) \\in \\mathbb{R}^{4} \\mid \\forall y \\in \\{y \\in C^{2}(\\mathbb{R}) \\mid \\forall x \\in \\mathbb{R}\\ (y'' + y = 0) \\land y(0) = 2 \\land y'(0) = 5\\}\\ (\\lim_{x \\to 0} \\frac{y(x) - (a_0 + a_1x + a_2x^{2} + a_3x^{3})}{x^{3}} = 0)\\} = \\{(2, 5, -1, -\\frac{5}{7})\\}"},
+        /* Un punto singolare regolare: da destra, con gli esponenti del polinomio indiciale. */
+        {1, 1, "roots (/ 1 2) -1", "true", "",
+         "\\exists y \\in \\{y \\in C^{2}((0, \\infty)) \\mid \\forall x \\in (0, \\infty)\\ (2x^{2}y'' + x(3 + 2x)y' - (1 - x)y = 0)\\}\\ (\\lim_{x \\to 0^{+}} \\frac{y(x) - x^{\\frac{1}{2}}(1 - \\frac{2}{5}x)}{x^{\\frac{3}{2}}} = 0)"},
+        {0, 1, "roots (/ 1 2) -1", "true", "",
+         "\\exists y \\in \\{y \\in C^{2}((0, \\infty)) \\mid \\forall x \\in (0, \\infty)\\ (2x^{2}y'' + x(3 + 2x)y' - (1 - x)y = 0)\\}\\ (\\lim_{x \\to 0^{+}} \\frac{y(x) - x^{\\frac{1}{2}}(1 - \\frac{3}{5}x)}{x^{\\frac{3}{2}}} = 0)"},
+        {1, 1, "roots (/ 1 2) -1", "true", "",
+         "\\exists y \\in \\{y \\in C^{2}((0, \\infty)) \\mid \\forall x \\in (0, \\infty)\\ (2x^{2}y'' + x(3 + 2x)y' - (1 - x)y = 0)\\}\\ (\\lim_{x \\to 0^{+}} \\frac{y(x) - x^{-1}(1 - x)}{x^{0}} = 0)"},
+        {0, 1, "roots (/ 1 2) -1", "true", "",
+         "\\exists y \\in \\{y \\in C^{2}((0, \\infty)) \\mid \\forall x \\in (0, \\infty)\\ (2x^{2}y'' + x(3 + 2x)y' - (1 - x)y = 0)\\}\\ (\\lim_{x \\to 0^{+}} \\frac{y(x) - x^{-1}(1 + x)}{x^{0}} = 0)"},
+        {0, 1, "roots (/ 1 2) -1", "true", "",
+         "\\exists y \\in \\{y \\in C^{2}((0, \\infty)) \\mid \\forall x \\in (0, \\infty)\\ (2x^{2}y'' + x(3 + 2x)y' - (1 - x)y = 0)\\}\\ (\\lim_{x \\to 0} \\frac{y(x) - x^{\\frac{1}{2}}(1 - \\frac{2}{5}x)}{x^{\\frac{3}{2}}} = 0)"},
+        {0, 1, "roots (/ 1 2) -1", "true", "",
+         "\\exists y \\in \\{y \\in C^{2}((0, \\infty)) \\mid \\forall x \\in (0, \\infty)\\ (2x^{2}y'' + x(3 + 2x)y' - (1 - x)y = 0)\\}\\ (\\lim_{x \\to 0^{+}} \\frac{y(x) - x^{\\frac{1}{3}}(1 - \\frac{2}{5}x)}{x^{\\frac{3}{2}}} = 0)"},
+        {0, 1, "roots -1 (/ 1 2)", "true", "",
+         "\\exists y \\in \\{y \\in C^{2}((0, \\infty)) \\mid \\forall x \\in (0, \\infty)\\ (2x^{2}y'' + x(3 + 2x)y' - (1 - x)y = 0)\\}\\ (\\lim_{x \\to 0^{+}} \\frac{y(x) - x^{\\frac{1}{2}}(1 - \\frac{2}{5}x)}{x^{\\frac{3}{2}}} = 0)"},
+        /* Il logaritmo: la stessa y_1 nei due limiti. */
+        {1, 1, "roots 1 0", "true", "",
+         "\\exists y_1, y_2 \\in \\{y \\in C^{2}((0, \\infty)) \\mid \\forall x \\in (0, \\infty)\\ (xy'' - y = 0)\\}\\ (\\lim_{x \\to 0^{+}} \\frac{y_1(x) - (x + \\frac{x^{2}}{2} + \\frac{x^{3}}{12})}{x^{3}} = 0 \\land \\lim_{x \\to 0^{+}} \\frac{y_2(x) - y_1(x)\\ln x - (1 - \\frac{3x^{2}}{4} - \\frac{7x^{3}}{36})}{x^{3}} = 0)"},
+        {0, 1, "roots 1 0", "true", "",
+         "\\exists y_1, y_2 \\in \\{y \\in C^{2}((0, \\infty)) \\mid \\forall x \\in (0, \\infty)\\ (xy'' - y = 0)\\}\\ (\\lim_{x \\to 0^{+}} \\frac{y_1(x) - (x + \\frac{x^{2}}{2} + \\frac{x^{3}}{12})}{x^{3}} = 0 \\land \\lim_{x \\to 0^{+}} \\frac{y_2(x) - y_1(x)\\ln x - (1 - \\frac{3x^{2}}{4} - \\frac{5x^{3}}{36})}{x^{3}} = 0)"},
+        {1, 1, "roots 1 0", "false", "",
+         "\\exists y_1, y_2 \\in \\{y \\in C^{2}((0, \\infty)) \\mid \\forall x \\in (0, \\infty)\\ (xy'' - y = 0)\\}\\ (\\lim_{x \\to 0^{+}} \\frac{y_1(x) - (x + \\frac{x^{2}}{2} + \\frac{x^{3}}{12})}{x^{3}} = 0 \\land \\lim_{x \\to 0^{+}} \\frac{y_2(x) - y_1(x)\\ln x - (1 - \\frac{3x^{2}}{4} - \\frac{5x^{3}}{36})}{x^{3}} = 0)"},
+        {0, 1, "roots 1 0", "true", "",
+         "\\exists y_1, y_2 \\in \\{y \\in C^{2}((0, \\infty)) \\mid \\forall x \\in (0, \\infty)\\ (xy'' - y = 0)\\}\\ (\\lim_{x \\to 0^{+}} \\frac{y_1(x) - (x + \\frac{x^{2}}{2} + \\frac{x^{3}}{12})}{x^{3}} = 0 \\land \\lim_{x \\to 0^{+}} \\frac{y_2(x) - 2y_1(x)\\ln x - (1 - \\frac{3x^{2}}{4} - \\frac{7x^{3}}{36})}{x^{3}} = 0)"},
+        {0, 1, "roots 1 0", "true", "",
+         "\\exists y_1, y_2 \\in \\{y \\in C^{2}((0, \\infty)) \\mid \\forall x \\in (0, \\infty)\\ (xy'' - y = 0)\\}\\ (\\lim_{x \\to 0^{+}} \\frac{y_1(x) - (x + \\frac{x^{2}}{2} + \\frac{x^{3}}{13})}{x^{3}} = 0 \\land \\lim_{x \\to 0^{+}} \\frac{y_2(x) - y_1(x)\\ln x - (1 - \\frac{3x^{2}}{4} - \\frac{7x^{3}}{36})}{x^{3}} = 0)"},
+        /* Un punto irregolare, un ordine più alto e un quantificatore sbagliato. */
+        {0, 1, "roots 1 0", "true", "",
+         "\\exists y \\in \\{y \\in C^{2}((0, \\infty)) \\mid \\forall x \\in (0, \\infty)\\ (x^{3}y'' + y = 0)\\}\\ (\\lim_{x \\to 0^{+}} \\frac{y(x) - 0}{x^{1}} = 0)"},
+        {0, 1, "roots 1 0", "true", "",
+         "\\exists y \\in \\{y \\in C^{3}(\\mathbb{R}) \\mid \\forall x \\in \\mathbb{R}\\ (y''' + y = 0)\\}\\ (\\lim_{x \\to 0} \\frac{y(x) - 1}{x} = 0)"},
+    };
+    int passed = 1;
+    for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
+        char text[4096], *out = text;
+        const char *why = "", *at = text;
+        out += sprintf(out, "certificate %s\nversion 1\nsource %zu ", cases[i].expansion ? "ode-expansion" : "ode-power-series", strlen(cases[i].source));
+        for (const char *p = cases[i].source; *p; p++) out += sprintf(out, "%02x", (unsigned char)*p);
+        out += sprintf(out, "\nanswer %zu %s", strlen(cases[i].answer), *cases[i].answer ? "" : "-");
+        for (const char *p = cases[i].answer; *p; p++) out += sprintf(out, "%02x", (unsigned char)*p);
+        sprintf(out, "\n%s\nclaim %s\nend\n", cases[i].head, cases[i].claim);
+        if ((ck_check(&at, &why, 200000) == CK_ACCEPTED) != cases[i].accepted) {
+            fprintf(stderr, "Unexpected series verdict %zu: %s, claim %s (%s)\n", i, cases[i].source, cases[i].claim, why);
             passed = 0;
         }
     }
@@ -275567,6 +275924,7 @@ static const Test tests[] = {
     {"checker/test_ode_system_certificates_dq", CHECKER_ONLY, IN_CHECKER(test_ode_system_certificates_dq)},
     {"checker/test_ode_implicit_certificates_dq", CHECKER_ONLY, IN_CHECKER(test_ode_implicit_certificates_dq)},
     {"checker/test_ode_transform_certificates_dq", CHECKER_ONLY, IN_CHECKER(test_ode_transform_certificates_dq)},
+    {"checker/test_ode_series_certificates_dq", CHECKER_ONLY, IN_CHECKER(test_ode_series_certificates_dq)},
     {"checker/test_ode_parameter_certificates", CHECKER_ONLY, IN_CHECKER(test_ode_parameter_certificates)},
     {"checker/test_exact_root_certificates", CHECKER_ONLY, IN_CHECKER(test_exact_root_certificates)},
     {"checker/test_fourier_coefficient_certificates", CHECKER_ONLY, IN_CHECKER(test_fourier_coefficient_certificates)},
@@ -275727,6 +276085,11 @@ static const Test tests[] = {
     {"differential_equations/test_ode_transform_unseen_dq", WITH_ENGINE, IN_ENGINE(test_ode_transform_unseen_dq)},
     {"differential_equations/test_ode_transform_false_dq", WITH_ENGINE, IN_ENGINE(test_ode_transform_false_dq)},
     {"differential_equations/test_ode_transform_open_dq", WITH_ENGINE, IN_ENGINE(test_ode_transform_open_dq)},
+    {"differential_equations/test_ode_book_series_dq", WITH_ENGINE, IN_ENGINE(test_ode_book_series_dq)},
+    {"differential_equations/test_ode_book_expansions_dq", WITH_ENGINE, IN_ENGINE(test_ode_book_expansions_dq)},
+    {"differential_equations/test_ode_series_unseen_dq", WITH_ENGINE, IN_ENGINE(test_ode_series_unseen_dq)},
+    {"differential_equations/test_ode_series_false_dq", WITH_ENGINE, IN_ENGINE(test_ode_series_false_dq)},
+    {"differential_equations/test_ode_series_open_dq", WITH_ENGINE, IN_ENGINE(test_ode_series_open_dq)},
     {"differential_equations/test_ode_parameter", WITH_ENGINE, IN_ENGINE(test_ode_parameter)},
     {"differential_equations/test_ode_solution_figures", WITH_ENGINE, IN_ENGINE(test_ode_solution_figures)},
     {"differential_equations/test_ode_unseen", WITH_ENGINE, IN_ENGINE(test_ode_unseen)},

@@ -13443,6 +13443,68 @@ which must be rational, or quadratic over the rational numbers. Not read: an
 infinite number of pieces (periodic functions), convolutions, a transform with
 parameters.
 
+**Solutions as power series.** A homogeneous linear equation of order one or two
+with rational functions as coefficients can have its solutions written as series
+around a rational point `p`, ordinary or regular singular:
+
+```latex
+\{y \in C^{2}((-1, 1)) \mid \forall x \in (-1, 1)\ ((1 + x^{2})y'' + 6xy' + 6y = 0)\}   % solved
+\{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (x^{2}y'' + xy' + x^{2}y = 0)\} = \{x \mapsto c_1\sum_{m=0}^{\infty} \frac{(-1)^{m}}{4^{m}(m!)^{2}}x^{2m} + c_2(\ln x\sum_{m=0}^{\infty} \frac{(-1)^{m}}{4^{m}(m!)^{2}}x^{2m} - \sum_{m=1}^{\infty} \frac{(-1)^{m}}{4^{m}(m!)^{2}}(\sum_{j=1}^{m} \frac{1}{j})x^{2m}) \mid c_1, c_2 \in \mathbb{R}\}   % proved
+(x \mapsto \sum_{m=0}^{\infty} \frac{x^{2m}}{2^{m}m!}) \in \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y' - xy = 0)\}   % proved
+```
+
+A function is a sum of products of numbers, the constants, rational powers of `x -
+p` (of `x` for `p = 0`), `\ln(x - p)` to the power 0 or 1, and sums
+`\sum_{m=q}^{\infty} T(m)(x - p)^{km + s}`. The term `T(m)` is made of rational
+functions of `m`, powers `r^{m}`, factorials `(am + b)!`, products
+`\prod_{j=q}^{m} R(j)` and sums `\sum_{j=q}^{m} R(j)`. The body of `\prod` and
+`\sum` takes all the factors that follow, so a product before other factors is
+bracketed: `(\prod_{j=1}^{m}(4j + 5))x^{m}`. A constant followed by a digit or a power is
+bracketed too: `c_1(2x)`.
+
+The interval must stay where the series converge, up to the nearest zero, also
+complex, of the first coefficient, with `p` inside it or at its left end; `p` is the
+left end when a power is not a natural number or a logarithm occurs.
+
+**The first coefficients.** When the general term has no closed form, the books ask
+for the first terms. They are a limit:
+
+```latex
+\{(a_0, a_1, a_2, a_3) \in \mathbb{R}^{4} \mid \forall y \in \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y'' + (1 + x)y = 0) \land y(0) = 1 \land y'(0) = 0\}\ (\lim_{x \to 0} \frac{y(x) - (a_0 + a_1x + a_2x^{2} + a_3x^{3})}{x^{3}} = 0)\}   % solved: \{(1, 0, -\frac{1}{2}, -\frac{1}{6})\}
+\exists y_1, y_2 \in \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (x^{2}y'' - x(1 - x)y' + (1 - x^{2})y = 0)\}\ (\lim_{x \to 0^{+}} \frac{y_1(x) - (x(1 - x))}{x^{2}} = 0 \land \lim_{x \to 0^{+}} \frac{y_2(x) - (y_1(x)\ln x + x^{2})}{x^{2}} = 0)   % proved
+```
+
+After `\forall` or `\exists` come one to three names, the set of the solutions, with
+or without initial values at the point of the limit, and in brackets one or more
+limits joined by `\land`. Every limit has the form `\lim_{x \to p}
+\frac{N}{(x - p)^{r}} = 0`, with `N` linear in the functions, written with
+their argument, and in the letters. A limit at the left end of the interval is
+written with `p^{+}`. A request is solved when exactly one list of values makes the
+statement true. The letters are bound before the solution, so after `\forall y` they
+are the same for every solution. The set can be equal to `\{(v_0, \ldots)\}`.
+
+The certificate `ode-power-series` (checker.c, chapter 604) holds the statement, the
+answer and the point. The equation sends `t^{s}`, with `t = x - p`, to a sum of
+`q_e(s)t^{s + e}`: the checker substitutes the series, and shows that every
+coefficient vanishes as an identity between rational functions of `m`, after
+dividing by a common term. The convergence comes from the theorem of Fuchs, the
+completeness from the number of independent functions and the dimension of the set.
+A claim is `FALSE` with a coefficient of the equation that does not vanish, an
+initial value, or a wrong number of functions. The certificate `ode-expansion`
+(chapter 605) holds the statement and the roots of the indicial polynomial: the
+checker computes the two series of Frobenius again, turns each limit into linear
+equations and solves them.
+
+The engine (chapters 603 to 605 of main.c) solves a request with series when
+the recurrence of the coefficients has two terms, around the point of the initial
+values, the ends and the middle of the interval, or a rational zero of a
+coefficient, and when its factors are rational. A closed form found by
+the methods above comes first. It stays open, and it is `NOT PROVED`, when the roots of
+the indicial polynomial are not rational, the point is an irregular singular
+point, or the interval goes past the circle of the theorem of Fuchs. Not
+read: other special functions, equations of order greater than two, equations with
+a right side.
+
 **Polynomial forcing with a real parameter.** For one real parameter, a
 polynomial right-hand side in the independent variable and the parameter,
 and a complete set of rational initial data at a common rational point,
@@ -13647,14 +13709,14 @@ With `n` initial conditions at one point the constants are solved exactly.
 
 **Not yet.** Equations with parameters; intervals or initial points at
 irrational numbers (`\frac{\pi}{2}`), except for the right sides in pieces above; linear equations whose solutions are not
-of the forms above (Bessel, `y'' + e^{x} y = 0`); a leading coefficient that
+of the forms above and have no series with a two-term recurrence (`y'' + e^{x} y = 0`); a leading coefficient that
 vanishes inside `I`; families whose regularity depends on the
 constants; nonlinear equations of the first order whose solutions are not
 unique at some points of `I` (`y' = 3\sqrt[3]{y^{2}}`), or whose solutions pass
 through a point where `M` is not defined; initial value problems that need the
 root of a square simplified (`y' - y = xy^{\frac{1}{2}}`); equations of higher
 degree in `y'`; the solution set of a nonlinear system; systems of higher order, which are written with the
-derivatives as further unknowns; series outside the polynomial-linear fragment above; boundary value problems. Nonrational poles, removable holes and other failures of smoothness are not covered by the rational pole refutation rule; if no other certificate applies, the claim stays `NOT PROVED`.
+derivatives as further unknowns; series outside the two fragments above; boundary value problems. Nonrational poles, removable holes and other failures of smoothness are not covered by the rational pole refutation rule; if no other certificate applies, the claim stays `NOT PROVED`.
 
 ### 5.48 Fourier analysis
 

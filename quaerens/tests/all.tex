@@ -9904,11 +9904,9 @@ In the first five the leading coefficient vanishes at a point of the interval, a
 
 % FILE: ode_linear_open
 \subsection{Linear equations that stay open}
-The Bessel equation of order 0, $y'' + e^{x} y = 0$ and a Legendre equation of degree $\frac{1}{2}$ have no solution with a rational logarithmic derivative; in the last three the leading coefficient vanishes inside the interval. Every request must stay not proved, without an answer.
+$y'' + e^{x} y = 0$ has no solution with a rational logarithmic derivative and its coefficients are not rational; in the last three the leading coefficient vanishes inside the interval. Every request must stay not proved, without an answer.
 \begin{enumerate}
-\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x^{2} y'' + x y' + x^{2} y = 0)\}$
 \item $\displaystyle \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y'' + e^{x} y = 0)\}$
-\item $\displaystyle \{y \in C^{2}((-1, 1)) \mid \forall x \in (-1, 1)\ ((1 - x^{2}) y'' - 2x y' + \frac{3}{4} y = 0)\}$
 \item $\displaystyle \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (x^{2} y'' - 2x y' + 2y = 0)\}$
 \item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (\sin(x) y' - \cos(x) y = 0)\}$
 \item $\displaystyle \{y \in C^{1}((0, 4)) \mid \forall x \in (0, 4)\ (\sin(x) y' - \cos(x) y = 0)\}$
@@ -11872,6 +11870,993 @@ A jump for a class that forbids it, a class that needs one, a missing initial va
 \item $\displaystyle \{y \in C^{1}([0, \infty)) \mid \forall t \in [0, \infty) \setminus \{\sqrt{2}\}\ (y'' + y = 0) \land y(0) = 1 \land y'(0) = 0\}$
 \end{enumerate}
 
+% FILE: ode_trench_series
+\subsection{Trench 7.2, 7.3 and 7.5--7.7: power series solutions, the printed answers}
+The solutions are power series, or powers of $x$ times power series, with logarithms when the roots of the indicial polynomial differ by an integer. The interval is the one on which the series converge; where its endpoint is irrational a rational number below it stands in its place. The second answer of 7.7.1 lacks the factor $x^{3}$ in front of the second series, and stands here corrected. In 7.5.22 the product is closed in brackets before $x^{n}$. All are proved.
+\begin{enumerate}
+% 7.2.1
+\item $\displaystyle \{y \in C^{2}((-1, 1)) \mid \forall x \in (-1, 1)\ ((1 + x^{2})y'' + 6xy' + 6y = 0)\} = \{x \mapsto c_1\sum_{m=0}^{\infty} (-1)^{m}(2m + 1)x^{2m} + c_2\sum_{m=0}^{\infty} (-1)^{m}(m + 1)x^{2m + 1} \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.2.2
+\item $\displaystyle \{y \in C^{2}((-1, 1)) \mid \forall x \in (-1, 1)\ ((1 + x^{2})y'' + 2xy' - 2y = 0)\} = \{x \mapsto c_1\sum_{m=0}^{\infty} (-1)^{m + 1}\frac{x^{2m}}{2m - 1} + c_2x \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.2.3
+\item $\displaystyle \{y \in C^{2}((-1, 1)) \mid \forall x \in (-1, 1)\ ((1 + x^{2})y'' - 8xy' + 20y = 0)\} = \{x \mapsto c_1(1 - 10x^{2} + 5x^{4}) + c_2(x - 2x^{3} + \frac{1}{5}x^{5}) \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.2.4
+\item $\displaystyle \{y \in C^{2}((-1, 1)) \mid \forall x \in (-1, 1)\ ((1 - x^{2})y'' - 8xy' - 12y = 0)\} = \{x \mapsto c_1\sum_{m=0}^{\infty} (m + 1)(2m + 1)x^{2m} + c_2\frac{1}{3}\sum_{m=0}^{\infty} (m + 1)(2m + 3)x^{2m + 1} \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.2.5
+\item $\displaystyle \{y \in C^{2}((-\frac{1}{2}, \frac{1}{2})) \mid \forall x \in (-\frac{1}{2}, \frac{1}{2})\ ((1 + 2x^{2})y'' + 7xy' + 2y = 0)\} = \{x \mapsto c_1\sum_{m=0}^{\infty} (-1)^{m}(\prod_{j=0}^{m - 1}\frac{4j + 1}{2j + 1})x^{2m} + c_2\sum_{m=0}^{\infty} (-1)^{m}(\prod_{j=0}^{m - 1}(4j + 3))\frac{x^{2m + 1}}{2^{m}m!} \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.2.6
+\item $\displaystyle \{y \in C^{2}((-1, 1)) \mid \forall x \in (-1, 1)\ ((1 + x^{2})y'' + 2xy' + \frac{1}{4}y = 0)\} = \{x \mapsto c_1\sum_{m=0}^{\infty} (-1)^{m}(\prod_{j=0}^{m - 1}\frac{(4j + 1)^{2}}{2j + 1})\frac{x^{2m}}{8^{m}m!} + c_2\sum_{m=0}^{\infty} (-1)^{m}(\prod_{j=0}^{m - 1}\frac{(4j + 3)^{2}}{2j + 3}) \frac{x^{2m + 1}}{8^{m}m!} \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.2.7
+\item $\displaystyle \{y \in C^{2}((-1, 1)) \mid \forall x \in (-1, 1)\ ((1 - x^{2})y'' - 5xy' - 4y = 0)\} = \{x \mapsto c_1\sum_{m=0}^{\infty}\frac{2^{m}m!}{\prod_{j=0}^{m - 1}(2j + 1)}x^{2m} + c_2\sum_{m=0}^{\infty}\frac{\prod_{j=0}^{m - 1}(2j + 3)}{2^{m}m!}x^{2m + 1} \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.2.8
+\item $\displaystyle \{y \in C^{2}((-1, 1)) \mid \forall x \in (-1, 1)\ ((1 + x^{2})y'' - 10xy' + 28y = 0)\} = \{x \mapsto c_1(1 - 14x^{2} + \frac{35}{3}x^{4}) + c_2(x - 3x^{3} + \frac{3}{5}x^{5} + \frac{1}{35}x^{7}) \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.2.9
+\item $\displaystyle \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y'' + xy' + 2y = 0)\} = \{x \mapsto c_1\sum_{m=0}^{\infty} (-1)^{m} \frac{x^{2m}}{\prod_{j=0}^{m - 1}(2j + 1)} + c_2\sum_{m=0}^{\infty} (-1)^{m}\frac{x^{2m + 1}}{2^{m}m!} \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.2.10
+\item $\displaystyle \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y'' + 2xy' + 3y = 0)\} = \{x \mapsto c_1\sum_{m=0}^{\infty} (-1)^{m}(\prod_{j=0}^{m - 1}\frac{4j + 3}{2j + 1})\frac{x^{2m}}{2^{m}m!} + c_2\sum_{m=0}^{\infty} (-1)^{m}(\prod_{j=0}^{m - 1}\frac{4j + 5}{2j + 3})\frac{x^{2m + 1}}{2^{m}m!} \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.2.16
+\item $\displaystyle \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y'' - y = 0)\} = \{x \mapsto c_1\sum_{m=0}^{\infty}\frac{(x - 3)^{2m}}{(2m)!} + c_2\sum_{m=0}^{\infty} \frac{(x - 3)^{2m + 1}}{(2m + 1)!} \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.2.17
+\item $\displaystyle \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y'' - (x - 3)y' - y = 0)\} = \{x \mapsto c_1\sum_{m=0}^{\infty}\frac{(x - 3)^{2m}}{2^{m}m!} + c_2\sum_{m=0}^{\infty} \frac{(x - 3)^{2m + 1}}{\prod_{j=0}^{m - 1}(2j + 3)} \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.2.18
+\item $\displaystyle \{y \in C^{2}((\frac{1}{2}, \frac{3}{2})) \mid \forall x \in (\frac{1}{2}, \frac{3}{2})\ ((1 - 4x + 2x^{2})y'' + 10(x - 1)y' + 6y = 0)\} = \{x \mapsto c_1\sum_{m=0}^{\infty} (\prod_{j=0}^{m - 1}(2j + 3))\frac{(x - 1)^{2m}}{m!} + c_2\sum_{m=0}^{\infty} \frac{4^{m}(m + 1)!}{\prod_{j=0}^{m - 1}(2j + 3)}(x - 1)^{2m + 1} \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.2.19
+\item $\displaystyle \{y \in C^{2}((1, 3)) \mid \forall x \in (1, 3)\ ((11 - 8x + 2x^{2})y'' - 16(x - 2)y' + 36y = 0)\} = \{x \mapsto c_1(1 - 6(x - 2)^{2} + \frac{4}{3}(x - 2)^{4} + \frac{8}{135}(x - 2)^{6}) + c_2((x - 2) - \frac{10}{9}(x - 2)^{3}) \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.2.20
+\item $\displaystyle \{y \in C^{2}((-\frac{3}{2}, -\frac{1}{2})) \mid \forall x \in (-\frac{3}{2}, -\frac{1}{2})\ ((5 + 6x + 3x^{2})y'' + 9(x + 1)y' + 3y = 0)\} = \{x \mapsto c_1\sum_{m=0}^{\infty} (-1)^{m}(\prod_{j=0}^{m - 1}(2j + 1)) \frac{3^{m}}{4^{m}m!}(x + 1)^{2m} + c_2\sum_{m=0}^{\infty} (-1)^{m}\frac{3^{m}m!}{\prod_{j=0}^{m - 1}(2j + 3)}(x + 1)^{2m + 1} \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.2.27
+\item $\displaystyle \{y \in C^{2}((-1, 1)) \mid \forall x \in (-1, 1)\ ((1 + x^{2})y'' + 4xy' + 2y = 0)\} = \{x \mapsto c_1\sum_{m=0}^{\infty}(-1)^{m}x^{2m} + c_2\sum_{m=0}^{\infty}(-1)^{m}x^{2m + 1} \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.2.33
+\item $\displaystyle \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y'' - xy = 0)\} = \{x \mapsto c_1\sum_{m=0}^{\infty} \frac{x^{3m}}{3^{m}m!\prod_{j=0}^{m - 1}(3j + 2)} + c_2\sum_{m=0}^{\infty} \frac{x^{3m + 1}}{3^{m}m!\prod_{j=0}^{m - 1}(3j + 4)} \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.2.34
+\item $\displaystyle \{y \in C^{2}((-\frac{1}{2}, \frac{1}{2})) \mid \forall x \in (-\frac{1}{2}, \frac{1}{2})\ ((1 - 2x^{3})y'' - 10x^{2}y' - 8xy = 0)\} = \{x \mapsto c_1\sum_{m=0}^{\infty} (\frac{2}{3})^{m}(\prod_{j=0}^{m - 1}(3j + 2))\frac{x^{3m}}{m!} + c_2\sum_{m=0}^{\infty}\frac{6^{m}m!}{\prod_{j=0}^{m - 1}(3j + 4)}x^{3m + 1} \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.2.35
+\item $\displaystyle \{y \in C^{2}((-1, 1)) \mid \forall x \in (-1, 1)\ ((1 + x^{3})y'' + 7x^{2}y' + 9xy = 0)\} = \{x \mapsto c_1\sum_{m=0}^{\infty} (-1)^{m}\frac{3^{m}m!}{\prod_{j=0}^{m - 1}(3j + 2)}x^{3m} + c_2\sum_{m=0}^{\infty} (-1)^{m}(\prod_{j=0}^{m - 1}(3j + 4))\frac{x^{3m + 1}}{3^{m}m!} \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.2.36
+\item $\displaystyle \{y \in C^{2}((-\frac{1}{2}, \frac{1}{2})) \mid \forall x \in (-\frac{1}{2}, \frac{1}{2})\ ((1 - 2x^{3})y'' + 6x^{2}y' + 24xy = 0)\} = \{x \mapsto c_1(1 - 4x^{3} + 4x^{6}) + c_2\sum_{m=0}^{\infty} 2^{m}(\prod_{j=0}^{m - 1}\frac{3j - 5}{3j + 4})x^{3m + 1} \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.2.37
+\item $\displaystyle \{y \in C^{2}((-1, 1)) \mid \forall x \in (-1, 1)\ ((1 - x^{3})y'' + 15x^{2}y' - 63xy = 0)\} = \{x \mapsto c_1(1 + \frac{21}{2}x^{3} + \frac{42}{5}x^{6} + \frac{7}{20}x^{9}) + c_2(x + 4x^{4} + \frac{10}{7}x^{7}) \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.2.39
+\item $\displaystyle \{y \in C^{2}((-\frac{2}{3}, \frac{2}{3})) \mid \forall x \in (-\frac{2}{3}, \frac{2}{3})\ ((1 + 2x^{5})y'' + 14x^{4}y' + 10x^{3}y = 0)\} = \{x \mapsto c_1\sum_{m=0}^{\infty} (-2)^{m}(\prod_{j=0}^{m - 1}\frac{5j + 1}{5j + 4})x^{5m} + c_2\sum_{m=0}^{\infty} (-\frac{2}{5})^{m}(\prod_{j=0}^{m - 1}(5j + 2))\frac{x^{5m + 1}}{m!} \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.2.40
+\item $\displaystyle \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y'' + x^{2}y = 0)\} = \{x \mapsto c_1\sum_{m=0}^{\infty} (-1)^{m}\frac{x^{4m}}{4^{m}m!\prod_{j=0}^{m - 1}(4j + 3)} + c_2\sum_{m=0}^{\infty} (-1)^{m}\frac{x^{4m + 1}}{4^{m}m!\prod_{j=0}^{m - 1}(4j + 5)} \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.2.41
+\item $\displaystyle \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y'' + x^{6}y' + 7x^{5}y = 0)\} = \{x \mapsto c_1\sum_{m=0}^{\infty} (-1)^{m}\frac{x^{7m}}{\prod_{j=0}^{m - 1}(7j + 6)} + c_2\sum_{m=0}^{\infty} (-1)^{m}\frac{x^{7m + 1}}{7^{m}m!} \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.2.42
+\item $\displaystyle \{y \in C^{2}((-1, 1)) \mid \forall x \in (-1, 1)\ ((1 + x^{8})y'' - 16x^{7}y' + 72x^{6}y = 0)\} = \{x \mapsto c_1(1 - \frac{9}{7}x^{8}) + c_2(x - \frac{7}{9}x^{9}) \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.2.43
+\item $\displaystyle \{y \in C^{2}((-1, 1)) \mid \forall x \in (-1, 1)\ ((1 - x^{6})y'' - 12x^{5}y' - 30x^{4}y = 0)\} = \{x \mapsto c_1\sum_{m=0}^{\infty} x^{6m} + c_2\sum_{m=0}^{\infty} x^{6m + 1} \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.2.44
+\item $\displaystyle \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y'' + x^{5}y' + 6x^{4}y = 0)\} = \{x \mapsto c_1\sum_{m=0}^{\infty} (-1)^{m}\frac{x^{6m}}{\prod_{j=0}^{m - 1}(6j + 5)} + c_2\sum_{m=0}^{\infty} (-1)^{m}\frac{x^{6m + 1}}{6^{m}m!} \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.3.39
+\item $\displaystyle \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y'' + 4xy' + (2 + 4x^{2})y = 0)\} = \{x \mapsto c_1\sum_{m=0}^{\infty} \frac{(-1)^{m}x^{2m}}{m!} + c_2\sum_{m=0}^{\infty} \frac{(-1)^{m}x^{2m + 1}}{m!} \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.5.14
+\item $\displaystyle \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (2x^{2}y'' + x(3 + 2x)y' - (1 - x)y = 0)\} = \{x \mapsto c_1x^{\frac{1}{2}}\sum_{n=0}^{\infty}\frac{(-2)^{n}}{\prod_{j=1}^{n}(2j + 3)}x^{n} + c_2x^{-1}\sum_{n=0}^{\infty}\frac{(-1)^{n}}{n!}x^{n} \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.5.15
+\item $\displaystyle \{y \in C^{2}((0, 3)) \mid \forall x \in (0, 3)\ (x^{2}(3 + x)y'' + x(5 + 4x)y' - (1 - 2x)y = 0)\} = \{x \mapsto c_1x^{\frac{1}{3}}\sum_{n=0}^{\infty}\frac{(-1)^{n}\prod_{j=1}^{n}(3j + 1)}{9^{n}n!}x^{n} + c_2x^{-1} \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.5.16
+\item $\displaystyle \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (2x^{2}y'' + x(5 + x)y' - (2 - 3x)y = 0)\} = \{x \mapsto c_1x^{\frac{1}{2}}\sum_{n=0}^{\infty} \frac{(-1)^{n}}{2^{n}n!}x^{n} + c_2\frac{1}{x^{2}}\sum_{n=0}^{\infty}\frac{(-1)^{n}}{\prod_{j=1}^{n}(2j - 5)} x^{n} \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.5.17
+\item $\displaystyle \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (3x^{2}y'' + x(1 + x)y' - y = 0)\} = \{x \mapsto c_1x\sum_{n=0}^{\infty}\frac{(-1)^{n}}{\prod_{j=1}^{n}(3j + 4)}x^{n} + c_2x^{-\frac{1}{3}}\sum_{n=0}^{\infty}\frac{(-1)^{n}}{3^{n}n!}x^{n} \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.5.18
+\item $\displaystyle \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (2x^{2}y'' - xy' + (1 - 2x)y = 0)\} = \{x \mapsto c_1x\sum_{n=0}^{\infty}\frac{2^{n}}{n!\prod_{j=1}^{n}(2j + 1)}x^{n} + c_2x^{\frac{1}{2}}\sum_{n=0}^{\infty}\frac{2^{n}}{n!\prod_{j=1}^{n}(2j - 1)}x^{n} \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.5.19
+\item $\displaystyle \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (9x^{2}y'' + 9xy' - (1 + 3x)y = 0)\} = \{x \mapsto c_1x^{\frac{1}{3}}\sum_{n=0}^{\infty}\frac{1}{n!\prod_{j=1}^{n}(3j + 2)} x^{n} + c_2x^{-\frac{1}{3}}\sum_{n=0}^{\infty}\frac{1}{n!\prod_{j=1}^{n}(3j - 2)} x^{n} \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.5.20
+\item $\displaystyle \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (3x^{2}y'' + x(1 + x)y' - (1 + 3x)y = 0)\} = \{x \mapsto c_1x(1 + \frac{2}{7}x + \frac{1}{70}x^{2}) + c_2x^{-\frac{1}{3}}\sum_{n=0}^{\infty}\frac{(-1)^{n}}{3^{n}n!}(\prod_{j=1}^{n} \frac{3j - 13}{3j - 4}) x^{n} \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.5.21
+\item $\displaystyle \{y \in C^{2}((0, 3)) \mid \forall x \in (0, 3)\ (2x^{2}(3 + x)y'' + x(1 + 5x)y' + (1 + x)y = 0)\} = \{x \mapsto c_1x^{\frac{1}{2}}\sum_{n=0}^{\infty} (-1)^{n}(\prod_{j=1}^{n}\frac{2j + 1}{6j + 1}) x^{n} + c_2x^{\frac{1}{3}}\sum_{n=0}^{\infty}\frac{(-1)^{n}}{9^{n}n!} (\prod_{j=1}^{n}(3j + 1))x^{n} \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.5.22
+\item $\displaystyle \{y \in C^{2}((0, 4)) \mid \forall x \in (0, 4)\ (x^{2}(4 + x)y'' - x(1 - 3x)y' + y = 0)\} = \{x \mapsto c_1x\sum_{n=0}^{\infty}\frac{(-1)^{n}(n + 2)!}{2\prod_{j=1}^{n}(4j + 3)}x^{n} + c_2x^{\frac{1}{4}}\sum_{n=0}^{\infty}\frac{(-1)^{n}}{16^{n}n!}(\prod_{j=1}^{n}(4j + 5))x^{n} \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.5.23
+\item $\displaystyle \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (2x^{2}y'' + 5xy' + (1 + x)y = 0)\} = \{x \mapsto c_1x^{-\frac{1}{2}}\sum_{n=0}^{\infty}\frac{(-1)^{n}}{n!\prod_{j=1}^{n}(2j + 1)} x^{n} + c_2x^{-1}\sum_{n=0}^{\infty}\frac{(-1)^{n}}{n!\prod_{j=1}^{n}(2j - 1)} x^{n} \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.5.24
+\item $\displaystyle \{y \in C^{2}((0, \frac{3}{4})) \mid \forall x \in (0, \frac{3}{4})\ (x^{2}(3 + 4x)y'' + x(5 + 18x)y' - (1 - 12x)y = 0)\} = \{x \mapsto c_1x^{\frac{1}{3}}\sum_{n=0}^{\infty}\frac{(-1)^{n}}{n!}(\frac{2}{9})^{n}(\prod_{j=1}^{n}(6j + 5)) x^{n} + c_2x^{-1}\sum_{n=0}^{\infty} (-1)^{n}2^{n}(\prod_{j=1}^{n} \frac{2j - 1}{3j - 4}) x^{n} \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.5.25
+\item $\displaystyle \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (6x^{2}y'' + x(10 - x)y' - (2 + x)y = 0)\} = \{x \mapsto c_1(4 x^{\frac{1}{3}}\sum_{n=0}^{\infty}\frac{1}{6^{n}n!(3n + 4)} x^{n}) + c_2x^{-1} \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.5.33
+\item $\displaystyle \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (8x^{2}y'' + x(2 + x^{2})y' + y = 0)\} = \{x \mapsto c_1x^{\frac{1}{2}}\sum_{m=0}^{\infty}\frac{(-1)^{m}}{8^{m}m!}(\prod_{j=1}^{m}\frac{4j - 3}{8j + 1})x^{2m} + c_2x^{\frac{1}{4}}\sum_{m=0}^{\infty}\frac{(-1)^{m}}{16^{m}m!}(\prod_{j=1}^{m}\frac{8j - 7}{8j - 1})x^{2m} \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.5.34
+\item $\displaystyle \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (8x^{2}(1 - x^{2})y'' + 2x(1 - 13x^{2})y' + (1 - 9x^{2})y = 0)\} = \{x \mapsto c_1x^{\frac{1}{2}}\sum_{m=0}^{\infty} (\prod_{j=1}^{m}\frac{8j - 3}{8j + 1}) x^{2m} + c_2x^{\frac{1}{4}}\sum_{m=0}^{\infty}\frac{1}{2^{m}m!}(\prod_{j=1}^{m}(2j - 1))x^{2m} \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.5.35
+\item $\displaystyle \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (x^{2}(1 + x^{2})y'' - 2x(2 - x^{2})y' + 4y = 0)\} = \{x \mapsto c_1x^{4}\sum_{m=0}^{\infty} (-1)^{m}(m + 1)x^{2m} + c_2(- x\sum_{m=0}^{\infty} (-1)^{m}(2m - 1)x^{2m}) \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.5.36
+\item $\displaystyle \{y \in C^{2}((0, \frac{3}{2})) \mid \forall x \in (0, \frac{3}{2})\ (x(3 + x^{2})y'' + (2 - x^{2})y' - 8xy = 0)\} = \{x \mapsto c_1x^{\frac{1}{3}}\sum_{m=0}^{\infty}\frac{(-1)^{m}}{18^{m}m!}(\prod_{j=1}^{m} (6j - 17)) x^{2m} + c_2(1 + \frac{4}{5}x^{2} + \frac{8}{55}x^{4}) \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.5.37
+\item $\displaystyle \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (4x^{2}(1 - x^{2})y'' + x(7 - 19x^{2})y' - (1 + 14x^{2})y = 0)\} = \{x \mapsto c_1x^{\frac{1}{4}}\sum_{m=0}^{\infty} (\prod_{j=1}^{m}\frac{8j + 1}{8j + 5})x^{2m} + c_2x^{-1}\sum_{m=0}^{\infty}\frac{\prod_{j=1}^{m}(2j - 1)}{2^{m}m!} x^{2m} \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.5.38
+\item $\displaystyle \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (3x^{2}(2 - x^{2})y'' + x(1 - 11x^{2})y' + (1 - 5x^{2})y = 0)\} = \{x \mapsto c_1x^{\frac{1}{2}}\sum_{m=0}^{\infty}\frac{1}{8^{m}m!}(\prod_{j=1}^{m}(4j - 1))x^{2m} + c_2x^{\frac{1}{3}}\sum_{m=0}^{\infty} 2^{m}(\prod_{j=1}^{m}\frac{3j - 1}{12j - 1}) x^{2m} \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.5.39
+\item $\displaystyle \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (2x^{2}(2 + x^{2})y'' - x(12 - 7x^{2})y' + (7 + 3x^{2})y = 0)\} = \{x \mapsto c_1x^{\frac{7}{2}}\sum_{m=0}^{\infty} (-1)^{m}\frac{\prod_{j=1}^{m}(4j + 5)}{8^{m}m!}x^{2m} + c_2x^{\frac{1}{2}}\sum_{m=0}^{\infty}\frac{(-1)^{m}}{4^{m}}(\prod_{j=1}^{m} \frac{4j - 1}{2j - 3})x^{2m} \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.5.40
+\item $\displaystyle \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (2x^{2}(2 + x^{2})y'' + x(4 + 7x^{2})y' - (1 - 3x^{2})y = 0)\} = \{x \mapsto c_1x^{\frac{1}{2}}\sum_{m=0}^{\infty}\frac{(-1)^{m}}{4^{m}}(\prod_{j=1}^{m} \frac{4j - 1}{2j + 1})x^{2m} + c_2x^{-\frac{1}{2}}\sum_{m=0}^{\infty}\frac{(-1)^{m}}{8^{m}m!}(\prod_{j=1}^{m} (4j - 3))x^{2m} \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.5.41
+\item $\displaystyle \{y \in C^{2}((0, \frac{1}{2})) \mid \forall x \in (0, \frac{1}{2})\ (2x^{2}(1 + 2x^{2})y'' + 5x(1 + 6x^{2})y' - (2 - 40x^{2})y = 0)\} = \{x \mapsto c_1x^{\frac{1}{2}}\sum_{m=0}^{\infty}\frac{(-1)^{m}}{m!}(\prod_{j=1}^{m}(2j + 1)) x^{2m} + c_2\frac{1}{x^{2}}\sum_{m=0}^{\infty} (-2)^{m}(\prod_{j=1}^{m}\frac{4j - 3}{4j - 5}) x^{2m} \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.5.42
+\item $\displaystyle \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (3x^{2}(1 + x^{2})y'' + 5x(1 + x^{2})y' - (1 + 5x^{2})y = 0)\} = \{x \mapsto c_1x^{\frac{1}{3}}\sum_{m=0}^{\infty} (-1)^{m}(\prod_{j=1}^{m} \frac{3j - 4}{3j + 2}) x^{2m} + c_2x^{-1}(1 + x^{2}) \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.5.43
+\item $\displaystyle \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (x(1 + x^{2})y'' + (4 + 7x^{2})y' + 8xy = 0)\} = \{x \mapsto c_1\sum_{m=0}^{\infty} (-1)^{m}\frac{2^{m}(m + 1)!}{\prod_{j=1}^{m}(2j + 3)}x^{2m} + c_2\frac{1}{x^{3}}\sum_{m=0}^{\infty} (-1)^{m}\frac{\prod_{j=1}^{m}(2j - 1)}{2^{m}m!}x^{2m} \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.5.44
+\item $\displaystyle \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (x^{2}(2 + x^{2})y'' + x(3 + x^{2})y' - y = 0)\} = \{x \mapsto c_1x^{\frac{1}{2}}\sum_{m=0}^{\infty}\frac{(-1)^{m}}{8^{m}m!}(\prod_{j=1}^{m} \frac{(4j - 3)^{2}}{4j + 3})x^{2m} + c_2x^{-1}\sum_{m=0}^{\infty}\frac{(-1)^{m}}{2^{m}m!}(\prod_{j=1}^{m} \frac{(2j - 3)^{2}}{4j - 3}) x^{2m} \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.5.45
+\item $\displaystyle \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (2x^{2}(1 + x^{2})y'' + x(3 + 8x^{2})y' - (3 - 4x^{2})y = 0)\} = \{x \mapsto c_1x\sum_{m=0}^{\infty} (-2)^{m}(\prod_{j=1}^{m}\frac{2j + 1}{4j + 5}) x^{2m} + c_2x^{-\frac{3}{2}}\sum_{m=0}^{\infty}\frac{(-1)^{m}}{4^{m}m!}(\prod_{j=1}^{m}(4j - 3))x^{2m} \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.5.46
+\item $\displaystyle \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (9x^{2}y'' + 3x(3 + x^{2})y' - (1 - 5x^{2})y = 0)\} = \{x \mapsto c_1x^{\frac{1}{3}}\sum_{m=0}^{\infty}\frac{(-1)^{m}}{2^{m}\prod_{j=1}^{m}(3j + 1)} x^{2m} + c_2x^{-\frac{1}{3}}\sum_{m=0}^{\infty}\frac{(-1)^{m}}{6^{m}m!} x^{2m} \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.6.12
+\item $\displaystyle \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (4x^{2}y'' + (1 + 4x)y = 0)\} = \{x \mapsto c_1x^{\frac{1}{2}}\sum_{n=0}^{\infty} \frac{(-1)^{n}}{(n!)^{2}}x^{n} + c_2((x^{\frac{1}{2}}\sum_{n=0}^{\infty} \frac{(-1)^{n}}{(n!)^{2}}x^{n})\ln x - 2x^{\frac{1}{2}}\sum_{n=1}^{\infty} \frac{(-1)^{n}}{(n!)^{2}}(\sum_{j=1}^{n}\frac{1}{j})x^{n}) \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.6.13
+\item $\displaystyle \{y \in C^{2}((0, \frac{1}{2})) \mid \forall x \in (0, \frac{1}{2})\ (36x^{2}(1 - 2x)y'' + 24x(1 - 9x)y' + (1 - 70x)y = 0)\} = \{x \mapsto c_1x^{\frac{1}{6}}\sum_{n=0}^{\infty} (\frac{2}{3})^{n} \frac{\prod_{j=1}^{n}(3j + 1)}{n!}x^{n} + c_2((x^{\frac{1}{6}}\sum_{n=0}^{\infty} (\frac{2}{3})^{n} \frac{\prod_{j=1}^{n}(3j + 1)}{n!}x^{n})\ln x - x^{\frac{1}{6}}\sum_{n=1}^{\infty} (\frac{2}{3})^{n} \frac{\prod_{j=1}^{n}(3j + 1)}{n!}(\sum_{j=1}^{n}\frac{1}{j(3j + 1)})x^{n}) \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.6.14
+\item $\displaystyle \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (x^{2}(1 + x)y'' - x(3 - x)y' + 4y = 0)\} = \{x \mapsto c_1x^{2}\sum_{n=0}^{\infty} (-1)^{n}(n + 1)^{2}x^{n} + c_2((x^{2}\sum_{n=0}^{\infty} (-1)^{n}(n + 1)^{2}x^{n})\ln x - 2x^{2}\sum_{n=1}^{\infty} (-1)^{n}n(n + 1)x^{n}) \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.6.15
+\item $\displaystyle \{y \in C^{2}((0, \frac{1}{2})) \mid \forall x \in (0, \frac{1}{2})\ (x^{2}(1 - 2x)y'' - x(5 - 4x)y' + (9 - 4x)y = 0)\} = \{x \mapsto c_1x^{3}\sum_{n=0}^{\infty} 2^{n}(n + 1)x^{n} + c_2((x^{3}\sum_{n=0}^{\infty} 2^{n}(n + 1)x^{n})\ln x - x^{3}\sum_{n=1}^{\infty} 2^{n}nx^{n}) \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.6.16
+\item $\displaystyle \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (25x^{2}y'' + x(15 + x)y' + (1 + x)y = 0)\} = \{x \mapsto c_1x^{\frac{1}{5}}\sum_{n=0}^{\infty}\frac{(-1)^{n}\prod_{j=1}^{n}(5j + 1)}{125^{n}(n!)^{2}} x^{n} + c_2((x^{\frac{1}{5}}\sum_{n=0}^{\infty}\frac{(-1)^{n}\prod_{j=1}^{n}(5j + 1)}{125^{n}(n!)^{2}} x^{n})\ln x - x^{\frac{1}{5}}\sum_{n=1}^{\infty}\frac{(-1)^{n}\prod_{j=1}^{n}(5j + 1)}{125^{n}(n!)^{2}} (\sum_{j=1}^{n}\frac{5j + 2}{j(5j + 1)})x^{n}) \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.6.17
+\item $\displaystyle \{y \in C^{2}((0, 2)) \mid \forall x \in (0, 2)\ (2x^{2}(2 + x)y'' + x^{2}y' + (1 - x)y = 0)\} = \{x \mapsto c_1x^{\frac{1}{2}}\sum_{n=0}^{\infty}\frac{(-1)^{n}\prod_{j=1}^{n}(2j - 3)}{4^{n}n!} x^{n} + c_2((x^{\frac{1}{2}}\sum_{n=0}^{\infty}\frac{(-1)^{n}\prod_{j=1}^{n}(2j - 3)}{4^{n}n!} x^{n})\ln x + 3x^{\frac{1}{2}}\sum_{n=1}^{\infty} \frac{(-1)^{n}\prod_{j=1}^{n}(2j - 3)}{4^{n}n!}(\sum_{j=1}^{n}\frac{1}{j(2j - 3)})x^{n}) \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.6.18
+\item $\displaystyle \{y \in C^{2}((0, \frac{9}{4})) \mid \forall x \in (0, \frac{9}{4})\ (x^{2}(9 + 4x)y'' + 3xy' + (1 + x)y = 0)\} = \{x \mapsto c_1x^{\frac{1}{3}}\sum_{n=0}^{\infty}\frac{(-1)^{n}\prod_{j=1}^{n}(6j - 7)^{2}}{81^{n}(n!)^{2}} x^{n} + c_2((x^{\frac{1}{3}}\sum_{n=0}^{\infty}\frac{(-1)^{n}\prod_{j=1}^{n}(6j - 7)^{2}}{81^{n}(n!)^{2}} x^{n})\ln x + 14x^{\frac{1}{3}}\sum_{n=1}^{\infty}\frac{(-1)^{n}\prod_{j=1}^{n}(6j - 7)^{2}}{81^{n}(n!)^{2}}(\sum_{j=1}^{n}\frac{1}{j(6j - 7)})x^{n}) \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.6.19
+\item $\displaystyle \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (x^{2}y'' - x(3 - 2x)y' + (4 + 3x)y = 0)\} = \{x \mapsto c_1x^{2}\sum_{n=0}^{\infty}\frac{(-1)^{n}\prod_{j=1}^{n}(2j + 5)}{(n!)^{2}} x^{n} + c_2((x^{2}\sum_{n=0}^{\infty}\frac{(-1)^{n}\prod_{j=1}^{n}(2j + 5)}{(n!)^{2}} x^{n})\ln x - 2x^{2}\sum_{n=1}^{\infty}\frac{(-1)^{n}\prod_{j=1}^{n}(2j + 5)}{(n!)^{2}} (\sum_{j=1}^{n}\frac{(j + 5)}{j(2j + 5)})x^{n}) \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.6.20
+\item $\displaystyle \{y \in C^{2}((0, \frac{1}{4})) \mid \forall x \in (0, \frac{1}{4})\ (x^{2}(1 - 4x)y'' + 3x(1 - 6x)y' + (1 - 12x)y = 0)\} = \{x \mapsto c_1\frac{1}{x}\sum_{n=0}^{\infty} \frac{2^{n}\prod_{j=1}^{n}(2j - 1)}{n!} x^{n} + c_2((\frac{1}{x}\sum_{n=0}^{\infty} \frac{2^{n}\prod_{j=1}^{n}(2j - 1)}{n!} x^{n})\ln x + \frac{1}{x}\sum_{n=1}^{\infty}\frac{2^{n}\prod_{j=1}^{n}(2j - 1)}{n!} (\sum_{j=1}^{n}\frac{1}{j(2j - 1)})x^{n}) \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.6.21
+\item $\displaystyle \{y \in C^{2}((0, \frac{1}{2})) \mid \forall x \in (0, \frac{1}{2})\ (x^{2}(1 + 2x)y'' + x(3 + 5x)y' + (1 - 2x)y = 0)\} = \{x \mapsto c_1\frac{1}{x}\sum_{n=0}^{\infty}\frac{(-1)^{n}\prod_{j=1}^{n}(2j - 5)}{n!}x^{n} + c_2((\frac{1}{x}\sum_{n=0}^{\infty}\frac{(-1)^{n}\prod_{j=1}^{n}(2j - 5)}{n!}x^{n})\ln x + \frac{5}{x}\sum_{n=1}^{\infty}\frac{(-1)^{n}\prod_{j=1}^{n}(2j - 5)}{n!} (\sum_{j=1}^{n}\frac{1}{j(2j - 5)})x^{n}) \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.6.22
+\item $\displaystyle \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (2x^{2}(1 + x)y'' - x(6 - x)y' + (8 - x)y = 0)\} = \{x \mapsto c_1x^{2}\sum_{n=0}^{\infty} \frac{(-1)^{n}\prod_{j=1}^{n}(2j + 3)}{2^{n}n!}x^{n} + c_2((x^{2}\sum_{n=0}^{\infty} \frac{(-1)^{n}\prod_{j=1}^{n}(2j + 3)}{2^{n}n!}x^{n})\ln x - 3x^{2}\sum_{n=0}^{\infty} \frac{(-1)^{n}\prod_{j=1}^{n}(2j + 3)}{2^{n}n!} (\sum_{j=1}^{n}\frac{1}{j(2j + 3)})x^{n}) \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.6.28
+\item $\displaystyle \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (x^{2}y'' - x(1 - x^{2})y' + (1 + x^{2})y = 0)\} = \{x \mapsto c_1x\sum_{m=0}^{\infty}\frac{(-1)^{m}}{2^{m}m!}x^{2m} + c_2((x\sum_{m=0}^{\infty}\frac{(-1)^{m}}{2^{m}m!}x^{2m})\ln x - \frac{x}{2}\sum_{m=1}^{\infty}\frac{(-1)^{m}}{2^{m}m!}(\sum_{j=1}^{m}\frac{1}{j})x^{2m}) \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.6.29
+\item $\displaystyle \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (x^{2}(1 + x^{2})y'' - 3x(1 - x^{2})y' + 4y = 0)\} = \{x \mapsto c_1x^{2}\sum_{m=0}^{\infty} (-1)^{m}(m + 1)x^{2m} + c_2((x^{2}\sum_{m=0}^{\infty} (-1)^{m}(m + 1)x^{2m})\ln x - \frac{x^{2}}{2}\sum_{m=1}^{\infty} (-1)^{m}mx^{2m}) \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.6.30
+\item $\displaystyle \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (4x^{2}y'' + 2x^{3}y' + (1 + 3x^{2})y = 0)\} = \{x \mapsto c_1x^{\frac{1}{2}}\sum_{m=0}^{\infty}\frac{(-1)^{m}}{4^{m}m!}x^{2m} + c_2((x^{\frac{1}{2}}\sum_{m=0}^{\infty}\frac{(-1)^{m}}{4^{m}m!}x^{2m})\ln x - \frac{x^{\frac{1}{2}}}{2}\sum_{m=1}^{\infty}\frac{(-1)^{m}}{4^{m}m!}(\sum_{j=1}^{m}\frac{1}{j}) x^{2m}) \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.6.31
+\item $\displaystyle \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (x^{2}(1 + x^{2})y'' - x(1 - 2x^{2})y' + y = 0)\} = \{x \mapsto c_1x\sum_{m=0}^{\infty}\frac{(-1)^{m}\prod_{j=1}^{m}(2j - 1)}{2^{m}m!} x^{2m} + c_2((x\sum_{m=0}^{\infty}\frac{(-1)^{m}\prod_{j=1}^{m}(2j - 1)}{2^{m}m!} x^{2m})\ln x + \frac{x}{2}\sum_{m=1}^{\infty}\frac{(-1)^{m}\prod_{j=1}^{m}(2j - 1)}{2^{m}m!} (\sum_{j=1}^{m}\frac{1}{j(2j - 1)})x^{2m}) \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.6.32
+\item $\displaystyle \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (2x^{2}(2 + x^{2})y'' + 7x^{3}y' + (1 + 3x^{2})y = 0)\} = \{x \mapsto c_1x^{\frac{1}{2}}\sum_{m=0}^{\infty}\frac{(-1)^{m}\prod_{j=1}^{m}(4j - 1)}{8^{m}m!} x^{2m} + c_2((x^{\frac{1}{2}}\sum_{m=0}^{\infty}\frac{(-1)^{m}\prod_{j=1}^{m}(4j - 1)}{8^{m}m!} x^{2m})\ln x + \frac{x^{\frac{1}{2}}}{2}\sum_{m=1}^{\infty}\frac{(-1)^{m}\prod_{j=1}^{m}(4j - 1)}{8^{m}m!} (\sum_{j=1}^{m}\frac{1}{j(4j - 1)})x^{2m}) \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.6.33
+\item $\displaystyle \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (x^{2}(1 + x^{2})y'' - x(1 - 4x^{2})y' + (1 + 2x^{2})y = 0)\} = \{x \mapsto c_1x\sum_{m=0}^{\infty}\frac{(-1)^{m}\prod_{j=1}^{m}(2j + 1)}{2^{m}m!} x^{2m} + c_2((x\sum_{m=0}^{\infty}\frac{(-1)^{m}\prod_{j=1}^{m}(2j + 1)}{2^{m}m!} x^{2m})\ln x - \frac{x}{2}\sum_{m=1}^{\infty}\frac{(-1)^{m}\prod_{j=1}^{m}(2j + 1)}{2^{m}m!} (\sum_{j=1}^{m}\frac{1}{j(2j + 1)})x^{2m}) \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.6.34
+\item $\displaystyle \{y \in C^{2}((0, 2)) \mid \forall x \in (0, 2)\ (4x^{2}(4 + x^{2})y'' + 3x(8 + 3x^{2})y' + (1 - 9x^{2})y = 0)\} = \{x \mapsto c_1x^{-\frac{1}{4}}\sum_{m=0}^{\infty}\frac{(-1)^{m}\prod_{j=1}^{m}(8j - 13)}{(32)^{m}m!} x^{2m} + c_2((x^{-\frac{1}{4}}\sum_{m=0}^{\infty}\frac{(-1)^{m}\prod_{j=1}^{m}(8j - 13)}{(32)^{m}m!} x^{2m})\ln x + \frac{13}{2}x^{-\frac{1}{4}}\sum_{m=1}^{\infty}\frac{(-1)^{m}\prod_{j=1}^{m}(8j - 13)}{(32)^{m}m!} (\sum_{j=1}^{m}\frac{1}{j(8j - 13)})x^{2m}) \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.6.35
+\item $\displaystyle \{y \in C^{2}((0, \frac{3}{2})) \mid \forall x \in (0, \frac{3}{2})\ (3x^{2}(3 + x^{2})y'' + x(3 + 11x^{2})y' + (1 + 5x^{2})y = 0)\} = \{x \mapsto c_1x^{\frac{1}{3}}\sum_{m=0}^{\infty}\frac{(-1)^{m}\prod_{j=1}^{m}(3j - 1)}{9^{m}m!} x^{2m} + c_2((x^{\frac{1}{3}}\sum_{m=0}^{\infty}\frac{(-1)^{m}\prod_{j=1}^{m}(3j - 1)}{9^{m}m!} x^{2m})\ln x + \frac{x^{\frac{1}{3}}}{2}\sum_{m=1}^{\infty}\frac{(-1)^{m}\prod_{j=1}^{m}(3j - 1)}{9^{m}m!} (\sum_{j=1}^{m}\frac{1}{j(3j - 1)})x^{2m}) \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.6.36
+\item $\displaystyle \{y \in C^{2}((0, \frac{1}{2})) \mid \forall x \in (0, \frac{1}{2})\ (4x^{2}(1 + 4x^{2})y'' + 32x^{3}y' + y = 0)\} = \{x \mapsto c_1x^{\frac{1}{2}}\sum_{m=0}^{\infty}\frac{(-1)^{m}\prod_{j=1}^{m}(4j - 3)(4j - 1)}{4^{m}(m!)^{2}} x^{2m} + c_2((x^{\frac{1}{2}}\sum_{m=0}^{\infty}\frac{(-1)^{m}\prod_{j=1}^{m}(4j - 3)(4j - 1)}{4^{m}(m!)^{2}} x^{2m})\ln x + x^{\frac{1}{2}}\sum_{m=1}^{\infty}\frac{(-1)^{m}\prod_{j=1}^{m}(4j - 3)(4j - 1)}{4^{m}(m!)^{2}} (\sum_{j=1}^{m}\frac{8j - 3}{j(4j - 3) (4j - 1)})x^{2m}) \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.6.37
+\item $\displaystyle \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (9x^{2}y'' - 3x(7 - 2x^{2})y' + (25 + 2x^{2})y = 0)\} = \{x \mapsto c_1x^{\frac{5}{3}}\sum_{m=0}^{\infty}\frac{(-1)^{m}}{3^{m}m!}x^{2m} + c_2((x^{\frac{5}{3}}\sum_{m=0}^{\infty}\frac{(-1)^{m}}{3^{m}m!}x^{2m})\ln x - \frac{x^{\frac{5}{3}}}{2}\sum_{m=1}^{\infty}\frac{(-1)^{m}}{3^{m}m!}(\sum_{j=1}^{m}\frac{1}{j})x^{2m}) \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.6.38
+\item $\displaystyle \{y \in C^{2}((0, \frac{1}{2})) \mid \forall x \in (0, \frac{1}{2})\ (x^{2}(1 + 2x^{2})y'' + x(3 + 7x^{2})y' + (1 - 3x^{2})y = 0)\} = \{x \mapsto c_1\frac{1}{x}\sum_{m=0}^{\infty}\frac{(-1)^{m}\prod_{j=1}^{m}(4j - 7)}{2^{m}m!} x^{2m} + c_2((\frac{1}{x}\sum_{m=0}^{\infty}\frac{(-1)^{m}\prod_{j=1}^{m}(4j - 7)}{2^{m}m!} x^{2m})\ln x + \frac{7}{2x}\sum_{m=1}^{\infty}\frac{(-1)^{m}\prod_{j=1}^{m}(4j - 7)}{2^{m}m!} (\sum_{j=1}^{m}\frac{1}{j(4j - 7)})x^{2m}) \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.6.44
+\item $\displaystyle \{y \in C^{2}((0, \frac{1}{2})) \mid \forall x \in (0, \frac{1}{2})\ (x^{2}(1 - 2x)y'' + 3xy' + (1 + 4x)y = 0)\} = \{x \mapsto c_1\frac{1}{x} + c_2((\frac{1}{x})\ln x - 6 + 6x - \frac{8}{3}x^{2}) \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.6.45
+\item $\displaystyle \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (x(1 + x)y'' + (1 - x)y' + y = 0)\} = \{x \mapsto c_1(1 - x) + c_2((1 - x)\ln x + 4x) \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.6.46
+\item $\displaystyle \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (x^{2}(1 - x)y'' + x(3 - 2x)y' + (1 + 2x)y = 0)\} = \{x \mapsto c_1\frac{(x - 1)^{2}}{x} + c_2((\frac{(x - 1)^{2}}{x})\ln x + 3 - 3x + 2\sum_{n=2}^{\infty} \frac{1}{n(n^{2} - 1)}x^{n}) \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.6.47
+\item $\displaystyle \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (4x^{2}(1 + x)y'' - 4x^{2}y' + (1 - 5x)y = 0)\} = \{x \mapsto c_1x^{\frac{1}{2}}(x + 1)^{2} + c_2((x^{\frac{1}{2}}(x + 1)^{2})\ln x - x^{\frac{3}{2}}(3 + 3x + 2\sum_{n=2}^{\infty}\frac{(-1)^{n}}{n(n^{2} - 1)}x^{n})) \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.6.48
+\item $\displaystyle \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (x^{2}(1 - x)y'' - x(3 - 5x)y' + (4 - 5x)y = 0)\} = \{x \mapsto c_1x^{2}(1 - x)^{3} + c_2((x^{2}(1 - x)^{3})\ln x + x^{3}(4 - 7x + \frac{11}{3}x^{2} - 6\sum_{n=3}^{\infty}\frac{1}{n(n - 2)(n^{2} - 1)}x^{n})) \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.6.49
+\item $\displaystyle \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (x^{2}(1 + x^{2})y'' - x(1 + 9x^{2})y' + (1 + 25x^{2})y = 0)\} = \{x \mapsto c_1(x - 4x^{3} + x^{5}) + c_2((x - 4x^{3} + x^{5})\ln x + 6x^{3} - 3x^{5}) \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.6.50
+\item $\displaystyle \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (9x^{2}y'' + 3x(1 - x^{2})y' + (1 + 7x^{2})y = 0)\} = \{x \mapsto c_1x^{\frac{1}{3}}(1 - \frac{1}{6}x^{2}) + c_2((x^{\frac{1}{3}}(1 - \frac{1}{6}x^{2}))\ln x + x^{\frac{7}{3}}(\frac{1}{4} - \frac{1}{12}\sum_{m=1}^{\infty} \frac{1}{6^{m}m(m + 1)(m + 1)!}x^{2m})) \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.6.51
+\item $\displaystyle \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (x(1 + x^{2})y'' + (1 - x^{2})y' - 8xy = 0)\} = \{x \mapsto c_1(1 + x^{2})^{2} + c_2(((1 + x^{2})^{2})\ln x - \frac{3}{2}x^{2} - \frac{3}{2}x^{4} + \sum_{m=3}^{\infty}\frac{(-1)^{m}}{m(m - 1)(m - 2)}x^{2m}) \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.6.52
+\item $\displaystyle \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (4x^{2}y'' + 2x(4 - x^{2})y' + (1 + 7x^{2})y = 0)\} = \{x \mapsto c_1x^{-\frac{1}{2}}(1 - \frac{1}{2}x^{2} + \frac{1}{32}x^{4}) + c_2((x^{-\frac{1}{2}}(1 - \frac{1}{2}x^{2} + \frac{1}{32}x^{4}))\ln x + x^{\frac{3}{2}}(\frac{5}{8} - \frac{9}{128}x^{2} + \sum_{m=2}^{\infty}\frac{1}{4^{m + 1}(m - 1)m(m + 1)(m + 1)!}x^{2m})) \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.6.56
+\item $\displaystyle \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (xy'' + y' + xy = 0)\} = \{x \mapsto c_1\sum_{m=0}^{\infty}\frac{(-1)^{m}}{4^{m}(m!)^{2}}x^{2m} + c_2((\sum_{m=0}^{\infty}\frac{(-1)^{m}}{4^{m}(m!)^{2}}x^{2m})\ln x - \sum_{m=1}^{\infty}\frac{(-1)^{m}}{4^{m}(m!)^{2}}(\sum_{j=1}^{m}\frac{1}{j})x^{2m}) \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.7.1
+\item $\displaystyle \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (x^{2}y'' - 3xy' + (3 + 4x)y = 0)\} = \{x \mapsto c_1(2x^{3}\sum_{n=0}^{\infty} \frac{(-4)^{n}}{n!(n + 2)!}x^{n}) + c_2(x + 4x^{2} - 8((2x^{3}\sum_{n=0}^{\infty} \frac{(-4)^{n}}{n!(n + 2)!}x^{n})\ln x - 4x^{3}\sum_{n=1}^{\infty}\frac{(-4)^{n}}{n!(n + 2)!}(\sum_{j=1}^{n}\frac{j + 1}{j(j + 2)})x^{n})) \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.7.2
+\item $\displaystyle \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (xy'' + y = 0)\} = \{x \mapsto c_1x\sum_{n=0}^{\infty}\frac{(-1)^{n}}{n!(n + 1)!}x^{n} + c_2(1 - (x\sum_{n=0}^{\infty}\frac{(-1)^{n}}{n!(n + 1)!}x^{n})\ln x + x\sum_{n=1}^{\infty}\frac{(-1)^{n}}{n!(n + 1)!}(\sum_{j=1}^{n}\frac{2j + 1}{j(j + 1)})x^{n}) \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.7.3
+\item $\displaystyle \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (4x^{2}(1 + x)y'' + 4x(1 + 2x)y' - (1 + 3x)y = 0)\} = \{x \mapsto c_1x^{\frac{1}{2}} + c_2(x^{-\frac{1}{2}} + (x^{\frac{1}{2}})\ln x + x^{\frac{1}{2}}\sum_{n=1}^{\infty}\frac{(-1)^{n}}{n}x^{n}) \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.7.4
+\item $\displaystyle \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (xy'' + xy' + y = 0)\} = \{x \mapsto c_1x\sum_{n=0}^{\infty}\frac{(-1)^{n}}{n!}x^{n} + c_2(1 - (x\sum_{n=0}^{\infty}\frac{(-1)^{n}}{n!}x^{n})\ln x + x\sum_{n=1}^{\infty}\frac{(-1)^{n}}{n!}(\sum_{j=1}^{n}\frac{1}{j})x^{n}) \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.7.5
+\item $\displaystyle \{y \in C^{2}((0, \frac{2}{3})) \mid \forall x \in (0, \frac{2}{3})\ (2x^{2}(2 + 3x)y'' + x(4 + 21x)y' - (1 - 9x)y = 0)\} = \{x \mapsto c_1x^{\frac{1}{2}}\sum_{n=0}^{\infty} (-\frac{3}{4})^{n}\frac{\prod_{j=1}^{n}(2j + 1)}{n!}x^{n} + c_2(x^{-\frac{1}{2}} - \frac{3}{4}((x^{\frac{1}{2}}\sum_{n=0}^{\infty} (-\frac{3}{4})^{n}\frac{\prod_{j=1}^{n}(2j + 1)}{n!}x^{n})\ln x - x^{\frac{1}{2}}\sum_{n=1}^{\infty} (-\frac{3}{4})^{n}\frac{\prod_{j=1}^{n}(2j + 1)}{n!}(\sum_{j=1}^{n}\frac{1}{j(2j + 1)})x^{n})) \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.7.6
+\item $\displaystyle \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (x^{2}y'' + x(2 + x)y' - (2 - 3x)y = 0)\} = \{x \mapsto c_1x\sum_{n=0}^{\infty} \frac{(-1)^{n}}{n!}x^{n} + c_2(x^{-2}(1 + \frac{1}{2}x + \frac{1}{2}x^{2}) - \frac{1}{2} ((x\sum_{n=0}^{\infty} \frac{(-1)^{n}}{n!}x^{n})\ln x - x\sum_{n=1}^{\infty}\frac{(-1)^{n}}{n!}(\sum_{j=1}^{n}\frac{1}{j})x^{n})) \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.7.7
+\item $\displaystyle \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (4x^{2}y'' + 4xy' - (9 - x)y = 0)\} = \{x \mapsto c_1(6x^{\frac{3}{2}}\sum_{n=0}^{\infty} \frac{(-1)^{n}}{4^{n}n!(n + 3)!}x^{n}) + c_2(x^{-\frac{3}{2}}(1 + \frac{1}{8}x + \frac{1}{64}x^{2}) - \frac{1}{768}((6x^{\frac{3}{2}}\sum_{n=0}^{\infty} \frac{(-1)^{n}}{4^{n}n!(n + 3)!}x^{n})\ln x - 6x^{\frac{3}{2}}\sum_{n=1}^{\infty} \frac{(-1)^{n}}{4^{n}n!(n + 3)!} (\sum_{j=1}^{n}\frac{2j + 3}{j(j + 3)})x^{n})) \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.7.8
+\item $\displaystyle \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (x^{2}y'' + 10xy' + (14 + x)y = 0)\} = \{x \mapsto c_1\frac{120}{x^{2}}\sum_{n=0}^{\infty}\frac{(-1)^{n}}{n!(n + 5)!}x^{n} + c_2(x^{-7}(1 + \frac{1}{4}x + \frac{1}{24}x^{2} + \frac{1}{144}x^{3} + \frac{1}{576}x^{4}) - \frac{1}{2880}((\frac{120}{x^{2}}\sum_{n=0}^{\infty}\frac{(-1)^{n}}{n!(n + 5)!}x^{n})\ln x - \frac{120}{x^{2}} \sum_{n=1}^{\infty}\frac{(-1)^{n}}{n!(n + 5)!}(\sum_{j=1}^{n}\frac{2j + 5}{j(j + 5)})x^{n})) \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.7.9
+\item $\displaystyle \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (4x^{2}(1 + x)y'' + 4x(3 + 8x)y' - (5 - 49x)y = 0)\} = \{x \mapsto c_1\frac{x^{\frac{1}{2}}}{6}\sum_{n=0}^{\infty} (-1)^{n}(n + 1)(n + 2)(n + 3)x^{n} + c_2(x^{-\frac{5}{2}}(1 + \frac{1}{2}x + x^{2}) - 3(\frac{x^{\frac{1}{2}}}{6}\sum_{n=0}^{\infty} (-1)^{n}(n + 1)(n + 2)(n + 3)x^{n})\ln x + \frac{3}{2}x^{\frac{1}{2}}\sum_{n=1}^{\infty} (-1)^{n}(n + 1)(n + 2)(n + 3) (\sum_{j=1}^{n}\frac{1}{j(j + 3)})x^{n}) \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.7.10
+\item $\displaystyle \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (x^{2}(1 + x)y'' - x(3 + 10x)y' + 30xy = 0)\} = \{x \mapsto c_1x^{4}(1 - \frac{2}{5}x) + c_2(1 + 10x + 50x^{2} + 200x^{3} - 300((x^{4}(1 - \frac{2}{5}x))\ln x + \frac{27}{25}x^{5} - \frac{1}{30}x^{6})) \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.7.11
+\item $\displaystyle \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (x^{2}y'' + x(1 + x)y' - 3(3 + x)y = 0)\} = \{x \mapsto c_1x^{3} + c_2(x^{-3}(1 - \frac{6}{5}x + \frac{3}{4}x^{2} - \frac{1}{3}x^{3} + \frac{1}{8}x^{4} - \frac{1}{20}x^{5}) - \frac{1}{120}((x^{3})\ln x + x^{3}\sum_{n=1}^{\infty}\frac{(-1)^{n}6!}{n(n + 6)!} x^{n})) \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.7.12
+\item $\displaystyle \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (x^{2}y'' + x(1 - 2x)y' - (4 + x)y = 0)\} = \{x \mapsto c_1x^{2}\sum_{n=0}^{\infty}\frac{1}{n!}(\prod_{j=1}^{n}\frac{2j + 3}{j + 4})x^{n} + c_2(x^{-2}(1 + x + \frac{1}{4}x^{2} - \frac{1}{12}x^{3}) - \frac{1}{16} (x^{2}\sum_{n=0}^{\infty}\frac{1}{n!}(\prod_{j=1}^{n}\frac{2j + 3}{j + 4})x^{n})\ln x + \frac{x^{2}}{8}\sum_{n=1}^{\infty}\frac{1}{n!}(\prod_{j=1}^{n}\frac{2j + 3}{j + 4})(\sum_{j=1}^{n}\frac{(j^{2} + 3j + 6)}{j(j + 4)(2j + 3)})x^{n}) \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.7.13
+\item $\displaystyle \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (x(1 + x)y'' - 4y' - 2y = 0)\} = \{x \mapsto c_1x^{5}\sum_{n=0}^{\infty} (-1)^{n}(n + 1)(n + 2)x^{n} + c_2(1 - \frac{x}{2} + \frac{x^{2}}{6}) \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.7.14
+\item $\displaystyle \{y \in C^{2}((0, \frac{1}{2})) \mid \forall x \in (0, \frac{1}{2})\ (x^{2}(1 + 2x)y'' + x(9 + 13x)y' + (7 + 5x)y = 0)\} = \{x \mapsto c_1\frac{1}{x}\sum_{n=0}^{\infty}\frac{(-1)^{n}}{n!}(\prod_{j=1}^{n}\frac{(j + 3)(2j - 3)}{j + 6})x^{n} + c_2x^{-7}(1 + \frac{26}{5}x + \frac{143}{20}x^{2}) \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.7.15
+\item $\displaystyle \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (4x^{2}y'' - 2x(4 - x)y' - (7 + 5x)y = 0)\} = \{x \mapsto c_1x^{\frac{7}{2}}\sum_{n=0}^{\infty}\frac{(-1)^{n}}{2^{n}(n + 4)!}x^{n} + c_2x^{-\frac{1}{2}}(1 - \frac{1}{2}x + \frac{1}{8}x^{2} - \frac{1}{48}x^{3}) \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.7.16
+\item $\displaystyle \{y \in C^{2}((0, 3)) \mid \forall x \in (0, 3)\ (3x^{2}(3 + x)y'' - x(15 + x)y' - 20y = 0)\} = \{x \mapsto c_1x^{\frac{10}{3}}\sum_{n=0}^{\infty}\frac{(-1)^{n}(n + 1)}{9^{n}}(\prod_{j=1}^{n} \frac{3j + 7}{j + 4})x^{n} + c_2x^{-\frac{2}{3}}(1 + \frac{4}{27}x - \frac{1}{243}x^{2}) \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.7.17
+\item $\displaystyle \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (x^{2}(1 + x)y'' + x(1 - 10x)y' - (9 - 10x)y = 0)\} = \{x \mapsto c_1x^{3}\sum_{n=0}^{7}(-1)^{n}(n + 1)(\prod_{j=1}^{n} \frac{j - 8}{j + 6})x^{n} + c_2x^{-3}(1 + \frac{52}{5}x + \frac{234}{5}x^{2} + \frac{572}{5}x^{3} + 143x^{4}) \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.7.18
+\item $\displaystyle \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (x^{2}(1 + x)y'' + 3x^{2}y' - (6 - x)y = 0)\} = \{x \mapsto c_1x^{3}\sum_{n=0}^{\infty}\frac{(-1)^{n}}{n!}(\prod_{j=1}^{n}\frac{(j + 3)^{2}}{j + 5})x^{n} + c_2x^{-2}(1 + \frac{1}{4}x) \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.7.19
+\item $\displaystyle \{y \in C^{2}((0, \frac{1}{2})) \mid \forall x \in (0, \frac{1}{2})\ (x^{2}(1 + 2x)y'' - 2x(3 + 14x)y' + (6 + 100x)y = 0)\} = \{x \mapsto c_1x^{6}\sum_{n=0}^{4}(-1)^{n}2^{n}(\prod_{j=1}^{n} \frac{j - 5}{j + 5}) x^{n} + c_2x(1 + 18x + 144x^{2} + 672x^{3} + 2016x^{4}) \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.7.20
+\item $\displaystyle \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (x^{2}(1 + x)y'' - x(6 + 11x)y' + (6 + 32x)y = 0)\} = \{x \mapsto c_1x^{6}(1 + \frac{2}{3}x + \frac{1}{7}x^{2}) + c_2x(1 + \frac{21}{4}x + \frac{21}{2}x^{2} + \frac{35}{4}x^{3}) \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.7.21
+\item $\displaystyle \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (4x^{2}(1 + x)y'' + 4x(1 + 4x)y' - (49 + 27x)y = 0)\} = \{x \mapsto c_1x^{\frac{7}{2}}\sum_{n=0}^{\infty} (-1)^{n}(n + 1)x^{n} + c_2x^{-\frac{7}{2}} (1 - \frac{5}{6}x + \frac{2}{3}x^{2} - \frac{1}{2}x^{3} + \frac{1}{3}x^{4} - \frac{1}{6}x^{5}) \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.7.22
+\item $\displaystyle \{y \in C^{2}((0, \frac{1}{2})) \mid \forall x \in (0, \frac{1}{2})\ (x^{2}(1 + 2x)y'' - x(9 + 8x)y' - 12xy = 0)\} = \{x \mapsto c_1\frac{x^{10}}{6}\sum_{n=0}^{\infty} (-1)^{n}2^{n}(n + 1)(n + 2)(n + 3)x^{n} + c_2(1 - \frac{4}{3}x + \frac{5}{3}x^{2} - \frac{40}{21}x^{3} + \frac{40}{21}x^{4} - \frac{32}{21}x^{5} + \frac{16}{21}x^{6}) \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.7.23
+\item $\displaystyle \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (x^{2}(1 + x^{2})y'' - x(7 - 2x^{2})y' + 12y = 0)\} = \{x \mapsto c_1x^{6}\sum_{m=0}^{\infty}\frac{(-1)^{m}\prod_{j=1}^{m}(2j + 5)}{2^{m}m!}x^{2m} + c_2(x^{2}(1 + \frac{3}{2}x^{2}) - \frac{15}{2}(x^{6}\sum_{m=0}^{\infty}\frac{(-1)^{m}\prod_{j=1}^{m}(2j + 5)}{2^{m}m!}x^{2m})\ln x + \frac{75}{2}x^{6}\sum_{m=1}^{\infty} \frac{(-1)^{m}\prod_{j=1}^{m}(2j + 5)}{2^{m + 1}m!} (\sum_{j=1}^{m}\frac{1}{j(2j + 5)}) x^{2m}) \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.7.24
+\item $\displaystyle \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (x^{2}y'' - x(7 - x^{2})y' + 12y = 0)\} = \{x \mapsto c_1x^{6}\sum_{m=0}^{\infty}\frac{(-1)^{m}}{2^{m}m!}x^{2m} + c_2(x^{2}(1 + \frac{1}{2}x^{2}) - \frac{1}{2}(x^{6}\sum_{m=0}^{\infty}\frac{(-1)^{m}}{2^{m}m!}x^{2m})\ln x + \frac{x^{6}}{4}\sum_{m=1}^{\infty}\frac{(-1)^{m}}{2^{m}m!}(\sum_{j=1}^{m}\frac{1}{j})x^{2m}) \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.7.25
+\item $\displaystyle \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (xy'' - 5y' + xy = 0)\} = \{x \mapsto c_1(6x^{6}\sum_{m=0}^{\infty}\frac{(-1)^{m}}{4^{m}m!(m + 3)!}x^{2m}) + c_2(1 + \frac{1}{8}x^{2} + \frac{1}{64}x^{4} - \frac{1}{384}((6x^{6}\sum_{m=0}^{\infty}\frac{(-1)^{m}}{4^{m}m!(m + 3)!}x^{2m})\ln x - 3x^{6}\sum_{m=1}^{\infty}\frac{(-1)^{m}}{4^{m}m!(m + 3)!} (\sum_{j=1}^{m}\frac{2j + 3}{j(j + 3)})x^{2m})) \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.7.26
+\item $\displaystyle \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (x^{2}y'' + x(1 + 2x^{2})y' - (1 - 10x^{2})y = 0)\} = \{x \mapsto c_1\frac{x}{2}\sum_{m=0}^{\infty}\frac{(-1)^{m}(m + 2)}{m!}x^{2m} + c_2(x^{-1} - 4(\frac{x}{2}\sum_{m=0}^{\infty}\frac{(-1)^{m}(m + 2)}{m!}x^{2m})\ln x + x\sum_{m=1}^{\infty}\frac{(-1)^{m}(m + 2)}{m!}(\sum_{j=1}^{m}\frac{j^{2} + 4j + 2}{j(j + 1)(j + 2)})x^{2m}) \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.7.27
+\item $\displaystyle \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (x^{2}y'' - xy' - (3 - x^{2})y = 0)\} = \{x \mapsto c_1(2x^{3}\sum_{m=0}^{\infty}\frac{(-1)^{m}}{4^{m}m!(m + 2)!}x^{2m}) + c_2(x^{-1}(1 + \frac{1}{4}x^{2}) - \frac{1}{16}((2x^{3}\sum_{m=0}^{\infty}\frac{(-1)^{m}}{4^{m}m!(m + 2)!}x^{2m})\ln x - 2x^{3}\sum_{m=1}^{\infty}\frac{(-1)^{m}}{4^{m}m!(m + 2)!} (\sum_{j=1}^{m}\frac{j + 1}{j(j + 2)})x^{2m})) \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.7.28
+\item $\displaystyle \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (4x^{2}y'' + 2x(8 + x^{2})y' + (5 + 3x^{2})y = 0)\} = \{x \mapsto c_1x^{-\frac{1}{2}}\sum_{m=0}^{\infty}\frac{(-1)^{m}\prod_{j=1}^{m}(2j - 1)}{8^{m}m!(m + 1)!} x^{2m} + c_2(x^{-\frac{5}{2}} + \frac{1}{4}(x^{-\frac{1}{2}}\sum_{m=0}^{\infty}\frac{(-1)^{m}\prod_{j=1}^{m}(2j - 1)}{8^{m}m!(m + 1)!} x^{2m})\ln x - x^{-\frac{1}{2}}\sum_{m=1}^{\infty}\frac{(-1)^{m}\prod_{j=1}^{m}(2j - 1)}{8^{m + 1}m!(m + 1)!} (\sum_{j=1}^{m}\frac{2j^{2} - 2j - 1}{j(j + 1)(2j - 1)}) x^{2m}) \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.7.29
+\item $\displaystyle \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (x^{2}y'' + x(1 + x^{2})y' - (1 - 3x^{2})y = 0)\} = \{x \mapsto c_1x\sum_{m=0}^{\infty}\frac{(-1)^{m}}{2^{m}m!}x^{2m} + c_2(x^{-1} - (x\sum_{m=0}^{\infty}\frac{(-1)^{m}}{2^{m}m!}x^{2m})\ln x + \frac{x}{2} \sum_{m=1}^{\infty}\frac{(-1)^{m}}{2^{m}m!}(\sum_{j=1}^{m}\frac{1}{j})x^{2m}) \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.7.30
+\item $\displaystyle \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (x^{2}y'' + x(1 - 2x^{2})y' - 4(1 + 2x^{2})y = 0)\} = \{x \mapsto c_1x^{2}\sum_{m=0}^{\infty}\frac{1}{m!}x^{2m} + c_2(x^{-2}(1 - x^{2}) - 2(x^{2}\sum_{m=0}^{\infty}\frac{1}{m!}x^{2m})\ln x + x^{2}\sum_{m=1}^{\infty}\frac{1}{m!}(\sum_{j=1}^{m}\frac{1}{j})x^{2m}) \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.7.31
+\item $\displaystyle \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (4x^{2}y'' + 8xy' - (35 - x^{2})y = 0)\} = \{x \mapsto c_1(6x^{\frac{5}{2}}\sum_{m=0}^{\infty}\frac{(-1)^{m}}{16^{m}m!(m + 3)!}x^{2m}) + c_2(x^{-\frac{7}{2}}(1 + \frac{1}{32}x^{2} + \frac{1}{1024}x^{4}) - \frac{1}{24576}((6x^{\frac{5}{2}}\sum_{m=0}^{\infty}\frac{(-1)^{m}}{16^{m}m!(m + 3)!}x^{2m})\ln x - 3x^{\frac{5}{2}} \sum_{m=1}^{\infty}\frac{(-1)^{m}}{16^{m}m!(m + 3)!} (\sum_{j=1}^{m}\frac{2j + 3}{j(j + 3)})x^{2m})) \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.7.32
+\item $\displaystyle \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (9x^{2}y'' - 3x(11 + 2x^{2})y' + (13 + 10x^{2})y = 0)\} = \{x \mapsto c_1(2x^{\frac{13}{3}}\sum_{m=0}^{\infty}\frac{\prod_{j=1}^{m}(3j + 1)}{9^{m}m!(m + 2)!}x^{2m}) + c_2(x^{\frac{1}{3}}(1 + \frac{2}{9}x^{2}) + \frac{2}{81}((2x^{\frac{13}{3}}\sum_{m=0}^{\infty}\frac{\prod_{j=1}^{m}(3j + 1)}{9^{m}m!(m + 2)!}x^{2m})\ln x - x^{\frac{13}{3}}\sum_{m=0}^{\infty}\frac{\prod_{j=1}^{m}(3j + 1)}{9^{m}m!(m + 2)!} (\sum_{j=1}^{m}\frac{3j^{2} + 2j + 2}{j(j + 2)(3j + 1)})x^{2m})) \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.7.33
+\item $\displaystyle \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (x^{2}y'' + x(1 - 2x^{2})y' - 4(1 - x^{2})y = 0)\} = \{x \mapsto c_1x^{2} + c_2(x^{-2}(1 + 2x^{2}) - 2((x^{2})\ln x + x^{2}\sum_{m=1}^{\infty}\frac{1}{m(m + 2)!}x^{2m})) \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.7.34
+\item $\displaystyle \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (x^{2}y'' + x(1 - 3x^{2})y' - 4(1 - 3x^{2})y = 0)\} = \{x \mapsto c_1x^{2}(1 - \frac{1}{2}x^{2}) + c_2(x^{-2}(1 + \frac{9}{2}x^{2}) - \frac{27}{2}((x^{2}(1 - \frac{1}{2}x^{2}))\ln x + \frac{7}{12}x^{4} - x^{2}\sum_{m=2}^{\infty}\frac{(\frac{3}{2})^{m}}{m(m - 1)(m + 2)!}x^{2m})) \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.7.35
+\item $\displaystyle \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (x^{2}(1 + x^{2})y'' + x(5 + 11x^{2})y' + 24x^{2}y = 0)\} = \{x \mapsto c_1\sum_{m=0}^{\infty} (-1)^{m}(m + 1)x^{2m} + c_2x^{-4} \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.7.36
+\item $\displaystyle \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (4x^{2}(1 + x^{2})y'' + 8xy' - (35 - x^{2})y = 0)\} = \{x \mapsto c_1x^{\frac{5}{2}}\sum_{m=0}^{\infty}\frac{(-1)^{m}}{(m + 1)(m + 2)(m + 3)}x^{2m} + c_2x^{-\frac{7}{2}}(1 + x^{2})^{2} \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.7.37
+\item $\displaystyle \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (x^{2}(1 + x^{2})y'' - x(5 - x^{2})y' - (7 + 25x^{2})y = 0)\} = \{x \mapsto c_1\frac{x^{7}}{5}\sum_{m=0}^{\infty} (-1)^{m}(m + 5)x^{2m} + c_2x^{-1}(1 - 2x^{2} + 3x^{4} - 4x^{6}) \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.7.38
+\item $\displaystyle \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (x^{2}(1 + x^{2})y'' + x(5 + 2x^{2})y' - 21y = 0)\} = \{x \mapsto c_1x^{3}\sum_{m=0}^{\infty} (-1)^{m}\frac{m + 1}{2^{m}}(\prod_{j=1}^{m}\frac{2j + 1}{j + 5})x^{2m} + c_2x^{-7}(1 + \frac{21}{8}x^{2} + \frac{35}{16}x^{4} + \frac{35}{64}x^{6}) \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.7.39
+\item $\displaystyle \{y \in C^{2}((0, \frac{1}{2})) \mid \forall x \in (0, \frac{1}{2})\ (x^{2}(1 + 2x^{2})y'' - x(3 + x^{2})y' - 2x^{2}y = 0)\} = \{x \mapsto c_1(2x^{4}\sum_{m=0}^{\infty} (-1)^{m}\frac{\prod_{j=1}^{m}(4j + 5)}{2^{m}(m + 2)!}x^{2m}) + c_2(1 - \frac{1}{2}x^{2}) \mid c_1, c_2 \in \mathbb{R}\}$
+% 7.7.40
+\item $\displaystyle \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (4x^{2}(1 + x^{2})y'' + 4x(2 + x^{2})y' - (15 + x^{2})y = 0)\} = \{x \mapsto c_1x^{\frac{3}{2}}\sum_{m=0}^{\infty}\frac{(-1)^{m} \prod_{j=1}^{m}(2j - 1)}{2^{m - 1}(m + 2)!}x^{2m} + c_2x^{-\frac{5}{2}}(1 + \frac{3}{2}x^{2}) \mid c_1, c_2 \in \mathbb{R}\}$
+\end{enumerate}
+
+% FILE: ode_trench_series_requests
+\subsection{Trench 7.2, 7.3 and 7.5--7.7: power series solutions, as requests}
+The same equations. The answer is a family of series with the general term written in closed form, or an elementary family when there is one. All are solved.
+\begin{enumerate}
+% 7.2.1
+\item $\displaystyle \{y \in C^{2}((-1, 1)) \mid \forall x \in (-1, 1)\ ((1 + x^{2})y'' + 6xy' + 6y = 0)\}$
+% 7.2.2
+\item $\displaystyle \{y \in C^{2}((-1, 1)) \mid \forall x \in (-1, 1)\ ((1 + x^{2})y'' + 2xy' - 2y = 0)\}$
+% 7.2.3
+\item $\displaystyle \{y \in C^{2}((-1, 1)) \mid \forall x \in (-1, 1)\ ((1 + x^{2})y'' - 8xy' + 20y = 0)\}$
+% 7.2.4
+\item $\displaystyle \{y \in C^{2}((-1, 1)) \mid \forall x \in (-1, 1)\ ((1 - x^{2})y'' - 8xy' - 12y = 0)\}$
+% 7.2.5
+\item $\displaystyle \{y \in C^{2}((-\frac{1}{2}, \frac{1}{2})) \mid \forall x \in (-\frac{1}{2}, \frac{1}{2})\ ((1 + 2x^{2})y'' + 7xy' + 2y = 0)\}$
+% 7.2.6
+\item $\displaystyle \{y \in C^{2}((-1, 1)) \mid \forall x \in (-1, 1)\ ((1 + x^{2})y'' + 2xy' + \frac{1}{4}y = 0)\}$
+% 7.2.7
+\item $\displaystyle \{y \in C^{2}((-1, 1)) \mid \forall x \in (-1, 1)\ ((1 - x^{2})y'' - 5xy' - 4y = 0)\}$
+% 7.2.8
+\item $\displaystyle \{y \in C^{2}((-1, 1)) \mid \forall x \in (-1, 1)\ ((1 + x^{2})y'' - 10xy' + 28y = 0)\}$
+% 7.2.9
+\item $\displaystyle \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y'' + xy' + 2y = 0)\}$
+% 7.2.10
+\item $\displaystyle \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y'' + 2xy' + 3y = 0)\}$
+% 7.2.16
+\item $\displaystyle \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y'' - y = 0)\}$
+% 7.2.17
+\item $\displaystyle \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y'' - (x - 3)y' - y = 0)\}$
+% 7.2.18
+\item $\displaystyle \{y \in C^{2}((\frac{1}{2}, \frac{3}{2})) \mid \forall x \in (\frac{1}{2}, \frac{3}{2})\ ((1 - 4x + 2x^{2})y'' + 10(x - 1)y' + 6y = 0)\}$
+% 7.2.19
+\item $\displaystyle \{y \in C^{2}((1, 3)) \mid \forall x \in (1, 3)\ ((11 - 8x + 2x^{2})y'' - 16(x - 2)y' + 36y = 0)\}$
+% 7.2.20
+\item $\displaystyle \{y \in C^{2}((-\frac{3}{2}, -\frac{1}{2})) \mid \forall x \in (-\frac{3}{2}, -\frac{1}{2})\ ((5 + 6x + 3x^{2})y'' + 9(x + 1)y' + 3y = 0)\}$
+% 7.2.27
+\item $\displaystyle \{y \in C^{2}((-1, 1)) \mid \forall x \in (-1, 1)\ ((1 + x^{2})y'' + 4xy' + 2y = 0)\}$
+% 7.2.33
+\item $\displaystyle \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y'' - xy = 0)\}$
+% 7.2.34
+\item $\displaystyle \{y \in C^{2}((-\frac{1}{2}, \frac{1}{2})) \mid \forall x \in (-\frac{1}{2}, \frac{1}{2})\ ((1 - 2x^{3})y'' - 10x^{2}y' - 8xy = 0)\}$
+% 7.2.35
+\item $\displaystyle \{y \in C^{2}((-1, 1)) \mid \forall x \in (-1, 1)\ ((1 + x^{3})y'' + 7x^{2}y' + 9xy = 0)\}$
+% 7.2.36
+\item $\displaystyle \{y \in C^{2}((-\frac{1}{2}, \frac{1}{2})) \mid \forall x \in (-\frac{1}{2}, \frac{1}{2})\ ((1 - 2x^{3})y'' + 6x^{2}y' + 24xy = 0)\}$
+% 7.2.37
+\item $\displaystyle \{y \in C^{2}((-1, 1)) \mid \forall x \in (-1, 1)\ ((1 - x^{3})y'' + 15x^{2}y' - 63xy = 0)\}$
+% 7.2.39
+\item $\displaystyle \{y \in C^{2}((-\frac{2}{3}, \frac{2}{3})) \mid \forall x \in (-\frac{2}{3}, \frac{2}{3})\ ((1 + 2x^{5})y'' + 14x^{4}y' + 10x^{3}y = 0)\}$
+% 7.2.40
+\item $\displaystyle \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y'' + x^{2}y = 0)\}$
+% 7.2.41
+\item $\displaystyle \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y'' + x^{6}y' + 7x^{5}y = 0)\}$
+% 7.2.42
+\item $\displaystyle \{y \in C^{2}((-1, 1)) \mid \forall x \in (-1, 1)\ ((1 + x^{8})y'' - 16x^{7}y' + 72x^{6}y = 0)\}$
+% 7.2.43
+\item $\displaystyle \{y \in C^{2}((-1, 1)) \mid \forall x \in (-1, 1)\ ((1 - x^{6})y'' - 12x^{5}y' - 30x^{4}y = 0)\}$
+% 7.2.44
+\item $\displaystyle \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y'' + x^{5}y' + 6x^{4}y = 0)\}$
+% 7.3.39
+\item $\displaystyle \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y'' + 4xy' + (2 + 4x^{2})y = 0)\}$
+% 7.5.14
+\item $\displaystyle \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (2x^{2}y'' + x(3 + 2x)y' - (1 - x)y = 0)\}$
+% 7.5.15
+\item $\displaystyle \{y \in C^{2}((0, 3)) \mid \forall x \in (0, 3)\ (x^{2}(3 + x)y'' + x(5 + 4x)y' - (1 - 2x)y = 0)\}$
+% 7.5.16
+\item $\displaystyle \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (2x^{2}y'' + x(5 + x)y' - (2 - 3x)y = 0)\}$
+% 7.5.17
+\item $\displaystyle \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (3x^{2}y'' + x(1 + x)y' - y = 0)\}$
+% 7.5.18
+\item $\displaystyle \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (2x^{2}y'' - xy' + (1 - 2x)y = 0)\}$
+% 7.5.19
+\item $\displaystyle \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (9x^{2}y'' + 9xy' - (1 + 3x)y = 0)\}$
+% 7.5.20
+\item $\displaystyle \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (3x^{2}y'' + x(1 + x)y' - (1 + 3x)y = 0)\}$
+% 7.5.21
+\item $\displaystyle \{y \in C^{2}((0, 3)) \mid \forall x \in (0, 3)\ (2x^{2}(3 + x)y'' + x(1 + 5x)y' + (1 + x)y = 0)\}$
+% 7.5.22
+\item $\displaystyle \{y \in C^{2}((0, 4)) \mid \forall x \in (0, 4)\ (x^{2}(4 + x)y'' - x(1 - 3x)y' + y = 0)\}$
+% 7.5.23
+\item $\displaystyle \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (2x^{2}y'' + 5xy' + (1 + x)y = 0)\}$
+% 7.5.24
+\item $\displaystyle \{y \in C^{2}((0, \frac{3}{4})) \mid \forall x \in (0, \frac{3}{4})\ (x^{2}(3 + 4x)y'' + x(5 + 18x)y' - (1 - 12x)y = 0)\}$
+% 7.5.25
+\item $\displaystyle \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (6x^{2}y'' + x(10 - x)y' - (2 + x)y = 0)\}$
+% 7.5.33
+\item $\displaystyle \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (8x^{2}y'' + x(2 + x^{2})y' + y = 0)\}$
+% 7.5.34
+\item $\displaystyle \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (8x^{2}(1 - x^{2})y'' + 2x(1 - 13x^{2})y' + (1 - 9x^{2})y = 0)\}$
+% 7.5.35
+\item $\displaystyle \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (x^{2}(1 + x^{2})y'' - 2x(2 - x^{2})y' + 4y = 0)\}$
+% 7.5.36
+\item $\displaystyle \{y \in C^{2}((0, \frac{3}{2})) \mid \forall x \in (0, \frac{3}{2})\ (x(3 + x^{2})y'' + (2 - x^{2})y' - 8xy = 0)\}$
+% 7.5.37
+\item $\displaystyle \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (4x^{2}(1 - x^{2})y'' + x(7 - 19x^{2})y' - (1 + 14x^{2})y = 0)\}$
+% 7.5.38
+\item $\displaystyle \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (3x^{2}(2 - x^{2})y'' + x(1 - 11x^{2})y' + (1 - 5x^{2})y = 0)\}$
+% 7.5.39
+\item $\displaystyle \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (2x^{2}(2 + x^{2})y'' - x(12 - 7x^{2})y' + (7 + 3x^{2})y = 0)\}$
+% 7.5.40
+\item $\displaystyle \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (2x^{2}(2 + x^{2})y'' + x(4 + 7x^{2})y' - (1 - 3x^{2})y = 0)\}$
+% 7.5.41
+\item $\displaystyle \{y \in C^{2}((0, \frac{1}{2})) \mid \forall x \in (0, \frac{1}{2})\ (2x^{2}(1 + 2x^{2})y'' + 5x(1 + 6x^{2})y' - (2 - 40x^{2})y = 0)\}$
+% 7.5.42
+\item $\displaystyle \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (3x^{2}(1 + x^{2})y'' + 5x(1 + x^{2})y' - (1 + 5x^{2})y = 0)\}$
+% 7.5.43
+\item $\displaystyle \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (x(1 + x^{2})y'' + (4 + 7x^{2})y' + 8xy = 0)\}$
+% 7.5.44
+\item $\displaystyle \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (x^{2}(2 + x^{2})y'' + x(3 + x^{2})y' - y = 0)\}$
+% 7.5.45
+\item $\displaystyle \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (2x^{2}(1 + x^{2})y'' + x(3 + 8x^{2})y' - (3 - 4x^{2})y = 0)\}$
+% 7.5.46
+\item $\displaystyle \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (9x^{2}y'' + 3x(3 + x^{2})y' - (1 - 5x^{2})y = 0)\}$
+% 7.6.12
+\item $\displaystyle \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (4x^{2}y'' + (1 + 4x)y = 0)\}$
+% 7.6.13
+\item $\displaystyle \{y \in C^{2}((0, \frac{1}{2})) \mid \forall x \in (0, \frac{1}{2})\ (36x^{2}(1 - 2x)y'' + 24x(1 - 9x)y' + (1 - 70x)y = 0)\}$
+% 7.6.14
+\item $\displaystyle \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (x^{2}(1 + x)y'' - x(3 - x)y' + 4y = 0)\}$
+% 7.6.15
+\item $\displaystyle \{y \in C^{2}((0, \frac{1}{2})) \mid \forall x \in (0, \frac{1}{2})\ (x^{2}(1 - 2x)y'' - x(5 - 4x)y' + (9 - 4x)y = 0)\}$
+% 7.6.16
+\item $\displaystyle \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (25x^{2}y'' + x(15 + x)y' + (1 + x)y = 0)\}$
+% 7.6.17
+\item $\displaystyle \{y \in C^{2}((0, 2)) \mid \forall x \in (0, 2)\ (2x^{2}(2 + x)y'' + x^{2}y' + (1 - x)y = 0)\}$
+% 7.6.18
+\item $\displaystyle \{y \in C^{2}((0, \frac{9}{4})) \mid \forall x \in (0, \frac{9}{4})\ (x^{2}(9 + 4x)y'' + 3xy' + (1 + x)y = 0)\}$
+% 7.6.19
+\item $\displaystyle \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (x^{2}y'' - x(3 - 2x)y' + (4 + 3x)y = 0)\}$
+% 7.6.20
+\item $\displaystyle \{y \in C^{2}((0, \frac{1}{4})) \mid \forall x \in (0, \frac{1}{4})\ (x^{2}(1 - 4x)y'' + 3x(1 - 6x)y' + (1 - 12x)y = 0)\}$
+% 7.6.21
+\item $\displaystyle \{y \in C^{2}((0, \frac{1}{2})) \mid \forall x \in (0, \frac{1}{2})\ (x^{2}(1 + 2x)y'' + x(3 + 5x)y' + (1 - 2x)y = 0)\}$
+% 7.6.22
+\item $\displaystyle \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (2x^{2}(1 + x)y'' - x(6 - x)y' + (8 - x)y = 0)\}$
+% 7.6.28
+\item $\displaystyle \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (x^{2}y'' - x(1 - x^{2})y' + (1 + x^{2})y = 0)\}$
+% 7.6.29
+\item $\displaystyle \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (x^{2}(1 + x^{2})y'' - 3x(1 - x^{2})y' + 4y = 0)\}$
+% 7.6.30
+\item $\displaystyle \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (4x^{2}y'' + 2x^{3}y' + (1 + 3x^{2})y = 0)\}$
+% 7.6.31
+\item $\displaystyle \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (x^{2}(1 + x^{2})y'' - x(1 - 2x^{2})y' + y = 0)\}$
+% 7.6.32
+\item $\displaystyle \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (2x^{2}(2 + x^{2})y'' + 7x^{3}y' + (1 + 3x^{2})y = 0)\}$
+% 7.6.33
+\item $\displaystyle \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (x^{2}(1 + x^{2})y'' - x(1 - 4x^{2})y' + (1 + 2x^{2})y = 0)\}$
+% 7.6.34
+\item $\displaystyle \{y \in C^{2}((0, 2)) \mid \forall x \in (0, 2)\ (4x^{2}(4 + x^{2})y'' + 3x(8 + 3x^{2})y' + (1 - 9x^{2})y = 0)\}$
+% 7.6.35
+\item $\displaystyle \{y \in C^{2}((0, \frac{3}{2})) \mid \forall x \in (0, \frac{3}{2})\ (3x^{2}(3 + x^{2})y'' + x(3 + 11x^{2})y' + (1 + 5x^{2})y = 0)\}$
+% 7.6.36
+\item $\displaystyle \{y \in C^{2}((0, \frac{1}{2})) \mid \forall x \in (0, \frac{1}{2})\ (4x^{2}(1 + 4x^{2})y'' + 32x^{3}y' + y = 0)\}$
+% 7.6.37
+\item $\displaystyle \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (9x^{2}y'' - 3x(7 - 2x^{2})y' + (25 + 2x^{2})y = 0)\}$
+% 7.6.38
+\item $\displaystyle \{y \in C^{2}((0, \frac{1}{2})) \mid \forall x \in (0, \frac{1}{2})\ (x^{2}(1 + 2x^{2})y'' + x(3 + 7x^{2})y' + (1 - 3x^{2})y = 0)\}$
+% 7.6.44
+\item $\displaystyle \{y \in C^{2}((0, \frac{1}{2})) \mid \forall x \in (0, \frac{1}{2})\ (x^{2}(1 - 2x)y'' + 3xy' + (1 + 4x)y = 0)\}$
+% 7.6.45
+\item $\displaystyle \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (x(1 + x)y'' + (1 - x)y' + y = 0)\}$
+% 7.6.46
+\item $\displaystyle \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (x^{2}(1 - x)y'' + x(3 - 2x)y' + (1 + 2x)y = 0)\}$
+% 7.6.47
+\item $\displaystyle \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (4x^{2}(1 + x)y'' - 4x^{2}y' + (1 - 5x)y = 0)\}$
+% 7.6.48
+\item $\displaystyle \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (x^{2}(1 - x)y'' - x(3 - 5x)y' + (4 - 5x)y = 0)\}$
+% 7.6.49
+\item $\displaystyle \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (x^{2}(1 + x^{2})y'' - x(1 + 9x^{2})y' + (1 + 25x^{2})y = 0)\}$
+% 7.6.50
+\item $\displaystyle \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (9x^{2}y'' + 3x(1 - x^{2})y' + (1 + 7x^{2})y = 0)\}$
+% 7.6.51
+\item $\displaystyle \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (x(1 + x^{2})y'' + (1 - x^{2})y' - 8xy = 0)\}$
+% 7.6.52
+\item $\displaystyle \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (4x^{2}y'' + 2x(4 - x^{2})y' + (1 + 7x^{2})y = 0)\}$
+% 7.6.56
+\item $\displaystyle \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (xy'' + y' + xy = 0)\}$
+% 7.7.1
+\item $\displaystyle \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (x^{2}y'' - 3xy' + (3 + 4x)y = 0)\}$
+% 7.7.2
+\item $\displaystyle \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (xy'' + y = 0)\}$
+% 7.7.3
+\item $\displaystyle \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (4x^{2}(1 + x)y'' + 4x(1 + 2x)y' - (1 + 3x)y = 0)\}$
+% 7.7.4
+\item $\displaystyle \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (xy'' + xy' + y = 0)\}$
+% 7.7.5
+\item $\displaystyle \{y \in C^{2}((0, \frac{2}{3})) \mid \forall x \in (0, \frac{2}{3})\ (2x^{2}(2 + 3x)y'' + x(4 + 21x)y' - (1 - 9x)y = 0)\}$
+% 7.7.6
+\item $\displaystyle \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (x^{2}y'' + x(2 + x)y' - (2 - 3x)y = 0)\}$
+% 7.7.7
+\item $\displaystyle \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (4x^{2}y'' + 4xy' - (9 - x)y = 0)\}$
+% 7.7.8
+\item $\displaystyle \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (x^{2}y'' + 10xy' + (14 + x)y = 0)\}$
+% 7.7.9
+\item $\displaystyle \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (4x^{2}(1 + x)y'' + 4x(3 + 8x)y' - (5 - 49x)y = 0)\}$
+% 7.7.10
+\item $\displaystyle \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (x^{2}(1 + x)y'' - x(3 + 10x)y' + 30xy = 0)\}$
+% 7.7.11
+\item $\displaystyle \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (x^{2}y'' + x(1 + x)y' - 3(3 + x)y = 0)\}$
+% 7.7.12
+\item $\displaystyle \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (x^{2}y'' + x(1 - 2x)y' - (4 + x)y = 0)\}$
+% 7.7.13
+\item $\displaystyle \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (x(1 + x)y'' - 4y' - 2y = 0)\}$
+% 7.7.14
+\item $\displaystyle \{y \in C^{2}((0, \frac{1}{2})) \mid \forall x \in (0, \frac{1}{2})\ (x^{2}(1 + 2x)y'' + x(9 + 13x)y' + (7 + 5x)y = 0)\}$
+% 7.7.15
+\item $\displaystyle \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (4x^{2}y'' - 2x(4 - x)y' - (7 + 5x)y = 0)\}$
+% 7.7.16
+\item $\displaystyle \{y \in C^{2}((0, 3)) \mid \forall x \in (0, 3)\ (3x^{2}(3 + x)y'' - x(15 + x)y' - 20y = 0)\}$
+% 7.7.17
+\item $\displaystyle \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (x^{2}(1 + x)y'' + x(1 - 10x)y' - (9 - 10x)y = 0)\}$
+% 7.7.18
+\item $\displaystyle \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (x^{2}(1 + x)y'' + 3x^{2}y' - (6 - x)y = 0)\}$
+% 7.7.19
+\item $\displaystyle \{y \in C^{2}((0, \frac{1}{2})) \mid \forall x \in (0, \frac{1}{2})\ (x^{2}(1 + 2x)y'' - 2x(3 + 14x)y' + (6 + 100x)y = 0)\}$
+% 7.7.20
+\item $\displaystyle \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (x^{2}(1 + x)y'' - x(6 + 11x)y' + (6 + 32x)y = 0)\}$
+% 7.7.21
+\item $\displaystyle \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (4x^{2}(1 + x)y'' + 4x(1 + 4x)y' - (49 + 27x)y = 0)\}$
+% 7.7.22
+\item $\displaystyle \{y \in C^{2}((0, \frac{1}{2})) \mid \forall x \in (0, \frac{1}{2})\ (x^{2}(1 + 2x)y'' - x(9 + 8x)y' - 12xy = 0)\}$
+% 7.7.23
+\item $\displaystyle \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (x^{2}(1 + x^{2})y'' - x(7 - 2x^{2})y' + 12y = 0)\}$
+% 7.7.24
+\item $\displaystyle \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (x^{2}y'' - x(7 - x^{2})y' + 12y = 0)\}$
+% 7.7.25
+\item $\displaystyle \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (xy'' - 5y' + xy = 0)\}$
+% 7.7.26
+\item $\displaystyle \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (x^{2}y'' + x(1 + 2x^{2})y' - (1 - 10x^{2})y = 0)\}$
+% 7.7.27
+\item $\displaystyle \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (x^{2}y'' - xy' - (3 - x^{2})y = 0)\}$
+% 7.7.28
+\item $\displaystyle \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (4x^{2}y'' + 2x(8 + x^{2})y' + (5 + 3x^{2})y = 0)\}$
+% 7.7.29
+\item $\displaystyle \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (x^{2}y'' + x(1 + x^{2})y' - (1 - 3x^{2})y = 0)\}$
+% 7.7.30
+\item $\displaystyle \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (x^{2}y'' + x(1 - 2x^{2})y' - 4(1 + 2x^{2})y = 0)\}$
+% 7.7.31
+\item $\displaystyle \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (4x^{2}y'' + 8xy' - (35 - x^{2})y = 0)\}$
+% 7.7.32
+\item $\displaystyle \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (9x^{2}y'' - 3x(11 + 2x^{2})y' + (13 + 10x^{2})y = 0)\}$
+% 7.7.33
+\item $\displaystyle \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (x^{2}y'' + x(1 - 2x^{2})y' - 4(1 - x^{2})y = 0)\}$
+% 7.7.34
+\item $\displaystyle \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (x^{2}y'' + x(1 - 3x^{2})y' - 4(1 - 3x^{2})y = 0)\}$
+% 7.7.35
+\item $\displaystyle \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (x^{2}(1 + x^{2})y'' + x(5 + 11x^{2})y' + 24x^{2}y = 0)\}$
+% 7.7.36
+\item $\displaystyle \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (4x^{2}(1 + x^{2})y'' + 8xy' - (35 - x^{2})y = 0)\}$
+% 7.7.37
+\item $\displaystyle \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (x^{2}(1 + x^{2})y'' - x(5 - x^{2})y' - (7 + 25x^{2})y = 0)\}$
+% 7.7.38
+\item $\displaystyle \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (x^{2}(1 + x^{2})y'' + x(5 + 2x^{2})y' - 21y = 0)\}$
+% 7.7.39
+\item $\displaystyle \{y \in C^{2}((0, \frac{1}{2})) \mid \forall x \in (0, \frac{1}{2})\ (x^{2}(1 + 2x^{2})y'' - x(3 + x^{2})y' - 2x^{2}y = 0)\}$
+% 7.7.40
+\item $\displaystyle \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (4x^{2}(1 + x^{2})y'' + 4x(2 + x^{2})y' - (15 + x^{2})y = 0)\}$
+\end{enumerate}
+
+% FILE: ode_trench_expansions
+\subsection{Trench 7.2, 7.3, 7.5 and 7.6: the first coefficients of the solutions, the printed answers}
+A limit says that the polynomial, or the finite sum, printed in the book is the beginning of the series of the solution. Three rows are corrected. In 7.2.23 the coefficient of $y'$ is $18(x - 1)$, with which the printed answer agrees. In 7.5.6 the second solution starts from $1$, not from $x$. In 7.5.30 the last sign is a plus. All are proved.
+\begin{enumerate}
+% 7.2.11
+\item $\displaystyle \forall y \in \{y \in C^{2}((-1, 1)) \mid \forall x \in (-1, 1)\ ((1 + x^{2})y'' + xy' + y = 0) \land y(0) = 2 \land y'(0) = -1\}\ (\lim_{x \to 0} \frac{y(x) - (2 - x - x^{2} + \frac{1}{3}x^{3} + \frac{5}{12}x^{4} - \frac{1}{6}x^{5} - \frac{17}{72}x^{6} + \frac{13}{126}x^{7})}{x^{7}} = 0)$
+% 7.2.12
+\item $\displaystyle \forall y \in \{y \in C^{2}((-\frac{1}{2}, \frac{1}{2})) \mid \forall x \in (-\frac{1}{2}, \frac{1}{2})\ ((1 + 2x^{2})y'' - 9xy' - 6y = 0) \land y(0) = 1 \land y'(0) = -1\}\ (\lim_{x \to 0} \frac{y(x) - (1 - x + 3x^{2} - \frac{5}{2}x^{3} + 5x^{4} - \frac{21}{8}x^{5} + 3x^{6} - \frac{11}{16}x^{7})}{x^{7}} = 0)$
+% 7.2.13
+\item $\displaystyle \forall y \in \{y \in C^{2}((-\frac{1}{3}, \frac{1}{3})) \mid \forall x \in (-\frac{1}{3}, \frac{1}{3})\ ((1 + 8x^{2})y'' + 2y = 0) \land y(0) = 2 \land y'(0) = -1\}\ (\lim_{x \to 0} \frac{y(x) - (2 - x - 2x^{2} + \frac{1}{3}x^{3} + 3x^{4} - \frac{5}{6}x^{5} - \frac{49}{5}x^{6} + \frac{45}{14}x^{7})}{x^{7}} = 0)$
+% 7.2.21
+\item $\displaystyle \forall y \in \{y \in C^{2}((-2, 2)) \mid \forall x \in (-2, 2)\ ((x^{2} - 4)y'' - xy' - 3y = 0) \land y(0) = -1 \land y'(0) = 2\}\ (\lim_{x \to 0} \frac{y(x) - (-1 + 2x + \frac{3}{8}x^{2} - \frac{1}{3}x^{3} - \frac{3}{128}x^{4} - \frac{1}{1024}x^{6})}{x^{6}} = 0)$
+% 7.2.22
+\item $\displaystyle \forall y \in \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y'' + (x - 3)y' + 3y = 0) \land y(3) = -2 \land y'(3) = 3\}\ (\lim_{x \to 3} \frac{y(x) - (-2 + 3(x - 3) + 3(x - 3)^{2} - 2(x - 3)^{3} - \frac{5}{4}(x - 3)^{4} + \frac{3}{5}(x - 3)^{5} + \frac{7}{24}(x - 3)^{6} - \frac{4}{35}(x - 3)^{7})}{(x - 3)^{7}} = 0)$
+% 7.2.23
+\item $\displaystyle \forall y \in \{y \in C^{2}((\frac{1}{2}, \frac{3}{2})) \mid \forall x \in (\frac{1}{2}, \frac{3}{2})\ ((5 - 6x + 3x^{2})y'' + 18(x - 1)y' + 12y = 0) \land y(1) = -1 \land y'(1) = 1\}\ (\lim_{x \to 1} \frac{y(x) - (-1 + (x - 1) + 3(x - 1)^{2} - \frac{5}{2}(x - 1)^{3} - \frac{27}{4}(x - 1)^{4} + \frac{21}{4}(x - 1)^{5} + \frac{27}{2}(x - 1)^{6} - \frac{81}{8}(x - 1)^{7})}{(x - 1)^{7}} = 0)$
+% 7.2.24
+\item $\displaystyle \forall y \in \{y \in C^{2}((\frac{5}{2}, \frac{7}{2})) \mid \forall x \in (\frac{5}{2}, \frac{7}{2})\ ((4x^{2} - 24x + 37)y'' + y = 0) \land y(3) = 4 \land y'(3) = -6\}\ (\lim_{x \to 3} \frac{y(x) - (4 - 6(x - 3) - 2(x - 3)^{2} + (x - 3)^{3} + \frac{3}{2}(x - 3)^{4} - \frac{5}{4}(x - 3)^{5} - \frac{49}{20}(x - 3)^{6} + \frac{135}{56}(x - 3)^{7})}{(x - 3)^{7}} = 0)$
+% 7.2.25
+\item $\displaystyle \forall y \in \{y \in C^{2}((3, 5)) \mid \forall x \in (3, 5)\ ((x^{2} - 8x + 14)y'' - 8(x - 4)y' + 20y = 0) \land y(4) = 3 \land y'(4) = -4\}\ (\lim_{x \to 4} \frac{y(x) - (3 - 4(x - 4) + 15(x - 4)^{2} - 4(x - 4)^{3} + \frac{15}{4}(x - 4)^{4} - \frac{1}{5}(x - 4)^{5})}{(x - 4)^{5}} = 0)$
+% 7.2.26
+\item $\displaystyle \forall y \in \{y \in C^{2}((-2, 0)) \mid \forall x \in (-2, 0)\ ((2x^{2} + 4x + 5)y'' - 20(x + 1)y' + 60y = 0) \land y(-1) = 3 \land y'(-1) = -3\}\ (\lim_{x \to -1} \frac{y(x) - (3 - 3(x + 1) - 30(x + 1)^{2} + \frac{20}{3}(x + 1)^{3} + 20(x + 1)^{4} - \frac{4}{3}(x + 1)^{5} - \frac{8}{9}(x + 1)^{6})}{(x + 1)^{6}} = 0)$
+% 7.3.1
+\item $\displaystyle \forall y \in \{y \in C^{2}((-\frac{1}{3}, \frac{1}{3})) \mid \forall x \in (-\frac{1}{3}, \frac{1}{3})\ ((1 + 3x)y'' + xy' + 2y = 0) \land y(0) = 2 \land y'(0) = -3\}\ (\lim_{x \to 0} \frac{y(x) - (2 - 3x - 2x^{2} + \frac{7}{2}x^{3} - \frac{55}{12}x^{4} + \frac{59}{8}x^{5} - \frac{83}{6}x^{6} + \frac{9547}{336}x^{7})}{x^{7}} = 0)$
+% 7.3.2
+\item $\displaystyle \forall y \in \{y \in C^{2}((-\frac{1}{2}, \frac{1}{2})) \mid \forall x \in (-\frac{1}{2}, \frac{1}{2})\ ((1 + x + 2x^{2})y'' + (2 + 8x)y' + 4y = 0) \land y(0) = -1 \land y'(0) = 2\}\ (\lim_{x \to 0} \frac{y(x) - (-1 + 2x - 4x^{3} + 4x^{4} + 4x^{5} - 12x^{6} + 4x^{7})}{x^{7}} = 0)$
+% 7.3.3
+\item $\displaystyle \forall y \in \{y \in C^{2}((-\frac{1}{2}, \frac{1}{2})) \mid \forall x \in (-\frac{1}{2}, \frac{1}{2})\ ((1 - 2x^{2})y'' + (2 - 6x)y' - 2y = 0) \land y(0) = 1 \land y'(0) = 0\}\ (\lim_{x \to 0} \frac{y(x) - (1 + x^{2} - \frac{2}{3}x^{3} + \frac{11}{6}x^{4} - \frac{9}{5}x^{5} + \frac{329}{90}x^{6} - \frac{1301}{315}x^{7})}{x^{7}} = 0)$
+% 7.3.4
+\item $\displaystyle \forall y \in \{y \in C^{2}((-\frac{1}{2}, \frac{1}{2})) \mid \forall x \in (-\frac{1}{2}, \frac{1}{2})\ ((1 + x + 3x^{2})y'' + (2 + 15x)y' + 12y = 0) \land y(0) = 0 \land y'(0) = 1\}\ (\lim_{x \to 0} \frac{y(x) - (x - x^{2} - \frac{7}{2}x^{3} + \frac{15}{2}x^{4} + \frac{45}{8}x^{5} - \frac{261}{8}x^{6} + \frac{207}{16}x^{7})}{x^{7}} = 0)$
+% 7.3.5
+\item $\displaystyle \forall y \in \{y \in C^{2}((-2, 2)) \mid \forall x \in (-2, 2)\ ((2 + x)y'' + (1 + x)y' + 3y = 0) \land y(0) = 4 \land y'(0) = 3\}\ (\lim_{x \to 0} \frac{y(x) - (4 + 3x - \frac{15}{4}x^{2} + \frac{1}{4}x^{3} + \frac{11}{16}x^{4} - \frac{5}{16}x^{5} + \frac{1}{20}x^{6} + \frac{1}{120}x^{7})}{x^{7}} = 0)$
+% 7.3.6
+\item $\displaystyle \forall y \in \{y \in C^{2}((-\frac{3}{2}, \frac{3}{2})) \mid \forall x \in (-\frac{3}{2}, \frac{3}{2})\ ((3 + 3x + x^{2})y'' + (6 + 4x)y' + 2y = 0) \land y(0) = 7 \land y'(0) = 3\}\ (\lim_{x \to 0} \frac{y(x) - (7 + 3x - \frac{16}{3}x^{2} + \frac{13}{3}x^{3} - \frac{23}{9}x^{4} + \frac{10}{9}x^{5} - \frac{7}{27}x^{6} - \frac{1}{9}x^{7})}{x^{7}} = 0)$
+% 7.3.7
+\item $\displaystyle \forall y \in \{y \in C^{2}((-4, 4)) \mid \forall x \in (-4, 4)\ ((4 + x)y'' + (2 + x)y' + 2y = 0) \land y(0) = 2 \land y'(0) = 5\}\ (\lim_{x \to 0} \frac{y(x) - (2 + 5x - \frac{7}{4}x^{2} - \frac{3}{16}x^{3} + \frac{37}{192}x^{4} - \frac{7}{192}x^{5} - \frac{1}{1920}x^{6} + \frac{19}{11520}x^{7})}{x^{7}} = 0)$
+% 7.3.8
+\item $\displaystyle \forall y \in \{y \in C^{2}((\frac{1}{2}, \frac{3}{2})) \mid \forall x \in (\frac{1}{2}, \frac{3}{2})\ ((2 - 3x + 2x^{2})y'' - (4 - 6x)y' + 2y = 0) \land y(1) = 1 \land y'(1) = -1\}\ (\lim_{x \to 1} \frac{y(x) - (1 - (x - 1) + \frac{4}{3}(x - 1)^{3} - \frac{4}{3}(x - 1)^{4} - \frac{4}{5}(x - 1)^{5} + \frac{136}{45}(x - 1)^{6} - \frac{104}{63}(x - 1)^{7})}{(x - 1)^{7}} = 0)$
+% 7.3.9
+\item $\displaystyle \forall y \in \{y \in C^{2}((-\frac{3}{2}, -\frac{1}{2})) \mid \forall x \in (-\frac{3}{2}, -\frac{1}{2})\ ((3x + 2x^{2})y'' + 10(1 + x)y' + 8y = 0) \land y(-1) = 1 \land y'(-1) = -1\}\ (\lim_{x \to -1} \frac{y(x) - (1 - (x + 1) + 4(x + 1)^{2} - \frac{13}{3}(x + 1)^{3} + \frac{77}{6}(x + 1)^{4} - \frac{278}{15}(x + 1)^{5} + \frac{1942}{45}(x + 1)^{6} - \frac{23332}{315}(x + 1)^{7})}{(x + 1)^{7}} = 0)$
+% 7.3.10
+\item $\displaystyle \forall y \in \{y \in C^{2}((0, 2)) \mid \forall x \in (0, 2)\ ((1 - x + x^{2})y'' - (1 - 4x)y' + 2y = 0) \land y(1) = 2 \land y'(1) = -1\}\ (\lim_{x \to 1} \frac{y(x) - (2 - (x - 1) - \frac{1}{2}(x - 1)^{2} + \frac{5}{3}(x - 1)^{3} - \frac{19}{12}(x - 1)^{4} + \frac{7}{30}(x - 1)^{5} + \frac{59}{45}(x - 1)^{6} - \frac{1091}{630}(x - 1)^{7})}{(x - 1)^{7}} = 0)$
+% 7.3.11
+\item $\displaystyle \forall y \in \{y \in C^{2}((-2, 0)) \mid \forall x \in (-2, 0)\ ((2 + x)y'' + (2 + x)y' + y = 0) \land y(-1) = -2 \land y'(-1) = 3\}\ (\lim_{x \to -1} \frac{y(x) - (-2 + 3(x + 1) - \frac{1}{2}(x + 1)^{2} - \frac{2}{3}(x + 1)^{3} + \frac{5}{8}(x + 1)^{4} - \frac{11}{30}(x + 1)^{5} + \frac{29}{144}(x + 1)^{6} - \frac{101}{840}(x + 1)^{7})}{(x + 1)^{7}} = 0)$
+% 7.3.12
+\item $\displaystyle \forall y \in \{y \in C^{2}((0, 2)) \mid \forall x \in (0, 2)\ (x^{2}y'' - (6 - 7x)y' + 8y = 0) \land y(1) = 1 \land y'(1) = -2\}\ (\lim_{x \to 1} \frac{y(x) - (1 - 2(x - 1) - 3(x - 1)^{2} + 8(x - 1)^{3} - 4(x - 1)^{4} - \frac{42}{5}(x - 1)^{5} + 19(x - 1)^{6} - \frac{604}{35}(x - 1)^{7})}{(x - 1)^{7}} = 0)$
+% 7.3.19
+\item $\displaystyle \forall y \in \{y \in C^{2}((-\frac{1}{2}, \frac{1}{2})) \mid \forall x \in (-\frac{1}{2}, \frac{1}{2})\ ((2 + 4x)y'' - 4y' - (6 + 4x)y = 0) \land y(0) = 2 \land y'(0) = -7\}\ (\lim_{x \to 0} \frac{y(x) - (2 - 7x - 4x^{2} - \frac{17}{6}x^{3} - \frac{3}{4}x^{4} - \frac{9}{40}x^{5})}{x^{5}} = 0)$
+% 7.3.20
+\item $\displaystyle \forall y \in \{y \in C^{2}((-\frac{1}{2}, \frac{5}{2})) \mid \forall x \in (-\frac{1}{2}, \frac{5}{2})\ ((1 + 2x)y'' - (1 - 2x)y' - (3 - 2x)y = 0) \land y(1) = 1 \land y'(1) = -2\}\ (\lim_{x \to 1} \frac{y(x) - (1 - 2(x - 1) + \frac{1}{2}(x - 1)^{2} - \frac{1}{6}(x - 1)^{3} + \frac{5}{36}(x - 1)^{4} - \frac{73}{1080}(x - 1)^{5})}{(x - 1)^{5}} = 0)$
+% 7.3.21
+\item $\displaystyle \forall y \in \{y \in C^{2}((-\frac{5}{2}, -\frac{3}{2})) \mid \forall x \in (-\frac{5}{2}, -\frac{3}{2})\ ((5 + 2x)y'' - y' + (5 + x)y = 0) \land y(-2) = 2 \land y'(-2) = -1\}\ (\lim_{x \to -2} \frac{y(x) - (2 - (x + 2) - \frac{7}{2}(x + 2)^{2} + \frac{4}{3}(x + 2)^{3} - \frac{1}{24}(x + 2)^{4} + \frac{1}{60}(x + 2)^{5})}{(x + 2)^{5}} = 0)$
+% 7.3.22
+\item $\displaystyle \forall y \in \{y \in C^{2}((-4, -2)) \mid \forall x \in (-4, -2)\ ((4 + x)y'' - (4 + 2x)y' + (6 + x)y = 0) \land y(-3) = 2 \land y'(-3) = -2\}\ (\lim_{x \to -3} \frac{y(x) - (2 - 2(x + 3) - (x + 3)^{2} + (x + 3)^{3} - \frac{11}{12}(x + 3)^{4} + \frac{67}{60}(x + 3)^{5})}{(x + 3)^{5}} = 0)$
+% 7.3.23
+\item $\displaystyle \forall y \in \{y \in C^{2}((-\frac{2}{3}, \frac{2}{3})) \mid \forall x \in (-\frac{2}{3}, \frac{2}{3})\ ((2 + 3x)y'' - xy' + 2xy = 0) \land y(0) = -1 \land y'(0) = 2\}\ (\lim_{x \to 0} \frac{y(x) - (-1 + 2x + \frac{1}{3}x^{3} - \frac{5}{12}x^{4} + \frac{2}{5}x^{5})}{x^{5}} = 0)$
+% 7.3.24
+\item $\displaystyle \forall y \in \{y \in C^{2}((-\frac{3}{2}, -\frac{1}{2})) \mid \forall x \in (-\frac{3}{2}, -\frac{1}{2})\ ((3 + 2x)y'' + 3y' - xy = 0) \land y(-1) = 2 \land y'(-1) = -3\}\ (\lim_{x \to -1} \frac{y(x) - (2 - 3(x + 1) + \frac{7}{2}(x + 1)^{2} - 5(x + 1)^{3} + \frac{197}{24}(x + 1)^{4} - \frac{287}{20}(x + 1)^{5})}{(x + 1)^{5}} = 0)$
+% 7.3.25
+\item $\displaystyle \forall y \in \{y \in C^{2}((-\frac{5}{2}, -\frac{3}{2})) \mid \forall x \in (-\frac{5}{2}, -\frac{3}{2})\ ((3 + 2x)y'' - 3y' - (2 + x)y = 0) \land y(-2) = -2 \land y'(-2) = 3\}\ (\lim_{x \to -2} \frac{y(x) - (-2 + 3(x + 2) - \frac{9}{2}(x + 2)^{2} + \frac{11}{6}(x + 2)^{3} + \frac{5}{24}(x + 2)^{4} + \frac{7}{20}(x + 2)^{5})}{(x + 2)^{5}} = 0)$
+% 7.3.26
+\item $\displaystyle \forall y \in \{y \in C^{2}((-1, 5)) \mid \forall x \in (-1, 5)\ ((10 - 2x)y'' + (1 + x)y = 0) \land y(2) = 2 \land y'(2) = -4\}\ (\lim_{x \to 2} \frac{y(x) - (2 - 4(x - 2) - \frac{1}{2}(x - 2)^{2} + \frac{2}{9}(x - 2)^{3} + \frac{49}{432}(x - 2)^{4} + \frac{23}{1080}(x - 2)^{5})}{(x - 2)^{5}} = 0)$
+% 7.3.27
+\item $\displaystyle \forall y \in \{y \in C^{2}((-7, -1)) \mid \forall x \in (-7, -1)\ ((7 + x)y'' + (8 + 2x)y' + (5 + x)y = 0) \land y(-4) = 1 \land y'(-4) = 2\}\ (\lim_{x \to -4} \frac{y(x) - (1 + 2(x + 4) - \frac{1}{6}(x + 4)^{2} - \frac{10}{27}(x + 4)^{3} + \frac{19}{648}(x + 4)^{4} + \frac{13}{324}(x + 4)^{5})}{(x + 4)^{5}} = 0)$
+% 7.3.28
+\item $\displaystyle \forall y \in \{y \in C^{2}((-\frac{3}{2}, -\frac{1}{2})) \mid \forall x \in (-\frac{3}{2}, -\frac{1}{2})\ ((6 + 4x)y'' + (1 + 2x)y = 0) \land y(-1) = -1 \land y'(-1) = 2\}\ (\lim_{x \to -1} \frac{y(x) - (-1 + 2(x + 1) - \frac{1}{4}(x + 1)^{2} + \frac{1}{2}(x + 1)^{3} - \frac{65}{96}(x + 1)^{4} + \frac{67}{80}(x + 1)^{5})}{(x + 1)^{5}} = 0)$
+% 7.3.32
+\item $\displaystyle \forall y \in \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y'' + 2xy' + (3 + 2x^{2})y = 0) \land y(0) = 1 \land y'(0) = -2\}\ (\lim_{x \to 0} \frac{y(x) - (1 - 2x - \frac{3}{2}x^{2} + \frac{5}{3}x^{3} + \frac{17}{24}x^{4} - \frac{11}{20}x^{5})}{x^{5}} = 0)$
+% 7.3.33
+\item $\displaystyle \forall y \in \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y'' - 3xy' + (5 + 2x^{2})y = 0) \land y(0) = 1 \land y'(0) = -2\}\ (\lim_{x \to 0} \frac{y(x) - (1 - 2x - \frac{5}{2}x^{2} + \frac{2}{3}x^{3} - \frac{3}{8}x^{4} + \frac{1}{3}x^{5})}{x^{5}} = 0)$
+% 7.3.34
+\item $\displaystyle \forall y \in \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y'' + 5xy' - (3 - x^{2})y = 0) \land y(0) = 6 \land y'(0) = -2\}\ (\lim_{x \to 0} \frac{y(x) - (6 - 2x + 9x^{2} + \frac{2}{3}x^{3} - \frac{23}{4}x^{4} - \frac{3}{10}x^{5})}{x^{5}} = 0)$
+% 7.3.35
+\item $\displaystyle \forall y \in \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y'' - 2xy' - (2 + 3x^{2})y = 0) \land y(0) = 2 \land y'(0) = -5\}\ (\lim_{x \to 0} \frac{y(x) - (2 - 5x + 2x^{2} - \frac{10}{3}x^{3} + \frac{3}{2}x^{4} - \frac{25}{12}x^{5})}{x^{5}} = 0)$
+% 7.3.36
+\item $\displaystyle \forall y \in \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y'' - 3xy' + (2 + 4x^{2})y = 0) \land y(0) = 3 \land y'(0) = 6\}\ (\lim_{x \to 0} \frac{y(x) - (3 + 6x - 3x^{2} + x^{3} - 2x^{4} - \frac{17}{20}x^{5})}{x^{5}} = 0)$
+% 7.3.37
+\item $\displaystyle \forall y \in \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (2y'' + 5xy' + (4 + 2x^{2})y = 0) \land y(0) = 3 \land y'(0) = -2\}\ (\lim_{x \to 0} \frac{y(x) - (3 - 2x - 3x^{2} + \frac{3}{2}x^{3} + \frac{3}{2}x^{4} - \frac{49}{80}x^{5})}{x^{5}} = 0)$
+% 7.3.38
+\item $\displaystyle \forall y \in \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (3y'' + 2xy' + (4 - x^{2})y = 0) \land y(0) = -2 \land y'(0) = 3\}\ (\lim_{x \to 0} \frac{y(x) - (-2 + 3x + \frac{4}{3}x^{2} - x^{3} - \frac{19}{54}x^{4} + \frac{13}{60}x^{5})}{x^{5}} = 0)$
+% 7.3.40
+\item $\displaystyle \forall y \in \{y \in C^{2}((-1, 1)) \mid \forall x \in (-1, 1)\ ((1 + x)y'' + x^{2}y' + (1 + 2x)y = 0) \land y(0) = -2 \land y'(0) = 3\}\ (\lim_{x \to 0} \frac{y(x) - (-2 + 3x + x^{2} - \frac{1}{6}x^{3} - \frac{3}{4}x^{4} + \frac{31}{120}x^{5})}{x^{5}} = 0)$
+% 7.3.41
+\item $\displaystyle \forall y \in \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y'' + (1 + 2x + x^{2})y' + 2y = 0) \land y(0) = 2 \land y'(0) = 3\}\ (\lim_{x \to 0} \frac{y(x) - (2 + 3x - \frac{7}{2}x^{2} - \frac{5}{6}x^{3} + \frac{41}{24}x^{4} + \frac{41}{120}x^{5})}{x^{5}} = 0)$
+% 7.3.42
+\item $\displaystyle \forall y \in \{y \in C^{2}((-1, 1)) \mid \forall x \in (-1, 1)\ ((1 + x^{2})y'' + (2 + x^{2})y' + xy = 0) \land y(0) = -3 \land y'(0) = 5\}\ (\lim_{x \to 0} \frac{y(x) - (-3 + 5x - 5x^{2} + \frac{23}{6}x^{3} - \frac{23}{12}x^{4} + \frac{11}{30}x^{5})}{x^{5}} = 0)$
+% 7.3.43
+\item $\displaystyle \forall y \in \{y \in C^{2}((-1, 3)) \mid \forall x \in (-1, 3)\ ((1 + x)y'' + (1 - 3x + 2x^{2})y' - (x - 4)y = 0) \land y(1) = -2 \land y'(1) = 3\}\ (\lim_{x \to 1} \frac{y(x) - (-2 + 3(x - 1) + \frac{3}{2}(x - 1)^{2} - \frac{17}{12}(x - 1)^{3} - \frac{1}{12}(x - 1)^{4} + \frac{1}{8}(x - 1)^{5})}{(x - 1)^{5}} = 0)$
+% 7.3.44
+\item $\displaystyle \forall y \in \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y'' + (13 + 12x + 3x^{2})y' + (5 + 2x)y = 0) \land y(-2) = 2 \land y'(-2) = -3\}\ (\lim_{x \to -2} \frac{y(x) - (2 - 3(x + 2) + \frac{1}{2}(x + 2)^{2} - \frac{1}{3}(x + 2)^{3} + \frac{31}{24}(x + 2)^{4} - \frac{53}{120}(x + 2)^{5})}{(x + 2)^{5}} = 0)$
+% 7.3.45
+\item $\displaystyle \forall y \in \{y \in C^{2}((-\frac{1}{2}, \frac{1}{2})) \mid \forall x \in (-\frac{1}{2}, \frac{1}{2})\ ((1 + 2x + 3x^{2})y'' + (2 - x^{2})y' + (1 + x)y = 0) \land y(0) = 1 \land y'(0) = -2\}\ (\lim_{x \to 0} \frac{y(x) - (1 - 2x + \frac{3}{2}x^{2} - \frac{11}{6}x^{3} + \frac{15}{8}x^{4} - \frac{71}{60}x^{5})}{x^{5}} = 0)$
+% 7.3.46
+\item $\displaystyle \forall y \in \{y \in C^{2}((-3, -1)) \mid \forall x \in (-3, -1)\ ((3 + 4x + x^{2})y'' - (5 + 4x - x^{2})y' - (2 + x)y = 0) \land y(-2) = 2 \land y'(-2) = -1\}\ (\lim_{x \to -2} \frac{y(x) - (2 - (x + 2) - \frac{7}{2}(x + 2)^{2} - \frac{43}{6}(x + 2)^{3} - \frac{203}{24}(x + 2)^{4} - \frac{167}{30}(x + 2)^{5})}{(x + 2)^{5}} = 0)$
+% 7.3.47
+\item $\displaystyle \forall y \in \{y \in C^{2}((-1, 1)) \mid \forall x \in (-1, 1)\ ((1 + 2x + x^{2})y'' + (1 - x)y = 0) \land y(0) = 2 \land y'(0) = -1\}\ (\lim_{x \to 0} \frac{y(x) - (2 - x - x^{2} + \frac{7}{6}x^{3} - x^{4} + \frac{89}{120}x^{5})}{x^{5}} = 0)$
+% 7.3.48
+\item $\displaystyle \forall y \in \{y \in C^{2}((\frac{1}{2}, \frac{3}{2})) \mid \forall x \in (\frac{1}{2}, \frac{3}{2})\ ((x - 2x^{2})y'' + (1 + 3x - x^{2})y' + (2 + x)y = 0) \land y(1) = 1 \land y'(1) = 0\}\ (\lim_{x \to 1} \frac{y(x) - (1 + \frac{3}{2}(x - 1)^{2} + \frac{1}{6}(x - 1)^{3} - \frac{1}{8}(x - 1)^{5})}{(x - 1)^{5}} = 0)$
+% 7.3.49
+\item $\displaystyle \forall y \in \{y \in C^{2}((\frac{5}{2}, \frac{7}{2})) \mid \forall x \in (\frac{5}{2}, \frac{7}{2})\ ((16 - 11x + 2x^{2})y'' + (10 - 6x + x^{2})y' - (2 - x)y = 0) \land y(3) = 1 \land y'(3) = -2\}\ (\lim_{x \to 3} \frac{y(x) - (1 - 2(x - 3) + \frac{1}{2}(x - 3)^{2} - \frac{1}{6}(x - 3)^{3} + \frac{1}{4}(x - 3)^{4} - \frac{1}{6}(x - 3)^{5})}{(x - 3)^{5}} = 0)$
+% 7.5.1
+\item $\displaystyle \exists y_1, y_2 \in \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (2x^{2}(1 + x + x^{2})y'' + x(3 + 3x + 5x^{2})y' - y = 0)\}\ (\lim_{x \to 0^{+}} \frac{y_1(x) - (x^{\frac{1}{2}}(1 - \frac{1}{5}x - \frac{2}{35}x^{2} + \frac{31}{315}x^{3}))}{x^{\frac{7}{2}}} = 0 \land \lim_{x \to 0^{+}} \frac{y_2(x) - (x^{-1}(1 + x + \frac{1}{2}x^{2} - \frac{1}{6}x^{3}))}{x^{2}} = 0)$
+% 7.5.2
+\item $\displaystyle \exists y_1, y_2 \in \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (3x^{2}y'' + 2x(1 + x - 2x^{2})y' + (2x - 8x^{2})y = 0)\}\ (\lim_{x \to 0^{+}} \frac{y_1(x) - (x^{\frac{1}{3}}(1 - \frac{2}{3}x + \frac{8}{9}x^{2} - \frac{40}{81}x^{3}))}{x^{\frac{10}{3}}} = 0 \land \lim_{x \to 0^{+}} \frac{y_2(x) - (1 - x + \frac{6}{5}x^{2} - \frac{4}{5}x^{3})}{x^{3}} = 0)$
+% 7.5.3
+\item $\displaystyle \exists y_1, y_2 \in \{y \in C^{2}((0, \frac{3}{2})) \mid \forall x \in (0, \frac{3}{2})\ (x^{2}(3 + 3x + x^{2})y'' + x(5 + 8x + 7x^{2})y' - (1 - 2x - 9x^{2})y = 0)\}\ (\lim_{x \to 0^{+}} \frac{y_1(x) - (x^{\frac{1}{3}}(1 - \frac{4}{7}x - \frac{7}{45}x^{2} + \frac{970}{2457}x^{3}))}{x^{\frac{10}{3}}} = 0 \land \lim_{x \to 0^{+}} \frac{y_2(x) - (x^{-1}(1 - x^{2} + \frac{2}{3}x^{3}))}{x^{2}} = 0)$
+% 7.5.4
+\item $\displaystyle \exists y_1, y_2 \in \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (4x^{2}y'' + x(7 + 2x + 4x^{2})y' - (1 - 4x - 7x^{2})y = 0)\}\ (\lim_{x \to 0^{+}} \frac{y_1(x) - (x^{\frac{1}{4}}(1 - \frac{1}{2}x - \frac{19}{104}x^{2} + \frac{1571}{10608}x^{3}))}{x^{\frac{13}{4}}} = 0 \land \lim_{x \to 0^{+}} \frac{y_2(x) - (x^{-1}(1 + 2x - \frac{11}{6}x^{2} - \frac{1}{7}x^{3}))}{x^{2}} = 0)$
+% 7.5.5
+\item $\displaystyle \exists y_1, y_2 \in \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (12x^{2}(1 + x)y'' + x(11 + 35x + 3x^{2})y' - (1 - 10x - 5x^{2})y = 0)\}\ (\lim_{x \to 0^{+}} \frac{y_1(x) - (x^{\frac{1}{3}}(1 - x + \frac{28}{31}x^{2} - \frac{1111}{1333}x^{3}))}{x^{\frac{10}{3}}} = 0 \land \lim_{x \to 0^{+}} \frac{y_2(x) - (x^{-\frac{1}{4}}(1 - x + \frac{7}{8}x^{2} - \frac{19}{24}x^{3}))}{x^{\frac{11}{4}}} = 0)$
+% 7.5.6
+\item $\displaystyle \exists y_1, y_2 \in \{y \in C^{2}((0, \frac{1}{2})) \mid \forall x \in (0, \frac{1}{2})\ (x^{2}(5 + x + 10x^{2})y'' + x(4 + 3x + 48x^{2})y' + (x + 36x^{2})y = 0)\}\ (\lim_{x \to 0^{+}} \frac{y_1(x) - (x^{\frac{1}{5}}(1 - \frac{6}{25}x - \frac{1217}{625}x^{2} + \frac{41972}{46875}x^{3}))}{x^{\frac{16}{5}}} = 0 \land \lim_{x \to 0^{+}} \frac{y_2(x) - (1 - \frac{1}{4}x - \frac{35}{18}x^{2} + \frac{11}{12}x^{3})}{x^{3}} = 0)$
+% 7.5.7
+\item $\displaystyle \exists y_1, y_2 \in \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (8x^{2}y'' - 2x(3 - 4x - x^{2})y' + (3 + 6x + x^{2})y = 0)\}\ (\lim_{x \to 0^{+}} \frac{y_1(x) - (x^{\frac{3}{2}}(1 - x + \frac{11}{26}x^{2} - \frac{109}{1326}x^{3}))}{x^{\frac{9}{2}}} = 0 \land \lim_{x \to 0^{+}} \frac{y_2(x) - (x^{\frac{1}{4}}(1 + 4x - \frac{131}{24}x^{2} + \frac{39}{14}x^{3}))}{x^{\frac{13}{4}}} = 0)$
+% 7.5.8
+\item $\displaystyle \exists y_1, y_2 \in \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (18x^{2}(1 + x)y'' + 3x(5 + 11x + x^{2})y' - (1 - 2x - 5x^{2})y = 0)\}\ (\lim_{x \to 0^{+}} \frac{y_1(x) - (x^{\frac{1}{3}}(1 - \frac{1}{3}x + \frac{2}{15}x^{2} - \frac{5}{63}x^{3}))}{x^{\frac{10}{3}}} = 0 \land \lim_{x \to 0^{+}} \frac{y_2(x) - (x^{-\frac{1}{6}}(1 - \frac{1}{12}x^{2} + \frac{1}{18}x^{3}))}{x^{\frac{17}{6}}} = 0)$
+% 7.5.9
+\item $\displaystyle \exists y_1, y_2 \in \{y \in C^{2}((0, \frac{3}{2})) \mid \forall x \in (0, \frac{3}{2})\ (x(3 + x + x^{2})y'' + (4 + x - x^{2})y' + xy = 0)\}\ (\lim_{x \to 0^{+}} \frac{y_1(x) - (1 - \frac{1}{14}x^{2} + \frac{1}{105}x^{3})}{x^{3}} = 0 \land \lim_{x \to 0^{+}} \frac{y_2(x) - (x^{-\frac{1}{3}}(1 - \frac{1}{18}x - \frac{71}{405}x^{2} + \frac{719}{34992}x^{3}))}{x^{\frac{8}{3}}} = 0)$
+% 7.5.10
+\item $\displaystyle \exists y_1, y_2 \in \{y \in C^{2}((0, \frac{1}{2})) \mid \forall x \in (0, \frac{1}{2})\ (10x^{2}(1 + x + 2x^{2})y'' + x(13 + 13x + 66x^{2})y' - (1 + 4x + 10x^{2})y = 0)\}\ (\lim_{x \to 0^{+}} \frac{y_1(x) - (x^{\frac{1}{5}}(1 + \frac{3}{17}x - \frac{7}{153}x^{2} - \frac{547}{5661}x^{3}))}{x^{\frac{16}{5}}} = 0 \land \lim_{x \to 0^{+}} \frac{y_2(x) - (x^{-\frac{1}{2}}(1 + x + \frac{14}{13}x^{2} - \frac{556}{897}x^{3}))}{x^{\frac{5}{2}}} = 0)$
+% 7.5.28
+\item $\displaystyle \exists y_1, y_2 \in \{y \in C^{2}((0, 8)) \mid \forall x \in (0, 8)\ (x^{2}(8 + x)y'' + x(2 + 3x)y' + (1 + x)y = 0)\}\ (\lim_{x \to 0^{+}} \frac{y_1(x) - (x^{\frac{1}{2}}(1 - \frac{9}{40}x + \frac{5}{128}x^{2} - \frac{245}{39936}x^{3}))}{x^{\frac{7}{2}}} = 0 \land \lim_{x \to 0^{+}} \frac{y_2(x) - (x^{\frac{1}{4}}(1 - \frac{25}{96}x + \frac{675}{14336}x^{2} - \frac{38025}{5046272}x^{3}))}{x^{\frac{13}{4}}} = 0)$
+% 7.5.29
+\item $\displaystyle \exists y_1, y_2 \in \{y \in C^{2}((0, \frac{3}{4})) \mid \forall x \in (0, \frac{3}{4})\ (x^{2}(3 + 4x)y'' + x(11 + 4x)y' - (3 + 4x)y = 0)\}\ (\lim_{x \to 0^{+}} \frac{y_1(x) - (x^{\frac{1}{3}}(1 + \frac{32}{117}x - \frac{28}{1053}x^{2} + \frac{4480}{540189}x^{3}))}{x^{\frac{10}{3}}} = 0 \land \lim_{x \to 0^{+}} \frac{y_2(x) - (x^{-3}(1 + \frac{32}{7}x + \frac{48}{7}x^{2}))}{x^{-1}} = 0)$
+% 7.5.30
+\item $\displaystyle \exists y_1, y_2 \in \{y \in C^{2}((0, \frac{2}{3})) \mid \forall x \in (0, \frac{2}{3})\ (2x^{2}(2 + 3x)y'' + x(4 + 11x)y' - (1 - x)y = 0)\}\ (\lim_{x \to 0^{+}} \frac{y_1(x) - (x^{\frac{1}{2}}(1 - \frac{5}{8}x + \frac{55}{96}x^{2} - \frac{935}{1536}x^{3}))}{x^{\frac{7}{2}}} = 0 \land \lim_{x \to 0^{+}} \frac{y_2(x) - (x^{-\frac{1}{2}}(1 + \frac{1}{4}x - \frac{5}{32}x^{2} + \frac{55}{384}x^{3}))}{x^{\frac{5}{2}}} = 0)$
+% 7.5.31
+\item $\displaystyle \exists y_1, y_2 \in \{y \in C^{2}((0, 2)) \mid \forall x \in (0, 2)\ (x^{2}(2 + x)y'' + 5x(1 - x)y' - (2 - 8x)y = 0)\}\ (\lim_{x \to 0^{+}} \frac{y_1(x) - (x^{\frac{1}{2}}(1 - \frac{3}{4}x + \frac{5}{96}x^{2} + \frac{5}{4224}x^{3}))}{x^{\frac{7}{2}}} = 0 \land \lim_{x \to 0^{+}} \frac{y_2(x) - (x^{-2}(1 + 8x + 60x^{2} - 160x^{3}))}{x} = 0)$
+% 7.5.32
+\item $\displaystyle \exists y_1, y_2 \in \{y \in C^{2}((0, 6)) \mid \forall x \in (0, 6)\ (x^{2}(6 + x)y'' + x(11 + 4x)y' + (1 + 2x)y = 0)\}\ (\lim_{x \to 0^{+}} \frac{y_1(x) - (x^{-\frac{1}{3}}(1 - \frac{10}{63}x + \frac{200}{7371}x^{2} - \frac{17600}{3781323}x^{3}))}{x^{\frac{8}{3}}} = 0 \land \lim_{x \to 0^{+}} \frac{y_2(x) - (x^{-\frac{1}{2}}(1 - \frac{3}{20}x + \frac{9}{352}x^{2} - \frac{105}{23936}x^{3}))}{x^{\frac{5}{2}}} = 0)$
+% 7.5.47
+\item $\displaystyle \exists y_1, y_2 \in \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (6x^{2}y'' + x(1 + 6x^{2})y' + (1 + 9x^{2})y = 0)\}\ (\lim_{x \to 0^{+}} \frac{y_1(x) - (x^{\frac{1}{2}}(1 - \frac{6}{13}x^{2} + \frac{36}{325}x^{4} - \frac{216}{12025}x^{6}))}{x^{\frac{13}{2}}} = 0 \land \lim_{x \to 0^{+}} \frac{y_2(x) - (x^{\frac{1}{3}}(1 - \frac{1}{2}x^{2} + \frac{1}{8}x^{4} - \frac{1}{48}x^{6}))}{x^{\frac{19}{3}}} = 0)$
+% 7.5.48
+\item $\displaystyle \exists y_1, y_2 \in \{y \in C^{2}((0, 2)) \mid \forall x \in (0, 2)\ (x^{2}(8 + x^{2})y'' + 7x(2 + x^{2})y' - (2 - 9x^{2})y = 0)\}\ (\lim_{x \to 0^{+}} \frac{y_1(x) - (x^{\frac{1}{4}}(1 - \frac{13}{64}x^{2} + \frac{273}{8192}x^{4} - \frac{2639}{524288}x^{6}))}{x^{\frac{25}{4}}} = 0 \land \lim_{x \to 0^{+}} \frac{y_2(x) - (x^{-1}(1 - \frac{1}{3}x^{2} + \frac{2}{33}x^{4} - \frac{2}{209}x^{6}))}{x^{5}} = 0)$
+% 7.5.49
+\item $\displaystyle \exists y_1, y_2 \in \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (9x^{2}(1 + x^{2})y'' + 3x(3 + 13x^{2})y' - (1 - 25x^{2})y = 0)\}\ (\lim_{x \to 0^{+}} \frac{y_1(x) - (x^{\frac{1}{3}}(1 - \frac{3}{4}x^{2} + \frac{9}{14}x^{4} - \frac{81}{140}x^{6}))}{x^{\frac{19}{3}}} = 0 \land \lim_{x \to 0^{+}} \frac{y_2(x) - (x^{-\frac{1}{3}}(1 - \frac{2}{3}x^{2} + \frac{5}{9}x^{4} - \frac{40}{81}x^{6}))}{x^{\frac{17}{3}}} = 0)$
+% 7.5.50
+\item $\displaystyle \exists y_1, y_2 \in \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (4x^{2}(1 + x^{2})y'' + 4x(1 + 6x^{2})y' - (1 - 25x^{2})y = 0)\}\ (\lim_{x \to 0^{+}} \frac{y_1(x) - (x^{\frac{1}{2}}(1 - \frac{3}{2}x^{2} + \frac{15}{8}x^{4} - \frac{35}{16}x^{6}))}{x^{\frac{13}{2}}} = 0 \land \lim_{x \to 0^{+}} \frac{y_2(x) - (x^{-\frac{1}{2}}(1 - 2x^{2} + \frac{8}{3}x^{4} - \frac{16}{5}x^{6}))}{x^{\frac{11}{2}}} = 0)$
+% 7.5.51
+\item $\displaystyle \exists y_1, y_2 \in \{y \in C^{2}((0, \frac{1}{2})) \mid \forall x \in (0, \frac{1}{2})\ (8x^{2}(1 + 2x^{2})y'' + 2x(5 + 34x^{2})y' - (1 - 30x^{2})y = 0)\}\ (\lim_{x \to 0^{+}} \frac{y_1(x) - (x^{\frac{1}{4}}(1 - x^{2} + \frac{3}{2}x^{4} - \frac{5}{2}x^{6}))}{x^{\frac{25}{4}}} = 0 \land \lim_{x \to 0^{+}} \frac{y_2(x) - (x^{-\frac{1}{2}}(1 - \frac{2}{5}x^{2} + \frac{36}{65}x^{4} - \frac{408}{455}x^{6}))}{x^{\frac{11}{2}}} = 0)$
+% 7.6.1
+\item $\displaystyle \exists y_1, y_2 \in \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (x^{2}y'' - x(1 - x)y' + (1 - x^{2})y = 0)\}\ (\lim_{x \to 0^{+}} \frac{y_1(x) - (x(1 - x + \frac{3}{4}x^{2} - \frac{13}{36}x^{3}))}{x^{4}} = 0 \land \lim_{x \to 0^{+}} \frac{y_2(x) - (y_1(x)\ln x + x^{2}(1 - x + \frac{65}{108}x^{2}))}{x^{4}} = 0)$
+% 7.6.2
+\item $\displaystyle \exists y_1, y_2 \in \{y \in C^{2}((0, \frac{1}{2})) \mid \forall x \in (0, \frac{1}{2})\ (x^{2}(1 + x + 2x^{2})y'' + x(3 + 6x + 7x^{2})y' + (1 + 6x - 3x^{2})y = 0)\}\ (\lim_{x \to 0^{+}} \frac{y_1(x) - (x^{-1}(1 - 2x + \frac{9}{2}x^{2} - \frac{20}{3}x^{3}))}{x^{2}} = 0 \land \lim_{x \to 0^{+}} \frac{y_2(x) - (y_1(x)\ln x + 1 - \frac{15}{4}x + \frac{133}{18}x^{2})}{x^{2}} = 0)$
+% 7.6.3
+\item $\displaystyle \exists y_1, y_2 \in \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (x^{2}(1 + 2x + x^{2})y'' + x(1 + 3x + 4x^{2})y' - x(1 - 2x)y = 0)\}\ (\lim_{x \to 0^{+}} \frac{y_1(x) - (1 + x - x^{2} + \frac{1}{3}x^{3})}{x^{3}} = 0 \land \lim_{x \to 0^{+}} \frac{y_2(x) - (y_1(x)\ln x - x(3 - \frac{1}{2}x - \frac{31}{18}x^{2}))}{x^{3}} = 0)$
+% 7.6.4
+\item $\displaystyle \exists y_1, y_2 \in \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (4x^{2}(1 + x + x^{2})y'' + 12x^{2}(1 + x)y' + (1 + 3x + 3x^{2})y = 0)\}\ (\lim_{x \to 0^{+}} \frac{y_1(x) - (x^{\frac{1}{2}}(1 - 2x + \frac{5}{2}x^{2} - 2x^{3}))}{x^{\frac{7}{2}}} = 0 \land \lim_{x \to 0^{+}} \frac{y_2(x) - (y_1(x)\ln x + x^{\frac{3}{2}}(1 - \frac{9}{4}x + \frac{17}{6}x^{2}))}{x^{\frac{7}{2}}} = 0)$
+% 7.6.5
+\item $\displaystyle \exists y_1, y_2 \in \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (x^{2}(1 + x + x^{2})y'' - x(1 - 4x - 2x^{2})y' + y = 0)\}\ (\lim_{x \to 0^{+}} \frac{y_1(x) - (x(1 - 4x + \frac{19}{2}x^{2} - \frac{49}{3}x^{3}))}{x^{4}} = 0 \land \lim_{x \to 0^{+}} \frac{y_2(x) - (y_1(x)\ln x + x^{2}(3 - \frac{43}{4}x + \frac{208}{9}x^{2}))}{x^{4}} = 0)$
+% 7.6.6
+\item $\displaystyle \exists y_1, y_2 \in \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (9x^{2}y'' + 3x(5 + 3x - 2x^{2})y' + (1 + 12x - 14x^{2})y = 0)\}\ (\lim_{x \to 0^{+}} \frac{y_1(x) - (x^{-\frac{1}{3}}(1 - x + \frac{5}{6}x^{2} - \frac{1}{2}x^{3}))}{x^{\frac{8}{3}}} = 0 \land \lim_{x \to 0^{+}} \frac{y_2(x) - (y_1(x)\ln x + x^{\frac{2}{3}}(1 - \frac{11}{12}x + \frac{25}{36}x^{2}))}{x^{\frac{8}{3}}} = 0)$
+% 7.6.7
+\item $\displaystyle \exists y_1, y_2 \in \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (x^{2}y'' + x(1 + x + x^{2})y' + x(2 - x)y = 0)\}\ (\lim_{x \to 0^{+}} \frac{y_1(x) - (1 - 2x + \frac{7}{4}x^{2} - \frac{7}{9}x^{3})}{x^{3}} = 0 \land \lim_{x \to 0^{+}} \frac{y_2(x) - (y_1(x)\ln x + x(3 - \frac{15}{4}x + \frac{239}{108}x^{2}))}{x^{3}} = 0)$
+% 7.6.8
+\item $\displaystyle \exists y_1, y_2 \in \{y \in C^{2}((0, \frac{1}{2})) \mid \forall x \in (0, \frac{1}{2})\ (x^{2}(1 + 2x)y'' + x(5 + 14x + 3x^{2})y' + (4 + 18x + 12x^{2})y = 0)\}\ (\lim_{x \to 0^{+}} \frac{y_1(x) - (x^{-2}(1 - 2x + \frac{5}{2}x^{2} - 3x^{3}))}{x} = 0 \land \lim_{x \to 0^{+}} \frac{y_2(x) - (y_1(x)\ln x + \frac{3}{4} - \frac{13}{6}x)}{x} = 0)$
+% 7.6.9
+\item $\displaystyle \exists y_1, y_2 \in \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (4x^{2}y'' + 2x(4 + x + x^{2})y' + (1 + 5x + 3x^{2})y = 0)\}\ (\lim_{x \to 0^{+}} \frac{y_1(x) - (x^{-\frac{1}{2}}(1 - x + \frac{1}{4}x^{2} + \frac{1}{18}x^{3}))}{x^{\frac{5}{2}}} = 0 \land \lim_{x \to 0^{+}} \frac{y_2(x) - (y_1(x)\ln x + x^{\frac{1}{2}}(\frac{3}{2} - \frac{13}{16}x + \frac{1}{54}x^{2}))}{x^{\frac{5}{2}}} = 0)$
+% 7.6.10
+\item $\displaystyle \exists y_1, y_2 \in \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (16x^{2}y'' + 4x(6 + x + 2x^{2})y' + (1 + 5x + 18x^{2})y = 0)\}\ (\lim_{x \to 0^{+}} \frac{y_1(x) - (x^{-\frac{1}{4}}(1 - \frac{1}{4}x - \frac{7}{32}x^{2} + \frac{23}{384}x^{3}))}{x^{\frac{11}{4}}} = 0 \land \lim_{x \to 0^{+}} \frac{y_2(x) - (y_1(x)\ln x + x^{\frac{3}{4}}(\frac{1}{4} + \frac{5}{64}x - \frac{157}{2304}x^{2}))}{x^{\frac{11}{4}}} = 0)$
+% 7.6.11
+\item $\displaystyle \exists y_1, y_2 \in \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (9x^{2}(1 + x)y'' + 3x(5 + 11x - x^{2})y' + (1 + 16x - 7x^{2})y = 0)\}\ (\lim_{x \to 0^{+}} \frac{y_1(x) - (x^{-\frac{1}{3}}(1 - x + \frac{7}{6}x^{2} - \frac{23}{18}x^{3}))}{x^{\frac{8}{3}}} = 0 \land \lim_{x \to 0^{+}} \frac{y_2(x) - (y_1(x)\ln x - x^{\frac{5}{3}}(\frac{1}{12} - \frac{13}{108}x))}{x^{\frac{8}{3}}} = 0)$
+% 7.6.23
+\item $\displaystyle \exists y_1, y_2 \in \{y \in C^{2}((0, \frac{1}{2})) \mid \forall x \in (0, \frac{1}{2})\ (x^{2}(1 + 2x)y'' + x(5 + 9x)y' + (4 + 3x)y = 0)\}\ (\lim_{x \to 0^{+}} \frac{y_1(x) - (x^{-2}(1 + 3x + \frac{3}{2}x^{2} - \frac{1}{2}x^{3}))}{x} = 0 \land \lim_{x \to 0^{+}} \frac{y_2(x) - (y_1(x)\ln x - 5x^{-1}(1 + \frac{5}{4}x - \frac{1}{4}x^{2}))}{x} = 0)$
+% 7.6.24
+\item $\displaystyle \exists y_1, y_2 \in \{y \in C^{2}((0, \frac{1}{2})) \mid \forall x \in (0, \frac{1}{2})\ (x^{2}(1 - 2x)y'' - x(5 + 4x)y' + (9 + 4x)y = 0)\}\ (\lim_{x \to 0^{+}} \frac{y_1(x) - (x^{3}(1 + 20x + 180x^{2} + 1120x^{3}))}{x^{6}} = 0 \land \lim_{x \to 0^{+}} \frac{y_2(x) - (y_1(x)\ln x - x^{4}(26 + 324x + \frac{6968}{3}x^{2}))}{x^{6}} = 0)$
+% 7.6.25
+\item $\displaystyle \exists y_1, y_2 \in \{y \in C^{2}((0, \frac{1}{4})) \mid \forall x \in (0, \frac{1}{4})\ (x^{2}(1 + 4x)y'' - x(1 - 4x)y' + (1 + x)y = 0)\}\ (\lim_{x \to 0^{+}} \frac{y_1(x) - (x(1 - 5x + \frac{85}{4}x^{2} - \frac{3145}{36}x^{3}))}{x^{4}} = 0 \land \lim_{x \to 0^{+}} \frac{y_2(x) - (y_1(x)\ln x + x^{2}(2 - \frac{39}{4}x + \frac{4499}{108}x^{2}))}{x^{4}} = 0)$
+% 7.6.26
+\item $\displaystyle \exists y_1, y_2 \in \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (x^{2}(1 + x)y'' + x(1 + 2x)y' + xy = 0)\}\ (\lim_{x \to 0^{+}} \frac{y_1(x) - (1 - x + \frac{3}{4}x^{2} - \frac{7}{12}x^{3})}{x^{3}} = 0 \land \lim_{x \to 0^{+}} \frac{y_2(x) - (y_1(x)\ln x + x(1 - \frac{3}{4}x + \frac{5}{9}x^{2}))}{x^{3}} = 0)$
+% 7.6.27
+\item $\displaystyle \exists y_1, y_2 \in \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (x^{2}(1 - x)y'' + x(7 + x)y' + (9 - x)y = 0)\}\ (\lim_{x \to 0^{+}} \frac{y_1(x) - (x^{-3}(1 + 16x + 36x^{2} + 16x^{3}))}{1} = 0 \land \lim_{x \to 0^{+}} \frac{y_2(x) - (y_1(x)\ln x - x^{-2}(40 + 150x + \frac{280}{3}x^{2}))}{1} = 0)$
+% 7.6.39
+\item $\displaystyle \exists y_1, y_2 \in \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (x^{2}(1 + x^{2})y'' + x(3 + 8x^{2})y' + (1 + 12x^{2})y = 0)\}\ (\lim_{x \to 0^{+}} \frac{y_1(x) - (x^{-1}(1 - \frac{3}{2}x^{2} + \frac{15}{8}x^{4} - \frac{35}{16}x^{6}))}{x^{5}} = 0 \land \lim_{x \to 0^{+}} \frac{y_2(x) - (y_1(x)\ln x + x(\frac{1}{4} - \frac{13}{32}x^{2} + \frac{101}{192}x^{4}))}{x^{5}} = 0)$
+% 7.6.40
+\item $\displaystyle \exists y_1, y_2 \in \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (x^{2}y'' - x(1 - x^{2})y' + (1 + x^{2})y = 0)\}\ (\lim_{x \to 0^{+}} \frac{y_1(x) - (x(1 - \frac{1}{2}x^{2} + \frac{1}{8}x^{4} - \frac{1}{48}x^{6}))}{x^{7}} = 0 \land \lim_{x \to 0^{+}} \frac{y_2(x) - (y_1(x)\ln x + x^{3}(\frac{1}{4} - \frac{3}{32}x^{2} + \frac{11}{576}x^{4}))}{x^{7}} = 0)$
+% 7.6.41
+\item $\displaystyle \exists y_1, y_2 \in \{y \in C^{2}((0, \frac{1}{2})) \mid \forall x \in (0, \frac{1}{2})\ (x^{2}(1 - 2x^{2})y'' + x(5 - 9x^{2})y' + (4 - 3x^{2})y = 0)\}\ (\lim_{x \to 0^{+}} \frac{y_1(x) - (x^{-2}(1 - \frac{3}{4}x^{2} - \frac{9}{64}x^{4} - \frac{25}{256}x^{6}))}{x^{4}} = 0 \land \lim_{x \to 0^{+}} \frac{y_2(x) - (y_1(x)\ln x + \frac{1}{2} - \frac{21}{128}x^{2} - \frac{215}{1536}x^{4})}{x^{4}} = 0)$
+% 7.6.42
+\item $\displaystyle \exists y_1, y_2 \in \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (x^{2}(2 + x^{2})y'' + x(14 - x^{2})y' + 2(9 + x^{2})y = 0)\}\ (\lim_{x \to 0^{+}} \frac{y_1(x) - (x^{-3}(1 - \frac{17}{8}x^{2} + \frac{85}{256}x^{4} - \frac{85}{18432}x^{6}))}{x^{3}} = 0 \land \lim_{x \to 0^{+}} \frac{y_2(x) - (y_1(x)\ln x + x^{-1}(\frac{25}{8} - \frac{471}{512}x^{2} + \frac{1583}{110592}x^{4}))}{x^{3}} = 0)$
+% 7.6.43
+\item $\displaystyle \exists y_1, y_2 \in \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (x^{2}(1 + x^{2})y'' + x(3 + 7x^{2})y' + (1 + 8x^{2})y = 0)\}\ (\lim_{x \to 0^{+}} \frac{y_1(x) - (x^{-1}(1 - \frac{3}{4}x^{2} + \frac{45}{64}x^{4} - \frac{175}{256}x^{6}))}{x^{5}} = 0 \land \lim_{x \to 0^{+}} \frac{y_2(x) - (y_1(x)\ln x - x(\frac{1}{4} - \frac{33}{128}x^{2} + \frac{395}{1536}x^{4}))}{x^{5}} = 0)$
+\end{enumerate}
+
+% FILE: ode_trench_expansions_requests
+\subsection{Trench 7.2, 7.3, 7.5 and 7.6: the first coefficients of the solutions, as requests}
+The same problems, with letters in place of the coefficients, except 7.5.30, where the second solution is not determined. All are solved.
+\begin{enumerate}
+% 7.2.11
+\item $\displaystyle \{(a_0, a_1, a_2, a_3, a_4, a_5, a_6, a_7) \in \mathbb{R}^{8} \mid \forall y \in \{y \in C^{2}((-1, 1)) \mid \forall x \in (-1, 1)\ ((1 + x^{2})y'' + xy' + y = 0) \land y(0) = 2 \land y'(0) = -1\}\ (\lim_{x \to 0} \frac{y(x) - (a_0 + a_1x + a_2x^{2} + a_3x^{3} + a_4x^{4} + a_5x^{5} + a_6x^{6} + a_7x^{7})}{x^{7}} = 0)\}$
+% 7.2.12
+\item $\displaystyle \{(a_0, a_1, a_2, a_3, a_4, a_5, a_6, a_7) \in \mathbb{R}^{8} \mid \forall y \in \{y \in C^{2}((-\frac{1}{2}, \frac{1}{2})) \mid \forall x \in (-\frac{1}{2}, \frac{1}{2})\ ((1 + 2x^{2})y'' - 9xy' - 6y = 0) \land y(0) = 1 \land y'(0) = -1\}\ (\lim_{x \to 0} \frac{y(x) - (a_0 + a_1x + a_2x^{2} + a_3x^{3} + a_4x^{4} + a_5x^{5} + a_6x^{6} + a_7x^{7})}{x^{7}} = 0)\}$
+% 7.2.13
+\item $\displaystyle \{(a_0, a_1, a_2, a_3, a_4, a_5, a_6, a_7) \in \mathbb{R}^{8} \mid \forall y \in \{y \in C^{2}((-\frac{1}{3}, \frac{1}{3})) \mid \forall x \in (-\frac{1}{3}, \frac{1}{3})\ ((1 + 8x^{2})y'' + 2y = 0) \land y(0) = 2 \land y'(0) = -1\}\ (\lim_{x \to 0} \frac{y(x) - (a_0 + a_1x + a_2x^{2} + a_3x^{3} + a_4x^{4} + a_5x^{5} + a_6x^{6} + a_7x^{7})}{x^{7}} = 0)\}$
+% 7.2.21
+\item $\displaystyle \{(a_0, a_1, a_2, a_3, a_4, a_5, a_6) \in \mathbb{R}^{7} \mid \forall y \in \{y \in C^{2}((-2, 2)) \mid \forall x \in (-2, 2)\ ((x^{2} - 4)y'' - xy' - 3y = 0) \land y(0) = -1 \land y'(0) = 2\}\ (\lim_{x \to 0} \frac{y(x) - (a_0 + a_1x + a_2x^{2} + a_3x^{3} + a_4x^{4} + a_5x^{5} + a_6x^{6})}{x^{6}} = 0)\}$
+% 7.2.22
+\item $\displaystyle \{(a_0, a_1, a_2, a_3, a_4, a_5, a_6, a_7) \in \mathbb{R}^{8} \mid \forall y \in \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y'' + (x - 3)y' + 3y = 0) \land y(3) = -2 \land y'(3) = 3\}\ (\lim_{x \to 3} \frac{y(x) - (a_0 + a_1(x - 3) + a_2(x - 3)^{2} + a_3(x - 3)^{3} + a_4(x - 3)^{4} + a_5(x - 3)^{5} + a_6(x - 3)^{6} + a_7(x - 3)^{7})}{(x - 3)^{7}} = 0)\}$
+% 7.2.23
+\item $\displaystyle \{(a_0, a_1, a_2, a_3, a_4, a_5, a_6, a_7) \in \mathbb{R}^{8} \mid \forall y \in \{y \in C^{2}((\frac{1}{2}, \frac{3}{2})) \mid \forall x \in (\frac{1}{2}, \frac{3}{2})\ ((5 - 6x + 3x^{2})y'' + 18(x - 1)y' + 12y = 0) \land y(1) = -1 \land y'(1) = 1\}\ (\lim_{x \to 1} \frac{y(x) - (a_0 + a_1(x - 1) + a_2(x - 1)^{2} + a_3(x - 1)^{3} + a_4(x - 1)^{4} + a_5(x - 1)^{5} + a_6(x - 1)^{6} + a_7(x - 1)^{7})}{(x - 1)^{7}} = 0)\}$
+% 7.2.24
+\item $\displaystyle \{(a_0, a_1, a_2, a_3, a_4, a_5, a_6, a_7) \in \mathbb{R}^{8} \mid \forall y \in \{y \in C^{2}((\frac{5}{2}, \frac{7}{2})) \mid \forall x \in (\frac{5}{2}, \frac{7}{2})\ ((4x^{2} - 24x + 37)y'' + y = 0) \land y(3) = 4 \land y'(3) = -6\}\ (\lim_{x \to 3} \frac{y(x) - (a_0 + a_1(x - 3) + a_2(x - 3)^{2} + a_3(x - 3)^{3} + a_4(x - 3)^{4} + a_5(x - 3)^{5} + a_6(x - 3)^{6} + a_7(x - 3)^{7})}{(x - 3)^{7}} = 0)\}$
+% 7.2.25
+\item $\displaystyle \{(a_0, a_1, a_2, a_3, a_4, a_5) \in \mathbb{R}^{6} \mid \forall y \in \{y \in C^{2}((3, 5)) \mid \forall x \in (3, 5)\ ((x^{2} - 8x + 14)y'' - 8(x - 4)y' + 20y = 0) \land y(4) = 3 \land y'(4) = -4\}\ (\lim_{x \to 4} \frac{y(x) - (a_0 + a_1(x - 4) + a_2(x - 4)^{2} + a_3(x - 4)^{3} + a_4(x - 4)^{4} + a_5(x - 4)^{5})}{(x - 4)^{5}} = 0)\}$
+% 7.2.26
+\item $\displaystyle \{(a_0, a_1, a_2, a_3, a_4, a_5, a_6) \in \mathbb{R}^{7} \mid \forall y \in \{y \in C^{2}((-2, 0)) \mid \forall x \in (-2, 0)\ ((2x^{2} + 4x + 5)y'' - 20(x + 1)y' + 60y = 0) \land y(-1) = 3 \land y'(-1) = -3\}\ (\lim_{x \to -1} \frac{y(x) - (a_0 + a_1(x + 1) + a_2(x + 1)^{2} + a_3(x + 1)^{3} + a_4(x + 1)^{4} + a_5(x + 1)^{5} + a_6(x + 1)^{6})}{(x + 1)^{6}} = 0)\}$
+% 7.3.1
+\item $\displaystyle \{(a_0, a_1, a_2, a_3, a_4, a_5, a_6, a_7) \in \mathbb{R}^{8} \mid \forall y \in \{y \in C^{2}((-\frac{1}{3}, \frac{1}{3})) \mid \forall x \in (-\frac{1}{3}, \frac{1}{3})\ ((1 + 3x)y'' + xy' + 2y = 0) \land y(0) = 2 \land y'(0) = -3\}\ (\lim_{x \to 0} \frac{y(x) - (a_0 + a_1x + a_2x^{2} + a_3x^{3} + a_4x^{4} + a_5x^{5} + a_6x^{6} + a_7x^{7})}{x^{7}} = 0)\}$
+% 7.3.2
+\item $\displaystyle \{(a_0, a_1, a_2, a_3, a_4, a_5, a_6, a_7) \in \mathbb{R}^{8} \mid \forall y \in \{y \in C^{2}((-\frac{1}{2}, \frac{1}{2})) \mid \forall x \in (-\frac{1}{2}, \frac{1}{2})\ ((1 + x + 2x^{2})y'' + (2 + 8x)y' + 4y = 0) \land y(0) = -1 \land y'(0) = 2\}\ (\lim_{x \to 0} \frac{y(x) - (a_0 + a_1x + a_2x^{2} + a_3x^{3} + a_4x^{4} + a_5x^{5} + a_6x^{6} + a_7x^{7})}{x^{7}} = 0)\}$
+% 7.3.3
+\item $\displaystyle \{(a_0, a_1, a_2, a_3, a_4, a_5, a_6, a_7) \in \mathbb{R}^{8} \mid \forall y \in \{y \in C^{2}((-\frac{1}{2}, \frac{1}{2})) \mid \forall x \in (-\frac{1}{2}, \frac{1}{2})\ ((1 - 2x^{2})y'' + (2 - 6x)y' - 2y = 0) \land y(0) = 1 \land y'(0) = 0\}\ (\lim_{x \to 0} \frac{y(x) - (a_0 + a_1x + a_2x^{2} + a_3x^{3} + a_4x^{4} + a_5x^{5} + a_6x^{6} + a_7x^{7})}{x^{7}} = 0)\}$
+% 7.3.4
+\item $\displaystyle \{(a_0, a_1, a_2, a_3, a_4, a_5, a_6, a_7) \in \mathbb{R}^{8} \mid \forall y \in \{y \in C^{2}((-\frac{1}{2}, \frac{1}{2})) \mid \forall x \in (-\frac{1}{2}, \frac{1}{2})\ ((1 + x + 3x^{2})y'' + (2 + 15x)y' + 12y = 0) \land y(0) = 0 \land y'(0) = 1\}\ (\lim_{x \to 0} \frac{y(x) - (a_0 + a_1x + a_2x^{2} + a_3x^{3} + a_4x^{4} + a_5x^{5} + a_6x^{6} + a_7x^{7})}{x^{7}} = 0)\}$
+% 7.3.5
+\item $\displaystyle \{(a_0, a_1, a_2, a_3, a_4, a_5, a_6, a_7) \in \mathbb{R}^{8} \mid \forall y \in \{y \in C^{2}((-2, 2)) \mid \forall x \in (-2, 2)\ ((2 + x)y'' + (1 + x)y' + 3y = 0) \land y(0) = 4 \land y'(0) = 3\}\ (\lim_{x \to 0} \frac{y(x) - (a_0 + a_1x + a_2x^{2} + a_3x^{3} + a_4x^{4} + a_5x^{5} + a_6x^{6} + a_7x^{7})}{x^{7}} = 0)\}$
+% 7.3.6
+\item $\displaystyle \{(a_0, a_1, a_2, a_3, a_4, a_5, a_6, a_7) \in \mathbb{R}^{8} \mid \forall y \in \{y \in C^{2}((-\frac{3}{2}, \frac{3}{2})) \mid \forall x \in (-\frac{3}{2}, \frac{3}{2})\ ((3 + 3x + x^{2})y'' + (6 + 4x)y' + 2y = 0) \land y(0) = 7 \land y'(0) = 3\}\ (\lim_{x \to 0} \frac{y(x) - (a_0 + a_1x + a_2x^{2} + a_3x^{3} + a_4x^{4} + a_5x^{5} + a_6x^{6} + a_7x^{7})}{x^{7}} = 0)\}$
+% 7.3.7
+\item $\displaystyle \{(a_0, a_1, a_2, a_3, a_4, a_5, a_6, a_7) \in \mathbb{R}^{8} \mid \forall y \in \{y \in C^{2}((-4, 4)) \mid \forall x \in (-4, 4)\ ((4 + x)y'' + (2 + x)y' + 2y = 0) \land y(0) = 2 \land y'(0) = 5\}\ (\lim_{x \to 0} \frac{y(x) - (a_0 + a_1x + a_2x^{2} + a_3x^{3} + a_4x^{4} + a_5x^{5} + a_6x^{6} + a_7x^{7})}{x^{7}} = 0)\}$
+% 7.3.8
+\item $\displaystyle \{(a_0, a_1, a_2, a_3, a_4, a_5, a_6, a_7) \in \mathbb{R}^{8} \mid \forall y \in \{y \in C^{2}((\frac{1}{2}, \frac{3}{2})) \mid \forall x \in (\frac{1}{2}, \frac{3}{2})\ ((2 - 3x + 2x^{2})y'' - (4 - 6x)y' + 2y = 0) \land y(1) = 1 \land y'(1) = -1\}\ (\lim_{x \to 1} \frac{y(x) - (a_0 + a_1(x - 1) + a_2(x - 1)^{2} + a_3(x - 1)^{3} + a_4(x - 1)^{4} + a_5(x - 1)^{5} + a_6(x - 1)^{6} + a_7(x - 1)^{7})}{(x - 1)^{7}} = 0)\}$
+% 7.3.9
+\item $\displaystyle \{(a_0, a_1, a_2, a_3, a_4, a_5, a_6, a_7) \in \mathbb{R}^{8} \mid \forall y \in \{y \in C^{2}((-\frac{3}{2}, -\frac{1}{2})) \mid \forall x \in (-\frac{3}{2}, -\frac{1}{2})\ ((3x + 2x^{2})y'' + 10(1 + x)y' + 8y = 0) \land y(-1) = 1 \land y'(-1) = -1\}\ (\lim_{x \to -1} \frac{y(x) - (a_0 + a_1(x + 1) + a_2(x + 1)^{2} + a_3(x + 1)^{3} + a_4(x + 1)^{4} + a_5(x + 1)^{5} + a_6(x + 1)^{6} + a_7(x + 1)^{7})}{(x + 1)^{7}} = 0)\}$
+% 7.3.10
+\item $\displaystyle \{(a_0, a_1, a_2, a_3, a_4, a_5, a_6, a_7) \in \mathbb{R}^{8} \mid \forall y \in \{y \in C^{2}((0, 2)) \mid \forall x \in (0, 2)\ ((1 - x + x^{2})y'' - (1 - 4x)y' + 2y = 0) \land y(1) = 2 \land y'(1) = -1\}\ (\lim_{x \to 1} \frac{y(x) - (a_0 + a_1(x - 1) + a_2(x - 1)^{2} + a_3(x - 1)^{3} + a_4(x - 1)^{4} + a_5(x - 1)^{5} + a_6(x - 1)^{6} + a_7(x - 1)^{7})}{(x - 1)^{7}} = 0)\}$
+% 7.3.11
+\item $\displaystyle \{(a_0, a_1, a_2, a_3, a_4, a_5, a_6, a_7) \in \mathbb{R}^{8} \mid \forall y \in \{y \in C^{2}((-2, 0)) \mid \forall x \in (-2, 0)\ ((2 + x)y'' + (2 + x)y' + y = 0) \land y(-1) = -2 \land y'(-1) = 3\}\ (\lim_{x \to -1} \frac{y(x) - (a_0 + a_1(x + 1) + a_2(x + 1)^{2} + a_3(x + 1)^{3} + a_4(x + 1)^{4} + a_5(x + 1)^{5} + a_6(x + 1)^{6} + a_7(x + 1)^{7})}{(x + 1)^{7}} = 0)\}$
+% 7.3.12
+\item $\displaystyle \{(a_0, a_1, a_2, a_3, a_4, a_5, a_6, a_7) \in \mathbb{R}^{8} \mid \forall y \in \{y \in C^{2}((0, 2)) \mid \forall x \in (0, 2)\ (x^{2}y'' - (6 - 7x)y' + 8y = 0) \land y(1) = 1 \land y'(1) = -2\}\ (\lim_{x \to 1} \frac{y(x) - (a_0 + a_1(x - 1) + a_2(x - 1)^{2} + a_3(x - 1)^{3} + a_4(x - 1)^{4} + a_5(x - 1)^{5} + a_6(x - 1)^{6} + a_7(x - 1)^{7})}{(x - 1)^{7}} = 0)\}$
+% 7.3.19
+\item $\displaystyle \{(a_0, a_1, a_2, a_3, a_4, a_5) \in \mathbb{R}^{6} \mid \forall y \in \{y \in C^{2}((-\frac{1}{2}, \frac{1}{2})) \mid \forall x \in (-\frac{1}{2}, \frac{1}{2})\ ((2 + 4x)y'' - 4y' - (6 + 4x)y = 0) \land y(0) = 2 \land y'(0) = -7\}\ (\lim_{x \to 0} \frac{y(x) - (a_0 + a_1x + a_2x^{2} + a_3x^{3} + a_4x^{4} + a_5x^{5})}{x^{5}} = 0)\}$
+% 7.3.20
+\item $\displaystyle \{(a_0, a_1, a_2, a_3, a_4, a_5) \in \mathbb{R}^{6} \mid \forall y \in \{y \in C^{2}((-\frac{1}{2}, \frac{5}{2})) \mid \forall x \in (-\frac{1}{2}, \frac{5}{2})\ ((1 + 2x)y'' - (1 - 2x)y' - (3 - 2x)y = 0) \land y(1) = 1 \land y'(1) = -2\}\ (\lim_{x \to 1} \frac{y(x) - (a_0 + a_1(x - 1) + a_2(x - 1)^{2} + a_3(x - 1)^{3} + a_4(x - 1)^{4} + a_5(x - 1)^{5})}{(x - 1)^{5}} = 0)\}$
+% 7.3.21
+\item $\displaystyle \{(a_0, a_1, a_2, a_3, a_4, a_5) \in \mathbb{R}^{6} \mid \forall y \in \{y \in C^{2}((-\frac{5}{2}, -\frac{3}{2})) \mid \forall x \in (-\frac{5}{2}, -\frac{3}{2})\ ((5 + 2x)y'' - y' + (5 + x)y = 0) \land y(-2) = 2 \land y'(-2) = -1\}\ (\lim_{x \to -2} \frac{y(x) - (a_0 + a_1(x + 2) + a_2(x + 2)^{2} + a_3(x + 2)^{3} + a_4(x + 2)^{4} + a_5(x + 2)^{5})}{(x + 2)^{5}} = 0)\}$
+% 7.3.22
+\item $\displaystyle \{(a_0, a_1, a_2, a_3, a_4, a_5) \in \mathbb{R}^{6} \mid \forall y \in \{y \in C^{2}((-4, -2)) \mid \forall x \in (-4, -2)\ ((4 + x)y'' - (4 + 2x)y' + (6 + x)y = 0) \land y(-3) = 2 \land y'(-3) = -2\}\ (\lim_{x \to -3} \frac{y(x) - (a_0 + a_1(x + 3) + a_2(x + 3)^{2} + a_3(x + 3)^{3} + a_4(x + 3)^{4} + a_5(x + 3)^{5})}{(x + 3)^{5}} = 0)\}$
+% 7.3.23
+\item $\displaystyle \{(a_0, a_1, a_2, a_3, a_4, a_5) \in \mathbb{R}^{6} \mid \forall y \in \{y \in C^{2}((-\frac{2}{3}, \frac{2}{3})) \mid \forall x \in (-\frac{2}{3}, \frac{2}{3})\ ((2 + 3x)y'' - xy' + 2xy = 0) \land y(0) = -1 \land y'(0) = 2\}\ (\lim_{x \to 0} \frac{y(x) - (a_0 + a_1x + a_2x^{2} + a_3x^{3} + a_4x^{4} + a_5x^{5})}{x^{5}} = 0)\}$
+% 7.3.24
+\item $\displaystyle \{(a_0, a_1, a_2, a_3, a_4, a_5) \in \mathbb{R}^{6} \mid \forall y \in \{y \in C^{2}((-\frac{3}{2}, -\frac{1}{2})) \mid \forall x \in (-\frac{3}{2}, -\frac{1}{2})\ ((3 + 2x)y'' + 3y' - xy = 0) \land y(-1) = 2 \land y'(-1) = -3\}\ (\lim_{x \to -1} \frac{y(x) - (a_0 + a_1(x + 1) + a_2(x + 1)^{2} + a_3(x + 1)^{3} + a_4(x + 1)^{4} + a_5(x + 1)^{5})}{(x + 1)^{5}} = 0)\}$
+% 7.3.25
+\item $\displaystyle \{(a_0, a_1, a_2, a_3, a_4, a_5) \in \mathbb{R}^{6} \mid \forall y \in \{y \in C^{2}((-\frac{5}{2}, -\frac{3}{2})) \mid \forall x \in (-\frac{5}{2}, -\frac{3}{2})\ ((3 + 2x)y'' - 3y' - (2 + x)y = 0) \land y(-2) = -2 \land y'(-2) = 3\}\ (\lim_{x \to -2} \frac{y(x) - (a_0 + a_1(x + 2) + a_2(x + 2)^{2} + a_3(x + 2)^{3} + a_4(x + 2)^{4} + a_5(x + 2)^{5})}{(x + 2)^{5}} = 0)\}$
+% 7.3.26
+\item $\displaystyle \{(a_0, a_1, a_2, a_3, a_4, a_5) \in \mathbb{R}^{6} \mid \forall y \in \{y \in C^{2}((-1, 5)) \mid \forall x \in (-1, 5)\ ((10 - 2x)y'' + (1 + x)y = 0) \land y(2) = 2 \land y'(2) = -4\}\ (\lim_{x \to 2} \frac{y(x) - (a_0 + a_1(x - 2) + a_2(x - 2)^{2} + a_3(x - 2)^{3} + a_4(x - 2)^{4} + a_5(x - 2)^{5})}{(x - 2)^{5}} = 0)\}$
+% 7.3.27
+\item $\displaystyle \{(a_0, a_1, a_2, a_3, a_4, a_5) \in \mathbb{R}^{6} \mid \forall y \in \{y \in C^{2}((-7, -1)) \mid \forall x \in (-7, -1)\ ((7 + x)y'' + (8 + 2x)y' + (5 + x)y = 0) \land y(-4) = 1 \land y'(-4) = 2\}\ (\lim_{x \to -4} \frac{y(x) - (a_0 + a_1(x + 4) + a_2(x + 4)^{2} + a_3(x + 4)^{3} + a_4(x + 4)^{4} + a_5(x + 4)^{5})}{(x + 4)^{5}} = 0)\}$
+% 7.3.28
+\item $\displaystyle \{(a_0, a_1, a_2, a_3, a_4, a_5) \in \mathbb{R}^{6} \mid \forall y \in \{y \in C^{2}((-\frac{3}{2}, -\frac{1}{2})) \mid \forall x \in (-\frac{3}{2}, -\frac{1}{2})\ ((6 + 4x)y'' + (1 + 2x)y = 0) \land y(-1) = -1 \land y'(-1) = 2\}\ (\lim_{x \to -1} \frac{y(x) - (a_0 + a_1(x + 1) + a_2(x + 1)^{2} + a_3(x + 1)^{3} + a_4(x + 1)^{4} + a_5(x + 1)^{5})}{(x + 1)^{5}} = 0)\}$
+% 7.3.32
+\item $\displaystyle \{(a_0, a_1, a_2, a_3, a_4, a_5) \in \mathbb{R}^{6} \mid \forall y \in \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y'' + 2xy' + (3 + 2x^{2})y = 0) \land y(0) = 1 \land y'(0) = -2\}\ (\lim_{x \to 0} \frac{y(x) - (a_0 + a_1x + a_2x^{2} + a_3x^{3} + a_4x^{4} + a_5x^{5})}{x^{5}} = 0)\}$
+% 7.3.33
+\item $\displaystyle \{(a_0, a_1, a_2, a_3, a_4, a_5) \in \mathbb{R}^{6} \mid \forall y \in \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y'' - 3xy' + (5 + 2x^{2})y = 0) \land y(0) = 1 \land y'(0) = -2\}\ (\lim_{x \to 0} \frac{y(x) - (a_0 + a_1x + a_2x^{2} + a_3x^{3} + a_4x^{4} + a_5x^{5})}{x^{5}} = 0)\}$
+% 7.3.34
+\item $\displaystyle \{(a_0, a_1, a_2, a_3, a_4, a_5) \in \mathbb{R}^{6} \mid \forall y \in \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y'' + 5xy' - (3 - x^{2})y = 0) \land y(0) = 6 \land y'(0) = -2\}\ (\lim_{x \to 0} \frac{y(x) - (a_0 + a_1x + a_2x^{2} + a_3x^{3} + a_4x^{4} + a_5x^{5})}{x^{5}} = 0)\}$
+% 7.3.35
+\item $\displaystyle \{(a_0, a_1, a_2, a_3, a_4, a_5) \in \mathbb{R}^{6} \mid \forall y \in \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y'' - 2xy' - (2 + 3x^{2})y = 0) \land y(0) = 2 \land y'(0) = -5\}\ (\lim_{x \to 0} \frac{y(x) - (a_0 + a_1x + a_2x^{2} + a_3x^{3} + a_4x^{4} + a_5x^{5})}{x^{5}} = 0)\}$
+% 7.3.36
+\item $\displaystyle \{(a_0, a_1, a_2, a_3, a_4, a_5) \in \mathbb{R}^{6} \mid \forall y \in \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y'' - 3xy' + (2 + 4x^{2})y = 0) \land y(0) = 3 \land y'(0) = 6\}\ (\lim_{x \to 0} \frac{y(x) - (a_0 + a_1x + a_2x^{2} + a_3x^{3} + a_4x^{4} + a_5x^{5})}{x^{5}} = 0)\}$
+% 7.3.37
+\item $\displaystyle \{(a_0, a_1, a_2, a_3, a_4, a_5) \in \mathbb{R}^{6} \mid \forall y \in \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (2y'' + 5xy' + (4 + 2x^{2})y = 0) \land y(0) = 3 \land y'(0) = -2\}\ (\lim_{x \to 0} \frac{y(x) - (a_0 + a_1x + a_2x^{2} + a_3x^{3} + a_4x^{4} + a_5x^{5})}{x^{5}} = 0)\}$
+% 7.3.38
+\item $\displaystyle \{(a_0, a_1, a_2, a_3, a_4, a_5) \in \mathbb{R}^{6} \mid \forall y \in \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (3y'' + 2xy' + (4 - x^{2})y = 0) \land y(0) = -2 \land y'(0) = 3\}\ (\lim_{x \to 0} \frac{y(x) - (a_0 + a_1x + a_2x^{2} + a_3x^{3} + a_4x^{4} + a_5x^{5})}{x^{5}} = 0)\}$
+% 7.3.40
+\item $\displaystyle \{(a_0, a_1, a_2, a_3, a_4, a_5) \in \mathbb{R}^{6} \mid \forall y \in \{y \in C^{2}((-1, 1)) \mid \forall x \in (-1, 1)\ ((1 + x)y'' + x^{2}y' + (1 + 2x)y = 0) \land y(0) = -2 \land y'(0) = 3\}\ (\lim_{x \to 0} \frac{y(x) - (a_0 + a_1x + a_2x^{2} + a_3x^{3} + a_4x^{4} + a_5x^{5})}{x^{5}} = 0)\}$
+% 7.3.41
+\item $\displaystyle \{(a_0, a_1, a_2, a_3, a_4, a_5) \in \mathbb{R}^{6} \mid \forall y \in \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y'' + (1 + 2x + x^{2})y' + 2y = 0) \land y(0) = 2 \land y'(0) = 3\}\ (\lim_{x \to 0} \frac{y(x) - (a_0 + a_1x + a_2x^{2} + a_3x^{3} + a_4x^{4} + a_5x^{5})}{x^{5}} = 0)\}$
+% 7.3.42
+\item $\displaystyle \{(a_0, a_1, a_2, a_3, a_4, a_5) \in \mathbb{R}^{6} \mid \forall y \in \{y \in C^{2}((-1, 1)) \mid \forall x \in (-1, 1)\ ((1 + x^{2})y'' + (2 + x^{2})y' + xy = 0) \land y(0) = -3 \land y'(0) = 5\}\ (\lim_{x \to 0} \frac{y(x) - (a_0 + a_1x + a_2x^{2} + a_3x^{3} + a_4x^{4} + a_5x^{5})}{x^{5}} = 0)\}$
+% 7.3.43
+\item $\displaystyle \{(a_0, a_1, a_2, a_3, a_4, a_5) \in \mathbb{R}^{6} \mid \forall y \in \{y \in C^{2}((-1, 3)) \mid \forall x \in (-1, 3)\ ((1 + x)y'' + (1 - 3x + 2x^{2})y' - (x - 4)y = 0) \land y(1) = -2 \land y'(1) = 3\}\ (\lim_{x \to 1} \frac{y(x) - (a_0 + a_1(x - 1) + a_2(x - 1)^{2} + a_3(x - 1)^{3} + a_4(x - 1)^{4} + a_5(x - 1)^{5})}{(x - 1)^{5}} = 0)\}$
+% 7.3.44
+\item $\displaystyle \{(a_0, a_1, a_2, a_3, a_4, a_5) \in \mathbb{R}^{6} \mid \forall y \in \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y'' + (13 + 12x + 3x^{2})y' + (5 + 2x)y = 0) \land y(-2) = 2 \land y'(-2) = -3\}\ (\lim_{x \to -2} \frac{y(x) - (a_0 + a_1(x + 2) + a_2(x + 2)^{2} + a_3(x + 2)^{3} + a_4(x + 2)^{4} + a_5(x + 2)^{5})}{(x + 2)^{5}} = 0)\}$
+% 7.3.45
+\item $\displaystyle \{(a_0, a_1, a_2, a_3, a_4, a_5) \in \mathbb{R}^{6} \mid \forall y \in \{y \in C^{2}((-\frac{1}{2}, \frac{1}{2})) \mid \forall x \in (-\frac{1}{2}, \frac{1}{2})\ ((1 + 2x + 3x^{2})y'' + (2 - x^{2})y' + (1 + x)y = 0) \land y(0) = 1 \land y'(0) = -2\}\ (\lim_{x \to 0} \frac{y(x) - (a_0 + a_1x + a_2x^{2} + a_3x^{3} + a_4x^{4} + a_5x^{5})}{x^{5}} = 0)\}$
+% 7.3.46
+\item $\displaystyle \{(a_0, a_1, a_2, a_3, a_4, a_5) \in \mathbb{R}^{6} \mid \forall y \in \{y \in C^{2}((-3, -1)) \mid \forall x \in (-3, -1)\ ((3 + 4x + x^{2})y'' - (5 + 4x - x^{2})y' - (2 + x)y = 0) \land y(-2) = 2 \land y'(-2) = -1\}\ (\lim_{x \to -2} \frac{y(x) - (a_0 + a_1(x + 2) + a_2(x + 2)^{2} + a_3(x + 2)^{3} + a_4(x + 2)^{4} + a_5(x + 2)^{5})}{(x + 2)^{5}} = 0)\}$
+% 7.3.47
+\item $\displaystyle \{(a_0, a_1, a_2, a_3, a_4, a_5) \in \mathbb{R}^{6} \mid \forall y \in \{y \in C^{2}((-1, 1)) \mid \forall x \in (-1, 1)\ ((1 + 2x + x^{2})y'' + (1 - x)y = 0) \land y(0) = 2 \land y'(0) = -1\}\ (\lim_{x \to 0} \frac{y(x) - (a_0 + a_1x + a_2x^{2} + a_3x^{3} + a_4x^{4} + a_5x^{5})}{x^{5}} = 0)\}$
+% 7.3.48
+\item $\displaystyle \{(a_0, a_1, a_2, a_3, a_4, a_5) \in \mathbb{R}^{6} \mid \forall y \in \{y \in C^{2}((\frac{1}{2}, \frac{3}{2})) \mid \forall x \in (\frac{1}{2}, \frac{3}{2})\ ((x - 2x^{2})y'' + (1 + 3x - x^{2})y' + (2 + x)y = 0) \land y(1) = 1 \land y'(1) = 0\}\ (\lim_{x \to 1} \frac{y(x) - (a_0 + a_1(x - 1) + a_2(x - 1)^{2} + a_3(x - 1)^{3} + a_4(x - 1)^{4} + a_5(x - 1)^{5})}{(x - 1)^{5}} = 0)\}$
+% 7.3.49
+\item $\displaystyle \{(a_0, a_1, a_2, a_3, a_4, a_5) \in \mathbb{R}^{6} \mid \forall y \in \{y \in C^{2}((\frac{5}{2}, \frac{7}{2})) \mid \forall x \in (\frac{5}{2}, \frac{7}{2})\ ((16 - 11x + 2x^{2})y'' + (10 - 6x + x^{2})y' - (2 - x)y = 0) \land y(3) = 1 \land y'(3) = -2\}\ (\lim_{x \to 3} \frac{y(x) - (a_0 + a_1(x - 3) + a_2(x - 3)^{2} + a_3(x - 3)^{3} + a_4(x - 3)^{4} + a_5(x - 3)^{5})}{(x - 3)^{5}} = 0)\}$
+% 7.5.1
+\item $\displaystyle \{(a_1, a_2, a_3, b_1, b_2, b_3) \in \mathbb{R}^{6} \mid \exists y_1, y_2 \in \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (2x^{2}(1 + x + x^{2})y'' + x(3 + 3x + 5x^{2})y' - y = 0)\}\ (\lim_{x \to 0^{+}} \frac{y_1(x) - (x^{\frac{1}{2}}(1 + a_1x + a_2x^{2} + a_3x^{3}))}{x^{\frac{7}{2}}} = 0 \land \lim_{x \to 0^{+}} \frac{y_2(x) - (x^{-1}(1 + b_1x + b_2x^{2} + b_3x^{3}))}{x^{2}} = 0)\}$
+% 7.5.2
+\item $\displaystyle \{(a_1, a_2, a_3, b_1, b_2, b_3) \in \mathbb{R}^{6} \mid \exists y_1, y_2 \in \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (3x^{2}y'' + 2x(1 + x - 2x^{2})y' + (2x - 8x^{2})y = 0)\}\ (\lim_{x \to 0^{+}} \frac{y_1(x) - (x^{\frac{1}{3}}(1 + a_1x + a_2x^{2} + a_3x^{3}))}{x^{\frac{10}{3}}} = 0 \land \lim_{x \to 0^{+}} \frac{y_2(x) - (1 + b_1x + b_2x^{2} + b_3x^{3})}{x^{3}} = 0)\}$
+% 7.5.3
+\item $\displaystyle \{(a_1, a_2, a_3, b_1, b_2, b_3) \in \mathbb{R}^{6} \mid \exists y_1, y_2 \in \{y \in C^{2}((0, \frac{3}{2})) \mid \forall x \in (0, \frac{3}{2})\ (x^{2}(3 + 3x + x^{2})y'' + x(5 + 8x + 7x^{2})y' - (1 - 2x - 9x^{2})y = 0)\}\ (\lim_{x \to 0^{+}} \frac{y_1(x) - (x^{\frac{1}{3}}(1 + a_1x + a_2x^{2} + a_3x^{3}))}{x^{\frac{10}{3}}} = 0 \land \lim_{x \to 0^{+}} \frac{y_2(x) - (x^{-1}(1 + b_1x + b_2x^{2} + b_3x^{3}))}{x^{2}} = 0)\}$
+% 7.5.4
+\item $\displaystyle \{(a_1, a_2, a_3, b_1, b_2, b_3) \in \mathbb{R}^{6} \mid \exists y_1, y_2 \in \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (4x^{2}y'' + x(7 + 2x + 4x^{2})y' - (1 - 4x - 7x^{2})y = 0)\}\ (\lim_{x \to 0^{+}} \frac{y_1(x) - (x^{\frac{1}{4}}(1 + a_1x + a_2x^{2} + a_3x^{3}))}{x^{\frac{13}{4}}} = 0 \land \lim_{x \to 0^{+}} \frac{y_2(x) - (x^{-1}(1 + b_1x + b_2x^{2} + b_3x^{3}))}{x^{2}} = 0)\}$
+% 7.5.5
+\item $\displaystyle \{(a_1, a_2, a_3, b_1, b_2, b_3) \in \mathbb{R}^{6} \mid \exists y_1, y_2 \in \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (12x^{2}(1 + x)y'' + x(11 + 35x + 3x^{2})y' - (1 - 10x - 5x^{2})y = 0)\}\ (\lim_{x \to 0^{+}} \frac{y_1(x) - (x^{\frac{1}{3}}(1 + a_1x + a_2x^{2} + a_3x^{3}))}{x^{\frac{10}{3}}} = 0 \land \lim_{x \to 0^{+}} \frac{y_2(x) - (x^{-\frac{1}{4}}(1 + b_1x + b_2x^{2} + b_3x^{3}))}{x^{\frac{11}{4}}} = 0)\}$
+% 7.5.6
+\item $\displaystyle \{(a_1, a_2, a_3, b_1, b_2, b_3) \in \mathbb{R}^{6} \mid \exists y_1, y_2 \in \{y \in C^{2}((0, \frac{1}{2})) \mid \forall x \in (0, \frac{1}{2})\ (x^{2}(5 + x + 10x^{2})y'' + x(4 + 3x + 48x^{2})y' + (x + 36x^{2})y = 0)\}\ (\lim_{x \to 0^{+}} \frac{y_1(x) - (x^{\frac{1}{5}}(1 + a_1x + a_2x^{2} + a_3x^{3}))}{x^{\frac{16}{5}}} = 0 \land \lim_{x \to 0^{+}} \frac{y_2(x) - (1 + b_1x + b_2x^{2} + b_3x^{3})}{x^{3}} = 0)\}$
+% 7.5.7
+\item $\displaystyle \{(a_1, a_2, a_3, b_1, b_2, b_3) \in \mathbb{R}^{6} \mid \exists y_1, y_2 \in \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (8x^{2}y'' - 2x(3 - 4x - x^{2})y' + (3 + 6x + x^{2})y = 0)\}\ (\lim_{x \to 0^{+}} \frac{y_1(x) - (x^{\frac{3}{2}}(1 + a_1x + a_2x^{2} + a_3x^{3}))}{x^{\frac{9}{2}}} = 0 \land \lim_{x \to 0^{+}} \frac{y_2(x) - (x^{\frac{1}{4}}(1 + b_1x + b_2x^{2} + b_3x^{3}))}{x^{\frac{13}{4}}} = 0)\}$
+% 7.5.8
+\item $\displaystyle \{(a_1, a_2, a_3, b_1, b_2, b_3) \in \mathbb{R}^{6} \mid \exists y_1, y_2 \in \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (18x^{2}(1 + x)y'' + 3x(5 + 11x + x^{2})y' - (1 - 2x - 5x^{2})y = 0)\}\ (\lim_{x \to 0^{+}} \frac{y_1(x) - (x^{\frac{1}{3}}(1 + a_1x + a_2x^{2} + a_3x^{3}))}{x^{\frac{10}{3}}} = 0 \land \lim_{x \to 0^{+}} \frac{y_2(x) - (x^{-\frac{1}{6}}(1 + b_1x + b_2x^{2} + b_3x^{3}))}{x^{\frac{17}{6}}} = 0)\}$
+% 7.5.9
+\item $\displaystyle \{(a_1, a_2, a_3, b_1, b_2, b_3) \in \mathbb{R}^{6} \mid \exists y_1, y_2 \in \{y \in C^{2}((0, \frac{3}{2})) \mid \forall x \in (0, \frac{3}{2})\ (x(3 + x + x^{2})y'' + (4 + x - x^{2})y' + xy = 0)\}\ (\lim_{x \to 0^{+}} \frac{y_1(x) - (1 + a_1x + a_2x^{2} + a_3x^{3})}{x^{3}} = 0 \land \lim_{x \to 0^{+}} \frac{y_2(x) - (x^{-\frac{1}{3}}(1 + b_1x + b_2x^{2} + b_3x^{3}))}{x^{\frac{8}{3}}} = 0)\}$
+% 7.5.10
+\item $\displaystyle \{(a_1, a_2, a_3, b_1, b_2, b_3) \in \mathbb{R}^{6} \mid \exists y_1, y_2 \in \{y \in C^{2}((0, \frac{1}{2})) \mid \forall x \in (0, \frac{1}{2})\ (10x^{2}(1 + x + 2x^{2})y'' + x(13 + 13x + 66x^{2})y' - (1 + 4x + 10x^{2})y = 0)\}\ (\lim_{x \to 0^{+}} \frac{y_1(x) - (x^{\frac{1}{5}}(1 + a_1x + a_2x^{2} + a_3x^{3}))}{x^{\frac{16}{5}}} = 0 \land \lim_{x \to 0^{+}} \frac{y_2(x) - (x^{-\frac{1}{2}}(1 + b_1x + b_2x^{2} + b_3x^{3}))}{x^{\frac{5}{2}}} = 0)\}$
+% 7.5.28
+\item $\displaystyle \{(a_1, a_2, a_3, b_1, b_2, b_3) \in \mathbb{R}^{6} \mid \exists y_1, y_2 \in \{y \in C^{2}((0, 8)) \mid \forall x \in (0, 8)\ (x^{2}(8 + x)y'' + x(2 + 3x)y' + (1 + x)y = 0)\}\ (\lim_{x \to 0^{+}} \frac{y_1(x) - (x^{\frac{1}{2}}(1 + a_1x + a_2x^{2} + a_3x^{3}))}{x^{\frac{7}{2}}} = 0 \land \lim_{x \to 0^{+}} \frac{y_2(x) - (x^{\frac{1}{4}}(1 + b_1x + b_2x^{2} + b_3x^{3}))}{x^{\frac{13}{4}}} = 0)\}$
+% 7.5.29
+\item $\displaystyle \{(a_1, a_2, a_3, b_1, b_2) \in \mathbb{R}^{5} \mid \exists y_1, y_2 \in \{y \in C^{2}((0, \frac{3}{4})) \mid \forall x \in (0, \frac{3}{4})\ (x^{2}(3 + 4x)y'' + x(11 + 4x)y' - (3 + 4x)y = 0)\}\ (\lim_{x \to 0^{+}} \frac{y_1(x) - (x^{\frac{1}{3}}(1 + a_1x + a_2x^{2} + a_3x^{3}))}{x^{\frac{10}{3}}} = 0 \land \lim_{x \to 0^{+}} \frac{y_2(x) - (x^{-3}(1 + b_1x + b_2x^{2}))}{x^{-1}} = 0)\}$
+% 7.5.31
+\item $\displaystyle \{(a_1, a_2, a_3, b_1, b_2, b_3) \in \mathbb{R}^{6} \mid \exists y_1, y_2 \in \{y \in C^{2}((0, 2)) \mid \forall x \in (0, 2)\ (x^{2}(2 + x)y'' + 5x(1 - x)y' - (2 - 8x)y = 0)\}\ (\lim_{x \to 0^{+}} \frac{y_1(x) - (x^{\frac{1}{2}}(1 + a_1x + a_2x^{2} + a_3x^{3}))}{x^{\frac{7}{2}}} = 0 \land \lim_{x \to 0^{+}} \frac{y_2(x) - (x^{-2}(1 + b_1x + b_2x^{2} + b_3x^{3}))}{x} = 0)\}$
+% 7.5.32
+\item $\displaystyle \{(a_1, a_2, a_3, b_1, b_2, b_3) \in \mathbb{R}^{6} \mid \exists y_1, y_2 \in \{y \in C^{2}((0, 6)) \mid \forall x \in (0, 6)\ (x^{2}(6 + x)y'' + x(11 + 4x)y' + (1 + 2x)y = 0)\}\ (\lim_{x \to 0^{+}} \frac{y_1(x) - (x^{-\frac{1}{3}}(1 + a_1x + a_2x^{2} + a_3x^{3}))}{x^{\frac{8}{3}}} = 0 \land \lim_{x \to 0^{+}} \frac{y_2(x) - (x^{-\frac{1}{2}}(1 + b_1x + b_2x^{2} + b_3x^{3}))}{x^{\frac{5}{2}}} = 0)\}$
+% 7.5.47
+\item $\displaystyle \{(a_1, a_2, a_3, b_1, b_2, b_3) \in \mathbb{R}^{6} \mid \exists y_1, y_2 \in \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (6x^{2}y'' + x(1 + 6x^{2})y' + (1 + 9x^{2})y = 0)\}\ (\lim_{x \to 0^{+}} \frac{y_1(x) - (x^{\frac{1}{2}}(1 + a_1x^{2} + a_2x^{4} + a_3x^{6}))}{x^{\frac{13}{2}}} = 0 \land \lim_{x \to 0^{+}} \frac{y_2(x) - (x^{\frac{1}{3}}(1 + b_1x^{2} + b_2x^{4} + b_3x^{6}))}{x^{\frac{19}{3}}} = 0)\}$
+% 7.5.48
+\item $\displaystyle \{(a_1, a_2, a_3, b_1, b_2, b_3) \in \mathbb{R}^{6} \mid \exists y_1, y_2 \in \{y \in C^{2}((0, 2)) \mid \forall x \in (0, 2)\ (x^{2}(8 + x^{2})y'' + 7x(2 + x^{2})y' - (2 - 9x^{2})y = 0)\}\ (\lim_{x \to 0^{+}} \frac{y_1(x) - (x^{\frac{1}{4}}(1 + a_1x^{2} + a_2x^{4} + a_3x^{6}))}{x^{\frac{25}{4}}} = 0 \land \lim_{x \to 0^{+}} \frac{y_2(x) - (x^{-1}(1 + b_1x^{2} + b_2x^{4} + b_3x^{6}))}{x^{5}} = 0)\}$
+% 7.5.49
+\item $\displaystyle \{(a_1, a_2, a_3, b_1, b_2, b_3) \in \mathbb{R}^{6} \mid \exists y_1, y_2 \in \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (9x^{2}(1 + x^{2})y'' + 3x(3 + 13x^{2})y' - (1 - 25x^{2})y = 0)\}\ (\lim_{x \to 0^{+}} \frac{y_1(x) - (x^{\frac{1}{3}}(1 + a_1x^{2} + a_2x^{4} + a_3x^{6}))}{x^{\frac{19}{3}}} = 0 \land \lim_{x \to 0^{+}} \frac{y_2(x) - (x^{-\frac{1}{3}}(1 + b_1x^{2} + b_2x^{4} + b_3x^{6}))}{x^{\frac{17}{3}}} = 0)\}$
+% 7.5.50
+\item $\displaystyle \{(a_1, a_2, a_3, b_1, b_2, b_3) \in \mathbb{R}^{6} \mid \exists y_1, y_2 \in \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (4x^{2}(1 + x^{2})y'' + 4x(1 + 6x^{2})y' - (1 - 25x^{2})y = 0)\}\ (\lim_{x \to 0^{+}} \frac{y_1(x) - (x^{\frac{1}{2}}(1 + a_1x^{2} + a_2x^{4} + a_3x^{6}))}{x^{\frac{13}{2}}} = 0 \land \lim_{x \to 0^{+}} \frac{y_2(x) - (x^{-\frac{1}{2}}(1 + b_1x^{2} + b_2x^{4} + b_3x^{6}))}{x^{\frac{11}{2}}} = 0)\}$
+% 7.5.51
+\item $\displaystyle \{(a_1, a_2, a_3, b_1, b_2, b_3) \in \mathbb{R}^{6} \mid \exists y_1, y_2 \in \{y \in C^{2}((0, \frac{1}{2})) \mid \forall x \in (0, \frac{1}{2})\ (8x^{2}(1 + 2x^{2})y'' + 2x(5 + 34x^{2})y' - (1 - 30x^{2})y = 0)\}\ (\lim_{x \to 0^{+}} \frac{y_1(x) - (x^{\frac{1}{4}}(1 + a_1x^{2} + a_2x^{4} + a_3x^{6}))}{x^{\frac{25}{4}}} = 0 \land \lim_{x \to 0^{+}} \frac{y_2(x) - (x^{-\frac{1}{2}}(1 + b_1x^{2} + b_2x^{4} + b_3x^{6}))}{x^{\frac{11}{2}}} = 0)\}$
+% 7.6.1
+\item $\displaystyle \{(a_1, a_2, a_3, b_0, b_1, b_2) \in \mathbb{R}^{6} \mid \exists y_1, y_2 \in \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (x^{2}y'' - x(1 - x)y' + (1 - x^{2})y = 0)\}\ (\lim_{x \to 0^{+}} \frac{y_1(x) - (x(1 + a_1x + a_2x^{2} + a_3x^{3}))}{x^{4}} = 0 \land \lim_{x \to 0^{+}} \frac{y_2(x) - (y_1(x)\ln x + x^{2}(b_0 + b_1x + b_2x^{2}))}{x^{4}} = 0)\}$
+% 7.6.2
+\item $\displaystyle \{(a_1, a_2, a_3, b_0, b_1, b_2) \in \mathbb{R}^{6} \mid \exists y_1, y_2 \in \{y \in C^{2}((0, \frac{1}{2})) \mid \forall x \in (0, \frac{1}{2})\ (x^{2}(1 + x + 2x^{2})y'' + x(3 + 6x + 7x^{2})y' + (1 + 6x - 3x^{2})y = 0)\}\ (\lim_{x \to 0^{+}} \frac{y_1(x) - (x^{-1}(1 + a_1x + a_2x^{2} + a_3x^{3}))}{x^{2}} = 0 \land \lim_{x \to 0^{+}} \frac{y_2(x) - (y_1(x)\ln x + b_0 + b_1x + b_2x^{2})}{x^{2}} = 0)\}$
+% 7.6.3
+\item $\displaystyle \{(a_1, a_2, a_3, b_0, b_1, b_2) \in \mathbb{R}^{6} \mid \exists y_1, y_2 \in \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (x^{2}(1 + 2x + x^{2})y'' + x(1 + 3x + 4x^{2})y' - x(1 - 2x)y = 0)\}\ (\lim_{x \to 0^{+}} \frac{y_1(x) - (1 + a_1x + a_2x^{2} + a_3x^{3})}{x^{3}} = 0 \land \lim_{x \to 0^{+}} \frac{y_2(x) - (y_1(x)\ln x + x(b_0 + b_1x + b_2x^{2}))}{x^{3}} = 0)\}$
+% 7.6.4
+\item $\displaystyle \{(a_1, a_2, a_3, b_0, b_1, b_2) \in \mathbb{R}^{6} \mid \exists y_1, y_2 \in \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (4x^{2}(1 + x + x^{2})y'' + 12x^{2}(1 + x)y' + (1 + 3x + 3x^{2})y = 0)\}\ (\lim_{x \to 0^{+}} \frac{y_1(x) - (x^{\frac{1}{2}}(1 + a_1x + a_2x^{2} + a_3x^{3}))}{x^{\frac{7}{2}}} = 0 \land \lim_{x \to 0^{+}} \frac{y_2(x) - (y_1(x)\ln x + x^{\frac{3}{2}}(b_0 + b_1x + b_2x^{2}))}{x^{\frac{7}{2}}} = 0)\}$
+% 7.6.5
+\item $\displaystyle \{(a_1, a_2, a_3, b_0, b_1, b_2) \in \mathbb{R}^{6} \mid \exists y_1, y_2 \in \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (x^{2}(1 + x + x^{2})y'' - x(1 - 4x - 2x^{2})y' + y = 0)\}\ (\lim_{x \to 0^{+}} \frac{y_1(x) - (x(1 + a_1x + a_2x^{2} + a_3x^{3}))}{x^{4}} = 0 \land \lim_{x \to 0^{+}} \frac{y_2(x) - (y_1(x)\ln x + x^{2}(b_0 + b_1x + b_2x^{2}))}{x^{4}} = 0)\}$
+% 7.6.6
+\item $\displaystyle \{(a_1, a_2, a_3, b_0, b_1, b_2) \in \mathbb{R}^{6} \mid \exists y_1, y_2 \in \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (9x^{2}y'' + 3x(5 + 3x - 2x^{2})y' + (1 + 12x - 14x^{2})y = 0)\}\ (\lim_{x \to 0^{+}} \frac{y_1(x) - (x^{-\frac{1}{3}}(1 + a_1x + a_2x^{2} + a_3x^{3}))}{x^{\frac{8}{3}}} = 0 \land \lim_{x \to 0^{+}} \frac{y_2(x) - (y_1(x)\ln x + x^{\frac{2}{3}}(b_0 + b_1x + b_2x^{2}))}{x^{\frac{8}{3}}} = 0)\}$
+% 7.6.7
+\item $\displaystyle \{(a_1, a_2, a_3, b_0, b_1, b_2) \in \mathbb{R}^{6} \mid \exists y_1, y_2 \in \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (x^{2}y'' + x(1 + x + x^{2})y' + x(2 - x)y = 0)\}\ (\lim_{x \to 0^{+}} \frac{y_1(x) - (1 + a_1x + a_2x^{2} + a_3x^{3})}{x^{3}} = 0 \land \lim_{x \to 0^{+}} \frac{y_2(x) - (y_1(x)\ln x + x(b_0 + b_1x + b_2x^{2}))}{x^{3}} = 0)\}$
+% 7.6.8
+\item $\displaystyle \{(a_1, a_2, a_3, b_0, b_1) \in \mathbb{R}^{5} \mid \exists y_1, y_2 \in \{y \in C^{2}((0, \frac{1}{2})) \mid \forall x \in (0, \frac{1}{2})\ (x^{2}(1 + 2x)y'' + x(5 + 14x + 3x^{2})y' + (4 + 18x + 12x^{2})y = 0)\}\ (\lim_{x \to 0^{+}} \frac{y_1(x) - (x^{-2}(1 + a_1x + a_2x^{2} + a_3x^{3}))}{x} = 0 \land \lim_{x \to 0^{+}} \frac{y_2(x) - (y_1(x)\ln x + b_0 + b_1x)}{x} = 0)\}$
+% 7.6.9
+\item $\displaystyle \{(a_1, a_2, a_3, b_0, b_1, b_2) \in \mathbb{R}^{6} \mid \exists y_1, y_2 \in \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (4x^{2}y'' + 2x(4 + x + x^{2})y' + (1 + 5x + 3x^{2})y = 0)\}\ (\lim_{x \to 0^{+}} \frac{y_1(x) - (x^{-\frac{1}{2}}(1 + a_1x + a_2x^{2} + a_3x^{3}))}{x^{\frac{5}{2}}} = 0 \land \lim_{x \to 0^{+}} \frac{y_2(x) - (y_1(x)\ln x + x^{\frac{1}{2}}(b_0 + b_1x + b_2x^{2}))}{x^{\frac{5}{2}}} = 0)\}$
+% 7.6.10
+\item $\displaystyle \{(a_1, a_2, a_3, b_0, b_1, b_2) \in \mathbb{R}^{6} \mid \exists y_1, y_2 \in \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (16x^{2}y'' + 4x(6 + x + 2x^{2})y' + (1 + 5x + 18x^{2})y = 0)\}\ (\lim_{x \to 0^{+}} \frac{y_1(x) - (x^{-\frac{1}{4}}(1 + a_1x + a_2x^{2} + a_3x^{3}))}{x^{\frac{11}{4}}} = 0 \land \lim_{x \to 0^{+}} \frac{y_2(x) - (y_1(x)\ln x + x^{\frac{3}{4}}(b_0 + b_1x + b_2x^{2}))}{x^{\frac{11}{4}}} = 0)\}$
+% 7.6.11
+\item $\displaystyle \{(a_1, a_2, a_3, b_0, b_1) \in \mathbb{R}^{5} \mid \exists y_1, y_2 \in \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (9x^{2}(1 + x)y'' + 3x(5 + 11x - x^{2})y' + (1 + 16x - 7x^{2})y = 0)\}\ (\lim_{x \to 0^{+}} \frac{y_1(x) - (x^{-\frac{1}{3}}(1 + a_1x + a_2x^{2} + a_3x^{3}))}{x^{\frac{8}{3}}} = 0 \land \lim_{x \to 0^{+}} \frac{y_2(x) - (y_1(x)\ln x + x^{\frac{5}{3}}(b_0 + b_1x))}{x^{\frac{8}{3}}} = 0)\}$
+% 7.6.23
+\item $\displaystyle \{(a_1, a_2, a_3, b_0, b_1, b_2) \in \mathbb{R}^{6} \mid \exists y_1, y_2 \in \{y \in C^{2}((0, \frac{1}{2})) \mid \forall x \in (0, \frac{1}{2})\ (x^{2}(1 + 2x)y'' + x(5 + 9x)y' + (4 + 3x)y = 0)\}\ (\lim_{x \to 0^{+}} \frac{y_1(x) - (x^{-2}(1 + a_1x + a_2x^{2} + a_3x^{3}))}{x} = 0 \land \lim_{x \to 0^{+}} \frac{y_2(x) - (y_1(x)\ln x + x^{-1}(b_0 + b_1x + b_2x^{2}))}{x} = 0)\}$
+% 7.6.24
+\item $\displaystyle \{(a_1, a_2, a_3, b_0, b_1, b_2) \in \mathbb{R}^{6} \mid \exists y_1, y_2 \in \{y \in C^{2}((0, \frac{1}{2})) \mid \forall x \in (0, \frac{1}{2})\ (x^{2}(1 - 2x)y'' - x(5 + 4x)y' + (9 + 4x)y = 0)\}\ (\lim_{x \to 0^{+}} \frac{y_1(x) - (x^{3}(1 + a_1x + a_2x^{2} + a_3x^{3}))}{x^{6}} = 0 \land \lim_{x \to 0^{+}} \frac{y_2(x) - (y_1(x)\ln x + x^{4}(b_0 + b_1x + b_2x^{2}))}{x^{6}} = 0)\}$
+% 7.6.25
+\item $\displaystyle \{(a_1, a_2, a_3, b_0, b_1, b_2) \in \mathbb{R}^{6} \mid \exists y_1, y_2 \in \{y \in C^{2}((0, \frac{1}{4})) \mid \forall x \in (0, \frac{1}{4})\ (x^{2}(1 + 4x)y'' - x(1 - 4x)y' + (1 + x)y = 0)\}\ (\lim_{x \to 0^{+}} \frac{y_1(x) - (x(1 + a_1x + a_2x^{2} + a_3x^{3}))}{x^{4}} = 0 \land \lim_{x \to 0^{+}} \frac{y_2(x) - (y_1(x)\ln x + x^{2}(b_0 + b_1x + b_2x^{2}))}{x^{4}} = 0)\}$
+% 7.6.26
+\item $\displaystyle \{(a_1, a_2, a_3, b_0, b_1, b_2) \in \mathbb{R}^{6} \mid \exists y_1, y_2 \in \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (x^{2}(1 + x)y'' + x(1 + 2x)y' + xy = 0)\}\ (\lim_{x \to 0^{+}} \frac{y_1(x) - (1 + a_1x + a_2x^{2} + a_3x^{3})}{x^{3}} = 0 \land \lim_{x \to 0^{+}} \frac{y_2(x) - (y_1(x)\ln x + x(b_0 + b_1x + b_2x^{2}))}{x^{3}} = 0)\}$
+% 7.6.27
+\item $\displaystyle \{(a_1, a_2, a_3, b_0, b_1, b_2) \in \mathbb{R}^{6} \mid \exists y_1, y_2 \in \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (x^{2}(1 - x)y'' + x(7 + x)y' + (9 - x)y = 0)\}\ (\lim_{x \to 0^{+}} \frac{y_1(x) - (x^{-3}(1 + a_1x + a_2x^{2} + a_3x^{3}))}{1} = 0 \land \lim_{x \to 0^{+}} \frac{y_2(x) - (y_1(x)\ln x + x^{-2}(b_0 + b_1x + b_2x^{2}))}{1} = 0)\}$
+% 7.6.39
+\item $\displaystyle \{(a_1, a_2, a_3, b_0, b_1, b_2) \in \mathbb{R}^{6} \mid \exists y_1, y_2 \in \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (x^{2}(1 + x^{2})y'' + x(3 + 8x^{2})y' + (1 + 12x^{2})y = 0)\}\ (\lim_{x \to 0^{+}} \frac{y_1(x) - (x^{-1}(1 + a_1x^{2} + a_2x^{4} + a_3x^{6}))}{x^{5}} = 0 \land \lim_{x \to 0^{+}} \frac{y_2(x) - (y_1(x)\ln x + x(b_0 + b_1x^{2} + b_2x^{4}))}{x^{5}} = 0)\}$
+% 7.6.40
+\item $\displaystyle \{(a_1, a_2, a_3, b_0, b_1, b_2) \in \mathbb{R}^{6} \mid \exists y_1, y_2 \in \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (x^{2}y'' - x(1 - x^{2})y' + (1 + x^{2})y = 0)\}\ (\lim_{x \to 0^{+}} \frac{y_1(x) - (x(1 + a_1x^{2} + a_2x^{4} + a_3x^{6}))}{x^{7}} = 0 \land \lim_{x \to 0^{+}} \frac{y_2(x) - (y_1(x)\ln x + x^{3}(b_0 + b_1x^{2} + b_2x^{4}))}{x^{7}} = 0)\}$
+% 7.6.41
+\item $\displaystyle \{(a_1, a_2, a_3, b_0, b_1, b_2) \in \mathbb{R}^{6} \mid \exists y_1, y_2 \in \{y \in C^{2}((0, \frac{1}{2})) \mid \forall x \in (0, \frac{1}{2})\ (x^{2}(1 - 2x^{2})y'' + x(5 - 9x^{2})y' + (4 - 3x^{2})y = 0)\}\ (\lim_{x \to 0^{+}} \frac{y_1(x) - (x^{-2}(1 + a_1x^{2} + a_2x^{4} + a_3x^{6}))}{x^{4}} = 0 \land \lim_{x \to 0^{+}} \frac{y_2(x) - (y_1(x)\ln x + b_0 + b_1x^{2} + b_2x^{4})}{x^{4}} = 0)\}$
+% 7.6.42
+\item $\displaystyle \{(a_1, a_2, a_3, b_0, b_1, b_2) \in \mathbb{R}^{6} \mid \exists y_1, y_2 \in \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (x^{2}(2 + x^{2})y'' + x(14 - x^{2})y' + 2(9 + x^{2})y = 0)\}\ (\lim_{x \to 0^{+}} \frac{y_1(x) - (x^{-3}(1 + a_1x^{2} + a_2x^{4} + a_3x^{6}))}{x^{3}} = 0 \land \lim_{x \to 0^{+}} \frac{y_2(x) - (y_1(x)\ln x + x^{-1}(b_0 + b_1x^{2} + b_2x^{4}))}{x^{3}} = 0)\}$
+% 7.6.43
+\item $\displaystyle \{(a_1, a_2, a_3, b_0, b_1, b_2) \in \mathbb{R}^{6} \mid \exists y_1, y_2 \in \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (x^{2}(1 + x^{2})y'' + x(3 + 7x^{2})y' + (1 + 8x^{2})y = 0)\}\ (\lim_{x \to 0^{+}} \frac{y_1(x) - (x^{-1}(1 + a_1x^{2} + a_2x^{4} + a_3x^{6}))}{x^{5}} = 0 \land \lim_{x \to 0^{+}} \frac{y_2(x) - (y_1(x)\ln x + x(b_0 + b_1x^{2} + b_2x^{4}))}{x^{5}} = 0)\}$
+\end{enumerate}
+
+% FILE: ode_series_unseen
+\subsection{Power series and expansions that the book does not have}
+Equations of Airy, Hermite, Legendre, Laguerre, Bessel and Gauss, centres that are not zero, initial values, and first coefficients asked for one letter, for a pair of solutions with a logarithm and for an equation of order one. The last two, a Bessel and a Legendre equation, were open before the series. All are solved.
+\begin{enumerate}
+\item $\displaystyle \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y'' + xy = 0)\}$
+\item $\displaystyle \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y'' - x^{3}y = 0)\}$
+\item $\displaystyle \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y'' - 2xy' + 5y = 0)\}$
+\item $\displaystyle \{y \in C^{2}((-1, 1)) \mid \forall x \in (-1, 1)\ ((1 - x^{2})y'' - 2xy' + \frac{15}{4}y = 0)\}$
+\item $\displaystyle \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (xy'' + (2 - x)y' - 3y = 0)\}$
+\item $\displaystyle \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (xy'' + y' - y = 0)\}$
+\item $\displaystyle \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (x^{2}y'' + xy' + (x^{2} - 4)y = 0)\}$
+\item $\displaystyle \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (x^{2}y'' + xy' + (x^{2} - \frac{1}{9})y = 0)\}$
+\item $\displaystyle \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (x(1 - x)y'' + (1 - 2x)y' - \frac{1}{4}y = 0)\}$
+\item $\displaystyle \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (xy'' + (1 - x)y' + 3y = 0)\}$
+\item $\displaystyle \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (2xy'' + (1 - 2x)y' + 4y = 0)\}$
+\item $\displaystyle \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (x(1 - x)y'' + (\frac{1}{3} - 2x)y' + 2y = 0)\}$
+\item $\displaystyle \{y \in C^{2}((-1, 1)) \mid \forall x \in (-1, 1)\ ((1 + x^{2})y'' + 3xy' + 2y = 0)\}$
+\item $\displaystyle \{y \in C^{2}((1, \infty)) \mid \forall x \in (1, \infty)\ ((x - 1)y'' + y' + 2(x - 1)y = 0)\}$
+\item $\displaystyle \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y'' - (x + 2)y = 0)\}$
+\item $\displaystyle \{y \in C^{2}((1, 3)) \mid \forall x \in (1, 3)\ ((x^{2} - 4x + 6)y'' + 5(x - 2)y' + 2y = 0)\}$
+\item $\displaystyle \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y'' - xy = 0) \land y(0) = 1 \land y'(0) = 0\}$
+\item $\displaystyle \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y'' + (x - 1)y = 0) \land y(1) = 0 \land y'(1) = 2\}$
+\item $\displaystyle \{y \in C^{2}((-1, 1)) \mid \forall x \in (-1, 1)\ ((1 - x^{2})y'' - xy' + 2y = 0) \land y(0) = 1 \land y'(0) = -1\}$
+\item $\displaystyle \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y'' - x^{2}y = 0) \land y(0) = \frac{1}{2} \land y'(0) = 3\}$
+\item $\displaystyle \{(a_0, a_1, a_2, a_3, a_4) \in \mathbb{R}^{5} \mid \forall y \in \{y \in C^{2}((-1, 1)) \mid \forall x \in (-1, 1)\ ((1 + x + x^{2})y'' + xy = 0) \land y(0) = 2 \land y'(0) = 1\}\ (\lim_{x \to 0} \frac{y(x) - (a_0 + a_1x + a_2x^{2} + a_3x^{3} + a_4x^{4})}{x^{4}} = 0)\}$
+\item $\displaystyle \{a \in \mathbb{R} \mid \forall y \in \{y \in C^{2}((-2, \infty)) \mid \forall x \in (-2, \infty)\ ((2 + x)y'' - 3y' + x^{2}y = 0) \land y(1) = 0 \land y'(1) = 6\}\ (\lim_{x \to 1} \frac{y(x) - (6(x - 1) + a(x - 1)^{2})}{(x - 1)^{2}} = 0)\}$
+\item $\displaystyle \{(a, b, c) \in \mathbb{R}^{3} \mid \exists u, v \in \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (x^{2}y'' + x(1 + x)y' - (4 + x^{2})y = 0)\}\ (\lim_{x \to 0^{+}} \frac{u(x) - (x^{2}(1 + ax))}{x^{3}} = 0 \land \lim_{x \to 0^{+}} \frac{v(x) - (x^{-2}(1 + bx + cx^{2}))}{1} = 0)\}$
+\item $\displaystyle \{(p, q) \in \mathbb{R}^{2} \mid \exists y_1, y_2 \in \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (xy'' + (1 + x + x^{2})y' + (2 - x)y = 0)\}\ (\lim_{x \to 0^{+}} \frac{y_1(x) - (1 + px)}{x} = 0 \land \lim_{x \to 0^{+}} \frac{y_2(x) - (y_1(x)\ln x + qx)}{x} = 0)\}$
+\item $\displaystyle \{(a_0, a_1, a_2) \in \mathbb{R}^{3} \mid \forall y \in \{y \in C^{1}((-1, 1)) \mid \forall x \in (-1, 1)\ ((1 + x)y' + x^{2}y = 0) \land y(0) = 4\}\ (\lim_{x \to 0} \frac{y(x) - (a_0 + a_1x + a_2x^{2})}{x^{2}} = 0)\}$
+\item $\displaystyle \{y \in C^{2}((0, +\infty)) \mid \forall x \in (0, +\infty)\ (x^{2} y'' + x y' + x^{2} y = 0)\}$
+\item $\displaystyle \{y \in C^{2}((-1, 1)) \mid \forall x \in (-1, 1)\ ((1 - x^{2}) y'' - 2x y' + \frac{3}{4} y = 0)\}$
+\end{enumerate}
+
+% FILE: false_ode_series
+\subsection{Wrong power series and wrong expansions}
+A coefficient, a sign, an index or a factorial is changed, a constant is missing, the series beside the logarithm is forgotten, an expansion claims one more order. Among them are the misprints of the book. All are false.
+\begin{enumerate}
+\item $\displaystyle \{y \in C^{2}((-1, 1)) \mid \forall x \in (-1, 1)\ ((1 + x^{2})y'' + 6xy' + 6y = 0)\} = \{x \mapsto c_1\sum_{m=0}^{\infty} (-1)^{m}(2m - 1)x^{2m} + c_2\sum_{m=0}^{\infty} (-1)^{m}(m + 1)x^{2m + 1} \mid c_1, c_2 \in \mathbb{R}\}$
+\item $\displaystyle \{y \in C^{2}((-1, 1)) \mid \forall x \in (-1, 1)\ ((1 - x^{2})y'' - 8xy' - 12y = 0)\} = \{x \mapsto c_1\sum_{m=0}^{\infty} (m + 1)(2m + 1)x^{2m} + c_2\frac{1}{3}\sum_{m=0}^{\infty} (m + 1)(2m + 1)x^{2m + 1} \mid c_1, c_2 \in \mathbb{R}\}$
+\item $\displaystyle \{y \in C^{2}((-1, 1)) \mid \forall x \in (-1, 1)\ ((1 - x^{2})y'' - 5xy' - 4y = 0)\} = \{x \mapsto c_1\sum_{m=0}^{\infty}\frac{m!}{\prod_{j=0}^{m - 1}(2j + 1)}x^{2m} + c_2\sum_{m=0}^{\infty}\frac{\prod_{j=0}^{m - 1}(2j + 3)}{2^{m}m!}x^{2m + 1} \mid c_1, c_2 \in \mathbb{R}\}$
+\item $\displaystyle \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y'' - xy = 0)\} = \{x \mapsto c_1\sum_{m=0}^{\infty} \frac{x^{3m}}{m!\prod_{j=0}^{m - 1}(3j + 2)} + c_2\sum_{m=0}^{\infty} \frac{x^{3m + 1}}{3^{m}m!\prod_{j=0}^{m - 1}(3j + 4)} \mid c_1, c_2 \in \mathbb{R}\}$
+\item $\displaystyle \{y \in C^{2}((-1, 1)) \mid \forall x \in (-1, 1)\ ((1 + x^{2})y'' - 10xy' + 28y = 0)\} = \{x \mapsto c_1(1 - 14x^{2} + \frac{35}{3}x^{4}) + c_2(x + 3x^{3} + \frac{3}{5}x^{5} + \frac{1}{35}x^{7}) \mid c_1, c_2 \in \mathbb{R}\}$
+\item $\displaystyle \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (2x^{2}y'' - xy' + (1 - 2x)y = 0)\} = \{x \mapsto c_1x\sum_{n=0}^{\infty}\frac{2^{n}}{n!\prod_{j=1}^{n}(2j - 1)}x^{n} + c_2x^{\frac{1}{2}}\sum_{n=0}^{\infty}\frac{2^{n}}{n!\prod_{j=1}^{n}(2j - 1)}x^{n} \mid c_1, c_2 \in \mathbb{R}\}$
+\item $\displaystyle \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (x^{2}(1 + x^{2})y'' - 2x(2 - x^{2})y' + 4y = 0)\} = \{x \mapsto c_1x^{4}\sum_{m=0}^{\infty} (-1)^{m}(m + 1)x^{2m} + c_2(- x\sum_{m=0}^{\infty} (-1)^{m}(2m + 1)x^{2m}) \mid c_1, c_2 \in \mathbb{R}\}$
+\item $\displaystyle \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (4x^{2}y'' + (1 + 4x)y = 0)\} = \{x \mapsto c_1x^{\frac{1}{2}}\sum_{n=0}^{\infty} \frac{(-1)^{n}}{(n!)^{2}}x^{n} + c_2((x^{\frac{1}{2}}\sum_{n=0}^{\infty} \frac{(-1)^{n}}{(n!)^{2}}x^{n})\ln x + 2x^{\frac{1}{2}}\sum_{n=1}^{\infty} \frac{(-1)^{n}}{(n!)^{2}}(\sum_{j=1}^{n}\frac{1}{j})x^{n}) \mid c_1, c_2 \in \mathbb{R}\}$
+\item $\displaystyle \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (x^{2}y'' - x(1 - x^{2})y' + (1 + x^{2})y = 0)\} = \{x \mapsto c_1x\sum_{m=0}^{\infty}\frac{(-1)^{m}}{2^{m}m!}x^{2m} + c_2((x\sum_{m=0}^{\infty}\frac{(-1)^{m}}{2^{m}m!}x^{2m})\ln x - x\sum_{m=1}^{\infty}\frac{(-1)^{m}}{2^{m}m!}(\sum_{j=1}^{m}\frac{1}{j})x^{2m}) \mid c_1, c_2 \in \mathbb{R}\}$
+\item $\displaystyle \{y \in C^{2}((0, \frac{1}{2})) \mid \forall x \in (0, \frac{1}{2})\ (x^{2}(1 - 2x)y'' + 3xy' + (1 + 4x)y = 0)\} = \{x \mapsto c_1\frac{1}{x} + c_2((\frac{1}{x})\ln x - 6 - 6x - \frac{8}{3}x^{2}) \mid c_1, c_2 \in \mathbb{R}\}$
+\item $\displaystyle \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (4x^{2}y'' + (1 + 4x)y = 0)\} = \{x \mapsto c_1x^{\frac{1}{2}}\sum_{n=0}^{\infty} \frac{(-1)^{n}}{(n!)^{2}}x^{n} + c_2x^{\frac{1}{2}}\ln x \mid c_1, c_2 \in \mathbb{R}\}$
+\item $\displaystyle \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (x^{2}y'' - 3xy' + (3 + 4x)y = 0)\} = \{x \mapsto c_1(2x^{3}\sum_{n=0}^{\infty} \frac{(-4)^{n}}{n!(n + 2)!}x^{n}) + c_2(x + 4x^{2} - 8((2x^{3}\sum_{n=0}^{\infty} \frac{(-4)^{n}}{n!(n + 2)!}x^{n})\ln x - 4\sum_{n=1}^{\infty}\frac{(-4)^{n}}{n!(n + 2)!}(\sum_{j=1}^{n}\frac{j + 1}{j(j + 2)})x^{n})) \mid c_1, c_2 \in \mathbb{R}\}$
+\item $\displaystyle \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (xy'' + y = 0)\} = \{x \mapsto c_1x\sum_{n=0}^{\infty}\frac{(-1)^{n}}{n!(n + 1)!}x^{n} + c_2(2 - (x\sum_{n=0}^{\infty}\frac{(-1)^{n}}{n!(n + 1)!}x^{n})\ln x + x\sum_{n=1}^{\infty}\frac{(-1)^{n}}{n!(n + 1)!}(\sum_{j=1}^{n}\frac{2j + 1}{j(j + 1)})x^{n}) \mid c_1, c_2 \in \mathbb{R}\}$
+\item $\displaystyle \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (x(1 + x)y'' - 4y' - 2y = 0)\} = \{x \mapsto c_1x^{5}\sum_{n=0}^{\infty} (-1)^{n}(n + 1)(n + 2)x^{n} + c_2(1 - \frac{x}{2} + \frac{x^{2}}{3}) \mid c_1, c_2 \in \mathbb{R}\}$
+\item $\displaystyle \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (x^{2}y'' - xy' - (3 - x^{2})y = 0)\} = \{x \mapsto c_1(2x^{3}\sum_{m=0}^{\infty}\frac{(-1)^{m}}{4^{m}m!(m + 2)!}x^{2m}) + c_2(x^{-1}(1 + \frac{1}{4}x^{2}) - \frac{1}{8}((2x^{3}\sum_{m=0}^{\infty}\frac{(-1)^{m}}{4^{m}m!(m + 2)!}x^{2m})\ln x - 2x^{3}\sum_{m=1}^{\infty}\frac{(-1)^{m}}{4^{m}m!(m + 2)!} (\sum_{j=1}^{m}\frac{j + 1}{j(j + 2)})x^{2m})) \mid c_1, c_2 \in \mathbb{R}\}$
+\item $\displaystyle \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y'' - xy = 0)\} = \{x \mapsto c\sum_{m=0}^{\infty} \frac{x^{3m}}{3^{m}m!\prod_{j=1}^{m} (3j - 1)} \mid c \in \mathbb{R}\}$
+\item $\displaystyle \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y'' + y = 0) \land y(0) = 1 \land y'(0) = 0\} = \{x \mapsto \sum_{m=0}^{\infty} \frac{(-1)^{m}}{(2m + 1)!}x^{2m + 1}\}$
+\item $\displaystyle (x \mapsto \sum_{m=0}^{\infty} \frac{x^{m}}{(m!)^{2}}) \in \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (xy'' + y' + y = 0)\}$
+\item $\displaystyle \forall y \in \{y \in C^{2}((\frac{1}{2}, \frac{3}{2})) \mid \forall x \in (\frac{1}{2}, \frac{3}{2})\ ((5 - 6x + 3x^{2})y'' + (x - 1)y' + 12y = 0) \land y(1) = -1 \land y'(1) = 1\}\ (\lim_{x \to 1} \frac{y(x) - (-1 + (x - 1) + 3(x - 1)^{2} - \frac{5}{2}(x - 1)^{3} - \frac{27}{4}(x - 1)^{4} + \frac{21}{4}(x - 1)^{5} + \frac{27}{2}(x - 1)^{6} - \frac{81}{8}(x - 1)^{7})}{(x - 1)^{7}} = 0)$
+\item $\displaystyle \exists y_1, y_2 \in \{y \in C^{2}((0, \frac{1}{2})) \mid \forall x \in (0, \frac{1}{2})\ (x^{2}(5 + x + 10x^{2})y'' + x(4 + 3x + 48x^{2})y' + (x + 36x^{2})y = 0)\}\ (\lim_{x \to 0^{+}} \frac{y_1(x) - (x^{\frac{1}{5}}(1 - \frac{6}{25}x - \frac{1217}{625}x^{2} + \frac{41972}{46875}x^{3}))}{x^{\frac{16}{5}}} = 0 \land \lim_{x \to 0^{+}} \frac{y_2(x) - (x - \frac{1}{4}x - \frac{35}{18}x^{2} + \frac{11}{12}x^{3})}{x^{3}} = 0)$
+\item $\displaystyle \exists y_1, y_2 \in \{y \in C^{2}((0, \frac{2}{3})) \mid \forall x \in (0, \frac{2}{3})\ (2x^{2}(2 + 3x)y'' + x(4 + 11x)y' - (1 - x)y = 0)\}\ (\lim_{x \to 0^{+}} \frac{y_1(x) - (x^{\frac{1}{2}}(1 - \frac{5}{8}x + \frac{55}{96}x^{2} - \frac{935}{1536}x^{3}))}{x^{\frac{7}{2}}} = 0 \land \lim_{x \to 0^{+}} \frac{y_2(x) - (x^{-\frac{1}{2}}(1 + \frac{1}{4}x - \frac{5}{32}x^{2} - \frac{55}{384}x^{3}))}{x^{\frac{5}{2}}} = 0)$
+\item $\displaystyle \forall y \in \{y \in C^{2}((-1, 1)) \mid \forall x \in (-1, 1)\ ((1 + x^{2})y'' + xy' + y = 0) \land y(0) = 2 \land y'(0) = -1\}\ (\lim_{x \to 0} \frac{y(x) - (2 - x - x^{2} + \frac{1}{3}x^{3} + \frac{5}{12}x^{4} - \frac{1}{6}x^{5} - \frac{17}{72}x^{6} + \frac{13}{125}x^{7})}{x^{7}} = 0)$
+\item $\displaystyle \forall y \in \{y \in C^{2}((0, 2)) \mid \forall x \in (0, 2)\ (x^{2}y'' - (6 - 7x)y' + 8y = 0) \land y(1) = 1 \land y'(1) = -2\}\ (\lim_{x \to 1} \frac{y(x) - (1 - 2(x - 1) - 3(x - 1)^{2} + 8(x - 1)^{3} - 4(x - 1)^{4} - \frac{42}{5}(x - 1)^{5} + 19(x - 1)^{6} - \frac{604}{35}(x - 1)^{7})}{(x - 1)^{8}} = 0)$
+\item $\displaystyle \exists y_1, y_2 \in \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (2x^{2}(1 + x + x^{2})y'' + x(3 + 3x + 5x^{2})y' - y = 0)\}\ (\lim_{x \to 0^{+}} \frac{y_1(x) - (x^{\frac{1}{2}}(1 - \frac{1}{5}x - \frac{2}{35}x^{2} + \frac{32}{315}x^{3}))}{x^{\frac{7}{2}}} = 0 \land \lim_{x \to 0^{+}} \frac{y_2(x) - (x^{-1}(1 + x + \frac{1}{2}x^{2} - \frac{1}{6}x^{3}))}{x^{2}} = 0)$
+\item $\displaystyle \exists y_1, y_2 \in \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (x^{2}y'' - x(1 - x)y' + (1 - x^{2})y = 0)\}\ (\lim_{x \to 0^{+}} \frac{y_1(x) - (x(1 - x + \frac{3}{4}x^{2} - \frac{13}{36}x^{3}))}{x^{4}} = 0 \land \lim_{x \to 0^{+}} \frac{y_2(x) - (2y_1(x)\ln x + x^{2}(1 - x + \frac{65}{108}x^{2}))}{x^{4}} = 0)$
+\item $\displaystyle \exists y_1, y_2 \in \{y \in C^{2}((0, 1)) \mid \forall x \in (0, 1)\ (x^{2}(1 + 2x + x^{2})y'' + x(1 + 3x + 4x^{2})y' - x(1 - 2x)y = 0)\}\ (\lim_{x \to 0^{+}} \frac{y_1(x) - (1 + x - x^{2} + \frac{1}{3}x^{3})}{x^{3}} = 0 \land \lim_{x \to 0^{+}} \frac{y_2(x) - (y_1(x)\ln x - x(3 - \frac{1}{2}x + \frac{31}{18}x^{2}))}{x^{3}} = 0)$
+\item $\displaystyle \{(a_0, a_1, a_2, a_3, a_4, a_5) \in \mathbb{R}^{6} \mid \forall y \in \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y'' + 2xy' + (3 + 2x^{2})y = 0) \land y(0) = 1 \land y'(0) = -2\}\ (\lim_{x \to 0} \frac{y(x) - (a_0 + a_1x + a_2x^{2} + a_3x^{3} + a_4x^{4} + a_5x^{5})}{x^{5}} = 0)\} = \{(1, -2, -\frac{3}{2}, \frac{5}{3}, \frac{17}{12}, -\frac{11}{20})\}$
+\item $\displaystyle \forall y \in \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y'' + xy = 0)\}\ (\lim_{x \to 0} \frac{y(x) - (1)}{x} = 0)$
+\end{enumerate}
+
+% FILE: ode_series_open
+\subsection{Power series and expansions that stay open}
+Recurrences with three terms, roots of the indicial polynomial that are not rational, series claimed on an interval where they do not converge, an irrational centre, an irregular singular point, coefficients that are not rational functions, order three, a request without a single answer. None is decided. The last 8 write a function that is not defined, or a series that does not converge, on the whole interval, hidden by a factor 0, by an exponent 0 or by a cancelled power: they were once proved, and must never be.
+\begin{enumerate}
+\item $\displaystyle \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y'' - (1 + x)xy = 0)\}$
+\item $\displaystyle \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (x^{2}y'' + xy' + (x - 2)y = 0)\}$
+\item $\displaystyle \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (x^{2}y'' + xy' + (x + 1)y = 0)\}$
+\item $\displaystyle \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ ((1 + x^{2})y'' + 6xy' + 6y = 0)\} = \{x \mapsto c_1\sum_{m=0}^{\infty} (-1)^{m}(2m + 1)x^{2m} + c_2\sum_{m=0}^{\infty} (-1)^{m}(m + 1)x^{2m + 1} \mid c_1, c_2 \in \mathbb{R}\}$
+\item $\displaystyle \{y \in C^{2}((0, 2)) \mid \forall x \in (0, 2)\ (8x^{2}(1 - x^{2})y'' + 2x(1 - 13x^{2})y' + (1 - 9x^{2})y = 0)\} = \{x \mapsto c_1x^{\frac{1}{2}}\sum_{m=0}^{\infty} (\prod_{j=1}^{m}\frac{8j - 3}{8j + 1}) x^{2m} + c_2x^{\frac{1}{4}}\sum_{m=0}^{\infty}\frac{1}{2^{m}m!}(\prod_{j=1}^{m}(2j - 1))x^{2m} \mid c_1, c_2 \in \mathbb{R}\}$
+\item $\displaystyle \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y'' + y = 0)\} = \{x \mapsto c_1\sum_{m=0}^{\infty} \frac{(-1)^{m}}{(2m)!}(x - \sqrt{2})^{2m} + c_2\sum_{m=0}^{\infty} \frac{(-1)^{m}}{(2m + 1)!}(x - \sqrt{2})^{2m + 1} \mid c_1, c_2 \in \mathbb{R}\}$
+\item $\displaystyle \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y'' + y = 0)\} = \{x \mapsto c_1\sum_{m=0}^{\infty} \frac{\cos(mx)}{m!} + c_2\sin x \mid c_1, c_2 \in \mathbb{R}\}$
+\item $\displaystyle \exists y \in \{y \in C^{2}((0, \infty)) \mid \forall x \in (0, \infty)\ (x^{3}y'' + y = 0)\}\ (\lim_{x \to 0^{+}} \frac{y(x) - (1)}{x} = 0)$
+\item $\displaystyle \forall y \in \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y'' + (\sin x)y = 0) \land y(0) = 1 \land y'(0) = 0\}\ (\lim_{x \to 0} \frac{y(x) - (1)}{x^{2}} = 0)$
+\item $\displaystyle \forall y \in \{y \in C^{3}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y''' + xy = 0) \land y(0) = 1 \land y'(0) = 0 \land y''(0) = 0\}\ (\lim_{x \to 0} \frac{y(x) - (1)}{x^{2}} = 0)$
+\item $\displaystyle \{(a_1, a_2, a_3, b_1, b_2, b_3) \in \mathbb{R}^{6} \mid \exists y_1, y_2 \in \{y \in C^{2}((0, \frac{2}{3})) \mid \forall x \in (0, \frac{2}{3})\ (2x^{2}(2 + 3x)y'' + x(4 + 11x)y' - (1 - x)y = 0)\}\ (\lim_{x \to 0^{+}} \frac{y_1(x) - (x^{\frac{1}{2}}(1 + a_1x + a_2x^{2} + a_3x^{3}))}{x^{\frac{7}{2}}} = 0 \land \lim_{x \to 0^{+}} \frac{y_2(x) - (x^{-\frac{1}{2}}(1 + b_1x + b_2x^{2} + b_3x^{3}))}{x^{\frac{5}{2}}} = 0)\}$
+\item $\displaystyle \{(a, b) \in \mathbb{R}^{2} \mid \exists y \in \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y'' + xy = 0)\}\ (\lim_{x \to 0} \frac{y(x) - (a + bx)}{x} = 0)\}$
+\item $\displaystyle \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y'' + y = 0)\} = \{x \mapsto c_1(\sum_{m=0}^{\infty} \frac{(-1)^{m}}{(2m)!}x^{2m} + 0\sum_{m=0}^{\infty} \frac{1}{mm!}x^{m}) + c_2\sum_{m=0}^{\infty} \frac{(-1)^{m}}{(2m + 1)!}x^{2m + 1} \mid c_1, c_2 \in \mathbb{R}\}$
+\item $\displaystyle \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y'' + y = 0)\} = \{x \mapsto c_1(\sum_{m=0}^{\infty} \frac{(-1)^{m}}{(2m)!}x^{2m} + 0\sum_{m=0}^{\infty} \frac{1}{(m - 40)m!}x^{m}) + c_2\sum_{m=0}^{\infty} \frac{(-1)^{m}}{(2m + 1)!}x^{2m + 1} \mid c_1, c_2 \in \mathbb{R}\}$
+\item $\displaystyle \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y'' + y = 0)\} = \{x \mapsto c_1(\sum_{m=0}^{\infty} \frac{(-1)^{m}}{(2m)!}x^{2m} + 0\sum_{m=0}^{\infty} x^{m}) + c_2\sum_{m=0}^{\infty} \frac{(-1)^{m}}{(2m + 1)!}x^{2m + 1} \mid c_1, c_2 \in \mathbb{R}\}$
+\item $\displaystyle \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y'' + y = 0)\} = \{x \mapsto c_1((\sum_{m=0}^{\infty} \frac{(-1)^{m}}{(2m)!}x^{2m})(\ln(x))^{0}) + c_2\sum_{m=0}^{\infty} \frac{(-1)^{m}}{(2m + 1)!}x^{2m + 1} \mid c_1, c_2 \in \mathbb{R}\}$
+\item $\displaystyle \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y'' + y = 0)\} = \{x \mapsto c_1((\sum_{m=0}^{\infty} \frac{(-1)^{m}}{(2m)!}x^{2m})(\frac{1}{x})^{0}) + c_2\sum_{m=0}^{\infty} \frac{(-1)^{m}}{(2m + 1)!}x^{2m + 1} \mid c_1, c_2 \in \mathbb{R}\}$
+\item $\displaystyle \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y'' + y = 0)\} = \{x \mapsto c_1((\sum_{m=0}^{\infty} \frac{(-1)^{m}}{(2m)!}x^{2m})(\sum_{m=0}^{\infty} x^{m})^{0}) + c_2\sum_{m=0}^{\infty} \frac{(-1)^{m}}{(2m + 1)!}x^{2m + 1} \mid c_1, c_2 \in \mathbb{R}\}$
+\item $\displaystyle \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y'' + y = 0)\} = \{x \mapsto c_1(\sum_{m=0}^{\infty} \frac{(-1)^{m}x^{4m}}{(2m)!x^{2m}}) + c_2\sum_{m=0}^{\infty} \frac{(-1)^{m}}{(2m + 1)!}x^{2m + 1} \mid c_1, c_2 \in \mathbb{R}\}$
+\item $\displaystyle \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y'' + y = 0)\} = \{x \mapsto c_1(\sum_{m=0}^{\infty} \frac{(-1)^{m}}{(2m)!}x^{2m + 1}x^{-1}) + c_2\sum_{m=0}^{\infty} \frac{(-1)^{m}}{(2m + 1)!}x^{2m + 1} \mid c_1, c_2 \in \mathbb{R}\}$
+\end{enumerate}
+
+% FILE: ode_series_unread
+\subsection{Texts that are not statements about series}
+A limit that is not zero, a limit without a divisor, a name used twice, a function without a set, letters that do not match their space, a letter without a meaning. None is read.
+\begin{enumerate}
+\item $\displaystyle \forall y \in \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y'' + xy = 0) \land y(0) = 1 \land y'(0) = 2\}\ (\lim_{x \to 0} \frac{y(x) - 1}{x} = 2)$
+\item $\displaystyle \forall y \in \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y'' + \frac{1}{2}y = 0) \land y(0) = 1 \land y'(0) = 2\}\ (\lim_{x \to 0} (y(x) - 1) = 0)$
+\item $\displaystyle \exists y, y \in \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y'' + xy = 0)\}\ (\lim_{x \to 0} \frac{y(x) - (1)}{x} = 0)$
+\item $\displaystyle \forall y \in \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y'' + xy = 0) \land y(0) = 1 \land y'(0) = 0\}\ (\lim_{x \to 0} \frac{u(x) - (1)}{x} = 0)$
+\item $\displaystyle \{(a, b) \in \mathbb{R}^{3} \mid \forall y \in \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y'' + xy = 0) \land y(0) = 1 \land y'(0) = 0\}\ (\lim_{x \to 0} \frac{y(x) - (a + bx)}{x} = 0)\}$
+\item $\displaystyle \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y'' - xy = 0)\} = \{x \mapsto c_1\sum_{m=0}^{\infty} \frac{x^{3m}}{3^{m}m!\prod_{j=1}^{m} (3j - 1)} + c_2n \mid c_1, c_2 \in \mathbb{R}\}$
+\end{enumerate}
+
 % FILE: ode_unseen
 \subsection{Differential equations not taken from a book}
 Unseen problems for the methods of chapters 172 and 125: a root of multiplicity three with the forcing term of the same exponential, resonance with a polynomial ($x\sin x$ for $y''+y$), a pair of irrational real roots with the initial conditions at $x=1$ (the basis normalized in $t=x-1$, 172b), the biquadratic $r^4+4$ and the square $(r^2+1)^2$ (172c), a linear first order equation on a negative half line, the forcing term $e^{2x}\cos 2x$ for $y''+3y'-2y$, whose basis has a sum in the exponent, a nonlinear initial value problem decided with the theorem of Picard and Lindel\"of (125e), and a subset claim. Requests must be solved, and claims proved, each with a certificate ode.
@@ -11889,7 +12874,7 @@ Unseen problems for the methods of chapters 172 and 125: a root of multiplicity 
 
 % FILE: ode_linear_characteristic
 \subsection{Direct linear characteristic roots}
-The first three requests have exact roots beyond the old enumeration bounds, but the checker cannot yet certify their exponents. The next four have representable rational roots, including a nonmonic linear polynomial, a linear residual, zero and a repeated root. The final claim omits one independent solution. The first three remain not proved; the next four are solved and the last refuted, with accepted ode certificates.
+The first three requests have exact roots beyond the old enumeration bounds, and the checker cannot certify exponentials with them. The first two, of order one, are solved with the power series of the exponential; the third needs two series and stays not proved. The next four have representable rational roots, including a nonmonic linear polynomial, a linear residual, zero and a repeated root. The final claim omits one independent solution. The next four are solved and the last refuted, with accepted ode certificates.
 \begin{enumerate}
 \item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y' - 1000003y = 0)\}$
 \item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (1073741825y' + y = 0)\}$

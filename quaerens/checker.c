@@ -1919,6 +1919,9 @@
  *        tratti di una sorgente (599a-599e)
  *   600. La trasformata di Laplace di una funzione a tratti e la sua inversa
  *   601. Equazioni lineari con il secondo membro a tratti e con impulsi
+ *   603. Un'equazione sulle potenze di t = x - p, e il termine generale di una serie
+ *   604. Soluzioni in serie di potenze: residuo, convergenza, dimensione
+ *   605. Gli sviluppi delle soluzioni in un punto, e i limiti come sistema lineare
  *  125. Equazioni differenziali ordinarie: l'insieme delle soluzioni
  *       (125a-125i; 125h presso il 240a e 125i presso il 252x)
  *   138. Minimi quadrati esatti: sorgente riletta, testimone completo del
@@ -118435,7 +118438,7 @@ static int ck_sc_asymptotic(CkScState *,const CkNode *);
 /* 240a. Rilettura del LaTeX per series-criterion versione 2. Ogni
  * operatore conserva gli operandi nell'ordine scritto, anche sotto uno
  * zero o un reciproco. Un errore non lascia una traduzione parziale. */
-typedef struct {
+typedef struct CkScReader {
     CkLaSource input; /* Cursore e budget presi in prestito durante la lettura. */
     char index;       /* Lettera legata dal pedice della serie corrente. */
     char parameter;   /* Seconda lettera legata nelle famiglie parametriche. */
@@ -118457,6 +118460,7 @@ typedef struct {
     int bare;         /* L'ultimo fattore è un letterale numerico senza esponente. */
     const CkNode *(*bound_atom)(CkLaSource *, void *); /* Lettura facoltativa dei nomi legati. */
     void *bound_context; /* Ambito preso in prestito dal lettore dei nomi. */
+    const CkNode *(*bound_operator)(struct CkScReader *); /* Lettura facoltativa di \sum e \prod (603). */
     const CkNode *conjugate; /* Atomo distinto per il coniugato dell'indice complesso. */
     int matrix_cell; /* Allineamento, fine riga e fine tabella chiudono il termine. */
     int real_sign; /* Segno di una lettera nella risposta di 201i. */
@@ -118586,6 +118590,7 @@ static const CkNode *ck_sc_atom(CkScReader *r,int one) {
     if (r->expectation && r->bound_atom && ck_la_command_at(s->at,"\\mathbb"))
         return r->bound_atom(s,r->bound_context);
     if (r->bound_atom && isalpha((unsigned char)*s->at)) return r->bound_atom(s, r->bound_context);
+    if (r->bound_operator && (ck_la_command_at(s->at, "\\sum") || ck_la_command_at(s->at, "\\prod"))) return r->bound_operator(r);
     if (r->conjugate && ck_la_take(s,"\\overline")) {
         int letter;
         return ck_la_take(s,"{") && ck_lp_bound_letter(s,&letter) && letter==r->index &&
@@ -119361,24 +119366,27 @@ static int ck_ob_number(CkLaSource *s, CkNum *value) {
     return n && ck_osc_rational(n, value) && ck_status == CK_ACCEPTED;
 }
 
+/* Legge un intervallo aperto. */
+static int ck_ob_span(CkLaSource *s, CkDqSpan *I) {
+    *I = (CkDqSpan){0, 0, ck_num_int(0), ck_num_int(0)};
+    if (ck_la_take(s, "\\mathbb{R}")) {
+        I->low_infinite = !ck_la_take(s, "^{+}") && !ck_la_take(s, "^+");
+        return I->high_infinite = 1;
+    }
+    if (!ck_ob_delimiter(s, "(", 1)) return 0;
+    if (ck_la_take(s, "-\\infty")) I->low_infinite = 1;
+    else if (!ck_ob_number(s, &I->low)) return 0;
+    if (!ck_la_take(s, ",")) return 0;
+    if (ck_la_take(s, "+\\infty") || ck_la_take(s, "\\infty")) I->high_infinite = 1;
+    else if (!ck_ob_number(s, &I->high)) return 0;
+    return ck_ob_delimiter(s, ")", 0);
+}
+
 /* Legge un intervallo aperto e lo confronta con quello del figlio. */
 static int ck_ob_interval(CkLaSource *s, const CkOde *o) {
-    int low = 0, high = 0;
-    CkNum a = ck_num_int(0), b = ck_num_int(0);
-    if (ck_la_take(s, "\\mathbb{R}")) {
-        low = high = 1;
-        if (ck_la_take(s, "^{+}") || ck_la_take(s, "^+")) low = 0;
-    } else {
-        if (!ck_ob_delimiter(s, "(", 1)) return 0;
-        if (ck_la_take(s, "-\\infty")) low = 1;
-        else if (!ck_ob_number(s, &a)) return 0;
-        if (!ck_la_take(s, ",")) return 0;
-        if (ck_la_take(s, "+\\infty") || ck_la_take(s, "\\infty")) high = 1;
-        else if (!ck_ob_number(s, &b)) return 0;
-        if (!ck_ob_delimiter(s, ")", 0)) return 0;
-    }
-    return low == o->low_infinite && high == o->high_infinite &&
-           (low || ck_num_same(a, o->low)) && (high || ck_num_same(b, o->high));
+    CkDqSpan I;
+    return ck_ob_span(s, &I) && I.low_infinite == o->low_infinite && I.high_infinite == o->high_infinite &&
+           (I.low_infinite || ck_num_same(I.low, o->low)) && (I.high_infinite || ck_num_same(I.high, o->high));
 }
 
 /* Legge l'inizio di un insieme di funzioni, "{y \in C^{n}(I) \mid": la classe
@@ -121353,6 +121361,1283 @@ done:
     }
     ck_partial_constants = twelfths;
     ck_real = ck_hinting = ck_recording = 0;
+    ck_env_count = 0;
+    CkAnswer result = ck_status;
+    *why = ck_reason;
+    ck_finish();
+    *text = after;
+    return result;
+}
+
+/* =============================================================================
+ * 603. EQUAZIONI LINEARI OMOGENEE E SERIE DI POTENZE
+ * ============================================================================
+ *
+ * Sia L(y) = P_n(x) y^(n) + ... + P_0(x) y, con i P_i polinomi, e t = x - x_0. I
+ * capitoli 604 e 605 scrivono le soluzioni come somme di potenze t^s, con s
+ * razionale, e di t^s ln t. Tutto viene da quello che L fa a una potenza:
+ *
+ *     L(t^s) = sum_e q_e(s) t^{s + e},
+ *
+ * con q_e(s) = sum_i c_{i, e + i} s (s - 1) ... (s - i + 1) e c_{i, d} il
+ * coefficiente di t^d in P_i. Derivando rispetto a s, poiché la derivata di t^s
+ * è t^s ln t,
+ *
+ *     L(t^s ln t) = sum_e (q_e(s) ln t + q_e'(s)) t^{s + e}.
+ *
+ *   603a. Gli scambi. e va da low a high, i più piccolo e più grande d - i con
+ *         c_{i, d} diverso da zero. q_low è il polinomio indiciale. Se ha grado n
+ *         il punto x_0 è ordinario o singolare regolare.
+ *   603b. I filoni. Una funzione è una somma di un numero finito di filoni: un
+ *         monomio c t^p (ln t)^l, oppure una serie intera
+ *
+ *             c t^p (ln t)^l sum_{m = a}^{inf} T(m) t^{k m},
+ *
+ *         con k intero positivo e T(m) senza x. Si leggono dall'espressione scritta:
+ *         si moltiplicano i filoni finiti, si divide solo per un monomio, e nel
+ *         termine di una serie la potenza di t si stacca dal resto.
+ *   603c. Il dominio. Un esponente non intero o ln t chiedono t > 0; una potenza
+ *         negativa chiede t diverso da zero. Un fattore 0, un esponente 0 o due
+ *         potenze che si semplificano non tolgono queste richieste.
+ *   603d. La crescita. Per le T(m) costruite con potenze c^{a m + b},
+ *         fattoriali, prodotti di funzioni razionali dell'indice e funzioni
+ *         razionali di m vale |T(m)| = (m!)^g r^m |m|^{O(1)}: i fattori lineari di
+ *         un prodotto danno Gamma(M + 1 + a) / Gamma(1 + a), che è M! per una
+ *         potenza di M, e (a m)! è (m!)^a a^{a m} per una potenza di m. Una somma
+ *         di funzioni razionali dell'indice cresce al più come una potenza di m.
+ *         Se g < 0 la serie converge ovunque; se g = 0 per r |t|^k < 1; lì le serie si
+ *         derivano termine a termine e si moltiplicano per polinomi.
+ */
+
+#define CK_DQ_ROWS 28         /* il grado più alto dei P_i, più uno */
+#define CK_DQ_STRANDS 48      /* i filoni di una funzione */
+#define CK_DQ_HORIZON 400     /* gli esponenti controllati uno per uno */
+#define CK_DQ_STEP 12         /* il passo più lungo di una serie */
+#define CK_DQ_NAMES 16        /* le funzioni, le costanti e le lettere di una richiesta */
+#define CK_DQ_ENDLESS '$'     /* l'estremo superiore di una serie */
+#define CK_DQ_COUNTER '~'     /* la n dei capitoli 603 e 604 */
+
+/* I nomi di un enunciato: le prime functions voci sono funzioni, scritte
+ * y_1(x), le altre lettere. La voce i si legge come la lettera 'A' + i, la
+ * variabile come 'x'; depth indici di somma aperti, il più esterno 'i'. */
+typedef struct {
+    int functions, count, variable, depth;
+    char name[CK_DQ_NAMES][8];
+    int index[4];
+} CkDqNames;
+
+/* L'operatore L: c[i][d] è il coefficiente di t^d in P_i. */
+typedef struct {
+    int order, low, high;
+    CkNum c[CK_ODE_MAX_ORDER + 1][CK_DQ_ROWS];
+} CkDqPowers;
+
+/* 603b. Un filone; con step = 0 è un monomio, e term non si usa. L'indice del
+ * termine è la lettera index. */
+typedef struct {
+    CkNum power, scale;
+    int log;
+    long long step, from;
+    char index;
+    const CkNode *term;
+} CkDqStrand;
+
+/* Una somma di filoni, in un blocco dell'arena di CK_DQ_STRANDS elementi, con ciò
+ * che la sua scrittura chiede a t (603c). */
+typedef struct {
+    int count, positive, nonzero;
+    CkDqStrand *strand;
+} CkDqSeries;
+
+/* 603d. |T(m)| = (m!)^order rate^m |m|^{O(1)}; se exact è 0 è solo una stima
+ * dall'alto. */
+typedef struct {
+    long long order;
+    CkNum rate;
+    int exact;
+} CkDqGrowth;
+
+/* LA LETTURA
+ *
+ * Gli atomi: gli indici aperti, la variabile, i nomi dell'enunciato. */
+static const CkNode *ck_dq_atom(CkLaSource *s, void *context) {
+    const CkDqNames *k = context;
+    char name[8];
+    if (!ck_ob_name(s, name)) return NULL;
+    for (int d = k->depth - 1; d >= 0 && !name[1]; d--) if (k->index[d] == name[0]) return ck_tp_variable((char)('i' + d));
+    if (!name[1] && name[0] == k->variable) return ck_tp_variable('x');
+    for (int i = 0; i < k->count; i++) {
+        int argument;
+        if (strcmp(name, k->name[i])) continue;
+        if (i < k->functions && (!ck_ob_delimiter(s, "(", 1) || !ck_lp_bound_letter(s, &argument) || argument != k->variable || !ck_ob_delimiter(s, ")", 0))) return NULL;
+        return ck_tp_variable((char)('A' + i));
+    }
+    return strcmp(name, "e") ? NULL : ck_pair(CK_EXP, ck_number_node(1), NULL);
+}
+
+/* \sum_{m=a}^{b} e \prod_{j=a}^{b}, con tutto il prodotto che segue come
+ * termine. Solo una somma può avere l'estremo infinito. */
+static const CkNode *ck_dq_operator(CkScReader *r) {
+    CkLaSource *s = &r->input;
+    CkDqNames *k = r->bound_context;
+    int product = ck_la_take(s, "\\prod"), name;
+    CkNode *n = ck_node(product ? CK_PROD : CK_SUM);
+    if ((!product && !ck_la_take(s, "\\sum")) || k->depth == 4 || !ck_la_take(s, "_") || !ck_la_take(s, "{") || !ck_lp_bound_letter(s, &name) ||
+        name == k->variable || !ck_la_take(s, "=") || !(n->a = ck_sc_sum_source(r)) || !ck_la_take(s, "}") || !ck_la_take(s, "^")) return NULL;
+    int braces = ck_la_take(s, "{");
+    if (!product && (ck_la_take(s, "+\\infty") || ck_la_take(s, "\\infty"))) n->b = ck_tp_variable(CK_DQ_ENDLESS);
+    else n->b = braces ? ck_sc_sum_source(r) : ck_sc_primary_source(r, 1);
+    if (!n->b || (braces && !ck_la_take(s, "}"))) return NULL;
+    n->name = (char)('i' + k->depth);
+    k->index[k->depth++] = name;
+    n->c = ck_sc_product_source(r);
+    k->depth--;
+    return n->c ? n : NULL;
+}
+
+/* Un'espressione con i nomi di k. */
+static const CkNode *ck_dq_formula(CkLaSource *s, CkDqNames *k) {
+    CkScReader reader = {.input = *s, .tuple = 1, .rounding = 1, .divisibility = 1, .disjunction = 1,
+                         .bound_atom = ck_dq_atom, .bound_context = k, .bound_operator = ck_dq_operator};
+    const CkNode *n = ck_sc_sum_source(&reader);
+    *s = reader.input;
+    return n && ck_sc_tree_room(s->work, n, 0) ? n : NULL;
+}
+
+/* Legge l'inizio di una famiglia, "\{x \mapsto" o "(x \mapsto", e i nomi delle sue
+ * costanti, che seguono il corpo e si aggiungono a *names; lascia s all'inizio del
+ * corpo. *bar è la barra prima dei nomi, NULL se non ci sono. */
+static int ck_dq_family_names(CkLaSource *s, int braces, CkDqNames *names, const char **bar) {
+    int first = names->count;
+    if (!ck_ob_delimiter(s, braces ? "\\{" : "(", 1) || !ck_lp_bound_letter(s, &names->variable) || !ck_la_take(s, "\\mapsto")) return 0;
+    *bar = braces ? ck_ob_top(s->at, "\\mid", s->work) : NULL;
+    if (*bar) {
+        CkLaSource tail = {.at = *bar, .work = s->work};
+        if (!ck_la_take(&tail, "\\mid")) return 0;
+        do if (names->count - first == CK_ODE_MAX_CONSTANTS || !ck_ob_name(&tail, names->name[names->count++])) return 0;
+        while (ck_la_take(&tail, ","));
+        if (!ck_la_take(&tail, "\\in") || !ck_la_take(&tail, "\\mathbb{R}") || !ck_ob_delimiter(&tail, "\\}", 0) || !ck_ob_finished(&tail)) return 0;
+    }
+    for (int i = 0; i < names->count; i++) {
+        if (!names->name[i][1] && names->name[i][0] == names->variable) return 0;
+        for (int j = 0; j < i; j++) if (!strcmp(names->name[j], names->name[i])) return 0;
+    }
+    return 1;
+}
+
+/* Legge "{y \in C^{n}(I) \mid \forall x \in I (A = B) \land y^{(i)}(p) = v ...}" e
+ * lo mette in *o, con la variabile nella lettera 'x'. */
+static int ck_dq_read_set(CkLaSource *s, CkOde *o) {
+    CkObScope scope = {.ode = o, .highest = -1};
+    const CkNode *left, *right;
+    CkDqSpan I;
+    long long n;
+    int name;
+    memset(o, 0, sizeof *o);
+    o->x = 'x';
+    o->order = CK_ODE_MAX_ORDER;
+    memcpy(o->unknown, "ypqruvw", CK_ODE_MAX_ORDER + 1);
+    if (!ck_ob_delimiter(s, "\\{", 1) || !ck_lp_bound_letter(s, &scope.unknown) || !ck_la_take(s, "\\in") || !ck_la_take(s, "C^{") ||
+        !ck_la_bound_integer(s, &n, 0, 0) || !ck_la_take(s, "}") || !ck_ob_delimiter(s, "(", 1) || !ck_ob_span(s, &I) ||
+        (!I.low_infinite && !I.high_infinite && ck_num_cmp(I.low, I.high) >= 0) || !ck_ob_delimiter(s, ")", 0)) return 0;
+    o->low_infinite = I.low_infinite;
+    o->high_infinite = I.high_infinite;
+    o->low = I.low;
+    o->high = I.high;
+    if (!ck_la_take(s, "\\mid") || !ck_la_take(s, "\\forall") || !ck_lp_bound_letter(s, &scope.variable) ||
+        scope.variable == scope.unknown || !ck_la_take(s, "\\in") || !ck_ob_interval(s, o) || !ck_ob_delimiter(s, "(", 1) ||
+        !(left = ck_ob_expression(s, &scope)) || !ck_la_take(s, "=") || !(right = ck_ob_expression(s, &scope)) || !ck_ob_delimiter(s, ")", 0) ||
+        scope.highest < 1 || scope.highest != n) return 0;
+    o->order = (int)n;
+    o->letters = o->order + 1;
+    o->equation = ck_pair(CK_SUB, left, right);
+    while (ck_la_take(s, "\\land")) {
+        CkObScope closed = {0};
+        int k = 0, i = o->initials;
+        if (i == CK_ODE_MAX_INITIAL || !ck_lp_bound_letter(s, &name) || name != scope.unknown || (k = ck_ob_marks(s)) < 0 || k >= n ||
+            !ck_ob_delimiter(s, "(", 1) || !ck_ob_number(s, &o->initial_point[i]) || !ck_ob_delimiter(s, ")", 0) || !ck_la_take(s, "=") ||
+            !(o->initial_value[i] = ck_ob_expression(s, &closed)) || !ck_ode_inside(o, o->initial_point[i])) return 0;
+        o->initial_order[i] = k;
+        o->initials++;
+    }
+    return ck_ob_delimiter(s, "\\}", 0) && ck_status == CK_ACCEPTED;
+}
+
+/* 603a. L'operatore dell'equazione di o nel punto x_0 = center. Controlla che i
+ * coefficienti siano definiti su I e, con leading, che P_n non vi si annulli. */
+static void ck_dq_powers(const CkOde *o, CkNum center, CkDqPowers *L, int leading) {
+    int none[1], var[CK_ODE_MAX_LETTERS], n = o->order;
+    memset(L, 0, sizeof *L);
+    L->order = n;
+    ck_ode_open(o, none, var);
+    ck_dq_record();
+    CkRat e = ck_ode_affine(o, o->equation, var, o->letters);
+    ck_ode_conditions_on(o);
+    ck_recording = 0;
+    if (ck_status != CK_ACCEPTED) return;
+    if (ck_ode_coefficient(e.num, var, o->letters, -1).count) { ck_unsupported("the equation is not linear and homogeneous"); return; }
+    for (int i = 0; i <= n; i++) {
+        CkPoly p = ck_ode_coefficient(e.num, var, o->letters, var[i]);
+        CkNum *c = L->c[i];
+        for (int d = 0; d < CK_DQ_ROWS; d++) c[d] = ck_num_int(0);
+        for (int j = 0; j < p.count; j++) {
+            int d = p.term[j].e[0];
+            for (int v = 1; v < ck_var_count; v++) if (p.term[j].e[v]) d = -1;
+            if (d < 0 || d >= CK_DQ_ROWS) { ck_unsupported("a coefficient of the equation is not a rational polynomial of moderate degree"); return; }
+            c[d] = p.term[j].coef;
+        }
+        /* Da x a t = x - x_0: la divisione sintetica ripetuta. */
+        for (int from = 0; from < CK_DQ_ROWS; from++)
+            for (int d = CK_DQ_ROWS - 2; d >= from; d--) c[d] = ck_num_add(c[d], ck_num_mul(center, c[d + 1]));
+        if (i == n && leading) ck_ode_condition_on(o, p, 0);
+    }
+    L->low = CK_DQ_ROWS;
+    L->high = -CK_ODE_MAX_ORDER;
+    for (int i = 0; i <= n; i++)
+        for (int d = 0; d < CK_DQ_ROWS; d++) {
+            if (ck_num_is_zero(L->c[i][d])) continue;
+            if (d - i < L->low) L->low = d - i;
+            if (d - i > L->high) L->high = d - i;
+        }
+}
+
+/* 603a. q_e(s), e in *slope q_e'(s): i prodotti s (s - 1) ... (s - i + 1) con le
+ * loro derivate, uno dopo l'altro. */
+static CkRat ck_dq_exchange(const CkDqPowers *L, int e, CkRat s, CkRat *slope) {
+    CkRat falling = ck_rat_int(1), change = ck_rat_int(0), value = ck_rat_int(0);
+    *slope = ck_rat_int(0);
+    for (int i = 0; i <= L->order && ck_status == CK_ACCEPTED; i++) {
+        if (e + i >= 0 && e + i < CK_DQ_ROWS && !ck_num_is_zero(L->c[i][e + i])) {
+            CkRat c = ck_rat_poly(ck_poly_number(L->c[i][e + i]));
+            value = ck_rat_add(value, ck_rat_mul(c, falling), 0);
+            *slope = ck_rat_add(*slope, ck_rat_mul(c, change), 0);
+        }
+        CkRat next = ck_rat_add(s, ck_rat_int(i), 1);
+        change = ck_rat_add(ck_rat_mul(change, next), falling, 0);
+        falling = ck_rat_mul(falling, next);
+    }
+    return value;
+}
+
+/* 603b. LE SOMME DI FILONI */
+static CkDqSeries ck_dq_series_empty(void) { return (CkDqSeries){.strand = ck_alloc(sizeof(CkDqStrand) * CK_DQ_STRANDS)}; }
+
+/* Aggiunge un filone, raccogliendo i monomi uguali. Una serie moltiplicata per zero
+ * resta: 0 per una somma che diverge, o con un termine non definito, non è 0, e chi
+ * controlla il dominio la deve vedere. */
+static void ck_dq_strand_add(CkDqSeries *sum, CkDqStrand p) {
+    if (ck_status != CK_ACCEPTED || (ck_num_is_zero(p.scale) && !p.step)) return;
+    for (int i = 0; i < sum->count && !p.step; i++) {
+        CkDqStrand *old = &sum->strand[i];
+        if (old->step || old->log != p.log || !ck_num_same(old->power, p.power)) continue;
+        old->scale = ck_num_add(old->scale, p.scale);
+        if (ck_num_is_zero(old->scale)) *old = sum->strand[--sum->count];
+        return;
+    }
+    if (sum->count == CK_DQ_STRANDS) ck_unsupported("too many terms in a sum of powers");
+    else sum->strand[sum->count++] = p;
+}
+
+/* Il monomio scale t^power (ln t)^log. */
+static CkDqSeries ck_dq_monomial(CkNum scale, CkNum power, int log) {
+    CkDqSeries f = ck_dq_series_empty();
+    ck_dq_strand_add(&f, (CkDqStrand){.power = power, .scale = scale, .log = log});
+    return f;
+}
+
+/* a + scale b. */
+static CkDqSeries ck_dq_series_sum(CkDqSeries a, CkDqSeries b, CkNum scale) {
+    for (int i = 0; i < b.count; i++) {
+        CkDqStrand p = b.strand[i];
+        p.scale = ck_num_mul(p.scale, scale);
+        ck_dq_strand_add(&a, p);
+    }
+    a.positive |= b.positive;
+    a.nonzero |= b.nonzero;
+    return a;
+}
+
+/* Toglie da *f le serie moltiplicate per zero, e le ritorna. */
+static CkDqSeries ck_dq_idle(CkDqSeries *f) {
+    CkDqSeries idle = ck_dq_series_empty();
+    int kept = 0;
+    if (ck_status != CK_ACCEPTED) return idle;
+    for (int i = 0; i < f->count; i++) {
+        if (ck_num_is_zero(f->strand[i].scale)) idle.strand[idle.count++] = f->strand[i];
+        else f->strand[kept++] = f->strand[i];
+    }
+    f->count = kept;
+    return idle;
+}
+
+/* a b, dove due serie infinite non si moltiplicano. */
+static CkDqSeries ck_dq_series_product(CkDqSeries a, CkDqSeries b) {
+    CkDqSeries f = ck_dq_series_empty();
+    f.positive = a.positive | b.positive;
+    f.nonzero = a.nonzero | b.nonzero;
+    for (int i = 0; i < a.count && ck_status == CK_ACCEPTED; i++)
+        for (int j = 0; j < b.count && ck_status == CK_ACCEPTED; j++) {
+            CkDqStrand p = a.strand[i].step ? a.strand[i] : b.strand[j], q = a.strand[i].step ? b.strand[j] : a.strand[i];
+            if (q.step) { ck_unsupported("a product of two power series"); return f; }
+            p.power = ck_num_add(p.power, q.power);
+            p.scale = ck_num_mul(p.scale, q.scale);
+            p.log += q.log;
+            ck_dq_strand_add(&f, p);
+        }
+    /* Per una somma vuota, cioè per 0, le serie dell'altro fattore restano. */
+    CkNum zero = ck_num_int(0);
+    if (!a.count) f = ck_dq_series_sum(f, b, zero);
+    if (!b.count) f = ck_dq_series_sum(f, a, zero);
+    return f;
+}
+
+/* Il valore razionale di un albero senza x; se non lo è, la non controllabilità. */
+static CkNum ck_dq_rational(const CkNode *n) {
+    CkNum v = ck_num_int(0);
+    CkRat value = ck_eval(n);
+    if (ck_status == CK_ACCEPTED && !ck_rat_number(value, &v)) ck_unsupported("a coefficient or an exponent of a power is not a rational number");
+    return v;
+}
+
+/* f^q, con q razionale: un prodotto se q è un piccolo intero non negativo,
+ * altrimenti la potenza di un solo monomio. */
+static CkDqSeries ck_dq_series_power(CkDqSeries f, CkNum q) {
+    if (ck_status != CK_ACCEPTED) return f;
+    int whole = ck_num_is_int(q);
+    /* f^0 = 1 + 0 f: vale 1 solo dove f è definita. */
+    if (ck_num_is_zero(q)) return ck_dq_series_sum(ck_dq_monomial(ck_num_int(1), q, 0), f, q);
+    if (whole && ck_num_sign(q) >= 0 && ck_num_cmp(q, ck_num_int(CK_DQ_POWER)) <= 0) {
+        CkDqSeries power = ck_dq_monomial(ck_num_int(1), ck_num_int(0), 0);
+        for (long long k = (long long)ck_num_top(q); k > 0 && ck_status == CK_ACCEPTED; k--) power = ck_dq_series_product(power, f);
+        return power;
+    }
+    if (f.count != 1 || f.strand[0].step || f.strand[0].log || (!whole && !ck_num_same(f.strand[0].scale, ck_num_int(1)))) {
+        ck_unsupported("a power or a quotient of a sum of powers");
+        return f;
+    }
+    CkDqSeries power = ck_dq_monomial(whole ? ck_num_integer_power(f.strand[0].scale, q) : ck_num_int(1), ck_num_mul(f.strand[0].power, q), 0);
+    power.positive = f.positive | !whole;
+    /* Un divisore che è un numero non chiede niente a t. */
+    power.nonzero = f.nonzero | !ck_num_is_zero(f.strand[0].power);
+    return power;
+}
+
+static CkDqSeries ck_dq_series_of(const CkNode *n, CkNum center);
+
+/* 603b. Stacca dal termine di una serie la potenza di t: moltiplica *term per i
+ * fattori senza x, conta in *log i fattori ln t, e somma a *power gli esponenti degli
+ * altri, che devono essere potenze di t; con down il fattore n è al denominatore.
+ * In *powers conta le potenze di t, due volte quelle al denominatore: solo se è una il
+ * suo esponente è la somma, mentre x^{4m} / x^{2m} non è definito in t = 0. */
+static void ck_dq_split(const CkNode *n, int down, CkNum center, const CkNode **term, const CkNode **power, int *log, int *powers) {
+    if (ck_status != CK_ACCEPTED) return;
+    if (!ck_mentions(n, 'x')) { *term = ck_pair(down ? CK_DIV : CK_MUL, *term, n); return; }
+    if (n->kind == CK_MUL || n->kind == CK_DIV) {
+        ck_dq_split(n->a, down, center, term, power, log, powers);
+        ck_dq_split(n->b, down ^ (n->kind == CK_DIV), center, term, power, log, powers);
+        return;
+    }
+    if (n->kind == CK_NEG) {
+        *term = ck_pair(CK_NEG, *term, NULL);
+        ck_dq_split(n->a, down, center, term, power, log, powers);
+        return;
+    }
+    int raised = n->kind == CK_POW && !ck_mentions(n->b, 'x');
+    CkDqSeries base = ck_dq_series_of(raised ? n->a : n, center);
+    if (ck_status != CK_ACCEPTED) return;
+    const CkDqStrand *p = base.strand;
+    if (base.count == 1 && !p->step && ck_num_same(p->scale, ck_num_int(1))) {
+        if (p->log == 1 && ck_num_is_zero(p->power) && !raised && !down) { ++*log; return; }
+        if (!p->log && !base.positive && !base.nonzero && ck_num_same(p->power, ck_num_int(1))) {
+            *power = ck_pair(down ? CK_SUB : CK_ADD, *power, raised ? n->b : ck_number_node(1));
+            *powers += 1 + down;
+            return;
+        }
+    }
+    ck_unsupported("the term of a series is not a coefficient times a power");
+}
+
+/* 603b. Una somma, finita o infinita, il cui termine contiene x. */
+static CkDqSeries ck_dq_series_run(const CkNode *n, CkNum center) {
+    CkDqSeries f = ck_dq_series_empty();
+    const CkNode *term = ck_number_node(1), *power = ck_number_node(0);
+    CkNum from = ck_dq_rational(n->a), to = ck_num_int(0);
+    int log = 0, powers = 0, endless = n->b->kind == CK_LETTER && n->b->name == CK_DQ_ENDLESS;
+    if (!endless) to = ck_dq_rational(n->b);
+    ck_dq_split(n->c, 0, center, &term, &power, &log, &powers);
+    if (ck_status != CK_ACCEPTED) return f;
+    /* L'esponente è start + step m. */
+    CkRat zero = ck_eval_bound(power, n->name, ck_rat_int(0)), one = ck_eval_bound(power, n->name, ck_rat_int(1));
+    CkRat letter = ck_rat_poly(ck_poly_variable(ck_var_letter(CK_DQ_COUNTER))), slope = ck_rat_add(one, zero, 1);
+    CkRat gap = ck_rat_add(ck_eval_bound(power, n->name, letter), ck_rat_add(zero, ck_rat_mul(slope, letter), 0), 1);
+    CkNum start, step;
+    if (ck_status != CK_ACCEPTED) return f;
+    if (gap.num.count || !ck_rat_number(zero, &start) || !ck_rat_number(slope, &step) || !ck_num_is_int(step) || !ck_num_is_int(from) || ck_num_sign(from) < 0 ||
+        ck_num_cmp(from, ck_num_int(CK_DQ_HORIZON)) > 0) { ck_unsupported("the exponents of a series do not grow by a whole step"); return f; }
+    f.positive = log || !ck_num_is_int(start);
+    f.nonzero = powers > 1 || ck_num_sign(ck_num_add(start, ck_num_mul(step, from))) < 0;
+    if (endless) {
+        if (ck_num_sign(step) <= 0 || ck_num_cmp(step, ck_num_int(CK_DQ_STEP)) > 0) ck_unsupported("the exponents of a series do not grow by a whole step");
+        else ck_dq_strand_add(&f, (CkDqStrand){.power = start, .scale = ck_num_int(1), .log = log, .step = (long long)ck_num_top(step), .from = (long long)ck_num_top(from), .index = n->name, .term = term});
+        return f;
+    }
+    if (!ck_num_is_int(to) || ck_num_cmp(to, ck_num_add(from, ck_num_int(CK_DQ_STRANDS))) > 0) { ck_unsupported("a finite sum with too many terms"); return f; }
+    if (ck_num_sign(step) < 0) f.nonzero = 1;
+    for (CkNum m = from; ck_num_cmp(m, to) <= 0 && ck_status == CK_ACCEPTED; m = ck_num_add(m, ck_num_int(1))) {
+        CkNum c = ck_num_int(0);
+        if (!ck_rat_number(ck_eval_bound(term, n->name, ck_rat_poly(ck_poly_number(m))), &c)) ck_unsupported("a coefficient of a finite sum is not a rational number");
+        ck_dq_strand_add(&f, (CkDqStrand){.power = ck_num_add(start, ck_num_mul(step, m)), .scale = c, .log = log});
+    }
+    return f;
+}
+
+/* 603b. I filoni dell'espressione n nella lettera x; le altre lettere hanno
+ * già un valore. */
+static CkDqSeries ck_dq_series_of(const CkNode *n, CkNum center) {
+    CkNum one = ck_num_int(1), zero = ck_num_int(0);
+    if (ck_status != CK_ACCEPTED || !ck_finite_step()) return ck_dq_series_empty();
+    if (!ck_mentions(n, 'x')) return ck_dq_monomial(ck_dq_rational(n), zero, 0);
+    switch (n->kind) {
+    case CK_LETTER: return ck_dq_series_sum(ck_dq_monomial(one, one, 0), ck_dq_monomial(center, zero, 0), one);
+    case CK_NEG: return ck_dq_series_sum(ck_dq_series_empty(), ck_dq_series_of(n->a, center), ck_num_int(-1));
+    case CK_ADD: case CK_SUB:
+        return ck_dq_series_sum(ck_dq_series_of(n->a, center), ck_dq_series_of(n->b, center), ck_num_int(n->kind == CK_ADD ? 1 : -1));
+    case CK_MUL: return ck_dq_series_product(ck_dq_series_of(n->a, center), ck_dq_series_of(n->b, center));
+    case CK_DIV: return ck_dq_series_product(ck_dq_series_of(n->a, center), ck_dq_series_power(ck_dq_series_of(n->b, center), ck_num_int(-1)));
+    case CK_POW: return ck_dq_series_power(ck_dq_series_of(n->a, center), ck_dq_rational(n->b));
+    case CK_RADICAL: {
+        CkNum root = ck_dq_rational(n->a);
+        if (ck_status == CK_ACCEPTED && ck_num_sign(root) <= 0) ck_unsupported("a root whose order is not positive");
+        return ck_status == CK_ACCEPTED ? ck_dq_series_power(ck_dq_series_of(n->b, center), ck_num_inv(root)) : ck_dq_series_empty();
+    }
+    case CK_LN: case CK_LNABS: {
+        CkDqSeries u = ck_dq_series_of(n->a, center), f;
+        if (ck_status != CK_ACCEPTED || u.count != 1 || u.strand[0].step || u.strand[0].log || !ck_num_same(u.strand[0].scale, one)) {
+            ck_unsupported("a logarithm of something that is not a power of the distance from the centre");
+            return ck_dq_series_empty();
+        }
+        f = ck_dq_monomial(u.strand[0].power, zero, 1);
+        f.positive = 1;
+        return f;
+    }
+    case CK_SUM: return ck_dq_series_run(n, center);
+    default:
+        ck_unsupported("a function that is not a sum of powers, logarithms and power series");
+        return ck_dq_series_empty();
+    }
+}
+
+/* 1 se n è affine nelle lettere da first a last: di grado al più uno, e mai in
+ * un divisore, in un esponente o in una funzione. Il grado in *degree. */
+static int ck_dq_affine_letters(const CkNode *n, char first, char last, int *degree) {
+    int a = 0, b = 0, inside = 0;
+    *degree = 0;
+    for (char c = first; c <= last; c++) inside |= ck_mentions(n, c);
+    if (!inside) return 1;
+    *degree = 1;
+    if (n->kind == CK_LETTER) return 1;
+    if (n->kind != CK_ADD && n->kind != CK_SUB && n->kind != CK_NEG && n->kind != CK_MUL && n->kind != CK_DIV) return 0;
+    if (!ck_dq_affine_letters(n->a, first, last, &a) || (n->b && !ck_dq_affine_letters(n->b, first, last, &b))) return 0;
+    return n->kind == CK_MUL ? a + b <= 1 : n->kind == CK_DIV ? !b : 1;
+}
+
+/* I filoni di n con la lettera 'A' + which uguale a 1 e le altre count - 1 lettere
+ * uguali a 0, meno, se which >= 0, quelli con tutte le lettere uguali a zero: il
+ * coefficiente della lettera, o con which = -1 la parte che resta, che contiene anche,
+ * moltiplicate per zero, tutte le serie scritte in n. */
+static CkDqSeries ck_dq_part_of(const CkNode *n, int which, int count, CkNum center) {
+    int saved = ck_env_count;
+    for (int i = 0; i < count; i++) ck_ode_bind((char)('A' + i), ck_rat_int(i == which));
+    CkDqSeries f = ck_dq_series_of(n, center);
+    ck_env_count = saved;
+    if (which < 0) return f;
+    f = ck_dq_series_sum(f, ck_dq_part_of(n, -1, count, center), ck_num_int(-1));
+    ck_dq_idle(&f);
+    return f;
+}
+
+/* Il coefficiente di t^s (ln t)^log in f. */
+static CkNum ck_dq_coefficient(const CkDqSeries *f, CkNum s, int log) {
+    CkNum sum = ck_num_int(0);
+    for (int i = 0; i < f->count && ck_status == CK_ACCEPTED; i++) {
+        const CkDqStrand *p = &f->strand[i];
+        CkNum gap = ck_num_add(s, ck_num_neg(p->power)), value;
+        if (p->log != log) continue;
+        if (!p->step) {
+            if (ck_num_is_zero(gap)) sum = ck_num_add(sum, p->scale);
+            continue;
+        }
+        CkNum m = ck_num_mul(gap, ck_num_make(1, p->step));
+        if (!ck_num_is_int(m) || ck_num_cmp(m, ck_num_int(p->from)) < 0) continue;
+        if (!ck_rat_number(ck_eval_bound(p->term, p->index, ck_rat_poly(ck_poly_number(m))), &value)) {
+            ck_unsupported("a coefficient of a series is not a rational number");
+            return sum;
+        }
+        sum = ck_num_add(sum, ck_num_mul(value, p->scale));
+    }
+    return sum;
+}
+
+/* 603c, 603d. IL DOMINIO E LA CRESCITA
+ *
+ * Il coefficiente direttivo e il grado di q(m) / d(m), con q e d polinomi nella
+ * sola lettera var; 0 se non lo sono. */
+static int ck_dq_leading(CkRat value, int var, CkNum *lead, long long *degree) {
+    CkPoly side[2] = {value.num, value.den};
+    CkNum top[2];
+    int high[2] = {0, 0};
+    if (ck_status != CK_ACCEPTED || !value.num.count) return 0;
+    for (int i = 0; i < 2; i++) {
+        top[i] = ck_num_int(0);
+        for (int j = 0; j < side[i].count; j++) {
+            for (int v = 0; v < ck_var_count; v++) if (v != var && side[i].term[j].e[v]) return 0;
+            if (side[i].term[j].e[var] >= high[i]) high[i] = side[i].term[j].e[var], top[i] = side[i].term[j].coef;
+        }
+    }
+    *lead = ck_num_mul(top[0], ck_num_inv(top[1]));
+    *degree = high[0] - high[1];
+    return 1;
+}
+
+/* |v|^k. */
+static CkNum ck_dq_size_power(CkNum v, long long k) {
+    return ck_num_integer_power(ck_num_sign(v) < 0 ? ck_num_neg(v) : v, ck_num_int(k));
+}
+
+/* 603d. La crescita dell'albero n nell'indice index. */
+static CkDqGrowth ck_dq_growth(const CkNode *n, char index) {
+    CkDqGrowth none = {0, ck_num_int(1), 1}, a, b;
+    long long slope, shift, degree;
+    CkNum lead;
+    if (ck_status != CK_ACCEPTED || !ck_mentions(n, index)) return none;
+    int var = ck_var_letter(CK_DQ_COUNTER);
+    CkRat letter = ck_rat_poly(ck_poly_variable(var));
+    switch (n->kind) {
+    case CK_LETTER: return none;
+    case CK_NEG: return ck_dq_growth(n->a, index);
+    case CK_MUL: case CK_DIV:
+        a = ck_dq_growth(n->a, index);
+        b = ck_dq_growth(n->b, index);
+        if (n->kind == CK_DIV) {
+            if (!b.exact) break;
+            b.order = -b.order;
+            b.rate = ck_num_inv(b.rate);
+        }
+        return (CkDqGrowth){a.order + b.order, ck_num_mul(a.rate, b.rate), a.exact && b.exact};
+    case CK_ADD: case CK_SUB:
+        if (ck_dq_leading(ck_eval_bound(n, index, letter), var, &lead, &degree)) return none;
+        a = ck_dq_growth(n->a, index);
+        b = ck_dq_growth(n->b, index);
+        if (a.order != b.order) break;
+        return (CkDqGrowth){a.order, ck_num_cmp(a.rate, b.rate) > 0 ? a.rate : b.rate, 0};
+    case CK_POW:
+        if (!ck_mentions(n->a, index)) {
+            CkNum base = ck_dq_rational(n->a);
+            if (ck_status != CK_ACCEPTED || ck_num_is_zero(base) || !ck_affine(ck_eval_bound(n->b, index, letter), &slope, &shift)) break;
+            return (CkDqGrowth){0, ck_dq_size_power(base, slope), 1};
+        }
+        a = ck_dq_growth(n->a, index);
+        if (ck_mentions(n->b, index) || !ck_exponent(n->b, &slope) || slope < -CK_DQ_POWER || slope > CK_DQ_POWER || (slope < 0 && !a.exact)) break;
+        return (CkDqGrowth){a.order * slope, ck_num_integer_power(a.rate, ck_num_int(slope)), a.exact};
+    case CK_FACT:
+        if (!ck_affine(ck_eval_bound(n->a, index, letter), &slope, &shift) || slope < 1 || slope > CK_DQ_STEP) break;
+        return (CkDqGrowth){slope, ck_dq_size_power(ck_num_int(slope), slope), 1};
+    case CK_PROD: case CK_SUM:
+        if (ck_mentions(n->a, index) || ck_mentions(n->c, index) || !ck_affine(ck_eval_bound(n->b, index, letter), &slope, &shift) || slope < 1 || slope > CK_DQ_STEP) break;
+        if (!ck_dq_leading(ck_eval_bound(n->c, n->name, letter), var, &lead, &degree)) break;
+        if (n->kind == CK_SUM) return (CkDqGrowth){0, ck_num_int(1), 0};
+        return (CkDqGrowth){slope * degree, ck_num_mul(ck_dq_size_power(ck_num_int(slope), slope * degree), ck_dq_size_power(lead, slope)), 1};
+    default: break;
+    }
+    ck_unsupported("the growth of the coefficients of a series is not known");
+    return none;
+}
+
+/* 603c, 603d. f è definita su I e le sue serie vi convergono, con
+ * t = x - center. */
+static void ck_dq_series_domain(const CkOde *o, CkNum center, const CkDqSeries *f) {
+    CkNum low = ck_num_add(o->low, ck_num_neg(center)), high = ck_num_add(o->high, ck_num_neg(center));
+    int right = !o->low_infinite && ck_num_sign(low) >= 0, left = !o->high_infinite && ck_num_sign(high) <= 0;
+    int bounded = !o->low_infinite && !o->high_infinite;
+    if (ck_status != CK_ACCEPTED) return;
+    if (f->positive && !right) { ck_unsupported("a logarithm or a fractional power on an interval that is not to the right of its centre"); return; }
+    if (f->nonzero && !right && !left) { ck_unsupported("a negative power on an interval that contains its centre"); return; }
+    CkNum reach = ck_num_int(0);
+    if (bounded) {
+        reach = ck_num_sign(low) < 0 ? ck_num_neg(low) : low;
+        CkNum other = ck_num_sign(high) < 0 ? ck_num_neg(high) : high;
+        if (ck_num_cmp(other, reach) > 0) reach = other;
+    }
+    for (int i = 0; i < f->count && ck_status == CK_ACCEPTED; i++) {
+        const CkDqStrand *p = &f->strand[i];
+        if (!p->step) continue;
+        CkDqGrowth g = ck_dq_growth(p->term, p->index);
+        if (ck_status != CK_ACCEPTED) return;
+        if (g.order > 0 || (!g.order && (!bounded || ck_num_cmp(ck_num_mul(g.rate, ck_num_integer_power(reach, ck_num_int(p->step))), ck_num_int(1)) > 0)))
+            ck_unsupported("cannot establish that a power series converges on the whole interval");
+    }
+}
+
+/* =============================================================================
+ * 604. LE SOLUZIONI DATE DA SERIE DI POTENZE
+ * ============================================================================
+ *
+ * Il certificato
+ *
+ *     certificate ode-power-series
+ *     version 1
+ *     source N ...            \{y \in C^{n}(I) \mid ...\} = \{x \mapsto F \mid c_1, c_2 \in \mathbb{R}\}
+ *     answer N ...            F, se la sorgente è una richiesta
+ *     center 0                x_0
+ *     late 1                  H (604b)
+ *     claim true              oppure false residual i s l, false initial i j,
+ *                             false dimension
+ *     end
+ *
+ * IL TEOREMA. Sia S l'insieme delle soluzioni su I di L(y) = 0, di ordine n, con m
+ * condizioni iniziali su derivate distinte in un punto, e F = { f_0 + c_1 f_1 + ... +
+ * c_k f_k }, dove le f_i sono somme di filoni in t = x - x_0. S = F se:
+ *
+ *   604a. le f_i sono definite su I e le loro serie vi convergono (603c, 603d); P_n
+ *         non si annulla su I;
+ *   604b. L(f_i) = 0: il coefficiente di ogni t^u (ln t)^l in L(f_i) è zero. Per gli
+ *         u più piccoli si calcola uno per uno. Dagli altri in poi contano solo le
+ *         serie. Sia K un multiplo comune dei passi: in u = u_0 + K N i coefficienti
+ *         delle serie sono espressioni in N, e l'algebra dei capitoli 8 e 9, che conosce
+ *         i fattoriali, i prodotti e le somme fino a N, li riduce a poche
+ *         quantità comuni: la loro combinazione deve essere identicamente zero,
+ *         con i divisori mai nulli per N >= 0. H sposta in avanti u_0, finché
+ *         nessun prodotto comincia dopo la sua fine;
+ *   604c. f_0 ha i dati iniziali e le altre f_i li hanno nulli. I dati devono stare in
+ *         x_0: lì la derivata j-esima è j! per il coefficiente di t^j;
+ *   604d. k = n - m e le f_i, per i > 0, sono indipendenti: i loro vettori di
+ *         coefficienti hanno rango k. Basta, perché una somma di t^s e t^s ln t con
+ *         tutti i coefficienti non è nulla in nessun intervallo se uno di
+ *         essi non è zero (è analitica per t > 0, e vince il primo termine).
+ *
+ * S è uno spazio affine di dimensione n - m (P_n non si annulla, esistenza e
+ * unicità), F ne è un sottospazio della stessa dimensione: coincidono. Per G in S
+ * bastano 604a, 604b e 604c.
+ *
+ * Una confutazione mostra un coefficiente di L(f_i) o un dato iniziale di f_i che non
+ * torna, allora F non è contenuto in S; o k < n - m, e F ha dimensione troppo
+ * piccola. */
+
+/* Le tesi di un certificato ode-power-series. */
+enum { CK_DQ_SERIES_HOLDS, CK_DQ_SERIES_RESIDUAL, CK_DQ_SERIES_INITIAL, CK_DQ_SERIES_DIMENSION };
+
+/* Un certificato ode-power-series, come è stato letto. */
+typedef struct {
+    CkOde o;
+    CkNum center;
+    int constants, member;      /* k; member: la tesi è G in S */
+    const CkNode *function;     /* F, con le costanti nelle lettere 'A', 'B', ... */
+    long long late;
+    int thesis;                 /* CK_DQ_SERIES_HOLDS, ... */
+    long long which, order;     /* i; l oppure j */
+    CkNum where;                /* s */
+} CkDqPowerSeries;
+
+/* 604b. Il coefficiente di t^u (ln t)^log in L(f), con log 0 o 1. */
+static CkNum ck_dq_residual(const CkDqPowers *L, const CkDqSeries *f, CkNum u, int log) {
+    CkNum sum = ck_num_int(0), q = sum, d = sum;
+    for (int e = L->low; e <= L->high && ck_status == CK_ACCEPTED; e++) {
+        CkNum s = ck_num_add(u, ck_num_int(-e)), plain = ck_dq_coefficient(f, s, log), logarithmic = log ? ck_num_int(0) : ck_dq_coefficient(f, s, 1);
+        CkRat slope, value = ck_dq_exchange(L, e, ck_rat_poly(ck_poly_number(s)), &slope);
+        if (ck_status != CK_ACCEPTED || !ck_rat_number(value, &q) || !ck_rat_number(slope, &d)) return sum;
+        sum = ck_num_add(sum, ck_num_add(ck_num_mul(q, plain), ck_num_mul(d, logarithmic)));
+    }
+    return sum;
+}
+
+/* 604b. Come ck_dq_residual() in u + K N, con le sole serie. */
+static CkRat ck_dq_late_residual(const CkDqPowers *L, const CkDqSeries *f, CkNum u, long long K, int log) {
+    CkRat sum = ck_rat_int(0), N = ck_rat_poly(ck_poly_variable(ck_var_letter(CK_DQ_COUNTER)));
+    for (int e = L->low; e <= L->high; e++) {
+        CkNum at = ck_num_add(u, ck_num_int(-e));
+        CkRat slope, value = ck_dq_exchange(L, e, ck_rat_add(ck_rat_poly(ck_poly_number(at)), ck_rat_mul(ck_rat_int(K), N), 0), &slope);
+        for (int i = 0; i < f->count && ck_status == CK_ACCEPTED; i++) {
+            const CkDqStrand *p = &f->strand[i];
+            if (!p->step || p->log < log) continue;
+            CkNum m = ck_num_mul(ck_num_add(at, ck_num_neg(p->power)), ck_num_make(1, p->step));
+            if (!ck_num_is_int(m)) continue;
+            CkRat index = ck_rat_add(ck_rat_poly(ck_poly_number(m)), ck_rat_mul(ck_rat_int(K / p->step), N), 0);
+            CkRat c = ck_rat_mul(ck_rat_poly(ck_poly_number(p->scale)), ck_eval_bound(p->term, p->index, index));
+            sum = ck_rat_add(sum, ck_rat_mul(p->log == log ? value : slope, c), 0);
+        }
+    }
+    return sum;
+}
+
+/* 604b. I prodotti e le somme usati per N >= 0 non sono mai vuoti a rovescio, e
+ * nessun divisore, scritto o nascosto nei loro termini, si annulla. */
+static void ck_dq_late_defined(void) {
+    for (int v = 0; v < ck_var_count && ck_status == CK_ACCEPTED; v++) {
+        CkVar x = ck_vars[v];
+        if (x.kind != CK_VAR_BIG) continue;
+        if (x.offset < x.lower - 1) { ck_unsupported("a product or a sum of the general term starts after its end"); return; }
+        if (x.offset - x.lower >= CK_DQ_HORIZON || x.dilation > CK_MAX_EXTRA) { ck_unsupported("a product with too many terms to check one by one"); return; }
+        ck_record_from = 0;
+        for (long long k = x.lower; k <= x.offset && ck_status == CK_ACCEPTED; k++) ck_eval_body(x.node, ck_rat_int(k));
+        ck_record_from = 1;
+        for (long long i = 0; i < x.dilation && ck_status == CK_ACCEPTED; i++) ck_eval_term(x.node, x.dilation, 0, x.offset - i);
+    }
+    for (int i = 0; i < ck_divisor_count && ck_status == CK_ACCEPTED; i++) {
+        long long where;
+        if (ck_never_zero(ck_divisors[i].value, ck_divisors[i].from, &where, 0) != 1) ck_unsupported("cannot establish that a divisor of the general term never vanishes");
+    }
+}
+
+/* 604b. L(f) = 0. In *top l'esponente dal quale restano le sole serie. */
+static void ck_dq_series_solves(const CkDqPowers *L, const CkDqSeries *f, long long late, int final) {
+    long long K = 1;
+    int endless = 0;
+    CkNum top = ck_num_int(0), bottom = top;
+    for (int i = 0; i < f->count && ck_status == CK_ACCEPTED; i++) {
+        const CkDqStrand *p = &f->strand[i];
+        CkNum start = ck_num_add(p->power, ck_num_int(p->step * p->from));
+        if (p->log > 1) { ck_unsupported("a square of the logarithm in a solution"); return; }
+        if (!i || ck_num_cmp(start, top) > 0) top = start;
+        if (!i || ck_num_cmp(start, bottom) < 0) bottom = start;
+        if (p->step) {
+            endless = 1;
+            K = K / (long long)ck_gcd(K, p->step) * p->step;
+        }
+    }
+    if (ck_status != CK_ACCEPTED) return;
+    if (K > CK_DQ_STEP * CK_DQ_STEP) { ck_unsupported("the steps of the series have no small common multiple"); return; }
+    for (int i = 0; i < f->count && ck_status == CK_ACCEPTED; i++) {
+        /* Una classe di esponenti modulo 1, una volta sola. */
+        int seen = 0;
+        CkNum base = f->strand[i].power;
+        for (int j = 0; j < i; j++) seen |= ck_num_is_int(ck_num_add(base, ck_num_neg(f->strand[j].power)));
+        if (seen) continue;
+        CkNum first = ck_num_add(ck_num_floor(ck_num_add(bottom, ck_num_neg(base))), ck_num_int(L->low));
+        CkNum last = ck_num_add(ck_num_floor(ck_num_add(top, ck_num_neg(base))), ck_num_int(L->high + 1 + late));
+        if (ck_num_cmp(ck_num_add(last, ck_num_neg(first)), ck_num_int(CK_DQ_HORIZON)) > 0) { ck_unsupported("too many exponents to check one by one"); return; }
+        for (CkNum j = first; ck_num_cmp(j, last) <= 0 && ck_status == CK_ACCEPTED; j = ck_num_add(j, ck_num_int(1)))
+            for (int log = 0; log < 2; log++)
+                if (!ck_num_is_zero(ck_dq_residual(L, f, ck_num_add(base, j), log)) && final) ck_reject("a series of the family does not satisfy the equation");
+        for (long long j = 1; j <= K && endless && ck_status == CK_ACCEPTED; j++)
+            for (int log = 0; log < 2; log++) {
+                CkPoly gap = ck_dq_late_residual(L, f, ck_num_add(base, ck_num_add(last, ck_num_int(j))), K, log).num;
+                if (final && ck_status == CK_ACCEPTED && (ck_poly_at_sign(gap, 1).count || ck_poly_at_sign(gap, -1).count))
+                    ck_unsupported("the general coefficient of the equation does not reduce to zero");
+            }
+    }
+}
+
+/* 604d. Aggiunge un vettore di k componenti alla base ridotta (rank righe) se è
+ * indipendente da essa, e ritorna il nuovo rango. */
+static int ck_dq_extend(CkNum basis[][CK_ODE_MAX_ORDER], int rank, int k, CkNum v[]) {
+    for (int r = 0; r < rank; r++) {
+        int lead = 0;
+        while (ck_num_is_zero(basis[r][lead])) lead++;
+        CkNum ratio = ck_num_neg(ck_num_mul(v[lead], ck_num_inv(basis[r][lead])));
+        for (int i = 0; i < k; i++) v[i] = ck_num_add(v[i], ck_num_mul(ratio, basis[r][i]));
+    }
+    int nonzero = 0;
+    for (int i = 0; i < k; i++) nonzero |= !ck_num_is_zero(v[i]);
+    if (nonzero) for (int i = 0; i < k; i++) basis[rank][i] = v[i];
+    return rank + nonzero;
+}
+
+/* 604d. Le funzioni f_1, ..., f_k sono indipendenti: si guardano i primi
+ * coefficienti di ogni filone. */
+static void ck_dq_series_independent(const CkDqSeries f[], int k) {
+    CkNum basis[CK_ODE_MAX_ORDER][CK_ODE_MAX_ORDER], v[CK_ODE_MAX_ORDER];
+    int rank = 0;
+    for (int i = 0; i < k; i++)
+        for (int j = 0; j < f[i].count && rank < k; j++)
+            for (long long m = 0; m <= (f[i].strand[j].step ? CK_DQ_STEP : 0) && rank < k && ck_status == CK_ACCEPTED; m++) {
+                const CkDqStrand *p = &f[i].strand[j];
+                CkNum s = ck_num_add(p->power, ck_num_int(p->step * (p->from + m)));
+                for (int g = 0; g < k; g++) v[g] = ck_dq_coefficient(&f[g], s, p->log);
+                rank = ck_dq_extend(basis, rank, k, v);
+            }
+    if (rank < k && ck_status == CK_ACCEPTED) ck_unsupported("cannot establish that the functions of the family are independent");
+}
+
+/* 604c. Il dato iniziale numero j di o per f, meno quello richiesto se given. */
+static CkNum ck_dq_initial_gap(const CkDqPowerSeries *q, const CkDqSeries *f, int j, int given) {
+    long long k = q->o.initial_order[j];
+    CkNum value = ck_num_mul(ck_num_product_progression(1, k, 1), ck_dq_coefficient(f, ck_num_int(k), 0));
+    return given ? ck_num_add(value, ck_num_neg(ck_dq_rational(q->o.initial_value[j]))) : value;
+}
+
+/* 604. Una valutazione del certificato; con final = 0 è di prova (13f). */
+static void ck_dq_power_series_pass(const CkDqPowerSeries *q, int final) {
+    CkDqPowers L;
+    CkDqSeries f[CK_ODE_MAX_ORDER + 1];
+    int k = q->constants, degree;
+    ck_dq_powers(&q->o, q->center, &L, !q->member);
+    if (ck_status != CK_ACCEPTED) return;
+    if (!ck_dq_affine_letters(q->function, 'A', 'P', &degree)) { ck_unsupported("the family is not linear in its constants"); return; }
+    if (q->o.initials && !ck_ode_data_distinct(&q->o)) return;
+    if (q->o.initials && !ck_num_same(q->o.initial_point[0], q->center)) { ck_unsupported("the initial conditions are not at the centre of the series"); return; }
+
+    /* D'ora in poi le quantità dipendono da N, come in un'induzione. */
+    ck_real = 0;
+    ck_variable = CK_DQ_COUNTER;
+    ck_env_count = 0;
+    for (int i = 0; i <= k && ck_status == CK_ACCEPTED; i++) {
+        f[i] = ck_dq_part_of(q->function, i - 1, k, q->center);
+        ck_dq_series_domain(&q->o, q->center, &f[i]);
+    }
+    CkDqSeries idle = ck_dq_idle(&f[0]);
+    if (q->thesis == CK_DQ_SERIES_RESIDUAL || q->thesis == CK_DQ_SERIES_INITIAL) {
+        const CkDqSeries *g = &f[q->which];
+        CkNum gap = q->thesis == CK_DQ_SERIES_INITIAL ? ck_dq_initial_gap(q, g, (int)q->order, !q->which) : ck_dq_residual(&L, g, q->where, (int)q->order);
+        for (int i = 0; i < g->count; i++) if (g->strand[i].log > 1) ck_unsupported("a square of the logarithm in a solution");
+        if (final && ck_status == CK_ACCEPTED && ck_num_is_zero(gap)) ck_reject("the condition named by the refutation holds");
+    } else if (q->thesis == CK_DQ_SERIES_DIMENSION) {
+        if (final && k >= q->o.order - q->o.initials) ck_reject("the family has as many constants as the solution set");
+    } else {
+        ck_dq_record();
+        ck_record_from = 0;
+        /* Le serie moltiplicate per zero: ogni loro termine deve essere definito. */
+        for (int i = 0; i < idle.count; i++) {
+            CkDqSeries alone = {.count = 1, .strand = idle.strand + i};
+            ck_dq_series_solves(&L, &alone, q->late, final);
+        }
+        for (int i = 0; i <= k; i++) {
+            ck_dq_series_solves(&L, &f[i], q->late, final);
+            for (int j = 0; j < q->o.initials && ck_status == CK_ACCEPTED; j++)
+                if (!ck_num_is_zero(ck_dq_initial_gap(q, &f[i], j, !i)) && final) ck_reject("a series of the family does not satisfy an initial condition");
+        }
+        if (final && !q->member) {
+            if (k != q->o.order - q->o.initials) ck_reject("the family does not have as many constants as the solution set");
+            ck_dq_series_independent(f + 1, k);
+        }
+        if (final) ck_dq_late_defined();
+    }
+    ck_recording = 0;
+}
+
+/* Legge F, "\{x \mapsto G \mid c_1, c_2 \in \mathbb{R}\}" o, senza graffe,
+ * "(x \mapsto G)". */
+static int ck_dq_series_family(const char *text, int braces, CkLaWork *work, CkDqPowerSeries *q) {
+    CkLaSource s = {.at = text, .work = work};
+    CkDqNames names = {0};
+    const char *bar;
+    if (!ck_dq_family_names(&s, braces, &names, &bar)) return 0;
+    q->constants = names.count;
+    return (q->function = ck_dq_formula(&s, &names)) != NULL && ck_ob_family_close(&s, braces, bar);
+}
+
+/* =============================================================================
+ * 605. GLI SVILUPPI DELLE SOLUZIONI IN UN PUNTO
+ * ============================================================================
+ *
+ * Il certificato
+ *
+ *     certificate ode-expansion
+ *     version 1
+ *     source N ...
+ *     answer N ...            i valori delle lettere, per una richiesta
+ *     roots 1/3 0             gli zeri del polinomio indiciale, il più grande prima
+ *     claim true              oppure false
+ *     end
+ *
+ * riguarda un enunciato Q y_1, y_2 \in S (A), con Q uno tra \forall ed \exists, S
+ * l'insieme delle soluzioni su I di un'equazione lineare omogenea di ordine n = 1 o 2,
+ * con eventuali condizioni iniziali, e A una congiunzione di limiti
+ *
+ *     \lim_{x \to x_0^{+}} \frac{E(x, y_1(x), y_2(x))}{(x - x_0)^{p}} = 0,
+ *
+ * con E affine nelle y_j, a coefficienti somme finite di t^s (ln t)^l. Oppure una
+ * richiesta \{(a_0, ..., a_k) \in \mathbb{R}^{k+1} \mid Q y \in S (A)\}, con E affine
+ * anche nelle a_i.
+ *
+ * IL TEOREMA. Se x_0 è ordinario o singolare regolare e P_n non si annulla su I,
+ * vicino a x_0 le soluzioni sono le combinazioni di due sole, u_1 e u_2 (Frobenius), somme
+ * di serie convergenti
+ *
+ *     u_1 = t^{r_1} sum_j a_j t^j,     u_2 = C u_1 ln t + t^{r_2} sum_j b_j t^j,
+ *
+ * con r_1 >= r_2 gli zeri di q_low, a_0 = 1, e b_0 = 1 (b_0 = 0 e C = 1 se r_1 = r_2). I
+ * coefficienti si ricavano uno dopo l'altro da L(u) = 0:
+ *
+ *   605a. q_low(s) a_s = - sum_{i >= 1} q_{low+i}(s - i) a_{s-i}, e per u_2 si toglie anche
+ *         C sum_{i >= 0} q_{low+i}'(s - i) a_{s-i}. Se r_1 - r_2 è un intero positivo,
+ *         per s = r_1 il primo membro è zero e l'equazione dà C; b_{r_1} è libero,
+ *         e si prende 0.
+ *
+ * Una combinazione finita di t^s (ln t)^l distinte, divisa per t^p, tende a zero se e
+ * solo se sono zero tutti i coefficienti con s <= p, e il resto dello sviluppo è
+ * trascurabile. Quindi ogni limite dice che un numero finito di forme lineari nei
+ * coefficienti di y_1, y_2 rispetto a u_1, u_2, e nelle a_i, è zero: A è un sistema
+ * lineare, e l'enunciato si decide con l'eliminazione.
+ *
+ *   605b. Le condizioni iniziali, in x_0 ordinario, sono altre equazioni lineari: K. Ogni
+ *         soluzione di K dà davvero un elemento di S.
+ *   605c. \forall: ogni soluzione di K risolve A. Ridotte le righe di A con quelle di K,
+ *         non deve restare nessun coefficiente delle y_j.
+ *   605d. \exists: K e A insieme hanno una soluzione. Si eliminano i coefficienti delle
+ *         y_j anche con le righe di A.
+ *   605e. Le righe che restano riguardano le sole a_i. Senza a_i dicono 0 = 0 o
+ *         altro. In una richiesta la risposta le risolve, ed è la sola se hanno
+ *         rango pari al numero delle a_i. */
+
+#define CK_DQ_LIMITS 4                            /* i limiti di un enunciato */
+#define CK_DQ_UNKNOWNS (3 * 2 + CK_DQ_NAMES + 1)  /* le colonne: i coefficienti delle y_j, le a_i, il termine noto */
+
+/* Un certificato ode-expansion, come è stato letto. */
+typedef struct {
+    CkOde o;
+    int every, functions, letters;                 /* \forall o \exists; le y_j; le a_i */
+    int sided, limits;                             /* x \to x_0^{+} */
+    CkNum center, root[2];
+    const CkNode *top[CK_DQ_LIMITS], *below[CK_DQ_LIMITS];
+    const CkNode *value[CK_DQ_NAMES];              /* i valori della risposta */
+    int truth;
+} CkDqExpansion;
+
+/* Legge \lim_{x \to p} N = 0 e lo aggiunge a *q; N è scritto come una frazione. */
+static int ck_dq_limit(CkLaSource *s, CkDqNames *names, CkDqExpansion *q) {
+    CkNum point;
+    int name, braces, sided;
+    if (q->limits == CK_DQ_LIMITS || !ck_la_take(s, "\\lim") || !ck_la_take(s, "_") || !ck_la_take(s, "{") || !ck_lp_bound_letter(s, &name) || !ck_la_take(s, "\\to")) return 0;
+    /* Il punto è scritto prima di ^{+}, che il lettore dei numeri non conosce. */
+    const char *close = s->at, *side = NULL;
+    for (int depth = 0; *close && (depth || *close != '}'); close++) {
+        depth += (*close == '{') - (*close == '}');
+        if (!depth && *close == '^') side = close;
+    }
+    sided = side != NULL;
+    char *text = ck_ob_copy(s->work, s->at, (size_t)((sided ? side : close) - s->at));
+    if (!text) return 0;
+    CkLaSource part = {.at = text, .work = s->work};
+    int read = ck_ob_number(&part, &point) && ck_ob_finished(&part);
+    free(text);
+    s->at = sided ? side + 1 : close;
+    if (!read) return 0;
+    if (sided) {
+        braces = ck_la_take(s, "{");
+        if (!ck_la_take(s, "+") || (braces && !ck_la_take(s, "}"))) return 0;
+    }
+    if (!ck_la_take(s, "}") || (q->limits && (!ck_num_same(point, q->center) || sided != q->sided))) return 0;
+    q->center = point;
+    q->sided = sided;
+    names->variable = name;
+    CkScReader reader = {.input = *s, .tuple = 1, .rounding = 1, .divisibility = 1, .bound_atom = ck_dq_atom, .bound_context = names, .bound_operator = ck_dq_operator};
+    const CkNode *n = ck_sc_product_source(&reader);
+    CkNum zero;
+    *s = reader.input;
+    if (!n || n->kind != CK_DIV || !ck_sc_tree_room(s->work, n, 0) || !ck_la_take(s, "=") || !ck_ob_number(s, &zero) || !ck_num_is_zero(zero)) return 0;
+    q->top[q->limits] = n->a;
+    q->below[q->limits++] = n->b;
+    return 1;
+}
+
+/* Legge un elenco di nomi separati da virgole. */
+static int ck_dq_name_list(CkLaSource *s, CkDqNames *names) {
+    do {
+        if (names->count == CK_DQ_NAMES || !ck_ob_name(s, names->name[names->count])) return 0;
+        for (int j = 0; j < names->count; j++) if (!strcmp(names->name[j], names->name[names->count])) return 0;
+        names->count++;
+    } while (ck_la_take(s, ","));
+    return 1;
+}
+
+/* Legge Q y_1, y_2 \in S (A). I nomi delle a_i, letti prima, passano dopo quelli delle
+ * funzioni. */
+static int ck_dq_quantified(CkLaSource *s, const CkDqNames *letters, CkDqExpansion *q) {
+    CkDqNames names = {0};
+    q->every = ck_la_take(s, "\\forall");
+    if ((!q->every && !ck_la_take(s, "\\exists")) || !ck_dq_name_list(s, &names) || names.count > 3 || !ck_la_take(s, "\\in") || !ck_dq_read_set(s, &q->o)) return 0;
+    q->functions = names.functions = names.count;
+    q->letters = letters->count;
+    for (int i = 0; i < letters->count; i++) {
+        for (int j = 0; j < names.functions; j++) if (!strcmp(names.name[j], letters->name[i])) return 0;
+        if (names.count == CK_DQ_NAMES) return 0;
+        memcpy(names.name[names.count++], letters->name[i], sizeof names.name[0]);
+    }
+    if (!ck_ob_delimiter(s, "(", 1)) return 0;
+    do if (!ck_dq_limit(s, &names, q)) return 0; while (ck_la_take(s, "\\land"));
+    return ck_ob_delimiter(s, ")", 0);
+}
+
+/* Legge l'enunciato, o la richiesta con la sua risposta "\{(v_0, ..., v_k)\}", che
+ * può essere anche il secondo membro di un'uguaglianza. */
+static int ck_dq_expansion_source(const char *source, const char *answer, CkLaWork *work, CkDqExpansion *q) {
+    CkLaSource s = {.at = source, .work = work}, tuple;
+    CkDqNames letters = {0};
+    CkObScope closed = {0};
+    long long size = 1;
+    /* Prima del quantificatore può esserci \displaystyle, che è uno spazio. */
+    ck_la_space(&s);
+    if (ck_la_command_at(s.at, "\\forall") || ck_la_command_at(s.at, "\\exists")) return !*answer && ck_dq_quantified(&s, &letters, q) && ck_ob_finished(&s);
+    if (!ck_ob_delimiter(&s, "\\{", 1)) return 0;
+    int several = ck_ob_delimiter(&s, "(", 1);
+    if (!ck_dq_name_list(&s, &letters) || (several && !ck_ob_delimiter(&s, ")", 0)) || !ck_la_take(&s, "\\in") || !ck_la_take(&s, "\\mathbb{R}") ||
+        (several && (!ck_la_take(&s, "^{") || !ck_la_bound_integer(&s, &size, 0, 0) || !ck_la_take(&s, "}"))) || size != letters.count ||
+        !ck_la_take(&s, "\\mid") || !ck_dq_quantified(&s, &letters, q) || !ck_ob_delimiter(&s, "\\}", 0)) return 0;
+    if (*answer) {
+        if (!ck_ob_finished(&s)) return 0;
+        tuple = (CkLaSource){.at = answer, .work = work};
+    } else {
+        if (!ck_la_take(&s, "=")) return 0;
+        tuple = s;
+    }
+    if (!ck_ob_delimiter(&tuple, "\\{", 1) || (several && !ck_ob_delimiter(&tuple, "(", 1))) return 0;
+    for (int i = 0; i < letters.count; i++)
+        if ((i && !ck_la_take(&tuple, ",")) || !(q->value[i] = ck_ob_expression(&tuple, &closed))) return 0;
+    return (!several || ck_ob_delimiter(&tuple, ")", 0)) && ck_ob_delimiter(&tuple, "\\}", 0) && ck_ob_finished(&tuple);
+}
+
+/* 605a. sum_{i >= first} q_{low+i}^{(slope)}(s - i) a_{j-i}, con s = r + j. */
+static CkNum ck_dq_feedback(const CkDqPowers *L, const CkNum a[], int j, CkNum s, int first, int slope) {
+    CkNum sum = ck_num_int(0), v = sum;
+    for (int i = first; i <= L->high - L->low && i <= j && ck_status == CK_ACCEPTED; i++) {
+        CkRat change, value = ck_dq_exchange(L, L->low + i, ck_rat_poly(ck_poly_number(ck_num_add(s, ck_num_int(-i)))), &change);
+        if (ck_rat_number(slope ? change : value, &v)) sum = ck_num_add(sum, ck_num_mul(v, a[j - i]));
+    }
+    return sum;
+}
+
+/* q_low(s), o la sua derivata con slope. */
+static CkNum ck_dq_indicial(const CkDqPowers *L, CkNum s, int slope) {
+    CkNum v = ck_num_int(0);
+    CkRat change, value = ck_dq_exchange(L, L->low, ck_rat_poly(ck_poly_number(s)), &change);
+    (void)ck_rat_number(slope ? change : value, &v);
+    return v;
+}
+
+/* 605a. Mette in u[0], u[1] gli sviluppi di u_1 e u_2 fino all'esponente limit
+ * compreso. */
+static void ck_dq_local_basis(const CkDqExpansion *q, const CkDqPowers *L, CkNum limit, CkDqSeries u[2]) {
+    static const char far[] = "an expansion with too many terms";
+    int n = L->order;
+    CkNum one = ck_num_int(1), zero = ck_num_int(0), log = zero;
+    CkNum gap = n == 2 ? ck_num_add(q->root[0], ck_num_neg(q->root[1])) : zero;
+    int resonant = n == 2 && ck_num_is_int(gap), N = 0;
+    if (resonant) {
+        if (ck_num_cmp(gap, ck_num_int(CK_DQ_STRANDS)) > 0) { ck_unsupported(far); return; }
+        N = (int)ck_num_top(gap);
+    }
+    CkNum a[CK_DQ_STRANDS], b[CK_DQ_STRANDS];
+    for (int which = 0; which < n && ck_status == CK_ACCEPTED; which++) {
+        CkNum r = q->root[which], *c = which ? b : a;
+        u[which] = ck_dq_series_empty();
+        for (int j = 0; ck_status == CK_ACCEPTED; j++) {
+            CkNum s = ck_num_add(r, ck_num_int(j)), sum, lead;
+            /* C si conosce solo arrivati a r_1: fin lì u_2 si calcola comunque. */
+            if (ck_num_cmp(s, limit) > 0 && !(which && resonant && j <= N)) break;
+            if (j == CK_DQ_STRANDS) { ck_unsupported(far); return; }
+            sum = j ? ck_num_neg(ck_dq_feedback(L, c, j, s, 1, 0)) : zero;
+            if (!j) c[j] = which && resonant && !N ? zero : one;
+            if (which && resonant && j == N) {
+                log = N ? ck_num_mul(sum, ck_num_inv(ck_dq_indicial(L, s, 1))) : one;
+                if (N) c[j] = zero;
+            } else if (j) {
+                if (which && resonant && j > N) sum = ck_num_add(sum, ck_num_neg(ck_num_mul(log, ck_dq_feedback(L, a, j - N, s, 0, 1))));
+                lead = ck_dq_indicial(L, s, 0);
+                if (ck_num_is_zero(lead)) { ck_reject("the roots of the indicial polynomial are not in decreasing order"); return; }
+                c[j] = ck_num_mul(sum, ck_num_inv(lead));
+            }
+            if (ck_num_cmp(s, limit) > 0) continue;
+            ck_dq_strand_add(&u[which], (CkDqStrand){.power = s, .scale = c[j]});
+            if (which && resonant && j >= N) ck_dq_strand_add(&u[which], (CkDqStrand){.power = s, .scale = ck_num_mul(log, a[j - N]), .log = 1});
+        }
+    }
+}
+
+/* Il sistema lineare di 605: ogni riga è il coefficiente di t^power (ln t)^log di
+ * un limite. */
+typedef struct {
+    int count, columns;
+    CkNum power[CK_DQ_HORIZON];
+    int log[CK_DQ_HORIZON];
+    CkNum (*row)[CK_DQ_UNKNOWNS];
+} CkDqSystemRows;
+
+/* Aggiunge f, moltiplicata per l'incognita column, alle righe da first in poi; oltre
+ * t^limit non conta. */
+static void ck_dq_rows_add(CkDqSystemRows *m, int first, int column, const CkDqSeries *f, CkNum limit) {
+    for (int i = 0; i < f->count && ck_status == CK_ACCEPTED; i++) {
+        const CkDqStrand *p = &f->strand[i];
+        int r = first;
+        if (ck_num_cmp(p->power, limit) > 0) continue;
+        while (r < m->count && (m->log[r] != p->log || !ck_num_same(m->power[r], p->power))) r++;
+        if (r == CK_DQ_HORIZON) { ck_unsupported("too many powers in the limits of a statement"); return; }
+        if (r == m->count) {
+            m->count++;
+            m->power[r] = p->power;
+            m->log[r] = p->log;
+            for (int c = 0; c < m->columns; c++) m->row[r][c] = ck_num_int(0);
+        }
+        m->row[r][column] = ck_num_add(m->row[r][column], p->scale);
+    }
+}
+
+/* Riduce la riga v con la riga pivot, che ha il suo primo elemento in lead. */
+static void ck_dq_row_reduce(CkNum v[], const CkNum pivot[], int lead, int columns) {
+    if (ck_num_is_zero(v[lead])) return;
+    CkNum ratio = ck_num_neg(ck_num_mul(v[lead], ck_num_inv(pivot[lead])));
+    for (int c = 0; c < columns; c++) v[c] = ck_num_add(v[c], ck_num_mul(ratio, pivot[c]));
+}
+
+/* 605b-605e. Decide l'enunciato dalle righe, le prime given delle quali sono K; le
+ * prime owned colonne sono i coefficienti delle y_j. */
+static int ck_dq_rows_decide(const CkDqExpansion *q, CkDqSystemRows *m, int given, int owned) {
+    int pivot[CK_DQ_UNKNOWNS], lead[CK_DQ_UNKNOWNS], pivots = 0, rank = 0, truth = 1;
+    CkNum value[CK_DQ_NAMES];
+    for (int i = 0; i < q->letters; i++) value[i] = ck_dq_rational(q->value[i]);
+    for (int r = 0; r < m->count && ck_status == CK_ACCEPTED; r++) {
+        CkNum *v = m->row[r];
+        for (int p = 0; p < pivots; p++) ck_dq_row_reduce(v, m->row[pivot[p]], lead[p], m->columns);
+        int c = 0, end = owned + q->letters;
+        while (c < end && ck_num_is_zero(v[c])) c++;
+        if (r >= given && q->every && c < owned) { truth = 0; continue; }          /* 605c */
+        if (c < owned) { pivot[pivots] = r; lead[pivots++] = c; continue; }        /* 605b, 605d */
+        /* 605e. La riga riguarda le sole a_i: la risposta la soddisfa? */
+        CkNum at = v[end];
+        for (int i = 0; i < q->letters; i++) at = ck_num_add(at, ck_num_mul(v[owned + i], value[i]));
+        if (!ck_num_is_zero(at)) truth = 0;
+        if (c < end) { pivot[pivots] = r; lead[pivots++] = c; rank++; }
+    }
+    return truth && rank == q->letters;
+}
+
+/* 605. Una valutazione del certificato: tutti i conti sono su numeri. */
+static void ck_dq_expansion_pass(const CkDqExpansion *q) {
+    const CkOde *o = &q->o;
+    CkDqPowers L;
+    CkNum limit[CK_DQ_LIMITS], needed = ck_num_int(0);
+    CkDqSeries part[CK_DQ_LIMITS][CK_DQ_NAMES + 1], u[2];
+    int names = q->functions + q->letters, n = o->order, owned = q->functions * n, degree;
+    if (n > 2) { ck_unsupported("an expansion of the solutions of an equation of order higher than two"); return; }
+    if (q->sided ? o->low_infinite || !ck_num_same(o->low, q->center) : !ck_ode_inside(o, q->center)) {
+        ck_unsupported("the limit is neither at the left end of the interval, from the right, nor at a point inside it");
+        return;
+    }
+    ck_dq_powers(o, q->center, &L, 1);
+    if (ck_status != CK_ACCEPTED) return;
+    if (L.low + n < 0 || L.low + n >= CK_DQ_ROWS || ck_num_is_zero(L.c[n][L.low + n])) { ck_unsupported("the point is an irregular singular point of the equation"); return; }
+
+    /* Le radici: q_low(s) = c_2 s (s - 1) + c_1 s + c_0, oppure c_1 s + c_0. */
+    CkNum c[3] = {ck_num_int(0), ck_num_int(0), ck_num_int(0)}, sum, product;
+    for (int i = 0; i <= n; i++) if (L.low + i >= 0) c[i] = L.c[i][L.low + i];
+    sum = n == 2 ? ck_num_mul(ck_num_add(c[2], ck_num_neg(c[1])), ck_num_inv(c[2])) : ck_num_neg(ck_num_mul(c[0], ck_num_inv(c[1])));
+    product = ck_num_mul(c[0], ck_num_inv(c[n]));
+    if (n == 2 ? !ck_num_same(sum, ck_num_add(q->root[0], q->root[1])) || !ck_num_same(product, ck_num_mul(q->root[0], q->root[1])) || ck_num_cmp(q->root[0], q->root[1]) < 0
+               : !ck_num_same(sum, q->root[0])) { ck_reject("the roots of the indicial polynomial are wrong"); return; }
+
+    /* I limiti: E = sum_j A_j y_j + sum_i B_i a_i + D, e il divisore t^p. */
+    ck_real = 0;
+    ck_env_count = 0;
+    for (int l = 0; l < q->limits && ck_status == CK_ACCEPTED; l++) {
+        CkDqSeries below = ck_dq_series_of(q->below[l], q->center);
+        if (ck_status != CK_ACCEPTED) return;
+        if (!ck_dq_affine_letters(q->top[l], 'A', (char)('A' + names - 1), &degree)) { ck_unsupported("a limit is not linear in the solutions and in the letters"); return; }
+        if (below.count != 1 || below.strand[0].log || below.strand[0].step) { ck_unsupported("a limit whose divisor is not a power"); return; }
+        limit[l] = below.strand[0].power;
+        if (below.positive && !q->sided) { ck_unsupported("a fractional power on both sides of its centre"); return; }
+        for (int i = 0; i <= names; i++) {
+            part[l][i] = ck_dq_part_of(q->top[l], i < names ? i : -1, names, q->center);
+            if (part[l][i].positive && !q->sided) { ck_unsupported("a logarithm or a fractional power on both sides of its centre"); return; }
+            for (int k = 0; k < part[l][i].count; k++) {
+                if (part[l][i].strand[k].step) { ck_unsupported("a series inside a limit"); return; }
+                CkNum reach = ck_num_add(limit[l], ck_num_neg(part[l][i].strand[k].power));
+                if (i < q->functions && ck_num_cmp(reach, needed) > 0) needed = reach;
+            }
+        }
+    }
+    if (ck_status != CK_ACCEPTED) return;
+    for (int j = 0; j < o->initials; j++) if (ck_num_cmp(needed, ck_num_int(o->initial_order[j])) < 0) needed = ck_num_int(o->initial_order[j]);
+    ck_dq_local_basis(q, &L, needed, u);
+
+    /* Le righe: K, poi i limiti. */
+    CkDqSystemRows m = {.columns = owned + q->letters + 1, .row = ck_alloc(sizeof(CkNum[CK_DQ_UNKNOWNS]) * CK_DQ_HORIZON)};
+    if (o->initials && (!ck_ode_data_distinct(o) || !ck_num_same(o->initial_point[0], q->center))) { ck_unsupported("the initial conditions are not at the point of the limit"); return; }
+    for (int j = 0; j < q->functions && ck_status == CK_ACCEPTED; j++)
+        for (int i = 0; i < o->initials; i++) {
+            CkNum *row = m.row[m.count];
+            long long k = o->initial_order[i];
+            m.power[m.count] = ck_num_int(k);
+            m.log[m.count++] = -1;
+            for (int column = 0; column < m.columns; column++) row[column] = ck_num_int(0);
+            for (int g = 0; g < n; g++) row[j * n + g] = ck_num_mul(ck_num_product_progression(1, k, 1), ck_dq_coefficient(&u[g], ck_num_int(k), 0));
+            row[m.columns - 1] = ck_num_neg(ck_dq_rational(o->initial_value[i]));
+        }
+    int given = m.count;
+    for (int l = 0; l < q->limits && ck_status == CK_ACCEPTED; l++) {
+        int first = m.count;
+        for (int j = 0; j < q->functions; j++)
+            for (int g = 0; g < n; g++) {
+                CkDqSeries f = ck_dq_series_product(part[l][j], u[g]);
+                ck_dq_rows_add(&m, first, j * n + g, &f, limit[l]);
+            }
+        for (int i = 0; i <= q->letters; i++) ck_dq_rows_add(&m, first, owned + i, &part[l][q->functions + i], limit[l]);
+    }
+    if (ck_status == CK_ACCEPTED && ck_dq_rows_decide(q, &m, given, owned) != q->truth) ck_reject("the linear system of the expansions decides the statement the other way");
+}
+
+/* 604, 605. Controlla un certificato ode-power-series, o con expansion ode-expansion: la
+ * sorgente e la risposta si leggono una volta. */
+static CkAnswer ck_dq_series_certificate(const char **text, const char **why, long long steps, const CkExpected *expected, int expansion) {
+    CkDqPowerSeries q = {0};
+    CkDqExpansion x = {0};
+    ck_begin(*text, steps);
+    CkLaWork work = {(unsigned long long)ck_eval_limit, 128u*1024u*1024u};
+    char *source = NULL, *answer = NULL, *set = NULL, *family = NULL;
+    long long version, length;
+    int ok = 0;
+    if (!ck_word("certificate") || !ck_word(expansion ? "ode-expansion" : "ode-power-series") || !ck_tr_line() || !ck_word("version") ||
+        !ck_tr_ll(&version, 1, 1) || !ck_tr_line() || !(source = ck_la_source_text(&work))) goto done;
+    const char *entry = ck_cursor;
+    if (!ck_word("answer") || !ck_tr_ll(&length, 0, LLONG_MAX)) goto done;
+    ck_cursor = entry;
+    if (!(answer = ck_ls_answer_text(&work, length == 0))) goto done;
+    if (expansion) {
+        if (!ck_dq_expansion_source(source, answer, &work, &x) || !ck_word("roots")) goto done;
+        for (int i = 0; i < x.o.order && i < 2; i++) if (!ck_ode_rational(&x.root[i])) goto done;
+        if (!ck_tr_line() || !ck_word("claim")) goto done;
+        x.truth = ck_word("true");
+        if (!x.truth && (!ck_word("false") || *answer)) goto done;
+    } else {
+        if (!ck_word("center") || !ck_ode_rational(&q.center) || !ck_tr_line() || !ck_word("late") || !ck_tr_ll(&q.late, 0, CK_DQ_HORIZON) || !ck_tr_line() || !ck_word("claim")) goto done;
+        if (!ck_word("true")) {
+            if (*answer || !ck_word("false")) goto done;
+            if (ck_word("dimension")) q.thesis = CK_DQ_SERIES_DIMENSION;
+            else {
+                q.thesis = ck_word("initial") ? CK_DQ_SERIES_INITIAL : ck_word("residual") ? CK_DQ_SERIES_RESIDUAL : CK_DQ_SERIES_HOLDS;
+                if (q.thesis == CK_DQ_SERIES_HOLDS || !ck_tr_ll(&q.which, 0, CK_ODE_MAX_ORDER) || (q.thesis == CK_DQ_SERIES_RESIDUAL && !ck_ode_rational(&q.where)) ||
+                    !ck_tr_ll(&q.order, 0, q.thesis == CK_DQ_SERIES_RESIDUAL ? 1 : CK_ODE_MAX_ORDER)) goto done;
+            }
+        }
+        /* La tesi è un'appartenenza se la relazione esterna è \in. */
+        q.member = !ck_ob_top(source, "=", &work) && ck_ob_top(source, "\\in", &work);
+        if (!ck_ob_split(source, answer, &work, q.member ? CK_ODE_MEMBER : CK_ODE_EQUAL, &set, &family)) goto done;
+        CkLaSource s = {.at = set, .work = &work};
+        if (!ck_dq_read_set(&s, &q.o) || !ck_ob_finished(&s) || !ck_dq_series_family(family, !q.member, &work, &q) || q.which > q.constants ||
+            (q.thesis == CK_DQ_SERIES_INITIAL && q.order >= q.o.initials) || (q.thesis == CK_DQ_SERIES_DIMENSION && q.member)) goto done;
+    }
+    if (!ck_tr_line() || !ck_word("end") || !ck_tr_line() || !ck_certificate_boundary()) goto done;
+    ok = 1;
+    ck_expect_theorem(expected, source, *answer ? answer : (expansion ? x.truth : !q.thesis) ? "true" : "false");
+done:
+    if (!ok && ck_status == CK_ACCEPTED) ck_reject("the certificate does not match a statement of chapters 604 and 605");
+    free(source); free(answer); free(set); free(family);
+    const char *after = ck_cursor;
+    size_t mark = ck_used;
+    ck_unit = 1;
+    ck_root_unit_count = 0;
+    for (int pass = 0; pass < 3 && ck_status == CK_ACCEPTED; pass++) {
+        ck_trial = pass < 2;
+        ck_learning = pass == 0;
+        if (pass < 2) {
+            ck_used = mark;
+            ck_var_count = 0;
+            ck_sign_var = -1;
+        }
+        ck_dx = 'x';
+        if (expansion) ck_dq_expansion_pass(&x);
+        else ck_dq_power_series_pass(&q, pass == 2);
+    }
+    ck_real = ck_hinting = ck_recording = ck_trial = 0;
+    ck_variable = 0;
     ck_env_count = 0;
     CkAnswer result = ck_status;
     *why = ck_reason;
@@ -186661,6 +187946,9 @@ static CkAnswer ck_check_request(const char **text,const char **why,long long st
     static const char laplace[] = "certificate laplace", staged[] = "certificate ode-staged";
     if (!strncmp(start, laplace, sizeof laplace - 1) && isspace((unsigned char)start[sizeof laplace - 1])) return ck_dq_transform(text, why, steps, expected, 0);
     if (!strncmp(start, staged, sizeof staged - 1) && isspace((unsigned char)start[sizeof staged - 1])) return ck_dq_transform(text, why, steps, expected, 1);
+    static const char series[] = "certificate ode-power-series", expansion[] = "certificate ode-expansion";
+    if (!strncmp(start, series, sizeof series - 1) && isspace((unsigned char)start[sizeof series - 1])) return ck_dq_series_certificate(text, why, steps, expected, 0);
+    if (!strncmp(start, expansion, sizeof expansion - 1) && isspace((unsigned char)start[sizeof expansion - 1])) return ck_dq_series_certificate(text, why, steps, expected, 1);
     if (!strncmp(start,"certificate ode-series",22) && isspace((unsigned char)start[22])) return ck_ode_series(text,why,steps,expected);
     if (!strncmp(start,"certificate positive-recurrence",31) && isspace((unsigned char)start[31])) return ck_positive_recurrence(text,why,steps,expected);
     if (!strncmp(start,"certificate logarithmic-series-order",sizeof "certificate logarithmic-series-order"-1) &&

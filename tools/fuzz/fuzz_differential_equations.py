@@ -1,4 +1,4 @@
-"""Fuzzing differenziale delle equazioni e dei sistemi differenziali (capitoli 170-173 e 590-601 di main.c, 125, 590, 593, 596 e 599-601 di checker.c).
+"""Fuzzing differenziale delle equazioni e dei sistemi differenziali (capitoli 170-173 e 590-605 di main.c, 125, 590, 593, 596 e 599-605 di checker.c).
 
 Uso:
 
@@ -8,6 +8,8 @@ Uso:
   python3 -I fuzz_differential_equations.py fuzz-nonlinear <eseguibile> <seme> <quanti> <cartella di lavoro>
   python3 -I fuzz_differential_equations.py fuzz-transform <eseguibile> <seme> <quanti> <cartella di lavoro>
   python3 -I fuzz_differential_equations.py forge-transform <verificatore> <file .cert> <seme> <quanti> <cartella di lavoro>
+  python3 -I fuzz_differential_equations.py fuzz-series <eseguibile> <seme> <quanti> <cartella di lavoro>
+  python3 -I fuzz_differential_equations.py forge-series <verificatore> <file .cert> <seme> <quanti> <cartella di lavoro>
   python3 -I fuzz_differential_equations.py forge <verificatore> <file .cert> <seme> <quanti> <cartella di lavoro>
 
 Costruisce equazioni a coefficienti costanti di ordine da 1 a 4 da radici
@@ -56,6 +58,15 @@ costruiti dalla soluzione (la trasformata si calcola qui). Ciò che il programma
 si giudica con i numeri: l'integrale con la formula di Gauss, l'equazione, i dati e i
 raccordi con i getti di Taylor. Con forge-transform si cambia una parola nei certificati
 laplace e ode-staged, che contengono l'enunciato, e si giudica ciò che resta accettato.
+
+Con fuzz-series si chiedono le soluzioni di equazioni con una ricorrenza di due
+termini, anche in un punto singolare regolare, e i primi coefficienti di equazioni
+qualsiasi. L'oracolo calcola le serie con i numeri razionali, termine per termine, dal
+testo LaTeX: il residuo dell'equazione fino alla potenza 18, la crescita dei
+coefficienti sull'intervallo, i dati, il rango. Gli sviluppi li ricava dal nucleo
+dell'equazione su somme di potenze e logaritmi. Le affermazioni false: un numero cambiato, una
+costante persa, un ordine di troppo. Con forge-series si cambia un segno nei certificati
+ode-power-series e ode-expansion, che contengono l'enunciato.
 
 Con forge i certificati ode, ode-system e ode-implicit scritti dal programma
 (--certificates) si alterano in una parola, perdono una riga, o ricevono
@@ -1668,6 +1679,843 @@ def forge_transform(checker, path, seed, count, work):
             print('BUG: a false certificate is accepted: %s = %s (%s)' % (changed['source'], changed['answer'], changed['claim']))
     print('seed %d: %d altered certificates, %d accepted, %d of them true' % (seed, made, accepted, truths))
 
+# --- Le serie di potenze -------------------------------------------------------
+#
+# Una serie in t = x - centro è un dizionario {(potenza, esponente di ln t): coefficiente},
+# con coefficienti Fraction, troncato alla potenza SERIES_TOP. Il lettore qui sotto legge
+# somme infinite, prodotti e fattoriali e ne calcola i termini uno per uno.
+
+SERIES_TOP = 34    # si tengono le potenze fino a questa
+
+class SeriesUnread(Exception):
+    pass
+
+def series_tokens(t):
+    t = re.sub(r'\\left|\\right|\\,|\\;|\\cdot', ' ', t)
+    out = re.findall(r"\\[a-zA-Z]+|y''|y'|\d+|[a-zA-Z]_\{\d+\}|[a-zA-Z]|[-+*/^_{}()=!,]", t)
+    return out
+
+class SeriesReader:
+    """Discesa ricorsiva: l'albero è una tupla (operatore, figli)."""
+    def __init__(self, text):
+        self.t, self.i = series_tokens(text), 0
+    def peek(self):
+        return self.t[self.i] if self.i < len(self.t) else None
+    def take(self, want=None):
+        k = self.peek()
+        if k is None or (want and k != want):
+            raise SeriesUnread('expected %s, found %s at %s' % (want, k, ' '.join(self.t[max(0, self.i - 6):self.i + 6])))
+        self.i += 1
+        return k
+    def group(self):
+        self.take('{'); e = self.sum(); self.take('}'); return e
+    def sum(self):
+        sign = 1
+        if self.peek() in ('+', '-'):
+            sign = -1 if self.take() == '-' else 1
+        e = self.product()
+        if sign < 0: e = ('neg', e)
+        while self.peek() in ('+', '-'):
+            op = self.take()
+            e = (op, e, self.product())
+        return e
+    def product(self):
+        e = self.power()
+        while self.peek() is not None and self.peek() not in ('+', '-', ')', '}', '=', ',', '\\mid'):
+            e = ('*', e, self.power())
+        return e
+    def power(self):
+        e = self.atom()
+        while self.peek() in ('^', '!'):
+            if self.take() == '!': e = ('!', e)
+            else:
+                e = ('^', e, self.group() if self.peek() == '{' else ('n', int(self.take())))
+        return e
+    def atom(self):
+        k = self.take()
+        if k == '(':
+            e = self.sum(); self.take(')'); return e
+        if k.isdigit(): return ('n', int(k))
+        if k == '\\frac':
+            a = self.group(); return ('/', a, self.group())
+        if k == '\\ln': return ('ln', self.power())
+        if k in ('\\sum', '\\prod'):
+            self.take('_'); self.take('{'); name = self.take(); self.take('='); low = self.sum(); self.take('}')
+            self.take('^')
+            if self.peek() == '{':
+                self.take('{')
+                if self.peek() == '\\infty': self.take(); high = None
+                else: high = self.sum()
+                self.take('}')
+            else: high = ('v', self.take())
+            return (k[1:], name, low, high, self.product())
+        if re.fullmatch(r"[a-zA-Z](_\{\d+\})?|y'+", k): return ('v', k)
+        raise SeriesUnread('token ' + k)
+
+def series_tree(text):
+    r = SeriesReader(text); e = r.sum()
+    if r.peek() is not None: raise SeriesUnread('left over: ' + ' '.join(r.t[r.i:r.i + 8]))
+    return e
+
+def series_add(a, b, k=1):
+    out = dict(a)
+    for key, v in b.items():
+        out[key] = out.get(key, 0) + k * v
+    return {k2: v for k2, v in out.items() if v}
+
+def series_mul(a, b):
+    out = {}
+    for (p, l), u in a.items():
+        for (q, m), v in b.items():
+            if p + q <= SERIES_TOP: out[p + q, l + m] = out.get((p + q, l + m), 0) + u * v
+    return {k: v for k, v in out.items() if v}
+
+def series_scalar(a):
+    if set(a) - {(Fr(0), 0)}: raise SeriesUnread('not a number')
+    return a.get((Fr(0), 0), Fr(0))
+
+def series_value(e, env):
+    op = e[0]
+    if op == 'n': return {(Fr(0), 0): Fr(e[1])} if e[1] else {}
+    if op == 'v':
+        if e[1] not in env: raise SeriesUnread('letter ' + e[1])
+        return env[e[1]]
+    if op == 'neg': return series_add({}, series_value(e[1], env), -1)
+    if op in '+-': return series_add(series_value(e[1], env), series_value(e[2], env), 1 if op == '+' else -1)
+    if op == '*':
+        a = series_value(e[1], env)
+        return series_mul(a, series_value(e[2], env)) if a else {}
+    if op == '/':
+        a, b = series_value(e[1], env), series_value(e[2], env)
+        if len(b) == 1:
+            (p, l), c = next(iter(b.items()))
+            if l: raise SeriesUnread('division by a logarithm')
+            return series_mul(a, {(-p, 0): 1 / c})
+        if not b: raise ZeroDivisionError
+        return series_mul(a, series_inverse(b))
+    if op == '^':
+        k = series_scalar(series_value(e[2], env))
+        a = series_value(e[1], env)
+        if k.denominator == 1 and k >= 0:
+            out = {(Fr(0), 0): Fr(1)}
+            for _ in range(int(k)): out = series_mul(out, a)
+            return out
+        if len(a) != 1:
+            if k.denominator == 1:
+                return series_powered(series_inverse(a), int(-k))
+            raise SeriesUnread('power of a sum')
+        (p, l), c = next(iter(a.items()))
+        if l or (c != 1 and k.denominator != 1): raise SeriesUnread('power')
+        return {(p * k, 0): c ** int(k) if c != 1 else Fr(1)}
+    if op == '!':
+        n = series_scalar(series_value(e[1], env))
+        if n.denominator != 1 or n < 0: raise ZeroDivisionError
+        return {(Fr(0), 0): Fr(math.factorial(int(n)))}
+    if op == 'ln':
+        a = series_value(e[1], env)
+        if a != {(Fr(1), 0): Fr(1)}: raise SeriesUnread('logarithm')
+        return {(Fr(0), 1): Fr(1)}
+    if op in ('sum', 'prod'):
+        low = series_scalar(series_value(e[2], env))
+        high = series_scalar(series_value(e[3], env)) if e[3] is not None else Fr(SERIES_TOP + 12)
+        out = {} if op == 'sum' else {(Fr(0), 0): Fr(1)}
+        k = low
+        while k <= high:
+            v = series_value(e[4], dict(env, **{e[1]: {(Fr(0), 0): k} if k else {}}))
+            out = series_add(out, v) if op == 'sum' else series_mul(out, v)
+            k += 1
+        return out
+    raise SeriesUnread(op)
+
+def series_powered(a, k):
+    out = {(Fr(0), 0): Fr(1)}
+    for _ in range(k): out = series_mul(out, a)
+    return out
+
+def series_inverse(b):
+    """1/b per una serie senza logaritmi: b = c t^p (1 + u)."""
+    p = min(k[0] for k in b)
+    if any(l for _, l in b): raise SeriesUnread('division by a logarithm')
+    c = b[p, 0]
+    u = {(q - p, 0): v / c for (q, _), v in b.items() if q != p}
+    out, term, sign = {(Fr(0), 0): Fr(1)}, {(Fr(0), 0): Fr(1)}, 1
+    while True:
+        term = series_mul(term, u); sign = -sign
+        if not term: break
+        out = series_add(out, term, sign)
+    return series_mul(out, {(-p, 0): 1 / c})
+
+def series_derivative(a):
+    out = {}
+    for (p, l), v in a.items():
+        out = series_add(out, {(p - 1, l): p * v})
+        if l: out = series_add(out, {(p - 1, l - 1): l * v})
+    return out
+
+def series_around(center):
+    c = Fr(center)
+    return series_add({(Fr(1), 0): Fr(1)}, {(Fr(0), 0): c} if c else {})
+
+def series_residual(equation, y, center, reach=SERIES_TOP - 14):
+    """I termini dell'equazione (testo) sulla serie y fino alla potenza reach."""
+    left, right = equation.split('=')
+    y1 = series_derivative(y)
+    env = {'x': series_around(center), 'y': y, "y'": y1, "y''": series_derivative(y1)}
+    r = series_add(series_value(series_tree(left), env), series_value(series_tree(right), env), -1)
+    return {k: v for k, v in r.items() if k[0] <= reach}
+
+def series_function(text, center, constants={}):
+    env = {'x': series_around(center)}
+    for k, v in constants.items(): env[k] = {(Fr(0), 0): Fr(v)} if v else {}
+    return series_value(series_tree(text), env)
+
+def series_solution(equation, center, data, order=2, reach=10):
+    """La serie di Taylor della soluzione con i dati in center: ogni coefficiente
+    nuovo è l'unico che annulla il termine più basso che resta."""
+    y = {(Fr(k), 0): Fr(v) / math.factorial(k) for k, v in enumerate(data) if v}
+    for n in range(order, reach + 1):
+        low = series_residual(equation, y, center).get((Fr(n - order), 0), Fr(0))
+        one = series_residual(equation, series_add(y, {(Fr(n), 0): Fr(1)}), center).get((Fr(n - order), 0), Fr(0))
+        a = -low / (one - low)
+        if a: y[Fr(n), 0] = a
+    return y
+
+def series_leading(equation):
+    """I coefficienti P_n, ..., P_0 dell'equazione come liste di Fraction."""
+    left, right = equation.split('=')
+    out = []
+    for unknown in ("y''", "y'", 'y'):
+        env = {'x': series_around(0), 'y': {}, "y'": {}, "y''": {}}
+        rest = series_add(series_value(series_tree(left), env), series_value(series_tree(right), env), -1)
+        if rest:
+            raise SeriesUnread('not homogeneous')
+        env[unknown] = {(Fr(0), 0): Fr(1)}
+        v = series_add(series_value(series_tree(left), env), series_value(series_tree(right), env), -1)
+        out.append([v.get((Fr(k), 0), Fr(0)) for k in range(int(max([p for p, _ in v] + [0])) + 1)])
+    return out
+
+def series_number(text):
+    """Il valore di un numero scritto in LaTeX, o None per l'infinito."""
+    if '\\infty' in text:
+        return None
+    return series_scalar(series_value(series_tree(text), {}))
+
+def series_split(text, mark):
+    """Taglia text dove mark sta fuori dalle parentesi."""
+    out, depth, start, i = [], 0, 0, 0
+    while i < len(text):
+        c = text[i]
+        depth += (c in '({') - (c in ')}')
+        if not depth and text.startswith(mark, i):
+            out.append(text[start:i])
+            i += len(mark)
+            start = i
+            continue
+        i += 1
+    return out + [text[start:]]
+
+def series_set(text):
+    """Legge S: (ordine, estremi, equazione, {ordine della derivata: valore}, punto)."""
+    found = re.fullmatch(r'\s*\\\{y \\in C\^\{(\d)\}\((.*?)\) \\mid \\forall x \\in (.*?)\\ (.*)\\\}\s*', text)
+    if not found or found[2] != found[3]:
+        raise SeriesUnread('set')
+    interval = found[2]
+    if interval == '\\mathbb{R}':
+        ends = [None, None]
+    else:
+        ends = [series_number(e) for e in series_split(interval[1:-1], ',')]
+    parts = series_split(found[4], '\\land')
+    equation = parts[0].strip()[1:-1]
+    data, point = {}, None
+    for part in parts[1:]:
+        m = re.fullmatch(r"\s*y('*)\((.*?)\) = (.*?)\s*", part)
+        if not m or len(m[1]) in data:
+            raise SeriesUnread('initial condition')
+        at, value = series_number(m[2]), series_number(m[3])
+        if point is not None and at != point:
+            raise SeriesUnread('two points')
+        point, data[len(m[1])] = at, value
+    return int(found[1]), ends, equation, data, point
+
+def series_regular(equation, order, ends):
+    """1 se il coefficiente di y^{(n)} non ha zeri in mezzo a ends: un cambio di segno
+    fra 4000 punti, o un valore piccolissimo."""
+    P = series_leading(equation)[2 - order]
+    if order == 1 and any(series_leading(equation)[0]):
+        return False
+    low, high = ends
+    low = float(low) if low is not None else (float(high) if high is not None else 0) - 60
+    high = float(high) if high is not None else low + 120
+    if low >= high:
+        return False
+    size = [abs(float(c)) for c in P]
+    before = 0
+    for k in range(1, 4000):
+        x = low + (high - low) * k / 4000
+        v = sum(float(c) * x ** i for i, c in enumerate(P))
+        if abs(v) <= 1e-12 * sum(c * abs(x) ** i for i, c in enumerate(size)) or v * before < 0:
+            return False
+        before = v
+    return True
+
+def series_centre(body, ends):
+    """Il centro della prima potenza con un indice di somma, o di un logaritmo; se non ce
+    ne sono, della prima potenza, o un punto qualsiasi di I."""
+    shift = r'(x [-+] (?:\d+|\\frac\{\d+\}\{\d+\}))'
+    found = re.search(r'\(' + shift + r'\)\^\{[^{}]*[a-wyz]|\\ln\(' + shift + r'\)', body)
+    if not found and not re.search(r'\\sum|\\ln', body):
+        found = re.search(r'\(' + shift + r'\)\^\{-?[\\\d]()', body)
+        if not found and re.search(r'x\^\{(?:-|\\frac)|\{x', body) is None:
+            low, high = ends
+            return low if low is not None else high if high is not None else Fr(0)
+    if not found:
+        return Fr(0)
+    return -series_scalar(series_value(series_tree(found[1] or found[2]), {'x': {}}))
+
+def series_radius(equation, order, centre):
+    """La distanza fra il centro e lo zero complesso più vicino, diverso dal centro, del
+    primo coefficiente: per il teorema di Fuchs lì dentro le serie convergono. Gli zeri si
+    trovano con il metodo di Durand e Kerner."""
+    p = [complex(c) for c in series_leading(equation)[2 - order]]
+    while len(p) > 1 and not p[-1]:
+        p.pop()
+    n = len(p) - 1
+    root = [1.3 * (0.4 + 0.9j) ** k for k in range(n)]
+    for _ in range(1500):
+        for i in range(n):
+            v, d = 0, p[-1]
+            for c in reversed(p):
+                v = v * root[i] + c
+            for j in range(n):
+                if j != i:
+                    d *= root[i] - root[j]
+            root[i] -= v / d
+    return min([abs(r - float(centre)) for r in root if abs(r - float(centre)) > 1e-2] + [math.inf])
+
+def series_converges(f, centre, ends, radius):
+    """f converge su I: I sta nel cerchio del teorema di Fuchs, oppure la serie finisce,
+    oppure i suoi coefficienti crescono al più come quelli di una serie che converge su I,
+    |a_n| rho^n <= C n^4."""
+    rho = math.inf if None in ends else float(max(abs(e - centre) for e in ends))
+    if rho <= radius * (1 + 1e-6):
+        return True
+    tail = {}
+    for (p, l), v in f.items():
+        tail[p] = tail.get(p, 0) + abs(v)
+    late = sorted(p for p in tail if p > 12)
+    if len(late) < 2:
+        return True
+    if rho == math.inf:
+        raise SeriesUnread('convergence on an unbounded interval')
+    growth = (float(tail[late[-1]]) / float(tail[late[0]])) ** (1 / float(late[-1] - late[0])) * rho
+    return growth <= 1 + 8 / float(late[0])
+
+def series_statement_true(text):
+    """La verità di S = F, o di G in S: ogni funzione risolve l'equazione fino alla
+    potenza 18, converge su I, ha i dati iniziali, e F ha la dimensione di S. Le
+    parentesi \\left( \\right) delle risposte del programma si leggono come ( )."""
+    text = text.replace('\\left', '').replace('\\right', '')
+    member = re.fullmatch(r'\s*\(x \\mapsto (.*)\) \\in (\\\{.*)', text)
+    if member:
+        body, names, order_text = member[1], [], member[2]
+    else:
+        cut = text.index('\\} = \\{x \\mapsto ')
+        order_text, family = text[:cut + 2], text[cut + 5:].strip()
+        found = re.fullmatch(r'\\\{x \\mapsto (.*?)(?: \\mid (c[^\\]*) \\in \\mathbb\{R\})?\\\}', family)
+        body, names = found[1], [re.sub(r'_(\d)$', r'_{\1}', n.strip()) for n in (found[2] or '').split(',') if n.strip()]
+        body = re.sub(r'c_(\d)', r'c_{\1}', body)
+    order, ends, equation, data, point = series_set(order_text)
+    if len(set(names)) != len(names):
+        raise SeriesUnread('names')
+    if not series_regular(equation, order, ends):
+        return False
+    centre, radius = series_centre(body, ends), None
+    if not re.search(r'\\sum|\\ln', body) and point is not None:
+        centre = point
+    inside = (ends[0] is None or ends[0] <= centre) and (ends[1] is None or centre <= ends[1])
+    if not inside:
+        return False
+    at = lambda values: series_function(body, centre, dict(zip(names, values)))
+    zero = at([0] * len(names))
+    basis = [series_add(at([int(i == j) for j in range(len(names))]), zero, -1) for i in range(len(names))]
+    twice = at([2 + i for i in range(len(names))])
+    for i, b in enumerate(basis):
+        twice = series_add(twice, b, -(2 + i))
+    if series_add(twice, zero, -1):
+        return False
+    for f in [zero] + basis:
+        if series_residual(equation, f, centre, 18):
+            return False
+        radius = series_radius(equation, order, centre) if radius is None else radius
+        if not series_converges(f, centre, ends, radius):
+            return False
+        if ends[0] != centre and any(l or p < 0 or p.denominator != 1 for p, l in f):
+            return False                # un logaritmo o una radice con il centro dentro I
+        for k, v in data.items():
+            if point != centre:
+                raise SeriesUnread('the data are not at the centre')
+            if f.get((Fr(k), 0), Fr(0)) * math.factorial(k) != (v if f is zero else 0):
+                return False
+    # L'indipendenza: il rango delle righe dei coefficienti.
+    rank, rows = 0, [dict(b) for b in basis]
+    while rows:
+        row = rows.pop()
+        if not row:
+            continue
+        rank += 1
+        key = min(row)
+        rows = [series_add(r, row, -(r.get(key, 0) / row[key])) for r in rows]
+    if rank != len(names):
+        return False
+    return bool(member) or rank == order - len(data)
+
+def series_low(equation, centre):
+    """L'esponente e più basso con L(t^s) = q(s) t^{s + e} + ..., q non nullo."""
+    generic = Fr(1, 97)
+    return min(p for p, _ in series_residual(equation, {(generic, 0): Fr(1)}, centre)) - generic
+
+def series_solutions(equation, order, centre, start, reach):
+    """Una base delle soluzioni vicino al centro, troncate alla potenza reach: si cercano
+    fra le somme di t^{start + j} (ln t)^l, l = 0, 1, e le condizioni sono i termini
+    dell'equazione che i termini lasciati fuori non toccano."""
+    low = series_low(equation, centre)
+    unknown = [(start + j, l) for j in range(int(reach - start) + 1) for l in (0, 1)]
+    columns = [series_residual(equation, {u: Fr(1)}, centre, SERIES_TOP) for u in unknown]
+    top = unknown[-1][0] + low
+    keys = sorted({k for c in columns for k in c if k[0] <= top})
+    rows = [[c.get(k, Fr(0)) for c in columns] for k in keys]
+    return [{u: v for u, v in zip(unknown, vector) if v} for vector in kernel(rows, len(unknown))]
+
+def kernel(rows, n):
+    """Una base del nucleo della matrice rows, di n colonne."""
+    pivots, chosen = [], []
+    for row in rows:
+        row = list(row)
+        for p, r in zip(pivots, chosen):
+            if row[p]:
+                k = row[p]
+                row = [a - k * b for a, b in zip(row, r)]
+        lead = next((i for i, v in enumerate(row) if v), None)
+        if lead is None:
+            continue
+        k = row[lead]
+        row = [v / k for v in row]
+        chosen = [[a - r[lead] * b for a, b in zip(r, row)] if r[lead] else r for r in chosen]
+        pivots.append(lead)
+        chosen.append(row)
+    out = []
+    for free in range(n):
+        if free in pivots:
+            continue
+        vector = [Fr(0)] * n
+        vector[free] = Fr(1)
+        for p, r in zip(pivots, chosen):
+            vector[p] = -r[free]
+        out.append(vector)
+    return out
+
+def expansion_parts(text):
+    """Le parti di un enunciato sugli sviluppi: (lettere, valori o None, per ogni, nomi, S,
+    centro, da destra, [(numeratore, divisore)])."""
+    letters, values = [], None
+    found = re.fullmatch(r'\s*\\\{(\(.*?\)|[a-z](?:_\d)?) \\in \\mathbb\{R\}(?:\^\{(\d+)\})? \\mid (.*?)\\\}(?: = \\\{(.*)\\\})?\s*', text)
+    if text.lstrip().startswith('\\{'):
+        if not found:
+            raise SeriesUnread('request')
+        letters = [n.strip() for n in found[1].strip('()').split(',')]
+        if len(letters) != int(found[2] or 1) or (found[1][0] == '(') != bool(found[2]):
+            raise SeriesUnread('space')
+        if found[4] is not None:
+            values = [series_number(v) for v in series_split(found[4][1:-1] if len(letters) > 1 else found[4], ',')]
+        text = found[3]
+    found = re.fullmatch(r'\s*\\(forall|exists) ([^\\]*) \\in (\\\{.*\\\})\\ \((\\lim.*)\)\s*', text)
+    if not found:
+        raise SeriesUnread('quantifier')
+    names = [n.strip() for n in found[2].split(',')]
+    if len(set(names + letters)) != len(names + letters):
+        raise SeriesUnread('names')
+    limits, centre, sided = [], None, None
+    for part in series_split(found[4], '\\land'):
+        m = re.fullmatch(r'\s*\\lim_\{x \\to (.*?)(\^\{\+\})?\} \\frac\{(.*)\}\{(.*?)\} = 0\s*', part)
+        if not m:
+            raise SeriesUnread('limit')
+        depth, cut = 0, None
+        whole = part[part.index('\\frac{') + 5:part.rindex('= 0')].strip()
+        for i, c in enumerate(whole):
+            depth += (c == '{') - (c == '}')
+            if not depth:
+                cut = i
+                break
+        here = series_number(m[1])
+        if centre is not None and (here != centre or bool(m[2]) != sided):
+            raise SeriesUnread('two points')
+        centre, sided = here, bool(m[2])
+        limits.append((whole[1:cut], whole[cut + 1:].strip()[1:-1]))
+    return letters, values, found[1] == 'forall', names, found[3], centre, sided, limits
+
+def expansion_true(text):
+    """La verità di un enunciato sugli sviluppi; di una richiesta senza valori, la n-upla
+    unica (o None)."""
+    letters, values, every, names, S, centre, sided, limits = expansion_parts(text)
+    order, ends, equation, data, point = series_set(S)
+    if not series_regular(equation, order, ends) or (centre in ends) != sided or (ends[0] is not None and centre < ends[0]) or (ends[1] is not None and centre > ends[1]) or (sided and centre != ends[0]):
+        raise SeriesUnread('interval')
+    if data and point != centre:
+        raise SeriesUnread('point')
+    # I primi esponenti: le radici razionali del polinomio indiciale.
+    if sided:
+        roots = [Fr(p, q) for q in range(1, 13) for p in range(-14 * q, 14 * q + 1) if math.gcd(p, q) == 1]
+        low = series_low(equation, centre)
+        first = [r for r in roots if (r + low, 0) not in series_residual(equation, {(r, 0): Fr(1)}, centre)]
+        starts = {}
+        for r in first:
+            starts.setdefault(r % 1, r)
+            starts[r % 1] = min(starts[r % 1], r)
+    else:
+        starts = {Fr(0): Fr(0)}
+    env = {'x': series_around(centre)}
+    power = []
+    for _, below in limits:
+        d = series_value(series_tree(below), env)
+        if len(d) != 1 or min(d)[1]:
+            raise SeriesUnread('divisor')
+        power.append(min(d)[0])
+    reach = max([0] + power) + 8
+    basis = []
+    for start in starts.values():
+        basis += series_solutions(equation, order, centre, start, start + math.ceil(reach - start))
+    if len(basis) != order:
+        raise SeriesUnread('dimension %d' % len(basis))
+    # Le incognite: i coefficienti di ogni funzione nella base, poi le lettere, poi 1.
+    count = len(names) * order + len(letters) + 1
+    rows = []
+    for j in range(len(names)):
+        for k, v in data.items():
+            row = [Fr(0)] * count
+            for g, b in enumerate(basis):
+                row[j * order + g] = b.get((Fr(k), 0), Fr(0)) * math.factorial(k)
+            row[-1] = -v
+            rows.append(row)
+    given = len(rows)
+    for (top, _), N in zip(limits, power):
+        top = re.sub(r'([a-z])_(\d)', r'\1_{\2}', top)
+        for n in names:
+            top = top.replace(re.sub(r'_(\d)', r'_{\1}', n) + '(x)', '(%s)' % re.sub(r'_(\d)', r'_{\1}', n))
+        tree = series_tree(top)
+        def at(j=None, g=None, letter=None):
+            local = dict(env)
+            for i, n in enumerate(names):
+                local[re.sub(r'_(\d)', r'_{\1}', n)] = basis[g] if i == j else {}
+            for n in letters:
+                local[re.sub(r'_(\d)', r'_{\1}', n)] = {(Fr(0), 0): Fr(1)} if n == letter else {}
+            return series_value(tree, local)
+        base = at()
+        columns = [series_add(at(j, g), base, -1) for j in range(len(names)) for g in range(order)] + [series_add(at(letter=n), base, -1) for n in letters] + [base]
+        for key in sorted({k for c in columns for k in c if k[0] <= N}):
+            rows.append([c.get(key, Fr(0)) for c in columns])
+    owned = len(names) * order
+    if every and not letters:
+        # Ogni soluzione con i dati deve soddisfare i limiti: le righe dei limiti
+        # sono combinazioni di quelle dei dati.
+        return rank_of(rows[:given]) == rank_of(rows) and consistent(rows[:given])
+    if not letters:
+        return consistent(rows)
+    if every:
+        # Le lettere non dipendono dalla soluzione: le righe si riducono con i dati.
+        free = kernel([r[:owned] for r in rows[:given]], owned)
+        if any(sum(a * b for a, b in zip(r[:owned], v)) for r in rows[given:] for v in free):
+            return None if values is None else False
+    answer = unique(rows, owned)
+    if values is None:
+        return answer
+    return answer == values
+
+def reduced(rows):
+    """La forma ridotta: (colonna guida, riga)."""
+    out = []
+    for row in rows:
+        row = list(row)
+        for p, r in out:
+            if row[p]:
+                k = row[p]
+                row = [a - k * b for a, b in zip(row, r)]
+        lead = next((i for i, v in enumerate(row) if v), None)
+        if lead is None:
+            continue
+        k = row[lead]
+        row = [v / k for v in row]
+        out = [(p, [a - r[lead] * b for a, b in zip(r, row)] if r[lead] else r) for p, r in out] + [(lead, row)]
+    return out
+
+def rank_of(rows):
+    return len(reduced(rows))
+
+def consistent(rows):
+    return not rows or all(p < len(rows[0]) - 1 for p, _ in reduced(rows))
+
+def unique(rows, owned):
+    """I valori delle colonne da owned in poi, se il sistema li determina; altrimenti
+    None."""
+    if not consistent(rows):
+        return None
+    n = len(rows[0]) - 1
+    values = {}
+    for p, r in reduced(rows):
+        if p >= owned and not any(r[p + 1:n]):
+            values[p] = -r[n]
+    return [values[i] for i in range(owned, n)] if len(values) == n - owned else None
+
+def rational_tex(q):
+    q = Fr(q)
+    if q.denominator == 1:
+        return str(q.numerator)
+    return '%s\\frac{%d}{%d}' % ('-' if q < 0 else '', abs(q.numerator), q.denominator)
+
+def poly_text(p, t):
+    """Un polinomio in t, dal grado più basso."""
+    out = ''
+    for k, c in enumerate(p):
+        if not c:
+            continue
+        size = rational_tex(abs(c))
+        term = size if not k else (size if abs(c) != 1 else '') + t + ('^{%d}' % k if k > 1 else '')
+        out += (' + ' if c > 0 else ' - ') + term if out else ('-' if c < 0 else '') + term
+    return out or '0'
+
+def series_problem(rng):
+    """Un'equazione con una ricorrenza di due termini: (equazione, intervallo, dati)."""
+    centre = rng.choice([0, 0, 0, 1, -2])
+    t = 'x' if not centre else '(x %s %d)' % ('-' if centre > 0 else '+', abs(centre))
+    k = rng.choice([1, 2, 2, 3, 4])
+    a, a1 = rng.choice([1, 1, 2, 3]), rng.choice([0, 0, 1, -1, 2, -3])
+    data = ''
+    if rng.random() < 0.4 and k > 1:
+        P2, P1, P0 = [a] + [0] * (k - 1) + [a1], [0] * (k - 1) + [rng.randint(-5, 6)], [0] * (k - 2) + [rng.choice([-7, -4, -2, -1, 1, 2, 3, 6])]
+        sided = False
+        if rng.random() < 0.4:
+            data = " \\land y(%d) = %d \\land y'(%d) = %d" % (centre, rng.randint(-3, 3), centre, rng.randint(-3, 3))
+    else:
+        r1 = Fr(rng.randint(-3, 4), rng.choice([1, 1, 2, 3]))
+        r2 = r1 - rng.choice([0, 0, 1, 1, 2, 3, 4, Fr(1, 2), Fr(1, 3)])
+        d = (a * (r1 + r2 - 1)).denominator * (a * r1 * r2).denominator
+        a, a1 = a * d, a1 * d
+        P2 = [0, 0, a] + [0] * (k - 1) + [a1]
+        P1 = [0, int(a * (1 - r1 - r2))] + [0] * (k - 1) + [rng.randint(-5, 6)]
+        P0 = [int(a * r1 * r2)] + [0] * (k - 1) + [rng.choice([-6, -2, -1, 1, 2, 3, 5])]
+        sided = True
+    rho = float('inf') if not a1 else (a / abs(a1)) ** (1 / k)
+    if rho == float('inf'):
+        I = '(%d, \\infty)' % centre if sided else '\\mathbb{R}'
+    else:
+        r = Fr(max(1, int(rho * 4)), 4) if rho >= 0.25 else Fr(1, 8)
+        I = '(%s, %s)' % (rational_tex(centre if sided else centre - r), rational_tex(centre + r))
+    terms = [(poly_text(P2, t), "y''"), (poly_text(P1, t), "y'"), (poly_text(P0, t), 'y')]
+    equation = ''
+    for p, y in terms:
+        if p != '0':
+            equation += (' + ' if equation else '') + '(%s)%s' % (p, y)
+    return equation + ' = 0', I, data, centre, sided
+
+def expansion_problem(rng):
+    """Un'equazione a coefficienti polinomiali qualsiasi in un punto ordinario, con dati."""
+    centre = rng.choice([0, 0, 1, -1, 2])
+    order = rng.choice([1, 2, 2, 2])
+    t = 'x' if not centre else '(x %s %d)' % ('-' if centre > 0 else '+', abs(centre))
+    P = [[rng.randint(-3, 3) for _ in range(rng.randint(1, 3))] for _ in range(order + 1)]
+    P[0] = [rng.choice([1, 2, 3, 4]), rng.choice([0, 1, -1, 2]), rng.choice([0, 0, 1])]
+    r = Fr(1, 4) if P[0][1] or P[0][2] else Fr(5)
+    names = ["y''", "y'", 'y'][2 - order:]
+    equation = ' + '.join('(%s)%s' % (poly_text(p, t), y) for p, y in zip(P, names) if any(p)) + ' = 0'
+    data = [rng.randint(-3, 3) for _ in range(order)]
+    ini = ''.join(' \\land y%s(%d) = %d' % ("'" * i, centre, v) for i, v in enumerate(data))
+    S = '\\{y \\in C^{%d}((%s, %s)) \\mid \\forall x \\in (%s, %s)\\ (%s)%s\\}' % ((order,) + (rational_tex(centre - r), rational_tex(centre + r)) * 2 + (equation, ini))
+    return S, equation, centre, t, data, order
+
+def series_answer_changed(rng, text):
+    """text con un numero cambiato."""
+    spots = [m for m in re.finditer(r'(?<!c_)(?<![\d_])\d+', text)]
+    spot = rng.choice(spots)
+    return text[:spot.start()] + str(max(0, int(spot.group()) + rng.choice([-1, 1, 2]))) + text[spot.end():]
+
+def fuzz_series(executable, seed, count, work):
+    rng = random.Random(seed)
+    os.makedirs(work, exist_ok=True)
+    def decide(cases, name):
+        path = os.path.join(work, '%s_%d.tex' % (name, seed))
+        with open(path, 'w') as out:
+            out.write('\\begin{enumerate}\n' + ''.join('\\item $\\displaystyle %s$\n' % text for _, text in cases) + '\\end{enumerate}\n')
+        output = subprocess.run([executable, '--certificates', path[:-4] + '.cert', path], capture_output=True, text=True, timeout=7200).stdout
+        verdicts = [line.split('.', 1)[1].strip() for line in output.split('\n') if re.match(r' *\d+\. ', line)]
+        if len(verdicts) != len(cases):
+            print('BUG: %d verdicts for %d statements' % (len(verdicts), len(cases)))
+        return verdicts
+    stats = {}
+    def note(kind, verdict):
+        key = kind + ' ' + verdict.split()[0]
+        stats[key] = stats.get(key, 0) + 1
+    def judge(kind, text, verdict, truth):
+        """truth: True, False o un errore di lettura dell'oracolo."""
+        note(kind, verdict)
+        positive = verdict.startswith(('PROVED', 'SOLVED'))
+        if isinstance(truth, Exception):
+            if positive or verdict.startswith('FALSE'):
+                print('SUSPECT: %s cannot be judged (%s), %s: %s' % (kind, truth, verdict[:60], text))
+        elif positive and not truth or verdict.startswith('FALSE') and truth:
+            print('BUG: %s is %s: %s' % (kind, verdict[:300], text))
+        elif os.environ.get('FUZZ_NOTES') and not positive and not verdict.startswith('FALSE'):
+            print('NOTE: %s, %s, not decided: %s\n  %s' % (kind, truth, text, verdict[:200]))
+    def truth_of(function, text):
+        try:
+            return function(text)
+        except (SeriesUnread, ZeroDivisionError, OverflowError, ValueError, AttributeError) as error:
+            return error
+
+    # Le richieste di serie, poi le affermazioni che nascono dalle risposte.
+    problems = [series_problem(rng) for _ in range(count)]
+    requests = [('series', '\\{y \\in C^{2}(%s) \\mid \\forall x \\in %s\\ (%s)%s\\}' % (I, I, equation, data)) for equation, I, data, _, _ in problems]
+    second = []
+    for (kind, text), verdict in zip(requests, decide(requests, 'series')):
+        if not verdict.startswith('SOLVED'):
+            note(kind, verdict)
+            if os.environ.get('FUZZ_NOTES'):
+                print('NOTE: %s not decided: %s\n  %s' % (kind, text, verdict[:200]))
+            continue
+        found = re.search(r'\\\{x \\mapsto .*\\\}', verdict)
+        claim = text + ' = ' + (found[0] if found else '')
+        if not found or not re.search(r'\\sum', found[0]) and not re.fullmatch(r"[-+*/^_{}()\\,.a-z0-9 ]*", re.sub(r'\\(?:frac|ln|mid|mapsto|in|mathbb|sum|prod|infty|\{|\})|R', '', found[0])) or re.search(r'\\(?:sin|cos|sqrt|arctan|cosh|sinh|left)|e\^', found[0]):
+            stats['elementary answer'] = stats.get('elementary answer', 0) + 1
+            continue
+        judge(kind, claim, verdict, truth_of(series_statement_true, claim))
+        second.append(('claim', claim))
+        for _ in range(2):
+            changed = text + ' = ' + series_answer_changed(rng, found[0])
+            if changed != claim:
+                second.append(('changed claim', changed))
+        if 'c_2' in found[0] and ' + c_2' in found[0]:
+            second.append(('lost constant', text + ' = \\{x \\mapsto ' + found[0][len('\\{x \\mapsto '):found[0].index(' + c_2')] + ' \\mid c_1 \\in \\mathbb{R}\\}'))
+
+    # Gli sviluppi in un punto ordinario.
+    for _ in range(count):
+        S, equation, centre, t, data, order = expansion_problem(rng)
+        n = rng.randint(order, 6)
+        y = series_solution(equation, centre, data, order, n)
+        p = [y.get((Fr(k), 0), Fr(0)) for k in range(n + 1)]
+        shape = lambda T, N: '\\forall y \\in %s\\ (\\lim_{x \\to %d} \\frac{y(x) - (%s)}{%s^{%d}} = 0)' % (S, centre, T, t, N)
+        second.append(('expansion', shape(poly_text(p, t), n)))
+        wrong = list(p)
+        wrong[rng.randrange(n + 1)] += rng.choice([-1, 1, Fr(1, 2)])
+        second.append(('changed expansion', shape(poly_text(wrong, t), n)))
+        second.append(('one order more', shape(poly_text(p, t), n + 1)))
+        letters = ['a_%d' % k for k in range(n + 1)]
+        T = ' + '.join(a + ('' if not k else t + ('^{%d}' % k if k > 1 else '')) for k, a in enumerate(letters))
+        second.append(('coefficients', '\\{(%s) \\in \\mathbb{R}^{%d} \\mid %s\\}' % (', '.join(letters), n + 1, shape(T, n))))
+
+    # Gli sviluppi di due soluzioni in un punto singolare, con le lettere e poi con i valori.
+    for _ in range(count):
+        equation, I, _, centre, sided = series_problem(rng)
+        if not sided or centre:
+            continue
+        extra = '(%s)%s' % (poly_text([0] * rng.choice([1, 2, 3]) + [rng.choice([-2, -1, 1, 3])], 'x'), rng.choice(['y', "xy'"]))
+        equation = equation.replace(' = 0', ' + %s = 0' % extra)
+        S = '\\{y \\in C^{2}(%s) \\mid \\forall x \\in %s\\ (%s)\\}' % (I, I, equation)
+        r = Fr(rng.randint(-6, 8), rng.choice([1, 1, 2, 3]))
+        second.append(('Frobenius', '\\{(a, b) \\in \\mathbb{R}^{2} \\mid \\exists y \\in %s\\ (\\lim_{x \\to 0^{+}} \\frac{y(x) - (x^{%s}(1 + ax + bx^{2}))}{x^{%s}} = 0)\\}' % (S, rational_tex(r), rational_tex(r + 2))))
+        second.append(('Frobenius', '\\exists y \\in %s\\ (\\lim_{x \\to 0^{+}} \\frac{y(x) - x^{%s}}{x^{%s}} = 0)' % (S, rational_tex(r), rational_tex(r))))
+    third = []
+    for (kind, text), verdict in zip(second, decide(second, 'claims')):
+        if kind not in ('coefficients', 'Frobenius') or not text.startswith('\\{'):
+            judge(kind, text, verdict, truth_of(series_statement_true if 'mapsto' in text else expansion_true, text))
+            continue
+        # Una richiesta: i valori devono essere quelli dell'oracolo.
+        values = truth_of(expansion_true, text)
+        if isinstance(values, Exception):
+            judge(kind, text, verdict, values)
+            continue
+        found = re.search(r'\\\{\(?(.*?)\)?\\\}', verdict)
+        solved = verdict.startswith('SOLVED')
+        judge(kind, text, verdict, bool(solved and values is not None and [series_number(v) for v in found[1].split(', ')] == values))
+        if solved:
+            third += [(kind + ' as a claim', text + ' = ' + found[0]), (kind + ' changed', text + ' = ' + series_answer_changed(rng, found[0]))]
+    for (kind, text), verdict in zip(third, decide(third, 'values')):
+        judge(kind, text, verdict, truth_of(expansion_true, text))
+    print('seed %d: %d statements; %s' % (seed, len(requests) + len(second) + len(third), ', '.join('%s %d' % kv for kv in sorted(stats.items()))))
+
+def series_blocks(path):
+    with open(path) as source:
+        return [b for b in re.split(r'(?=^certificate )', source.read(), flags=re.M) if re.match(r'certificate ode-(?:power-series|expansion)\n', b)]
+
+def forge_series(checker, path, seed, count, work):
+    """Cambia un numero, un segno, una lettera o una parola in un certificato
+    ode-power-series o ode-expansion, o scambia le tesi, e giudica ciò che resta
+    accettato: 'true' solo su un enunciato vero, 'false ...' solo su uno falso."""
+    rng = random.Random(seed)
+    os.makedirs(work, exist_ok=True)
+    blocks = series_blocks(path)
+    accepted = right = 0
+    def alter(text):
+        words = re.findall(r'\\[a-zA-Z]+|\d+|.', text, re.S)
+        spots = [i for i, w in enumerate(words) if w.isdigit() or w in '+-!mnjyx' or w in ('\\sum', '\\prod', '\\forall', '\\exists', '\\ln', '\\infty')]
+        i = rng.choice(spots)
+        w = words[i]
+        if w.isdigit():
+            words[i] = str(max(0, int(w) + rng.choice([-1, 1, 2])))
+        elif w in '+-':
+            words[i] = '-' if w == '+' else '+'
+        elif w == '!':
+            words[i] = ''
+        elif w in 'mnjyx':
+            words[i] = rng.choice([o for o in 'mnjyx' if o != w])
+        else:
+            words[i] = {'\\sum': '\\prod', '\\prod': '\\sum', '\\forall': '\\exists', '\\exists': '\\forall', '\\ln': '', '\\infty': '9'}[w]
+        return ''.join(words)
+    for _ in range(count):
+        block = rng.choice(blocks)
+        lines = block.rstrip('\n').split('\n')
+        fields = {l.split(' ', 1)[0]: k for k, l in enumerate(lines)}
+        source = bytes.fromhex(lines[fields['source']].split()[2]).decode()
+        answer = lines[fields['answer']].split()
+        answer = '' if answer[1] == '0' else bytes.fromhex(answer[2]).decode()
+        choice = rng.random()
+        if choice < 0.45:
+            source = alter(source)
+        elif choice < 0.65 and answer:
+            answer = alter(answer)
+        elif choice < 0.75:
+            other = rng.choice(blocks).split('\n')
+            lines[fields['claim']] = next(l for l in other if l.startswith('claim'))
+        elif choice < 0.85:
+            lines[fields['claim']] = rng.choice(['claim false dimension', 'claim false', 'claim true'] + ['claim false residual %d %d %d' % (i, s, l) for i in (0, 1) for s in (0, 2) for l in (0, 1)] + ['claim false initial 0 0'])
+        else:
+            k = fields.get(rng.choice(['center', 'late']), fields.get('roots'))
+            head, rest = lines[k].split(' ', 1)
+            words = rest.split(' ')
+            i = rng.choice([i for i, w in enumerate(words) if re.search(r'\d', w)])
+            words[i] = re.sub(r'\d+', lambda m: str(int(m[0]) + 1), words[i])
+            lines[k] = head + ' ' + ' '.join(words)
+        for name, text in (('source', source), ('answer', answer)):
+            raw = text.encode()
+            lines[fields[name]] = '%s %d %s' % (name, len(raw), raw.hex() or '-')
+        name = os.path.join(work, 'forged_series_%d.cert' % seed)
+        with open(name, 'w') as out:
+            out.write('\n'.join(lines) + '\n')
+        if '1 certificates accepted' not in subprocess.run([checker, name], capture_output=True, text=True, timeout=600).stdout:
+            continue
+        accepted += 1
+        statement = re.sub(r'^\\displaystyle ', '', source)
+        if answer:
+            statement += ' = ' + answer
+        claimed = lines[fields['claim']] == 'claim true'
+        try:
+            truth = (series_statement_true if 'mapsto' in statement else expansion_true)(statement)
+        except (SeriesUnread, ZeroDivisionError, OverflowError, ValueError, AttributeError) as error:
+            print('SUSPECT: an accepted certificate cannot be judged (%s): %s %s' % (error, lines[fields['claim']], statement))
+            continue
+        if bool(truth) == claimed:
+            right += 1
+        else:
+            print('BUG: a false certificate is accepted: %s %s' % (lines[fields['claim']], statement))
+    print('seed %d: %d altered certificates, %d accepted, %d of them true' % (seed, count, accepted, right))
+
 # --- I certificati alterati ---------------------------------------------------
 
 def tree_of(text):
@@ -1936,6 +2784,10 @@ if __name__ == '__main__':
         fuzz_transform(sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), sys.argv[5])
     elif len(sys.argv) == 7 and sys.argv[1] == 'forge-transform':
         forge_transform(sys.argv[2], sys.argv[3], int(sys.argv[4]), int(sys.argv[5]), sys.argv[6])
+    elif len(sys.argv) == 6 and sys.argv[1] == 'fuzz-series':
+        fuzz_series(sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), sys.argv[5])
+    elif len(sys.argv) == 7 and sys.argv[1] == 'forge-series':
+        forge_series(sys.argv[2], sys.argv[3], int(sys.argv[4]), int(sys.argv[5]), sys.argv[6])
     elif len(sys.argv) == 7 and sys.argv[1] == 'forge':
         forge(sys.argv[2], sys.argv[3], int(sys.argv[4]), int(sys.argv[5]), sys.argv[6])
     else:

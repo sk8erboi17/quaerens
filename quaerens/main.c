@@ -1176,6 +1176,11 @@
  *       forma normale, 599b i conti, 599c la lettura, 599d la scrittura)
  *  600. La trasformata di Laplace (600a) e la sua inversa (600b, 600c)
  *  601. Equazioni lineari con il secondo membro a tratti e con impulsi
+ *  603. Un'equazione sulle potenze di t = x - p, e le serie scritte come somme
+ *       di filoni
+ *  604. Soluzioni in serie di potenze e di Frobenius (604a la ricorrenza di due
+ *       termini, 604b una catena che finisce, 604c il logaritmo)
+ *  605. I primi coefficienti delle soluzioni, come limiti
  *  173. Equazioni differenziali: verdetto, dimostrazione, proiezioni di
  *       fase di un ramo, famiglie di Taylor (173c) e dati con parametro (173d)
  *  181. Analisi di Fourier: i coefficienti per ogni indice intero (181a la
@@ -333494,8 +333499,8 @@ static int dq_laplace_ours(const char *formula, DqLaplace *p) {
 }
 
 /* Scrive il certificato kind della sorgente, con la risposta answer (NULL per
- * un'affermazione) e la tesi claim, e lo fa controllare. */
-static int dq_sourced(const char *kind, const char *source, const char *answer, const char *claim, const char **why) {
+ * un'affermazione), le righe head e la tesi claim, e lo fa controllare. */
+static int dq_sourced(const char *kind, const char *source, const char *answer, const char *head, const char *claim, const char **why) {
     certificate_length = 0;
     certificate_broken = certificate_sequences = 0;
     de_expected = (CkExpected){source, answer ? answer : !strncmp(claim, "false", 5) ? "false" : "true"};
@@ -333505,7 +333510,7 @@ static int dq_sourced(const char *kind, const char *source, const char *answer, 
         cert_add("\nanswer %zu ", strlen(answer));
         for (const unsigned char *p = (const unsigned char *)answer; *p; p++) cert_add("%02x", (unsigned)*p);
     } else cert_add("\nanswer 0 -");
-    cert_add("\nclaim %s\nend\n", claim);
+    cert_add("\n%sclaim %s\nend\n", head, claim);
     *why = "the statement does not fit in a certificate";
     if (certificate_broken || de_check(why) != CK_ACCEPTED) return 0;
     de_keep_certificate();
@@ -333516,7 +333521,7 @@ static int dq_sourced(const char *kind, const char *source, const char *answer, 
 static Verdict dq_sourced_answer(const char *kind, const char *formula, const char *answer, const char *how, const char *proof) {
     Verdict verdict = {.outcome = NOT_PROVED};
     const char *why;
-    if (!dq_sourced(kind, formula, answer, "true", &why)) { verdict.reason = why; return verdict; }
+    if (!dq_sourced(kind, formula, answer, "", "true", &why)) { verdict.reason = why; return verdict; }
     return (Verdict){.outcome = SOLVED, .detail = answer, .proof = proof, .certificate = de_accepted_certificate, .method = how};
 }
 
@@ -333532,7 +333537,7 @@ static Verdict dq_prove_laplace(const char *formula, const DqLaplace *p) {
     int asked = p->wanted != DQ_ASSERTED && !de_top((DeSpan){formula, formula + strlen(formula)}, "=");
     failure = NULL;
     if (!asked) {
-        if (dq_sourced("laplace", formula, NULL, "true", &why)) {
+        if (dq_sourced("laplace", formula, NULL, "", "true", &why)) {
             verdict = (Verdict){.outcome = PROVED, .certificate = de_accepted_certificate, .method = dq_laplace_method};
             verdict.proof = "\\textbf{Proof.} The integral is the sum, over the points where the formula changes, of the transforms of the jumps, shifted there; "
                             "each is computed from $\\int_{0}^{\\infty} e^{-st} t^{n} e^{mt}\\,dt = \\frac{n!}{(s - m)^{n + 1}}$, and the sum agrees with the written function. "
@@ -333550,7 +333555,7 @@ static Verdict dq_prove_laplace(const char *formula, const DqLaplace *p) {
             snprintf(claim, sizeof claim, "false %s%lld%s%lld%s", frac_den(at) > 1 ? "(/ " : "", (long long)frac_num(at), frac_den(at) > 1 ? " " : "", (long long)frac_den(at), frac_den(at) > 1 ? ")" : "");
             if (frac_den(at) == 1) snprintf(claim, sizeof claim, "false %lld", (long long)frac_num(at));
             const char *refused;
-            if (!dq_sourced("laplace", formula, NULL, claim, &refused)) continue;
+            if (!dq_sourced("laplace", formula, NULL, "", claim, &refused)) continue;
             snprintf(detail, sizeof detail, "at $%c = %s$ the integral converges and is not the value written", p->s, number);
             return (Verdict){.outcome = REFUTED, .detail = detail, .certificate = de_accepted_certificate, .method = dq_laplace_method};
         }
@@ -333780,7 +333785,7 @@ static int dq_refute_staged(const char *formula, const DqStaged *p, char *detail
     const char *why;
     for (int k = 0; k < p->order; k++) {
         snprintf(claim, sizeof claim, "false initial %d", k);
-        if (!dq_sourced("ode-staged", formula, NULL, claim, &why)) continue;
+        if (!dq_sourced("ode-staged", formula, NULL, "", claim, &why)) continue;
         snprintf(detail, size, "the function written does not have the given value of $%c^{(%d)}(0)$", p->unknown, k);
         return 1;
     }
@@ -333792,13 +333797,13 @@ static int dq_refute_staged(const char *formula, const DqStaged *p, char *detail
             long long at = i ? (long long)((low + (high - low) * i / 3) * 16) : 16 * ((long long)low + 1);
             if (at / 16.0 <= low || at / 16.0 >= high) continue;
             snprintf(claim, sizeof claim, "false residual (/ %lld 16)", at);
-            if (!dq_sourced("ode-staged", formula, NULL, claim, &why)) continue;
+            if (!dq_sourced("ode-staged", formula, NULL, "", claim, &why)) continue;
             snprintf(detail, size, "the function written does not satisfy the equation at $%c = \\frac{%lld}{16}$", p->t, at);
             return 1;
         }
         for (int k = 0; k < p->order && j; k++) {
             snprintf(claim, sizeof claim, "false node %d %d", j, k);
-            if (!dq_sourced("ode-staged", formula, NULL, claim, &why)) continue;
+            if (!dq_sourced("ode-staged", formula, NULL, "", claim, &why)) continue;
             snprintf(detail, size, "at the excluded point number %d the pieces of the function do not join as the statement asks, for the derivative of order %d", j, k);
             return 1;
         }
@@ -333825,7 +333830,7 @@ static Verdict dq_prove_staged(const char *formula) {
         "On the closure of each piece the equation, with its data at the left endpoint, has one solution; so, piece after piece, there is no other. "
         "The certificate is accepted by the independent checker.";
     if (equal) {
-        if (dq_sourced("ode-staged", formula, NULL, "true", &why))
+        if (dq_sourced("ode-staged", formula, NULL, "", "true", &why))
             return (Verdict){.outcome = PROVED, .proof = proof, .certificate = de_accepted_certificate, .method = "substitution on each piece and the joins at the excluded points"};
         const char *refused = why;
         if (dq_refute_staged(formula, &p, detail, sizeof detail))
@@ -333840,6 +333845,1312 @@ static Verdict dq_prove_staged(const char *formula) {
     dq_pieces_text(&y, p.t, body, sizeof body);
     snprintf(answer, sizeof answer, "\\{%c \\mapsto %s\\}", p.t, body);
     return dq_sourced_answer("ode-staged", formula, answer, dq_staged_method, proof);
+}
+
+/* =============================================================================
+ * 603. EQUAZIONI LINEARI OMOGENEE E SERIE DI POTENZE
+ * ============================================================================
+ *
+ * A che cosa serve. (1 + x^2) y'' + 6 x y' + 6 y = 0 ha soluzioni che si scrivono come
+ * serie: y = sum (-1)^m (2m + 1) x^{2m}. I capitoli da 172 a 592 trovano le soluzioni
+ * che si scrivono con le funzioni elementari; qui e nel capitolo 604 si trovano
+ * quelle che sono serie di potenze di t = x - x_0, con i coefficienti scritti con una
+ * formula in m, e nel 605 i primi coefficienti delle altre.
+ *
+ * L'idea. L'operatore L = P_n D^n + ... + P_0, con P_i polinomi, manda una potenza in una
+ * somma di potenze: L(t^s) = sum_e q_e(s) t^{s + e}. Il primo coefficiente, q_low(s), è
+ * il polinomio indiciale: le soluzioni cominciano da t^r con q_low(r) = 0.
+ *
+ *   603a. Gli scambi q_e, calcolati dai coefficienti c_{i,d} di t^d in P_i, come
+ *         polinomi in s: q_e(s) = sum_i c_{i, e + i} s (s - 1) ... (s - i + 1).
+ *   603b. I filoni di una funzione scritta: monomi c t^p (ln t)^l e serie c t^p (ln t)^l
+ *         sum_{m >= a} T(m) t^{k m}. Il verificatore ha la sua lettura (603b di
+ *         checker.c): questa serve al motore per decidere che cosa proporre.
+ */
+
+#define DQ_ROWS 28          /* il grado più alto dei P_i, più uno */
+#define DQ_STRANDS 40       /* i filoni di una funzione */
+#define DQ_CENTRES 12       /* i centri provati per una richiesta */
+#define DQ_SERIES_STEP 12   /* il passo più lungo di una serie */
+
+/* 603a. L'operatore nel punto center: q[e - low] è lo scambio q_e, un polinomio in s, per
+ * e da low a high. */
+typedef struct {
+    int order, low, high;
+    Frac center;
+    LasPolynomial q[DQ_ROWS + DE_MAX_ORDER];
+} DqPowers;
+
+/* 603b. Un filone, scale t^power (ln t)^log, o con step > 0 la serie di indice index e
+ * termine term, da from in su. */
+typedef struct {
+    Frac power, scale;
+    int log, index;
+    long long step, from;
+    Node *term;
+} DqStrand;
+
+/* Una somma di filoni. */
+typedef struct {
+    int count;
+    DqStrand strand[DQ_STRANDS];
+} DqSeries;
+
+/* Il contesto di una lettura: la variabile, il centro, la lettera che sta per \infty. */
+typedef struct {
+    int x, endless;
+    Frac center;
+} DqAround;
+
+/* 603a. Mette in p[k] i coefficienti P_k dell'equazione di set, polinomi senza un
+ * fattore comune; 0 se l'equazione non è lineare omogenea a coefficienti razionali. */
+static int dq_power_operator(DqWork *w, const DeSet *set, DqOperator *L) {
+    Node *a[DE_MAX_ORDER + 1], *f;
+    LasPolynomial den[DE_MAX_ORDER + 1], common = dq_constant(w, num_int(1));
+    if (!de_linear_parts(set, a, &f) || !tree_vanishes(f)) { failure = NULL; return 0; }
+    L->order = set->order;
+    for (int k = 0; k <= set->order; k++) {
+        DqSum *sum = dq_split(w, a[k], set->x, &set->interval);
+        if (!sum || (sum->count && !dq_is_rational(sum))) { failure = NULL; return 0; }
+        L->p[k] = sum->count ? sum->term[0].n : dq_constant(w, num_int(0));
+        den[k] = sum->count ? sum->term[0].d : dq_constant(w, num_int(1));
+        common = dq_mul(w, common, dq_divide(w, den[k], dq_gcd(w, common, den[k]), NULL));
+    }
+    for (int k = 0; k <= set->order && !w->broken; k++) L->p[k] = dq_mul(w, L->p[k], dq_divide(w, common, den[k], NULL));
+    if (w->broken || L->p[set->order].degree < 0) return 0;
+    dq_primitive(w, L);
+    for (int k = 0; k <= set->order; k++) if (!dq_is_real(L->p[k]) || L->p[k].degree >= DQ_ROWS) return 0;
+    return !w->broken;
+}
+
+/* 603a. Gli scambi di L attorno a center. */
+static int dq_powers(DqWork *w, const DqOperator *L, Frac center, DqPowers *out) {
+    LasPolynomial P[DE_MAX_ORDER + 1];
+    *out = (DqPowers){.order = L->order, .low = DQ_ROWS, .high = -DE_MAX_ORDER, .center = center};
+    for (int i = 0; i <= L->order; i++) {
+        P[i] = dq_shift(w, L->p[i], num_frac(center));
+        for (int d = 0; d <= P[i].degree; d++) {
+            if (num_is_zero(P[i].at[d])) continue;
+            if (d - i < out->low) out->low = d - i;
+            if (d - i > out->high) out->high = d - i;
+        }
+    }
+    for (int e = out->low; e <= out->high; e++) {
+        LasPolynomial q = dq_constant(w, num_int(0));
+        for (int i = 0; i <= L->order; i++) if (e + i >= 0 && e + i <= P[i].degree) dq_add_falling(w, &q, P[i].at[e + i], i);
+        out->q[e - out->low] = q;
+    }
+    return !w->broken && out->low <= out->high;
+}
+
+/* Il valore di p in v. */
+static Frac dq_value_at(LasPolynomial p, Frac v) {
+    Frac sum = frac_int(0);
+    for (int i = p.degree; i >= 0; i--) sum = frac_add(frac_mul(sum, v), p.at[i].re);
+    return sum;
+}
+
+/* Il valore della derivata di p in v. */
+static Frac dq_slope_at(LasPolynomial p, Frac v) {
+    Frac sum = frac_int(0);
+    for (int i = p.degree; i > 0; i--) sum = frac_add(frac_mul(sum, v), frac_mul(frac_int(i), p.at[i].re));
+    return sum;
+}
+
+/* 603b. Il valore razionale di tree con la lettera name uguale a m (name 0: nessuna). */
+static int dq_term_value(const Node *tree, int name, long long m, Frac *value) {
+    Num v;
+    Node *closed = name ? node_replace(tree, name, node_num(m)) : (Node *)tree;
+    env_count = 0;
+    int ok = rat_number(eval(closed), &v) && !failure && frac_is_zero(v.im);
+    failure = NULL;
+    if (ok) *value = v.re;
+    return ok;
+}
+
+/* Aggiunge un filone a *out. */
+static int dq_strand_add(DqSeries *out, DqStrand s) {
+    if (frac_is_zero(s.scale)) return 1;
+    if (out->count == DQ_STRANDS) return 0;
+    out->strand[out->count++] = s;
+    return 1;
+}
+
+static int dq_strands(const Node *n, const DqAround *k, DqSeries *out);
+
+/* 603b. 1 se n è t, o ln t con *log, per il centro di k. */
+static int dq_is_distance(const Node *n, const DqAround *k, int *log) {
+    static DqSeries one;
+    *log = n->kind == N_CALL && n->op == FN_LN && !n->b;
+    if (!dq_strands(*log ? n->a : n, k, &one) || one.count != 1) return 0;
+    return !one.strand[0].step && !one.strand[0].log && frac_same(one.strand[0].power, frac_int(1)) && frac_same(one.strand[0].scale, frac_int(1));
+}
+
+/* 603b. Stacca dal termine n di una serie le potenze di t: *term riceve i fattori
+ * senza x, *power la somma degli esponenti, *log il numero dei fattori ln t. */
+static int dq_split_term(Node *n, int down, const DqAround *k, Node **term, Node **power, int *log) {
+    if (!node_has_variable(n, k->x)) { *term = node_new(down ? N_DIV : N_MUL, *term, n); return 1; }
+    if (n->kind == N_MUL || n->kind == N_DIV)
+        return dq_split_term(n->a, down, k, term, power, log) && dq_split_term(n->b, down ^ (n->kind == N_DIV), k, term, power, log);
+    if (n->kind == N_NEG) { *term = node_new(N_NEG, *term, NULL); return dq_split_term(n->a, down, k, term, power, log); }
+    int raised = n->kind == N_POW && !node_has_variable(n->b, k->x), logarithm;
+    if (!dq_is_distance(raised ? n->a : n, k, &logarithm) || (logarithm && (raised || down))) return 0;
+    if (logarithm) ++*log;
+    else *power = node_new(down ? N_SUB : N_ADD, *power, raised ? n->b : node_num(1));
+    return 1;
+}
+
+/* 603b. I filoni di una somma il cui termine contiene x. */
+static int dq_strands_of_sum(const Node *n, const DqAround *k, DqSeries *out) {
+    Node *term = node_num(1), *power = node_num(0);
+    int log = 0, endless = n->b->kind == N_VAR && n->b->name == k->endless;
+    Frac from, to, start, next, third, step;
+    if (n->op || !dq_term_value(n->a, 0, 0, &from) || (!endless && !dq_term_value(n->b, 0, 0, &to)) || !dq_split_term(n->c, 0, k, &term, &power, &log)) return 0;
+    if (!dq_term_value(power, n->name, 0, &start) || !dq_term_value(power, n->name, 1, &next) || !dq_term_value(power, n->name, 2, &third)) return 0;
+    step = frac_add(next, frac_neg(start));
+    if (!frac_same(third, frac_add(next, step)) || !frac_is_int(step) || !frac_is_int(from) || frac_sign(from) < 0) return 0;
+    if (endless) {
+        if (frac_sign(step) <= 0 || frac_cmp(step, frac_int(DQ_SERIES_STEP)) > 0) return 0;
+        return dq_strand_add(out, (DqStrand){.power = start, .scale = frac_int(1), .log = log, .index = n->name, .step = frac_num(step), .from = frac_num(from), .term = term});
+    }
+    if (!frac_is_int(to) || frac_cmp(to, frac_add(from, frac_int(DQ_STRANDS))) > 0) return 0;
+    for (long long m = frac_num(from); m <= frac_num(to); m++) {
+        Frac c;
+        if (!dq_term_value(term, n->name, m, &c) || !dq_strand_add(out, (DqStrand){.power = frac_add(start, frac_mul(step, frac_int(m))), .scale = c, .log = log})) return 0;
+    }
+    return 1;
+}
+
+/* *out += a b, dove due serie non si moltiplicano. */
+static int dq_series_times(const DqSeries *a, const DqSeries *b, DqSeries *out) {
+    for (int i = 0; i < a->count; i++)
+        for (int j = 0; j < b->count; j++) {
+            int swap = !a->strand[i].step;
+            DqStrand s = swap ? b->strand[j] : a->strand[i];
+            const DqStrand *q = swap ? &a->strand[i] : &b->strand[j];
+            if (q->step) return 0;
+            s.power = frac_add(s.power, q->power);
+            s.scale = frac_mul(s.scale, q->scale);
+            s.log += q->log;
+            if (!dq_strand_add(out, s)) return 0;
+        }
+    return 1;
+}
+
+/* 603b. Aggiunge a *out i filoni dell'espressione n; 0 se non è una somma di filoni. */
+static int dq_strands(const Node *n, const DqAround *k, DqSeries *out) {
+    DqSeries a = {0}, b = {0};
+    Frac c;
+    if (!n) return 0;
+    out->count = 0;
+    if (!node_has_variable(n, k->x)) return dq_term_value(n, 0, 0, &c) && dq_strand_add(out, (DqStrand){.scale = c, .power = frac_int(0)});
+    switch (n->kind) {
+    case N_VAR:
+        return dq_strand_add(out, (DqStrand){.scale = frac_int(1), .power = frac_int(1)}) && dq_strand_add(out, (DqStrand){.scale = k->center, .power = frac_int(0)});
+    case N_NEG: case N_ADD: case N_SUB:
+        if (!dq_strands(n->a, k, &a) || (n->b && !dq_strands(n->b, k, &b))) return 0;
+        for (int i = 0; i < a.count + b.count; i++) {
+            DqStrand s = i < a.count ? a.strand[i] : b.strand[i - a.count];
+            if (n->kind == N_NEG || (n->kind == N_SUB && i >= a.count)) s.scale = frac_neg(s.scale);
+            /* I monomi uguali si raccolgono: x - 1 attorno a 1 è t e basta. */
+            int j = 0;
+            while (j < out->count && (s.step || out->strand[j].step || out->strand[j].log != s.log || !frac_same(out->strand[j].power, s.power))) j++;
+            if (j == out->count) { if (!dq_strand_add(out, s)) return 0; }
+            else if (frac_is_zero(out->strand[j].scale = frac_add(out->strand[j].scale, s.scale))) out->strand[j] = out->strand[--out->count];
+        }
+        return 1;
+    case N_MUL: return dq_strands(n->a, k, &a) && dq_strands(n->b, k, &b) && dq_series_times(&a, &b, out);
+    case N_DIV: case N_POW: {
+        /* Una potenza: di un monomio, o intera e piccola. */
+        const Node *base = n->kind == N_DIV ? n->b : n->a;
+        c = frac_int(-1);
+        if ((n->kind == N_POW && (node_has_variable(n->b, k->x) || !dq_term_value(n->b, 0, 0, &c))) || !dq_strands(base, k, &a)) return 0;
+        DqSeries power = {.count = 1, .strand = {{.scale = frac_int(1), .power = frac_int(0)}}};
+        if (frac_is_int(c) && frac_sign(c) >= 0 && frac_cmp(c, frac_int(DQ_ROWS)) < 0) {
+            for (long long i = frac_num(c); i > 0; i--) {
+                b.count = 0;
+                if (!dq_series_times(&power, &a, &b)) return 0;
+                power = b;
+            }
+        } else {
+            if (a.count != 1 || a.strand[0].step || a.strand[0].log || (!frac_is_int(c) && !frac_same(a.strand[0].scale, frac_int(1)))) return 0;
+            power.strand[0].power = frac_mul(a.strand[0].power, c);
+            if (frac_is_int(c)) power.strand[0].scale = frac_integer_power(a.strand[0].scale, c);
+        }
+        if (n->kind == N_POW) { *out = power; return 1; }
+        return dq_strands(n->a, k, &b) && dq_series_times(&b, &power, out);
+    }
+    case N_BIGOP: return dq_strands_of_sum(n, k, out);
+    case N_CALL:
+        if (n->op == FN_LN && !n->b && dq_strands(n->a, k, &a) && a.count == 1 && !a.strand[0].step && !a.strand[0].log && frac_same(a.strand[0].scale, frac_int(1)))
+            return dq_strand_add(out, (DqStrand){.scale = a.strand[0].power, .power = frac_int(0), .log = 1});
+        if (n->op == FN_ROOT && dq_term_value(n->b, 0, 0, &c) && frac_sign(c) > 0)
+            return dq_strands(node_new(N_POW, n->a, node_new(N_DIV, node_num(1), n->b)), k, out);
+        return 0;
+    default: return 0;
+    }
+}
+
+/* Il coefficiente di t^s (ln t)^log in f. */
+static Frac dq_series_coefficient(const DqSeries *f, Frac s, int log, int *ok) {
+    Frac sum = frac_int(0), value;
+    for (int i = 0; i < f->count; i++) {
+        const DqStrand *p = &f->strand[i];
+        Frac gap = frac_add(s, frac_neg(p->power));
+        if (p->log != log) continue;
+        if (!p->step) {
+            if (frac_is_zero(gap)) sum = frac_add(sum, p->scale);
+            continue;
+        }
+        gap = frac_div(gap, frac_int(p->step));
+        if (!frac_is_int(gap) || frac_cmp(gap, frac_int(p->from)) < 0) continue;
+        if (!dq_term_value(p->term, p->index, frac_num(gap), &value)) { *ok = 0; return sum; }
+        sum = frac_add(sum, frac_mul(value, p->scale));
+    }
+    return sum;
+}
+
+/* 603a. Il coefficiente di t^u (ln t)^log in L(f), con log 0 o 1. */
+static Frac dq_series_residual(const DqPowers *L, const DqSeries *f, Frac u, int log, int *ok) {
+    Frac sum = frac_int(0);
+    for (int e = L->low; e <= L->high; e++) {
+        Frac s = frac_add(u, frac_int(-e));
+        sum = frac_add(sum, frac_mul(dq_value_at(L->q[e - L->low], s), dq_series_coefficient(f, s, log, ok)));
+        if (!log) sum = frac_add(sum, frac_mul(dq_slope_at(L->q[e - L->low], s), dq_series_coefficient(f, s, 1, ok)));
+    }
+    return sum;
+}
+
+/* =============================================================================
+ * 604. LE SOLUZIONI DATE DA SERIE DI POTENZE
+ * ============================================================================
+ *
+ * A una richiesta S si risponde con una famiglia di serie quando la ricorrenza dei
+ * coefficienti ha due termini, cioè solo due scambi non sono nulli, q_low = q_0 e
+ * q_{low + k} = q_1:
+ *
+ *     q_0(r + k m) a_m = - q_1(r + k (m - 1)) a_{m - 1}.
+ *
+ *   604a. Un anello della catena. R(j) = - q_1(r + k(j - 1)) / q_0(r + k j) è una frazione
+ *         razionale di j, e a_m = R(1) ... R(m). Si scompongono numeratore e
+ *         denominatore in fattori (j + alpha): due fattori che differiscono di un
+ *         intero danno una funzione razionale di m, un alpha intero un fattoriale,
+ *         i fattori che restano un prodotto \prod_{j=1}^{m}.
+ *   604b. Una catena che finisce. Se q_1(r + k J) = 0 la soluzione è una somma finita.
+ *   604c. Il logaritmo. Se r_1 - r_2 = k N, con N >= 0, la catena di r_2 si ferma a m = N,
+ *         dove q_0 si annulla. La seconda soluzione è
+ *
+ *             C (y_1 ln t + t^{r_1} sum_{m >= 1} a_m H(m) t^{k m}) + t^{r_2} sum_{m < N} b_m t^{k m},
+ *
+ *         con H(m) = sum_{j=1}^{m} (1/k) R'(j)/R(j): si ottiene derivando t^r sum a_m(r) t^{k m}
+ *         rispetto a r, dato che la derivata di t^r è t^r ln t. C si ricava dalla
+ *         riga m = N; se è zero non c'è logaritmo. Se y_1 è una somma finita, da
+ *         m = J + 1 in poi al posto di a_m H(m) c'è una catena nuova.
+ *
+ * I centri provati sono il punto delle condizioni iniziali, gli estremi finiti di I, il
+ * suo punto di mezzo, gli zeri razionali dei coefficienti e delle loro derivate, e 0: il
+ * primo che dà una famiglia certificata è la risposta. Il certificato è
+ * ode-power-series (604 di checker.c).
+ *
+ * Di un'affermazione si calcolano i primi coefficienti di L(f) e i dati iniziali: se uno
+ * non torna, il certificato è una confutazione; altrimenti si propone la prova, che
+ * il verificatore fa per tutti gli m.
+ */
+
+/* 604a. Un polinomio in j come prodotto di fattori (j + root) e di quello che resta. */
+typedef struct {
+    int count;
+    Frac shift[2 * DE_MAX_ORDER];
+    LasPolynomial rest;
+} DqFactored;
+
+/* 604. Le lettere delle somme e dell'infinito nella risposta. */
+typedef struct {
+    int m, j, endless;
+} DqIndices;
+
+/* p(scale j + shift), come polinomio in j. */
+static LasPolynomial dq_affine_of(DqWork *w, LasPolynomial p, long long scale, Frac shift) {
+    LasPolynomial linear = dq_add(w, dq_monomial(w, num_int(scale), 1), dq_constant(w, num_frac(shift))), out = dq_constant(w, num_int(0));
+    for (int i = p.degree; i >= 0 && !w->broken; i--) out = dq_add(w, dq_mul(w, out, linear), dq_constant(w, p.at[i]));
+    return out;
+}
+
+/* 604a. Scompone p, non nullo, nei fattori razionali di primo grado e nel resto. */
+static int dq_factored(DqWork *w, LasPolynomial p, DqFactored *out) {
+    Num root[2 * DE_MAX_ORDER];
+    int roots = dq_roots(w, p, root, 2 * DE_MAX_ORDER);
+    out->count = 0;
+    out->rest = p;
+    for (int i = 0; i < roots && !w->broken; i++) {
+        if (!frac_is_zero(root[i].im)) continue;
+        LasPolynomial linear = dq_add(w, dq_monomial(w, num_int(1), 1), dq_constant(w, num_neg(root[i])));
+        while (!w->broken && out->rest.degree > 0 && frac_is_zero(dq_value_at(out->rest, root[i].re))) {
+            if (out->count == 2 * DE_MAX_ORDER) return 0;
+            out->shift[out->count++] = frac_neg(root[i].re);
+            out->rest = dq_divide(w, out->rest, linear, NULL);
+        }
+    }
+    return !w->broken && p.degree >= 0;
+}
+
+/* Il più piccolo intero j >= 1 in cui un fattore si annulla, 0 se non c'è. */
+static long long dq_first_zero(const DqFactored *f) {
+    long long first = 0;
+    for (int i = 0; i < f->count; i++) {
+        Frac j = frac_neg(f->shift[i]);
+        if (frac_is_int(j) && frac_sign(j) > 0 && !frac_is_big(j) && (!first || frac_num(j) < first)) first = frac_num(j);
+    }
+    return first;
+}
+
+/* Il prodotto dei due alberi, dove NULL vale 1. */
+static Node *dq_factors_node(Node *a, Node *b) { return !a ? b : !b ? a : node_new(N_MUL, a, b); }
+
+/* L'albero q j + p nella lettera name, con q > 0. */
+static Node *dq_linear_node(long long q, Frac p, int name) {
+    Node *term = q == 1 ? letter_node(name) : node_new(N_MUL, node_num(q), letter_node(name));
+    if (frac_is_zero(p)) return term;
+    return frac_sign(p) > 0 ? node_new(N_ADD, term, frac_node(p)) : node_new(N_SUB, term, frac_node(frac_neg(p)));
+}
+
+/* 604a. L'albero di scale prod_{j=1}^{m} top(j) / bottom(j) nella lettera k->m; nessun fattore
+ * si annulla per j >= 1. NULL se non si scrive. */
+static Node *dq_chain_node(DqWork *w, LasPolynomial top, LasPolynomial bottom, Frac scale, const DqIndices *k) {
+    DqFactored side[2];
+    Node *out[2] = {NULL, NULL}, *run[2] = {NULL, NULL};
+    if (!dq_factored(w, top, &side[0]) || !dq_factored(w, bottom, &side[1])) return NULL;
+
+    /* Le coppie che differiscono di un intero d, prima quelle con d più piccolo:
+     * prod (j + b + d)/(j + b) = prod_{i=1}^{d} (m + b + i)/(b + i). */
+    for (;;) {
+        int best[2] = {-1, -1};
+        long long least = LLONG_MAX, gap = 0;
+        for (int a = 0; a < side[0].count; a++)
+            for (int b = 0; b < side[1].count; b++) {
+                Frac d = frac_add(side[0].shift[a], frac_neg(side[1].shift[b]));
+                if (!frac_is_int(d) || frac_is_big(d) || llabs(frac_num(d)) >= least) continue;
+                least = llabs(gap = frac_num(d));
+                best[0] = a, best[1] = b;
+            }
+        if (best[0] < 0) break;
+        if (least > DQ_ROWS) return NULL;
+        int up = gap < 0;                              /* la parte che ha i fattori in m */
+        Frac base = side[!up].shift[best[!up]];
+        for (long long i = 1; i <= least; i++) {
+            Frac at = frac_add(base, frac_int(i));
+            long long q = frac_den(at);
+            out[up] = dq_factors_node(out[up], dq_linear_node(q, frac_mul(at, frac_int(q)), k->m));
+            Frac constant = frac_mul(at, frac_int(q));
+            scale = up ? frac_mul(scale, constant) : frac_div(scale, constant);
+        }
+        for (int i = 0; i < 2; i++) side[i].shift[best[i]] = side[i].shift[--side[i].count];
+    }
+
+    /* I fattoriali e i prodotti che restano. */
+    Frac lead = frac_int(1);
+    for (int i = 0; i < 2; i++) {
+        Frac number = frac_int(1);
+        for (int a = 0; a < side[i].count; a++) {
+            Frac s = side[i].shift[a];
+            if (frac_is_int(s)) {
+                if (frac_sign(s) < 0 || frac_is_big(s) || frac_num(s) > DQ_ROWS) return NULL;
+                out[i] = dq_factors_node(out[i], node_call(FN_FACT, dq_linear_node(1, s, k->m), NULL));
+                Frac fixed = frac_product_progression(1, frac_num(s), 1);
+                scale = i ? frac_mul(scale, fixed) : frac_div(scale, fixed);
+                continue;
+            }
+            long long q = frac_den(s);
+            run[i] = dq_factors_node(run[i], dq_linear_node(q, frac_mul(s, frac_int(q)), k->j));
+            number = frac_div(number, frac_int(q));
+        }
+        LasPolynomial rest = side[i].rest;
+        if (rest.degree > 0) {
+            /* I coefficienti interi senza fattori comuni. */
+            Frac common = frac_int(0);
+            for (int d = 0; d <= rest.degree; d++) common = frac_gcd(common, rest.at[d].re);
+            if (frac_sign(rest.at[rest.degree].re) < 0) common = frac_neg(common);
+            number = frac_mul(number, common);
+            run[i] = dq_factors_node(run[i], dq_poly_node(dq_scale(w, rest, num_frac(frac_div(frac_int(1), common))), 0, k->j));
+        } else number = frac_mul(number, rest.at[0].re);
+        lead = i ? frac_div(lead, number) : frac_mul(lead, number);
+    }
+    for (int i = 0; i < 2; i++)
+        if (run[i]) {
+            Node *product = node_new(N_BIGOP, node_num(1), letter_node(k->m));
+            product->op = 1;
+            product->name = k->j;
+            product->c = run[i];
+            out[i] = dq_factors_node(out[i], product);
+        }
+
+    /* lead^m e scale: i segni e i numeri davanti. */
+    Node *m = letter_node(k->m);
+    Frac part[2] = {frac_int(frac_num(lead)), frac_int(frac_den(lead))}, fixed[2] = {frac_int(frac_num(scale)), frac_int(frac_den(scale))};
+    int alternate = frac_sign(lead) < 0, minus = frac_sign(scale) < 0;
+    if (frac_is_big(lead) || frac_is_big(scale)) return NULL;
+    if (alternate) part[0] = frac_neg(part[0]);
+    if (minus) fixed[0] = frac_neg(fixed[0]);
+    for (int i = 0; i < 2; i++) {
+        if (!frac_same(part[i], frac_int(1))) out[i] = dq_factors_node(node_new(N_POW, frac_node(part[i]), m), out[i]);
+        if (!frac_same(fixed[i], frac_int(1))) out[i] = dq_factors_node(frac_node(fixed[i]), out[i]);
+    }
+    if (alternate) out[0] = dq_factors_node(node_new(N_POW, node_num(-1), m), out[0]);
+    Node *value = out[1] ? node_new(N_DIV, out[0] ? out[0] : node_num(1), out[1]) : out[0] ? out[0] : node_num(1);
+    if (minus) value = node_new(N_NEG, value, NULL);
+    return w->broken || failure ? NULL : value;
+}
+
+/* L'albero t = x - center. */
+static Node *dq_distance_node(int x, Frac center) {
+    if (frac_is_zero(center)) return letter_node(x);
+    return frac_sign(center) > 0 ? node_new(N_SUB, letter_node(x), frac_node(center)) : node_new(N_ADD, letter_node(x), frac_node(frac_neg(center)));
+}
+
+/* L'albero di t^p; NULL, cioè 1, se p = 0. */
+static Node *dq_monomial_node(Node *t, Frac p) {
+    if (frac_is_zero(p)) return NULL;
+    return frac_same(p, frac_int(1)) ? t : node_new(N_POW, t, frac_node(p));
+}
+
+/* t^r sum_{m = from}^{inf} T(m) t^{k m}; con r intero non negativo la potenza entra nella
+ * somma. */
+static Node *dq_series_node(Node *t, Frac r, long long step, long long from, Node *term, const DqIndices *k) {
+    int inside = frac_is_int(r) && frac_sign(r) >= 0;
+    Node *exponent = dq_linear_node(step, inside ? r : frac_int(0), k->m), *sum = node_new(N_BIGOP, node_num(from), letter_node(k->endless));
+    sum->name = k->m;
+    sum->c = term->kind == N_NUM && term->value == 1 ? node_new(N_POW, t, exponent) : node_new(N_MUL, term, node_new(N_POW, t, exponent));
+    return inside ? sum : dq_factors_node(dq_monomial_node(t, r), sum);
+}
+
+/* sum_m c[m] t^{r + k m} per m < count, con la potenza davanti se r non è un intero non
+ * negativo; NULL se è zero. */
+static Node *dq_finite_node(Node *t, Frac r, long long step, const Frac c[], int count) {
+    int inside = frac_is_int(r) && frac_sign(r) >= 0, terms = 0;
+    Node *sum = NULL;
+    for (int m = 0; m < count; m++) terms += !frac_is_zero(c[m]);
+    inside |= terms == 1;
+    for (int m = 0; m < count; m++) {
+        if (frac_is_zero(c[m])) continue;
+        int minus = frac_sign(c[m]) < 0;
+        Frac size = minus ? frac_neg(c[m]) : c[m];
+        Node *power = dq_monomial_node(t, frac_add(inside ? r : frac_int(0), frac_int(step * m)));
+        Node *term = !power ? frac_node(size) : frac_same(size, frac_int(1)) ? power : node_new(N_MUL, frac_node(size), power);
+        sum = !sum ? (minus ? node_new(N_NEG, term, NULL) : term) : node_new(minus ? N_SUB : N_ADD, sum, term);
+    }
+    return !sum || inside ? sum : node_new(N_MUL, dq_monomial_node(t, r), sum);
+}
+
+/* 604a-604c. Il centro di L dà una ricorrenza di due termini e radici razionali r_1 >=
+ * r_2: mette in basis[] le n soluzioni. Ritorna 0 se non è così. */
+static int dq_series_basis(DqWork *w, const DqPowers *L, int x, const DqIndices *k, Node *basis[], Frac exponent[]) {
+    int n = L->order, step = 0;
+    if (n > 2) return 0;
+    for (int e = L->low + 1; e <= L->high; e++) {
+        if (L->q[e - L->low].degree < 0) continue;
+        if (step) return 0;
+        step = e - L->low;
+    }
+    LasPolynomial q0 = L->q[0], minus = dq_scale(w, step ? L->q[step] : dq_constant(w, num_int(0)), num_int(-1));
+    DqFactored indicial;
+    if (!step || step > DQ_SERIES_STEP || q0.degree != n || !dq_factored(w, q0, &indicial) || indicial.count != n) return 0;
+    for (int i = 0; i < n; i++) exponent[i] = frac_neg(indicial.shift[i]);
+    if (n == 2 && frac_cmp(exponent[0], exponent[1]) < 0) { Frac s = exponent[0]; exponent[0] = exponent[1]; exponent[1] = s; }
+
+    Node *t = dq_distance_node(x, L->center);
+    Frac c[2][DQ_ROWS], start;
+    for (int which = 0; which < n; which++) {
+        Frac r = exponent[which];
+        LasPolynomial top = dq_affine_of(w, minus, step, frac_add(r, frac_int(-step))), bottom = dq_affine_of(w, q0, step, r);
+        DqFactored f;
+        long long ends = dq_factored(w, top, &f) ? dq_first_zero(&f) : 0, meets = 0;
+        if (which) {
+            Frac gap = frac_div(frac_add(exponent[0], frac_neg(r)), frac_int(step));
+            if (frac_is_int(gap)) meets = frac_num(gap) + 1;
+        }
+        if (w->broken || ends > DQ_ROWS || meets > DQ_ROWS) return 0;
+
+        /* I primi coefficienti, fino alla fine della catena o all'incontro con r_1. */
+        long long count = meets ? meets - 1 : ends ? ends : 0;
+        if (meets && ends && ends < count) count = ends;
+        for (long long m = 0; m < count; m++)
+            c[which][m] = m ? frac_div(frac_mul(c[which][m - 1], dq_value_at(top, frac_int(m))), dq_value_at(bottom, frac_int(m))) : frac_int(1);
+        if (!meets || (ends && ends < meets)) {
+            basis[which] = ends ? dq_finite_node(t, r, step, c[which], (int)count) : NULL;
+            if (!ends) {
+                Node *term = dq_chain_node(w, top, bottom, frac_int(1), k);
+                if (!term) return 0;
+                basis[which] = dq_series_node(t, r, step, 0, term, k);
+            }
+            continue;
+        }
+
+        /* 604c. Il logaritmo, con y_1 dalla catena di r_1. */
+        long long N = meets - 1;
+        Frac C = frac_int(1), r1 = exponent[0];
+        if (N) C = frac_div(frac_mul(c[1][N - 1], dq_value_at(top, frac_int(N))), dq_slope_at(q0, r1));
+        top = dq_affine_of(w, minus, step, frac_add(r1, frac_int(-step)));
+        bottom = dq_affine_of(w, q0, step, r1);
+        ends = dq_factored(w, top, &f) ? dq_first_zero(&f) : 0;
+        /* H(m) = (1/k) sum_{j=1}^{m} (top'/top - bottom'/bottom)(j). */
+        LasPolynomial over = dq_mul(w, top, bottom);
+        LasPolynomial under = dq_add(w, dq_mul(w, dq_derivative(w, top), bottom), dq_scale(w, dq_mul(w, top, dq_derivative(w, bottom)), num_int(-1)));
+        LasPolynomial common = dq_gcd(w, over, under);
+        over = dq_scale(w, dq_divide(w, over, common, NULL), num_int(step));
+        under = dq_divide(w, under, common, NULL);
+        if (w->broken || over.degree < 0) return 0;
+        Node *tail;
+        if (!ends) {
+            Node *harmonic = node_new(N_BIGOP, node_num(1), letter_node(k->m)), *term = dq_chain_node(w, top, bottom, frac_int(1), k);
+            if (!term) return 0;
+            harmonic->name = k->j;
+            harmonic->c = dq_fraction_node(w, under, over, 0, k->j);
+            tail = dq_series_node(t, r1, step, 1, node_new(N_MUL, term, harmonic), k);
+        } else {
+            if (ends > DQ_ROWS) return 0;
+            Frac sum = frac_int(0), a = frac_int(1), finite[DQ_ROWS];
+            finite[0] = sum;
+            for (long long m = 1; m < ends; m++) {
+                a = frac_div(frac_mul(a, dq_value_at(top, frac_int(m))), dq_value_at(bottom, frac_int(m)));
+                sum = frac_add(sum, frac_div(dq_value_at(under, frac_int(m)), dq_value_at(over, frac_int(m))));
+                finite[m] = frac_mul(a, sum);
+            }
+            a = frac_div(frac_mul(a, frac_div(dq_slope_at(top, frac_int(ends)), frac_int(step))), dq_value_at(bottom, frac_int(ends)));
+            Node *term = dq_chain_node(w, dq_affine_of(w, top, 1, frac_int(ends)), dq_affine_of(w, bottom, 1, frac_int(ends)), a, k);
+            if (!term) return 0;
+            tail = dq_series_node(t, frac_add(r1, frac_int(step * ends)), step, 0, term, k);
+            Node *head = dq_finite_node(t, r1, step, finite, (int)ends);
+            if (head) tail = node_new(N_ADD, head, tail);
+        }
+        basis[1] = node_new(N_ADD, node_new(N_MUL, basis[0], node_call(FN_LN, t, NULL)), tail);
+        for (long long m = 0; m < N; m++) c[1][m] = frac_div(c[1][m], C);
+        start = r;
+        Node *head = N ? dq_finite_node(t, start, step, c[1], (int)N) : NULL;
+        if (head) basis[1] = node_new(N_ADD, basis[1], head);
+    }
+    return !failure && !w->broken;
+}
+
+/* Scrive in out l'albero con le costanti di family e con \infty al posto della sua
+ * lettera. */
+static int dq_series_text(const Node *tree, const DeFamily *family, const DqIndices *k, char *out, size_t size) {
+    DeFamily names = *family;
+    names.constant[names.constants] = k->endless;
+    snprintf(names.name[names.constants++], DE_NAME_BYTES, "\\infty");
+    return names.constants <= DE_MAX_CONSTANTS && de_latex(tree, &names, out, size);
+}
+
+/* 604. Il certificato della tesi claim con il centro center, provando gli spostamenti
+ * del termine generale da 0 a 3. */
+static int dq_series_certified(const char *source, const char *answer, Frac center, const char *claim, const char **why) {
+    char head[256], number[128];
+    de_number_word(center, number, sizeof number);
+    for (int late = 0; late < 4; late++) {
+        snprintf(head, sizeof head, "center %s\nlate %d\n", number, late);
+        if (dq_sourced("ode-power-series", source, answer, head, claim, why)) return 1;
+        if (!strncmp(claim, "false", 5)) return 0;
+    }
+    return 0;
+}
+
+/* Aggiunge center ai candidati, una volta sola. */
+static void dq_centre_add(Frac centre[], int *count, Frac v) {
+    for (int i = 0; i < *count; i++) if (frac_same(centre[i], v)) return;
+    if (*count < DQ_CENTRES) centre[(*count)++] = v;
+}
+
+/* 604. I centri da provare, nell'ordine detto nel capitolo. */
+static int dq_centres(DqWork *w, const DeSet *set, const DqOperator *L, Frac centre[]) {
+    const DeInterval *I = &set->interval;
+    int count = 0;
+    if (set->initials) dq_centre_add(centre, &count, set->initial_point[0]);
+    if (!I->low_infinite) dq_centre_add(centre, &count, I->low);
+    if (!I->low_infinite && !I->high_infinite) dq_centre_add(centre, &count, frac_mul(frac_make(1, 2), frac_add(I->low, I->high)));
+    if (de_inside(I, frac_int(0))) dq_centre_add(centre, &count, frac_int(0));
+    for (int i = L->order; i >= 0; i--) {
+        LasPolynomial p = L->p[i];
+        for (int d = 0; d < 2 && p.degree > 0; d++, p = dq_derivative(w, p)) {
+            Num root[DQ_CENTRES];
+            int roots = dq_roots(w, p, root, DQ_CENTRES);
+            for (int j = 0; j < roots; j++) if (frac_is_zero(root[j].im)) dq_centre_add(centre, &count, root[j].re);
+        }
+    }
+    dq_centre_add(centre, &count, frac_int(0));
+    return count;
+}
+
+/* La dimostrazione di una risposta con le soluzioni di esponenti exponent[] attorno al
+ * centro di L. */
+static void dq_series_proof(const DqPowers *L, const Frac exponent[], int x, char *out, size_t size) {
+    char center[128], root[2][128], indicial[ANSWER_BYTES] = "", next[ANSWER_BYTES] = "";
+    int step = 0;
+    for (int e = L->low + 1; e <= L->high; e++) if (L->q[e - L->low].degree >= 0) step = e - L->low;
+    frac_latex(L->center, center, sizeof center);
+    for (int i = 0; i < L->order; i++) frac_latex(exponent[i], root[i], sizeof root[i]);
+    node_latex(node_tidy(dq_poly_node(L->q[0], 0, 's')), indicial, sizeof indicial);
+    if (step) node_latex(node_tidy(dq_poly_node(L->q[step], 0, 's')), next, sizeof next);
+    snprintf(out, size, "\\textbf{Proof.} Let $t = %c - (%s)$. The equation sends $t^{s}$ to $(%s)t^{s%+d} + (%s)t^{s%+d}$. "
+             "So a series starts from $t^{r}$ with $r$ a root of the first factor, here $%s$%s%s%s, and its coefficients satisfy a recurrence with two terms. "
+             "Every coefficient of the equation is zero on the functions written, and their series converge on the interval, where the leading coefficient of the equation does not vanish. "
+             "The functions are independent and as many as the dimension of the solution set. The certificate is accepted by the independent checker.",
+             x, center, indicial, L->low, next, L->low + step, root[0], L->order > 1 ? " or $" : "", L->order > 1 ? root[1] : "", L->order > 1 ? "$" : "");
+}
+
+/* 604. Risponde alla richiesta di st con una famiglia di serie; 0 se nessun centro la
+ * dà. */
+static int dq_series_request(DeStatement *st, Verdict *verdict) {
+    static char answer[2 * ANSWER_BYTES], proof[4 * ANSWER_BYTES];
+    static const char *const pool = "mnkjpqil";
+    DeSet *set = &st->set;
+    DeFamily *family = &st->family;
+    DqWork w;
+    DqOperator L;
+    DqIndices k = {0};
+    Frac centre[DQ_CENTRES];
+    int done = 0;
+    for (const char *p = pool; *p && !k.j; p++) {
+        if (*p == set->x || *p == set->unknown) continue;
+        *(k.m ? &k.j : &k.m) = *p;
+    }
+    st->used |= letter_bit(k.m) | letter_bit(k.j);
+    k.endless = de_fresh(st);
+    if (!k.endless || set->order > 2) return 0;
+    dq_open(&w);
+    int count = dq_power_operator(&w, set, &L) ? dq_centres(&w, set, &L, centre) : 0;
+    for (int i = 0; i < count && !done && !w.broken; i++) {
+        DqPowers around;
+        Node *basis[2], *G = NULL;
+        Frac exponent[2];
+        failure = NULL;
+        if (!dq_powers(&w, &L, centre[i], &around) || !dq_series_basis(&w, &around, set->x, &k, basis, exponent)) continue;
+        memset(family, 0, sizeof *family);
+        if (set->initials) {
+            /* Attorno al punto dei dati, ordinario, gli esponenti sono 1 e 0, e i dati sono
+             * i coefficienti delle due serie. */
+            Frac value[2] = {frac_int(0), frac_int(0)};
+            int ok = frac_same(centre[i], set->initial_point[0]) && set->initials == set->order;
+            for (int j = 0; j < set->initials && ok; j++) ok = de_rational(set->initial_value[j], &value[set->initial_order[j]]);
+            for (int j = 0; j < set->order && ok; j++) {
+                ok = frac_same(exponent[j], frac_int(set->order - 1 - j));
+                Frac v = value[set->order - 1 - j];
+                if (!frac_is_zero(v)) {
+                    Node *part = frac_same(v, frac_int(1)) ? basis[j] : node_new(N_MUL, frac_node(v), basis[j]);
+                    G = G ? node_new(N_ADD, part, G) : part;
+                }
+            }
+            if (!ok) continue;
+            if (!G) G = node_num(0);
+        } else {
+            family->constants = set->order;
+            for (int j = 0; j < set->order; j++) {
+                if (!(family->constant[j] = de_fresh(st))) break;
+                snprintf(family->name[j], DE_NAME_BYTES, set->order == 1 ? "c" : "c_{%d}", j + 1);
+                Node *part = node_new(N_MUL, letter_node(family->constant[j]), basis[j]);
+                G = G ? node_new(N_ADD, G, part) : part;
+            }
+        }
+        char body[ANSWER_BYTES];
+        if (!dq_series_text(G, family, &k, body, sizeof body)) continue;
+        size_t used = (size_t)snprintf(answer, sizeof answer, "\\{%c \\mapsto %s", set->x, body);
+        for (int j = 0; j < family->constants; j++) used += (size_t)snprintf(answer + used, sizeof answer - used, "%s%s", j ? ", " : " \\mid ", family->name[j]);
+        snprintf(answer + used, sizeof answer - used, "%s\\}", family->constants ? " \\in \\mathbb{R}" : "");
+        const char *why = NULL;
+        if (!dq_series_certified(set->source, answer, centre[i], "true", &why)) continue;
+        dq_series_proof(&around, exponent, set->x, proof, sizeof proof);
+        *verdict = (Verdict){.outcome = SOLVED, .detail = answer, .proof = proof, .certificate = de_accepted_certificate,
+                             .method = "power series with a two-term recurrence; the family written is read back and certified"};
+        done = 1;
+    }
+    dq_close(&w);
+    failure = NULL;
+    return done;
+}
+
+/* 604. Il centro di una serie scritta: lo zero della prima base che ha un esponente con
+ * un indice di somma, o dell'argomento di un logaritmo. */
+static int dq_written_centre(const Node *n, int x, Frac *center) {
+    Frac at, next;
+    if (!n || !node_has_variable(n, x)) return 0;
+    int power = n->kind == N_POW && !node_has_variable(n->b, x) && !dq_term_value(n->b, 0, 0, &at);
+    if (power || (n->kind == N_CALL && n->op == FN_LN)) {
+        if (!dq_term_value(n->a, x, 0, &at) || !dq_term_value(n->a, x, 1, &next) || !frac_same(frac_add(next, frac_neg(at)), frac_int(1))) return 0;
+        *center = frac_neg(at);
+        return 1;
+    }
+    return dq_written_centre(n->a, x, center) || dq_written_centre(n->b, x, center) || dq_written_centre(n->c, x, center);
+}
+
+/* 604. Decide un'affermazione: i filoni di ogni funzione della famiglia, i primi
+ * coefficienti dell'equazione su di essi, i dati iniziali, la dimensione. */
+static Verdict dq_series_claim(const char *formula, const DeStatement *st, int endless) {
+    static char detail[1024], claim[256];
+    static DqSeries f[DE_MAX_CONSTANTS + 1];
+    const DeSet *set = &st->set;
+    const DeFamily *family = &st->family;
+    DqAround around = {set->x, endless, frac_int(0)};
+    Verdict verdict = {.outcome = NOT_PROVED};
+    const char *why = NULL;
+    if (!dq_written_centre(family->body, set->x, &around.center) && set->initials) around.center = set->initial_point[0];
+
+    /* f[0] con le costanti a zero; f[i] il coefficiente della i-esima. */
+    Node *zero = family->body;
+    for (int i = 0; i < family->constants; i++) zero = node_replace(zero, family->constant[i], node_num(0));
+    for (int i = 0; i <= family->constants; i++) {
+        Node *tree = zero;
+        if (i) {
+            tree = derive(family->body, family->constant[i - 1]);
+            if (failure || !tree) { failure = NULL; tree = NULL; }
+            for (int j = 0; j < family->constants && tree; j++) if (node_has_variable(tree, family->constant[j])) tree = NULL;
+        }
+        if (!tree || !dq_strands(tree, &around, &f[i])) {
+            verdict.reason = "the family is not a combination of power series, powers and logarithms around one rational centre";
+            return verdict;
+        }
+    }
+    DqWork w;
+    DqOperator L;
+    DqPowers P;
+    dq_open(&w);
+    if (!dq_power_operator(&w, set, &L) || !dq_powers(&w, &L, around.center, &P)) {
+        dq_close(&w);
+        verdict.reason = "the equation is not linear and homogeneous with rational coefficients";
+        return verdict;
+    }
+
+    /* La ricerca di un coefficiente o di un dato che non torna. */
+    int ok = 1;
+    char number[128];
+    claim[0] = 0;
+    for (int i = 0; i <= family->constants && ok && !*claim; i++) {
+        for (int j = 0; j < set->initials && ok && !*claim; j++) {
+            Frac value = frac_int(0), got = dq_series_coefficient(&f[i], frac_int(set->initial_order[j]), 0, &ok);
+            got = frac_mul(got, frac_product_progression(1, set->initial_order[j], 1));
+            if (!i) ok &= de_rational(set->initial_value[j], &value);
+            if (ok && !frac_same(got, value)) {
+                snprintf(claim, sizeof claim, "false initial %d %d", i, j);
+                snprintf(detail, sizeof detail, "a function of the family does not have the initial value number %d", j + 1);
+            }
+        }
+        for (int s = 0; s < f[i].count && ok && !*claim; s++) {
+            const DqStrand *p = &f[i].strand[s];
+            Frac first = frac_add(p->power, frac_int(p->step * p->from + P.low));
+            for (int d = 0; d <= P.high - P.low + 4 * p->step && ok && !*claim; d++)
+                for (int log = 0; log < 2 && !*claim; log++) {
+                    Frac u = frac_add(first, frac_int(d)), gap = dq_series_residual(&P, &f[i], u, log, &ok);
+                    if (!ok || frac_is_zero(gap)) continue;
+                    char value[128] = "", at[128] = "";
+                    de_number_word(u, number, sizeof number);
+                    frac_latex(gap, value, sizeof value);
+                    frac_latex(u, at, sizeof at);
+                    snprintf(claim, sizeof claim, "false residual %d %s %d", i, number, log);
+                    snprintf(detail, sizeof detail, "in the equation, the coefficient of $t^{%s}%s$ is $%s$ for the function %s, not zero", at, log ? "\\ln t" : "", value,
+                             i ? "multiplied by a constant" : "without constants");
+                }
+        }
+    }
+    dq_close(&w);
+    if (ok && !*claim && st->claim == DE_EQUAL && family->constants < set->order - set->initials) {
+        snprintf(claim, sizeof claim, "false dimension");
+        snprintf(detail, sizeof detail, "the solution set has dimension %d, the family only %d", set->order - set->initials, family->constants);
+    }
+    if (ok && !*claim && dq_series_certified(formula, NULL, around.center, "true", &why))
+        return (Verdict){.outcome = PROVED, .certificate = de_accepted_certificate, .method = "the coefficients of the series satisfy the recurrence of the equation",
+                         .proof = "\\textbf{Proof.} The equation sends a power of the distance from the centre to a sum of powers. The coefficients of the series written make every "
+                                  "power cancel, the first ones by a direct computation and the others by an identity in the index of the sum. The series converge on the interval, where the leading "
+                                  "coefficient does not vanish, and the functions are independent and as many as the dimension of the solution set. The certificate is accepted by the independent checker."};
+    if (*claim && dq_series_certified(formula, NULL, around.center, claim, &why))
+        return (Verdict){.outcome = REFUTED, .detail = detail, .certificate = de_accepted_certificate, .method = "a coefficient of the equation on the series written"};
+    verdict.reason = ok ? why : "a coefficient of a series is not a rational number";
+    return verdict;
+}
+
+/* =============================================================================
+ * 605. GLI SVILUPPI DELLE SOLUZIONI IN UN PUNTO
+ * ============================================================================
+ *
+ * Quando la ricorrenza ha più di due termini i coefficienti non hanno una formula, e i
+ * libri ne scrivono i primi. L'enunciato è allora
+ *
+ *     \forall y \in S\ (\lim_{x \to x_0} \frac{y(x) - (1 - \frac{x^{2}}{2})}{x^{3}} = 0),
+ *
+ * oppure \exists y_1, y_2 \in S con più limiti, o la richiesta dei coefficienti,
+ * \{(a_0, a_1, a_2, a_3) \in \mathbb{R}^{4} \mid \forall y \in S\ (...)\}.
+ *
+ * Il teorema è quello di 605 di checker.c. Il motore calcola gli sviluppi delle due soluzioni
+ * u_1, u_2 di Frobenius fino al grado che serve, scrive i limiti come un sistema
+ * lineare nei loro coefficienti e nelle a_i, e lo risolve: così trova la risposta, o la
+ * tesi da proporre al verificatore, che rifà il conto da sé.
+ */
+
+#define DQ_LIMITS 4
+#define DQ_LETTERS 16                                  /* le funzioni e le lettere di una richiesta */
+#define DQ_SYSTEM_COLUMNS (3 * 2 + DQ_LETTERS + 1)
+#define DQ_SYSTEM_ROWS 256
+
+/* Un enunciato del capitolo. Le funzioni e le lettere hanno i nomi name[] e, negli alberi,
+ * le lettere letter[]; le prime functions sono funzioni. */
+typedef struct {
+    DeStatement st;                                    /* S */
+    int every, functions, count, sided, limits, x;
+    char name[DQ_LETTERS][DE_NAME_BYTES];
+    int letter[DQ_LETTERS];
+    Frac center;
+    Node *top[DQ_LIMITS], *below[DQ_LIMITS];
+    DeSpan tuple;                                      /* i valori affermati, o vuoto */
+    int request;                                       /* c'è una n-upla di lettere */
+} DqExpansion;
+
+/* Legge un elenco di nomi separati da virgole. */
+static int dq_read_names(DeSpan t, DqExpansion *q) {
+    for (;;) {
+        const char *comma = de_top(t, ",");
+        if (q->count == DQ_LETTERS || !de_constant_name((DeSpan){t.s, comma ? comma : t.e}, q->name[q->count])) return 0;
+        for (int i = 0; i < q->count; i++) if (!strcmp(q->name[i], q->name[q->count])) return 0;
+        q->count++;
+        if (!comma) return 1;
+        t.s = comma + 1;
+    }
+}
+
+/* Le lettere libere di tree, come de_node_letters(): quelle di una somma o di un prodotto
+ * senza il loro indice. */
+static unsigned long long dq_free_letters(const Node *tree) {
+    if (!tree) return 0;
+    if (tree->kind == N_BIGOP) return dq_free_letters(tree->a) | dq_free_letters(tree->b) | (dq_free_letters(tree->c) & ~letter_bit(tree->name));
+    unsigned long long inside = dq_free_letters(tree->a) | dq_free_letters(tree->b) | dq_free_letters(tree->c);
+    if (tree->a || tree->b || tree->c) return tree->kind == N_SEQ || tree->kind == N_APPLY || tree->kind >= N_DERIV ? 1ULL << 63 : inside;
+    return de_node_letters(tree);
+}
+
+/* Riscrive t con una lettera per ogni nome, senza l'argomento (x) delle funzioni, e ne
+ * ritorna l'albero. */
+static Node *dq_expansion_tree(DeSpan t, const DqExpansion *q) {
+    static char text[DE_TEXT_BYTES];
+    size_t used = 0;
+    for (const char *p = t.s; p < t.e;) {
+        size_t length;
+        const char *start = p;
+        int i = de_name_at(&p, t.e, q->name, q->count, &length);
+        if (i >= 0) {
+            used += (size_t)snprintf(text + used, sizeof text - used, " %c ", q->letter[i]);
+            p = start + length;
+            if (i < q->functions) {
+                const char *after = de_skip_argument(p, t.e, q->x);
+                if (after == p) return NULL;
+                p = after;
+            }
+        } else used += (size_t)snprintf(text + used, sizeof text - used, "%.*s", (int)(p - start), start);
+        if (used >= sizeof text) return NULL;
+    }
+    unsigned long long known = letter_bit(q->x);
+    for (int i = 0; i < q->count; i++) known |= letter_bit(q->letter[i]);
+    Node *tree = text_tree(text);
+    return dq_free_letters(tree) & ~known ? NULL : tree;
+}
+
+/* Come de_group(), con le graffe degli argomenti di LaTeX, {...}, invece di \{...\}. */
+static int dq_braces(DeSpan *t, DeSpan *inside) {
+    DeSpan probe = de_trim(*t);
+    if (probe.s >= probe.e || *probe.s != '{') return 0;
+    int depth = 0;
+    for (const char *p = probe.s; p < probe.e; p++) {
+        if (*p == '{') depth++;
+        else if (*p == '}' && !--depth) {
+            *inside = (DeSpan){probe.s + 1, p};
+            t->s = p + 1;
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* Legge \lim_{x \to p} \frac{N}{D} = 0. */
+static int dq_read_limit(DeSpan t, DqExpansion *q) {
+    DeSpan under, top, below;
+    Frac point;
+    if (q->limits == DQ_LIMITS || !de_eat(&t, "\\lim") || !de_eat(&t, "_") || !dq_braces(&t, &under)) return 0;
+    under = de_trim(under);
+    int x = under.s < under.e ? *under.s++ : 0;
+    if (!isalpha((unsigned char)x) || !de_eat(&under, "\\to")) return 0;
+    under = de_trim(under);
+    int sided = 0;
+    static const char *const marks[] = {"^{+}", "^+"};
+    for (int i = 0; i < 2 && !sided; i++) {
+        size_t n = strlen(marks[i]);
+        if ((size_t)(under.e - under.s) > n && !strncmp(under.e - n, marks[i], n)) { under.e -= n; sided = 1; }
+    }
+    if (!de_number(under, &point) || (q->limits && (x != q->x || sided != q->sided || !frac_same(point, q->center)))) return 0;
+    q->x = x;
+    q->sided = sided;
+    q->center = point;
+    if (!de_eat(&t, "\\frac") || !dq_braces(&t, &top) || !dq_braces(&t, &below) || !de_eat(&t, "=") || !de_eat(&t, "0") || de_trim(t).s < t.e) return 0;
+    q->top[q->limits] = dq_expansion_tree(top, q);
+    q->below[q->limits] = dq_expansion_tree(below, q);
+    return q->top[q->limits] && q->below[q->limits++];
+}
+
+/* Legge Q y_1, y_2 \in S (A): i nomi delle lettere di una richiesta, già in *q, passano
+ * dopo quelli delle funzioni. */
+static int dq_read_quantified(DeSpan t, DqExpansion *q) {
+    char letters[DQ_LETTERS][DE_NAME_BYTES];
+    int count = q->count;
+    memcpy(letters, q->name, sizeof letters);
+    q->every = de_eat(&t, "\\forall");
+    if (!q->every && !de_eat(&t, "\\exists")) return 0;
+    const char *in = de_top(t, "\\in");
+    q->count = 0;
+    if (!in || !dq_read_names((DeSpan){t.s, in}, q) || q->count > 3 || q->count + count > DQ_LETTERS) return 0;
+    q->functions = q->count;
+    for (int i = 0; i < count; i++) {
+        for (int j = 0; j < q->functions; j++) if (!strcmp(letters[i], q->name[j])) return 0;
+        memcpy(q->name[q->count++], letters[i], DE_NAME_BYTES);
+    }
+    DeSpan set = {in + 3, in + 3}, inside, body;
+    t.s = in + 3;
+    if (!de_group(&t, '{', &inside)) return 0;
+    set.e = t.s;
+    if (!de_read_set(de_trim(set), &q->st)) return 0;
+    for (int i = 0; i < q->count; i++) if (!(q->letter[i] = de_fresh(&q->st))) return 0;
+    if (!de_group(&t, '(', &body) || de_trim(t).s < t.e) return 0;
+    for (;;) {
+        const char *next = de_top(body, "\\land");
+        if (!dq_read_limit((DeSpan){body.s, next ? next : body.e}, q)) return 0;
+        if (!next) return 1;
+        body.s = next + 5;
+    }
+}
+
+/* Legge un enunciato del capitolo; 0 se non ne ha la forma. */
+static int dq_read_expansion(const char *formula, DqExpansion *q) {
+    DeSpan t = de_trim((DeSpan){formula, formula + strlen(formula)}), inside, names;
+    memset(q, 0, sizeof *q);
+    de_open(&q->st, formula);
+    DeSpan probe = t;
+    if (de_eat(&probe, "\\forall") || de_eat(&probe, "\\exists")) return dq_read_quantified(t, q);
+    if (!de_group(&t, '{', &inside)) return 0;
+    q->request = 1;
+    const char *bar = de_top(inside, "\\mid"), *in = bar ? de_top((DeSpan){inside.s, bar}, "\\in") : NULL;
+    if (!in) return 0;
+    names = de_trim((DeSpan){inside.s, in});
+    DeSpan field = {in + 3, bar}, power;
+    int several = names.s < names.e && *names.s == '(';
+    if (several && (!de_group(&names, '(', &power) || de_trim(names).s < names.e)) return 0;
+    if (!dq_read_names(several ? power : names, q) || !de_eat(&field, "\\mathbb{R}")) return 0;
+    if (several) {
+        Frac size;
+        if (!de_eat(&field, "^") || !dq_braces(&field, &power) || !de_number(power, &size) || !frac_same(size, frac_int(q->count))) return 0;
+    }
+    if (de_trim(field).s < field.e || !dq_read_quantified((DeSpan){bar + 4, inside.e}, q)) return 0;
+    t = de_trim(t);
+    if (t.s == t.e) return 1;
+    if (!de_eat(&t, "=")) return 0;
+    q->tuple = de_trim(t);
+    return q->tuple.s < q->tuple.e;
+}
+
+/* Le righe del sistema: la riga r è il coefficiente di t^power (ln t)^log. */
+typedef struct {
+    int count, columns;
+    Frac power[DQ_SYSTEM_ROWS], row[DQ_SYSTEM_ROWS][DQ_SYSTEM_COLUMNS];
+    int log[DQ_SYSTEM_ROWS];
+} DqRows;
+
+/* Aggiunge f per l'incognita column alle righe da first in poi, fino a t^limit. */
+static int dq_rows_add(DqRows *m, int first, int column, const DqSeries *f, Frac limit) {
+    for (int i = 0; i < f->count; i++) {
+        const DqStrand *p = &f->strand[i];
+        int r = first;
+        if (p->step) return 0;
+        if (frac_cmp(p->power, limit) > 0) continue;
+        while (r < m->count && (m->log[r] != p->log || !frac_same(m->power[r], p->power))) r++;
+        if (r == DQ_SYSTEM_ROWS) return 0;
+        if (r == m->count) {
+            m->count++;
+            m->power[r] = p->power;
+            m->log[r] = p->log;
+            for (int c = 0; c < m->columns; c++) m->row[r][c] = frac_int(0);
+        }
+        m->row[r][column] = frac_add(m->row[r][column], p->scale);
+    }
+    return 1;
+}
+
+/* Gli sviluppi di u_1 e u_2 (605a di checker.c) fino a t^limit; root sono le radici del
+ * polinomio indiciale, la più grande prima. */
+static int dq_local_basis(const DqPowers *L, const Frac root[], Frac limit, DqSeries u[]) {
+    int n = L->order;
+    Frac a[2][DQ_STRANDS], C = frac_int(0), gap = n == 2 ? frac_add(root[0], frac_neg(root[1])) : frac_int(0);
+    long long N = n == 2 && frac_is_int(gap) ? frac_num(gap) : -1;
+    if (N >= DQ_STRANDS) return 0;
+    for (int which = 0; which < n; which++) {
+        u[which].count = 0;
+        for (long long j = 0;; j++) {
+            Frac s = frac_add(root[which], frac_int(j)), sum = frac_int(0);
+            int beyond = frac_cmp(s, limit) > 0;
+            if (beyond && !(which && j <= N)) break;
+            if (j == DQ_STRANDS) return 0;
+            for (long long i = 1; i <= j && i <= L->high - L->low; i++)
+                sum = frac_add(sum, frac_mul(dq_value_at(L->q[i], frac_add(s, frac_int(-i))), a[which][j - i]));
+            sum = frac_neg(sum);
+            if (which && j == N) {
+                C = N ? frac_div(sum, dq_slope_at(L->q[0], s)) : frac_int(1);
+                a[1][j] = frac_int(0);
+            } else if (!j) {
+                a[which][j] = frac_int(1);
+            } else {
+                for (long long i = 0; which && N >= 0 && i <= j - N && i <= L->high - L->low; i++)
+                    sum = frac_add(sum, frac_neg(frac_mul(C, frac_mul(dq_slope_at(L->q[i], frac_add(s, frac_int(-i))), a[0][j - N - i]))));
+                a[which][j] = frac_div(sum, dq_value_at(L->q[0], s));
+            }
+            if (beyond) continue;
+            if (!dq_strand_add(&u[which], (DqStrand){.power = s, .scale = a[which][j]})) return 0;
+            if (which && N >= 0 && j >= N && !dq_strand_add(&u[which], (DqStrand){.power = s, .scale = frac_mul(C, a[0][j - N]), .log = 1})) return 0;
+        }
+    }
+    return 1;
+}
+
+/* 605. Riduce la riga v con le righe già scelte. */
+static void dq_row_reduce(const DqRows *m, const int pivot[], const int lead[], int pivots, Frac v[]) {
+    for (int p = 0; p < pivots; p++) {
+        if (frac_is_zero(v[lead[p]])) continue;
+        Frac ratio = frac_neg(frac_div(v[lead[p]], m->row[pivot[p]][lead[p]]));
+        for (int c = 0; c < m->columns; c++) v[c] = frac_add(v[c], frac_mul(ratio, m->row[pivot[p]][c]));
+    }
+}
+
+/* 605. Che cosa dice il sistema: value[] riceve i valori delle lettere. Ritorna 1 se
+ * l'enunciato è vero (o la richiesta ha una sola risposta), 0 se è falso, -1 se la
+ * richiesta ne ha nessuna o infinite. */
+static int dq_rows_solve(const DqExpansion *q, DqRows *m, int given, int owned, Frac value[]) {
+    int pivot[DQ_SYSTEM_COLUMNS], lead[DQ_SYSTEM_COLUMNS], pivots = 0, letters = q->count - q->functions, end = owned + letters, first = -1;
+    for (int r = 0; r < m->count; r++) {
+        Frac *v = m->row[r];
+        dq_row_reduce(m, pivot, lead, pivots, v);
+        int c = 0;
+        while (c <= end && frac_is_zero(v[c])) c++;
+        if (c > end) continue;
+        if (c == end || (r >= given && q->every && c < owned)) return letters ? -1 : 0;
+        if (c >= owned && first < 0) first = pivots;
+        pivot[pivots] = r;
+        lead[pivots++] = c;
+    }
+    if (!letters) return 1;
+    /* Dalle righe delle sole lettere, all'indietro. */
+    int found = 0;
+    for (int p = pivots - 1; p >= 0; p--) {
+        if (lead[p] < owned) continue;
+        const Frac *v = m->row[pivot[p]];
+        Frac sum = v[end];
+        for (int other = 0; other < pivots; other++)
+            if (lead[other] > lead[p] && lead[other] >= owned) sum = frac_add(sum, frac_mul(v[lead[other]], value[lead[other] - owned]));
+        value[lead[p] - owned] = frac_neg(frac_div(sum, v[lead[p]]));
+        found++;
+    }
+    return found == letters ? 1 : -1;
+}
+
+/* 605. Calcola le radici e risolve il sistema: come dq_rows_solve(), con il motivo in *why
+ * quando non si può (-2). */
+static int dq_expand(DqWork *w, const DqExpansion *q, Frac root[], Frac value[], const char **why) {
+    static DqRows m;
+    static DqSeries part[DQ_LIMITS][DQ_LETTERS + 1], u[2], product;
+    const DeSet *set = &q->st.set;
+    DqOperator L;
+    DqPowers P;
+    DqFactored f;
+    Frac limit[DQ_LIMITS], needed = frac_int(0);
+    int n = set->order, letters = q->count - q->functions, owned = q->functions * n;
+    *why = "the equation is not linear and homogeneous with rational coefficients, of order one or two";
+    if (n > 2 || !dq_power_operator(w, set, &L) || !dq_powers(w, &L, q->center, &P)) return -2;
+    *why = "the point is an irregular singular point, or the roots of the indicial polynomial are not rational";
+    if (P.q[0].degree != n || !dq_factored(w, P.q[0], &f) || f.count != n) return -2;
+    for (int i = 0; i < n; i++) root[i] = frac_neg(f.shift[i]);
+    if (n == 2 && frac_cmp(root[0], root[1]) < 0) { Frac s = root[0]; root[0] = root[1]; root[1] = s; }
+
+    /* E = sum A_j y_j + sum B_i a_i + D: un coefficiente alla volta. */
+    *why = "a limit is not linear in the solutions, with sums of powers and logarithms as coefficients and a power as divisor";
+    DqAround around = {q->x, 0, q->center};
+    for (int l = 0; l < q->limits; l++) {
+        if (!dq_strands(q->below[l], &around, &product) || product.count != 1 || product.strand[0].log || product.strand[0].step) return -2;
+        limit[l] = product.strand[0].power;
+        for (int i = 0; i <= q->count; i++) {
+            Node *tree = i < q->count ? derive(q->top[l], q->letter[i]) : q->top[l];
+            for (int j = 0; j < q->count && tree; j++) {
+                if (i < q->count && node_has_variable(tree, q->letter[j])) return -2;
+                if (i == q->count) tree = node_replace(tree, q->letter[j], node_num(0));
+            }
+            if (failure || !tree || !dq_strands(tree, &around, &part[l][i])) { failure = NULL; return -2; }
+            for (int k = 0; k < part[l][i].count && i < q->functions; k++) {
+                Frac reach = frac_add(limit[l], frac_neg(part[l][i].strand[k].power));
+                if (frac_cmp(reach, needed) > 0) needed = reach;
+            }
+        }
+    }
+    for (int j = 0; j < set->initials; j++) if (frac_cmp(needed, frac_int(set->initial_order[j])) < 0) needed = frac_int(set->initial_order[j]);
+    *why = "the expansions have too many terms" RESOURCE_LIMIT(RESOURCE_SIZE);
+    if (!dq_local_basis(&P, root, needed, u)) return -2;
+
+    m.count = 0;
+    m.columns = owned + letters + 1;
+    *why = "the initial conditions are not rational numbers at the point of the limit";
+    for (int j = 0; j < q->functions; j++)
+        for (int i = 0; i < set->initials; i++) {
+            Frac *row = m.row[m.count++], v;
+            int ok = 1;
+            long long k = set->initial_order[i];
+            if (!frac_same(set->initial_point[i], q->center) || !de_rational(set->initial_value[i], &v)) return -2;
+            for (int c = 0; c < m.columns; c++) row[c] = frac_int(0);
+            for (int g = 0; g < n; g++) row[j * n + g] = frac_mul(frac_product_progression(1, k, 1), dq_series_coefficient(&u[g], frac_int(k), 0, &ok));
+            row[m.columns - 1] = frac_neg(v);
+        }
+    int given = m.count;
+    *why = "the limits have too many terms" RESOURCE_LIMIT(RESOURCE_SIZE);
+    for (int l = 0; l < q->limits; l++) {
+        int first = m.count;
+        for (int j = 0; j < q->functions; j++)
+            for (int g = 0; g < n; g++) {
+                product.count = 0;
+                if (!dq_series_times(&part[l][j], &u[g], &product) || !dq_rows_add(&m, first, j * n + g, &product, limit[l])) return -2;
+            }
+        for (int i = 0; i <= letters; i++) if (!dq_rows_add(&m, first, owned + i, &part[l][q->functions + i], limit[l])) return -2;
+    }
+    if (w->broken || failure) { failure = NULL; return -2; }
+    return dq_rows_solve(q, &m, given, owned, value);
+}
+
+/* 605. Il verdetto di un enunciato sugli sviluppi. */
+static Verdict dq_expansion_verdict(const char *formula, const DqExpansion *q) {
+    static char answer[ANSWER_BYTES];
+    static const char proof[] = "\\textbf{Proof.} Near the point every solution is a combination of the two series of Frobenius, whose coefficients follow one after the other from the equation. "
+        "A finite sum of different powers and logarithms, divided by a power, tends to zero only if all the terms that do not vanish faster are missing. "
+        "So the limits are linear equations for the coefficients of the solutions and for the letters, and elimination decides them. The certificate is accepted by the independent checker.";
+    static const char method[] = "the expansions of the solutions at the point and a linear system";
+    DqWork w;
+    Frac root[2], value[DQ_LETTERS];
+    const char *why;
+    char head[512];
+    Verdict verdict = {.outcome = NOT_PROVED};
+    dq_open(&w);
+    int truth = dq_expand(&w, q, root, value, &why), n = q->st.set.order, letters = q->count - q->functions;
+    dq_close(&w);
+    failure = NULL;
+    if (truth == -2) { verdict.reason = why; return verdict; }
+    size_t used = (size_t)snprintf(head, sizeof head, "roots");
+    for (int i = 0; i < n; i++) {
+        char number[128];
+        de_number_word(root[i], number, sizeof number);
+        used += (size_t)snprintf(head + used, sizeof head - used, " %s", number);
+    }
+    snprintf(head + used, sizeof head - used, "\n");
+    *answer = 0;
+    if (q->request && truth == 1) {
+        snprintf(answer, sizeof answer, letters > 1 ? "\\{(" : "\\{");
+        for (int i = 0; i < letters; i++) {
+            if (i) text_add(answer, sizeof answer, ", ");
+            frac_latex(value[i], answer, sizeof answer);
+        }
+        text_add(answer, sizeof answer, letters > 1 ? ")\\}" : "\\}");
+    }
+    if (q->request && q->tuple.s == q->tuple.e) {
+        verdict.reason = "the conditions do not determine the coefficients";
+        if (truth != 1) return verdict;
+        if (!dq_sourced("ode-expansion", formula, answer, head, "true", &why)) { verdict.reason = why; return verdict; }
+        return (Verdict){.outcome = SOLVED, .detail = answer, .proof = proof, .certificate = de_accepted_certificate, .method = "the expansions of the solutions at the point and a linear system; the values written are read back and certified"};
+    }
+    if (q->request) {
+        /* L'uguaglianza affermata: i valori scritti, uno per uno. */
+        DeSpan t = q->tuple, inside;
+        int same = truth == 1 && de_group(&t, '{', &inside);
+        inside = same ? de_trim(inside) : t;
+        if (same && letters > 1) { DeSpan group; same = de_group(&inside, '(', &group); inside = group; }
+        for (int i = 0; i < letters && same; i++) {
+            const char *comma = i + 1 < letters ? de_top(inside, ",") : NULL;
+            Frac v;
+            same = de_number((DeSpan){inside.s, comma ? comma : inside.e}, &v) && frac_same(v, value[i]);
+            if (comma) inside.s = comma + 1;
+        }
+        truth = same;
+    }
+    if (truth && dq_sourced("ode-expansion", formula, NULL, head, "true", &why))
+        return (Verdict){.outcome = PROVED, .proof = proof, .certificate = de_accepted_certificate, .method = method};
+    if (!truth && dq_sourced("ode-expansion", formula, NULL, head, "false", &why))
+        return (Verdict){.outcome = REFUTED, .detail = *answer ? answer : "the expansions of the solutions have other coefficients", .certificate = de_accepted_certificate, .method = method};
+    verdict.reason = why;
+    return verdict;
+}
+
+/* 603-605. Ritorna 1 se formula è di questi capitoli: una famiglia con una serie, o i
+ * limiti di soluzioni divise per una potenza. */
+static int dq_series_ours(const char *formula) {
+    if (!de_ours(formula)) return 0;
+    if (strstr(formula, "\\lim") && strstr(formula, "\\frac")) return 1;
+    return strstr(formula, "\\sum") && strstr(formula, "\\mapsto");
+}
+
+/* 604. Legge S = F o G in S con delle serie: *endless riceve la lettera che negli alberi sta
+ * per \infty. */
+static const char *dq_read_series(const char *formula, DeStatement *st, int *endless) {
+    static const char shape[] = "a statement about power series is $S = \\{x \\mapsto F \\mid c_1, c_2 \\in \\mathbb{R}\\}$ or $(x \\mapsto F) \\in S$, with $S$ as in section 5.47 and $F$ "
+                                "made of powers, logarithms and sums $\\sum_{m=a}^{\\infty}$";
+    static char text[DE_TEXT_BYTES], body_text[DE_TEXT_BYTES];
+    static const char *const marks[] = {"^{\\infty}", "^{+\\infty}", "^\\infty"};
+    DeSpan set, family, body;
+    int variable;
+    de_open(st, formula);
+    if (!(*endless = de_fresh(st))) return shape;
+    size_t used = 0;
+    for (const char *p = formula; *p;) {
+        size_t skip = 0;
+        for (int i = 0; i < 3 && !skip; i++) if (!strncmp(p, marks[i], strlen(marks[i]))) skip = strlen(marks[i]);
+        if (used + 8 > sizeof text) return shape;
+        if (skip) used += (size_t)snprintf(text + used, sizeof text - used, "^{%c}", *endless);
+        else text[used++] = *p, text[used] = 0;
+        p += skip ? skip : 1;
+    }
+    st->claim = de_split((DeSpan){text, text + used}, &set, &family);
+    if ((st->claim != DE_EQUAL && st->claim != DE_MEMBER) || !de_read_set(set, st) || !de_family_parts(family, st->claim != DE_MEMBER, st, &variable, &body) ||
+        !de_rewrite_constants(body, &st->family, body_text, sizeof body_text) || !(st->family.body = text_tree(body_text))) return shape;
+    if (variable != st->set.x) {
+        if (node_has_variable(st->family.body, st->set.x)) return shape;
+        st->family.body = node_replace(st->family.body, variable, letter_node(st->set.x));
+    }
+    unsigned long long known = letter_bit(st->set.x) | letter_bit(*endless);
+    for (int i = 0; i < st->family.constants; i++) known |= letter_bit(st->family.constant[i]);
+    return dq_free_letters(st->family.body) & ~known ? shape : NULL;
+}
+
+/* 603-605. Decide l'enunciato formula. */
+static Verdict dq_prove_series(const char *formula) {
+    static DeStatement st;
+    static DqExpansion q;
+    failure = syntax_error = NULL;
+    if (strstr(formula, "\\lim")) {
+        int read = dq_read_expansion(formula, &q);
+        failure = syntax_error = NULL;
+        if (!read) return (Verdict){.outcome = UNSUPPORTED, .reason = "a statement about expansions is $\\forall y \\in S\\ (\\lim_{x \\to p} \\frac{y(x) - (\\ldots)}{(x - p)^{k}} = 0)$, "
+                                                                      "the same with $\\exists$, or the set of the coefficients that satisfy it, with $S$ as in section 5.47"};
+        return dq_expansion_verdict(formula, &q);
+    }
+    int endless;
+    const char *why = dq_read_series(formula, &st, &endless);
+    failure = syntax_error = NULL;
+    return why ? (Verdict){.outcome = UNSUPPORTED, .reason = why} : dq_series_claim(formula, &st, endless);
+}
+
+/* 604. Dopo i metodi dei capitoli precedenti, una richiesta lineare omogenea senza risposta
+ * passa alle serie. */
+static Verdict dq_prove_with_series(const char *formula) {
+    static DeStatement st;
+    Verdict verdict = dq_prove_first_order(formula);
+    if (verdict.outcome != NOT_PROVED) return verdict;
+    failure = syntax_error = NULL;
+    if (!de_read(formula, &st) && st.claim == DE_REQUEST) {
+        Verdict series;
+        if (dq_series_request(&st, &series)) return series;
+    }
+    failure = syntax_error = NULL;
+    return verdict;
 }
 
 /* =============================================================================
@@ -335509,13 +336820,17 @@ static Verdict prove_with_context_raw(const Item *item) {
     if (de_ours(item->formula)) {
         solution_plots_clear(); circles_clear(); explanation.steps = explanation.turns = 0;
         stack_guard = 0;
+        if (dq_series_ours(item->formula))
+            return nfd_route("power series solutions and expansions (chapters 603-605)",
+                             "S = \\{x \\mapsto \\sum_{m=0}^{\\infty} ... \\mid c_1, c_2 \\in \\mathbb{R}\\} or \\forall y \\in S\\ (\\lim_{x \\to p} \\frac{y(x) - (...)}{(x - p)^{k}} = 0), as in section 5.47",
+                             dq_prove_series(item->formula));
         if (dq_system_ours(item->formula))
             return nfd_route("systems of differential equations (chapters 593-595)",
                              "\\{(y_{1}, y_{2}) \\in C^{1}(I)^{2} \\mid \\forall t \\in I\\ (E_1 \\land E_2) \\land y_{1}(t_0) = v\\}, alone or with = F, F \\subseteq or (t \\mapsto (G_1, G_2)) \\in, as in section 5.47",
                              dq_prove_system(item->formula));
         return nfd_route("differential equations (chapters 170-173 and 596-598)",
                          "\\{y \\in C^{n}(I) \\mid \\forall x \\in I\\ (E) \\land y(x_0) = v\\}, alone or with = F, F \\subseteq, (x \\mapsto G) \\in, or = and a relation between x, y and a constant, as in section 5.47",
-                         dq_prove_first_order(item->formula));
+                         dq_prove_with_series(item->formula));
     }
     int events = prob_ours(item->formula);
     if (events) {
