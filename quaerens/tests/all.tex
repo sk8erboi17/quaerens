@@ -29814,10 +29814,11 @@ smallest or largest: a mean, a weighted mean, a regression line, a parabola, a
 line with a penalty. The function is a sum over a sample of $n$ observations,
 a sum with numeric ends, or an expression, and it is rewritten as a constant
 plus squares with positive coefficients. The first eighteen requests are solved; the
-next three equalities are true, and the three after them are false. The nine that
-follow must stay without a verdict: a minimum reached on a whole line, a saddle,
-a function without a lower bound, a fourth power, an equality that depends on
-the sample, a coefficient that is always negative. The last four are not
+next three equalities are true, and the three after them are false. Of the nine
+that follow, two have a whole line of minima and one is a sum of fourth powers,
+which the method for one variable solves. The others stay without a verdict: two
+equalities that depend on the sample, a saddle, a function without a lower
+bound, a maximum that does not exist, a coefficient that is always negative. The last four are not
 requests of this kind: an index used as a number, an observation outside its
 sum, a dimension that does not agree with the variables.
 \begin{enumerate}
@@ -29860,6 +29861,101 @@ sum, a dimension that does not agree with the variables.
 \item $\displaystyle \operatorname{argmin}_{(a,b)\in\mathbb{R}^{2}}((a-i)^{2}+b^{2})$
 \end{enumerate}
 
+
+% FILE: least_squares_sets
+\subsection{Least squares with many solutions, many variables, and nonlinear parameters}
+When there are fewer squares than variables the minimum is reached on a line or
+on a plane, and the answer is the whole set, written with the variables that
+stay free. A parameter may appear through an increasing function of its own,
+such as $e^{a}$ or $b^{3}$: the squares give the value of that function. The
+first eighteen requests are solved, one with eight variables. The next equality
+is true and the one after it is false. The last seven stay without a verdict: two
+functions without a lower bound, an equality between a line and a point, a value
+that the exponential never takes, a function of a parameter that takes a value
+twice, a parameter that appears in two ways, and a curve of minima on which no
+variable can take every value.
+\begin{enumerate}
+\item $\displaystyle \operatorname{argmin}_{(a,b)\in\mathbb{R}^{2}}((a+b)^{2})$
+\item $\displaystyle \operatorname{argmin}_{(a,b)\in\mathbb{R}^{2}}((a+b-1)^{2}+(2a+2b-3)^{2})$
+\item $\displaystyle \operatorname{argmin}_{(a,b,c)\in\mathbb{R}^{3}}((a+b-2)^{2}+(b-c)^{2})$
+\item $\displaystyle \operatorname{argmin}_{(a,b,c)\in\mathbb{R}^{3}}((a+b+c-1)^{2})$
+\item $\displaystyle \operatorname{argmin}_{(m,a,b)\in\mathbb{R}^{3}}((1-m-a)^{2}+(2-m-a)^{2}+(4-m-b)^{2}+(6-m-b)^{2})$
+\item $\displaystyle \operatorname{argmin}_{(a,b)\in\mathbb{R}^{2}}(\sum_{i=1}^{n}(Y_{i}-a X_{i}-2b X_{i})^{2})$
+\item $\displaystyle \operatorname{argmax}_{(a,b)\in\mathbb{R}^{2}}(3-(a-b)^{2})$
+\item $\displaystyle \operatorname{argmin}_{(a,b)\in\mathbb{R}^{2}}((a+k b-2)^{2})$
+\item $\displaystyle \operatorname{argmin}_{(a,b,c,d,f)\in\mathbb{R}^{5}}((a-1)^{2}+(b-a)^{2}+(c-b)^{2}+(d-c)^{2}+(f-d-5)^{2}+f^{2})$
+\item $\displaystyle \operatorname{argmin}_{(a,b,c,d,f,g,h,k)\in\mathbb{R}^{8}}((a-1)^{2}+(b-a)^{2}+(c-b)^{2}+(d-c)^{2}+(f-d-5)^{2}+(f-g)^{2}+(g-h)^{2}+(h-k)^{2}+(k-2)^{2})$
+\item $\displaystyle \operatorname{argmin}_{(a,b)\in\mathbb{R}^{2}}((e^{a}+b-3)^{2}+(2e^{a}-b)^{2})$
+\item $\displaystyle \operatorname{argmin}_{(a,b)\in\mathbb{R}^{2}}((a^{3}+b+8)^{2}+b^{2})$
+\item $\displaystyle \operatorname{argmin}_{a\in\mathbb{R}}(\sum_{i=1}^{n}(Y_{i}-e^{a})^{2})$
+\item $\displaystyle \operatorname{argmin}_{(a,b)\in\mathbb{R}^{2}}(\sum_{i=1}^{n}(Y_{i}-a-b^{3}X_{i})^{2})$
+\item $\displaystyle \operatorname{argmin}_{(a,b)\in\mathbb{R}^{2}}((e^{a}+b-2)^{2})$
+\item $\displaystyle \operatorname{argmin}_{(a,b)\in\mathbb{R}^{2}}((a^{3}+b-2)^{2})$
+\item $\displaystyle \operatorname{argmin}_{(a,b)\in\mathbb{R}^{2}}((e^{2a}+b-9)^{2}+b^{2})$
+\item $\displaystyle \operatorname{argmin}_{(a,b)\in\mathbb{R}^{2}}((e^{-a}+b-9)^{2}+b^{2})$
+\item $\displaystyle \operatorname{argmin}_{(a,b)\in\mathbb{R}^{2}}((e^{a}-2)^{2}+(b-1)^{2})=(\ln(2),1)$
+\item $\displaystyle \operatorname{argmin}_{(a,b)\in\mathbb{R}^{2}}((e^{a}-2)^{2}+(b-1)^{2})=(2,1)$
+\item $\displaystyle \operatorname{argmin}_{(a,b)\in\mathbb{R}^{2}}((a+b)^{2}+a)$
+\item $\displaystyle \operatorname{argmin}_{(a,b,c)\in\mathbb{R}^{3}}((a+b)^{2}-c^{2})$
+\item $\displaystyle \operatorname{argmin}_{(a,b)\in\mathbb{R}^{2}}((a+b-2)^{2})=(1,1)$
+\item $\displaystyle \operatorname{argmin}_{(a,b)\in\mathbb{R}^{2}}((e^{a}+1)^{2}+b^{2})$
+\item $\displaystyle \operatorname{argmin}_{(a,b)\in\mathbb{R}^{2}}((a^{2}-1)^{2}+b^{2})$
+\item $\displaystyle \operatorname{argmin}_{(a,b)\in\mathbb{R}^{2}}((e^{a}+a)^{2}+b^{2})$
+\item $\displaystyle \operatorname{argmin}_{(a,b)\in\mathbb{R}^{2}}((e^{a}+e^{b}-2)^{2})$
+\end{enumerate}
+
+% FILE: global_extrema
+\subsection{Global extrema of a function of one variable}
+The function need not have a derivative, and its derivative may change sign many
+times. The value $m$ at the best point is a global minimum when the set where the
+function is less than $m$ is empty, and the set where it is at most $m$ is the
+set of the points of minimum. The requests include medians, the location of the
+Laplace and of the Cauchy law for a sample of numbers, and nonlinear least
+squares with one parameter. The first twenty-five are solved, the next two
+equalities are true and the four after them are false. The last seven stay
+without a verdict: a function without a lower bound, two extrema that are not
+reached, a factor of unknown sign, a point compared with a set of two points,
+a value that has no short form, and the median of a sample of $n$ observations.
+\begin{enumerate}
+\item $\displaystyle \operatorname{argmin}_{t\in\mathbb{R}}(t^{4}-2t^{2})$
+\item $\displaystyle \operatorname{argmin}_{m\in\mathbb{R}}(\left|1-m\right|+\left|3-m\right|+\left|5-m\right|)$
+\item $\displaystyle \operatorname{argmin}_{m\in\mathbb{R}}(\left|1-m\right|+\left|3-m\right|)$
+\item $\displaystyle \operatorname{MLE}_{m\in\mathbb{R}}(1,3,8\sim\operatorname{Laplace}(m,2))$
+\item $\displaystyle \operatorname{MLE}_{m\in\mathbb{R}}(1,3,8,9\sim\operatorname{Laplace}(m,b))$
+\item $\displaystyle \operatorname{MLE}_{m\in\mathbb{R}}(-1,0,1\sim\operatorname{Cauchy}(m,1))$
+\item $\displaystyle \operatorname{MLE}_{m\in\mathbb{R}}(-3,3\sim\operatorname{Cauchy}(m,1))$
+\item $\displaystyle \operatorname{MLE}_{0<m<2}(0,2\sim\operatorname{Laplace}(m,b))$
+\item $\displaystyle \operatorname{argmin}_{b\in\mathbb{R}}((1-e^{b})^{2}+(1-e^{2b})^{2})$
+\item $\displaystyle \operatorname{argmax}_{0<t<1}(t(1-t)^{2})$
+\item $\displaystyle \operatorname{argmin}_{m\in\mathbb{R}}(m^{2}+\left|1-m\right|)$
+\item $\displaystyle \operatorname{argmax}_{x\in\mathbb{R}}(\frac{x}{1+x^{2}})$
+\item $\displaystyle \operatorname{argmin}_{m\in\mathbb{R}}(\max(m,1-m))$
+\item $\displaystyle \operatorname{argmax}_{x\in\mathbb{R}}(\min(x,2-x))$
+\item $\displaystyle \operatorname{argmin}_{m\in\mathbb{R}}(\max(\left|m-1\right|,\left|m-7\right|))$
+\item $\displaystyle \operatorname{argmin}_{t\in\mathbb{R}}((t^{2}-1)^{2}(t-3)^{2})$
+\item $\displaystyle \operatorname{argmin}_{0<t<2}(\left|t-1\right|+\left|t-3\right|)$
+\item $\displaystyle \operatorname{argmin}_{m\in\mathbb{R}}(2\left|m-1\right|+3\left|m-4\right|+\left|2m-20\right|)$
+\item $\displaystyle \operatorname{argmin}_{m\in\mathbb{R}}(\sum_{j=1}^{3}(m-j)^{4})$
+\item $\displaystyle \operatorname{argmin}_{m\in\mathbb{R}}(3\sum_{j=1}^{3}\left|m-j\right|+\left|m\right|)$
+\item $\displaystyle \operatorname{argmin}_{m\in\mathbb{R}}(\sum_{j=1}^{4}(m^{2}-j)^{2})$
+\item $\displaystyle \operatorname{argmin}_{t\in\mathbb{R}}(\left|\left|t\right|-1\right|)$
+\item $\displaystyle \operatorname{argmin}_{t\in\mathbb{R}}(\max(\left|t\right|,3))$
+\item $\displaystyle \operatorname{argmax}_{t\in\mathbb{R}}(\min(\left|t\right|,3))$
+\item $\displaystyle \operatorname{argmin}_{t\in\mathbb{R}}(\left|t\right|-\left|-t\right|)$
+\item $\displaystyle \operatorname{argmin}_{m\in\mathbb{R}}(\left|1-m\right|+\left|3-m\right|+\left|5-m\right|)=3$
+\item $\displaystyle \operatorname{argmax}_{x\in\mathbb{R}}(\frac{x}{1+x^{2}})=1$
+\item $\displaystyle \operatorname{argmin}_{m\in\mathbb{R}}(\left|1-m\right|+\left|3-m\right|+\left|5-m\right|)=4$
+\item $\displaystyle \operatorname{argmax}_{x\in\mathbb{R}}(\frac{x}{1+x^{2}})=2$
+\item $\displaystyle \operatorname{MLE}_{m\in\mathbb{R}}(1,3,8\sim\operatorname{Laplace}(m,2))=4$
+\item $\displaystyle \operatorname{argmin}_{m\in\mathbb{R}}(\sum_{j=1}^{3}(m-j)^{4})=3$
+\item $\displaystyle \operatorname{argmin}_{t\in\mathbb{R}}(t^{3}-t)$
+\item $\displaystyle \operatorname{argmin}_{m>0}(\left|1+m\right|+\left|3-m\right|+m)$
+\item $\displaystyle \operatorname{argmin}_{m\in\mathbb{R}}(k\left|2-m\right|)$
+\item $\displaystyle \operatorname{argmin}_{t\in\mathbb{R}}(t^{4}-2t^{2})=1$
+\item $\displaystyle \operatorname{argmin}_{b\in\mathbb{R}}((1-b^{2})^{2}+(4-b)^{2})$
+\item $\displaystyle \operatorname{argmin}_{0<t<1}(\left|t\right|)$
+\item $\displaystyle \operatorname{argmin}_{m\in\mathbb{R}}(\sum_{i=1}^{n}\left|X_{i}-m\right|)$
+\end{enumerate}
 
 % FILE: expectation_limits
 \subsection{Limits of expectations and variances}

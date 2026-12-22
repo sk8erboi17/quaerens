@@ -496,6 +496,8 @@
  *       16.27 test_expectation_limits
  *       16.28 test_expectation_limit_cases
  *       16.29 test_discrete_laws
+ *       16.30 test_least_squares_sets
+ *       16.31 test_global_extrema
  *   17. Analisi in più variabili
  *       17.1 test_multivariable_calculus
  *       17.2 test_book_free_extrema
@@ -1055,6 +1057,7 @@
  *       25.85f test_square_certificates
  *       25.85g test_expectation_limit_certificates
  *       25.85h test_discrete_law_certificates
+ *       25.85i test_global_extremum_certificates
  *       25.86 test_normal_product_certificates
  *       25.87 test_witness_chain_certificates
  *       25.88 test_case_tree_certificates
@@ -40497,9 +40500,10 @@ static int test_maximum_points(void) {
  * le richieste che devono restare senza verdetto. I valori sono le soluzioni
  * delle equazioni normali, ricalcolate con l'oracolo di
  * tools/fuzz/fuzz_statistics.py. Due richieste in una variabile senza somme le
- * risolve la derivata (capitolo 320), con il suo certificato. */
+ * risolve la derivata (capitolo 320), e quella con le quarte potenze il metodo
+ * per una variabile sola (capitolo 324), ognuna con il suo certificato. */
 static int test_least_squares(void) {
-    static const char outcomes[] = "SSSSSSSSSSSSSSSSSSPPPFFFNNNNNNNNNXXXX";
+    static const char outcomes[] = "SSSSSSSSSSSSSSSSSSPPPFFFNSSNNNSNNXXXX";
     const char *parts[sizeof outcomes] = {
         "n \\cdot \\sum_{i=1}^{n} X_{i}^{2} - \\left(\\sum_{i=1}^{n} X_{i}\\right)^{2}>0",
         "\\frac{\\sum_{i=1}^{n} X_{i}}{n}",
@@ -40518,7 +40522,10 @@ static int test_least_squares(void) {
         NULL,
         "\\frac{\\sum_{i=1}^{n} X_{i}}{n}",
         "{\\sum_{i=1}^{n} e^{2X_{i}}}",
-        "\\frac{1}{1 + x^{2}}"
+        "\\frac{1}{1 + x^{2}}",
+        [25] = "\\{(-b, b) \\mid b\\in\\mathbb{R}\\}",
+        [26] = "\\{(\\frac{7 - 5b}{5}, b) \\mid b\\in\\mathbb{R}\\}",
+        [30] = "2"
     };
     return test_checked_block("least_squares", "certificate ", outcomes, parts);
 }
@@ -40589,6 +40596,49 @@ static int test_discrete_laws(void) {
         "0"
     };
     return test_checked_block("discrete_laws", "certificate ", outcomes, parts);
+}
+
+/* 16.30. Minimi quadrati con meno quadrati che variabili, con otto variabili e
+ * con parametri dentro una funzione crescente (321c e 321d): l'insieme dei
+ * minimi, scritto con le variabili libere, e i casi che devono restare senza
+ * verdetto. */
+static int test_least_squares_sets(void) {
+    static const char outcomes[] = "SSSSSSSSSSSSSSSSSSPFNNNNNNN";
+    const char *parts[sizeof outcomes] = {
+        "\\{(-b, b) \\mid b\\in\\mathbb{R}\\}",
+        "\\{(\\frac{7 - 5b}{5}, b) \\mid b\\in\\mathbb{R}\\}",
+        "\\{(2 - c, c, c) \\mid c\\in\\mathbb{R}\\}",
+        "\\{(1 - b - c, b, c) \\mid b\\in\\mathbb{R}, c\\in\\mathbb{R}\\}",
+        "\\{(5 - b, \\frac{2b - 7}{2}, b) \\mid b\\in\\mathbb{R}\\}",
+        ", b) \\mid b\\in\\mathbb{R}\\}\\quad\\text{for }\\sum_{i=1}^{n} X_{i}^{2}>0",
+        "\\{(b, b) \\mid b\\in\\mathbb{R}\\}",
+        "\\{(2 - k \\cdot b, b) \\mid b\\in\\mathbb{R}\\}",
+        "(0, -1, -2, -3, 1)",
+        "(\\frac{5}{9}, \\frac{1}{9}, \\frac{-1}{3}, \\frac{-7}{9}, \\frac{34}{9}, \\frac{10}{3}, \\frac{26}{9}, \\frac{22}{9})",
+        "(0, 2)",
+        "(-2, 0)",
+        "\\ln\\left(\\frac{\\sum_{i=1}^{n} Y_{i}}{n}\\right)\\quad\\text{for }\\sum_{i=1}^{n} Y_{i}>0",
+        "\\sqrt[3]{",
+        "\\{(a, 2 - e^{a}) \\mid a\\in\\mathbb{R}\\}",
+        "\\{(a, 2 - a^{3}) \\mid a\\in\\mathbb{R}\\}",
+        "(\\frac{\\ln\\left(9\\right)}{2}, 0)",
+        "(-\\ln\\left(9\\right), 0)"
+    };
+    return test_checked_block("least_squares_sets", "certificate completed-squares\n", outcomes, parts);
+}
+
+/* 16.31. Minimi e massimi globali di una funzione di una variabile (capitolo
+ * 324): mediane, le leggi di Laplace e di Cauchy, più punti di minimo,
+ * intervalli. I valori sono ricontrollati su una griglia dall'oracolo di
+ * tools/fuzz/fuzz_statistics.py. */
+static int test_global_extrema(void) {
+    static const char outcomes[] = "SSSSSSSSSSSSSSSSSSSSSSSSSPPFFFFNNNNNNX";
+    const char *parts[sizeof outcomes] = {
+        "t = -1 \\lor t = 1", "3", "[1,3]", "3", "[3,8]", "0", "m = -2\\sqrt{2} \\lor m = 2\\sqrt{2}", "0 < m < 2", "0", "\\frac{1}{3}", "\\frac{1}{2}", "1",
+        "\\frac{1}{2}", "1", "4", "t = -1 \\lor t = 1 \\lor t = 3", "1 \\le t < 2", "4", "2", "2", "m = -\\frac{\\sqrt{10}}{2} \\lor m = \\frac{\\sqrt{10}}{2}",
+        "t = -1 \\lor t = 1", "-3 \\le t \\le 3", "t \\le -3 \\lor t \\ge 3", "\\mathbb{R}"
+    };
+    return test_checked_block("global_extrema", "certificate global-extremum\n", outcomes, parts);
 }
 
 #endif
@@ -140498,7 +140548,9 @@ static int test_maximum_certificates(void) {
  * falsificazioni cambiano il punto, il minimo, un peso, una statistica o una
  * somma sul campione; tolgono la condizione o un quadrato; mettono una
  * variabile in un peso, un'osservazione fuori dalla sua somma, o l'indice i al
- * posto di un numero.
+ * posto di un numero. Quando i minimi sono più di uno (321c) si cambia la retta,
+ * se ne dichiara una parte o la si dichiara dove il minimo è un punto; un cambio
+ * di variabile (321d) deve essere monotono.
  */
 
 /* Un certificato completed-squares: l'enunciato, il punto dichiarato, la
@@ -140644,6 +140696,69 @@ static int test_square_certificates(void) {
         {0, "a function not defined everywhere", ARGMIN LINE "(m^{2}+0\\cdot\\ln(-1))",
          "0", NULL, "", {NULL},
          "order m\nweight 1\nleast 0\n"},
+        {1, "a line of minima", ARGMIN PLANE "((a+b-2)^{2})",
+         "\\{(2-b,b)\\mid b\\in\\mathbb{R}\\}", NULL, "", {NULL},
+         "order a b\nweight 1\nshear 1\nleast 0\n"},
+        {1, "a plane of minima", ARGMIN "{(a,b,c)\\in\\mathbb{R}^{3}}((a+b-2c)^{2}+5)",
+         "\\{(2c-b,b,c)\\mid c\\in\\mathbb{R}, b\\in\\mathbb{R}\\}", NULL, "", {NULL},
+         "order a b c\nweight 1\nshear 1\nshear (neg 2)\nleast 5\n"},
+        {1, "a constant function", ARGMIN PLANE "(5)",
+         "\\{(a,b)\\mid a\\in\\mathbb{R}, b\\in\\mathbb{R}\\}", NULL, "", {NULL},
+         "order a b\nleast 5\n"},
+        {1, "a parameter inside an exponential", ARGMIN PLANE "((e^{a}+b-3)^{2}+(2e^{a}-b)^{2})",
+         "(0,2)", NULL, "", {NULL},
+         "change a (exp a)\norder a b\nweight 5\nshear (neg (/ 1 5))\nweight (/ 9 5)\nleast 0\n"},
+        {1, "a cube", ARGMIN PLANE "((a^{3}+8)^{2}+b^{2})",
+         "(-2,0)", NULL, "", {NULL},
+         "change a (^ a 3)\norder a b\nweight 1\nshear 0\nweight 1\nleast 0\n"},
+        {1, "a free variable inside an exponential", ARGMIN PLANE "((e^{a}+b-2)^{2})",
+         "\\{(a,2-e^{a})\\mid a\\in\\mathbb{R}\\}", NULL, "", {NULL},
+         "change a (exp a)\norder b a\nweight 1\nshear 1\nleast 0\n"},
+        {1, "an exponent with a coefficient", ARGMIN PLANE "((e^{2a}+b-9)^{2}+b^{2})",
+         "(\\frac{\\ln(9)}{2},0)", NULL, "", {NULL},
+         "change a (exp (* 2 a))\norder a b\nweight 1\nshear 1\nweight 1\nleast 0\n"},
+        {0, "a point that exists only for some values of the free variable", ARGMIN PLANE "((e^{a}+b-2)^{2})",
+         "\\{(\\ln(2-b),b)\\mid b\\in\\mathbb{R}\\}", NULL, "", {NULL},
+         "change a (exp a)\norder a b\nweight 1\nshear 1\nleast 0\n"},
+        {0, "a point with a condition on the free variable", ARGMIN PLANE "((e^{a}+b-2)^{2})",
+         "\\{(\\ln(2-b),b)\\mid b\\in\\mathbb{R}\\}\\quad\\text{for }2-b>0", NULL, "", {NULL},
+         "change a (exp a)\norder a b\nweight 1\nshear 1\nleast 0\n"},
+        {0, "a free variable before a determined one", ARGMIN PLANE "((a+b-2)^{2})",
+         "\\{(2-b,b)\\mid b\\in\\mathbb{R}\\}", NULL, "", {NULL},
+         "order b a\nweight 1\nshear 1\nleast 0\n"},
+        {0, "a line that is not the line of minima", ARGMIN PLANE "((a+b-2)^{2})",
+         "\\{(1-b,b)\\mid b\\in\\mathbb{R}\\}", NULL, "", {NULL},
+         "order a b\nweight 1\nshear 1\nleast 0\n"},
+        {0, "a line with another direction", ARGMIN PLANE "((a+b-2)^{2})",
+         "\\{(2+b,b)\\mid b\\in\\mathbb{R}\\}", NULL, "", {NULL},
+         "order a b\nweight 1\nshear 1\nleast 0\n"},
+        {0, "a part of the line of minima", ARGMIN PLANE "((a+b-2)^{2})",
+         "\\{(2-b^{2},b^{2})\\mid b\\in\\mathbb{R}\\}", NULL, "", {NULL},
+         "order a b\nweight 1\nshear 1\nleast 0\n"},
+        {0, "a line where the minimum is one point", ARGMIN PLANE "((a+b-2)^{2}+b^{2})",
+         "\\{(2-b,b)\\mid b\\in\\mathbb{R}\\}", NULL, "", {NULL},
+         "order a b\nweight 1\nshear 1\nleast 0\n"},
+        {0, "a variable free in the point only", ARGMIN PLANE "((a+b-2)^{2})",
+         "(2-b,b)", NULL, "", {NULL},
+         "order a b\nweight 1\nshear 1\nleast 0\n"},
+        {0, "a letter that is not a variable left free", ARGMIN PLANE "((a+b-2)^{2})",
+         "\\{(2-c,c)\\mid c\\in\\mathbb{R}\\}", NULL, "", {NULL},
+         "order a b\nweight 1\nshear 1\nleast 0\n"},
+        {0, "one point called equal to a line", ARGMIN PLANE "((a+b-2)^{2})=(1,1)",
+         "\\{(2-b,b)\\mid b\\in\\mathbb{R}\\}", "true", "", {NULL},
+         "order a b\nweight 1\nshear 1\nleast 0\n"},
+        {0, "a change that takes a value twice", ARGMIN PLANE "((a^{2}-1)^{2}+b^{2})",
+         "(1,0)", NULL, "", {NULL},
+         "change a (^ a 2)\norder a b\nweight 1\nshear 0\nweight 1\nleast 0\n"},
+        {0, "a change that is not known to be monotone", ARGMIN PLANE "((a^{3}-a)^{2}+b^{2})",
+         "(1,0)", NULL, "", {NULL},
+         "change a (- (^ a 3) a)\norder a b\nweight 1\nshear 0\nweight 1\nleast 0\n"},
+        {0, "a change with another variable", ARGMIN PLANE "((a+b)^{2}+b^{2})",
+         "(0,0)", NULL, "", {NULL},
+         "change a (+ a b)\norder a b\nweight 1\nshear 0\nweight 1\nleast 0\n"},
+        {0, "a changed variable with a wrong value", ARGMIN PLANE "((e^{a}+b-3)^{2}+(2e^{a}-b)^{2})",
+         "(1,2)", NULL, "", {NULL},
+         "change a (exp a)\norder a b\nweight 5\nshear (neg (/ 1 5))\nweight (/ 9 5)\nleast 0\n"},
         {0, "the index as a coefficient", ARGMIN LINE "(\\sum_{i=1}^{n} (X_{i}-i m)^{2})",
          "\\frac{" X_SUM "}{n}", NULL, "SQ", {"X_{i}", "X_{i}^{2}"},
          MEAN_BODY},
@@ -141215,6 +141330,149 @@ static int test_exact_root_certificates(void) {
 #undef SHAPE_FIGURE_HEAD
 #undef SHAPE_FIGURE_MEMBERS
 #undef SHAPE_CORRECTION_HEAD
+
+/* -----------------------------------------------------------------------------
+ * 25.85i test_global_extremum_certificates
+ * -----------------------------------------------------------------------------
+ *
+ * Certificati global-extremum (capitolo 324 di checker.c): il minimo di una
+ * funzione di una variabile come insieme \{\phi <= m\}, dove \{\phi < m\} è
+ * vuoto. I figli sono certificati affine-absolute, che portano solo la
+ * richiesta e la risposta, e per la legge di Cauchy la tabella dei segni. Le
+ * falsificazioni cambiano il valore, il testimone, il fattore, il verso, la
+ * risposta o la richiesta di un figlio.
+ */
+
+/* Un certificato global-extremum: la sorgente, il valore, la risposta (NULL se
+ * è il valore), l'obiettivo, il livello, le risposte dei due figli, la richiesta
+ * del primo se è diversa da quella giusta, e le righe finali. above è 1 per un
+ * massimo dell'obiettivo. */
+typedef struct {
+    int accepted, above;
+    const char *what, *source, *value, *answer, *phi, *level, *at_most, *below, *request, *body;
+} ExtremumCase;
+
+/* Aggiunge a text il figlio che risolve \{m \mid phi relation level\}, o la
+ * richiesta request se non è NULL. */
+static void extremum_child(char *text, size_t size, const ExtremumCase *c, const char *relation, const char *answer, const char *request) {
+    static char whole[1024], child[4096];
+    snprintf(whole, sizeof whole, "\\{m\\in\\mathbb{R}\\mid %s%s%s\\}", c->phi, relation, c->level);
+    if (!request) request = whole;
+    snprintf(child, sizeof child, "certificate affine-absolute\nversion 1\n");
+    expectation_entry(child, sizeof child, "source", request);
+    expectation_entry(child, sizeof child, "answer", answer);
+    snprintf(child + strlen(child), sizeof child - strlen(child), "end\n");
+    expectation_entry(text, size, "request", request);
+    expectation_entry(text, size, "written", answer);
+    snprintf(text + strlen(text), size - strlen(text), "child-bytes %zu\n%s", strlen(child), child);
+}
+
+static int test_global_extremum_certificates(void) {
+#define ARGMIN "\\operatorname{argmin}_{m\\in\\mathbb{R}}"
+#define ARGMAX "\\operatorname{argmax}_{m\\in\\mathbb{R}}"
+#define MLE "\\operatorname{MLE}_{m\\in\\mathbb{R}}"
+#define TWO "\\left|1-m\\right|+\\left|3-m\\right|"
+#define THREE TWO "+\\left|8-m\\right|"
+#define EMPTY "\\varnothing"
+    static const ExtremumCase cases[] = {
+        {1, 0, "an interval of minima", ARGMIN "(" TWO ")", "[1,3]", NULL, TWO, "2", "[1,3]", EMPTY, NULL, "scale 1\nwitness 1\n"},
+        {1, 0, "an interval, with the witness inside", ARGMIN "(" TWO ")", "[1,3]", NULL, TWO, "2", "[1,3]", EMPTY, NULL, "scale 1\nwitness (/ 5 2)\n"},
+        {1, 0, "a median", ARGMIN "(" THREE ")", "3", NULL, THREE, "7", "\\{3\\}", EMPTY, NULL, "scale 1\nwitness 3\n"},
+        {1, 0, "a median, true", ARGMIN "(" THREE ")=3", "3", "true", THREE, "7", "\\{3\\}", EMPTY, NULL, "scale 1\nwitness 3\n"},
+        {1, 0, "a median, false", ARGMIN "(" THREE ")=4", "3", "false", THREE, "7", "\\{3\\}", EMPTY, NULL, "scale 1\nwitness 3\n"},
+        {1, 0, "a factor and a constant", ARGMIN "(2(" TWO ")+k)", "[1,3]", NULL, TWO, "2", "[1,3]", EMPTY, NULL, "scale 2\nwitness 1\n"},
+        {1, 0, "a maximum through a negative factor", ARGMAX "(5-" "\\left|1-m\\right|)", "1", NULL, "\\left|1-m\\right|", "0", "\\{1\\}", EMPTY, NULL, "scale (neg 1)\nwitness 1\n"},
+        {1, 1, "a maximum of the objective", ARGMAX "(-\\left|1-m\\right|)", "1", NULL, "-\\left|1-m\\right|", "0", "\\{1\\}", EMPTY, NULL, "scale 1\nwitness 1\n"},
+        {1, 0, "the location of a Laplace law", MLE "(1,3,8\\sim\\operatorname{Laplace}(m,b))", "3", NULL, THREE, "7", "\\{3\\}", EMPTY, NULL, "scale (neg (/ 1 b))\nwitness 3\n"},
+        {0, 0, "a level that is not the least value", ARGMIN "(" TWO ")", "[\\frac{1}{2},\\frac{7}{2}]", NULL, TWO, "3", "[\\frac{1}{2},\\frac{7}{2}]", "(\\frac{1}{2},\\frac{7}{2})", NULL, "scale 1\nwitness (/ 1 2)\n"},
+        {0, 0, "a level below every value", ARGMIN "(" TWO ")", "1", NULL, TWO, "1", EMPTY, EMPTY, NULL, "scale 1\nwitness 1\n"},
+        {0, 0, "a witness with another value", ARGMIN "(" TWO ")", "[1,3]", NULL, TWO, "2", "[1,3]", EMPTY, NULL, "scale 1\nwitness 5\n"},
+        {0, 0, "a witness that is not a number", ARGMIN "(" TWO ")", "[1,3]", NULL, TWO, "2", "[1,3]", EMPTY, NULL, "scale 1\nwitness a\n"},
+        {0, 0, "a point of the interval as the only minimum", ARGMIN "(" TWO ")", "1", NULL, TWO, "2", "[1,3]", EMPTY, NULL, "scale 1\nwitness 1\n"},
+        {0, 0, "a smaller interval", ARGMIN "(" TWO ")", "[1,2]", NULL, TWO, "2", "[1,3]", EMPTY, NULL, "scale 1\nwitness 1\n"},
+        {0, 0, "a smaller interval, also in the child", ARGMIN "(" TWO ")", "[1,2]", NULL, TWO, "2", "[1,2]", EMPTY, NULL, "scale 1\nwitness 1\n"},
+        {0, 0, "argmax for argmin", ARGMAX "(" TWO ")", "[1,3]", NULL, TWO, "2", "[1,3]", EMPTY, NULL, "scale 1\nwitness 1\n"},
+        {0, 0, "a factor with the wrong sign", ARGMAX "(" TWO ")", "[1,3]", NULL, TWO, "2", "[1,3]", EMPTY, NULL, "scale (neg 1)\nwitness 1\n"},
+        {0, 0, "a factor of unknown sign", ARGMIN "(k(" TWO "))", "[1,3]", NULL, TWO, "2", "[1,3]", EMPTY, NULL, "scale k\nwitness 1\n"},
+        {0, 0, "a factor equal to zero", ARGMIN "(k)", "[1,3]", NULL, TWO, "2", "[1,3]", EMPTY, NULL, "scale 0\nwitness 1\n"},
+        {0, 0, "a factor with the variable", ARGMIN "((1+m^{2})(" TWO "))", "[1,3]", NULL, TWO, "2", "[1,3]", EMPTY, NULL, "scale (+ 1 (^ m 2))\nwitness 1\n"},
+        {0, 0, "an objective without a term of the function", ARGMIN "(" TWO "+m)", "[1,3]", NULL, TWO, "2", "[1,3]", EMPTY, NULL, "scale 1\nwitness 1\n"},
+        {0, 0, "a set about another function", ARGMIN "(" TWO ")", "[1,3]", NULL, TWO, "2", "[1,3]", EMPTY, "\\{m\\in\\mathbb{R}\\mid \\left|2-m\\right|\\le 1\\}", "scale 1\nwitness 1\n"},
+        {0, 0, "a set in another letter", ARGMIN "(" TWO ")", "[1,3]", NULL, TWO, "2", "[1,3]", EMPTY, "\\{t\\in\\mathbb{R}\\mid \\left|1-t\\right|+\\left|3-t\\right|\\le 2\\}", "scale 1\nwitness 1\n"},
+        {0, 0, "a level that is not one number", ARGMIN "(" TWO ")", "[1,3]", NULL, TWO, "2\\lor m=7", "[1,3]", EMPTY, NULL, "scale 1\nwitness 1\n"},
+        {0, 0, "another observation", MLE "(1,4,8\\sim\\operatorname{Laplace}(m,b))", "3", NULL, THREE, "7", "\\{3\\}", EMPTY, NULL, "scale (neg (/ 1 b))\nwitness 3\n"},
+        {0, 0, "a likelihood with the factor of the wrong sign", MLE "(1,3,8\\sim\\operatorname{Laplace}(m,b))", "3", NULL, THREE, "7", "\\{3\\}", EMPTY, NULL, "scale (/ 1 b)\nwitness 3\n"},
+        {0, 0, "a logarithm of an objective with absolute values", MLE "(1,3,8\\sim\\operatorname{Laplace}(m,b))", "3", NULL, THREE, "7", "\\{3\\}", EMPTY, NULL, "log (neg 1)\nscore 0\nwitness 3\n"},
+        {0, 0, "an interval outside the set of the subscript", "\\operatorname{argmin}_{m>2}(" TWO ")", "[1,3]", NULL, TWO, "2", "[1,3]", EMPTY, NULL, "scale 1\nwitness 3\n"},
+        {0, 0, "a point called equal to an interval", ARGMIN "(" TWO ")=2", "[1,3]", "true", TWO, "2", "[1,3]", EMPTY, NULL, "scale 1\nwitness 1\n"},
+        {0, 0, "a false equality called true", ARGMIN "(" THREE ")=4", "3", "true", THREE, "7", "\\{3\\}", EMPTY, NULL, "scale 1\nwitness 3\n"},
+        {0, 0, "a true equality called false", ARGMIN "(" THREE ")=3", "3", "false", THREE, "7", "\\{3\\}", EMPTY, NULL, "scale 1\nwitness 3\n"},
+    };
+#undef EMPTY
+#undef THREE
+#undef TWO
+#undef MLE
+#undef ARGMAX
+#undef ARGMIN
+    static char text[32768], changed[32768];
+    int passed = 1;
+    for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
+        const ExtremumCase *c = &cases[i];
+        snprintf(text, sizeof text, "certificate global-extremum\nversion 1\n");
+        expectation_entry(text, sizeof text, "source", c->source);
+        expectation_entry(text, sizeof text, "answer", c->answer ? c->answer : c->value);
+        expectation_entry(text, sizeof text, "value", c->value);
+        expectation_entry(text, sizeof text, "objective", c->phi);
+        expectation_entry(text, sizeof text, "level", c->level);
+        extremum_child(text, sizeof text, c, c->above ? "\\ge " : "\\le ", c->at_most, c->request);
+        extremum_child(text, sizeof text, c, c->above ? ">" : "<", c->below, NULL);
+        snprintf(text + strlen(text), sizeof text - strlen(text), "%send\n", c->body);
+        const char *at = text, *why = NULL;
+        if ((ck_check(&at, &why, 2000000) == CK_ACCEPTED) == c->accepted) continue;
+        fprintf(stderr, "Unexpected global-extremum verdict for %s: %s\n", c->what, why ? why : "accepted");
+        passed = 0;
+    }
+
+    /* La verosimiglianza di Cauchy: l'obiettivo sta sotto il logaritmo. */
+#define PHI "\\left(1+m^{2}\\right)\\cdot\\left(1+\\left(1-m\\right)^{2}\\right)"
+#define SIGNS(relation, solution, holds) "certificate signs\nvariable m\ndomain reals\ncondition (" relation " (* (+ 1 (^ m 2)) (+ 1 (^ (- 1 m) 2))) (/ 25 16))\nclaim solve\nsolution " solution \
+    "\nfactor (+ (* 2 m) -1)\nfactor (+ (* 4 (^ m 2)) (+ (* -4 m) 7))\ninterval -2 false\npoint (/ 1 2) " holds "\ninterval 2 false\nend\n"
+    static const char *const child[2] = {SIGNS("<=", "(= m (/ 1 2))", "true"), SIGNS("<", "none", "false")};
+    static const char *const request[2] = {"\\{m\\in\\mathbb{R}\\mid " PHI "\\le \\frac{25}{16}\\}", "\\{m\\in\\mathbb{R}\\mid " PHI "<\\frac{25}{16}\\}"};
+    static const char *const written[2] = {"m = \\frac{1}{2}", "\\nexists m \\in \\mathbb{R}"};
+    snprintf(text, sizeof text, "certificate global-extremum\nversion 1\n");
+    expectation_entry(text, sizeof text, "source", "\\operatorname{MLE}_{m\\in\\mathbb{R}}(0,1\\sim\\operatorname{Cauchy}(m,1))");
+    expectation_entry(text, sizeof text, "answer", "\\frac{1}{2}");
+    expectation_entry(text, sizeof text, "value", "\\frac{1}{2}");
+    expectation_entry(text, sizeof text, "objective", PHI);
+    expectation_entry(text, sizeof text, "level", "\\frac{25}{16}");
+    for (int k = 0; k < 2; k++) {
+        expectation_entry(text, sizeof text, "request", request[k]);
+        expectation_entry(text, sizeof text, "written", written[k]);
+        snprintf(text + strlen(text), sizeof text - strlen(text), "child-bytes %zu\n%s", strlen(child[k]), child[k]);
+    }
+    snprintf(text + strlen(text), sizeof text - strlen(text), "log (neg 1)\nscore (+ (/ (* 2 (- 0 m)) (+ 1 (^ (- 0 m) 2))) (/ (* 2 (- 1 m)) (+ 1 (^ (- 1 m) 2))))\nwitness (/ 1 2)\nend\n");
+#undef SIGNS
+#undef PHI
+    static const struct { const char *old, *new, *what; } change[] = {
+        {"witness (/ 1 2)", "witness (/ 2 4)", "the same witness"},
+        {"log (neg 1)", "log 1", "the logarithm with the other sign"},
+        {"log (neg 1)", "log (neg 2)", "another multiple of the logarithm"},
+        {"log (neg 1)", "scale (neg 1)", "the objective itself in place of its logarithm"},
+        {"score (+ ", "score (- ", "another derivative"},
+        {"witness (/ 1 2)", "witness (/ 1 3)", "another witness"},
+        {"solution none", "solution (= m (/ 1 2))", "a child that answers something else"},
+        {"\nlevel ", "\nlevels ", "a missing level"},
+    };
+    for (size_t i = 0; i < sizeof change / sizeof *change; i++) {
+        int made = transcendental_replaced(changed, sizeof changed, text, change[i].old, change[i].new);
+        const char *at = changed, *why = NULL;
+        if (made && (ck_check(&at, &why, 2000000) == CK_ACCEPTED) == !i) continue;
+        fprintf(stderr, "Unexpected global-extremum verdict for the Cauchy law with %s: %s\n", change[i].what, made ? why ? why : "accepted" : "not applied");
+        passed = 0;
+    }
+    return passed ? 0 : 1;
+}
 
 /* -----------------------------------------------------------------------------
  * 25.86 test_normal_product_certificates
@@ -264805,6 +265063,7 @@ static const Test tests[] = {
     {"checker/test_square_certificates", CHECKER_ONLY, IN_CHECKER(test_square_certificates)},
     {"checker/test_expectation_limit_certificates", CHECKER_ONLY, IN_CHECKER(test_expectation_limit_certificates)},
     {"checker/test_discrete_law_certificates", CHECKER_ONLY, IN_CHECKER(test_discrete_law_certificates)},
+    {"checker/test_global_extremum_certificates", CHECKER_ONLY, IN_CHECKER(test_global_extremum_certificates)},
     {"checker/test_ode_certificates", CHECKER_ONLY, IN_CHECKER(test_ode_certificates)},
     {"checker/test_ode_source_certificates", CHECKER_ONLY, IN_CHECKER(test_ode_source_certificates)},
     {"checker/test_ode_domain_hole_certificates", CHECKER_ONLY, IN_CHECKER(test_ode_domain_hole_certificates)},
@@ -265365,6 +265624,8 @@ static const Test tests[] = {
     {"mathematical_statistics/test_expectation_limits", WITH_ENGINE, IN_ENGINE(test_expectation_limits)},
     {"mathematical_statistics/test_expectation_limit_cases", WITH_ENGINE, IN_ENGINE(test_expectation_limit_cases)},
     {"mathematical_statistics/test_discrete_laws", WITH_ENGINE, IN_ENGINE(test_discrete_laws)},
+    {"mathematical_statistics/test_least_squares_sets", WITH_ENGINE, IN_ENGINE(test_least_squares_sets)},
+    {"mathematical_statistics/test_global_extrema", WITH_ENGINE, IN_ENGINE(test_global_extrema)},
     {"mathematical_statistics/test_special_integrals", WITH_ENGINE, IN_ENGINE(test_special_integrals)},
     {"mathematical_statistics/test_shifted_integrals", WITH_ENGINE, IN_ENGINE(test_shifted_integrals)},
     {"mathematical_statistics/test_classical_series", WITH_ENGINE, IN_ENGINE(test_classical_series)},

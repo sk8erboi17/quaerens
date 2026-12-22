@@ -1332,7 +1332,9 @@
  *  320. Il massimo di una funzione di una variabile e la massima
  *       verosimiglianza: il segno della derivata, o il bordo del sostegno.
  *  321. I minimi quadrati come algebra lineare: una funzione di secondo grado
- *       è una costante più quadrati.
+ *       è una costante più quadrati, e i minimi sono un punto o un insieme.
+ *  324. Il minimo globale di una funzione di una variabile: i candidati, e i
+ *       due insiemi in cui la funzione non supera il valore più piccolo.
  *  322. Il limite di una media: la formula al posto della media, poi il limite.
  *  323. Leggi discrete: la media come somma finita più una coda nota.
  *  318. La stimabilità come problema di analisi: un bersaglio è un polinomio?
@@ -309999,6 +310001,13 @@ static const char *composition_moment_certify(const char *request, const char *v
     return certificate_broken ? "the certificate of a moment is too long" : ck_check(&text, &why, checker_steps()) == CK_ACCEPTED ? NULL : why;
 }
 
+/* Aggiunge a out la voce "word N esadecimali" con il testo text. */
+static void composition_entry(DtText *out, const char *word, const char *text) {
+    dt_put(out, "%s %zu ", word, strlen(text));
+    for (; *text; text++) dt_put(out, "%02x", (unsigned)(unsigned char)*text);
+    dt_put(out, "\n");
+}
+
 /* Risolve la media request, il cui pedice è in t, e ne aggiunge le voci a *c;
  * scrive il valore in value. Prima i momenti, che valgono anche per leggi
  * discrete e con parametri; poi l'integrale. Ritorna 0, con il motivo in
@@ -310029,13 +310038,8 @@ static int composition_child(Composition *c, const char *request, const Composit
     if (c->count++ == COMPOSITION_CHILDREN) { c->why = "too many expectations in one statement"; return 0; }
 
     /* Le voci del figlio, e la frase della dimostrazione. */
-    static const char *const words[] = {"request", "written"};
-    for (int i = 0; i < 2; i++) {
-        const char *text = i ? value : request;
-        dt_put(&c->children, "%s %zu ", words[i], strlen(text));
-        for (; *text; text++) dt_put(&c->children, "%02x", (unsigned)(unsigned char)*text);
-        dt_put(&c->children, "\n");
-    }
+    composition_entry(&c->children, "request", request);
+    composition_entry(&c->children, "written", value);
     dt_put(&c->children, "child-bytes %zu\n%s", strlen(certificate_text), certificate_text);
     dt_put(&c->shown, "$$%s=%s$$ %s.\n", request, value, method);
     if (c->children.broken || c->shown.broken) c->why = "not enough memory for the statement";
@@ -311312,33 +311316,50 @@ static Verdict solve_optimum(const char *formula) {
  *      con la regola di Cramer, e il minimo è det G / (D_k den): il
  *      complemento di Schur.
  *
+ *   d. se dopo r pivot tutto ciò che resta di G è zero, coordinata 1 compresa,
+ *      la funzione non dipende dalle ultime k - r variabili una volta fissate
+ *      le forme: il minimo è un insieme, scritto con quelle variabili libere.
+ *      Se resta qualcosa la funzione non ha minimo;
+ *   e. una variabile che compare solo attraverso un'espressione, come e^{a}, si
+ *      tratta come se l'incognita fosse quella, e alla fine si inverte.
+ *
  * Perché i determinanti e non l'eliminazione: con le lettere ogni passo
  * dell'eliminazione lascia un fattore da togliere, e dividere polinomi in più
- * lettere non è un'operazione di questo programma. Con al più quattro variabili
- * lo sviluppo di Laplace costa meno.
+ * lettere non è un'operazione di questo programma. I minori con le prime j
+ * righe si ottengono da quelli con j - 1, uno per ogni insieme di colonne: con
+ * otto variabili sono 512 insiemi, e non 9! prodotti.
  *
- * La famiglia. Le funzioni di secondo grado in una, due, tre o quattro
- * variabili reali, con coefficienti numerici o letterali, anche sommate su un
- * campione: medie, medie pesate, rette, piani, termini di penalità. Se il
- * minimo non è un punto solo il verdetto resta "non deciso". Il certificato e
- * la sua giustificazione sono nel capitolo 321 di checker.c. */
+ * La famiglia. Le funzioni di secondo grado in al più otto variabili reali, o
+ * in loro funzioni monotone, con coefficienti numerici o letterali, anche
+ * sommate su un campione: medie, medie pesate, rette, piani, parabole, termini
+ * di penalità, disegni in cui i parametri non sono identificabili. Il
+ * certificato e la sua giustificazione sono nel capitolo 321 di checker.c. */
 
-enum { SQUARES_VARIABLES = 4, SQUARES_SUMS = 8 };
+enum { SQUARES_VARIABLES = 8, SQUARES_SUMS = 8, SQUARES_SETS = 1 << (SQUARES_VARIABLES + 1) };
 
 /* Un problema di minimi quadrati nelle count variabili name[]. of tiene nomi,
  * statistiche, segni e condizioni. La funzione ha sums somme sul campione,
- * ognuna con il suo fattore by[] e l'addendo one[], più rest. gram[][] è G, con
- * la coordinata 1 in ultima posizione, e den il suo denominatore; order[] è
- * l'ordine dei quadrati. I testi sono le righe del certificato e le coordinate
- * del punto. */
+ * ognuna con il suo fattore by[] e l'addendo one[], più outside (NULL se non si
+ * legge), che nei conti è rest. gram[][] è G, con la coordinata 1 in ultima
+ * posizione, e den il suo denominatore; order[] è l'ordine dei quadrati, che
+ * sono rank: le variabili dopo restano libere. atom[k] alla power[k] è ciò che
+ * nei conti sta per la variabile k, e change[k] il suo testo se non è la
+ * variabile stessa. I testi sono le righe del certificato, le coordinate del
+ * punto, e in base[k] il valore di atom[k] con le variabili libere a zero. */
 typedef struct {
     Optimum of;
-    int count, name[SQUARES_VARIABLES], order[SQUARES_VARIABLES], sums;
+    int count, rank, name[SQUARES_VARIABLES], order[SQUARES_VARIABLES], atom[SQUARES_VARIABLES], power[SQUARES_VARIABLES], sums;
+    Node *outside;
     Rat by[SQUARES_SUMS], one[SQUARES_SUMS], rest;
     Poly gram[SQUARES_VARIABLES + 1][SQUARES_VARIABLES + 1], den;
     char total[SQUARES_SUMS][ANSWER_BYTES], least[ANSWER_BYTES], weight[SQUARES_VARIABLES][ANSWER_BYTES], shear[SQUARES_VARIABLES][SQUARES_VARIABLES][ANSWER_BYTES],
-         point[SQUARES_VARIABLES][ANSWER_BYTES];
+         point[SQUARES_VARIABLES][ANSWER_BYTES], change[SQUARES_VARIABLES][ANSWER_BYTES], base[SQUARES_VARIABLES][ANSWER_BYTES];
 } Squares;
+
+/* squares_table[j][C]: il minore di G con le prime j righe dell'ordine e le j
+ * colonne dell'insieme C (un bit per colonna), dalla più piccola alla più
+ * grande. Vale per il problema in corso. */
+static Poly squares_table[SQUARES_VARIABLES + 1][SQUARES_SETS];
 
 /* 1 se il polinomio p contiene una delle variabili. */
 static int squares_varies(const Squares *q, Poly p) {
@@ -311403,14 +311424,17 @@ static int squares_range(const char **s, int *index, long long *from, long long 
     return close == '}' && isalpha(*index) && *index != 'e';
 }
 
+/* Aggiunge term a ciò che sta fuori dalle somme sul campione. */
+static void squares_add(Squares *q, Node *term) { q->outside = q->outside ? node_new(N_ADD, q->outside, term) : term; }
+
 /* Legge il termine by \sum_{...} addendo che va da s a end, con \sum in sum.
  * NULL, o il motivo. */
 static const char *squares_sum(Squares *q, const char *s, const char *sum, const char *end) {
     static char piece[MAX_FORMULA];
     const char *malformed = "a sum is written \\sum_{i=1}^{n} or with two whole numbers";
     long long first, last;
-    int index, size, minus = *s == '-';
-    Rat by = rat_int(minus ? -1 : 1);
+    int index, size;
+    Node *by = node_num(*s == '-' ? -1 : 1);
 
     /* Il fattore davanti alla somma. */
     s += *s == '-' || *s == '+';
@@ -311420,7 +311444,7 @@ static const char *squares_sum(Squares *q, const char *s, const char *sum, const
     if (cut > s) {
         Node *factor = optimum_copy(piece, sizeof piece, s, cut) ? text_tree(piece) : NULL;
         if (!factor) return "the factor in front of a sum is not an expression";
-        by = rat_mul(by, eval(factor));
+        by = node_new(N_MUL, by, factor);
     }
     s = sum + strspn(sum, " ") + 4;
     if (!squares_range(&s, &index, &first, &last, &size)) return malformed;
@@ -311429,14 +311453,14 @@ static const char *squares_sum(Squares *q, const char *s, const char *sum, const
     if (!term) return "the term of a sum is not an expression";
     if (!size) {
         if (last < first || last - first >= 64) return "a sum with too many terms, or none";
-        for (long long i = first; i <= last && !failure; i++) q->rest = rat_add(q->rest, rat_mul(by, eval(node_replace(term, index, node_num(i)))), 0);
+        for (long long i = first; i <= last; i++) squares_add(q, node_new(N_MUL, by, node_replace(term, index, node_num(i))));
         return NULL;
     }
     if (index != 'i' || first != 1 || (q->of.size && q->of.size != size) || q->sums == SQUARES_SUMS) return "the sums over the sample must all be written \\sum_{i=1}^{n}, and be few";
     if (node_has_variable(term, 'i') || node_has_variable(term, size)) return "the index or the size of the sample is inside the sum";
     q->of.size = size;
     q->of.sign[size] = 1;
-    q->by[q->sums] = by;
+    q->by[q->sums] = eval(by);
     q->one[q->sums++] = eval(term);
     return NULL;
 }
@@ -311449,30 +311473,31 @@ static int squares_loose(const Squares *q, Rat r) {
 }
 
 /* Legge la funzione text, con le osservazioni già sostituite: le somme, e in
- * q->rest tutto ciò che non ne dipende. Un termine con una somma va da un segno
+ * q->outside e q->rest tutto ciò che non ne dipende. Un termine con una somma va da un segno
  * al successivo; quello che sta tra due termini così è un'espressione sola.
  * NULL, o il motivo. */
 static const char *squares_function(Squares *q, const char *text) {
     static char piece[MAX_FORMULA];
     const char *why = NULL;
-    q->rest = rat_int(0);
     for (const char *s = text + strspn(text, " "); *s && !why;) {
         const char *from = s, *sum = NULL, *end = s;
         int depth = 0;
         for (; *end && (!sum || depth || (*end != '+' && *end != '-')); end++) {
             if (!depth && !sum && !strncmp(end, "\\sum", 4)) sum = end;
             else if (!depth && !sum && (*end == '+' || *end == '-')) from = end;
-            depth += (*end == '(' || *end == '{') - (*end == ')' || *end == '}');
+            depth += (*end == '(' || *end == '{' || !strncmp(end, "\\left|", 6)) - (*end == ')' || *end == '}' || !strncmp(end, "\\right|", 7));
         }
         if (!sum) from = end;
         if (from > s + strspn(s, " ")) {
             Node *tree = optimum_copy(piece, sizeof piece, s, from) ? text_tree(piece) : NULL;
-            if (!tree) return "the function is not a sum of expressions and of sums over the sample";
-            q->rest = rat_add(q->rest, eval(tree), 0);
+            if (tree) squares_add(q, tree);
+            else why = "the function is not a sum of expressions and of sums over the sample";
         }
-        if (sum) why = squares_sum(q, from, sum, end);
+        if (sum && !why) why = squares_sum(q, from, sum, end);
         s = end;
     }
+    if (why) q->outside = NULL;
+    q->rest = q->outside ? eval(q->outside) : rat_int(0);
     if (why || failure) return why ? why : "the function is not an expression the program can compute with";
     int loose = squares_loose(q, q->rest);
     for (int k = 0; k < q->sums; k++) loose |= squares_loose(q, q->by[k]);
@@ -311505,10 +311530,49 @@ static int squares_total(Squares *q, const char *formula, Rat one, Rat *total) {
     return !failure;
 }
 
+/* 321e. Trova che cosa sta per ogni variabile in p: la lettera, la sola
+ * espressione in cui compare, o una loro potenza che resta monotona. Ritorna 0
+ * se sono più di una. */
+static int squares_atoms(Squares *q, Poly p) {
+    for (int k = 0; k < q->count; k++) {
+        int plain = atom_var(q->name[k]), power = 0, largest = 0, below = 0;
+        q->atom[k] = -1;
+        for (int i = 0; i < p.count; i++)
+            for (int f = 0; f < p.term[i].mono.count; f++) {
+                int atom = p.term[i].mono.factor[f].atom;
+                if (!atom_involves(atom, plain)) continue;
+                if (q->atom[k] >= 0 && q->atom[k] != atom) return 0;
+                q->atom[k] = atom;
+                Frac e = p.term[i].mono.factor[f].exp;
+                if (!frac_is_int(e) || frac_cmp(e, frac_int(-64)) < 0 || frac_cmp(e, frac_int(64)) > 0) return 0;
+                int size = (int)frac_num(e);
+                if (size < 0 ? largest && !below : below) return 0;
+                if (size < 0) { below = 1; size = -size; }
+                if (size > largest) largest = size;
+                while (size) { int rest = power % size; power = size; size = rest; }
+            }
+        if (q->atom[k] < 0) q->atom[k] = plain;
+        for (int j = 0; j < k; j++) if (q->atom[j] == q->atom[k]) return 0;
+
+        /* La potenza che resta è di secondo grado nei conti: con le sole a^6 è
+         * a^3, con a^3 e a^6 anche. */
+        if (power == largest && power % 2 == 0) power /= 2;
+        q->change[k][0] = 0;
+        q->power[k] = (power > 1 ? power : 1) * (below ? -1 : 1);
+        if (q->atom[k] == plain && q->power[k] == 1) continue;
+        Mono mono = mono_atom(q->atom[k], frac_int(q->power[k]));
+        if (!rat_latex((Rat){poly_term((Term){.coef = num_int(1), .mono = mono}), poly_const(num_int(1))}, q->change[k], ANSWER_BYTES)) return 0;
+        /* Una potenza pari o negativa è monotona se la base è un esponenziale. */
+        Node *whole = text_tree(q->change[k]);
+        if ((q->power[k] % 2 == 0 || below) && !(whole && whole->kind == N_POW && whole->a->kind == N_VAR && whole->a->name == 'e')) return 0;
+    }
+    return 1;
+}
+
 /* 321b. Legge in gram i coefficienti di whole; 0 se non è di secondo grado. */
 static int squares_gram(Squares *q, Rat whole) {
     int one = q->count;
-    if (squares_varies(q, whole.den)) return 0;
+    if (squares_varies(q, whole.den) || !squares_atoms(q, whole.num)) return 0;
     q->den = whole.den;
     for (int i = 0; i <= one; i++) for (int j = 0; j <= one; j++) q->gram[i][j] = poly_const(num_int(0));
     for (int i = 0; i < whole.num.count; i++) {
@@ -311517,10 +311581,9 @@ static int squares_gram(Squares *q, Rat whole) {
         for (int f = 0; f < whole.num.term[i].mono.count; f++) {
             Factor factor = whole.num.term[i].mono.factor[f];
             int k = 0;
-            while (k < q->count && factor.atom != atom_var(q->name[k])) k++;
+            while (k < q->count && factor.atom != q->atom[k]) k++;
             if (k == q->count) { rest.mono.factor[rest.mono.count++] = factor; continue; }
-            if (!frac_is_int(factor.exp) || frac_sign(factor.exp) < 0 || frac_cmp(factor.exp, frac_int(2)) > 0) return 0;
-            for (int e = (int)frac_num(factor.exp); e > 0; e--) { if (degree == 2) return 0; at[degree++] = k; }
+            for (int e = (int)frac_num(factor.exp) / q->power[k]; e > 0; e--) { if (degree == 2) return 0; at[degree++] = k; }
         }
         Poly p = poly_term(rest);
         if (squares_varies(q, p)) return 0;
@@ -311533,17 +311596,47 @@ static int squares_gram(Squares *q, Rat whole) {
     return !failure;
 }
 
-/* Il determinante della parte di gram con le size righe row[] e colonne col[],
- * sviluppato lungo la prima riga. */
-static Poly squares_minor(const Squares *q, const int *row, const int *col, int size) {
-    if (!size) return poly_const(num_int(1));
+/* Il minore con le prime j righe dell'ordine, più la riga row, e le j + 1
+ * colonne di set, in ordine crescente: lo sviluppo lungo l'ultima riga. */
+static Poly squares_bordered(const Squares *q, int j, int row, int set) {
     Poly sum = poly_const(num_int(0));
-    for (int j = 0; j < size; j++) {
-        int rest[SQUARES_VARIABLES + 1], used = 0;
-        for (int i = 0; i < size; i++) if (i != j) rest[used++] = col[i];
-        sum = poly_add(sum, poly_mul(q->gram[row[0]][col[j]], squares_minor(q, row + 1, rest, size - 1)), j % 2);
+    for (int c = 0, at = 0; c <= q->count; c++) {
+        if (!(set & (1 << c))) continue;
+        if (q->gram[row][c].count) sum = poly_add(sum, poly_mul(q->gram[row][c], squares_table[j][set & ~(1 << c)]), (j + at) % 2);
+        at++;
     }
     return sum;
+}
+
+/* Riempie squares_table[j + 1] dopo aver scelto order[j]. */
+static void squares_level(const Squares *q, int j) {
+    for (int set = 0; set < 1 << (q->count + 1); set++) {
+        int size = 0;
+        for (int c = 0; c <= q->count; c++) size += (set >> c) & 1;
+        if (size == j + 1 && !failure) squares_table[j + 1][set] = squares_bordered(q, j, q->order[j], set);
+    }
+}
+
+/* L'insieme delle colonne delle prime j variabili dell'ordine, con la colonna
+ * in al posto di quella in posizione at (o in più, se at è j). In *minus mette
+ * 1 se per riordinarle serve un numero dispari di scambi. */
+static int squares_columns(const Squares *q, int j, int at, int in, int *minus) {
+    int col[SQUARES_VARIABLES + 1], count = at == j ? j + 1 : j, set = 0;
+    *minus = 0;
+    for (int i = 0; i < count; i++) {
+        col[i] = i == at ? in : q->order[i];
+        set |= 1 << col[i];
+        for (int k = 0; k < i; k++) *minus ^= col[k] > col[i];
+    }
+    return set;
+}
+
+/* Il minore con le prime j righe dell'ordine e la riga row, e le stesse colonne
+ * con col in fondo. */
+static Poly squares_minor(const Squares *q, int j, int row, int col) {
+    int minus, set = squares_columns(q, j, j, col, &minus);
+    Poly p = squares_bordered(q, j, row, set);
+    return minus ? poly_mul(poly_const(num_int(-1)), p) : p;
 }
 
 /* La frazione top / bottom, ridotta come la riduce rat_div(). */
@@ -311560,50 +311653,112 @@ static int squares_entry(const Optimum *o, Poly top, Poly bottom, char *text) {
     return snprintf(text, ANSWER_BYTES, strcmp(piece[1], "1") ? "\\frac{%s}{%s}" : "%s", piece[0], piece[1]) < ANSWER_BYTES;
 }
 
+/* Mette in base[k] il valore di text dove le variabili libere sono zero: lì
+ * passa il punto da cui si misurano le forme. */
+static int squares_base(Squares *q, int k, const char *text) {
+    Node *tree = text_tree(text);
+    for (int l = q->rank; tree && l < q->count; l++) tree = node_replace(tree, q->name[q->order[l]], node_num(0));
+    return tree && optimum_fraction(&q->of, eval(tree), q->base[k]) && !failure;
+}
+
+/* 321c. La coordinata della variabile in posizione j < rank, con la regola di
+ * Cramer: il sistema è "le forme sono zero", con le variabili libere tra i
+ * termini noti. below è il minore di tutte le righe. */
+static const char *squares_coordinate(Squares *q, int j, Poly below) {
+    Optimum *o = &q->of;
+    int k = q->order[j], minus;
+    char *text = q->point[k];
+    const char *longer = "the point is too long to be written";
+    Poly top = poly_const(num_int(0));
+    for (int l = q->rank; l <= q->count; l++) {
+        int c = l < q->count ? q->order[l] : q->count, set = squares_columns(q, q->rank, j, c, &minus);
+        Poly term = squares_table[q->rank][set];
+        if (l < q->count) term = poly_mul(term, poly_term((Term){.coef = num_int(1), .mono = mono_atom(q->atom[c], frac_int(q->power[c]))}));
+        top = poly_add(top, term, !minus);
+    }
+    Rat value = squares_ratio(top, below);
+    if (failure || !optimum_fraction(o, value, text) || !squares_base(q, k, text)) return longer;
+    if (!q->change[k][0]) return NULL;
+
+    /* 321e. F(v) = T: si inverte F. Una potenza dispari di un numero negativo
+     * è l'opposta di quella dell'opposto. */
+    Node *f = text_tree(q->change[k]), *back = NULL;
+    int root = 0, positive = 0, negative = f && q->power[k] > 1 && optimum_sign(o, value.num) * optimum_sign(o, value.den) < 0;
+    if (negative) value = rat_mul(value, rat_int(-1));
+    if (f && (!negative || optimum_fraction(o, value, text)) && (back = text_tree(text))) back = optimum_invert(f, q->name[k], back, &root, &positive);
+    if (back && negative) back = node_new(N_NEG, back, NULL);
+    if (q->power[k] > 1 && q->atom[k] == atom_var(q->name[k]) && !value.num.count) { back = node_num(0); positive = 0; }
+    if (!back) return "the change of a variable cannot be inverted";
+    if (positive && !optimum_positive(o, value)) return "the value of a changed variable is outside its range";
+    if (failure || !node_latex(back, text, ANSWER_BYTES)) return longer;
+
+    /* Un valore che si calcola, come \ln 1, si scrive calcolato. */
+    Num number;
+    Rat exact = eval(back);
+    if (!failure && rat_number(exact, &number)) rat_latex(exact, text, ANSWER_BYTES);
+    failure = NULL;
+    return NULL;
+}
+
 /* 321b, 321c. Sceglie l'ordine, chiede che i pesi siano positivi e scrive
  * quadrati, punto e minimo. NULL, o il motivo. */
 static const char *squares_solve(Squares *q) {
     Optimum *o = &q->of;
-    const char *longer = "the completed squares are too long to be written";
-    int count = q->count, taken = 0, all[SQUARES_VARIABLES + 1], col[SQUARES_VARIABLES + 1];
+    const char *longer = "the completed squares are too long to be written", *none = "the function takes values beyond every bound, or never reaches its extremum";
+    int count = q->count, taken = 0;
     Poly pivot[SQUARES_VARIABLES], before = poly_const(num_int(1));
-    for (int j = 0; j < count; j++) {
-        int best = -1, known = 0;
-        for (int k = 0; k < count && !known; k++) {
+    squares_table[0][0] = before;
+    for (q->rank = 0; q->rank < count; q->rank++) {
+        int j = q->rank, best = -1, known = 0;
+        for (int k = 0; k < count && known < 2; k++) {
             if (taken & (1 << k)) continue;
-            q->order[j] = k;
-            Poly minor = squares_minor(q, q->order, q->order, j + 1);
+            Poly minor = squares_minor(q, j, k, k);
             if (!minor.count) continue;
-            known = optimum_sign(o, minor) * optimum_sign(o, before) * optimum_sign(o, q->den) > 0;
-            if (best < 0 || known) { best = k; pivot[j] = minor; }
+            /* Un segno certo vale più di uno che diventa una condizione. A
+             * parità, le variabili che stanno in una loro funzione restano
+             * libere: il valore di un'altra esiste sempre. */
+            int plain = !q->change[k][0], sure = optimum_sign(o, minor) * optimum_sign(o, before) * optimum_sign(o, q->den) > 0;
+            int score = sure ? 1 + plain : 0;
+            if (best < 0 || score > known) { best = k; pivot[j] = minor; known = score; }
         }
-        if (failure || best < 0) return "the extremum is not reached at a single point";
+        if (failure) return longer;
+        if (best < 0) break;
         q->order[j] = best;
         taken |= 1 << best;
         Poly bottom = poly_mul(before, q->den);
-        if (failure || !optimum_positive(o, squares_ratio(pivot[j], bottom))) return "a square does not have a positive coefficient, so there is no extremum at a single point";
+        if (failure || !optimum_positive(o, squares_ratio(pivot[j], bottom))) return none;
         if (!squares_entry(o, pivot[j], bottom, q->weight[j])) return longer;
+        squares_level(q, j);
         before = pivot[j];
+    }
+
+    /* d. Le variabili libere: di G non deve restare niente. */
+    for (int k = 0, l = q->rank; k < count; k++) if (!(taken & (1 << k))) q->order[l++] = k;
+    for (int l = q->rank; l < count; l++) {
+        for (int m = q->rank; m <= count; m++) if (squares_minor(q, q->rank, q->order[l], m < count ? q->order[m] : count).count) return none;
+        snprintf(q->point[q->order[l]], ANSWER_BYTES, "%c", q->name[q->order[l]]);
+        if (!squares_base(q, q->order[l], q->change[q->order[l]][0] ? q->change[q->order[l]] : q->point[q->order[l]])) return longer;
     }
 
     /* Le forme. Con le prime j righe eliminate, l'elemento (j, l) è un minore
      * diviso D_{j-1}, e diviso il pivot diventa quel minore su D_j. */
-    for (int j = 0; j < count; j++)
-        for (int l = j + 1; l < count; l++) {
-            memcpy(col, q->order, sizeof q->order);
-            col[j] = q->order[l];
-            if (!squares_entry(o, squares_minor(q, q->order, col, j + 1), pivot[j], q->shear[j][l])) return longer;
-        }
-
-    /* Il punto, con la colonna della coordinata 1 al posto della k-esima. */
-    for (int k = 0; k <= count; k++) all[k] = k;
-    for (int k = 0; k < count; k++) {
-        memcpy(col, all, sizeof col);
-        col[k] = count;
-        Poly top = poly_mul(poly_const(num_int(-1)), squares_minor(q, all, col, count));
-        if (!optimum_fraction(o, squares_ratio(top, before), q->point[k])) return longer;
+    for (int j = 0; j < q->rank; j++)
+        for (int l = j + 1; l < count; l++)
+            if (!squares_entry(o, squares_minor(q, j, q->order[j], q->order[l]), pivot[j], q->shear[j][l])) return longer;
+    for (int j = 0; j < q->rank; j++) {
+        const char *why = squares_coordinate(q, j, before);
+        if (why) return why;
     }
-    return squares_entry(o, squares_minor(q, all, all, count + 1), poly_mul(before, q->den), q->least) && !failure ? NULL : longer;
+    return squares_entry(o, squares_minor(q, q->rank, count, count), poly_mul(before, q->den), q->least) && !failure ? NULL : longer;
+}
+
+/* Aggiunge alla dimostrazione la variabile in posizione l come compare nelle
+ * forme: meno il suo termine noto. */
+static void squares_away(const Squares *q, int l) {
+    int k = q->order[l];
+    if (q->change[k][0]) proof_add("%s", q->change[k]);
+    else proof_add("%c", q->name[k]);
+    if (strcmp(q->base[k], "0")) proof_add(" - \\left(%s\\right)", q->base[k]);
 }
 
 /* La dimostrazione, con le lettere delle statistiche. */
@@ -311616,14 +311771,19 @@ static void squares_explain(const Squares *q, const char *value) {
     for (int k = 0; k < q->sums; k++)
         proof_add("%s\n$$%s$$\n", k ? "and the next one is" : q->sums > 1 ? "Expanding each term and adding over the sample, the first sum is" : "Expanding each term and adding over the sample, the sum is", q->total[k]);
     proof_add("The %s has degree two in the variables. Completing the squares, it is equal to\n$$%s", o->minimum ? "function" : "opposite of the function", q->least);
-    for (int j = 0; j < q->count; j++) {
-        int k = q->order[j];
-        proof_add(" + \\left(%s\\right) \\cdot \\left(%c - \\left(%s\\right)", q->weight[j], q->name[k], q->point[k]);
-        for (int l = j + 1; l < q->count; l++) proof_add(" + \\left(%s\\right) \\cdot \\left(%c - \\left(%s\\right)\\right)", q->shear[j][l], q->name[q->order[l]], q->point[q->order[l]]);
+    for (int j = 0; j < q->rank; j++) {
+        proof_add(" + \\left(%s\\right) \\cdot \\left(", q->weight[j]);
+        squares_away(q, j);
+        for (int l = j + 1; l < q->count; l++) {
+            proof_add(" + \\left(%s\\right) \\cdot \\left(", q->shear[j][l]);
+            squares_away(q, l);
+            proof_add("\\right)");
+        }
         proof_add("\\right)^{2}");
     }
-    proof_add("$$\nThe coefficients of the squares are positive, so the value is never below $%s$, and it is $%s$ only where every square is zero. The last square fixes its "
-              "variable, the one before it fixes the next, and so on: the only point is\n$$%s$$\n$\\Box$", q->least, q->least, value);
+    proof_add("$$\nThe coefficients of the squares are positive, so the value is never below $%s$, and it is $%s$ only where every square is zero. ", q->least, q->least);
+    if (q->rank < q->count) proof_add("There are fewer squares than variables: whatever the other variables are, the last square fixes one variable, the one before it fixes the next, and so on. The points where all of them are zero are\n$$%s$$\n$\\Box$", value);
+    else proof_add("The last square fixes its variable, the one before it fixes the next, and so on: the only point is\n$$%s$$\n$\\Box$", value);
 }
 
 /* 1 se formula chiede un minimo o un massimo su più coordinate, o di una somma:
@@ -311641,7 +311801,7 @@ static int squares_request(const char *formula) {
  * motivo. */
 static const char *squares_read(Squares *q, const char *formula, const char **claim) {
     static char subscript[MAX_FORMULA], argument[MAX_FORMULA], plain[MAX_FORMULA];
-    const char *s = skip_layout(formula), *set = "the subscript must have up to four variables and \\mathbb{R}, or \\mathbb{R}^{k}";
+    const char *s = skip_layout(formula), *set = "the subscript must have up to eight variables and \\mathbb{R}, or \\mathbb{R}^{k}";
     q->of.minimum = !strncmp(s, "\\operatorname{argmin}_{", 23);
     if (!q->of.minimum && strncmp(s, "\\operatorname{argmax}_{", 23)) return set;
     const char *why = optimum_parts(s + 22, subscript, argument, claim);
@@ -311676,15 +311836,22 @@ static Verdict solve_squares(const char *formula) {
     optimum_prune(&q.of);
 
     /* Il punto, con le condizioni. */
-    point[0] = 0;
-    for (int k = 0; k < q.count && !why; k++) {
-        size_t used = strlen(point);
-        if (snprintf(point + used, sizeof point - used, "%s%s%s", k ? ", " : q.count > 1 ? "(" : "", q.point[k], k + 1 == q.count && q.count > 1 ? ")" : "") >= (int)(sizeof point - used)) why = "the point is too long to be written";
+    size_t used = 0;
+    for (int k = 0; k < q.count && !why && used < sizeof point; k++)
+        used += (size_t)snprintf(point + used, sizeof point - used, "%s%s%s", k ? ", " : q.count > 1 ? "(" : "", q.point[k], k + 1 == q.count && q.count > 1 ? ")" : "");
+    if (!why && used < sizeof point && q.rank < q.count) {
+        memmove(point + 2, point, used + 1);
+        memcpy(point, "\\{", 2);
+        used += 2;
+        for (int l = q.rank; l < q.count && used < sizeof point - 64; l++)
+            used += (size_t)snprintf(point + used, sizeof point - used, "%s%c\\in\\mathbb{R}%s", l == q.rank ? " \\mid " : ", ", q.name[q.order[l]], l + 1 == q.count ? "\\}" : "");
     }
+    if (used >= sizeof point - 64) why = "the point is too long to be written";
     if (!why && !optimum_show(&q.of, point, value, sizeof value)) why = "the point is too long to be written";
     if (!why) why = optimum_conditions(&q.of, value, sizeof value);
 
     /* Un'uguaglianza: due punti sono diversi se lo è una coordinata. */
+    if (!why && claim && q.rank < q.count) why = "the minimum is reached at more than one point, and the equality is with a single one";
     if (!why && claim) {
         const char *from = claim + strspn(claim, " "), *unknown = NULL;
         size_t n = q.count > 1 && *from == '(' ? composition_group(from, '(', ')') : 0;
@@ -311699,10 +311866,11 @@ static Verdict solve_squares(const char *formula) {
     if (!why) {
         optimum_open(&q.of, "completed-squares", source, !claim ? value : truth ? "true" : "false", value);
         for (int k = 0; k < q.sums; k++) optimum_line("total", q.total[k]);
+        for (int k = 0; k < q.count; k++) if (q.change[k][0]) { cert_add("change %c ", q.name[k]); cert_node(text_tree(q.change[k])); cert_add("\n"); }
         cert_add("order");
         for (int j = 0; j < q.count; j++) cert_add(" %c", q.name[q.order[j]]);
         cert_add("\n");
-        for (int j = 0; j < q.count; j++) {
+        for (int j = 0; j < q.rank; j++) {
             optimum_line("weight", q.weight[j]);
             for (int l = j + 1; l < q.count; l++) optimum_line("shear", q.shear[j][l]);
         }
@@ -311715,6 +311883,316 @@ static Verdict solve_squares(const char *formula) {
     explanation.steps = 0;
     if (proof_broken) return (Verdict){.outcome = NOT_PROVED, .reason = "proof too long" RESOURCE_LIMIT(RESOURCE_LENGTH)};
     return (Verdict){.outcome = !claim ? SOLVED : truth ? PROVED : REFUTED, .detail = claim ? NULL : value, .proof = proof_text, .certificate = certificate_text, .method = "by completing the squares"};
+}
+
+/* =============================================================================
+ * 324. IL MINIMO GLOBALE DI UNA FUNZIONE DI UNA VARIABILE
+ * =============================================================================
+ *
+ * Il capitolo 320 decide quando la derivata cambia segno una volta sola, il 321
+ * quando la funzione è di secondo grado. Qui c'è la strada generale per una
+ * funzione che, a parte fattori e costanti, contiene una sola lettera:
+ *
+ *   a. la funzione si riduce a un obiettivo \phi più semplice: senza gli addendi
+ *      che non contengono la variabile e senza il fattore del primo degli altri.
+ *      Una somma di logaritmi con lo stesso coefficiente diventa il prodotto
+ *      degli argomenti: così la verosimiglianza di Cauchy è un polinomio;
+ *   b. i candidati sono i punti in cui un valore assoluto cambia segno e quelli
+ *      in cui la derivata di un pezzo è zero (la divisione è del capitolo 316);
+ *   c. dal candidato p con il valore più piccolo si ha m = \phi(p), e si
+ *      chiedono a prove() gli insiemi \{\phi <= m\} e \{\phi < m\}. Se il secondo
+ *      è vuoto, il primo è la risposta.
+ *
+ * I candidati si scelgono con numeri approssimati, ma non decidono: se il punto
+ * scelto non è un minimo il secondo insieme non è vuoto, e la risposta manca.
+ *
+ * La famiglia. Le funzioni di una variabile che il programma sa confrontare con
+ * un numero: polinomi, frazioni, valori assoluti, esponenziali e logaritmi. Tra
+ * loro le mediane come minimo di |x_1-m| + ... + |x_n-m|, i minimi quadrati di
+ * un modello non lineare in un parametro, la verosimiglianza di Laplace e di
+ * Cauchy per un campione di numeri. Fuori: un punto di minimo che non si sa
+ * scrivere, come una radice di quinto grado. Il certificato e la sua
+ * giustificazione sono nel capitolo 324 di checker.c. */
+
+enum { GLOBAL_TERMS = 128 };
+
+/* Una somma smontata (a): l'addendo i è by[i] core[i], dove by[i] non contiene
+ * la variabile e core[i] sì. Gli addendi senza la variabile non ci sono. count
+ * supera GLOBAL_TERMS se erano troppi. */
+typedef struct {
+    int count;
+    const Node *core[GLOBAL_TERMS];
+    Rat by[GLOBAL_TERMS];
+} GlobalSum;
+
+/* \ln tree senza gli addendi che non contengono t, per un prodotto di fattori
+ * positivi. NULL se tree non contiene t. */
+static Node *global_log(const Node *tree, int t) {
+    if (!node_has_variable(tree, t)) return NULL;
+    if (tree->kind == N_MUL || tree->kind == N_DIV) {
+        Node *a = global_log(tree->a, t), *b = global_log(tree->b, t);
+        if (b && tree->kind == N_DIV) b = node_new(N_NEG, b, NULL);
+        return a && b ? node_new(N_ADD, a, b) : a ? a : b;
+    }
+    if (tree->kind == N_POW && tree->a->kind == N_VAR && tree->a->name == 'e') return tree->b;
+    if (tree->kind == N_POW && !node_has_variable(tree->b, t)) return node_new(N_MUL, tree->b, global_log(tree->a, t));
+    return node_call(FN_LN, (Node *)tree, NULL);
+}
+
+/* Aggiunge a *s la somma tree moltiplicata per by. */
+static void global_split(GlobalSum *s, const Node *tree, Rat by, int t) {
+    if (!node_has_variable(tree, t)) return;
+    int left = tree->a && node_has_variable(tree->a, t), right = tree->b && node_has_variable(tree->b, t);
+    switch (tree->kind) {
+    case N_ADD: case N_SUB:
+        if (left) global_split(s, tree->a, by, t);
+        if (right) global_split(s, tree->b, tree->kind == N_SUB ? rat_mul(by, rat_int(-1)) : by, t);
+        return;
+    case N_NEG: global_split(s, tree->a, rat_mul(by, rat_int(-1)), t); return;
+    case N_MUL: if (left != right) { global_split(s, left ? tree->a : tree->b, rat_mul(by, eval(left ? tree->b : tree->a)), t); return; } break;
+    case N_DIV: if (!right) { global_split(s, tree->a, rat_div(by, eval(tree->b)), t); return; } break;
+    default: break;
+    }
+    if (s->count < GLOBAL_TERMS) { s->core[s->count] = tree; s->by[s->count] = by; }
+    s->count++;
+}
+
+/* a. Riduce la funzione f di o->t all'obiettivo phi, dividendo tutto per il
+ * coefficiente del primo addendo. In scale scrive quel coefficiente, e in
+ * *logarithm 1 se il legame è con \ln\phi. Ritorna 0 se non si scrivono. */
+static int global_objective(const Optimum *o, const Node *f, char *phi, char *scale, int *logarithm) {
+    static GlobalSum s;
+    Node *sum = NULL;
+    s.count = 0;
+    global_split(&s, f, rat_int(1), o->t);
+    if (!s.count || s.count > GLOBAL_TERMS || failure) return 0;
+    *logarithm = o->likelihood;
+    Num ratio[GLOBAL_TERMS];
+    for (int i = 0; i < s.count; i++) {
+        /* Con coefficienti non multipli tra loro \phi avrebbe altre lettere. */
+        if (!rat_number(rat_div(s.by[i], s.by[0]), &ratio[i]) || failure) return 0;
+        *logarithm &= s.core[i]->kind == N_CALL && s.core[i]->op == FN_LN && !frac_cmp(ratio[i].re, frac_int(1));
+    }
+    for (int i = 0; i < s.count; i++) {
+        Node *term = *logarithm ? s.core[i]->a : (Node *)s.core[i];
+        Frac by = ratio[i].re;
+        int minus = sum && frac_sign(by) < 0;
+        if (minus) by = frac_neg(by);
+        if (frac_cmp(by, frac_int(1))) term = node_new(N_MUL, qe_number(by), term);
+        sum = sum ? node_new(*logarithm ? N_MUL : minus ? N_SUB : N_ADD, sum, term) : term;
+    }
+    return !failure && optimum_fraction(o, s.by[0], scale) && node_latex(node_tidy(sum), phi, ANSWER_BYTES);
+}
+
+/* b. Mette in split_point[] gli estremi, i punti in cui un valore assoluto di
+ * phi cambia segno, e quelli in cui la derivata di un pezzo è zero. NULL, o il
+ * motivo. Svuota l'arena. */
+static const char *global_candidates(const char *phi, int t, const EndText *low, const EndText *high) {
+    static char u_text[MAX_INNER][ANSWER_BYTES], slope[SPLIT_POINTS][ANSWER_BYTES];
+    const Node *inner[MAX_INNER];
+    int count = 0, pieces = 0;
+    split_point[0] = *low;
+    split_point[1] = *high;
+    split_count = 2;
+    integral_reset();
+    Node *f = text_tree(phi);
+    if (!f || failure || !split_collect(f, t, inner, &count)) return "the absolute values of the function cannot be separated";
+    for (int i = 0; i < count; i++) if (!node_latex(inner[i], u_text[i], sizeof u_text[i])) return "the argument of an absolute value is too long to be written";
+    for (int i = 0; i < count; i++) if (!split_zeros(u_text[i], t)) return "cannot find where the argument of an absolute value changes sign";
+
+    /* Le derivate di tutti i pezzi prima di cercarne gli zeri, che aggiungono
+     * altri punti. Una derivata costante non ne ha. */
+    for (int i = 0; i + 1 < split_count; i++) {
+        Frac at;
+        int known = 1;
+        integral_reset();
+        f = text_tree(phi);
+        if (!f || !split_inside(&split_point[i], &split_point[i + 1], t, &at)) return "the function has no value to be compared between two of its points";
+        Rat rate = eval(node_tidy(derive(split_resolve(f, t, frac_range(at), &known), t)));
+        if (failure || !known) return "the derivative of the function is too large";
+        if (poly_involves(rate.num, atom_var(t)) && !rat_latex((Rat){rate.num, poly_const(num_int(1))}, slope[pieces++], ANSWER_BYTES)) return "the derivative of the function is too long to be written";
+    }
+    for (int i = 0; i < pieces; i++) if (!split_zeros(slope[i], t)) return "the points where the derivative is zero are not numbers the program can write";
+    return NULL;
+}
+
+/* Nel capitolo 277: risolve una richiesta con tutti i metodi e la lega al suo
+ * certificato. Il prototipo serve perché quei metodi chiamano anche questo. */
+static int ey_request_solve(const char *request, EyChild *out);
+
+/* c. Risolve la richiesta \{t \mid phi relation level\} e ne aggiunge le voci a
+ * children; scrive la risposta in answer. Ritorna 0 se non ha un certificato
+ * legato alla richiesta. */
+static int global_set(DtText *children, const Optimum *o, const char *where, const char *phi, const char *relation, const char *level, char *answer) {
+    static char request[MAX_FORMULA];
+    int bounded = o->low || o->high;
+    if (snprintf(request, sizeof request, "\\{%c\\in\\mathbb{R}\\mid %s%s%s%s%s\\}", o->t, bounded ? where : "", bounded ? "\\land " : "", phi, relation, level) >= (int)sizeof request) return 0;
+    EyChild child = {0};
+    int found = ey_request_solve(request, &child) && snprintf(answer, ANSWER_BYTES, "%s", child.answer) < ANSWER_BYTES;
+    failure = syntax_error = NULL;
+    if (found) {
+        size_t n = strlen(child.certificate);
+        composition_entry(children, "request", request);
+        composition_entry(children, "written", answer);
+        dt_put(children, "child-bytes %zu\n%s%s", n + (child.certificate[n - 1] != '\n'), child.certificate, child.certificate[n - 1] == '\n' ? "" : "\n");
+    }
+    ey_child_free(&child);
+    return found && !children->broken;
+}
+
+/* 1 se la lettera t compare in text fuori dai nomi dei comandi. */
+static int global_names(const char *text, int t) {
+    for (; *text; text++) {
+        if (*text == '\\') { while (isalpha((unsigned char)text[1])) text++; continue; }
+        if (*text == t) return 1;
+    }
+    return 0;
+}
+
+/* La risposta che corrisponde all'insieme written: un punto, un insieme già
+ * scritto, o \{t \mid written\} se written è una condizione su t. In *single
+ * mette 1 se è un punto. */
+static void global_answer(int t, const char *written, char *value, size_t size, int *single) {
+    size_t n = strlen(written);
+    char head[8];
+    snprintf(head, sizeof head, "%c = ", t);
+    *single = 1;
+    if (!strncmp(written, head, 4) && !strstr(written, "\\lor")) snprintf(value, size, "%s", written + 4);
+    else if (!strncmp(written, "\\{", 2) && n > 4 && !strcmp(written + n - 2, "\\}") && !strchr(written, ',') && !strstr(written, "\\cup")) snprintf(value, size, "%.*s", (int)(n - 4), written + 2);
+    else {
+        *single = 0;
+        if (!global_names(written, t)) snprintf(value, size, "%s", written);
+        else snprintf(value, size, "\\{%c\\in\\mathbb{R}\\mid %s\\}", t, written);
+    }
+}
+
+/* Legge la richiesta in *o. Le somme con estremi numerici le scrive per intero
+ * il lettore del capitolo 321. NULL, o il motivo. */
+static const char *global_request(Optimum *o, const char *source, const char **claim) {
+    static Squares q;
+    if (!strstr(source, "\\sum") || strstr(source, "\\operatorname{MLE}")) return optimum_read(o, source, claim);
+    memset(&q, 0, sizeof q);
+    (void)squares_read(&q, source, claim);
+    /* Un valore assoluto non è una frazione di polinomi, ma il suo albero basta. */
+    failure = syntax_error = NULL;
+    for (int c = 1; c < 128; c++) if (q.of.sampled[c]) return "the sum is over a sample";
+    if (q.count != 1 || q.sums || !q.outside || node_has_variable(q.outside, 'i')) return "the function is not a sum of expressions in one real variable";
+    *o = q.of;
+    o->t = q.name[0];
+    o->function = q.outside;
+    return NULL;
+}
+
+/* Legge la richiesta in *o e ne ricava l'obiettivo e il suo legame con la
+ * funzione. NULL, o il motivo. */
+static const char *global_read(Optimum *o, const char *source, const char **claim, char *phi, char *scale, int *logarithm) {
+    const char *outside = "the function has parameters, or a sample that is not a list of numbers";
+    const char *why = global_request(o, source, claim);
+    if (why) return why;
+    if (o->size || (o->from && node_has_variable(o->from, o->t)) || (o->to && node_has_variable(o->to, o->t))) return outside;
+    Node *f = o->likelihood ? NULL : o->function;
+    if (o->likelihood) {
+        Node *one = global_log(o->function, o->t), *score = node_tidy(optimum_score(o->function, o->t)), *slope = NULL;
+        for (int i = 0; one && i < o->count; i++) {
+            Node *term = node_replace(one, o->observed, o->sample[i]), *rate = node_replace(score, o->observed, o->sample[i]);
+            f = f ? node_new(N_ADD, f, term) : term;
+            slope = slope ? node_new(N_ADD, slope, rate) : rate;
+        }
+        /* Scritta com'è, a pezzi: ogni denominatore mostra di non essere zero. */
+        if (slope && !node_latex(slope, o->score, sizeof o->score)) o->score[0] = 0;
+    }
+    if (f) f = qa_semantic_real(f, o->t);
+    if (!f || failure || !global_objective(o, f, phi, scale, logarithm)) return "the function cannot be reduced to one of its variable alone";
+    if (*logarithm && !o->score[0]) return "the derivative cannot be written";
+    Node *read = text_tree(phi);
+    for (int name = 'A'; read && name <= 'z'; name++) if (isalpha(name) && name != o->t && name != 'e' && node_has_variable(read, name)) return outside;
+    return read ? NULL : "the objective cannot be written";
+}
+
+/* Decide una richiesta di minimo o di massimo globale. */
+static Verdict solve_global(const char *formula) {
+    static Optimum o;
+    static DtText children;
+    static char source[MAX_FORMULA], where[MAX_FORMULA], rest[MAX_FORMULA], phi[ANSWER_BYTES], scale[ANSWER_BYTES], score[ANSWER_BYTES], point[ANSWER_BYTES], level[ANSWER_BYTES],
+        set[ANSWER_BYTES], none[ANSWER_BYTES], value[2 * ANSWER_BYTES];
+    const char *claim = NULL, *unused;
+    int truth = 1, logarithm = 0, single = 0;
+    memset(&o, 0, sizeof o);
+    integral_reset();
+    snprintf(source, sizeof source, "%s", formula);
+    const char *why = global_read(&o, source, &claim, phi, scale, &logarithm);
+    if (why) { failure = syntax_error = NULL; return (Verdict){.outcome = UNSUPPORTED, .reason = why}; }
+    snprintf(score, sizeof score, "%s", o.score);
+    (void)optimum_parts(strchr(source, '_') + 1, where, rest, &unused);
+
+    /* Il verso: con una scala negativa i massimi della funzione sono i minimi
+     * dell'obiettivo. */
+    Rat by = eval(text_tree(scale));
+    int side = optimum_sign(&o, by.num) * optimum_sign(&o, by.den), down = o.minimum == (side > 0), t = o.t, best = -1;
+    if (!side) why = "the sign of the factor that multiplies the function is not known";
+    EndText low = {.infinite = -1}, high = {.infinite = 1};
+    if (o.low) { low.infinite = 0; if (!node_latex(o.low, low.text, sizeof low.text)) why = "an end of the interval cannot be written"; }
+    if (o.high) { high.infinite = 0; if (!node_latex(o.high, high.text, sizeof high.text)) why = "an end of the interval cannot be written"; }
+    if (!why) why = global_candidates(phi, t, &low, &high);
+
+    /* Il candidato migliore. */
+    double least = 0;
+    Frac inside;
+    integral_reset();
+    if (!why && split_count == 2 && split_inside(&low, &high, t, &inside)) {
+        /* Nessun punto speciale: la funzione è monotona o costante, e un punto
+         * qualunque distingue i due casi. */
+        split_point[2] = split_point[1];
+        split_point[1] = (EndText){0};
+        if (rat_latex(rat_frac(inside), split_point[1].text, sizeof split_point[1].text)) split_count = 3;
+    }
+    for (int i = 1; !why && i + 1 < split_count; i++) {
+        Range r;
+        Node *f = text_tree(phi), *at = text_tree(split_point[i].text);
+        if (!f || !at || !constant_value(node_replace(f, t, at), t, &r)) { failure = NULL; continue; }
+        double here = (down ? 1 : -1) * (r.low + r.high) / 2;
+        if (best < 0 || here < least) { best = i; least = here; }
+    }
+    if (!why && best < 0) why = "the function has no point where its derivative is zero or a sign changes";
+    if (!why) {
+        snprintf(point, sizeof point, "%s", split_point[best].text);
+        integral_reset();
+        Rat bottom = eval(node_replace(text_tree(phi), t, text_tree(point)));
+        if (failure || !rat_latex(bottom, level, sizeof level)) why = "the extreme value of the function cannot be written";
+        failure = NULL;
+    }
+    dt_cut(&children, 0);
+    children.broken = 0;
+    if (!why && (!global_set(&children, &o, where, phi, down ? "\\le " : "\\ge ", level, set) || !global_set(&children, &o, where, phi, down ? "<" : ">", level, none)))
+        why = "the set where the function is beyond its value at the best point is not decided with a certificate";
+    if (!why && strncmp(none, "\\nexists", 8) && strcmp(none, "\\varnothing")) why = "the function goes beyond its value at every point where its derivative is zero or a sign changes";
+    if (!why) global_answer(t, set, value, sizeof value, &single);
+
+    /* La richiesta si rilegge, perché prove() ha svuotato l'arena. */
+    integral_reset();
+    memset(&o, 0, sizeof o);
+    if (!why) why = global_request(&o, source, &claim);
+    if (!why && claim) why = single ? optimum_compare(&o, claim, value, &truth) : "the extremum is reached at more than one point, and the equality is with a single one";
+    if (!why) {
+        optimum_open(&o, "global-extremum", source, !claim ? value : truth ? "true" : "false", value);
+        cert_hex_entry("objective", phi);
+        cert_hex_entry("level", level);
+        cert_add("%s", children.text);
+        for (int k = 0; k < o.domains; k++) optimum_line("domain", o.domain[k]);
+        optimum_line(logarithm ? "log" : "scale", scale);
+        if (logarithm) optimum_line("score", score);
+        optimum_line("witness", point);
+        why = optimum_close();
+    }
+    failure = syntax_error = NULL;
+    if (why) return (Verdict){.outcome = NOT_PROVED, .reason = why};
+    proof_reset();
+    proof_add("Up to terms and factors without $%c$, the request is about the %s of%s $$%s.$$ ", t, down ? "minimum" : "maximum", logarithm ? " the logarithm of" : "", phi);
+    proof_add("At $%c=%s$ its value is $%s$. No point of the set has a %s value: the solutions of $%s %s %s$ are $%s$. The points where the value is $%s$ are $%s$. $\\Box$",
+              t, point, level, down ? "smaller" : "larger", phi, down ? "<" : ">", level, none, level, set);
+    explanation.steps = 0;
+    if (proof_broken) return (Verdict){.outcome = NOT_PROVED, .reason = "proof too long" RESOURCE_LIMIT(RESOURCE_LENGTH)};
+    return (Verdict){.outcome = !claim ? SOLVED : truth ? PROVED : REFUTED, .detail = claim ? NULL : value, .proof = proof_text, .certificate = certificate_text, .method = "by the set where the function is beyond a value"};
 }
 
 /* =============================================================================
@@ -313359,14 +313837,19 @@ static Verdict prove_core_body(const Item *item) {
         if(prove_convex_qp(formula,&convex_qp))return nfd_route("exact convex quadratic programming (chapter 151g)","source-bound primal-dual or alternative certificates",convex_qp);
         /* Prima dei minimi quadrati, che chiamano loro ogni argmin. */
         if (squares_request(formula))
-            return nfd_route("completed squares (chapter 321)", "an argmax or argmin request over real coordinates, of a function of degree two", solve_squares(formula));
+        {
+            /* Con una variabile sola, se il grado è più alto resta il metodo generale. */
+            Verdict squares = solve_squares(formula), global = squares.outcome == NOT_PROVED || squares.outcome == UNSUPPORTED ? solve_global(formula) : squares;
+            return nfd_route("completed squares and global extrema (chapters 321 and 324)", "an argmax or argmin request over real coordinates, of a function of degree two, or of one variable", global.outcome == UNSUPPORTED ? squares : global);
+        }
         if (optimum_request(formula)) {
             /* Su tutta la retta, se la derivata non basta si completa il quadrato:
              * il peso si scrive come condizione. */
             Verdict maximum = solve_optimum(formula);
             Verdict squares = maximum.outcome == NOT_PROVED ? solve_squares(formula) : maximum;
-            return nfd_route("maximum of a function of one real variable (chapter 320)",
-                "an argmax, argmin or MLE request with the variable and its open interval in the subscript", squares.certificate ? squares : maximum);
+            Verdict global = squares.certificate ? squares : solve_global(formula);
+            return nfd_route("maximum of a function of one real variable (chapters 320, 321 and 324)",
+                "an argmax, argmin or MLE request with the variable and its open interval in the subscript", global.certificate || (maximum.outcome == NOT_PROVED && global.outcome == NOT_PROVED) ? global : maximum);
         }
         Verdict linear_approximation;
         if(prove_linear_approximation(formula,&linear_approximation))return nfd_route("exact least squares and numerical rank (chapter 151)","a source-read argmin or NumericalRank request with complete exact witnesses",linear_approximation);

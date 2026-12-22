@@ -3978,10 +3978,12 @@ factor times `A-h(t)`, where `h` increases and has an inverse the program can
 write; this is so when the derivative has two kinds of terms in the variable.
 In the second, one end of the support is monotone in the parameter and the
 likelihood is monotone where it is positive. The program does not decide a
-parameter inside a Gamma function, the centre of a Laplace or a Cauchy law,
-`\operatorname{N}(t,t^{2})`, `\operatorname{Uniform}(-t,t)`, a derivative with
-three kinds of terms, two parameters at once, or a function without an
-extremum inside the interval.
+parameter inside a Gamma function, the centre of a Laplace or a Cauchy law for a
+sample of `n` observations, `\operatorname{N}(t,t^{2})`,
+`\operatorname{Uniform}(-t,t)`, two parameters at once, or a function without an
+extremum inside the interval. A function of one variable alone, without other
+letters, that this method leaves undecided is studied by the method of chapter
+324, below.
 
 The certificate (`certificate maximum`, chapter 320 of `checker.c`) holds the
 request, the point, the derivative, and either the constant, the increasing
@@ -3991,7 +3993,7 @@ verifies that the derivative summed over the sample is the one stated.
 
 **Least squares** (chapter 321). A request with several variables, or whose
 function contains sums, is decided when the function has degree two in the
-variables. The subscript is `m\in\mathbb{R}` or a list of up to four letters
+variables. The subscript is `m\in\mathbb{R}` or a list of up to eight letters
 with the matching dimension, `(a,b)\in\mathbb{R}^{2}`:
 
 ```latex
@@ -4014,17 +4016,61 @@ finitely many sums, and completes the squares. The answer is the only minimum
 (maximum for `argmax`) over all real values of the variables. Where the sign of
 a coefficient is not known, it becomes a condition: for the regression line,
 `n \cdot \sum_{i=1}^{n} X_{i}^{2} - \left(\sum_{i=1}^{n} X_{i}\right)^{2}>0`,
-which says that the `X_{i}` are not all equal. The program does not decide a
-minimum reached at more than one point, a function of another degree, a model
-that is not linear in the variables, an equality that depends on the sample, or
-an answer too long to be written, as may happen with three letters and several
-penalties.
+which says that the `X_{i}` are not all equal.
+
+When there are fewer squares than variables, the minimum is reached at more than
+one point. The answer is then the whole set, written with the variables that
+stay free. A variable may also appear through one function of its own that is
+strictly increasing or decreasing on all of `\mathbb{R}`, such as `e^{a}` or
+`b^{3}`, provided the function has degree two in those expressions:
+
+```latex
+\operatorname{argmin}_{(a,b)\in\mathbb{R}^{2}}((a+b-2)^{2})                                      % \{(2 - b, b) \mid b\in\mathbb{R}\}
+\operatorname{argmin}_{(m,a,b)\in\mathbb{R}^{3}}((1-m-a)^{2}+(2-m-a)^{2}+(4-m-b)^{2}+(6-m-b)^{2})
+\operatorname{argmin}_{(a,b)\in\mathbb{R}^{2}}((e^{a}+b-3)^{2}+(2e^{a}-b)^{2})                    % (0, 2)
+\operatorname{argmin}_{a\in\mathbb{R}}(\sum_{i=1}^{n}(Y_{i}-e^{a})^{2})                            % \ln of the mean, when \sum Y_{i}>0
+```
+
+The program does not decide a function of another degree in several variables, a
+variable that appears in two different ways (`e^{a}+a`) or through a function
+that takes a value twice (`a^{2}`), a value that the function of a variable never
+takes, a set in which no variable can take every real value
+(`(e^{a}+e^{b}-2)^{2}`), an equality between a point and a set, an equality that depends on the
+sample, or an answer too long to be written, as may happen with three letters
+and several penalties.
 
 The certificate (`certificate completed-squares`, chapter 321 of `checker.c`)
-holds the point, the sums over the sample, the coefficients of the squares and
-the least value. The checker verifies that every sum is the sum of its summand,
-that the function is identically the constant plus the squares, and that each
-coefficient is positive.
+holds the point or the set, the sums over the sample, the increasing functions,
+the coefficients of the squares and the least value. The checker verifies that
+every sum is the sum of its summand, that the function is identically the
+constant plus the squares, that each coefficient is positive, and that the
+squares vanish at the written points.
+
+**Global extrema of a function of one variable** (chapter 324). When the function
+or the likelihood contains one variable and no other letter, apart from a factor
+or a constant that does not matter, its derivative may change sign several times
+and may not exist at some points. The function may contain `\left|\cdot\right|`,
+`\max(u,v)`, `\min(u,v)` and sums with whole ends:
+
+```latex
+\operatorname{argmin}_{t\in\mathbb{R}}(t^{4}-2t^{2})                                    % \{t\in\mathbb{R}\mid t = -1 \lor t = 1\}
+\operatorname{argmin}_{m\in\mathbb{R}}(\left|1-m\right|+\left|3-m\right|)               % [1,3]
+\operatorname{MLE}_{m\in\mathbb{R}}(1,3,8\sim\operatorname{Laplace}(m,b))              % 3, the median
+\operatorname{MLE}_{m\in\mathbb{R}}(-3,3\sim\operatorname{Cauchy}(m,1))                % \{m\in\mathbb{R}\mid m = -2\sqrt{2} \lor m = 2\sqrt{2}\}
+\operatorname{argmin}_{m\in\mathbb{R}}(\max(\left|m-1\right|,\left|m-7\right|)) = 4       % true
+```
+
+The answer is one point or the whole set of the points where the extremum is
+reached. The program compares the points where the derivative is zero or a sign
+changes, takes the best value `m`, and solves the two conditions `f(t) < m` and
+`f(t) \le m` with its other methods: the first must have no solutions, and the
+solutions of the second are the answer. The value must be a number that these
+methods accept, so an extremum at an irrational point without a short form stays
+without a verdict, as does an extremum that is not reached.
+
+The certificate (`certificate global-extremum`, chapter 324 of `checker.c`) holds
+the function to be compared and its value, the certificates of the two sets, a
+point of the second one, and the factor that links that function to the request.
 
 **Limits of expectations** (chapter 322). `Mean`, `Prob` and `Var` with the law
 in the subscript may stand in the function of a limit, as a request or before

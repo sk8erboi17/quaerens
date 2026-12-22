@@ -1,11 +1,11 @@
-"""Medie, punti di massimo, minimi quadrati, limiti e leggi discrete: risposte del programma contro cinque oracoli.
+"""Medie, punti di massimo, minimi quadrati, limiti e leggi discrete: risposte del programma contro sette oracoli.
 
 Uso: python3 -I fuzz_statistics.py <eseguibile> <verificatore> <seme> <quanti> <cartella> [tipo]
 
 Si generano <quanti> medie (means), altrettanti massimi (maxima), minimi quadrati
-(squares), limiti (limits) e richieste sotto leggi discrete (counts); con un
-[tipo] solo quelle, e più tipi si possono eseguire insieme. Le
-leggi, i parametri e le funzioni si estraggono a caso da una grammatica
+(squares), minimi quadrati con più soluzioni (sets), minimi globali di una
+variabile (extrema), limiti (limits) e richieste sotto leggi discrete (counts);
+con un [tipo] solo quelle, e più tipi si possono eseguire insieme. Le leggi, i parametri e le funzioni si estraggono a caso da una grammatica
 (potenze, esponenziali, logaritmi, seni, valori assoluti, massimi, frazioni), e
 quasi nessuna media è un momento scritto in una tabella. Gli oracoli non
 chiamano il programma.
@@ -25,6 +25,15 @@ chiamano il programma.
     la matrice e il gradiente, e il punto è quello di minimo se la matrice è
     definita positiva. La formula del programma, valutata sugli stessi numeri,
     deve dare quel punto ogni volta che valgono le sue condizioni.
+  - Minimi quadrati con più soluzioni: quadrati di combinazioni lineari intere,
+    meno delle variabili o dipendenti tra loro, in cui una variabile può stare in
+    un esponenziale o in un cubo. L'eliminazione con frazioni esatte dà il rango.
+    L'insieme scritto deve avere tante lettere libere quante ne lascia il rango,
+    e per valori a caso di quelle il gradiente deve essere zero.
+  - Minimi globali: polinomi con più minimi, somme di valori assoluti, massimi di
+    rette, le leggi di Laplace e di Cauchy per pochi numeri. Su una griglia fitta
+    la funzione non deve mai scendere sotto il valore nei punti scritti, e deve
+    superarlo in tutti gli altri.
   - Limiti: la media o la varianza di un polinomio, con i parametri della legge
     e i coefficienti che dipendono da una lettera che va all'infinito o a un
     numero. I momenti si calcolano con frazioni esatte, da formule scritte qui,
@@ -553,6 +562,206 @@ def squares(engine, checker, seed, count, work):
           f"replayed {len(replayed)}, forged {len(forged)}, accepted forgeries {len(wrong)}")
 
 
+# --- I minimi quadrati con più soluzioni. ---
+
+def deficient(rng):
+    """Una richiesta: (LaTeX, variabili, funzioni delle variabili, righe intere, termini noti, pesi)."""
+    names = "abcdfgh"[:rng.randint(2, 6)]
+    bricks = [("{}", lambda x: x), ("{}", lambda x: x), ("{}", lambda x: x), ("e^{{{}}}", exp), ("{}^{{3}}", lambda x: x ** 3)]
+    chosen = [rng.choice(bricks) for _ in names]
+    rows = [[rng.choice([-2, -1, 0, 0, 1, 1, 2]) for _ in names] for _ in range(rng.randint(1, len(names) + 1))]
+    if len(rows) > 1 and rng.random() < 0.5:
+        rows.append([x + y for x, y in zip(rows[0], rows[1])])
+    rows = [r if any(r) else [1] + r[1:] for r in rows]
+    aims, weights = [rng.randint(-4, 6) for _ in rows], [rng.choice([1, 1, 2, 3]) for _ in rows]
+    side = rng.choice([1, 1, -1])
+    text = ""
+    for r, aim, weight in zip(rows, aims, weights):
+        inside = "".join(f"{x:+d}{form.format(v)}" for x, v, (form, _) in zip(r, names, chosen) if x)
+        text += f"{'+' if side > 0 else '-'}{weight}({aim}{inside})^{{2}}"
+    request = rf"\operatorname{{arg{'min' if side > 0 else 'max'}}}_{{({','.join(names)})\in\mathbb{{R}}^{{{len(names)}}}}}({text.lstrip('+')})"
+    return request, names, [f for _, f in chosen], rows, aims, weights
+
+
+def rank(rows):
+    """Il rango di righe intere, con l'eliminazione esatta."""
+    rows, found = [[Fraction(x) for x in r] for r in rows], 0
+    for k in range(len(rows[0])):
+        pivot = next((i for i in range(found, len(rows)) if rows[i][k]), None)
+        if pivot is None:
+            continue
+        rows[found], rows[pivot] = rows[pivot], rows[found]
+        for i in range(found + 1, len(rows)):
+            by = rows[i][k] / rows[found][k]
+            rows[i] = [x - by * y for x, y in zip(rows[i], rows[found])]
+        found += 1
+    return found
+
+
+def sets(engine, checker, seed, count, work):
+    """Genera minimi quadrati con più soluzioni, controlla rango e gradiente e falsifica i certificati."""
+    rng = random.Random(1000003 * seed + 6)
+    cases = [deficient(rng) for _ in range(count)]
+    lines, text = run_engine(engine, work, f"sets_{seed}", [c[0] for c in cases])
+    bugs = solved = wide = 0
+    for i, (request, names, forms, rows, aims, weights) in enumerate(cases, 1):
+        found = re.match(r"SOLVED (.*?): (.+)$", lines.get(i, ""))
+        if not found:
+            bugs += i not in lines
+            if i not in lines:
+                print(f"BUG no answer for {request}")
+            continue
+        solved += 1
+        answer, free = found.group(2), []
+        if answer.startswith(r"\{"):
+            answer, _, letters = answer[2:-2].partition(r" \mid ")
+            free = [x.strip()[0] for x in pieces(letters)]
+        wide += bool(free)
+        good = "certificate checked" in found.group(1) and len(free) == len(names) - rank(rows) and len(set(free)) == len(free)
+        for _ in range(8):
+            values = {x: rng.uniform(-3, 3) for x in free}
+            try:
+                point = [f(answer_value(x.strip(), values)) for x, f in zip(pieces(answer[1:-1]), forms)]
+            except (ValueError, OverflowError, KeyError):
+                good = False
+                break
+            rest = [w * (a + sum(x * y for x, y in zip(r, point))) for r, a, w in zip(rows, aims, weights)]
+            size = 1 + max(map(abs, point))
+            good &= all(abs(sum(r[k] * y for r, y in zip(rows, rest))) < 1e-7 * size * len(rows) for k in range(len(names)))
+            good &= all(abs(answer_value(x.strip(), values) - values[v]) < 1e-9 for x, v in zip(pieces(answer[1:-1]), names) if v in free)
+        if not good:
+            bugs += 1
+            print(f"BUG {request} at {found.group(2)}, rank {rank(rows)}")
+
+    # Una coordinata spostata, il massimo al posto del minimo, un peso negativo.
+    blocks = [b + "\nend\n" for b in re.split(r"\nend\n", text) if b.strip().startswith("certificate completed-squares")]
+    shift = lambda a: re.sub(r"\(", r"(1+", a, count=1)
+    forged = [altered(altered(b, "value", shift), "answer", shift) for b in blocks]
+    forged += [altered(b, "source", lambda s: s.replace("argmax", "@").replace("argmin", "argmax").replace("@", "argmin")) for b in blocks]
+    forged += [re.sub(r"\nweight (.+)\n", r"\nweight (neg \1)\n", b, count=1) for b in blocks]
+    wrong = accepted_by(checker, work / f"forged_sets_{seed}.cert", forged)
+    replayed = accepted_by(checker, work / f"replay_sets_{seed}.cert", blocks)
+    bugs += len(wrong)
+    for k in wrong:
+        print(f"BUG forged certificate accepted: {bytes.fromhex(re.search(r'source [0-9]+ ([0-9a-f]+)', forged[k - 1]).group(1)).decode()}")
+    print(f"seed {seed}: {count} least squares with integer rows, {solved} solved, {wide} with free variables, {bugs} BUG; "
+          f"replayed {len(replayed)}, forged {len(forged)}, accepted forgeries {len(wrong)}")
+
+
+# --- I minimi globali di una funzione di una variabile. ---
+
+def landscape(rng):
+    """Una richiesta: (LaTeX, funzione da rendere minima, intervallo)."""
+    kind = rng.choice(["quartic", "product", "absolute", "absolute", "lines", "Laplace", "Laplace", "Cauchy", "sum"])
+    signed = lambda x: f"{'-' if x < 0 else '+'}{tex(abs(x))}"
+    distance = lambda a: rf"\left|t{signed(-a)}\right|" if a else r"\left|t\right|"
+    if kind in ("Laplace", "Cauchy"):
+        data = [rng.randint(-5, 6) for _ in range(rng.randint(1, 5) if kind == "Laplace" else 2)]
+        scale = rng.randint(1, 3)
+        request = rf"\operatorname{{MLE}}_{{t\in\mathbb{{R}}}}({','.join(map(str, data))}\sim\operatorname{{{kind}}}(t,{scale}))"
+        term = (lambda d: abs(d)) if kind == "Laplace" else (lambda d: log(1 + (d / scale) ** 2))
+        return request, (lambda t: sum(term(x - t) for x in data)), -inf, inf
+    if kind == "quartic":
+        # La primitiva di un multiplo di (t-a)(t-b)(t-c).
+        a, b, c = (rng.randint(-3, 3) for _ in range(3))
+        text = rf"3t^{{4}}{signed(-4 * (a + b + c))}t^{{3}}{signed(6 * (a * b + b * c + a * c))}t^{{2}}{signed(-12 * a * b * c)}t"
+        value = lambda t: 3 * t ** 4 - 4 * (a + b + c) * t ** 3 + 6 * (a * b + b * c + a * c) * t ** 2 - 12 * a * b * c * t
+    elif kind == "product":
+        roots = [rng.randint(-3, 4) for _ in range(rng.randint(1, 3))]
+        text = "".join(rf"(t{signed(-a)})^{{2}}" for a in roots)
+        def value(t):
+            product = 1.0
+            for a in roots:
+                product *= (t - a) ** 2
+            return product
+    elif kind == "absolute":
+        parts = [(rng.randint(1, 3), rng.randint(-5, 6)) for _ in range(rng.randint(1, 4))]
+        text = "+".join(f"{w}{distance(a)}" for w, a in parts)
+        value = lambda t: sum(w * abs(t - a) for w, a in parts)
+    elif kind == "lines":
+        parts = [(rng.choice([-3, -2, -1, 1, 2, 3]), rng.randint(-5, 5)) for _ in range(2)]
+        text = rf"\max({','.join(f'{m}t{signed(q)}' for m, q in parts)})"
+        value = lambda t: max(m * t + q for m, q in parts)
+    else:
+        last, power = rng.randint(2, 5), rng.choice([2, 4])
+        text = rf"\sum_{{j=1}}^{{{last}}}(t-j)^{{{power}}}" if rng.random() < 0.5 else rf"\sum_{{j=1}}^{{{last}}}\left|t-j\right|"
+        value = (lambda t: sum((t - j) ** power for j in range(1, last + 1))) if "|" not in text else (lambda t: sum(abs(t - j) for j in range(1, last + 1)))
+    low, high = -inf, inf
+    interval = r"t\in\mathbb{R}"
+    if rng.random() < 0.3:
+        low = rng.randint(-4, 2)
+        high = low + rng.randint(1, 6)
+        interval = f"{low}<t<{high}"
+    return rf"\operatorname{{argmin}}_{{{interval}}}({text})", value, low, high
+
+
+def tracts_of(answer):
+    """Gli intervalli chiusi, anche di un punto solo, di cui è fatta la risposta."""
+    if answer.startswith("["):
+        a, b = pieces(answer[1:-1])
+        return [(answer_value(a), answer_value(b))]
+    if not answer.startswith(r"\{"):
+        return [(answer_value(answer),) * 2]
+    found = []
+    for part in answer[2:-2].partition(r"\mid ")[2].split(r" \lor "):
+        sides = re.split(r"\s*(?:=|<|\\le)\s*", part)
+        if len(sides) == 2:
+            found.append((answer_value(sides[1]),) * 2)
+        else:
+            found.append((answer_value(sides[0]), answer_value(sides[2])))
+    return found
+
+
+def extrema(engine, checker, seed, count, work):
+    """Genera i minimi globali, li confronta con una griglia e falsifica i certificati."""
+    rng = random.Random(1000003 * seed + 7)
+    cases = [landscape(rng) for _ in range(count)]
+    lines, text = run_engine(engine, work, f"extrema_{seed}", [c[0] for c in cases])
+    bugs = solved = several = 0
+    for i, (request, f, low, high) in enumerate(cases, 1):
+        found = re.match(r"SOLVED (.*?): (.+)$", lines.get(i, ""))
+        if not found:
+            bugs += i not in lines
+            if i not in lines:
+                print(f"BUG no answer for {request}")
+            continue
+        solved += 1
+        parts = tracts_of(found.group(2))
+        several += len(parts) > 1 or parts[0][0] < parts[0][1]
+        inside = [a + (b - a) * k / 10 for a, b in parts for k in (range(1, 10) if a < b else [0])]
+        value = f(inside[0])
+        slack = 1e-9 * (1 + abs(value))
+        good = "certificate checked" in found.group(1) and all(low < t < high and abs(f(t) - value) < slack for t in inside)
+        grid = [k / 64 for k in range(-64 * 16, 64 * 16 + 1)] + [t + side * 10 ** -k for a, b in parts for t in (a, b) for side in (1, -1) for k in (1, 2, 3)]
+        # Vicino a un minimo piatto la differenza si perde nell'arrotondamento.
+        for t in grid:
+            if not low < t < high:
+                continue
+            far = all(t < a - 0.02 or t > b + 0.02 for a, b in parts)
+            if f(t) < value - slack or (far and f(t) <= value + 1e-13 * (1 + abs(value))):
+                good = False
+                print(f"  {t} has the value {f(t)} against {value}")
+                break
+        if not good:
+            bugs += 1
+            print(f"BUG {request} at {found.group(2)}")
+
+    # Il punto spostato, il massimo al posto del minimo, un altro testimone.
+    starts = [m.start() for m in re.finditer(r"^certificate global-extremum$", text, re.M)] + [len(text)]
+    blocks = [re.split(r"(?<=\nend\n)\s*(?=certificate (?:maximum|completed-squares))", text[a:b])[0] for a, b in zip(starts, starts[1:])]
+    shift = lambda a: re.sub(r"^(\[?)", r"\g<1>1+", a, count=1) if not a.startswith(r"\{") else a.replace(" = ", " = 1+", 1).replace(r" \le t", r"+1 \le t", 1)
+    forged = [altered(altered(b, "value", shift), "answer", shift) for b in blocks]
+    forged += [altered(b, "source", lambda s: s.replace("argmin", "argmax")) for b in blocks if b"argmin" in bytes.fromhex(re.search(r"source \d+ ([0-9a-f]+)", b).group(1))]
+    forged += [re.sub(r"\nwitness (.+)\n", r"\nwitness (+ 40 \1)\n", b) for b in blocks]
+    wrong = accepted_by(checker, work / f"forged_extrema_{seed}.cert", forged)
+    replayed = accepted_by(checker, work / f"replay_extrema_{seed}.cert", blocks)
+    bugs += len(wrong)
+    for k in wrong:
+        print(f"BUG forged certificate accepted: {bytes.fromhex(re.search(r'source [0-9]+ ([0-9a-f]+)', forged[k - 1]).group(1)).decode()}")
+    print(f"seed {seed}: {count} global extrema, {solved} solved, {several} at more than one point, {bugs} BUG; "
+          f"global-extremum certificates {len(blocks)}, replayed {len(replayed)}, forged {len(forged)}, accepted forgeries {len(wrong)}")
+
+
 # --- I limiti: ogni pezzo è una coppia (LaTeX, funzione delle lettere). ---
 
 def approach(rng):
@@ -926,6 +1135,10 @@ def maxima(engine, checker, seed, count, work):
         answer, _, condition = found.group(2).partition(r"\quad")
         if condition:
             print(f"LIMIT {request}: a condition without letters, {condition}")
+        if answer[0] in "[\\" and answer.startswith(("[", r"\{")):
+            # Più di un punto: lo ha trovato il metodo dei minimi globali.
+            bugs += any(beaten(lambda t, m=f(a): f(t) - m - 1e-9 * (1 + abs(m)) * (t != a), low, high, a) is not None for a, _ in tracts_of(answer))
+            continue
         better = beaten(f, low, high, answer_value(answer))
         if better is not None or "certificate checked" not in found.group(1):
             bugs += 1
@@ -1022,7 +1235,7 @@ def main():
     engine, checker, seed, count, folder, *only = sys.argv[1:]
     work = Path(folder)
     work.mkdir(parents=True, exist_ok=True)
-    kinds = {"means": expectations, "maxima": maxima, "squares": squares, "limits": limits, "counts": counts}
+    kinds = {"means": expectations, "maxima": maxima, "squares": squares, "sets": sets, "extrema": extrema, "limits": limits, "counts": counts}
     for name in only or kinds:
         kinds[name](engine, checker, int(seed), int(count), work)
 
