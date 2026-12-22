@@ -778,6 +778,9 @@
  *       24f.2 test_fourier_sums
  *       24f.2a test_fourier_original_domains
  *       24f.3 test_fourier_series
+ *   56. Ottimizzazione convessa
+ *       56.1 test_curvature_book_cv
+ *       56.2 test_curvature_rules_cv
  *   25. Il verificatore da solo
  *       25.146 test_polynomial_operation_certificates
  *       25.146a test_dynamic_polynomial_certificates
@@ -1225,6 +1228,9 @@
  *       25.254 test_dag_certificates
  *       25.255 test_hole_certificates
  *       25.104 test_root_sum_certificates
+ *       25.820 test_curvature_certificates_cv
+ *       25.821 test_curvature_facts_cv
+ *       25.822 test_curvature_points_cv
  *   26. I grafici
  *       26.1 test_plot
  *   27. Le fondamenta comuni
@@ -63622,6 +63628,35 @@ static int test_planner_witness_budget(void) {
 
 #endif
 
+
+/* =============================================================================
+ * 56. OTTIMIZZAZIONE CONVESSA
+ * =============================================================================
+ *
+ * Gli enunciati dei capitoli 560-589 del programma, da cui viene il numero di
+ * questo capitolo. Le risposte si confrontano con quelle attese, e ogni
+ * certificato è riletto da checker.c contro il testo dell'enunciato. Gli
+ * enunciati generati a caso li confronta tools/fuzz/fuzz_convexity.py.
+ */
+#ifndef CHECKER_ALONE
+
+/* 56.1. Le funzioni e gli insiemi di un libro (capitoli 560-565): prima i veri,
+ * poi i falsi, ognuno con due punti che lo smentiscono. */
+static int test_curvature_book_cv(void) {
+    static const char outcomes[] = "PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPFFFFFFFFFFFFFFFFF";
+    static const char *const parts[sizeof outcomes] = {0};
+    return test_checked_block("curvature_book", "certificate curvature\n", outcomes, parts);
+}
+
+/* 56.2. Le regole una per una, le ipotesi sui parametri, i domini, e gli
+ * enunciati a cui il metodo non arriva o che non sono nella notazione. */
+static int test_curvature_rules_cv(void) {
+    static const char outcomes[] = "PPPPPPPPPPPPPPPPPPPPPPPFFFFFFFFFFFFFFFNNNNXXX";
+    static const char *const parts[sizeof outcomes] = {0};
+    return test_checked_block("curvature_rules", "certificate curvature\n", outcomes, parts);
+}
+
+#endif
 
 /* =============================================================================
  * 25. IL VERIFICATORE DA SOLO
@@ -142321,6 +142356,248 @@ static int test_measure_certificates(void) {
     }
     return passed ? 0 : 1;
 }
+
+/* -----------------------------------------------------------------------------
+ * 25.820 test_curvature_certificates_cv
+ * -----------------------------------------------------------------------------
+ *
+ * Certificati curvature (capitoli 560-565 di checker.c), scritti a mano. Per
+ * ogni regola ce n'è uno giusto, che deve essere accettato, e quelli sbagliati
+ * vicini: un'ipotesi tolta, un numero o un segno cambiato, un passaggio che
+ * manca, un caso dimenticato, un punto fuori dal dominio, l'enunciato di un
+ * altro. Nessuno di questi deve passare.
+ */
+
+/* Un certificato: body è ciò che segue la riga answer, senza end. */
+typedef struct { int accepted; const char *what, *source, *answer, *body; } CurvatureCase;
+
+/* Presenta al verificatore i count certificati di cases; 0 se risponde come
+ * atteso a tutti. */
+static int curvature_answers(const CurvatureCase *cases, size_t count) {
+    int passed = 1;
+    for (size_t i = 0; i < count; i++) {
+        const CurvatureCase *c = &cases[i];
+        char text[8192];
+        snprintf(text, sizeof text, "certificate curvature\nversion 1\n");
+        expectation_entry(text, sizeof text, "source", c->source);
+        size_t used = strlen(text);
+        snprintf(text + used, sizeof text - used, "answer %s\n%send\n", c->answer, c->body);
+        const char *at = text, *why = NULL;
+        if ((ck_check(&at, &why, 2000000) == CK_ACCEPTED) == c->accepted) continue;
+        fprintf(stderr, "Unexpected curvature verdict for %s: %s\n", c->what, why ? why : "accepted");
+        passed = 0;
+    }
+    return passed ? 0 : 1;
+}
+
+#define RULES "goal 1 rules\nendgoal\n"
+#define FN(e, class, domain) "(x \\mapsto " e ") \\in \\operatorname{" class "}(" domain ")"
+#define FN2(e, class, domain) "((x,y) \\mapsto " e ") \\in \\operatorname{" class "}(" domain ")"
+#define REAL "\\mathbb{R}"
+#define PLANE "\\mathbb{R}^{2}"
+#define POSITIVE "\\mathbb{R}^{+}"
+#define QUADRANT "(\\mathbb{R}^{+})^{2}"
+
+/* Le regole di composizione (562), da sole. */
+static int test_curvature_certificates_cv(void) {
+#define EVERY_N "\\forall n \\in \\mathbb{N}\\ (n \\ge 1 \\implies "
+#define LETTER "letter A x_{i}\n" RULES
+    static const CurvatureCase cases[] = {
+        {1, "a square", FN("x^{2}", "Convex", REAL), "true", RULES},
+        {1, "a square, strictly", FN("x^{2}", "StrictlyConvex", REAL), "true", RULES},
+        {0, "a square said to be concave", FN("x^{2}", "Concave", REAL), "true", RULES},
+        {0, "a square said to be log-convex, where it is zero", FN("x^{2}", "LogConvex", REAL), "true", RULES},
+        {0, "a cube on the whole line", FN("x^{3}", "Convex", REAL), "true", RULES},
+        {1, "a cube on the positive half line", FN("x^{3}", "Convex", "[0,+\\infty)"), "true", RULES},
+        {0, "an absolute value, strictly", FN("|x|", "StrictlyConvex", REAL), "true", RULES},
+        {1, "a logarithm", FN("\\ln x", "StrictlyConcave", POSITIVE), "true", RULES},
+        {0, "a logarithm at zero", FN("\\ln x", "Concave", "[0,+\\infty)"), "true", RULES},
+        {0, "a logarithm of a square", FN("\\ln x^{2}", "Concave", REAL), "true", RULES},
+        {1, "an entropy", FN("x\\ln x", "StrictlyConvex", POSITIVE), "true", RULES},
+        {0, "an entropy of the other sign", FN("-x\\ln x", "Convex", POSITIVE), "true", RULES},
+        {0, "a convex function minus a convex one", FN("x^{2}-|x|", "Convex", REAL), "true", RULES},
+        {1, "a convex function minus a concave one", FN("x^{2}-\\ln x", "Convex", POSITIVE), "true", RULES},
+        {0, "a minimum", FN("\\min(x,-x)", "Convex", REAL), "true", RULES},
+        {0, "a square of a function that changes sign", FN("(x^{2}-1)^{2}", "Convex", REAL), "true", RULES},
+        {1, "a square of a positive one", FN("(x^{2}+1)^{2}", "Convex", REAL), "true", RULES},
+        {0, "an exponential of a concave function", FN("e^{-x^{2}}", "Convex", REAL), "true", RULES},
+        {1, "the same exponential, log-concave", FN("e^{-x^{2}}", "LogConcave", REAL), "true", RULES},
+        {1, "a quotient with a positive denominator", FN2("\\frac{x^{2}}{y}", "Convex", REAL " \\times " POSITIVE), "true", RULES},
+        {0, "the same quotient on the plane", FN2("\\frac{x^{2}}{y}", "Convex", PLANE), "true", RULES},
+        {0, "a denominator with too large a power", FN2("\\frac{x^{2}}{y^{2}}", "Convex", REAL " \\times " POSITIVE), "true", RULES},
+        {0, "a quotient, strictly in both variables", FN2("\\frac{x^{2}}{y}", "StrictlyConvex", REAL " \\times " POSITIVE), "true", RULES},
+        {1, "a geometric mean", FN2("\\sqrt{xy}", "Concave", QUADRANT), "true", RULES},
+        {0, "powers with a sum above one", FN2("x^{\\frac{2}{3}}y^{\\frac{1}{2}}", "Concave", QUADRANT), "true", RULES},
+        {1, "the same powers, quasiconcave", FN2("x^{\\frac{2}{3}}y^{\\frac{1}{2}}", "Quasiconcave", QUADRANT), "true", RULES},
+        {0, "a product, quasiconcave on the plane", FN2("xy", "Quasiconcave", PLANE), "true", RULES},
+        {0, "a sum of quasiconvex functions", FN("x^{3}-x", "Quasiconvex", REAL), "true", RULES},
+        {1, "an odd power of a monotone function", FN("(2x+1)^{3}", "Quasiconcave", REAL), "true", RULES},
+        {0, "an even power of it", FN("(2x+1)^{2}", "Quasiconcave", REAL), "true", RULES},
+        {0, "an odd power that is not a convex one", FN("(2x+1)^{3}", "Convex", REAL), "true", RULES},
+        {0, "an odd negative power where the base changes sign", FN("(2x+1)^{-3}", "Quasiconcave", REAL), "true", RULES},
+        {1, "a decreasing power", "\\forall p \\in " REAL "\\ (p \\le 0 \\implies " FN("(1+|x|)^{p}", "Quasiconcave", REAL) ")", "true", "goal 1 rules\nequal 0 p (neg (neg p))\nendgoal\n"},
+        {0, "a power of either direction", "\\forall p \\in " REAL "\\ " FN("(1+|x|)^{p}", "Quasiconcave", REAL), "true", RULES},
+        {1, "a sum of exponentials for every n", EVERY_N FN("\\ln(\\sum_{i=1}^{n} e^{x_{i}})", "Convex", "\\mathbb{R}^{n}") ")", "true", LETTER},
+        {0, "an empty sum inside a logarithm", "\\forall n \\in \\mathbb{N}\\ " FN("\\ln(\\sum_{i=1}^{n} e^{x_{i}})", "Convex", "\\mathbb{R}^{n}"), "true", LETTER},
+        {0, "a sum of exponentials, strictly", EVERY_N FN("\\ln(\\sum_{i=1}^{n} e^{x_{i}})", "StrictlyConvex", "\\mathbb{R}^{n}") ")", "true", LETTER},
+        {1, "a norm for every n", EVERY_N FN("\\sqrt{\\sum_{i=1}^{n} x_{i}^{2}}", "Convex", "\\mathbb{R}^{n}") ")", "true", LETTER},
+        {0, "the same root with powers below one", EVERY_N FN("(\\sum_{i=1}^{n} |x_{i}|^{\\frac{1}{2}})^{2}", "Convex", "\\mathbb{R}^{n}") ")", "true", LETTER},
+        {0, "the letter of another component", EVERY_N FN("\\sqrt{\\sum_{i=1}^{n} x_{i}^{2}}", "Convex", "\\mathbb{R}^{n}") ")", "true", "letter A x_{j}\n" RULES},
+        {0, "the letter of the exponential for a component", EVERY_N FN("\\sum_{i=1}^{n} e^{x_{i}}", "Concave", "\\mathbb{R}^{n}") ")", "true", "letter e x_{i}\n" RULES},
+        {1, "a power with p >= 1", "\\forall p \\in " REAL "\\ (p \\ge 1 \\implies " FN("x^{p}", "Convex", POSITIVE) ")", "true", RULES},
+        {0, "a power with p >= 1/2", "\\forall p \\in " REAL "\\ (p \\ge \\frac{1}{2} \\implies " FN("x^{p}", "Convex", POSITIVE) ")", "true", RULES},
+        {0, "a power without a hypothesis", "\\forall p \\in " REAL "\\ " FN("x^{p}", "Convex", POSITIVE), "true", RULES},
+        {0, "a coefficient that may be negative", "\\forall a \\in " REAL "\\ (a \\ge -1 \\implies " FN("a x^{2}", "Convex", REAL) ")", "true", RULES},
+        {1, "a set of points above a hyperbola", "\\{(x,y) \\in " QUADRANT " \\mid xy \\ge 1\\} \\in \\operatorname{ConvexSets}(" PLANE ")", "true", RULES},
+        {0, "both branches of the hyperbola", "\\{(x,y) \\in " PLANE " \\mid xy \\ge 1\\} \\in \\operatorname{ConvexSets}(" PLANE ")", "true", RULES},
+        {0, "the points below the hyperbola", "\\{(x,y) \\in " QUADRANT " \\mid xy \\le 1\\} \\in \\operatorname{ConvexSets}(" PLANE ")", "true", RULES},
+        {0, "a circle without its inside", "\\{(x,y) \\in " PLANE " \\mid x^{2}+y^{2} = 1\\} \\in \\operatorname{ConvexSets}(" PLANE ")", "true", RULES},
+        {0, "a set in a space of another dimension", "\\{(x,y) \\in " PLANE " \\mid x \\ge 0\\} \\in \\operatorname{ConvexSets}(\\mathbb{R}^{3})", "true", RULES},
+        {0, "a convex function on a domain with a hole", FN("x^{2}", "Convex", "\\{x \\in " REAL " \\mid x^{2} \\ge 1\\}"), "true", RULES},
+        {0, "a convex function on the integers", FN("x^{2}", "Convex", "\\mathbb{Z}"), "true", RULES},
+        {0, "no block for the goal", FN("x^{2}", "Convex", REAL), "true", ""},
+        {0, "a goal too many", FN("x^{2}", "Convex", REAL), "true", RULES "goal 2 rules\nendgoal\n"},
+        {0, "the answer turned over", FN("x^{2}", "Convex", REAL), "false", RULES},
+        {0, "the negation of a true membership", "(x \\mapsto x^{2}) \\notin \\operatorname{Convex}(" REAL ")", "true", RULES},
+        {1, "the same negation said to be false", "(x \\mapsto x^{2}) \\notin \\operatorname{Convex}(" REAL ")", "false", RULES},
+    };
+#undef EVERY_N
+#undef LETTER
+    return curvature_answers(cases, sizeof cases / sizeof *cases);
+}
+
+/* -----------------------------------------------------------------------------
+ * 25.821 test_curvature_facts_cv
+ * -----------------------------------------------------------------------------
+ *
+ * I fatti (563 di checker.c): un'altra scrittura, una derivata seconda, una
+ * derivata prima.
+ */
+static int test_curvature_facts_cv(void) {
+#define EVERY "\\forall n \\in \\mathbb{N}\\ "
+#define TWO "goal 1 rules\ndirection x A\ndirection y B\n"
+#define FORM "(+ (- (* 2 (^ x 2)) (* (* 2 x) y)) (^ y 2))"
+#define ONE "goal 1 rules\ndirection x A\n"
+#define CONE "((x,u,v) \\mapsto -\\ln(uv-x^{2})) \\in \\operatorname{Convex}(\\{(x,u,v) \\in " REAL " \\times " POSITIVE " \\times " POSITIVE " \\mid uv > x^{2}\\})"
+    static const CurvatureCase cases[] = {
+        /* Le condizioni sull'indice di una somma valgono solo dove l'indice c'è:
+         * per n = 0 non ne segue n >= 1. Il programma lo ha creduto. */
+        {0, "a sum said not to be empty by its index", EVERY FN("\\ln(\\sum_{i=1}^{n} e^{x_{i}})", "Convex", "\\mathbb{R}^{n}"), "true", "letter A x_{i}\ngoal 1 rules\nequal 0 (- n 1) (+ (- i 1) (- n i))\nendgoal\n"},
+        {0, "the same in two steps", EVERY FN("\\ln(\\sum_{i=1}^{n} e^{x_{i}})", "Convex", "\\mathbb{R}^{n}"), "true",
+         "letter A x_{i}\ngoal 1 rules\nequal -1 (+ (- i 1) (- n i)) (+ (- i 1) (- n i))\nendgoal\n"},
+        {0, "the same from the interval of a component", EVERY "\\forall a,b \\in " REAL "\\ " FN("\\sqrt{b-a}+\\sum_{i=1}^{n} x_{i}", "Convex", "[a,b]^{n}"), "true",
+         "letter A x_{i}\ngoal 1 rules\nequal 0 (- b a) (+ (- b A) (- A a))\nendgoal\n"},
+        {1, "the interval of a variable that is there", "\\forall a,b \\in " REAL "\\ " FN("\\sqrt{b-a}+x", "Convex", "[a,b]"), "true", "goal 1 rules\nequal 0 (- b a) (+ (- b x) (- x a))\nendgoal\n"},
+        {1, "a quadratic form as a sum of squares", FN2("2x^{2}-2xy+y^{2}", "StrictlyConvex", PLANE), "true", TWO "bend 0 " FORM " (* 2 (+ (^ (- A B) 2) (^ A 2)))\nendgoal\n"},
+        {0, "a square with a changed coefficient", FN2("2x^{2}-2xy+y^{2}", "StrictlyConvex", PLANE), "true", TWO "bend 0 " FORM " (* 2 (+ (^ (- A (* 2 B)) 2) (^ A 2)))\nendgoal\n"},
+        {0, "a forgotten factor two", FN2("2x^{2}-2xy+y^{2}", "Convex", PLANE), "true", TWO "bend 0 " FORM " (+ (^ (- A B) 2) (^ A 2))\nendgoal\n"},
+        {0, "the derivative of another form", FN2("2x^{2}-2xy+y^{2}", "Convex", PLANE), "true", TWO "bend 0 (+ (^ x 2) (^ y 2)) (* 2 (+ (^ A 2) (^ B 2)))\nendgoal\n"},
+        {0, "a second derivative of uncertain sign", FN2("x^{2}-3xy+y^{2}", "Convex", PLANE), "true",
+         TWO "bend 0 (+ (- (^ x 2) (* (* 3 x) y)) (^ y 2)) (- (* 2 (+ (^ A 2) (^ B 2))) (* (* 6 A) B))\nendgoal\n"},
+        {0, "a missing direction", FN2("2x^{2}-2xy+y^{2}", "Convex", PLANE), "true", "goal 1 rules\ndirection x A\nbend 0 " FORM " (* 4 (^ A 2))\nendgoal\n"},
+        {0, "one direction for two variables", FN2("2x^{2}-2xy+y^{2}", "Convex", PLANE), "true", "goal 1 rules\ndirection x A\ndirection y A\nbend 0 " FORM " (* 2 (^ A 2))\nendgoal\n"},
+        {0, "a direction with the name of a variable", FN2("2x^{2}-2xy+y^{2}", "Convex", PLANE), "true", "goal 1 rules\ndirection x A\ndirection y x\nbend 0 " FORM " (* 2 (+ (^ (- A x) 2) (^ A 2)))\nendgoal\n"},
+        {1, "a singular form, convex", FN2("x^{2}-2xy+y^{2}", "Convex", PLANE), "true", TWO "bend 0 (+ (- (^ x 2) (* (* 2 x) y)) (^ y 2)) (* 2 (^ (- A B) 2))\nendgoal\n"},
+        {0, "a singular form, strictly", FN2("x^{2}-2xy+y^{2}", "StrictlyConvex", PLANE), "true", TWO "bend 0 (+ (- (^ x 2) (* (* 2 x) y)) (^ y 2)) (* 2 (^ (- A B) 2))\nendgoal\n"},
+        {1, "a second derivative with one zero", FN("x^{4}+x", "StrictlyConvex", REAL), "true", ONE "bend 0 (+ (^ x 4) x) (* (* 12 (^ x 2)) (^ A 2)) at 1\nendgoal\n"},
+        {0, "the same one looked at in its zero", FN("x^{4}+x", "StrictlyConvex", REAL), "true", ONE "bend 0 (+ (^ x 4) x) (* (* 12 (^ x 2)) (^ A 2)) at 0\nendgoal\n"},
+        {1, "a polynomial convex after one", FN("x^{4}-6x^{2}", "StrictlyConvex", "[1,+\\infty)"), "true",
+         ONE "equal 0 x (+ 1 (- x 1))\nbend 0 (- (^ x 4) (* 6 (^ x 2))) (* (* (* 12 (+ x 1)) (- x 1)) (^ A 2)) at 2\nendgoal\n"},
+        {0, "a sign used before it is shown", FN("x^{4}-6x^{2}", "StrictlyConvex", "[1,+\\infty)"), "true",
+         ONE "bend 0 (- (^ x 4) (* 6 (^ x 2))) (* (* (* 12 (+ x 1)) (- x 1)) (^ A 2)) at 2\nequal 0 x (+ 1 (- x 1))\nendgoal\n"},
+        {0, "a point outside the domain", FN("x^{4}-6x^{2}", "StrictlyConvex", "[1,+\\infty)"), "true",
+         ONE "equal 0 x (+ 1 (- x 1))\nbend 0 (- (^ x 4) (* 6 (^ x 2))) (* (* (* 12 (+ x 1)) (- x 1)) (^ A 2)) at -2\nendgoal\n"},
+        {0, "the same polynomial from zero", FN("x^{4}-6x^{2}", "Convex", "[0,+\\infty)"), "true",
+         ONE "bend 0 (- (^ x 4) (* 6 (^ x 2))) (* (* (* 12 (+ x 1)) (- x 1)) (^ A 2))\nendgoal\n"},
+        {0, "a second derivative of an absolute value", FN("|x|-x", "Concave", REAL), "true", ONE "bend 0 (- (abs x) x) 0\nendgoal\n"},
+        {0, "a second derivative of a root at zero", FN("x^{2}+x^{\\frac{3}{2}}", "Convex", "[0,+\\infty)"), "true",
+         ONE "bend 0 (+ (^ x 2) (^ x (/ 3 2))) (* (+ 2 (/ (/ 3 4) (^ x (/ 1 2)))) (^ A 2))\nendgoal\n"},
+        {1, "a function that increases", FN("x^{3}+x", "Quasiconvex", REAL), "true", "goal 1 rules\nslope 0 (+ (^ x 3) x) (+ (* 3 (^ x 2)) 1)\nendgoal\n"},
+        {0, "a function that does not", FN("x^{3}-x", "Quasiconvex", REAL), "true", "goal 1 rules\nslope 0 (- (^ x 3) x) (- (* 3 (^ x 2)) 1)\nendgoal\n"},
+        {0, "a wrong slope", FN("x^{3}-x", "Quasiconvex", REAL), "true", "goal 1 rules\nslope 0 (- (^ x 3) x) (+ (* 3 (^ x 2)) 1)\nendgoal\n"},
+        {0, "a slope in two variables", FN2("x^{3}+xy^{2}", "Quasiconvex", PLANE), "true", "goal 1 rules\nslope 0 (+ (^ x 3) (* x (^ y 2))) (+ (* 3 (^ x 2)) (^ y 2))\nendgoal\n"},
+        {0, "an increasing function said to be convex", FN("x^{3}+x", "Convex", REAL), "true", "goal 1 rules\nslope 0 (+ (^ x 3) x) (+ (* 3 (^ x 2)) 1)\nendgoal\n"},
+        {1, "a factor outside a difference", CONE, "true", "goal 1 rules\nequal 0 (- (* u v) (^ x 2)) (* u (- v (/ (^ x 2) u)))\nequal 1 (- v (/ (^ x 2) u)) (/ (- (* u v) (^ x 2)) u)\n"
+         "equal 1 (- (* u v) (^ x 2)) (* u (- v (/ (^ x 2) u)))\nendgoal\n"},
+        {0, "the same factor with a wrong rest", CONE, "true", "goal 1 rules\nequal 0 (- (* u v) (^ x 2)) (* u (- v (^ x 2)))\nendgoal\n"},
+        {0, "a rest whose sign is not shown", CONE, "true", "goal 1 rules\nequal 0 (- (* u v) (^ x 2)) (* u (- v (/ (^ x 2) u)))\nendgoal\n"},
+        {0, "a condition used before it is proved", CONE, "true", "goal 1 rules\nequal 1 (- (* u v) (^ x 2)) (* u (- v (/ (^ x 2) u)))\nequal 1 (- v (/ (^ x 2) u)) (/ (- (* u v) (^ x 2)) u)\nendgoal\n"},
+        {0, "an equality of undefined sides", FN("x+\\frac{1}{x}", "Convex", REAL), "true", "goal 1 rules\nequal 0 (+ x (/ 1 x)) (/ (+ (^ x 2) 1) x)\nendgoal\n"},
+        {0, "a fact without its order", FN("x^{2}", "Convex", REAL), "true", "goal 1 rules\nequal (^ x 2) (* x x)\nendgoal\n"},
+        {0, "an order that does not exist", FN("x^{2}", "Convex", REAL), "true", "goal 1 rules\nequal 1000 (^ x 2) (* x x)\nendgoal\n"},
+    };
+#undef EVERY
+#undef TWO
+#undef FORM
+#undef ONE
+#undef CONE
+    return curvature_answers(cases, sizeof cases / sizeof *cases);
+}
+
+/* -----------------------------------------------------------------------------
+ * 25.822 test_curvature_points_cv
+ * -----------------------------------------------------------------------------
+ *
+ * I controesempi (564 di checker.c), le ipotesi e i loro casi (560b).
+ */
+static int test_curvature_points_cv(void) {
+#define HALF "weight (/ 1 2)\nendgoal\n"
+#define POINTS "goal 1 points\n"
+#define BOTH "goal 1 rules\nequal 0 p (neg (neg p))\nendgoal\ngoal 2 rules\nendgoal\n"
+#define WHEN "\\forall p \\in " REAL "\\ ((p \\le 0 \\lor p \\ge 1) \\iff " FN("x^{p}", "Convex", POSITIVE) ")"
+    static const CurvatureCase cases[] = {
+        {1, "a cube is not convex", FN("x^{3}", "Convex", REAL), "false", POINTS "point x -2 0\n" HALF},
+        {0, "two points where the cube is convex", FN("x^{3}", "Convex", REAL), "false", POINTS "point x 2 0\n" HALF},
+        {0, "points for a convex function", FN("x^{2}", "Convex", REAL), "false", POINTS "point x -2 0\n" HALF},
+        {0, "a weight equal to zero", FN("x^{3}", "Convex", REAL), "false", POINTS "point x -2 0\nweight 0\nendgoal\n"},
+        {0, "a weight equal to one", FN("x^{3}", "Convex", REAL), "false", POINTS "point x -2 0\nweight 1\nendgoal\n"},
+        {0, "a weight above one", FN("x^{2}", "Convex", REAL), "false", POINTS "point x 0 1\nweight 2\nendgoal\n"},
+        {0, "no weight", FN("x^{3}", "Convex", REAL), "false", POINTS "point x -2 0\nendgoal\n"},
+        {0, "a missing coordinate", FN2("x^{3}+y", "Convex", PLANE), "false", POINTS "point x -2 0\n" HALF},
+        {0, "a point outside the domain", FN("x^{3}", "Convex", "[0,+\\infty)"), "false", POINTS "point x -2 0\n" HALF},
+        {0, "a point on an excluded end", FN("|x|-1", "LogConvex", "(1,+\\infty)"), "false", POINTS "point x 1 1\n" HALF},
+        {1, "a line is not strictly convex", FN("2x+1", "StrictlyConvex", REAL), "false", POINTS "point x 0 1\n" HALF},
+        {0, "the same point twice", FN("2x+1", "StrictlyConvex", REAL), "false", POINTS "point x 1 1\n" HALF},
+        {0, "a line said not to be convex", FN("2x+1", "Convex", REAL), "false", POINTS "point x 0 1\n" HALF},
+        {1, "an undefined point", FN("x-\\ln x", "Convex", REAL), "false", POINTS "point x 0 0\n" HALF},
+        {1, "an undefined term of a maximum", FN("\\max(x+2,\\ln x)", "Convex", REAL), "false", POINTS "point x 0 0\n" HALF},
+        {0, "a point where a condition is not defined", FN("x^{2}", "Concave", "\\{x \\in " REAL " \\mid \\max(1,\\ln x) \\ge 0\\}"), "false", POINTS "point x -1 0\n" HALF},
+        {1, "two branches of a hyperbola", "\\{(x,y) \\in " PLANE " \\mid xy \\ge 1\\} \\in \\operatorname{ConvexSets}(" PLANE ")", "false", POINTS "point x 1 -1\npoint y 1 -1\n" HALF},
+        {0, "two points of one branch", "\\{(x,y) \\in " PLANE " \\mid xy \\ge 1\\} \\in \\operatorname{ConvexSets}(" PLANE ")", "false", POINTS "point x 1 2\npoint y 1 2\n" HALF},
+        {0, "points that are not in the set", "\\{(x,y) \\in " PLANE " \\mid x+y \\ge 1\\} \\in \\operatorname{ConvexSets}(" PLANE ")", "false", POINTS "point x 1 -1\npoint y 1 -1\n" HALF},
+        {1, "a power with p = 1/2", "\\forall p \\in " REAL "\\ " FN("x^{p}", "Convex", POSITIVE), "false", "value p (/ 1 2)\n" POINTS "point x 1 4\n" HALF},
+        {0, "a value for which it is convex", "\\forall p \\in " REAL "\\ " FN("x^{p}", "Convex", POSITIVE), "false", "value p 2\n" POINTS "point x 1 4\n" HALF},
+        {0, "no value for the parameter", "\\forall p \\in " REAL "\\ " FN("x^{p}", "Convex", POSITIVE), "false", POINTS "point x 1 4\n" HALF},
+        {0, "a value against the hypothesis", "\\forall p \\in " REAL "\\ (p \\ge 1 \\implies " FN("x^{p}", "Convex", POSITIVE) ")", "false", "value p (/ 1 2)\n" POINTS "point x 1 4\n" HALF},
+        {0, "a value outside the set of the parameter", "\\forall p \\in [1,3]\\ " FN("x^{p}", "Convex", POSITIVE), "false", "value p (/ 1 2)\n" POINTS "point x 1 4\n" HALF},
+        {0, "a value that is not an integer", "\\forall p \\in \\mathbb{Z}\\ " FN("x^{p}", "Convex", POSITIVE), "false", "value p (/ 1 2)\n" POINTS "point x 1 4\n" HALF},
+        {1, "an equivalence with its three cases", WHEN, "true", BOTH "goal 3 opposite\npoint x 1 2\nendgoal\n"},
+        {0, "the converse forgotten", WHEN, "true", BOTH ""},
+        {0, "the converse said to follow from the rules", WHEN, "true", BOTH "goal 3 rules\nendgoal\n"},
+        {0, "the opposite curvature at one point", WHEN, "true", BOTH "goal 3 opposite\npoint x 1 1\nendgoal\n"},
+        {0, "an equivalence with a case that does not hold", "\\forall p \\in " REAL "\\ ((p \\le 0 \\lor p \\ge \\frac{1}{2}) \\iff " FN("x^{p}", "Convex", POSITIVE) ")", "true",
+         BOTH "goal 3 opposite\npoint x 1 2\nendgoal\n"},
+        {0, "the converse of a strict case", "\\forall p \\in " REAL "\\ ((p < 0 \\lor p > 1) \\iff " FN("x^{p}", "Convex", POSITIVE) ")", "true",
+         BOTH "goal 3 opposite\npoint x 1 2\nendgoal\n"},
+        {1, "a square is not concave", "(x \\mapsto x^{2}) \\notin \\operatorname{Concave}(" REAL ")", "true", "goal 1 opposite\npoint x 0 1\nendgoal\n"},
+        {0, "a line has the opposite curvature but both", "(x \\mapsto 2x) \\notin \\operatorname{Concave}(" REAL ")", "true", "goal 1 opposite\npoint x 0 1\nendgoal\n"},
+        {0, "both memberships from one", FN("x^{2}", "Convex", REAL) " \\land " FN("x^{3}", "Convex", REAL), "true", RULES},
+        {1, "one of two memberships is false", FN("x^{2}", "Convex", REAL) " \\land " FN("x^{3}", "Convex", REAL), "false", "goal 2 points\npoint x -2 0\n" HALF},
+        {0, "the other one of the two", FN("x^{2}", "Convex", REAL) " \\land " FN("x^{3}", "Convex", REAL), "false", POINTS "point x -2 0\n" HALF},
+    };
+#undef HALF
+#undef POINTS
+#undef BOTH
+#undef WHEN
+    return curvature_answers(cases, sizeof cases / sizeof *cases);
+}
+#undef RULES
+#undef FN
+#undef FN2
+#undef REAL
+#undef PLANE
+#undef POSITIVE
+#undef QUADRANT
 
 /* -----------------------------------------------------------------------------
  * 25.86 test_normal_product_certificates
@@ -274720,6 +274997,9 @@ static const Test tests[] = {
     {"checker/test_convergence_certificates", CHECKER_ONLY, IN_CHECKER(test_convergence_certificates)},
     {"checker/test_periodic_event_certificates", CHECKER_ONLY, IN_CHECKER(test_periodic_event_certificates)},
     {"checker/test_measure_certificates", CHECKER_ONLY, IN_CHECKER(test_measure_certificates)},
+    {"checker/test_curvature_certificates_cv", CHECKER_ONLY, IN_CHECKER(test_curvature_certificates_cv)},
+    {"checker/test_curvature_facts_cv", CHECKER_ONLY, IN_CHECKER(test_curvature_facts_cv)},
+    {"checker/test_curvature_points_cv", CHECKER_ONLY, IN_CHECKER(test_curvature_points_cv)},
     {"checker/test_ode_certificates", CHECKER_ONLY, IN_CHECKER(test_ode_certificates)},
     {"checker/test_ode_source_certificates", CHECKER_ONLY, IN_CHECKER(test_ode_source_certificates)},
     {"checker/test_ode_domain_hole_certificates", CHECKER_ONLY, IN_CHECKER(test_ode_domain_hole_certificates)},
@@ -275287,6 +275567,8 @@ static const Test tests[] = {
     {"mathematical_statistics/test_convergence", WITH_ENGINE, IN_ENGINE(test_convergence)},
     {"mathematical_statistics/test_periodic_events", WITH_ENGINE, IN_ENGINE(test_periodic_events)},
     {"mathematical_statistics/test_measure_statements", WITH_ENGINE, IN_ENGINE(test_measure_statements)},
+    {"convex_optimization/test_curvature_book_cv", WITH_ENGINE, IN_ENGINE(test_curvature_book_cv)},
+    {"convex_optimization/test_curvature_rules_cv", WITH_ENGINE, IN_ENGINE(test_curvature_rules_cv)},
     {"mathematical_statistics/test_special_integrals", WITH_ENGINE, IN_ENGINE(test_special_integrals)},
     {"mathematical_statistics/test_shifted_integrals", WITH_ENGINE, IN_ENGINE(test_shifted_integrals)},
     {"mathematical_statistics/test_classical_series", WITH_ENGINE, IN_ENGINE(test_classical_series)},

@@ -13715,6 +13715,88 @@ The blocks `book_fourier_coefficients`, `fourier_coefficient_engine`,
 `quaerens/tests/all.tex` use every construct; `tools/fuzz/fuzz_fourier.py` measures
 the family on random functions.
 
+### 5.49 Convex functions and convex sets (chapters 560–565, checker 560–565)
+
+A statement about curvature is a membership. The function is written with its
+domain, and the class is a set of functions:
+
+```latex
+(x \mapsto x\ln x) \in \operatorname{StrictlyConvex}(\mathbb{R}^{+})
+((x,y) \mapsto \frac{x^{2}}{y}) \in \operatorname{Convex}(\mathbb{R} \times \mathbb{R}^{+})
+\forall p \in \mathbb{R}\ ((p \le 0 \lor p \ge 1) \iff (x \mapsto x^{p}) \in \operatorname{Convex}(\mathbb{R}^{+}))
+\forall n \in \mathbb{N}\ (n \ge 1 \implies (x \mapsto \ln(\sum_{i=1}^{n} e^{x_{i}})) \in \operatorname{Convex}(\mathbb{R}^{n}))
+\{(x,y) \in (\mathbb{R}^{+})^{2} \mid xy \ge 1\} \in \operatorname{ConvexSets}(\mathbb{R}^{2})
+(x \mapsto x^{3}) \notin \operatorname{Convex}(\mathbb{R})
+```
+
+- The classes are `Convex`, `StrictlyConvex`, `Concave`, `StrictlyConcave`,
+  `Quasiconvex`, `Quasiconcave`, `LogConvex` and `LogConcave`.
+  `(x \mapsto f) \in \operatorname{Convex}(D)` says three things: `D` is a
+  convex set, `f` is defined at every point of `D`, and
+  `f(tx+(1-t)y) \le tf(x)+(1-t)f(y)` for `x`, `y` in `D` and `0 \le t \le 1`.
+  The strict classes ask `<` when `x \ne y` and `0 < t < 1`. Quasiconvexity has
+  the larger of the two values on the right. The logarithmic classes ask a
+  positive `f` and the inequality for its logarithm.
+- `S \in \operatorname{ConvexSets}(\mathbb{R}^{n})` says that `S` contains the
+  segment between any two of its points. The dimension must be that of `S`.
+- `\notin` is the negation. Memberships are joined by `\land` and `\lnot`.
+- **Domains.** `\mathbb{R}`, `\mathbb{R}^{+}` (positive numbers), intervals with
+  numbers or parameters at the ends, powers `\mathbb{R}^{2}` and
+  `(\mathbb{R}^{+})^{n}`, products with `\times`, and sets
+  `\{(x,y) \in D \mid c_{1} \land c_{2}\}` whose conditions are comparisons.
+- **Variables.** One letter, or a list `(x,y,t)` that matches the factors of
+  the domain. A variable in `\mathbb{R}^{n}` is used by components: `x_{1}`, or
+  `x_{i}` under `\sum_{i=1}^{n}` and `\prod_{i=1}^{n}`. In
+  `(x,t) \in \mathbb{R}^{n} \times \mathbb{R}^{+}` the first is a vector.
+- **Parameters** come first, `\forall a,b \in \mathbb{R}`, `\forall n \in
+  \mathbb{N}` (from 0), `\forall a \in \mathbb{R}^{n}`, `\forall a \in [0,1]`,
+  then hypotheses `\implies` the thesis, or hypotheses `\iff` the thesis. The
+  hypotheses are comparisons joined by `\land`, `\lor` and `\lnot`.
+- **Expressions.** The four operations, powers with any exponent free of the
+  variables, `\sqrt{}`, `\sqrt[k]{}`, `e^{u}`, `\ln`, `|u|`, `\max(u,v,...)`,
+  `\min(...)`, sums and products over an index.
+
+How a membership is proved. The curvature is read from the form of `f` by rules
+of composition: sums, positive multiples, maxima, exponentials and logarithms,
+weighted geometric means, quotients such as `\frac{x^{2}}{y}`, relative entropy
+`x\ln\frac{x}{y}`, monotone powers, and norms `(\sum |x_{i}|^{p})^{\frac{1}{p}}`. Where the form
+is not enough, the engine looks for facts that the certificate carries: another
+form of the same expression, a second derivative along a line written so that
+its sign is visible, or a first derivative that keeps one sign. The conditions
+of a domain are proved to give a convex set one after the other. A sum over
+`x_{i}` is treated through one component, so a statement for every `n` costs as
+much as one for `n = 1`.
+
+How it is refuted. The verdict is `FALSE` with two points `P` and `Q`, a weight
+`t` and, when there are parameters, their values: the point `tP+(1-t)Q` is
+outside the domain, or `f` is undefined at `P`, or the inequality fails there.
+When a negation must hold for every value of a parameter, the engine can also
+use the opposite curvature together with two distinct points.
+
+The certificate is `curvature`. The checker reads the statement again by itself,
+splits it into the same goals and recomputes every rule, derivative, sign and
+point. Limits:
+
+- Every sign is shown algebraically (sums of squares, products of known
+  factors, positive combinations of the hypotheses). A second derivative that
+  mixes exponentials with different exponents, or one that is positive for
+  analytic reasons, is usually left `NOT PROVED`.
+- Counterexamples have rational points and need a numeric dimension: for
+  `\forall n` the engine tries small values of `n`, and `\notin` for every `n`
+  is not proved.
+- An expression that may be undefined inside a condition of the domain, such as
+  `\{x \in \mathbb{R} \mid \ln x \le 0\}`, is not accepted as it is: the domain
+  must say where it is defined, `x \in \mathbb{R}^{+}`. A condition that is not
+  defined at a point does not hold there: it can refute a convex set, never prove one.
+- A sum over `i` may be empty: `\ln(\sum_{i=1}^{n} e^{x_{i}})` needs `n \ge 1`
+  among the hypotheses.
+- Matrices as variables, infinite families of functions, conjugates and
+  minimization over a variable are not read here.
+
+The blocks `curvature_book` and `curvature_rules` of `quaerens/tests/all.tex` use
+every construct; `tools/fuzz/fuzz_convexity.py` compares generated statements
+with a numerical oracle and presents altered certificates to the checker.
+
 ## 6. Exercises written in words
 
 The program reads no prose, in any language. An exercise from a book, a

@@ -86171,6 +86171,155 @@ These targets require the proposed notation in BOOK\_NOTATION.md. The optional t
 \item $\displaystyle \forall E\in\mathbf{Top}\ \forall n\in \mathbb{N}\ \forall p\in \operatorname{LocalHomeo}(E,\mathbb{R}^n)\ \forall R:E\to\mathcal{P}(\mathbb{R})\ (\operatorname{Hausdorff}(E)\land \operatorname{Connected}(E)\land p\notin \operatorname{Bij}(E,\mathbb{R}^n)\land (\forall e\in E\ (R(e)=\{r\in (0,+\infty)\mid \exists U\in \operatorname{Topology}(E)\ (e\in U\land p|_U\in \operatorname{Homeo}(U,B(p(e),r)))\}))\implies (\forall e\in E\ \operatorname{Bounded}(R(e)))\land (e\mapsto\sup R(e))\in C(E,\mathbb{R}))$
 \end{enumerate}
 
+\section{Convex optimization}
+
+% FILE: curvature_book
+\subsection{Curvature of the functions and sets of a textbook}
+From S.~Boyd and L.~Vandenberghe, \emph{Convex Optimization}, chapters 2 and 3:
+exercises 2.8, 2.10 to 2.12, 2.15, 3.15 to 3.24, 3.36, 3.45, 3.49, 3.50 and 3.56,
+and the examples of sections 3.1, 3.2 and 3.5, in formal notation. Vectors with
+$n$ components stay general; a matrix with $m$ rows is written with two rows and
+free entries. Items 1 to 57 are true. The others are false: the part of an
+exercise that asks which classes a function is \emph{not} in, or a true item
+with a hypothesis removed or a constant changed.
+
+\begin{enumerate}
+\item $\displaystyle \forall a,b,c \in \mathbb{R}\ \{x \in [0,+\infty)^{3} \mid x_{1}+x_{2}+x_{3}=1 \land a x_{1}+b x_{2}=c\} \in \operatorname{ConvexSets}(\mathbb{R}^{3})$
+\item $\displaystyle \forall a,b,c,p,q,r \in \mathbb{R}\ (a > 0 \land a c - b^{2} \ge 0 \implies \{(x,y) \in \mathbb{R}^{2} \mid a x^{2}+2bxy+c y^{2}+px+qy+r \le 0\} \in \operatorname{ConvexSets}(\mathbb{R}^{2}))$
+\item $\displaystyle \{x \in [0,+\infty)^{2} \mid x_{1}x_{2} \ge 1\} \in \operatorname{ConvexSets}(\mathbb{R}^{2})$
+\item $\displaystyle \forall n \in \mathbb{N}\ (n \ge 1 \implies \{x \in [0,+\infty)^{n} \mid \prod_{i=1}^{n} x_{i} \ge 1\} \in \operatorname{ConvexSets}(\mathbb{R}^{n}))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall a \in \mathbb{R}^{n}\ \forall \alpha,\beta \in \mathbb{R}\ \{x \in \mathbb{R}^{n} \mid \alpha \le \sum_{i=1}^{n} a_{i}x_{i} \land \sum_{i=1}^{n} a_{i}x_{i} \le \beta\} \in \operatorname{ConvexSets}(\mathbb{R}^{n})$
+\item $\displaystyle \forall a,b,c,d,p,q \in \mathbb{R}\ \{(x,y) \in \mathbb{R}^{2} \mid a x + b y \le p \land c x+d y \le q\} \in \operatorname{ConvexSets}(\mathbb{R}^{2})$
+\item $\displaystyle \forall a,b,c,d,t \in \mathbb{R}\ (0 \le t \land t \le 1 \implies \{(x,y) \in \mathbb{R}^{2} \mid (x-a)^{2}+(y-b)^{2} \le t^{2}((x-c)^{2}+(y-d)^{2})\} \in \operatorname{ConvexSets}(\mathbb{R}^{2}))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall a \in \mathbb{R}^{n}\ \forall \alpha \in \mathbb{R}\ \{p \in [0,+\infty)^{n} \mid \sum_{i=1}^{n} p_{i}=1 \land \sum_{i=1}^{n} p_{i}a_{i}^{2} \le \alpha\} \in \operatorname{ConvexSets}(\mathbb{R}^{n})$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall a \in \mathbb{R}^{n}\ \forall \alpha \in \mathbb{R}\ \{p \in [0,+\infty)^{n} \mid \sum_{i=1}^{n} p_{i}=1 \land \sum_{i=1}^{n} p_{i}a_{i}^{2} \ge \alpha\} \in \operatorname{ConvexSets}(\mathbb{R}^{n})$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall a \in \mathbb{R}^{n}\ \forall \alpha \in \mathbb{R}\ \{p \in [0,+\infty)^{n} \mid \sum_{i=1}^{n} p_{i}=1 \land \sum_{i=1}^{n} p_{i}a_{i}^{2} - (\sum_{i=1}^{n} p_{i}a_{i})^{2} \ge \alpha\} \in \operatorname{ConvexSets}(\mathbb{R}^{n})$
+\item $\displaystyle \forall a \in \mathbb{R}\ (0 < a \land a \le 1 \implies (x \mapsto \frac{x^{a}-1}{a}) \in \operatorname{Concave}([0,+\infty)))$
+\item $\displaystyle (x \mapsto e^{x}-1) \in \operatorname{StrictlyConvex}(\mathbb{R})$
+\item $\displaystyle (x \mapsto e^{x}-1) \in \operatorname{Quasiconcave}(\mathbb{R})$
+\item $\displaystyle (x \mapsto x_{1}x_{2}) \in \operatorname{Quasiconcave}((\mathbb{R}^{+})^{2})$
+\item $\displaystyle (x \mapsto \frac{1}{x_{1}x_{2}}) \in \operatorname{Convex}((\mathbb{R}^{+})^{2})$
+\item $\displaystyle (x \mapsto \frac{x_{1}}{x_{2}}) \in \operatorname{Quasiconvex}((\mathbb{R}^{+})^{2}) \land (x \mapsto \frac{x_{1}}{x_{2}}) \in \operatorname{Quasiconcave}((\mathbb{R}^{+})^{2})$
+\item $\displaystyle ((x,y) \mapsto \frac{x^{2}}{y}) \in \operatorname{Convex}(\mathbb{R} \times \mathbb{R}^{+})$
+\item $\displaystyle \forall a \in [0,1]\ (x \mapsto x_{1}^{a}x_{2}^{1-a}) \in \operatorname{Concave}((\mathbb{R}^{+})^{2})$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall p \in \mathbb{R}\ (n \ge 1 \land p < 1 \land p \ne 0 \implies (x \mapsto (\sum_{i=1}^{n} x_{i}^{p})^{\frac{1}{p}}) \in \operatorname{Concave}((\mathbb{R}^{+})^{n}))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall p \in \mathbb{R}\ (n \ge 1 \land p \ge 1 \implies (x \mapsto (\sum_{i=1}^{n} |x_{i}|^{p})^{\frac{1}{p}}) \in \operatorname{Convex}(\mathbb{R}^{n}))$
+\item $\displaystyle \forall a,b,c \in \mathbb{R}\ (a \ge b \land b \ge c \land c \ge 0 \implies ((x,y,z) \mapsto (a-b)\max(x,y,z)+(b-c)\max(x+y,x+z,y+z)+c(x+y+z)) \in \operatorname{Convex}(\mathbb{R}^{3}))$
+\item $\displaystyle \forall a,b,c,d,p,q \in \mathbb{R}\ ((x,y) \mapsto \sqrt{(ax+by-p)^{2}+(cx+dy-q)^{2}}) \in \operatorname{Convex}(\mathbb{R}^{2})$
+\item $\displaystyle ((x,y) \mapsto \max(\sqrt{(x+y)^{2}+(x-1)^{2}},|x|+|y-3|)) \in \operatorname{Convex}(\mathbb{R}^{2})$
+\item $\displaystyle \forall m \in \mathbb{N}\ \forall a,b \in \mathbb{R}^{m}\ (m \ge 1 \implies (x \mapsto -\ln(-\ln(\sum_{i=1}^{m} e^{a_{i}x+b_{i}}))) \in \operatorname{Convex}(\{x \in \mathbb{R} \mid \sum_{i=1}^{m} e^{a_{i}x+b_{i}} < 1\}))$
+\item $\displaystyle \forall n \in \mathbb{N}\ ((x,u,v) \mapsto -\sqrt{uv-\sum_{i=1}^{n} x_{i}^{2}}) \in \operatorname{Convex}(\{(x,u,v) \in \mathbb{R}^{n} \times \mathbb{R}^{+} \times \mathbb{R}^{+} \mid uv > \sum_{i=1}^{n} x_{i}^{2}\})$
+\item $\displaystyle ((x,u,v) \mapsto -\sqrt{uv-x^{2}}) \in \operatorname{Convex}(\{(x,u,v) \in \mathbb{R} \times \mathbb{R}^{+} \times \mathbb{R}^{+} \mid uv > x^{2}\})$
+\item $\displaystyle \forall n \in \mathbb{N}\ ((x,u,v) \mapsto -\ln(uv-\sum_{i=1}^{n} x_{i}^{2})) \in \operatorname{Convex}(\{(x,u,v) \in \mathbb{R}^{n} \times \mathbb{R}^{+} \times \mathbb{R}^{+} \mid uv > \sum_{i=1}^{n} x_{i}^{2}\})$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall p \in \mathbb{R}\ (p > 1 \implies ((x,t) \mapsto -(t^{p}-\sum_{i=1}^{n} |x_{i}|^{p})^{\frac{1}{p}}) \in \operatorname{Convex}(\{(x,t) \in \mathbb{R}^{n} \times \mathbb{R}^{+} \mid t^{p} \ge \sum_{i=1}^{n} |x_{i}|^{p}\}))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall p \in \mathbb{R}\ (p > 1 \implies ((x,t) \mapsto -\ln(t^{p}-\sum_{i=1}^{n} |x_{i}|^{p})) \in \operatorname{Convex}(\{(x,t) \in \mathbb{R}^{n} \times \mathbb{R}^{+} \mid t^{p} > \sum_{i=1}^{n} |x_{i}|^{p}\}))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall p \in \mathbb{R}\ (p > 1 \implies ((x,t) \mapsto \frac{\sum_{i=1}^{n} |x_{i}|^{p}}{t^{p-1}}) \in \operatorname{Convex}(\mathbb{R}^{n} \times \mathbb{R}^{+}))$
+\item $\displaystyle \forall a,b,c,d,p,q,r,s,t \in \mathbb{R}\ ((x,y) \mapsto \frac{(ax+by+p)^{2}+(cx+dy+q)^{2}}{rx+sy+t}) \in \operatorname{Convex}(\{(x,y) \in \mathbb{R}^{2} \mid rx+sy+t > 0\})$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall a \in \mathbb{R}^{n}\ (p \mapsto \sum_{i=1}^{n} a_{i}p_{i}) \in \operatorname{Convex}(\{p \in [0,+\infty)^{n} \mid \sum_{i=1}^{n} p_{i}=1\})$
+\item $\displaystyle \forall n \in \mathbb{N}\ (n \ge 1 \implies (p \mapsto \sum_{i=1}^{n} p_{i}\ln p_{i}) \in \operatorname{StrictlyConvex}(\{p \in (\mathbb{R}^{+})^{n} \mid \sum_{i=1}^{n} p_{i}=1\}))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall a \in \mathbb{R}^{n}\ (p \mapsto \sum_{i=1}^{n} p_{i}a_{i}^{2}-(\sum_{i=1}^{n} p_{i}a_{i})^{2}) \in \operatorname{Concave}(\{p \in [0,+\infty)^{n} \mid \sum_{i=1}^{n} p_{i}=1\})$
+\item $\displaystyle (x \mapsto -x_{1}x_{2}) \in \operatorname{Quasiconvex}((\mathbb{R}^{+})^{2})$
+\item $\displaystyle (x \mapsto \frac{e^{x}}{1+e^{x}}) \in \operatorname{LogConcave}(\mathbb{R})$
+\item $\displaystyle \forall n \in \mathbb{N}\ (n \ge 1 \implies (x \mapsto \frac{1}{\sum_{i=1}^{n} \frac{1}{x_{i}}}) \in \operatorname{LogConcave}((\mathbb{R}^{+})^{n}))$
+\item $\displaystyle \forall n \in \mathbb{N}\ (n \ge 1 \implies (x \mapsto \frac{1}{\sum_{i=1}^{n} \frac{1}{x_{i}}}) \in \operatorname{Concave}((\mathbb{R}^{+})^{n}))$
+\item $\displaystyle ((x,y,z) \mapsto \frac{xyz}{x+y+z}) \in \operatorname{LogConcave}((\mathbb{R}^{+})^{3})$
+\item $\displaystyle ((x,y,z) \mapsto xy+yz+zx) \in \operatorname{LogConcave}((\mathbb{R}^{+})^{3})$
+\item $\displaystyle ((x,y,z) \mapsto \sqrt{xy+yz+zx}) \in \operatorname{Concave}((\mathbb{R}^{+})^{3})$
+\item $\displaystyle (x \mapsto 1-e^{-x}) \in \operatorname{LogConcave}(\mathbb{R}^{+})$
+\item $\displaystyle \forall n \in \mathbb{N}\ (n \ge 1 \implies (x \mapsto \ln(\sum_{i=1}^{n} e^{x_{i}})) \in \operatorname{Convex}(\mathbb{R}^{n}))$
+\item $\displaystyle \forall n \in \mathbb{N}\ (n \ge 1 \implies (x \mapsto (\prod_{i=1}^{n} x_{i})^{\frac{1}{n}}) \in \operatorname{Concave}((\mathbb{R}^{+})^{n}))$
+\item $\displaystyle ((x,t) \mapsto t\ln t - t\ln x) \in \operatorname{Convex}((\mathbb{R}^{+})^{2})$
+\item $\displaystyle ((x,t) \mapsto t\ln\frac{t}{x}) \in \operatorname{Convex}((\mathbb{R}^{+})^{2})$
+\item $\displaystyle \forall n \in \mathbb{N}\ (n \ge 1 \implies (x \mapsto -\sum_{i=1}^{n} \ln x_{i}) \in \operatorname{StrictlyConvex}((\mathbb{R}^{+})^{n}))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \{(x,t) \in \mathbb{R}^{n} \times \mathbb{R} \mid \sqrt{\sum_{i=1}^{n} x_{i}^{2}} \le t\} \in \operatorname{ConvexSets}(\mathbb{R}^{n+1})$
+\item $\displaystyle (x \mapsto e^{-\frac{x^{2}}{2}}) \in \operatorname{LogConcave}(\mathbb{R})$
+\item $\displaystyle ((x,y) \mapsto \frac{x+2y+1}{x+y+3}) \in \operatorname{Quasiconvex}(\{(x,y) \in \mathbb{R}^{2} \mid x+y+3 > 0\})$
+\item $\displaystyle (x \mapsto \frac{1}{x^{2}}) \notin \operatorname{Convex}(\mathbb{R})$
+\item $\displaystyle ((x,y) \mapsto e^{x^{2}+y^{2}-xy}) \in \operatorname{StrictlyConvex}(\mathbb{R}^{2})$
+\item $\displaystyle \forall \lambda,\alpha \in \mathbb{R}\ (\lambda \ge 1 \land \alpha > 0 \implies (x \mapsto x^{\lambda-1}e^{-\alpha x}) \in \operatorname{LogConcave}(\mathbb{R}^{+}))$
+\item $\displaystyle \forall a,b,c \in \mathbb{R}\ (a \ge 1 \land b \ge 1 \land c \ge 1 \implies ((x,y) \mapsto x^{a-1}y^{b-1}(1-x-y)^{c-1}) \in \operatorname{LogConcave}(\{(x,y) \in (\mathbb{R}^{+})^{2} \mid x+y < 1\}))$
+\item $\displaystyle \forall n \in \mathbb{N}\ ((x,t) \mapsto -\ln(t^{2}-\sum_{i=1}^{n} x_{i}^{2})) \in \operatorname{Convex}(\{(x,t) \in \mathbb{R}^{n} \times \mathbb{R}^{+} \mid t^{2} > \sum_{i=1}^{n} x_{i}^{2}\})$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall a \in \mathbb{R}^{n}\ \forall \alpha \in \mathbb{R}\ \{p \in [0,+\infty)^{n} \mid \sum_{i=1}^{n} p_{i}=1 \land \sum_{i=1}^{n} p_{i}|a_{i}|^{3} \le \alpha \sum_{i=1}^{n} p_{i}|a_{i}|\} \in \operatorname{ConvexSets}(\mathbb{R}^{n})$
+\item $\displaystyle \forall a,b,c,d,p,q \in \mathbb{R}\ \{(x,y) \in \mathbb{R}^{2} \mid (x-a)^{2}+(y-b)^{2} \le (x-c)^{2}+(y-d)^{2} \land (x-a)^{2}+(y-b)^{2} \le (x-p)^{2}+(y-q)^{2}\} \in \operatorname{ConvexSets}(\mathbb{R}^{2})$
+\item $\displaystyle \{(x,y) \in \mathbb{R}^{2} \mid x^{2}-y^{2} \le 0\} \in \operatorname{ConvexSets}(\mathbb{R}^{2})$
+\item $\displaystyle \forall a,b,c,d,t \in \mathbb{R}\ (0 \le t \implies \{(x,y) \in \mathbb{R}^{2} \mid (x-a)^{2}+(y-b)^{2} \le t^{2}((x-c)^{2}+(y-d)^{2})\} \in \operatorname{ConvexSets}(\mathbb{R}^{2}))$
+\item $\displaystyle \{p \in [0,+\infty)^{2} \mid p_{1}+p_{2}=1 \land p_{2}-p_{2}^{2} \le \frac{1}{8}\} \in \operatorname{ConvexSets}(\mathbb{R}^{2})$
+\item $\displaystyle \forall a \in \mathbb{R}\ (0 < a \land a \le 2 \implies (x \mapsto \frac{x^{a}-1}{a}) \in \operatorname{Concave}([0,+\infty)))$
+\item $\displaystyle (x \mapsto x_{1}x_{2}) \in \operatorname{Convex}((\mathbb{R}^{+})^{2})$
+\item $\displaystyle (x \mapsto x_{1}x_{2}) \in \operatorname{Concave}((\mathbb{R}^{+})^{2})$
+\item $\displaystyle (x \mapsto x_{1}x_{2}) \in \operatorname{Quasiconvex}((\mathbb{R}^{+})^{2})$
+\item $\displaystyle (x \mapsto \frac{1}{x_{1}x_{2}}) \in \operatorname{Quasiconcave}((\mathbb{R}^{+})^{2})$
+\item $\displaystyle (x \mapsto \frac{x_{1}}{x_{2}}) \in \operatorname{Convex}((\mathbb{R}^{+})^{2})$
+\item $\displaystyle (x \mapsto \frac{x_{1}}{x_{2}}) \in \operatorname{Concave}((\mathbb{R}^{+})^{2})$
+\item $\displaystyle ((x,y) \mapsto \frac{x^{2}}{y}) \in \operatorname{Quasiconcave}(\mathbb{R} \times \mathbb{R}^{+})$
+\item $\displaystyle \forall a \in [0,2]\ (x \mapsto x_{1}^{a}x_{2}^{1-a}) \in \operatorname{Concave}((\mathbb{R}^{+})^{2})$
+\item $\displaystyle \forall p \in \mathbb{R}\ (p > 0 \implies (x \mapsto (x_{1}^{p}+x_{2}^{p})^{\frac{1}{p}}) \in \operatorname{Concave}((\mathbb{R}^{+})^{2}))$
+\item $\displaystyle (x \mapsto \frac{e^{x}}{1+e^{x}}) \in \operatorname{Concave}(\mathbb{R})$
+\item $\displaystyle (x \mapsto e^{-\frac{x^{2}}{2}}) \in \operatorname{Concave}(\mathbb{R})$
+\item $\displaystyle \forall \lambda,\alpha \in \mathbb{R}\ (\lambda > 0 \land \alpha > 0 \implies (x \mapsto x^{\lambda-1}e^{-\alpha x}) \in \operatorname{LogConcave}(\mathbb{R}^{+}))$
+\item $\displaystyle \{x \in \mathbb{R} \mid \min(|x+1|,|x-1|) \le |x|\} \in \operatorname{ConvexSets}(\mathbb{R})$
+\end{enumerate}
+
+% FILE: curvature_rules
+\subsection{Curvature: rules, facts, hypotheses and limits}
+Items 1 to 23 are true: the rules of composition, second derivatives written as
+sums of squares, monotone functions, hypotheses on the parameters, sums of $n$
+terms, negations and an equivalence. Items 24 to 38 are false: an endpoint moved,
+a strict class where the function is constant along a line, a domain that is not
+convex or where the function is undefined, an equivalence with the wrong
+endpoints. Items 39 to 42 stay without an answer: a second derivative positive
+for analytic reasons, a condition that may be undefined, a negation for every
+$n$, and a false one, the logarithm of a sum that has no terms when $n=0$. The
+last 3 are not in the notation.
+
+\begin{enumerate}
+\item $\displaystyle ((x) \mapsto x^{2}) \in \operatorname{Convex}(\mathbb{R})$
+\item $\displaystyle (x \mapsto e^{x}) \in \operatorname{StrictlyConvex}(\mathbb{R})$
+\item $\displaystyle (x \mapsto \ln x) \in \operatorname{StrictlyConcave}(\mathbb{R}^{+})$
+\item $\displaystyle (x \mapsto x \ln x) \in \operatorname{StrictlyConvex}(\mathbb{R}^{+})$
+\item $\displaystyle ((x,y) \mapsto \frac{x^{2}}{y}) \in \operatorname{Convex}(\mathbb{R} \times \mathbb{R}^{+})$
+\item $\displaystyle ((x,y) \mapsto 2x^{2}-2xy+y^{2}) \in \operatorname{StrictlyConvex}(\mathbb{R}^{2})$
+\item $\displaystyle ((x,y) \mapsto x^{2}-2xy+y^{2}) \in \operatorname{Convex}(\mathbb{R}^{2})$
+\item $\displaystyle (x \mapsto x^{4}) \in \operatorname{StrictlyConvex}(\mathbb{R})$
+\item $\displaystyle ((x,y) \mapsto \sqrt{x y}) \in \operatorname{Concave}((\mathbb{R}^{+})^{2})$
+\item $\displaystyle \forall n \in \mathbb{N}\ (n \ge 1 \implies (x \mapsto \ln(\sum_{i=1}^{n} e^{x_{i}})) \in \operatorname{Convex}(\mathbb{R}^{n}))$
+\item $\displaystyle \forall n \in \mathbb{N}\ (n \ge 1 \implies (x \mapsto \sqrt{\sum_{i=1}^{n} x_{i}^{2}}) \in \operatorname{Convex}(\mathbb{R}^{n}))$
+\item $\displaystyle \{(x,y) \in (\mathbb{R}^{+})^{2} \mid x y \ge 1\} \in \operatorname{ConvexSets}(\mathbb{R}^{2})$
+\item $\displaystyle \forall p \in \mathbb{R}\ (p \ge 1 \implies (x \mapsto x^{p}) \in \operatorname{Convex}(\mathbb{R}^{+}))$
+\item $\displaystyle \forall p \in \mathbb{R}\ (0 < p < 1 \implies (x \mapsto x^{p}) \notin \operatorname{Convex}(\mathbb{R}^{+}))$
+\item $\displaystyle \forall a,b,c \in \mathbb{R}\ (a > 0 \land ac - b^{2} \ge 0 \implies ((x,y) \mapsto a x^{2} + 2 b x y + c y^{2}) \in \operatorname{Convex}(\mathbb{R}^{2}))$
+\item $\displaystyle (x \mapsto x^{2} + \ln x) \in \operatorname{Convex}([1,+\infty))$
+\item $\displaystyle \forall p \in \mathbb{R}\ ((p \le 0 \lor p \ge 1) \iff (x \mapsto x^{p}) \in \operatorname{Convex}(\mathbb{R}^{+}))$
+\item $\displaystyle (x \mapsto x^{4}-6x^{2}) \in \operatorname{Convex}([1,+\infty))$
+\item $\displaystyle (x \mapsto x^{3}+x) \in \operatorname{Quasiconvex}(\mathbb{R}) \land (x \mapsto x^{3}+x) \notin \operatorname{Convex}(\mathbb{R})$
+\item $\displaystyle \forall n \in \mathbb{N}\ (x \mapsto |\sum_{i=1}^{n} (x_{i}-3)|) \in \operatorname{Convex}(\mathbb{R}^{n})$
+\item $\displaystyle (x \mapsto x^{x}) \in \operatorname{Convex}(\mathbb{R}^{+})$
+\item $\displaystyle \forall a \in [-1,5]\ (x \mapsto \frac{a}{4 \cdot x}) \in \operatorname{Quasiconvex}(\mathbb{R}^{+})$
+\item $\displaystyle (x \mapsto (\frac{x}{x+1})^{3}) \in \operatorname{Quasiconcave}(\mathbb{R}^{+})$
+\item $\displaystyle ((x,y) \mapsto x^{2}-2xy+y^{2}) \in \operatorname{StrictlyConvex}(\mathbb{R}^{2})$
+\item $\displaystyle ((x,y) \mapsto x^{2}-3xy+y^{2}) \in \operatorname{Convex}(\mathbb{R}^{2})$
+\item $\displaystyle (x \mapsto x^{3}) \in \operatorname{Convex}(\mathbb{R})$
+\item $\displaystyle \{(x,y) \in \mathbb{R}^{2} \mid x y \ge 1\} \in \operatorname{ConvexSets}(\mathbb{R}^{2})$
+\item $\displaystyle \forall p \in \mathbb{R}\ (x \mapsto x^{p}) \in \operatorname{Convex}(\mathbb{R}^{+})$
+\item $\displaystyle (x \mapsto |x|) \in \operatorname{StrictlyConvex}(\mathbb{R})$
+\item $\displaystyle (x \mapsto x - \ln x) \in \operatorname{Convex}(\mathbb{R})$
+\item $\displaystyle (x \mapsto x^{4}-6x^{2}) \in \operatorname{Convex}([\frac{9}{10},+\infty))$
+\item $\displaystyle \forall p \in \mathbb{R}\ ((p < 0 \lor p > 1) \iff (x \mapsto x^{p}) \in \operatorname{Convex}(\mathbb{R}^{+}))$
+\item $\displaystyle (x \mapsto \max(x+2,\ln x)) \in \operatorname{Convex}(\mathbb{R})$
+\item $\displaystyle ((x,y) \mapsto e^{2x+y}) \in \operatorname{StrictlyConvex}(\mathbb{R}^{2})$
+\item $\displaystyle \forall n \in \mathbb{N}\ (n \ge 1 \implies (x \mapsto (\sum_{i=1}^{n} |x_{i}|^{\frac{1}{2}})^{2}) \in \operatorname{Convex}(\mathbb{R}^{n}))$
+\item $\displaystyle (x \mapsto x^{2}) \in \operatorname{Convex}(\{x \in \mathbb{R} \mid x^{2} \ge 1\})$
+\item $\displaystyle (x \mapsto x^{2}) \in \operatorname{Convex}(\mathbb{Z})$
+\item $\displaystyle (x \mapsto x^{x}) \in \operatorname{LogConcave}(\mathbb{R}^{+})$
+\item $\displaystyle \forall n \in \mathbb{N}\ (x \mapsto \ln(\sum_{i=1}^{n} e^{x_{i}})) \in \operatorname{Convex}(\mathbb{R}^{n})$
+\item $\displaystyle (x \mapsto e^{x}+e^{-2x}-x^{2}) \in \operatorname{Convex}(\mathbb{R})$
+\item $\displaystyle \{x \in \mathbb{R} \mid \ln x \le 0\} \in \operatorname{ConvexSets}(\mathbb{R})$
+\item $\displaystyle \forall n \in \mathbb{N}\ (n \ge 1 \implies (x \mapsto \sum_{i=1}^{n} x_{i}^{3}) \notin \operatorname{Convex}(\mathbb{R}^{n}))$
+\item $\displaystyle (X \mapsto \operatorname{tr}(X)) \in \operatorname{Convex}(\mathbb{R}^{2 \times 2})$
+\item $\displaystyle \{(x,y) \in \mathbb{R}^{2} \mid x \ge 0\} \in \operatorname{ConvexSets}(\mathbb{R}^{3})$
+\item $\displaystyle (A \mapsto \det(A)) \in \operatorname{Concave}(\mathbb{R}^{2 \times 2})$
+\end{enumerate}
+
 \section{Quaerens Physics}
 
 % FILE: physical_quantities
