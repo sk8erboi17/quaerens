@@ -1375,6 +1375,7 @@
  *  501. La lettura delle espressioni complesse e il loro valore.
  *  502. Singolarità, residui e integrali su un contorno.
  *  505. Integrali reali con i residui.
+ *  506. Le serie di potenze e di Laurent.
  *  503. La scrittura di un valore complesso.
  *  504. Gli enunciati sui valori complessi.
  *  277. Il ponte dagli insiemi di soluzioni certificati ai "per ogni" e agli
@@ -330075,6 +330076,7 @@ static int cx_has_letter(const Cx *q, const CxTerm *t) {
 }
 static int cx_sign(Cx *q, CxPoly p, int *sign);
 static int cx_nonzero(Cx *q, CxPoly p);
+static int cx_sign_dominated(Cx *q, CxPoly p, int *sign);
 static int cx_never_negative(Cx *q, CxPoly v);
 /* Il segno della lettera k. */
 static int cx_sign_atom(Cx *q, int k, int *sign) { return cx_sign(q, cx_atom(q, k), sign); }
@@ -330249,25 +330251,48 @@ static int cx_exchange(Cx *q, CxPoly p, int k, CxPoly by, CxPoly over, CxPoly *o
     }
     return cx_live(q);
 }
-/* p con s^{2} al posto di z\overline{z}, se l'atomo k è s = |z|, o la radice di un altro monomio:
- * gli estremi di s dicono allora qualcosa di p. La regola s^{2} = z\overline{z} lo disferebbe,
- * quindi serve solo dove le regole non valgono. */
+/* p con s^{2} - r al posto di m, dove s è la radice dell'atomo k e il suo quadrato è m + r: con
+ * s = |z|, s^{2} al posto di z\overline{z}; con s = |z + i|, s^{2} + iz - i\overline{z} - 1. Gli estremi di s
+ * dicono allora qualcosa di p. La regola che dà il valore di s^{2} lo disferebbe, quindi serve
+ * solo dove le regole non valgono. m è il termine di grado massimo, con coefficiente 1: ogni
+ * sostituzione abbassa il grado, e i giri finiscono. */
 static CxPoly cx_unfold(Cx *q, CxPoly p, int k) {
-    const CxTerm *s = q->atom[k].square.term;
+    const CxPoly square = q->atom[k].square;
+    int lead = -1, most = 0;
     Frac one;
-    if (q->atom[k].kind != CX_SURD || q->atom[k].square.count != 1 || s->up || !cx_field_rational(q, s->c, &one) || !frac_same(one, frac_int(1))) return p;
-    CxTerm *t = cx_terms(q, (size_t)p.count);
-    for (int i = 0; t && i < p.count; i++) {
-        int times = -1;
-        t[i] = p.term[i];
-        for (int j = 0; j < q->atoms; j++) if (s->e[j]) {
-            int here = s->e[j] > 0 && t[i].e[j] > 0 ? t[i].e[j] / s->e[j] : 0;
-            if (times < 0 || here < times) times = here;
-        }
-        for (int j = 0; j < q->atoms && times > 0; j++) t[i].e[j] = (short)(t[i].e[j] - times * s->e[j]);
-        if (times > 0) t[i].e[k] = (short)(t[i].e[k] + 2 * times);
+    for (int i = 0; i < square.count && q->atom[k].kind == CX_SURD; i++) {
+        const CxTerm *s = &square.term[i];
+        int degree = 0;
+        for (int j = 0; j < q->atoms; j++) degree = s->e[j] < 0 || degree < 0 ? -1 : degree + s->e[j];
+        if (degree > most && !s->up && cx_field_rational(q, s->c, &one) && frac_same(one, frac_int(1))) { most = degree; lead = i; }
     }
-    return t ? cx_gather(q, t, p.count) : p;
+    if (lead < 0) return p;
+    const CxTerm *m = &square.term[lead];
+    CxPoly by = cx_sum(q, cx_power(q, cx_atom(q, k), 2), cx_sum(q, square, (CxPoly){1, &square.term[lead]}, frac_int(-1)), frac_int(-1));
+    for (int again = 1, turn = 0; again && turn < 8 && cx_live(q); turn++) {
+        CxPoly out = {0, NULL};
+        again = 0;
+        for (int i = 0; i < p.count && cx_live(q); i++) {
+            int times = -1;
+            CxTerm *t = cx_terms(q, 1);
+            if (!t) return p;
+            *t = p.term[i];
+            for (int j = 0; j < q->atoms; j++) if (m->e[j]) {
+                int here = t->e[j] > 0 ? t->e[j] / m->e[j] : 0;
+                if (times < 0 || here < times) times = here;
+            }
+            for (int j = 0; j < q->atoms; j++) t->e[j] = (short)(t->e[j] - times * m->e[j]);
+            again |= times > 0;
+            out = cx_sum(q, out, times ? cx_product(q, (CxPoly){1, t}, cx_power(q, by, times)) : (CxPoly){1, t}, frac_int(1));
+        }
+        p = out;
+    }
+    return p;
+}
+/* p con tutte le radici sciolte così. */
+static CxPoly cx_unfold_all(Cx *q, CxPoly p) {
+    for (int k = 3; k < q->atoms && cx_live(q); k++) p = cx_unfold(q, p, k);
+    return p;
 }
 /* Il segno di p tolta una lettera con un dominio; 0 se non è certo. */
 static int cx_sign_domain(Cx *q, CxPoly p, int *sign) {
@@ -330288,10 +330313,11 @@ static int cx_sign_domain(Cx *q, CxPoly p, int *sign) {
     if (!atom.low && atom.positive) atom.low = &nothing;
     q->atom[k].low = q->atom[k].high = NULL;
     q->atom[k].positive = 1;
-    /* Prima p com'è scritto, poi con s^{2} al posto di z\overline{z}. */
+    /* Prima p com'è scritto, poi con s^{2} al posto di z\overline{z}, poi con tutte le radici. */
     const CxPoly written = p;
-    for (int turn = 0; turn < 2 && !found && cx_live(q); turn++) {
-        if (turn && cx_same(q, p = cx_unfold(q, written, k), written)) break;
+    for (int turn = 0; turn < 3 && !found && cx_live(q); turn++) {
+        const CxPoly before = p;
+        if (turn && cx_same(q, p = turn == 1 ? cx_unfold(q, written, k) : cx_unfold_all(q, written), before)) continue;
         if (!cx_contains(&p, k)) { found = cx_sign(q, p, sign); continue; }
         CxPoly s = cx_atom(q, k), one = cx_number(q, frac_int(1)), over = one, by, moved;
         int low = 0;
@@ -330336,6 +330362,21 @@ static int cx_sign_fact(Cx *q, CxPoly p, int *sign) {
     }
     return 0;
 }
+/* Il segno di p = AB da un'ipotesi A > 0 e dal segno certo di B: da |z| < |w| segue |w|^{2} -
+ * |z|^{2} = (|w| - |z|)(|w| + |z|) > 0. */
+static int cx_sign_factor(Cx *q, CxPoly p, int *sign) {
+    int rules = q->rules, found = 0;
+    CxPoly s;
+    q->rules = 0;   /* una regola riscriverebbe subito s^{2} */
+    for (int turn = 0; turn < 2 && !found && cx_live(q); turn++) {
+        const CxPoly before = p;
+        if (turn && cx_same(q, p = cx_unfold_all(q, p), before)) break;
+        for (int k = 0; k < q->facts && !q->shifted && !found && cx_live(q); k++)
+            found = q->fact[k].kind == CX_MORE && q->fact[k].now.count > 1 && cx_quotient(q, p, q->fact[k].now, &s) && cx_sign(q, s, sign) && *sign;
+    }
+    q->rules = rules;
+    return found && cx_live(q);
+}
 /* La somma dei termini di p con esponente n dell'atomo k, e m del suo coniugato se è un altro
  * atomo, senza quelle potenze. */
 static CxPoly cx_slice(Cx *q, CxPoly p, int k, int n, int m) {
@@ -330378,6 +330419,22 @@ static int cx_is_atom(Cx *q, const CxTerm *t) {
     for (int k = 0; k < q->atoms; k++) powers += t->e[k] < 0 ? 2 : t->e[k];
     return powers == 1 && !t->up && cx_field_rational(q, t->c, &c) && frac_same(c, frac_int(1));
 }
+/* Mette in *out p reale moltiplicato per |z|^{2k} e x^{2k}, quanto basta a togliere le lettere dai
+ * denominatori; 0 se non ce ne sono. Il segno resta quello, perché una lettera che sta sotto non è
+ * zero: 1 - \frac{9}{z\overline{z}} ha il segno di z\overline{z} - 9. */
+static int cx_cleared(Cx *q, CxPoly p, CxPoly *out) {
+    CxTerm *by = cx_number(q, frac_int(1)).term;
+    int below = 0;
+    for (int k = 3; by && k < q->atoms; k++) {
+        int low = 0;
+        for (int i = 0; i < p.count; i++) if (p.term[i].e[k] < low) low = p.term[i].e[k];
+        if (q->atom[k].kind != CX_COMPLEX) low -= low & 1;
+        by->e[k] = (short)-low;
+        below |= low;
+    }
+    if (below) *out = cx_product(q, p, (CxPoly){1, by});
+    return below && cx_live(q);
+}
 /* Il segno di p quando è certo: 1 e il segno in *sign, 0 se non si sa. p deve
  * essere reale. Prima i segni dei termini, poi due termini di segno opposto con il
  * loro rapporto, poi i domini delle lettere; senza lettere, o con i loro campioni,
@@ -330398,6 +330455,12 @@ static int cx_sign(Cx *q, CxPoly p, int *sign) {
         if (cx_live(q) && cx_sign_domain(q, p, sign)) return 1;
         *sign = 0;
         if (cx_live(q) && cx_sign_fact(q, p, sign)) return 1;
+        *sign = 0;
+        if (cx_live(q) && p.count > 1 && cx_sign_factor(q, p, sign)) return 1;
+        *sign = 0;
+        CxPoly clear;
+        if (cx_live(q) && p.count > 1 && cx_cleared(q, p, &clear)) return cx_sign(q, clear, sign);
+        if (cx_live(q) && cx_sign_dominated(q, p, sign)) return 1;
         *sign = 0;
         if (cx_live(q) && p.count > 2 && cx_sign_square(q, p, sign)) return 1;
         /* La domanda sul segno della lettera stessa non è una proposta. */
@@ -330449,21 +330512,39 @@ static int cx_term_size(Cx *q, const CxTerm *t, CxPoly *out) {
     if (t->up) *out = cx_product(q, *out, cx_exp(q, cx_part(q, *t->up, 0)));
     return cx_live(q);
 }
+/* 1 se il termine t è un numero reale per ogni valore delle lettere. */
+static int cx_real_term(Cx *q, CxTerm *t) { return cx_same(q, (CxPoly){1, t}, cx_bar(q, (CxPoly){1, t})); }
 /* Il posto, da 1, del termine di p che supera in modulo la somma degli altri per ogni valore
  * delle lettere, 0 se non c'è. Teacher: |t_0 + r| \ge |t_0| - |r| \ge |t_0| - \sum|t_i| > 0, la disuguaglianza
- * triangolare. Con |z| < 1 dà 1 - \overline{a}z \ne 0 se |a| \le 1. */
+ * triangolare. Con |z| < 1 dà 1 - \overline{a}z \ne 0 se |a| \le 1. Al posto di t_0 può stare la somma dei
+ * termini reali, e la risposta è allora p.count + 1 se è positiva, -1 se è negativa: con 0 < r < 1
+ * dà 1 + r^{2} - re^{it} - re^{-it} \ne 0, perché (1 + r^{2}) - 2r = (1 - r)^{2} > 0. */
 static int cx_dominated(Cx *q, CxPoly p) {
     enum { TERMS = 8 };
-    CxPoly size[TERMS], total = {0, NULL};
+    CxPoly size[TERMS], total = {0, NULL}, real = total, others = total;
     int sign, lead = 0, split = q->split;
-    if (p.count > TERMS || !q->rules || q->sampling) return 0;
+    if (p.count > TERMS || q->shifted || q->sampling) return 0;
     for (int i = 0; i < p.count; i++) {
         if (!cx_term_size(q, &p.term[i], &size[i])) return 0;
         total = cx_sum(q, total, size[i], frac_int(1));
+        if (cx_real_term(q, &p.term[i])) real = cx_sum(q, real, (CxPoly){1, &p.term[i]}, frac_int(1));
+        else others = cx_sum(q, others, size[i], frac_int(1));
     }
     for (int i = 0; i < p.count && !lead; i++) if (cx_sign(q, cx_sum(q, cx_scale(q, size[i], frac_int(2)), total, frac_int(-1)), &sign) && sign > 0) lead = i + 1;
+    for (int side = 1; side >= -1 && !lead && real.count > 1 && others.count; side -= 2)
+        if (cx_sign(q, cx_sum(q, cx_scale(q, real, frac_int(side)), others, frac_int(-1)), &sign) && sign > 0) lead = side > 0 ? p.count + 1 : -1;
     q->split = split;
     return cx_live(q) ? lead : 0;
+}
+/* Il segno di p reale dal termine che domina, o dai termini reali se dominano. Se tutti i
+ * termini sono reali la domanda sui moduli sarebbe di nuovo p, e non dice niente di nuovo. */
+static int cx_sign_dominated(Cx *q, CxPoly p, int *sign) {
+    int real = 1;
+    for (int i = 0; i < p.count; i++) real &= cx_real_term(q, &p.term[i]);
+    int lead = real ? 0 : cx_dominated(q, p);
+    if (lead < 0 || lead > p.count) *sign = lead < 0 ? -1 : 1;
+    else if (lead) return cx_real_term(q, &p.term[lead - 1]) && cx_sign(q, (CxPoly){1, &p.term[lead - 1]}, sign) && *sign;
+    return lead != 0;
 }
 /* 1 se p è certamente diverso da zero per ogni valore delle lettere. Un solo
  * termine lo è quando lo sono le sue lettere: gli esponenziali e i coefficienti di F
@@ -330589,25 +330670,25 @@ static int cx_recover(Cx *q) {
     return 0;
 }
 static int cx_principal(Cx *q, CxPoly v, Frac r, CxPoly *out);
-/* Una radice quadrata esatta della somma v, con uno dei due segni, se c'è: il primo
- * termine s_0 è la radice del primo di v, e finché resta qualcosa di v - s^{2} il
- * termine successivo è il primo del resto diviso per 2s_0. L'ordine dei termini è
- * compatibile con il prodotto, quindi se la radice esiste si trova così. Vale anche
- * per esponenziali: e^{2ix} - 2 + e^{-2ix} = (e^{ix} - e^{-ix})^{2}. */
-static int cx_exact_root(Cx *q, CxPoly v, CxPoly *out) {
+/* Una radice esatta di indice n della somma v, una qualsiasi, se c'è: il primo termine s_0 è
+ * la radice del primo di v, e finché resta qualcosa di v - s^{n} il termine successivo è il
+ * primo del resto diviso per ns_0^{n-1}. L'ordine dei termini è compatibile con il prodotto,
+ * quindi se la radice esiste si trova così. Vale anche per esponenziali: e^{2ix} - 2 +
+ * e^{-2ix} = (e^{ix} - e^{-ix})^{2}. */
+static int cx_exact_root(Cx *q, CxPoly v, int n, CxPoly *out) {
     CxPoly lead, s, rest = v;
     CxTerm *t = cx_terms(q, 1);
-    if (!t || v.count < 3 || !cx_live(q)) return 0;
+    if (!t || !v.count || !cx_live(q)) return 0;
     CxPoly first = cx_constant(q, v.term->c);
-    for (int k = 0; k < q->atoms; k++) if (v.term->e[k] % 2) return 0;
-    if (!first.count || !cx_principal(q, first, frac_make(1, 2), &lead) || lead.count != 1 || lead.term->up) return cx_recover(q);
+    for (int k = 0; k < q->atoms; k++) if (v.term->e[k] % n) return 0;
+    if (!first.count || !cx_principal(q, first, frac_make(1, n), &lead) || lead.count != 1) return cx_recover(q);
     *t = *lead.term;
-    for (int k = 0; k < q->atoms; k++) t->e[k] = (short)(t->e[k] + v.term->e[k] / 2);
+    for (int k = 0; k < q->atoms; k++) t->e[k] = (short)(t->e[k] + v.term->e[k] / n);
     s = (CxPoly){1, t};
-    if (v.term->up) s = cx_product(q, s, cx_exp(q, cx_scale(q, *v.term->up, frac_make(1, 2))));
-    CxPoly over = cx_reciprocal(q, cx_scale(q, s, frac_int(2)));
+    if (v.term->up) s = cx_product(q, s, cx_exp(q, cx_scale(q, *v.term->up, frac_make(1, n))));
+    CxPoly over = cx_reciprocal(q, cx_scale(q, cx_power(q, s, n - 1), frac_int(n)));
     for (int turn = 0; turn <= v.count && cx_live(q); turn++) {
-        rest = cx_sum(q, v, cx_product(q, s, s), frac_int(-1));
+        rest = cx_sum(q, v, cx_power(q, s, n), frac_int(-1));
         if (!rest.count) { *out = s; return cx_live(q); }
         s = cx_sum(q, s, cx_product(q, (CxPoly){1, rest.term}, over), frac_int(1));
     }
@@ -330829,7 +330910,7 @@ static CxPoly cx_real_root(Cx *q, CxPoly v, CxPoly u) {
     for (int i = 0; cx_live(q) && i < v.count; i++) letters |= cx_has_letter(q, &v.term[i]);
     if (!cx_live(q) || !v.count) return v;
     if (v.count == 1 || !letters) s = cx_branch(q, v, 2);
-    else if (!(cx_exact_root(q, v, &s) && cx_sign(q, s, &sign) && sign)) s = cx_surd(q, v, u.count ? rest : u);
+    else if (!(v.count > 2 && cx_exact_root(q, v, 2, &s) && cx_sign(q, s, &sign) && sign)) s = cx_surd(q, v, u.count ? rest : u);
     else if (sign < 0) s = cx_scale(q, s, frac_int(-1));
     out = cx_product(q, out, s);
     if (!cx_live(q)) return v;
@@ -330856,7 +330937,8 @@ static CxPoly cx_real_root(Cx *q, CxPoly v, CxPoly u) {
 enum {
     CXN_NUMBER, CXN_NAME, CXN_ADD, CXN_SUB, CXN_MUL, CXN_OVER, CXN_POWER, CXN_ROOT, CXN_BAR, CXN_MODULUS, CXN_RE, CXN_IM,
     CXN_SIN, CXN_COS, CXN_TAN, CXN_COT, CXN_SEC, CXN_CSC, CXN_SINH, CXN_COSH, CXN_TANH, CXN_COTH, CXN_SECH, CXN_CSCH, CXN_LN,
-    CXN_ARCTAN, CXN_INFINITY, CXN_CIRCLE, CXN_POLYGON, CXN_PATH, CXN_RESIDUE, CXN_ZERO_ORDER, CXN_LIMIT, CXN_REAL, CXN_DERIVATIVE
+    CXN_ARCTAN, CXN_INFINITY, CXN_CIRCLE, CXN_POLYGON, CXN_PATH, CXN_RESIDUE, CXN_ZERO_ORDER, CXN_LIMIT, CXN_REAL, CXN_DERIVATIVE,
+    CXN_SERIES, CXN_FACTORIAL
 };
 /* Le lettere speciali: hanno un nome proprio, fuori dai codici delle lettere. */
 enum { CX_NAME_PI = 1, CX_NAME_E = 2, CX_NAME_I = 3 };
@@ -330866,7 +330948,8 @@ enum { CX_NAME_PI = 1, CX_NAME_E = 2, CX_NAME_I = 3 };
  * il nodo è letto: così i dati del certificato seguono l'ordine del testo.
  * infinite è 1 per un valore \infty o +\infty, -1 per -\infty. L'indice di una
  * radice sta in number. CXN_DERIVATIVE è una derivata di a: b è il suo valore, e body, se
- * c'è, deve valere 0 perché la derivata complessa esista (501b). */
+ * c'è, deve valere 0 perché la derivata complessa esista (501b). CXN_SERIES è una serie con il
+ * primo indice in a e il termine generale in body, CXN_FACTORIAL è a!. */
 typedef struct CxNode CxNode;
 struct CxNode { int kind, name, count, infinite; Frac number; CxValue value; const CxNode *a, *b, *body, **list; };
 /* Il lettore: q porta il testo e gli errori. bound sono le variabili legate da
@@ -330964,7 +331047,7 @@ static void cx_settle(Cx *q, CxNode *n);
 /* 1 se il testo comincia con un fattore che si può accostare senza segno. */
 static int cx_starts(CxText *t) {
     static const char *const words[] = {"\\frac", "\\sqrt", "\\pi", "\\overline", "\\bar", "\\mathrm{i}", "\\mathrm{e}", "\\exp", "\\operatorname{Res}",
-                                        "\\oint", "\\int", "\\lim", "\\infty"};
+                                        "\\oint", "\\int", "\\lim", "\\infty", "\\sum"};
     Cx *q = t->q;
     cx_blank(q);
     if (t->closed) return 0;
@@ -331258,6 +331341,26 @@ static CxNode *cx_read_point(CxText *t, int kind) {
     cx_settle(q, n);
     return n;
 }
+/* \sum_{n=a}^{\infty}, che ha per termine tutto il prodotto che segue, come nelle somme finite. */
+static CxNode *cx_read_series(CxText *t) {
+    Cx *q = t->q;
+    CxNode *n = cx_node(q, CXN_SERIES, NULL, NULL);
+    if (!n || !cx_expect(q, "_") || !cx_expect(q, "{")) return NULL;
+    n->name = cx_letter(q);
+    if (!cx_expect(q, "=")) return NULL;
+    n->a = cx_read_sum(t);
+    if (!cx_expect(q, "}") || !cx_expect(q, "^")) return NULL;
+    int group = cx_take(q, "{");
+    if (!cx_take(q, "\\infty")) { cx_halt(q, CX_LEAVE, "a finite sum: this chapter reads series, up to \\infty"); return NULL; }
+    if ((group && !cx_expect(q, "}")) || !cx_bind(t, n->name)) return NULL;
+    int outer = t->differential;
+    t->differential = 0;
+    n->body = cx_read_product(t);
+    t->differential = outer;
+    if (--t->bounds) cx_halt(q, CX_LEAVE, "a series inside another integral, residue, limit or series");
+    cx_settle(q, n);
+    return n;
+}
 /* Un fattore senza la sua potenza. */
 static CxNode *cx_read_primary(CxText *t) {
     Cx *q = t->q;
@@ -331308,6 +331411,7 @@ static CxNode *cx_read_primary(CxText *t) {
     if (cx_take(q, "\\operatorname{Res}")) return cx_read_point(t, CXN_RESIDUE);
     if (cx_take(q, "\\operatorname{ord}")) return cx_read_point(t, CXN_ZERO_ORDER);
     if (cx_take(q, "\\lim")) return cx_read_point(t, CXN_LIMIT);
+    if (cx_take(q, "\\sum")) return cx_read_series(t);
     if (cx_take(q, "\\exp")) return cx_node(q, CXN_POWER, cx_name_node(q, CX_NAME_E), cx_read_argument(t));
     for (size_t i = 0; i < sizeof cx_functions / sizeof *cx_functions; i++) if (cx_take(q, cx_functions[i].word)) {
         /* \sin^{2} z = (\sin z)^{2}; un esponente negativo, che per molti è la
@@ -331343,6 +331447,7 @@ static CxNode *cx_read_primary(CxText *t) {
 /* Un fattore con la sua potenza. */
 static CxNode *cx_read_factor(CxText *t) {
     CxNode *n = cx_read_primary(t);
+    if (n && !t->closed && cx_take(t->q, "!")) n = cx_node(t->q, CXN_FACTORIAL, n, NULL);
     while (n && cx_live(t->q) && !t->closed && cx_take(t->q, "^")) {
         cx_blank(t->q);
         const char *at = t->q->at;
@@ -331554,7 +331659,7 @@ static int cx_off_cut(Cx *q, CxValue v) {
     if ((cx_sign(q, re, &sign) && sign > 0) || cx_nonzero(q, cx_part(q, u, 1))) return 1;
     /* Se domina un termine positivo, u sta nel semipiano destro. */
     int lead = cx_dominated(q, u);
-    if (lead && cx_sign(q, (CxPoly){1, &u.term[lead - 1]}, &sign) && sign > 0) return 1;
+    if (lead > u.count || (lead > 0 && cx_sign(q, (CxPoly){1, &u.term[lead - 1]}, &sign) && sign > 0)) return 1;
     CxValue size = cx_modulus(q, cx_whole(q, u), cx_whole(q, cx_bar(q, u)));
     return cx_live(q) && cx_is_whole(q, size) && cx_nonzero(q, cx_sum(q, size.n, re, frac_int(1)));
 }
@@ -331584,6 +331689,30 @@ static int cx_smooth(Cx *q, const CxNode *n) {
     return cx_live(q);
 }
 /* Il valore dell'albero n, con le variabili legate in place. */
+/* 1 se v è un intero di modulo al più 200, scritto in *out: basta per gli indici, i passi e i
+ * fattoriali. */
+static int cx_whole_number(Cx *q, CxValue v, long long *out) {
+    Frac r = frac_int(0);
+    if (!cx_live(q) || !cx_is_whole(q, v)) return 0;
+    if (v.n.count) {
+        if (v.n.count > 1 || v.n.term->up || !cx_field_rational(q, v.n.term->c, &r)) return 0;
+        for (int k = 0; k < q->atoms; k++) if (v.n.term->e[k]) return 0;
+    }
+    if (!frac_is_int(r) || frac_is_big(r) || frac_num(r) > 200 || frac_num(r) < -200) return 0;
+    *out = frac_num(r);
+    return 1;
+}
+/* \arctan x per x reale. Teacher: 1 + ix ha la parte reale positiva, quindi il suo argomento
+ * principale è \arctan x, e \operatorname{Ln}(1+ix) - \operatorname{Ln}(1-ix) = 2i\arctan x. */
+static CxValue cx_arctan(Cx *q, CxValue v) {
+    CxValue bar = cx_conjugate(q, v), one = cx_rational(q, frac_int(1)), turned = cx_mul(q, v, cx_whole(q, cx_unit(q)));
+    if (cx_live(q) && !(cx_same(q, v.n, bar.n) && cx_same(q, v.d, bar.d))) cx_halt(q, CX_LEAVE, "the inverse tangent of a number that is not real");
+    if (cx_live(q) && !cx_is_whole(q, v)) cx_halt(q, CX_LEAVE, "an inverse tangent outside the supported constants");
+    if (!cx_live(q)) return v;
+    CxPoly up = cx_branch(q, cx_add(q, one, turned, 1).n, 0), down = cx_branch(q, cx_add(q, one, turned, -1).n, 0);
+    return cx_mul(q, cx_whole(q, cx_sum(q, up, down, frac_int(-1))), cx_whole(q, cx_scale(q, cx_unit(q), frac_make(-1, 2))));
+}
+/* Il valore dell'albero n; place porta le variabili legate. */
 static CxValue cx_eval(Cx *q, const CxNode *n, const CxPlace *place) {
     if (!cx_live(q) || !n) { cx_halt(q, CX_LEAVE, "the formula is not in the notation of complex functions"); return cx_zero(); }
     CxValue one = cx_rational(q, frac_int(1));
@@ -331643,7 +331772,14 @@ static CxValue cx_eval(Cx *q, const CxNode *n, const CxPlace *place) {
         return cx_modulus(q, v, bar);
     }
     case CXN_INFINITY: cx_halt(q, CX_LEAVE, "\\infty is not a complex number"); return one;
-    case CXN_ARCTAN: cx_halt(q, CX_LEAVE, "an inverse tangent outside a derivative"); return one;
+    case CXN_ARCTAN: return cx_arctan(q, cx_eval(q, n->a, place));
+    case CXN_FACTORIAL: {
+        CxValue v = cx_eval(q, n->a, place), out = one;
+        long long count;
+        if (!cx_whole_number(q, v, &count) || count < 0) { cx_halt(q, CX_LEAVE, "the factorial of a number that is not a small integer"); return one; }
+        for (long long k = 2; k <= count; k++) out = cx_mul(q, out, cx_rational(q, frac_int(k)));
+        return out;
+    }
     case CXN_DERIVATIVE:
         if (place) cx_halt(q, CX_LEAVE, "a derivative inside an integral, a residue or a limit");
         if (!cx_smooth(q, n->a)) return one;
@@ -332068,7 +332204,7 @@ static int cx_solve(Cx *q, CxPoly *c, int n, CxRoots *r) {
         if (!cx_nonzero(q, c[n])) return cx_halt(q, CX_DOUBT, "a leading coefficient is not known to be different from zero");
         if (n == 2) {
             CxPoly disc = cx_sum(q, cx_product(q, c[1], c[1]), cx_product(q, c[2], c[0]), frac_int(-4));
-            if (disc.count && !cx_exact_root(q, disc, &s) && !cx_principal(q, disc, frac_make(1, 2), &s)) return 0;
+            if (disc.count && !(disc.count > 2 && cx_exact_root(q, disc, 2, &s)) && !cx_principal(q, disc, frac_make(1, 2), &s)) return 0;
         }
         for (int sign = -1; sign <= 1; sign += 2) {
             CxValue v = cx_mul(q, cx_whole(q, cx_sum(q, cx_scale(q, c[n - 1], frac_int(-1)), s, frac_int(sign))), half);
@@ -332803,6 +332939,386 @@ static CxValue cx_real_integral(Cx *q, const CxNode *n, CxRoots *roots, CxPoles 
 }
 
 /* =============================================================================
+ * 506. LE SERIE
+ * =============================================================================
+ *
+ * A che cosa serve. Uno sviluppo di Taylor o di Laurent è un'uguaglianza fra una funzione e
+ * una serie, vera dove la serie converge:
+ *     \forall z \in \mathbb{C}\ (|z| < 1 \implies \sum_{n=1}^{\infty} nz^{n} = \frac{z}{(1-z)^{2}}).
+ * Qui la serie diventa un valore dell'anello, con le lettere dentro; allora i due lati si
+ * confrontano come tutti gli altri (504).
+ *
+ * 506a. IL TERMINE GENERALE. Con n = a + k e k = 0, 1, 2, \ldots il termine è una somma di membri
+ *     P(k)q^{k},  \frac{P(k)q^{k}}{(sk+f)!},  \frac{P(k)q^{k}}{sk+f},
+ * con s \ge 1 e f interi, P un polinomio e q un numero; q e i coefficienti di P contengono
+ * lettere. Un esponente \alpha k + \beta dà v^{\beta}(v^{\alpha})^{k}, senza dividere per v se \alpha e \beta non
+ * sono negativi: z^{n-1} con n \ge 1 ha senso anche per z = 0, dove z^{0} = 1 come in ogni serie
+ * di potenze. Seno e coseno sono due esponenziali, un prodotto di divisori lineari si separa
+ * in fratti semplici.
+ *
+ * 506b. LA CONVERGENZA. Il primo tipo converge se |q| < 1, il secondo sempre, il terzo se
+ * |q| \le 1 e q \ne 1 (criterio di Abel e Dirichlet). Con q = \frac{n}{d} la condizione |q| < 1 è
+ * d\overline{d} - n\overline{n} > 0, un segno come gli altri: viene dalle ipotesi. I membri con lo stesso q e
+ * lo stesso divisore si riuniscono prima, e quelli che si annullano non contano.
+ *
+ * 506c. LA SOMMA. Teacher.
+ * 1. P(k) = \sum_{j} d_{j}\binom{k}{j}, dove d_{j} = \Delta^{j}P(0) sono le differenze finite, e
+ *    \sum_{k}\binom{k}{j}q^{k} = \frac{q^{j}}{(1-q)^{j+1}}.
+ * 2. Con w^{s} = q si ha q^{k} = w^{t-f}, t = sk + f. Le potenze t(t-1)\cdots(t-j+1) tolgono fattori a
+ *    t!, e restano le somme di \frac{w^{u}}{u!} sugli u \equiv r modulo s. Le radici \omega dell'unità di
+ *    ordine s le scelgono, perché \sum_{l=0}^{s-1}\omega^{l(u-r)} è s se u \equiv r e 0 altrimenti:
+ *    \sum_{u \equiv r}\frac{w^{u}}{u!} = \frac{1}{s}\sum_{l=0}^{s-1}\omega^{-lr}e^{\omega^{l}w}.
+ * 3. Lo stesso con -\operatorname{Ln}(1-w) = \sum_{u\ge1}\frac{w^{u}}{u} al posto di e^{w}, per |w| \le 1 e w \ne 1: sul bordo vale
+ *    il teorema di Abel, e 1 - w non incontra il taglio perché la sua parte reale è \ge 0.
+ *    I membri con q = 1 convergono solo insieme, se \sum\frac{P_{i}}{s_{i}} = 0. Per x \to 1^{-} i termini
+ *    -\frac{1}{s_{i}}\operatorname{Ln}(1-x^{1/s_{i}}) lasciano allora \frac{\ln s_{i}}{s_{i}}.
+ * w si propone cercando la radice esatta di q, termine per termine; il certificato la porta, e
+ * chi controlla calcola solo w^{s}. */
+enum { CX_INDEX_DEGREE = 12, CX_MEMBERS = 40, CX_STEP = 48 };
+/* Il divisore di un membro: nessuno, (sk+f)!, sk+f; CX_TIMES_FACTORIAL sta sopra, in attesa di
+ * una divisione. */
+enum { CX_BARE, CX_OVER_FACTORIAL, CX_OVER_LINE, CX_TIMES_FACTORIAL };
+/* Un membro del termine generale: c[0] + c[1]k + \ldots + c[degree]k^{degree}, per ratio^{k}, diviso
+ * secondo kind con s = step e f = first. */
+typedef struct { int kind, step, first, degree; CxValue c[CX_INDEX_DEGREE + 1], ratio; } CxMember;
+/* Una somma di membri, due a due con kind, step, first o ratio diversi. */
+typedef struct { int count; const CxMember *part[CX_MEMBERS]; } CxGeneral;
+
+/* Il membro cq^{k}. */
+static CxMember *cx_member(Cx *q, CxValue c, CxValue ratio) {
+    CxMember *m = cx_room(q, 1, sizeof *m);
+    if (!m) return NULL;
+    memset(m, 0, sizeof *m);
+    m->c[0] = c; m->ratio = ratio;
+    return m;
+}
+/* 1 se i due valori sono uguali come frazioni. */
+static int cx_even(Cx *q, CxValue a, CxValue b) { return cx_same(q, cx_product(q, a.n, b.d), cx_product(q, b.n, a.d)); }
+/* Aggiunge scale m alla somma, riunendolo al membro simile se c'è. */
+static int cx_append(Cx *q, CxGeneral *g, const CxMember *m, CxValue scale) {
+    int i = 0;
+    CxMember *sum = m ? cx_member(q, m->c[0], m->ratio) : NULL;
+    if (!sum) return 0;
+    *sum = *m;
+    for (int j = 0; j <= sum->degree; j++) sum->c[j] = cx_mul(q, sum->c[j], scale);
+    for (; i < g->count; i++) {
+        const CxMember *p = g->part[i];
+        if (p->kind != m->kind || p->step != m->step || p->first != m->first || !cx_even(q, p->ratio, m->ratio)) continue;
+        for (int j = 0; j <= p->degree; j++) sum->c[j] = j <= sum->degree ? cx_add(q, sum->c[j], p->c[j], 1) : p->c[j];
+        if (p->degree > sum->degree) sum->degree = p->degree;
+        break;
+    }
+    if (!cx_live(q)) return 0;
+    while (sum->degree && !sum->c[sum->degree].n.count) sum->degree--;
+    if (i == CX_MEMBERS) return cx_halt(q, CX_LEAVE, "the term of a series is too long" RESOURCE_LIMIT(RESOURCE_SIZE));
+    if (sum->c[sum->degree].n.count) { g->count += i == g->count; g->part[i] = sum; }
+    else if (i < g->count) g->part[i] = g->part[--g->count];
+    return 1;
+}
+/* Aggiunge a out il prodotto di due membri. */
+static int cx_append_product(Cx *q, CxGeneral *out, const CxMember *a, const CxMember *b) {
+    const CxValue one = cx_rational(q, frac_int(1));
+    CxMember *m = cx_member(q, cx_rational(q, frac_int(0)), cx_mul(q, a->ratio, b->ratio));
+    if (!m) return 0;
+    if (a->degree + b->degree > CX_INDEX_DEGREE) return cx_halt(q, CX_LEAVE, "the degree in the index of a series is too large" RESOURCE_LIMIT(RESOURCE_DEGREE));
+    m->degree = a->degree + b->degree;
+    for (int i = 1; i <= m->degree; i++) m->c[i] = m->c[0];
+    for (int i = 0; i <= a->degree; i++) for (int j = 0; j <= b->degree; j++) m->c[i + j] = cx_add(q, m->c[i + j], cx_mul(q, a->c[i], b->c[j]), 1);
+    const CxMember *side[2] = {a, b};
+    if (!a->kind || !b->kind) {
+        const CxMember *with = side[!a->kind];
+        m->kind = with->kind; m->step = with->step; m->first = with->first;
+        return cx_append(q, out, m, one);
+    }
+    /* \frac{1}{(sk+f)(tk+g)} = \frac{1}{sg-tf}\left(\frac{s}{sk+f} - \frac{t}{tk+g}\right). */
+    long long gap = (long long)a->step * b->first - (long long)b->step * a->first;
+    if (a->kind != CX_OVER_LINE || b->kind != CX_OVER_LINE || !gap) return cx_halt(q, CX_LEAVE, "a series with a product of factorials or with a repeated divisor");
+    for (int i = 0; i < 2; i++) {
+        m->kind = CX_OVER_LINE; m->step = side[i]->step; m->first = side[i]->first;
+        if (!cx_append(q, out, m, cx_rational(q, frac_make(i ? -side[i]->step : side[i]->step, gap)))) return 0;
+    }
+    return 1;
+}
+/* Il prodotto di due somme; out può essere una delle due. */
+static int cx_general_product(Cx *q, const CxGeneral *a, const CxGeneral *b, CxGeneral *out) {
+    CxGeneral p = {.count = 0};
+    for (int i = 0; i < a->count; i++) for (int j = 0; j < b->count; j++) if (!cx_append_product(q, &p, a->part[i], b->part[j])) return 0;
+    *out = p;
+    return cx_live(q);
+}
+/* L'inverso di una somma, che deve essere un membro solo. Un polinomio in k si divide in
+ * fattori lineari sk + f a coefficienti interi, provando i numeri piccoli: chi non ne ha
+ * resta fuori. Nessun fattore si annulla per k \ge 0. */
+static int cx_general_inverse(Cx *q, const CxGeneral *g, CxGeneral *out) {
+    const CxMember *m = g->part[0];
+    CxMember *inverse;
+    if (!g->count) return cx_halt(q, CX_LEAVE, "a denominator is zero");
+    if (g->count > 1 || (m->kind && (m->kind != CX_TIMES_FACTORIAL || m->degree))) return cx_halt(q, CX_LEAVE, "a divisor in the term of a series is not a product of powers, linear factors and a factorial");
+    CxValue lead = cx_reverse(q, m->c[m->degree]);
+    if (!cx_live(q) || !(inverse = cx_member(q, lead, cx_reverse(q, m->ratio)))) return 0;
+    if (m->kind) { inverse->kind = CX_OVER_FACTORIAL; inverse->step = m->step; inverse->first = m->first; }
+    out->count = 0;
+    if (!cx_append(q, out, inverse, cx_rational(q, frac_int(1)))) return 0;
+    Frac c[CX_INDEX_DEGREE + 1];
+    int left = m->degree;
+    for (int i = 0; i <= left; i++) {
+        CxValue v = cx_mul(q, m->c[i], lead);
+        c[i] = frac_int(0);
+        if (cx_live(q) && v.n.count && !(cx_is_whole(q, v) && v.n.count == 1 && !v.n.term->up && !cx_has_letter(q, v.n.term) && !cx_contains(&v.n, 0) && cx_field_rational(q, v.n.term->c, &c[i])))
+            return cx_halt(q, CX_LEAVE, "a divisor in the term of a series has roots that are not rational");
+    }
+    for (int s = 1; s <= CX_STEP && left; s++) for (int f = -200; f <= 200 && left; f++) {
+        if (gcd128(s, f < 0 ? -f : f) != 1) continue;
+        for (;;) {
+            /* La divisione di Ruffini per k + \frac{f}{s}, e il resto. */
+            Frac at = frac_make(-f, s), quotient[CX_INDEX_DEGREE + 1], rest = c[left];
+            for (int i = left - 1; i >= 0; i--) { quotient[i] = rest; rest = frac_add(c[i], frac_mul(rest, at)); }
+            if (!left || !frac_is_zero(rest)) break;
+            if (f <= 0 && -f % s == 0) return cx_halt(q, CX_LEAVE, "a term of a series has a divisor equal to zero");
+            left--;
+            memcpy(c, quotient, (size_t)(left + 1) * sizeof *c);
+            /* k + \frac{f}{s} = \frac{sk+f}{s}. */
+            CxMember *line = cx_member(q, cx_rational(q, frac_int(s)), cx_rational(q, frac_int(1)));
+            if (!line) return 0;
+            line->kind = CX_OVER_LINE; line->step = s; line->first = f;
+            CxGeneral factor = {1, {line}};
+            if (!cx_general_product(q, out, &factor, out)) return 0;
+        }
+    }
+    return left ? cx_halt(q, CX_LEAVE, "a divisor in the term of a series has roots that are not small rational numbers") : cx_live(q);
+}
+static int cx_general(Cx *q, const CxNode *n, int name, long long start, CxGeneral *out);
+/* Legge n come rate k + first, con rate e first senza k. */
+static int cx_linear(Cx *q, const CxNode *n, int name, long long start, CxValue *rate, CxValue *first) {
+    CxGeneral g;
+    *rate = *first = cx_rational(q, frac_int(0));
+    if (!cx_general(q, n, name, start, &g)) return 0;
+    if (!g.count) return 1;
+    const CxMember *m = g.part[0];
+    if (g.count > 1 || m->kind || m->degree > 1 || !cx_even(q, m->ratio, cx_rational(q, frac_int(1)))) return cx_halt(q, CX_LEAVE, "an exponent, an angle or a factorial in a series is not linear in the index");
+    *first = m->c[0];
+    if (m->degree) *rate = m->c[1];
+    return 1;
+}
+/* v^{e} dentro una serie: 0^{0} = 1, il primo termine di \sum z^{n} per z = 0. */
+static CxValue cx_series_power(Cx *q, CxValue v, CxValue e) { return cx_live(q) && !e.n.count ? cx_rational(q, frac_int(1)) : cx_raise(q, v, e); }
+/* Il termine n come somma di membri, con name = start + k. */
+static int cx_general(Cx *q, const CxNode *n, int name, long long start, CxGeneral *out) {
+    const CxValue one = cx_rational(q, frac_int(1));
+    CxGeneral a = {.count = 0}, b = {.count = 0};
+    CxValue rate, first;
+    long long step = 0, from = 0;
+    out->count = 0;
+    if (!cx_live(q) || !n) return 0;
+    if (!cx_mentions(n, name)) return cx_append(q, out, cx_member(q, cx_eval(q, n, NULL), one), one);
+    switch (n->kind) {
+    case CXN_NAME: {
+        CxMember *m = cx_member(q, cx_rational(q, frac_int(start)), one);
+        if (m) { m->degree = 1; m->c[1] = one; }
+        return cx_append(q, out, m, one);
+    }
+    case CXN_BAR:
+        /* k è reale: si coniugano i coefficienti e q. */
+        if (!cx_general(q, n->a, name, start, &a)) return 0;
+        for (int i = 0; i < a.count; i++) {
+            CxMember m = *a.part[i];
+            for (int j = 0; j <= m.degree; j++) m.c[j] = cx_conjugate(q, m.c[j]);
+            m.ratio = cx_conjugate(q, m.ratio);
+            if (!cx_append(q, out, &m, one)) return 0;
+        }
+        return cx_live(q);
+    case CXN_ADD: case CXN_SUB:
+        if (!cx_general(q, n->a, name, start, out) || !cx_general(q, n->b, name, start, &b)) return 0;
+        for (int i = 0; i < b.count; i++) if (!cx_append(q, out, b.part[i], cx_rational(q, frac_int(n->kind == CXN_ADD ? 1 : -1)))) return 0;
+        return 1;
+    case CXN_MUL: return cx_general(q, n->a, name, start, &a) && cx_general(q, n->b, name, start, &b) && cx_general_product(q, &a, &b, out);
+    case CXN_OVER: return cx_general(q, n->a, name, start, &a) && cx_general(q, n->b, name, start, &b) && cx_general_inverse(q, &b, &b) && cx_general_product(q, &a, &b, out);
+    case CXN_POWER:
+        if (cx_is_base(n->a) || !cx_mentions(n->a, name)) {
+            if (!cx_linear(q, n->b, name, start, &rate, &first)) return 0;
+            if (cx_is_base(n->a)) return cx_append(q, out, cx_member(q, cx_exponential(q, first), cx_exponential(q, rate)), one);
+            CxValue v = cx_eval(q, n->a, NULL);
+            return cx_append(q, out, cx_member(q, cx_series_power(q, v, first), cx_series_power(q, v, rate)), one);
+        }
+        if (!cx_mentions(n->b, name) && !cx_whole_number(q, cx_eval(q, n->b, NULL), &step)) cx_halt(q, CX_LEAVE, "a power of the index of a series that is not a small integer");
+        if (cx_mentions(n->b, name)) cx_halt(q, CX_LEAVE, "the index of a series is both in a base and in its exponent");
+        if (!cx_general(q, n->a, name, start, &a) || (cx_live(q) && step < 0 && !cx_general_inverse(q, &a, &a)) || !cx_append(q, out, cx_member(q, one, one), one)) return 0;
+        for (long long k = 0; k < (step < 0 ? -step : step); k++) if (!cx_general_product(q, out, &a, out)) return 0;
+        return 1;
+    case CXN_SIN: case CXN_COS: case CXN_SINH: case CXN_COSH:
+        /* \cos u = \frac{1}{2}(e^{iu} + e^{-iu}), \sin u = -\frac{i}{2}(e^{iu} - e^{-iu}); \cosh e \sinh senza i. */
+        if (!cx_linear(q, n->a, name, start, &rate, &first)) return 0;
+        for (int side = 1; side >= -1; side -= 2) {
+            int round = n->kind == CXN_SIN || n->kind == CXN_COS, odd = n->kind == CXN_SIN || n->kind == CXN_SINH;
+            CxValue turn = cx_whole(q, cx_scale(q, round ? cx_unit(q) : one.n, frac_int(side))),
+                    half = cx_whole(q, cx_scale(q, n->kind == CXN_SIN ? cx_unit(q) : one.n, frac_make(n->kind == CXN_SIN ? -side : odd ? side : 1, 2)));
+            if (!cx_append(q, out, cx_member(q, cx_exponential(q, cx_mul(q, turn, first)), cx_exponential(q, cx_mul(q, turn, rate))), half)) return 0;
+        }
+        return 1;
+    case CXN_FACTORIAL: {
+        if (!cx_linear(q, n->a, name, start, &rate, &first)) return 0;
+        if (!cx_whole_number(q, rate, &step) || !cx_whole_number(q, first, &from) || step < 1 || step > CX_STEP || from < 0) return cx_halt(q, CX_LEAVE, "the factorial of a number that is not a small positive multiple of the index plus an integer");
+        CxMember *m = cx_member(q, one, one);
+        if (m) { m->kind = CX_TIMES_FACTORIAL; m->step = (int)step; m->first = (int)from; }
+        return cx_append(q, out, m, one);
+    }
+    default: return cx_halt(q, CX_LEAVE, "the term of a series contains the index in a way that is not supported");
+    }
+}
+/* 1 se p \ge 0 perché è il prodotto di un'ipotesi A \ge 0, o A > 0, per un fattore mai negativo: da |z| \le 1 segue
+ * 1 - |z|^{2} = (1 - |z|)(1 + |z|) \ge 0, dove il segno certo non c'è perché 1 - |z| può essere zero. */
+static int cx_bounded_below(Cx *q, CxPoly p) {
+    int rules = q->rules, found = 0;
+    q->rules = 0;   /* una regola riscriverebbe subito s^{2} */
+    p = cx_unfold_all(q, p);
+    for (int k = 0; k < q->facts && !q->shifted && !q->sampling && !found && cx_live(q); k++) {
+        CxPoly s;
+        found = (q->fact[k].kind == CX_LEAST || q->fact[k].kind == CX_MORE) && q->fact[k].now.count > 1 && cx_quotient(q, p, q->fact[k].now, &s) && cx_never_negative(q, s);
+    }
+    q->rules = rules;
+    return found && cx_live(q);
+}
+/* 1 se |v| \le 1 per tutti i valori delle lettere, < 1 con strict. */
+static int cx_shrinks(Cx *q, CxValue v, int strict) {
+    int sign;
+    CxPoly gap = cx_sum(q, cx_product(q, v.d, cx_bar(q, v.d)), cx_product(q, v.n, cx_bar(q, v.n)), frac_int(-1));
+    if (!cx_live(q)) return 0;
+    if (!gap.count) return !strict;
+    return (cx_sign(q, gap, &sign) && sign >= strict) || (!strict && (cx_never_negative(q, gap) || cx_bounded_below(q, gap)));
+}
+/* Il valore di P in k = x. */
+static CxValue cx_member_at(Cx *q, const CxMember *m, Frac x) {
+    CxValue v = m->c[m->degree];
+    for (int i = m->degree - 1; i >= 0; i--) v = cx_add(q, m->c[i], cx_mul(q, v, cx_rational(q, x)), 1);
+    return v;
+}
+/* Mette in d le differenze finite \Delta^{j}g(0), j = 0, \ldots, degree, di g(t) = P(\frac{t-f}{s}). */
+static void cx_differences(Cx *q, const CxMember *m, CxValue *d, int s, int f) {
+    for (int j = 0; j <= m->degree; j++) d[j] = cx_member_at(q, m, frac_make(j - f, s));
+    for (int j = 1; j <= m->degree; j++) for (int i = m->degree; i >= j; i--) d[i] = cx_add(q, d[i], d[i - 1], -1);
+}
+/* \sum_{k} P(k)q^{k} (506c, 1). */
+static CxValue cx_sum_powers(Cx *q, const CxMember *m) {
+    CxValue d[CX_INDEX_DEGREE + 1], total = cx_rational(q, frac_int(0));
+    if (!m->ratio.n.count) return m->c[0];
+    if (!cx_shrinks(q, m->ratio, 1)) { cx_halt(q, CX_DOUBT, "a series is not known to converge: the ratio of its terms is not known to have a modulus smaller than 1"); return total; }
+    /* 1 - q \ne 0 perché |q| < 1. */
+    CxValue under = cx_inverse(q, cx_add(q, cx_rational(q, frac_int(1)), m->ratio, -1)), step = cx_mul(q, m->ratio, under);
+    cx_differences(q, m, d, 1, 0);
+    for (int j = 0; j <= m->degree; j++) { total = cx_add(q, total, cx_mul(q, d[j], under), 1); under = cx_mul(q, under, step); }
+    return total;
+}
+/* w con w^{s} = q, annotata in found per il certificato quando s > 1. */
+static int cx_series_root(Cx *q, CxValue ratio, int s, CxPoly *w, CxRoots *found) {
+    if (!cx_is_whole(q, ratio)) return cx_live(q) && cx_halt(q, CX_LEAVE, "the ratio of a series with factorials or linear divisors is not a polynomial");
+    *w = ratio.n;
+    if (s == 1) return cx_live(q);
+    if (cx_want(q, s) || !cx_live(q)) return 0;
+    if (!cx_exact_root(q, ratio.n, s, w)) return cx_live(q) && cx_halt(q, CX_LEAVE, "a root of the ratio of a series is not in the field of the constants");
+    if (found->count == CX_ROOTS) return cx_halt(q, CX_LEAVE, "too many series" RESOURCE_LIMIT(RESOURCE_SIZE));
+    found->root[found->count++] = (CxRoot){.at = *w};
+    return 1;
+}
+/* \sum \frac{w^{u}}{u!}, o \sum \frac{w^{u}}{u} se logs, sugli u \ge from con u \equiv from modulo s (506c, 2 e 3). Con unit w = 1, e
+ * manca il termine -\frac{1}{s}\operatorname{Ln}(1-x^{1/s}), di cui resta \frac{\ln s}{s}. */
+static CxPoly cx_lacunary(Cx *q, CxPoly w, int s, int from, int logs, int unit) {
+    CxPoly total = {0, NULL}, one = cx_number(q, frac_int(1)), power = one;
+    int r = (from % s + s) % s;
+    for (int l = 0; l < s && cx_live(q); l++) {
+        long long turn = (long long)q->order / s * l;
+        CxPoly x = cx_product(q, w, cx_constant(q, cx_turn(q, turn)));
+        CxPoly y = !logs ? cx_exp(q, x) : unit && !l ? cx_scale(q, cx_ln_rational(q, frac_int(s)), frac_int(1)) : cx_scale(q, cx_branch(q, cx_sum(q, one, x, frac_int(-1)), 0), frac_int(-1));
+        total = cx_sum(q, total, cx_product(q, y, cx_constant(q, cx_turn(q, -turn * r))), frac_make(1, s));
+    }
+    Frac under = frac_int(1);
+    for (int u = 0; u < from && cx_live(q); u++) {
+        if (u) { power = cx_product(q, power, w); under = logs ? frac_int(u) : frac_mul(under, frac_int(u)); }
+        if (u % s == r && (u || !logs)) total = cx_sum(q, total, power, frac_div(frac_int(-1), under));
+    }
+    return total;
+}
+/* \frac{c}{w^{f}}. Se la divisione riesce e il quoziente non ha sotto una lettera che può annullarsi, c =
+ * dw^{f} vale per ogni valore delle lettere e il quoziente d serve anche dove w = 0;
+ * altrimenti w deve essere certamente diverso da zero. */
+static CxValue cx_strip(Cx *q, CxValue c, CxPoly w, int f) {
+    CxPoly d, power;
+    if (!f || !cx_live(q) || !c.n.count) return c;
+    power = cx_power(q, w, f);
+    int split = q->split, fine = cx_quotient(q, c.n, power, &d);
+    for (int i = 0; fine && i < d.count; i++) for (int k = 3; k < q->atoms; k++) if (d.term[i].e[k] < 0 && !cx_nonzero(q, cx_atom(q, k))) fine = 0;
+    q->split = split;
+    return fine ? (CxValue){d, c.d} : cx_mul(q, c, cx_reverse(q, cx_whole(q, power)));
+}
+/* \sum_{k}\frac{P(k)q^{k}}{(sk+f)!}. */
+static CxValue cx_sum_factorials(Cx *q, const CxMember *m, CxRoots *found) {
+    const int s = m->step, f = m->first;
+    CxValue d[CX_INDEX_DEGREE + 1], total = cx_rational(q, frac_int(0));
+    CxPoly w, up = cx_number(q, frac_int(1));
+    Frac under = frac_int(1);
+    if (!cx_series_root(q, m->ratio, s, &w, found)) return total;
+    cx_differences(q, m, d, s, f);
+    /* P = \sum_{j}\frac{d_{j}}{j!}t(t-1)\cdots(t-j+1), con t = sk + f. */
+    for (int j = 0; j <= m->degree && cx_live(q); j++) {
+        if (j) { up = cx_product(q, up, w); under = frac_mul(under, frac_int(j)); }
+        CxPoly rest = cx_scale(q, cx_product(q, up, cx_lacunary(q, w, s, f - j, 0, 0)), frac_div(frac_int(1), under));
+        total = cx_add(q, total, cx_mul(q, cx_strip(q, d[j], w, f), cx_whole(q, rest)), 1);
+    }
+    return total;
+}
+/* \sum_{k}\frac{Rq^{k}}{sk+f}, R costante. Con unit q = 1, e si dà solo la parte di questo membro. */
+static CxValue cx_sum_line(Cx *q, const CxMember *m, CxRoots *found, int unit) {
+    CxValue total = cx_rational(q, frac_int(0)), c = m->c[0];
+    int s = m->step, f = m->first;
+    CxPoly w = cx_number(q, frac_int(1));
+    if (!unit && (!cx_shrinks(q, m->ratio, 0) || !cx_nonzero(q, cx_add(q, cx_rational(q, frac_int(1)), m->ratio, -1).n))) {
+        cx_halt(q, CX_DOUBT, "a series is not known to converge: the ratio of its terms is not known to have a modulus at most 1 and to be different from 1");
+        return total;
+    }
+    /* I primi termini, finché sk + f < 0. */
+    for (; f < 0 && cx_live(q); f += s) { total = cx_add(q, total, cx_mul(q, c, cx_rational(q, frac_make(1, f))), 1); c = cx_mul(q, c, m->ratio); }
+    if (!unit && !cx_series_root(q, m->ratio, s, &w, found)) return total;
+    return cx_add(q, total, cx_mul(q, cx_strip(q, c, w, f), cx_whole(q, cx_lacunary(q, w, s, f, 1, unit))), 1);
+}
+/* Il valore della serie n; found riceve le radici w. */
+static CxValue cx_series(Cx *q, const CxNode *n, CxRoots *found) {
+    const CxValue one = cx_rational(q, frac_int(1));
+    CxValue total = cx_rational(q, frac_int(0)), balance = total;
+    CxGeneral g, plain = {.count = 0};
+    long long start;
+    found->count = 0;
+    if (!cx_whole_number(q, cx_eval(q, n->a, NULL), &start)) { cx_halt(q, CX_LEAVE, "the first index of a series is not a small integer"); return total; }
+    if (!cx_general(q, n->body, n->name, start, &g)) return total;
+    for (int i = 0; i < g.count && cx_live(q); i++) {
+        CxMember m = *g.part[i];
+        if (m.kind == CX_BARE) { cx_append(q, &plain, &m, one); continue; }
+        if (m.kind == CX_TIMES_FACTORIAL) { cx_halt(q, CX_LEAVE, "a series with a factorial that does not divide"); break; }
+        if (!m.ratio.n.count) {
+            /* q = 0: resta il termine con k = 0. */
+            CxValue under = cx_eval(q, cx_node(q, CXN_FACTORIAL, cx_number_node(q, frac_int(m.first)), NULL), NULL);
+            total = cx_add(q, total, cx_mul(q, m.c[0], cx_reverse(q, m.kind == CX_OVER_LINE ? cx_rational(q, frac_int(m.first)) : under)), 1);
+            continue;
+        }
+        if (m.kind == CX_OVER_FACTORIAL) { total = cx_add(q, total, cx_sum_factorials(q, &m, found), 1); continue; }
+        /* P(k) = Q(k)(sk+f) + R: Q è un membro senza divisore. */
+        CxMember quotient = {.kind = CX_BARE, .degree = m.degree - 1, .ratio = m.ratio};
+        CxValue rest = m.c[m.degree];
+        for (int j = m.degree - 1; j >= 0; j--) {
+            quotient.c[j] = cx_mul(q, rest, cx_rational(q, frac_make(1, m.step)));
+            rest = cx_add(q, m.c[j], cx_mul(q, rest, cx_rational(q, frac_make(-m.first, m.step))), 1);
+        }
+        if (m.degree && !cx_append(q, &plain, &quotient, one)) break;
+        m.degree = 0; m.c[0] = rest;
+        if (!rest.n.count) continue;
+        int unit = cx_even(q, m.ratio, one);
+        if (unit) balance = cx_add(q, balance, cx_mul(q, rest, cx_rational(q, frac_make(1, m.step))), 1);
+        total = cx_add(q, total, cx_sum_line(q, &m, found, unit), 1);
+    }
+    if (cx_live(q) && balance.n.count) cx_halt(q, CX_DOUBT, "a series is not known to converge: its terms are not known to decrease faster than 1/n");
+    for (int i = 0; i < plain.count && cx_live(q); i++) total = cx_add(q, total, cx_sum_powers(q, plain.part[i]), 1);
+    return total;
+}
+
+/* =============================================================================
  * 503. LA SCRITTURA DI UN VALORE COMPLESSO
  * =============================================================================
  *
@@ -333115,7 +333631,7 @@ static struct { int count; CxNote *note[CX_NODES]; } cx_notes;
 static void cx_settle(Cx *q, CxNode *n) {
     if (!cx_live(q) || q->empty) return;
     CxNote *note = cx_room(q, 1, sizeof *note);
-    if (!note || cx_notes.count == CX_NODES) { cx_halt(q, CX_LEAVE, "too many integrals, residues and limits" RESOURCE_LIMIT(RESOURCE_SIZE)); return; }
+    if (!note || cx_notes.count == CX_NODES) { cx_halt(q, CX_LEAVE, "too many integrals, residues, limits and series" RESOURCE_LIMIT(RESOURCE_SIZE)); return; }
     memset(note, 0, sizeof *note);
     note->node = n;
     cx_notes.note[cx_notes.count++] = note;
@@ -333126,6 +333642,7 @@ static void cx_settle(Cx *q, CxNode *n) {
         return;
     }
     if (n->kind == CXN_REAL) { n->value = cx_real_integral(q, n, &note->roots, &note->poles, &note->way); return; }
+    if (n->kind == CXN_SERIES) { n->value = cx_series(q, n, &note->roots); return; }
     CxPoly top, bottom, series[CX_SERIES];
     int far = n->a && n->a->kind == CXN_INFINITY, order;
     if (!far) note->at = cx_point(q, n->a);
@@ -333776,6 +334293,7 @@ static int cx_try(Cx *q, int turn) {
     static const int top[] = {1, 2, 1, 3, 1, -1, -2, -1}, bottom[] = {1, 1, 2, 1, 3, 1, 1, 2}, share[] = {6, 4, 8, 3, 9, 2, 10, 1};
     /* Punti (x + iy)/d, alcuni di modulo 1. */
     static const int plane[][3] = {{3, 4, 5}, {1, 1, 1}, {0, 1, 1}, {2, -1, 1}, {1, 1, 2}, {-4, 3, 5}, {-1, 2, 3}, {-1, 0, 1}, {1, 0, 2}, {5, -12, 13}, {-2, -1, 1}, {1, 0, 1}, {0, -1, 1}, {0, 0, 1}, {2, 0, 1}, {0, 1, 2}};
+    static const int scale[][2] = {{1, 1}, {4, 1}, {1, 3}, {15, 1}, {2, 1}};
     CxPoly value;
     int rest = turn < 64 ? turn : (int)(((unsigned)turn * 2654435761u) >> 8 & 0xffffff);
     q->sampling = 1;
@@ -333783,7 +334301,9 @@ static int cx_try(Cx *q, int turn) {
         static const int origin[] = {0, 0, 1};
         const int *at = turn == 64 ? origin : plane[(rest + 3 * k) % (int)(sizeof plane / sizeof *plane)];
         if (q->atom[k].pin) { if (!cx_at_sample(q, *q->atom[k].pin, &value) || !cx_put_point(q, k, value)) return 0; continue; }
-        for (int j = 0; j < 2; j++) { CxAtom *a = &q->atom[j ? q->atom[k].mate : k]; a->sample = frac_make(at[0], at[2]); a->imaginary = frac_make(at[1], at[2]); }
+        /* Dopo lo zero anche punti più lontani e più vicini: |z| > 3 non ne ha nella lista. */
+        const int *by = scale[turn > 64 ? turn % 5 : 0];
+        for (int j = 0; j < 2; j++) { CxAtom *a = &q->atom[j ? q->atom[k].mate : k]; a->sample = frac_make(at[0] * by[0], at[2] * by[1]); a->imaginary = frac_make(at[1] * by[0], at[2] * by[1]); }
         rest /= turn < 64 ? 2 : (int)(sizeof plane / sizeof *plane);
     } else if (q->atom[k].kind == CX_REAL && !q->atom[k].zero) {
         CxAtom *a = &q->atom[k];
@@ -333940,6 +334460,15 @@ static void cx_explain(Cx *q) {
             }
         } else if (n->kind == CXN_REAL) {
             if (!cx_explain_real(q, note, k + 1)) return;
+        } else if (n->kind == CXN_SERIES) {
+            char index[32];
+            cx_letter_text(n->name, index);
+            proof_add("\\textbf{Series %d.} The term is a sum of pieces $P(%s)q^{%s}$, alone or divided by a factorial or by a linear factor. "
+                      "Each piece without a divisor has $|q|<1$, and $\\sum_{k\\ge0}\\binom{k}{j}q^{k}=\\frac{q^{j}}{(1-q)^{j+1}}$. ", k + 1, index, index);
+            for (int j = 0; j < note->roots.count; j++) {
+                if (!cx_write(q, cx_whole(q, note->roots.root[j].at), text, sizeof text)) return;
+                proof_add("With $w=%s$ a power of $w$ is the ratio of a piece, and the roots of unity select its terms in the series of the exponential or of the logarithm. ", text);
+            }
         } else {
             proof_add("\\textbf{Expansion %d.} Put $%c=%s$ and expand numerator and denominator in powers of $w$. ", k + 1, n->name < 256 ? n->name : 'z',
                       n->a->kind == CXN_INFINITY ? "1/w" : "a+w");
@@ -333967,8 +334496,22 @@ static int cx_block(Cx *q) {
         if (!cx_write(q, cx_whole(q, q->branch[k].value), text, sizeof text)) return 0;
         cert_add("value %s\n", text);
     }
+    /* I punti esclusi dalle ipotesi vengono prima dei calcoli, che possono dividere per z - a. */
+    for (int k = 0; k < q->facts; k++) if (q->fact[k].excluded) {
+        CxPoly at = cx_sum(q, cx_atom(q, q->fact[k].excluded), q->fact[k].p, frac_int(-1));
+        if (!cx_write(q, cx_whole(q, at), text, sizeof text)) return 0;
+        cert_add("apart %d %s\n", q->atom[q->fact[k].excluded].place, text);
+    }
     for (int k = 0; k < cx_notes.count; k++) {
         const CxNote *note = cx_notes.note[k];
+        if (note->node->kind == CXN_SERIES) {
+            /* Le radici w del rapporto delle serie con fattoriali o divisori lineari (506c). */
+            for (int j = 0; j < note->roots.count; j++) {
+                if (!cx_write(q, cx_whole(q, note->roots.root[j].at), text, sizeof text)) return 0;
+                cert_add("base %s\n", text);
+            }
+            continue;
+        }
         if (note->node->kind == CXN_REAL) {
             cert_add("real %d %d %d\n", note->way.form, note->way.part, note->roots.count);
             if (note->way.form == CX_FORM_WAVE) {
@@ -333991,11 +334534,6 @@ static int cx_block(Cx *q) {
             if (!cx_write(q, at, text, sizeof text)) return 0;
             cert_add("%s %s\n", r->wave ? "start" : "root", text);
         }
-    }
-    for (int k = 0; k < q->facts; k++) if (q->fact[k].excluded) {
-        CxPoly at = cx_sum(q, cx_atom(q, q->fact[k].excluded), q->fact[k].p, frac_int(-1));
-        if (!cx_write(q, cx_whole(q, at), text, sizeof text)) return 0;
-        cert_add("apart %d %s\n", q->atom[q->fact[k].excluded].place, text);
     }
     if (q->early) cert_add("at\n");
     for (int k = 3; q->sampling && k < q->atoms; k++) {
@@ -334035,12 +334573,15 @@ static int cx_ours(const char *text) {
     return 0;
 }
 /* 1 se la formula, che nessun altro metodo ha deciso con un certificato, può essere di
- * questi capitoli: un integrale fra due estremi, un'uguaglianza fra numeri complessi, o
+ * questi capitoli: un integrale fra due estremi, una serie, un'uguaglianza fra numeri complessi, o
  * fra costanti senza quantificatori. La lettura dice poi se lo è davvero. */
 static int cx_late_ours(const char *text) {
-    static const char *const others[] = {"\\sum", "\\lim", "\\exists", "\\prod"}, *const marks[] = {"\\int_", "\\mathbb{C}", "\\operatorname{Re}", "\\operatorname{Im}", "\\overline"};
+    static const char *const others[] = {"\\lim", "\\exists", "\\prod"},
+                      *const marks[] = {"\\sum", "\\int_", "\\mathbb{C}", "\\operatorname{Re}", "\\operatorname{Im}", "\\overline"};
     if (cx_ours(text)) return 0;
     for (size_t i = 0; i < sizeof others / sizeof *others; i++) if (strstr(text, others[i])) return 0;
+    /* Una somma finita non è di questi capitoli, una serie sì (506). */
+    if (strstr(text, "\\sum") && !strstr(text, "\\infty}") && !strstr(text, "^\\infty")) return 0;
     for (size_t i = 0; i < sizeof marks / sizeof *marks; i++) if (strstr(text, marks[i])) return 1;
     /* La lettera i da sola, fuori dai comandi. */
     for (const char *p = text; *p;) {

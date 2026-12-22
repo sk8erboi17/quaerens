@@ -577,6 +577,7 @@
  *       17cx.3 test_complex_real_integrals
  *       17cx.4 test_complex_identities
  *       17cx.5 test_complex_holomorphy
+ *       17cx.6 test_complex_series
  *   18. Il documento finale
  *       18.1 test_compact_steps
  *       18.2 test_function_study
@@ -1235,6 +1236,7 @@
  *       25.731 test_complex_real_certificates
  *       25.732 test_complex_identity_certificates
  *       25.733 test_complex_holomorphy_certificates
+ *       25.734 test_complex_series_certificates
  *   26. I grafici
  *       26.1 test_plot
  *   27. Le fondamenta comuni
@@ -46110,6 +46112,20 @@ static int test_complex_holomorphy(void) {
     static const char *const parts[80] = {NULL};
     return test_checked_block("complex_holomorphy", "certificate complex-value\n",
                               "PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPFFFFFFFFFFFFFFFFFFFFFNNNNXX", parts);
+}
+
+/* -----------------------------------------------------------------------------
+ * 17cx.6 test_complex_series
+ * -----------------------------------------------------------------------------
+ *
+ * Serie di potenze e di Laurent con la loro somma: 32 enunciati veri, 3 richieste, 14 falsi,
+ * 10 che restano non dimostrati perché la serie non converge ovunque o un lato non è definito, e 3
+ * fuori dalla famiglia. Una serie divergente non ha mai una somma, nemmeno quella formale.
+ */
+static int test_complex_series(void) {
+    static const char *const parts[62] = {NULL};
+    return test_checked_block_using("complex_series", "certificate complex-value\n",
+                                    "PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPSSSFFFFFFFFFFFFFFNNNNNNNNNNXXX", parts, NULL, 1);
 }
 
 #endif
@@ -258233,6 +258249,56 @@ static int test_complex_holomorphy_certificates(void) {
     return complex_value_cases(cases, sizeof cases / sizeof *cases);
 }
 
+/* -----------------------------------------------------------------------------
+ * 25.734 test_complex_series_certificates
+ * -----------------------------------------------------------------------------
+ *
+ * Certificati complex-value delle serie (capitolo 500 di checker.c, 500n). Sono respinti: una
+ * serie che diverge per qualche valore permesso, anche se la sua somma formale torna, un termine
+ * non definito, una base che non genera i rapporti del termine, un indice di partenza spostato,
+ * un altro ramo del logaritmo, un punto in cui la serie non converge.
+ */
+static int test_complex_series_certificates(void) {
+    static const ComplexValueCase cases[] = {
+        {1, "a geometric series", "\\forall z\\in\\mathbb{C}\\ (|z|<1\\implies\\sum_{n=0}^{\\infty}z^{n}=\\frac{1}{1-z})", "true", "order 4\n"},
+        {1, "a geometric series outside a disc", "\\forall z\\in\\mathbb{C}\\ (|z|>3\\implies\\sum_{n=0}^{\\infty}\\frac{3^{n}}{z^{n+1}}=\\frac{1}{z-3})", "true", "order 4\n"},
+        {1, "the exponential series", "\\forall z\\in\\mathbb{C}\\ \\sum_{n=0}^{\\infty}\\frac{z^{n}}{n!}=e^{z}", "true", "order 4\n"},
+        {1, "the sine series with its base", "\\forall z\\in\\mathbb{C}\\ \\sum_{n=0}^{\\infty}\\frac{(-1)^{n}z^{2n+1}}{(2n+1)!}=\\sin z", "true", "order 4\nbase iz\n"},
+        {1, "the logarithmic series", "\\forall z\\in\\mathbb{C}\\ (|z|<1\\implies\\sum_{n=1}^{\\infty}\\frac{z^{n}}{n}=-\\ln(1-z))", "true", "order 4\n"},
+        {1, "the logarithmic series on the edge", "\\forall z\\in\\mathbb{C}\\ (|z|\\le 1\\land z\\ne 1\\implies\\sum_{n=1}^{\\infty}\\frac{z^{n}}{n}=-\\ln(1-z))", "true", "order 4\n"},
+        {1, "the series of Leibniz", "\\sum_{n=0}^{\\infty}\\frac{(-1)^{n}}{2n+1}=\\frac{\\pi}{4}", "true", "order 8\nbranch 0 1 - i\nvalue \\frac{\\ln 2}{2} - \\frac{\\pi}{4}i\nbranch 0 1 + i\nvalue \\frac{\\ln 2}{2} + \\frac{\\pi}{4}i\nbase i\n"},
+        {1, "a telescoping series", "\\sum_{n=1}^{\\infty}\\frac{1}{n(n+1)}=1", "true", "order 4\n"},
+        {1, "a wrong sum", "\\sum_{n=0}^{\\infty}\\frac{1}{2^{n}}=3", "false", "order 4\n"},
+
+        {0, "a wrong sum declared right", "\\sum_{n=0}^{\\infty}\\frac{1}{2^{n}}=3", "true", "order 4\n"},
+        {0, "a right sum declared wrong", "\\sum_{n=0}^{\\infty}\\frac{1}{2^{n}}=2", "false", "order 4\n"},
+        {0, "a geometric series without a hypothesis", "\\forall z\\in\\mathbb{C}\\ \\sum_{n=0}^{\\infty}z^{n}=\\frac{1}{1-z}", "true", "order 4\n"},
+        {0, "a geometric series on the closed disc", "\\forall z\\in\\mathbb{C}\\ (|z|\\le 1\\implies\\sum_{n=0}^{\\infty}z^{n}=\\frac{1}{1-z})", "true", "order 4\n"},
+        {0, "a geometric series on the closed disc without one point", "\\forall z\\in\\mathbb{C}\\ (|z|\\le 1\\land z\\ne 1\\implies\\sum_{n=0}^{\\infty}z^{n}=\\frac{1}{1-z})", "true", "order 4\n"},
+        {0, "a geometric series on a larger disc", "\\forall z\\in\\mathbb{C}\\ (|z|<2\\implies\\sum_{n=0}^{\\infty}z^{n}=\\frac{1}{1-z})", "true", "order 4\n"},
+        {0, "a geometric series outside its disc", "\\forall z\\in\\mathbb{C}\\ (|z|>1\\implies\\sum_{n=0}^{\\infty}z^{n}=\\frac{1}{1-z})", "true", "order 4\n"},
+        {0, "the harmonic series", "\\sum_{n=1}^{\\infty}\\frac{1}{n}=2", "true", "order 4\n"},
+        {0, "the harmonic series refuted without a sum", "\\sum_{n=1}^{\\infty}\\frac{1}{n}=2", "false", "order 4\n"},
+        {0, "a formal sum of the powers of two", "\\sum_{n=0}^{\\infty}2^{n}=-1", "true", "order 4\n"},
+        {0, "a formal sum of alternating units", "\\sum_{n=0}^{\\infty}(-1)^{n}=\\frac{1}{2}", "true", "order 4\n"},
+        {0, "a formal sum of the integers", "\\sum_{n=1}^{\\infty}n=-\\frac{1}{12}", "true", "order 4\n"},
+        {0, "a wrong starting index", "\\forall z\\in\\mathbb{C}\\ (|z|<1\\implies\\sum_{n=1}^{\\infty}z^{n}=\\frac{1}{1-z})", "true", "order 4\n"},
+        {0, "a shifted exponential series", "\\forall z\\in\\mathbb{C}\\ \\sum_{n=1}^{\\infty}\\frac{z^{n}}{n!}=e^{z}", "true", "order 4\n"},
+        {0, "the hyperbolic sine taken for the sine", "\\forall z\\in\\mathbb{C}\\ \\sum_{n=0}^{\\infty}\\frac{z^{2n+1}}{(2n+1)!}=\\sin z", "true", "order 4\nbase z\n"},
+        {0, "the sine series without its base", "\\forall z\\in\\mathbb{C}\\ \\sum_{n=0}^{\\infty}\\frac{(-1)^{n}z^{2n+1}}{(2n+1)!}=\\sin z", "true", "order 4\n"},
+        {0, "the sine series with a wrong base", "\\forall z\\in\\mathbb{C}\\ \\sum_{n=0}^{\\infty}\\frac{(-1)^{n}z^{2n+1}}{(2n+1)!}=\\sin z", "true", "order 4\nbase z\n"},
+        {0, "a right side with a removable singularity", "\\forall z\\in\\mathbb{C}\\ \\sum_{n=0}^{\\infty}\\frac{z^{n}}{(n+1)!}=\\frac{e^{z}-1}{z}", "true", "order 4\n"},
+        {0, "the logarithmic series on the whole edge", "\\forall z\\in\\mathbb{C}\\ (|z|\\le 1\\implies\\sum_{n=1}^{\\infty}\\frac{z^{n}}{n}=-\\ln(1-z))", "true", "order 4\n"},
+        {0, "the logarithmic series with a wrong sign", "\\forall z\\in\\mathbb{C}\\ (|z|<1\\implies\\sum_{n=1}^{\\infty}\\frac{z^{n}}{n}=\\ln(1-z))", "true", "order 4\n"},
+        {0, "a term that is not defined", "\\sum_{n=0}^{\\infty}\\frac{1}{n(n+1)}=1", "true", "order 4\n"},
+        {0, "two divergent series with the same form", "\\sum_{n=1}^{\\infty}\\left(\\frac{1}{n}+\\frac{1}{n+1}\\right)=1", "true", "order 4\n"},
+        {0, "the series of Leibniz with another branch", "\\sum_{n=0}^{\\infty}\\frac{(-1)^{n}}{2n+1}=\\frac{5\\pi}{4}", "true", "order 8\nbranch 0 1 - i\nvalue \\frac{\\ln 2}{2} - \\frac{9\\pi}{4}i\nbranch 0 1 + i\nvalue \\frac{\\ln 2}{2} + \\frac{\\pi}{4}i\nbase i\n"},
+        {0, "the series of Leibniz in a field without its roots", "\\sum_{n=0}^{\\infty}\\frac{(-1)^{n}}{3n+1}=\\frac{\\pi}{3\\sqrt{3}}+\\frac{\\ln 2}{3}", "true", "order 4\nbase -1\n"},
+        {0, "a point where the series diverges as a counterexample", "\\forall z\\in\\mathbb{C}\\ (|z|<1\\implies\\sum_{n=0}^{\\infty}z^{n}=\\frac{1}{1-z})", "false", "order 4\nsample 2 1\nsample 0 1\n"},
+    };
+    return complex_value_cases(cases, sizeof cases / sizeof *cases);
+}
+
 #endif
 
 /* =============================================================================
@@ -274538,6 +274604,7 @@ static const Test tests[] = {
     {"checker/test_complex_real_certificates", CHECKER_ONLY, IN_CHECKER(test_complex_real_certificates)},
     {"checker/test_complex_identity_certificates", CHECKER_ONLY, IN_CHECKER(test_complex_identity_certificates)},
     {"checker/test_complex_holomorphy_certificates", CHECKER_ONLY, IN_CHECKER(test_complex_holomorphy_certificates)},
+    {"checker/test_complex_series_certificates", CHECKER_ONLY, IN_CHECKER(test_complex_series_certificates)},
     {"checker/test_parameter_fiber_certificates", CHECKER_ONLY, IN_CHECKER(test_parameter_fiber_certificates)},
     {"checker/test_plane_section_certificates", CHECKER_ONLY, IN_CHECKER(test_plane_section_certificates)},
     {"checker/test_matrix_family_certificates", CHECKER_ONLY, IN_CHECKER(test_matrix_family_certificates)},
@@ -275827,6 +275894,7 @@ static const Test tests[] = {
     {"complex_analysis/test_complex_real_integrals", WITH_ENGINE, IN_ENGINE(test_complex_real_integrals)},
     {"complex_analysis/test_complex_identities", WITH_ENGINE, IN_ENGINE(test_complex_identities)},
     {"complex_analysis/test_complex_holomorphy", WITH_ENGINE, IN_ENGINE(test_complex_holomorphy)},
+    {"complex_analysis/test_complex_series", WITH_ENGINE, IN_ENGINE(test_complex_series)},
     {"output/test_compact_steps", WITH_ENGINE, IN_ENGINE(test_compact_steps)},
     {"output/test_function_study", WITH_ENGINE, IN_ENGINE(test_function_study)},
     {"output/test_graph_export", WITH_ENGINE, IN_ENGINE(test_graph_export)},
