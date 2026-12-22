@@ -1329,8 +1329,9 @@
  *  317. La media di una funzione come integrale contro la densità della legge.
  *  319. Medie, probabilità e varianze dentro un enunciato: si sostituiscono i
  *       valori certificati e si decide il confronto che resta.
- *  320. Il massimo di una funzione di una variabile e la massima
- *       verosimiglianza: il segno della derivata, o il bordo del sostegno.
+ *  320. Il massimo di una funzione di una o più variabili e la massima
+ *       verosimiglianza: il segno della derivata, il bordo del sostegno, o la
+ *       sola radice di un'equazione senza formula.
  *  321. I minimi quadrati come algebra lineare: una funzione di secondo grado
  *       è una costante più quadrati, e i minimi sono un punto o un insieme.
  *  324. Il minimo globale di una funzione di una variabile: i candidati, e i
@@ -6578,6 +6579,7 @@ typedef enum {
     FN_MIN, FN_MAX, /* estremi di due numeri reali, con controllo del dominio */
     FN_SI, FN_EI, FN_LI, FN_FRESNEL_C, FN_FRESNEL_S, /* integrali speciali con densità e dominio reali */
     FN_PROBIT,  /* quantile della normale standard, inversa di Phi su (0,1) */
+    FN_DIGAMMA, /* la digamma \Gamma'(a)/\Gamma(a), per a > 0 (capitolo 320) */
     FN_CONJUGATE /* coniugazione della variabile di un insieme complesso */
 } Function;
 
@@ -6586,9 +6588,9 @@ static const struct { const char *latex, *certificate; } integral_function_names
     {"\\operatorname{Si}\\left(", "si"}, {"\\operatorname{Ei}\\left(", "ei"},
     {"\\operatorname{li}\\left(", "li"}, {"\\operatorname{FresnelCos}\\left(", "fresnel-cos"},
     {"\\operatorname{FresnelSin}\\left(", "fresnel-sin"},
-    {"\\operatorname{Probit}\\left(", "probit"}
+    {"\\operatorname{Probit}\\left(", "probit"}, {"\\operatorname{digamma}\\left(", "digamma"}
 };
-_Static_assert(sizeof integral_function_names/sizeof *integral_function_names==FN_PROBIT-FN_SI+1,
+_Static_assert(sizeof integral_function_names/sizeof *integral_function_names==FN_DIGAMMA-FN_SI+1,
                "special function names must follow Function");
 
 /* Un nodo dell'albero: una sotto-espressione dell'enunciato. I figli non usati
@@ -7623,7 +7625,7 @@ static Node *parse_multiset(void) {
  * Warning: se aggiungi un nome qui, aggiungi la sua definizione in
  * parse_defined_function(). */
 static const char *const defined_functions[] = {"exp", "sinh", "cosh"};
-static const char *const defined_operators[] = {"arsinh", "arcosh", "artanh", "Si", "Ei", "li", "FresnelCos", "FresnelSin", "Probit"};
+static const char *const defined_operators[] = {"arsinh", "arcosh", "artanh", "Si", "Ei", "li", "FresnelCos", "FresnelSin", "Probit", "digamma"};
 
 /* Ritorna la posizione in defined_functions[] del comando corrente, o 3 più
  * quella in defined_operators[] di \operatorname{...}, o -1. Non sposta
@@ -46062,7 +46064,7 @@ static Rat eval_call(const Node *node) {
         if (special_factorial_needs_gamma(x)) return special_value(FN_GAMMA, rat_add(x, rat_int(1), 0));
         return eval_sequence('!', x);
 
-    case FN_GAMMA: case FN_NCDF: case FN_SI: case FN_EI: case FN_LI: case FN_FRESNEL_C: case FN_FRESNEL_S: case FN_PROBIT:
+    case FN_GAMMA: case FN_NCDF: case FN_SI: case FN_EI: case FN_LI: case FN_FRESNEL_C: case FN_FRESNEL_S: case FN_PROBIT: case FN_DIGAMMA:
         return special_value((Function)node->op, x);
 
     case FN_MIN: case FN_MAX: {
@@ -49311,7 +49313,7 @@ static void put_node(const Node *n, int need) {
             proof_add("\\left|");
             put_node(n->a, 0);
             proof_add("\\right|");
-        } else if (n->op == FN_GAMMA || n->op == FN_NCDF || (n->op >= FN_SI && n->op<=FN_PROBIT)) {
+        } else if (n->op == FN_GAMMA || n->op == FN_NCDF || (n->op >= FN_SI && n->op<=FN_DIGAMMA)) {
             /* 128. Le due funzioni speciali non stanno in call_name[]. */
             proof_add(n->op >= FN_SI ? integral_function_names[n->op-FN_SI].latex : n->op == FN_GAMMA ? "\\Gamma\\left(" : "\\Phi\\left(");
             put_node(n->a, 0);
@@ -50600,7 +50602,7 @@ static void cert_node(const Node *n) {
             cert_call(n->op == FN_FACT ? "fact" : "doublefact", n->a, NULL);
         } else if (n->op == FN_BINOM) {
             cert_call("binom", n->a, n->b);
-        } else if (n->op == FN_GAMMA || n->op == FN_NCDF || (n->op >= FN_SI && n->op<=FN_PROBIT)) {
+        } else if (n->op == FN_GAMMA || n->op == FN_NCDF || (n->op >= FN_SI && n->op<=FN_DIGAMMA)) {
             /* 128. Le funzioni speciali: il capitolo 87 di checker.c le
              * calcola da sé, con le sue lettere. */
             cert_call(n->op >= FN_SI ? integral_function_names[n->op-FN_SI].certificate : n->op == FN_GAMMA ? "gamma" : "ncdf", n->a, NULL);
@@ -120068,11 +120070,12 @@ static Node *derive(const Node *f, int x) {
             Node *scale=node_call(FN_ROOT,node_new(N_MUL,node_num(2),letter_node(VAR_PI)),node_num(2));
             return chain(node_new(N_MUL,scale,node_new(N_POW,letter_node('e'),exponent)),u,x);
         }
+        /* 320. La digamma è per definizione \Gamma'/\Gamma. */
+        case FN_GAMMA: return chain(node_new(N_MUL, (Node *)f, node_call(FN_DIGAMMA, u, NULL)), u, x);
         case FN_NCDF: {
             /* 128. \Phi' = \varphi, per il teorema fondamentale del calcolo:
              * \Phi(u) = \int_{-\infty}^{u} \varphi, e \varphi è continua.
-             * Qui \varphi(u) = e^{-u^2/2} / \sqrt{2\pi}. La \Gamma con la
-             * variabile nell'argomento vorrebbe la digamma, che non c'è. */
+             * Qui \varphi(u) = e^{-u^2/2} / \sqrt{2\pi}. */
             Node *pi = node_new(N_VAR, NULL, NULL), *e = node_new(N_VAR, NULL, NULL);
             pi->name = VAR_PI;
             e->name = 'e';
@@ -250727,6 +250730,11 @@ static Rat special_ncdf(Rat x) {
  * la testa del capitolo. */
 static Rat special_value(Function fn, Rat x) {
     if (fn==FN_PROBIT) return special_probit(x);
+    if (fn==FN_DIGAMMA) {
+        Num q;
+        if (rat_number(x,&q) && (!frac_is_zero(q.im) || frac_sign(q.re)<=0)) { fail("the digamma function is read at positive arguments only"); return rat_int(0); }
+        return special_atom(fn,x);
+    }
     if (fn == FN_EI || fn == FN_LI) {
         Num q;
         if (!poly_is_real(x.num) || !poly_is_real(x.den) ||
@@ -310257,8 +310265,8 @@ static int solve_composition(const char *formula, Verdict *verdict) {
  * =============================================================================
  *
  * Una stima di massima verosimiglianza non ha un metodo suo: è il massimo di
- * \ell(\theta) = \sum_i \ln f(X_i;\theta), una funzione di una variabile. La
- * strada è questa:
+ * \ell(\theta) = \sum_i \ln f(X_i;\theta), una funzione dei parametri. La
+ * strada, con una variabile, è questa:
  *
  *   a. dalla legge si scrive \partial_\theta \ln f(x;\theta), fattore per
  *      fattore, e la si spezza in c_1(\theta) T_1(x) + ... + c_k(\theta) T_k(x)
@@ -310272,20 +310280,30 @@ static int solve_composition(const char *formula, Verdict *verdict) {
  *      se h cresce e P > 0 l'unico massimo è dove h = A, e h si inverte
  *      passo per passo;
  *   d. se invece è un estremo del sostegno a dipendere da \theta, il massimo è
- *      dove quell'estremo tocca il campione.
+ *      dove quell'estremo tocca il campione;
+ *   e. con più variabili se ne elimina una alla volta: si mette al suo posto
+ *      il valore in cui la funzione è più grande, qualunque siano le altre, e
+ *      si ricomincia. Si provano tutti gli ordini, perché da uno solo si può
+ *      non uscire: nella Gamma la scala ha una formula, la forma no;
+ *   f. un'equazione di secondo grado si risolve con la sua formula. Se
+ *      l'ultima equazione non ne ha una, \ell' si scrive come (A - h) P con h
+ *      somma di addendi crescenti (digamma, logaritmi, potenze): il massimo è
+ *      l'unica radice di h = A, e la risposta è il suo insieme.
  *
  * I segni che non si sanno diventano condizioni, scritte dopo il valore: con
  * zero successi su n prove una probabilità in (0, 1) non ha una stima di
  * massima verosimiglianza, e la risposta lo dice.
  *
- * La famiglia. Si decidono le funzioni la cui derivata ha due soli termini in
- * \theta a meno di un fattore positivo, e i sostegni con un estremo solo che
- * dipende da \theta. Restano fuori le equazioni di verosimiglianza senza
- * soluzione in forma chiusa (la forma della Gamma, il centro della Cauchy) e
- * quelle con più di due termini. Il certificato e la sua giustificazione sono
- * nel capitolo 320 di checker.c. */
+ * La famiglia. Ogni tappa decide le funzioni la cui derivata ha due soli
+ * termini nella variabile a meno di un fattore positivo, e i sostegni con un
+ * estremo solo che ne dipende; l'ultima anche le derivate con più termini, se
+ * la parte crescente si riconosce addendo per addendo. Restano fuori le
+ * equazioni che non si risolvono una variabile alla volta (i due parametri
+ * della Beta) e quelle in cui h non è una somma di addendi crescenti (il centro
+ * della Cauchy, che con un campione di numeri è del capitolo 324). Il
+ * certificato e la sua giustificazione sono nel capitolo 320 di checker.c. */
 
-enum { OPTIMUM_STATISTICS = 16, OPTIMUM_SAMPLE = 32, OPTIMUM_FACTS = 16, OPTIMUM_PIECES = 24, OPTIMUM_SHAPE = 8 };
+enum { OPTIMUM_STATISTICS = 16, OPTIMUM_SAMPLE = 32, OPTIMUM_FACTS = 16, OPTIMUM_PIECES = 24, OPTIMUM_SHAPE = 8, OPTIMUM_VARIABLES = 3, OPTIMUM_TERMS = 12 };
 
 /* Una legge discreta: il fattore della probabilità di x che dipende dai
  * parametri p e q; whole è 1 se il primo parametro sta anche in un fattore che
@@ -310312,7 +310330,32 @@ typedef struct {
     char summand[256];
 } OptimumStatistic;
 
-/* Un problema di massimo nella variabile t, tra low e high (NULL se infiniti).
+/* Una variabile del pedice: la lettera, l'intervallo da low a high (NULL se
+ * infiniti) e il testo set che lo dice, e il suo valore nel punto di massimo
+ * per ogni valore delle variabili che restano, NULL finché non si sa. */
+typedef struct {
+    int t;
+    Node *low, *high, *at;
+    char set[256];
+} OptimumVariable;
+
+/* I tipi di addendo di una radice senza formula: la digamma, la digamma meno il
+ * logaritmo, meno la digamma in u + b, il logaritmo, una potenza. I nomi sono
+ * quelli del certificato (320f in checker.c). */
+enum { TERM_PSI, TERM_PSILOG, TERM_PSISHIFT, TERM_LOG, TERM_POWER };
+static const char *const optimum_kinds[] = {"psi", "psilog", "psishift", "log", "power"};
+
+/* Un addendo c F(u) della derivata o della funzione crescente h: kind è il
+ * tipo, by è c, u l'argomento, power l'esponente di una potenza e shift il b
+ * di TERM_PSISHIFT. */
+typedef struct {
+    int kind;
+    Rat by, u, shift;
+    Frac power;
+} OptimumTerm;
+
+/* Un problema di massimo. t è la variabile della tappa in corso, tra low e high
+ * (NULL se infiniti); of sono tutte le variabili del pedice.
  * function è la funzione, o il fattore della densità nella lettera observed,
  * con il sostegno da from a to. size è la lettera della numerosità, 0 se il
  * campione è elencato in sample. sampled[x] è la X di X_{i} se nei conti x sta
@@ -310320,8 +310363,15 @@ typedef struct {
  * polinomi positivi, needed quelli da scrivere nella risposta e condition il
  * loro testo. pull è 1 per un massimo al bordo del sostegno, falls se
  * quell'estremo cala al crescere di t. domain sono le condizioni della legge
- * che contengono t. Gli altri testi sono le righe del certificato. */
+ * che contengono una variabile. Il bit i di weak dice che fact[i] è solo >= 0,
+ * dove il campione sta nel sostegno. root è 1 se il punto è la radice di
+ * level = target, senza formula, e growth ha una riga "tipo;c;u;b" per ogni
+ * addendo di level. Gli altri testi sono le righe del certificato. */
 typedef struct {
+    int variables, root;
+    unsigned weak;
+    OptimumVariable of[OPTIMUM_VARIABLES];
+    char growth[ANSWER_BYTES];
     int t, observed, size, indicated, likelihood, minimum, discrete, count, statistics, facts, conditions, pull, falls;
     Node *low, *high, *function, *from, *to, *sample[OPTIMUM_SAMPLE];
     OptimumStatistic statistic[OPTIMUM_STATISTICS];
@@ -310336,6 +310386,20 @@ typedef struct {
 /* Aggiunge un polinomio positivo. */
 static void optimum_fact(Optimum *o, Poly p) {
     if (o->facts < OPTIMUM_FACTS) o->fact[o->facts++] = p;
+}
+
+/* 1 se tree contiene una variabile del problema. */
+static int optimum_has(const Optimum *o, const Node *tree) {
+    int found = node_has_variable(tree, o->t);
+    for (int k = 0; k < o->variables; k++) found |= node_has_variable(tree, o->of[k].t);
+    return found;
+}
+
+/* Lo stesso per un polinomio. */
+static int optimum_varies(const Optimum *o, Poly p) {
+    int found = poly_involves(p, atom_var(o->t));
+    for (int k = 0; k < o->variables; k++) found |= poly_involves(p, atom_var(o->of[k].t));
+    return found;
 }
 
 /* Il segno noto dell'atomo elevato a e; 0 se non si sa. */
@@ -310384,8 +310448,10 @@ static Poly optimum_primitive(const Optimum *o, Poly p, int *sign, Poly *content
 
 /* Il segno noto di p: quello comune a tutti i termini, o quello che segue da un
  * fatto f. Se p = c f + r, con c e r numeri dello stesso segno, il segno è
- * quello: da 1 - 2t > 0 segue 1 - t = (1 - 2t)/2 + 1/2 > 0. 0 se non si sa. */
-static int optimum_sign(const Optimum *o, Poly p) {
+ * quello: da 1 - 2t > 0 segue 1 - t = (1 - 2t)/2 + 1/2 > 0. Un fatto debole,
+ * f >= 0, basta se r ha un segno sicuro: da m - a >= 0 e M - m > 0 segue
+ * M - a > 0. Lo si usa solo se weak è 1. 0 se non si sa. */
+static int optimum_sign_by(const Optimum *o, Poly p, int weak) {
     int common = 0, outside, strict = 0;
     for (int i = 0; i < p.count; i++) {
         int sign = frac_sign(p.term[i].coef.re), zero = 0;
@@ -310409,20 +310475,28 @@ static int optimum_sign(const Optimum *o, Poly p) {
     if (range_side(poly_range(p), &number)) return number;
     Poly q = optimum_primitive(o, p, &outside, NULL);
     for (int k = 0; k < o->facts && !failure; k++) {
-        int inside, at = 0, there = 0;
+        int inside, at = 0, there = 0, soft = o->weak >> k & 1;
+        if (soft && !weak) continue;
         Poly f = optimum_primitive(o, o->fact[k], &inside, NULL);
 
-        /* c si legge nel primo termine di f che non è un numero. */
-        while (at < f.count && !f.term[at].mono.count) at++;
+        /* c si legge nel primo termine di f che non è un numero; se il fatto è
+         * debole, nel primo che ha una variabile. */
+        while (at < f.count && (soft ? !optimum_varies(o, poly_term(f.term[at])) : !f.term[at].mono.count)) at++;
         while (at < f.count && there < q.count && mono_cmp(&q.term[there].mono, &f.term[at].mono)) there++;
         if (at == f.count || there == q.count) continue;
         Num c = num_mul(q.term[there].coef, num_inv(f.term[at].coef));
         Poly rest = poly_add(q, poly_mul(poly_const(c), f), 1);
         int sign = frac_sign(c.re) * inside;
+        if (soft) {
+            if (rest.count && optimum_sign_by(o, rest, 0) == sign) return outside * sign;
+            continue;
+        }
         if (!rest.count || (rest.count == 1 && !rest.term[0].mono.count && frac_sign(rest.term[0].coef.re) == sign)) return outside * sign;
     }
     return 0;
 }
+
+static int optimum_sign(const Optimum *o, Poly p) { return optimum_sign_by(o, p, 1); }
 
 /* Copia tree senza i valori assoluti intorno a una quantità positiva: i
  * logaritmi del capitolo 4 li hanno sempre, un libro scrive \ln x. */
@@ -310508,11 +310582,25 @@ static int optimum_fraction(const Optimum *o, Rat r, char *text) {
 
 /* Fa in modo che p abbia il segno wanted: se non si sa, lo aggiunge alle
  * condizioni. Un prodotto di lettere si divide in una condizione per ogni
- * lettera. Ritorna 0 se il segno è l'altro, o se dipende da t. */
+ * lettera. Ritorna 0 se il segno è l'altro, o se dipende da una variabile; se
+ * la toglie un fatto debole, la condizione è su ciò che resta. */
 static int optimum_need(Optimum *o, Poly p, int wanted) {
     int known = optimum_sign(o, p), outside;
     if (known || !p.count) return known == wanted;
-    if (failure || poly_involves(p, atom_var(o->t))) return 0;
+    if (failure) return 0;
+    if (p.count > 1 && optimum_varies(o, p)) {
+        for (int k = 0; k < o->facts; k++) {
+            Poly f = o->fact[k];
+            int at = 0, there = 0;
+            while (at < f.count && !optimum_varies(o, poly_term(f.term[at]))) at++;
+            while (at < f.count && there < p.count && mono_cmp(&p.term[there].mono, &f.term[at].mono)) there++;
+            if (!(o->weak >> k & 1) || at == f.count || there == p.count) continue;
+            Num c = num_mul(p.term[there].coef, num_inv(f.term[at].coef));
+            Poly rest = poly_add(p, poly_mul(poly_const(c), f), 1);
+            if (frac_sign(c.re) == wanted && rest.count && !optimum_varies(o, rest)) return optimum_need(o, rest, wanted);
+        }
+        return 0;
+    }
     if (p.count > 1) {
         p = optimum_primitive(o, p, &outside, NULL);
         if (wanted * outside < 0) p = poly_mul(poly_const(num_int(-1)), p);
@@ -310524,7 +310612,7 @@ static int optimum_need(Optimum *o, Poly p, int wanted) {
     for (int f = 0; f < p.term[0].mono.count; f++) {
         const Atom *a = &atoms[p.term[0].mono.factor[f].atom];
         if (optimum_atom(o, p.term[0].mono.factor[f].atom, frac_int(1))) continue;
-        if (a->kind != ATOM_VAR || a->id >= 128 || o->conditions == OPTIMUM_FACTS) return 0;
+        if (a->kind != ATOM_VAR || a->id >= 128 || o->conditions == OPTIMUM_FACTS || optimum_varies(o, rat_atom(p.term[0].mono.factor[f].atom).num)) return 0;
         o->sign[a->id] = 1;
         if (optimum_sign(o, p) == -wanted) o->sign[a->id] = -1;
         o->needed[o->conditions] = poly_mul(poly_const(num_int(o->sign[a->id])), rat_atom(p.term[0].mono.factor[f].atom).num);
@@ -310542,6 +310630,8 @@ static void optimum_prune(Optimum *o) {
         while (k < without.facts && !poly_equal(without.fact[k], o->needed[i])) k++;
         if (k == without.facts) continue;
         without.fact[k] = without.fact[--without.facts];
+        without.weak &= ~(1u << k);
+        if (without.weak >> without.facts & 1) without.weak = (without.weak & ~(1u << without.facts)) | 1u << k;
         if (optimum_sign(&without, o->needed[i]) <= 0) continue;
         *o = without;
         o->conditions--;
@@ -310645,6 +310735,32 @@ static int optimum_statistic(Optimum *o, const char *formula, const Node *tree, 
     return letter;
 }
 
+static int optimum_split(Optimum *o, const char *formula, const Node *tree, Node *coefficient, Node **sum, int depth);
+
+/* Lo stesso di optimum_split() per un tree che mescola l'osservazione x e una
+ * variabile, come (x - m)^2: lo sviluppa nelle potenze della x. */
+static int optimum_expand(Optimum *o, const char *formula, const Node *tree, Node *coefficient, Node **sum, int depth) {
+    static char text[ANSWER_BYTES];
+    int x = atom_var(o->observed);
+    Rat value = eval(tree);
+    if (failure || poly_involves(value.den, x)) { failure = NULL; return 0; }
+    for (int i = 0; i < value.num.count; i++) {
+        Term rest = {.coef = value.num.term[i].coef};
+        Frac power = frac_int(0);
+        for (int f = 0; f < value.num.term[i].mono.count; f++) {
+            Factor factor = value.num.term[i].mono.factor[f];
+            if (factor.atom == x) power = factor.exp;
+            else if (atom_involves(factor.atom, x)) return 0;
+            else rest.mono.factor[rest.mono.count++] = factor;
+        }
+        Node *by = optimum_fraction(o, (Rat){poly_term(rest), value.den}, text) ? text_tree(text) : NULL, *letter = letter_node(o->observed);
+        if (!by || !frac_is_int(power)) return 0;
+        if (!optimum_split(o, formula, frac_is_zero(power) ? node_num(1) : frac_num(power) == 1 ? letter : node_new(N_POW, letter, node_num(frac_num(power))),
+                           node_new(N_MUL, coefficient, by), sum, depth + 1)) return 0;
+    }
+    return 1;
+}
+
 /* Aggiunge a *sum la somma sul campione di coefficient \cdot tree, spezzata
  * nelle statistiche. Ritorna 0 se non è lineare in funzioni della sola
  * osservazione. */
@@ -310664,7 +310780,7 @@ static int optimum_split(Optimum *o, const char *formula, const Node *tree, Node
                 if (here->kind == N_ADD || here->kind == N_SUB)
                     return optimum_split(o, formula, node_new(here->kind, node_new(N_MUL, here->a, there), node_new(N_MUL, here->b, there)), coefficient, sum, depth + 1);
             }
-        if (node_has_variable(tree, o->t)) return 0;
+        if (optimum_has(o, tree)) return optimum_expand(o, formula, tree, coefficient, sum, depth);
     } else {
         coefficient = node_new(N_MUL, coefficient, (Node *)tree);
         tree = NULL;
@@ -310688,6 +310804,7 @@ static Node *optimum_score(const Node *tree, int t) {
         return node_new(N_ADD, by_base, node_new(N_MUL, slope, node_call(FN_LN, tree->a, NULL)));
     }
     if (tree->kind == N_CALL && tree->op == FN_ROOT && !node_has_variable(tree->b, t)) return node_new(N_DIV, optimum_score(tree->a, t), tree->b);
+    if (tree->kind == N_CALL && tree->op == FN_GAMMA) return node_new(N_MUL, node_call(FN_DIGAMMA, tree->a, NULL), derive(tree->a, t));
     return node_new(N_DIV, derive(tree, t), (Node *)tree);
 }
 
@@ -310716,11 +310833,11 @@ static void optimum_divisors(const Node *tree, LawFactors *f) {
     if (value.den.count > 1) law_note(f, value.den);
 }
 
-/* Registra la condizione tree > 0 della legge. Se contiene t non è un'ipotesi:
+/* Registra la condizione tree > 0 della legge. Se contiene una variabile non è un'ipotesi:
  * si scrive in una forma che ne mostra il segno, che il verificatore
  * controlla. */
 static void optimum_assume(Optimum *o, const Node *tree) {
-    if (node_has_variable(tree, o->t)) {
+    if (optimum_has(o, tree)) {
         LawFactors divisors = {0};
         optimum_divisors(tree, &divisors);
         Rat value = eval(tree);
@@ -310765,16 +310882,17 @@ static const char *optimum_law(Optimum *o, const char *text) {
         if (strlen(law->name) != n || strncmp(law->name, name, n)) continue;
         if (count != 2) return "this law has two parameters";
 
-        /* Con la variabile in p la costante della Beta si scrive se q è un
-         * intero k: B(p, k) = (k-1)! / (p (p+1) ... (p+k-1)). Con la variabile
-         * in q si scambiano p e q. */
+        /* Con una variabile in p la costante si scrive con la \Gamma; quella
+         * della Beta, se q è un intero k, senza: B(p, k) = (k-1)! / (p (p+1)
+         * ... (p+k-1)). Con la variabile in q si scambiano p e q. */
         Node *constant = node_num(1);
-        int in_p = node_has_variable(p, o->t), in_q = law->normalizer == 2 && node_has_variable(q, o->t);
+        int in_p = optimum_has(o, p), in_q = law->normalizer == 2 && optimum_has(o, q);
         if (law->normalizer && (in_p || in_q)) {
             Node *shape = in_p ? p : q, *other = in_p ? q : p;
-            if (law->normalizer != 2 || in_p == in_q || other->kind != N_NUM || other->value < 1 || other->value > OPTIMUM_SHAPE)
-                return "the parameter is inside a Gamma function: the likelihood equation has no solution in closed form";
-            for (int k = 0; k < other->value; k++) constant = node_new(N_MUL, constant, node_new(N_DIV, node_num(k ? k : 1), node_new(N_ADD, shape, node_num(k))));
+            if (law->normalizer != 2 || in_p == in_q || other->kind != N_NUM || other->value < 1 || other->value > OPTIMUM_SHAPE) {
+                constant = node_call(FN_GAMMA, p, NULL);
+                if (law->normalizer == 2) constant = node_new(N_DIV, node_new(N_MUL, constant, node_call(FN_GAMMA, q, NULL)), node_call(FN_GAMMA, node_new(N_ADD, p, q), NULL));
+            } else for (int k = 0; k < other->value; k++) constant = node_new(N_MUL, constant, node_new(N_DIV, node_num(k ? k : 1), node_new(N_ADD, shape, node_num(k))));
         }
         snprintf(whole, sizeof whole, "%s \\cdot %s", law->constant, law->kernel);
         o->function = optimum_template(o, whole, p, q, constant);
@@ -310789,7 +310907,7 @@ static const char *optimum_law(Optimum *o, const char *text) {
         const CountLaw *law = &law_count[i];
         if (strlen(law->name) != n || strncmp(law->name, name, n)) continue;
         if (count != (strcmp(law->name, "Poisson") ? 2 : 1)) return "the law has another number of parameters";
-        if (law->whole && node_has_variable(p, o->t)) return "the parameter is inside a binomial coefficient: the likelihood equation has no solution in closed form";
+        if (law->whole && optimum_has(o, p)) return "the parameter is inside a binomial coefficient: the likelihood equation has no solution in closed form";
         o->discrete = 1;
         o->function = optimum_template(o, law->kernel, p, q, NULL);
         optimum_assume(o, p);
@@ -310804,12 +310922,13 @@ static const char *optimum_law(Optimum *o, const char *text) {
     if (!failure && !o->discrete && (!start.num.count || optimum_sign(o, start.num) * optimum_sign(o, start.den) > 0)) o->sign[o->observed] = 1;
     failure = NULL;
     if (o->discrete) return NULL;
-    if (o->from && !node_has_variable(o->from, o->t)) optimum_beyond(o, o->from, letter_node(o->observed), 1);
-    if (o->to && !node_has_variable(o->to, o->t)) optimum_beyond(o, o->to, letter_node(o->observed), -1);
+    if (o->from && !optimum_has(o, o->from)) optimum_beyond(o, o->from, letter_node(o->observed), 1);
+    if (o->to && !optimum_has(o, o->to)) optimum_beyond(o, o->to, letter_node(o->observed), -1);
     return NULL;
 }
 
-/* Legge il pedice: t \in \mathbb{R}, t > a, t < b oppure a < t < b. */
+/* Legge un intervallo del pedice in t, low e high: t \in \mathbb{R}, t > a,
+ * t < b oppure a < t < b. */
 static int optimum_interval(Optimum *o, const char *text) {
     static char part[3][MAX_FORMULA];
     char relation[2] = {0, 0};
@@ -310838,6 +310957,13 @@ static int optimum_interval(Optimum *o, const char *text) {
     return !(o->low && node_has_variable(o->low, o->t)) && !(o->high && node_has_variable(o->high, o->t));
 }
 
+/* Comincia la tappa della variabile numero k. */
+static void optimum_turn(Optimum *o, int k) {
+    o->t = o->of[k].t;
+    o->low = o->of[k].low;
+    o->high = o->of[k].high;
+}
+
 /* Divide una richiesta che comincia dal pedice s: {pedice}(argomenti) = punto.
  * In *claim resta il testo dopo "=", o NULL. NULL, o il motivo. */
 static const char *optimum_parts(const char *s, char *subscript, char *argument, const char **claim) {
@@ -310859,9 +310985,9 @@ static const char *optimum_parts(const char *s, char *subscript, char *argument,
 /* Legge la richiesta formula in *o; *claim resta il testo dopo "=", o NULL.
  * Ritorna NULL, o il motivo per cui non la legge. */
 static const char *optimum_read(Optimum *o, const char *formula, const char **claim) {
-    static char subscript[MAX_FORMULA], piece[MAX_FORMULA], sample[OPTIMUM_SAMPLE][MAX_FORMULA];
+    static char subscript[MAX_FORMULA], piece[MAX_FORMULA], sample[OPTIMUM_SAMPLE][MAX_FORMULA], set[OPTIMUM_VARIABLES][MAX_FORMULA];
     static const char *const heads[] = {"\\operatorname{MLE}_{", "\\operatorname{argmax}_{", "\\operatorname{argmin}_{"};
-    const char *s = skip_layout(formula), *malformed = "the subscript must have the variable and its open interval";
+    const char *s = skip_layout(formula), *malformed = "the subscript must have up to three variables, each with its open interval";
     int head = 0;
     while (head < 3 && strncmp(s, heads[head], strlen(heads[head]))) head++;
     if (head == 3) return malformed;
@@ -310869,15 +310995,29 @@ static const char *optimum_read(Optimum *o, const char *formula, const char **cl
     o->minimum = head == 2;
     const char *why = optimum_parts(s + strlen(heads[head]) - 1, subscript, piece, claim);
     if (why) return why;
-    if (!optimum_interval(o, subscript) || o->t == 'e' || o->t == 'i') return malformed;
-
-    /* Ciò che si sa di t. */
-    Node *t = letter_node(o->t);
-    if (o->low) {
-        optimum_fact(o, eval(node_new(N_SUB, t, o->low)).num);
-        if (o->low->kind == N_NUM && o->low->value >= 0) o->sign[o->t] = 1;
+    int variables = optimum_commas(subscript, set, OPTIMUM_VARIABLES);
+    for (int k = 0; k < variables; k++) {
+        o->low = o->high = NULL;
+        if (!optimum_interval(o, set[k]) || o->t == 'e' || o->t == 'i') return malformed;
+        for (int j = 0; j < k; j++) if (o->of[j].t == o->t) return "a variable is written twice in the subscript";
+        o->of[k] = (OptimumVariable){.t = o->t, .low = o->low, .high = o->high};
+        if (snprintf(o->of[k].set, sizeof o->of[k].set, "%s", set[k]) >= (int)sizeof o->of[k].set) return malformed;
     }
-    if (o->high) optimum_fact(o, eval(node_new(N_SUB, o->high, t)).num);
+    if (!variables) return malformed;
+    o->variables = variables;
+
+    /* Ciò che si sa delle variabili. */
+    for (int k = 0; k < variables; k++) {
+        optimum_turn(o, k);
+        Node *t = letter_node(o->t);
+        if (o->low) {
+            Rat end = eval(o->low);
+            optimum_fact(o, eval(node_new(N_SUB, t, o->low)).num);
+            if (!failure && (!end.num.count || optimum_sign(o, end.num) * optimum_sign(o, end.den) > 0)) o->sign[o->t] = 1;
+        }
+        if (o->high) optimum_fact(o, eval(node_new(N_SUB, o->high, t)).num);
+    }
+    optimum_turn(o, 0);
     if (failure) return "the ends of the interval are not expressions the program can compute with";
     if (!o->likelihood) return (o->function = text_tree(piece)) ? NULL : "the function is not an expression";
 
@@ -310894,18 +311034,25 @@ static const char *optimum_read(Optimum *o, const char *formula, const char **cl
             !isalpha((unsigned char)last[3]) || last[4] != '}') return "a sample of any size is written X_{1},\\ldots,X_{n}";
         o->indicated = (unsigned char)*first;
         o->size = (unsigned char)last[3];
-        if (o->size == o->t || o->indicated == o->t || o->size == o->indicated) return "the sample, its size and the parameter need three different letters";
+        if (optimum_has(o, letter_node(o->size)) || optimum_has(o, letter_node(o->indicated)) || o->size == o->indicated) return "the sample, its size and the parameter need three different letters";
         o->sign[o->size] = 1;
         o->sampled[o->observed] = (char)o->indicated;
         return optimum_law(o, sim + 4);
     }
     if (!count) return "the sample is empty or too long";
     for (; o->count < count; o->count++)
-        if (!(o->sample[o->count] = text_tree(sample[o->count])) || node_has_variable(o->sample[o->count], o->t)) return "an observation is not an expression without the parameter";
+        if (!(o->sample[o->count] = text_tree(sample[o->count])) || optimum_has(o, o->sample[o->count])) return "an observation is not an expression without the parameter";
     why = optimum_law(o, sim + 4);
     for (int i = 0; !why && i < o->count; i++)
         if (o->sample[i]->kind == N_VAR && o->sample[i]->name < 128 && o->sign[o->observed] > 0) o->sign[o->sample[i]->name] = 1;
     return why;
+}
+
+/* Copia tree con il valore di ogni variabile già eliminata al suo posto. */
+static Node *optimum_settled(const Optimum *o, const Node *tree) {
+    Node *copy = (Node *)tree;
+    for (int k = 0; k < o->variables; k++) if (o->of[k].at) copy = node_replace(copy, o->of[k].t, o->of[k].at);
+    return copy;
 }
 
 /* 320c. Risolve h(t) = a passo per passo, dove t compare una volta sola. In
@@ -310936,6 +311083,36 @@ static Node *optimum_invert(const Node *h, int t, Node *a, int *root, int *posit
     return optimum_invert(u, t, logarithm, root, positive);
 }
 
+/* 1 se r è positiva, per ciò che si sa delle lettere. */
+static int optimum_is_positive(const Optimum *o, Rat r) { return optimum_sign(o, r.num) * optimum_sign(o, r.den) > 0; }
+
+/* u^r, con la potenza portata sui fattori di u che si sanno positivi. */
+static Node *optimum_share(const Optimum *o, Node *u, Frac r) {
+    int root = u->kind == N_CALL && u->op == FN_ROOT, both = u->kind == N_MUL || u->kind == N_DIV;
+    Frac s;
+    if (!both && !root && u->kind != N_POW) return node_new(N_POW, u, frac_node(r));
+    int positive = optimum_is_positive(o, eval(u->a)) && (!both || optimum_is_positive(o, eval(u->b))) && (both || tree_number(u->b, &s));
+    failure = NULL;
+    if (!positive || (root && frac_is_zero(s))) return node_new(N_POW, u, frac_node(r));
+    if (both) return node_new(u->kind, optimum_share(o, u->a, r), optimum_share(o, u->b, r));
+    return optimum_share(o, u->a, frac_mul(r, root ? frac_div(frac_int(1), s) : s));
+}
+
+/* Copia tree con le potenze e le radici portate sui fattori, dove sono positivi:
+ * \sqrt{1/y} diventa y^{-1/2}, una potenza di y come le altre. */
+static Node *optimum_spread(const Optimum *o, const Node *tree) {
+    if (!tree) return NULL;
+    Node *copy = node_new(tree->kind, optimum_spread(o, tree->a), optimum_spread(o, tree->b));
+    int root = tree->kind == N_CALL && tree->op == FN_ROOT;
+    Frac r;
+    copy->value = tree->value;
+    copy->name = tree->name;
+    copy->op = tree->op;
+    copy->c = optimum_spread(o, tree->c);
+    if ((!root && tree->kind != N_POW) || copy->a->kind == N_NUM || !tree_number(copy->b, &r) || frac_is_zero(r)) return copy;
+    return optimum_share(o, copy->a, root ? frac_div(frac_int(1), r) : r);
+}
+
 /* Scrive il punto e le sue distanze dagli estremi dell'intervallo, chiedendo
  * le condizioni che servono. root è 1 se il punto non è una frazione. */
 static const char *optimum_place(Optimum *o, const Node *at, int root) {
@@ -310952,7 +311129,15 @@ static const char *optimum_place(Optimum *o, const Node *at, int root) {
         /* Dopo le condizioni, che dicono il segno del denominatore. */
         return optimum_fraction(o, value, o->point) ? NULL : "the point cannot be written";
     }
-    if (!node_latex(node_tidy(at), o->point, sizeof o->point)) return "the point cannot be written";
+    if (o->variables > 1) {
+        /* Entra nella derivata della prossima variabile: servono le potenze di
+         * ogni lettera, che la radice di un quoziente nasconde. */
+        at = optimum_spread(o, at);
+        Rat value = eval(at);
+        if (!failure && optimum_fraction(o, value, o->point)) at = text_tree(o->point);
+        failure = NULL;
+    }
+    if (!at || !node_latex(node_tidy(at), o->point, sizeof o->point)) return "the point cannot be written";
     int zero = o->low && o->low->kind == N_NUM && !o->low->value;
     if (zero) snprintf(o->above, sizeof o->above, "%s", o->point);
     else if (o->low && !node_latex(node_new(N_SUB, (Node *)at, o->low), o->above, sizeof o->above)) return outside;
@@ -311018,7 +311203,7 @@ static const char *optimum_interior(Optimum *o, const Node *score) {
         int below = optimum_factored(o, value.den, o->t, bottom), beside = optimum_sign(o, v);
         if (!below) below = optimum_need(o, value.den, 1);
         if (failure || !below || !beside || !optimum_need(o, top, below * beside)) { failure = NULL; continue; }
-        if (!optimum_poly(o, top, first) || !optimum_poly(o, v, second) ||
+        if (!optimum_visible(o, top, first) || !optimum_poly(o, v, second) ||
             snprintf(o->factor, sizeof o->factor, "\\frac{\\left(%s\\right) \\cdot \\left(%s\\right)}{%s}", first, second, bottom) >= ANSWER_BYTES) continue;
 
         /* h = A. */
@@ -311034,30 +311219,344 @@ static const char *optimum_interior(Optimum *o, const Node *score) {
     return why;
 }
 
+/* 320f. Aggiunge by F(u) agli addendi in list, sommandolo a uno uguale. */
+static int optimum_add_term(OptimumTerm *list, int *count, int kind, Rat by, Rat u, Frac power) {
+    for (int i = 0; i < *count; i++)
+        if (list[i].kind == kind && rat_same(list[i].u, u) && !frac_cmp(list[i].power, power)) { list[i].by = rat_add(list[i].by, by, 0); return 1; }
+    if (*count == OPTIMUM_TERMS) return 0;
+    list[(*count)++] = (OptimumTerm){.kind = kind, .by = by, .u = u, .power = power};
+    return 1;
+}
+
+/* 320f. Divide il monomio m nella parte senza t, in *rest, e in quella con t, in
+ * *inside. */
+static void optimum_divide(const Optimum *o, Mono m, Mono *rest, Mono *inside) {
+    for (int f = 0; f < m.count; f++) {
+        Mono *side = atom_involves(m.factor[f].atom, atom_var(o->t)) ? inside : rest;
+        side->factor[side->count++] = m.factor[f];
+    }
+}
+
+/* 320f. Aggiunge agli addendi in list la funzione coefficient \cdot tree di t:
+ * by \psi(u), by \ln u e by u^r, dove una costante è by t^0. Le somme non si
+ * riducono a una frazione sola, perché 1/t + 1/(t+1) deve restare di due
+ * addendi. Ritorna 0 se c'è un addendo d'altro tipo. */
+static int optimum_terms(Optimum *o, const Node *tree, Node *coefficient, OptimumTerm *list, int *count, int depth) {
+    int name = o->t, t = atom_var(name);
+    if (depth > OPTIMUM_PIECES) return 0;
+    if (tree->kind == N_ADD || tree->kind == N_SUB)
+        return optimum_terms(o, tree->a, coefficient, list, count, depth + 1) &&
+               optimum_terms(o, tree->b, tree->kind == N_SUB ? node_new(N_NEG, coefficient, NULL) : coefficient, list, count, depth + 1);
+    if (tree->kind == N_NEG) return optimum_terms(o, tree->a, node_new(N_NEG, coefficient, NULL), list, count, depth + 1);
+    if (tree->kind == N_MUL && !node_has_variable(tree->a, name)) return optimum_terms(o, tree->b, node_new(N_MUL, coefficient, tree->a), list, count, depth + 1);
+    if (tree->kind == N_MUL && !node_has_variable(tree->b, name)) return optimum_terms(o, tree->a, node_new(N_MUL, coefficient, tree->b), list, count, depth + 1);
+    if (tree->kind == N_DIV && !node_has_variable(tree->b, name) && tree->a->kind != N_NUM) return optimum_terms(o, tree->a, node_new(N_DIV, coefficient, tree->b), list, count, depth + 1);
+    if (tree->kind == N_CALL && tree->op == FN_LN && node_has_variable(tree, name) && (tree->a->kind == N_MUL || tree->a->kind == N_DIV)) {
+        /* \ln(u v) = \ln u + \ln v se i due fattori sono positivi. */
+        const Node *u = tree->a->a, *v = tree->a->b;
+        if (!optimum_is_positive(o, eval(u)) || !optimum_is_positive(o, eval(v))) return 0;
+        return optimum_terms(o, node_call(FN_LN, (Node *)u, NULL), coefficient, list, count, depth + 1) &&
+               optimum_terms(o, node_call(FN_LN, (Node *)v, NULL), tree->a->kind == N_DIV ? node_new(N_NEG, coefficient, NULL) : coefficient, list, count, depth + 1);
+    }
+
+    /* Un addendo solo, come frazione. */
+    Rat value = eval(node_new(N_MUL, coefficient, (Node *)tree)), letter = rat_atom(t);
+    Mono below = {0}, under = {0};
+    if (failure) { failure = NULL; return 0; }
+    if (poly_involves(value.den, t)) {
+        if (value.den.count > 1) return !poly_involves(value.num, t) && optimum_add_term(list, count, TERM_POWER, (Rat){value.num, poly_const(num_int(1))}, (Rat){value.den, poly_const(num_int(1))}, frac_int(-1));
+        optimum_divide(o, value.den.term[0].mono, &below, &under);
+        value.den = poly_term((Term){.coef = value.den.term[0].coef, .mono = below});
+    }
+    under = mono_pow(&under, frac_int(-1));
+    for (int i = 0; i < value.num.count; i++) {
+        Mono rest = {0}, inside = {0};
+        optimum_divide(o, value.num.term[i].mono, &rest, &inside);
+        inside = mono_mul(&inside, &under);
+        Rat by = {poly_term((Term){.coef = value.num.term[i].coef, .mono = rest}), value.den}, u = letter;
+        Frac power = frac_int(0);
+        int kind = TERM_POWER;
+        for (int f = 0; f < inside.count; f++) {
+            const Atom *a = &atoms[inside.factor[f].atom];
+            Frac exponent = inside.factor[f].exp;
+            int alone = inside.count == 1, once = alone && !frac_cmp(exponent, frac_int(1));
+            if (inside.factor[f].atom == t || (a->kind == ATOM_POW && a->base == BASE_POLY && !a->exponent.count && poly_equal(base_polys[a->id], letter.num))) power = frac_add(power, exponent);
+            else if (alone && a->kind == ATOM_POW && a->base == BASE_POLY && !a->exponent.count) { u.num = base_polys[a->id]; power = exponent; }
+            else if (once && a->kind == ATOM_LN && a->base == BASE_ATOM && a->id == t) kind = TERM_LOG;
+            else if (once && a->kind == ATOM_LN && a->base == BASE_POLY) { kind = TERM_LOG; u.num = base_polys[a->id]; }
+            else if (once && a->kind == ATOM_SPECIAL && a->dilation == FN_DIGAMMA) { kind = TERM_PSI; u = atan_args[a->id]; }
+            else return 0;
+        }
+        if (!optimum_add_term(list, count, kind, by, u, power)) return 0;
+    }
+    return 1;
+}
+
+/* L'albero di by F(u), senza il fattore 1. */
+static Node *optimum_term_tree(const Optimum *o, const OptimumTerm *a, Rat by) {
+    static char text[ANSWER_BYTES];
+    Node *u = optimum_fraction(o, a->u, text) ? text_tree(text) : NULL, *c = optimum_fraction(o, by, text) ? text_tree(text) : NULL, *f = u;
+    int one = c && c->kind == N_NUM && c->value == 1;
+    if (!u || !c) return NULL;
+    if (a->kind == TERM_POWER && !frac_cmp(a->power, frac_int(-1))) return node_new(N_DIV, c, u);
+    if (a->kind == TERM_PSI) f = node_call(FN_DIGAMMA, u, NULL);
+    if (a->kind == TERM_LOG) f = node_call(FN_LN, u, NULL);
+    if (a->kind == TERM_POWER && frac_cmp(a->power, frac_int(1))) f = node_new(N_POW, u, frac_node(a->power));
+    return one ? f : node_new(N_MUL, c, f);
+}
+
+/* 320f. Verso l'estremo end (NULL se infinito) l'addendo a tende all'infinito,
+ * e allora ritorna 1, o al limite che va in *limit; -1 se non si sa. */
+static int optimum_reach(const Optimum *o, const OptimumTerm *a, const Node *end, Rat *limit) {
+    static char text[ANSWER_BYTES];
+    int up = a->kind == TERM_POWER && frac_sign(a->power) > 0;
+    OptimumTerm there = *a;
+    *limit = rat_int(0);
+    if (!end) return a->kind == TERM_PSI || a->kind == TERM_LOG || up;
+    Node *u = rat_latex(a->u, text, sizeof text) ? text_tree(text) : NULL;
+    if (!u) return -1;
+    there.u = eval(node_replace(u, o->t, (Node *)end));
+    if (failure) return -1;
+    if (!there.u.num.count) return !up;
+    if (!optimum_is_positive(o, there.u)) return -1;
+    if (a->kind != TERM_PSILOG && a->kind != TERM_PSISHIFT) *limit = eval(optimum_term_tree(o, &there, a->by));
+    else {
+        OptimumTerm minus = there;
+        there.kind = TERM_PSI;
+        minus.kind = a->kind == TERM_PSILOG ? TERM_LOG : TERM_PSI;
+        if (a->kind == TERM_PSISHIFT) minus.u = rat_add(there.u, a->shift, 0);
+        *limit = rat_add(eval(optimum_term_tree(o, &there, a->by)), eval(optimum_term_tree(o, &minus, a->by)), 1);
+    }
+    return failure ? -1 : 0;
+}
+
+/* 1 se l'addendo a cresce al crescere di t, con u affine e positiva. */
+static int optimum_grows(const Optimum *o, const OptimumTerm *a) {
+    static char text[ANSWER_BYTES];
+    Node *u = rat_latex(a->u, text, sizeof text) ? text_tree(text) : NULL;
+    Rat slope = u ? eval(node_tidy(derive(u, o->t))) : rat_int(0);
+    if (failure || poly_involves(slope.num, atom_var(o->t)) || poly_involves(slope.den, atom_var(o->t)) || !optimum_is_positive(o, a->u)) return 0;
+    int by = optimum_sign(o, a->by.num) * optimum_sign(o, a->by.den), up = optimum_sign(o, slope.num) * optimum_sign(o, slope.den);
+    return by * up * (a->kind == TERM_POWER ? frac_sign(a->power) : 1) > 0;
+}
+
+/* 320f. Unisce ogni \psi(u) con un logaritmo o una digamma di segno opposto:
+ * \psi(u) - \ln u e \psi(u) - \psi(u+b) crescono, i loro sottraendi no. */
+static void optimum_pair(const Optimum *o, OptimumTerm *h, int *count) {
+    for (int i = 0; i < *count; i++)
+        for (int j = 0; j < *count; j++) {
+            if (h[i].kind != TERM_PSI || i == j || (h[j].kind != TERM_LOG && h[j].kind != TERM_PSI) || optimum_grows(o, &h[j]) || !optimum_grows(o, &h[i])) continue;
+            Rat minus = rat_add(rat_int(0), h[j].by, 1), left = rat_add(h[i].by, h[j].by, 0), shift = rat_add(h[j].u, h[i].u, 1);
+            if (left.num.count && !optimum_is_positive(o, left)) continue;
+            if (h[j].kind == TERM_LOG ? shift.num.count != 0 : optimum_varies(o, shift.num) || !optimum_is_positive(o, shift)) continue;
+            h[j] = (OptimumTerm){.kind = h[j].kind == TERM_LOG ? TERM_PSILOG : TERM_PSISHIFT, .by = minus, .u = h[i].u, .shift = shift, .power = frac_int(0)};
+            h[i].by = left;
+            if (!left.num.count) h[i--] = h[--*count];
+            break;
+        }
+}
+
+/* 320f. Dove c'è \psi(c t) scrive \ln t come \ln(c t) - \ln c, con c > 0: la
+ * costante passa in *target, e il logaritmo si può unire alla digamma. */
+static void optimum_align(const Optimum *o, OptimumTerm *h, int count, Rat *target) {
+    for (int i = 0; i < count; i++)
+        for (int j = 0; j < count; j++) {
+            if (h[i].kind != TERM_PSI || h[j].kind != TERM_LOG || rat_same(h[i].u, h[j].u)) continue;
+            Rat ratio = rat_div(h[j].u, h[i].u);
+            if (failure || poly_involves(ratio.num, atom_var(o->t)) || poly_involves(ratio.den, atom_var(o->t)) || !optimum_is_positive(o, ratio)) { failure = NULL; continue; }
+            OptimumTerm constant = {.kind = TERM_LOG, .by = h[j].by, .u = ratio};
+            *target = rat_add(*target, eval(optimum_term_tree(o, &constant, constant.by)), 1);
+            h[j].u = h[i].u;
+        }
+}
+
+/* 320f. Prova a scrivere la derivata, somma degli addendi in list, come
+ * (A - h) P: P è t^s per il coefficiente, senza segno, dell'addendo unit; A
+ * sono gli addendi che divisi per P non contengono t, h l'opposto degli altri.
+ * Con ask il segno ignoto di una potenza diventa una condizione. Ritorna 1 se
+ * h cresce e A sta tra i suoi limiti, e scrive le righe. */
+static int optimum_balance(Optimum *o, const OptimumTerm *list, int count, Frac s, int unit, int ask) {
+    static char text[ANSWER_BYTES];
+    Rat scale = list[unit].by, target = rat_int(0), letter = rat_atom(atom_var(o->t));
+    int side = optimum_sign(o, scale.num) * optimum_sign(o, scale.den), terms = 0;
+    OptimumTerm h[OPTIMUM_TERMS];
+    if (!side) return 0;
+    if (side < 0) scale = rat_add(rat_int(0), scale, 1);
+    for (int i = 0; i < count; i++) {
+        OptimumTerm a = list[i];
+        if (!frac_is_zero(s) && (a.kind != TERM_POWER || !rat_same(a.u, letter))) return 0;
+        a.by = rat_div(a.by, scale);
+        if (a.kind == TERM_POWER) a.power = frac_add(a.power, frac_neg(s));
+        if (a.kind == TERM_POWER && frac_is_zero(a.power)) { target = rat_add(target, a.by, 0); continue; }
+        a.by = rat_add(rat_int(0), a.by, 1);
+        if (ask && a.kind == TERM_POWER && rat_same(a.u, letter) && !optimum_sign(o, a.by.num) && !optimum_need(o, a.by.num, frac_sign(a.power) * optimum_sign(o, a.by.den))) return 0;
+        h[terms++] = a;
+    }
+    if (failure || !terms) return 0;
+    optimum_align(o, h, terms, &target);
+
+    /* Il testo di h, con gli addendi positivi davanti. */
+    Node *sum = NULL;
+    for (int plus = 1; plus >= 0; plus--)
+        for (int i = 0; i < terms; i++) {
+            if (optimum_is_positive(o, h[i].by) != plus) continue;
+            Node *term = optimum_term_tree(o, &h[i], plus ? h[i].by : rat_add(rat_int(0), h[i].by, 1));
+            if (!term) return 0;
+            sum = sum ? node_new(plus ? N_ADD : N_SUB, sum, term) : plus ? term : node_new(N_NEG, term, NULL);
+        }
+    if (!node_latex(optimum_plain(o, sum), o->level, sizeof o->level)) return 0;
+
+    /* La crescita e i limiti. */
+    optimum_pair(o, h, &terms);
+    size_t used = 0;
+    for (int i = 0; i < terms; i++) {
+        char by[ANSWER_BYTES], power[FRAC_LATEX_BYTES] = "";
+        if (!optimum_grows(o, &h[i]) || !optimum_fraction(o, h[i].by, by) || !optimum_fraction(o, h[i].u, text)) return 0;
+        used += (size_t)snprintf(o->growth + used, sizeof o->growth - used, "%s;%s;%s", optimum_kinds[h[i].kind], by, text);
+        frac_latex(h[i].power, power, sizeof power);
+        if (h[i].kind == TERM_PSISHIFT && !optimum_fraction(o, h[i].shift, text)) return 0;
+        if (used < sizeof o->growth && (h[i].kind == TERM_POWER || h[i].kind == TERM_PSISHIFT)) used += (size_t)snprintf(o->growth + used, sizeof o->growth - used, ";%s", h[i].kind == TERM_POWER ? power : text);
+        if (used + 2 >= sizeof o->growth) return 0;
+        o->growth[used++] = '\n';
+        o->growth[used] = 0;
+    }
+    for (int k = 0; k < 2; k++) {
+        Rat edge = rat_int(0), limit;
+        int infinite = 0;
+        for (int i = 0; i < terms; i++) {
+            int reach = optimum_reach(o, &h[i], k ? o->high : o->low, &limit);
+            if (reach < 0) return 0;
+            infinite |= reach;
+            edge = rat_add(edge, limit, 0);
+        }
+        if (infinite) continue;
+        Rat gap = k ? rat_add(edge, target, 1) : rat_add(target, edge, 1);
+        if (failure || !optimum_positive(o, gap) || optimum_ratio(o, gap, k ? o->below : o->above) <= 0) return 0;
+    }
+
+    /* P e A. */
+    char power[FRAC_LATEX_BYTES] = "";
+    frac_latex(s, power, sizeof power);
+    if (!optimum_fraction(o, scale, text) || snprintf(o->factor, sizeof o->factor, frac_is_zero(s) ? "%s" : "\\left(%s\\right) \\cdot %c^{%s}", text, o->t, power) >= ANSWER_BYTES) return 0;
+    return optimum_fraction(o, target, o->target);
+}
+
+/* 320f. Se la derivata è a t^{2d+e} + b t^{d+e} + c t^{e}, divisa per -a t^{d+e}
+ * è (-B - h), con h = t^d - D t^{-d}, B = b/a e D = -c/a. Con t > 0, a < 0 e
+ * D > 0 la h cresce, e h = -B è un'equazione di secondo grado in t^d: la sua
+ * sola radice positiva è (\sqrt{B^2 + 4D} - B)/2. Il massimo si scrive così
+ * invece che come insieme. NULL, o il motivo. */
+static const char *optimum_quadratic(Optimum *o, const Node *score) {
+    static const char no[] = "the equation has no positive root by the quadratic formula";
+    static char text[ANSWER_BYTES];
+    OptimumTerm list[OPTIMUM_TERMS];
+    int count = 0, t = o->t;
+    Rat letter = rat_atom(atom_var(t));
+    if (!optimum_is_positive(o, letter) || o->high || !o->low || o->low->kind != N_NUM || o->low->value) return no;
+    if (!optimum_terms(o, score, node_num(1), list, &count, 0) || count != 3) return no;
+    for (int i = 0; i < 3; i++) if (list[i].kind != TERM_POWER || !rat_same(list[i].u, letter)) return no;
+    for (int i = 0; i < 2; i++)
+        for (int j = i + 1; j < 3; j++)
+            if (frac_cmp(list[i].power, list[j].power) < 0) { OptimumTerm a = list[i]; list[i] = list[j]; list[j] = a; }
+    Frac d = frac_add(list[0].power, frac_neg(list[1].power)), power = list[1].power;
+    if (frac_cmp(d, frac_add(power, frac_neg(list[2].power)))) return no;
+    Rat minus = rat_add(rat_int(0), list[0].by, 1), B = rat_div(list[1].by, list[0].by), D = rat_div(list[2].by, minus);
+    if (failure || !optimum_positive(o, minus) || !optimum_positive(o, D)) return no;
+
+    /* I testi di h, A, P, della derivata di h e della radice. */
+    Node *b = optimum_fraction(o, B, text) ? text_tree(text) : NULL, *gap = optimum_fraction(o, D, text) ? text_tree(text) : NULL, *scale = optimum_fraction(o, minus, text) ? text_tree(text) : NULL;
+    if (!b || !gap || !scale) return no;
+    int one = !frac_cmp(d, frac_int(1));
+    Node *x = letter_node(t), *up = one ? x : node_new(N_POW, x, frac_node(d)), *down = node_new(N_DIV, gap, up);
+    Node *rise = node_new(N_DIV, node_new(N_MUL, frac_node(d), node_new(N_ADD, up, down)), x), *at[2];
+
+    /* La riga above scrive B^2 anche se B è un numero, e così il segno si vede;
+     * di una costante lo dicono gli intervalli. Il punto ha i numeri già
+     * calcolati. */
+    Frac square, four;
+    int number = tree_number(b, &square), numbers = number && tree_number(gap, &four);
+    for (int plain = 0; plain < 2; plain++) {
+        Node *first = plain && number ? frac_node(frac_mul(square, square)) : node_new(N_POW, b, node_num(2));
+        Node *root = node_new(N_DIV, node_new(N_SUB, node_call(FN_ROOT, node_new(N_ADD, first, node_new(N_MUL, node_num(4), gap)), node_num(2)), b), node_num(2));
+        if (numbers) root = optimum_fraction(o, eval(root), text) ? text_tree(text) : NULL;
+        at[plain] = !root || one ? root : node_new(N_POW, root, node_new(N_DIV, node_num(1), frac_node(d)));
+    }
+    if (!optimum_fraction(o, rat_add(rat_int(0), B, 1), o->target) || !node_latex(node_new(N_SUB, up, down), o->level, sizeof o->level) || !node_latex(rise, o->rise, sizeof o->rise) ||
+        !node_latex(node_new(N_MUL, scale, node_new(N_POW, x, frac_node(power))), o->factor, sizeof o->factor) ||
+        !at[1] || !node_latex(at[1], o->point, sizeof o->point) || !node_latex(at[0], o->above, sizeof o->above)) return no;
+    return NULL;
+}
+
+/* 320f. Un massimo che è la radice di un'equazione senza formula. */
+static const char *optimum_root(Optimum *o, const Node *score) {
+    static Optimum before;
+    OptimumTerm list[OPTIMUM_TERMS];
+    int count = 0;
+    if (!optimum_terms(o, score, node_num(1), list, &count, 0)) return "the derivative is not a sum of powers, logarithms and digamma functions of the variable";
+    before = *o;
+
+    /* Prima le strade senza altre condizioni. */
+    for (int way = 0; way < 2 * (count + 1); way++) {
+        int ask = way > count, base = way % (count + 1) - 1;
+        Frac s = base < 0 ? frac_int(0) : list[base].power;
+        if (base >= 0 && (list[base].kind != TERM_POWER || frac_is_zero(s))) continue;
+        for (int unit = 0; unit < count; unit++) {
+            if (list[unit].kind == TERM_POWER && !frac_cmp(list[unit].power, s)) continue;
+            if (optimum_balance(o, list, count, s, unit, ask)) { o->root = 1; return NULL; }
+            failure = NULL;
+            *o = before;
+        }
+    }
+    return "the equation that makes the derivative zero has no solution in closed form, and is not known to have exactly one";
+}
+
+/* Il massimo (side = 1) o il minimo (side = -1) del campione, o NULL se
+ * l'elenco contiene lettere che non si confrontano. */
+static Node *optimum_touching(Optimum *o, const char *formula, int side) {
+    if (o->size) { int letter = optimum_statistic(o, formula, NULL, side); return letter ? letter_node(letter) : NULL; }
+    Node *touch = o->sample[0];
+    for (int i = 1; i < o->count; i++) {
+        Rat gap = eval(node_new(N_SUB, o->sample[i], touch));
+        int sign = failure ? 0 : optimum_sign(o, gap.num) * optimum_sign(o, gap.den);
+        if (!sign && (failure || gap.num.count)) return NULL;
+        if (sign == side) touch = o->sample[i];
+    }
+    return touch;
+}
+
+/* 320e. Con più variabili: dove la verosimiglianza non è zero il campione sta
+ * nel sostegno chiuso. Per ogni estremo che contiene una variabile registra il
+ * fatto debole dell'osservazione più vicina. */
+static void optimum_region(Optimum *o, const char *formula) {
+    Node *end[2] = {o->from, o->to};
+    for (int k = 0; k < 2 && !o->discrete; k++) {
+        if (!end[k] || !optimum_has(o, end[k]) || o->facts == OPTIMUM_FACTS) continue;
+        Node *x = optimum_touching(o, formula, k ? 1 : -1);
+        Rat gap = x ? eval(k ? node_new(N_SUB, end[k], x) : node_new(N_SUB, x, end[k])) : rat_int(0);
+        int below = failure || !x ? 0 : optimum_sign(o, gap.den);
+        failure = NULL;
+        if (!below) continue;
+        o->weak |= 1u << o->facts;
+        optimum_fact(o, below > 0 ? gap.num : poly_mul(poly_const(num_int(-1)), gap.num));
+    }
+}
+
+
 /* 320d. Il massimo al bordo: l'estremo end del sostegno tocca il campione. */
 static const char *optimum_boundary(Optimum *o, const char *formula, const Node *score) {
     int low = o->from && node_has_variable(o->from, o->t), high = o->to && node_has_variable(o->to, o->t), side = high ? 1 : -1, root = 0, positive = 0;
     if (low == high) return "both ends of the support depend on the parameter";
-    const Node *end = high ? o->to : o->from;
+    const Node *end = optimum_settled(o, high ? o->to : o->from);
     Node *touch;
     o->pull = 1;
+    if (!(touch = optimum_touching(o, formula, side))) return o->size ? "every letter is used in the request" : "the extreme of a sample with letters is not known";
     if (o->size) {
-        int letter = optimum_statistic(o, formula, NULL, side);
-        if (!letter) return "every letter is used in the request";
-        touch = letter_node(letter);
-
         /* Il campione sta nel sostegno, e se l'estremo è t anche dalla parte
-         * giusta di I. */
-        optimum_beyond(o, high ? o->from : o->to, touch, high ? 1 : -1);
-        if (end->kind == N_VAR) optimum_beyond(o, high ? o->high : o->low, touch, high ? -1 : 1);
-    } else {
-        touch = o->sample[0];
-        for (int i = 1; i < o->count; i++) {
-            Rat gap = eval(node_new(N_SUB, o->sample[i], touch));
-            int sign = failure ? 0 : optimum_sign(o, gap.num) * optimum_sign(o, gap.den);
-            if (!sign && (failure || gap.num.count)) return "the extreme of a sample with letters is not known";
-            if (sign == side) touch = o->sample[i];
-        }
+         * giusta di I. Se c'è un'altra variabile il fatto è debole, e lo dice
+         * optimum_region(). */
+        const Node *other = high ? o->from : o->to, *edge = high ? o->high : o->low;
+        if (other && !optimum_has(o, other)) optimum_beyond(o, other, touch, high ? 1 : -1);
+        if (end->kind == N_VAR && edge && !optimum_has(o, edge)) optimum_beyond(o, edge, touch, high ? -1 : 1);
     }
 
     /* Se l'estremo cala, il campione sta nel sostegno dall'altro lato di t_0. */
@@ -311069,6 +311568,7 @@ static const char *optimum_boundary(Optimum *o, const char *formula, const Node 
     if (failure || optimum_ratio(o, pull, o->factor) <= 0) return "the likelihood is not monotone where it is positive";
     Node *at = optimum_invert(end, o->t, touch, &root, &positive);
     if (!at) return "the end of the support cannot be solved for the parameter";
+    if (optimum_has(o, at)) return "the maximum on the boundary depends on another variable";
     if (positive && !optimum_positive(o, eval(touch))) return "the extreme of the sample is not known to be positive";
     return optimum_place(o, at, root);
 }
@@ -311077,8 +311577,10 @@ static const char *optimum_boundary(Optimum *o, const char *formula, const Node 
  * e minimi del campione: tra parentesi se accanto c'è un altro fattore, che
  * dopo la somma si leggerebbe dentro. */
 static int optimum_show(const Optimum *o, const char *text, char *out, size_t size) {
+    static const char digamma[] = "\\operatorname{digamma}";
     size_t used = 0;
-    for (const char *s = text; *s && used + 1 < size;) {
+    for (const char *s = text; *s && used + sizeof digamma < size;) {
+        if (!strncmp(s, digamma, sizeof digamma - 1)) { memcpy(out + used, s, sizeof digamma - 1); used += sizeof digamma - 1; s += sizeof digamma - 1; continue; }
         if (*s == '\\') { do out[used++] = *s++; while (isalpha((unsigned char)*s) && used + 1 < size); continue; }
         const OptimumStatistic *found = NULL;
         for (int i = 0; i < o->statistics; i++) if (o->statistic[i].letter == *s) found = &o->statistic[i];
@@ -311094,7 +311596,7 @@ static int optimum_show(const Optimum *o, const char *text, char *out, size_t si
         s++;
     }
     out[used] = 0;
-    return used + 1 < size;
+    return used + sizeof digamma < size;
 }
 
 /* L'inverso di optimum_show() per il membro scritto dall'utente: la lettera di
@@ -311162,14 +311664,41 @@ static const char *optimum_close(void) {
     return ck_check(&text, &why, checker_steps()) == CK_ACCEPTED ? NULL : why;
 }
 
-/* Scrive e fa controllare il certificato. NULL, o il motivo. */
-static const char *optimum_certify(const Optimum *o, const char *source, const char *answer, const char *value) {
-    optimum_open(o, "maximum", source, answer, value);
-    const struct { const char *word, *text; int wanted; } line[] = {
-        {"domain", o->domain[0], o->domains > 0}, {"domain", o->domain[1], o->domains > 1}, {"score", o->score, 1}, {"pull", o->factor, o->pull}, {"level", o->level, !o->pull}, {"target", o->target, !o->pull}, {"factor", o->factor, !o->pull},
-        {o->falls ? "fall" : "rise", o->rise, 1}, {"above", o->above, o->low != NULL}, {"below", o->below, o->high != NULL},
-    };
-    for (size_t i = 0; i < sizeof line / sizeof *line; i++) if (line[i].wanted) optimum_line(line[i].word, line[i].text);
+/* Scrive gli addendi di level: ogni riga di growth è "tipo;c;u;b". */
+static void optimum_growth_lines(const Optimum *o) {
+    static char field[ANSWER_BYTES];
+    int first = 1;
+    for (const char *s = o->growth; *s;) {
+        size_t n = strcspn(s, ";\n");
+        snprintf(field, sizeof field, "%.*s", (int)n, s);
+        const Node *tree = first ? NULL : text_tree(field);
+        if (first) cert_add("term %s", field);
+        else if (tree) { cert_add(" "); cert_node(tree); }
+        else certificate_broken = 1;
+        first = s[n] == '\n';
+        if (first) cert_add("\n");
+        s += n + 1;
+    }
+}
+
+/* Scrive e fa controllare il certificato delle count tappe. NULL, o il
+ * motivo. */
+static const char *optimum_certify(const Optimum *stage, int count, const char *source, const char *answer, const char *value) {
+    const Optimum *last = &stage[count - 1];
+    optimum_open(last, "maximum", source, answer, value);
+    for (int k = 0; k < last->domains; k++) optimum_line("domain", last->domain[k]);
+    for (const Optimum *o = stage; o <= last; o++) {
+        if (o < last) { cert_add("eliminate %c\n", o->t); optimum_line("at", o->point); }
+        const struct { const char *word, *text; int wanted; } line[] = {
+            {"score", o->score, 1}, {"pull", o->factor, o->pull}, {"level", o->level, !o->pull && !o->root}, {"target", o->target, !o->pull && !o->root}, {"factor", o->factor, !o->pull},
+            {o->falls ? "fall" : "rise", o->rise, !o->root}, {"above", o->above, o->low != NULL && !o->root}, {"below", o->below, o->high != NULL && !o->root},
+        };
+        for (size_t i = 0; i < sizeof line / sizeof *line; i++) if (line[i].wanted) optimum_line(line[i].word, line[i].text);
+        if (!o->root) continue;
+        optimum_growth_lines(o);
+        if (o->above[0]) optimum_line("above", o->above);
+        if (o->below[0]) optimum_line("below", o->below);
+    }
     return optimum_close();
 }
 
@@ -311204,20 +311733,36 @@ static const char *optimum_compare(const Optimum *o, const char *stated, const c
     return why;
 }
 
-/* La dimostrazione. Le righe del certificato sono anche i suoi passaggi. */
-static void optimum_explain(const Optimum *o, const char *value) {
+/* La spiegazione di una tappa. */
+static void optimum_explain_stage(const Optimum *o, const char *what) {
     static char score[ANSWER_BYTES], target[ANSWER_BYTES], factor[ANSWER_BYTES];
     if (!optimum_show(o, o->score, score, sizeof score) || !optimum_show(o, o->target, target, sizeof target) || !optimum_show(o, o->factor, factor, sizeof factor)) return;
-    const char *what = o->likelihood ? "log-likelihood" : o->minimum ? "opposite of the function" : "function";
-    proof_reset();
-    proof_add("\\textbf{Proof.} The derivative of the %s with respect to $%c$ is\n$$%s$$\n", what, o->t, score);
+    proof_add("The derivative of the %s with respect to $%c$ is\n$$%s$$\n", what, o->t, score);
     if (o->pull)
         proof_add("where the likelihood is positive, and it has a constant sign there, because $%s>0$. The likelihood is zero when an observation is outside "
                   "the support, so it is largest where the end of the support touches the sample. ", factor);
-    else
-        proof_add("which is equal to\n$$\\left(%s - %s\\right) \\cdot %s$$\nThe last factor is positive, and $%s$ is increasing, with derivative $%s$. So the derivative is positive "
-                  "before the point where $%s=%s$ and negative after it, and that point is the only maximum of the %s. ", target, o->level, factor, o->level, o->rise, o->level, target, what);
-    proof_add("The point is $%s$. $\\Box$", value);
+    else {
+        proof_add("which is equal to\n$$\\left(%s - \\left(%s\\right)\\right) \\cdot %s$$\nThe last factor is positive, and $%s$ is increasing", target, o->level, factor, o->level);
+        if (o->root) proof_add(", because it is a sum of increasing terms; its limits at the ends of the set are on the two sides of $%s$, so the equation $%s=%s$ has exactly one solution. ", target, o->level, target);
+        else proof_add(", with derivative $%s$. ", o->rise);
+        proof_add("So the derivative is positive before the point where $%s=%s$ and negative after it, and that point is the only maximum of the %s. ", o->level, target, what);
+    }
+}
+
+/* La dimostrazione, una tappa per variabile. Le righe del certificato sono
+ * anche i suoi passaggi. */
+static void optimum_explain(const Optimum *stage, int count, const char *value) {
+    static char point[ANSWER_BYTES];
+    const char *what = stage->likelihood ? "log-likelihood" : stage->minimum ? "opposite of the function" : "function";
+    proof_reset();
+    proof_add("\\textbf{Proof.} ");
+    if (count > 1) proof_add("The variables are eliminated one at a time. ");
+    for (const Optimum *o = stage; o < stage + count; o++) {
+        if (o > stage) proof_add("In this derivative the eliminated variables are written at their values: where a variable is at its maximum it does not contribute to the derivative of what remains. ");
+        optimum_explain_stage(o, what);
+        if (o + 1 < stage + count && optimum_show(o, o->point, point, sizeof point)) proof_add("So, for every value of the other variables, the largest value is at $%c=%s$, and only there.\n\n", o->t, point);
+    }
+    proof_add(stage[count - 1].root ? "The set of the maximum points is $%s$, and it has exactly one element. $\\Box$" : "The point is $%s$. $\\Box$", value);
 }
 
 /* 1 se formula comincia con una richiesta di questo capitolo. argmin con un
@@ -311233,62 +311778,211 @@ static int optimum_request(const char *formula) {
     return 0;
 }
 
-/* Decide una richiesta di massimo o di minimo in una variabile reale. */
-static Verdict solve_optimum(const char *formula) {
-    static Optimum o;
-    static char source[MAX_FORMULA], value[2 * ANSWER_BYTES];
-    const char *claim = NULL, *why;
-    int truth = 0;
-    memset(&o, 0, sizeof o);
-    integral_reset();
-    snprintf(source, sizeof source, "%s", formula);
-    why = optimum_read(&o, source, &claim);
-    if (!why) {
-        /* i non è una lettera qualunque: è l'indice del campione, o il numero. */
-        int index = node_has_variable(o.function, 'i') || (o.low && node_has_variable(o.low, 'i')) || (o.high && node_has_variable(o.high, 'i'));
-        for (int k = 0; k < o.count; k++) index |= node_has_variable(o.sample[k], 'i');
-        if (index) why = "the letter i is not a real parameter";
-    }
-    if (why) { failure = syntax_error = NULL; return (Verdict){.outcome = UNSUPPORTED, .reason = why}; }
-
-    /* La derivata. */
+/* La derivata di \ell rispetto a t, e la riga score. NULL se c'è un motivo in
+ * *why. */
+static Node *optimum_derivative(Optimum *o, const char *source, const char **why) {
     Node *score = NULL;
-    if (!o.likelihood) score = node_tidy(derive(o.function, o.t));
+    if (!o->likelihood) score = node_tidy(derive(o->function, o->t));
     else {
-        Node *one = node_tidy(optimum_score(o.function, o.t));
-        if (o.size && !optimum_split(&o, source, one, node_num(1), &score, 0)) why = "the likelihood is not a function of finitely many sums over the sample";
-        for (int i = 0; !o.size && i < o.count; i++) {
-            Node *term = node_replace(one, o.observed, o.sample[i]);
+        Node *one = node_tidy(optimum_score(o->function, o->t));
+        if (o->size && !optimum_split(o, source, one, node_num(1), &score, 0)) { *why = "the likelihood is not a function of finitely many sums over the sample"; return NULL; }
+        for (int i = 0; !o->size && i < o->count; i++) {
+            Node *term = node_replace(one, o->observed, o->sample[i]);
             score = score ? node_new(N_ADD, score, term) : term;
         }
     }
-    if (o.minimum) score = node_new(N_NEG, score, NULL);
-    if (!why && failure) why = "the derivative is too large";
-    if (!why && !o.size) {
+    if (o->minimum) score = node_new(N_NEG, score, NULL);
+    if (failure) { *why = "the derivative is too large"; return NULL; }
+    if (!o->size) {
         /* Con i numeri la somma si scrive già fatta. */
         Rat exact = eval(score);
-        if (!failure) (void)optimum_ratio(&o, exact, o.score);
-        if (failure || !o.score[0]) why = "the derivative cannot be written";
+        if (!failure) (void)optimum_ratio(o, exact, o->score);
+        if (failure || !o->score[0]) *why = "the derivative cannot be written";
         failure = NULL;
-    } else if (!why && !node_latex(score, o.score, sizeof o.score)) why = "the derivative cannot be written";
-    if (!why) why = (o.from && node_has_variable(o.from, o.t)) || (o.to && node_has_variable(o.to, o.t)) ? optimum_boundary(&o, source, score) : optimum_interior(&o, score);
-    failure = syntax_error = NULL;
-    optimum_prune(&o);
+    } else if (!node_latex(score, o->score, sizeof o->score)) *why = "the derivative cannot be written";
+    return *why ? NULL : score;
+}
 
-    /* Il valore, con le condizioni. */
-    if (!why && !optimum_show(&o, o.point, value, sizeof value)) why = "the point is too long to be written";
-    if (!why) why = optimum_conditions(&o, value, sizeof value);
+/* 320e. La tappa della variabile numero k: con le altre già eliminate al loro
+ * valore, il massimo in t. last è 1 per l'ultima, che può restare una radice
+ * senza formula. NULL, o il motivo. */
+static const char *optimum_step(Optimum *o, const char *source, int k, int last) {
+    static Optimum before;
+    const char *why = NULL;
+    optimum_turn(o, k);
+    for (int j = 0; j < o->variables; j++)
+        if (o->of[j].at && ((o->low && node_has_variable(o->low, o->of[j].t)) || (o->high && node_has_variable(o->high, o->of[j].t)))) return "the interval of a variable depends on one that is already eliminated";
+    o->pull = o->falls = 0;
+    o->score[0] = o->level[0] = o->target[0] = o->factor[0] = o->rise[0] = o->above[0] = o->below[0] = 0;
+    Node *score = optimum_derivative(o, source, &why);
+    if (!score) return why;
+    if (o->variables > 1) score = optimum_settled(o, score);
+    if ((o->from && node_has_variable(o->from, o->t)) || (o->to && node_has_variable(o->to, o->t))) why = optimum_boundary(o, source, score);
+    else {
+        static const char *(*const way[])(Optimum *, const Node *) = {optimum_interior, optimum_quadratic, optimum_root};
+        before = *o;
+        for (int i = 0; i < 2 + last && (!i || why); i++) {
+            *o = before;
+            failure = NULL;
+            const char *doubt = way[i](o, score);
+            if (!doubt || i != 1) why = doubt;
+        }
+    }
+    failure = syntax_error = NULL;
+    if (!why && !o->root && !(o->of[k].at = text_tree(o->point))) why = "the point cannot be written";
+
+    /* I valori già trovati si aggiornano con quello nuovo. */
+    for (int j = 0; j < o->variables && !why && !o->root; j++)
+        if (j != k && o->of[j].at && node_has_variable(o->of[j].at, o->t)) o->of[j].at = optimum_spread(o, node_replace(o->of[j].at, o->t, o->of[k].at));
+    return why;
+}
+
+/* Scrive in point[k] la coordinata finale della variabile numero k: il valore
+ * di ogni tappa, con quelli delle tappe dopo al loro posto. */
+static const char *optimum_coordinates(const Optimum *stage, char point[][ANSWER_BYTES]) {
+    const Optimum *last = &stage[stage->variables - 1];
+    Node *known[OPTIMUM_VARIABLES] = {0};
+    for (const Optimum *o = last; o >= stage; o--) {
+        int k = 0, mixed = 0;
+        while (o->of[k].t != o->t) k++;
+        Node *at = o->root ? letter_node(o->t) : o->of[k].at;
+        for (int j = 0; j < o->variables; j++)
+            if (known[j] && node_has_variable(at, o->of[j].t)) { at = node_replace(at, o->of[j].t, known[j]); mixed = 1; }
+        known[k] = at = mixed ? optimum_spread(last, at) : at;
+        Rat value = mixed ? eval(at) : rat_int(0);
+        int simple = mixed && !failure && optimum_fraction(last, value, point[k]);
+        failure = NULL;
+        if (!simple && !(mixed || o->root ? node_latex(node_tidy(at), point[k], ANSWER_BYTES) : snprintf(point[k], ANSWER_BYTES, "%s", o->point) < ANSWER_BYTES)) return "the point cannot be written";
+    }
+    return NULL;
+}
+
+/* Scrive il valore: il punto, o l'insieme della sua equazione, e le
+ * condizioni. NULL, o il motivo. */
+static const char *optimum_value(const Optimum *last, char point[][ANSWER_BYTES], char *value, size_t size) {
+    static char piece[ANSWER_BYTES], target[ANSWER_BYTES];
+    int several = last->variables > 1, k = 0;
+    size_t used = (size_t)snprintf(value, size, "%s%s", last->root ? "\\{" : "", several ? "(" : "");
+    for (int j = 0; j < last->variables && (several || !last->root); j++) {
+        if (!optimum_show(last, point[j], piece, sizeof piece)) return "the point is too long to be written";
+        used += (size_t)snprintf(value + used, size - used, "%s%s", j ? "," : "", piece);
+        if (used >= size) return "the point is too long to be written";
+    }
+    while (last->of[k].t != last->t) k++;
+    if (several) used += (size_t)snprintf(value + used, size - used, ")%s", last->root ? "\\mid " : "");
+    if (last->root && used < size) {
+        if (!optimum_show(last, last->level, piece, sizeof piece) || !optimum_show(last, last->target, target, sizeof target)) return "the equation is too long to be written";
+        used += (size_t)snprintf(value + used, size - used, "%s%s%s=%s\\}", last->of[k].set, several ? "," : "\\mid ", piece, target);
+    }
+    return used < size ? optimum_conditions(last, value, size) : "the point is too long to be written";
+}
+
+/* Confronta il punto scritto dall'utente in claim con le coordinate in point:
+ * *same è 1 se lo sono tutte uguali, 0 se una è diversa. NULL, o il motivo. */
+static const char *optimum_compare_point(const Optimum *o, const char *claim, char point[][ANSWER_BYTES], int *same) {
+    static char part[OPTIMUM_VARIABLES][MAX_FORMULA], inside[MAX_FORMULA];
+    const char *why = NULL, *s = claim + strspn(claim, " ");
+    if (o->root) return "the maximum is the root of an equation, and the equality is with a point";
+    if (o->variables == 1) return optimum_compare(o, claim, point[0], same);
+    size_t n = *s == '(' ? composition_group(s, '(', ')') : 0;
+    if (!n || s[n + strspn(s + n, " ")] || !optimum_copy(inside, sizeof inside, s + 1, s + n - 1) || optimum_commas(inside, part, OPTIMUM_VARIABLES) != o->variables) return "the other side of the equality is not a point with one coordinate for each variable";
+    int differ = 0;
+    for (int k = 0; k < o->variables; k++) {
+        int equal = 0;
+        const char *doubt = optimum_compare(o, part[k], point[k], &equal);
+        if (doubt) why = doubt;
+        else differ |= !equal;
+    }
+    *same = !differ;
+    return differ ? NULL : why;
+}
+
+/* La domanda e ciò che se ne sa: source è la richiesta, claim il punto con cui
+ * la si confronta (NULL se si chiede il valore), value la risposta e truth se
+ * il confronto è vero. */
+typedef struct {
+    const char *source, *claim;
+    char value[4 * ANSWER_BYTES];
+    int truth;
+} OptimumAnswer;
+
+/* Da tutte le tappe la risposta e il suo certificato. NULL, o il motivo. */
+static const char *optimum_finish(Optimum *stage, OptimumAnswer *a) {
+    static char point[OPTIMUM_VARIABLES][ANSWER_BYTES];
+    int count = stage->variables;
+    Optimum *last = &stage[count - 1];
+    optimum_prune(last);
+    const char *why = optimum_coordinates(stage, point);
+    if (!why) why = optimum_value(last, point, a->value, sizeof a->value);
 
     /* Un'uguaglianza si decide confrontando i due punti. */
-    if (!why && claim) why = optimum_compare(&o, claim, o.point, &truth);
-    if (!why) why = optimum_certify(&o, source, !claim ? value : truth ? "true" : "false", value);
+    if (!why && a->claim) why = optimum_compare_point(last, a->claim, point, &a->truth);
+    if (!why) why = optimum_certify(stage, count, a->source, !a->claim ? a->value : a->truth ? "true" : "false", a->value);
     failure = syntax_error = NULL;
+    return why;
+}
+
+/* Legge la richiesta source dall'inizio, in un'arena vuota. NULL, o il motivo. */
+static const char *optimum_start(Optimum *start, const char *source, const char **claim) {
+    memset(start, 0, sizeof *start);
+    integral_reset();
+    const char *why = optimum_read(start, source, claim);
+    if (why) return why;
+
+    /* i non è una lettera qualunque: è l'indice del campione, o il numero. */
+    int index = node_has_variable(start->function, 'i');
+    for (int k = 0; k < start->variables; k++) index |= (start->of[k].low && node_has_variable(start->of[k].low, 'i')) || (start->of[k].high && node_has_variable(start->of[k].high, 'i'));
+    for (int k = 0; k < start->count; k++) index |= node_has_variable(start->sample[k], 'i');
+    return index ? "the letter i is not a real parameter" : NULL;
+}
+
+/* 320e. Elimina le variabili di *stage nell'ordine numero order: a ogni passo
+ * il resto della divisione per quante ne restano dice quale. In stage[0],
+ * stage[1], ... restano le tappe, poi si scrive la risposta. NULL, o il motivo. */
+static const char *optimum_order(Optimum *stage, OptimumAnswer *a, int order) {
+    int count = stage->variables;
+    for (int depth = 0; depth < count; depth++) {
+        int k = 0, skip = order % (count - depth);
+        order /= count - depth;
+        if (depth) stage[depth] = stage[depth - 1];
+        while (stage[depth].of[k].at || skip--) k++;
+        const char *why = optimum_step(&stage[depth], a->source, k, depth == count - 1);
+        if (why) return why;
+    }
+    return optimum_finish(stage, a);
+}
+
+/* Decide una richiesta di massimo o di minimo in una o più variabili reali. */
+static Verdict solve_optimum(const char *formula) {
+    static Optimum stage[OPTIMUM_VARIABLES];
+    static char source[MAX_FORMULA];
+    static OptimumAnswer answer;
+    const char *claim = NULL, *why;
+    snprintf(source, sizeof source, "%s", formula);
+    why = optimum_start(stage, source, &claim);
+    failure = syntax_error = NULL;
+    if (why) return (Verdict){.outcome = UNSUPPORTED, .reason = why};
+
+    /* Un ordine vale solo se il verificatore ne accetta il certificato: da uno
+     * e^{\ln(4/3)/2} può non semplificarsi, e da un altro non comparire. Il
+     * certificato vuota l'arena, e ogni ordine ricomincia dalla richiesta. */
+    int count = stage->variables, orders = 1;
+    for (int k = 2; k <= count; k++) orders *= k;
+    answer = (OptimumAnswer){.source = source, .claim = claim};
+    for (int order = 0; order < orders && (!order || why); order++) {
+        const char *doubt = optimum_start(stage, source, &claim);
+        if (!doubt && count > 1 && stage->likelihood) optimum_region(stage, source);
+        if (!doubt) doubt = optimum_order(stage, &answer, order);
+        failure = syntax_error = NULL;
+        if (!order || !doubt) why = doubt;
+    }
     if (why) return (Verdict){.outcome = NOT_PROVED, .reason = why};
-    optimum_explain(&o, value);
+    const Optimum *last = &stage[count - 1];
+    optimum_explain(stage, count, answer.value);
     explanation.steps = 0;
     if (proof_broken) return (Verdict){.outcome = NOT_PROVED, .reason = "proof too long" RESOURCE_LIMIT(RESOURCE_LENGTH)};
-    return (Verdict){.outcome = !claim ? SOLVED : truth ? PROVED : REFUTED, .detail = claim ? NULL : value, .proof = proof_text, .certificate = certificate_text,
-                     .method = o.pull ? "by the end of the support that touches the sample" : "by the sign of the derivative"};
+    return (Verdict){.outcome = !claim ? SOLVED : answer.truth ? PROVED : REFUTED, .detail = claim ? NULL : answer.value, .proof = proof_text, .certificate = certificate_text,
+                     .method = last->root ? "by the only root of the derivative" : last->pull ? "by the end of the support that touches the sample" : "by the sign of the derivative"};
 }
 
 /* =============================================================================
@@ -312089,7 +312783,7 @@ static const char *global_read(Optimum *o, const char *source, const char **clai
     const char *outside = "the function has parameters, or a sample that is not a list of numbers";
     const char *why = global_request(o, source, claim);
     if (why) return why;
-    if (o->size || (o->from && node_has_variable(o->from, o->t)) || (o->to && node_has_variable(o->to, o->t))) return outside;
+    if (o->variables > 1 || o->size || (o->from && node_has_variable(o->from, o->t)) || (o->to && node_has_variable(o->to, o->t))) return outside;
     Node *f = o->likelihood ? NULL : o->function;
     if (o->likelihood) {
         Node *one = global_log(o->function, o->t), *score = node_tidy(optimum_score(o->function, o->t)), *slope = NULL;
@@ -313846,10 +314540,18 @@ static Verdict prove_core_body(const Item *item) {
             /* Su tutta la retta, se la derivata non basta si completa il quadrato:
              * il peso si scrive come condizione. */
             Verdict maximum = solve_optimum(formula);
+            if (maximum.outcome == SOLVED && !strncmp(maximum.detail, "\\{", 2)) {
+                /* Un'equazione che resta scritta può avere una radice nota: se
+                 * non c'è altro da dire si rifà il verdetto, che il tentativo
+                 * ha sovrascritto. */
+                Verdict known = solve_global(formula);
+                if (known.certificate) return nfd_route("global extrema (chapter 324)", "an argmax, argmin or MLE request of a function of one real variable", known);
+                maximum = solve_optimum(formula);
+            }
             Verdict squares = maximum.outcome == NOT_PROVED ? solve_squares(formula) : maximum;
             Verdict global = squares.certificate ? squares : solve_global(formula);
-            return nfd_route("maximum of a function of one real variable (chapters 320, 321 and 324)",
-                "an argmax, argmin or MLE request with the variable and its open interval in the subscript", global.certificate || (maximum.outcome == NOT_PROVED && global.outcome == NOT_PROVED) ? global : maximum);
+            return nfd_route("maximum of a function of real variables, one at a time (chapters 320, 321 and 324)",
+                "an argmax, argmin or MLE request with its variables and their open intervals in the subscript", global.certificate || (maximum.outcome == NOT_PROVED && global.outcome == NOT_PROVED) ? global : maximum);
         }
         Verdict linear_approximation;
         if(prove_linear_approximation(formula,&linear_approximation))return nfd_route("exact least squares and numerical rank (chapter 151)","a source-read argmin or NumericalRank request with complete exact witnesses",linear_approximation);
@@ -330057,6 +330759,7 @@ static const char *const function_rule[] = {
     [FN_LI] = "$(\\operatorname{li}(u))'=u'/\\ln u$ for $u>0$ and $u\\ne1$",
     [FN_FRESNEL_C] = "$(\\operatorname{FresnelCos}(u))'=u'\\cos(u^2)$",
     [FN_FRESNEL_S] = "$(\\operatorname{FresnelSin}(u))'=u'\\sin(u^2)$",
+    [FN_GAMMA] = "$(\\Gamma(u))'=\\Gamma(u)\\operatorname{digamma}(u)\\cdot u'$ for $u>0$",
     [FN_PROBIT] = "$(\\operatorname{Probit}(p))'=p'\\sqrt{2\\pi}\\,e^{\\operatorname{Probit}(p)^2/2}$ for $0<p<1$ by inverse differentiation",
     [FN_SI] = "$(\\operatorname{Si}(u))'=u'\\sin(u)/u$ where $u\\ne0$, by the fundamental theorem of calculus",
     [FN_ARCCOT] = "$(\\arccot u)' = -\\frac{u'}{1 + u^{2}}$",
@@ -332235,7 +332938,7 @@ static const struct { const char *name, *first, *second; } graph_functions[] = {
     {"min", "left", "right"}, {"max", "left", "right"}, {"sine_integral", "arg", NULL},
     {"exponential_integral","arg",NULL}, {"logarithmic_integral","arg",NULL},
     {"fresnel_cos_integral","arg",NULL}, {"fresnel_sin_integral","arg",NULL},
-    {"standard_normal_quantile","probability",NULL},
+    {"standard_normal_quantile","probability",NULL}, {"digamma","arg",NULL},
     {"conjugate","arg",NULL}
 };
 _Static_assert(sizeof graph_functions / sizeof *graph_functions == FN_CONJUGATE + 1, "graph_functions[] must follow Function");

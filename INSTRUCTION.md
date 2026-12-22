@@ -3965,6 +3965,28 @@ of observations such as `1,3,5`:
 \operatorname{argmin}_{x>0}(x+\frac{a}{x})                                         % \sqrt{a} for a>0
 ```
 
+The subscript may also name two or three variables, with commas between their
+intervals; an end may contain a variable that comes with it, as in `b>a`. The
+answer is then a point with one coordinate for each variable, in the order of
+the subscript:
+
+```latex
+\operatorname{MLE}_{m\in\mathbb{R},s>0}(X_{1},\ldots,X_{n}\sim\operatorname{N}(m,s))
+\operatorname{MLE}_{a\in\mathbb{R},b>a}(X_{1},\ldots,X_{n}\sim\operatorname{Uniform}(a,b))   % the smallest and the largest observation
+\operatorname{MLE}_{m\in\mathbb{R},s>0}(1,3,8\sim\operatorname{N}(m,s)) = (4,\frac{26}{3})        % true
+\operatorname{argmin}_{x>0,y>0}(x+y+\frac{a}{xy})                                             % (a^{\frac{1}{3}},a^{\frac{1}{3}}) for a>0
+```
+
+When the equation that makes the derivative zero has no solution in closed
+form, the answer is the set of its solutions, and the certificate proves that
+the set has exactly one element. `\operatorname{digamma}(u)` is
+`\Gamma'(u)/\Gamma(u)`, for `u>0`:
+
+```latex
+\operatorname{MLE}_{k>0}(X_{1},\ldots,X_{n}\sim\operatorname{Gamma}(k,2))       % \{k>0\mid \operatorname{digamma}(k) = \ldots\}
+\operatorname{MLE}_{k>0,s>0}(1,2,4\sim\operatorname{Gamma}(k,s))                % \{(k,\frac{7}{3k})\mid k>0,\operatorname{digamma}(k)-\ln(k) = \ln(2)+\ln(3)-\ln(7)\}
+```
+
 The laws are `Uniform`, `Gamma`, `Beta`, `N`, `Pareto`, `Laplace`, `Bin`,
 `NegBin` and `Poisson`; the parameter may enter through a function, as in
 `\operatorname{Poisson}(e^{t})`. With `= E` after the request the answer is
@@ -3973,21 +3995,28 @@ The laws are `Uniform`, `Gamma`, `Beta`, `N`, `Pareto`, `Laplace`, `Bin`,
 `(0,1)` has no maximum likelihood estimate. The conditions are sufficient. The
 density is taken on the closed support, so the estimate may be an observation.
 
-The method covers two families. In the first, the derivative is a positive
+The method covers three families. In the first, the derivative is a positive
 factor times `A-h(t)`, where `h` increases and has an inverse the program can
-write; this is so when the derivative has two kinds of terms in the variable.
-In the second, one end of the support is monotone in the parameter and the
-likelihood is monotone where it is positive. The program does not decide a
-parameter inside a Gamma function, the centre of a Laplace or a Cauchy law for a
-sample of `n` observations, `\operatorname{N}(t,t^{2})`,
-`\operatorname{Uniform}(-t,t)`, two parameters at once, or a function without an
-extremum inside the interval. A function of one variable alone, without other
-letters, that this method leaves undecided is studied by the method of chapter
-324, below.
+write; this is so when the derivative has two kinds of terms in the variable,
+or three that make a quadratic equation, as for `\operatorname{N}(t,t^{2})`. In
+the second, one end of the support is monotone in the parameter and the
+likelihood is monotone where it is positive. In the third, `h` has no inverse to
+write but is a sum of increasing terms: powers, logarithms, and differences of
+digamma functions. With several variables, each one is replaced in turn by the
+value at which the function is largest for all the values of the others; every
+order is tried, and only the last equation may be left as a set.
+
+The program does not decide equations that cannot be solved one variable at a
+time, such as the two parameters of a Beta law, the centre of a Laplace or a
+Cauchy law for a sample of `n` observations, `\operatorname{Uniform}(-t,t)`, or a
+function without an extremum inside the interval. A function of one variable
+alone, without other letters, that this method leaves undecided is studied by
+the method of chapter 324, below.
 
 The certificate (`certificate maximum`, chapter 320 of `checker.c`) holds the
 request, the point, the derivative, and either the constant, the increasing
-function and the factor, or the end of the support that touches the sample.
+function and the factor, or the end of the support that touches the sample;
+with several variables, the same lines for each of them, with its value.
 The checker takes the density from its own table, differentiates it, and
 verifies that the derivative summed over the sample is the one stated.
 

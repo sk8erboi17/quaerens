@@ -492,6 +492,7 @@
  *       16.23 test_event_probabilities
  *       16.24 test_expectation_statements
  *       16.25 test_maximum_points
+ *       16.25a test_joint_maximum_points
  *       16.26 test_least_squares
  *       16.27 test_expectation_limits
  *       16.28 test_expectation_limit_cases
@@ -1058,6 +1059,7 @@
  *       25.85g test_expectation_limit_certificates
  *       25.85h test_discrete_law_certificates
  *       25.85i test_global_extremum_certificates
+ *       25.85j test_joint_maximum_certificates
  *       25.86 test_normal_product_certificates
  *       25.87 test_witness_chain_certificates
  *       25.88 test_case_tree_certificates
@@ -40479,7 +40481,7 @@ static int test_expectation_statements(void) {
  * devono restare senza verdetto. I valori sono calcolati a mano dalla
  * derivata della log-verosimiglianza o dal bordo del sostegno. */
 static int test_maximum_points(void) {
-    static const char outcomes[] = "SSSSSSSSSSSSSSSSSSSSSSSSSSPPPFFFFNNNNNNNNNNNX";
+    static const char outcomes[] = "SSSSSSSSSSSSSSSSSSSSSSSSSSPPPFFFFNNNNNNSNNSNS";
     const char *parts[sizeof outcomes] = {
         "\\frac{\\sum_{i=1}^{n} X_{i}}{2n}",
         "\\frac{\\sum_{i=1}^{n} X_{i}}{k \\cdot n}\\quad\\text{for }\\sum_{i=1}^{n} X_{i}>0,k \\cdot n - \\sum_{i=1}^{n} X_{i}>0",
@@ -40491,9 +40493,31 @@ static int test_maximum_points(void) {
         "n - 2\\sum_{i=1}^{n} X_{i}>0", "\\max_{1\\le i\\le n}X_{i}", "\\min_{1\\le i\\le n}X_{i}", "\\min_{1\\le i\\le n}X_{i}",
         "\\sqrt{\\max_{1\\le i\\le n}X_{i}}", "\\frac{1}{\\max_{1\\le i\\le n}X_{i}}", "\\frac{3}{2}", "5", "3",
         "\\ln\\left(7\\right) - 2 \\cdot \\ln\\left(2\\right)", "\\sqrt{3}", "\\frac{s}{n}\\quad\\text{for }n>0,s>0,n - s>0",
-        "\\sqrt{a}\\quad\\text{for }a>0", "e^{-1}", "\\frac{-b}{2a}\\quad\\text{for }a>0", "\\sqrt[3]{\\frac{2}{3}}"
+        "\\sqrt{a}\\quad\\text{for }a>0", "e^{-1}", "\\frac{-b}{2a}\\quad\\text{for }a>0", "\\sqrt[3]{\\frac{2}{3}}",
+        [39] = "\\frac{\\sqrt{\\left(\\frac{\\sum_{i=1}^{n} X_{i}}{n}\\right)^{2} + 4 \\cdot \\frac{\\sum_{i=1}^{n} X_{i}^{2}}{n}} - \\frac{\\sum_{i=1}^{n} X_{i}}{n}}{2}\\quad\\text{for }\\sum_{i=1}^{n} X_{i}^{2}>0",
+        [42] = "\\{a>0\\mid -\\frac{1}{a} - \\frac{1}{1 + a}=\\frac{\\sum_{i=1}^{n} \\ln\\left(X_{i}\\right)}{n}\\}", [44] = "\\{a>0\\mid \\operatorname{digamma}\\left(a\\right)="
     };
     return test_checked_block("maximum_points", "certificate maximum\n", outcomes, parts);
+}
+
+/* 16.25a. Più variabili insieme, e i massimi che sono la sola radice di
+ * un'equazione senza formula (320e, 320f). I punti con i numeri e le radici
+ * sono ricalcolati con l'oracolo di tools/fuzz/fuzz_statistics.py. */
+static int test_joint_maximum_points(void) {
+    static const char outcomes[] = "SSSSSSSSSSSSSSSSSSSPPPFFFFNNNNNNNNNNN";
+    const char *parts[sizeof outcomes] = {
+        "(\\frac{\\sum_{i=1}^{n} X_{i}}{n},\\frac{n \\cdot \\sum_{i=1}^{n} X_{i}^{2} - \\left(\\sum_{i=1}^{n} X_{i}\\right)^{2}}{n^{2}})\\quad\\text{for }", "\\sqrt{",
+        "(\\min_{1\\le i\\le n}X_{i},\\max_{1\\le i\\le n}X_{i})\\quad\\text{for }\\max_{1\\le i\\le n}X_{i} - \\min_{1\\le i\\le n}X_{i}>0",
+        "(\\min_{1\\le i\\le n}X_{i},\\frac{n}{\\sum_{i=1}^{n} \\ln\\left(X_{i}\\right) - n \\cdot \\ln\\left(\\min_{1\\le i\\le n}X_{i}\\right)})",
+        "\\{(k,\\frac{\\sum_{i=1}^{n} X_{i}}{k \\cdot n})\\mid k>0,\\operatorname{digamma}\\left(k\\right) - \\ln\\left(k\\right)=",
+        "\\{k>0\\mid \\operatorname{digamma}\\left(k\\right)=\\frac{\\sum_{i=1}^{n} \\ln\\left(X_{i}\\right) - \\ln\\left(s\\right) \\cdot n}{n}\\}",
+        "\\operatorname{digamma}\\left(a\\right) - \\operatorname{digamma}\\left(a + b\\right)=", "-\\frac{1}{b} - \\frac{1}{1 + b} - \\frac{1}{2 + b}=",
+        "\\frac{\\sqrt{1 + 4 \\cdot \\frac{\\sum_{i=1}^{n} X_{i}^{2}}{n}} - 1}{2}", "\\{(k,\\frac{7}{3k})\\mid k>0,", "(4,\\frac{26}{3})", "(8,1)", "(\\frac{2}{3},\\frac{1}{3})",
+        "(a^{\\frac{1}{3}},a^{\\frac{1}{3}})\\quad\\text{for }a>0", "(1,1,1)",
+        "(\\frac{\\sum_{i=1}^{n} X_{i}}{n},\\frac{n^{2}}{n \\cdot \\sum_{i=1}^{n} X_{i}^{2} - \\left(\\sum_{i=1}^{n} X_{i}\\right)^{2}})\\quad\\text{for }",
+        "\\{k>0\\mid \\operatorname{digamma}\\left(2k\\right) - \\ln\\left(2k\\right)=", "(-\\ln\\left(3\\right),-2 \\cdot \\ln\\left(2\\right) - \\ln\\left(3\\right))", "(\\frac{-11}{3},\\frac{-5}{2})"
+    };
+    return test_checked_block("joint_maximum_points", "certificate maximum\n", outcomes, parts);
 }
 
 /* 16.26. Minimi quadrati (capitolo 321): richieste, uguaglianze vere e false, e
@@ -40565,7 +40589,7 @@ static int test_expectation_limit_cases(void) {
  * enunciati veri e falsi, e le richieste che devono restare senza verdetto. I
  * valori sono ricalcolati sommando la legge in un altro linguaggio. */
 static int test_discrete_laws(void) {
-    static const char outcomes[] = "SSSSSSSSSSSSSSSSSSSSSSSSSSSPPPPFFFFFNNNNNN";
+    static const char outcomes[] = "SSSSSSSSSSSSSSSSSSSSSSSSSSSPPPPFFFFFNNNNNNNN";
     const char *parts[sizeof outcomes] = {
         "\\frac{1}{2}",
         "3p^{3} - 6p^{2} + 3p",
@@ -140233,6 +140257,9 @@ static int test_statement_mean_certificates(void) {
         {0, "an inner law that depends on the outer observation", INNER "=0", "true",
          {{MEAN_OF("Poisson}(Y)", "X"), "Y", NULL}, {"\\operatorname{Mean}_{Y\\sim\\operatorname{N}(0,1)}(\\left(Y\\right))", "0", NULL}}, NULL},
         {0, "a Poisson law with a negative mean", MEAN_OF("Poisson}(-1)", "X") "=-1", "true", {{MEAN_OF("Poisson}(-1)", "X"), "-1", NULL}}, NULL},
+        {0, "a variance that is never positive", MEAN_OF("N}(m,-v^{2})", "X") "=m", "true", {{MEAN_OF("N}(m,-v^{2})", "X"), "m", NULL}}, NULL},
+        {0, "a number of trials that is a probability", MEAN_OF("Bin}(n,n)", "X") "=n^2", "true", {{MEAN_OF("Bin}(n,n)", "X"), "n^2", "general m q (* m q)"}}, NULL},
+        {1, "a probability that depends on the number of trials", MEAN_OF("Bin}(n,\\frac{t}{n})", "X") "=t", "true", {{MEAN_OF("Bin}(n,\\frac{t}{n})", "X"), "t", "general m q (* m q)"}}, NULL},
         {0, "a binomial law with half a trial", MEAN_OF("Bin}(\\frac{1}{2},\\frac{1}{2})", "X") "=\\frac{1}{4}", "true",
          {{MEAN_OF("Bin}(\\frac{1}{2},\\frac{1}{2})", "X"), "\\frac{1}{4}", "general n p (* n p)"}}, NULL},
         {0, "a wrong general binomial moment", MEAN_OF("Bin}(10,\\frac{1}{2})", "X") "=10", "true",
@@ -140535,6 +140562,189 @@ static int test_maximum_certificates(void) {
         if ((ck_check(&at, &why, 2000000) == CK_ACCEPTED) == c->accepted) continue;
         fprintf(stderr, "Unexpected maximum verdict for %s: %s\n", c->what, why ? why : "accepted");
         passed = 0;
+    }
+    return passed ? 0 : 1;
+}
+
+/* Più variabili e radici senza formula (320e, 320f). Ogni caso giusto
+ * viene cambiato in un posto solo: un valore eliminato, l'ordine delle
+ * coordinate, una condizione, il segno di un addendo, la riga di un limite. Una
+ * sella e un intervallo che dipende da una variabile già eliminata hanno un
+ * certificato intero.
+ */
+
+/* Un certificato maximum con più statistiche: l'enunciato, il punto, la
+ * risposta (NULL se è il punto), le statistiche con la lettera e l'addendo,
+ * oppure max o min, e le righe che le seguono. */
+typedef struct {
+    int accepted;
+    const char *what, *source, *value, *answer;
+    struct { char letter; const char *summand; } statistic[2];
+    const char *body;
+} JointMaximumCase;
+
+/* Un cambiamento al caso numero base: old diventa new nell'enunciato, nel
+ * punto, nella risposta o nelle righe, secondo place. */
+typedef struct {
+    int base;
+    enum { IN_SOURCE, IN_VALUE, IN_ANSWER, IN_BODY } place;
+    int accepted;
+    const char *old, *new, *what;
+} JointMaximumChange;
+
+/* 1 se il verificatore risponde come vuole accepted al caso c, scritto con i
+ * quattro testi di part. */
+static int joint_maximum_checked(const JointMaximumCase *c, char part[4][2048], int accepted, const char *what) {
+    static char text[16384];
+    snprintf(text, sizeof text, "certificate maximum\nversion 1\n");
+    expectation_entry(text, sizeof text, "source", part[IN_SOURCE]);
+    expectation_entry(text, sizeof text, "answer", part[IN_ANSWER][0] ? part[IN_ANSWER] : part[IN_VALUE]);
+    expectation_entry(text, sizeof text, "value", part[IN_VALUE]);
+    for (int k = 0; k < 2 && c->statistic[k].letter; k++) {
+        const char *summand = c->statistic[k].summand;
+        int extreme = !strcmp(summand, "max") || !strcmp(summand, "min");
+        snprintf(text + strlen(text), sizeof text - strlen(text), "statistic %c %s\n", c->statistic[k].letter, extreme ? summand : "sum");
+        if (!extreme) expectation_entry(text, sizeof text, "summand", summand);
+    }
+    snprintf(text + strlen(text), sizeof text - strlen(text), "%send\n", part[IN_BODY]);
+    const char *at = text, *why = NULL;
+    if ((ck_check(&at, &why, 2000000) == CK_ACCEPTED) == accepted) return 1;
+    fprintf(stderr, "Unexpected joint-maximum verdict for %s, %s: %s\n", c->what, what, why ? why : "accepted");
+    return 0;
+}
+
+static int test_joint_maximum_certificates(void) {
+#define CONDITION "\\quad\\text{for }"
+#define MLE "\\operatorname{MLE}_"
+#define SAMPLE "X_{1},\\ldots,X_{n}\\sim"
+#define SMALLEST "\\min_{1\\le i\\le n}X_{i}"
+#define LARGEST "\\max_{1\\le i\\le n}X_{i}"
+#define SUM "\\sum_{i=1}^{n} X_{i}"
+#define SQUARES "\\sum_{i=1}^{n} X_{i}^{2}"
+#define LOGARITHMS "\\sum_{i=1}^{n} \\ln(X_{i})"
+#define SPREAD "n\\cdot " SQUARES "-\\left(" SUM "\\right)^{2}"
+#define DIGAMMA(u) "\\operatorname{digamma}(" u ")"
+#define NORMAL_LAST "score (- (/ (+ (- T (* 2 (* m Q))) (* n (^ m 2))) (* 2 (^ s 2))) (/ n (* 2 s)))\nlevel s\ntarget (/ (- (* n T) (^ Q 2)) (^ n 2))\nfactor (/ n (* 2 (^ s 2)))\nrise 1\nabove (/ (- (* n T) (^ Q 2)) (^ n 2))\n"
+    static const JointMaximumCase cases[] = {
+        {1, "a normal law", MLE "{m\\in\\mathbb{R},s>0}(" SAMPLE "\\operatorname{N}(m,s))",
+         "(\\frac{" SUM "}{n},\\frac{" SPREAD "}{n^{2}})" CONDITION SPREAD ">0", NULL, {{'Q', "X_{i}"}, {'T', "X_{i}^{2}"}},
+         "eliminate m\nat (/ Q n)\nscore (/ (- Q (* n m)) s)\nlevel m\ntarget (/ Q n)\nfactor (/ n s)\nrise 1\n" NORMAL_LAST},
+        {1, "a uniform law", MLE "{a\\in\\mathbb{R},b>a}(" SAMPLE "\\operatorname{Uniform}(a,b))",
+         "(" SMALLEST "," LARGEST ")" CONDITION LARGEST "-" SMALLEST ">0", NULL, {{'Q', "min"}, {'T', "max"}},
+         "eliminate b\nat T\nscore (neg (/ n (- b a)))\npull (/ n (- b a))\nrise 1\nabove (- T a)\nscore (/ n (- b a))\npull (/ n (- T a))\nrise 1\n"},
+        {1, "a gamma law", MLE "{k>0,s>0}(" SAMPLE "\\operatorname{Gamma}(k,s))",
+         "\\{(k,\\frac{" SUM "}{nk})\\mid k>0," DIGAMMA("k") "-\\ln(k)=\\frac{" LOGARITHMS "}{n}-\\ln(" SUM ")+\\ln(n)\\}" CONDITION "\\ln(" SUM ")-\\ln(n)-\\frac{" LOGARITHMS "}{n}>0", NULL, {{'Q', "X_{i}"}, {'T', "\\ln(X_{i})"}},
+         "eliminate s\nat (/ Q (* k n))\nscore (- (/ Q (^ s 2)) (/ (* n k) s))\nlevel s\ntarget (/ Q (* k n))\nfactor (/ (* n k) (^ s 2))\nrise 1\nabove (/ Q (* k n))\n"
+         "score (- T (* n (+ (digamma k) (ln s))))\nfactor n\nterm psilog 1 k\nbelow (- (- (ln Q) (ln n)) (/ T n))\n"},
+        {1, "the first parameter of a beta law", MLE "{a>0}(" SAMPLE "\\operatorname{Beta}(a,b))",
+         "\\{a>0\\mid " DIGAMMA("a") "-" DIGAMMA("a+b") "=\\frac{" LOGARITHMS "}{n}\\}", NULL, {{'Q', "\\ln(X_{i})"}},
+         "score (- Q (* n (- (digamma a) (digamma (+ a b)))))\nfactor n\nterm psishift 1 a b\nbelow (/ (neg Q) n)\n"},
+        {1, "a normal law with equal mean and variance", MLE "{t>0}(" SAMPLE "\\operatorname{N}(t,t))",
+         "\\{t>0\\mid t+t^{2}=\\frac{" SQUARES "}{n}\\}" CONDITION SQUARES ">0", NULL, {{'T', "X_{i}^{2}"}},
+         "score (- (- (/ T (* 2 (^ t 2))) (/ n (* 2 t))) (/ n 2))\nfactor (/ n (* 2 (^ t 2)))\nterm power 1 t 1\nterm power 1 t 2\nabove (/ T n)\n"},
+        {1, "a shape above one", MLE "{k>1}(" SAMPLE "\\operatorname{Gamma}(k,2))",
+         "\\{k>1\\mid " DIGAMMA("k") "=\\frac{" LOGARITHMS "}{n}-\\ln(2)\\}" CONDITION "\\frac{" LOGARITHMS "}{n}-\\ln(2)-" DIGAMMA("1") ">0", NULL, {{'Q', "\\ln(X_{i})"}},
+         "score (- Q (* n (+ (digamma k) (ln 2))))\nfactor n\nterm psi 1 k\nabove (- (- (/ Q n) (ln 2)) (digamma 1))\n"},
+        {1, "a function with roots", "\\operatorname{argmin}_{x>0,y>0}(x+y+\\frac{a}{xy})",
+         "(a^{\\frac{1}{3}},a^{\\frac{1}{3}})" CONDITION "a>0", NULL, {{0, NULL}},
+         "eliminate x\nat (/ (root 2 a) (root 2 y))\nscore (- (/ a (* (^ x 2) y)) 1)\nlevel (^ x 2)\ntarget (/ a y)\nfactor (/ 1 (^ x 2))\nrise (* 2 x)\nabove (/ (root 2 a) (root 2 y))\n"
+         "score (- (/ a (* x (^ y 2))) 1)\nlevel (^ y (/ 3 2))\ntarget (/ a (root 2 a))\nfactor (/ 1 (^ y (/ 3 2)))\nrise (* (/ 3 2) (^ y (/ 1 2)))\nabove (^ a (/ 1 3))\n"},
+        {1, "an equality with a pair", MLE "{m\\in\\mathbb{R},s>0}(1,3,8\\sim\\operatorname{N}(m,s))=(4,\\frac{26}{3})", "(4,\\frac{26}{3})", "true", {{0, NULL}},
+         "eliminate m\nat 4\nscore (/ (- 12 (* 3 m)) s)\nlevel m\ntarget 4\nfactor (/ 3 s)\nrise 1\nscore (- (/ (+ (- 74 (* 24 m)) (* 3 (^ m 2))) (* 2 (^ s 2))) (/ 3 (* 2 s)))\nlevel s\ntarget (/ 26 3)\nfactor (/ 3 (* 2 (^ s 2)))\nrise 1\nabove (/ 26 3)\n"},
+        {1, "the quadratic formula", MLE "{t>0}(" SAMPLE "\\operatorname{N}(t,t))", "\\frac{\\sqrt{1+4\\cdot\\frac{" SQUARES "}{n}}-1}{2}" CONDITION SQUARES ">0", NULL, {{'T', "X_{i}^{2}"}},
+         "score (- (- (/ T (* 2 (^ t 2))) (/ n (* 2 t))) (/ n 2))\nlevel (- t (/ (/ T n) t))\ntarget -1\nfactor (/ n (* 2 t))\nrise (+ 1 (/ (/ T n) (^ t 2)))\nabove (/ (- (root 2 (+ (^ 1 2) (* 4 (/ T n)))) 1) 2)\n"},
+        {1, "a gap that is a multiple of a known one", MLE "{a\\in\\mathbb{R},b>a}(-\\frac{11}{3},-\\frac{5}{2}\\sim\\operatorname{Uniform}(a,b))", "(-\\frac{11}{3},-\\frac{5}{2})", NULL, {{0, NULL}},
+         "eliminate b\nat (/ (neg 5) 2)\nscore (/ (neg 2) (- b a))\npull (/ 2 (- b a))\nrise 1\nabove (* (/ 1 2) (- (neg 5) (* 2 a)))\nscore (/ 2 (- b a))\npull (/ 2 (- (neg (/ 5 2)) a))\nrise 1\n"},
+        {1, "a digamma of twice the shape", MLE "{k>0}(" SAMPLE "\\operatorname{Gamma}(2k,\\frac{1}{k}))",
+         "\\{k>0\\mid " DIGAMMA("2k") "-\\ln(2k)=1-\\ln(2)+\\frac{" LOGARITHMS "}{n}-\\frac{" SUM "}{2n}\\}" CONDITION "\\frac{" SUM "}{2n}-\\frac{" LOGARITHMS "}{n}+\\ln(2)-1>0", NULL, {{'Q', "\\ln(X_{i})"}, {'T', "X_{i}"}},
+         "score (+ (* n (- (+ 2 (* 2 (ln k))) (* 2 (digamma (* 2 k))))) (- (* 2 Q) T))\nfactor (* 2 n)\nterm psilog 1 (* 2 k)\nbelow (- (- (/ T (* 2 n)) (/ Q n)) (- 1 (ln 2)))\n"},
+        {0, "an end below the sample", MLE "{a\\in\\mathbb{R},b>a}(-\\frac{11}{3},-\\frac{5}{2}\\sim\\operatorname{Uniform}(a,b))", "(-\\frac{11}{3},-4)", NULL, {{0, NULL}},
+         "eliminate b\nat (neg 4)\nscore (/ (neg 2) (- b a))\npull (/ 2 (- b a))\nrise 1\nabove (* (/ 1 2) (- (neg 8) (* 2 a)))\nscore (/ 2 (- b a))\npull (/ 2 (- (neg 4) a))\nrise 1\n"},
+        {0, "a saddle", "\\operatorname{argmin}_{x\\in\\mathbb{R},y\\in\\mathbb{R}}(x^{2}-3xy+y^{2})", "(0,0)", NULL, {{0, NULL}},
+         "eliminate x\nat (/ (* 3 y) 2)\nscore (- (* 3 y) (* 2 x))\nlevel x\ntarget (/ (* 3 y) 2)\nfactor 2\nrise 1\nscore (- (* 3 x) (* 2 y))\nlevel (neg y)\ntarget 0\nfactor (/ 5 2)\nrise (neg 1)\n"},
+        {0, "an interval that depends on an eliminated variable", MLE "{b\\in\\mathbb{R},a<b}(" SAMPLE "\\operatorname{Uniform}(a,b))",
+         "(" LARGEST "," SMALLEST ")" CONDITION LARGEST "-" SMALLEST ">0", NULL, {{'Q', "min"}, {'T', "max"}},
+         "eliminate b\nat T\nscore (neg (/ n (- b a)))\npull (/ n (- b a))\nrise 1\nscore (/ n (- b a))\npull (/ n (- T a))\nrise 1\nbelow (- T Q)\n"},
+    };
+    static const JointMaximumChange changes[] = {
+        {0, IN_VALUE, 0, "}{n^{2}}", "}{n^{2}+n}", "another variance"},
+        {0, IN_VALUE, 0, CONDITION SPREAD ">0", "", "a sample that may have no spread"},
+        {0, IN_BODY, 0, "at (/ Q n)", "at (/ Q (+ n 1))", "another mean"},
+        {0, IN_BODY, 0, "at (/ Q n)", "at (/ Q s)", "an eliminated value that depends on the variance"},
+        {0, IN_BODY, 0, "at (/ Q n)", "at m", "a variable eliminated by itself"},
+        {0, IN_BODY, 0, "eliminate m\nat (/ Q n)\n", "", "no elimination"},
+        {0, IN_BODY, 0, "eliminate m", "eliminate s", "the other variable eliminated"},
+        {0, IN_BODY, 0, "(* 2 (* m Q))", "(* 3 (* m Q))", "another derivative"},
+        {0, IN_SOURCE, 0, "m\\in\\mathbb{R},s>0", "s>0,m\\in\\mathbb{R}", "the coordinates in the other order"},
+        {0, IN_SOURCE, 0, "s>0", "s>1", "a set that may leave the point out"},
+        {0, IN_SOURCE, 0, "s>0", "m>0", "one variable twice"},
+        {1, IN_BODY, 0, "at T", "at (+ T 1)", "an end above the sample"},
+        {1, IN_VALUE, 0, "(" SMALLEST "," LARGEST ")", "(" LARGEST "," SMALLEST ")", "the two ends exchanged"},
+        {1, IN_VALUE, 0, CONDITION LARGEST "-" SMALLEST ">0", "", "a sample that may be constant"},
+        {1, IN_SOURCE, 0, "b>a", "b\\in\\mathbb{R}", "ends in any order"},
+        {2, IN_BODY, 0, "term psilog 1 k", "term psi 1 k", "a term missing from the level"},
+        {2, IN_BODY, 0, "term psilog 1 k", "term psi 1 k\nterm log (neg 1) k", "a term that decreases"},
+        {2, IN_BODY, 0, "term psilog 1 k", "term psilog 1 (neg k)", "a negative argument"},
+        {2, IN_BODY, 0, "below (- (- (ln Q) (ln n)) (/ T n))\n", "", "no line for the limit at infinity"},
+        {2, IN_VALUE, 0, CONDITION "\\ln(" SUM ")-\\ln(n)-\\frac{" LOGARITHMS "}{n}>0", "", "a sample that may be constant"},
+        {2, IN_VALUE, 0, "\\mid k>0", "\\mid k>1", "another set"},
+        {2, IN_VALUE, 0, "}{nk})", "}{n})", "another scale"},
+        {2, IN_VALUE, 0, "-\\ln(k)=", "+\\ln(k)=", "another equation"},
+        {3, IN_BODY, 0, "psishift 1 a b", "psishift 1 a (neg b)", "a negative shift"},
+        {3, IN_BODY, 0, "term psishift 1 a b", "term psi 1 a\nterm psi (neg 1) (+ a b)", "a term that decreases"},
+        {3, IN_BODY, 0, "below (/ (neg Q) n)\n", "", "no line for the limit at infinity"},
+        {3, IN_VALUE, 0, "}{n}\\}", "}{n+1}\\}", "another constant"},
+        {4, IN_BODY, 0, "above (/ T n)\n", "", "no line for the limit at zero"},
+        {4, IN_BODY, 0, "term power 1 t 2", "term power 1 t 3", "another power"},
+        {4, IN_BODY, 0, "factor (/ n ", "factor (/ (neg n) ", "a negative factor"},
+        {4, IN_VALUE, 0, CONDITION SQUARES ">0", "", "a sample of zeros"},
+        {4, IN_VALUE, 0, "t+t^{2}", "t^{2}-t", "an equation that is not increasing"},
+        {8, IN_BODY, 0, "(^ 1 2)", "1", "a root whose sign cannot be read"},
+        {8, IN_BODY, 0, "(* 4 (/ T n))", "(neg (* 4 (/ T n)))", "a discriminant smaller than the square"},
+        {8, IN_VALUE, 0, "-1}{2}", "+1}{2}", "the opposite of the other root"},
+        {8, IN_VALUE, 0, "\\frac{\\sqrt", "-\\frac{\\sqrt", "a negative root"},
+        {9, IN_BODY, 0, "(* 2 a)", "(* 3 a)", "another multiple of the end"},
+        {9, IN_BODY, 0, "at (/ (neg 5) 2)", "at (neg 3)", "an end inside the sample"},
+        {10, IN_BODY, 0, "term psilog 1 (* 2 k)", "term psilog 1 k", "the digamma of the shape"},
+        {10, IN_BODY, 0, "term psilog 1 (* 2 k)", "term psilog 1 (^ k 2)", "an argument that is not affine"},
+        {10, IN_BODY, 0, "term psilog 1 (* 2 k)", "term psilog 1 (- (* 2 k) (* 4 k))", "an argument that decreases"},
+        {10, IN_VALUE, 0, "-\\ln(2k)", "-\\ln(k)", "a logarithm without its constant"},
+        {5, IN_BODY, 0, "above (- (- (/ Q n) (ln 2)) (digamma 1))\n", "", "no line for the limit at one"},
+        {5, IN_VALUE, 0, "-" DIGAMMA("1") ">0", ">0", "a weaker condition"},
+        {5, IN_SOURCE, 0, "k>1", "k>0", "a set that is not the one of the request"},
+        {6, IN_SOURCE, 0, "argmin", "argmax", "a maximum"},
+        {6, IN_VALUE, 0, ",a^{\\frac{1}{3}})", ",a^{\\frac{1}{2}})", "another root"},
+        {6, IN_VALUE, 0, CONDITION "a>0", "", "a parameter that may be negative"},
+        {6, IN_BODY, 0, "at (/ (root 2 a) (root 2 y))", "at (/ a (root 2 y))", "another eliminated value"},
+        {7, IN_ANSWER, 0, "true", "false", "a true equality called false"},
+        {7, IN_SOURCE, 0, "=(4,\\frac{26}{3})", "=(4,9)", "a false equality called true"},
+        {7, IN_SOURCE, 0, "=(4,\\frac{26}{3})", "=(4,\\frac{26}{3},1)", "a triple"},
+    };
+#undef CONDITION
+#undef MLE
+#undef SAMPLE
+#undef SMALLEST
+#undef LARGEST
+#undef SUM
+#undef SQUARES
+#undef LOGARITHMS
+#undef SPREAD
+#undef DIGAMMA
+#undef NORMAL_LAST
+    static char part[4][2048], kept[2048];
+    int passed = 1;
+    for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
+        const char *text[4] = {cases[i].source, cases[i].value, cases[i].answer ? cases[i].answer : "", cases[i].body};
+        for (int k = 0; k < 4; k++) snprintf(part[k], sizeof part[k], "%s", text[k]);
+        passed &= joint_maximum_checked(&cases[i], part, cases[i].accepted, "unchanged");
+        for (size_t j = 0; j < sizeof changes / sizeof *changes; j++) {
+            const JointMaximumChange *c = &changes[j];
+            if (c->base != (int)i) continue;
+            snprintf(kept, sizeof kept, "%s", part[c->place]);
+            if (transcendental_replaced(part[c->place], sizeof part[c->place], kept, c->old, c->new)) passed &= joint_maximum_checked(&cases[i], part, c->accepted, c->what);
+            else { fprintf(stderr, "The change was not applied: %s\n", c->what); passed = 0; }
+            snprintf(part[c->place], sizeof part[c->place], "%s", kept);
+        }
     }
     return passed ? 0 : 1;
 }
@@ -141120,6 +141330,10 @@ static int test_discrete_law_certificates(void) {
     static const struct { int accepted; const char *what, *source, *answer, *body; } cases[] = {
         {1, "an event with a tail", "\\operatorname{Prob}_{X\\sim\\operatorname{Poisson}(t)}(X\\ge 1)", "1-e^{-t}",
          "from 2\ntail 1\nmean 1\n"},
+        {0, "a law that exists for no value of its letter", "\\operatorname{Prob}_{X\\sim\\operatorname{Bin}(n,n)}(X\\ge 0)", "1",
+         "from 1\ntail 1\nmean 1\n"},
+        {1, "the same event under a law that exists", "\\operatorname{Prob}_{X\\sim\\operatorname{Bin}(n,p)}(X\\ge 0)", "1",
+         "from 1\ntail 1\nmean 1\n"},
         {1, "a later start of the tail", "\\operatorname{Prob}_{X\\sim\\operatorname{Poisson}(t)}(X\\ge 1)", "1-e^{-t}",
          "from 4\ntail 1\nmean 1\n"},
         {0, "a tail that starts too early", "\\operatorname{Prob}_{X\\sim\\operatorname{Poisson}(t)}(X\\ge 1)", "1",
@@ -265060,6 +265274,7 @@ static const Test tests[] = {
     {"checker/test_estimability_certificates", CHECKER_ONLY, IN_CHECKER(test_estimability_certificates)},
     {"checker/test_statement_mean_certificates", CHECKER_ONLY, IN_CHECKER(test_statement_mean_certificates)},
     {"checker/test_maximum_certificates", CHECKER_ONLY, IN_CHECKER(test_maximum_certificates)},
+    {"checker/test_joint_maximum_certificates", CHECKER_ONLY, IN_CHECKER(test_joint_maximum_certificates)},
     {"checker/test_square_certificates", CHECKER_ONLY, IN_CHECKER(test_square_certificates)},
     {"checker/test_expectation_limit_certificates", CHECKER_ONLY, IN_CHECKER(test_expectation_limit_certificates)},
     {"checker/test_discrete_law_certificates", CHECKER_ONLY, IN_CHECKER(test_discrete_law_certificates)},
@@ -265620,6 +265835,7 @@ static const Test tests[] = {
     {"mathematical_statistics/test_event_probabilities", WITH_ENGINE, IN_ENGINE(test_event_probabilities)},
     {"mathematical_statistics/test_expectation_statements", WITH_ENGINE, IN_ENGINE(test_expectation_statements)},
     {"mathematical_statistics/test_maximum_points", WITH_ENGINE, IN_ENGINE(test_maximum_points)},
+    {"mathematical_statistics/test_joint_maximum_points", WITH_ENGINE, IN_ENGINE(test_joint_maximum_points)},
     {"mathematical_statistics/test_least_squares", WITH_ENGINE, IN_ENGINE(test_least_squares)},
     {"mathematical_statistics/test_expectation_limits", WITH_ENGINE, IN_ENGINE(test_expectation_limits)},
     {"mathematical_statistics/test_expectation_limit_cases", WITH_ENGINE, IN_ENGINE(test_expectation_limit_cases)},

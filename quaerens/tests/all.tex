@@ -30049,10 +30049,11 @@ Under a binomial, a negative binomial or a Poisson law an expectation is a sum.
 An event such as $X\ge 1$, or a function such as $\left|X-1\right|$, changes form
 at finitely many integers and is a polynomial afterwards, so the sum is finite
 plus a known expectation. The first twenty-seven requests are solved, the next
-four statements are true and the five after them are false. The last six stay
+four statements are true and the five after them are false. The last eight stay
 without a verdict: a division by zero at a value of the law, an event that never
 stops changing, a parameter inside the event, a probability greater than one,
-and a sum with too many terms with letters.
+a sum with too many terms with letters, and two laws that exist for no value of
+their letters, because a number of trials is not a probability.
 \begin{enumerate}
 \item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Bin}(5,\frac{1}{2})}(X>2)$
 \item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Bin}(3,p)}(X=1)$
@@ -30096,6 +30097,8 @@ and a sum with too many terms with letters.
 \item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Bin}(5,2)}(X>2)$
 \item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Bin}(n,p)}(X\ge k)$
 \item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Bin}(60,p)}(X\ge 30)$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Bin}(n,n)}(X=0)=(1-n)^{n}$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Bin}(n,n)}(X)=n^{2}$
 \end{enumerate}
 
 % FILE: maximum_points
@@ -30106,11 +30109,12 @@ difference between a constant and an increasing function, or, when an end of
 the support depends on the parameter, the estimate is the value at which that
 end touches the sample. Twenty-six requests ask for the point: sixteen for a
 sample of $n$ observations, five for a sample of numbers, five for a function.
-Three equalities are true and four are false. The last twelve must stay without a
-verdict: a function without an interior extremum, a sample without successes,
-both ends of the support or two kinds of terms that depend on the parameter,
-a likelihood that is not differentiable, a wrong estimate, a parameter inside
-a Gamma function.
+Three equalities are true and four are false. Of the last twelve, one is solved
+by the quadratic formula and two have the only root of an equation as their
+answer (a parameter inside a Gamma function, and the one of a beta law); nine
+must stay without a verdict: a function without an interior extremum, a sample
+without successes, both ends of the support that depend on the parameter, a
+likelihood that is not differentiable, a wrong estimate.
 \begin{enumerate}
 \item $\displaystyle \operatorname{MLE}_{t>0}(X_{1},\ldots,X_{n}\sim\operatorname{Gamma}(2,t))$
 \item $\displaystyle \operatorname{MLE}_{0<p<1}(X_{1},\ldots,X_{n}\sim\operatorname{Bin}(k,p))$
@@ -30157,6 +30161,62 @@ a Gamma function.
 \item $\displaystyle \operatorname{MLE}_{a>0}(X_{1},\ldots,X_{n}\sim\operatorname{Beta}(a,2))$
 \item $\displaystyle \operatorname{MLE}_{t>0}(X_{1},\ldots,X_{n}\sim\operatorname{Gamma}(2,t))=\frac{1}{n}\sum_{i=1}^{n} X_{i}$
 \item $\displaystyle \operatorname{MLE}_{a>0}(X_{1},\ldots,X_{n}\sim\operatorname{Gamma}(a,2))$
+\end{enumerate}
+
+% FILE: joint_maximum_points
+\subsection{Several variables together and roots without a formula}
+The likelihood of a sample, or a function, is made largest or smallest over
+two or three variables: one variable at a time is replaced by the value at
+which the function is largest for all the values of the others. When the last
+equation has no solution in closed form, as for the shape of a gamma law, the
+answer is the set of its solutions, which is proved to have exactly one
+element; $\operatorname{digamma}$ is the derivative of $\ln\Gamma$. Nineteen
+requests ask for a pair, a triple, such a set or the root of a quadratic
+equation, and four of them for a sample of numbers. Three equalities are true
+and four are false. The last eleven must
+stay without a verdict: a saddle, functions without a minimum or with
+infinitely many maxima, constant samples, whose likelihood has no largest
+value, an interval that leaves no maximum, a pair compared with one number,
+laws whose equations are not solved one variable at a time, and an equality
+that has no meaning for a constant sample.
+\begin{enumerate}
+\item $\displaystyle \operatorname{MLE}_{m\in\mathbb{R},s>0}(X_{1},\ldots,X_{n}\sim\operatorname{N}(m,s))$
+\item $\displaystyle \operatorname{MLE}_{m\in\mathbb{R},s>0}(X_{1},\ldots,X_{n}\sim\operatorname{N}(m,s^{2}))$
+\item $\displaystyle \operatorname{MLE}_{a\in\mathbb{R},b>a}(X_{1},\ldots,X_{n}\sim\operatorname{Uniform}(a,b))$
+\item $\displaystyle \operatorname{MLE}_{a>0,b>0}(X_{1},\ldots,X_{n}\sim\operatorname{Pareto}(a,b))$
+\item $\displaystyle \operatorname{MLE}_{k>0,s>0}(X_{1},\ldots,X_{n}\sim\operatorname{Gamma}(k,s))$
+\item $\displaystyle \operatorname{MLE}_{k>0}(X_{1},\ldots,X_{n}\sim\operatorname{Gamma}(k,s))$
+\item $\displaystyle \operatorname{MLE}_{a>0}(X_{1},\ldots,X_{n}\sim\operatorname{Beta}(a,b))$
+\item $\displaystyle \operatorname{MLE}_{b>0}(X_{1},\ldots,X_{n}\sim\operatorname{Beta}(3,b))$
+\item $\displaystyle \operatorname{MLE}_{t>0}(X_{1},\ldots,X_{n}\sim\operatorname{N}(t,t))$
+\item $\displaystyle \operatorname{MLE}_{k>0,s>0}(1,2,4\sim\operatorname{Gamma}(k,s))$
+\item $\displaystyle \operatorname{MLE}_{m\in\mathbb{R},s>0}(1,3,8\sim\operatorname{N}(m,s))$
+\item $\displaystyle \operatorname{MLE}_{b>0,a<b}(1,3,8\sim\operatorname{Uniform}(a,b))$
+\item $\displaystyle \operatorname{argmax}_{x\in\mathbb{R},y\in\mathbb{R}}(xy-x^{2}-y^{2}+x)$
+\item $\displaystyle \operatorname{argmin}_{x>0,y>0}(x+y+\frac{a}{xy})$
+\item $\displaystyle \operatorname{argmin}_{x>0,y>0,z>0}(x+y+z+\frac{1}{xyz})$
+\item $\displaystyle \operatorname{MLE}_{m\in\mathbb{R},s>0}(X_{1},\ldots,X_{n}\sim\operatorname{N}(m,\frac{1}{s}))$
+\item $\displaystyle \operatorname{MLE}_{k>0}(X_{1},\ldots,X_{n}\sim\operatorname{Gamma}(2k,\frac{1}{k}))$
+\item $\displaystyle \operatorname{argmin}_{x\in\mathbb{R},y\in\mathbb{R}}(3e^{x}+4e^{y-x}-y)$
+\item $\displaystyle \operatorname{MLE}_{a\in\mathbb{R},b>a}(-\frac{11}{3},-\frac{5}{2}\sim\operatorname{Uniform}(a,b))$
+\item $\displaystyle \operatorname{MLE}_{m\in\mathbb{R},s>0}(1,3,8\sim\operatorname{N}(m,s))=(4,\frac{26}{3})$
+\item $\displaystyle \operatorname{MLE}_{a\in\mathbb{R},b>a}(1,3,8\sim\operatorname{Uniform}(a,b))=(1,8)$
+\item $\displaystyle \operatorname{argmin}_{x>0,y>0}(x+y+\frac{1}{xy})=(1,1)$
+\item $\displaystyle \operatorname{MLE}_{m\in\mathbb{R},s>0}(1,3,8\sim\operatorname{N}(m,s))=(4,13)$
+\item $\displaystyle \operatorname{MLE}_{a\in\mathbb{R},b>a}(1,3,8\sim\operatorname{Uniform}(a,b))=(8,1)$
+\item $\displaystyle \operatorname{argmin}_{x>0,y>0}(x+y+\frac{1}{xy})=(1,2)$
+\item $\displaystyle \operatorname{argmax}_{x\in\mathbb{R},y\in\mathbb{R}}(xy-x^{2}-y^{2}+x)=(\frac{1}{3},\frac{2}{3})$
+\item $\displaystyle \operatorname{argmin}_{x\in\mathbb{R},y\in\mathbb{R}}(x^{2}-3xy+y^{2})$
+\item $\displaystyle \operatorname{argmin}_{x\in\mathbb{R},y>0}(\frac{x^{2}}{y}+y-x)$
+\item $\displaystyle \operatorname{argmax}_{x>0,y>0}(\ln(x)+\ln(y)-xy)$
+\item $\displaystyle \operatorname{MLE}_{a\in\mathbb{R},b>a}(2,2\sim\operatorname{Uniform}(a,b))$
+\item $\displaystyle \operatorname{MLE}_{m\in\mathbb{R},s>0}(2,2\sim\operatorname{N}(m,s))$
+\item $\displaystyle \operatorname{MLE}_{k>0,s>0}(2,2\sim\operatorname{Gamma}(k,s))$
+\item $\displaystyle \operatorname{MLE}_{b>0,a>b}(1,2,4\sim\operatorname{Pareto}(a,b))$
+\item $\displaystyle \operatorname{MLE}_{m\in\mathbb{R},s>0}(1,3,8\sim\operatorname{N}(m,s))=4$
+\item $\displaystyle \operatorname{MLE}_{a>0,b>0}(X_{1},\ldots,X_{n}\sim\operatorname{Beta}(a,b))$
+\item $\displaystyle \operatorname{MLE}_{m\in\mathbb{R},r>0}(X_{1},\ldots,X_{n}\sim\operatorname{Uniform}(m-r,m+r))$
+\item $\displaystyle \operatorname{MLE}_{m\in\mathbb{R},s>0}(X_{1},\ldots,X_{n}\sim\operatorname{N}(m,s))=(\frac{1}{n}\sum_{i=1}^{n} X_{i},\frac{1}{n}\sum_{i=1}^{n} X_{i}^{2}-\frac{1}{n^{2}}\left(\sum_{i=1}^{n} X_{i}\right)^{2})$
 \end{enumerate}
 
 % FILE: expectation_integrals

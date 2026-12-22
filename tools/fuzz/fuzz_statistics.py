@@ -1,14 +1,15 @@
-"""Medie, punti di massimo, minimi quadrati, limiti e leggi discrete: risposte del programma contro sette oracoli.
+"""Medie, punti di massimo, minimi quadrati, limiti e leggi discrete: risposte del programma contro otto oracoli.
 
 Uso: python3 -I fuzz_statistics.py <eseguibile> <verificatore> <seme> <quanti> <cartella> [tipo]
 
-Si generano <quanti> medie (means), altrettanti massimi (maxima), minimi quadrati
-(squares), minimi quadrati con più soluzioni (sets), minimi globali di una
-variabile (extrema), limiti (limits) e richieste sotto leggi discrete (counts);
-con un [tipo] solo quelle, e più tipi si possono eseguire insieme. Le leggi, i parametri e le funzioni si estraggono a caso da una grammatica
-(potenze, esponenziali, logaritmi, seni, valori assoluti, massimi, frazioni), e
-quasi nessuna media è un momento scritto in una tabella. Gli oracoli non
-chiamano il programma.
+Si generano <quanti> medie (means), altrettanti massimi (maxima), massimi di più
+variabili o senza una formula (joint), minimi quadrati (squares), minimi
+quadrati con più soluzioni (sets), minimi globali di una variabile (extrema),
+limiti (limits) e richieste sotto leggi discrete (counts); con un [tipo] solo
+quelle, e più tipi si possono eseguire insieme. Le leggi, i parametri e le
+funzioni si estraggono a caso da una grammatica (potenze, esponenziali,
+logaritmi, seni, valori assoluti, massimi, frazioni), e quasi nessuna media è un
+momento scritto in una tabella. Gli oracoli non chiamano il programma.
 
   - Medie: si integra g(x) k(x) con la formula di quadratura a doppia
     esponenziale, su tratti di mezza decade verso i punti in cui g o k non è
@@ -19,6 +20,12 @@ chiamano il programma.
     scritto in modi diversi (t, t^2, 1/t, e^t, ...), oppure una funzione. Il
     valore in t0 deve superare quello in migliaia di altri punti
     dell'intervallo, vicini a t0 e vicini agli estremi.
+  - Massimi di più variabili: la verosimiglianza di un campione di n osservazioni
+    o di numeri, con uno o due parametri, anche dentro una funzione Gamma,
+    oppure una funzione di due variabili. Una formula del campione si valuta su
+    campioni a caso; dell'insieme delle soluzioni di un'equazione si cerca
+    l'elemento per bisezione. La funzione nel punto trovato, calcolata con il
+    logaritmo di Gamma, deve superare quella in centinaia di altri punti.
   - Minimi quadrati: una somma di quadrati su un campione X_{i}, Y_{i}, Z_{i},
     W_{i} con fattori, pesi e penalità, non sempre convessa. La funzione si
     valuta con frazioni esatte su campioni a caso; le differenze finite ne danno
@@ -52,7 +59,7 @@ risposta con un numero (non è un errore). In fondo, quante richieste sono state
 risolte.
 """
 from fractions import Fraction
-from math import atan, cos, erfc, exp, gamma, inf, isfinite, log, pi, sin, sqrt, sinh, cosh, e
+from math import atan, cos, erfc, exp, gamma, inf, lgamma, isfinite, log, pi, sin, sqrt, sinh, cosh, e
 from pathlib import Path
 import random
 import re
@@ -228,7 +235,20 @@ def oracle(f, a, b, points):
 
 SUM = re.compile(r"\\sum_\{i=1\}\^\{n\}")
 TOKEN = re.compile(r"\\left|\\right|\\,|\\cdot|\\[a-zA-Z]+|\d+|\s+|.")
-CALLS = {r"\ln": log, r"\sin": sin, r"\cos": cos, r"\arctan": atan, r"\Gamma": gamma,
+EXTREMES = {r"\min_{1\le i\le n}": r"\least ", r"\max_{1\le i\le n}": r"\most "}
+OVER = {"@": sum, r"\least": min, r"\most": max}
+
+
+def digamma(x):
+    """La derivata di ln Gamma in x > 0: si sale fino a 10 con psi(x) = psi(x+1) - 1/x, poi la serie asintotica."""
+    below = 0.0
+    while x < 10:
+        below, x = below - 1 / x, x + 1
+    y = 1 / (x * x)
+    return below + log(x) - 1 / (2 * x) - y * (1 / 12 - y * (1 / 120 - y * (1 / 252 - y * (1 / 240 - y / 132))))
+
+
+CALLS = {r"\digamma": digamma, r"\ln": log, r"\sin": sin, r"\cos": cos, r"\arctan": atan, r"\Gamma": gamma,
          r"\Phi": lambda x: erfc(-x / sqrt(2)) / 2}
 
 
@@ -237,12 +257,15 @@ class Reader:
 
     values dà il valore delle lettere, e la lista dei valori di ogni X_{i}. Una
     somma sul campione, \\sum_{i=1}^{n}, si legge come un'operazione sul
-    prodotto che la segue, con la lettera "@" al posto della sua intestazione.
+    prodotto che la segue, con la lettera "@" al posto della sua intestazione;
+    il minimo e il massimo del campione, sul fattore che li segue.
     """
 
     def __init__(self, text, values=None):
         self.values, self.row = values or {}, None
-        text = SUM.sub("@", text).replace("_{i}", "_")
+        for long, short in EXTREMES.items():
+            text = text.replace(long, short)
+        text = SUM.sub("@", text).replace("_{i}", "_").replace(r"\operatorname{digamma}", r"\digamma")
         self.t = [m for m in TOKEN.findall(text) if m.strip() and m not in (r"\left", r"\right", r"\,")]
         self.i = 0
 
@@ -319,13 +342,13 @@ class Reader:
             return CALLS[token](self.power()) ** exponent
         if token in (r"\pi", "e"):
             return pi if token == r"\pi" else e
-        if token == "@":
-            start, value = self.i, 0
+        if token in OVER:
+            start, values = self.i, []
             for self.row in range(len(self.values["X"])):
                 self.i = start
-                value += self.product()
+                values.append(self.product() if token == "@" else self.power())
             self.row = None
-            return value
+            return OVER[token](values)
         if self.peek() == "_" and self.row is not None:
             self.take()
             return self.values[token][self.row]
@@ -449,6 +472,168 @@ def beaten(f, low, high, point):
         if other >= best:
             return t
     return None
+
+
+# --- I massimi di più variabili, o senza una formula. ---
+
+def joint(rng):
+    """Un massimo di una o due variabili: (richiesta, variabili, funzione di (punto, campione), estremi, campione).
+
+    Il campione è una lista di numeri scritti nella richiesta, oppure None: allora
+    la richiesta parla di n osservazioni, e "sign" dice da che parte stanno.
+    """
+    if rng.random() < 0.3:
+        return (*surface(rng), [0.0])
+    line, half = (-inf, inf), (0.0, inf)
+    a, b = Fraction(rng.randint(1, 3)), Fraction(rng.randint(1, 5), rng.randint(1, 2))
+    p, q = float(a), float(b)
+    normal = lambda x, m, v: -log(v) / 2 - (x - m) ** 2 / (2 * v)
+    shape = lambda x, k, s: -lgamma(k) - k * log(s) + (k - 1) * log(x) - x / s
+    beta = lambda x, k, h: lgamma(k + h) - lgamma(k) - lgamma(h) + (k - 1) * log(x) + (h - 1) * log(1 - x)
+    laws = [
+        ("N(m,s)", r"m\in\mathbb{R},s>0", r"\operatorname{N}(m,s)", lambda x, v: normal(x, v[0], v[1]), (line, half), "any"),
+        ("N(m,s^2)", r"s>0,m\in\mathbb{R}", r"\operatorname{N}(m,s^{2})", lambda x, v: normal(x, v[1], v[0] ** 2), (half, line), "any"),
+        ("N(m,1/s)", r"m\in\mathbb{R},s>0", rf"\operatorname{{N}}({tex(a)}m,\frac{{1}}{{s}})", lambda x, v: normal(x, p * v[0], 1 / v[1]), (line, half), "any"),
+        ("N(ct,t)", "t>0", rf"\operatorname{{N}}({tex(a)}t,{tex(b)}t)", lambda x, v: normal(x, p * v[0], q * v[0]), (half,), "any"),
+        ("N(ct,t^2)", "t>0", rf"\operatorname{{N}}({tex(a)}t,{tex(b)}t^{{2}})", lambda x, v: normal(x, p * v[0], q * v[0] ** 2), (half,), "any"),
+        ("Gamma(k,s)", "k>0,s>0", r"\operatorname{Gamma}(k,s)", lambda x, v: shape(x, v[0], v[1]), (half, half), "positive"),
+        ("Gamma(k,1/s)", "s>0,k>0", r"\operatorname{Gamma}(k,\frac{1}{s})", lambda x, v: shape(x, v[1], 1 / v[0]), (half, half), "positive"),
+        ("Gamma(k,s/k)", "k>0,s>0", r"\operatorname{Gamma}(k,\frac{s}{k})", lambda x, v: shape(x, v[0], v[1] / v[0]), (half, half), "positive"),
+        ("Gamma(k,b)", "k>0", rf"\operatorname{{Gamma}}(k,{tex(b)})", lambda x, v: shape(x, v[0], q), (half,), "positive"),
+        ("Gamma(ak,b/k)", "k>0", rf"\operatorname{{Gamma}}({tex(a)}k,\frac{{{tex(b)}}}{{k}})", lambda x, v: shape(x, p * v[0], q / v[0]), (half,), "positive"),
+        ("Beta(k,b)", "k>0", rf"\operatorname{{Beta}}(k,{tex(b)})", lambda x, v: beta(x, v[0], q), (half,), "share"),
+        ("Beta(b,k)", "k>0", rf"\operatorname{{Beta}}({tex(b)},k)", lambda x, v: beta(x, q, v[0]), (half,), "share"),
+        ("Uniform(a,b)", r"a\in\mathbb{R},b>a", r"\operatorname{Uniform}(a,b)", lambda x, v: -log(v[1] - v[0]) if v[0] < v[1] and v[0] - 1e-12 <= x <= v[1] + 1e-12 else -inf, (line, line), "any"),
+        ("Pareto(a,b)", "a>0,b>0", r"\operatorname{Pareto}(a,b)", lambda x, v: log(v[1]) + v[1] * log(v[0]) - (v[1] + 1) * log(x) if x >= v[0] * (1 - 1e-12) else -inf, (half, half), "positive"),
+    ]
+    _, interval, name, term, ends, side = rng.choice(laws)
+    sample = None if rng.random() < 0.6 else observations(rng, side, rng.randint(2, 4))
+    data = "X_{1},\\ldots,X_{n}" if sample is None else ",".join(map(tex, sample))
+    return (rf"\operatorname{{MLE}}_{{{interval}}}({data}\sim {name})", [c for c in re.findall(r"[a-z](?=>|\\in)", interval)],
+            lambda v, xs: sum(term(x, v) for x in xs), ends, side if sample is None else [float(x) for x in sample])
+
+
+def observations(rng, side, size):
+    """size osservazioni: numeri qualunque, positivi, o tra 0 e 1."""
+    if side == "share":
+        return [Fraction(rng.randint(1, 8), 9) for _ in range(size)]
+    return [Fraction(rng.randint(1, 15), rng.randint(1, 3)) - (4 if side == "any" else 0) for _ in range(size)]
+
+
+def surface(rng):
+    """Una funzione di x e y: (richiesta, variabili, funzione, estremi)."""
+    a, b, c, d = (Fraction(rng.randint(1, 4), rng.randint(1, 2)) for _ in range(4))
+    e_, f_, g_, h_ = map(float, (a, b, c, d))
+    line, half = (-inf, inf), (0.0, inf)
+    k = rng.choice([-3, -2, -1, 1, 2, 3])
+    name, interval, text, value, ends = rng.choice([
+        ("argmin", r"x\in\mathbb{R},y\in\mathbb{R}", rf"{tex(a)}x^{{2}}+{tex(b)}y^{{2}}+({k})xy-{tex(c)}x+{tex(d)}y", lambda x, y: e_ * x * x + f_ * y * y + k * x * y - g_ * x + h_ * y, (line, line)),
+        ("argmin", "x>0,y>0", rf"{tex(a)}x+{tex(b)}y+\frac{{{tex(c)}}}{{xy}}", lambda x, y: e_ * x + f_ * y + g_ / (x * y), (half, half)),
+        ("argmin", "x>0,y>0", rf"{tex(a)}x+\frac{{{tex(b)}y}}{{x}}+\frac{{{tex(c)}}}{{y}}", lambda x, y: e_ * x + f_ * y / x + g_ / y, (half, half)),
+        ("argmax", "x>0,y>0", rf"{tex(a)}\ln(x)+{tex(b)}\ln(y)-{tex(c)}x-{tex(d)}xy", lambda x, y: e_ * log(x) + f_ * log(y) - g_ * x - h_ * x * y, (half, half)),
+        ("argmin", r"x\in\mathbb{R},y\in\mathbb{R}", rf"{tex(a)}e^{{x}}+{tex(b)}e^{{y-x}}-{tex(c)}y", lambda x, y: e_ * exp(x) + f_ * exp(y - x) - g_ * y, (line, line)),
+        ("argmax", "x>0", rf"{tex(a)}\ln(x)-{tex(b)}x^{{2}}+({k})x", lambda x: e_ * log(x) - f_ * x * x + k * x, (half,)),
+        ("argmin", "x>0", rf"{tex(a)}x^{{3}}+{tex(b)}x-{tex(c)}\ln(x)", lambda x: e_ * x ** 3 + f_ * x - g_ * log(x), (half,)),
+        ("argmin", "x>0", rf"{tex(a)}x+x\ln(x)+\frac{{{tex(c)}}}{{x}}", lambda x: e_ * x + x * log(x) + g_ / x, (half,)),
+    ])
+    side = 1 if name == "argmax" else -1
+    return rf"\operatorname{{{name}}}_{{{interval}}}({text})", re.findall(r"[a-z](?=>|\\in)", interval), lambda v, _: side * value(*v), ends
+
+
+def root(left, right, name, values):
+    """La lettera name in cui left = right, per bisezione tra 10^-9 e 10^9; None se i due estremi hanno lo stesso segno."""
+    gap = lambda t: answer_value(left, {**values, name: t}) - answer_value(right, {**values, name: t})
+    low, high = -9.0, 9.0
+    down = gap(10 ** low) < 0
+    if down == (gap(10 ** high) < 0):
+        return None
+    for _ in range(80):
+        middle = (low + high) / 2
+        low, high = (middle, high) if (gap(10 ** middle) < 0) == down else (low, middle)
+    return 10 ** low
+
+
+def located(answer, values):
+    """Le coordinate scritte in answer con i valori delle lettere: un numero, una lista o l'unico elemento di un insieme."""
+    unique = re.fullmatch(r"\\\{(.+)\\mid (?:([a-z])>0,)?(.+?)=(.+)\\\}", answer)
+    if unique:
+        shown, name, left, right = unique.groups()
+        name = name or shown[0]
+        at = root(left, right, name, values)
+        if at is None:
+            return None
+        values, answer = {**values, name: at}, shown if shown[0] == "(" else name
+    return [answer_value(a, values) for a in (pieces(answer[1:-1]) if answer[0] == "(" and len(pieces(answer)) == 1 and len(pieces(answer[1:-1])) > 1 else [answer])]
+
+
+def surpassed(rng, f, ends, point):
+    """Un punto in cui f non è minore che in point, None se non c'è tra quelli provati."""
+    if not all(low < t < high for (low, high), t in zip(ends, point)):
+        return point
+    best = f(point)
+    if not isfinite(best):
+        return point
+    for k in range(600):
+        reach = 10 ** rng.uniform(-1.7, 1.5)
+        other = [t * exp(rng.gauss(0, 1) * min(reach, 5)) if low == 0 else t + rng.gauss(0, 1) * reach * (0.1 + abs(t)) for (low, _), t in zip(ends, point)]
+        if k % 3 == 0:
+            only = rng.randrange(len(point))
+            other = [u if i == only else t for i, (u, t) in enumerate(zip(other, point))]
+        if max(abs(u - t) / (0.1 + abs(t)) for u, t in zip(other, point)) < 0.005:
+            continue
+        try:
+            if f(other) >= best:
+                return other
+        except (OverflowError, ValueError, ZeroDivisionError):
+            continue
+    return None
+
+
+def joints(engine, checker, seed, count, work):
+    """Genera i massimi di più variabili, li confronta con l'oracolo e falsifica i certificati."""
+    rng = random.Random(1000003 * seed + 7)
+    cases = [joint(rng) for _ in range(count)]
+    lines, text = run_engine(engine, work, f"joint_{seed}", [c[0] for c in cases])
+    bugs = solved = limits = points = 0
+    for i, (request, names, f, ends, sample) in enumerate(cases, 1):
+        found = re.match(r"SOLVED (.*?): (.+)$", lines.get(i, ""))
+        if not found:
+            bugs += i not in lines
+            limits += 1
+            print(f"{'BUG no answer' if i not in lines else 'LIMIT ' + lines[i][:12]} for {request}")
+            continue
+        solved += 1
+        answer, _, condition = found.group(2).partition(r"\quad\text{for }")
+        for size in (2, 3, 5, 8) if isinstance(sample, str) else (0,):
+            data = [float(x) for x in observations(rng, sample, size)] if size else sample
+            values = {"n": len(data), "X": data}
+            if condition and not all(answer_value(part.removesuffix(">0"), values) > 1e-9 for part in pieces(condition)):
+                continue
+            points += 1
+            at = located(answer, values)
+            better = at and surpassed(rng, lambda v: f(v, data), ends, at)
+            if not at or len(at) != len(names) or better:
+                bugs += 1
+                print(f"BUG {request} at {answer}: {at} on {data}; not smaller at {better}")
+                break
+        if "certificate checked" not in found.group(1):
+            bugs += 1
+            print(f"BUG no certificate for {request}")
+
+    # I certificati falsificati: una coordinata o l'equazione spostata, il minimo
+    # al posto del massimo, la prima variabile eliminata per ultima.
+    blocks = [b + "\nend\n" for b in re.split(r"\nend\n", text) if b.strip().startswith("certificate maximum")]
+    shift = lambda a: re.sub(r"(\\\}|\))?(\\quad.*)?$", lambda m: rf"+\frac{{1}}{{1000}}{m.group(0)}", a, count=1)
+    forged = [altered(altered(b, "value", shift), "answer", shift) for b in blocks]
+    forged += [altered(b, "source", lambda s: s.replace("argmax", "@").replace("argmin", "argmax").replace("@", "argmin")) for b in blocks if "\nstatistic" not in b and b"arg" in bytes.fromhex(re.search(r"source \d+ ([0-9a-f]+)", b).group(1))]
+    forged += [re.sub(r"\nat (.+)\n", r"\nat (+ \1 1)\n", b, count=1) for b in blocks if "\nat " in b]
+    wrong = accepted_by(checker, work / f"forged_joint_{seed}.cert", forged)
+    replayed = accepted_by(checker, work / f"replay_joint_{seed}.cert", blocks)
+    bugs += len(wrong)
+    for k in wrong:
+        print(f"BUG forged certificate accepted: {bytes.fromhex(re.search(r'source [0-9]+ ([0-9a-f]+)', forged[k - 1]).group(1)).decode()}")
+    print(f"seed {seed}: {count} joint maxima, {solved} solved, {points} samples compared, {bugs} BUG, {limits} LIMIT; "
+          f"replayed {len(replayed)} of {len(blocks)}, forged {len(forged)}, accepted forgeries {len(wrong)}")
 
 
 # --- I minimi quadrati. ---
@@ -1135,15 +1320,17 @@ def maxima(engine, checker, seed, count, work):
         answer, _, condition = found.group(2).partition(r"\quad")
         if condition:
             print(f"LIMIT {request}: a condition without letters, {condition}")
-        if answer[0] in "[\\" and answer.startswith(("[", r"\{")):
+        single = "only root" in found.group(1)
+        if answer.startswith(("[", r"\{")) and not single:
             # Più di un punto: lo ha trovato il metodo dei minimi globali.
             bugs += any(beaten(lambda t, m=f(a): f(t) - m - 1e-9 * (1 + abs(m)) * (t != a), low, high, a) is not None for a, _ in tracts_of(answer))
             continue
-        better = beaten(f, low, high, answer_value(answer))
+        at = located(answer, {})
+        better = beaten(f, low, high, at[0]) if at else answer
         if better is not None or "certificate checked" not in found.group(1):
             bugs += 1
             print(f"BUG {request} at {answer}; not smaller at {better}")
-        claims += [(f"{request}={answer}", "PROVED"), (rf"{request}={answer}+\frac{{1}}{{7}}", "FALSE")]
+        claims += [] if single else [(f"{request}={answer}", "PROVED"), (rf"{request}={answer}+\frac{{1}}{{7}}", "FALSE")]
 
     # Le uguaglianze con il punto giusto e con uno spostato.
     lines, _ = run_engine(engine, work, f"claims_{seed}", [c[0] for c in claims])
@@ -1235,7 +1422,7 @@ def main():
     engine, checker, seed, count, folder, *only = sys.argv[1:]
     work = Path(folder)
     work.mkdir(parents=True, exist_ok=True)
-    kinds = {"means": expectations, "maxima": maxima, "squares": squares, "sets": sets, "extrema": extrema, "limits": limits, "counts": counts}
+    kinds = {"means": expectations, "maxima": maxima, "joint": joints, "squares": squares, "sets": sets, "extrema": extrema, "limits": limits, "counts": counts}
     for name in only or kinds:
         kinds[name](engine, checker, int(seed), int(count), work)
 
