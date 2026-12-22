@@ -578,6 +578,7 @@
  *       17cx.4 test_complex_identities
  *       17cx.5 test_complex_holomorphy
  *       17cx.6 test_complex_series
+ *       17cx.7 test_complex_inequalities
  *   18. Il documento finale
  *       18.1 test_compact_steps
  *       18.2 test_function_study
@@ -1237,6 +1238,7 @@
  *       25.732 test_complex_identity_certificates
  *       25.733 test_complex_holomorphy_certificates
  *       25.734 test_complex_series_certificates
+ *       25.735 test_complex_inequalities_certificates
  *   26. I grafici
  *       26.1 test_plot
  *   27. Le fondamenta comuni
@@ -46089,15 +46091,15 @@ static int test_complex_real_integrals(void) {
  * 17cx.4 test_complex_identities
  * -----------------------------------------------------------------------------
  *
- * Identità con lettere complesse: 36 vere, 16 false, 5 che restano non dimostrate (un
- * denominatore che può annullarsi, un logaritmo di argomento ignoto, un'equazione
+ * Identità con lettere complesse: 36 vere, 17 false, 4 che restano non dimostrate (un
+ * denominatore che può annullarsi, un'equazione
  * esponenziale, una somma di quadrati nulla) e una fuori dalla famiglia. Fra le vere ci
  * sono enunciati con |w| = 1 su cui il checker leggeva una riga oltre l'elenco. Poche
  * voci le decide prima il capitolo dei sistemi, con il suo certificato.
  */
 static int test_complex_identities(void) {
     static const char *const parts[58] = {NULL};
-    return test_checked_block_using("complex_identities", "certificate complex-value\n", "PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPFFFFFFFFFFFFFFFFNNNNNX", parts, NULL, 1);
+    return test_checked_block_using("complex_identities", "certificate complex-value\n", "PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPFFFFFFFFFFFFFFFFFNNNNX", parts, NULL, 1);
 }
 
 /* -----------------------------------------------------------------------------
@@ -46126,6 +46128,20 @@ static int test_complex_series(void) {
     static const char *const parts[62] = {NULL};
     return test_checked_block_using("complex_series", "certificate complex-value\n",
                                     "PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPSSSFFFFFFFFFFFFFFNNNNNNNNNNXXX", parts, NULL, 1);
+}
+
+/* -----------------------------------------------------------------------------
+ * 17cx.7 test_complex_inequalities
+ * -----------------------------------------------------------------------------
+ *
+ * Disuguaglianze fra numeri complessi ed equivalenze: 44 enunciati veri, 18 falsi con il punto che li
+ * smentisce, 2 veri ma fuori dalla portata delle sette regole, 4 non supportati perché fra numeri complessi
+ * non c'è un ordine. Un'uguaglianza raggiunta non lascia passare un segno stretto.
+ */
+static int test_complex_inequalities(void) {
+    static const char *const parts[68] = {NULL};
+    return test_checked_block_using("complex_inequalities", "certificate complex-value\n",
+                                    "PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPFFFFFFFFFFFFFFFFFFNNXXXX", parts, NULL, 0);
 }
 
 #endif
@@ -258299,6 +258315,67 @@ static int test_complex_series_certificates(void) {
     return complex_value_cases(cases, sizeof cases / sizeof *cases);
 }
 
+/* -----------------------------------------------------------------------------
+ * 25.735 test_complex_inequalities_certificates
+ * -----------------------------------------------------------------------------
+ *
+ * I certificati di 500p: le domande si rifanno da capo, quindi un enunciato falso dichiarato vero deve
+ * cadere sulle regole stesse. Di un'equivalenza servono tutti e due i versi, e uno solo la
+ * smentisce.
+ */
+static int test_complex_inequalities_certificates(void) {
+    static const ComplexValueCase cases[] = {
+        {1, "the triangle inequality", "\\forall z,w\\in\\mathbb{C}\\ |z+w|\\le|z|+|w|", "true", "order 4\n"},
+        {1, "the reverse triangle inequality", "\\forall z,w\\in\\mathbb{C}\\ ||z|-|w||\\le|z-w|", "true", "order 4\n"},
+        {1, "the inequality of Cauchy and Schwarz", "\\forall z,w,u,v\\in\\mathbb{C}\\ |zu+wv|^{2}\\le(|z|^{2}+|w|^{2})(|u|^{2}+|v|^{2})", "true", "order 4\n"},
+        {1, "a polynomial on a disc", "\\forall z\\in\\mathbb{C}\\ (|z|\\le 2\\implies|z^{2}+3z+1|\\le 11)", "true", "order 4\n"},
+        {1, "a map of the unit disc into itself", "\\forall z,w\\in\\mathbb{C}\\ (|z|<1\\land|w|<1\\implies\\left|\\frac{z-w}{1-\\overline{w}z}\\right|<1)", "true", "order 4\n"},
+        {1, "a disc is convex", "\\forall t\\in[0,1]\\ \\forall z,w\\in\\mathbb{C}\\ (|z|<1\\land|w|<1\\implies|tz+(1-t)w|<1)", "true", "order 4\n"},
+        {1, "a half plane in two ways", "\\forall z\\in\\mathbb{C}\\ (\\operatorname{Re}(z)>0\\iff|z-1|<|z+1|)", "true", "both\norder 4\norder 4\n"},
+        {1, "a circle in two ways", "\\forall x,y\\in\\mathbb{R}\\ (|x+iy-i|=2\\iff x^{2}+(y-1)^{2}=4)", "true", "both\norder 4\norder 4\n"},
+        {1, "numbers alone", "|3+4i|\\le 5<6", "true", "order 4\n"},
+        {1, "numbers alone refuted", "|3+4i|<5", "false", "order 4\n"},
+        {1, "a strict triangle inequality refuted", "\\forall z,w\\in\\mathbb{C}\\ |z+w|<|z|+|w|", "false", "order 4\nsample 1 1\nsample 0 1\nsample 1 1\nsample 0 1\n"},
+        {1, "an equivalence refuted in its first direction", "\\forall z\\in\\mathbb{C}\\ (\\operatorname{Re}(z)\\ge 0\\iff|z-1|<|z+1|)", "false", "way 1\norder 4\nsample 0 1\nsample 0 1\n"},
+        {1, "a sum of moduli refuted at a point where they are real", "\\forall x,y\\in\\mathbb{R}\\ |x|+|y|\\le|x+iy|", "false", "order 4\nat\nsample 3 1\nsample -4 1\nbranch 2 x^{2}\nvalue x\nbranch 2 y^{2}\nvalue -y\n"},
+        {1, "an equality of moduli that are not rational at the point", "\\forall z,w\\in\\mathbb{C}\\ (|z+w|=|z-w|\\implies z\\overline{w}=0)", "false", "order 4\nsample 1 1\nsample 0 1\nsample 0 1\nsample 1 1\n"},
+
+        {0, "a root with the wrong sign at the point", "\\forall x,y\\in\\mathbb{R}\\ |x|+|y|\\le|x+iy|", "false", "order 4\nat\nsample 3 1\nsample -4 1\nbranch 2 x^{2}\nvalue x\nbranch 2 y^{2}\nvalue y\n"},
+        {0, "a root that is right only at a point used everywhere", "\\forall x\\in\\mathbb{R}\\ |x|=x", "true", "order 4\nbranch 2 x^{2}\nvalue x\n"},
+        {0, "a point where two moduli are not equal", "\\forall z,w\\in\\mathbb{C}\\ (|z+w|=|z-w|\\implies z\\overline{w}=0)", "false", "order 4\nsample 1 1\nsample 0 1\nsample 1 2\nsample 1 1\n"},
+        {0, "a point where two moduli have the same square with the wrong sign", "\\forall z,w\\in\\mathbb{C}\\ (|z+w|+|z-w|=0\\implies z=w)", "false", "order 4\nsample 1 1\nsample 0 1\nsample 0 1\nsample 1 1\n"},
+        {0, "a strict triangle inequality", "\\forall z,w\\in\\mathbb{C}\\ |z+w|<|z|+|w|", "true", "order 4\n"},
+        {0, "a triangle inequality turned round", "\\forall z,w\\in\\mathbb{C}\\ |z+w|\\ge|z|+|w|", "true", "order 4\n"},
+        {0, "a difference smaller than the difference of the moduli", "\\forall z,w\\in\\mathbb{C}\\ |z-w|\\le|z|-|w|", "true", "order 4\n"},
+        {0, "a modulus smaller than its parts", "\\forall z\\in\\mathbb{C}\\ |z|\\le\\operatorname{Re}(z)+\\operatorname{Im}(z)", "true", "order 4\n"},
+        {0, "an inequality of Cauchy and Schwarz without one square", "\\forall z,w,u,v\\in\\mathbb{C}\\ |zu+wv|^{2}\\le(|z|^{2}+|w|^{2})|u|^{2}", "true", "order 4\n"},
+        {0, "an inequality of Cauchy and Schwarz made strict", "\\forall z,w,u,v\\in\\mathbb{C}\\ |zu+wv|^{2}<(|z|^{2}+|w|^{2})(|u|^{2}+|v|^{2})", "true", "order 4\n"},
+        {0, "a polynomial with too small a bound", "\\forall z\\in\\mathbb{C}\\ (|z|\\le 2\\implies|z^{2}+3z+1|\\le 10)", "true", "order 4\n"},
+        {0, "a polynomial with a strict bound that is reached", "\\forall z\\in\\mathbb{C}\\ (|z|\\le 2\\implies|z^{2}+3z+1|<11)", "true", "order 4\n"},
+        {0, "a polynomial without its hypothesis", "\\forall z\\in\\mathbb{C}\\ |z^{2}+3z+1|\\le 11", "true", "order 4\n"},
+        {0, "a map of the disc without one hypothesis", "\\forall z,w\\in\\mathbb{C}\\ (|z|<1\\land 1-\\overline{w}z\\ne 0\\implies\\left|\\frac{z-w}{1-\\overline{w}z}\\right|<1)", "true", "order 4\n"},
+        {0, "a map of the disc without the conjugate", "\\forall z,w\\in\\mathbb{C}\\ (|z|<1\\land|w|<1\\implies\\left|\\frac{z-w}{1-wz}\\right|<1)", "true", "order 4\n"},
+        {0, "a strict bound from a hypothesis that is not strict", "\\forall z\\in\\mathbb{C}\\ (\\operatorname{Im}(z)\\ge 0\\implies\\left|\\frac{z-i}{iz-1}\\right|<1)", "true", "order 4\n"},
+        {0, "the outside of a disc is not convex", "\\forall t\\in[0,1]\\ \\forall z,w\\in\\mathbb{C}\\ (|z|>1\\land|w|>1\\implies|tz+(1-t)w|>1)", "true", "order 4\n"},
+        {0, "a combination that is not convex", "\\forall t\\in\\mathbb{R}\\ \\forall z,w\\in\\mathbb{C}\\ (|z|<1\\land|w|<1\\implies|tz+(1-t)w|<1)", "true", "order 4\n"},
+        {0, "an equivalence that holds in one direction only", "\\forall z\\in\\mathbb{C}\\ (\\operatorname{Re}(z)\\ge 0\\iff|z-1|<|z+1|)", "true", "both\norder 4\norder 4\n"},
+        {0, "an equivalence with only its first direction", "\\forall z\\in\\mathbb{C}\\ (\\operatorname{Re}(z)>0\\iff|z-1|<|z+1|)", "true", "both\norder 4\n"},
+        {0, "an equivalence without its directions", "\\forall z\\in\\mathbb{C}\\ (\\operatorname{Re}(z)>0\\iff|z-1|<|z+1|)", "true", "order 4\n"},
+        {0, "an equivalence with one direction declared enough", "\\forall z\\in\\mathbb{C}\\ (\\operatorname{Re}(z)>0\\iff|z-1|<|z+1|)", "true", "way 1\norder 4\n"},
+        {0, "a false equivalence with its true direction", "\\forall z,w\\in\\mathbb{C}\\ (|z+w|=|z-w|\\iff z\\overline{w}=0)", "true", "way 2\norder 4\n"},
+        {0, "a true equivalence declared false", "\\forall z\\in\\mathbb{C}\\ (\\operatorname{Re}(z)>0\\iff|z-1|<|z+1|)", "false", "way 1\norder 4\nsample 0 1\nsample 0 1\n"},
+        {0, "an implication taken for an equivalence", "\\forall z\\in\\mathbb{C}\\ (|z|\\le 2\\implies|z^{2}+3z+1|\\le 11)", "true", "both\norder 4\norder 4\n"},
+        {0, "an implication read from right to left", "\\forall z\\in\\mathbb{C}\\ (|z|^{2}<1\\implies|z|<2)", "false", "way 2\norder 4\nsample 3 2\nsample 0 1\n"},
+        {0, "a third direction", "\\forall z\\in\\mathbb{C}\\ (\\operatorname{Re}(z)\\ge 0\\iff|z-1|<|z+1|)", "false", "way 3\norder 4\nsample 0 1\nsample 0 1\n"},
+        {0, "a point where the hypothesis fails", "\\forall z\\in\\mathbb{C}\\ (|z|\\le 2\\implies|z^{2}+3z+1|\\le 11)", "false", "order 4\nsample 3 1\nsample 0 1\n"},
+        {0, "a point where the inequality holds", "\\forall z,w\\in\\mathbb{C}\\ |z+w|<|z|+|w|", "false", "order 4\nsample 1 1\nsample 0 1\nsample -1 1\nsample 0 1\n"},
+        {0, "a point where an inequality that is not strict is an equality", "\\forall z,w\\in\\mathbb{C}\\ |z+w|\\le|z|+|w|", "false", "order 4\nsample 1 1\nsample 0 1\nsample 1 1\nsample 0 1\n"},
+        {0, "an order between complex numbers", "\\forall z\\in\\mathbb{C}\\ (|z|<1\\implies z<1)", "true", "order 4\n"},
+        {0, "an order between a number and i", "i<2", "true", "order 4\n"},
+    };
+    return complex_value_cases(cases, sizeof cases / sizeof *cases);
+}
+
 #endif
 
 /* =============================================================================
@@ -274605,6 +274682,7 @@ static const Test tests[] = {
     {"checker/test_complex_identity_certificates", CHECKER_ONLY, IN_CHECKER(test_complex_identity_certificates)},
     {"checker/test_complex_holomorphy_certificates", CHECKER_ONLY, IN_CHECKER(test_complex_holomorphy_certificates)},
     {"checker/test_complex_series_certificates", CHECKER_ONLY, IN_CHECKER(test_complex_series_certificates)},
+    {"checker/test_complex_inequalities_certificates", CHECKER_ONLY, IN_CHECKER(test_complex_inequalities_certificates)},
     {"checker/test_parameter_fiber_certificates", CHECKER_ONLY, IN_CHECKER(test_parameter_fiber_certificates)},
     {"checker/test_plane_section_certificates", CHECKER_ONLY, IN_CHECKER(test_plane_section_certificates)},
     {"checker/test_matrix_family_certificates", CHECKER_ONLY, IN_CHECKER(test_matrix_family_certificates)},
@@ -275895,6 +275973,7 @@ static const Test tests[] = {
     {"complex_analysis/test_complex_identities", WITH_ENGINE, IN_ENGINE(test_complex_identities)},
     {"complex_analysis/test_complex_holomorphy", WITH_ENGINE, IN_ENGINE(test_complex_holomorphy)},
     {"complex_analysis/test_complex_series", WITH_ENGINE, IN_ENGINE(test_complex_series)},
+    {"complex_analysis/test_complex_inequalities", WITH_ENGINE, IN_ENGINE(test_complex_inequalities)},
     {"output/test_compact_steps", WITH_ENGINE, IN_ENGINE(test_compact_steps)},
     {"output/test_function_study", WITH_ENGINE, IN_ENGINE(test_function_study)},
     {"output/test_graph_export", WITH_ENGINE, IN_ENGINE(test_graph_export)},

@@ -184115,9 +184115,9 @@ done:
  *
  * Il certificato complex-value porta l'enunciato e la risposta, e il teorema che
  * un certificato accettato dimostra è: la richiesta ha quel valore, oppure
- * l'enunciato, una o più relazioni A = B e A \ne B unite da \land e chiuse da \forall su
- * lettere reali e complesse, o un predicato sulle funzioni riscritto con la sua definizione (500j), è
- * vero (o falso) come scritto. Un integrale su un contorno vi compare solo se è
+ * l'enunciato, una o più relazioni A = B, A \ne B, A < B e A \le B fra numeri reali, unite da \land e
+ * chiuse da \forall su lettere reali e complesse, o due gruppi così uniti da \iff, o un predicato sulle
+ * funzioni riscritto con la sua definizione (500j), è vero (o falso) come scritto. Un integrale su un contorno vi compare solo se è
  * definito, cioè se nessuna singolarità sta sul contorno. Un integrale reale vi
  * compare solo se converge, e con estremi infiniti è il limite degli integrali sugli
  * intervalli finiti, ai due estremi separatamente (500k).
@@ -184162,7 +184162,7 @@ done:
  * parte reale si riscrivono con esponenziali e coniugati già in lettura, le
  * somme si tengono ordinate inserendo un termine alla volta, le serie si
  * dividono senza frazioni. La lista degli zeri è l'unico aiuto. */
-enum { CK_CX_ATOMS = 16, CK_CX_DEGREE = 48, CK_CX_ORDER = 240, CK_CX_ROOTS = 48, CK_CX_SERIES = 64, CK_CX_ITEMS = 24, CK_CX_POINTS = 96, CK_CX_PARTS = 8 };
+enum { CK_CX_ATOMS = 16, CK_CX_DEGREE = 48, CK_CX_ORDER = 240, CK_CX_ROOTS = 48, CK_CX_SERIES = 64, CK_CX_ITEMS = 24, CK_CX_POINTS = 96, CK_CX_PARTS = 8, CK_CX_OPEN = 512, CK_CX_GLANCE = 60, CK_CX_SIGNS = 40000 };
 enum { CK_CX_PI, CK_CX_LN, CK_CX_LETTER, CK_CX_LETTER_LN, CK_CX_BOUND, CK_CX_PLANE, CK_CX_ROOT };
 /* Il significato di e^{cT}, T l'atomo 2: niente, l'angolo di z = e^{iT}, o T = \ln z. */
 enum { CK_CX_NO_TURN, CK_CX_ANGLE, CK_CX_POWER };
@@ -184214,6 +184214,8 @@ typedef struct { short e[CK_CX_ATOMS]; CkCxSum to; } CkCxRule;
 typedef struct { int relation; CkCxNode *left, *right; } CkCxPart;
 /* Un caso: la lettera di posto letter, da 1, è < 0, = 0 o > 0 secondo sign. */
 typedef struct { long long letter, sign; } CkCxCase;
+/* Una domanda di 500p rimasta senza risposta: la chiave del numero, 0 se non c'è, e i suoi limiti. */
+typedef struct { unsigned long long key; int strict, left; } CkCxOpen;
 /* Lo stato di un controllo. turn ha N righe di degree coordinate, le potenze di
  * \zeta; wave i loro intervalli, per livello di precisione. z e bar sono i valori
  * della variabile legata, bar noto solo se conjugated. spin è il significato
@@ -184221,11 +184223,13 @@ typedef struct { long long letter, sign; } CkCxCase;
  * si contraddicono, early che le ipotesi si stanno ancora leggendo; letters conta le lettere quantificate. written sono le ipotesi
  * dell'enunciato: quelle dopo sono i fatti z \ne a delle righe apart. shifted è maggiore di
  * 0 mentre un atomo sta per un altro numero. map è la funzione di un predicato, variable
- * la sua lettera, e denied dice che l'enunciato è la negazione del predicato. I campi da at
+ * la sua lettera, e denied dice che l'enunciato è la negazione del predicato. way è il verso in
+ * esame di un'equivalenza, 1 o 2, 0 se l'enunciato non lo è; asked conta le domande di 500p, deepest è quanto possono annidarsi, e open
+ * ricorda quelle senza risposta; signs conta le domande sul segno, glance è il loro limite, 0 se non c'è, e most quello di tutta la ricerca. I campi da at
  * in poi sono del lettore: index è l'indice di una serie, differential è la variabile il cui dz chiude l'integrando. */
 typedef struct {
     int order, degree, atoms, tasks, branches, factors, sampling, conjugated, spin, logs, premises, cases, empty, letters, parts, rules, early;
-    int written, shifted, variable, denied;
+    int written, shifted, variable, denied, way, asked, deepest, signs, glance, most;
     CkCxNode *map;
     long long phi[CK_CX_ORDER + 1], *turn;
     CkCxAtom atom[CK_CX_ATOMS];
@@ -184237,6 +184241,7 @@ typedef struct {
     CkCxCase assumed[3];
     CkCxPart part[CK_CX_PARTS];
     CkCxRule rule[CK_CX_ITEMS];
+    CkCxOpen open[CK_CX_OPEN];
     CkCxValue z, bar;
     const char *at;
     int bound, index, differential, closed, bars, depth;
@@ -184810,6 +184815,10 @@ static int ck_cx_sign_within(CkCx *q, CkCxSum p, int k, int *sign) {
     CkCxAtom a = kept;
     CkCxSum s = ck_cx_single(q, ck_num_int(1), 0, k, 1), one = ck_cx_int(q, 1), top, bottom = one, moved;
     int found, here, least = 0, rules = q->rules;
+    /* Ne resta solo un segno: la memoria dei conti si restituisce, con gli intervalli nuovi di \zeta. */
+    const size_t mark = ck_used;
+    CkIv *wave[4];
+    memcpy(wave, q->wave, sizeof wave);
     q->rules = 0;   /* con un altro significato di k non sono più vere */
     q->shifted++;
     for (int i = 0; i < p.count; i++) if (p.term[i].e[k] < least) least = p.term[i].e[k];
@@ -184829,7 +184838,19 @@ static int ck_cx_sign_within(CkCx *q, CkCxSum p, int k, int *sign) {
     q->atom[k] = kept;
     q->rules = rules;
     q->shifted--;
+    memcpy(q->wave, wave, sizeof wave);
+    ck_used = mark;
     return found && ck_cx_live();
+}
+/* In *c il rapporto costante fra i termini a e b, se hanno le stesse lettere. */
+static int ck_cx_quota(CkCx *q, const CkCxTerm *a, const CkCxTerm *b, CkCxSum *c) {
+    CkCxTerm s = *a, t = *b;
+    s.c = t.c;
+    if (ck_cx_compare(q, &s, &t)) return 0;
+    s = *a; s.up = t.up = NULL;
+    memset(s.e, 0, sizeof s.e); memset(t.e, 0, sizeof t.e);
+    *c = ck_cx_times(q, (CkCxSum){1, 1, &s}, ck_cx_flip(q, (CkCxSum){1, 1, &t}));
+    return ck_cx_live();
 }
 /* Il segno di p da un'ipotesi A > 0 o A \ge 0. Teacher: se p = cA + B, con c reale e B \ge 0
  * dopo aver diviso per il segno di c, p ha il segno di c, purché A > 0 o B > 0. c è il
@@ -184842,14 +184863,8 @@ static int ck_cx_lean(CkCx *q, CkCxSum p, int *sign) {
         if (!sure && h->kind != CK_CX_MOST) continue;
         while (i < h->now.count && !ck_cx_open(q, &h->now.term[i])) i++;
         for (int k = 0; i < h->now.count && k < p.count && !way; k++) {
-            CkCxTerm a = p.term[k], b = h->now.term[i];
             CkCxSum c;
-            a.c = b.c;
-            if (ck_cx_compare(q, &a, &b)) continue;
-            /* I due termini hanno le stesse lettere: resta il rapporto delle costanti. */
-            a = p.term[k]; a.up = b.up = NULL;
-            memset(a.e, 0, sizeof a.e); memset(b.e, 0, sizeof b.e);
-            c = ck_cx_times(q, (CkCxSum){1, 1, &a}, ck_cx_flip(q, (CkCxSum){1, 1, &b}));
+            if (!ck_cx_quota(q, &p.term[k], &h->now.term[i], &c)) continue;
             q->shifted++;
             if (ck_cx_sign(q, c, &way) && way) {
                 CkCxSum left = ck_cx_scale(q, ck_cx_plus(q, p, ck_cx_times(q, c, h->now), ck_num_int(-1)), ck_num_int(way));
@@ -185003,7 +185018,8 @@ static int ck_cx_complete(CkCx *q, CkCxSum p, int *sign) {
 }
 /* Toglie le lettere dai denominatori di p reale, moltiplicandolo per potenze pari di quelle reali
  * e per potenze uguali di z e di \overline{z}: un fattore positivo, perché una lettera che divide
- * non è zero. Ritorna 0 se non c'è niente da togliere. */
+ * non è zero. Una radice o una lettera dichiarata positiva che divide è > 0, e basta la potenza che serve.
+ * Ritorna 0 se non c'è niente da togliere. */
 static int ck_cx_risen(CkCx *q, CkCxSum p, CkCxSum *out) {
     int need[CK_CX_ATOMS] = {0}, any = 0;
     for (int i = 0; i < p.count; i++) for (int k = 3; k < q->atoms; k++) if (-p.term[i].e[k] > need[k]) need[k] = -p.term[i].e[k];
@@ -185011,14 +185027,15 @@ static int ck_cx_risen(CkCx *q, CkCxSum p, CkCxSum *out) {
     for (int k = 3; k < q->atoms; k++) if (need[k]) {
         if (q->atom[k].kind == CK_CX_PLANE && need[q->atom[k].mate] != need[k]) return 0;
         any = 1;
-        *out = ck_cx_times(q, *out, ck_cx_single(q, ck_num_int(1), 0, k, q->atom[k].kind == CK_CX_PLANE ? need[k] : need[k] + need[k] % 2));
+        const int whole = q->atom[k].kind == CK_CX_PLANE || q->atom[k].kind == CK_CX_ROOT || q->atom[k].positive;
+        *out = ck_cx_times(q, *out, ck_cx_single(q, ck_num_int(1), 0, k, whole ? need[k] : need[k] + need[k] % 2));
     }
     return any && ck_cx_live();
 }
 /* Il segno di p reale, se è certo: senza lettere, o con i loro campioni, dagli
  * intervalli; con le lettere dai termini, poi da due termini di modulo diverso, poi
  * dagli estremi della lettera più recente che ne ha. */
-static int ck_cx_sign(CkCx *q, CkCxSum p, int *sign) {
+static int ck_cx_signed(CkCx *q, CkCxSum p, int *sign) {
     CkIv box[2];
     int open = 0, size;
     *sign = 0;
@@ -185042,27 +185059,35 @@ static int ck_cx_sign(CkCx *q, CkCxSum p, int *sign) {
     if (ck_cx_sign_by_weight(q, p, sign)) return 1;
     *sign = 0;
     if (p.count > 2 && ck_cx_complete(q, p, sign)) return 1;
-    for (int k = q->atoms - 1; k >= 3 && ck_cx_live(); k--) if (q->atom[k].low || q->atom[k].high) {
-        int found;
-        if (ck_cx_uses(&p, k)) found = ck_cx_sign_within(q, p, k, sign);
-        else {
-            /* La lettera non compare in p: i suoi estremi non servono. */
-            CkCxAtom a = q->atom[k];
-            q->atom[k].low = q->atom[k].high = NULL;
-            found = ck_cx_sign(q, p, sign);
-            q->atom[k] = a;
-        }
-        if (found || !ck_cx_live()) return found;
-        /* Le regole riporterebbero subito s^{2} a z\overline{z}. */
-        int rules = q->rules;
+    /* Una lettera con estremi alla volta, dalla più recente: p com'è, o con z\overline{z} riscritto
+     * come il quadrato del suo modulo, e alla fine con tutti i moduli insieme. Le regole
+     * riporterebbero subito s^{2} a z\overline{z}, quindi qui non valgono. */
+    const int rules = q->rules;
+    CkCxSum all = p;
+    for (int k = q->atoms - 1, first = 1; k >= 3 && ck_cx_live() && !(q->glance && q->signs > q->glance); k--) if (q->atom[k].low || q->atom[k].high) {
+        if (ck_cx_uses(&p, k) && ck_cx_sign_within(q, p, k, sign)) return 1;
         q->rules = 0;
-        CkCxSum other = ck_cx_by_root(q, p, k), all = ck_cx_by_roots(q, p);
+        CkCxSum other = ck_cx_by_root(q, p, k);
+        if (first) all = ck_cx_by_roots(q, p);
         q->rules = rules;
+        first = 0;
         if (!ck_cx_same(q, &other, &p) && ck_cx_sign_within(q, other, k, sign)) return 1;
-        return !ck_cx_same(q, &all, &other) && ck_cx_sign_within(q, all, k, sign);
+        if (!ck_cx_same(q, &all, &p) && !ck_cx_same(q, &all, &other) && ck_cx_uses(&all, k) && ck_cx_sign_within(q, all, k, sign)) return 1;
     }
     *sign = 0;
     return 0;
+}
+/* La stessa domanda per chi la fa: della risposta resta solo un intero, e la memoria dei conti si
+ * restituisce con gli intervalli di \zeta calcolati nel frattempo. */
+static int ck_cx_sign(CkCx *q, CkCxSum p, int *sign) {
+    const size_t mark = ck_used;
+    CkIv *wave[4];
+    memcpy(wave, q->wave, sizeof wave);
+    q->signs++;
+    const int found = ck_cx_signed(q, p, sign);
+    memcpy(q->wave, wave, sizeof wave);
+    ck_used = mark;
+    return found;
 }
 /* La parte reale o immaginaria. */
 static CkCxSum ck_cx_part(const CkCx *q, CkCxSum p, int imaginary) {
@@ -185641,7 +185666,7 @@ static int ck_cx_beside(CkCx *q) {
     ck_cx_blank(q);
     if (q->closed || !*q->at || strchr("+-=,)}]_^<>", *q->at) || (*q->at == '|' && q->bars)) return 0;
     if (*q->at != '\\') return 1;
-    static const char *const stop[] = {"\\cdot", "\\times", "\\ne", "\\neq", "\\to", "\\in", "\\le", "\\leq", "\\ge", "\\geq", "\\land", "\\implies", "\\}"};
+    static const char *const stop[] = {"\\cdot", "\\times", "\\ne", "\\neq", "\\to", "\\in", "\\le", "\\leq", "\\ge", "\\geq", "\\land", "\\implies", "\\iff", "\\}"};
     for (size_t i = 0; i < sizeof stop / sizeof *stop; i++) if (ck_cx_next(q, stop[i])) return 0;
     return 1;
 }
@@ -187241,18 +187266,21 @@ static CkCxNode *ck_cx_side_node(CkCx *q, int *modulus) {
     }
     return ck_cx_sum_node(q);
 }
+/* Il segno di relazione che segue: 1 =, 2 \ne, 3 <, 4 \le, 5 >, 6 \ge; 0 se non c'è. */
+static int ck_cx_relation(CkCx *q) {
+    static const char *const signs[][2] = {{"=", "="}, {"\\neq", "\\ne"}, {"<", "<"}, {"\\leq", "\\le"}, {">", ">"}, {"\\geq", "\\ge"}};
+    for (int k = 0; k < 6; k++) for (int j = 0; j < 2; j++) if (ck_cx_take(q, signs[k][j])) return k + 1;
+    return 0;
+}
 /* Una catena di confronti e uguaglianze. */
 static int ck_cx_chain(CkCx *q) {
     int here, next, links = 0;
     CkCxNode *left = ck_cx_side_node(q, &here), *right;
     for (; ck_cx_live(); left = right, here = next, links++) {
-        int other = ck_cx_take(q, "\\neq") || ck_cx_take(q, "\\ne"), same = !other && ck_cx_take(q, "=");
-        int least = !other && !same && (ck_cx_take(q, "\\leq") || ck_cx_take(q, "\\le"));
-        int most = !other && !same && !least && (ck_cx_take(q, "\\geq") || ck_cx_take(q, "\\ge")), less = 0, more = 0;
-        if (!other && !same && !least && !most) { less = ck_cx_take(q, "<"); more = !less && ck_cx_take(q, ">"); }
-        if (!other && !same && !least && !most && !less && !more) break;
+        int relation = ck_cx_relation(q), other = relation == 2, same = relation == 1;
+        if (!relation) break;
         right = ck_cx_side_node(q, &next);
-        int down = most || more, kind = other ? CK_CX_OTHER : same ? CK_CX_SAME : less || more ? CK_CX_LESS : CK_CX_MOST;
+        int down = relation > 4, kind = other ? CK_CX_OTHER : same ? CK_CX_SAME : relation % 2 ? CK_CX_LESS : CK_CX_MOST;
         CkCxNode *a = down ? right : left, *b = down ? left : right, *size = NULL;
         int wide = other || same;   /* qui |u| è un numero come gli altri */
         if (wide ? next : down ? here : next) b = ck_cx_size_node(b);
@@ -187421,8 +187449,38 @@ static int ck_cx_predicate(CkCx *q, int outer) {
     else if (denied) return ck_cx_halt("a negation outside the supported statements");
     return ck_cx_need(q, ")");
 }
-/* \forall lettere, le ipotesi, poi un valore, o relazioni A = B e A \ne B unite da
- * \land, che vanno in q->part: 0 per un valore, 1 per un enunciato; -1 se non si legge. */
+/* Il posto di word fuori da ogni parentesi, a partire da p e prima di quella che lo chiude; NULL se
+ * non c'è. */
+static const char *ck_cx_arrow(const char *p, const char *word) {
+    int depth = 0;
+    for (; *p && depth >= 0; p++) {
+        if (strchr("({[", *p)) depth++;
+        else if (strchr(")}]", *p)) depth--;
+        else if (!depth && !strncmp(p, word, strlen(word)) && !isalpha((unsigned char)p[strlen(word)])) return p;
+    }
+    return NULL;
+}
+/* La tesi: relazioni unite da \land, anche in catena, o un valore da calcolare. Ritorna l'ultima
+ * relazione letta. */
+static int ck_cx_claim(CkCx *q) {
+    int relation = 0;
+    do {
+        CkCxNode *left = ck_cx_sum_node(q);
+        for (int links = 0; ck_cx_live(); links++) {
+            int here = ck_cx_relation(q);
+            if (!here && links) break;
+            if (q->parts == CK_CX_PARTS) return ck_cx_halt("too many relations");
+            CkCxPart *part = &q->part[q->parts++];
+            part->left = left; part->relation = relation = here;
+            if (!here) return 0;
+            part->right = left = ck_cx_sum_node(q);
+        }
+    } while (ck_cx_take(q, "\\land"));
+    return relation;
+}
+/* \forall lettere, le ipotesi, poi un valore, o relazioni =, \ne, <, \le, >, \ge unite da
+ * \land, che vanno in q->part, o un verso (q->way) di due gruppi uniti da \iff: 0 per un valore,
+ * 1 per un enunciato; -1 se non si legge. */
 static int ck_cx_statement(CkCx *q, const char *source) {
     int quantified = 0, outer = 0, relation;
     q->at = source;
@@ -187437,31 +187495,37 @@ static int ck_cx_statement(CkCx *q, const char *source) {
     ck_cx_blank(q);
     if (quantified && *q->at == '(') {
         /* Una parentesi intorno a tutto l'enunciato, con le ipotesi se c'è \implies. */
-        const char *p = q->at, *arrow = NULL;
+        const char *p = q->at;
         int depth = 0;
-        do {
-            depth += (*p == '(') - (*p == ')');
-            if (depth == 1 && !strncmp(p, "\\implies", 8) && !isalpha((unsigned char)p[8])) arrow = p;
-            p++;
-        } while (*p && depth);
+        do { depth += (*p == '(') - (*p == ')'); p++; } while (*p && depth);
         while (isspace((unsigned char)*p)) p++;
         outer = !*p;
         q->at += outer;
-        if (outer && arrow) {
+        if (outer && ck_cx_arrow(q->at, "\\implies")) {
             do if (!ck_cx_chain(q)) return -1; while (ck_cx_take(q, "\\land"));
             if (!ck_cx_need(q, "\\implies")) return -1;
+            ck_cx_blank(q);
+            if (q->way && *q->at == '(' && ck_cx_arrow(q->at + 1, "\\iff")) { outer++; q->at++; }
         }
     }
+    /* In A \iff B, il verso 1 ha per ipotesi A e per tesi B, il verso 2 il contrario. */
+    const char *middle = ck_cx_arrow(q->at, "\\iff"), *from = q->at, *after = NULL;
+    if (!middle != !q->way) { ck_cx_halt("an equivalence and the direction of its proof"); return -1; }
+    if (middle) {
+        if (q->way == 2) q->at = middle + strlen("\\iff");
+        do if (!ck_cx_chain(q)) return -1; while (ck_cx_take(q, "\\land"));
+        after = q->at;
+        if (q->way == 2) q->at = from; else if (!ck_cx_need(q, "\\iff")) return -1;
+    }
     relation = ck_cx_predicate(q, quantified);
-    if (!relation) do {
-        if (!ck_cx_live()) return -1;
-        if (q->parts == CK_CX_PARTS) { ck_cx_halt("too many relations"); return -1; }
-        CkCxPart *part = &q->part[q->parts++];
-        part->left = ck_cx_sum_node(q);
-        part->relation = relation = ck_cx_take(q, "=") ? 1 : ck_cx_take(q, "\\neq") || ck_cx_take(q, "\\ne") ? 2 : 0;
-        if (relation) part->right = ck_cx_sum_node(q);
-    } while (relation && ck_cx_take(q, "\\land"));
-    if (outer) ck_cx_need(q, ")");
+    if (!relation) relation = ck_cx_claim(q);
+    if (!ck_cx_live()) return -1;
+    if (q->way == 2) {
+        ck_cx_blank(q);
+        if (q->at != middle) { ck_cx_halt("the formula is outside the notation of complex values"); return -1; }
+        q->at = after;
+    }
+    while (outer-- > 0) ck_cx_need(q, ")");
     ck_cx_blank(q);
     if (*q->at || (!relation && (quantified || q->parts > 1))) ck_cx_halt("the formula is outside the notation of complex values");
     return ck_cx_live() ? relation > 0 : -1;
@@ -187475,6 +187539,321 @@ static CkCxValue ck_cx_side(CkCx *q, const CkCxNode *n, int *infinite) {
     if (sign < 0) v.top = ck_cx_scale(q, v.top, ck_num_int(-1));
     return v;
 }
+/* 500p. LE DISUGUAGLIANZE
+ *
+ * A \le B si legge come p = B - A \ge 0, A < B come p > 0, con A e B reali. Teacher: se ck_cx_sign() non
+ * basta, p è \ge 0 quando lo sono le quantità che lo compongono.
+ *   a. p = cA + r o p = Ar, con A un'ipotesi (A > 0 o A \ge 0), c > 0 un numero, r \ge 0;
+ *   b. p = u + vs con s \ge 0 una radice: bastano u, v \ge 0; oppure u \ge 0 e u^{2} \ge v^{2}s^{2}, perché
+ *      allora u \ge |vs|; oppure v \ge 0 e v^{2}s^{2} \ge u^{2}, perché allora vs \ge |u|;
+ *   c. p = u - ws con w \ge 0 e s = |\sum t_i|: basta u - w\sum|t_i| \ge 0, per la disuguaglianza triangolare;
+ *      e con r = |b| un'altra radice, s = |a|, si ha r - |a - b| \le s \le r + |a - b|, e lo stesso con a + b;
+ *   d. p quadratico in una potenza y di una lettera, o in y e \overline{y}: p = v^{*}Hv, con H hermitiana
+ *      e l'ultima componente di v uguale a 1. Se i minori principali di H sono tutti \ge 0, H è
+ *      semidefinita positiva (criterio di Sylvester) e p \ge 0; se in più \det H > 0, è definita e p > 0.
+ *      Se p dipende da una lettera complessa solo per |y|^{2}, H è quella di una lettera reale. La lettera
+ *      può essere un modulo s che compare in p, scritto anche in s^{2}: la disuguaglianza vale allora per ogni
+ *      s reale, con le altre lettere ferme, e in particolare per il suo valore;
+ *   e. p = u + vt + wt^{2} con t una lettera reale, l \le t \le h e w \le 0: per la concavità p sta sopra la
+ *      corda, e la corda sopra il minore dei valori in l e in h. Con w = 0 e un estremo solo basta il
+ *      valore in lui, se v spinge p in su allontanandosene. u, v, w non devono dipendere da t;
+ *   f. p = r - ce^{a} con c \ge 0 e a \le b reali: basta r - ce^{b} \ge 0, perché l'esponenziale cresce;
+ *   g. p = r + \sum t_i con r i termini uguali al loro coniugato: basta r - \sum|t_i| \ge 0.
+ * In ogni regola un addendo stretto rende stretta la somma. Le domande hanno una profondità e un
+ * numero massimi: oltre, la risposta è che non si sa. */
+static int ck_cx_no_less(CkCx *q, CkCxSum p, int strict, int depth);
+/* In *out \sum|t_i| \ge |u|, dove i pezzi t_i hanno le stesse lettere complesse e il loro
+ * coefficiente, se ha più termini, è reale con un segno. */
+static int ck_cx_total(CkCx *q, CkCxSum u, int depth, CkCxSum *out) {
+    *out = (CkCxSum){0, 0, NULL};
+    for (int i = 0; i < u.count && ck_cx_live(); i++) {
+        CkCxSum one = ck_cx_int(q, 1), part = {0, 0, NULL}, size;
+        CkCxTerm unit;
+        if (!one.count) return 0;
+        unit = *one.term;
+        int earlier = 0;
+        unit.up = u.term[i].up;
+        for (int k = 3; k < q->atoms; k++) if (q->atom[k].kind == CK_CX_PLANE) unit.e[k] = u.term[i].e[k];
+        for (int j = 0; j < u.count; j++) {
+            CkCxTerm t = u.term[j], shape = unit;
+            for (int k = 3; k < q->atoms; k++) if (q->atom[k].kind == CK_CX_PLANE) { shape.e[k] = t.e[k]; t.e[k] = 0; }
+            shape.up = t.up; t.up = NULL;
+            if (ck_cx_compare(q, &shape, &unit)) continue;
+            earlier |= j < i;
+            ck_cx_insert(q, &part, &t);
+        }
+        if (earlier || !part.count) continue;
+        if (part.count == 1) { if (!ck_cx_weight(q, &u.term[i], &size)) return 0; }
+        else {
+            CkCxSum bar = ck_cx_bar(q, part);
+            if (!ck_cx_same(q, &bar, &part) || !ck_cx_weight(q, &unit, &size)) return 0;
+            if (!ck_cx_no_less(q, part, 0, depth + 1)) {
+                part = ck_cx_scale(q, part, ck_num_int(-1));
+                if (!ck_cx_no_less(q, part, 0, depth + 1)) return 0;
+            }
+            size = ck_cx_times(q, part, size);
+        }
+        *out = ck_cx_plus(q, *out, size, ck_num_int(1));
+    }
+    return ck_cx_live();
+}
+/* La regola a. La differenza deve avere meno termini di p, e così la ricerca finisce. */
+static int ck_cx_by_premises(CkCx *q, CkCxSum p, int strict, int depth) {
+    for (int j = 0; j < q->premises && !q->shifted && ck_cx_live(); j++) {
+        const CkCxPremise h = q->premise[j];
+        int i = 0, more = h.kind == CK_CX_LESS, side;
+        CkCxSum rest, c;
+        if ((!more && h.kind != CK_CX_MOST) || !h.now.count) continue;
+        if (h.now.count > 1 && more >= strict && ck_cx_divides(q, p, h.now, &rest) && ck_cx_no_less(q, rest, strict, depth + 1)) return 1;
+        while (i < h.now.count && !ck_cx_open(q, &h.now.term[i])) i++;
+        for (int k = 0; i < h.now.count && k < p.count && ck_cx_live(); k++) {
+            if (!ck_cx_quota(q, &p.term[k], &h.now.term[i], &c)) continue;
+            rest = ck_cx_plus(q, p, ck_cx_times(q, c, h.now), ck_num_int(-1));
+            if (ck_cx_sign(q, c, &side) && side > 0 && rest.count < p.count && ck_cx_no_less(q, rest, strict && !more, depth + 1)) return 1;
+            break;
+        }
+    }
+    return 0;
+}
+/* p = u + vs, con s la radice dell'atomo k, se p è di primo grado in lei. */
+static int ck_cx_linear(CkCx *q, CkCxSum p, int k, CkCxSum *u, CkCxSum *v) {
+    if (q->atom[k].kind != CK_CX_ROOT || !ck_cx_uses(&p, k)) return 0;
+    for (int i = 0; i < p.count; i++) if (p.term[i].e[k] / 2 || p.term[i].e[k] < 0 || ck_cx_uses(p.term[i].up, k)) return 0;
+    *u = ck_cx_coefficient(q, p, k, 0, 0);
+    *v = ck_cx_coefficient(q, p, k, 1, 0);
+    return ck_cx_live();
+}
+/* u^{2} - v^{2}s^{2}. */
+static CkCxSum ck_cx_squares(CkCx *q, CkCxSum u, CkCxSum v, int k) {
+    return ck_cx_minus(q, ck_cx_times(q, u, u), ck_cx_times(q, ck_cx_times(q, v, v), q->atom[k].square));
+}
+/* Le regole b e c. */
+static int ck_cx_unrooted(CkCx *q, CkCxSum p, int strict, int depth) {
+    CkCxSum u, v, all;
+    for (int k = q->atoms - 1; k >= 3 && ck_cx_live(); k--) {
+        if (!ck_cx_linear(q, p, k, &u, &v)) continue;
+        CkCxSum gap = ck_cx_squares(q, u, v, k), w = ck_cx_scale(q, v, ck_num_int(-1));
+        int low = ck_cx_no_less(q, u, 0, depth + 1), high = ck_cx_no_less(q, v, 0, depth + 1);
+        if (low && high) {
+            if (!strict || ck_cx_no_less(q, u, 1, depth + 1)) return 1;
+            if (ck_cx_never(q, k) && ck_cx_no_less(q, v, 1, depth + 1)) return 1;
+        }
+        if (low && ck_cx_no_less(q, gap, strict, depth + 1)) return 1;
+        if (high && ck_cx_no_less(q, ck_cx_scale(q, gap, ck_num_int(-1)), strict, depth + 1)) return 1;
+        if (!high && q->atom[k].inside.count && ck_cx_no_less(q, w, 0, depth + 1) && ck_cx_total(q, q->atom[k].inside, depth, &all) &&
+            ck_cx_no_less(q, ck_cx_minus(q, u, ck_cx_times(q, w, all)), strict, depth + 1)) return 1;
+    }
+    return 0;
+}
+/* La regola d per la lettera k con y la sua potenza m; paired = 1 quando compaiono anche y^{2} e
+ * \overline{y}^{2} di una lettera complessa, cioè H è di ordine tre, e 2 quando p dipende da |y|^{2}. */
+static int ck_cx_hermitian(CkCx *q, CkCxSum p, int k, int m, int paired, int strict, int depth) {
+    int plane = q->atom[k].kind == CK_CX_PLANE, mate = q->atom[k].mate, one = 1;
+    for (int i = 0; i < p.count; i++) {
+        int e = p.term[i].e[k], f = plane ? p.term[i].e[mate] : 0;
+        if (e % m || f % m || (paired == 2 ? e != f : plane && !paired ? e > m || f > m : e + f > 2 * m)) return 0;
+    }
+    const int round = paired == 2;
+    CkCxSum a = ck_cx_coefficient(q, p, k, plane && !round ? m : 2 * m, round ? 2 * m : plane ? m : 0), b = ck_cx_coefficient(q, p, k, m, round ? m : 0), c = ck_cx_coefficient(q, p, k, 0, 0);
+    CkCxSum size = ck_cx_times(q, b, ck_cx_bar(q, b)), product = ck_cx_times(q, a, c);
+    /* I minori di ordine uno. */
+    one = ck_cx_no_less(q, a, 0, depth + 1) && ck_cx_no_less(q, c, strict && !b.count, depth + 1);
+    if (!one) return 0;
+    if (paired != 1) return !b.count || ck_cx_no_less(q, ck_cx_minus(q, ck_cx_scale(q, product, ck_num_int(plane && !round ? 1 : 4)), size), strict, depth + 1);
+    /* H = \begin{pmatrix} a/2 & \overline{h} & \overline{b}/2 \\ h & a/2 & b/2 \\ b/2 & \overline{b}/2 & c \end{pmatrix}. */
+    CkCxSum h = ck_cx_coefficient(q, p, k, 2 * m, 0), bar = ck_cx_bar(q, h);
+    CkCxSum minor = ck_cx_minus(q, ck_cx_times(q, a, a), ck_cx_scale(q, ck_cx_times(q, h, bar), ck_num_int(4)));
+    if (!ck_cx_no_less(q, minor, 0, depth + 1)) return 0;
+    if (!b.count) return 1;
+    if (!ck_cx_no_less(q, ck_cx_minus(q, ck_cx_scale(q, product, ck_num_int(2)), size), 0, depth + 1)) return 0;
+    CkCxSum turn = ck_cx_times(q, bar, ck_cx_times(q, b, b)), det = ck_cx_minus(q, ck_cx_times(q, minor, c), ck_cx_times(q, a, size));
+    det = ck_cx_plus(q, det, ck_cx_plus(q, turn, ck_cx_bar(q, turn), ck_num_int(1)), ck_num_int(1));
+    return ck_cx_no_less(q, det, strict, depth + 1);
+}
+/* Una chiave di p, mai nulla, dai coefficienti piccoli, dagli esponenti e dal numero dei termini. */
+static unsigned long long ck_cx_key(const CkCx *q, const CkCxSum *p) {
+    unsigned long long key = (unsigned long long)p->count + 1;
+    for (int i = 0; i < p->count; i++) {
+        const CkCxTerm *t = &p->term[i];
+        for (int k = 0; k < q->degree; k++) {
+            const CkNum c = t->c[k];
+            key = key * 6364136223846793005ULL + (c.den128 ? (unsigned long long)c.num128 + 7 * (unsigned long long)c.den128 : 3) + (key >> 29);
+        }
+        for (int k = 0; k < q->atoms; k++) key = key * 6364136223846793005ULL + (unsigned long long)(t->e[k] + 1000) + (key >> 31);
+        key = key * 6364136223846793005ULL + (t->up ? ck_cx_key(q, t->up) : 5) + (key >> 30);
+    }
+    return key ? key : 1;
+}
+/* La regola c con un'altra radice. */
+static int ck_cx_detour(CkCx *q, CkCxSum p, int strict, int depth) {
+    CkCxSum u, v;
+    for (int k = q->atoms - 1; k >= 3 && ck_cx_live(); k--) {
+        const CkCxSum a = q->atom[k].inside;
+        if (!a.count || !ck_cx_linear(q, p, k, &u, &v)) continue;
+        const int rising = ck_cx_no_less(q, v, 0, depth + 1);
+        if (!rising && !ck_cx_no_less(q, ck_cx_scale(q, v, ck_num_int(-1)), 0, depth + 1)) continue;
+        for (int j = 3; j < q->atoms && ck_cx_live(); j++) for (int turn = 0; turn < 2; turn++) {
+            if (j == k || q->atom[j].kind != CK_CX_ROOT || !q->atom[j].inside.count) continue;
+            CkCxSum gap = ck_cx_plus(q, a, q->atom[j].inside, ck_num_int(turn ? 1 : -1)), back = ck_cx_scale(q, gap, ck_num_int(-1)), length = {0, 0, NULL};
+            for (int l = 3; l < q->atoms && !length.count; l++)
+                if (q->atom[l].kind == CK_CX_ROOT && q->atom[l].inside.count && (ck_cx_same(q, &q->atom[l].inside, &gap) || ck_cx_same(q, &q->atom[l].inside, &back)))
+                    length = ck_cx_single(q, ck_num_int(1), 0, l, 1);
+            if (!length.count && (gap.count >= a.count || !ck_cx_total(q, gap, depth, &length))) continue;
+            const CkCxSum bound = ck_cx_plus(q, ck_cx_single(q, ck_num_int(1), 0, j, 1), length, ck_num_int(rising ? -1 : 1));
+            if (ck_cx_no_less(q, ck_cx_plus(q, u, ck_cx_times(q, v, bound), ck_num_int(1)), strict, depth + 1)) return 1;
+        }
+    }
+    return 0;
+}
+/* 1 se cambiando la lettera k cambia p: la contiene, o contiene una radice o un logaritmo di lei. */
+static int ck_cx_moves(const CkCx *q, const CkCxSum *p, int k) {
+    int found = ck_cx_uses(p, k);
+    for (int j = 3; j < q->atoms && !found; j++) if (j != k && ck_cx_uses(p, j))
+        found = q->atom[j].kind == CK_CX_LETTER_LN ? q->atom[j].prime == k : ck_cx_moves(q, &q->atom[j].square, k);
+    return found;
+}
+/* La regola e. */
+static int ck_cx_chord(CkCx *q, CkCxSum given, int strict, int depth) {
+    CkCxSum p;
+    for (int k = 3; k < q->atoms && ck_cx_live(); k++) {
+        const CkCxAtom *a = &q->atom[k];
+        const int root = a->kind == CK_CX_ROOT, rules = q->rules;
+        CkCxSum nothing = {0, 0, NULL}, part[3], end[2];
+        int top = 0, bad = a->kind != CK_CX_LETTER && !(root && (a->low || a->high)), ends = 0, right = 0;
+        p = given;
+        /* Di un modulo s limitato si mette s^{2} al posto di z\overline{z}; le regole lo toglierebbero. */
+        if (root && !bad) { q->rules = 0; p = ck_cx_by_root(q, given, k); q->rules = rules; }
+        for (int i = 0; i < p.count && !bad; i++) { int e = p.term[i].e[k]; bad = e < 0 || e > 2; if (e > top) top = e; }
+        if (bad || !top) continue;
+        for (int i = 0; i < 3; i++) { part[i] = ck_cx_coefficient(q, p, k, i, 0); bad |= ck_cx_moves(q, &part[i], k); }
+        if (a->low || a->positive || root) end[ends++] = a->low ? *a->low : nothing;
+        if (a->high) { right = !ends; end[ends++] = *a->high; }
+        if (bad || !ends || !ck_cx_live()) continue;
+        if (ends == 2 ? part[2].count && !ck_cx_no_less(q, ck_cx_scale(q, part[2], ck_num_int(-1)), 0, depth + 1)
+                      : part[2].count || !ck_cx_no_less(q, ck_cx_scale(q, part[1], ck_num_int(right ? -1 : 1)), 0, depth + 1)) continue;
+        for (int i = 0; i < ends && !bad; i++) {
+            CkCxSum value = ck_cx_plus(q, ck_cx_times(q, part[2], end[i]), part[1], ck_num_int(1));
+            bad = !ck_cx_no_less(q, ck_cx_plus(q, ck_cx_times(q, value, end[i]), part[0], ck_num_int(1)), strict, depth + 1);
+        }
+        if (!bad) return 1;
+    }
+    return 0;
+}
+/* La regola f: a è l'esponente del termine i, b quello del termine j, o 0. */
+static int ck_cx_rising(CkCx *q, CkCxSum p, int strict, int depth) {
+    for (int i = 0; i < p.count && ck_cx_live(); i++) if (p.term[i].up) {
+        const CkCxSum a = *p.term[i].up, bar = ck_cx_bar(q, a);
+        CkCxSum c = {0, 0, NULL};
+        for (int j = 0; j < p.count; j++) if (p.term[j].up && ck_cx_same(q, p.term[j].up, &a)) {
+            CkCxTerm t = p.term[j];
+            t.up = NULL;
+            ck_cx_drop(q, &c, &t, 0);
+        }
+        c = ck_cx_scale(q, c, ck_num_int(-1));
+        const CkCxSum mirror = ck_cx_bar(q, c);
+        if (!ck_cx_same(q, &a, &bar) || !ck_cx_same(q, &c, &mirror) || !ck_cx_no_less(q, c, 0, depth + 1)) continue;
+        for (int j = 0; j < p.count && ck_cx_live(); j++) {
+            const CkCxSum b = p.term[j].up ? *p.term[j].up : (CkCxSum){0, 0, NULL}, turned = ck_cx_bar(q, b), step = ck_cx_minus(q, b, a);
+            if (!step.count || !ck_cx_same(q, &b, &turned) || !ck_cx_no_less(q, step, 0, depth + 1)) continue;
+            /* p + ce^{a} - ce^{b} */
+            CkCxSum rest = ck_cx_plus(q, p, ck_cx_times(q, c, ck_cx_minus(q, ck_cx_exp(q, a), ck_cx_exp(q, b))), ck_num_int(1));
+            if (ck_cx_no_less(q, rest, strict, depth + 1)) return 1;
+            if (strict && ck_cx_no_less(q, step, 1, depth + 1) && ck_cx_no_less(q, c, 1, depth + 1) && ck_cx_no_less(q, rest, 0, depth + 1)) return 1;
+        }
+    }
+    return 0;
+}
+/* La regola g. */
+static int ck_cx_lengths(CkCx *q, CkCxSum p, int strict, int depth) {
+    CkCxSum least = {0, 0, NULL}, size;
+    int bent = 0;
+    for (int i = 0; i < p.count && ck_cx_live(); i++) {
+        CkCxSum t = {1, 1, &p.term[i]}, bar = ck_cx_bar(q, t);
+        int still = ck_cx_same(q, &t, &bar);
+        if (!still && !ck_cx_weight(q, t.term, &size)) return 0;
+        least = ck_cx_plus(q, least, still ? t : size, ck_num_int(still ? 1 : -1));
+        bent |= !still;
+    }
+    return bent && ck_cx_no_less(q, least, strict, depth + 1);
+}
+/* 1 se p reale è \ge 0, o > 0 se strict, dove valgono le ipotesi. Una domanda già rimasta senza
+ * risposta, con almeno altrettanta profondità, non si rifà. Teacher: qui si ricordano solo i "non
+ * so". Se due numeri diversi hanno la stessa chiave si perde una prova, e non se ne accetta mai
+ * una falsa. */
+static int ck_cx_no_less(CkCx *q, CkCxSum p, int strict, int depth);
+static int ck_cx_by_rules(CkCx *q, CkCxSum p, int strict, int depth) {
+    CkCxSum risen;
+    int sign;
+    if (ck_cx_risen(q, p, &risen)) return ck_cx_no_less(q, risen, strict, depth);
+    /* Gli estremi delle lettere si provano in molti modi: qui si smette presto, le regole costano meno. */
+    const int glance = q->glance;
+    q->glance = q->signs + CK_CX_GLANCE;
+    const int seen = (ck_cx_sign(q, p, &sign) && sign) || (!strict && ck_cx_floor(q, p) && (sign = 1));
+    q->glance = glance;
+    if (seen) return sign > 0;
+    const CkCxSum given = p;
+    if (ck_cx_by_premises(q, p, strict, depth) || ck_cx_chord(q, p, strict, depth) || ck_cx_rising(q, p, strict, depth) || ck_cx_unrooted(q, p, strict, depth)) return ck_cx_live();
+    for (int k = 3; k < q->atoms && ck_cx_live(); k++) {
+        const int plane = q->atom[k].kind == CK_CX_PLANE, root = q->atom[k].kind == CK_CX_ROOT && ck_cx_uses(&given, k), mate = plane ? q->atom[k].mate : k, rules = q->rules;
+        int top = 0, good = (plane && mate > k && !q->atom[k].root) || root || q->atom[k].kind == CK_CX_LETTER;
+        p = given;
+        if (root) { q->rules = 0; p = ck_cx_by_root(q, given, k); q->rules = rules; }
+        for (int i = 0; i < p.count && good; i++) {
+            const CkCxTerm *t = &p.term[i];
+            good = t->e[k] >= 0 && t->e[mate] >= 0 && !ck_cx_uses(t->up, k) && !ck_cx_uses(t->up, mate);
+            if (t->e[k] > top) top = t->e[k];
+        }
+        if (!good || !top) continue;
+        if (plane && ck_cx_hermitian(q, p, k, top, 0, strict, depth)) return 1;
+        for (int form = plane; form < 1 + 2 * plane && top % 2 == 0; form++) if (ck_cx_hermitian(q, p, k, top / 2, form, strict, depth)) return 1;
+    }
+    return ck_cx_detour(q, given, strict, depth) || ck_cx_lengths(q, given, strict, depth);
+}
+static int ck_cx_no_less(CkCx *q, CkCxSum p, int strict, int depth) {
+    if (!ck_cx_live() || depth > q->deepest || ++q->asked > 6000 || q->signs > q->most) return 0;
+    if (!p.count) return !strict;
+    const unsigned long long key = ck_cx_key(q, &p);
+    CkCxOpen *old = &q->open[key % CK_CX_OPEN];
+    if (old->key == key && old->left >= q->deepest - depth && old->strict <= strict) return 0;
+    /* Della risposta resta solo un sì o un no: la memoria dei conti si restituisce, con gli
+     * intervalli di \zeta calcolati nel frattempo. */
+    const size_t mark = ck_used;
+    CkIv *wave[4];
+    memcpy(wave, q->wave, sizeof wave);
+    const int sure = ck_cx_by_rules(q, p, strict, depth) && ck_cx_live();
+    memcpy(q->wave, wave, sizeof wave);
+    ck_used = mark;
+    if (!sure && q->asked <= 6000 && q->signs <= q->most) *old = (CkCxOpen){key, strict, q->deepest - depth};
+    return sure;
+}
+/* La stessa domanda da fuori di 500p: con altre ipotesi, i "non so" di prima non valgono più. */
+static int ck_cx_ask(CkCx *q, CkCxSum p, int strict, int depth) {
+    memset(q->open, 0, sizeof q->open);
+    /* Prima le risposte corte: si concede un passo in più alla volta. Una prova trovata dal
+     * programma ne vuole pochi, e chi non ne ha una non deve costare di più. */
+    q->most = q->signs + CK_CX_SIGNS;
+    for (q->deepest = depth; q->deepest <= 8 && ck_cx_live(); q->deepest++) {
+        q->asked = 0;
+        if (ck_cx_no_less(q, p, strict, depth)) return 1;
+    }
+    return 0;
+}
+/* In *p un numero con il segno di large - small. Un quoziente n/d ha il segno di n\overline{d}; i due
+ * numeri devono essere reali, altrimenti fra loro non c'è un ordine. */
+static int ck_cx_distance(CkCx *q, CkCxValue small, CkCxValue large, CkCxSum *p) {
+    CkCxValue side[] = {small, large};
+    int sign;
+    for (int k = 0; k < 2; k++) {
+        CkCxSum v = ck_cx_times(q, side[k].top, ck_cx_bar(q, side[k].bottom)), bar = ck_cx_bar(q, v);
+        if (!ck_cx_same(q, &v, &bar)) return ck_cx_halt("an order between numbers that are not real");
+    }
+    CkCxSum d = ck_cx_times(q, small.bottom, large.bottom), bar = ck_cx_bar(q, d);
+    *p = ck_cx_minus(q, ck_cx_times(q, large.top, small.bottom), ck_cx_times(q, small.top, large.bottom));
+    if (ck_cx_same(q, &d, &bar) && ck_cx_sign(q, d, &sign) && sign) *p = ck_cx_scale(q, *p, ck_num_int(sign));
+    else *p = ck_cx_times(q, *p, bar);
+    return ck_cx_live();
+}
+
 /* Usa p > 0, o p \ge 0 se strict = 0, per restringere l'ultima lettera di p, se p è
  * lineare in lei con un coefficiente razionale: x > -rest/c. Le altre ipotesi restano
  * inutilizzate, e servono solo a controllare un controesempio. */
@@ -187586,6 +187965,27 @@ static void ck_cx_orient(CkCx *q, CkCxSum p) {
     if (q->rules == CK_CX_ITEMS) { ck_cx_halt("too many hypotheses"); return; }
     if (ck_cx_live()) q->rule[q->rules++] = rule;
 }
+/* Da u + vs > 0, o \ge 0, le ipotesi senza radici che ne seguono, dalla radice più recente: se v \le
+ * 0 è u \ge |v|s, quindi u^{2} - v^{2}s^{2} ha lo stesso verso; se v \ge 0 e u \le 0 è vs \ge |u|, e vale per
+ * l'opposto. Si aggiungono dopo quelle scritte, e servono solo a dimostrare. */
+static void ck_cx_derive(CkCx *q, CkCxSum p, int kind) {
+    CkCxSum u, v;
+    /* Tolte le radici dai denominatori, dove sono positive, il verso resta lo stesso. */
+    if (ck_cx_risen(q, p, &u)) p = u;
+    while (ck_cx_live() && !q->empty) {
+        int k = q->atoms - 1, letters = 0, side = 0;
+        while (k >= 3 && !(q->atom[k].kind == CK_CX_ROOT && ck_cx_uses(&p, k))) k--;
+        if (k < 3 || !ck_cx_linear(q, p, k, &u, &v)) return;
+        for (int i = 0; i < u.count; i++) letters |= ck_cx_open(q, &u.term[i]);
+        if (!letters) return;
+        if (ck_cx_ask(q, ck_cx_scale(q, v, ck_num_int(-1)), 0, 1)) side = 1;
+        else if (ck_cx_ask(q, v, 0, 1) && ck_cx_ask(q, ck_cx_scale(q, u, ck_num_int(-1)), 0, 1)) side = -1;
+        p = ck_cx_scale(q, ck_cx_squares(q, u, v, k), ck_num_int(side));
+        if (!p.count || q->premises == CK_CX_ITEMS || !ck_cx_live()) return;
+        q->premise[q->premises++] = (CkCxPremise){.kind = kind, .p = p, .now = p};
+        ck_cx_restrict(q, p, kind == CK_CX_LESS);
+    }
+}
 /* Applica i casi e le ipotesi alle lettere, da capo. */
 static void ck_cx_premises(CkCx *q) {
     static const CkCxSum zero = {0, 0, NULL};
@@ -187602,7 +188002,7 @@ static void ck_cx_premises(CkCx *q) {
     /* Le ipotesi non ancora lette in questo caso non si usano. */
     q->premises = q->written;
     for (int k = 0; k < q->premises; k++) q->premise[k].p = q->premise[k].now = zero;
-    for (int k = 0; k < q->premises && ck_cx_live() && !q->empty; k++) {
+    for (int k = 0; k < q->written && ck_cx_live() && !q->empty; k++) {
         CkCxPremise *h = &q->premise[k];
         CkCxValue a = ck_cx_eval(q, h->a), b = ck_cx_eval(q, h->b);
         if (h->size) {
@@ -187640,6 +188040,7 @@ static void ck_cx_premises(CkCx *q) {
         } else {
             if (ck_cx_live() && !ck_cx_same(q, &h->p, &bar)) ck_cx_halt("a hypothesis compares numbers that are not real");
             ck_cx_restrict(q, h->p, h->kind == CK_CX_LESS);
+            ck_cx_derive(q, h->p, h->kind);
         }
     }
     /* Con z = a la condizione a \ne 0 dice anche z \ne 0: le regole valgono per tutte le ipotesi, ma
@@ -187768,6 +188169,30 @@ static int ck_cx_pole(CkCx *q) {
     int order = ck_cx_zero_order(q, ck_cx_local(q, ck_cx_rebind(q, q->map, k), &a, NULL, NULL), &essential);
     return ck_cx_live() && (essential < 0 || (!essential && order < 0));
 }
+/* 1 se p è zero nel punto di prova, anche con radici che lì non sono razionali. Teacher: con s \ge 0
+ * p = u + vs, e se u < 0 < v o v < 0 < u allora p = 0 equivale a u^{2} = v^{2}s^{2}, che non contiene più s.
+ * u^{2} - v^{2}s^{2} ha solo radici più vecchie, e la catena finisce. Le regole non si usano: verrebbero
+ * anche dall'uguaglianza che si controlla. */
+static int ck_cx_vanishes(CkCx *q, CkCxSum p) {
+    CkCxSum value, half[2] = {{0, 0, NULL}, {0, 0, NULL}};
+    int k = q->atoms - 1, low, high, shown;
+    if (ck_cx_exact(q, p, &value)) return !value.count;
+    while (k >= 3 && (q->atom[k].kind != CK_CX_ROOT || !ck_cx_uses(&p, k))) k--;
+    if (k < 3 || !ck_cx_live()) return 0;
+    const int rules = q->rules;
+    q->rules = 0;
+    for (int i = 0; i < p.count; i++) {
+        CkCxTerm t = p.term[i];
+        const int e = t.e[k];
+        if (e < 0 || ck_cx_uses(t.up, k)) { q->rules = rules; return 0; }
+        t.e[k] = 0;
+        half[e % 2] = ck_cx_plus(q, half[e % 2], ck_cx_times(q, (CkCxSum){1, 1, &t}, ck_cx_power(q, q->atom[k].square, e / 2)), ck_num_int(1));
+    }
+    if (!half[1].count) shown = ck_cx_vanishes(q, half[0]);
+    else shown = ck_cx_sign(q, half[0], &low) && ck_cx_sign(q, half[1], &high) && low * high < 0 && ck_cx_vanishes(q, ck_cx_squares(q, half[0], half[1], k));
+    q->rules = rules;
+    return shown && ck_cx_live();
+}
 /* Le righe sample, una per ogni lettera reale che non vale 0 e due, parte reale e
  * immaginaria, per ogni lettera complessa, che può avere invece una riga point: i valori devono rispettare domini e
  * ipotesi. Un'ipotesi di uguaglianza si controlla in modo esatto, e una sola volta le
@@ -187791,10 +188216,10 @@ static int ck_cx_samples(CkCx *q, int letters) {
         if (a->declared && ck_num_sign(a->sample) <= 0) return 0;
         for (int j = 0; j < q->cases; j++) if (q->assumed[j].letter == a->place && ck_num_sign(a->sample) != q->assumed[j].sign) return 0;
     }
-    for (int k = 0; k < q->premises; k++) {
+    for (int k = 0; k < q->written; k++) {
         const CkCxPremise *h = &q->premise[k];
         /* p = 0 e il bordo di p \ge 0 vogliono il valore esatto. */
-        if ((h->kind == CK_CX_SAME || h->kind == CK_CX_MOST) && ck_cx_exact(q, h->p, &value) && !value.count) continue;
+        if ((h->kind == CK_CX_SAME || h->kind == CK_CX_MOST) && ck_cx_vanishes(q, h->p)) continue;
         if (h->kind == CK_CX_SAME || (h->kind == CK_CX_OTHER ? !ck_cx_nonzero(q, h->p) : !ck_cx_sign(q, h->p, &sign) || sign < (h->kind == CK_CX_LESS))) return 0;
     }
     return ck_cx_live();
@@ -187845,6 +188270,8 @@ static int ck_cx_block(CkCx *q, int relation, const char *answer) {
     /* Dopo at i due lati si calcolano nel punto di prova: basta che siano definiti lì. */
     early = ck_cx_live() && ck_word("at");
     if (early && (!ck_tr_line() || !relation || truth || letters == 3 || !ck_cx_samples(q, letters))) return 0;
+    /* Una radice che ha quel valore solo nel punto: tutto quello che segue si calcola lì. */
+    while (early && ck_cx_live() && ck_word("branch")) ck_cx_read_branch(q);
     if (early && ck_word("pole")) {
         int shown = ck_tr_line() && ck_cx_pole(q);
         q->atoms = letters; q->sampling = 0;
@@ -187854,6 +188281,12 @@ static int ck_cx_block(CkCx *q, int relation, const char *answer) {
     int far[CK_CX_PARTS][2], twins[CK_CX_PARTS] = {0}, found = truth || !relation;
     for (int k = 0; k < q->parts && ck_cx_live(); k++) {
         CkCxValue a = ck_cx_side(q, q->part[k].left, &far[k][0]), b = ck_cx_side(q, q->part[k].right, &far[k][1]);
+        if (q->part[k].relation > 2) {
+            int down = q->part[k].relation > 4;
+            if (far[k][0] || far[k][1]) return 0;
+            ck_cx_distance(q, down ? b : a, down ? a : b, &gap[k]);
+            continue;
+        }
         gap[k] = ck_cx_lift(q, ck_cx_minus(q, ck_cx_times(q, a.top, b.bottom), ck_cx_times(q, b.top, a.bottom)));
         twins[k] = gap[k].count && letters > 3 && ck_cx_twins(q, a, b);
     }
@@ -187864,8 +188297,16 @@ static int ck_cx_block(CkCx *q, int relation, const char *answer) {
     /* Vero: ogni relazione vale. Falso: almeno una è smentita; A \ne B lo è anche da un
      * punto in cui i due lati sono uguali. */
     for (int k = 0; k < q->parts; k++) {
-        int equal = !relation || (q->part[k].relation == 1) == truth;
-        int shown = far[k][0] || far[k][1] ? (far[k][0] == far[k][1]) == equal : equal ? !gap[k].count || twins[k] || (q->sampling && ck_cx_exact(q, gap[k], &here) && !here.count) : ck_cx_nonzero(q, gap[k]);
+        int equal = !relation || (q->part[k].relation == 1) == truth, strict = q->part[k].relation % 2, sign;
+        if (q->part[k].relation > 2) {
+            /* Un ordine è falso dove la differenza è negativa, o nulla se è stretto. */
+            int exact = !truth && letters > 3 && ck_cx_exact(q, gap[k], &here);
+            if (!exact) here = gap[k];
+            if (truth) found &= ck_cx_ask(q, gap[k], strict, 0);
+            else found |= !here.count ? strict && (exact || letters == 3) : ck_cx_sign(q, here, &sign) && sign < 0;
+            continue;
+        }
+        int shown = far[k][0] || far[k][1] ? (far[k][0] == far[k][1]) == equal : equal ? !gap[k].count || twins[k] || (q->sampling && ck_cx_vanishes(q, gap[k])) : ck_cx_nonzero(q, gap[k]);
         if (truth || !relation) found &= shown; else found |= shown;
     }
     q->atoms = letters; q->sampling = 0;
@@ -187873,10 +188314,11 @@ static int ck_cx_block(CkCx *q, int relation, const char *answer) {
 }
 /* Legge enunciato, risposta, casi e blocchi; 0 se qualcosa non torna. Le righe case
  * restringono le lettere, e valgono solo per mostrare che l'enunciato è falso. */
-static int ck_cx_verify(const char *source, const char *answer) {
+static int ck_cx_direct(const char *source, const char *answer, int way) {
     CkCx *q = ck_cx_room(1, sizeof *q);
     if (!q) return 0;
     memset(q, 0, sizeof *q);
+    q->way = way;
     q->atom[0] = (CkCxAtom){.kind = CK_CX_PI, .sample = ck_num_int(0)};
     q->atom[1] = q->atom[2] = (CkCxAtom){.kind = CK_CX_BOUND, .sample = ck_num_int(0)};
     q->atoms = 3;
@@ -187890,6 +188332,14 @@ static int ck_cx_verify(const char *source, const char *answer) {
         q->assumed[q->cases++] = c;
     }
     return ck_cx_block(q, relation, answer);
+}
+/* Un'equivalenza è vera se lo sono i suoi due versi, nell'ordine dopo la riga both, ed è falsa se
+ * lo è quello che la riga way dice. */
+static int ck_cx_verify(const char *source, const char *answer) {
+    long long way;
+    if (ck_word("both")) return !strcmp(answer, "true") && ck_tr_line() && ck_cx_direct(source, answer, 1) && ck_cx_direct(source, answer, 2);
+    if (ck_word("way")) return !strcmp(answer, "false") && ck_read_integer(&way) && (way == 1 || way == 2) && ck_tr_line() && ck_cx_direct(source, answer, (int)way);
+    return ck_cx_direct(source, answer, 0);
 }
 /* Il certificato complex-value: intestazione, enunciato, risposta, poi il resto. */
 static CkAnswer ck_complex_value(const char **text, const char **why, long long steps, const CkExpected *expected) {
