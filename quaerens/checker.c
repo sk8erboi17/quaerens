@@ -2192,6 +2192,8 @@
  *  710. Tensori in coordinate: connessione, curvatura, derivate covarianti e
  *       di Lie, e cambi di coordinate, ricalcolati dalla sorgente
  *       (710a-710f).
+ *  711. Identità tra tensori in ogni dimensione, e conseguenze di equazioni
+ *       tra le ipotesi (711a-711d).
  *  312. Controimmagini di semirette, intersezioni e separazione razionale.
  *  276. Finestre con un estremo irrazionale o un polo: carte accanto agli
  *       estremi, e la sorgente di una partizione (276a-276d).
@@ -184139,6 +184141,12 @@ done:
  *   testo  una richiesta: le componenti scritte hanno quei valori, e quelle
  *          non scritte sono nulle, in tutti i punti come sopra.
  *
+ * Se la sorgente vale per ogni dimensione, \forall n \in \mathbb{N}, qui si
+ * controlla solo una falsità: il certificato dice i nomi di n coordinate e
+ * sceglie la metrica, e forse dei numeri, delle funzioni e dei tensori. Le
+ * scelte devono valere in tutto \mathbb{R}^{n} e soddisfare dappertutto le
+ * equazioni tra le ipotesi; la verità è del capitolo 711.
+ *
  * Le convenzioni sono scritte in 710e. Il metodo: si rilegge la sorgente, si
  * calcolano di nuovo tutte le componenti come frazioni di polinomi in atomi
  * (lettere, coseni, esponenziali, radici, derivate), e si confrontano. Una
@@ -184174,6 +184182,7 @@ done:
 #define CK_LT_CONDITIONS 24
 #define CK_LT_CALLS 24
 #define CK_LT_CLAIMS 48
+#define CK_LT_EQUATIONS 12
 #define CK_LT_BITS 256
 
 /* Un indice: in alto o in basso, e quale. Sotto CK_LT_NAMES è una lettera; da
@@ -184208,18 +184217,21 @@ typedef struct { CkPoly p; unsigned char e[CK_LT_BASES]; } CkLtValue;
  * tabella (rule, table), o uno qualsiasi. up sono le posizioni in cui le
  * componenti stanno in memoria. fresh vale 1 per le componenti nelle
  * coordinate nuove: allora CK_LT_CARRIED è il tensore from, dato nelle altre
- * coordinate, e CK_LT_BACK la matrice \frac{\partial x^{i}}{\partial \bar{x}^{j}}. */
+ * coordinate, e CK_LT_BACK la matrice \frac{\partial x^{i}}{\partial \bar{x}^{j}}.
+ * constant vale 1 se un'ipotesi dice che le derivate parziali sono zero. */
 typedef enum { CK_LT_METRIC, CK_LT_INVERSE, CK_LT_DELTA, CK_LT_GAMMA, CK_LT_RIEMANN, CK_LT_RICCI, CK_LT_SCALAR, CK_LT_POSITION, CK_LT_GIVEN, CK_LT_ANY, CK_LT_CARRIED, CK_LT_BACK } CkLtTensor;
 typedef struct {
     CkLtTensor kind;
-    int name, rank, used, fresh, from, letter[CK_LT_RANK], symmetries, swap[4][CK_LT_RANK], sign[4];
+    int name, rank, used, fresh, from, constant, letter[CK_LT_RANK], symmetries, swap[4][CK_LT_RANK], sign[4];
     unsigned up;
     const CkLtNode *rule, **table;
     CkLtValue **memory;
 } CkLtField;
 
-/* Un nome: libero (0), un numero reale (1) o una funzione (2). */
-typedef struct { char text[20]; int kind, arity, smooth, coordinate, root, pending, differential; } CkLtName;
+/* Un nome: libero (0), un numero reale (1), una funzione (2) o la dimensione n
+ * (3). choice, se c'è, è l'espressione che un esempio mette al suo posto. whole vale 1 per una funzione su \mathbb{R}^{n}, che si scrive da sola: è
+ * una funzione di tutte le coordinate. */
+typedef struct { char text[20]; int kind, arity, smooth, coordinate, root, pending, differential, whole; const struct CkLtNode *choice; } CkLtName;
 
 /* Un atomo. La funzione vale su scale volte key; square, se non è nullo, è
  * il quadrato dell'atomo; order sono gli ordini di derivazione. slope sono le
@@ -184253,7 +184265,12 @@ typedef struct { int at[CK_LT_NAMES + CK_LT_INDICES]; } CkLtPlace;
  * invertible dice che la matrice jacobiana deve avere l'inversa.
  * hint[] sono i suggerimenti:
  * root, unit, factor. Con frozen un atomo nuovo non si crea, e missing dice
- * che sarebbe servito. held sono i blocchi da liberare alla fine. */
+ * che sarebbe servito. held sono i blocchi da liberare alla fine. every vale 1
+ * per un enunciato in ogni dimensione, n è il nome size e equation[] sono le
+ * equazioni tra le ipotesi; given è il numero di un'ipotesi n = 4, o 0;
+ * names_given e choices, se ci sono, sono i nomi delle coordinate e le scelte
+ * (la metrica, e forse altro) con cui lo si legge in una dimensione sola, e
+ * chosen quanti dei primi field[] sono scelti. */
 typedef struct {
     CkLaSource s;
     int dimension, metric, line_reading, names, fixed_count, fields, conditions, claims, request, atoms, bases, facts, calls;
@@ -184271,6 +184288,10 @@ typedef struct {
     int hints[3], frozen, missing, nested, curved, parameter, placing, change, invertible;
     char mark[8];
     CkLtPlace origin;
+    int every, size, equations, given;
+    CkLtClaim equation[CK_LT_EQUATIONS];
+    const char *names_given, *choices;
+    int chosen;
     void **held;
     size_t held_count, held_capacity;
 } CkLt;
@@ -184528,6 +184549,9 @@ static int ck_lt_find_field(const CkLt *q, int name, int rank) {
 }
 static int ck_lt_new_field(CkLt *q, CkLtTensor kind, int name, int rank, unsigned up) {
     if (q->fields == CK_LT_FIELDS) { ck_lt_stop("too many tensors"); return 0; }
+    /* \bar{\Gamma} e gli altri sono di un cambio di coordinate, non nomi liberi. */
+    static const char *const moved[] = {"{x}", "{g}", "{R}", "{\\Gamma}", "{\\delta}"};
+    for (int i = 0; i < 5 && q->every && name >= 0; i++) if (strstr(q->name[name].text, moved[i])) ck_lt_stop("a change of coordinates in every dimension");
     q->field[q->fields] = (CkLtField){.kind = kind, .name = name, .rank = rank, .up = up};
     return q->fields++;
 }
@@ -184728,6 +184752,12 @@ static const CkLtNode *ck_lt_map(CkLt *q, int id) {
     CkLtNode *n = ck_lt_node(CK_LT_CALL, NULL, NULL);
     n->id = id;
     n->risky = 1;
+    if (q->name[id].choice) return q->name[id].choice;
+    if (q->name[id].whole) {
+        if (!q->every) ck_lt_stop("a function of the coordinates comes before them");
+        for (int i = 0; i < q->dimension; i++) { CkLtNode *x = ck_lt_node(CK_LT_LETTER, NULL, NULL); x->id = q->coordinate[i]; n->argument[i] = x; }
+        return n;
+    }
     while (ck_lt_at(q, '\'')) { q->s.at++; n->marks++; }
     if (ck_lt_at(q, '^')) {
         q->s.at++;
@@ -184852,6 +184882,8 @@ static const CkLtNode *ck_lt_atom(CkLt *q) {
     }
     int id = ck_lt_name(q, text);
     if (q->name[id].kind == 2) return ck_lt_map(q, id);
+    if (q->name[id].kind == 3) { CkLtNode *n = ck_lt_node(CK_LT_LETTER, NULL, NULL); n->id = id; return n; }
+    if (q->name[id].choice) return q->name[id].choice;
     if (q->name[id].kind == 1) {
         /* x^{i}, con i un indice, è la coordinata i. */
         int position = 0;
@@ -185004,6 +185036,57 @@ static void ck_lt_define(CkLt *q, int name, CkLtSlots s) {
     for (int i = 0; i < q->fields; i++) if (i != at && ck_lt_other_name(q, q->name[q->field[i].name].text, other)) ck_lt_stop("a tensor of the new coordinates comes before them");
 }
 
+/* In ogni dimensione, un'uguaglianza tra le ipotesi: a = b in ogni punto. Con
+ * \partial_{k} A_{ij} = 0, A qualsiasi e lettere diverse, A è costante. */
+static void ck_lt_equate(CkLt *q, const CkLtNode *a, const CkLtNode *b) {
+    if (!ck_lt_is_zero(a) && !ck_lt_is_zero(b) && !ck_lt_alike(a, b)) ck_lt_stop("the two sides have different free indices");
+    if (!ck_lt_fine()) return;
+    if (a->op == CK_LT_PARTIAL && a->a->op == CK_LT_FIELD && ck_lt_is_zero(b) && a->frees == a->a->slots + 1) {
+        CkLtField *f = &q->field[a->a->id];
+        int home = f->kind == CK_LT_ANY;
+        for (int s = 0; s < a->a->slots; s++) home &= a->a->slot[s].up == (int)(f->up >> s & 1);
+        if (home) { f->constant = 1; return; }
+    }
+    if (q->equations == CK_LT_EQUATIONS) { ck_lt_stop("too many equations between tensors"); return; }
+    q->equation[q->equations++] = (CkLtClaim){a, b, 2};
+}
+
+/* In ogni dimensione, dopo name con gli indici s e l'uguale. Un nome nuovo, o
+ * mai usato, con lettere diverse, si definisce; una simmetria si dichiara; il
+ * resto è un'equazione. g, \delta, \Gamma, R e x hanno già un significato. */
+static void ck_lt_state(CkLt *q, int name, CkLtSlots s) {
+    static const char *const own[] = {"g", "\\delta", "\\Gamma", "R", "x"};
+    int fresh = !s.more && !s.mixed, at = ck_lt_find_field(q, name, s.count);
+    char text[20];
+    for (int i = 0; i < 5; i++) fresh &= strcmp(q->name[name].text, own[i]) != 0;
+    for (int i = 0; i < s.count; i++) for (int j = 0; j < i; j++) fresh &= s.slot[i].index != s.slot[j].index;
+    if (fresh && s.count) {
+        const char *back = q->s.at;
+        ck_la_take(&q->s, "-");
+        int again = ck_lt_read_name(q, text, 0) && !strcmp(text, q->name[name].text), symmetry = 0;
+        if (again) {
+            CkLtSlots r = ck_lt_slots(q);
+            ck_la_space(&q->s);
+            symmetry = r.count == s.count && !r.more && !r.mixed && (ck_la_command_at(q->s.at, "\\land") || ck_la_command_at(q->s.at, "\\implies"));
+        }
+        q->s.at = back;
+        if (symmetry && (at < 0 || q->field[at].kind != CK_LT_GIVEN)) { ck_lt_define(q, name, s); return; }
+    }
+    if (at >= 0) { const CkLtField *f = &q->field[at]; fresh &= f->kind == CK_LT_ANY && !f->used && !f->symmetries && !f->constant; }
+    const CkLtNode *b = ck_lt_sum(q);
+    if (!ck_lt_fine()) return;
+    at = ck_lt_find_field(q, name, s.count);
+    if (!fresh || (at >= 0 && q->field[at].used)) { ck_lt_equate(q, ck_lt_tensor(q, name, s), b); return; }
+    CkLtNode left = {.frees = s.count};
+    memcpy(left.free, s.slot, sizeof s.slot);
+    if (!ck_lt_is_zero(b) && !ck_lt_alike(&left, b)) ck_lt_stop("the two sides of a definition have different free indices");
+    if (at < 0) at = ck_lt_new_field(q, CK_LT_GIVEN, name, s.count, 0);
+    if (!ck_lt_fine()) return;
+    CkLtField f = {.kind = CK_LT_GIVEN, .name = name, .rank = s.count, .up = ck_lt_ups(&s), .from = -1, .rule = b};
+    for (int i = 0; i < s.count; i++) f.letter[i] = s.slot[i].index;
+    q->field[at] = f;
+}
+
 /* Il grado nei differenziali: -1 se non è omogeneo, -2 per lo zero. */
 static int ck_lt_differentials(const CkLtNode *n) {
     if (ck_lt_is_zero(n)) return -2;
@@ -185031,6 +185114,72 @@ static int ck_lt_has_coordinates(const CkLt *q, const CkLtNode *n) {
     for (int i = 0; i < CK_LT_DIM; i++) found |= ck_lt_has_coordinates(q, n->argument[i]);
     return found || ck_lt_has_coordinates(q, n->a) || ck_lt_has_coordinates(q, n->b);
 }
+/* 1 se in n c'è la lettera id. */
+static int ck_lt_mentions(const CkLtNode *n, int id) {
+    if (!n) return 0;
+    int found = n->op == CK_LT_LETTER && n->id == id;
+    for (int i = 0; i < CK_LT_DIM; i++) found |= ck_lt_mentions(n->argument[i], id);
+    return found || ck_lt_mentions(n->a, id) || ck_lt_mentions(n->b, id);
+}
+/* Le scelte di un esempio: la metrica, un'espressione per una lettera o una
+ * funzione, le componenti di un tensore. L'enunciato vale per ogni metrica,
+ * numero, funzione e tensore: sceglierli è lecito, purché la scelta valga
+ * dappertutto. Una lettera già letta in una condizione non si può più
+ * scegliere, un numero non dipende dalle coordinate, e i nomi con un
+ * significato proprio non si toccano. */
+static void ck_lt_choose(CkLt *q) {
+    static const char *const own[] = {"\\delta", "\\Gamma", "R", "x"};
+    q->s.at = q->choices;
+    do {
+        char text[20];
+        if (!ck_lt_read_name(q, text, 0)) { ck_lt_stop("a choice is not readable"); return; }
+        int id = ck_lt_name(q, text), letter = q->name[id].kind == 1;
+        if (letter || q->name[id].whole) {
+            ck_lt_need(q, "=");
+            const CkLtNode *n = ck_lt_bare(ck_lt_sum(q));
+            if (!ck_lt_fine()) return;
+            if (q->name[id].coordinate >= 0 || q->name[id].choice || (letter && ck_lt_has_coordinates(q, n))) ck_lt_stop("a choice is not that of a number or of a function");
+            for (int i = 0; i < q->conditions; i++) if (ck_lt_mentions(q->condition[i].a, id) || ck_lt_mentions(q->condition[i].b, id)) ck_lt_stop("a letter is chosen after its use");
+            q->name[id].choice = n;
+            continue;
+        }
+        for (int i = 0; i < 4; i++) if (!strcmp(text, own[i])) ck_lt_stop("a choice is for a name with a meaning of its own");
+        if (q->name[id].kind) ck_lt_stop("a choice is not readable");
+        CkLtSlots s = ck_lt_slots(q);
+        ck_lt_need(q, "=");
+        if (ck_lt_fine()) ck_lt_define(q, id, s);
+    } while (ck_lt_fine() && ck_la_take(&q->s, "\\land"));
+    if (!ck_lt_at(q, 0) || !q->metric) ck_lt_stop("the choices of a dimension are not readable, or give no metric");
+    q->chosen = q->fields;
+}
+
+/* (x^{1}, \dots, x^{n}), dopo la parentesi. Con names_given le coordinate sono
+ * quelle lettere, una dopo l'altra, e choices dice la metrica e il resto. */
+static void ck_lt_all_coordinates(CkLt *q) {
+    CkLaSource *s = &q->s;
+    char text[20];
+    int brace;
+    ck_lt_need(q, "x"); ck_lt_need(q, "^"); ck_lt_need(q, "{"); ck_lt_need(q, "1"); ck_lt_need(q, "}"); ck_lt_need(q, ",");
+    if (!ck_la_take(s, "\\dots") && !ck_la_take(s, "\\ldots")) ck_lt_stop("the coordinates in every dimension are not readable");
+    ck_lt_need(q, ","); ck_lt_need(q, "x"); ck_lt_need(q, "^");
+    brace = ck_la_take(s, "{");
+    if (!ck_lt_fine() || q->size < 0 || !ck_lt_read_name(q, text, 0) || ck_lt_find(q, text) != q->size) { ck_lt_stop("the last coordinate is not that of the dimension"); return; }
+    if (brace) ck_lt_need(q, "}");
+    ck_lt_need(q, ")");
+    q->every = 1;
+    if (!q->names_given || !ck_lt_fine()) return;
+    for (const char *p = q->names_given; *p; p++) {
+        snprintf(text, sizeof text, "%c", *p);
+        int id = ck_lt_name(q, text);
+        q->name[id].kind = 1;
+        ck_lt_add_coordinate(q, id);
+    }
+    for (int i = 0; i < q->names; i++) if (q->name[i].whole) q->name[i].arity = q->dimension;
+    const char *back = s->at;
+    ck_lt_choose(q);
+    s->at = back;
+}
+
 /* La curva, dopo x^{i}: (t) = (r(t), \theta(t)). */
 static void ck_lt_read_curve(CkLt *q) {
     char text[20];
@@ -185116,11 +185265,15 @@ static void ck_lt_hypothesis(CkLt *q) {
             CkLtSlots r = ck_lt_slots(q);
             int position = !strcmp(q->name[id].text, "x") && r.count == 1 && r.slot[0].up;
             if (!ck_lt_fine()) return;
-            if (position && ck_lt_at(q, '(')) { ck_lt_read_curve(q); return; }
+            if (position && ck_lt_at(q, '(')) { if (q->every) ck_lt_stop("a curve in every dimension"); else ck_lt_read_curve(q); return; }
             if (ck_la_take(s, "=")) {
-                if (!position) { ck_lt_define(q, id, r); return; }
-                if (q->dimension) ck_lt_stop("the coordinates are declared twice");
+                if (!position) { if (q->every) ck_lt_state(q, id, r); else ck_lt_define(q, id, r); return; }
+                if (q->dimension || q->every) ck_lt_stop("the coordinates are declared twice");
                 ck_lt_need(q, "(");
+                back = s->at;
+                index = ck_la_take(s, "x") && ck_la_take(s, "^") && ck_la_take(s, "{") && ck_la_take(s, "1");
+                s->at = back;
+                if (index) { ck_lt_all_coordinates(q); return; }
                 do {
                     if (!ck_lt_read_name(q, text, 0)) { ck_lt_stop("a coordinate is not readable"); return; }
                     ck_lt_add_coordinate(q, ck_lt_name(q, text));
@@ -185131,7 +185284,18 @@ static void ck_lt_hypothesis(CkLt *q) {
         }
         s->at = back;
     }
-    const CkLtNode *a = ck_lt_bare(ck_lt_sum(q));
+    const CkLtNode *a = ck_lt_sum(q);
+    if (q->size >= 0 && ck_lt_fine() && a->op == CK_LT_LETTER && a->id == q->size && ck_la_take(s, "=")) {
+        const CkLtNode *b = ck_lt_sum(q);
+        int value = 0;
+        for (int i = 1; i < 100 && ck_lt_fine(); i++) if (b->op == CK_LT_NUMBER && ck_num_same(b->number, ck_num_int(i))) value = i;
+        if (!value || q->given || q->conditions == CK_LT_CONDITIONS) { ck_lt_stop("the dimension is not given once, as a number"); return; }
+        q->given = value;
+        q->condition[q->conditions++] = (CkLtClaim){a, b, 2};
+        return;
+    }
+    if (q->every && ck_lt_fine() && ck_la_take(s, "=")) { ck_lt_equate(q, a, ck_lt_sum(q)); return; }
+    a = ck_lt_bare(a);
     for (int links = 0; ck_lt_fine(); links++) {
         int signs = ck_lt_relation(q);
         if (!signs && links) return;
@@ -185148,7 +185312,7 @@ static void ck_lt_hypothesis(CkLt *q) {
 static void ck_lt_quantifiers(CkLt *q) {
     CkLaSource *s = &q->s;
     while (ck_lt_fine() && ck_la_take(s, "\\forall")) {
-        int first = q->names, map, brace, arity = 1, smooth = -1;
+        int first = q->names, map, brace, arity = 1, smooth = -1, whole = 0;
         do {
             char text[20];
             if (!ck_lt_read_name(q, text, 1) || ck_lt_find(q, text) >= 0) { ck_lt_stop("a quantified name is not readable or repeated"); return; }
@@ -185166,17 +185330,27 @@ static void ck_lt_quantifiers(CkLt *q) {
             if (brace) ck_lt_need(q, "}");
             ck_lt_need(q, "(");
         }
-        ck_lt_need(q, "\\mathbb"); ck_lt_need(q, "{"); ck_lt_need(q, "R"); ck_lt_need(q, "}");
+        ck_lt_need(q, "\\mathbb"); ck_lt_need(q, "{");
+        if (!map && ck_la_take(s, "N")) {
+            ck_lt_need(q, "}");
+            if (q->names != first + 1 || q->size >= 0 || ck_lt_at(q, '_')) { ck_lt_stop("the dimension is not one letter"); return; }
+            q->name[q->size = first].kind = 3;
+            continue;
+        }
+        ck_lt_need(q, "R"); ck_lt_need(q, "}");
         if (map) {
             if (ck_la_take(s, "^")) {
                 const CkLtNode *n = ck_lt_digit(q);
+                whole = q->size >= 0 && n->op == CK_LT_LETTER && n->id == q->size && smooth < 0;
                 arity = 0;
                 for (int i = 1; i <= CK_LT_DIM; i++) if (n->op == CK_LT_NUMBER && ck_num_same(n->number, ck_num_int(i))) arity = i;
-                if (!arity) ck_lt_stop("the domain of a function is not readable");
+                if (!arity && !whole) ck_lt_stop("the domain of a function is not readable");
             }
             ck_lt_need(q, ")");
         }
-        for (int i = first; i < q->names; i++) { q->name[i].kind = map ? 2 : 1; q->name[i].arity = arity; q->name[i].smooth = smooth; }
+        for (int i = first; i < q->names; i++) {
+            q->name[i].whole = whole;
+            q->name[i].kind = map ? 2 : 1; q->name[i].arity = arity; q->name[i].smooth = smooth; }
     }
 }
 
@@ -185184,7 +185358,7 @@ static void ck_lt_quantifiers(CkLt *q) {
 static void ck_lt_statement(CkLt *q, const char *source) {
     CkLaSource *s = &q->s;
     s->at = source;
-    q->change = -1;
+    q->change = q->size = -1;
     ck_lt_quantifiers(q);
     int open = ck_la_take(s, "(");
     do ck_lt_hypothesis(q); while (ck_lt_fine() && ck_la_take(s, "\\land"));
@@ -185204,7 +185378,8 @@ static void ck_lt_statement(CkLt *q, const char *source) {
     } while (ck_lt_fine() && ck_la_take(s, "\\land"));
     if (open) ck_lt_need(q, ")");
     ck_la_space(s);
-    if (*s->at || !q->dimension) ck_lt_stop("the tensor statement has no coordinates, or text after its end");
+    if (*s->at || (!q->dimension && !q->every)) ck_lt_stop("the tensor statement has no coordinates, or text after its end");
+    if (q->size >= 0 && !q->every) ck_lt_stop("a letter in \\mathbb{N} is not the number of the coordinates");
 }
 
 /* -----------------------------------------------------------------------------
@@ -185895,7 +186070,7 @@ static CkLtValue ck_lt_atom_slope(CkLt *q, int a, int k) {
         break;
     case CK_LT_A_MAP: case CK_LT_A_FIELD: {
         /* Gli argomenti di una componente qualsiasi sono le coordinate. */
-        int count = at.kind == CK_LT_A_MAP ? q->name[q->call[at.id].name].arity : q->dimension;
+        int count = at.kind == CK_LT_A_MAP ? q->name[q->call[at.id].name].arity : q->field[at.id].constant ? 0 : q->dimension;
         for (int i = 0; i < count && ck_lt_fine(); i++) {
             CkLtValue inner = at.kind == CK_LT_A_MAP ? ck_lt_slope(q, q->call[at.id].argument[i], k) : k < q->dimension ? ck_lt_int(i == k) : ck_lt_velocity(q, i);
             signed char order[CK_LT_DIM];
@@ -186282,7 +186457,7 @@ static CkLtValue ck_lt_here(CkLt *q, const CkLtNode *n, const CkLtPlace *at) {
     case CK_LT_PI:
         for (int a = 0; a < q->atoms; a++) if (q->atom[a].kind == CK_LT_A_PI) return ck_lt_atom_value(a);
         return ck_lt_atom_value(ck_lt_new_atom(q, ck_lt_blank(CK_LT_A_PI)));
-    case CK_LT_LETTER: return ck_lt_letter(q, n->id);
+    case CK_LT_LETTER: return n->id == q->size ? ck_lt_int(q->dimension) : ck_lt_letter(q, n->id);
     case CK_LT_DIFFERENTIAL: return ck_lt_int(q->step[n->id]);
     case CK_LT_FIELD: return ck_lt_moved(q, n->id, up, where);
     case CK_LT_DET: {
@@ -186465,11 +186640,26 @@ static int ck_lt_instance(const CkLt *q, const CkLtNode *root, const CkLtPlace *
 static int ck_lt_explicit(const CkLt *q, const CkLtNode *n) {
     switch (n->op) {
     case CK_LT_NUMBER: case CK_LT_PI: case CK_LT_LETTER: return 1;
-    case CK_LT_FIELD: return q->field[n->id].kind == CK_LT_ANY;
+    case CK_LT_FIELD: {
+        /* In ogni dimensione anche la metrica è un dato, e non ha un valore. */
+        CkLtTensor kind = q->field[n->id].kind;
+        return kind == CK_LT_ANY || (q->every && (kind == CK_LT_METRIC || kind == CK_LT_INVERSE || kind == CK_LT_DELTA || kind == CK_LT_POSITION));
+    }
+    case CK_LT_DET: return q->every && !n->a;
     case CK_LT_CALL:
         for (int i = 0; i < CK_LT_DIM; i++) if (n->argument[i] && !ck_lt_explicit(q, n->argument[i])) return 0;
         return 1;
-    case CK_LT_ELEMENTARY: case CK_LT_ADD: case CK_LT_TIMES: case CK_LT_OVER: case CK_LT_RAISE: case CK_LT_PARTIAL:
+    case CK_LT_PARTIAL:
+        /* In ogni dimensione si derivano solo i dati, nella loro forma di
+         * partenza: \partial_{k} g^{ij} si scrive con \partial_{k} g_{ab}. */
+        for (const CkLtNode *m = n->a; q->every && m; m = m->op == CK_LT_PARTIAL ? m->a : NULL) {
+            if (m->op != CK_LT_FIELD) continue;
+            const CkLtField *f = &q->field[m->id];
+            if (f->kind != CK_LT_METRIC && f->kind != CK_LT_ANY) return 0;
+            for (int i = 0; i < m->slots; i++) if (m->slot[i].up != (int)(f->up >> i & 1)) return 0;
+        }
+        return !n->fresh && ck_lt_explicit(q, n->a);
+    case CK_LT_ELEMENTARY: case CK_LT_ADD: case CK_LT_TIMES: case CK_LT_OVER: case CK_LT_RAISE:
         return !n->fresh && ck_lt_explicit(q, n->a) && (!n->b || ck_lt_explicit(q, n->b));
     default: return 0;
     }
@@ -186660,6 +186850,64 @@ static void ck_lt_set_roots(CkLt *q) {
     for (int i = 0; i < q->names; i++) if (q->name[i].pending) q->name[i].root = q->name[i].pending;
     if (q->hints[0]) ck_lt_prepare(q);
 }
+/* Un enunciato per ogni dimensione, letto con le coordinate e le altre scelte
+ * del certificato: se lì la tesi cade, l'enunciato è falso. Le lettere
+ * delle coordinate non devono comparire nell'enunciato, che altrimenti si
+ * leggerebbe in un altro modo. Ritorna 0 se il certificato non va. */
+static int ck_lt_one_dimension(CkLt *q, const char *source, char **names, char **choices) {
+    if (!(*names = ck_ls_named_text(q->s.work, "coordinates", 0)) || !(*choices = ck_ls_named_text(q->s.work, "choice", 0))) return 0;
+    CkLt *plain = calloc(1, sizeof *plain);
+    if (!plain) { ck_lt_stop("not enough memory for a tensor certificate"); return 0; }
+    plain->s = q->s;
+    ck_lt_statement(plain, source);
+    if (ck_lt_fine() && !plain->every) ck_reject("the statement already has its coordinates");
+    for (const char *p = *names; *p && ck_lt_fine(); p++) {
+        char text[2] = {*p, 0};
+        if (!isalpha((unsigned char)*p) || strchr("degRx", *p) || strchr(p + 1, *p) || ck_lt_find(plain, text) >= 0) ck_reject("a chosen coordinate has a letter of the statement");
+    }
+    for (size_t i = 0; i < plain->held_count; i++) free(plain->held[i]);
+    free(plain->held);
+    free(plain);
+    q->names_given = *names;
+    q->choices = *choices;
+    return ck_lt_fine();
+}
+/* Le scelte di un esempio devono essere ciò che l'enunciato nomina: una metrica
+ * invertibile, funzioni e tensori regolari, in tutti i punti di
+ * \mathbb{R}^{n} e non solo dove valgono le condizioni. Senza questo controllo
+ * f = 1/(y^{2} + z^{2}) smentirebbe un enunciato in cui x^{i} x_{i} f = 1 è tra
+ * le ipotesi, che nessuna f regolare soddisfa. Perciò le condizioni qui non
+ * si usano, ogni denominatore deve essere diverso da zero ovunque, e le radici
+ * e i logaritmi, regolari solo dove il loro argomento è positivo, non sono
+ * ammessi. Le equazioni tra le ipotesi devono valere in ogni punto. */
+static void ck_lt_example(CkLt *q) {
+    CkLtMatrix m;
+    int conditions = q->conditions;
+    q->conditions = 0;
+    ck_lt_prepare(q);
+    for (int i = 0; i < q->dimension; i++) if (q->name[q->coordinate[i]].root > 1) ck_reject("a chosen coordinate has a root");
+    for (int f = 0; f < q->chosen; f++) {
+        int at[CK_LT_RANK] = {0}, s;
+        do {
+            ck_lt_component(q, f, at);
+            for (s = q->field[f].rank - 1; s >= 0 && ++at[s] == q->dimension; s--) at[s] = 0;
+        } while (s >= 0 && ck_lt_fine());
+    }
+    for (int i = 0; i < q->names && ck_lt_fine(); i++) if (q->name[i].choice) ck_lt_value(q, q->name[i].choice, ck_lt_origin(q));
+    for (int a = 0; a < q->atoms; a++) if (q->atom[a].kind == CK_LT_A_LN || q->atom[a].kind == CK_LT_A_ROOT) ck_lt_stop("a root or a logarithm in the choices of an example");
+    ck_lt_fill(q, &m, 0, 0);
+    ck_lt_inverse(q, ck_lt_minor(q, &m, (1u << q->dimension) - 1, (1u << q->dimension) - 1));
+    for (int h = 0; h < q->equations && ck_lt_fine(); h++) {
+        const CkLtNode *shape = ck_lt_is_zero(q->equation[h].a) ? q->equation[h].b : q->equation[h].a;
+        CkLtPlace at = *ck_lt_origin(q);
+        do if (ck_lt_gap(q, &q->equation[h], &at).p.count) ck_reject("the choices of the example do not satisfy an equation of the hypotheses");
+        while (ck_lt_fine() && ck_lt_advance(q, shape, &at));
+    }
+    ck_lt_defined(q);
+    q->conditions = conditions;
+    if (ck_lt_fine()) ck_lt_prepare(q);
+}
+
 static void ck_lt_symmetric(CkLt *q) {
     for (int i = 0; i < q->dimension && q->metric; i++) for (int j = 0; j <= i && ck_lt_fine(); j++)
         if (!ck_lt_same_value(q, ck_lt_g(q, 0, i, j), ck_lt_g(q, 0, j, i))) ck_lt_stop("the metric is not symmetric");
@@ -186669,17 +186917,24 @@ static CkAnswer ck_lt_certificate(const char **text, const char **why, long long
     ck_begin(*text, steps);
     CkLaWork work = {(unsigned long long)ck_eval_limit, CK_ARENA_BYTES};
     CkLt *q = calloc(1, sizeof *q);
-    char *source = NULL, *answer = NULL;
+    char *source = NULL, *answer = NULL, *names = NULL, *choices = NULL;
     if (!q) ck_lt_stop("not enough memory for a tensor certificate");
     else if (ck_word("certificate") && ck_word("tensor-components") && ck_tr_line() && ck_word("version") && ck_word("1") && ck_tr_line()
              && (source = ck_la_source_text(&work)) && (answer = ck_ls_named_text(&work, "answer", 0))) {
         q->s = (CkLaSource){.at = source, .work = &work};
         ck_expect_theorem(expected, source, answer);
-        ck_lt_statement(q, source);
+        const char *here = ck_cursor;
+        int one = ck_word("coordinates");
+        ck_cursor = here;
+        if (!one || ck_lt_one_dimension(q, source, &names, &choices)) ck_lt_statement(q, source);
+        /* Un esempio smentisce, non dimostra: l'enunciato vale per ogni n. */
+        if (ck_lt_fine() && q->every && !one) ck_reject("a statement for every dimension has components only in a chosen one");
+        if (ck_lt_fine() && one && strcmp(answer, "false")) ck_reject("one dimension does not prove a statement for every dimension");
         for (int i = 0; i < 3 && ck_lt_fine(); i++) ck_lt_read_hints(q, i);
         if (ck_lt_fine()) ck_lt_prepare(q);
         if (ck_lt_fine()) ck_lt_set_roots(q);
         if (ck_lt_fine()) ck_lt_symmetric(q);
+        if (ck_lt_fine() && one) ck_lt_example(q);
         if (!ck_lt_fine()) {}
         else if (!strcmp(answer, "false") && !q->request) ck_lt_check_point(q);
         else if (q->request) ck_lt_check_answer(q, answer);
@@ -186698,6 +186953,827 @@ static CkAnswer ck_lt_certificate(const char **text, const char **why, long long
             } while (ck_lt_fine() && ck_lt_advance(q, shape, &at));
         }
         if (ck_lt_fine() && strcmp(answer, "false")) ck_lt_defined(q);
+        if (ck_lt_fine() && !(ck_word("end") && ck_tr_line())) ck_reject("a tensor certificate does not end where it should");
+    } else ck_reject("a tensor certificate has no source or no answer");
+    for (size_t i = 0; q && i < q->held_count; i++) free(q->held[i]);
+    if (q) free(q->held);
+    free(q); free(source); free(answer); free(names); free(choices);
+    *text = ck_cursor;
+    *why = ck_reason;
+    CkAnswer result = ck_status;
+    ck_finish();
+    return result;
+}
+
+/* =============================================================================
+ * 711. IDENTITÀ TRA TENSORI IN OGNI DIMENSIONE
+ * ============================================================================
+ *
+ * Il teorema. La sorgente ha la forma
+ *
+ *     \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \land ipotesi \implies tesi).
+ *
+ * Un certificato accettato prova che la tesi vale per ogni n \ge 1 che
+ * soddisfa le condizioni su n, per ogni metrica g_{ij} (simmetrica,
+ * invertibile, regolare, di segnatura qualsiasi), per tutte le funzioni e i
+ * tensori regolari non dati, in ogni punto, quando valgono le ipotesi: il
+ * segno di g, le simmetrie, le definizioni, le equazioni tra tensori. Le
+ * condizioni sulle altre lettere non si usano. Con una richiesta prova che la
+ * risposta scritta è uguale all'espressione chiesta. La falsità invece passa
+ * dal capitolo 710, in una dimensione sola (710f).
+ *
+ * Il metodo. Si sviluppano i due membri in somme di prodotti di derivate
+ * parziali della metrica, dei tensori e delle funzioni. In un prodotto ogni
+ * indice compare due volte, oppure una volta tra i posti e una tra gli indici
+ * liberi: è un filo con due capi, e qui i due capi portano la stessa
+ * etichetta (wire). La metrica non derivata non è un fattore: è il filo tra
+ * due posti nella stessa posizione, g^{ab} se sono in basso e g_{ab} se sono
+ * in alto; tra posizioni opposte il filo è \delta. Un indice libero in alto
+ * tocca il suo filo come farebbe un posto in basso. Un filo con i due capi
+ * uniti vale \delta^{a}{}_{a} = n.
+ *
+ * Insegnante. Due prodotti che differiscono per i nomi delle etichette, per
+ * l'ordine dei fattori o per una simmetria dichiarata hanno lo stesso valore,
+ * a meno del segno della simmetria. Qui si usa solo questo: se dopo avere
+ * raccolto i prodotti uguali non resta niente, la differenza è zero per ogni
+ * n. Se qualcosa resta non si conclude niente.
+ *
+ * Un'ipotesi E_{ab} = 0 vale in ogni punto, e quindi sono zero anche
+ * \partial_{c} E_{ab} e \nabla_{c} E_{ab} = \partial_{c} E_{ab} - \Gamma E - \Gamma E,
+ * e ogni loro prodotto con un'altra espressione, anche con indici sommati. Il
+ * certificato dice quali prodotti sommare perché p(n) (A - B) meno la loro
+ * somma sia zero, con p(n) \ne 0 per ogni n ammesso.
+ *
+ *   711a. I dati e la forma ordinata di un prodotto.
+ *   711b. Somme, prodotti e derivate.
+ *   711c. La metrica, la curvatura e le espressioni.
+ *   711d. Il certificato.
+ *
+ * -----------------------------------------------------------------------------
+ * 711a. I dati e la forma ordinata di un prodotto
+ */
+
+#define CK_LT_NODES 10
+#define CK_LT_ENDS 56
+#define CK_LT_SLOPES 4        /* derivate di un fattore */
+#define CK_LT_POWERS 24       /* grado in n */
+#define CK_LT_TRAILS 20000    /* percorsi tenuti insieme nella forma ordinata */
+
+/* Le specie dei fattori: una derivata della metrica, il logaritmo di |g|, una
+ * lettera o funzione, un tensore. */
+enum { CK_LT_F_METRIC, CK_LT_F_LOG, CK_LT_F_NAME, CK_LT_F_FIELD = CK_LT_F_NAME + CK_LT_NAMES };
+
+/* Un prodotto: k n^{size} |g|^{volume}, e i fattori kind[] derivati order[]
+ * volte. wire[] sono le etichette dei capi: prima gli indici liberi, poi i
+ * posti di ogni fattore, i suoi e quelli delle derivate. ends è quanti sono. */
+typedef struct {
+    CkNum k, volume;
+    int size, nodes, ends;
+    short kind[CK_LT_NODES];
+    signed char order[CK_LT_NODES], wire[CK_LT_ENDS + 4];
+} CkLtTerm;
+
+/* Una somma di prodotti con gli stessi indici liberi end[], divisa per il
+ * polinomio below, la cui indeterminata 0 è n. */
+typedef struct { int outer, count; CkLtSlot end[2 * CK_LT_FREE + 2]; CkLtTerm *term; CkPoly below; } CkLtWeb;
+
+/* I modi di disporre i posti di un fattore senza cambiarne il valore: al posto
+ * p va quello che era in slot[p], con il segno sign. Se due modi uguali hanno
+ * segni opposti il tensore è nullo (zero). */
+typedef struct { signed char slot[CK_LT_RANK + CK_LT_SLOPES], sign; } CkLtTurn;
+typedef struct CkLtTurns { struct CkLtTurns *next; int kind, order, count, zero; CkLtTurn turn[]; } CkLtTurns;
+
+/* Un percorso di un prodotto: i fattori già visitati, in ordine, e la
+ * disposizione dei loro posti. */
+typedef struct { signed char place[CK_LT_NODES], node[CK_LT_NODES], sign; short turn[CK_LT_NODES]; } CkLtTrail;
+
+/* Lo stato che si aggiunge a quello del capitolo 710: il segno di g, 0 se non
+ * si sa, le disposizioni già trovate e i tensori già sviluppati. asking vale 1
+ * mentre si guarda se una dimensione è ammessa. */
+typedef struct { CkLt *q; int sign, asking; CkLtTurns *turns; CkLtWeb *known[CK_LT_FIELDS]; } CkLtWide;
+
+/* I posti di un fattore. */
+static int ck_lt_own_slots(const CkLtWide *w, int kind) { return kind >= CK_LT_F_FIELD ? w->q->field[kind - CK_LT_F_FIELD].rank : kind == CK_LT_F_METRIC ? 2 : 0; }
+static int ck_lt_low_slot(const CkLtWide *w, int kind, int s) { return kind < CK_LT_F_FIELD || s >= w->q->field[kind - CK_LT_F_FIELD].rank || !(w->q->field[kind - CK_LT_F_FIELD].up >> s & 1); }
+
+/* Le disposizioni del fattore: si parte da quella scritta, e si applicano le
+ * simmetrie dichiarate e gli scambi di due derivate vicine, finché non ne
+ * escono altre. */
+static const CkLtTurns *ck_lt_turns(CkLtWide *w, int kind, int order) {
+    enum { MOST = 4096 };
+    static const CkLtTurns none;
+    for (const CkLtTurns *t = w->turns; t; t = t->next) if (t->kind == kind && t->order == order) return t;
+    int own = ck_lt_own_slots(w, kind), width = own + order, moves = 0, zero = 0, count = 1;
+    CkLtTurn move[4 + CK_LT_SLOPES], *list = ck_alloc(sizeof *list * MOST);
+    if (!ck_lt_fine()) return &none;
+    for (int m = 0; m < 4 + CK_LT_SLOPES; m++) { move[m] = (CkLtTurn){.sign = 1}; for (int s = 0; s < width; s++) move[m].slot[s] = (signed char)s; }
+    list[0] = move[0];
+    if (kind == CK_LT_F_METRIC) { move[0].slot[0] = 1; move[0].slot[1] = 0; moves = 1; }
+    else if (kind >= CK_LT_F_FIELD) for (const CkLtField *f = &w->q->field[kind - CK_LT_F_FIELD]; moves < f->symmetries; moves++) {
+        move[moves].sign = (signed char)f->sign[moves];
+        for (int s = 0; s < own; s++) move[moves].slot[s] = (signed char)f->swap[moves][s];
+    }
+    for (int d = own; d + 1 < width; d++, moves++) { move[moves].slot[d] = (signed char)(d + 1); move[moves].slot[d + 1] = (signed char)d; }
+    for (int i = 0; i < count && ck_lt_fine(); i++) for (int m = 0; m < moves; m++) {
+        CkLtTurn next = {.sign = (signed char)(list[i].sign * move[m].sign)};
+        int seen = -1;
+        for (int s = 0; s < width; s++) next.slot[s] = list[i].slot[move[m].slot[s]];
+        for (int j = 0; j < count && seen < 0; j++) if (!memcmp(list[j].slot, next.slot, sizeof next.slot)) seen = j;
+        if (seen >= 0) zero |= list[seen].sign != next.sign;
+        else if (count < MOST) list[count++] = next;
+        else { ck_lt_stop("a tensor has too many symmetries and derivatives"); return &none; }
+    }
+    CkLtTurns *t = ck_lt_hold(w->q, sizeof *t + sizeof *list * (size_t)count);
+    if (!t) return &none;
+    *t = (CkLtTurns){.next = w->turns, .kind = kind, .order = order, .count = count, .zero = zero};
+    memcpy(t->turn, list, sizeof *list * (size_t)count);
+    return w->turns = t;
+}
+
+/* Mette t nella forma ordinata; ritorna 0 se t vale zero.
+ *
+ * I percorsi partono dagli indici liberi e avanzano insieme, un capo alla
+ * volta: ognuno dice dove porta il filo, a un capo già numerato oppure a un
+ * fattore nuovo, che prende il numero seguente con una delle sue
+ * disposizioni. A ogni passo restano solo i percorsi che dicono la cosa più
+ * piccola. Alla fine tutti danno lo stesso prodotto scritto: se lo danno con
+ * segni opposti il prodotto è uguale al suo opposto, cioè zero. Se un'ipotesi
+ * dà la dimensione, n è quel numero. */
+static int ck_lt_order_term(CkLtWide *w, CkLtTerm *t, int outer) {
+    int first[CK_LT_NODES], width[CK_LT_NODES], owner[CK_LT_ENDS], mate[CK_LT_ENDS], base[CK_LT_NODES + 1], count = 1, visited = 0, total = outer;
+    const CkLtTurns *turns[CK_LT_NODES];
+    for (; w->q->given && t->size; t->size--) t->k = ck_num_mul(t->k, ck_num_int(w->q->given));
+    if (ck_num_is_zero(t->k)) return 0;
+    if (!t->nodes) base[0] = outer;
+    for (int v = 0; v < t->nodes; v++) {
+        first[v] = total;
+        width[v] = ck_lt_own_slots(w, t->kind[v]) + t->order[v];
+        turns[v] = ck_lt_turns(w, t->kind[v], t->order[v]);
+        if (turns[v]->zero) return 0;
+        for (int s = 0; s < width[v]; s++) owner[total++] = v;
+    }
+    for (int e = 0; e < total; e++) for (int f = 0; f < total; f++) if (f != e && t->wire[f] == t->wire[e]) mate[e] = f;
+    CkLtTrail *now = ck_alloc(sizeof *now * CK_LT_TRAILS), *next = ck_alloc(sizeof *next * CK_LT_TRAILS);
+    if (!ck_lt_fine()) return 0;
+    memset(&now[0], 0, sizeof now[0]);
+    memset(now[0].place, -1, sizeof now[0].place);
+    now[0].sign = 1;
+    base[0] = outer;
+
+    for (int cursor = 0; cursor < base[visited] || visited < t->nodes;) {
+        int least = INT_MAX, kept = 0, start = cursor == base[visited], arrived = 0;
+        for (int i = 0; i < count; i++) {
+            const CkLtTrail *a = &now[i];
+            int from = start ? -1 : cursor, reached[CK_LT_NODES], many = 0, code = 0;
+            if (start) {
+                /* Un pezzo senza indici liberi: da qualunque fattore. Tra due
+                 * lettere uguali non c'è scelta. */
+                for (int u = 0; u < t->nodes; u++) {
+                    int again = 0;
+                    for (int c = 0; c < many; c++) again |= !width[u] && t->kind[reached[c]] == t->kind[u];
+                    if (a->place[u] < 0 && !again) reached[many++] = u;
+                }
+            } else {
+                if (cursor >= outer) {
+                    int v = 0;
+                    while (cursor >= base[v + 1]) v++;
+                    from = first[a->node[v]] + turns[a->node[v]]->turn[a->turn[v]].slot[cursor - base[v]];
+                }
+                int to = mate[from];
+                if (to < outer) code = to;
+                else if (a->place[owner[to]] < 0) reached[many++] = owner[to];
+                else {
+                    int u = owner[to], v = a->place[u];
+                    while (turns[u]->turn[a->turn[v]].slot[code] != to - first[u]) code++;
+                    code += base[v];
+                }
+                if (!many) {
+                    if (code > least) continue;
+                    if (code < least) { least = code; kept = 0; arrived = 0; }
+                    next[kept++] = *a;
+                    continue;
+                }
+            }
+            for (int c = 0; c < many; c++) {
+                int u = reached[c];
+                for (int g = 0; g < turns[u]->count; g++) {
+                    code = 0;
+                    if (!start) while (turns[u]->turn[g].slot[code] != mate[from] - first[u]) code++;
+                    code += CK_LT_ENDS * (1 + 8 * t->kind[u] + t->order[u]);
+                    if (code > least) continue;
+                    if (code < least) { least = code; kept = 0; arrived = u + 1; }
+                    if (kept == CK_LT_TRAILS || !ck_la_spend(w->q->s.work, 1)) { ck_lt_stop("a product has too many symmetries"); return 0; }
+                    CkLtTrail *b = &next[kept++];
+                    *b = *a;
+                    b->place[u] = (signed char)visited;
+                    b->node[visited] = (signed char)u;
+                    b->turn[visited] = (short)g;
+                    b->sign = (signed char)(b->sign * turns[u]->turn[g].sign);
+                }
+            }
+        }
+        if (arrived) { base[visited + 1] = base[visited] + width[arrived - 1]; visited++; }
+        cursor += !start;
+        CkLtTrail *swap = now; now = next; next = swap;
+        count = kept;
+        if (!ck_la_spend(w->q->s.work, (unsigned long long)count)) return 0;
+    }
+    for (int i = 1; i < count; i++) if (now[i].sign != now[0].sign) return 0;
+
+    /* Il prodotto come lo scrive il primo percorso. */
+    CkLtTerm r = *t;
+    int label[2 * CK_LT_ENDS + 16], used = 0, at = outer;
+    for (int i = 0; i < 2 * CK_LT_ENDS + 16; i++) label[i] = -1;
+    for (int v = 0; v < t->nodes; v++) {
+        int u = now[0].node[v];
+        r.kind[v] = t->kind[u];
+        r.order[v] = t->order[u];
+        for (int s = 0; s < width[u]; s++) r.wire[at++] = t->wire[first[u] + turns[u]->turn[now[0].turn[v]].slot[s]];
+    }
+    for (int e = 0; e < total; e++) { int old = r.wire[e]; if (label[old] < 0) label[old] = used++; r.wire[e] = (signed char)label[old]; }
+    r.ends = total;
+    if (now[0].sign < 0) r.k = ck_num_neg(r.k);
+    *t = r;
+    return 1;
+}
+
+/* Un ordine qualsiasi, ma lo stesso, tra i prodotti: 0 se differiscono solo
+ * nel numero k. Gli esponenti di |g| sono numeri piccoli, e quindi ridotti. */
+static int ck_lt_compare(const void *left, const void *right) {
+    const CkLtTerm *a = left, *b = right;
+    if (a->nodes != b->nodes) return a->nodes < b->nodes ? -1 : 1;
+    if (a->size != b->size) return a->size < b->size ? -1 : 1;
+    if (a->volume.num128 != b->volume.num128) return a->volume.num128 < b->volume.num128 ? -1 : 1;
+    if (a->volume.den128 != b->volume.den128) return a->volume.den128 < b->volume.den128 ? -1 : 1;
+    int c = memcmp(a->kind, b->kind, sizeof *a->kind * (size_t)a->nodes);
+    if (!c) c = memcmp(a->order, b->order, (size_t)a->nodes);
+    return c || a->ends != b->ends ? c ? c : a->ends < b->ends ? -1 : 1 : memcmp(a->wire, b->wire, (size_t)a->ends);
+}
+
+/* -----------------------------------------------------------------------------
+ * 711b. Somme, prodotti e derivate
+ */
+
+/* La somma dei prodotti raw[], i cui primi capi sono gli indici list[]. Un
+ * indice scritto due volte, una in alto e una in basso, si somma: i due fili
+ * diventano uno, e se erano già lo stesso resta il fattore n. */
+static CkLtWeb ck_lt_gather(CkLtWide *w, const CkLtSlot *list, int count, CkLtTerm *raw, int terms, CkPoly below) {
+    CkLtWeb r = {.below = below};
+    int pair[CK_LT_FREE + 1][2], pairs = 0, from[2 * CK_LT_FREE + 2], kept = 0;
+    for (int i = 0; i < count; i++) {
+        int partner = -1, times = 0, at = r.outer;
+        for (int j = 0; j < count; j++) if (j != i && list[j].index == list[i].index) { partner = j; times++; }
+        if (times > 1 || (times && list[partner].up == list[i].up)) { ck_lt_stop("a repeated index is not once up and once down"); return r; }
+        if (times) { if (partner > i) { pair[pairs][0] = i; pair[pairs++][1] = partner; } continue; }
+        for (; at > 0 && r.end[at - 1].index > list[i].index; at--) { r.end[at] = r.end[at - 1]; from[at] = from[at - 1]; }
+        r.end[at] = list[i];
+        from[at] = i;
+        r.outer++;
+    }
+    if (r.outer > CK_LT_FREE) { ck_lt_stop("too many free indices"); return r; }
+    size_t mark = ck_used;
+    for (int t = 0; t < terms && ck_lt_fine(); t++) {
+        CkLtTerm a = raw[t];
+        for (int p = 0; p < pairs; p++) {
+            int keep = a.wire[pair[p][0]], lose = a.wire[pair[p][1]];
+            a.wire[pair[p][0]] = a.wire[pair[p][1]] = -1;
+            if (keep == lose) a.size++;
+            for (int e = 0; e < a.ends; e++) if (a.wire[e] == lose) a.wire[e] = (signed char)keep;
+        }
+        signed char wire[CK_LT_ENDS + 4];
+        for (int e = 0; e < r.outer; e++) wire[e] = a.wire[from[e]];
+        memcpy(wire + r.outer, a.wire + count, (size_t)(a.ends - count));
+        a.ends += r.outer - count;
+        memcpy(a.wire, wire, (size_t)a.ends);
+        if (ck_lt_order_term(w, &a, r.outer)) raw[kept++] = a;
+        ck_used = mark;
+    }
+    if (!ck_lt_fine()) return r;
+    qsort(raw, (size_t)kept, sizeof *raw, ck_lt_compare);
+    for (int t = 0; t < kept; t++) {
+        if (r.count && !ck_lt_compare(&raw[r.count - 1], &raw[t])) raw[r.count - 1].k = ck_num_add(raw[r.count - 1].k, raw[t].k);
+        else { if (r.count && ck_num_is_zero(raw[r.count - 1].k)) r.count--; raw[r.count++] = raw[t]; }
+    }
+    if (r.count && ck_num_is_zero(raw[r.count - 1].k)) r.count--;
+    r.term = raw;
+    return r;
+}
+
+static CkLtTerm *ck_lt_room(int terms) { return ck_alloc(sizeof(CkLtTerm) * (size_t)(terms + 1)); }
+static CkPoly ck_lt_one(void) { return ck_poly_number(ck_num_int(1)); }
+static CkLtTerm ck_lt_unit(int ends) { return (CkLtTerm){.k = ck_num_int(1), .volume = ck_num_int(0), .ends = ends}; }
+
+/* Un prodotto solo. */
+static CkLtWeb ck_lt_single(CkLtWide *w, CkLtTerm t, const CkLtSlot *list, int count) {
+    CkLtTerm *raw = ck_lt_room(1);
+    raw[0] = t;
+    return ck_lt_gather(w, list, count, raw, 1, ck_lt_one());
+}
+static CkLtWeb ck_lt_web_number(CkLtWide *w, CkNum k) { CkLtTerm t = ck_lt_unit(0); t.k = k; return ck_lt_single(w, t, NULL, 0); }
+/* Un fattore solo, con un indice per ogni posto; senza fattore, un filo. */
+static CkLtWeb ck_lt_web_node(CkLtWide *w, int kind, int order, const CkLtSlot *list, int count) {
+    CkLtTerm t = ck_lt_unit(kind < 0 ? count : 2 * count);
+    if (kind >= 0) { t.nodes = 1; t.kind[0] = (short)kind; t.order[0] = (signed char)order; }
+    for (int e = 0; e < count; e++) { t.wire[e] = (signed char)(kind < 0 ? 0 : e); if (kind >= 0) t.wire[count + e] = (signed char)e; }
+    return ck_lt_single(w, t, list, count);
+}
+
+/* a con altri indici: due uguali si sommano. */
+static CkLtWeb ck_lt_web_named(CkLtWide *w, CkLtWeb a, const CkLtSlot *list) {
+    CkLtTerm *raw = ck_lt_room(a.count);
+    if (!ck_lt_fine()) return a;
+    memcpy(raw, a.term, sizeof *raw * (size_t)a.count);
+    return ck_lt_gather(w, list, a.outer, raw, a.count, a.below);
+}
+static CkLtWeb ck_lt_web_replace(CkLtWide *w, CkLtWeb a, int index, CkLtSlot by) {
+    CkLtSlot list[2 * CK_LT_FREE + 2];
+    memcpy(list, a.end, sizeof list);
+    for (int i = 0; i < a.outer; i++) if (list[i].index == index) list[i] = by;
+    return ck_lt_web_named(w, a, list);
+}
+
+/* a + k b: con denominatori diversi ognuno si moltiplica per quello
+ * dell'altro. Una somma vuota è zero, con gli indici che si vuole. */
+static CkLtWeb ck_lt_web_add(CkLtWide *w, CkLtWeb a, CkLtWeb b, CkNum k) {
+    if (!a.count) { a.outer = b.outer; memcpy(a.end, b.end, sizeof a.end); a.below = b.below; }
+    if (!b.count) b.below = a.below;
+    int same = ck_poly_equal(a.below, b.below), n = 0;
+    if (b.count) for (int i = 0; i < a.outer || i < b.outer; i++) if (a.outer != b.outer || a.end[i].index != b.end[i].index || a.end[i].up != b.end[i].up) { ck_lt_stop("the terms of a sum have different free indices"); return a; }
+    const CkPoly one = ck_lt_one(), pa = same ? one : b.below, pb = same ? one : a.below;
+    CkLtTerm *raw = ck_lt_room(a.count * pa.count + b.count * pb.count);
+    if (!ck_lt_fine()) return a;
+    for (int side = 0; side < 2; side++) {
+        const CkLtWeb *s = side ? &b : &a;
+        const CkPoly *p = side ? &pb : &pa;
+        for (int i = 0; i < s->count; i++) for (int j = 0; j < p->count; j++) {
+            raw[n] = s->term[i];
+            raw[n].k = ck_num_mul(raw[n].k, p->term[j].coef);
+            if (side) raw[n].k = ck_num_mul(raw[n].k, k);
+            raw[n++].size += p->term[j].e[0];
+        }
+    }
+    return ck_lt_gather(w, a.end, a.outer, raw, n, same ? a.below : ck_poly_mul(a.below, b.below));
+}
+
+static CkLtWeb ck_lt_web_times(CkLtWide *w, CkLtWeb a, CkLtWeb b) {
+    CkLtSlot list[4 * CK_LT_FREE + 4];
+    int n = 0;
+    memcpy(list, a.end, sizeof *list * (size_t)a.outer);
+    memcpy(list + a.outer, b.end, sizeof *list * (size_t)b.outer);
+    if (a.outer + b.outer > 2 * CK_LT_FREE) { ck_lt_stop("too many free indices"); return a; }
+    CkLtTerm *raw = ck_lt_room(a.count * b.count);
+    for (int i = 0; i < a.count && ck_lt_fine(); i++) for (int j = 0; j < b.count; j++) {
+        const CkLtTerm *x = &a.term[i], *y = &b.term[j];
+        CkLtTerm t = {.k = ck_num_mul(x->k, y->k), .volume = ck_num_add(x->volume, y->volume), .size = x->size + y->size, .nodes = x->nodes + y->nodes, .ends = x->ends + y->ends};
+        if (t.nodes > CK_LT_NODES || t.ends > CK_LT_ENDS || t.size > CK_LT_POWERS || !t.volume.den128) { ck_lt_stop("a product has too many factors"); break; }
+        memcpy(t.kind, x->kind, sizeof t.kind);
+        memcpy(t.order, x->order, sizeof t.order);
+        memcpy(t.kind + x->nodes, y->kind, sizeof *t.kind * (size_t)y->nodes);
+        memcpy(t.order + x->nodes, y->order, (size_t)y->nodes);
+        /* I fili di b hanno etichette dopo quelle di a. */
+        int e = 0;
+        for (int s = 0; s < a.outer; s++) t.wire[e++] = x->wire[s];
+        for (int s = 0; s < b.outer; s++) t.wire[e++] = (signed char)(y->wire[s] + CK_LT_ENDS / 2);
+        for (int s = a.outer; s < x->ends; s++) t.wire[e++] = x->wire[s];
+        for (int s = b.outer; s < y->ends; s++) t.wire[e++] = (signed char)(y->wire[s] + CK_LT_ENDS / 2);
+        raw[n++] = t;
+    }
+    return ck_lt_gather(w, list, a.outer + b.outer, raw, n, ck_poly_mul(a.below, b.below));
+}
+
+/* Aggiunge in fondo \partial_{k} g_{ab}, con le etichette dei tre posti. */
+static void ck_lt_append_slope(CkLtTerm *t, int a, int b, int k) {
+    if (t->nodes == CK_LT_NODES || t->ends + 3 > CK_LT_ENDS) { ck_lt_stop("a product has too many factors"); return; }
+    t->kind[t->nodes] = CK_LT_F_METRIC;
+    t->order[t->nodes++] = 1;
+    t->wire[t->ends++] = (signed char)a;
+    t->wire[t->ends++] = (signed char)b;
+    t->wire[t->ends++] = (signed char)k;
+}
+
+/* \partial_{k} a. Insegnante. Un prodotto si deriva un fattore alla volta, e i
+ * fili sono fattori: \partial_{k} g_{ab} è il fattore della metrica, e da
+ * g^{ab} g_{bc} = \delta^{a}{}_{c} segue \partial_{k} g^{ab} = -g^{ap} g^{bq}
+ * \partial_{k} g_{pq}. Un filo \delta è costante. Per il determinante,
+ * \partial_{k} |g|^{q} = q |g|^{q} g^{ab} \partial_{k} g_{ab} e \partial_{k}
+ * \ln |g| = g^{ab} \partial_{k} g_{ab} (formula di Jacobi), qualunque sia il
+ * segno di g. */
+static CkLtWeb ck_lt_web_slope(CkLtWide *w, CkLtWeb a, CkLtSlot k) {
+    enum { NEW = CK_LT_ENDS, LOOP };
+    CkLtSlot list[2 * CK_LT_FREE + 3];
+    CkLtTerm *raw = ck_lt_room(a.count * (CK_LT_NODES + CK_LT_ENDS / 2 + 1));
+    int n = 0;
+    list[0] = (CkLtSlot){k.index, 0};
+    memcpy(list + 1, a.end, sizeof *list * (size_t)a.outer);
+    for (int i = 0; i < a.count && ck_lt_fine(); i++) {
+        /* r è il prodotto con un capo libero in più, il primo, per k. */
+        CkLtTerm r = a.term[i];
+        int low[CK_LT_ENDS + 1], outer = a.outer + 1, at = outer;
+        if (r.ends + 1 > CK_LT_ENDS) { ck_lt_stop("a product has too many indices"); break; }
+        memmove(r.wire + 1, r.wire, (size_t)r.ends++);
+        r.wire[0] = NEW;
+        for (int e = 1; e < outer; e++) low[e] = a.end[e - 1].up;
+        for (int v = 0; v < r.nodes && ck_lt_fine(); v++) {
+            int kind = r.kind[v], width = ck_lt_own_slots(w, kind) + r.order[v];
+            const CkLtField *f = kind >= CK_LT_F_FIELD ? &w->q->field[kind - CK_LT_F_FIELD] : NULL;
+            CkLtTerm t = r;
+            for (int s = 0; s < width; s++) low[at + s] = ck_lt_low_slot(w, kind, s);
+            if (kind == CK_LT_F_LOG || (f && f->kind == CK_LT_POSITION)) {
+                /* Il fattore se ne va: \ln |g| lascia g^{ab} \partial_{k} g_{ab}, x^{i} lascia \delta^{i}{}_{k}. */
+                if (f) t.wire[0] = r.wire[at];
+                memmove(t.wire + at, t.wire + at + width, (size_t)(t.ends - at - width));
+                t.ends -= width;
+                memmove(t.kind + v, t.kind + v + 1, sizeof *t.kind * (size_t)(t.nodes - v - 1));
+                memmove(t.order + v, t.order + v + 1, (size_t)(t.nodes - v - 1));
+                t.nodes--;
+                if (!f) ck_lt_append_slope(&t, LOOP, LOOP, NEW);
+                raw[n++] = t;
+            } else if (f ? !f->constant : kind == CK_LT_F_METRIC || w->q->name[kind - CK_LT_F_NAME].kind == 2) {
+                if (r.order[v] == CK_LT_SLOPES || t.ends + 1 > CK_LT_ENDS) { ck_lt_stop("a tensor has too many derivatives"); break; }
+                memmove(t.wire + at + width + 1, t.wire + at + width, (size_t)(t.ends - at - width));
+                t.wire[at + width] = NEW;
+                t.ends++;
+                t.order[v]++;
+                raw[n++] = t;
+            }
+            at += width;
+        }
+        for (int e = 1; e < r.ends && ck_lt_fine(); e++) for (int f = 1; f < e; f++) {
+            if (r.wire[f] != r.wire[e] || low[e] != low[f]) continue;
+            CkLtTerm t = r;
+            t.wire[e] = LOOP;
+            ck_lt_append_slope(&t, r.wire[f], LOOP, NEW);
+            if (low[e]) t.k = ck_num_neg(t.k);
+            raw[n++] = t;
+        }
+        if (!ck_num_is_zero(r.volume) && ck_lt_fine()) {
+            CkLtTerm t = r;
+            ck_lt_append_slope(&t, LOOP, LOOP, NEW);
+            t.k = ck_num_mul(t.k, r.volume);
+            raw[n++] = t;
+        }
+    }
+    CkLtWeb v = ck_lt_gather(w, list, a.outer + 1, raw, n, a.below);
+    return k.up ? ck_lt_web_replace(w, v, k.index, k) : v;
+}
+
+/* -----------------------------------------------------------------------------
+ * 711c. La metrica, la curvatura e le espressioni
+ *
+ * Le stesse convenzioni di 710e:
+ *   \Gamma^{i}{}_{jk} = \frac{1}{2} g^{im}(\partial_{j} g_{mk} + \partial_{k} g_{mj} - \partial_{m} g_{jk}),
+ *   R^{i}{}_{jkl} = \partial_{k} \Gamma^{i}{}_{lj} - \partial_{l} \Gamma^{i}{}_{kj} + \Gamma^{i}{}_{km} \Gamma^{m}{}_{lj} - \Gamma^{i}{}_{lm} \Gamma^{m}{}_{kj},
+ *   R_{ij} = R^{k}{}_{ikj}, R = g^{ij} R_{ij}.
+ */
+
+/* Gli indici che servono dentro un conto: numeri che nessuna lettera ha. */
+enum { CK_LT_BOUND = CK_LT_NAMES + CK_LT_INDICES, CK_LT_TOWARD, CK_LT_EXTRA, CK_LT_OWN };
+
+static CkLtSlot ck_lt_up(int index) { return (CkLtSlot){index, 1}; }
+static CkLtSlot ck_lt_down(int index) { return (CkLtSlot){index, 0}; }
+
+/* \Gamma^{i}{}_{jk}, o [jk, i] se i è in basso. */
+static CkLtWeb ck_lt_web_gamma(CkLtWide *w, CkLtSlot i, CkLtSlot j, CkLtSlot k) {
+    const CkLtSlot order[3][3] = {{i, k, j}, {i, j, k}, {j, k, i}};
+    CkLtWeb r = {.below = ck_lt_one()};
+    for (int t = 0; t < 3; t++) r = ck_lt_web_add(w, r, ck_lt_web_node(w, CK_LT_F_METRIC, 1, order[t], 3), ck_num_make(t < 2 ? 1 : -1, 2));
+    return r;
+}
+static CkLtWeb ck_lt_web_riemann(CkLtWide *w, CkLtSlot i, CkLtSlot j, CkLtSlot k, CkLtSlot l) {
+    CkLtWeb r = {.below = ck_lt_one()};
+    for (int t = 0; t < 2; t++) {
+        /* Il secondo giro è il primo con k e l scambiati, e il segno meno. */
+        CkLtSlot a = t ? l : k, b = t ? k : l;
+        CkNum sign = ck_num_int(t ? -1 : 1);
+        r = ck_lt_web_add(w, r, ck_lt_web_slope(w, ck_lt_web_gamma(w, i, b, j), a), sign);
+        r = ck_lt_web_add(w, r, ck_lt_web_times(w, ck_lt_web_gamma(w, i, a, ck_lt_down(CK_LT_BOUND)), ck_lt_web_gamma(w, ck_lt_up(CK_LT_BOUND), b, j)), sign);
+    }
+    return r;
+}
+
+/* Il trasporto di ogni indice di a: \nabla_{k} a se field < 0, con +\Gamma per
+ * un indice in alto e -\Gamma per uno in basso; \mathcal{L}_{V} a se field è V,
+ * con -\partial_{m} V^{i} e +\partial_{i} V^{m}. */
+static CkLtWeb ck_lt_web_field(CkLtWide *w, int field, const CkLtSlot *slot);
+static CkLtWeb ck_lt_web_transport(CkLtWide *w, CkLtWeb a, CkLtSlot k, int field) {
+    const CkLtSlot up = ck_lt_up(CK_LT_BOUND), down = ck_lt_down(CK_LT_BOUND), toward = ck_lt_down(CK_LT_TOWARD);
+    CkLtWeb r = field < 0 ? ck_lt_web_slope(w, a, toward) : ck_lt_web_times(w, ck_lt_web_field(w, field, &up), ck_lt_web_slope(w, a, down));
+    for (int s = 0; s < a.outer && a.count && ck_lt_fine(); s++) {
+        CkLtSlot i = a.end[s];
+        CkLtWeb c = field >= 0 ? ck_lt_web_slope(w, ck_lt_web_field(w, field, i.up ? &i : &up), i.up ? down : i)
+                    : i.up ? ck_lt_web_gamma(w, i, toward, down) : ck_lt_web_gamma(w, up, toward, i);
+        c = ck_lt_web_times(w, c, ck_lt_web_replace(w, a, i.index, i.up ? up : down));
+        r = ck_lt_web_add(w, r, c, ck_num_int(i.up == (field < 0) ? 1 : -1));
+    }
+    return field < 0 ? ck_lt_web_replace(w, r, CK_LT_TOWARD, k) : r;
+}
+
+static CkLtWeb ck_lt_web(CkLtWide *w, const CkLtNode *n);
+
+/* Il tensore field con gli indici slot[]. Quelli con una definizione si
+ * sviluppano una volta, con gli indici CK_LT_OWN + s. */
+static CkLtWeb ck_lt_web_field(CkLtWide *w, int field, const CkLtSlot *slot) {
+    const CkLtField *f = &w->q->field[field];
+    CkLtSlot own[CK_LT_RANK], list[2 * CK_LT_FREE + 2];
+    CkLtWeb r = {.below = ck_lt_one()};
+    for (int s = 0; s < f->rank; s++) own[s] = (CkLtSlot){CK_LT_OWN + s, f->up >> s & 1};
+    if (f->kind == CK_LT_DELTA && slot[0].up == slot[1].up) ck_lt_stop("\\delta has one upper and one lower index in every dimension");
+    if (f->kind == CK_LT_METRIC || f->kind == CK_LT_INVERSE || f->kind == CK_LT_DELTA) return ck_lt_web_node(w, -1, 0, slot, 2);
+    if (f->kind == CK_LT_ANY || f->kind == CK_LT_POSITION) return ck_lt_web_node(w, CK_LT_F_FIELD + field, 0, slot, f->rank);
+    if (f->kind == CK_LT_GAMMA) return ck_lt_web_gamma(w, slot[0], slot[1], slot[2]);
+    if (!w->known[field] && ck_lt_fine()) {
+        if (++w->q->nested > CK_LT_FIELDS) { ck_lt_stop("a tensor is defined through itself"); return r; }
+        if (f->kind == CK_LT_RIEMANN) r = ck_lt_web_riemann(w, own[0], own[1], own[2], own[3]);
+        else if (f->kind == CK_LT_RICCI) r = ck_lt_web_riemann(w, ck_lt_up(CK_LT_EXTRA), own[0], ck_lt_down(CK_LT_EXTRA), own[1]);
+        else if (f->kind == CK_LT_SCALAR) {
+            r = ck_lt_web_riemann(w, ck_lt_up(CK_LT_EXTRA), ck_lt_down(CK_LT_OWN), ck_lt_down(CK_LT_EXTRA), ck_lt_down(CK_LT_OWN + 1));
+            r = ck_lt_web_replace(w, r, CK_LT_OWN + 1, ck_lt_up(CK_LT_OWN));
+        } else if (f->kind == CK_LT_GIVEN && f->rule) {
+            r = ck_lt_web(w, f->rule);
+            memcpy(list, r.end, sizeof list);
+            for (int i = 0; i < r.outer; i++) for (int s = 0; s < f->rank; s++) if (r.end[i].index == f->letter[s]) list[i] = own[s];
+            r = ck_lt_web_named(w, r, list);
+        } else ck_lt_stop("a tensor has no meaning in every dimension");
+        w->q->nested--;
+        CkLtWeb *held = ck_lt_hold(w->q, sizeof *held);
+        CkLtTerm *term = ck_lt_hold(w->q, sizeof *term * (size_t)(r.count + 1));
+        CkPoly below = ck_lt_hold_poly(w->q, r.below);
+        if (!ck_lt_fine()) return r;
+        memcpy(term, r.term, sizeof *term * (size_t)r.count);
+        *held = r;
+        held->term = term;
+        held->below = below;
+        w->known[field] = held;
+    }
+    if (!ck_lt_fine()) return r;
+    r = *w->known[field];
+    memcpy(list, r.end, sizeof list);
+    for (int i = 0; i < r.outer && r.count; i++) list[i] = slot[r.end[i].index - CK_LT_OWN];
+    return ck_lt_web_named(w, r, list);
+}
+
+/* Il valore in n del polinomio p, che usa solo l'indeterminata 0. */
+static CkNum ck_lt_poly_at(CkPoly p, int n) {
+    CkNum r = ck_num_int(0);
+    for (int i = 0; i < p.count; i++) {
+        CkNum t = p.term[i].coef;
+        for (int e = 0; e < p.term[i].e[0]; e++) t = ck_num_mul(t, ck_num_int(n));
+        r = ck_num_add(r, t);
+    }
+    return r;
+}
+/* 1 se a è un polinomio in n diviso per a.below: il numeratore in *p. */
+static int ck_lt_only_size(const CkLtWeb *a, CkPoly *p) {
+    *p = ck_poly_number(ck_num_int(0));
+    for (int i = 0; i < a->count && ck_lt_fine(); i++) {
+        if (a->outer || a->term[i].nodes || !ck_num_is_zero(a->term[i].volume)) return 0;
+        *p = ck_poly_add(*p, ck_poly_mul(ck_poly_number(a->term[i].k), ck_poly_power(ck_poly_variable(0), a->term[i].size)), 0);
+    }
+    return 1;
+}
+/* L'unico prodotto di a, se è k |g|^{q}. */
+static const CkLtTerm *ck_lt_only_volume(const CkLtWeb *a) { return a->count == 1 && !a->outer && !a->term[0].nodes && !a->term[0].size && ck_poly_is_constant(a->below) ? a->term : NULL; }
+
+/* 1 se una condizione tra numeri e n esclude questa dimensione. */
+static int ck_lt_excluded(CkLtWide *w, int n) {
+    int found = 0;
+    if (w->asking) return 0;   /* una condizione con un denominatore non aiuta sé stessa */
+    w->asking = 1;
+    for (int i = 0; i < w->q->conditions && ck_lt_fine() && !found; i++) {
+        const CkLtClaim *c = &w->q->condition[i];
+        CkPoly p;
+        CkLtWeb d = ck_lt_web_add(w, ck_lt_web(w, c->b), ck_lt_web(w, c->a), ck_num_int(-1));
+        if (ck_lt_only_size(&d, &p) && ck_poly_is_constant(d.below)) found = !(ck_lt_sign_of(ck_num_mul(ck_lt_poly_at(p, n), ck_lt_poly_at(d.below, 0))) & c->signs);
+    }
+    w->asking = 0;
+    return found;
+}
+/* Prova che p(n) \ne 0 per ogni n \ge 1 ammesso. Insegnante. Se n è una radice
+ * intera di p, il cui coefficiente più alto è c, allora |n| \le 1 + \max |c_{i}/c|:
+ * oltre quel numero il termine più alto supera la somma degli altri. */
+static void ck_lt_never_zero(CkLtWide *w, CkPoly p) {
+    CkNum most = ck_num_int(0), lead = ck_num_int(0);
+    int degree = -1;
+    for (int i = 0; i < p.count; i++) if (p.term[i].e[0] > degree) { degree = p.term[i].e[0]; lead = p.term[i].coef; }
+    if (degree < 0) { ck_lt_stop("a denominator is zero in every dimension"); return; }
+    for (int i = 0; i < p.count; i++) {
+        CkNum r = ck_num_mul(p.term[i].coef, ck_num_inv(lead));
+        if (ck_num_sign(r) < 0) r = ck_num_neg(r);
+        if (p.term[i].e[0] < degree && ck_num_cmp(r, most) > 0) most = r;
+    }
+    if (ck_num_cmp(most, ck_num_int(9999)) > 0) { ck_lt_stop("a polynomial in the dimension has roots too large to be excluded"); return; }
+    for (int n = 1; ck_num_cmp(ck_num_int(n - 1), most) <= 0 && ck_lt_fine(); n++)
+        if (ck_num_is_zero(ck_lt_poly_at(p, n)) && !ck_lt_excluded(w, n)) ck_lt_stop("a polynomial in the dimension is zero in a dimension that is allowed");
+}
+
+/* a^{k}: un naturale, o un numero qualsiasi su |g|. */
+static CkLtWeb ck_lt_web_power(CkLtWide *w, CkLtWeb a, CkNum k) {
+    const CkLtTerm *only = ck_lt_only_volume(&a);
+    long long e = 0;
+    for (long long i = 1; i <= CK_LT_POWERS; i++) if (ck_num_same(k, ck_num_int(i)) || ck_num_same(k, ck_num_int(-i))) e = i;
+    if (!ck_num_is_zero(k) && !e && !(only && w->sign && ck_num_same(only->k, ck_num_int(1)) && ck_poly_equal(a.below, ck_lt_one()))) { ck_lt_stop("a power is not of the determinant of the metric, or its sign is not known"); return a; }
+    if (e && ck_num_sign(k) < 0 && !only) { ck_lt_stop("a denominator is not a polynomial in the dimension or a power of the determinant of the metric"); return a; }
+    if (!e && !ck_num_is_zero(k)) {
+        CkLtTerm t = *only;
+        t.volume = ck_num_mul(t.volume, k);
+        return ck_lt_single(w, t, NULL, 0);
+    }
+    if (only && ck_num_sign(k) < 0) {
+        CkLtTerm t = *only;
+        t.k = ck_num_mul(ck_num_inv(t.k), ck_lt_poly_at(a.below, 0));
+        t.volume = ck_num_neg(t.volume);
+        a = ck_lt_single(w, t, NULL, 0);
+    }
+    CkLtWeb r = ck_lt_web_number(w, ck_num_int(1));
+    for (long long i = 0; i < e && ck_lt_fine(); i++) r = ck_lt_web_times(w, r, a);
+    return r;
+}
+
+/* Un'espressione, tutta sviluppata. */
+static CkLtWeb ck_lt_web_here(CkLtWide *w, const CkLtNode *n) {
+    CkLt *q = w->q;
+    CkLtWeb a = {.below = ck_lt_one()};
+    CkPoly p;
+    switch (n->op) {
+    case CK_LT_NUMBER: return ck_lt_web_number(w, n->number);
+    case CK_LT_LETTER: {
+        CkLtTerm t = ck_lt_unit(0);
+        t.size = 1;
+        return n->id == q->size ? ck_lt_single(w, t, NULL, 0) : ck_lt_web_node(w, CK_LT_F_NAME + n->id, 0, NULL, 0);
+    }
+    case CK_LT_CALL:
+        if (q->name[n->id].whole) return ck_lt_web_node(w, CK_LT_F_NAME + n->id, 0, NULL, 0);
+        break;
+    case CK_LT_FIELD: return ck_lt_web_field(w, n->id, n->slot);
+    case CK_LT_ADD: return ck_lt_web_add(w, ck_lt_web(w, n->a), ck_lt_web(w, n->b), n->number);
+    case CK_LT_TIMES: return ck_lt_web_times(w, ck_lt_web(w, n->a), ck_lt_web(w, n->b));
+    case CK_LT_RAISE:
+        a = ck_lt_web(w, n->b);
+        if (!ck_lt_only_size(&a, &p) || !ck_poly_is_constant(p) || !ck_poly_is_constant(a.below)) break;
+        return ck_lt_web_power(w, ck_lt_web(w, n->a), ck_num_mul(ck_lt_poly_at(p, 0), ck_num_inv(ck_lt_poly_at(a.below, 0))));
+    case CK_LT_OVER: {
+        CkLtWeb b = ck_lt_web(w, n->b);
+        a = ck_lt_web(w, n->a);
+        if (!ck_lt_fine() || !ck_lt_only_size(&b, &p)) return ck_lt_web_times(w, a, ck_lt_web_power(w, b, ck_num_int(-1)));
+        ck_lt_never_zero(w, p);
+        /* a / (p / b.below) = a b.below / p. */
+        CkLtTerm *raw = ck_lt_room(b.below.count);
+        for (int i = 0; i < b.below.count && ck_lt_fine(); i++) { raw[i] = ck_lt_unit(0); raw[i].k = b.below.term[i].coef; raw[i].size = b.below.term[i].e[0]; }
+        return ck_lt_web_times(w, a, ck_lt_gather(w, NULL, 0, raw, b.below.count, p));
+    }
+    case CK_LT_ELEMENTARY: {
+        a = ck_lt_web(w, n->a);
+        if (n->id == CK_LT_SQRT) return ck_lt_web_power(w, a, ck_lt_half());
+        const CkLtTerm *only = ck_lt_only_volume(&a);
+        if ((n->id != CK_LT_LN && n->id != CK_LT_LOG) || !only || !w->sign || !ck_num_same(only->k, ck_num_int(1)) || !ck_poly_equal(a.below, ck_lt_one())) break;
+        CkNum k = only->volume;
+        return ck_lt_web_times(w, ck_lt_web_number(w, k), ck_lt_web_node(w, CK_LT_F_LOG, 0, NULL, 0));
+    }
+    case CK_LT_DET: {
+        CkLtTerm t = ck_lt_unit(0);
+        if (n->a) break;
+        t.volume = ck_num_int(1);
+        t.k = ck_num_int(w->sign < 0 ? -1 : 1);
+        return ck_lt_single(w, t, NULL, 0);
+    }
+    case CK_LT_PARTIAL:
+        a = ck_lt_web_slope(w, ck_lt_web(w, n->a), ck_lt_down(CK_LT_TOWARD));
+        return ck_lt_web_replace(w, a, CK_LT_TOWARD, n->slot[0]);
+    case CK_LT_NABLA: return ck_lt_web_transport(w, ck_lt_web(w, n->a), n->slot[0], -1);
+    case CK_LT_LIE: return ck_lt_web_transport(w, ck_lt_web(w, n->a), n->slot[0], n->id);
+    case CK_LT_FIRST: return ck_lt_web_gamma(w, n->slot[2], n->slot[0], n->slot[1]);
+    default: break;
+    }
+    if (ck_lt_fine()) ck_lt_stop("an expression has no expansion in every dimension");
+    return a;
+}
+/* Come sopra; i conti intermedi si buttano, e il risultato scende al loro
+ * posto. */
+static CkLtWeb ck_lt_web(CkLtWide *w, const CkLtNode *n) {
+    size_t mark = ck_used;
+    if (!ck_lt_fine() || !ck_la_spend(w->q->s.work, 1)) return (CkLtWeb){0};
+    CkLtWeb r = ck_lt_web_here(w, n);
+    if (!ck_lt_fine()) return (CkLtWeb){0};
+    CkTerm poly[CK_LT_POWERS + 1];
+    int terms = r.below.count;
+    if (terms > CK_LT_POWERS) { ck_lt_stop("the degree in the dimension is too large"); return (CkLtWeb){0}; }
+    memcpy(poly, r.below.term, sizeof *poly * (size_t)terms);
+    ck_used = mark;
+    CkLtTerm *term = ck_lt_room(r.count);
+    if (ck_lt_fine()) memmove(term, r.term, sizeof *term * (size_t)r.count);
+    r.term = term;
+    r.below.term = ck_alloc(sizeof *poly * (size_t)terms);
+    if (ck_lt_fine()) memcpy(r.below.term, poly, sizeof *poly * (size_t)terms);
+    return ck_lt_fine() ? r : (CkLtWeb){0};
+}
+
+/* -----------------------------------------------------------------------------
+ * 711d. Il certificato
+ */
+
+/* Un'espressione scritta nel certificato con le lettere dell'enunciato. */
+static const CkLtNode *ck_lt_written(CkLt *q, const char *label) {
+    char *text = ck_ls_named_text(q->s.work, label, 0);
+    if (!text) return NULL;
+    q->s.at = text;
+    const CkLtNode *n = ck_lt_sum(q);
+    if (!ck_lt_at(q, 0)) ck_lt_stop("an expression of a tensor certificate is not readable");
+    free(text);
+    return ck_lt_fine() ? n : NULL;
+}
+
+/* use h m nabla: l'equazione h, sinistra meno destra, derivata m volte, con i
+ * nomi scritti in indices, per l'espressione multiplier. */
+static CkLtWeb ck_lt_read_use(CkLtWide *w) {
+    CkLt *q = w->q;
+    CkLtWeb none = {0};
+    long long h, m;
+    if (!ck_word("use") || !ck_tr_ll(&h, 1, q->equations) || !ck_tr_ll(&m, 0, CK_LT_SLOPES)) { ck_reject("an equation used by a tensor certificate is missing"); return none; }
+    int covariant = ck_word("nabla");
+    if ((!covariant && !ck_word("partial")) || !ck_tr_line()) { ck_reject("the derivatives of an equation are not readable"); return none; }
+    const CkLtNode *factor = ck_lt_written(q, "multiplier");
+    const CkLtClaim *c = &q->equation[h - 1];
+    const CkLtNode *shape = ck_lt_is_zero(c->a) ? c->b : c->a;
+    int name[CK_LT_FREE + CK_LT_SLOPES], count = 0, wanted = (int)m + shape->frees;
+    char *text = factor && wanted ? ck_ls_named_text(q->s.work, "indices", 0) : NULL;
+    if (!factor || (wanted && !text)) return none;
+    q->s.at = text;
+    while (wanted && ck_lt_fine() && !ck_lt_at(q, 0)) {
+        if (count == wanted) { ck_reject("an equation is used with too many indices"); break; }
+        name[count] = ck_lt_index(q);
+        if (name[count++] >= CK_LT_NAMES) ck_reject("an equation is used with an index that is not a letter");
+    }
+    free(text);
+    if (count != wanted) ck_reject("an equation is used with too few indices");
+    if (!ck_lt_fine()) return none;
+
+    /* Gli indici propri prima, i nomi del certificato alla fine: due nomi
+     * uguali sono una somma, e non devono toccare le derivate. */
+    CkLtWeb e = ck_lt_web_add(w, ck_lt_web(w, c->a), ck_lt_web(w, c->b), ck_num_int(-1));
+    CkLtSlot list[2 * CK_LT_FREE + 2];
+    memcpy(list, e.end, sizeof list);
+    for (int i = 0; i < e.outer; i++) for (int s = 0; s < shape->frees; s++) if (e.end[i].index == shape->free[s].index) list[i].index = CK_LT_OWN + (int)m + s;
+    if (ck_lt_fine()) e = ck_lt_web_named(w, e, list);
+    for (int j = 0; j < m && ck_lt_fine(); j++) e = covariant ? ck_lt_web_transport(w, e, ck_lt_down(CK_LT_OWN + j), -1) : ck_lt_web_slope(w, e, ck_lt_down(CK_LT_OWN + j));
+    memcpy(list, e.end, sizeof list);
+    for (int i = 0; i < e.outer; i++) list[i].index = name[e.end[i].index - CK_LT_OWN];
+    if (ck_lt_fine()) e = ck_lt_web_named(w, e, list);
+    return ck_lt_web_times(w, ck_lt_web(w, factor), e);
+}
+
+/* Il segno di g, da una condizione stretta tra g e zero. */
+static void ck_lt_read_sign(CkLtWide *w) {
+    for (int i = 0; i < w->q->conditions && !w->sign && ck_lt_fine(); i++) {
+        const CkLtClaim *c = &w->q->condition[i];
+        CkLtWeb d = ck_lt_web_add(w, ck_lt_web(w, c->b), ck_lt_web(w, c->a), ck_num_int(-1));
+        const CkLtTerm *only = ck_lt_fine() ? ck_lt_only_volume(&d) : NULL;
+        if (only && c->signs == 4 && ck_num_same(only->volume, ck_num_int(1))) w->sign = ck_num_sign(only->k) * ck_num_sign(ck_lt_poly_at(d.below, 0));
+    }
+    /* I tensori già sviluppati potevano nominare g senza il suo segno. */
+    memset(w->known, 0, sizeof w->known);
+}
+
+/* certificate tensor-identity. */
+static CkAnswer ck_lt_identity(const char **text, const char **why, long long steps, const CkExpected *expected) {
+    ck_begin(*text, steps);
+    CkLaWork work = {(unsigned long long)ck_eval_limit, CK_ARENA_BYTES};
+    CkLt *q = calloc(1, sizeof *q);
+    CkLtWide wide = {.q = q};
+    char *source = NULL, *answer = NULL;
+    long long claims, claim, uses;
+    if (!q) ck_lt_stop("not enough memory for a tensor certificate");
+    else if (ck_word("certificate") && ck_word("tensor-identity") && ck_tr_line() && ck_word("version") && ck_word("1") && ck_tr_line()
+             && (source = ck_la_source_text(&work)) && (answer = ck_ls_named_text(&work, "answer", 0))) {
+        q->s = (CkLaSource){.at = source, .work = &work};
+        ck_expect_theorem(expected, source, answer);
+        ck_lt_statement(q, source);
+        if (ck_lt_fine() && !q->every) ck_reject("the statement is not for every dimension");
+        if (ck_lt_fine()) ck_lt_read_sign(&wide);
+        if (ck_lt_fine() && (!ck_word("claims") || !ck_tr_ll(&claims, q->request ? 0 : q->claims, q->request ? 0 : q->claims) || !ck_tr_line())) ck_reject("a tensor certificate does not prove every equality");
+        if (ck_lt_fine() && !q->request && strcmp(answer, "true")) ck_reject("the verdict of a tensor certificate is not readable");
+        if (ck_lt_fine() && q->request) {
+            q->s.at = answer;
+            const CkLtNode *asked = q->claim[0].a, *written = ck_lt_sum(q);
+            if (ck_lt_fine() && !ck_lt_at(q, 0)) ck_reject("the written answer is not readable");
+            if (ck_lt_fine() && !ck_lt_is_zero(written) && !ck_lt_alike(asked, written)) ck_reject("the written answer has other free indices");
+            if (ck_lt_fine() && !ck_lt_explicit(q, written)) ck_reject("the answer is written with the tensors that are asked for");
+            if (ck_lt_fine() && ck_lt_web_add(&wide, ck_lt_web(&wide, asked), ck_lt_web(&wide, written), ck_num_int(-1)).count) ck_reject("the written answer has a different expansion");
+        }
+        for (int c = 0; c < q->claims && ck_lt_fine(); c++) {
+            CkPoly p;
+            size_t mark = ck_used;
+            if (!ck_word("claim") || !ck_tr_ll(&claim, c + 1, c + 1) || !ck_tr_line()) { ck_reject("a tensor certificate does not prove every equality"); break; }
+            if (q->claim[c].signs != 2) { ck_lt_stop("an inequality has no proof in every dimension"); break; }
+            const CkLtNode *factor = ck_lt_written(q, "factor");
+            if (!factor || !ck_word("uses") || !ck_tr_ll(&uses, 0, 1024) || !ck_tr_line()) { ck_reject("the factor of an equality is missing"); break; }
+            CkLtWeb d = ck_lt_web(&wide, factor);
+            if (ck_lt_fine() && !ck_lt_only_size(&d, &p)) ck_reject("the factor of an equality is not a polynomial in the dimension");
+            if (ck_lt_fine()) ck_lt_never_zero(&wide, p);
+            if (ck_lt_fine()) d = ck_lt_web_times(&wide, d, ck_lt_web_add(&wide, ck_lt_web(&wide, q->claim[c].a), ck_lt_web(&wide, q->claim[c].b), ck_num_int(-1)));
+            for (int u = 0; u < uses && ck_lt_fine(); u++) d = ck_lt_web_add(&wide, d, ck_lt_read_use(&wide), ck_num_int(-1));
+            if (ck_lt_fine() && d.count) ck_reject("the two sides of an equality have different expansions");
+            ck_used = mark;
+        }
         if (ck_lt_fine() && !(ck_word("end") && ck_tr_line())) ck_reject("a tensor certificate does not end where it should");
     } else ck_reject("a tensor certificate has no source or no answer");
     for (size_t i = 0; q && i < q->held_count; i++) free(q->held[i]);
@@ -186753,6 +187829,7 @@ static CkAnswer ck_check_request(const char **text,const char **why,long long st
     if (!strncmp(start, "certificate measure-space", 25) && isspace((unsigned char)start[25])) return ck_measure_space(text, why, steps, expected);
     if (!strncmp(start, "certificate power-mean", 22) && isspace((unsigned char)start[22])) return ck_power_mean(text, why, steps, expected);
     if (!strncmp(start, "certificate count-mean", 22) && isspace((unsigned char)start[22])) return ck_count_mean(text, why, steps, expected);
+    if (!strncmp(start, "certificate tensor-identity", 27) && isspace((unsigned char)start[27])) return ck_lt_identity(text, why, steps, expected);
     if (!strncmp(start, "certificate tensor-components", 29) && isspace((unsigned char)start[29])) return ck_lt_certificate(text, why, steps, expected);
     static const char derivation[]="certificate cs-derive";
     if (!strncmp(start,derivation,sizeof derivation-1) && isspace((unsigned char)start[sizeof derivation-1]))

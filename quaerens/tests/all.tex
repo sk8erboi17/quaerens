@@ -56185,6 +56185,299 @@ Statements that the method reads and must not decide.
 \item $\displaystyle \forall x \in \mathbb{R}\ (x^{i} = (x) \land \bar{x}^{i} = (e^{x}) \implies \bar{V}^{1} = e^{x} V^{1} \land \bar{V}_{1} = e^{-x} V_{1} \land \frac{\partial \bar{V}^{1}}{\partial \bar{x}^{1}} = V^{1} + \partial_{1} V^{1})$
 \end{enumerate}
 
+% FILE: dimension_tensors
+\subsection{Tensors in every dimension: true statements (95)}
+Identities between tensors for every metric and every number of coordinates, and consequences of equations among the hypotheses. All of them are true and must be proved, each with a certificate that the checker accepts.
+
+\paragraph{Purpose.} The symmetries of the curvature, the two Bianchi identities, the order of covariant derivatives, the determinant of the metric, constant curvature and the theorem of Schur, Killing fields, Maxwell equations, Einstein spaces.
+
+\paragraph{Where from.} The problems of David C. Kay, \emph{Schaum's Outline of Tensor Calculus}, chapters 1, 5, 6, 8 and 9, cited above each statement, and the identities of every course.
+
+\paragraph{What the engine needs in order to pass.} The expansion of both sides in the partial derivatives of the metric, a normal form for products with summed indices, and, for the consequences, the coefficients that combine the hypotheses (chapters 713 to 715).
+
+\paragraph{Format expected by the test.} One \texttt{\textbackslash item} per statement, written as \texttt{\$\textbackslash displaystyle ...\$}, in the notation of section 5.10b of \texttt{INSTRUCTION.md}: the statement opens with $\forall n \in \mathbb{N}$, the coordinates are $x^{i} = (x^{1}, \dots, x^{n})$, the metric and every tensor without a definition are arbitrary, and an equality among the hypotheses holds at every point.
+
+\paragraph{Expected result.} Every statement proved, with an accepted certificate; the same certificate with the opposite answer is not accepted.
+
+\begin{enumerate}
+% The solved problems that hold in every dimension.
+% Kay, Schaum, problem 1.7.
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \land a_{ij} = -a_{ji} \implies a_{ij} x^{i} x^{j} = 0)$
+% Kay, Schaum, problem 1.8.
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \land \partial_{k} a_{ij} = 0 \implies \partial_{k} (a_{ij} x^{i} x^{j}) = a_{ik} x^{i} + a_{ki} x^{i})$
+% Kay, Schaum, problem 1.9.
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \land y_{i} = c_{ij} x^{j} \land b^{ij} c_{jk} = \delta^{i}{}_{k} \implies b^{ij} y_{i} y_{j} = c_{ij} x^{i} x^{j})$
+% Kay, Schaum, problem 1.10.
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \land \partial_{k} a_{ij} = 0 \implies \partial_{k} (a_{ij} x^{i} x^{j}) = a_{ij} (x^{j} \delta^{i}{}_{k} + x^{i} \delta^{j}{}_{k}))$
+% Kay, Schaum, problem 1.11.
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \land a_{ij} = a_{ji} \land \partial_{k} a_{ij} = 0 \implies \partial_{k} \partial_{l} (a_{ij} x^{i} x^{j}) = 2 a_{kl})$
+% Kay, Schaum, problem 1.14.
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \implies a_{ij} (x^{i} + y^{i}) z^{j} = a_{ij} x^{i} z^{j} + a_{ij} y^{i} z^{j})$
+% Kay, Schaum, problem 1.17.
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \implies \delta^{i}{}_{j} x^{j} = x^{i})$
+% Kay, Schaum, problem 1.18.
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \implies \delta^{i}{}_{i} = n)$
+% Kay, Schaum, problem 1.18.
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \implies \delta^{i}{}_{j} \delta^{j}{}_{i} = n)$
+% Kay, Schaum, problem 1.18.
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \implies \delta^{i}{}_{j} \delta^{j}{}_{k} c^{k}{}_{i} = c^{i}{}_{i})$
+% Kay, Schaum, problem 1.26.
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \land \partial_{k} a_{ij} = 0 \implies \partial_{k} \partial_{l} (a_{ij} x^{i} x^{j}) = a_{kl} + a_{lk})$
+% Kay, Schaum, problem 5.12.
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \implies g_{ij} V^{i} V^{j} = g^{ij} V_{i} V_{j})$
+% Kay, Schaum, problem 5.13.
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \implies g_{ij} U^{i} V^{j} = g_{ij} V^{i} U^{j})$
+% Kay, Schaum, problem 5.13.
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \implies g_{ij} U^{i} (V^{j} + W^{j}) = g_{ij} U^{i} V^{j} + g_{ij} U^{i} W^{j})$
+% Kay, Schaum, problem 5.13.
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall \lambda \in \mathbb{R}\ (x^{i} = (x^{1}, \dots, x^{n}) \implies g_{ij} (\lambda U^{i}) V^{j} = \lambda g_{ij} U^{i} V^{j} \land g_{ij} U^{i} (\lambda V^{j}) = \lambda g_{ij} U^{i} V^{j})$
+% Kay, Schaum, problem 5.19.
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \implies g_{ij} g^{ia} T^{j} = T^{a})$
+% Kay, Schaum, problem 5.20.
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \implies g_{ij} g^{ia} g^{jb} = g^{ab})$
+% Kay, Schaum, problem 5.27.
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \implies g_{ij} (U^{i} + V^{i}) (U^{j} + V^{j}) = g_{ij} U^{i} U^{j} + g_{ij} V^{i} V^{j} + 2 g_{ij} U^{i} V^{j})$
+% Kay, Schaum, problem 5.27.
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \land g_{ij} U^{i} V^{j} = 0 \implies g_{ij} (U^{i} + V^{i}) (U^{j} + V^{j}) = g_{ij} U^{i} U^{j} + g_{ij} V^{i} V^{j})$
+% Kay, Schaum, problem 6.25.
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \land \Gamma^{i}{}_{jk} = 0 \implies \partial_{k} g_{ij} = 0)$
+% Kay, Schaum, problem 6.25.
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \land \partial_{k} g_{ij} = 0 \implies \Gamma^{i}{}_{jk} = 0)$
+% Kay, Schaum, problem 6.28.
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \land \partial_{l} \Gamma_{ijk} = 0 \implies \partial_{k} \partial_{l} g_{ij} = 0)$
+% Kay, Schaum, problem 6.32.
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \implies \nabla_{k} \delta^{i}{}_{j} = 0)$
+% Kay, Schaum, problem 6.33.
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \implies \nabla_{k} (g_{ij} T^{l}{}_{m}) = g_{ij} \nabla_{k} T^{l}{}_{m})$
+% Kay, Schaum, problem 6.33.
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \implies \nabla_{k} (g_{ij} T^{jl}) = g_{ij} \nabla_{k} T^{jl})$
+% Kay, Schaum, problem 6.34.
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \implies \nabla_{k} g^{ij} = 0)$
+% Kay, Schaum, problem 8.10.
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall a, b, c, d \in \mathbb{R}\ (x^{i} = (x^{1}, \dots, x^{n}) \land P^{i} = a U^{i} + b V^{i} \land Q^{i} = c U^{i} + d V^{i} \implies R_{ijkl} P^{i} Q^{j} P^{k} Q^{l} = (a d - b c)^{2} R_{ijkl} U^{i} V^{j} U^{k} V^{l})$
+% Kay, Schaum, problem 8.14.
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \land g > 0 \implies R_{ij} = \frac{1}{\sqrt{g}} \partial_{k} (\sqrt{g} \Gamma^{k}{}_{ij}) - \partial_{i} \partial_{j} (\ln(\sqrt{g})) - \Gamma^{r}{}_{is} \Gamma^{s}{}_{jr})$
+% Kay, Schaum, problem 8.16.
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \implies \nabla_{l} \nabla_{k} V^{i} - \nabla_{k} \nabla_{l} V^{i} = -R^{i}{}_{rkl} V^{r})$
+% Kay, Schaum, problem 8.17.
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \implies \nabla_{l} \nabla_{k} T^{ij} - \nabla_{k} \nabla_{l} T^{ij} = -R^{i}{}_{rkl} T^{rj} - R^{j}{}_{rkl} T^{ir})$
+% Kay, Schaum, problem 8.18.
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \implies \nabla_{l} \nabla_{k} T^{i}{}_{j} - \nabla_{k} \nabla_{l} T^{i}{}_{j} = -R^{i}{}_{rkl} T^{r}{}_{j} + R^{r}{}_{jkl} T^{i}{}_{r})$
+% Kay, Schaum, problem 8.19.
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \implies R_{ijkl} = -R_{jikl} \land R_{ijkl} = -R_{ijlk} \land R_{ijkl} = R_{klij} \land R_{ijkl} + R_{iklj} + R_{iljk} = 0)$
+% Kay, Schaum, problem 8.20.
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \implies R_{ijkl} = \frac{1}{2} (\partial_{j} \partial_{k} g_{il} + \partial_{i} \partial_{l} g_{jk} - \partial_{i} \partial_{k} g_{jl} - \partial_{j} \partial_{l} g_{ik}) + g_{rs} (\Gamma^{r}{}_{il} \Gamma^{s}{}_{jk} - \Gamma^{r}{}_{ik} \Gamma^{s}{}_{jl}))$
+% Kay, Schaum, problem 8.30.
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall K \in C^{\infty}(\mathbb{R}^{n})\ (n = 2 \land x^{i} = (x^{1}, \dots, x^{n}) \land R_{ijkl} = K (g_{ik} g_{jl} - g_{il} g_{jk}) \implies R_{ij} = K g_{ij} \land R^{i}{}_{j} = K \delta^{i}{}_{j} \land R = 2 K)$
+% Kay, Schaum, problem 8.34.
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \implies \nabla_{i} \nabla_{j} T^{ij} = \nabla_{j} \nabla_{i} T^{ij})$
+% Kay, Schaum, problem 9.5.
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \land \partial_{k} g_{ij} = 0 \implies R_{ijkl} = 0)$
+% Kay, Schaum, problem 9.8.
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \land T_{ijkl} = -T_{jikl} \land T_{ijkl} = -T_{ijlk} \land T_{ijkl} = T_{klij} \land T_{ijkl} + T_{iklj} + T_{iljk} = 0 \land T_{ijkl} + T_{ilkj} = 0 \implies T_{ijkl} = 0)$
+% Kay, Schaum, problem 9.13.
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \implies \nabla_{m} R_{ijkl} + \nabla_{k} R_{ijlm} + \nabla_{l} R_{ijmk} = 0)$
+% Kay, Schaum, problem 9.14.
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall K \in C^{\infty}(\mathbb{R}^{n})\ (n \ge 3 \land x^{i} = (x^{1}, \dots, x^{n}) \land R_{ijkl} = K (g_{ik} g_{jl} - g_{il} g_{jk}) \implies \partial_{m} K = 0)$
+% Kay, Schaum, problem 9.15.
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \land G_{ij} = R_{ij} - \frac{1}{2} R g_{ij} \implies \nabla_{i} G^{i}{}_{j} = 0)$
+% Kay, Schaum, problem 9.16.
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \land G_{ij} = R_{ij} - \frac{1}{2} R g_{ij} \implies G_{ij} = G_{ji})$
+% Kay, Schaum, problem 9.23.
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \implies R^{i}{}_{ikl} = 0)$
+% Kay, Schaum, problem 9.25.
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \land G_{ij} = R_{ij} - \frac{1}{2} R g_{ij} \land R_{ijkl} = 0 \implies G^{i}{}_{i} = 0)$
+% Identities of the metric, the connection and the curvature.
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \implies \nabla_{k} g_{ij} = 0)$
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \implies g^{ij} g_{jk} = \delta^{i}{}_{k})$
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \implies \Gamma^{i}{}_{jk} = \Gamma^{i}{}_{kj})$
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \implies 2 g \Gamma^{i}{}_{ij} = \partial_{j} g)$
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \implies \nabla_{k} \nabla_{l} V_{i} - \nabla_{l} \nabla_{k} V_{i} = R_{ijkl} V^{j})$
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \implies \nabla_{i} V_{j} - \nabla_{j} V_{i} = \partial_{i} V_{j} - \partial_{j} V_{i})$
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \implies 2 \nabla_{i} R^{i}{}_{j} = \partial_{j} R)$
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \implies \mathcal{L}_{V} g_{ij} = \nabla_{i} V_{j} + \nabla_{j} V_{i})$
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \land g > 0 \implies \nabla_{i} V^{i} = \frac{1}{\sqrt{g}} \partial_{i} (\sqrt{g} V^{i}))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall f \in C^{\infty}(\mathbb{R}^{n})\ (x^{i} = (x^{1}, \dots, x^{n}) \land g > 0 \implies \nabla_{i} \nabla^{i} f = \frac{1}{\sqrt{g}} \partial_{i} (\sqrt{g} g^{ij} \partial_{j} f))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall f \in C^{\infty}(\mathbb{R}^{n})\ (x^{i} = (x^{1}, \dots, x^{n}) \implies \nabla_{i} \nabla_{j} f = \nabla_{j} \nabla_{i} f)$
+\item $\displaystyle \forall n \in \mathbb{N}\ (n \ge 3 \land x^{i} = (x^{1}, \dots, x^{n}) \land C_{ijkl} = R_{ijkl} - \frac{1}{n - 2} (g_{ik} R_{jl} - g_{il} R_{jk} + g_{jl} R_{ik} - g_{jk} R_{il}) + \frac{R}{(n - 1)(n - 2)} (g_{ik} g_{jl} - g_{il} g_{jk}) \implies C^{i}{}_{jil} = 0)$
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \implies R_{ijkl} R^{ikjl} = \frac{1}{2} R_{ijkl} R^{ijkl})$
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \implies \nabla_{i} R^{i}{}_{jkl} = \nabla_{k} R_{jl} - \nabla_{l} R_{jk})$
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \implies V^{j} \partial_{j} W^{i} - W^{j} \partial_{j} V^{i} = V^{j} \nabla_{j} W^{i} - W^{j} \nabla_{j} V^{i})$
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \implies \mathcal{L}_{V} T_{ij} = V^{k} \nabla_{k} T_{ij} + T_{kj} \nabla_{i} V^{k} + T_{ik} \nabla_{j} V^{k})$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall f \in C^{\infty}(\mathbb{R}^{n})\ (x^{i} = (x^{1}, \dots, x^{n}) \implies \nabla_{k} \nabla_{i} \nabla_{j} f - \nabla_{i} \nabla_{k} \nabla_{j} f = -R^{l}{}_{jki} \nabla_{l} f)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall f \in C^{\infty}(\mathbb{R}^{n})\ (x^{i} = (x^{1}, \dots, x^{n}) \implies \nabla_{i} \nabla^{i} \nabla_{j} f = \nabla_{j} \nabla_{i} \nabla^{i} f + R_{ij} \nabla^{i} f)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall f \in C^{\infty}(\mathbb{R}^{n})\ (x^{i} = (x^{1}, \dots, x^{n}) \implies \frac{1}{2} \nabla_{i} \nabla^{i} (\nabla_{j} f \nabla^{j} f) = \nabla_{i} \nabla_{j} f \nabla^{i} \nabla^{j} f + \nabla^{j} f \nabla_{j} \nabla_{i} \nabla^{i} f + R_{ij} \nabla^{i} f \nabla^{j} f)$
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \implies \partial_{k} g = g g^{ij} \partial_{k} g_{ij})$
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \implies \partial_{k} g = -g g_{ij} \partial_{k} g^{ij})$
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \land g < 0 \implies \Gamma^{i}{}_{ij} = \frac{1}{2} \partial_{j} (\ln(-g)))$
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \land g > 0 \implies g^{ij} \Gamma^{k}{}_{ij} = -\frac{1}{\sqrt{g}} \partial_{i} (\sqrt{g} g^{ik}))$
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \land g < 0 \land F_{ij} = -F_{ji} \implies \nabla_{j} F^{ij} = \frac{1}{\sqrt{-g}} \partial_{j} (\sqrt{-g} F^{ij}))$
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \land F_{ij} = -F_{ji} \implies \nabla_{i} \nabla_{j} F^{ij} = 0)$
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \land F_{ij} = \nabla_{i} A_{j} - \nabla_{j} A_{i} \implies \nabla^{i} F_{ij} = \nabla^{i} \nabla_{i} A_{j} - \nabla_{j} \nabla_{i} A^{i} - R_{ij} A^{i})$
+% Consequences of equations among the hypotheses.
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \land y^{i} = b^{i}{}_{j} x^{j} \land c^{i}{}_{j} b^{j}{}_{k} = \delta^{i}{}_{k} \implies x^{i} = c^{i}{}_{j} y^{j})$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall K \in \mathbb{R}\ (x^{i} = (x^{1}, \dots, x^{n}) \land R_{ijkl} = K (g_{ik} g_{jl} - g_{il} g_{jk}) \implies R_{ij} = (n - 1) K g_{ij} \land R = n (n - 1) K)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall K \in C^{\infty}(\mathbb{R}^{n})\ (n \ge 3 \land x^{i} = (x^{1}, \dots, x^{n}) \land R_{ijkl} = K (g_{ik} g_{jl} - g_{il} g_{jk}) \implies \partial_{m} K = 0)$
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \land \nabla_{i} V_{j} + \nabla_{j} V_{i} = 0 \implies \nabla_{i} \nabla_{j} V_{k} = -R_{jkil} V^{l})$
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \land \nabla_{i} V_{j} + \nabla_{j} V_{i} = 0 \implies \nabla_{i} V^{i} = 0)$
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \land a_{ij} = a_{ji} \land \partial_{k} a_{ij} = 0 \implies \partial_{k} (a_{ij} x^{i} x^{j}) = 2 a_{ik} x^{i})$
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \land \partial_{k} a_{ij} = 0 \implies \partial_{k} (a_{ij} x^{i} x^{j}) = (a_{ik} + a_{ki}) x^{i})$
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \land S_{ij} = S_{ji} \land A_{ij} = -A_{ji} \implies S^{ij} A_{ij} = 0)$
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \land F_{ij} = \nabla_{i} A_{j} - \nabla_{j} A_{i} \implies \nabla_{k} F_{ij} + \nabla_{i} F_{jk} + \nabla_{j} F_{ki} = 0)$
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \land F_{ij} = -F_{ji} \land \nabla_{j} F^{ij} = 0 \land \nabla_{k} F_{ij} + \nabla_{i} F_{jk} + \nabla_{j} F_{ki} = 0 \land T_{ij} = F_{ik} F_{j}{}^{k} - \frac{1}{4} g_{ij} F_{kl} F^{kl} \implies \nabla_{j} T^{ij} = 0)$
+\item $\displaystyle \forall n \in \mathbb{N}\ (n = 4 \land x^{i} = (x^{1}, \dots, x^{n}) \land F_{ij} = -F_{ji} \land T_{ij} = F_{ik} F_{j}{}^{k} - \frac{1}{4} g_{ij} F_{kl} F^{kl} \implies T^{i}{}_{i} = 0)$
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \land F_{ij} = -F_{ji} \land T_{ij} = F_{ik} F_{j}{}^{k} - \frac{1}{4} g_{ij} F_{kl} F^{kl} \implies T^{i}{}_{i} = \frac{4 - n}{4} F_{kl} F^{kl})$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall f \in C^{\infty}(\mathbb{R}^{n})\ \forall a \in \mathbb{R}\ (x^{i} = (x^{1}, \dots, x^{n}) \land R_{ij} + \nabla_{i} \nabla_{j} f = a g_{ij} \implies R + \nabla_{i} \nabla^{i} f = n a)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall f \in C^{\infty}(\mathbb{R}^{n})\ \forall a \in \mathbb{R}\ (x^{i} = (x^{1}, \dots, x^{n}) \land R_{ij} + \nabla_{i} \nabla_{j} f = a g_{ij} \implies \partial_{i} R = 2 R_{ij} \nabla^{j} f)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall f \in C^{\infty}(\mathbb{R}^{n})\ \forall a \in \mathbb{R}\ (x^{i} = (x^{1}, \dots, x^{n}) \land R_{ij} + \nabla_{i} \nabla_{j} f = a g_{ij} \implies \partial_{i} (R + \nabla_{j} f \nabla^{j} f - 2 a f) = 0)$
+\item $\displaystyle \forall n \in \mathbb{N}\ (n \ge 3 \land x^{i} = (x^{1}, \dots, x^{n}) \land R_{ij} = \frac{1}{n} R g_{ij} \implies \partial_{i} R = 0)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall K \in C^{\infty}(\mathbb{R}^{n})\ (n \ge 3 \land x^{i} = (x^{1}, \dots, x^{n}) \land R_{ij} = K g_{ij} \implies \partial_{i} K = 0)$
+\item $\displaystyle \forall n \in \mathbb{N}\ (n \ge 3 \land x^{i} = (x^{1}, \dots, x^{n}) \land R_{ij} - \frac{1}{2} R g_{ij} = 0 \implies R_{ij} = 0)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall c \in \mathbb{R}\ (n \ge 3 \land x^{i} = (x^{1}, \dots, x^{n}) \land R_{ij} - \frac{1}{2} R g_{ij} + c g_{ij} = 0 \implies R_{ij} = \frac{2 c}{n - 2} g_{ij})$
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \land V^{i} \nabla_{i} V^{j} = 0 \implies V^{i} \nabla_{i} (V_{j} V^{j}) = 0)$
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \land V^{i} \nabla_{i} V^{j} = 0 \land \nabla_{i} W_{j} + \nabla_{j} W_{i} = 0 \implies V^{i} \nabla_{i} (V^{j} W_{j}) = 0)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall f \in C^{\infty}(\mathbb{R}^{n})\ (x^{i} = (x^{1}, \dots, x^{n}) \land \nabla_{i} f \nabla^{i} f = 1 \implies \nabla^{i} f \nabla_{i} \nabla_{j} f = 0)$
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \land \nabla_{i} V_{j} + \nabla_{j} V_{i} = 0 \implies \nabla_{i} \nabla^{i} V_{j} = -R_{jk} V^{k})$
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \land \nabla_{i} V_{j} + \nabla_{j} V_{i} = 0 \implies V^{i} \partial_{i} R = 0)$
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \land V^{i} \nabla_{i} V^{j} = 0 \implies V^{i} \nabla_{i} \nabla_{j} V^{j} = -\nabla_{i} V^{j} \nabla_{j} V^{i} - R_{ij} V^{i} V^{j})$
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \land R_{ij} = 0 \land C_{ijkl} = R_{ijkl} \implies \nabla_{i} C^{i}{}_{jkl} = 0)$
+\end{enumerate}
+
+% FILE: false_dimension_tensors
+\subsection{Tensors in every dimension: false statements (46)}
+The statements of the previous block with one small change. All of them are false, and each one must be refuted in a dimension, with a metric, that the checker accepts.
+
+\paragraph{Purpose.} A regression test against false proofs: a sign, a factor, a partial derivative in place of the covariant one, a consequence that needs $n \ge 3$.
+
+\paragraph{What the engine needs in order to pass.} An example: a dimension, a metric and, where a hypothesis asks for them, a function or a vector field, defined on the whole space.
+
+\paragraph{Format expected by the test.} One \texttt{\textbackslash item} per statement, written as \texttt{\$\textbackslash displaystyle ...\$}, in the notation of section 5.10b of \texttt{INSTRUCTION.md}: the statement opens with $\forall n \in \mathbb{N}$, the coordinates are $x^{i} = (x^{1}, \dots, x^{n})$, the metric and every tensor without a definition are arbitrary, and an equality among the hypotheses holds at every point.
+
+\paragraph{Expected result.} Every statement refuted, with an accepted certificate; the same certificate with the opposite answer is not accepted.
+
+\begin{enumerate}
+% The solved problems with one change.
+% Kay, Schaum, problem 1.7.
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \land a_{ij} = a_{ji} \implies a_{ij} x^{i} x^{j} = 0)$
+% Kay, Schaum, problem 1.8.
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \implies \partial_{k} (a_{ij} x^{i} x^{j}) = a_{ik} x^{i} + a_{ki} x^{i})$
+% Kay, Schaum, problem 1.11.
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \land a_{ij} = a_{ji} \land \partial_{k} a_{ij} = 0 \implies \partial_{k} \partial_{l} (a_{ij} x^{i} x^{j}) = a_{kl})$
+% Kay, Schaum, problem 1.18.
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \implies \delta^{i}{}_{i} = 1)$
+% Kay, Schaum, problem 1.26.
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \land \partial_{k} a_{ij} = 0 \implies \partial_{k} \partial_{l} (a_{ij} x^{i} x^{j}) = 2 a_{kl})$
+% Kay, Schaum, problem 5.12.
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \implies g_{ij} V^{i} V^{j} = g^{ij} V_{i} V_{j} + 1)$
+% Kay, Schaum, problem 5.27.
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \implies g_{ij} (U^{i} + V^{i}) (U^{j} + V^{j}) = g_{ij} U^{i} U^{j} + g_{ij} V^{i} V^{j})$
+% Kay, Schaum, problem 6.25.
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \land \Gamma^{i}{}_{ij} = 0 \implies \partial_{k} g_{ij} = 0)$
+% Kay, Schaum, problem 6.28.
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \land \partial_{l} \Gamma_{ijk} = 0 \implies \partial_{k} g_{ij} = 0)$
+% Kay, Schaum, problem 6.30.
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \land \partial_{j} T^{i} = 0 \implies \nabla_{j} T^{i} = 0)$
+% Kay, Schaum, problem 8.10.
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall a, b, c, d \in \mathbb{R}\ (x^{i} = (x^{1}, \dots, x^{n}) \land P^{i} = a U^{i} + b V^{i} \land Q^{i} = c U^{i} + d V^{i} \implies R_{ijkl} P^{i} Q^{j} P^{k} Q^{l} = (a d + b c)^{2} R_{ijkl} U^{i} V^{j} U^{k} V^{l})$
+% Kay, Schaum, problem 8.14.
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \land g > 0 \implies R_{ij} = \frac{1}{\sqrt{g}} \partial_{k} (\sqrt{g} \Gamma^{k}{}_{ij}) - \Gamma^{r}{}_{is} \Gamma^{s}{}_{jr})$
+% Kay, Schaum, problem 8.16.
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \implies \nabla_{l} \nabla_{k} V^{i} - \nabla_{k} \nabla_{l} V^{i} = R^{i}{}_{rkl} V^{r})$
+% Kay, Schaum, problem 8.17.
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \implies \nabla_{l} \nabla_{k} T^{ij} - \nabla_{k} \nabla_{l} T^{ij} = -R^{i}{}_{rkl} T^{rj} + R^{j}{}_{rkl} T^{ir})$
+% Kay, Schaum, problem 8.19.
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \implies R_{ijkl} = R_{ikjl})$
+% Kay, Schaum, problem 8.30.
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall K \in C^{\infty}(\mathbb{R}^{n})\ (n = 2 \land x^{i} = (x^{1}, \dots, x^{n}) \land R_{ijkl} = K (g_{ik} g_{jl} - g_{il} g_{jk}) \implies R = K)$
+% Kay, Schaum, problem 8.34.
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \implies \nabla_{i} \nabla_{j} V^{i} = \nabla_{j} \nabla_{i} V^{i})$
+% Kay, Schaum, problem 8.35.
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \land R = 0 \implies R_{ij} = 0)$
+% Kay, Schaum, problem 9.14.
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall K \in C^{\infty}(\mathbb{R}^{n})\ (n \ge 2 \land x^{i} = (x^{1}, \dots, x^{n}) \land R_{ijkl} = K (g_{ik} g_{jl} - g_{il} g_{jk}) \implies \partial_{m} K = 0)$
+% Kay, Schaum, problem 9.15.
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \land G_{ij} = R_{ij} - R g_{ij} \implies \nabla_{i} G^{i}{}_{j} = 0)$
+% Kay, Schaum, problem 9.25.
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \land G_{ij} = R_{ij} - \frac{1}{2} R g_{ij} \land G^{i}{}_{i} = 0 \implies R = 0)$
+% Identities with a wrong term, or that need a condition on the dimension.
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall f \in C^{\infty}(\mathbb{R}^{n})\ (x^{i} = (x^{1}, \dots, x^{n}) \implies \frac{1}{2} \nabla_{i} \nabla^{i} (\nabla_{j} f \nabla^{j} f) = \nabla_{i} \nabla_{j} f \nabla^{i} \nabla^{j} f + \nabla^{j} f \nabla_{j} \nabla_{i} \nabla^{i} f - R_{ij} \nabla^{i} f \nabla^{j} f)$
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \land F_{ij} = -F_{ji} \land T_{ij} = F_{ik} F_{j}{}^{k} - \frac{1}{4} g_{ij} F_{kl} F^{kl} \implies T^{i}{}_{i} = 0)$
+\item $\displaystyle \forall n \in \mathbb{N}\ (n = 3 \land x^{i} = (x^{1}, \dots, x^{n}) \land F_{ij} = -F_{ji} \land T_{ij} = F_{ik} F_{j}{}^{k} - \frac{1}{4} g_{ij} F_{kl} F^{kl} \implies T^{i}{}_{i} = 0)$
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \land R_{ij} = \frac{1}{n} R g_{ij} \implies \partial_{i} R = 0)$
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \land R_{ij} - \frac{1}{2} R g_{ij} = 0 \implies R_{ij} = 0)$
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \land \nabla_{i} V_{j} + \nabla_{j} V_{i} = 0 \implies \nabla_{i} \nabla^{i} V_{j} = R_{jk} V^{k})$
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \land V^{i} \nabla_{i} V^{j} = 0 \implies V^{i} \nabla_{i} \nabla_{j} V^{j} = -\nabla_{i} V^{j} \nabla_{j} V^{i})$
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \implies V^{j} \partial_{j} W^{i} = V^{j} \nabla_{j} W^{i})$
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \implies \partial_{k} g = g g_{ij} \partial_{k} g^{ij})$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall f \in C^{\infty}(\mathbb{R}^{n})\ (x^{i} = (x^{1}, \dots, x^{n}) \implies \nabla_{i} \nabla^{i} \nabla_{j} f = \nabla_{j} \nabla_{i} \nabla^{i} f)$
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \implies R_{ijkl} R^{ikjl} = R_{ijkl} R^{ijkl})$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall f \in C^{\infty}(\mathbb{R}^{n})\ (x^{i} = (x^{1}, \dots, x^{n}) \implies \nabla_{i} \nabla_{j} f = \partial_{i} \partial_{j} f)$
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \implies \nabla_{i} \nabla_{j} F^{ij} = 0)$
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \implies \nabla_{i} V^{i} = \partial_{i} V^{i})$
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \land R_{ij} = 0 \implies R_{ijkl} = 0)$
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \implies \partial_{k} g_{ij} = 0)$
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \implies R_{ij} = 0)$
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \implies R_{ijkl} = R_{jikl})$
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \implies \delta^{i}{}_{i} = 4)$
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \implies \delta^{i}{}_{i} = 3 )$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall K \in \mathbb{R}\ (x^{i} = (x^{1}, \dots, x^{n}) \land R_{ijkl} = K (g_{ik} g_{jl} - g_{il} g_{jk}) \implies R_{ij} = n K g_{ij})$
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \land \nabla_{i} V_{j} + \nabla_{j} V_{i} = 0 \implies \nabla_{i} \nabla_{j} V_{k} = R_{jkil} V^{l})$
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \land \partial_{k} a_{ij} = 0 \implies \partial_{k} (a_{ij} x^{i} x^{j}) = 2 a_{ik} x^{i})$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall K \in C^{\infty}(\mathbb{R}^{n})\ (x^{i} = (x^{1}, \dots, x^{n}) \land R_{ijkl} = K (g_{ik} g_{jl} - g_{il} g_{jk}) \implies \partial_{m} K = 0)$
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \land \nabla_{i} V^{j} = 0 \implies \partial_{i} V_{j} = 0)$
+\end{enumerate}
+
+% FILE: dimension_tensor_requests
+\subsection{Tensors in every dimension: requests (4)}
+An implication whose conclusion is an expression without a relation asks for its expansion.
+
+\paragraph{Purpose.} The expansion in the metric, its inverse and the partial derivatives of the data.
+
+\paragraph{Format expected by the test.} One \texttt{\textbackslash item} per statement, written as \texttt{\$\textbackslash displaystyle ...\$}, in the notation of section 5.10b of \texttt{INSTRUCTION.md}: the statement opens with $\forall n \in \mathbb{N}$, the coordinates are $x^{i} = (x^{1}, \dots, x^{n})$, the metric and every tensor without a definition are arbitrary, and an equality among the hypotheses holds at every point.
+
+\paragraph{Expected result.} Every request solved with the expected terms and an accepted certificate.
+
+\begin{enumerate}
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \implies \Gamma^{i}{}_{jk})$
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \implies \partial_{k} g^{ij})$
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \implies g^{ij} g_{ij})$
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \implies \nabla_{i} V_{j})$
+\end{enumerate}
+
+% FILE: dimension_tensors_beyond
+\subsection{Tensors in every dimension: outside the notation (6)}
+Statements that need a given dimension, or that are not equalities between tensors.
+
+\paragraph{Expected result.} Every statement unsupported, with its reason.
+
+\begin{enumerate}
+% What needs a given dimension: a table, an index with a value, another system of coordinates, a second list of coordinates.
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \land g_{ij} = \operatorname{diag}(1, 1) \implies R = 0)$
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \implies \Gamma^{1}{}_{11} = 0)$
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \implies \bar{\Gamma}^{i}{}_{jk} = 0)$
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \land \bar{x}^{i} = 2 x^{i} \implies \bar{V}^{i} = V^{i})$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land g_{ij} = \delta_{ij} \implies R = 0)$
+% Different free indices on the two sides.
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \implies g_{ij} g^{ia} g^{jb} = g_{ab})$
+\end{enumerate}
+
+% FILE: dimension_tensors_open
+\subsection{Tensors in every dimension: statements that must stay undecided (5)}
+Statements that the method reads and must not decide.
+
+\paragraph{Expected result.} Every statement not proved, with its reason.
+
+\begin{enumerate}
+% A sign or a condition on the dimension is missing.
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \implies \nabla_{i} V^{i} = \frac{1}{\sqrt{g}} \partial_{i} (\sqrt{g} V^{i}))$
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \land C_{ijkl} = R_{ijkl} - \frac{1}{n - 2} (g_{ik} R_{jl} - g_{il} R_{jk} + g_{jl} R_{ik} - g_{jk} R_{il}) + \frac{R}{(n - 1)(n - 2)} (g_{ik} g_{jl} - g_{il} g_{jk}) \implies C^{i}{}_{jil} = 0)$
+% A left inverse is a right inverse: true, but not a linear consequence of the hypothesis.
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \land b^{i}{}_{j} c^{j}{}_{k} = \delta^{i}{}_{k} \implies c^{i}{}_{j} b^{j}{}_{k} = \delta^{i}{}_{k})$
+% True because no smooth function satisfies the hypothesis at the origin. The second one was once declared false with f = 1/(y^2 + z^2), and the checker accepted it.
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall f \in C^{\infty}(\mathbb{R}^{n})\ (x^{i} = (x^{1}, \dots, x^{n}) \land x^{i} \partial_{i} f = -f \implies f = 0)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall f \in C^{\infty}(\mathbb{R}^{n})\ (x^{i} = (x^{1}, \dots, x^{n}) \land x^{i} x^{j} f g_{ij} = 1 \implies f = 0)$
+\end{enumerate}
+
 
 \section{trigonometry}
 

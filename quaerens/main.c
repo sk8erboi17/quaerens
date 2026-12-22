@@ -1376,6 +1376,11 @@
  *       segni.
  *  712. Tensori in coordinate: la risposta, il punto che smentisce, il
  *       certificato.
+ *  713. Identità tra tensori in ogni dimensione: i prodotti con gli indici
+ *       sommati come grafi, e la loro forma ordinata.
+ *  714. Identità tra tensori in ogni dimensione: lo sviluppo delle due parti.
+ *  715. Identità tra tensori in ogni dimensione: le conseguenze delle ipotesi,
+ *       il certificato, gli esempi che smentiscono.
  *  312. Controimmagini di semirette e separazione razionale.
  *  277. Il ponte dagli insiemi di soluzioni certificati ai "per ogni" e agli
  *       "esiste", per ogni metodo che risolve richieste (set-bridge).
@@ -314031,6 +314036,10 @@ static int prove_parameter_cases(const char *source, Verdict *verdict) {
  * determinante non è zero il cambio si inverte vicino a ogni punto, e tanto
  * basta alle derivate.
  *
+ * Con \forall n \in \mathbb{N} e x^{i} = (x^{1}, \dots, x^{n}) la dimensione è
+ * una lettera e la metrica è qualsiasi: la lettura è la stessa, ma non ci
+ * sono componenti da calcolare, e decidono i capitoli 713-715.
+ *
  * Il metodo (cap. 711) non conosce nessuna metrica: calcola. Le componenti
  * sono frazioni di polinomi in un insieme finito di atomi (le lettere, i seni
  * e i coseni, gli esponenziali, le radici, le derivate delle funzioni
@@ -314071,6 +314080,8 @@ static int prove_parameter_cases(const char *source, Verdict *verdict) {
 #define LT_FIELDS 32        /* tensori di un enunciato */
 #define LT_CONDITIONS 24    /* confronti tra le ipotesi */
 #define LT_CLAIMS 48        /* uguaglianze della tesi */
+#define LT_EQUATIONS 12     /* equazioni tra tensori, tra le ipotesi */
+#define LT_LARGEST 99         /* la dimensione più grande che si può fissare */
 #define LT_ATOMS 32         /* atomi: le indeterminate che anche il verificatore ammette */
 #define LT_BASES 48         /* fattori dei denominatori */
 #define LT_CALLS 24         /* funzioni applicate a degli argomenti */
@@ -314079,14 +314090,18 @@ static int prove_parameter_cases(const char *source, Verdict *verdict) {
 /* Una lettera dell'enunciato. LT_FREE non ha un quantificatore: è il nome di
  * un tensore o di un indice. LT_REAL è una variabile reale, coordinata o
  * parametro; LT_MAP una funzione qualsiasi di arity variabili, derivabile
- * smooth volte (-1: quante si vuole). coordinate è il posto tra le
+ * smooth volte (-1: quante si vuole); LT_SIZE la dimensione, un intero n \ge 1.
+ * whole vale 1 per una funzione su \mathbb{R}^{n}, che si scrive senza
+ * argomenti: è una funzione di tutte le coordinate. choice, se non è NULL, è
+ * l'espressione che un esempio mette al suo posto (715d). coordinate è il posto tra le
  * coordinate, o -1. root è il denominatore D degli esponenti frazionari: la
  * lettera t vale T^{D}, con T l'atomo. */
-typedef enum { LT_FREE, LT_REAL, LT_MAP } LtSymbolKind;
+typedef enum { LT_FREE, LT_REAL, LT_MAP, LT_SIZE } LtSymbolKind;
 typedef struct {
     char text[20];
     LtSymbolKind kind;
-    int arity, smooth, coordinate, root, differential;
+    int arity, smooth, coordinate, root, differential, whole;
+    const struct LtExpr *choice;
 } LtSymbol;
 
 /* Un posto per indice: in alto o in basso, e quale indice. Sotto LT_SYMBOLS è
@@ -314134,12 +314149,13 @@ typedef struct {
  * con swap[k] vale sign[k] volte la componente. barred vale 1 per le
  * componenti nelle coordinate nuove. LT_MOVED è il tensore from, dato
  * nell'altro sistema, che si trasforma; LT_BACK la matrice
- * \frac{\partial x^{i}}{\partial \bar{x}^{j}}. component è la memoria dei
+ * \frac{\partial x^{i}}{\partial \bar{x}^{j}}. constant vale 1 se un'ipotesi
+ * dice che le sue derivate parziali sono zero. component è la memoria dei
  * valori già calcolati, n^slots puntatori. */
 #define LT_SYMMETRIES 4
 typedef struct {
     LtFieldKind kind;
-    int symbol, slots, used, symmetries, barred, from;
+    int symbol, slots, used, symmetries, barred, from, constant;
     unsigned up;
     const LtExpr *rule, **table;
     int letter[LT_SLOTS];
@@ -314219,6 +314235,16 @@ static struct {
     LtUnit unit[LT_ATOMS];
     LtHint *hint;
     LtBlock *blocks;
+    /* Un enunciato per ogni dimensione (713): every vale 1, size è il posto
+     * della lettera n. trial, se non è NULL, sono i nomi delle coordinate con
+     * cui lo stesso testo si rilegge in una dimensione precisa, e
+     * trial_choice le scelte dell'esempio: la metrica, e forse altro; chosen
+     * dice quanti dei primi field[] sono scelti. given è il numero di un'ipotesi n = 4,
+     * o 0. */
+    int every, size, equations, given;
+    const char *trial, *trial_choice;
+    int chosen;
+    LtCondition equation[LT_EQUATIONS];
 } lt;
 
 /* I valori degli indici: at[i] da 0 a n - 1. */
@@ -314370,7 +314396,8 @@ static int lt_new_fixed(int value) {
 /* Un indice scritto con il suo valore, da 0 a n - 1. */
 static int lt_fixed_index(int value) {
     if (value >= 0 && value < lt.dimension) return lt_new_fixed(value);
-    syntax(lt.dimension ? "an index is out of the range of the coordinates" : "the coordinates must be declared before an index with a value");
+    syntax(lt.every ? "an index with a value needs a given dimension"
+           : lt.dimension ? "an index is out of the range of the coordinates" : "the coordinates must be declared before an index with a value");
     return 0;
 }
 
@@ -314563,6 +314590,8 @@ static int lt_find_field(int symbol, int slots) {
 }
 
 static int lt_new_field(LtFieldKind kind, int symbol, int slots, unsigned up) {
+    static const char *const changed[] = {"{x}", "{g}", "{R}", "{\\Gamma}", "{\\delta}"};
+    for (int i = 0; i < 5 && lt.every && symbol >= 0; i++) if (strstr(lt.symbol[symbol].text, changed[i])) syntax("\\bar{x}, \\bar{g}, \\bar{\\Gamma} and \\bar{R} belong to a change of coordinates, which needs a given dimension");
     if (lt.fields == LT_FIELDS) { syntax("too many tensors in the statement"); return 0; }
     lt.field[lt.fields] = (LtField){.kind = kind, .symbol = symbol, .slots = slots, .up = up};
     return lt.fields++;
@@ -314843,6 +314872,22 @@ static const LtExpr *lt_call(int symbol) {
     LtExpr *e = lt_node(LT_CALL, NULL, NULL);
     const LtExpr *argument[LT_DIMENSION];
     e->symbol = symbol;
+    if (lt.symbol[symbol].choice) return lt.symbol[symbol].choice;
+    if (lt.symbol[symbol].whole) {
+        /* f da sola: nella lettura per ogni n non ha argomenti, in quella di
+         * prova ha per argomenti le coordinate. */
+        if (!lt.every) syntax("the coordinates must be declared before a function on \\mathbb{R}^{n} is used");
+        e->arguments = lt.dimension;
+        if (!lt.dimension || syntax_error) return e;
+        e->argument = arena_alloc((size_t)e->arguments * sizeof *e->argument);
+        if (!e->argument) { syntax("not enough memory for the statement"); return e; }
+        for (int i = 0; i < e->arguments; i++) {
+            LtExpr *x = lt_node(LT_LETTER, NULL, NULL);
+            x->symbol = lt.coordinate[i];
+            e->argument[i] = x;
+        }
+        return e;
+    }
     while (is_char('\'')) { e->slots++; next_token(); }
     if (is_char('^')) {
         const char *p = cursor;
@@ -315006,6 +315051,12 @@ static const LtExpr *lt_primary(void) {
     int symbol = lt_symbol(text);
     if (syntax_error) return NULL;
     if (lt.symbol[symbol].kind == LT_MAP) return lt_call(symbol);
+    if (lt.symbol[symbol].choice) return lt.symbol[symbol].choice;
+    if (lt.symbol[symbol].kind == LT_SIZE) {
+        LtExpr *e = lt_node(LT_LETTER, NULL, NULL);
+        e->symbol = symbol;
+        return e;
+    }
     if (lt.symbol[symbol].kind == LT_REAL) {
         /* x^{i} con i lettera senza quantificatore è la coordinata i. */
         int position = 0;
@@ -315097,7 +315148,7 @@ static int lt_table(LtField *f) {
     int list = f->slots == 1 && token.kind == T_OPEN;
     if (!matrix && !diagonal && !list) return 0;
     if (f->slots > 2 || (f->slots == 1 && !list)) { syntax("a table has one or two indices"); return 1; }
-    if (!n) { syntax("the coordinates must be declared before a table"); return 1; }
+    if (!n) { syntax(lt.every ? "a table needs a given dimension" : "the coordinates must be declared before a table"); return 1; }
     f->table = arena_alloc((size_t)cells * sizeof *f->table);
     if (!f->table) { syntax("not enough memory for the statement"); return 1; }
     for (int i = 0; i < cells; i++) f->table[i] = lt_number_node(frac_int(0));
@@ -315208,10 +315259,102 @@ static void lt_definition(int symbol, LtSlots *s) {
     for (int i = 0; i < lt.fields; i++) if (i != at && lt_twin(lt.symbol[lt.field[i].symbol].text, other)) syntax("the new coordinates must be declared before the tensors in them");
 }
 
+/* Ritorna 1 se in e c'è una coordinata o un tensore. */
+static int lt_uses_coordinates(const LtExpr *e) {
+    if (!e) return 0;
+    if (e->kind == LT_LETTER) return lt.symbol[e->symbol].coordinate >= 0;
+    if (e->kind == LT_TENSOR || e->kind == LT_FIRST_KIND || e->kind == LT_DETERMINANT) return 1;
+    int found = lt_uses_coordinates(e->a) || lt_uses_coordinates(e->b);
+    for (int i = 0; i < e->arguments && !found; i++) found = lt_uses_coordinates(e->argument[i]);
+    return found;
+}
+
+/* 1 se in e c'è la lettera symbol. */
+static int lt_mentions(const LtExpr *e, int symbol) {
+    if (!e) return 0;
+    int found = (e->kind == LT_LETTER && e->symbol == symbol) || lt_mentions(e->a, symbol) || lt_mentions(e->b, symbol);
+    for (int i = 0; i < e->arguments && !found; i++) found = lt_mentions(e->argument[i], symbol);
+    return found;
+}
+
+/* Le scelte di un esempio, lt.trial_choice: la metrica, e poi un'espressione
+ * per una lettera o una funzione dell'enunciato, o le componenti di un suo
+ * tensore. Una lettera già letta in una condizione non si sceglie più. */
+static void lt_choices(void) {
+    cursor = lt.trial_choice;
+    do {
+        char text[20];
+        next_token();
+        lt_read_name(text, 0);
+        int symbol = syntax_error ? 0 : lt_symbol(text);
+        if (syntax_error) return;
+        LtSymbol *s = &lt.symbol[symbol];
+        if (s->kind == LT_REAL || s->whole) {
+            for (int i = 0; i < lt.conditions; i++) if (lt_mentions(lt.condition[i].a, symbol) || lt_mentions(lt.condition[i].b, symbol)) syntax("a letter is chosen after its use");
+            expect_char('=', "a choice is an equality");
+            const LtExpr *e = lt_plain(lt_expression(), "a chosen expression has no free indices");
+            if (syntax_error) return;
+            if (s->kind == LT_REAL && lt_uses_coordinates(e)) syntax("a chosen number depends on the coordinates");
+            s->choice = e;
+        } else {
+            LtSlots slots;
+            lt_read_slots(&slots);
+            expect_char('=', "a choice is an equality");
+            if (!syntax_error) lt_definition(symbol, &slots);
+        }
+    } while (!syntax_error && is_command("land"));
+    if (!syntax_error && (token.kind != T_END || !lt.has_metric)) syntax("the choices of an example are not readable");
+    lt.chosen = lt.fields;
+}
+
+/* (x^{1}, \dots, x^{n}): le coordinate sono n, qualunque sia n. Nella lettura
+ * di prova sono invece quelle di lt.trial, con le scelte dell'esempio. */
+static void lt_every_coordinate(void) {
+    static const char tail[] = "x^{";
+    int last = -1;
+    char text[20];
+    if (lt.size < 0) { syntax("the dimension is a letter with its quantifier, \\forall n \\in \\mathbb{N}"); return; }
+    for (int part = 0; part < 3 && !syntax_error; part++) {
+        next_token();
+        if (part == 1) { if (!is_command("dots") && !is_command("ldots")) syntax("the coordinates in every dimension are (x^{1}, \\dots, x^{n})"); next_token(); }
+        else {
+            if (strncmp(token.start, tail, sizeof tail - 1)) { syntax("the coordinates in every dimension are (x^{1}, \\dots, x^{n})"); return; }
+            next_token(); next_token(); next_token();
+            if (part == 0) { if (token.kind != T_NUM || token.value != 1) syntax("the coordinates in every dimension are (x^{1}, \\dots, x^{n})"); next_token(); }
+            else { lt_read_name(text, 0); if (!syntax_error) last = lt_find(text); }
+            expect_char('}', "the coordinates in every dimension are (x^{1}, \\dots, x^{n})");
+        }
+        if (part < 2 && !is_char(',')) syntax("the coordinates in every dimension are (x^{1}, \\dots, x^{n})");
+    }
+    if (!syntax_error && last != lt.size) syntax("the last coordinate is x^{n}, with n the letter of the dimension");
+    if (!syntax_error && token.kind != T_CLOSE) syntax("a parenthesis is not closed");
+    lt.every = 1;
+    if (!lt.trial || syntax_error) { next_token(); return; }
+
+    /* I nomi, poi le scelte: il testo dell'enunciato riprende da dove era. */
+    for (const char *p = lt.trial; *p; p++) if (isalpha((unsigned char)*p)) {
+        char name[2] = {*p, 0};
+        int symbol = lt_symbol(name);
+        if (syntax_error) return;
+        lt.symbol[symbol].kind = LT_REAL;
+        lt.symbol[symbol].coordinate = lt.dimension;
+        lt.coordinate[lt.dimension++] = symbol;
+    }
+    for (int i = 0; i < lt.symbols; i++) if (lt.symbol[i].whole) lt.symbol[i].arity = lt.dimension;
+    const char *back = cursor;
+    lt_choices();
+    if (syntax_error) return;
+    cursor = back;
+    next_token();
+}
+
 /* x^{i} = (r, \theta). */
 static void lt_coordinates(void) {
-    if (lt.dimension) { syntax("the coordinates are declared twice"); return; }
+    if (lt.dimension || lt.every) { syntax("the coordinates are declared twice"); return; }
     if (token.kind != T_OPEN) { syntax("the coordinates are a list, as in x^{i} = (r, \\theta)"); return; }
+    const char *first = cursor;
+    while (isspace((unsigned char)*first)) first++;
+    if (!strncmp(first, "x^{1}", 5)) { lt_every_coordinate(); return; }
     do {
         char text[20];
         next_token();
@@ -315227,20 +315370,11 @@ static void lt_coordinates(void) {
     next_token();
 }
 
-/* Ritorna 1 se in e c'è una coordinata o un tensore. */
-static int lt_uses_coordinates(const LtExpr *e) {
-    if (!e) return 0;
-    if (e->kind == LT_LETTER) return lt.symbol[e->symbol].coordinate >= 0;
-    if (e->kind == LT_TENSOR || e->kind == LT_FIRST_KIND || e->kind == LT_DETERMINANT) return 1;
-    int found = lt_uses_coordinates(e->a) || lt_uses_coordinates(e->b);
-    for (int i = 0; i < e->arguments && !found; i++) found = lt_uses_coordinates(e->argument[i]);
-    return found;
-}
-
 /* (t) = (r(t), \theta(t)) dopo x^{i}: il punto sta sulla curva, al valore t
  * del parametro. Le coordinate dell'enunciato valgono quelle funzioni. */
 static void lt_curve(void) {
     char text[20];
+    if (lt.every) { syntax("a curve needs a given dimension"); return; }
     if (!lt.dimension || lt.curved) { syntax(lt.curved ? "the curve is given twice" : "the coordinates must be declared before a curve"); return; }
     next_token();
     lt_read_name(text, 0);
@@ -315313,6 +315447,46 @@ static int lt_relation(void) {
     return relation;
 }
 
+/* Un'equazione tra tensori, a = b, che vale in ogni punto. \partial_{k}
+ * A_{ij} = 0, con A_{ij} qualsiasi e lettere diverse, dice che le componenti
+ * di A sono costanti. */
+static void lt_equation(const LtExpr *a, const LtExpr *b) {
+    if (!lt_is_zero(a) && !lt_is_zero(b) && !lt_same_free(a, b)) syntax("the terms of a sum, or the two sides, have different free indices");
+    if (a->kind == LT_PARTIAL && a->a->kind == LT_TENSOR && lt_is_zero(b) && a->frees == a->a->slots + 1) {
+        LtField *f = &lt.field[a->a->field];
+        unsigned up = 0;
+        for (int i = 0; i < a->a->slots; i++) up |= (unsigned)a->a->slot[i].up << i;
+        if (f->kind == LT_ANY && up == f->up) { f->constant = 1; return; }
+    }
+    if (lt.equations == LT_EQUATIONS) { syntax("too many equations between tensors"); return; }
+    lt.equation[lt.equations++] = (LtCondition){a, b, '='};
+}
+
+/* Per ogni dimensione, il resto di un'ipotesi che comincia con un nome, i suoi
+ * indici e l'uguale: una simmetria, la definizione di un nome nuovo, o
+ * un'equazione. La metrica, \delta, \Gamma e R sono quelli della convenzione:
+ * R_{ij} = 0 è una condizione sulla metrica. */
+static void lt_every_equality(int symbol, LtSlots *s) {
+    const char *text = lt.symbol[symbol].text;
+    int known = !strcmp(text, "g") || !strcmp(text, "\\delta") || !strcmp(text, "\\Gamma") || !strcmp(text, "R") || !strcmp(text, "x");
+    int at = lt_find_field(symbol, s->slots), plain = !s->derivatives && !s->order && !known;
+    for (int i = 0; i < s->slots; i++) for (int j = 0; j < i; j++) plain &= s->slot[j].index != s->slot[i].index;
+    if (plain && s->slots && (at < 0 || lt.field[at].kind != LT_GIVEN) && lt_symmetry(symbol, s)) return;
+    plain &= at < 0 || (!lt.field[at].used && !lt.field[at].symmetries && !lt.field[at].constant && lt.field[at].kind == LT_ANY);
+    if (is_command("begin") || is_command("operatorname") || is_command("mathrm")) { syntax("a table needs a given dimension"); return; }
+    const LtExpr *b = lt_expression();
+    if (syntax_error) return;
+    at = lt_find_field(symbol, s->slots);
+    if (!plain || (at >= 0 && lt.field[at].used)) { lt_equation(lt_tensor(symbol, s), b); return; }
+    LtExpr left = {.frees = s->slots};
+    memcpy(left.free, s->slot, sizeof s->slot);
+    if (!lt_is_zero(b) && !lt_same_free(&left, b)) syntax("the two sides of a definition have different free indices");
+    if (at < 0) at = lt_new_field(LT_GIVEN, symbol, s->slots, lt_up_mask(s));
+    if (syntax_error) return;
+    lt.field[at] = (LtField){.kind = LT_GIVEN, .symbol = symbol, .slots = s->slots, .up = lt_up_mask(s), .rule = b, .from = -1};
+    for (int i = 0; i < s->slots; i++) lt.field[at].letter[i] = s->slot[i].index;
+}
+
 /* Un'ipotesi. */
 static void lt_hypothesis(void) {
     /* ds^{2} = */
@@ -315353,6 +315527,7 @@ static void lt_hypothesis(void) {
             if (is_char('=')) {
                 next_token();
                 if (!strcmp(text, "x") && s.slots == 1 && s.slot[0].up) lt_coordinates();
+                else if (lt.every) lt_every_equality(symbol, &s);
                 else lt_definition(symbol, &s);
                 return;
             }
@@ -315362,8 +315537,20 @@ static void lt_hypothesis(void) {
     }
 
     /* Un confronto, anche a catena: 0 < \theta < \pi. */
-    const LtExpr *a = lt_plain(lt_expression(), "a condition has no free indices");
+    const LtExpr *a = lt_expression();
     int links = 0;
+    if (lt.size >= 0 && is_char('=') && a->kind == LT_LETTER && a->symbol == lt.size && !syntax_error) {
+        next_token();
+        const LtExpr *b = lt_expression();
+        if (syntax_error) return;
+        if (b->kind != LT_NUMBER || !frac_is_int(b->number) || frac_sign(b->number) <= 0 || frac_cmp(b->number, frac_int(LT_LARGEST)) > 0 || lt.given) { syntax("the dimension is given once, as a number"); return; }
+        if (lt.conditions == LT_CONDITIONS) { syntax("too many conditions"); return; }
+        lt.given = (int)frac_num(b->number);
+        lt.condition[lt.conditions++] = (LtCondition){a, b, '='};
+        return;
+    }
+    if (lt.every && is_char('=') && !syntax_error) { next_token(); const LtExpr *b = lt_expression(); if (!syntax_error) lt_equation(a, b); return; }
+    a = lt_plain(a, "a condition has no free indices");
     while (!syntax_error) {
         int relation = lt_relation();
         if (!relation) break;
@@ -315405,22 +315592,32 @@ static void lt_quantifiers(void) {
         }
         if (!is_command("mathbb")) { syntax("the letters vary in \\mathbb{R}, the functions in C^{k}(\\mathbb{R}^{m})"); return; }
         next_token(); expect_char('{', "\\mathbb{R} is expected");
+        int size = !map && token.kind == T_LETTER && token.ch == 'N', whole = 0;
+        if (size) {
+            next_token(); expect_char('}', "\\mathbb{N} is expected");
+            if (count > 1 || lt.size >= 0 || is_char('_')) { syntax("the dimension is one letter in \\mathbb{N}"); return; }
+            lt.symbol[lt.size = name[0]].kind = LT_SIZE;
+            continue;
+        }
         if (token.kind != T_LETTER || token.ch != 'R') { syntax("the letters vary in \\mathbb{R}, the functions in C^{k}(\\mathbb{R}^{m})"); return; }
         next_token(); expect_char('}', "\\mathbb{R} is expected");
         if (map) {
             if (is_char('^')) {
                 const LtExpr *m = lt_exponent();
-                if (m->kind != LT_NUMBER || frac_cmp(m->number, frac_int(1)) < 0 || frac_cmp(m->number, frac_int(LT_DIMENSION)) > 0) { syntax("a function has from one to six real variables"); return; }
-                arity = (int)frac_num(m->number);
+                whole = lt.size >= 0 && m->kind == LT_LETTER && m->symbol == lt.size;
+                if (!whole && (m->kind != LT_NUMBER || frac_cmp(m->number, frac_int(1)) < 0 || frac_cmp(m->number, frac_int(LT_DIMENSION)) > 0)) { syntax("a function has from one to six real variables"); return; }
+                arity = whole ? 0 : (int)frac_num(m->number);
             }
             if (token.kind != T_CLOSE) { syntax("a parenthesis is not closed"); return; }
             next_token();
         }
+        if (whole && smooth >= 0) { syntax("a function on \\mathbb{R}^{n} is quantified over C^{\\infty}(\\mathbb{R}^{n})"); return; }
         for (int i = 0; i < count; i++) {
             LtSymbol *s = &lt.symbol[name[i]];
             s->kind = map ? LT_MAP : LT_REAL;
             s->arity = arity;
             s->smooth = smooth;
+            s->whole = whole;
         }
     }
 }
@@ -315506,7 +315703,8 @@ static int lt_read(const char *source) {
     }
     if (!syntax_error && open) { if (token.kind != T_CLOSE) syntax("a parenthesis is not closed"); else next_token(); }
     if (!syntax_error && token.kind != T_END) syntax("unexpected text after the statement");
-    if (!syntax_error && !lt.dimension) syntax("the coordinates are declared with x^{i} = (r, \\theta) or with ds^{2} = ...");
+    if (!syntax_error && lt.size >= 0 && !lt.every) syntax("a letter in \\mathbb{N} is the number of the coordinates (x^{1}, \\dots, x^{n})");
+    if (!syntax_error && !lt.dimension && !lt.every) syntax("the coordinates are declared with x^{i} = (r, \\theta) or with ds^{2} = ...");
     return !syntax_error;
 }
 
@@ -316463,7 +316661,7 @@ static LtValue lt_slope(int at, int k) {
         }
         break;
     case LT_A_FIELD:
-        for (int j = 0; j < lt.dimension && lt_running(); j++) {
+        for (int j = 0; j < lt.dimension && !lt.field[copy.field].constant && lt_running(); j++) {
             LtValue speed = k == lt.dimension ? lt_velocity(j) : lt_number(frac_int(j == k));
             if (!speed.num.count) continue;
             signed char order[LT_DIMENSION];
@@ -316903,7 +317101,7 @@ static LtValue lt_body(const LtExpr *e, const LtIndices *env) {
     switch (e->kind) {
     case LT_NUMBER: return lt_number(e->number);
     case LT_PI: return lt_whole(qp_variable(lt_pi_atom()));
-    case LT_LETTER: return lt_letter(e->symbol);
+    case LT_LETTER: return e->symbol == lt.size ? lt_number(frac_int(lt.dimension)) : lt_letter(e->symbol);
     case LT_DIFFERENTIAL: return lt_number(frac_int(lt.differential[e->symbol]));
     case LT_TENSOR: return lt_placed(e->field, up, at);
     case LT_DETERMINANT: {
@@ -317055,7 +317253,7 @@ static void lt_atom_text(int at, int power, char *text, size_t size) {
             if (lt.atom[b].kind == LT_A_MAP && lt.atom[b].placed && lt_same(lt.atom[b].place, lt_whole(qp_variable(at)))) { a = &lt.atom[b]; break; }
         const LtCall *c = &lt.call[a->call];
         const char *map = lt.symbol[c->symbol].text;
-        if (lt.symbol[c->symbol].arity == 1) {
+        if (lt.symbol[c->symbol].arity == 1 && !lt.symbol[c->symbol].whole) {
             text_add(piece, sizeof piece, "%s", map);
             for (int i = 0; i < a->order[0]; i++) text_add(piece, sizeof piece, "'");
         } else {
@@ -317068,7 +317266,7 @@ static void lt_atom_text(int at, int power, char *text, size_t size) {
             }
             text_add(piece, sizeof piece, "%s", map);
         }
-        lt_call_text(c, piece, sizeof piece);
+        if (!lt.symbol[c->symbol].whole) lt_call_text(c, piece, sizeof piece);
         break;
     }
     case LT_A_FIELD: {
@@ -317482,6 +317680,10 @@ static void lt_certificate_begin(const char *source, const char *answer) {
     cert_add("certificate tensor-components\nversion 1\n");
     series_certificate_text("source", source);
     series_certificate_text("answer", answer);
+    if (lt.trial) {
+        series_certificate_text("coordinates", lt.trial);
+        series_certificate_text("choice", lt.trial_choice);
+    }
     for (int k = 0; k < 3; k++) {
         int count = 0;
         for (const LtHint *h = lt.hint; h; h = h->next) count += h->label == label[k];
@@ -317611,7 +317813,7 @@ static void lt_prepare(void) {
         }
         /* Tra due numeri: se è falso, nessun punto soddisfa le ipotesi. */
         int s = frac_sign(q);
-        if (c->relation == 'n' ? !s : c->relation == 'l' || c->relation == 'g' ? s < 0 : s <= 0) lt_stop("a hypothesis between two numbers is false", 0);
+        if (c->relation == '=' ? s : c->relation == 'n' ? !s : c->relation == 'l' || c->relation == 'g' ? s < 0 : s <= 0) lt_stop("a hypothesis between two numbers is false", 0);
     }
     for (int k = 0; k < lt.dimension && lt.curved && lt_running(); k++) lt_curve_value(k);
     lt.placing = lt.curved;
@@ -317649,11 +317851,9 @@ static int lt_defined(void) {
     return lt_running();
 }
 
-/* Tra una componente e l'altra gli atomi si possono buttare: servono a una
- * componente per volta, e quelli dei campi qualsiasi sono molti. Ritorna 0
- * se il calcolo si ferma. */
-static int lt_next_component(void) {
-    if (lt.atoms <= LT_ATOMS / 2) return lt_running();
+/* Butta gli atomi e le componenti, e rilegge le condizioni. Ritorna 0 se una
+ * base usata può essere zero, o se il calcolo si ferma. */
+static int lt_restart(void) {
     if (!lt_defined()) return 0;
     lt_collect_hints();
     lt.atoms = lt.bases = lt.calls = lt.facts = 0;
@@ -317663,12 +317863,89 @@ static int lt_next_component(void) {
     return lt_running();
 }
 
+/* Tra una componente e l'altra gli atomi si possono buttare: servono a una
+ * componente per volta, e quelli dei campi qualsiasi sono molti. Ritorna 0
+ * se il calcolo si ferma. */
+static int lt_next_component(void) { return lt.atoms <= LT_ATOMS / 2 ? lt_running() : lt_restart(); }
+
+/* Gli oggetti dell'enunciato che un esempio deve scegliere (715d): i vettori, i
+ * tensori con due indici e le funzioni che stanno nelle equazioni tra le
+ * ipotesi. variants è quanti modi ci sono di sceglierli, e solved è una scelta
+ * che un'equazione impone, per esempio K = -1. */
+#define LT_UNKNOWNS 3
+#define LT_CHOICE 2048
+static struct {
+    int count, variants;
+    struct { char name[20]; int slots, up, antisymmetric; } object[LT_UNKNOWNS];
+    char solved[512];
+} lt_unknown;
+
+/* Se in un'equazione che non torna, gap = 0, compare al primo grado una lettera o
+ * una funzione non derivata, il suo valore si ricava: a K + b = 0 dà K = -b/a.
+ * Una funzione può valere un'espressione delle coordinate, una lettera solo un
+ * numero. Scrive la scelta in lt_unknown.solved. */
+static void lt_solve_unknown(LtValue gap) {
+    for (int at = 0, atoms = lt.atoms; at < atoms && !lt_unknown.solved[0] && lt_running(); at++) {
+        const LtAtom *a = &lt.atom[at];
+        int symbol = a->kind == LT_A_LETTER ? a->symbol : a->kind == LT_A_MAP ? lt.call[a->call].symbol : -1, plain = 1;
+        if (symbol < 0 || lt.symbol[symbol].coordinate >= 0 || (a->kind == LT_A_MAP && !lt.symbol[symbol].whole)) continue;
+        for (int k = 0; k < lt.dimension && a->kind == LT_A_MAP; k++) plain &= !a->order[k];
+        if (!plain || !lt.trial || qp_degree_in(gap.num, at) != 1) continue;
+        LtValue v = lt_mul(lt_scale(lt_whole(qp_coefficient(gap.num, at, 0)), frac_int(-1)), lt_inverse(lt_whole(qp_coefficient(gap.num, at, 1))));
+        Frac q;
+        /* Nel valore restano solo le coordinate e le loro funzioni. */
+        for (int b = 0; b < lt.atoms; b++) {
+            const LtAtom *c = &lt.atom[b];
+            int uses = qp_degree_in(v.num, b) > 0;
+            for (int j = 0; j < lt.bases; j++) uses |= v.e[j] && qp_degree_in(lt.base[j], b) > 0;
+            if (uses && (c->kind == LT_A_FIELD || c->kind == LT_A_MAP || (c->kind == LT_A_LETTER && lt.symbol[c->symbol].coordinate < 0))) plain = 0;
+        }
+        if (!plain || !lt_running() || (a->kind == LT_A_LETTER && !lt_rational(&v, &q))) continue;
+        text_add(lt_unknown.solved, sizeof lt_unknown.solved, "%s = ", lt.symbol[symbol].text);
+        lt_value_text(v, lt_unknown.solved, sizeof lt_unknown.solved);
+    }
+}
+
+/* Prepara il calcolo in un esempio. Le scelte devono valere in tutto
+ * \mathbb{R}^{n}, perché l'enunciato parla di metriche, funzioni e tensori
+ * definiti lì: f = 1/(y^{2} + z^{2}) non è una funzione di C^{\infty}, e non
+ * smentisce niente. Perciò le condizioni entrano solo dopo. Anche le equazioni
+ * tra le ipotesi devono valere in ogni punto; se una non torna,
+ * lt_solve_unknown prova a ricavarne una scelta. */
+static void lt_everywhere(void) {
+    int conditions = lt.conditions;
+    LtIndices origin = lt_fresh();
+    LtMatrix m;
+    lt.conditions = 0;
+    lt_prepare();
+    for (int f = 0; f < lt.chosen; f++) {
+        int at[LT_SLOTS] = {0}, s;
+        do {
+            lt_component(f, at);
+            for (s = lt.field[f].slots - 1; s >= 0 && ++at[s] == lt.dimension; s--) at[s] = 0;
+        } while (s >= 0 && lt_running());
+    }
+    for (int i = 0; i < lt.symbols && lt_running(); i++) if (lt.symbol[i].choice) lt_value(lt.symbol[i].choice, &origin);
+    for (int i = 0; i < lt.dimension; i++) for (int j = 0; j < lt.dimension; j++) m[i][j] = lt_metric(0, i, j);
+    if (lt_running()) lt_inverse(lt_determinant((const LtValue (*)[LT_DIMENSION])m));
+    for (int h = 0; h < lt.equations && lt_running(); h++) {
+        const LtExpr *a = lt.equation[h].a, *b = lt.equation[h].b, *shape = lt_is_zero(a) ? b : a;
+        LtIndices env = lt_fresh();
+        do {
+            LtValue gap = lt_add(lt_value(a, &env), lt_value(b, &env), frac_int(-1));
+            if (gap.num.count && lt_running()) { lt_solve_unknown(gap); lt_stop("the example does not satisfy the equations in the hypotheses", 0); }
+        } while (lt_running() && lt_next(shape, &env));
+    }
+    lt.conditions = conditions;
+    lt_restart();
+}
+
 /* Un tentativo con le unità già note: calcola le uguaglianze o la richiesta,
  * e scrive la risposta. Ritorna 1 se il verdetto è deciso; *point e
  * *difference servono solo a una falsità. */
 static int lt_decide(char *answer, size_t size, LtPoint *point, int *refuted) {
-    lt_prepare();
     *refuted = 0;
+    if (lt.trial) lt_everywhere(); else lt_prepare();
     if (lt.request) {
         const LtExpr *e = lt.left[0];
         LtIndices env = lt_fresh();
@@ -317712,7 +317989,7 @@ static int lt_decide(char *answer, size_t size, LtPoint *point, int *refuted) {
             for (int i = 0; i < shape->frees; i++) if (shape->free[i].index < LT_SYMBOLS) {
                 int index = shape->free[i].index;
                 cert_add(" %d", env.at[index] + 1);
-                text_add(answer, size, ", %s = ", lt.symbol[index].text);
+                text_add(answer, size, "%s%s = ", answer[0] ? ", " : "", lt.symbol[index].text);
                 lt_coordinate_text(answer, size, env.at[index], (int)(lt.numbered >> index & 1));
             }
             cert_add("\n");
@@ -317755,19 +318032,1788 @@ static int uses_coordinate_tensors(const char *formula) {
     return 0;
 }
 
-/* Decide un enunciato sui tensori in coordinate, o risponde a una richiesta,
- * in *verdict. Ritorna 0 se l'enunciato non è di questa famiglia. */
-static int prove_coordinate_tensors(const char *source, Verdict *verdict) {
-    static char answer[65536], reason[1024];
-    if (!uses_coordinate_tensors(source)) return 0;
-    if (strlen(source) >= MAX_FORMULA) { *verdict = (Verdict){.outcome = NOT_PROVED, .reason = "the statement is too long" RESOURCE_LIMIT(RESOURCE_LENGTH)}; return 1; }
+/* =============================================================================
+ * 713. IDENTITÀ TRA TENSORI IN OGNI DIMENSIONE: I TERMINI
+ * ============================================================================
+ *
+ * A che cosa serve. \nabla_{k} g_{ij} = 0, R_{ijkl} = R_{klij} e le identità di
+ * Bianchi valgono per ogni metrica e per ogni n: nessun conto su componenti
+ * le dimostra, perché le componenti di una dimensione non dicono niente delle
+ * altre. La famiglia è
+ *
+ *     \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \land ipotesi \implies tesi)
+ *
+ * con una metrica qualsiasi, tensori e funzioni qualsiasi, simmetrie,
+ * definizioni ed equazioni tra le ipotesi, e uguaglianze nella tesi.
+ *
+ * Il metodo. Si sviluppa tutto in somme di prodotti di pochi fattori: le
+ * derivate parziali della metrica, i tensori e le loro derivate parziali, le
+ * funzioni. Un prodotto con gli indici sommati è un grafo: i fattori sono i
+ * nodi, ogni coppia di indici sommati è un filo tra due posti, un indice
+ * libero è un filo che esce. La metrica non derivata non è un nodo: è il
+ * filo stesso. Un filo tra due posti in basso è g^{ab}, tra due posti in alto
+ * è g_{ab}, tra uno in alto e uno in basso è \delta. Così alzare e abbassare
+ * indici non cambia il grafo, e g^{ij} g_{jk} = \delta^{i}{}_{k} è vera per
+ * costruzione. Un filo chiuso su sé stesso è \delta^{i}{}_{i} = n.
+ *
+ * Insegnante. Perché decide. Due prodotti con lo stesso grafo, a meno
+ * dell'ordine dei fattori e delle simmetrie dei loro indici, sono la stessa
+ * funzione in ogni dimensione: rinominare gli indici sommati non cambia una
+ * somma. Allora se i coefficienti della differenza dei due membri, polinomi in
+ * n, sono tutti zero, l'identità vale per ogni n. Viceversa in un punto si
+ * possono scegliere a piacere i valori delle derivate parziali, e grafi
+ * diversi sono funzioni linearmente indipendenti appena n non è più piccolo
+ * del numero dei fili (è il primo teorema fondamentale sugli invarianti): una
+ * differenza che resta è diversa da zero per n grande. L'uguaglianza può
+ * però valere in una dimensione piccola, e per dire FALSO serve sempre un
+ * esempio (715d).
+ *
+ * 713a. I dati
+ */
+
+#define LT_NODES 10         /* fattori di un prodotto */
+#define LT_ENDS 56          /* estremi dei suoi fili */
+#define LT_ORDER 4          /* derivate di un fattore */
+#define LT_DEGREE 12        /* grado nella dimensione di un denominatore */
+#define LT_PILE 60000       /* termini di una somma */
+#define LT_EFFORT 60000000LL   /* passi del riordino dei grafi, per enunciato */
+
+/* Le specie dei nodi che non sono tensori dell'enunciato: una derivata della
+ * metrica, il logaritmo del suo determinante, e una lettera o una funzione,
+ * di posto s tra i simboli, che vale LT_N_SCALAR - s. Un tensore è il suo
+ * posto tra i campi. */
+enum { LT_N_METRIC = -1, LT_N_LOG = -2, LT_N_SCALAR = -3 };
+
+/* Un termine: k n^{size} |g|^{volume} per i fattori kind[], derivati order[]
+ * volte. Gli estremi si numerano: prima gli indici liberi, poi i posti di
+ * ogni nodo, quelli suoi e quelli delle derivate. mate[e] è l'altro estremo
+ * del filo di e. */
+typedef struct {
+    Frac k, volume;
+    int size, nodes;
+    short kind[LT_NODES];
+    signed char order[LT_NODES], mate[LT_ENDS];
+} LtTerm;
+
+/* Un polinomio nella dimensione n. */
+typedef struct { int degree; Frac c[LT_DEGREE + 1]; } LtDim;
+
+/* Una somma di termini con gli stessi indici liberi end[], in ordine di
+ * lettera, divisa per il polinomio below. */
+typedef struct {
+    int outer, count;
+    LtSlot end[2 * LT_LIST + 1];
+    LtTerm *t;
+    LtDim below;
+} LtWired;
+
+/* Uno scambio dei posti di un nodo: al posto p va quello che era in slot[p], e
+ * il valore si moltiplica per sign. */
+typedef struct { signed char slot[LT_SLOTS + LT_ORDER], sign; } LtTurn;
+
+/* Gli scambi di una specie di nodo; zero dice che le simmetrie dichiarate
+ * annullano il tensore. */
+typedef struct LtTurns { struct LtTurns *next; int kind, order, count, zero; LtTurn *turn; } LtTurns;
+
+/* Una somma in costruzione: i termini, in forma canonica, e la tavola che ne
+ * ritrova uno dal suo grafo. */
+typedef struct { LtTerm *t; int count, room, *slot, slots; } LtPile;
+
+/* Come si uniscono i fili degli indici con lo stesso nome: le coppie, e da
+ * dove viene ogni indice che resta. */
+typedef struct { int pairs, pair[LT_LIST + 1][2], outer, from[2 * LT_LIST + 1]; LtSlot end[2 * LT_LIST + 1]; } LtPlan;
+
+/* Ciò che dura quanto l'enunciato: gli scambi e i valori dei campi già
+ * sviluppati, i passi fatti, il segno noto del determinante della metrica. */
+static struct {
+    LtTurns *turns;
+    LtWired *field[LT_FIELDS];
+    long long effort;
+    int volume_sign;
+} lt_graph;
+
+/* I posti di un nodo, e gli estremi di un termine. */
+static int lt_width(int kind, int order) { return order + (kind >= 0 ? lt.field[kind].slots : kind == LT_N_METRIC ? 2 : 0); }
+static int lt_term_ends(const LtTerm *t, int outer) { for (int v = 0; v < t->nodes; v++) outer += lt_width(t->kind[v], t->order[v]); return outer; }
+
+/* Ritorna 1 se il posto slot di un nodo è in basso. */
+static int lt_low_slot(int kind, int slot) { return kind < 0 || slot >= lt.field[kind].slots || !(lt.field[kind].up >> slot & 1); }
+
+static void lt_wire(LtTerm *t, int a, int b) { t->mate[a] = (signed char)b; t->mate[b] = (signed char)a; }
+
+/* Apre un estremo nuovo, senza filo, al posto at di un termine con total
+ * estremi. */
+static void lt_open_end(LtTerm *t, int total, int at) {
+    if (total + 1 > LT_ENDS) { lt_stop("a product has too many indices", 0); return; }
+    for (int e = total; e > at; e--) t->mate[e] = t->mate[e - 1];
+    for (int e = 0; e <= total; e++) if (e != at && t->mate[e] >= at) t->mate[e]++;
+    t->mate[at] = -1;
+}
+
+/* Toglie l'estremo at, che non ha più un filo. */
+static void lt_close_end(LtTerm *t, int total, int at) {
+    for (int e = at; e < total - 1; e++) t->mate[e] = t->mate[e + 1];
+    for (int e = 0; e < total - 1; e++) if (t->mate[e] > at) t->mate[e]--;
+}
+
+/* Aggiunge in fondo un nodo, con gli estremi senza filo, e ritorna il primo. */
+static int lt_add_node(LtTerm *t, int outer, int kind, int order) {
+    int at = lt_term_ends(t, outer), width = lt_width(kind, order);
+    if (t->nodes == LT_NODES || at + width > LT_ENDS) { lt_stop("a product has too many factors", 0); return 0; }
+    t->kind[t->nodes] = (short)kind;
+    t->order[t->nodes++] = (signed char)order;
+    memset(t->mate + at, -1, (size_t)width);
+    return at;
+}
+
+/* -----------------------------------------------------------------------------
+ * 713b. La forma canonica
+ *
+ * Il grafo si percorre dagli indici liberi: ogni estremo dice dove porta il
+ * suo filo, e un nodo raggiunto per la prima volta prende il numero seguente.
+ * Restano da scegliere lo scambio dei posti di ogni nodo, tra quelli delle
+ * sue simmetrie, e il nodo da cui ricominciare in un pezzo senza indici
+ * liberi. Si provano tutte le scelte, e si tiene la descrizione più piccola:
+ * è la stessa per due grafi uguali. Una descrizione che comincia già peggio
+ * della migliore si abbandona.
+ *
+ * Insegnante. Se la stessa descrizione si ottiene con segni opposti, il
+ * termine è uguale al proprio opposto, e quindi è zero: è così che
+ * S^{ij} A_{ij} = 0 con S simmetrico e A antisimmetrico.
+ */
+
+/* Gli scambi della specie kind derivata order volte: quelli generati dalle
+ * simmetrie dichiarate, per ogni ordine delle derivate, che commutano. */
+static const LtTurns *lt_turns_of(int kind, int order) {
+    static const LtTurns none = {.count = 0};
+    for (const LtTurns *g = lt_graph.turns; g; g = g->next) if (g->kind == kind && g->order == order) return g;
+    int slots = lt_width(kind, 0), orders = 1, count = 1;
+    enum { LT_OWN = 720 };
+    static LtTurn own[LT_OWN];
+    LtTurns *g = lt_keep(sizeof *g);
+    if (!g) return &none;
+    own[0] = (LtTurn){.sign = 1};
+    for (int s = 0; s < slots; s++) own[0].slot[s] = (signed char)s;
+    int symmetries = kind >= 0 ? lt.field[kind].symmetries : kind == LT_N_METRIC;
+    for (int i = 0; i < count; i++) for (int k = 0; k < symmetries; k++) {
+        LtTurn next = {.sign = (signed char)(own[i].sign * (kind >= 0 ? lt.field[kind].sign[k] : 1))};
+        for (int s = 0; s < slots; s++) next.slot[s] = own[i].slot[kind >= 0 ? lt.field[kind].swap[k][s] : 1 - s];
+        int found = 0;
+        for (int j = 0; j < count && !found; j++) if (!memcmp(own[j].slot, next.slot, sizeof next.slot)) { found = 1; g->zero |= own[j].sign != next.sign; }
+        if (!found && count < LT_OWN) own[count++] = next;
+    }
+    for (int i = 2; i <= order; i++) orders *= i;
+    g->kind = kind;
+    g->order = order;
+    g->count = count * orders;
+    if (g->count > 4000) { lt_stop("a tensor has too many symmetries and derivatives", 0); return &none; }
+    if (!(g->turn = lt_keep((size_t)g->count * sizeof *g->turn))) return &none;
+    for (int p = 0; p < orders; p++) {
+        /* La permutazione p delle derivate, dalle cifre di p. */
+        int left[LT_ORDER], rest = p;
+        signed char placed[LT_ORDER];
+        for (int i = 0; i < order; i++) left[i] = i;
+        for (int i = 0; i < order; i++) {
+            int size = order - i, at = rest % size;
+            rest /= size;
+            placed[i] = (signed char)(slots + left[at]);
+            for (int j = at; j < size - 1; j++) left[j] = left[j + 1];
+        }
+        for (int i = 0; i < count; i++) {
+            LtTurn *t = &g->turn[p * count + i];
+            *t = own[i];
+            memcpy(t->slot + slots, placed, (size_t)order);
+        }
+    }
+    g->next = lt_graph.turns;
+    return lt_graph.turns = g;
+}
+
+/* Lo stato della ricerca: la scelta in corso e la migliore trovata. */
+typedef struct {
+    const LtTerm *t;
+    int outer, count, found, version, zero, sign;
+    int first[LT_NODES], owner[LT_ENDS], width[LT_NODES];
+    const LtTurns *turns[LT_NODES];
+    int node[LT_NODES], place[LT_NODES], base[LT_NODES + 1], best_node[LT_NODES];
+    const LtTurn *turn[LT_NODES], *best_turn[LT_NODES];
+    short code[LT_ENDS + LT_NODES], best[LT_ENDS + LT_NODES];
+} LtWalk;
+
+/* Il numero canonico dell'estremo end, di un nodo già numerato o libero. */
+static int lt_end_number(const LtWalk *w, int end) {
+    if (end < w->outer) return end;
+    int u = w->owner[end], v = w->place[u], slot = end - w->first[u], p = 0;
+    while (w->turn[v]->slot[p] != slot) p++;
+    return w->base[v] + p;
+}
+
+/* Scrive il codice al posto length; 0 se la descrizione è già peggiore.
+ * *tied vale 1 finché coincide con l'inizio della migliore. */
+static int lt_emit(LtWalk *w, int length, int code, int *tied) {
+    w->code[length] = (short)code;
+    if (!*tied) return 1;
+    if (code > w->best[length]) return 0;
+    if (code < w->best[length]) *tied = 0;
+    return 1;
+}
+
+/* Il codice di una specie: gli indici liberi e i posti hanno codici minori. */
+static int lt_kind_code(const LtTerm *t, int v) { return 64 + 8 * (t->kind[v] + LT_SYMBOLS + 4) + t->order[v]; }
+
+static void lt_walk(LtWalk *w, int cursor, int length, int sign, int tied);
+
+/* Numera il nodo u in ogni modo, e continua. from è l'estremo da cui ci si
+ * arriva, o -1 se comincia un pezzo nuovo. */
+static void lt_visit(LtWalk *w, int u, int from, int cursor, int length, int sign, int tied) {
+    int v = w->count++;
+    w->node[v] = u;
+    w->place[u] = v;
+    w->base[v + 1] = w->base[v] + w->width[u];
+    int version = w->version;
+    for (int g = 0; g < w->turns[u]->count; g++) {
+        if (w->version != version) { tied = 1; version = w->version; }
+        int same = tied;
+        w->turn[v] = &w->turns[u]->turn[g];
+        if (from >= 0 && !lt_emit(w, length, lt_end_number(w, from), &same)) continue;
+        lt_walk(w, cursor, length + (from >= 0), sign * w->turn[v]->sign, same);
+    }
+    w->place[u] = -1;
+    w->count--;
+}
+
+static void lt_walk(LtWalk *w, int cursor, int length, int sign, int tied) {
+    const LtTerm *t = w->t;
+    if (++lt_graph.effort > LT_EFFORT) { lt_stop("the work budget for the products of the statement is exhausted" RESOURCE_LIMIT(RESOURCE_WORK), 0); return; }
+    if (cursor == w->base[w->count]) {
+        if (w->count == t->nodes) {
+            if (!w->found || !tied) {
+                memcpy(w->best, w->code, sizeof w->best);
+                memcpy(w->best_node, w->node, sizeof w->best_node);
+                memcpy(w->best_turn, w->turn, sizeof w->best_turn);
+                w->found = 1;
+                w->zero = 0;
+                w->sign = sign;
+                w->version++;
+            } else if (sign != w->sign) w->zero = 1;
+            return;
+        }
+        /* Un pezzo senza indici liberi. Due lettere uguali sono scambiabili. */
+        int version = w->version, letter = LT_FIELDS;
+        for (int u = 0; u < t->nodes; u++) {
+            if (w->place[u] >= 0 || (!w->width[u] && letter == t->kind[u])) continue;
+            if (!w->width[u]) letter = t->kind[u];
+            if (w->version != version) { tied = 1; version = w->version; }
+            int same = tied;
+            if (lt_emit(w, length, lt_kind_code(t, u), &same)) lt_visit(w, u, -1, cursor, length + 1, sign, same);
+        }
+        return;
+    }
+    int end = cursor;
+    if (cursor >= w->outer) {
+        int v = 0;
+        while (cursor >= w->base[v + 1]) v++;
+        end = w->first[w->node[v]] + w->turn[v]->slot[cursor - w->base[v]];
+    }
+    int to = t->mate[end];
+    if (to < w->outer || w->place[w->owner[to]] >= 0) {
+        if (lt_emit(w, length, lt_end_number(w, to), &tied)) lt_walk(w, cursor + 1, length + 1, sign, tied);
+    } else if (lt_emit(w, length, lt_kind_code(t, w->owner[to]), &tied)) lt_visit(w, w->owner[to], to, cursor + 1, length + 1, sign, tied);
+}
+
+/* Porta t nella forma canonica; ritorna 0 se il termine è zero. Se
+ * un'ipotesi dà la dimensione, n è quel numero. */
+static int lt_canonical(LtTerm *t, int outer) {
+    LtWalk w = {.t = t, .outer = outer};
+    for (; lt.given && t->size; t->size--) t->k = frac_mul(t->k, frac_int(lt.given));
+    LtTerm out = *t;
+    int total = outer, number[LT_ENDS];
+    if (frac_is_zero(t->k)) return 0;
+    for (int v = 0; v < t->nodes; v++) {
+        w.first[v] = total;
+        w.width[v] = lt_width(t->kind[v], t->order[v]);
+        w.place[v] = -1;
+        w.turns[v] = lt_turns_of(t->kind[v], t->order[v]);
+        if (w.turns[v]->zero) return 0;
+        for (int s = 0; s < w.width[v]; s++) w.owner[total++] = v;
+    }
+    w.base[0] = outer;
+    lt_walk(&w, 0, 0, 1, 0);
+    if (!w.found || w.zero || !lt_running()) return 0;
+
+    /* Gli estremi con i numeri della descrizione migliore. */
+    for (int e = 0; e < outer; e++) number[e] = e;
+    for (int v = 0, at = outer; v < t->nodes; at += w.width[w.best_node[v++]]) {
+        int u = w.best_node[v];
+        out.kind[v] = t->kind[u];
+        out.order[v] = t->order[u];
+        for (int p = 0; p < w.width[u]; p++) number[w.first[u] + w.best_turn[v]->slot[p]] = at + p;
+    }
+    for (int e = 0; e < total; e++) out.mate[number[e]] = (signed char)number[t->mate[e]];
+    if (w.sign < 0) out.k = frac_mul(out.k, frac_int(-1));
+    *t = out;
+    return 1;
+}
+
+/* Ritorna 1 se i due termini, canonici, differiscono solo nel coefficiente. */
+static int lt_same_graph(const LtTerm *a, const LtTerm *b, int outer) {
+    if (a->nodes != b->nodes || a->size != b->size || !frac_same(a->volume, b->volume)) return 0;
+    if (memcmp(a->kind, b->kind, (size_t)a->nodes * sizeof *a->kind) || memcmp(a->order, b->order, (size_t)a->nodes)) return 0;
+    return !memcmp(a->mate, b->mate, (size_t)lt_term_ends(a, outer));
+}
+
+/* Il posto nella tavola del termine t, che forse non c'è ancora. */
+static int lt_pile_slot(const LtPile *p, const LtTerm *t, int outer) {
+    unsigned h = (unsigned)(t->nodes * 31 + t->size);
+    for (int v = 0; v < t->nodes; v++) h = h * 1000003u + (unsigned)(t->kind[v] * 8 + t->order[v]);
+    for (int e = 0, total = lt_term_ends(t, outer); e < total; e++) h = h * 1000003u + (unsigned)t->mate[e];
+    unsigned at = (h ^ h >> 15) & (unsigned)(p->slots - 1);
+    while (p->slot[at] && !lt_same_graph(&p->t[p->slot[at] - 1], t, outer)) at = (at + 1) & (unsigned)(p->slots - 1);
+    return (int)at;
+}
+
+/* Il posto di t, già canonico, nella pila; ce lo mette con coefficiente zero
+ * se manca. Ritorna -1 se non c'è spazio. */
+static int lt_pile_find(LtPile *p, const LtTerm *t, int outer) {
+    if (2 * (p->count + 1) > p->slots) {
+        int slots = p->slots ? 2 * p->slots : 64;
+        int *wider = calloc((size_t)slots, sizeof *wider);
+        LtTerm *more = realloc(p->t, (size_t)slots / 2 * sizeof *more);
+        if (more) p->t = more;
+        if (!wider || !more || p->count >= LT_PILE) {
+            free(wider);
+            lt_stop("a sum has too many products", 0);
+            return -1;
+        }
+        free(p->slot);
+        p->slot = wider;
+        p->slots = slots;
+        for (int i = 0; i < p->count; i++) p->slot[lt_pile_slot(p, &p->t[i], outer)] = i + 1;
+    }
+    int at = lt_pile_slot(p, t, outer);
+    if (!p->slot[at]) {
+        p->t[p->count] = *t;
+        p->t[p->count].k = frac_int(0);
+        p->slot[at] = ++p->count;
+    }
+    return p->slot[at] - 1;
+}
+
+/* Aggiunge alla pila il termine t, in qualsiasi forma. */
+static void lt_pile_add(LtPile *p, LtTerm t, int outer) {
+    if (!lt_running() || !lt_canonical(&t, outer)) return;
+    int at = lt_pile_find(p, &t, outer);
+    if (at >= 0) p->t[at].k = frac_add(p->t[at].k, t.k);
+}
+
+static void lt_pile_free(LtPile *p) { free(p->t); free(p->slot); *p = (LtPile){0}; }
+
+static LtDim lt_dim_number(Frac q) { LtDim d = {.degree = 0}; for (int i = 0; i <= LT_DEGREE; i++) d.c[i] = frac_int(0); d.c[0] = q; return d; }
+
+/* La somma raccolta nella pila, nell'arena; la pila si svuota. */
+static LtWired lt_pile_value(LtPile *p, const LtPlan *plan) {
+    LtWired v = {.outer = plan->outer, .below = lt_dim_number(frac_int(1))};
+    memcpy(v.end, plan->end, sizeof v.end);
+    for (int i = 0; i < p->count; i++) if (!frac_is_zero(p->t[i].k)) p->t[v.count++] = p->t[i];
+    v.t = arena_alloc((size_t)(v.count ? v.count : 1) * sizeof *v.t);
+    if (!v.t) lt_stop(OUT_OF_MEMORY, 0);
+    if (v.t && v.count) memcpy(v.t, p->t, (size_t)v.count * sizeof *v.t); else v.count = 0;
+    lt_pile_free(p);
+    return v;
+}
+
+/* -----------------------------------------------------------------------------
+ * 713c. Le operazioni
+ *
+ * Ogni operazione produce termini con i fili ancora da unire, e un piano che
+ * vale per tutti: gli indici con lo stesso nome si uniscono, gli altri si
+ * mettono in ordine di lettera.
+ */
+
+static LtPlan lt_plan(const LtSlot *list, int count) {
+    LtPlan p = {0};
+    for (int i = 0; i < count; i++) {
+        int partner = -1;
+        for (int j = 0; j < count; j++) if (j != i && list[j].index == list[i].index) partner = j;
+        if (partner >= 0) { if (partner > i) { p.pair[p.pairs][0] = i; p.pair[p.pairs++][1] = partner; } continue; }
+        int at = p.outer++;
+        for (; at > 0 && p.end[at - 1].index > list[i].index; at--) { p.end[at] = p.end[at - 1]; p.from[at] = p.from[at - 1]; }
+        p.end[at] = list[i];
+        p.from[at] = i;
+    }
+    if (p.outer > LT_LIST) lt_stop("too many free indices", 0);
+    return p;
+}
+
+/* Unisce i fili di t, che ha count indici liberi, secondo il piano. */
+static LtTerm lt_connect(const LtPlan *p, LtTerm t, int count) {
+    int total = lt_term_ends(&t, count), number[LT_ENDS], next = 0;
+    for (int i = 0; i < p->pairs; i++) {
+        int a = p->pair[i][0], b = p->pair[i][1], to = t.mate[a], from = t.mate[b];
+        if (to == b) t.size++; else lt_wire(&t, to, from);
+    }
+    LtTerm out = t;
+    for (int i = 0; i < p->outer; i++) number[p->from[i]] = next++;
+    for (int i = count; i < total; i++) number[i] = next++;
+    for (int i = 0; i < p->outer; i++) out.mate[i] = (signed char)number[t.mate[p->from[i]]];
+    for (int i = count; i < total; i++) out.mate[number[i]] = (signed char)number[t.mate[i]];
+    return out;
+}
+
+/* Un solo termine, con gli indici liberi list[]. */
+static LtWired lt_wired_term(const LtTerm *t, const LtSlot *list, int count) {
+    LtPile pile = {0};
+    LtPlan plan = lt_plan(list, count);
+    lt_pile_add(&pile, lt_connect(&plan, *t, count), plan.outer);
+    return lt_pile_value(&pile, &plan);
+}
+
+static LtTerm lt_one(void) { return (LtTerm){.k = frac_int(1), .volume = frac_int(0)}; }
+static LtWired lt_wired_number(Frac q) { LtTerm t = lt_one(); t.k = q; return lt_wired_term(&t, NULL, 0); }
+
+/* Il filo tra due indici liberi: g_{ij}, g^{ij} o \delta^{i}{}_{j}. */
+static LtWired lt_wired_line(LtSlot a, LtSlot b) {
+    LtTerm t = lt_one();
+    LtSlot list[2] = {a, b};
+    lt_wire(&t, 0, 1);
+    return lt_wired_term(&t, list, 2);
+}
+
+/* Un nodo solo, derivato order volte, con un indice per ogni posto. */
+static LtWired lt_wired_node(int kind, int order, const LtSlot *list) {
+    LtTerm t = lt_one();
+    int width = lt_width(kind, order), at = lt_add_node(&t, width, kind, order);
+    for (int i = 0; i < width; i++) lt_wire(&t, i, at + i);
+    return lt_wired_term(&t, list, width);
+}
+
+/* a con gli indici liberi chiamati list[]: due nomi uguali si sommano. */
+static LtWired lt_wired_rename(LtWired a, const LtSlot *list) {
+    LtPile pile = {0};
+    LtPlan plan = lt_plan(list, a.outer);
+    for (int i = 0; i < a.count && lt_running(); i++) lt_pile_add(&pile, lt_connect(&plan, a.t[i], a.outer), plan.outer);
+    LtWired v = lt_pile_value(&pile, &plan);
+    v.below = a.below;
+    return v;
+}
+
+/* a con il solo indice from chiamato to. */
+static LtWired lt_wired_replace(LtWired a, int from, LtSlot to) {
+    LtSlot list[2 * LT_LIST + 1];
+    memcpy(list, a.end, sizeof list);
+    for (int i = 0; i < a.outer; i++) if (list[i].index == from) list[i] = to;
+    return lt_wired_rename(a, list);
+}
+
+static LtDim lt_dim_times(const LtDim *a, const LtDim *b) {
+    LtDim r = lt_dim_number(frac_int(0));
+    if (a->degree + b->degree > LT_DEGREE) { lt_stop("the degree in the dimension is too large", 0); return r; }
+    r.degree = a->degree + b->degree;
+    for (int i = 0; i <= a->degree; i++) for (int j = 0; j <= b->degree; j++) r.c[i + j] = frac_add(r.c[i + j], frac_mul(a->c[i], b->c[j]));
+    return r;
+}
+
+static int lt_dim_same(const LtDim *a, const LtDim *b) {
+    if (a->degree != b->degree) return 0;
+    for (int i = 0; i <= a->degree; i++) if (!frac_same(a->c[i], b->c[i])) return 0;
+    return 1;
+}
+
+/* Aggiunge alla pila a, per il polinomio p e il numero q. */
+static void lt_pile_scaled(LtPile *pile, const LtWired *a, const LtDim *p, Frac q) {
+    for (int i = 0; i < a->count; i++) for (int j = 0; j <= p->degree && lt_running(); j++) {
+        LtTerm t = a->t[i];
+        t.k = frac_mul(t.k, frac_mul(p->c[j], q));
+        t.size += j;
+        lt_pile_add(pile, t, a->outer);
+    }
+}
+
+/* a + q b. I due hanno gli stessi indici, e in un totale vuoto non contano. */
+static LtWired lt_wired_sum(LtWired a, LtWired b, Frac q) {
+    LtPile pile = {0};
+    LtPlan plan = lt_plan(a.count ? a.end : b.end, a.count ? a.outer : b.outer);
+    LtDim one = lt_dim_number(frac_int(1));
+    int same = lt_dim_same(&a.below, &b.below) || !a.count || !b.count;
+    lt_pile_scaled(&pile, &a, same ? &one : &b.below, frac_int(1));
+    lt_pile_scaled(&pile, &b, same ? &one : &a.below, q);
+    LtWired v = lt_pile_value(&pile, &plan);
+    v.below = !a.count ? b.below : same ? a.below : lt_dim_times(&a.below, &b.below);
+    return v;
+}
+
+/* Il prodotto dei termini a e b, con gli indici di a prima di quelli di b. */
+static LtTerm lt_term_product(const LtTerm *a, int outer_a, const LtTerm *b, int outer_b) {
+    LtTerm r = *a;
+    int ends_a = lt_term_ends(a, outer_a), ends_b = lt_term_ends(b, outer_b);
+    if (a->nodes + b->nodes > LT_NODES || ends_a + ends_b > LT_ENDS) { lt_stop("a product has too many factors", 0); return r; }
+    r.k = frac_mul(a->k, b->k);
+    r.volume = frac_add(a->volume, b->volume);
+    r.size += b->size;
+    for (int v = 0; v < b->nodes; v++) { r.kind[r.nodes] = b->kind[v]; r.order[r.nodes++] = b->order[v]; }
+    /* Un estremo di a o di b, nella numerazione del prodotto. */
+    for (int e = 0; e < ends_a; e++) { int m = a->mate[e]; r.mate[e < outer_a ? e : e + outer_b] = (signed char)(m < outer_a ? m : m + outer_b); }
+    for (int e = 0; e < ends_b; e++) { int m = b->mate[e]; r.mate[e < outer_b ? outer_a + e : ends_a + e] = (signed char)(m < outer_b ? outer_a + m : ends_a + m); }
+    return r;
+}
+
+static LtWired lt_wired_product(LtWired a, LtWired b) {
+    LtSlot list[4 * LT_LIST + 2];
+    LtPile pile = {0};
+    memcpy(list, a.end, (size_t)a.outer * sizeof *list);
+    memcpy(list + a.outer, b.end, (size_t)b.outer * sizeof *list);
+    LtPlan plan = lt_plan(list, a.outer + b.outer);
+    for (int i = 0; i < a.count; i++) for (int j = 0; j < b.count && lt_running(); j++) {
+        LtTerm t = lt_term_product(&a.t[i], a.outer, &b.t[j], b.outer);
+        if (lt_running()) lt_pile_add(&pile, lt_connect(&plan, t, a.outer + b.outer), plan.outer);
+    }
+    LtWired v = lt_pile_value(&pile, &plan);
+    v.below = lt_dim_times(&a.below, &b.below);
+    return v;
+}
+
+/* \partial_{k} a, con k un indice nuovo o uno di quelli di a.
+ *
+ * Insegnante. È la regola del prodotto, e anche i fili sono fattori: da
+ * g^{ab} g_{bc} = \delta^{a}{}_{c} segue \partial_{k} g^{ab} = -g^{ap} g^{bq}
+ * \partial_{k} g_{pq}, cioè un nodo nuovo in mezzo al filo. Un indice libero
+ * in alto conta come un posto in basso: il suo filo verso un posto in basso
+ * è g^{ia}. E \partial_{k} |g|^{q} = q |g|^{q} g^{ab} \partial_{k} g_{ab}, la
+ * formula di Jacobi. */
+static LtWired lt_wired_partial(LtWired a, LtSlot k) {
+    LtSlot list[2 * LT_LIST + 2];
+    LtPile pile = {0};
+    list[0] = (LtSlot){0, k.index};
+    memcpy(list + 1, a.end, (size_t)a.outer * sizeof *list);
+    LtPlan plan = lt_plan(list, a.outer + 1);
+    for (int i = 0; i < a.count && lt_running(); i++) {
+        LtTerm r = a.t[i];
+        int outer = a.outer + 1, total = lt_term_ends(&r, a.outer) + 1, low[LT_ENDS];
+        lt_open_end(&r, total - 1, 0);
+        if (!lt_running()) break;
+        for (int e = 1; e < outer; e++) low[e] = a.end[e - 1].up;
+
+        /* Ogni fattore. */
+        for (int v = 0, at = outer; v < r.nodes && lt_running(); at += lt_width(r.kind[v], r.order[v]), v++) {
+            int kind = r.kind[v], width = lt_width(kind, r.order[v]);
+            LtTerm t = r;
+            for (int s = 0; s < width; s++) low[at + s] = lt_low_slot(kind, s);
+            if (kind == LT_N_LOG) {
+                for (int s = 0; s < 3 && lt_running(); s++) lt_open_end(&t, total + s, at);
+                t.kind[v] = LT_N_METRIC;
+                t.order[v] = 1;
+                lt_wire(&t, at, at + 1);
+                lt_wire(&t, at + 2, 0);
+            } else if (kind <= LT_N_SCALAR && lt.symbol[LT_N_SCALAR - kind].kind == LT_REAL) continue;
+            else if (kind >= 0 && lt.field[kind].constant) continue;
+            else if (kind >= 0 && lt.field[kind].kind == LT_POSITION) {
+                /* \partial_{k} x^{i} = \delta^{i}{}_{k} */
+                lt_wire(&t, 0, t.mate[at]);
+                lt_close_end(&t, total, at);
+                for (int u = v; u < t.nodes - 1; u++) { t.kind[u] = t.kind[u + 1]; t.order[u] = t.order[u + 1]; }
+                t.nodes--;
+            } else {
+                if (r.order[v] == LT_ORDER) { lt_stop("a tensor has too many derivatives", 0); break; }
+                lt_open_end(&t, total, at + width);
+                t.order[v]++;
+                lt_wire(&t, at + width, 0);
+            }
+            if (lt_running()) lt_pile_add(&pile, lt_connect(&plan, t, outer), plan.outer);
+        }
+
+        /* Ogni filo che è una metrica, e la potenza del determinante. */
+        for (int e = 1; e < total && lt_running(); e++) {
+            int to = r.mate[e];
+            if (to < e || low[to] != low[e]) continue;
+            LtTerm t = r;
+            int at = lt_add_node(&t, outer, LT_N_METRIC, 1);
+            if (!lt_running()) break;
+            lt_wire(&t, e, at);
+            lt_wire(&t, to, at + 1);
+            lt_wire(&t, at + 2, 0);
+            if (low[e]) t.k = frac_mul(t.k, frac_int(-1));
+            lt_pile_add(&pile, lt_connect(&plan, t, outer), plan.outer);
+        }
+        if (!frac_is_zero(r.volume) && lt_running()) {
+            LtTerm t = r;
+            int at = lt_add_node(&t, outer, LT_N_METRIC, 1);
+            if (!lt_running()) break;
+            lt_wire(&t, at, at + 1);
+            lt_wire(&t, at + 2, 0);
+            t.k = frac_mul(t.k, r.volume);
+            lt_pile_add(&pile, lt_connect(&plan, t, outer), plan.outer);
+        }
+    }
+    LtWired v = lt_pile_value(&pile, &plan);
+    v.below = a.below;
+    return v;
+}
+
+/* =============================================================================
+ * 714. IDENTITÀ TRA TENSORI IN OGNI DIMENSIONE: LO SVILUPPO
+ * ============================================================================
+ *
+ * Le espressioni lette dal capitolo 710 diventano somme di grafi. \Gamma, R e
+ * la derivata covariante sono le loro definizioni, le stesse del capitolo 711:
+ * nessuna proprietà della curvatura è scritta qui, e le simmetrie di R_{ijkl} o
+ * le identità di Bianchi escono dallo sviluppo.
+ *
+ * 714a. La dimensione
+ *
+ * Un denominatore, o un fattore per cui si moltiplica una dimostrazione, è un
+ * polinomio p(n). Deve essere diverso da zero per ogni n ammesso dalle
+ * ipotesi.
+ *
+ * Insegnante. Le radici di un polinomio di primo coefficiente c_{d} non
+ * superano 1 + \max |c_{i} / c_{d}| (limite di Cauchy): provati gli interi
+ * fino a lì, non ce ne sono altri.
+ */
+
+static LtWired lt_wired(const LtExpr *e);
+
+static Frac lt_dim_at(const LtDim *p, int n) {
+    Frac v = frac_int(0);
+    for (int i = p->degree; i >= 0; i--) v = frac_add(frac_mul(v, frac_int(n)), p->c[i]);
+    return v;
+}
+
+/* Ritorna 1 se v è un polinomio in n, e lo mette in *p. */
+static int lt_only_dimension(const LtWired *v, LtDim *p) {
+    *p = lt_dim_number(frac_int(0));
+    if (v->outer) return 0;
+    for (int i = 0; i < v->count; i++) {
+        const LtTerm *t = &v->t[i];
+        if (t->nodes || !frac_is_zero(t->volume) || t->size > LT_DEGREE) return 0;
+        p->c[t->size] = frac_add(p->c[t->size], t->k);
+        if (t->size > p->degree) p->degree = t->size;
+    }
+    return 1;
+}
+
+/* Ritorna 1 se le condizioni che riguardano solo n valgono in n. */
+static int lt_allowed_dimension(int n) {
+    static int asking;   /* una condizione con un denominatore non aiuta sé stessa */
+    int allowed = 1;
+    if (asking) return 1;
+    asking = 1;
+    for (int i = 0; i < lt.conditions && allowed; i++) {
+        const LtCondition *c = &lt.condition[i];
+        LtDim p;
+        LtWired d = lt_wired_sum(lt_wired(c->a), lt_wired(c->b), frac_int(-1));
+        if (!lt_running() || !lt_only_dimension(&d, &p) || d.below.degree) continue;
+        int s = frac_sign(lt_dim_at(&p, n)) * frac_sign(d.below.c[0]), r = c->relation;
+        allowed = !(r == '=' ? s : r == 'n' ? !s : r == '<' ? s >= 0 : r == 'l' ? s > 0 : r == '>' ? s <= 0 : s < 0);
+    }
+    asking = 0;
+    return allowed;
+}
+
+/* Ritorna 1 se p(n) non è zero in nessuna dimensione ammessa. */
+static int lt_dim_nonzero(const LtDim *p) {
+    Frac bound = frac_int(1);
+    int d = p->degree;
+    while (d > 0 && frac_is_zero(p->c[d])) d--;
+    if (frac_is_zero(p->c[d])) return 0;
+    for (int i = 0; i < d; i++) {
+        Frac r = frac_div(p->c[i], p->c[d]);
+        if (frac_sign(r) < 0) r = frac_mul(r, frac_int(-1));
+        r = frac_add(r, frac_int(1));
+        if (frac_cmp(r, bound) > 0) bound = r;
+    }
+    if (frac_cmp(bound, frac_int(10000)) > 0) return 0;
+    for (int n = 1; frac_cmp(frac_int(n), bound) <= 0 && lt_running(); n++) if (frac_is_zero(lt_dim_at(p, n)) && lt_allowed_dimension(n)) return 0;
+    return lt_running();
+}
+
+/* -----------------------------------------------------------------------------
+ * 714b. I simboli della metrica e la derivata covariante
+ */
+
+/* Gli indici che servono a una sola operazione: numeri che nessuna lettera ha. */
+enum { LT_INNER = LT_INDICES + 100, LT_ALONG, LT_SLOT0 };
+
+static LtSlot lt_low(int index) { return (LtSlot){0, index}; }
+static LtSlot lt_high(int index) { return (LtSlot){1, index}; }
+
+/* \frac{1}{2}(\partial_{j} g_{ik} + \partial_{k} g_{ji} - \partial_{i} g_{jk}):
+ * con i in alto è \Gamma^{i}{}_{jk}, con i in basso [jk, i]. */
+static LtWired lt_wired_gamma(LtSlot i, LtSlot j, LtSlot k) {
+    LtSlot a[3] = {i, k, j}, b[3] = {j, i, k}, c[3] = {j, k, i};
+    LtWired v = lt_wired_sum(lt_wired_node(LT_N_METRIC, 1, a), lt_wired_node(LT_N_METRIC, 1, b), frac_int(1));
+    v = lt_wired_sum(v, lt_wired_node(LT_N_METRIC, 1, c), frac_int(-1));
+    return lt_wired_sum((LtWired){.below = lt_dim_number(frac_int(1))}, v, frac_div(frac_int(1), frac_int(2)));
+}
+
+/* R^{i}{}_{jkl} = \partial_{k} \Gamma^{i}{}_{lj} - \partial_{l} \Gamma^{i}{}_{kj}
+ * + \Gamma^{i}{}_{km} \Gamma^{m}{}_{lj} - \Gamma^{i}{}_{lm} \Gamma^{m}{}_{kj}. */
+static LtWired lt_wired_riemann(LtSlot i, LtSlot j, LtSlot k, LtSlot l) {
+    LtWired v = lt_wired_partial(lt_wired_gamma(i, l, j), k);
+    v = lt_wired_sum(v, lt_wired_partial(lt_wired_gamma(i, k, j), l), frac_int(-1));
+    v = lt_wired_sum(v, lt_wired_product(lt_wired_gamma(i, k, lt_low(LT_INNER)), lt_wired_gamma(lt_high(LT_INNER), l, j)), frac_int(1));
+    return lt_wired_sum(v, lt_wired_product(lt_wired_gamma(i, l, lt_low(LT_INNER)), lt_wired_gamma(lt_high(LT_INNER), k, j)), frac_int(-1));
+}
+
+/* \nabla_{k} a: la derivata parziale, più \Gamma^{i}{}_{km} per ogni indice in
+ * alto e meno \Gamma^{m}{}_{ki} per ogni indice in basso. L'indice k si unisce
+ * agli altri solo alla fine: in \nabla_{i} V^{i} è lo stesso di V. */
+static LtWired lt_wired_nabla(LtWired a, LtSlot k) {
+    LtSlot along = lt_low(LT_ALONG);
+    LtWired v = lt_wired_partial(a, along);
+    for (int s = 0; s < a.outer && lt_running(); s++) {
+        LtSlot i = a.end[s];
+        LtWired gamma = i.up ? lt_wired_gamma(i, along, lt_low(LT_INNER)) : lt_wired_gamma(lt_high(LT_INNER), along, i);
+        v = lt_wired_sum(v, lt_wired_product(gamma, lt_wired_replace(a, i.index, (LtSlot){i.up, LT_INNER})), frac_int(i.up ? 1 : -1));
+    }
+    return lt_wired_replace(v, LT_ALONG, k);
+}
+
+static LtWired lt_wired_field(int field, const LtSlot *slot);
+
+/* \mathcal{L}_{V} a = V^{m} \partial_{m} a - \partial_{m} V^{i} a^{m} +
+ * \partial_{i} V^{m} a_{m}, con un termine per ogni indice di a. */
+static LtWired lt_wired_lie(LtWired a, int field) {
+    LtSlot high = lt_high(LT_INNER), low = lt_low(LT_INNER);
+    LtWired v = lt_wired_product(lt_wired_field(field, &high), lt_wired_partial(a, low));
+    for (int s = 0; s < a.outer && lt_running(); s++) {
+        LtSlot i = a.end[s];
+        LtWired slope = i.up ? lt_wired_partial(lt_wired_field(field, &i), low) : lt_wired_partial(lt_wired_field(field, &high), i);
+        v = lt_wired_sum(v, lt_wired_product(slope, lt_wired_replace(a, i.index, (LtSlot){i.up, LT_INNER})), frac_int(i.up ? -1 : 1));
+    }
+    return v;
+}
+
+/* -----------------------------------------------------------------------------
+ * 714c. Le espressioni
+ */
+
+/* Il tensore field con gli indici slot[]. I tensori definiti si sviluppano una
+ * volta sola, con dei nomi propri per gli indici. */
+static LtWired lt_wired_field(int field, const LtSlot *slot) {
+    const LtField *f = &lt.field[field];
+    LtSlot own[LT_SLOTS];
+    for (int s = 0; s < f->slots; s++) own[s] = (LtSlot){f->up >> s & 1, LT_SLOT0 + s};
+    switch (f->kind) {
+    case LT_METRIC: case LT_INVERSE: return lt_wired_line(slot[0], slot[1]);
+    case LT_DELTA:
+        if (slot[0].up == slot[1].up) lt_stop("\\delta has one upper and one lower index in a statement for every dimension", 0);
+        return lt_wired_line(slot[0], slot[1]);
+    case LT_POSITION: case LT_ANY: return lt_wired_node(field, 0, slot);
+    case LT_GAMMA: return lt_wired_gamma(slot[0], slot[1], slot[2]);
+    case LT_RIEMANN: case LT_RICCI: case LT_SCALAR: case LT_GIVEN: break;
+    case LT_MOVED: case LT_BACK: lt_stop("a change of coordinates needs a given dimension", 0); return lt_wired_number(frac_int(0));
+    }
+    if (!lt_graph.field[field] && lt_running()) {
+        if (lt.nested > LT_FIELDS) { lt_stop("a tensor is defined through itself", 0); return lt_wired_number(frac_int(0)); }
+        lt.nested++;
+        LtWired v;
+        if (f->kind == LT_RIEMANN) v = lt_wired_riemann(own[0], own[1], own[2], own[3]);
+        else if (f->kind == LT_RICCI) v = lt_wired_riemann(lt_high(LT_ALONG), own[0], lt_low(LT_ALONG), own[1]);
+        else if (f->kind == LT_SCALAR) {
+            LtSlot pair[2] = {lt_low(LT_SLOT0), lt_low(LT_SLOT0 + 1)};
+            v = lt_wired_product(lt_wired_line(lt_high(LT_SLOT0), lt_high(LT_SLOT0 + 1)), lt_wired_riemann(lt_high(LT_ALONG), pair[0], lt_low(LT_ALONG), pair[1]));
+        } else {
+            v = lt_wired(f->rule);
+            for (int s = 0; s < f->slots; s++) v = lt_wired_replace(v, f->letter[s], own[s]);
+        }
+        lt.nested--;
+        LtWired *held = lt_keep(sizeof *held);
+        LtTerm *terms = lt_keep((size_t)(v.count + 1) * sizeof *terms);
+        if (!held || !terms || !lt_running()) return lt_wired_number(frac_int(0));
+        memcpy(terms, v.t, (size_t)v.count * sizeof *terms);
+        *held = v;
+        held->t = terms;
+        lt_graph.field[field] = held;
+    }
+    if (!lt_running()) return lt_wired_number(frac_int(0));
+    LtWired v = *lt_graph.field[field];
+    LtSlot list[2 * LT_LIST + 1];
+    memcpy(list, v.end, sizeof list);
+    if (v.count) for (int i = 0; i < v.outer; i++) list[i] = slot[v.end[i].index - LT_SLOT0];
+    return lt_wired_rename(v, list);
+}
+
+/* L'unico termine di v, se è solo k |g|^{q}, con n che non compare; NULL se
+ * non lo è. */
+static const LtTerm *lt_volume_only(const LtWired *v) {
+    return v->count == 1 && !v->outer && !v->t[0].nodes && !v->t[0].size && !v->below.degree ? &v->t[0] : NULL;
+}
+
+/* a^{q}, con q un numero: una potenza intera, o una potenza qualsiasi di |g|. */
+static LtWired lt_wired_power(LtWired a, Frac q) {
+    const LtTerm *only = lt_volume_only(&a);
+    if (only && !frac_is_zero(only->volume)) {
+        LtTerm t = *only;
+        Frac k = frac_div(only->k, a.below.c[0]);
+        if (!frac_is_int(q) && (!lt_graph.volume_sign || !frac_same(k, frac_int(1)))) { lt_stop(lt_graph.volume_sign ? "a root is taken of a power of the determinant of the metric" : "a root of the determinant of the metric needs its sign: add the condition g > 0", 1); return a; }
+        t.volume = frac_mul(t.volume, q);
+        t.k = frac_int(1);
+        for (long long i = 0, m = frac_is_int(q) ? frac_num(q) : 0; i < (m < 0 ? -m : m) && i < 64; i++) t.k = frac_mul(t.k, k);
+        if (frac_sign(q) < 0) t.k = frac_div(frac_int(1), t.k);
+        return lt_wired_term(&t, NULL, 0);
+    }
+    if (!frac_is_int(q) || frac_sign(q) < 0 || frac_cmp(q, frac_int(LT_DEGREE)) > 0) { lt_stop("in a statement for every dimension an exponent is a natural number, except on the determinant of the metric", 0); return a; }
+    LtWired v = lt_wired_number(frac_int(1));
+    for (long long i = frac_num(q); i > 0 && lt_running(); i--) v = lt_wired_product(v, a);
+    return v;
+}
+
+static LtWired lt_wired_body(const LtExpr *e) {
+    static const char not_here[] = "a statement for every dimension has only sums, products and derivatives of tensors, powers and the logarithm of the determinant of the metric";
+    LtWired zero = {.below = lt_dim_number(frac_int(1))};
+    switch (e->kind) {
+    case LT_NUMBER: return lt_wired_number(e->number);
+    case LT_LETTER: {
+        if (e->symbol != lt.size) return lt_wired_node(LT_N_SCALAR - e->symbol, 0, NULL);
+        LtTerm t = lt_one();
+        t.size = 1;
+        return lt_wired_term(&t, NULL, 0);
+    }
+    case LT_CALL:
+        if (!lt.symbol[e->symbol].whole || e->slots) { lt_stop("a function of the coordinates is quantified over C^{\\infty}(\\mathbb{R}^{n})", 0); return zero; }
+        return lt_wired_node(LT_N_SCALAR - e->symbol, 0, NULL);
+    case LT_TENSOR: return lt_wired_field(e->field, e->slot);
+    case LT_SUM: return lt_wired_sum(lt_wired(e->a), lt_wired(e->b), e->number);
+    case LT_PRODUCT: return lt_wired_product(lt_wired(e->a), lt_wired(e->b));
+    case LT_POWER: {
+        LtWired q = lt_wired(e->b);
+        LtDim p;
+        if (!lt_only_dimension(&q, &p) || p.degree || q.below.degree) { lt_stop("in a statement for every dimension an exponent is a number", 0); return zero; }
+        return lt_wired_power(lt_wired(e->a), frac_div(p.c[0], q.below.c[0]));
+    }
+    case LT_ROOT: return lt_wired_power(lt_wired(e->a), frac_div(frac_int(1), frac_int(2)));
+    case LT_QUOTIENT: {
+        LtWired a = lt_wired(e->a), b = lt_wired(e->b);
+        const LtTerm *only = lt_volume_only(&b);
+        LtDim p;
+        if (!lt_running()) return zero;
+        if (only && !frac_is_zero(only->volume)) return lt_wired_product(a, lt_wired_power(b, frac_int(-1)));
+        if (!lt_only_dimension(&b, &p)) { lt_stop("in a statement for every dimension a denominator is a polynomial in the dimension, or a power of the determinant of the metric", 0); return zero; }
+        if (!lt_dim_nonzero(&p)) { lt_stop("the hypotheses do not exclude that a denominator is zero: add a condition on the dimension", 1); return zero; }
+        LtWired up = zero;
+        LtPile pile = {0};
+        LtPlan plan = lt_plan(a.end, a.outer);
+        lt_pile_scaled(&pile, &a, &b.below, frac_int(1));
+        up = lt_pile_value(&pile, &plan);
+        up.below = lt_dim_times(&a.below, &p);
+        return up;
+    }
+    case LT_FUNCTION: {
+        LtWired a = lt_wired(e->a);
+        const LtTerm *only = lt_volume_only(&a);
+        if ((e->symbol != LT_LN && e->symbol != LT_LOG) || !only || !lt_graph.volume_sign || !frac_same(only->k, a.below.c[0])) {
+            if (lt_running()) lt_stop(!lt_graph.volume_sign && e->symbol == LT_LN ? "the logarithm of the determinant of the metric needs its sign: add the condition g > 0" : not_here, 1);
+            return zero;
+        }
+        LtWired v = lt_wired_node(LT_N_LOG, 0, NULL);
+        for (int i = 0; i < v.count; i++) v.t[i].k = frac_mul(v.t[i].k, only->volume);
+        return frac_is_zero(only->volume) ? zero : v;
+    }
+    case LT_DETERMINANT: {
+        LtTerm t = lt_one();
+        if (e->a) { lt_stop("a determinant of components needs a given dimension", 0); return zero; }
+        t.volume = frac_int(1);
+        if (lt_graph.volume_sign < 0) t.k = frac_int(-1);
+        return lt_wired_term(&t, NULL, 0);
+    }
+    case LT_PARTIAL: return lt_wired_replace(lt_wired_partial(lt_wired(e->a), lt_low(LT_ALONG)), LT_ALONG, e->slot[0]);
+    case LT_NABLA: return lt_wired_nabla(lt_wired(e->a), e->slot[0]);
+    case LT_LIE: return lt_wired_lie(lt_wired(e->a), e->field);
+    case LT_FIRST_KIND: return lt_wired_gamma(e->slot[2], e->slot[0], e->slot[1]);
+    default: lt_stop(not_here, 0); return zero;
+    }
+}
+
+/* Lo sviluppo di e. Ciò che serve solo al conto libera l'arena. */
+static LtWired lt_wired(const LtExpr *e) {
     size_t mark = arena_used;
-    const char *failure_before = failure;
+    if (!lt_running()) return (LtWired){.below = lt_dim_number(frac_int(1))};
+    LtWired v = lt_wired_body(e);
+    arena_used = mark;
+    LtTerm *t = arena_alloc((size_t)(v.count ? v.count : 1) * sizeof *t);
+    if (!t) { lt_stop(OUT_OF_MEMORY, 0); v.count = 0; }
+    if (t && v.count) memmove(t, v.t, (size_t)v.count * sizeof *t);
+    v.t = t;
+    return v;
+}
+
+/* Il segno noto di g, dalle condizioni. Se g < 0 la lettera |g| è -g. */
+static void lt_volume_condition(void) {
+    for (int i = 0; i < lt.conditions && lt_running(); i++) {
+        const LtCondition *c = &lt.condition[i];
+        LtWired d = lt_wired_sum(lt_wired(c->a), lt_wired(c->b), frac_int(-1));
+        const LtTerm *only = lt_volume_only(&d);
+        if (!only || !frac_same(only->volume, frac_int(1)) || (c->relation != '<' && c->relation != '>')) continue;
+        int sign = frac_sign(only->k) * (c->relation == '>' ? 1 : -1);
+        if (lt_graph.volume_sign && lt_graph.volume_sign != sign) { lt_stop("the conditions on the determinant of the metric exclude each other", 0); return; }
+        lt_graph.volume_sign = sign;
+        /* Le espressioni si rileggono con il segno nuovo una volta sola. */
+        break;
+    }
+    memset(lt_graph.field, 0, sizeof lt_graph.field);
+}
+
+/* =============================================================================
+ * 715. IDENTITÀ TRA TENSORI IN OGNI DIMENSIONE: LA RISPOSTA
+ * ============================================================================
+ *
+ * Se la differenza dei due membri si sviluppa in zero, la tesi è dimostrata.
+ * Altrimenti può seguire dalle equazioni tra le ipotesi (715a), oppure essere
+ * falsa, e allora si cerca una dimensione con una metrica in cui fallisce
+ * (715d).
+ *
+ * 715a. Le conseguenze delle equazioni
+ *
+ * Un'ipotesi E_{ab} = 0 dà anche M^{ab...} E_{ab} = 0, per ogni prodotto M, e le
+ * derivate covarianti \nabla_{c} E_{ab} = 0. Si cerca la tesi T tra le
+ * combinazioni di queste conseguenze:
+ *
+ *     p(n) T = \sum_{h} c_{h}(n) M_{h} \nabla ... \nabla E_{h},
+ *
+ * con p(n) diverso da zero nelle dimensioni ammesse. È la dimostrazione, e il
+ * certificato: per controllarla basta sviluppare i due membri.
+ *
+ * Come si trovano gli M. Una conseguenza serve solo se ha un prodotto in
+ * comune con T o con un'altra conseguenza. Per ogni prodotto m già incontrato e
+ * per ogni termine t di E si cercano i modi di vedere t dentro m, cioè un
+ * sottografo: ciò che resta di m è M. Le conseguenze trovate portano prodotti
+ * nuovi, e si ripete per pochi giri. Poi è un sistema lineare con
+ * coefficienti in \mathbb{Q}(n), risolto prima modulo un primo e per un n a caso, per
+ * sapere quali conseguenze servono, e poi per tutti gli n.
+ *
+ * Insegnante. In un punto P si possono scegliere le coordinate in modo che le
+ * derivate prime della metrica siano zero in P (coordinate normali), e un
+ * tensore che è zero in un sistema di coordinate lo è in tutti. Se T ed E sono
+ * tensori, la ricerca può quindi buttare via i prodotti con un fattore
+ * \partial_{k} g_{ij}, che sono i più numerosi. Gli M trovati valgono però solo
+ * in quelle coordinate, e per averli in tutte si riscrivono come tensori: in P
+ * si ha \partial_{k} V^{i} = \nabla_{k} V^{i} e, nelle coordinate normali di
+ * Riemann,
+ *
+ *     \partial_{k} \partial_{l} g_{ij} = -\frac{1}{3}(R_{ikjl} + R_{iljk}).
+ *
+ * Le derivate più alte non si riscrivono, e quei prodotti si lasciano. Se così
+ * non basta si riprova con lo sviluppo intero. È solo una ricerca: il
+ * certificato si controlla sempre con lo sviluppo intero.
+ */
+
+#define LT_RELATIONS 36     /* equazioni e loro derivate */
+#define LT_INSTANCES 500    /* conseguenze di cui si cerca una combinazione */
+#define LT_ROUNDS 3
+#define LT_USED 40          /* conseguenze di una dimostrazione */
+#define LT_PRIME 2305843009213693951ULL   /* 2^{61} - 1, che è primo */
+enum { LT_EDGE = LT_SLOT0 + 100 };        /* gli indici delle equazioni e delle loro derivate */
+
+/* Un'equazione, il suo membro sinistro meno il destro, derivata order volte.
+ * Gli indici liberi si chiamano LT_EDGE + j per le derivate, e LT_EDGE + 8 + s
+ * per la lettera s dell'equazione. seen è quanti prodotti sono già stati
+ * confrontati con lei, contexts gli M già provati. */
+typedef struct { int equation, order, seen; LtWired v; LtPile contexts; } LtRelation;
+
+/* Un coefficiente di una conseguenza: value n^{size}, per il prodotto row. */
+typedef struct { int row, size; unsigned long long value; } LtEntry;
+typedef struct { int relation, count; LtTerm context; LtEntry *entry; } LtInstance;
+
+/* Una conseguenza usata da una dimostrazione, con il suo coefficiente. */
+typedef struct { int relation; LtTerm context; LtDim coefficient; } LtUse;
+
+/* La ricerca per un'uguaglianza della tesi. */
+static struct {
+    int relations, instances, reduced;
+    LtRelation relation[LT_RELATIONS];
+    LtInstance instance[LT_INSTANCES];
+    LtPile rows;
+    LtWired goal;
+    LtInstance target;
+} lt_hunt;
+
+static unsigned long long lt_mod_mul(unsigned long long a, unsigned long long b) { return (unsigned long long)((unsigned __int128)a * b % LT_PRIME); }
+static unsigned long long lt_mod_sub(unsigned long long a, unsigned long long b) { return a >= b ? a - b : a + LT_PRIME - b; }
+static unsigned long long lt_mod_power(unsigned long long a, unsigned long long e) {
+    unsigned long long r = 1;
+    for (; e; e >>= 1, a = lt_mod_mul(a, a)) if (e & 1) r = lt_mod_mul(r, a);
+    return r;
+}
+static unsigned long long lt_mod_inverse(unsigned long long a) { return lt_mod_power(a, LT_PRIME - 2); }
+
+/* q modulo il primo; numeratore e denominatore devono stare in 60 bit. */
+static unsigned long long lt_mod_of(Frac q) {
+    Frac limit = frac_int(1LL << 60);
+    long long n = 0, d = 1;
+    if (frac_cmp(q, limit) < 0 && frac_cmp(frac_neg(q), limit) < 0) { n = frac_num(q); d = frac_den(q); }
+    if (failure || (unsigned long long)d >= LT_PRIME) { lt_stop("a coefficient is too large", 0); return 0; }
+    unsigned long long m = n < 0 ? LT_PRIME - (unsigned long long)-n : (unsigned long long)n;
+    return lt_mod_mul(m % LT_PRIME, lt_mod_inverse((unsigned long long)d));
+}
+
+/* La frazione con numeratore e denominatore piccoli che vale v modulo il primo
+ * (ricostruzione razionale: l'algoritmo di Euclide fermato a metà). Un errore
+ * qui non dimostra niente: il certificato si ricontrolla con i numeri esatti. */
+static Frac lt_mod_fraction(unsigned long long v) {
+    long long r0 = (long long)LT_PRIME, r1 = (long long)v, s0 = 0, s1 = 1;
+    while (r1 > (1LL << 30)) {
+        long long q = r0 / r1, r = r0 - q * r1, s = s0 - q * s1;
+        r0 = r1; r1 = r; s0 = s1; s1 = s;
+    }
+    return s1 < 0 ? frac_div(frac_int(-r1), frac_int(-s1)) : frac_div(frac_int(r1), frac_int(s1));
+}
+
+/* Ritorna 1 se t ha una derivata prima della metrica. */
+static int lt_has_slope(const LtTerm *t) {
+    for (int v = 0; v < t->nodes; v++) if (t->kind[v] == LT_N_METRIC && t->order[v] == 1) return 1;
+    return 0;
+}
+
+/* Il posto del grafo di t tra i prodotti incontrati, senza guardare n. */
+static int lt_row_of(LtTerm t) { t.size = 0; return lt_pile_find(&lt_hunt.rows, &t, lt_hunt.goal.outer); }
+
+/* I coefficienti di una somma già sviluppata. */
+static void lt_entries(LtInstance *x, const LtWired *v) {
+    x->entry = lt_keep((size_t)(v->count + 1) * sizeof *x->entry);
+    if (!x->entry) return;
+    for (int i = 0; i < v->count && lt_running(); i++) {
+        if (lt_hunt.reduced && lt_has_slope(&v->t[i])) continue;
+        int row = lt_row_of(v->t[i]);
+        if (row >= 0) x->entry[x->count++] = (LtEntry){row, v->t[i].size, lt_mod_of(v->t[i].k)};
+    }
+}
+
+/* Il contesto context, con gli indici della relazione e poi quelli della
+ * tesi, moltiplicato per la relazione. */
+static LtWired lt_wired_context(const LtTerm *context, const LtRelation *r) {
+    LtWired m = {.outer = r->v.outer + lt_hunt.goal.outer, .count = 1, .below = lt_dim_number(frac_int(1))};
+    LtTerm copy = *context;
+    memcpy(m.end, r->v.end, (size_t)r->v.outer * sizeof *m.end);
+    memcpy(m.end + r->v.outer, lt_hunt.goal.end, (size_t)lt_hunt.goal.outer * sizeof *m.end);
+    m.t = &copy;
+    LtWired v = r->v;
+    v.below = lt_dim_number(frac_int(1));
+    return lt_wired_product(m, v);
+}
+
+/* 1 se t si sa riscrivere come tensore, quando reduced vale 1. */
+static int lt_rewritable(const LtTerm *t) {
+    for (int v = 0; v < t->nodes; v++) {
+        int most = t->kind[v] == LT_N_METRIC || !lt_width(t->kind[v], 0) ? 2 : 1;
+        if (t->order[v] > most) return 0;
+    }
+    return 1;
+}
+
+/* Prova il contesto t: se è nuovo, la sua conseguenza entra nell'elenco. */
+static void lt_try_context(int relation, LtTerm t) {
+    LtRelation *r = &lt_hunt.relation[relation];
+    int outer = r->v.outer + lt_hunt.goal.outer, known = r->contexts.count;
+    if (lt_hunt.instances == LT_INSTANCES || !lt_running() || (lt_hunt.reduced && !lt_rewritable(&t)) || !lt_canonical(&t, outer)) return;
+    t.k = frac_int(1);
+    lt_pile_find(&r->contexts, &t, outer);
+    if (r->contexts.count == known || !lt_running()) return;
+    size_t mark = arena_used;
+    LtInstance *x = &lt_hunt.instance[lt_hunt.instances];
+    *x = (LtInstance){.relation = relation, .context = t};
+    LtWired v = lt_wired_context(&t, r);
+    lt_entries(x, &v);
+    if (x->count) lt_hunt.instances++;
+    arena_used = mark;
+}
+
+/* Un modo di vedere il termine t della relazione dentro il prodotto m: i nodi
+ * già scelti, e dove va ogni estremo dei nodi di t. */
+typedef struct {
+    int relation, taken;
+    const LtTerm *t, *m;
+    int first_t[LT_NODES], first_m[LT_NODES], image[LT_ENDS];
+} LtFit;
+
+/* Ciò che resta di m, con i fili di t che non toccano nodi ancora da mettere:
+ * line è il prossimo indice libero di t da guardare. Un filo di t tra due
+ * indici liberi è una metrica: o taglia un filo di ciò che resta, o si chiude
+ * su sé stesso. */
+static void lt_fit_lines(const LtFit *f, LtTerm context, int line) {
+    int outer = lt_hunt.relation[f->relation].v.outer;
+    while (line < outer && !(f->t->mate[line] < outer && f->t->mate[line] > line)) line++;
+    if (line == outer) { lt_try_context(f->relation, context); return; }
+    int to = f->t->mate[line], total = lt_term_ends(&context, outer + lt_hunt.goal.outer);
+    LtTerm next = context;
+    lt_wire(&next, line, to);
+    lt_fit_lines(f, next, line + 1);
+    for (int e = 0; e < total && lt_running(); e++) {
+        if (context.mate[e] < 0) continue;
+        next = context;
+        lt_wire(&next, line, e);
+        lt_wire(&next, to, context.mate[e]);
+        lt_fit_lines(f, next, line + 1);
+    }
+}
+
+/* Sceglie l'immagine del nodo v di t e dei seguenti. */
+static void lt_fit_node(LtFit *f, int v) {
+    const LtTerm *t = f->t, *m = f->m;
+    int outer = lt_hunt.relation[f->relation].v.outer, goal = lt_hunt.goal.outer;
+    if (!lt_running() || lt_hunt.instances == LT_INSTANCES) return;
+    if (v < t->nodes) {
+        int width = lt_width(t->kind[v], t->order[v]);
+        for (int u = 0; u < m->nodes; u++) {
+            if (f->taken >> u & 1 || m->kind[u] != t->kind[v] || m->order[u] != t->order[v]) continue;
+            const LtTurns *turns = lt_turns_of(t->kind[v], t->order[v]);
+            for (int g = 0; g < turns->count; g++) {
+                int fits = 1;
+                for (int s = 0; s < width; s++) f->image[f->first_t[v] + s] = f->first_m[u] + turns->turn[g].slot[s];
+                /* I fili interni di t verso i nodi già messi sono fili di m. */
+                for (int s = 0; s < width && fits; s++) {
+                    int e = f->first_t[v] + s, to = t->mate[e];
+                    if (to >= outer && to < f->first_t[v] + width) fits = m->mate[f->image[e]] == f->image[to];
+                }
+                if (!fits) continue;
+                f->taken |= 1 << u;
+                lt_fit_node(f, v + 1);
+                f->taken &= ~(1 << u);
+            }
+            if (!width) break;
+        }
+        return;
+    }
+
+    /* Ogni nodo di t è a posto: il resto di m, con gli estremi rinumerati. */
+    LtTerm context = {.k = frac_int(1), .volume = frac_add(m->volume, frac_mul(t->volume, frac_int(-1)))};
+    int number[LT_ENDS], total = lt_term_ends(m, goal), next = outer + goal, from[LT_ENDS];
+    memset(context.mate, -1, sizeof context.mate);
+    for (int e = 0; e < goal; e++) number[e] = outer + e;
+    for (int u = 0; u < m->nodes; u++) {
+        int width = lt_width(m->kind[u], m->order[u]);
+        for (int s = 0; s < width; s++) number[f->first_m[u] + s] = f->taken >> u & 1 ? -1 : next + s;
+        if (f->taken >> u & 1) continue;
+        next += width;
+        context.kind[context.nodes] = m->kind[u];
+        context.order[context.nodes++] = m->order[u];
+    }
+    if (next > LT_ENDS) return;
+    for (int e = 0; e < total; e++) from[e] = -1;
+    for (int e = 0; e < outer; e++) if (t->mate[e] >= outer) from[f->image[(int)t->mate[e]]] = e;
+    for (int e = 0; e < total; e++) {
+        int a = number[e] >= 0 ? number[e] : from[e], to = m->mate[e], b = number[to] >= 0 ? number[to] : from[to];
+        if (a >= 0 && b >= 0) context.mate[a] = (signed char)b;
+    }
+    lt_fit_lines(f, context, 0);
+}
+
+/* Confronta la relazione con i prodotti che non ha ancora visto. */
+static void lt_fit_all(int relation) {
+    LtRelation *r = &lt_hunt.relation[relation];
+    int rows = lt_hunt.rows.count;
+    for (; r->seen < rows && lt_running(); r->seen++) for (int i = 0; i < r->v.count && lt_running(); i++) {
+        LtTerm m = lt_hunt.rows.t[r->seen];
+        LtFit f = {.relation = relation, .t = &r->v.t[i], .m = &m};
+        for (int v = 0, at = r->v.outer; v < f.t->nodes; at += lt_width(f.t->kind[v], f.t->order[v]), v++) f.first_t[v] = at;
+        for (int v = 0, at = lt_hunt.goal.outer; v < m.nodes; at += lt_width(m.kind[v], m.order[v]), v++) f.first_m[v] = at;
+        lt_fit_node(&f, 0);
+    }
+}
+
+/* Le equazioni, ognuna derivata order volte, con i nomi propri degli indici. */
+static void lt_add_relations(int order) {
+    for (int h = 0; h < lt.equations && lt_running(); h++) {
+        const LtCondition *c = &lt.equation[h];
+        const LtExpr *shape = lt_is_zero(c->a) ? c->b : c->a;
+        int tensor = c->a->tensorial & c->b->tensorial & 1;
+        if (lt_hunt.relations == LT_RELATIONS || (!tensor && order > 1)) continue;
+        LtWired v = lt_wired_sum(lt_wired(c->a), lt_wired(c->b), frac_int(-1));
+        for (int s = 0; s < shape->frees; s++) v = lt_wired_replace(v, shape->free[s].index, (LtSlot){shape->free[s].up, LT_EDGE + 8 + s});
+        for (int j = 0; j < order && lt_running(); j++) v = tensor ? lt_wired_nabla(v, lt_low(LT_EDGE + j)) : lt_wired_partial(v, lt_low(LT_EDGE + j));
+        if (!lt_running() || !v.count) continue;
+        LtRelation *r = &lt_hunt.relation[lt_hunt.relations++];
+        *r = (LtRelation){.equation = h, .order = order, .v = v};
+        r->v.t = lt_keep((size_t)v.count * sizeof *v.t);
+        if (!r->v.t) return;
+        r->v.count = 0;
+        for (int i = 0; i < v.count; i++) if (!lt_hunt.reduced || !lt_has_slope(&v.t[i])) r->v.t[r->v.count++] = v.t[i];
+    }
+}
+
+/* Un'eliminazione di Gauss a colonne modulo il primo. base[k] ha 1 nella riga
+ * pivot[k] e 0 in quelle dei precedenti; mix[k] la scrive con le colonne date. */
+typedef struct { int rows, columns, rank, *pivot; unsigned long long **base, **mix; } LtGauss;
+
+/* Riduce la colonna v, che è la numero column: ritorna 1 se è combinazione
+ * delle precedenti, con i coefficienti in w. Altrimenti la aggiunge. */
+static int lt_gauss_column(LtGauss *g, unsigned long long *v, int column, unsigned long long *w) {
+    memset(w, 0, (size_t)g->columns * sizeof *w);
+    w[column] = 1;
+    for (int k = 0; k < g->rank; k++) {
+        unsigned long long c = v[g->pivot[k]];
+        if (!c) continue;
+        for (int r = 0; r < g->rows; r++) if (g->base[k][r]) v[r] = lt_mod_sub(v[r], lt_mod_mul(c, g->base[k][r]));
+        for (int j = 0; j < column; j++) if (g->mix[k][j]) w[j] = lt_mod_sub(w[j], lt_mod_mul(c, g->mix[k][j]));
+    }
+    int at = 0;
+    while (at < g->rows && !v[at]) at++;
+    if (at == g->rows) return 1;
+    unsigned long long scale = lt_mod_inverse(v[at]);
+    g->base[g->rank] = malloc((size_t)g->rows * sizeof *v);
+    g->mix[g->rank] = malloc((size_t)g->columns * sizeof *w);
+    if (!g->base[g->rank] || !g->mix[g->rank]) { free(g->base[g->rank]); free(g->mix[g->rank]); lt_stop(OUT_OF_MEMORY, 0); return 0; }
+    for (int r = 0; r < g->rows; r++) g->base[g->rank][r] = lt_mod_mul(v[r], scale);
+    for (int j = 0; j < g->columns; j++) g->mix[g->rank][j] = lt_mod_mul(w[j], scale);
+    g->pivot[g->rank++] = at;
+    return 0;
+}
+
+static int lt_gauss_begin(LtGauss *g, int rows, int columns) {
+    *g = (LtGauss){.rows = rows, .columns = columns};
+    g->pivot = calloc((size_t)columns, sizeof *g->pivot);
+    g->base = calloc((size_t)columns, sizeof *g->base);
+    g->mix = calloc((size_t)columns, sizeof *g->mix);
+    if (!g->pivot || !g->base || !g->mix) lt_stop(OUT_OF_MEMORY, 0);
+    return lt_running();
+}
+
+static void lt_gauss_end(LtGauss *g) {
+    for (int k = 0; k < g->rank; k++) { free(g->base[k]); free(g->mix[k]); }
+    free(g->pivot);
+    free(g->base);
+    free(g->mix);
+}
+
+/* Le conseguenze che servono per un n a caso, in pick[]: ritorna quante sono,
+ * o 0 se non bastano. */
+static int lt_pick_instances(int *pick) {
+    const unsigned long long n = 1234567890123456789ULL % LT_PRIME;
+    LtGauss g;
+    int rows = lt_hunt.rows.count, columns = lt_hunt.instances + 1, picked = 0, found = 0;
+    unsigned long long *v = calloc((size_t)rows, sizeof *v), *w = calloc((size_t)columns, sizeof *w);
+    if (!v || !w) lt_stop(OUT_OF_MEMORY, 0);
+    if (lt_gauss_begin(&g, rows, columns)) for (int i = 0; i < columns && lt_running(); i++) {
+        const LtInstance *x = i == columns - 1 ? &lt_hunt.target : &lt_hunt.instance[i];
+        memset(v, 0, (size_t)rows * sizeof *v);
+        for (int k = 0; k < x->count; k++) v[x->entry[k].row] = (v[x->entry[k].row] + lt_mod_mul(x->entry[k].value, lt_mod_power(n, (unsigned long long)x->entry[k].size))) % LT_PRIME;
+        found = lt_gauss_column(&g, v, i, w) && i == columns - 1;
+    }
+    for (int i = 0; found && i < columns - 1; i++) if (w[i]) { if (picked == LT_USED) { picked = 0; break; } pick[picked++] = i; }
+    lt_gauss_end(&g);
+    free(v);
+    free(w);
+    return picked;
+}
+
+/* La combinazione per ogni n delle conseguenze pick[]: i coefficienti sono
+ * polinomi di grado minore di LT_POWERS, e *factor è p(n). Ritorna quante
+ * conseguenze usa, o 0. */
+static int lt_combine(const int *pick, int picked, LtUse *use, LtDim *factor) {
+    enum { LT_POWERS = 5, LT_SIZES = 24 };
+    int rows = 0, columns = picked * LT_POWERS + LT_POWERS, used = 0, *place = calloc((size_t)lt_hunt.rows.count * LT_SIZES, sizeof *place);
+    LtGauss g;
+    unsigned long long *v = NULL, *w = calloc((size_t)columns, sizeof *w);
+    if (!place || !w) lt_stop(OUT_OF_MEMORY, 0);
+    for (int i = 0; i <= picked && lt_running(); i++) {
+        const LtInstance *x = i == picked ? &lt_hunt.target : &lt_hunt.instance[pick[i]];
+        for (int k = 0; k < x->count; k++) for (int j = 0; j < LT_POWERS; j++) {
+            if (x->entry[k].size + j >= LT_SIZES) { lt_stop("the degree in the dimension is too large", 0); break; }
+            int *at = &place[x->entry[k].row * LT_SIZES + x->entry[k].size + j];
+            if (!*at) *at = ++rows;
+        }
+    }
+    if (lt_running() && !(v = calloc((size_t)rows, sizeof *v))) lt_stop(OUT_OF_MEMORY, 0);
+    if (lt_gauss_begin(&g, rows, columns)) for (int c = 0; c < columns && !used && lt_running(); c++) {
+        int goal = c >= picked * LT_POWERS, j = goal ? c - picked * LT_POWERS : c % LT_POWERS;
+        const LtInstance *x = goal ? &lt_hunt.target : &lt_hunt.instance[pick[c / LT_POWERS]];
+        memset(v, 0, (size_t)rows * sizeof *v);
+        for (int k = 0; k < x->count; k++) {
+            unsigned long long *cell = &v[place[x->entry[k].row * LT_SIZES + x->entry[k].size + j] - 1];
+            *cell = (*cell + x->entry[k].value) % LT_PRIME;
+        }
+        if (!lt_gauss_column(&g, v, c, w) || !goal) continue;
+        *factor = lt_dim_number(frac_int(0));
+        factor->degree = j;
+        for (int i = 0; i <= j; i++) factor->c[i] = lt_mod_fraction(w[picked * LT_POWERS + i]);
+        if (!lt_dim_nonzero(factor)) { lt_stop("the hypotheses imply the conclusion only multiplied by a polynomial in the dimension that is zero for some n: add a condition on the dimension", 0); break; }
+        for (int i = 0; i < picked; i++) {
+            LtUse u = {.relation = lt_hunt.instance[pick[i]].relation, .context = lt_hunt.instance[pick[i]].context, .coefficient = lt_dim_number(frac_int(0))};
+            for (int d = 0; d < LT_POWERS; d++) if (w[i * LT_POWERS + d]) {
+                u.coefficient.degree = d;
+                u.coefficient.c[d] = lt_mod_fraction(LT_PRIME - w[i * LT_POWERS + d]);
+            }
+            if (u.coefficient.degree || !frac_is_zero(u.coefficient.c[0])) use[used++] = u;
+        }
+    }
+    lt_gauss_end(&g);
+    free(place);
+    free(v);
+    free(w);
+    return used;
+}
+
+static void lt_hunt_end(void) {
+    for (int r = 0; r < lt_hunt.relations; r++) lt_pile_free(&lt_hunt.relation[r].contexts);
+    lt_pile_free(&lt_hunt.rows);
+}
+
+/* Cerca goal, che non è zero, tra le conseguenze delle equazioni. reduced dice
+ * che si guarda solo in coordinate normali. Ritorna quante conseguenze usa la
+ * dimostrazione, o 0; lt_hunt resta aperta, con le relazioni che use[] nomina. */
+static int lt_hunt_for(LtWired goal, int reduced, LtUse *use, LtDim *factor) {
+    int pick[LT_USED], used = 0;
+    memset(&lt_hunt, 0, sizeof lt_hunt);
+    lt_hunt.reduced = reduced;
+    lt_hunt.goal = goal;
+    lt_entries(&lt_hunt.target, &goal);
+    for (int order = 0; order <= 2 && !used && lt_running(); order++) {
+        lt_add_relations(order);
+        for (int round = 0; round < LT_ROUNDS && !used && lt_running(); round++) {
+            int before = lt_hunt.instances;
+            for (int r = 0; r < lt_hunt.relations; r++) lt_fit_all(r);
+            if (lt_hunt.instances == before) break;
+            int picked = lt_pick_instances(pick);
+            if (picked) used = lt_combine(pick, picked, use, factor);
+        }
+    }
+    return lt_running() ? used : 0;
+}
+
+/* Come sopra: prima in coordinate normali, se tutto è un tensore, e poi con lo
+ * sviluppo intero. tensor dice che la tesi è un tensore. */
+static int lt_consequence(LtWired goal, int tensor, LtUse *use, LtDim *factor) {
+    int reduced = tensor;
+    for (int h = 0; h < lt.equations; h++) reduced &= lt.equation[h].a->tensorial & lt.equation[h].b->tensorial & 1;
+    for (int f = 0; f < lt.fields; f++) reduced &= !lt.field[f].constant;   /* costante solo in queste coordinate */
+    int used = lt_hunt_for(goal, reduced, use, factor);
+    if (used || !reduced || !lt_running()) return used;
+    lt_hunt_end();
+    return lt_hunt_for(goal, 0, use, factor);
+}
+
+/* -----------------------------------------------------------------------------
+ * 715b. La scrittura dei termini
+ *
+ * Ogni filo prende una lettera. Un indice libero ha la sua; agli altri si danno
+ * lettere che l'enunciato non usa. Una metrica si scrive alzando o abbassando
+ * l'indice di un tensore non derivato, e per esteso, g^{ab}, dove non si può.
+ */
+
+/* I nomi liberi per gli indici sommati. */
+static const char *const lt_dummy_names[] = {
+    "a", "b", "c", "d", "h", "k", "l", "m", "p", "q", "r", "s", "t", "u", "v", "w", "y", "z",
+    "\\alpha", "\\beta", "\\gamma", "\\eta", "\\kappa", "\\mu", "\\nu", "\\rho", "\\sigma", "\\tau", "\\omega", "\\xi",
+};
+
+/* Il prossimo nome che l'enunciato non usa; *next avanza. */
+static const char *lt_dummy_name(int *next) {
+    const int count = (int)(sizeof lt_dummy_names / sizeof *lt_dummy_names);
+    while (*next < count && lt_find(lt_dummy_names[*next]) >= 0) (*next)++;
+    if (*next == count) { lt_stop("a product has too many indices to be written", 0); return "a"; }
+    return lt_dummy_names[(*next)++];
+}
+
+/* Aggiunge name nel gruppo di indici che si sta scrivendo, in alto o in basso;
+ * *side è il gruppo aperto, -1 se nessuno. */
+static void lt_index_text(char *text, size_t size, const char *name, int up, int *side) {
+    if (*side != up) { text_add(text, size, "%s%s", *side < 0 ? "" : "}{}", up ? "^{" : "_{"); *side = up; text_add(text, size, "%s", name); return; }
+    text_add(text, size, "%s%s", name[0] == '\\' ? "" : " ", name);
+}
+
+/* Un numero per il testo che segue: niente per 1. Ritorna 1 se ha scritto. */
+static int lt_scale_text(Frac k, char *text, size_t size) {
+    if (frac_same(k, frac_int(1))) return 0;
+    frac_latex(k, text + strlen(text), size - strlen(text));
+    return 1;
+}
+
+/* Un polinomio nella dimensione, tra parentesi se ha più termini. */
+static void lt_dim_text(const LtDim *p, char *text, size_t size) {
+    int shown = 0, terms = 0;
+    for (int i = 0; i <= p->degree; i++) terms += !frac_is_zero(p->c[i]);
+    if (terms > 1) text_add(text, size, "(");
+    for (int i = p->degree; i >= 0; i--) {
+        Frac k = p->c[i];
+        if (frac_is_zero(k)) continue;
+        if (shown || frac_sign(k) < 0) text_add(text, size, shown ? frac_sign(k) < 0 ? " - " : " + " : "-");
+        if (frac_sign(k) < 0) k = frac_neg(k);
+        int written = lt_scale_text(k, text, size);
+        if (i) text_add(text, size, "%s%s", written ? " " : "", lt.symbol[lt.size].text);
+        if (i > 1) text_add(text, size, "^{%d}", i);
+        if (!i && !written) text_add(text, size, "1");
+        shown = 1;
+    }
+    if (terms > 1) text_add(text, size, ")");
+    if (!terms) text_add(text, size, "0");
+}
+
+/* Un fattore derivato, con i nomi label[] dei suoi posti, scritto come tensore:
+ * il suo valore in coordinate normali (715a). */
+static void lt_covariant_text(const LtTerm *t, int v, const char *const *label, char *text, size_t size) {
+    if (t->kind[v] != LT_N_METRIC) { for (int s = t->order[v] - 1, own = lt_width(t->kind[v], 0); s >= 0; s--) text_add(text, size, "\\nabla_{%s} ", label[own + s]); return; }
+    text_add(text, size, "(-\\frac{1}{3} R_{%s %s %s %s} - \\frac{1}{3} R_{%s %s %s %s})", label[0], label[2], label[1], label[3], label[0], label[3], label[1], label[2]);
+}
+
+/* I fattori di t, senza il coefficiente; name[] sono i nomi degli outer indici
+ * liberi, end[] le loro posizioni. *next dice quali nomi sono già presi, e
+ * covariant se le derivate si scrivono come tensori. Ritorna 1 se ha scritto
+ * qualcosa. */
+static int lt_graph_text(const LtTerm *t, int covariant, int outer, const LtSlot *end, const char *const *name, int *next, char *text, size_t size) {
+    const char *label[LT_ENDS] = {0};
+    int up[LT_ENDS], raised[LT_ENDS] = {0}, first[LT_NODES + 1], total = outer, count = 0;
+    char metric[1024] = "";
+    for (int e = 0; e < outer; e++) { label[e] = name[e]; up[e] = !end[e].up; }   /* il filo vede l'indice dall'altra parte */
+    for (int v = 0; v < t->nodes; v++) {
+        first[v] = total;
+        for (int s = 0; s < lt_width(t->kind[v], t->order[v]); s++) {
+            up[total] = !lt_low_slot(t->kind[v], s);
+            raised[total++] = t->kind[v] >= 0 && !t->order[v];   /* si può alzare o abbassare */
+        }
+    }
+    first[t->nodes] = total;
+    for (int e = 0; e < total; e++) {
+        int to = t->mate[e];
+        if (to < e) continue;
+        int metric_here = up[e] == up[to], free_end = e < outer;
+        if (!free_end) label[e] = lt_dummy_name(next);
+        if (free_end && to < outer) {
+            /* Due indici liberi: la metrica, o \delta con l'indice in alto per primo. */
+            int side = -1, a = end[e].up || !end[to].up ? e : to, b = e + to - a;
+            char piece[128] = "";
+            text_add(piece, sizeof piece, end[a].up != end[b].up ? "\\delta" : "g");
+            lt_index_text(piece, sizeof piece, name[a], end[a].up, &side);
+            lt_index_text(piece, sizeof piece, name[b], end[b].up, &side);
+            text_add(metric, sizeof metric, "%s%s}", metric[0] ? " " : "", piece);
+            continue;
+        }
+        if (!metric_here) { label[to] = label[e]; continue; }
+        if (raised[to]) { label[to] = label[e]; up[to] = !up[to]; }
+        else if (!free_end && raised[e]) { label[to] = label[e]; up[e] = !up[e]; }
+        else {
+            /* g^{ab} tra due posti in basso, g_{ab} tra due in alto. */
+            int side = -1;
+            char piece[128] = "g";
+            label[to] = lt_dummy_name(next);
+            lt_index_text(piece, sizeof piece, label[e], !up[to], &side);
+            lt_index_text(piece, sizeof piece, label[to], !up[to], &side);
+            text_add(metric, sizeof metric, "%s%s}", metric[0] ? " " : "", piece);
+        }
+    }
+    if (!frac_is_zero(t->volume)) {
+        const char *g = lt_graph.volume_sign < 0 ? "-g" : "g";
+        if (frac_same(t->volume, frac_int(1))) text_add(text, size, "(%s)", g);
+        else if (frac_same(t->volume, frac_div(frac_int(1), frac_int(2)))) text_add(text, size, "\\sqrt{%s}", g);
+        else { text_add(text, size, "(%s)^{", g); frac_latex(t->volume, text + strlen(text), size - strlen(text)); text_add(text, size, "}"); }
+        count++;
+    }
+    if (metric[0]) { text_add(text, size, "%s%s", count ? " " : "", metric); count++; }
+    for (int v = 0; v < t->nodes; v++) {
+        int kind = t->kind[v], own = lt_width(kind, 0), side = -1;
+        if (count++) text_add(text, size, " ");
+        if (covariant && t->order[v]) { lt_covariant_text(t, v, label + first[v], text, size); if (kind == LT_N_METRIC) continue; }
+        else for (int s = own; s < own + t->order[v]; s++) text_add(text, size, "\\partial_{%s} ", label[first[v] + s]);
+        text_add(text, size, "%s", kind == LT_N_METRIC ? "g" : kind == LT_N_LOG ? lt_graph.volume_sign < 0 ? "\\ln(-g)" : "\\ln(g)"
+                 : lt.symbol[kind >= 0 ? lt.field[kind].symbol : LT_N_SCALAR - kind].text);
+        for (int s = 0; s < own; s++) lt_index_text(text, size, label[first[v] + s], up[first[v] + s], &side);
+        if (own) text_add(text, size, "}");
+    }
+    return count;
+}
+
+/* v, somma di pochi prodotti; 0 se sono più di most. */
+static int lt_wired_text(const LtWired *v, int most, char *text, size_t size) {
+    const char *name[LT_LIST];
+    if (v->count > most) return 0;
+    for (int i = 0; i < v->outer; i++) name[i] = lt.symbol[v->end[i].index].text;
+    if (v->below.degree) text_add(text, size, "\\frac{1}{"), lt_dim_text(&v->below, text, size), text_add(text, size, v->count > 1 ? "} (" : "} ");
+    for (int i = 0; i < v->count; i++) {
+        const LtTerm *t = &v->t[i];
+        Frac k = v->below.degree ? t->k : frac_div(t->k, v->below.c[0]);
+        int next = 0;
+        if (i || frac_sign(k) < 0) text_add(text, size, i ? frac_sign(k) < 0 ? " - " : " + " : "-");
+        if (frac_sign(k) < 0) k = frac_neg(k);
+        int written = lt_scale_text(k, text, size);
+        if (t->size) { text_add(text, size, "%s%s", written ? " " : "", lt.symbol[lt.size].text); written = 1; }
+        if (t->size > 1) text_add(text, size, "^{%d}", t->size);
+        char factors[4096] = "";
+        int factor = lt_graph_text(t, 0, v->outer, v->end, name, &next, factors, sizeof factors);
+        if (factor) text_add(text, size, "%s%s", written ? " " : "", factors);
+        else if (!written) text_add(text, size, "1");
+    }
+    if (v->below.degree && v->count > 1) text_add(text, size, ")");
+    if (!v->count) text_add(text, size, "0");
+    return lt_running();
+}
+
+/* -----------------------------------------------------------------------------
+ * 715c. Il certificato
+ *
+ * Porta la sorgente e, per ogni uguaglianza della tesi, il fattore p(n) e la
+ * combinazione di ipotesi: il coefficiente con i tensori per cui si
+ * moltiplica, il numero dell'equazione, quante volte è derivata, e i nomi dei
+ * suoi indici, prima quelli delle derivate e poi quelli liberi nell'ordine in
+ * cui si leggono. Per un'identità la combinazione è vuota. Il verificatore
+ * rilegge tutto e rifà lo sviluppo.
+ */
+
+static void lt_identity_begin(const char *answer) {
+    certificate_length = certificate_broken = 0;
+    cert_add("certificate tensor-identity\nversion 1\n");
+    series_certificate_text("source", lt.source);
+    series_certificate_text("answer", answer);
+    cert_add("claims %d\n", lt.request ? 0 : lt.claims);
+}
+
+/* Scrive una conseguenza usata nel certificato, e nella spiegazione. */
+static void lt_use_text(const LtUse *u) {
+    const LtRelation *r = &lt_hunt.relation[u->relation];
+    const LtCondition *c = &lt.equation[r->equation];
+    const LtExpr *shape = lt_is_zero(c->a) ? c->b : c->a;
+    int outer = r->v.outer, goal = lt_hunt.goal.outer, all = r->order + shape->frees, next = 0;
+    const char *name[2 * LT_LIST + 1];
+    LtSlot end[2 * LT_LIST + 1];
+    char factor[4096] = "", index[256] = "";
+    for (int e = 0; e < outer; e++) { name[e] = lt_dummy_name(&next); end[e] = (LtSlot){!r->v.end[e].up, 0}; }
+    for (int e = 0; e < goal; e++) { name[outer + e] = lt.symbol[lt_hunt.goal.end[e].index].text; end[outer + e] = lt_hunt.goal.end[e]; }
+
+    /* Un indice dell'equazione unito a uno della tesi, nella stessa posizione,
+     * ne prende il nome: \delta^{a}{}_{i} E_{a} si scrive E_{i}. */
+    LtTerm t = u->context;
+    int direct[LT_ENDS] = {0}, kept = 0, number[LT_ENDS];
+    LtSlot kept_end[2 * LT_LIST + 1];
+    const char *kept_name[2 * LT_LIST + 1];
+    for (int e = 0; e < outer; e++) if (t.mate[e] >= outer && t.mate[e] < outer + goal && r->v.end[e].up == end[(int)t.mate[e]].up) {
+        name[e] = name[(int)t.mate[e]];
+        direct[e] = direct[(int)t.mate[e]] = 1;
+    }
+    for (int e = 0, total = lt_term_ends(&t, outer + goal), at = 0; e < total; e++) {
+        number[e] = direct[e] ? -1 : at++;
+        if (e < outer + goal && !direct[e]) { kept_end[kept] = end[e]; kept_name[kept++] = name[e]; }
+    }
+    for (int e = 0, total = lt_term_ends(&t, outer + goal); e < total; e++) if (!direct[e]) t.mate[number[e]] = (signed char)number[(int)u->context.mate[e]];
+
+    char graph[2048] = "";
+    int graphed = lt_graph_text(&t, lt_hunt.reduced, kept, kept_end, kept_name, &next, graph, sizeof graph), unit = !u->coefficient.degree && frac_same(frac_mul(u->coefficient.c[0], u->coefficient.c[0]), frac_int(1));
+    if (!graphed || !unit) lt_dim_text(&u->coefficient, factor, sizeof factor);
+    else if (frac_sign(u->coefficient.c[0]) < 0) text_add(factor, sizeof factor, "-");
+    if (graphed) text_add(factor, sizeof factor, "%s%s", unit ? "" : " ", graph);
+
+    /* Gli indici della relazione stanno in ordine di posto: LT_EDGE + j, poi
+     * LT_EDGE + 8 + s. */
+    for (int e = 0; e < all; e++) text_add(index, sizeof index, "%s%s", e ? " " : "", name[e]);
+    if (outer != all) lt_stop("an equation loses an index in its expansion", 0);
+    const char *slope = c->a->tensorial & c->b->tensorial & 1 ? "nabla" : "partial";
+    cert_add("use %d %d %s\n", r->equation + 1, r->order, slope);
+    series_certificate_text("multiplier", factor);
+    if (all) series_certificate_text("indices", index);
+    proof_add("\\item $%s$ times ", factor);
+    if (r->order) { proof_add("the derivative $"); for (int j = 0; j < r->order; j++) proof_add("\\%s_{%s} ", slope, name[r->order - 1 - j]); proof_add("$ of "); }
+    proof_add("equation %d", r->equation + 1);
+    if (shape->frees) { proof_add(" with $"); for (int s = 0; s < shape->frees; s++) proof_add("%s%s \\to %s", s ? ",\\ " : "", lt.symbol[shape->free[s].index].text, name[r->order + s]); proof_add("$"); }
+    proof_add("\n");
+}
+
+static int lt_identity_end(const char *answer) {
+    const char *at = certificate_text, *why = NULL;
+    static char reason[256];
+    CkExpected expected = {lt.source, answer};
+    cert_add("end\n");
+    if (certificate_broken) { lt_stop("the certificate of the tensor statement is too long", 0); return 0; }
+    if (!lt_running()) return 0;
+    CkAnswer checked = ck_check_request(&at, &why, checker_steps(), &expected);
+    if (checked == CK_ACCEPTED && !*at) return 1;
+    if (checked == CK_REJECTED) unjustified_steps++;
+    snprintf(reason, sizeof reason, "the independent checker did not accept the identity: %s", why ? why : "text after the certificate");
+    lt_stop(reason, 1);
+    return 0;
+}
+
+/* Decide l'enunciato già letto per ogni dimensione. Ritorna 1 se il verdetto è
+ * deciso; *open vale 1 se resta una differenza, e allora ha senso cercare un
+ * esempio che lo smentisca. */
+static int lt_decide_every(char *answer, size_t size, int *open) {
+    static LtUse use[LT_USED];
+    lt_volume_condition();
+    if (lt.request) {
+        LtWired v = lt_wired(lt.left[0]);
+        if (!lt_running()) return 0;
+        if (!lt_wired_text(&v, 12, answer, size)) { lt_stop("the answer has no short form in the partial derivatives of the metric and of the tensors", 0); return 0; }
+        proof_add("Every index is summed or free, and $%s$ is replaced by its definition in the partial derivatives of the metric; the products that differ only in the names of the summed indices, in the order of the factors or by a declared symmetry are collected, and $\\delta^{i}{}_{i} = %s$.", "\\Gamma^{i}{}_{jk}", lt.symbol[lt.size].text);
+        lt_identity_begin(answer);
+        return lt_identity_end(answer);
+    }
+    lt_identity_begin("true");
+    for (int c = 0; c < lt.claims && lt_running(); c++) {
+        if (lt.relation[c] != '=') { lt_stop("the conclusion of a statement for every dimension is made of equalities", 0); return 0; }
+        const LtWired left = lt_wired(lt.left[c]), right = lt_wired(lt.right[c]), d = lt_wired_sum(left, right, frac_int(-1));
+        if (!lt_running()) return 0;
+        cert_add("claim %d\n", c + 1);
+        proof_add("\\medskip\\noindent Equality %d. ", c + 1);
+        if (!d.count) {
+            char text[2048] = "";
+            const LtWired *shown = left.count && left.count <= right.count ? &left : right.count ? &right : &left;
+            int brief = lt_wired_text(shown, 8, text, sizeof text);
+            if (brief && shown->count) proof_add("Both sides expand to \\[%s.\\]\n", text);
+            else if (shown->count) proof_add("Both sides expand to the same sum of %d products of partial derivatives of the metric and of the tensors.\n", shown->count);
+            else proof_add("Both sides expand to $0$.\n");
+            series_certificate_text("factor", "1");
+            cert_add("uses 0\n");
+            continue;
+        }
+        LtDim factor;
+        int used = 0;
+        if (lt.equations) used = lt_consequence(d, lt.left[c]->tensorial & lt.right[c]->tensorial & 1, use, &factor);
+        if (!used) {
+            if (lt.equations) lt_hunt_end();
+            *open = 1;
+            lt_stop(lt.equations ? "the two sides have different expansions, and the difference was not found among the consequences of the equations in the hypotheses" : "the two sides have different expansions", 0);
+            return 0;
+        }
+        /* La relazione è E per il suo denominatore, la differenza è divisa per
+         * d.below; tutto si divide per il primo coefficiente. */
+        char text[512] = "";
+        LtDim whole = lt_dim_times(&factor, &d.below);
+        LtDim lead = lt_dim_number(frac_div(frac_int(1), whole.c[whole.degree]));
+        whole = lt_dim_times(&whole, &lead);
+        for (int i = 0; i < used; i++) {
+            use[i].coefficient = lt_dim_times(&use[i].coefficient, &lt_hunt.relation[use[i].relation].v.below);
+            use[i].coefficient = lt_dim_times(&use[i].coefficient, &lead);
+        }
+        lt_dim_text(&whole, text, sizeof text);
+        series_certificate_text("factor", text);
+        cert_add("uses %d\n", used);
+        if (whole.degree) proof_add("Multiplied by $%s$, which is not zero in any dimension allowed, the", text); else proof_add("The");
+        proof_add(" difference of the two sides is the sum of these multiples of the equations in the hypotheses, each read as left side minus right side:\n\\begin{itemize}\n");
+        for (int i = 0; i < used && lt_running(); i++) lt_use_text(&use[i]);
+        proof_add("\\end{itemize}\n");
+        lt_hunt_end();
+    }
+    if (!lt_running()) return 0;
+    snprintf(answer, size, "true");
+    return lt_identity_end("true");
+}
+
+/* -----------------------------------------------------------------------------
+ * 715d. L'esempio che smentisce
+ *
+ * Lo stesso testo si rilegge in una dimensione precisa, con una metrica
+ * scelta e delle lettere per le coordinate, e lo decidono i capitoli 711 e
+ * 712: un'identità falsa è falsa in un punto di quell'esempio. Le metriche
+ * dell'elenco sono generiche nel loro genere: piatte, curve in una sola
+ * direzione, curve in tutte, con il segno di Lorentz, con la curvatura
+ * costante, e due onde: una ha R_{ij} = 0 e la curvatura diversa da zero,
+ * l'altra R = 0 e R_{ij} diverso da zero. Una condizione su n esclude le
+ * dimensioni che la negano.
+ *
+ * Un'equazione tra le ipotesi deve valere in ogni punto dell'esempio. Quasi
+ * nessun vettore la soddisfa, se è quella di un campo di Killing o di una
+ * geodetica: per i vettori si provano allora il primo e l'ultimo campo delle
+ * coordinate, che lo sono se la metrica non dipende da quella coordinata, o ne
+ * ha la prima di lunghezza 1; per un tensore con due indici la metrica, o la
+ * forma dx \wedge dy; per una funzione una coordinata o la somma dei
+ * quadrati. Uno scalare che compare al primo grado si ricava invece
+ * dall'equazione stessa (712, lt_solve_unknown).
+ */
+
+/* Le metriche, con quante coordinate; A, B, C e D stanno per i loro nomi. */
+static const struct { int dimension; const char *metric; } lt_examples[] = {
+    {2, "\\operatorname{diag}(1, 1)"},
+    {2, "\\operatorname{diag}(1, 1 + A^{2})"},
+    {2, "\\operatorname{diag}(-1, 1 + A^{2})"},
+    {2, "\\begin{pmatrix} 1 + A^{2} & A B \\\\ A B & 1 + B^{2} \\end{pmatrix}"},
+    {3, "\\operatorname{diag}(1, 1, 1)"},
+    {3, "\\operatorname{diag}(1, 1 + A^{2}, 1 + B^{2})"},
+    {3, "\\operatorname{diag}(-1, 1 + A^{2}, 1 + B^{2})"},
+    {1, "\\operatorname{diag}(1 + A^{2})"},
+    {1, "\\operatorname{diag}(-1 - A^{2})"},
+    {2, "\\operatorname{diag}(1, e^{2 A})"},
+    {2, "\\operatorname{diag}(-1, -e^{2 A})"},
+    {2, "\\begin{pmatrix} 1 & B \\\\ B & 1 + B^{2} \\end{pmatrix}"},
+    {2, "\\begin{pmatrix} B & 1 \\\\ 1 & 0 \\end{pmatrix}"},
+    {3, "\\operatorname{diag}(1, e^{2 A}, e^{2 A})"},
+    {3, "\\begin{pmatrix} B^{2} & 0 & 1 \\\\ 0 & 1 & 0 \\\\ 1 & 0 & 0 \\end{pmatrix}"},
+    {4, "\\operatorname{diag}(1, 1, 1, 1)"},
+    {4, "\\begin{pmatrix} B^{2} - C^{2} & 0 & 0 & 1 \\\\ 0 & 1 & 0 & 0 \\\\ 0 & 0 & 1 & 0 \\\\ 1 & 0 & 0 & 0 \\end{pmatrix}"},
+    {4, "\\operatorname{diag}(1, 1 + A^{2}, 1 + B^{2}, 1 + C^{2})"},
+    {4, "\\operatorname{diag}(-1, 1 + A^{2}, 1 + B^{2}, 1 + C^{2})"},
+};
+enum { LT_EXAMPLES = sizeof lt_examples / sizeof *lt_examples };
+
+/* Sceglie quattro lettere che l'enunciato appena letto non usa. */
+static int lt_example_names(char names[5]) {
+    int count = 0;
+    for (const char *p = "yztuvwpqrsabchklm"; *p && count < 4; p++) {
+        char name[2] = {*p, 0};
+        if (lt_find(name) < 0) names[count++] = *p;
+    }
+    names[count] = 0;
+    return count == 4;
+}
+
+/* 1 se in e c'è il campo field, o se field è negativo la funzione -1 - field. */
+static int lt_equation_uses(const LtExpr *e, int field) {
+    if (!e) return 0;
+    if (e->kind == LT_TENSOR ? e->field == field : e->kind == LT_CALL ? e->symbol == -1 - field : 0) return 1;
+    return lt_equation_uses(e->a, field) || lt_equation_uses(e->b, field);
+}
+
+/* Trova gli oggetti da scegliere nell'enunciato appena letto per ogni n. */
+static void lt_collect_unknowns(void) {
+    memset(&lt_unknown, 0, sizeof lt_unknown);
+    lt_unknown.variants = 1;
+    for (int k = -lt.symbols; k < lt.fields && lt_unknown.count < LT_UNKNOWNS; k++) {
+        const LtField *f = k < 0 ? NULL : &lt.field[k];
+        int used = 0, symbol = f ? f->symbol : -1 - k;
+        for (int h = 0; h < lt.equations; h++) used |= lt_equation_uses(lt.equation[h].a, k) || lt_equation_uses(lt.equation[h].b, k);
+        if (!used || (f && (f->kind != LT_ANY || f->constant || f->slots < 1 || f->slots > 2 || (f->slots == 2 && f->up % 3)))) continue;
+        int at = lt_unknown.count++;
+        snprintf(lt_unknown.object[at].name, sizeof lt_unknown.object[at].name, "%s", lt.symbol[symbol].text);
+        lt_unknown.object[at].slots = f ? f->slots : 0;
+        lt_unknown.object[at].up = f && f->up;
+        lt_unknown.object[at].antisymmetric = f && f->symmetries && f->sign[0] < 0;
+        lt_unknown.variants *= 3;
+    }
+}
+
+/* Le scelte dell'esempio k con i nomi names[] delle coordinate: la metrica, e
+ * per ogni oggetto una cifra in base 3 di variant, 0 se resta qualsiasi.
+ * Ritorna 0 se la scelta non esiste, o ripete un'altra. */
+static int lt_example_choice(int k, int variant, const char *names, char *text, size_t size) {
+    int n = lt_examples[k].dimension;
+    text[0] = 0;
+    text_add(text, size, "g_{ij} = ");
+    for (const char *p = lt_examples[k].metric; *p; p++) text_add(text, size, "%c", *p >= 'A' && *p <= 'D' ? names[*p - 'A'] : *p);
+    for (int u = 0; u < lt_unknown.count; u++, variant /= 3) {
+        int way = variant % 3, up = lt_unknown.object[u].up, slots = lt_unknown.object[u].slots;
+        const char *name = lt_unknown.object[u].name;
+        if (!way) continue;
+        if (way == 2 && (slots == 2 || (n == 1 && slots))) return 0;
+        if (!slots) {
+            /* Una coordinata, o metà della somma dei quadrati. */
+            text_add(text, size, " \\land %s = ", name);
+            if (way == 1) text_add(text, size, "%c", names[0]);
+            else for (int i = 0; i < n; i++) text_add(text, size, "%s\\frac{1}{2} %c^{2}", i ? " + " : "", names[i]);
+        } else if (slots == 1) {
+            /* Con l'indice in basso V_{i} = g_{i1}, che è lo stesso campo. */
+            text_add(text, size, " \\land %s%s", name, up ? "^{i} = (" : "_{i} = ");
+            if (!up) text_add(text, size, "g_{i%d}", way == 1 ? 1 : n);
+            for (int i = 0; i < n && up; i++) text_add(text, size, "%s%d", i ? ", " : "", i == (way == 1 ? 0 : n - 1));
+            if (up) text_add(text, size, ")");
+        } else if (!lt_unknown.object[u].antisymmetric) text_add(text, size, " \\land %s%s = g%s", name, up ? "^{ij}" : "_{ij}", up ? "^{ij}" : "_{ij}");
+        else {
+            if (n == 1) return 0;
+            text_add(text, size, " \\land %s%s = \\begin{pmatrix} ", name, up ? "^{ij}" : "_{ij}");
+            for (int i = 0; i < n; i++) for (int j = 0; j < n; j++) text_add(text, size, "%s%s", !i && j == 1 ? "1" : i == 1 && !j ? "-1" : "0", j < n - 1 ? " & " : i < n - 1 ? " \\\\ " : "");
+            text_add(text, size, " \\end{pmatrix}");
+        }
+    }
+    return 1;
+}
+
+/* -----------------------------------------------------------------------------
+ * 715e. Il verdetto
+ */
+
+/* Legge source e lo decide, in ogni dimensione oppure, se names non è NULL,
+ * nell'esempio con quelle coordinate e quelle scelte. Ritorna 1 se il
+ * verdetto è deciso; *read dice se la lettura è riuscita, *open se per ogni
+ * dimensione è rimasta una differenza. */
+static int lt_attempt(const char *source, const char *names, const char *choice, char *answer, size_t size, int *read, int *refuted, int *open) {
+    int decided = 0;
+    *read = *refuted = *open = 0;
     LtPoint *point = arena_alloc(sizeof *point);
-    int decided = 0, refuted = 0, read = 0;
-    long long limit = qp_work_limit;
+    lt_free_blocks();
     memset(&lt, 0, sizeof lt);
-    qp_order_reset();
+    memset(&lt_graph, 0, sizeof lt_graph);
     for (int turn = 0; turn < 12 && point; turn++) {
         /* Le unità e le radici delle lettere restano, il resto si rifà. */
         size_t turn_mark = arena_used;
@@ -317775,6 +319821,10 @@ static int prove_coordinate_tensors(const char *source, Verdict *verdict) {
         lt.problem = NULL;
         lt.undefined = lt.restart = lt.dimension = lt.has_metric = lt.curved = lt.reading_line = lt.marking = lt.symbols = lt.fixed_count = lt.fields = lt.conditions = 0;
         lt.claims = lt.request = lt.marks = lt.atoms = lt.bases = lt.calls = lt.facts = 0;
+        lt.every = lt.equations = lt.given = 0;
+        lt.size = -1;
+        lt.trial = names;
+        lt.trial_choice = choice;
         lt.line = NULL;
         lt.hint = NULL;
         lt.accent[0] = 0;
@@ -317784,17 +319834,55 @@ static int prove_coordinate_tensors(const char *source, Verdict *verdict) {
         memset(lt.needed, 0, sizeof lt.needed);
         failure = NULL;
         qp_work = qp_exhausted = 0;
-        qp_work_limit = 40 * QP_WORK;
+        qp_work_limit = (names ? 8 : 40) * QP_WORK;
         answer[0] = 0;
         solution_plots_clear();
         proof_reset();
-        read = lt_read(source);
-        if (!read) break;
-        decided = lt_decide(answer, sizeof answer, point, &refuted);
+        *read = lt_read(source);
+        if (!*read) break;
+        if (lt.every && !names) { decided = lt_decide_every(answer, size, open); break; }
+        decided = lt_decide(answer, size, point, refuted);
         if (!lt.restart) break;
         decided = 0;
         if (turn < 11) arena_used = turn_mark;
         point = arena_alloc(sizeof *point);
+    }
+    return decided;
+}
+
+/* Decide un enunciato sui tensori in coordinate, o risponde a una richiesta,
+ * in *verdict. Ritorna 0 se l'enunciato non è di questa famiglia. */
+static int prove_coordinate_tensors(const char *source, Verdict *verdict) {
+    static char answer[65536], reason[1024];
+    if (!uses_coordinate_tensors(source)) return 0;
+    if (strlen(source) >= MAX_FORMULA) { *verdict = (Verdict){.outcome = NOT_PROVED, .reason = "the statement is too long" RESOURCE_LIMIT(RESOURCE_LENGTH)}; return 1; }
+    size_t mark = arena_used;
+    const char *failure_before = failure;
+    int refuted, read, open;
+    long long limit = qp_work_limit;
+    static char kept[256];
+    char names[5] = "", few[5] = "", choice[LT_CHOICE] = "";
+    int example = -1;
+    qp_order_reset();
+    int decided = lt_attempt(source, NULL, NULL, answer, sizeof answer, &read, &refuted, &open);
+    if (open && lt_example_names(names)) {
+        /* Il motivo della prima lettura resta, se nessun esempio smentisce. */
+        snprintf(kept, sizeof kept, "%s", lt.problem);
+        lt_collect_unknowns();
+        for (int k = 0; k < LT_EXAMPLES && !refuted; k++) for (int variant = 0; variant < lt_unknown.variants && !refuted; variant++) {
+            size_t example_mark = arena_used;
+            snprintf(few, sizeof few, "%.*s", lt_examples[k].dimension, names);
+            if (!lt_example_choice(k, variant, names, choice, sizeof choice)) continue;
+            for (int turn = 0; turn < 4 && !refuted; turn++) {
+                lt_unknown.solved[0] = 0;
+                decided = lt_attempt(source, few, choice, answer, sizeof answer, &read, &refuted, &open) && refuted;
+                if (refuted || !lt_unknown.solved[0]) break;
+                /* Un'equazione ha detto quanto vale uno scalare: si riprova. */
+                text_add(choice, sizeof choice, " \\land %s", lt_unknown.solved);
+            }
+            if (refuted) example = k; else arena_used = example_mark;
+        }
+        if (!refuted) { lt.problem = kept; read = 1; }
     }
 
     if (!read) *verdict = (Verdict){.outcome = UNSUPPORTED, .reason = syntax_error ? syntax_error : "the statement was not read"};
@@ -317802,8 +319890,13 @@ static int prove_coordinate_tensors(const char *source, Verdict *verdict) {
         snprintf(reason, sizeof reason, "%s", lt.problem ? lt.problem : failure ? failure : syntax_error ? syntax_error
                  : "the work budget for the components of the tensors is exhausted" RESOURCE_LIMIT(RESOURCE_WORK));
         *verdict = (Verdict){.outcome = NOT_PROVED, .reason = reason};
+    } else if (lt.every && example < 0) {
+        proof_add(lt.request ? "" : "\\medskip\\noindent The expansion uses only the product rule, $\\partial_{k} g^{ij} = -g^{ia} g^{jb} \\partial_{k} g_{ab}$ and the symmetry of the derivatives, and it is the same for every number of coordinates and every metric.");
+        *verdict = (Verdict){.outcome = lt.request ? SOLVED : PROVED, .detail = lt.request ? answer : NULL, .proof = proof_text, .certificate = certificate_text,
+                             .method = "by expanding both sides in the partial derivatives of the metric, for every number of coordinates"};
     } else {
         failure = NULL;
+        if (example >= 0) proof_add("The statement is false for $%s = %d$ and $%s$. ", lt.symbol[lt.size].text, lt.dimension, choice);
         proof_add("The coordinates are $x^{i} = (");
         for (int k = 0; k < lt.dimension; k++) proof_add("%s%s", k ? ", " : "", lt.symbol[lt.coordinate[k]].text);
         proof_add(")$. ");
@@ -317834,6 +319927,18 @@ static int prove_coordinate_tensors(const char *source, Verdict *verdict) {
         else if (lt.request) proof_add("The components follow by substitution; those that are not listed are zero.");
         else if (lt.relation[0] != '=') proof_add("The difference of the two sides is a product of factors whose signs follow from the hypotheses.");
         else proof_add("For every value of the free indices the difference of the two sides, reduced to a quotient of polynomials in the letters, the functions and their derivatives with $\\sin^{2} + \\cos^{2} = 1$ and the analogous relations, has numerator $0$; the hypotheses keep every denominator different from $0$.");
+        if (example >= 0) {
+            /* La risposta comincia dalla dimensione e dalle scelte. */
+            char point[4096];
+            snprintf(point, sizeof point, "%s", answer);
+            snprintf(answer, sizeof answer, "%s = %d, (x^{1}, \\dots, x^{%s}) = (", lt.symbol[lt.size].text, lt.dimension, lt.symbol[lt.size].text);
+            for (int k = 0; k < lt.dimension; k++) text_add(answer, sizeof answer, "%s%s", k ? ", " : "", lt.symbol[lt.coordinate[k]].text);
+            text_add(answer, sizeof answer, "), ");
+            for (const char *p = choice; *p; p++) {
+                if (!strncmp(p, " \\land ", 7)) { text_add(answer, sizeof answer, ", "); p += 6; } else text_add(answer, sizeof answer, "%c", *p);
+            }
+            text_add(answer, sizeof answer, "%s%s", point[0] ? ", " : "", point);
+        }
         *verdict = (Verdict){.outcome = lt.request ? SOLVED : refuted ? REFUTED : PROVED, .detail = lt.request || refuted ? answer : NULL,
                              .proof = proof_text, .certificate = certificate_text, .method = "by computing the components in the coordinates",
                              .note = lt.request && strstr(answer, " = ") ? "the components that are not listed are zero" : NULL};
@@ -330003,13 +332108,13 @@ static Verdict prove_core_body(const Item *item) {
             return nfd_route("geometry by coordinates (chapters 90-93)", "points quantified over \\mathbb{E}^{2} or \\mathbb{E}^{3}, as in section 5.31", geometry);
     }
 
-    /* I tensori in coordinate (capitoli 710-712): un elemento di linea, o le
+    /* I tensori in coordinate (capitoli 710-715): un elemento di linea, o le
      * coordinate x^{i} = (r, \theta) con le lettere quantificate, non sono di
      * nessun altro capitolo. */
     if (uses_coordinate_tensors(formula)) {
         Verdict tensors;
         if (prove_coordinate_tensors(formula, &tensors))
-            return nfd_route("tensors in coordinates (chapters 710-712)", "a metric or a line element in declared coordinates, as in section 5.10b", tensors);
+            return nfd_route("tensors in coordinates (chapters 710-715)", "a metric or a line element in declared coordinates, as in section 5.10b", tensors);
     }
 
     /* 128h. Una serie classica con la sua somma: se la regola la dimostra,

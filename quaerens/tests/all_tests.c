@@ -49720,6 +49720,35 @@ static int test_coordinate_changes_lt(void) {
     return passed ? 0 : 1;
 }
 
+/* -----------------------------------------------------------------------------
+ * 22.7 test_dimension_tensors_lt
+ * -----------------------------------------------------------------------------
+ * Le identità tra tensori per ogni metrica e in ogni dimensione, con le
+ * conseguenze di un'equazione tra le ipotesi (capitoli 713-715 di main.c, 711
+ * di checker.c), e gli esempi che smentiscono quelle false.
+ *
+ * I blocchi hanno la stessa divisione di 22.4; gli ultimi due sono
+ * antiregressione. */
+static int test_dimension_tensors_lt(void) {
+    static const char *const open[] = {
+        "add the condition g > 0", "a condition on the dimension", "consequences of the equations", "consequences of the equations", "too many factors"
+    };
+    static const LtRequestCase requests[] = {
+        {0, {"\\frac{1}{2} g^{i a} \\partial_{j} g_{a k} + \\frac{1}{2} g^{i a} \\partial_{k} g_{a j} - \\frac{1}{2} g^{i a} \\partial_{a} g_{j k}"}},
+        {0, {"-g^{i a} g^{j b} \\partial_{k} g_{a b}"}},
+        {0, {"n"}},
+        {0, {"\\partial_{i} V_{j} - \\frac{1}{2} \\partial_{i} g_{j a} V^{a} - \\frac{1}{2} \\partial_{j} g_{i a} V^{a} + \\frac{1}{2} \\partial_{a} g_{i j} V^{a}"}}
+    };
+    engine_init();
+    int passed = lt_check_decided("tests/tensor_calculus/dimension_tensors.tex", PROVED, 95);
+    passed = lt_check_decided("tests/tensor_calculus/false_dimension_tensors.tex", REFUTED, 46) && passed;
+    passed = lt_check_requests("tests/tensor_calculus/dimension_tensor_requests.tex", requests, (int)(sizeof requests / sizeof *requests)) && passed;
+    passed = check_all_unsupported("tests/tensor_calculus/dimension_tensors_beyond.tex", 6) && passed;
+    passed = lt_check_open("tests/tensor_calculus/dimension_tensors_open.tex", open, (int)(sizeof open / sizeof *open)) && passed;
+    passed = check_result(unjustified_steps == 0, "no certificate was rejected on the way") && passed;
+    return passed ? 0 : 1;
+}
+
 #endif
 
 /* =============================================================================
@@ -274272,7 +274301,7 @@ static int test_matrix_calculus_readings(void) {
  * "@nome testo" diventa la riga con la lunghezza e l'esadecimale. */
 static CkAnswer lt_tensor_fixture(const char *source, const char *answer, const char *rest, const CkExpected *expected, long long budget, const char **why) {
     static char text[32768], lines[4096];
-    size_t used = (size_t)snprintf(text, sizeof text, "certificate tensor-components\nversion 1\n");
+    size_t used = (size_t)snprintf(text, sizeof text, "certificate tensor-%s\nversion 1\n", strncmp(rest, "claims ", 7) ? "components" : "identity");
     snprintf(lines, sizeof lines, "@source %s\n@answer %s\n%send\n", source, answer, rest);
     for (const char *line = lines, *end; *line; line = end + 1) {
         end = strchr(line, '\n');
@@ -274508,6 +274537,117 @@ static int test_lt_change_certificates(void) {
 #undef LT_UP
 #undef LT_SHEAR
 #undef LT_AT_Y
+
+/* 25.1004. I certificati delle identità in ogni dimensione (711 di checker.c)
+ * e degli esempi che ne smentiscono una (710): ciò che deve reggere è il segno
+ * di ogni simmetria, il posto di ogni filo, il fattore che non è mai zero, la
+ * somma delle ipotesi usate e, per una falsità, che le scelte dell'esempio
+ * siano ciò che l'enunciato nomina in tutto lo spazio. Le righe non accettate
+ * sono antiregressione. */
+#define LT_N "\\forall n \\in \\mathbb{N}\\ (x^{i} = (x^{1}, \\dots, x^{n}) \\implies "
+#define LT_NH "\\forall n \\in \\mathbb{N}\\ (x^{i} = (x^{1}, \\dots, x^{n}) \\land "
+#define LT_NF "\\forall n \\in \\mathbb{N}\\ \\forall f \\in C^{\\infty}(\\mathbb{R}^{n})\\ (x^{i} = (x^{1}, \\dots, x^{n}) \\land "
+#define LT_NK(size) "\\forall n \\in \\mathbb{N}\\ \\forall K \\in \\mathbb{R}\\ (" size "x^{i} = (x^{1}, \\dots, x^{n}) \\land R_{ijkl} = K (g_{ik} g_{jl} - g_{il} g_{jk}) \\implies "
+#define LT_SCHUR(size) "\\forall n \\in \\mathbb{N}\\ \\forall K \\in C^{\\infty}(\\mathbb{R}^{n})\\ (" size "x^{i} = (x^{1}, \\dots, x^{n}) \\land R_{ijkl} = K (g_{ik} g_{jl} - g_{il} g_{jk}) \\implies \\partial_{m} K = 0)"
+#define LT_KILLING LT_NH "\\nabla_{i} V_{j} + \\nabla_{j} V_{i} = 0 \\implies "
+#define LT_CLAIM "claims 1\nclaim 1\n@factor 1\nuses 0\n"
+#define LT_USE(factor, count) "claims 1\nclaim 1\n@factor " factor "\nuses " count "\n"
+#define LT_TERM(derivatives, multiplier, indices) "use 1 " derivatives " nabla\n@multiplier " multiplier "\n@indices " indices "\n"
+#define LT_IN(names, choice) "@coordinates " names "\n@choice " choice "\n" LT_BARE
+#define LT_AT(count) "point " count "\n"
+#define LT_VALUE(name, value) "@name " name "\n@value " value "\n"
+#define LT_ROUND "g_{ij} = \\operatorname{diag}(1, 1 + y^{2})"
+#define LT_FLAT "g_{ij} = \\operatorname{diag}(1, 1)"
+#define LT_WAVE LT_KILLING "\\nabla_{i} \\nabla_{j} V_{k} = "
+static int test_lt_identity_certificates(void) {
+    static const struct { const char *name; CkAnswer expected; const char *why, *source, *answer, *rest; } rows[] = {
+        {"the metric is parallel", CK_ACCEPTED, "", LT_N "\\nabla_{k} g_{ij} = 0)", "true", LT_CLAIM},
+        {"the metric is constant", CK_REJECTED, "", LT_N "\\partial_{k} g_{ij} = 0)", "true", LT_CLAIM},
+        {"the symmetry by pairs", CK_ACCEPTED, "", LT_N "R_{ijkl} = R_{klij})", "true", LT_CLAIM},
+        {"the symmetry with the wrong sign", CK_REJECTED, "", LT_N "R_{ijkl} = R_{jikl})", "true", LT_CLAIM},
+        {"the first Bianchi identity", CK_ACCEPTED, "", LT_N "R_{ijkl} + R_{iklj} + R_{iljk} = 0)", "true", LT_CLAIM},
+        {"the first Bianchi identity with a wrong term", CK_REJECTED, "", LT_N "R_{ijkl} + R_{iklj} + R_{ilkj} = 0)", "true", LT_CLAIM},
+        {"the second Bianchi identity", CK_ACCEPTED, "", LT_N "\\nabla_{m} R_{ijkl} + \\nabla_{k} R_{ijlm} + \\nabla_{l} R_{ijmk} = 0)", "true", LT_CLAIM},
+        {"the second Bianchi identity with a wrong sign", CK_REJECTED, "", LT_N "\\nabla_{m} R_{ijkl} + \\nabla_{k} R_{ijlm} - \\nabla_{l} R_{ijmk} = 0)", "true", LT_CLAIM},
+        {"the commutator of two derivatives", CK_ACCEPTED, "", LT_N "\\nabla_{k} \\nabla_{l} V^{i} - \\nabla_{l} \\nabla_{k} V^{i} = R^{i}{}_{jkl} V^{j})", "true", LT_CLAIM},
+        {"the commutator with two indices exchanged", CK_REJECTED, "", LT_N "\\nabla_{k} \\nabla_{l} V^{i} - \\nabla_{l} \\nabla_{k} V^{i} = R^{i}{}_{jlk} V^{j})", "true", LT_CLAIM},
+        {"the trace of the identity", CK_ACCEPTED, "", LT_N "\\delta^{i}{}_{i} = n)", "true", LT_CLAIM},
+        {"the trace of the identity in one dimension", CK_REJECTED, "", LT_N "\\delta^{i}{}_{i} = 1)", "true", LT_CLAIM},
+        {"a symmetric and an antisymmetric tensor", CK_ACCEPTED, "", LT_NH "S_{ij} = S_{ji} \\land A_{ij} = -A_{ji} \\implies S^{ij} A_{ij} = 0)", "true", LT_CLAIM},
+        {"two symmetric tensors", CK_REJECTED, "", LT_NH "S_{ij} = S_{ji} \\land A_{ij} = A_{ji} \\implies S^{ij} A_{ij} = 0)", "true", LT_CLAIM},
+        {"a symmetry of a tensor that has none", CK_REJECTED, "", LT_N "T_{ij} = T_{ji})", "true", LT_CLAIM},
+        {"the divergence with the determinant", CK_ACCEPTED, "", LT_NH "g > 0 \\implies \\nabla_{i} V^{i} = \\frac{1}{\\sqrt{g}} \\partial_{i} (\\sqrt{g} V^{i}))", "true", LT_CLAIM},
+        {"the same without the sign of the determinant", CK_UNSUPPORTED, "", LT_N "\\nabla_{i} V^{i} = \\frac{1}{\\sqrt{g}} \\partial_{i} (\\sqrt{g} V^{i}))", "true", LT_CLAIM},
+        {"the Ricci tensor of a constant curvature", CK_ACCEPTED, "", LT_NK("") "R_{ij} = (n - 1) K g_{ij})", "true", LT_USE("1", "1") LT_TERM("0", "g^{a c}", "a j c i")},
+        {"the same with the hypothesis left out", CK_REJECTED, "", LT_NK("") "R_{ij} = (n - 1) K g_{ij})", "true", LT_CLAIM},
+        {"the same with twice the hypothesis", CK_REJECTED, "", LT_NK("") "R_{ij} = (n - 1) K g_{ij})", "true", LT_USE("1", "1") LT_TERM("0", "2 g^{a c}", "a j c i")},
+        {"the same with another contraction", CK_REJECTED, "", LT_NK("") "R_{ij} = (n - 1) K g_{ij})", "true", LT_USE("1", "1") LT_TERM("0", "g^{a c}", "j a c i")},
+        {"a wrong Ricci tensor with a factor that is zero", CK_UNSUPPORTED, "zero in every dimension", LT_NK("") "R_{ij} = n K g_{ij})", "true", LT_USE("0", "0")},
+        {"a hypothesis that does not exist", CK_REJECTED, "", LT_KILLING "\\nabla_{i} V^{i} = 0)", "true", LT_USE("1", "1") "use 2 0 nabla\n@multiplier \\frac{1}{2} g^{a b}\n@indices a b\n"},
+        {"the divergence of a Killing field", CK_ACCEPTED, "", LT_KILLING "\\nabla_{i} V^{i} = 0)", "true", LT_USE("1", "1") LT_TERM("0", "\\frac{1}{2} g^{a b}", "a b")},
+        {"the second derivatives of a Killing field", CK_ACCEPTED, "", LT_WAVE "-R_{jkil} V^{l})", "true", LT_USE("1", "3") LT_TERM("1", "\\frac{1}{2}", "i j k") LT_TERM("1", "\\frac{1}{2}", "j i k") LT_TERM("1", "-\\frac{1}{2}", "k i j")},
+        {"the same with the other sign", CK_REJECTED, "", LT_WAVE "R_{jkil} V^{l})", "true", LT_USE("1", "3") LT_TERM("1", "\\frac{1}{2}", "i j k") LT_TERM("1", "\\frac{1}{2}", "j i k") LT_TERM("1", "-\\frac{1}{2}", "k i j")},
+        {"the same with one derivative less", CK_REJECTED, "", LT_WAVE "-R_{jkil} V^{l})", "true", LT_USE("1", "2") LT_TERM("1", "\\frac{1}{2}", "i j k") LT_TERM("1", "\\frac{1}{2}", "j i k")},
+        {"the theorem of Schur", CK_ACCEPTED, "", LT_SCHUR("n \\ge 3 \\land "), "true", LT_USE("(n^{2} - 3 n + 2)", "2") LT_TERM("1", "-g^{b d} g^{c h}", "m b c d h") LT_TERM("1", "2 g^{a c} g^{b d}", "a b c d m")},
+        {"the same from dimension two, where the factor is zero", CK_UNSUPPORTED, "in a dimension that is allowed", LT_SCHUR("n \\ge 2 \\land "), "true", LT_USE("(n^{2} - 3 n + 2)", "2") LT_TERM("1", "-g^{b d} g^{c h}", "m b c d h") LT_TERM("1", "2 g^{a c} g^{b d}", "a b c d m")},
+        {"a request", CK_ACCEPTED, "", LT_N "\\partial_{k} g^{ij})", "-g^{i a} g^{j b} \\partial_{k} g_{a b}", "claims 0\n"},
+        {"a request with the wrong sign", CK_REJECTED, "", LT_N "\\partial_{k} g^{ij})", "g^{i a} g^{j b} \\partial_{k} g_{a b}", "claims 0\n"},
+        {"a request answered with itself", CK_REJECTED, "asked for", LT_N "\\partial_{k} g^{ij})", "\\partial_{k} g^{ij}", "claims 0\n"},
+        {"a request answered with the connection", CK_REJECTED, "asked for", LT_N "\\partial_{k} g_{ij})", "\\Gamma_{kij} + \\Gamma_{kji}", "claims 0\n"},
+        {"a statement in one dimension", CK_REJECTED, "", "\\forall x, y \\in \\mathbb{R}\\ (x^{i} = (x, y) \\implies " "\\delta^{i}{}_{i} = 2)", "true", LT_CLAIM},
+        {"an identity claimed false without an example", CK_REJECTED, "", LT_N "\\partial_{k} g_{ij} = 0)", "false", LT_CLAIM},
+
+        {"an example that refutes", CK_ACCEPTED, "", LT_N "R_{ij} = 0)", "false", LT_IN("yz", LT_ROUND) LT_AT("1") LT_VALUE("y", "1") "component 1 1 1\n"},
+        {"the same example claimed as a proof", CK_REJECTED, "does not prove", LT_N "\\nabla_{k} g_{ij} = 0)", "true", LT_IN("yz", LT_ROUND)},
+        {"an example of a true statement", CK_REJECTED, "", LT_N "\\nabla_{k} g_{ij} = 0)", "false", LT_IN("yz", LT_ROUND) LT_AT("1") LT_VALUE("y", "1") "component 1 1 1 1\n"},
+        {"a component where the two sides agree", CK_REJECTED, "", LT_N "R_{ij} = 0)", "false", LT_IN("yz", LT_ROUND) LT_AT("1") LT_VALUE("y", "1") "component 1 1 2\n"},
+        {"a dimension that a condition excludes", CK_UNSUPPORTED, "is false", LT_SCHUR("n \\ge 3 \\land "), "false", LT_IN("yz", LT_ROUND " \\land K = -\\frac{1}{(y^{2} + 1)^{2}}") LT_AT("1") LT_VALUE("y", "1") "component 1 1\n"},
+        {"the same without the condition", CK_ACCEPTED, "", LT_SCHUR(""), "false", LT_IN("yz", LT_ROUND " \\land K = -\\frac{1}{(y^{2} + 1)^{2}}") LT_AT("1") LT_VALUE("y", "1") "component 1 1\n"},
+        {"a curvature that is not that of the example", CK_REJECTED, "hypotheses", LT_SCHUR(""), "false", LT_IN("yz", LT_ROUND " \\land K = y") LT_AT("1") LT_VALUE("y", "1") "component 1 1\n"},
+        {"a Killing field that refutes", CK_ACCEPTED, "", LT_WAVE "R_{jkil} V^{l})", "false", LT_IN("yz", LT_ROUND " \\land V_{i} = g_{i2}") LT_AT("1") LT_VALUE("y", "1") "component 1 1 1 2\n"},
+        {"a field that is not a Killing field", CK_REJECTED, "hypotheses", LT_WAVE "R_{jkil} V^{l})", "false", LT_IN("yz", LT_ROUND " \\land V_{i} = (0, 1)") LT_AT("1") LT_VALUE("y", "1") "component 1 1 1 2\n"},
+        {"a function that is not defined at the origin", CK_UNSUPPORTED, "different from zero", LT_NF "x^{i} x^{j} g_{ij} f = 1 \\implies f = 0)", "false", LT_IN("yz", LT_FLAT " \\land f = \\frac{1}{y^{2} + z^{2}}") LT_AT("1") LT_VALUE("y", "1") "component 1\n"},
+        {"a distance that is not smooth at the origin", CK_UNSUPPORTED, "", LT_NF "\\nabla_{i} f \\nabla^{i} f = 1 \\implies \\nabla_{i} \\nabla^{i} f = 0)", "false", LT_IN("yz", LT_FLAT " \\land f = \\sqrt{y^{2} + z^{2}}") LT_AT("1") LT_VALUE("y", "1") "component 1\n"},
+        {"a logarithm in the choices", CK_UNSUPPORTED, "", LT_NF "n = 1 \\implies f = 0)", "false", LT_IN("y", "g_{ij} = \\operatorname{diag}(1) \\land f = \\ln(1 + y^{2})") LT_AT("1") LT_VALUE("y", "1") "component 1\n"},
+        {"a metric that is not invertible at the origin", CK_UNSUPPORTED, "different from zero", LT_N "\\Gamma^{i}{}_{jk} = 0)", "false", LT_IN("yz", "g_{ij} = \\operatorname{diag}(1, y^{2})") LT_AT("1") LT_VALUE("y", "1") "component 1 1 2 2\n"},
+        {"a metric that is nowhere invertible", CK_UNSUPPORTED, "", LT_N "\\partial_{k} g_{ij} = 0)", "false", LT_IN("yz", "g_{ij} = \\operatorname{diag}(y, 0)") LT_AT("1") LT_VALUE("y", "1") "component 1 1 1 1\n"},
+        {"a metric that is not symmetric", CK_UNSUPPORTED, "not symmetric", LT_N "g_{ij} = g_{ji})", "false", LT_IN("yz", "g_{ij} = \\begin{pmatrix} 1 & 1 \\\\ 0 & 1 \\end{pmatrix}") LT_AT("0") "component 1 1 2\n"},
+        {"choices without a metric", CK_UNSUPPORTED, "no metric", LT_N "V^{i} = 0)", "false", LT_IN("yz", "V^{i} = (1, 0)") LT_AT("0") "component 1 1\n"},
+        {"a curvature chosen by hand", CK_UNSUPPORTED, "meaning of its own", LT_N "R = 0)", "false", LT_IN("yz", LT_FLAT " \\land R = 1") LT_AT("0") "component 1\n"},
+        {"the numbers of the connection chosen by hand", CK_UNSUPPORTED, "meaning of its own", LT_N "\\Gamma^{i}{}_{jk} = \\Gamma^{i}{}_{kj})", "false", LT_IN("yz", LT_FLAT " \\land \\Gamma^{i}{}_{jk} = \\delta^{i}{}_{j}") LT_AT("0") "component 1 1 1 2\n"},
+        {"a symmetric tensor chosen antisymmetric", CK_REJECTED, "hypotheses", LT_NH "S_{ij} = S_{ji} \\implies S_{ij} = 0)", "false", LT_IN("yz", LT_FLAT " \\land S_{ij} = \\begin{pmatrix} 0 & 1 \\\\ -1 & 0 \\end{pmatrix}") LT_AT("0") "component 1 1 2\n"},
+        {"a number that depends on the coordinates", CK_UNSUPPORTED, "not that of a number", LT_NK("") "R = 0)", "false", LT_IN("yz", LT_ROUND " \\land K = -\\frac{1}{(y^{2} + 1)^{2}}") LT_AT("1") LT_VALUE("y", "1") "component 1\n"},
+        {"a number chosen after a condition on it", CK_UNSUPPORTED, "after its use", "\\forall n \\in \\mathbb{N}\\ \\forall K \\in \\mathbb{R}\\ (K > 0 \\land x^{i} = (x^{1}, \\dots, x^{n}) \\implies K = 1)", "false", LT_IN("yz", LT_FLAT " \\land K = -1") LT_AT("0") "component 1\n"},
+        {"a number against a condition that follows", CK_UNSUPPORTED, "two numbers", "\\forall n \\in \\mathbb{N}\\ \\forall K \\in \\mathbb{R}\\ (x^{i} = (x^{1}, \\dots, x^{n}) \\land K > 0 \\implies K = 1)", "false", LT_IN("yz", LT_FLAT " \\land K = -1") LT_AT("0") "component 1\n"},
+        {"a coordinate with a name of the statement", CK_REJECTED, "letter of the statement", LT_N "V^{i} = 0)", "false", LT_IN("yV", LT_FLAT) LT_AT("1") LT_VALUE("V^{y}", "1") "component 1 1\n"},
+        {"a choice for a statement that has its coordinates", CK_REJECTED, "already", "\\forall x, y \\in \\mathbb{R}\\ (x^{i} = (x, y) \\implies " "\\delta^{i}{}_{i} = 3)", "false", LT_IN("uv", LT_FLAT) LT_AT("0") "component 1\n"}
+    };
+    char message[512];
+    int before = failures;
+    for (size_t i = 0; i < sizeof rows / sizeof *rows; i++) {
+        const char *why;
+        CkAnswer answer = lt_tensor_fixture(rows[i].source, rows[i].answer, rows[i].rest, NULL, 0, &why);
+        int right = answer == rows[i].expected && strstr(why ? why : "", rows[i].why) != NULL;
+        snprintf(message, sizeof message, "%s: answer %d, %s", rows[i].name, (int)answer, why ? why : "");
+        check(right, message);
+    }
+    return failures != before;
+}
+#undef LT_N
+#undef LT_NH
+#undef LT_NF
+#undef LT_NK
+#undef LT_SCHUR
+#undef LT_KILLING
+#undef LT_CLAIM
+#undef LT_USE
+#undef LT_TERM
+#undef LT_IN
+#undef LT_AT
+#undef LT_VALUE
+#undef LT_ROUND
+#undef LT_FLAT
+#undef LT_WAVE
 #undef LT_POLAR
 #undef LT_SPHERE
 #undef LT_PLANE
@@ -275023,6 +275163,7 @@ static const Test tests[] = {
     {"checker/test_lt_tensor_envelope", CHECKER_ONLY, IN_CHECKER(test_lt_tensor_envelope)},
     {"checker/test_lt_curve_certificates", CHECKER_ONLY, IN_CHECKER(test_lt_curve_certificates)},
     {"checker/test_lt_change_certificates", CHECKER_ONLY, IN_CHECKER(test_lt_change_certificates)},
+    {"checker/test_lt_identity_certificates", CHECKER_ONLY, IN_CHECKER(test_lt_identity_certificates)},
     {"checker/test_infinite_models", CHECKER_ONLY, IN_CHECKER(test_infinite_models)},
     {"checker/test_infinite_parts", CHECKER_ONLY, IN_CHECKER(test_infinite_parts)},
     {"checker/test_limit_certificates", CHECKER_ONLY, IN_CHECKER(test_limit_certificates)},
@@ -276029,6 +276170,7 @@ static const Test tests[] = {
     {"tensor_calculus/test_coordinate_tensors_lt", WITH_ENGINE, IN_ENGINE(test_coordinate_tensors_lt)},
     {"tensor_calculus/test_coordinate_curves_lt", WITH_ENGINE, IN_ENGINE(test_coordinate_curves_lt)},
     {"tensor_calculus/test_coordinate_changes_lt", WITH_ENGINE, IN_ENGINE(test_coordinate_changes_lt)},
+    {"tensor_calculus/test_dimension_tensors_lt", WITH_ENGINE, IN_ENGINE(test_dimension_tensors_lt)},
     {"tensor_calculus/test_tensor_symmetries_and_scopes", WITH_ENGINE, IN_ENGINE(test_tensor_symmetries_and_scopes)},
     {"tensor_calculus/test_tensor_source_binding", WITH_ENGINE, IN_ENGINE(test_tensor_source_binding)},
     {"trigonometry/test_power_preimages", WITH_ENGINE, IN_ENGINE(test_power_preimages)},

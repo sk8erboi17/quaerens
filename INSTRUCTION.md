@@ -3810,7 +3810,8 @@ string and the result `true` or `false` must match.
 All indices currently use the same finite domain. Derivatives, connections and
 curvature belong to section 5.10b, and so do changes of coordinates. General
 linear identities such as the cyclic Bianchi identity for an arbitrary tensor
-are outside this finite component language. The
+are outside this finite component language: section 5.10b proves them in every
+dimension. The
 legacy independent certificate checks the parsed component statement and its
 explicit hypotheses; for that legacy syntax, parsing of the original LaTeX
 and expansion of variance remain part of the engine's trusted front end,
@@ -3828,6 +3829,7 @@ specified above.
 \forall r, \theta, t \in \mathbb{R}\ (ds^{2} = dr^{2} + r^{2} d\theta^{2} \land x^{i}(t) = (\sec t, t) \land \cos t > 0 \implies \frac{D^{2} x^{i}}{dt^{2}} = 2 \tan t \frac{d x^{i}}{dt})
 \forall x, y, t \in \mathbb{R}\ (ds^{2} = dx^{2} - dy^{2} \land x^{i}(t) = (12 t^{2}, 8 t^{3}) \land t > 1 \implies g_{ij} \frac{d x^{i}}{dt} \frac{d x^{j}}{dt} < 0)
 \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land \bar{x}^{i} = (y^{2}, x y) \land T^{i} = (y, x) \land y > 0 \implies \bar{T}^{i} = (2 x y, x^{2} + y^{2}))
+\forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \implies \nabla_{m} R_{ijkl} + \nabla_{k} R_{ijlm} + \nabla_{l} R_{ijmk} = 0)
 ```
 
 **The statement.** The coordinates and the parameters are quantified real
@@ -3932,6 +3934,34 @@ parameters, also of arbitrary functions, as in `\ln f(x, y)`; `a'(t)`,
 `\frac{\partial^{2} f(x, y)}{\partial x^{2}}` for arbitrary functions. Sines and
 cosines of the multiples of $\pi/12$ have their exact values.
 
+**Every dimension.** The dimension may be a letter: the statement opens with
+`\forall n \in \mathbb{N}` and the coordinates are written
+`x^{i} = (x^{1}, \dots, x^{n})`. The metric is then arbitrary (symmetric,
+invertible, smooth, of any signature), and the statement is about every metric
+on $\mathbb{R}^n$:
+
+```latex
+\forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \land g > 0 \implies \nabla_{i} V^{i} = \frac{1}{\sqrt{g}} \partial_{i} (\sqrt{g} V^{i}))
+\forall n \in \mathbb{N}\ \forall K \in C^{\infty}(\mathbb{R}^{n})\ (n \ge 3 \land x^{i} = (x^{1}, \dots, x^{n}) \land R_{ijkl} = K (g_{ik} g_{jl} - g_{il} g_{jk}) \implies \partial_{m} K = 0)
+\forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \land \nabla_{i} V_{j} + \nabla_{j} V_{i} = 0 \implies \nabla_{i} \nabla_{j} V_{k} = -R_{jkil} V^{l})
+```
+
+- a function $f \in C^{\infty}(\mathbb{R}^{n})$ is written without arguments;
+- the hypotheses are definitions, symmetries, conditions on the dimension
+  (`n \ge 3`, `n = 4`), the sign of the determinant (`g > 0`, `g < 0`), and
+  equalities between tensors, which hold at every point of $\mathbb{R}^n$;
+- the conclusion is one or more equalities, or an expression whose expansion is
+  asked for;
+- tables, indices with a value, curves and changes of coordinates need a given
+  dimension.
+
+PROVED means that the two sides have the same expansion in the partial
+derivatives of the metric and of the other data, or that their difference is a
+combination of the hypotheses and of their covariant derivatives; the
+certificate `tensor-identity` carries the combination. FALSE shows a dimension
+up to 4, a metric and, where a hypothesis needs them, a function, a number or
+a field, all defined on the whole space, and a point where the two sides differ.
+
 **What is decided.** Every component is computed exactly. PROVED means that all
 the components agree wherever the hypotheses hold, and that everything written
 is defined there: a denominator, the determinant of the metric, or the
@@ -3944,11 +3974,11 @@ request is SOLVED with its nonzero components, in the order of the
 coordinates. The certificate `tensor-components` contains the source; the
 checker reads it again and recomputes the components.
 
-**Not included.** A dimension given by a letter, the length of a curve as an
+**Not included.** Inequalities in every dimension, the length of a curve as an
 integral, geodesics as unknowns, a change of coordinates given by its inverse
 (`x^{i}` in terms of `\bar{x}^{i}`), two changes at once, fractional powers of a
 sum other than square roots, tensors of rank above 6, more than 6 coordinates, and hypotheses
-on the curvature of an unknown metric. An index expression has at most 32
+on the curvature of an unknown metric in a given dimension. An index expression has at most 32
 independent quantities (letters, functions, derivatives) in one component.
 
 ### 5.11 Probability and statistics
