@@ -16260,7 +16260,11 @@ are false:
 $x^{s}$, $\ln x$, $\sqrt{x}$ and $\frac{1}{1 + e^{1/x}}$ depend on the
 variable of integration, and a reader that takes them for constants would
 prove each of them, because $\int_{1}^{2} x \, dx = \frac{3}{2}$. The first
-version of the checker did so for statements 3, 5 and 6.
+version of the checker did so for statements 3, 5 and 6. In statements 7 to
+11 the integrand has no value at one point inside the interval: a divisor or
+a logarithm vanishes there, or an inner integral diverges. The interval is
+divided at that point, and both open parts are harmless; the first version
+proved all five.
 
 \paragraph{Expected result.} None proved.
 
@@ -16271,6 +16275,11 @@ version of the checker did so for statements 3, 5 and 6.
 \item $\displaystyle \int_{1}^{2} x \ln(x) \, dx = \frac{3}{2} \int_{1}^{2} \ln(x) \, dx$
 \item $\displaystyle \int_{1}^{2} x \sqrt{x} \, dx = \frac{3}{2} \int_{1}^{2} \sqrt{x} \, dx$
 \item $\displaystyle \int_{1}^{2} \frac{x}{1 + e^{\frac{1}{x}}} \, dx = \frac{3}{2} \int_{1}^{2} \frac{1}{1 + e^{\frac{1}{x}}} \, dx$
+\item $\displaystyle \int_{0}^{1} |\frac{0}{x - \frac{1}{2}}| \, dx = 0$
+\item $\displaystyle g(x) = \begin{cases} 1 & x \neq 0 \\ 0 & x = 0 \end{cases} \implies \int_{-1}^{1} \frac{1}{g(x)} \, dx = 2$
+\item $\displaystyle g(x) = \begin{cases} 1 & x \neq 0 \\ 0 & x = 0 \end{cases} \implies \int_{-1}^{1} \ln(g(x)) \, dx = 0$
+\item $\displaystyle \int_{-1}^{1} 0 \cdot \int_{0}^{\infty} e^{-|x| t} \, dt \, dx = 0$
+\item $\displaystyle f(x) = \begin{cases} \frac{x^{2}}{x} & -\pi \le x \le \pi \end{cases} \implies \hat{f}(0) = 0$
 \end{enumerate}
 
 \section{geometry}

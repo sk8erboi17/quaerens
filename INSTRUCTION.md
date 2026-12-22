@@ -13630,6 +13630,11 @@ false statement is refuted by one exact value for each letter, where the
 hypotheses hold and both sides are defined and different. A statement with a
 side that is undefined at some admitted value is not proved.
 
+An integrand must have a value at every point inside the interval, so
+\(\int_{0}^{1} |\frac{0}{x - \frac{1}{2}}| \, dx = 0\) is not proved. The one
+exception is a function given by cases, which may leave out single points, as
+the books do at a jump.
+
 An expression without `=` is a request: the answer lists the cases the
 letters need, is written into the statement and is proved like any other.
 

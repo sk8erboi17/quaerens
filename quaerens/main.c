@@ -329500,7 +329500,7 @@ typedef struct {
     int guards, claims, request;
     const char *request_end;
     struct { int name; Rat value; } at[FR_NAMES];
-    int bound;
+    int bound, point;                 /* point: si valuta un integrando in un punto di divisione */
     FrSample *sample;
     int *samples;                     /* quanti campioni, comune a tutti i casi */
     int active[FR_SAMPLES], actives;
@@ -330616,6 +330616,13 @@ static FrValue fr_cell(Fr *q, const FrNode *n, FrEnd from, FrEnd to, Rat frequen
     if (poly_split(q->need_form.num, atom, part, 1) != 1) { fr_stop(q, "a condition is not linear in the variable of integration"); return zero; }
     q->need = 0;
     FrEnd cut = {rat_mul(rat_int(-1), rat_div((Rat){part[0], poly_const(num_int(1))}, (Rat){part[1], poly_const(num_int(1))})), 0};
+    /* Le celle sono aperte: nel punto di divisione l'integrando deve avere un
+     * valore, come chiede checker.c. */
+    int point = q->point;
+    q->point = 1; q->at[q->bound - 1].value = cut.at;
+    fr_eval(q, n);
+    q->point = point; q->at[q->bound - 1].value = rat_atom(atom);
+    if (fr_halted(q)) return zero;
     FrValue first = fr_cell(q, n, from, cut, frequency, 1, depth + 1);
     if (fr_halted(q)) return zero;
     FrValue second = fr_cell(q, n, cut, to, frequency, 1, depth + 1);
@@ -330787,7 +330794,7 @@ static FrValue fr_eval(Fr *q, const FrNode *n) {
             if (t && chosen) { fr_stop(q, "two cases of a function overlap"); return zero; }
             if (t) chosen = row;
         }
-        if (!chosen) { fr_stop(q, "a function is used where it is not defined"); return zero; }
+        if (!chosen) { if (!q->point) fr_stop(q, "a function is used where it is not defined"); return zero; }
         return fr_eval(q, chosen->a);
     }
     case FR_CALL:

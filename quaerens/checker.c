@@ -184183,7 +184183,10 @@ done:
  *       Re z < 0 (o > 0 a -infinito): allora x^m e^{zx} è integrabile e F tende
  *       a zero. L'intervallo si divide dove cambia segno l'argomento di un
  *       valore assoluto o la condizione di un caso: i punti di divisione si
- *       ricavano qui, e il loro ordine deve seguire dai fatti.
+ *       ricavano qui, e il loro ordine deve seguire dai fatti. In quei punti
+ *       l'integrando deve avere un valore, salvo una funzione per casi che non
+ *       li comprende: un punto solo non cambia l'integrale, ma un divisore che
+ *       vi si annulla toglie senso alla scrittura.
  */
 
 enum { CK_FR_PI, CK_FR_I, CK_FR_FREE };            /* indeterminate con un significato fisso */
@@ -184232,7 +184235,8 @@ typedef struct { int name,var; const CkFrNode *body; } CkFrFunction;
  * oppure quello di |v|, con v l'indeterminata of (anche \pi) e sign il segno di
  * v: sign è 1 o -1 per ogni logaritmo, 0 per lettere e variabili legate.
  * fact[]: i fatti del caso in corso, quelli dei rami in branch[]. seen[]: le
- * quantità già dimostrate non nulle.
+ * quantità già dimostrate non nulle. point: si valuta un integrando in un punto
+ * di divisione, dove una funzione per casi può non essere definita.
  * need: quando un valore non si può calcolare senza decidere un segno, fail
  * vale 1 e need è il polinomio; fail 2 dice che la forma non è trattata. */
 typedef struct {
@@ -184246,7 +184250,7 @@ typedef struct {
     const CkFrNode *guard[CK_FR_ITEMS],*left[CK_FR_ITEMS],*right[CK_FR_ITEMS];
     int guards,claims;
     struct { int name; CkRat value; } at[CK_FR_NAMES];
-    int bound;
+    int bound,point;
     struct { int whole,dummy,of,sign; long long prime; } var[CK_MAX_VARS];
     int used;
     CkFrFact fact[CK_FR_FACTS],branch[CK_FR_ITEMS],seen[CK_FR_FACTS];
@@ -185609,7 +185613,7 @@ static CkFrValue ck_fr_by_cases(CkFr *q,const CkFrNode *n) {
         if (t && chosen) { ck_fr_fail(q,"two cases of a function overlap"); return ck_fr_zero(); }
         if (t) chosen=row;
     }
-    if (!chosen) { ck_fr_fail(q,"a function is used where it is not defined"); return ck_fr_zero(); }
+    if (!chosen) { if (!q->point) ck_fr_fail(q,"a function is used where it is not defined"); return ck_fr_zero(); }
     return ck_fr_eval(q,chosen->a);
 }
 
@@ -185721,6 +185725,15 @@ static CkFrValue ck_fr_cell(CkFr *q,const CkFrNode *n,int v,const CkFrEnd end[2]
         else ck_fr_wants(q,gap.num);
         return ck_fr_zero();
     }
+    /* Le due celle sono aperte: che nel punto di divisione l'integrando abbia un
+     * valore si chiede a parte, altrimenti 0/x e x^2/x passerebbero sopra lo
+     * zero. Solo una funzione per casi può lasciare fuori quel punto, come fanno
+     * i libri nei salti (point). */
+    int point=q->point;
+    q->point=1;q->at[q->bound-1].value=cut;
+    ck_fr_eval(q,n);
+    q->point=point;q->at[q->bound-1].value=x;
+    if (q->fail || ck_status!=CK_ACCEPTED) return ck_fr_zero();
     CkFrEnd middle={cut,0},left[2]={end[0],middle},right[2]={middle,end[1]};
     CkFrValue first=ck_fr_cell(q,n,v,left,frequency,1,depth+1);
     if (q->fail) return ck_fr_zero();

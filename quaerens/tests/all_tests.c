@@ -154076,8 +154076,27 @@ static int test_ivx_logarithm_certificates(void) {
  * scambiavano \ln \pi per una lettera, e le medie su un intervallo che può
  * ridursi a un punto.
  */
+
+/* Un certificato scritto a mano: accepted dice se va accettato, what che cosa
+ * mette alla prova, result l'esito che dichiara, body il suo albero dei casi o
+ * il suo punto, source l'enunciato. */
+typedef struct { int accepted; const char *what, *result, *body, *source; } ExponentialCertificateFr;
+/* 1 se il verificatore accetta i certificati giusti, e quelli soltanto. */
+static int exponential_certificates_fr(const ExponentialCertificateFr *cases, size_t count) {
+    int passed = 1;
+    for (size_t k = 0; k < count; k++) {
+        char body[1024];
+        CkExpected request = {cases[k].source, cases[k].result};
+        snprintf(body, sizeof body, "result %s\n%s", cases[k].result, cases[k].body);
+        CkAnswer answer = source_answer_fixture("exponential-calculus", cases[k].source, body, NULL, &request, 0);
+        if ((answer == CK_ACCEPTED) == cases[k].accepted) continue;
+        printf("Exponential calculus certificate: %s: %s\n", cases[k].what, answer_name(answer));
+        passed = 0;
+    }
+    return passed;
+}
 static int test_exponential_calculus_certificates_fr(void) {
-    static const struct { int accepted; const char *what, *result, *body, *source; } cases[] = {
+    static const ExponentialCertificateFr cases[] = {
         {1,"a divisor kept from zero by a hypothesis","true","leaf\n",
          "\\forall k \\in \\mathbb{R}\\ (k \\neq 0 \\implies \\int_{-1}^{1} e^{-2\\pi i x k} \\, dx = \\frac{\\sin(2\\pi k)}{\\pi k})"},
         {1,"a divisor that is never zero because a is not an integer","true","leaf\n",
@@ -154171,18 +154190,25 @@ static int test_exponential_calculus_certificates_fr(void) {
         {0,"the logarithm of pi is not a factor of a product","true","leaf\n",
          "\\forall a, b \\in \\mathbb{R}\\ (a > 0 \\implies \\int_{0}^{1} b \\ln \\pi \\, dx = a b)"},
         {0,"the logarithm of pi is not that of a prime","true","leaf\n",
-         "\\int_{0}^{1} \\ln 2 \\, dx = \\ln \\pi"}
+         "\\int_{0}^{1} \\ln 2 \\, dx = \\ln \\pi"},
+        {0,"a divisor that vanishes inside the interval","true","leaf\n",
+         "\\int_{0}^{1} |\\frac{0}{x - \\frac{1}{2}}| \\, dx = 0"},
+        {0,"a quotient that cancels at a zero of the divisor","true","leaf\n",
+         "\\int_{-1}^{1} \\frac{x^{2}}{x} \\, dx = 0"},
+        {0,"a divisor given by cases, zero at one point","true","leaf\n",
+         "g(x) = \\begin{cases} 1 & x \\neq 0 \\\\ 0 & x = 0 \\end{cases} \\implies \\int_{-1}^{1} \\frac{1}{g(x)} \\, dx = 2"},
+        {0,"a logarithm of zero at one point","true","leaf\n",
+         "g(x) = \\begin{cases} 1 & x \\neq 0 \\\\ 0 & x = 0 \\end{cases} \\implies \\int_{-1}^{1} \\ln(g(x)) \\, dx = 0"},
+        {0,"an inner integral that diverges at one point","true","leaf\n",
+         "\\int_{-1}^{1} 0 \\cdot \\int_{0}^{\\infty} e^{-|x| t} \\, dt \\, dx = 0"},
+        {0,"a coefficient of a function with a hole","true","leaf\n",
+         "f(x) = \\begin{cases} \\frac{x^{2}}{x} & -\\pi \\le x \\le \\pi \\end{cases} \\implies \\hat{f}(0) = 0"},
+        {1,"a function by cases that leaves out its jump","true","leaf\n",
+         "g(x) = \\begin{cases} -1 & -1 \\le x < 0 \\\\ 1 & 0 < x \\le 1 \\end{cases} \\implies \\int_{-1}^{1} g(x) \\, dx = 0"},
+        {1,"a divisor that vanishes outside the interval","true","leaf\n",
+         "\\int_{1}^{2} \\frac{x^{2}}{x} \\, dx = \\frac{3}{2}"}
     };
-    int passed = 1;
-    for (size_t k = 0; k < sizeof cases / sizeof *cases; k++) {
-        char body[1024];
-        CkExpected request = {cases[k].source, cases[k].result};
-        snprintf(body, sizeof body, "result %s\n%s", cases[k].result, cases[k].body);
-        CkAnswer answer = source_answer_fixture("exponential-calculus", cases[k].source, body, NULL, &request, 0);
-        if ((answer == CK_ACCEPTED) == cases[k].accepted) continue;
-        printf("Exponential calculus certificate: %s: %s\n", cases[k].what, answer_name(answer));
-        passed = 0;
-    }
+    int passed = exponential_certificates_fr(cases, sizeof cases / sizeof *cases);
     /* Il certificato vale per la sua sorgente, il suo esito, la sua versione. */
     const char *source = cases[0].source, *body = "result true\nleaf\n";
     CkExpected other = {"1 = 1", "true"}, opposite = {source, "false"}, same = {source, "true"};
