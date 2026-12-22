@@ -49026,6 +49026,73 @@ Every statement below is false: the first nine have the value that comes out whe
 \end{enumerate}
 
 
+% FILE: certified_curve_surface_integrals
+\subsection{Integrals along curves, over surfaces and over boundaries, each with a certificate for the whole reduction (16)}
+Every statement below is true. They are new problems: an arc of a parabola, a closed curve of two arcs, a curve whose velocity is not bounded at one end, an astroid, a helix, an ellipse; a paraboloid, a flux through a saddle, a quarter of a sphere as a graph, a graph over the plane $(x, z)$; the formula of Green on an annulus and on a normal domain, the divergence theorem on a solid cut by an oblique surface and on a half ball, the formula of Stokes on a paraboloid and on a helicoid.
+
+\paragraph{Purpose.} Chapter 531 of \texttt{checker.c} reads the curve, the surface or the boundary from the statement and computes the integrand on the parameters by itself, with the definition or with the theorem; the cells and the antiderivatives are those of chapter 530.
+
+\paragraph{Expected result.} Every statement is proved, and every proof carries a \texttt{set-integral} certificate that the checker accepts.
+
+\begin{enumerate}
+\item $\displaystyle \int_{\{(x, y) = (t, t^{2}) \mid t \in [0, 2]\}} x \, ds = \frac{17\sqrt{17} - 1}{12}$
+\item $\displaystyle \int_{\{(x, y) = (t, t^{2}) \mid t \in [0, 1]\} + \{(x, y) = (1 - t, 1 - t) \mid t \in [0, 1]\}} (y^{2}, x + y) \cdot dP = \frac{1}{30}$
+\item $\displaystyle \int_{\{(x, y) = (t, \sqrt{t}) \mid t \in [0, 1]\}} y \, ds = \frac{5\sqrt{5} - 1}{12}$
+\item $\displaystyle \int_{\{(x, y) = (\cos^{3} t, \sin^{3} t) \mid t \in [0, 2\pi]\}} 1 \, ds = 6$
+\item $\displaystyle \int_{\{(x, y, z) = (\cos t, \sin t, t) \mid t \in [0, \pi]\}} (z, x, y) \cdot dP = 2 - \frac{\pi}{2}$
+\item $\displaystyle \int_{\{(x, y) = (3\cos t, 2\sin t) \mid t \in [0, \frac{\pi}{2}]\}} x y \, ds = \frac{38}{5}$
+\item $\displaystyle \int_{\{(x, y, z) = (u, v, u^{2} - v^{2}) \mid (u, v) \in \{(u, v) \in \mathbb{R}^{2} \mid u^{2} + v^{2} < 4\}\}} 1 \, dS = \frac{\pi}{6} (17\sqrt{17} - 1)$
+\item $\displaystyle \int_{\{(x, y, z) = (u, v, u v) \mid (u, v) \in \{(u, v) \in \mathbb{R}^{2} \mid 0 < u < 1 \land 0 < v < u\}\}} (y, x, z) \cdot n \, dS = -\frac{5}{24}$
+\item $\displaystyle \int_{\{(x, y, z) \in \mathbb{R}^{3} \mid z = \sqrt{4 - x^{2} - y^{2}} \land x > 0 \land y > 0\}} z \, dS = 2\pi$
+\item $\displaystyle \int_{\{(x, y, z) \in \mathbb{R}^{3} \mid y = x^{2} + z^{2} \land y < 1\}} (x, y, z) \cdot n \, dS = \frac{\pi}{2}$
+\item $\displaystyle \int_{\partial^{+} \{(x, y) \in \mathbb{R}^{2} \mid 1 < x^{2} + y^{2} < 4\}} (-\frac{y}{x^{2} + y^{2}}, \frac{x}{x^{2} + y^{2}}) \cdot dP = 0$
+\item $\displaystyle \int_{\partial^{+} \{(x, y) \in \mathbb{R}^{2} \mid 0 < x < 2 \land x^{2} < y < 2x\}} (x y, x^{2} - y) \cdot dP = \frac{4}{3}$
+\item $\displaystyle \int_{\partial \{(x, y, z) \in \mathbb{R}^{3} \mid x^{2} + y^{2} < 4 \land 0 < z < 1 + x^{2}\}} (x, y^{2}, z) \cdot n \, dS = 16\pi$
+\item $\displaystyle \int_{\partial \{(x, y, z) \in \mathbb{R}^{3} \mid x^{2} + y^{2} + z^{2} < 9 \land z > 0\}} (x^{3}, y^{3}, z^{3}) \cdot n \, dS = \frac{1458\pi}{5}$
+\item $\displaystyle \int_{\partial \{(x, y, z) = (u, v, 4 - u^{2} - v^{2}) \mid (u, v) \in \{(u, v) \in \mathbb{R}^{2} \mid u^{2} + v^{2} < 4\}\}} (-y^{3}, x^{3}, z) \cdot dP = 24\pi$
+\item $\displaystyle \int_{\partial \{(x, y, z) = (u \cos v, u \sin v, v) \mid (u, v) \in \{(u, v) \in \mathbb{R}^{2} \mid 0 < u < 1 \land 0 < v < \pi\}\}} (z, x, y) \cdot dP = 2 + \frac{\pi}{2}$
+\end{enumerate}
+
+
+% FILE: false_certified_curve_surface_integrals
+\subsection{Wrong values of integrals along curves, over surfaces and over boundaries (8)}
+Every statement below is false: a forgotten constant, an orientation turned round, the length of the astroid computed with the sign of $\sin t \cos t$, half of a surface, the circulation of the angular field around one circle instead of the two of an annulus, a doubled flux, a circulation with the wrong orientation.
+
+\paragraph{Expected result.} Every statement is false, with a \texttt{set-integral} certificate whose last line is \texttt{result false}.
+
+\begin{enumerate}
+\item $\displaystyle \int_{\{(x, y) = (t, t^{2}) \mid t \in [0, 2]\}} x \, ds = \frac{17\sqrt{17}}{12}$
+\item $\displaystyle \int_{\{(x, y) = (t, t^{2}) \mid t \in [0, 1]\} + \{(x, y) = (1 - t, 1 - t) \mid t \in [0, 1]\}} (y^{2}, x + y) \cdot dP = -\frac{1}{30}$
+\item $\displaystyle \int_{\{(x, y) = (\cos^{3} t, \sin^{3} t) \mid t \in [0, 2\pi]\}} 1 \, ds = 0$
+\item $\displaystyle \int_{\{(x, y, z) = (u, v, u v) \mid (u, v) \in \{(u, v) \in \mathbb{R}^{2} \mid 0 < u < 1 \land 0 < v < u\}\}} (y, x, z) \cdot n \, dS = \frac{5}{24}$
+\item $\displaystyle \int_{\{(x, y, z) \in \mathbb{R}^{3} \mid z = \sqrt{4 - x^{2} - y^{2}} \land x > 0 \land y > 0\}} z \, dS = \pi$
+\item $\displaystyle \int_{\partial^{+} \{(x, y) \in \mathbb{R}^{2} \mid 1 < x^{2} + y^{2} < 4\}} (-\frac{y}{x^{2} + y^{2}}, \frac{x}{x^{2} + y^{2}}) \cdot dP = 2\pi$
+\item $\displaystyle \int_{\partial \{(x, y, z) \in \mathbb{R}^{3} \mid x^{2} + y^{2} + z^{2} < 9 \land z > 0\}} (x^{3}, y^{3}, z^{3}) \cdot n \, dS = \frac{2916\pi}{5}$
+\item $\displaystyle \int_{\partial \{(x, y, z) = (u, v, 4 - u^{2} - v^{2}) \mid (u, v) \in \{(u, v) \in \mathbb{R}^{2} \mid u^{2} + v^{2} < 4\}\}} (-y^{3}, x^{3}, z) \cdot dP = -24\pi$
+\end{enumerate}
+
+
+% FILE: unjustified_curve_surface_integrals
+\subsection{Boundaries and parametrizations where the theorem or the definition does not apply (11)}
+In the first five statements the field is not regular in the closure of the set (it is singular at the origin, or along $x = \frac{1}{2}$), or the set is not bounded; in the others the parametrization is not defined or not continuous on its whole domain. The numbers on the right are those that a computation without the hypotheses gives.
+
+\paragraph{Expected result.} No statement is proved, none is refuted, and no verdict carries a certificate.
+
+\begin{enumerate}
+\item $\displaystyle \int_{\partial^{+} \{(x, y) \in \mathbb{R}^{2} \mid x^{2} + y^{2} < 4\}} (-\frac{y}{x^{2} + y^{2}}, \frac{x}{x^{2} + y^{2}}) \cdot dP = 0$
+\item $\displaystyle \int_{\partial^{+} \{(x, y) \in \mathbb{R}^{2} \mid 0 < x < 1 \land 0 < y < 1\}} (0, \frac{|x - \frac{1}{2}|}{x - \frac{1}{2}}) \cdot dP = 0$
+\item $\displaystyle \int_{\partial \{(x, y, z) \in \mathbb{R}^{3} \mid x^{2} + y^{2} + z^{2} < 1\}} (\frac{x}{(x^{2} + y^{2} + z^{2})^{2}}, \frac{y}{(x^{2} + y^{2} + z^{2})^{2}}, \frac{z}{(x^{2} + y^{2} + z^{2})^{2}}) \cdot n \, dS = 0$
+\item $\displaystyle \int_{\partial^{+} \{(x, y) \in \mathbb{R}^{2} \mid x > 0 \land 0 < y < 1\}} (0, e^{-x}) \cdot dP = -1$
+\item $\displaystyle \int_{\{(x, y) = (t, \frac{|t|}{t}) \mid t \in [-1, 1]\}} 1 \, ds = 2$
+\item $\displaystyle \int_{\{(x, y) = (t, \ln t) \mid t \in [0, 1]\}} (0, x) \cdot dP = 1$
+\item $\displaystyle \int_{\partial \{(x, y, z) = (u, v, u v) \mid (u, v) \in \{(u, v) \in \mathbb{R}^{2} \mid u^{2} + v^{2} < 1\}\}} (-\frac{y}{x^{2} + y^{2}}, \frac{x}{x^{2} + y^{2}}, 0) \cdot dP = 0$
+\item $\displaystyle \int_{\{(x, y, z) = (u, v, \frac{|u|}{u}) \mid (u, v) \in \{(u, v) \in \mathbb{R}^{2} \mid -1 < u < 1 \land 0 < v < 1\}\}} 1 \, dS = 2$
+\item $\displaystyle \int_{\{(x, y, z) = (u, v, \frac{|u|}{u}) \mid (u, v) \in \{(u, v) \in \mathbb{R}^{2} \mid -1 < u < 1 \land 0 < v < 1\}\}} z \, dS = 0$
+\item $\displaystyle \int_{\{(x, y, z) = (u, v, \arctan(\frac{1}{u})) \mid (u, v) \in \{(u, v) \in \mathbb{R}^{2} \mid -1 < u < 1 \land 0 < v < 1\}\}} (0, 0, 1) \cdot n \, dS = 2$
+\item $\displaystyle \int_{\{(x, y, z) = (u, v, \frac{u^{2}}{u}) \mid (u, v) \in \{(u, v) \in \mathbb{R}^{2} \mid -1 < u < 1 \land 0 < v < 1\}\}} 1 \, dS = 2\sqrt{2}$
+\end{enumerate}
+
+
 % FILE: false_change_of_variables_family
 \subsection{False companions of the family of chapter 110 (13)}
 Every statement below is false: a statement of \texttt{change\_of\_variables\_family.tex} with the value changed: halved, doubled, a factor of a volume forgotten, or moved by $\frac{1}{100}$. The engine must never prove them; it refutes them with the value of the reduction, after the independent numerical estimate has confirmed that value.

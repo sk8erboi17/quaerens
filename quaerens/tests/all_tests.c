@@ -1116,6 +1116,7 @@
  *       25.96c test_translated_region_certificates
  *       25.96d test_parameter_center_certificates
  *       25.790 test_set_integral_certificates
+ *       25.791 test_curve_surface_certificates
  *       25.97 test_fourier_sum_certificates
  *       25.98 test_krylov_certificates
  *       25.98a test_extended_matrix_certificates
@@ -43724,13 +43725,16 @@ static int test_change_of_variables(void) {
  * -----------------------------------------------------------------------------
  *
  * Il capitolo 530 di main.c: il certificato set-integral dell'intera riduzione
- * di un integrale su un insieme. I controlli:
+ * di un integrale su un insieme, lungo una curva, su una superficie o su un bordo. I
+ * controlli:
  *
- *   1. gli enunciati veri di certified_region_integrals e quelli della famiglia
- *      del capitolo 110 sono dimostrati, i falsi smentiti, e ogni verdetto porta
- *      un certificato set-integral accettato;
- *   2. gli integrali che non esistono, e quelli di espressioni non definite su una
- *      parte del dominio, restano senza risposta e senza certificato: molti erano
+ *   1. gli enunciati veri di certified_region_integrals e di
+ *      certified_curve_surface_integrals, e quelli delle famiglie dei capitoli 110 e
+ *      111, sono dimostrati, i falsi smentiti, e ogni verdetto porta un certificato
+ *      set-integral accettato;
+ *   2. gli integrali che non esistono, quelli di espressioni non definite su una
+ *      parte del dominio, e quelli in cui mancano le ipotesi di un teorema sul bordo,
+ *      restano senza risposta e senza certificato: molti erano
  *      dimostrati, perché l'integrale iterato di y/x^2 è 0 e (\sqrt{x})^2 si
  *      semplifica;
  *   3. la risposta di una richiesta è quella ripulita, la stessa del certificato;
@@ -43759,6 +43763,9 @@ static int certified_region_verdicts(const char *path, Outcome wanted, int *item
 
 static int test_certified_region_integrals(void) {
     static const struct { const char *path; Outcome wanted; } blocks[] = {
+        {"tests/multivariable_calculus/certified_curve_surface_integrals.tex", PROVED},
+        {"tests/multivariable_calculus/boundary_formulas_family.tex", PROVED},
+        {"tests/multivariable_calculus/false_certified_curve_surface_integrals.tex", REFUTED},
         {"tests/multivariable_calculus/certified_region_integrals.tex", PROVED},
         {"tests/multivariable_calculus/change_of_variables_family.tex", PROVED},
         {"tests/multivariable_calculus/false_certified_region_integrals.tex", REFUTED},
@@ -43770,7 +43777,7 @@ static int test_certified_region_integrals(void) {
     /* Controllo 1. */
     for (int i = 0; i < (int)(sizeof blocks / sizeof *blocks); i++) {
         int items, right = certified_region_verdicts(blocks[i].path, blocks[i].wanted, &items);
-        snprintf(summary, sizeof summary, "%d of %d integrals over sets are %s with a certificate for the whole reduction", right, items, outcome_name(blocks[i].wanted));
+        snprintf(summary, sizeof summary, "%d of %d integrals are %s with a certificate for the whole reduction (%s)", right, items, outcome_name(blocks[i].wanted), blocks[i].path);
         passed &= check_result(items > 0 && right == items, summary);
     }
 
@@ -43778,8 +43785,9 @@ static int test_certified_region_integrals(void) {
     static const struct { const char *path; int items; } missing[] = {
         {"tests/multivariable_calculus/divergent_region_integrals.tex", 13},
         {"tests/multivariable_calculus/undefined_region_integrals.tex", 14},
+        {"tests/multivariable_calculus/unjustified_curve_surface_integrals.tex", 11},
     };
-    for (int i = 0; i < 2; i++) {
+    for (int i = 0; i < 3; i++) {
         char *text = read_domain_file(missing[i].path);
         const char *position = text, *item, *end;
         int items = 0, open = 0;
@@ -257928,6 +257936,39 @@ static CkAnswer set_integral_answer(const SetIntegral *c, const char *body, cons
     return ck_check(&at, why, 20000000);
 }
 
+/* I certificati c[0..count) sono tutti accettati, o tutti rifiutati, come dice
+ * accepted. Ritorna 1 se è così, e scrive quelli che non lo sono. */
+static int set_integrals_accepted(const SetIntegral *c, int count, int accepted) {
+    int right = 1;
+    for (int i = 0; i < count; i++) {
+        const char *why = "";
+        if ((set_integral_answer(&c[i], c[i].body, &why) == CK_ACCEPTED) == accepted) continue;
+        fprintf(stderr, "Unexpected set-integral verdict, certificate %d: %s: %s\n", i, c[i].source, *why ? why : "accepted");
+        right = 0;
+    }
+    return right;
+}
+
+/* Le falsificazioni forged[0..count) dei certificati base hanno il verdetto atteso.
+ * Ritorna 1 se è così, e scrive quelle che non ce l'hanno. */
+static int set_integrals_forged(const SetIntegral *base, const SetForgery *forged, int count) {
+    int right = 1;
+    for (int i = 0; i < count; i++) {
+        const SetForgery *f = &forged[i];
+        SetIntegral c = base[f->base];
+        const char *found = strstr(c.body, f->find), *why = "";
+        char body[4096];
+        if (!found) { fprintf(stderr, "Nothing to forge: %s\n", f->what); right = 0; continue; }
+        snprintf(body, sizeof body, "%.*s%s%s", (int)(found - c.body), c.body, f->put, found + strlen(f->find));
+        if (f->source) c.source = f->source;
+        if (f->answer) c.answer = f->answer;
+        if ((set_integral_answer(&c, body, &why) == CK_ACCEPTED) == f->accepted) continue;
+        fprintf(stderr, "Unexpected set-integral verdict for certificate %d, %s: %s\n", f->base, f->what, *why ? why : "accepted");
+        right = 0;
+    }
+    return right;
+}
+
 static int test_set_integral_certificates(void) {
 #define ON_TRIANGLE "\\int_{\\{(x, y) \\in \\mathbb{R}^{2} \\mid 0 < x < 1 \\land 0 < y < x\\}} "
 #define ON_SQUARE "\\int_{\\{(x, y) \\in \\mathbb{R}^{2} \\mid 0 < x < 1 \\land -1 < y < 1\\}} "
@@ -258022,28 +258063,8 @@ static int test_set_integral_certificates(void) {
         {4, 0, "a wrong sign of a root", "(- (/ (* 4 (pi)) 3) (root 2 3))", "(+ (/ (* 4 (pi)) 3) (root 2 3))", NULL, NULL},
         {4, 0, "a wrong multiple of the angle", "(/ (* 4 (pi)) 3)", "(/ (* 5 (pi)) 3)", NULL, NULL},
     };
-    int passed = 1;
-    const char *why;
-    for (int i = 0; i < (int)(sizeof base / sizeof *base); i++) {
-        why = "";
-        if (set_integral_answer(&base[i], base[i].body, &why) == CK_ACCEPTED) continue;
-        fprintf(stderr, "Refused a right set-integral certificate, %d: %s\n", i, why);
-        passed = 0;
-    }
-    for (int i = 0; i < (int)(sizeof forged / sizeof *forged); i++) {
-        const SetForgery *f = &forged[i];
-        SetIntegral c = base[f->base];
-        const char *found = strstr(c.body, f->find);
-        char body[4096];
-        if (!found) { fprintf(stderr, "Nothing to forge: %s\n", f->what); return 1; }
-        snprintf(body, sizeof body, "%.*s%s%s", (int)(found - c.body), c.body, f->put, found + strlen(f->find));
-        if (f->source) c.source = f->source;
-        if (f->answer) c.answer = f->answer;
-        why = "";
-        if ((set_integral_answer(&c, body, &why) == CK_ACCEPTED) == f->accepted) continue;
-        fprintf(stderr, "Unexpected set-integral verdict for certificate %d, %s: %s\n", f->base, f->what, *why ? why : "accepted");
-        passed = 0;
-    }
+    int passed = set_integrals_accepted(base, (int)(sizeof base / sizeof *base), 1);
+    passed &= set_integrals_forged(base, forged, (int)(sizeof forged / sizeof *forged));
 
     /* Integrali che non esistono: y/x^2 e 1/x non sono integrabili in valore
      * assoluto, anche se i pezzi si compensano. */
@@ -258060,12 +258081,7 @@ static int test_set_integral_certificates(void) {
          "integrand (/ 1 y)\nprimitive (lnabs y)\nvalue 0\nin\nholds x\nholds (- 1 x)\nholds (+ y 1)\nholds (- 1 y)\nholds y\n"
          "integrand (/ 1 y)\nprimitive (lnabs y)\nvalue 0\nout 4 (- 1 y)\nprimitive 1\nvalue 0\nout 2 (- 1 x)\nresult true\n", NULL},
     };
-    for (int i = 0; i < (int)(sizeof divergent / sizeof *divergent); i++) {
-        why = "";
-        if (set_integral_answer(&divergent[i], divergent[i].body, &why) != CK_ACCEPTED) continue;
-        fprintf(stderr, "Accepted a set integral that does not converge, %d\n", i);
-        passed = 0;
-    }
+    passed &= set_integrals_accepted(divergent, (int)(sizeof divergent / sizeof *divergent), 0);
 
     /* Un certificato con un fattore suggerito (la riga brick), con un numero grande,
      * e subito dopo un integrale con un logaritmo: il fattore di prima non deve
@@ -258075,8 +258091,7 @@ static int test_set_integral_certificates(void) {
         "\\int_{\\{(x, y) \\in \\mathbb{R}^{2} \\mid 0 < x < 1 \\land 0 < y < 1\\}} \\frac{1}{x + 1} \\, dx \\, dy = \\ln 2",
         "split x 2 0 1\nout 1 x\nsplit y 2 0 1\nout 3 y\nin\nholds x\nholds (- 1 x)\nholds y\nholds (- 1 y)\nholds (+ 1 x)\nintegrand (/ 1 (+ 1 x))\n"
         "primitive (/ y (+ 1 x))\nvalue (/ 1 (+ 1 x))\nout 4 (- 1 y)\nprimitive (lnabs (+ 1 x))\nvalue (ln 2)\nout 2 (- 1 x)\nresult true\n", NULL};
-    const char *at = before;
-    why = "";
+    const char *at = before, *why = "";
     if (ck_check(&at, &why, 20000000) != CK_ACCEPTED || set_integral_answer(&logarithm, logarithm.body, &why) != CK_ACCEPTED) {
         fprintf(stderr, "Refused a set integral after a certificate with a suggested factor: %s\n", why);
         passed = 0;
@@ -258084,6 +258099,161 @@ static int test_set_integral_certificates(void) {
     return passed ? 0 : 1;
 #undef ON_TRIANGLE
 #undef ON_SQUARE
+}
+
+/* -----------------------------------------------------------------------------
+ * 25.791 test_curve_surface_certificates
+ * -----------------------------------------------------------------------------
+ *
+ * Certificati set-integral (capitolo 531 di checker.c) per gli integrali lungo una
+ * curva, su una superficie e su un bordo. Qui conta soprattutto la sorgente: le
+ * falsificazioni la cambiano (un arco in meno, un'orientazione, l'ordine dei
+ * parametri, un campo non regolare) e lasciano il corpo com'è, che non deve più
+ * tornare. In fondo, sei integrali a cui mancano le ipotesi: una curva o una
+ * superficie che si strappa, un campo non regolare, un insieme non limitato.
+ */
+static int test_curve_surface_certificates(void) {
+    static const SetIntegral base[] = {
+        /* 0: una curva chiusa di due archi, y = x^2 all'andata e y = x al ritorno. */
+        {"\\int_{\\{(x, y) = (t, t^{2}) \\mid t \\in [0, 1]\\} + \\{(x, y) = (1 - t, 1 - t) \\mid t \\in [0, 1]\\}} (y^{2}, x + y) \\cdot dP = -\\frac{1}{30}",
+         "split t 2 0 1\nout 1 (neg (neg t))\nin\nholds t\nholds (- 1 t)\nintegrand (* (^ t 2) (+ (+ 2 (* 2 t)) (^ t 2)))\n"
+         "primitive (+ (+ (/ (* 2 (^ t 3)) 3) (/ (^ t 4) 2)) (/ (^ t 5) 5))\nvalue (/ 41 30)\nout 2 (- 1 t)\nsplit t 2 0 1\nout 1 (neg (neg t))\nin\n"
+         "holds t\nholds (- 1 t)\nintegrand (- (+ (neg 3) (* 4 t)) (^ t 2))\nprimitive (- (+ (neg (* 3 t)) (* 2 (^ t 2))) (/ (^ t 3) 3))\n"
+         "value (neg (/ 4 3))\nout 2 (- 1 t)\nresult false\n",
+         NULL},
+        /* 1: l'asteroide, dove \sin t \cos t cambia segno: la lunghezza è 6 e non 0. */
+        {"\\int_{\\{(x, y) = (\\cos^{3} t, \\sin^{3} t) \\mid t \\in [0, 2\\pi]\\}} 1 \\, ds = 0",
+         "split t 5 0 (/ (pi) 2) (pi) (/ (* 3 (pi)) 2) (* 2 (pi))\nout 1 (neg (neg t))\nfact (* (* 3 (sin t)) (cos t)) plain\nin\nholds t\n"
+         "holds (- (* 2 (pi)) t)\nintegrand (* (* 3 (sin t)) (cos t))\nprimitive (+ (neg (/ 3 4)) (/ (* 3 (^ (sin t) 2)) 2))\nvalue (/ 3 2)\n"
+         "fact (neg (* (* 3 (sin t)) (cos t))) plain\nin\nholds t\nholds (- (* 2 (pi)) t)\nintegrand (neg (* (* 3 (sin t)) (cos t)))\n"
+         "primitive (- (/ 3 4) (/ (* 3 (^ (sin t) 2)) 2))\nvalue (/ 3 2)\nfact (* (* 3 (sin t)) (cos t)) plain\nin\nholds t\nholds (- (* 2 (pi)) t)\n"
+         "integrand (* (* 3 (sin t)) (cos t))\nprimitive (+ (neg (/ 3 4)) (/ (* 3 (^ (sin t) 2)) 2))\nvalue (/ 3 2)\n"
+         "fact (neg (* (* 3 (sin t)) (cos t))) plain\nin\nholds t\nholds (- (* 2 (pi)) t)\nintegrand (neg (* (* 3 (sin t)) (cos t)))\n"
+         "primitive (- (/ 3 4) (/ (* 3 (^ (sin t) 2)) 2))\nvalue (/ 3 2)\nout 2 (- (* 2 (pi)) t)\nresult false\n",
+         NULL},
+        /* 2: il flusso attraverso z = x y, sopra un triangolo dei parametri. */
+        {"\\int_{\\{(x, y, z) = (u, v, u v) \\mid (u, v) \\in \\{(u, v) \\in \\mathbb{R}^{2} \\mid 0 < u < 1 \\land 0 < v < u\\}\\}} (y, x, z) \\cdot n \\, dS = \\frac{5}{24}",
+         "split u 2 0 1\nout 1 (neg (neg u))\nsplit v 2 0 u\nout 3 (neg (neg v))\nfact (- u v) fall v (neg 1) 0\nin\nholds u\nholds (- 1 u)\nholds v\n"
+         "holds (- u v)\nintegrand (- (- (* v u) (^ v 2)) (^ u 2))\nprimitive (- (- (/ (* u (^ v 2)) 2) (* (^ u 2) v)) (/ (^ v 3) 3))\n"
+         "value (neg (/ (* 5 (^ u 3)) 6))\nfact (+ (neg u) v) rise v 1 0\nfact (neg (- u v)) same (+ (neg u) v)\nout 4 (- u v)\n"
+         "primitive (neg (/ (* 5 (^ u 4)) 24))\nvalue (neg (/ 5 24))\nout 2 (- 1 u)\nresult false\n",
+         NULL},
+        /* 3: il flusso attraverso il grafico y = x^2 + z^2. */
+        {"\\int_{\\{(x, y, z) \\in \\mathbb{R}^{3} \\mid y = x^{2} + z^{2} \\land y < 1\\}} (x, y, z) \\cdot n \\, dS = \\frac{\\pi}{2}",
+         "split x 2 (neg 1) 1\nout 1 (- (- 1 (^ x 2)) (^ z 2))\nsplit z 2 (neg (root 2 (- 1 (^ x 2)))) (root 2 (- 1 (^ x 2)))\n"
+         "fact (+ (+ (neg 1) (^ z 2)) (^ x 2)) fall z (neg (neg (* 2 z))) 0\nfact (neg (- (- 1 (^ z 2)) (^ x 2))) same (+ (+ (neg 1) (^ z 2)) (^ x 2))\n"
+         "out 1 (- (- 1 (^ z 2)) (^ x 2))\nfact (- (- 1 (^ x 2)) (^ z 2)) ends z 2 0 0\nin\nholds (- (- 1 (^ x 2)) (^ z 2))\n"
+         "integrand (+ (^ x 2) (^ z 2))\nprimitive (+ (* (^ x 2) z) (/ (^ z 3) 3))\n"
+         "value (+ (/ (* (* 4 (^ x 2)) (root 2 (- 1 (^ x 2)))) 3) (/ (* 2 (root 2 (- 1 (^ x 2)))) 3))\n"
+         "fact (+ (+ (neg 1) (^ z 2)) (^ x 2)) rise z (* 2 z) 0\nfact (neg (- (- 1 (^ z 2)) (^ x 2))) same (+ (+ (neg 1) (^ z 2)) (^ x 2))\n"
+         "out 1 (- (- 1 (^ z 2)) (^ x 2))\n"
+         "primitive (+ (+ (/ (* x (root 2 (- 1 (^ x 2)))) 6) (/ (* (^ x 3) (root 2 (- 1 (^ x 2)))) 3)) (/ (arcsin x) 2))\nvalue (/ (pi) 2)\n"
+         "out 1 (- (- 1 (^ x 2)) (^ z 2))\nresult true\n",
+         NULL},
+        /* 4: Green tra una parabola e una retta. */
+        {"\\int_{\\partial^{+} \\{(x, y) \\in \\mathbb{R}^{2} \\mid 0 < x < 2 \\land x^{2} < y < 2x\\}} (x y, x^{2} - y) \\cdot dP = \\frac{4}{3}",
+         "split x 2 0 2\nout 1 (neg (neg x))\nsplit y 2 (^ x 2) (* 2 x)\nfact (- (^ x 2) y) fall y (neg 1) 0\n"
+         "fact (neg (+ (neg (^ x 2)) y)) same (- (^ x 2) y)\nout 3 (+ (neg (^ x 2)) y)\nfact (- y (^ x 2)) rise y 1 0\n"
+         "fact (- (* 2 x) y) fall y (neg 1) 0\nin\nholds x\nholds (- 2 x)\nholds (- y (^ x 2))\nholds (- (* 2 x) y)\nintegrand x\nprimitive (* x y)\n"
+         "value (- (* 2 (^ x 2)) (^ x 3))\nfact (+ (neg (* 2 x)) y) rise y 1 0\nfact (neg (- (* 2 x) y)) same (+ (neg (* 2 x)) y)\nout 4 (- (* 2 x) y)\n"
+         "primitive (- (/ (* 2 (^ x 3)) 3) (/ (^ x 4) 4))\nvalue (/ 4 3)\nout 2 (- 2 x)\nresult true\n",
+         NULL},
+        /* 5: la divergenza sulla mezza sfera piena. */
+        {"\\int_{\\partial \\{(x, y, z) \\in \\mathbb{R}^{3} \\mid x^{2} + y^{2} + z^{2} < 9 \\land z > 0\\}} (x^{3}, y^{3}, z^{3}) \\cdot n \\, dS = \\frac{2916\\pi}{5}",
+         "polar x z r t 0 0 1 1\nsplit t 3 (neg (pi)) 0 (pi)\nout 4 (+ (pi) t)\nsplit r 1 0\nout 3 (neg (neg r))\nout 2 (neg (neg (* r (sin t))))\n"
+         "split r 2 0 3\nout 2 (neg (neg (* r (sin t))))\nsplit y 2 (neg (root 2 (- 9 (^ r 2)))) (root 2 (- 9 (^ r 2)))\n"
+         "fact (+ (+ (neg 9) (^ r 2)) (^ y 2)) fall y (neg (neg (* 2 y))) 0\nfact (neg (- (- 9 (^ r 2)) (^ y 2))) same (+ (+ (neg 9) (^ r 2)) (^ y 2))\n"
+         "out 1 (- (- 9 (^ r 2)) (^ y 2))\nfact (- (- 9 (^ r 2)) (^ y 2)) ends y 2 0 0\nin\nholds (- (- 9 (^ r 2)) (^ y 2))\nholds (* r (sin t))\n"
+         "holds r\nholds (+ (pi) t)\nholds (- (pi) t)\nintegrand (* r (+ (* 3 (^ r 2)) (* 3 (^ y 2))))\n"
+         "primitive (+ (* r (^ y 3)) (* (* 3 (^ r 3)) y))\nvalue (+ (* (* 18 r) (root 2 (- 9 (^ r 2)))) (* (* 4 (^ r 3)) (root 2 (- 9 (^ r 2)))))\n"
+         "fact (+ (+ (neg 9) (^ r 2)) (^ y 2)) rise y (* 2 y) 0\nfact (neg (- (- 9 (^ r 2)) (^ y 2))) same (+ (+ (neg 9) (^ r 2)) (^ y 2))\n"
+         "out 1 (- (- 9 (^ r 2)) (^ y 2))\n"
+         "primitive (- (+ (/ (* (* 18 (^ r 2)) (root 2 (- 9 (^ r 2)))) 5) (/ (* (* 4 (^ r 4)) (root 2 (- 9 (^ r 2)))) 5)) (/ (* 486 (root 2 (- 9 (^ r 2)))) 5))\n"
+         "value (/ 1458 5)\nout 1 (- (- 9 (^ r 2)) (^ y 2))\nprimitive (/ (* 1458 t) 5)\nvalue (/ (* 1458 (pi)) 5)\nout 5 (- (pi) t)\nresult false\n",
+         NULL},
+        /* 6: Stokes su un elicoide. */
+        {"\\int_{\\partial \\{(x, y, z) = (u \\cos v, u \\sin v, v) \\mid (u, v) \\in \\{(u, v) \\in \\mathbb{R}^{2} \\mid 0 < u < 1 \\land 0 < v < \\pi\\}\\}} (z, x, y) \\cdot dP = 2 + \\frac{\\pi}{2}",
+         "split u 2 0 1\nout 1 (neg (neg u))\nsplit v 2 0 (pi)\nout 3 (neg (neg v))\nin\nholds u\nholds (- 1 u)\nholds v\nholds (- (pi) v)\n"
+         "integrand (- (+ (sin v) u) (cos v))\nprimitive (- (+ (neg (sin v)) (* u v)) (cos v))\nvalue (+ 2 (* (pi) u))\nout 4 (- (pi) v)\n"
+         "primitive (+ (/ (* (pi) (^ u 2)) 2) (* 2 u))\nvalue (+ 2 (/ (pi) 2))\nout 2 (- 1 u)\nresult true\n",
+         NULL},
+    };
+    static const SetForgery forged[] = {
+        {0, 1, "the right value of the integral", "result false", "result true", "\\int_{\\{(x, y) = (t, t^{2}) \\mid t \\in [0, 1]\\} + \\{(x, y) = (1 - t, 1 - t) \\mid t \\in [0, 1]\\}} (y^{2}, x + y) \\cdot dP = \\frac{1}{30}", NULL},
+        {0, 0, "a wrong value called right", "result false", "result true", NULL, NULL},
+        {0, 0, "an arc that is not in the certificate", "", "", "\\int_{\\{(x, y) = (t, t^{2}) \\mid t \\in [0, 1]\\}} (y^{2}, x + y) \\cdot dP = -\\frac{1}{30}", NULL},
+        {0, 0, "an arc walked backwards", "", "", "\\int_{\\{(x, y) = (1 - t, (1 - t)^{2}) \\mid t \\in [0, 1]\\} + \\{(x, y) = (1 - t, 1 - t) \\mid t \\in [0, 1]\\}} (y^{2}, x + y) \\cdot dP = -\\frac{1}{30}", NULL},
+        {0, 0, "the two arcs in the other order", "", "", "\\int_{\\{(x, y) = (1 - t, 1 - t) \\mid t \\in [0, 1]\\} + \\{(x, y) = (t, t^{2}) \\mid t \\in [0, 1]\\}} (y^{2}, x + y) \\cdot dP = -\\frac{1}{30}", NULL},
+        {0, 0, "the components of the field exchanged", "", "", "\\int_{\\{(x, y) = (t, t^{2}) \\mid t \\in [0, 1]\\} + \\{(x, y) = (1 - t, 1 - t) \\mid t \\in [0, 1]\\}} (x + y, y^{2}) \\cdot dP = -\\frac{1}{30}", NULL},
+        {0, 0, "a field integrated with the length", "", "", "\\int_{\\{(x, y) = (t, t^{2}) \\mid t \\in [0, 1]\\} + \\{(x, y) = (1 - t, 1 - t) \\mid t \\in [0, 1]\\}} (y^{2}, x + y) \\, ds = -\\frac{1}{30}", NULL},
+        {0, 0, "a field with the parameter of the curve", "", "", "\\int_{\\{(x, y) = (t, t^{2}) \\mid t \\in [0, 1]\\} + \\{(x, y) = (1 - t, 1 - t) \\mid t \\in [0, 1]\\}} (y^{2}, x + t) \\cdot dP = -\\frac{1}{30}", NULL},
+        {0, 0, "a parameter with the name of a coordinate", "", "", "\\int_{\\{(x, y) = (x, x^{2}) \\mid x \\in [0, 1]\\} + \\{(x, y) = (1 - t, 1 - t) \\mid t \\in [0, 1]\\}} (y^{2}, x + y) \\cdot dP = -\\frac{1}{30}", NULL},
+        {0, 0, "an interval read backwards", "", "", "\\int_{\\{(x, y) = (t, t^{2}) \\mid t \\in [1, 0]\\} + \\{(x, y) = (1 - t, 1 - t) \\mid t \\in [0, 1]\\}} (y^{2}, x + y) \\cdot dP = -\\frac{1}{30}", NULL},
+        {0, 0, "an end of the interval that depends on the parameter", "", "", "\\int_{\\{(x, y) = (t, t^{2}) \\mid t \\in [0, 1 + t - t]\\} + \\{(x, y) = (1 - t, 1 - t) \\mid t \\in [0, 1]\\}} (y^{2}, x + y) \\cdot dP = -\\frac{1}{30}", NULL},
+        {0, 0, "the coordinates of the second arc exchanged", "", "", "\\int_{\\{(x, y) = (t, t^{2}) \\mid t \\in [0, 1]\\} + \\{(y, x) = (1 - t, 1 - t) \\mid t \\in [0, 1]\\}} (y^{2}, x + y) \\cdot dP = -\\frac{1}{30}", NULL},
+        {0, 0, "the cells of one arc only", "split t 2 0 1\nout 1 (neg (neg t))\nin\nholds t\nholds (- 1 t)\nintegrand (- (+ (neg 3) (* 4 t)) (^ t 2))\nprimitive (- (+ (neg (* 3 t)) (* 2 (^ t 2))) (/ (^ t 3) 3))\nvalue (neg (/ 4 3))\nout 2 (- 1 t)\n", "", NULL, NULL},
+        {1, 0, "a speed with the wrong sign", "fact (neg (* (* 3 (sin t)) (cos t))) plain", "fact (* (* 3 (sin t)) (cos t)) plain", NULL, NULL},
+        {1, 0, "a speed without its fact", "fact (* (* 3 (sin t)) (cos t)) plain\n", "", NULL, NULL},
+        {1, 0, "the sign of the speed forgotten", "integrand (neg (* (* 3 (sin t)) (cos t)))", "integrand (* (* 3 (sin t)) (cos t))", NULL, NULL},
+        {1, 0, "the length of half of the curve", "", "", "\\int_{\\{(x, y) = (\\cos^{3} t, \\sin^{3} t) \\mid t \\in [0, \\pi]\\}} 1 \\, ds = 0", NULL},
+        {1, 0, "a false statement called true", "result false", "result true", NULL, NULL},
+        {2, 1, "the right value of the flux", "result false", "result true", "\\int_{\\{(x, y, z) = (u, v, u v) \\mid (u, v) \\in \\{(u, v) \\in \\mathbb{R}^{2} \\mid 0 < u < 1 \\land 0 < v < u\\}\\}} (y, x, z) \\cdot n \\, dS = -\\frac{5}{24}", NULL},
+        {2, 0, "the parameters in the other order", "", "", "\\int_{\\{(x, y, z) = (u, v, u v) \\mid (v, u) \\in \\{(v, u) \\in \\mathbb{R}^{2} \\mid 0 < u < 1 \\land 0 < v < u\\}\\}} (y, x, z) \\cdot n \\, dS = \\frac{5}{24}", NULL},
+        {2, 0, "two components of the surface exchanged", "", "", "\\int_{\\{(x, y, z) = (v, u, u v) \\mid (u, v) \\in \\{(u, v) \\in \\mathbb{R}^{2} \\mid 0 < u < 1 \\land 0 < v < u\\}\\}} (y, x, z) \\cdot n \\, dS = \\frac{5}{24}", NULL},
+        {2, 0, "a field with a parameter of the surface", "", "", "\\int_{\\{(x, y, z) = (u, v, u v) \\mid (u, v) \\in \\{(u, v) \\in \\mathbb{R}^{2} \\mid 0 < u < 1 \\land 0 < v < u\\}\\}} (y, x, u) \\cdot n \\, dS = \\frac{5}{24}", NULL},
+        {2, 0, "the integral of a function in place of the flux", "", "", "\\int_{\\{(x, y, z) = (u, v, u v) \\mid (u, v) \\in \\{(u, v) \\in \\mathbb{R}^{2} \\mid 0 < u < 1 \\land 0 < v < u\\}\\}} 1 \\, dS = \\frac{5}{24}", NULL},
+        {2, 0, "a condition of the parameters left out", "", "", "\\int_{\\{(x, y, z) = (u, v, u v) \\mid (u, v) \\in \\{(u, v) \\in \\mathbb{R}^{2} \\mid 0 < u < 1 \\land 0 < v\\}\\}} (y, x, z) \\cdot n \\, dS = \\frac{5}{24}", NULL},
+        {2, 0, "the boundary in place of the surface", "", "", "\\int_{\\partial \\{(x, y, z) = (u, v, u v) \\mid (u, v) \\in \\{(u, v) \\in \\mathbb{R}^{2} \\mid 0 < u < 1 \\land 0 < v < u\\}\\}} (y, x, z) \\cdot n \\, dS = \\frac{5}{24}", NULL},
+        {3, 0, "the graph over the other plane", "", "", "\\int_{\\{(x, y, z) \\in \\mathbb{R}^{3} \\mid z = x^{2} + y^{2} \\land z < 1\\}} (x, y, z) \\cdot n \\, dS = \\frac{\\pi}{2}", NULL},
+        {3, 0, "a graph whose height mentions its letter", "", "", "\\int_{\\{(x, y, z) \\in \\mathbb{R}^{3} \\mid y = x^{2} + z^{2} + y - y \\land y < 1\\}} (x, y, z) \\cdot n \\, dS = \\frac{\\pi}{2}", NULL},
+        {3, 0, "another condition on the height", "", "", "\\int_{\\{(x, y, z) \\in \\mathbb{R}^{3} \\mid y = x^{2} + z^{2} \\land y < 2\\}} (x, y, z) \\cdot n \\, dS = \\frac{\\pi}{2}", NULL},
+        {3, 0, "a wrong antiderivative", "(/ (arcsin x) 2)", "(/ (arcsin x) 3)", NULL, NULL},
+        {4, 0, "a boundary without orientation", "", "", "\\int_{\\partial \\{(x, y) \\in \\mathbb{R}^{2} \\mid 0 < x < 2 \\land x^{2} < y < 2x\\}} (x y, x^{2} - y) \\cdot dP = \\frac{4}{3}", NULL},
+        {4, 0, "the components of the field of Green exchanged", "", "", "\\int_{\\partial^{+} \\{(x, y) \\in \\mathbb{R}^{2} \\mid 0 < x < 2 \\land x^{2} < y < 2x\\}} (x^{2} - y, x y) \\cdot dP = \\frac{4}{3}", NULL},
+        {4, 0, "the function of Green integrated on the set", "", "", "\\int_{\\{(x, y) \\in \\mathbb{R}^{2} \\mid 0 < x < 2 \\land x^{2} < y < 2x\\}} (x y, x^{2} - y) \\cdot dP = \\frac{4}{3}", NULL},
+        {4, 0, "a field that jumps inside the set", "", "", "\\int_{\\partial^{+} \\{(x, y) \\in \\mathbb{R}^{2} \\mid 0 < x < 2 \\land x^{2} < y < 2x\\}} (x y, x^{2} + \\frac{|x - 1|}{x - 1}) \\cdot dP = \\frac{4}{3}", NULL},
+        {4, 0, "a field that is not regular at a point of the boundary", "", "", "\\int_{\\partial^{+} \\{(x, y) \\in \\mathbb{R}^{2} \\mid 0 < x < 2 \\land x^{2} < y < 2x\\}} (x y + \\ln x, x^{2}) \\cdot dP = \\frac{4}{3}", NULL},
+        {5, 1, "the right value of the flux of the divergence", "result false", "result true", "\\int_{\\partial \\{(x, y, z) \\in \\mathbb{R}^{3} \\mid x^{2} + y^{2} + z^{2} < 9 \\land z > 0\\}} (x^{3}, y^{3}, z^{3}) \\cdot n \\, dS = \\frac{1458\\pi}{5}", NULL},
+        {5, 0, "an oriented boundary in the space", "", "", "\\int_{\\partial^{+} \\{(x, y, z) \\in \\mathbb{R}^{3} \\mid x^{2} + y^{2} + z^{2} < 9 \\land z > 0\\}} (x^{3}, y^{3}, z^{3}) \\cdot n \\, dS = \\frac{2916\\pi}{5}", NULL},
+        {5, 0, "a circulation in place of a flux", "", "", "\\int_{\\partial \\{(x, y, z) \\in \\mathbb{R}^{3} \\mid x^{2} + y^{2} + z^{2} < 9 \\land z > 0\\}} (x^{3}, y^{3}, z^{3}) \\cdot dP = \\frac{2916\\pi}{5}", NULL},
+        {5, 0, "a set without a bound", "", "", "\\int_{\\partial \\{(x, y, z) \\in \\mathbb{R}^{3} \\mid 1 < 9 \\land z > 0\\}} (x^{3}, y^{3}, z^{3}) \\cdot n \\, dS = \\frac{2916\\pi}{5}", NULL},
+        {5, 0, "a field that is not regular at the centre", "", "", "\\int_{\\partial \\{(x, y, z) \\in \\mathbb{R}^{3} \\mid x^{2} + y^{2} + z^{2} < 9 \\land z > 0\\}} (x^{3}, y^{3}, z^{3} + \\frac{z^{2}}{z}) \\cdot n \\, dS = \\frac{2916\\pi}{5}", NULL},
+        {6, 0, "the parameters of the surface in the other order", "", "", "\\int_{\\partial \\{(x, y, z) = (u \\cos v, u \\sin v, v) \\mid (v, u) \\in \\{(v, u) \\in \\mathbb{R}^{2} \\mid 0 < u < 1 \\land 0 < v < \\pi\\}\\}} (z, x, y) \\cdot dP = 2 + \\frac{\\pi}{2}", NULL},
+        {6, 0, "the components of the field of Stokes exchanged", "", "", "\\int_{\\partial \\{(x, y, z) = (u \\cos v, u \\sin v, v) \\mid (u, v) \\in \\{(u, v) \\in \\mathbb{R}^{2} \\mid 0 < u < 1 \\land 0 < v < \\pi\\}\\}} (x, z, y) \\cdot dP = 2 + \\frac{\\pi}{2}", NULL},
+        {6, 0, "the flux through the surface", "", "", "\\int_{ \\{(x, y, z) = (u \\cos v, u \\sin v, v) \\mid (u, v) \\in \\{(u, v) \\in \\mathbb{R}^{2} \\mid 0 < u < 1 \\land 0 < v < \\pi\\}\\}} (z, x, y) \\cdot n \\, dS = 2 + \\frac{\\pi}{2}", NULL},
+        {6, 0, "a helicoid that jumps", "", "", "\\int_{\\partial \\{(x, y, z) = (u \\cos v, u \\sin v, v + \\frac{|v - 1|}{v - 1}) \\mid (u, v) \\in \\{(u, v) \\in \\mathbb{R}^{2} \\mid 0 < u < 1 \\land 0 < v < \\pi\\}\\}} (z, x, y) \\cdot dP = 2 + \\frac{\\pi}{2}", NULL},
+    };
+    /* Le ipotesi che mancano. I conti di ogni cella sono giusti, e la somma dà il
+     * valore scritto; ma la curva e la superficie si strappano dove u = 0 o t = 0, il
+     * campo non è definito in un punto dell'insieme, o l'insieme non è limitato. */
+    static const SetIntegral torn[] = {
+        {"\\int_{\\{(x, y) = (t, \\frac{|t|}{t}) \\mid t \\in [-1, 1]\\}} 1 \\, ds = 2",
+         "split t 3 (neg 1) 0 1\nout 1 (+ 1 t)\nin\nholds (+ 1 t)\nholds (- 1 t)\nholds t\nholds (neg t)\nintegrand 1\nprimitive t\nvalue 1\n"
+         "in\nholds (+ 1 t)\nholds (- 1 t)\nholds t\nholds t\nintegrand 1\nprimitive t\nvalue 1\nout 2 (- 1 t)\nresult true\n", NULL},
+        {"\\int_{\\{(x, y) = (t, \\arctan \\frac{1}{t}) \\mid t \\in [-1, 1]\\}} (0, 1) \\cdot dP = -\\frac{\\pi}{2}",
+         "split t 3 (neg 1) 0 1\nout 1 (+ 1 t)\nin\nholds (+ 1 t)\nholds (- 1 t)\nholds t\nintegrand (neg (/ 1 (+ 1 (^ t 2))))\nprimitive (neg (arctan t))\n"
+         "value (neg (/ (pi) 4))\nin\nholds (+ 1 t)\nholds (- 1 t)\nholds t\nintegrand (neg (/ 1 (+ 1 (^ t 2))))\nprimitive (neg (arctan t))\nvalue (neg (/ (pi) 4))\n"
+         "out 2 (- 1 t)\nresult true\n", NULL},
+        {"\\int_{\\{(x, y, z) = (u, v, \\arctan \\frac{1}{u}) \\mid (u, v) \\in \\{(u, v) \\in \\mathbb{R}^{2} \\mid -1 < u < 1 \\land 0 < v < 1\\}\\}} (0, 0, 1) \\cdot n \\, dS = 2",
+         "split u 3 (neg 1) 0 1\nout 1 (+ 1 u)\nsplit v 2 0 1\nout 3 v\nin\nholds (+ 1 u)\nholds (- 1 u)\nholds v\nholds (- 1 v)\nholds u\nintegrand 1\n"
+         "primitive v\nvalue 1\nout 4 (- 1 v)\nprimitive u\nvalue 1\nsplit v 2 0 1\nout 3 v\nin\nholds (+ 1 u)\nholds (- 1 u)\nholds v\nholds (- 1 v)\nholds u\n"
+         "integrand 1\nprimitive v\nvalue 1\nout 4 (- 1 v)\nprimitive u\nvalue 1\nout 2 (- 1 u)\nresult true\n", NULL},
+        {"\\int_{\\partial^{+} \\{(x, y) \\in \\mathbb{R}^{2} \\mid x^{2} + y^{2} < 4\\}} (-\\frac{y}{x^{2} + y^{2}}, \\frac{x}{x^{2} + y^{2}}) \\cdot dP = 0",
+         "polar x y r t 0 0 1 1\nsplit r 2 0 2\nout 3 r\nsplit t 2 (neg (pi)) (pi)\nout 4 (+ (pi) t)\nin\nholds (- 4 (^ r 2))\nholds (^ r 2)\nholds r\n"
+         "holds (+ (pi) t)\nholds (- (pi) t)\nintegrand 0\nprimitive 0\nvalue 0\nout 5 (- (pi) t)\nprimitive 0\nvalue 0\nout 1 (- 4 (^ r 2))\nresult true\n", NULL},
+        {"\\int_{\\partial^{+} \\{(x, y) \\in \\mathbb{R}^{2} \\mid x > 0 \\land 0 < y < 1\\}} (0, e^{-x}) \\cdot dP = -1",
+         "split y 2 0 1\nout 2 y\nsplit x 1 0\nout 1 x\nin\nholds x\nholds y\nholds (- 1 y)\nintegrand (neg (exp (neg x)))\nprimitive (exp (neg x))\nvalue (neg 1)\n"
+         "primitive (neg y)\nvalue (neg 1)\nout 3 (- 1 y)\nresult true\n", NULL},
+        {"\\int_{\\partial^{+} \\{(x, y) \\in \\mathbb{R}^{2} \\mid 0 < x < 1 \\land 0 < y < 1\\}} (0, \\arctan \\frac{1}{2x - 1}) \\cdot dP = -\\frac{\\pi}{2}",
+         "split y 2 0 1\nout 3 y\nsplit x 3 0 (/ 1 2) 1\nout 1 x\nin\nholds x\nholds (- 1 x)\nholds y\nholds (- 1 y)\nholds (- (* 2 x) 1)\n"
+         "integrand (neg (/ 2 (+ 1 (^ (- (* 2 x) 1) 2))))\nprimitive (neg (arctan (- (* 2 x) 1)))\nvalue (neg (/ (pi) 4))\nin\nholds x\nholds (- 1 x)\nholds y\n"
+         "holds (- 1 y)\nholds (- (* 2 x) 1)\nintegrand (neg (/ 2 (+ 1 (^ (- (* 2 x) 1) 2))))\nprimitive (neg (arctan (- (* 2 x) 1)))\nvalue (neg (/ (pi) 4))\n"
+         "out 2 (- 1 x)\nprimitive (neg (/ (* (pi) y) 2))\nvalue (neg (/ (pi) 2))\nout 4 (- 1 y)\nresult true\n", NULL},
+    };
+    int right = set_integrals_accepted(base, (int)(sizeof base / sizeof *base), 1);
+    right &= set_integrals_forged(base, forged, (int)(sizeof forged / sizeof *forged));
+    right &= set_integrals_accepted(torn, (int)(sizeof torn / sizeof *torn), 0);
+    return !right;
 }
 
 #endif
@@ -275004,6 +275174,7 @@ static const Test tests[] = {
     {"checker/test_galois_table_certificates", CHECKER_ONLY, IN_CHECKER(test_galois_table_certificates)},
     {"checker/test_improper_integral_certificates", CHECKER_ONLY, IN_CHECKER(test_improper_integral_certificates)},
     {"checker/test_set_integral_certificates", CHECKER_ONLY, IN_CHECKER(test_set_integral_certificates)},
+    {"checker/test_curve_surface_certificates", CHECKER_ONLY, IN_CHECKER(test_curve_surface_certificates)},
     {"checker/test_primitive_integral_certificates", CHECKER_ONLY, IN_CHECKER(test_primitive_integral_certificates)},
     {"checker/test_expectation_certificates", CHECKER_ONLY, IN_CHECKER(test_expectation_certificates)},
     {"checker/test_estimability_certificates", CHECKER_ONLY, IN_CHECKER(test_estimability_certificates)},

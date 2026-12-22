@@ -11309,10 +11309,16 @@ U(x, y) = x^{3} + xy + y^{2} \implies \nabla U = (3x^{2} + y, x + 2y)   % a pote
   `z = \sqrt{1 - x^{2} - y^{2}}` lies over the disk. The normal of a flux is
   `s_{x} \times s_{y}`: it points up for `z = g(x, y)`, towards negative `y`
   for `y = g(x, z)`, and towards positive `x` for `x = g(y, z)`.
-- **The certificate of the reduction** (chapter 530). For an integral over a
-  set without parameters the program also writes a `set-integral`
-  certificate for the whole reduction, which the checker compares with the
-  statement as written: the change of coordinates with its Jacobian; the
+- **The certificate of the reduction** (chapter 530). For an integral without
+  parameters over a set, along a curve, over a parametrized surface or a graph,
+  or over a boundary with one of the three formulas, the program also writes a
+  `set-integral` certificate for the whole reduction, which the checker compares
+  with the statement as written. The checker computes the integrand on the
+  parameters by itself, from the definition of the integral or from the formula,
+  and asks for its hypotheses: a parametrization continuous on its closed domain
+  and regular at almost every point; for a formula on the boundary a bounded set
+  and a field regular on its closure. The certificate contains the change of
+  coordinates with its Jacobian; the
   division of the space of the new letters into cells; for each cell either
   every condition of the set, or one condition that is false there; an
   antiderivative for each letter, checked by differentiation, and its value;
@@ -11321,8 +11327,8 @@ U(x, y) = x^{3} + xy + y^{2} \implies \nabla U = (3x^{2} + y, x + 2y)   % a pote
   its negation, or the written answer. Without it the verdict says that the
   reduction has no certificate, why, and how many single integrals have one:
   this happens with pieces in different coordinate systems, with bounds or
-  angles whose order is not established, and always with curves, surfaces,
-  boundaries and parameters.
+  angles whose order is not established, and always with surfaces given by an
+  equation, with the area of the boundary of a solid and with parameters.
 
   ```latex
   \int_{\{(x, y) \in \mathbb{R}^{2} \mid 1 < x^{2} + y^{2} < 4 \land x > 0 \land y > 0\}} \frac{xy}{x^{2} + y^{2}} \, dx \, dy = \frac{3}{4}   % polar coordinates

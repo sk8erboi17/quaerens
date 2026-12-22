@@ -1368,8 +1368,9 @@
  *       del limite centrale, metodo delta, estremi del campione.
  *  428. Misure su un numero finito di insiemi: celle, misure infinite, e uno
  *       spazio o dei pesi di Farkas.
- *  530. Il certificato di un integrale su un insieme: coordinate, celle dentro e
- *       fuori, fatti, primitive (prima di 111d).
+ *  530. Il certificato di un integrale su un insieme, lungo una curva, su una
+ *       superficie o su un bordo: coordinate, celle dentro e fuori, fatti,
+ *       primitive (prima di 111d).
  *  418. La stimabilità come problema di analisi: un bersaglio è un polinomio?
  *  312. Controimmagini di semirette e separazione razionale.
  *  277. Il ponte dagli insiemi di soluzioni certificati ai "per ogni" e agli
@@ -228287,13 +228288,18 @@ static Outcome boundary_integral(RegionWork *w, const RegionIntegral *r, const C
  *         striscia, e se non c'è si divide ancora, nelle radici delle
  *         condizioni o nella lettera successiva.
  *   530e. GLI INTEGRALI: le primitive del capitolo 110e e i loro valori.
+ *   530f. LE CURVE, LE SUPERFICI E I BORDI (531 di checker.c). Una curva diventa un
+ *         insieme della sola t, una superficie l'insieme dei suoi parametri, il
+ *         bordo di D l'insieme D: l'integranda la calcola il verificatore con la
+ *         definizione o con il teorema, e qui si rifà lo stesso conto. Una curva
+ *         di più archi ha un albero di celle per arco.
  *
  * Nessuna di queste scelte è creduta: il testo passa da checker.c, e se il
  * verificatore non lo accetta il verdetto resta quello di prima, senza
  * certificato. Un errore qui può solo far perdere un certificato.
  *
- * Che cosa non c'è: i pezzi con mappe diverse tra loro, le curve, le
- * superfici, i bordi, i parametri liberi.
+ * Che cosa non c'è: i pezzi con mappe diverse tra loro, le superfici date da
+ * un'equazione, l'area del bordo di un solido, i parametri liberi.
  */
 
 #define SV_TEXT (REGION_TEXT * 2)  /* un'espressione come testo */
@@ -228312,10 +228318,11 @@ enum { SV_NEGATIVE = 1, SV_ZERO = 2, SV_PLUS = 4, SV_ANY = 7 };
 /* Una condizione, text > 0, \ge 0 o diversa da zero, con text
  * nelle coordinate nuove, e plain lo stesso semplificato, senza le lettere che
  * non contano; tree serve solo mentre si leggono (530a). role dice a che cosa
- * serve: a definire l'insieme, a rendere definita l'integranda, o a rendere
- * un'espressione anche analitica (111d-2). */
+ * serve: a definire l'insieme, a rendere definita l'integranda, a rendere
+ * un'espressione anche analitica nella cella, o fino al suo bordo (531 di
+ * checker.c). */
 typedef enum { SV_POSITIVE, SV_WEAK, SV_NONZERO } SvNeed;
-typedef enum { SV_SET, SV_DEFINED, SV_SMOOTH } SvRole;
+typedef enum { SV_SET, SV_DEFINED, SV_SMOOTH, SV_SEALED } SvRole;
 typedef struct {
     char text[SV_TEXT], plain[SV_TEXT];
     const Node *tree;
@@ -228337,11 +228344,12 @@ typedef struct { char text[SV_TEXT]; int signs; } SvFact;
  * che resta; stuck dice dove la costruzione si è fermata. Con closed uguale a 1
  * sv_known() risponde per la cella chiusa, dove un radicando può valere zero;
  * coarse vale 1 se si è fermata perché una cella è troppo grande (sv_split()).
+ * rooted vale 1 se l'integranda tiene le radici come le scrive 76b (530f).
  * chart[k] dice se la lettera order[k] è un raggio o un angolo, e con charted
  * uguale a 1 i punti la prendono dove una carta la usa. */
 enum { SV_RADIUS = 1, SV_ANGLE };
 typedef struct {
-    int n, letters, atoms, facts, leaves, work, requests, closed, coarse, charted;
+    int n, letters, atoms, facts, leaves, work, requests, closed, coarse, charted, rooted;
     int chart[REGION_LETTERS];
     int order[REGION_LETTERS];
     SvLetter cell[REGION_LETTERS];
@@ -229213,20 +229221,22 @@ static int sv_show(Sv *q, TrText *out, const char *text, int strict, int depth) 
     return ok;
 }
 
-/* 530a. Aggiunge la condizione tree; una già presente non si ripete. */
+/* 530a. Aggiunge la condizione tree; una già presente non si ripete, ma fino al
+ * bordo della cella si chiede a parte. */
 static int sv_atom(Sv *q, const Node *tree, SvNeed need, SvRole role) {
-    for (int i = 0; i < q->atoms; i++) if (q->atom[i].need == need && node_equal(q->atom[i].tree, tree)) return 1;
+    for (int i = 0; i < q->atoms; i++)
+        if (q->atom[i].need == need && (q->atom[i].role == SV_SEALED) == (role == SV_SEALED) && node_equal(q->atom[i].tree, tree)) return 1;
     if (q->atoms == SV_ATOMS) return 0;
     q->atom[q->atoms++] = (SvAtom){.tree = tree, .need = need, .role = role};
     return 1;
 }
 
-/* 530a. Le condizioni perché n sia definita, o con role uguale a SV_SMOOTH anche
+/* 530a. Le condizioni perché n sia definita, o con role da SV_SMOOTH in su anche
  * analitica, nell'ordine del verificatore. Ritorna 0 se n ha una funzione che qui
  * non si conosce, o se le condizioni sono troppe. */
 static int sv_domain(Sv *q, const Node *n, SvRole role) {
     long long power;
-    int smooth = role == SV_SMOOTH;
+    int smooth = role >= SV_SMOOTH;
     if (!n || !section_has_letters(n) || n->kind == N_VAR) return 1;
     if (!sv_domain(q, n->a, role)) return 0;
     if (!(n->kind == N_CALL && n->op == FN_ROOT) && !sv_domain(q, n->b, role)) return 0;
@@ -229293,17 +229303,77 @@ static Node *sv_mapped(const RegionLeaf *leaf, int from, Node *tree) {
     return tree;
 }
 
-/* 530a. Legge le condizioni conditions e l'integranda function, e scrive tutto
- * nelle coordinate nuove del pezzo leaf. */
-static int sv_read(Sv *q, const RegionLeaf *leaf, const char *conditions, const char *function) {
+/* 530f. L'integranda di 76b e 76c sui parametri di p, come albero; con rooted uguale a
+ * 0 senza le radici dei quadrati (112b): sull'astroide \sqrt{9 \sin^2 t \cos^4 t + 9
+ * \sin^4 t \cos^2 t} è 3 |\sin t \cos t|. NULL se non si scrive. */
+static Node *sv_reduced(const RegionIntegral *r, const RegionPiece *p, int rooted) {
+    static char text[SV_TEXT];
+    int took = 0;
+    Node *tree = region_reduced(r, p, text, sizeof text) ? text_tree(text) : NULL, *plain = tree && !rooted ? radical_rewrite(tree, &took) : tree;
+    if (failure) { failure = NULL; return tree; }
+    return plain;
+}
+
+/* 530f. L'integranda dell'addendo piece di r sulle lettere che si integrano, come
+ * albero, con la formula di 531 di checker.c; component[] e field[] sono la
+ * parametrizzazione e il campo composto con lei. NULL se non si scrive. */
+static Node *sv_integrand(const RegionIntegral *r, int piece, Node *const *component, Node *const *field, int rooted) {
+    if (r->kind == ON_SET) return field[0];
+    if (r->kind != ON_BOUNDARY) return sv_reduced(r, &r->piece[piece], rooted);
+    if (r->boundary_of == ON_SET) {
+        if (r->coords == 2) return node_new(N_SUB, derive(field[1], r->coord[0]), derive(field[0], r->coord[1]));
+        return node_new(N_ADD, node_new(N_ADD, derive(field[0], r->coord[0]), derive(field[1], r->coord[1])), derive(field[2], r->coord[2]));
+    }
+    Node *form[2];
+    for (int j = 0; j < 2; j++) {
+        Node *speed[3];
+        for (int i = 0; i < 3; i++) speed[i] = derive(component[i], r->param[j]);
+        form[j] = region_dot(field, speed, 3);
+    }
+    return node_new(N_SUB, derive(form[1], r->param[0]), derive(form[0], r->param[1]));
+}
+
+/* 530a, 530f. Legge le condizioni e l'integranda dell'addendo piece di r, nell'ordine
+ * del verificatore, e scrive tutto nelle coordinate nuove del pezzo leaf; flat è la
+ * superficie sui suoi parametri (111d-2). */
+static int sv_read(Sv *q, const RegionLeaf *leaf, const RegionIntegral *r, const RegionIntegral *flat, int piece) {
     Scratch mark = scratch_mark();
+    const RegionPiece *p = &r->piece[piece];
     const Formula *link[SV_ATOMS];
-    int links = sv_links(conditions, link, SV_ATOMS, 0);
-    Node *f = text_tree(function);
-    int ok = links > 0 && f;
-    for (int i = 0; i < links && ok; i++) ok = sv_atom(q, node_new(N_SUB, link[i]->right, link[i]->left), link[i]->kind == F_LESS ? SV_POSITIVE : SV_WEAK, SV_SET);
-    for (int i = 0; i < links && ok; i++) ok = sv_domain(q, link[i]->left, SV_SET) && sv_domain(q, link[i]->right, SV_SET);
-    ok = ok && sv_domain(q, f, SV_DEFINED);
+    Node *component[3] = {NULL}, *field[3] = {NULL};
+    int solid = r->kind == ON_SET || (r->kind == ON_BOUNDARY && r->boundary_of == ON_SET), links = 0, ok = 1;
+    int theorem = r->kind == ON_BOUNDARY, up = 0;
+    const Node *height = NULL;   /* un grafico: g al posto della lettera up */
+
+    /* I confronti, e perché i loro membri siano definiti. */
+    if (r->kind == ON_CURVE) {
+        Node *t = letter_node(r->param[0]), *low = text_tree(p->low), *high = text_tree(p->high);
+        ok = low && high && sv_atom(q, node_new(N_SUB, t, low), SV_POSITIVE, SV_SET) && sv_atom(q, node_new(N_SUB, high, t), SV_POSITIVE, SV_SET);
+    } else {
+        const char *conditions = solid || r->kind == ON_GRAPH ? r->conditions : p->conditions;
+        if (r->kind == ON_GRAPH) ok = (height = text_tree(p->component[0])) != NULL, up = r->coord[r->graph];
+        if (ok && conditions[0]) ok = (links = sv_links(conditions, link, SV_ATOMS, 0)) > 0;
+        Node *side[SV_ATOMS][2];
+        for (int i = 0; i < links && ok; i++) {
+            side[i][0] = link[i]->left, side[i][1] = link[i]->right;
+            for (int k = 0; k < 2 && height; k++) side[i][k] = node_substitute(side[i][k], &up, &height, 1);
+            ok = sv_atom(q, node_new(N_SUB, side[i][1], side[i][0]), link[i]->kind == F_LESS ? SV_POSITIVE : SV_WEAK, SV_SET);
+        }
+        for (int i = 0; i < links && ok; i++) ok = sv_domain(q, side[i][0], SV_SET) && sv_domain(q, side[i][1], SV_SET);
+        ok = ok && sv_domain(q, height, SV_SET);
+    }
+
+    /* Le componenti, poi la funzione o il campo composti con loro. */
+    for (int i = 0; ok && !solid && i < r->coords; i++) {
+        ok = (component[i] = text_tree((r->kind == ON_GRAPH ? &flat->piece[0] : p)->component[i])) != NULL && sv_domain(q, component[i], theorem ? SV_SEALED : SV_SMOOTH);
+    }
+    for (int i = 0; ok && i < r->fields; i++) {
+        field[i] = text_tree(r->field[i]);
+        if (field[i] && !solid) field[i] = node_substitute(field[i], r->coord, (const Node *const *)component, r->coords);
+        ok = field[i] && sv_domain(q, field[i], theorem ? SV_SEALED : SV_DEFINED);
+    }
+    Node *f = ok ? sv_integrand(r->kind == ON_GRAPH ? flat : r, piece, component, field, q->rooted) : NULL;
+    ok = f != NULL;
 
     /* Le mappe, una alla volta: ognuna porta le sue condizioni e il suo
      * determinante. */
@@ -229712,6 +229782,75 @@ static int sv_split(Sv *q, uint64_t leaves, TrText *facts, TrText *body, char *s
     return 0;
 }
 
+/* 530f. Gli argomenti dei valori assoluti di n in arg[0..count). */
+static int sv_kinks(const Node *n, const Node **arg, int count) {
+    if (!n || count == SV_NAMES) return count;
+    if (n->kind == N_CALL && n->op == FN_ABS && section_has_letters(n->a)) arg[count++] = n->a;
+    return sv_kinks(n->b, arg, sv_kinks(n->a, arg, count));
+}
+
+/* 530f. La traccia di un arco, che nessuna riduzione ha lasciato: l'intervallo
+ * [low, high] di t, diviso dove cambia segno un valore assoluto dell'integranda,
+ * come |\sin t| in \pi. Gli zeri si cercano tra le radici dei polinomi di
+ * grado al più 2 e tra i multipli di \pi/12; uno che sfugge fa solo mancare il
+ * certificato. */
+static int sv_arc(Sv *q, const RegionIntegral *r, int piece) {
+    const RegionPiece *p = &r->piece[piece];
+    static SectionAtom a;
+    static char candidate[SECTION_TEXT * 2];
+    char (*argument)[SV_TEXT] = calloc(SV_NAMES, SV_TEXT);
+    SvBreak *point = calloc(SV_POINTS + 1, sizeof *point);
+    int count = 0, kinks = 0, t = r->param[0], ok = argument && point && strlen(p->low) < SV_TEXT && strlen(p->high) < SV_TEXT;
+    memset(q, 0, sizeof *q);
+    q->n = 1;
+    q->order[0] = t;
+    q->work = SV_WORK;
+    ok = ok && sv_break_add(q, point, &count, p->low, 0) && sv_break_add(q, point, &count, p->high, 0) && count == 2;
+    if (ok) {
+        double low = point[0].at[0], high = point[1].at[0], twelfth = 0.2617993877991494;
+        snprintf(q->cell[0].low, SV_TEXT, "%s", p->low);
+        snprintf(q->cell[0].high, SV_TEXT, "%s", p->high);
+        q->letters = 1;
+        Scratch mark = scratch_mark();
+        const Node *arg[SV_NAMES];
+        kinks = sv_kinks(sv_reduced(r, p, 0), arg, 0);
+        for (int i = 0; i < kinks; i++) if (!node_latex(arg[i], argument[i], SV_TEXT)) argument[i][0] = 0;
+        scratch_drop(mark);
+        q->letters = 0;
+        for (int i = 0; i < kinks; i++) {
+            if (!argument[i][0] || strlen(argument[i]) >= SECTION_TEXT) continue;
+            section_read(argument[i], t, 0, NULL, &a);
+            for (int side = 0; side < 2 && a.degree >= 1; side++) {
+                if (a.degree == 1) snprintf(candidate, sizeof candidate, "%s", a.root);
+                else if (a.gap_zero) snprintf(candidate, sizeof candidate, "%s", a.centre);
+                else snprintf(candidate, sizeof candidate, "%s %c \\sqrt{%s}", a.centre, side ? '+' : '-', a.gap);
+                sv_break_add(q, point, &count, candidate, 1);
+            }
+            for (long long k = (long long)(low / twelfth) - 1; k <= (long long)(high / twelfth) + 1 && a.degree < 1; k++) {
+                Range at = {(double)k * twelfth, (double)k * twelfth};
+                int bad = 0;
+                Scratch mark = scratch_mark();
+                Range value = section_range(text_tree(argument[i]), &t, &at, 1, &bad);
+                Rat angle = rat_make(poly_term((Term){num_frac(frac_make(k, 12)), mono_atom(atom_var(VAR_PI), frac_int(1))}), poly_const(num_int(1)));
+                int zero = !bad && range_known(value) && value.low < 1e-9 && value.high > -1e-9 && section_latex(k ? angle : rat_int(0), candidate, sizeof candidate);
+                scratch_drop(mark);
+                if (zero) sv_break_add(q, point, &count, candidate, 1);
+            }
+        }
+        memset(&region_trace, 0, sizeof region_trace);
+        for (int i = 0; i + 1 < count; i++) {
+            if (point[i].at[0] < low - 1e-9 || point[i + 1].at[0] > high + 1e-9) continue;
+            region_trace_push(t, point[i].text, point[i + 1].text);
+            region_trace_leaf();
+            region_trace.path.letters = 0;
+        }
+        ok = region_trace.leaves > 0;
+    }
+    free(argument);
+    free(point);
+    return ok || sv_stop(q, "the ends of an arc are not in order", p->low);
+}
+
 /* 530. Le lettere del certificato e gli estremi dei pezzi, dalla traccia. I
  * pezzi devono avere le stesse mappe e lo stesso ordine delle lettere. */
 static int sv_leaves(Sv *q, RegionLeaf *first) {
@@ -229765,52 +229904,64 @@ static int sv_leaves(Sv *q, RegionLeaf *first) {
 /* La definisce il capitolo 417, più sotto. */
 static void cert_hex_entry(const char *word, const char *text);
 
-/* 530. Scrive e fa controllare il certificato di *verdict, l'integrale formula
- * sull'insieme conditions con l'integranda function, deciso dai capitoli 76 o
- * 110 e di cui region_trace è la traccia. Se passa, il verdetto lo prende.
- * Ritorna NULL, o il motivo per cui il certificato non c'è (vive fino alla
- * chiamata dopo). */
-static const char *sv_certify(Verdict *verdict, const char *formula, const char *conditions, const char *function) {
+/* 530. Scrive e fa controllare il certificato di *verdict, l'integrale r letto da
+ * formula e deciso dai capitoli 76, 110, 111 e 112: un addendo per arco di una
+ * curva, uno solo negli altri casi, di cui region_trace è la traccia; flat come in
+ * sv_read(), rooted come in sv_reduced(). Se passa, il verdetto lo prende. Ritorna
+ * NULL, o il motivo per cui il certificato non c'è (vive fino alla chiamata dopo). */
+static const char *sv_attempt(Verdict *verdict, const char *formula, const RegionIntegral *r, const RegionIntegral *flat, int rooted) {
     static char why_not[SV_TEXT];
-    if (region_trace.lost || !region_trace.leaves) return "the reduction leaves no trace of its pieces";
+    int parts = r->kind == ON_CURVE ? r->pieces : 1, ok = 1;
+    if (r->kind != ON_CURVE && (region_trace.lost || !region_trace.leaves)) return "the reduction leaves no trace of its pieces";
     Sv *q = calloc(1, sizeof *q);
     RegionLeaf *first = malloc(sizeof *first);
-    char *total = malloc(SV_TEXT);
-    TrText facts = {0}, body = {0};
+    char *total = calloc(1, SV_TEXT), *sum = calloc(1, SV_TEXT), *rough = malloc(SV_TEXT * 3);
+    TrText facts = {0}, body = {0}, all = {0};
     snprintf(why_not, sizeof why_not, "no memory for the certificate");
-    if (!q || !first || !total) goto done;
-    q->work = SV_WORK;
-    section_work = SV_REQUESTS;
+    if (!q || !first || !total || !sum || !rough) goto done;
     section_cache_clear();
-    int ok = sv_leaves(q, first) && (sv_read(q, first, conditions, function) || sv_stop(q, "the conditions of the set cannot be written", conditions));
-    ok = ok && sv_split(q, q->leaves == 64 ? ~0ULL : (1ULL << q->leaves) - 1, &facts, &body, total) && !facts.length;
+    for (int k = 0; k < parts && ok; k++) {
+        if (r->kind == ON_CURVE && !sv_arc(q, r, k)) { ok = 0; break; }
+        memset(q, 0, sizeof *q);
+        q->work = SV_WORK;
+        q->rooted = rooted;
+        section_work = SV_REQUESTS;
+        facts.length = body.length = 0;
+        ok = sv_leaves(q, first) && (sv_read(q, first, r, flat, k) || sv_stop(q, "the conditions of the set cannot be written", r->conditions));
+        ok = ok && sv_split(q, q->leaves == 64 ? ~0ULL : (1ULL << q->leaves) - 1, &facts, &body, total) && !facts.length;
+        if (!ok) break;
+
+        /* Le mappe, davanti alle celle. */
+        for (int i = 0; i < first->polars; i++) {
+            const RegionPolar *p = &first->polar[i];
+            char number[4][192];
+            for (int m = 0; m < 2; m++) section_frac_text(p->centre[m], number[m], sizeof number[m]), section_axis_text(frac_int(0), p->scale[m], "1", number[m + 2], sizeof number[m + 2]);
+            tr_text_add(&all, "polar %c %c %c %c", p->from[0], p->from[1], p->to[0], p->to[1]);
+            for (int m = 0; m < 4; m++) tr_text_add(&all, " "), sv_write(&all, number[m], (char)q->order[0]);
+            tr_text_add(&all, "\n");
+        }
+        if (body.length) tr_text_add(&all, "%s", body.text);
+        all.broken |= body.broken | facts.broken;
+        snprintf(rough, SV_TEXT * 3, k ? "%s + \\left(%s\\right)" : "%s%s", sum, total[0] ? total : "0");
+        ok = k ? sv_simplify(q, rough, sum) : snprintf(sum, SV_TEXT, "%s", rough) < SV_TEXT;
+    }
     section_cache_clear();
     if (!ok) { snprintf(why_not, sizeof why_not, "%s", q->stuck[0] ? q->stuck : "the cells of the set are not written"); goto done; }
-
-    /* Le mappe, davanti alle celle. */
-    for (int i = 0; i < first->polars; i++) {
-        const RegionPolar *p = &first->polar[i];
-        char number[4][192];
-        for (int m = 0; m < 2; m++) section_frac_text(p->centre[m], number[m], sizeof number[m]), section_axis_text(frac_int(0), p->scale[m], "1", number[m + 2], sizeof number[m + 2]);
-        tr_text_add(&facts, "polar %c %c %c %c", p->from[0], p->from[1], p->to[0], p->to[1]);
-        for (int m = 0; m < 4; m++) tr_text_add(&facts, " "), sv_write(&facts, number[m], (char)q->order[0]);
-        tr_text_add(&facts, "\n");
-    }
     certificate_length = 0;
-    certificate_broken = facts.broken || body.broken;
+    certificate_broken = all.broken;
     cert_add("certificate set-integral\nversion 1\n");
     cert_hex_entry("source", formula);
-    cert_add("%s%s", facts.length ? facts.text : "", body.text);
+    cert_add("%s", all.text ? all.text : "");
     /* Il valore ripulito della somma dei pezzi prende il posto di quello scritto
      * dalla riduzione, se è più corto: il verificatore lo confronta con il suo. */
-    int shorter = verdict->outcome == SOLVED && strlen(total) < strlen(verdict->detail);
-    if (verdict->outcome == SOLVED) cert_hex_entry("answer", shorter ? total : verdict->detail);
+    int shorter = verdict->outcome == SOLVED && strlen(sum) < strlen(verdict->detail);
+    if (verdict->outcome == SOLVED) cert_hex_entry("answer", shorter ? sum : verdict->detail);
     else cert_add("result %s\n", verdict->outcome == PROVED ? "true" : "false");
     cert_add("end\n");
     const char *text = certificate_text, *why = "the certificate is too long";
     if (!certificate_broken && ck_check(&text, &why, checker_steps()) == CK_ACCEPTED) {
         static char answer[SV_TEXT];
-        if (shorter) snprintf(answer, sizeof answer, "%s", total), verdict->detail = answer;
+        if (shorter) snprintf(answer, sizeof answer, "%s", sum), verdict->detail = answer;
         verdict->certificate = certificate_text;
         why_not[0] = 0;
     } else snprintf(why_not, sizeof why_not, "%s", why);
@@ -229818,13 +229969,27 @@ done:
     free(q);
     free(first);
     free(total);
+    free(sum);
+    free(rough);
     free(facts.text);
     free(body.text);
+    free(all.text);
     failure = NULL;
     syntax_error = NULL;
     return why_not[0] ? why_not : NULL;
 }
 
+/* 530. sv_attempt() con le radici come sono, e poi, dove l'integranda ha la
+ * lunghezza di una velocità o di una normale, senza quelle dei quadrati: il
+ * verificatore riconosce \sqrt t \sqrt{1 + 1/(4t)} nella prima forma, l'astroide
+ * nella seconda. Ritorna NULL, o il motivo del primo tentativo. */
+static const char *sv_certify(Verdict *verdict, const char *formula, const RegionIntegral *r, const RegionIntegral *flat) {
+    static char first[SV_TEXT];
+    const char *why = sv_attempt(verdict, formula, r, flat, 1);
+    if (!why || r->integrand != OF_FUNCTION || r->kind == ON_SET || r->kind == ON_BOUNDARY) return why;
+    snprintf(first, sizeof first, "%s", why);
+    return sv_attempt(verdict, formula, r, flat, 0) ? first : NULL;
+}
 /* 111d-1. L'IPOTESI DEL TEOREMA DI FUBINI. Un integrale iterato può esistere
  * anche dove \int_D |f| è infinito, e allora \int_D f non esiste: su (0, 1)
  * \times (-1, 1) l'integrale in y di y/x^2 è 0 per ogni x, quello in x viene 0,
@@ -230037,10 +230202,10 @@ static int region_defined(RegionWork *w, const CurveParameters *p, RegionIntegra
 
 /* 111d-3. I CONFRONTI LARGHI. La riduzione li prende stretti, e si può se
  * l'uguaglianza vale in un insieme nullo (110j): lo stesso per i radicandi, che
- * possono essere 0, e per i \neq, che toglie. Ritorna 1 se è così per le condizioni conditions nelle lettere
- * letter[0..n), con i parametri p. Una superficie data da un'equazione l'ha guardata
- * il capitolo 113, ramo per ramo; le condizioni sui parametri rimaste in w si
- * dimostrano qui. */
+ * possono essere 0, e per i \neq, che toglie. Ritorna 1 se è così per le
+ * condizioni conditions nelle lettere letter[0..n), con i parametri p. Una
+ * superficie data da un'equazione l'ha guardata il capitolo 113, ramo per ramo; le
+ * condizioni sui parametri rimaste in w si dimostrano qui. */
 static int region_thin(RegionWork *w, const CurveParameters *p, const char *conditions, const int *letter, int n) {
     static char text[SECTION_TEXT * 2];
     const Formula *link[SV_ATOMS];
@@ -230187,8 +230352,8 @@ static Verdict prove_region_integral(const char *formula) {
         verdict.reason = reason;
         if (o == REFUTED) verdict.detail = "the value of the reduced integral";
         /* 530. Il certificato dell'intera riduzione, dove si sa scrivere. */
-        if (r.kind == ON_SET && !parameters.count) {
-            const char *missing = sv_certify(&verdict, formula, r.conditions, r.field[0]);
+        if (r.kind != ON_IMPLICIT && !parameters.count && (r.kind != ON_BOUNDARY || r.integrand != OF_FUNCTION)) {
+            const char *missing = sv_certify(&verdict, formula, &r, &flat);
             if (!missing) { verdict.reason = NULL; return verdict; }
             size_t used = strlen(reason);
             snprintf(reason + used, sizeof reason - used, "; no set-integral certificate (chapter 530): %s", missing);
