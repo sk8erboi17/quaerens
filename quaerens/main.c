@@ -1327,6 +1327,7 @@
  *  320. Famiglie indicizzate, profili di appartenenza e stabilità topologica.
  *  321. Arrotondamento certificato a cifre significative e vettori reali.
  *  451. Successioni definite passo per passo, con cifre certificate.
+ *  452. L'errore di una formula per ogni funzione, con il nucleo di Peano.
  *  322. Assiomi di una topologia per classi di cardinalità.
  *  323. Eliminazione polinomiale con vincoli di segno.
  *  324. Relazioni fra palle aperte in spazi metrici.
@@ -246279,9 +246280,11 @@ typedef struct {
 } DeSpan;
 
 /* 170. Ritorna 1 se l'enunciato è di questo capitolo: nomina una classe
- * C^{n}, che nessun'altra notazione usa. */
+ * C^{n}, e la nomina prima della barra del suo insieme; in \{c \in \mathbb{R}
+ * \mid \forall f \in C^{2}(I)\ ...\}, che è del capitolo 452, viene dopo. */
 static int de_ours(const char *formula) {
-    return strstr(formula, "C^{") != NULL && strstr(formula, "\\mid") != NULL;
+    const char *name = strstr(formula, "C^{");
+    return name && strstr(name, "\\mid");
 }
 
 /* Salta gli spazi e i comandi di spaziatura (\ , \,, \;, \quad,
@@ -265701,6 +265704,1446 @@ static int prove_step_sequences(const char *source,Verdict *verdict) {
     int mine=verdict->outcome!=NOT_PROVED || q->asked.n || strstr(source,"\\operatorname{round}")!=NULL || (!q->unbounded && strchr(source,'_'));
     nu_release(q,text,v,&out);
     failure=NULL;
+    return mine;
+}
+
+/* =============================================================================
+ * 452. L'ERRORE DI UNA FORMULA, PER OGNI FUNZIONE: IL NUCLEO DI PEANO
+ * =============================================================================
+ *
+ * A che cosa serve. La formula del trapezio sbaglia al più di
+ * \frac{(b-a)^{3}}{12} M se |f''| \le M, e lo fa per ogni f, non per una. Così
+ * sono fatti gli errori di quadratura, delle differenze finite,
+ * dell'interpolazione, di un passo di Eulero:
+ *
+ *   \forall a,b \in \mathbb{R}\ (a<b \implies \forall f \in C^{2}([a,b])\
+ *   \forall M \in \mathbb{R}\ ((\forall t \in [a,b]\ (|f''(t)| \le M)) \implies
+ *   |\int_{a}^{b} f(x)\,dx-\frac{b-a}{2}(f(a)+f(b))| \le \frac{(b-a)^{3}}{12}M))
+ *
+ * L'errore E(f) dipende da f in modo lineare: è una somma di valori di f, di
+ * sue derivate, di integrali di f per un polinomio.
+ *
+ * IL TEOREMA (Peano). Se E si annulla sui polinomi di grado minore di k, e usa
+ * derivate di ordine minore di k, allora per ogni f di classe C^{k}
+ *
+ *   E(f) = \int K(t) f^{(k)}(t) dt,   K(t) = E_{x}((x-t)_{+}^{k-1})/(k-1)!.
+ *
+ * Basta scrivere f con la formula di Taylor, con il resto in forma di
+ * integrale, e scambiare E con quell'integrale. K è un polinomio in ogni
+ * intervallo tra due nodi, e nullo fuori dai nodi. Poiché f^{(k)} può essere
+ * qualsiasi funzione continua, K decide:
+ *
+ *   'b'  |E(f)| \le c M quando |f^{(k)}| \le M:   vero se e solo se \int |K| \le c;
+ *   'm'  E(f) = c f^{(k)}(\xi) per un \xi:        vero se e solo se K non cambia
+ *                                                 segno e c = \int K;
+ *   's'  E(f) \ge 0 quando f^{(k)} \ge 0:         vero se e solo se K \ge 0;
+ *   'z'  E(f) = 0 quando f^{(k)} = 0:             vero.
+ *
+ * Se invece E non si annulla su un polinomio di grado minore di k, quel
+ * polinomio, moltiplicato per un numero grande, smentisce tutte e quattro.
+ *
+ * CON LE LETTERE. K si calcola con i numeri, non con le lettere. Tre strade:
+ *   instance  un punto dei parametri: serve a smentire, e basta da solo quando
+ *             di lettere non ce n'è;
+ *   uniform   i nodi sono A + \lambda P, con \lambda numeri, e ogni addendo si
+ *             riscala con la stessa potenza di P > 0: con x = A + uP il caso
+ *             A = 0, P = 1 dà tutti gli altri. Una formula composta su n
+ *             intervalli uguali è la somma di n copie della formula su uno;
+ *   divided   i nodi, contati con la molteplicità, sono k + 1. Allora E è una
+ *             differenza divisa: E e C \cdot k! f[x_{0},...,x_{k}] coincidono sui
+ *             polinomi di grado fino a k, quindi su ogni f, perché f e il
+ *             polinomio che la interpola nei nodi danno lo stesso valore. E una
+ *             differenza divisa è f^{(k)}(\xi)/k!. Così l'errore
+ *             dell'interpolazione, per nodi qualsiasi.
+ *
+ *   452a. I quozienti di polinomi nelle lettere.
+ *   452b. La lettura.
+ *   452c. Il nucleo, con i numeri.
+ *   452d. Dai numeri alle lettere.
+ *   452e. La risposta e il certificato.
+ */
+enum { NU_EF_LETTERS=24, NU_EF_FORMS=24, NU_EF_ORDER=12, NU_EF_WEIGHT=8, NU_EF_SUM=64, NU_EF_CUTS=256, NU_EF_WITNESSES=16, NU_EF_TRIALS=40000, NU_EF_SPREAD=24, NU_EF_MIXES=64, NU_EF_ATOM=0x4e550000 };
+
+/* 452a. I QUOZIENTI. */
+
+/* Un quoziente di polinomi nelle lettere. Invariante: den non è il polinomio
+ * nullo, ed è 1 quando è una costante. */
+typedef struct { Poly num, den; } NuEfQuotient;
+
+static NuEfQuotient nu_ef_quotient(Poly num,Poly den) {
+    if (den.count && poly_is_constant(den) && !poly_is_one(den)) {
+        num=poly_mul(num,poly_const(num_inv(den.term[0].coef)));
+        den=poly_const(num_int(1));
+    }
+    return (NuEfQuotient){num,den};
+}
+static NuEfQuotient nu_ef_rational(Frac v) { return (NuEfQuotient){poly_const(num_frac(v)),poly_const(num_int(1))}; }
+static NuEfQuotient nu_ef_plus(NuEfQuotient a,NuEfQuotient b,int minus) {
+    if (poly_equal(a.den,b.den)) return nu_ef_quotient(poly_add(a.num,b.num,minus),a.den);
+    return nu_ef_quotient(poly_add(poly_mul(a.num,b.den),poly_mul(b.num,a.den),minus),poly_mul(a.den,b.den));
+}
+static NuEfQuotient nu_ef_times(NuEfQuotient a,NuEfQuotient b) { return nu_ef_quotient(poly_mul(a.num,b.num),poly_mul(a.den,b.den)); }
+/* a/b; b non è zero. */
+static NuEfQuotient nu_ef_over(NuEfQuotient a,NuEfQuotient b) { return nu_ef_quotient(poly_mul(a.num,b.den),poly_mul(a.den,b.num)); }
+static NuEfQuotient nu_ef_raise(NuEfQuotient a,int e) {
+    NuEfQuotient r=nu_ef_rational(frac_int(1));
+    for (int i=0;i<abs(e) && !failure;i++) r=nu_ef_times(r,a);
+    return e<0?nu_ef_over(nu_ef_rational(frac_int(1)),r):r;
+}
+static int nu_ef_null(NuEfQuotient a) { return !a.num.count; }
+static int nu_ef_equal(NuEfQuotient a,NuEfQuotient b) { return nu_ef_null(nu_ef_plus(a,b,1)); }
+
+/* Vero se a è un numero, che va in *v. */
+static int nu_ef_number(NuEfQuotient a,Frac *v) {
+    *v=frac_int(0);
+    if (!a.num.count) return 1;
+    *v=frac_div(a.num.term[0].coef.re,a.den.term[0].coef.re);
+    return !failure && poly_equal(a.num,poly_mul(a.den,poly_const(num_frac(*v))));
+}
+
+/* p con il quoziente v al posto dell'atomo x, con lo schema di Horner. */
+static NuEfQuotient nu_ef_replace(Poly p,int x,NuEfQuotient v) {
+    Poly part[MAX_QPOLY+1];
+    int degree=poly_split(p,x,part,MAX_QPOLY);
+    NuEfQuotient r=nu_ef_rational(frac_int(0));
+    if (degree<0) fail("a letter of an error formula has too high a power" RESOURCE_LIMIT(RESOURCE_DEGREE));
+    for (int i=degree;i>=0 && !failure;i--) r=nu_ef_plus(nu_ef_times(r,v),(NuEfQuotient){part[i],poly_const(num_int(1))},0);
+    return r;
+}
+static NuEfQuotient nu_ef_put(NuEfQuotient a,int x,NuEfQuotient v) { return nu_ef_over(nu_ef_replace(a.num,x,v),nu_ef_replace(a.den,x,v)); }
+
+/* 452b. LA LETTURA. */
+
+/* Un addendo dell'errore: coef f^{(order)}(from), oppure, se integral non è
+ * zero, \int_{from}^{to} coef f^{(order)}(x) dx, con integral l'atomo di x più
+ * uno. Se index non è zero l'addendo si somma per l'atomo index-1 da first a
+ * last. */
+typedef struct { int order, integral, index; NuEfQuotient coef, from, to, first, last; } NuEfAddend;
+
+/* Un'espressione lineare in f: size addendi, e rest, che non contiene f. */
+typedef struct { int size; NuEfAddend *at; NuEfQuotient rest; } NuEfForm;
+
+/* Una lettera. code la distingue dalle altre, 0 quando non si vede più; atom è
+ * il suo atomo; natural, un intero positivo; defined, il suo valore è value.
+ * used: è già comparsa. */
+typedef struct { int code, atom, natural, defined, used; NuEfQuotient value; } NuEfLetter;
+
+/* Un intervallo da from a to, closed se ha gli estremi; whole, tutta la retta. */
+typedef struct { int whole, closed; NuEfQuotient from, to; } NuEfInterval;
+
+/* L'enunciato. region: le lettere sono i punti dove ogni form è \ge 0, > 0 se
+ * strict; divisor: i divisori scritti. function è la lettera di f, di classe
+ * smooth su domain. kind è la domanda (vedi sopra), order è k; f^{(k)} si
+ * guarda su span, con sign il segno chiesto in 's'. bound e unknown sono gli
+ * atomi più uno di M e della costante cercata, size quello del valore assoluto
+ * |inside| che moltiplica M, 0 se non ci sono. error è E, constant è c, o c M.
+ * request: 'm' chiede il minimo delle costanti, 's' il loro insieme. bars:
+ * quante barre di valore assoluto sono aperte; dummy: la variabile
+ * d'integrazione. mix: i coefficienti delle combinazioni di condizioni usate,
+ * che il certificato porta al controllore. */
+typedef struct {
+    TpInput in;
+    NuEfLetter letter[NU_EF_LETTERS]; int letters;
+    struct { Poly form; int strict; } region[NU_EF_FORMS]; int forms;
+    Poly divisor[NU_EF_FORMS]; int divisors;
+    Frac mix[NU_EF_MIXES][NU_EF_FORMS]; int mixes;
+    int function, smooth, kind, order, sign, bound, unknown, size, point, request, bars, dummy, bad;
+    NuEfInterval domain, span;
+    NuEfQuotient level, inside, constant;
+    NuEfForm error;
+} NuEfError;
+
+static NuEfQuotient nu_ef_atom(int atom) { return (NuEfQuotient){poly_term((Term){num_int(1),mono_atom(atom,frac_int(1))}),poly_const(num_int(1))}; }
+
+/* Aggiunge una lettera e ne ritorna il posto, -1 se non si può. */
+static int nu_ef_letter_new(NuEfError *q,int code) {
+    for (int i=0;i<q->letters;i++) if (code && q->letter[i].code==code) return -1;
+    if (q->letters==NU_EF_LETTERS || (code && code==q->function)) return -1;
+    q->letter[q->letters]=(NuEfLetter){.code=code,.atom=atom_var(NU_EF_ATOM+q->letters)};
+    return q->letters++;
+}
+/* Il nome di una lettera, con l'indice che la distingue: x, x_{0}, x_{i}. */
+static int nu_ef_named(TpInput *s) {
+    int code=nu_letter(s),k=0;
+    if (!code || *s->at!='_') return code;
+    s->at++;
+    int braces=tp_take(s,"{");
+    if (!tp_number(s,&k)) { k=nu_letter(s);k+=k?1000:-1; }
+    return k<0 || k>9999 || (braces && !tp_take(s,"}"))?0:code+1024*(k+1);
+}
+
+static NuEfForm nu_ef_scalar(NuEfQuotient a) { return (NuEfForm){0,NULL,a}; }
+static NuEfForm nu_ef_wrong(NuEfError *q) { q->bad=1;return nu_ef_scalar(nu_ef_rational(frac_int(0))); }
+/* a + b, o a - b. */
+static NuEfForm nu_ef_form_plus(NuEfForm a,NuEfForm b,int minus) {
+    NuEfForm r={a.size+b.size,arena_alloc((size_t)(a.size+b.size+1)*sizeof *r.at),nu_ef_plus(a.rest,b.rest,minus)};
+    if (!r.at) return nu_ef_scalar(r.rest);
+    if (a.size) memcpy(r.at,a.at,(size_t)a.size*sizeof *r.at);
+    for (int i=0;i<b.size;i++) {
+        r.at[a.size+i]=b.at[i];
+        if (minus) r.at[a.size+i].coef=nu_ef_times(nu_ef_rational(frac_int(-1)),b.at[i].coef);
+    }
+    return r;
+}
+static NuEfForm nu_ef_form_times(NuEfForm a,NuEfQuotient c) {
+    NuEfForm r={a.size,arena_alloc((size_t)(a.size+1)*sizeof *r.at),nu_ef_times(a.rest,c)};
+    if (!r.at) return nu_ef_scalar(r.rest);
+    for (int i=0;i<a.size;i++) { r.at[i]=a.at[i];r.at[i].coef=nu_ef_times(a.at[i].coef,c); }
+    return r;
+}
+/* Annota un divisore: la prova dovrà mostrare che non si annulla mai. */
+static int nu_ef_divisor(NuEfError *q,NuEfQuotient v) {
+    if (nu_ef_null(v)) return 0;
+    for (int i=0;i<q->divisors;i++) if (poly_equal(q->divisor[i],v.num)) return 1;
+    if (!poly_is_constant(v.num)) {
+        if (q->divisors==NU_EF_FORMS) return 0;
+        q->divisor[q->divisors++]=v.num;
+    }
+    return 1;
+}
+
+static NuEfForm nu_ef_sum(NuEfError *q,int level);
+/* Un gruppo tra graffe, o un segno solo. */
+static NuEfForm nu_ef_group(NuEfError *q,int level) {
+    TpInput *s=&q->in;
+    if (tp_take(s,"{")) {
+        NuEfForm a=nu_ef_sum(q,level+1);
+        return tp_take(s,"}")?a:nu_ef_wrong(q);
+    }
+    tp_skip(s);
+    if (isdigit((unsigned char)*s->at)) return nu_ef_scalar(nu_ef_rational(frac_int(*s->at++-'0')));
+    int code=nu_letter(s);
+    for (int i=0;code && i<q->letters;i++) if (q->letter[i].code==code) {
+        q->letter[i].used=1;
+        return nu_ef_scalar(q->letter[i].defined?q->letter[i].value:nu_ef_atom(q->letter[i].atom));
+    }
+    return nu_ef_wrong(q);
+}
+/* Un'espressione che non contiene f. */
+static NuEfQuotient nu_ef_plain(NuEfError *q,NuEfForm a) {
+    if (a.size) q->bad=1;
+    return a.rest;
+}
+
+/* [L,R], (L,R) o \mathbb{R}. */
+static int nu_ef_interval(NuEfError *q,NuEfInterval *out) {
+    TpInput *s=&q->in;
+    *out=(NuEfInterval){.whole=tp_take(s,"\\mathbb{R}")};
+    if (out->whole) return 1;
+    int left=tp_take(s,"[");
+    if (!left && !tp_take(s,"(")) return 0;
+    out->from=nu_ef_plain(q,nu_ef_sum(q,1));
+    if (!tp_take(s,",")) return 0;
+    out->to=nu_ef_plain(q,nu_ef_sum(q,1));
+    int right=tp_take(s,"]");
+    out->closed=left && right;
+    return (right || tp_take(s,")")) && !q->bad;
+}
+
+/* f, f', f'', f^{(k)}, già letta la lettera: l'ordine e l'argomento. */
+static int nu_ef_call(NuEfError *q,int level,int *order,NuEfQuotient *argument) {
+    TpInput *s=&q->in;
+    *order=0;
+    while (*s->at=='\'') { ++*order;s->at++; }
+    if (!*order && tp_take(s,"^") && !(tp_take(s,"{") && tp_take(s,"(") && tp_number(s,order) && tp_take(s,")") && tp_take(s,"}"))) return 0;
+    if (*order>2*NU_EF_ORDER || !tp_take(s,"(")) return 0;
+    *argument=nu_ef_plain(q,nu_ef_sum(q,level+1));
+    return tp_take(s,")") && !q->bad;
+}
+
+/* Somma a coef x^{i} i coefficienti di p, polinomio nell'atomo x, diviso den.
+ * Ritorna il grado, -1 se è troppo alto o se den contiene x. */
+static int nu_ef_powers(NuEfQuotient a,int x,NuEfQuotient *out) {
+    Poly part[NU_EF_WEIGHT+1];
+    int degree=poly_uses(a.den,x)?-1:poly_split(a.num,x,part,NU_EF_WEIGHT);
+    for (int i=0;i<=degree;i++) out[i]=nu_ef_quotient(part[i],a.den);
+    return failure?-1:degree;
+}
+
+/* \int_{L}^{R} ... \,dx, già letto \int. La x si trova prima di leggere
+ * l'integrando, cercando il d che lo chiude: così una lettera d non si
+ * confonde con un fattore. */
+static NuEfForm nu_ef_integral(NuEfError *q,int level) {
+    TpInput *s=&q->in;
+    if (q->dummy || !tp_take(s,"_")) return nu_ef_wrong(q);
+    NuEfQuotient from=nu_ef_plain(q,nu_ef_group(q,level+1));
+    if (!tp_take(s,"^")) return nu_ef_wrong(q);
+    NuEfQuotient to=nu_ef_plain(q,nu_ef_group(q,level+1));
+    int depth=0,code=0;
+    for (const char *p=s->at;*p && depth>=0 && !code;p++) {
+        if (*p=='\\' && isalpha((unsigned char)p[1])) { while (isalpha((unsigned char)p[1])) p++;continue; }
+        depth+=(*p=='(' || *p=='{')-(*p==')' || *p=='}');
+        TpInput look={.at=p+1};
+        if (*p=='d' && !depth) code=nu_letter(&look);
+    }
+    int i=code?nu_ef_letter_new(q,code):-1;
+    if (i<0) return nu_ef_wrong(q);
+    int x=q->letter[i].atom;
+    q->dummy=code;
+    NuEfForm a=nu_ef_sum(q,level+1);
+    q->dummy=q->letter[i].code=0;
+    if (!tp_take(s,"d") || nu_letter(s)!=code || q->bad) return nu_ef_wrong(q);
+    /* La parte senza f: una primitiva di ogni potenza di x. */
+    NuEfQuotient part[NU_EF_WEIGHT+1],total=nu_ef_rational(frac_int(0));
+    int degree=nu_ef_powers(a.rest,x,part);
+    for (int j=0;j<=degree;j++)
+        total=nu_ef_plus(total,nu_ef_times(part[j],nu_ef_times(nu_ef_rational(frac_make(1,j+1)),nu_ef_plus(nu_ef_raise(to,j+1),nu_ef_raise(from,j+1),1))),0);
+    NuEfForm r=nu_ef_form_times(a,nu_ef_rational(frac_int(1)));
+    r.rest=total;
+    for (int j=0;j<r.size;j++) {
+        /* f(\alpha x + \beta): con y = \alpha x + \beta la variabile è l'argomento. */
+        NuEfAddend *t=r.at+j;
+        NuEfQuotient line[NU_EF_WEIGHT+1];
+        if (t->integral || t->index || nu_ef_powers(t->from,x,line)!=1 || !nu_ef_divisor(q,line[1])) return nu_ef_wrong(q);
+        t->coef=nu_ef_over(nu_ef_put(t->coef,x,nu_ef_over(nu_ef_plus(nu_ef_atom(x),line[0],1),line[1])),line[1]);
+        t->from=nu_ef_plus(nu_ef_times(line[1],from),line[0],0);
+        t->to=nu_ef_plus(nu_ef_times(line[1],to),line[0],0);
+        t->integral=x+1;
+        if (nu_ef_powers(t->coef,x,line)<0) return nu_ef_wrong(q);
+    }
+    return degree<0?nu_ef_wrong(q):r;
+}
+
+static NuEfForm nu_ef_product(NuEfError *q,int level);
+/* \sum_{i=F}^{L} prodotto, già letto \sum. Con F e L numeri si scrive per
+ * esteso, altrimenti resta una somma simbolica. */
+static NuEfForm nu_ef_series(NuEfError *q,int level) {
+    TpInput *s=&q->in;
+    int code=tp_take(s,"_") && tp_take(s,"{")?nu_letter(s):0,i=code && tp_take(s,"=")?nu_ef_letter_new(q,code):-1;
+    if (i<0) return nu_ef_wrong(q);
+    q->letter[i].code=0;
+    NuEfQuotient first=nu_ef_plain(q,nu_ef_sum(q,level+1));
+    if (!tp_take(s,"}") || !tp_take(s,"^")) return nu_ef_wrong(q);
+    NuEfQuotient last=nu_ef_plain(q,nu_ef_group(q,level+1));
+    q->letter[i].code=code;
+    NuEfForm body=nu_ef_product(q,level+1),r=nu_ef_scalar(nu_ef_rational(frac_int(0)));
+    q->letter[i].code=0;
+    int x=q->letter[i].atom;
+    Frac lo,hi;
+    if (q->bad) return r;
+    if (nu_ef_number(first,&lo) && nu_ef_number(last,&hi)) {
+        if (!frac_is_int(lo) || !frac_is_int(hi) || frac_cmp(frac_add(hi,frac_neg(lo)),frac_int(NU_EF_SUM))>=0) return nu_ef_wrong(q);
+        for (;frac_cmp(lo,hi)<=0 && !failure;lo=frac_add(lo,frac_int(1))) {
+            NuEfForm one=nu_ef_form_times(body,nu_ef_rational(frac_int(1)));
+            NuEfQuotient v=nu_ef_rational(lo);
+            one.rest=nu_ef_put(one.rest,x,v);
+            for (int j=0;j<one.size;j++) {
+                NuEfAddend *t=one.at+j;
+                t->coef=nu_ef_put(t->coef,x,v);t->from=nu_ef_put(t->from,x,v);
+                if (t->integral) t->to=nu_ef_put(t->to,x,v);
+                if (t->index) return nu_ef_wrong(q);
+            }
+            r=nu_ef_form_plus(r,one,0);
+        }
+        return r;
+    }
+    if (!nu_ef_null(body.rest)) return nu_ef_wrong(q);
+    r=nu_ef_form_times(body,nu_ef_rational(frac_int(1)));
+    for (int j=0;j<r.size;j++) {
+        if (r.at[j].integral || r.at[j].index) return nu_ef_wrong(q);
+        r.at[j].index=x+1;r.at[j].first=first;r.at[j].last=last;
+    }
+    return r;
+}
+
+/* \max_{t \in J}|f^{(k)}(t)|, già letto \max: è la più piccola M ammessa, e
+ * l'enunciato con lei dice lo stesso di quello con ogni M. L'intervallo è
+ * chiuso, così il massimo esiste. */
+static NuEfForm nu_ef_maximum(NuEfError *q,int level) {
+    TpInput *s=&q->in;
+    if (q->kind || q->bound || !tp_take(s,"_") || !tp_take(s,"{")) return nu_ef_wrong(q);
+    int t=nu_ef_letter_new(q,nu_letter(s)),m=nu_ef_letter_new(q,0);
+    NuEfQuotient at;
+    if (t<0 || m<0 || !tp_take(s,"\\in") || !nu_ef_interval(q,&q->span) || !q->span.closed || !tp_take(s,"}") || !tp_take(s,"|") ||
+        nu_letter(s)!=q->function || !nu_ef_call(q,level+1,&q->order,&at) || !tp_take(s,"|") || !nu_ef_equal(at,nu_ef_atom(q->letter[t].atom))) return nu_ef_wrong(q);
+    q->letter[t].code=0;
+    q->kind='b';q->bound=q->letter[m].atom+1;
+    return nu_ef_scalar(q->level=nu_ef_atom(q->letter[m].atom));
+}
+
+static NuEfForm nu_ef_factor(NuEfError *q,int level) {
+    TpInput *s=&q->in;
+    NuEfForm a=nu_ef_scalar(nu_ef_rational(frac_int(0)));
+    tp_skip(s);
+    if (level>64 || q->bad || failure) return nu_ef_wrong(q);
+    if (isdigit((unsigned char)*s->at)) {
+        Frac v=frac_int(0),unit=frac_int(1);
+        int point=0;
+        for (;isdigit((unsigned char)*s->at) || (*s->at=='.' && !point);s->at++) {
+            if (*s->at=='.') { point=1;continue; }
+            v=frac_add(frac_mul(v,frac_int(10)),frac_int(*s->at-'0'));
+            if (point) unit=frac_mul(unit,frac_int(10));
+        }
+        a=nu_ef_scalar(nu_ef_rational(frac_div(v,unit)));
+    } else if (tp_take(s,"(")) {
+        a=nu_ef_sum(q,level+1);
+        if (!tp_take(s,")")) return nu_ef_wrong(q);
+    } else if (tp_take(s,"\\frac")) {
+        a=nu_ef_group(q,level);
+        NuEfQuotient b=nu_ef_plain(q,nu_ef_group(q,level));
+        if (q->bad || !nu_ef_divisor(q,b)) return nu_ef_wrong(q);
+        a=nu_ef_form_times(a,nu_ef_over(nu_ef_rational(frac_int(1)),b));
+    } else if (tp_take(s,"\\int")) return nu_ef_integral(q,level);
+    else if (tp_take(s,"\\sum")) return nu_ef_series(q,level);
+    else if (tp_take(s,"\\max")) return nu_ef_maximum(q,level);
+    else if (*s->at=='|' && !q->bars && !q->size) {
+        /* |p|, una volta sola: una lettera nuova, con p in inside. */
+        int w=nu_ef_letter_new(q,0);
+        s->at++;q->bars++;
+        q->inside=nu_ef_plain(q,nu_ef_sum(q,level+1));
+        q->bars--;
+        if (w<0 || !tp_take(s,"|")) return nu_ef_wrong(q);
+        q->size=q->letter[w].atom+1;
+        a=nu_ef_scalar(nu_ef_atom(q->letter[w].atom));
+    } else {
+        int code=nu_ef_named(s),i=0;
+        while (i<q->letters && q->letter[i].code!=code) i++;
+        if (!code || (code!=q->function && i==q->letters)) return nu_ef_wrong(q);
+        if (code==q->function) {
+            NuEfAddend *t=arena_alloc(sizeof *t);
+            if (!t) return nu_ef_wrong(q);
+            *t=(NuEfAddend){.coef=nu_ef_rational(frac_int(1))};
+            if (!nu_ef_call(q,level+1,&t->order,&t->from)) return nu_ef_wrong(q);
+            a.size=1;a.at=t;
+            return a;
+        }
+        q->letter[i].used=1;
+        a=nu_ef_scalar(q->letter[i].defined?q->letter[i].value:nu_ef_atom(q->letter[i].atom));
+    }
+    if (tp_take(s,"^")) {
+        int braces=tp_take(s,"{"),minus=braces && tp_take(s,"-"),e=0;
+        if (!tp_number(s,&e) || e>MAX_QPOLY ||
+            (braces && !tp_take(s,"}")) || a.size || (minus && !nu_ef_divisor(q,a.rest))) return nu_ef_wrong(q);
+        a.rest=nu_ef_raise(a.rest,minus?-e:e);
+    }
+    return a;
+}
+
+static NuEfForm nu_ef_product(NuEfError *q,int level) {
+    TpInput *s=&q->in;
+    NuEfForm a=nu_ef_factor(q,level);
+    while (!q->bad && !failure) {
+        int over=0;
+        if (!tp_take(s,"\\cdot") && !(over=tp_take(s,"/"))) {
+            tp_skip(s);
+            TpInput look={.at=s->at+1};
+            if (*s->at=='d' && q->dummy && nu_letter(&look)==q->dummy) break;
+            int open=*s->at=='(' || (isalpha((unsigned char)*s->at) && *s->at!='e') || (*s->at=='|' && !q->bars);
+            look.at=s->at;
+            static const char *const word[]={"\\frac","\\int","\\sum","\\max"};
+            for (int i=0;i<4 && !open;i++) { open=tp_take(&look,word[i]); }
+            if (!open && *s->at=='\\') open=nu_letter(&look)!=0;
+            if (!open) break;
+        }
+        NuEfForm b=nu_ef_factor(q,level);
+        if (over) {
+            if (q->bad || b.size || !nu_ef_divisor(q,b.rest)) return nu_ef_wrong(q);
+            b.rest=nu_ef_over(nu_ef_rational(frac_int(1)),b.rest);
+        }
+        if (a.size && b.size) return nu_ef_wrong(q);
+        a=a.size?nu_ef_form_times(a,b.rest):nu_ef_form_times(b,a.rest);
+    }
+    return a;
+}
+static NuEfForm nu_ef_sum(NuEfError *q,int level) {
+    TpInput *s=&q->in;
+    int minus=tp_take(s,"-");
+    if (!minus) (void)tp_take(s,"+");
+    NuEfForm a=nu_ef_product(q,level);
+    if (minus) a=nu_ef_form_times(a,nu_ef_rational(frac_int(-1)));
+    while (!q->bad && !failure && ((minus=tp_take(s,"-")) || tp_take(s,"+"))) a=nu_ef_form_plus(a,nu_ef_product(q,level),minus);
+    return a;
+}
+
+/* Un segno di confronto: '=', 'l' (\le), '<'; *turn se i membri vanno scambiati. */
+static int nu_ef_sign(TpInput *s,int *turn) {
+    *turn=0;
+    if (tp_take(s,"=")) return '=';
+    if (tp_take(s,"\\le") || tp_take(s,"\\leq")) return 'l';
+    if (tp_take(s,"<")) return '<';
+    *turn=1;
+    return tp_take(s,"\\ge") || tp_take(s,"\\geq")?'l':tp_take(s,">")?'<':0;
+}
+/* Aggiunge alle condizioni g \ge 0, o > 0. */
+static int nu_ef_condition(NuEfError *q,NuEfQuotient g,int strict) {
+    if (q->bad || q->forms==NU_EF_FORMS || !poly_is_one(g.den)) return 0;
+    q->region[q->forms].form=g.num;q->region[q->forms++].strict=strict;
+    return 1;
+}
+
+/* \forall lettere \in insieme, già letto \forall. Una f \in C^{k}(I) dà il
+ * nome alla funzione. */
+static int nu_ef_quantifier(NuEfError *q) {
+    TpInput *s=&q->in;
+    int code[8],count=0;
+    do if (count==8 || !(code[count++]=nu_ef_named(s))) return 0; while (tp_take(s,","));
+    if (!tp_take(s,"\\in")) return 0;
+    if (tp_take(s,"C^")) {
+        if (count!=1 || q->function) return 0;
+        for (int i=0;i<q->letters;i++) if (q->letter[i].code==code[0]) return 0;
+        int braces=tp_take(s,"{");
+        if (tp_take(s,"\\infty")) q->smooth=INT_MAX;
+        else if (!tp_number(s,&q->smooth)) return 0;
+        if ((braces && !tp_take(s,"}")) || !tp_take(s,"(") || !nu_ef_interval(q,&q->domain)) return 0;
+        /* Su un intervallo aperto f può non avere valori agli estremi. */
+        if (!q->domain.whole && !q->domain.closed) return 0;
+        q->function=code[0];
+        return tp_take(s,")");
+    }
+    int natural=tp_take(s,"\\mathbb{N}"),lower=0,upper=0,strict=0,tight=0;
+    NuEfQuotient lo=nu_ef_rational(frac_int(0)),hi=lo;
+    if (natural) { if (*s->at=='_') return 0; }
+    else if (tp_take(s,"\\mathbb{R}")) {
+        if (*s->at=='_' && !(lower=strict=tp_take(s,"_{>0}"))) return 0;
+    } else {
+        lower=1;
+        strict=tp_take(s,"(");
+        if (!strict && !tp_take(s,"[")) return 0;
+        lo=nu_ef_plain(q,nu_ef_sum(q,1));
+        if (!tp_take(s,",")) return 0;
+        if (!tp_take(s,"+\\infty")) { upper=1;hi=nu_ef_plain(q,nu_ef_sum(q,1)); }
+        tight=tp_take(s,")");
+        if (!tight && (!upper || !tp_take(s,"]"))) return 0;
+    }
+    for (int i=0;i<count;i++) {
+        int k=nu_ef_letter_new(q,code[i]);
+        if (k<0) return 0;
+        NuEfQuotient x=nu_ef_atom(q->letter[k].atom);
+        q->letter[k].natural=natural;q->letter[k].used=lower || upper;
+        if (natural && !nu_ef_condition(q,nu_ef_plus(x,nu_ef_rational(frac_int(1)),1),0)) return 0;
+        if ((lower && !nu_ef_condition(q,nu_ef_plus(x,lo,1),strict)) || (upper && !nu_ef_condition(q,nu_ef_plus(hi,x,1),tight))) return 0;
+    }
+    return !q->bad;
+}
+
+/* Dopo il gruppo che comincia in p con una parentesi tonda. */
+static const char *nu_ef_past_group(const char *p) {
+    int depth=0;
+    do depth+=(*p=='(')-(*p==')'); while (*p++ && depth);
+    return p;
+}
+/* Vero se in p c'è il comando word, intero. */
+static int nu_ef_command(const char *p,const char *word) { TpInput s={.at=p};return *p=='\\' && tp_take(&s,word); }
+/* La prima parola word da p in poi fuori da ogni parentesi, NULL se il gruppo
+ * o il testo finiscono prima. */
+static const char *nu_ef_ahead(const char *p,const char *word) {
+    for (int depth=0;*p;p++) {
+        if (*p=='(' || *p=='{') depth++;
+        if ((*p==')' || *p=='}') && --depth<0) return NULL;
+        if (!depth && nu_ef_command(p,word)) return p;
+    }
+    return NULL;
+}
+
+/* Un'ipotesi sulla derivata, già letti \forall t: t \in J (|f^{(k)}(t)| \le M),
+ * oppure = 0, \ge 0, \le 0. */
+static int nu_ef_derivative(NuEfError *q,int code) {
+    TpInput *s=&q->in;
+    int t=nu_ef_letter_new(q,code),turn=0,op;
+    NuEfQuotient at;
+    if (t<0 || q->kind || !tp_take(s,"\\in") || !nu_ef_interval(q,&q->span)) return 0;
+    int wrapped=tp_take(s,"("),bars=tp_take(s,"|");
+    if (nu_letter(s)!=q->function || !q->function || !nu_ef_call(q,1,&q->order,&at) || (bars && !tp_take(s,"|")) || !(op=nu_ef_sign(s,&turn))) return 0;
+    q->letter[t].code=0;
+    NuEfQuotient right=nu_ef_plain(q,nu_ef_sum(q,1));
+    Frac v;
+    if (q->bad || (wrapped && !tp_take(s,")")) || !nu_ef_equal(at,nu_ef_atom(q->letter[t].atom)) || op=='<') return 0;
+    if (nu_ef_number(right,&v)) {
+        if (!bars && frac_is_zero(v)) { q->kind=op=='='?'z':'s';q->sign=turn?1:-1;return 1; }
+        q->kind='b';q->level=right;
+        return bars && op=='l' && !turn && frac_sign(v)>0;
+    }
+    for (int i=0;i<q->letters;i++) if (q->letter[i].code && !q->letter[i].defined && nu_ef_equal(right,nu_ef_atom(q->letter[i].atom))) {
+        q->kind='b';q->level=right;q->bound=q->letter[i].atom+1;
+        /* L'ipotesi dice anche M \ge 0. */
+        return bars && op=='l' && !turn && nu_ef_condition(q,right,0);
+    }
+    return 0;
+}
+
+/* Le ipotesi, fino a \implies o alla parentesi che le chiude. Un \forall sta
+ * solo tra parentesi (grouped), che dicono dove finisce la sua portata, e dopo
+ * di lui non si legge altro. */
+static int nu_ef_hypotheses(NuEfError *q,int grouped) {
+    TpInput *s=&q->in;
+    do {
+        tp_skip(s);
+        if (tp_take(s,"\\forall")) return grouped && nu_ef_derivative(q,nu_letter(s));
+        if (*s->at=='(') {
+            /* Un gruppo di ipotesi, o un'espressione che comincia con una parentesi. */
+            TpInput look={.at=nu_ef_past_group(s->at)};
+            tp_skip(&look);
+            if (!*look.at || *look.at==')' || nu_ef_command(look.at,"\\land") || nu_ef_command(look.at,"\\implies")) {
+                (void)tp_take(s,"(");
+                if (!nu_ef_hypotheses(q,1) || !tp_take(s,")")) return 0;
+                continue;
+            }
+        }
+        /* h = ... dà il valore a una lettera che nessuno ha ancora usato. */
+        TpInput look=*s;
+        int code=nu_ef_named(&look),i=0;
+        while (code && i<q->letters && q->letter[i].code!=code) i++;
+        if (code && i<q->letters && !q->letter[i].used && !q->letter[i].natural && tp_take(&look,"=")) {
+            s->at=look.at;
+            q->letter[i].value=nu_ef_plain(q,nu_ef_sum(q,1));
+            if (q->bad || q->letter[i].used) return 0;
+            q->letter[i].defined=q->letter[i].used=1;
+            continue;
+        }
+        NuEfQuotient a=nu_ef_plain(q,nu_ef_sum(q,1));
+        int turn,op=nu_ef_sign(s,&turn);
+        if (!op || op=='=') return 0;
+        do {
+            NuEfQuotient b=nu_ef_plain(q,nu_ef_sum(q,1));
+            if (op=='=' || !nu_ef_condition(q,turn?nu_ef_plus(a,b,1):nu_ef_plus(b,a,1),op=='<')) return 0;
+            a=b;
+        } while ((op=nu_ef_sign(s,&turn)));
+    } while (tp_take(s,"\\land"));
+    return !q->bad;
+}
+
+/* Vero se l'atomo x compare nell'errore, nelle condizioni o in un divisore. */
+static int nu_ef_mentions(const NuEfError *q,int x) {
+    int found=0;
+    for (int i=0;i<q->error.size;i++) {
+        const NuEfAddend *t=q->error.at+i;
+        const NuEfQuotient all[]={t->coef,t->from,t->to,t->first,t->last};
+        for (int j=0;j<5;j++) found|=poly_uses(all[j].num,x) || poly_uses(all[j].den,x);
+    }
+    for (int i=0;i<q->forms;i++) found|=poly_uses(q->region[i].form,x);
+    for (int i=0;i<q->divisors;i++) found|=poly_uses(q->divisor[i],x);
+    return found;
+}
+
+/* La tesi. Per 'm' gli addendi con f^{(k)}(\xi) passano in constant. Un valore
+ * assoluto senza f si legge solo nella costante di |E| \le c. */
+static int nu_ef_conclusion(NuEfError *q) {
+    TpInput *s=&q->in;
+    int bars=tp_take(s,"|"),turn;
+    NuEfForm a=nu_ef_sum(q,1);
+    if (bars && !tp_take(s,"|")) return 0;
+    int op=nu_ef_sign(s,&turn);
+    if (!op || op=='<' || q->bad) return 0;
+    q->bars=!bars;
+    NuEfForm b=nu_ef_sum(q,1);
+    q->bars=1;
+    if (q->bad) return 0;
+    if (bars) {
+        q->error=a;q->constant=b.rest;
+        return op=='l' && !turn && !b.size && q->kind=='b' && !q->point && nu_ef_null(a.rest) && a.size;
+    }
+    q->error=nu_ef_form_plus(b,a,1);
+    if (!nu_ef_null(q->error.rest) || q->size) return 0;
+    if (q->kind=='s') { if (turn) q->sign=-q->sign;return op=='l'; }
+    if (op!='=' || (q->kind && q->kind!='z')) return 0;
+    if (q->kind=='z') return !q->point;
+    if (!q->point) return 0;
+    /* E(f) - c f^{(k)}(\xi) = 0: si separa ciò che dipende da \xi. */
+    int kept=0;
+    q->kind='m';q->order=-1;q->constant=nu_ef_rational(frac_int(0));
+    for (int i=0;i<q->error.size;i++) {
+        NuEfAddend t=q->error.at[i];
+        if (t.integral || !nu_ef_equal(t.from,nu_ef_atom(q->point-1))) { q->error.at[kept++]=t;continue; }
+        if (q->order>=0 && t.order!=q->order) return 0;
+        q->order=t.order;q->constant=nu_ef_plus(q->constant,t.coef,1);
+    }
+    q->error.size=kept;
+    return q->order>0 && kept && !nu_ef_mentions(q,q->point-1) && !poly_uses(q->constant.num,q->point-1) && !poly_uses(q->constant.den,q->point-1);
+}
+
+/* Una formula: quantificatori, ipotesi, tesi. */
+static int nu_ef_formula(NuEfError *q,int level) {
+    TpInput *s=&q->in;
+    if (level>32) return 0;
+    if (!q->point && tp_take(s,"\\forall")) return nu_ef_quantifier(q) && nu_ef_formula(q,level+1);
+    /* Dopo \exists \xi viene soltanto la tesi: \xi dipende da tutto il resto. */
+    if (!q->point && tp_take(s,"\\exists")) {
+        int i=nu_ef_letter_new(q,nu_ef_named(s));
+        if (i<0 || q->kind || !tp_take(s,"\\in") || !nu_ef_interval(q,&q->span)) return 0;
+        q->point=q->letter[i].atom+1;
+        return nu_ef_formula(q,level+1);
+    }
+    tp_skip(s);
+    if (*s->at=='(') {
+        TpInput look={.at=nu_ef_past_group(s->at)};
+        tp_skip(&look);
+        if (!*look.at || *look.at==')' || !strncmp(look.at,"\\}",2)) return tp_take(s,"(") && nu_ef_formula(q,level+1) && tp_take(s,")");
+    }
+    if (nu_ef_ahead(s->at,"\\implies")) return !q->point && nu_ef_hypotheses(q,0) && tp_take(s,"\\implies") && nu_ef_formula(q,level+1);
+    return nu_ef_conclusion(q);
+}
+
+/* Tutto l'enunciato, o la richiesta della costante. */
+static int nu_ef_error_statement(NuEfError *q) {
+    TpInput *s=&q->in;
+    if (tp_take(s,"\\min")) q->request='m';
+    if (tp_take(s,"\\{")) {
+        int i=nu_ef_letter_new(q,nu_letter(s));
+        if (i<0 || !tp_take(s,"\\in") || !tp_take(s,"\\mathbb{R}") || !tp_take(s,"\\mid")) return 0;
+        q->unknown=q->letter[i].atom+1;
+        if (!q->request) q->request='s';
+    } else if (q->request) return 0;
+    if (!nu_ef_formula(q,0) || (q->request && !tp_take(s,"\\}"))) return 0;
+    tp_skip(s);
+    if (*s->at || q->bad || failure || !q->function || q->order<1 || q->order>NU_EF_ORDER || q->order>q->smooth) return 0;
+    if (q->request && ((q->kind!='m' && q->kind!='b') || nu_ef_mentions(q,q->unknown-1))) return 0;
+    for (int i=0;i<q->error.size;i++) if (q->error.at[i].order>=q->order) return 0;
+    /* Il punto e la costante cercata non sono lettere dell'enunciato. */
+    for (int i=0;i<q->letters;i++) if (q->letter[i].atom==q->point-1 || q->letter[i].atom==q->unknown-1) q->letter[i].code=0;
+    return 1;
+}
+
+/* 452c. IL NUCLEO, CON I NUMERI. */
+
+/* L'errore con i numeri al posto delle lettere: size addendi, ciascuno
+ * weight[0] f^{(order)}(from), oppure \int_{from}^{to} weight(x) f^{(order)}(x) dx
+ * con from < to. room è lo spazio di at. */
+typedef struct { int order, integral; Frac from, to; UPoly weight; } NuEfPiece;
+typedef struct { int size, room; NuEfPiece *at; } NuEfNumeric;
+
+static int nu_ef_append(NuEfNumeric *e,NuEfPiece p) {
+    if (e->size==e->room) {
+        int room=e->room?2*e->room:32;
+        NuEfPiece *bigger=arena_alloc((size_t)room*sizeof *bigger);
+        if (!bigger) return 0;
+        if (e->size) memcpy(bigger,e->at,(size_t)e->size*sizeof *bigger);
+        e->at=bigger;e->room=room;
+    }
+    /* \int_{a}^{b} = -\int_{b}^{a}. */
+    if (p.integral && frac_cmp(p.from,p.to)>0) {
+        Frac x=p.from;
+        p.from=p.to;p.to=x;
+        p.weight=up_mul(p.weight,up_number(frac_int(-1)));
+    }
+    e->at[e->size++]=p;
+    return !failure;
+}
+
+static Frac nu_ef_factorial(int n) { Frac r=frac_int(1);for (int i=2;i<=n;i++) r=frac_mul(r,frac_int(i));return r; }
+static UPoly nu_ef_monomial(Frac c,int k) { UPoly p={.degree=frac_is_zero(c)?-1:k};for (int i=0;i<=k;i++) p.at[i]=frac_int(0);p.at[k]=c;return p; }
+/* La primitiva di p nulla in zero. */
+static UPoly nu_ef_primitive(UPoly p) {
+    UPoly r=up_number(frac_int(0));
+    for (int i=0;i<=p.degree;i++) r=up_add(r,nu_ef_monomial(frac_div(p.at[i],frac_int(i+1)),i+1),1);
+    return r;
+}
+static Frac nu_ef_area(UPoly p,Frac from,Frac to) { p=nu_ef_primitive(p);return frac_add(up_at(&p,to),frac_neg(up_at(&p,from))); }
+
+/* E(x^{j})/j!. */
+static Frac nu_ef_moment(const NuEfNumeric *e,int j) {
+    Frac total=frac_int(0);
+    for (int i=0;i<e->size && !failure;i++) {
+        const NuEfPiece *p=e->at+i;
+        if (p->order>j) continue;
+        UPoly power=nu_ef_monomial(frac_div(frac_int(1),nu_ef_factorial(j-p->order)),j-p->order);
+        total=frac_add(total,p->integral?nu_ef_area(up_mul(p->weight,power),p->from,p->to):p->weight.degree<0?frac_int(0):frac_mul(p->weight.at[0],up_at(&power,p->from)));
+    }
+    return total;
+}
+
+/* Il polinomio (c - t)^{e} in t. */
+static UPoly nu_ef_falling(Frac c,int e) {
+    UPoly r=up_number(frac_int(1)),line=up_add(up_number(c),nu_ef_monomial(frac_int(1),1),-1);
+    while (e-- && !failure) r=up_mul(r,line);
+    return r;
+}
+
+/* K sull'intervallo (lo,hi), che non contiene nodi: gli addendi a destra di t.
+ * Con e = k-1-order, un valore dà weight (from-t)^{e}/e!, un integrale
+ * \int_{max(t,from)}^{to} weight(x) (x-t)^{e}/e! dx. */
+static UPoly nu_ef_kernel(const NuEfNumeric *q,int k,Frac lo,Frac hi) {
+    UPoly total=up_number(frac_int(0));
+    for (int i=0;i<q->size && !failure;i++) {
+        const NuEfPiece *p=q->at+i;
+        int e=k-1-p->order;
+        Frac scale=frac_div(frac_int(1),nu_ef_factorial(e));
+        if (!p->integral) {
+            if (frac_cmp(p->from,hi)>=0 && p->weight.degree>=0) total=up_add(total,up_mul(nu_ef_falling(p->from,e),up_number(frac_mul(scale,p->weight.at[0]))),1);
+            continue;
+        }
+        if (frac_cmp(p->to,lo)<=0) continue;
+        /* (x-t)^{e} = \sum_{s} \binom{e}{s} x^{s} (-t)^{e-s}. */
+        for (int s=0;s<=e;s++) {
+            UPoly f=nu_ef_primitive(up_mul(p->weight,nu_ef_monomial(frac_int(1),s)));
+            UPoly inner=up_add(up_number(up_at(&f,p->to)),frac_cmp(p->from,hi)>=0?up_number(up_at(&f,p->from)):f,-1);
+            Frac c=frac_mul(scale,frac_div(nu_ef_factorial(e),frac_mul(nu_ef_factorial(s),nu_ef_factorial(e-s))));
+            total=up_add(total,up_mul(inner,nu_ef_monomial((e-s)%2?frac_neg(c):c,e-s)),1);
+        }
+    }
+    return total;
+}
+
+/* Il segno di p su [lo,hi] dai coefficienti di Bernstein: 1 se nessuno è
+ * negativo, -1 se nessuno è positivo, 0 se non dice niente, 2 per il polinomio
+ * nullo. Sull'intervallo p è una media pesata dei suoi coefficienti, quindi
+ * *most, il più grande in valore assoluto, è un limite per |p|. */
+static int nu_ef_bernstein(UPoly p,Frac lo,Frac hi,Frac *most) {
+    UPoly line=up_add(up_number(lo),nu_ef_monomial(frac_add(hi,frac_neg(lo)),1),1),r=up_number(frac_int(0));
+    for (int i=p.degree;i>=0 && !failure;i--) r=up_add(up_mul(r,line),up_number(p.at[i]),1);
+    int below=0,above=0,d=r.degree;
+    *most=frac_int(0);
+    if (d<0) return 2;
+    for (int j=0;j<=d && !failure;j++) {
+        Frac b=frac_int(0),w=frac_int(1);
+        /* b_{j} = \sum_{i \le j} \binom{j}{i}/\binom{d}{i} a_{i}. */
+        for (int i=0;i<=j;i++) {
+            b=frac_add(b,frac_mul(w,r.at[i]));
+            w=frac_div(frac_mul(w,frac_int(j-i)),frac_int(d-i>0?d-i:1));
+        }
+        below|=frac_sign(b)<0;above|=frac_sign(b)>0;
+        b=las_abs_fraction(b);
+        if (frac_cmp(b,*most)>0) *most=b;
+    }
+    return below && above?0:above?1:-1;
+}
+
+/* Il bilancio di K: dove è positivo, dove è negativo, dove il segno non è
+ * deciso (loose, tra gli zeri irrazionali); \int |K| sta tra low e high, e
+ * \int K è total. cut: i punti in cui l'intervallo tra due nodi si è diviso. */
+typedef struct { int plus, minus, loose, cuts; Frac low, high, total, cut[NU_EF_CUTS]; } NuEfBalance;
+
+static void nu_ef_weigh(UPoly p,Frac lo,Frac hi,int depth,NuEfBalance *b) {
+    Frac most;
+    if (failure || frac_cmp(lo,hi)>=0) return;
+    int sign=nu_ef_bernstein(p,lo,hi,&most);
+    if (sign==2) return;
+    if (sign || !depth || b->cuts==NU_EF_CUTS) {
+        Frac area=las_abs_fraction(nu_ef_area(p,lo,hi));
+        if (sign) { b->plus|=sign>0;b->minus|=sign<0;b->low=frac_add(b->low,area); }
+        else b->loose=1;
+        b->high=frac_add(b->high,sign?area:frac_mul(most,frac_add(hi,frac_neg(lo))));
+        return;
+    }
+    Frac mid=frac_div(frac_add(lo,hi),frac_int(2));
+    b->cut[b->cuts++]=mid;
+    nu_ef_weigh(p,lo,mid,depth-1,b);
+    nu_ef_weigh(p,mid,hi,depth-1,b);
+}
+/* Prima si divide negli zeri razionali, poi a metà. */
+static void nu_ef_balance(UPoly p,Frac lo,Frac hi,NuEfBalance *b) {
+    Frac root[MAX_UPOLY],most;
+    int count=0;
+    b->total=frac_add(b->total,nu_ef_area(p,lo,hi));
+    if (!nu_ef_bernstein(p,lo,hi,&most)) {
+        count=up_rational_roots(p,root,MAX_UPOLY);
+        /* Coefficienti troppo grandi per cercarli: si va per dimezzamenti. */
+        if (failure) { failure=NULL;count=0; }
+    }
+    for (int i=0;i<count;i++) if (frac_cmp(lo,root[i])<0 && frac_cmp(root[i],hi)<0 && b->cuts<NU_EF_CUTS) {
+        b->cut[b->cuts++]=root[i];
+        nu_ef_weigh(p,lo,root[i],24,b);
+        lo=root[i];
+    }
+    nu_ef_weigh(p,lo,hi,24,b);
+}
+static int nu_ef_frac_order(const void *a,const void *b) { return frac_cmp(*(const Frac *)a,*(const Frac *)b); }
+
+/* K tratto per tratto, e il suo bilancio. */
+static void nu_ef_peano(const NuEfNumeric *e,int k,NuEfBalance *b) {
+    Frac *node=arena_alloc((size_t)(2*e->size+1)*sizeof *node);
+    int count=0;
+    *b=(NuEfBalance){.low=frac_int(0),.high=frac_int(0),.total=frac_int(0)};
+    if (!node) return;
+    for (int i=0;i<e->size;i++) {
+        node[count++]=e->at[i].from;
+        if (e->at[i].integral) node[count++]=e->at[i].to;
+    }
+    qsort(node,(size_t)count,sizeof *node,nu_ef_frac_order);
+    for (int i=1;i<count && !failure;i++) if (frac_cmp(node[i-1],node[i])<0) nu_ef_balance(nu_ef_kernel(e,k,node[i-1],node[i]),node[i-1],node[i],b);
+}
+
+/* La risposta con i numeri: 1 vero, 0 falso, -1 non deciso. c è la costante. */
+static int nu_ef_verdict(const NuEfError *q,const NuEfNumeric *e,Frac c,NuEfBalance *b) {
+    *b=(NuEfBalance){.low=frac_int(0),.high=frac_int(0),.total=frac_int(0)};
+    for (int j=0;j<q->order;j++) if (!frac_is_zero(nu_ef_moment(e,j))) return failure?-1:0;
+    if (q->kind=='z') return failure?-1:1;
+    nu_ef_peano(e,q->order,b);
+    if (failure) return -1;
+    if (q->kind=='b') return frac_cmp(b->high,c)<=0?1:frac_cmp(b->low,c)>0?0:-1;
+    if (q->kind=='s') return (q->sign>0?b->minus:b->plus)?0:b->loose?-1:1;
+    if ((b->plus && b->minus) || !frac_same(b->total,c)) return 0;
+    return b->loose?-1:1;
+}
+
+/* 452d. DAI NUMERI ALLE LETTERE. */
+
+/* Cerca g come combinazione delle condizioni con coefficienti positivi più un
+ * numero: si toglie da g un multiplo di una condizione che ne elimini il primo
+ * termine, finché resta un numero, che deve essere \ge 0, o > 0 se strict e
+ * nessuna condizione usata è stretta. use raccoglie i coefficienti. */
+static int nu_ef_combine(const NuEfError *q,Poly g,int strict,int depth,Frac *use) {
+    int first=0;
+    while (first<g.count && !g.term[first].mono.count) first++;
+    if (first==g.count) return !g.count?!strict:frac_sign(g.term[0].coef.re)>0;
+    if (!depth || failure) return 0;
+    for (int i=0;i<q->forms;i++) {
+        Poly form=q->region[i].form;
+        for (int j=0;j<form.count;j++) {
+            if (mono_cmp(&form.term[j].mono,&g.term[first].mono)) continue;
+            Frac scale=frac_div(g.term[first].coef.re,form.term[j].coef.re),before=use[i];
+            if (frac_sign(scale)<=0) continue;
+            use[i]=frac_add(before,scale);
+            if (nu_ef_combine(q,poly_add(g,poly_mul(form,poly_const(num_frac(scale))),1),strict && !q->region[i].strict,depth-1,use)) return 1;
+            use[i]=before;
+        }
+    }
+    return 0;
+}
+/* Vero se g \ge 0 (g > 0 con strict) segue così dalle condizioni; la
+ * combinazione si conserva per il certificato. */
+static int nu_ef_implied(NuEfError *q,Poly g,int strict) {
+    Frac use[NU_EF_FORMS];
+    int fresh=0;
+    for (int i=0;i<NU_EF_FORMS;i++) use[i]=frac_int(0);
+    if (!nu_ef_combine(q,g,strict,6,use)) return 0;
+    for (int i=0;i<q->forms;i++) fresh|=frac_sign(use[i])!=0;
+    for (int k=0;k<q->mixes && fresh;k++) {
+        fresh=0;
+        for (int i=0;i<q->forms;i++) fresh|=!frac_same(use[i],q->mix[k][i]);
+    }
+    if (fresh && q->mixes==NU_EF_MIXES) return 0;
+    if (fresh) memcpy(q->mix[q->mixes++],use,sizeof use);
+    return 1;
+}
+/* a/g se il polinomio affine g divide a: con x = -r/s, la radice di g = s x + r
+ * in una sua lettera x, è la divisione di Ruffini. Ritorna 0 se non divide. */
+static int nu_ef_divide(Poly a,Poly g,Poly *out) {
+    int k=0;
+    while (k<g.count && !g.term[k].mono.count) k++;
+    if (k==g.count || g.term[k].mono.count!=1) return 0;
+    int x=g.term[k].mono.factor[0].atom;
+    Poly line[2],part[MAX_QPOLY+1],carry=poly_const(num_int(0)),step=nu_ef_atom(x).num,power=poly_const(num_int(1)),r=carry,scale;
+    if (poly_split(g,x,line,1)!=1 || !poly_is_constant(line[1])) return 0;
+    scale=poly_const(num_inv(line[1].term[0].coef));
+    line[0]=poly_mul(poly_mul(line[0],scale),poly_const(num_int(-1)));
+    int d=poly_split(a,x,part,MAX_QPOLY);
+    if (d<1) return 0;
+    Poly q[MAX_QPOLY+1];
+    for (int i=d;i>0 && !failure;i--) q[i-1]=carry=poly_add(part[i],poly_mul(carry,line[0]),0);
+    if (poly_add(part[0],poly_mul(carry,line[0]),0).count) return 0;
+    for (int i=0;i<d && !failure;i++,power=poly_mul(power,step)) r=poly_add(r,poly_mul(q[i],power),0);
+    *out=poly_mul(r,scale);
+    return !failure;
+}
+
+/* Il segno di p, 1 o -1, se è lo stesso per tutte le lettere ammesse e p non si
+ * annulla mai; 0 se non si vede. Si tolgono da p i fattori positivi: le lettere
+ * positive, come h in 2h, le condizioni strette, le somme di due condizioni di
+ * cui una stretta. */
+static int nu_ef_definite(NuEfError *q,Poly p) {
+    Poly r;
+    for (int again=1;again && !failure;) {
+        if (poly_is_constant(p)) return p.count?frac_sign(p.term[0].coef.re):0;
+        if (nu_ef_implied(q,p,1)) return 1;
+        if (nu_ef_implied(q,poly_mul(p,poly_const(num_int(-1))),1)) return -1;
+        again=0;
+        for (int i=0;i<q->letters && !again;i++) {
+            Poly x=nu_ef_atom(q->letter[i].atom).num;
+            if (poly_uses(p,q->letter[i].atom) && nu_ef_implied(q,x,1) && nu_ef_divide(p,x,&r)) p=r,again=1;
+        }
+        for (int i=0;i<q->forms && !again;i++) for (int j=i;j<q->forms && !again;j++) {
+            Poly g=i==j?q->region[i].form:poly_add(q->region[i].form,q->region[j].form,0);
+            if ((q->region[i].strict || q->region[j].strict) && nu_ef_divide(p,g,&r)) p=r,again=1;
+        }
+    }
+    return 0;
+}
+static int nu_ef_positive(NuEfError *q,NuEfQuotient a) { return nu_ef_definite(q,a.num)*nu_ef_definite(q,a.den)>0; }
+/* a \ge b per tutte le lettere ammesse. */
+static int nu_ef_at_least(NuEfError *q,NuEfQuotient a,NuEfQuotient b) {
+    a=nu_ef_plus(a,b,1);
+    int sign=nu_ef_definite(q,a.den);
+    return sign && nu_ef_implied(q,poly_mul(a.num,poly_const(num_int(sign))),0);
+}
+/* Nessun divisore scritto si annulla. */
+static int nu_ef_divisors_safe(NuEfError *q) {
+    int safe=1;
+    for (int k=0;k<q->divisors;k++) safe=safe && nu_ef_definite(q,q->divisor[k]);
+    return safe && !failure;
+}
+
+/* p con la lettera della forma del parametro ridotta a [0,1]: si cerca una
+ * lettera x con le condizioni x \ge L e x \le R e si pone x = L + \theta(R-L). La
+ * scala P > 0 è una lettera di cui R - L è un multiplo positivo; oppure R stessa,
+ * se è una lettera che non sta in L, con R = L + P. Ritorna 1 se p diventa P^{e} D(\theta), con D in *out. */
+static int nu_ef_shape(NuEfError *q,Poly p,UPoly *out) {
+    if (q->span.whole) return 0;
+    NuEfQuotient L=q->span.from,R=q->span.to,width=nu_ef_plus(R,L,1);
+    Frac v;
+    for (int i=0;i<q->letters;i++) {
+        int x=q->letter[i].atom,scale=-1;
+        if (!poly_uses(p,x) || poly_uses(L.num,x) || poly_uses(R.num,x) || !nu_ef_at_least(q,nu_ef_atom(x),L) || !nu_ef_at_least(q,R,nu_ef_atom(x))) continue;
+        NuEfQuotient r=nu_ef_replace(p,x,nu_ef_plus(L,nu_ef_times(nu_ef_atom(x),width),0));
+        if (!nu_ef_number(width,&v)) {
+            for (int j=0;j<q->letters && scale<0;j++) {
+                int a=q->letter[j].atom;
+                if (nu_ef_number(nu_ef_over(width,nu_ef_atom(a)),&v) && frac_sign(v)>0) scale=a;
+                else if (nu_ef_equal(R,nu_ef_atom(a)) && !poly_uses(L.num,a) && !poly_uses(L.den,a)) {
+                    scale=a;
+                    r=nu_ef_replace(r.num,a,nu_ef_plus(L,nu_ef_atom(a),0));
+                }
+            }
+            if (scale<0) continue;
+        }
+        /* Una sola potenza della scala, e per il resto un polinomio in \theta. */
+        Poly part[MAX_QPOLY+1],only=r.num;
+        if (scale>=0) {
+            int d=poly_split(r.num,scale,part,MAX_QPOLY),found=0;
+            for (int j=0;j<=d;j++) if (part[j].count) { only=part[j];found++; }
+            if (d<0 || found>1) continue;
+        }
+        int d=poly_split(only,x,part,MAX_QPOLY),numeric=d>=0;
+        *out=up_number(frac_int(0));
+        for (int j=0;j<=d && numeric;j++) {
+            numeric=poly_is_constant(part[j]);
+            if (numeric && part[j].count) *out=up_add(*out,nu_ef_monomial(part[j].term[0].coef.re,j),1);
+        }
+        if (numeric && !failure) return 1;
+    }
+    return 0;
+}
+
+/* Vero se v \ge 0 per tutte le lettere ammesse. Si tolgono da num den, che ha lo
+ * stesso segno, i fattori che sono condizioni, o somme di due; ciò che resta
+ * deve essere un numero, o un polinomio in una lettera su [0,1]. */
+static int nu_ef_nonnegative(NuEfError *q,NuEfQuotient v,NuEfBalance *b) {
+    Poly p=poly_mul(v.num,v.den),r;
+    UPoly line;
+    if (!p.count) return 1;
+    for (int i=0;i<q->forms;i++) for (int j=i;j<q->forms;j++) {
+        Poly g=i==j?q->region[i].form:poly_add(q->region[i].form,q->region[j].form,0);
+        while (!poly_is_constant(p) && !failure && nu_ef_divide(p,g,&r)) p=r;
+    }
+    if (poly_is_constant(p)) return !failure && frac_sign(p.term[0].coef.re)>0;
+    if (!nu_ef_shape(q,p,&line)) return 0;
+    nu_ef_balance(line,frac_int(0),frac_int(1),b);
+    return !failure && !b->minus && !b->loose;
+}
+
+/* Il valore di p nel punto value, un numero per ogni lettera. */
+static Frac nu_ef_at_point(const NuEfError *q,Poly p,const Frac *value) {
+    Frac total=frac_int(0);
+    for (int i=0;i<p.count && !failure;i++) {
+        Frac v=p.term[i].coef.re;
+        for (int j=0;j<p.term[i].mono.count;j++) {
+            int k=0;
+            while (k<q->letters && q->letter[k].atom!=p.term[i].mono.factor[j].atom) k++;
+            v=frac_mul(v,k<q->letters?frac_integer_power(value[k],p.term[i].mono.factor[j].exp):frac_int(0));
+        }
+        total=frac_add(total,v);
+    }
+    return total;
+}
+static int nu_ef_value_at(const NuEfError *q,NuEfQuotient a,const Frac *value,Frac *out) {
+    Frac den=nu_ef_at_point(q,a.den,value);
+    if (failure || frac_is_zero(den)) return 0;
+    *out=frac_div(nu_ef_at_point(q,a.num,value),den);
+    return !failure;
+}
+
+/* L'errore, l'intervallo di f^{(k)} e la costante nel punto value. */
+static int nu_ef_instance(const NuEfError *q,Frac *value,NuEfNumeric *e,Frac *c) {
+    *e=(NuEfNumeric){0};*c=frac_int(0);
+    for (int i=0;i<q->error.size;i++) {
+        const NuEfAddend *t=q->error.at+i;
+        Frac lo=frac_int(0),hi=lo;
+        int slot=0;
+        if (t->index) {
+            while (q->letter[slot].atom!=t->index-1) slot++;
+            if (!nu_ef_value_at(q,t->first,value,&lo) || !nu_ef_value_at(q,t->last,value,&hi) || !frac_is_int(lo) || !frac_is_int(hi) ||
+                frac_cmp(frac_add(hi,frac_neg(lo)),frac_int(NU_EF_SUM))>=0) return 0;
+        }
+        for (;frac_cmp(lo,hi)<=0;lo=frac_add(lo,frac_int(1))) {
+            NuEfPiece p={.order=t->order,.integral=t->integral!=0,.weight=up_number(frac_int(0))};
+            NuEfQuotient part[NU_EF_WEIGHT+1]={t->coef};
+            int degree=t->integral?nu_ef_powers(t->coef,t->integral-1,part):0;
+            if (t->index) value[slot]=lo;
+            if (degree<0 || !nu_ef_value_at(q,t->from,value,&p.from) || (t->integral && !nu_ef_value_at(q,t->to,value,&p.to))) return 0;
+            for (int j=0;j<=degree;j++) {
+                Frac w;
+                if (!nu_ef_value_at(q,part[j],value,&w)) return 0;
+                p.weight=up_add(p.weight,nu_ef_monomial(w,j),1);
+            }
+            if (!nu_ef_append(e,p)) return 0;
+        }
+    }
+    if (q->kind!='b' && q->kind!='m') return 1;
+    Frac level=frac_int(1);
+    if (q->size) {
+        int w=0;
+        while (q->letter[w].atom!=q->size-1) w++;
+        if (!nu_ef_value_at(q,q->inside,value,value+w)) return 0;
+        value[w]=las_abs_fraction(value[w]);
+    }
+    if (q->kind=='b' && (!nu_ef_value_at(q,q->level,value,&level) || frac_sign(level)<=0)) return 0;
+    if (!nu_ef_value_at(q,q->constant,value,c)) return 0;
+    *c=frac_div(*c,level);
+    return !failure;
+}
+/* I nodi stanno nell'intervallo dove si guarda f^{(k)}, e questo in quello di f. */
+static int nu_ef_inside(const NuEfError *q,const NuEfNumeric *e,const Frac *value) {
+    Frac lo,hi,a,b;
+    if (!q->domain.whole) {
+        if (q->span.whole || !nu_ef_value_at(q,q->domain.from,value,&a) || !nu_ef_value_at(q,q->domain.to,value,&b)) return 0;
+    }
+    if (q->span.whole) return 1;
+    if (!nu_ef_value_at(q,q->span.from,value,&lo) || !nu_ef_value_at(q,q->span.to,value,&hi) || frac_cmp(lo,hi)>=0) return 0;
+    if (!q->domain.whole && (frac_cmp(lo,a)<0 || frac_cmp(hi,b)>0)) return 0;
+    for (int i=0;i<e->size;i++) if (frac_cmp(e->at[i].from,lo)<0 || frac_cmp(e->at[i].integral?e->at[i].to:e->at[i].from,hi)>0) return 0;
+    return 1;
+}
+
+/* La ricerca di un punto: skip punti ancora da saltare, left tentativi prima di
+ * arrendersi. */
+typedef struct { int skip, left; } NuEfSearch;
+/* Un punto interno alla regione, provando pochi razionali per ogni lettera. I
+ * loro posti nella tavola hanno somma spare: chi la fa crescere incontra presto
+ * valori grandi di ogni lettera, e non solo dell'ultima. Le lettere definite o
+ * senza nome non contano; il massimo di |f^{(k)}| vale uno. */
+static int nu_ef_witness(const NuEfError *q,Frac *value,int at,int spare,NuEfSearch *search) {
+    static const int top[]={0,1,2,1,3,1,-1,3,5,1,100},bottom[]={1,1,1,2,1,3,1,2,1,10,1};
+    if (--search->left<0) return 0;
+    for (;at<q->letters && (!q->letter[at].code || q->letter[at].defined);at++) value[at]=frac_int(q->letter[at].atom==q->bound-1);
+    /* Una condizione si guarda appena tutte le sue lettere hanno un valore. */
+    for (int i=0;i<q->forms;i++) {
+        int ready=1;
+        for (int j=at;j<q->letters;j++) ready&=!poly_uses(q->region[i].form,q->letter[j].atom);
+        int sign=ready?frac_sign(nu_ef_at_point(q,q->region[i].form,value)):1;
+        if (sign>0) continue;
+        /* Zero va bene per n \ge 1, che si raggiunge, e per una condizione tra
+         * numeri; le altre si vogliono strette, per un punto interno. */
+        int natural=poly_is_constant(q->region[i].form);
+        for (int j=0;j<at;j++) natural|=q->letter[j].natural && poly_uses(q->region[i].form,q->letter[j].atom);
+        if (sign<0 || !natural || q->region[i].strict) return 0;
+    }
+    if (at==q->letters) return !spare && !search->skip--;
+    for (int i=0;i<(int)(sizeof top/sizeof *top) && i<=spare && !failure;i++) {
+        if (q->letter[at].natural && (top[i]<1 || top[i]>5 || bottom[i]>1)) continue;
+        value[at]=frac_make(top[i],bottom[i]);
+        if (nu_ef_witness(q,value,at+1,spare-i,search)) return 1;
+    }
+    return 0;
+}
+
+/* a = r P^{e} N^{f}, con r un numero: il primo e, partendo da *e se *fixed. */
+static int nu_ef_scaled(NuEfQuotient a,NuEfQuotient P,NuEfQuotient N,int *e,int *f,int fixed,Frac *r) {
+    Frac v;
+    int constant=nu_ef_number(P,&v),single=nu_ef_number(N,&v);
+    if (nu_ef_null(a)) { *r=frac_int(0);*f=0;return 1; }
+    for (int i=fixed?*e:-NU_EF_ORDER-NU_EF_WEIGHT;i<=(fixed?*e:NU_EF_ORDER+NU_EF_WEIGHT) && !failure;i++) for (int j=single?0:-3;j<=(single?0:3);j++) {
+        if (!fixed && constant && i) continue;
+        if (nu_ef_number(nu_ef_over(a,nu_ef_times(nu_ef_raise(P,i),nu_ef_raise(N,j))),r)) { *e=i;*f=j;return 1; }
+    }
+    return 0;
+}
+
+/* La strada uniform. Riduce l'errore ai nodi \lambda = (x-A)/P, con P > 0, e
+ * mette in *e quello di un intervallo e in *c la sua costante; *panels dice se
+ * la formula è composta. L'errore vale P^{*scale} volte quello ridotto, e la
+ * costante contiene N^{*copies}, con N il numero degli intervalli. */
+static int nu_ef_uniform(NuEfError *q,NuEfNumeric *e,Frac *c,int *panels,int *scale,int *copies) {
+    NuEfQuotient one=nu_ef_rational(frac_int(1)),A=q->span.from,P,N=one;
+    Frac inner[NU_EF_ORDER],left[NU_EF_ORDER],right[NU_EF_ORDER],v;
+    int power=0,known=0,f=0,composite=0;
+    *e=(NuEfNumeric){0};*c=frac_int(0);*panels=0;
+    for (int m=0;m<NU_EF_ORDER;m++) inner[m]=left[m]=right[m]=frac_int(0);
+    /* A e P: gli estremi dell'intervallo; sulla retta, due nodi diversi. */
+    if (q->span.whole) {
+        A=q->error.at[0].from;P=nu_ef_rational(frac_int(0));
+        for (int i=0;i<q->error.size && nu_ef_null(P);i++) {
+            P=nu_ef_plus(q->error.at[i].from,A,1);
+            if (nu_ef_null(P) && q->error.at[i].integral) P=nu_ef_plus(q->error.at[i].to,A,1);
+        }
+        if (nu_ef_null(P)) return 0;
+        if (!nu_ef_positive(q,P)) P=nu_ef_times(P,nu_ef_rational(frac_int(-1)));
+    } else P=nu_ef_plus(q->span.to,A,1);
+    for (int i=0;i<q->error.size;i++) if (q->error.at[i].index) {
+        /* Il passo di una formula composta è il coefficiente dell'indice. */
+        NuEfQuotient line[NU_EF_WEIGHT+1];
+        if (q->span.whole || nu_ef_powers(q->error.at[i].from,q->error.at[i].index-1,line)!=1) return 0;
+        N=nu_ef_over(P,line[1]);P=line[1];*panels=composite=1;
+        break;
+    }
+    if (!nu_ef_positive(q,P)) return 0;
+    if (composite) {
+        int natural=0;
+        for (int i=0;i<q->letters;i++) if (q->letter[i].natural) {
+            Frac step;
+            natural|=nu_ef_number(nu_ef_over(N,nu_ef_atom(q->letter[i].atom)),&step) && frac_is_int(step) && frac_sign(step)>0;
+        }
+        if (!natural) return 0;
+    }
+    for (int i=0;i<q->error.size && !failure;i++) {
+        const NuEfAddend *t=q->error.at+i;
+        NuEfPiece p={.order=t->order,.integral=t->integral!=0,.weight=up_number(frac_int(0))};
+        NuEfQuotient from=nu_ef_over(nu_ef_plus(t->from,A,1),P),part[NU_EF_WEIGHT+1];
+        if (t->integral) {
+            /* coef(A + uP) P du, e f^{(m)} = P^{-m} g^{(m)}. */
+            NuEfQuotient to=nu_ef_over(nu_ef_plus(t->to,A,1),P);
+            int degree=nu_ef_powers(nu_ef_put(t->coef,t->integral-1,nu_ef_plus(A,nu_ef_times(nu_ef_atom(t->integral-1),P),0)),t->integral-1,part);
+            if (degree<0) return 0;
+            for (int j=0;j<=degree;j++) {
+                Frac r;
+                if (nu_ef_null(part[j])) continue;
+                if (!nu_ef_scaled(nu_ef_times(part[j],nu_ef_raise(P,1-t->order)),P,one,&power,&f,known,&r)) return 0;
+                known=1;
+                p.weight=up_add(p.weight,nu_ef_monomial(r,j),1);
+            }
+            if (composite) {
+                if (!nu_ef_null(from) || !nu_ef_equal(to,N) || p.weight.degree>0) return 0;
+                p.from=frac_int(0);p.to=frac_int(1);
+            } else if (!nu_ef_number(from,&p.from) || !nu_ef_number(to,&p.to)) return 0;
+            if (!nu_ef_append(e,p)) return 0;
+            continue;
+        }
+        Frac r;
+        if (nu_ef_null(t->coef)) continue;
+        if (!nu_ef_scaled(nu_ef_times(t->coef,nu_ef_raise(P,-t->order)),P,one,&power,&f,known,&r)) return 0;
+        known=1;
+        p.weight=up_number(r);
+        if (!composite) {
+            if (!nu_ef_number(from,&p.from) || !nu_ef_append(e,p)) return 0;
+            continue;
+        }
+        if (!t->index) {
+            if (nu_ef_null(from)) left[t->order]=frac_add(left[t->order],r);
+            else if (nu_ef_equal(from,N)) right[t->order]=frac_add(right[t->order],r);
+            else return 0;
+            continue;
+        }
+        /* I nodi i + \lambda, per i da first a last: si porta \lambda in [0,1). */
+        Frac first,rest,whole;
+        if (!nu_ef_number(nu_ef_plus(from,nu_ef_atom(t->index-1),1),&v) || !nu_ef_number(t->first,&first) || !nu_ef_number(nu_ef_plus(t->last,N,1),&rest)) return 0;
+        whole=frac_floor_exact(v);
+        v=frac_add(v,frac_neg(whole));first=frac_add(first,whole);rest=frac_add(rest,whole);
+        if (!frac_is_zero(v)) {
+            p.from=v;
+            if (!frac_is_zero(first) || !frac_same(rest,frac_int(-1)) || !nu_ef_append(e,p)) return 0;
+            continue;
+        }
+        int a=frac_is_zero(first),z=frac_is_zero(rest);
+        if ((!a && !frac_same(first,frac_int(1))) || (!z && !frac_same(rest,frac_int(-1)))) return 0;
+        inner[t->order]=frac_add(inner[t->order],r);
+        if (a) left[t->order]=frac_add(left[t->order],r);
+        if (z) right[t->order]=frac_add(right[t->order],r);
+    }
+    /* Un nodo interno appartiene a due intervalli: riceve il peso destro
+     * dell'uno e il sinistro dell'altro, che sono quelli dei due estremi. */
+    for (int m=0;m<q->order && composite;m++) {
+        if (!frac_same(frac_add(left[m],right[m]),inner[m])) return 0;
+        if (!nu_ef_append(e,(NuEfPiece){.order=m,.from=frac_int(0),.weight=up_number(left[m])}) ||
+            !nu_ef_append(e,(NuEfPiece){.order=m,.from=frac_int(1),.weight=up_number(right[m])})) return 0;
+    }
+    *scale=power;*copies=0;
+    if (q->kind=='z' || q->kind=='s') return !failure;
+    if (q->size) return 0;
+    NuEfQuotient constant=q->kind=='b'?nu_ef_over(q->constant,q->level):q->constant;
+    if (q->unknown) {
+        NuEfQuotient part2[NU_EF_WEIGHT+1];
+        if (nu_ef_powers(constant,q->unknown-1,part2)!=1 || !nu_ef_null(part2[0])) return 0;
+        constant=part2[1];
+    }
+    /* L'errore vale P^{p} volte quello ridotto, sommato su N intervalli; e
+     * f^{(k)} = P^{-k} g^{(k)}: la costante deve contenere P^{p+k} N. */
+    power+=q->order;
+    if (!nu_ef_scaled(constant,P,N,&power,&f,1,c) || failure) return 0;
+    if (nu_ef_null(constant)) f=composite;
+    *copies=f;
+    return composite?f==1 || (f>1 && q->kind=='b' && !q->unknown):!f;
+}
+
+/* La strada divided: E(f) = C f^{(k)}(\xi), con C in *out. */
+static int nu_ef_divided(NuEfError *q,NuEfQuotient *out) {
+    const NuEfAddend *t=q->error.at;
+    int n=q->error.size,multiplicity=0;
+    for (int i=0;i<n;i++) {
+        if (t[i].integral || t[i].index) return 0;
+        int seen=0,top=t[i].order;
+        for (int j=0;j<n;j++) if (nu_ef_equal(t[i].from,t[j].from)) { seen|=j<i;if (t[j].order>top) top=t[j].order; }
+        if (!seen) multiplicity+=top+1;
+        if (!q->span.whole && (!nu_ef_at_least(q,t[i].from,q->span.from) || !nu_ef_at_least(q,q->span.to,t[i].from))) return 0;
+    }
+    if (multiplicity!=q->order+1) return 0;
+    for (int j=0;j<=q->order && !failure;j++) {
+        /* E((x-x_{0})^{j})/j!, con x_{0} il primo nodo. */
+        NuEfQuotient total=nu_ef_rational(frac_int(0));
+        for (int i=0;i<n;i++) if (t[i].order<=j)
+            total=nu_ef_plus(total,nu_ef_times(t[i].coef,nu_ef_times(nu_ef_raise(nu_ef_plus(t[i].from,t[0].from,1),j-t[i].order),nu_ef_rational(frac_div(frac_int(1),nu_ef_factorial(j-t[i].order))))),0);
+        if (j<q->order && !nu_ef_null(total)) return 0;
+        *out=total;
+    }
+    return !failure;
+}
+/* L'intervallo di f^{(k)} non si riduce a un punto e sta in quello di f, per
+ * ogni valore delle lettere. */
+static int nu_ef_contained(NuEfError *q) {
+    if (!q->span.whole && !nu_ef_positive(q,nu_ef_plus(q->span.to,q->span.from,1))) return 0;
+    return q->domain.whole || (!q->span.whole && nu_ef_at_least(q,q->span.from,q->domain.from) && nu_ef_at_least(q,q->domain.to,q->span.to));
+}
+
+/* 452e. LA RISPOSTA E IL CERTIFICATO. */
+
+/* La risposta a una richiesta, dalla costante esatta v. */
+static int nu_ef_request(const NuEfError *q,TrText *out,Frac v,int singleton) {
+    if (q->request=='m') { if (q->kind!='b') return 0;nu_put_fraction(out,v);return 1; }
+    if (q->kind=='m') {
+        if (!singleton) { tr_text_add(out,"\\emptyset");return 1; }
+        tr_text_add(out,"\\{");nu_put_fraction(out,v);tr_text_add(out,"\\}");
+        return 1;
+    }
+    tr_text_add(out,"[");nu_put_fraction(out,v);tr_text_add(out,", +\\infty)");
+    return 1;
+}
+static void nu_ef_cert_numbers(const char *word,const Frac *v,int count) {
+    char top[FRAC_DIGITS],bottom[FRAC_DIGITS];
+    cert_add("%s %d",word,count);
+    for (int i=0;i<count;i++) cert_add(" %s %s",frac_decimal(v[i],FRAC_TOP,top,1),frac_decimal(v[i],FRAC_BOTTOM,bottom,1));
+    cert_add("\n");
+}
+
+/* Il racconto della prova: il nucleo e che cosa se ne ricava. */
+static void nu_ef_explain(const NuEfError *q,const char *method,const NuEfBalance *b,Frac moment,int broken,int truth) {
+    TrText t={0};
+    if (broken>=0) {
+        nu_put_fraction(&t,moment);
+        proof_add("The error is linear in the function, but it does not vanish on the polynomials of degree less than %d: on $\\frac{x^{%d}}{%d!}$ it is $%s$, while the derivative of order %d is zero there. "
+            "A large multiple of this polynomial contradicts the statement. ",q->order,broken,broken,t.text?t.text:"",q->order);
+        free(t.text);
+        return;
+    }
+    proof_add("The error is linear in the function and vanishes on the polynomials of degree less than %d. ",q->order);
+    if (q->kind=='z') { proof_add("A function whose derivative of order %d is zero is such a polynomial. ",q->order);return; }
+    if (!strcmp(method,"divided")) {
+        proof_add("Its nodes, counted with their multiplicity, are %d, so the error is a multiple of the divided difference of order %d at those nodes: both agree on the polynomials of degree at most %d, and a function and its interpolating polynomial have the same values at the nodes. "
+            "A divided difference of order %d is $\\frac{f^{(%d)}(\\xi)}{%d!}$ for a point $\\xi$ between the nodes. The value of the error on a power of degree %d gives the constant, which is the one in the statement%s. ",
+            q->order+1,q->order,q->order,q->order,q->order,q->order,q->order,q->kind=='m'?"":" or a smaller one");
+        return;
+    }
+    if (!strcmp(method,"uniform")) proof_add("An affine change of variable takes the nodes to fixed numbers, and every term is multiplied by the same power of the step, so one case gives all of them. ");
+    TrText low={0},total={0};
+    nu_put_fraction(&total,b->total);
+    if (!b->loose) nu_put_fraction(&low,b->low);
+    proof_add("By Taylor's formula with the integral remainder, the error is $\\int K(t) f^{(%d)}(t)\\,dt$, where the Peano kernel $K$ is a polynomial between any two nodes. After the change of variable $\\int K = %s$. ",q->order,total.text?total.text:"");
+    proof_add(b->plus && b->minus?"The kernel changes sign. ":b->loose?"The sign of the kernel was not decided everywhere. ":"The kernel does not change sign. ");
+    if (!b->loose) proof_add("The integral of $|K|$ is $%s$, which is the best constant for a bound. ",low.text?low.text:"");
+    else proof_add("The integral of $|K|$ is enclosed between two rational numbers that decide the comparison. ");
+    if (!truth) proof_add("The derivative of order %d can be any continuous function, so one that is concentrated where the kernel has the wrong sign, or that follows the sign of the kernel, contradicts the statement. ",q->order);
+    free(low.text);free(total.text);
+}
+
+/* Legge e decide. Ritorna 0 se l'enunciato non è di questo capitolo. */
+static int prove_error_functional(const char *source,Verdict *verdict) {
+    static char answer[512];
+    if (!strstr(source,"\\in C^") && !strstr(source,"\\in\\ C^") && !strstr(source,"\\in  C^")) return 0;
+    size_t mark=arena_used;
+    int atoms_before=atom_count;
+    NuEfError *q=calloc(1,sizeof *q);
+    char *text=nu_plain_text(source);
+    Frac value[NU_EF_LETTERS],point[NU_EF_LETTERS],c=frac_int(0),constant=c;
+    NuEfBalance *b=calloc(1,sizeof *b);
+    NuEfNumeric e={0};
+    TrText out={0};
+    const char *method=NULL;
+    int truth=-1,panels=0,points=0,broken=-1,mine=0,scale=0,copies=0;
+    if (!q || !text || !b || nu_ambiguous(text)) goto done;
+    q->in.at=text;q->bars=1;
+    if (!nu_ef_error_statement(q)) goto done;
+    mine=1;
+    *verdict=(Verdict){.outcome=NOT_PROVED,.reason="the error formula was read, but the kernel, the scaling and the divided differences do not decide it"};
+    if (!nu_ef_divisors_safe(q)) { verdict->reason="a divisor of the error formula may vanish for some values of the letters";goto done; }
+    int free_letters=0,interior=0;
+    for (int i=0;i<q->letters;i++) free_letters+=q->letter[i].code && !q->letter[i].defined;
+    for (int k=0;k<NU_EF_WITNESSES && truth && !failure;k++) {
+        NuEfSearch search={k,NU_EF_TRIALS};
+        int found=0;
+        for (int spare=0;spare<=NU_EF_SPREAD && !found;spare++) found=nu_ef_witness(q,value,0,spare,&search);
+        if (!found) break;
+        interior=1;
+        /* A una richiesta basta che le condizioni si possano soddisfare. */
+        if (q->request) break;
+        if (!nu_ef_instance(q,value,&e,&c) || !nu_ef_inside(q,&e,value)) continue;
+        int one=nu_ef_verdict(q,&e,c,b);
+        if (!one || (one>0 && !free_letters)) { truth=one;method="instance"; }
+    }
+    if (method || (q->request && interior)) for (int i=0;i<q->letters;i++) if (q->letter[i].code && !q->letter[i].defined) point[points++]=value[i];
+    if (truth<0 && !failure && (interior || !q->request) && nu_ef_contained(q)) {
+        NuEfQuotient C;
+        if (nu_ef_uniform(q,&e,&constant,&panels,&scale,&copies)) {
+            int ok=1;
+            /* I nodi ridotti stanno in [0,1], cioè nell'intervallo dell'ipotesi. */
+            for (int i=0;i<e.size && !q->span.whole;i++) ok&=frac_sign(e.at[i].from)>=0 && frac_cmp(e.at[i].integral?e.at[i].to:e.at[i].from,frac_int(1))<=0;
+            int one=ok?nu_ef_verdict(q,&e,q->request?frac_int(0):constant,b):-1;
+            if (q->request && ok) {
+                int even=1;
+                for (int j=0;j<q->order;j++) even&=frac_is_zero(nu_ef_moment(&e,j));
+                if (even && (b->plus || b->minus) && !frac_is_zero(constant) && !(q->kind=='b' && (b->loose || frac_sign(constant)<0)) && !(q->kind=='m' && b->loose && !(b->plus && b->minus)) &&
+                    nu_ef_request(q,&out,frac_div(q->kind=='b'?b->low:b->total,constant),!(b->plus && b->minus))) truth=1,method="uniform";
+            } else if (one==1) truth=1,method="uniform";
+        }
+        if (truth<0 && !failure && !q->request && nu_ef_divided(q,&C)) {
+            NuEfQuotient bound=nu_ef_over(q->constant,q->kind=='b'?q->level:nu_ef_rational(frac_int(1)));
+            *b=(NuEfBalance){.low=frac_int(0),.high=frac_int(0),.total=frac_int(0)};
+            int ok=q->kind=='z';
+            if (q->kind=='m') ok=nu_ef_equal(C,bound);
+            if (q->kind=='s') ok=nu_ef_nonnegative(q,nu_ef_times(C,nu_ef_rational(frac_int(q->sign))),b);
+            if (q->kind=='b') {
+                /* c = s |p|: con s \ge 0 basta s^{2} p^{2} = C^{2}. */
+                NuEfQuotient part[NU_EF_WEIGHT+1],size=nu_ef_rational(frac_int(1));
+                if (q->size) {
+                    if (nu_ef_powers(bound,q->size-1,part)==1 && nu_ef_null(part[0])) { bound=part[1];size=q->inside; }
+                    else bound=nu_ef_rational(frac_int(-1));
+                }
+                NuEfQuotient square=nu_ef_plus(nu_ef_times(nu_ef_times(bound,bound),nu_ef_times(size,size)),nu_ef_times(C,C),1);
+                ok=nu_ef_null(square) && nu_ef_nonnegative(q,bound,b);
+                /* C = r p, con r un numero: |C| \le s|p| se s \ge |r|. */
+                Frac r;
+                if (!ok && q->size && !nu_ef_null(size) && nu_ef_number(nu_ef_over(C,size),&r)) ok=nu_ef_nonnegative(q,nu_ef_plus(bound,nu_ef_rational(las_abs_fraction(r)),1),b);
+                if (!ok && !q->size) {
+                    *b=(NuEfBalance){.low=frac_int(0),.high=frac_int(0),.total=frac_int(0)};
+                    ok=nu_ef_nonnegative(q,nu_ef_plus(bound,C,1),b) && nu_ef_nonnegative(q,nu_ef_plus(bound,C,0),b);
+                }
+            }
+            if (ok) truth=1,method="divided";
+        }
+    }
+    if (truth<0 || failure) {
+        if (failure) verdict->reason="the error formula needs numbers or polynomials beyond the budget";
+        goto done;
+    }
+    if (!q->request) tr_text_add(&out,truth?"true":"false");
+    int fits=!out.broken && !failure && out.length<sizeof answer;
+    snprintf(answer,sizeof answer,"%s",fits?out.text:"");
+    if (strcmp(method,"divided")) for (int j=0;j<q->order && broken<0;j++) if (!frac_is_zero(nu_ef_moment(&e,j))) broken=j;
+    proof_reset();
+    nu_ef_explain(q,method,b,broken<0?frac_int(0):nu_ef_moment(&e,broken),broken,truth);
+    if (panels) proof_add("The composite formula is the sum of equal copies of the formula on one step. ");
+    if (q->request) proof_add("The answer is $%s$.",answer);
+    else if (!truth) proof_add("The statement is false.");
+    qsort(b->cut,(size_t)b->cuts,sizeof *b->cut,nu_ef_frac_order);
+    certificate_length=certificate_broken=0;
+    cert_add("certificate error-functional\nversion 1\n");
+    series_certificate_text("source",source);
+    series_certificate_text("answer",answer);
+    cert_add("method %s\nscale %d %d\n",method,scale,copies);
+    nu_ef_cert_numbers("point",point,points);
+    nu_ef_cert_numbers("cuts",b->cut,b->cuts);
+    cert_add("mixes %d\n",q->mixes);
+    for (int i=0;i<q->mixes;i++) nu_ef_cert_numbers("mix",q->mix[i],q->forms);
+    cert_add("end\n");
+    const char *at=certificate_text,*why=NULL;
+    CkExpected expected={source,answer};
+    CkAnswer checked=certificate_broken || !fits || failure?CK_UNSUPPORTED:ck_check_request(&at,&why,checker_steps(),&expected);
+    if (checked==CK_ACCEPTED && !*at)
+        *verdict=(Verdict){.outcome=q->request?SOLVED:truth?PROVED:REFUTED,.method="by the Peano kernel of the error",.certificate=certificate_text,
+            .proof=proof_text,.detail=q->request?answer:truth?NULL:"a function for which the error formula fails exists"};
+    else {
+        unjustified_steps+=checked==CK_REJECTED;
+        verdict->reason="the certificate of the error formula was not verified";
+    }
+done:
+    free(q);free(text);free(b);free(out.text);
+    failure=NULL;
+    arena_used=mark;atom_count=atoms_before;
     return mine;
 }
 
@@ -327900,6 +329343,8 @@ static Verdict prove_core_body(const Item *item) {
         return nfd_route("rounded integrals (chapter 335)", "an integral with verified decimal rounding",simplicial);
     if (prove_significant(formula,&simplicial))
         return nfd_route("significant decimal digits (chapter 321)", "an equality with a closed rounded quantity",simplicial);
+    if (prove_error_functional(formula,&simplicial))
+        return nfd_route("error functionals (chapter 452)", "the error of a formula that is linear in a smooth function",simplicial);
     if (prove_step_sequences(formula,&simplicial))
         return nfd_route("step sequences (chapter 451)", "definitions of constants, functions and sequences that imply comparisons or ask for values",simplicial);
     if (prove_open_rule(formula,&simplicial))

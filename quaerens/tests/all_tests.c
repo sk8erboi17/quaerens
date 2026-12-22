@@ -414,6 +414,7 @@
  *       14.8 test_symbolic_matrix_rules
  *       14.8wn test_matrix_order_calculus
  *       14.8nu test_matrix_norms_nu
+ *       14.9nu test_error_functionals_nu
  *       14.9 test_linear_algebra_domains
  *       14.10 test_typed_rank, test_typed_rank_figures
  *       14.11 test_symbolic_vector_spaces
@@ -975,6 +976,7 @@
  *                _readings
  *       25.760-25.762 test_matrix_norm_certificates, _forgeries, _models
  *       25.763 test_step_sequence_certificates
+ *       25.764 test_error_functional_certificates
  *       25.59j test_fixed_system_certificates
  *       25.59k test_symmetric_system_certificates
  *       25.530 test_matrix_system_request_certificates
@@ -36169,6 +36171,58 @@ static int test_linear_algebra_numerical_public(void) {
 }
 
 
+/* Un blocco intero: un verdetto (P, F) o una richiesta (S) deve avere il
+ * certificato della famiglia header, accettato per la sua sorgente e per la sua
+ * risposta e rifiutato con la risposta opposta; una richiesta deve avere il
+ * valore scritto in values, nell'ordine; chi non è deciso (N) non ha
+ * certificato e dice perché. */
+static void check_decided_block(const char *block,const char *answers,const char *header,const char *const *values) {
+    char *data=read_domain_file(block);
+    const char *at=data,*item,*end;
+    size_t i=0,count=strlen(answers);
+    engine_init();
+    int before=unjustified_steps;
+    while (data && next_item(&at,&item,&end)) {
+        char want=i<count?answers[i]:'?';
+        Verdict v=prove_item(item,end);
+        int ok=v.outcome==(want=='P'?PROVED:want=='F'?REFUTED:SOLVED);
+        if (want=='N') ok=v.outcome!=PROVED && v.outcome!=REFUTED && v.outcome!=SOLVED && !v.certificate && v.reason;
+        else ok=ok && v.certificate && v.proof && strstr(v.certificate,header) && checker_answer(v.certificate)==CK_ACCEPTED;
+        if (ok && want=='S') ok=v.detail && !strcmp(v.detail,*values++);
+        if (ok && (want=='P' || want=='F')) {
+            /* "true" e "false" hanno lunghezze diverse: si riscrive la voce. */
+            const char *entry=want=='P'?"answer 4 74727565\n":"answer 5 66616c7365\n",*other=want=='P'?"answer 5 66616c7365\n":"answer 4 74727565\n";
+            const char *place=strstr(v.certificate,entry);
+            char *changed=malloc(strlen(v.certificate)+8);
+            ok=place && changed;
+            if (ok) {
+                sprintf(changed,"%.*s%s%s",(int)(place-v.certificate),v.certificate,other,place+strlen(entry));
+                ok=checker_answer(changed)==CK_REJECTED;
+            }
+            free(changed);
+        }
+        if (!ok) printf("  %s, item %zu, expected %c: %s\n",block,i+1,want,v.reason?v.reason:v.detail?v.detail:"");
+        check(ok,"a statement has the expected verdict and certificate");
+        i++;
+    }
+    check(data && i==count,block);
+    check(unjustified_steps==before,"every certificate passes the independent check");
+    free(data);
+}
+
+/* -----------------------------------------------------------------------------
+ * 14.9nu test_error_functionals_nu
+ * -----------------------------------------------------------------------------
+ *
+ * L'errore di una formula per ogni funzione (capitolo 452): quadrature semplici
+ * e composte, differenze, un passo di un metodo, interpolazione; con costanti
+ * strette e sbagliate, e gli enunciati che il teorema di Peano non copre. */
+static int test_error_functionals_nu(void) {
+    static const char *const values[]={"\\frac{1}{2880}","\\frac{1}{24}","\\{\\frac{1}{12}\\}","\\emptyset","[\\frac{1}{4}, +\\infty)","\\frac{1}{2880}"};
+    check_decided_block("error_functionals_nu","PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPFFFFFFFFFFFFFFFFFFFFFFSSSSSSNNNNNNNNN","certificate error-functional\n",values);
+    return failures?1:0;
+}
+
 /* 196. Richieste pubbliche: lo stesso esercizio entra da prove_item, passa
  * dal verificatore indipendente e restituisce il risultato atteso. */
 static int test_numerical_calculus(void) {
@@ -61800,9 +61854,9 @@ static int test_exact_initial_problems(void) {
  * sua risposta e rifiutato con la risposta opposta; una richiesta deve avere i
  * valori scritti in values, nell'ordine; chi non è deciso non ha certificato. */
 static int test_step_sequences_nu(void) {
-    static const struct { const char *block, *answers; } groups[]={
-        {"steps_trench_nu","PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPFFFFSS"},
-        {"steps_rules_nu","PPPPPPPPPPPPPPPPPFFFFFFFFFFSSSSSNNNNNNNNNNNNNNNNNNN"}
+    static const char *const groups[]={
+        "PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPFFFFSS",
+        "PPPPPPPPPPPPPPPPPFFFFFFFFFFSSSSSNNNNNNNNNNNNNNNNNNN"
     };
     static const char *const values[]={
         "48.298147362",
@@ -61813,39 +61867,8 @@ static int test_step_sequences_nu(void) {
         "(10, -24, 80)",
         "\\frac{3}{10}"
     };
-    engine_init();
-    int asked=0,before=unjustified_steps;
-    for (size_t g=0;g<sizeof groups/sizeof *groups;g++) {
-        char *data=read_domain_file(groups[g].block);
-        const char *at=data,*item,*end;
-        size_t i=0,count=strlen(groups[g].answers);
-        while (data && next_item(&at,&item,&end)) {
-            char want=i<count?groups[g].answers[i]:'?';
-            Verdict v=prove_item(item,end);
-            int ok=v.outcome==(want=='P'?PROVED:want=='F'?REFUTED:SOLVED);
-            if (want=='N') ok=v.outcome!=PROVED && v.outcome!=REFUTED && v.outcome!=SOLVED && !v.certificate && v.reason;
-            else ok=ok && v.certificate && v.proof && strstr(v.certificate,"certificate step-sequences\n") && checker_answer(v.certificate)==CK_ACCEPTED;
-            if (ok && want=='S') ok=asked<(int)(sizeof values/sizeof *values) && v.detail && !strcmp(v.detail,values[asked++]);
-            if (ok && (want=='P' || want=='F')) {
-                /* "true" e "false" hanno lunghezze diverse: si riscrive la voce. */
-                const char *entry=want=='P'?"answer 4 74727565\n":"answer 5 66616c7365\n",*other=want=='P'?"answer 5 66616c7365\n":"answer 4 74727565\n";
-                const char *place=strstr(v.certificate,entry);
-                char *changed=malloc(strlen(v.certificate)+8);
-                ok=place && changed;
-                if (ok) {
-                    sprintf(changed,"%.*s%s%s",(int)(place-v.certificate),v.certificate,other,place+strlen(entry));
-                    ok=checker_answer(changed)==CK_REJECTED;
-                }
-                free(changed);
-            }
-            if (!ok) printf("  %s, item %zu, expected %c: %s\n",groups[g].block,i+1,want,v.reason?v.reason:v.detail?v.detail:"");
-            check(ok,"a step sequence has the expected verdict and certificate");
-            i++;
-        }
-        check(data && i==count,groups[g].block);
-        free(data);
-    }
-    check(unjustified_steps==before,"every certificate of the steps passes the independent check");
+    check_decided_block("steps_trench_nu",groups[0],"certificate step-sequences\n",values);
+    check_decided_block("steps_rules_nu",groups[1],"certificate step-sequences\n",values+2);
     return failures?1:0;
 }
 
@@ -274275,18 +274298,21 @@ static int test_matrix_norm_models(void) {
     return failures!=before;
 }
 
+/* Scrive un certificato con sorgente, risposta e le righe proprie della
+ * famiglia. Ritorna la lunghezza, almeno size se non entra. */
+static size_t nu_certificate(char *out,size_t size,const char *family,const char *source,const char *answer,const char *tail) {
+    size_t used=(size_t)snprintf(out,size,"certificate %s\nversion 1\nsource %zu ",family,strlen(source));
+    for (const char *p=source;*p && used<size;p++) used+=(size_t)snprintf(out+used,size-used,"%02x",(unsigned char)*p);
+    if (used<size) used+=(size_t)snprintf(out+used,size-used,"\nanswer %zu ",strlen(answer));
+    for (const char *p=answer;*p && used<size;p++) used+=(size_t)snprintf(out+used,size-used,"%02x",(unsigned char)*p);
+    if (used<size) used+=(size_t)snprintf(out+used,size-used,"\n%send\n",tail);
+    return used;
+}
+
 /* 25.763. Le successioni definite passo per passo (capitolo 451). Il certificato
  * dice soltanto la risposta, la precisione e l'indice a cui fermarsi: chi ne
  * scrive uno a mano può mentire sulla risposta, o tacere che la premessa non
  * definisce i termini. */
-static size_t step_certificate(char *out,size_t size,const char *source,const char *answer,int bits,int last) {
-    size_t used=(size_t)snprintf(out,size,"certificate step-sequences\nversion 1\nsource %zu ",strlen(source));
-    for (const char *p=source;*p && used<size;p++) used+=(size_t)snprintf(out+used,size-used,"%02x",(unsigned char)*p);
-    if (used<size) used+=(size_t)snprintf(out+used,size-used,"\nanswer %zu ",strlen(answer));
-    for (const char *p=answer;*p && used<size;p++) used+=(size_t)snprintf(out+used,size-used,"%02x",(unsigned char)*p);
-    if (used<size) used+=(size_t)snprintf(out+used,size-used,"\nbits %d\nlast %d\nend\n",bits,last);
-    return used;
-}
 static int test_step_sequence_certificates(void) {
     static const struct { CkAnswer want; const char *source, *answer; int bits, last; const char *why; } cases[]={
         {CK_ACCEPTED,"x_{0} = 1 \\land \\forall n \\in \\{0, 1, 2\\}\\ (x_{n+1} = \\frac{x_{n}}{2}+\\frac{1}{x_{n}}) \\implies x_{3} = \\frac{577}{408}","true",96,3,"an exact term"},
@@ -274330,7 +274356,9 @@ static int test_step_sequence_certificates(void) {
     for (size_t i=0;i<sizeof cases/sizeof *cases;i++) {
         const char *at=cert,*why=NULL;
         CkExpected expected={cases[i].source,cases[i].answer},other={cases[i].source,"0"};
-        if (step_certificate(cert,sizeof cert,cases[i].source,cases[i].answer,cases[i].bits,cases[i].last)>=sizeof cert) return 1;
+        char tail[64];
+        snprintf(tail,sizeof tail,"bits %d\nlast %d\n",cases[i].bits,cases[i].last);
+        if (nu_certificate(cert,sizeof cert,"step-sequences",cases[i].source,cases[i].answer,tail)>=sizeof cert) return 1;
         CkAnswer got=ck_check_request(&at,&why,0,&expected);
         if (got!=cases[i].want) {
             fprintf(stderr,"step certificate %zu (%s): answer %d, %s\n",i,cases[i].why,(int)got,why?why:"");
@@ -274353,6 +274381,113 @@ static int test_step_sequence_certificates(void) {
     }
     return 0;
 }
+
+/* 25.764. L'errore di una formula per ogni funzione (capitolo 452). Il
+ * certificato sceglie la strada, i nodi di prova e le combinazioni delle
+ * condizioni: si prova a dimostrare una formula generale da un caso solo, a
+ * smentirla in un punto vietato, a tacere un'ipotesi che manca, a scrivere una
+ * costante che non è la migliore. */
+#define PEANO_J "\\forall t \\in [0,1]\\ "
+#define PEANO_XH "\\forall x \\in \\mathbb{R}\\ \\forall h \\in (0,+\\infty)\\ \\forall f \\in C^{3}([x-h,x+h])\\ \\exists \\xi \\in [x-h,x+h]\\ "
+#define PEANO_LINE "\\forall p,q \\in \\mathbb{R}\\ (p<q \\implies \\forall f \\in C^{2}([p,q])\\ \\forall x \\in [p,q]\\ \\exists \\xi \\in [p,q]\\ (f(x)-\\frac{q-x}{q-p}f(p)-\\frac{x-p}{q-p}f(q) = "
+#define PEANO_MANY "\\forall a,b \\in \\mathbb{R}\\ \\forall n \\in \\mathbb{N}\\ (a<b \\implies \\forall f \\in C^{1}([a,b])\\ \\forall M \\in \\mathbb{R}\\ ((\\forall t \\in [a,b]\\ (|f'(t)| \\le M)) \\implies |\\int_{a}^{b} f(x)\\,dx-\\frac{b-a}{n}\\sum_{i=0}^{n-1} f(a+i\\frac{b-a}{n})| \\le "
+#define PEANO_PLAIN(way) "method " way "\nscale 0 0\npoint 0\ncuts 0\nmixes 0\n"
+#define PEANO_ONE(way) "method " way "\nscale 0 0\npoint 1 1 1\ncuts 0\nmixes 0\n"
+static int test_error_functional_certificates(void) {
+    static const struct { CkAnswer want; const char *source, *answer, *tail, *why; } cases[]={
+        {CK_ACCEPTED,"\\forall f \\in C^{2}([0,1])\\ \\forall M \\in \\mathbb{R}\\ ((" PEANO_J "(|f''(t)| \\le M)) \\implies |\\int_{0}^{1} f(x)\\,dx-\\frac{f(0)+f(1)}{2}| \\le \\frac{M}{12})","true",PEANO_PLAIN("uniform"),"the trapezoidal rule"},
+        {CK_ACCEPTED,"\\forall f \\in C^{2}([0,1])\\ \\forall M \\in \\mathbb{R}\\ ((" PEANO_J "(|f''(t)| \\le M)) \\implies |\\int_{0}^{1} f(x)\\,dx-\\frac{f(0)+f(1)}{2}| \\le \\frac{M}{13})","false",PEANO_ONE("instance"),"a constant that is too small"},
+        {CK_ACCEPTED,PEANO_XH "(\\frac{f(x+h)-f(x-h)}{2h}-f'(x) = \\frac{h^{2}}{6}f'''(\\xi))","true","method uniform\nscale -1 0\npoint 0\ncuts 0\nmixes 1\nmix 1 2 1\n","the central difference"},
+        {CK_ACCEPTED,PEANO_XH "(\\frac{f(x+h)-f(x-h)}{2h}-f'(x) = \\frac{h^{2}}{3}f'''(\\xi))","false","method instance\nscale 0 0\npoint 2 0 1 1 1\ncuts 0\nmixes 0\n","one step refutes the general formula"},
+        {CK_ACCEPTED,PEANO_LINE "\\frac{(x-p)(x-q)}{2}f''(\\xi)))","true","method divided\nscale 0 0\npoint 0\ncuts 0\nmixes 3\nmix 3 1 1 0 1 0 1\nmix 3 0 1 1 1 0 1\nmix 3 0 1 0 1 1 1\n","linear interpolation at any two nodes"},
+        {CK_ACCEPTED,PEANO_MANY "\\frac{(b-a)^{2}M}{2n}))","true","method uniform\nscale 1 1\npoint 0\ncuts 0\nmixes 3\nmix 2 1 1 0 1\nmix 2 2 1 0 1\nmix 2 0 1 1 1\n","the left rectangle rule on n steps"},
+        {CK_ACCEPTED,"\\{c \\in \\mathbb{R} \\mid \\forall f \\in C^{1}([0,1])\\ \\exists \\xi \\in [0,1]\\ (\\int_{0}^{1} f(x)\\,dx-f(\\frac{1}{2}) = cf'(\\xi))\\}","\\emptyset",PEANO_PLAIN("uniform"),"a kernel of both signs has no mean value form"},
+        {CK_ACCEPTED,"\\min\\{C \\in \\mathbb{R} \\mid \\forall f \\in C^{1}([0,1])\\ \\forall M \\in \\mathbb{R}\\ ((" PEANO_J "(|f'(t)| \\le M)) \\implies |\\int_{0}^{1} f(x)\\,dx-f(\\frac{1}{2})| \\le CM)\\}","\\frac{1}{4}",PEANO_ONE("uniform"),"the best constant"},
+        /* La risposta opposta e le costanti sbagliate. */
+        {CK_REJECTED,"\\forall f \\in C^{2}([0,1])\\ \\forall M \\in \\mathbb{R}\\ ((" PEANO_J "(|f''(t)| \\le M)) \\implies |\\int_{0}^{1} f(x)\\,dx-\\frac{f(0)+f(1)}{2}| \\le \\frac{M}{12})","false",PEANO_ONE("instance"),"the opposite answer"},
+        {CK_REJECTED,"\\forall f \\in C^{2}([0,1])\\ \\forall M \\in \\mathbb{R}\\ ((" PEANO_J "(|f''(t)| \\le M)) \\implies |\\int_{0}^{1} f(x)\\,dx-\\frac{f(0)+f(1)}{2}| \\le \\frac{M}{13})","true",PEANO_PLAIN("uniform"),"a bound below the integral of the kernel"},
+        {CK_REJECTED,"\\forall f \\in C^{3}([0,1])\\ \\forall M \\in \\mathbb{R}\\ ((" PEANO_J "(|f'''(t)| \\le M)) \\implies |\\int_{0}^{1} f(x)\\,dx-\\frac{f(0)+f(1)}{2}| \\le 100M)","true",PEANO_PLAIN("uniform"),"a formula that is not exact on the parabolas"},
+        {CK_REJECTED,"\\forall f \\in C^{1}([0,1])\\ \\exists \\xi \\in [0,1]\\ (\\int_{0}^{1} f(x)\\,dx-f(\\frac{1}{2}) = 0f'(\\xi))","true",PEANO_PLAIN("uniform"),"a mean value form with a kernel of both signs"},
+        {CK_REJECTED,"\\forall f \\in C^{1}([0,1])\\ ((" PEANO_J "(f'(t) \\ge 0)) \\implies \\int_{0}^{1} f(x)\\,dx \\ge f(\\frac{1}{2}))","true",PEANO_PLAIN("instance"),"a sign from a kernel of both signs"},
+        {CK_REJECTED,PEANO_LINE "\\frac{(x-p)(x-q)}{3}f''(\\xi)))","true","method divided\nscale 0 0\npoint 0\ncuts 0\nmixes 3\nmix 3 1 1 0 1 0 1\nmix 3 0 1 1 1 0 1\nmix 3 0 1 0 1 1 1\n","a wrong factor of the divided difference"},
+        {CK_REJECTED,PEANO_MANY "\\frac{(b-a)^{2}M}{3n}))","true","method uniform\nscale 1 1\npoint 0\ncuts 0\nmixes 3\nmix 2 1 1 0 1\nmix 2 2 1 0 1\nmix 2 0 1 1 1\n","a constant that is too small on n steps"},
+        {CK_REJECTED,PEANO_MANY "\\frac{(b-a)^{2}M}{2n^{2}}))","true","method uniform\nscale 1 1\npoint 0\ncuts 0\nmixes 3\nmix 2 1 1 0 1\nmix 2 2 1 0 1\nmix 2 0 1 1 1\n","an order that the rule does not have"},
+        /* La strada, il punto e le combinazioni. */
+        {CK_REJECTED,PEANO_XH "(\\frac{f(x+h)-f(x-h)}{2h}-f'(x) = \\frac{h^{2}}{6}f'''(\\xi))","true","method instance\nscale 0 0\npoint 2 0 1 1 1\ncuts 0\nmixes 0\n","one step does not prove the general formula"},
+        {CK_REJECTED,PEANO_XH "(\\frac{f(x+h)-f(x-h)}{2h}-f'(x) = \\frac{h^{2}}{6}f'''(\\xi))","true","method instance\nscale 0 0\npoint 0\ncuts 0\nmixes 0\n","no value for the letters"},
+        {CK_REJECTED,PEANO_XH "(\\frac{f(x+h)-f(x-h)}{2h}-f'(x) = \\frac{h^{2}}{3}f'''(\\xi))","false","method instance\nscale 0 0\npoint 2 0 1 -1 1\ncuts 0\nmixes 0\n","a point outside the hypotheses"},
+        {CK_REJECTED,PEANO_XH "(\\frac{f(x+h)-f(x-h)}{2h}-f'(x) = \\frac{h^{2}}{3}f'''(\\xi))","false","method instance\nscale 0 0\npoint 1 1 1\ncuts 0\nmixes 0\n","a point with too few numbers"},
+        {CK_REJECTED,PEANO_XH "(\\frac{f(x+h)-f(x-h)}{2h}-f'(x) = \\frac{h^{2}}{3}f'''(\\xi))","false","method uniform\nscale -1 0\npoint 0\ncuts 0\nmixes 1\nmix 1 2 1\n","only an instance refutes"},
+        {CK_REJECTED,PEANO_MANY "\\frac{(b-a)^{2}M}{2n}))","true","method uniform\nscale 1 0\npoint 0\ncuts 0\nmixes 3\nmix 2 1 1 0 1\nmix 2 2 1 0 1\nmix 2 0 1 1 1\n","one step in place of n"},
+        {CK_REJECTED,PEANO_XH "(\\frac{f(x+h)-f(x-h)}{2h}-f'(x) = \\frac{h^{2}}{6}f'''(\\xi))","true","method uniform\nscale 1 0\npoint 0\ncuts 0\nmixes 1\nmix 1 2 1\n","a wrong power of the step"},
+        {CK_REJECTED,PEANO_XH "(\\frac{f(x+h)-f(x-h)}{2h}-f'(x) = \\frac{h^{2}}{6}f'''(\\xi))","true","method uniform\nscale -1 1\npoint 0\ncuts 0\nmixes 1\nmix 1 2 1\n","copies of a formula that has none"},
+        {CK_REJECTED,PEANO_XH "(\\frac{f(x+h)-f(x-h)}{2h}-f'(x) = \\frac{h^{2}}{6}f'''(\\xi))","true","method uniform\nscale -1 0\npoint 0\ncuts 0\nmixes 1\nmix 1 -2 1\n","a negative multiple of a condition"},
+        {CK_REJECTED,PEANO_LINE "\\frac{(x-p)(x-q)}{2}f''(\\xi)))","true","method divided\nscale 0 0\npoint 0\ncuts 0\nmixes 0\n","no reason why the nodes are distinct"},
+        {CK_REJECTED,"\\{c \\in \\mathbb{R} \\mid \\forall f \\in C^{1}([0,1])\\ \\exists \\xi \\in [0,1]\\ (\\int_{0}^{1} f(x)\\,dx-f(\\frac{1}{2}) = cf'(\\xi))\\}","\\emptyset",PEANO_PLAIN("instance"),"a request needs the general method"},
+        {CK_REJECTED,"\\forall f \\in C^{2}([0,1])\\ \\forall M \\in \\mathbb{R}\\ ((" PEANO_J "(|f''(t)| \\le M)) \\implies |\\int_{0}^{1} f(x)\\,dx-\\frac{f(0)+f(1)}{2}| \\le \\frac{M}{12})","true","method instance\nscale 0 0\npoint 0\ncuts 2 1 1 1 2\nmixes 0\n","cuts out of order"},
+        /* Un'ipotesi che manca o che dice altro. */
+        {CK_REJECTED,"\\forall a,b \\in \\mathbb{R}\\ (\\forall f \\in C^{2}([a,b])\\ \\exists \\xi \\in [a,b]\\ (\\int_{a}^{b} f(x)\\,dx-\\frac{b-a}{2}(f(a)+f(b)) = -\\frac{(b-a)^{3}}{12}f''(\\xi)))","true","method uniform\nscale 1 0\npoint 0\ncuts 0\nmixes 1\nmix 1 1 1\n","an interval that may be empty"},
+        {CK_REJECTED,"\\forall h \\in \\mathbb{R}\\ \\forall f \\in C^{2}(\\mathbb{R})\\ \\exists \\xi \\in \\mathbb{R}\\ (\\frac{f(h)-f(0)}{h}-f'(0) = \\frac{h}{2}f''(\\xi))","true","method uniform\nscale -1 0\npoint 0\ncuts 0\nmixes 1\nmix 1 1 1\n","a step that may be zero"},
+        {CK_REJECTED,"\\forall a,b \\in \\mathbb{R}\\ \\forall n \\in \\mathbb{N}_{0}\\ (a<b \\implies \\forall f \\in C^{1}([a,b])\\ \\forall M \\in \\mathbb{R}\\ ((\\forall t \\in [a,b]\\ (|f'(t)| \\le M)) \\implies |\\int_{a}^{b} f(x)\\,dx-\\frac{b-a}{n}\\sum_{i=0}^{n-1} f(a+i\\frac{b-a}{n})| \\le \\frac{(b-a)^{2}M}{2n}))","true","method uniform\nscale 1 1\npoint 0\ncuts 0\nmixes 3\nmix 2 1 1 0 1\nmix 2 2 1 0 1\nmix 2 0 1 1 1\n","a number of steps that may be zero"},
+        {CK_REJECTED,"\\forall f \\in C^{2}([0,1])\\ \\forall x \\in [0,2]\\ \\exists \\xi \\in [0,1]\\ (f(x)-(1-x)f(0)-xf(1) = -\\frac{x(1-x)}{2}f''(\\xi))","true","method divided\nscale 0 0\npoint 0\ncuts 0\nmixes 2\nmix 2 1 1 0 1\nmix 2 0 1 1 1\n","a value of the function outside its interval"},
+        {CK_REJECTED,"\\forall f \\in C^{2}((0,1))\\ \\exists \\xi \\in (0,1)\\ (f(\\frac{1}{2})-f(0) = f'(\\xi))","false",PEANO_PLAIN("instance"),"a value at an endpoint that the interval leaves out"},
+        {CK_REJECTED,"\\forall f \\in C^{1}([0,1])\\ \\exists \\xi \\in [0,1]\\ (f'(1)-f(0) = f'(\\xi))","false",PEANO_PLAIN("instance"),"a derivative of the order of the kernel"},
+        {CK_REJECTED,"\\forall f \\in C^{1}([0,1])\\ \\exists \\xi \\in [0,1]\\ (f(1)-f(0) = \\xi f'(\\xi))","true",PEANO_PLAIN("instance"),"the point inside the constant"},
+        {CK_REJECTED,"\\forall f \\in C^{1}([0,1])\\ \\exists \\xi \\in [0,1]\\ \\forall M \\in \\mathbb{R}\\ (f(1)-f(0) = f'(\\xi))","true",PEANO_PLAIN("instance"),"a quantifier after the point"},
+        {CK_REJECTED,"\\forall f \\in C^{1}([0,1])\\ \\forall M \\in \\mathbb{R}\\ (" PEANO_J "(|f'(t)| \\le M \\implies |f(1)-f(0)| \\le M))","true",PEANO_PLAIN("instance"),"a hypothesis at one point only"},
+        {CK_REJECTED,"\\forall f \\in C^{1}([0,2])\\ (|f(2)-f(0)| \\le 2\\max_{t \\in [0,1]}|f'(t)|)","true",PEANO_PLAIN("instance"),"a maximum over a part of the interval"},
+        {CK_REJECTED,"\\forall f \\in C^{1}(\\mathbb{R})\\ (|f(1)-f(0)| \\le \\max_{t \\in \\mathbb{R}}|f'(t)|)","true",PEANO_PLAIN("instance"),"a maximum that may not exist"},
+        {CK_REJECTED,"\\forall f \\in C^{1}([0,1])\\ (|(f(1)-f(0))^{2}| \\le \\max_{t \\in [0,1]}|f'(t)|)","true",PEANO_PLAIN("instance"),"an expression that is not linear in the function"},
+        {CK_REJECTED,"\\forall x \\in \\mathbb{R}\\ \\forall h \\in (0,+\\infty)\\ \\forall f \\in C^{2}([x,x+h])\\ \\exists \\xi \\in [x,x+h]\\ (f(x+h) = f(x)+hf'(x)+2\\frac{1}{2}h^{2}f''(\\xi))","true","method uniform\nscale 0 0\npoint 0\ncuts 0\nmixes 1\nmix 1 2 1\n","a mixed number"},
+        /* Difetti trovati rileggendo il verificatore: una scala che compare nei
+         * due estremi, un valore assoluto senza posto nel punto, la portata di
+         * un \forall su un intervallo che può essere vuoto. */
+        {CK_REJECTED,"\\forall q \\in \\mathbb{R}\\ (q>0 \\implies \\forall x \\in [-q,q]\\ \\forall f \\in C^{1}([-q,q])\\ ((\\forall t \\in [-q,q]\\ (f'(t) \\ge 0)) \\implies (x^{2}-\\frac{q^{2}}{2}+1)(f(q)-f(-q)) \\ge 0))","true","method divided\nscale 0 0\npoint 0\ncuts 0\nmixes 3\nmix 3 1 1 0 1 0 1\nmix 3 0 1 1 1 0 1\nmix 3 0 1 0 1 1 1\n","an interval whose two ends share the letter of its length"},
+        {CK_REJECTED,"\\forall c \\in \\mathbb{R}\\ (|c| \\le 1 \\implies \\forall f \\in C^{1}([0,1])\\ \\forall M \\in \\mathbb{R}\\ ((\\forall t \\in [0,1]\\ (|f'(t)| \\le M)) \\implies |c(f(1)-f(0))| \\le M))","false","method instance\nscale 0 0\npoint 2 5 1 1 1\ncuts 0\nmixes 0\n","an absolute value in a hypothesis"},
+        {CK_REJECTED,"\\forall a,b \\in \\mathbb{R}\\ \\forall f \\in C^{1}([a,b])\\ ((\\forall t \\in [a,b]\\ (f'(t) \\ge 0) \\land a<b) \\implies f(a) \\le f(b))","true","method uniform\nscale 0 0\npoint 0\ncuts 0\nmixes 1\nmix 1 1 1\n","a condition inside the scope of a quantifier"},
+        {CK_REJECTED,"\\forall a,b \\in \\mathbb{R}\\ \\forall f \\in C^{1}([a,b])\\ ((\\forall t \\in [a,b]\\ f'(t) \\ge 0 \\land a<b) \\implies f(a) \\le f(b))","true","method uniform\nscale 0 0\npoint 0\ncuts 0\nmixes 1\nmix 1 1 1\n","a condition after a quantifier without parentheses"},
+        /* Le costanti delle richieste. */
+        {CK_REJECTED,"\\min\\{C \\in \\mathbb{R} \\mid \\forall f \\in C^{1}([0,1])\\ \\forall M \\in \\mathbb{R}\\ ((" PEANO_J "(|f'(t)| \\le M)) \\implies |\\int_{0}^{1} f(x)\\,dx-f(\\frac{1}{2})| \\le CM)\\}","\\frac{1}{2}",PEANO_ONE("uniform"),"a constant that is not the least"},
+        {CK_REJECTED,"\\min\\{C \\in \\mathbb{R} \\mid \\forall f \\in C^{1}([0,1])\\ \\forall M \\in \\mathbb{R}\\ ((" PEANO_J "(|f'(t)| \\le M)) \\implies |\\int_{0}^{1} f(x)\\,dx-f(\\frac{1}{2})| \\le CM)\\}","\\frac{1}{5}",PEANO_ONE("uniform"),"a constant that does not suffice"},
+        {CK_REJECTED,"\\{C \\in \\mathbb{R} \\mid \\forall f \\in C^{1}([0,1])\\ (|\\int_{0}^{1} f(x)\\,dx-f(\\frac{1}{2})| \\le C\\max_{t \\in [0,1]}|f'(t)|)\\}","(\\frac{1}{4}, +\\infty)",PEANO_PLAIN("uniform"),"a set without its least element"},
+        {CK_REJECTED,"\\{c \\in \\mathbb{R} \\mid \\forall f \\in C^{1}([0,1])\\ \\exists \\xi \\in [0,1]\\ (\\int_{0}^{1} f(x)\\,dx-f(\\frac{1}{2}) = cf'(\\xi))\\}","\\{0\\}",PEANO_PLAIN("uniform"),"the integral of a kernel of both signs"},
+        {CK_REJECTED,"\\{c \\in \\mathbb{R} \\mid \\forall f \\in C^{1}([0,1])\\ \\exists \\xi \\in [0,1]\\ (\\int_{0}^{1} f(x)\\,dx-f(0) = cf'(\\xi))\\}","\\emptyset",PEANO_PLAIN("uniform"),"an empty set where one constant works"},
+        {CK_REJECTED,"\\{C \\in \\mathbb{R} \\mid \\forall h \\in \\mathbb{R}\\ (h \\ne h \\implies \\forall f \\in C^{1}([0,1])\\ (|f(1)-f(0)| \\le C\\max_{t \\in [0,1]}|f'(t)|))\\}","[1, +\\infty)","method uniform\nscale 0 0\npoint 1 0 1\ncuts 0\nmixes 0\n","conditions that nothing satisfies"},
+    };
+    static char cert[4096],changed[4096];
+    for (size_t i=0;i<sizeof cases/sizeof *cases;i++) {
+        const char *at=cert,*why=NULL;
+        CkExpected expected={cases[i].source,cases[i].answer},other={cases[i].source,"0"};
+        if (nu_certificate(cert,sizeof cert,"error-functional",cases[i].source,cases[i].answer,cases[i].tail)>=sizeof cert) return 1;
+        CkAnswer got=ck_check_request(&at,&why,0,&expected);
+        if (got!=cases[i].want) {
+            fprintf(stderr,"error certificate %zu (%s): answer %d, %s\n",i,cases[i].why,(int)got,why?why:"");
+            return 1;
+        }
+        if (cases[i].want!=CK_ACCEPTED) continue;
+        at=cert;
+        if (ck_check_request(&at,&why,0,&other)!=CK_REJECTED) return 1;
+        at=cert;
+        if (ck_check(&at,&why,1)!=CK_UNSUPPORTED) return 1;
+        /* Ogni riga deve esserci, nella sua forma e nel suo ordine. */
+        static const char *const lines[][2]={{"version 1","version 2"},{"\nmethod ","\nmethod other "},{"\nscale ","\nscale 0 "},{"\npoint ","\npoint 9 "},
+            {"\ncuts ","\ncuts 1 "},{"\nmixes ","\nmixes 9"},{"\nend\n","\nextra\n"}};
+        for (size_t j=0;j<sizeof lines/sizeof *lines;j++) {
+            at=flat_certificate_replaced(cert,lines[j][0],lines[j][1],changed,sizeof changed);
+            if (!at || ck_check(&at,&why,0)==CK_ACCEPTED) {
+                fprintf(stderr,"error certificate %zu passed with \"%s\"\n",i,lines[j][1]+(lines[j][1][0]=='\n'));
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+#undef PEANO_J
+#undef PEANO_XH
+#undef PEANO_LINE
+#undef PEANO_MANY
+#undef PEANO_PLAIN
+#undef PEANO_ONE
 
 /* 25.392. Costruisce i certificati direttamente dai dati della prova.
  * I prodotti non affini e le divisioni con poli restano vietati anche
@@ -274456,6 +274591,7 @@ static const Test tests[] = {
     {"checker/test_matrix_norm_forgeries", CHECKER_ONLY, IN_CHECKER(test_matrix_norm_forgeries)},
     {"checker/test_matrix_norm_models", CHECKER_ONLY, IN_CHECKER(test_matrix_norm_models)},
     {"checker/test_step_sequence_certificates", CHECKER_ONLY, IN_CHECKER(test_step_sequence_certificates)},
+    {"checker/test_error_functional_certificates", CHECKER_ONLY, IN_CHECKER(test_error_functional_certificates)},
     {"checker/test_orthogonal_block_certificates", CHECKER_ONLY, IN_CHECKER(test_orthogonal_block_certificates)},
     {"checker/test_fixed_system_certificates", CHECKER_ONLY, IN_CHECKER(test_fixed_system_certificates)},
     {"checker/test_symmetric_system_certificates", CHECKER_ONLY, IN_CHECKER(test_symmetric_system_certificates)},
@@ -275568,6 +275704,7 @@ static const Test tests[] = {
     {"linear_algebra/test_linear_algebra_numerical_sources", WITH_ENGINE, IN_ENGINE(test_linear_algebra_numerical_sources)},
     {"linear_algebra/test_linear_algebra_numerical_public", WITH_ENGINE, IN_ENGINE(test_linear_algebra_numerical_public)},
     {"numerical_calculus/test_numerical_calculus", WITH_ENGINE, IN_ENGINE(test_numerical_calculus)},
+    {"numerical_calculus/test_error_functionals_nu", WITH_ENGINE, IN_ENGINE(test_error_functionals_nu)},
     {"checker/test_numerical_calculus_certificates", CHECKER_ONLY, IN_CHECKER(test_numerical_calculus_certificates)},
     {"checker/test_transform_certificates", CHECKER_ONLY, IN_CHECKER(test_transform_certificates)},
     {"checker/test_derivation_certificates", CHECKER_ONLY, IN_CHECKER(test_derivation_certificates)},

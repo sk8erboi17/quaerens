@@ -309,6 +309,9 @@
  * Per step-sequences si rifanno, uno per uno, i passi di successioni
  * definite da un'espressione in termini precedenti, e si verifica che i
  * termini soddisfano o smentiscono i confronti, o hanno i valori scritti.
+ * Per error-functional si calcola il nucleo di Peano dell'errore di una
+ * formula lineare in f (quadratura, derivazione, interpolazione), e il suo
+ * segno e il suo integrale decidono la stima per ogni f, o la smentiscono.
  * Per open-rule si decidono gli assiomi di una topologia su ogni
  * insieme, con al più un punto distinto e taglie fino alla classe
  * dei non numerabili. Un esito negativo specifica l'assioma violato.
@@ -2130,6 +2133,7 @@
  *  320. Famiglie indicizzate e proprietà topologiche delle loro parti.
  *  321. Arrotondamento certificato a cifre significative e vettori reali.
  *  451. Successioni definite passo per passo: tutti i passi rifatti.
+ *  452. L'errore di una formula, per ogni funzione.
  *  322. Assiomi di una topologia per classi di cardinalità.
  *  323. Eliminazione polinomiale con vincoli di segno.
  *  324. Relazioni fra palle aperte in spazi metrici.
@@ -179616,6 +179620,1197 @@ done:
 }
 
 /* =============================================================================
+ * 452. L'ERRORE DI UNA FORMULA, PER OGNI FUNZIONE
+ * =============================================================================
+ *
+ * La sorgente afferma qualcosa sull'errore E(f) di una formula di quadratura,
+ * di derivazione, d'interpolazione, di un passo di un metodo: una somma di
+ * valori di f, di sue derivate, di integrali di f per un polinomio. L'errore è
+ * confrontato con f^{(k)}. Il certificato dice quale strada seguire e porta i
+ * numeri da provare; qui si rilegge la sorgente e si rifà il conto.
+ *
+ * IL TEOREMA di un certificato "error-functional" accettato. Con "true"
+ * l'enunciato vale per ogni valore delle lettere e per ogni f della classe
+ * scritta; con "false" c'è un valore delle lettere e una f che lo smentiscono;
+ * con un numero o un insieme, quella è la costante migliore, o sono le costanti
+ * che rendono vero l'enunciato.
+ *
+ * Perché il conto basta. Sia E nullo sui polinomi di grado minore di k, con
+ * derivate di ordine minore di k. La formula di Taylor con il resto integrale
+ * dà E(f) = \int K f^{(k)}, con K(t) = E_{x}((x-t)_{+}^{k-1})/(k-1)!. Poiché
+ * (x-t)^{k-1}, in x, ha grado minore di k ed E vi si annulla, K(t) è anche
+ * l'opposto di E applicato alla parte a sinistra di t: è la forma usata qui,
+ * mentre il motore usa quella a destra. K è un polinomio tra due nodi e nullo
+ * fuori. Allora, con f^{(k)} una funzione continua (o liscia) qualsiasi:
+ *   'b' |E(f)| \le c M per |f^{(k)}| \le M se e solo se \int |K| \le c: si
+ *       avvicina \int |K| con f^{(k)} vicina a M per il segno di K;
+ *   'm' E(f) = c f^{(k)}(\xi) per un \xi se e solo se K non cambia segno e
+ *       c = \int K. Se K non cambia segno è il teorema della media, con \xi
+ *       interno; se c è diverso si prende x^{k}; se K cambia segno, una f^{(k)}
+ *       positiva concentrata dove K ha il segno opposto a c;
+ *   's' E(f) \ge 0 per f^{(k)} \ge 0 se e solo se K \ge 0;
+ *   'z' E(f) = 0 per f^{(k)} = 0: è l'annullarsi sui polinomi.
+ * Se E non si annulla su un polinomio di grado minore di k, i suoi multipli
+ * smentiscono tutte e quattro.
+ *
+ * Le tre strade:
+ *   instance  le lettere valgono i numeri di point, che soddisfano le
+ *             condizioni. Smentisce; dimostra solo se di lettere non ce n'è;
+ *   uniform   con x = A + uP e P > 0 i nodi diventano numeri e ogni addendo
+ *             porta la stessa potenza di P: il caso A = 0, P = 1 vale per tutti.
+ *             Una formula composta è la somma di N copie della formula su un
+ *             passo; con la media, la somma di N valori di f^{(k)} è N volte un
+ *             suo valore;
+ *   divided   i nodi, con la molteplicità, sono k + 1. I funzionali su quei dati
+ *             nulli sui polinomi di grado minore di k sono i multipli di uno, la
+ *             differenza divisa, che vale f^{(k)}(\xi)/k!: quindi
+ *             E(f) = C f^{(k)}(\xi), con C = E(x^{k})/k!. Vale dove i nodi sono
+ *             distinti, che è un insieme denso di valori delle lettere; negli
+ *             altri si passa al limite, prolungando f a tutta la retta, perché i
+ *             pesi sono continui e \xi resta tra i nodi.
+ */
+enum { CK_NU_EF_LETTERS=24, CK_NU_EF_FORMS=24, CK_NU_EF_ORDER=12, CK_NU_EF_WEIGHT=8, CK_NU_EF_SUM=64, CK_NU_EF_CUTS=256, CK_NU_EF_MIXES=64 };
+
+/* Un addendo di E: weight f^{(order)}(from); con variable, l'indeterminata
+ * d'integrazione più uno, è \int_{from}^{to} weight f^{(order)}; con index,
+ * l'indeterminata di un indice più uno, è la somma per index da first a last. */
+typedef struct { int order, variable, index; CkRat weight, from, to, first, last; } CkNuAddend;
+/* Una espressione lineare in f: size addendi, e rest, senza f. */
+typedef struct { int size; CkNuAddend *at; CkRat rest; } CkNuLinear;
+/* L'intervallo da from a to; line, tutta la retta; closed, con gli estremi. */
+typedef struct { int line, closed; CkRat from, to; } CkNuInterval;
+/* Una lettera, che è anche l'indeterminata con lo stesso posto. kind: 'r' un
+ * reale, 'n' un intero positivo, 'd' vale value, 0 non si vede più. used: è già
+ * stata nominata in una condizione. */
+typedef struct { int name, kind, used; CkRat value; } CkNuVariable;
+
+/* L'enunciato letto. form: le condizioni form \ge 0, > 0 dove strict. mix: i
+ * coefficienti delle combinazioni di condizioni date dal certificato. claim è
+ * una delle quattro domande, order è k, sense il segno di 's'. level è M, e
+ * bound è 1 se M è il massimo di |f^{(k)}|, il cui posto è top. bars:
+ * qui non si legge un valore assoluto. inside è il
+ * polinomio di |inside|, la cui lettera è size - 1; asked - 1 è quella della
+ * costante cercata, request 'm' o 's'. point - 1 è la lettera di \xi. */
+typedef struct {
+    CkLaSource scan;
+    CkNuVariable letter[CK_NU_EF_LETTERS]; int letters;
+    CkPoly form[CK_NU_EF_FORMS]; int strict[CK_NU_EF_FORMS], forms;
+    CkPoly divisor[CK_NU_EF_FORMS]; int divisors;
+    CkNum mix[CK_NU_EF_MIXES][CK_NU_EF_FORMS]; int mixes;
+    CkNum cut[CK_NU_EF_CUTS]; int cuts;
+    int function, smooth, claim, order, sense, top, size, asked, request, point, bars, dummy, depth;
+    CkNuInterval domain, range;
+    CkRat level, inside, constant;
+    CkNuLinear error;
+} CkNuError;
+
+static CkNuLinear ck_nu_ef_scalar(CkRat a) { return (CkNuLinear){0,NULL,a}; }
+static CkNuLinear ck_nu_ef_no(void) {
+    ck_reject("the statement is not about the error of a linear formula");
+    return ck_nu_ef_scalar(ck_rat_int(0));
+}
+static CkRat ck_nu_ef_letter(int i) { return ck_rat_poly(ck_poly_variable(i)); }
+static CkNuLinear ck_nu_ef_scale(CkNuLinear a,CkRat c) {
+    CkNuLinear r={a.size,ck_alloc((size_t)(a.size+1)*sizeof *r.at),ck_rat_mul(a.rest,c)};
+    if (ck_status!=CK_ACCEPTED) return ck_nu_ef_scalar(ck_rat_int(0));
+    for (int i=0;i<a.size;i++) { r.at[i]=a.at[i];r.at[i].weight=ck_rat_mul(a.at[i].weight,c); }
+    return r;
+}
+static CkNuLinear ck_nu_ef_join(CkNuLinear a,CkNuLinear b) {
+    CkNuLinear r={a.size+b.size,ck_alloc((size_t)(a.size+b.size+1)*sizeof *r.at),ck_rat_add(a.rest,b.rest,0)};
+    if (ck_status!=CK_ACCEPTED) return ck_nu_ef_scalar(ck_rat_int(0));
+    for (int i=0;i<r.size;i++) r.at[i]=i<a.size?a.at[i]:b.at[i-a.size];
+    return r;
+}
+
+/* I coefficienti di p rispetto all'indeterminata v; ritorna il grado, -1 se
+ * supera most. */
+static int ck_nu_ef_split(CkPoly p,int v,CkPoly *part,int most) {
+    int degree=0;
+    for (int i=0;i<p.count;i++) if (p.term[i].e[v]>degree) degree=p.term[i].e[v];
+    if (degree>most) return -1;
+    for (int k=0;k<=degree;k++) {
+        CkTerm *t=ck_alloc(sizeof *t*(size_t)(p.count+1));
+        int n=0;
+        if (ck_status!=CK_ACCEPTED) return -1;
+        for (int i=0;i<p.count;i++) if (p.term[i].e[v]==k) { t[n]=p.term[i];t[n++].e[v]=0; }
+        part[k]=ck_poly_build(t,n);
+    }
+    return degree;
+}
+/* a con r al posto dell'indeterminata v. */
+static CkRat ck_nu_ef_put(CkRat a,int v,CkRat r) {
+    CkRat side[2];
+    for (int s=0;s<2;s++) {
+        CkPoly part[CK_MAX_DEGREE+1];
+        int d=ck_nu_ef_split(s?a.den:a.num,v,part,CK_MAX_DEGREE);
+        if (d<0) ck_unsupported("a letter of the error formula has too high a power");
+        side[s]=ck_rat_int(0);
+        for (int i=d;i>=0 && ck_status==CK_ACCEPTED;i--) side[s]=ck_rat_add(ck_rat_mul(side[s],r),ck_rat_poly(part[i]),0);
+    }
+    return ck_rat_div(side[0],side[1]);
+}
+/* I coefficienti di a, polinomio in v; ritorna il grado, o -1. */
+static int ck_nu_ef_powers(CkRat a,int v,CkRat *out) {
+    CkPoly part[CK_NU_EF_WEIGHT+1];
+    int d=ck_poly_uses(a.den,v)?-1:ck_nu_ef_split(a.num,v,part,CK_NU_EF_WEIGHT);
+    for (int i=0;i<=d;i++) out[i]=(CkRat){part[i],a.den};
+    return d;
+}
+/* a = r b, con r un numero e b non nullo. */
+static int ck_nu_ef_ratio(CkRat a,CkRat b,CkNum *r) {
+    CkPoly x=ck_poly_mul(a.num,b.den),y=ck_poly_mul(b.num,a.den);
+    *r=ck_num_int(0);
+    if (ck_status!=CK_ACCEPTED || !y.count) return 0;
+    if (x.count) *r=ck_fz_over(x.term[0].coef,y.term[0].coef);
+    return ck_poly_equal(x,ck_poly_mul(y,ck_poly_number(*r)));
+}
+static int ck_nu_ef_same(CkRat a,CkRat b) { return !ck_rat_add(a,b,1).num.count && ck_status==CK_ACCEPTED; }
+
+/* 452a. LA LETTURA. */
+
+static int ck_nu_ef_find(const CkNuError *q,int name) {
+    int i=q->letters;
+    while (i-- && !(q->letter[i].kind && q->letter[i].name==name)) continue;
+    return i;
+}
+/* Una lettera nuova; name 0 per una senza nome. */
+static int ck_nu_ef_declare(CkNuError *q,int name,int kind) {
+    if (q->letters==CK_NU_EF_LETTERS || (kind && (!name || name==q->function || ck_nu_ef_find(q,name)>=0))) { ck_reject("a letter is declared twice, or there are too many");return 0; }
+    q->letter[q->letters]=(CkNuVariable){.name=name,.kind=kind};
+    return q->letters++;
+}
+/* Il nome di una lettera con il suo indice: un intero o una lettera. */
+static int ck_nu_ef_name(CkLaSource *s) {
+    int name=ck_nu_letter(s),k=0;
+    if (!name || *s->at!='_') return name;
+    s->at++;
+    int braces=ck_la_take(s,"{");
+    if (isdigit((unsigned char)*s->at) && !braces && isdigit((unsigned char)s->at[1])) return 0;
+    if (!ck_nu_integer(s,&k) && !(k=-ck_nu_letter(s))) return 0;
+    return braces && !ck_la_take(s,"}")?0:name+10000*(k+5000);
+}
+static CkRat ck_nu_ef_divide(CkNuError *q,CkRat a,CkRat b) {
+    int i=0;
+    while (i<q->divisors && !ck_poly_equal(q->divisor[i],b.num)) i++;
+    if (i==q->divisors && !ck_poly_is_constant(b.num)) {
+        if (i==CK_NU_EF_FORMS) { ck_unsupported("too many divisors in the error formula");return a; }
+        q->divisor[q->divisors++]=b.num;
+    }
+    return ck_rat_div(a,b);
+}
+static CkNuLinear ck_nu_ef_sum(CkNuError *q);
+/* Un'espressione senza f. */
+static CkRat ck_nu_ef_plain(CkNuError *q) {
+    CkNuLinear a=ck_nu_ef_sum(q);
+    if (a.size) ck_nu_ef_no();
+    return a.rest;
+}
+/* Un gruppo tra graffe, o un segno solo. */
+static CkNuLinear ck_nu_ef_group(CkNuError *q) {
+    CkLaSource *s=&q->scan;
+    if (ck_la_take(s,"{")) {
+        CkNuLinear a=ck_nu_ef_sum(q);
+        return ck_la_take(s,"}")?a:ck_nu_ef_no();
+    }
+    ck_la_space(s);
+    if (isdigit((unsigned char)*s->at)) return ck_nu_ef_scalar(ck_rat_int(*s->at++-'0'));
+    int i=ck_nu_ef_find(q,ck_nu_letter(s));
+    if (i<0) return ck_nu_ef_no();
+    q->letter[i].used=1;
+    return ck_nu_ef_scalar(q->letter[i].kind=='d'?q->letter[i].value:ck_nu_ef_letter(i));
+}
+static int ck_nu_ef_interval(CkNuError *q,CkNuInterval *out) {
+    CkLaSource *s=&q->scan;
+    *out=(CkNuInterval){.line=ck_la_take(s,"\\mathbb{R}")};
+    if (out->line) return 1;
+    int left=ck_la_take(s,"[");
+    if (!left && !ck_la_take(s,"(")) return 0;
+    out->from=ck_nu_ef_plain(q);
+    if (!ck_la_take(s,",")) return 0;
+    out->to=ck_nu_ef_plain(q);
+    int right=ck_la_take(s,"]");
+    out->closed=left && right;
+    return right || ck_la_take(s,")");
+}
+/* L'ordine della derivata e l'argomento, dopo la lettera di f. */
+static int ck_nu_ef_call(CkNuError *q,int *order,CkRat *at) {
+    CkLaSource *s=&q->scan;
+    for (*order=0;*s->at=='\'';s->at++) ++*order;
+    if (!*order && ck_la_take(s,"^") && !(ck_la_take(s,"{") && ck_la_take(s,"(") && ck_nu_integer(s,order) && ck_la_take(s,")") && ck_la_take(s,"}"))) return 0;
+    if (*order>2*CK_NU_EF_ORDER || !ck_la_take(s,"(")) return 0;
+    *at=ck_nu_ef_plain(q);
+    return ck_la_take(s,")");
+}
+/* \int_{L}^{R} g(x)\,dx dopo \int. La x è quella del primo d fuori da ogni
+ * parentesi seguito da una lettera. */
+static CkNuLinear ck_nu_ef_integral(CkNuError *q) {
+    CkLaSource *s=&q->scan,look=*s;
+    if (q->dummy || !ck_la_take(s,"_")) return ck_nu_ef_no();
+    CkRat from=ck_nu_ef_group(q).rest;
+    if (!ck_la_take(s,"^")) return ck_nu_ef_no();
+    CkRat to=ck_nu_ef_group(q).rest,part[CK_NU_EF_WEIGHT+1],total=ck_rat_int(0);
+    int depth=0,name=0;
+    for (const char *p=s->at;*p && depth>=0 && !name;p++) {
+        if (*p=='\\') { while (isalpha((unsigned char)p[1])) p++;continue; }
+        if (strchr("({",*p)) depth++;
+        if (strchr(")}",*p)) depth--;
+        if (*p!='d' || depth) continue;
+        look.at=p+1;
+        name=ck_nu_letter(&look);
+    }
+    int x=ck_nu_ef_declare(q,name,'r');
+    q->dummy=name;
+    CkNuLinear a=ck_nu_ef_sum(q);
+    q->dummy=q->letter[x].kind=0;
+    if (ck_status!=CK_ACCEPTED || !ck_la_take(s,"d") || ck_nu_letter(s)!=name) return ck_nu_ef_no();
+    int d=ck_nu_ef_powers(a.rest,x,part);
+    if (d<0) return ck_nu_ef_no();
+    for (int i=0;i<=d;i++) {
+        CkRat step=ck_rat_add(ck_rat_power(to,i+1),ck_rat_power(from,i+1),1);
+        total=ck_rat_add(total,ck_rat_mul(part[i],ck_rat_mul(step,ck_rat_poly(ck_poly_number(ck_num_inv(ck_num_int(i+1)))))),0);
+    }
+    a.rest=total;
+    for (int i=0;i<a.size && ck_status==CK_ACCEPTED;i++) {
+        /* f(ux + v): si cambia variabile, y = ux + v. */
+        CkNuAddend *t=a.at+i;
+        CkRat line[CK_NU_EF_WEIGHT+1];
+        if (t->variable || t->index || ck_nu_ef_powers(t->from,x,line)!=1) return ck_nu_ef_no();
+        CkRat inverse=ck_nu_ef_divide(q,ck_rat_int(1),line[1]);
+        t->weight=ck_rat_mul(ck_nu_ef_put(t->weight,x,ck_rat_mul(ck_rat_add(ck_nu_ef_letter(x),line[0],1),inverse)),inverse);
+        t->from=ck_rat_add(ck_rat_mul(line[1],from),line[0],0);
+        t->to=ck_rat_add(ck_rat_mul(line[1],to),line[0],0);
+        t->variable=x+1;
+        if (ck_nu_ef_powers(t->weight,x,line)<0) return ck_nu_ef_no();
+    }
+    return a;
+}
+static CkNuLinear ck_nu_ef_product(CkNuError *q);
+/* \sum_{i=F}^{L} prodotto, dopo \sum: per esteso se F e L sono numeri. */
+static CkNuLinear ck_nu_ef_series(CkNuError *q) {
+    CkLaSource *s=&q->scan;
+    int name=ck_la_take(s,"_") && ck_la_take(s,"{")?ck_nu_letter(s):0;
+    if (!name || !ck_la_take(s,"=")) return ck_nu_ef_no();
+    CkRat first=ck_nu_ef_plain(q);
+    if (!ck_la_take(s,"}") || !ck_la_take(s,"^")) return ck_nu_ef_no();
+    CkRat last=ck_nu_ef_group(q).rest;
+    int x=ck_nu_ef_declare(q,name,'r');
+    CkNuLinear body=ck_nu_ef_product(q),r=ck_nu_ef_scalar(ck_rat_int(0));
+    q->letter[x].kind=0;
+    CkNum lo,hi;
+    if (ck_status!=CK_ACCEPTED) return r;
+    for (int i=0;i<body.size;i++) if (body.at[i].index) return ck_nu_ef_no();
+    if (ck_rat_number(first,&lo) && ck_rat_number(last,&hi)) {
+        if (!ck_num_is_int(lo) || !ck_num_is_int(hi) || ck_num_cmp(ck_fz_sub(hi,lo),ck_num_int(CK_NU_EF_SUM))>=0) return ck_nu_ef_no();
+        for (;ck_num_cmp(lo,hi)<=0 && ck_status==CK_ACCEPTED;lo=ck_num_add(lo,ck_num_int(1))) {
+            CkRat v=ck_rat_poly(ck_poly_number(lo));
+            CkNuLinear one=ck_nu_ef_scale(body,ck_rat_int(1));
+            one.rest=ck_nu_ef_put(one.rest,x,v);
+            for (int i=0;i<one.size && ck_status==CK_ACCEPTED;i++) {
+                CkNuAddend *t=one.at+i;
+                t->weight=ck_nu_ef_put(t->weight,x,v);t->from=ck_nu_ef_put(t->from,x,v);
+                if (t->variable) t->to=ck_nu_ef_put(t->to,x,v);
+            }
+            r=ck_nu_ef_join(r,one);
+        }
+        return r;
+    }
+    if (body.rest.num.count) return ck_nu_ef_no();
+    for (int i=0;i<body.size;i++) {
+        if (body.at[i].variable) return ck_nu_ef_no();
+        body.at[i].index=x+1;body.at[i].first=first;body.at[i].last=last;
+    }
+    return body;
+}
+/* \max_{t \in J}|f^{(k)}(t)|, dopo \max: la più piccola M ammessa. J è chiuso,
+ * così il massimo esiste. Ciò che vale per ogni M \ge \max vale per il massimo,
+ * e ogni M positivo è il massimo di una f^{(k)} che smentisce. */
+static CkNuLinear ck_nu_ef_maximum(CkNuError *q) {
+    CkLaSource *s=&q->scan;
+    int k;
+    CkRat at;
+    if (q->claim || !ck_la_take(s,"_") || !ck_la_take(s,"{")) return ck_nu_ef_no();
+    int t=ck_nu_ef_declare(q,ck_nu_letter(s),'r');
+    if (!ck_la_take(s,"\\in") || !ck_nu_ef_interval(q,&q->range) || !q->range.closed || !ck_la_take(s,"}") || !ck_la_take(s,"|") ||
+        ck_nu_letter(s)!=q->function || !ck_nu_ef_call(q,&k,&at) || !ck_la_take(s,"|") || !ck_nu_ef_same(at,ck_nu_ef_letter(t))) return ck_nu_ef_no();
+    q->letter[t].kind=0;
+    q->top=ck_nu_ef_declare(q,0,0)+1;
+    q->claim='b';q->order=k;
+    return ck_nu_ef_scalar(q->level=ck_nu_ef_letter(q->top-1));
+}
+static CkNuLinear ck_nu_ef_factor(CkNuError *q) {
+    CkLaSource *s=&q->scan;
+    CkNuLinear a=ck_nu_ef_scalar(ck_rat_int(0));
+    ck_la_space(s);
+    if (ck_status!=CK_ACCEPTED || q->depth>64) return ck_nu_ef_no();
+    q->depth++;
+    if (isdigit((unsigned char)*s->at)) {
+        CkNum v=ck_num_int(0),ten=ck_num_int(10),unit=ck_num_int(1);
+        while (isdigit((unsigned char)*s->at)) v=ck_num_add(ck_num_mul(v,ten),ck_num_int(*s->at++-'0'));
+        if (*s->at=='.') for (s->at++;isdigit((unsigned char)*s->at);unit=ck_num_mul(unit,ten)) v=ck_num_add(ck_num_mul(v,ten),ck_num_int(*s->at++-'0'));
+        a.rest=ck_rat_poly(ck_poly_number(ck_fz_over(v,unit)));
+    } else if (ck_la_take(s,"\\frac")) {
+        a=ck_nu_ef_group(q);
+        CkNuLinear b=ck_nu_ef_group(q);
+        if (b.size) return ck_nu_ef_no();
+        a=ck_nu_ef_scale(a,ck_nu_ef_divide(q,ck_rat_int(1),b.rest));
+    } else if (ck_la_take(s,"\\int")) a=ck_nu_ef_integral(q);
+    else if (ck_la_take(s,"\\sum")) a=ck_nu_ef_series(q);
+    else if (ck_la_take(s,"\\max")) a=ck_nu_ef_maximum(q);
+    else if (ck_la_take(s,"(")) {
+        a=ck_nu_ef_sum(q);
+        if (!ck_la_take(s,")")) return ck_nu_ef_no();
+    } else if (!q->bars && !q->size && ck_la_take(s,"|")) {
+        /* |p| è una lettera nuova, con p da parte. */
+        q->bars=1;
+        q->inside=ck_nu_ef_plain(q);
+        q->bars=0;
+        if (!ck_la_take(s,"|")) return ck_nu_ef_no();
+        q->size=ck_nu_ef_declare(q,0,0)+1;
+        a.rest=ck_nu_ef_letter(q->size-1);
+    } else {
+        int name=ck_nu_ef_name(s),i=ck_nu_ef_find(q,name);
+        if (name && name==q->function) {
+            a=(CkNuLinear){1,ck_alloc(sizeof *a.at),ck_rat_int(0)};
+            if (ck_status!=CK_ACCEPTED) return ck_nu_ef_no();
+            a.at[0]=(CkNuAddend){.weight=ck_rat_int(1)};
+            if (!ck_nu_ef_call(q,&a.at[0].order,&a.at[0].from)) return ck_nu_ef_no();
+        } else {
+            if (!name || i<0) return ck_nu_ef_no();
+            q->letter[i].used=1;
+            a.rest=q->letter[i].kind=='d'?q->letter[i].value:ck_nu_ef_letter(i);
+        }
+    }
+    if (ck_la_take(s,"^")) {
+        int braces=ck_la_take(s,"{"),minus=braces && ck_la_take(s,"-"),e;
+        if (!ck_nu_integer(s,&e) || e>CK_MAX_DEGREE || (braces && !ck_la_take(s,"}")) || a.size) return ck_nu_ef_no();
+        if (minus) a.rest=ck_nu_ef_divide(q,ck_rat_int(1),a.rest);
+        a.rest=ck_rat_power(a.rest,e);
+    }
+    q->depth--;
+    return a;
+}
+/* Vero se qui comincia un altro fattore, accostato al precedente. */
+static int ck_nu_ef_more(CkNuError *q) {
+    CkLaSource look=q->scan;
+    ck_la_space(&look);
+    const char *p=look.at;
+    static const char *const word[]={"\\frac","\\int","\\sum","\\max"};
+    if (*p=='(') return 1;
+    if (*p=='|') return !q->bars && !q->size;
+    for (int i=0;i<4;i++) if (ck_la_command_at(p,word[i])) return 1;
+    /* Il d dell'integrale chiude l'integrando. */
+    if (*p=='d' && q->dummy) { CkLaSource end=look;end.at++;if (ck_nu_letter(&end)==q->dummy) return 0; }
+    return ck_nu_letter(&look)!=0;
+}
+static CkNuLinear ck_nu_ef_product(CkNuError *q) {
+    CkLaSource *s=&q->scan;
+    CkNuLinear a=ck_nu_ef_factor(q);
+    while (ck_status==CK_ACCEPTED) {
+        int over=ck_la_take(s,"/");
+        if (!over && !ck_la_take(s,"\\cdot") && !ck_nu_ef_more(q)) break;
+        CkNuLinear b=ck_nu_ef_factor(q);
+        if (b.size && (over || a.size)) return ck_nu_ef_no();
+        if (over) b.rest=ck_nu_ef_divide(q,ck_rat_int(1),b.rest);
+        a=b.size?ck_nu_ef_scale(b,a.rest):ck_nu_ef_scale(a,b.rest);
+    }
+    return a;
+}
+static CkNuLinear ck_nu_ef_sum(CkNuError *q) {
+    CkLaSource *s=&q->scan;
+    CkNuLinear a=ck_nu_ef_scalar(ck_rat_int(0));
+    int sign=ck_la_take(s,"-")?-1:1;
+    if (sign>0) (void)ck_la_take(s,"+");
+    do {
+        a=ck_nu_ef_join(a,ck_nu_ef_scale(ck_nu_ef_product(q),ck_rat_int(sign)));
+        sign=ck_la_take(s,"+")?1:ck_la_take(s,"-")?-1:0;
+    } while (sign && ck_status==CK_ACCEPTED);
+    return a;
+}
+
+/* Aggiunge la condizione g \ge 0, o g > 0. */
+static int ck_nu_ef_condition(CkNuError *q,CkRat g,int strict) {
+    CkNum den;
+    if (ck_status!=CK_ACCEPTED || q->forms==CK_NU_EF_FORMS || !ck_rat_number((CkRat){g.den,ck_poly_number(ck_num_int(1))},&den)) return 0;
+    q->form[q->forms]=ck_poly_mul(g.num,ck_poly_number(ck_num_inv(den)));
+    q->strict[q->forms++]=strict;
+    return 1;
+}
+/* lettere \in insieme, dopo \forall; f \in C^{k}(D) dichiara la funzione. */
+static int ck_nu_ef_quantifier(CkNuError *q) {
+    CkLaSource *s=&q->scan;
+    int name[8],n=0,natural=0,low=0,high=0,open=0,close=0;
+    CkRat from=ck_rat_int(0),to=from;
+    do if (n==8 || !(name[n++]=ck_nu_ef_name(s))) return 0; while (ck_la_take(s,","));
+    if (!ck_la_take(s,"\\in")) return 0;
+    if (ck_la_take(s,"C^")) {
+        if (n>1 || q->function || ck_nu_ef_find(q,name[0])>=0) return 0;
+        int braces=ck_la_take(s,"{");
+        if (ck_la_take(s,"\\infty")) q->smooth=INT_MAX;
+        else if (!ck_nu_integer(s,&q->smooth)) return 0;
+        if ((braces && !ck_la_take(s,"}")) || !ck_la_take(s,"(") || !ck_nu_ef_interval(q,&q->domain)) return 0;
+        /* f è continua fino agli estremi, dove può stare un nodo. */
+        if (!q->domain.line && !q->domain.closed) return 0;
+        q->function=name[0];
+        return ck_la_take(s,")");
+    }
+    if (ck_la_take(s,"\\mathbb{N}")) { natural=1;if (*s->at=='_') return 0; }
+    else if (ck_la_take(s,"\\mathbb{R}")) {
+        if (*s->at=='_' && !(low=open=ck_la_take(s,"_{>0}"))) return 0;
+    } else {
+        low=1;open=ck_la_take(s,"(");
+        if (!open && !ck_la_take(s,"[")) return 0;
+        from=ck_nu_ef_plain(q);
+        if (!ck_la_take(s,",")) return 0;
+        high=!ck_la_take(s,"+\\infty");
+        if (high) to=ck_nu_ef_plain(q);
+        close=ck_la_take(s,")");
+        if (!close && !(high && ck_la_take(s,"]"))) return 0;
+    }
+    for (int i=0;i<n;i++) {
+        int k=ck_nu_ef_declare(q,name[i],natural?'n':'r');
+        CkRat x=ck_nu_ef_letter(k);
+        q->letter[k].used=low || high;
+        if (natural && !ck_nu_ef_condition(q,ck_rat_add(x,ck_rat_int(1),1),0)) return 0;
+        if (low && !ck_nu_ef_condition(q,ck_rat_add(x,from,1),open)) return 0;
+        if (high && !ck_nu_ef_condition(q,ck_rat_add(to,x,1),close)) return 0;
+    }
+    return ck_status==CK_ACCEPTED;
+}
+/* t \in J\ (|f^{(k)}(t)| \le M), o = 0, \ge 0, \le 0, dopo \forall. */
+static int ck_nu_ef_premise(CkNuError *q) {
+    CkLaSource *s=&q->scan;
+    int t=ck_nu_ef_declare(q,ck_nu_letter(s),'r'),swap;
+    CkRat at;
+    CkNum v;
+    if (q->claim || !q->function || !ck_la_take(s,"\\in") || !ck_nu_ef_interval(q,&q->range)) return 0;
+    int wrapped=ck_la_take(s,"("),bars=ck_la_take(s,"|");
+    if (ck_nu_letter(s)!=q->function || !ck_nu_ef_call(q,&q->order,&at) || (bars && !ck_la_take(s,"|"))) return 0;
+    int op=ck_nu_relation(s,&swap);
+    q->letter[t].kind=0;
+    q->level=ck_nu_ef_plain(q);
+    if ((wrapped && !ck_la_take(s,")")) || !ck_nu_ef_same(at,ck_nu_ef_letter(t))) return 0;
+    if (ck_rat_number(q->level,&v)) {
+        if (!bars) {
+            q->claim=op=='='?'z':'s';q->sense=swap?1:-1;
+            return ck_num_is_zero(v) && (op=='=' || op=='l');
+        }
+        q->claim='b';
+        return op=='l' && !swap && ck_num_sign(v)>0;
+    }
+    /* M è una lettera; l'ipotesi dice anche M \ge 0. */
+    int m=0;
+    while (m<q->letters && !(q->letter[m].kind=='r' && ck_nu_ef_same(q->level,ck_nu_ef_letter(m)))) m++;
+    q->claim='b';
+    return m<q->letters && bars && op=='l' && !swap && ck_nu_ef_condition(q,q->level,0);
+}
+/* Dopo la parentesi tonda che chiude quella in p. */
+static const char *ck_nu_ef_closing(const char *p) {
+    int depth=0;
+    for (;*p;p++) {
+        if (*p=='(') depth++;
+        if (*p==')' && !--depth) return p+1;
+    }
+    return p;
+}
+/* Le ipotesi unite da \land. grouped: stanno tra parentesi, e solo lì può
+ * comparire un \forall, la cui portata finisce con la parentesi: dopo di lui non
+ * si legge altro, perché una condizione che lo segue starebbe nella portata, e
+ * con J vuoto non direbbe nulla. */
+static int ck_nu_ef_hypotheses(CkNuError *q,int grouped) {
+    CkLaSource *s=&q->scan;
+    do {
+        ck_la_space(s);
+        if (ck_la_take(s,"\\forall")) return grouped && ck_nu_ef_premise(q);
+        CkLaSource look=*s;
+        if (*s->at=='(') {
+            look.at=ck_nu_ef_closing(s->at);
+            ck_la_space(&look);
+            if (!*look.at || *look.at==')' || ck_la_command_at(look.at,"\\land") || ck_la_command_at(look.at,"\\implies")) {
+                if (!ck_la_take(s,"(") || !ck_nu_ef_hypotheses(q,1) || !ck_la_take(s,")")) return 0;
+                continue;
+            }
+            look=*s;
+        }
+        /* Una lettera reale mai nominata, uguale a un'espressione. */
+        int i=ck_nu_ef_find(q,ck_nu_ef_name(&look)),swap,op;
+        if (i>=0 && q->letter[i].kind=='r' && !q->letter[i].used && ck_la_take(&look,"=")) {
+            s->at=look.at;
+            q->letter[i].value=ck_nu_ef_plain(q);
+            if (q->letter[i].used || ck_status!=CK_ACCEPTED) return 0;
+            q->letter[i].kind='d';
+            continue;
+        }
+        CkRat a=ck_nu_ef_plain(q);
+        int count=0;
+        while ((op=ck_nu_relation(s,&swap))) {
+            CkRat b=ck_nu_ef_plain(q);
+            if ((op!='l' && op!='<') || !ck_nu_ef_condition(q,swap?ck_rat_add(a,b,1):ck_rat_add(b,a,1),op=='<')) return 0;
+            a=b;count++;
+        }
+        if (!count) return 0;
+    } while (ck_la_take(s,"\\land"));
+    return ck_status==CK_ACCEPTED;
+}
+/* La tesi: |E| \le c, E1 \le E2, E1 = E2. Un valore assoluto senza f sta solo in
+ * c: altrove le condizioni conterrebbero una lettera che non ha un posto nel
+ * punto. */
+static int ck_nu_ef_conclusion(CkNuError *q) {
+    CkLaSource *s=&q->scan;
+    int swap;
+    int bars=ck_la_take(s,"|");
+    CkNuLinear a=ck_nu_ef_sum(q);
+    if (bars && !ck_la_take(s,"|")) return 0;
+    int op=ck_nu_relation(s,&swap);
+    q->bars=!bars;
+    CkNuLinear b=ck_nu_ef_sum(q);
+    q->bars=1;
+    if (ck_status!=CK_ACCEPTED) return 0;
+    if (bars) {
+        q->error=a;q->constant=b.rest;
+        return op=='l' && !swap && !b.size && q->claim=='b' && !q->point && a.size && !a.rest.num.count;
+    }
+    q->error=ck_nu_ef_join(b,ck_nu_ef_scale(a,ck_rat_int(-1)));
+    if (q->error.rest.num.count || q->size || !q->error.size) return 0;
+    if (q->claim=='s') { if (swap) q->sense=-q->sense;return op=='l'; }
+    if (op!='=' || (q->claim && q->claim!='z') || (q->claim=='z')==(q->point>0)) return 0;
+    if (q->claim=='z') return 1;
+    /* La derivata più alta è quella in \xi; il resto è l'errore. */
+    int kept=0;
+    q->claim='m';q->order=0;q->constant=ck_rat_int(0);
+    for (int i=0;i<q->error.size;i++) if (q->error.at[i].order>q->order) q->order=q->error.at[i].order;
+    for (int i=0;i<q->error.size;i++) {
+        CkNuAddend t=q->error.at[i];
+        if (t.order<q->order) { q->error.at[kept++]=t;continue; }
+        if (t.variable || !ck_nu_ef_same(t.from,ck_nu_ef_letter(q->point-1))) return 0;
+        q->constant=ck_rat_add(q->constant,t.weight,1);
+    }
+    q->error.size=kept;
+    /* \xi non compare altrove. */
+    CkPoly all[2]={q->constant.num,q->constant.den};
+    int hidden=ck_poly_uses(all[0],q->point-1) || ck_poly_uses(all[1],q->point-1);
+    for (int i=0;i<kept;i++) {
+        CkNuAddend *t=q->error.at+i;
+        CkRat seen[5]={t->weight,t->from,t->to,t->first,t->last};
+        for (int j=0;j<5;j++) hidden|=ck_poly_uses(seen[j].num,q->point-1) || ck_poly_uses(seen[j].den,q->point-1);
+    }
+    for (int i=0;i<q->divisors;i++) hidden|=ck_poly_uses(q->divisor[i],q->point-1);
+    return kept && !hidden;
+}
+static int ck_nu_ef_formula(CkNuError *q) {
+    CkLaSource *s=&q->scan;
+    if (ck_status!=CK_ACCEPTED || ++q->depth>64) return 0;
+    if (!q->point && ck_la_take(s,"\\forall")) return ck_nu_ef_quantifier(q) && ck_nu_ef_formula(q);
+    if (!q->point && !q->claim && ck_la_take(s,"\\exists")) {
+        q->point=ck_nu_ef_declare(q,ck_nu_ef_name(s),'r')+1;
+        return ck_la_take(s,"\\in") && ck_nu_ef_interval(q,&q->range) && ck_nu_ef_formula(q);
+    }
+    ck_la_space(s);
+    if (*s->at=='(') {
+        CkLaSource look=*s;
+        look.at=ck_nu_ef_closing(s->at);
+        ck_la_space(&look);
+        if (!*look.at || *look.at==')' || !strncmp(look.at,"\\}",2)) return ck_la_take(s,"(") && ck_nu_ef_formula(q) && ck_la_take(s,")");
+    }
+    /* Un'implicazione fuori da ogni parentesi, prima che il gruppo finisca. */
+    int depth=0,implies=0;
+    for (const char *p=s->at;*p && depth>=0 && !implies;p++) {
+        if (strchr("({",*p)) depth++;
+        if (strchr(")}",*p)) depth--;
+        implies=!depth && ck_la_command_at(p,"\\implies");
+    }
+    if (implies) return !q->point && ck_nu_ef_hypotheses(q,0) && ck_la_take(s,"\\implies") && ck_nu_ef_formula(q);
+    return ck_nu_ef_conclusion(q);
+}
+/* Tutta la sorgente: l'enunciato, o la richiesta di una costante. */
+static int ck_nu_ef_statement(CkNuError *q) {
+    CkLaSource *s=&q->scan;
+    int least=ck_la_take(s,"\\min"),set=ck_la_take(s,"\\{");
+    if (least && !set) return 0;
+    if (set) {
+        q->request=least?'m':'s';
+        q->asked=ck_nu_ef_declare(q,ck_nu_letter(s),'r')+1;
+        if (!ck_la_take(s,"\\in") || !ck_la_take(s,"\\mathbb{R}") || !ck_la_take(s,"\\mid")) return 0;
+    }
+    if (!ck_nu_ef_formula(q) || (set && !ck_la_take(s,"\\}"))) return 0;
+    ck_la_space(s);
+    if (*s->at || !q->function || q->order<1 || q->order>CK_NU_EF_ORDER || q->order>q->smooth || (set && q->claim!='b' && q->claim!='m')) return 0;
+    /* La costante cercata sta solo nella costante. */
+    for (int i=0;i<q->error.size;i++) {
+        CkNuAddend *t=q->error.at+i;
+        CkRat seen[5]={t->weight,t->from,t->to,t->first,t->last};
+        if (t->order>=q->order) return 0;
+        for (int j=0;set && j<5;j++) if (ck_poly_uses(seen[j].num,q->asked-1) || ck_poly_uses(seen[j].den,q->asked-1)) return 0;
+    }
+    for (int i=0;set && i<q->forms;i++) if (ck_poly_uses(q->form[i],q->asked-1)) return 0;
+    for (int i=0;set && i<q->divisors;i++) if (ck_poly_uses(q->divisor[i],q->asked-1)) return 0;
+    if (q->asked) q->letter[q->asked-1].kind=0;
+    if (q->point) q->letter[q->point-1].kind=0;
+    return ck_status==CK_ACCEPTED;
+}
+
+/* 452b. IL NUCLEO, CON I NUMERI. */
+
+/* Un addendo con i numeri: weight f^{(order)}(from), o, se spread, l'integrale
+ * di weight f^{(order)} da from a to, con from < to. */
+typedef struct { int order, spread; CkNum from, to; CkUni weight; } CkNuPart;
+typedef struct { int size, room; CkNuPart *at; } CkNuParts;
+/* Ciò che si sa del nucleo: plus e minus, dove è positivo o negativo; loose,
+ * qualche tratto senza segno certo; \int |K| tra low e high; \int K = total. */
+typedef struct { int plus, minus, loose; CkNum low, high, total; } CkNuWeight;
+
+static int ck_nu_ef_push(CkNuParts *e,CkNuPart p) {
+    if (e->size==e->room) {
+        CkNuPart *more=ck_alloc((size_t)(2*e->room+16)*sizeof *more);
+        if (ck_status!=CK_ACCEPTED) return 0;
+        for (int i=0;i<e->size;i++) more[i]=e->at[i];
+        e->at=more;e->room=2*e->room+16;
+    }
+    if (p.spread && ck_num_cmp(p.from,p.to)>0) {
+        CkNum x=p.from;
+        CkUni zero=ck_fz_constant(ck_num_int(0));
+        p.from=p.to;p.to=x;
+        p.weight=ck_uni_combine(&zero,&p.weight,ck_num_int(-1));
+    }
+    e->at[e->size++]=p;
+    return 1;
+}
+static CkNum ck_nu_ef_factorial(int n) { CkNum r=ck_num_int(1);while (n>1) r=ck_num_mul(r,ck_num_int(n--));return r; }
+/* La primitiva di p nulla in 0, e l'integrale di p. */
+static CkUni ck_nu_ef_primitive(const CkUni *p) {
+    CkUni r=ck_fz_constant(ck_num_int(0));
+    for (int i=0;i<=p->degree;i++) { CkUni t=ck_fz_power(ck_fz_over(p->c[i],ck_num_int(i+1)),i+1);r=ck_uni_combine(&r,&t,ck_num_int(1)); }
+    return r;
+}
+static CkNum ck_nu_ef_area(const CkUni *p,CkNum lo,CkNum hi) { CkUni f=ck_nu_ef_primitive(p);return ck_fz_sub(ck_uni_at(&f,hi),ck_uni_at(&f,lo)); }
+
+/* E(x^{j}/j!) = 0? */
+static int ck_nu_ef_vanishes(const CkNuParts *e,int j) {
+    CkNum total=ck_num_int(0);
+    for (int i=0;i<e->size;i++) {
+        const CkNuPart *p=e->at+i;
+        if (p->order>j) continue;
+        CkUni power=ck_fz_power(ck_num_inv(ck_nu_ef_factorial(j-p->order)),j-p->order),both=ck_uni_times(&p->weight,&power);
+        total=ck_num_add(total,p->spread?ck_nu_ef_area(&both,p->from,p->to):ck_uni_at(&both,p->from));
+    }
+    return ck_num_is_zero(total);
+}
+/* Il nucleo tra due nodi vicini, come polinomio in t: l'opposto di E applicato
+ * a (x-t)^{k-1}/(k-1)! sui soli x < t. Con s l'esponente dopo le derivate,
+ * (x-t)^{s} = \sum_{i} \binom{s}{i} x^{i} (-t)^{s-i}. */
+static CkUni ck_nu_ef_kernel(const CkNuParts *e,int k,CkNum lo) {
+    CkUni sum=ck_fz_constant(ck_num_int(0));
+    for (int n=0;n<e->size && ck_status==CK_ACCEPTED;n++) {
+        const CkNuPart *p=e->at+n;
+        int s=k-1-p->order;
+        if (ck_num_cmp(p->from,lo)>0) continue;
+        for (int i=0;i<=s;i++) {
+            CkUni power=ck_fz_power(ck_num_int(1),i),both=ck_uni_times(&p->weight,&power),inner;
+            if (!p->spread) inner=ck_fz_constant(ck_uni_at(&both,p->from));
+            else {
+                /* Fino a t, o fino a to se l'integrale finisce prima. */
+                CkUni f=ck_nu_ef_primitive(&both),start=ck_fz_constant(ck_uni_at(&f,p->from));
+                inner=ck_num_cmp(p->to,lo)<=0?ck_fz_constant(ck_uni_at(&f,p->to)):f;
+                inner=ck_uni_combine(&inner,&start,ck_num_int(-1));
+            }
+            CkNum c=ck_num_inv(ck_num_mul(ck_nu_ef_factorial(i),ck_nu_ef_factorial(s-i)));
+            CkUni t=ck_fz_power((s-i)%2?c:ck_num_neg(c),s-i),term=ck_uni_times(&inner,&t);
+            sum=ck_uni_combine(&sum,&term,ck_num_int(1));
+        }
+    }
+    return sum;
+}
+/* Aggiunge a *w il tratto di p tra lo e hi. Con x = lo + (hi-lo)u, p è una media
+ * dei suoi coefficienti di Bernstein con i pesi \binom{d}{j}u^{j}(1-u)^{d-j}: se
+ * hanno un segno solo è quello di p, e il più grande ne limita |p|. */
+static void ck_nu_ef_piece(const CkUni *p,CkNum lo,CkNum hi,CkNuWeight *w) {
+    CkUni line=ck_fz_constant(lo),slope=ck_fz_power(ck_fz_sub(hi,lo),1),r=ck_fz_constant(ck_num_int(0));
+    CkNum most=ck_num_int(0),area=ck_nu_ef_area(p,lo,hi);
+    int above=0,below=0;
+    line=ck_uni_combine(&line,&slope,ck_num_int(1));
+    for (int i=p->degree;i>=0;i--) { CkUni c=ck_fz_constant(p->c[i]);r=ck_uni_times(&r,&line);r=ck_uni_combine(&r,&c,ck_num_int(1)); }
+    if (ck_status!=CK_ACCEPTED || r.degree<0) return;
+    for (int j=0;j<=r.degree;j++) {
+        /* \sum_{i \le j} a_{i} \binom{j}{i}/\binom{d}{i}. */
+        CkNum b=ck_num_int(0);
+        for (int i=0;i<=j;i++) {
+            CkNum top=ck_num_mul(ck_nu_ef_factorial(j),ck_nu_ef_factorial(r.degree-i)),bottom=ck_num_mul(ck_nu_ef_factorial(j-i),ck_nu_ef_factorial(r.degree));
+            b=ck_num_add(b,ck_num_mul(r.c[i],ck_fz_over(top,bottom)));
+        }
+        above|=ck_num_sign(b)>0;below|=ck_num_sign(b)<0;
+        if (ck_num_cmp(ck_fz_abs(b),most)>0) most=ck_fz_abs(b);
+    }
+    w->total=ck_num_add(w->total,area);
+    if (above && below) { w->loose=1;w->high=ck_num_add(w->high,ck_num_mul(most,ck_fz_sub(hi,lo)));return; }
+    w->plus|=above;w->minus|=below;
+    w->low=ck_num_add(w->low,ck_fz_abs(area));w->high=ck_num_add(w->high,ck_fz_abs(area));
+}
+/* p da lo a hi, diviso nei tagli del certificato, che sono in ordine. */
+static void ck_nu_ef_pieces(const CkNuError *q,const CkUni *p,CkNum lo,CkNum hi,CkNuWeight *w) {
+    for (int i=0;i<q->cuts;i++) if (ck_num_cmp(lo,q->cut[i])<0 && ck_num_cmp(q->cut[i],hi)<0) { ck_nu_ef_piece(p,lo,q->cut[i],w);lo=q->cut[i]; }
+    ck_nu_ef_piece(p,lo,hi,w);
+}
+/* La risposta con i numeri: 1 vero, 0 falso, -1 non si sa. */
+static int ck_nu_ef_decide(const CkNuError *q,const CkNuParts *e,CkNum c,CkNuWeight *w) {
+    *w=(CkNuWeight){0,0,0,ck_num_int(0),ck_num_int(0),ck_num_int(0)};
+    for (int j=0;j<q->order;j++) if (!ck_nu_ef_vanishes(e,j)) return 0;
+    if (q->claim=='z') return 1;
+    int n=0;
+    CkNum *node=ck_alloc((size_t)(2*e->size+1)*sizeof *node);
+    if (ck_status!=CK_ACCEPTED) return -1;
+    for (int i=0;i<2*e->size;i++) {
+        const CkNuPart *p=e->at+i/2;
+        if (i%2 && !p->spread) continue;
+        CkNum x=i%2?p->to:p->from;
+        int at=n++;
+        if (!ck_finite_step()) return -1;
+        while (at && ck_num_cmp(node[at-1],x)>0) { node[at]=node[at-1];at--; }
+        node[at]=x;
+    }
+    for (int i=1;i<n && ck_status==CK_ACCEPTED;i++) if (ck_num_cmp(node[i-1],node[i])<0) {
+        CkUni k=ck_nu_ef_kernel(e,q->order,node[i-1]);
+        ck_nu_ef_pieces(q,&k,node[i-1],node[i],w);
+    }
+    if (ck_status!=CK_ACCEPTED) return -1;
+    if (q->claim=='b') return ck_num_cmp(w->high,c)<=0?1:ck_num_cmp(w->low,c)>0?0:-1;
+    if (q->claim=='s') return (q->sense>0?w->minus:w->plus)?0:w->loose?-1:1;
+    return (w->plus && w->minus) || !ck_num_same(w->total,c)?0:w->loose?-1:1;
+}
+
+/* 452c. LE TRE STRADE. */
+
+/* g \ge 0, o g > 0, segue da una delle combinazioni del certificato: tolto un
+ * suo multiplo positivo resta un numero non negativo, e per > 0 serve un numero
+ * positivo o una condizione stretta. */
+static int ck_nu_ef_holds(const CkNuError *q,CkPoly g,int strict) {
+    for (int m=0;m<=q->mixes && ck_status==CK_ACCEPTED;m++) {
+        CkPoly rest=g,mix=ck_poly_number(ck_num_int(0));
+        int sharp=0;
+        for (int i=0;m && i<q->forms;i++) if (ck_num_sign(q->mix[m-1][i])) {
+            mix=ck_poly_add(mix,ck_poly_mul(q->form[i],ck_poly_number(q->mix[m-1][i])),0);
+            sharp|=q->strict[i];
+        }
+        if (!ck_poly_is_constant(mix) && !ck_poly_is_constant(g)) {
+            /* L'ultimo termine, nell'ordine dei monomi, non è un numero: dà il
+             * multiplo da togliere. */
+            CkNum scale=ck_fz_over(g.term[g.count-1].coef,mix.term[mix.count-1].coef);
+            if (ck_num_sign(scale)<=0) continue;
+            rest=ck_poly_add(g,ck_poly_mul(mix,ck_poly_number(scale)),1);
+        } else sharp=0;
+        if (!ck_poly_is_constant(rest)) continue;
+        int sign=rest.count?ck_num_sign(rest.term[0].coef):0;
+        if (sign>0 || (!sign && (!strict || sharp))) return 1;
+    }
+    return 0;
+}
+/* La somma di due condizioni, o una sola se i = j. */
+static CkPoly ck_nu_ef_pair(const CkNuError *q,int i,int j) { return i==j?q->form[i]:ck_poly_add(q->form[i],q->form[j],0); }
+/* Il segno di p, 1 o -1, se non si annulla mai e ha sempre lo stesso; 0 se non
+ * si vede. Si tolgono da p i fattori positivi: le lettere positive, le
+ * condizioni strette, le somme di due condizioni di cui una stretta. */
+static int ck_nu_ef_definite(const CkNuError *q,CkPoly p) {
+    CkPoly r;
+    for (int again=1;again && ck_status==CK_ACCEPTED;) {
+        if (ck_poly_is_constant(p)) return p.count?ck_num_sign(p.term[0].coef):0;
+        if (ck_nu_ef_holds(q,p,1)) return 1;
+        if (ck_nu_ef_holds(q,ck_poly_mul(p,ck_poly_number(ck_num_int(-1))),1)) return -1;
+        again=0;
+        for (int i=0;i<q->letters && !again;i++) if (ck_poly_uses(p,i) && ck_nu_ef_holds(q,ck_poly_variable(i),1) && ck_poly_try_divides(ck_poly_variable(i),p,&r)) { p=r;again=1; }
+        for (int i=0;i<q->forms && !again;i++) for (int j=i;j<q->forms && !again;j++) {
+            CkPoly g=ck_nu_ef_pair(q,i,j);
+            if ((q->strict[i] || q->strict[j]) && !ck_poly_is_constant(g) && ck_poly_try_divides(g,p,&r)) { p=r;again=1; }
+        }
+    }
+    return 0;
+}
+static int ck_nu_ef_positive(const CkNuError *q,CkRat a) { return ck_nu_ef_definite(q,a.num)*ck_nu_ef_definite(q,a.den)>0; }
+static int ck_nu_ef_at_least(const CkNuError *q,CkRat a,CkRat b) {
+    CkRat d=ck_rat_add(a,b,1);
+    int sign=ck_nu_ef_definite(q,d.den);
+    return sign && ck_nu_ef_holds(q,ck_poly_mul(d.num,ck_poly_number(ck_num_int(sign))),0);
+}
+/* Nessun divisore scritto si annulla. */
+static int ck_nu_ef_defined(const CkNuError *q) {
+    int safe=1;
+    for (int k=0;k<q->divisors;k++) safe=safe && ck_nu_ef_definite(q,q->divisor[k]);
+    return safe && ck_status==CK_ACCEPTED;
+}
+/* J e D non si riducono a un punto, e J sta in D. */
+static int ck_nu_ef_nested(const CkNuError *q) {
+    const CkNuInterval *J=&q->range,*D=&q->domain;
+    if (!J->line && !ck_nu_ef_positive(q,ck_rat_add(J->to,J->from,1))) return 0;
+    return D->line || (!J->line && ck_nu_ef_at_least(q,J->from,D->from) && ck_nu_ef_at_least(q,D->to,J->to));
+}
+
+/* v \ge 0 per tutte le lettere. num den ha il segno di v; se ne tolgono i
+ * fattori che sono condizioni o somme di due. Resta un numero positivo, o un
+ * polinomio in una lettera x che le condizioni tengono tra L e R, gli estremi di
+ * J: con x = L + u(R-L) è P^{e} D(u), dove P > 0 è R - L, se R è una lettera che
+ * non sta in L, o una lettera di cui R - L è un multiplo positivo. */
+static int ck_nu_ef_nonnegative(const CkNuError *q,CkRat v) {
+    CkPoly p=ck_poly_mul(v.num,v.den),r;
+    if (!p.count) return 1;
+    for (int i=0;i<q->forms;i++) for (int j=i;j<q->forms;j++) {
+        CkPoly g=ck_nu_ef_pair(q,i,j);
+        while (!ck_poly_is_constant(g) && !ck_poly_is_constant(p) && ck_status==CK_ACCEPTED && ck_poly_try_divides(g,p,&r)) p=r;
+    }
+    if (ck_status!=CK_ACCEPTED) return 0;
+    if (ck_poly_is_constant(p)) return ck_num_sign(p.term[0].coef)>0;
+    if (q->range.line) return 0;
+    CkRat L=q->range.from,R=q->range.to,width=ck_rat_add(R,L,1);
+    CkNum number;
+    for (int x=0;x<q->letters && ck_status==CK_ACCEPTED;x++) {
+        CkRat X=ck_nu_ef_letter(x);
+        if (!ck_poly_uses(p,x) || ck_poly_uses(ck_poly_mul(L.num,ck_poly_mul(L.den,ck_poly_mul(R.num,R.den))),x) || ck_poly_uses(R.num,x) || ck_poly_uses(L.num,x) ||
+            !ck_nu_ef_at_least(q,X,L) || !ck_nu_ef_at_least(q,R,X)) continue;
+        CkRat t=ck_nu_ef_put(ck_rat_poly(p),x,ck_rat_add(L,ck_rat_mul(X,width),0));
+        int scale=-1;
+        if (!ck_rat_number(width,&number)) {
+            for (int i=0;i<q->letters && scale<0;i++) {
+                CkNum times;
+                if (ck_nu_ef_ratio(width,ck_nu_ef_letter(i),&times) && ck_num_sign(times)>0) scale=i;
+                else if (ck_nu_ef_same(R,ck_nu_ef_letter(i)) && !ck_poly_uses(L.num,i) && !ck_poly_uses(L.den,i)) {
+                    scale=i;
+                    t=ck_nu_ef_put(t,i,ck_rat_add(L,ck_nu_ef_letter(i),0));
+                }
+            }
+            if (scale<0) continue;
+        }
+        /* I denominatori sono numeri: si portano nel polinomio. */
+        if (!ck_rat_number(ck_rat_poly(t.den),&number)) continue;
+        CkPoly d=ck_poly_mul(t.num,ck_poly_number(ck_num_inv(number)));
+        CkUni u=ck_fz_constant(ck_num_int(0));
+        int power=-1,clean=d.count>0;
+        for (int i=0;i<d.count && clean;i++) {
+            CkTerm m=d.term[i];
+            int e=scale<0?0:m.e[scale],n=m.e[x];
+            if (power<0) power=e;
+            if (scale>=0) m.e[scale]=0;
+            m.e[x]=0;
+            CkPoly rest={1,&m};
+            clean=power==e && n<=CK_MAX_DEGREE && ck_poly_is_constant(rest);
+            if (clean) { CkUni one=ck_fz_power(m.coef,n);u=ck_uni_combine(&u,&one,ck_num_int(1)); }
+        }
+        if (!clean) continue;
+        CkNuWeight w={0,0,0,ck_num_int(0),ck_num_int(0),ck_num_int(0)};
+        ck_nu_ef_pieces(q,&u,ck_num_int(0),ck_num_int(1),&w);
+        return ck_status==CK_ACCEPTED && !w.minus && !w.loose;
+    }
+    return 0;
+}
+
+/* Il valore di a con le lettere uguali a value. */
+static int ck_nu_ef_value(const CkNuError *q,CkRat a,const CkNum *value,CkNum *out) {
+    CkNum side[2];
+    for (int s=0;s<2;s++) {
+        CkPoly p=s?a.den:a.num;
+        side[s]=ck_num_int(0);
+        for (int i=0;i<p.count && ck_status==CK_ACCEPTED;i++) {
+            CkNum v=p.term[i].coef;
+            for (int j=0;j<q->letters;j++) for (int e=p.term[i].e[j];e>0;e--) v=ck_num_mul(v,value[j]);
+            side[s]=ck_num_add(side[s],v);
+        }
+    }
+    if (ck_status!=CK_ACCEPTED || ck_num_is_zero(side[1])) return 0;
+    *out=ck_fz_over(side[0],side[1]);
+    return 1;
+}
+/* value soddisfa le condizioni, con M > 0. */
+static int ck_nu_ef_allowed(const CkNuError *q,CkNum *value) {
+    CkNum v;
+    for (int i=0;i<q->letters;i++) if (q->letter[i].kind=='n' && (!ck_num_is_int(value[i]) || ck_num_sign(value[i])<=0)) return 0;
+    for (int i=0;i<q->forms;i++) if (!ck_nu_ef_value(q,ck_rat_poly(q->form[i]),value,&v) || ck_num_sign(v)<(q->strict[i]?1:0)) return 0;
+    return q->claim!='b' || (ck_nu_ef_value(q,q->level,value,&v) && ck_num_sign(v)>0);
+}
+/* instance: 1 vero, 0 falso, -1 non lo dice. */
+static int ck_nu_ef_instance(const CkNuError *q,CkNum *value) {
+    CkNuParts e={0};
+    CkNuWeight w;
+    CkNum c=ck_num_int(0),level=ck_num_int(1),a,b,lo,hi,v;
+    if (!ck_nu_ef_allowed(q,value)) return -1;
+    if (q->size) {
+        if (!ck_nu_ef_value(q,q->inside,value,&v)) return -1;
+        value[q->size-1]=ck_fz_abs(v);
+    }
+    for (int i=0;i<q->error.size;i++) {
+        const CkNuAddend *t=q->error.at+i;
+        CkRat part[CK_NU_EF_WEIGHT+1]={t->weight};
+        int d=t->variable?ck_nu_ef_powers(t->weight,t->variable-1,part):0;
+        lo=hi=ck_num_int(0);
+        if (d<0 || (t->index && (!ck_nu_ef_value(q,t->first,value,&lo) || !ck_nu_ef_value(q,t->last,value,&hi) || !ck_num_is_int(lo) || !ck_num_is_int(hi)))) return -1;
+        for (;ck_num_cmp(lo,hi)<=0 && ck_status==CK_ACCEPTED;lo=ck_num_add(lo,ck_num_int(1))) {
+            CkNuPart p={.order=t->order,.spread=t->variable>0,.weight=ck_fz_constant(ck_num_int(0))};
+            if (!ck_finite_step()) return -1;
+            if (t->index) value[t->index-1]=lo;
+            if (!ck_nu_ef_value(q,t->from,value,&p.from) || (p.spread && !ck_nu_ef_value(q,t->to,value,&p.to))) return -1;
+            for (int j=0;j<=d;j++) {
+                if (!ck_nu_ef_value(q,part[j],value,&v)) return -1;
+                CkUni m=ck_fz_power(v,j);
+                p.weight=ck_uni_combine(&p.weight,&m,ck_num_int(1));
+            }
+            if (!ck_nu_ef_push(&e,p)) return -1;
+        }
+    }
+    /* I nodi in J, e J in D. */
+    if (!q->range.line) {
+        if (!ck_nu_ef_value(q,q->range.from,value,&lo) || !ck_nu_ef_value(q,q->range.to,value,&hi) || ck_num_cmp(lo,hi)>=0) return -1;
+        for (int i=0;i<e.size;i++) if (ck_num_cmp(e.at[i].from,lo)<0 || ck_num_cmp(e.at[i].spread?e.at[i].to:e.at[i].from,hi)>0) return -1;
+    }
+    if (!q->domain.line && (q->range.line || !ck_nu_ef_value(q,q->domain.from,value,&a) || !ck_nu_ef_value(q,q->domain.to,value,&b) || ck_num_cmp(a,lo)>0 || ck_num_cmp(hi,b)>0)) return -1;
+    if ((q->claim=='b' || q->claim=='m') && !ck_nu_ef_value(q,q->constant,value,&c)) return -1;
+    if (q->claim=='b' && !ck_nu_ef_value(q,q->level,value,&level)) return -1;
+    return ck_status==CK_ACCEPTED?ck_nu_ef_decide(q,&e,ck_fz_over(c,level),&w):-1;
+}
+
+/* uniform: 1 se l'enunciato è vero. Per una richiesta lascia in *w il nucleo
+ * ridotto e in *c il coefficiente della costante cercata. */
+static int ck_nu_ef_uniform(const CkNuError *q,int power,int copies,CkNuWeight *w,CkNum *c) {
+    CkNuParts e={0};
+    CkRat A=q->range.from,P=ck_rat_int(0),N=ck_rat_int(1);
+    CkNum inner[CK_NU_EF_ORDER],left[CK_NU_EF_ORDER],right[CK_NU_EF_ORDER],r,v,first,last;
+    int composite=0;
+    for (int m=0;m<CK_NU_EF_ORDER;m++) inner[m]=left[m]=right[m]=ck_num_int(0);
+    if (!ck_nu_ef_nested(q) || !q->error.size) return 0;
+    if (!q->range.line) P=ck_rat_add(q->range.to,A,1);
+    else {
+        /* Sulla retta: il primo nodo, e la distanza dal primo diverso da lui. */
+        A=q->error.at[0].from;
+        for (int i=0;i<2*q->error.size && !P.num.count;i++) if (!(i%2) || q->error.at[i/2].variable) P=ck_rat_add(i%2?q->error.at[i/2].to:q->error.at[i/2].from,A,1);
+        if (P.num.count && !ck_nu_ef_positive(q,P)) P=ck_rat_mul(P,ck_rat_int(-1));
+    }
+    for (int i=0;i<q->error.size && !composite;i++) if (q->error.at[i].index) {
+        /* Formula composta: il passo P è il coefficiente dell'indice. */
+        CkRat line[CK_NU_EF_WEIGHT+1];
+        if (q->range.line || ck_nu_ef_powers(q->error.at[i].from,q->error.at[i].index-1,line)!=1) return 0;
+        N=ck_rat_div(P,line[1]);P=line[1];composite=1;
+    }
+    if (!P.num.count || !ck_nu_ef_positive(q,P)) return 0;
+    if (composite) {
+        /* Il numero dei passi è un multiplo intero di una lettera naturale. */
+        int whole=0;
+        for (int i=0;i<q->letters;i++) if (q->letter[i].kind=='n') whole|=ck_nu_ef_ratio(N,ck_nu_ef_letter(i),&r) && ck_num_is_int(r) && ck_num_sign(r)>0;
+        if (!whole) return 0;
+    }
+    for (int i=0;i<q->error.size && ck_status==CK_ACCEPTED;i++) {
+        /* weight f^{(m)}(A+uP) = weight P^{-m} g^{(m)}(u) = r P^{power} g^{(m)}(u). */
+        const CkNuAddend *t=q->error.at+i;
+        CkNuPart p={.order=t->order,.spread=t->variable>0,.weight=ck_fz_constant(ck_num_int(0))};
+        CkRat unit=ck_rat_power(P,power+t->order-(t->variable>0)),from=ck_rat_div(ck_rat_add(t->from,A,1),P),part[CK_NU_EF_WEIGHT+1]={t->weight};
+        int d=0;
+        if (p.spread) d=ck_nu_ef_powers(ck_nu_ef_put(t->weight,t->variable-1,ck_rat_add(A,ck_rat_mul(ck_nu_ef_letter(t->variable-1),P),0)),t->variable-1,part);
+        if (d<0) return 0;
+        for (int j=0;j<=d;j++) {
+            if (!ck_nu_ef_ratio(part[j],unit,&r)) return 0;
+            CkUni m=ck_fz_power(r,j);
+            p.weight=ck_uni_combine(&p.weight,&m,ck_num_int(1));
+        }
+        if (p.spread) {
+            CkRat to=ck_rat_div(ck_rat_add(t->to,A,1),P);
+            if (composite) {
+                if (from.num.count || !ck_nu_ef_same(to,N) || p.weight.degree>0) return 0;
+                p.from=ck_num_int(0);p.to=ck_num_int(1);
+            } else if (!ck_nu_ef_ratio(from,ck_rat_int(1),&p.from) || !ck_nu_ef_ratio(to,ck_rat_int(1),&p.to)) return 0;
+            if (!ck_nu_ef_push(&e,p)) return 0;
+            continue;
+        }
+        if (!composite) {
+            if (!ck_nu_ef_ratio(from,ck_rat_int(1),&p.from) || !ck_nu_ef_push(&e,p)) return 0;
+            continue;
+        }
+        CkNum *L=left+t->order,*R=right+t->order,*I=inner+t->order;
+        if (!t->index) {
+            if (!from.num.count) *L=ck_num_add(*L,r);
+            else if (ck_nu_ef_same(from,N)) *R=ck_num_add(*R,r);
+            else return 0;
+            continue;
+        }
+        /* I nodi index + v, con index da first a N + last. Si porta v in [0,1). */
+        if (!ck_nu_ef_ratio(ck_rat_add(from,ck_nu_ef_letter(t->index-1),1),ck_rat_int(1),&v) || !ck_nu_ef_ratio(t->first,ck_rat_int(1),&first) ||
+            !ck_nu_ef_ratio(ck_rat_add(t->last,N,1),ck_rat_int(1),&last)) return 0;
+        CkNum shift=ck_num_floor(v);
+        p.from=ck_fz_sub(v,shift);first=ck_num_add(first,shift);last=ck_num_add(last,shift);
+        int zero=ck_num_is_zero(first),end=ck_num_is_zero(last);
+        if ((!zero && !ck_num_same(first,ck_num_int(1))) || (!end && !ck_num_same(last,ck_num_int(-1)))) return 0;
+        if (!ck_num_is_zero(p.from)) {
+            if (!zero || end || !ck_nu_ef_push(&e,p)) return 0;
+            continue;
+        }
+        *I=ck_num_add(*I,r);
+        if (zero) *L=ck_num_add(*L,r);
+        if (end) *R=ck_num_add(*R,r);
+    }
+    /* Ogni nodo interno è la fine di un passo e l'inizio del successivo. */
+    for (int m=0;m<q->order && composite;m++) {
+        CkNuPart p={.order=m,.from=ck_num_int(0),.weight=ck_fz_constant(left[m])};
+        if (!ck_num_same(ck_num_add(left[m],right[m]),inner[m]) || !ck_nu_ef_push(&e,p)) return 0;
+        p.from=ck_num_int(1);p.weight=ck_fz_constant(right[m]);
+        if (!ck_nu_ef_push(&e,p)) return 0;
+    }
+    /* I nodi ridotti stanno dove si conosce f^{(k)}: in [0,1], o in ogni passo. */
+    for (int i=0;i<e.size && !q->range.line;i++) if (ck_num_sign(e.at[i].from)<0 || ck_num_cmp(e.at[i].spread?e.at[i].to:e.at[i].from,ck_num_int(1))>0) return 0;
+    *c=ck_num_int(0);
+    if (q->claim=='b' || q->claim=='m') {
+        CkRat constant=q->claim=='b'?ck_rat_div(q->constant,q->level):q->constant,line[CK_NU_EF_WEIGHT+1];
+        if (q->size || copies<0 || (composite?copies!=1 && (q->claim!='b' || q->asked || copies<1):copies)) return 0;
+        if (q->asked) {
+            if (ck_nu_ef_powers(constant,q->asked-1,line)!=1 || line[0].num.count) return 0;
+            constant=line[1];
+        }
+        /* E = P^{power} \hat E, sommato N volte, e f^{(k)} = P^{-k} g^{(k)}. */
+        if (!ck_nu_ef_ratio(constant,ck_rat_mul(ck_rat_power(P,power+q->order),ck_rat_power(N,copies)),c)) return 0;
+    }
+    return ck_nu_ef_decide(q,&e,q->asked?ck_num_int(0):*c,w)==1 && ck_status==CK_ACCEPTED;
+}
+
+/* divided: 1 se l'enunciato è vero. */
+static int ck_nu_ef_divided(const CkNuError *q) {
+    const CkNuAddend *t=q->error.at;
+    int n=q->error.size,data=0;
+    CkRat C=ck_rat_int(0);
+    if (!ck_nu_ef_nested(q)) return 0;
+    for (int i=0;i<n && ck_status==CK_ACCEPTED;i++) {
+        if (t[i].variable || t[i].index) return 0;
+        if (!q->range.line && !(ck_nu_ef_at_least(q,t[i].from,q->range.from) && ck_nu_ef_at_least(q,q->range.to,t[i].from))) return 0;
+        /* Il primo addendo di un nodo ne conta i dati: f, ..., la derivata più
+         * alta che vi compare. */
+        int most=0,first=1;
+        for (int j=0;j<n;j++) if (ck_nu_ef_same(t[i].from,t[j].from)) { first&=j>=i;if (t[j].order>most) most=t[j].order; }
+        if (first) data+=most+1;
+    }
+    if (data!=q->order+1) return 0;
+    for (int j=0;j<=q->order && ck_status==CK_ACCEPTED;j++) {
+        CkRat total=ck_rat_int(0);
+        for (int i=0;i<n;i++) if (t[i].order<=j) {
+            CkRat c=ck_rat_poly(ck_poly_number(ck_num_inv(ck_nu_ef_factorial(j-t[i].order))));
+            total=ck_rat_add(total,ck_rat_mul(ck_rat_mul(t[i].weight,c),ck_rat_power(ck_rat_add(t[i].from,t[0].from,1),j-t[i].order)),0);
+        }
+        if (j<q->order && total.num.count) return 0;
+        C=total;
+    }
+    if (ck_status!=CK_ACCEPTED) return 0;
+    if (q->claim=='z') return 1;
+    if (q->claim=='m') return ck_nu_ef_same(C,q->constant);
+    if (q->claim=='s') return ck_nu_ef_nonnegative(q,ck_rat_mul(C,ck_rat_int(q->sense)));
+    CkRat bound=ck_rat_div(q->constant,q->level),size=ck_rat_int(1),line[CK_NU_EF_WEIGHT+1];
+    if (q->size) {
+        if (ck_nu_ef_powers(bound,q->size-1,line)!=1 || line[0].num.count) return 0;
+        bound=line[1];size=q->inside;
+    }
+    /* |C| = s|p| con s \ge 0 quando C^{2} = s^{2}p^{2}. */
+    CkRat s=ck_rat_mul(bound,size);
+    if (ck_nu_ef_same(ck_rat_mul(s,s),ck_rat_mul(C,C)) && ck_nu_ef_nonnegative(q,bound)) return 1;
+    /* C = r p, con r un numero: |C| \le s|p| se s \ge |r|. */
+    CkNum r;
+    if (q->size && size.num.count && ck_nu_ef_ratio(C,size,&r)) return ck_nu_ef_nonnegative(q,ck_rat_add(bound,ck_rat_poly(ck_poly_number(ck_fz_abs(r))),1));
+    return !q->size && ck_nu_ef_nonnegative(q,ck_rat_add(bound,C,0)) && ck_nu_ef_nonnegative(q,ck_rat_add(bound,C,1));
+}
+
+/* 452d. IL CERTIFICATO. */
+
+/* "word n" e n razionali scritti a/b. */
+static int ck_nu_ef_numbers(const char *word,CkNum *out,int most,int *count) {
+    if (!ck_word(word) || !ck_tr_int(count,0,most)) return 0;
+    for (int i=0;i<*count;i++) out[i]=ck_ws_read_rational();
+    return ck_tr_line() && ck_status==CK_ACCEPTED;
+}
+/* Il numero scritto qui, un intero o una frazione con il segno, è v. */
+static int ck_nu_ef_written(CkNuError *q,CkNum v) {
+    CkLaSource *s=&q->scan;
+    const char *from=s->at;
+    CkNum x;
+    (void)ck_la_take(s,"-");
+    if (!ck_nu_fraction(s) && !ck_nu_digits(s)) return 0;
+    const char *to=s->at;
+    s->at=from;
+    return ck_rat_number(ck_nu_ef_plain(q),&x) && s->at==to && ck_num_same(x,v);
+}
+/* La risposta scritta è il minimo, la semiretta o l'insieme calcolato. */
+static int ck_nu_ef_answered(CkNuError *q,const CkNuWeight *w,CkNum c,const char *answer) {
+    CkLaSource *s=&q->scan;
+    s->at=answer;
+    if (ck_num_is_zero(c)) return 0;
+    if (q->claim=='m') {
+        /* Se il nucleo cambia segno nessuna costante va bene. */
+        if (w->plus && w->minus) return !strcmp(answer,"\\emptyset");
+        return !w->loose && q->request=='s' && ck_la_take(s,"\\{") && ck_nu_ef_written(q,ck_fz_over(w->total,c)) && ck_la_take(s,"\\}") && !*s->at;
+    }
+    if (w->loose || ck_num_sign(c)<0) return 0;
+    CkNum least=ck_fz_over(w->low,c);
+    if (q->request=='m') return ck_nu_ef_written(q,least) && !*s->at;
+    return ck_la_take(s,"[") && ck_nu_ef_written(q,least) && ck_la_take(s,",") && ck_la_take(s,"+\\infty") && ck_la_take(s,")") && !*s->at;
+}
+
+static CkAnswer ck_error_functional(const char **text,const char **why,long long steps,const CkExpected *expected) {
+    ck_begin(*text,steps);
+    CkLaWork work={(unsigned long long)ck_eval_limit,CK_ARENA_BYTES};
+    CkNuError *q=calloc(1,sizeof *q);
+    char *source=NULL,*answer=NULL,*plain=NULL;
+    CkNum given[CK_NU_EF_LETTERS],value[CK_NU_EF_LETTERS],c;
+    CkNuWeight w;
+    int method=0,power=0,copies=0,points=0,room=0,truth=-1;
+    if (!q) { ck_unsupported("insufficient memory for the error formula");goto done; }
+    q->scan.work=&work;q->bars=1;
+    if (ck_word("certificate") && ck_word("error-functional") && ck_tr_line() && ck_word("version") && ck_word("1") && ck_tr_line() &&
+        (source=ck_la_source_text(&work)) && (answer=ck_ls_named_text(&work,"answer",0)) && ck_word("method"))
+        method=ck_word("instance")?'i':ck_word("uniform")?'u':ck_word("divided")?'d':0;
+    int width=0;
+    if (!method || !ck_tr_line() || !ck_word("scale") || !ck_tr_int(&power,-64,64) || !ck_tr_int(&copies,0,8) || !ck_tr_line() ||
+        !ck_nu_ef_numbers("point",given,CK_NU_EF_LETTERS,&points) || !ck_nu_ef_numbers("cuts",q->cut,CK_NU_EF_CUTS,&q->cuts) ||
+        !ck_word("mixes") || !ck_tr_int(&q->mixes,0,CK_NU_EF_MIXES) || !ck_tr_line()) {
+        ck_reject("the certificate of the error formula is malformed");
+        goto done;
+    }
+    for (int m=0;m<q->mixes;m++) {
+        if (!ck_nu_ef_numbers("mix",q->mix[m],CK_NU_EF_FORMS,&width)) { ck_reject("a combination of conditions is malformed");goto done; }
+        for (int i=0;i<width;i++) if (ck_num_sign(q->mix[m][i])<0) { ck_reject("a combination of conditions has a negative coefficient");goto done; }
+        for (int i=width;i<CK_NU_EF_FORMS;i++) q->mix[m][i]=ck_num_int(0);
+    }
+    for (int i=1;i<q->cuts;i++) if (ck_num_cmp(q->cut[i-1],q->cut[i])>0) { ck_reject("the cuts are not in order");goto done; }
+    if (!ck_word("end") || !ck_tr_line()) { ck_reject("the certificate of the error formula does not end");goto done; }
+    ck_expect_theorem(expected,source,answer);
+    /* \left e \right non cambiano il significato. */
+    if (!(plain=ck_la_alloc(&work,strlen(source)+1,1))) goto done;
+    char *to=plain;
+    for (const char *p=source;*p;) {
+        int skip=ck_la_command_at(p,"\\left")?5:ck_la_command_at(p,"\\right")?6:0;
+        if (skip) p+=skip;else *to++=*p++;
+    }
+    *to=0;
+    q->scan.at=plain;
+    if (ck_nu_ambiguous(q->scan,plain)) { ck_reject("a power or a mixed number is ambiguous");goto done; }
+    if (!ck_nu_ef_statement(q)) { ck_reject("the statement is not about the error of a linear formula");goto done; }
+    if (!ck_nu_ef_defined(q)) { ck_reject("a divisor of the error formula may vanish");goto done; }
+    /* I numeri del punto vanno alle lettere che si vedono, nell'ordine. */
+    for (int i=0;i<q->letters;i++) {
+        value[i]=ck_num_int(i==q->top-1);
+        if (q->letter[i].kind && q->letter[i].kind!='d') { if (room<points) value[i]=given[room];room++; }
+    }
+    if (method!='d' && !(method=='u' && !q->asked) && room!=points) { ck_reject("the point does not have one number for each letter");goto done; }
+    if (q->asked) {
+        /* Con le condizioni vuote ogni costante andrebbe bene. */
+        if (method!='u' || !ck_nu_ef_allowed(q,value)) { ck_reject("the request is not decided by this certificate");goto done; }
+        w=(CkNuWeight){0};
+        int read=ck_nu_ef_uniform(q,power,copies,&w,&c);
+        /* Con la costante zero la risposta è "falso" quando il nucleo non è
+         * nullo: qui conta il nucleo, letto fino in fondo. */
+        if (ck_status==CK_ACCEPTED && !read && !w.plus && !w.minus) ck_reject("the kernel of the request was not found");
+        if (ck_status==CK_ACCEPTED && !ck_nu_ef_answered(q,&w,c,answer)) ck_reject("the best constant is not the written one");
+        goto done;
+    }
+    if (method=='i') truth=ck_nu_ef_instance(q,value);
+    else truth=(method=='u'?ck_nu_ef_uniform(q,power,copies,&w,&c):ck_nu_ef_divided(q))?1:-1;
+    if (truth==1 && method=='i' && room) truth=-1;
+    if (ck_status==CK_ACCEPTED && (truth<0 || strcmp(answer,truth?"true":"false"))) ck_reject("the error formula does not give the stated answer");
+done:
+    free(q);free(source);free(answer);free(plain);
+    *text=ck_cursor;
+    *why=ck_reason;
+    CkAnswer status=ck_status;
+    ck_finish();
+    return status;
+}
+
+/* =============================================================================
  * 322. ASSIOMI DEGLI APERTI SU CLASSI DI CARDINALITÀ
  * =============================================================================
  *
@@ -185339,6 +186534,9 @@ static CkAnswer ck_check_request(const char **text,const char **why,long long st
     static const char graph_header[]="certificate finite-graph";
     if (!strncmp(start,graph_header,sizeof graph_header-1) && isspace((unsigned char)start[sizeof graph_header-1]))
         return ck_finite_graph(text,why,steps,expected);
+    static const char error_header[]="certificate error-functional";
+    if (!strncmp(start,error_header,sizeof error_header-1) && isspace((unsigned char)start[sizeof error_header-1]))
+        return ck_error_functional(text,why,steps,expected);
     static const char steps_header[]="certificate step-sequences";
     if (!strncmp(start,steps_header,sizeof steps_header-1) && isspace((unsigned char)start[sizeof steps_header-1]))
         return ck_step_sequences(text,why,steps,expected);

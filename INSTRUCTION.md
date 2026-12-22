@@ -13553,6 +13553,67 @@ a book can mean something else by them.
 conclusion names. The checker reads the statement with its own reader and
 carries out every step again.
 
+### 5.47b The error of a formula for every function: quadrature, differences, interpolation
+
+Chapter 452 decides statements about every function of class `C^{k}` on an
+interval: how far a formula built from values, derivatives and integrals of `f`
+can be from the quantity it replaces. The engine knows no rule by name.
+
+~~~latex
+\forall a,b \in \mathbb{R}\ (a<b \implies \forall f \in C^{2}([a,b])\ \exists \xi \in [a,b]\ (\int_{a}^{b} f(x)\,dx-\frac{b-a}{2}(f(a)+f(b)) = -\frac{(b-a)^{3}}{12}f''(\xi)))
+\forall x \in \mathbb{R}\ \forall h \in (0,+\infty)\ \forall f \in C^{4}([x-h,x+h])\ \forall M \in \mathbb{R}\ ((\forall t \in [x-h,x+h]\ (|f^{(4)}(t)| \le M)) \implies |\frac{f(x+h)-2f(x)+f(x-h)}{h^{2}}-f''(x)| \le \frac{Mh^{2}}{12})
+\forall a,b \in \mathbb{R}\ \forall n \in \mathbb{N}\ (a<b \implies \forall f \in C^{1}([a,b])\ \forall M \in \mathbb{R}\ ((\forall t \in [a,b]\ (|f'(t)| \le M)) \implies |\int_{a}^{b} f(x)\,dx-\frac{b-a}{n}\sum_{i=0}^{n-1} f(a+i\frac{b-a}{n})| \le \frac{(b-a)^{2}M}{2n}))
+\forall f \in C^{2}([0,1])\ ((\forall t \in [0,1]\ (f''(t) \ge 0)) \implies f(\frac{1}{2}) \le \int_{0}^{1} f(x)\,dx)
+\{c \in \mathbb{R} \mid \forall f \in C^{1}([0,1])\ \exists \xi \in [0,1]\ (\int_{0}^{1} f(x)\,dx-f(\frac{1}{2}) = cf'(\xi))\}
+~~~
+
+The first four are `PROVED`. The last is a request, and the answer is `SOLVED`
+with `\emptyset`: no constant works.
+
+**The four conclusions.** Write `E(f)` for an expression that is linear in `f`,
+and `k` for the order of the derivative in the statement.
+
+- `|E(f)| \le cM`, where `|f^{(k)}(t)| \le M` for every `t` of the interval. `M` is
+  a letter under `\forall` or a number. The conclusion can also be
+  `|E(f)| \le c\max_{t \in [a,b]}|f^{(k)}(t)|`, over the whole closed interval.
+- `\exists \xi \in J\ (E(f) = c f^{(k)}(\xi))`.
+- `E(f) \ge 0`, or `\le 0`, where `f^{(k)}(t) \ge 0` for every `t`.
+- `E(f) = 0`, where `f^{(k)}(t) = 0` for every `t`: the formula is exact on the
+  polynomials of degree less than `k`.
+
+Either side of the comparison may contain a part of `E(f)`. The hypothesis on the
+derivative must stand in its own parentheses, and nothing may follow it there,
+because `\forall t \in J\ (|f'(t)| \le M \implies \ldots)` says something else.
+An absolute value without `f`, such as `|x-x_{0}|`, can stand only in the constant
+of a bound.
+
+**The quantifiers before the function** name real letters, in `\mathbb{R}`, in
+`\mathbb{R}_{>0}` or in an interval, and at most one natural number `n`.
+Conditions such as `a<b`, `h>0`, `x_{0}<x_{1}<x_{2}` or `h = \frac{b-a}{n}` stand
+in the premise of an `\implies`. The domain of the function is `\mathbb{R}` or a
+closed interval, and must contain every point where `f` is used.
+
+**The expression** is a combination of `f(p)`, `f'(p)`, `f^{(m)}(p)` with `m<k`,
+of `\int_{p}^{q} g(x)f(x)\,dx` with a polynomial `g`, and of sums
+`\sum_{i=0}^{n-1} f(a+ih)`. The points `p`, `q` and the coefficients are rational
+expressions of the letters, and every divisor must have a definite sign under the
+conditions.
+
+**What a verdict means.** Peano's theorem writes such an error as
+`\int K(t)f^{(k)}(t)\,dt`, where the kernel `K` is a polynomial between two nodes.
+The bound holds exactly if `\int|K| \le c`, the form with `\xi` exactly if `K` has
+one sign and `c = \int K`, the sign exactly if `K \ge 0`. So a statement that fails
+is `FALSE`, and the counterexample is a function that the theorem gives, at the
+values of the letters written in the certificate. The checker (certificate
+`error-functional`) reads the statement again and computes the kernel from the
+nodes on the other side of `t`.
+
+**Requests.** `\min\{C \in \mathbb{R} \mid \ldots\}` asks for the best constant of a
+bound, `\{C \in \mathbb{R} \mid \ldots\}` for every constant. The answer must be a
+rational number, so a request is refused when the kernel changes sign at an
+irrational point. A bound with such a kernel is still decided, unless it is very
+close to the integral of `|K|`.
+
 ### 5.48 Fourier analysis
 
 Fourier coefficients, Fourier series and the sums they give are written
@@ -14018,6 +14079,11 @@ expected verdict is `UNSUPPORTED` or `NOT PROVED`.
   given by an implicit equation is outside chapter 451. At most 20000 steps
   are taken. A requested value needs at most 127 written digits, and a
   comparison closer than 3072 bits can separate stays `NOT PROVED`.
+- **Errors of formulas** (section 5.47b) need rational nodes and weights:
+  Gauss nodes such as `\frac{1}{\sqrt{3}}`, a best constant that is a radical, as
+  for interpolation at three equally spaced nodes, a formula that is not linear
+  in the function, and a bound that uses two derivatives at once are outside
+  chapter 452. More than one natural number in the premise is not read.
 - **Equivalent writings** (section 4.5) cover only the steps listed there.
   The absolute value of an expression that is not affine, or that may be
   undefined, is not split into cases; a non-strict condition such as
