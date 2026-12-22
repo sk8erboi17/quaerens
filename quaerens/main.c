@@ -4,6 +4,8 @@
  *
  * COSA FA
  *
+ * Due generatori positivi bastano a descrivere per esponenti primi
+ * gli ideali interi e gli invarianti dei gruppi ciclici di 474.
  * L'ordine dell'immagine di 1 determina il nucleo di una mappa
  * additiva da un gruppo ciclico a un prodotto di anelli residui (473).
  * Alle radici reali la riduzione per fattori conserva i domini (472).
@@ -1226,6 +1228,7 @@
  *       un intero che sta in un angolo solo (290b)
  *   58. Casi, testimoni e composizione delle prove locali (con 18n-4,
  *       18n-5 e 18p-261: gli interi dove un divisore si annulla)
+ *  474. Identita' fra ideali principali e invarianti ciclici.
  *  473. Omomorfismi da un gruppo ciclico e nuclei.
  *  472. Identita' razionali alle radici reali di un polinomio.
  *  471. Chiusura dei sottocampi reali, gradi, basi e inclusioni.
@@ -28544,6 +28547,139 @@ static int al_read_map(const char *source,AlMap *m) {
         if(!al_read_modulus(&domain) || domain!=m->source)return 0;
     }
     return token.kind==T_END && !syntax_error && !failure;
+}
+
+/* 474a. Una formula su due interi positivi. Il tipo distingue un numero,
+ * un ideale specificato da un generatore positivo e un gruppo ciclico
+ * specificato dal suo ordine. Solo fra gruppi si usa l'isomorfismo. */
+typedef enum { AL_SCALAR, AL_IDEAL, AL_GROUP } AlSort;
+
+/* Operazioni scritte, prima di interpretarle sugli esponenti primi.
+ * Le prime tre sono foglie. Il tipo distingue i due prodotti. */
+typedef enum { AL_FIRST, AL_SECOND, AL_ONE, AL_GCD, AL_LCM, AL_MUL, AL_QUOT,
+               AL_SUM, AL_MEET, AL_COLON, AL_CHAR, AL_HOM } AlOp;
+
+/* Un termine in ordine postfisso. I figli precedono sempre il padre. */
+typedef struct {
+    AlSort sort;        /* Tipo del risultato, compreso il suffisso Z. */
+    AlOp op;            /* Operazione alla radice. */
+    int left,right;     /* Indici dei figli, -1 per le foglie. */
+    int value;          /* Esponente alla valutazione corrente. */
+} AlTerm;
+
+/* Un'uguaglianza o un'equivalenza fra due uguaglianze. I termini
+ * nell'array sono posseduti dalla formula e non condividono foglie. */
+typedef struct {
+    int name[2];        /* Lettere distinte, nell'ordine del quantificatore. */
+    AlTerm *term;       /* Alberi dei membri in ordine di lettura. */
+    size_t room;        /* Capacita' in termini. */
+    int count,leaves;   /* Termini usati e occorrenze di lettere o di 1. */
+    int side[4],sides;  /* Indici delle radici e numero di membri, 2 o 4. */
+} AlPrincipal;
+
+/* Consuma la parentesi nel verso richiesto, senza accettare una graffa. */
+static int al_parenthesis(int opening) {
+    if(token.kind!=(opening?T_OPEN:T_CLOSE))return 0;
+    next_token();
+    return 1;
+}
+
+/* Legge un termine e restituisce il suo indice, -1 per tipo errato o
+ * testo incompleto. Il suffisso Z si applica al numero appena concluso.
+ * Un indice di gruppo deve essere uno scalare, anche se composto. */
+static int al_read_term(AlPrincipal *p,int depth) {
+    if(depth>200 || syntax_error || failure)return -1;
+    AlTerm t={.sort=AL_SCALAR,.left=-1,.right=-1};
+    const char *end;
+    if(sm_take_letter(p->name[0]))t.op=AL_FIRST;
+    else if(sm_take_letter(p->name[1]))t.op=AL_SECOND;
+    else if(token.kind==T_NUM && token.digits==1 && token.value==1){
+        t.op=AL_ONE;
+        next_token();
+    }else if(is_command("mathbb")){
+        if(!al_domain('Z') || !sm_take_char('_') || !sm_take_char('{'))return -1;
+        int idx=al_read_term(p,depth+1);
+        if(idx<0 || p->term[idx].sort!=AL_SCALAR || !sm_take_char('}'))return -1;
+        p->term[idx].sort=AL_GROUP;
+        return idx;
+    }else{
+        /* Le firme fissano tipi e separatori. Il prodotto e' il solo
+         * operatore infisso che ammette anche due numeri. */
+        AlSort input=AL_SCALAR;
+        int infix=0;
+        if(sm_take_command("frac"))t.op=AL_QUOT;
+        else if(sm_take_command("gcd"))t.op=AL_GCD;
+        else if((end=operator_word_ahead("lcm"))){
+            t.op=AL_LCM;
+            cursor=end;
+            next_token();
+        }else if((end=operator_word_ahead("char"))){
+            t.op=AL_CHAR;
+            input=AL_GROUP;
+            cursor=end;
+            next_token();
+        }else if(is_command("mathrm") && !strncmp(cursor,"{Hom}",5)){
+            t.op=AL_HOM;
+            input=t.sort=AL_GROUP;
+            cursor+=5;
+            next_token();
+        }else if(token.kind==T_OPEN)infix=1;
+        else return -1;
+
+        if(t.op==AL_QUOT?!sm_take_char('{'):!al_parenthesis(1))return -1;
+        t.left=al_read_term(p,depth+1);
+        if(t.left<0)return -1;
+        if(infix){
+            input=t.sort=p->term[t.left].sort;
+            if(input==AL_GROUP)return -1;
+            if(sm_take_command("cdot"))t.op=AL_MUL;
+            else if(input!=AL_IDEAL)return -1;
+            else if(sm_take_char('+'))t.op=AL_SUM;
+            else if(sm_take_command("cap"))t.op=AL_MEET;
+            else if(sm_take_char(':'))t.op=AL_COLON;
+            else return -1;
+        }else if(t.op==AL_QUOT){
+            if(!sm_take_char('}') || !sm_take_char('{'))return -1;
+        }else if(t.op==AL_CHAR?!sm_take_command("times"):!sm_take_char(','))return -1;
+        t.right=al_read_term(p,depth+1);
+        if(t.right<0 || p->term[t.left].sort!=input || p->term[t.right].sort!=input)return -1;
+        if(t.op==AL_CHAR && (p->term[t.left].op==AL_HOM || p->term[t.right].op==AL_HOM))return -1;
+        if(t.op==AL_QUOT?!sm_take_char('}'):!al_parenthesis(0))return -1;
+    }
+    if(t.sort==AL_SCALAR && is_command("mathbb")){
+        if(!al_domain('Z'))return -1;
+        t.sort=AL_IDEAL;
+    }
+    if(!work_reserve((void**)&p->term,&p->room,p->count+1,sizeof t))return -1;
+    if(t.left<0)p->leaves++;
+    p->term[p->count]=t;
+    return p->count++;
+}
+
+/* Richiede l'intera formula con i due legami positivi e confronti
+ * omogenei. Anche se la lettura fallisce il chiamante libera term. */
+static int al_read_principal(const char *source,AlPrincipal *p) {
+    cursor=source;
+    next_token();
+    if(!sm_take_command("forall"))return 0;
+    for(int i=0;i<2;i++){
+        if(i && !sm_take_char(','))return 0;
+        if(token.kind!=T_LETTER || token.ch<'a' || token.ch>'z' || token.ch=='i')return 0;
+        p->name[i]=token.ch;
+        next_token();
+    }
+    if(p->name[0]==p->name[1] || !sm_take_command("in") || !al_domain('N') || !al_parenthesis(1))return 0;
+    do{
+        int a=al_read_term(p,0);
+        if(a<0)return 0;
+        AlSort sort=p->term[a].sort;
+        if(sort==AL_GROUP?!sm_take_command("cong"):!sm_take_char('='))return 0;
+        int b=al_read_term(p,0);
+        if(b<0 || p->term[b].sort!=sort)return 0;
+        p->side[p->sides++]=a;
+        p->side[p->sides++]=b;
+    }while(p->sides==2 && sm_take_command("iff"));
+    return al_parenthesis(0) && token.kind==T_END && !failure && !syntax_error;
 }
 
 /* anello := \mathbb{Z}_{n} [ '[' x ']' [ '/' '(' termine ')' ] ], con il
@@ -294367,6 +294503,111 @@ done:
 }
 
 /* =============================================================================
+ * 474. IDENTITA' FRA IDEALI PRINCIPALI E INVARIANTI CICLICI
+ * =============================================================================
+ * In Z il generatore positivo della somma e' il mcd (Bezout), quello
+ * dell'intersezione il minimo comune multiplo, quello del prodotto il
+ * prodotto dei generatori. Il quoziente (aZ:bZ) richiede a | xb.
+ * Passando agli esponenti di un primo, queste operazioni diventano
+ * minimo, massimo, somma e differenza troncata a zero. Una frazione
+ * di numeri, invece, richiede la differenza non negativa per ogni primo.
+ *
+ * La caratteristica del prodotto e' il minimo multiplo che annulla
+ * entrambe le unita'. Per le mappe additive da Z/a a Z/b, posto
+ * d=mcd(a,b), l'immagine di 1 puo' essere ogni multiplo di b/d
+ * modulo b, perche' b | ac equivale a b/d | c. Queste immagini
+ * formano un gruppo ciclico di ordine d per addizione punto per punto.
+ */
+
+/* Calcola gli esponenti dal basso. Con al piu' MAX_FORMULA foglie
+ * ciascun esponente e' limitato da 2 MAX_FORMULA^2. Rifiuta una
+ * frazione non intera anche in un confronto gia' smentito altrove. */
+static int al_principal_at(AlPrincipal *p,int x,int y,int *truth) {
+    AlTerm *v=p->term;
+    for(int i=0;i<p->count;i++){
+        AlTerm *t=&v[i];
+        int a=t->left<0?0:v[t->left].value;
+        int b=t->right<0?0:v[t->right].value;
+        switch(t->op){
+            case AL_FIRST: t->value=x;break;
+            case AL_SECOND: t->value=y;break;
+            case AL_ONE: t->value=0;break;
+            case AL_SUM: case AL_GCD: case AL_HOM: t->value=a<b?a:b;break;
+            case AL_MEET: case AL_LCM: case AL_CHAR: t->value=a>b?a:b;break;
+            case AL_MUL: t->value=a+b;break;
+            case AL_COLON: t->value=a>b?a-b:0;break;
+            case AL_QUOT:
+                if(a<b)return 0;
+                t->value=a-b;
+                break;
+        }
+    }
+    int first=v[p->side[0]].value==v[p->side[1]].value;
+    *truth=p->sides==2?first:first==(v[p->side[2]].value==v[p->side[3]].value);
+    return 1;
+}
+
+/* Con L foglie ogni ramo e' lineare omogeneo con coefficienti interi
+ * di modulo al piu' L: somma e sottrazione uniscono sottoalberi disgiunti,
+ * minimo e massimo scelgono un ramo. Vale anche per le differenze che
+ * decidono i confronti. Ogni frontiera nel quadrante e' dunque un raggio
+ * con direzione primitiva limitata da L, inclusi gli assi. La somma
+ * di due direzioni consecutive cade nel settore aperto fra esse: basta
+ * controllare le direzioni primitive fino a 2L. All'origine tutti i
+ * termini valgono zero. Se i due confronti coincidono per ogni primo,
+ * anche le loro congiunzioni sui primi coincidono. Se differiscono,
+ * bastano due potenze dello stesso primo per smentire l'equivalenza. */
+static int al_principal_identity(const char *source,Verdict *verdict) {
+    if(!strstr(source,"\\mathbb{Z}") || !strstr(source,"\\mathbb{N}") ||
+       !strstr(source,"\\forall") || strlen(source)>MAX_FORMULA)return 0;
+    failure=syntax_error=NULL;
+    AlPrincipal p={0};
+    int ok=0,truth=1,wx=0,wy=0;
+    if(!al_read_principal(source,&p))goto done;
+    int bound=2*p.leaves;
+    for(int x=0;x<=bound;x++)for(int y=0;y<=bound;y++){
+        if(!qa_work(1))goto done;
+        if(rg_gcd(x,y)!=1)continue;
+        int holds;
+        if(!qa_work(p.count) || !al_principal_at(&p,x,y,&holds))goto done;
+        if(!holds && truth){truth=0;wx=x;wy=y;}
+    }
+
+    /* Solo il controllo indipendente autorizza il verdetto. */
+    certificate_length=certificate_broken=0;
+    cert_add("certificate principal-identity\nversion 1\n");
+    series_certificate_text("source",source);
+    cert_add("bound %d\n",bound);
+    if(!al_check(source,truth))goto done;
+    proof_reset();
+    int ideals=0,hom=0,characteristic=0;
+    for(int i=0;i<p.count;i++){
+        ideals|=p.term[i].sort==AL_IDEAL;
+        hom|=p.term[i].op==AL_HOM;
+        characteristic|=p.term[i].op==AL_CHAR;
+    }
+    if(ideals)proof_add("Use positive generators. Sums give the gcd by Bezout, intersections the lcm, "
+                        "and products multiply generators. The colon requires $a\\mid xb$ for $x\\in(a\\mathbb{Z}:b\\mathbb{Z})$. ");
+    if(hom)proof_add("For orders $a,b$ put $d=\\gcd(a,b)$. The images of one are precisely the multiples "
+                     "of $b/d$ modulo $b$, a cyclic group of order $d$ under addition. ");
+    if(characteristic)proof_add("The characteristic is the least positive multiple killing both units. ");
+    proof_add("At each prime use minimum for gcd, maximum for lcm and addition for multiplication. "
+              "With %d leaves every boundary ray has primitive coordinates at most %d. "
+              "Sums of adjacent rays cover the intervening sign patterns, so coordinates up to %d suffice. ",
+              p.leaves,p.leaves,bound);
+    if(!truth)proof_add("Take $%c=2^{%d}$ and $%c=2^{%d}$.",p.name[0],wx,p.name[1],wy);
+    else if(p.sides==4)proof_add("The two comparisons agree prime by prime, hence globally.");
+    else proof_add("All prime exponents agree.");
+    *verdict=(Verdict){.outcome=truth?PROVED:REFUTED,.method="by prime exponents of positive generators",
+                       .proof=proof_text,.certificate=certificate_text};
+    ok=1;
+done:
+    free(p.term);
+    failure=syntax_error=NULL;
+    return ok;
+}
+
+/* =============================================================================
  * 300. MATRICI CON COSTANTI IRRAZIONALI, TRASCENDENTI E FUNZIONI
  * =============================================================================
  * Un solo campo di lavoro per entrate come \sqrt{2}, \sqrt[3]{4},
@@ -327176,6 +327417,7 @@ static Verdict prove_core_body(const Item *item) {
         if (prove_sparse_real(formula,&algebraic_value)) return nfd_route("sparse real arithmetic (chapter 198h)","sums and products of real monomials with domain guards",algebraic_value);
         if (prove_real_congruence(formula,&algebraic_value)) return nfd_route("real equality saturation (chapter 198j)","compositions of real operators with explicit domain guards",algebraic_value);
         if (prove_wide_rational_order(formula,&algebraic_value)) return nfd_route("exact rational comparison","a closed order relation over defined rationals",algebraic_value);
+        if (al_principal_identity(formula,&algebraic_value)) return nfd_route("prime exponents (chapter 474)","two positive generators, integer ideals and cyclic invariants",algebraic_value);
         if (al_cyclic_map(formula,&algebraic_value)) return nfd_route("cyclic maps (chapter 473)","a map into residue rings or a complete list of ring homomorphisms",algebraic_value);
         if (al_root_identity(formula,&algebraic_value)) return nfd_route("real algebraic roots (chapter 472)","a rational identity at every eligible real root of a polynomial",algebraic_value);
         if (al_prove(formula,&algebraic_value)) return nfd_route("real number fields (chapters 470 and 471)","rational independence and generated fields of real radical expressions",algebraic_value);

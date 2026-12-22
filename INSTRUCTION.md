@@ -9035,6 +9035,39 @@ vanishes on that component. The cyclic-map certificate records the
 period or the total number of maps. The checker recomputes these
 properties from the original statement.
 
+#### Integer ideals and cyclic invariants (chapter 474)
+
+Quantify two distinct lowercase letters other than i over the positive
+integers. Write one equality or an equivalence of two equalities. Use
+isomorphism for cyclic groups. The statement must contain an ideal
+or a residue group. The notation includes modulus one here.
+
+~~~latex
+\forall m,n\in\mathbb{N}\ ((m\mathbb{Z}:n\mathbb{Z})=\frac{m}{\gcd(m,n)}\mathbb{Z})
+\forall m,n\in\mathbb{N}\ ((m\mathbb{Z}\cdot n\mathbb{Z})=(m\mathbb{Z}\cap n\mathbb{Z})\iff\gcd(m,n)=1)
+\forall m,n\in\mathbb{N}\ (\operatorname{char}(\mathbb{Z}_{m}\times\mathbb{Z}_{n})=\operatorname{lcm}(m,n))
+\forall m,n\in\mathbb{N}\ (\mathrm{Hom}(\mathbb{Z}_{m},\mathbb{Z}_{n})\cong\mathbb{Z}_{\gcd(m,n)})
+~~~
+
+Positive scalar terms use the bound letters, one, gcd, lcm, a
+parenthesized product with `\cdot`, or a fraction with braced operands.
+Every fraction must be integral on the entire domain. The characteristic
+of a product of two residue rings is a scalar. Append `\mathbb{Z}` to
+a scalar to form an ideal. Parenthesize each ideal sum, intersection,
+product or colon. The colon takes all integers whose multiples of the
+second ideal lie in the first. Group terms use a braced scalar subscript
+on `\mathbb{Z}` or the additive Hom of two cyclic group terms, with pointwise
+addition. Compare only members of the same type.
+
+For each prime the exponents are homogeneous piecewise linear functions
+of two nonnegative integers. With L leaves the primitive directions where
+a comparison can change have coordinates at most L. The sum of adjacent
+directions represents the signs between them. The principal-identity
+certificate records twice the leaf count. The checker derives the bound
+again and examines the entire square up to that bound. A disagreement
+gives a counterexample using powers of two. Unsupported syntax, an unsafe
+fraction or exhausted work cannot produce a certificate under this rule.
+
 ### 5.17 Inductive datatypes
 
 Lists, trees, unary numbers and the lemmas proved about them by structural

@@ -232,6 +232,39 @@ A number is shown algebraic by the polynomial it is a root of, written as the eq
 \item $\displaystyle (\sqrt{5 - 2\sqrt{6}})^{4} - 10(\sqrt{5 - 2\sqrt{6}})^{2} + 1 = 0$
 \end{enumerate}
 
+% FILE: principal_identities
+\subsection{Integer ideals, characteristic and cyclic groups}
+Franciosi--de Giovanni 4.1.51 and 4.1.61 use the positive generators
+of ideals, with the colon denoting the ideal quotient. In 4.3.24 the
+ring product includes the one-element case. In 3.4.43 the homomorphisms
+are additive, with pointwise addition. The last controls change operations,
+omit coprimality or use a fraction that need not be integral.
+Expect eight proofs, six refutations and one unsupported input.
+\begin{enumerate}
+% 4.1.51
+\item $\displaystyle \forall m,n\in\mathbb{N}\ ((m\mathbb{Z}+n\mathbb{Z})=\gcd(m,n)\mathbb{Z})$
+% 4.1.51
+\item $\displaystyle \forall m,n\in\mathbb{N}\ ((m\mathbb{Z}\cap n\mathbb{Z})=\operatorname{lcm}(m,n)\mathbb{Z})$
+% 4.1.51
+\item $\displaystyle \forall m,n\in\mathbb{N}\ ((m\mathbb{Z}\cdot n\mathbb{Z})=(m\cdot n)\mathbb{Z})$
+% 4.1.51
+\item $\displaystyle \forall m,n\in\mathbb{N}\ ((m\mathbb{Z}\cdot n\mathbb{Z})=(m\mathbb{Z}\cap n\mathbb{Z})\iff\gcd(m,n)=1)$
+% 4.1.61
+\item $\displaystyle \forall m,n\in\mathbb{N}\ ((m\mathbb{Z}:n\mathbb{Z})=\frac{m}{\gcd(m,n)}\mathbb{Z})$
+% 4.3.24
+\item $\displaystyle \forall m,n\in\mathbb{N}\ (\operatorname{char}(\mathbb{Z}_{m}\times\mathbb{Z}_{n})=\operatorname{lcm}(m,n))$
+% 3.4.43
+\item $\displaystyle \forall m,n\in\mathbb{N}\ (\mathrm{Hom}(\mathbb{Z}_{m},\mathbb{Z}_{n})\cong\mathbb{Z}_{\gcd(m,n)})$
+\item $\displaystyle \forall a,b\in\mathbb{N}\ (((a\mathbb{Z}:b\mathbb{Z})\cdot b\mathbb{Z})=(a\mathbb{Z}\cap b\mathbb{Z}))$
+\item $\displaystyle \forall m,n\in\mathbb{N}\ ((m\mathbb{Z}+n\mathbb{Z})=\operatorname{lcm}(m,n)\mathbb{Z})$
+\item $\displaystyle \forall m,n\in\mathbb{N}\ ((m\mathbb{Z}\cdot n\mathbb{Z})=(m\mathbb{Z}\cap n\mathbb{Z}))$
+\item $\displaystyle \forall m,n\in\mathbb{N}\ ((n\mathbb{Z}:m\mathbb{Z})=\frac{m}{\gcd(m,n)}\mathbb{Z})$
+\item $\displaystyle \forall m,n\in\mathbb{N}\ (\operatorname{char}(\mathbb{Z}_{m}\times\mathbb{Z}_{n})=(m\cdot n))$
+\item $\displaystyle \forall m,n\in\mathbb{N}\ (\mathrm{Hom}(\mathbb{Z}_{m},\mathbb{Z}_{n})\cong\mathbb{Z}_{\operatorname{lcm}(m,n)})$
+\item $\displaystyle \forall x,y\in\mathbb{N}\ (\gcd(x,(y\cdot y))\mathbb{Z}=\gcd(x,y)\mathbb{Z})$
+\item $\displaystyle \forall m,n\in\mathbb{N}\ ((m\mathbb{Z}:n\mathbb{Z})=\frac{m}{n}\mathbb{Z})$
+\end{enumerate}
+
 % FILE: cyclic_maps
 \subsection{Maps from cyclic groups and residue rings}
 Franciosi--de Giovanni 3.4.31--32 and 4.3.10--11, 13--14.

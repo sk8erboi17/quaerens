@@ -4,6 +4,8 @@
  *
  * COSA FA
  *
+ * Il capitolo 474 certifica identita' o confutazioni per ogni coppia
+ * di interi positivi, compresa l'integralita' delle frazioni usate.
  * Il capitolo 473 certifica il valore di verita' delle proprieta'
  * richieste alla mappa ciclica, compreso il nucleo se dichiarato,
  * oppure l'uguaglianza con l'insieme di tutti gli omomorfismi di anelli.
@@ -2208,6 +2210,7 @@
  *       sorgente di una tabella dei segni (277a-1).
  *  278. Una richiesta risolta a pezzi.
  *  240. Serie: dominio originale, criteri logaritmici, Dirichlet e Stirling
+ *  474. Identita' su due generatori positivi.
  *  473. Mappe cicliche, minimo periodo e completezza.
  *  472. Identita' razionali alle radici reali ammesse.
  *  471. Spazi generati e uguaglianza di sottocampi reali.
@@ -123768,6 +123771,160 @@ done:
 }
 
 /* =============================================================================
+ * 474. IDENTITA' SU DUE GENERATORI POSITIVI
+ * =============================================================================
+ * A ogni primo l'ideale aZ impone una soglia di divisibilita'.
+ * La somma sceglie la soglia minore (Bezout), l'intersezione la
+ * maggiore e il prodotto le somma. Nel colon si chiede v(x)+v(b)
+ * almeno v(a), quindi la soglia minima e' max(0,v(a)-v(b)).
+ * Nel prodotto di due anelli residui l'ordine dell'unita' additiva
+ * e' il minimo comune multiplo degli ordini delle componenti.
+ * Hom(Z/a,Z/b) si identifica tramite l'immagine di 1 col sottogruppo
+ * dei multipli di b/mcd(a,b) modulo b: sono esattamente i c con b|ac.
+ * E' ciclico di ordine mcd(a,b), anche quando questo vale uno.
+ */
+
+/* Lo stesso esponente descrive un numero, un generatore d'ideale
+ * o l'ordine di un gruppo ciclico. Il tipo impedisce confronti misti. */
+typedef enum { CK_AL_NUMBER, CK_AL_IDEAL, CK_AL_CYCLIC, CK_AL_HOM } CkAlKind;
+
+/* Una rilettura della sorgente per una coppia di esponenti primi.
+ * La memoria del testo e del bilancio appartiene al chiamante. */
+typedef struct {
+    CkLaSource input;    /* Cursore nella formula, senza sostituzioni. */
+    int first,second;    /* Lettere distinte della quantificazione. */
+    int x,y;             /* Esponenti assegnati, fra zero e il limite. */
+    int leaves;          /* Occorrenze delle lettere e della costante 1. */
+} CkAlPoint;
+
+/* Rilegge un termine e ne restituisce tipo ed esponente. Ogni
+ * frazione deve avere esponente non negativo prima di procedere. */
+static int ck_al_power(CkAlPoint *p,int depth,CkAlKind *kind,int *value) {
+    CkLaSource *s=&p->input;
+    if(depth>CK_N_DEPTH){ck_unsupported("principal term too deep");return 0;}
+    *kind=CK_AL_NUMBER;
+    int a,b;
+    CkAlKind left,right;
+    ck_la_space(s);
+    if(*s->at==p->first || *s->at==p->second || *s->at=='1'){
+        *value=*s->at==p->first?p->x:*s->at==p->second?p->y:0;
+        p->leaves++;
+        s->at++;
+        if(!ck_la_spend(s->work,1))return 0;
+    }else if(ck_la_take(s,"\\mathbb{Z}")){
+        if(!ck_la_expect(s,"_") || !ck_la_expect(s,"{") ||
+           !ck_al_power(p,depth+1,&left,value) || left!=CK_AL_NUMBER || !ck_la_expect(s,"}"))return 0;
+        *kind=CK_AL_CYCLIC;
+        return 1;
+    }else if(ck_la_take(s,"\\frac")){
+        if(!ck_la_expect(s,"{") || !ck_al_power(p,depth+1,&left,&a) || !ck_la_expect(s,"}") ||
+           !ck_la_expect(s,"{") || !ck_al_power(p,depth+1,&right,&b) || !ck_la_expect(s,"}") ||
+           left!=CK_AL_NUMBER || right!=CK_AL_NUMBER || b>a)return 0;
+        *value=a-b;
+    }else if(ck_la_take(s,"(")){
+        if(!ck_al_power(p,depth+1,&left,&a) || left>CK_AL_IDEAL)return 0;
+        int product=ck_la_take(s,"\\cdot");
+        if(!product && left!=CK_AL_IDEAL)return 0;
+        int sum=!product && ck_la_take(s,"+");
+        int meet=!product && !sum && ck_la_take(s,"\\cap");
+        if(!product && !sum && !meet && !ck_la_expect(s,":"))return 0;
+        if(!ck_al_power(p,depth+1,&right,&b) || left!=right || !ck_la_expect(s,")"))return 0;
+        *kind=left;
+        if(product)*value=a+b;
+        else if(sum)*value=a<b?a:b;
+        else if(meet)*value=a>b?a:b;
+        else *value=a>b?a-b:0;
+    }else{
+        int hom=ck_la_take(s,"\\mathrm{Hom}");
+        int ring=!hom && ck_la_take(s,"\\operatorname{char}");
+        int gcd=!hom && !ring && ck_la_take(s,"\\gcd");
+        if(!hom && !ring && !gcd && !ck_la_expect(s,"\\operatorname{lcm}"))return 0;
+        if(!ck_la_expect(s,"(") || !ck_al_power(p,depth+1,&left,&a) ||
+           !ck_la_expect(s,ring?"\\times":",") || !ck_al_power(p,depth+1,&right,&b) ||
+           !ck_la_expect(s,")"))return 0;
+        if(hom){
+            if(left<CK_AL_CYCLIC || right<CK_AL_CYCLIC)return 0;
+            *kind=CK_AL_HOM;
+        }else if(left!=right || left!=(ring?CK_AL_CYCLIC:CK_AL_NUMBER))return 0;
+        *value=hom || gcd?(a<b?a:b):(a>b?a:b);
+    }
+    if(*kind==CK_AL_NUMBER && ck_la_take(s,"\\mathbb{Z}"))*kind=CK_AL_IDEAL;
+    return 1;
+}
+
+/* Nel confronto di gruppi conta l'ordine, perche' entrambi ciclici.
+ * Ogni coppia riparte dal testo, senza riutilizzare i dati del motore. */
+static int ck_al_principal_at(CkAlPoint *p,const char *body,int x,int y,int *truth) {
+    CkLaSource *s=&p->input;
+    s->at=body;
+    p->x=x;
+    p->y=y;
+    p->leaves=0;
+    for(int i=0;i<2;i++){
+        CkAlKind left,right;
+        int a,b;
+        if(!ck_al_power(p,0,&left,&a) || !ck_la_expect(s,left>=CK_AL_CYCLIC?"\\cong":"=") ||
+           !ck_al_power(p,0,&right,&b))return 0;
+        if(left!=right && (left<CK_AL_CYCLIC || right<CK_AL_CYCLIC))return 0;
+        if(i)*truth=*truth==(a==b);
+        else *truth=a==b;
+        if(i || !ck_la_take(s,"\\iff"))break;
+    }
+    if(!ck_la_expect(s,")"))return 0;
+    ck_la_space(s);
+    return !*s->at;
+}
+
+/* Per induzione su un termine con L foglie, ogni ramo e' una forma
+ * lineare omogenea con coefficienti interi di modulo al piu' L. Una
+ * differenza fra due termini disgiunti ha lo stesso limite con la
+ * somma dei numeri di foglie. Vale per confronti, scelte di minimo
+ * e massimo, soglie del colon e condizioni di integrita'. Quindi ogni
+ * cambio di segno avviene su un raggio con vettore intero di coordinate
+ * fra 0 e L, assi compresi. Fra due raggi consecutivi c'e' la somma
+ * dei rispettivi vettori. Il quadrato fino a 2L copre tutti i segni.
+ * L'uguaglianza globale richiede tutti i primi. Un disaccordo puntuale
+ * basta anche contro l'equivalenza, scegliendo due potenze di 2:
+ * per gli altri primi si e' all'origine, dove ogni uguaglianza vale. */
+static CkAnswer ck_al_principal_check(const char **text,const char **why,long long budget,const CkExpected *expected) {
+    ck_begin(*text,budget);
+    CkLaWork w={(unsigned long long)ck_eval_limit,SIZE_MAX};
+    char *source=NULL;
+    long long bound;
+    int ok=0,truth=1,holds;
+    if(!ck_word("certificate") || !ck_word("principal-identity") || !ck_tr_line() ||
+       !ck_word("version") || !ck_word("1") || !ck_tr_line())goto done;
+    source=ck_la_source_text(&w);
+    if(!source)goto done;
+    /* La lunghezza limita anche i valori intermedi a 2 per 4096^2. */
+    if(strlen(source)>4096){ck_unsupported("principal identity too long");goto done;}
+    CkAlPoint p={.input={.at=source,.work=&w}};
+    CkLaSource *s=&p.input;
+    if(!ck_la_expect(s,"\\forall") || !ck_lu_letter(s,&p.first) || !ck_la_expect(s,",") ||
+       !ck_lu_letter(s,&p.second) || p.first<'a' || p.second<'a' || p.first==p.second ||
+       !ck_la_expect(s,"\\in") || !ck_la_expect(s,"\\mathbb{N}") || !ck_la_expect(s,"("))goto done;
+    const char *body=s->at;
+    if(!ck_al_principal_at(&p,body,0,0,&holds) || !holds ||
+       !ck_word("bound") || !ck_tr_ll(&bound,1,8192) || bound!=2*p.leaves || !ck_tr_line())goto done;
+    for(int x=0;x<=bound;x++)for(int y=0;y<=bound;y++){
+        if(!ck_al_principal_at(&p,body,x,y,&holds))goto done;
+        if(!holds)truth=0;
+    }
+    const char *result=truth?"true":"false";
+    if(!ck_word("result") || !ck_word(result) || !ck_tr_line() || !ck_word("end") || !ck_tr_line())goto done;
+    ck_expect_theorem(expected,source,result);
+    ok=ck_status==CK_ACCEPTED;
+done:
+    if(!ok && ck_status==CK_ACCEPTED)ck_reject("inconsistent principal identity or exponent bound");
+    *text=ck_cursor;
+    *why=ck_status==CK_ACCEPTED?"checked all prime exponent regions against the source":ck_reason;
+    free(source);
+    CkAnswer status=ck_status;
+    ck_finish();
+    return status;
+}
+
+/* =============================================================================
  * 241. LIMITI DI INTEGRALI: DOMINI, PRIMITIVE E RESTI COMPOSTI
  * ============================================================================
  *
@@ -185021,6 +185178,9 @@ static CkAnswer ck_check_request(const char **text,const char **why,long long st
     if (!strncmp(start, "certificate statement", 21) && isspace((unsigned char)start[21])) return ck_statement(text, why, steps,expected);
     if (!strncmp(start, "certificate dag", 15) && isspace((unsigned char)start[15])) return ck_dag(text, why, steps,expected);
     if (!strncmp(start,"certificate rational-order",26) && isspace((unsigned char)start[26])) return ck_rational_order(text,why,steps,expected);
+    static const char ck_al_principal_header[]="certificate principal-identity";
+    if(!strncmp(start,ck_al_principal_header,sizeof ck_al_principal_header-1) && isspace((unsigned char)start[sizeof ck_al_principal_header-1]))
+        return ck_al_principal_check(text,why,steps,expected);
     static const char ck_al_map_header[]="certificate cyclic-map";
     if(!strncmp(start,ck_al_map_header,sizeof ck_al_map_header-1) && isspace((unsigned char)start[sizeof ck_al_map_header-1]))
         return ck_al_map_check(text,why,steps,expected);

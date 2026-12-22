@@ -82,6 +82,7 @@
  *       4.1 test_algebraic_structures
  *       4.2 test_book_groups
  *       4.3 test_book_lattices
+ *       4.8al test_principal_identities
  *       4.7al test_cyclic_maps
  *       4.6al test_quantified_roots
  *       4.5al test_algebraic_fields
@@ -827,6 +828,7 @@
  *       25.147a test_integer_factor_certificates
  *       25.147a test_historical_unsound_certificates
  *       25.390 test_real_analysis_certificates
+ *       25.704 test_principal_identity_certificates
  *       25.703 test_cyclic_map_certificates
  *       25.702 test_quantified_root_certificates
  *       25.701 test_algebraic_field_certificates
@@ -3017,6 +3019,17 @@ static int test_book_polynomials_and_fields(void) {
     passed = check_block_combined("tests/algebraic_structures/false_book_field_extensions.tex", BLOCK_NONE_PROVED, 14, -1) && passed;
     passed = check_result(unjustified_steps == 0, "every step of the written proofs passed its independent check") && passed;
     return passed ? 0 : 1;
+}
+
+/* 4.8al. I due generatori possono condividere fattori. Il quoziente
+ * di ideali non autorizza una frazione arbitraria di interi positivi. */
+static int test_principal_identities(void) {
+    static const char *const expected[][2]={
+        {"P",NULL},{"P",NULL},{"P",NULL},{"P",NULL},{"P",NULL},{"P",NULL},{"P",NULL},{"P",NULL},
+        {"F",NULL},{"F",NULL},{"F",NULL},{"F",NULL},{"F",NULL},{"F",NULL},{"U",NULL}
+    };
+    return !public_query_results("principal_identities.tex",expected,sizeof expected/sizeof *expected) ||
+           unjustified_steps!=0;
 }
 
 /* 4.7al. Il coefficiente di una mappa additiva non e' necessariamente
@@ -261713,6 +261726,38 @@ static int test_parameter_power_log_certificate(void) {
 #endif
 
 #ifdef CHECKER_ALONE
+/* 25.704. Il limite di copertura si deduce dalle foglie della sorgente.
+ * Alterarlo non puo' eliminare una direzione che smentisce il confronto. */
+static int test_principal_identity_certificates(void) {
+    const char *family="principal-identity";
+    const char *source="\\forall x,y\\in\\mathbb{N}\\ ((x\\mathbb{Z}+y\\mathbb{Z})=\\gcd(y,x)\\mathbb{Z})";
+    const char *body="bound 8\nresult true\n";
+    CkExpected correct={source,"true"},changed={"0=1","true"},wrong={source,"false"};
+    if(source_answer_fixture(family,source,body,NULL,&correct,1000000)!=CK_ACCEPTED ||
+       source_answer_fixture(family,source,body,NULL,&changed,1000000)!=CK_REJECTED ||
+       source_answer_fixture(family,source,body,NULL,&wrong,1000000)!=CK_REJECTED ||
+       source_answer_fixture(family,source,body,NULL,NULL,1)==CK_ACCEPTED ||
+       source_answer_fixture(family,source,"bound 1\nresult true\n",NULL,NULL,1000000)!=CK_REJECTED)return 1;
+    const char *bad[]={
+        "\\forall x,y\\in\\mathbb{Z}\\ ((x\\mathbb{Z}+y\\mathbb{Z})=\\gcd(y,x)\\mathbb{Z})",
+        "\\forall x,y\\in\\mathbb{N}\\ ((x\\mathbb{Z}+y\\mathbb{Z})=\\gcd(y,z)\\mathbb{Z})",
+        "\\forall x,y\\in\\mathbb{N}\\ ((x\\mathbb{Z}\\cap y\\mathbb{Z})=\\gcd(y,x)\\mathbb{Z})",
+        "\\forall x,y\\in\\mathbb{N}\\ ((x\\mathbb{Z}:y\\mathbb{Z})=\\frac{x}{y}\\mathbb{Z})",
+        "\\forall x,y\\in\\mathbb{N}\\ ((x\\mathbb{Z}+y\\mathbb{Z})=\\gcd(y,x)\\mathbb{Z})\\land 1=0",
+        "\\forall x,y\\in\\mathbb{N}\\ (\\operatorname{char}(\\mathbb{Z}_{x}\\times\\mathbb{Z}_{y})=\\gcd(x,y))",
+        "\\forall x,y\\in\\mathbb{N}\\ (\\mathrm{Hom}(\\mathbb{Z}_{x},\\mathbb{Z}_{y})\\cong\\mathbb{Z}_{\\operatorname{lcm}(x,y)})"
+    };
+    for(size_t i=0;i<sizeof bad/sizeof *bad;i++)
+        if(source_answer_fixture(family,bad[i],body,NULL,NULL,1000000)!=CK_REJECTED)return 1;
+    /* Gli esponenti zero o uno non vedono il falso: servono x=4, y=2.
+     * Una frazione non sempre intera non certifica neanche il falso. */
+    const char *ray="\\forall x,y\\in\\mathbb{N}\\ (\\gcd(x,(y\\cdot y))\\mathbb{Z}=\\gcd(x,y)\\mathbb{Z})";
+    const char *unsafe="\\forall x,y\\in\\mathbb{N}\\ (x\\mathbb{Z}=\\frac{y}{x}\\mathbb{Z})";
+    return source_answer_fixture(family,ray,"bound 10\nresult false\n",NULL,NULL,1000000)!=CK_ACCEPTED ||
+           source_answer_fixture(family,ray,"bound 10\nresult true\n",NULL,NULL,1000000)!=CK_REJECTED ||
+           source_answer_fixture(family,unsafe,"bound 6\nresult false\n",NULL,NULL,1000000)!=CK_REJECTED;
+}
+
 /* 25.703. Controlla la discesa, il minimo periodo, la distinzione
  * dall'unita' e la completezza dell'elenco anche con voci ripetute. */
 static int test_cyclic_map_certificates(void) {
@@ -274457,6 +274502,7 @@ static const Test tests[] = {
 #endif
     {"physics/test_physical_quantities", WITH_ENGINE, IN_ENGINE(test_physical_quantities)},
     {"checker/test_physical_certificates", CHECKER_ONLY, IN_CHECKER(test_physical_certificates)},
+    {"checker/test_principal_identity_certificates", CHECKER_ONLY, IN_CHECKER(test_principal_identity_certificates)},
     {"checker/test_cyclic_map_certificates", CHECKER_ONLY, IN_CHECKER(test_cyclic_map_certificates)},
     {"checker/test_quantified_root_certificates", CHECKER_ONLY, IN_CHECKER(test_quantified_root_certificates)},
     {"checker/test_algebraic_field_certificates", CHECKER_ONLY, IN_CHECKER(test_algebraic_field_certificates)},
@@ -274608,6 +274654,7 @@ static const Test tests[] = {
     {"algebraic_structures/test_book_lattices", WITH_ENGINE, IN_ENGINE(test_book_lattices)},
     {"algebraic_structures/test_book_matrix_structures", WITH_ENGINE, IN_ENGINE(test_book_matrix_structures)},
     {"algebraic_structures/test_book_permutation_groups", WITH_ENGINE, IN_ENGINE(test_book_permutation_groups)},
+    {"algebraic_structures/test_principal_identities", WITH_ENGINE, IN_ENGINE(test_principal_identities)},
     {"algebraic_structures/test_cyclic_maps", WITH_ENGINE, IN_ENGINE(test_cyclic_maps)},
     {"algebraic_structures/test_quantified_roots", WITH_ENGINE, IN_ENGINE(test_quantified_roots)},
     {"algebraic_structures/test_algebraic_fields", WITH_ENGINE, IN_ENGINE(test_algebraic_fields)},
