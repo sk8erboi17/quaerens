@@ -1165,6 +1165,13 @@
  *       un'affermazione (594a la prova, 594b i testimoni, 594c la dimensione)
  *  595. Sistemi lineari: la ricerca (595a il vettore ciclico, 595b i blocchi,
  *       595c le condizioni iniziali) e il verdetto (595d)
+ *  596. Equazioni non lineari del primo ordine: gli insiemi dati da una
+ *       relazione tra x, y e una costante
+ *  597. Una funzione costante lungo le soluzioni (597a l'anello, 597b le curve
+ *       su cui un polinomio si annulla, 597c i metodi, 597d la relazione)
+ *  598. Le soluzioni implicite (598a il fattore, 598b le curve escluse, 598c le
+ *       funzioni esplicite, 598d le confutazioni, 598e il testo, 598f le
+ *       affermazioni, 598g le richieste)
  *  173. Equazioni differenziali: verdetto, dimostrazione, proiezioni di
  *       fase di un ramo, famiglie di Taylor (173c) e dati con parametro (173d)
  *  181. Analisi di Fourier: i coefficienti per ogni indice intero (181a la
@@ -245551,11 +245558,11 @@ static int de_initial(DeSpan t, DeSet *set) {
     return de_initial_value(set, k, inside, (DeSpan){equal + 1, t.e});
 }
 
-/* Legge in testa a *inside "\mid \forall x \in I", con la stessa I della
- * classe C^n, e lo consuma: la variabile va in set. */
+/* Legge in testa a *inside "\forall x \in I", con la stessa I della classe
+ * C^n, e lo consuma: la variabile va in set. */
 static int de_quantifier(DeSpan *inside, DeSet *set) {
     DeSpan group, interval_text;
-    if (!de_eat(inside, "\\mid") || !de_eat(inside, "\\forall")) return 0;
+    if (!de_eat(inside, "\\forall")) return 0;
     inside->s = de_space(inside->s, inside->e);
     if (inside->s >= inside->e || !isalpha((unsigned char)*inside->s) || *inside->s == set->unknown) return 0;
     set->x = *inside->s++;
@@ -245587,7 +245594,7 @@ static int de_set_header(DeSpan t,DeSet *set,DeSpan *rest,DeSpan *order) {
     while (digits<inside.s && *digits=='0') digits++;
     *order=(DeSpan){digits,inside.s};
     if (digits==inside.s || !de_eat(&inside, "}") || !de_group(&inside, '(', &group) || !de_interval(group, &set->interval) ||
-        !de_quantifier(&inside, set))
+        !de_eat(&inside, "\\mid") || !de_quantifier(&inside, set))
         return 0;
     *rest=inside;
     return 1;
@@ -249651,10 +249658,50 @@ static Node *de_quadratic_initial(const DeSet *set) {
     return node_tidy(node_new(N_ADD,h,node_new(N_MUL,frac_node(scale),node_call(FN_TAN,arg,NULL))));
 }
 
+/* 173b. Risponde alla richiesta di st con la famiglia x -> G, le cui costanti sono
+ * già in st->family, trovata con il metodo how: la scrive, la rilegge e la fa
+ * certificare come S = F. */
+static Verdict de_answer_verdict(DeStatement *st, Node *G, const char *how) {
+    static char answer[2 * ANSWER_BYTES], claim[2 * MAX_FORMULA + 2 * ANSWER_BYTES], method[512], proof[4 * ANSWER_BYTES];
+    Verdict verdict = {.outcome = NOT_PROVED};
+    const DeFamily *family = &st->family;
+    char body[ANSWER_BYTES];
+    if (!de_latex(G, family, body, sizeof body)) { verdict.reason = "the solution cannot be written"; return verdict; }
+    size_t used = (size_t)snprintf(answer, sizeof answer, "\\{%c \\mapsto %s", st->set.x, body);
+    for (int i = 0; i < family->constants; i++) used += (size_t)snprintf(answer + used, sizeof answer - used, "%s%s", i ? ", " : " \\mid ", family->name[i]);
+    snprintf(answer + used, sizeof answer - used, "%s\\}", family->constants ? " \\in \\mathbb{R}" : "");
+
+    /* La rilettura: l'affermazione S = F, letta da capo e decisa. */
+    snprintf(claim, sizeof claim, "%.*s = %s", (int)(st->set.text_end - st->set.text), st->set.text, answer);
+    DeStatement again;
+    if (de_read(claim, &again) || again.claim != DE_EQUAL) {
+        unjustified_steps++;
+        verdict.reason = "the solution written by the program cannot be read back";
+        return verdict;
+    }
+    /* La rilettura interna di S = F non sostituisce la richiesta originale:
+     * il verificatore deve legare S e la risposta consegnata al chiamante. */
+    again.set.source = st->set.source;
+    again.set.answer = answer;
+    Verdict checked = de_claim_verdict(&again);
+    if (checked.outcome != PROVED) {
+        if (checked.outcome == REFUTED) unjustified_steps++;
+        verdict.reason = checked.outcome == REFUTED ? "the solution found is refuted by the check: a program error" : checked.reason;
+        return verdict;
+    }
+    snprintf(method, sizeof method, "%s; the solutions written are read back and certified", how);
+    snprintf(proof, sizeof proof, "The solutions are found with %s%s. %s", how,
+             st->set.initials ? ", and substitution checks the initial conditions" : "", checked.proof ? checked.proof : "");
+    checked.proof = proof;
+    checked.outcome = SOLVED;
+    checked.detail = answer;
+    checked.method = method;
+    return checked;
+}
+
 /* 173b. La richiesta di st: la famiglia di 172, la risposta e la sua
  * rilettura. */
 static Verdict de_request_verdict(DeStatement *st) {
-    static char answer[2 * ANSWER_BYTES], claim[2 * MAX_FORMULA + 2 * ANSWER_BYTES], method[512], proof[4 * ANSWER_BYTES];
     Verdict verdict = {NOT_PROVED, 0, 0, 0, NULL, NULL, NULL, NULL, NULL, NULL};
     DeSolution solution;
     const char *why = dq_solve_linear(&st->set, st->set.initials ? &st->set.initial_point[0] : NULL, &solution, DQ_CHANGES);
@@ -249692,38 +249739,7 @@ static Verdict de_request_verdict(DeStatement *st) {
             G = node_new(N_ADD, G, node_new(N_MUL, letter_node(family->constant[i]), solution.basis[i]));
         }
     }
-    char body[ANSWER_BYTES];
-    if (!de_latex(G, family, body, sizeof body)) { verdict.reason = "the solution cannot be written"; return verdict; }
-    size_t used = (size_t)snprintf(answer, sizeof answer, "\\{%c \\mapsto %s", st->set.x, body);
-    for (int i = 0; i < family->constants; i++) used += (size_t)snprintf(answer + used, sizeof answer - used, "%s%s", i ? ", " : " \\mid ", family->name[i]);
-    snprintf(answer + used, sizeof answer - used, "%s\\}", family->constants ? " \\in \\mathbb{R}" : "");
-
-    /* La rilettura: l'affermazione S = F, letta da capo e decisa. */
-    snprintf(claim, sizeof claim, "%.*s = %s", (int)(st->set.text_end - st->set.text), st->set.text, answer);
-    DeStatement again;
-    if (de_read(claim, &again) || again.claim != DE_EQUAL) {
-        unjustified_steps++;
-        verdict.reason = "the solution written by the program cannot be read back";
-        return verdict;
-    }
-    /* La rilettura interna di S = F non sostituisce la richiesta originale:
-     * il verificatore deve legare S e la risposta consegnata al chiamante. */
-    again.set.source = st->set.source;
-    again.set.answer = answer;
-    Verdict checked = de_claim_verdict(&again);
-    if (checked.outcome != PROVED) {
-        if (checked.outcome == REFUTED) unjustified_steps++;
-        verdict.reason = checked.outcome == REFUTED ? "the solution found is refuted by the check: a program error" : checked.reason;
-        return verdict;
-    }
-    snprintf(method, sizeof method, "%s; the solutions written are read back and certified", solution.method);
-    snprintf(proof, sizeof proof, "The solutions are found with %s%s. %s", solution.method,
-             st->set.initials ? ", and substitution checks the initial conditions" : "", checked.proof ? checked.proof : "");
-    checked.proof = proof;
-    checked.outcome = SOLVED;
-    checked.detail = answer;
-    checked.method = method;
-    return checked;
+    return de_answer_verdict(st, G, solution.method);
 }
 
 /* 173c. Per y^(n)=P(x)y+Q(x) normalizziamo il secondo membro nel medesimo
@@ -250139,7 +250155,7 @@ static int dq_read_system(DeSpan t, DqSystem *s) {
     char power[16];
     snprintf(power, sizeof power, "^{%d}", s->size);
     if (s->size < 2 || !de_eat(&inside, "\\in") || !de_eat(&inside, "C^{1}") || !de_group(&inside, '(', &group) ||
-        !de_interval(group, &set->interval) || !de_eat(&inside, power) || !de_quantifier(&inside, set)) return 0;
+        !de_interval(group, &set->interval) || !de_eat(&inside, power) || !de_eat(&inside, "\\mid") || !de_quantifier(&inside, set)) return 0;
     set->order = 1;
     for (int i = 0; i < s->size; i++)
         if ((s->name[i][0] == set->x && !s->name[i][1]) || !(s->value[i] = de_fresh(&s->st)) || !(s->slope[i] = de_fresh(&s->st))) return 0;
@@ -330561,6 +330577,1859 @@ static int greek_numeric_not_tensor(const char *formula,const GreekRead *r) {
 }
 
 /* =============================================================================
+ * 596. EQUAZIONI NON LINEARI DEL PRIMO ORDINE: LE SOLUZIONI IMPLICITE
+ * ============================================================================
+ *
+ * A che cosa serve. Per y' = x y^2 ogni libro scrive "-1/y = x^2/2 + c", e
+ * spesso dimentica y = 0, che dividendo per y^2 si perde. La famiglia di tutte
+ * le soluzioni di un'equazione non lineare non è quasi mai della forma
+ * x -> G(x, c) su un intervallo fissato: si scrive con una relazione tra x, y
+ * e una costante, e le soluzioni perse si scrivono a parte. La notazione
+ * (INSTRUCTION.md, 5.47):
+ *
+ *   S = \{x \mapsto 0\} \cup \{y \in C^{1}(I) \mid \exists c \in \mathbb{R}\
+ *         \forall x \in I\ (y \ne 0 \land -\frac{1}{y} = \frac{x^{2}}{2} + c)\}
+ *
+ * cioè: S è fatto della funzione zero e delle funzioni di classe C^1 su I che
+ * non si annullano mai e per cui esiste una costante c con la relazione vera in
+ * ogni punto di I. Le funzioni singole K_j vengono prima; l'ultimo insieme, T,
+ * ha le curve escluse y \ne A_i e la relazione L = R. Con una condizione iniziale
+ * T la ripete dopo la parentesi, e può non avere la costante.
+ *
+ * Che l'uguaglianza sia vera (non solo che quelle siano soluzioni) è il
+ * teorema del capitolo 596 di checker.c: se C(x, y) è la costante ricavata
+ * dalla relazione e C_x + C_y y' = M E, con E = 0 l'equazione, allora C è
+ * costante lungo ogni soluzione che non tocca le curve escluse, e su quelle si
+ * dice perché nessuna soluzione vi passa, o qual è.
+ *
+ * I tre capitoli: 596 legge gli enunciati; 597 trova C con i metodi dei libri
+ * (variabili separabili, equazioni esatte, fattori integranti, Bernoulli,
+ * equazioni omogenee e invarianti per traslazione, Riccati), tutti visti come
+ * la ricerca di una funzione costante lungo le soluzioni; 598 scrive il
+ * certificato, risponde alle richieste e confuta le affermazioni false.
+ */
+
+#define DQ_MAX_PIECES 6  /* funzioni singole, curve escluse, zeri di M: come CK_DQ_MAX_CURVES di checker.c */
+
+/* Perché nessuna soluzione sfugge toccando una curva esclusa (596b di
+ * checker.c). DQ_ESCAPES: non lo si sa dire. */
+typedef enum { DQ_IS_SOLUTION, DQ_UNDEFINED, DQ_MISSED, DQ_ESCAPES } DqReason;
+
+/* Un'uguaglianza S = K_1 u ... u K_h u T. In st stanno S e, se c'è, la costante
+ * di T (family.constants vale 1); family.body non si usa. Gli alberi usano le
+ * lettere di st.set (x, letter[0] per y) e family.constant[0]. */
+typedef struct {
+    DeStatement st;
+    int singles, guards, zeros;
+    Node *single[DQ_MAX_PIECES];      /* K_j */
+    Node *guard[DQ_MAX_PIECES];       /* A_i, le curve escluse */
+    DqReason reason[DQ_MAX_PIECES];   /* perché A_i si può escludere */
+    int link[DQ_MAX_PIECES];          /* DQ_IS_SOLUTION: la K_j uguale, da 1, o 0 */
+    Node *left, *right;               /* la relazione L = R */
+    Node *factor;                     /* M */
+    Node *cofactor;                   /* N, senza costante; NULL se non serve */
+    Node *zero[DQ_MAX_PIECES];        /* le soluzioni su cui M si annulla o non è definito */
+} DqImplicit;
+
+/* Ritorna 1 se formula è un'uguaglianza tra due insiemi di funzioni che
+ * nominano entrambi una classe C^{n}. */
+static int dq_implicit_ours(const char *formula) {
+    const char *equal = de_top((DeSpan){formula, formula + strlen(formula)}, "=");
+    const char *first = strstr(formula, "C^{");
+    return equal && first && first < equal && strstr(equal, "C^{");
+}
+
+/* L'albero di t, un'espressione nella variabile, nell'incognita di set senza
+ * derivate e nella costante di s; NULL se nomina altro. */
+static Node *dq_relation_tree(DeSpan t, const DeSet *set, const DqImplicit *s) {
+    static char one[DE_TEXT_BYTES], two[DE_TEXT_BYTES];
+    const DeFamily *family = &s->st.family;
+    int highest;
+    if (!de_rewrite_unknown(t, set, &highest, one, sizeof one) || highest > 0 ||
+        !de_rewrite_constants((DeSpan){one, one + strlen(one)}, family, two, sizeof two)) return NULL;
+    Node *tree = text_tree(two);
+    unsigned long long allowed = letter_bit(set->x) | letter_bit(set->letter[0]) | (family->constants ? letter_bit(family->constant[0]) : 0);
+    return tree && !(de_node_letters(tree) & ~allowed) ? tree : NULL;
+}
+
+/* Legge T, scritto in t, nell'enunciato s di cui S è già letto. */
+static int dq_read_implicit_set(DeSpan t, DqImplicit *s) {
+    DeSet set = s->st.set;
+    DeFamily *family = &s->st.family;
+    DeSpan inside, group;
+    DeInterval written;
+    if (!de_group(&t, '{', &inside) || de_trim(t).s != t.e) return 0;
+    inside = de_trim(inside);
+    if (inside.s >= inside.e || !isalpha((unsigned char)*inside.s)) return 0;
+    set.unknown = *inside.s++;
+    if (!de_eat(&inside, "\\in") || !de_eat(&inside, "C^{1}") || !de_group(&inside, '(', &group) || !de_interval(group, &written) ||
+        !de_same_interval(&written, &set.interval) || !de_eat(&inside, "\\mid")) return 0;
+    if (de_eat(&inside, "\\exists")) {
+        const char *in = de_top(inside, "\\in");
+        if (!in || !de_constant_name((DeSpan){inside.s, in}, family->name[0]) || !(family->constant[0] = de_fresh(&s->st))) return 0;
+        family->constants = 1;
+        inside.s = in + 3;
+        if (!de_eat(&inside, "\\mathbb{R}")) return 0;
+    }
+    if (!de_quantifier(&inside, &set) || set.x != s->st.set.x || !de_group(&inside, '(', &group)) return 0;
+    if (family->constants && !family->name[0][1] && (family->name[0][0] == set.unknown || family->name[0][0] == set.x)) return 0;
+
+    /* Le curve escluse, poi la relazione. */
+    for (const char *land; (land = de_top(group, "\\land")) != NULL; group.s = land + 5) {
+        DeSpan part = {group.s, land};
+        const char *ne = de_top(part, "\\ne");
+        Node *y = ne ? dq_relation_tree((DeSpan){part.s, ne}, &set, s) : NULL;
+        if (!y || y->kind != N_VAR || y->name != set.letter[0] || s->guards == DQ_MAX_PIECES ||
+            !(s->guard[s->guards] = dq_relation_tree((DeSpan){ne + 3, part.e}, &set, s)) || node_has_variable(s->guard[s->guards], set.letter[0]) ||
+            (family->constants && node_has_variable(s->guard[s->guards], family->constant[0]))) return 0;
+        s->guards++;
+    }
+    const char *equal = de_top(group, "=");
+    if (!equal || !(s->left = dq_relation_tree((DeSpan){group.s, equal}, &set, s)) || !(s->right = dq_relation_tree((DeSpan){equal + 1, group.e}, &set, s))) return 0;
+
+    /* La condizione iniziale, che dev'essere quella di S. */
+    const DeSet *own = &s->st.set;
+    set.initials = 0;
+    while (de_eat(&inside, "\\land")) {
+        const char *next = de_top(inside, "\\land");
+        if (!de_initial((DeSpan){inside.s, next ? next : inside.e}, &set)) return 0;
+        inside.s = next ? next : inside.e;
+    }
+    if (de_trim(inside).s != inside.e || set.initials != own->initials) return 0;
+    return !own->initials || (frac_same(set.initial_point[0], own->initial_point[0]) && node_equal(set.initial_value[0], own->initial_value[0]));
+}
+
+/* Legge il secondo membro, scritto in t: le funzioni singole, poi T. */
+static int dq_read_union(DeSpan t, DqImplicit *s) {
+    for (const char *cup; (cup = de_top(t, "\\cup")) != NULL; t.s = cup + 4) {
+        DeStatement one = s->st;
+        DeSpan body;
+        int variable;
+        if (s->singles == DQ_MAX_PIECES || !de_family_parts((DeSpan){t.s, cup}, 1, &one, &variable, &body) || one.family.constants ||
+            !(s->single[s->singles] = de_family_tree(body, variable, &one))) return 0;
+        s->singles++;
+    }
+    return dq_read_implicit_set(t, s);
+}
+
+/* Legge l'enunciato formula, con S da una parte o dall'altra dell'uguale:
+ * S è l'insieme che nomina la derivata. Ritorna NULL se riesce, se no il
+ * motivo. */
+static const char *dq_read_implicit(const char *formula, DqImplicit *s) {
+    static const char *const form = "a solution set given by a relation is written as in section 5.47: S = \\{x \\mapsto K\\} \\cup "
+                                    "\\{y \\in C^{1}(I) \\mid \\exists c \\in \\mathbb{R}\\ \\forall x \\in I\\ (y \\ne A \\land L = R)\\}, "
+                                    "with the initial condition of S repeated after the parenthesis";
+    DeSpan whole = de_trim((DeSpan){formula, formula + strlen(formula)});
+    const char *equal = de_top(whole, "=");
+    for (int side = 0; side < 2 && equal; side++) {
+        DeSpan left = {whole.s, equal}, right = {equal + 1, whole.e};
+        memset(s, 0, sizeof *s);
+        de_open(&s->st, formula);
+        s->st.claim = DE_EQUAL;
+        if (de_read_set(side ? right : left, &s->st) && s->st.set.order == 1 && dq_read_union(side ? left : right, s)) return NULL;
+        failure = syntax_error = NULL;
+    }
+    return form;
+}
+
+/* =============================================================================
+ * 597. UNA FUNZIONE COSTANTE LUNGO LE SOLUZIONI
+ * ============================================================================
+ *
+ * Insegnante. Sia y' = f(x, y), e C(x, y) con C_x + C_y f = 0. Lungo una
+ * soluzione d/dx C(x, y(x)) = C_x + C_y y' = 0: C è costante, e la relazione
+ * C(x, y) = c descrive le soluzioni. Tutti i metodi elementari trovano una C:
+ *
+ *   597c-1. Variabili separabili: f = g(x) h(y). C = int dy/h - int g dx.
+ *   597c-2. Equazioni esatte: scritta A + B y' = 0, se A_y = B_x c'è una C con
+ *           C_x = A, C_y = B. Se no si cerca un fattore integrante m con
+ *           (m A)_y = (m B)_x: solo in x quando (A_y - B_x) / B dipende solo da
+ *           x, solo in y quando (B_x - A_y) / A dipende solo da y, oppure
+ *           x^a y^b e^{r x + s y + u x^2/2 + v y^2/2}, dove le sei incognite entrano
+ *           linearmente: A_y - B_x = (a/x + r + u x) B - (b/y + s + v y) A.
+ *           C si ha integrando una lettera alla volta, o con i coefficienti
+ *           indeterminati sui termini di A e di B.
+ *   597c-3. Bernoulli: f = p(x) y + q(x) y^r. Con z = y^{1-r} è lineare.
+ *   597c-4. Le simmetrie. Se le traslazioni lungo (1, m) mandano soluzioni in
+ *           soluzioni (f_x + m f_y = 0), u = y - m x ha u' = phi(u), separabile. Se
+ *           lo fanno le dilatazioni (x - x_0, y - y_0) -> (t (x - x_0), t^r (y - y_0)),
+ *           cioè (x - x_0) f_x + r (y - y_0) f_y = (r - 1) f, che è lineare in
+ *           x_0, r e r y_0, allora u = (y - y_0) / (x - x_0)^r ha (x - x_0) u' = phi(u).
+ *           Le omogenee dei libri sono r = 1 con il centro nell'origine; le
+ *           (a x + b y + c) / (d x + e y + g) hanno il centro altrove.
+ *   597c-5. Riccati: f = a y^2 + b y + g. Se y_1 = k x^m è una soluzione,
+ *           u = 1 / (y - y_1) risolve un'equazione lineare del primo ordine. Se no,
+ *           con y = -u' / (a u) si ha u'' - (b + a'/a) u' + a g u = 0, lineare: date
+ *           due soluzioni u, w dai capitoli 172 e 590-592,
+ *           C = (a y u + u') / (a y w + w').
+ *
+ * Ogni C proposta si ricontrolla con i conti esatti sull'identità
+ * C_x + C_y f = 0; che sia la risposta lo decide solo il certificato (598).
+ *
+ * 597a. L'ANELLO. Le frazioni in x, y e nelle funzioni trascendenti si riducono
+ * ai minimi termini e si scompongono con i polinomi in più lettere del
+ * capitolo 294, dando un'indeterminata a ogni atomo diverso: una lettera,
+ * e^{m/N} con m un monomio e N comune a tutti, sin u, cos u, ln u, ln|u|,
+ * arctan u, la radice n-esima di u, con u già ridotta.
+ */
+
+#define DQ_RING_ATOMS (QP_VARS - 1)  /* gli atomi di un anello */
+#define DQ_RING_DIVISORS 48          /* i divisori incontrati leggendo */
+#define DQ_RING_POWER 24             /* il più grande esponente intero */
+#define DQ_RING_WORK 4000000LL       /* prodotti di termini per una lettura */
+
+/* Che cosa è un'indeterminata dell'anello: una lettera, e^{arg / unit}, o la
+ * funzione fn di arg (index: l'indice di una radice, 1 per ln|arg|). */
+typedef enum { DQ_ATOM_LETTER, DQ_ATOM_EXP, DQ_ATOM_CALL } DqAtomKind;
+typedef struct {
+    DqAtomKind kind;
+    int name;            /* DQ_ATOM_LETTER */
+    Function fn;         /* DQ_ATOM_CALL */
+    long long index;
+    MwFraction arg;
+} DqAtom;
+
+/* Un anello con i suoi atomi, nell'ordine in cui sono comparsi, e i divisori
+ * incontrati leggendo gli alberi. wanted diventa più grande di unit quando un
+ * esponente ha un denominatore nuovo: si rilegge da capo. */
+typedef struct {
+    int count, divisors;
+    DqAtom atom[DQ_RING_ATOMS];
+    QpPoly divisor[DQ_RING_DIVISORS];
+    long long unit, wanted;
+} DqRing;
+
+/* f ai minimi termini, con il denominatore a coefficienti interi senza fattori
+ * comuni e il suo primo coefficiente positivo. */
+static MwFraction dq_ring_reduce(MwFraction f) {
+    QpPoly one = qp_constant(frac_int(1));
+    if (failure || !f.num.count || !f.den.count) return (MwFraction){f.num, one};
+    QpPoly g = mw_gcd(f.num, f.den);
+    f.num = mw_quotient(f.num, g);
+    f.den = mw_quotient(f.den, g);
+    QpPoly den = mw_primitive(f.den);
+    return (MwFraction){qp_scale(f.num, frac_div(den.t[0].c, f.den.t[0].c)), den};
+}
+
+/* L'indeterminata dell'atomo a, aggiunto se è nuovo. */
+static QpPoly dq_ring_atom(DqRing *r, DqAtom a) {
+    for (int v = 0; v < r->count; v++) {
+        const DqAtom *b = &r->atom[v];
+        if (a.kind == b->kind && a.name == b->name && a.fn == b->fn && a.index == b->index &&
+            (a.kind == DQ_ATOM_LETTER || (qp_equal(a.arg.num, b->arg.num) && qp_equal(a.arg.den, b->arg.den)))) return qp_variable(v);
+    }
+    if (r->count == DQ_RING_ATOMS) { fail("too many functions in a differential equation" RESOURCE_LIMIT(RESOURCE_SIZE)); return qp_constant(frac_int(1)); }
+    r->atom[r->count] = a;
+    return qp_variable(r->count++);
+}
+
+/* f^k con k intero; un divisore si annota. */
+static MwFraction dq_ring_power(DqRing *r, MwFraction f, long long k) {
+    if (k < 0) {
+        if (!f.num.count) { fail_undefined("division by zero"); return f; }
+        if (!mw_is_constant(f.num) && r->divisors < DQ_RING_DIVISORS) r->divisor[r->divisors++] = f.num;
+        f = (MwFraction){f.den, f.num};
+        k = -k;
+    }
+    if (k > DQ_RING_POWER) { fail("an exponent is too large" RESOURCE_LIMIT(RESOURCE_WIDTH)); return f; }
+    return (MwFraction){qp_pow(f.num, (int)k), qp_pow(f.den, (int)k)};
+}
+
+/* e^u, con u ridotta: un atomo per ogni termine di u se è un polinomio, se no
+ * uno solo, sempre con il numero razionale tolto dall'argomento. */
+static MwFraction dq_ring_exponential(DqRing *r, MwFraction u) {
+    QpPoly one = qp_constant(frac_int(1));
+    MwFraction result = {one, one};
+    int whole = !mw_is_constant(u.den), terms = whole ? u.num.count > 0 : u.num.count;
+    for (int i = 0; i < terms && !failure; i++) {
+        /* u, o il suo termine i, è (k / unit) m / den con m primitivo. */
+        QpPoly part = whole ? u.num : (QpPoly){1, &u.num.t[i]}, m = mw_primitive(part), den = whole ? u.den : one;
+        Frac k = frac_mul(frac_div(part.t[0].c, m.t[0].c), frac_int(r->unit));
+        if (!whole) k = frac_div(k, u.den.t[0].c);
+        if (!frac_is_int(k)) {
+            if (r->wanted <= DQ_RING_POWER) r->wanted *= frac_den(k);
+            return result;
+        }
+        long long e = frac_num(k);
+        if (e > DQ_RING_POWER || e < -DQ_RING_POWER) { fail("an exponent is too large" RESOURCE_LIMIT(RESOURCE_WIDTH)); return result; }
+        QpPoly power = qp_pow(dq_ring_atom(r, (DqAtom){.kind = DQ_ATOM_EXP, .arg = {m, den}}), (int)(e < 0 ? -e : e));
+        if (e < 0) result.den = qp_mul(result.den, power);
+        else result.num = qp_mul(result.num, power);
+    }
+    return result;
+}
+
+/* Il valore di n come frazione nell'anello; failure per ciò che non sa
+ * leggere. */
+static MwFraction dq_ring_fraction(DqRing *r, const Node *n) {
+    MwFraction one = {qp_constant(frac_int(1)), qp_constant(frac_int(1))}, a, b;
+    Frac k;
+    if (failure) return one;
+    switch (n->kind) {
+    case N_NUM: return (MwFraction){qp_constant(frac_int(n->value)), one.den};
+    case N_VAR:
+        if (n->name == 'e') return dq_ring_exponential(r, one);
+        return (MwFraction){dq_ring_atom(r, (DqAtom){.kind = DQ_ATOM_LETTER, .name = n->name}), one.den};
+    case N_NEG:
+        a = dq_ring_fraction(r, n->a);
+        return (MwFraction){qp_scale(a.num, frac_int(-1)), a.den};
+    case N_ADD: case N_SUB:
+        a = dq_ring_fraction(r, n->a);
+        b = dq_ring_fraction(r, n->b);
+        return mw_fraction_add(a, b, n->kind == N_SUB ? -1 : 1);
+    case N_MUL: case N_DIV:
+        a = dq_ring_fraction(r, n->a);
+        b = dq_ring_fraction(r, n->b);
+        if (n->kind == N_DIV) b = dq_ring_power(r, b, -1);
+        return (MwFraction){qp_mul(a.num, b.num), qp_mul(a.den, b.den)};
+    case N_POW:
+        if (n->a->kind == N_VAR && n->a->name == 'e') return dq_ring_exponential(r, dq_ring_reduce(dq_ring_fraction(r, n->b)));
+        if (!de_rational(n->b, &k) || frac_is_big(k)) break;
+        a = dq_ring_fraction(r, n->a);
+        if (!frac_is_int(k)) {
+            a = dq_ring_reduce(a);
+            a = (MwFraction){dq_ring_atom(r, (DqAtom){.kind = DQ_ATOM_CALL, .fn = FN_ROOT, .index = frac_den(k), .arg = a}), one.den};
+        }
+        return dq_ring_power(r, a, frac_num(k));
+    case N_CALL:
+        if (n->op == FN_TAN || n->op == FN_COT) {
+            Node *sine = node_call(FN_SIN, n->a, NULL), *cosine = node_call(FN_COS, n->a, NULL);
+            return dq_ring_fraction(r, n->op == FN_TAN ? node_new(N_DIV, sine, cosine) : node_new(N_DIV, cosine, sine));
+        }
+        if (n->op == FN_SIN || n->op == FN_COS || n->op == FN_ARCTAN || n->op == FN_LN || (n->op == FN_ROOT && n->b->kind == N_NUM)) {
+            int modulus = n->op == FN_LN && n->a->kind == N_CALL && n->a->op == FN_ABS;
+            a = dq_ring_reduce(dq_ring_fraction(r, modulus ? n->a->a : n->a));
+            return (MwFraction){dq_ring_atom(r, (DqAtom){.kind = DQ_ATOM_CALL, .fn = (Function)n->op, .index = n->op == FN_ROOT ? n->b->value : modulus, .arg = a}), one.den};
+        }
+        break;
+    default: break;
+    }
+    fail("an expression outside the ring of chapter 597");
+    return one;
+}
+
+/* Apre un anello nuovo e vi legge gli alberi tree, ridotti in out. Ritorna 0
+ * se uno non si legge. */
+static int dq_ring_load(DqRing *r, Node *const tree[], int count, MwFraction out[]) {
+    long long unit = 1;
+    failure = NULL;
+    do {
+        *r = (DqRing){.unit = unit, .wanted = unit};
+        qp_order_reset();
+        qp_work = 0;
+        qp_work_limit = DQ_RING_WORK;
+        qp_exhausted = 0;
+        for (int i = 0; i < count && !failure && r->wanted == unit; i++) out[i] = dq_ring_reduce(dq_ring_fraction(r, tree[i]));
+        if (r->wanted == unit) break;
+        unit = r->wanted;
+    } while (!failure && unit <= DQ_RING_POWER);
+    int ok = !failure && r->wanted == r->unit;
+    failure = NULL;
+    return ok;
+}
+
+/* 1 se l'indeterminata v dipende dalla lettera name, anche dentro un
+ * argomento; lo stesso per il polinomio p. */
+static int dq_ring_atom_uses(const DqRing *r, int v, int name);
+static int dq_ring_uses(const DqRing *r, QpPoly p, int name) {
+    for (int v = 0; v < r->count; v++) if (qp_uses(p, v) && dq_ring_atom_uses(r, v, name)) return 1;
+    return 0;
+}
+static int dq_ring_atom_uses(const DqRing *r, int v, int name) {
+    const DqAtom *a = &r->atom[v];
+    return a->kind == DQ_ATOM_LETTER ? a->name == name : dq_ring_uses(r, a->arg.num, name) || dq_ring_uses(r, a->arg.den, name);
+}
+
+/* L'indeterminata della lettera name, -1 se non c'è. */
+static int dq_ring_letter(const DqRing *r, int name) {
+    for (int v = 0; v < r->count; v++) if (r->atom[v].kind == DQ_ATOM_LETTER && r->atom[v].name == name) return v;
+    return -1;
+}
+
+static Node *dq_ring_quotient(const DqRing *r, MwFraction f);
+
+/* base^k con k intero positivo. */
+static Node *dq_ring_raised(Node *base, int k) { return k == 1 ? base : node_new(N_POW, base, node_num(k)); }
+
+/* L'albero del monomio c x^e: il numero, gli atomi, un solo esponenziale. NULL
+ * per 1. */
+static Node *dq_ring_monomial(const DqRing *r, Frac c, const unsigned char *e) {
+    Node *product = frac_same(c, frac_int(1)) ? NULL : frac_node(c), *exponent = NULL;
+    for (int v = 0; v < r->count; v++) {
+        const DqAtom *a = &r->atom[v];
+        if (!e[v]) continue;
+        Node *arg = a->kind == DQ_ATOM_LETTER ? letter_node(a->name) : dq_ring_quotient(r, a->arg);
+        if (a->kind == DQ_ATOM_EXP) {
+            Frac k = frac_make(e[v], r->unit);
+            Node *term = frac_same(k, frac_int(1)) ? arg : node_new(N_MUL, frac_node(k), arg);
+            exponent = exponent ? node_new(N_ADD, exponent, term) : term;
+            continue;
+        }
+        if (a->kind == DQ_ATOM_CALL)
+            arg = node_call(a->fn, a->fn == FN_LN && a->index ? node_call(FN_ABS, arg, NULL) : arg, a->fn == FN_ROOT ? node_num(a->index) : NULL);
+        product = dq_times(product, dq_ring_raised(arg, e[v]));
+    }
+    return exponent ? dq_times(product, node_new(N_POW, letter_node('e'), exponent)) : product;
+}
+
+/* L'albero della somma p, con in testa un termine positivo se c'è. */
+static Node *dq_ring_sum(const DqRing *r, QpPoly p) {
+    int head = 0;
+    while (head < p.count && frac_sign(p.t[head].c) < 0) head++;
+    if (head == p.count) head = 0;
+    Node *sum = NULL;
+    for (int k = 0; k < p.count; k++) {
+        /* I termini nell'ordine head, 0, 1, ..., senza ripetere head. */
+        const QpTerm *t = &p.t[k == 0 ? head : k <= head ? k - 1 : k];
+        int negative = frac_sign(t->c) < 0;
+        Node *term = dq_ring_monomial(r, negative ? frac_neg(t->c) : t->c, t->e);
+        if (!term) term = node_num(1);
+        sum = sum ? node_new(negative ? N_SUB : N_ADD, sum, term) : negative ? node_new(N_NEG, term, NULL) : term;
+    }
+    return sum ? sum : node_num(0);
+}
+
+/* L'albero di p come prodotto dei suoi fattori (294a); la somma com'è se non
+ * si scompone. */
+static Node *dq_ring_product(const DqRing *r, QpPoly p) {
+    MwFactors f = {0};
+    QpPoly product = qp_constant(frac_int(1)), number;
+    if (p.count < 2 || !mw_factor(p, &f)) return dq_ring_sum(r, p);
+    for (int i = 0; i < f.count; i++) product = qp_mul(product, qp_pow(f.at[i], f.power[i]));
+    if (!qp_divide(p, product, &number) || !mw_is_constant(number)) return dq_ring_sum(r, p);
+    Node *tree = frac_same(number.t[0].c, frac_int(1)) ? NULL : frac_node(number.t[0].c);
+    for (int i = 0; i < f.count; i++) tree = dq_times(tree, dq_ring_raised(dq_ring_sum(r, f.at[i]), f.power[i]));
+    return tree;
+}
+
+/* L'albero della frazione f. */
+static Node *dq_ring_quotient(const DqRing *r, MwFraction f) {
+    Node *top = dq_ring_product(r, f.num);
+    return mw_is_constant(f.den) && frac_same(f.den.t[0].c, frac_int(1)) ? top : node_new(N_DIV, top, dq_ring_product(r, f.den));
+}
+
+/* 597a. tree ai minimi termini e scomposto in fattori; NULL se nomina ciò che
+ * l'anello non sa leggere. */
+static Node *dq_lowest(Node *tree) {
+    static DqRing r;
+    MwFraction f;
+    if (!dq_ring_load(&r, &tree, 1, &f)) return NULL;
+    Node *written = node_tidy(dq_ring_quotient(&r, f));
+    if (!failure) return written;
+    failure = NULL;
+    return NULL;
+}
+
+/* Come dq_lowest(), ma tree stesso se l'anello non lo legge. */
+static Node *dq_lower(Node *tree) {
+    Node *low = dq_lowest(tree);
+    return low ? low : node_tidy(tree);
+}
+
+/* -----------------------------------------------------------------------------
+ * 597b. Le curve su cui un polinomio si annulla
+ */
+
+/* Delle curve y = K(x), a due a due diverse. */
+typedef struct {
+    int count;
+    Node *at[DQ_MAX_PIECES];
+} DqCurveList;
+
+/* Aggiunge la curva K, se è nuova; ritorna 0 se non c'è più posto. */
+static int dq_curve_add(DqCurveList *list, Node *K) {
+    for (int i = 0; i < list->count; i++) if (tree_vanishes(node_new(N_SUB, K, list->at[i]))) return 1;
+    if (list->count == DQ_MAX_PIECES) return 0;
+    list->at[list->count++] = K;
+    return 1;
+}
+
+/* La radice quadrata di p, se p è il quadrato di un polinomio per un numero
+ * positivo: *root il polinomio, *number il numero. */
+static int dq_ring_square_root(QpPoly p, Frac *number, QpPoly *root) {
+    QpPoly primitive = mw_primitive(p);
+    *number = frac_div(p.t[0].c, primitive.t[0].c);
+    if (frac_sign(*number) < 0) primitive = qp_scale(primitive, frac_int(-1)), *number = frac_neg(*number);
+    return qp_square_root(primitive, root);
+}
+
+/* sqrt(k), con k razionale positivo, scritta senza quadrati sotto il segno. */
+static Node *dq_square_root(Frac k) {
+    long long scale, radicand;
+    de_square_free(frac_num(k) * frac_den(k), &scale, &radicand);
+    Frac outside = frac_make(scale, frac_den(k));
+    if (radicand == 1) return frac_node(outside);
+    Node *root = node_call(FN_ROOT, node_num(radicand), node_num(2));
+    return frac_same(outside, frac_int(1)) ? root : node_new(N_MUL, frac_node(outside), root);
+}
+
+/* Aggiunge a list le curve y = K(x) su cui p si annulla, dai suoi fattori di
+ * grado 1 o 2 in y: di grado 2 quando il discriminante è un quadrato, a meno
+ * di un numero positivo. Gli altri fattori non danno curve: se si annullano
+ * davvero lo dirà il verificatore. Ritorna 0 se le curve sono troppe. */
+static int dq_ring_curves(DqRing *r, QpPoly p, int y, DqCurveList *list) {
+    MwFactors f = {0};
+    int v = dq_ring_letter(r, y), ok = 1;
+    failure = NULL;
+    if (v < 0 || !p.count || !mw_factor(p, &f)) { failure = NULL; return 1; }
+    for (int i = 0; i < f.count && ok && !failure; i++) {
+        QpPoly g = f.at[i], root;
+        QpPoly a = qp_coefficient(g, v, 1), b = qp_coefficient(g, v, 0), c = qp_coefficient(g, v, 2);
+        int degree = qp_degree_in(g, v);
+        if (degree < 1 || degree > 2 || dq_ring_uses(r, a, y) || dq_ring_uses(r, b, y) || dq_ring_uses(r, c, y)) continue;
+        if (degree == 1) {
+            ok = dq_curve_add(list, node_tidy(dq_ring_quotient(r, dq_ring_reduce((MwFraction){qp_scale(b, frac_int(-1)), a}))));
+            continue;
+        }
+        Frac k;
+        QpPoly discriminant = qp_sub(qp_mul(a, a), qp_scale(qp_mul(b, c), frac_int(4)));
+        if (!discriminant.count || !dq_ring_square_root(discriminant, &k, &root) || frac_is_big(k)) continue;
+        /* y = -a / (2c) +- sqrt(k) root / (2c). */
+        QpPoly twice = qp_scale(c, frac_int(2));
+        Node *middle = a.count ? dq_ring_quotient(r, dq_ring_reduce((MwFraction){qp_scale(a, frac_int(-1)), twice})) : NULL;
+        Node *half = dq_ring_quotient(r, dq_ring_reduce((MwFraction){root, twice}));
+        half = dq_lower(node_new(N_MUL, half, dq_square_root(k)));
+        ok = dq_curve_add(list, node_tidy(middle ? node_new(N_ADD, middle, half) : half)) &&
+             dq_curve_add(list, node_tidy(middle ? node_new(N_SUB, middle, half) : node_new(N_NEG, half, NULL)));
+    }
+    failure = NULL;
+    return ok;
+}
+
+/* -----------------------------------------------------------------------------
+ * 597c. I metodi
+ */
+
+/* L'equazione y' = f(x, y) = - A / B, con f ai minimi termini. rest e lead sono
+ * l'equazione com'è scritta: E = rest + lead y'. */
+typedef struct {
+    const DeSet *set;
+    int x, y;
+    Node *f, *A, *B, *rest, *lead;
+    const char *method;  /* il metodo che ha trovato C */
+} DqFirst;
+
+/* tree con ln|u| al posto di ogni ln u, o senza modulus il contrario. */
+static Node *dq_logarithms(Node *tree, int modulus) {
+    if (!tree) return NULL;
+    Node *a = dq_logarithms(tree->a, modulus), *b = dq_logarithms(tree->b, modulus);
+    if (tree->kind == N_CALL && tree->op == FN_LN) {
+        Node *inside = a->kind == N_CALL && a->op == FN_ABS ? a->a : a;
+        return node_call(FN_LN, modulus ? node_call(FN_ABS, inside, NULL) : inside, NULL);
+    }
+    if (a == tree->a && b == tree->b) return tree;
+    return tree->kind == N_CALL ? node_call((Function)tree->op, a, b) : node_new(tree->kind, a, b);
+}
+
+/* Ritorna una primitiva di tree nella lettera name; NULL se non si trova. ln u e
+ * ln|u| hanno la stessa derivata u'/u: se con i moduli la ricerca non riesce si
+ * prova senza, e si rimettono nella primitiva trovata. */
+static Node *dq_integral(Node *tree, int name) {
+    failure = NULL;
+    if (tree_vanishes(tree)) return node_num(0);
+    Node *low = dq_lower(tree), *bare = dq_logarithms(low, 0), *found = dq_primitive_tree(low, name);
+    if ((!found || failure) && bare != low) {
+        failure = NULL;
+        found = dq_logarithms(dq_primitive_tree(bare, name), 1);
+    }
+    if (failure) { failure = NULL; return NULL; }
+    return found ? node_tidy(found) : NULL;
+}
+
+/* La derivata di tree, ridotta. */
+static Node *dq_slope(Node *tree, int name) {
+    Node *d = derive(tree, name);
+    if (failure) { failure = NULL; return NULL; }
+    return dq_lower(d);
+}
+
+#define DQ_COLUMNS 40  /* le incognite di dq_match() */
+
+/* Risolve target = sum_j out[j] column[j], con i numeri out[] razionali e le
+ * colonne frazioni nello stesso anello: porta tutto a un denominatore comune e
+ * uguaglia i coefficienti di ogni monomio (eliminazione di Gauss). Ritorna 1 se
+ * c'è una soluzione; le incognite libere valgono zero. */
+static int dq_match(MwFraction target, const MwFraction column[], int count, Frac out[]) {
+    enum { ROWS = 200 };
+    static Frac row[ROWS][DQ_COLUMNS + 1];
+    static unsigned char key[ROWS][QP_VARS];
+    int rows = 0, pivot[DQ_COLUMNS], used = 0;
+    QpPoly common = target.den;
+    for (int j = 0; j < count; j++) common = mw_common(common, column[j].den);
+    for (int j = 0; j <= count && !failure; j++) {
+        MwFraction f = j < count ? column[j] : target;
+        QpPoly p = qp_mul(f.num, mw_quotient(common, f.den));
+        for (int i = 0; i < p.count; i++) {
+            int k = 0;
+            while (k < rows && memcmp(key[k], p.t[i].e, sizeof key[k])) k++;
+            if (k == ROWS) return 0;
+            if (k == rows) {
+                memcpy(key[rows++], p.t[i].e, sizeof key[k]);
+                for (int c = 0; c <= count; c++) row[k][c] = frac_int(0);
+            }
+            row[k][j] = p.t[i].c;
+        }
+    }
+    for (int c = 0; c < count && !failure; c++) {
+        int k = used;
+        pivot[c] = -1;
+        out[c] = frac_int(0);
+        while (k < rows && frac_is_zero(row[k][c])) k++;
+        if (k == rows) continue;
+        for (int j = 0; j <= count; j++) { Frac t = row[k][j]; row[k][j] = row[used][j]; row[used][j] = t; }
+        Frac lead = row[used][c];
+        for (int j = 0; j <= count; j++) row[used][j] = frac_div(row[used][j], lead);
+        for (int i = 0; i < rows; i++) {
+            Frac q = row[i][c];
+            if (i == used || frac_is_zero(q)) continue;
+            for (int j = 0; j <= count; j++) row[i][j] = frac_add(row[i][j], frac_neg(frac_mul(q, row[used][j])));
+        }
+        pivot[c] = used++;
+    }
+    for (int i = used; i < rows; i++) if (!frac_is_zero(row[i][count])) return 0;
+    for (int c = 0; c < count; c++) if (pivot[c] >= 0) out[c] = row[pivot[c]][count];
+    return !failure;
+}
+
+/* 597c-2. C con i coefficienti indeterminati, che trova anche le C in cui x e y
+ * stanno nello stesso esponenziale o nella stessa funzione circolare. Un termine di C, derivato, dà termini uguali
+ * a lui o divisi per x o per y, e un esponenziale come e^{xy} porta fuori una
+ * lettera: i candidati t_j sono i termini di A e di B, per 1, x, y, 1/x e 1/y. Con
+ * una lettera p nuova le due condizioni C_x = A e C_y = B sono la sola
+ *     sum_j c_j ((t_j)_x + p (t_j)_y) = A + p B.
+ * Ritorna C, o NULL se fra i candidati non c'è. */
+static Node *dq_potential_by_terms(const DqFirst *e, Node *A, Node *B) {
+    static DqRing r;
+    static MwFraction value[DQ_COLUMNS + 1];
+    static Frac k[DQ_COLUMNS];
+    Node *p = letter_node(e->set->letter[1]);
+    Node *side[2] = {A, B}, *candidate[DQ_COLUMNS], *tree[DQ_COLUMNS + 1];
+    int count = 0;
+    if (!dq_ring_load(&r, side, 2, value)) return NULL;
+
+    /* I candidati, senza ripetizioni. */
+    MwFraction by[5] = {{qp_constant(frac_int(1)), qp_constant(frac_int(1))}}, seen[DQ_COLUMNS];
+    int vx = dq_ring_letter(&r, e->x), vy = dq_ring_letter(&r, e->y);
+    if (vx < 0 || vy < 0) return NULL;
+    for (int i = 0; i < 2; i++) {
+        QpPoly letter = qp_variable(i ? vy : vx);
+        by[1 + i] = (MwFraction){letter, by[0].den};
+        by[3 + i] = (MwFraction){by[0].num, letter};
+    }
+    for (int i = 0; i < 2; i++)
+        for (int t = 0; t < value[i].num.count; t++)
+            for (int j = 0; j < 5 && !failure; j++) {
+                QpPoly term = mw_primitive((QpPoly){1, &value[i].num.t[t]});
+                MwFraction f = dq_ring_reduce((MwFraction){qp_mul(term, by[j].num), qp_mul(value[i].den, by[j].den)});
+                int old = 0;
+                while (old < count && !(qp_equal(f.num, seen[old].num) && qp_equal(f.den, seen[old].den))) old++;
+                if (old < count) continue;
+                if (count == DQ_COLUMNS) return NULL;
+                seen[count] = f;
+                candidate[count++] = dq_ring_quotient(&r, f);
+            }
+
+    /* Il sistema lineare nei coefficienti. */
+    tree[0] = node_new(N_ADD, A, node_new(N_MUL, p, B));
+    for (int j = 0; j < count && !failure; j++) tree[j + 1] = node_new(N_ADD, derive(candidate[j], e->x), node_new(N_MUL, p, derive(candidate[j], e->y)));
+    if (failure || !dq_ring_load(&r, tree, count + 1, value) || !dq_match(value[0], value + 1, count, k)) { failure = NULL; return NULL; }
+    Node *C = NULL;
+    for (int j = 0; j < count; j++) {
+        if (frac_is_zero(k[j])) continue;
+        Node *term = node_new(N_MUL, frac_node(k[j]), candidate[j]);
+        C = C ? node_new(N_ADD, C, term) : term;
+    }
+    return C ? dq_lower(C) : NULL;
+}
+
+/* La C con C_x = A e C_y = B, con i coefficienti indeterminati o integrando prima
+ * in x o prima in y; NULL se non si trova o la forma non è esatta. */
+static Node *dq_potential(const DqFirst *e, Node *A, Node *B) {
+    Node *part[2] = {A, B};
+    int name[2] = {e->x, e->y};
+    Node *C = dq_potential_by_terms(e, A, B);
+    if (C) return C;
+    for (int first = 0; first < 2; first++) {
+        Node *U = dq_integral(part[first], name[first]);
+        Node *slope = U ? dq_slope(U, name[1 - first]) : NULL;
+        if (!slope) continue;
+        Node *rest = dq_lower(node_new(N_SUB, part[1 - first], slope));
+        if (tree_vanishes(rest)) return U;
+        if (node_has_variable(rest, name[first])) continue;
+        Node *V = dq_integral(rest, name[1 - first]);
+        if (V) return node_new(N_ADD, U, V);
+    }
+    return NULL;
+}
+
+/* 597c-2. L'equazione com'è scritta, quando è già esatta: M = 1, e nessuna curva
+ * si esclude. */
+static Node *dq_exact_as_written(DqFirst *e) {
+    Node *Ay = dq_slope(e->rest, e->y), *Bx = dq_slope(e->lead, e->x);
+    if (!Ay || !Bx || !tree_vanishes(node_new(N_SUB, Ay, Bx))) return NULL;
+    e->method = "an exact equation";
+    return dq_potential(e, node_tidy(e->rest), node_tidy(e->lead));
+}
+
+/* La C del fattore integrante m di A + B y'. */
+static Node *dq_with_factor(const DqFirst *e, Node *m) {
+    return dq_potential(e, dq_lower(node_new(N_MUL, m, e->A)), dq_lower(node_new(N_MUL, m, e->B)));
+}
+
+/* 597c-1. Variabili separabili: ogni fattore di f dipende da una lettera sola. */
+static Node *dq_separable(DqFirst *e) {
+    static DqRing r;
+    MwFraction f;
+    if (!dq_ring_load(&r, &e->f, 1, &f) || !f.num.count) return NULL;
+    MwFraction part[2] = {{qp_constant(frac_int(1)), qp_constant(frac_int(1))}, {qp_constant(frac_int(1)), qp_constant(frac_int(1))}};
+    for (int side = 0; side < 2; side++) {
+        MwFactors list = {0};
+        if (!mw_factor(side ? f.den : f.num, &list)) { failure = NULL; return NULL; }
+        for (int i = 0; i < list.count; i++) {
+            int in_y = dq_ring_uses(&r, list.at[i], e->y);
+            if (in_y && dq_ring_uses(&r, list.at[i], e->x)) return NULL;
+            QpPoly *to = side ? &part[in_y].den : &part[in_y].num;
+            *to = qp_mul(*to, qp_pow(list.at[i], list.power[i]));
+        }
+    }
+    /* Il numero che manca al prodotto dei fattori va nella parte in x. */
+    MwFraction number = dq_ring_reduce((MwFraction){qp_mul(f.num, qp_mul(part[0].den, part[1].den)), qp_mul(f.den, qp_mul(part[0].num, part[1].num))});
+    part[0] = dq_ring_reduce((MwFraction){qp_mul(part[0].num, number.num), qp_mul(part[0].den, number.den)});
+    Node *g = dq_ring_quotient(&r, part[0]), *h = dq_ring_quotient(&r, (MwFraction){part[1].den, part[1].num});
+    Node *H = failure ? NULL : dq_integral(h, e->y), *G = H ? dq_integral(g, e->x) : NULL;
+    failure = NULL;
+    if (!G) return NULL;
+    e->method = "separation of the variables";
+    return node_new(N_SUB, H, G);
+}
+
+/* Dove si prende il segno di ciò che dipende dall'incognita: i valori positivi. */
+static const DeInterval dq_positive = {.high_infinite = 1};
+
+/* 597c-2. Equazioni esatte, con un fattore integrante se serve. */
+static Node *dq_exact(DqFirst *e) {
+    Node *Ay = dq_slope(e->A, e->y), *Bx = dq_slope(e->B, e->x);
+    if (!Ay || !Bx) return NULL;
+    Node *D = dq_lower(node_new(N_SUB, Ay, Bx)), *C;
+    if (tree_vanishes(D)) {
+        e->method = "an exact equation";
+        return dq_with_factor(e, node_num(1));
+    }
+    Node *over[2] = {dq_lower(node_new(N_DIV, D, e->B)), dq_lower(node_new(N_DIV, node_new(N_NEG, D, NULL), e->A))};
+    for (int i = 0; i < 2; i++) {
+        if (node_has_variable(over[i], i ? e->x : e->y)) continue;
+        Node *u = dq_integral(over[i], i ? e->y : e->x);
+        Node *m = u ? de_integrating_factor(u, i ? e->y : e->x, i ? &dq_positive : &e->set->interval) : NULL;
+        if (m && (C = dq_with_factor(e, m)) != NULL) {
+            e->method = i ? "an integrating factor that depends on the unknown" : "an integrating factor that depends on the variable";
+            return C;
+        }
+    }
+
+    /* x^a y^b e^{r x + s y + u x^2/2 + v y^2/2}: D = (a/x + r + u x) B - (b/y + s + v y) A. */
+    static DqRing ring;
+    Node *x = letter_node(e->x), *y = letter_node(e->y), *tree[7] = {D};
+    for (int i = 0; i < 6; i++) {
+        Node *z = i < 3 ? x : y, *side = i < 3 ? e->B : node_new(N_NEG, e->A, NULL);
+        tree[i + 1] = i % 3 == 0 ? node_new(N_DIV, side, z) : i % 3 == 1 ? side : node_new(N_MUL, side, z);
+    }
+    MwFraction f[7];
+    Frac k[6];
+    if (!dq_ring_load(&ring, tree, 7, f) || !dq_match(f[0], f + 1, 6, k)) { failure = NULL; return NULL; }
+    Node *m = node_new(N_MUL, node_new(N_POW, x, frac_node(k[0])), node_new(N_POW, y, frac_node(k[3]))), *u = NULL;
+    for (int i = 0; i < 6; i++) {
+        if (i % 3 == 0 || frac_is_zero(k[i])) continue;
+        Node *z = i < 3 ? x : y;
+        Node *term = i % 3 == 1 ? node_new(N_MUL, frac_node(k[i]), z) : node_new(N_MUL, frac_node(frac_mul(k[i], frac_make(1, 2))), node_new(N_POW, z, node_num(2)));
+        u = u ? node_new(N_ADD, u, term) : term;
+    }
+    if (u) m = node_new(N_MUL, m, node_new(N_POW, letter_node('e'), u));
+    e->method = "an integrating factor of the form $x^{a} y^{b} e^{r x + s y}$";
+    return dq_with_factor(e, dq_lower(m));
+}
+
+/* 597c-3. Bernoulli: f = p(x) y + q(x) y^r, con z = y^{1-r}:
+ * z' = (1-r) p z + (1-r) q, e m = e^{-(1-r) int p} dà C = m z - (1-r) int m q. */
+static Node *dq_bernoulli(DqFirst *e) {
+    static DqRing r;
+    MwFraction f, part[2];
+    int count = 0, power[2] = {0}, v;
+    if (!dq_ring_load(&r, &e->f, 1, &f) || (v = dq_ring_letter(&r, e->y)) < 0) return NULL;
+
+    /* Il denominatore è D(x) y^k, il numeratore ha due potenze di y. */
+    int low = qp_degree_in(f.den, v);
+    QpPoly below = qp_coefficient(f.den, v, low);
+    if (low < 0 || !qp_equal(f.den, qp_mul(below, qp_pow(qp_variable(v), low))) || dq_ring_uses(&r, below, e->y)) return NULL;
+    for (int d = qp_degree_in(f.num, v); d >= 0; d--) {
+        QpPoly c = qp_coefficient(f.num, v, d);
+        if (!c.count) continue;
+        if (count == 2 || dq_ring_uses(&r, c, e->y)) return NULL;
+        part[count] = dq_ring_reduce((MwFraction){c, below});
+        power[count++] = d - low;
+    }
+    if (count != 2 || (power[0] != 1 && power[1] != 1) || failure) { failure = NULL; return NULL; }
+    int linear = power[1] == 1, s = 1 - power[1 - linear];
+    Node *p = dq_ring_quotient(&r, part[linear]), *q = dq_ring_quotient(&r, part[1 - linear]);
+    if (!s || failure) { failure = NULL; return NULL; }
+    Node *P = dq_integral(node_new(N_MUL, frac_node(frac_int(-s)), p), e->x);
+    Node *m = P ? de_integrating_factor(P, e->x, &e->set->interval) : NULL;
+    Node *Q = m ? dq_integral(node_new(N_MUL, frac_node(frac_int(s)), node_new(N_MUL, m, q)), e->x) : NULL;
+    if (!Q) return NULL;
+    e->method = "Bernoulli's substitution";
+    return node_new(N_SUB, node_new(N_MUL, m, node_new(N_POW, letter_node(e->y), frac_node(frac_int(s)))), Q);
+}
+
+/* 597c-4. La funzione C = s(x) - int du / phi(u), con u = inside(x, y); C = u se
+ * phi è zero. phi è scritta nella lettera y al posto di u. */
+static Node *dq_canonical(const DqFirst *e, Node *s, Node *phi, Node *inside) {
+    if (tree_vanishes(phi)) return inside;
+    if (node_has_variable(phi, e->x)) return NULL;
+    Node *W = dq_integral(node_new(N_DIV, node_num(1), phi), e->y);
+    return W ? node_new(N_SUB, s, node_replace(W, e->y, inside)) : NULL;
+}
+
+/* 597c-4. Le simmetrie di traslazione e di dilatazione. */
+static Node *dq_symmetric(DqFirst *e) {
+    static DqRing r;
+    Node *x = letter_node(e->x), *y = letter_node(e->y);
+    Node *fx = dq_slope(e->f, e->x), *fy = dq_slope(e->f, e->y), *C;
+    Frac m, k[3];
+    if (!fx || !fy || tree_vanishes(fy)) return NULL;
+
+    /* f_x + m f_y = 0. */
+    if (de_rational(dq_lower(node_new(N_DIV, node_new(N_NEG, fx, NULL), fy)), &m)) {
+        Node *line = node_new(N_MUL, frac_node(m), x);
+        Node *phi = dq_lower(node_new(N_SUB, node_replace(e->f, e->y, node_new(N_ADD, y, line)), frac_node(m)));
+        C = dq_canonical(e, x, phi, frac_is_zero(m) ? y : node_tidy(node_new(N_SUB, y, line)));
+        if (C) { e->method = "a substitution $u = y - m x$ that separates the variables"; return C; }
+    }
+    failure = NULL;
+
+    /* x f_x - f = -r (y f_y + f) + x_0 f_x + (r y_0) f_y. */
+    Node *tree[4] = {node_new(N_SUB, node_new(N_MUL, x, fx), e->f), node_new(N_NEG, node_new(N_ADD, node_new(N_MUL, y, fy), e->f), NULL), fx, fy};
+    MwFraction f[4];
+    if (!dq_ring_load(&r, tree, 4, f) || !dq_match(f[0], f + 1, 3, k) || frac_is_zero(k[0])) { failure = NULL; return NULL; }
+    Node *across = frac_is_zero(k[1]) ? x : node_tidy(node_new(N_SUB, x, frac_node(k[1])));
+    Frac up = frac_div(k[2], k[0]);
+    Node *height = frac_is_zero(up) ? y : node_tidy(node_new(N_SUB, y, frac_node(up)));
+    /* phi(u) = f(x_0 + 1, y_0 + u) - r u: con x - x_0 = 1 è u stessa l'altezza. */
+    Node *at = node_replace(node_replace(e->f, e->y, node_new(N_ADD, y, frac_node(up))), e->x, frac_node(frac_add(k[1], frac_int(1))));
+    Node *phi = dq_lower(node_new(N_SUB, at, node_new(N_MUL, frac_node(k[0]), y)));
+    Node *u = node_new(N_DIV, height, frac_same(k[0], frac_int(1)) ? across : node_new(N_POW, across, frac_node(k[0])));
+    C = dq_canonical(e, node_call(FN_LN, node_call(FN_ABS, across, NULL), NULL), phi, u);
+    e->method = "the substitution $u = (y - y_{0}) / (x - x_{0})^{r}$ of a homogeneous equation";
+    return C;
+}
+
+/* Se f = part[2] y^2 + part[1] y + part[0] con part[2] non nulla e i coefficienti
+ * nella sola x, li mette in part e ritorna 1. */
+static int dq_quadratic(const DqFirst *e, Node *part[3]) {
+    static DqRing r;
+    MwFraction f;
+    int v;
+    if (!dq_ring_load(&r, &e->f, 1, &f) || (v = dq_ring_letter(&r, e->y)) < 0 || dq_ring_uses(&r, f.den, e->y) || qp_degree_in(f.num, v) != 2) return 0;
+    for (int d = 0; d < 3; d++) {
+        QpPoly c = qp_coefficient(f.num, v, d);
+        if (dq_ring_uses(&r, c, e->y)) return 0;
+        part[d] = dq_ring_quotient(&r, dq_ring_reduce((MwFraction){c, f.den}));
+    }
+    int ok = !failure;
+    failure = NULL;
+    return ok;
+}
+
+/* 597c-5. Riccati con una soluzione y_1 = k x^m: con y = y_1 + 1/u l'equazione è
+ * u' = - (2 a y_1 + b) u - a, e C = M u + int M a con M = e^{int (2 a y_1 + b)}. k si
+ * trova mettendo k x^m nell'equazione: è radice di un fattore di primo grado, nella
+ * sola k, del numeratore di f(x, k x^m) - k m x^{m-1}. */
+static Node *dq_riccati_known(DqFirst *e) {
+    static DqRing r;
+    static const int powers[] = {0, 1, -1, 2, -2};
+    int name = e->set->letter[1];      /* y' non compare in f: la sua lettera fa da k */
+    Node *part[3], *x = letter_node(e->x), *k = letter_node(name);
+    if (!dq_quadratic(e, part)) return NULL;
+    for (size_t i = 0; i < sizeof powers / sizeof *powers; i++) {
+        int m = powers[i], v;
+        Node *curve = m ? node_new(N_MUL, k, node_new(N_POW, x, node_num(m))) : k;
+        Node *slope = m ? node_new(N_MUL, node_new(N_MUL, k, node_num(m)), node_new(N_POW, x, node_num(m - 1))) : node_num(0);
+        Node *tree = node_new(N_SUB, node_replace(e->f, e->y, curve), slope);
+        MwFraction f;
+        MwFactors list = {0};
+        if (!dq_ring_load(&r, &tree, 1, &f) || (v = dq_ring_letter(&r, name)) < 0 || !mw_factor(f.num, &list)) { failure = NULL; continue; }
+        for (int j = 0; j < list.count; j++) {
+            QpPoly p = list.at[j], lead = qp_coefficient(p, v, 1), rest = qp_coefficient(p, v, 0);
+            if (qp_degree_in(p, v) != 1 || !mw_is_constant(lead) || !mw_is_constant(rest)) continue;
+            Frac root = rest.count ? frac_neg(frac_div(rest.t[0].c, lead.t[0].c)) : frac_int(0);
+            Node *y1 = node_tidy(node_replace(curve, name, frac_node(root)));
+            Node *rate = dq_lower(node_new(N_ADD, node_new(N_MUL, node_num(2), node_new(N_MUL, part[2], y1)), part[1]));
+            Node *u = dq_integral(rate, e->x), *M = u ? de_integrating_factor(u, e->x, &e->set->interval) : NULL;
+            Node *Q = M ? dq_integral(node_new(N_MUL, M, part[2]), e->x) : NULL;
+            if (!Q) continue;
+            e->method = "a particular solution of a Riccati equation";
+            return node_new(N_ADD, node_new(N_DIV, M, node_new(N_SUB, letter_node(e->y), y1)), Q);
+        }
+    }
+    return NULL;
+}
+
+/* 597c-5. Riccati, dall'equazione lineare del secondo ordine. */
+static Node *dq_riccati(DqFirst *e) {
+    Node *part[3];
+    if (!dq_quadratic(e, part)) return NULL;
+    Node *a = part[2], *slope = dq_slope(a, e->x);
+    if (!slope) return NULL;
+
+    /* u'' = (b + a'/a) u' - a g u, con le lettere di y, y' e una terza per u''. */
+    DeSet linear = *e->set;
+    linear.order = 2;
+    linear.initials = 0;
+    linear.letter[2] = linear.letter[1] == 'U' ? 'V' : 'U';
+    Node *b = dq_lower(node_new(N_ADD, part[1], node_new(N_DIV, slope, a)));
+    linear.lhs = letter_node(linear.letter[2]);
+    linear.rhs = node_new(N_SUB, node_new(N_MUL, b, letter_node(linear.letter[1])), node_new(N_MUL, dq_lower(node_new(N_MUL, a, part[0])), letter_node(linear.letter[0])));
+    DeSolution solution;
+    if (dq_solve_linear(&linear, NULL, &solution, DQ_CHANGES) || solution.count != 2) { failure = NULL; return NULL; }
+    Node *side[2];
+    for (int i = 0; i < 2; i++) {
+        Node *u = solution.basis[i], *du = derive(u, e->x);
+        side[i] = node_new(N_ADD, node_new(N_MUL, node_new(N_MUL, a, letter_node(e->y)), u), du);
+    }
+    if (failure) { failure = NULL; return NULL; }
+    e->method = "the linear equation of second order associated with a Riccati equation";
+    return node_new(N_DIV, side[0], side[1]);
+}
+
+/* 597c. Mette in e l'equazione di set; 0 se non è affine in y' o l'anello non la
+ * legge. */
+static int dq_first_order(const DeSet *set, DqFirst *e) {
+    static DqRing r;
+    MwFraction value;
+    int slope = set->letter[1];
+    *e = (DqFirst){.set = set, .x = set->x, .y = set->letter[0]};
+    Node *residual = node_new(N_SUB, set->lhs, set->rhs);
+    e->lead = dq_slope(residual, slope);
+    if (!e->lead || node_has_variable(e->lead, slope) || tree_vanishes(e->lead)) return 0;
+    e->rest = node_replace(residual, slope, node_num(0));
+    Node *f = node_new(N_DIV, node_new(N_NEG, e->rest, NULL), e->lead);
+    if (!dq_ring_load(&r, &f, 1, &value)) return 0;
+    e->f = node_tidy(dq_ring_quotient(&r, value));
+    e->A = node_tidy(node_new(N_NEG, dq_ring_product(&r, value.num), NULL));
+    e->B = node_tidy(dq_ring_product(&r, value.den));
+    int ok = !failure;
+    failure = NULL;
+    return ok;
+}
+
+/* La derivata di C lungo le soluzioni, C_x + C_y f, ridotta; NULL se non si
+ * calcola. */
+static Node *dq_along(const DqFirst *e, Node *C) {
+    Node *along = node_new(N_ADD, derive(C, e->x), node_new(N_MUL, derive(C, e->y), e->f));
+    if (failure) { failure = NULL; return NULL; }
+    return dq_lower(along);
+}
+
+/* 597c. I metodi, nell'ordine in cui si provano. */
+static Node *(*const dq_methods[])(DqFirst *) = {dq_exact_as_written, dq_separable, dq_exact, dq_bernoulli, dq_symmetric, dq_riccati_known, dq_riccati};
+enum { DQ_METHODS = sizeof dq_methods / sizeof *dq_methods };
+
+/* 597c. La C del metodo numero i, ricontrollata; NULL se non la trova. */
+static Node *dq_constant_along(DqFirst *e, int i) {
+    failure = NULL;
+    Node *C = dq_methods[i](e), *along = C && !failure ? dq_along(e, C) : NULL;
+    failure = NULL;
+    return along && tree_vanishes(along) ? node_tidy(C) : NULL;
+}
+
+/* -----------------------------------------------------------------------------
+ * 597d. La relazione scritta
+ *
+ * Una C con dei logaritmi, C = sum a_i ln|g_i| + w con a_i razionali, si scrive meglio
+ * senza: e^{N C} = prod g_i^{N a_i} e^{N w}, a meno del segno, che lungo una
+ * soluzione non cambia. Il prodotto è un numero c diverso da zero; se un fattore
+ * g_i che contiene y ha esponente 1, la curva g_i = 0 è spesso la soluzione con
+ * c = 0, che così non è più persa. Per questo si prova sia il prodotto sia il
+ * suo reciproco, e si tiene la relazione che esclude meno curve.
+ */
+
+/* 1 se tree applica la funzione fn. */
+static int dq_names_function(const Node *tree, Function fn) {
+    return tree && ((tree->kind == N_CALL && tree->op == (int)fn) || dq_names_function(tree->a, fn) || dq_names_function(tree->b, fn) || dq_names_function(tree->c, fn));
+}
+
+/* Il prodotto prod g_i^{n_i} e^{w}, dagli addendi di C; NULL se C non ha logaritmi,
+ * o se gli altri addendi contengono un arcotangente (la relazione con il
+ * logaritmo si legge meglio di e^{\arctan u}). */
+static Node *dq_exponentiated(Node *C) {
+    Node *list[DQ_MAX_ADDENDS], *inside[DQ_MAX_ADDENDS], *rest = NULL, *product = NULL;
+    Frac weight[DQ_MAX_ADDENDS], content = frac_int(0);
+    int count = dq_addends(C, 1, list, DQ_MAX_ADDENDS), logs = 0;
+    if (count > DQ_MAX_ADDENDS) return NULL;
+    for (int i = 0; i < count; i++) {
+        Node *t = list[i];
+        Frac k = frac_int(1), q;
+        for (int again = 1; again;) {
+            again = 0;
+            if (t->kind == N_NEG) k = frac_neg(k), t = t->a, again = 1;
+            else if (t->kind == N_MUL && de_rational(t->a, &q)) k = frac_mul(k, q), t = t->b, again = 1;
+            else if (t->kind == N_MUL && de_rational(t->b, &q)) k = frac_mul(k, q), t = t->a, again = 1;
+            else if (t->kind == N_DIV && de_rational(t->b, &q) && !frac_is_zero(q)) k = frac_div(k, q), t = t->a, again = 1;
+        }
+        failure = NULL;
+        if (t->kind == N_CALL && t->op == FN_LN) {
+            inside[logs] = t->a->kind == N_CALL && t->a->op == FN_ABS ? t->a->a : t->a;
+            weight[logs++] = k;
+            content = frac_gcd(content, k);
+        } else {
+            if (dq_names_function(list[i], FN_ARCTAN) || dq_names_function(list[i], FN_LN)) return NULL;
+            rest = rest ? node_new(N_ADD, rest, list[i]) : list[i];
+        }
+    }
+    if (!logs || frac_is_zero(content) || failure) { failure = NULL; return NULL; }
+    for (int i = 0; i < logs; i++) product = dq_times(product, node_new(N_POW, inside[i], frac_node(frac_div(weight[i], content))));
+    if (rest) product = dq_times(product, node_new(N_POW, letter_node('e'), node_new(N_DIV, rest, frac_node(content))));
+    return dq_lowest(product);
+}
+
+/* Scrive C = c, con c l'albero della costante, come L = R. Se C è un prodotto
+ * i fattori senza y passano a destra: y / (y - 1) e^{-x} = c è y = c (y - 1) e^{x};
+ * se è una somma ci passano gli addendi senza y. Con whole i fattori della sola x
+ * al numeratore restano a sinistra, perché a destra sarebbero divisori, e su I
+ * possono annullarsi. Ritorna 0 se C non si legge, o se whole non cambia niente. */
+static int dq_relation(const DqFirst *e, Node *C, Node *c, int whole, Node **left, Node **right) {
+    static DqRing r;
+    Node *list[DQ_MAX_ADDENDS];
+    /* Un prodotto resta un prodotto, anche se un suo fattore è una somma. */
+    int count = C->kind == N_ADD || C->kind == N_SUB || C->kind == N_NEG ? dq_addends(C, 1, list, DQ_MAX_ADDENDS) : 1;
+    if (count > DQ_MAX_ADDENDS) return 0;
+    if (count > 1) {
+        if (whole) return 0;
+        /* Il primo addendo con y si scrive senza il segno meno: c è qualunque. */
+        int sign = 0;
+        *left = NULL;
+        *right = c;
+        for (int i = 0; i < count; i++) {
+            int in_y = node_has_variable(list[i], e->y), negative = list[i]->kind == N_NEG;
+            Node *t = negative ? list[i]->a : list[i];
+            if (in_y && !sign) sign = negative ? -1 : 1;
+            if (!in_y) continue;
+            if (sign < 0) negative = !negative;
+            *left = !*left ? t : node_new(negative ? N_SUB : N_ADD, *left, t);
+        }
+        for (int i = 0; i < count; i++) {
+            if (node_has_variable(list[i], e->y)) continue;
+            int negative = list[i]->kind == N_NEG;
+            *right = node_new(negative == (sign < 0) ? N_SUB : N_ADD, *right, negative ? list[i]->a : list[i]);
+        }
+        *left = *left ? node_tidy(*left) : NULL;
+        *right = node_tidy(*right);
+        return *left != NULL && !failure;
+    }
+    MwFraction f;
+    if (!dq_ring_load(&r, &C, 1, &f)) return 0;
+    QpPoly part[2][2];
+    for (int i = 0; i < 4; i++) part[i / 2][i % 2] = qp_constant(frac_int(1));
+    for (int side = 0; side < 2; side++) {
+        MwFactors factors = {0};
+        mw_factor(side ? f.den : f.num, &factors);
+        for (int i = 0; i < factors.count; i++) {
+            QpPoly *to = &part[dq_ring_uses(&r, factors.at[i], e->y)][side];
+            *to = qp_mul(*to, qp_pow(factors.at[i], factors.power[i]));
+        }
+    }
+    if (whole) {
+        if (mw_is_constant(part[0][0])) return 0;
+        part[1][0] = qp_mul(part[0][0], part[1][0]);
+        part[0][0] = qp_constant(frac_int(1));
+    }
+    /* Il numero davanti al prodotto si toglie: c è qualunque. */
+    *left = node_tidy(dq_ring_product(&r, part[1][0]));
+    *right = node_tidy(dq_times(c, dq_ring_quotient(&r, dq_ring_reduce((MwFraction){qp_mul(part[1][1], part[0][1]), part[0][0]}))));
+    int ok = !failure;
+    failure = NULL;
+    return ok;
+}
+
+/* =============================================================================
+ * 598. LE SOLUZIONI IMPLICITE: IL CERTIFICATO, LE RICHIESTE, LE CONFUTAZIONI
+ * ============================================================================
+ *
+ * Il teorema è quello del capitolo 596 di checker.c. Qui si prepara ciò che il
+ * certificato deve dire:
+ *
+ *   598a. Dalla relazione si ricava C, la costante; il fattore M è C_y diviso
+ *         per il coefficiente di y' nell'equazione, ai minimi termini.
+ *   598b. Le curve da escludere sono quelle su cui l'equazione, C o M non sono
+ *         definite, o M si annulla. Di ognuna si dice perché nessuna
+ *         soluzione vi sfugge: è una soluzione (e allora va tra le K_j, o non
+ *         soddisfa la condizione iniziale), l'equazione non vi è definita, o il
+ *         coefficiente di y' vi si annulla e il resto no. Una curva su cui solo M
+ *         si annulla, e che è una soluzione, non serve escluderla.
+ *   598c. Una richiesta con la condizione iniziale si prova prima a rispondere
+ *         con una funzione, ricavando y dalla relazione; quella si certifica
+ *         con l'esistenza e unicità (125e), e la relazione resta fuori.
+ *   598d. Un'affermazione che non si dimostra si prova a confutare con una
+ *         soluzione esplicita che non sta nel secondo membro: una soluzione
+ *         costante persa, o una y ricavata dalla relazione trovata da 597 per
+ *         un valore della costante; oppure una K_j che non è una soluzione.
+ *   598e. Il testo: l'enunciato riscritto, il certificato, la dimostrazione.
+ *   598f. Le affermazioni: si dimostrano, o si confutano, con il certificato.
+ *   598g. Le richieste: la relazione trovata da 597 si scrive, si rilegge e si
+ *         certifica come un'affermazione.
+ */
+
+/* 1 se un divisore di tree o l'argomento di un suo logaritmo è identicamente zero
+ * con y = K: allora tree non è definita in nessun punto della curva (596b di
+ * checker.c). */
+static int dq_never_defined(const Node *tree, int y, Node *K) {
+    if (!tree) return 0;
+    if (dq_never_defined(tree->a, y, K) || dq_never_defined(tree->b, y, K)) return 1;
+    Frac k;
+    int bare = (tree->kind == N_CALL && tree->op == FN_LN) || (tree->kind == N_POW && de_rational(tree->b, &k) && frac_sign(k) < 0);
+    const Node *nonzero = tree->kind == N_DIV ? tree->b : bare ? tree->a : NULL;
+    while (nonzero && nonzero->kind == N_CALL && nonzero->op == FN_ABS) nonzero = nonzero->a;
+    failure = NULL;
+    return nonzero && tree_vanishes(node_replace(nonzero, y, K));
+}
+
+/* 598b. Perché nessuna soluzione di e sfugge toccando la curva y = K. */
+static DqReason dq_reason(const DqFirst *e, Node *K) {
+    if (dq_never_defined(node_new(N_SUB, e->set->lhs, e->set->rhs), e->y, K)) return DQ_UNDEFINED;
+    Node *slope = derive(K, e->x), *rest = node_replace(e->rest, e->y, K), *lead = node_replace(e->lead, e->y, K);
+    if (failure) { failure = NULL; return DQ_ESCAPES; }
+    if (tree_vanishes(lead)) return tree_vanishes(rest) ? DQ_ESCAPES : DQ_MISSED;
+    return tree_vanishes(node_new(N_ADD, rest, node_new(N_MUL, lead, slope))) ? DQ_IS_SOLUTION : DQ_ESCAPES;
+}
+
+/* 1 se y = K è una soluzione su tutto I e C(x, K(x)) non dipende da x: allora M
+ * può annullarsi, o non essere definito, su quella curva (596a di checker.c). */
+static int dq_level_curve(const DqFirst *e, Node *C, Node *K) {
+    Node *slope = derive(K, e->x), *rest = node_replace(e->rest, e->y, K), *lead = node_replace(e->lead, e->y, K);
+    if (failure || !tree_vanishes(node_new(N_ADD, rest, node_new(N_MUL, lead, slope)))) { failure = NULL; return 0; }
+    Node *change = derive(node_replace(C, e->y, K), e->x);
+    int constant = !failure && tree_vanishes(change);
+    failure = NULL;
+    return constant;
+}
+
+/* 598a. La C della relazione di s, con cui L = R equivale a C = costante; NULL se
+ * la costante non vi entra linearmente. Mette in *lead il suo coefficiente, o
+ * NULL se la costante non c'è. */
+static Node *dq_level(const DqImplicit *s, Node **lead) {
+    Node *relation = node_new(N_SUB, s->left, s->right);
+    *lead = NULL;
+    if (!s->st.family.constants) return relation;
+    int c = s->st.family.constant[0];
+    *lead = dq_slope(relation, c);
+    if (!*lead || node_has_variable(*lead, c) || tree_vanishes(*lead)) return NULL;
+    return dq_lower(node_new(N_DIV, node_new(N_NEG, node_replace(relation, c, node_num(0)), NULL), *lead));
+}
+
+/* 598a. Mette in s il fattore M di C, e il cofattore N quando C è una relazione
+ * senza costante che si annulla lungo una soluzione sola: C_x + C_y f = N C.
+ * Ritorna 0 se non si calcolano. */
+static int dq_set_factor(const DqFirst *e, DqImplicit *s, Node *C) {
+    Node *slope = dq_slope(C, e->y), *along = dq_along(e, C);
+    s->factor = s->cofactor = NULL;
+    if (!slope || !along) return 0;
+    if (!tree_vanishes(along)) {
+        if (s->st.family.constants) return 0;
+        s->cofactor = dq_lower(node_new(N_DIV, along, C));
+    }
+    s->factor = dq_lower(node_new(N_DIV, slope, e->lead));
+    return !failure;
+}
+
+/* La posizione di K tra le funzioni singole di s, da 1; 0 se non c'è. */
+static int dq_single_index(const DqImplicit *s, Node *K) {
+    for (int j = 0; j < s->singles; j++) if (tree_vanishes(node_new(N_SUB, K, s->single[j]))) return j + 1;
+    return 0;
+}
+
+/* Aggiunge a list le curve su cui uno dei count alberi tree non è definito, e
+ * quelle su cui si annulla uno dei primi zeros. Ritorna 0 se un albero non si
+ * legge o le curve sono troppe. */
+static int dq_bad_curves(const DqFirst *e, Node *const tree[], int count, int zeros, DqCurveList *list) {
+    static DqRing r;
+    MwFraction f[8];
+    int ok = dq_ring_load(&r, tree, count, f);
+    for (int i = 0; i < r.divisors && ok; i++) ok = dq_ring_curves(&r, r.divisor[i], e->y, list);
+    for (int i = 0; i < zeros && ok; i++) ok = dq_ring_curves(&r, f[i].num, e->y, list);
+    for (int v = 0; v < r.count && ok; v++)
+        if (r.atom[v].kind == DQ_ATOM_CALL && r.atom[v].fn == FN_LN) ok = dq_ring_curves(&r, r.atom[v].arg.num, e->y, list);
+    return ok;
+}
+
+/* 598b. Le curve su cui M si annulla, o non è definito, e che non serve
+ * escludere: vanno in s->zero. Le altre, se others non è NULL, si aggiungono a
+ * others. Ritorna 0 se non c'è posto. */
+static int dq_harmless_zeros(const DqFirst *e, DqImplicit *s, Node *C, DqCurveList *others) {
+    DqCurveList list = {0};
+    s->zeros = 0;
+    if (!dq_bad_curves(e, &s->factor, 1, 1, &list)) return 0;
+    for (int k = 0; k < list.count; k++) {
+        int excluded = 0;
+        for (int i = 0; others && i < others->count; i++) excluded |= tree_vanishes(node_new(N_SUB, list.at[k], others->at[i]));
+        for (int i = 0; !others && i < s->guards; i++) excluded |= tree_vanishes(node_new(N_SUB, list.at[k], s->guard[i]));
+        if (excluded) continue;
+        if (dq_level_curve(e, C, list.at[k])) s->zero[s->zeros++] = list.at[k];
+        else if (others && !dq_curve_add(others, list.at[k])) return 0;
+    }
+    return 1;
+}
+
+/* 1 se y = K soddisfa la condizione iniziale di set, o se non c'è. */
+static int dq_starts_there(const DeSet *set, Node *K) {
+    return !set->initials || tree_vanishes(node_new(N_SUB, node_replace(K, set->x, frac_node(set->initial_point[0])), set->initial_value[0]));
+}
+
+/* 598b. Sceglie le curve escluse e le funzioni singole di una risposta con la
+ * relazione già scritta in s, e il fattore M. Ritorna 0 se una curva non si sa
+ * giustificare. */
+static int dq_choose_guards(const DqFirst *e, DqImplicit *s) {
+    DqCurveList list = {0};
+    Node *lead, *C = dq_level(s, &lead);
+    s->singles = s->guards = s->zeros = 0;
+    if (!C || !dq_set_factor(e, s, C)) { failure = NULL; return 0; }
+    Node *tree[7] = {lead ? lead : node_num(1), s->left, s->right, C, e->rest, e->lead, s->cofactor ? s->cofactor : node_num(0)};
+    if (!dq_bad_curves(e, tree, 7, 1, &list) || !dq_harmless_zeros(e, s, C, &list)) { failure = NULL; return 0; }
+    for (int i = 0; i < list.count; i++) {
+        Node *K = list.at[i];
+        s->guard[i] = K;
+        s->reason[i] = dq_reason(e, K);
+        s->link[i] = 0;
+        s->guards++;
+        if (s->reason[i] == DQ_ESCAPES) return 0;
+        if (s->reason[i] != DQ_IS_SOLUTION || !dq_starts_there(e->set, K)) continue;
+        s->single[s->singles++] = K;
+        s->link[i] = s->singles;
+    }
+    return !failure;
+}
+
+/* 598b. Prepara s, letto da un enunciato, per la prova: il fattore, le ragioni
+ * delle curve escluse scritte, gli zeri innocui di M. Mette in *why ciò che
+ * manca, e ritorna 0, se l'uguaglianza non si può dimostrare così. */
+static int dq_justify(const DqFirst *e, DqImplicit *s, const char **why) {
+    Node *lead, *C = dq_level(s, &lead);
+    *why = "the constant is not isolated in the relation, or its derivatives cannot be computed";
+    if (!C || !dq_set_factor(e, s, C)) { failure = NULL; return 0; }
+    for (int i = 0; i < s->guards; i++) {
+        s->reason[i] = dq_reason(e, s->guard[i]);
+        s->link[i] = s->reason[i] == DQ_IS_SOLUTION ? dq_single_index(s, s->guard[i]) : 0;
+        *why = "an excluded curve could be touched by a solution that the statement does not list";
+        if (s->reason[i] == DQ_ESCAPES || (s->reason[i] == DQ_IS_SOLUTION && !s->link[i] && !s->st.set.initials)) return 0;
+    }
+    dq_harmless_zeros(e, s, C, NULL);
+    failure = NULL;
+    return 1;
+}
+
+/* La prova di una negazione (596d di checker.c). O la soluzione curve, che non
+ * è nessuna K_j perché ne differisce in apart[j], e non sta in T: evidence dice
+ * perché, con la curva esclusa index, da 1, o con i punti at e other. O la K_index
+ * che non è una soluzione in at, con la derivata slope, o che non soddisfa la
+ * condizione iniziale (curve NULL). */
+typedef struct {
+    const char *evidence;       /* "meets", "moves", "fails", "spurious", "spurious-initial" */
+    Node *curve, *slope;
+    int index;
+    Frac at, other, apart[DQ_MAX_PIECES];
+} DqDenial;
+
+/* Una riga del certificato: la parola word e l'albero tree. */
+static void dq_line(const char *word, Node *tree) {
+    cert_add("\n%s ", word);
+    cert_node(tree);
+}
+
+/* Scrive in certificate_text il certificato dell'uguaglianza di s, o della sua
+ * negazione se denial non è NULL. Ritorna 0 se la notazione dei certificati
+ * non sa scrivere un'espressione. */
+static int dq_write_implicit(const DqImplicit *s, const DqDenial *denial) {
+    static const char *const why[] = {"solution", "undefined", "missed"};
+    const DeSet *set = &s->st.set;
+    de_certificate_source(set, denial ? "not-equal" : "equal", "ode-implicit");
+    cert_add("\nunknown %c %c", set->letter[0], set->letter[1]);
+    de_certificate_interval(&set->interval);
+    dq_line("equation", node_new(N_SUB, set->lhs, set->rhs));
+    if (set->initials) {
+        dq_line("initial", frac_node(set->initial_point[0]));
+        cert_add(" ");
+        cert_node(set->initial_value[0]);
+    }
+    if (s->st.family.constants) cert_add("\nconstant %c", s->st.family.constant[0]);
+    dq_line("relation", node_new(N_SUB, s->left, s->right));
+    for (int j = 0; j < s->singles; j++) dq_line("single", s->single[j]);
+    for (int i = 0; i < s->guards; i++) {
+        /* In una negazione le ragioni non contano: si guardano solo le curve. */
+        DqReason reason = denial ? DQ_MISSED : s->reason[i];
+        cert_add("\navoid %s", why[reason]);
+        if (reason == DQ_IS_SOLUTION) cert_add(" %d", s->link[i]);
+        cert_add(" ");
+        cert_node(s->guard[i]);
+    }
+    if (!denial) {
+        dq_line("factor", s->factor);
+        if (s->cofactor) dq_line("cofactor", s->cofactor);
+        for (int k = 0; k < s->zeros; k++) dq_line("zero", s->zero[k]);
+        return de_certificate_end("equal", "");
+    }
+    cert_add("\nclaim not-equal");
+    if (denial->curve) {
+        dq_line("curve", denial->curve);
+        for (int j = 0; j < s->singles; j++) dq_line("apart", frac_node(denial->apart[j]));
+    }
+    cert_add("\n%s", denial->evidence);
+    if (denial->index) cert_add(" %d", denial->index);
+    if (strcmp(denial->evidence, "spurious-initial")) { cert_add(" "); cert_node(frac_node(denial->at)); }
+    if (!strcmp(denial->evidence, "moves")) { cert_add(" "); cert_node(frac_node(denial->other)); }
+    if (denial->slope) { cert_add(" "); cert_node(denial->slope); }
+    cert_add("\nend\nend\n");
+    cert_real = 0;
+    return !certificate_broken && !certificate_sequences;
+}
+
+/* Scrive e fa controllare il certificato di s, o della sua negazione. Se è
+ * accettato lo tiene e ritorna 1; se no mette il motivo in *why. */
+static int dq_implicit_accepted(const DqImplicit *s, const DqDenial *denial, const char **why) {
+    *why = "the notation of the certificates cannot write an expression of the statement";
+    if (!dq_write_implicit(s, denial) || de_check(why) != CK_ACCEPTED) return 0;
+    de_keep_certificate();
+    return 1;
+}
+
+/* -----------------------------------------------------------------------------
+ * 598c. Le funzioni esplicite che soddisfano una relazione
+ */
+
+/* Aggiunge a list le y ricavate da tree = value, dove la lettera y sta in tree.
+ * Dove una potenza pari o un valore assoluto lasciano due casi li dà tutti e
+ * due: chi chiama li confronta con l'equazione e con la condizione. */
+static void dq_isolate(Node *tree, Node *value, int y, DqCurveList *list) {
+    Frac k;
+    if (tree->kind == N_VAR && tree->name == y) {
+        if (list->count < DQ_MAX_PIECES) list->at[list->count++] = value;
+        return;
+    }
+    int left = tree->a && node_has_variable(tree->a, y), right = tree->b && node_has_variable(tree->b, y);
+    if (left == right) return;
+    Node *in = left ? tree->a : tree->b, *out = left ? tree->b : tree->a;
+    switch (tree->kind) {
+    case N_NEG: dq_isolate(in, node_new(N_NEG, value, NULL), y, list); return;
+    case N_ADD: dq_isolate(in, node_new(N_SUB, value, out), y, list); return;
+    case N_SUB: dq_isolate(in, left ? node_new(N_ADD, value, out) : node_new(N_SUB, out, value), y, list); return;
+    case N_MUL: dq_isolate(in, node_new(N_DIV, value, out), y, list); return;
+    case N_DIV: dq_isolate(in, left ? node_new(N_MUL, value, out) : node_new(N_DIV, out, value), y, list); return;
+    case N_POW:
+        if (right) {
+            if (out->kind == N_VAR && out->name == 'e') dq_isolate(in, node_call(FN_LN, value, NULL), y, list);
+            return;
+        }
+        if (!de_rational(out, &k) || frac_is_zero(k)) { failure = NULL; return; }
+        if (frac_sign(k) < 0) k = frac_neg(k), value = node_new(N_DIV, node_num(1), value);
+        if (frac_den(k) > 1) value = node_new(N_POW, value, node_num(frac_den(k)));
+        if (frac_num(k) > 1) value = node_call(FN_ROOT, value, node_num(frac_num(k)));
+        dq_isolate(in, value, y, list);
+        if (frac_num(k) % 2 == 0) dq_isolate(in, node_new(N_NEG, value, NULL), y, list);
+        return;
+    case N_CALL:
+        if (tree->op == FN_ARCTAN) dq_isolate(in, node_call(FN_TAN, value, NULL), y, list);
+        if (tree->op == FN_ROOT && left && out && out->kind == N_NUM) dq_isolate(in, node_new(N_POW, value, out), y, list);
+        if (tree->op == FN_LN) {
+            Node *power = node_new(N_POW, letter_node('e'), value);
+            int modulus = in->kind == N_CALL && in->op == FN_ABS;
+            dq_isolate(modulus ? in->a : in, power, y, list);
+            if (modulus) dq_isolate(in->a, node_new(N_NEG, power, NULL), y, list);
+        }
+        return;
+    default: return;
+    }
+}
+
+/* Mette in list le y con left = right: quelle isolate com'è scritta la
+ * relazione se y vi compare una volta, e quelle dell'equazione ridotta quando
+ * il numeratore ha in y grado 1 o 2, o una sola potenza oltre al termine noto. */
+static void dq_explicit(Node *left, Node *right, int y, DqCurveList *list) {
+    static DqRing r;
+    Node *gap = node_new(N_SUB, left, right);
+    MwFraction f;
+    int v;
+    list->count = 0;
+    failure = NULL;
+    if (dq_ring_load(&r, &gap, 1, &f) && (v = dq_ring_letter(&r, y)) >= 0) {
+        int degree = qp_degree_in(f.num, v), low = 0;
+        QpPoly top = qp_coefficient(f.num, v, degree), rest = qp_coefficient(f.num, v, 0);
+        for (int d = 1; d < degree; d++) low += qp_coefficient(f.num, v, d).count > 0;
+        int pure = degree > 0;
+        for (int d = 0; d <= degree && pure; d++) pure = !dq_ring_uses(&r, qp_coefficient(f.num, v, d), y);
+        if (pure && !low && rest.count) {
+            Node *value = dq_ring_quotient(&r, dq_ring_reduce((MwFraction){qp_scale(rest, frac_int(-1)), top}));
+            dq_isolate(degree == 1 ? letter_node(y) : node_new(N_POW, letter_node(y), node_num(degree)), value, y, list);
+        } else if (pure && degree == 2) {
+            /* y = (-b +- sqrt(b^2 - 4 a c)) / (2 a). */
+            QpPoly b = qp_coefficient(f.num, v, 1);
+            Node *twice = dq_ring_product(&r, qp_scale(top, frac_int(2))), *minus = dq_ring_sum(&r, qp_scale(b, frac_int(-1)));
+            Node *root = node_call(FN_ROOT, dq_ring_product(&r, qp_sub(qp_mul(b, b), qp_scale(qp_mul(top, rest), frac_int(4)))), node_num(2));
+            list->at[list->count++] = node_new(N_DIV, node_new(N_ADD, minus, root), twice);
+            list->at[list->count++] = node_new(N_DIV, node_new(N_SUB, minus, root), twice);
+        }
+    }
+    failure = NULL;
+    if (!list->count) dq_isolate(gap, node_num(0), y, list);
+    if (!list->count) dq_isolate(left, right, y, list);
+    for (int i = 0; i < list->count; i++) list->at[i] = node_tidy(list->at[i]);
+    failure = NULL;
+}
+
+/* -----------------------------------------------------------------------------
+ * 598e. Il testo
+ */
+
+/* Come de_latex(), con l'incognita scritta con la sua lettera. */
+static const char *dq_latex(const Node *tree, const DqImplicit *s) {
+    static char out[4][ANSWER_BYTES];
+    static int turn;
+    DeFamily names = s->st.family;
+    names.constant[names.constants] = s->st.set.letter[0];
+    snprintf(names.name[names.constants++], DE_NAME_BYTES, "%c", s->st.set.unknown);
+    turn = (turn + 1) % 4;
+    return de_latex(tree, &names, out[turn], sizeof out[turn]) ? out[turn] : NULL;
+}
+
+/* Scrive in out il secondo membro di s nella notazione del capitolo 596.
+ * Ritorna 0 se un'espressione non si scrive. */
+static int dq_answer_text(const DqImplicit *s, char *out, size_t size) {
+    const DeSet *set = &s->st.set;
+    const char *class = strstr(set->text, "C^{1}") + 5, *every = strstr(class, "\\forall"), *text;
+    out[0] = 0;
+    for (int j = 0; j < s->singles; j++) {
+        if (!(text = dq_latex(s->single[j], s))) return 0;
+        text_add(out, size, "\\{%c \\mapsto %s\\} \\cup ", set->x, text);
+    }
+
+    /* L'intervallo si copia da S, com'è scritto: "(I) \mid" e "\forall x \in I\ (". */
+    DeSpan rest = {class, set->text_end}, inside;
+    if (!de_group(&rest, '(', &inside)) return 0;
+    text_add(out, size, "\\{%c \\in C^{1}(%.*s) \\mid ", set->unknown, (int)(inside.e - inside.s), inside.s);
+    if (s->st.family.constants) text_add(out, size, "\\exists %s \\in \\mathbb{R}\\ ", s->st.family.name[0]);
+    DeSpan body = {every, set->text_end}, interval = {NULL, NULL};
+    const char *in = de_top(body, "\\in");
+    body.s = de_space(in + 3, body.e);
+    interval.s = body.s;
+    if (de_eat(&body, "\\mathbb{R}")) { if (!de_eat(&body, "^{+}")) de_eat(&body, "^+"); }
+    else if (!de_group(&body, '(', &inside)) return 0;
+    interval.e = body.s;
+    text_add(out, size, "\\forall %c \\in %.*s\\ (", set->x, (int)(interval.e - interval.s), interval.s);
+    for (int i = 0; i < s->guards; i++) {
+        if (!(text = dq_latex(s->guard[i], s))) return 0;
+        text_add(out, size, "%c \\ne %s \\land ", set->unknown, text);
+    }
+    const char *left = dq_latex(s->left, s), *right = dq_latex(s->right, s);
+    if (!left || !right) return 0;
+    text_add(out, size, "%s = %s)", left, right);
+    if (set->initials) {
+        /* La condizione iniziale si copia da S: ciò che segue la parentesi. */
+        if (!de_group(&body, '(', &inside)) return 0;
+        const char *end = set->text_end - 1;
+        while (end > body.s && *end != '\\') end--;
+        text_add(out, size, "%.*s", (int)(end - body.s), body.s);
+    }
+    text_add(out, size, "\\}");
+    int ok = !failure;
+    failure = NULL;
+    return ok;
+}
+
+/* La dimostrazione dell'uguaglianza di s, dopo che il certificato è stato
+ * accettato: il teorema del capitolo 596 di checker.c con i dati di s. */
+static const char *dq_implicit_proof(const DqImplicit *s) {
+    static char proof[4 * ANSWER_BYTES];
+    const DeSet *set = &s->st.set;
+    Node *lead, *C = dq_level(s, &lead);
+    const char *level = C ? dq_latex(C, s) : NULL, *factor = dq_latex(s->factor, s);
+    proof[0] = 0;
+    text_add(proof, sizeof proof, "\\textbf{Proof.} Let $F(%c, %c) = %s$. ", set->x, set->unknown, level ? level : "\\ldots");
+    if (s->st.family.constants) text_add(proof, sizeof proof, "The relation says that $F(%c, %c(%c))$ is the constant $%s$. ", set->x, set->unknown, set->x, s->st.family.name[0]);
+    else text_add(proof, sizeof proof, "The relation says that $F(%c, %c(%c)) = 0$, and it holds at the initial point. ", set->x, set->unknown, set->x);
+    text_add(proof, sizeof proof, "Along any function of class $C^{1}$ off the excluded curves, the derivative of $F(%c, %c(%c))$ is $%s$ times the difference "
+             "between the two sides of the equation", set->x, set->unknown, set->x, factor ? factor : "\\ldots");
+    if (s->cofactor) {
+        const char *N = dq_latex(s->cofactor, s);
+        text_add(proof, sizeof proof, ", plus $%s$ times $F$; so along a solution $F$ satisfies a homogeneous linear equation, and stays zero", N ? N : "\\ldots");
+    }
+    text_add(proof, sizeof proof, ". Therefore a function that satisfies the relation solves the equation, and a solution that never touches the excluded curves satisfies the relation.");
+    for (int k = 0; k < s->zeros; k++) {
+        const char *Z = dq_latex(s->zero[k], s);
+        text_add(proof, sizeof proof, " The factor vanishes or is not defined on $%c = %s$, which is a solution along which $F$ is constant: by continuity nothing changes there.",
+                 set->unknown, Z ? Z : "\\ldots");
+    }
+    for (int i = 0; i < s->guards; i++) {
+        const char *A = dq_latex(s->guard[i], s);
+        text_add(proof, sizeof proof, " The curve $%c = %s$ ", set->unknown, A ? A : "\\ldots");
+        if (s->reason[i] == DQ_UNDEFINED) text_add(proof, sizeof proof, "is not touched by any solution, because the equation is not defined there.");
+        else if (s->reason[i] == DQ_MISSED) text_add(proof, sizeof proof, "is not touched by any solution, because there the coefficient of $%c'$ is zero and the rest is not.", set->unknown);
+        else text_add(proof, sizeof proof, "is itself a solution, and by the existence and uniqueness theorem no other solution touches it; %s.",
+                      s->link[i] ? "it is listed apart" : "it does not satisfy the initial condition");
+    }
+    text_add(proof, sizeof proof, " The certificate is accepted by the independent checker.");
+    failure = NULL;
+    return proof;
+}
+
+/* -----------------------------------------------------------------------------
+ * 598f. Le affermazioni
+ */
+
+/* Se la soluzione G è una radice n-esima di D, a meno del segno, e il suo valore
+ * iniziale value è irrazionale con value^n razionale, la riscrive come value per la
+ * radice di D / value^n, che nel punto iniziale vale 1: il verificatore non sa che
+ * \sqrt{8} è 2\sqrt{2}. Altrimenti ritorna G. */
+static Node *dq_scaled_root(Node *G, Node *value) {
+    static DqRing r;
+    Node *root = G->kind == N_NEG ? G->a : G;
+    Frac number, power;
+    MwFraction f;
+    if (de_rational(value, &number) || root->kind != N_CALL || root->op != FN_ROOT || !root->b || !de_rational(node_new(N_POW, value, root->b), &power)) return G;
+    Node *ratio = node_new(N_DIV, root->a, frac_node(power));
+    ratio = dq_ring_load(&r, &ratio, 1, &f) ? dq_ring_quotient(&r, dq_ring_reduce(f)) : NULL;
+    failure = NULL;
+    return ratio ? node_new(N_MUL, value, node_call(FN_ROOT, node_tidy(ratio), root->b)) : G;
+}
+
+/* Mette in list delle soluzioni esplicite di e sull'intervallo, da provare: le
+ * curve su cui l'equazione si annulla, e le y ricavate dalle C di 597 per pochi
+ * valori della costante, o per quello della condizione iniziale. */
+static void dq_explicit_solutions(DqFirst *e, DqCurveList *list) {
+    static const long long values[] = {0, 1, -1, 2};
+    DqCurveList found = {0};
+    Node *zero = node_new(N_MUL, e->rest, e->lead);
+    if (dq_bad_curves(e, &zero, 1, 1, &found)) {
+        for (int i = 0; i < found.count; i++) if (dq_level_curve(e, node_num(0), found.at[i]) && dq_starts_there(e->set, found.at[i])) dq_curve_add(list, found.at[i]);
+    }
+    for (int m = 0; m < DQ_METHODS; m++) {
+        Node *C = dq_constant_along(e, m);
+        if (!C) continue;
+        Node *product = dq_exponentiated(C);
+        if (product) C = product;
+        Node *start = e->set->initials ? node_replace(node_replace(C, e->x, frac_node(e->set->initial_point[0])), e->y, e->set->initial_value[0]) : NULL;
+        for (int i = 0; i < (start ? 1 : 4); i++) {
+            dq_explicit(C, start ? start : node_num(values[i]), e->y, &found);
+            for (int k = 0; k < found.count; k++)
+                if (dq_level_curve(e, node_num(0), found.at[k]) && dq_starts_there(e->set, found.at[k]))
+                    dq_curve_add(list, start ? dq_scaled_root(found.at[k], e->set->initial_value[0]) : found.at[k]);
+        }
+        return;
+    }
+}
+
+/* Il valore dell'albero tree in x = p con y = G. */
+static Node *dq_at(const DqFirst *e, Node *tree, Node *G, Frac p) {
+    return node_replace(node_replace(tree, e->y, G), e->x, frac_node(p));
+}
+
+/* Cerca perché la soluzione denial->curve non sta nel secondo membro di s:
+ * riempie il resto di *denial, o ritorna 0. */
+static int dq_outside(const DqFirst *e, const DqImplicit *s, DqDenial *denial) {
+    enum { POINTS = 10 };
+    Node *G = denial->curve, *relation = node_new(N_SUB, s->left, s->right), *y = letter_node(e->y), *lead, *rest = relation;
+    Frac point[POINTS];
+    int count = de_points(e->set, point, POINTS);
+    failure = NULL;
+    for (int j = 0; j < s->singles; j++) {
+        int k = 0;
+        while (k < count && !de_nonzero_number(dq_at(e, node_new(N_SUB, y, s->single[j]), G, point[k]))) k++;
+        if (k == count) return 0;
+        denial->apart[j] = point[k];
+    }
+    denial->evidence = "meets";
+    for (int i = 0; i < s->guards; i++)
+        for (int k = 0; k < count; k++) {
+            Node *gap = dq_at(e, node_new(N_SUB, y, s->guard[i]), G, point[k]);
+            if (de_nonzero_number(gap) || !tree_vanishes(gap)) continue;
+            denial->index = i + 1;
+            denial->at = point[k];
+            return 1;
+        }
+    if (!s->st.family.constants) {
+        denial->evidence = "fails";
+        for (int k = 0; k < count; k++) if (de_nonzero_number(dq_at(e, relation, G, point[k]))) { denial->at = point[k]; return 1; }
+        return 0;
+    }
+
+    /* rest + lead c = 0 in due punti, senza una c comune. */
+    int c = s->st.family.constant[0];
+    if (!(lead = dq_slope(relation, c)) || node_has_variable(lead, c)) return 0;
+    rest = node_replace(relation, c, node_num(0));
+    denial->evidence = "moves";
+    for (int k = 1; k < count; k++) {
+        Node *gap = node_new(N_SUB, node_new(N_MUL, dq_at(e, rest, G, point[0]), dq_at(e, lead, G, point[k])),
+                             node_new(N_MUL, dq_at(e, rest, G, point[k]), dq_at(e, lead, G, point[0])));
+        if (de_nonzero_number(gap)) { denial->at = point[0]; denial->other = point[k]; return 1; }
+    }
+    return 0;
+}
+
+/* Scrive in *verdict la confutazione denial di s, già certificata. */
+static void dq_denied(const DqImplicit *s, const DqDenial *denial, Verdict *verdict) {
+    static char detail[1200], proof[1400];
+    const DeSet *set = &s->st.set;
+    const char *text = dq_latex(denial->curve ? denial->curve : s->single[denial->index - 1], s);
+    char at[64], other[64];
+    snprintf(at, sizeof at, frac_is_int(denial->at) ? "%lld" : "\\frac{%lld}{%lld}", frac_num(denial->at), frac_den(denial->at));
+    snprintf(other, sizeof other, frac_is_int(denial->other) ? "%lld" : "\\frac{%lld}{%lld}", frac_num(denial->other), frac_den(denial->other));
+    detail[0] = 0;
+    text_add(detail, sizeof detail, "the function $%c \\mapsto %s$ ", set->x, text ? text : "\\ldots");
+    if (!denial->curve && denial->slope) text_add(detail, sizeof detail, "of the right-hand side does not solve the equation at $%c = %s$", set->x, at);
+    else if (!denial->curve) text_add(detail, sizeof detail, "of the right-hand side does not satisfy the initial condition");
+    else {
+        text_add(detail, sizeof detail, "is in the set on the left and not in the one on the right");
+        if (denial->index) text_add(detail, sizeof detail, ", because at $%c = %s$ it meets an excluded curve", set->x, at);
+        else if (!strcmp(denial->evidence, "fails")) text_add(detail, sizeof detail, ", because the relation does not hold at $%c = %s$", set->x, at);
+        else text_add(detail, sizeof detail, ", because the relation asks for different constants at $%c = %s$ and $%c = %s$", set->x, at, set->x, other);
+    }
+    failure = NULL;
+    snprintf(proof, sizeof proof, "\\textbf{Counterexample.} %s. The independent checker recomputed it.", detail);
+    verdict->outcome = REFUTED;
+    verdict->detail = detail;
+    verdict->proof = proof;
+    verdict->certificate = de_accepted_certificate;
+}
+
+/* 598d. Cerca una confutazione di s; ritorna 1 se il verificatore l'accetta. */
+static int dq_deny(DqFirst *e, const DqImplicit *s, Verdict *verdict) {
+    const DeSet *set = &s->st.set;
+    const char *why;
+    Frac point[10];
+    int count = de_points(set, point, 10);
+
+    /* Una K_j che non è una soluzione. */
+    for (int j = 0; j < s->singles; j++) {
+        DqDenial denial = {.evidence = "spurious-initial", .index = j + 1};
+        if (!dq_starts_there(set, s->single[j]) && dq_implicit_accepted(s, &denial, &why)) { dq_denied(s, &denial, verdict); return 1; }
+        denial.evidence = "spurious";
+        denial.slope = derive(s->single[j], set->x);
+        failure = NULL;
+        if (!denial.slope) continue;
+        Node *residual = node_new(N_ADD, e->rest, node_new(N_MUL, e->lead, denial.slope));
+        for (int k = 0; k < count; k++) {
+            if (!de_nonzero_number(dq_at(e, residual, s->single[j], point[k]))) continue;
+            denial.at = point[k];
+            if (dq_implicit_accepted(s, &denial, &why)) { dq_denied(s, &denial, verdict); return 1; }
+            break;
+        }
+    }
+
+    /* Una soluzione che manca. */
+    DqCurveList list = {0};
+    dq_explicit_solutions(e, &list);
+    for (int i = 0; i < list.count; i++) {
+        DqDenial denial = {.curve = list.at[i]};
+        if (dq_outside(e, s, &denial) && dq_implicit_accepted(s, &denial, &why)) { dq_denied(s, &denial, verdict); return 1; }
+        failure = NULL;
+    }
+    return 0;
+}
+
+/* Decide l'uguaglianza di s: la dimostrazione, poi la confutazione. */
+static Verdict dq_implicit_verdict(DqImplicit *s) {
+    static char reason[400];
+    Verdict verdict = {.outcome = NOT_PROVED, .method = "a relation that is constant along the solutions of a differential equation of the first order (chapters 596-598)"};
+    DqFirst e;
+    const char *why = "the equation is not of the first degree in the derivative, or names a function outside chapter 597";
+    if (dq_first_order(&s->st.set, &e)) {
+        if (dq_justify(&e, s, &why) && dq_implicit_accepted(s, NULL, &why)) {
+            verdict.outcome = PROVED;
+            verdict.proof = dq_implicit_proof(s);
+            verdict.certificate = de_accepted_certificate;
+            return verdict;
+        }
+        snprintf(reason, sizeof reason, "%s", why);
+        if (dq_deny(&e, s, &verdict)) return verdict;
+        why = reason;
+    }
+    snprintf(reason, sizeof reason, "%s", why == reason ? reason : why);
+    verdict.reason = reason;
+    return verdict;
+}
+
+/* -----------------------------------------------------------------------------
+ * 598g. Le richieste
+ */
+
+#define DQ_FORMS 4   /* le funzioni di C che dq_forms() propone */
+
+/* Le relazioni che dicono C = costante: C stessa, il prodotto senza logaritmi, e
+ * i reciproci dei prodotti. Le mette in form e ritorna quante sono. */
+static int dq_forms(Node *C, Node *form[DQ_FORMS]) {
+    int count = 0;
+    Node *product = dq_exponentiated(C), *list[DQ_MAX_ADDENDS];
+    if (product) form[count++] = product, form[count++] = node_new(N_DIV, node_num(1), product);
+    form[count++] = C;
+    if (!product && dq_addends(C, 1, list, DQ_MAX_ADDENDS) == 1) form[count++] = node_new(N_DIV, node_num(1), C);
+    return count;
+}
+
+/* Risponde alla richiesta di st con la relazione form = c, scritta, riletta e
+ * certificata. Ritorna 0 se il certificato non è accettato. */
+static int dq_answer_implicit(const DeStatement *st, DqImplicit *s, const char *how, Verdict *verdict) {
+    static char answer[2 * ANSWER_BYTES], claim[2 * MAX_FORMULA + 2 * ANSWER_BYTES], method[512], proof[5 * ANSWER_BYTES];
+    static DqImplicit again;
+    if (!dq_answer_text(s, answer, sizeof answer)) return 0;
+    snprintf(claim, sizeof claim, "%.*s = %s", (int)(st->set.text_end - st->set.text), st->set.text, answer);
+    if (dq_read_implicit(claim, &again)) { failure = syntax_error = NULL; unjustified_steps++; return 0; }
+    again.st.set.source = st->set.source;
+    again.st.set.answer = answer;
+    DqFirst e;
+    const char *why;
+    if (!dq_first_order(&again.st.set, &e) || !dq_justify(&e, &again, &why) || !dq_implicit_accepted(&again, NULL, &why)) return 0;
+    snprintf(method, sizeof method, "%s; the relation written is read back and certified", how);
+    snprintf(proof, sizeof proof, "The relation is found with %s. %s", how, dq_implicit_proof(&again));
+    *verdict = (Verdict){.outcome = SOLVED, .detail = answer, .proof = proof, .certificate = de_accepted_certificate, .method = method};
+    return 1;
+}
+
+/* 598c. Risponde alla richiesta st, con la condizione iniziale, con una funzione
+ * sola: una delle curve su cui l'equazione si annulla, o una y ricavata da una C
+ * con il suo valore iniziale. Ritorna 1 se *verdict è la risposta. Una y che
+ * risolve l'equazione ma non si certifica su tutto I chiude la richiesta senza
+ * risposta: la relazione sarebbe vera, ma forse di nessuna funzione. Per y' = y^2,
+ * y(0) = 1 su tutta la retta è 1/y = 1 - x, e y = 1/(1 - x) ha un polo in 1. */
+static int dq_answer_explicit(const DeStatement *st, DqFirst *e, Verdict *verdict) {
+    DqCurveList list = {0};
+    dq_explicit_solutions(e, &list);
+    for (int i = 0; i < list.count; i++) {
+        DeStatement one = *st;
+        memset(&one.family, 0, sizeof one.family);
+        Verdict v = de_answer_verdict(&one, list.at[i], e->method ? e->method : "the curves on which the equation vanishes");
+        failure = NULL;
+        if (v.outcome == SOLVED) { *verdict = v; return 1; }
+    }
+    if (list.count) verdict->reason = "a function that solves the equation from this initial value was found, but it could not be certified on the whole interval";
+    return list.count > 0;
+}
+
+/* 598c. Risponde alla richiesta st, un'equazione lineare, con la famiglia ricavata
+ * dalla relazione s; 0 se non si certifica. */
+static int dq_answer_linear(const DeStatement *st, const DqFirst *e, const DqImplicit *s, Verdict *verdict) {
+    DqCurveList list = {0};
+    dq_explicit(s->left, s->right, e->y, &list);
+    for (int i = 0; i < list.count; i++) {
+        DeStatement one = *st;
+        one.family = s->st.family;
+        Verdict v = de_answer_verdict(&one, list.at[i], e->method);
+        failure = NULL;
+        if (v.outcome == SOLVED) { *verdict = v; return 1; }
+    }
+    return 0;
+}
+
+/* 598g. Mette al posto della costante di s il valore che ha nel punto iniziale.
+ * Si ricava dalla relazione già scritta: chi l'ha scritta (597d) può aver cambiato
+ * segno alla costante o tolto un numero, perché finché è una lettera è qualunque. */
+static int dq_fix_constant(const DqFirst *e, DqImplicit *s) {
+    const DeSet *set = &s->st.set;
+    Node *lead, *C = dq_level(s, &lead);
+    if (!C) return 0;
+    Node *value = node_tidy(node_replace(node_replace(C, e->x, frac_node(set->initial_point[0])), e->y, set->initial_value[0]));
+    s->right = node_tidy(node_replace(s->right, s->st.family.constant[0], value));
+    s->st.family.constants = 0;
+    return !failure;
+}
+
+/* 598g. La richiesta di st, un'equazione del primo ordine: tra tutte le C e le
+ * loro forme si prova per prima la relazione che esclude meno curve. */
+static Verdict dq_implicit_request(const DeStatement *st) {
+    static DqImplicit s[2 * DQ_FORMS];
+    Verdict verdict = {.outcome = NOT_PROVED, .reason = "no function that is constant along the solutions was found"};
+    DqFirst e;
+    if (!dq_first_order(&st->set, &e)) { verdict.reason = "the equation is not of the first degree in the derivative, or names a function outside chapter 597"; return verdict; }
+    if (st->set.initials && dq_answer_explicit(st, &e, &verdict)) return verdict;
+    /* Lineare con y' moltiplicata da un numero: la famiglia è esplicita su tutto I,
+     * e i libri scrivono quella, non una relazione. Se il coefficiente di y'
+     * dipende da x può annullarsi, e la relazione resta la risposta migliore. */
+    Node *slope = dq_slope(e.rest, e.y);
+    int linear = slope && !node_has_variable(slope, e.y) && !node_has_variable(e.lead, e.y) && !node_has_variable(e.lead, e.x);
+    for (int m = 0; m < DQ_METHODS; m++) {
+        Node *C = dq_constant_along(&e, m), *form[DQ_FORMS];
+        int forms = C ? dq_forms(C, form) : 0, count = 0;
+        for (int k = 0; k < 2 * forms; k++) {
+            Node *f = form[k / 2];
+            DqImplicit *t = &s[count];
+            memset(t, 0, sizeof *t);
+            t->st = *st;
+            t->st.claim = DE_EQUAL;
+            memset(&t->st.family, 0, sizeof t->st.family);
+            if (!(t->st.family.constant[0] = de_fresh(&t->st))) return verdict;
+            t->st.family.constants = 1;
+            snprintf(t->st.family.name[0], DE_NAME_BYTES, "c");
+            failure = NULL;
+            if (dq_relation(&e, f, letter_node(t->st.family.constant[0]), k % 2, &t->left, &t->right) &&
+                (!st->set.initials || dq_fix_constant(&e, t)) && dq_choose_guards(&e, t)) count++;
+            failure = NULL;
+        }
+        if (linear) {
+            for (int i = 0; i < count; i++) if (dq_answer_linear(st, &e, &s[i], &verdict)) return verdict;
+            continue;
+        }
+        /* La relazione di un metodo basta, se si certifica: gli altri metodi
+         * si provano solo se nessuna passa. */
+        for (int guards = 0; guards <= DQ_MAX_PIECES; guards++)
+            for (int i = 0; i < count; i++) if (s[i].guards == guards && dq_answer_implicit(st, &s[i], e.method, &verdict)) return verdict;
+        if (count) verdict.reason = "a relation was found, but it could not be certified as the whole set of solutions";
+    }
+    return verdict;
+}
+
+/* Il punto della prima lettera letter in [p, end) che non sta nel nome di un
+ * comando, o end. Con depth si ferma prima, alla parentesi che chiude quella
+ * aperta subito prima di p. */
+static const char *dq_next_letter(const char *p, const char *end, int letter, int depth) {
+    int closed = !depth;
+    for (; p < end && *p != letter; p++) {
+        if (*p == '\\' && isalpha((unsigned char)p[1])) while (isalpha((unsigned char)p[1])) p++;
+        else if (!closed && (depth += (*p == '(') - (*p == ')')) == 0) return end;
+    }
+    return p;
+}
+
+/* 1 se in formula l'incognita di set è seguita da una parentesi che non è (x),
+ * contiene x e non l'incognita, come in y(x - 1): può essere un fattore o un
+ * argomento, e il controllo della sorgente (125h di checker.c) non la legge. In
+ * y(0) = 1 la parentesi è un punto. */
+static int dq_unclear_argument(const char *formula, const DeSet *set) {
+    const char *end = formula + strlen(formula);
+    for (const char *p = formula; (p = dq_next_letter(p, end, set->unknown, 0)) < end;) {
+        p++;
+        de_marks(&p, end);
+        const char *open = de_space(p, end);
+        if (open < end && *open == '(' && de_skip_argument(p, end, set->x) == p &&
+            dq_next_letter(open + 1, end, set->unknown, 1) == end && dq_next_letter(open + 1, end, set->x, 1) < end) return 1;
+    }
+    return 0;
+}
+
+/* 596-598. Decide l'enunciato formula sul primo ordine: le forme esplicite del
+ * capitolo 173, poi quelle con una relazione. */
+static Verdict dq_prove_first_order(const char *formula) {
+    static const char unclear[] = "a parenthesis after the unknown that does not contain it could be an argument: write $y \\cdot (\\ldots)$ for a product";
+    if (dq_implicit_ours(formula)) {
+        static DqImplicit s;
+        failure = syntax_error = NULL;
+        const char *why = dq_read_implicit(formula, &s);
+        failure = syntax_error = NULL;
+        if (!why && dq_unclear_argument(formula, &s.st.set)) why = unclear;
+        return why ? (Verdict){.outcome = UNSUPPORTED, .reason = why} : dq_implicit_verdict(&s);
+    }
+    Verdict verdict = de_prove(formula);
+    static DeStatement st;
+    if (verdict.outcome != NOT_PROVED) return verdict;
+    failure = syntax_error = NULL;
+    if (de_read(formula, &st) || st.claim != DE_REQUEST || st.set.order != 1) { failure = syntax_error = NULL; return verdict; }
+    if (dq_unclear_argument(formula, &st.set)) { verdict.reason = unclear; return verdict; }
+    return dq_implicit_request(&st);
+}
+
+/* =============================================================================
  * 270. FASI CON UNA MISURA COMUNE QUALSIASI
  * =============================================================================
  *
@@ -332214,9 +334083,9 @@ static Verdict prove_with_context_raw(const Item *item) {
             return nfd_route("systems of differential equations (chapters 593-595)",
                              "\\{(y_{1}, y_{2}) \\in C^{1}(I)^{2} \\mid \\forall t \\in I\\ (E_1 \\land E_2) \\land y_{1}(t_0) = v\\}, alone or with = F, F \\subseteq or (t \\mapsto (G_1, G_2)) \\in, as in section 5.47",
                              dq_prove_system(item->formula));
-        return nfd_route("differential equations (chapters 170-173)",
-                         "\\{y \\in C^{n}(I) \\mid \\forall x \\in I\\ (E) \\land y(x_0) = v\\}, alone or with = F, F \\subseteq or (x \\mapsto G) \\in, as in section 5.47",
-                         de_prove(item->formula));
+        return nfd_route("differential equations (chapters 170-173 and 596-598)",
+                         "\\{y \\in C^{n}(I) \\mid \\forall x \\in I\\ (E) \\land y(x_0) = v\\}, alone or with = F, F \\subseteq, (x \\mapsto G) \\in, or = and a relation between x, y and a constant, as in section 5.47",
+                         dq_prove_first_order(item->formula));
     }
     int events = prob_ours(item->formula);
     if (events) {

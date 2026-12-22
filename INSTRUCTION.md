@@ -13320,8 +13320,10 @@ the **set of its solutions** on an open interval `I`:
   The equation names only the variable and the unknown: a parameter (`y' +
   ay = 0` with `a` a constant) is not read yet.
   Inside the equation, an explicit argument of the unknown or its derivative
-  must be the declared independent variable; use an explicit multiplication
-  sign before another parenthesized factor.
+  must be the declared independent variable. A parenthesis after the unknown
+  that contains the unknown is a factor (`y(1 - y)`); one that contains only
+  the variable, as in `y(x - 1)`, could be an argument and is not read: write
+  `(x - 1)y` or `y \cdot (x - 1)`.
 - Initial conditions follow the parentheses, joined by `\land`:
   `y(0) = 1`, `y'(2) = -\frac{1}{3}`. The point is a rational number inside
   `I`; the value is any number written without letters (`e`, `\sqrt{2}`).
@@ -13355,6 +13357,25 @@ The unknowns are letters, or a letter with a number as subscript, all
 different; a member of a family is the tuple of its components. The
 derivatives need not be isolated (`x' + y' = x \land x' - y' = y`). Initial
 conditions give the value of an unknown at a common rational point of `I`.
+
+The solutions of a **nonlinear equation of the first order** are often known
+only through a relation between `x`, `y` and a constant. The right-hand side is
+then a union: first the single functions, then one set `T` with the same class,
+the curves that its members never meet and the relation:
+
+```latex
+\{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y' = xy^{2})\} = \{x \mapsto 0\} \cup \{y \in C^{1}(\mathbb{R}) \mid \exists c \in \mathbb{R}\ \forall x \in \mathbb{R}\ (y \ne 0 \land -\frac{1}{y} = \frac{x^{2}}{2} + c)\}   % proved
+\{y \in C^{1}((-1, 1)) \mid \forall x \in (-1, 1)\ ((3y^{2} + 4y)y' + 2x + \cos x = 0) \land y(0) = 1\} = \{y \in C^{1}((-1, 1)) \mid \forall x \in (-1, 1)\ (y^{3} + 2y^{2} + x^{2} + \sin x = 3) \land y(0) = 1\}   % proved
+```
+
+A member of `T` is a function on the whole of `I`, with **one** constant and the
+relation true at every point. `y \ne A(x)`, once per curve and before the
+relation, says that the function never takes the value `A(x)`; the solutions
+that do are the single functions, "lost" by dividing. The constant is one, it is
+bound by `\exists c \in \mathbb{R}` before `\forall`, and enters the relation
+linearly. With an initial condition, `T` repeats it after the parenthesis, and
+the constant can be left out. Up to six single functions and six curves; only
+`=` is read between `S` and such a union.
 
 `S = F` (or `F = S`) says that the family is **all** the solutions: "the
 general solution" of the books. `(x \mapsto G) \in S` says that `G` is a
@@ -13427,6 +13448,25 @@ affine space of solutions of dimension `n` minus the number of initial
 conditions, and the vectors that multiply the constants must be independent at
 the point written. A nonlinear system is decided only as the claim that one
 curve is the solution of the problem with all its `n` initial conditions.
+
+For a relation the certificate is `ode-implicit-source`, with one `ode-implicit`
+child (checker.c, chapter 596). The relation solved for the constant is
+`c = C(x, y)`. The child carries a function `M(x, y)`, and the checker verifies
+with exact algebra that `C_x + C_y p = M E(x, y, p)` for every `p`, where `E = 0`
+is the equation: so `C` is constant along a solution, and a differentiable curve
+`C = c` is a solution where `M` is not zero. It asks that the equation, `C` and
+`M` be defined off the excluded curves, and `M` never zero there, except along
+curves (`zero` lines) that are themselves solutions with `C` constant. For each
+excluded curve `y = A(x)` it asks why no solution is lost: `A` is a solution at
+which the equation is regular, so by uniqueness nothing else touches it, and it
+is one of the single functions or fails the initial condition; or the equation
+is not defined on it; or there the coefficient of `y'` is zero and the rest is
+not. Without a constant, `C_x + C_y p = M E + N C` is enough, since `C` starts
+from zero.
+
+A relation is `FALSE` with one function: a single function that does not solve
+the problem, or a solution that is none of the single functions and either meets
+an excluded curve or needs two different constants at two points.
 
 A claim is `FALSE` with a value of the constants and a point of `I` where the
 two sides of the equation differ, an initial condition that fails, or (for `S
@@ -13527,7 +13567,21 @@ arithmetic and work limits are covered by these refutations.
   coefficients: differentiating one unknown gives an equation in it alone, of
   the lowest order possible, which the methods above solve; the other
   unknowns follow, in smaller blocks when the system splits. Repeated and
-  complex eigenvalues need no separate treatment.
+  complex eigenvalues need no separate treatment;
+- **nonlinear equations of the first order**, of the first degree in `y'`
+  (chapter 597 of main.c). Each method looks for a function `C(x, y)` constant
+  along the solutions: separation of the variables; exact equations, with an
+  integrating factor in one variable, or `x^{a}y^{b}e^{rx + sy + ux^{2}/2 +
+  vy^{2}/2}`; Bernoulli's substitution; the symmetries `(x, y) \to (x + t, y +
+  mt)` and `(x - x_0, y - y_0) \to (t(x - x_0), t^{r}(y - y_0))`, which include the
+  homogeneous equations and `y' = (ax + by + c)/(dx + ey + g)`; Riccati
+  equations, from a particular solution `kx^{m}` or from the associated linear
+  equation. The answer is a relation (chapter 598); a linear equation in which
+  the coefficient of `y'` is a number is answered with its family of functions.
+  With an initial condition the relation is solved for `y`, and the answer is a
+  formula. When the formula is found but not certified on the whole of `I`, the
+  request stays `NOT PROVED`: a relation would be true, but it does not say
+  whether the solution exists on `I`, and its set may be empty.
 
 With `n` initial conditions at one point the constants are solved exactly.
 
@@ -13535,8 +13589,11 @@ With `n` initial conditions at one point the constants are solved exactly.
 irrational numbers (`\frac{\pi}{2}`); linear equations whose solutions are not
 of the forms above (Bessel, `y'' + e^{x} y = 0`); a leading coefficient that
 vanishes inside `I`; families whose regularity depends on the
-constants; implicit solutions of nonlinear equations; the solution set of a
-nonlinear system; systems of higher order, which are written with the
+constants; nonlinear equations of the first order whose solutions are not
+unique at some points of `I` (`y' = 3\sqrt[3]{y^{2}}`), or whose solutions pass
+through a point where `M` is not defined; initial value problems that need the
+root of a square simplified (`y' - y = xy^{\frac{1}{2}}`); equations of higher
+degree in `y'`; the solution set of a nonlinear system; systems of higher order, which are written with the
 derivatives as further unknowns; Laplace transforms; series outside the polynomial-linear fragment above; boundary value problems. Nonrational poles, removable holes and other failures of smoothness are not covered by the rational pole refutation rule; if no other certificate applies, the claim stays `NOT PROVED`.
 
 ### 5.48 Fourier analysis

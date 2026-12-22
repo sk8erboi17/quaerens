@@ -8373,7 +8373,7 @@ Exercises 2.1.2--2.1.36 of Trench, \emph{Elementary Differential Equations}, wit
 
 % FILE: ode_trench_first_order_requests
 \subsection{Trench, section 2.1: the same equations as requests}
-The equations of the block above without the answer: the engine finds the family with the integrating factor (172f) or with constant coefficients (172b), writes it, reads it back and certifies it. All are solved but 2.1.23, whose family the engine writes with $e^{\cos 2x/2}$, which the checker cannot relate to $e^{-\sin^{2}x}$ in the equation.
+The equations of the block above without the answer: the engine finds the family with the integrating factor (172f), with constant coefficients (172b) or, for 2.1.23, from the function $ye^{\sin^{2}x} - x$, constant along the solutions (597), writes it, reads it back and certifies it. All are solved.
 \begin{enumerate}
 % 2.1.2  y'+3x^2y=0
 \item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y' + 3x^{2}y = 0)\}$
@@ -10552,6 +10552,625 @@ An exponent that is not the number of unknowns, a missing equation, a repeated u
 \item $\displaystyle \{(x, y) \in C^{1}(\mathbb{R})^{2} \mid \forall t \in (0, 1)\ (x' = y \land y' = x)\}$
 \item $\displaystyle \{(x, y) \in C^{1}(\mathbb{R})^{2} \mid \forall t \in \mathbb{R}\ (x' = y \land y' = x)\} = \{t \mapsto (e^{t}, e^{t}, e^{t})\}$
 \item $\displaystyle \{(x, y) \in C^{1}(\mathbb{R})^{2} \mid \forall t \in \mathbb{R}\ (x'' = y \land y' = x)\}$
+\end{enumerate}
+
+% FILE: ode_trench_implicit_requests
+\subsection{Trench, chapter 2: nonlinear equations of the first order, as requests}
+Separable equations (section 2.2), Bernoulli, homogeneous and Riccati equations and those that a translation makes homogeneous (2.4), exact equations (2.5) and equations with an integrating factor (2.6). The answer is a relation $C(x, y) = c$ with the curves that it excludes, preceded by the single solutions that it does not contain. The interval, which the book leaves out, is one where the equation is defined. In 2.4.43 it is $(-2, \infty)$, because the solution $y = x + 6$ meets at $x = -2$ the line where the denominator vanishes. All are solved but 2.4.48, a Riccati equation in $\tan x$.
+\begin{enumerate}
+% 2.2.1
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y' = \frac{3x^{2} + 2x + 1}{y - 2})\}$
+% 2.2.2
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (\sin x \sin y + \cos y \cdot y' = 0)\}$
+% 2.2.3
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (xy' + y^{2} + y = 0)\}$
+% 2.2.4
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y' \ln|y| + x^{2}y = 0)\}$
+% 2.2.5
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ ((3y^{3} + 3y \cos y + 1)y' + \frac{(2x + 1)y}{1 + x^{2}} = 0)\}$
+% 2.2.7
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y' = x^{2}(1 + y^{2}))\}$
+% 2.2.9
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y' = (x - 1)(y - 1)(y - 2))\}$
+% 2.2.10
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ ((y - 1)^{2}y' = 2x + 3)\}$
+% 2.2.24
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (y' = \frac{1 + y^{2}}{1 + x^{2}})\}$
+% 2.2.35
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y' + y = \frac{2xe^{-x}}{1 + ye^{x}})\}$
+% 2.2.36
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (xy' - 2y = \frac{x^{6}}{y + x^{2}})\}$
+% 2.2.37
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y' - y = \frac{(x + 1)e^{4x}}{(y + e^{x})^{2}})\}$
+% 2.2.38
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y' - 2y = \frac{xe^{2x}}{1 - ye^{-2x}})\}$
+% 2.4.1
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y' + y = y^{2})\}$
+% 2.4.2
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (7xy' - 2y = -\frac{x^{2}}{y^{6}})\}$
+% 2.4.4
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ ((1 + x^{2})y' + 2xy = \frac{1}{(1 + x^{2})y})\}$
+% 2.4.5
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y' - xy = x^{3}y^{3})\}$
+% 2.4.6
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (y' - \frac{1 + x}{3x}y = y^{4})\}$
+% 2.4.16
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (y' = \frac{y^{2} + 2xy}{x^{2}})\}$
+% 2.4.17
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (xy^{3}y' = y^{4} + x^{4})\}$
+% 2.4.19
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (x^{2}y' = xy + x^{2} + y^{2})\}$
+% 2.4.20
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (xyy' = x^{2} + 2y^{2})\}$
+% 2.4.21
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (y' = \frac{2y^{2} + x^{2}e^{-(\frac{y}{x})^{2}}}{2xy})\}$
+% 2.4.28
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (y' = \frac{x + y}{x - y})\}$
+% 2.4.29
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ ((y'x - y)(\ln|y| - \ln x) = x)\}$
+% 2.4.30
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (y' = \frac{y^{3} + 2xy^{2} + x^{2}y + x^{3}}{x(y + x)^{2}})\}$
+% 2.4.31
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (y' = \frac{x + 2y}{2x + y})\}$
+% 2.4.32
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (y' = \frac{y}{y - 2x})\}$
+% 2.4.33
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (y' = \frac{xy^{2} + 2y^{3}}{x^{3} + x^{2}y + xy^{2}})\}$
+% 2.4.34
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (y' = \frac{x^{3} + x^{2}y + 3y^{3}}{x^{3} + 3xy^{2}})\}$
+% 2.4.36 (a)
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (xyy' = x^{2} - xy + y^{2})\}$
+% 2.4.37 (a)
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (y' = \frac{2y^{2} - xy + 2x^{2}}{xy + 2x^{2}})\}$
+% 2.4.38 (a)
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (y' = \frac{xy + x^{2} + y^{2}}{xy})\}$
+% 2.4.41
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y' = \frac{-6x + y - 3}{2x - y - 1})\}$
+% 2.4.42
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y' = \frac{2x + y + 1}{x + 2y - 4})\}$
+% 2.4.43
+\item $\displaystyle \{y \in C^{1}((-2, \infty)) \mid \forall x \in (-2, \infty)\ (y' = \frac{-x + 3y - 14}{x + y - 2})\}$
+% 2.4.44
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (3xy^{2}y' = y^{3} + x)\}$
+% 2.4.45
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (xyy' = 3x^{6} + 6y^{2})\}$
+% 2.4.46
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (x^{3}y' = 2(y^{2} + x^{2}y - x^{4}))\}$
+% 2.4.47
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y' = y^{2}e^{-x} + 4y + 2e^{x})\}$
+% 2.4.48
+\item $\displaystyle \{y \in C^{1}((0, 1)) \mid \forall x \in (0, 1)\ (y' = \frac{y^{2} + y\tan x + (\tan x)^{2}}{(\sin x)^{2}})\}$
+% 2.4.49
+\item $\displaystyle \{y \in C^{1}((1, \infty)) \mid \forall x \in (1, \infty)\ (x(\ln x)^{2}y' = -4(\ln x)^{2} + y\ln x + y^{2})\}$
+% 2.4.50
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (2x(y + 2\sqrt{x})y' = (y + \sqrt{x})^{2})\}$
+% 2.4.51
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ ((y + e^{x^{2}})y' = 2x(y^{2} + ye^{x^{2}} + e^{2x^{2}}))\}$
+% 2.4.56
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y' = 1 + x - (1 + 2x)y + xy^{2})\}$
+% 2.4.57
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y' = e^{2x} + (1 - 2e^{x})y + y^{2})\}$
+% 2.4.58
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (xy' = 2 - x + (2x - 2)y - xy^{2})\}$
+% 2.4.59
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (xy' = x^{3} + (1 - 2x^{2})y + xy^{2})\}$
+% 2.5.1
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (6x^{2}y^{2} + 4x^{3}yy' = 0)\}$
+% 2.5.2
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (3y\cos x + 4xe^{x} + 2x^{2}e^{x} + (3\sin x + 3)y' = 0)\}$
+% 2.5.4
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (2x - 2y^{2} + (12y^{2} - 4xy)y' = 0)\}$
+% 2.5.5
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ ((x + y)^{2} + (x + y)^{2}y' = 0)\}$
+% 2.5.7
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (-2y^{2}\sin x + 3y^{3} - 2x + (4y\cos x + 9xy^{2})y' = 0)\}$
+% 2.5.9
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (3x^{2} + 2xy + 4y^{2} + (x^{2} + 8xy + 18y)y' = 0)\}$
+% 2.5.11
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (\frac{1}{x} + 2x + (\frac{1}{y} + 2y)y' = 0)\}$
+% 2.5.13
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (\frac{x}{(x^{2} + y^{2})^{\frac{3}{2}}} + \frac{y}{(x^{2} + y^{2})^{\frac{3}{2}}}y' = 0)\}$
+% 2.5.14
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (e^{x}(x^{2}y^{2} + 2xy^{2}) + 6x + (2x^{2}ye^{x} + 2)y' = 0)\}$
+% 2.5.15
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (x^{2}e^{x^{2} + y}(2x^{2} + 3) + 4x + (x^{3}e^{x^{2} + y} - 12y^{2})y' = 0)\}$
+% 2.5.16
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (e^{xy}(x^{4}y + 4x^{3}) + 3y + (x^{5}e^{xy} + 3x)y' = 0)\}$
+% 2.5.17
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (3x^{2}\cos(xy) - x^{3}y\sin(xy) + 4x + (8y - x^{4}\sin(xy))y' = 0)\}$
+% 2.5.23
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (7x + 4y + (4x + 3y)y' = 0)\}$
+% 2.5.24
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (e^{x}(x^{4}y^{2} + 4x^{3}y^{2} + 1) + (2x^{4}ye^{x} + 2y)y' = 0)\}$
+% 2.5.27 (a)
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (x^{3}y^{4} + 2x + (x^{4}y^{3} + 3y)y' = 0)\}$
+% 2.5.28 (a)
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (x^{2} + y^{2} + 2xyy' = 0)\}$
+% 2.5.37 (a)
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (x^{3}y^{4} + x + (x^{4}y^{3} + y)y' = 0)\}$
+% 2.5.37 (c)
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (3x^{2} + 2y + (2y + 2x)y' = 0)\}$
+% 2.6.1 (A)
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y + (2x + \frac{1}{y})y' = 0)\}$
+% 2.6.1 (B)
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y^{2} + (2xy + 1)y' = 0)\}$
+% 2.6.2
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (-y^{2} + x^{2}y' = 0)\}$
+% 2.6.5
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (2y^{3} + 3y^{2}y' = 0)\}$
+% 2.6.8
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (27xy^{2} + 8y^{3} + (18x^{2}y + 12xy^{2})y' = 0)\}$
+% 2.6.9
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (6xy^{2} + 2y + (12x^{2}y + 6x + 3)y' = 0)\}$
+% 2.6.10
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y^{2} + (xy^{2} + 3xy + \frac{1}{y})y' = 0)\}$
+% 2.6.11
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (12x^{3}y + 24x^{2}y^{2} + (9x^{4} + 32x^{3}y + 4y)y' = 0)\}$
+% 2.6.14
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (\cos x\cos y + (\sin x\cos y - \sin x\sin y + y)y' = 0)\}$
+% 2.6.15
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (2xy + y^{2} + (2xy + x^{2} - 2x^{2}y^{2} - 2xy^{3})y' = 0)\}$
+% 2.6.19
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (3x^{2}y^{3} - y^{2} + y + (-xy + 2x)y' = 0)\}$
+% 2.6.20
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (2y + 3(x^{2} + x^{2}y^{3})y' = 0)\}$
+% 2.6.21, a = 2, b = 3
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (2\cos(xy) - y\sin(xy) + (3\cos(xy) - x\sin(xy))y' = 0)\}$
+% 2.6.22
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (x^{4}y^{4} + x^{5}y^{3}y' = 0)\}$
+% 2.6.23
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (y \cdot (x\cos x + 2\sin x) + x(y + 1)\sin x \cdot y' = 0)\}$
+% 2.6.24
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (x^{4}y^{3} + y + (x^{5}y^{2} - x)y' = 0)\}$
+% 2.6.25
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (3xy + 2y^{2} + y + (x^{2} + 2xy + x + 2y)y' = 0)\}$
+% 2.6.26
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (12xy + 6y^{3} + (9x^{2} + 10xy^{2})y' = 0)\}$
+% 2.6.27
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (3x^{2}y^{2} + 2y + 2xy' = 0)\}$
+\end{enumerate}
+
+% FILE: ode_trench_implicit
+\subsection{Trench, chapter 2: the printed relations}
+The claim says that the printed relation gives all the solutions, together with the constant and singular solutions that the division by a factor loses, and that the book lists for section 2.2 only. Three answers are misprinted, and stand here corrected: in 2.4.21 the solutions are $\pm x \sqrt{\ln(\ln|x| + c)}$, without the square root in the book; in 2.4.41 the printed relation belongs to the denominator $2x - y + 1$, and for the printed equation it is $(y + 2x + 5)^{4}(y - 3x) = c$; in 2.5.37 (a) the term $y^{2}$ must be $2y^{2}$. All are proved.
+\begin{enumerate}
+% 2.2.1
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y' = \frac{3x^{2} + 2x + 1}{y - 2})\} = \{y \in C^{1}(\mathbb{R}) \mid \exists c \in \mathbb{R}\ \forall x \in \mathbb{R}\ (y \ne 2 \land (y - 2)^{2} = 2(x^{3} + x^{2} + x + c))\}$
+% 2.2.2
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (\sin x \sin y + \cos y \cdot y' = 0)\} = \{y \in C^{1}(\mathbb{R}) \mid \exists c \in \mathbb{R}\ \forall x \in \mathbb{R}\ (\sin y = ce^{\cos x})\}$
+% 2.2.3
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (xy' + y^{2} + y = 0)\} = \{x \mapsto -1\} \cup \{y \in C^{1}((0, \infty)) \mid \exists c \in \mathbb{R}\ \forall x \in (0, \infty)\ (y \ne -1 \land xy = c(y + 1))\}$
+% 2.2.4
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y' \ln|y| + x^{2}y = 0)\} = \{y \in C^{1}(\mathbb{R}) \mid \exists c \in \mathbb{R}\ \forall x \in \mathbb{R}\ (y \ne 0 \land \frac{(\ln|y|)^{2}}{2} = -\frac{x^{3}}{3} + c)\}$
+% 2.2.5
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ ((3y^{3} + 3y \cos y + 1)y' + \frac{(2x + 1)y}{1 + x^{2}} = 0)\} = \{x \mapsto 0\} \cup \{y \in C^{1}(\mathbb{R}) \mid \exists c \in \mathbb{R}\ \forall x \in \mathbb{R}\ (y \ne 0 \land y^{3} + 3\sin y + \ln|y| + \ln(1 + x^{2}) + \arctan x = c)\}$
+% 2.2.7
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y' = x^{2}(1 + y^{2}))\} = \{y \in C^{1}(\mathbb{R}) \mid \exists c \in \mathbb{R}\ \forall x \in \mathbb{R}\ (\arctan y = \frac{x^{3}}{3} + c)\}$
+% 2.2.9
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y' = (x - 1)(y - 1)(y - 2))\} = \{x \mapsto 1\} \cup \{y \in C^{1}(\mathbb{R}) \mid \exists c \in \mathbb{R}\ \forall x \in \mathbb{R}\ (y \ne 1 \land y - 2 = c(y - 1)e^{\frac{(x - 1)^{2}}{2}})\}$
+% 2.2.10
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ ((y - 1)^{2}y' = 2x + 3)\} = \{y \in C^{1}(\mathbb{R}) \mid \exists c \in \mathbb{R}\ \forall x \in \mathbb{R}\ ((y - 1)^{3} = 3x^{2} + 9x + c)\}$
+% 2.2.24
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (y' = \frac{1 + y^{2}}{1 + x^{2}})\} = \{x \mapsto -\frac{1}{x}\} \cup \{y \in C^{1}((0, \infty)) \mid \exists c \in \mathbb{R}\ \forall x \in (0, \infty)\ (y \ne -\frac{1}{x} \land (1 - cx)y = x + c)\}$
+% 2.2.35
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y' + y = \frac{2xe^{-x}}{1 + ye^{x}})\} = \{y \in C^{1}(\mathbb{R}) \mid \exists c \in \mathbb{R}\ \forall x \in \mathbb{R}\ (y \ne -e^{-x} \land (1 + ye^{x})^{2} = 2x^{2} + c)\}$
+% 2.2.36
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (xy' - 2y = \frac{x^{6}}{y + x^{2}})\} = \{y \in C^{1}((0, \infty)) \mid \exists c \in \mathbb{R}\ \forall x \in (0, \infty)\ (y \ne -x^{2} \land (\frac{y}{x^{2}} + 1)^{2} = x^{2} + c)\}$
+% 2.2.37
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y' - y = \frac{(x + 1)e^{4x}}{(y + e^{x})^{2}})\} = \{y \in C^{1}(\mathbb{R}) \mid \exists c \in \mathbb{R}\ \forall x \in \mathbb{R}\ (y \ne -e^{x} \land (1 + ye^{-x})^{3} = 3xe^{x} + c)\}$
+% 2.2.38
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y' - 2y = \frac{xe^{2x}}{1 - ye^{-2x}})\} = \{y \in C^{1}(\mathbb{R}) \mid \exists c \in \mathbb{R}\ \forall x \in \mathbb{R}\ (y \ne e^{2x} \land (1 - ye^{-2x})^{2} = c - x^{2})\}$
+% 2.4.1
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y' + y = y^{2})\} = \{x \mapsto 0\} \cup \{y \in C^{1}(\mathbb{R}) \mid \exists c \in \mathbb{R}\ \forall x \in \mathbb{R}\ (y \ne 0 \land \frac{1}{y} = 1 - ce^{x})\}$
+% 2.4.2
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (7xy' - 2y = -\frac{x^{2}}{y^{6}})\} = \{y \in C^{1}((0, \infty)) \mid \exists c \in \mathbb{R}\ \forall x \in (0, \infty)\ (y \ne 0 \land y^{7} = x^{2}(c - \ln x))\}$
+% 2.4.4
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ ((1 + x^{2})y' + 2xy = \frac{1}{(1 + x^{2})y})\} = \{y \in C^{1}(\mathbb{R}) \mid \exists c \in \mathbb{R}\ \forall x \in \mathbb{R}\ (y \ne 0 \land (1 + x^{2})^{2}y^{2} = 2x + c)\}$
+% 2.4.5
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y' - xy = x^{3}y^{3})\} = \{x \mapsto 0\} \cup \{y \in C^{1}(\mathbb{R}) \mid \exists c \in \mathbb{R}\ \forall x \in \mathbb{R}\ (y \ne 0 \land \frac{1}{y^{2}} = 1 - x^{2} + ce^{-x^{2}})\}$
+% 2.4.6
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (y' - \frac{1 + x}{3x}y = y^{4})\} = \{x \mapsto 0\} \cup \{y \in C^{1}((0, \infty)) \mid \exists c \in \mathbb{R}\ \forall x \in (0, \infty)\ (y \ne 0 \land \frac{x}{y^{3}} = 3(1 - x) + ce^{-x})\}$
+% 2.4.16
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (y' = \frac{y^{2} + 2xy}{x^{2}})\} = \{x \mapsto -x\} \cup \{y \in C^{1}((0, \infty)) \mid \exists c \in \mathbb{R}\ \forall x \in (0, \infty)\ (y \ne -x \land y = cx(x + y))\}$
+% 2.4.17
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (xy^{3}y' = y^{4} + x^{4})\} = \{y \in C^{1}((0, \infty)) \mid \exists c \in \mathbb{R}\ \forall x \in (0, \infty)\ (y^{4} = x^{4}(4\ln x + c))\}$
+% 2.4.19
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (x^{2}y' = xy + x^{2} + y^{2})\} = \{y \in C^{1}((0, \infty)) \mid \exists c \in \mathbb{R}\ \forall x \in (0, \infty)\ (\arctan \frac{y}{x} = \ln x + c)\}$
+% 2.4.20
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (xyy' = x^{2} + 2y^{2})\} = \{y \in C^{1}((0, \infty)) \mid \exists c \in \mathbb{R}\ \forall x \in (0, \infty)\ (y^{2} = x^{2}(cx^{2} - 1))\}$
+% 2.4.21
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (y' = \frac{2y^{2} + x^{2}e^{-(\frac{y}{x})^{2}}}{2xy})\} = \{y \in C^{1}((0, \infty)) \mid \exists c \in \mathbb{R}\ \forall x \in (0, \infty)\ (y \ne 0 \land e^{(\frac{y}{x})^{2}} = \ln x + c)\}$
+% 2.4.28
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (y' = \frac{x + y}{x - y})\} = \{y \in C^{1}((0, \infty)) \mid \exists c \in \mathbb{R}\ \forall x \in (0, \infty)\ (y \ne x \land \arctan \frac{y}{x} - \frac{1}{2}\ln(x^{2} + y^{2}) = c)\}$
+% 2.4.29
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ ((y'x - y)(\ln|y| - \ln x) = x)\} = \{y \in C^{1}((0, \infty)) \mid \exists c \in \mathbb{R}\ \forall x \in (0, \infty)\ (y \ne 0 \land (x + y)\ln x + y(1 - \ln|y|) + cx = 0)\}$
+% 2.4.30
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (y' = \frac{y^{3} + 2xy^{2} + x^{2}y + x^{3}}{x(y + x)^{2}})\} = \{y \in C^{1}((0, \infty)) \mid \exists c \in \mathbb{R}\ \forall x \in (0, \infty)\ (y \ne -x \land (y + x)^{3} = 3x^{3}(\ln x + c))\}$
+% 2.4.31
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (y' = \frac{x + 2y}{2x + y})\} = \{x \mapsto x\} \cup \{y \in C^{1}((0, \infty)) \mid \exists c \in \mathbb{R}\ \forall x \in (0, \infty)\ (y \ne x \land y \ne -2x \land y + x = c(y - x)^{3})\}$
+% 2.4.32
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (y' = \frac{y}{y - 2x})\} = \{y \in C^{1}((0, \infty)) \mid \exists c \in \mathbb{R}\ \forall x \in (0, \infty)\ (y \ne 2x \land y^{2}(y - 3x) = c)\}$
+% 2.4.33
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (y' = \frac{xy^{2} + 2y^{3}}{x^{3} + x^{2}y + xy^{2}})\} = \{x \mapsto 0\} \cup \{y \in C^{1}((0, \infty)) \mid \exists c \in \mathbb{R}\ \forall x \in (0, \infty)\ (y \ne 0 \land (x - y)^{3}(x + y) = cy^{2}x^{4})\}$
+% 2.4.34
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (y' = \frac{x^{3} + x^{2}y + 3y^{3}}{x^{3} + 3xy^{2}})\} = \{y \in C^{1}((0, \infty)) \mid \exists c \in \mathbb{R}\ \forall x \in (0, \infty)\ (\frac{y}{x} + \frac{y^{3}}{x^{3}} = \ln x + c)\}$
+% 2.4.36 (a)
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (xyy' = x^{2} - xy + y^{2})\} = \{y \in C^{1}((0, \infty)) \mid \exists c \in \mathbb{R}\ \forall x \in (0, \infty)\ (e^{\frac{y}{x}}(y - x) = c)\}$
+% 2.4.37 (a)
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (y' = \frac{2y^{2} - xy + 2x^{2}}{xy + 2x^{2}})\} = \{x \mapsto x\} \cup \{y \in C^{1}((0, \infty)) \mid \exists c \in \mathbb{R}\ \forall x \in (0, \infty)\ (y \ne x \land y \ne -2x \land (y - 2x)^{4} = cx^{2}(y - x)^{3})\}$
+% 2.4.38 (a)
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (y' = \frac{xy + x^{2} + y^{2}}{xy})\} = \{x \mapsto -x\} \cup \{y \in C^{1}((0, \infty)) \mid \exists c \in \mathbb{R}\ \forall x \in (0, \infty)\ (y \ne 0 \land y \ne -x \land \frac{y}{x} - \ln|\frac{y}{x} + 1| = \ln x + c)\}$
+% 2.4.41
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y' = \frac{-6x + y - 3}{2x - y - 1})\} = \{y \in C^{1}(\mathbb{R}) \mid \exists c \in \mathbb{R}\ \forall x \in \mathbb{R}\ (y \ne 2x - 1 \land (y + 2x + 5)^{4}(y - 3x) = c)\}$
+% 2.4.42
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y' = \frac{2x + y + 1}{x + 2y - 4})\} = \{y \in C^{1}(\mathbb{R}) \mid \exists c \in \mathbb{R}\ \forall x \in \mathbb{R}\ (y \ne \frac{4 - x}{2} \land (y + x - 1)(y - x - 5)^{3} = c)\}$
+% 2.4.43
+\item $\displaystyle \{y \in C^{1}((-2, \infty)) \mid \forall x \in (-2, \infty)\ (y' = \frac{-x + 3y - 14}{x + y - 2})\} = \{x \mapsto x + 6\} \cup \{y \in C^{1}((-2, \infty)) \mid \exists c \in \mathbb{R}\ \forall x \in (-2, \infty)\ (y \ne x + 6 \land y \ne 2 - x \land \ln|y - x - 6| - \frac{2(x + 2)}{y - x - 6} = c)\}$
+% 2.4.44
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (3xy^{2}y' = y^{3} + x)\} = \{y \in C^{1}((0, \infty)) \mid \exists c \in \mathbb{R}\ \forall x \in (0, \infty)\ (y^{3} = x(\ln x + c))\}$
+% 2.4.45
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (xyy' = 3x^{6} + 6y^{2})\} = \{y \in C^{1}((0, \infty)) \mid \exists c \in \mathbb{R}\ \forall x \in (0, \infty)\ (y^{2} = x^{6}(cx^{6} - 1))\}$
+% 2.4.46
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (x^{3}y' = 2(y^{2} + x^{2}y - x^{4}))\} = \{x \mapsto -x^{2}\} \cup \{y \in C^{1}((0, \infty)) \mid \exists c \in \mathbb{R}\ \forall x \in (0, \infty)\ (y \ne -x^{2} \land y - x^{2} = cx^{4}(y + x^{2}))\}$
+% 2.4.47
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y' = y^{2}e^{-x} + 4y + 2e^{x})\} = \{x \mapsto -2e^{x}\} \cup \{y \in C^{1}(\mathbb{R}) \mid \exists c \in \mathbb{R}\ \forall x \in \mathbb{R}\ (y \ne -2e^{x} \land y + e^{x} = ce^{x}(y + 2e^{x}))\}$
+% 2.4.48
+\item $\displaystyle \{y \in C^{1}((0, 1)) \mid \forall x \in (0, 1)\ (y' = \frac{y^{2} + y\tan x + (\tan x)^{2}}{(\sin x)^{2}})\} = \{y \in C^{1}((0, 1)) \mid \exists c \in \mathbb{R}\ \forall x \in (0, 1)\ (\arctan \frac{y}{\tan x} = \ln|\tan x| + c)\}$
+% 2.4.49
+\item $\displaystyle \{y \in C^{1}((1, \infty)) \mid \forall x \in (1, \infty)\ (x(\ln x)^{2}y' = -4(\ln x)^{2} + y\ln x + y^{2})\} = \{x \mapsto -2\ln x\} \cup \{y \in C^{1}((1, \infty)) \mid \exists c \in \mathbb{R}\ \forall x \in (1, \infty)\ (y \ne -2\ln x \land y - 2\ln x = c(\ln x)^{4}(y + 2\ln x))\}$
+% 2.4.50
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (2x(y + 2\sqrt{x})y' = (y + \sqrt{x})^{2})\} = \{y \in C^{1}((0, \infty)) \mid \exists c \in \mathbb{R}\ \forall x \in (0, \infty)\ ((\frac{y}{\sqrt{x}} + 2)^{2} = \ln x + c)\}$
+% 2.4.51
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ ((y + e^{x^{2}})y' = 2x(y^{2} + ye^{x^{2}} + e^{2x^{2}}))\} = \{y \in C^{1}(\mathbb{R}) \mid \exists c \in \mathbb{R}\ \forall x \in \mathbb{R}\ ((ye^{-x^{2}} + 1)^{2} = 2x^{2} + c)\}$
+% 2.4.56
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y' = 1 + x - (1 + 2x)y + xy^{2})\} = \{x \mapsto 1\} \cup \{y \in C^{1}(\mathbb{R}) \mid \exists c \in \mathbb{R}\ \forall x \in \mathbb{R}\ (y \ne 1 \land \frac{1}{y - 1} = x + 1 + ce^{x})\}$
+% 2.4.57
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y' = e^{2x} + (1 - 2e^{x})y + y^{2})\} = \{x \mapsto e^{x}\} \cup \{y \in C^{1}(\mathbb{R}) \mid \exists c \in \mathbb{R}\ \forall x \in \mathbb{R}\ (y \ne e^{x} \land \frac{1}{y - e^{x}} = -1 + ce^{-x})\}$
+% 2.4.58
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (xy' = 2 - x + (2x - 2)y - xy^{2})\} = \{x \mapsto 1\} \cup \{y \in C^{1}((0, \infty)) \mid \exists c \in \mathbb{R}\ \forall x \in (0, \infty)\ (y \ne 1 \land \frac{1}{y - 1} = -x + cx^{2})\}$
+% 2.4.59
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (xy' = x^{3} + (1 - 2x^{2})y + xy^{2})\} = \{x \mapsto x\} \cup \{y \in C^{1}((0, \infty)) \mid \exists c \in \mathbb{R}\ \forall x \in (0, \infty)\ (y \ne x \land \frac{2x}{y - x} = c - x^{2})\}$
+% 2.5.1
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (6x^{2}y^{2} + 4x^{3}yy' = 0)\} = \{y \in C^{1}(\mathbb{R}) \mid \exists c \in \mathbb{R}\ \forall x \in \mathbb{R}\ (2x^{3}y^{2} = c)\}$
+% 2.5.2
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (3y\cos x + 4xe^{x} + 2x^{2}e^{x} + (3\sin x + 3)y' = 0)\} = \{y \in C^{1}(\mathbb{R}) \mid \exists c \in \mathbb{R}\ \forall x \in \mathbb{R}\ (3y\sin x + 2x^{2}e^{x} + 3y = c)\}$
+% 2.5.4
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (2x - 2y^{2} + (12y^{2} - 4xy)y' = 0)\} = \{y \in C^{1}(\mathbb{R}) \mid \exists c \in \mathbb{R}\ \forall x \in \mathbb{R}\ (x^{2} - 2xy^{2} + 4y^{3} = c)\}$
+% 2.5.5
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ ((x + y)^{2} + (x + y)^{2}y' = 0)\} = \{y \in C^{1}(\mathbb{R}) \mid \exists c \in \mathbb{R}\ \forall x \in \mathbb{R}\ (x + y = c)\}$
+% 2.5.7
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (-2y^{2}\sin x + 3y^{3} - 2x + (4y\cos x + 9xy^{2})y' = 0)\} = \{y \in C^{1}(\mathbb{R}) \mid \exists c \in \mathbb{R}\ \forall x \in \mathbb{R}\ (2y^{2}\cos x + 3xy^{3} - x^{2} = c)\}$
+% 2.5.9
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (3x^{2} + 2xy + 4y^{2} + (x^{2} + 8xy + 18y)y' = 0)\} = \{y \in C^{1}(\mathbb{R}) \mid \exists c \in \mathbb{R}\ \forall x \in \mathbb{R}\ (x^{3} + x^{2}y + 4xy^{2} + 9y^{2} = c)\}$
+% 2.5.11
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (\frac{1}{x} + 2x + (\frac{1}{y} + 2y)y' = 0)\} = \{y \in C^{1}((0, \infty)) \mid \exists c \in \mathbb{R}\ \forall x \in (0, \infty)\ (y \ne 0 \land \ln|xy| + x^{2} + y^{2} = c)\}$
+% 2.5.13
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (\frac{x}{(x^{2} + y^{2})^{\frac{3}{2}}} + \frac{y}{(x^{2} + y^{2})^{\frac{3}{2}}}y' = 0)\} = \{y \in C^{1}((0, \infty)) \mid \exists c \in \mathbb{R}\ \forall x \in (0, \infty)\ (x^{2} + y^{2} = c)\}$
+% 2.5.14
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (e^{x}(x^{2}y^{2} + 2xy^{2}) + 6x + (2x^{2}ye^{x} + 2)y' = 0)\} = \{y \in C^{1}(\mathbb{R}) \mid \exists c \in \mathbb{R}\ \forall x \in \mathbb{R}\ (x^{2}y^{2}e^{x} + 2y + 3x^{2} = c)\}$
+% 2.5.15
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (x^{2}e^{x^{2} + y}(2x^{2} + 3) + 4x + (x^{3}e^{x^{2} + y} - 12y^{2})y' = 0)\} = \{y \in C^{1}(\mathbb{R}) \mid \exists c \in \mathbb{R}\ \forall x \in \mathbb{R}\ (x^{3}e^{x^{2} + y} - 4y^{3} + 2x^{2} = c)\}$
+% 2.5.16
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (e^{xy}(x^{4}y + 4x^{3}) + 3y + (x^{5}e^{xy} + 3x)y' = 0)\} = \{y \in C^{1}(\mathbb{R}) \mid \exists c \in \mathbb{R}\ \forall x \in \mathbb{R}\ (x^{4}e^{xy} + 3xy = c)\}$
+% 2.5.17
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (3x^{2}\cos(xy) - x^{3}y\sin(xy) + 4x + (8y - x^{4}\sin(xy))y' = 0)\} = \{y \in C^{1}(\mathbb{R}) \mid \exists c \in \mathbb{R}\ \forall x \in \mathbb{R}\ (x^{3}\cos(xy) + 4y^{2} + 2x^{2} = c)\}$
+% 2.5.23
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (7x + 4y + (4x + 3y)y' = 0)\} = \{y \in C^{1}(\mathbb{R}) \mid \exists c \in \mathbb{R}\ \forall x \in \mathbb{R}\ (\frac{7x^{2}}{2} + 4xy + \frac{3y^{2}}{2} = c)\}$
+% 2.5.24
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (e^{x}(x^{4}y^{2} + 4x^{3}y^{2} + 1) + (2x^{4}ye^{x} + 2y)y' = 0)\} = \{y \in C^{1}(\mathbb{R}) \mid \exists c \in \mathbb{R}\ \forall x \in \mathbb{R}\ ((x^{4}y^{2} + 1)e^{x} + y^{2} = c)\}$
+% 2.5.27 (a)
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (x^{3}y^{4} + 2x + (x^{4}y^{3} + 3y)y' = 0)\} = \{y \in C^{1}(\mathbb{R}) \mid \exists c \in \mathbb{R}\ \forall x \in \mathbb{R}\ (\frac{x^{4}y^{4}}{4} + x^{2} + \frac{3y^{2}}{2} = c)\}$
+% 2.5.28 (a)
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (x^{2} + y^{2} + 2xyy' = 0)\} = \{y \in C^{1}(\mathbb{R}) \mid \exists c \in \mathbb{R}\ \forall x \in \mathbb{R}\ (\frac{x^{3}}{3} + xy^{2} = c)\}$
+% 2.5.37 (a)
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (x^{3}y^{4} + x + (x^{4}y^{3} + y)y' = 0)\} = \{y \in C^{1}(\mathbb{R}) \mid \exists c \in \mathbb{R}\ \forall x \in \mathbb{R}\ (2x^{2} + x^{4}y^{4} + 2y^{2} = c)\}$
+% 2.5.37 (c)
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (3x^{2} + 2y + (2y + 2x)y' = 0)\} = \{y \in C^{1}(\mathbb{R}) \mid \exists c \in \mathbb{R}\ \forall x \in \mathbb{R}\ (x^{3} + y^{2} + 2xy = c)\}$
+% 2.6.1 (A)
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y + (2x + \frac{1}{y})y' = 0)\} = \{y \in C^{1}(\mathbb{R}) \mid \exists c \in \mathbb{R}\ \forall x \in \mathbb{R}\ (y \ne 0 \land y(xy + 1) = c)\}$
+% 2.6.1 (B)
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y^{2} + (2xy + 1)y' = 0)\} = \{y \in C^{1}(\mathbb{R}) \mid \exists c \in \mathbb{R}\ \forall x \in \mathbb{R}\ (y(xy + 1) = c)\}$
+% 2.6.2
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (-y^{2} + x^{2}y' = 0)\} = \{x \mapsto x\} \cup \{y \in C^{1}((0, \infty)) \mid \exists c \in \mathbb{R}\ \forall x \in (0, \infty)\ (y \ne x \land \frac{xy}{x - y} = c)\}$
+% 2.6.5
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (2y^{3} + 3y^{2}y' = 0)\} = \{y \in C^{1}(\mathbb{R}) \mid \exists c \in \mathbb{R}\ \forall x \in \mathbb{R}\ (y^{3}e^{2x} = c)\}$
+% 2.6.8
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (27xy^{2} + 8y^{3} + (18x^{2}y + 12xy^{2})y' = 0)\} = \{y \in C^{1}((0, \infty)) \mid \exists c \in \mathbb{R}\ \forall x \in (0, \infty)\ (x^{2}y^{2}(9x + 4y) = c)\}$
+% 2.6.9
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (6xy^{2} + 2y + (12x^{2}y + 6x + 3)y' = 0)\} = \{y \in C^{1}(\mathbb{R}) \mid \exists c \in \mathbb{R}\ \forall x \in \mathbb{R}\ (y^{3}(3x^{2}y + 2x + 1) = c)\}$
+% 2.6.10
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y^{2} + (xy^{2} + 3xy + \frac{1}{y})y' = 0)\} = \{y \in C^{1}(\mathbb{R}) \mid \exists c \in \mathbb{R}\ \forall x \in \mathbb{R}\ (y \ne 0 \land e^{y}(xy^{3} + 1) = c)\}$
+% 2.6.11
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (12x^{3}y + 24x^{2}y^{2} + (9x^{4} + 32x^{3}y + 4y)y' = 0)\} = \{y \in C^{1}(\mathbb{R}) \mid \exists c \in \mathbb{R}\ \forall x \in \mathbb{R}\ (y^{3}(3x^{4} + 8x^{3}y + y) = c)\}$
+% 2.6.14
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (\cos x\cos y + (\sin x\cos y - \sin x\sin y + y)y' = 0)\} = \{y \in C^{1}(\mathbb{R}) \mid \exists c \in \mathbb{R}\ \forall x \in \mathbb{R}\ (e^{y}(\sin x\cos y + y - 1) = c)\}$
+% 2.6.15
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (2xy + y^{2} + (2xy + x^{2} - 2x^{2}y^{2} - 2xy^{3})y' = 0)\} = \{y \in C^{1}(\mathbb{R}) \mid \exists c \in \mathbb{R}\ \forall x \in \mathbb{R}\ (xye^{-y^{2}}(x + y) = c)\}$
+% 2.6.19
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (3x^{2}y^{3} - y^{2} + y + (-xy + 2x)y' = 0)\} = \{x \mapsto 0\} \cup \{y \in C^{1}((0, \infty)) \mid \exists c \in \mathbb{R}\ \forall x \in (0, \infty)\ (y \ne 0 \land 3x^{2}y^{2} + y = 1 + cxy^{2})\}$
+% 2.6.20
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (2y + 3(x^{2} + x^{2}y^{3})y' = 0)\} = \{x \mapsto 0\} \cup \{y \in C^{1}((0, \infty)) \mid \exists c \in \mathbb{R}\ \forall x \in (0, \infty)\ (y \ne 0 \land -\frac{2}{x} + y^{3} + 3\ln|y| = c)\}$
+% 2.6.21, a = 2, b = 3
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (2\cos(xy) - y\sin(xy) + (3\cos(xy) - x\sin(xy))y' = 0)\} = \{y \in C^{1}(\mathbb{R}) \mid \exists c \in \mathbb{R}\ \forall x \in \mathbb{R}\ (e^{2x}e^{3y}\cos(xy) = c)\}$
+% 2.6.22
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (x^{4}y^{4} + x^{5}y^{3}y' = 0)\} = \{y \in C^{1}((0, \infty)) \mid \exists c \in \mathbb{R}\ \forall x \in (0, \infty)\ (xy = c)\}$
+% 2.6.23
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (y \cdot (x\cos x + 2\sin x) + x(y + 1)\sin x \cdot y' = 0)\} = \{y \in C^{1}((0, \infty)) \mid \exists c \in \mathbb{R}\ \forall x \in (0, \infty)\ (x^{2}ye^{y}\sin x = c)\}$
+% 2.6.24
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (x^{4}y^{3} + y + (x^{5}y^{2} - x)y' = 0)\} = \{y \in C^{1}((0, \infty)) \mid \exists c \in \mathbb{R}\ \forall x \in (0, \infty)\ (\frac{x^{3}y^{3}}{3} - \frac{y}{x} = c)\}$
+% 2.6.25
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (3xy + 2y^{2} + y + (x^{2} + 2xy + x + 2y)y' = 0)\} = \{y \in C^{1}((0, \infty)) \mid \exists c \in \mathbb{R}\ \forall x \in (0, \infty)\ (y \cdot (x + 1)^{2}(x + y) = c)\}$
+% 2.6.26
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (12xy + 6y^{3} + (9x^{2} + 10xy^{2})y' = 0)\} = \{y \in C^{1}((0, \infty)) \mid \exists c \in \mathbb{R}\ \forall x \in (0, \infty)\ (x^{3}y^{3}(3x + 2y^{2}) = c)\}$
+% 2.6.27
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (3x^{2}y^{2} + 2y + 2xy' = 0)\} = \{x \mapsto 0\} \cup \{y \in C^{1}((0, \infty)) \mid \exists c \in \mathbb{R}\ \forall x \in (0, \infty)\ (y \ne 0 \land 3x^{2}y = cxy + 2)\}$
+\end{enumerate}
+
+% FILE: ode_trench_nonlinear_initial_requests
+\subsection{Trench, chapter 2: nonlinear initial value problems, as requests}
+The exercises of chapter 2 with an initial condition and an explicit answer, on an interval with rational endpoints inside the interval of validity. The answer is a formula. Four stay open: in 2.4.8, 2.4.10 and 2.4.13 the unknown has a fractional exponent, and the root of a square is not simplified; in 2.4.11 the engine finds $\sqrt[3]{2e^{12x} - 1 - 12x}$, but the sign of the radicand is not decided on the whole line.
+\begin{enumerate}
+% 2.2.11
+\item $\displaystyle \{y \in C^{1}((\frac{3}{4}, \infty)) \mid \forall x \in (\frac{3}{4}, \infty)\ (y' = \frac{x^{2} + 3x + 2}{y - 2}) \land y(1) = 4\}$
+% 2.2.12
+\item $\displaystyle \{y \in C^{1}((\frac{7}{4}, \infty)) \mid \forall x \in (\frac{7}{4}, \infty)\ (y' + x(y^{2} + y) = 0) \land y(2) = 1\}$
+% 2.2.16
+\item $\displaystyle \{y \in C^{1}((-\frac{1}{2}, \frac{1}{2})) \mid \forall x \in (-\frac{1}{2}, \frac{1}{2})\ (y' = 2xy(1 + y^{2})) \land y(0) = 1\}$
+% 2.2.17
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ ((x^{2} + 2)y' + 4x(y^{2} + 2y + 1) = 0) \land y(1) = -1\}$
+% 2.2.18
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y' = -2x(y^{2} - 3y + 2)) \land y(0) = 3\}$
+% 2.2.19
+\item $\displaystyle \{y \in C^{1}((\frac{39}{20}, \infty)) \mid \forall x \in (\frac{39}{20}, \infty)\ (y' = \frac{2x}{1 + 2y}) \land y(2) = 0\}$
+% 2.2.20
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y' = 2y - y^{2}) \land y(0) = 1\}$
+% 2.2.21
+\item $\displaystyle \{y \in C^{1}((-5, 5)) \mid \forall x \in (-5, 5)\ (x + yy' = 0) \land y(3) = -4\}$
+% 2.2.22
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y' + x^{2}(y + 1)(y - 2)^{2} = 0) \land y(4) = 2\}$
+% 2.4.7
+\item $\displaystyle \{y \in C^{1}((-\infty, \frac{1}{4})) \mid \forall x \in (-\infty, \frac{1}{4})\ (y' - 2y = xy^{3}) \land y(0) = 2\sqrt{2}\}$
+% 2.4.8
+\item $\displaystyle \{y \in C^{1}((-\frac{3}{2}, \frac{3}{2})) \mid \forall x \in (-\frac{3}{2}, \frac{3}{2})\ (y' - xy = xy^{\frac{3}{2}}) \land y(1) = 4\}$
+% 2.4.9
+\item $\displaystyle \{y \in C^{1}((0, \frac{11}{3})) \mid \forall x \in (0, \frac{11}{3})\ (xy' + y = x^{4}y^{4}) \land y(1) = \frac{1}{2}\}$
+% 2.4.10
+\item $\displaystyle \{y \in C^{1}((-\frac{1}{2}, \infty)) \mid \forall x \in (-\frac{1}{2}, \infty)\ (y' - 2y = 2y^{\frac{1}{2}}) \land y(0) = 1\}$
+% 2.4.11
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y' - 4y = \frac{48x}{y^{2}}) \land y(0) = 1\}$
+% 2.4.12
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (x^{2}y' + 2xy = y^{3}) \land y(1) = \frac{1}{\sqrt{2}}\}$
+% 2.4.13
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y' - y = xy^{\frac{1}{2}}) \land y(0) = 4\}$
+% 2.4.22
+\item $\displaystyle \{y \in C^{1}((-\infty, -\frac{2}{3})) \mid \forall x \in (-\infty, -\frac{2}{3})\ (y' = \frac{xy + y^{2}}{x^{2}}) \land y(-1) = 2\}$
+% 2.4.23
+\item $\displaystyle \{y \in C^{1}((\frac{1}{2}, \infty)) \mid \forall x \in (\frac{1}{2}, \infty)\ (y' = \frac{x^{3} + y^{3}}{xy^{2}}) \land y(1) = 3\}$
+% 2.4.24
+\item $\displaystyle \{y \in C^{1}((0, \frac{17}{10})) \mid \forall x \in (0, \frac{17}{10})\ (xyy' + x^{2} + y^{2} = 0) \land y(1) = 2\}$
+% 2.4.25
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (y' = \frac{y^{2} - 3xy - 5x^{2}}{x^{2}}) \land y(1) = -1\}$
+% 2.4.26
+\item $\displaystyle \{y \in C^{1}((0, \frac{3}{2})) \mid \forall x \in (0, \frac{3}{2})\ (x^{2}y' = 2x^{2} + y^{2} + 4xy) \land y(1) = 1\}$
+% 2.4.27
+\item $\displaystyle \{y \in C^{1}((\frac{4}{5}, \infty)) \mid \forall x \in (\frac{4}{5}, \infty)\ (xyy' = 3x^{2} + 4y^{2}) \land y(1) = \sqrt{3}\}$
+% 2.4.35 (a)
+\item $\displaystyle \{y \in C^{1}((-\infty, 0)) \mid \forall x \in (-\infty, 0)\ (x^{2}y' = y^{2} + xy - 4x^{2}) \land y(-1) = 0\}$
+% 2.4.52
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (y' + \frac{2}{x}y = \frac{3x^{2}y^{2} + 6xy + 2}{x^{2}(2xy + 3)}) \land y(2) = 2\}$
+% 2.4.53
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (y' + \frac{3}{x}y = \frac{3x^{4}y^{2} + 10x^{2}y + 6}{x^{3}(2x^{2}y + 5)}) \land y(1) = 1\}$
+% 2.5.18
+\item $\displaystyle \{y \in C^{1}((\frac{1}{2}, \infty)) \mid \forall x \in (\frac{1}{2}, \infty)\ (4x^{3}y^{2} - 6x^{2}y - 2x - 3 + (2x^{4}y - 2x^{3})y' = 0) \land y(1) = 3\}$
+% 2.5.38
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (y' + \frac{2}{x}y = -\frac{2xy}{x^{2} + 2x^{2}y + 1}) \land y(1) = -2\}$
+% 2.5.39
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (y' - \frac{3}{x}y = \frac{2x^{4}(4x^{3} - 3y)}{3x^{5} + 3x^{3} + 2y}) \land y(1) = 1\}$
+% 2.5.40
+\item $\displaystyle \{y \in C^{1}((-1, 1)) \mid \forall x \in (-1, 1)\ (y' + 2xy = -e^{-x^{2}}\frac{3x + 2ye^{x^{2}}}{2x + 3ye^{x^{2}}}) \land y(0) = -1\}$
+\end{enumerate}
+
+% FILE: ode_trench_nonlinear_initial
+\subsection{Trench, chapter 2: nonlinear initial value problems, the printed answers}
+The claim says that the printed function is the only solution. The four problems that stay open as requests are open here too, and so is 2.4.12, whose printed root is not related to the one in the equation.
+\begin{enumerate}
+% 2.2.11
+\item $\displaystyle \{y \in C^{1}((\frac{3}{4}, \infty)) \mid \forall x \in (\frac{3}{4}, \infty)\ (y' = \frac{x^{2} + 3x + 2}{y - 2}) \land y(1) = 4\} = \{x \mapsto 2 + \sqrt{\frac{2}{3}x^{3} + 3x^{2} + 4x - \frac{11}{3}}\}$
+% 2.2.12
+\item $\displaystyle \{y \in C^{1}((\frac{7}{4}, \infty)) \mid \forall x \in (\frac{7}{4}, \infty)\ (y' + x(y^{2} + y) = 0) \land y(2) = 1\} = \{x \mapsto \frac{e^{-\frac{x^{2} - 4}{2}}}{2 - e^{-\frac{x^{2} - 4}{2}}}\}$
+% 2.2.16
+\item $\displaystyle \{y \in C^{1}((-\frac{1}{2}, \frac{1}{2})) \mid \forall x \in (-\frac{1}{2}, \frac{1}{2})\ (y' = 2xy(1 + y^{2})) \land y(0) = 1\} = \{x \mapsto \frac{1}{\sqrt{2e^{-2x^{2}} - 1}}\}$
+% 2.2.17
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ ((x^{2} + 2)y' + 4x(y^{2} + 2y + 1) = 0) \land y(1) = -1\} = \{x \mapsto -1\}$
+% 2.2.18
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y' = -2x(y^{2} - 3y + 2)) \land y(0) = 3\} = \{x \mapsto \frac{4 - e^{-x^{2}}}{2 - e^{-x^{2}}}\}$
+% 2.2.19
+\item $\displaystyle \{y \in C^{1}((\frac{39}{20}, \infty)) \mid \forall x \in (\frac{39}{20}, \infty)\ (y' = \frac{2x}{1 + 2y}) \land y(2) = 0\} = \{x \mapsto \frac{-1 + \sqrt{4x^{2} - 15}}{2}\}$
+% 2.2.20
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y' = 2y - y^{2}) \land y(0) = 1\} = \{x \mapsto \frac{2}{1 + e^{-2x}}\}$
+% 2.2.21
+\item $\displaystyle \{y \in C^{1}((-5, 5)) \mid \forall x \in (-5, 5)\ (x + yy' = 0) \land y(3) = -4\} = \{x \mapsto -\sqrt{25 - x^{2}}\}$
+% 2.2.22
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y' + x^{2}(y + 1)(y - 2)^{2} = 0) \land y(4) = 2\} = \{x \mapsto 2\}$
+% 2.4.7
+\item $\displaystyle \{y \in C^{1}((-\infty, \frac{1}{4})) \mid \forall x \in (-\infty, \frac{1}{4})\ (y' - 2y = xy^{3}) \land y(0) = 2\sqrt{2}\} = \{x \mapsto \frac{2\sqrt{2}}{\sqrt{1 - 4x}}\}$
+% 2.4.8
+\item $\displaystyle \{y \in C^{1}((-\frac{3}{2}, \frac{3}{2})) \mid \forall x \in (-\frac{3}{2}, \frac{3}{2})\ (y' - xy = xy^{\frac{3}{2}}) \land y(1) = 4\} = \{x \mapsto (1 - \frac{3}{2}e^{-\frac{x^{2} - 1}{4}})^{-2}\}$
+% 2.4.9
+\item $\displaystyle \{y \in C^{1}((0, \frac{11}{3})) \mid \forall x \in (0, \frac{11}{3})\ (xy' + y = x^{4}y^{4}) \land y(1) = \frac{1}{2}\} = \{x \mapsto \frac{1}{x\sqrt[3]{11 - 3x}}\}$
+% 2.4.10
+\item $\displaystyle \{y \in C^{1}((-\frac{1}{2}, \infty)) \mid \forall x \in (-\frac{1}{2}, \infty)\ (y' - 2y = 2y^{\frac{1}{2}}) \land y(0) = 1\} = \{x \mapsto (2e^{x} - 1)^{2}\}$
+% 2.4.11
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y' - 4y = \frac{48x}{y^{2}}) \land y(0) = 1\} = \{x \mapsto \sqrt[3]{2e^{12x} - 1 - 12x}\}$
+% 2.4.12
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (x^{2}y' + 2xy = y^{3}) \land y(1) = \frac{1}{\sqrt{2}}\} = \{x \mapsto \sqrt{\frac{5x}{2(1 + 4x^{5})}}\}$
+% 2.4.13
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y' - y = xy^{\frac{1}{2}}) \land y(0) = 4\} = \{x \mapsto (4e^{\frac{x}{2}} - x - 2)^{2}\}$
+% 2.4.22
+\item $\displaystyle \{y \in C^{1}((-\infty, -\frac{2}{3})) \mid \forall x \in (-\infty, -\frac{2}{3})\ (y' = \frac{xy + y^{2}}{x^{2}}) \land y(-1) = 2\} = \{x \mapsto -\frac{2x}{2\ln|x| + 1}\}$
+% 2.4.23
+\item $\displaystyle \{y \in C^{1}((\frac{1}{2}, \infty)) \mid \forall x \in (\frac{1}{2}, \infty)\ (y' = \frac{x^{3} + y^{3}}{xy^{2}}) \land y(1) = 3\} = \{x \mapsto x\sqrt[3]{3\ln x + 27}\}$
+% 2.4.24
+\item $\displaystyle \{y \in C^{1}((0, \frac{17}{10})) \mid \forall x \in (0, \frac{17}{10})\ (xyy' + x^{2} + y^{2} = 0) \land y(1) = 2\} = \{x \mapsto \frac{1}{x}\sqrt{\frac{9 - x^{4}}{2}}\}$
+% 2.4.25
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (y' = \frac{y^{2} - 3xy - 5x^{2}}{x^{2}}) \land y(1) = -1\} = \{x \mapsto -x\}$
+% 2.4.26
+\item $\displaystyle \{y \in C^{1}((0, \frac{3}{2})) \mid \forall x \in (0, \frac{3}{2})\ (x^{2}y' = 2x^{2} + y^{2} + 4xy) \land y(1) = 1\} = \{x \mapsto -\frac{x(4x - 3)}{2x - 3}\}$
+% 2.4.27
+\item $\displaystyle \{y \in C^{1}((\frac{4}{5}, \infty)) \mid \forall x \in (\frac{4}{5}, \infty)\ (xyy' = 3x^{2} + 4y^{2}) \land y(1) = \sqrt{3}\} = \{x \mapsto x\sqrt{4x^{6} - 1}\}$
+% 2.4.35 (a)
+\item $\displaystyle \{y \in C^{1}((-\infty, 0)) \mid \forall x \in (-\infty, 0)\ (x^{2}y' = y^{2} + xy - 4x^{2}) \land y(-1) = 0\} = \{x \mapsto \frac{2x(1 - x^{4})}{1 + x^{4}}\}$
+% 2.4.52
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (y' + \frac{2}{x}y = \frac{3x^{2}y^{2} + 6xy + 2}{x^{2}(2xy + 3)}) \land y(2) = 2\} = \{x \mapsto \frac{-3 + \sqrt{1 + 60x}}{2x}\}$
+% 2.4.53
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (y' + \frac{3}{x}y = \frac{3x^{4}y^{2} + 10x^{2}y + 6}{x^{3}(2x^{2}y + 5)}) \land y(1) = 1\} = \{x \mapsto \frac{-5 + \sqrt{1 + 48x}}{2x^{2}}\}$
+% 2.5.18
+\item $\displaystyle \{y \in C^{1}((\frac{1}{2}, \infty)) \mid \forall x \in (\frac{1}{2}, \infty)\ (4x^{3}y^{2} - 6x^{2}y - 2x - 3 + (2x^{4}y - 2x^{3})y' = 0) \land y(1) = 3\} = \{x \mapsto \frac{x + \sqrt{2x^{2} + 3x - 1}}{x^{2}}\}$
+% 2.5.38
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (y' + \frac{2}{x}y = -\frac{2xy}{x^{2} + 2x^{2}y + 1}) \land y(1) = -2\} = \{x \mapsto -1 - \frac{1}{x^{2}}\}$
+% 2.5.39
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (y' - \frac{3}{x}y = \frac{2x^{4}(4x^{3} - 3y)}{3x^{5} + 3x^{3} + 2y}) \land y(1) = 1\} = \{x \mapsto x^{3}\frac{-3(x^{2} + 1) + \sqrt{9x^{4} + 34x^{2} + 21}}{2}\}$
+% 2.5.40
+\item $\displaystyle \{y \in C^{1}((-1, 1)) \mid \forall x \in (-1, 1)\ (y' + 2xy = -e^{-x^{2}}\frac{3x + 2ye^{x^{2}}}{2x + 3ye^{x^{2}}}) \land y(0) = -1\} = \{x \mapsto -e^{-x^{2}}\frac{2x + \sqrt{9 - 5x^{2}}}{3}\}$
+\end{enumerate}
+
+% FILE: ode_trench_implicit_initial
+\subsection{Trench 2.2.13 and 2.2.14: initial value problems with an implicit answer}
+The two printed relations. The one of 2.2.14 holds along that solution only, and its derivative is a multiple of itself; the sign of one condition is not decided, and the claim stays open.
+\begin{enumerate}
+% 2.2.13
+\item $\displaystyle \{y \in C^{1}((-1, 1)) \mid \forall x \in (-1, 1)\ ((3y^{2} + 4y)y' + 2x + \cos x = 0) \land y(0) = 1\} = \{y \in C^{1}((-1, 1)) \mid \forall x \in (-1, 1)\ (y^{3} + 2y^{2} + x^{2} + \sin x = 3) \land y(0) = 1\}$
+% 2.2.14
+\item $\displaystyle \{y \in C^{1}((-1, \infty)) \mid \forall x \in (-1, \infty)\ (y' + \frac{(y + 1)(y - 1)(y - 2)}{x + 1} = 0) \land y(1) = 0\} = \{y \in C^{1}((-1, \infty)) \mid \forall x \in (-1, \infty)\ (y \ne 1 \land \frac{(y + 1)(y - 2)^{2}}{(y - 1)^{3}} = -\frac{256}{(x + 1)^{6}}) \land y(1) = 0\}$
+\end{enumerate}
+
+% FILE: ode_trench_implicit_initial_requests
+\subsection{Trench 2.2.13 and 2.2.14, as requests}
+The same two problems. Both are solved.
+\begin{enumerate}
+% 2.2.13
+\item $\displaystyle \{y \in C^{1}((-1, 1)) \mid \forall x \in (-1, 1)\ ((3y^{2} + 4y)y' + 2x + \cos x = 0) \land y(0) = 1\}$
+% 2.2.14
+\item $\displaystyle \{y \in C^{1}((-1, \infty)) \mid \forall x \in (-1, \infty)\ (y' + \frac{(y + 1)(y - 1)(y - 2)}{x + 1} = 0) \land y(1) = 0\}$
+\end{enumerate}
+
+% FILE: ode_implicit_unseen
+\subsection{Nonlinear equations that the book does not have}
+Separable, exact, Bernoulli, homogeneous and Riccati equations, equations in $y + kx$, equations with an integrating factor, and eight initial value problems. All are solved.
+\begin{enumerate}
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y' = (x + 1)(y^{2} - 4))\}$
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y' = e^{x + y})\}$
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ ((1 + y^{4})y' = xe^{x})\}$
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ ((y^{2} + 1)y' = x\cos x)\}$
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y' = (x + y)^{2})\}$
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y' = (y - 2x)^{2} + 1)\}$
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ ((x + y - 3)y' = x - y + 1)\}$
+\item $\displaystyle \{y \in C^{1}((1, \infty)) \mid \forall x \in (1, \infty)\ (y' = \frac{x + 4y - 9}{4x + y - 6})\}$
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (xy' = 2y + 3x^{2}y^{2})\}$
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (y' = \frac{y}{x} + \frac{x^{2}}{y^{2}})\}$
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (3y + 4xy^{2} + (2x + 3x^{2}y)y' = 0)\}$
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (y' = \frac{2}{x^{2}} - y^{2})\}$
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y\cos x + 2xe^{y} + (\sin x + x^{2}e^{y} + 2)y' = 0)\}$
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (3x^{2}y + 2xy + y^{3} + (x^{2} + y^{2})y' = 0)\}$
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y + (2xy - e^{-2y})y' = 0)\}$
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (y' = \sqrt{x}y^{2})\}$
+\item $\displaystyle \{y \in C^{1}((1, \infty)) \mid \forall x \in (1, \infty)\ (y' = \frac{\ln x}{xy})\}$
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y' = \frac{x^{3}}{(1 + x^{4})y})\}$
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ ((y - 1)y' = y(y - 2))\}$
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (y' = \frac{y^{2} - x^{2}}{2xy})\}$
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y' = xy + xy^{3})\}$
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y' = y^{2} - 2xy + x^{2} + 1)\}$
+\item $\displaystyle \{y \in C^{1}((-1, 1)) \mid \forall x \in (-1, 1)\ ((1 - x^{2})y' = 1 + y^{2})\}$
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y' = e^{-y}\cos x + e^{-y})\}$
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y' = y^{2}\cos x) \land y(0) = \frac{1}{2}\}$
+\item $\displaystyle \{y \in C^{1}((-\frac{3}{2}, \frac{3}{2})) \mid \forall x \in (-\frac{3}{2}, \frac{3}{2})\ (y' = 1 + y^{2}) \land y(0) = 0\}$
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (e^{y}y' = 2x) \land y(0) = 0\}$
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (yy' = x) \land y(0) = -2\}$
+\item $\displaystyle \{y \in C^{1}((-1, 1)) \mid \forall x \in (-1, 1)\ ((3y^{2} + 1)y' = 2x) \land y(0) = 1\}$
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y' = y(1 - y)) \land y(0) = \frac{1}{3}\}$
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (xy' = y - y^{2}) \land y(1) = 1\}$
+\item $\displaystyle \{y \in C^{1}((0, 2)) \mid \forall x \in (0, 2)\ (x^{2}y' = xy + y^{2}) \land y(1) = 1\}$
+\end{enumerate}
+
+% FILE: ode_implicit_unseen_claims
+\subsection{Relations for equations that the book does not have}
+The lost solutions are listed, the excluded curves written. All are proved.
+\begin{enumerate}
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y' = (x + 1)(y^{2} - 4))\} = \{x \mapsto -2\} \cup \{y \in C^{1}(\mathbb{R}) \mid \exists c \in \mathbb{R}\ \forall x \in \mathbb{R}\ (y \ne -2 \land y - 2 = c(y + 2)e^{2x^{2} + 4x})\}$
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y' = e^{x + y})\} = \{y \in C^{1}(\mathbb{R}) \mid \exists c \in \mathbb{R}\ \forall x \in \mathbb{R}\ (e^{-y} = c - e^{x})\}$
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y' = (x + y)^{2})\} = \{y \in C^{1}(\mathbb{R}) \mid \exists c \in \mathbb{R}\ \forall x \in \mathbb{R}\ (\arctan(x + y) = x + c)\}$
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (3y + 4xy^{2} + (2x + 3x^{2}y)y' = 0)\} = \{y \in C^{1}((0, \infty)) \mid \exists c \in \mathbb{R}\ \forall x \in (0, \infty)\ (x^{3}y^{2}(1 + xy) = c)\}$
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (y' = \frac{y^{2} - x^{2}}{2xy})\} = \{y \in C^{1}((0, \infty)) \mid \exists c \in \mathbb{R}\ \forall x \in (0, \infty)\ (y \ne 0 \land x^{2} + y^{2} = cx)\}$
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ ((y - 1)y' = y(y - 2))\} = \{x \mapsto 0\} \cup \{x \mapsto 2\} \cup \{y \in C^{1}(\mathbb{R}) \mid \exists c \in \mathbb{R}\ \forall x \in \mathbb{R}\ (y \ne 0 \land y \ne 2 \land \ln|y^{2} - 2y| = 2x + c)\}$
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (3x^{2}y + 2xy + y^{3} + (x^{2} + y^{2})y' = 0)\} = \{y \in C^{1}(\mathbb{R}) \mid \exists c \in \mathbb{R}\ \forall x \in \mathbb{R}\ (e^{3x}(3x^{2}y + y^{3}) = c)\}$
+\end{enumerate}
+
+% FILE: false_ode_implicit
+\subsection{Wrong relations for nonlinear equations}
+The first three claims forget a solution lost by dividing: $y = 0$, $y = -1$, $y = x$. The others change a coefficient or an exponent, list a function that is not a solution, start from another value, exclude a curve that some solutions meet, or glue two solutions in a relation that holds on pieces. Two are relations as the book prints them, 2.4.41 and 2.4.21, that are refused without a counterexample; all the others are false.
+\begin{enumerate}
+% lost
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y' + y = y^{2})\} = \{y \in C^{1}(\mathbb{R}) \mid \exists c \in \mathbb{R}\ \forall x \in \mathbb{R}\ (y \ne 0 \land \frac{1}{y} = 1 - ce^{x})\}$
+% lost
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (xy' + y^{2} + y = 0)\} = \{y \in C^{1}((0, \infty)) \mid \exists c \in \mathbb{R}\ \forall x \in (0, \infty)\ (y \ne -1 \land xy = c(y + 1))\}$
+% lost
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (-y^{2} + x^{2}y' = 0)\} = \{y \in C^{1}((0, \infty)) \mid \exists c \in \mathbb{R}\ \forall x \in (0, \infty)\ (y \ne x \land \frac{xy}{x - y} = c)\}$
+% lost
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y' = xy^{2})\} = \{y \in C^{1}(\mathbb{R}) \mid \exists c \in \mathbb{R}\ \forall x \in \mathbb{R}\ (y \ne 0 \land -\frac{1}{y} = \frac{x^{2}}{2} + c)\}$
+% wrong
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y' = xy^{2})\} = \{x \mapsto 0\} \cup \{y \in C^{1}(\mathbb{R}) \mid \exists c \in \mathbb{R}\ \forall x \in \mathbb{R}\ (y \ne 0 \land -\frac{1}{y} = \frac{x^{2}}{3} + c)\}$
+% printed
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y' = \frac{-6x + y - 3}{2x - y - 1})\} = \{y \in C^{1}(\mathbb{R}) \mid \exists c \in \mathbb{R}\ \forall x \in \mathbb{R}\ (y \ne 2x - 1 \land (y + 2x + 1)^{4}(2y - 6x - 3) = c)\}$
+% printed
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (y' = \frac{2y^{2} + x^{2}e^{-(\frac{y}{x})^{2}}}{2xy})\} = \{y \in C^{1}((0, \infty)) \mid \exists c \in \mathbb{R}\ \forall x \in (0, \infty)\ (y \ne 0 \land e^{\frac{y}{x}} = \ln x + c)\}$
+% wrong
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y' = y^{2} - 1)\} = \{x \mapsto -1\} \cup \{y \in C^{1}(\mathbb{R}) \mid \exists c \in \mathbb{R}\ \forall x \in \mathbb{R}\ (y \ne -1 \land y - 1 = c(y + 1)e^{x})\}$
+% spurious
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y' = y^{2} - 1)\} = \{x \mapsto 2\} \cup \{x \mapsto -1\} \cup \{y \in C^{1}(\mathbb{R}) \mid \exists c \in \mathbb{R}\ \forall x \in \mathbb{R}\ (y \ne -1 \land y - 1 = c(y + 1)e^{2x})\}$
+% spurious
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (y' = \frac{y^{2}}{x^{2}})\} = \{x \mapsto x\} \cup \{x \mapsto 2x\} \cup \{y \in C^{1}((0, \infty)) \mid \exists c \in \mathbb{R}\ \forall x \in (0, \infty)\ (y \ne x \land \frac{xy}{x - y} = c)\}$
+% initial
+\item $\displaystyle \{y \in C^{1}((-1, \frac{1}{2})) \mid \forall x \in (-1, \frac{1}{2})\ (y' = y^{2}) \land y(0) = 1\} = \{y \in C^{1}((-1, \frac{1}{2})) \mid \forall x \in (-1, \frac{1}{2})\ (y \ne 0 \land \frac{1}{y} = 2 - x) \land y(0) = 1\}$
+% initial
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y' = y - y^{2}) \land y(0) = \frac{1}{2}\} = \{x \mapsto 0\} \cup \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y \ne 0 \land \frac{1}{y} = 1 + e^{-x}) \land y(0) = \frac{1}{2}\}$
+% glued
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (yy' = xy)\} = \{x \mapsto 0\} \cup \{y \in C^{1}(\mathbb{R}) \mid \exists c \in \mathbb{R}\ \forall x \in \mathbb{R}\ (y \ne 0 \land y = \frac{x^{2}}{2} + c)\}$
+% glued
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (yy' = xy)\} = \{y \in C^{1}(\mathbb{R}) \mid \exists c \in \mathbb{R}\ \forall x \in \mathbb{R}\ (y = \frac{x^{2}}{2} + c)\}$
+\end{enumerate}
+
+% FILE: ode_implicit_open
+\subsection{Relations and nonlinear equations that stay open}
+The first claims are not proved: the relation of 2.5.37 (a) as it is printed; a relation without the curve on which the equation is not defined; $y' = 3\sqrt[3]{y^{2}}$, whose solutions can leave $y = 0$ at any point; a relation that starts from a point where another curve passes; an equation of second degree in the derivative. Then exercises of the book whose solutions are not unique at some points, or whose relation is not found: 2.2.6, 2.2.25, 2.4.3, 2.4.18, 2.6.16.
+\begin{enumerate}
+\item $\displaystyle \{y \in C^{1}((\frac{1}{2}, 1)) \mid \forall x \in (\frac{1}{2}, 1)\ (x^{3}y^{4} + x + (x^{4}y^{3} + y)y' = 0)\} = \{y \in C^{1}((\frac{1}{2}, 1)) \mid \exists c \in \mathbb{R}\ \forall x \in (\frac{1}{2}, 1)\ (2x^{2} + x^{4}y^{4} + y^{2} = c)\}$
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y' = \frac{x}{y})\} = \{y \in C^{1}(\mathbb{R}) \mid \exists c \in \mathbb{R}\ \forall x \in \mathbb{R}\ (y^{2} = x^{2} + c)\}$
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y' = 3\sqrt[3]{y^{2}})\} = \{x \mapsto 0\} \cup \{y \in C^{1}(\mathbb{R}) \mid \exists c \in \mathbb{R}\ \forall x \in \mathbb{R}\ (y \ne 0 \land \sqrt[3]{y} = x + c)\}$
+\item $\displaystyle \{y \in C^{1}((-1, 1)) \mid \forall x \in (-1, 1)\ ((3y^{2} + 4y)y' + 2x + \cos x = 0) \land y(0) = 1\} = \{y \in C^{1}((-1, 1)) \mid \forall x \in (-1, 1)\ (y^{3} + 2y^{2} + x^{2} + \sin x = 2) \land y(0) = 1\}$
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ ((y')^{2} = 4y)\} = \{x \mapsto 0\} \cup \{y \in C^{1}(\mathbb{R}) \mid \exists c \in \mathbb{R}\ \forall x \in \mathbb{R}\ (y \ne 0 \land y = (x + c)^{2})\}$
+% 2.2.6
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (x^{2}yy' = (y^{2} - 1)^{\frac{3}{2}})\}$
+% 2.2.25
+\item $\displaystyle \{y \in C^{1}((-1, 1)) \mid \forall x \in (-1, 1)\ (y'\sqrt{1 - x^{2}} + \sqrt{1 - y^{2}} = 0)\}$
+% 2.4.3
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (x^{2}y' + 2y = 2e^{\frac{1}{x}}y^{\frac{1}{2}})\}$
+% 2.4.18
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (y' = \frac{y}{x} + \sec \frac{y}{x})\}$
+% 2.6.16
+\item $\displaystyle \{y \in C^{1}((0, \infty)) \mid \forall x \in (0, \infty)\ (y\sin y + x(\sin y - y\cos y)y' = 0)\}$
+\end{enumerate}
+
+% FILE: ode_implicit_unread
+\subsection{Texts that are not solution sets given by a relation}
+Two constants, an inequality in the place of an excluded curve, another interval, a letter bound twice, an initial condition on one side only, the single functions after the relation; then an unknown followed by a parenthesis that could be its argument. All are unsupported.
+\begin{enumerate}
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y' = y^{2})\} = \{y \in C^{1}(\mathbb{R}) \mid \exists c, d \in \mathbb{R}\ \forall x \in \mathbb{R}\ (y = c + dx)\}$
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y' = y^{2})\} = \{y \in C^{1}(\mathbb{R}) \mid \exists c \in \mathbb{R}\ \forall x \in \mathbb{R}\ (y > 0 \land y = cx)\}$
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y' = y^{2})\} = \{y \in C^{1}((0, \infty)) \mid \exists c \in \mathbb{R}\ \forall x \in (0, \infty)\ (y = cx)\}$
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y' = y^{2})\} = \{y \in C^{1}(\mathbb{R}) \mid \exists y \in \mathbb{R}\ \forall x \in \mathbb{R}\ (y = yx)\}$
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y' = y^{2})\} = \{y \in C^{1}(\mathbb{R}) \mid \exists c \in \mathbb{R}\ \forall x \in \mathbb{R}\ (y = cx) \land y(0) = 1\}$
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y' = y^{2})\} = \{y \in C^{1}(\mathbb{R}) \mid \exists c \in \mathbb{R}\ \forall x \in \mathbb{R}\ (y = cx)\} \cup \{x \mapsto 0\}$
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y' = y(x - 1)y)\} = \{x \mapsto 0\} \cup \{y \in C^{1}(\mathbb{R}) \mid \exists c \in \mathbb{R}\ \forall x \in \mathbb{R}\ (y \ne 0 \land -\frac{1}{y} = \frac{x^{2}}{2} - x + c)\}$
 \end{enumerate}
 
 % FILE: ode_unseen

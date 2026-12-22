@@ -1913,6 +1913,8 @@
  *        noto, Sturm in una lettera, contenuto, suddivisione (presso il 125)
  *   593. Sistemi di equazioni differenziali del primo ordine: l'insieme delle
  *        soluzioni (593a-593d) e la sorgente riletta (presso il 252x)
+ *   596. Equazioni del primo ordine: le soluzioni date da una relazione
+ *        (596a-596e) e la sorgente riletta (596f, presso il 252x)
  *  125. Equazioni differenziali ordinarie: l'insieme delle soluzioni
  *       (125a-125i; 125h presso il 240a e 125i presso il 252x)
  *   138. Minimi quadrati esatti: sorgente riletta, testimone completo del
@@ -13995,6 +13997,9 @@ static CkRat ck_real_eval(const CkNode *node) {
         if (ck_affine(exponent, &a, &c)) return a == 0 ? ck_rat_power(base, c) : ck_eval_power(base, a, c);
         ck_condition(base, 1, 1);
         exponent = ck_rat_plain(exponent);
+        /* Dopo un calcolo fallito l'esponente è il polinomio nullo, senza
+         * termini: leggerne il primo darebbe un numero mai scritto. */
+        if (ck_status != CK_ACCEPTED) return ck_rat_int(0);
         if (ck_poly_is_constant(exponent.num) && ck_poly_is_constant(exponent.den)) {
             CkNum q = exponent.num.term[0].coef;
             if (ck_num_bottom(q) > CK_MAX_ROOT || ck_num_top(q) > CK_MAX_TURNS || ck_num_top(q) < -CK_MAX_TURNS) { ck_unsupported("a power that the checker does not handle"); return ck_rat_int(0); }
@@ -87981,7 +87986,8 @@ static CkAnswer ck_sparse_induction(const char **text,const char **why,long long
  *         ln|u| è positivo se |u| > 1 e negativo se |u| < 1; una radice di
  *         u > 0 sta in (1, +inf) o in (0, 1) come u; arctan u ha il segno di
  *         u; sin u > 0 se 0 < u < pi, sin u < 0 se -pi < u < 0, cos u > 0 se
- *         |u| < pi/2.
+ *         |u| < pi/2. Su un semiasse, se u sta da un lato di un numero q,
+ *         una g(u) crescente sta da quel lato di g(q).
  *   590c. I fattori. Se una lettera t ha segno noto su I (quindi non si
  *         annulla), t^m si raccoglie e il suo segno si moltiplica.
  *   590d. I termini. Se ogni termine è >= 0 su I e uno almeno è > 0, la
@@ -87995,6 +88001,14 @@ static CkAnswer ck_sparse_induction(const char **text,const char **why,long long
  *   590f. Il contenuto. (2 + cos x)(x + 1) si presenta svolto: 2 x + 2 + x
  *         cos x + cos x. Il massimo comun divisore dei coefficienti, polinomi
  *         in x, delle altre lettere si raccoglie come un fattore.
+ *   590g. Un semiasse. Per I illimitato p si calcola una volta sola, con al
+ *         posto di ogni lettera il suo intervallo di 590b, anche illimitato:
+ *         e^2 < 7,4 ed e^{-x^2/2} < 0,22 per x > 7/4 danno 2 - e^2
+ *         e^{-x^2/2} > 0. Una lettera lontana da zero e illimitata si cambia
+ *         nella sua reciproca.
+ *   590h. Le potenze. Il divisore della derivata di u/(2 - e^x) è (2 - e^x)^2, che
+ *         si presenta svolto, 4 - 4 e^x + e^{2x}: gli intervalli di 590g ed e
+ *         vi perdono il segno. Se p = c q^2 o c q^3, il segno è quello di q.
  */
 
 #define CK_DQ_DEPTH 6       /* le lettere annidate: ln(ln x) ne usa due */
@@ -88134,38 +88148,99 @@ static int ck_dq_halve(CkPoly p, CkNum low, CkNum high, int halvings, int *piece
     return sign && ck_dq_halve(p, middle, high, halvings - 1, pieces) == sign ? sign : 0;
 }
 
+/* L'intero non maggiore di 2^16 x. */
+static CkNum ck_dq_scaled_floor(const CkDy *x) {
+    CkDy scaled;
+    ck_dy_copy(&scaled, x);
+    if (scaled.m.count) scaled.e += 16;
+    return ck_floor_dyadic(&scaled);
+}
+
+/* L'estremo inferiore (side = 1) o superiore (side = -1) di *x, arrotondato
+ * verso l'esterno a un multiplo di 2^{-16}. */
+static CkNum ck_dq_outward(const CkIv *x, int side) {
+    CkDy end;
+    ck_dy_copy(&end, side > 0 ? &x->lo : &x->hi);
+    if (side < 0 && end.m.count) end.m.negative = !end.m.negative;
+    return ck_num_mul(ck_dq_scaled_floor(&end), ck_num_make(side, 65536));
+}
+
+/* 590b. Restringe *range, che contiene i valori su I della lettera a = g(u),
+ * con u = base / below e g crescente: esponenziale, logaritmo, radice quadrata
+ * o arcotangente. Se u > q su I allora g(u) > g(q), se u < q allora g(u) <
+ * g(q). I q provati sono il valore di u negli estremi finiti di I, per una u
+ * monotona, e con touches un numero vicino a zero, per una u che lo tocca,
+ * come x^2. Serve sui semiassi: un I limitato lo restringe ck_dq_range(). */
+static void ck_dq_increasing_range(const CkDqSpan *I, const CkVar *a, CkPoly base, CkPoly below, int touches, int depth, CkDqSpan *range) {
+    if ((!I->low_infinite && !I->high_infinite) || (a->kind == CK_VAR_ROOT && a->prime != 2)) return;
+    for (int from = 0; from < 2 + touches; from++) {
+        CkIv u, top, bottom, at, value;
+        ck_iv_int(&u, 0);
+        if (from < 2) {
+            CkDqBox box;
+            CkNum end = from ? I->high : I->low;
+            box.known = 1;
+            if ((from ? I->high_infinite : I->low_infinite) || !ck_rd_span(end, end, CK_DQ_BITS, &box.value[0]) ||
+                !ck_dq_poly_box(&box, base, &top, depth) || !ck_dq_poly_box(&box, below, &bottom, depth) || !ck_iv_sign(&bottom) ||
+                !ck_iv_div(&u, &top, &bottom, CK_DQ_BITS) || u.lo_inf || u.hi_inf) continue;
+        }
+        for (int side = 1; side >= -1; side -= 2) {
+            CkNum q = from < 2 ? ck_dq_outward(&u, side) : ck_num_make(-side, 1024);
+            CkPoly beyond = ck_poly_add(base, ck_poly_mul(below, ck_poly_number(q)), 1);
+            if (ck_dq_fraction_sign(I, beyond, below, depth) != side || !ck_rd_span(q, q, CK_DQ_BITS, &at)) continue;
+            int made = a->kind == CK_VAR_E ? ck_iv_exp(&value, &at, CK_DQ_BITS) : a->kind == CK_VAR_ATAN ? ck_iv_atan(&value, &at, CK_DQ_BITS) :
+                       ck_iv_sign(&at) <= 0 ? 0 : a->kind == CK_VAR_LN ? ck_iv_ln(&value, &at, CK_DQ_BITS) : ck_iv_sqrt(&value, &at, CK_DQ_BITS);
+            if (!made || value.lo_inf || value.hi_inf) continue;
+            CkNum bound = ck_dq_outward(&value, side);
+            if (ck_status != CK_ACCEPTED) return;
+            if (side > 0 && (range->low_infinite || ck_num_cmp(bound, range->low) > 0)) range->low_infinite = 0, range->low = bound;
+            if (side < 0 && (range->high_infinite || ck_num_cmp(bound, range->high) < 0)) range->high_infinite = 0, range->high = bound;
+        }
+    }
+}
+
 /* 590b. Un intervallo aperto che contiene i valori su I della lettera v,
  * dal segno del suo argomento. */
 static CkDqSpan ck_dq_monotone_range(const CkDqSpan *I, int v, int depth) {
     const CkVar *a = &ck_vars[v];
-    CkDqSpan all = ck_dq_span(3, 0, 0), positive = ck_dq_span(2, 0, 0);
+    CkDqSpan all = ck_dq_span(3, 0, 0), positive = ck_dq_span(2, 0, 0), range;
     if (v == 0) return *I;
     if (!depth || ck_status != CK_ACCEPTED) return all;
     CkPoly one = ck_poly_number(ck_num_int(1));
-    CkPoly below = a->below.count ? a->below : one;
+    CkPoly below = a->below.count ? a->below : one, size;
     int sign;
     switch (a->kind) {
     case CK_VAR_PI:
         return ck_dq_span(0, 3, 4);
     case CK_VAR_E:
         sign = ck_dq_fraction_sign(I, a->base, below, depth - 1);
-        return !sign ? positive : sign > 0 ? ck_dq_span(2, 1, 0) : ck_dq_span(0, 0, 1);
+        range = !sign ? positive : sign > 0 ? ck_dq_span(2, 1, 0) : ck_dq_span(0, 0, 1);
+        ck_dq_increasing_range(I, a, a->base, below, !sign, depth - 1, &range);
+        return range;
     case CK_VAR_LN:
         /* ln|u| con u di segno noto: conta |u| - 1. */
         if (a->prime) return positive;
         sign = ck_dq_sign(I, a->base, depth - 1);
-        if (sign) sign = ck_dq_sign(I, ck_poly_add(ck_poly_mul(a->base, ck_poly_number(ck_num_int(sign))), one, 1), depth - 1);
-        return !sign ? all : sign > 0 ? positive : ck_dq_span(1, 0, 0);
+        if (!sign) return all;
+        size = ck_poly_mul(a->base, ck_poly_number(ck_num_int(sign)));
+        sign = ck_dq_sign(I, ck_poly_add(size, one, 1), depth - 1);
+        range = !sign ? all : sign > 0 ? positive : ck_dq_span(1, 0, 0);
+        ck_dq_increasing_range(I, a, size, one, 0, depth - 1, &range);
+        return range;
     case CK_VAR_ROOT:
         if (ck_dq_fraction_sign(I, a->base, below, depth - 1) <= 0) return all;
         sign = ck_dq_fraction_sign(I, ck_poly_add(a->base, below, 1), below, depth - 1);
-        return !sign ? positive : sign > 0 ? ck_dq_span(2, 1, 0) : ck_dq_span(0, 0, 1);
+        range = !sign ? positive : sign > 0 ? ck_dq_span(2, 1, 0) : ck_dq_span(0, 0, 1);
+        ck_dq_increasing_range(I, a, a->base, below, 0, depth - 1, &range);
+        return range;
     case CK_VAR_ATAN:
         sign = ck_dq_fraction_sign(I, a->base, below, depth - 1);
-        return ck_dq_span(0, sign > 0 ? 0 : -2, sign < 0 ? 0 : 2);
+        range = ck_dq_span(0, sign > 0 ? 0 : -2, sign < 0 ? 0 : 2);
+        ck_dq_increasing_range(I, a, a->base, below, 0, depth - 1, &range);
+        return range;
     case CK_VAR_SIN: case CK_VAR_COS: {
         /* |sin| <= 1: un intervallo aperto appena più largo di [-1, 1]. */
-        CkDqSpan range = {0, 0, ck_num_make(-1025, 1024), ck_num_make(1025, 1024)};
+        range = (CkDqSpan){0, 0, ck_num_make(-1025, 1024), ck_num_make(1025, 1024)};
         CkDqBox box;
         CkIv top, bottom, u, pi, up, down;
         if (I->low_infinite || I->high_infinite) return range;
@@ -88191,22 +88266,16 @@ static CkDqSpan ck_dq_monotone_range(const CkDqSpan *I, int v, int depth) {
     }
 }
 
-/* L'intero non maggiore di 2^16 x. */
-static CkNum ck_dq_scaled_floor(const CkDy *x) {
-    CkDy scaled;
-    ck_dy_copy(&scaled, x);
-    if (scaled.m.count) scaled.e += 16;
-    return ck_floor_dyadic(&scaled);
-}
-
-/* 590b. L'intervallo di ck_dq_monotone_range(), ristretto per I limitato con
- * il valore calcolato sugli intervalli e arrotondato verso l'esterno a un
- * multiplo di 2^{-16}: più stretto è, meno radici ha lì un polinomio. */
+/* 590b. L'intervallo di ck_dq_monotone_range(), ristretto con il valore
+ * calcolato sugli intervalli e arrotondato verso l'esterno a un multiplo di
+ * 2^{-16}: più stretto è, meno radici ha lì un polinomio. Se I è illimitato
+ * la x non ha un intervallo, e si calcolano le sole lettere costanti. */
 static CkDqSpan ck_dq_range(const CkDqSpan *I, int v, int depth) {
     CkDqSpan range = ck_dq_monotone_range(I, v, depth);
     CkDqBox box;
-    box.known = 1;
-    if (v == 0 || I->low_infinite || I->high_infinite || !ck_rd_span(I->low, I->high, CK_DQ_BITS, &box.value[0]) ||
+    int bounded = !I->low_infinite && !I->high_infinite;
+    box.known = bounded;
+    if (v == 0 || (bounded && !ck_rd_span(I->low, I->high, CK_DQ_BITS, &box.value[0])) ||
         !ck_dq_atom_box(&box, v, depth) || box.value[v].lo_inf || box.value[v].hi_inf) return range;
     CkDy up;
     ck_dy_copy(&up, &box.value[v].hi);
@@ -88260,6 +88329,83 @@ static int ck_dq_content_sign(const CkDqSpan *I, CkPoly p, int depth) {
     }
     int sign = ck_dq_uni_sign(I, &g);
     return sign ? sign * ck_dq_sign(I, quotient, depth) : 0;
+}
+
+/* 590g. Il segno di p quando ogni lettera v sta in range[v], che può essere
+ * illimitato; 0 se il risultato contiene lo zero.
+ *
+ * Se v > q > 0 non ha un limite superiore, 3 v - 1 + v t con t in [-1, 1] darebbe un
+ * intervallo che non dice niente. Si calcola p / v^d, con d il grado di p in v: è un
+ * polinomio in 1/v, che sta tra 0 e 1/q, e ha il segno di p. Per v < q < 0 è lo
+ * stesso, a meno del segno di v^d. */
+static int ck_dq_letters_sign(CkPoly p, const CkDqSpan range[]) {
+    CkDqBox box;
+    CkIv value;
+    int sign = 1;
+    CkTerm *t = ck_alloc(sizeof *t * (size_t)p.count);
+    if (ck_status != CK_ACCEPTED) return 0;
+    memcpy(t, p.term, sizeof *t * (size_t)p.count);
+    box.known = 0;
+    for (int v = 0; v < ck_var_count; v++) {
+        if (!ck_poly_uses(p, v)) continue;
+        /* Un estremo infinito non ha valore: si scrive l'altro, o zero. */
+        int above = range[v].high_infinite, below = range[v].low_infinite;
+        CkNum low = below ? above ? ck_num_int(0) : range[v].high : range[v].low, high = above ? low : range[v].high;
+        int away = above != below && ck_num_sign(low) == (above ? 1 : -1);
+        if (away) {
+            int degree = 0;
+            for (int i = 0; i < p.count; i++) if (t[i].e[v] > degree) degree = t[i].e[v];
+            for (int i = 0; i < p.count; i++) t[i].e[v] = (signed char)(degree - t[i].e[v]);
+            if (below && degree % 2) sign = -sign;
+            low = above ? ck_num_int(0) : ck_num_inv(high);
+            high = above ? ck_num_inv(range[v].low) : ck_num_int(0);
+        }
+        if (!ck_rd_span(low, high, CK_DQ_BITS, &box.value[v])) return 0;
+        box.value[v].lo_inf = (unsigned char)(below && !away);
+        box.value[v].hi_inf = (unsigned char)(above && !away);
+        box.known |= 1ULL << v;
+    }
+    return ck_dq_poly_box(&box, ck_poly_build(t, p.count), &value, 1) ? sign * ck_iv_sign(&value) : 0;
+}
+
+/* 590h. Il segno di p = c q^k su I, con c numero, k = 2 o 3 e q polinomio nelle
+ * stesse lettere; 0 se p non è di questa forma o il segno di q non si sa.
+ *
+ * I termini di q si trovano dal più alto: se q_0 ne raccoglie alcuni, il termine
+ * più alto di p/c - q_0^k è k m^{k-1} per il termine più alto che manca, dove m è
+ * il più alto di q. Alla fine il resto nullo dice che p = c q^k: come si è
+ * trovato q non conta. */
+static int ck_dq_power_sign(const CkDqSpan *I, CkPoly p, int depth) {
+    CkNum lead = p.term[p.count - 1].coef;
+    CkPoly monic = ck_poly_mul(p, ck_poly_number(ck_num_inv(lead)));
+    for (int k = 2; k <= 3 && ck_status == CK_ACCEPTED; k++) {
+        CkTerm top = monic.term[monic.count - 1];
+        int whole = 1;
+        for (int v = 0; v < CK_MAX_VARS; v++) {
+            whole = whole && top.e[v] % k == 0;
+            top.e[v] = (signed char)(top.e[v] / k);
+        }
+        CkPoly q = ck_poly_mul(ck_poly_number(ck_num_int(1)), (CkPoly){1, &top});
+        for (int i = 0; whole && i <= p.count && ck_status == CK_ACCEPTED; i++) {
+            CkPoly power = ck_poly_mul(q, q);
+            if (k == 3) power = ck_poly_mul(power, q);
+            CkPoly rest = ck_poly_add(monic, power, 1);
+            if (ck_status != CK_ACCEPTED) return 0;
+            if (!rest.count) {
+                int sign = ck_dq_sign(I, q, depth);
+                return (k == 3 ? sign : sign * sign) * ck_num_sign(lead);
+            }
+            CkTerm next = rest.term[rest.count - 1];
+            next.coef = ck_num_mul(next.coef, ck_num_inv(ck_num_int(k)));
+            for (int v = 0; v < CK_MAX_VARS; v++) {
+                int e = next.e[v] - (k - 1) * top.e[v];
+                whole = whole && e >= 0;
+                next.e[v] = (signed char)e;
+            }
+            if (whole) q = ck_poly_add(q, (CkPoly){1, &next}, 0);
+        }
+    }
+    return 0;
 }
 
 /* 590. Il segno di p su I: 1 o -1 se è lo stesso, stretto, in ogni punto di
@@ -88327,9 +88473,14 @@ static int ck_dq_sign(const CkDqSpan *I, CkPoly p, int depth) {
     int shared = ck_poly_uses(p, 0) ? ck_dq_content_sign(I, p, depth) : 0;
     if (shared || ck_status != CK_ACCEPTED) return sign * shared;
 
-    /* 590e. */
+    /* 590h. */
+    int power = p.count > 2 ? ck_dq_power_sign(I, p, depth) : 0;
+    if (power || ck_status != CK_ACCEPTED) return sign * power;
+
+    /* 590g, 590e. */
     int pieces = CK_DQ_PIECES;
-    return I->low_infinite || I->high_infinite ? 0 : sign * ck_dq_halve(p, I->low, I->high, CK_DQ_HALVINGS, &pieces);
+    if (I->low_infinite || I->high_infinite) return sign * ck_dq_letters_sign(p, range);
+    return sign * ck_dq_halve(p, I->low, I->high, CK_DQ_HALVINGS, &pieces);
 }
 
 /* =============================================================================
@@ -119112,11 +119263,26 @@ static int ck_ob_marks(CkLaSource *s) {
     return order;
 }
 
+/* 1 se subito dopo s si apre una parentesi che contiene l'incognita di scope:
+ * l'argomento di una funzione della sola variabile non la contiene, quindi in
+ * y(1 - y) la parentesi è un fattore. y(x - 1) resta ambigua, e non si legge. */
+static int ck_ob_factor_follows(CkLaSource s, const CkObScope *scope) {
+    if (!scope->unknown || !ck_ob_delimiter(&s, "(", 1)) return 0;
+    int depth = 1;
+    for (const char *p = s.at; *p && depth && ck_la_spend(s.work, 1); p++) {
+        if (*p == '\\' && isalpha((unsigned char)p[1]))
+            while (isalpha((unsigned char)p[1])) p++;
+        else if (*p == scope->unknown) return 1;
+        else depth += (*p == '(') - (*p == ')');
+    }
+    return 0;
+}
+
 /* La lettera locale numero letter di un'incognita, dopo il suo argomento
  * facoltativo: y^(k)(x) e y^(k) denotano lo stesso valore. */
 static const CkNode *ck_ob_unknown(CkLaSource *s, const CkObScope *scope, int letter) {
     CkLaSource probe = *s;
-    if (ck_ob_delimiter(&probe, "(", 1)) {
+    if (!ck_ob_factor_follows(*s, scope) && ck_ob_delimiter(&probe, "(", 1)) {
         ck_la_space(&probe);
         if (*probe.at++ != scope->variable || !ck_ob_delimiter(&probe, ")", 0)) return NULL;
         *s = probe;
@@ -119211,40 +119377,61 @@ static int ck_ob_interval(CkLaSource *s, const CkOde *o) {
            (low || ck_num_same(a, o->low)) && (high || ck_num_same(b, o->high));
 }
 
+/* Legge l'inizio di un insieme di funzioni, "{y \in C^{n}(I) \mid": la classe
+ * deve essere l'ordine del figlio, l'intervallo il suo. */
+static int ck_ob_set_open(CkLaSource *s, CkObScope *scope) {
+    const CkOde *o = scope->ode;
+    long long order;
+    return ck_ob_delimiter(s, "\\{", 1) && ck_lp_bound_letter(s, &scope->unknown) &&
+           ck_la_take(s, "\\in") && ck_la_take(s, "C^{") &&
+           ck_la_bound_integer(s, &order, 0, 0) && order == o->order && ck_la_take(s, "}") &&
+           ck_ob_delimiter(s, "(", 1) && ck_ob_interval(s, o) && ck_ob_delimiter(s, ")", 0) && ck_la_take(s, "\\mid");
+}
+
+/* Legge "\forall x \in I (", fino alle condizioni che valgono in ogni x. */
+static int ck_ob_every_point(CkLaSource *s, CkObScope *scope) {
+    return ck_la_take(s, "\\forall") && ck_lp_bound_letter(s, &scope->variable) &&
+           scope->variable != scope->unknown && scope->variable == scope->ode->x &&
+           ck_la_take(s, "\\in") && ck_ob_interval(s, scope->ode) && ck_ob_delimiter(s, "(", 1);
+}
+
+/* Legge le condizioni iniziali, che devono essere quelle del figlio, nel
+ * loro ordine, e la chiusura dell'insieme. */
+static int ck_ob_set_data(CkLaSource *s, const CkObScope *scope) {
+    const CkOde *o = scope->ode;
+    int count = 0;
+    while (ck_la_take(s, "\\land")) {
+        int name, k;
+        CkNum point;
+        if (count >= o->initials || !ck_lp_bound_letter(s, &name) || name != scope->unknown ||
+            (k = ck_ob_marks(s)) < 0 || k != o->initial_order[count] ||
+            !ck_ob_delimiter(s, "(", 1) || !ck_ob_number(s, &point) ||
+            !ck_num_same(point, o->initial_point[count]) || !ck_ob_delimiter(s, ")", 0) || !ck_la_take(s, "=")) return 0;
+        CkObScope closed = {0};
+        const CkNode *value = ck_ob_expression(s, &closed);
+        if (!ck_ob_same(s->work, value, o->initial_value[count++])) return 0;
+    }
+    return count == o->initials && ck_ob_delimiter(s, "\\}", 0);
+}
+
+/* 1 se il testo è finito e nessun controllo è fallito. */
+static int ck_ob_finished(CkLaSource *s) {
+    ck_la_space(s);
+    return !*s->at && ck_status == CK_ACCEPTED;
+}
+
 /* Legge integralmente l'insieme S. La classe C^n e l'ordine massimo
  * dell'equazione devono coincidere, come i due intervalli e tutti i dati. */
 static int ck_ob_set(const char *text, CkLaWork *work, const CkOde *o) {
     CkLaSource s = {.at = text, .work = work};
     CkObScope scope = {.ode = o, .highest = -1};
-    long long order;
-    if (!ck_ob_delimiter(&s, "\\{", 1) || !ck_lp_bound_letter(&s, &scope.unknown) ||
-        !ck_la_take(&s, "\\in") || !ck_la_take(&s, "C^{") ||
-        !ck_la_bound_integer(&s, &order, 0, 0) || order != o->order || !ck_la_take(&s, "}") ||
-        !ck_ob_delimiter(&s, "(", 1) || !ck_ob_interval(&s, o) || !ck_ob_delimiter(&s, ")", 0) ||
-        !ck_la_take(&s, "\\mid") || !ck_la_take(&s, "\\forall") ||
-        !ck_lp_bound_letter(&s, &scope.variable) || scope.variable == scope.unknown || scope.variable != o->x ||
-        !ck_la_take(&s, "\\in") || !ck_ob_interval(&s, o) || !ck_ob_delimiter(&s, "(", 1)) return 0;
+    if (!ck_ob_set_open(&s, &scope) || !ck_ob_every_point(&s, &scope)) return 0;
     const CkNode *lhs = ck_ob_expression(&s, &scope);
     if (!lhs || !ck_la_take(&s, "=")) return 0;
     const CkNode *rhs = ck_ob_expression(&s, &scope);
-    if (!rhs || !ck_ob_delimiter(&s, ")", 0) || scope.highest != o->order ||
-        o->equation->kind != CK_SUB || !ck_ob_same(work, lhs, o->equation->a) ||
-        !ck_ob_same(work, rhs, o->equation->b)) return 0;
-    int count = 0;
-    while (ck_la_take(&s, "\\land")) {
-        int name, k;
-        CkNum point;
-        if (count >= o->initials || !ck_lp_bound_letter(&s, &name) || name != scope.unknown ||
-            (k = ck_ob_marks(&s)) < 0 || k != o->initial_order[count] ||
-            !ck_ob_delimiter(&s, "(", 1) || !ck_ob_number(&s, &point) ||
-            !ck_num_same(point, o->initial_point[count]) || !ck_ob_delimiter(&s, ")", 0) || !ck_la_take(&s, "=")) return 0;
-        CkObScope closed = {0};
-        const CkNode *value = ck_ob_expression(&s, &closed);
-        if (!ck_ob_same(work, value, o->initial_value[count++])) return 0;
-    }
-    if (count != o->initials || !ck_ob_delimiter(&s, "\\}", 0)) return 0;
-    ck_la_space(&s);
-    return !*s.at && ck_status == CK_ACCEPTED;
+    return rhs && ck_ob_delimiter(&s, ")", 0) && scope.highest == o->order &&
+           o->equation->kind == CK_SUB && ck_ob_same(work, lhs, o->equation->a) &&
+           ck_ob_same(work, rhs, o->equation->b) && ck_ob_set_data(&s, &scope) && ck_ob_finished(&s);
 }
 
 /* Individua la prima relazione esterna o il delimitatore di una famiglia.
@@ -119675,18 +119862,642 @@ static int ck_dq_system_family(const char *text, int braces, CkLaWork *work, con
     return ck_ob_delimiter(&in, ")", 0) && ck_ob_family_close(&in, braces, bar);
 }
 
+/* =============================================================================
+ * 596. EQUAZIONI DEL PRIMO ORDINE: LE SOLUZIONI IMPLICITE
+ * ============================================================================
+ *
+ * Un certificato ode-implicit-source lega alla sorgente LaTeX, come 125h, il
+ * suo figlio ode-implicit. L'affermazione è S = K_1 u ... u K_h u T, dove
+ *
+ *     S = { y in C^1(I) : E(x, y, y') = 0 in ogni x di I }
+ *     T = { y in C^1(I) : esiste c reale tale che in ogni x di I
+ *               y != A_1(x), ..., y != A_g(x)  e  R(x, y, c) = 0 }
+ *
+ * e i K_j sono singole funzioni; S e T possono avere la stessa condizione
+ * y(x_0) = v, e allora la costante c può mancare. Il figlio ha una voce per
+ * riga:
+ *
+ *     certificate ode-implicit
+ *     variable x
+ *     unknown A B                   le lettere di y e di y'
+ *     interval 0 +inf
+ *     equation (- B (* x (^ A 2)))  E: primo membro meno secondo
+ *     initial 1 2                   x_0 e v, se ci sono
+ *     constant c                    se c'è
+ *     relation (- (+ ...) c)        R: primo membro meno secondo
+ *     single 0                      una per ogni K_j
+ *     avoid solution 1 0            una per ogni A_i, nell'ordine
+ *     factor (/ 1 (^ A 2))          il fattore integrante M(x, y)
+ *     cofactor N                    solo senza c, se serve
+ *     zero K                        le curve Z_k dove M si annulla, o non è
+ *                                   definito, senza danno
+ *     claim equal
+ *     end
+ *
+ * IL TEOREMA. Siano D i punti (x, y) con x in I e y != A_i(x) per ogni i. Si
+ * controlla che in D siano regolari E (affine in y') e R; che R sia affine in
+ * c con il coefficiente di c mai nullo, così che R = 0 equivale a
+ * c = C(x, y); che in D, tolte le curve y = Z_k(x), M sia regolare e mai nullo;
+ * e l'identità
+ *
+ *     C_x + C_y p = M(x, y) E(x, y, p)     per ogni p.                  (1)
+ *
+ * Senza c si prende C = R, e nella (1) si ammette anche un termine N(x, y) R con
+ * N regolare in D. Le Z_k sono funzioni C^1 su I lungo cui E è zero e la derivata
+ * di C(x, Z_k(x)) è zero (o N per il suo valore) nelle x in cui Z_k sta in D: dove
+ * una Z_k incrocia una A_i non serve niente, perché una y che evita le A_i non
+ * passa di lì.
+ *
+ *   596a. T contenuto in S. Se y sta in T, derivando C(x, y(x)) = c la (1) dà
+ *         E = 0 dove y non tocca nessuna Z_k. In un intervallo dove y coincide
+ *         con una Z_k vale di nuovo E = 0. I punti rimasti sono punti di
+ *         frontiera di un numero finito di chiusi, un insieme senza punti
+ *         interni: E(x, y(x), y'(x)), che è continua perché y è di classe C^1,
+ *         è nulla su un denso, quindi ovunque.
+ *   596b. S contenuto nel secondo membro. Sia y in S. Se y != A_i in ogni
+ *         punto e per ogni i, r(x) = C(x, y(x)) ha derivata continua, nulla per
+ *         la (1) dove y non tocca le Z_k e nulla dove coincide con una di
+ *         esse: è nulla su un denso, quindi ovunque, e r è costante su I: y
+ *         sta in T. Senza c si controlla che r(x_0) = C(x_0, v) sia 0; con N è
+ *         r' = N(x, y(x)) r, un'equazione lineare, e r(x_0) = 0 dà ancora r = 0.
+ *         Se invece y tocca una A_i, la voce avoid dice perché non sfugge:
+ *           solution j A   A è una soluzione, e lungo il suo grafico
+ *                          l'equazione è regolare con il coefficiente di y'
+ *                          non nullo: per il teorema di esistenza e unicità
+ *                          (come in 125e) y coincide con A, che è K_j; con
+ *                          j = 0, A(x_0) != v e y non può essere A;
+ *           undefined A    una condizione di esistenza di E cade su tutta la
+ *                          curva: nessuna y in S la tocca;
+ *           missed A       lungo A il coefficiente di y' è zero e il resto di
+ *                          E non si annulla: E(x, A(x), p) != 0 per ogni p.
+ *   596c. Le K_j sono soluzioni di classe C^1, con la loro condizione
+ *         iniziale: si sostituisce.
+ *   596d. La negazione (claim not-equal). O una funzione curve G è una
+ *         soluzione che non sta in nessun termine: è diversa da ogni K_j in un
+ *         punto P_j (apart P_j, nell'ordine), e non sta in T perché in un
+ *         punto tocca una A_i (meets i P), oppure perché le due equazioni
+ *         R(P, G(P), c) = 0 e R(Q, G(Q), c) = 0, affini in c, non hanno una
+ *         soluzione comune (moves P Q); senza c basta R(P, G(P)) != 0
+ *         (fails P). Oppure una K_j non è una soluzione: con la sua derivata
+ *         K', scritta e ricalcolata, E non è zero in un punto P
+ *         (spurious j P K'), o la condizione iniziale non vale
+ *         (spurious-initial j).
+ */
+
+#define CK_DQ_MAX_CURVES 6      /* le funzioni K_j, A_i e Z_k, ciascun elenco */
+
+/* Le tre specie di figlio di una sorgente differenziale (125h, 593e, 596f). */
+enum { CK_DQ_ORDINARY, CK_DQ_SYSTEM, CK_DQ_IMPLICIT };
+
+/* Perché nessuna soluzione sfugge toccando la curva A_i (596b). */
+enum { CK_DQ_SOLUTION, CK_DQ_UNDEFINED, CK_DQ_MISSED };
+
+/* Che cosa si chiede a una curva di ck_dq_solution(): che risolva l'equazione su
+ * tutto I; che inoltre sia la sola a passare dai suoi punti (596b); o che la
+ * risolva nelle x in cui sta in D, dove la regolarità di E si controlla una volta
+ * per tutte (596a). */
+enum { CK_DQ_EVERYWHERE, CK_DQ_ALONE, CK_DQ_IN_REGION };
+
+/* Come si nega l'uguaglianza (596d). */
+enum { CK_DQ_MEETS, CK_DQ_MOVES, CK_DQ_FAILS, CK_DQ_SPURIOUS, CK_DQ_SPURIOUS_INITIAL };
+
+/* Un certificato ode-implicit, come è stato letto. In o stanno la variabile,
+ * le due lettere di y e y', I, E, la condizione iniziale e la costante; le
+ * voci sulla famiglia non si usano. Gli alberi stanno nell'arena. */
+typedef struct {
+    CkOde o;
+    const CkNode *relation, *factor, *cofactor;         /* R, M, N o NULL */
+    const CkNode *curve, *slope;                        /* G; spurious: K_j' */
+    int singles, avoids, zeros;
+    const CkNode *single[CK_DQ_MAX_CURVES], *avoid[CK_DQ_MAX_CURVES], *zero[CK_DQ_MAX_CURVES];
+    int why[CK_DQ_MAX_CURVES];                      /* CK_DQ_SOLUTION, ... */
+    long long link[CK_DQ_MAX_CURVES];               /* solution: la K_j, da 1, o 0 */
+    int evidence;                                   /* CK_DQ_MEETS, ... */
+    long long index;                                /* la A_i o la K_j della prova, da 1 */
+    CkNum apart[CK_DQ_MAX_CURVES], at, other;       /* i punti P_j, P e Q */
+} CkDqImplicit;
+
+/* Le curve y = top / below, come polinomi senza y; below non si annulla. */
+typedef struct {
+    int count;
+    CkRat value[2 * CK_DQ_MAX_CURVES];
+} CkDqCurves;
+
+/* Legge un punto razionale di I. */
+static int ck_dq_point(const CkOde *o, CkNum *p) {
+    if (!ck_ode_rational(p)) return 0;
+    if (!ck_ode_inside(o, *p)) ck_reject("a point of the certificate is not inside the interval");
+    return ck_status == CK_ACCEPTED;
+}
+
+/* Legge l'albero di una funzione della sola x (o di x e y con with_unknown),
+ * fino alla fine della riga. */
+static const CkNode *ck_dq_function(const CkOde *o, int with_unknown) {
+    const CkNode *tree = ck_read();
+    if (ck_status != CK_ACCEPTED) return NULL;
+    if (!ck_ode_letters_allowed(o, tree, 1, with_unknown, 0)) ck_reject("a function of the certificate names a letter that is not allowed");
+    else if (ck_has_abs(tree)) ck_unsupported("an absolute value in an implicit solution");
+    return tree;
+}
+
+/* 596. Legge il certificato dopo l'intestazione, fino a "end" compreso. */
+static void ck_dq_implicit_read(CkDqImplicit *s) {
+    CkOde *o = &s->o;
+    memset(s, 0, sizeof *s);
+    ck_next_line();
+    if (!ck_word("variable") || !(o->x = ck_ode_letter())) { ck_reject("malformed certificate: the variable is missing"); return; }
+    ck_next_line();
+    if (!ck_word("unknown")) { ck_reject("malformed certificate: the unknown is missing"); return; }
+    for (; o->letters < 2; o->letters++) {
+        char c = ck_ode_letter();
+        if (!c || ck_ode_taken(o, c)) { ck_reject("malformed certificate: the unknown needs two letters of its own"); return; }
+        o->unknown[o->letters] = c;
+    }
+    o->order = 1;
+    ck_ode_read_interval(o);
+    if (ck_status != CK_ACCEPTED) return;
+    o->equation = ck_read_voice("equation");
+    ck_next_line();
+    if (ck_status == CK_ACCEPTED && ck_word("initial")) {
+        if (!ck_dq_point(o, &o->initial_point[0])) return;
+        o->initial_value[0] = ck_read();
+        o->initials = 1;
+        ck_next_line();
+    }
+    if (ck_status == CK_ACCEPTED && ck_word("constant")) {
+        char c = ck_ode_letter();
+        if (!c || ck_ode_taken(o, c)) { ck_reject("malformed certificate: the constant needs a letter of its own"); return; }
+        o->constant[o->constants++] = c;
+        ck_next_line();
+    }
+    if (ck_status == CK_ACCEPTED && !ck_word("relation")) ck_reject("malformed certificate: the relation is missing");
+    if (ck_status != CK_ACCEPTED) return;
+    s->relation = ck_read();
+    ck_next_line();
+    while (ck_status == CK_ACCEPTED && ck_word("single")) {
+        if (s->singles == CK_DQ_MAX_CURVES) { ck_unsupported("too many functions in an implicit solution"); return; }
+        s->single[s->singles++] = ck_dq_function(o, 0);
+        ck_next_line();
+    }
+    while (ck_status == CK_ACCEPTED && ck_word("avoid")) {
+        int i = s->avoids;
+        if (i == CK_DQ_MAX_CURVES) { ck_unsupported("too many excluded curves in an implicit solution"); return; }
+        s->why[i] = ck_word("solution") ? CK_DQ_SOLUTION : ck_word("undefined") ? CK_DQ_UNDEFINED : CK_DQ_MISSED;
+        if (s->why[i] == CK_DQ_MISSED && !ck_word("missed")) { ck_reject("malformed certificate: an excluded curve without its reason"); return; }
+        if (s->why[i] == CK_DQ_SOLUTION && (!ck_read_integer(&s->link[i]) || s->link[i] < 0 || s->link[i] > s->singles)) {
+            ck_reject("the function of an excluded solution does not exist");
+            return;
+        }
+        s->avoid[s->avoids++] = ck_dq_function(o, 0);
+        ck_next_line();
+    }
+    if (ck_status == CK_ACCEPTED && ck_word("factor")) {
+        s->factor = ck_dq_function(o, 1);
+        ck_next_line();
+        if (ck_status == CK_ACCEPTED && !o->constants && ck_word("cofactor")) {
+            s->cofactor = ck_dq_function(o, 1);
+            ck_next_line();
+        }
+        while (ck_status == CK_ACCEPTED && ck_word("zero")) {
+            if (s->zeros == CK_DQ_MAX_CURVES) { ck_unsupported("too many zeros of the integrating factor"); return; }
+            s->zero[s->zeros++] = ck_dq_function(o, 0);
+            ck_next_line();
+        }
+    }
+    if (ck_status != CK_ACCEPTED) return;
+    if (!ck_word("claim")) { ck_reject("malformed certificate: the claim is missing"); return; }
+    if (ck_word("equal")) {
+        if (!s->factor) { ck_reject("malformed certificate: the integrating factor is missing"); return; }
+    } else if (ck_word("not-equal")) {
+        o->claim = CK_ODE_NOT_EQUAL;
+        ck_next_line();
+        if (ck_word("curve")) {
+            s->curve = ck_dq_function(o, 0);
+            for (int j = 0; j < s->singles && ck_status == CK_ACCEPTED; j++) {
+                ck_next_line();
+                if (!ck_word("apart")) ck_reject("malformed certificate: a function of the family is not told apart from the curve");
+                else ck_dq_point(o, &s->apart[j]);
+            }
+            ck_next_line();
+        }
+        if (ck_status != CK_ACCEPTED) return;
+        long long limit = 0;
+        if (s->curve && ck_word("meets")) s->evidence = CK_DQ_MEETS, limit = s->avoids;
+        else if (s->curve && o->constants && ck_word("moves")) s->evidence = CK_DQ_MOVES;
+        else if (s->curve && !o->constants && ck_word("fails")) s->evidence = CK_DQ_FAILS;
+        else if (!s->curve && ck_word("spurious")) s->evidence = CK_DQ_SPURIOUS, limit = s->singles;
+        else if (!s->curve && o->initials && ck_word("spurious-initial")) s->evidence = CK_DQ_SPURIOUS_INITIAL, limit = s->singles;
+        else { ck_reject("malformed certificate: the refutation is missing"); return; }
+        if (s->evidence != CK_DQ_MOVES && s->evidence != CK_DQ_FAILS && (!ck_read_integer(&s->index) || s->index < 1 || s->index > limit)) {
+            ck_reject("the curve of the refutation does not exist");
+            return;
+        }
+        if (s->evidence != CK_DQ_SPURIOUS_INITIAL && !ck_dq_point(o, &s->at)) return;
+        if (s->evidence == CK_DQ_MOVES && !ck_dq_point(o, &s->other)) return;
+        if (s->evidence == CK_DQ_SPURIOUS) s->slope = ck_dq_function(o, 0);
+    } else {
+        ck_reject("malformed certificate: unknown claim");
+        return;
+    }
+    ck_next_line();
+    if (ck_status == CK_ACCEPTED && !ck_word("end")) { ck_reject("malformed certificate: unknown entry or \"end\" missing"); return; }
+
+    /* Chi nomina che cosa. */
+    if (ck_status != CK_ACCEPTED) return;
+    if (!ck_ode_letters_allowed(o, o->equation, 1, 1, 0)) { ck_reject("the equation names a letter that is not the variable or the unknown"); return; }
+    if (!ck_ode_letters_allowed(o, s->relation, 1, 1, 1) || ck_mentions(s->relation, o->unknown[1]) || (s->factor && ck_mentions(s->factor, o->unknown[1])) ||
+        (s->cofactor && ck_mentions(s->cofactor, o->unknown[1]))) {
+        ck_reject("the relation or the integrating factor names a letter that is not allowed");
+        return;
+    }
+    if (o->initials && !ck_ode_letters_allowed(o, o->initial_value[0], 0, 0, 0)) { ck_reject("an initial value names a letter"); return; }
+    if (ck_has_abs(o->equation) || ck_has_abs(s->relation)) ck_unsupported("an absolute value in an implicit solution");
+}
+
+/* 596e. Il coefficiente di y^k in p, con y l'indeterminata v. */
+static CkPoly ck_dq_power_coefficient(CkPoly p, int v, int k) {
+    CkTerm *t = ck_alloc(sizeof *t * (size_t)(p.count + 1));
+    int kept = 0;
+    if (ck_status != CK_ACCEPTED) return (CkPoly){0, t};
+    for (int i = 0; i < p.count; i++)
+        if (p.term[i].e[v] == k) t[kept] = p.term[i], t[kept++].e[v] = 0;
+    return ck_poly_build(t, kept);
+}
+
+/* 596e. Divide p per la curva y = N / M, con y l'indeterminata v e N, M senza
+ * y. Con t = M y si ha M^d p = sum_k a_k M^{d-k} t^k; se per t = N la somma è
+ * zero, M^d p = (t - N) Q(t): mette Q in *q e ritorna 1. Dove M e t - N non sono
+ * zero, p si annulla solo dove si annulla Q. */
+static int ck_dq_divide_curve(CkPoly p, int v, CkRat curve, CkPoly *q) {
+    CkPoly N = curve.num, M = curve.den, power = ck_poly_number(ck_num_int(1)), rest = ck_poly_number(ck_num_int(0));
+    int d = 0;
+    for (int i = 0; i < p.count; i++) {
+        if (p.term[i].e[v] < 0) return 0;
+        if (p.term[i].e[v] > d) d = p.term[i].e[v];
+    }
+    if (!d) return 0;
+
+    /* Lo schema di Horner in t: rest vale via via b_{k-1} = a_k M^{d-k} + N b_k,
+     * il coefficiente di t^{k-1} in Q, e alla fine il resto. */
+    CkPoly letter = ck_poly_mul(M, ck_poly_variable(v)), quotient = ck_poly_number(ck_num_int(0));
+    for (int k = d; k >= 0 && ck_status == CK_ACCEPTED; k--) {
+        rest = ck_poly_add(ck_poly_mul(rest, N), ck_poly_mul(ck_dq_power_coefficient(p, v, k), power), 0);
+        power = ck_poly_mul(power, M);
+        if (k) quotient = ck_poly_add(ck_poly_mul(quotient, letter), rest, 0);
+    }
+    if (ck_status != CK_ACCEPTED || ck_reduce(rest, 1).count) return 0;
+    *q = ck_reduce(quotient, 0);
+    return ck_status == CK_ACCEPTED && q->count;
+}
+
+/* 596e. La condizione p != 0 (p > 0 se positive) vale per ogni x di I e ogni
+ * y fuori dalle curve: i fattori delle curve si tolgono, e di ciò che resta
+ * decide il segno il capitolo 590, dove y è una lettera di valore qualunque.
+ * In più, un resto a y^2 + b y + c con 4 a c > b^2 ha il segno di a. */
+static void ck_dq_region_condition(const CkOde *o, int y, const CkDqCurves *curves, CkPoly p, int positive) {
+    CkDqSpan I = {o->low_infinite, o->high_infinite, o->low, o->high};
+    if (ck_status != CK_ACCEPTED) return;
+    if (ck_ode_constant_atoms(p)) { ck_ode_condition_on(o, p, positive); return; }
+    for (int i = 0; i < curves->count && !positive; i++)
+        for (CkPoly q; ck_dq_divide_curve(p, y, curves->value[i], &q); ) p = q;
+    int sign = ck_dq_sign(&I, p, CK_DQ_DEPTH);
+    if (ck_status == CK_ACCEPTED && !sign && ck_ode_degree(p, &y, 1) == 2) {
+        CkPoly a = ck_dq_power_coefficient(p, y, 2), b = ck_dq_power_coefficient(p, y, 1), c = ck_dq_power_coefficient(p, y, 0);
+        CkPoly gap = ck_poly_add(ck_poly_mul(ck_poly_number(ck_num_int(4)), ck_poly_mul(a, c)), ck_poly_mul(b, b), 1);
+        if (ck_dq_sign(&I, gap, CK_DQ_DEPTH) > 0) sign = ck_dq_sign(&I, a, CK_DQ_DEPTH);
+    }
+    if (ck_status == CK_ACCEPTED && (positive ? sign <= 0 : !sign)) ck_unsupported("cannot establish that a domain condition holds outside the excluded curves");
+}
+
+/* 596e. Le condizioni annotate dalle ultime valutazioni valgono fuori dalle
+ * curve. Nessuna può dipendere da y' o dalla costante. */
+static void ck_dq_region_conditions(const CkOde *o, int y, const CkDqCurves *curves) {
+    for (int i = 0; i < ck_divisor_count + ck_condition_count && ck_status == CK_ACCEPTED; i++) {
+        CkCondition c = i < ck_divisor_count ? (CkCondition){ck_divisors[i].value, 0, 1} : ck_conditions[i - ck_divisor_count];
+        for (int v = 1; v < ck_var_count; v++)
+            if (ck_vars[v].kind == CK_VAR_LETTER && v != y && ck_poly_uses(c.p, v)) { ck_unsupported("a domain condition depends on the constant or on the derivative"); return; }
+        ck_dq_region_condition(o, y, curves, c.p, c.positive);
+    }
+}
+
+/* Ricomincia ad annotare le condizioni di esistenza. */
+static void ck_dq_record(void) {
+    ck_recording = 1;
+    ck_divisor_count = ck_condition_count = 0;
+}
+
+/* 596c. Controlla che tree sia di classe C^1 su I e che E sia zero lungo di
+ * essa, in ogni punto o solo in D; con CK_DQ_ALONE anche che lungo il suo grafico
+ * E sia affine in y' con il coefficiente mai nullo (596b). Ritorna il suo
+ * valore. */
+static CkRat ck_dq_solution(const CkOde *o, const CkNode *tree, int derivative_var, int request, int final) {
+    int saved = ck_env_count;
+    ck_dq_record();
+    CkRat value = ck_eval(tree), slope = ck_derivative_times(value, 1);
+    if (ck_status != CK_ACCEPTED) return value;
+    if (request == CK_DQ_IN_REGION) {
+        if (final) ck_ode_conditions_on(o);
+        ck_recording = 0;
+    }
+    ck_ode_bind(o->unknown[0], value);
+    CkPoly lead = request == CK_DQ_ALONE ? ck_ode_linear(o, &derivative_var, 1) : ck_poly_number(ck_num_int(1));
+    ck_ode_bind(o->unknown[1], slope);
+    CkRat residual = ck_eval(o->equation);
+    ck_env_count = saved;
+    if (final) {
+        if (request != CK_DQ_IN_REGION) ck_ode_conditions_on(o);
+        ck_ode_condition_on(o, lead, 0);
+        ck_calculus_zero(residual, "a function of the certificate does not satisfy the differential equation");
+    }
+    ck_recording = 0;
+    return value;
+}
+
+/* 596b. 1 se un divisore di node, la base di una sua potenza con esponente
+ * intero negativo o l'argomento di un suo logaritmo è identicamente zero con le
+ * lettere come sono legate: allora node non è definita in nessun punto. Si
+ * guardano prima i nodi interni, così ogni espressione che si calcola è già
+ * libera da divisioni per zero e da logaritmi di zero. */
+static int ck_dq_never_defined(const CkNode *node) {
+    long long power;
+    if (!node || ck_status != CK_ACCEPTED || !ck_finite_step()) return 0;
+    if (ck_dq_never_defined(node->a) || ck_dq_never_defined(node->b) || ck_dq_never_defined(node->c)) return 1;
+    int bare = node->kind == CK_LN || node->kind == CK_LNABS || (node->kind == CK_POW && ck_exponent(node->b, &power) && power < 0);
+    const CkNode *nonzero = node->kind == CK_DIV ? node->b : bare ? node->a : NULL;
+    while (nonzero && nonzero->kind == CK_ABS) nonzero = nonzero->a;    /* |u| = 0 dove u = 0 */
+    return nonzero && ck_reduce(ck_eval(nonzero).num, 1).count == 0 && ck_status == CK_ACCEPTED;
+}
+
+/* 596b. La voce avoid numero i: nessuna soluzione sfugge toccando A_i. */
+static void ck_dq_avoided(const CkDqImplicit *s, int i, int derivative_var, const CkRat single[], int final) {
+    const CkOde *o = &s->o;
+    if (s->why[i] == CK_DQ_SOLUTION) {
+        CkRat value = ck_dq_solution(o, s->avoid[i], derivative_var, CK_DQ_ALONE, final);
+        if (ck_status != CK_ACCEPTED) return;
+        if (s->link[i]) {
+            if (final) ck_calculus_zero(ck_rat_add(value, single[s->link[i] - 1], 1), "an excluded solution is not the listed function");
+        } else if (!o->initials) {
+            ck_reject("an excluded solution is missing from the solution set");
+        } else {
+            CkRat gap = ck_rat_add(ck_ode_at(o, s->avoid[i], o->initial_point[0]), ck_eval(o->initial_value[0]), 1);
+            if (final) ck_ode_nonzero(gap, "cannot establish that an excluded solution does not satisfy the initial condition");
+        }
+        return;
+    }
+    ck_recording = 0;
+    ck_ode_bind(o->unknown[0], ck_eval(s->avoid[i]));
+    if (s->why[i] == CK_DQ_UNDEFINED) {
+        if (!ck_dq_never_defined(o->equation) && ck_status == CK_ACCEPTED) ck_reject("the equation is defined on an excluded curve");
+    } else {
+        CkRat e = ck_ode_affine(o, o->equation, &derivative_var, 1);
+        if (final && ck_status == CK_ACCEPTED) {
+            if (ck_reduce(ck_ode_coefficient(e.num, &derivative_var, 1, derivative_var), 1).count) ck_reject("the derivative does not disappear on an excluded curve");
+            ck_ode_condition_on(o, ck_reduce(ck_ode_coefficient(e.num, &derivative_var, 1, -1), 1), 0);
+        }
+    }
+    ck_env_count--;
+}
+
+/* 596. R come funzione affine di c: R = (*rest + *lead c) / D, con D annotato
+ * tra i divisori; senza c *lead è nullo. */
+static void ck_dq_relation_parts(const CkDqImplicit *s, CkRat value, const int constant_var[], CkPoly *rest, CkPoly *lead) {
+    const CkOde *o = &s->o;
+    *rest = value.num;
+    *lead = ck_poly_number(ck_num_int(0));
+    if (ck_status != CK_ACCEPTED || !o->constants) return;
+    if (!ck_ode_affine_family(o, s->relation, value, constant_var)) return;
+    *rest = ck_ode_coefficient(value.num, constant_var, 1, -1);
+    *lead = ck_ode_coefficient(value.num, constant_var, 1, constant_var[0]);
+}
+
+/* 596. C con le lettere come sono legate: la c ricavata dalla relazione, o R se
+ * c non c'è. In *lead il coefficiente di c. */
+static CkRat ck_dq_level(const CkDqImplicit *s, const int constant_var[], CkPoly *lead) {
+    CkRat relation = ck_eval(s->relation);
+    CkPoly rest;
+    ck_dq_relation_parts(s, relation, constant_var, &rest, lead);
+    if (ck_status != CK_ACCEPTED || !s->o.constants) return relation;
+    if (!lead->count) { ck_reject("the relation does not contain its constant"); return relation; }
+    return ck_rat_div(ck_rat_add(ck_rat_int(0), ck_rat_poly(rest), 1), ck_rat_poly(*lead));
+}
+
+/* 596d. La negazione: una soluzione G fuori da ogni termine, o una K_j che
+ * non è una soluzione. */
+static void ck_dq_implicit_refuted(const CkDqImplicit *s, int derivative_var, const int constant_var[], int final) {
+    const CkOde *o = &s->o;
+    if (!s->curve) {
+        const CkNode *K = s->single[s->index - 1];
+        CkRat gap;
+        if (s->evidence == CK_DQ_SPURIOUS_INITIAL) {
+            gap = ck_rat_add(ck_ode_at(o, K, o->initial_point[0]), ck_eval(o->initial_value[0]), 1);
+            if (final) ck_ode_nonzero(gap, "cannot establish that the initial condition fails");
+            return;
+        }
+        ck_dq_record();
+        CkRat slope = ck_derivative_times(ck_eval(K), 1), written = ck_eval(s->slope);
+        if (final) {
+            ck_ode_conditions_on(o);
+            ck_calculus_zero(ck_rat_add(slope, written, 1), "the derivative written in the certificate is not the one computed by the checker");
+        }
+        ck_recording = 0;
+        CkRat at = ck_ode_at(o, K, s->at), slope_at = ck_ode_at(o, s->slope, s->at);
+        if (ck_status != CK_ACCEPTED) return;
+        ck_ode_bind(o->unknown[0], at);
+        ck_ode_bind(o->unknown[1], slope_at);
+        gap = ck_ode_at(o, o->equation, s->at);
+        ck_env_count = 0;
+        if (final) ck_ode_nonzero(gap, "cannot establish that the residual of the equation at the point is not zero");
+        return;
+    }
+
+    /* G è una soluzione, con la condizione iniziale, diversa da ogni K_j. */
+    ck_dq_solution(o, s->curve, derivative_var, CK_DQ_EVERYWHERE, final);
+    if (o->initials && ck_status == CK_ACCEPTED) {
+        CkRat gap = ck_rat_add(ck_ode_at(o, s->curve, o->initial_point[0]), ck_eval(o->initial_value[0]), 1);
+        if (final) ck_calculus_zero(gap, "the curve does not satisfy the initial condition");
+    }
+    for (int j = 0; j < s->singles && ck_status == CK_ACCEPTED; j++) {
+        CkRat gap = ck_rat_add(ck_ode_at(o, s->curve, s->apart[j]), ck_ode_at(o, s->single[j], s->apart[j]), 1);
+        if (final) ck_ode_nonzero(gap, "cannot establish that the curve differs from a listed function");
+    }
+    if (ck_status != CK_ACCEPTED) return;
+
+    /* G non sta in T. */
+    if (s->evidence == CK_DQ_MEETS) {
+        CkRat gap = ck_rat_add(ck_ode_at(o, s->curve, s->at), ck_ode_at(o, s->avoid[s->index - 1], s->at), 1);
+        if (final) ck_calculus_zero(gap, "the curve does not meet the excluded curve");
+        return;
+    }
+    CkPoly rest[2], lead[2];
+    for (int i = 0; i < (s->evidence == CK_DQ_MOVES ? 2 : 1) && ck_status == CK_ACCEPTED; i++) {
+        CkNum p = i ? s->other : s->at;
+        ck_ode_bind(o->unknown[0], ck_ode_at(o, s->curve, p));
+        CkRat value = ck_ode_at(o, s->relation, p);
+        ck_env_count--;
+        ck_dq_relation_parts(s, value, constant_var, &rest[i], &lead[i]);
+    }
+    if (ck_status != CK_ACCEPTED || !final) return;
+    CkPoly gap = s->evidence == CK_DQ_FAILS ? rest[0] : ck_poly_add(ck_poly_mul(rest[0], lead[1]), ck_poly_mul(rest[1], lead[0]), 1);
+    ck_ode_nonzero(ck_rat_poly(gap), "cannot establish that the curve does not satisfy the relation");
+}
+
+/* 596. Una valutazione completa del certificato, come ck_ode_pass(). */
+static void ck_dq_implicit_pass(const CkDqImplicit *s, int final) {
+    const CkOde *o = &s->o;
+    int constant_var[CK_ODE_MAX_CONSTANTS], unknown_var[CK_ODE_MAX_LETTERS];
+    CkRat single[CK_DQ_MAX_CURVES];
+    CkDqCurves guards = {0}, zeros;
+    ck_ode_open(o, constant_var, unknown_var);
+    ck_recording = 0;
+    if (ck_status != CK_ACCEPTED) return;
+    if (o->claim == CK_ODE_NOT_EQUAL) {
+        ck_dq_implicit_refuted(s, unknown_var[1], constant_var, final);
+        return;
+    }
+
+    /* 596c, 596b. */
+    for (int j = 0; j < s->singles && ck_status == CK_ACCEPTED; j++) {
+        single[j] = ck_dq_solution(o, s->single[j], unknown_var[1], CK_DQ_EVERYWHERE, final);
+        if (!o->initials || ck_status != CK_ACCEPTED) continue;
+        CkRat gap = ck_rat_add(ck_ode_at(o, s->single[j], o->initial_point[0]), ck_eval(o->initial_value[0]), 1);
+        if (final) ck_calculus_zero(gap, "a listed function does not satisfy the initial condition");
+    }
+    for (int i = 0; i < s->avoids && ck_status == CK_ACCEPTED; i++) ck_dq_avoided(s, i, unknown_var[1], single, final);
+
+    /* Le curve A_i e Z_k, definite su tutto I; dove stanno in D le Z_k sono
+     * soluzioni lungo cui C è costante (596a, 596b). */
+    CkPoly lead;
+    ck_dq_record();
+    for (int i = 0; i < s->avoids && ck_status == CK_ACCEPTED; i++) guards.value[guards.count++] = ck_eval(s->avoid[i]);
+    if (ck_status != CK_ACCEPTED) return;
+    if (final) ck_ode_conditions_on(o);
+    zeros = guards;
+    for (int k = 0; k < s->zeros && ck_status == CK_ACCEPTED; k++) {
+        CkRat value = zeros.value[zeros.count++] = ck_dq_solution(o, s->zero[k], unknown_var[1], CK_DQ_IN_REGION, final);
+        ck_ode_bind(o->unknown[0], value);
+        CkRat level = ck_dq_level(s, constant_var, &lead), change = ck_derivative_times(level, 1);
+        if (s->cofactor && ck_status == CK_ACCEPTED) change = ck_rat_add(change, ck_rat_mul(ck_eval(s->cofactor), level), 1);
+        ck_env_count--;
+        if (final && ck_status == CK_ACCEPTED) ck_calculus_zero(change, "the relation is not constant along a zero of the integrating factor");
+    }
+
+    /* E, C e N regolari in D, con il coefficiente di c mai nullo. La derivata
+     * rispetto a y si calcola come quella rispetto a x, dopo aver dimenticato
+     * le derivate delle lettere già calcolate. */
+    ck_dq_record();
+    CkRat equation = ck_eval(o->equation), level = ck_dq_level(s, constant_var, &lead);
+    if (ck_status != CK_ACCEPTED) return;
+    CkRat along_x = ck_derivative_times(level, 1);
+    ck_dx = o->unknown[0];
+    ck_derived = 0;
+    CkRat along_y = ck_derivative_times(level, 1);
+    ck_dx = o->x;
+    ck_derived = 0;
+    CkRat slope = ck_rat_poly(ck_poly_variable(unknown_var[1])), gap = ck_rat_add(along_x, ck_rat_mul(along_y, slope), 0);
+    if (s->cofactor && ck_status == CK_ACCEPTED) gap = ck_rat_add(gap, ck_rat_mul(ck_eval(s->cofactor), level), 1);
+    if (final) {
+        ck_dq_region_conditions(o, unknown_var[0], &guards);
+        if (o->constants) ck_dq_region_condition(o, unknown_var[0], &guards, lead, 0);
+    }
+
+    /* M regolare e mai nullo fuori anche dalle Z_k, e l'identità (1). */
+    ck_dq_record();
+    CkRat factor = ck_eval(s->factor);
+    if (ck_status != CK_ACCEPTED) return;
+    gap = ck_rat_add(gap, ck_rat_mul(factor, equation), 1);
+    if (final) {
+        ck_dq_region_conditions(o, unknown_var[0], &zeros);
+        ck_dq_region_condition(o, unknown_var[0], &zeros, factor.num, 0);
+        ck_calculus_zero(gap, "the relation is not constant along the solutions of the equation");
+    }
+    ck_recording = 0;
+
+    /* 596b. Senza c la costante è il valore di R nel punto iniziale. */
+    if (o->constants || ck_status != CK_ACCEPTED) return;
+    if (!o->initials) { ck_reject("a relation without its constant needs an initial condition"); return; }
+    ck_ode_bind(o->unknown[0], ck_eval(o->initial_value[0]));
+    CkRat start = ck_ode_at(o, s->relation, o->initial_point[0]);
+    ck_env_count--;
+    if (final) ck_calculus_zero(start, "the relation does not hold at the initial point");
+}
+
+/* 596. Controlla il certificato ode-implicit che comincia in *text. */
+static CkAnswer ck_dq_implicit(const char **text, const char **why, long long steps) {
+    CkDqImplicit s;
+    ck_begin(*text, steps);
+    if (!ck_word("certificate") || !ck_word("ode-implicit")) ck_reject("missing ode-implicit header");
+    if (ck_status == CK_ACCEPTED) ck_dq_implicit_read(&s);
+    const char *after = ck_cursor;
+    size_t mark = ck_used;
+    ck_unit = 1;
+    ck_root_unit_count = 0;
+    for (int pass = 0; pass < 3 && ck_status == CK_ACCEPTED; pass++) {
+        ck_trial = pass < 2;
+        ck_learning = pass == 0;
+        if (pass < 2) {
+            ck_used = mark;
+            ck_var_count = 0;
+            ck_sign_var = -1;
+        }
+        ck_dx = s.o.x;
+        ck_dq_implicit_pass(&s, pass == 2);
+    }
+    ck_real = ck_hinting = ck_recording = 0;
+    ck_env_count = 0;
+    CkAnswer answer = ck_status;
+    *why = ck_reason;
+    ck_finish();
+    *text = answer == CK_ACCEPTED ? after : (ck_cursor > *text ? ck_cursor : *text);
+    return answer;
+}
+
+/* 596f. IL LEGAME CON LA SORGENTE
+ *
+ * Legge il secondo membro: le funzioni K_j nell'ordine del certificato,
+ * unite a T con le sue curve escluse, la relazione e la condizione
+ * iniziale. */
+static int ck_dq_implicit_family(const char *text, CkLaWork *work, const CkDqImplicit *s) {
+    const CkOde *o = &s->o;
+    CkLaSource in = {.at = text, .work = work};
+    for (int j = 0; j < s->singles; j++) {
+        CkObScope scope = {.ode = o};
+        if (!ck_ob_delimiter(&in, "\\{", 1) || !ck_lp_bound_letter(&in, &scope.variable) || !ck_la_take(&in, "\\mapsto") ||
+            !ck_ob_same(work, ck_ob_expression(&in, &scope), s->single[j]) || !ck_ob_delimiter(&in, "\\}", 0) || !ck_la_take(&in, "\\cup")) return 0;
+    }
+    CkObScope scope = {.ode = o, .highest = -1};
+    if (!ck_ob_set_open(&in, &scope)) return 0;
+    if (o->constants) {
+        if (!ck_la_take(&in, "\\exists") || !ck_ob_name(&in, scope.names[0]) || !ck_la_take(&in, "\\in") || !ck_la_take(&in, "\\mathbb{R}")) return 0;
+        scope.count = 1;
+    }
+    if (!ck_ob_every_point(&in, &scope)) return 0;
+    for (int j = 0; j < scope.count; j++)
+        if (!scope.names[j][1] && (scope.names[j][0] == scope.unknown || scope.names[j][0] == scope.variable)) return 0;
+    for (int i = 0; i < s->avoids; i++) {
+        const CkNode *y = ck_ob_expression(&in, &scope);
+        if (!y || y->kind != CK_LETTER || y->name != o->unknown[0] || !ck_la_take(&in, "\\ne") ||
+            !ck_ob_same(work, ck_ob_expression(&in, &scope), s->avoid[i]) || !ck_la_take(&in, "\\land")) return 0;
+    }
+    const CkNode *lhs = ck_ob_expression(&in, &scope), *rhs = lhs && ck_la_take(&in, "=") ? ck_ob_expression(&in, &scope) : NULL;
+    return rhs && s->relation->kind == CK_SUB && ck_ob_same(work, lhs, s->relation->a) && ck_ob_same(work, rhs, s->relation->b) &&
+           ck_ob_delimiter(&in, ")", 0) && ck_ob_set_data(&in, &scope) && ck_ob_finished(&in);
+}
+
 /* 125h, 593e. Involucro versione 1: sorgente, risposta (vuota per una tesi),
- * un solo figlio, ode o ode-system se system, e fine. Prima si confronta il teorema riletto, poi si
- * esegue il controllo storico del figlio in una nuova arena. */
-static CkAnswer ck_ode_source(const char **text, const char **why, long long steps, const CkExpected *expected, int system) {
+ * un solo figlio della specie kind, e fine. Prima si confronta il teorema
+ * riletto, poi si esegue il controllo storico del figlio in una nuova arena. */
+static CkAnswer ck_ode_source(const char **text, const char **why, long long steps, const CkExpected *expected, int kind) {
+    static const char *const header[] = {"ode-source", "ode-system-source", "ode-implicit-source"}, *const inner[] = {"ode", "ode-system", "ode-implicit"};
     ck_begin(*text, steps);
     CkLaWork work = {(unsigned long long)ck_eval_limit, 128u*1024u*1024u};
     char *source = NULL, *answer = NULL, *set = NULL, *family = NULL;
     const char *child = NULL, *child_end = NULL, *after = NULL;
     CkDqSystem s;
+    CkDqImplicit implicit;
+    const CkOde *o = kind == CK_DQ_IMPLICIT ? &implicit.o : &s.o;
     int ok = 0, truth = 0;
     long long version;
-    if (!ck_word("certificate") || !ck_word(system ? "ode-system-source" : "ode-source") || !ck_tr_line() || !ck_word("version") ||
+    if (!ck_word("certificate") || !ck_word(header[kind]) || !ck_tr_line() || !ck_word("version") ||
         !ck_tr_ll(&version, 1, 1) || !ck_tr_line() || !(source = ck_la_source_text(&work))) goto done;
     /* La risposta vuota usa il marcatore booleano del 105. */
     const char *entry = ck_cursor;
@@ -119695,18 +120506,25 @@ static CkAnswer ck_ode_source(const char **text, const char **why, long long ste
     ck_cursor = entry;
     if (!(answer = ck_ls_answer_text(&work, length == 0))) goto done;
     child = ck_cursor;
-    if (!ck_word("certificate") || !ck_word(system ? "ode-system" : "ode") || !ck_tr_line()) goto done;
-    if (system) ck_dq_system_read(&s);
+    if (!ck_word("certificate") || !ck_word(inner[kind]) || !ck_tr_line()) goto done;
+    if (kind == CK_DQ_SYSTEM) ck_dq_system_read(&s);
+    else if (kind == CK_DQ_IMPLICIT) ck_dq_implicit_read(&implicit);
     else ck_ode_read(&s.o);
     if (ck_status != CK_ACCEPTED) goto done;
     child_end = ck_cursor;
     if (!ck_tr_line() || !ck_word("end") || !ck_tr_line() || !ck_certificate_boundary()) goto done;
     after = ck_cursor;
-    truth = s.o.claim < CK_ODE_NOT_EQUAL;
-    int braces = s.o.claim % 3 != CK_ODE_MEMBER;
-    ok = ck_ob_split(source, answer, &work, s.o.claim, &set, &family) &&
-         (system ? ck_dq_system_set(set, &work, &s) && ck_dq_system_family(family, braces, &work, &s)
-                 : ck_ob_set(set, &work, &s.o) && ck_ob_family(family, braces, &work, &s.o));
+    truth = o->claim < CK_ODE_NOT_EQUAL;
+    int braces = o->claim % 3 != CK_ODE_MEMBER;
+    ok = ck_ob_split(source, answer, &work, o->claim, &set, &family);
+    /* I due membri di un'uguaglianza implicita possono essere entrambi
+     * insiemi di funzioni: l'uno o l'altro è S, e l'uguaglianza è la stessa. */
+    if (ok && kind == CK_DQ_IMPLICIT)
+        ok = (ck_ob_set(set, &work, o) && ck_dq_implicit_family(family, &work, &implicit)) ||
+             (ck_ob_set(family, &work, o) && ck_dq_implicit_family(set, &work, &implicit));
+    else if (ok)
+        ok = kind == CK_DQ_SYSTEM ? ck_dq_system_set(set, &work, &s) && ck_dq_system_family(family, braces, &work, &s)
+                                  : ck_ob_set(set, &work, o) && ck_ob_family(family, braces, &work, o);
     if (ok) ck_expect_theorem(expected, source, *answer ? answer : truth ? "true" : "false");
 done:
     if (!ok && ck_status == CK_ACCEPTED) ck_reject("the ordinary ODE certificate does not match the original equation, interval, data, family or claim");
@@ -119717,7 +120535,7 @@ done:
     free(source); free(answer); free(set); free(family);
     if (result != CK_ACCEPTED) return result;
     const char *cursor = child;
-    result = system ? ck_dq_system(&cursor, why, steps) : ck_ode(&cursor, why, steps);
+    result = kind == CK_DQ_SYSTEM ? ck_dq_system(&cursor, why, steps) : kind == CK_DQ_IMPLICIT ? ck_dq_implicit(&cursor, why, steps) : ck_ode(&cursor, why, steps);
     if (result == CK_ACCEPTED && cursor != child_end) {
         *why = "the ordinary ODE child did not consume exactly its declared theorem";
         return CK_REJECTED;
@@ -185012,12 +185830,17 @@ static CkAnswer ck_check_request(const char **text,const char **why,long long st
         return ck_direct_answer(text,why,steps,expected,"ode-parameter",ck_op_identity);
     static const char ode_source[] = "certificate ode-source";
     if (!strncmp(start, ode_source, sizeof ode_source - 1) && isspace((unsigned char)start[sizeof ode_source - 1]))
-        return ck_ode_source(text, why, steps, expected, 0);
+        return ck_ode_source(text, why, steps, expected, CK_DQ_ORDINARY);
     static const char system_source[] = "certificate ode-system-source", system_child[] = "certificate ode-system";
     if (!strncmp(start, system_source, sizeof system_source - 1) && isspace((unsigned char)start[sizeof system_source - 1]))
-        return ck_ode_source(text, why, steps, expected, 1);
+        return ck_ode_source(text, why, steps, expected, CK_DQ_SYSTEM);
     if (!strncmp(start, system_child, sizeof system_child - 1) && isspace((unsigned char)start[sizeof system_child - 1]))
         return ck_dq_system(text, why, steps);
+    static const char implicit_source[] = "certificate ode-implicit-source", implicit_child[] = "certificate ode-implicit";
+    if (!strncmp(start, implicit_source, sizeof implicit_source - 1) && isspace((unsigned char)start[sizeof implicit_source - 1]))
+        return ck_ode_source(text, why, steps, expected, CK_DQ_IMPLICIT);
+    if (!strncmp(start, implicit_child, sizeof implicit_child - 1) && isspace((unsigned char)start[sizeof implicit_child - 1]))
+        return ck_dq_implicit(text, why, steps);
     if (!strncmp(start,"certificate ode-series",22) && isspace((unsigned char)start[22])) return ck_ode_series(text,why,steps,expected);
     if (!strncmp(start,"certificate positive-recurrence",31) && isspace((unsigned char)start[31])) return ck_positive_recurrence(text,why,steps,expected);
     if (!strncmp(start,"certificate logarithmic-series-order",sizeof "certificate logarithmic-series-order"-1) &&

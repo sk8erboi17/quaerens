@@ -1,10 +1,11 @@
-"""Fuzzing differenziale delle equazioni e dei sistemi differenziali lineari (capitoli 170-173 e 590-595 di main.c, 125, 590 e 593 di checker.c).
+"""Fuzzing differenziale delle equazioni e dei sistemi differenziali (capitoli 170-173 e 590-598 di main.c, 125, 590, 593 e 596 di checker.c).
 
 Uso:
 
   python3 -I fuzz_differential_equations.py fuzz <eseguibile> <seme> <quanti> <cartella di lavoro>
   python3 -I fuzz_differential_equations.py fuzz-variable <eseguibile> <seme> <quanti> <cartella di lavoro>
   python3 -I fuzz_differential_equations.py fuzz-systems <eseguibile> <seme> <quanti> <cartella di lavoro>
+  python3 -I fuzz_differential_equations.py fuzz-nonlinear <eseguibile> <seme> <quanti> <cartella di lavoro>
   python3 -I fuzz_differential_equations.py forge <verificatore> <file .cert> <seme> <quanti> <cartella di lavoro>
 
 Costruisce equazioni a coefficienti costanti di ordine da 1 a 4 da radici
@@ -38,9 +39,19 @@ una funzione di base cambiata, una soluzione particolare spostata, una
 costante scritta c - e^{c}, una condizione iniziale cambiata, la stessa costante usata
 due volte.
 
-Con forge i certificati ode e ode-system scritti dal programma (--certificates) si
-alterano in una parola, o ricevono l'enunciato di un altro, e il
-verificatore non deve accettare quelli che l'oracolo trova falsi.
+Con fuzz-nonlinear si scrivono equazioni non lineari del primo ordine: a
+variabili separabili ed esatte, di cui si sa qui la relazione C(x, y) = c, poi di
+Bernoulli, omogenee, in y + k x e di Riccati. Di quelle con la relazione si scrive
+anche l'affermazione vera, e quelle false: un numero della relazione cambiato, una
+soluzione costante persa, una funzione in più. Ciò che il programma dimostra o
+risolve si giudica in punti a caso, senza guardare i dati della prova: la tangente a
+ogni curva della relazione deve risolvere l'equazione, e nessuna soluzione deve
+sfuggire toccando una curva esclusa.
+
+Con forge i certificati ode, ode-system e ode-implicit scritti dal programma
+(--certificates) si alterano in una parola, perdono una riga, o ricevono
+l'enunciato di un altro, e il verificatore non deve accettare quelli che l'oracolo
+trova falsi.
 
 L'oracolo non usa il programma. La sua algebra è quella delle funzioni
 e^{ax}(P(x) cos bx + Q(x) sin bx) con P, Q polinomi a coefficienti
@@ -985,6 +996,292 @@ def fuzz_systems(executable, seed, count, work):
         print('BUG: %d verdicts for %d statements' % (len(verdicts), len(cases)))
     print('seed %d: %d statements; %s' % (seed, len(cases), ', '.join('%s %d' % kv for kv in sorted(stats.items()))))
 
+# --- Le equazioni non lineari del primo ordine --------------------------------
+
+def side_slope(t, env, name, sign):
+    """Il rapporto incrementale di t rispetto a name con un passo piccolo e con uno
+    mille volte più piccolo: se cresce molto, t non è lipschitziana lì."""
+    base, ratios = tree_jet(t, env).c[0].real, []
+    for step in (1e-3, 1e-6):
+        moved = dict(env, **{name: Jet.const(env[name].c[0] + sign * step)})
+        ratios.append(abs(tree_jet(t, moved).c[0].real - base) / step)
+    return ratios
+
+def implicit_certificate_true(body, guards=()):
+    """Il giudizio sull'affermazione S = K_1 u ... u T di un certificato
+    ode-implicit, senza guardare i dati della prova (factor, cofactor, zero, e il
+    perché di ogni avoid): in punti a caso fuori dalle curve escluse la retta
+    tangente alla curva R = costante deve risolvere l'equazione; ogni K_j la
+    risolve; una retta la risolve se e solo se è elencata o sta in T; e su ogni curva esclusa l'equazione non è definita, o non dà una
+    pendenza, o la curva è una soluzione elencata (o con un altro valore
+    iniziale) accanto a cui il secondo membro è lipschitziano. guards sono le curve
+    escluse dal certificato originale: se una manca, l'equazione vi deve essere
+    definita."""
+    fields = {}
+    for line in body.splitlines():
+        words = line.split(None, 1)
+        fields.setdefault(words[0], []).append(words[1] if len(words) > 1 else '')
+    x, (y, p) = fields['variable'][0], fields['unknown'][0].split()
+    ends = numbers_of(fields['interval'][0])
+    low = ends[0] if ends[0] is not None else (ends[1] if ends[1] is not None else 0) - 3
+    high = ends[1] if ends[1] is not None else low + 5
+    if low >= high:
+        return False
+    E, R = tree_of(fields['equation'][0]), tree_of(fields['relation'][0])
+    c = fields.get('constant', [None])[0]
+    initial = numbers_of(fields['initial'][0]) if 'initial' in fields else None
+    singles = [tree_of(t) for t in fields.get('single', [])]
+    avoid = [tree_of('(%s)' % t)[-1] for t in fields.get('avoid', [])]
+    rng = random.Random(len(body))
+    # Anche i mezzi interi: è lì che le rette incontrano le curve escluse.
+    points = sorted({low + (high - low) * (i + 0.5) / 24 for i in range(24)} | {k / 2 for k in range(-20, 21) if low < k / 2 < high})
+    at = lambda t, u: tree_jet(t, {x: Jet([complex(u), 1.0])})
+    if initial and not low < initial[0] < high:
+        return False
+
+    # Le funzioni elencate.
+    for K_j in singles:
+        for u in points:
+            g = at(K_j, u)
+            env = {x: Jet.const(u), y: Jet.const(g.c[0]), p: Jet.const(g.c[1])}
+            if not vanishes(E, env, {}):
+                return False
+        if initial and not close(at(K_j, initial[0]).c[0], initial[1]):
+            return False
+
+    # Le curve escluse, e quelle che lo erano.
+    undefined = []
+    for A in avoid + [g for g in guards if g not in avoid]:
+        for u in points:
+            g = at(A, u)
+            env = {x: Jet.const(u), y: Jet.const(g.c[0]), p: Jet.const(0)}
+            try:
+                rest, lead = tree_jet(E, env).c[0].real, coefficient(E, env, p)
+                if abs(rest) > 1e9:
+                    raise ZeroDivisionError   # un divisore nullo, a meno degli arrotondamenti
+            except (ValueError, ZeroDivisionError, OverflowError):
+                if A not in avoid:
+                    return False
+                undefined.append(A)
+                continue
+            if A not in avoid or (abs(lead) < 1e-9 and abs(rest) > 1e-9):
+                continue
+            if not vanishes(E, dict(env, **{p: Jet.const(g.c[1])}), {}):
+                return False
+            for sign in (1, -1):
+                try:
+                    near, nearer = side_slope(E, dict(env, **{p: Jet.const(g.c[1])}), y, sign)
+                except (ValueError, ZeroDivisionError, OverflowError):
+                    continue
+                if nearer > 20 * near + 1:
+                    return False
+            if initial and not close(at(A, initial[0]).c[0], initial[1]):
+                continue
+            if not any(all(close(at(K_j, v).c[0], at(A, v).c[0]) for v in points) for K_j in singles):
+                return False
+
+    def constant_at(env):
+        """La c con R = 0 nel punto env, dove R è affine in c. Accanto a un
+        esponenziale che si annulla per difetto c supera i numeri in virgola
+        mobile: con c infinita ogni confronto passerebbe."""
+        flat = dict(env, **{c: Jet.const(0)})
+        value = -tree_jet(R, flat).c[0].real / coefficient(R, flat, c)
+        if not math.isfinite(value):
+            raise OverflowError
+        return value
+
+    # Le rette y = m x + q: risolvono l'equazione quelle elencate o in T, e
+    # nessun'altra.
+    def apart(line, curves):
+        gaps = [[at(A, u).c[0].real - line(u) for u in points] for A in curves]
+        return not any(close(g, 0) for row in gaps for g in row) and all(min(row) * max(row) > 0 for row in gaps)
+    def solves(line):
+        return apart(line, undefined) and all(vanishes(E, {x: Jet.const(u), y: Jet.const(line(u)), p: Jet.const(line(1) - line(0))}, {}) for u in points)
+    def on_relation(line):
+        value = 0
+        for i, u in enumerate(points):
+            env = {x: Jet.const(u), y: Jet.const(line(u))}
+            if c and not i:
+                value = constant_at(env)
+            if c:
+                env[c] = Jet.const(value)
+            # Una C piccolissima lungo la retta, come e^{2x + 3y}, non è una C
+            # costante: lo scarto si confronta con quello che C fa accanto.
+            beside = 0
+            for step in (0.25, -0.25):
+                try:
+                    beside = max(beside, abs(tree_jet(R, dict(env, **{y: Jet.const(line(u) + step)})).c[0]))
+                except (ValueError, ZeroDivisionError, OverflowError):
+                    pass
+            if abs(tree_jet(R, env).c[0]) > 1e-6 * beside + 1e-12 * tree_size(R, env, {}):
+                return False
+        return apart(line, avoid)
+    def holds_for(condition, line):
+        try:
+            return condition(line)
+        except (ValueError, ZeroDivisionError, OverflowError):
+            return False
+    for m in (0, 1, -1, 2, -2):
+        for half in range(-12, 13):
+            line = lambda u: m * u + half / 2
+            if initial and not close(line(initial[0]), initial[1]):
+                continue
+            listed = any(all(close(at(K_j, u).c[0], line(u)) for u in points) for K_j in singles)
+            if holds_for(solves, line) != (listed or holds_for(on_relation, line)):
+                return False
+
+    # Le curve R = costante.
+    if not c:
+        if not initial:
+            return False
+        env = {x: Jet.const(initial[0]), y: Jet.const(initial[1])}
+        if not vanishes(R, env, {}):
+            return False
+    seen = 0
+    for k in range(400):
+        u, v = rng.uniform(low, high), rng.uniform(-1, 1) * rng.choice([1, 3, 6])
+        try:
+            env = {x: Jet.const(u), y: Jet.const(v)}
+            if c:
+                env[c] = Jet.const(constant_at(env))
+            else:
+                # Un punto di R = 0 sopra u, con il metodo di Newton.
+                for _ in range(40):
+                    slope = coefficient(R, env, y)
+                    if abs(slope) < 1e-9:
+                        break
+                    env[y] = Jet.const(env[y].c[0].real - tree_jet(R, env).c[0].real / slope)
+                if not vanishes(R, env, {}):
+                    continue
+            if any(abs(at(A, u).c[0] - env[y].c[0]) < 1e-3 for A in avoid):
+                continue
+            down, across = coefficient(R, env, y), coefficient(R, env, x)
+            if abs(down) < 1e-6 * (1 + abs(across)):
+                continue
+            env[p] = Jet.const(-across / down)
+            size = tree_size(E, env, {})
+            if abs(tree_jet(E, env).c[0]) > 1e-6 * size + 1e-9:
+                return False
+            seen += 1
+        except (ValueError, ZeroDivisionError, OverflowError):
+            continue
+        if seen == 40:
+            break
+    return seen >= 5
+
+def nonlinear_problem(rng):
+    """Un'equazione del primo ordine, il suo intervallo, e quando si conoscono da
+    qui le funzioni singole, le curve escluse e la relazione C = c."""
+    k, a, b = rng.choice([1, 2, 3, -1, -2]), rng.randint(-3, 3), rng.randint(-3, 3)
+    R, P = '\\mathbb{R}', '(0, \\infty)'
+    shift = lambda letter, v: letter if v == 0 else '(%s %s %d)' % (letter, '-' if v > 0 else '+', abs(v))
+    kind = rng.choice(['separable', 'power', 'exact', 'factor', 'bernoulli', 'shifted', 'homogeneous', 'riccati'])
+    g, G = rng.choice([('x', '\\frac{x^{2}}{2}'), ('x^{2}', '\\frac{x^{3}}{3}'), ('\\cos x', '\\sin x'), ('e^{x}', 'e^{x}'), ('e^{-x}', '-e^{-x}'), ('(2x + 1)', '(x^{2} + x)')])
+    if kind == 'separable':
+        if a == b:
+            b = a + 1
+        # y' = k g (y - a)(y - b): (y - a) = c (y - b) e^{k (a - b) G}
+        exponent = signed_sum([(k * (a - b), G if G[0] != '-' else '(%s)' % G)])
+        return R, "y' = " + signed_sum([(k, g + shift('y', a) + shift('y', b))]), ([str(b)], [str(b)], '%s = c%s e^{%s}' % (shift('y', a), shift('y', b), exponent))
+    if kind == 'power':
+        m = rng.choice([2, 3, 4])
+        return R, "y' = " + signed_sum([(k, '%s%s^{%d}' % (g, shift('y', a), m))]), ([str(a)], [str(a)], '\\frac{1}{%s^{%d}} = %s + c' % (shift('y', a), m - 1, signed_sum([(k * (1 - m), G if G[0] != '-' else '(%s)' % G)])))
+    if kind in ('exact', 'factor'):
+        # C = x^i y^j + k e^{x} y + a x^2 + b y, derivata termine per termine
+        i, j = rng.randint(1, 3), rng.randint(1, 3)
+        Cx = signed_sum([(i, 'x^{%d} y^{%d}' % (i - 1, j)), (k, 'e^{x} y'), (2 * a, 'x')])
+        Cy = signed_sum([(j, 'x^{%d} y^{%d}' % (i, j - 1)), (k, 'e^{x}'), (b, '')])
+        C = signed_sum([(1, 'x^{%d} y^{%d}' % (i, j)), (k, 'e^{x} y'), (a, 'x^{2}'), (b, 'y')]) + ' = c'
+        if kind == 'exact':
+            return R, "%s + (%s) y' = 0" % (Cx, Cy), ([], [], C)
+        return P, "%s (%s) + %s (%s) y' = 0" % ('x^{2}', Cx, 'x^{2}', Cy), ([], [], C)
+    if kind == 'bernoulli':
+        r = rng.choice([2, 3])
+        return P, "xy' = " + signed_sum([(a, 'y'), (k, 'x^{%d} y^{%d}' % (rng.randint(1, 3), r))]), None
+    if kind == 'shifted':
+        return R, "y' = " + signed_sum([(1, '(%s)^{2}' % signed_sum([(1, 'y'), (k, 'x')])), (rng.randint(-4, 4), '')]), None
+    if kind == 'homogeneous':
+        return P, "y' = \\frac{%s}{%s}" % tuple(signed_sum([(u, 'x'), (v, 'y')]) for u, v in ((a, b or 1), (rng.choice([1, 2, -1]), rng.choice([1, -1, 2])))), None
+    # Riccati con la soluzione a x.
+    return R, "y' = " + signed_sum([(1, '(%s)(%s)' % (signed_sum([(1, 'y'), (-a, 'x')]), signed_sum([(k, 'y'), (-k * a, 'x'), (b, '')]))), (a, '')]), None
+
+def fuzz_nonlinear(executable, seed, count, work):
+    rng = random.Random(seed)
+    os.makedirs(work, exist_ok=True)
+    cases = []
+    for _ in range(count):
+        interval, equation, known = nonlinear_problem(rng)
+        S = '\\{y \\in C^{1}(%s) \\mid \\forall x \\in %s\\ (%s)' % (interval, interval, equation)
+        cases.append(('request', S + '\\}', equation, True))
+        if interval == '\\mathbb{R}':
+            value = rng.randint(-3, 3)
+            cases.append(('initial', '\\{y \\in C^{1}((-1, 1)) \\mid \\forall x \\in (-1, 1)\\ (%s) \\land y(0) = %d\\}' % (equation, value), equation, True))
+        if not known:
+            continue
+        singles, guards, relation = known
+        def claim(singles, guards, relation):
+            T = '\\{y \\in C^{1}(%s) \\mid \\exists c \\in \\mathbb{R}\\ \\forall x \\in %s\\ (%s%s)\\}' % (interval, interval, ''.join('y \\ne %s \\land ' % A for A in guards), relation)
+            return S + '\\} = ' + ' \\cup '.join(['\\{x \\mapsto %s\\}' % K_j for K_j in singles] + [T])
+        cases.append(('claim', claim(singles, guards, relation), equation, True))
+        spots = [m for m in re.finditer(r'\d+', relation)]
+        spot = rng.choice(spots)
+        changed = relation[:spot.start()] + str(int(spot.group()) + 1) + relation[spot.end():]
+        cases.append(('changed', claim(singles, guards, changed), equation, None))
+        if singles:
+            cases.append(('lost', claim([], guards, relation), equation, False))
+            cases.append(('spurious', claim(singles + ['x + 7'], guards, relation), equation, False))
+    name = os.path.join(work, 'nonlinear_%d.tex' % seed)
+    with open(name, 'w') as out:
+        out.write('\\begin{enumerate}\n' + ''.join('\\item $\\displaystyle %s$\n' % text for _, text, _, _ in cases) + '\\end{enumerate}\n')
+    output = subprocess.run([executable, '--certificates', name[:-4] + '.cert', name], capture_output=True, text=True, timeout=3600).stdout
+    verdicts = [line for line in output.split('\n') if re.match(r' *\d+\. ', line)]
+    certificates = {}
+    with open(name[:-4] + '.cert') as source:
+        for block in re.split(r'(?=^certificate ode-(?:implicit-)?source$)', source.read(), flags=re.M):
+            found = re.search(r'^source \d+ ([0-9a-f]+)$', block, re.M)
+            if found:
+                certificates[bytes.fromhex(found.group(1)).decode()] = block
+    if len(verdicts) != len(cases):
+        print('BUG: %d verdicts for %d statements' % (len(verdicts), len(cases)))
+    stats = {}
+    for (kind, text, equation, truth), line in zip(cases, verdicts):
+        verdict = line.split('.', 1)[1].split()[0]
+        stats[kind + ' ' + verdict] = stats.get(kind + ' ' + verdict, 0) + 1
+        positive = verdict in ('PROVED', 'SOLVED')
+        if positive and truth is False or verdict == 'FALSE' and truth:
+            print('BUG: %s is %s: %s' % (kind, verdict, text))
+        if os.environ.get('FUZZ_NOTES') and truth and not positive:
+            print('NOTE: %s not decided: %s\n  %s' % (kind, text, line.strip()[:200]))
+        if not positive:
+            continue
+        block = certificates.get('\\displaystyle ' + text, '')
+        body = re.search(r'^certificate ode-implicit$.*?^end$', block, re.M | re.S)
+        if not body:
+            stats['explicit'] = stats.get('explicit', 0) + 1
+            continue
+        try:
+            right = implicit_certificate_true(body.group(0)) and same_equation(body.group(0), equation)
+        except (KeyError, IndexError, TypeError, ValueError, ZeroDivisionError, OverflowError) as error:
+            print('SUSPECT: %s cannot be judged (%s): %s' % (kind, error, text))
+            continue
+        if not right:
+            print('BUG: %s, %s, is not confirmed: %s\n%s' % (kind, verdict, text, body.group(0)))
+    print('seed %d: %d statements; %s' % (seed, len(cases), ', '.join('%s %d' % kv for kv in sorted(stats.items()))))
+
+def same_equation(body, equation):
+    """1 se l'equazione del certificato è quella scritta nell'enunciato, letta qui e
+    calcolata in dieci punti."""
+    tree = tree_of(re.search(r'^equation (.*)$', body, re.M).group(1))
+    left, right = equation.replace("y'", ' p ').split('=')
+    for i in range(10):
+        values = {'x': 0.31 + 0.17 * i, 'y': 1.7 - 0.45 * i, 'p': 0.6 + 0.2 * i}
+        env = {name: Jet.const(v) for name, v in values.items()}
+        mine = Reader(left, env).expr() - Reader(right, env).expr()
+        theirs = tree_jet(tree, {'x': env['x'], 'A': env['y'], 'B': env['p']})
+        if not close(mine.c[0], theirs.c[0]):
+            return False
+    return True
+
 # --- I certificati alterati ---------------------------------------------------
 
 def tree_of(text):
@@ -1166,19 +1463,21 @@ def determinant(rows):
     return sum((-1) ** j * rows[0][j] * determinant([row[:j] + row[j + 1:] for row in rows[1:]]) for j in range(len(rows)))
 
 def forge(checker, path, seed, count, work):
-    """Altera una parola dei certificati ode e ode-system del file path
-    (scritto con --certificates), oppure scambia gli enunciati di due di loro,
-    e li dà al verificatore."""
+    """Altera una parola dei certificati del file path (scritto con
+    --certificates), toglie una riga a un ode-implicit, oppure scambia gli enunciati
+    di due di loro, e li dà al verificatore."""
     rng = random.Random(seed)
     os.makedirs(work, exist_ok=True)
     with open(path) as source:
-        blocks = [b for b in re.split(r'(?=^certificate ode-(?:system-)?source$)', source.read(), flags=re.M) if re.match('certificate ode-(system-)?source', b) and '\nclaim equal\n' in b]
-    inner = [b[re.search(r'^certificate ode(-system)?$', b, re.M).start():b.index('\nend\n') + 5] for b in blocks]
-    def holds(body):
+        blocks = [b for b in re.split(r'(?=^certificate ode-(?:system-|implicit-)?source$)', source.read(), flags=re.M) if re.match('certificate ode-(system-|implicit-)?source', b) and '\nclaim equal\n' in b]
+    inner = [b[re.search(r'^certificate ode(-system|-implicit)?$', b, re.M).start():b.index('\nend\n') + 5] for b in blocks]
+    def holds(body, original=''):
         """Il giudizio dell'oracolo; un certificato malformato non afferma niente."""
         try:
+            if body.startswith('certificate ode-implicit'):
+                return implicit_certificate_true(body, [tree_of('(%s)' % t)[-1] for t in re.findall(r'^avoid (.*)$', original, re.M)])
             return (system_certificate_true if body.startswith('certificate ode-system') else certificate_true)(body)
-        except (KeyError, IndexError, TypeError, ValueError):
+        except (KeyError, IndexError, TypeError, ValueError, ZeroDivisionError, OverflowError):
             return False
     good = [i for i, body in enumerate(inner) if holds(body)]
     print('%d certificates, %d confirmed by the oracle' % (len(blocks), len(good)))
@@ -1191,10 +1490,15 @@ def forge(checker, path, seed, count, work):
             j = rng.choice(good)
             other = re.search(r'^source .*$', blocks[j], re.M).group(0)
             if inner[i] != inner[j] and other not in blocks[i]:
-                made.append((re.sub(r'(?m)^source .*$', lambda m: other, blocks[i], count=1), None))
+                made.append((re.sub(r'(?m)^source .*$', lambda m: other, blocks[i], count=1), None, ''))
             continue
         lines = inner[i].split('\n')
-        k = rng.choice([k for k, l in enumerate(lines) if l.split(' ')[0] in ('equation', 'family', 'derivative', 'slope', 'interval', 'independent', 'initial', 'constants')])
+        dropped = [k for k, l in enumerate(lines) if l.split(' ')[0] in ('single', 'avoid', 'zero', 'cofactor')]
+        if dropped and rng.random() < 0.2:
+            del lines[rng.choice(dropped)]
+            made.append(('\n'.join(lines), '\n'.join(lines), inner[i]))
+            continue
+        k = rng.choice([k for k, l in enumerate(lines) if l.split(' ')[0] in ('equation', 'family', 'derivative', 'slope', 'interval', 'independent', 'initial', 'constants', 'relation', 'single', 'avoid', 'zero', 'factor', 'cofactor')])
         head, rest = lines[k].split(' ', 1)
         words = re.findall(r'\s+|[()]|[^\s()]+', rest)
         spots = [s for s, w in enumerate(words) if w.strip() and w not in '()' or w in ('+', '-', '*', '/', '^')]
@@ -1210,14 +1514,16 @@ def forge(checker, path, seed, count, work):
             words[s] = rng.choice(['0', '1', '-1'])
         elif head == 'constants':
             words[s] = ''
+        elif w in ('solution', 'undefined', 'missed'):
+            words[s] = rng.choice(['solution 0', 'undefined', 'missed'])
         else:
             words[s] = rng.choice(['0', '1', '2'])
         lines[k] = head + ' ' + ''.join(words).strip()
         body = '\n'.join(lines)
         if body != inner[i]:
-            made.append((body, body))
+            made.append((body, body, inner[i]))
     accepted = truths = 0
-    for number, (text, body) in enumerate(made):
+    for text, body, original in made:
         name = os.path.join(work, 'forged_%d.cert' % seed)
         with open(name, 'w') as out:
             out.write(text)
@@ -1225,7 +1531,7 @@ def forge(checker, path, seed, count, work):
         if '1 certificates accepted' not in answer:
             continue
         accepted += 1
-        if body is not None and holds(body):
+        if body is not None and holds(body, original):
             truths += 1
         else:
             print('BUG: a false certificate is accepted:\n%s' % text)
@@ -1238,6 +1544,8 @@ if __name__ == '__main__':
         fuzz_variable(sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), sys.argv[5])
     elif len(sys.argv) == 6 and sys.argv[1] == 'fuzz-systems':
         fuzz_systems(sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), sys.argv[5])
+    elif len(sys.argv) == 6 and sys.argv[1] == 'fuzz-nonlinear':
+        fuzz_nonlinear(sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), sys.argv[5])
     elif len(sys.argv) == 7 and sys.argv[1] == 'forge':
         forge(sys.argv[2], sys.argv[3], int(sys.argv[4]), int(sys.argv[5]), sys.argv[6])
     else:

@@ -1095,6 +1095,7 @@
  *       25.448 test_ivx_logarithm_certificates
  *       25.850 test_ode_domain_sign_certificates_dq
  *       25.851 test_ode_system_certificates_dq
+ *       25.852 test_ode_implicit_certificates_dq
  *   31. Equazioni differenziali
  *       31.1 test_ode_book_first_order
  *       31.2 test_ode_book_constant_coefficients
@@ -1107,6 +1108,8 @@
  *              test_ode_linear_open_dq
  *       31.4dq-2 test_ode_book_systems_dq, test_ode_systems_unseen_dq, test_ode_systems_false_dq,
  *              test_ode_systems_open_dq
+ *       31.4dq-3 test_ode_book_implicit_dq, test_ode_book_nonlinear_initial_dq, test_ode_implicit_unseen_dq,
+ *              test_ode_implicit_false_dq, test_ode_implicit_open_dq
  *       31.5 test_ode_unseen
  *       31.6 test_ode_false
  *       31.6a test_ode_linear_characteristic
@@ -61420,6 +61423,7 @@ static int ode_source_accepted(const char *item, const char *end, const Verdict 
     if (!v->certificate || read_item(item, end, &input)) return 0;
     if (strncmp(v->certificate, "certificate ode-source\n", sizeof "certificate ode-source\n" - 1) &&
         strncmp(v->certificate, "certificate ode-system-source\n", sizeof "certificate ode-system-source\n" - 1) &&
+        strncmp(v->certificate, "certificate ode-implicit-source\n", sizeof "certificate ode-implicit-source\n" - 1) &&
         strncmp(v->certificate, "certificate ode-series\n", sizeof "certificate ode-series\n" - 1)) return 0;
     CkExpected expectation = {input.formula, v->outcome == SOLVED ? v->detail :
                                v->outcome == PROVED ? "true" : "false"};
@@ -61459,14 +61463,13 @@ static int ode_block(const char *path, Outcome wanted, const int *open, int coun
  * -----------------------------------------------------------------------------
  *
  * Trench 2.1: le equazioni lineari del primo ordine. Le 28 affermazioni sono
- * dimostrate; delle 28 richieste è risolta ognuna tranne la 17 (2.1.23), la
- * cui famiglia il motore scrive con e^{cos 2x / 2}, che il verificatore non
- * sa legare a e^{-sin^2 x}. */
+ * dimostrate e le 28 richieste risolte: la 17 (2.1.23) dalla relazione del
+ * capitolo 597, perché con il fattore integrante la famiglia si scrive con
+ * e^{cos 2x / 2}, che il verificatore non sa legare a e^{-sin^2 x}. */
 static int test_ode_book_first_order(void) {
     engine_init();
-    static const int open[] = {17};
     int claims = ode_block("tests/differential_equations/ode_trench_first_order.tex", PROVED, NULL, 0, 28);
-    int requests = ode_block("tests/differential_equations/ode_trench_first_order_requests.tex", SOLVED, open, 1, 28);
+    int requests = ode_block("tests/differential_equations/ode_trench_first_order_requests.tex", SOLVED, NULL, 0, 28);
     return !(claims && requests);
 }
 
@@ -61636,6 +61639,63 @@ static int test_ode_systems_open_dq(void) {
     }
     free(text);
     return !(passed && seen == 6);
+}
+
+/* 31.4dq-3. Le equazioni non lineari del primo ordine (596-598)
+ *
+ * Trench, capitolo 2: le richieste, le relazioni stampate, i problemi con la
+ * condizione iniziale. Delle richieste resta aperta la 41 (2.4.48), che si
+ * separa con y = u tan x. */
+static int test_ode_book_implicit_dq(void) {
+    engine_init();
+    static const int open[] = {41};
+    int requests = ode_block("ode_trench_implicit_requests", SOLVED, open, 1, 85);
+    int claims = ode_block("ode_trench_implicit", PROVED, NULL, 0, 85);
+    return !(requests && claims);
+}
+
+/* Aperti: le tre equazioni con l'incognita sotto un esponente frazionario (11, 13,
+ * 16), dove serve la radice di un quadrato, e la 14, che chiede il segno di
+ * 2 e^{12x} - 1 - 12x; tra le affermazioni anche la 15, per come il libro scrive la
+ * radice. */
+static int test_ode_book_nonlinear_initial_dq(void) {
+    engine_init();
+    static const int open[] = {11, 13, 14, 16}, unread_roots[] = {11, 13, 14, 15, 16}, relation[] = {2};
+    int requests = ode_block("ode_trench_nonlinear_initial_requests", SOLVED, open, 4, 29);
+    int claims = ode_block("ode_trench_nonlinear_initial", PROVED, unread_roots, 5, 29);
+    int relations = ode_block("ode_trench_implicit_initial", PROVED, relation, 1, 2);
+    int asked = ode_block("ode_trench_implicit_initial_requests", SOLVED, NULL, 0, 2);
+    return !(requests && claims && relations && asked);
+}
+
+static int test_ode_implicit_unseen_dq(void) {
+    engine_init();
+    int requests = ode_block("ode_implicit_unseen", SOLVED, NULL, 0, 32);
+    int claims = ode_block("ode_implicit_unseen_claims", PROVED, NULL, 0, 7);
+    return !(requests && claims);
+}
+
+/* La sesta e la settima sono le relazioni del libro con un refuso: false, ma il
+ * motore non ne trova un controesempio e non le dimostra. */
+static int test_ode_implicit_false_dq(void) {
+    engine_init();
+    static const int refuted[] = {1, 1, 1, 1, 1, 0, 0, 1, 1, 1, 1, 1, 1, 1};
+    return !(check_wrong_steps("false_ode_implicit", refuted, 14) && !unjustified_steps);
+}
+
+static int test_ode_implicit_open_dq(void) {
+    engine_init();
+    static const int open[] = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10};
+    int passed = ode_block("ode_implicit_open", SOLVED, open, 10, 10), seen = 0;
+    char *text = read_domain_file("ode_implicit_unread");
+    const char *position = text, *item, *end;
+    while (text && next_item(&position, &item, &end)) {
+        Verdict v = prove_item(item, end);
+        passed = check_result(v.outcome == UNSUPPORTED && !v.certificate, "a text that is not a set given by a relation is not read") && passed;
+        seen++;
+    }
+    free(text);
+    return !(passed && seen == 7);
 }
 
 /* -----------------------------------------------------------------------------
@@ -143472,6 +143532,26 @@ static int test_ode_domain_sign_certificates_dq(void) {
         /* 590f: un fattore in x comune ai coefficienti delle altre lettere. */
         {"(* (+ 2 (cos x)) (+ x 1))", "-1 +inf", "0", 1}, {"(* (+ 2 (cos x)) (+ x 1))", "-2 +inf", "0", 0}, {"(* (+ 1 (cos x)) (+ x 1))", "0 +inf", "(/ 1 2)", 0},
         {"(* (- (exp x) 1) (- x 2))", "0 2", "1", 1}, {"(* (- (exp x) 1) (- x 2))", "0 3", "1", 0}, {"(* (- (exp x) 2) (- x 2))", "0 2", "1", 0},
+        /* 590g: i semiassi, con gli intervalli delle lettere fino a un estremo finito. */
+        {"(- 2 (exp (- 2 (/ (^ x 2) 2))))", "(/ 7 4) +inf", "2", 1}, {"(- 2 (exp (- 2 (/ (^ x 2) 2))))", "(/ 3 2) +inf", "2", 0},
+        {"(- (* 2 (exp (- (/ (^ x 2) 2) 2))) 1)", "(/ 7 4) +inf", "2", 1}, {"(- (* 2 (exp (- (/ (^ x 2) 2) 2))) 1)", "(/ 3 2) +inf", "2", 0},
+        {"(- (exp (/ (^ x 2) 2)) 4)", "(/ 7 4) +inf", "2", 1}, {"(- (exp (/ (^ x 2) 2)) 5)", "(/ 7 4) +inf", "2", 0},
+        {"(- 2 (exp (- 0 (^ x 2))))", "-inf +inf", "0", 1}, {"(- 1 (exp (- 0 (^ x 2))))", "-inf +inf", "1", 0},
+        {"(- 1 (exp (- 0 (^ x 2))))", "0 +inf", "1", 1}, {"(- 2 (exp (^ x 2)))", "-inf +inf", "0", 0},
+        {"(- 3 (+ (exp (- 0 (^ x 2))) (sin x)))", "-inf +inf", "0", 1}, {"(- 1 (+ (exp (- 0 (^ x 2))) (sin x)))", "-inf +inf", "1", 0},
+        {"(+ (- (* 3 (exp x)) 1) (* (exp x) (sin x)))", "0 +inf", "1", 1}, {"(+ (- (* 4 (exp x)) 1) (* 2 (* (exp x) (sin x))))", "0 +inf", "1", 1},
+        {"(+ (- (* 4 (exp x)) 1) (* 2 (* (exp x) (sin x))))", "-2 +inf", "1", 0}, {"(+ (* x (+ 3 (sin x))) 1)", "-inf -1", "-2", 1},
+        {"(+ (* x (+ 3 (sin x))) 1)", "-inf 0", "-2", 0}, {"(- (exp (- 0 x)) 3)", "-inf -2", "-3", 1}, {"(- (exp (- 0 x)) 3)", "-inf -1", "-3", 0},
+        {"(+ (- 5 (exp x)) (sin x))", "-inf 1", "0", 1}, {"(+ (- 3 (exp x)) (sin x))", "-inf 2", "0", 0},
+        {"(+ (* 2 (ln x)) 1)", "(/ 2 3) +inf", "1", 1}, {"(+ (* 2 (ln x)) 1)", "(/ 1 2) +inf", "1", 0},
+        {"(- (* 2 (atan x)) 1)", "(/ 3 5) +inf", "1", 1}, {"(- (* 2 (atan x)) 1)", "(/ 1 2) +inf", "1", 0},
+        {"(- (root 2 (+ x 1)) 2)", "3 +inf", "4", 1}, {"(- (root 2 (+ x 1)) 2)", "2 +inf", "4", 0},
+        /* 590h: un quadrato o un cubo svolto ha il segno della sua base. */
+        {"(^ (- 2 (exp (- 2 (/ (^ x 2) 2)))) 2)", "(/ 7 4) +inf", "2", 1}, {"(^ (- 2 (exp (- 2 (/ (^ x 2) 2)))) 2)", "(/ 3 2) +inf", "2", 0},
+        {"(^ (- 2 (exp (- 2 (/ (^ x 2) 2)))) 3)", "(/ 7 4) +inf", "2", 1},
+        {"(+ (^ (- 2 (exp (- 2 (/ (^ x 2) 2)))) 2) (/ -1 2))", "(/ 7 4) +inf", "2", 0},
+        {"(- 0 (^ (- 3 (+ (exp (- 0 (^ x 2))) (sin x))) 2))", "-inf +inf", "0", 1},
+        {"(^ (- 1 (+ (exp (- 0 (^ x 2))) (sin x))) 2)", "-inf +inf", "1", 0},
     };
     int passed = 1;
     char body[512];
@@ -143634,6 +143714,140 @@ static int test_ode_system_certificates_dq(void) {
         snprintf(out, sizeof text - (size_t)(out - text), "\nanswer 0 -\ncertificate ode-system\nvariable t\n%send\nend\n", circle);
         if ((ck_check(&at, &why, 200000) == CK_ACCEPTED) != (i == 0)) {
             fprintf(stderr, "Unexpected binding verdict: %s -> %s (%s)\n", swap[i][0], swap[i][1], why);
+            passed = 0;
+        }
+    }
+    return !passed;
+}
+
+/* 25.852 test_ode_implicit_certificates_dq. Il capitolo 596 di checker.c: per ogni
+ * equazione un certificato giusto, poi certificati a cui manca una curva, una
+ * soluzione, un'ipotesi, o con un numero cambiato. In fondo il legame con la
+ * sorgente. */
+static int test_ode_implicit_certificates_dq(void) {
+    static const struct { int accepted; const char *interval, *body; } cases[] = {
+        /* y' = x y^2: la soluzione 0 va elencata, e una curva esclusa va giustificata. */
+        {1, "-inf +inf", "equation (- B (* x (^ A 2)))\nconstant c\nrelation (- (neg (/ 1 A)) (+ (/ (^ x 2) 2) c))\nsingle 0\navoid solution 1 0\nfactor (/ 1 (^ A 2))\nclaim equal\nend\n"},
+        {0, "-inf +inf", "equation (- B (* x (^ A 2)))\nconstant c\nrelation (- (neg (/ 1 A)) (+ (/ (^ x 2) 2) c))\navoid solution 0 0\nfactor (/ 1 (^ A 2))\nclaim equal\nend\n"},
+        {0, "-inf +inf", "equation (- B (* x (^ A 2)))\nconstant c\nrelation (- (neg (/ 1 A)) (+ (/ (^ x 2) 2) c))\nsingle 0\nfactor (/ 1 (^ A 2))\nclaim equal\nend\n"},
+        {0, "-inf +inf", "equation (- B (* x (^ A 2)))\nconstant c\nrelation (- (neg (/ 1 A)) (+ (/ (^ x 2) 2) c))\navoid undefined 0\nfactor (/ 1 (^ A 2))\nclaim equal\nend\n"},
+        {0, "-inf +inf", "equation (- B (* x (^ A 2)))\nconstant c\nrelation (- (neg (/ 1 A)) (+ (/ (^ x 2) 2) c))\navoid missed 0\nfactor (/ 1 (^ A 2))\nclaim equal\nend\n"},
+        {0, "-inf +inf", "equation (- B (* x (^ A 2)))\nconstant c\nrelation (- (neg (/ 1 A)) (+ (/ (^ x 2) 3) c))\nsingle 0\navoid solution 1 0\nfactor (/ 1 (^ A 2))\nclaim equal\nend\n"},
+        {0, "-inf +inf", "equation (- B (* x (^ A 2)))\nconstant c\nrelation (- (neg (/ 1 A)) (+ (/ (^ x 2) 2) c))\nsingle 0\navoid solution 1 0\nfactor (/ 2 (^ A 2))\nclaim equal\nend\n"},
+        {0, "-inf +inf", "equation (- B (* x (^ A 2)))\nconstant c\nrelation (- (neg (/ 1 A)) (+ (/ (^ x 2) 2) c))\nsingle 1\navoid solution 1 0\nfactor (/ 1 (^ A 2))\nclaim equal\nend\n"},
+        {0, "-inf +inf", "equation (- B (* x (^ A 2)))\nconstant c\nrelation (- (neg (/ 1 A)) (+ (/ (^ x 2) 2) c))\nsingle 0\nsingle 1\navoid solution 1 0\nfactor (/ 1 (^ A 2))\nclaim equal\nend\n"},
+        /* y y' = -x: y = 0 non è esclusa, perché la relazione vi è regolare. */
+        {1, "-inf +inf", "equation (- (* A B) (neg x))\nconstant c\nrelation (- (+ (^ x 2) (^ A 2)) c)\nfactor 2\nclaim equal\nend\n"},
+        {1, "-1 1", "equation (- (* A B) (neg x))\ninitial 0 2\nrelation (- (+ (^ x 2) (^ A 2)) 4)\nfactor 2\nclaim equal\nend\n"},
+        {0, "-1 1", "equation (- (* A B) (neg x))\ninitial 0 2\nrelation (- (+ (^ x 2) (^ A 2)) 5)\nfactor 2\nclaim equal\nend\n"},
+        /* y' = x / y: su y = 0 l'equazione non è definita. */
+        {1, "-inf +inf", "equation (- B (/ x A))\nconstant c\nrelation (- (^ A 2) (+ (^ x 2) c))\navoid undefined 0\nfactor (* 2 A)\nclaim equal\nend\n"},
+        {0, "-inf +inf", "equation (- B (/ x A))\nconstant c\nrelation (- (^ A 2) (+ (^ x 2) c))\nfactor (* 2 A)\nclaim equal\nend\n"},
+        /* y y' = 1: nessuna soluzione tocca y = 0. */
+        {1, "-inf +inf", "equation (- (* A B) 1)\nconstant c\nrelation (- (^ A 2) (+ (* 2 x) c))\navoid missed 0\nfactor 2\nclaim equal\nend\n"},
+        {1, "-inf +inf", "equation (- (* A B) 1)\nconstant c\nrelation (- (^ A 2) (+ (* 2 x) c))\nfactor 2\nclaim equal\nend\n"},
+        /* y' = 0 con (y - 1)^2 = c: il fattore si annulla su una soluzione. */
+        {1, "-inf +inf", "equation (- B 0)\nconstant c\nrelation (- (^ (- A 1) 2) c)\nfactor (* 2 (- A 1))\nzero 1\nclaim equal\nend\n"},
+        {0, "-inf +inf", "equation (- B 0)\nconstant c\nrelation (- (^ (- A 1) 2) c)\nfactor (* 2 (- A 1))\nclaim equal\nend\n"},
+        {0, "-inf +inf", "equation (- B 0)\nconstant c\nrelation (- (^ (- A x) 2) c)\nfactor (* 2 (- A x))\nzero x\nclaim equal\nend\n"},
+        /* y' = y (1 - y), con il prodotto e con i logaritmi. */
+        {1, "-inf +inf", "equation (- B (* A (- 1 A)))\nconstant c\nrelation (- (/ A (- A 1)) (* c (exp x)))\nsingle 0\nsingle 1\navoid solution 1 0\navoid solution 2 1\nfactor (/ (neg 1) (* (exp x) (^ (- A 1) 2)))\nclaim equal\nend\n"},
+        {1, "-inf +inf", "equation (- B (* A (- 1 A)))\nconstant c\nrelation (- (/ A (- A 1)) (* c (exp x)))\nsingle 1\navoid solution 1 1\nfactor (/ (neg 1) (* (exp x) (^ (- A 1) 2)))\nclaim equal\nend\n"},
+        {1, "-inf +inf", "equation (- B (* A (- 1 A)))\nconstant c\nrelation (- (- (lnabs A) (lnabs (- A 1))) (+ x c))\nsingle 0\nsingle 1\navoid solution 1 0\navoid solution 2 1\nfactor (/ 1 (* A (- 1 A)))\nclaim equal\nend\n"},
+        {0, "-inf +inf", "equation (- B (* A (- 1 A)))\nconstant c\nrelation (- (- (lnabs A) (lnabs (- A 1))) (+ x c))\nsingle 1\navoid solution 0 0\navoid solution 1 1\nfactor (/ 1 (* A (- 1 A)))\nclaim equal\nend\n"},
+        /* Le confutazioni: una soluzione che manca, una funzione di troppo. */
+        {1, "-inf +inf", "equation (- B (* A (- 1 A)))\nconstant c\nrelation (- (/ A (- A 1)) (* c (exp x)))\nsingle 0\navoid solution 1 1\nclaim not-equal\ncurve 1\napart 0\nmeets 1 0\nend\n"},
+        {0, "-inf +inf", "equation (- B (* A (- 1 A)))\nconstant c\nrelation (- (/ A (- A 1)) (* c (exp x)))\nsingle 1\navoid solution 1 1\nclaim not-equal\ncurve 1\napart 0\nmeets 1 0\nend\n"},
+        {1, "-inf +inf", "equation (- B (* A (- 1 A)))\nconstant c\nrelation (- (/ A (- A 1)) (* c (exp (* 2 x))))\nsingle 1\navoid solution 1 1\nclaim not-equal\ncurve (/ (exp x) (+ 1 (exp x)))\napart 0\nmoves 0 1\nend\n"},
+        {0, "-inf +inf", "equation (- B (* A (- 1 A)))\nconstant c\nrelation (- (/ A (- A 1)) (* c (exp x)))\nsingle 1\navoid solution 1 1\nclaim not-equal\ncurve (/ (exp x) (+ 1 (exp x)))\napart 0\nmoves 0 1\nend\n"},
+        {1, "-inf +inf", "equation (- B (* A (- 1 A)))\nconstant c\nrelation (- (/ A (- A 1)) (* c (exp x)))\nsingle 1\nsingle x\navoid solution 1 1\nclaim not-equal\nspurious 2 3 1\nend\n"},
+        {0, "-inf +inf", "equation (- B (* A (- 1 A)))\nconstant c\nrelation (- (/ A (- A 1)) (* c (exp x)))\nsingle 1\nsingle x\navoid solution 1 1\nclaim not-equal\nspurious 1 3 0\nend\n"},
+        {0, "-inf +inf", "equation (- B (* A (- 1 A)))\nconstant c\nrelation (- (/ A (- A 1)) (* c (exp x)))\nsingle 1\nsingle x\navoid solution 1 1\nclaim not-equal\nspurious 2 3 2\nend\n"},
+        /* (2 x y + 1) + (x^2 + 3 y^2) y' = 0, esatta. */
+        {1, "-inf +inf", "equation (- (+ (+ (* (* 2 x) A) 1) (* (+ (^ x 2) (* 3 (^ A 2))) B)) 0)\nconstant c\nrelation (- (+ (+ (* (^ x 2) A) x) (^ A 3)) c)\nfactor 1\nclaim equal\nend\n"},
+        {0, "-inf +inf", "equation (- (+ (+ (* (* 2 x) A) 1) (* (+ (^ x 2) (* 3 (^ A 2))) B)) 0)\nconstant c\nrelation (- (+ (+ (* (^ x 2) A) x) (^ A 2)) c)\nfactor 1\nclaim equal\nend\n"},
+        /* y' = sqrt(y): da 0 partono molte soluzioni, e il certificato non basta. */
+        {0, "0 +inf", "equation (- B (root 2 A))\nconstant c\nrelation (- (* 2 (root 2 A)) (+ x c))\nsingle 0\navoid solution 1 0\nfactor (/ 1 (root 2 A))\nclaim equal\nend\n"},
+        /* Relazioni di terzo grado, dove il coefficiente di y' o il denominatore non si annulla. */
+        {1, "-inf +inf", "equation (- (* B (+ 1 (^ A 2))) 1)\nconstant c\nrelation (- (+ A (/ (^ A 3) 3)) (+ x c))\nfactor 1\nclaim equal\nend\n"},
+        {1, "-inf +inf", "equation (- B (/ 1 (+ (+ (^ A 2) A) 1)))\nconstant c\nrelation (- (+ (+ (/ (^ A 3) 3) (/ (^ A 2) 2)) A) (+ x c))\nfactor (+ (+ (^ A 2) A) 1)\nclaim equal\nend\n"},
+        /* y' = 1 / (y^2 - 1): due curve da escludere. */
+        {0, "-inf +inf", "equation (- B (/ 1 (- (^ A 2) 1)))\nconstant c\nrelation (- (- (/ (^ A 3) 3) A) (+ x c))\nfactor (- (^ A 2) 1)\nclaim equal\nend\n"},
+        {1, "-inf +inf", "equation (- B (/ 1 (- (^ A 2) 1)))\nconstant c\nrelation (- (- (/ (^ A 3) 3) A) (+ x c))\navoid undefined 1\navoid undefined (neg 1)\nfactor (- (^ A 2) 1)\nclaim equal\nend\n"},
+        /* Una relazione senza la costante, e una curva y = 1 / x. */
+        {0, "-inf +inf", "equation (- B (/ x A))\nconstant c\nrelation (- (^ A 2) (^ x 2))\navoid undefined 0\nfactor (* 2 A)\nclaim equal\nend\n"},
+        {1, "0 +inf", "equation (- (- B (/ 1 (- (* x A) 1))) (neg (/ A x)))\nconstant c\nrelation (- (- (/ (^ (* x A) 2) 2) (* x A)) (+ (/ (^ x 2) 2) c))\navoid undefined (/ 1 x)\nfactor (* x (- (* x A) 1))\nclaim equal\nend\n"},
+        /* Il fattore ha un polo su una soluzione lungo cui la relazione è costante. */
+        {1, "0 +inf", "equation (- (+ (* (^ x 4) (^ A 4)) (* (* (^ x 5) (^ A 3)) B)) 0)\nconstant c\nrelation (- (* x A) c)\nfactor (/ 1 (* (^ x 4) (^ A 3)))\nzero 0\nclaim equal\nend\n"},
+        {0, "0 +inf", "equation (- (+ (* (^ x 4) (^ A 4)) (* (* (^ x 5) (^ A 3)) B)) 0)\nconstant c\nrelation (- (* x A) c)\nfactor (/ 1 (* (^ x 4) (^ A 3)))\nclaim equal\nend\n"},
+        {1, "-inf +inf", "equation (- (+ (^ (+ x A) 2) (* (^ (+ x A) 2) B)) 0)\nconstant c\nrelation (- (+ x A) c)\nfactor (/ 1 (^ (+ x A) 2))\nzero (neg x)\nclaim equal\nend\n"},
+        {0, "-inf +inf", "equation (- (+ (^ (+ x A) 2) (* (^ (+ x A) 2) B)) 0)\nconstant c\nrelation (- (+ x A) c)\nfactor (/ 1 (^ (+ x A) 2))\nzero 0\nclaim equal\nend\n"},
+        /* y (y' - 1) = 0: y - x non è costante lungo la soluzione y = 0. */
+        {0, "-inf +inf", "equation (- (* A (- B 1)) 0)\nconstant c\nrelation (- (- A x) c)\nfactor (/ 1 A)\nzero 0\nclaim equal\nend\n"},
+        {0, "-inf +inf", "equation (- (* A (- B 1)) 0)\nconstant c\nrelation (- (- A x) c)\nfactor (/ 1 A)\nclaim equal\nend\n"},
+        {0, "-inf +inf", "equation (- (* A (- B 1)) 0)\nconstant c\nrelation (- (- A x) c)\nsingle 0\navoid solution 1 0\nfactor (/ 1 A)\nclaim equal\nend\n"},
+        /* y' = y, y(0) = 2: la relazione y - 2 e^x vale solo lungo quella soluzione. */
+        {1, "-inf +inf", "equation (- B A)\ninitial 0 2\nrelation (- A (* 2 (exp x)))\nfactor 1\ncofactor 1\nclaim equal\nend\n"},
+        {0, "-inf +inf", "equation (- B A)\ninitial 0 2\nrelation (- A (* 2 (exp x)))\nfactor 1\nclaim equal\nend\n"},
+        {0, "-inf +inf", "equation (- B A)\ninitial 0 2\nrelation (- A (* 2 (exp x)))\nfactor 1\ncofactor 2\nclaim equal\nend\n"},
+        {0, "-inf +inf", "equation (- B A)\ninitial 0 2\nrelation (- A (* 3 (exp x)))\nfactor 1\ncofactor 1\nclaim equal\nend\n"},
+        {0, "-inf +inf", "equation (- B A)\nconstant c\nrelation (- A (* c (exp x)))\nfactor 1\ncofactor 1\nclaim equal\nend\n"},
+        /* Un cofattore che non è definito in un punto dell'intervallo. */
+        {0, "-inf +inf", "equation (- B 0)\ninitial 1 1\nrelation (- (* x (- A 1)) 0)\nfactor x\ncofactor (/ 1 x)\nclaim equal\nend\n"},
+        {1, "0 +inf", "equation (- B 0)\ninitial 1 1\nrelation (- (* x (- A 1)) 0)\nfactor x\ncofactor (/ 1 x)\nclaim equal\nend\n"},
+        {1, "-inf +inf", "equation (- B 0)\ninitial 0 1\nrelation (- (^ (- A 1) 2) 0)\nfactor (* 2 (- A 1))\nzero 1\nclaim equal\nend\n"},
+        /* La curva y = -2 x - 5 incrocia in (-1, -3) quella dove l'equazione non è definita: è una
+         * soluzione per x > -1, non su tutta la retta. */
+        {1, "-inf +inf", "equation (- B (/ (- (+ (neg (* 6 x)) A) 3) (- (- (* 2 x) A) 1)))\nconstant c\nrelation (- (* (^ (+ (+ (* 2 x) A) 5) 4) (- (* 3 x) A)) c)\navoid undefined (- (* 2 x) 1)\nfactor (* (* 5 (^ (+ (+ (* 2 x) A) 5) 3)) (- (- (* 2 x) A) 1))\nzero (neg (+ (* 2 x) 5))\nclaim equal\nend\n"},
+        {0, "-inf +inf", "equation (- B (/ (- (+ (neg (* 6 x)) A) 3) (- (- (* 2 x) A) 1)))\nconstant c\nrelation (- (* (^ (+ (+ (* 2 x) A) 5) 4) (- (* 3 x) A)) c)\navoid undefined (- (* 2 x) 1)\nfactor (* (* 5 (^ (+ (+ (* 2 x) A) 5) 3)) (- (- (* 2 x) A) 1))\nclaim equal\nend\n"},
+        {0, "-inf +inf", "equation (- B (/ (- (+ (neg (* 6 x)) A) 3) (- (- (* 2 x) A) 1)))\nconstant c\nrelation (- (* (^ (+ (+ (* 2 x) A) 5) 4) (- (* 3 x) A)) c)\nfactor (* (* 5 (^ (+ (+ (* 2 x) A) 5) 3)) (- (- (* 2 x) A) 1))\nzero (neg (+ (* 2 x) 5))\nclaim equal\nend\n"},
+        {0, "-inf +inf", "equation (- B (/ (- (+ (neg (* 6 x)) A) 3) (- (- (* 2 x) A) 1)))\nconstant c\nrelation (- (* (^ (+ (+ (* 2 x) A) 5) 4) (- (* 3 x) A)) c)\navoid undefined (- (* 2 x) 1)\nfactor (* (* 5 (^ (+ (+ (* 2 x) A) 5) 3)) (- (- (* 2 x) A) 1))\nzero (neg (+ (* 2 x) 4))\nclaim equal\nend\n"},
+        {0, "-inf +inf", "equation (- B (/ (- (+ (neg (* 6 x)) A) 3) (- (- (* 2 x) A) 1)))\nconstant c\nrelation (- (* (^ (+ (+ (* 2 x) A) 5) 4) (- (* 3 x) A)) c)\nsingle (neg (+ (* 2 x) 5))\navoid undefined (- (* 2 x) 1)\nfactor (* (* 5 (^ (+ (+ (* 2 x) A) 5) 3)) (- (- (* 2 x) A) 1))\nzero (neg (+ (* 2 x) 5))\nclaim equal\nend\n"},
+        {1, "-1 +inf", "equation (- B (/ (- (+ (neg (* 6 x)) A) 3) (- (- (* 2 x) A) 1)))\nconstant c\nrelation (- (* (^ (+ (+ (* 2 x) A) 5) 4) (- (* 3 x) A)) c)\nsingle (neg (+ (* 2 x) 5))\navoid undefined (- (* 2 x) 1)\nfactor (* (* 5 (^ (+ (+ (* 2 x) A) 5) 3)) (- (- (* 2 x) A) 1))\nzero (neg (+ (* 2 x) 5))\nclaim equal\nend\n"},
+        {0, "-inf +inf", "equation (- B (/ (- (+ (neg (* 6 x)) A) 3) (- (- (* 2 x) A) 1)))\nconstant c\nrelation (- (* (^ (+ (+ (* 2 x) A) 5) 4) (- (* 3 x) A)) c)\navoid undefined (- (* 2 x) 1)\navoid solution 0 (neg (+ (* 2 x) 5))\nfactor (* (* 5 (^ (+ (+ (* 2 x) A) 5) 3)) (- (- (* 2 x) A) 1))\nclaim equal\nend\n"},
+        /* y' ln|y| + x^2 y = 0: ln|y| non è definito su y = 0, ma lo è su y = 1. */
+        {1, "-inf +inf", "equation (- (+ (* B (lnabs A)) (* (^ x 2) A)) 0)\nconstant c\nrelation (- (/ (^ (lnabs A) 2) 2) (+ (neg (/ (^ x 3) 3)) c))\navoid undefined 0\nfactor (/ 1 A)\nclaim equal\nend\n"},
+        {0, "-inf +inf", "equation (- (+ (* B (lnabs A)) (* (^ x 2) A)) 0)\nconstant c\nrelation (- (/ (^ (lnabs A) 2) 2) (+ (neg (/ (^ x 3) 3)) c))\navoid undefined 1\nfactor (/ 1 A)\nclaim equal\nend\n"},
+        {0, "-inf +inf", "equation (- (+ (* B (lnabs A)) (* (^ x 2) A)) 0)\nconstant c\nrelation (- (/ (^ (lnabs A) 2) 2) (+ (neg (/ (^ x 3) 3)) c))\nsingle 0\navoid solution 1 0\nfactor (/ 1 A)\nclaim equal\nend\n"},
+        {0, "-inf +inf", "equation (- (+ (* B (lnabs A)) (* (^ x 2) A)) 0)\nconstant c\nrelation (- (/ (^ (lnabs A) 2) 2) (+ (neg (/ (^ x 3) 3)) c))\nfactor (/ 1 A)\nclaim equal\nend\n"},
+        /* Una potenza la cui base non si calcola: qui il controllo leggeva un numero mai scritto. */
+        {0, "-inf +inf", "equation (- B (^ A (/ 3 2)))\nconstant c\nrelation (- (neg (/ 2 (root 2 A))) (+ x c))\nsingle 0\navoid solution 1 0\nfactor (/ 1 (^ A (/ 3 2)))\nclaim equal\nend\n"},
+    };
+    int passed = 1;
+    for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
+        char text[1024];
+        const char *why = "", *at = text;
+        snprintf(text, sizeof text, "certificate ode-implicit\nvariable x\nunknown A B\ninterval %s\n%s", cases[i].interval, cases[i].body);
+        if ((ck_check(&at, &why, 200000) == CK_ACCEPTED) != cases[i].accepted) {
+            fprintf(stderr, "Unexpected implicit verdict %zu: %s (%s)\n", i, cases[i].body, why);
+            passed = 0;
+        }
+    }
+
+    /* 596f. La sorgente è scritta in esadecimale; cambiandone un pezzo il
+     * certificato non deve più valere, se il pezzo cambia ciò che si afferma. */
+    static const char child[] = "certificate ode-implicit\nvariable x\nunknown A B\ninterval -inf +inf\nequation (- B (* A (- 1 A)))\nconstant c\n"
+                                "relation (- A (* (* c (- A 1)) (exp x)))\nsingle 1\navoid solution 1 1\nfactor (/ (neg 1) (* (exp x) (^ (- A 1) 2)))\nclaim equal\nend\n";
+    static const char source[] = "\\displaystyle \\{y \\in C^{1}(\\mathbb{R}) \\mid \\forall x \\in \\mathbb{R}\\ (y' = y(1 - y))\\} = \\{x \\mapsto 1\\} \\cup "
+                                 "\\{y \\in C^{1}(\\mathbb{R}) \\mid \\exists c \\in \\mathbb{R}\\ \\forall x \\in \\mathbb{R}\\ (y \\ne 1 \\land y = c(y - 1)e^{x})\\}";
+    static const struct { const char *from, *to; int accepted; } swap[] = {
+        {"", "", 1}, {"y(1 - y)", "y(x)(1 - y)", 1}, {"y(1 - y)", "y \\cdot (1 - y)", 1},
+        /* Una parentesi senza l'incognita dopo l'incognita può essere un argomento. */
+        {"y(1 - y)", "y(1 - x)", 0}, {"y' = y(1 - y)", "y' = y(y - 1)", 0}, {"y' = y(1 - y)", "y'(x) = y(1 - y(x))", 1},
+        {"x \\mapsto 1", "x \\mapsto 0", 0}, {"\\{x \\mapsto 1\\} \\cup ", "", 0}, {"x \\mapsto 1\\}", "x \\mapsto 1\\} \\cup \\{x \\mapsto 0\\}", 0},
+        {"y \\ne 1 \\land ", "", 0}, {"y \\ne 1", "y \\ne 0", 0}, {"y = c(y - 1)", "y = c(y + 1)", 0}, {"y = c(y - 1)", "y = 2c(y - 1)", 0},
+        {"\\exists c \\in \\mathbb{R}", "\\exists c \\in \\mathbb{Z}", 0}, {"\\exists c \\in \\mathbb{R}\\ ", "", 0}, {"C^{1}(\\mathbb{R})", "C^{1}((0, 1))", 0}, {"C^{1}", "C^{2}", 0},
+        {"\\} = ", "\\} \\subseteq ", 0}, {"\\cup", "\\cap", 0}, {"\\land y = c", "\\lor y = c", 0}, {"(y' = y(1 - y))", "(y' = y(1 - y)) \\land y(0) = 1", 0}};
+    for (size_t i = 0; i < sizeof swap / sizeof *swap; i++) {
+        char written[512], text[2048], *out = text;
+        const char *cut = strstr(source, swap[i].from), *why = "", *at = text;
+        if (!cut) return 1;
+        snprintf(written, sizeof written, "%.*s%s%s", (int)(cut - source), source, swap[i].to, cut + strlen(swap[i].from));
+        out += snprintf(out, sizeof text, "certificate ode-implicit-source\nversion 1\nsource %zu ", strlen(written));
+        for (const char *p = written; *p; p++) out += snprintf(out, 3, "%02x", (unsigned char)*p);
+        snprintf(out, sizeof text - (size_t)(out - text), "\nanswer 0 -\n%send\n", child);
+        if ((ck_check(&at, &why, 200000) == CK_ACCEPTED) != swap[i].accepted) {
+            fprintf(stderr, "Unexpected implicit binding verdict: %s -> %s (%s)\n", swap[i].from, swap[i].to, why);
             passed = 0;
         }
     }
@@ -275043,6 +275257,7 @@ static const Test tests[] = {
     {"checker/test_ode_series_initial_certificates", CHECKER_ONLY, IN_CHECKER(test_ode_series_initial_certificates)},
     {"checker/test_ode_domain_sign_certificates_dq", CHECKER_ONLY, IN_CHECKER(test_ode_domain_sign_certificates_dq)},
     {"checker/test_ode_system_certificates_dq", CHECKER_ONLY, IN_CHECKER(test_ode_system_certificates_dq)},
+    {"checker/test_ode_implicit_certificates_dq", CHECKER_ONLY, IN_CHECKER(test_ode_implicit_certificates_dq)},
     {"checker/test_ode_parameter_certificates", CHECKER_ONLY, IN_CHECKER(test_ode_parameter_certificates)},
     {"checker/test_exact_root_certificates", CHECKER_ONLY, IN_CHECKER(test_exact_root_certificates)},
     {"checker/test_fourier_coefficient_certificates", CHECKER_ONLY, IN_CHECKER(test_fourier_coefficient_certificates)},
@@ -275193,6 +275408,11 @@ static const Test tests[] = {
     {"differential_equations/test_ode_systems_unseen_dq", WITH_ENGINE, IN_ENGINE(test_ode_systems_unseen_dq)},
     {"differential_equations/test_ode_systems_false_dq", WITH_ENGINE, IN_ENGINE(test_ode_systems_false_dq)},
     {"differential_equations/test_ode_systems_open_dq", WITH_ENGINE, IN_ENGINE(test_ode_systems_open_dq)},
+    {"differential_equations/test_ode_book_implicit_dq", WITH_ENGINE, IN_ENGINE(test_ode_book_implicit_dq)},
+    {"differential_equations/test_ode_book_nonlinear_initial_dq", WITH_ENGINE, IN_ENGINE(test_ode_book_nonlinear_initial_dq)},
+    {"differential_equations/test_ode_implicit_unseen_dq", WITH_ENGINE, IN_ENGINE(test_ode_implicit_unseen_dq)},
+    {"differential_equations/test_ode_implicit_false_dq", WITH_ENGINE, IN_ENGINE(test_ode_implicit_false_dq)},
+    {"differential_equations/test_ode_implicit_open_dq", WITH_ENGINE, IN_ENGINE(test_ode_implicit_open_dq)},
     {"differential_equations/test_ode_parameter", WITH_ENGINE, IN_ENGINE(test_ode_parameter)},
     {"differential_equations/test_ode_solution_figures", WITH_ENGINE, IN_ENGINE(test_ode_solution_figures)},
     {"differential_equations/test_ode_unseen", WITH_ENGINE, IN_ENGINE(test_ode_unseen)},
