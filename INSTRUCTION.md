@@ -13730,6 +13730,49 @@ recursion with an equals sign. The checker (certificate `recursive-bound`) reads
 statement again, and checks every identity on its own, or that the numbers satisfy
 each hypothesis at every index and not the conclusion.
 
+### 5.47e Linear stability: moduli on half planes and discs, zeros of a polynomial
+
+Chapter 455 decides whether a rational function keeps its modulus under 1 on a half
+plane or a disc of the complex plane, and whether the zeros of a polynomial stay in
+such a region. These are the questions about the test equation `y' = \lambda y`:
+A-stability, the region of an explicit method, the root condition of a method with
+more steps.
+
+~~~latex
+\forall z \in \mathbb{C}\ (\operatorname{Re}(z) \le 0 \implies |\frac{12+6z+z^{2}}{12-6z+z^{2}}| \le 1)
+\forall h \in \mathbb{R}_{>0}\ \forall \lambda \in \mathbb{C}\ (\operatorname{Re}(\lambda) < 0 \implies |\frac{1}{1-h\lambda}| < 1)
+\forall w \in \mathbb{C}\ (\frac{3}{2}w^{2}-2w+\frac{1}{2} = 0 \implies |w| \le 1 \land (|w| = 1 \implies 3w-2 \ne 0))
+\forall z, w \in \mathbb{C}\ (\frac{3}{2}w^{2}-2w+\frac{1}{2} = zw^{2} \land \operatorname{Re}(z) \le 0 \implies |w| \le 1)
+\forall y \in \mathbb{R}\ (|y| \le 2\sqrt{2} \implies |1+iy-\frac{y^{2}}{2}-\frac{iy^{3}}{6}+\frac{y^{4}}{24}| \le 1)
+~~~
+
+All five are `PROVED`. `|1+z+\frac{z^{2}}{2}| \le 1` for `\operatorname{Re}(z) \le 0` is
+`FALSE`, with a point `z`.
+
+**The letters** are one or two complex letters under `\forall`, or one real letter. A
+step `h \in \mathbb{R}_{>0}` may stand beside a complex letter if it occurs only in
+their product: `h\lambda` is then any complex number.
+
+**The relations** compare two moduli, a modulus and a number, or two real numbers:
+`\operatorname{Re}(\ldots)`, `\operatorname{Im}(\ldots)`, or a real letter. `=` and
+`\ne` also compare two complex numbers. The terms are polynomials and quotients with
+rational coefficients, `i` and one square root of a natural number. Hypotheses are
+joined by `\land`; the conclusion may be a conjunction, an implication or an
+equivalence in parentheses. With two letters, one hypothesis must be an equation of
+degree 1 in one of them, which removes that letter.
+
+**What a verdict means.** A comparison `|a_{1}z+a_{0}| \le |b_{1}z+b_{0}|` is a disc, the
+outside of a disc or a half plane, and a change of variable turns it into
+`\operatorname{Re}(w) \le 0`. The zeros of a polynomial in the region are counted
+exactly on the boundary, with a Sturm chain. If the quotient has no pole in the closed
+region, also at infinity, its modulus is largest on the boundary, where the
+difference of the squared moduli is a real polynomial with an exact sign. `PROVED`
+also says that no divisor vanishes where the hypotheses hold: a divisor of the
+conclusion on the region, a divisor of a hypothesis where the other hypotheses hold.
+For `FALSE` the answer is a point, or the count of the zeros. The checker (certificate
+`linear-stability`) reads the statement again and repeats the counts, or evaluates the
+point, with its own arithmetic.
+
 ### 5.48 Fourier analysis
 
 Fourier coefficients, Fourier series and the sums they give are written
@@ -14210,6 +14253,9 @@ expected verdict is `UNSUPPORTED` or `NOT PROVED`.
   a divisor that may vanish are outside chapter 454. The search has a fixed budget of work:
   the bound `|\prod_{k=0}^{n-1} (1+d_{k})-1| \le \frac{nu}{1-nu}` for `nu < 1` is true
   and stays `NOT PROVED`, while the one with `(1+u)^{n}-1` is `PROVED`.
+- **Linear stability** (section 5.47e) reads one or two complex letters, and one square
+  root in the whole statement. A sum of moduli, a disjunction, and two letters without
+  an equation of degree 1 in one of them are outside chapter 455.
 - **Equivalent writings** (section 4.5) cover only the steps listed there.
   The absolute value of an expression that is not affine, or that may be
   undefined, is not split into cases; a non-strict condition such as

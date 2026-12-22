@@ -2136,6 +2136,7 @@
  *  452. L'errore di una formula, per ogni funzione.
  *  453. L'ordine di un metodo, per ogni funzione.
  *  454. Le maggiorazioni ricorsive.
+ *  455. La stabilità lineare.
  *  322. Assiomi di una topologia per classi di cardinalità.
  *  323. Eliminazione polinomiale con vincoli di segno.
  *  324. Relazioni fra palle aperte in spazi metrici.
@@ -183047,6 +183048,965 @@ done:
     return status;
 }
 /* =============================================================================
+ * 455. LA STABILITÀ LINEARE
+ * =============================================================================
+ *
+ * IL TEOREMA di un certificato "linear-stability" accettato: l'enunciato scritto
+ * in source è vero, o falso, come dice answer. L'enunciato parla di ogni numero
+ * complesso z (o di una coppia z, w legata da un'equazione, o di ogni z reale, e
+ * di ogni passo h > 0) e confronta moduli e parti reali di funzioni razionali, o
+ * dice dove stanno gli zeri di un polinomio. Con "true" ogni divisore scritto è
+ * diverso da zero dove valgono le ipotesi.
+ *
+ * Il certificato dice solo la strada; i conti sono finiti e si fanno qui.
+ *
+ *   route point   dà un numero per ogni lettera complessa (h = 1): le ipotesi di
+ *                 una delle implicazioni valgono, la tesi no, e i divisori non
+ *                 sono zero. È un controesempio.
+ *   route region  prova ogni implicazione con 1-4.
+ *   route zeros   una implicazione P(z) = 0 \implies ... è falsa per il conteggio
+ *                 completo di 2.
+ *
+ * 1. |a_{1}z+a_{0}| \le |b_{1}z+b_{0}|, con a_{1}b_{0} \ne a_{0}b_{1}, è la regione
+ *    \operatorname{Re} w \le 0 per z = M_{0}(w)/M_{1}(w), dove
+ *        M_{0} = (b_{0}-a_{0}) + (b_{0}+a_{0})w,
+ *        M_{1} = (a_{1}-b_{1}) - (a_{1}+b_{1})w.
+ *    Infatti il quoziente dei due lati è t = (1+w)/(1-w), e |t| \le 1 equivale a
+ *    \operatorname{Re} w \le 0. La trasformazione è biunivoca sulla sfera
+ *    complessa, cioè sul piano con il punto \infty.
+ *
+ * 2. Zeri di p con \operatorname{Re} w < 0. Si divide p(iy) per il primo
+ *    coefficiente e si scrive U(y) + iV(y); U ha grado m, V meno. Il massimo comun
+ *    divisore reale g di U e V raccoglie gli zeri sull'asse, che sono le radici
+ *    reali di g, e le coppie simmetriche rispetto all'asse, una metà per lato. Per
+ *    U/g + iV/g, che non si annulla su y reale, l'argomento lungo la retta cresce
+ *    di \pi per ogni zero a sinistra e cala di \pi per ogni zero a destra; la
+ *    catena di Sturm di U/g e V/g perde da -\infty a +\infty tanti cambi di segno
+ *    quanti sono gli zeri a destra meno quelli a sinistra. Quindi quelli a
+ *    sinistra sono (m' - perdita)/2.
+ *
+ * 3. |A| \le |B| in una regione: tolto il fattore comune, se B non si annulla nella
+ *    regione chiusa della sfera, A/B è continua lì e analitica dentro; se
+ *    |B|^{2}-|A|^{2} \ge 0 in ogni punto del bordo, |A/B| \le 1 ovunque (massimo
+ *    modulo). Se A/B non è costante, dentro la regione vale <. Per una
+ *    intersezione di regioni il bordo sta nell'unione dei bordi, nei punti che
+ *    appartengono alle altre regioni chiuse.
+ *
+ * 4. Il segno di un polinomio reale su una retta: tra due radici consecutive di
+ *    tutti i polinomi in gioco i segni non cambiano, e nelle radici si leggono
+ *    contando gli zeri comuni.
+ *
+ * I numeri sono a + b\sqrt{d} + i(c + e\sqrt{d}) con lo stesso d.
+ */
+enum { CK_NU_ST_DEGREE=48, CK_NU_ST_ATOMS=24, CK_NU_ST_HYPS=8, CK_NU_ST_CLAUSES=10, CK_NU_ST_BOTTOMS=6, CK_NU_ST_ROOTS=64, CK_NU_ST_FACTS=12, CK_NU_ST_WORK=40000000 };
+/* Le indeterminate: le due lettere complesse, il passo, l'unità immaginaria e
+ * \sqrt{d}. */
+enum { CK_NU_ST_Z, CK_NU_ST_W, CK_NU_ST_H, CK_NU_ST_I, CK_NU_ST_S };
+
+/* p[0] + p[1]\sqrt{d} + i(p[2] + p[3]\sqrt{d}). */
+typedef struct { CkNum p[4]; } CkNuPoint;
+/* Un polinomio di grado n, -1 se è zero. */
+typedef struct { int n; CkNuPoint c[CK_NU_ST_DEGREE+1]; } CkNuLine;
+/* Un'espressione num/den; kind 1 il suo modulo, 2 la sua parte reale. */
+typedef struct { CkPoly num, den; int kind; } CkNuTerm;
+/* Una relazione: 'e' a = 0, 'n' a \ne 0, 'm' il segno di |b|^{2}-|a|^{2} è in
+ * mask (1 negativo, 2 zero, 4 positivo), 'r' lo stesso per la parte reale di a/b;
+ * 't' sempre vera, 'f' mai. bottom: i divisori scritti nella relazione. */
+typedef struct { int kind, mask, bottoms; CkPoly a, b, bottom[CK_NU_ST_BOTTOMS]; } CkNuFact;
+typedef struct { int hyp[CK_NU_ST_HYPS], hyps, goal; } CkNuImplication;
+/* Una relazione in una lettera sola; round: è una regione, e map è 1. */
+typedef struct { int kind, mask, round; CkNuLine a, b, map[2]; } CkNuPlace;
+typedef struct { int n; CkNuLine p[CK_NU_ST_DEGREE+2]; } CkNuSigns;
+/* Una radice reale in (lo,hi), o in lo se lo = hi. */
+typedef struct { CkNum lo, hi; } CkNuGap;
+
+/* L'enunciato. code: i nomi delle lettere; out: la lettera eliminata, uguale a
+ * ratio[0]/ratio[1], o -1; v: quella che resta. */
+typedef struct {
+    CkLaSource scan;
+    int d, code[3], real, bars, depth, v, out;
+    long long work;
+    CkPoly bottom[CK_NU_ST_BOTTOMS], ratio[2]; int bottoms;
+    CkNuFact fact[CK_NU_ST_ATOMS]; int facts;
+    CkNuImplication rule[CK_NU_ST_CLAUSES]; int rules;
+} CkNuRegion;
+
+/* 455a. I NUMERI E I POLINOMI. */
+
+static CkNuPoint ck_nu_st_real(CkNum a) { CkNum o=ck_num_int(0);return (CkNuPoint){{a,o,o,o}}; }
+static CkNuPoint ck_nu_st_whole(long long n) { return ck_nu_st_real(ck_num_int(n)); }
+static CkNuPoint ck_nu_st_add(CkNuPoint a,CkNuPoint b,int minus) { for (int k=0;k<4;k++) a.p[k]=minus?ck_fz_sub(a.p[k],b.p[k]):ck_num_add(a.p[k],b.p[k]);return a; }
+static CkNuPoint ck_nu_st_mul(CkNuRegion *q,CkNuPoint a,CkNuPoint b) {
+    CkNuPoint r=ck_nu_st_whole(0);
+    if (++q->work>CK_NU_ST_WORK && ck_status==CK_ACCEPTED) ck_unsupported("the zeros need more work than the budget allows");
+    /* L'elemento k è (\sqrt{d})^{k mod 2} i^{k/2}. */
+    for (int i=0;i<4;i++) if (!ck_num_is_zero(a.p[i])) for (int j=0;j<4;j++) if (!ck_num_is_zero(b.p[j])) {
+        CkNum t=ck_num_mul(a.p[i],b.p[j]);
+        if (i&j&1) t=ck_num_mul(t,ck_num_int(q->d));
+        if (i&j&2) t=ck_num_neg(t);
+        r.p[i^j]=ck_num_add(r.p[i^j],t);
+    }
+    return r;
+}
+static int ck_nu_st_null(CkNuPoint a) { int ok=1;for (int k=0;k<4;k++) ok&=ck_num_is_zero(a.p[k]);return ok; }
+static CkNuPoint ck_nu_st_bar(CkNuPoint a) { a.p[2]=ck_num_neg(a.p[2]);a.p[3]=ck_num_neg(a.p[3]);return a; }
+/* Il segno della parte reale a + b\sqrt{d}, con d non quadrato. */
+static int ck_nu_st_sign(const CkNuRegion *q,CkNuPoint x) {
+    int a=ck_num_sign(x.p[0]),b=ck_num_sign(x.p[1]);
+    if (a*b>=0) return a?a:b;
+    return ck_num_cmp(ck_num_mul(x.p[0],x.p[0]),ck_num_mul(ck_num_int(q->d),ck_num_mul(x.p[1],x.p[1])))>0?a:b;
+}
+static CkNuPoint ck_nu_st_inv(CkNuRegion *q,CkNuPoint x) {
+    CkNuPoint bar=ck_nu_st_bar(x),size=ck_nu_st_mul(q,x,bar),other=size;
+    other.p[1]=ck_num_neg(other.p[1]);
+    CkNum norm=ck_nu_st_mul(q,size,other).p[0];
+    if (ck_num_is_zero(norm)) { if (ck_status==CK_ACCEPTED) ck_reject("a division by zero in the count of the zeros");return x; }
+    return ck_nu_st_mul(q,ck_nu_st_mul(q,bar,other),ck_nu_st_real(ck_num_inv(norm)));
+}
+
+static CkNuLine ck_nu_st_cut(CkNuLine p) { while (p.n>=0 && ck_nu_st_null(p.c[p.n])) p.n--;return p; }
+static CkNuLine ck_nu_st_flat(CkNuPoint x) { CkNuLine p;p.n=0;p.c[0]=x;return ck_nu_st_cut(p); }
+static CkNuLine ck_nu_st_scale(CkNuRegion *q,CkNuLine p,CkNuPoint k) { for (int i=0;i<=p.n;i++) p.c[i]=ck_nu_st_mul(q,p.c[i],k);return ck_nu_st_cut(p); }
+static CkNuLine ck_nu_st_plus(CkNuLine a,const CkNuLine *b,int minus) {
+    while (a.n<b->n) a.c[++a.n]=ck_nu_st_whole(0);
+    for (int i=0;i<=b->n;i++) a.c[i]=ck_nu_st_add(a.c[i],b->c[i],minus);
+    return ck_nu_st_cut(a);
+}
+static CkNuLine ck_nu_st_times(CkNuRegion *q,const CkNuLine *a,const CkNuLine *b) {
+    CkNuLine r;
+    r.n=-1;
+    if (a->n<0 || b->n<0) return r;
+    if (a->n+b->n>CK_NU_ST_DEGREE) { if (ck_status==CK_ACCEPTED) ck_unsupported("a polynomial of the region has a high degree");return r; }
+    while (r.n<a->n+b->n) r.c[++r.n]=ck_nu_st_whole(0);
+    for (int i=0;i<=a->n;i++) for (int j=0;j<=b->n;j++) r.c[i+j]=ck_nu_st_add(r.c[i+j],ck_nu_st_mul(q,a->c[i],b->c[j]),0);
+    return ck_nu_st_cut(r);
+}
+/* Il resto di a diviso b \ne 0, e il quoziente in ratio. */
+static CkNuLine ck_nu_st_rest(CkNuRegion *q,CkNuLine a,const CkNuLine *b,CkNuLine *ratio) {
+    CkNuLine r;
+    CkNuPoint lead=ck_nu_st_inv(q,b->c[b->n]);
+    r.n=-1;
+    while (r.n<a.n-b->n) r.c[++r.n]=ck_nu_st_whole(0);
+    while (a.n>=b->n && ck_status==CK_ACCEPTED) {
+        int up=a.n-b->n;
+        CkNuPoint k=ck_nu_st_mul(q,a.c[a.n],lead);
+        r.c[up]=k;
+        for (int j=0;j<=b->n;j++) a.c[up+j]=ck_nu_st_add(a.c[up+j],ck_nu_st_mul(q,k,b->c[j]),1);
+        a=ck_nu_st_cut(a);
+    }
+    if (ratio) *ratio=r;
+    return a;
+}
+static CkNuLine ck_nu_st_unit(CkNuRegion *q,CkNuLine p) { return p.n<0?p:ck_nu_st_scale(q,p,ck_nu_st_inv(q,p.c[p.n])); }
+static CkNuLine ck_nu_st_common(CkNuRegion *q,CkNuLine a,CkNuLine b) {
+    while (b.n>=0 && ck_status==CK_ACCEPTED) { CkNuLine r=ck_nu_st_unit(q,ck_nu_st_rest(q,a,&b,NULL));a=b;b=r; }
+    return ck_nu_st_unit(q,a);
+}
+static CkNuLine ck_nu_st_quotient(CkNuRegion *q,CkNuLine a,const CkNuLine *b) { CkNuLine r;(void)ck_nu_st_rest(q,a,b,&r);return r; }
+static CkNuLine ck_nu_st_slope(const CkNuLine *p) {
+    CkNuLine r;
+    r.n=-1;
+    for (int i=1;i<=p->n;i++) { r.c[++r.n]=p->c[i];for (int k=0;k<4;k++) r.c[r.n].p[k]=ck_num_mul(r.c[r.n].p[k],ck_num_int(i)); }
+    return r;
+}
+static CkNuPoint ck_nu_st_at(CkNuRegion *q,const CkNuLine *p,CkNuPoint x) {
+    CkNuPoint r=ck_nu_st_whole(0);
+    for (int i=p->n;i>=0;i--) r=ck_nu_st_add(ck_nu_st_mul(q,r,x),p->c[i],0);
+    return r;
+}
+/* p(iy). */
+static CkNuLine ck_nu_st_axis(CkNuRegion *q,CkNuLine p) {
+    CkNuPoint i=ck_nu_st_whole(0),k=ck_nu_st_whole(1);
+    i.p[2]=ck_num_int(1);
+    for (int j=0;j<=p.n;j++,k=ck_nu_st_mul(q,k,i)) p.c[j]=ck_nu_st_mul(q,p.c[j],k);
+    return p;
+}
+/* |p(iy)|^{2}. */
+static CkNuLine ck_nu_st_size(CkNuRegion *q,CkNuLine p) {
+    CkNuLine a=ck_nu_st_axis(q,p),b=a;
+    for (int j=0;j<=b.n;j++) b.c[j]=ck_nu_st_bar(b.c[j]);
+    return ck_nu_st_times(q,&a,&b);
+}
+
+/* 455b. GLI ZERI REALI. */
+
+static void ck_nu_st_sturm(CkNuRegion *q,CkNuLine a,CkNuLine b,CkNuSigns *s) {
+    s->n=0;s->p[s->n++]=a;
+    while (b.n>=0 && ck_status==CK_ACCEPTED && s->n<CK_NU_ST_DEGREE+2) {
+        s->p[s->n++]=b;
+        CkNuLine r=ck_nu_st_rest(q,a,&b,NULL);
+        /* Il resto cambia segno; dividere per |c| > 0 non conta. */
+        if (r.n>=0) { CkNuPoint k=ck_nu_st_inv(q,r.c[r.n]);r=ck_nu_st_scale(q,r,ck_nu_st_sign(q,k)>0?ck_nu_st_add(ck_nu_st_whole(0),k,1):k); }
+        a=b;b=r;
+    }
+}
+/* I cambi di segno in x, o a \pm\infty se side = \pm 1. */
+static int ck_nu_st_turns(CkNuRegion *q,const CkNuSigns *s,int side,CkNum x) {
+    int before=0,turns=0;
+    for (int i=0;i<s->n;i++) {
+        int now=side?ck_nu_st_sign(q,s->p[i].c[s->p[i].n]):ck_nu_st_sign(q,ck_nu_st_at(q,s->p+i,ck_nu_st_real(x)));
+        if (side<0 && s->p[i].n%2) now=-now;
+        if (now && before && now!=before) turns++;
+        if (now) before=now;
+    }
+    return turns;
+}
+static int ck_nu_st_lost(CkNuRegion *q,const CkNuSigns *s) { return ck_nu_st_turns(q,s,-1,ck_num_int(0))-ck_nu_st_turns(q,s,1,ck_num_int(0)); }
+static int ck_nu_st_root_at(CkNuRegion *q,const CkNuSigns *s,CkNum x) { return ck_nu_st_null(ck_nu_st_at(q,s->p,ck_nu_st_real(x))); }
+/* Isola le radici di s->p[0], semplici, tra lo e hi, che non lo sono. */
+static void ck_nu_st_isolate(CkNuRegion *q,const CkNuSigns *s,CkNum lo,CkNum hi,CkNuGap *gap,int *count) {
+    int here=ck_status==CK_ACCEPTED?ck_nu_st_turns(q,s,0,lo)-ck_nu_st_turns(q,s,0,hi):0;
+    if (here<=0) return;
+    if (*count==CK_NU_ST_ROOTS) { ck_unsupported("too many real zeros");return; }
+    if (here==1) { gap[(*count)++]=(CkNuGap){lo,hi};return; }
+    CkNum half=ck_num_make(1,2),mid=ck_num_mul(ck_num_add(lo,hi),half),step=ck_num_mul(ck_fz_sub(hi,lo),half),left=mid,right=mid;
+    int exact=ck_nu_st_root_at(q,s,mid);
+    while (exact && ck_status==CK_ACCEPTED) {
+        step=ck_num_mul(step,half);left=ck_fz_sub(mid,step);right=ck_num_add(mid,step);
+        if (!ck_nu_st_root_at(q,s,left) && !ck_nu_st_root_at(q,s,right) && ck_nu_st_turns(q,s,0,left)-ck_nu_st_turns(q,s,0,right)==1) break;
+    }
+    ck_nu_st_isolate(q,s,lo,left,gap,count);
+    if (exact) { if (*count<CK_NU_ST_ROOTS) gap[(*count)++]=(CkNuGap){mid,mid}; else ck_unsupported("too many real zeros"); }
+    ck_nu_st_isolate(q,s,right,hi,gap,count);
+}
+static int ck_nu_st_real_zeros(CkNuRegion *q,const CkNuLine *p) {
+    if (p->n<1) return 0;
+    CkNuSigns *s=malloc(sizeof *s);
+    if (!s) { ck_unsupported("insufficient memory for the zeros");return 0; }
+    ck_nu_st_sturm(q,*p,ck_nu_st_slope(p),s);
+    int count=ck_nu_st_lost(q,s);
+    free(s);
+    return count;
+}
+/* Vero se in ogni y reale dove f[0], ..., f[n-2] hanno un segno di mask anche
+ * f[n-1] lo ha (4). */
+static int ck_nu_st_everywhere(CkNuRegion *q,const CkNuLine *f,const int *mask,int n) {
+    CkNuLine all=ck_nu_st_flat(ck_nu_st_whole(1));
+    for (int i=0;i<n;i++) if (f[i].n>0) {
+        /* Le radici di f[i], una volta sola, e senza quelle già raccolte. */
+        CkNuLine g=ck_nu_st_common(q,f[i],ck_nu_st_slope(f+i)),s=ck_nu_st_quotient(q,f[i],&g);
+        g=ck_nu_st_common(q,s,all);s=ck_nu_st_quotient(q,s,&g);
+        all=ck_nu_st_unit(q,ck_nu_st_times(q,&all,&s));
+    }
+    CkNuSigns *s=malloc(sizeof *s);
+    CkNuGap *gap=malloc(CK_NU_ST_ROOTS*sizeof *gap);
+    unsigned char *fits=malloc(2*CK_NU_ST_ROOTS+1),*holds=malloc(2*CK_NU_ST_ROOTS+1);
+    int count=0,ok=s && gap && fits && holds;
+    if (!ok) ck_unsupported("insufficient memory for the zeros");
+    if (ok && all.n>0) {
+        /* |x| \le 1 + max|c_{k}| per un polinomio con primo coefficiente 1. */
+        CkNum far=ck_num_int(2);
+        for (int i=0;i<all.n;i++) far=ck_num_add(far,ck_num_add(ck_fz_abs(all.c[i].p[0]),ck_num_mul(ck_num_int(q->d),ck_fz_abs(all.c[i].p[1]))));
+        far=ck_num_add(ck_num_floor(far),ck_num_int(1));
+        ck_nu_st_sturm(q,all,ck_nu_st_slope(&all),s);
+        ck_nu_st_isolate(q,s,ck_num_neg(far),far,gap,&count);
+    }
+    for (int c=0;c<=2*count && ok;c++) fits[c]=holds[c]=1;
+    for (int i=0;i<n && ok && ck_status==CK_ACCEPTED;i++) {
+        if (f[i].n>0) ck_nu_st_sturm(q,f[i],ck_nu_st_slope(f+i),s);
+        for (int c=0;c<=2*count;c++) {
+            const CkNuGap *g=gap+c/2;
+            /* Un punto della cella: c pari è l'intervallo prima della radice c/2. */
+            CkNum x=ck_num_int(0);
+            int zero=0;
+            if (c&1) {
+                x=g->lo;
+                zero=f[i].n>0 && ck_num_cmp(g->lo,g->hi) && ck_nu_st_turns(q,s,0,g->lo)!=ck_nu_st_turns(q,s,0,g->hi);
+            } else if (count) {
+                const CkNuGap *l=c?g-1:NULL,*r=c<2*count?g:NULL;
+                if (l && ck_num_cmp(l->lo,l->hi)) x=l->hi;
+                else if (r && ck_num_cmp(r->lo,r->hi)) x=r->lo;
+                else if (l && r) x=ck_num_mul(ck_num_add(l->hi,r->lo),ck_num_make(1,2));
+                else x=l?ck_num_add(l->hi,ck_num_int(1)):ck_fz_sub(r->lo,ck_num_int(1));
+            }
+            int sign=zero || f[i].n<0?0:ck_nu_st_sign(q,ck_nu_st_at(q,f+i,ck_nu_st_real(x))),good=((sign<0?1:sign?4:2)&mask[i])!=0;
+            if (i<n-1) fits[c]=fits[c] && good; else holds[c]=(unsigned char)good;
+        }
+    }
+    for (int c=0;c<=2*count && ok;c++) ok=!fits[c] || holds[c];
+    free(s);free(gap);free(fits);free(holds);
+    return ok && ck_status==CK_ACCEPTED;
+}
+
+/* 455c. LE REGIONI. */
+
+/* p(M_{0}/M_{1}) M_{1}^{n}. */
+static CkNuLine ck_nu_st_carry(CkNuRegion *q,const CkNuLine *p,int n,const CkNuLine map[2]) {
+    CkNuLine sum,power=ck_nu_st_flat(ck_nu_st_whole(1));
+    sum.n=-1;
+    for (int k=n;k>=0;k--) {
+        sum=ck_nu_st_times(q,&sum,map);
+        if (k<=p->n) { CkNuLine t=ck_nu_st_scale(q,power,p->c[k]);sum=ck_nu_st_plus(sum,&t,0); }
+        if (k) power=ck_nu_st_times(q,&power,map+1);
+    }
+    return sum;
+}
+static void ck_nu_st_swap(CkNuPlace *f) { CkNuLine t=f->a;f->a=f->b;f->b=t;f->mask=(f->mask&2)|(f->mask&1?4:0)|(f->mask&4?1:0); }
+/* Riconosce una regione (1), con i lati in modo che sia |a| \le |b|, < o =. */
+static void ck_nu_st_round(CkNuRegion *q,CkNuPlace *f) {
+    CkNuPoint o=ck_nu_st_whole(0),c[4];
+    f->round=0;
+    if (f->kind!='m' || f->a.n>1 || f->b.n>1 || f->mask==5) return;
+    if (f->mask&1) ck_nu_st_swap(f);
+    for (int k=0;k<4;k++) { const CkNuLine *p=k&2?&f->b:&f->a;c[k]=(k&1)<=p->n?p->c[k&1]:o; }
+    if (ck_nu_st_null(ck_nu_st_add(ck_nu_st_mul(q,c[1],c[2]),ck_nu_st_mul(q,c[0],c[3]),1))) return;
+    f->round=1;
+    f->map[0].n=f->map[1].n=1;
+    f->map[0].c[0]=ck_nu_st_add(c[2],c[0],1);f->map[0].c[1]=ck_nu_st_add(c[2],c[0],0);
+    f->map[1].c[0]=ck_nu_st_add(c[1],c[3],1);f->map[1].c[1]=ck_nu_st_add(o,ck_nu_st_add(c[1],c[3],0),1);
+    f->map[0]=ck_nu_st_cut(f->map[0]);f->map[1]=ck_nu_st_cut(f->map[1]);
+}
+/* Gli zeri di p, letto di grado n, in |a| < |b|, o con closed in |a| \le |b| (2).
+ * Il punto w = \infty sta sul bordo, ed è uno zero se il grado cala. */
+static int ck_nu_st_zeros(CkNuRegion *q,const CkNuLine *p,int n,const CkNuPlace *f,int closed) {
+    CkNuLine w=ck_nu_st_carry(q,p,n,f->map),u,v;
+    if (ck_status!=CK_ACCEPTED || w.n<0) return -1;
+    int lost=n-w.n,axis=0;
+    w=ck_nu_st_unit(q,ck_nu_st_axis(q,w));
+    u=v=w;
+    for (int k=0;k<=w.n;k++) { u.c[k].p[2]=u.c[k].p[3]=ck_num_int(0);v.c[k]=ck_nu_st_whole(0);v.c[k].p[0]=w.c[k].p[2];v.c[k].p[1]=w.c[k].p[3]; }
+    u=ck_nu_st_cut(u);v=ck_nu_st_cut(v);
+    CkNuLine g=ck_nu_st_common(q,u,v);
+    for (CkNuLine r=g;r.n>0 && ck_status==CK_ACCEPTED;r=ck_nu_st_common(q,r,ck_nu_st_slope(&r))) axis+=ck_nu_st_real_zeros(q,&r);
+    u=ck_nu_st_quotient(q,u,&g);v=ck_nu_st_quotient(q,v,&g);
+    CkNuSigns *s=malloc(sizeof *s);
+    if (!s) { ck_unsupported("insufficient memory for the zeros");return -1; }
+    ck_nu_st_sturm(q,u,v,s);
+    int left=(u.n-ck_nu_st_lost(q,s))/2+(g.n-axis)/2;
+    free(s);
+    return ck_status!=CK_ACCEPTED?-1:closed?left+axis+lost:left;
+}
+/* Il polinomio che dà il segno di f sul bordo di on, e il suo segno in w = \infty. */
+static CkNuLine ck_nu_st_edge(CkNuRegion *q,const CkNuPlace *f,const CkNuPlace *on,int n,int *far) {
+    CkNuLine a=ck_nu_st_size(q,ck_nu_st_carry(q,&f->a,n,on->map)),r=a;
+    if (f->kind=='m') { r=ck_nu_st_size(q,ck_nu_st_carry(q,&f->b,n,on->map));r=ck_nu_st_plus(r,&a,1); }
+    int sign=r.n==2*n && ck_status==CK_ACCEPTED?ck_nu_st_sign(q,r.c[r.n]):0;
+    *far=sign<0?1:sign?4:2;
+    return r;
+}
+/* Vero se sul bordo di place[on] goal ha un segno di want dove valgono le altre
+ * relazioni: nelle regioni chiuse della sfera (sphere), o come sono scritte e
+ * con z diverso da \infty. */
+static int ck_nu_st_border(CkNuRegion *q,const CkNuPlace *place,int places,int on,const CkNuPlace *goal,int want,int sphere) {
+    CkNuLine *f=malloc((size_t)(places+2)*sizeof *f);
+    int mask[CK_NU_ST_FACTS+3],far,n=0,inside=1;
+    if (!f) { ck_unsupported("insufficient memory for the border");return 0; }
+    for (int i=0;i<places;i++) if (i!=on && (!sphere || place[i].kind=='m')) {
+        int top=place[i].a.n;
+        if (place[i].kind=='m' && place[i].b.n>top) top=place[i].b.n;
+        f[n]=ck_nu_st_edge(q,place+i,place+on,top<0?0:top,&far);
+        mask[n]=place[i].kind=='n'?4:place[i].kind=='e'?2:place[i].mask|(sphere?2:0);
+        inside=inside && (far&mask[n++]);
+    }
+    if (!sphere) {
+        CkNuPlace finite={.kind='n'};
+        finite.a=ck_nu_st_flat(ck_nu_st_whole(1));
+        f[n]=ck_nu_st_edge(q,&finite,place+on,1,&far);mask[n]=4;
+        inside=inside && (far&mask[n++]);
+    }
+    int top=goal->kind=='m' && goal->b.n>goal->a.n?goal->b.n:goal->a.n;
+    f[n]=ck_nu_st_edge(q,goal,place+on,top<0?0:top,&far);mask[n++]=want;
+    int ok=ck_status==CK_ACCEPTED && (!inside || (far&want)) && ck_nu_st_everywhere(q,f,mask,n);
+    free(f);
+    return ok;
+}
+
+/* 455d. LE IMPLICAZIONI. */
+
+/* 1 se p non ha zeri dove valgono le relazioni, 0 se ne ha, -1 se non si sa. */
+static int ck_nu_st_free(CkNuRegion *q,CkNuLine p,const CkNuPlace *place,int places) {
+    int regions=0,curve=-1,more=0;
+    for (int i=0;i<places;i++) {
+        const CkNuPlace *f=place+i;
+        if (f->kind=='n') for (CkNuLine g;p.n>0 && ck_status==CK_ACCEPTED && (g=ck_nu_st_common(q,p,f->a)).n>0;) p=ck_nu_st_quotient(q,p,&g);
+        else if (f->kind=='e') p=ck_nu_st_common(q,p,f->a);
+        else if (!f->round) more=1;
+        else if (f->mask==2) curve=i;
+        else regions++;
+    }
+    if (ck_status!=CK_ACCEPTED || p.n<0) return -1;
+    if (!p.n) return 1;
+    if (curve>=0) {
+        CkNuPlace goal={.kind='n'};
+        goal.a=p;
+        return ck_nu_st_border(q,place,places,curve,&goal,4,0)?1:more || ck_status!=CK_ACCEPTED?-1:0;
+    }
+    for (int i=0;i<places;i++) if (place[i].round) {
+        int count=ck_nu_st_zeros(q,&p,p.n,place+i,place[i].mask==6);
+        if (!count) return 1;
+        if (count>0 && regions==1 && !more) return 0;
+    }
+    return regions || more?-1:0;
+}
+/* |a| \le |b|, o < se goal.mask è 4, nelle regioni date (3). */
+static int ck_nu_st_modulus(CkNuRegion *q,const CkNuPlace *place,int places,CkNuPlace goal) {
+    CkNuLine g=ck_nu_st_common(q,goal.a,goal.b);
+    if (g.n<0) return 0;
+    goal.a=ck_nu_st_quotient(q,goal.a,&g);goal.b=ck_nu_st_quotient(q,goal.b,&g);
+    int n=goal.a.n>goal.b.n?goal.a.n:goal.b.n,poles=1,ok=1;
+    for (int i=0;i<places && poles;i++) if (place[i].round) poles=ck_nu_st_zeros(q,&goal.b,n,place+i,1)!=0;
+    if (poles) return 0;
+    for (int i=0;i<places && ok;i++) if (place[i].round) ok=ck_nu_st_border(q,place,places,i,&goal,6,1);
+    if (!ok || goal.mask!=4) return ok;
+    if (ck_nu_st_free(q,g,place,places)!=1) return 0;
+    if (!n) {
+        CkNuLine a=ck_nu_st_size(q,goal.a),b=ck_nu_st_size(q,goal.b);
+        b=ck_nu_st_plus(b,&a,1);
+        return b.n==0 && ck_nu_st_sign(q,b.c[0])>0;
+    }
+    for (int i=0;i<places && ok;i++) if (place[i].round && place[i].mask==6) ok=ck_nu_st_border(q,place,places,i,&goal,4,0);
+    return ok;
+}
+static int ck_nu_st_implied(CkNuRegion *q,CkNuPlace *place,int places,CkNuPlace goal);
+/* Le relazioni con la negazione di goal non lasciano zeri di p, o implicano to. */
+static int ck_nu_st_otherwise(CkNuRegion *q,CkNuPlace *place,int places,const CkNuPlace *goal,const CkNuLine *p,const CkNuPlace *to) {
+    int not=7^goal->mask,sure=1;
+    if (places>=CK_NU_ST_FACTS || ck_status!=CK_ACCEPTED) return -1;
+    for (int k=0;k<(not==5?2:1);k++) {
+        place[places]=*goal;
+        place[places].mask=not==5?(k?4:1):not;
+        ck_nu_st_round(q,place+places);
+        int r=p?ck_nu_st_free(q,*p,place,places+1):ck_nu_st_implied(q,place,places+1,*to);
+        if (!r) return 0;
+        if (r<0) sure=0;
+    }
+    return sure?1:-1;
+}
+/* 1 se le relazioni implicano goal, 0 se no, -1 se non si sa. */
+static int ck_nu_st_implied(CkNuRegion *q,CkNuPlace *place,int places,CkNuPlace goal) {
+    int equation=-1,curve=-1,other=-1,others=0,regions=0;
+    for (int i=0;i<places;i++) {
+        if (place[i].kind=='e' && equation<0) equation=i;
+        else if (place[i].kind=='e') { place[equation].a=ck_nu_st_common(q,place[equation].a,place[i].a);place[i--]=place[--places]; }
+        else if (place[i].kind=='m' && !place[i].round) { other=i;others++; }
+        else if (place[i].kind=='m' && place[i].mask==2) curve=i;
+        else regions+=place[i].kind=='m';
+    }
+    if (ck_status!=CK_ACCEPTED) return -1;
+    if (goal.kind=='n') return ck_nu_st_free(q,goal.a,place,places);
+    if (goal.kind!='m') return -1;
+    if (equation>=0) {
+        CkNuLine p=place[equation].a;
+        place[equation]=place[places-1];
+        return goal.round?ck_nu_st_otherwise(q,place,places-1,&goal,&p,NULL):-1;
+    }
+    if (curve>=0) return ck_nu_st_border(q,place,places,curve,&goal,goal.mask,0)?1:-1;
+    if (others==1 && goal.round) {
+        CkNuPlace to=place[other];
+        to.mask=7^to.mask;
+        place[other]=place[places-1];
+        ck_nu_st_round(q,&to);
+        return to.mask==5?-1:ck_nu_st_otherwise(q,place,places-1,&goal,NULL,&to);
+    }
+    if (others || !regions || goal.mask==5) return -1;
+    int all=1;
+    for (int side=0;side<2 && all;side++) {
+        CkNuPlace g=goal;
+        if (goal.mask==2) g.mask=side?3:6; else if (side) break;
+        if (g.mask&1) ck_nu_st_swap(&g);
+        all=ck_nu_st_modulus(q,place,places,g);
+    }
+    return all?1:-1;
+}
+
+/* 455e. LA LETTURA. */
+
+static CkNuTerm ck_nu_st_no(void) {
+    if (ck_status==CK_ACCEPTED) ck_reject("the statement is not about moduli and zeros on a region");
+    return (CkNuTerm){ck_poly_number(ck_num_int(0)),ck_poly_number(ck_num_int(1)),0};
+}
+/* Il prodotto, con i^{2} = -1 e \sqrt{d}^{2} = d. */
+static CkPoly ck_nu_st_join(const CkNuRegion *q,CkPoly a,CkPoly b) {
+    CkPoly p=ck_poly_mul(a,b),r=ck_poly_number(ck_num_int(0));
+    for (int k=0;k<p.count;k++) {
+        CkTerm *t=ck_alloc(sizeof *t);
+        *t=p.term[k];
+        for (;t->e[CK_NU_ST_I]>1;t->e[CK_NU_ST_I]-=2) t->coef=ck_num_neg(t->coef);
+        for (;t->e[CK_NU_ST_S]>1;t->e[CK_NU_ST_S]-=2) t->coef=ck_num_mul(t->coef,ck_num_int(q->d));
+        r=ck_poly_add(r,(CkPoly){1,t},0);
+    }
+    return r;
+}
+static CkNuTerm ck_nu_st_plain(CkPoly p) { return (CkNuTerm){p,ck_poly_number(ck_num_int(1)),0}; }
+/* Il valore di un polinomio senza lettere complesse e senza passo. */
+static int ck_nu_st_fixed(CkPoly p,CkNuPoint *out) {
+    *out=ck_nu_st_whole(0);
+    for (int k=0;k<p.count;k++) {
+        const CkTerm *t=p.term+k;
+        if (t->e[CK_NU_ST_Z] || t->e[CK_NU_ST_W] || t->e[CK_NU_ST_H]) return 0;
+        out->p[2*t->e[CK_NU_ST_I]+t->e[CK_NU_ST_S]]=t->coef;
+    }
+    return 1;
+}
+/* Il segno di un numero reale: -1, 0, 1; 2 se non è un numero reale. */
+static int ck_nu_st_known(const CkNuRegion *q,CkNuTerm a) {
+    CkNuPoint n,d;
+    if (a.kind || !ck_nu_st_fixed(a.num,&n) || !ck_nu_st_fixed(a.den,&d)) return 2;
+    for (int k=2;k<4;k++) if (!ck_num_is_zero(n.p[k]) || !ck_num_is_zero(d.p[k])) return 2;
+    return ck_nu_st_sign(q,n)*ck_nu_st_sign(q,d);
+}
+static CkNuTerm ck_nu_st_ratio(CkNuRegion *q,CkNuTerm a,CkNuTerm b) {
+    CkNuPoint value;
+    int known=ck_nu_st_known(q,b),top=ck_nu_st_known(q,a);
+    if (ck_status!=CK_ACCEPTED || !b.num.count || b.kind==2 || (a.kind==2 && (known==2 || b.kind)) || (a.kind==1 && !b.kind && known!=1) || (!a.kind && b.kind && (top==2 || top<0))) return ck_nu_st_no();
+    if (!ck_nu_st_fixed(b.num,&value)) {
+        if (q->bottoms==CK_NU_ST_BOTTOMS) return ck_nu_st_no();
+        q->bottom[q->bottoms++]=b.num;
+    }
+    return (CkNuTerm){ck_nu_st_join(q,a.num,b.den),ck_nu_st_join(q,a.den,b.num),a.kind?a.kind:b.kind};
+}
+static CkNuTerm ck_nu_st_product(CkNuRegion *q,CkNuTerm a,CkNuTerm b) {
+    if (ck_status!=CK_ACCEPTED || (a.kind==2 && b.kind) || (b.kind==2 && a.kind)) return ck_nu_st_no();
+    if (a.kind!=b.kind) {
+        int known=ck_nu_st_known(q,a.kind?b:a);
+        if (known==2 || (known<0 && (a.kind|b.kind)==1)) return ck_nu_st_no();
+    }
+    return (CkNuTerm){ck_nu_st_join(q,a.num,b.num),ck_nu_st_join(q,a.den,b.den),a.kind|b.kind};
+}
+static CkNuTerm ck_nu_st_sum(CkNuRegion *q,CkNuTerm a,CkNuTerm b,int minus) {
+    if (ck_status!=CK_ACCEPTED || a.kind==1 || b.kind==1 || (a.kind!=b.kind && ck_nu_st_known(q,a.kind?b:a)==2)) return ck_nu_st_no();
+    return (CkNuTerm){ck_poly_add(ck_nu_st_join(q,a.num,b.den),ck_nu_st_join(q,b.num,a.den),minus),ck_nu_st_join(q,a.den,b.den),a.kind|b.kind};
+}
+static CkNuTerm ck_nu_st_expression(CkNuRegion *q);
+/* Un'espressione tra from e to, senza una parte reale o un modulo intorno. */
+static CkNuTerm ck_nu_st_between(CkNuRegion *q,const char *from,const char *to) {
+    if (!ck_la_take(&q->scan,from)) return ck_nu_st_no();
+    CkNuTerm a=ck_nu_st_expression(q);
+    return ck_la_take(&q->scan,to)?a:ck_nu_st_no();
+}
+static CkNuTerm ck_nu_st_factor(CkNuRegion *q) {
+    CkLaSource *s=&q->scan;
+    CkNuTerm a;
+    int n,part=0;
+    ck_la_space(s);
+    if (ck_status!=CK_ACCEPTED || ++q->depth>64) return ck_nu_st_no();
+    if (isdigit((unsigned char)*s->at)) {
+        CkNum v=ck_num_int(0);
+        while (isdigit((unsigned char)*s->at)) v=ck_num_add(ck_num_mul(v,ck_num_int(10)),ck_num_int(*s->at++-'0'));
+        a=ck_nu_st_plain(ck_poly_number(v));
+    } else if (ck_la_take(s,"\\frac")) { a=ck_nu_st_between(q,"{","}");a=ck_nu_st_ratio(q,a,ck_nu_st_between(q,"{","}")); }
+    else if (ck_la_take(s,"\\sqrt")) {
+        int k=1;
+        if (!ck_la_take(s,"{") || !ck_nu_integer(s,&n) || !ck_la_take(s,"}")) return ck_nu_st_no();
+        for (int p=2;p*p<=n;p++) for (;n%(p*p)==0;n/=p*p) k*=p;
+        a=ck_nu_st_plain(ck_poly_number(ck_num_int(k)));
+        if (n>1) {
+            if (q->d && q->d!=n) return ck_nu_st_no();
+            q->d=n;
+            a.num=ck_poly_mul(a.num,ck_poly_variable(CK_NU_ST_S));
+        }
+    } else if (*s->at=='(') a=ck_nu_st_between(q,"(",")");
+    else if (*s->at=='|' && !q->bars) {
+        q->bars=1;a=ck_nu_st_between(q,"|","|");q->bars=0;
+        if (a.kind) return ck_nu_st_no();
+        a.kind=1;
+    } else if ((part=ck_la_take(s,"\\operatorname{Re}")?1:ck_la_take(s,"\\operatorname{Im}")?2:0)) {
+        a=ck_nu_st_between(q,"(",")");
+        if (a.kind) return ck_nu_st_no();
+        if (part==2) a.num=ck_poly_add(ck_poly_number(ck_num_int(0)),ck_nu_st_join(q,a.num,ck_poly_variable(CK_NU_ST_I)),1);
+        a.kind=2;
+    } else {
+        int name=ck_nu_ef_name(s),v=0;
+        while (v<3 && (!name || q->code[v]!=name)) v++;
+        if (v==3 && name!='i') return ck_nu_st_no();
+        a=ck_nu_st_plain(ck_poly_variable(v<3?v:CK_NU_ST_I));
+    }
+    if (ck_la_take(s,"^")) {
+        int braces=ck_la_take(s,"{");
+        if (!ck_nu_integer(s,&n) || n>CK_NU_ST_DEGREE/2 || (braces && !ck_la_take(s,"}")) || a.kind==2) return ck_nu_st_no();
+        CkNuTerm r=ck_nu_st_plain(ck_poly_number(ck_num_int(1)));
+        for (r.kind=a.kind;n>0;n--) r=ck_nu_st_product(q,r,a);
+        a=r;
+    }
+    q->depth--;
+    return a;
+}
+static CkNuTerm ck_nu_st_factors(CkNuRegion *q) {
+    CkLaSource *s=&q->scan;
+    CkNuTerm a=ck_nu_st_factor(q);
+    while (ck_status==CK_ACCEPTED) {
+        int over=ck_la_take(s,"/");
+        if (!over && !ck_la_take(s,"\\cdot")) {
+            CkLaSource look=*s;
+            ck_la_space(&look);
+            if (*look.at!='(' && !(*look.at=='|' && !q->bars) && !ck_la_command_at(look.at,"\\frac") && !ck_la_command_at(look.at,"\\sqrt") && !ck_la_command_at(look.at,"\\operatorname") && !ck_nu_ef_name(&look)) break;
+        }
+        CkNuTerm b=ck_nu_st_factor(q);
+        a=over?ck_nu_st_ratio(q,a,b):ck_nu_st_product(q,a,b);
+    }
+    return a;
+}
+static CkNuTerm ck_nu_st_expression(CkNuRegion *q) {
+    CkLaSource *s=&q->scan;
+    CkNuTerm a=ck_nu_st_plain(ck_poly_number(ck_num_int(0)));
+    int minus=ck_la_take(s,"-"),first=!minus;
+    if (first) (void)ck_la_take(s,"+");
+    do {
+        CkNuTerm b=ck_nu_st_factors(q);
+        a=first?b:ck_nu_st_sum(q,a,b,minus);
+        first=0;
+        minus=ck_la_take(s,"-");
+    } while (ck_status==CK_ACCEPTED && (minus || ck_la_take(s,"+")));
+    return a;
+}
+static int ck_nu_st_relation(CkLaSource *s) {
+    static const struct { const char *word; int mask; } sign[]={{"\\le",6},{"\\leq",6},{"\\ge",3},{"\\geq",3},{"\\ne",5},{"\\neq",5},{"<",4},{">",1},{"=",2}};
+    for (size_t i=0;i<sizeof sign/sizeof *sign;i++) if (ck_la_take(s,sign[i].word)) return sign[i].mask;
+    return 0;
+}
+/* La relazione l mask r, con i divisori raccolti finora. */
+static int ck_nu_st_record(CkNuRegion *q,CkNuTerm l,CkNuTerm r,int mask) {
+    CkNuFact f={.mask=mask,.bottoms=q->bottoms};
+    CkPoly left=ck_nu_st_join(q,l.num,r.den),right=ck_nu_st_join(q,r.num,l.den);
+    int plain=!l.kind && !r.kind;
+    if (ck_status!=CK_ACCEPTED || q->facts==CK_NU_ST_ATOMS) return 0;
+    if (plain && (mask==2 || mask==5)) { f.kind=mask==2?'e':'n';f.a=ck_poly_add(left,right,1); }
+    else if (l.kind==1 || r.kind==1) {
+        int known=l.kind==1?r.kind==1?1:ck_nu_st_known(q,r):ck_nu_st_known(q,l);
+        if (known==2 || known<0) return 0;
+        f.kind='m';f.a=left;f.b=right;
+    } else {
+        /* Un ordine tra numeri reali: la parte reale di destra meno sinistra. Se
+         * non sono scritti come parti reali, la lettera deve essere reale. */
+        CkNuTerm t=ck_nu_st_sum(q,r,l,1);
+        if (plain && (!q->real || ck_poly_uses(l.num,CK_NU_ST_I) || ck_poly_uses(l.den,CK_NU_ST_I) || ck_poly_uses(r.num,CK_NU_ST_I) || ck_poly_uses(r.den,CK_NU_ST_I))) return 0;
+        f.kind='r';f.a=t.num;f.b=t.den;
+    }
+    memcpy(f.bottom,q->bottom,sizeof f.bottom);
+    q->fact[q->facts++]=f;
+    return ck_status==CK_ACCEPTED;
+}
+/* Una catena di relazioni; i loro posti in list. */
+static int ck_nu_st_chain(CkNuRegion *q,int *list,int *count) {
+    int any=0;
+    q->bottoms=0;
+    CkNuTerm l=ck_nu_st_expression(q);
+    for (int mask;ck_status==CK_ACCEPTED && (mask=ck_nu_st_relation(&q->scan));any=1) {
+        CkNuTerm r=ck_nu_st_expression(q);
+        if (*count==CK_NU_ST_ATOMS || !ck_nu_st_record(q,l,r,mask)) return 0;
+        list[(*count)++]=q->facts-1;
+        l=r;
+    }
+    return any && ck_status==CK_ACCEPTED;
+}
+/* La parola word nel gruppo che comincia in p, fuori dalle sue parentesi. */
+static const char *ck_nu_st_ahead(const char *p,const char *word) {
+    for (int depth=0;*p;p++) {
+        if (strchr("({",*p)) depth++;
+        if (strchr(")}",*p) && --depth<0) return NULL;
+        if (!depth && *p=='\\' && ck_la_command_at(p,word)) return p;
+    }
+    return NULL;
+}
+/* Vero se la parentesi che comincia in p racchiude relazioni e non un numero. */
+static int ck_nu_st_grouped(const char *p) {
+    int depth=0,relation=0;
+    if (*p!='(') return 0;
+    do {
+        if (*p=='(') depth++;
+        if (*p==')') depth--;
+        if (strchr("<>=",*p)) relation=1;
+        if (*p=='\\') for (int i=0;i<6;i++) relation|=ck_la_command_at(p,(const char *const[]){"\\le","\\leq","\\ge","\\geq","\\ne","\\neq"}[i]);
+        p++;
+    } while (depth && *p);
+    return relation;
+}
+static int ck_nu_st_all(CkNuRegion *q,int *list,int *count) {
+    do {
+        ck_la_space(&q->scan);
+        if (!ck_nu_st_grouped(q->scan.at)) { if (!ck_nu_st_chain(q,list,count)) return 0; }
+        else if (!ck_la_take(&q->scan,"(") || !ck_nu_st_all(q,list,count) || !ck_la_take(&q->scan,")")) return 0;
+    } while (ck_la_take(&q->scan,"\\land"));
+    return 1;
+}
+static int ck_nu_st_rule(CkNuRegion *q,const int *hyp,int hyps,int goal) {
+    if (q->rules==CK_NU_ST_CLAUSES || hyps>CK_NU_ST_HYPS) return 0;
+    CkNuImplication *r=q->rule+q->rules++;
+    r->hyps=hyps;r->goal=goal;
+    for (int i=0;i<hyps;i++) r->hyp[i]=hyp[i];
+    return 1;
+}
+/* Il testo sotto le ipotesi given, diviso in implicazioni con una tesi sola. */
+static int ck_nu_st_body(CkNuRegion *q,const int *given,int count) {
+    CkLaSource *s=&q->scan;
+    int hyp[2*CK_NU_ST_ATOMS],hyps=count,back[2*CK_NU_ST_ATOMS],backs=count;
+    for (int i=0;i<count;i++) hyp[i]=back[i]=given[i];
+    if (ck_nu_st_ahead(s->at,"\\implies")) return ck_nu_st_all(q,hyp,&hyps) && ck_la_take(s,"\\implies") && ck_nu_st_body(q,hyp,hyps);
+    if (ck_nu_st_ahead(s->at,"\\iff")) {
+        if (!ck_nu_st_all(q,hyp,&hyps) || !ck_la_take(s,"\\iff") || !ck_nu_st_all(q,back,&backs)) return 0;
+        for (int i=count;i<backs;i++) if (!ck_nu_st_rule(q,hyp,hyps,back[i])) return 0;
+        for (int i=count;i<hyps;i++) if (!ck_nu_st_rule(q,back,backs,hyp[i])) return 0;
+        return 1;
+    }
+    do {
+        int goal[CK_NU_ST_ATOMS],goals=0;
+        ck_la_space(s);
+        if (ck_nu_st_grouped(s->at)) { if (!ck_la_take(s,"(") || !ck_nu_st_body(q,given,count) || !ck_la_take(s,")")) return 0; }
+        else if (!ck_nu_st_chain(q,goal,&goals)) return 0;
+        for (int i=0;i<goals;i++) if (!ck_nu_st_rule(q,given,count,goal[i])) return 0;
+    } while (ck_la_take(s,"\\land"));
+    return 1;
+}
+static int ck_nu_st_statement(CkNuRegion *q) {
+    CkLaSource *s=&q->scan;
+    int complex=0,given=0,count=0;
+    while (ck_la_take(s,"\\forall")) {
+        int name[3],n=0,kind;
+        do {
+            if (n==3 || !(name[n]=ck_nu_ef_name(s))) return 0;
+            for (int i=0;i<3;i++) if (q->code[i]==name[n] || (i<n && name[i]==name[n])) return 0;
+            n++;
+        } while (ck_la_take(s,","));
+        if (!ck_la_take(s,"\\in")) return 0;
+        kind=ck_la_take(s,"\\mathbb{C}")?'c':ck_la_take(s,"\\mathbb{R}_{>0}")?'h':ck_la_take(s,"\\mathbb{R}")?'r':0;
+        if (kind=='h' && n==1 && !q->code[2]) q->code[2]=name[0];
+        else if (kind=='r' && n==1 && !complex) { q->real=1;q->code[complex++]=name[0]; }
+        else if (kind=='c' && !q->real && complex+n<=2) for (int i=0;i<n;i++) q->code[complex++]=name[i];
+        else return 0;
+        (void)ck_la_take(s,"\\colon");
+    }
+    if (!complex || (q->real && q->code[2]) || !ck_la_take(s,"(")) return 0;
+    if (q->real) {
+        /* z reale: |z-i| = |z+i|. */
+        CkPoly z=ck_poly_variable(CK_NU_ST_Z),i=ck_poly_variable(CK_NU_ST_I);
+        q->fact[q->facts++]=(CkNuFact){.kind='m',.mask=2,.a=ck_poly_add(z,i,1),.b=ck_poly_add(z,i,0)};
+        count=1;
+    }
+    if (!ck_nu_st_body(q,&given,count) || !ck_la_take(s,")")) return 0;
+    ck_la_space(s);
+    return !*s->at && q->rules;
+}
+/* Il divario tra il grado nel passo e quello in t, uguale in ogni monomio. */
+static int ck_nu_st_level(CkPoly p,int t,int *gap,int *any) {
+    for (int k=0;k<p.count;k++) {
+        int g=p.term[k].e[CK_NU_ST_H]-p.term[k].e[t];
+        if (*any && g!=*gap) return 0;
+        *gap=g;*any=1;
+    }
+    return 1;
+}
+/* Vero se il passo entra solo nel prodotto con la lettera t, a meno di una
+ * potenza del passo davanti a tutta la relazione: allora h\lambda è un numero
+ * complesso qualunque, e si può scrivere h = 1. */
+static int ck_nu_st_tied(const CkNuRegion *q,int t) {
+    for (int i=0;i<q->facts;i++) {
+        const CkNuFact *f=q->fact+i;
+        int gap=0,any=0;
+        if (!ck_nu_st_level(f->a,t,&gap,&any)) return 0;
+        if (f->kind=='r') any=0;
+        if (strchr("mr",f->kind) && !ck_nu_st_level(f->b,t,&gap,&any)) return 0;
+        for (int k=0;k<f->bottoms;k++) { any=0;if (!ck_nu_st_level(f->bottom[k],t,&gap,&any)) return 0; }
+    }
+    return 1;
+}
+static CkPoly ck_nu_st_unstep(CkPoly p) {
+    CkPoly r=ck_poly_number(ck_num_int(0));
+    for (int k=0;k<p.count;k++) { CkTerm *t=ck_alloc(sizeof *t);*t=p.term[k];t->e[CK_NU_ST_H]=0;r=ck_poly_add(r,(CkPoly){1,t},0); }
+    return r;
+}
+/* Scrive h = 1, e \operatorname{Re}(a/b) come |b+a|^{2} - |b-a|^{2}. */
+static void ck_nu_st_settle(CkNuRegion *q) {
+    for (int i=0;i<q->facts;i++) {
+        CkNuFact *f=q->fact+i;
+        f->a=ck_nu_st_unstep(f->a);
+        if (strchr("mr",f->kind)) f->b=ck_nu_st_unstep(f->b);
+        for (int k=0;k<f->bottoms;k++) f->bottom[k]=ck_nu_st_unstep(f->bottom[k]);
+        if (f->kind=='r') { CkPoly a=f->a;f->a=ck_poly_add(f->b,a,1);f->b=ck_poly_add(f->b,a,0);f->kind='m'; }
+        if (f->kind=='m' && (!f->a.count || !f->b.count)) {
+            /* Uno dei due lati è zero: il segno è quello dell'altro, o zero. */
+            int moving=f->b.count?4:1,yes=f->mask&moving,null=f->mask&2;
+            if (f->b.count) f->a=f->b;
+            f->kind=yes?null?'t':'n':null?'e':'f';
+        }
+    }
+}
+
+/* 455f. LE DUE STRADE. */
+
+/* Il polinomio p con la lettera out al posto di ratio[0]/ratio[1], per
+ * ratio[1]^{n}, letto nella lettera v. */
+static CkNuLine ck_nu_st_line(CkNuRegion *q,CkPoly p,int n) {
+    CkNuLine r;
+    CkPoly sum=q->out<0?p:ck_poly_number(ck_num_int(0));
+    for (int k=0;k<p.count && q->out>=0;k++) {
+        CkTerm *t=ck_alloc(sizeof *t);
+        *t=p.term[k];
+        int m=t->e[q->out];
+        t->e[q->out]=0;
+        CkPoly piece={1,t};
+        for (int j=0;j<n;j++) piece=ck_nu_st_join(q,piece,q->ratio[j<m?0:1]);
+        sum=ck_poly_add(sum,piece,0);
+    }
+    r.n=-1;
+    for (int k=0;k<sum.count;k++) {
+        const CkTerm *t=sum.term+k;
+        int m=t->e[q->v];
+        if (t->e[CK_NU_ST_Z+CK_NU_ST_W-q->v] || m>CK_NU_ST_DEGREE/3) { if (ck_status==CK_ACCEPTED) ck_unsupported("a relation of the region has two letters or a high degree");return r; }
+        while (r.n<m) r.c[++r.n]=ck_nu_st_whole(0);
+        int at=2*t->e[CK_NU_ST_I]+t->e[CK_NU_ST_S];
+        r.c[m].p[at]=ck_num_add(r.c[m].p[at],t->coef);
+    }
+    return ck_nu_st_cut(r);
+}
+static int ck_nu_st_top(const CkNuRegion *q,CkPoly p) { int n=0;for (int k=0;k<p.count && q->out>=0;k++) if (p.term[k].e[q->out]>n) n=p.term[k].e[q->out];return n; }
+static CkNuPlace ck_nu_st_place(CkNuRegion *q,const CkNuFact *f) {
+    CkNuPlace r={.kind=f->kind,.mask=f->mask};
+    int n=ck_nu_st_top(q,f->a);
+    if (f->kind=='m' && ck_nu_st_top(q,f->b)>n) n=ck_nu_st_top(q,f->b);
+    r.a=ck_nu_st_line(q,f->a,n);
+    if (f->kind=='m') r.b=ck_nu_st_line(q,f->b,n);
+    ck_nu_st_round(q,&r);
+    return r;
+}
+/* Le ipotesi dell'implicazione r; con clean solo quelle senza divisori. -1 se una
+ * non vale mai. */
+static int ck_nu_st_places(CkNuRegion *q,const CkNuImplication *r,CkNuPlace *place,int clean) {
+    int n=0;
+    for (int i=0;i<r->hyps;i++) {
+        const CkNuFact *f=q->fact+r->hyp[i];
+        if (f->kind=='f') return -1;
+        if (f->kind=='t' || (clean && f->bottoms)) continue;
+        place[n]=ck_nu_st_place(q,f);
+        /* L'equazione che ha dato la lettera eliminata è un'identità. */
+        if (place[n].kind!='e' || place[n].a.n>=0) n++;
+    }
+    if (q->out>=0) { place[n]=(CkNuPlace){.kind='n'};place[n++].a=ck_nu_st_line(q,q->ratio[1],0); }
+    return n;
+}
+/* Elimina una lettera con l'equazione numero way di primo grado; 0 se non c'è.
+ * Con una lettera sola non c'è niente da eliminare. */
+static int ck_nu_st_way(CkNuRegion *q,const CkNuImplication *r,int way) {
+    q->out=-1;q->v=CK_NU_ST_Z;
+    if (!q->code[1]) return !way;
+    for (int t=0;t<2;t++) for (int i=0;i<r->hyps;i++) {
+        const CkNuFact *f=q->fact+r->hyp[i];
+        q->out=t;
+        if (f->kind!='e' || ck_nu_st_top(q,f->a)!=1 || way--) continue;
+        q->v=1-t;
+        q->ratio[0]=q->ratio[1]=ck_poly_number(ck_num_int(0));
+        for (int k=0;k<f->a.count;k++) {
+            CkTerm *m=ck_alloc(sizeof *m);
+            *m=f->a.term[k];
+            int up=m->e[t];
+            m->e[t]=0;
+            q->ratio[up]=ck_poly_add(q->ratio[up],(CkPoly){1,m},!up);
+        }
+        return 1;
+    }
+    return 0;
+}
+/* 1 se l'implicazione è vera, 0 se il conteggio dice di no, -1 se non si sa. */
+static int ck_nu_st_decide(CkNuRegion *q,const CkNuImplication *r) {
+    CkNuPlace *place=malloc((CK_NU_ST_FACTS+1)*sizeof *place);
+    const CkNuFact *goal=q->fact+r->goal;
+    int answer=-1;
+    if (!place) { ck_unsupported("insufficient memory for the region");return -1; }
+    for (int way=0;answer<0 && ck_status==CK_ACCEPTED && ck_nu_st_way(q,r,way);way++) {
+        if (q->out>=0) {
+            /* Dove i due coefficienti si annullano insieme la lettera eliminata è
+             * libera: non deve succedere. */
+            CkNuLine a=ck_nu_st_line(q,q->ratio[0],0),b=ck_nu_st_line(q,q->ratio[1],0);
+            if (ck_nu_st_common(q,a,b).n) continue;
+        }
+        int n=ck_nu_st_places(q,r,place,0),defined=1,bottoms=goal->bottoms;
+        if (n<0 || goal->kind=='t') { answer=1;break; }
+        if (goal->kind=='f') continue;
+        for (int k=0;k<goal->bottoms && defined;k++) defined=ck_nu_st_free(q,ck_nu_st_line(q,goal->bottom[k],ck_nu_st_top(q,goal->bottom[k])),place,n)==1;
+        n=ck_nu_st_places(q,r,place,1);
+        for (int h=0;h<r->hyps;h++) for (int k=0;k<q->fact[r->hyp[h]].bottoms;k++,bottoms++) {
+            CkPoly p=q->fact[r->hyp[h]].bottom[k];
+            defined=defined && ck_nu_st_free(q,ck_nu_st_line(q,p,ck_nu_st_top(q,p)),place,n)==1;
+        }
+        n=ck_nu_st_places(q,r,place,0);
+        int all=ck_nu_st_implied(q,place,n,ck_nu_st_place(q,goal));
+        if (all==1 && defined) answer=1;
+        if (!all && !bottoms) answer=0;
+    }
+    free(place);
+    return ck_status==CK_ACCEPTED?answer:-1;
+}
+static CkNuPoint ck_nu_st_value(CkNuRegion *q,CkPoly p,const CkNuPoint *x) {
+    CkNuPoint r=ck_nu_st_whole(0);
+    for (int k=0;k<p.count;k++) {
+        const CkTerm *t=p.term+k;
+        CkNuPoint v=ck_nu_st_whole(0);
+        v.p[2*t->e[CK_NU_ST_I]+t->e[CK_NU_ST_S]]=t->coef;
+        for (int j=0;j<2;j++) for (int m=0;m<t->e[j];m++) v=ck_nu_st_mul(q,v,x[j]);
+        r=ck_nu_st_add(r,v,0);
+    }
+    return r;
+}
+/* 1 se la relazione f vale in x, 0 se no, -1 se un divisore è zero. */
+static int ck_nu_st_true(CkNuRegion *q,const CkNuFact *f,const CkNuPoint *x) {
+    for (int k=0;k<f->bottoms;k++) if (ck_nu_st_null(ck_nu_st_value(q,f->bottom[k],x))) return -1;
+    if (f->kind=='t' || f->kind=='f') return f->kind=='t';
+    CkNuPoint a=ck_nu_st_value(q,f->a,x),b;
+    if (f->kind!='m') return ck_nu_st_null(a)==(f->kind=='e');
+    b=ck_nu_st_value(q,f->b,x);
+    int sign=ck_nu_st_sign(q,ck_nu_st_add(ck_nu_st_mul(q,b,ck_nu_st_bar(b)),ck_nu_st_mul(q,a,ck_nu_st_bar(a)),1));
+    return ((sign<0?1:sign?4:2)&f->mask)!=0;
+}
+
+static CkAnswer ck_linear_stability(const char **text,const char **why,long long steps,const CkExpected *expected) {
+    ck_begin(*text,steps);
+    CkLaWork work={(unsigned long long)ck_eval_limit,CK_ARENA_BYTES};
+    CkNuRegion *q=calloc(1,sizeof *q);
+    char *source=NULL,*answer=NULL,*plain=NULL;
+    CkNuPoint point[2]={ck_nu_st_whole(0),ck_nu_st_whole(0)};
+    int route=0,ok=0,points=0;
+    if (!q) { ck_unsupported("insufficient memory for the region");goto done; }
+    q->scan.work=&work;
+    if (ck_word("certificate") && ck_word("linear-stability") && ck_tr_line() && ck_word("version") && ck_word("1") && ck_tr_line() &&
+        (source=ck_la_source_text(&work)) && (answer=ck_ls_named_text(&work,"answer",0)) && ck_word("route"))
+        route=ck_word("region")?'r':ck_word("zeros")?'z':ck_word("point")?'p':0;
+    ok=route && ck_tr_line();
+    while (ok && route=='p' && !ck_word("end")) {
+        if ((ok=points<2)) for (int k=0;k<4;k++) point[points].p[k]=ck_ws_read_rational();
+        points++;
+        ok=ok && ck_tr_line();
+    }
+    if (!ok || (route!='p' && !ck_word("end")) || !ck_tr_line()) { ck_reject("the certificate of the region is malformed");goto done; }
+    ck_expect_theorem(expected,source,answer);
+    if (!(plain=ck_la_alloc(&work,strlen(source)+1,1))) goto done;
+    char *to=plain;
+    for (const char *p=source;*p;) {
+        int skip=ck_la_command_at(p,"\\left")?5:ck_la_command_at(p,"\\right")?6:0;
+        if (skip) p+=skip;else *to++=*p++;
+    }
+    *to=0;
+    if (ck_nu_ambiguous(q->scan,plain)) { ck_reject("a power or a mixed number is ambiguous");goto done; }
+    q->scan.at=plain;
+    if (!ck_nu_st_statement(q)) { (void)ck_nu_st_no();goto done; }
+    if (strcmp(answer,route=='r'?"true":"false")) { ck_reject("the route does not give this answer");goto done; }
+    int free_step=q->code[2] && !ck_nu_st_tied(q,CK_NU_ST_Z) && !(q->code[1] && ck_nu_st_tied(q,CK_NU_ST_W));
+    /* Un controesempio con h = 1 non chiede altro; una prova chiede che il passo
+     * sia dentro il prodotto. */
+    if (free_step && route!='p') { ck_reject("the step does not occur only in its product with a complex letter");goto done; }
+    ck_nu_st_settle(q);
+    if (route=='p') {
+        ok=0;
+        if (points!=1+(q->code[1]!=0)) { ck_reject("the point does not give a number for every letter");goto done; }
+        for (int k=0;k<8;k+=2) if (!q->d && !ck_num_is_zero(point[k/4].p[k%4+1])) { ck_reject("the point uses a square root that is not in the statement");goto done; }
+        for (int r=0;r<q->rules && !ok;r++) {
+            ok=ck_nu_st_true(q,q->fact+q->rule[r].goal,point)==0;
+            for (int i=0;i<q->rule[r].hyps && ok;i++) ok=ck_nu_st_true(q,q->fact+q->rule[r].hyp[i],point)==1;
+        }
+    } else {
+        int all=1,no=0;
+        for (int r=0;r<q->rules && ck_status==CK_ACCEPTED;r++) { int a=ck_nu_st_decide(q,q->rule+r);all=all && a==1;no=no || !a; }
+        ok=route=='r'?all:no;
+    }
+    if (!ok && ck_status==CK_ACCEPTED) ck_reject(route=='p'?"the point does not refute the statement":"the zeros and the boundary do not give this answer");
+done:
+    free(q);free(source);free(answer);free(plain);
+    *text=ck_cursor;
+    *why=ck_reason;
+    CkAnswer status=ck_status;
+    ck_finish();
+    return status;
+}
+
+/* =============================================================================
  * 322. ASSIOMI DEGLI APERTI SU CLASSI DI CARDINALITÀ
  * =============================================================================
  *
@@ -188770,6 +189730,9 @@ static CkAnswer ck_check_request(const char **text,const char **why,long long st
     static const char graph_header[]="certificate finite-graph";
     if (!strncmp(start,graph_header,sizeof graph_header-1) && isspace((unsigned char)start[sizeof graph_header-1]))
         return ck_finite_graph(text,why,steps,expected);
+    static const char stability_header[]="certificate linear-stability";
+    if (!strncmp(start,stability_header,sizeof stability_header-1) && isspace((unsigned char)start[sizeof stability_header-1]))
+        return ck_linear_stability(text,why,steps,expected);
     static const char bound_header[]="certificate recursive-bound";
     if (!strncmp(start,bound_header,sizeof bound_header-1) && isspace((unsigned char)start[sizeof bound_header-1]))
         return ck_recursive_bound(text,why,steps,expected);

@@ -417,6 +417,7 @@
  *       14.9nu test_error_functionals_nu
  *       14.10nu test_method_orders_nu
  *       14.11nu test_recursive_bounds_nu
+ *       14.12nu test_linear_stability_nu
  *       14.9 test_linear_algebra_domains
  *       14.10 test_typed_rank, test_typed_rank_figures
  *       14.11 test_symbolic_vector_spaces
@@ -981,6 +982,7 @@
  *       25.764 test_error_functional_certificates
  *       25.765 test_method_order_certificates
  *       25.766 test_recursive_bound_certificates
+ *       25.767 test_linear_stability_certificates
  *       25.59j test_fixed_system_certificates
  *       25.59k test_symmetric_system_certificates
  *       25.530 test_matrix_system_request_certificates
@@ -36264,6 +36266,18 @@ static int test_method_orders_nu(void) {
  * giuste e sbagliate, e gli enunciati che il capitolo non decide. */
 static int test_recursive_bounds_nu(void) {
     check_decided_block("recursive_bounds_nu","PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPFFFFFFFFFFFFFFFFFFFFFFFNNNNNN","certificate recursive-bound\n",NULL);
+    return failures?1:0;
+}
+
+/* -----------------------------------------------------------------------------
+ * 14.12nu test_linear_stability_nu
+ * -----------------------------------------------------------------------------
+ *
+ * La stabilità lineare (capitolo 455): fattori di stabilità su semipiani e
+ * dischi, condizione delle radici, metodi a più passi; con metodi instabili,
+ * poli nella regione, e gli enunciati che il capitolo non decide. */
+static int test_linear_stability_nu(void) {
+    check_decided_block("linear_stability_nu","PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPFFFFFFFFFFFFFFFFFFFFFFFFFNNNNN","certificate linear-stability\n",NULL);
     return failures?1:0;
 }
 
@@ -274783,6 +274797,115 @@ static int test_recursive_bound_certificates(void) {
 #undef BOUND_CLAIM
 #undef BOUND_DOWN
 #undef BOUND_EQUAL
+/* 25.767. La stabilità lineare (capitolo 455). Il certificato dice solo la strada:
+ * il verificatore rifà il conteggio degli zeri e i segni sul bordo. Si prova a farsi
+ * accettare un metodo instabile, un polo nella regione o sul bordo, un disuguaglianza
+ * stretta dove vale l'uguaglianza, e punti che non smentiscono niente. */
+#define STABLE_Z "\\forall z \\in \\mathbb{C}\\ "
+#define STABLE_LEFT(t) STABLE_Z "(\\operatorname{Re}(z) \\le 0 \\implies " t ")"
+#define STABLE_DISC(t) STABLE_Z "(|z+1| \\le 1 \\implies " t ")"
+#define STABLE_TWO(t) "\\forall z, w \\in \\mathbb{C}\\ (" t ")"
+#define STABLE_ROOTS(p,t) "\\forall w \\in \\mathbb{C}\\ (" p " = 0 \\implies " t ")"
+#define STABLE_PADE "|\\frac{12+6z+z^{2}}{12-6z+z^{2}}|"
+#define STABLE_PAIR "\\frac{3}{2}w^{2}-2w+\\frac{1}{2} = zw^{2} \\land \\operatorname{Re}(z) \\le 0"
+static int test_linear_stability_certificates(void) {
+    static const struct { CkAnswer want; const char *source, *answer, *tail, *why; } cases[]={
+        /* Dimostrazioni. */
+        {CK_ACCEPTED,STABLE_LEFT("|\\frac{1}{1-z}| \\le 1"),"true","route region\n","the implicit method"},
+        {CK_ACCEPTED,STABLE_LEFT(STABLE_PADE " \\le 1"),"true","route region\n","equality on the whole boundary"},
+        {CK_ACCEPTED,STABLE_LEFT("|\\frac{1+(\\sqrt{2}-1)z}{(1-(1-\\frac{\\sqrt{2}}{2})z)^{2}}| \\le 1"),"true","route region\n","coefficients with a square root"},
+        {CK_ACCEPTED,STABLE_Z "(\\operatorname{Re}(z) < 0 \\implies " STABLE_PADE " < 1)","true","route region\n","strict inside the region"},
+        {CK_ACCEPTED,STABLE_Z "(\\operatorname{Re}(z) = 0 \\implies " STABLE_PADE " = 1)","true","route region\n","an equality on the axis"},
+        {CK_ACCEPTED,STABLE_DISC("|1+z+\\frac{z^{2}}{2}| \\le 1"),"true","route region\n","an explicit method in its disc"},
+        {CK_ACCEPTED,STABLE_Z "(|z+1| \\le 1 \\iff |1+z| \\le 1)","true","route region\n","an equivalence"},
+        {CK_ACCEPTED,STABLE_Z "(|2+z| \\le |2-z| \\iff \\operatorname{Re}(z) \\le 0)","true","route region\n","a half plane as a comparison of distances"},
+        {CK_ACCEPTED,STABLE_Z "(\\operatorname{Re}(z) = 0 \\land |z| \\le 2\\sqrt{2} \\implies |1+z+\\frac{z^{2}}{2}+\\frac{z^{3}}{6}+\\frac{z^{4}}{24}| \\le 1)","true","route region\n","a segment of the axis"},
+        {CK_ACCEPTED,STABLE_ROOTS("3w^{2}-4w+1","|w| \\le 1 \\land (|w| = 1 \\implies 6w-4 \\ne 0)"),"true","route region\n","the root condition"},
+        {CK_ACCEPTED,STABLE_ROOTS("w^{4}-w^{3}+w^{2}-w+1","|w| = 1"),"true","route region\n","all the zeros on the circle"},
+        {CK_ACCEPTED,STABLE_TWO(STABLE_PAIR " \\implies |w| \\le 1"),"true","route region\n","a method with two steps"},
+        {CK_ACCEPTED,"\\forall h \\in \\mathbb{R}_{>0}\\ \\forall \\lambda \\in \\mathbb{C}\\ (\\operatorname{Re}(\\lambda) < 0 \\implies |\\frac{1}{1-h\\lambda}| < 1)","true","route region\n","the step inside the product"},
+        {CK_ACCEPTED,"\\forall y \\in \\mathbb{R}\\ (y^{2} \\le 3 \\implies |1+iy-\\frac{y^{2}}{2}-\\frac{iy^{3}}{6}| \\le 1)","true","route region\n","a real letter"},
+        /* Confutazioni. */
+        {CK_ACCEPTED,STABLE_LEFT("|1+z| \\le 1"),"false","route point\n-3 1 0 1 0 1 0 1\n","a point where the explicit method grows"},
+        {CK_ACCEPTED,STABLE_ROOTS("w^{2}-3w+1","|w| \\le 1"),"false","route zeros\n","a zero outside without a rational value"},
+        {CK_ACCEPTED,STABLE_ROOTS("w^{2}+4w-5","|w| \\le 1"),"false","route point\n-5 1 0 1 0 1 0 1\n","a zero outside"},
+        {CK_ACCEPTED,STABLE_LEFT(STABLE_PADE " < 1"),"false","route point\n0 1 0 1 0 1 0 1\n","equality at the origin"},
+        {CK_ACCEPTED,STABLE_Z "(\\operatorname{Re}(z) \\le 0 \\implies |1+\\sqrt{2}z| \\le 1)","false","route point\n0 1 -2 1 0 1 0 1\n","a point with a square root"},
+        /* Metodi instabili e disuguaglianze false. */
+        {CK_REJECTED,STABLE_LEFT("|1+z| \\le 1"),"true","route region\n","an explicit method in the half plane"},
+        {CK_REJECTED,STABLE_LEFT("|1+z+\\frac{z^{2}}{2}| \\le 1"),"true","route region\n","an explicit method of order 2 in the half plane"},
+        {CK_REJECTED,STABLE_LEFT("|\\frac{1}{1-z+\\frac{z^{2}}{2}-\\frac{z^{3}}{6}}| \\le 1"),"true","route region\n","a boundary that goes above 1"},
+        {CK_REJECTED,STABLE_LEFT(STABLE_PADE " < 1"),"true","route region\n","a strict bound with equality on the axis"},
+        {CK_REJECTED,STABLE_Z "(\\operatorname{Re}(z) < 0 \\implies |\\frac{2-z}{2-z}| < 1)","true","route region\n","a constant quotient"},
+        {CK_REJECTED,STABLE_DISC("|1+z| < 1"),"true","route region\n","a strict bound on a closed disc"},
+        {CK_REJECTED,STABLE_Z "(|z+1| \\le \\frac{11}{10} \\implies |1+z+\\frac{z^{2}}{2}| \\le 1)","true","route region\n","a disc a little too large"},
+        {CK_REJECTED,STABLE_Z "(\\operatorname{Re}(z) = 0 \\land |z| \\le 3 \\implies |1+z+\\frac{z^{2}}{2}+\\frac{z^{3}}{6}+\\frac{z^{4}}{24}| \\le 1)","true","route region\n","a segment a little too long"},
+        /* Poli. */
+        {CK_REJECTED,STABLE_LEFT("|\\frac{1}{1+z}| \\le 1"),"true","route region\n","a pole inside the region"},
+        {CK_REJECTED,STABLE_LEFT("|\\frac{z-1}{z+1}| \\le 1"),"true","route region\n","modulus 1 on the boundary and a pole inside"},
+        {CK_REJECTED,STABLE_LEFT("|\\frac{z}{z}| \\le 1"),"true","route region\n","a common zero of the two terms in the region"},
+        {CK_REJECTED,STABLE_Z "(\\operatorname{Re}(z) \\ge 0 \\implies |12+6z+z^{2}| \\le |12-6z+z^{2}|)","true","route region\n","the two sides exchanged"},
+        {CK_REJECTED,STABLE_Z "(|\\frac{2+z}{2-z}| \\le 1 \\implies \\operatorname{Re}(z) \\le 0)","true","route region\n","a divisor of the hypothesis that may vanish"},
+        /* Zeri. */
+        {CK_REJECTED,STABLE_ROOTS("w^{2}-2w+1","|w| \\le 1 \\land (|w| = 1 \\implies 2w-2 \\ne 0)"),"true","route region\n","a double zero on the circle"},
+        {CK_REJECTED,STABLE_ROOTS("w^{2}-3w+1","|w| \\le 1"),"true","route region\n","a zero outside"},
+        {CK_REJECTED,STABLE_ROOTS("2w^{2}-w-1","|w| < 1"),"true","route region\n","a zero on the circle"},
+        {CK_REJECTED,STABLE_ROOTS("2w^{2}-w-1","|w| \\le 1"),"false","route zeros\n","a count that refutes a true statement"},
+        {CK_REJECTED,STABLE_ROOTS("w^{3}+w^{2}+w+2","\\operatorname{Re}(w) < 0"),"true","route region\n","two zeros on the right"},
+        {CK_REJECTED,STABLE_ROOTS("w^{2}+1","\\operatorname{Re}(w) < 0"),"true","route region\n","zeros on the axis"},
+        /* Due lettere e passo. */
+        {CK_REJECTED,STABLE_TWO("w^{2}-w = z(\\frac{3}{2}w-\\frac{1}{2}) \\land \\operatorname{Re}(z) \\le 0 \\implies |w| \\le 1"),"true","route region\n","an explicit method with two steps"},
+        {CK_REJECTED,STABLE_TWO("w^{2}-w = z(w-1) \\land \\operatorname{Re}(z) \\le 0 \\implies |w| \\le 1"),"true","route region\n","an equation that leaves a letter free"},
+        {CK_REJECTED,"\\forall h \\in \\mathbb{R}_{>0}\\ \\forall \\lambda \\in \\mathbb{C}\\ (|1+\\lambda| \\le 1 \\implies |1+h\\lambda| \\le 1)","true","route region\n","a step that is not in the product everywhere"},
+        {CK_REJECTED,"\\forall h \\in \\mathbb{R}_{>0}\\ \\forall \\lambda \\in \\mathbb{C}\\ (\\operatorname{Re}(\\lambda) \\le 0 \\implies |1+h^{2}\\lambda| \\le |1-h^{2}\\lambda|)","true","route region\n","a power of the step"},
+        /* Punti che non smentiscono. */
+        {CK_REJECTED,STABLE_LEFT("|1+z| \\le 1"),"false","route point\n1 1 0 1 0 1 0 1\n","a point outside the hypothesis"},
+        {CK_REJECTED,STABLE_LEFT("|1+z| \\le 1"),"false","route point\n-1 1 0 1 0 1 0 1\n","a point where the conclusion holds"},
+        {CK_REJECTED,STABLE_LEFT("|\\frac{1}{1+z}| \\le 1"),"false","route point\n-1 1 0 1 0 1 0 1\n","a point where the quotient is not defined"},
+        {CK_REJECTED,STABLE_LEFT("|1+z| \\le 1"),"false","route point\n-3 1 1 1 0 1 0 1\n","a square root that is not in the statement"},
+        {CK_REJECTED,STABLE_LEFT("|1+z| \\le 1"),"false","route point\n-3 1 0 1 0 1 0 1\n-3 1 0 1 0 1 0 1\n","two points for one letter"},
+        {CK_REJECTED,STABLE_LEFT("|1+z| \\le 1"),"false","route zeros\n","a count where no equation is given"},
+        {CK_REJECTED,STABLE_TWO(STABLE_PAIR " \\implies |w| < 1"),"false","route point\n0 1 0 1 0 1 0 1\n1 2 0 1 0 1 0 1\n","a pair where the conclusion holds"},
+        {CK_REJECTED,"\\forall y \\in \\mathbb{R}\\ (y^{2} \\le 3 \\implies |1+iy| \\le 2)","false","route point\n0 1 0 1 2 1 0 1\n","a complex value for a real letter"},
+        /* Il testo. */
+        {CK_REJECTED,STABLE_LEFT("1+z \\le 1"),"true","route region\n","an order between complex numbers"},
+        {CK_REJECTED,STABLE_LEFT("|z|-|1-z| \\le 0"),"true","route region\n","a difference of moduli"},
+        {CK_REJECTED,STABLE_LEFT("|1+\\sqrt{2}z| \\le |1-\\sqrt{3}z|"),"true","route region\n","two square roots"},
+        {CK_REJECTED,STABLE_LEFT("-|1-z| \\le |1+z|"),"true","route region\n","a modulus with a negative factor"},
+        {CK_REJECTED,"\\forall w \\in \\mathbb{C}\\ (\\operatorname{Re}(z) \\le 0 \\implies |\\frac{1}{1-z}| \\le 1)","true","route region\n","a letter without a quantifier"},
+        {CK_REJECTED,STABLE_LEFT("|\\frac{1}{1-z}| \\le 1"),"false","route region\n","the wrong answer for the route"},
+    };
+    static char cert[4096],changed[4096];
+    for (size_t i=0;i<sizeof cases/sizeof *cases;i++) {
+        const char *at=cert,*why=NULL;
+        CkExpected expected={cases[i].source,cases[i].answer},other={cases[i].source,"0"};
+        if (nu_certificate(cert,sizeof cert,"linear-stability",cases[i].source,cases[i].answer,cases[i].tail)>=sizeof cert) return 1;
+        CkAnswer got=ck_check_request(&at,&why,0,&expected);
+        if (got!=cases[i].want) {
+            fprintf(stderr,"stability certificate %zu (%s): answer %d, %s\n",i,cases[i].why,(int)got,why?why:"");
+            return 1;
+        }
+        if (cases[i].want!=CK_ACCEPTED) continue;
+        at=cert;
+        if (ck_check_request(&at,&why,0,&other)!=CK_REJECTED) return 1;
+        static const char *const lines[][2]={{"version 1","version 2"},{"\nroute ","\nroute other "},{"\nend\n","\nextra\n"},{"\nend\n","\n0 1 0 1 0 1 0 1\nend\n"}};
+        for (size_t j=0;j<sizeof lines/sizeof *lines;j++) {
+            at=flat_certificate_replaced(cert,lines[j][0],lines[j][1],changed,sizeof changed);
+            if (at && ck_check(&at,&why,0)==CK_ACCEPTED) {
+                fprintf(stderr,"stability certificate %zu passed with \"%s\"\n",i,lines[j][1]+(lines[j][1][0]=='\n'));
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+#undef STABLE_Z
+#undef STABLE_LEFT
+#undef STABLE_DISC
+#undef STABLE_TWO
+#undef STABLE_ROOTS
+#undef STABLE_PADE
+#undef STABLE_PAIR
 /* 25.392. Costruisce i certificati direttamente dai dati della prova.
  * I prodotti non affini e le divisioni con poli restano vietati anche
  * quando i valori nei due punti di controllo coincidono. */
@@ -274888,6 +275011,7 @@ static const Test tests[] = {
     {"checker/test_error_functional_certificates", CHECKER_ONLY, IN_CHECKER(test_error_functional_certificates)},
     {"checker/test_method_order_certificates", CHECKER_ONLY, IN_CHECKER(test_method_order_certificates)},
     {"checker/test_recursive_bound_certificates", CHECKER_ONLY, IN_CHECKER(test_recursive_bound_certificates)},
+    {"checker/test_linear_stability_certificates", CHECKER_ONLY, IN_CHECKER(test_linear_stability_certificates)},
     {"checker/test_orthogonal_block_certificates", CHECKER_ONLY, IN_CHECKER(test_orthogonal_block_certificates)},
     {"checker/test_fixed_system_certificates", CHECKER_ONLY, IN_CHECKER(test_fixed_system_certificates)},
     {"checker/test_symmetric_system_certificates", CHECKER_ONLY, IN_CHECKER(test_symmetric_system_certificates)},
@@ -276003,6 +276127,7 @@ static const Test tests[] = {
     {"numerical_calculus/test_error_functionals_nu", WITH_ENGINE, IN_ENGINE(test_error_functionals_nu)},
     {"numerical_calculus/test_method_orders_nu", WITH_ENGINE, IN_ENGINE(test_method_orders_nu)},
     {"numerical_calculus/test_recursive_bounds_nu", WITH_ENGINE, IN_ENGINE(test_recursive_bounds_nu)},
+    {"numerical_calculus/test_linear_stability_nu", WITH_ENGINE, IN_ENGINE(test_linear_stability_nu)},
     {"checker/test_numerical_calculus_certificates", CHECKER_ONLY, IN_CHECKER(test_numerical_calculus_certificates)},
     {"checker/test_transform_certificates", CHECKER_ONLY, IN_CHECKER(test_transform_certificates)},
     {"checker/test_derivation_certificates", CHECKER_ONLY, IN_CHECKER(test_derivation_certificates)},

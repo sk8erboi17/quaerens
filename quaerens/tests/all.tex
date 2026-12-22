@@ -21296,6 +21296,96 @@ Each statement gives a recursion for one or more sequences, or a power with a na
 \item $\displaystyle \forall e \in \mathbb{R}^{\mathbb{N}_{0}}\ (e_{0} = 0 \land (\forall n \in \mathbb{N}_{0}\ (e_{n+1} = \frac{e_{n}+3}{2})) \implies \forall n \in \mathbb{N}_{0}\ (n \ge 4 \implies e_{n} \ge 2))$
 \end{enumerate}
 
+% FILE: linear_stability_nu
+\subsection{Linear stability (75)}
+Each statement is about every complex number $z$ of a half plane or a disc, or about every zero of a polynomial.
+
+\paragraph{Purpose.} The block tests the method of chapter 455: the count of the zeros of a polynomial in a region, and the maximum modulus principle with an exact sign on the boundary. It has the A-stability of the Pad\'e approximants of $e^{z}$ and of diagonally implicit methods with a square root, the regions of explicit Runge--Kutta methods, the test equation with a step $h$, the root condition of the backward differentiation formulas, polynomials with all their zeros in a half plane or on a circle, and the A-stability of methods with two steps.
+
+\paragraph{The items.} \par\textbullet\ Items 1 to 45 are true.
+\par\textbullet\ Items 46 to 70 are false: an explicit method on a half plane, a radius that is too large, a pole in the region, a zero outside it, a double zero on the circle.
+\par\textbullet\ The last 5 must stay undecided. They have two square roots, a disjunction, a sum of moduli, an equation of degree 2 in both letters, and a divisor of a hypothesis that may vanish.
+
+\paragraph{Expected result.} 45 proved, 25 false, 5 without a verdict and without a certificate.
+
+\begin{enumerate}
+\item $\displaystyle \forall z \in \mathbb{C}\ (\operatorname{Re}(z) \le 0 \implies |\frac{1}{1-z}| \le 1)$
+\item $\displaystyle \forall z \in \mathbb{C}\ (\operatorname{Re}(z) \le 0 \implies |\frac{1+\frac{z}{2}}{1-\frac{z}{2}}| \le 1)$
+\item $\displaystyle \forall z \in \mathbb{C}\ (\operatorname{Re}(z) \le 0 \implies |\frac{1}{\frac{1}{2}z^{2}-z+1}| \le 1)$
+\item $\displaystyle \forall z \in \mathbb{C}\ (\operatorname{Re}(z) \le 0 \implies |\frac{\frac{1}{3}z+1}{\frac{1}{6}z^{2}-\frac{2}{3}z+1}| \le 1)$
+\item $\displaystyle \forall z \in \mathbb{C}\ (\operatorname{Re}(z) \le 0 \implies |\frac{\frac{1}{12}z^{2}+\frac{1}{2}z+1}{\frac{1}{12}z^{2}-\frac{1}{2}z+1}| \le 1)$
+\item $\displaystyle \forall z \in \mathbb{C}\ (\operatorname{Re}(z) \le 0 \implies |\frac{\frac{1}{4}z+1}{-\frac{1}{24}z^{3}+\frac{1}{4}z^{2}-\frac{3}{4}z+1}| \le 1)$
+\item $\displaystyle \forall z \in \mathbb{C}\ (\operatorname{Re}(z) \le 0 \implies |\frac{\frac{1}{20}z^{2}+\frac{2}{5}z+1}{-\frac{1}{60}z^{3}+\frac{3}{20}z^{2}-\frac{3}{5}z+1}| \le 1)$
+\item $\displaystyle \forall z \in \mathbb{C}\ (\operatorname{Re}(z) \le 0 \implies |\frac{\frac{1}{120}z^{3}+\frac{1}{10}z^{2}+\frac{1}{2}z+1}{-\frac{1}{120}z^{3}+\frac{1}{10}z^{2}-\frac{1}{2}z+1}| \le 1)$
+\item $\displaystyle \forall z \in \mathbb{C}\ (\operatorname{Re}(z) \le 0 \implies |\frac{\frac{1}{30}z^{2}+\frac{1}{3}z+1}{\frac{1}{360}z^{4}-\frac{1}{30}z^{3}+\frac{1}{5}z^{2}-\frac{2}{3}z+1}| \le 1)$
+\item $\displaystyle \forall z \in \mathbb{C}\ (\operatorname{Re}(z) \le 0 \implies |\frac{\frac{1}{1680}z^{4}+\frac{1}{84}z^{3}+\frac{3}{28}z^{2}+\frac{1}{2}z+1}{\frac{1}{1680}z^{4}-\frac{1}{84}z^{3}+\frac{3}{28}z^{2}-\frac{1}{2}z+1}| \le 1)$
+\item $\displaystyle \forall z \in \mathbb{C}\ (\operatorname{Re}(z) \le 0 \implies |\frac{1+(\sqrt{2}-1)z}{(1-(1-\frac{\sqrt{2}}{2})z)^{2}}| \le 1)$
+\item $\displaystyle \forall z \in \mathbb{C}\ (\operatorname{Re}(z) \le 0 \implies |\frac{1-\frac{\sqrt{3}}{3}z-\frac{1+\sqrt{3}}{6}z^{2}}{(1-\frac{3+\sqrt{3}}{6}z)^{2}}| \le 1)$
+\item $\displaystyle \forall z \in \mathbb{C}\ (\operatorname{Re}(z) < 0 \implies |\frac{1+\frac{z}{2}}{1-\frac{z}{2}}| < 1)$
+\item $\displaystyle \forall z \in \mathbb{C}\ (\operatorname{Re}(z) < 0 \implies |\frac{\frac{1}{12}z^{2}+\frac{1}{2}z+1}{\frac{1}{12}z^{2}-\frac{1}{2}z+1}| < 1)$
+\item $\displaystyle \forall z \in \mathbb{C}\ (\operatorname{Re}(z) \le 0 \land z \ne 0 \implies |\frac{1}{1-z}| < 1)$
+\item $\displaystyle \forall z \in \mathbb{C}\ (\operatorname{Re}(z) = 0 \implies |\frac{2+z}{2-z}| = 1)$
+\item $\displaystyle \forall z \in \mathbb{C}\ (z \ne 2 \implies (|\frac{2+z}{2-z}| \le 1 \iff \operatorname{Re}(z) \le 0))$
+\item $\displaystyle \forall z \in \mathbb{C}\ (|2+z| \le |2-z| \iff \operatorname{Re}(z) \le 0)$
+\item $\displaystyle \forall z \in \mathbb{C}\ (\operatorname{Re}(z) \ge 0 \implies |12-6z+z^{2}| \le |12+6z+z^{2}|)$
+\item $\displaystyle \forall z \in \mathbb{C}\ (|z+1| \le 1 \implies |\frac{1}{2}z^{2}+z+1| \le 1)$
+\item $\displaystyle \forall z \in \mathbb{C}\ (|z+1| \le 1 \implies |\frac{1}{6}z^{3}+\frac{1}{2}z^{2}+z+1| \le 1)$
+\item $\displaystyle \forall z \in \mathbb{C}\ (|z+1| \le 1 \implies |\frac{1}{24}z^{4}+\frac{1}{6}z^{3}+\frac{1}{2}z^{2}+z+1| \le 1)$
+\item $\displaystyle \forall z \in \mathbb{C}\ (|z+1| < 1 \implies |\frac{1}{2}z^{2}+z+1| < 1)$
+\item $\displaystyle \forall z \in \mathbb{C}\ (|1+z| \le 1 \implies \operatorname{Re}(z) \le 0)$
+\item $\displaystyle \forall z \in \mathbb{C}\ (\operatorname{Re}(z) \le 0 \land |z| \le \frac{13}{5} \implies |\frac{1}{24}z^{4}+\frac{1}{6}z^{3}+\frac{1}{2}z^{2}+z+1| \le 1)$
+\item $\displaystyle \forall z \in \mathbb{C}\ (\operatorname{Re}(z) = 0 \land |z| \le 2\sqrt{2} \implies |\frac{1}{24}z^{4}+\frac{1}{6}z^{3}+\frac{1}{2}z^{2}+z+1| \le 1)$
+\item $\displaystyle \forall y \in \mathbb{R}\ (|y| \le \sqrt{3} \implies |1+iy-\frac{y^{2}}{2}-\frac{iy^{3}}{6}| \le 1)$
+\item $\displaystyle \forall h \in \mathbb{R}_{>0}\ \forall \lambda \in \mathbb{C}\ (\operatorname{Re}(\lambda) < 0 \implies |\frac{1}{1-h\lambda}| < 1)$
+\item $\displaystyle \forall h \in \mathbb{R}_{>0}\ \forall \lambda \in \mathbb{C}\ (|1+h\lambda| \le 1 \implies \operatorname{Re}(\lambda) \le 0)$
+\item $\displaystyle \forall w \in \mathbb{C}\ (\frac{3}{2}w^{2}-2w+\frac{1}{2} = 0 \implies |w| \le 1 \land (|w| = 1 \implies 3w-2 \ne 0))$
+\item $\displaystyle \forall w \in \mathbb{C}\ (\frac{11}{6}w^{3}-3w^{2}+\frac{3}{2}w-\frac{1}{3} = 0 \implies |w| \le 1 \land (|w| = 1 \implies \frac{11}{2}w^{2}-6w+\frac{3}{2} \ne 0))$
+\item $\displaystyle \forall w \in \mathbb{C}\ (\frac{25}{12}w^{4}-4w^{3}+3w^{2}-\frac{4}{3}w+\frac{1}{4} = 0 \implies |w| \le 1 \land (|w| = 1 \implies \frac{25}{3}w^{3}-12w^{2}+6w-\frac{4}{3} \ne 0))$
+\item $\displaystyle \forall w \in \mathbb{C}\ (\frac{137}{60}w^{5}-5w^{4}+5w^{3}-\frac{10}{3}w^{2}+\frac{5}{4}w-\frac{1}{5} = 0 \implies |w| \le 1 \land (|w| = 1 \implies \frac{137}{12}w^{4}-20w^{3}+15w^{2}-\frac{20}{3}w+\frac{5}{4} \ne 0))$
+\item $\displaystyle \forall w \in \mathbb{C}\ (\frac{49}{20}w^{6}-6w^{5}+\frac{15}{2}w^{4}-\frac{20}{3}w^{3}+\frac{15}{4}w^{2}-\frac{6}{5}w+\frac{1}{6} = 0 \implies |w| \le 1 \land (|w| = 1 \implies \frac{147}{10}w^{5}-30w^{4}+30w^{3}-20w^{2}+\frac{15}{2}w-\frac{6}{5} \ne 0))$
+\item $\displaystyle \forall w \in \mathbb{C}\ (w^{2}-1 = 0 \implies |w| \le 1 \land (|w| = 1 \implies 2w \ne 0))$
+\item $\displaystyle \forall z \in \mathbb{C}\ (z^{2}-\frac{z}{2}+\frac{1}{3} = 0 \implies |z| < 1)$
+\item $\displaystyle \forall z \in \mathbb{C}\ (z^{3}+2z^{2}+3z+1 = 0 \implies \operatorname{Re}(z) < 0)$
+\item $\displaystyle \forall z \in \mathbb{C}\ (z^{4}+3z^{2}+1 = 0 \implies \operatorname{Re}(z) = 0)$
+\item $\displaystyle \forall z \in \mathbb{C}\ (z^{4}-z^{3}+z^{2}-z+1 = 0 \implies |z| = 1)$
+\item $\displaystyle \forall z \in \mathbb{C}\ (\operatorname{Re}(z) \le 0 \implies z^{2}-3z+5 \ne 0)$
+\item $\displaystyle \forall z, w \in \mathbb{C}\ (\frac{3}{2}w^{2}-2w+\frac{1}{2} = zw^{2} \land \operatorname{Re}(z) \le 0 \implies |w| \le 1)$
+\item $\displaystyle \forall z, w \in \mathbb{C}\ (w-1 = z(\frac{1}{2}w+\frac{1}{2}) \land \operatorname{Re}(z) \le 0 \implies |w| \le 1)$
+\item $\displaystyle \forall z, w \in \mathbb{C}\ (w^{2}-\frac{4}{3}w+\frac{1}{3} = z(\frac{2}{3}w^{2}) \land \operatorname{Re}(z) \le 0 \implies |w| \le 1)$
+\item $\displaystyle \forall z, w \in \mathbb{C}\ (\frac{3}{2}w^{2}-2w+\frac{1}{2} = zw^{2} \land \operatorname{Re}(z) < 0 \implies |w| < 1)$
+\item $\displaystyle \forall z \in \mathbb{C}\ (\operatorname{Re}(z) \le 0 \implies |\frac{1-(1+\sqrt{2})z}{(1-(1+\frac{\sqrt{2}}{2})z)^{2}}| \le 1)$
+\item $\displaystyle \forall z \in \mathbb{C}\ (\operatorname{Re}(z) \le 0 \implies |1+z| \le 1)$
+\item $\displaystyle \forall z \in \mathbb{C}\ (\operatorname{Re}(z) \le 0 \implies |\frac{1}{2}z^{2}+z+1| \le 1)$
+\item $\displaystyle \forall z \in \mathbb{C}\ (\operatorname{Re}(z) \le 0 \implies |\frac{1}{24}z^{4}+\frac{1}{6}z^{3}+\frac{1}{2}z^{2}+z+1| \le 1)$
+\item $\displaystyle \forall z \in \mathbb{C}\ (\operatorname{Re}(z) \le 0 \implies |\frac{\frac{1}{60}z^{3}+\frac{3}{20}z^{2}+\frac{3}{5}z+1}{\frac{1}{20}z^{2}-\frac{2}{5}z+1}| \le 1)$
+\item $\displaystyle \forall z \in \mathbb{C}\ (\operatorname{Re}(z) \le 0 \implies |\frac{1}{-\frac{1}{6}z^{3}+\frac{1}{2}z^{2}-z+1}| \le 1)$
+\item $\displaystyle \forall z \in \mathbb{C}\ (\operatorname{Re}(z) \le 0 \implies |\frac{1}{-\frac{1}{120}z^{5}+\frac{1}{24}z^{4}-\frac{1}{6}z^{3}+\frac{1}{2}z^{2}-z+1}| \le 1)$
+\item $\displaystyle \forall z \in \mathbb{C}\ (\operatorname{Re}(z) \le 0 \implies |\frac{1+\frac{3z}{5}}{1-\frac{2z}{5}}| \le 1)$
+\item $\displaystyle \forall z \in \mathbb{C}\ (\operatorname{Re}(z) \le 0 \implies |\frac{1+\frac{z}{2}}{1-\frac{z}{2}}| < 1)$
+\item $\displaystyle \forall z \in \mathbb{C}\ (\operatorname{Re}(z) \le 0 \implies |\frac{1}{1+z}| \le 1)$
+\item $\displaystyle \forall z \in \mathbb{C}\ (\operatorname{Re}(z) \le 0 \implies |\frac{1+(1-\frac{2}{5})z+(\frac{1}{2}-\frac{2}{5}+\frac{1}{25})z^{2}}{(1-\frac{z}{5})^{2}}| \le 1)$
+\item $\displaystyle \forall z \in \mathbb{C}\ (|z+1| \le \frac{11}{10} \implies |\frac{1}{2}z^{2}+z+1| \le 1)$
+\item $\displaystyle \forall z \in \mathbb{C}\ (|\frac{1}{1-z}| \le 1 \implies \operatorname{Re}(z) \le 0)$
+\item $\displaystyle \forall z \in \mathbb{C}\ (\operatorname{Re}(z) \le 0 \land |z| \le 3 \implies |\frac{1}{24}z^{4}+\frac{1}{6}z^{3}+\frac{1}{2}z^{2}+z+1| \le 1)$
+\item $\displaystyle \forall z \in \mathbb{C}\ (\operatorname{Re}(z) = 0 \land |z| \le 3 \implies |\frac{1}{24}z^{4}+\frac{1}{6}z^{3}+\frac{1}{2}z^{2}+z+1| \le 1)$
+\item $\displaystyle \forall y \in \mathbb{R}\ (|y| \le \frac{1}{10} \implies |1+iy-\frac{y^{2}}{2}| \le 1)$
+\item $\displaystyle \forall h \in \mathbb{R}_{>0}\ \forall \lambda \in \mathbb{C}\ (\operatorname{Re}(\lambda) < 0 \implies |1+h\lambda| < 1)$
+\item $\displaystyle \forall w \in \mathbb{C}\ (\frac{363}{140}w^{7}-7w^{6}+\frac{21}{2}w^{5}-\frac{35}{3}w^{4}+\frac{35}{4}w^{3}-\frac{21}{5}w^{2}+\frac{7}{6}w-\frac{1}{7} = 0 \implies |w| \le 1 \land (|w| = 1 \implies \frac{363}{20}w^{6}-42w^{5}+\frac{105}{2}w^{4}-\frac{140}{3}w^{3}+\frac{105}{4}w^{2}-\frac{42}{5}w+\frac{7}{6} \ne 0))$
+\item $\displaystyle \forall w \in \mathbb{C}\ (w^{2}-2w+1 = 0 \implies |w| \le 1 \land (|w| = 1 \implies 2w-2 \ne 0))$
+\item $\displaystyle \forall w \in \mathbb{C}\ (w^{2}+4w-5 = 0 \implies |w| \le 1 \land (|w| = 1 \implies 2w+4 \ne 0))$
+\item $\displaystyle \forall z \in \mathbb{C}\ (z^{3}+z^{2}+z+2 = 0 \implies \operatorname{Re}(z) < 0)$
+\item $\displaystyle \forall z \in \mathbb{C}\ (z^{2}-\frac{z}{2}+1 = 0 \implies |z| < 1)$
+\item $\displaystyle \forall z, w \in \mathbb{C}\ (\frac{11}{6}w^{3}-3w^{2}+\frac{3}{2}w-\frac{1}{3} = zw^{3} \land \operatorname{Re}(z) \le 0 \implies |w| \le 1)$
+\item $\displaystyle \forall z, w \in \mathbb{C}\ (w^{2}-w = z(\frac{3}{2}w-\frac{1}{2}) \land \operatorname{Re}(z) \le 0 \implies |w| \le 1)$
+\item $\displaystyle \forall z, w \in \mathbb{C}\ (w^{2}-w = z(\frac{5}{12}w^{2}+\frac{2}{3}w-\frac{1}{12}) \land \operatorname{Re}(z) \le 0 \implies |w| \le 1)$
+\item $\displaystyle \forall z, w \in \mathbb{C}\ (w-1 = z \land \operatorname{Re}(z) \le 0 \implies |w| \le 1)$
+\item $\displaystyle \forall z \in \mathbb{C}\ (\operatorname{Re}(z) \le 0 \implies |\frac{1+\sqrt{2}z}{1-\sqrt{3}z}| \le 1)$
+\item $\displaystyle \forall z \in \mathbb{C}\ (|1+z+\frac{z^{2}}{2}| \le 1 \implies |1+z| \le 1 \lor \operatorname{Re}(z) \le 0)$
+\item $\displaystyle \forall z \in \mathbb{C}\ (\operatorname{Re}(z) \le 0 \implies |1-z|+|z| \ge 1)$
+\item $\displaystyle \forall z, w \in \mathbb{C}\ (w^{2}-zw+z^{2} = 0 \land |z| \le 1 \implies |w| \le 1)$
+\item $\displaystyle \forall z \in \mathbb{C}\ (|\frac{2+z}{2-z}| \le 1 \iff \operatorname{Re}(z) \le 0)$
+\end{enumerate}
+
 \section{limits}
 
 % FILE: book_limits

@@ -1330,6 +1330,7 @@
  *  452. L'errore di una formula per ogni funzione, con il nucleo di Peano.
  *  453. L'ordine di un metodo per ogni funzione, con gli sviluppi di Taylor.
  *  454. Le maggiorazioni ricorsive: stime per induzione sul passo.
+ *  455. La stabilità lineare: |R(z)| \le 1 su semipiani e dischi, e gli zeri.
  *  322. Assiomi di una topologia per classi di cardinalità.
  *  323. Eliminazione polinomiale con vincoli di segno.
  *  324. Relazioni fra palle aperte in spazi metrici.
@@ -270567,6 +270568,1234 @@ done:
     return mine;
 }
 /* =============================================================================
+ * 455. LA STABILITÀ LINEARE: |R(z)| \le 1 SU SEMIPIANI E DISCHI, E GLI ZERI
+ * ============================================================================
+ *
+ * Un metodo numerico per y' = \lambda y dà y_{n+1} = R(h\lambda) y_{n}, o una
+ * ricorrenza con un polinomio caratteristico: è stabile se |R(z)| \le 1 per ogni
+ * z di una regione, o se gli zeri del polinomio stanno nel disco unitario. Qui si
+ * decidono gli enunciati di questo tipo, per ogni z complesso:
+ *
+ *     \forall z \in \mathbb{C}\ (\operatorname{Re}(z) \le 0 \implies |R(z)| \le 1)
+ *     \forall z \in \mathbb{C}\ (P(z) = 0 \implies |z| < 1)
+ *     \forall z, w \in \mathbb{C}\ (\rho(w) = z\sigma(w) \land \operatorname{Re}(z) \le 0 \implies |w| \le 1)
+ *
+ * Tutto si riporta a due conti finiti su polinomi in una variabile.
+ *
+ *   1. Una condizione |a_{1}z+a_{0}| \le |b_{1}z+b_{0}|, che dice un disco, il
+ *      suo esterno o un semipiano, diventa \operatorname{Re} w \le 0 con una
+ *      trasformazione z = M_{0}(w)/M_{1}(w), dove M_{0} e M_{1} hanno grado al
+ *      più uno. Anche \operatorname{Re} F \le 0 è di questa forma: vale quando
+ *      |F+1| \le |F-1|.
+ *   2. Gli zeri di p con \operatorname{Re} w < 0 si contano sull'asse w = iy: se
+ *      p(iy) = U(y) + iV(y), con U di grado m e V più basso, e U e V non hanno
+ *      zeri comuni, la catena di Sturm di U e V perde N_{+} - N_{-} cambi di
+ *      segno da -\infty a +\infty, dove N_{+} e N_{-} sono gli zeri a destra e a
+ *      sinistra (teorema di Hermite e Biehler). Gli zeri comuni di U e V sono gli
+ *      zeri di p sull'asse e le coppie simmetriche rispetto all'asse.
+ *   3. |A| \le |B| in una regione: tolti i fattori comuni, se B non si annulla
+ *      nella regione chiusa, punto all'infinito compreso, A/B è analitica e il
+ *      suo modulo è massimo sul bordo. Lì |B|^{2} - |A|^{2} è un polinomio reale
+ *      E(y), e il suo segno si legge dagli zeri reali. Se A/B non è costante,
+ *      dentro la regione vale il segno stretto.
+ *   4. Un'intersezione di regioni ha il bordo dentro i loro bordi: su ognuno si
+ *      guardano solo i punti che stanno nelle altre.
+ *
+ * I numeri sono a + b\sqrt{d} con a, b razionali e lo stesso d in tutto
+ * l'enunciato, più la parte immaginaria: servono ai metodi con
+ * \gamma = 1 - \frac{\sqrt{2}}{2}. Tutti i segni sono esatti.
+ *
+ * Un enunciato falso ha come testimone un punto, cercato tra numeri semplici,
+ * vicino ai punti del bordo dove E(y) è negativo e vicino agli zeri di B, e poi
+ * controllato con conti esatti; se la tesi è sugli zeri di P, il conteggio
+ * decide da solo. Il certificato "linear-stability" porta il punto, o dice quale
+ * delle due strade è stata seguita: il checker rifà i conti da capo.
+ *
+ * 455a i numeri; 455b i polinomi; 455c gli zeri reali e la tabella dei segni;
+ * 455d le regioni; 455e la lettura; 455f la scrittura; 455g le clausole; 455h il
+ * controesempio; 455i la spiegazione e l'enunciato.
+ */
+enum { NU_ST_DEGREE=48, NU_ST_ATOMS=24, NU_ST_HYPS=8, NU_ST_CLAUSES=10, NU_ST_BOTTOMS=6, NU_ST_ROOTS=64, NU_ST_FACTS=12, NU_ST_WORK=30000000 };
+/* Le indeterminate di QpPoly: le due lettere complesse, il passo positivo,
+ * l'unità immaginaria e la radice \sqrt{d}. */
+enum { NU_ST_Z, NU_ST_W, NU_ST_H, NU_ST_I, NU_ST_S };
+
+/* Il numero a + b\sqrt{d}. */
+typedef struct { Frac a, b; } NuSurd;
+/* Un numero complesso re + i im. */
+typedef struct { NuSurd re, im; } NuStNumber;
+/* Il polinomio di grado n con coefficienti c, dal grado zero; n = -1 è lo zero. */
+typedef struct { int n; NuStNumber c[NU_ST_DEGREE+1]; } NuStPoly;
+/* Un'espressione letta: num/den. kind: 0 il numero complesso, 1 il suo modulo,
+ * 2 la sua parte reale. */
+typedef struct { QpPoly num, den; int kind; } NuStValue;
+/* Una relazione dell'enunciato. kind: 'e' a = 0, 'n' a \ne 0, 'm' il segno di
+ * |b|^{2} - |a|^{2} è uno di quelli di mask (1 negativo, 2 zero, 4 positivo), 'r'
+ * lo stesso per la parte reale di a/b, finché non si toglie il passo. bottom: i
+ * divisori incontrati, che devono essere diversi da zero. */
+typedef struct { int kind, mask; QpPoly a, b, bottom[NU_ST_BOTTOMS]; int bottoms; } NuStAtom;
+/* Le ipotesi hyp implicano la relazione goal. */
+typedef struct { int hyp[NU_ST_HYPS], hyps, goal; } NuStClause;
+/* Una relazione in una sola variabile, con la regione quando è un disco o un
+ * semipiano: v = map[0](w)/map[1](w) porta \operatorname{Re} w \le 0 su |a| \le |b|. */
+typedef struct { int kind, mask, round; NuStPoly a, b, map[2]; } NuStFact;
+/* Una radice reale: da sola in (lo,hi), o esattamente lo se lo = hi. */
+typedef struct { Frac lo, hi; } NuStRoot;
+/* Una catena di Sturm. */
+typedef struct { int n; NuStPoly p[NU_ST_DEGREE+2]; } NuStChain;
+
+/* L'enunciato e lo stato della decisione. */
+typedef struct {
+    TpInput in;
+    int d;                      /* il numero sotto radice, 0 se non ce n'è */
+    int code[3], real, step;    /* le lettere; real: la prima è reale; step: c'è il passo */
+    int bars, depth, bad;
+    const char *why;
+    long long work;
+    QpPoly bottom[NU_ST_BOTTOMS]; int bottoms;
+    NuStAtom atom[NU_ST_ATOMS]; int atoms;
+    NuStClause clause[NU_ST_CLAUSES]; int clauses;
+    /* La clausola in esame: la variabile v, e la lettera out = ratio[0]/ratio[1]
+     * quando un'equazione la elimina. */
+    const NuStClause *now;
+    int v, out;
+    QpPoly ratio[2];
+    /* Il punto che smentisce l'enunciato. */
+    NuStNumber point[2]; int found;
+    TrText story;
+} NuStable;
+
+/* 455a. I NUMERI a + b\sqrt{d}. */
+
+static NuSurd nu_st_real(Frac a) { return (NuSurd){a,frac_int(0)}; }
+static NuStNumber nu_st_number(Frac a) { return (NuStNumber){nu_st_real(a),nu_st_real(frac_int(0))}; }
+static NuStNumber nu_st_integer(long long n) { return nu_st_number(frac_int(n)); }
+static NuSurd nu_st_surd_plus(NuSurd a,NuSurd b,int minus) { return (NuSurd){frac_add(a.a,minus?frac_neg(b.a):b.a),frac_add(a.b,minus?frac_neg(b.b):b.b)}; }
+static NuSurd nu_st_surd_times(const NuStable *q,NuSurd a,NuSurd b) {
+    if (frac_is_zero(a.b) && frac_is_zero(b.b)) return nu_st_real(frac_mul(a.a,b.a));
+    return (NuSurd){frac_add(frac_mul(a.a,b.a),frac_mul(frac_int(q->d),frac_mul(a.b,b.b))),frac_add(frac_mul(a.a,b.b),frac_mul(a.b,b.a))};
+}
+/* Il segno di a + b\sqrt{d}: se a e b hanno segni opposti vince il quadrato più
+ * grande, e i due quadrati non sono uguali perché d non è un quadrato. */
+static int nu_st_surd_sign(const NuStable *q,NuSurd x) {
+    int a=frac_sign(x.a),b=frac_sign(x.b);
+    if (a*b>=0) return a?a:b;
+    return frac_cmp(frac_mul(x.a,x.a),frac_mul(frac_int(q->d),frac_mul(x.b,x.b)))>0?a:b;
+}
+static int nu_st_zero(NuStNumber x) { return frac_is_zero(x.re.a) && frac_is_zero(x.re.b) && frac_is_zero(x.im.a) && frac_is_zero(x.im.b); }
+static NuStNumber nu_st_plus(NuStNumber a,NuStNumber b,int minus) { return (NuStNumber){nu_st_surd_plus(a.re,b.re,minus),nu_st_surd_plus(a.im,b.im,minus)}; }
+static NuStNumber nu_st_times(NuStable *q,NuStNumber a,NuStNumber b) {
+    if (++q->work>NU_ST_WORK) q->bad=1;
+    return (NuStNumber){nu_st_surd_plus(nu_st_surd_times(q,a.re,b.re),nu_st_surd_times(q,a.im,b.im),1),
+        nu_st_surd_plus(nu_st_surd_times(q,a.re,b.im),nu_st_surd_times(q,a.im,b.re),0)};
+}
+static NuStNumber nu_st_conjugate(NuStNumber a) { a.im=nu_st_surd_plus(nu_st_real(frac_int(0)),a.im,1);return a; }
+/* 1/x: si moltiplica per i coniugati, prima quello complesso e poi quello della
+ * radice. */
+static NuStNumber nu_st_inverse(NuStable *q,NuStNumber x) {
+    NuStNumber c=nu_st_conjugate(x),size=nu_st_times(q,x,c);
+    NuSurd s=size.re,t={s.a,frac_neg(s.b)};
+    Frac norm=nu_st_surd_times(q,s,t).a;
+    if (frac_is_zero(norm)) { q->bad=1;return x; }
+    t.a=frac_div(t.a,norm);t.b=frac_div(t.b,norm);
+    return nu_st_times(q,c,(NuStNumber){t,nu_st_real(frac_int(0))});
+}
+
+/* 455b. I POLINOMI IN UNA VARIABILE. */
+
+static NuStPoly nu_st_trim(NuStPoly p) { while (p.n>=0 && nu_st_zero(p.c[p.n])) p.n--;return p; }
+static NuStPoly nu_st_constant(NuStNumber x) { NuStPoly p={.n=0};p.c[0]=x;return nu_st_trim(p); }
+/* a + k b. */
+static NuStPoly nu_st_join(NuStable *q,NuStPoly a,const NuStPoly *b,NuStNumber k) {
+    while (a.n<b->n) a.c[++a.n]=nu_st_integer(0);
+    for (int i=0;i<=b->n;i++) a.c[i]=nu_st_plus(a.c[i],nu_st_times(q,b->c[i],k),0);
+    return nu_st_trim(a);
+}
+static NuStPoly nu_st_product(NuStable *q,const NuStPoly *a,const NuStPoly *b) {
+    NuStPoly r={.n=-1};
+    if (a->n<0 || b->n<0) return r;
+    if (a->n+b->n>NU_ST_DEGREE) { q->bad=1;return r; }
+    r.n=a->n+b->n;
+    for (int i=0;i<=r.n;i++) r.c[i]=nu_st_integer(0);
+    for (int i=0;i<=a->n;i++) if (!nu_st_zero(a->c[i])) for (int j=0;j<=b->n;j++) r.c[i+j]=nu_st_plus(r.c[i+j],nu_st_times(q,a->c[i],b->c[j]),0);
+    return nu_st_trim(r);
+}
+/* Il quoziente di a per b \ne 0; il resto in rest. */
+static NuStPoly nu_st_divide(NuStable *q,NuStPoly a,const NuStPoly *b,NuStPoly *rest) {
+    NuStPoly r={.n=a.n-b->n};
+    if (r.n<0) r.n=-1;
+    NuStNumber lead=nu_st_inverse(q,b->c[b->n]);
+    for (int i=r.n;i>=0;i--) {
+        NuStNumber k=a.n==i+b->n?nu_st_times(q,a.c[a.n],lead):nu_st_integer(0);
+        r.c[i]=k;
+        if (nu_st_zero(k)) continue;
+        for (int j=0;j<b->n;j++) a.c[i+j]=nu_st_plus(a.c[i+j],nu_st_times(q,b->c[j],k),1);
+        a.n--;a=nu_st_trim(a);
+    }
+    if (rest) *rest=a;
+    return r;
+}
+static NuStPoly nu_st_monic(NuStable *q,NuStPoly p) {
+    if (p.n<0) return p;
+    NuStNumber k=nu_st_inverse(q,p.c[p.n]);
+    for (int i=0;i<=p.n;i++) p.c[i]=nu_st_times(q,p.c[i],k);
+    return p;
+}
+static NuStPoly nu_st_gcd(NuStable *q,NuStPoly a,NuStPoly b) {
+    while (b.n>=0 && !q->bad) { NuStPoly r;(void)nu_st_divide(q,a,&b,&r);a=b;b=nu_st_monic(q,r); }
+    return nu_st_monic(q,a);
+}
+static NuStPoly nu_st_derivative(NuStable *q,const NuStPoly *p) {
+    NuStPoly r={.n=p->n-1};
+    if (r.n<0) return (NuStPoly){.n=-1};
+    for (int i=0;i<=r.n;i++) r.c[i]=nu_st_times(q,p->c[i+1],nu_st_integer(i+1));
+    return r;
+}
+static NuStNumber nu_st_at(NuStable *q,const NuStPoly *p,NuStNumber x) {
+    NuStNumber r=nu_st_integer(0);
+    for (int i=p->n;i>=0;i--) r=nu_st_plus(nu_st_times(q,r,x),p->c[i],0);
+    return r;
+}
+/* Toglie da p tutti i fattori che ha in comune con f. */
+static NuStPoly nu_st_without(NuStable *q,NuStPoly p,const NuStPoly *f) {
+    while (p.n>0 && !q->bad) {
+        NuStPoly g=nu_st_gcd(q,p,*f);
+        if (g.n<=0) break;
+        p=nu_st_divide(q,p,&g,NULL);
+    }
+    return p;
+}
+/* Il polinomio reale |p(iy)|^{2}. */
+static NuStPoly nu_st_square(NuStable *q,NuStPoly p) {
+    NuStNumber turn=nu_st_integer(1),i={nu_st_real(frac_int(0)),nu_st_real(frac_int(1))};
+    for (int k=0;k<=p.n;k++) { p.c[k]=nu_st_times(q,p.c[k],turn);turn=nu_st_times(q,turn,i); }
+    NuStPoly c=p;
+    for (int k=0;k<=c.n;k++) c.c[k]=nu_st_conjugate(c.c[k]);
+    return nu_st_product(q,&p,&c);
+}
+
+/* 455c. GLI ZERI REALI E LA TABELLA DEI SEGNI. */
+
+static int nu_st_sign(const NuStable *q,NuStNumber x) { return nu_st_surd_sign(q,x.re); }
+/* La catena di Sturm che comincia con a e b: ogni termine è il resto cambiato di
+ * segno, diviso per un numero positivo. */
+static void nu_st_chain(NuStable *q,const NuStPoly *a,const NuStPoly *b,NuStChain *s) {
+    s->n=0;
+    s->p[s->n++]=*a;
+    NuStPoly next=*b;
+    while (next.n>=0 && !q->bad && s->n<NU_ST_DEGREE+2) {
+        s->p[s->n++]=next;
+        NuStPoly r;
+        (void)nu_st_divide(q,s->p[s->n-2],&s->p[s->n-1],&r);
+        if (r.n>=0) {
+            NuStNumber k=nu_st_inverse(q,r.c[r.n]);
+            if (nu_st_sign(q,k)>0) k=nu_st_plus(nu_st_integer(0),k,1);
+            for (int i=0;i<=r.n;i++) r.c[i]=nu_st_times(q,r.c[i],k);
+        }
+        next=r;
+    }
+}
+/* I cambi di segno della catena in x; con side = \pm 1 a \pm\infty. */
+static int nu_st_changes(NuStable *q,const NuStChain *s,int side,Frac x) {
+    int last=0,count=0;
+    for (int i=0;i<s->n;i++) {
+        const NuStPoly *p=s->p+i;
+        int sign=side?nu_st_sign(q,p->c[p->n])*(side<0 && (p->n&1)?-1:1):nu_st_sign(q,nu_st_at(q,p,nu_st_number(x)));
+        if (!sign) continue;
+        count+=last && sign!=last;
+        last=sign;
+    }
+    return count;
+}
+static int nu_st_vanishes(NuStable *q,const NuStPoly *p,Frac x) { return nu_st_zero(nu_st_at(q,p,nu_st_number(x))); }
+/* Separa per bisezione le radici di s->p[0] in (lo,hi), che non sono estremi;
+ * from e to sono i cambi di segno ai due estremi. */
+static void nu_st_separate(NuStable *q,const NuStChain *s,Frac lo,Frac hi,int from,int to,NuStRoot *root,int *count) {
+    if (from==to || q->bad) return;
+    if (*count==NU_ST_ROOTS) { q->bad=1;return; }
+    if (from-to==1) { root[(*count)++]=(NuStRoot){lo,hi};return; }
+    Frac half=frac_div(frac_int(1),frac_int(2)),mid=frac_mul(frac_add(lo,hi),half),left=mid,right=mid;
+    if (nu_st_vanishes(q,s->p,mid)) {
+        /* La radice cade a metà: si isola da sola, e le altre stanno ai lati. */
+        Frac step=frac_mul(frac_add(hi,frac_neg(lo)),half);
+        do {
+            step=frac_mul(step,half);
+            left=frac_add(mid,frac_neg(step));right=frac_add(mid,step);
+        } while (!q->bad && (nu_st_vanishes(q,s->p,left) || nu_st_vanishes(q,s->p,right) || nu_st_changes(q,s,0,left)-nu_st_changes(q,s,0,right)!=1));
+        nu_st_separate(q,s,lo,left,from,nu_st_changes(q,s,0,left),root,count);
+        if (*count<NU_ST_ROOTS) root[(*count)++]=(NuStRoot){mid,mid}; else q->bad=1;
+        nu_st_separate(q,s,right,hi,nu_st_changes(q,s,0,right),to,root,count);
+        return;
+    }
+    int middle=nu_st_changes(q,s,0,mid);
+    nu_st_separate(q,s,lo,mid,from,middle,root,count);
+    nu_st_separate(q,s,mid,hi,middle,to,root,count);
+}
+/* Una potenza di due oltre tutte le radici di p: |x| \le 1 + max|c_{k}/c_{n}|, e
+ * |a + b\sqrt{d}| \le |a| + d|b|. */
+static Frac nu_st_reach(NuStable *q,const NuStPoly *p) {
+    Frac most=frac_int(1),r=frac_int(2);
+    NuStNumber lead=nu_st_inverse(q,p->c[p->n]);
+    for (int i=0;i<p->n;i++) {
+        NuSurd c=nu_st_times(q,p->c[i],lead).re;
+        Frac size=frac_add(las_abs_fraction(c.a),frac_mul(frac_int(q->d),las_abs_fraction(c.b)));
+        if (frac_cmp(size,most)>0) most=size;
+    }
+    while (frac_cmp(r,frac_add(most,frac_int(1)))<=0) r=frac_add(r,r);
+    return r;
+}
+/* Il numero di radici reali distinte di p. */
+static int nu_st_real_roots(NuStable *q,const NuStPoly *p) {
+    if (p->n<=0) return 0;
+    NuStChain *s=malloc(sizeof *s);
+    if (!s) { q->bad=1;return 0; }
+    NuStPoly d=nu_st_derivative(q,p);
+    nu_st_chain(q,p,&d,s);
+    int count=nu_st_changes(q,s,-1,frac_int(0))-nu_st_changes(q,s,1,frac_int(0));
+    free(s);
+    return count;
+}
+static int nu_st_bit(int sign) { return sign<0?1:sign?4:2; }
+/* Vero se in ogni y reale dove i polinomi reali f[0..n-2] hanno il segno in mask,
+ * anche f[n-1] lo ha. Altrimenti in *y c'è un punto che lo smentisce, esatto se
+ * *exact.
+ *
+ * Le radici di tutti dividono la retta in punti e intervalli aperti, e su
+ * ognuno i segni non cambiano: basta guardarne un punto. Il segno di f in una
+ * radice di un altro polinomio è zero se f ha una radice nello stesso
+ * intervallo, e altrimenti è quello che f ha a un estremo. */
+static int nu_st_table(NuStable *q,const NuStPoly *f,const int *mask,int n,Frac *y,int *exact) {
+    NuStPoly all=nu_st_constant(nu_st_integer(1));
+    for (int i=0;i<n;i++) if (f[i].n>0) {
+        NuStPoly d=nu_st_derivative(q,f+i),g=nu_st_gcd(q,f[i],d),s=nu_st_divide(q,f[i],&g,NULL);
+        g=nu_st_gcd(q,all,s);s=nu_st_divide(q,s,&g,NULL);
+        all=nu_st_monic(q,nu_st_product(q,&all,&s));
+    }
+    NuStChain *s=malloc(sizeof *s);
+    NuStRoot *root=malloc(NU_ST_ROOTS*sizeof *root);
+    signed char *sign=calloc((size_t)n,2*NU_ST_ROOTS+1);
+    int count=0,holds=1;
+    if (!s || !root || !sign) q->bad=1;
+    if (!q->bad && all.n>0) {
+        Frac far=nu_st_reach(q,&all);
+        NuStPoly d=nu_st_derivative(q,&all);
+        nu_st_chain(q,&all,&d,s);
+        nu_st_separate(q,s,frac_neg(far),far,nu_st_changes(q,s,0,frac_neg(far)),nu_st_changes(q,s,0,far),root,&count);
+    }
+    /* Le celle: intervallo 0, radice 0, intervallo 1, ... */
+    Frac sample[NU_ST_ROOTS+1];
+    for (int i=0;i<=count && !q->bad;i++) {
+        const NuStRoot *l=i?root+i-1:NULL,*r=i<count?root+i:NULL;
+        if (!l && !r) sample[i]=frac_int(0);
+        else if (l && frac_cmp(l->lo,l->hi)) sample[i]=l->hi;
+        else if (r && frac_cmp(r->lo,r->hi)) sample[i]=r->lo;
+        else if (l && r) sample[i]=frac_div(frac_add(l->hi,r->lo),frac_int(2));
+        else sample[i]=l?frac_add(l->hi,frac_int(1)):frac_add(r->lo,frac_int(-1));
+    }
+    for (int k=0;k<n && !q->bad;k++) {
+        signed char *row=sign+k*(2*NU_ST_ROOTS+1);
+        if (f[k].n>0) { NuStPoly d=nu_st_derivative(q,f+k);nu_st_chain(q,f+k,&d,s); }
+        for (int c=0;c<=2*count;c++) {
+            const NuStRoot *r=root+c/2;
+            if (f[k].n<=0) row[c]=(signed char)(f[k].n<0?0:nu_st_sign(q,f[k].c[0]));
+            else if (!(c&1)) row[c]=(signed char)nu_st_sign(q,nu_st_at(q,f+k,nu_st_number(sample[c/2])));
+            else if (!frac_cmp(r->lo,r->hi)) row[c]=(signed char)nu_st_sign(q,nu_st_at(q,f+k,nu_st_number(r->lo)));
+            else row[c]=(signed char)(nu_st_changes(q,s,0,r->lo)!=nu_st_changes(q,s,0,r->hi)?0:nu_st_sign(q,nu_st_at(q,f+k,nu_st_number(r->lo))));
+        }
+    }
+    /* Prima gli intervalli, che danno un punto razionale. */
+    for (int odd=0;odd<2 && holds && !q->bad;odd++) for (int c=odd;c<=2*count && holds;c+=2) {
+        int inside=1;
+        for (int k=0;k<n-1;k++) inside=inside && (nu_st_bit(sign[k*(2*NU_ST_ROOTS+1)+c])&mask[k]);
+        if (!inside || (nu_st_bit(sign[(n-1)*(2*NU_ST_ROOTS+1)+c])&mask[n-1])) continue;
+        holds=0;
+        *exact=!odd || !frac_cmp(root[c/2].lo,root[c/2].hi);
+        *y=odd?root[c/2].lo:sample[c/2];
+    }
+    free(s);free(root);free(sign);
+    return holds && !q->bad;
+}
+
+/* 455d. LE REGIONI. */
+
+/* p(M_{0}/M_{1}) M_{1}^{n}, con n almeno il grado di p. */
+static NuStPoly nu_st_pull(NuStable *q,const NuStPoly *p,int n,const NuStPoly map[2]) {
+    NuStPoly r={.n=-1},down=nu_st_constant(nu_st_integer(1));
+    /* Schema di Horner omogeneo, dal termine di grado n. */
+    for (int k=n;k>=0;k--) {
+        r=nu_st_product(q,&r,map);
+        if (k<=p->n) r=nu_st_join(q,r,&down,p->c[k]);
+        down=nu_st_product(q,&down,map+1);
+    }
+    return r;
+}
+/* Riconosce |a| \le |b| con a e b di grado al più uno e non proporzionali. Con
+ * t = a/b = (1+w)/(1-w) la condizione |t| \le 1 è \operatorname{Re} w \le 0, e
+ * v = (b_{0}t - a_{0})/(a_{1} - b_{1}t). Una regione \ge si legge scambiando i
+ * due lati. */
+static void nu_st_region(NuStable *q,NuStFact *f) {
+    f->round=0;
+    if (f->kind!='m' || f->a.n>1 || f->b.n>1 || f->mask==5) return;
+    if (f->mask==1 || f->mask==3) { NuStPoly t=f->a;f->a=f->b;f->b=t;f->mask=f->mask==1?4:6; }
+    NuStNumber zero=nu_st_integer(0),a[2],b[2];
+    for (int k=0;k<2;k++) { a[k]=k<=f->a.n?f->a.c[k]:zero;b[k]=k<=f->b.n?f->b.c[k]:zero; }
+    if (nu_st_zero(nu_st_plus(nu_st_times(q,a[1],b[0]),nu_st_times(q,a[0],b[1]),1))) return;
+    f->round=1;
+    f->map[0].n=f->map[1].n=1;
+    f->map[0].c[0]=nu_st_plus(b[0],a[0],1);f->map[0].c[1]=nu_st_plus(b[0],a[0],0);
+    f->map[1].c[0]=nu_st_plus(a[1],b[1],1);f->map[1].c[1]=nu_st_plus(zero,nu_st_plus(a[1],b[1],0),1);
+    f->map[0]=nu_st_trim(f->map[0]);f->map[1]=nu_st_trim(f->map[1]);
+}
+/* Gli zeri di p, letto di grado n, nella regione |a| < |b| di f, con closed anche
+ * sul bordo; il punto v = \infty conta come uno zero quando p ha grado minore di
+ * n. Ritorna -1 se il conto è troppo grande. */
+static int nu_st_inside(NuStable *q,const NuStPoly *p,int n,const NuStFact *f,int closed) {
+    NuStPoly w=nu_st_pull(q,p,n,f->map),u,v;
+    if (q->bad || w.n<0) return -1;
+    int count=closed?n-w.n:0;
+    /* w(iy), con il primo coefficiente uguale a 1. */
+    NuStNumber turn=nu_st_integer(1),i={nu_st_real(frac_int(0)),nu_st_real(frac_int(1))};
+    for (int k=0;k<=w.n;k++) { w.c[k]=nu_st_times(q,w.c[k],turn);turn=nu_st_times(q,turn,i); }
+    w=nu_st_monic(q,w);
+    u=v=w;
+    for (int k=0;k<=w.n;k++) { u.c[k].im=nu_st_real(frac_int(0));v.c[k]=(NuStNumber){w.c[k].im,nu_st_real(frac_int(0))}; }
+    u=nu_st_trim(u);v=nu_st_trim(v);
+    NuStPoly g=nu_st_gcd(q,u,v);
+    int axis=0;
+    /* Le radici reali di g, con la loro molteplicità. */
+    for (NuStPoly rest=g;rest.n>0 && !q->bad;) {
+        NuStPoly d=nu_st_derivative(q,&rest);
+        axis+=nu_st_real_roots(q,&rest);
+        rest=nu_st_gcd(q,rest,d);
+    }
+    count+=closed?axis:0;
+    count+=(g.n-axis)/2;
+    u=nu_st_divide(q,u,&g,NULL);v=v.n<0?v:nu_st_divide(q,v,&g,NULL);
+    if (u.n>0) {
+        NuStChain *s=malloc(sizeof *s);
+        if (!s) q->bad=1;
+        else {
+            nu_st_chain(q,&u,&v,s);
+            int index=nu_st_changes(q,s,-1,frac_int(0))-nu_st_changes(q,s,1,frac_int(0));
+            count+=(u.n-index)/2;
+        }
+        free(s);
+    }
+    return q->bad?-1:count;
+}
+
+/* 455e. LA LETTURA. */
+
+static NuStValue nu_st_wrong(NuStable *q,const char *why) {
+    if (!q->bad && why) q->why=why;
+    q->bad=1;
+    return (NuStValue){qp_zero(),qp_constant(frac_int(1)),0};
+}
+/* Riduce i^{2} = -1 e \sqrt{d}^{2} = d. */
+static QpPoly nu_st_normal(const NuStable *q,QpPoly p) {
+    QpTerm *t=qp_alloc(p.count);
+    if (!t) return qp_zero();
+    for (int k=0;k<p.count;k++) {
+        t[k]=p.t[k];
+        for (int m=t[k].e[NU_ST_I]/2;m>0;m--) t[k].c=frac_neg(t[k].c);
+        for (int m=t[k].e[NU_ST_S]/2;m>0;m--) t[k].c=frac_mul(t[k].c,frac_int(q->d));
+        t[k].e[NU_ST_I]&=1;t[k].e[NU_ST_S]&=1;
+    }
+    return qp_from_terms(t,p.count);
+}
+static QpPoly nu_st_mul(const NuStable *q,QpPoly a,QpPoly b) { return nu_st_normal(q,qp_mul(a,b)); }
+static int nu_st_has_letter(QpPoly p) { return qp_uses(p,NU_ST_Z) || qp_uses(p,NU_ST_W) || qp_uses(p,NU_ST_H); }
+static NuStValue nu_st_value(QpPoly p) { return (NuStValue){p,qp_constant(frac_int(1)),0}; }
+/* Il segno di un'espressione che è un numero reale: -1, 0, 1, oppure 2. */
+static int nu_st_constant_sign(const NuStable *q,NuStValue a) {
+    if (a.kind || nu_st_has_letter(a.num) || nu_st_has_letter(a.den) || qp_uses(a.num,NU_ST_I) || qp_uses(a.den,NU_ST_I)) return 2;
+    int sign=1;
+    for (int side=0;side<2;side++) {
+        QpPoly p=side?a.den:a.num;
+        NuSurd x=nu_st_real(frac_int(0));
+        for (int k=0;k<p.count;k++) x=nu_st_surd_plus(x,p.t[k].e[NU_ST_S]?(NuSurd){frac_int(0),p.t[k].c}:nu_st_real(p.t[k].c),0);
+        sign*=nu_st_surd_sign(q,x);
+    }
+    return sign;
+}
+static NuStValue nu_st_over(NuStable *q,NuStValue a,NuStValue b) {
+    if (q->bad) return a;
+    if (!b.num.count) return nu_st_wrong(q,"a denominator is zero");
+    if (b.kind==2 || (a.kind==2 && nu_st_constant_sign(q,b)==2)) return nu_st_wrong(q,"a quotient of real parts is not covered");
+    if (a.kind+b.kind==1 && !b.kind && nu_st_constant_sign(q,b)!=1) return nu_st_wrong(q,"a modulus is divided by something else than a positive number");
+    if (a.kind+b.kind==1 && b.kind && nu_st_constant_sign(q,a)<0) return nu_st_wrong(q,"a negative number is divided by a modulus");
+    if (a.kind+b.kind==1 && b.kind && nu_st_constant_sign(q,a)==2) return nu_st_wrong(q,"something else than a number is divided by a modulus");
+    if (nu_st_has_letter(b.num)) {
+        if (q->bottoms==NU_ST_BOTTOMS) return nu_st_wrong(q,"too many denominators");
+        q->bottom[q->bottoms++]=b.num;
+    }
+    return (NuStValue){nu_st_mul(q,a.num,b.den),nu_st_mul(q,a.den,b.num),a.kind>b.kind?a.kind:b.kind};
+}
+static NuStValue nu_st_by(NuStable *q,NuStValue a,NuStValue b) {
+    if (q->bad) return a;
+    int kind=a.kind>b.kind?a.kind:b.kind;
+    if (a.kind!=b.kind) {
+        int sign=nu_st_constant_sign(q,a.kind?b:a);
+        if (sign==2 || (kind==1 && sign<0)) return nu_st_wrong(q,"a modulus or a real part is multiplied by something else than a number");
+    } else if (kind==2) return nu_st_wrong(q,"a product of real parts is not covered");
+    return (NuStValue){nu_st_mul(q,a.num,b.num),nu_st_mul(q,a.den,b.den),kind};
+}
+static NuStValue nu_st_add(NuStable *q,NuStValue a,NuStValue b,int minus) {
+    if (q->bad) return a;
+    if (a.kind==1 || b.kind==1) return nu_st_wrong(q,"a sum with a modulus is not covered");
+    if (a.kind!=b.kind && nu_st_constant_sign(q,a.kind?b:a)==2) return nu_st_wrong(q,"a sum of a real part with something else than a number is not covered");
+    return (NuStValue){qp_add_scaled(nu_st_mul(q,a.num,b.den),nu_st_mul(q,b.num,a.den),frac_int(minus?-1:1)),nu_st_mul(q,a.den,b.den),a.kind>b.kind?a.kind:b.kind};
+}
+static NuStValue nu_st_sum(NuStable *q);
+/* \sqrt{n} = k\sqrt{d}, con d senza fattori quadrati e uguale in tutto l'enunciato. */
+static NuStValue nu_st_root(NuStable *q) {
+    int n,k=1;
+    if (!tp_take(&q->in,"{") || !tp_number(&q->in,&n) || !tp_take(&q->in,"}") || n<1 || n>1000000) return nu_st_wrong(q,"a square root is not of a natural number");
+    for (int p=2;p*p<=n;p++) while (n%(p*p)==0) { n/=p*p;k*=p; }
+    if (n==1) return nu_st_value(qp_constant(frac_int(k)));
+    if (q->d && q->d!=n) return nu_st_wrong(q,"two different square roots are not covered");
+    q->d=n;
+    return nu_st_value(qp_scale(qp_variable(NU_ST_S),frac_int(k)));
+}
+static NuStValue nu_st_factor(NuStable *q) {
+    TpInput *s=&q->in;
+    NuStValue a;
+    int n;
+    if (q->bad || ++q->depth>60) return nu_st_wrong(q,NULL);
+    tp_skip(s);
+    if (isdigit((unsigned char)*s->at)) a=tp_number(s,&n)?nu_st_value(qp_constant(frac_int(n))):nu_st_wrong(q,NULL);
+    else if (tp_take(s,"\\frac")) {
+        a=tp_take(s,"{")?nu_st_sum(q):nu_st_wrong(q,NULL);
+        if (!tp_take(s,"}") || !tp_take(s,"{")) return nu_st_wrong(q,NULL);
+        NuStValue b=nu_st_sum(q);
+        a=tp_take(s,"}")?nu_st_over(q,a,b):nu_st_wrong(q,NULL);
+    } else if (tp_take(s,"\\sqrt")) a=nu_st_root(q);
+    else if (tp_take(s,"(")) {
+        a=nu_st_sum(q);
+        if (!tp_take(s,")")) return nu_st_wrong(q,NULL);
+    } else if (!q->bars && tp_take(s,"|")) {
+        q->bars=1;a=nu_st_sum(q);q->bars=0;
+        if (a.kind || !tp_take(s,"|")) return nu_st_wrong(q,NULL);
+        a.kind=1;
+    } else if (tp_take(s,"\\operatorname{Re}") || tp_take(s,"\\operatorname{Im}")) {
+        int imaginary=s->at[-2]=='m';
+        a=tp_take(s,"(")?nu_st_sum(q):nu_st_wrong(q,NULL);
+        if (a.kind || !tp_take(s,")")) return nu_st_wrong(q,NULL);
+        /* \operatorname{Im} F = \operatorname{Re}(-iF). */
+        if (imaginary) a.num=nu_st_mul(q,a.num,qp_scale(qp_variable(NU_ST_I),frac_int(-1)));
+        a.kind=2;
+    } else {
+        int code=nu_ef_named(s),k=0;
+        while (k<3 && (!code || q->code[k]!=code)) k++;
+        if (k<3) a=nu_st_value(qp_variable(k));
+        else if (code=='i') a=nu_st_value(qp_variable(NU_ST_I));
+        else return nu_st_wrong(q,"a letter or a symbol is not covered");
+    }
+    if (tp_take(s,"^")) {
+        int braces=tp_take(s,"{");
+        if (!tp_number(s,&n) || n>NU_ST_DEGREE/2 || (braces && !tp_take(s,"}")) || a.kind==2) return nu_st_wrong(q,"an exponent is not a small natural number");
+        NuStValue r=nu_st_value(qp_constant(frac_int(1)));
+        r.kind=a.kind;
+        while (n-->0) r=nu_st_by(q,r,a);
+        a=r;
+    }
+    q->depth--;
+    return a;
+}
+static int nu_st_beside(const NuStable *q) {
+    TpInput look=q->in;
+    tp_skip(&look);
+    return *look.at=='(' || (*look.at=='|' && !q->bars) || nu_ef_command(look.at,"\\frac") || nu_ef_command(look.at,"\\sqrt") || nu_ef_command(look.at,"\\operatorname") || nu_ef_named(&look);
+}
+static NuStValue nu_st_term(NuStable *q) {
+    NuStValue a=nu_st_factor(q);
+    while (!q->bad) {
+        int over=tp_take(&q->in,"/");
+        if (!over && !tp_take(&q->in,"\\cdot") && !nu_st_beside(q)) break;
+        NuStValue b=nu_st_factor(q);
+        a=over?nu_st_over(q,a,b):nu_st_by(q,a,b);
+    }
+    return a;
+}
+static NuStValue nu_st_sum(NuStable *q) {
+    int minus=tp_take(&q->in,"-");
+    if (!minus) (void)tp_take(&q->in,"+");
+    NuStValue a=nu_st_term(q);
+    if (minus && a.kind==1) return nu_st_wrong(q,"a sum with a modulus is not covered");
+    if (minus) a.num=qp_scale(a.num,frac_int(-1));
+    while (!q->bad) {
+        minus=tp_take(&q->in,"-");
+        if (!minus && !tp_take(&q->in,"+")) break;
+        a=nu_st_add(q,a,nu_st_term(q),minus);
+    }
+    return a;
+}
+/* I segni permessi a destra meno sinistra, 0 se non c'è una relazione. */
+static int nu_st_relation(TpInput *s) {
+    if (tp_take(s,"\\le") || tp_take(s,"\\leq")) return 6;
+    if (tp_take(s,"\\ge") || tp_take(s,"\\geq")) return 3;
+    if (tp_take(s,"\\ne") || tp_take(s,"\\neq")) return 5;
+    return tp_take(s,"<")?4:tp_take(s,">")?1:tp_take(s,"=")?2:0;
+}
+static int nu_st_keep(NuStable *q,NuStAtom a) {
+    if (q->atoms==NU_ST_ATOMS) { (void)nu_st_wrong(q,"too many relations");return -1; }
+    memcpy(a.bottom,q->bottom,sizeof a.bottom);a.bottoms=q->bottoms;
+    q->atom[q->atoms]=a;
+    return q->atoms++;
+}
+/* La relazione tra due espressioni lette. Ritorna il suo posto, -1 se non va. */
+static int nu_st_compare(NuStable *q,NuStValue l,NuStValue r,int mask) {
+    if (q->bad) return -1;
+    int plain=!l.kind && !r.kind,real=q->real && plain;
+    if (plain && (mask==2 || mask==5)) return nu_st_keep(q,(NuStAtom){.kind=mask==2?'e':'n',.a=qp_add_scaled(nu_st_mul(q,l.num,r.den),nu_st_mul(q,r.num,l.den),frac_int(-1))});
+    if (real) for (int k=0;k<4;k++) if (qp_uses(k&1?(k&2?r.den:l.den):(k&2?r.num:l.num),NU_ST_I)) real=0;
+    if (plain && !real) { (void)nu_st_wrong(q,"an order between complex numbers");return -1; }
+    if (l.kind==1 || r.kind==1) {
+        if (l.kind==2 || r.kind==2 || (!l.kind && nu_st_constant_sign(q,l)!=1 && nu_st_constant_sign(q,l)) || (!r.kind && nu_st_constant_sign(q,r)!=1 && nu_st_constant_sign(q,r))) {
+            (void)nu_st_wrong(q,"a modulus is compared with something else than a modulus or a number that is not negative");
+            return -1;
+        }
+        return nu_st_keep(q,(NuStAtom){.kind='m',.mask=mask,.a=nu_st_mul(q,l.num,r.den),.b=nu_st_mul(q,r.num,l.den)});
+    }
+    NuStValue f=nu_st_add(q,r,l,1);
+    return q->bad?-1:nu_st_keep(q,(NuStAtom){.kind='r',.mask=mask,.a=f.num,.b=f.den});
+}
+/* Una catena di confronti: le relazioni vanno in list. */
+static int nu_st_chained(NuStable *q,int *list,int *count,int most) {
+    q->bottoms=0;
+    NuStValue l=nu_st_sum(q);
+    int any=0;
+    for (int mask;!q->bad && (mask=nu_st_relation(&q->in));any=1) {
+        NuStValue r=nu_st_sum(q);
+        int a=nu_st_compare(q,l,r,mask);
+        if (a<0 || *count==most) return 0;
+        list[(*count)++]=a;
+        l=r;
+    }
+    return any && !q->bad;
+}
+/* Una congiunzione di relazioni, con le sue parentesi. */
+static int nu_st_conjunction(NuStable *q,int *list,int *count,int most) {
+    do {
+        /* Una parentesi può aprire un gruppo di relazioni o un'espressione. */
+        TpInput start=q->in;
+        int atoms=q->atoms,before=*count;
+        if (tp_take(&q->in,"(")) {
+            if (nu_st_conjunction(q,list,count,most) && tp_take(&q->in,")") && !nu_st_relation(&(TpInput){.at=q->in.at})) continue;
+            q->in=start;q->atoms=atoms;*count=before;q->bad=q->depth=q->bars=0;
+        }
+        if (!nu_st_chained(q,list,count,most)) return 0;
+    } while (tp_take(&q->in,"\\land"));
+    return 1;
+}
+static int nu_st_clause(NuStable *q,const int *hyp,int hyps,int goal) {
+    if (q->clauses==NU_ST_CLAUSES || hyps>NU_ST_HYPS) return 0;
+    NuStClause *c=q->clause+q->clauses++;
+    *c=(NuStClause){.hyps=hyps,.goal=goal};
+    if (hyps) memcpy(c->hyp,hyp,(size_t)hyps*sizeof *hyp);
+    return 1;
+}
+/* L'enunciato sotto i quantificatori, con le ipotesi già lette: un'implicazione,
+ * un'equivalenza o una congiunzione. */
+static int nu_st_body(NuStable *q,const int *given,int count) {
+    int hyp[NU_ST_ATOMS],hyps=count,other[NU_ST_ATOMS],others=0;
+    if (count) memcpy(hyp,given,(size_t)count*sizeof *given);
+    if (nu_ef_ahead(q->in.at,"\\implies")) return nu_st_conjunction(q,hyp,&hyps,NU_ST_ATOMS) && tp_take(&q->in,"\\implies") && nu_st_body(q,hyp,hyps);
+    if (nu_ef_ahead(q->in.at,"\\iff")) {
+        if (!nu_st_conjunction(q,hyp,&hyps,NU_ST_ATOMS) || !tp_take(&q->in,"\\iff") || !nu_st_conjunction(q,other,&others,NU_ST_ATOMS)) return 0;
+        for (int i=0;i<others;i++) if (!nu_st_clause(q,hyp,hyps,other[i])) return 0;
+        int back[2*NU_ST_ATOMS],backs=count+others;
+        memcpy(back,hyp,(size_t)count*sizeof *back);memcpy(back+count,other,(size_t)others*sizeof *back);
+        for (int i=count;i<hyps;i++) if (!nu_st_clause(q,back,backs,hyp[i])) return 0;
+        return 1;
+    }
+    do {
+        TpInput start=q->in;
+        int atoms=q->atoms,clauses=q->clauses,goals=0;
+        if (tp_take(&q->in,"(") && nu_st_body(q,given,count) && tp_take(&q->in,")") && !nu_st_relation(&(TpInput){.at=q->in.at})) continue;
+        q->in=start;q->atoms=atoms;q->clauses=clauses;q->bad=q->depth=q->bars=0;
+        if (!nu_st_chained(q,other,&goals,NU_ST_ATOMS)) return 0;
+        for (int i=0;i<goals;i++) if (!nu_st_clause(q,given,count,other[i])) return 0;
+    } while (tp_take(&q->in,"\\land"));
+    return 1;
+}
+static int nu_st_statement(NuStable *q) {
+    TpInput *s=&q->in;
+    int letters=0,names[4],n,given[1],count=0;
+    while (tp_take(s,"\\forall")) {
+        n=0;
+        do { if (n==3 || !(names[n]=nu_ef_named(s))) return 0;n++; } while (tp_take(s,","));
+        if (!tp_take(s,"\\in")) return 0;
+        for (int i=0;i<n;i++) for (int k=0;k<i;k++) if (names[i]==names[k]) return 0;
+        for (int i=0;i<n;i++) for (int k=0;k<3;k++) if (q->code[k]==names[i]) return 0;
+        if (tp_take(s,"\\mathbb{C}")) {
+            if (letters+n>2 || q->real) return 0;
+            for (int i=0;i<n;i++) q->code[letters++]=names[i];
+        } else if (tp_take(s,"\\mathbb{R}_{>0}")) { if (n>1 || q->step) return 0;q->step=1;q->code[2]=names[0]; }
+        else if (tp_take(s,"\\mathbb{R}")) { if (n>1 || letters) return 0;q->real=1;q->code[letters++]=names[0]; }
+        else return 0;
+        (void)tp_take(s,"\\colon");
+    }
+    if (!letters || (q->real && q->step) || !tp_take(s,"(")) return 0;
+    if (q->real) {
+        /* z è reale se |z-i| = |z+i|. */
+        QpPoly z=qp_variable(NU_ST_Z),i=qp_variable(NU_ST_I);
+        given[count++]=nu_st_keep(q,(NuStAtom){.kind='m',.mask=2,.a=qp_sub(z,i),.b=qp_add(z,i)});
+    }
+    if (!nu_st_body(q,given,count) || !tp_take(s,")")) return 0;
+    tp_skip(s);
+    return !*s->at && q->clauses && !failure;
+}
+/* Vero se ogni monomio di a e b ha lo stesso divario tra il grado nel passo e
+ * quello nella lettera t: allora, a meno di una potenza del passo, sono
+ * polinomi nel prodotto dei due. */
+static int nu_st_even(QpPoly a,QpPoly b,int t) {
+    int gap=0,any=0;
+    for (int k=0;k<a.count+b.count;k++) {
+        const unsigned char *e=k<a.count?a.t[k].e:b.t[k-a.count].e;
+        int g=(int)e[NU_ST_H]-(int)e[t];
+        if (any && g!=gap) return 0;
+        gap=g;any=1;
+    }
+    return 1;
+}
+/* Toglie il passo h > 0: se compare solo nel prodotto h\lambda, quando \lambda è
+ * qualunque anche h\lambda lo è, e il segno della parte reale di una potenza per
+ * un fattore positivo non cambia. Poi scrive \operatorname{Re}(a/b) come
+ * confronto tra moduli: |b+a|^{2} - |b-a|^{2} = 4|b|^{2} \operatorname{Re}(a/b). */
+static int nu_st_settle(NuStable *q) {
+    int tied=-1,uses=0;
+    for (int i=0;i<q->atoms;i++) uses|=qp_uses(q->atom[i].a,NU_ST_H) || (q->atom[i].b.count && qp_uses(q->atom[i].b,NU_ST_H));
+    for (int t=0;t<2 && uses && tied<0;t++) {
+        int ok=q->code[t]!=0;
+        for (int i=0;i<q->atoms && ok;i++) {
+            const NuStAtom *a=q->atom+i;
+            ok=a->kind=='r'?nu_st_even(a->a,qp_zero(),t) && nu_st_even(a->b,qp_zero(),t):nu_st_even(a->a,a->b,t);
+            for (int k=0;k<a->bottoms && ok;k++) ok=nu_st_even(a->bottom[k],qp_zero(),t);
+        }
+        if (ok) tied=t;
+    }
+    if (uses && tied<0) { q->why="the step does not occur only in its product with a complex letter";return 0; }
+    for (int i=0;i<q->atoms;i++) {
+        NuStAtom *a=q->atom+i;
+        QpPoly one=qp_constant(frac_int(1));
+        if (uses) {
+            a->a=qp_substitute(a->a,NU_ST_H,one);
+            if (a->b.count) a->b=qp_substitute(a->b,NU_ST_H,one);
+            for (int k=0;k<a->bottoms;k++) a->bottom[k]=qp_substitute(a->bottom[k],NU_ST_H,one);
+        }
+        if (a->kind=='r') { QpPoly f=a->a;a->a=qp_sub(a->b,f);a->b=qp_add(a->b,f);a->kind='m'; }
+        /* Contro lo zero un modulo dice solo se il numero è zero. */
+        if (a->kind=='m' && (!a->a.count || !a->b.count)) {
+            int right=!a->b.count,sure=right?a->mask&1:a->mask&4,null=a->mask&2;
+            a->a=right?a->a:a->b;a->b=qp_zero();
+            a->kind=sure?(null?'t':'n'):null?'e':'f';
+        }
+    }
+    return 1;
+}
+
+/* 455f. LA SCRITTURA. */
+
+static void nu_st_write_number(TrText *out,NuStNumber x,int d) {
+    const Frac part[4]={x.re.a,x.re.b,x.im.a,x.im.b};
+    int any=0;
+    for (int k=0;k<4;k++) {
+        if (frac_is_zero(part[k])) continue;
+        Frac size=las_abs_fraction(part[k]);
+        tr_text_add(out,frac_sign(part[k])<0?"-":any?"+":"");
+        if (!k || !frac_same(size,frac_int(1))) nu_put_fraction(out,size);
+        if (k&1) tr_text_add(out,"\\sqrt{%d}",d);
+        if (k>1) tr_text_add(out,"i");
+        any=1;
+    }
+    if (!any) tr_text_add(out,"0");
+}
+static void nu_st_write_name(const NuStable *q,TrText *out,int v) {
+    int code=q->code[v];
+    if (code%1024<256) tr_text_add(out,"%c",code%1024); else tr_text_add(out,"%s",nu_greek[code%1024-256]);
+    if (code>=1024 && code/1024<=1000) tr_text_add(out,"_{%d}",code/1024-1);
+}
+static void nu_st_write_poly(const NuStable *q,TrText *out,const NuStPoly *p,const char *name) {
+    int any=0;
+    for (int k=p->n;k>=0;k--) {
+        if (nu_st_zero(p->c[k])) continue;
+        int parts=0,minus=0;
+        const Frac part[4]={p->c[k].re.a,p->c[k].re.b,p->c[k].im.a,p->c[k].im.b};
+        for (int j=0;j<4;j++) if (!frac_is_zero(part[j])) { parts++;minus=frac_sign(part[j])<0; }
+        TrText c={0};
+        NuStNumber x=p->c[k];
+        if (parts==1 && minus) x=nu_st_plus(nu_st_integer(0),x,1);
+        nu_st_write_number(&c,x,q->d);
+        tr_text_add(out,parts==1 && minus?"-":any?"+":"");
+        int one=k && c.text && !strcmp(c.text,"1");
+        if (!one) tr_text_add(out,parts>1 && k?"(%s)":"%s",c.text?c.text:"");
+        if (k) tr_text_add(out,k>1?"%s^{%d}":"%s",name,k);
+        free(c.text);
+        any=1;
+    }
+    if (!any) tr_text_add(out,"0");
+}
+/* Aggiunge al racconto text, con $A$ e $B$ al posto dei polinomi a e b nella
+ * lettera della clausola. */
+static void nu_st_tell(NuStable *q,const char *before,const NuStPoly *a,const char *between,const NuStPoly *b,const char *after) {
+    TrText name={0};
+    nu_st_write_name(q,&name,q->v);
+    tr_text_add(&q->story,"%s",before);
+    if (a) nu_st_write_poly(q,&q->story,a,name.text?name.text:"z");
+    tr_text_add(&q->story,"%s",between);
+    if (b) nu_st_write_poly(q,&q->story,b,name.text?name.text:"z");
+    tr_text_add(&q->story,"%s",after);
+    free(name.text);
+}
+
+/* 455g. LE CLAUSOLE. */
+
+/* Il polinomio p, nella sola lettera v, con i coefficienti a + b\sqrt{d}. */
+static NuStPoly nu_st_single(NuStable *q,QpPoly p,int v) {
+    NuStPoly r={.n=-1};
+    for (int k=0;k<p.count;k++) {
+        const QpTerm *t=p.t+k;
+        int n=t->e[v];
+        if (n>NU_ST_DEGREE/3 || t->e[NU_ST_H] || (v!=NU_ST_Z && t->e[NU_ST_Z]) || (v!=NU_ST_W && t->e[NU_ST_W])) { (void)nu_st_wrong(q,"a relation has two letters or a high degree");return r; }
+        while (r.n<n) r.c[++r.n]=nu_st_integer(0);
+        NuSurd *part=t->e[NU_ST_I]?&r.c[n].im:&r.c[n].re;
+        if (t->e[NU_ST_S]) part->b=frac_add(part->b,t->c); else part->a=frac_add(part->a,t->c);
+    }
+    return nu_st_trim(r);
+}
+/* p con la lettera eliminata al posto giusto: \sum p_{k} R^{k} S^{n-k}. */
+static QpPoly nu_st_put(const NuStable *q,QpPoly p,int n) {
+    if (q->out<0) return p;
+    QpPoly r=qp_zero(),up=qp_constant(frac_int(1));
+    for (int k=0;k<=n;k++) {
+        QpPoly t=nu_st_mul(q,qp_coefficient(p,q->out,k),up);
+        for (int m=k;m<n;m++) t=nu_st_mul(q,t,q->ratio[1]);
+        r=qp_add(r,t);
+        up=nu_st_mul(q,up,q->ratio[0]);
+    }
+    return r;
+}
+static int nu_st_degree(const NuStable *q,QpPoly p) { return q->out<0 || !p.count?0:qp_degree_in(p,q->out); }
+/* La relazione a nella variabile della clausola. */
+static NuStFact nu_st_fact(NuStable *q,const NuStAtom *a) {
+    NuStFact f={.kind=a->kind,.mask=a->mask};
+    int n=nu_st_degree(q,a->a);
+    if (a->kind=='m' && nu_st_degree(q,a->b)>n) n=nu_st_degree(q,a->b);
+    f.a=nu_st_single(q,nu_st_put(q,a->a,n),q->v);
+    if (a->kind=='m') f.b=nu_st_single(q,nu_st_put(q,a->b,n),q->v);
+    nu_st_region(q,&f);
+    return f;
+}
+/* Il polinomio |b|^{2} - |a|^{2} sul bordo di f, con il segno che ha in w =
+ * \infty in *far. Per 'n' e 'e' si usa |a|^{2}. */
+static NuStPoly nu_st_edge(NuStable *q,const NuStFact *f,const NuStFact *on,int *far) {
+    int n=f->a.n>0?f->a.n:0;
+    if (f->kind=='m' && f->b.n>n) n=f->b.n;
+    NuStPoly a=nu_st_square(q,nu_st_pull(q,&f->a,n,on->map)),r=a;
+    if (f->kind=='m') { r=nu_st_square(q,nu_st_pull(q,&f->b,n,on->map));r=nu_st_join(q,r,&a,nu_st_integer(-1)); }
+    *far=r.n==2*n && !q->bad?nu_st_sign(q,r.c[r.n]):0;
+    return r;
+}
+/* I segni che una relazione permette al suo polinomio sul bordo. */
+static int nu_st_allowed(const NuStFact *f) { return f->kind=='m'?f->mask:f->kind=='n'?4:2; }
+
+static int nu_st_test_point(NuStable *q,NuStNumber v);
+
+/* Vero se sul bordo di on la relazione goal, con i segni want, vale in ogni
+ * punto dove valgono le altre relazioni tranne on. Con near le altre valgono
+ * nella regione chiusa e conta anche il punto z = \infty; altrimenti valgono come
+ * sono scritte. Un punto che lo smentisce viene provato come controesempio,
+ * insieme ai punti vicini dentro la regione. */
+static int nu_st_border(NuStable *q,const NuStFact *fact,int facts,int on,const NuStFact *goal,int want,int near) {
+    NuStPoly *f=malloc((size_t)(facts+3)*sizeof *f);
+    int mask[NU_ST_FACTS+3],far[NU_ST_FACTS+3],n=0,exact=0;
+    Frac y=frac_int(0);
+    if (!f) { q->bad=1;return 0; }
+    for (int i=0;i<facts;i++) if (i!=on) {
+        if (near && fact[i].kind!='m') continue;
+        f[n]=nu_st_edge(q,fact+i,fact+on,far+n);
+        mask[n]=nu_st_allowed(fact+i)|(near?2:0);n++;
+    }
+    if (!near) {
+        /* v = \infty non è un numero: M_{1} \ne 0. */
+        NuStFact finite={.kind='n',.a=nu_st_constant(nu_st_integer(1))};
+        f[n]=nu_st_square(q,nu_st_pull(q,&finite.a,1,fact[on].map));
+        far[n]=f[n].n==2;mask[n++]=4;
+    }
+    f[n]=nu_st_edge(q,goal,fact+on,far+n);mask[n++]=want;
+    int holds=nu_st_table(q,f,mask,n,&y,&exact),inside=1;
+    for (int i=0;i<n-1;i++) inside=inside && (nu_st_bit(far[i])&mask[i]);
+    int end=!inside || (nu_st_bit(far[n-1])&want);
+    if (holds && end && !q->bad) {
+        nu_st_tell(q,"On the boundary of $",&fact[on].a,"$, $",&fact[on].b,"$ (equal moduli), written as $");
+        nu_st_write_poly(q,&q->story,fact[on].map,"w");tr_text_add(&q->story,"$ over $");nu_st_write_poly(q,&q->story,fact[on].map+1,"w");
+        tr_text_add(&q->story,"$ with $w = iy$, the difference of the squared moduli has the sign of $");
+        nu_st_write_poly(q,&q->story,f+n-1,"y");
+        tr_text_add(&q->story,"$, which is %s for every real $y$%s. ",want==4?"positive":want==2?"zero":"never negative",n>1+!near?" where the other relations hold":"");
+    }
+    free(f);
+    if (q->bad) return 0;
+    for (int late=0;late<2 && !q->found;late++) {
+        if (late?end:holds || !exact) continue;
+        /* Il punto iy, o iy lontano, e poi un poco dentro la regione. */
+        for (int k=0;k<48 && !q->found && !q->bad;k++) {
+            Frac step=frac_int(0),at=y;
+            if (k) { step=frac_int(-1);for (int m=1;m<k;m++) step=frac_div(step,frac_int(2)); }
+            if (late) { at=frac_int(1);for (int m=0;m<k;m++) at=frac_add(at,at);step=frac_int(k&1?0:-1); }
+            NuStNumber w={nu_st_real(step),nu_st_real(at)},down=nu_st_at(q,fact[on].map+1,w);
+            if (!nu_st_zero(down)) (void)nu_st_test_point(q,nu_st_times(q,nu_st_at(q,fact[on].map,w),nu_st_inverse(q,down)));
+        }
+    }
+    return holds && end;
+}
+/* Vero se p, senza i fattori delle condizioni \ne 0, non ha zeri dove valgono
+ * tutte le relazioni; 0 se ne ha, -1 se non si sa. */
+static int nu_st_free(NuStable *q,NuStPoly p,const NuStFact *fact,int facts) {
+    int regions=0,curve=-1,rest=0;
+    for (int i=0;i<facts;i++) {
+        if (fact[i].kind=='n') p=nu_st_without(q,p,&fact[i].a);
+        else if (fact[i].kind=='e') p=nu_st_gcd(q,p,fact[i].a);
+        else if (fact[i].round && fact[i].mask==2) curve=i;
+        else if (fact[i].round) regions++;
+        else rest=1;
+    }
+    if (q->bad || p.n<0) return -1;
+    if (!p.n) return 1;
+    if (curve>=0) {
+        NuStFact goal={.kind='n',.a=p};
+        int only=!rest,found=q->found;
+        q->found=1;                 /* qui non si cercano controesempi */
+        int holds=nu_st_border(q,fact,facts,curve,&goal,4,0);
+        q->found=found;
+        return holds?1:only && !q->bad?0:-1;
+    }
+    for (int i=0;i<facts;i++) if (fact[i].round) {
+        int count=nu_st_inside(q,&p,p.n,fact+i,fact[i].mask==6);
+        if (!count) {
+            nu_st_tell(q,"The polynomial $",&p,"$ has no zero where $|",&fact[i].a,"| ");
+            nu_st_tell(q,fact[i].mask==6?"\\le |":"< |",&fact[i].b,"|$: its zeros are counted exactly on the boundary, with a Sturm chain. ",NULL,"");
+            return 1;
+        }
+        if (count>0 && regions==1 && !rest) return 0;
+    }
+    return regions || rest?-1:0;
+}
+/* |a| \le |b| (o <, con strict) dove valgono le relazioni, che danno almeno una
+ * regione: il principio del massimo modulo (455, punto 3). */
+static int nu_st_maximum(NuStable *q,const NuStFact *fact,int facts,NuStFact goal) {
+    int strict=goal.mask==4,analytic=0;
+    NuStPoly common=nu_st_gcd(q,goal.a,goal.b);
+    if (common.n>0) { goal.a=nu_st_divide(q,goal.a,&common,NULL);goal.b=nu_st_divide(q,goal.b,&common,NULL); }
+    int n=goal.a.n>goal.b.n?goal.a.n:goal.b.n;
+    for (int i=0;i<facts && !analytic;i++) analytic=fact[i].round && !nu_st_inside(q,&goal.b,n,fact+i,1);
+    if (analytic) nu_st_tell(q,"The quotient of $",&goal.a,"$ by $",&goal.b,"$ has no pole in the closed region, also at infinity: the zeros of the denominator are counted exactly on the boundary, with a Sturm chain. ");
+    int ok=1;
+    for (int i=0;i<facts && !q->bad && !q->found;i++) if (fact[i].round) ok=nu_st_border(q,fact,facts,i,&goal,6,1) && ok;
+    if (ok && analytic) tr_text_add(&q->story,"By the maximum modulus principle the modulus of the quotient is at most 1 in the region%s. ",strict?", and less than 1 inside it unless the quotient is constant":"");
+    if (!ok || !analytic || !strict || q->bad) return ok && analytic && !q->bad;
+    /* Stretto: non dove a e b si annullano insieme, non sul bordo che appartiene
+     * alla regione, e non se il quoziente è un numero di modulo 1. */
+    if (nu_st_free(q,common,fact,facts)!=1) return 0;
+    if (!n) return nu_st_sign(q,nu_st_plus(nu_st_times(q,goal.b.c[0],nu_st_conjugate(goal.b.c[0])),nu_st_times(q,goal.a.c[0],nu_st_conjugate(goal.a.c[0])),1))>0;
+    for (int i=0;i<facts && ok;i++) if (fact[i].round && fact[i].mask==6) ok=nu_st_border(q,fact,facts,i,&goal,4,0);
+    return ok;
+}
+static int nu_st_imply(NuStable *q,NuStFact *fact,int facts,NuStFact goal);
+/* Lo stesso con l'ipotesi in più che goal non valga, per arrivare a out. Se non
+ * valere vuol dire minore o maggiore, sono due casi. */
+static int nu_st_against(NuStable *q,NuStFact *fact,int facts,const NuStFact *goal,const NuStFact *out) {
+    int all=1,mask=7^goal->mask;
+    if (facts==NU_ST_FACTS) return -1;
+    for (int part=1;part<=4;part*=4) {
+        if (mask==5?0:part>1) break;
+        NuStFact f=*goal;
+        f.mask=mask==5?part:mask;
+        nu_st_region(q,&f);
+        fact[facts]=f;
+        int r=out->kind=='n'?nu_st_free(q,out->a,fact,facts+1):nu_st_imply(q,fact,facts+1,*out);
+        if (!r) return 0;
+        if (r<0) all=-1;
+    }
+    return all;
+}
+/* 1 se le relazioni implicano goal, 0 se no per un conto completo, -1 se non si
+ * sa. */
+static int nu_st_imply(NuStable *q,NuStFact *fact,int facts,NuStFact goal) {
+    int equation=-1,curve=-1,other=-1,others=0,regions=0;
+    for (int i=0;i<facts;i++) {
+        if (fact[i].kind=='e') {
+            /* Due equazioni insieme: gli zeri comuni. */
+            if (equation>=0) { fact[equation].a=nu_st_gcd(q,fact[equation].a,fact[i].a);fact[i]=fact[--facts];i--; }
+            else equation=i;
+        } else if (fact[i].kind=='m' && fact[i].round) { if (fact[i].mask==2) curve=i; else regions++; }
+        else if (fact[i].kind=='m') { other=i;others++; }
+    }
+    if (q->bad) return -1;
+    if (goal.kind=='n') return nu_st_free(q,goal.a,fact,facts);
+    if (goal.kind!='m') return -1;
+    if (equation>=0) {
+        /* Gli zeri di p che non stanno nella regione non ci devono essere. */
+        NuStFact zero={.kind='n',.a=fact[equation].a};
+        if (!goal.round) return -1;
+        fact[equation]=fact[facts-1];
+        return nu_st_against(q,fact,facts-1,&goal,&zero);
+    }
+    if (curve>=0) return nu_st_border(q,fact,facts,curve,&goal,goal.mask,0)?1:-1;
+    if (others==1 && goal.round) {
+        NuStFact hyp=fact[other];
+        hyp.mask=7^hyp.mask;
+        fact[other]=fact[facts-1];
+        if (hyp.mask==5) return -1;
+        nu_st_region(q,&hyp);
+        return nu_st_against(q,fact,facts-1,&goal,&hyp);
+    }
+    if (others || !regions || goal.mask==5) return -1;
+    /* |a| = |b| sono due disuguaglianze. */
+    for (int side=0;side<2;side++) {
+        NuStFact g=goal;
+        if (goal.mask==2) g.mask=side?3:6; else if (side) break;
+        if (g.mask==1 || g.mask==3) { NuStPoly t=g.a;g.a=g.b;g.b=t;g.mask=g.mask==1?4:6; }
+        if (!nu_st_maximum(q,fact,facts,g)) return -1;
+    }
+    return 1;
+}
+/* Raccoglie in fact le ipotesi della clausola; con clean solo quelle senza
+ * divisori. Ritorna quante sono, -1 se un'ipotesi non vale mai. */
+static int nu_st_facts(NuStable *q,NuStFact *fact,int clean) {
+    int n=0;
+    for (int i=0;i<q->now->hyps;i++) {
+        const NuStAtom *a=q->atom+q->now->hyp[i];
+        if (a->kind=='f') return -1;
+        if (a->kind=='t' || (clean && a->bottoms)) continue;
+        if (q->out>=0 && a->kind=='e') {
+            QpPoly left=nu_st_put(q,a->a,nu_st_degree(q,a->a));
+            if (!left.count) continue;
+        }
+        fact[n++]=nu_st_fact(q,a);
+    }
+    if (q->out>=0) fact[n++]=(NuStFact){.kind='n',.a=nu_st_single(q,q->ratio[1],q->v)};
+    return n;
+}
+/* Prepara la clausola c per la strada numero way: con una lettera ce n'è una
+ * sola; con due serve un'equazione di primo grado in una delle due, che la
+ * elimina. Ritorna 0 quando le strade sono finite. */
+static int nu_st_way(NuStable *q,const NuStClause *c,int way) {
+    q->now=c;q->out=-1;q->v=NU_ST_Z;
+    if (!q->code[1]) return !way;
+    for (int t=0;t<2;t++) for (int i=0;i<c->hyps;i++) {
+        const NuStAtom *a=q->atom+c->hyp[i];
+        if (a->kind!='e' || !a->a.count || !qp_uses(a->a,t) || qp_degree_in(a->a,t)!=1 || way--) continue;
+        q->out=t;q->v=1-t;
+        q->ratio[0]=qp_scale(qp_coefficient(a->a,t,0),frac_int(-1));q->ratio[1]=qp_coefficient(a->a,t,1);
+        return 1;
+    }
+    return 0;
+}
+/* Vero se il divisore p non si annulla dove valgono le relazioni. */
+static int nu_st_defined(NuStable *q,QpPoly p,const NuStFact *fact,int facts) {
+    return nu_st_free(q,nu_st_single(q,nu_st_put(q,p,nu_st_degree(q,p)),q->v),fact,facts)==1;
+}
+/* Decide la clausola c: 1 vera, 0 falsa, -1 non si sa. */
+static int nu_st_decide(NuStable *q,const NuStClause *c) {
+    NuStFact *fact=malloc((NU_ST_FACTS+1)*sizeof *fact);
+    const NuStAtom *g=q->atom+c->goal;
+    int answer=-1;
+    for (int way=0;fact && answer<0 && !q->found && nu_st_way(q,c,way);way++) {
+        q->bad=0;
+        if (q->out>=0) {
+            /* Dove i due coefficienti si annullano insieme l'altra lettera
+             * resterebbe libera. */
+            NuStPoly r=nu_st_single(q,q->ratio[0],q->v),s=nu_st_single(q,q->ratio[1],q->v);
+            if (q->bad || nu_st_gcd(q,r,s).n) continue;
+        }
+        int n=nu_st_facts(q,fact,0),sure=1,bottoms=g->bottoms;
+        if (n<0 || g->kind=='t') { answer=1;break; }
+        if (q->bad || g->kind=='f') continue;
+        /* I divisori della tesi non si annullano dove valgono le ipotesi, e quelli
+         * delle ipotesi dove valgono le ipotesi senza divisori. */
+        for (int k=0;k<g->bottoms && sure;k++) sure=nu_st_defined(q,g->bottom[k],fact,n);
+        n=nu_st_facts(q,fact,1);
+        for (int h=0;h<c->hyps;h++) for (int k=0;k<q->atom[c->hyp[h]].bottoms;k++,bottoms++) sure=sure && nu_st_defined(q,q->atom[c->hyp[h]].bottom[k],fact,n);
+        n=nu_st_facts(q,fact,0);
+        int all=nu_st_imply(q,fact,n,nu_st_fact(q,g));
+        if (q->bad) continue;
+        if (all==1 && sure) answer=1;
+        else if (!all && !bottoms) answer=0;
+        else if (!sure && !q->why) q->why="a denominator may vanish where the hypotheses hold";
+    }
+    free(fact);
+    return answer;
+}
+
+/* 455h. IL CONTROESEMPIO. */
+
+/* Il valore di p nel punto z, w. */
+static NuStNumber nu_st_evaluate(NuStable *q,QpPoly p,const NuStNumber *x) {
+    NuStNumber r=nu_st_integer(0);
+    for (int k=0;k<p.count;k++) {
+        NuStNumber t=nu_st_number(p.t[k].c);
+        if (p.t[k].e[NU_ST_S]) t.re=(NuSurd){frac_int(0),t.re.a};
+        if (p.t[k].e[NU_ST_I]) t=(NuStNumber){t.im,t.re};
+        for (int v=0;v<2;v++) for (int m=0;m<p.t[k].e[v];m++) t=nu_st_times(q,t,x[v]);
+        r=nu_st_plus(r,t,0);
+    }
+    return r;
+}
+/* 1 se la relazione vale in x, 0 se no, -1 se un divisore si annulla. */
+static int nu_st_holds(NuStable *q,const NuStAtom *a,const NuStNumber *x) {
+    for (int k=0;k<a->bottoms;k++) if (nu_st_zero(nu_st_evaluate(q,a->bottom[k],x))) return -1;
+    if (strchr("tf",a->kind)) return a->kind=='t';
+    NuStNumber l=nu_st_evaluate(q,a->a,x);
+    if (a->kind!='m') return nu_st_zero(l)==(a->kind=='e');
+    NuStNumber r=nu_st_evaluate(q,a->b,x);
+    r=nu_st_plus(nu_st_times(q,r,nu_st_conjugate(r)),nu_st_times(q,l,nu_st_conjugate(l)),1);
+    return (nu_st_bit(nu_st_sign(q,r))&a->mask)!=0;
+}
+/* Prova il valore v della variabile della clausola in esame, con l'altra lettera
+ * data dall'equazione. Se è un controesempio lo ricorda. */
+static int nu_st_test_point(NuStable *q,NuStNumber v) {
+    NuStNumber x[2]={nu_st_integer(0),nu_st_integer(0)};
+    x[q->v]=v;
+    if (q->out>=0) {
+        NuStNumber s=nu_st_evaluate(q,q->ratio[1],x);
+        if (nu_st_zero(s)) return 0;
+        x[q->out]=nu_st_times(q,nu_st_evaluate(q,q->ratio[0],x),nu_st_inverse(q,s));
+    }
+    for (int i=0;i<q->now->hyps;i++) if (nu_st_holds(q,q->atom+q->now->hyp[i],x)!=1) return 0;
+    if (nu_st_holds(q,q->atom+q->now->goal,x) || q->bad) return 0;
+    q->point[0]=x[0];q->point[1]=x[1];
+    return q->found=1;
+}
+/* Prova punti vicini agli zeri di p: lì un modulo è piccolo, e un quoziente è
+ * grande. Gli zeri si cercano con i numeri in virgola mobile (iterazione di
+ * Durand e Kerner): sono solo proposte, controllate con conti esatti. */
+static void nu_st_near(NuStable *q,const NuStPoly *p) {
+    if (p->n<1) return;
+    double re[NU_ST_DEGREE+1],im[NU_ST_DEGREE+1],real[NU_ST_DEGREE+1],imaginary[NU_ST_DEGREE+1],root=gm_num_sqrt(q->d);
+    NuStPoly m=nu_st_monic(q,*p);
+    for (int k=0;k<m.n;k++) {
+        real[k]=gm_double_of(m.c[k].re.a)+root*gm_double_of(m.c[k].re.b);
+        imaginary[k]=gm_double_of(m.c[k].im.a)+root*gm_double_of(m.c[k].im.b);
+        re[k]=k?0.4*re[k-1]-0.9*im[k-1]:1;im[k]=k?0.4*im[k-1]+0.9*re[k-1]:0;
+    }
+    for (int turn=0;turn<200;turn++) for (int k=0;k<m.n;k++) {
+        /* a + ib = p(x_{k}), u + iv = \prod_{n \ne k} (x_{k} - x_{n}). */
+        double a=1,b=0,u=1,v=0;
+        for (int n=m.n-1;n>=0;n--) { double t=a*re[k]-b*im[k]+real[n];b=a*im[k]+b*re[k]+imaginary[n];a=t; }
+        for (int n=0;n<m.n;n++) if (n!=k) { double x=re[k]-re[n],y=im[k]-im[n],t=u*x-v*y;v=u*y+v*x;u=t; }
+        double size=u*u+v*v;
+        if (size>0) { re[k]-=(a*u+b*v)/size;im[k]-=(b*u-a*v)/size; }
+    }
+    for (int k=0;k<m.n;k++) if (gm_num_abs(re[k])<1e6 && gm_num_abs(im[k])<1e6)
+        for (int fine=2;fine<=1<<14;fine*=8) for (int near=0;near<9 && !q->found;near++) {
+            Frac x=frac_div(frac_int((long long)(re[k]*fine)+near%3-1),frac_int(fine)),y=frac_div(frac_int((long long)(im[k]*fine)+near/3-1),frac_int(fine));
+            (void)nu_st_test_point(q,(NuStNumber){nu_st_real(x),nu_st_real(y)});
+        }
+}
+/* Prova per ogni clausola numeri semplici, dai più piccoli, e poi i punti vicini
+ * agli zeri dei due lati delle relazioni. */
+static void nu_st_search(NuStable *q) {
+    static const int top[]={0,-1,1,-2,2,-1,1,-3,3,-4,4,-1,1,-6,6,-10,10,-30,30,-1000,1000},bottom[]={1,1,1,1,1,2,2,1,1,1,1,10,10,1,1,1,1,1,1,1,1};
+    enum { SIZE=sizeof top/sizeof *top };
+    for (int c=0;c<q->clauses;c++) for (int way=0;nu_st_way(q,q->clause+c,way);way++) {
+        q->bad=0;
+        for (int s=0;s<2*SIZE && !q->found;s++) for (int x=0;x<=s && x<SIZE && !q->found;x++) if (s-x<SIZE)
+            (void)nu_st_test_point(q,(NuStNumber){nu_st_real(frac_div(frac_int(top[x]),frac_int(bottom[x]))),nu_st_real(frac_div(frac_int(top[s-x]),frac_int(bottom[s-x])))});
+        for (int j=0;j<=q->now->hyps && !q->found;j++) {
+            NuStFact f=nu_st_fact(q,q->atom+(j<q->now->hyps?q->now->hyp[j]:q->now->goal));
+            nu_st_near(q,&f.a);
+            if (f.kind=='m' && !q->found) nu_st_near(q,&f.b);
+        }
+        if (q->found) return;
+    }
+}
+
+/* 455i. LA SPIEGAZIONE E L'ENUNCIATO. */
+
+/* Il racconto del controesempio, o del conteggio che smentisce l'enunciato. */
+static void nu_st_explain(const NuStable *q,int truth) {
+    if (truth) {
+        proof_add("Every relation compares two moduli: $\\operatorname{Re} F \\le 0$ is $|F+1| \\le |F-1|$. %s",q->story.text && !q->story.broken?q->story.text:"");
+        return;
+    }
+    if (!q->found) { proof_add("The zeros of the polynomial of the hypothesis are counted exactly on the boundary of the region, with a Sturm chain: some of them are where the conclusion fails.");return; }
+    TrText t={0};
+    for (int v=0;v<2 && q->code[v];v++) {
+        tr_text_add(&t,v?", $":"$");nu_st_write_name(q,&t,v);tr_text_add(&t," = ");nu_st_write_number(&t,q->point[v],q->d);tr_text_add(&t,"$");
+    }
+    if (q->step) { tr_text_add(&t,", $");nu_st_write_name(q,&t,2);tr_text_add(&t," = 1$"); }
+    proof_add("Take %s. The hypotheses hold and the conclusion fails: both are checked with exact numbers.",t.text?t.text:"the point");
+    free(t.text);
+}
+/* Legge e decide. Con whole l'enunciato è di questo capitolo anche se resta
+ * aperto; se no si prende solo quando è deciso. */
+static int prove_linear_stability(const char *source,int whole,Verdict *verdict) {
+    if (!strstr(source,"\\forall") || strstr(source,"\\exists") || strstr(source,"\\lor") || strstr(source,"\\neg")) return 0;
+    size_t mark=arena_used;
+    long long work_before=qp_work,limit_before=qp_work_limit;
+    NuStable *q=calloc(1,sizeof *q);
+    char *text=nu_plain_text(source);
+    int mine=0,truth=-1;
+    if (!q || !text || nu_ambiguous(text)) goto done;
+    qp_order_reset();
+    qp_work=0;qp_work_limit=NU_ST_WORK;qp_exhausted=0;
+    q->in.at=text;
+    if (!nu_st_statement(q)) goto done;
+    mine=whole;
+    if (nu_st_settle(q)) {
+        nu_st_search(q);
+        if (q->found) truth=0;
+        for (int c=0,all=1;c<q->clauses && truth<0;c++) {
+            size_t length=q->story.length;
+            int answer=nu_st_decide(q,q->clause+c);
+            if (q->found || !answer) truth=0;
+            else if (answer<0) { all=0;q->story.length=length; }
+            else if (all && c==q->clauses-1) truth=1;
+        }
+    }
+    *verdict=(Verdict){.outcome=NOT_PROVED,.reason=q->why?q->why:"neither a proof on the boundary of the region nor a counterexample was found"};
+    if (truth<0) goto done;
+    proof_reset();
+    certificate_length=certificate_broken=0;
+    nu_st_explain(q,truth);
+    cert_add("certificate linear-stability\nversion 1\n");
+    series_certificate_text("source",source);
+    series_certificate_text("answer",truth?"true":"false");
+    if (truth || !q->found) cert_add("route %s\n",truth?"region":"zeros");
+    else {
+        cert_add("route point\n");
+        for (int v=0;v<2 && q->code[v];v++) {
+            const Frac part[4]={q->point[v].re.a,q->point[v].re.b,q->point[v].im.a,q->point[v].im.b};
+            TrText line={0};
+            for (int k=0;k<4;k++) { tr_text_add(&line,k?" ":"");nu_rb_put_number(&line,part[k]); }
+            cert_add("%s\n",line.text?line.text:"");
+            certificate_broken|=line.broken || !line.text;
+            free(line.text);
+        }
+    }
+    cert_add("end\n");
+    const char *at=certificate_text,*why=NULL,*answer=truth?"true":"false";
+    CkExpected expected={source,answer};
+    CkAnswer checked=certificate_broken || failure?CK_UNSUPPORTED:ck_check_request(&at,&why,checker_steps(),&expected);
+    mine=1;
+    if (checked==CK_ACCEPTED && !*at)
+        *verdict=(Verdict){.outcome=truth?PROVED:REFUTED,.method="by the maximum modulus principle and the count of the zeros",.certificate=certificate_text,.proof=proof_text,
+            .detail=truth?NULL:q->found?"a point where the hypotheses hold and the conclusion fails":"some zeros are outside the region"};
+    else {
+        unjustified_steps+=checked==CK_REJECTED;
+        verdict->reason="the certificate of the stability was not verified";
+    }
+done:
+    if (q) free(q->story.text);
+    free(q);free(text);
+    qp_work=work_before;qp_work_limit=limit_before;qp_exhausted=0;
+    failure=NULL;
+    arena_used=mark;
+    return mine;
+}
+
+/* =============================================================================
  * 322. TOPOLOGIE DEFINITE DA CONDIZIONI SULLE PARTI
  * =============================================================================
  *
@@ -336617,6 +337846,15 @@ static Verdict prove_with_context(const Item *item) {
         failure=NULL; undefined=0;
         Verdict candidate;
         if (prove_parameter_equations(formula,&candidate)) v=candidate;
+        else { failure=before; undefined=saved; }
+    }
+    /* 455. La stabilità lineare: anche qui gli altri capitoli vengono prima. */
+    if (!item->conditional && !nf_dispatch_depth && !v.certificate && !qa_stopped && v.outcome!=SOLVED) {
+        const char *before=failure;
+        int saved=undefined;
+        failure=NULL; undefined=0;
+        Verdict candidate;
+        if (prove_linear_stability(formula,v.outcome==UNSUPPORTED,&candidate)) v=candidate;
         else { failure=before; undefined=saved; }
     }
     /* 454. Le stime per induzione vengono per ultime: gli altri capitoli
