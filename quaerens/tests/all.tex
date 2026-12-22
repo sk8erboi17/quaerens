@@ -46388,6 +46388,522 @@ $s/h\le b\le s/l$; it contains the true pair with probability $1-\alpha$.
 \end{enumerate}
 
 
+\section{lie\_theory}
+
+The exercises of B. C. Hall, \emph{Lie Groups, Lie Algebras, and Representations}, second edition,
+2015, and the families of statements around them. An exercise is cited by its number; a letter names
+its part. Each introduction separates the items that say a whole exercise from those that say an
+instance, a part or a false neighbour of it, and lists the items that the program did not decide
+when the block was written, on 22 December 2026. Many of these use a notation that the reader does
+not accept yet.
+
+% FILE: lie_form_groups
+\subsection{Groups that preserve a bilinear form}
+The groups of the matrices that preserve a bilinear form: orthogonal, symplectic and their
+descriptions with an involution. The form enters as a matrix with its algebraic properties, so that
+one statement covers every order and every signature; the groups of order two are written with the
+entries. The false statements drop the symmetry of the form, forget the sign of the determinant or
+confuse $\operatorname{Sp}(n,\mathbb{R})$ with $\operatorname{SL}(2n,\mathbb{R})$ beyond order two.
+Whole exercises: 1.1a (item 6); 1.1b (item 1); 1.2a (item 8); 1.2b (item 2); 1.3a (item 10); 1.3b
+(item 11); 1.3c (item 12).
+Instances, parts and false neighbours of exercises: 1.1a (item 7); 1.1b (item 5); 1.2a (item 9);
+1.2b (items 3, 4); 1.3a (items 13--16).
+Items 17--31 go beyond the book.
+False: 4, 5, 13, 14, 16, 20--22, 24, 29, 31. All the others are true.
+Not decided yet, or decided without a certificate: 6, 8, 12, 13, 16, 30, 31.
+\begin{enumerate}
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall g,A \in \mathbb{R}^{n\times n}\ (g^{T} = g \land g^{2} = I_{n} \implies (A^{T}gA = g \iff gA^{T}g = A^{-1}))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall J,A \in \mathbb{R}^{n\times n}\ (J^{T} = -J \land J^{2} = -I_{n} \implies (A^{T}JA = J \iff -JA^{T}J = A^{-1}))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall J,A \in \mathbb{C}^{n\times n}\ (J^{T} = -J \land J^{2} = -I_{n} \implies (A^{T}JA = J \iff -JA^{T}J = A^{-1}))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall J,A \in \mathbb{R}^{n\times n}\ (J^{T} = -J \land J^{2} = -I_{n} \implies (A^{T}JA = J \iff JA^{T}J = A^{-1}))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall g,A \in \mathbb{R}^{n\times n}\ (A^{T}gA = g \iff gA^{T}g = A^{-1})$
+\item $\displaystyle \forall n,k \in \mathbb{N}\ \forall x,y \in \mathbb{R}^{n+k}\ (\sum_{i=1}^{n} x_{i}y_{i} - \sum_{i=n+1}^{n+k} x_{i}y_{i} = \langle x, \operatorname{diag}(I_{n},-I_{k}) y \rangle)$
+\item $\displaystyle \forall x,y,z,t,a,b,c,d \in \mathbb{R}\ (\begin{pmatrix} x & y & z & t \end{pmatrix} \begin{pmatrix} 1 & 0 & 0 & 0 \\ 0 & 1 & 0 & 0 \\ 0 & 0 & 1 & 0 \\ 0 & 0 & 0 & -1 \end{pmatrix} \begin{pmatrix} a \\ b \\ c \\ d \end{pmatrix} = \begin{pmatrix} xa+yb+zc-td \end{pmatrix})$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall x,y \in \mathbb{R}^{2n}\ (\sum_{j=1}^{n} (x_{j}y_{n+j} - x_{n+j}y_{j}) = \langle x, \begin{pmatrix} 0 & I_{n} \\ -I_{n} & 0 \end{pmatrix} y \rangle)$
+\item $\displaystyle \forall x,y,z,t,a,b,c,d \in \mathbb{R}\ (\begin{pmatrix} x & y & z & t \end{pmatrix} \begin{pmatrix} 0 & 0 & 1 & 0 \\ 0 & 0 & 0 & 1 \\ -1 & 0 & 0 & 0 \\ 0 & -1 & 0 & 0 \end{pmatrix} \begin{pmatrix} a \\ b \\ c \\ d \end{pmatrix} = \begin{pmatrix} xc+yd-za-tb \end{pmatrix})$
+\item $\displaystyle \forall A \in \mathbb{R}^{2 \times 2}\ (A^{T} \begin{pmatrix} 0 & 1 \\ -1 & 0 \end{pmatrix} A = \begin{pmatrix} 0 & 1 \\ -1 & 0 \end{pmatrix} \iff \det A = 1)$
+\item $\displaystyle \forall A \in \mathbb{C}^{2 \times 2}\ (A^{T} \begin{pmatrix} 0 & 1 \\ -1 & 0 \end{pmatrix} A = \begin{pmatrix} 0 & 1 \\ -1 & 0 \end{pmatrix} \iff \det A = 1)$
+\item $\displaystyle \forall A \in \mathbb{C}^{2 \times 2}\ (A^{*} A = I \land A^{T} \begin{pmatrix} 0 & 1 \\ -1 & 0 \end{pmatrix} A = \begin{pmatrix} 0 & 1 \\ -1 & 0 \end{pmatrix} \iff A^{*} A = I \land \det A = 1)$
+\item $\displaystyle \forall A \in \mathbb{R}^{2 \times 2}\ (A^{T} \begin{pmatrix} 0 & 1 \\ -1 & 0 \end{pmatrix} A = \begin{pmatrix} 0 & 1 \\ -1 & 0 \end{pmatrix} \iff \det A = 1 \lor \det A = -1)$
+\item $\displaystyle \forall A \in \mathbb{R}^{2 \times 2}\ (A^{T} A = I \iff \det A = 1)$
+\item $\displaystyle \forall A \in \mathbb{R}^{2 \times 2}\ (A^{T} \begin{pmatrix} 0 & 1 \\ -1 & 0 \end{pmatrix} A = -\begin{pmatrix} 0 & 1 \\ -1 & 0 \end{pmatrix} \iff \det A = -1)$
+\item $\displaystyle \forall A \in \mathbb{R}^{4 \times 4}\ (\det(A) = 1 \implies A^{T} \begin{pmatrix} 0 & 0 & 1 & 0 \\ 0 & 0 & 0 & 1 \\ -1 & 0 & 0 & 0 \\ 0 & -1 & 0 & 0 \end{pmatrix} A = \begin{pmatrix} 0 & 0 & 1 & 0 \\ 0 & 0 & 0 & 1 \\ -1 & 0 & 0 & 0 \\ 0 & -1 & 0 & 0 \end{pmatrix})$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall J,A,B \in \mathbb{R}^{n\times n}\ (A^{T}JA = J \land B^{T}JB = J \implies (AB)^{T}J(AB) = J)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall J,A \in \mathbb{R}^{n\times n}\ (A^{T}JA = J \land \det(A) \ne 0 \implies (A^{-1})^{T}JA^{-1} = J)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall J,A \in \mathbb{C}^{n\times n}\ (A^{T}JA = J \land \det(J) \ne 0 \implies \det(A)^{2} = 1)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall J,A \in \mathbb{R}^{n\times n}\ (A^{T}JA = J \implies \det(A)^{2} = 1)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall J,A \in \mathbb{R}^{n\times n}\ (A^{T}JA = J \land \det(J) \ne 0 \implies \det(A) = 1)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall J,A,B \in \mathbb{R}^{n\times n}\ (A^{T}JA = J \land B^{T}JB = J \implies (A+B)^{T}J(A+B) = J)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall A,B \in \mathbb{R}^{n\times n}\ (\det(A) = 1 \land \det(B) = 1 \implies \det(AB^{-1}) = 1)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall A,B \in \mathbb{R}^{n\times n}\ (\det(A) = 1 \land \det(B) = 1 \implies \det(A+B) = 1)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall A,B \in \mathbb{R}^{n\times n}\ (A^{T}A = I_{n} \land B^{T}B = I_{n} \implies (AB^{T})^{T}(AB^{T}) = I_{n})$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall A \in \mathbb{R}^{n\times n}\ (A^{T}A = I_{n} \implies AA^{T} = I_{n})$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall A \in \mathbb{R}^{n\times n}\ (A^{T}A = I_{n} \iff \forall x,y \in \mathbb{R}^{n}\ (\langle Ax,Ay \rangle = \langle x,y \rangle))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall A \in \mathbb{R}^{n\times n}\ (A^{T}A = I_{n} \implies \forall x \in \mathbb{R}^{n}\ (\|Ax\|^{2} = \|x\|^{2}))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall A \in \mathbb{C}^{n\times n}\ (A^{T}A = I_{n} \implies \det(A) = 1)$
+\item $\displaystyle \operatorname{Sp}(1,\mathbb{R}) = \operatorname{SL}(2,\mathbb{R}) \land \operatorname{Sp}(1,\mathbb{C}) = \operatorname{SL}(2,\mathbb{C}) \land \operatorname{Sp}(1) = \operatorname{SU}(2,\mathbb{C})$
+\item $\displaystyle \operatorname{Sp}(2,\mathbb{R}) = \operatorname{SL}(4,\mathbb{R})$
+\end{enumerate}
+
+% FILE: lie_small_rotations
+\subsection{Rotations in dimension two and three, and SU(2)}
+Rotations and reflections of the plane, rotations of the space, the group
+$\operatorname{SU}(2,\mathbb{C})$ and the normal form of a rotation of any order. The family tests
+existential statements about eigenvectors and angles, matrices with trigonometric entries and
+statements that quantify over all the Hermitian matrices.
+Whole exercises: 1.4a (item 1); 1.4b (item 4); 1.5a (item 11); 1.5b (item 12); 1.14a (item 15);
+1.14b (item 21); 1.14c (item 23); 1.15a (item 27); 1.15b (item 25); 1.15c (item 29); 1.16a (item
+30); 1.16b (item 34).
+Instances, parts and false neighbours of exercises: 1.4a (items 2, 3, 7); 1.4b (items 5, 6); 1.5a
+(items 13, 14); 1.14a (items 16--20); 1.14b (item 22); 1.14c (item 24); 1.15a (item 28); 1.15b (item
+26); 1.16a (items 31--33); 1.16b (items 35, 36).
+Items 8--10 go beyond the book.
+False: 6, 7, 9, 18, 19, 22, 26, 33, 36. All the others are true.
+Not decided yet, or decided without a certificate: 1, 3, 4, 8--13, 15, 17, 18, 23, 27, 29, 30, 34.
+\begin{enumerate}
+\item $\displaystyle \forall A \in \mathbb{R}^{2 \times 2}\ (A^{T} A = I \land \det A = 1 \iff \exists t \in \mathbb{R}\ (A = \begin{pmatrix} \cos t & -\sin t \\ \sin t & \cos t \end{pmatrix}))$
+\item $\displaystyle \forall a,b,c,d \in \mathbb{R}\ (\begin{pmatrix} a & b \\ c & d \end{pmatrix}^{T} \begin{pmatrix} a & b \\ c & d \end{pmatrix} = I \land ad-bc = 1 \iff a = d \land b = -c \land a^{2}+c^{2} = 1)$
+\item $\displaystyle \forall a,b \in \mathbb{R}\ (a^{2}+b^{2} = 1 \implies \exists t \in \mathbb{R}\ (a = \cos t \land b = \sin t))$
+\item $\displaystyle \forall A \in \mathbb{R}^{2 \times 2}\ (A^{T} A = I \iff \exists t \in \mathbb{R}\ (A = \begin{pmatrix} \cos t & -\sin t \\ \sin t & \cos t \end{pmatrix} \lor A = \begin{pmatrix} \cos t & \sin t \\ \sin t & -\cos t \end{pmatrix}))$
+\item $\displaystyle \forall a,b,c,d \in \mathbb{R}\ (\begin{pmatrix} a & b \\ c & d \end{pmatrix}^{T} \begin{pmatrix} a & b \\ c & d \end{pmatrix} = I \iff a^{2}+c^{2} = 1 \land (a = d \land b = -c \lor a = -d \land b = c))$
+\item $\displaystyle \forall a,b,c,d \in \mathbb{R}\ (\begin{pmatrix} a & b \\ c & d \end{pmatrix}^{T} \begin{pmatrix} a & b \\ c & d \end{pmatrix} = I \iff a^{2}+c^{2} = 1 \land a = d \land b = -c)$
+\item $\displaystyle \forall a,b,c,d \in \mathbb{C}\ (\begin{pmatrix} a & b \\ c & d \end{pmatrix}^{T} \begin{pmatrix} a & b \\ c & d \end{pmatrix} = I \implies a = d \land b = -c)$
+\item $\displaystyle \forall s,t \in \mathbb{R}\ (\begin{pmatrix} \cos s & -\sin s \\ \sin s & \cos s \end{pmatrix} \begin{pmatrix} \cos t & -\sin t \\ \sin t & \cos t \end{pmatrix} = \begin{pmatrix} \cos(s+t) & -\sin(s+t) \\ \sin(s+t) & \cos(s+t) \end{pmatrix})$
+\item $\displaystyle \forall s,t \in \mathbb{R}\ (\begin{pmatrix} \cos s & \sin s \\ \sin s & -\cos s \end{pmatrix} \begin{pmatrix} \cos t & \sin t \\ \sin t & -\cos t \end{pmatrix} = \begin{pmatrix} \cos(s+t) & -\sin(s+t) \\ \sin(s+t) & \cos(s+t) \end{pmatrix})$
+\item $\displaystyle \forall s,t \in \mathbb{R}\ (\begin{pmatrix} \cos s & \sin s \\ \sin s & -\cos s \end{pmatrix} \begin{pmatrix} \cos t & \sin t \\ \sin t & -\cos t \end{pmatrix} = \begin{pmatrix} \cos(s-t) & -\sin(s-t) \\ \sin(s-t) & \cos(s-t) \end{pmatrix})$
+\item $\displaystyle \forall a,b \in \mathbb{C}\ (a \overline{a}+b \overline{b} = 1 \implies \begin{pmatrix} a & -\overline{b} \\ b & \overline{a} \end{pmatrix}^{*} \begin{pmatrix} a & -\overline{b} \\ b & \overline{a} \end{pmatrix} = I \land \det \begin{pmatrix} a & -\overline{b} \\ b & \overline{a} \end{pmatrix} = 1)$
+\item $\displaystyle \forall A \in \mathbb{C}^{2 \times 2}\ (A^{*} A = I \land \det A = 1 \implies \exists! (a,b) \in \mathbb{C}^{2}\ (a \overline{a}+b \overline{b} = 1 \land A = \begin{pmatrix} a & -\overline{b} \\ b & \overline{a} \end{pmatrix}))$
+\item $\displaystyle \forall a,b,c,d \in \mathbb{R}\ (a^{2}+b^{2}+c^{2}+d^{2} = 1 \implies \begin{pmatrix} a+bi & -c+di \\ c+di & a-bi \end{pmatrix} \begin{pmatrix} a-bi & c-di \\ -c-di & a+bi \end{pmatrix} = I)$
+\item $\displaystyle \forall a,b,c,d \in \mathbb{R}\ (\det \begin{pmatrix} a & b & c & d \\ -b & a & -d & c \\ -c & d & a & -b \\ -d & -c & b & a \end{pmatrix} = (a^{2}+b^{2}+c^{2}+d^{2})^{2})$
+\item $\displaystyle \forall A \in \mathbb{R}^{3 \times 3}\ (A^{T} A = I_{3} \land \det(A) = 1 \implies \exists v \in \mathbb{R}^{3}\ (v \ne 0 \land Av = v))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall A \in \mathbb{R}^{n \times n}\ (A^{T}A = I_{n} \land \det(A) = 1 \land (-1)^{n} = -1 \implies \det(A-I_{n}) = 0)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall A \in \mathbb{R}^{n \times n}\ (A^{T}A = I_{n} \land \det(A) = 1 \land (-1)^{n} = -1 \implies \exists v \in \mathbb{R}^{n}\ (v \ne 0 \land Av = v))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall A \in \mathbb{R}^{n \times n}\ (A^{T}A = I_{n} \land \det(A) = 1 \implies \exists v \in \mathbb{R}^{n}\ (v \ne 0 \land Av = v))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall A \in \mathbb{R}^{n \times n}\ (A^{T}A = I_{n} \land (-1)^{n} = -1 \implies \det(A-I_{n}) = 0)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall A \in \mathbb{R}^{n \times n}\ (A^{T}A = I_{n} \land \det(A) = -1 \implies \det(A+I_{n}) = 0)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall A \in \mathbb{R}^{n \times n}\ \forall v,w \in \mathbb{R}^{n}\ (A^{T}A = I_{n} \land Av = v \land \langle v,w \rangle = 0 \implies \langle v,Aw \rangle = 0)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall A \in \mathbb{R}^{n \times n}\ \forall v,w \in \mathbb{R}^{n}\ (\det(A) = 1 \land Av = v \land \langle v,w \rangle = 0 \implies \langle v,Aw \rangle = 0)$
+\item $\displaystyle \forall A \in \mathbb{R}^{3 \times 3}\ (A^{T} A = I_{3} \land \det(A) = 1 \implies \exists C \in \mathbb{R}^{3 \times 3}\ \exists t \in \mathbb{R}\ (C^{T}C = I_{3} \land \det(C) = 1 \land A = C \begin{pmatrix} \cos t & -\sin t & 0 \\ \sin t & \cos t & 0 \\ 0 & 0 & 1 \end{pmatrix} C^{T}))$
+\item $\displaystyle \forall x,y,z,c,s \in \mathbb{R}\ (x^{2}+y^{2}+z^{2} = 1 \land c^{2}+s^{2} = 1 \implies \begin{pmatrix} c+x^{2}(1-c) & xy(1-c)-zs & xz(1-c)+ys \\ xy(1-c)+zs & c+y^{2}(1-c) & yz(1-c)-xs \\ xz(1-c)-ys & yz(1-c)+xs & c+z^{2}(1-c) \end{pmatrix} \begin{pmatrix} x \\ y \\ z \end{pmatrix} = \begin{pmatrix} x \\ y \\ z \end{pmatrix})$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall R,P \in \mathbb{R}^{n \times n}\ (R^{T}R = I_{n} \land P^{2} = P \land P^{T} = P \land PRP = RP \land PR^{T}P = R^{T}P \implies PR(I_{n}-P) = 0 \land PR^{T}(I_{n}-P) = 0)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall R,P \in \mathbb{R}^{n \times n}\ (P^{2} = P \land P^{T} = P \land PRP = RP \implies PR(I_{n}-P) = 0)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall R \in \mathbb{R}^{n \times n}\ \forall v \in \mathbb{C}^{n}\ \forall \lambda \in \mathbb{C}\ (R^{T}R = I_{n} \land v \ne 0 \land Rv = \lambda v \land \lambda \notin \mathbb{R} \implies \exists t \in \mathbb{R}\ \exists x,y \in \mathbb{R}^{n}\ (x \ne 0 \land y \ne 0 \land \langle x,y \rangle = 0 \land v = x+iy \land Rx = (\cos t) x + (\sin t) y \land Ry = -(\sin t) x + (\cos t) y))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall R \in \mathbb{R}^{n \times n}\ \forall x,y \in \mathbb{R}^{n}\ \forall c,s \in \mathbb{R}\ (R^{T}R = I_{n} \land Rx = cx+sy \land Ry = -sx+cy \land c^{2}+s^{2} = 1 \land s \ne 0 \implies \langle x,y \rangle = 0 \land \|x\|^{2} = \|y\|^{2})$
+\item $\displaystyle \forall k \in \mathbb{N}\ \forall R \in \operatorname{SO}(2k,\mathbb{R})\ \exists S \in \operatorname{SO}(2k,\mathbb{R})\ \exists t \in \mathbb{R}^{k}\ (R = S \operatorname{diag}(\begin{pmatrix} \cos t_{1} & -\sin t_{1} \\ \sin t_{1} & \cos t_{1} \end{pmatrix},\ldots,\begin{pmatrix} \cos t_{k} & -\sin t_{k} \\ \sin t_{k} & \cos t_{k} \end{pmatrix}) S^{-1})$
+\item $\displaystyle \forall A \in \mathbb{C}^{2 \times 2}\ ((\forall X \in \mathbb{C}^{2 \times 2}\ (X^{*} = X \land \operatorname{tr} X = 0 \implies AX = XA)) \implies \exists c \in \mathbb{C}\ (A = c I))$
+\item $\displaystyle \forall A \in \mathbb{C}^{2 \times 2}\ ((\forall x,y,z \in \mathbb{C}\ (A \begin{pmatrix} x & y+iz \\ y-iz & -x \end{pmatrix} = \begin{pmatrix} x & y+iz \\ y-iz & -x \end{pmatrix} A)) \iff \exists c \in \mathbb{C}\ (A = \begin{pmatrix} c & 0 \\ 0 & c \end{pmatrix}))$
+\item $\displaystyle \forall A \in \mathbb{C}^{2 \times 2}\ (A \begin{pmatrix} 1 & 0 \\ 0 & -1 \end{pmatrix} = \begin{pmatrix} 1 & 0 \\ 0 & -1 \end{pmatrix} A \land A \begin{pmatrix} 0 & 1 \\ 1 & 0 \end{pmatrix} = \begin{pmatrix} 0 & 1 \\ 1 & 0 \end{pmatrix} A \implies A = \begin{pmatrix} 1 & 0 \\ 0 & 1 \end{pmatrix} \cdot \frac{\operatorname{tr} A}{2})$
+\item $\displaystyle \forall A \in \mathbb{C}^{2 \times 2}\ (A \begin{pmatrix} 1 & 0 \\ 0 & -1 \end{pmatrix} = \begin{pmatrix} 1 & 0 \\ 0 & -1 \end{pmatrix} A \implies \exists c \in \mathbb{C}\ (A = \begin{pmatrix} c & 0 \\ 0 & c \end{pmatrix}))$
+\item $\displaystyle \forall U \in \mathbb{C}^{2 \times 2}\ (U^{*}U = I \land \det U = 1 \land (\forall X \in \mathbb{C}^{2 \times 2}\ (X^{*} = X \land \operatorname{tr} X = 0 \implies UXU^{*} = X)) \iff U = I \lor U = -I)$
+\item $\displaystyle \forall U \in \mathbb{C}^{2 \times 2}\ (\det U = 1 \land U \begin{pmatrix} 1 & 0 \\ 0 & -1 \end{pmatrix} = \begin{pmatrix} 1 & 0 \\ 0 & -1 \end{pmatrix} U \land U \begin{pmatrix} 0 & 1 \\ 1 & 0 \end{pmatrix} = \begin{pmatrix} 0 & 1 \\ 1 & 0 \end{pmatrix} U \iff U = I \lor U = -I)$
+\item $\displaystyle \forall U \in \mathbb{C}^{2 \times 2}\ (\det U = 1 \land U \begin{pmatrix} 1 & 0 \\ 0 & -1 \end{pmatrix} = \begin{pmatrix} 1 & 0 \\ 0 & -1 \end{pmatrix} U \land U \begin{pmatrix} 0 & 1 \\ 1 & 0 \end{pmatrix} = \begin{pmatrix} 0 & 1 \\ 1 & 0 \end{pmatrix} U \iff U = I)$
+\end{enumerate}
+
+% FILE: lie_exponentials
+\subsection{The matrix exponential}
+Exponentials of matrices of order two with parameters, the limits of the curves they draw, the
+formula of the limit of powers and the general laws of the exponential. The requests ask for the
+exponential itself. The false statements move a sign, forget that the matrices must commute, or let
+the initial vector lie on the line that is contracted.
+Whole exercises: 2.6a (item 16); 2.6b (item 20); 2.7 (items 3, 4); 2.8a (item 1); 2.8b (item 2);
+2.8c (item 23); 2.8d (item 27); 2.11 (item 29).
+Exercises said by several items together: 2.5 (items 7, 8).
+Instances, parts and false neighbours of exercises: 2.5 (items 9--12); 2.6a (items 17--19); 2.6b
+(items 13--15, 21, 22); 2.7 (items 5, 6); 2.8c (items 24, 25); 2.8d (items 26, 28); 2.11 (items
+30--32).
+Items 33--40 go beyond the book.
+False: 6, 11, 12, 15, 18, 28, 31, 34, 37, 40. Requests, with one answer: 1, 2, 4. All the others are
+true.
+Not decided yet, or decided without a certificate: 9, 10, 14, 20--23, 25--29, 32, 35--40.
+\begin{enumerate}
+\item $\displaystyle \forall t \in \mathbb{R}\ (e^{t \begin{pmatrix} 1 & 2 \\ -2 & 1 \end{pmatrix}})$
+\item $\displaystyle \forall t \in \mathbb{R}\ (e^{t \begin{pmatrix} 1 & 2 \\ 2 & 1 \end{pmatrix}})$
+\item $\displaystyle e^{\begin{pmatrix} 4 & 3 \\ -1 & 2 \end{pmatrix}} = \begin{pmatrix} e^{3}(\cos\sqrt{2}+\frac{\sqrt{2}}{2}\sin\sqrt{2}) & \frac{3\sqrt{2}}{2}e^{3}\sin\sqrt{2} \\ -\frac{\sqrt{2}}{2}e^{3}\sin\sqrt{2} & e^{3}(\cos\sqrt{2}-\frac{\sqrt{2}}{2}\sin\sqrt{2}) \end{pmatrix}$
+\item $\displaystyle e^{\begin{pmatrix} 4 & 3 \\ -1 & 2 \end{pmatrix}}$
+\item $\displaystyle \forall t \in \mathbb{R}\ (e^{t \begin{pmatrix} 4 & 3 \\ -1 & 2 \end{pmatrix}} = \begin{pmatrix} e^{3t}(\cos(\sqrt{2}t)+\frac{\sqrt{2}}{2}\sin(\sqrt{2}t)) & \frac{3\sqrt{2}}{2}e^{3t}\sin(\sqrt{2}t) \\ -\frac{\sqrt{2}}{2}e^{3t}\sin(\sqrt{2}t) & e^{3t}(\cos(\sqrt{2}t)-\frac{\sqrt{2}}{2}\sin(\sqrt{2}t)) \end{pmatrix})$
+\item $\displaystyle \forall t \in \mathbb{R}\ (e^{t \begin{pmatrix} 4 & 3 \\ -1 & 2 \end{pmatrix}} = \begin{pmatrix} e^{3t}\cos(\sqrt{2}t) & 3e^{3t}\sin(\sqrt{2}t) \\ -e^{3t}\sin(\sqrt{2}t) & e^{3t}\cos(\sqrt{2}t) \end{pmatrix})$
+\item $\displaystyle \forall a,b,d,t \in \mathbb{R}\ (a \ne d \implies e^{t \begin{pmatrix} a & b \\ 0 & d \end{pmatrix}} = \begin{pmatrix} e^{ta} & b\frac{e^{ta}-e^{td}}{a-d} \\ 0 & e^{td} \end{pmatrix})$
+\item $\displaystyle \forall a,b,t \in \mathbb{R}\ (e^{t \begin{pmatrix} a & b \\ 0 & a \end{pmatrix}} = \begin{pmatrix} e^{ta} & t b e^{ta} \\ 0 & e^{ta} \end{pmatrix})$
+\item $\displaystyle \forall a,b,d \in \mathbb{R}\ (a \ne d \implies e^{\begin{pmatrix} a & b \\ 0 & d \end{pmatrix}} = \begin{pmatrix} e^{a} & b\frac{e^{a}-e^{d}}{a-d} \\ 0 & e^{d} \end{pmatrix})$
+\item $\displaystyle \forall a,b,d \in \mathbb{C}\ (a \ne d \implies e^{\begin{pmatrix} a & b \\ 0 & d \end{pmatrix}} = \begin{pmatrix} e^{a} & b\frac{e^{a}-e^{d}}{a-d} \\ 0 & e^{d} \end{pmatrix})$
+\item $\displaystyle \forall a,b,d,t \in \mathbb{R}\ (a \ne d \implies e^{t \begin{pmatrix} a & b \\ 0 & d \end{pmatrix}} = \begin{pmatrix} e^{ta} & b\frac{e^{ta}-e^{td}}{d-a} \\ 0 & e^{td} \end{pmatrix})$
+\item $\displaystyle \forall a,b,d,t \in \mathbb{R}\ (e^{t \begin{pmatrix} a & b \\ 0 & d \end{pmatrix}} = \begin{pmatrix} e^{ta} & tbe^{ta} \\ 0 & e^{td} \end{pmatrix})$
+\item $\displaystyle \forall a,t \in \mathbb{R}\ (e^{t \begin{pmatrix} 0 & -a \\ a & 0 \end{pmatrix}} = \begin{pmatrix} \cos(at) & -\sin(at) \\ \sin(at) & \cos(at) \end{pmatrix})$
+\item $\displaystyle \forall a,t \in \mathbb{R}\ (a \ne 0 \implies e^{t \begin{pmatrix} 0 & a \\ a & 0 \end{pmatrix}} = \begin{pmatrix} \frac{e^{at}+e^{-at}}{2} & \frac{e^{at}-e^{-at}}{2} \\ \frac{e^{at}-e^{-at}}{2} & \frac{e^{at}+e^{-at}}{2} \end{pmatrix})$
+\item $\displaystyle \forall a,t \in \mathbb{R}\ (e^{t \begin{pmatrix} 0 & a \\ a & 0 \end{pmatrix}} = \begin{pmatrix} \cos(at) & \sin(at) \\ \sin(at) & \cos(at) \end{pmatrix})$
+\item $\displaystyle \forall X \in \mathbb{C}^{2 \times 2}\ (\operatorname{tr} X = 0 \implies X^{2} = -\det(X) I)$
+\item $\displaystyle \forall X \in \mathbb{C}^{2 \times 2}\ (X^{2} = -\det(X) I \implies \operatorname{tr} X = 0)$
+\item $\displaystyle \forall X \in \mathbb{C}^{3 \times 3}\ (\operatorname{tr}(X) = 0 \implies X^{2} = -\det(X) I_{3})$
+\item $\displaystyle \forall X \in \mathbb{C}^{2 \times 2}\ (X^{2} - (\operatorname{tr} X) X + (\det X) I = 0)$
+\item $\displaystyle \forall X \in \mathbb{C}^{2 \times 2}\ \forall w \in \mathbb{C}\ (\operatorname{tr}(X) = 0 \land w^{2} = \det(X) \land w \ne 0 \implies e^{X} = (\cos w) I_{2} + \frac{\sin w}{w} X)$
+\item $\displaystyle \forall X \in \mathbb{C}^{2 \times 2}\ (\operatorname{tr}(X) = 0 \land \det(X) = 0 \implies e^{X} = I_{2} + X)$
+\item $\displaystyle \forall a,b,c,w,t \in \mathbb{R}\ (w \ne 0 \land w^{2} = -a^{2}-bc \implies e^{t \begin{pmatrix} a & b \\ c & -a \end{pmatrix}} = \begin{pmatrix} \cos(wt)+\frac{a}{w}\sin(wt) & \frac{b}{w}\sin(wt) \\ \frac{c}{w}\sin(wt) & \cos(wt)-\frac{a}{w}\sin(wt) \end{pmatrix})$
+\item $\displaystyle \forall x,y \in \mathbb{R}\ ((x \ne 0 \lor y \ne 0) \implies \lim_{t \to +\infty} ((e^{t}(x\cos(2t)+y\sin(2t)))^{2}+(e^{t}(y\cos(2t)-x\sin(2t)))^{2}) = +\infty)$
+\item $\displaystyle \forall x,y,t \in \mathbb{R}\ ((e^{t}(x\cos(2t)+y\sin(2t)))^{2}+(e^{t}(y\cos(2t)-x\sin(2t)))^{2} = e^{2t}(x^{2}+y^{2}))$
+\item $\displaystyle \forall c \in \mathbb{R}\ (c > 0 \implies \lim_{t \to +\infty} c e^{2t} = +\infty)$
+\item $\displaystyle \forall x,y \in \mathbb{R}\ (x+y \ne 0 \implies \lim_{t \to +\infty} \frac{(x+y)e^{3t}-(x-y)e^{-t}}{(x+y)e^{3t}+(x-y)e^{-t}} = 1)$
+\item $\displaystyle \forall x,y \in \mathbb{R}\ (x+y > 0 \implies \lim_{t \to +\infty} ((x+y)e^{3t}+(x-y)e^{-t}) = +\infty \land \lim_{t \to +\infty} ((x+y)e^{3t}-(x-y)e^{-t}) = +\infty \land \lim_{t \to +\infty} \frac{(x+y)e^{3t}-(x-y)e^{-t}}{(x+y)e^{3t}+(x-y)e^{-t}} = 1)$
+\item $\displaystyle \forall x,y \in \mathbb{R}\ (\lim_{t \to +\infty} ((x+y)e^{3t}+(x-y)e^{-t})^{2} = +\infty)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall X \in \mathbb{C}^{n \times n}\ (\lim_{m \to +\infty} (I_{n}+\frac{1}{m}X)^{m} = e^{X})$
+\item $\displaystyle \lim_{m \to +\infty} (1+\frac{3}{m})^{m} = e^{3}$
+\item $\displaystyle \lim_{m \to +\infty} (1+\frac{3}{m})^{m} = 3e$
+\item $\displaystyle \forall m \in \mathbb{N}\ (\begin{pmatrix} 1+\frac{1}{m} & \frac{2}{m} \\ 0 & 1+\frac{1}{m} \end{pmatrix}^{m} = \begin{pmatrix} (1+\frac{1}{m})^{m} & 2(1+\frac{1}{m})^{m-1} \\ 0 & (1+\frac{1}{m})^{m} \end{pmatrix})$
+\item $\displaystyle \forall t \in \mathbb{R}\ (\det(e^{t \begin{pmatrix} 4 & 3 \\ -1 & 2 \end{pmatrix}}) = e^{6t})$
+\item $\displaystyle \forall t \in \mathbb{R}\ (\det(e^{t \begin{pmatrix} 4 & 3 \\ -1 & 2 \end{pmatrix}}) = e^{11t})$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall X \in \mathbb{C}^{n \times n}\ (\det(e^{X}) = e^{\operatorname{tr}(X)})$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall X,Y \in \mathbb{C}^{n \times n}\ (XY = YX \implies e^{X+Y} = e^{X}e^{Y})$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall X,Y \in \mathbb{C}^{n \times n}\ (e^{X+Y} = e^{X}e^{Y})$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall X \in \mathbb{C}^{n \times n}\ (e^{X}e^{-X} = I_{n})$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall X \in \mathbb{R}^{n \times n}\ (X^{T} = -X \implies (e^{X})^{T}e^{X} = I_{n})$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall X \in \mathbb{R}^{n \times n}\ ((e^{X})^{T}e^{X} = I_{n} \land \det(e^{X}) = 1 \implies X = 0)$
+\end{enumerate}
+
+% FILE: lie_nilpotent_unipotent
+\subsection{Nilpotent matrices, unipotent matrices, exponential and logarithm}
+Nilpotent matrices of class two, three and four, for every order: exponential and logarithm are
+polynomials and inverse to each other. The false statements stop the series one term too early or
+use a class of nilpotency that is too large.
+Whole exercises: 2.9a (item 4); 2.9b (item 3); 2.9c (item 5); 3.3 (item 19); 5.4 (item 23).
+Instances, parts and false neighbours of exercises: 2.9a (item 1); 2.9b (items 2, 13); 2.9c (items
+6--10); 3.3 (items 16--18); 5.4 (items 20--22).
+Items 11, 12, 14, 15 go beyond the book.
+False: 9, 10, 15, 18, 22. All the others are true.
+Not decided yet, or decided without a certificate: 3--5, 10, 13, 14, 19, 20, 23.
+\begin{enumerate}
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall U \in \mathbb{C}^{n \times n}\ ((U-I_{n})^{3} = 0 \implies ((U-I_{n})-\frac{1}{2}(U-I_{n})^{2})^{3} = 0)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall X \in \mathbb{C}^{n \times n}\ (X^{3} = 0 \implies ((I_{n}+X+\frac{1}{2}X^{2})-I_{n})^{3} = 0)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall X \in \mathbb{C}^{n \times n}\ (X^{n} = 0 \implies (e^{X}-I_{n})^{n} = 0)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall U \in \mathbb{C}^{n \times n}\ ((U-I_{n})^{n} = 0 \implies (\sum_{k=1}^{n-1} \frac{(-1)^{k+1}}{k}(U-I_{n})^{k})^{n} = 0)$
+\item $\displaystyle \forall n \in \mathbb{N}\ (\operatorname{Bijective}((X \mapsto e^{X}),\{X \in \mathbb{C}^{n \times n} \mid X^{n} = 0\},\{U \in \mathbb{C}^{n \times n} \mid (U-I_{n})^{n} = 0\}) \land \forall X \in \mathbb{C}^{n \times n}\ (X^{n} = 0 \implies \log(e^{X}) = X))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall X \in \mathbb{C}^{n \times n}\ (X^{3} = 0 \implies (X+\frac{1}{2}X^{2})-\frac{1}{2}(X+\frac{1}{2}X^{2})^{2} = X)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall U \in \mathbb{C}^{n \times n}\ ((U-I_{n})^{3} = 0 \implies I_{n}+((U-I_{n})-\frac{1}{2}(U-I_{n})^{2})+\frac{1}{2}((U-I_{n})-\frac{1}{2}(U-I_{n})^{2})^{2} = U)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall X \in \mathbb{C}^{n \times n}\ (X^{4} = 0 \implies (X+\frac{1}{2}X^{2}+\frac{1}{6}X^{3})-\frac{1}{2}(X+\frac{1}{2}X^{2}+\frac{1}{6}X^{3})^{2}+\frac{1}{3}(X+\frac{1}{2}X^{2}+\frac{1}{6}X^{3})^{3} = X)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall X \in \mathbb{C}^{n \times n}\ (X^{3} = 0 \implies (X+\frac{1}{2}X^{2})+\frac{1}{2}(X+\frac{1}{2}X^{2})^{2} = X)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall X \in \mathbb{C}^{n \times n}\ (X^{4} = 0 \implies (X+\frac{1}{2}X^{2})-\frac{1}{2}(X+\frac{1}{2}X^{2})^{2} = X)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall X \in \mathbb{C}^{n \times n}\ (X^{2} = 0 \implies (I_{n}+X)(I_{n}-X) = I_{n})$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall X \in \mathbb{C}^{n \times n}\ (X^{4} = 0 \implies (I_{n}-X)(I_{n}+X+X^{2}+X^{3}) = I_{n})$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall X \in \mathbb{C}^{n \times n}\ (X^{3} = 0 \implies \det(I_{n}+X+\frac{1}{2}X^{2}) = 1)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall X \in \mathbb{C}^{n \times n}\ (X^{2} = 0 \implies \operatorname{tr}(X) = 0)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall X \in \mathbb{C}^{n \times n}\ (\operatorname{tr}(X) = 0 \implies X^{n} = 0)$
+\item $\displaystyle \forall a,b,c,d,e,f \in \mathbb{C}\ (\begin{pmatrix} 0 & a & b \\ 0 & 0 & c \\ 0 & 0 & 0 \end{pmatrix} \begin{pmatrix} 0 & d & e \\ 0 & 0 & f \\ 0 & 0 & 0 \end{pmatrix} - \begin{pmatrix} 0 & d & e \\ 0 & 0 & f \\ 0 & 0 & 0 \end{pmatrix} \begin{pmatrix} 0 & a & b \\ 0 & 0 & c \\ 0 & 0 & 0 \end{pmatrix} = \begin{pmatrix} 0 & 0 & af-cd \\ 0 & 0 & 0 \\ 0 & 0 & 0 \end{pmatrix})$
+\item $\displaystyle \forall a,b,c,d,e,f \in \mathbb{C}\ (\begin{pmatrix} 0 & a & b & c \\ 0 & 0 & d & e \\ 0 & 0 & 0 & f \\ 0 & 0 & 0 & 0 \end{pmatrix}^{4} = 0)$
+\item $\displaystyle \forall a,b,c,d,e,f \in \mathbb{C}\ (\begin{pmatrix} 0 & a & b & c \\ 0 & 0 & d & e \\ 0 & 0 & 0 & f \\ 0 & 0 & 0 & 0 \end{pmatrix}^{3} = 0)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall X \in (\{A \in \mathbb{C}^{n \times n} \mid \forall i,j \in \{1,\ldots,n\}\ (i \ge j \implies A_{i,j} = 0)\})^{n}\ ([X_{1},[X_{2},\ldots,[X_{n-1},X_{n}]\ldots]] = 0)$
+\item $\displaystyle \forall X,Y \in \{A \in \mathbb{R}^{3 \times 3} \mid \forall i,j \in \{1,2,3\}\ (i \ge j \implies A_{i,j} = 0)\}\ (e^{X}e^{Y} = e^{X+Y+\frac{1}{2}(XY-YX)})$
+\item $\displaystyle \forall a,b,c,x,y,z \in \mathbb{R}\ (\begin{pmatrix} 1 & a & b+\frac{1}{2}ac \\ 0 & 1 & c \\ 0 & 0 & 1 \end{pmatrix} \begin{pmatrix} 1 & x & y+\frac{1}{2}xz \\ 0 & 1 & z \\ 0 & 0 & 1 \end{pmatrix} = \begin{pmatrix} 1 & a+x & b+y+\frac{1}{2}(az-cx)+\frac{1}{2}(a+x)(c+z) \\ 0 & 1 & c+z \\ 0 & 0 & 1 \end{pmatrix})$
+\item $\displaystyle \forall a,b,c,x,y,z \in \mathbb{R}\ (\begin{pmatrix} 1 & a & b+\frac{1}{2}ac \\ 0 & 1 & c \\ 0 & 0 & 1 \end{pmatrix} \begin{pmatrix} 1 & x & y+\frac{1}{2}xz \\ 0 & 1 & z \\ 0 & 0 & 1 \end{pmatrix} = \begin{pmatrix} 1 & a+x & b+y+\frac{1}{2}(a+x)(c+z) \\ 0 & 1 & c+z \\ 0 & 0 & 1 \end{pmatrix})$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall X,Y \in \{A \in \mathbb{C}^{n \times n} \mid \forall i,j \in \{1,\ldots,n\}\ (i \ge j \implies A_{i,j} = 0)\}\ \exists Z \in \langle X,Y \rangle_{\mathbf{LieAlg}_{\mathbb{C}}}\ (e^{X}e^{Y} = e^{Z})$
+\end{enumerate}
+
+% FILE: lie_hilbert_schmidt
+\subsection{The Hilbert-Schmidt norm}
+The norm $\|X\|^{2} = \operatorname{tr}(X^{*}X)$: submultiplicativity, invariance, bound on the
+eigenvalues, density of the diagonalizable matrices, product rule and surjectivity of the complex
+exponential. Real versions, with the transpose, stand next to the complex ones.
+Whole exercises: 2.1 (item 2); 2.2a (item 10); 2.2b (item 14); 2.3 (item 20); 2.4 (item 18); 2.10
+(item 22).
+Instances, parts and false neighbours of exercises: 2.1 (items 1, 3, 4); 2.2a (items 11, 12); 2.2b
+(items 13, 15, 16); 2.3 (item 21); 2.4 (item 19); 2.10 (item 23).
+Items 5--9, 17 go beyond the book.
+False: 4, 6, 8, 9, 12, 15, 19, 21, 23. All the others are true.
+Not decided yet, or decided without a certificate: 1, 2, 8, 10, 13, 14, 16, 18--23.
+\begin{enumerate}
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall X,Y \in \mathbb{R}^{n \times n}\ (\operatorname{tr}((XY)^{T}XY) \le \operatorname{tr}(X^{T}X)\operatorname{tr}(Y^{T}Y))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall X,Y \in \mathbb{C}^{n \times n}\ (\operatorname{tr}((XY)^{*}XY) \le \operatorname{tr}(X^{*}X)\operatorname{tr}(Y^{*}Y))$
+\item $\displaystyle \forall a,b,c,d,x,y,z,t \in \mathbb{R}\ ((ax+bz)^{2}+(ay+bt)^{2}+(cx+dz)^{2}+(cy+dt)^{2} \le (a^{2}+b^{2}+c^{2}+d^{2})(x^{2}+y^{2}+z^{2}+t^{2}))$
+\item $\displaystyle \forall a,b,c,d,x,y,z,t \in \mathbb{R}\ ((ax+bz)^{2}+(ay+bt)^{2}+(cx+dz)^{2}+(cy+dt)^{2} \le \frac{1}{2}(a^{2}+b^{2}+c^{2}+d^{2})(x^{2}+y^{2}+z^{2}+t^{2}))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall X,Y \in \mathbb{R}^{n \times n}\ ((\operatorname{tr}(X^{T}Y))^{2} \le \operatorname{tr}(X^{T}X)\operatorname{tr}(Y^{T}Y))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall X,Y \in \mathbb{R}^{n \times n}\ ((\operatorname{tr}(XY))^{2} \le \operatorname{tr}(X^{2})\operatorname{tr}(Y^{2}))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall X \in \mathbb{R}^{n \times n}\ (\operatorname{tr}(X^{T}X) = 0 \iff X = 0)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall X \in \mathbb{C}^{n \times n}\ (\operatorname{tr}(X^{T}X) = 0 \implies X = 0)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall X \in \mathbb{R}^{n \times n}\ (\operatorname{tr}(X^{2}) = 0 \implies X = 0)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall X,U \in \mathbb{C}^{n \times n}\ (U^{*}U = I_{n} \implies \sum_{j=1}^{n}\sum_{k=1}^{n} |(U^{*}XU)_{j,k}|^{2} = \operatorname{tr}(X^{*}X))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall X,U \in \mathbb{R}^{n \times n}\ (U^{T}U = I_{n} \implies \operatorname{tr}((U^{T}XU)^{T}U^{T}XU) = \operatorname{tr}(X^{T}X))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall X,U \in \mathbb{R}^{n \times n}\ (\det(U) = 1 \implies \operatorname{tr}((U^{-1}XU)^{T}U^{-1}XU) = \operatorname{tr}(X^{T}X))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall X \in \mathbb{R}^{n \times n}\ \forall v \in \mathbb{R}^{n}\ \forall c \in \mathbb{R}\ (v \ne 0 \land Xv = cv \implies c^{2} \le \operatorname{tr}(X^{T}X))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall X \in \mathbb{C}^{n \times n}\ \forall v \in \mathbb{C}^{n}\ \forall c \in \mathbb{C}\ (v \ne 0 \land Xv = cv \implies |c|^{2} \le \operatorname{tr}(X^{*}X))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall X \in \mathbb{R}^{n \times n}\ \forall v \in \mathbb{R}^{n}\ \forall c \in \mathbb{R}\ (v \ne 0 \land Xv = cv \implies c^{2} \le \operatorname{tr}(X))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall X \in \mathbb{R}^{n \times n}\ \forall v \in \mathbb{R}^{n}\ (\|Xv\|^{2} \le \operatorname{tr}(X^{T}X)\|v\|^{2})$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall X \in \mathbb{R}^{n \times n}\ ((\operatorname{tr}(X))^{2} \le \operatorname{tr}(I_{n})\operatorname{tr}(X^{T}X))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall X \in \mathbb{C}^{n \times n}\ \exists D \in (\mathbb{C}^{n \times n})^{\mathbb{N}}\ ((\forall m \in \mathbb{N}\ (\operatorname{Diagonalizable}(D_{m}))) \land \lim_{m \to +\infty} D_{m} = X)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall X \in \mathbb{R}^{n \times n}\ \exists D \in (\mathbb{R}^{n \times n})^{\mathbb{N}}\ ((\forall m \in \mathbb{N}\ \exists P \in \mathbb{R}^{n \times n}\ \exists t \in \mathbb{R}^{n}\ (\det(P) \ne 0 \land D_{m}P = P \operatorname{diag}(t))) \land \lim_{m \to +\infty} D_{m} = X)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall A,B \in C^{1}(\mathbb{R},\mathbb{C}^{n \times n})\ \forall t \in \mathbb{R}\ ((AB)'(t) = A'(t)B(t) + A(t)B'(t))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall A,B \in C^{1}(\mathbb{R},\mathbb{C}^{n \times n})\ \forall t \in \mathbb{R}\ ((AB)'(t) = A'(t)B(t) + B'(t)A(t))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall A \in \mathbb{C}^{n \times n}\ (\det(A) \ne 0 \implies \exists X \in \mathbb{C}^{n \times n}\ (e^{X} = A))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall A \in \mathbb{R}^{n \times n}\ (\det(A) > 0 \implies \exists X \in \mathbb{R}^{n \times n}\ (e^{X} = A))$
+\end{enumerate}
+
+% FILE: lie_brackets
+\subsection{Brackets of matrices, adjoint action and derivations}
+The bracket of matrices for every order: Jacobi identity, derivations, powers of
+$\operatorname{ad}_{X}$, conjugation as an automorphism and block diagonal matrices. The false
+statements change one sign or one binomial coefficient, or treat the bracket as an associative
+product.
+Whole exercises: 3.5 (item 30); 3.13 (item 13); 3.14a (item 3); 3.14b (item 9).
+Instances, parts and false neighbours of exercises: 3.5 (items 28, 29); 3.6a (item 26); 3.13 (items
+12, 14, 15); 3.14a (items 4--8); 3.14b (items 10, 11).
+Items 1, 2, 16--25, 27 go beyond the book.
+False: 2, 7, 8, 11, 14, 17, 20, 22, 23, 25. All the others are true.
+Not decided yet, or decided without a certificate: 3, 9, 13, 28, 30.
+\begin{enumerate}
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall X,Y,Z \in \mathbb{C}^{n \times n}\ (X(YZ-ZY)-(YZ-ZY)X+Y(ZX-XZ)-(ZX-XZ)Y+Z(XY-YX)-(XY-YX)Z = 0)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall X,Y,Z \in \mathbb{R}^{n \times n}\ (X(YZ-ZY)-(YZ-ZY)X = (XY-YX)Z-Z(XY-YX))$
+\item $\displaystyle \forall n,m \in \mathbb{N}\ \forall X,Y \in \mathbb{C}^{n \times n}\ (\operatorname{ad}_{X}^{m}(Y) = \sum_{k=0}^{m} \binom{m}{k} X^{k}Y(-X)^{m-k})$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall X,Y \in \mathbb{C}^{n \times n}\ (X(XY-YX)-(XY-YX)X = X^{2}Y-2XYX+YX^{2})$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall X,Y \in \mathbb{C}^{n \times n}\ (X(X(XY-YX)-(XY-YX)X)-(X(XY-YX)-(XY-YX)X)X = X^{3}Y-3X^{2}YX+3XYX^{2}-YX^{3})$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall X,Y \in \mathbb{C}^{n \times n}\ (X(X^{3}Y-3X^{2}YX+3XYX^{2}-YX^{3})-(X^{3}Y-3X^{2}YX+3XYX^{2}-YX^{3})X = X^{4}Y-4X^{3}YX+6X^{2}YX^{2}-4XYX^{3}+YX^{4})$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall X,Y \in \mathbb{R}^{n \times n}\ (X(X(XY-YX)-(XY-YX)X)-(X(XY-YX)-(XY-YX)X)X = X^{3}Y-3X^{2}YX+3XYX^{2}+YX^{3})$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall X,Y \in \mathbb{R}^{n \times n}\ (X(XY-YX)-(XY-YX)X = X^{2}Y-XYX+YX^{2})$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall X,Y \in \mathbb{C}^{n \times n}\ (e^{\operatorname{ad}_{X}}(Y) = e^{X}Ye^{-X})$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall X,Y \in \mathbb{C}^{n \times n}\ (X^{2} = 0 \implies (I_{n}+X)Y(I_{n}-X) = Y+(XY-YX)+\frac{1}{2}(X(XY-YX)-(XY-YX)X))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall X,Y \in \mathbb{R}^{n \times n}\ (X^{2} = 0 \implies (I_{n}+X)Y(I_{n}-X) = Y+(XY-YX))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall A,X,Y \in \mathbb{C}^{n \times n}\ (\det(A) \ne 0 \implies A(XY-YX)A^{-1} = (AXA^{-1})(AYA^{-1})-(AYA^{-1})(AXA^{-1}))$
+\item $\displaystyle \forall G \in \mathbf{MatLieGrp}\ \forall A \in G\ (\operatorname{Ad}_{A} \in \operatorname{Aut}(\operatorname{Lie}(G)))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall A,X,Y \in \mathbb{R}^{n \times n}\ (A^{T}(XY-YX)A = (A^{T}XA)(A^{T}YA)-(A^{T}YA)(A^{T}XA))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall A,X,Y \in \mathbb{R}^{n \times n}\ (A^{T}A = I_{n} \implies A^{T}(XY-YX)A = (A^{T}XA)(A^{T}YA)-(A^{T}YA)(A^{T}XA))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall A,B,X \in \mathbb{C}^{n \times n}\ (\det(A) \ne 0 \land \det(B) \ne 0 \implies A(BXB^{-1})A^{-1} = (AB)X(AB)^{-1})$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall A,B,X \in \mathbb{R}^{n \times n}\ (\det(A) \ne 0 \land \det(B) \ne 0 \implies A(BXB^{-1})A^{-1} = (BA)X(BA)^{-1})$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall X,Y \in \mathbb{C}^{n \times n}\ (\operatorname{tr}(XY-YX) = 0)$
+\item $\displaystyle \lnot \exists n \in \mathbb{N}\ \exists X,Y \in \mathbb{C}^{n \times n}\ (XY-YX = I_{n})$
+\item $\displaystyle \exists n \in \mathbb{N}\ \exists X,Y \in \mathbb{R}^{n \times n}\ (XY-YX = I_{n})$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall X,Y \in \mathbb{R}^{n \times n}\ (X^{T} = -X \land Y^{T} = -Y \implies (XY-YX)^{T} = -(XY-YX))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall X,Y \in \mathbb{R}^{n \times n}\ (X^{T} = -X \land Y^{T} = -Y \implies (XY)^{T} = -XY)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall X,Y \in \mathbb{R}^{n \times n}\ (X^{T} = X \land Y^{T} = Y \implies (XY-YX)^{T} = XY-YX)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall J,X,Y \in \mathbb{C}^{n \times n}\ (X^{T}J+JX = 0 \land Y^{T}J+JY = 0 \implies (XY-YX)^{T}J+J(XY-YX) = 0)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall J,X,Y \in \mathbb{R}^{n \times n}\ (X^{T}J+JX = 0 \land Y^{T}J+JY = 0 \implies (XY)^{T}J+J(XY) = 0)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall A,J,X \in \mathbb{R}^{n \times n}\ (A^{T}JA = J \land \det(A) \ne 0 \land X^{T}J+JX = 0 \implies (AXA^{-1})^{T}J+J(AXA^{-1}) = 0)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall D,X,Y \in \mathbb{C}^{n \times n}\ (D(XY-YX)-(XY-YX)D = ((DX-XD)Y-Y(DX-XD))+(X(DY-YD)-(DY-YD)X))$
+\item $\displaystyle \forall X,Y \in \mathbb{C}^{2 \times 2}\ \forall Z,U \in \mathbb{C}^{3 \times 3}\ ([\operatorname{diag}(X,Z),\operatorname{diag}(Y,U)] = \operatorname{diag}([X,Y],[Z,U]))$
+\item $\displaystyle \forall a,b,c,d,x,y,z,t \in \mathbb{C}\ (\begin{pmatrix} a & b & 0 & 0 \\ c & d & 0 & 0 \\ 0 & 0 & x & y \\ 0 & 0 & z & t \end{pmatrix} \begin{pmatrix} 0 & 1 & 0 & 0 \\ 0 & 0 & 0 & 0 \\ 0 & 0 & 0 & 0 \\ 0 & 0 & 1 & 0 \end{pmatrix} - \begin{pmatrix} 0 & 1 & 0 & 0 \\ 0 & 0 & 0 & 0 \\ 0 & 0 & 0 & 0 \\ 0 & 0 & 1 & 0 \end{pmatrix} \begin{pmatrix} a & b & 0 & 0 \\ c & d & 0 & 0 \\ 0 & 0 & x & y \\ 0 & 0 & z & t \end{pmatrix} = \begin{pmatrix} -c & a-d & 0 & 0 \\ 0 & c & 0 & 0 \\ 0 & 0 & y & 0 \\ 0 & 0 & t-x & -y \end{pmatrix})$
+\item $\displaystyle \forall G,H \in \mathbf{MatLieGrp}\ (\operatorname{Lie}(G \times H) \cong \operatorname{Lie}(G) \oplus \operatorname{Lie}(H))$
+\end{enumerate}
+
+% FILE: lie_algebra_dimensions
+\subsection{Dimensions of the classical Lie algebras}
+Dimensions and bases of the Lie algebras of the classical groups, as spaces of matrices cut out by
+linear equations: skew symmetric and symplectic matrices, the Lorentz algebra, matrices of trace
+zero. Closure under the bracket is tested by the statements on every order in the previous family;
+here the engine must solve the linear systems.
+Whole exercises: 3.9 (item 1).
+Instances, parts and false neighbours of exercises: 1.16a (item 22); 3.9 (items 2--5); 7.2 (item
+23).
+Items 6--21, 24--28 go beyond the book.
+False: 4, 9, 13, 15, 21, 25, 27. Requests, with one answer: 2, 5, 16, 17. All the others are true.
+Not decided yet, or decided without a certificate: 1, 16--21, 27, 28.
+\begin{enumerate}
+\item $\displaystyle \forall A \in \mathbb{R}^{4 \times 4}\ (A^{T}\operatorname{diag}(1,1,1,-1)+\operatorname{diag}(1,1,1,-1)A = 0 \iff \exists a,b,c,x,y,z \in \mathbb{R}\ (A = \begin{pmatrix} 0 & a & b & x \\ -a & 0 & c & y \\ -b & -c & 0 & z \\ x & y & z & 0 \end{pmatrix}))$
+\item $\displaystyle \operatorname{dim}_{\mathbb{R}}(\{A \in \mathbb{R}^{4 \times 4} \mid A^{T}\begin{pmatrix} 1 & 0 & 0 & 0 \\ 0 & 1 & 0 & 0 \\ 0 & 0 & 1 & 0 \\ 0 & 0 & 0 & -1 \end{pmatrix}+\begin{pmatrix} 1 & 0 & 0 & 0 \\ 0 & 1 & 0 & 0 \\ 0 & 0 & 1 & 0 \\ 0 & 0 & 0 & -1 \end{pmatrix}A = 0\})$
+\item $\displaystyle \forall a,b,c,x,y,z \in \mathbb{R}\ (\begin{pmatrix} 0 & a & b & x \\ -a & 0 & c & y \\ -b & -c & 0 & z \\ x & y & z & 0 \end{pmatrix}^{T} \begin{pmatrix} 1 & 0 & 0 & 0 \\ 0 & 1 & 0 & 0 \\ 0 & 0 & 1 & 0 \\ 0 & 0 & 0 & -1 \end{pmatrix} + \begin{pmatrix} 1 & 0 & 0 & 0 \\ 0 & 1 & 0 & 0 \\ 0 & 0 & 1 & 0 \\ 0 & 0 & 0 & -1 \end{pmatrix} \begin{pmatrix} 0 & a & b & x \\ -a & 0 & c & y \\ -b & -c & 0 & z \\ x & y & z & 0 \end{pmatrix} = 0)$
+\item $\displaystyle \forall a,b,c,x,y,z \in \mathbb{R}\ (\begin{pmatrix} 0 & a & b & x \\ -a & 0 & c & y \\ -b & -c & 0 & z \\ -x & -y & -z & 0 \end{pmatrix}^{T} \begin{pmatrix} 1 & 0 & 0 & 0 \\ 0 & 1 & 0 & 0 \\ 0 & 0 & 1 & 0 \\ 0 & 0 & 0 & -1 \end{pmatrix} + \begin{pmatrix} 1 & 0 & 0 & 0 \\ 0 & 1 & 0 & 0 \\ 0 & 0 & 1 & 0 \\ 0 & 0 & 0 & -1 \end{pmatrix} \begin{pmatrix} 0 & a & b & x \\ -a & 0 & c & y \\ -b & -c & 0 & z \\ -x & -y & -z & 0 \end{pmatrix} = 0)$
+\item $\displaystyle \operatorname{basis}_{\mathbb{R}}(\{A \in \mathbb{R}^{2 \times 2} \mid A^{T}\begin{pmatrix} 1 & 0 \\ 0 & -1 \end{pmatrix}+\begin{pmatrix} 1 & 0 \\ 0 & -1 \end{pmatrix}A = 0\})$
+\item $\displaystyle \operatorname{dim}_{\mathbb{R}}(\{A \in \mathbb{R}^{3 \times 3} \mid A^{T} = -A\}) = 3$
+\item $\displaystyle \operatorname{dim}_{\mathbb{R}}(\{A \in \mathbb{R}^{4 \times 4} \mid A^{T} = -A\}) = 6$
+\item $\displaystyle \operatorname{dim}_{\mathbb{R}}(\{A \in \mathbb{R}^{5 \times 5} \mid A^{T} = -A\}) = 10$
+\item $\displaystyle \operatorname{dim}_{\mathbb{R}}(\{A \in \mathbb{R}^{5 \times 5} \mid A^{T} = -A\}) = 15$
+\item $\displaystyle \operatorname{dim}_{\mathbb{R}}(\{A \in \mathbb{R}^{4 \times 4} \mid A^{T}\begin{pmatrix} 1 & 0 & 0 & 0 \\ 0 & 1 & 0 & 0 \\ 0 & 0 & -1 & 0 \\ 0 & 0 & 0 & -1 \end{pmatrix}+\begin{pmatrix} 1 & 0 & 0 & 0 \\ 0 & 1 & 0 & 0 \\ 0 & 0 & -1 & 0 \\ 0 & 0 & 0 & -1 \end{pmatrix}A = 0\}) = 6$
+\item $\displaystyle \operatorname{dim}_{\mathbb{R}}(\{A \in \mathbb{R}^{2 \times 2} \mid A^{T}\begin{pmatrix} 0 & 1 \\ -1 & 0 \end{pmatrix}+\begin{pmatrix} 0 & 1 \\ -1 & 0 \end{pmatrix}A = 0\}) = 3$
+\item $\displaystyle \operatorname{dim}_{\mathbb{R}}(\{A \in \mathbb{R}^{4 \times 4} \mid A^{T}\begin{pmatrix} 0 & 0 & 1 & 0 \\ 0 & 0 & 0 & 1 \\ -1 & 0 & 0 & 0 \\ 0 & -1 & 0 & 0 \end{pmatrix}+\begin{pmatrix} 0 & 0 & 1 & 0 \\ 0 & 0 & 0 & 1 \\ -1 & 0 & 0 & 0 \\ 0 & -1 & 0 & 0 \end{pmatrix}A = 0\}) = 10$
+\item $\displaystyle \operatorname{dim}_{\mathbb{R}}(\{A \in \mathbb{R}^{4 \times 4} \mid A^{T}\begin{pmatrix} 0 & 0 & 1 & 0 \\ 0 & 0 & 0 & 1 \\ -1 & 0 & 0 & 0 \\ 0 & -1 & 0 & 0 \end{pmatrix}+\begin{pmatrix} 0 & 0 & 1 & 0 \\ 0 & 0 & 0 & 1 \\ -1 & 0 & 0 & 0 \\ 0 & -1 & 0 & 0 \end{pmatrix}A = 0\}) = 6$
+\item $\displaystyle \operatorname{dim}_{\mathbb{C}}(\{A \in \mathbb{C}^{3 \times 3} \mid \operatorname{tr}(A) = 0\}) = 8$
+\item $\displaystyle \operatorname{dim}_{\mathbb{C}}(\{A \in \mathbb{C}^{3 \times 3} \mid \operatorname{tr}(A) = 0\}) = 9$
+\item $\displaystyle \operatorname{dim}_{\mathbb{R}}(\{A \in \mathbb{C}^{2 \times 2} \mid A^{*} = -A \land \operatorname{tr}(A) = 0\})$
+\item $\displaystyle \operatorname{dim}_{\mathbb{R}}(\{A \in \mathbb{C}^{3 \times 3} \mid A^{*} = -A \land \operatorname{tr}(A) = 0\})$
+\item $\displaystyle \forall n \in \mathbb{N}\ (\operatorname{dim}_{\mathbb{R}}(\{A \in \mathbb{R}^{n \times n} \mid A^{T} = -A\}) = \frac{n(n-1)}{2})$
+\item $\displaystyle \forall n \in \mathbb{N}\ (\operatorname{dim}_{\mathbb{R}}(\mathfrak{sp}(n,\mathbb{R})) = n(2n+1))$
+\item $\displaystyle \forall n \in \mathbb{N}\ (\operatorname{dim}_{\mathbb{C}}(\mathfrak{sl}(n,\mathbb{C})) = n^{2}-1 \land \operatorname{dim}_{\mathbb{R}}(\mathfrak{su}(n)) = n^{2}-1)$
+\item $\displaystyle \forall n \in \mathbb{N}\ (\operatorname{dim}_{\mathbb{R}}(\mathfrak{sp}(n,\mathbb{R})) = \operatorname{dim}_{\mathbb{R}}(\mathfrak{so}(2n,\mathbb{R})))$
+\item $\displaystyle \operatorname{dim}_{\mathbb{R}}(\{A \in \mathbb{R}^{2 \times 2} \mid A\begin{pmatrix} 1 & 0 \\ 0 & -1 \end{pmatrix} = \begin{pmatrix} 1 & 0 \\ 0 & -1 \end{pmatrix}A \land A\begin{pmatrix} 0 & 1 \\ 1 & 0 \end{pmatrix} = \begin{pmatrix} 0 & 1 \\ 1 & 0 \end{pmatrix}A\}) = 1$
+\item $\displaystyle \operatorname{dim}_{\mathbb{C}}(\{A \in \mathbb{C}^{2 \times 2} \mid A\begin{pmatrix} 0 & 1 \\ 0 & 0 \end{pmatrix} = \begin{pmatrix} 0 & 1 \\ 0 & 0 \end{pmatrix}A \land \operatorname{tr}(A) = 0\}) = 1$
+\item $\displaystyle \operatorname{dim}_{\mathbb{C}}(\{A \in \mathbb{C}^{3 \times 3} \mid A\begin{pmatrix} 0 & 1 & 0 \\ 0 & 0 & 1 \\ 0 & 0 & 0 \end{pmatrix} = \begin{pmatrix} 0 & 1 & 0 \\ 0 & 0 & 1 \\ 0 & 0 & 0 \end{pmatrix}A \land \operatorname{tr}(A) = 0\}) = 2$
+\item $\displaystyle \operatorname{dim}_{\mathbb{C}}(\{A \in \mathbb{C}^{3 \times 3} \mid A\begin{pmatrix} 0 & 1 & 0 \\ 0 & 0 & 0 \\ 0 & 0 & 0 \end{pmatrix} = \begin{pmatrix} 0 & 1 & 0 \\ 0 & 0 & 0 \\ 0 & 0 & 0 \end{pmatrix}A \land \operatorname{tr}(A) = 0\}) = 2$
+\item $\displaystyle \operatorname{Subspace}(\{A \in \mathbb{R}^{3 \times 3} \mid \operatorname{tr}(A) = 0\},\mathbb{R}^{3 \times 3})$
+\item $\displaystyle \operatorname{Subspace}(\{A \in \mathbb{R}^{2 \times 2} \mid \det(A) = 1\},\mathbb{R}^{2 \times 2})$
+\item $\displaystyle \operatorname{dim}_{\mathbb{C}}(\operatorname{span}(\{XY-YX \mid X,Y \in \mathbb{C}^{2 \times 2}\})) = 3$
+\end{enumerate}
+
+% FILE: lie_low_dimension
+\subsection{Lie algebras of small dimension}
+The Lie algebras of dimension at most three, the pairs $\mathfrak{su}(2)$,
+$\mathfrak{so}(3,\mathbb{R})$ and $\mathfrak{sl}(2,\mathbb{R})$, and the algebras of dimension six
+$\mathfrak{so}(4,\mathbb{R})$ and $\mathfrak{so}(3,1)$. The statements with matrices give the
+brackets of an explicit basis; the others name the algebras and say which are isomorphic.
+Whole exercises: 3.2 (item 15); 3.11 (item 11); 3.12 (item 13); 4.2b (item 8); 7.4a (item 24); 7.4b
+(item 25); 7.14a (item 20); 7.14b (item 22).
+Exercises said by several items together: 3.10 (items 1, 2); 4.2a (items 4, 5).
+Instances, parts and false neighbours of exercises: 3.2 (items 16--19); 3.10 (item 3); 3.11 (items
+9, 10, 12); 3.12 (item 14); 4.2b (items 6, 7); 7.4b (items 26--30); 7.14a (item 21); 7.14b (item
+23).
+False: 3, 7, 10, 12, 14, 17, 23, 26, 28. All the others are true.
+Not decided yet, or decided without a certificate: 1, 6--8, 11--17, 20, 22--26.
+\begin{enumerate}
+\item $\displaystyle \forall a,b,c \in \mathbb{R}\ (\begin{pmatrix} ia & ib-c \\ ib+c & -ia \end{pmatrix} = \begin{pmatrix} 0 & 0 \\ 0 & 0 \end{pmatrix} \implies a = 0 \land b = 0 \land c = 0)$
+\item $\displaystyle \forall a,b,c,x,y,z \in \mathbb{C}\ (\begin{pmatrix} ia & ib-c \\ ib+c & -ia \end{pmatrix} \begin{pmatrix} ix & iy-z \\ iy+z & -ix \end{pmatrix} - \begin{pmatrix} ix & iy-z \\ iy+z & -ix \end{pmatrix} \begin{pmatrix} ia & ib-c \\ ib+c & -ia \end{pmatrix} = 2 \cdot \begin{pmatrix} i(bz-cy) & i(cx-az)-(ay-bx) \\ i(cx-az)+(ay-bx) & -i(bz-cy) \end{pmatrix})$
+\item $\displaystyle \forall a,b,c,x,y,z \in \mathbb{C}\ (\begin{pmatrix} ia & ib-c \\ ib+c & -ia \end{pmatrix} \begin{pmatrix} ix & iy-z \\ iy+z & -ix \end{pmatrix} - \begin{pmatrix} ix & iy-z \\ iy+z & -ix \end{pmatrix} \begin{pmatrix} ia & ib-c \\ ib+c & -ia \end{pmatrix} = \begin{pmatrix} i(bz-cy) & i(cx-az)-(ay-bx) \\ i(cx-az)+(ay-bx) & -i(bz-cy) \end{pmatrix})$
+\item $\displaystyle \forall a,b,c,x,y,z \in \mathbb{R}\ (\begin{pmatrix} 0 & -c & b \\ c & 0 & -a \\ -b & a & 0 \end{pmatrix} \begin{pmatrix} 0 & -z & y \\ z & 0 & -x \\ -y & x & 0 \end{pmatrix} - \begin{pmatrix} 0 & -z & y \\ z & 0 & -x \\ -y & x & 0 \end{pmatrix} \begin{pmatrix} 0 & -c & b \\ c & 0 & -a \\ -b & a & 0 \end{pmatrix} = \begin{pmatrix} 0 & -(ay-bx) & cx-az \\ ay-bx & 0 & -(bz-cy) \\ -(cx-az) & bz-cy & 0 \end{pmatrix})$
+\item $\displaystyle \forall a,b,c,x,y,z \in \mathbb{R}\ (\begin{pmatrix} 0 & -c & b \\ c & 0 & -a \\ -b & a & 0 \end{pmatrix} \begin{pmatrix} x \\ y \\ z \end{pmatrix} = \begin{pmatrix} bz-cy \\ cx-az \\ ay-bx \end{pmatrix})$
+\item $\displaystyle \forall R \in \mathbb{R}^{3 \times 3}\ \forall u,v \in \mathbb{R}^{3}\ (R^{T}R = I_{3} \land \det(R) = 1 \implies R(u \times v) = (Ru) \times (Rv))$
+\item $\displaystyle \forall R \in \mathbb{R}^{3 \times 3}\ \forall u,v \in \mathbb{R}^{3}\ (R^{T}R = I_{3} \implies R(u \times v) = (Ru) \times (Rv))$
+\item $\displaystyle (\mathfrak{so}(3,\mathbb{R}),\operatorname{Ad}) \cong_{\operatorname{SO}(3,\mathbb{R})} (\mathbb{R}^{3},\operatorname{std})$
+\item $\displaystyle \forall a,b,c,x,y,z \in \mathbb{R}\ (bz-cy = 2x \land cx-az = 2y \land ay-bx = 2z \implies x = 0 \land y = 0 \land z = 0)$
+\item $\displaystyle \forall a,b,c,x,y,z \in \mathbb{C}\ (bz-cy = 2x \land cx-az = 2y \land ay-bx = 2z \implies x = 0 \land y = 0 \land z = 0)$
+\item $\displaystyle \mathfrak{su}(2) \not\cong_{\mathbb{R}} \mathfrak{sl}(2,\mathbb{R}) \land \mathfrak{su}(2)_{\mathbb{C}} \cong_{\mathbb{C}} \mathfrak{sl}(2,\mathbb{R})_{\mathbb{C}}$
+\item $\displaystyle \mathfrak{su}(2) \cong_{\mathbb{R}} \mathfrak{sl}(2,\mathbb{R})$
+\item $\displaystyle \operatorname{SU}(2,\mathbb{C}) \not\cong \operatorname{SO}(3,\mathbb{R}) \land \mathfrak{su}(2) \cong_{\mathbb{R}} \mathfrak{so}(3,\mathbb{R})$
+\item $\displaystyle \operatorname{SU}(2,\mathbb{C}) \cong \operatorname{SO}(3,\mathbb{R})$
+\item $\displaystyle \forall \mathfrak{g} \in \mathbf{LieAlg}_{\mathbb{R}}\ (\operatorname{dim}_{\mathbb{R}}(\mathfrak{g}) = 2 \implies (\forall X,Y \in \mathfrak{g}\ ([X,Y] = 0)) \lor (\exists X,Y \in \mathfrak{g}\ (\mathfrak{g} = \operatorname{span}(\{X,Y\}) \land [X,Y] = Y)))$
+\item $\displaystyle \forall \mathfrak{g} \in \mathbf{LieAlg}_{\mathbb{R}}\ (\operatorname{dim}_{\mathbb{R}}(\mathfrak{g}) = 1 \implies \forall X,Y \in \mathfrak{g}\ ([X,Y] = 0))$
+\item $\displaystyle \forall \mathfrak{g} \in \mathbf{LieAlg}_{\mathbb{R}}\ (\operatorname{dim}_{\mathbb{R}}(\mathfrak{g}) = 2 \implies \forall X,Y \in \mathfrak{g}\ ([X,Y] = 0))$
+\item $\displaystyle \forall a,b,x,y \in \mathbb{R}\ (\begin{pmatrix} a & b \\ 0 & 0 \end{pmatrix} \begin{pmatrix} x & y \\ 0 & 0 \end{pmatrix} - \begin{pmatrix} x & y \\ 0 & 0 \end{pmatrix} \begin{pmatrix} a & b \\ 0 & 0 \end{pmatrix} = \begin{pmatrix} 0 & ay-bx \\ 0 & 0 \end{pmatrix})$
+\item $\displaystyle \forall a,b \in \mathbb{R}\ (a \ne 0 \lor b \ne 0 \implies \exists x,y \in \mathbb{R}\ (bx-ay = 1))$
+\item $\displaystyle \mathfrak{so}(3,1) \cong_{\mathbb{R}} \mathfrak{sl}(2,\mathbb{C})$
+\item $\displaystyle \forall a,b,c,d,x,y,z,t \in \mathbb{C}\ (\det(\begin{pmatrix} a & b \\ c & d \end{pmatrix} \begin{pmatrix} x & y \\ z & t \end{pmatrix}) = (ad-bc)(xt-yz))$
+\item $\displaystyle \operatorname{Simple}(\mathfrak{so}(3,1)) \land \mathfrak{so}(3,1)_{\mathbb{C}} \cong_{\mathbb{C}} \mathfrak{sl}(2,\mathbb{C}) \oplus \mathfrak{sl}(2,\mathbb{C})$
+\item $\displaystyle \operatorname{Simple}(\mathfrak{so}(3,1)_{\mathbb{C}})$
+\item $\displaystyle \mathfrak{so}(4,\mathbb{C}) \cong_{\mathbb{C}} \mathfrak{sl}(2,\mathbb{C}) \oplus \mathfrak{sl}(2,\mathbb{C})$
+\item $\displaystyle \mathfrak{so}(4,\mathbb{R}) \cong_{\mathbb{R}} \mathfrak{su}(2) \oplus \mathfrak{su}(2)$
+\item $\displaystyle \mathfrak{so}(4,\mathbb{R}) \cong_{\mathbb{R}} \mathfrak{su}(2) \oplus \mathfrak{sl}(2,\mathbb{R})$
+\item $\displaystyle \forall a,b,c,x,y,z \in \mathbb{R}\ (\begin{pmatrix} 0 & a & b & c \\ -a & 0 & c & -b \\ -b & -c & 0 & a \\ -c & b & -a & 0 \end{pmatrix} \begin{pmatrix} 0 & x & y & z \\ -x & 0 & -z & y \\ -y & z & 0 & -x \\ -z & -y & x & 0 \end{pmatrix} = \begin{pmatrix} 0 & x & y & z \\ -x & 0 & -z & y \\ -y & z & 0 & -x \\ -z & -y & x & 0 \end{pmatrix} \begin{pmatrix} 0 & a & b & c \\ -a & 0 & c & -b \\ -b & -c & 0 & a \\ -c & b & -a & 0 \end{pmatrix})$
+\item $\displaystyle \forall a,b,c,x,y,z \in \mathbb{R}\ (\begin{pmatrix} 0 & a & b & c \\ -a & 0 & c & -b \\ -b & -c & 0 & a \\ -c & b & -a & 0 \end{pmatrix} \begin{pmatrix} 0 & x & y & z \\ -x & 0 & z & -y \\ -y & -z & 0 & x \\ -z & y & -x & 0 \end{pmatrix} = \begin{pmatrix} 0 & x & y & z \\ -x & 0 & z & -y \\ -y & -z & 0 & x \\ -z & y & -x & 0 \end{pmatrix} \begin{pmatrix} 0 & a & b & c \\ -a & 0 & c & -b \\ -b & -c & 0 & a \\ -c & b & -a & 0 \end{pmatrix})$
+\item $\displaystyle \forall a,b,c \in \mathbb{R}\ (\begin{pmatrix} 0 & a & b & c \\ -a & 0 & c & -b \\ -b & -c & 0 & a \\ -c & b & -a & 0 \end{pmatrix}^{2} = -(a^{2}+b^{2}+c^{2}) \cdot \begin{pmatrix} 1 & 0 & 0 & 0 \\ 0 & 1 & 0 & 0 \\ 0 & 0 & 1 & 0 \\ 0 & 0 & 0 & 1 \end{pmatrix})$
+\item $\displaystyle \forall x,a,b,c,d,e \in \mathbb{R}\ \exists p,q,r,s,t,u \in \mathbb{R}\ (p+s = x \land p-s = e \land q+t = a \land t-q = d \land r+u = b \land r-u = c)$
+\end{enumerate}
+
+% FILE: lie_heisenberg
+\subsection{The Heisenberg group, its algebra and its center}
+The Heisenberg group and its algebra: center, quotient by the center, exponential, invariant
+subspaces of the standard representation, connected subgroups and commutative subalgebras. The false
+statements forget the term $\frac{1}{2}ac$ of the exponential or make the center larger.
+Whole exercises: 1.8a (item 1); 1.8b (item 5); 3.18 (item 13); 4.5a (item 16); 4.5b (item 19); 5.10
+(item 21); 5.11 (item 23); 7.1a (item 26); 7.1b (item 27).
+Instances, parts and false neighbours of exercises: 1.8a (items 2, 3); 1.8b (items 6, 7); 3.18
+(items 10--12, 14, 15); 4.5a (items 17, 18); 4.5b (item 20); 5.11 (items 22, 24); 7.1a (item 25);
+7.1b (item 28).
+Items 4, 8, 9 go beyond the book.
+False: 2, 4, 7, 12, 18, 24. All the others are true.
+Not decided yet, or decided without a certificate: 11, 13, 16, 19, 21--23, 26, 27.
+\begin{enumerate}
+\item $\displaystyle \forall a,b,c \in \mathbb{R}\ ((\forall x,y,z \in \mathbb{R}\ (\begin{pmatrix} 1 & a & b \\ 0 & 1 & c \\ 0 & 0 & 1 \end{pmatrix} \begin{pmatrix} 1 & x & y \\ 0 & 1 & z \\ 0 & 0 & 1 \end{pmatrix} = \begin{pmatrix} 1 & x & y \\ 0 & 1 & z \\ 0 & 0 & 1 \end{pmatrix} \begin{pmatrix} 1 & a & b \\ 0 & 1 & c \\ 0 & 0 & 1 \end{pmatrix})) \iff a = 0 \land c = 0)$
+\item $\displaystyle \forall a,b,c \in \mathbb{R}\ ((\forall x,y,z \in \mathbb{R}\ (\begin{pmatrix} 1 & a & b \\ 0 & 1 & c \\ 0 & 0 & 1 \end{pmatrix} \begin{pmatrix} 1 & x & y \\ 0 & 1 & z \\ 0 & 0 & 1 \end{pmatrix} = \begin{pmatrix} 1 & x & y \\ 0 & 1 & z \\ 0 & 0 & 1 \end{pmatrix} \begin{pmatrix} 1 & a & b \\ 0 & 1 & c \\ 0 & 0 & 1 \end{pmatrix})) \iff a = 0 \land b = 0 \land c = 0)$
+\item $\displaystyle \forall a,b,c,x,y,z \in \mathbb{R}\ (\begin{pmatrix} 1 & a & b \\ 0 & 1 & c \\ 0 & 0 & 1 \end{pmatrix} \begin{pmatrix} 1 & x & y \\ 0 & 1 & z \\ 0 & 0 & 1 \end{pmatrix} = \begin{pmatrix} 1 & x & y \\ 0 & 1 & z \\ 0 & 0 & 1 \end{pmatrix} \begin{pmatrix} 1 & a & b \\ 0 & 1 & c \\ 0 & 0 & 1 \end{pmatrix} \iff az = cx)$
+\item $\displaystyle \forall a,b,c,x,y,z \in \mathbb{R}\ (\begin{pmatrix} 1 & a & b \\ 0 & 1 & c \\ 0 & 0 & 1 \end{pmatrix} \begin{pmatrix} 1 & x & y \\ 0 & 1 & z \\ 0 & 0 & 1 \end{pmatrix} = \begin{pmatrix} 1 & x & y \\ 0 & 1 & z \\ 0 & 0 & 1 \end{pmatrix} \begin{pmatrix} 1 & a & b \\ 0 & 1 & c \\ 0 & 0 & 1 \end{pmatrix})$
+\item $\displaystyle \forall a,b,c,x,y,z \in \mathbb{R}\ \exists t \in \mathbb{R}\ (\begin{pmatrix} 1 & a & b \\ 0 & 1 & c \\ 0 & 0 & 1 \end{pmatrix} \begin{pmatrix} 1 & x & y \\ 0 & 1 & z \\ 0 & 0 & 1 \end{pmatrix} = \begin{pmatrix} 1 & 0 & t \\ 0 & 1 & 0 \\ 0 & 0 & 1 \end{pmatrix} \begin{pmatrix} 1 & x & y \\ 0 & 1 & z \\ 0 & 0 & 1 \end{pmatrix} \begin{pmatrix} 1 & a & b \\ 0 & 1 & c \\ 0 & 0 & 1 \end{pmatrix})$
+\item $\displaystyle \forall a,b,c,x,y,z \in \mathbb{R}\ (\begin{pmatrix} 1 & a & b \\ 0 & 1 & c \\ 0 & 0 & 1 \end{pmatrix} \begin{pmatrix} 1 & x & y \\ 0 & 1 & z \\ 0 & 0 & 1 \end{pmatrix} = \begin{pmatrix} 1 & 0 & az-cx \\ 0 & 1 & 0 \\ 0 & 0 & 1 \end{pmatrix} \begin{pmatrix} 1 & x & y \\ 0 & 1 & z \\ 0 & 0 & 1 \end{pmatrix} \begin{pmatrix} 1 & a & b \\ 0 & 1 & c \\ 0 & 0 & 1 \end{pmatrix})$
+\item $\displaystyle \forall a,b,c,x,y,z \in \mathbb{R}\ (\begin{pmatrix} 1 & a & b \\ 0 & 1 & c \\ 0 & 0 & 1 \end{pmatrix} \begin{pmatrix} 1 & x & y \\ 0 & 1 & z \\ 0 & 0 & 1 \end{pmatrix} = \begin{pmatrix} 1 & 0 & cx-az \\ 0 & 1 & 0 \\ 0 & 0 & 1 \end{pmatrix} \begin{pmatrix} 1 & x & y \\ 0 & 1 & z \\ 0 & 0 & 1 \end{pmatrix} \begin{pmatrix} 1 & a & b \\ 0 & 1 & c \\ 0 & 0 & 1 \end{pmatrix})$
+\item $\displaystyle \forall a,b,c \in \mathbb{R}\ (\begin{pmatrix} 1 & a & b \\ 0 & 1 & c \\ 0 & 0 & 1 \end{pmatrix} \begin{pmatrix} 1 & -a & ac-b \\ 0 & 1 & -c \\ 0 & 0 & 1 \end{pmatrix} = \begin{pmatrix} 1 & 0 & 0 \\ 0 & 1 & 0 \\ 0 & 0 & 1 \end{pmatrix})$
+\item $\displaystyle \forall a,c \in \mathbb{R}\ (\begin{pmatrix} 1 & a & 0 \\ 0 & 1 & 0 \\ 0 & 0 & 1 \end{pmatrix} \begin{pmatrix} 1 & 0 & 0 \\ 0 & 1 & c \\ 0 & 0 & 1 \end{pmatrix} \begin{pmatrix} 1 & -a & 0 \\ 0 & 1 & 0 \\ 0 & 0 & 1 \end{pmatrix} \begin{pmatrix} 1 & 0 & 0 \\ 0 & 1 & -c \\ 0 & 0 & 1 \end{pmatrix} = \begin{pmatrix} 1 & 0 & ac \\ 0 & 1 & 0 \\ 0 & 0 & 1 \end{pmatrix})$
+\item $\displaystyle \forall a,b,c,t \in \mathbb{R}\ (e^{t \begin{pmatrix} 0 & a & b \\ 0 & 0 & c \\ 0 & 0 & 0 \end{pmatrix}} = \begin{pmatrix} 1 & ta & tb+\frac{1}{2}t^{2}ac \\ 0 & 1 & tc \\ 0 & 0 & 1 \end{pmatrix})$
+\item $\displaystyle \forall a,b,c \in \mathbb{R}\ (e^{\begin{pmatrix} 0 & a & b \\ 0 & 0 & c \\ 0 & 0 & 0 \end{pmatrix}} = \begin{pmatrix} 1 & a & b+\frac{1}{2}ac \\ 0 & 1 & c \\ 0 & 0 & 1 \end{pmatrix})$
+\item $\displaystyle \forall a,b,c,t \in \mathbb{R}\ (e^{t \begin{pmatrix} 0 & a & b \\ 0 & 0 & c \\ 0 & 0 & 0 \end{pmatrix}} = \begin{pmatrix} 1 & ta & tb+t^{2}ac \\ 0 & 1 & tc \\ 0 & 0 & 1 \end{pmatrix})$
+\item $\displaystyle \forall x,y,z \in \mathbb{R}\ \exists! (a,b,c) \in \mathbb{R}^{3}\ (e^{\begin{pmatrix} 0 & a & b \\ 0 & 0 & c \\ 0 & 0 & 0 \end{pmatrix}} = \begin{pmatrix} 1 & x & y \\ 0 & 1 & z \\ 0 & 0 & 1 \end{pmatrix})$
+\item $\displaystyle \forall x,y,z \in \mathbb{R}\ \exists a,b,c \in \mathbb{R}\ (\begin{pmatrix} 1 & a & b+\frac{1}{2}ac \\ 0 & 1 & c \\ 0 & 0 & 1 \end{pmatrix} = \begin{pmatrix} 1 & x & y \\ 0 & 1 & z \\ 0 & 0 & 1 \end{pmatrix})$
+\item $\displaystyle \forall a,b,c,x,y,z \in \mathbb{R}\ (\begin{pmatrix} 1 & a & b+\frac{1}{2}ac \\ 0 & 1 & c \\ 0 & 0 & 1 \end{pmatrix} = \begin{pmatrix} 1 & x & y+\frac{1}{2}xz \\ 0 & 1 & z \\ 0 & 0 & 1 \end{pmatrix} \implies a = x \land b = y \land c = z)$
+\item $\displaystyle \forall V \in \operatorname{Sub}(\mathbb{C}^{3})\ ((\forall a,b,c \in \mathbb{R}\ \forall v \in V\ (\begin{pmatrix} 1 & a & b \\ 0 & 1 & c \\ 0 & 0 & 1 \end{pmatrix}v \in V)) \iff V = \{0\} \lor V = \operatorname{span}(\{e_{1}\}) \lor V = \operatorname{span}(\{e_{1},e_{2}\}) \lor V = \mathbb{C}^{3})$
+\item $\displaystyle \forall x,y,z,p,q \in \mathbb{C}\ (\begin{pmatrix} 0 & 1 & 0 \\ 0 & 0 & 0 \\ 0 & 0 & 0 \end{pmatrix} \begin{pmatrix} x \\ y \\ z \end{pmatrix} = p \cdot \begin{pmatrix} x \\ y \\ z \end{pmatrix} \land \begin{pmatrix} 0 & 0 & 0 \\ 0 & 0 & 1 \\ 0 & 0 & 0 \end{pmatrix} \begin{pmatrix} x \\ y \\ z \end{pmatrix} = q \cdot \begin{pmatrix} x \\ y \\ z \end{pmatrix} \implies y = 0 \land z = 0)$
+\item $\displaystyle \forall x,y,z,p \in \mathbb{C}\ (\begin{pmatrix} 0 & 1 & 0 \\ 0 & 0 & 0 \\ 0 & 0 & 0 \end{pmatrix} \begin{pmatrix} x \\ y \\ z \end{pmatrix} = p \cdot \begin{pmatrix} x \\ y \\ z \end{pmatrix} \implies y = 0 \land z = 0)$
+\item $\displaystyle \lnot \operatorname{CompletelyReducible}(\operatorname{std}_{\mathbf{Heis}})$
+\item $\displaystyle \forall x,y,z \in \mathbb{C}\ (y \ne 0 \lor z \ne 0 \implies \begin{pmatrix} 0 & 1 & 0 \\ 0 & 0 & 0 \\ 0 & 0 & 0 \end{pmatrix} \begin{pmatrix} x \\ y \\ z \end{pmatrix} \ne 0 \lor \begin{pmatrix} 0 & 0 & 0 \\ 0 & 0 & 1 \\ 0 & 0 & 0 \end{pmatrix} \begin{pmatrix} x \\ y \\ z \end{pmatrix} \ne 0)$
+\item $\displaystyle \forall \mathfrak{a} \le \mathfrak{heis}\ (\operatorname{Closed}(e^{\mathfrak{a}}) \land \operatorname{Connected}(e^{\mathfrak{a}}) \land e^{\mathfrak{a}} \le \operatorname{Heis})$
+\item $\displaystyle \forall x,y,z \in \mathbb{R}\ \exists a,b,c,d,p,q \in \mathbb{R}\ (\begin{pmatrix} 1 & a & \frac{1}{2}ab \\ 0 & 1 & b \\ 0 & 0 & 1 \end{pmatrix} \begin{pmatrix} 1 & c & \frac{1}{2}cd \\ 0 & 1 & d \\ 0 & 0 & 1 \end{pmatrix} \begin{pmatrix} 1 & p & \frac{1}{2}pq \\ 0 & 1 & q \\ 0 & 0 & 1 \end{pmatrix} = \begin{pmatrix} 1 & x & y \\ 0 & 1 & z \\ 0 & 0 & 1 \end{pmatrix})$
+\item $\displaystyle \operatorname{Heis} = \langle \{e^{\begin{pmatrix} 0 & a & 0 \\ 0 & 0 & c \\ 0 & 0 & 0 \end{pmatrix}} \mid a,c \in \mathbb{R}\} \rangle$
+\item $\displaystyle \forall x,y,z \in \mathbb{R}\ \exists a,b,c,d \in \mathbb{R}\ (\begin{pmatrix} 1 & a & \frac{1}{2}ab \\ 0 & 1 & b \\ 0 & 0 & 1 \end{pmatrix} \begin{pmatrix} 1 & c & \frac{1}{2}cd \\ 0 & 1 & d \\ 0 & 0 & 1 \end{pmatrix} = \begin{pmatrix} 1 & x & y \\ 0 & 1 & z \\ 0 & 0 & 1 \end{pmatrix})$
+\item $\displaystyle \forall a,b,c,x,y,z \in \mathbb{C}\ (\begin{pmatrix} 0 & a & b \\ 0 & 0 & c \\ 0 & 0 & 0 \end{pmatrix} \begin{pmatrix} 0 & x & y \\ 0 & 0 & z \\ 0 & 0 & 0 \end{pmatrix} = \begin{pmatrix} 0 & x & y \\ 0 & 0 & z \\ 0 & 0 & 0 \end{pmatrix} \begin{pmatrix} 0 & a & b \\ 0 & 0 & c \\ 0 & 0 & 0 \end{pmatrix} \iff az-cx = 0)$
+\item $\displaystyle \forall \mathfrak{a} \le \mathfrak{heis}_{\mathbb{C}}\ (\operatorname{MaximalCommutative}(\mathfrak{a},\mathfrak{heis}_{\mathbb{C}}) \iff \operatorname{dim}_{\mathbb{C}}(\mathfrak{a}) = 2 \land Z(\mathfrak{heis}_{\mathbb{C}}) \subseteq \mathfrak{a})$
+\item $\displaystyle \lnot \exists \mathfrak{t} \le \mathfrak{heis}_{\mathbb{C}}\ (\operatorname{Cartan}(\mathfrak{t},\mathfrak{heis}_{\mathbb{C}}))$
+\item $\displaystyle \forall a,b,c,x,y,z,u \in \mathbb{C}\ (\begin{pmatrix} 0 & 0 & 0 \\ 0 & 0 & 0 \\ -c & a & 0 \end{pmatrix} \begin{pmatrix} 0 & 0 & 0 \\ 0 & 0 & 0 \\ -c & a & 0 \end{pmatrix} = 0)$
+\end{enumerate}
+
+% FILE: lie_exponential_image
+\subsection{Which matrices are exponentials}
+Which matrices of a group are exponentials of matrices of its Lie algebra: finite subgroups of the
+circle, commutative groups, unitary matrices, and the classification of the image for matrices of
+determinant one and order two. The false statements remove connectedness or the condition on the
+trace.
+Whole exercises: 3.4 (item 1); 3.7 (item 4); 3.16 (item 7); 3.17 (item 10); 3.19a (item 12); 3.19b
+(item 13); 3.20a (item 17); 3.20b (item 20); 3.20c (item 21); 3.21 (item 24); 3.22 (item 27); 5.6
+(item 36).
+Instances, parts and false neighbours of exercises: 3.4 (items 2, 3); 3.7 (items 5, 6); 3.16 (items
+8, 9); 3.17 (item 11); 3.19a (item 16); 3.19b (items 14, 15); 3.20a (items 18, 19); 3.20c (items 22,
+23); 3.21 (items 25, 26); 3.22 (items 28--35); 5.6 (items 37, 38).
+Items 39, 40 go beyond the book.
+False: 6, 8, 9, 11, 15, 19, 23, 26, 33, 38, 40. All the others are true.
+Not decided yet, or decided without a certificate: 1, 2, 4, 7--18, 20, 21, 24, 26, 27, 29, 31, 33,
+36, 39, 40.
+\begin{enumerate}
+\item $\displaystyle e^{\begin{pmatrix} 0 & -4\pi \\ \pi & 0 \end{pmatrix}} = \begin{pmatrix} 1 & 0 \\ 0 & 1 \end{pmatrix} \land \begin{pmatrix} 0 & -4\pi \\ \pi & 0 \end{pmatrix}^{T} \ne -\begin{pmatrix} 0 & -4\pi \\ \pi & 0 \end{pmatrix}$
+\item $\displaystyle e^{\begin{pmatrix} 0 & -2\pi \\ 2\pi & 0 \end{pmatrix}} = \begin{pmatrix} 1 & 0 \\ 0 & 1 \end{pmatrix}$
+\item $\displaystyle \forall t \in \mathbb{R}\ (e^{t \begin{pmatrix} 0 & -4 \\ 1 & 0 \end{pmatrix}} = \begin{pmatrix} \cos(2t) & -2\sin(2t) \\ \frac{1}{2}\sin(2t) & \cos(2t) \end{pmatrix})$
+\item $\displaystyle \exists z \in \mathbb{C}\ (z^{7} = 1 \land z \ne 1 \land |z-1| < 1)$
+\item $\displaystyle 2-2\cos(\frac{2\pi}{7}) < 1$
+\item $\displaystyle 2-2\cos(\frac{2\pi}{5}) < 1$
+\item $\displaystyle \forall G \in \mathbf{MatLieGrp}\ (\operatorname{Connected}(G) \land \operatorname{Abelian}(G) \implies \forall A \in G\ \exists X \in \operatorname{Lie}(G)\ (e^{X} = A))$
+\item $\displaystyle \forall G \in \mathbf{MatLieGrp}\ (\operatorname{Connected}(G) \implies \forall A \in G\ \exists X \in \operatorname{Lie}(G)\ (e^{X} = A))$
+\item $\displaystyle \forall G \in \mathbf{MatLieGrp}\ (\operatorname{Abelian}(G) \implies \forall A \in G\ \exists X \in \operatorname{Lie}(G)\ (e^{X} = A))$
+\item $\displaystyle \forall G \in \mathbf{MatLieGrp}\ \forall A \in G\ (\operatorname{Connected}(G) \implies (A \in Z(G) \iff \forall X \in \operatorname{Lie}(G)\ (AXA^{-1} = X)))$
+\item $\displaystyle \forall G \in \mathbf{MatLieGrp}\ \forall A \in G\ (A \in Z(G) \iff \forall X \in \operatorname{Lie}(G)\ (AXA^{-1} = X))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall U \in \mathbb{C}^{n \times n}\ (U^{*}U = I_{n} \implies \exists X \in \mathbb{C}^{n \times n}\ (X^{*} = -X \land e^{X} = U))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \exists X \in \mathbb{C}^{n \times n}\ (X^{*} = -X \land X \ne 0 \land e^{X} = I_{n})$
+\item $\displaystyle e^{2\pi i} = 1$
+\item $\displaystyle e^{\pi i} = 1$
+\item $\displaystyle \forall a,b \in \mathbb{R}\ (a^{2}+b^{2} = 1 \implies \exists t \in \mathbb{R}\ (e^{it} = a+bi))$
+\item $\displaystyle \forall X \in \mathbb{R}^{2 \times 2}\ \forall \lambda \in \mathbb{C}\ (\operatorname{tr}(X) = 0 \land \det(X-\lambda I_{2}) = 0 \land \lambda \notin \mathbb{R} \implies \exists a \in \mathbb{R}\ (a \ne 0 \land \lambda = ia))$
+\item $\displaystyle \forall a,b,c,x,y \in \mathbb{R}\ (x^{2}-y^{2}-a^{2}-bc = 0 \land 2xy = 0 \land y \ne 0 \implies x = 0 \land a^{2}+bc < 0)$
+\item $\displaystyle \forall a,b,c,d,x,y \in \mathbb{R}\ (x^{2}-y^{2}-(a+d)x+ad-bc = 0 \land 2xy-(a+d)y = 0 \land y \ne 0 \implies x = 0)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall X \in \mathbb{R}^{n \times n}\ \forall x,y \in \mathbb{R}^{n}\ \forall a \in \mathbb{R}\ (Xx = -ay \land Xy = ax \implies X(x-iy) = -ia(x-iy) \land X(x+iy) = ia(x+iy))$
+\item $\displaystyle \forall X \in \mathbb{R}^{2 \times 2}\ (\operatorname{tr}(X) = 0 \land \det(X) > 0 \implies \exists a \in \mathbb{R}\ \exists C \in \mathbb{R}^{2 \times 2}\ (a \ne 0 \land \det(C) \ne 0 \land XC = C \begin{pmatrix} 0 & a \\ -a & 0 \end{pmatrix}))$
+\item $\displaystyle \forall a,b,c,w \in \mathbb{R}\ (w^{2} = -a^{2}-bc \implies \begin{pmatrix} a & b \\ c & -a \end{pmatrix} \begin{pmatrix} w & -a \\ 0 & -c \end{pmatrix} = \begin{pmatrix} w & -a \\ 0 & -c \end{pmatrix} \begin{pmatrix} 0 & w \\ -w & 0 \end{pmatrix})$
+\item $\displaystyle \forall a,b,c,w \in \mathbb{R}\ (w^{2} = a^{2}+bc \implies \begin{pmatrix} a & b \\ c & -a \end{pmatrix} \begin{pmatrix} w & -a \\ 0 & -c \end{pmatrix} = \begin{pmatrix} w & -a \\ 0 & -c \end{pmatrix} \begin{pmatrix} 0 & w \\ -w & 0 \end{pmatrix})$
+\item $\displaystyle \forall A \in \mathbb{R}^{2 \times 2}\ (\det(A) = 1 \land (\operatorname{tr}(A))^{2} < 4 \implies \exists t \in \mathbb{R}\ \exists C \in \mathbb{R}^{2 \times 2}\ (\det(C) \ne 0 \land AC = C \begin{pmatrix} \cos t & \sin t \\ -\sin t & \cos t \end{pmatrix}))$
+\item $\displaystyle \forall a,b,c,d,p,s \in \mathbb{R}\ (ad-bc = 1 \land a+d = 2p \land p^{2}+s^{2} = 1 \implies \begin{pmatrix} a & b \\ c & d \end{pmatrix} \begin{pmatrix} s & p-a \\ 0 & -c \end{pmatrix} = \begin{pmatrix} s & p-a \\ 0 & -c \end{pmatrix} \begin{pmatrix} p & s \\ -s & p \end{pmatrix})$
+\item $\displaystyle \forall A \in \mathbb{R}^{2 \times 2}\ (\det(A) = 1 \implies \exists t \in \mathbb{R}\ \exists C \in \mathbb{R}^{2 \times 2}\ (\det(C) \ne 0 \land AC = C \begin{pmatrix} \cos t & \sin t \\ -\sin t & \cos t \end{pmatrix}))$
+\item $\displaystyle \forall A \in \mathbb{R}^{2 \times 2}\ (\det(A) = 1 \implies ((\exists X \in \mathbb{R}^{2 \times 2}\ (\operatorname{tr}(X) = 0 \land e^{X} = A)) \iff \operatorname{tr}(A) > -2 \lor A = -I_{2}))$
+\item $\displaystyle \forall B \in \mathbb{R}^{2 \times 2}\ (\det(B) = 1 \implies \operatorname{tr}(B^{2}) = (\operatorname{tr}(B))^{2}-2)$
+\item $\displaystyle \forall B \in \mathbb{R}^{2 \times 2}\ (\det(B) = 1 \implies \operatorname{tr}(B^{2}) \ge -2)$
+\item $\displaystyle \forall B \in \mathbb{R}^{2 \times 2}\ (\det(B) = 1 \land \operatorname{tr}(B^{2}) = -2 \implies B^{2} = -I_{2})$
+\item $\displaystyle \forall A \in \mathbb{R}^{2 \times 2}\ (\det(A) = 1 \land \operatorname{tr}(A) > -2 \implies \exists B \in \mathbb{R}^{2 \times 2}\ (\det(B) = 1 \land B^{2} = A))$
+\item $\displaystyle \forall a,b,c,d,s \in \mathbb{R}\ (ad-bc = 1 \land s^{2} = a+d+2 \implies \begin{pmatrix} a+1 & b \\ c & d+1 \end{pmatrix}^{2} = s^{2} \cdot \begin{pmatrix} a & b \\ c & d \end{pmatrix})$
+\item $\displaystyle \forall A \in \mathbb{R}^{2 \times 2}\ (\det(A) = 1 \implies \exists B \in \mathbb{R}^{2 \times 2}\ (\det(B) = 1 \land B^{2} = A))$
+\item $\displaystyle \lnot \exists B \in \mathbb{R}^{2 \times 2}\ (B^{2} = \begin{pmatrix} -1 & 1 \\ 0 & -1 \end{pmatrix})$
+\item $\displaystyle \exists B \in \mathbb{C}^{2 \times 2}\ (B^{2} = \begin{pmatrix} -1 & 1 \\ 0 & -1 \end{pmatrix})$
+\item $\displaystyle \exists X,Y \in \mathfrak{sl}(2,\mathbb{C})\ ([X,Y] = 2\pi iY \land \lnot \exists Z \in \mathfrak{sl}(2,\mathbb{C})\ (e^{X}e^{Y} = e^{Z}))$
+\item $\displaystyle \lnot \exists B \in \mathbb{C}^{2 \times 2}\ (\det(B) = 1 \land B^{2} = \begin{pmatrix} -1 & -1 \\ 0 & -1 \end{pmatrix})$
+\item $\displaystyle \lnot \exists B \in \mathbb{C}^{2 \times 2}\ (B^{2} = \begin{pmatrix} -1 & -1 \\ 0 & -1 \end{pmatrix})$
+\item $\displaystyle \lnot \exists X \in \mathfrak{sl}(2,\mathbb{C})\ (e^{X} = \begin{pmatrix} -1 & 1 \\ 0 & -1 \end{pmatrix})$
+\item $\displaystyle \lnot \exists X \in \mathbb{C}^{2 \times 2}\ (e^{X} = \begin{pmatrix} -1 & 1 \\ 0 & -1 \end{pmatrix})$
+\end{enumerate}
+
+% FILE: lie_campbell_hausdorff
+\subsection{The formula of Baker, Campbell and Hausdorff}
+The product of two exponentials as one exponential: the terms of order two and three for every order
+of the matrices, the case where the bracket is a multiple of one factor, the invertible values of
+$\frac{1-e^{-z}}{z}$ and the derivative of the trace. The false statements exchange a sign or a
+coefficient of the brackets.
+Whole exercises: 5.1 (item 10); 5.2 (item 12); 5.5 (item 9).
+Exercises said by several items together: 5.3 (items 1, 2).
+Instances, parts and false neighbours of exercises: 5.1 (item 11); 5.2 (items 13--16); 5.3 (items 3,
+4); 5.5 (items 7, 8).
+Items 5, 6 go beyond the book.
+False: 3, 4, 6, 8, 14, 15. All the others are true.
+Not decided yet, or decided without a certificate: 7--12.
+\begin{enumerate}
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall X,Y \in \mathbb{C}^{n \times n}\ (\frac{1}{2}X^{2}+XY+\frac{1}{2}Y^{2}-\frac{1}{2}(X+Y)^{2} = \frac{1}{2}(XY-YX))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall X,Y \in \mathbb{C}^{n \times n}\ (\frac{1}{6}X^{3}+\frac{1}{2}X^{2}Y+\frac{1}{2}XY^{2}+\frac{1}{6}Y^{3}-\frac{1}{2}((X+Y)(\frac{1}{2}X^{2}+XY+\frac{1}{2}Y^{2})+(\frac{1}{2}X^{2}+XY+\frac{1}{2}Y^{2})(X+Y))+\frac{1}{3}(X+Y)^{3} = \frac{1}{12}(X(XY-YX)-(XY-YX)X)+\frac{1}{12}(Y(YX-XY)-(YX-XY)Y))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall X,Y \in \mathbb{R}^{n \times n}\ (\frac{1}{6}X^{3}+\frac{1}{2}X^{2}Y+\frac{1}{2}XY^{2}+\frac{1}{6}Y^{3}-\frac{1}{2}((X+Y)(\frac{1}{2}X^{2}+XY+\frac{1}{2}Y^{2})+(\frac{1}{2}X^{2}+XY+\frac{1}{2}Y^{2})(X+Y))+\frac{1}{3}(X+Y)^{3} = \frac{1}{12}(X(XY-YX)-(XY-YX)X)-\frac{1}{12}(Y(YX-XY)-(YX-XY)Y))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall X,Y \in \mathbb{R}^{n \times n}\ (\frac{1}{2}X^{2}+XY+\frac{1}{2}Y^{2}-\frac{1}{2}(X+Y)^{2} = \frac{1}{2}(YX-XY))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall X,Y \in \mathbb{C}^{n \times n}\ (X(XY-YX) = (XY-YX)X \land Y(XY-YX) = (XY-YX)Y \implies \frac{1}{6}X^{3}+\frac{1}{2}X^{2}Y+\frac{1}{2}XY^{2}+\frac{1}{6}Y^{3} = \frac{1}{6}(X+Y)^{3}+\frac{1}{4}((X+Y)(XY-YX)+(XY-YX)(X+Y)))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall X,Y \in \mathbb{R}^{n \times n}\ (\frac{1}{6}X^{3}+\frac{1}{2}X^{2}Y+\frac{1}{2}XY^{2}+\frac{1}{6}Y^{3} = \frac{1}{6}(X+Y)^{3}+\frac{1}{4}((X+Y)(XY-YX)+(XY-YX)(X+Y)))$
+\item $\displaystyle \forall a,y \in \mathbb{R}\ (a \ne 0 \implies e^{\begin{pmatrix} a & \frac{2ay}{1-e^{-2a}} \\ 0 & -a \end{pmatrix}} = \begin{pmatrix} e^{a} & ye^{a} \\ 0 & e^{-a} \end{pmatrix})$
+\item $\displaystyle \forall a,y \in \mathbb{R}\ (a \ne 0 \implies e^{\begin{pmatrix} a & \frac{2ay}{1-e^{2a}} \\ 0 & -a \end{pmatrix}} = \begin{pmatrix} e^{a} & ye^{a} \\ 0 & e^{-a} \end{pmatrix})$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall X,Y \in \mathbb{C}^{n \times n}\ \forall \alpha \in \mathbb{C}\ (XY-YX = \alpha Y \land 1-e^{-\alpha} \ne 0 \implies e^{X}e^{Y} = e^{X+\frac{\alpha}{1-e^{-\alpha}}Y})$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall X \in \mathbb{C}^{n \times n}\ (\det(\sum_{k=0}^{+\infty} \frac{(-1)^{k}}{(k+1)!}X^{k}) \ne 0 \iff \lnot \exists m \in \mathbb{Z}\ (m \ne 0 \land \det(X-2\pi imI_{n}) = 0))$
+\item $\displaystyle \forall x,y \in \mathbb{R}\ (e^{-x}\cos(y) = 1 \land e^{-x}\sin(y) = 0 \iff x = 0 \land \exists m \in \mathbb{Z}\ (y = 2\pi m))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall X,Y \in \mathbb{C}^{n \times n}\ (\left.\frac{d}{dt} \operatorname{tr}(e^{X+tY})\right|_{t=0} = \operatorname{tr}(e^{X}Y))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall X,Y \in \mathbb{C}^{n \times n}\ (\operatorname{tr}((X+Y)^{3}) = \operatorname{tr}(X^{3})+3\operatorname{tr}(X^{2}Y)+3\operatorname{tr}(XY^{2})+\operatorname{tr}(Y^{3}))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall X,Y \in \mathbb{R}^{n \times n}\ ((X+Y)^{3} = X^{3}+3X^{2}Y+3XY^{2}+Y^{3})$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall X,Y \in \mathbb{R}^{n \times n}\ (\operatorname{tr}((X+Y)^{4}) = \operatorname{tr}(X^{4})+4\operatorname{tr}(X^{3}Y)+6\operatorname{tr}(X^{2}Y^{2})+4\operatorname{tr}(XY^{3})+\operatorname{tr}(Y^{4}))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall X,Y \in \mathbb{C}^{n \times n}\ (\operatorname{tr}((X+Y)^{4}) = \operatorname{tr}(X^{4})+4\operatorname{tr}(X^{3}Y)+4\operatorname{tr}(X^{2}Y^{2})+2\operatorname{tr}(XYXY)+4\operatorname{tr}(XY^{3})+\operatorname{tr}(Y^{4}))$
+\end{enumerate}
+
+
 \section{computational\_topology}
 
 % FILE: finite_simplicial

@@ -1093,6 +1093,18 @@
  *       25.446 test_ivx_bare_argument_certificates
  *       25.447 test_ivx_letter_certificates
  *       25.448 test_ivx_logarithm_certificates
+ *   35. Gruppi e algebre di Lie
+ *       35.1 test_lie_form_groups
+ *       35.2 test_lie_small_rotations
+ *       35.3 test_lie_exponentials
+ *       35.4 test_lie_nilpotent_unipotent
+ *       35.5 test_lie_hilbert_schmidt
+ *       35.6 test_lie_brackets
+ *       35.7 test_lie_algebra_dimensions
+ *       35.8 test_lie_low_dimension
+ *       35.9 test_lie_heisenberg
+ *       35.10 test_lie_exponential_image
+ *       35.11 test_lie_campbell_hausdorff
  *   31. Equazioni differenziali
  *       31.1 test_ode_book_first_order
  *       31.2 test_ode_book_constant_coefficients
@@ -63622,6 +63634,176 @@ static int test_planner_witness_budget(void) {
 
 #endif
 
+
+/* =============================================================================
+ * 35. GRUPPI E ALGEBRE DI LIE
+ * ============================================================================
+ *
+ * Gli esercizi di B. C. Hall, "Lie Groups, Lie Algebras, and
+ * Representations" (seconda edizione, 2015), e le famiglie di enunciati
+ * costruite attorno a ognuno: altri ordini, altri campi, parametri, casi
+ * limite e vicini falsi. I blocchi stanno nella sezione lie_theory di
+ * all.tex, che dice quali voci sono esercizi del libro.
+ *
+ * Il capitolo misura e protegge. Molte voci usano concetti che il motore
+ * non legge ancora (algebre di Lie, rappresentazioni, sistemi di radici):
+ * la loro verità è nota, il verdetto manca. Ogni test accetta sia il
+ * silenzio di oggi sia la risposta giusta di domani, e fallisce sempre
+ * davanti a una risposta sbagliata. Chi aggiunge un metodo vede crescere il
+ * numero delle voci decise senza toccare il test; poi rende maiuscole le
+ * lettere corrispondenti, perché il risultato non si perda.
+ */
+
+#ifndef CHECKER_ALONE
+
+/* 35.0. Decide ogni voce di un blocco e la confronta con la verità nota.
+ *
+ * codes ha una lettera per voce:
+ *   P, F, S   vera, falsa, richiesta: decisa oggi. Il verdetto deve essere
+ *             quello, con un certificato accettato per l'enunciato originale.
+ *   t, f, s   vera, falsa, richiesta: ancora aperta. Va bene nessuna
+ *             risposta, oppure quella giusta; un certificato, se c'è, deve
+ *             essere accettato.
+ *   x         prefisso di t, f, s: quando il test è stato scritto la voce
+ *             usava una forma non letta. Conta soltanto nel riepilogo.
+ * answers contiene, in ordine, la risposta attesa di ogni richiesta (S o s);
+ * può essere NULL se il blocco non ne ha.
+ *
+ * Una risposta sbagliata fa fallire il test con qualunque lettera. Ritorna 0
+ * se tutte le voci rispettano la propria lettera, un valore non nullo se no. */
+static int lie_check_block(const char *block, const char *codes, const char *const *answers) {
+    int items = 0, decided = 0, uncertified = 0, unread = 0, before = failures;
+    engine_init();
+    char *data = read_domain_file(block);
+    if (!data) return 1;
+    const char *position = data, *item, *end;
+    while (next_item(&position, &item, &end)) {
+        int steps = unjustified_steps;   /* passi già respinti prima di questa voce */
+        items++;
+        if (*codes == 'x') { unread++; codes++; }
+        if (!*codes) { check(0, "no item stands without a code"); break; }
+        char code = *codes++;
+        int pinned = isupper((unsigned char)code);
+        Outcome right = strchr("Pt", code) ? PROVED : strchr("Ff", code) ? REFUTED : SOLVED;
+        const char *answer = right == SOLVED ? *answers++ : NULL;
+
+        /* prove_item() riusa il testo della voce: la formula si copia prima. */
+        Item input;
+        char *source = read_item(item, end, &input) ? NULL : notation_copy(input.formula);
+        if (!source) { free(data); return 1; }
+        Verdict v = prove_item(item, end);
+        int answered = v.outcome == PROVED || v.outcome == REFUTED || v.outcome == SOLVED;
+        int correct = answered && v.outcome == right && (!answer || (v.detail && !strcmp(v.detail, answer)));
+
+        /* Il certificato si confronta con l'enunciato letto e con la risposta
+         * data. Alcune famiglie non sanno ancora fare il confronto e lo
+         * dicono (CK_UNSUPPORTED): per loro basta il certificato accettato. */
+        const char *at = v.certificate, *why = NULL;
+        CkExpected expected = {source, right == SOLVED ? v.detail : right == PROVED ? "true" : "false"};
+        CkAnswer checked = at ? ck_check_request(&at, &why, 0, &expected) : CK_UNSUPPORTED;
+        while (at && isspace((unsigned char)*at)) at++;
+        int certified = correct && v.certificate && (checked == CK_ACCEPTED ? !*at :
+                        checked == CK_UNSUPPORTED && checker_answer(v.certificate) == CK_ACCEPTED);
+        int fine = pinned ? certified : !answered || (correct && (certified || !v.certificate));
+        if (!fine) {
+            printf("  %s item %d: ", block, items);
+            verdict_print(stdout, &v);
+            printf(" (%s)\n", answered && !correct ? "wrong answer" : why ? why : "no accepted certificate");
+        }
+        check(fine, "the answer agrees with the known truth and what was decided stays decided");
+        /* Un passo respinto dal controllo indipendente può solo togliere il
+         * verdetto: accanto a una risposta sarebbe un errore del motore. */
+        check(unjustified_steps == steps || !answered, "no answer stands next to a discarded proof step");
+        decided += certified;
+        uncertified += correct && !certified;
+        free(source);
+    }
+    free(data);
+    check(!*codes, "no code stands without an item");
+
+    char summary[240];
+    snprintf(summary, sizeof summary, "%s: %d of %d statements decided with a certificate, %d right without one, %d in a form first written unread",
+             block, decided, items, uncertified, unread);
+    return !check_result(failures == before, summary);
+}
+
+/* 35.1. Le matrici che conservano una forma bilineare, per ogni ordine e per ogni
+ * segnatura, e i gruppi di ordine due scritti con le loro voci. */
+static int test_lie_form_groups(void) {
+    return lie_check_block("lie_form_groups", "PPPFFxtPxtPPPxtxfFPxfPPPFFFPFPPPPFxtxf", NULL);
+}
+
+/* 35.2. Rotazioni del piano e dello spazio, SU(2) e la forma normale di una rotazione
+ * di ordine qualsiasi. */
+static int test_lie_small_rotations(void) {
+    return lie_check_block("lie_small_rotations", "xtPxtxtPFFxtxfxtxtxtxtPtPtfFPPFxtPPFxtPxtxtPPFxtPF", NULL);
+}
+
+/* 35.3. Esponenziali di matrici 2x2 con parametri, limiti delle curve che descrivono,
+ * leggi generali. Le richieste chiedono la matrice esponenziale stessa. */
+static int test_lie_exponentials(void) {
+    static const char *const answers[] = {
+        "\\begin{pmatrix} e^{t} \\cos\\left(2t\\right) & e^{t} \\sin\\left(2t\\right) \\\\ -e^{t} \\sin\\left(2t\\right) & e^{t} \\cos\\left(2t\\right) \\end{pmatrix}",
+        "\\begin{pmatrix} \\frac{e^{-t} + e^{3t}}{2} & \\frac{e^{3t} - e^{-t}}{2} \\\\ \\frac{e^{3t} - e^{-t}}{2} & \\frac{e^{-t} + e^{3t}}{2} \\end{pmatrix}",
+        "\\begin{pmatrix} \\frac{2e^{3} \\cos\\left(\\sqrt{2} \\right) + \\sqrt{2} e^{3} \\sin\\left(\\sqrt{2} \\right)}{2} & \\frac{3\\sqrt{2} e^{3} \\sin\\left(\\sqrt{2} \\right)}{2} \\\\ \\frac{-\\sqrt{2} e^{3} \\sin\\left(\\sqrt{2} \\right)}{2} & \\frac{2e^{3} \\cos\\left(\\sqrt{2} \\right) - \\sqrt{2} e^{3} \\sin\\left(\\sqrt{2} \\right)}{2} \\end{pmatrix}",
+    };
+    return lie_check_block("lie_exponentials", "SSPSPFPPtxtFFPtFPPFPxtxttxtPxtxtxtxfxtPFtPFxtxtxfxtxtxf", answers);
+}
+
+/* 35.4. Matrici nilpotenti di classe due, tre e quattro: esponenziale e logaritmo sono
+ * polinomi, inversi l'uno dell'altro. */
+static int test_lie_nilpotent_unipotent(void) {
+    return lie_check_block("lie_nilpotent_unipotent", "PPxtxtxtPPPFfPPttFPPFxtxtPFxt", NULL);
+}
+
+/* 35.5. La norma di Hilbert e Schmidt, con la trasposta sui reali e con l'aggiunta sui
+ * complessi: la trasposta sui complessi è uno dei falsi. */
+static int test_lie_hilbert_schmidt(void) {
+    return lie_check_block("lie_hilbert_schmidt", "txtPFPFPfFxtPFtxtFtPxtxfxtxfxtxf", NULL);
+}
+
+/* 35.6. Il commutatore per ogni ordine: identità di Jacobi, derivazioni, potenze di
+ * ad_X, coniugio come automorfismo. */
+static int test_lie_brackets(void) {
+    return lie_check_block("lie_brackets", "PFxtPPPFFxtPFPxtFPPFPPFPFFPFPPxtPxt", NULL);
+}
+
+/* 35.7. Le algebre dei gruppi classici come spazi di soluzioni di equazioni lineari:
+ * dimensioni e basi. */
+static int test_lie_algebra_dimensions(void) {
+    static const char *const answers[] = {
+        "6",
+        "(\\begin{pmatrix}0&1\\\\1&0\\end{pmatrix})",
+        "3",
+        "8",
+    };
+    return lie_check_block("lie_algebra_dimensions", "xtSPFSPPPFPPPFPFxsxsxtxtxtxfPPPFPxfxt", answers);
+}
+
+/* 35.8. Le algebre di dimensione al più tre e quelle di dimensione sei che si spezzano
+ * dopo la complessificazione. */
+static int test_lie_low_dimension(void) {
+    return lie_check_block("lie_low_dimension", "xtPFPPxtxfxtPFxtxfxtxfxtxtxfPPxtPxtxfxtxtxfPFPP", NULL);
+}
+
+/* 35.9. Il gruppo di Heisenberg: centro, quoziente, esponenziale, sottospazi invarianti. */
+static int test_lie_heisenberg(void) {
+    return lie_check_block("lie_heisenberg", "PFPFPPFPPPtFxtPPxtPFxtPxtxtxtFPxtxtP", NULL);
+}
+
+/* 35.10. Quali matrici sono esponenziali di matrici dell'algebra. Per il determinante
+ * uno decide la traccia: -2 è il caso limite. */
+static int test_lie_exponential_image(void) {
+    return lie_check_block("lie_exponential_image", "xttPxtPFxtxfxfxtxfxtxttfxtxtxtFxtxtPFxtPxfxtPtPtPfPPxtPFxtxf", NULL);
+}
+
+/* 35.11. Il prodotto di due esponenziali fino al terzo ordine, e il caso in cui il
+ * commutatore è un multiplo di un fattore. */
+static int test_lie_campbell_hausdorff(void) {
+    return lie_check_block("lie_campbell_hausdorff", "PPFFPFtfxtxtxtxtPFFP", NULL);
+}
+
+#endif
 
 /* =============================================================================
  * 25. IL VERIFICATORE DA SOLO
@@ -275241,6 +275423,17 @@ static const Test tests[] = {
     {"linear_algebra/test_parameter_discussions", WITH_ENGINE, IN_ENGINE(test_parameter_discussions)},
     {"linear_algebra/test_worked_systems", WITH_ENGINE, IN_ENGINE(test_worked_systems)},
     {"linear_algebra/test_worked_matrices", WITH_ENGINE, IN_ENGINE(test_worked_matrices)},
+    {"lie_theory/test_lie_form_groups", WITH_ENGINE, IN_ENGINE(test_lie_form_groups)},
+    {"lie_theory/test_lie_small_rotations", WITH_ENGINE, IN_ENGINE(test_lie_small_rotations)},
+    {"lie_theory/test_lie_exponentials", WITH_ENGINE, IN_ENGINE(test_lie_exponentials)},
+    {"lie_theory/test_lie_nilpotent_unipotent", WITH_ENGINE, IN_ENGINE(test_lie_nilpotent_unipotent)},
+    {"lie_theory/test_lie_hilbert_schmidt", WITH_ENGINE, IN_ENGINE(test_lie_hilbert_schmidt)},
+    {"lie_theory/test_lie_brackets", WITH_ENGINE, IN_ENGINE(test_lie_brackets)},
+    {"lie_theory/test_lie_algebra_dimensions", WITH_ENGINE, IN_ENGINE(test_lie_algebra_dimensions)},
+    {"lie_theory/test_lie_low_dimension", WITH_ENGINE, IN_ENGINE(test_lie_low_dimension)},
+    {"lie_theory/test_lie_heisenberg", WITH_ENGINE, IN_ENGINE(test_lie_heisenberg)},
+    {"lie_theory/test_lie_exponential_image", WITH_ENGINE, IN_ENGINE(test_lie_exponential_image)},
+    {"lie_theory/test_lie_campbell_hausdorff", WITH_ENGINE, IN_ENGINE(test_lie_campbell_hausdorff)},
     {"logs_trig_powers_roots/test_analytic_induction", WITH_ENGINE, IN_ENGINE(test_analytic_induction)},
     {"logs_trig_powers_roots/test_logs_trig_powers_roots_inductions", WITH_ENGINE, IN_ENGINE(test_logs_trig_powers_roots_inductions)},
     {"mathematical_statistics/test_shao_coverage", WITH_ENGINE, IN_ENGINE(test_shao_coverage)},
