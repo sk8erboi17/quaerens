@@ -1342,6 +1342,8 @@
  *  322. Il limite di una media: la formula al posto della media, poi il limite.
  *  326. Convergenza in probabilità e in legge: legge dei grandi numeri, teorema
  *       del limite centrale, metodo delta, estremi del campione.
+ *  328. Misure su un numero finito di insiemi: celle, misure infinite, e uno
+ *       spazio o dei pesi di Farkas.
  *  318. La stimabilità come problema di analisi: un bersaglio è un polinomio?
  *  312. Controimmagini di semirette e separazione razionale.
  *  277. Il ponte dagli insiemi di soluzioni certificati ai "per ogni" e agli
@@ -36449,12 +36451,17 @@ static const char *geo_read(const char *text, GeoStatement *s) {
  *     \Pr(E)  \Pr(E \mid F)  \mathbb{E}[g]  \mathbb{E}[g \mid F]
  *     \operatorname{Var}(g)  \operatorname{Cov}(g, h)
  *
+ * Un gruppo \forall \mu, \nu \in \operatorname{Meas}(\Omega) dichiara misure
+ * qualsiasi, anche infinite, e l'enunciato va al capitolo 328. I suoi termini
+ * sono fatti di \mu(E), numeri, \infty, |T|, \max(T, T) e \min(T, T), e ci sono
+ * due atomi in più: \nu \ll \mu e \mu \perp \nu.
+ *
  * Gli eventi E, F si scrivono con le lettere degli eventi, \Omega,
- * \emptyset, \cup, \cap, \setminus, il complementare E^{c}, le parentesi e
- * le condizioni sulle variabili (X = 1, X + Y \le 1, anche tra \{ \}); dentro
- * \Pr una virgola è un \cap. Le variabili g, h sono polinomi nelle variabili
- * dichiarate e negli indicatori \mathbf{1}_{E}; nell'attesa sono ammessi
- * anche divisori polinomiali univariati coprimi col supporto (126a-4).
+ * \emptyset, \cup, \cap, \setminus, \triangle, il complementare E^{c}, le
+ * parentesi e le condizioni sulle variabili (X = 1, X + Y \le 1, anche tra \{
+ * \}); dentro \Pr una virgola è un \cap. Le variabili g, h sono polinomi nelle
+ * variabili dichiarate e negli indicatori \mathbf{1}_{E}; nell'attesa sono
+ * ammessi anche divisori polinomiali univariati coprimi col supporto (126a-4).
  *
  * L'albero. Un solo tipo di nodo, ProbNode, per i tre livelli: formule,
  * termini numerici, variabili aleatorie ed eventi; il tipo dice il livello.
@@ -36471,6 +36478,7 @@ static const char *geo_read(const char *text, GeoStatement *s) {
 #define PROB_LETTERS 8     /* lettere dichiarate, eventi e variabili insieme */
 #define PROB_VALUES 8      /* valori di una variabile */
 #define PROB_NODES 4096    /* nodi di un enunciato */
+#define PROB_MEASURES 3    /* misure dichiarate (328) */
 
 /* Le relazioni di un confronto, come sono scritte. */
 typedef enum { PR_EQ, PR_NE, PR_LT, PR_LE, PR_GT, PR_GE } ProbRelation;
@@ -36493,6 +36501,11 @@ typedef enum {
     PB_MEAN,      /* \mathbb{E}[a], o \mathbb{E}[a \mid b]: a variabile, b evento */
     PB_VARIANCE,  /* \operatorname{Var}(a) */
     PB_COV,       /* \operatorname{Cov}(a, b) */
+    /* Solo dove sono dichiarate misure (328): le legge e le usa quel capitolo. */
+    PB_MEASURE,   /* la misura numero letter dell'evento a */
+    PB_INFINITY,  /* +\infty */
+    PB_ABSOLUTE,  /* |a| */
+    PB_LARGEST, PB_SMALLEST,  /* \max(a, b), \min(a, b) */
     /* Variabili aleatorie: si usano anche PB_NUM, PB_ADD, PB_SUB, PB_MUL,
      * PB_DIV, PB_NEG e PB_POW. */
     PB_RV,        /* la variabile letter */
@@ -36508,7 +36521,10 @@ typedef enum {
     PB_COMPARE,   /* a relation b, con a e b termini numerici */
     PB_INDEP,     /* le count parti di part[] indipendenti nel loro insieme: eventi o PB_RV */
     PB_SUBSET,    /* a \subseteq b */
-    PB_SAME       /* a = b tra eventi */
+    PB_SAME,      /* a = b tra eventi */
+    /* Tra due misure, i numeri letter e count (328). */
+    PB_BELOW,     /* letter \ll count: dove count è zero lo è anche letter */
+    PB_SINGULAR   /* letter \perp count: vivono su insiemi disgiunti */
 } ProbKind;
 
 /* Un nodo di un enunciato di probabilità. a e b sono le parti (NULL se il
@@ -36517,8 +36533,8 @@ typedef enum {
 typedef struct ProbNode {
     ProbKind kind;
     ProbRelation relation;  /* PB_COMPARE, PB_CONDITION */
-    int letter;             /* PB_RV, PB_EVENT: la lettera maiuscola */
-    int count;              /* PB_POW: l'esponente; PB_INDEP: quante parti */
+    int letter;             /* PB_RV, PB_EVENT: la lettera maiuscola; una misura: il suo numero */
+    int count;              /* PB_POW: l'esponente; PB_INDEP: quante parti; la seconda misura */
     struct ProbNode *part[PROB_LETTERS];  /* PB_INDEP: gli eventi o le variabili (PB_RV), nell'ordine scritto */
     Frac value;             /* PB_NUM, sempre nella forma piccola */
     struct ProbNode *a, *b;
@@ -36534,8 +36550,12 @@ typedef struct {
     int letter[PROB_LETTERS];
     int values[PROB_LETTERS];
     Frac value[PROB_LETTERS][PROB_VALUES];
+    int measures, measure[PROB_MEASURES];   /* le misure dichiarate: indici in prob_measure_names[] */
     ProbNode *body;
 } ProbStatement;
+
+/* I nomi che una misura può avere, senza la barra. */
+static const char *const prob_measure_names[] = {"mu", "nu", "lambda", "rho", "sigma", "tau"};
 
 static ProbNode prob_pool[PROB_NODES];
 static int prob_used;
@@ -36567,6 +36587,13 @@ static int prob_is_letter(int events) {
     if (token.kind != T_LETTER) return 0;
     int k = prob_declared(token.ch);
     return k >= 0 && (prob_reading->values[k] == 0) == events;
+}
+
+/* Il numero della misura dichiarata scritta nel token corrente, o -1. */
+static int prob_measure(void) {
+    for (int k = 0; k < prob_reading->measures; k++)
+        if (is_command(prob_measure_names[prob_reading->measure[k]])) return k;
+    return -1;
 }
 
 /* Legge un intero senza segno: il token T_NUM. */
@@ -36629,6 +36656,38 @@ static void prob_value_set(int k) {
     next_token();
 }
 
+/* Se il gruppo comincia con il nome di una misura legge "\mu, \nu \in
+ * \operatorname{Meas}(\Omega)" e ritorna 1. */
+static int prob_measure_group(void) {
+    int start = prob_reading->measures;
+    char word[16];
+    for (;;) {
+        int name = 0, names = (int)(sizeof prob_measure_names / sizeof *prob_measure_names);
+        while (name < names && !is_command(prob_measure_names[name])) name++;
+        if (name == names) {
+            if (prob_reading->measures > start) syntax("a measure is a Greek letter such as \\mu or \\nu");
+            return prob_reading->measures > start;
+        }
+        if (prob_measure() >= 0) { syntax("a measure is declared twice"); return 1; }
+        if (prob_reading->measures == PROB_MEASURES) { syntax("too many measures" RESOURCE_LIMIT(RESOURCE_SIZE)); return 1; }
+        prob_reading->measure[prob_reading->measures++] = name;
+        next_token();
+        if (!is_char(',')) break;
+        next_token();
+    }
+    int right = is_command("in");
+    if (right) next_token();
+    right = right && is_command("operatorname") && matrix_word(word, sizeof word) && !strcmp(word, "Meas");
+    if (right) next_token();
+    right = right && token.kind == T_OPEN;
+    if (right) next_token();
+    right = right && is_command("Omega");
+    if (right) next_token();
+    if (right && token.kind == T_CLOSE) next_token();
+    else syntax("a measure is declared as \\mu\\in\\operatorname{Meas}(\\Omega)");
+    return 1;
+}
+
 /* Legge il prefisso: i gruppi di lettere con il loro quantificatore. */
 static void prob_prefix(void) {
     char word[16];
@@ -36639,6 +36698,7 @@ static void prob_prefix(void) {
         prob_reading->exists = exists;
         first = 0;
         next_token();
+        if (prob_measure_group()) continue;
         int from = prob_reading->count;
         for (;;) {
             if (token.kind != T_LETTER || !isupper(token.ch)) { syntax("events and random variables are capital letters"); return; }
@@ -36668,7 +36728,7 @@ static void prob_prefix(void) {
             }
         } else { syntax("the letters need \\in\\mathcal{F} or \\colon\\Omega\\to\\{...\\}"); return; }
     }
-    if (!syntax_error && !prob_reading->count) syntax("a probability statement starts with its events or random variables");
+    if (!syntax_error && !prob_reading->count && !prob_reading->measures) syntax("a probability statement starts with its events or random variables");
 }
 
 static ProbNode *prob_formula(void);
@@ -36689,6 +36749,7 @@ static int prob_relation(void) {
 static int prob_factor_starts(int variables) {
     if (token.kind == T_OPEN || token.kind == T_NUM || is_command("frac")) return 1;
     if (variables) return prob_is_letter(0) || is_command("mathbf");
+    if (prob_measure() >= 0 || (prob_reading->measures && (is_command("infty") || is_command("max") || is_command("min") || token.kind == T_ABS_OPEN))) return 1;
     return is_command("Pr") || is_command("mathbb") || is_command("operatorname");
 }
 
@@ -36720,6 +36781,30 @@ static ProbNode *prob_event_list(void) {
         e = prob_node(PB_CAP, e, prob_event());
     }
     return e;
+}
+
+/* Il fattore di un termine tra misure (328), che non è un numero né una
+ * parentesi: \mu(E), \infty, |T|, \max(T, T), \min(T, T). */
+static ProbNode *prob_measure_factor(void) {
+    int measure = prob_measure(), largest = is_command("max");
+    if (is_command("infty")) { next_token(); return prob_node(PB_INFINITY, NULL, NULL); }
+    if (token.kind == T_ABS_OPEN || is_char('|')) {
+        next_token();
+        ProbNode *n = prob_node(PB_ABSOLUTE, prob_sum(0), NULL);
+        if (token.kind != T_ABS_CLOSE && !is_char('|')) syntax("the closing bar of an absolute value is missing");
+        else next_token();
+        return n;
+    }
+    if (measure < 0 && !largest && !is_command("min")) { syntax("a measure of a set, a number or \\infty is needed"); return NULL; }
+    next_token();
+    if (token.kind != T_OPEN) { syntax("a measure needs its set in parentheses"); return NULL; }
+    next_token();
+    ProbNode *n = prob_node(measure >= 0 ? PB_MEASURE : largest ? PB_LARGEST : PB_SMALLEST, measure >= 0 ? prob_event() : prob_sum(0), NULL);
+    n->letter = measure;
+    if (measure < 0) { expect_char(',', "\\max and \\min need two terms"); n->b = prob_sum(0); }
+    if (token.kind != T_CLOSE) syntax("the closing parenthesis of a measure is missing");
+    else next_token();
+    return n;
 }
 
 /* Il fattore di un termine: numeri e parentesi a ogni livello; \Pr,
@@ -36781,6 +36866,7 @@ static ProbNode *prob_factor(int variables) {
         syntax("a random variable, a number or an indicator is needed");
         return NULL;
     }
+    if (prob_reading->measures) return prob_measure_factor();
     if (is_command("Pr")) {
         next_token();
         if (token.kind != T_OPEN) { syntax("\\Pr needs its event in parentheses"); return NULL; }
@@ -36911,13 +36997,17 @@ static ProbNode *prob_event_complement(void) {
     return e;
 }
 
-/* complementare { (\cap | \setminus) complementare } */
+/* complementare { (\cap | \setminus | \triangle) complementare }. La
+ * differenza simmetrica si scrive subito come (E \setminus F) \cup (F
+ * \setminus E). */
 static ProbNode *prob_event_intersection(void) {
     ProbNode *e = prob_event_complement();
-    while (!syntax_error && (is_command("cap") || is_command("setminus"))) {
+    while (!syntax_error && (is_command("cap") || is_command("setminus") || is_command("triangle"))) {
+        int symmetric = is_command("triangle");
         ProbKind kind = is_command("cap") ? PB_CAP : PB_MINUS;
         next_token();
-        e = prob_node(kind, e, prob_event_complement());
+        ProbNode *f = prob_event_complement(), *first = prob_node(kind, e, f);
+        e = symmetric ? prob_node(PB_CUP, first, prob_node(PB_MINUS, f, e)) : first;
     }
     return e;
 }
@@ -36968,6 +37058,23 @@ static ProbNode *prob_atom(void) {
             if (token.kind != T_CLOSE) syntax("the closing parenthesis of Indep is missing");
             else next_token();
             if (!syntax_error && n->count < 2) syntax("Indep needs at least two parts");
+            return n;
+        }
+        parser_restore(state);
+    }
+
+    /* \nu \ll \mu e \mu \perp \nu (328); altrimenti la misura apre un termine. */
+    int measure = prob_measure();
+    if (measure >= 0) {
+        next_token();
+        int below = is_command("ll");
+        if (below || is_command("perp")) {
+            next_token();
+            ProbNode *n = prob_node(below ? PB_BELOW : PB_SINGULAR, NULL, NULL);
+            n->letter = measure;
+            n->count = prob_measure();
+            if (n->count < 0) syntax("a second measure is needed");
+            else next_token();
             return n;
         }
         parser_restore(state);
@@ -37067,7 +37174,8 @@ static const char *prob_read(const char *text, ProbStatement *s) {
 }
 
 /* 1 se text comincia con un prefisso di eventi o di variabili aleatorie
- * (125): il resto lo legge prob_read(). Non tocca il deposito. */
+ * (125), 2 se tra le lettere c'è una misura (328): il resto lo legge
+ * prob_read(). Non tocca il deposito. */
 static int prob_ours(const char *text) {
     if (!strstr(text, "\\mathcal{F}") && !strstr(text, "\\Omega")) return 0;
     ProbStatement s = {0};
@@ -37076,7 +37184,7 @@ static int prob_ours(const char *text) {
     cursor = text;
     next_token();
     prob_prefix();
-    int ours = !syntax_error && s.count > 0;
+    int ours = syntax_error ? 0 : s.measures ? 2 : s.count > 0;
     syntax_error = NULL;
     prob_reading = NULL;
     return ours;
@@ -243851,6 +243959,14 @@ static void prob_node_latex(const ProbNode *n, char *out, size_t size) {
         if (n->b) { text_add(out, size, "\\mid "); prob_node_latex(n->b, out, size); }
         text_add(out, size, n->kind == PB_PR ? ")" : "]");
         return;
+    case PB_INFINITY: text_add(out, size, "\\infty"); return;
+    case PB_ABSOLUTE: text_add(out, size, "|"); prob_node_latex(n->a, out, size); text_add(out, size, "|"); return;
+    case PB_MEASURE: case PB_LARGEST: case PB_SMALLEST:
+        text_add(out, size, "\\%s(", n->kind == PB_MEASURE ? prob_measure_names[prob_reading->measure[n->letter]] : n->kind == PB_LARGEST ? "max" : "min");
+        prob_node_latex(n->a, out, size);
+        if (n->b) { text_add(out, size, ","); prob_node_latex(n->b, out, size); }
+        text_add(out, size, ")");
+        return;
     case PB_VARIANCE: case PB_COV:
         text_add(out, size, "\\operatorname{%s}(", n->kind == PB_COV ? "Cov" : "Var");
         prob_node_latex(n->a, out, size);
@@ -315471,6 +315587,889 @@ static Verdict solve_convergence(const char *formula) {
 }
 
 /* =============================================================================
+ * 328. MISURE SU UN NUMERO FINITO DI INSIEMI
+ * =============================================================================
+ *
+ * A che cosa serve. Il capitolo 126 decide gli enunciati sulla probabilità di
+ * un numero finito di eventi. In teoria della misura la massa totale non è 1 e
+ * può essere infinita, le misure possono essere più di una, e metà degli
+ * esercizi chiede proprio dove l'infinito rompe una formula:
+ *
+ *     \forall\mu\in\operatorname{Meas}(\Omega)\ \forall A,B\in\mathcal{F}\
+ *         (A\subseteq B\land\mu(A)<+\infty\implies\mu(B\setminus A)=\mu(B)-\mu(A))
+ *     \forall\mu,\nu\in\operatorname{Meas}(\Omega)\
+ *         (\nu\ll\mu\land\mu\perp\nu\implies\nu(\Omega)=0)
+ *
+ * 328a. IL SIGNIFICATO. Una misura è una funzione numerabilmente additiva sulla
+ * \sigma-algebra \mathcal{F}, a valori in [0, +\infty]. Un termine può non avere
+ * valore: +\infty - \infty. Le formule hanno perciò tre valori, vero, falso e
+ * indefinito, con le tavole di Kleene: un'implicazione con l'ipotesi falsa è
+ * vera anche se la tesi è indefinita. PROVED vuol dire vera in ogni spazio di
+ * misura, FALSE che in uno spazio è falsa. Se non è mai falsa ma in qualche
+ * spazio è indefinita, la risposta manca, e si dice quale.
+ *
+ * 328b. LE CELLE. n insiemi dividono \Omega in 2^n celle disgiunte. La misura
+ * di un insieme è la somma di quelle delle sue celle, e ogni scelta di numeri in
+ * [0, +\infty] per le celle è una misura su uno spazio con un punto per cella.
+ * Quindi l'enunciato riguarda solo quei numeri; \Omega, come nei libri, non è
+ * vuoto. Le relazioni si traducono così:
+ *
+ *   - E \subseteq F: le celle di E \setminus F sono vuote. La sua negazione: una
+ *     di loro ha un punto, anche di misura zero.
+ *   - \nu \ll \mu: \nu(c) = 0 in ogni cella dove \mu(c) = 0. La sua negazione è
+ *     un insieme nuovo Z con \mu(Z) = 0 e \nu(Z) > 0.
+ *   - \mu \perp \nu: un insieme nuovo N con \mu(N) = 0 e \nu(N^c) = 0. La sua
+ *     negazione è una cella dove sono positive tutte e due: se non ci fosse, N
+ *     sarebbe l'unione delle celle in cui \mu è zero.
+ *
+ * 328c. LA RICERCA. Si cerca uno spazio in cui l'enunciato non è vero, con un
+ * albero di casi. I connettivi e i valori assoluti si aprono in rami, finché
+ * restano confronti tra somme di misure. Per ogni ramo si sceglie quali misure
+ * scritte sono infinite. Le celle di un insieme di misura finita hanno misura
+ * finita; tutte le altre si prendono infinite, perché compaiono solo in
+ * insiemi già infiniti. Ora ogni confronto è deciso, o è lineare nelle misure
+ * delle celle finite.
+ *
+ * 328d. LA CHIUSURA. Restano disuguaglianze lineari con incognite >= 0. O hanno
+ * una soluzione, che è uno spazio, o dei pesi le sommano in una disuguaglianza
+ * impossibile: è il lemma di Farkas, e il simplesso (18p-260a) trova l'una o gli
+ * altri. Una relazione \nu \ll \mu dice "se \mu(c) = 0", che non è lineare. Ma
+ * le soluzioni sono un insieme convesso, e la media di alcune soluzioni è
+ * positiva dove lo è una di loro: perciò si chiede, una cella alla volta, se
+ * \mu(c) può essere positiva. Se non può, dei pesi lo provano, e \nu(c) = 0
+ * diventa un fatto; se nessuna cella è più da azzerare, la media delle soluzioni
+ * trovate è uno spazio che rispetta anche \ll.
+ *
+ * La famiglia. Ogni formula con confronti lineari tra misure di combinazioni di
+ * insiemi, inclusioni, \ll e \perp, è decisa: è un metodo completo, nei limiti
+ * MSR_* qui sotto. Fuori: i prodotti di due misure, le successioni di insiemi
+ * (la continuità, Borel-Cantelli), gli integrali, che sono del capitolo 329. */
+
+enum {
+    MSR_SETS = 6,        /* insiemi, con quelli nuovi: 64 celle, un bit ognuna */
+    MSR_CELLS = 1 << MSR_SETS,
+    MSR_MASSES = PROB_MEASURES * MSR_CELLS,
+    MSR_LITERALS = 32,   /* fatti di un ramo */
+    MSR_GOALS = 48,      /* formule ancora da aprire */
+    MSR_PARTS = 24,      /* addendi di un membro */
+    MSR_TERMS = 18,      /* misure scritte diverse, in un ramo */
+    MSR_CASES = 20000,   /* rami per scelte di infiniti */
+    MSR_SHOWN = 12       /* casi scritti per esteso nella dimostrazione */
+};
+
+/* Un insieme di celle: il bit c è la cella c, e la cella c sta nell'insieme
+ * numero k quando il bit k di c è 1. */
+typedef unsigned long long MsrCells;
+
+/* Un addendo by * v: v è la misura measure dell'insieme event; con measure
+ * MSR_ONE v è 1, con MSR_INFINITE è +\infty. by non è zero. */
+enum { MSR_ONE = -1, MSR_INFINITE = -2 };
+typedef struct { Frac by; int measure; const ProbNode *event; } MsrPart;
+typedef struct { int count; MsrPart part[MSR_PARTS]; } MsrSum;
+
+/* I fatti che un ramo afferma: un confronto tra side[0] e side[1]; l'insieme
+ * event vuoto, o con almeno un punto; first \ll second; una cella in cui first
+ * e second sono positive. */
+typedef enum { MSR_LESS, MSR_LESSEQ, MSR_EQUAL, MSR_VOID, MSR_POINT, MSR_BELOW, MSR_MIXED } MsrKind;
+typedef struct {
+    MsrKind kind;
+    MsrSum side[2];
+    const ProbNode *event;
+    int first, second;
+} MsrLiteral;
+
+/* Una formula che il ramo deve rendere vera (sign 1) o falsa (sign 0). */
+typedef struct { const ProbNode *node; int sign; } MsrGoal;
+
+/* Un confronto lineare del caso in corso: \sum a[v] x_v + constant è < 0, <= 0
+ * o = 0 secondo il fatto literal; x_v è la misura v / MSR_CELLS della cella
+ * v % MSR_CELLS. */
+typedef struct { int literal; Frac constant, a[MSR_MASSES]; } MsrRow;
+
+/* La ricerca in corso. lax è 1 se un valore indefinito basta al ramo: si cerca
+ * uno spazio dove l'enunciato non è vero, invece di uno dove è falso. set[k] è
+ * la lettera dell'insieme numero k, i dichiarati prima dei nuovi. why è il
+ * limite incontrato. Lo spazio trovato ha points punti: bits[p] dice in quali
+ * insiemi dichiarati sta p, mass[m][p] la sua misura, negativa se infinita.
+ * records sono le righe del certificato, steps il testo dei primi casi. */
+typedef struct {
+    ProbStatement s;
+    int lax, sets, set[MSR_SETS], literals, cases, closed, points;
+    const char *why;
+    MsrLiteral literal[MSR_LITERALS];
+    unsigned bits[MSR_CELLS];
+    Frac mass[PROB_MEASURES][MSR_CELLS];
+    DtText records, steps;
+} Msr;
+
+/* Il caso in corso di un ramo. alive sono le celle non vuote; finite[m] quelle
+ * dove la misura m è finita; zero[m] quelle dove è provata zero; term[k], della
+ * misura owner[k], gli insiemi misurati nel ramo. */
+typedef struct {
+    MsrCells alive, finite[PROB_MEASURES], zero[PROB_MEASURES], term[MSR_TERMS];
+    int terms, owner[MSR_TERMS], rows;
+    const ProbNode *name[MSR_TERMS];
+    MsrRow row[MSR_LITERALS];
+} MsrCase;
+
+static Msr msr;
+static MsrCase msr_case;
+
+/* 328b. Le celle dell'insieme e. */
+static MsrCells msr_cells(const ProbNode *e) {
+    MsrCells all = msr.sets == MSR_SETS ? ~0ULL : (1ULL << (1 << msr.sets)) - 1, in = 0;
+    switch (e->kind) {
+    case PB_EVENT:
+        for (int k = 0; k < msr.sets; k++)
+            if (msr.set[k] == e->letter) for (int c = 0; c < 1 << msr.sets; c++) in |= (MsrCells)(c >> k & 1) << c;
+        return in;
+    case PB_OMEGA: return all;
+    case PB_CUP: return msr_cells(e->a) | msr_cells(e->b);
+    case PB_CAP: return msr_cells(e->a) & msr_cells(e->b);
+    case PB_MINUS: return msr_cells(e->a) & ~msr_cells(e->b);
+    case PB_COMP: return all & ~msr_cells(e->a);
+    default: return 0;
+    }
+}
+
+/* 1 se nell'insieme e ci sono solo lettere di insiemi. */
+static int msr_is_set(const ProbNode *e) {
+    if (!e) return 1;
+    if (e->kind != PB_EVENT && e->kind != PB_OMEGA && e->kind != PB_EMPTY && e->kind != PB_CUP && e->kind != PB_CAP && e->kind != PB_MINUS && e->kind != PB_COMP) return 0;
+    return msr_is_set(e->a) && msr_is_set(e->b);
+}
+
+/* Aggiunge a *out il termine n moltiplicato per by. Un prodotto vuole un numero
+ * diverso da zero: 0 (\infty - \infty) non ha un significato concordato. */
+static void msr_sum(MsrSum *out, const ProbNode *n, Frac by) {
+    if (msr.why) return;
+    switch (n->kind) {
+    case PB_ADD: case PB_SUB: msr_sum(out, n->a, by); msr_sum(out, n->b, n->kind == PB_SUB ? frac_neg(by) : by); return;
+    case PB_NEG: msr_sum(out, n->a, frac_neg(by)); return;
+    case PB_MUL: case PB_DIV: {
+        const ProbNode *number = prob_constant(n->b) ? n->b : n->a, *other = number == n->b ? n->a : n->b;
+        if ((n->kind == PB_DIV && number != n->b) || !prob_constant(number)) { msr.why = "a product or a quotient of two measures is not a linear comparison"; return; }
+        Frac value = prob_rv_at(number, 0);
+        if (failure || frac_is_zero(value)) { msr.why = "a term is multiplied or divided by zero"; return; }
+        msr_sum(out, other, n->kind == PB_DIV ? frac_div(by, value) : frac_mul(by, value));
+        return;
+    }
+    default: break;
+    }
+    MsrPart part = {.by = by, .measure = MSR_ONE};
+    if (n->kind == PB_NUM || prob_constant(n)) {
+        part.by = frac_mul(by, prob_rv_at(n, 0));
+        if (frac_is_zero(part.by)) return;
+    } else if (n->kind == PB_INFINITY) part.measure = MSR_INFINITE;
+    else if (n->kind == PB_MEASURE && msr_is_set(n->a)) { part.measure = n->letter; part.event = n->a; }
+    else { msr.why = "a statement about measures uses only measures of sets, numbers and \\infty"; return; }
+    if (out->count == MSR_PARTS) { msr.why = "too many terms in a sum of measures" RESOURCE_LIMIT(RESOURCE_SIZE); return; }
+    out->part[out->count++] = part;
+}
+
+/* Aggiunge un fatto al ramo. */
+static MsrLiteral *msr_literal(MsrKind kind) {
+    static MsrLiteral spare;
+    if (msr.literals == MSR_LITERALS) msr.why = "too many comparisons in a case" RESOURCE_LIMIT(RESOURCE_SIZE);
+    MsrLiteral *l = msr.why ? &spare : &msr.literal[msr.literals++];
+    *l = (MsrLiteral){.kind = kind};
+    return l;
+}
+
+/* Aggiunge il confronto a < b, a <= b o a = b. */
+static void msr_compare(MsrKind kind, const ProbNode *a, const ProbNode *b) {
+    MsrLiteral *l = msr_literal(kind);
+    msr_sum(&l->side[0], a, frac_int(1));
+    msr_sum(&l->side[1], b, frac_int(1));
+}
+
+/* --- 328d. Le disuguaglianze di un caso --- */
+
+/* 1 se l'incognita v non è finita, o si sa che è zero: non conta. */
+static int msr_absent(int v) {
+    MsrCells cell = 1ULL << v % MSR_CELLS;
+    int m = v / MSR_CELLS;
+    return !(msr_case.finite[m] & cell) || (msr_case.zero[m] & cell);
+}
+
+/* Cerca i pesi w >= 0 delle righe (di segno qualunque per le uguaglianze) che
+ * le sommano in una disuguaglianza impossibile, o, con goal >= 0, in una che
+ * vieta x_goal > 0. Ogni incognita deve avere coefficiente >= 0, la costante
+ * dev'essere >= 0, e la costante più i pesi delle righe strette vale 1: a parte
+ * la scala, è la definizione di "impossibile". Ritorna 1, 0 o -1 se i conti
+ * escono dai limiti. */
+static int msr_weights(int goal, Frac *w) {
+    int rows = msr_case.rows, used = 0, column[MSR_MASSES], width, result;
+    for (int v = 0; v < MSR_MASSES; v++) {
+        /* Due incognite con gli stessi coefficienti danno la stessa condizione. */
+        int seen = msr_absent(v);
+        for (int i = 0; i < used && !seen && v != goal; i++) {
+            seen = column[i] != goal;
+            for (int r = 0; r < rows && seen; r++) seen = frac_same(msr_case.row[r].a[v], msr_case.row[r].a[column[i]]);
+        }
+        if (!seen) column[used++] = v;
+    }
+    /* Colonne: i pesi, i pesi negativi delle uguaglianze, quello di x_goal > 0,
+     * e un avanzo per condizione. */
+    width = 2 * rows + 1 + used + 1;
+    Frac *a = calloc((size_t)(used + 2) * (size_t)width, sizeof *a), *b = calloc((size_t)used + 2, sizeof *b), *x = calloc((size_t)width, sizeof *x);
+    if (!a || !b || !x) { free(a); free(b); free(x); return -1; }
+    for (int i = 0; i < (used + 2) * width; i++) a[i] = frac_int(0);
+    for (int i = 0; i < used + 2; i++) b[i] = frac_int(i == used + 1);
+#define AT(i, j) a[(i) * width + (j)]
+    for (int r = 0; r < rows; r++) {
+        MsrKind kind = msr.literal[msr_case.row[r].literal].kind;
+        for (int side = 0; side < (kind == MSR_EQUAL ? 2 : 1); side++) {
+            int j = side * rows + r;
+            for (int i = 0; i <= used; i++) {
+                Frac value = i < used ? msr_case.row[r].a[column[i]] : msr_case.row[r].constant;
+                AT(i, j) = side ? frac_neg(value) : value;
+            }
+            AT(used + 1, j) = frac_int(kind == MSR_LESS);
+        }
+    }
+    for (int i = 0; i <= used; i++) {
+        AT(i, 2 * rows + 1 + i) = frac_int(-1);
+        if (i < used && column[i] == goal) AT(i, 2 * rows) = frac_int(-1);
+    }
+    AT(used + 1, 2 * rows) = frac_int(goal >= 0);
+    AT(used + 1, 2 * rows + 1 + used) = frac_int(1);
+#undef AT
+    result = lp_feasible(used + 2, width, a, b, x);
+    for (int r = 0; r < rows && result == 1; r++) w[r] = frac_add(x[r], frac_neg(x[rows + r]));
+    free(a); free(b); free(x);
+    return failure ? -1 : result;
+}
+
+/* Cerca una soluzione x >= 0 delle righe, con x_goal > 0 se goal >= 0, e la
+ * somma a total. Le disuguaglianze strette diventano larghe dopo aver
+ * moltiplicato tutto per h >= 1: \sum a x + constant h + s = 0, con s >= 1. */
+static int msr_solution(int goal, Frac *total) {
+    int rows = msr_case.rows + (goal >= 0), used = 0, column[MSR_MASSES], width, result;
+    for (int v = 0; v < MSR_MASSES; v++) if (!msr_absent(v)) column[used++] = v;
+    width = used + 1 + rows;
+    Frac *a = calloc((size_t)(rows ? rows : 1) * (size_t)width, sizeof *a), *b = calloc((size_t)(rows ? rows : 1), sizeof *b), *x = calloc((size_t)width, sizeof *x);
+    if (!a || !b || !x) { free(a); free(b); free(x); return -1; }
+    for (int i = 0; i < rows * width; i++) a[i] = frac_int(0);
+    for (int i = 0; i < width; i++) x[i] = frac_int(0);
+    for (int r = 0; r < rows; r++) {
+        int last = r == msr_case.rows;
+        MsrKind kind = last ? MSR_LESS : msr.literal[msr_case.row[r].literal].kind;
+        for (int i = 0; i < used; i++) a[r * width + i] = last ? frac_int(column[i] == goal ? -1 : 0) : msr_case.row[r].a[column[i]];
+        Frac constant = last ? frac_int(0) : msr_case.row[r].constant;
+        a[r * width + used] = constant;
+        a[r * width + used + 1 + r] = frac_int(kind != MSR_EQUAL);
+        b[r] = frac_neg(frac_add(constant, frac_int(kind == MSR_LESS)));
+    }
+    result = rows ? lp_feasible(rows, width, a, b, x) : 1;
+    Frac h = frac_add(x[used], frac_int(1));
+    for (int i = 0; i < used && result == 1; i++) total[column[i]] = frac_add(total[column[i]], frac_div(x[i], h));
+    free(a); free(b); free(x);
+    return failure ? -1 : result;
+}
+
+/* Scrive in out la somma s in LaTeX. */
+static void msr_sum_latex(const MsrSum *s, char *out, size_t size) {
+    if (!s->count) text_add(out, size, "0");
+    for (int i = 0; i < s->count; i++) {
+        const MsrPart *p = &s->part[i];
+        Frac by = p->by;
+        int minus = frac_sign(by) < 0;
+        text_add(out, size, "%s", minus ? "-" : i ? "+" : "");
+        if (minus) by = frac_neg(by);
+        if (p->measure == MSR_ONE || frac_cmp(by, frac_int(1))) frac_latex(by, out, size);
+        if (p->measure == MSR_INFINITE) text_add(out, size, "\\infty");
+        else if (p->measure >= 0) {
+            text_add(out, size, "\\%s(", prob_measure_names[msr.s.measure[p->measure]]);
+            prob_node_latex(p->event, out, size);
+            text_add(out, size, ")");
+        }
+    }
+}
+
+/* Aggiunge ai passi le righe che i pesi w sommano, una per una. */
+static void msr_rows_latex(const Frac *w) {
+    static const char *const relation[] = {[MSR_LESS] = "<", [MSR_LESSEQ] = "\\le ", [MSR_EQUAL] = "="};
+    int first = 1;
+    for (int r = 0; r < msr_case.rows; r++) {
+        if (frac_is_zero(w[r])) continue;
+        const MsrLiteral *l = &msr.literal[msr_case.row[r].literal];
+        char line[2048] = "";
+        msr_sum_latex(&l->side[0], line, sizeof line);
+        text_add(line, sizeof line, "%s", relation[l->kind]);
+        msr_sum_latex(&l->side[1], line, sizeof line);
+        dt_put(&msr.steps, "%s$%s$ (weight $", first ? "" : ", ", line);
+        *line = 0;
+        frac_latex(w[r], line, sizeof line);
+        dt_put(&msr.steps, "%s$)", line);
+        first = 0;
+    }
+    if (first) dt_put(&msr.steps, "no comparison");
+}
+
+/* Scrive una riga di certificato: la parola con i suoi due numeri, se ci sono, e
+ * i pesi delle righe. */
+static void msr_record(const char *word, int v, const Frac *w) {
+    dt_put(&msr.records, "%s", word);
+    if (v >= 0) dt_put(&msr.records, " %d %d", v / MSR_CELLS, v % MSR_CELLS);
+    for (int r = 0; w && r < msr_case.rows; r++) {
+        if (frac_is_big(w[r])) { msr.why = "a weight is too large" RESOURCE_LIMIT(RESOURCE_WIDTH); return; }
+        dt_put(&msr.records, frac_is_int(w[r]) ? " %lld" : " %lld/%lld", frac_num(w[r]), frac_den(w[r]));
+    }
+    dt_put(&msr.records, "\n");
+}
+
+/* Le celle in cui la misura m può essere positiva. */
+static MsrCells msr_possible(int m) { return msr_case.alive & ~msr_case.zero[m]; }
+
+/* Porta avanti gli zeri lungo le relazioni \ll. */
+static void msr_spread(void) {
+    for (int again = 1; again;) {
+        again = 0;
+        for (int i = 0; i < msr.literals; i++) {
+            const MsrLiteral *l = &msr.literal[i];
+            if (l->kind != MSR_BELOW || !(msr_case.zero[l->second] & ~msr_case.zero[l->first])) continue;
+            msr_case.zero[l->first] |= msr_case.zero[l->second];
+            again = 1;
+        }
+    }
+}
+
+/* 1 se il caso è impossibile senza guardare le righe: un insieme di misura
+ * infinita in cui la misura è zero in ogni cella che può averla infinita, o due
+ * misure che non sono positive insieme in nessuna cella. */
+static int msr_empty(unsigned infinite) {
+    for (int k = 0; k < msr_case.terms; k++)
+        if (infinite >> k & 1 && !(msr_case.term[k] & ~msr_case.finite[msr_case.owner[k]] & msr_possible(msr_case.owner[k]))) return 1;
+    for (int i = 0; i < msr.literals; i++) {
+        const MsrLiteral *l = &msr.literal[i];
+        if (l->kind == MSR_MIXED && !(msr_possible(l->first) & msr_possible(l->second))) return 1;
+    }
+    return 0;
+}
+
+/* 1 se il segno della misura m nelle celle conta: \ll e la non singolarità. */
+static int msr_watched(int m) {
+    for (int i = 0; i < msr.literals; i++) {
+        const MsrLiteral *l = &msr.literal[i];
+        if ((l->kind == MSR_BELOW && l->second == m) || (l->kind == MSR_MIXED && (l->first == m || l->second == m))) return 1;
+    }
+    return 0;
+}
+
+/* Fa dello spazio con la soluzione total / count il modello trovato: un punto per
+ * cella non vuota, di misura infinita dove il caso la lascia infinita. */
+static void msr_model(const Frac *total, int count) {
+    msr.points = 0;
+    for (int c = 0; c < 1 << msr.sets; c++) {
+        if (!(msr_case.alive >> c & 1)) continue;
+        msr.bits[msr.points] = (unsigned)c & ((1u << msr.s.count) - 1);
+        for (int m = 0; m < msr.s.measures; m++) {
+            int infinite = !((msr_case.finite[m] | msr_case.zero[m]) >> c & 1);
+            msr.mass[m][msr.points] = infinite ? frac_int(-1) : frac_div(total[m * MSR_CELLS + c], frac_int(count));
+        }
+        msr.points++;
+    }
+}
+
+/* 328d. Chiude il caso preparato in msr_case, con le misure infinite dei bit di
+ * infinite. Ritorna 1, o 0 con uno spazio in msr o un limite in msr.why. */
+static int msr_settle(unsigned infinite) {
+    static Frac total[MSR_MASSES];
+    Frac w[MSR_LITERALS];
+    int shown = msr.closed < MSR_SHOWN, found = 0, told = 0, below = 0;
+    MsrCells positive[PROB_MEASURES] = {0};
+    if (shown) {
+        dt_put(&msr.steps, "\\item ");
+        for (int k = 0; k < msr_case.terms; k++) {
+            char name[1024] = "";
+            prob_node_latex(msr_case.name[k], name, sizeof name);
+            dt_put(&msr.steps, "%s$%s%s$", k ? ", " : "", name, infinite >> k & 1 ? "=\\infty" : "<\\infty");
+        }
+        dt_put(&msr.steps, msr_case.terms ? ": " : "");
+    }
+    for (int i = 0; i < msr.literals; i++) below |= msr.literal[i].kind == MSR_BELOW;
+    for (int v = 0; v < MSR_MASSES; v++) total[v] = frac_int(0);
+    for (;;) {
+        msr_spread();
+        if (msr_empty(infinite)) {
+            msr_record("empty", -1, NULL);
+            if (shown) dt_put(&msr.steps, "no atom is left where a measure can be %s.\n", infinite ? "infinite or positive" : "positive");
+            break;
+        }
+        int state = msr_weights(-1, w), next = -1;
+        if (state < 0) goto limit;
+        if (state) {
+            msr_record("farkas", -1, w);
+            if (shown) { msr_rows_latex(w); dt_put(&msr.steps, ".\n"); }
+            break;
+        }
+        for (int v = 0; v < MSR_MASSES && next < 0; v++)
+            if (v / MSR_CELLS < msr.s.measures && msr_watched(v / MSR_CELLS) && !msr_absent(v) && !(positive[v / MSR_CELLS] >> v % MSR_CELLS & 1)) next = v;
+        if (next < 0 && !found) {
+            if (msr_solution(-1, total) != 1) goto limit;
+            found = 1;
+        }
+        if (next < 0) { msr_model(total, found); return 0; }
+        state = msr_weights(next, w);
+        if (state < 0) goto limit;
+        if (state) {
+            /* Le soluzioni già trovate potevano non rispettare il nuovo zero. */
+            msr_record("zero", next, w);
+            msr_case.zero[next / MSR_CELLS] |= 1ULL << next % MSR_CELLS;
+            if (shown && !told++) dt_put(&msr.steps, "the comparisons force some atoms to have measure zero%s; ", below ? ", and $\\ll$ carries the zeros over" : "");
+            for (int v = 0; v < MSR_MASSES; v++) total[v] = frac_int(0);
+            for (int m = 0; m < PROB_MEASURES; m++) positive[m] = 0;
+            found = 0;
+            continue;
+        }
+        if (msr_solution(next, total) != 1) goto limit;
+        found++;
+        for (int v = 0; v < MSR_MASSES; v++) if (frac_sign(total[v]) > 0) positive[v / MSR_CELLS] |= 1ULL << v % MSR_CELLS;
+    }
+    msr.closed++;
+    return !msr.why;
+limit:
+    failure = NULL;
+    msr.why = "the linear inequalities between the measures of the atoms are too large" RESOURCE_LIMIT(RESOURCE_SIZE);
+    return 0;
+}
+
+/* Il valore di un membro: 2 indefinito, 1 o -1 infinito, 0 finito. */
+static int msr_side(const MsrSum *s) {
+    int up = 0, down = 0;
+    for (int i = 0; i < s->count; i++) {
+        const MsrPart *p = &s->part[i];
+        if (p->measure == MSR_ONE || (p->measure >= 0 && !(msr_cells(p->event) & msr_case.alive & ~msr_case.finite[p->measure]))) continue;
+        *(frac_sign(p->by) > 0 ? &up : &down) = 1;
+    }
+    return up && down ? 2 : up - down;
+}
+
+/* 328c. Il caso in cui sono infinite le misure dei bit di infinite. */
+static int msr_choice(unsigned infinite) {
+    for (int m = 0; m < PROB_MEASURES; m++) msr_case.finite[m] = msr_case.zero[m] = 0;
+    for (int k = 0; k < msr_case.terms; k++) if (!(infinite >> k & 1)) msr_case.finite[msr_case.owner[k]] |= msr_case.term[k];
+    for (int k = 0; k < msr_case.terms; k++) if (infinite >> k & 1 && !(msr_case.term[k] & ~msr_case.finite[msr_case.owner[k]])) return 1;
+
+    /* Ogni confronto è deciso dagli infiniti, o è una riga. */
+    msr_case.rows = 0;
+    for (int i = 0; i < msr.literals; i++) {
+        const MsrLiteral *l = &msr.literal[i];
+        if (l->kind > MSR_EQUAL) continue;
+        int left = msr_side(&l->side[0]), right = msr_side(&l->side[1]);
+        if (left == 2 || right == 2) { if (msr.lax) continue; return 1; }
+        if (left || right) {
+            if (l->kind == MSR_LESS ? left < right : l->kind == MSR_LESSEQ ? left <= right : left == right) continue;
+            return 1;
+        }
+        MsrRow *row = &msr_case.row[msr_case.rows++];
+        row->literal = i;
+        row->constant = frac_int(0);
+        for (int v = 0; v < MSR_MASSES; v++) row->a[v] = frac_int(0);
+        for (int side = 0; side < 2; side++) for (int j = 0; j < l->side[side].count; j++) {
+            const MsrPart *p = &l->side[side].part[j];
+            Frac by = side ? frac_neg(p->by) : p->by;
+            if (p->measure == MSR_ONE) { row->constant = frac_add(row->constant, by); continue; }
+            MsrCells in = msr_cells(p->event) & msr_case.alive;
+            for (int c = 0; c < MSR_CELLS; c++) if (in >> c & 1) row->a[p->measure * MSR_CELLS + c] = frac_add(row->a[p->measure * MSR_CELLS + c], by);
+        }
+    }
+    if (++msr.cases > MSR_CASES) { msr.why = "too many cases of finite and infinite measures" RESOURCE_LIMIT(RESOURCE_WORK); return 0; }
+    return msr_settle(infinite);
+}
+
+/* 328c. Un ramo con soli fatti: le celle, gli insiemi misurati, e tutte le scelte
+ * di quali misure sono infinite. */
+static int msr_leaf(void) {
+    msr_case.terms = 0;
+    ProbNode omega = {.kind = PB_OMEGA};
+    msr_case.alive = msr_cells(&omega);
+    for (int i = 0; i < msr.literals; i++) if (msr.literal[i].kind == MSR_VOID) msr_case.alive &= ~msr_cells(msr.literal[i].event);
+    if (!msr_case.alive) return 1;
+    for (int i = 0; i < msr.literals; i++) if (msr.literal[i].kind == MSR_POINT && !(msr_case.alive & msr_cells(msr.literal[i].event))) return 1;
+    for (int i = 0; i < msr.literals; i++) for (int side = 0; msr.literal[i].kind <= MSR_EQUAL && side < 2; side++) {
+        const MsrSum *s = &msr.literal[i].side[side];
+        for (int j = 0; j < s->count; j++) {
+            if (s->part[j].measure < 0) continue;
+            MsrCells in = msr_cells(s->part[j].event) & msr_case.alive;
+            int k = 0;
+            while (k < msr_case.terms && (msr_case.term[k] != in || msr_case.owner[k] != s->part[j].measure)) k++;
+            if (!in || k < msr_case.terms) continue;
+            if (k == MSR_TERMS) { msr.why = "too many measured sets in a case" RESOURCE_LIMIT(RESOURCE_SIZE); return 0; }
+            ProbNode *name = prob_node(PB_MEASURE, (ProbNode *)s->part[j].event, NULL);
+            name->letter = s->part[j].measure;
+            msr_case.term[k] = in;
+            msr_case.owner[k] = s->part[j].measure;
+            msr_case.name[k] = name;
+            msr_case.terms++;
+        }
+    }
+    for (unsigned infinite = 0; infinite < 1u << msr_case.terms; infinite++) if (!msr_choice(infinite)) return 0;
+    return 1;
+}
+
+/* Il primo valore assoluto, massimo o minimo del termine n, o NULL. */
+static const ProbNode *msr_fold(const ProbNode *n) {
+    if (!n || n->kind == PB_MEASURE) return NULL;
+    if (n->kind == PB_ABSOLUTE || n->kind == PB_LARGEST || n->kind == PB_SMALLEST) return n;
+    const ProbNode *first = msr_fold(n->a);
+    return first ? first : msr_fold(n->b);
+}
+
+/* Una copia di n in cui il nodo old è sostituito da with. */
+static ProbNode *msr_replace(const ProbNode *n, const ProbNode *old, ProbNode *with) {
+    if (!n) return NULL;
+    if (n == old) return with;
+    ProbNode *copy = prob_node(n->kind, NULL, NULL);
+    *copy = *n;
+    if (n->kind != PB_MEASURE) { copy->a = msr_replace(n->a, old, with); copy->b = msr_replace(n->b, old, with); }
+    return copy;
+}
+
+/* Un confronto nuovo tra due termini. */
+static ProbNode *msr_relation(ProbNode *a, ProbRelation relation, ProbNode *b) {
+    ProbNode *n = prob_node(PB_COMPARE, a, b);
+    n->relation = relation;
+    return n;
+}
+
+/* Un insieme nuovo, con la prima lettera libera. */
+static ProbNode *msr_new_set(void) {
+    ProbNode *e = prob_node(PB_EVENT, NULL, NULL);
+    for (const char *c = "NZSTUVWABCDEFGHIJK"; *c && !e->letter; c++) {
+        e->letter = *c;
+        for (int k = 0; k < msr.sets; k++) if (msr.set[k] == *c) e->letter = 0;
+    }
+    if (msr.sets == MSR_SETS) msr.why = "too many sets" RESOURCE_LIMIT(RESOURCE_SIZE);
+    else msr.set[msr.sets++] = e->letter;
+    return e;
+}
+
+static int msr_close(const MsrGoal *goals, int count);
+
+/* Chiude il ramo in cui alle formule goals se ne aggiungono altre due, a con il
+ * segno a_sign e poi b (NULL: nessuna), e ripristina i fatti e gli insiemi. */
+static int msr_branch(const MsrGoal *goals, int count, const ProbNode *a, int a_sign, const ProbNode *b, int b_sign) {
+    MsrGoal more[MSR_GOALS];
+    int literals = msr.literals, sets = msr.sets;
+    if (count + 2 > MSR_GOALS) { msr.why = "the formula is too large" RESOURCE_LIMIT(RESOURCE_SIZE); return 0; }
+    memcpy(more, goals, (size_t)count * sizeof *more);
+    if (b) more[count++] = (MsrGoal){b, b_sign};
+    more[count++] = (MsrGoal){a, a_sign};
+    int closed = msr_close(more, count);
+    msr.literals = literals;
+    msr.sets = sets;
+    return closed;
+}
+
+/* 328c. Chiude il ramo in cui valgono i fatti di msr e le count formule goals,
+ * aprendo l'ultima. Con lax "vera" vuol dire non falsa, e "falsa" non vera: le
+ * tavole di Kleene si aprono allo stesso modo nei due casi. Il verificatore
+ * segue lo stesso ordine (328 di checker.c). */
+static int msr_close(const MsrGoal *goals, int count) {
+    if (msr.why) return 0;
+    if (!count) return msr_leaf();
+    const ProbNode *n = goals[--count].node, *a = n->a, *b = n->b;
+    int sign = goals[count].sign;
+    switch (n->kind) {
+    case PB_NOT: return msr_branch(goals, count, a, !sign, NULL, 0);
+    case PB_AND: return sign ? msr_branch(goals, count, a, 1, b, 1) : msr_branch(goals, count, a, 0, NULL, 0) && msr_branch(goals, count, b, 0, NULL, 0);
+    case PB_OR: return !sign ? msr_branch(goals, count, a, 0, b, 0) : msr_branch(goals, count, a, 1, NULL, 0) && msr_branch(goals, count, b, 1, NULL, 0);
+    case PB_IMPLIES: return !sign ? msr_branch(goals, count, a, 1, b, 0) : msr_branch(goals, count, a, 0, NULL, 0) && msr_branch(goals, count, b, 1, NULL, 0);
+    case PB_IFF: return msr_branch(goals, count, a, 1, b, sign) && msr_branch(goals, count, a, 0, b, !sign);
+    case PB_SUBSET: case PB_SAME: {
+        if (!msr_is_set(a) || !msr_is_set(b)) { msr.why = "a statement about measures uses only sets declared in \\mathcal{F}"; return 0; }
+        ProbNode *apart = prob_node(PB_MINUS, (ProbNode *)a, (ProbNode *)b);
+        if (n->kind == PB_SAME) apart = prob_node(PB_CUP, apart, prob_node(PB_MINUS, (ProbNode *)b, (ProbNode *)a));
+        msr_literal(sign ? MSR_VOID : MSR_POINT)->event = apart;
+        return msr_close(goals, count);
+    }
+    case PB_BELOW: case PB_SINGULAR: {
+        int fresh = (n->kind == PB_BELOW) != sign;
+        if (!fresh) {
+            MsrLiteral *l = msr_literal(sign ? MSR_BELOW : MSR_MIXED);
+            l->first = n->letter;
+            l->second = n->count;
+            return msr_close(goals, count);
+        }
+        /* Z con second(Z) = 0 e first(Z) > 0, oppure N con first(N) = 0 e
+         * second(N^c) = 0. */
+        ProbNode *set = msr_new_set(), *zero = prob_node(PB_NUM, NULL, NULL);
+        ProbNode *one = prob_node(PB_MEASURE, set, NULL), *two = prob_node(PB_MEASURE, sign ? prob_node(PB_COMP, set, NULL) : set, NULL);
+        zero->value = frac_int(0);
+        one->letter = sign ? n->letter : n->count;
+        two->letter = sign ? n->count : n->letter;
+        return msr_branch(goals, count, msr_relation(one, PR_EQ, zero), 1, msr_relation(two, sign ? PR_EQ : PR_GT, zero), 1);
+    }
+    case PB_COMPARE: break;
+    default: msr.why = "a statement about measures has comparisons, inclusions, \\ll and \\perp"; return 0;
+    }
+
+    /* |x|, \max(x, y) e \min(x, y) valgono uno dei due argomenti (x o -x): si
+     * apre il ramo di ognuno, con la condizione che lo sceglie. */
+    const ProbNode *fold = msr_fold(a) ? msr_fold(a) : msr_fold(b);
+    if (fold) {
+        ProbNode *zero = prob_node(PB_NUM, NULL, NULL), *x = fold->a, *y = fold->kind == PB_ABSOLUTE ? prob_node(PB_NEG, x, NULL) : fold->b;
+        zero->value = frac_int(0);
+        for (int second = 0; second < 2; second++) {
+            int above = (fold->kind != PB_SMALLEST) != second;
+            ProbNode *chosen = msr_replace(n, fold, second ? y : x);
+            if (!msr_branch(goals, count, msr_relation(x, above ? PR_GE : PR_LE, fold->kind == PB_ABSOLUTE ? zero : y), 1, chosen, sign)) return 0;
+        }
+        return 1;
+    }
+
+    /* Un "diverso" sono due rami; il resto è un fatto. */
+    ProbRelation relation = n->relation;
+    if ((relation == PR_EQ && !sign) || (relation == PR_NE && sign))
+        return msr_branch(goals, count, msr_relation((ProbNode *)a, PR_LT, (ProbNode *)b), 1, NULL, 0) &&
+               msr_branch(goals, count, msr_relation((ProbNode *)a, PR_GT, (ProbNode *)b), 1, NULL, 0);
+    if (relation == PR_EQ || relation == PR_NE) msr_compare(MSR_EQUAL, a, b);
+    else {
+        int forward = (relation == PR_LT || relation == PR_LE) == sign, strict = (relation == PR_LT || relation == PR_GT) == sign;
+        msr_compare(strict ? MSR_LESS : MSR_LESSEQ, forward ? a : b, forward ? b : a);
+    }
+    return msr_close(goals, count);
+}
+
+/* --- Il valore in uno spazio finito, per ricontrollare il modello --- */
+
+/* 1 se il punto con i bit bits sta nell'insieme e. */
+static int msr_member(const ProbNode *e, unsigned bits) {
+    switch (e->kind) {
+    case PB_EVENT: return bits >> prob_declared(e->letter) & 1;
+    case PB_OMEGA: return 1;
+    case PB_CUP: return msr_member(e->a, bits) || msr_member(e->b, bits);
+    case PB_CAP: return msr_member(e->a, bits) && msr_member(e->b, bits);
+    case PB_MINUS: return msr_member(e->a, bits) && !msr_member(e->b, bits);
+    case PB_COMP: return !msr_member(e->a, bits);
+    default: return 0;
+    }
+}
+
+/* Il valore del termine n nello spazio di msr: un numero in *value con ritorno
+ * 0, oppure 1 o -1 per \pm\infty, 2 se non è definito. */
+static int msr_value(const ProbNode *n, Frac *value) {
+    Frac x = frac_int(0), y = frac_int(0);
+    int left, right;
+    *value = frac_int(0);
+    switch (n->kind) {
+    case PB_NUM: *value = n->value; return 0;
+    case PB_INFINITY: return 1;
+    case PB_MEASURE:
+        for (int p = 0; p < msr.points; p++) {
+            if (!msr_member(n->a, msr.bits[p])) continue;
+            if (frac_sign(msr.mass[n->letter][p]) < 0) return 1;
+            *value = frac_add(*value, msr.mass[n->letter][p]);
+        }
+        return 0;
+    case PB_NEG: left = msr_value(n->a, &x); *value = frac_neg(x); return left == 2 ? 2 : -left;
+    case PB_ABSOLUTE: left = msr_value(n->a, &x); *value = frac_sign(x) < 0 ? frac_neg(x) : x; return left == 2 ? 2 : left != 0;
+    case PB_ADD: case PB_SUB:
+        left = msr_value(n->a, &x);
+        right = msr_value(n->b, &y);
+        if (n->kind == PB_SUB) { y = frac_neg(y); right = right == 2 ? 2 : -right; }
+        *value = frac_add(x, y);
+        return left == 2 || right == 2 || left * right < 0 ? 2 : left ? left : right;
+    case PB_MUL: case PB_DIV:
+        left = msr_value(n->a, &x);
+        right = msr_value(n->b, &y);
+        if (left == 2 || right == 2 || (n->kind == PB_DIV && (right || frac_is_zero(y)))) return 2;
+        if (!left && !right) { *value = n->kind == PB_DIV ? frac_div(x, y) : frac_mul(x, y); return 0; }
+        left = (left ? left : frac_sign(x)) * (right ? right : frac_sign(y));
+        return left ? left : 2;
+    case PB_LARGEST: case PB_SMALLEST: {
+        left = msr_value(n->a, &x);
+        right = msr_value(n->b, &y);
+        if (left == 2 || right == 2) return 2;
+        int order = left != right ? left - right : left ? 0 : frac_cmp(x, y), first = n->kind == PB_LARGEST ? order >= 0 : order <= 0;
+        *value = first ? x : y;
+        return first ? left : right;
+    }
+    default: return 2;
+    }
+}
+
+/* Il valore di Kleene della formula n nello spazio di msr: 1, 0, o 2 se è
+ * indefinita. */
+static int msr_truth(const ProbNode *n) {
+    int a, b;
+    switch (n->kind) {
+    case PB_NOT: a = msr_truth(n->a); return a == 2 ? 2 : !a;
+    case PB_AND: a = msr_truth(n->a); b = msr_truth(n->b); return !a || !b ? 0 : a == 2 || b == 2 ? 2 : 1;
+    case PB_OR: a = msr_truth(n->a); b = msr_truth(n->b); return a == 1 || b == 1 ? 1 : a == 2 || b == 2 ? 2 : 0;
+    case PB_IMPLIES: a = msr_truth(n->a); b = msr_truth(n->b); return !a || b == 1 ? 1 : a == 2 || b == 2 ? 2 : 0;
+    case PB_IFF: a = msr_truth(n->a); b = msr_truth(n->b); return a == 2 || b == 2 ? 2 : a == b;
+    case PB_SUBSET: case PB_SAME:
+        for (int p = 0; p < msr.points; p++) {
+            a = msr_member(n->a, msr.bits[p]);
+            b = msr_member(n->b, msr.bits[p]);
+            if (a > b || (n->kind == PB_SAME && a != b)) return 0;
+        }
+        return 1;
+    case PB_BELOW: case PB_SINGULAR:
+        for (int p = 0; p < msr.points; p++) {
+            a = !frac_is_zero(msr.mass[n->letter][p]);
+            b = !frac_is_zero(msr.mass[n->count][p]);
+            if (a && b == (n->kind == PB_SINGULAR)) return 0;
+        }
+        return 1;
+    case PB_COMPARE: {
+        Frac x, y;
+        a = msr_value(n->a, &x);
+        b = msr_value(n->b, &y);
+        if (a == 2 || b == 2) return 2;
+        int order = a != b ? a - b : a ? 0 : frac_cmp(x, y);
+        switch (n->relation) {
+        case PR_EQ: return order == 0;
+        case PR_NE: return order != 0;
+        case PR_LT: return order < 0;
+        case PR_LE: return order <= 0;
+        case PR_GT: return order > 0;
+        default: return order >= 0;
+        }
+    }
+    default: return 2;
+    }
+}
+
+/* Toglie dallo spazio i punti che non servono a dare all'enunciato il valore
+ * wanted. Ne resta almeno uno. */
+static void msr_shrink(int wanted) {
+    for (int p = msr.points - 1; p >= 0 && msr.points > 1; p--) {
+        unsigned bits = msr.bits[p];
+        Frac mass[PROB_MEASURES];
+        int last = --msr.points;
+        msr.bits[p] = msr.bits[last];
+        for (int m = 0; m < msr.s.measures; m++) { mass[m] = msr.mass[m][p]; msr.mass[m][p] = msr.mass[m][last]; }
+        if (msr_truth(msr.s.body) == wanted && !failure) continue;
+        msr.bits[last] = msr.bits[p];
+        msr.bits[p] = bits;
+        for (int m = 0; m < msr.s.measures; m++) { msr.mass[m][last] = msr.mass[m][p]; msr.mass[m][p] = mass[m]; }
+        msr.points++;
+    }
+}
+
+/* Scrive lo spazio trovato: i punti sono 1, 2, ... */
+static void msr_space_latex(char *out, size_t size) {
+    text_add(out, size, "\\Omega=\\{");
+    for (int p = 0; p < msr.points; p++) text_add(out, size, "%s%d", p ? "," : "", p + 1);
+    text_add(out, size, "\\}");
+    for (int k = 0; k < msr.s.count; k++) {
+        int none = 1;
+        text_add(out, size, ",\\ %c=", msr.s.letter[k]);
+        for (int p = 0; p < msr.points; p++) if (msr.bits[p] >> k & 1) { text_add(out, size, "%s%d", none ? "\\{" : ",", p + 1); none = 0; }
+        text_add(out, size, none ? "\\emptyset" : "\\}");
+    }
+    for (int m = 0; m < msr.s.measures; m++) for (int p = 0; p < msr.points; p++) {
+        text_add(out, size, ",\\ \\%s(\\{%d\\})=", prob_measure_names[msr.s.measure[m]], p + 1);
+        if (frac_sign(msr.mass[m][p]) < 0) text_add(out, size, "+\\infty");
+        else frac_latex(msr.mass[m][p], out, size);
+    }
+}
+
+/* Cerca uno spazio in cui l'enunciato ha il valore wanted, o, con lax, uno in
+ * cui non ha l'altro. Ritorna 1 se non ce n'è nessuno. */
+static int msr_search(int wanted, int lax) {
+    msr.lax = lax;
+    msr.why = NULL;
+    msr.literals = msr.cases = msr.closed = msr.points = 0;
+    msr.sets = msr.s.count;
+    for (int k = 0; k < msr.sets; k++) msr.set[k] = msr.s.letter[k];
+    dt_cut(&msr.records, 0);
+    dt_cut(&msr.steps, 0);
+    msr.records.broken = msr.steps.broken = 0;
+    MsrGoal goal = {msr.s.body, wanted};
+    return msr_close(&goal, 1);
+}
+
+/* Decide un enunciato con misure dichiarate (capitolo 125). */
+static Verdict prove_measures(const char *formula) {
+    static char detail[ANSWER_BYTES], reason[ANSWER_BYTES], method[128];
+    const char *why = prob_read(formula, &msr.s);
+    if (!why) for (int k = 0; k < msr.s.count; k++) if (msr.s.values[k]) why = "a statement about measures declares sets in \\mathcal{F}, not random variables";
+    if (!why && msr.s.count > MSR_SETS) why = "too many sets" RESOURCE_LIMIT(RESOURCE_SIZE);
+    if (why) return (Verdict){.outcome = UNSUPPORTED, .reason = why};
+    prob_reading = &msr.s;
+    failure = NULL;
+
+    /* Con \forall si cerca uno spazio dove non è vero, e poi uno dove è falso;
+     * con \exists uno dove è vero. */
+    int exists = msr.s.exists, none = msr_search(exists, !exists);
+    if (!none && !msr.why && !exists && msr_truth(msr.s.body) == 2) {
+        msr_shrink(2);
+        *reason = 0;
+        text_add(reason, sizeof reason, "never false, but a difference +\\infty-\\infty has no value in the space ");
+        msr_space_latex(reason, sizeof reason);
+        if (msr_search(0, 0)) { failure = NULL; return (Verdict){.outcome = NOT_PROVED, .reason = reason}; }
+    }
+    if (!none && !msr.why) {
+        if (failure || msr_truth(msr.s.body) != exists) msr.why = "the space found does not have the expected value";
+        else msr_shrink(exists);
+    }
+    if (msr.why || failure || msr.records.broken || msr.steps.broken) {
+        snprintf(reason, sizeof reason, "%s", msr.why ? msr.why : failure ? failure : "the certificate is too long" RESOURCE_LIMIT(RESOURCE_LENGTH));
+        failure = NULL;
+        return (Verdict){.outcome = NOT_PROVED, .reason = reason};
+    }
+
+    /* Il certificato. */
+    int truth = none != exists;
+    certificate_length = certificate_broken = certificate_sequences = 0;
+    cert_add("certificate measure-space\nversion 1\n");
+    cert_hex_entry("source", formula);
+    cert_add("answer %s\n%s", truth ? "true" : "false", none ? "closed\n" : "");
+    if (none) cert_add("%s", msr.records.text ? msr.records.text : "");
+    else cert_add("space %d\n", msr.points);
+    for (int p = 0; !none && p < msr.points; p++) {
+        cert_add("point %u", msr.bits[p]);
+        for (int m = 0; m < msr.s.measures; m++) {
+            Frac v = msr.mass[m][p];
+            if (frac_sign(v) < 0) cert_add(" inf");
+            else cert_add(frac_is_int(v) ? " %lld" : " %lld/%lld", frac_num(v), frac_den(v));
+            certificate_broken |= frac_is_big(v);
+        }
+        cert_add("\n");
+    }
+    cert_add("end\n");
+    const char *text = certificate_text, *refusal = NULL;
+    if (certificate_broken || ck_check(&text, &refusal, checker_steps()) != CK_ACCEPTED) {
+        snprintf(reason, sizeof reason, "the certificate about the measures was not accepted: %s", refusal ? refusal : "too long");
+        return (Verdict){.outcome = NOT_PROVED, .reason = reason};
+    }
+
+    /* La spiegazione. */
+    proof_reset();
+    *detail = 0;
+    if (none) {
+        proof_add("\\textbf{Reduction to atoms.} The sets split $\\Omega$ into disjoint atoms, the points that lie in the same sets. The measure of a set is the sum of the "
+                  "measures of its atoms, and any numbers in $[0,+\\infty]$ on the atoms are a measure. Look for a space where the statement is %s. ", exists ? "true" : "not true");
+        if (strstr(formula, "\\ll") || strstr(formula, "\\perp"))
+            proof_add("Where $\\nu\\ll\\mu$ fails there is one more set $Z$, with $\\mu(Z)=0$ and $\\nu(Z)>0$, and where $\\mu\\perp\\nu$ holds one more set $N$, with $\\mu(N)=0$ and "
+                      "$\\nu(N^{c})=0$; they split the atoms too. ");
+        proof_add("A set of finite measure has only atoms of finite measure; all the other atoms can be taken infinite, because they lie only in sets of infinite measure. "
+                  "For each choice of the infinite measures the comparisons are decided, or linear in the measures of the finite atoms. ");
+        if (!msr.closed) proof_add("The infinite measures alone, or the empty sets, exclude every case. $\\Box$");
+        else {
+            proof_add("The %d case%s left %s impossible%s: write every measure as the sum of its atoms, and the comparisons, multiplied by their weights, add up to an "
+                      "inequality that no nonnegative numbers satisfy (Farkas' lemma).\n"
+                      "\\begin{itemize}\n%s\\end{itemize}\n", msr.closed, msr.closed == 1 ? "" : "s", msr.closed == 1 ? "is" : "are",
+                      msr.closed > MSR_SHOWN ? ", and here are the first ones" : "", msr.steps.text);
+            proof_add("$\\Box$");
+        }
+        snprintf(method, sizeof method, "by the measures of the atoms, %d case%s of finite and infinite measures", msr.closed, msr.closed == 1 ? "" : "s");
+    } else {
+        msr_space_latex(detail, sizeof detail);
+        proof_add("Take $$%s.$$ The statement is %s in this space. $\\Box$", detail, exists ? "true" : "false");
+        snprintf(method, sizeof method, "by a finite measure space");
+    }
+    failure = NULL;
+    if (proof_broken) return (Verdict){.outcome = NOT_PROVED, .reason = "the written proof is too long" RESOURCE_LIMIT(RESOURCE_LENGTH)};
+    return (Verdict){.outcome = truth ? PROVED : REFUTED, .detail = none ? NULL : detail, .proof = proof_text, .certificate = certificate_text, .method = method};
+}
+
+/* =============================================================================
  * 318. LA STIMABILITÀ COME PROBLEMA DI ANALISI
  * =============================================================================
  *
@@ -319643,9 +320642,15 @@ static Verdict prove_with_context_raw(const Item *item) {
                          "\\{y \\in C^{n}(I) \\mid \\forall x \\in I\\ (E) \\land y(x_0) = v\\}, alone or with = F, F \\subseteq or (x \\mapsto G) \\in, as in section 5.47",
                          de_prove(item->formula));
     }
-    if (prob_ours(item->formula)) {
+    int events = prob_ours(item->formula);
+    if (events) {
         solution_plots_clear(); circles_clear(); explanation.steps = explanation.turns = 0;
         stack_guard = 0;
+        /* 328. Con misure qualsiasi al posto di \Pr l'enunciato è di un altro
+         * capitolo, che ammette masse infinite. */
+        if (events == 2) return nfd_route("measures of finitely many sets (chapters 125 and 328)",
+                         "\\forall\\mu\\in\\operatorname{Meas}(\\Omega)\\ \\forall A,B\\in\\mathcal{F}, then a formula with \\mu(A), \\infty, \\subseteq, \\ll, \\perp, as in section 5.39",
+                         prove_measures(item->formula));
         return nfd_route("finite probability models (chapters 125 and 126)",
                          "\\forall A,B\\in\\mathcal{F} or \\forall X\\colon\\Omega\\to\\{0,1\\}, then a formula with \\Pr, \\mathbb{E}, Var, Cov, \\perp, as in section 5.39",
                          prove_probability(item->formula));

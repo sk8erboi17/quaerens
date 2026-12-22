@@ -1,4 +1,4 @@
-"""Medie, punti di massimo, minimi quadrati, limiti e leggi discrete: risposte del programma contro undici oracoli.
+"""Medie, punti di massimo, minimi quadrati, limiti e leggi discrete: risposte del programma contro dodici oracoli.
 
 Uso: python3 -I fuzz_statistics.py <eseguibile> <verificatore> <seme> <quanti> <cartella> [tipo]
 
@@ -6,12 +6,13 @@ Si generano <quanti> medie (means), altrettanti massimi (maxima), massimi di pi�
 variabili o senza una formula (joint), minimi quadrati (squares), minimi
 quadrati con più soluzioni (sets), minimi globali di una variabile (extrema),
 limiti (limits), richieste sotto leggi discrete (counts), medie di potenze con
-esponenti simbolici (powers), limiti in legge e in probabilità (convergences) ed
-eventi periodici (periodic); con un [tipo] solo quelle, e più tipi si possono
-eseguire insieme. Le leggi, i parametri e le funzioni si estraggono a caso da
-una grammatica (potenze, esponenziali, logaritmi, seni, valori assoluti,
-massimi, frazioni), e quasi nessuna media è un momento scritto in una tabella.
-Gli oracoli non chiamano il programma.
+esponenti simbolici (powers), limiti in legge e in probabilità (convergences),
+eventi periodici (periodic) ed enunciati su misure qualsiasi (measures); con un
+[tipo] solo quelle, e più tipi si possono eseguire insieme. Le leggi, i
+parametri e le funzioni si estraggono a caso da una grammatica (potenze,
+esponenziali, logaritmi, seni, valori assoluti, massimi, frazioni), e quasi
+nessuna media è un momento scritto in una tabella. Gli oracoli non chiamano il
+programma.
 
   - Medie: si integra g(x) k(x) con la formula di quadratura a doppia
     esponenziale, su tratti di mezza decade verso i punti in cui g o k non è
@@ -68,6 +69,13 @@ Gli oracoli non chiamano il programma.
     assoluto o di un massimo. I punti in cui la condizione cambia si cercano su
     una griglia fitta e poi per bisezione, e si sommano le differenze della
     funzione di ripartizione; le medie si sommano sulla griglia.
+  - Misure: formule con confronti tra misure di insiemi, anche infinite,
+    inclusioni, \\ll e \\perp. Si valutano, con il terzo valore "indefinito" di
+    +\\infty - \\infty, in migliaia di spazi finiti: uno spazio per ogni scelta
+    di quali celle hanno un punto e con quale massa. Un enunciato PROVED non deve
+    avere spazi in cui non è vero; lo spazio scritto accanto a FALSE deve
+    renderlo falso; una risposta mancante vuole uno spazio in cui è indefinito e
+    nessuno in cui è falso.
 
 Righe stampate: BUG se la risposta è sbagliata o se il verificatore da solo
 accetta un certificato con la risposta o l'enunciato alterati; SUSPECT se
@@ -78,6 +86,7 @@ risolte.
 from fractions import Fraction
 from math import atan, cos, erfc, exp, gamma, inf, lgamma, isfinite, log, pi, sin, sqrt, sinh, cosh, e
 from pathlib import Path
+import itertools
 import random
 import re
 import subprocess
@@ -1760,6 +1769,245 @@ def periodic(engine, checker, seed, count, work):
           f"replayed {len(replayed)}, forged {len(forged)}, accepted forgeries {len(wrong)}")
 
 
+def set_text(e):
+    """L'insieme e, una tupla annidata, in LaTeX."""
+    if len(e) == 1:
+        return {"O": r"\Omega", "0": r"\emptyset"}.get(e[0], e[0])
+    if e[0] == "c":
+        return set_text(e[1]) + "^{c}" if len(e[1]) == 1 else f"({set_text(e[1])})^{{c}}"
+    sign = {"cup": r"\cup", "cap": r"\cap", "minus": r"\setminus", "tri": r"\triangle"}[e[0]]
+    return " ".join([*(set_text(x) if len(x) == 1 else f"({set_text(x)})" for x in e[1:2]), sign, *(set_text(x) if len(x) == 1 else f"({set_text(x)})" for x in e[2:])])
+
+
+def inside(e, point):
+    """True se il punto, l'insieme dei nomi degli insiemi in cui sta, sta in e."""
+    if len(e) == 1:
+        return e[0] == "O" or e[0] in point
+    a = inside(e[1], point)
+    if e[0] == "c":
+        return not a
+    b = inside(e[2], point)
+    return {"cup": a or b, "cap": a and b, "minus": a and not b, "tri": a != b}[e[0]]
+
+
+def measurable(rng, letters, depth):
+    """Un insieme a caso."""
+    if depth == 0 or not letters or rng.random() < 0.45:
+        return (rng.choice([*letters, *letters, "O"]),) if letters else ("O",)
+    kind = rng.choice(["cup", "cap", "minus", "tri", "c"])
+    return (kind, measurable(rng, letters, depth - 1), *([] if kind == "c" else [measurable(rng, letters, depth - 1)]))
+
+
+def mass_term(rng, measures, letters):
+    """Una somma di misure e numeri: una lista di (coefficiente, misura, insieme)."""
+    size = rng.choice([1, 1, 1, 2, 2, 3])
+    return [(rng.choice([1, 1, 1, 1, -1, 2, Fraction(1, 2)]) if i else rng.choice([1, 1, 1, 2]), rng.choice(measures), measurable(rng, letters, 2)) for i in range(size)]
+
+
+def term_text(term):
+    """Il termine in LaTeX: una somma, |s|, max(s, t), min(s, t), un numero o \\infty."""
+    if isinstance(term, tuple):
+        return f"|{term_text(term[1])}|" if term[0] == "abs" else rf"\{term[0]}({term_text(term[1])},{term_text(term[2])})"
+    if not isinstance(term, list):
+        return r"\infty" if term == inf else tex(term)
+    text = ""
+    for by, m, e in term:
+        sign = "-" if by < 0 else "+" if text else ""
+        text += f"{sign}{'' if abs(by) == 1 else tex(abs(Fraction(by)))}\\{m}({set_text(e)})"
+    return text
+
+
+def term_value(term, space):
+    """Il valore del termine nello spazio, None se è indefinito."""
+    if isinstance(term, tuple):
+        parts = [term_value(t, space) for t in term[1:]]
+        if None in parts:
+            return None
+        return abs(parts[0]) if term[0] == "abs" else max(parts) if term[0] == "max" else min(parts)
+    if not isinstance(term, list):
+        return term
+    parts = []
+    for by, m, e in term:
+        masses = [mass[m] for point, mass in space if inside(e, point)]
+        parts.append((inf if by > 0 else -inf) if inf in masses else by * sum(masses, Fraction(0)))
+    if inf in parts and -inf in parts:
+        return None
+    return inf if inf in parts else -inf if -inf in parts else sum(parts, Fraction(0))
+
+
+def claim(rng, measures, letters):
+    """Un atomo a caso."""
+    kind = rng.random()
+    if kind < 0.12 and letters:
+        return (rng.choice(["subset", "same"]), measurable(rng, letters, 1), measurable(rng, letters, 1))
+    if kind < 0.3 and len(measures) > 1:
+        return (rng.choice(["ll", "ll", "perp"]), *rng.sample(measures, 2))
+    left = mass_term(rng, measures, letters)
+    if rng.random() < 0.15:
+        left = ("abs", left) if rng.random() < 0.5 else (rng.choice(["max", "min"]), left, mass_term(rng, measures, letters))
+    right = rng.choice([0, 1, inf]) if rng.random() < 0.4 else mass_term(rng, measures, letters)
+    return ("compare", left, rng.choice(["=", r"\le", r"\le", r"\ge", "<", ">", r"\ne"]), right)
+
+
+def identity(rng, measures, letters):
+    """Un confronto che vale per l'additività, a meno di infiniti: due modi di
+    scrivere un insieme, o un insieme contenuto in un altro."""
+    m, a, b = rng.choice(measures), measurable(rng, letters, 1), measurable(rng, letters, 1)
+    return rng.choice([
+        ("compare", [(1, m, ("cup", a, b)), (1, m, ("cap", a, b))], "=", [(1, m, a), (1, m, b)]),
+        ("compare", [(1, m, ("minus", a, b))], "=", [(1, m, a), (-1, m, ("cap", a, b))]),
+        ("compare", [(1, m, ("cap", a, b))], r"\le", [(Fraction(1, 2), m, a), (Fraction(1, 2), m, b)]),
+        ("compare", ("abs", [(1, m, a), (-1, m, b)]), r"\le", [(1, m, ("tri", a, b))]),
+        ("compare", ("max", [(1, m, a)], [(1, m, b)]), r"\le", [(1, m, ("cup", a, b))]),
+        ("compare", [(1, m, a)], r"\le", [(1, m, b)])])
+
+
+def formula_of(rng, measures, letters):
+    """Una formula a caso: ipotesi e una tesi, oppure connettivi qualsiasi."""
+    atom = lambda: claim(rng, measures, letters)
+    final = identity(rng, measures, letters) if letters and rng.random() < 0.5 else atom()
+    guards = [("compare", [(1, m, measurable(rng, letters, 0))], "<", inf) for m in measures if rng.random() < 0.5]
+    guards += [atom() for _ in range(rng.choice([0, 0, 1, 1, 2]))]
+    if rng.random() < 0.2:
+        return (rng.choice(["and", "or", "iff"]), final, ("not", atom()) if rng.random() < 0.5 else atom())
+    while len(guards) > 1:
+        guards = [("and", guards[0], guards[1]), *guards[2:]]
+    return ("implies", guards[0], final) if guards else final
+
+
+def formula_text(f):
+    """La formula in LaTeX."""
+    if f[0] == "compare":
+        return f"{term_text(f[1])}{f[2]} {term_text(f[3])}"
+    if f[0] in ("subset", "same"):
+        return f"{set_text(f[1])}{'=' if f[0] == 'same' else chr(92) + 'subseteq '}{set_text(f[2])}"
+    if f[0] in ("ll", "perp"):
+        return rf"\{f[1]}\{f[0]}\{f[2]}"
+    if f[0] == "not":
+        return rf"\lnot({formula_text(f[1])})"
+    return rf"({formula_text(f[1])})\{dict(implies='implies', iff='iff', **{'and': 'land', 'or': 'lor'})[f[0]]}({formula_text(f[2])})"
+
+
+def formula_value(f, space):
+    """Il valore della formula nello spazio: True, False, o None se indefinita."""
+    if f[0] == "compare":
+        a, b = term_value(f[1], space), term_value(f[3], space)
+        if a is None or b is None:
+            return None
+        return {"=": a == b, r"\ne": a != b, "<": a < b, ">": a > b, r"\le": a <= b, r"\ge": a >= b}[f[2]]
+    if f[0] in ("subset", "same"):
+        sides = [(inside(f[1], point), inside(f[2], point)) for point, _ in space]
+        return all(a <= b if f[0] == "subset" else a == b for a, b in sides)
+    if f[0] == "ll":
+        return all(mass[f[1]] == 0 for _, mass in space if mass[f[2]] == 0)
+    if f[0] == "perp":
+        return all(mass[f[1]] == 0 or mass[f[2]] == 0 for _, mass in space)
+    a = formula_value(f[1], space)
+    if f[0] == "not":
+        return None if a is None else not a
+    b = formula_value(f[2], space)
+    if f[0] == "iff":
+        return None if None in (a, b) else a == b
+    if f[0] == "implies":
+        a = None if a is None else not a
+    winner = f[0] != "and"
+    return winner if winner in (a, b) else None if None in (a, b) else not winner
+
+
+def spaces(rng, measures, letters, count):
+    """Spazi finiti: uno per ogni scelta delle celle e delle masse se sono pochi,
+    altrimenti count a caso, qualcuno con massa totale 1."""
+    cells = [frozenset(l for i, l in enumerate(letters) if c >> i & 1) for c in range(2 ** len(letters))]
+    levels = [Fraction(0), Fraction(1), Fraction(2), inf]
+    choices = [None, *itertools.product(levels, repeat=len(measures))]
+    if len(choices) ** len(cells) <= count:
+        for pick in itertools.product(choices, repeat=len(cells)):
+            if any(pick):
+                yield [(cell, dict(zip(measures, masses))) for cell, masses in zip(cells, pick) if masses]
+        return
+    levels = [Fraction(0), Fraction(0), Fraction(1), Fraction(2), Fraction(1, 2), Fraction(3), inf]
+    for _ in range(count):
+        heavy = rng.random() < 0.5
+        space = [(cell, {m: rng.choice(levels[:-1] if heavy else levels) for m in measures}) for cell in cells if rng.random() < 0.6]
+        for m in measures:
+            total = sum((mass[m] for _, mass in space if mass[m] != inf), Fraction(0))
+            if heavy and total and rng.random() < 0.6:
+                for _, mass in space:
+                    mass[m] /= total
+        if space:
+            yield space
+
+
+def measures(engine, checker, seed, count, work):
+    """Genera gli enunciati su misure, li confronta con l'oracolo e scambia i
+    certificati tra enunciati veri e falsi."""
+    rng = random.Random(1000003 * seed + 12)
+    cases = []
+    for _ in range(count):
+        names, letters = rng.choice([["mu"], ["mu"], ["mu", "nu"], ["mu", "nu", "lambda"]]), list("ABC"[:rng.choice([1, 2, 2, 3])])
+        body = formula_of(rng, names, letters)
+        exists = rng.random() < 0.2
+        quantifier = r"\exists" if exists else r"\forall"
+        text = rf"{quantifier}{','.join(chr(92) + m for m in names)}\in\operatorname{{Meas}}(\Omega)\ {quantifier} {','.join(letters)}\in\mathcal{{F}}\ ({formula_text(body)})"
+        cases.append((text, body, names, letters, exists))
+    lines, text = run_engine(engine, work, f"measures_{seed}", [c[0] for c in cases])
+    blocks = [b + "\nend\n" for b in re.split(r"\nend\n", text) if b.strip().startswith("certificate measure-space")]
+    of = {bytes.fromhex(re.search(r"source \d+ ([0-9a-f]+)", b).group(1)).decode().replace(r"\displaystyle", "").strip(): b for b in blocks}
+    bugs = proved = refuted = undefined = 0
+    true_ones, false_ones = [], []
+    for i, (request, body, names, letters, exists) in enumerate(cases, 1):
+        verdict = lines.get(i, "")
+        values = [formula_value(body, space) for space in spaces(rng, names, letters, 4000)]
+        certificate = of.get(request, "")
+        stated = [(frozenset(l for k, l in enumerate(letters) if int(bits) >> k & 1), {m: inf if v == "inf" else Fraction(v) for m, v in zip(names, masses.split())})
+                  for bits, masses in re.findall(r"\npoint (\d+) (.*)", certificate)]
+        wrong = ""
+        if verdict.startswith("PROVED"):
+            proved += 1
+            wrong = "the space does not satisfy it" if exists and formula_value(body, stated) is not True else "a space refutes it" if not exists and values.count(True) < len(values) else ""
+            true_ones.append(certificate)
+        elif verdict.startswith("FALSE"):
+            refuted += 1
+            wrong = "the space does not refute it" if not exists and formula_value(body, stated) is not False else "a space satisfies it" if exists and True in values else ""
+            false_ones.append(certificate)
+        elif "has no value" in verdict:
+            undefined += 1
+            wrong = "a space refutes it" if False in values else ""
+        else:
+            wrong = "no verdict"
+        if not wrong and "certificate checked" not in verdict and "has no value" not in verdict:
+            wrong = "no certificate"
+        if wrong:
+            bugs += 1
+            print(f"BUG {request}: {wrong}; {verdict[:120]}")
+
+    # La prova di un enunciato vero non deve valere per uno falso, né viceversa,
+    # e la risposta non si può rovesciare. Un peso o una riga tolti lasciano una
+    # prova incompleta.
+    head = lambda b: re.match(r"(?s)(.*?source [^\n]*\n)(answer [a-z]+\n)(.*)", b).groups()
+    turned = {"answer true\n": "answer false\n", "answer false\n": "answer true\n"}
+    forged = []
+    for ours, others in ((true_ones, false_ones), (false_ones, true_ones)):
+        for b in filter(None, ours):
+            first, answer, rest = head(b)
+            forged.append(first + turned[answer] + rest)
+            forged += [first + turned[answer] + head(o)[2] for o in rng.sample(others, min(6, len(others))) if o]
+            forged += [head(o)[0] + answer + rest for o in rng.sample(others, min(6, len(others))) if o]
+            records = rest.splitlines(keepends=True)
+            if records[0] == "closed\n" and len(records) > 2:
+                gone = rng.randrange(1, len(records) - 1)
+                forged.append(first + answer + "".join(records[:gone] + records[gone + 1:]))
+                forged.append(re.sub(r"\nfarkas [^\n]*", lambda m: re.sub(r"[1-9]\d*", "0", m.group(0)), b, count=1) if "\nfarkas" in b else "")
+    forged = [f for f in forged if f]
+    wrong = accepted_by(checker, work / f"forged_measures_{seed}.cert", forged)
+    replayed = accepted_by(checker, work / f"replay_measures_{seed}.cert", blocks)
+    bugs += len(wrong)
+    for k in wrong:
+        print(f"BUG forged certificate accepted: {bytes.fromhex(re.search(r'source [0-9]+ ([0-9a-f]+)', forged[k - 1]).group(1)).decode()}")
+    print(f"seed {seed}: {count} statements on measures, {proved} proved, {refuted} false, {undefined} undefined, {bugs} BUG; "
+          f"replayed {len(replayed)} of {len(blocks)}, forged {len(forged)}, accepted forgeries {len(wrong)}")
+
+
 def answer_of(block):
     """La risposta scritta in un certificato."""
     return bytes.fromhex(re.search(r"\nanswer \d+ ([0-9a-f]+)", block).group(1)).decode()
@@ -1911,7 +2159,7 @@ def main():
     work = Path(folder)
     work.mkdir(parents=True, exist_ok=True)
     kinds = {"means": expectations, "maxima": maxima, "joint": joints, "squares": squares, "sets": sets, "extrema": extrema, "limits": limits, "counts": counts,
-             "powers": powers, "convergences": convergences, "periodic": periodic}
+             "powers": powers, "convergences": convergences, "periodic": periodic, "measures": measures}
     for name in only or kinds:
         kinds[name](engine, checker, int(seed), int(count), work)
 

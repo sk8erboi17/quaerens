@@ -502,6 +502,7 @@
  *       16.32 test_power_means
  *       16.33 test_convergence
  *       16.34 test_periodic_events
+ *       16.35 test_measure_statements
  *   17. Analisi in più variabili
  *       17.1 test_multivariable_calculus
  *       17.2 test_book_free_extrema
@@ -1066,6 +1067,7 @@
  *       25.85k test_power_mean_certificates
  *       25.85l test_convergence_certificates
  *       25.85m test_periodic_event_certificates
+ *       25.85n test_measure_certificates
  *       25.86 test_normal_product_certificates
  *       25.87 test_witness_chain_certificates
  *       25.88 test_case_tree_certificates
@@ -40728,6 +40730,16 @@ static int test_periodic_events(void) {
         "-\\frac{3}{2} + \\frac{1}{6}\\,\\pi + \\sqrt{3} - \\cos\\left(1\\right)", "\\sqrt{2}\\,\\pi^{-1}"
     };
     return test_checked_block("periodic_events", "certificate ", outcomes, parts);
+}
+
+/* 16.35. Misure qualsiasi, anche infinite, su un numero finito di insiemi
+ * (capitolo 328): ogni enunciato è dimostrato, o smentito da uno spazio finito,
+ * o resta senza risposta perché una differenza \infty - \infty non ha valore. Gli
+ * enunciati generati a caso li confronta tools/fuzz/fuzz_statistics.py. */
+static int test_measure_statements(void) {
+    static const char outcomes[] = "PPPPPPPPPPPPPPPPPPPFFFFFFFFFFNNNXXX";
+    static const char *const parts[sizeof outcomes] = {0};
+    return test_checked_block("measure_statements", "certificate measure-space\n", outcomes, parts);
 }
 
 #endif
@@ -142129,6 +142141,87 @@ static int test_periodic_event_certificates(void) {
         const char *at = text, *why = NULL;
         if ((ck_check(&at, &why, 2000000) == CK_ACCEPTED) == c->accepted) continue;
         fprintf(stderr, "Unexpected periodic event verdict for %s: %s\n", c->what, why ? why : "accepted");
+        passed = 0;
+    }
+    return passed ? 0 : 1;
+}
+
+/* -----------------------------------------------------------------------------
+ * 25.85n test_measure_certificates
+ * -----------------------------------------------------------------------------
+ *
+ * Certificati measure-space (capitolo 328 di checker.c), scritti a mano. Quelli
+ * giusti sono accettati: una chiusura con dei pesi, le celle azzerate lungo una
+ * \ll, uno spazio che smentisce, uno che è un esempio. Quelli sbagliati sono
+ * respinti: un peso cambiato, negativo o che manca, un caso dimenticato o di
+ * troppo, una cella azzerata senza ragione, uno spazio in cui l'enunciato è vero
+ * o solo indefinito, una massa negativa, la risposta rovesciata, e la prova di
+ * un enunciato vero messa accanto a uno falso.
+ */
+
+/* Un certificato: body è ciò che segue la riga answer, senza end. */
+typedef struct { int accepted; const char *what, *source, *answer, *body; } MeasureCase;
+
+static int test_measure_certificates(void) {
+#define MU "\\forall\\mu\\in\\operatorname{Meas}(\\Omega)\\ \\forall A,B\\in\\mathcal{F}\\ "
+#define MU_NU "\\forall\\mu,\\nu\\in\\operatorname{Meas}(\\Omega)\\ "
+#define DIFFERENCE MU "(A\\subseteq B\\land\\mu(A)<\\infty\\implies\\mu(B\\setminus A)=\\mu(B)-\\mu(A))"
+#define UNBOUNDED MU "(A\\subseteq B\\implies\\mu(B\\setminus A)=\\mu(B)-\\mu(A))"
+#define THREE MU "(\\mu(\\Omega)=1\\land\\mu(A)+\\mu(B)>1\\implies\\mu(A\\cap B)>0)"
+#define SINGULAR MU_NU "(\\nu\\ll\\mu\\land\\mu\\perp\\nu\\implies\\nu(\\Omega)=0)"
+#define EXAMPLE "\\exists\\mu\\in\\operatorname{Meas}(\\Omega)\\ \\exists A,B\\in\\mathcal{F}\\ "
+    static const MeasureCase cases[] = {
+        {1, "a difference of finite measures", DIFFERENCE, "true", "closed\nfarkas 1\nfarkas 1\n"},
+        {1, "the same weights on another scale", DIFFERENCE, "true", "closed\nfarkas 2/3\nfarkas 5\n"},
+        {1, "three comparisons", THREE, "true", "closed\nfarkas 1 1 1\n"},
+        {1, "atoms set to zero along an absolute continuity", SINGULAR, "true",
+         "closed\nfarkas 0 -1 1\nzero 0 1 1 0 0\nfarkas 0 1 1\nzero 0 1 1 0\nempty\n"},
+        {1, "two sets with the same infinite measure", MU "(A\\subseteq B\\land\\mu(A)=\\mu(B)\\implies\\mu(B\\setminus A)=0)", "false", "space 2\npoint 3 inf\npoint 2 1\n"},
+        {1, "an example", EXAMPLE "(A\\subseteq B\\land\\lnot A=B\\land\\mu(A)=\\mu(B))", "true", "space 1\npoint 2 0\n"},
+        {1, "no example", EXAMPLE "(A\\subseteq B\\land\\mu(A)>\\mu(B))", "false", "closed\nfarkas 1\n"},
+
+        {0, "a weight equal to zero", DIFFERENCE, "true", "closed\nfarkas 1\nfarkas 0\n"},
+        {0, "a negative weight on an inequality", DIFFERENCE, "true", "closed\nfarkas 1\nfarkas -1\n"},
+        {0, "a missing weight", THREE, "true", "closed\nfarkas 1 1\n"},
+        {0, "a weight too many", THREE, "true", "closed\nfarkas 1 1 1 1\n"},
+        {0, "weights that do not cancel the atoms", THREE, "true", "closed\nfarkas 1 1 1/2\n"},
+        {0, "a missing case", DIFFERENCE, "true", "closed\nfarkas 1\n"},
+        {0, "a case too many", DIFFERENCE, "true", "closed\nfarkas 1\nfarkas 1\nfarkas 1\n"},
+        {0, "a case said to be empty", DIFFERENCE, "true", "closed\nfarkas 1\nempty\n"},
+        {0, "a missing zero", SINGULAR, "true", "closed\nfarkas 0 -1 1\nfarkas 0 1 1\nzero 0 1 1 0\nempty\n"},
+        {0, "another atom set to zero", SINGULAR, "true", "closed\nfarkas 0 -1 1\nzero 0 0 1 0 0\nfarkas 0 1 1\nzero 0 1 1 0\nempty\n"},
+        {0, "the zero of the wrong measure", SINGULAR, "true", "closed\nfarkas 0 -1 1\nzero 1 1 1 0 0\nfarkas 0 1 1\nzero 0 1 1 0\nempty\n"},
+        {0, "the converse of a true implication", MU_NU "(\\nu\\ll\\mu\\land\\mu\\perp\\nu\\implies\\mu(\\Omega)=0)", "true",
+         "closed\nfarkas 0 -1 1\nzero 0 1 1 0 0\nfarkas 0 1 1\nzero 0 1 1 0\nempty\n"},
+        {0, "the finite hypothesis removed", UNBOUNDED, "true", "closed\nfarkas 1\nfarkas 1\n"},
+        {0, "an undefined difference said to be false", UNBOUNDED, "false", "space 1\npoint 3 inf\n"},
+        {0, "a space where the statement is true", DIFFERENCE, "false", "space 2\npoint 3 1\npoint 2 1\n"},
+        {0, "a negative mass", MU "(A\\subseteq B\\implies\\mu(A)\\le\\mu(B))", "false", "space 2\npoint 3 1\npoint 2 -1\n"},
+        {0, "a point outside the declared sets", MU "(\\mu(A)=0\\implies A=\\emptyset)", "false", "space 1\npoint 5 0\n"},
+        {0, "a space without points", MU "(\\mu(A)=0\\implies A=\\emptyset)", "false", "space 0\n"},
+        {0, "one space for a universal statement", DIFFERENCE, "true", "space 1\npoint 3 1\n"},
+        {0, "a closure for an example", EXAMPLE "(A\\subseteq B\\land\\mu(A)>\\mu(B))", "true", "closed\nfarkas 1\n"},
+        {0, "the answer turned over", DIFFERENCE, "false", "closed\nfarkas 1\nfarkas 1\n"},
+        {0, "a strict bound that is attained", MU "(\\mu(\\Omega)=1\\land\\mu(A)+\\mu(B)\\ge 1\\implies\\mu(A\\cap B)>0)", "true", "closed\nfarkas 1 1 1\n"},
+    };
+#undef MU
+#undef MU_NU
+#undef DIFFERENCE
+#undef UNBOUNDED
+#undef THREE
+#undef SINGULAR
+#undef EXAMPLE
+    int passed = 1;
+    for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
+        const MeasureCase *c = &cases[i];
+        char text[4096];
+        snprintf(text, sizeof text, "certificate measure-space\nversion 1\n");
+        expectation_entry(text, sizeof text, "source", c->source);
+        size_t used = strlen(text);
+        snprintf(text + used, sizeof text - used, "answer %s\n%send\n", c->answer, c->body);
+        const char *at = text, *why = NULL;
+        if ((ck_check(&at, &why, 2000000) == CK_ACCEPTED) == c->accepted) continue;
+        fprintf(stderr, "Unexpected measure verdict for %s: %s\n", c->what, why ? why : "accepted");
         passed = 0;
     }
     return passed ? 0 : 1;
@@ -265728,6 +265821,7 @@ static const Test tests[] = {
     {"checker/test_power_mean_certificates", CHECKER_ONLY, IN_CHECKER(test_power_mean_certificates)},
     {"checker/test_convergence_certificates", CHECKER_ONLY, IN_CHECKER(test_convergence_certificates)},
     {"checker/test_periodic_event_certificates", CHECKER_ONLY, IN_CHECKER(test_periodic_event_certificates)},
+    {"checker/test_measure_certificates", CHECKER_ONLY, IN_CHECKER(test_measure_certificates)},
     {"checker/test_ode_certificates", CHECKER_ONLY, IN_CHECKER(test_ode_certificates)},
     {"checker/test_ode_source_certificates", CHECKER_ONLY, IN_CHECKER(test_ode_source_certificates)},
     {"checker/test_ode_domain_hole_certificates", CHECKER_ONLY, IN_CHECKER(test_ode_domain_hole_certificates)},
@@ -266294,6 +266388,7 @@ static const Test tests[] = {
     {"mathematical_statistics/test_power_means", WITH_ENGINE, IN_ENGINE(test_power_means)},
     {"mathematical_statistics/test_convergence", WITH_ENGINE, IN_ENGINE(test_convergence)},
     {"mathematical_statistics/test_periodic_events", WITH_ENGINE, IN_ENGINE(test_periodic_events)},
+    {"mathematical_statistics/test_measure_statements", WITH_ENGINE, IN_ENGINE(test_measure_statements)},
     {"mathematical_statistics/test_special_integrals", WITH_ENGINE, IN_ENGINE(test_special_integrals)},
     {"mathematical_statistics/test_shifted_integrals", WITH_ENGINE, IN_ENGINE(test_shifted_integrals)},
     {"mathematical_statistics/test_classical_series", WITH_ENGINE, IN_ENGINE(test_classical_series)},

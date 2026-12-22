@@ -4807,7 +4807,7 @@ its quantifier; all the quantifiers are `\forall`, or all `\exists`:
   `\operatorname{Var}(g)` and `\operatorname{Cov}(g,h)`. Products may be
   written with `\cdot` or side by side.
 - An **event** is written with the event letters, `\Omega`, `\emptyset`,
-  `\cup`, `\cap` (which binds more than `\cup`), `\setminus`, the complement
+  `\cup`, `\cap` (which binds more than `\cup`), `\setminus`, `\triangle`, the complement
   `E^{c}`, parentheses, and conditions on the random variables such as
   `X=1`, `X+Y\le 1`, `\{X\ne Y\}`. Inside `\Pr` a comma is an intersection:
   `\Pr(X=1,Y=0)`.
@@ -4921,6 +4921,45 @@ conditioning events); nonlinear inequalities of degree above two, such as
 are not proved. Random variables with infinitely many values, densities and
 named laws are not part of this form: see 5.11 and, for integrals of
 densities over half lines, 5.40.
+
+**Measures on finitely many sets** (chapter 328). A group
+`\forall\mu,\nu\in\operatorname{Meas}(\Omega)` declares measures on the same
+$\sigma$-algebra $\mathcal{F}$, with values in $[0,+\infty]$: nothing says that
+they are finite or have mass 1. The names are `\mu`, `\nu`, `\lambda`, `\rho`,
+`\sigma`, `\tau`, at most three, with at most six sets:
+
+```latex
+\forall\mu\in\operatorname{Meas}(\Omega)\ \forall A,B\in\mathcal{F}\ (A\subseteq B\land\mu(A)<\infty\implies\mu(B\setminus A)=\mu(B)-\mu(A))   % true
+\forall\mu\in\operatorname{Meas}(\Omega)\ \forall A,B\in\mathcal{F}\ (A\subseteq B\implies\mu(B\setminus A)=\mu(B)-\mu(A))                         % no answer: \infty-\infty
+\forall\mu\in\operatorname{Meas}(\Omega)\ \forall A,B\in\mathcal{F}\ (A\subseteq B\land\mu(A)=\mu(B)\implies\mu(B\setminus A)=0)                 % false
+\forall\mu,\nu\in\operatorname{Meas}(\Omega)\ (\nu\ll\mu\land\mu\perp\nu\implies\nu(\Omega)=0)                                              % true
+```
+
+- A term is a linear combination with written coefficients, not zero, of
+  measures `\mu(E)`, numbers and `\infty` (or `+\infty`); `|T|`, `\max(T,T)` and
+  `\min(T,T)` may appear in it. A product of two measures has no method.
+- The atoms are comparisons, `E\subseteq F` and `E=F` anywhere in the formula,
+  `\nu\ll\mu` ($\nu$ is zero where $\mu$ is) and `\mu\perp\nu` (they live on
+  disjoint sets). `E\triangle F` is the symmetric difference, here and for events.
+- `\Omega` is not empty. A term with $\infty-\infty$ has no value, and neither has a
+  comparison that contains it; the connectives follow Kleene's tables, so an
+  implication with a false hypothesis is true whatever its conclusion. `PROVED`
+  means true in every space, `FALSE` false in the space that is written. A
+  statement that is never false but has no value in some space gets no answer,
+  with that space as the reason.
+
+The method decides every such statement within its size limits. The sets cut
+`\Omega` into atoms, and a negated `\ll` or a `\perp` adds one more set. In
+every case of the negation, and for every choice of the measures that are
+infinite, what is left is a system of linear inequalities in the measures of
+the finite atoms: it has a solution, which is a finite space, or nonnegative
+weights that add its inequalities up to an impossible one (Farkas' lemma). An
+absolute continuity is not linear, so the atoms where the inequalities force
+$\mu$ to be zero are found one at a time, each with its own weights. The
+certificate `measure-space` holds only the weights, or the space: chapter 328 of
+`checker.c` reads the statement, lists the cases again and adds the
+inequalities up. Sequences of sets (continuity, Borel–Cantelli), the
+construction of measures, products and densities are not part of this form.
 
 ### 5.40 Improper integrals with parameters: densities, tails and moments
 

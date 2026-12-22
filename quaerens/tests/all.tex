@@ -30383,6 +30383,56 @@ with a parameter, and an event that compares a function with itself.
 \item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Uniform}(0,1)}(\sin(X)<\sin(X))$
 \end{enumerate}
 
+% FILE: measure_statements
+\subsection{Every measure on finitely many sets}
+A measure takes values in $[0,+\infty]$ and need not be finite. Items 1 to 19
+are true, the last two by an example: monotonicity, additivity with the
+hypotheses that keep a difference defined, the triangle inequality of the
+symmetric difference, bounds under a total mass, absolute continuity and
+singularity. Items 20 to 29 are false, the last one because no space satisfies
+it: two of them hold for finite measures only, and one asks for a strict sign
+where the bound is attained. Items 30 and 31 are never false, but a difference
+$\infty-\infty$ has no value, so they are neither proved nor refuted. Item 32
+multiplies two measures. The last three are refused: a probability and a random
+variable next to a measure, and two different quantifiers.
+\begin{enumerate}
+\item $\displaystyle \forall\mu\in\operatorname{Meas}(\Omega)\ \mu(\emptyset)=0$
+\item $\displaystyle \forall\mu\in\operatorname{Meas}(\Omega)\ \forall A,B\in\mathcal{F}\ (A\subseteq B\implies\mu(A)\le\mu(B))$
+\item $\displaystyle \forall\mu\in\operatorname{Meas}(\Omega)\ \forall A,B\in\mathcal{F}\ (A\subseteq B\land\mu(A)<\infty\implies\mu(B\setminus A)=\mu(B)-\mu(A))$
+\item $\displaystyle \forall\mu\in\operatorname{Meas}(\Omega)\ \forall A,B\in\mathcal{F}\ (\mu(A\cup B)+\mu(A\cap B)=\mu(A)+\mu(B))$
+\item $\displaystyle \forall\mu\in\operatorname{Meas}(\Omega)\ \forall A,B\in\mathcal{F}\ (\mu(A\cap B)<\infty\implies\mu(A\cup B)=\mu(A)+\mu(B)-\mu(A\cap B))$
+\item $\displaystyle \forall\mu\in\operatorname{Meas}(\Omega)\ \forall A,B,C\in\mathcal{F}\ (\mu(\Omega)<\infty\implies\mu(A\cup B\cup C)=\mu(A)+\mu(B)+\mu(C)-\mu(A\cap B)-\mu(A\cap C)-\mu(B\cap C)+\mu(A\cap B\cap C))$
+\item $\displaystyle \forall\mu\in\operatorname{Meas}(\Omega)\ \forall A,B,C\in\mathcal{F}\ (\mu(A\cup B\cup C)\le\mu(A)+\mu(B)+\mu(C))$
+\item $\displaystyle \forall\mu\in\operatorname{Meas}(\Omega)\ \forall A,B\in\mathcal{F}\ (\mu(A)<\infty\land\mu(B)<\infty\implies|\mu(A)-\mu(B)|\le\mu(A\triangle B))$
+\item $\displaystyle \forall\mu\in\operatorname{Meas}(\Omega)\ \forall A,B,C\in\mathcal{F}\ (\mu(A\triangle C)\le\mu(A\triangle B)+\mu(B\triangle C))$
+\item $\displaystyle \forall\mu\in\operatorname{Meas}(\Omega)\ \forall A,B\in\mathcal{F}\ (\max(\mu(A),\mu(B))\le\mu(A\cup B)\land\mu(A\cap B)\le\min(\mu(A),\mu(B)))$
+\item $\displaystyle \forall\mu\in\operatorname{Meas}(\Omega)\ \forall A\in\mathcal{F}\ (\mu(\Omega)=\infty\implies\mu(A)=\infty\lor\mu(A^{c})=\infty)$
+\item $\displaystyle \forall\mu\in\operatorname{Meas}(\Omega)\ \forall A,B,C\in\mathcal{F}\ (\mu(\Omega)=1\land\mu(A)=\frac{3}{4}\land\mu(B)=\frac{4}{5}\land\mu(C)=\frac{5}{6}\implies\mu(A\cap B\cap C)\ge\frac{23}{60})$
+\item $\displaystyle \forall\mu,\nu\in\operatorname{Meas}(\Omega)\ (\nu\ll\mu\land\mu\perp\nu\implies\nu(\Omega)=0)$
+\item $\displaystyle \forall\mu,\nu,\lambda\in\operatorname{Meas}(\Omega)\ (\nu\ll\mu\land\mu\ll\lambda\implies\nu\ll\lambda)$
+\item $\displaystyle \forall\mu,\nu,\lambda\in\operatorname{Meas}(\Omega)\ (\nu\ll\mu\land\lambda\perp\mu\implies\lambda\perp\nu)$
+\item $\displaystyle \forall\mu,\nu\in\operatorname{Meas}(\Omega)\ \forall A,B\in\mathcal{F}\ (\nu\ll\mu\land\mu(A\triangle B)=0\implies\nu(A)=\nu(B))$
+\item $\displaystyle \forall\mu,\nu\in\operatorname{Meas}(\Omega)\ (\lnot\mu\perp\nu\implies\mu(\Omega)>0\land\nu(\Omega)>0)$
+\item $\displaystyle \exists\mu\in\operatorname{Meas}(\Omega)\ \exists A,B\in\mathcal{F}\ (A\subseteq B\land\lnot A=B\land\mu(A)=\mu(B))$
+\item $\displaystyle \exists\mu,\nu\in\operatorname{Meas}(\Omega)\ (\mu\ll\nu\land\nu\ll\mu\land\mu(\Omega)<\infty\land\nu(\Omega)=\infty)$
+\item $\displaystyle \forall\mu\in\operatorname{Meas}(\Omega)\ \forall A,B\in\mathcal{F}\ (\mu(A\cup B)=\mu(A)+\mu(B))$
+\item $\displaystyle \forall\mu\in\operatorname{Meas}(\Omega)\ \forall A\in\mathcal{F}\ (\mu(A)=0\implies A=\emptyset)$
+\item $\displaystyle \forall\mu\in\operatorname{Meas}(\Omega)\ \forall A,B\in\mathcal{F}\ (A\subseteq B\land\mu(A)=\mu(B)\implies\mu(B\setminus A)=0)$
+\item $\displaystyle \forall\mu\in\operatorname{Meas}(\Omega)\ \forall A,B\in\mathcal{F}\ (\mu(A)=\mu(B)\implies\mu(A\triangle B)=0)$
+\item $\displaystyle \forall\mu\in\operatorname{Meas}(\Omega)\ \forall A,B,C\in\mathcal{F}\ (\mu(\Omega)=1\land\mu(A)=\frac{3}{4}\land\mu(B)=\frac{4}{5}\land\mu(C)=\frac{5}{6}\implies\mu(A\cap B\cap C)>\frac{23}{60})$
+\item $\displaystyle \forall\mu,\nu\in\operatorname{Meas}(\Omega)\ (\nu\ll\mu\implies\mu\ll\nu)$
+\item $\displaystyle \forall\mu,\nu,\lambda\in\operatorname{Meas}(\Omega)\ (\mu\perp\nu\land\nu\perp\lambda\implies\mu\perp\lambda)$
+\item $\displaystyle \forall\mu,\nu\in\operatorname{Meas}(\Omega)\ (\mu\ll\nu\lor\nu\ll\mu\lor\mu\perp\nu)$
+\item $\displaystyle \forall\mu,\nu\in\operatorname{Meas}(\Omega)\ \forall A,B\in\mathcal{F}\ (\nu(A)\le\mu(A)\land\nu(A^{c})\le\mu(A^{c})\implies\nu(B)\le\mu(B))$
+\item $\displaystyle \exists\mu\in\operatorname{Meas}(\Omega)\ \exists A,B\in\mathcal{F}\ (A\subseteq B\land\mu(A)>\mu(B))$
+\item $\displaystyle \forall\mu\in\operatorname{Meas}(\Omega)\ \forall A,B\in\mathcal{F}\ (A\subseteq B\implies\mu(B\setminus A)=\mu(B)-\mu(A))$
+\item $\displaystyle \forall\mu\in\operatorname{Meas}(\Omega)\ \forall A,B\in\mathcal{F}\ (\mu(A\cup B)=\mu(A)+\mu(B)-\mu(A\cap B))$
+\item $\displaystyle \forall\mu\in\operatorname{Meas}(\Omega)\ \forall A,B\in\mathcal{F}\ (\mu(A\cap B)\mu(A\cup B)\le\mu(A)\mu(B))$
+\item $\displaystyle \forall\mu\in\operatorname{Meas}(\Omega)\ \Pr(\Omega)=1$
+\item $\displaystyle \forall\mu\in\operatorname{Meas}(\Omega)\ \forall X\colon\Omega\to\{0,1\}\ \mu(\Omega)\ge 0$
+\item $\displaystyle \forall\mu\in\operatorname{Meas}(\Omega)\ \exists A\in\mathcal{F}\ \mu(A)=1$
+\end{enumerate}
+
 % FILE: expectation_integrals
 \subsection{Expectations as integrals against the density}
 Under a law with a density $k$ the expectation of $g(X)$ is the integral of

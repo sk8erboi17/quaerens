@@ -2061,6 +2061,7 @@
  *  326. Convergenza in probabilità e in legge: legge dei grandi numeri, teorema
  *       del limite centrale, metodo delta, estremi del campione, Curtiss
  *  327. Medie di potenze e logaritmi, con una lettera nell'esponente
+ *  328. Misure su un numero finito di insiemi: celle, infiniti, pesi di Farkas
  *  312. Controimmagini di semirette, intersezioni e separazione razionale.
  *  276. Finestre con un estremo irrazionale o un polo: carte accanto agli
  *       estremi, e la sorgente di una partizione (276a-276d).
@@ -65202,7 +65203,10 @@ typedef enum {
     CK_PB_PR, CK_PB_MEAN, CK_PB_VARIANCE, CK_PB_COV,
     CK_PB_RV, CK_PB_IND,
     CK_PB_EVENT, CK_PB_OMEGA, CK_PB_EMPTY, CK_PB_CUP, CK_PB_CAP, CK_PB_MINUS, CK_PB_COMP, CK_PB_CONDITION,
-    CK_PB_AND, CK_PB_OR, CK_PB_IMPLIES, CK_PB_IFF, CK_PB_NOT, CK_PB_COMPARE, CK_PB_INDEP, CK_PB_SUBSET, CK_PB_SAME
+    CK_PB_AND, CK_PB_OR, CK_PB_IMPLIES, CK_PB_IFF, CK_PB_NOT, CK_PB_COMPARE, CK_PB_INDEP, CK_PB_SUBSET, CK_PB_SAME,
+    /* Solo negli enunciati su misure (328): \mu(E), |T|, \max, \min, \infty, e
+     * tra le misure numero letter e count \ll e \perp. */
+    CK_PB_MEASURE, CK_PB_ABSOLUTE, CK_PB_LARGEST, CK_PB_SMALLEST, CK_PB_INFINITY, CK_PB_BELOW, CK_PB_SINGULAR
 } CkPbKind;
 
 /* Le relazioni di (compare R ...) e (condition R ...). */
@@ -174187,6 +174191,797 @@ done:;
 }
 
 /* =============================================================================
+ * 328. MISURE SU UN NUMERO FINITO DI INSIEMI
+ * =============================================================================
+ *
+ * A che cosa serve. Certifica gli enunciati su ogni misura, anche infinita, e su
+ * un numero finito di insiemi misurabili:
+ *
+ *     \forall\mu\in\operatorname{Meas}(\Omega)\ \forall A,B\in\mathcal{F}\
+ *         (A\subseteq B\land\mu(A)<+\infty\implies\mu(B\setminus A)=\mu(B)-\mu(A))
+ *
+ *     certificate measure-space
+ *     version 1
+ *     source N ...          l'enunciato, in esadecimale
+ *     answer true           oppure false
+ *     closed                nessuno spazio dà all'enunciato il valore cercato
+ *       zero m c w ...      per ogni caso aperto: zero o più righe zero,
+ *       farkas w ...        poi una riga farkas,
+ *       empty               oppure una riga empty
+ *     end
+ *
+ * oppure, al posto di closed, uno spazio finito:
+ *
+ *     space P
+ *       point b v ...       una riga per punto: gli insiemi in cui sta, come bit
+ *                           nell'ordine dichiarato, e il valore di ogni misura,
+ *                           un numero >= 0 o inf
+ *
+ * TEOREMA. Una formula ha tre valori, vero, falso e indefinito, con le tavole di
+ * Kleene; un confronto è indefinito se un suo membro contiene +\infty - \infty.
+ * Con \forall e answer true la formula è vera in ogni spazio di misura e per ogni
+ * scelta degli insiemi, con \Omega non vuoto; con \forall e false è falsa nello
+ * spazio scritto; con \exists e true è vera nello spazio scritto; con \exists e
+ * false non è vera in nessuno. Il verificatore legge l'enunciato e rifà da sé
+ * tutti i casi: il certificato contiene solo i pesi, nell'ordine in cui i casi
+ * si presentano.
+ *
+ * 328a. I RAMI. Si cerca uno spazio in cui la formula ha il valore voluto: non
+ * vero per \forall, vero per \exists. L'ultima formula della lista si apre: "f e
+ * g vere" sono due formule, "f o g vera" due rami. Con le tavole di Kleene "f e
+ * g non è vera" vuol dire che una delle due non è vera, e "non è falsa" che non
+ * lo è nessuna: le stesse aperture valgono quindi anche per "non vero" e "non
+ * falso". Inoltre:
+ *
+ *   - |x|, \max(x, y), \min(x, y) valgono uno dei due argomenti: un ramo per
+ *     ciascuno, con la condizione che lo sceglie. Se x è indefinito, lo sono la
+ *     condizione e il confronto, e il ramo resta aperto quando deve;
+ *   - "diverso" sono i rami < e >;
+ *   - \nu \ll \mu non vale: c'è un insieme Z con \mu(Z) = 0 e \nu(Z) > 0;
+ *   - \mu \perp \nu vale: c'è un insieme N con \mu(N) = 0 e \nu(N^c) = 0.
+ *
+ * 328b. LE CELLE. Gli insiemi, con quelli nuovi, dividono \Omega in celle. Un
+ * ramo E \subseteq F dice che le celle di E \setminus F sono vuote; la sua
+ * negazione che una ha un punto. Se \mu \perp \nu non vale, c'è una cella dove
+ * sono positive tutte e due: altrimenti l'unione delle celle in cui \mu è zero
+ * sarebbe un insieme N come sopra.
+ *
+ * 328c. GLI INFINITI. In uno spazio, ogni insieme misurato nel ramo ha misura
+ * finita o infinita: si provano tutte le scelte, contando in binario, con il bit
+ * k per il k-esimo insieme nell'ordine in cui compare. Le celle di un insieme di
+ * misura finita hanno misura finita. Un insieme di misura infinita ne contiene
+ * una di misura infinita, che non sta in nessuno degli altri: se non ci sono
+ * celle fuori da quelli, la scelta è impossibile. Ogni confronto con un membro
+ * infinito è deciso; gli altri sono righe \sum a_v x_v + b < 0, <= 0 o = 0 nelle
+ * misure finite x_v >= 0.
+ *
+ * 328d. LA CHIUSURA. Una scelta che resta aperta vuole una prova che è
+ * impossibile. La riga farkas dà un peso w_r a ogni riga, >= 0 se non è
+ * un'uguaglianza. La somma pesata ha i coefficienti >= 0 e la costante >= 0,
+ * dunque è >= 0 in ogni soluzione, mentre le righe la vogliono <= 0: è
+ * impossibile se la costante è positiva, o se pesa una riga stretta. La riga
+ * zero m c, con gli stessi segni e il coefficiente di x_{m,c} positivo, prova
+ * x_{m,c} = 0; da quel momento il suo coefficiente non conta. Se \nu \ll \mu e
+ * \mu è zero in una cella, lo è anche \nu. La riga empty dice che ormai un
+ * insieme di misura infinita ha misura zero in tutte le celle in cui può averla
+ * infinita, o che due misure non singolari non sono positive insieme in nessuna
+ * cella: lo controlla il verificatore. */
+
+enum { CK_MSR_SETS = 6, CK_MSR_CELLS = 64, CK_MSR_MEASURES = 3, CK_MSR_GOALS = 48, CK_MSR_FACTS = 32, CK_MSR_TERMS = 18 };
+
+/* Un insieme di celle, un bit per cella. La cella c sta nell'insieme k quando il
+ * bit k di c è 1. */
+typedef unsigned long long CkMsrCells;
+
+/* Un fatto di un ramo. a R b, con R tra CK_PB_LT, CK_PB_LE e CK_PB_EQ; oppure, con
+ * R negativa: l'insieme a vuoto, o con un punto; first \ll second; first e second
+ * positive insieme in una cella. */
+enum { CK_MSR_VOID = -1, CK_MSR_POINT = -2, CK_MSR_BELOW = -3, CK_MSR_MIXED = -4 };
+typedef struct { int relation, first, second; const CkPbNode *a, *b; } CkMsrFact;
+
+/* Una formula da rendere vera (sign 1) o falsa (sign 0). */
+typedef struct { const CkPbNode *node; int sign; } CkMsrGoal;
+
+/* Una riga: \sum by[m][c] x_{m,c} + constant, con la relazione del suo fatto. */
+typedef struct { int relation; CkNum constant, by[CK_MSR_MEASURES][CK_MSR_CELLS]; } CkMsrRow;
+
+/* L'enunciato e il ramo in corso. name[m] è il nome della misura m; dei sets
+ * insiemi i primi declared sono dell'enunciato. finite e zero sono, per ogni
+ * misura, le celle in cui è finita e quelle in cui è zero. */
+typedef struct {
+    CkLaSource in;
+    int exists, declared, sets, set[CK_MSR_SETS], measures, facts, terms, owner[CK_MSR_TERMS], rows, points;
+    const char *name[CK_MSR_MEASURES];
+    CkMsrFact fact[CK_MSR_FACTS];
+    CkMsrCells alive, finite[CK_MSR_MEASURES], zero[CK_MSR_MEASURES], term[CK_MSR_TERMS];
+    CkMsrRow row[CK_MSR_FACTS];
+    unsigned bits[CK_MSR_CELLS];
+    CkNum mass[CK_MSR_MEASURES][CK_MSR_CELLS];
+    char infinite[CK_MSR_MEASURES][CK_MSR_CELLS];
+} CkMsr;
+
+/* --- La lettura. Ogni funzione ritorna NULL, senza errore, se il testo non ha
+ * la forma cercata: chi chiama può provarne un'altra. --- */
+
+static CkPbNode *ck_msr_node(CkPbKind kind, const CkPbNode *a, const CkPbNode *b) {
+    CkPbNode *n = ck_pb_new(kind);
+    n->a = a;
+    n->b = b;
+    return n;
+}
+
+/* Il numero della misura dichiarata che comincia qui, o -1. */
+static int ck_msr_measure(CkMsr *q) {
+    for (int m = 0; m < q->measures; m++) if (ck_la_take(&q->in, q->name[m])) return m;
+    return -1;
+}
+
+/* Un insieme: con level 0 un'unione, con 1 un'intersezione, una differenza o una
+ * differenza simmetrica, con 2 una lettera, \Omega, \emptyset o una parentesi,
+ * con i suoi complementi. */
+static const CkPbNode *ck_msr_set(CkMsr *q, int level) {
+    const CkPbNode *e = NULL, *f;
+    if (level < 2) {
+        e = ck_msr_set(q, level + 1);
+        while (e && ck_status == CK_ACCEPTED) {
+            CkPbKind kind = !level ? CK_PB_CUP : ck_la_take(&q->in, "\\cap") ? CK_PB_CAP : CK_PB_MINUS;
+            int symmetric = level && kind == CK_PB_MINUS && ck_la_take(&q->in, "\\triangle");
+            if (kind != CK_PB_CAP && !symmetric && !ck_la_take(&q->in, level ? "\\setminus" : "\\cup")) break;
+            if (!(f = ck_msr_set(q, level + 1))) return NULL;
+            e = symmetric ? ck_msr_node(CK_PB_CUP, ck_msr_node(CK_PB_MINUS, e, f), ck_msr_node(CK_PB_MINUS, f, e)) : ck_msr_node(kind, e, f);
+        }
+        return e;
+    }
+    if (ck_la_take(&q->in, "\\Omega")) e = ck_msr_node(CK_PB_OMEGA, NULL, NULL);
+    else if (ck_la_take(&q->in, "\\emptyset") || ck_la_take(&q->in, "\\varnothing")) e = ck_msr_node(CK_PB_EMPTY, NULL, NULL);
+    else if (ck_la_take(&q->in, "(")) { if (!(e = ck_msr_set(q, 0)) || !ck_la_take(&q->in, ")")) return NULL; }
+    else {
+        ck_la_space(&q->in);
+        for (int k = 0; k < q->declared && !e; k++) if (*q->in.at == q->set[k]) {
+            CkPbNode *letter = ck_msr_node(CK_PB_EVENT, NULL, NULL);
+            letter->letter = q->set[k];
+            q->in.at++;
+            e = letter;
+        }
+    }
+    while (e && (ck_la_take(&q->in, "^{c}") || ck_la_take(&q->in, "^c"))) e = ck_msr_node(CK_PB_COMP, e, NULL);
+    return e;
+}
+
+/* Un termine: con level 0 una somma, con 1 un prodotto, con 2 un fattore. */
+static const CkPbNode *ck_msr_term(CkMsr *q, int level) {
+    const CkPbNode *n = NULL, *m;
+    CkLaSource *s = &q->in;
+    if (level == 0) {
+        int minus = ck_la_take(s, "-");
+        if (!minus) ck_la_take(s, "+");
+        n = ck_msr_term(q, 1);
+        if (n && minus) n = ck_msr_node(CK_PB_NEG, n, NULL);
+        while (n && ck_status == CK_ACCEPTED) {
+            CkPbKind kind = ck_la_take(s, "+") ? CK_PB_ADD : CK_PB_SUB;
+            if (kind == CK_PB_SUB && !ck_la_take(s, "-")) break;
+            n = (m = ck_msr_term(q, 1)) ? ck_msr_node(kind, n, m) : NULL;
+        }
+        return n;
+    }
+    if (level == 1) {
+        n = ck_msr_term(q, 2);
+        while (n && ck_status == CK_ACCEPTED) {
+            /* Due fattori accostati: il secondo non è un numero. */
+            const char *start = s->at;
+            int written = ck_la_take(s, "\\cdot") || ck_la_take(s, "\\times");
+            if (!written && ck_la_number_ahead(s->at)) return NULL;
+            ck_la_space(s);
+            if (!written && *s->at == '|') break;
+            m = ck_msr_term(q, 2);
+            if (!m) { if (written) return NULL; s->at = start; break; }
+            n = ck_msr_node(CK_PB_MUL, n, m);
+        }
+        return n;
+    }
+    ck_la_space(s);
+    if (isdigit((unsigned char)*s->at)) {
+        CkLaTerm number;
+        if (!ck_la_source_number(s, &number, 0)) return NULL;
+        CkPbNode *value = ck_msr_node(CK_PB_NUM, NULL, NULL);
+        value->value = number.value.re;
+        return value;
+    }
+    if (ck_la_take(s, "\\frac{")) {
+        if (!(n = ck_msr_term(q, 0)) || !ck_la_take(s, "}") || !ck_la_take(s, "{") || !(m = ck_msr_term(q, 0)) || !ck_la_take(s, "}")) return NULL;
+        return ck_msr_node(CK_PB_DIV, n, m);
+    }
+    if (ck_la_take(s, "(")) return (n = ck_msr_term(q, 0)) && ck_la_take(s, ")") ? n : NULL;
+    if (ck_la_take(s, "\\infty")) return ck_msr_node(CK_PB_INFINITY, NULL, NULL);
+    int bars = ck_la_take(s, "\\left|"), plain = !bars && ck_la_take(s, "|");
+    if (bars || plain) return (n = ck_msr_term(q, 0)) && ck_la_take(s, bars ? "\\right|" : "|") ? ck_msr_node(CK_PB_ABSOLUTE, n, NULL) : NULL;
+    int largest = ck_la_take(s, "\\max");
+    if (largest || ck_la_take(s, "\\min")) {
+        if (!ck_la_take(s, "(") || !(n = ck_msr_term(q, 0)) || !ck_la_take(s, ",") || !(m = ck_msr_term(q, 0)) || !ck_la_take(s, ")")) return NULL;
+        return ck_msr_node(largest ? CK_PB_LARGEST : CK_PB_SMALLEST, n, m);
+    }
+    int measure = ck_msr_measure(q);
+    if (measure < 0 || !ck_la_take(s, "(") || !(n = ck_msr_set(q, 0)) || !ck_la_take(s, ")")) return NULL;
+    CkPbNode *of = ck_msr_node(CK_PB_MEASURE, n, NULL);
+    of->letter = measure;
+    return of;
+}
+
+/* Un atomo: \nu \ll \mu, \mu \perp \nu, una relazione tra insiemi, un confronto. */
+static const CkPbNode *ck_msr_atom(CkMsr *q) {
+    static const struct { const char *text; int relation; } table[] = {
+        {"=", CK_PB_EQ}, {"\\neq", CK_PB_NE}, {"\\ne", CK_PB_NE}, {"<", CK_PB_LT}, {">", CK_PB_GT},
+        {"\\leq", CK_PB_LE}, {"\\le", CK_PB_LE}, {"\\geq", CK_PB_GE}, {"\\ge", CK_PB_GE}};
+    CkLaSource *s = &q->in;
+    const char *start = s->at;
+    int first = ck_msr_measure(q);
+    if (first >= 0) {
+        int below = ck_la_take(s, "\\ll");
+        if (below || ck_la_take(s, "\\perp")) {
+            CkPbNode *n = ck_msr_node(below ? CK_PB_BELOW : CK_PB_SINGULAR, NULL, NULL);
+            n->letter = first;
+            n->count = ck_msr_measure(q);
+            return n->count < 0 ? NULL : n;
+        }
+        s->at = start;
+    }
+    const CkPbNode *a = ck_msr_set(q, 0), *b;
+    if (a) {
+        int inside = ck_la_take(s, "\\subseteq");
+        if (inside || ck_la_take(s, "=")) return (b = ck_msr_set(q, 0)) ? ck_msr_node(inside ? CK_PB_SUBSET : CK_PB_SAME, a, b) : NULL;
+    }
+    s->at = start;
+    if (!(a = ck_msr_term(q, 0))) return NULL;
+    for (size_t i = 0; i < sizeof table / sizeof *table; i++) {
+        if (!ck_la_take(s, table[i].text)) continue;
+        if (!(b = ck_msr_term(q, 0))) return NULL;
+        CkPbNode *n = ck_msr_node(CK_PB_COMPARE, a, b);
+        n->relation = table[i].relation;
+        return n;
+    }
+    return NULL;
+}
+
+/* Una formula: level 0 \iff, 1 \implies (a destra), 2 \lor, 3 \land, 4 \lnot, una
+ * parentesi o un atomo. */
+static const CkPbNode *ck_msr_formula(CkMsr *q, int level) {
+    static const char *const word[4][2] = {{"\\iff", "\\Leftrightarrow"}, {"\\implies", "\\Rightarrow"}, {"\\lor", "\\vee"}, {"\\land", "\\wedge"}};
+    static const CkPbKind kind[] = {CK_PB_IFF, CK_PB_IMPLIES, CK_PB_OR, CK_PB_AND};
+    CkLaSource *s = &q->in;
+    const CkPbNode *f, *g;
+    if (++ck_depth > CK_N_DEPTH) { ck_unsupported("the statement about measures is too deep"); return NULL; }
+    if (level == 4) {
+        const char *start = s->at;
+        if (ck_la_take(s, "\\lnot") || ck_la_take(s, "\\neg")) f = (g = ck_msr_formula(q, 4)) ? ck_msr_node(CK_PB_NOT, g, NULL) : NULL;
+        else if (!ck_la_take(s, "(") || !(f = ck_msr_formula(q, 0)) || !ck_la_take(s, ")")) { s->at = start; f = ck_msr_atom(q); }
+    } else {
+        f = ck_msr_formula(q, level + 1);
+        while (f && ck_status == CK_ACCEPTED && (ck_la_take(s, word[level][0]) || ck_la_take(s, word[level][1]))) {
+            g = ck_msr_formula(q, level == 1 ? 1 : level + 1);
+            f = g ? ck_msr_node(kind[level], f, g) : NULL;
+        }
+    }
+    ck_depth--;
+    return f;
+}
+
+/* Legge i quantificatori e la formula. NULL se il testo non è un enunciato su
+ * misure e insiemi. */
+static const CkPbNode *ck_msr_statement(CkMsr *q) {
+    static const char *const names[] = {"\\mu", "\\nu", "\\lambda", "\\rho", "\\sigma", "\\tau"};
+    CkLaSource *s = &q->in;
+    for (int groups = 0;; groups++) {
+        int exists = ck_la_take(s, "\\exists"), sets = q->declared, measures = q->measures, more;
+        if (!exists && !ck_la_take(s, "\\forall")) break;
+        if (groups && exists != q->exists) return NULL;
+        q->exists = exists;
+        do {
+            int found = -1;
+            for (int i = 0; i < 6 && found < 0; i++) if (ck_la_take(s, names[i])) found = i;
+            if (found >= 0) {
+                for (int m = 0; m < q->measures; m++) if (q->name[m] == names[found]) return NULL;
+                if (q->measures == CK_MSR_MEASURES) return NULL;
+                q->name[q->measures++] = names[found];
+            } else {
+                ck_la_space(s);
+                int letter = (unsigned char)*s->at;
+                if (!isupper(letter) || q->declared == CK_MSR_SETS) return NULL;
+                for (int k = 0; k < q->declared; k++) if (q->set[k] == letter) return NULL;
+                q->set[q->declared++] = letter;
+                s->at++;
+            }
+            more = ck_la_take(s, ",");
+        } while (more);
+        if ((q->declared > sets) == (q->measures > measures) || !ck_la_take(s, "\\in")) return NULL;
+        if (q->declared > sets ? !ck_la_take(s, "\\mathcal{F}") : !ck_la_take(s, "\\operatorname{Meas}") || !ck_la_take(s, "(") || !ck_la_take(s, "\\Omega") || !ck_la_take(s, ")")) return NULL;
+    }
+    if (!q->measures) return NULL;
+    const CkPbNode *f = ck_msr_formula(q, 0);
+    ck_la_space(s);
+    return f && !*s->at ? f : NULL;
+}
+
+/* --- 328a. I rami --- */
+
+/* Le celle dell'insieme e. */
+static CkMsrCells ck_msr_cells(const CkMsr *q, const CkPbNode *e) {
+    int count = 1 << q->sets;
+    CkMsrCells all = 0, in = 0;
+    for (int c = 0; c < count; c++) all |= 1ULL << c;
+    switch (e->kind) {
+    case CK_PB_EVENT:
+        for (int k = 0; k < q->sets; k++) for (int c = 0; q->set[k] == e->letter && c < count; c++) if (c & (1 << k)) in |= 1ULL << c;
+        return in;
+    case CK_PB_OMEGA: return all;
+    case CK_PB_EMPTY: return 0;
+    case CK_PB_CUP: return ck_msr_cells(q, e->a) | ck_msr_cells(q, e->b);
+    case CK_PB_CAP: return ck_msr_cells(q, e->a) & ck_msr_cells(q, e->b);
+    case CK_PB_MINUS: return ck_msr_cells(q, e->a) & ~ck_msr_cells(q, e->b);
+    case CK_PB_COMP: return all & ~ck_msr_cells(q, e->a);
+    default: ck_reject("a set was expected in a statement about measures"); return 0;
+    }
+}
+
+/* Il valore del termine n senza misure e senza \infty, in *value. Ritorna 0 se n
+ * non è un numero. */
+static int ck_msr_number(const CkPbNode *n, CkNum *value) {
+    CkNum b = ck_num_int(0);
+    if (n->kind == CK_PB_NUM) { *value = n->value; return 1; }
+    if (n->kind != CK_PB_ADD && n->kind != CK_PB_SUB && n->kind != CK_PB_MUL && n->kind != CK_PB_DIV && n->kind != CK_PB_NEG) return 0;
+    if (!ck_msr_number(n->a, value) || (n->b && !ck_msr_number(n->b, &b))) return 0;
+    if (n->kind == CK_PB_DIV && ck_num_is_zero(b)) { ck_reject("a division by zero in a statement about measures"); return 0; }
+    *value = n->kind == CK_PB_ADD ? ck_num_add(*value, b) : n->kind == CK_PB_SUB ? ck_num_add(*value, ck_num_neg(b)) : n->kind == CK_PB_NEG ? ck_num_neg(*value) : ck_num_mul(*value, n->kind == CK_PB_DIV ? ck_num_inv(b) : b);
+    return 1;
+}
+
+/* Percorre gli addendi di by * n. Senza riga raccoglie in q->term[] gli insiemi
+ * misurati; con una riga vi aggiunge gli addendi finiti, e in *up e *down segna
+ * quelli +\infty e -\infty della scelta in corso. */
+static void ck_msr_walk(CkMsr *q, const CkPbNode *n, CkNum by, CkMsrRow *row, int *up, int *down) {
+    CkNum value;
+    if (ck_status != CK_ACCEPTED) return;
+    if (ck_msr_number(n, &value)) { if (row) row->constant = ck_num_add(row->constant, ck_num_mul(by, value)); return; }
+    int infinite = n->kind == CK_PB_INFINITY;
+    switch (n->kind) {
+    case CK_PB_ADD: case CK_PB_SUB:
+        ck_msr_walk(q, n->a, by, row, up, down);
+        ck_msr_walk(q, n->b, n->kind == CK_PB_SUB ? ck_num_neg(by) : by, row, up, down);
+        return;
+    case CK_PB_NEG: ck_msr_walk(q, n->a, ck_num_neg(by), row, up, down); return;
+    case CK_PB_MUL: case CK_PB_DIV: {
+        int right = ck_msr_number(n->b, &value);
+        if ((!right && (n->kind == CK_PB_DIV || !ck_msr_number(n->a, &value))) || ck_num_is_zero(value)) { ck_unsupported("a statement about measures multiplies only by a nonzero number"); return; }
+        ck_msr_walk(q, right ? n->a : n->b, ck_num_mul(by, n->kind == CK_PB_DIV ? ck_num_inv(value) : value), row, up, down);
+        return;
+    }
+    case CK_PB_MEASURE: {
+        CkMsrCells in = ck_msr_cells(q, n->a) & q->alive;
+        if (!row) {
+            for (int k = 0; k < q->terms; k++) if (q->term[k] == in && q->owner[k] == n->letter) return;
+            if (!in) return;
+            if (q->terms == CK_MSR_TERMS) { ck_unsupported("too many measured sets in a case"); return; }
+            q->owner[q->terms] = n->letter;
+            q->term[q->terms++] = in;
+            return;
+        }
+        infinite = (in & ~q->finite[n->letter]) != 0;
+        for (int c = 0; c < CK_MSR_CELLS && !infinite; c++) if (in >> c & 1) row->by[n->letter][c] = ck_num_add(row->by[n->letter][c], by);
+        break;
+    }
+    case CK_PB_INFINITY: break;
+    default: ck_reject("a term of a statement about measures was expected"); return;
+    }
+    if (infinite && row) *(ck_num_sign(by) > 0 ? up : down) = 1;
+}
+
+/* Una riga del certificato con un peso per ogni riga del caso. Con goal NULL la
+ * somma pesata dev'essere impossibile, altrimenti deve dare x_{goal} = 0
+ * (328d). */
+static void ck_msr_combine(CkMsr *q, const int *goal) {
+    CkNum weight[CK_MSR_FACTS], constant = ck_num_int(0), zero = ck_num_int(0);
+    int strict = 0;
+    for (int r = 0; r < q->rows && ck_status == CK_ACCEPTED; r++) {
+        long long top, bottom = 1;
+        if (!ck_tr_ll(&top, -LLONG_MAX, LLONG_MAX)) { ck_reject("a weight of the case is missing"); return; }
+        if (*ck_cursor == '/') { ck_cursor++; if (!ck_tr_ll(&bottom, 1, LLONG_MAX)) { ck_reject("malformed weight"); return; } }
+        weight[r] = ck_num_make(top, bottom);
+        if (q->row[r].relation != CK_PB_EQ && ck_num_sign(weight[r]) < 0) { ck_reject("a negative weight on an inequality between measures"); return; }
+        strict |= q->row[r].relation == CK_PB_LT && ck_num_sign(weight[r]) > 0;
+        constant = ck_num_add(constant, ck_num_mul(weight[r], q->row[r].constant));
+    }
+    if (ck_status != CK_ACCEPTED) return;
+    if (!ck_tr_line()) { ck_reject("malformed weights of the case"); return; }
+    for (int m = 0; m < q->measures; m++) for (int c = 0; c < CK_MSR_CELLS && ck_status == CK_ACCEPTED; c++) {
+        if (!(q->finite[m] >> c & 1) || (q->zero[m] >> c & 1)) continue;
+        CkNum sum = zero;
+        for (int r = 0; r < q->rows; r++) sum = ck_num_add(sum, ck_num_mul(weight[r], q->row[r].by[m][c]));
+        int least = goal && goal[0] == m && goal[1] == c;
+        if (ck_num_sign(sum) < least) { ck_reject("the weighted comparisons leave a measure with the wrong sign"); return; }
+    }
+    if (ck_status != CK_ACCEPTED) return;
+    if (ck_num_sign(constant) < 0 || (!goal && !ck_num_sign(constant) && !strict)) ck_reject("the weighted comparisons are not impossible");
+}
+
+/* 328d. Legge la prova che la scelta infinite è impossibile. */
+static void ck_msr_settle(CkMsr *q, unsigned infinite) {
+    while (ck_status == CK_ACCEPTED) {
+        /* Gli zeri passano lungo le relazioni \ll. */
+        for (int again = 1; again;) {
+            again = 0;
+            for (int i = 0; i < q->facts; i++) {
+                const CkMsrFact *f = &q->fact[i];
+                if (f->relation == CK_MSR_BELOW && (q->zero[f->second] & ~q->zero[f->first])) { q->zero[f->first] |= q->zero[f->second]; again = 1; }
+            }
+        }
+        if (ck_word("farkas")) { ck_msr_combine(q, NULL); return; }
+        if (ck_word("empty")) {
+            int empty = 0;
+            for (int k = 0; k < q->terms; k++) empty |= (infinite >> k & 1) && !(q->term[k] & ~q->finite[q->owner[k]] & ~q->zero[q->owner[k]]);
+            for (int i = 0; i < q->facts; i++) empty |= q->fact[i].relation == CK_MSR_MIXED && !(q->alive & ~q->zero[q->fact[i].first] & ~q->zero[q->fact[i].second]);
+            if (!ck_tr_line() || !empty) ck_reject("a case about measures is not empty");
+            return;
+        }
+        long long m, c;
+        if (!ck_word("zero") || !ck_tr_ll(&m, 0, q->measures - 1) || !ck_tr_ll(&c, 0, CK_MSR_CELLS - 1)) { ck_reject("a case about measures is not closed"); return; }
+        int goal[] = {(int)m, (int)c};
+        if (!(q->finite[m] >> c & 1) || (q->zero[m] >> c & 1)) { ck_reject("a measure that is not finite, or already zero, is said to be zero"); return; }
+        ck_msr_combine(q, goal);
+        q->zero[m] |= 1ULL << c;
+    }
+}
+
+/* 328b-c. Un ramo con soli fatti: tutte le scelte di misure infinite. */
+static void ck_msr_leaf(CkMsr *q) {
+    CkPbNode omega = {.kind = CK_PB_OMEGA};
+    q->alive = ck_msr_cells(q, &omega);
+    q->terms = 0;
+    for (int i = 0; i < q->facts; i++) if (q->fact[i].relation == CK_MSR_VOID) q->alive &= ~ck_msr_cells(q, q->fact[i].a);
+    if (!q->alive) return;
+    for (int i = 0; i < q->facts; i++) if (q->fact[i].relation == CK_MSR_POINT && !(q->alive & ck_msr_cells(q, q->fact[i].a))) return;
+    for (int i = 0; i < q->facts; i++) if (q->fact[i].relation >= 0) {
+        ck_msr_walk(q, q->fact[i].a, ck_num_int(1), NULL, NULL, NULL);
+        ck_msr_walk(q, q->fact[i].b, ck_num_int(1), NULL, NULL, NULL);
+    }
+    for (unsigned infinite = 0; infinite < 1u << q->terms && ck_status == CK_ACCEPTED; infinite++) {
+        int possible = ck_la_spend(q->in.work, 1);
+        for (int m = 0; m < CK_MSR_MEASURES; m++) q->finite[m] = q->zero[m] = 0;
+        for (int k = 0; k < q->terms; k++) if (!(infinite >> k & 1)) q->finite[q->owner[k]] |= q->term[k];
+        for (int k = 0; k < q->terms; k++) if (infinite >> k & 1 && !(q->term[k] & ~q->finite[q->owner[k]])) possible = 0;
+        q->rows = 0;
+        for (int i = 0; i < q->facts && possible; i++) {
+            const CkMsrFact *f = &q->fact[i];
+            if (f->relation < 0) continue;
+            CkMsrRow *row = &q->row[q->rows];
+            int up[2] = {0}, down[2] = {0};
+            row->relation = f->relation;
+            row->constant = ck_num_int(0);
+            for (int m = 0; m < CK_MSR_MEASURES; m++) for (int c = 0; c < CK_MSR_CELLS; c++) row->by[m][c] = ck_num_int(0);
+            ck_msr_walk(q, f->a, ck_num_int(1), row, &up[0], &down[0]);
+            ck_msr_walk(q, f->b, ck_num_int(-1), row, &down[1], &up[1]);
+            if (ck_status != CK_ACCEPTED || !ck_la_spend(q->in.work, CK_MSR_CELLS)) return;
+            /* Un membro indefinito basta se si cerca uno spazio "non vero". */
+            if ((up[0] && down[0]) || (up[1] && down[1])) { possible = !q->exists; continue; }
+            int left = up[0] - down[0], right = up[1] - down[1];
+            if (!left && !right) q->rows++;
+            else possible = f->relation == CK_PB_LT ? left < right : f->relation == CK_PB_LE ? left <= right : left == right;
+        }
+        if (possible) ck_msr_settle(q, infinite);
+    }
+}
+
+/* Il primo valore assoluto, massimo o minimo del termine n, o NULL. */
+static const CkPbNode *ck_msr_fold(const CkPbNode *n) {
+    if (!n || n->kind == CK_PB_MEASURE) return NULL;
+    if (n->kind == CK_PB_ABSOLUTE || n->kind == CK_PB_LARGEST || n->kind == CK_PB_SMALLEST) return n;
+    const CkPbNode *first = ck_msr_fold(n->a);
+    return first ? first : ck_msr_fold(n->b);
+}
+
+/* n con with al posto del nodo old. */
+static const CkPbNode *ck_msr_replace(const CkPbNode *n, const CkPbNode *old, const CkPbNode *with) {
+    if (!n || n->kind == CK_PB_MEASURE) return n;
+    if (n == old) return with;
+    CkPbNode *copy = ck_pb_new(n->kind);
+    *copy = *n;
+    copy->a = ck_msr_replace(n->a, old, with);
+    copy->b = ck_msr_replace(n->b, old, with);
+    return copy;
+}
+
+static CkPbNode *ck_msr_relation(const CkPbNode *a, int relation, const CkPbNode *b) {
+    CkPbNode *n = ck_msr_node(CK_PB_COMPARE, a, b);
+    n->relation = relation;
+    return n;
+}
+
+/* La misura m dell'insieme e. */
+static const CkPbNode *ck_msr_of(int m, const CkPbNode *e) {
+    CkPbNode *n = ck_msr_node(CK_PB_MEASURE, e, NULL);
+    n->letter = m;
+    return n;
+}
+
+static void ck_msr_fact(CkMsr *q, CkMsrFact f) {
+    if (q->facts == CK_MSR_FACTS) ck_unsupported("too many comparisons in a case about measures");
+    else q->fact[q->facts++] = f;
+}
+
+static void ck_msr_open(CkMsr *q, const CkMsrGoal *goals, int count);
+
+/* Il ramo che oltre alle formule goals ha b, se non è NULL, e a, che si apre per
+ * prima. */
+static void ck_msr_branch(CkMsr *q, const CkMsrGoal *goals, int count, CkMsrGoal a, CkMsrGoal b) {
+    CkMsrGoal list[CK_MSR_GOALS];
+    int facts = q->facts, sets = q->sets;
+    if (ck_status != CK_ACCEPTED) return;
+    if (count + 2 > CK_MSR_GOALS || !ck_la_spend(q->in.work, 16)) { ck_unsupported("the statement about measures is too large"); return; }
+    for (int i = 0; i < count; i++) list[i] = goals[i];
+    if (b.node) list[count++] = b;
+    list[count++] = a;
+    ck_msr_open(q, list, count);
+    q->facts = facts;
+    q->sets = sets;
+}
+
+/* 328a. Apre l'ultima delle count formule; senza formule guarda le celle. */
+static void ck_msr_open(CkMsr *q, const CkMsrGoal *goals, int count) {
+    const CkMsrGoal none = {NULL, 0};
+    if (ck_status != CK_ACCEPTED) return;
+    if (!count) { ck_msr_leaf(q); return; }
+    const CkPbNode *n = goals[--count].node, *a = n->a, *b = n->b;
+    int sign = goals[count].sign;
+#define BRANCH(first, second) ck_msr_branch(q, goals, count, first, second)
+#define GOAL(node, sign) (CkMsrGoal){node, sign}
+    switch (n->kind) {
+    case CK_PB_NOT: BRANCH(GOAL(a, !sign), none); return;
+    case CK_PB_AND: case CK_PB_OR: case CK_PB_IMPLIES: {
+        /* f \implies g è (\lnot f) \lor g. */
+        int left = n->kind == CK_PB_IMPLIES ? !sign : sign, together = (n->kind == CK_PB_AND) == sign;
+        if (together) { BRANCH(GOAL(a, left), GOAL(b, sign)); return; }
+        BRANCH(GOAL(a, left), none);
+        BRANCH(GOAL(b, sign), none);
+        return;
+    }
+    case CK_PB_IFF: BRANCH(GOAL(a, 1), GOAL(b, sign)); BRANCH(GOAL(a, 0), GOAL(b, !sign)); return;
+    case CK_PB_SUBSET: case CK_PB_SAME: {
+        const CkPbNode *apart = ck_msr_node(CK_PB_MINUS, a, b);
+        if (n->kind == CK_PB_SAME) apart = ck_msr_node(CK_PB_CUP, apart, ck_msr_node(CK_PB_MINUS, b, a));
+        ck_msr_fact(q, (CkMsrFact){.relation = sign ? CK_MSR_VOID : CK_MSR_POINT, .a = apart});
+        ck_msr_open(q, goals, count);
+        return;
+    }
+    case CK_PB_BELOW: case CK_PB_SINGULAR: {
+        if ((n->kind == CK_PB_BELOW) == sign) {
+            ck_msr_fact(q, (CkMsrFact){.relation = sign ? CK_MSR_BELOW : CK_MSR_MIXED, .first = n->letter, .second = n->count});
+            ck_msr_open(q, goals, count);
+            return;
+        }
+        if (q->sets == CK_MSR_SETS) { ck_unsupported("too many sets in a statement about measures"); return; }
+        /* Le lettere degli insiemi nuovi non sono maiuscole: 1, 2, ... */
+        CkPbNode *set = ck_msr_node(CK_PB_EVENT, NULL, NULL), *zero = ck_msr_node(CK_PB_NUM, NULL, NULL);
+        set->letter = q->set[q->sets] = q->sets + 1;
+        q->sets++;
+        zero->value = ck_num_int(0);
+        const CkPbNode *null = ck_msr_of(sign ? n->letter : n->count, set), *other = ck_msr_of(sign ? n->count : n->letter, sign ? ck_msr_node(CK_PB_COMP, set, NULL) : set);
+        BRANCH(GOAL(ck_msr_relation(null, CK_PB_EQ, zero), 1), GOAL(ck_msr_relation(other, sign ? CK_PB_EQ : CK_PB_GT, zero), 1));
+        return;
+    }
+    case CK_PB_COMPARE: break;
+    default: ck_reject("a formula about measures was expected"); return;
+    }
+    const CkPbNode *fold = ck_msr_fold(a) ? ck_msr_fold(a) : ck_msr_fold(b);
+    if (fold) {
+        CkPbNode *zero = ck_msr_node(CK_PB_NUM, NULL, NULL);
+        zero->value = ck_num_int(0);
+        const CkPbNode *x = fold->a, *y = fold->b, *against = fold->kind == CK_PB_ABSOLUTE ? zero : y;
+        if (fold->kind == CK_PB_ABSOLUTE) y = ck_msr_node(CK_PB_NEG, x, NULL);
+        int first = fold->kind == CK_PB_SMALLEST ? CK_PB_LE : CK_PB_GE, second = fold->kind == CK_PB_SMALLEST ? CK_PB_GE : CK_PB_LE;
+        BRANCH(GOAL(ck_msr_relation(x, first, against), 1), GOAL(ck_msr_replace(n, fold, x), sign));
+        BRANCH(GOAL(ck_msr_relation(x, second, against), 1), GOAL(ck_msr_replace(n, fold, y), sign));
+        return;
+    }
+    int r = n->relation;
+    if (r == CK_PB_EQ || r == CK_PB_NE) {
+        if ((r == CK_PB_EQ) == sign) { ck_msr_fact(q, (CkMsrFact){.relation = CK_PB_EQ, .a = a, .b = b}); ck_msr_open(q, goals, count); return; }
+        BRANCH(GOAL(ck_msr_relation(a, CK_PB_LT, b), 1), none);
+        BRANCH(GOAL(ck_msr_relation(a, CK_PB_GT, b), 1), none);
+        return;
+    }
+#undef BRANCH
+#undef GOAL
+    /* La negazione scambia i membri e l'uguaglianza ammessa: \lnot (a < b) è
+     * b <= a, perché la retta estesa è ordinata. */
+    int swap = (r == CK_PB_GT || r == CK_PB_GE) == sign, strict = (r == CK_PB_LT || r == CK_PB_GT) == sign;
+    ck_msr_fact(q, (CkMsrFact){.relation = strict ? CK_PB_LT : CK_PB_LE, .a = swap ? b : a, .b = swap ? a : b});
+    ck_msr_open(q, goals, count);
+}
+
+/* --- Il valore in uno spazio finito, dove ogni parte è misurabile --- */
+
+/* 1 se il punto p sta nell'insieme e. */
+static int ck_msr_inside(const CkMsr *q, const CkPbNode *e, int p) {
+    switch (e->kind) {
+    case CK_PB_EVENT: for (int k = 0; k < q->declared; k++) if (q->set[k] == e->letter) return (int)(q->bits[p] >> k & 1); return 0;
+    case CK_PB_OMEGA: return 1;
+    case CK_PB_CUP: return ck_msr_inside(q, e->a, p) | ck_msr_inside(q, e->b, p);
+    case CK_PB_CAP: return ck_msr_inside(q, e->a, p) & ck_msr_inside(q, e->b, p);
+    case CK_PB_MINUS: return ck_msr_inside(q, e->a, p) & !ck_msr_inside(q, e->b, p);
+    case CK_PB_COMP: return !ck_msr_inside(q, e->a, p);
+    default: return 0;
+    }
+}
+
+/* Un numero della retta estesa, o nessun valore. */
+enum { CK_MSR_FINITE, CK_MSR_UP, CK_MSR_DOWN, CK_MSR_UNDEFINED };
+typedef struct { int kind; CkNum value; } CkMsrValue;
+
+/* L'ordine tra due valori definiti: -1, 0, 1. */
+static int ck_msr_order(CkMsrValue x, CkMsrValue y) {
+    int left = (x.kind == CK_MSR_UP) - (x.kind == CK_MSR_DOWN), right = (y.kind == CK_MSR_UP) - (y.kind == CK_MSR_DOWN);
+    if (left || right) return (left > right) - (left < right);
+    return ck_num_cmp(x.value, y.value);
+}
+
+static CkMsrValue ck_msr_negate(CkMsrValue x) {
+    if (x.kind == CK_MSR_UP || x.kind == CK_MSR_DOWN) x.kind = x.kind == CK_MSR_UP ? CK_MSR_DOWN : CK_MSR_UP;
+    x.value = ck_num_neg(x.value);
+    return x;
+}
+
+/* Il valore del termine n nello spazio scritto. Un prodotto vuole un numero
+ * diverso da zero, come nei rami. */
+static CkMsrValue ck_msr_value(const CkMsr *q, const CkPbNode *n) {
+    CkMsrValue x = {CK_MSR_FINITE, ck_num_int(0)}, y = x;
+    CkNum by;
+    if (ck_msr_number(n, &x.value)) return x;
+    switch (n->kind) {
+    case CK_PB_INFINITY: x.kind = CK_MSR_UP; return x;
+    case CK_PB_MEASURE:
+        x.value = ck_num_int(0);
+        for (int p = 0; p < q->points; p++) {
+            if (!ck_msr_inside(q, n->a, p)) continue;
+            if (q->infinite[n->letter][p]) x.kind = CK_MSR_UP;
+            else x.value = ck_num_add(x.value, q->mass[n->letter][p]);
+        }
+        return x;
+    case CK_PB_NEG: return ck_msr_negate(ck_msr_value(q, n->a));
+    case CK_PB_ABSOLUTE:
+        x = ck_msr_value(q, n->a);
+        return x.kind == CK_MSR_DOWN || (x.kind == CK_MSR_FINITE && ck_num_sign(x.value) < 0) ? ck_msr_negate(x) : x;
+    case CK_PB_ADD: case CK_PB_SUB:
+        x = ck_msr_value(q, n->a);
+        y = ck_msr_value(q, n->b);
+        if (n->kind == CK_PB_SUB) y = ck_msr_negate(y);
+        if (x.kind == CK_MSR_UNDEFINED || y.kind == CK_MSR_UNDEFINED || (x.kind && y.kind && x.kind != y.kind)) x.kind = CK_MSR_UNDEFINED;
+        else if (y.kind) x.kind = y.kind;
+        x.value = ck_num_add(x.value, y.value);
+        return x;
+    case CK_PB_MUL: case CK_PB_DIV: {
+        int right = ck_msr_number(n->b, &by);
+        if ((!right && (n->kind == CK_PB_DIV || !ck_msr_number(n->a, &by))) || ck_num_is_zero(by)) { ck_unsupported("a statement about measures multiplies only by a nonzero number"); return x; }
+        x = ck_msr_value(q, right ? n->a : n->b);
+        if (ck_num_sign(by) < 0) { x = ck_msr_negate(x); by = ck_num_neg(by); }
+        x.value = ck_num_mul(x.value, n->kind == CK_PB_DIV ? ck_num_inv(by) : by);
+        return x;
+    }
+    case CK_PB_LARGEST: case CK_PB_SMALLEST:
+        x = ck_msr_value(q, n->a);
+        y = ck_msr_value(q, n->b);
+        if (x.kind == CK_MSR_UNDEFINED || y.kind == CK_MSR_UNDEFINED) { x.kind = CK_MSR_UNDEFINED; return x; }
+        return (ck_msr_order(x, y) >= 0) == (n->kind == CK_PB_LARGEST) ? x : y;
+    default: ck_reject("a term of a statement about measures was expected"); return x;
+    }
+}
+
+/* Il valore di Kleene di n nello spazio scritto: 0 falso, 1 indefinito, 2 vero.
+ * Così una congiunzione è il minimo e una disgiunzione il massimo. */
+static int ck_msr_truth(const CkMsr *q, const CkPbNode *n) {
+    int a, b;
+    switch (n->kind) {
+    case CK_PB_NOT: return 2 - ck_msr_truth(q, n->a);
+    case CK_PB_AND: case CK_PB_OR: case CK_PB_IMPLIES: case CK_PB_IFF:
+        a = ck_msr_truth(q, n->a);
+        b = ck_msr_truth(q, n->b);
+        if (n->kind == CK_PB_IFF) return a == 1 || b == 1 ? 1 : a == b ? 2 : 0;
+        if (n->kind == CK_PB_IMPLIES) a = 2 - a;
+        return (a < b) == (n->kind == CK_PB_AND) ? a : b;
+    case CK_PB_SUBSET: case CK_PB_SAME:
+        for (int p = 0; p < q->points; p++) {
+            a = ck_msr_inside(q, n->a, p);
+            b = ck_msr_inside(q, n->b, p);
+            if (a != b && (a || n->kind == CK_PB_SAME)) return 0;
+        }
+        return 2;
+    case CK_PB_BELOW: case CK_PB_SINGULAR:
+        for (int p = 0; p < q->points; p++) {
+            a = q->infinite[n->letter][p] || ck_num_sign(q->mass[n->letter][p]) > 0;
+            b = q->infinite[n->count][p] || ck_num_sign(q->mass[n->count][p]) > 0;
+            if (n->kind == CK_PB_BELOW ? a && !b : a && b) return 0;
+        }
+        return 2;
+    case CK_PB_COMPARE: {
+        CkMsrValue x = ck_msr_value(q, n->a), y = ck_msr_value(q, n->b);
+        if (x.kind == CK_MSR_UNDEFINED || y.kind == CK_MSR_UNDEFINED) return 1;
+        int order = ck_msr_order(x, y), holds = 0;
+        switch (n->relation) {
+        case CK_PB_EQ: holds = !order; break;
+        case CK_PB_NE: holds = order != 0; break;
+        case CK_PB_LT: holds = order < 0; break;
+        case CK_PB_LE: holds = order <= 0; break;
+        case CK_PB_GT: holds = order > 0; break;
+        case CK_PB_GE: holds = order >= 0; break;
+        }
+        return 2 * holds;
+    }
+    default: ck_reject("a formula about measures was expected"); return 1;
+    }
+}
+
+/* Legge i punti dello spazio. */
+static void ck_msr_space(CkMsr *q) {
+    long long value;
+    if (!ck_tr_ll(&value, 1, CK_MSR_CELLS) || !ck_tr_line()) { ck_reject("malformed measure space"); return; }
+    q->points = (int)value;
+    for (int p = 0; p < q->points; p++) {
+        if (!ck_word("point") || !ck_tr_ll(&value, 0, (1 << q->declared) - 1)) { ck_reject("malformed point of a measure space"); return; }
+        q->bits[p] = (unsigned)value;
+        for (int m = 0; m < q->measures; m++) {
+            long long bottom = 1;
+            q->infinite[m][p] = (char)ck_word("inf");
+            q->mass[m][p] = ck_num_int(0);
+            if (q->infinite[m][p]) continue;
+            if (!ck_tr_ll(&value, 0, LLONG_MAX)) { ck_reject("a measure is a number at least zero, or inf"); return; }
+            if (*ck_cursor == '/') { ck_cursor++; if (!ck_tr_ll(&bottom, 1, LLONG_MAX)) { ck_reject("malformed measure of a point"); return; } }
+            q->mass[m][p] = ck_num_make(value, bottom);
+        }
+        if (!ck_tr_line()) { ck_reject("malformed point of a measure space"); return; }
+    }
+}
+
+/* Il certificato measure-space. */
+static CkAnswer ck_measure_space(const char **text, const char **why, long long steps, const CkExpected *expected) {
+    CkMsr *q = calloc(1, sizeof *q);
+    char *source = NULL;
+    CkLaWork work;
+    int truth = 0;
+    ck_begin(*text, steps);
+    ck_positive[0] = ck_nonzero[0] = '\0';
+    ck_unit_letter = 0;
+    work = (CkLaWork){(unsigned long long)ck_eval_limit, CK_ARENA_BYTES};
+    if (!q) { ck_unsupported("not enough memory for a statement about measures"); goto done; }
+    if (!ck_word("certificate") || !ck_word("measure-space") || !ck_tr_line() || !ck_word("version") || !ck_word("1") || !ck_tr_line() ||
+        !(source = ck_la_source_text(&work)) || !ck_word("answer") || (!(truth = ck_word("true")) && !ck_word("false")) || !ck_tr_line()) {
+        ck_reject("malformed certificate: the header of a statement about measures");
+        goto done;
+    }
+    q->in = (CkLaSource){.at = source, .domain = {.kind = 'Q'}, .work = &work};
+    const CkPbNode *body = ck_msr_statement(q);
+    if (!body) { if (ck_status == CK_ACCEPTED) ck_unsupported("the source is not a statement about measures"); goto done; }
+    q->sets = q->declared;
+    if (ck_word("closed") && ck_tr_line()) {
+        /* Con \forall ogni spazio la rende vera, con \exists nessuno. */
+        CkMsrGoal goal = {body, q->exists};
+        if (truth == q->exists) { ck_reject("the answer does not follow from the absence of a space"); goto done; }
+        ck_msr_open(q, &goal, 1);
+    } else if (ck_word("space")) {
+        ck_msr_space(q);
+        if (ck_status != CK_ACCEPTED) goto done;
+        if (truth != q->exists) { ck_reject("the answer does not follow from one space"); goto done; }
+        if (ck_msr_truth(q, body) != (truth ? 2 : 0) && ck_status == CK_ACCEPTED) ck_reject("the statement does not have the stated value in the space");
+    } else ck_reject("a statement about measures is closed or has a space");
+    if (ck_status == CK_ACCEPTED && (!ck_word("end") || !ck_tr_line())) ck_reject("the end of the statement about measures is missing");
+done:
+    if (ck_status == CK_ACCEPTED) ck_expect_theorem(expected, source, truth ? "true" : "false");
+    CkAnswer found = ck_status;
+    *why = ck_reason;
+    if (ck_cursor > *text) *text = ck_cursor;
+    ck_finish();
+    free(source);
+    free(q);
+    return found;
+}
+
+/* =============================================================================
  * 312. CONTROIMMAGINI DI SEMIRETTE: CONTROLLO DELLA DERIVAZIONE
  * =============================================================================
  *
@@ -174783,6 +175578,7 @@ static CkAnswer ck_check_request(const char **text,const char **why,long long st
     if (!strncmp(start, "certificate convergence", 23) && isspace((unsigned char)start[23])) return ck_convergence(text, why, steps, expected);
     if (!strncmp(start, "certificate composition", 23) && isspace((unsigned char)start[23])) return ck_composition(text, why, steps, expected);
     if (!strncmp(start, "certificate moment-mean", 23) && isspace((unsigned char)start[23])) return ck_moment_mean(text, why, steps, expected);
+    if (!strncmp(start, "certificate measure-space", 25) && isspace((unsigned char)start[25])) return ck_measure_space(text, why, steps, expected);
     if (!strncmp(start, "certificate power-mean", 22) && isspace((unsigned char)start[22])) return ck_power_mean(text, why, steps, expected);
     if (!strncmp(start, "certificate count-mean", 22) && isspace((unsigned char)start[22])) return ck_count_mean(text, why, steps, expected);
     static const char derivation[]="certificate cs-derive";
