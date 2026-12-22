@@ -574,6 +574,7 @@
  *   17cx. Analisi complessa
  *       17cx.1 test_complex_residues
  *       17cx.2 test_complex_paths
+ *       17cx.3 test_complex_real_integrals
  *   18. Il documento finale
  *       18.1 test_compact_steps
  *       18.2 test_function_study
@@ -1229,6 +1230,7 @@
  *       25.255 test_hole_certificates
  *       25.104 test_root_sum_certificates
  *       25.730 test_complex_value_certificates
+ *       25.731 test_complex_real_certificates
  *   26. I grafici
  *       26.1 test_plot
  *   27. Le fondamenta comuni
@@ -5449,6 +5451,7 @@ static int check_calculus(const char *path, int expected) {
         if (!gaussian && strncmp(verdict.certificate, "certificate derivative", 22) != 0 && strncmp(verdict.certificate, "certificate antiderivative", 26) != 0 &&
             strncmp(verdict.certificate, "certificate integral", 20) != 0 &&
             strncmp(verdict.certificate, "certificate primitive-integral\n", 31) != 0 &&
+            strncmp(verdict.certificate, "certificate complex-value\n", 26) != 0 &&
             strncmp(verdict.certificate, "certificate absolute-polynomial-integral\n", 41) != 0) {
             printf("  statement %d: a certificate of another kind\n", verdicts);
             silent++;
@@ -46058,6 +46061,22 @@ static int test_complex_paths(void) {
     const char *parts[] = {"\\frac{20}{3} + \\frac{8}{3}i", "\\frac{1}{2} + \\frac{1}{2}i", "\\frac{1}{3} + \\frac{4}{3}i", "-2\\pi i", "2 + i", "-1", NULL,
                            "4\\pi i", NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL};
     return test_checked_block("complex_paths", "certificate complex-value\n", "SSSSSSSSPPPPPFFFXXXX", parts);
+}
+
+/* -----------------------------------------------------------------------------
+ * 17cx.3 test_complex_real_integrals
+ * -----------------------------------------------------------------------------
+ *
+ * Integrali reali con i residui: 26 veri, 7 falsi, 3 che restano non dimostrati
+ * (due divergenti e una formula non definita per ogni valore della lettera), uno
+ * fuori dalla famiglia e tre richieste.
+ */
+static int test_complex_real_integrals(void) {
+    const char *parts[40] = {NULL};
+    parts[37] = "\\frac{\\pi}{12}";
+    parts[38] = "-\\pi e^{-2\\pi}";
+    parts[39] = "\\frac{\\pi^{3}}{8}";
+    return test_checked_block("complex_real_integrals", "certificate complex-value\n", "PPPPPPPPPPPPPPPPPPPPPPPPPPFFFFFFFNNNXSSS", parts);
 }
 
 #endif
@@ -257853,6 +257872,25 @@ static int test_matrix_locus_case_certificates(void) {
 /* Un certificato: body è ciò che segue la riga answer, senza end. */
 typedef struct { int accepted; const char *what, *source, *answer, *body; } ComplexValueCase;
 
+/* Fa controllare ogni certificato; 0 se le risposte sono tutte quelle attese. */
+static int complex_value_cases(const ComplexValueCase *cases, size_t count) {
+    int passed = 1;
+    for (size_t i = 0; i < count; i++) {
+        const ComplexValueCase *c = &cases[i];
+        char text[4096];
+        snprintf(text, sizeof text, "certificate complex-value\nversion 1\n");
+        expectation_entry(text, sizeof text, "source", c->source);
+        expectation_entry(text, sizeof text, "answer", c->answer);
+        size_t used = strlen(text);
+        snprintf(text + used, sizeof text - used, "%send\n", c->body);
+        const char *at = text, *why = NULL;
+        if ((ck_check(&at, &why, 2000000) == CK_ACCEPTED) == c->accepted) continue;
+        fprintf(stderr, "Unexpected complex value verdict for %s: %s\n", c->what, why ? why : "accepted");
+        passed = 0;
+    }
+    return passed ? 0 : 1;
+}
+
 static int test_complex_value_certificates(void) {
 #define CX_SIMPLE "\\oint_{|z|=3} \\frac{e^{z}}{z-2}\\,dz"
 #define CX_QUARTIC "\\oint_{|z-1|=1} \\frac{dz}{z^{4}+1}"
@@ -257940,21 +257978,85 @@ static int test_complex_value_certificates(void) {
 #undef CX_BRANCH
 #undef CX_LOG
 #undef CX_BAR_CIRCLE
-    int passed = 1;
-    for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
-        const ComplexValueCase *c = &cases[i];
-        char text[4096];
-        snprintf(text, sizeof text, "certificate complex-value\nversion 1\n");
-        expectation_entry(text, sizeof text, "source", c->source);
-        expectation_entry(text, sizeof text, "answer", c->answer);
-        size_t used = strlen(text);
-        snprintf(text + used, sizeof text - used, "%send\n", c->body);
-        const char *at = text, *why = NULL;
-        if ((ck_check(&at, &why, 2000000) == CK_ACCEPTED) == c->accepted) continue;
-        fprintf(stderr, "Unexpected complex value verdict for %s: %s\n", c->what, why ? why : "accepted");
-        passed = 0;
-    }
-    return passed ? 0 : 1;
+    return complex_value_cases(cases, sizeof cases / sizeof *cases);
+}
+
+/* -----------------------------------------------------------------------------
+ * 25.731 test_complex_real_certificates
+ * -----------------------------------------------------------------------------
+ *
+ * Certificati complex-value con integrali reali e ipotesi sulle lettere (capitoli
+ * 500 e 505 di checker.c). Sono respinti: un polo dimenticato o sull'intervallo, un
+ * valore principale dato per integrale, una simmetria che non c'è, la forma o la
+ * scala sbagliata, un esponente per cui l'integrale diverge, un caso mancante o
+ * dichiarato vuoto, un controesempio fuori dal dominio, dalle ipotesi o dal suo caso.
+ */
+static int test_complex_real_certificates(void) {
+    static const ComplexValueCase cases[] = {
+        {1, "a period", "\\int_{0}^{2\\pi} e^{\\cos t}\\cos(\\sin t)\\,dt", "2\\pi", "order 4\nreal 1 1 1\nroot 0\n"},
+        {1, "half of a period", "\\int_{0}^{\\pi} \\frac{1}{5+3\\cos t}\\,dt", "\\frac{\\pi}{4}", "order 4\nreal 1 2 3\nroot -3\nroot -\\frac{1}{3}\nroot 0\n"},
+        {1, "a letter in three cases", "\\forall r \\in (-1,1)\\ \\int_{0}^{2\\pi} \\frac{1-r^{2}}{1-2r\\cos t+r^{2}}\\,dt = 2\\pi", "true", "split 1\norder 4\nreal 1 1 3\nroot \\frac{1}{r}\nroot r\nroot 0\norder 4\nreal 1 1 1\nroot 0\norder 4\nreal 1 1 3\nroot \\frac{1}{r}\nroot r\nroot 0\n"},
+        {1, "the line", "\\int_{-\\infty}^{\\infty} \\frac{\\cos x}{x^{2}+1}\\,dx", "\\pi e^{-1}", "order 4\nreal 2 1 2\nroot i\nroot -i\n"},
+        {1, "a removable point on the line", "\\int_{-\\infty}^{\\infty} \\frac{\\sin x}{x}\\,dx", "\\pi", "order 4\nreal 2 1 1\nroot 0\n"},
+        {1, "a logarithm on the half-line", "\\int_{0}^{\\infty} \\frac{\\ln x}{x^{2}+4}\\,dx", "\\frac{\\pi\\ln 2}{4}", "order 4\nbranch 0 2i\nvalue \\ln 2+\\frac{\\pi}{2}i\nbranch 0 -2i\nvalue \\ln 2-\\frac{\\pi}{2}i\nreal 3 1 2\nroot 2i\nroot -2i\n"},
+        {1, "a power with a letter", "\\forall p \\in (0,1)\\ \\int_{0}^{\\infty} \\frac{x^{p-1}}{1+x}\\,dx = \\frac{\\pi}{\\sin(p\\pi)}", "true", "order 4\nbranch 0 -1\nvalue \\pi i\nreal 3 1 2\nroot 0\nroot -1\n"},
+        {1, "a power that agrees only for one letter value", "\\forall p \\in (0,1)\\ \\int_{0}^{\\infty} \\frac{x^{p-1}}{1+x}\\,dx = \\pi", "false", "order 4\nbranch 0 -1\nvalue \\pi i\nreal 3 1 2\nroot 0\nroot -1\nsample 1 4\n"},
+        {1, "a function of an exponential", "\\int_{0}^{\\infty} \\frac{1}{\\cosh x}\\,dx", "\\frac{\\pi}{2}", "order 4\nbranch 0 -1\nvalue \\pi i\nreal 4 2 2\nscale 2\nroot 0\nroot -1\n"},
+        {1, "a power times a function of an exponential", "\\int_{0}^{\\infty} \\frac{x}{\\sinh(\\pi x)}\\,dx", "\\frac{1}{4}", "order 4\nreal 4 2 2\nscale 2\\pi\nroot 0\nroot 1\n"},
+        {1, "a formula true for one sign only", "\\forall m \\in \\mathbb{R}\\ \\int_{-\\infty}^{\\infty} \\frac{\\cos(mx)}{x^{2}+1}\\,dx = \\pi e^{-m}", "false", "case 1 -1\norder 4\nreal 2 1 2\nroot i\nroot -i\nsample -3 2\n"},
+        {1, "hypotheses that separate the poles", "\\forall a,b \\in \\mathbb{R}^{+}\\ (a \\ne b \\implies \\int_{0}^{\\infty} \\frac{1}{(x^{2}+a^{2})(x^{2}+b^{2})}\\,dx = \\frac{\\pi}{2ab(a+b)})", "true", "order 4\nreal 2 2 4\nroot ai\nroot -ai\nroot bi\nroot -bi\n"},
+        {1, "a counterexample that satisfies the hypotheses", "\\forall a,b \\in \\mathbb{R}^{+}\\ (a \\ne b \\implies \\int_{0}^{\\infty} \\frac{1}{(x^{2}+a^{2})(x^{2}+b^{2})}\\,dx = \\frac{\\pi}{3})", "false", "order 4\nreal 2 2 4\nroot ai\nroot -ai\nroot bi\nroot -bi\nsample 1 1\nsample 2 1\n"},
+        {1, "an empty domain", "\\forall a \\in (1,0)\\ \\int_{0}^{\\infty} \\frac{1}{x^{2}+1}\\,dx = a", "true", "order 4\nvoid\n"},
+        {1, "a case outside the domain", "\\forall r \\in [0,1)\\ \\int_{0}^{2\\pi} \\frac{1-r^{2}}{1-2r\\cos t+r^{2}}\\,dt = 2\\pi", "true", "split 1\norder 4\nvoid\norder 4\nreal 1 1 1\nroot 0\norder 4\nreal 1 1 3\nroot \\frac{1}{r}\nroot r\nroot 0\n"},
+
+        {0, "half of the value", "\\int_{0}^{2\\pi} e^{\\cos t}\\cos(\\sin t)\\,dt", "\\pi", "order 4\nreal 1 1 1\nroot 0\n"},
+        {0, "a missing pole in the disc", "\\int_{0}^{\\pi} \\frac{1}{5+3\\cos t}\\,dt", "0", "order 4\nreal 1 2 2\nroot -3\nroot 0\n"},
+        {0, "a moved pole", "\\int_{0}^{\\pi} \\frac{1}{5+3\\cos t}\\,dt", "\\frac{\\pi}{4}", "order 4\nreal 1 2 3\nroot -3\nroot -\\frac{1}{2}\nroot 0\n"},
+        {0, "half of a period taken for a whole one", "\\int_{0}^{\\pi} \\frac{1}{5+3\\cos t}\\,dt", "\\frac{\\pi}{4}", "order 4\nreal 1 1 3\nroot -3\nroot -\\frac{1}{3}\nroot 0\n"},
+        {0, "half of a period without the symmetry", "\\int_{0}^{\\pi} \\frac{\\sin t}{5+3\\cos t}\\,dt", "0", "order 4\nreal 1 2 3\nroot -3\nroot -\\frac{1}{3}\nroot 0\n"},
+        {0, "an interval that is no period", "\\int_{0}^{1} \\cos t\\,dt", "0", "order 4\nreal 1 1 1\nroot 0\n"},
+        {0, "a pole on the period", "\\int_{0}^{2\\pi} \\frac{1}{1+\\cos t}\\,dt", "0", "order 4\nreal 1 1 2\nroot -1\nroot 0\n"},
+        {0, "half of the line without the symmetry", "\\int_{0}^{\\infty} \\frac{1}{x^{2}+2x+5}\\,dx", "\\frac{\\pi}{4}", "order 4\nreal 2 2 2\nroot -1+2i\nroot -1-2i\n"},
+        {0, "the principal value of a divergent integral", "\\int_{-\\infty}^{\\infty} \\frac{1}{x^{2}-1}\\,dx", "0", "order 4\nreal 2 1 2\nroot 1\nroot -1\n"},
+        {0, "a pole on the line in the cosine", "\\int_{-\\infty}^{\\infty} \\frac{\\cos x}{x}\\,dx", "0", "order 4\nreal 2 1 1\nroot 0\n"},
+        {0, "a principal value at infinity", "\\int_{-\\infty}^{\\infty} \\frac{x}{x^{2}+1}\\,dx", "0", "order 4\nreal 2 1 2\nroot i\nroot -i\n"},
+        {0, "a real exponential on the line", "\\int_{-\\infty}^{\\infty} \\frac{e^{x}}{x^{2}+1}\\,dx", "\\pi e^{i}", "order 4\nreal 2 1 2\nroot i\nroot -i\n"},
+        {0, "a missing pole above the line", "\\int_{-\\infty}^{\\infty} \\frac{\\cos x}{x^{2}+1}\\,dx", "0", "order 4\nreal 2 1 1\nroot -i\n"},
+        {0, "the half-line form on the line", "\\int_{-\\infty}^{\\infty} \\frac{\\cos x}{x^{2}+1}\\,dx", "\\pi e^{-1}", "order 4\nreal 3 1 2\nroot i\nroot -i\n"},
+        {0, "the line form on the half-line", "\\int_{0}^{\\infty} \\frac{\\cos x}{x^{2}+1}\\,dx", "\\pi e^{-1}", "order 4\nreal 2 1 2\nroot i\nroot -i\n"},
+        {0, "an unknown form", "\\int_{-\\infty}^{\\infty} \\frac{\\cos x}{x^{2}+1}\\,dx", "\\pi e^{-1}", "order 4\nreal 5 1 2\nroot i\nroot -i\n"},
+        {0, "an unknown part", "\\int_{-\\infty}^{\\infty} \\frac{\\cos x}{x^{2}+1}\\,dx", "\\pi e^{-1}", "order 4\nreal 2 3 2\nroot i\nroot -i\n"},
+        {0, "no data for a real integral", "\\int_{0}^{2\\pi} e^{\\cos t}\\cos(\\sin t)\\,dt", "2\\pi", "order 4\n"},
+        {0, "a logarithm of the next sheet", "\\int_{0}^{\\infty} \\frac{\\ln x}{x^{2}+4}\\,dx", "\\frac{\\pi\\ln 2}{4}", "order 4\nbranch 0 2i\nvalue \\ln 2+\\frac{\\pi}{2}i\nbranch 0 -2i\nvalue \\ln 2+\\frac{3\\pi}{2}i\nreal 3 1 2\nroot 2i\nroot -2i\n"},
+        {0, "a logarithm without its branch", "\\int_{0}^{\\infty} \\frac{\\ln x}{x^{2}+4}\\,dx", "\\frac{\\pi\\ln 2}{4}", "order 4\nbranch 0 2i\nvalue \\ln 2+\\frac{\\pi}{2}i\nreal 3 1 2\nroot 2i\nroot -2i\n"},
+        {0, "a pole on the half-line", "\\int_{0}^{\\infty} \\frac{\\sqrt{x}}{x^{2}-1}\\,dx", "\\frac{\\pi}{2}", "order 4\nbranch 0 -1\nvalue \\pi i\nreal 3 1 2\nroot 1\nroot -1\n"},
+        {0, "divergence at the end", "\\int_{0}^{\\infty} \\frac{1}{1+x}\\,dx", "0", "order 4\nbranch 0 -1\nvalue \\pi i\nreal 3 1 2\nroot 0\nroot -1\n"},
+        {0, "an exponent without a bound", "\\forall p \\in \\mathbb{R}^{+}\\ \\int_{0}^{\\infty} \\frac{x^{p-1}}{1+x}\\,dx = \\frac{\\pi}{\\sin(p\\pi)}", "true", "order 4\nbranch 0 -1\nvalue \\pi i\nreal 3 1 2\nroot 0\nroot -1\n"},
+        {0, "an exponent with a bound too large", "\\forall p \\in (0,2)\\ \\int_{0}^{\\infty} \\frac{x^{p-1}}{1+x}\\,dx = \\frac{\\pi}{\\sin(p\\pi)}", "true", "order 4\nbranch 0 -1\nvalue \\pi i\nreal 3 1 2\nroot 0\nroot -1\n"},
+        {0, "a true formula said to be false", "\\forall p \\in (0,1)\\ \\int_{0}^{\\infty} \\frac{x^{p-1}}{1+x}\\,dx = \\frac{\\pi}{\\sin(p\\pi)}", "false", "order 4\nbranch 0 -1\nvalue \\pi i\nreal 3 1 2\nroot 0\nroot -1\nsample 1 2\n"},
+        {0, "a point where the two sides agree", "\\forall p \\in (0,1)\\ \\int_{0}^{\\infty} \\frac{x^{p-1}}{1+x}\\,dx = \\pi", "false", "order 4\nbranch 0 -1\nvalue \\pi i\nreal 3 1 2\nroot 0\nroot -1\nsample 1 2\n"},
+        {0, "a point outside the interval", "\\forall p \\in (0,1)\\ \\int_{0}^{\\infty} \\frac{x^{p-1}}{1+x}\\,dx = \\pi", "false", "order 4\nbranch 0 -1\nvalue \\pi i\nreal 3 1 2\nroot 0\nroot -1\nsample 5 4\n"},
+        {0, "a false formula without a point", "\\forall p \\in (0,1)\\ \\int_{0}^{\\infty} \\frac{x^{p-1}}{1+x}\\,dx = \\pi", "false", "order 4\nbranch 0 -1\nvalue \\pi i\nreal 3 1 2\nroot 0\nroot -1\n"},
+        {0, "another scale", "\\int_{0}^{\\infty} \\frac{1}{\\cosh x}\\,dx", "\\frac{\\pi}{2}", "order 4\nbranch 0 -1\nvalue \\pi i\nreal 4 2 2\nscale 1\nroot 0\nroot -1\n"},
+        {0, "a negative scale", "\\int_{0}^{\\infty} \\frac{1}{\\cosh x}\\,dx", "\\frac{\\pi}{2}", "order 4\nbranch 0 -1\nvalue \\pi i\nreal 4 2 2\nscale -2\nroot 0\nroot -1\n"},
+        {0, "a missing scale", "\\int_{0}^{\\infty} \\frac{1}{\\cosh x}\\,dx", "\\frac{\\pi}{2}", "order 4\nbranch 0 -1\nvalue \\pi i\nreal 4 2 2\nroot 0\nroot -1\n"},
+        {0, "infinitely many poles next to a quadratic factor", "\\int_{0}^{\\infty} \\frac{1}{(4x^{2}+\\pi^{2})\\cosh x}\\,dx", "\\frac{\\ln 2}{2\\pi}", "order 4\nreal 2 2 2\nroot \\frac{\\pi i}{2}\nroot -\\frac{\\pi i}{2}\n"},
+        {0, "a letter that may be zero", "\\forall r \\in (-1,1)\\ \\int_{0}^{2\\pi} \\frac{1-r^{2}}{1-2r\\cos t+r^{2}}\\,dt = 2\\pi", "true", "order 4\nreal 1 1 3\nroot \\frac{1}{r}\nroot r\nroot 0\n"},
+        {0, "a missing case", "\\forall r \\in (-1,1)\\ \\int_{0}^{2\\pi} \\frac{1-r^{2}}{1-2r\\cos t+r^{2}}\\,dt = 2\\pi", "true", "split 1\norder 4\nreal 1 1 3\nroot \\frac{1}{r}\nroot r\nroot 0\norder 4\nreal 1 1 1\nroot 0\n"},
+        {0, "a case declared empty", "\\forall r \\in (-1,1)\\ \\int_{0}^{2\\pi} \\frac{1-r^{2}}{1-2r\\cos t+r^{2}}\\,dt = 2\\pi", "true", "split 1\norder 4\nreal 1 1 3\nroot \\frac{1}{r}\nroot r\nroot 0\norder 4\nvoid\norder 4\nreal 1 1 3\nroot \\frac{1}{r}\nroot r\nroot 0\n"},
+        {0, "a case of a letter that does not exist", "\\forall r \\in (-1,1)\\ \\int_{0}^{2\\pi} \\frac{1-r^{2}}{1-2r\\cos t+r^{2}}\\,dt = 2\\pi", "true", "split 2\norder 4\nreal 1 1 3\nroot \\frac{1}{r}\nroot r\nroot 0\norder 4\nreal 1 1 1\nroot 0\norder 4\nreal 1 1 3\nroot \\frac{1}{r}\nroot r\nroot 0\n"},
+        {0, "one case in place of all", "\\forall r \\in (-1,1)\\ \\int_{0}^{2\\pi} \\frac{1-r^{2}}{1-2r\\cos t+r^{2}}\\,dt = 2\\pi", "true", "case 1 1\norder 4\nreal 1 1 3\nroot \\frac{1}{r}\nroot r\nroot 0\n"},
+        {0, "a false formula said to be true in the other cases", "\\forall m \\in \\mathbb{R}\\ \\int_{-\\infty}^{\\infty} \\frac{\\cos(mx)}{x^{2}+1}\\,dx = \\pi e^{-m}", "true", "split 1\norder 4\nreal 2 1 2\nroot i\nroot -i\norder 4\nreal 2 1 2\nroot i\nroot -i\norder 4\nreal 2 1 2\nroot i\nroot -i\n"},
+        {0, "the case where the formula holds", "\\forall m \\in \\mathbb{R}\\ \\int_{-\\infty}^{\\infty} \\frac{\\cos(mx)}{x^{2}+1}\\,dx = \\pi e^{-m}", "false", "case 1 1\norder 4\nreal 2 1 2\nroot i\nroot -i\nsample 3 2\n"},
+        {0, "a point outside its case", "\\forall m \\in \\mathbb{R}\\ \\int_{-\\infty}^{\\infty} \\frac{\\cos(mx)}{x^{2}+1}\\,dx = \\pi e^{-m}", "false", "case 1 -1\norder 4\nreal 2 1 2\nroot i\nroot -i\nsample 3 2\n"},
+        {0, "poles that may coincide", "\\forall a,b \\in \\mathbb{R}^{+}\\ \\int_{0}^{\\infty} \\frac{1}{(x^{2}+a^{2})(x^{2}+b^{2})}\\,dx = \\frac{\\pi}{2ab(a+b)}", "true", "order 4\nreal 2 2 4\nroot ai\nroot -ai\nroot bi\nroot -bi\n"},
+        {0, "a point against the hypotheses", "\\forall a,b \\in \\mathbb{R}^{+}\\ (a \\ne b \\implies \\int_{0}^{\\infty} \\frac{1}{(x^{2}+a^{2})(x^{2}+b^{2})}\\,dx = \\frac{\\pi}{3})", "false", "order 4\nreal 2 2 4\nroot ai\nroot -ai\nroot bi\nroot -bi\nsample 1 1\nsample 1 1\n"},
+        {0, "a point where the hypotheses never hold", "\\forall a \\in \\mathbb{R}\\ (a > 1 \\land a < 0 \\implies \\int_{0}^{\\infty} \\frac{1}{x^{2}+1}\\,dx = 1)", "false", "order 4\nreal 2 2 2\nroot i\nroot -i\nsample 2 1\n"},
+        {0, "hypotheses that do hold declared empty", "\\forall a \\in (0,1)\\ \\int_{0}^{\\infty} \\frac{1}{x^{2}+1}\\,dx = a", "true", "order 4\nvoid\n"},
+        {0, "an empty domain said to give a false statement", "\\forall a \\in (1,0)\\ \\int_{0}^{\\infty} \\frac{1}{x^{2}+1}\\,dx = a", "false", "order 4\nvoid\n"},
+        {0, "a value from an empty case", "\\int_{0}^{\\infty} \\frac{1}{x^{2}+1}\\,dx", "0", "order 4\nvoid\n"},
+    };
+    return complex_value_cases(cases, sizeof cases / sizeof *cases);
 }
 
 #endif
@@ -274259,6 +274361,7 @@ static const Test tests[] = {
     {"linear_algebra/test_elementary_symmetric_systems", WITH_ENGINE, IN_ENGINE(test_elementary_symmetric_systems)},
     {"checker/test_polynomial_fiber_certificates", CHECKER_ONLY, IN_CHECKER(test_polynomial_fiber_certificates)},
     {"checker/test_complex_value_certificates", CHECKER_ONLY, IN_CHECKER(test_complex_value_certificates)},
+    {"checker/test_complex_real_certificates", CHECKER_ONLY, IN_CHECKER(test_complex_real_certificates)},
     {"checker/test_parameter_fiber_certificates", CHECKER_ONLY, IN_CHECKER(test_parameter_fiber_certificates)},
     {"checker/test_plane_section_certificates", CHECKER_ONLY, IN_CHECKER(test_plane_section_certificates)},
     {"checker/test_matrix_family_certificates", CHECKER_ONLY, IN_CHECKER(test_matrix_family_certificates)},
@@ -275545,6 +275648,7 @@ static const Test tests[] = {
     {"metric_spaces/test_metric_work_budget", WITH_ENGINE, IN_ENGINE(test_metric_work_budget)},
     {"complex_analysis/test_complex_residues", WITH_ENGINE, IN_ENGINE(test_complex_residues)},
     {"complex_analysis/test_complex_paths", WITH_ENGINE, IN_ENGINE(test_complex_paths)},
+    {"complex_analysis/test_complex_real_integrals", WITH_ENGINE, IN_ENGINE(test_complex_real_integrals)},
     {"output/test_compact_steps", WITH_ENGINE, IN_ENGINE(test_compact_steps)},
     {"output/test_function_study", WITH_ENGINE, IN_ENGINE(test_function_study)},
     {"output/test_graph_export", WITH_ENGINE, IN_ENGINE(test_graph_export)},

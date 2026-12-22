@@ -7588,6 +7588,59 @@ value depends on the convention, a differential in an exponent, and a letter nex
 \item $\displaystyle \forall t \in \mathbb{R}\ \lim_{\mathbb{C}\ni z\to 0} \frac{\sin tz}{z} = \sin t$
 \end{enumerate}
 
+% FILE: complex_real_integrals
+\subsection{Real integrals by residues}
+
+Definite integrals over a period, over the line and over the half-line, closed with the residue theorem: trigonometric
+quotients, Fourier integrals, powers and logarithms, quotients of exponentials, with real letters in an interval or under
+hypotheses. The first 26 are true and the next seven false: a changed constant, function or sign, or a formula that holds only for one sign of
+the letter. Then come two divergent integrals and a formula that is not defined for every value of its letter, which stay unproved,
+and an integrand with infinitely many poles and a quadratic factor, outside the family. The last three
+ask for a value. The test prints one verdict for each item.
+
+\begin{enumerate}
+\item $\displaystyle \int_{0}^{2\pi} e^{\cos t}\cos(\sin t)\,dt = 2\pi$
+\item $\displaystyle \int_{0}^{2\pi} e^{\cos t}\cos(\sin t)\cos t\,dt = \pi$
+\item $\displaystyle \int_{0}^{2\pi} \cos(\cos t)\cosh(\sin t)\,dt = 2\pi$
+\item $\displaystyle \int_{0}^{\pi} \frac{\cos(3t)}{5+3\cos t}\,dt = -\frac{\pi}{108}$
+\item $\displaystyle \int_{0}^{\frac{\pi}{2}} \frac{1}{1+\sin^{2}t}\,dt = \frac{\pi}{2\sqrt{2}}$
+\item $\displaystyle \forall r \in (-1,1)\ \int_{0}^{2\pi} \frac{1-r^{2}}{1-2r\cos t+r^{2}}\,dt = 2\pi$
+\item $\displaystyle \forall r \in [0,1)\ \int_{0}^{2\pi} \frac{1-r^{2}}{1-2r\cos t+r^{2}}\,dt = 2\pi$
+\item $\displaystyle \int_{-\infty}^{\infty} \frac{\cos(\pi x)}{x^{2}+4x+5}\,dx = \pi e^{-\pi}$
+\item $\displaystyle \forall m \in \mathbb{R}^{+}\ \int_{0}^{\infty} \frac{\cos(mx)}{(x^{2}+1)^{2}}\,dx = \frac{\pi e^{-m}(1+m)}{4}$
+\item $\displaystyle \forall m \in \mathbb{R}\ \int_{-\infty}^{\infty} \frac{\cos(mx)}{x^{2}+1}\,dx = \pi e^{-|m|}$
+\item $\displaystyle \int_{0}^{\infty} \frac{\sin^{2}x}{x^{2}}\,dx = \frac{\pi}{2}$
+\item $\displaystyle \int_{-\infty}^{\infty} \frac{\sin^{3}x}{x^{3}}\,dx = \frac{3\pi}{4}$
+\item $\displaystyle \int_{0}^{\infty} \frac{\cos(2\pi x)}{x^{4}+x^{2}+1}\,dx = -\frac{\pi}{2\sqrt{3}}e^{-\pi\sqrt{3}}$
+\item $\displaystyle \forall a,b \in \mathbb{R}\ (a > b \land b > 0 \implies \int_{-\infty}^{\infty} \frac{\cos x}{(x^{2}+a^{2})(x^{2}+b^{2})}\,dx = \frac{\pi}{a^{2}-b^{2}}\left(\frac{e^{-b}}{b}-\frac{e^{-a}}{a}\right))$
+\item $\displaystyle \forall a,b \in \mathbb{R}^{+}\ (a \ne b \implies \int_{0}^{\infty} \frac{1}{(x^{2}+a^{2})(x^{2}+b^{2})}\,dx = \frac{\pi}{2ab(a+b)})$
+\item $\displaystyle \forall \alpha \in (0,\pi)\ \int_{0}^{\infty} \frac{1}{x^{2}+2x\cos\alpha+1}\,dx = \frac{\alpha}{\sin\alpha}$
+\item $\displaystyle \int_{0}^{\infty} \frac{\ln x}{x^{2}+4}\,dx = \frac{\pi\ln 2}{4}$
+\item $\displaystyle \int_{0}^{\infty} \frac{(\ln x)^{2}}{x^{4}+1}\,dx = \frac{3\pi^{3}\sqrt{2}}{64}$
+\item $\displaystyle \int_{0}^{\infty} \frac{\ln x}{x^{2}-1}\,dx = \frac{\pi^{2}}{4}$
+\item $\displaystyle \forall a \in \mathbb{R}^{+}\ \int_{0}^{\infty} \frac{\ln x}{x^{2}+a^{2}}\,dx = \frac{\pi\ln a}{2a}$
+\item $\displaystyle \forall p \in (0,1)\ \int_{0}^{\infty} \frac{x^{p-1}}{1+x}\,dx = \frac{\pi}{\sin(p\pi)}$
+\item $\displaystyle \forall a \in \mathbb{R}^{+}\ \forall p \in (0,1)\ \int_{0}^{\infty} \frac{x^{p-1}}{x+a}\,dx = \frac{\pi a^{p-1}}{\sin(\pi p)}$
+\item $\displaystyle \forall p \in (-1,1)\ \int_{0}^{\infty} \frac{\cosh(px)}{\cosh x}\,dx = \frac{\pi}{2\cos\left(\frac{p\pi}{2}\right)}$
+\item $\displaystyle \int_{0}^{\infty} \frac{x}{\sinh(\pi x)}\,dx = \frac{1}{4}$
+\item $\displaystyle \forall a \in \mathbb{R}\ \int_{0}^{\infty} \frac{\cos(ax)}{\cosh x}\,dx = \frac{\pi}{2\cosh\left(\frac{a\pi}{2}\right)}$
+\item $\displaystyle \forall a \in (0,1)\ \int_{-\infty}^{\infty} \frac{e^{ax}}{(e^{x}+1)(e^{x}+2)}\,dx = \frac{\pi(1-2^{a-1})}{\sin(\pi a)}$
+\item $\displaystyle \int_{0}^{2\pi} e^{\cos t}\cos(\sin t)\,dt = \pi$
+\item $\displaystyle \forall p \in (0,1)\ \int_{0}^{\infty} \frac{x^{p-1}}{1+x}\,dx = \frac{\pi}{\sin(p)}$
+\item $\displaystyle \int_{-\infty}^{\infty} \frac{x\sin(\pi x)}{x^{2}+2x+5}\,dx = \pi e^{-2\pi}$
+\item $\displaystyle \int_{0}^{\infty} \frac{\ln x}{x^{2}+4}\,dx = \frac{\pi\ln 2}{2}$
+\item $\displaystyle \forall m \in \mathbb{R}\ \int_{-\infty}^{\infty} \frac{\cos(mx)}{x^{2}+1}\,dx = \pi e^{-m}$
+\item $\displaystyle \forall r \in (-1,1)\ \int_{0}^{2\pi} \frac{1}{1-2r\cos t+r^{2}}\,dt = 2\pi$
+\item $\displaystyle \forall m \in \mathbb{R}\ \int_{0}^{\infty} \frac{x\sin(mx)}{x^{2}+1}\,dx = \frac{\pi e^{-m}}{2}$
+\item $\displaystyle \forall m \in \mathbb{R}^{+}\ \int_{-\infty}^{\infty} \frac{\cos(mx)}{x}\,dx = 0$
+\item $\displaystyle \forall p \in \mathbb{R}\ \int_{0}^{\infty} \frac{x^{p-1}}{1+x}\,dx = \frac{\pi}{\sin(p\pi)}$
+\item $\displaystyle \forall a \in (0,2)\ \int_{-\infty}^{\infty} \frac{e^{ax}}{(e^{x}+1)(e^{x}+2)}\,dx = \frac{\pi(1-2^{a-1})}{\sin(\pi a)}$
+\item $\displaystyle \int_{0}^{\infty} \frac{1}{(4x^{2}+\pi^{2})\cosh x}\,dx = \frac{\ln 2}{2\pi}$
+\item $\displaystyle \int_{0}^{\pi} \frac{\cos(2t)}{5-4\cos t}\,dt$
+\item $\displaystyle \int_{-\infty}^{\infty} \frac{x\sin(\pi x)}{x^{2}+2x+5}\,dx$
+\item $\displaystyle \int_{0}^{\infty} \frac{(\ln x)^{2}}{x^{2}+1}\,dx$
+\end{enumerate}
+
 \section{derivatives}
 
 % FILE: book_derivatives

@@ -19730,7 +19730,7 @@ The version 1 **exponential-modes** certificate supplies one bit per component. 
 
 ## Functions of a complex variable
 
-Chapters 500–504 compute values that follow from expansions at a point and from the residue theorem. A formula is a value, which the program computes (`SOLVED`), or two values joined by `=` or `\ne` (`PROVED` or `FALSE`). At least one of these operators must appear in it:
+Chapters 500–505 compute values that follow from expansions at a point and from the residue theorem. A formula is a value, which the program computes (`SOLVED`), or two values joined by `=` or `\ne` (`PROVED` or `FALSE`). At least one of these operators must appear in it:
 
 | Written | Meaning |
 |---|---|
@@ -19740,6 +19740,7 @@ Chapters 500–504 compute values that follow from expansions at a point and fro
 | `\oint_{\|z-a\|=r} f\,dz` | the integral on the circle, once counterclockwise |
 | `\oint_{[v_1,\ldots,v_n]} f\,dz` | the integral on the closed polygon with these vertices, in this order |
 | `\int_{[v_1,\ldots,v_n]} f\,dz` | the integral on the open broken line |
+| `\int_{a}^{b} f\,dx` | the integral on a real interval, on `[0,\infty)` or on `(-\infty,\infty)`, with the shapes listed below |
 
 ```latex
 \oint_{|z|=3} \frac{e^{z}}{z-2}\,dz = 2\pi i e^{2}
@@ -19751,13 +19752,27 @@ Chapters 500–504 compute values that follow from expansions at a point and fro
 
 The first two give `PROVED by expansions and residues; certificate checked`, the others `SOLVED`, `PROVED` and `SOLVED`: `-\frac{7}{45}` and `8i`.
 
-- **Constants and letters.** `i` (or `\mathrm{i}`) and `e` are reserved. The other letters are quantified in front of the formula, over `\mathbb{R}` or `\mathbb{R}^{+}`. Rational numbers, `\pi`, roots, logarithms and roots of unity `e^{\frac{2\pi i}{n}}` combine freely.
+- **Constants and letters.** `i` (or `\mathrm{i}`) and `e` are reserved. The other letters are quantified in front of the formula, over `\mathbb{R}`, `\mathbb{R}^{+}` or an interval such as `(-1,1)` or `[0,\pi)`, whose ends may contain the letters before. Hypotheses stand in parentheses, `\forall a,b \in \mathbb{R}\ (a > b \land b > 0 \implies \ldots)`: comparisons, also chained, `|b| < a` and `a \ne b`. When the computation depends on the sign of a letter, it is repeated for the letter negative, zero and positive. Rational numbers, `\pi`, roots, logarithms and roots of unity `e^{\frac{2\pi i}{n}}` combine freely.
 - **Functions.** `e^{u}`, `\exp`, `\sin`, `\cos`, `\tan`, `\cot`, `\sec`, `\csc`, the hyperbolic ones, integer powers, and on constants also `\sqrt{u}`, `\sqrt[n]{u}`, `\ln`. `\overline{u}`, `|u|`, `\operatorname{Re}(u)` and `\operatorname{Im}(u)` may contain the variable inside an integral. An argument without parentheses follows the rule of the real functions: one factor with its power, and a number takes the letters and the `\pi` after it. A letter next to an argument that does not begin with a number, `\sin tz`, is refused: write `\sin(tz)` or `z\sin t`.
 - **Principal values.** `\sqrt[n]{u}`, a power with a fractional exponent and `\ln u` are principal values, with `-\pi < \operatorname{Im}(\ln u) \le \pi`. An odd root of a negative real number is refused, since books use it for the real root too.
 - **When the value exists.** Every zero of a denominator must be known in closed form, inside and outside the contour, and none may lie on the contour: then the verdict is `NOT PROVED: a singularity lies on the contour: the integral is not defined`. An integral along an open path needs an integrand without denominators that contain the variable. A residue, an order or a limit of a function that contains the conjugate of the variable is `UNSUPPORTED`. The limit at an essential singularity does not exist and gives `NOT PROVED`.
+- **Real integrals.** They are computed with residues when the methods for real functions have left the formula open. The integrand must have one of these shapes:
+  1. on a period, or on half or a quarter of it when the integrand is symmetric about the ends, a rational function of `\sin(kt)` and `\cos(kt)` times exponentials, sines and cosines of trigonometric polynomials;
+  2. on the line, a sum of terms `R(x)e^{i\omega x}` with `R` rational, written with sines, cosines or exponentials;
+  3. on `[0,\infty)`, a sum of terms `R(x)x^{s}(\ln x)^{j}`;
+  4. on the line, a function of `e^{\kappa x}` of the third shape, such as `\frac{\cosh(px)}{\cosh x}` or `\frac{x}{\sinh(\pi x)}`.
+
+  Shapes 2 and 4 also serve on `[0,\infty)` when the integrand is even. The integral must converge absolutely, or by Jordan's lemma for `\omega \ne 0`; a pole on the interval, or an end where convergence is not known for every value of the letters, gives `NOT PROVED`. Principal values are not computed.
+
+```latex
+\forall m \in \mathbb{R}\ \int_{-\infty}^{\infty} \frac{\cos(mx)}{x^{2}+1}\,dx = \pi e^{-|m|}
+\forall p \in (0,1)\ \int_{0}^{\infty} \frac{x^{p-1}}{1+x}\,dx = \frac{\pi}{\sin(p\pi)}
+\forall a,b \in \mathbb{R}^{+}\ (a \ne b \implies \int_{0}^{\infty} \frac{1}{(x^{2}+a^{2})(x^{2}+b^{2})}\,dx = \frac{\pi}{2ab(a+b)})
+```
+
 - **False statements.** Without letters the verdict gives the value of the left side; with letters also a point where the two sides differ: `FALSE: counterexample t = 3 (the left side is \sin\left(t\right)); certificate checked`.
 
-The version 1 `complex-value` certificate contains the formula, the answer, the order `N` of the roots of unity whose field contains the constants, a `branch` and its `value` for each principal root or logarithm of a number that is not a positive rational, and for each contour the zeros of the denominators: a `root`, or a `wave` with its `start` for the points `start` + 2πik/`wave`. A refutation with letters has one `sample` for each letter. Chapter 500 of `checker.c` reads the formula with its own reader, divides every denominator by the listed factors until a unit is left, so that no singularity is missing, places each point with respect to the contour, and computes the expansions and the sum of the residues again. It accepts a value only if the difference from its own is zero in the reduced form of the field.
+The version 1 `complex-value` certificate contains the formula, the answer, the order `N` of the roots of unity whose field contains the constants, a `branch` and its `value` for each principal root or logarithm of a number that is not a positive rational, and for each contour the zeros of the denominators: a `root`, or a `wave` with its `start` for the points `start` + 2πik/`wave`. A real integral has a line `real` with its shape, 1 to 4, the part of the period or of the line it covers (1, 2 or 4), the number of its points and then the points; shape 4 adds the `scale` κ. `split` L opens three blocks, for the letter number L negative, zero and positive, and `void` closes a block whose hypotheses contradict each other. A refutation with letters may restrict the signs with `case` lines, and has one `sample` for each letter that is not zero; the values must satisfy the domains and the hypotheses. Chapter 500 of `checker.c` reads the formula with its own reader, divides every denominator by the listed factors until a unit is left, so that no singularity is missing, places each point with respect to the contour, and computes the expansions and the sum of the residues again. It accepts a value only if the difference from its own is zero in the reduced form of the field.
 
 ## Dimensionless scalar statements in Physics
 

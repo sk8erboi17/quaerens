@@ -31,7 +31,7 @@ GREEK = ["alpha", "beta", "gamma", "delta", "varepsilon", "epsilon", "zeta", "et
 FUNCTIONS = {
     "sinh": cmath.sinh, "cosh": cmath.cosh, "tanh": cmath.tanh, "coth": lambda z: 1 / cmath.tanh(z), "sin": cmath.sin, "cos": cmath.cos,
     "tan": cmath.tan, "cot": lambda z: 1 / cmath.tan(z), "sec": lambda z: 1 / cmath.cos(z), "csc": lambda z: 1 / cmath.sin(z),
-    "ln": cmath.log, "log": cmath.log, "exp": cmath.exp, "Re": lambda z: complex(z.real), "Im": lambda z: complex(z.imag),
+    "ln": cmath.log, "log": cmath.log, "exp": cmath.exp, "arctan": cmath.atan, "Re": lambda z: complex(z.real), "Im": lambda z: complex(z.imag),
     "sech": lambda z: 1 / cmath.cosh(z), "csch": lambda z: 1 / cmath.sinh(z)}
 INFINITE = "infinite"
 
@@ -109,6 +109,19 @@ def small(f, a, power):
     raise Unknown("coefficient")
 
 
+# La cancellazione più forte dell'ultimo valore letto: con (a + b)/|a + b| = 10^{k} il
+# risultato in doppia precisione ha perso k cifre.
+LOSS = [1.0]
+
+
+def added(a, b):
+    v = a + b
+    size = abs(a) + abs(b)
+    if v and LOSS[0] * abs(v) < size < math.inf:
+        LOSS[0] = size / abs(v)
+    return v
+
+
 class Reader:
     """Lettore del LaTeX di un valore complesso: calcola mentre legge. env dà il
     valore delle lettere. Le regole sono quelle di INSTRUCTION.md, riscritte."""
@@ -143,7 +156,7 @@ class Reader:
         while self.peek() in ("+", "-") and not self.closed(d):
             s = -1 if self.peek() == "-" else 1
             self.at += 1
-            f = (lambda g, h, s: lambda e: g(e) + s * h(e))(f, self.product(d, bars), s)
+            f = (lambda g, h, s: lambda e: added(g(e), s * h(e)))(f, self.product(d, bars), s)
         return f
 
     def closed(self, d):
@@ -381,7 +394,17 @@ def read(text, env=None):
 def close(a, b, tolerance=1e-6):
     if math.inf in (a, b) or -math.inf in (a, b):
         return a == b
-    return abs(a - b) <= tolerance * (1 + abs(a) + abs(b))
+    if abs(a - b) <= tolerance * (1 + abs(a) + abs(b)):
+        return True
+    if LOSS[0] > 1e9:
+        raise Unknown("a value lost to cancellation")
+    return False
+
+
+def right_side(text, env=None):
+    """Il valore del secondo membro, contando solo le sue cancellazioni."""
+    LOSS[0] = 1.0
+    return read(text, env)
 
 
 def truth(statement):
@@ -400,7 +423,7 @@ def truth(statement):
     results = []
     for k in range(3 if letters else 1):
         env = {x: values[(k + j) % 3] for j, x in enumerate(letters)}
-        results.append(close(read(left, env), read(right, env)))
+        results.append(close(read(left, env), right_side(right, env)))
     return int(all(results) if equal else not any(results) if letters else not results[0])
 
 
@@ -635,13 +658,17 @@ def main():
                     print("LOST", statement, text[:200])
                 continue
             if verdict == "SOLVED":
-                value = field_answer(kept, statement)
+                # Un valore trovato da un altro capitolo ha un altro certificato.
+                value = field_answer(kept, statement) or text.rsplit(": ", 1)[-1]
                 right = attempt(read, statement)
-                got = attempt(read, value) if value else None
+                got = attempt(right_side, value) if value else None
                 if right is None or got is None:
                     tally["SUSPECT"] += 1
                     print("SUSPECT", statement, "=>", value, "oracle", right, got)
-                elif not close(right, got):
+                elif (same := attempt(close, right, got)) is None:
+                    tally["SUSPECT"] += 1
+                    print("SUSPECT", statement, "=>", value, "lost to cancellation")
+                elif not same:
                     tally["BUG"] += 1
                     print("BUG", statement, "=>", value, "oracle", right)
                 elif not args.file:

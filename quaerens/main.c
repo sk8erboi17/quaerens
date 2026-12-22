@@ -1374,6 +1374,7 @@
  *       esponenziali, con uguaglianza in forma ridotta e segno per intervalli.
  *  501. La lettura delle espressioni complesse e il loro valore.
  *  502. Singolarità, residui e integrali su un contorno.
+ *  505. Integrali reali con i residui.
  *  503. La scrittura di un valore complesso.
  *  504. Gli enunciati sui valori complessi.
  *  277. Il ponte dagli insiemi di soluzioni certificati ai "per ogni" e agli
@@ -329421,19 +329422,26 @@ static Verdict pu_prove(const Item *item) {
  * Il certificato complex-value porta N; il verificatore rifà tutti i conti con
  * il suo anello (capitolo 500 di checker.c). */
 enum {
-    CX_ATOMS = 9,         /* atomi: \pi, qualche logaritmo, le lettere, z e la coniugata */
+    CX_ATOMS = 12,        /* atomi: \pi, qualche logaritmo, le lettere, z e la coniugata */
     CX_FIELD = 48,        /* grado massimo di F su Q */
     CX_ORDER = 240,       /* N massimo, quello di unity_cyclotomic() */
     CX_BRANCHES = 24,     /* radici e logaritmi principali in una formula */
+    CX_FACTS = 12,        /* ipotesi sulle lettere */
     CX_LEVELS = 4,        /* precisioni: 64, 128, 256, 512 bit */
     CX_SERIES = 64,       /* termini di una serie: anche l'ordine massimo di uno zero */
     CX_WORK = 40000000    /* elementi allocati per una richiesta */
 };
 /* Perché un conto si ferma: serve un N più grande e si riparte, la richiesta non
  * è di questo capitolo, oppure un segno o un valore resta indeciso. */
-enum { CX_GO, CX_AGAIN, CX_LEAVE, CX_DOUBT };
-/* Le specie di atomo. */
-enum { CX_PI, CX_LOG, CX_REAL, CX_COMPLEX };
+enum { CX_GO, CX_AGAIN, CX_LEAVE, CX_DOUBT, CX_VOID };
+/* Le specie di atomo. CX_LOG è \ln p con p primo, CX_LOG_LETTER è \ln a con a una
+ * lettera positiva, che sta in prime come indice. */
+enum { CX_PI, CX_LOG, CX_REAL, CX_LOG_LETTER, CX_COMPLEX };
+/* Gli indici fissi: la variabile legata e la sua coniugata. Negli integrali reali
+ * il secondo posto è dell'angolo t di z = e^{it}, o del logaritmo t = \ln z. */
+enum { CX_VARIABLE = 1, CX_ANGLE = 2 };
+/* Il significato di e^{ct} con t = CX_ANGLE (500h). */
+enum { CX_STILL, CX_TURN, CX_POWER };
 
 typedef struct CxPoly CxPoly;
 /* Un termine c x^{e} e^{up}: c ha q->degree coordinate, up = NULL vale 0. */
@@ -329448,22 +329456,33 @@ typedef struct { Mb re, im; } CxBox;
 /* Un atomo. name è la lettera (i capitoli seguenti la leggono); mate è l'indice
  * del coniugato, l'atomo stesso se è reale; positive dice che la lettera vale
  * solo numeri > 0; prime è il p di \ln p; sample è il valore di prova di una
- * lettera quando si cerca un controesempio. */
-typedef struct { int kind, name, mate, positive; long long prime; Frac sample; } CxAtom;
+ * lettera quando si cerca un controesempio. low e high sono gli estremi del suo
+ * dominio (500g), NULL se manca; shut ha il bit 1 se low è compreso, 2 se lo è
+ * high; place è il posto della lettera fra quelle quantificate, da 1. zero dice che
+ * nel caso in esame la lettera vale 0. */
+typedef struct { int kind, name, mate, positive, shut, place, zero; long long prime; Frac sample; const CxPoly *low, *high; } CxAtom;
+/* Un'ipotesi sulle lettere: p > 0, p \ge 0 o p \ne 0. */
+enum { CX_MORE, CX_LEAST, CX_APART };
+typedef struct { int kind; CxPoly p; } CxFact;
 /* Una radice principale di indice index, o un logaritmo se index = 0: value è il
  * valore in of. Il certificato lo riporta. */
 typedef struct { int index; CxPoly of, value; } CxBranch;
 /* Lo stato di un tentativo con un N fissato. row ha N righe: \zeta^{k} nelle
  * coordinate di F. trace[k] è la traccia normalizzata di \zeta^{k}. turn sono gli
  * intervalli delle potenze di \zeta, NULL al livello non ancora usato. sampling
- * è 1 quando le lettere valgono sample. */
+ * è 1 quando le lettere valgono sample. fact sono le ipotesi sulle lettere. spin
+ * dice che cosa significa l'atomo CX_ANGLE negli esponenti (500h), logs che c'è il
+ * logaritmo di una lettera. split è la
+ * lettera su cui conviene distinguere i casi < 0, = 0, > 0, 0 se nessuna; letters
+ * conta le lettere quantificate; empty dice che le ipotesi si contraddicono. */
 typedef struct {
     const char *at, *why;
-    int stop, wanted, order, degree, atoms, sampling, branches;
+    int stop, wanted, order, degree, atoms, sampling, branches, facts, spin, logs, split, letters, empty;
     long long *row;
     Frac *trace;
     CxAtom atom[CX_ATOMS];
     CxBranch branch[CX_BRANCHES];
+    CxFact fact[CX_FACTS];
     CxBox *turn[CX_LEVELS];
     unsigned long long work;
 } Cx;
@@ -329751,6 +329770,37 @@ static const CxPoly *cx_fold(Cx *q, CxPoly up, Frac **c) {
     }
     return out->count ? out : NULL;
 }
+/* 500h. L'ANGOLO E IL LOGARITMO
+ *
+ * Con z = e^{it} l'esponenziale e^{int} è la potenza z^{n}, e serve n intero:
+ * altrimenti l'integrando non ha il periodo voluto. Con t = \ln z, z > 0, e^{ct} =
+ * z^{k}e^{(c-k)t}, con k la parte intera della componente razionale di c: così ogni
+ * potenza di z ha una sola scrittura. La stessa regola vale per una lettera a > 0
+ * e il suo \ln a. */
+static void cx_spin(Cx *q, CxTerm *t) {
+    CxTerm *to = cx_terms(q, (size_t)t->up->count);
+    CxPoly *up = cx_room(q, 1, sizeof *up);
+    if (!to || !up) return;
+    *up = (CxPoly){0, to};
+    for (int i = 0; i < t->up->count; i++) {
+        CxTerm s = t->up->term[i];
+        int atom = -1, plain = 1, turning = s.e[CX_ANGLE] && q->spin == CX_TURN;
+        for (int k = 0; k < q->atoms; k++) if (s.e[k]) { plain &= atom < 0 && s.e[k] == 1; atom = k; }
+        int base = atom < 0 || !plain ? -1 : atom == CX_ANGLE ? CX_VARIABLE : q->atom[atom].kind == CX_LOG_LETTER ? (int)q->atom[atom].prime : -1;
+        if (base >= 0 || turning) {
+            Frac *c = turning ? cx_field_mul(q, s.c, cx_turn(q, -q->order / 4)) : s.c, n;
+            if (!c) return;
+            if (!turning) n = frac_int(frac_floor(cx_trace(q, c)));
+            else if (base < 0 || !cx_field_rational(q, c, &n) || !frac_is_int(n)) { cx_halt(q, CX_LEAVE, "the integrand does not have the period of the integral"); return; }
+            if (frac_is_big(n) || frac_num(n) > 400 || frac_num(n) < -400) { cx_halt(q, CX_LEAVE, "an exponent is too large" RESOURCE_LIMIT(RESOURCE_DEGREE)); return; }
+            t->e[base] = (short)(t->e[base] + frac_num(n));
+            s.c = turning ? cx_field(q) : cx_field_add(q, s.c, cx_field_number(q, n), frac_int(-1));
+            if (!s.c) return;
+        }
+        if (!cx_field_zero(q, s.c)) to[up->count++] = s;
+    }
+    t->up = up->count ? up : NULL;
+}
 /* Il prodotto ab: gli esponenti di e si sommano e si riducono. */
 static CxPoly cx_product(Cx *q, CxPoly a, CxPoly b) {
     size_t n = (size_t)a.count * (size_t)b.count;
@@ -329766,6 +329816,7 @@ static CxPoly cx_product(Cx *q, CxPoly a, CxPoly b) {
             t[k].e[s] = (short)e;
         }
         t[k].up = !x->up ? y->up : !y->up ? x->up : cx_fold(q, cx_sum(q, *x->up, *y->up, frac_int(1)), &t[k].c);
+        if ((q->spin || q->logs) && t[k].up) cx_spin(q, &t[k]);
         if (!cx_live(q)) return (CxPoly){0, NULL};
     }
     return n == 1 ? (CxPoly){1, t} : cx_gather(q, t, k);
@@ -329784,6 +329835,7 @@ static CxPoly cx_exp(Cx *q, CxPoly up) {
     for (int i = 0; i < up.count; i++) if (up.term[i].up) { cx_halt(q, CX_LEAVE, "an exponential inside an exponential"); return up; }
     CxPoly p = cx_number(q, frac_int(1));
     if (p.count) p.term->up = cx_fold(q, up, &p.term->c);
+    if (p.count && (q->spin || q->logs) && p.term->up) cx_spin(q, p.term);
     return p;
 }
 /* Il coniugato: \zeta va in \zeta^{-1} e ogni lettera nel suo atomo coniugato. */
@@ -329808,6 +329860,7 @@ static CxPoly cx_reciprocal(Cx *q, CxPoly p) {
     out.term->c = cx_field_inverse(q, p.term->c);
     for (int k = 0; k < CX_ATOMS; k++) out.term->e[k] = (short)-p.term->e[k];
     if (p.term->up) out.term->up = cx_fold(q, cx_scale(q, *p.term->up, frac_int(-1)), &out.term->c);
+    if ((q->spin || q->logs) && out.term->up) cx_spin(q, out.term);
     return out;
 }
 /* Divide n per d con il termine di testa; 1 se il resto è zero, e il quoziente
@@ -329885,6 +329938,7 @@ static int cx_box(Cx *q, const CxPoly *p, int level, CxBox *out) {
             const CxAtom *a = &q->atom[k];
             if (a->kind == CX_PI) { if (!mf_pi(&base, bits)) return 0; }
             else if (a->kind == CX_LOG) { Mb x; mb_set_ll(&x, a->prime); if (mb_ln(&base, &x, bits) <= 0) return 0; }
+            else if (a->kind == CX_LOG_LETTER) { Mb x; if (!q->sampling || !cx_box_fraction(&x, q->atom[a->prime].sample, bits) || mb_ln(&base, &x, bits) <= 0) return 0; }
             else if (!q->sampling || a->kind == CX_COMPLEX || !cx_box_fraction(&base, a->sample, bits)) return 0;
             if (!mb_pow_int(&factor.re, &base, p->term[i].e[k], bits) || !cx_box_mul(&term, &term, &factor, bits)) return 0;
         }
@@ -329905,33 +329959,205 @@ static int cx_has_letter(const Cx *q, const CxTerm *t) {
     for (int i = 0; t->up && i < t->up->count; i++) if (cx_has_letter(q, &t->up->term[i])) return 1;
     return 0;
 }
+static int cx_sign(Cx *q, CxPoly p, int *sign);
+/* Il segno della lettera k. */
+static int cx_sign_atom(Cx *q, int k, int *sign) { return cx_sign(q, cx_atom(q, k), sign); }
+/* 1 se i termini a e b hanno le stesse lettere, fuori e dentro l'esponente: il loro
+ * rapporto è allora una costante. In *rest va la parte dell'esponente di b senza
+ * lettere. */
+static int cx_same_letters(Cx *q, const CxTerm *a, const CxTerm *b, CxPoly *rest) {
+    CxPoly part[2] = {{0, NULL}, {0, NULL}};
+    const CxTerm *t[2] = {a, b};
+    *rest = (CxPoly){0, NULL};
+    for (int k = 0; k < q->atoms; k++) if (q->atom[k].kind >= CX_REAL && a->e[k] != b->e[k]) return 0;
+    for (int side = 0; side < 2; side++) for (int i = 0; t[side]->up && i < t[side]->up->count; i++) {
+        CxPoly one = {1, &t[side]->up->term[i]};
+        if (cx_has_letter(q, one.term)) part[side] = cx_sum(q, part[side], one, frac_int(1));
+        else if (side) *rest = cx_sum(q, *rest, one, frac_int(1));
+    }
+    return cx_same(q, part[0], part[1]);
+}
+/* Il segno di p reale dai segni dei suoi termini, riuniti quando hanno le stesse
+ * lettere: se è lo stesso per tutti, per ogni valore delle lettere, è quello di p.
+ * Un esponenziale con esponente reale è positivo, una lettera positiva o una
+ * potenza pari non cambiano segno. Almeno un gruppo deve essere sempre diverso da
+ * zero. */
+static int cx_sign_terms(Cx *q, CxPoly p, int *sign) {
+    int common = 0, strict = 0;
+    unsigned char *used = cx_room(q, (size_t)p.count, 1);
+    if (!used) return 0;
+    memset(used, 0, (size_t)p.count);
+    for (int i = 0; i < p.count; i++) if (!used[i]) {
+        const CxTerm *t = &p.term[i];
+        int here = 0, sure = 1;
+        CxPoly group = {0, NULL}, rest;
+        for (int k = 0; k < q->atoms; k++) if (t->e[k] && q->atom[k].kind >= CX_REAL && !q->atom[k].positive) { sure = 0; if (t->e[k] % 2) return 0; }
+        for (int j = i; j < p.count; j++) if (!used[j] && cx_same_letters(q, t, &p.term[j], &rest)) {
+            CxTerm *one = cx_terms(q, 1);
+            if (!one) return 0;
+            used[j] = 1;
+            *one = p.term[j];
+            one->up = NULL;
+            for (int k = 0; k < q->atoms; k++) if (q->atom[k].kind >= CX_REAL) one->e[k] = 0;
+            group = cx_sum(q, group, rest.count ? cx_product(q, (CxPoly){1, one}, cx_exp(q, rest)) : (CxPoly){1, one}, frac_int(1));
+        }
+        if (t->up) {
+            CxPoly up = cx_bar(q, *t->up);
+            if (!cx_same(q, up, *t->up)) return 0;
+        }
+        for (int level = 0; !here && level < CX_LEVELS; level++) {
+            CxBox box;
+            if (!cx_box(q, &group, level, &box)) return 0;
+            here = mb_sign(&box.re);
+        }
+        if (!here || (common && here != common)) return 0;
+        common = here; strict |= sure;
+    }
+    *sign = common;
+    return strict;
+}
+/* Se il segno del solo termine p dipende da quello di una sola lettera, propone di
+ * distinguere i suoi tre casi (504). */
+static void cx_propose(Cx *q, CxPoly p) {
+    int doubtful = 0, sign;
+    for (int k = 0; p.count == 1 && k < q->atoms; k++) if (p.term->e[k] && q->atom[k].kind == CX_REAL && !q->atom[k].positive && !(cx_sign_atom(q, k, &sign) && sign)) {
+        if (doubtful) return;
+        doubtful = k;
+    }
+    if (doubtful && !q->sampling && !q->split) q->split = doubtful;
+}
+static CxPoly cx_ln_rational(Cx *q, Frac v);
+/* Confronta i due termini di p in modulo e in fase. Il rapporto r = -\frac{t_1}{t_0}
+ * è un termine solo, r = Ke^{v}, e p = 0 vuol dire r = 1. In *size va il segno di
+ * \ln|r| se è certo; ritorna 1 se r \ne 1 per ogni valore delle lettere. Se |r| = 1
+ * sempre, r = e^{2\pi iy} con y reale, e r \ne 1 quando y sta fra due interi
+ * consecutivi: è il caso di 1 - e^{2\pi is} con 0 < s < 1. */
+static int cx_pair(Cx *q, CxPoly p, int *size) {
+    Frac norm;
+    *size = 0;
+    CxPoly r = cx_product(q, cx_scale(q, (CxPoly){1, &p.term[1]}, frac_int(-1)), cx_reciprocal(q, (CxPoly){1, p.term}));
+    if (!cx_live(q) || r.count != 1) return 0;
+    for (int k = 0; k < q->atoms; k++) if (r.term->e[k]) return 0;
+    CxPoly square = cx_product(q, r, cx_bar(q, r));
+    if (!cx_live(q) || !cx_field_rational(q, square.term->c, &norm)) return 0;
+    CxPoly length = cx_ln_rational(q, norm);
+    if (square.term->up) length = cx_sum(q, length, *square.term->up, frac_int(1));
+    if (!cx_live(q)) return 0;
+    if (length.count) return cx_sign(q, length, size) && *size;
+    /* |r| = 1: c è una radice dell'unità \zeta^{k}, e l'esponente è immaginario. */
+    int turn = 0;
+    CxPoly c = cx_constant(q, r.term->c), y = {0, NULL};
+    while (turn < q->order && !cx_same(q, c, cx_constant(q, cx_turn(q, turn)))) turn++;
+    if (turn == q->order) return 0;
+    if (r.term->up) y = cx_product(q, cx_product(q, *r.term->up, cx_reciprocal(q, cx_atom(q, 0))), cx_constant(q, cx_field_mul(q, cx_turn(q, -q->order / 4), cx_field_number(q, frac_make(1, 2)))));
+    y = cx_sum(q, y, cx_number(q, frac_make(turn, q->order)), frac_int(1));
+    for (int n = -4; n <= 4 && cx_live(q); n++) {
+        int above, below;
+        if (cx_sign(q, cx_sum(q, y, cx_number(q, frac_int(n)), frac_int(-1)), &above) && above > 0 &&
+            cx_sign(q, cx_sum(q, cx_number(q, frac_int(n + 1)), y, frac_int(-1)), &below) && below > 0) return 1;
+    }
+    return 0;
+}
+
+/* 500g. LE LETTERE CON UN DOMINIO
+ *
+ * Il segno di 1 - r^{2} con 0 < r < 1 non si legge dai termini. Teacher: ogni r fra
+ * L e U si scrive in un modo solo come
+ *     r = \frac{L + Us}{1 + s},   s > 0,
+ * e r > L come r = L + s, r < U come r = U - s. Un polinomio in r, moltiplicato per
+ * una potenza di 1 + s, diventa un polinomio in s > 0: qui 1 + 2s. Se ora tutti i
+ * termini hanno lo stesso segno, il segno è dimostrato. Gli estremi compresi si
+ * provano a parte. Gli estremi possono contenere altre lettere, e allora si
+ * procede da quella che non compare negli estremi di nessuna. */
+/* p con l'atomo k sostituito da \frac{by}{over}, per over^{grado di p in k}. Nel
+ * caso over \ne 1 la lettera non deve stare in un esponente. */
+static int cx_exchange(Cx *q, CxPoly p, int k, CxPoly by, CxPoly over, CxPoly *out) {
+    int top = 0, plain = cx_same(q, over, cx_number(q, frac_int(1)));
+    for (int i = 0; i < p.count; i++) { if (p.term[i].e[k] < 0) return 0; if (p.term[i].e[k] > top) top = p.term[i].e[k]; }
+    *out = (CxPoly){0, NULL};
+    for (int i = 0; i < p.count && cx_live(q); i++) {
+        CxTerm *t = cx_terms(q, 1);
+        CxPoly up;
+        if (!t) return 0;
+        *t = p.term[i];
+        int e = t->e[k], inside = 0;
+        t->e[k] = 0; t->up = NULL;
+        CxPoly one = cx_product(q, cx_product(q, (CxPoly){1, t}, cx_power(q, by, e)), cx_power(q, over, top - e));
+        for (int j = 0; p.term[i].up && j < p.term[i].up->count; j++) inside |= p.term[i].up->term[j].e[k] != 0;
+        if (inside && !plain) return 0;
+        if (inside && !cx_exchange(q, *p.term[i].up, k, by, over, &up)) return 0;
+        if (p.term[i].up) one = cx_product(q, one, cx_exp(q, inside ? up : *p.term[i].up));
+        *out = cx_sum(q, *out, one, frac_int(1));
+    }
+    return cx_live(q);
+}
+/* 1 se l'atomo k compare in p. */
+static int cx_contains(const CxPoly *p, int k) {
+    for (int i = 0; p && i < p->count; i++) if (p->term[i].e[k] || cx_contains(p->term[i].up, k)) return 1;
+    return 0;
+}
+/* Il segno di p tolta una lettera con un dominio; 0 se non è certo. */
+static int cx_sign_domain(Cx *q, CxPoly p, int *sign) {
+    int k = 3, low = 0, found = 0;
+    for (; k < q->atoms; k++) if (q->atom[k].low || q->atom[k].high) {
+        int used = 0;
+        for (int j = 3; j < q->atoms; j++) if (j != k) used |= cx_contains(q->atom[j].low, k) || cx_contains(q->atom[j].high, k);
+        if (!used) break;
+    }
+    if (k == q->atoms) return 0;
+    static const CxPoly nothing = {0, NULL};
+    const CxAtom kept = q->atom[k];
+    CxAtom atom = kept;
+    if (!atom.low && atom.positive) atom.low = &nothing;
+    q->atom[k].low = q->atom[k].high = NULL;
+    q->atom[k].positive = 1;
+    if (!cx_contains(&p, k)) found = cx_sign(q, p, sign);
+    else {
+        CxPoly s = cx_atom(q, k), one = cx_number(q, frac_int(1)), over = one, by, moved;
+        /* Una potenza negativa della lettera passa sopra con un quadrato. */
+        for (int i = 0; i < p.count; i++) if (p.term[i].e[k] < low) low = p.term[i].e[k];
+        if (low) p = cx_product(q, p, cx_power(q, s, 2 * ((1 - low) / 2)));
+        if (atom.low && atom.high) { over = cx_sum(q, one, s, frac_int(1)); by = cx_sum(q, *atom.low, cx_product(q, *atom.high, s), frac_int(1)); }
+        else by = atom.low ? cx_sum(q, *atom.low, s, frac_int(1)) : cx_sum(q, *atom.high, s, frac_int(-1));
+        found = cx_exchange(q, p, k, by, over, &moved) && cx_sign(q, moved, sign) && *sign;
+        for (int end = 0; end < 2 && found; end++) if (atom.shut & (1 << end)) {
+            int here;
+            found = cx_exchange(q, p, k, end ? *atom.high : *atom.low, one, &moved) && cx_sign(q, moved, &here) && here == *sign;
+        }
+    }
+    q->atom[k] = kept;
+    return found && cx_live(q);
+}
+/* 1 se t è un atomo solo, con coefficiente 1. */
+static int cx_is_atom(Cx *q, const CxTerm *t) {
+    Frac c;
+    int powers = 0;
+    for (int k = 0; k < q->atoms; k++) powers += t->e[k] < 0 ? 2 : t->e[k];
+    return powers == 1 && !t->up && cx_field_rational(q, t->c, &c) && frac_same(c, frac_int(1));
+}
 /* Il segno di p quando è certo: 1 e il segno in *sign, 0 se non si sa. p deve
- * essere reale. Prima si guarda se tutti i termini hanno lo stesso segno per
- * ogni valore delle lettere: un esponenziale con esponente reale è positivo, una
- * lettera positiva o una potenza pari non cambiano segno. Poi gli intervalli. */
+ * essere reale. Prima i segni dei termini, poi due termini di segno opposto con il
+ * loro rapporto, poi i domini delle lettere; senza lettere, o con i loro campioni,
+ * gli intervalli. */
 static int cx_sign(Cx *q, CxPoly p, int *sign) {
     *sign = 0;
     if (!cx_live(q)) return 0;
     if (!p.count) return 1;
-    CxPoly bar = cx_bar(q, p);
-    if (!cx_same(q, p, bar)) return 0;
-    int letters = 0, common = 0, strict = 0;
-    for (int i = 0; i < p.count; i++) {
-        const CxTerm *t = &p.term[i];
-        letters |= cx_has_letter(q, t);
-        int here = 0, sure = 1;
-        for (int k = 0; k < q->atoms; k++) if (t->e[k] && q->atom[k].kind >= CX_REAL && !q->atom[k].positive) { sure = 0; if (t->e[k] % 2) here = 2; }
-        if (t->up) { CxPoly up = cx_bar(q, *t->up); if (!cx_same(q, up, *t->up)) here = 2; }
-        for (int level = 0; !here && level < CX_LEVELS; level++) {
-            CxBox box;
-            if (!cx_box_field(q, t->c, level, &box)) break;
-            here = mb_sign(&box.re);
-        }
-        if (!here || here == 2 || (i && here != common)) { common = 2; continue; }
-        if (common != 2) { common = here; strict |= sure; }
+    if (!cx_same(q, p, cx_bar(q, p))) return 0;
+    int letters = 0;
+    for (int i = 0; i < p.count; i++) letters |= cx_has_letter(q, &p.term[i]);
+    if (letters && !q->sampling) {
+        int size;
+        if (cx_sign_terms(q, p, sign)) return 1;
+        *sign = 0;
+        if (p.count == 2 && cx_pair(q, p, &size) && size && cx_sign_terms(q, (CxPoly){1, &p.term[size > 0]}, sign)) return 1;
+        *sign = 0;
+        if (cx_live(q) && cx_sign_domain(q, p, sign)) return 1;
+        /* La domanda sul segno della lettera stessa non è una proposta. */
+        if (p.count == 1 && !cx_is_atom(q, p.term)) cx_propose(q, p);
+        *sign = 0;
+        return 0;
     }
-    if (common != 2 && strict) { *sign = common; return 1; }
-    if (letters && !q->sampling) return 0;
     for (int level = 0; level < CX_LEVELS; level++) {
         CxBox box;
         if (!cx_box(q, &p, level, &box)) return 0;
@@ -329945,17 +330171,26 @@ static CxPoly cx_part(Cx *q, CxPoly p, int part) {
     return part ? cx_product(q, out, cx_constant(q, cx_turn(q, -q->order / 4))) : out;
 }
 /* 1 se p è certamente diverso da zero per ogni valore delle lettere. Un solo
- * termine lo è quando le sue lettere sono positive: gli esponenziali e i
- * coefficienti di F non si annullano mai. */
+ * termine lo è quando lo sono le sue lettere: gli esponenziali e i coefficienti di F
+ * non si annullano mai. Se una sola lettera può annullarsi, si propone di
+ * distinguere i casi del suo segno (split). */
 static int cx_nonzero(Cx *q, CxPoly p) {
+    int size, sign;
     if (!p.count || !cx_live(q)) return 0;
     if (p.count == 1) {
         int sure = 1;
-        for (int k = 0; k < q->atoms; k++) if (p.term->e[k] && q->atom[k].kind >= CX_REAL && !q->atom[k].positive) sure = 0;
-        if (sure) return 1;
+        for (int k = 0; k < q->atoms; k++) if (p.term->e[k] && q->atom[k].kind >= CX_REAL && !q->atom[k].positive && !(cx_sign_atom(q, k, &sign) && sign)) sure = 0;
+        if (!sure) cx_propose(q, p);
+        return sure && cx_live(q);
     }
-    for (int part = 0, sign; part < 2; part++) if (cx_sign(q, cx_part(q, p, part), &sign) && sign) return 1;
-    return 0;
+    /* L'ipotesi A \ne B dà un fattore non nullo; ai valori di prova non si applica,
+     * perché la devono ancora rispettare. */
+    for (int k = 0; k < q->facts && !q->sampling; k++) if (q->fact[k].kind == CX_APART) {
+        CxPoly s;
+        if (q->fact[k].p.count > 1 && cx_quotient(q, p, q->fact[k].p, &s) && cx_nonzero(q, s)) return 1;
+    }
+    for (int part = 0; part < 2; part++) if (cx_sign(q, cx_part(q, p, part), &sign) && sign) return 1;
+    return p.count == 2 && !q->sampling && cx_has_letter(q, &p.term[0]) + cx_has_letter(q, &p.term[1]) && cx_pair(q, p, &size);
 }
 
 /* 500e. LE FRAZIONI */
@@ -330001,11 +330236,13 @@ static CxValue cx_inverse(Cx *q, CxValue a) { return cx_make(q, a.d, a.n); }
 static CxValue cx_conjugate(Cx *q, CxValue a) { return cx_make(q, cx_bar(q, a.n), cx_bar(q, a.d)); }
 
 /* 500f. LOGARITMO E RADICI PRINCIPALI */
-/* L'atomo \ln p, aggiunto quando serve la prima volta. */
-static int cx_log_atom(Cx *q, long long p) {
-    for (int k = 0; k < q->atoms; k++) if (q->atom[k].kind == CX_LOG && q->atom[k].prime == p) return k;
+/* L'atomo \ln p, o \ln a con a la lettera di indice p, aggiunto quando serve la
+ * prima volta. */
+static int cx_log_atom(Cx *q, long long p, int kind) {
+    for (int k = 0; k < q->atoms; k++) if (q->atom[k].kind == kind && q->atom[k].prime == p) return k;
     if (q->atoms == CX_ATOMS) { cx_halt(q, CX_LEAVE, "too many different constants and letters" RESOURCE_LIMIT(RESOURCE_SIZE)); return 0; }
-    q->atom[q->atoms] = (CxAtom){.kind = CX_LOG, .prime = p, .mate = q->atoms};
+    q->atom[q->atoms] = (CxAtom){.kind = kind, .prime = p, .mate = q->atoms};
+    q->logs |= kind == CX_LOG_LETTER;
     return q->atoms++;
 }
 /* \ln v per un razionale v > 0: la somma degli esponenti dei suoi primi. */
@@ -330019,7 +330256,7 @@ static CxPoly cx_ln_rational(Cx *q, Frac v) {
             if (p * p > n) p = n;
             int e = 0;
             while (n % p == 0) { n /= p; e++; }
-            if (e) sum = cx_sum(q, sum, cx_atom(q, cx_log_atom(q, p)), frac_int(part ? -e : e));
+            if (e) sum = cx_sum(q, sum, cx_atom(q, cx_log_atom(q, p, CX_LOG)), frac_int(part ? -e : e));
         }
     }
     return sum;
@@ -330049,37 +330286,88 @@ static int cx_near(double x, long long most, Frac *out) {
     }
     return 0;
 }
+/* Prova un conto che può non riuscire: se si è fermato perché esce dalle
+ * costanti ammesse, il conto riparte e la risposta è 0. */
+static int cx_recover(Cx *q) {
+    if (q->stop == CX_LEAVE && !failure && q->work <= CX_WORK) { q->stop = CX_GO; q->why = NULL; }
+    return 0;
+}
+static int cx_principal(Cx *q, CxPoly v, Frac r, CxPoly *out);
+/* Una radice quadrata esatta della somma v, con uno dei due segni, se c'è: il primo
+ * termine s_0 è la radice del primo di v, e finché resta qualcosa di v - s^{2} il
+ * termine successivo è il primo del resto diviso per 2s_0. L'ordine dei termini è
+ * compatibile con il prodotto, quindi se la radice esiste si trova così. Vale anche
+ * per esponenziali: e^{2ix} - 2 + e^{-2ix} = (e^{ix} - e^{-ix})^{2}. */
+static int cx_exact_root(Cx *q, CxPoly v, CxPoly *out) {
+    CxPoly lead, s, rest = v;
+    CxTerm *t = cx_terms(q, 1);
+    if (!t || v.count < 3 || !cx_live(q)) return 0;
+    CxPoly first = cx_constant(q, v.term->c);
+    for (int k = 0; k < q->atoms; k++) if (v.term->e[k] % 2) return 0;
+    if (!first.count || !cx_principal(q, first, frac_make(1, 2), &lead) || lead.count != 1 || lead.term->up) return cx_recover(q);
+    *t = *lead.term;
+    for (int k = 0; k < q->atoms; k++) t->e[k] = (short)(t->e[k] + v.term->e[k] / 2);
+    s = (CxPoly){1, t};
+    if (v.term->up) s = cx_product(q, s, cx_exp(q, cx_scale(q, *v.term->up, frac_make(1, 2))));
+    CxPoly over = cx_reciprocal(q, cx_scale(q, s, frac_int(2)));
+    for (int turn = 0; turn <= v.count && cx_live(q); turn++) {
+        rest = cx_sum(q, v, cx_product(q, s, s), frac_int(-1));
+        if (!rest.count) { *out = s; return cx_live(q); }
+        s = cx_sum(q, s, cx_product(q, (CxPoly){1, rest.term}, over), frac_int(1));
+    }
+    return 0;
+}
 /* Il logaritmo principale, \ln|v| + i\arg v con \arg v in (-\pi, \pi], di un
- * termine c e^{u} con u reale e |c|^2 razionale. L'argomento si propone in
- * doppia precisione come multiplo di \pi, poi c e^{-i\arg} deve risultare
- * esattamente reale e positivo. */
+ * termine c e^{u + iy} con u e y reali e |c|^2 razionale. L'argomento di c si propone
+ * in doppia precisione come multiplo di \pi, poi c e^{-i\arg} deve risultare
+ * esattamente reale e positivo; con y si cerca il giro che porta in (-\pi, \pi]. */
 static int cx_log(Cx *q, CxPoly v, CxPoly *out) {
     Frac square, turn;
     double re, im;
     if (!cx_live(q)) return 0;
     if (v.count != 1) return cx_halt(q, CX_LEAVE, "a logarithm outside the supported constants");
-    CxPoly c = cx_constant(q, v.term->c), size = {0, NULL};
-    for (int k = 0; k < q->atoms; k++) if (v.term->e[k]) return cx_halt(q, CX_LEAVE, "a logarithm outside the supported constants");
+    CxPoly c = cx_constant(q, v.term->c), size = {0, NULL}, turned = {0, NULL}, letters = {0, NULL};
+    for (int k = 0; k < q->atoms; k++) if (v.term->e[k]) {
+        /* \ln(ca^{n}) = \ln c + n\ln a per a > 0. */
+        int known;
+        if (q->atom[k].kind != CX_REAL) return cx_halt(q, CX_LEAVE, "a logarithm outside the supported constants");
+        if (!cx_sign_atom(q, k, &known)) { cx_propose(q, cx_scale(q, v, frac_int(2))); return cx_halt(q, CX_DOUBT, "the sign of a letter under a root or a logarithm is not known"); }
+        if (known <= 0) return cx_halt(q, CX_LEAVE, "a logarithm outside the supported constants");
+        letters = cx_sum(q, letters, cx_atom(q, cx_log_atom(q, k, CX_LOG_LETTER)), frac_int(v.term->e[k]));
+    }
     if (v.term->up) {
-        size = *v.term->up;
-        if (!cx_same(q, cx_bar(q, size), size)) return cx_halt(q, CX_LEAVE, "a logarithm outside the supported constants");
+        size = cx_part(q, *v.term->up, 0);
+        turned = cx_part(q, *v.term->up, 1);
     }
     Frac *norm = cx_field_mul(q, v.term->c, cx_field_bar(q, v.term->c));
     if (!norm || !cx_field_rational(q, norm, &square)) return cx_halt(q, CX_LEAVE, "a logarithm outside the supported constants");
     if (!cx_guess(q, c, &re, &im) || !cx_near((im < 0 ? -1 : 1) * gm_degrees(tr_dabs(im), re) / 180, 120, &turn))
         return cx_halt(q, CX_LEAVE, "a logarithm whose argument is not a rational multiple of \\pi");
-    CxPoly angle = cx_product(q, cx_scale(q, cx_atom(q, 0), turn), cx_unit(q));
+    CxPoly pi = cx_atom(q, 0), angle = cx_product(q, cx_scale(q, pi, turn), cx_unit(q));
     CxPoly length = cx_product(q, c, cx_exp(q, cx_scale(q, angle, frac_int(-1))));
     int sign;
     if (!cx_live(q)) return 0;
     if (length.count != 1 || !cx_same(q, length, cx_bar(q, length)) || !cx_sign(q, length, &sign) || sign <= 0)
         return cx_halt(q, CX_LEAVE, "a logarithm whose argument is not a rational multiple of \\pi");
-    *out = cx_sum(q, cx_sum(q, cx_scale(q, cx_ln_rational(q, square), frac_make(1, 2)), angle, frac_int(1)), size, frac_int(1));
+    if (turned.count) {
+        int found = 0;
+        turned = cx_sum(q, turned, cx_scale(q, pi, turn), frac_int(1));
+        for (int k = -1; k <= 1 && !found && cx_live(q); k++) {
+            int above, below;
+            CxPoly y = cx_sum(q, turned, pi, frac_int(2 * k));
+            if (!cx_sign(q, cx_sum(q, y, pi, frac_int(1)), &above) || above <= 0 || !cx_sign(q, cx_sum(q, pi, y, frac_int(-1)), &below) || below < 0) continue;
+            angle = cx_product(q, y, cx_unit(q));
+            found = 1;
+        }
+        if (!found) return cx_halt(q, CX_DOUBT, "the argument of a number under a root or a logarithm is not known");
+    }
+    *out = cx_sum(q, cx_sum(q, cx_sum(q, cx_scale(q, cx_ln_rational(q, square), frac_make(1, 2)), angle, frac_int(1)), size, frac_int(1)), letters, frac_int(1));
     return cx_live(q);
 }
 static int cx_square_root(Cx *q, CxPoly v, CxPoly *out);
-/* La potenza principale v^{r} = e^{r\ln v}. Le lettere positive a esponente
- * divisibile escono dalla radice: (a^{2})^{1/2} = a per a > 0. */
+/* La potenza principale v^{r} = e^{r\ln v}. Le lettere escono dalla radice con il
+ * loro modulo, |a|^{nr}, e lasciano dentro il segno (-1)^{n} se a < 0: (a^{2})^{1/2}
+ * = a per a > 0, -a per a < 0. */
 static int cx_principal(Cx *q, CxPoly v, Frac r, CxPoly *out) {
     if (!v.count) { *out = v; return frac_sign(r) > 0 || cx_halt(q, CX_LEAVE, "a power of zero"); }
     CxPoly letters = cx_number(q, frac_int(1)), log;
@@ -330089,9 +330377,18 @@ static int cx_principal(Cx *q, CxPoly v, Frac r, CxPoly *out) {
         *t = *v.term;
         for (int k = 0; k < q->atoms; k++) if (t->e[k]) {
             Frac e = frac_mul(r, frac_int(t->e[k]));
-            if ((q->atom[k].kind != CX_PI && !q->atom[k].positive) || !frac_is_int(e)) return cx_halt(q, CX_LEAVE, "a root outside the supported constants");
-            letters.term->e[k] = (short)frac_num(e);
+            int kind = q->atom[k].kind, known = 1;
+            if (kind != CX_PI && kind != CX_REAL) return cx_halt(q, CX_LEAVE, "a root outside the supported constants");
+            if (kind == CX_REAL && !cx_sign_atom(q, k, &known)) { cx_propose(q, cx_scale(q, (CxPoly){1, v.term}, frac_int(2))); return cx_halt(q, CX_DOUBT, "the sign of a letter under a root or a logarithm is not known"); }
+            if (!known || (!frac_is_int(e) && (kind == CX_PI || known < 0))) return cx_halt(q, CX_LEAVE, "a root outside the supported constants");
+            if (known < 0 && t->e[k] % 2) t->c = cx_field_add(q, cx_field(q), t->c, frac_int(-1));
+            if (!frac_is_int(e)) letters = cx_product(q, letters, cx_exp(q, cx_scale(q, cx_atom(q, cx_log_atom(q, k, CX_LOG_LETTER)), e)));
+            else {
+                letters = cx_scale(q, letters, frac_int(known < 0 && frac_num(e) % 2 ? -1 : 1));
+                if (letters.count) letters.term->e[k] = (short)(letters.term->e[k] + frac_num(e));
+            }
             t->e[k] = 0;
+            if (!cx_live(q) || !t->c) return 0;
         }
         v = (CxPoly){1, t};
     }
@@ -330116,7 +330413,13 @@ static int cx_square_root(Cx *q, CxPoly v, CxPoly *out) {
     int real = !y.count, sign = 0;
     if (cx_field_rational(q, c, &r)) return 0;
     if (real) {
-        if (!cx_sign(q, v, &sign) || sign <= 0) return 0;
+        if (!cx_sign(q, v, &sign) || !sign) return 0;
+        /* v < 0: \sqrt{v} = i\sqrt{-v}. */
+        if (sign < 0) {
+            if (!cx_square_root(q, cx_scale(q, v, frac_int(-1)), out)) return 0;
+            *out = cx_product(q, *out, cx_unit(q));
+            return cx_live(q);
+        }
         r = cx_trace(q, c);
         Frac *rest = cx_field_add(q, c, cx_field_number(q, r), frac_int(-1)), *square = cx_field_mul(q, rest, rest);
         if (!square || !cx_field_rational(q, square, &s)) return 0;
@@ -330152,19 +330455,19 @@ static int cx_square_root(Cx *q, CxPoly v, CxPoly *out) {
  *
  *     \oint_{|z-a|=r} f\,dz,  \oint_{[v_1,\ldots,v_n]} f\,dz,  \int_{[v_1,\ldots,v_n]} f\,dz,
  *     \operatorname{Res}_{z=a}(f),  \operatorname{ord}_{z=a}(f),
- *     \lim_{\mathbb{C}\ni z\to a} f.
+ *     \lim_{\mathbb{C}\ni z\to a} f,  \int_{a}^{b} f\,dx.
  *
  * La lettura non decide nulla: un segno che non conosce ferma il conto. */
 enum {
     CXN_NUMBER, CXN_NAME, CXN_ADD, CXN_SUB, CXN_MUL, CXN_OVER, CXN_POWER, CXN_ROOT, CXN_BAR, CXN_MODULUS, CXN_RE, CXN_IM,
     CXN_SIN, CXN_COS, CXN_TAN, CXN_COT, CXN_SEC, CXN_CSC, CXN_SINH, CXN_COSH, CXN_TANH, CXN_COTH, CXN_SECH, CXN_CSCH, CXN_LN,
-    CXN_INFINITY, CXN_CIRCLE, CXN_POLYGON, CXN_PATH, CXN_RESIDUE, CXN_ZERO_ORDER, CXN_LIMIT
+    CXN_INFINITY, CXN_CIRCLE, CXN_POLYGON, CXN_PATH, CXN_RESIDUE, CXN_ZERO_ORDER, CXN_LIMIT, CXN_REAL
 };
 /* Le lettere speciali: hanno un nome proprio, fuori dai codici delle lettere. */
 enum { CX_NAME_PI = 1, CX_NAME_E = 2, CX_NAME_I = 3 };
 /* Un nodo dell'albero. name è la lettera di CXN_NAME, o la variabile legata dei
- * nodi con una variabile propria; per questi body è la funzione, a il punto o il
- * centro, b il raggio, list i count vertici, e value il valore, calcolato appena
+ * nodi con una variabile propria; per questi body è la funzione, a il punto, il
+ * centro o l'estremo inferiore, b il raggio o l'estremo superiore, list i count vertici, e value il valore, calcolato appena
  * il nodo è letto: così i dati del certificato seguono l'ordine del testo.
  * infinite è 1 per un valore \infty o +\infty, -1 per -\infty. L'indice di una
  * radice sta in number. */
@@ -330333,16 +330636,26 @@ static int cx_bind(CxText *t, int name) {
     t->bound[t->bounds++] = name;
     return 1;
 }
-/* L'integrale curvilineo dopo \oint o \int. La circonferenza |z - a| = r si
+/* Un estremo senza graffe: una cifra, una lettera o \infty. */
+static CxNode *cx_read_primary(CxText *t);
+static CxNode *cx_read_mark(CxText *t) {
+    cx_blank(t->q);
+    return isdigit((unsigned char)*t->q->at) ? cx_number_node(t->q, frac_int(*t->q->at++ - '0')) : cx_read_primary(t);
+}
+/* L'integrale dopo \oint o \int. La circonferenza |z - a| = r si
  * percorre una volta in verso antiorario; il poligono [v_1, ..., v_n] da v_1 a
  * v_n e, con \oint, di nuovo a v_1. */
 static CxNode *cx_read_contour(CxText *t, int closed_path) {
     Cx *q = t->q;
     const CxNode *items[16];
     CxNode *n = cx_node(q, CXN_CIRCLE, NULL, NULL);
-    if (!n || !cx_expect(q, "_") || !cx_expect(q, "{")) return NULL;
+    if (!n || !cx_expect(q, "_")) return NULL;
+    /* \int_0^{1}: un estremo di un solo segno può non avere le graffe. */
+    int short_end = !closed_path && !cx_ahead(q, "{");
+    if (!short_end && !cx_expect(q, "{")) return NULL;
     const char *body = NULL;
-    if (cx_take(q, "[")) {
+    if (short_end) { n->kind = CXN_REAL; n->a = cx_read_mark(t); }
+    else if (cx_take(q, "[")) {
         n->kind = closed_path ? CXN_POLYGON : CXN_PATH;
         do {
             if (n->count == 16) { cx_halt(q, CX_LEAVE, "too many vertices" RESOURCE_LIMIT(RESOURCE_SIZE)); return NULL; }
@@ -330351,8 +330664,8 @@ static CxNode *cx_read_contour(CxText *t, int closed_path) {
         if (!cx_expect(q, "]") || !(n->list = cx_room(q, (size_t)n->count, sizeof *n->list))) return NULL;
         memcpy(n->list, items, (size_t)n->count * sizeof *items);
     } else if (!closed_path) {
-        cx_halt(q, CX_LEAVE, "a path is written \\int_{[v_1,\\ldots,v_n]}");
-        return NULL;
+        n->kind = CXN_REAL;
+        n->a = cx_read_sum(t);
     } else {
         /* |z| = r oppure |z - a| = r: la variabile è la prima lettera. */
         if (!cx_expect(q, "|") || !cx_bind(t, n->name = cx_letter(q))) return NULL;
@@ -330366,14 +330679,24 @@ static CxNode *cx_read_contour(CxText *t, int closed_path) {
         n->b = cx_read_sum(t);
         t->bounds--;
     }
-    if (!cx_expect(q, "}")) return NULL;
+    if (!short_end && !cx_expect(q, "}")) return NULL;
+    if (n->kind == CXN_REAL) {
+        if (!cx_expect(q, "^")) return NULL;
+        n->b = cx_ahead(q, "{") ? cx_read_group(t) : cx_read_mark(t);
+        if (!n->b) return NULL;
+    }
     body = q->at;
-    /* La variabile di un poligono si conosce solo dal dz in fondo: si cerca il
-     * primo d seguito da una lettera non dichiarata, fuori dai comandi. */
+    /* La variabile di un poligono o di un integrale reale si conosce solo dal dz in
+     * fondo: si cerca il primo d seguito da una lettera non dichiarata, fuori dai
+     * comandi. */
     if (n->kind != CXN_CIRCLE) {
         for (const char *p = body; *p && !n->name; p++) {
             if (*p == '\\') { while (isalpha((unsigned char)p[1])) p++; continue; }
-            if (*p == 'd' && isalpha((unsigned char)p[1]) && cx_named(q, p[1]) < 0 && cx_named(q, 'd') < 0) n->name = (unsigned char)p[1];
+            if (*p != 'd' || cx_named(q, 'd') >= 0) continue;
+            q->at = p + 1;
+            int name = cx_letter(q);
+            if (name && cx_named(q, name) < 0) n->name = name;
+            q->at = body;
         }
     }
     if (!cx_bind(t, n->name)) return NULL;
@@ -330578,20 +330901,38 @@ static CxValue cx_reverse(Cx *q, CxValue v) {
     return cx_inverse(q, v);
 }
 /* La radice principale di indice n di v, o il logaritmo principale se n = 0. Se v
- * non è un razionale positivo il valore si annota, perché il certificato lo porti
+ * non è un razionale positivo, anche per lettere positive, il valore si annota, perché il certificato lo porti
  * al verificatore, che lo controlla senza cercarlo. */
 static CxPoly cx_branch(Cx *q, CxPoly v, int n) {
     Frac r;
     CxPoly out = v;
     if (!cx_live(q) || (!v.count && n)) return v;
-    int rational = v.count == 1 && !v.term->up && cx_field_rational(q, v.term->c, &r);
-    for (int k = 0; rational && k < q->atoms; k++) if (v.term->e[k]) rational = 0;
+    int rational = v.count == 1 && !v.term->up && cx_field_rational(q, v.term->c, &r), sign;
+    for (int k = 0; rational && k < q->atoms; k++) if (v.term->e[k] && (q->atom[k].kind != CX_REAL || !cx_sign_atom(q, k, &sign) || sign <= 0)) rational = 0;
     if (rational && frac_sign(r) < 0 && n % 2) { cx_halt(q, CX_LEAVE, "an odd root of a negative number can be the real root or the principal value: write the one intended"); return v; }
     if (!(n ? cx_principal(q, v, frac_make(1, n), &out) : cx_log(q, v, &out)) || (rational && frac_sign(r) > 0)) return out;
     for (int k = 0; k < q->branches; k++) if (q->branch[k].index == n && cx_same(q, q->branch[k].of, v)) return out;
     if (q->branches == CX_BRANCHES) { cx_halt(q, CX_LEAVE, "too many roots and logarithms" RESOURCE_LIMIT(RESOURCE_SIZE)); return out; }
     q->branch[q->branches++] = (CxBranch){n, v, out};
     return out;
+}
+/* \ln(cx^{k}) = \ln c + kt per c > 0 e x > 0, dove t = \ln x è l'atomo CX_ANGLE. */
+static CxPoly cx_logarithm(Cx *q, CxPoly v) {
+    int k = v.count == 1 ? v.term->e[CX_VARIABLE] : 0, sign;
+    CxPoly c = v, t = cx_scale(q, cx_atom(q, CX_ANGLE), frac_int(k));
+    if (!cx_live(q)) return v;
+    if (v.count == 1) {
+        CxTerm *one = cx_terms(q, 1);
+        if (!one) return v;
+        *one = *v.term;
+        one->e[CX_VARIABLE] = 0;
+        c = (CxPoly){1, one};
+    }
+    if (v.count != 1 || cx_contains(&c, CX_VARIABLE) || cx_contains(&c, CX_ANGLE) || !cx_sign(q, c, &sign) || sign <= 0) {
+        cx_halt(q, CX_LEAVE, "a logarithm or a power of the variable outside the supported forms");
+        return v;
+    }
+    return cx_sum(q, cx_branch(q, c, 0), t, frac_int(1));
 }
 /* v^{e}: un esponente intero sull'anello, e^{e} con la base di Nepero, un
  * esponente qualsiasi solo su una costante, con il valore principale. */
@@ -330611,6 +330952,7 @@ static CxValue cx_raise(Cx *q, CxValue v, CxValue e) {
         return cx_make(q, cx_power(q, v.n, k), cx_power(q, v.d, k));
     }
     if (!cx_is_whole(q, v)) { cx_halt(q, CX_LEAVE, "a power outside the supported constants"); return v; }
+    if (q->spin == CX_POWER && cx_contains(&v.n, CX_VARIABLE)) return cx_exponential(q, cx_mul(q, e, cx_whole(q, cx_logarithm(q, v.n))));
     for (int i = 0; i < v.n.count; i++) for (int k = 0; k < q->atoms; k++)
         if (v.n.term[i].e[k] && q->atom[k].kind == CX_COMPLEX) { cx_halt(q, CX_LEAVE, "a power with several branches"); return v; }
     if (!rational) return cx_exponential(q, cx_mul(q, e, cx_whole(q, cx_branch(q, v.n, 0))));
@@ -330634,7 +330976,7 @@ static CxValue cx_eval(Cx *q, const CxNode *n, const CxPlace *place) {
         if (n->name == CX_NAME_I) return cx_whole(q, cx_unit(q));
         if (n->name == CX_NAME_E) return cx_exponential(q, one);
         if (cx_named(q, n->name) < 0) { cx_halt(q, CX_LEAVE, "a letter is not declared"); return one; }
-        return cx_whole(q, cx_atom(q, cx_named(q, n->name)));
+        return q->atom[cx_named(q, n->name)].zero ? cx_rational(q, frac_int(0)) : cx_whole(q, cx_atom(q, cx_named(q, n->name)));
     case CXN_BAR:
         for (const CxPlace *p = place; p; p = p->outer) if (n->a && n->a->kind == CXN_NAME && p->name == n->a->name) {
             if (!p->known) cx_halt(q, CX_LEAVE, "the function contains the conjugate of the variable: it is not holomorphic");
@@ -330671,7 +331013,7 @@ static CxValue cx_eval(Cx *q, const CxNode *n, const CxPlace *place) {
     case CXN_LN: {
         CxValue v = cx_eval(q, n->a, place);
         if (cx_live(q) && !cx_is_whole(q, v)) cx_halt(q, CX_LEAVE, "a logarithm outside the supported constants");
-        return cx_whole(q, cx_branch(q, v.n, 0));
+        return cx_whole(q, q->spin == CX_POWER && cx_contains(&v.n, CX_VARIABLE) ? cx_logarithm(q, v.n) : cx_branch(q, v.n, 0));
     }
     case CXN_RE: case CXN_IM: case CXN_MODULUS: {
         CxValue v = cx_eval(q, n->a, place), bar = cx_eval(q, cx_node(q, CXN_BAR, n->a, NULL), place);
@@ -330731,7 +331073,7 @@ static CxValue cx_eval(Cx *q, const CxNode *n, const CxPlace *place) {
  *
  * La proposta delle radici usa la doppia precisione; ognuna si verifica in modo
  * esatto, e il verificatore rifà la divisione dei denominatori per conto suo. */
-enum { CX_ROOTS = 48, CX_POINTS = 96, CX_VERTICES = 16, CX_DEGREE = 60, CX_VARIABLE = 1 };
+enum { CX_ROOTS = 48, CX_POINTS = 96, CX_VERTICES = 16, CX_DEGREE = 60 };
 /* Un fattore di un denominatore: z - at, oppure e^{rate z} - at se wave. */
 typedef struct { int wave; CxPoly at, rate; } CxRoot;
 typedef struct { int count; CxRoot root[CX_ROOTS]; } CxRoots;
@@ -330948,12 +331290,6 @@ static int cx_order_at(Cx *q, CxPoly n, CxPoly d, int *out, int *infinite) {
 }
 
 /* 502b. LE RADICI DEI DENOMINATORI */
-/* Prova un conto che può non riuscire: se si è fermato perché esce dalle
- * costanti ammesse, il conto riparte e la risposta è 0. */
-static int cx_recover(Cx *q) {
-    if (q->stop == CX_LEAVE && !failure && q->work <= CX_WORK) { q->stop = CX_GO; q->why = NULL; }
-    return 0;
-}
 /* Aggiunge un fattore alla lista, se non c'è già. */
 static int cx_add_root(Cx *q, CxRoots *r, CxRoot root) {
     for (int k = 0; k < r->count; k++)
@@ -331109,7 +331445,7 @@ static int cx_solve(Cx *q, CxPoly *c, int n, CxRoots *r) {
         if (!cx_nonzero(q, c[n])) return cx_halt(q, CX_DOUBT, "a leading coefficient is not known to be different from zero");
         if (n == 2) {
             CxPoly disc = cx_sum(q, cx_product(q, c[1], c[1]), cx_product(q, c[2], c[0]), frac_int(-4));
-            if (disc.count && !cx_principal(q, disc, frac_make(1, 2), &s)) return 0;
+            if (disc.count && !cx_exact_root(q, disc, &s) && !cx_principal(q, disc, frac_make(1, 2), &s)) return 0;
         }
         for (int sign = -1; sign <= 1; sign += 2) {
             CxValue v = cx_mul(q, cx_whole(q, cx_sum(q, cx_scale(q, c[n - 1], frac_int(-1)), s, frac_int(sign))), half);
@@ -331156,56 +331492,70 @@ static int cx_solve(Cx *q, CxPoly *c, int n, CxRoots *r) {
     if (n > 2) return cx_halt(q, CX_LEAVE, "the zeros of a denominator are not known in closed form");
     return cx_solve(q, s, n, r);
 }
-/* Aggiunge a r i fattori di p: le radici in z se nessun esponente contiene la
- * variabile, altrimenti quelle in E = e^{\kappa z}. */
-static int cx_factor(Cx *q, CxPoly p, CxRoots *r) {
+/* Scrive p, senza potenze della variabile fuori dagli esponenti, come E^{h}(e[0] +
+ * e[1]E + ... + e[*n]E^{*n}) con E = e^{\kappa z}: \kappa, in *step, divide tutte le
+ * differenze dei tassi. */
+static int cx_wave_polynomial(Cx *q, CxPoly p, CxPoly *step, CxPoly *e, int *n) {
     CxPoly c[CX_DEGREE + 1], rate[CX_DEGREE + 1];
-    int waves = 0, single = 1, low = cx_lowest(&p) < 0 ? cx_lowest(&p) : 0, n = 0;
+    Frac ratio[CX_DEGREE + 1];
+    long long common = 1, least = 0;
+    int waves = 0;
     CxClass k;
-    CxPoly first = {0, NULL}, with, without;
-    if (!p.count) return cx_halt(q, CX_LEAVE, "a denominator is zero");
-    for (int j = 0; j <= CX_DEGREE; j++) c[j] = (CxPoly){0, NULL};
     unsigned char *used = cx_flags(q, &p);
-    /* (z + 1)e^{z}: un solo esponente non ha zeri e si trascura. */
+    while (used && cx_next_class(q, &p, used, &k)) {
+        if (waves > CX_DEGREE) return cx_halt(q, CX_LEAVE, "too many exponentials in a denominator" RESOURCE_LIMIT(RESOURCE_SIZE));
+        if (k.power) return cx_halt(q, CX_LEAVE, "a denominator mixes powers and exponentials of the variable");
+        for (int i = 0; i < k.up.count; i++) if (k.up.term[i].e[CX_VARIABLE] != 1) return cx_halt(q, CX_LEAVE, "a denominator has an exponential of a power of the variable");
+        c[waves] = k.coefficient;
+        rate[waves++] = cx_lift(q, k.up, -1);
+    }
+    if (!cx_live(q)) return 0;
+    /* I tassi devono essere multipli interi di uno solo. */
+    *step = cx_sum(q, rate[1], rate[0], frac_int(-1));
+    for (int j = 0; j < waves; j++) {
+        CxValue v = cx_make(q, cx_sum(q, rate[j], rate[0], frac_int(-1)), *step);
+        Frac *value = cx_live(q) && cx_is_whole(q, v) ? cx_plain(q, v.n) : NULL;
+        if (!value || !cx_field_rational(q, value, &ratio[j]) || frac_is_big(ratio[j])) return cx_halt(q, CX_LEAVE, "a denominator has exponentials without a common rate");
+        common = common / (long long)gcd128(common, frac_den(ratio[j])) * frac_den(ratio[j]);
+        if (common > CX_DEGREE) return cx_halt(q, CX_LEAVE, "a denominator has exponentials without a common rate");
+    }
+    for (int j = 0; j < waves; j++) { long long at = frac_num(frac_mul(ratio[j], frac_int(common))); if (at < least) least = at; }
+    for (int j = 0; j <= CX_DEGREE; j++) e[j] = (CxPoly){0, NULL};
+    *n = 0;
+    for (int j = 0; j < waves; j++) {
+        long long at = frac_num(frac_mul(ratio[j], frac_int(common))) - least;
+        if (at > CX_DEGREE) return cx_halt(q, CX_LEAVE, "a denominator of too large a degree" RESOURCE_LIMIT(RESOURCE_DEGREE));
+        e[at] = c[j];
+        if (at > *n) *n = (int)at;
+    }
+    *step = cx_scale(q, *step, frac_make(1, common));
+    return cx_live(q);
+}
+/* 1 se tutti i termini di p hanno lo stesso esponente nella variabile. */
+static int cx_one_wave(Cx *q, CxPoly p) {
+    CxPoly first = {0, NULL}, with, without;
     for (int i = 0; i < p.count; i++) {
         cx_split(q, p.term[i].up, &with, &without);
         if (!i) first = with;
-        else single &= cx_same(q, first, with);
+        else if (!cx_same(q, first, with)) return 0;
     }
-    if (!single) {
-        while (used && cx_next_class(q, &p, used, &k)) {
-            if (waves > CX_DEGREE) return cx_halt(q, CX_LEAVE, "too many exponentials in a denominator" RESOURCE_LIMIT(RESOURCE_SIZE));
-            if (k.power) return cx_halt(q, CX_LEAVE, "a denominator mixes powers and exponentials of the variable");
-            for (int i = 0; i < k.up.count; i++) if (k.up.term[i].e[CX_VARIABLE] != 1) return cx_halt(q, CX_LEAVE, "a denominator has an exponential of a power of the variable");
-            c[waves] = k.coefficient;
-            rate[waves++] = cx_lift(q, k.up, -1);
-        }
-        if (!cx_live(q) || waves < 2) return cx_live(q);
-        /* I tassi devono essere multipli interi di uno solo. */
-        CxPoly step = cx_sum(q, rate[1], rate[0], frac_int(-1)), e[CX_DEGREE + 1];
-        Frac ratio[CX_DEGREE + 1];
-        long long common = 1, least = 0;
-        for (int j = 0; j < waves; j++) {
-            CxValue v = cx_make(q, cx_sum(q, rate[j], rate[0], frac_int(-1)), step);
-            Frac *value = cx_live(q) && cx_is_whole(q, v) ? cx_plain(q, v.n) : NULL;
-            if (!value || !cx_field_rational(q, value, &ratio[j]) || frac_is_big(ratio[j])) return cx_halt(q, CX_LEAVE, "a denominator has exponentials without a common rate");
-            common = common / (long long)gcd128(common, frac_den(ratio[j])) * frac_den(ratio[j]);
-            if (common > CX_DEGREE) return cx_halt(q, CX_LEAVE, "a denominator has exponentials without a common rate");
-        }
-        for (int j = 0; j < waves; j++) { long long at = frac_num(frac_mul(ratio[j], frac_int(common))); if (at < least) least = at; }
-        for (int j = 0; j <= CX_DEGREE; j++) e[j] = (CxPoly){0, NULL};
-        for (int j = 0; j < waves; j++) {
-            long long at = frac_num(frac_mul(ratio[j], frac_int(common))) - least;
-            if (at > CX_DEGREE) return cx_halt(q, CX_LEAVE, "a denominator of too large a degree" RESOURCE_LIMIT(RESOURCE_DEGREE));
-            e[at] = c[j];
-            if (at > n) n = (int)at;
-        }
+    return 1;
+}
+/* Aggiunge a r i fattori di p: le radici in z se gli esponenti con la variabile
+ * sono uno solo, che non si annulla mai, altrimenti quelle in E = e^{\kappa z}. */
+static int cx_factor(Cx *q, CxPoly p, CxRoots *r) {
+    CxPoly c[CX_DEGREE + 1], step;
+    int low = cx_lowest(&p) < 0 ? cx_lowest(&p) : 0, n = 0;
+    CxClass k;
+    if (!p.count) return cx_halt(q, CX_LEAVE, "a denominator is zero");
+    if (!cx_one_wave(q, p)) {
         CxRoots y = {.count = 0};
-        if (!cx_solve(q, e, n, &y)) return 0;
-        step = cx_scale(q, step, frac_make(1, common));
+        if (!cx_wave_polynomial(q, p, &step, c, &n) || !cx_solve(q, c, n, &y)) return 0;
         for (int j = 0; j < y.count; j++) if (!cx_add_root(q, r, (CxRoot){1, y.root[j].at, step})) return 0;
         return cx_live(q);
     }
+    for (int j = 0; j <= CX_DEGREE; j++) c[j] = (CxPoly){0, NULL};
+    unsigned char *used = cx_flags(q, &p);
     while (used && cx_next_class(q, &p, used, &k)) {
         if (k.power - low > CX_DEGREE) return cx_halt(q, CX_LEAVE, "a denominator of too large a degree" RESOURCE_LIMIT(RESOURCE_DEGREE));
         c[k.power - low] = k.coefficient;
@@ -331262,7 +331612,10 @@ static int cx_denominators(Cx *q, const CxNode *n, const CxPlace *place, int bot
 static CxPoly cx_pairing(Cx *q, CxPoly a, CxPoly b) { return cx_product(q, cx_bar(q, a), b); }
 /* Il segno del numero reale p; se non si sa, il conto si ferma. */
 static int cx_certain_sign(Cx *q, CxPoly p, int *sign) {
-    return cx_sign(q, p, sign) || (cx_live(q) && cx_halt(q, CX_DOUBT, "the position of a singularity is not known"));
+    if (cx_sign(q, p, sign)) return 1;
+    if (!cx_live(q)) return 0;
+    cx_propose(q, p);
+    return cx_halt(q, CX_DOUBT, "the position of a singularity is not known");
 }
 /* Quante volte il contorno gira intorno a p. Un punto sul contorno ferma il conto. */
 static int cx_turns(Cx *q, const CxContour *c, CxPoly p, int *turns) {
@@ -331453,6 +331806,386 @@ static CxValue cx_contour_integral(Cx *q, const CxNode *n, CxContour *c, CxRoots
 }
 
 /* =============================================================================
+ * 505. INTEGRALI REALI CON I RESIDUI
+ * =============================================================================
+ *
+ * A che cosa serve. Molti integrali definiti non hanno una primitiva elementare e
+ * hanno però un valore in forma chiusa: \int_{0}^{2\pi} e^{\cos t}\cos(\sin t)\,dt =
+ * 2\pi. Il valore viene da un cammino chiuso nel piano complesso. Tre famiglie.
+ *
+ * 505a. UN PERIODO. L'integrando è una funzione di e^{it} e l'intervallo [A, B] è un
+ * periodo, mezzo periodo o un quarto. Con L = B - A e t = A + \frac{mL}{2\pi}\tau,
+ * z = e^{i\tau}, l'integrando diventa F(z), e se m = 1
+ *     \int_A^B f\,dt = \frac{L}{2\pi i}\oint_{|z|=1}\frac{F(z)}{z}\,dz = L\sum_{|a|<1}\operatorname{Res}_{z=a}\frac{F(z)}{z}.
+ * Per m = 2 serve f(2A - t) = f(t), cioè F(1/z) = F(z): allora [A, B] è metà del
+ * periodo [A, A + 2L]; per m = 4 serve anche la simmetria rispetto a B, dove z = i:
+ * F(-1/z) = F(z). La formula resta la stessa. I termini con e^{P(1/z)}, P polinomio,
+ * hanno in 0 una singolarità essenziale: con z \to 1/z l'integrale sulla
+ * circonferenza non cambia, e l'esponente diventa e^{P(z)}.
+ *
+ * 505b. TUTTA LA RETTA, CON OSCILLAZIONI. f = \sum_\omega R_\omega(x)e^{i\omega x} con R_\omega
+ * razionali e f senza poli sulla retta. La retta si sposta poco sotto l'asse reale,
+ * dove f è ancora olomorfa e i singoli R_\omega non hanno più poli; poi i termini con
+ * \omega \ge 0 si chiudono in alto e gli altri in basso:
+ *     \int_{-\infty}^{\infty} f\,dx = 2\pi i\Bigl(\sum_{\omega\ge0}\sum_{\operatorname{Im}a\ge0} - \sum_{\omega<0}\sum_{\operatorname{Im}a<0}\Bigr)\operatorname{Res}_{x=a}(R_\omega e^{i\omega x}).
+ * Il contributo dell'arco tende a zero se R_0 ha grado \le -2 e le altre R_\omega grado
+ * \le -1 (lemma di Jordan). Così \frac{\sin x}{x}, che ha uno zero nel suo
+ * denominatore ma non un polo, non è un caso a parte.
+ *
+ * 505c. LA SEMIRETTA, CON POTENZE E LOGARITMI. f = \sum R(x)x^{s}(\ln x)^{j}. Sia \log z il
+ * logaritmo con argomento in (-\varepsilon, 2\pi - \varepsilon), e P un polinomio con
+ *     P(\ell) - e^{2\pi is}P(\ell + 2\pi i) = \ell^{j}.
+ * La funzione R(z)z^{s}P(\log z) sui due bordi della semiretta di argomento
+ * -\varepsilon differisce proprio per R z^{s}(\log z)^{j}: chiudendo con una
+ * circonferenza grande e una piccola,
+ *     \int_0^\infty R(x)x^{s}(\ln x)^{j}\,dx = 2\pi i\sum_{a\ne0}\operatorname{Res}_{z=a}\bigl(R(z)z^{s}P(\log z)\bigr),
+ * con 0 \le \arg a < 2\pi. I due archi spariscono se, contando le potenze, R x^{s} è
+ * o(1/x) all'infinito e l'integrale converge in 0. Se s è intero P ha grado j + 1 ed
+ * è un polinomio di Bernoulli; altrimenti ha grado j, con 1 - e^{2\pi is} \ne 0 al
+ * denominatore. I poli sulla semiretta reale positiva entrano nella somma con
+ * argomento 0, e f deve esservi regolare: per questo la semiretta si è ruotata.
+ *
+ * 505d. GLI ESPONENZIALI REALI. Se il denominatore è un polinomio in E = e^{\kappa x},
+ * \kappa > 0, la sostituzione u = e^{\kappa x} porta la retta sulla semiretta:
+ * x = \frac{\ln u}{\kappa}, dx = \frac{du}{\kappa u}, e si torna a 505c. Una funzione pari su
+ * [0, \infty) vale metà della retta.
+ *
+ * Il valore di un integrale improprio è il limite dei valori sugli intervalli
+ * finiti, separatamente ai due estremi. */
+enum { CX_FORM_CIRCLE = 1, CX_FORM_LINE, CX_FORM_POWER, CX_FORM_WAVE };
+/* Come si è calcolato un integrale reale. part è m in 505a, e 2 per metà della retta
+ * negli altri casi; rate è \kappa in 505d. */
+typedef struct { int form, part; CxPoly rate; } CxWay;
+
+/* p con la variabile z sostituita da \frac{sign}{z}. */
+static CxPoly cx_turned(Cx *q, CxPoly p, int sign) {
+    CxTerm *t = cx_terms(q, (size_t)p.count);
+    for (int i = 0; t && i < p.count; i++) {
+        t[i] = p.term[i];
+        t[i].e[CX_VARIABLE] = (short)-t[i].e[CX_VARIABLE];
+        if (sign < 0 && t[i].e[CX_VARIABLE] % 2) t[i].c = cx_field_add(q, cx_field(q), t[i].c, frac_int(-1));
+        if (t[i].up) {
+            CxPoly *up = cx_room(q, 1, sizeof *up);
+            if (!up) return (CxPoly){0, NULL};
+            *up = cx_turned(q, *t[i].up, sign);
+            t[i].up = up;
+        }
+        if (!t[i].c) return (CxPoly){0, NULL};
+    }
+    return cx_gather(q, t, p.count);
+}
+/* p con la variabile sostituita da by. */
+static CxPoly cx_compose(Cx *q, CxPoly p, CxPoly by) {
+    CxPoly out = {0, NULL};
+    if (!cx_exchange(q, p, CX_VARIABLE, by, cx_number(q, frac_int(1)), &out)) cx_halt(q, CX_LEAVE, "an expression outside the supported forms");
+    return out;
+}
+/* 1 se v e il quoziente n/d sono la stessa funzione. */
+static int cx_equal(Cx *q, CxValue v, CxPoly n, CxPoly d) {
+    return !cx_sum(q, cx_product(q, v.n, d), cx_product(q, n, v.d), frac_int(-1)).count && cx_live(q);
+}
+/* 1 se un esponente di p contiene l'atomo k. */
+static int cx_exponent_has(const CxPoly *p, int k) {
+    for (int i = 0; i < p->count; i++) if (cx_contains(p->term[i].up, k)) return 1;
+    return 0;
+}
+/* Porta sopra le potenze negative della variabile, in *n e *d. */
+static void cx_level(Cx *q, CxValue v, CxPoly *n, CxPoly *d) {
+    int low = v.n.count ? cx_lowest(&v.n) : 0, other = cx_lowest(&v.d);
+    if (other < low) low = other;
+    *n = cx_lift(q, v.n, -low); *d = cx_lift(q, v.d, -low);
+}
+/* 1 se n/d non ha un polo in a: lo zero di d è certo, quello di n è almeno tale. */
+static int cx_regular(Cx *q, CxPoly n, CxPoly d) {
+    CxPoly s[CX_SERIES];
+    int m = cx_valuation(q, d, 0, 1, s);
+    return cx_live(q) && (!m || !n.count || cx_valuation(q, n, 0, 0, s) >= m) && cx_live(q);
+}
+/* La radice k deve essere certamente diversa da quelle già contate. */
+static int cx_separate(Cx *q, const CxRoots *r, int k) {
+    for (int j = 0; j < k; j++) if (!cx_nonzero(q, cx_sum(q, r->root[j].at, r->root[k].at, frac_int(-1)))) return cx_halt(q, CX_DOUBT, "two singularities are not known to be different");
+    return cx_live(q);
+}
+/* Le radici del denominatore d dell'integrando di n: dal polinomio sviluppato, o,
+ * se il suo grado è troppo alto per le lettere che contiene, dai fattori scritti. */
+static int cx_line_roots(Cx *q, const CxNode *n, CxPoly d, CxRoots *roots) {
+    CxValue x = cx_whole(q, cx_atom(q, CX_VARIABLE));
+    CxPlace place = {n->name, 1, x, x, NULL};
+    if (cx_factor(q, d, roots)) return 1;
+    cx_recover(q);
+    roots->count = 0;
+    return cx_live(q) && cx_denominators(q, n->body, &place, 0, roots);
+}
+/* Annota un polo per la spiegazione e ne somma il residuo, con il suo segno. */
+static void cx_count(Cx *q, CxPoles *poles, CxPoly at, int turns, CxValue residue, CxValue *sum) {
+    if (!cx_live(q) || !residue.n.count) return;
+    *sum = cx_add(q, *sum, residue, turns);
+    if (poles->count < CX_POINTS) poles->pole[poles->count++] = (CxPole){at, turns, residue};
+}
+
+/* 505a. UN PERIODO */
+static CxValue cx_period(Cx *q, const CxNode *n, CxPoly from, CxPoly to, CxRoots *roots, CxPoles *poles, CxWay *way) {
+    CxPoly length = cx_sum(q, to, from, frac_int(-1)), z = cx_atom(q, CX_VARIABLE), pi = cx_atom(q, 0), top, bottom, plus = {0, NULL}, minus = {0, NULL};
+    CxValue zero = cx_rational(q, frac_int(0)), f = zero, sum = zero;
+    for (way->part = 1; way->part <= 4; way->part *= 2) {
+        CxPoly t = cx_product(q, cx_product(q, cx_scale(q, length, frac_make(way->part, 2)), cx_reciprocal(q, pi)), cx_atom(q, CX_ANGLE));
+        CxValue at = cx_whole(q, cx_sum(q, from, t, frac_int(1)));
+        CxPlace place = {n->name, 1, at, at, NULL};
+        q->spin = CX_TURN;
+        f = cx_eval(q, n->body, &place);
+        q->spin = CX_STILL;
+        if (!cx_live(q)) { cx_recover(q); if (!cx_live(q)) return zero; continue; }
+        if (way->part == 1 || (cx_equal(q, f, cx_turned(q, f.n, 1), cx_turned(q, f.d, 1)) &&
+            (way->part == 2 || cx_equal(q, f, cx_turned(q, f.n, -1), cx_turned(q, f.d, -1))))) break;
+    }
+    if (way->part > 4 || cx_contains(&f.n, CX_ANGLE) || cx_contains(&f.d, CX_ANGLE) || cx_exponent_has(&f.d, CX_VARIABLE)) {
+        cx_halt(q, CX_LEAVE, "the integrand does not have the period of the integral");
+        return zero;
+    }
+    way->form = CX_FORM_CIRCLE;
+    cx_level(q, f, &top, &bottom);
+    CxTerm *t = cx_terms(q, (size_t)top.count);
+    if (!t) return zero;
+    for (int i = 0; i < top.count; i++) {
+        CxPoly one = {1, &t[i]};
+        t[i] = top.term[i];
+        int down = cx_exponent_powers(&one, -1);
+        if (down && cx_exponent_powers(&one, 1)) { cx_halt(q, CX_LEAVE, "the residue at this essential singularity is not a finite sum"); return zero; }
+        if (down) minus = cx_sum(q, minus, one, frac_int(1)); else plus = cx_sum(q, plus, one, frac_int(1));
+    }
+    if (!cx_factor(q, bottom, roots) || !cx_add_root(q, roots, (CxRoot){0, {0, NULL}, {0, NULL}})) return zero;
+    /* G(z) = F(1/z) per i termini con esponenti in 1/z. */
+    int high = 0;
+    for (int i = 0; i < minus.count; i++) if (minus.term[i].e[CX_VARIABLE] > high) high = minus.term[i].e[CX_VARIABLE];
+    for (int i = 0; i < bottom.count; i++) if (bottom.term[i].e[CX_VARIABLE] > high) high = bottom.term[i].e[CX_VARIABLE];
+    CxPoly over = cx_lift(q, cx_turned(q, minus, 1), high), under = cx_lift(q, cx_turned(q, bottom, 1), high + 1);
+    bottom = cx_lift(q, bottom, 1);
+    for (int k = 0; k < roots->count && cx_live(q); k++) {
+        CxPoly a = roots->root[k].at, w = cx_sum(q, a, z, frac_int(1));
+        int side;
+        if (!cx_certain_sign(q, cx_sum(q, cx_pairing(q, a, a), cx_number(q, frac_int(1)), frac_int(-1)), &side) || !cx_separate(q, roots, k)) return zero;
+        if (!side && (minus.count || !cx_regular(q, cx_compose(q, plus, w), cx_compose(q, bottom, w)))) { cx_halt(q, CX_DOUBT, "the integrand has a singularity on the interval"); return zero; }
+        if (side < 0) cx_count(q, poles, a, 1, cx_residue(q, cx_compose(q, plus, w), cx_compose(q, bottom, w)), &sum);
+        if (!minus.count || (side <= 0 && a.count)) continue;
+        /* 1/a sta dentro; e 0 è sempre un polo candidato, per il fattore dz/z. */
+        CxValue b = a.count ? cx_make(q, cx_number(q, frac_int(1)), a) : zero;
+        if (cx_live(q) && !cx_is_whole(q, b)) { cx_halt(q, CX_LEAVE, "a singularity outside the supported constants"); return zero; }
+        w = cx_sum(q, b.n, z, frac_int(1));
+        cx_count(q, poles, b.n, 1, cx_residue(q, cx_compose(q, over, w), cx_compose(q, under, w)), &sum);
+    }
+    return cx_mul(q, sum, cx_whole(q, length));
+}
+
+/* 505c. LA SEMIRETTA */
+/* I termini di n con la stessa parte s dell'esponente st, t = \ln x, e lo stesso
+ * grado j in t; poly è ciò che li moltiplica. */
+typedef struct { CxPoly s, poly; int j; } CxPart;
+enum { CX_PARTS = 24, CX_LOGS = 9 };
+static int cx_parts(Cx *q, CxPoly n, CxPart *out) {
+    int count = 0;
+    for (int i = 0; i < n.count && cx_live(q); i++) {
+        CxTerm *t = cx_terms(q, 1), *with = cx_terms(q, n.term[i].up ? (size_t)n.term[i].up->count : 1);
+        CxPoly s = {0, with}, *rest = cx_room(q, 1, sizeof *rest);
+        if (!t || !with || !rest) return 0;
+        *t = n.term[i];
+        *rest = (CxPoly){0, cx_terms(q, t->up ? (size_t)t->up->count : 1)};
+        for (int j = 0; t->up && rest->term && j < t->up->count; j++) {
+            CxTerm u = t->up->term[j];
+            if (u.e[CX_VARIABLE] || u.e[CX_ANGLE] > 1 || u.e[CX_ANGLE] < 0) return cx_halt(q, CX_LEAVE, "an exponential outside the supported forms");
+            if (u.e[CX_ANGLE]) { u.e[CX_ANGLE] = 0; with[s.count++] = u; } else rest->term[rest->count++] = u;
+        }
+        if (t->e[CX_ANGLE] < 0 || t->e[CX_ANGLE] >= CX_LOGS) return cx_halt(q, CX_LEAVE, "a power of the logarithm outside the supported degrees" RESOURCE_LIMIT(RESOURCE_DEGREE));
+        int degree = t->e[CX_ANGLE], k = 0;
+        t->e[CX_ANGLE] = 0; t->up = rest->count ? rest : NULL;
+        while (k < count && !(out[k].j == degree && cx_same(q, out[k].s, s))) k++;
+        if (k == CX_PARTS) return cx_halt(q, CX_LEAVE, "too many different powers" RESOURCE_LIMIT(RESOURCE_SIZE));
+        if (k == count) out[count++] = (CxPart){s, {0, NULL}, degree};
+        out[k].poly = cx_sum(q, out[k].poly, (CxPoly){1, t}, frac_int(1));
+    }
+    return cx_live(q) ? count : 0;
+}
+/* I coefficienti p[0..] del polinomio P di 505c e il suo grado. Con \lambda = e^{2\pi is}
+ * il coefficiente di \ell^{i} dà p_i - \lambda\sum_{h\ge i}\binom{h}{i}(2\pi i)^{h-i}p_h = [i = j]. */
+static int cx_jump(Cx *q, CxPoly s, int j, CxValue *p) {
+    CxPoly round = cx_product(q, cx_scale(q, cx_atom(q, 0), frac_int(2)), cx_unit(q)), turn = cx_exp(q, cx_product(q, round, s));
+    CxPoly gap = cx_sum(q, cx_number(q, frac_int(1)), turn, frac_int(-1));
+    int whole = !gap.count, top = j + whole;
+    if (!cx_live(q)) return 0;
+    if (!whole && !cx_nonzero(q, gap)) return cx_halt(q, CX_DOUBT, "an exponent is not known to be different from an integer");
+    p[0] = cx_rational(q, frac_int(0));
+    /* Con s intero i termini in p_i si cancellano, e l'equazione i dà p_{i+1}. */
+    for (int i = j; i >= 0 && cx_live(q); i--) {
+        CxValue sum = cx_rational(q, frac_int(i == j));
+        long long choose = 1;
+        for (int h = i + 1; h <= top; h++) {
+            choose = choose * h / (h - i);
+            if (whole && h == i + 1) continue;
+            sum = cx_add(q, sum, cx_mul(q, p[h], cx_whole(q, cx_scale(q, cx_product(q, turn, cx_power(q, round, h - i)), frac_int(choose)))), 1);
+        }
+        if (whole) p[i + 1] = cx_mul(q, sum, cx_inverse(q, cx_whole(q, cx_scale(q, round, frac_int(-(i + 1))))));
+        else p[i] = cx_mul(q, sum, cx_inverse(q, cx_whole(q, gap)));
+    }
+    return top;
+}
+/* \int_0^\infty \frac{n}{d}\,dx, con t = \ln x al posto di CX_ANGLE. */
+static CxValue cx_half_line(Cx *q, CxValue f, CxRoots *roots, CxPoles *poles) {
+    CxValue zero = cx_rational(q, frac_int(0)), sum = zero;
+    CxPoly n, d, one = cx_number(q, frac_int(1)), z = cx_atom(q, CX_VARIABLE), series[CX_SERIES];
+    CxPart part[CX_PARTS];
+    if (!cx_live(q)) return zero;
+    cx_level(q, f, &n, &d);
+    if (cx_contains(&d, CX_ANGLE) || cx_exponent_has(&d, CX_VARIABLE)) { cx_halt(q, CX_LEAVE, "a denominator with a logarithm or a power that is not an integer"); return zero; }
+    int count = cx_parts(q, n, part), low = cx_lowest(&d), high = low;
+    for (int i = 0; i < d.count; i++) if (d.term[i].e[CX_VARIABLE] > high) high = d.term[i].e[CX_VARIABLE];
+    /* Il primo e l'ultimo coefficiente di d devono essere certamente non nulli. */
+    for (int end = 0; end < 2 && cx_live(q); end++) {
+        CxPoly c = {0, NULL};
+        for (int i = 0; i < d.count; i++) if (d.term[i].e[CX_VARIABLE] == (end ? high : low)) c = cx_sum(q, c, (CxPoly){1, &d.term[i]}, frac_int(1));
+        if (!cx_nonzero(q, cx_lift(q, c, end ? -high : -low))) cx_halt(q, CX_DOUBT, "a leading coefficient is not known to be different from zero");
+    }
+    for (int k = 0; k < count && cx_live(q); k++) {
+        int least = cx_lowest(&part[k].poly), most = least, near, far;
+        for (int i = 0; i < part[k].poly.count; i++) if (part[k].poly.term[i].e[CX_VARIABLE] > most) most = part[k].poly.term[i].e[CX_VARIABLE];
+        CxPoly real = cx_part(q, part[k].s, 0);
+        if (!cx_sign(q, cx_sum(q, real, cx_number(q, frac_int(least - low + 1)), frac_int(1)), &near) || !cx_sign(q, cx_sum(q, real, cx_number(q, frac_int(most - high + 1)), frac_int(1)), &far) || near <= 0 || far >= 0)
+            cx_halt(q, CX_DOUBT, "the integral is not known to converge at the ends of the half-line");
+    }
+    if (!cx_live(q) || !cx_factor(q, d, roots)) return zero;
+    CxValue jump[CX_PARTS][CX_LOGS + 1];
+    int top[CX_PARTS];
+    for (int k = 0; k < count && cx_live(q); k++) top[k] = cx_jump(q, part[k].s, part[k].j, jump[k]);
+    for (int r = 0; r < roots->count && cx_live(q); r++) {
+        CxPoly a = roots->root[r].at, w = cx_sum(q, a, z, frac_int(1)), under, log = {0, NULL}, near;
+        int side, front = 0;
+        if (!a.count) continue;
+        if (!cx_separate(q, roots, r)) return zero;
+        under = cx_compose(q, d, w);
+        int m = cx_valuation(q, under, 0, 1, series);
+        CxPoly l = cx_branch(q, a, 0);
+        if (!cx_live(q) || !cx_certain_sign(q, cx_part(q, l, 1), &side)) return zero;
+        if (side < 0) l = cx_sum(q, l, cx_product(q, cx_scale(q, cx_atom(q, 0), frac_int(2)), cx_unit(q)), frac_int(1));
+        if (!side && !cx_part(q, a, 1).count) front = 1;
+        /* \log(a + w) = \log a + \sum_{k\ge1}\frac{(-1)^{k-1}}{k}\left(\frac{w}{a}\right)^{k}, quanto serve a un polo di ordine m. */
+        CxPoly step = cx_product(q, z, cx_reciprocal(q, a)), power = one;
+        if (a.count > 1) { CxValue v = cx_make(q, one, a); if (!cx_live(q) || !cx_is_whole(q, v)) { cx_halt(q, CX_LEAVE, "a singularity outside the supported constants"); return zero; } step = cx_product(q, z, v.n); }
+        for (int k = 1; k <= m; k++) { power = cx_product(q, power, step); log = cx_sum(q, log, power, frac_make(k % 2 ? 1 : -1, k)); }
+        near = cx_sum(q, l, log, frac_int(1));
+        CxValue here = zero;
+        CxPoly whole = {0, NULL};
+        for (int k = 0; k < count && cx_live(q); k++) {
+            CxPoly base = cx_product(q, cx_compose(q, part[k].poly, w), cx_exp(q, cx_product(q, part[k].s, near)));
+            if (front) whole = cx_sum(q, whole, cx_product(q, base, cx_power(q, near, part[k].j)), frac_int(1));
+            for (int h = 0; h <= top[k] && cx_live(q); h++) if (jump[k][h].n.count) {
+                here = cx_add(q, here, cx_mul(q, cx_residue(q, base, under), jump[k][h]), 1);
+                base = cx_product(q, base, near);
+            } else base = cx_product(q, base, near);
+        }
+        if (front && !cx_regular(q, whole, under)) { cx_halt(q, CX_DOUBT, "the integrand has a singularity on the interval"); return zero; }
+        cx_count(q, poles, a, 1, here, &sum);
+    }
+    return cx_mul(q, sum, cx_whole(q, cx_product(q, cx_scale(q, cx_atom(q, 0), frac_int(2)), cx_unit(q))));
+}
+
+/* 505b. LA RETTA. half dice che si integra solo da 0 a \infty. */
+static CxValue cx_line(Cx *q, const CxNode *n, int half, CxRoots *roots, CxPoles *poles, CxWay *way) {
+    CxPoly z = cx_atom(q, CX_VARIABLE), top, bottom, one = cx_number(q, frac_int(1)), c[CX_DEGREE + 1];
+    CxValue zero = cx_rational(q, frac_int(0)), sum = zero, x = cx_whole(q, z), f;
+    CxPlace place = {n->name, 1, x, x, NULL};
+    int degree;
+    f = cx_eval(q, n->body, &place);
+    int plain = cx_live(q);
+    if (!plain) { cx_recover(q); if (!cx_live(q)) return zero; }
+    if (plain && half) {
+        CxPoly back = cx_scale(q, z, frac_int(-1));
+        cx_level(q, f, &top, &bottom);
+        plain = cx_equal(q, f, cx_compose(q, top, back), cx_compose(q, bottom, back));
+        way->part = 2;
+        /* Una funzione né pari né olomorfa in e^{ix} o e^{x} ha solo il metodo dei logaritmi. */
+        if (!plain && (cx_exponent_has(&f.n, CX_VARIABLE) || cx_exponent_has(&f.d, CX_VARIABLE))) { cx_halt(q, CX_LEAVE, "the integrand on the half-line is not even"); return zero; }
+    }
+    if (!plain) {
+        if (!half) { cx_halt(q, CX_LEAVE, "a function with several branches on the whole line"); return zero; }
+        way->form = CX_FORM_POWER; way->part = 1;
+        q->spin = CX_POWER;
+        f = cx_eval(q, n->body, &place);
+        f = cx_half_line(q, f, roots, poles);
+        q->spin = CX_STILL;
+        return f;
+    }
+    cx_level(q, f, &top, &bottom);
+    /* Il primo esponente del denominatore passa sopra: se è solo, il denominatore
+     * resta un polinomio, altrimenti un polinomio in e^{\kappa x}. */
+    if (bottom.count && bottom.term->up) {
+        CxPoly with, without;
+        cx_split(q, bottom.term->up, &with, &without);
+        CxPoly up = cx_exp(q, cx_scale(q, with, frac_int(-1)));
+        top = cx_product(q, top, up); bottom = cx_product(q, bottom, up);
+    }
+    if (cx_exponent_has(&bottom, CX_VARIABLE)) {
+        /* 505d. u = e^{\kappa x} con \kappa > 0. */
+        int sign;
+        if (!cx_wave_polynomial(q, bottom, &way->rate, c, &degree) || !cx_certain_sign(q, way->rate, &sign)) return zero;
+        if (sign < 0) way->rate = cx_scale(q, way->rate, frac_int(-1));
+        if (way->rate.count != 1) { cx_halt(q, CX_LEAVE, "a denominator has exponentials without a common rate"); return zero; }
+        way->form = CX_FORM_WAVE;
+        CxPoly over = cx_reciprocal(q, way->rate), t = cx_product(q, cx_atom(q, CX_ANGLE), over);
+        q->spin = CX_POWER;
+        f = cx_make(q, cx_product(q, cx_compose(q, top, t), over), cx_product(q, cx_compose(q, bottom, t), z));
+        f = cx_half_line(q, f, roots, poles);
+        q->spin = CX_STILL;
+        return cx_mul(q, f, cx_rational(q, frac_make(1, way->part)));
+    }
+    way->form = CX_FORM_LINE;
+    unsigned char *used = cx_flags(q, &top);
+    CxClass k;
+    CxPoly group[2] = {{0, NULL}, {0, NULL}}, lead = {0, NULL};
+    int high = 0;
+    for (int i = 0; i < bottom.count; i++) if (bottom.term[i].e[CX_VARIABLE] > high) high = bottom.term[i].e[CX_VARIABLE];
+    for (int i = 0; i < bottom.count; i++) if (bottom.term[i].e[CX_VARIABLE] == high) lead = cx_sum(q, lead, (CxPoly){1, &bottom.term[i]}, frac_int(1));
+    if (!cx_nonzero(q, cx_lift(q, lead, -high))) { cx_halt(q, CX_DOUBT, "a leading coefficient is not known to be different from zero"); return zero; }
+    while (used && cx_next_class(q, &top, used, &k)) {
+        int sign = 0;
+        for (int i = 0; i < k.up.count; i++) if (k.up.term[i].e[CX_VARIABLE] != 1) { cx_halt(q, CX_LEAVE, "an exponential of a power of the variable"); return zero; }
+        CxPoly rate = cx_lift(q, k.up, -1);
+        if (cx_part(q, rate, 0).count) { cx_halt(q, CX_LEAVE, "a real exponential without one in the denominator"); return zero; }
+        if (rate.count && (!cx_certain_sign(q, cx_part(q, rate, 1), &sign) || !sign)) return zero;
+        if (k.power - high > (sign ? -1 : -2)) { cx_halt(q, CX_DOUBT, "the integral is not known to converge at infinity"); return zero; }
+        group[sign < 0] = cx_sum(q, group[sign < 0], cx_product(q, cx_lift(q, k.coefficient, k.power), cx_exp(q, k.up)), frac_int(1));
+    }
+    if (!cx_live(q) || !cx_line_roots(q, n, bottom, roots)) return zero;
+    for (int r = 0; r < roots->count && cx_live(q); r++) {
+        CxPoly a = roots->root[r].at, w = cx_sum(q, a, z, frac_int(1)), under = cx_compose(q, bottom, w);
+        int side;
+        if (!cx_separate(q, roots, r) || !cx_certain_sign(q, cx_part(q, a, 1), &side)) return zero;
+        if (!side && !cx_regular(q, cx_compose(q, top, w), under)) { cx_halt(q, CX_DOUBT, "the integrand has a singularity on the interval"); return zero; }
+        cx_count(q, poles, a, side < 0 ? -1 : 1, cx_residue(q, cx_compose(q, group[side < 0], w), under), &sum);
+    }
+    return cx_mul(q, sum, cx_whole(q, cx_product(q, cx_scale(q, cx_atom(q, 0), frac_make(2, way->part)), cx_product(q, cx_unit(q), one))));
+}
+/* \int_a^b f\,dx: decide quale famiglia. */
+static CxValue cx_real_integral(Cx *q, const CxNode *n, CxRoots *roots, CxPoles *poles, CxWay *way) {
+    int end[2] = {0, 0};
+    const CxNode *bound[2] = {n->a, n->b};
+    CxPoly at[2] = {{0, NULL}, {0, NULL}};
+    CxValue zero = cx_rational(q, frac_int(0));
+    *way = (CxWay){0, 1, {0, NULL}};
+    roots->count = poles->count = 0;
+    for (int k = 0; k < 2; k++) {
+        const CxNode *b = bound[k];
+        int minus = b && b->kind == CXN_SUB && b->a->kind == CXN_NUMBER && frac_is_zero(b->a->number);
+        if (minus && b->b->kind == CXN_INFINITY) end[k] = -1;
+        else if (b && b->kind == CXN_INFINITY) end[k] = 1;
+        else at[k] = cx_point(q, b);
+    }
+    if (!cx_live(q)) return zero;
+    if (!end[0] && !end[1]) return cx_period(q, n, at[0], at[1], roots, poles, way);
+    if (end[0] == -1 && end[1] == 1) return cx_line(q, n, 0, roots, poles, way);
+    if (!end[0] && !at[0].count && end[1] == 1) return cx_line(q, n, 1, roots, poles, way);
+    cx_halt(q, CX_LEAVE, "an improper integral that is neither on the half-line from 0 nor on the whole line");
+    return zero;
+}
+
+/* =============================================================================
  * 503. LA SCRITTURA DI UN VALORE COMPLESSO
  * =============================================================================
  *
@@ -331560,6 +332293,12 @@ static int cx_write_term(Cx *q, const Frac *c, const short *e, CxPoly up, const 
             text_add(to, sizeof top, "\\ln");
             if (power > 1) text_add(to, sizeof top, "^{%d}", power);
             text_add(to, sizeof top, "\\left(%lld\\right)", a->prime);
+            continue;
+        }
+        if (a->kind == CX_LOG_LETTER) {
+            text_add(to, sizeof top, "\\ln");
+            if (power > 1) text_add(to, sizeof top, "^{%d}", power);
+            text_add(to, sizeof top, "\\left(%s\\right)", cx_letter_text(q->atom[a->prime].name, room));
             continue;
         }
         cx_put(to, sizeof top, a->kind == CX_PI ? "\\pi" : cx_letter_text(a->name, room));
@@ -331670,18 +332409,26 @@ static int cx_write(Cx *q, CxValue v, char *out, size_t size) {
  * Il certificato complex-value porta la sorgente, la risposta, l'ordine N delle
  * radici dell'unità e, per ogni integrale su una curva chiusa nell'ordine del
  * testo, i fattori dei denominatori: root a per z - a, wave \kappa e start z_0
- * per e^{\kappa z} - e^{\kappa z_0}. Le righe branch danno le radici e i logaritmi
- * principali incontrati leggendo. Residui, ordini e limiti in un punto non hanno bisogno
- * di dati. */
+ * per e^{\kappa z} - e^{\kappa z_0}. Un integrale reale ha la riga real con la forma
+ * del capitolo 505, la parte e il numero dei poli, poi gli stessi root. Le righe
+ * branch danno le radici e i logaritmi principali incontrati leggendo. Residui,
+ * ordini e limiti in un punto non hanno bisogno di dati.
+ *
+ * Una lettera può avere un dominio, a \in \mathbb{R}^{+} o p \in (0, 1), e
+ * l'enunciato può avere ipotesi, (0 < a \land |b| < a \implies \ldots): diventano
+ * fatti p > 0, p \ge 0, p \ne 0, e quelli lineari in una lettera sono i suoi
+ * estremi (500g). Ogni fatto usato in un segno è un'ipotesi scritta, quindi
+ * dimenticarne uno può solo far perdere una risposta. */
 enum { CX_NODES = 24, CX_ATTEMPTS = 12 };
 /* Un nodo con variabile propria, per il certificato e per la spiegazione. */
-typedef struct { const CxNode *node; CxRoots roots; CxPoles poles; CxPoly at; const char *from, *to; } CxNote;
+typedef struct { const CxNode *node; CxRoots roots; CxPoles poles; CxPoly at; CxWay way; } CxNote;
 static struct { int count; CxNote *note[CX_NODES]; } cx_notes;
 
 /* Calcola il valore di un integrale, di un residuo, di un ordine o di un limite, e
- * annota ciò che serve alla spiegazione e al certificato. */
+ * annota ciò che serve alla spiegazione e al certificato. Con ipotesi che si
+ * contraddicono non c'è niente da calcolare: si legge soltanto. */
 static void cx_settle(Cx *q, CxNode *n) {
-    if (!cx_live(q)) return;
+    if (!cx_live(q) || q->empty) return;
     CxNote *note = cx_room(q, 1, sizeof *note);
     if (!note || cx_notes.count == CX_NODES) { cx_halt(q, CX_LEAVE, "too many integrals, residues and limits" RESOURCE_LIMIT(RESOURCE_SIZE)); return; }
     memset(note, 0, sizeof *note);
@@ -331693,6 +332440,7 @@ static void cx_settle(Cx *q, CxNode *n) {
         n->value = cx_contour_integral(q, n, &contour, &note->roots, &note->poles);
         return;
     }
+    if (n->kind == CXN_REAL) { n->value = cx_real_integral(q, n, &note->roots, &note->poles, &note->way); return; }
     CxPoly top, bottom, series[CX_SERIES];
     int far = n->a && n->a->kind == CXN_INFINITY, order;
     if (!far) note->at = cx_point(q, n->a);
@@ -331724,11 +332472,11 @@ static void cx_settle(Cx *q, CxNode *n) {
 /* La richiesta letta: relation è 0 per un valore, 1 per =, 2 per \ne. */
 typedef struct { int relation; const CxNode *left, *right; } CxRequest;
 
-/* Dichiara una lettera; positive per \mathbb{R}^{+}. */
-static int cx_declare(Cx *q, int name, int kind, int positive) {
+/* Dichiara una lettera reale; positive per \mathbb{R}^{+}. */
+static int cx_declare(Cx *q, int name, int positive) {
     if (!name || cx_named(q, name) >= 0) return cx_halt(q, CX_LEAVE, "a quantified letter is declared twice");
     if (q->atoms == CX_ATOMS) return cx_halt(q, CX_LEAVE, "too many different constants and letters" RESOURCE_LIMIT(RESOURCE_SIZE));
-    q->atom[q->atoms] = (CxAtom){.kind = kind, .name = name, .mate = q->atoms, .positive = positive, .sample = frac_int(1)};
+    q->atom[q->atoms] = (CxAtom){.kind = CX_REAL, .name = name, .mate = q->atoms, .positive = positive, .place = ++q->letters, .sample = frac_int(1)};
     q->atoms++;
     return 1;
 }
@@ -331756,16 +332504,162 @@ static int cx_begin(Cx *q, const char *text, int order) {
     for (int k = 0; k < q->degree; k++) { int m = order / (int)gcd128(order, k); q->trace[k] = frac_make(unity_mobius(m), cx_totient(m)); }
     return 1;
 }
-/* \forall a,b \in \mathbb{R}, \mathbb{R}^{+}; poi l'enunciato. */
+/* I casi in esame: la lettera di posto letter è < 0, = 0 o > 0 secondo sign. */
+enum { CX_CASES = 3 };
+static struct { int count; struct { int letter, sign; } at[CX_CASES]; } cx_cases;
+/* Aggiunge un'ipotesi. Se è lineare in una lettera, con un coefficiente numerico, è
+ * anche un suo estremo: si sceglie l'ultima dichiarata, che non può comparire negli
+ * estremi delle altre. Un estremo sostituisce quello di prima solo se è più stretto.
+ * Se la lettera ha due estremi, il primo è minore del secondo: è un'ipotesi sulle
+ * lettere precedenti, e da a > b > 0 si sa così che a > 0. Ipotesi che si
+ * contraddicono lasciano finire la lettura; poi il conto si ferma con CX_VOID, perché
+ * l'enunciato è vero. */
+static int cx_assume(Cx *q, CxPoly p, int kind) {
+    if (!cx_live(q)) return 0;
+    if (!p.count) return kind == CX_LEAST || (q->empty = 1);
+    if (q->facts == CX_FACTS) return cx_halt(q, CX_LEAVE, "too many hypotheses" RESOURCE_LIMIT(RESOURCE_SIZE));
+    int k = q->atoms - 1, slope = 0, sign, known;
+    while (k >= 3 && !cx_contains(&p, k)) k--;
+    if (k < 3) {
+        if (kind == CX_APART) return cx_nonzero(q, p) || cx_halt(q, CX_LEAVE, "a hypothesis is not supported");
+        if (!cx_sign(q, p, &sign)) return cx_halt(q, CX_LEAVE, "a hypothesis is not supported");
+        return sign > 0 || (q->empty = 1);
+    }
+    if (kind != CX_APART) {
+        CxPoly rest = {0, NULL}, *bound = cx_room(q, 1, sizeof *bound);
+        CxAtom *a = &q->atom[k];
+        Frac c = frac_int(0), here;
+        for (int i = 0; bound && i < p.count; i++) {
+            CxTerm *t = &p.term[i];
+            int others = t->up != NULL;
+            for (int j = 0; j < q->atoms; j++) others |= j != k && t->e[j];
+            if (!t->e[k] && !cx_contains(t->up, k)) { rest = cx_sum(q, rest, (CxPoly){1, t}, frac_int(1)); continue; }
+            if (others || t->e[k] != 1 || !cx_field_rational(q, t->c, &here)) { slope = 2; break; }
+            c = frac_add(c, here); slope |= 1;
+        }
+        if (!cx_live(q) || !bound) return 0;
+        if (slope == 1) {
+            int high = frac_sign(c) < 0;
+            const CxPoly *before = high ? a->high : a->low;
+            *bound = cx_scale(q, rest, frac_neg(frac_div(frac_int(1), c)));
+            if (!high && !before && a->positive) known = cx_sign(q, *bound, &sign) && sign > 0 ? 1 : 0;
+            else if (!before) known = 1;
+            else known = cx_sign(q, cx_sum(q, *bound, *before, frac_int(-1)), &sign) && (high ? sign < 0 : sign > 0);
+            if (!cx_live(q)) return 0;
+            if (known) {
+                int bit = high ? 2 : 1;
+                if (high) a->high = bound; else a->low = bound;
+                a->shut = kind == CX_LEAST ? a->shut | bit : a->shut & ~bit;
+            }
+            /* 0 < a \le L < x: la lettera è positiva, e il segno dei termini basta. */
+            if (!high && known && cx_sign(q, *bound, &sign) && (sign > 0 || (!sign && kind == CX_MORE))) {
+                a->positive = 1;
+                if (!sign) a->low = NULL;
+            }
+            if (known && a->high && (a->low || a->positive) &&
+                !cx_assume(q, a->low ? cx_sum(q, *a->high, *a->low, frac_int(-1)) : *a->high, a->low && a->shut == 3 ? CX_LEAST : CX_MORE)) return 0;
+        }
+    }
+    q->fact[q->facts++] = (CxFact){kind, p};
+    return 1;
+}
+/* Un numero reale scritto negli estremi o in un'ipotesi. */
+static CxPoly cx_read_bound(CxText *t, int *modulus) {
+    Cx *q = t->q;
+    CxNode *n = cx_read_sum(t);
+    *modulus = n && n->kind == CXN_MODULUS;
+    CxPoly p = *modulus ? cx_point(q, n->a) : cx_point(q, n);
+    if (cx_live(q) && !cx_same(q, p, cx_bar(q, p))) cx_halt(q, CX_LEAVE, "a hypothesis compares numbers that are not real");
+    return p;
+}
+/* left < right (strict) o left \le right; |u| < v dà -v < u < v e v > 0. */
+static int cx_compare(Cx *q, CxPoly left, int modulus, CxPoly right, int strict) {
+    int kind = strict ? CX_MORE : CX_LEAST;
+    if (modulus && !cx_assume(q, right, kind)) return 0;
+    if (modulus && !cx_assume(q, cx_sum(q, right, left, frac_int(1)), kind)) return 0;
+    return cx_assume(q, cx_sum(q, right, left, frac_int(-1)), kind);
+}
+/* Una catena a < b \le c, a > b, a \ne b. */
+static int cx_read_chain(CxText *t) {
+    Cx *q = t->q;
+    int modulus, next, count = 0;
+    CxPoly left = cx_read_bound(t, &modulus);
+    while (cx_live(q)) {
+        int less = cx_take(q, "\\le") || cx_take(q, "\\leq"), more = !less && (cx_take(q, "\\ge") || cx_take(q, "\\geq"));
+        int below = !less && !more && cx_take(q, "<"), above = !less && !more && !below && cx_take(q, ">");
+        int apart = !less && !more && !below && !above && (cx_take(q, "\\ne") || cx_take(q, "\\neq"));
+        if (!(less || more || below || above || apart)) break;
+        CxPoly right = cx_read_bound(t, &next);
+        if (!cx_live(q)) return 0;
+        if ((less || below) ? next : (more || above) ? modulus : (next || modulus)) return cx_halt(q, CX_LEAVE, "a hypothesis is not supported");
+        if (apart ? !cx_assume(q, cx_sum(q, left, right, frac_int(-1)), CX_APART) :
+            less || below ? !cx_compare(q, left, modulus, right, below) : !cx_compare(q, right, next, left, above)) return 0;
+        left = right; modulus = next; count++;
+    }
+    return cx_live(q) && (count || cx_halt(q, CX_LEAVE, "a hypothesis is not supported"));
+}
+/* Applica alle lettere da first in poi il caso in esame. */
+static int cx_enter_case(Cx *q, int first) {
+    for (int k = first; k < q->atoms; k++) for (int j = 0; j < cx_cases.count; j++) {
+        int sign = cx_cases.at[j].sign;
+        if (q->atom[k].kind != CX_REAL || q->atom[k].place != cx_cases.at[j].letter) continue;
+        if (!sign) { q->empty |= q->atom[k].positive; q->atom[k].zero = 1; }
+        else if (!cx_assume(q, cx_scale(q, cx_atom(q, k), frac_int(sign)), CX_MORE)) return 0;
+    }
+    return cx_live(q);
+}
+/* Il dominio dopo \in: \mathbb{R}, \mathbb{R}^{+} o un intervallo. */
+static int cx_read_domain(CxText *t, const int *names, int count) {
+    Cx *q = t->q;
+    int first = q->atoms;
+    if (cx_take(q, "\\mathbb{R}")) {
+        int positive = cx_take(q, "^{+}") || cx_take(q, "^+") || cx_take(q, "_{>0}");
+        for (int k = 0; k < count; k++) if (!cx_declare(q, names[k], positive)) return 0;
+        return cx_enter_case(q, first);
+    }
+    cx_take(q, "\\left");
+    int from = cx_take(q, "["), modulus, low = 1, high = 1, minus;
+    if (!from && !cx_expect(q, "(")) return 0;
+    CxPoly a = {0, NULL}, b = {0, NULL};
+    const char *start = q->at;
+    minus = cx_take(q, "-");
+    if (minus && cx_take(q, "\\infty")) low = 0; else { q->at = start; a = cx_read_bound(t, &modulus); }
+    if (!cx_expect(q, ",")) return 0;
+    start = q->at;
+    cx_take(q, "+");
+    if (cx_take(q, "\\infty")) high = 0; else { q->at = start; b = cx_read_bound(t, &modulus); }
+    cx_take(q, "\\right");
+    int to = cx_take(q, "]");
+    if ((!to && !cx_expect(q, ")")) || !cx_live(q)) return 0;
+    if ((!low && from) || (!high && to)) return cx_halt(q, CX_LEAVE, "a hypothesis is not supported");
+    first = q->atoms;   /* un estremo può aver aggiunto un logaritmo */
+    for (int k = 0; k < count; k++) if (!cx_declare(q, names[k], 0)) return 0;
+    if (!cx_enter_case(q, first)) return 0;
+    for (int k = first; k < q->atoms; k++) if (q->atom[k].kind == CX_REAL) {
+        CxPoly x = q->atom[k].zero ? (CxPoly){0, NULL} : cx_atom(q, k);
+        if (low && !cx_assume(q, cx_sum(q, x, a, frac_int(-1)), from ? CX_LEAST : CX_MORE)) return 0;
+        if (high && !cx_assume(q, cx_sum(q, b, x, frac_int(-1)), to ? CX_LEAST : CX_MORE)) return 0;
+    }
+    return 1;
+}
+/* La posizione di \implies fuori dalle parentesi, NULL se non c'è. */
+static const char *cx_implication(const char *p) {
+    int depth = 0;
+    for (; *p; p++) {
+        if (*p == '(' || *p == '{' || *p == '[') depth++;
+        if (*p == ')' || *p == '}' || *p == ']') { if (!depth--) return NULL; }
+        if (!depth && !strncmp(p, "\\implies", 8) && !isalpha((unsigned char)p[8])) return p;
+    }
+    return NULL;
+}
+/* \forall a,b \in D; poi (ipotesi \implies enunciato), o l'enunciato. */
 static int cx_read_request(Cx *q, CxRequest *r) {
     CxText t = {.q = q};
     int names[CX_ATOMS], count = 0;
     while (cx_take(q, "\\forall")) {
         int from = count;
         do { if (count == CX_ATOMS) return cx_halt(q, CX_LEAVE, "too many quantified letters" RESOURCE_LIMIT(RESOURCE_SIZE)); names[count++] = cx_letter(q); } while (cx_take(q, ","));
-        if (!cx_expect(q, "\\in") || !cx_expect(q, "\\mathbb{R}")) return 0;
-        int positive = cx_take(q, "^{+}") || cx_take(q, "^+") || cx_take(q, "_{>0}");
-        for (; from < count; from++) if (!cx_declare(q, names[from], CX_REAL, positive)) return 0;
+        if (!cx_expect(q, "\\in") || !cx_read_domain(&t, names + from, count - from)) return 0;
     }
     /* Le parentesi intorno a tutto l'enunciato. */
     cx_blank(q);
@@ -331778,6 +332672,10 @@ static int cx_read_request(Cx *q, CxRequest *r) {
         outer = !*p;
     }
     if (outer) q->at++;
+    if (outer && cx_implication(q->at)) {
+        do if (!cx_read_chain(&t)) return 0; while (cx_take(q, "\\land"));
+        if (!cx_expect(q, "\\implies")) return 0;
+    }
     r->left = cx_read_sum(&t);
     r->relation = cx_take(q, "=") ? 1 : cx_take(q, "\\ne") || cx_take(q, "\\neq") ? 2 : 0;
     if (r->relation) r->right = cx_read_sum(&t);
@@ -331785,6 +332683,7 @@ static int cx_read_request(Cx *q, CxRequest *r) {
     cx_blank(q);
     if (*q->at) cx_halt(q, CX_LEAVE, "the formula is not in the notation of complex functions");
     if (!r->relation && count) cx_halt(q, CX_LEAVE, "a request for a value has no quantifiers");
+    if (cx_live(q) && q->empty) cx_halt(q, CX_VOID, "the hypotheses contradict each other");
     return cx_live(q);
 }
 /* Il valore di un lato: \infty da solo, l'opposto di un infinito, o un numero. */
@@ -331797,23 +332696,75 @@ static CxValue cx_side(Cx *q, const CxNode *n, int *infinite) {
     CxValue v = cx_eval(q, n, NULL);
     return sign > 0 ? v : cx_mul(q, v, cx_rational(q, frac_int(-1)));
 }
-/* Cerca valori delle lettere che rendano p certamente diverso da zero. */
-static int cx_sample(Cx *q, CxPoly p) {
-    static const int top[] = {1, 2, 1, 3, 1, -1, -2, -1}, bottom[] = {1, 1, 2, 1, 3, 1, 1, 2};
+/* 1 se i valori di prova rispettano tutte le ipotesi. */
+static int cx_admissible(Cx *q) {
+    int sign;
+    for (int k = 3; k < q->atoms; k++) if (q->atom[k].positive && frac_sign(q->atom[k].sample) <= 0) return 0;
+    for (int k = 0; k < q->facts; k++) {
+        const CxFact *f = &q->fact[k];
+        if (f->kind == CX_APART ? !cx_nonzero(q, f->p) : !cx_sign(q, f->p, &sign) || (f->kind == CX_MORE ? sign <= 0 : sign < 0)) return 0;
+    }
+    return cx_live(q);
+}
+/* Cerca valori delle lettere che rispettino le ipotesi e, se apart, rendano p
+ * certamente diverso da zero. Una lettera con due estremi si prova fra i due, una
+ * con un estremo dalla sua parte. */
+static int cx_sample(Cx *q, CxPoly p, int apart) {
+    static const int top[] = {1, 2, 1, 3, 1, -1, -2, -1}, bottom[] = {1, 1, 2, 1, 3, 1, 1, 2}, share[] = {6, 4, 8, 3, 9, 2, 10, 1};
     for (int turn = 0; turn < 64 && cx_live(q); turn++) {
-        int rest = turn, usable = 1;
-        for (int k = 3; k < q->atoms; k++) if (q->atom[k].kind == CX_REAL) {
-            int j = (rest + k) % 8;
-            rest /= 2;
-            q->atom[k].sample = frac_make(top[j], bottom[j]);
-            usable &= top[j] > 0 || !q->atom[k].positive;
-        }
+        int rest = turn;
         q->sampling = 1;
-        int found = usable && cx_nonzero(q, p);
-        if (found) return 1;
+        for (int k = 3; k < q->atoms; k++) if (q->atom[k].kind == CX_REAL && !q->atom[k].zero) {
+            CxAtom *a = &q->atom[k];
+            int j = (rest + k) % 8;
+            double low = 0, high = 0, y;
+            rest /= 2;
+            a->sample = frac_make(top[j], bottom[j]);
+            if ((!a->low && !a->high) || (a->low && !cx_guess(q, *a->low, &low, &y)) || (a->high && !cx_guess(q, *a->high, &high, &y))) continue;
+            if (!a->low && a->positive) low = 0;
+            double x = a->high && (a->low || a->positive) ? low + (high - low) * share[j] / 12 : a->low ? low + share[j] / 2.0 : high - share[j] / 2.0;
+            if (tr_dabs(x) < 1e6) a->sample = frac_make((long long)(x * 60 + (x < 0 ? -0.5 : 0.5)), 60);
+        }
+        if (cx_admissible(q) && (!apart || cx_nonzero(q, p))) return 1;
         q->sampling = 0;
     }
     return 0;
+}
+/* I poli di un integrale con i loro residui, un elemento per riga. */
+static int cx_list_poles(Cx *q, const CxPoles *poles, const char *name) {
+    char text[CX_TEXT];
+    proof_add("\n\\begin{itemize}\n");
+    for (int j = 0; j < poles->count; j++) {
+        if (!cx_write(q, cx_whole(q, poles->pole[j].at), text, sizeof text)) return 0;
+        proof_add("\\item[]$%s=%s$, ", name, text);
+        if (!cx_write(q, poles->pole[j].residue, text, sizeof text)) return 0;
+        proof_add("residue $%s$%s;\n", text, poles->pole[j].turns < 0 ? ", counted with the sign $-$" : "");
+    }
+    proof_add("\\end{itemize}\n");
+    return cx_live(q);
+}
+/* La spiegazione di un integrale reale, secondo la forma usata (505). */
+static int cx_explain_real(Cx *q, const CxNote *note, int number) {
+    static const char *const share[] = {"", "one period", "half of a period, and the integrand is symmetric about both ends", "", "a quarter of a period, and the integrand is symmetric about both ends"};
+    char text[CX_TEXT];
+    int half = note->way.part == 2;
+    proof_add("\\textbf{Integral %d.} ", number);
+    switch (note->way.form) {
+    case CX_FORM_CIRCLE:
+        proof_add("The interval is %s. With $z=e^{i\\tau}$, where $\\tau$ is the variable scaled to the period $2\\pi$, the integrand becomes a function $F(z)$ and the integral is the length of the interval times the sum of the residues of $F(z)/z$ in the disc $|z|<1$:", share[note->way.part]);
+        break;
+    case CX_FORM_LINE:
+        proof_add("%sThe integrand is a sum of terms $R(x)e^{i\\omega x}$ without a pole on the line. Close the line with a large half-circle, above for $\\omega\\ge0$ and below for $\\omega<0$, where the terms tend to zero. The integral is %s times the sum of the residues, those below counted with the sign $-$ and those on the line counted above:",
+                  half ? "The integrand is even, so the integral is half of the integral on the whole line. " : "", half ? "$\\pi i$" : "$2\\pi i$");
+        break;
+    default:
+        if (note->way.form == CX_FORM_WAVE) {
+            if (!cx_write(q, cx_whole(q, note->way.rate), text, sizeof text)) return 0;
+            proof_add("%sPut $u=e^{%s x}$, which maps the line onto $(0,\\infty)$. ", half ? "The integrand is even, so the integral is half of the integral on the whole line. " : "", strcmp(text, "1") ? text : "");
+        }
+        proof_add("Every term has the form $R(u)u^{s}(\\ln u)^{j}$. Choose polynomials $P$ with $P(\\ell)-e^{2\\pi is}P(\\ell+2\\pi i)=\\ell^{j}$ and integrate $R(z)z^{s}P(\\log z)$, $0\\le\\arg z<2\\pi$, on the two sides of the half-line and on a large and a small circle, whose contributions tend to zero. The integral is $2\\pi i$ times the sum of these residues%s:", half ? ", divided by $2$" : "");
+    }
+    return cx_list_poles(q, &note->poles, note->way.form == CX_FORM_LINE ? "x" : "z");
 }
 /* La spiegazione: per ogni nodo, che cosa si è calcolato. */
 static void cx_explain(Cx *q) {
@@ -331837,6 +332788,8 @@ static void cx_explain(Cx *q) {
                 }
                 proof_add("\\end{itemize}\nNo singularity lies on the contour, so the integral is $2\\pi i$ times the sum of the residues, each multiplied by its winding number. ");
             }
+        } else if (n->kind == CXN_REAL) {
+            if (!cx_explain_real(q, note, k + 1)) return;
         } else {
             proof_add("\\textbf{Expansion %d.} Put $%c=%s$ and expand numerator and denominator in powers of $w$. ", k + 1, n->name < 256 ? n->name : 'z',
                       n->a->kind == CXN_INFINITY ? "1/w" : "a+w");
@@ -331845,41 +332798,55 @@ static void cx_explain(Cx *q) {
         else if (cx_write(q, n->value, text, sizeof text)) proof_add("The value is $%s$.\n\n", text);
     }
 }
-/* Scrive il certificato e lo fa controllare; NULL se è accettato. */
-static const char *cx_certify(Cx *q, const char *source, const char *answer) {
-    static char refusal[ANSWER_BYTES];
-    char text[CX_TEXT];
+/* Comincia il certificato: la sorgente, la risposta e i casi che la smentiscono. */
+static void cx_heading(const char *source, const char *answer) {
     certificate_length = certificate_broken = certificate_sequences = 0;
     cert_add("certificate complex-value\nversion 1\n");
     cert_hex_entry("source", source);
     cert_hex_entry("answer", answer);
+    for (int k = 0; k < cx_cases.count; k++) cert_add("case %d %d\n", cx_cases.at[k].letter, cx_cases.at[k].sign);
+}
+/* Aggiunge al certificato i dati del caso in esame; 0 se un valore non si scrive. */
+static int cx_block(Cx *q) {
+    char text[CX_TEXT];
     cert_add("order %d\n", q->order);
     for (int k = 0; k < q->branches; k++) {
-        if (!cx_write(q, cx_whole(q, q->branch[k].of), text, sizeof text)) return q->why;
+        if (!cx_write(q, cx_whole(q, q->branch[k].of), text, sizeof text)) return 0;
         cert_add("branch %d %s\n", q->branch[k].index, text);
-        if (!cx_write(q, cx_whole(q, q->branch[k].value), text, sizeof text)) return q->why;
+        if (!cx_write(q, cx_whole(q, q->branch[k].value), text, sizeof text)) return 0;
         cert_add("value %s\n", text);
     }
     for (int k = 0; k < cx_notes.count; k++) {
         const CxNote *note = cx_notes.note[k];
-        if (note->node->kind != CXN_CIRCLE && (note->node->kind != CXN_POLYGON || cx_conjugated(note->node->body, note->node->name))) continue;
-        cert_add("contour %d\n", note->roots.count);
+        if (note->node->kind == CXN_REAL) {
+            cert_add("real %d %d %d\n", note->way.form, note->way.part, note->roots.count);
+            if (note->way.form == CX_FORM_WAVE) {
+                if (!cx_write(q, cx_whole(q, note->way.rate), text, sizeof text)) return 0;
+                cert_add("scale %s\n", text);
+            }
+        } else if (note->node->kind != CXN_CIRCLE && (note->node->kind != CXN_POLYGON || cx_conjugated(note->node->body, note->node->name))) continue;
+        else cert_add("contour %d\n", note->roots.count);
         for (int j = 0; j < note->roots.count; j++) {
             const CxRoot *r = &note->roots.root[j];
             CxValue at = cx_whole(q, r->at);
             if (r->wave) {
                 /* Il primo punto: \frac{\operatorname{Log}\rho}{\kappa}. */
                 CxPoly log = {0, NULL};
-                if (!cx_write(q, cx_whole(q, r->rate), text, sizeof text)) return q->why;
+                if (!cx_write(q, cx_whole(q, r->rate), text, sizeof text)) return 0;
                 cert_add("wave %s\n", text);
                 cx_log(q, r->at, &log);
                 at = cx_make(q, log, r->rate);
             }
-            if (!cx_write(q, at, text, sizeof text)) return q->why;
+            if (!cx_write(q, at, text, sizeof text)) return 0;
             cert_add("%s %s\n", r->wave ? "start" : "root", text);
         }
     }
-    for (int k = 3; q->sampling && k < q->atoms; k++) if (q->atom[k].kind == CX_REAL) cert_add("sample %lld %lld\n", frac_num(q->atom[k].sample), frac_den(q->atom[k].sample));
+    for (int k = 3; q->sampling && k < q->atoms; k++) if (q->atom[k].kind == CX_REAL && !q->atom[k].zero) cert_add("sample %lld %lld\n", frac_num(q->atom[k].sample), frac_den(q->atom[k].sample));
+    return cx_live(q);
+}
+/* Chiude il certificato e lo fa controllare; NULL se è accettato. */
+static const char *cx_certify(const char *source, const char *answer) {
+    static char refusal[ANSWER_BYTES];
     cert_add("end\n");
     const char *at = certificate_text, *why = NULL;
     CkExpected expectation = {source, answer};
@@ -331897,70 +332864,113 @@ static int cx_ours(const char *text) {
     for (const char *p = text; (p = strstr(p, "\\int_{")); p += 6) { const char *s = p + 6; while (isspace((unsigned char)*s)) s++; if (*s == '[') return 1; }
     return 0;
 }
+/* 1 se la formula contiene un integrale fra due estremi e nessun segno che un altro
+ * capitolo legge con un significato diverso. */
+static int cx_real_ours(const char *text) { return strstr(text, "\\int_") && !cx_ours(text) && !strstr(text, "\\sum") && !strstr(text, "\\lim"); }
+/* Dimentica grafici e passaggi di un metodo che non ha deciso. */
+static void cx_clear_display(void) {
+    solution_plots_clear(); circles_clear(); explanation.steps = explanation.turns = 0;
+    display_root_count = display_endpoint_count = 0; display_trig_basis = -1;
+    stack_guard = 0;
+}
+/* Calcola i due lati nel caso in esame e aggiunge il suo blocco al certificato e
+ * alla spiegazione. Ritorna 1 se l'enunciato è vero, 0 se è falso, -1 se non si sa,
+ * con il motivo in q; per una richiesta 1 se il valore c'è. Il testo del primo
+ * membro va in detail. *order è il campo da cui partire, e quello trovato.
+ *
+ * Quando il conto si ferma perché dipende dal segno di una lettera, si ripete nei
+ * suoi tre casi: \frac{1-r^{2}}{1-2r\cos t+r^{2}} ha un denominatore di secondo grado
+ * in e^{it} solo se r \ne 0, e |a| è a o -a. Basta un caso falso perché l'enunciato
+ * sia falso, e allora il certificato ricomincia con quel caso soltanto. */
+static int cx_decide(Cx *q, const char *formula, int *order, CxRequest *request, char *detail, size_t size) {
+    CxValue left, right;
+    int infinite[2] = {0, 0}, truth = 1;
+    size_t base = arena_used;
+    char room[2];
+    /* Ogni tentativo riparte con il campo che il precedente ha chiesto. */
+    for (int attempt = 0;; attempt++) {
+        arena_used = base;
+        *request = (CxRequest){0, NULL, NULL};
+        left = right = cx_zero();
+        if (cx_begin(q, formula, *order) && cx_read_request(q, request)) {
+            left = cx_side(q, request->left, &infinite[0]);
+            if (request->relation) right = cx_side(q, request->right, &infinite[1]);
+            detail[0] = 0;
+            if (cx_live(q) && !infinite[0]) cx_write(q, left, detail, size);
+        }
+        if (q->stop != CX_AGAIN || attempt == CX_ATTEMPTS) break;
+        *order = q->wanted;
+    }
+    if (q->stop == CX_VOID) { cert_add("order %d\nvoid\n", *order); proof_add("The hypotheses exclude this case.\n\n"); return 1; }
+    if (cx_live(q) && infinite[0]) snprintf(detail, size, "%s", infinite[0] < 0 ? "-\\infty" : "\\infty");
+    if (cx_live(q) && request->relation) {
+        /* Un enunciato con lettere è falso per un loro valore, che si scrive sempre:
+         * mostra anche che le ipotesi non sono contraddittorie. */
+        CxPoly gap = {0, NULL};
+        int letters = 0;
+        for (int k = 3; k < q->atoms; k++) letters |= q->atom[k].kind == CX_REAL;
+        if (infinite[0] || infinite[1]) truth = infinite[0] == infinite[1];
+        else {
+            gap = cx_add(q, left, right, -1).n;
+            truth = !gap.count ? 1 : (letters && request->relation == 1 ? cx_sample(q, gap, 1) : cx_nonzero(q, gap)) ? 0 : -1;
+        }
+        if (truth >= 0 && request->relation == 2) truth = !truth;
+        if (truth < 0) cx_halt(q, CX_DOUBT, "the two sides are not known to be equal or different");
+        else if (!truth && letters && !q->sampling && !cx_sample(q, gap, 0)) cx_halt(q, CX_DOUBT, "no value of the letters is known to satisfy the hypotheses");
+    }
+    if (q->stop == CX_DOUBT && q->split && cx_cases.count < CX_CASES && !failure) {
+        static const char *const sides[] = {"<0", "=0", ">0"};
+        CxAtom letter = q->atom[q->split];
+        cert_add("split %d\n", letter.place);
+        for (int sign = -1; sign <= 1; sign++) {
+            cx_cases.at[cx_cases.count].letter = letter.place;
+            cx_cases.at[cx_cases.count++].sign = sign;
+            proof_add("\\textbf{Case $%s%s$.} ", cx_letter_text(letter.name, room), sides[sign + 1]);
+            truth = cx_decide(q, formula, order, request, detail, size);
+            if (truth != 1) return truth;
+            cx_cases.count--;
+        }
+        return 1;
+    }
+    if (!cx_live(q)) return -1;
+    if (!truth || !request->relation) { cx_heading(formula, !request->relation ? detail : "false"); proof_reset(); }
+    if (!cx_block(q)) return -1;
+    cx_explain(q);
+    if (request->relation) proof_add("The left side is $%s$: the statement is %s%s. ", detail, truth ? "true" : "false", cx_cases.count ? " in this case" : "");
+    return cx_live(q) ? truth : -1;
+}
 /* Decide un enunciato o risponde a una richiesta. */
 static Verdict prove_complex_values(const char *formula) {
     static char detail[2 * CX_TEXT], note[2 * CX_TEXT + 32];
     static Cx q;
     char letter[32];
     CxRequest request;
-    CxValue left, right;
-    int order = 4, infinite[2] = {0, 0};
-    size_t base = arena_used;
+    int order = 4;
     failure = NULL;
     q.work = 0;
-    /* Ogni tentativo riparte con il campo che il precedente ha chiesto. */
-    for (int attempt = 0;; attempt++) {
-        arena_used = base;
-        request = (CxRequest){0, NULL, NULL};
-        left = right = cx_zero();
-        if (cx_begin(&q, formula, order) && cx_read_request(&q, &request)) {
-            left = cx_side(&q, request.left, &infinite[0]);
-            if (request.relation) right = cx_side(&q, request.right, &infinite[1]);
-            detail[0] = 0;
-            if (cx_live(&q) && !infinite[0]) cx_write(&q, left, detail, sizeof detail);
+    cx_cases.count = 0;
+    proof_reset();
+    cx_heading(formula, "true");
+    int truth = cx_decide(&q, formula, &order, &request, detail, sizeof detail);
+    const char *why = truth < 0 ? q.why : cx_certify(formula, !request.relation ? detail : truth ? "true" : "false");
+    proof_add("$\\Box$");
+    if (!why && proof_broken) why = "the written proof is too long" RESOURCE_LIMIT(RESOURCE_LENGTH);
+    if (!why) {
+        Verdict v = {.outcome = !request.relation ? SOLVED : truth ? PROVED : REFUTED, .detail = !request.relation ? detail : NULL,
+                     .method = "by expansions and residues", .proof = proof_text, .certificate = certificate_text};
+        if (v.outcome != REFUTED) return v;
+        /* Falso: il valore del primo membro e, se serve, le lettere che lo mostrano. */
+        snprintf(note, sizeof note, "the left side is %s", detail);
+        detail[0] = 0;
+        for (int k = 3; k < q.atoms; k++) if (q.atom[k].kind == CX_REAL && (q.sampling || q.atom[k].zero)) {
+            char value[FRAC_LATEX_BYTES] = "";   /* frac_latex aggiunge */
+            frac_latex(q.atom[k].zero ? frac_int(0) : q.atom[k].sample, value, sizeof value);
+            text_add(detail, sizeof detail, "%s%s = %s", *detail ? ", " : "", cx_letter_text(q.atom[k].name, letter), value);
         }
-        if (q.stop != CX_AGAIN || attempt == CX_ATTEMPTS) break;
-        order = q.wanted;
+        v.detail = *detail ? detail : NULL;
+        v.note = note;
+        return v;
     }
-    const char *why = NULL;
-    int truth = -1;
-    if (cx_live(&q)) {
-        if (infinite[0]) snprintf(detail, sizeof detail, "%s", infinite[0] < 0 ? "-\\infty" : "\\infty");
-        if (request.relation) {
-            if (infinite[0] || infinite[1]) truth = infinite[0] == infinite[1];
-            else {
-                CxPoly gap = cx_add(&q, left, right, -1).n;
-                truth = !gap.count ? 1 : cx_nonzero(&q, gap) ? 0 : request.relation == 1 && cx_sample(&q, gap) ? 0 : -1;
-                if (truth < 0) cx_halt(&q, CX_DOUBT, "the two sides are not known to be equal or different");
-            }
-            if (truth >= 0 && request.relation == 2) truth = !truth;
-        }
-    }
-    if (cx_live(&q)) {
-        proof_reset();
-        cx_explain(&q);
-        const char *answer = !request.relation ? detail : truth ? "true" : "false";
-        if (cx_live(&q)) why = cx_certify(&q, formula, answer);
-        if (request.relation) proof_add("The left side is $%s$: the statement is %s. ", detail, truth ? "true" : "false");
-        proof_add("$\\Box$");
-        if (cx_live(&q) && !why && !proof_broken) {
-            Verdict v = {.outcome = !request.relation ? SOLVED : truth ? PROVED : REFUTED, .detail = !request.relation ? detail : NULL,
-                         .method = "by expansions and residues", .proof = proof_text, .certificate = certificate_text};
-            if (v.outcome != REFUTED) return v;
-            /* Falso: il valore del primo membro e, se serve, le lettere che lo mostrano. */
-            snprintf(note, sizeof note, "the left side is %s", detail);
-            detail[0] = 0;
-            for (int k = 3; q.sampling && k < q.atoms; k++) if (q.atom[k].kind == CX_REAL) {
-                char value[FRAC_LATEX_BYTES] = "";   /* frac_latex aggiunge */
-                frac_latex(q.atom[k].sample, value, sizeof value);
-                text_add(detail, sizeof detail, "%s%s = %s", *detail ? ", " : "", cx_letter_text(q.atom[k].name, letter), value);
-            }
-            v.detail = *detail ? detail : NULL;
-            v.note = note;
-            return v;
-        }
-    }
-    if (!why) why = q.why ? q.why : "the written proof is too long" RESOURCE_LIMIT(RESOURCE_LENGTH);
     failure = NULL;
     return (Verdict){.outcome = q.stop == CX_LEAVE ? UNSUPPORTED : NOT_PROVED, .reason = why};
 }
@@ -332016,13 +333026,11 @@ static Verdict prove_with_context_raw(const Item *item) {
     /* 170-173. Gli insiemi di soluzioni delle equazioni differenziali,
      * \{y \in C^{n}(I) \mid ...\}: y' e la classe C^{n} non sono della
      * forma comune (59a), e li legge il loro capitolo, prima. */
-    /* 500-504. Residui e integrali curvilinei hanno segni propri, \oint_{|z|=r} e
+    /* 500-505. Residui e integrali curvilinei hanno segni propri, \oint_{|z|=r} e
      * \operatorname{Res}_{z=a}, e i è l'unità immaginaria. */
     if (cx_ours(item->formula)) {
-        solution_plots_clear(); circles_clear(); explanation.steps = explanation.turns = 0;
-        display_root_count = display_endpoint_count = 0; display_trig_basis = -1;
-        stack_guard = 0;
-        return nfd_route("complex functions (chapters 500-504)",
+        cx_clear_display();
+        return nfd_route("complex functions (chapters 500-505)",
                          "a value, or two values joined by = or \\ne, made of \\oint, \\operatorname{Res}, \\operatorname{ord} and \\lim_{\\mathbb{C}\\ni z\\to a} (section Functions of a complex variable of INSTRUCTION.md)",
                          prove_complex_values(item->formula));
     }
@@ -332631,6 +333639,26 @@ static Verdict prove_with_context(const Item *item) {
         Verdict candidate;
         if (prove_parameter_equations(formula,&candidate)) v=candidate;
         else { failure=before; undefined=saved; }
+    }
+    /* 505. Un integrale reale che i metodi reali non hanno deciso con un certificato
+     * passa ai residui. Due risposte opposte sono un errore del motore. */
+    if (!item->conditional && !nf_dispatch_depth && !v.certificate && !qa_stopped && cx_real_ours(formula)) {
+        /* Il nuovo tentativo scrive nello stesso testo della dimostrazione. */
+        const char *before=failure;
+        char *kept=v.proof==proof_text ? malloc(proof_length+1) : NULL;
+        if (v.proof==proof_text && !kept) return v;
+        if (kept) memcpy(kept,proof_text,proof_length+1);
+        Verdict candidate=prove_complex_values(formula);
+        failure=before;
+        if (candidate.outcome==PROVED || candidate.outcome==REFUTED || candidate.outcome==SOLVED) {
+            if ((v.outcome==PROVED && candidate.outcome==REFUTED) || (v.outcome==REFUTED && candidate.outcome==PROVED)) {
+                free(kept); unjustified_steps++;
+                return (Verdict){.outcome=NOT_PROVED,.reason="the real and the complex methods gave opposite verdicts"};
+            }
+            cx_clear_display();
+            v=candidate; failure=NULL;
+        } else if (kept) { proof_reset(); proof_add("%s",kept); v.proof=proof_text; }
+        free(kept);
     }
     return v;
 }
