@@ -52,6 +52,17 @@ funzioni come di mappe: le righe map dicono quale mappa è quale funzione, e
 ogni riga hypothesis si valuta con le funzioni vere, perché un'ipotesi falsa
 dimostrerebbe qualunque cosa.
 
+Gli array (capitolo 741 di checker.c). Un array è una tupla di interi, e
+l'interprete ne prova di corti. Un metodo riceve una copia, e alla fine
+chi chiama riceve gli array di modifies; una scrittura altrove smentisce la
+voce. Un'annotazione può nominare un elemento fuori dall'array, e un "per
+ogni" corre su tutti gli interi: per questo una condizione ha tre valori,
+vera, falsa e non so (None), e la voce è smentita solo se la condizione che
+deve valere è falsa di certo. Un "per ogni" è falso se un intero della
+finestra lo smentisce; se nessuno lo fa si guarda anche qualche intero
+lontano, dove in un'annotazione che parla dei posti di un array non cambia
+più nulla, e si tiene per vero.
+
 Le righe:
     BUG      il verificatore ha accettato un mutante che l'oracolo smentisce;
     SUSPECT  un certificato di partenza non è accettato, o l'oracolo non sa
@@ -92,7 +103,7 @@ def split_certificates(text):
         at, head = min(found)
         try:
             if head in (b"certificate cost\n", b"certificate improve\n", b"certificate dag\n") or (
-                    head == b"certificate program\n" and re.search(rb"\n(fill-|map )", data[at:data.find(b"\nchild-bytes", at) if data.find(b"\nchild-bytes", at) > 0 else at + 4096])):
+                    head == b"certificate program\n" and re.search(rb"\n(fill-|map |start |changed |length |skolem |quotient )", data[at:data.find(b"\nchild-bytes", at) if data.find(b"\nchild-bytes", at) > 0 else at + 4096])):
                 entries, end = read_entries(data, at)
                 cert = {"kind": head.split()[1].decode(), "entries": entries}
             else:
@@ -117,7 +128,7 @@ def read_entries(data, at):
         line = data[pos:nl].decode()
         pos = nl + 1
         words = line.split(" ")
-        if words[0].endswith("-bytes") and len(words) >= 2:
+        if (words[0].endswith("-bytes") or words[0] == "quotient") and len(words) >= 2:
             n = int(words[-1])
             text = data[pos:pos + n].decode()
             pos += n
@@ -219,6 +230,11 @@ class OutOfSteps(Exception):
     pass
 
 
+class Unspecified(Exception):
+    """Un'annotazione legge un elemento fuori dall'array: vale qualcosa, ma
+    non si sa che cosa."""
+
+
 SPACES = ["\\qquad", "\\quad", "\\left", "\\right", "\\displaystyle", "\\ ", "\\,", "\\;", "\\:", "\\!", "~"]
 
 
@@ -227,6 +243,7 @@ class Reader:
         self.s = text
         self.p = 0
         self.entry_params = ()
+        self.bound = []
 
     def space(self):
         moved = True
@@ -271,6 +288,13 @@ class Reader:
         m = re.compile(r"\\operatorname\{([^}]*)\}").match(self.s, self.p)
         return bool(m) and m.group(1) in FUNCTIONS
 
+    def accept_call(self):
+        """Mangia \\operatorname{ se comincia la chiamata di un metodo o di un
+        lemma, e non old, len o una funzione, che sono espressioni."""
+        if self.at_old() or self.at_function() or self.s.startswith("\\operatorname{len}", self.p):
+            return False
+        return self.accept("\\operatorname{")
+
 
 # Le dichiarazioni della voce che si sta leggendo: nome -> (parametri,
 # risultati, requires, ensures, corpo o None). Le chiamate le eseguono. Il
@@ -283,11 +307,13 @@ FUNCTIONS = set()
 MEASURES = {}
 # nome -> i nomi raggiungibili dal corpo con una o più chiamate.
 REACH = {}
+# nome -> i parametri array che il metodo può cambiare.
+MODIFIES = {}
 
 
 def read_declarations(r, sets):
     """Legge le funzioni, i metodi e i lemmi prima della tripla (o attorno
-    al modello di costo), separati da ;, in ROUTINES. modifies è fuori."""
+    al modello di costo), separati da ;, in ROUTINES."""
     while True:
         lemma = False
         function = r.accept("\\mathbf{function}")
@@ -309,7 +335,7 @@ def read_declarations(r, sets):
             if r.accept(")"):
                 continue
             while True:
-                out.append(letter(r, sets))
+                out.append(letter(r, sets) if part else name_letter(r, sets))
                 if not r.accept(","):
                     break
             r.expect(")")
@@ -333,7 +359,11 @@ def read_declarations(r, sets):
                 while r.accept(","):
                     measure.append(expression(r, sets))
             elif r.accept("\\mathbf{modifies}"):
-                raise Unreadable("modifies")
+                MODIFIES[name] = [array_letter(r, sets)]
+                while r.accept(","):
+                    MODIFIES[name].append(array_letter(r, sets))
+                if not set(MODIFIES[name]) <= set(params):
+                    raise Unreadable("modifies names no parameter")
             else:
                 break
         if not function and r.accept("\\mathbf{do}"):
@@ -363,7 +393,7 @@ def called(tree):
 
 def prepare_routines(text):
     """Svuota le tabelle delle dichiarazioni e cerca i nomi delle funzioni."""
-    for table in (ROUTINES, MEASURES, REACH, VALUES):
+    for table in (ROUTINES, MEASURES, REACH, VALUES, MODIFIES):
         table.clear()
     FUNCTIONS.clear()
     FUNCTIONS.update(re.findall(r"\\mathbf\{function\}(?:\\ |\s)*\\operatorname\{([^}]*)\}", text))
@@ -406,7 +436,9 @@ def parse_item(text):
             raise Unreadable("set")
         r.space()
         if r.p < len(r.s) and r.s[r.p] == "^":
-            raise Unreadable("array")
+            if kind != "Z" or not r.accept("^{*}"):
+                raise Unreadable("array")
+            kind = "A"
         for x in group:
             sets[x] = kind
         if not r.accept("\\forall"):
@@ -433,31 +465,74 @@ def parse_item(text):
     return sets, total, pre, body, post
 
 
-def letter(r, sets):
+def name_letter(r, sets):
+    """Una lettera dichiarata, anche di un array."""
     if not r.at_letter():
         raise Unreadable("letter expected")
     x = r.s[r.p]
     r.p += 1
     if x not in sets:
         raise Unreadable("undeclared")
-    if r.p < len(r.s) and r.s[r.p] in "[_.":
-        raise Unreadable("array or field")
+    if r.p < len(r.s) and r.s[r.p] in "_.":
+        raise Unreadable("field")
     return x
+
+
+def letter(r, sets):
+    """Una lettera che sta per un numero."""
+    x = name_letter(r, sets)
+    if sets[x] == "A":
+        raise Unreadable("array")
+    return x
+
+
+def array_letter(r, sets):
+    x = name_letter(r, sets)
+    if sets[x] != "A":
+        raise Unreadable("array expected")
+    return x
+
+
+def argument(r, sets):
+    """L'argomento di una chiamata: un array intero, o un'espressione."""
+    save = r.p
+    if r.at_letter() and sets.get(r.s[r.p]) == "A":
+        x = array_letter(r, sets)
+        r.space()
+        if r.p < len(r.s) and r.s[r.p] in ",)":
+            return ("arr", x)
+        r.p = save
+    return expression(r, sets)
+
+
+def names_in(tree):
+    """Le lettere di un'espressione, senza quelle che un quantificatore lega."""
+    if isinstance(tree, list):
+        return set().union(*map(names_in, tree)) if tree else set()
+    if not isinstance(tree, tuple) or not tree:
+        return set()
+    own = {tree[1]} if tree[0] in ("var", "arr", "elem", "len") else set()
+    return own.union(*(names_in(x) for x in tree[1:]))
 
 
 def atom(r, sets):
     if r.at_old():
         r.expect("\\operatorname{old}")
         r.expect("(")
-        x = letter(r, sets)
+        e = expression(r, sets)
         r.expect(")")
-        if x not in r.entry_params:
+        if not names_in(e) <= set(r.entry_params) | set(r.bound):
             raise Unreadable("old outside method parameters")
-        return ("old", x)
+        return ("old", e)
     if r.at_function():
         r.expect("\\operatorname{")
         _, _, name, args = call(r, sets, [])
         return ("app", name, args)
+    if r.accept("\\operatorname{len}"):
+        r.expect("(")
+        x = array_letter(r, sets)
+        r.expect(")")
+        return ("len", x)
     if r.accept("\\mathbf{if}"):
         b = condition(r, sets)
         r.expect("\\mathbf{then}")
@@ -477,7 +552,13 @@ def atom(r, sets):
         r.expect(")")
         return e
     if r.at_letter():
-        return ("var", letter(r, sets))
+        x = name_letter(r, sets)
+        if sets[x] != "A":
+            return ("var", x)
+        r.expect("[")
+        e = expression(r, sets)
+        r.expect("]")
+        return ("elem", x, e)
     raise Unreadable("atom")
 
 
@@ -509,7 +590,7 @@ def term(r, sets):
             e = ("mod", e, factor(r, sets))
         else:
             r.space()
-            if r.p < len(r.s) and (r.s[r.p] == "(" or r.at_letter() or r.at_old() or r.at_function()):
+            if r.p < len(r.s) and (r.s[r.p] == "(" or r.at_letter() or r.at_old() or r.at_function() or r.s.startswith("\\operatorname{len}", r.p)):
                 e = ("*", e, factor(r, sets))
             else:
                 return e
@@ -596,6 +677,9 @@ def unary(r, sets):
         return ("true",)
     if r.accept("\\mathbf{false}"):
         return ("false",)
+    for word, kind in (("\\forall", "all"), ("\\exists", "some")):
+        if r.accept(word):
+            return quantified(r, sets, kind)
     r.space()
     if r.p < len(r.s) and r.s[r.p] == "(":
         save = r.p
@@ -608,6 +692,33 @@ def unary(r, sets):
             pass
         r.p = save
     return comparison(r, sets)
+
+
+def quantified(r, sets, kind):
+    """Dopo \\forall o \\exists: le lettere, \\in \\mathbb{Z} e la condizione tra
+    parentesi. Una lettera del prefisso, o già legata, non si lega."""
+    letters = []
+    while True:
+        if not r.at_letter():
+            raise Unreadable("bound letter")
+        letters.append(r.s[r.p])
+        r.p += 1
+        if not r.accept(","):
+            break
+    r.expect("\\in")
+    r.expect("\\mathbb{Z}")
+    if len(set(letters)) != len(letters) or any(x in sets for x in letters):
+        raise Unreadable("a bound letter with two meanings")
+    inner = dict(sets)
+    inner.update((x, "Z") for x in letters)
+    r.expect("(")
+    r.bound += letters
+    c = condition(r, inner)
+    del r.bound[len(r.bound) - len(letters):]
+    r.expect(")")
+    for x in reversed(letters):
+        c = (kind, x, c)
+    return c
 
 
 def conjunction(r, sets):
@@ -647,7 +758,7 @@ def call(r, sets, targets):
     args = []
     if not r.accept(")"):
         while True:
-            args.append(expression(r, sets))
+            args.append(argument(r, sets))
             if not r.accept(","):
                 break
         r.expect(")")
@@ -657,7 +768,7 @@ def call(r, sets, targets):
 def simple(r, sets):
     if r.accept("\\mathbf{skip}"):
         return ("skip",)
-    if not r.at_function() and r.accept("\\operatorname{"):
+    if r.accept_call():
         return call(r, sets, [])
     if r.accept("\\mathbf{if}"):
         b = condition(r, sets)
@@ -683,16 +794,25 @@ def simple(r, sets):
     if r.accept("\\mathbf{var}"):
         x = letter(r, sets)
         if r.accept(":="):
-            if not r.at_old() and not r.at_function() and r.accept("\\operatorname{"):
+            if r.accept_call():
                 return ("seq", ("var", x), call(r, sets, [x]))
             return ("seq", ("var", x), ("assign", [x], [expression(r, sets)]))
         return ("var", x)
+    if r.at_letter() and sets.get(r.s[r.p]) == "A":
+        x = array_letter(r, sets)
+        r.expect("[")
+        i = expression(r, sets)
+        r.expect("]")
+        r.expect(":=")
+        if r.accept_call():
+            raise Unreadable("a call to an element")
+        return ("store", x, i, expression(r, sets))
     if r.at_letter():
         xs = [letter(r, sets)]
         while r.accept(","):
             xs.append(letter(r, sets))
         r.expect(":=")
-        if not r.at_old() and not r.at_function() and r.accept("\\operatorname{"):
+        if r.accept_call():
             return call(r, sets, xs)
         es = [expression(r, sets)]
         while r.accept(","):
@@ -771,7 +891,7 @@ def apply(name, values, annotation):
         raise OutOfSteps
     frame = dict(zip(params, values))
     frame["old"] = dict(frame)
-    legal = all(inside(SETS, x, v) for x, v in zip(params, values)) and holds(requires, frame, True)
+    legal = all(inside(SETS, x, v) for x, v in zip(params, values)) and certain(requires, frame, True)
     if not legal:
         if annotation:
             raise OutOfSteps
@@ -783,12 +903,12 @@ def apply(name, values, annotation):
         STACK.pop()
         return VALUES[key]
     if body is None:
-        if any(a[2] != [("var", x) for x in params] for a in applications(ensures, name)):
+        if any(a[2] != own_arguments(params) for a in applications(ensures, name)):
             raise Unreadable("a contract that ties two values of a function without a body")
         pick = random.Random(repr(key))
         for _ in range(400):
             VALUES[key] = pick.choice(WINDOW + list(range(-20, 21)))
-            if holds(ensures, frame, True):
+            if certain(ensures, frame, True):
                 return VALUES[key]
         del VALUES[key]
         raise OutOfSteps
@@ -800,11 +920,16 @@ def apply(name, values, annotation):
     VALUES[key] = value
     saved, STACK[:] = list(STACK), []
     try:
-        if not holds(ensures, frame, True):
+        if not certain(ensures, frame, True):
             raise Failure("the function %s breaks its postcondition" % name)
     finally:
         STACK[:] = saved
     return value
+
+
+def own_arguments(params):
+    """I parametri di una dichiarazione come argomenti di una chiamata."""
+    return [("arr" if SETS.get(x) == "A" else "var", x) for x in params]
 
 
 def applications(tree, name):
@@ -831,14 +956,24 @@ def ev(e, s, annotation):
             return apply(e[1], values, True)
         finally:
             STACK[:] = saved
-    if k == "var":
+    if k in ("var", "arr"):
         return s[e[1]]
+    if k == "len":
+        return len(s[e[1]])
+    if k == "elem":
+        i = ev(e[2], s, annotation)
+        if 0 <= i < len(s[e[1]]):
+            return s[e[1]][i]
+        if annotation:
+            raise Unspecified
+        raise Failure("an index outside the array")
     if k == "old":
-        return s["old"][e[1]]
+        # I parametri come all'ingresso; le lettere legate restano com'erano.
+        return ev(e[1], {**s, **s["old"]}, annotation)
     if k == "neg":
         return -ev(e[1], s, annotation)
     if k == "ite":
-        return ev(e[2] if holds(e[1], s, annotation) else e[3], s, annotation)
+        return ev(e[2] if certain(e[1], s, annotation) else e[3], s, annotation)
     if k == "pow":
         return ev(e[1], s, annotation) ** e[2]
     a = ev(e[1], s, annotation)
@@ -859,28 +994,57 @@ def ev(e, s, annotation):
     return q if k == "div" else m
 
 
+def certain(c, s, annotation):
+    """Il valore di c, vero o falso; se non si sa l'esecuzione si ferma."""
+    value = holds(c, s, annotation)
+    if value is None:
+        raise OutOfSteps
+    return value
+
+
 def holds(c, s, annotation):
+    """Il valore di c nello stato s: True, False o None, non si sa."""
     k = c[0]
     if k == "true":
         return True
     if k == "false":
         return False
     if k == "cmp":
-        a = ev(c[2], s, annotation)
-        b = ev(c[3], s, annotation)
+        try:
+            a = ev(c[2], s, annotation)
+            b = ev(c[3], s, annotation)
+        except Unspecified:
+            return None
         return {"=": a == b, "!=": a != b, "<": a < b, "<=": a <= b, ">": a > b, ">=": a >= b}[c[1]]
+    if k in ("all", "some"):
+        # La finestra copre i posti degli array più lunghi; poi i lontani.
+        reach = 3 + max([len(v) for v in s.values() if isinstance(v, tuple)], default=3)
+        decisive, seen = k == "some", False
+        for x in list(range(-3, reach)) + [-50, 50, 1000]:
+            FUEL[0] -= 1
+            if FUEL[0] < 0:
+                raise OutOfSteps
+            value = holds(c[2], {**s, c[1]: x}, annotation)
+            if value is decisive:
+                return decisive
+            seen = seen or value is None
+        # Un "esiste" senza testimone nella finestra non è smentito.
+        return None if seen or decisive else True
     if k == "not":
-        return not holds(c[1], s, annotation)
+        value = holds(c[1], s, annotation)
+        return None if value is None else not value
     a = holds(c[1], s, annotation)
-    if k == "and":
-        return a and holds(c[2], s, annotation)
-    if k == "or":
-        return a or holds(c[2], s, annotation)
-    return (not a) or holds(c[2], s, annotation)
+    if k == "implies":
+        a = None if a is None else not a
+    decisive = k != "and"
+    if a is decisive:
+        return decisive
+    b = holds(c[2], s, annotation)
+    return b if b is decisive or a is not None else None
 
 
 def inside(sets, x, v):
-    return sets[x] == "Z" or (sets[x] == "N0" and v >= 0) or (sets[x] == "N" and v >= 1)
+    return sets[x] in "ZA" or (sets[x] == "N0" and v >= 0) or (sets[x] == "N" and v >= 1)
 
 
 def run(c, s, sets, budget, choices):
@@ -900,6 +1064,12 @@ def run(c, s, sets, budget, choices):
         for x, v in zip(c[1], values):
             s[x] = v
         return
+    if k == "store":
+        i, v = ev(c[2], s, False), ev(c[3], s, False)
+        if not 0 <= i < len(s[c[1]]):
+            raise Failure("a write outside the array")
+        s[c[1]] = s[c[1]][:i] + (v,) + s[c[1]][i + 1:]
+        return
     if k == "var":
         v = choices.pop(0) if choices else s[c[1]]
         if not inside(sets, c[1], v):
@@ -911,21 +1081,21 @@ def run(c, s, sets, budget, choices):
         run(c[2], s, sets, budget, choices)
         return
     if k == "if":
-        run(c[2] if holds(c[1], s, False) else c[3], s, sets, budget, choices)
+        run(c[2] if certain(c[1], s, False) else c[3], s, sets, budget, choices)
         return
     if k == "while":
-        while holds(c[1], s, False):
+        while certain(c[1], s, False):
             budget[0] -= 1
             if budget[0] < 0:
                 raise OutOfSteps
             run(c[2], s, sets, budget, choices)
         return
     if k == "assert":
-        if not holds(c[1], s, False):
+        if not certain(c[1], s, False):
             raise Failure("assertion")
         return
     if k == "assume":
-        if not holds(c[1], s, False):
+        if not certain(c[1], s, False):
             raise Stopped
         return
     if k == "call":
@@ -948,13 +1118,16 @@ def finish_call(c, s, sets, budget, choices, values):
     params, results, requires, ensures, body = ROUTINES[c[2]]
     if len(params) != len(values) or len(results) != len(c[1]):
         raise Unreadable("wrong call arity")
-    inner = {x: (1 if sets[x] == "N" else 0) for x in sets}
+    changed = MODIFIES.get(c[2], [])
+    if any(e[0] == "arr" and c[3].count(e) > 1 and x in changed for x, e in zip(params, c[3])):
+        raise Unreadable("a changed array passed twice")
+    inner = {x: () if sets[x] == "A" else 1 if sets[x] == "N" else 0 for x in sets}
     for x, v in zip(params, values):
         if not inside(sets, x, v):
             raise Failure("an argument leaves the set of its parameter")
         inner[x] = v
-    inner["old"] = dict(inner)
-    if not holds(requires, inner, True):
+    inner["old"] = {x: inner[x] for x in params}
+    if not certain(requires, inner, True):
         raise Failure("a call outside the precondition")
     if body is not None:
         enter(c[2], values, inner)
@@ -962,15 +1135,19 @@ def finish_call(c, s, sets, budget, choices, values):
             run(body, inner, sets, budget, choices)
         finally:
             STACK.pop()
-        if not holds(ensures, inner, True):
+        if not certain(ensures, inner, True):
             raise Failure("a method breaks its postcondition")
+        if any(inner[x] != v for x, v in zip(params, values) if sets[x] == "A" and x not in changed):
+            raise Failure("a method changes an array that modifies does not name")
+    elif changed:
+        raise Unreadable("a method without a body that changes an array")
     else:
         found = False
         pick = random.Random(repr((c[2], values)))
         for _ in range(400):
             for x in results:
                 inner[x] = pick.choice(WINDOW + list(range(-20, 21)))
-            if all(inside(sets, x, inner[x]) for x in results) and holds(ensures, inner, True):
+            if all(inside(sets, x, inner[x]) for x in results) and certain(ensures, inner, True):
                 found = True
                 break
         if not found:
@@ -979,6 +1156,9 @@ def finish_call(c, s, sets, budget, choices, values):
         if not inside(sets, x, inner[y]):
             raise Failure("%s leaves its set" % x)
         s[x] = inner[y]
+    for x, e in zip(params, c[3]):
+        if x in changed:
+            s[e[1]] = inner[x]
 
 
 class NoWitness(Exception):
@@ -1065,6 +1245,7 @@ def refute_existential(r, sets, exists, rng, tries):
             for values in itertools.product(span, repeat=len(exists)):
                 if all(inside(sets, x, v) for x, v in zip(exists, values)):
                     s.update(zip(exists, values))
+                    FUEL[0] = 10 ** 6
                     if holds(body, s, True):
                         found = True
                         break
@@ -1076,7 +1257,8 @@ def refute_existential(r, sets, exists, rng, tries):
         for x in letters:
             v = rng.choice(WINDOW) if rng.random() < 0.85 else rng.randint(-60, 60)
             s[x] = abs(v) if sets[x] == "N0" else abs(v) + 1 if sets[x] == "N" else v
-        if not holds(body, s, True):
+        FUEL[0] = 10 ** 6
+        if holds(body, s, True) is False:
             return "values %s make the statement false" % s
     return None
 
@@ -1106,7 +1288,7 @@ def refute(item, rng, tries=800):
             continue
         if name in REACH[name] and MEASURES[name] is None:
             return "declaration %s is recursive without a measure" % name
-        invoke = ("call", results, name, [("var", x) for x in params])
+        invoke = ("call", results, name, own_arguments(params))
         if name in FUNCTIONS:
             invoke = ("assert", ("cmp", "=", ("app", name, invoke[3]), ("app", name, invoke[3])))
         why = refute_body(sets, requires, invoke, ("true",), rng, tries, count_vars(implementation))
@@ -1115,6 +1297,34 @@ def refute(item, rng, tries=800):
     if body is not None:
         return refute_body(sets, pre, body, post, rng, tries, count_vars(body))
     return None
+
+
+def conjuncts(c):
+    return conjuncts(c[1]) + conjuncts(c[2]) if c[0] == "and" else [c]
+
+
+def adjust(pre, s, sets, rng):
+    """Cambia l'ingresso s per avvicinarlo alla precondizione: una lunghezza
+    chiesta, il valore di un elemento o di una lettera. Con molti elementi a
+    caso una precondizione come a[0] = 5 non capiterebbe quasi mai."""
+    for c in conjuncts(pre):
+        if c[0] != "cmp":
+            continue
+        for left, right, rel in ((c[2], c[3], c[1]), (c[3], c[2], {"<": ">", "<=": ">=", ">": "<", ">=": "<="}.get(c[1], c[1]))):
+            try:
+                v = ev(right, s, True) + (rel == ">") - (rel == "<")
+                if left[0] == "len" and 0 <= v <= 6 and rel in ("=", ">", ">=") and (rel != "=" or len(s[left[1]]) != v):
+                    have = s[left[1]]
+                    if rel == "=" or len(have) < v:
+                        s[left[1]] = (have + tuple(rng.choice(WINDOW) for _ in range(v)))[:v]
+                elif left[0] == "elem" and rel == "=":
+                    i = ev(left[2], s, True)
+                    if 0 <= i < len(s[left[1]]):
+                        s[left[1]] = s[left[1]][:i] + (v,) + s[left[1]][i + 1:]
+                elif left[0] == "var" and rel == "=" and inside(sets, left[1], v):
+                    s[left[1]] = v
+            except (Failure, OutOfSteps, Unspecified, Unreadable):
+                continue
 
 
 def refute_body(sets, pre, body, post, rng, tries, declared):
@@ -1132,14 +1342,20 @@ def refute_body(sets, pre, body, post, rng, tries, declared):
                 v = abs(v)
             if sets[x] == "N":
                 v = abs(v) + 1
+            if sets[x] == "A":
+                v = tuple(rng.choice(WINDOW[:7]) for _ in range(rng.randrange(5)))
+                v = tuple(sorted(v)) if rng.random() < 0.3 else v
             s[x] = v
+        if any(sets[x] == "A" for x in letters) and rng.random() < 0.8:
+            FUEL[0] = 3000
+            adjust(pre, s, sets, rng)
         key = tuple(s[x] for x in letters)
         if key in inputs:
             continue
         inputs.add(key)
         FUEL[0] = 3000
         try:
-            if not holds(pre, s, True):
+            if not certain(pre, s, True):
                 continue
         except (Failure, OutOfSteps):
             continue
@@ -1158,7 +1374,7 @@ def refute_body(sets, pre, body, post, rng, tries, declared):
             finally:
                 STACK.clear()
             try:
-                if not holds(post, state, True):
+                if not certain(post, state, True):
                     return "input %s: the run ends with the postcondition false" % dict(zip(letters, key))
             except OutOfSteps:
                 continue
@@ -1501,7 +1717,7 @@ def refute_kernel(cert, rng, tries=500):
         if long_runs >= 40:
             break
         s = random_input(sets, letters, rng)
-        if not holds(pre, s, True):
+        if holds(pre, s, True) is not True:
             continue
         first, m = dict(s), Meter(prices, primitives)
         try:
@@ -1516,7 +1732,7 @@ def refute_kernel(cert, rng, tries=500):
                 return "input %s: the program pays %d, not (%s)/%d" % (s, m.total, cert_text(formula), d)
         if other is None:
             continue
-        if not holds(post, first, True):
+        if holds(post, first, True) is False:
             return "input %s: the program ends with Q false" % s
         second, m2 = dict(s), Meter(prices, primitives)
         try:
@@ -1529,7 +1745,7 @@ def refute_kernel(cert, rng, tries=500):
         for x in outputs:
             if first[x] != second[x]:
                 return "input %s: the output %s is %d after the program and %d after the candidate" % (s, x, first[x], second[x])
-        if spec and not holds(post, second, True):
+        if spec and holds(post, second, True) is False:
             return "input %s: the candidate ends with Q false" % s
         for _, region, formula, d in candidates:
             if holds(region, s, True) and d * m2.total != ev(formula, s, True):
@@ -1737,6 +1953,40 @@ def alter_measure(src, rng):
     return src[:m.start()] + text + src[m.end():]
 
 
+def alter_array(src, rng):
+    """Un'alterazione di ciò che la voce dice degli array: old tolto, un
+    array di modifies in meno, un array al posto di un altro in una lettura,
+    una lunghezza più lunga, un indice spostato."""
+    arrays = re.search(r"\\forall ([a-zA-Z](?:, [a-zA-Z])*) \\in \\mathbb\{Z\}\^", src)
+    arrays = arrays.group(1).split(", ") if arrays else []
+    kind = rng.choice(["old", "modifies", "array", "length", "index"])
+    if kind == "old":
+        spots = list(re.finditer(r"\\operatorname\{old\}\(([a-zA-Z](?:\[[^\[\]]*\])?)\)", src))
+        new = lambda m: m.group(1)
+    elif kind == "modifies":
+        spots = list(re.finditer(r"\\mathbf\{modifies\}\\ ([a-zA-Z](?:, [a-zA-Z])*)\\ ", src))
+
+        def new(m):
+            names = m.group(1).split(", ")
+            names.remove(rng.choice(names))
+            return "\\mathbf{modifies}\\ %s\\ " % ", ".join(names) if names else ""
+    elif kind == "array":
+        spots = [m for m in re.finditer(r"(?<![\\a-zA-Z{])([a-zA-Z])(?=\[|\)|, )", src) if m.group(1) in arrays]
+        others = [x for x in arrays if spots and len(arrays) > 1]
+        new = lambda m: rng.choice([x for x in others if x != m.group(1)])
+        spots = spots if others else []
+    elif kind == "length":
+        spots = list(re.finditer(r"\\operatorname\{len\}\([a-zA-Z]\)", src))
+        new = lambda m: m.group() + rng.choice([" + 1", " - 1"])
+    else:
+        spots = [m for m in re.finditer(r"(?<=[a-zA-Z])\[([^\[\]]*)\]", src)]
+        new = lambda m: "[" + m.group(1) + rng.choice([" + 1", " - 1"]) + "]"
+    if not spots:
+        return None
+    m = rng.choice(spots)
+    return src[:m.start()] + new(m) + src[m.end():]
+
+
 def alter_source(src, rng):
     """Un'alterazione della voce, o None se non si applica."""
     body_at = src.find("\\{") if "\\{" in src else src.find("[")
@@ -1746,7 +1996,12 @@ def alter_source(src, rng):
     if declared:
         body_at = declared.start()
         kinds += ["measure", "measure"]
+    if "\\mathbb{Z}^{*}" in src:
+        kinds += ["array", "array", "array"]
     kind = rng.choice(kinds)
+    if kind == "array":
+        out = alter_array(src, rng)
+        return (out, kind) if out and out != src else None
     if kind == "measure":
         out = alter_measure(src, rng)
         return (out, kind) if out and out != src else None
@@ -2004,15 +2259,16 @@ def mutate_kernel(cert, others, rng):
         if action == "drop":
             del entries[i]
         elif action == "name":
-            entries[i] = ("line", "map %s %d" % (words[1], int(words[2]) + rng.choice([-1, 1])))
+            entries[i] = ("line", " ".join(["map", words[1], str(int(words[2]) + rng.choice([-1, 1]))] + words[3:]))
         elif action == "function":
-            entries[i] = ("line", "map %d %s" % (max(1, int(words[1]) + rng.choice([-1, 1])), words[2]))
+            entries[i] = ("line", " ".join(["map", str(max(1, int(words[1]) + rng.choice([-1, 1])))] + words[2:]))
         else:
             j = rng.choice(found)
             if i == j:
                 return None
             other = entries[j][1].split()
-            entries[i], entries[j] = ("line", "map %s %s" % (words[1], other[2])), ("line", "map %s %s" % (other[1], words[2]))
+            words[2], other[2] = other[2], words[2]
+            entries[i], entries[j] = ("line", " ".join(words)), ("line", " ".join(other))
         return write_entries(c), "map/" + action, c
     if family == "fill":
         found = [i for i, e in enumerate(entries) if e[0] == "block" and e[1].startswith("fill-")]
@@ -2173,6 +2429,17 @@ def mutate_kernel(cert, others, rng):
         return write_entries(c), "child/" + out[1], c
     if family == "letters":
         found = lines("ghost ") + lines("declare ")
+        if c["kind"] == "program":
+            for word in ("result ", "start ", "changed ", "length ", "skolem "):
+                found += lines(word)
+            quotients = blocks("quotient")
+            if quotients and rng.random() < 0.3:
+                i = rng.choice(quotients)
+                changed = alter_number(entries[i][2], rng)
+                if changed is None:
+                    return None
+                entries[i] = ("block", entries[i][1], changed, False)
+                return write_entries(c), "quotient", c
         if not found:
             entries.insert(len(entries) - 1, ("line", "ghost 1 x"))
             return write_entries(c), "letters/extra", c
@@ -2181,6 +2448,13 @@ def mutate_kernel(cert, others, rng):
             del entries[i]
             return write_entries(c), "letters/drop", c
         words = entries[i][1].split()
+        j = rng.choice(found)
+        if c["kind"] == "program" and i != j and rng.random() < 0.5:
+            # Due lettere scambiate: la forma resta giusta.
+            other = entries[j][1].split()
+            words[2], other[2] = other[2], words[2]
+            entries[i], entries[j] = ("line", " ".join(words)), ("line", " ".join(other))
+            return write_entries(c), "letters/exchange", c
         words[2] = rng.choice("nisxkT")
         entries[i] = ("line", " ".join(words))
         return write_entries(c), "letters/clash", c

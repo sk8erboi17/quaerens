@@ -358154,7 +358154,12 @@ typedef enum { CS_VC_PRE, CS_VC_GUARD, CS_VC_BOUNDED, CS_VC_KEPT, CS_VC_EXIT, CS
  * stesso enunciato nella voce, 0 se la prova è propria. answer
  * le parole di Quaerens Math, values il controesempio di un REFUTED. serial
  * è il numero d'ordine della condizione nella voce, da 0 (vedi in testa).
- * Tutto nella memoria del capitolo C2. */
+ * quotients dice quante lettere nuove quotient_letter[] il certificato usa
+ * al posto dei quozienti quotient[] (cs_prove_goal(); ognuno può nominare
+ * le lettere prima della sua): allora il primo certificato, lungo
+ * own_length byte, dimostra la condizione con le lettere, e gli altri le
+ * definizioni. Tutto nella memoria del capitolo C2. */
+#define CS_QUOTIENTS 2 /* quozienti di una condizione che prendono una lettera, al più */
 typedef struct {
     CsVcKind kind;
     int loop, routine;
@@ -358167,6 +358172,10 @@ typedef struct {
     size_t certificate, certificate_length;
     int shared;
     int serial;
+    int quotients;
+    char quotient_letter[CS_QUOTIENTS];
+    const CsExpr *quotient[CS_QUOTIENTS];
+    size_t own_length;
 } CsGoal;
 
 /* Le condizioni della tripla in corso: cs_goal_count in cs_goals[]; cs_goal_overflow
@@ -360560,7 +360569,7 @@ static void cs_prove_goal(const CsTriple *t, CsGoal *g) {
     cs_cond_letters(g->goal, used);
     int reads_array = 0;
     for (int letter = 0; letter < 128; letter++) reads_array |= used[letter] && cs_is_array(t, letter);
-    CsGoal abstract = *g, fact[2];
+    CsGoal abstract = *g, fact[CS_QUOTIENTS];
     const CsCond **hypotheses = cs_alloc(sizeof *hypotheses * (size_t)(g->hypotheses + 4));
     if (!reads_array || !hypotheses) {
         if (r) r->goal = *g, r->seen = 1;
@@ -360569,7 +360578,7 @@ static void cs_prove_goal(const CsTriple *t, CsGoal *g) {
     memcpy(hypotheses, g->hypothesis, sizeof *hypotheses * (size_t)g->hypotheses);
     abstract.hypothesis = hypotheses;
     int facts = 0, skolem = 0;
-    for (const CsExpr *found; facts < 2;) {
+    for (const CsExpr *found; facts < CS_QUOTIENTS;) {
         found = cs_cond_quotient(abstract.goal);
         for (int i = 0; i < abstract.hypotheses && !found; i++) found = cs_cond_quotient(hypotheses[i]);
         if (!found) break;
@@ -360588,6 +360597,8 @@ static void cs_prove_goal(const CsTriple *t, CsGoal *g) {
         cs_expr_constant(d, &divisor);
         const CsExpr *size = cs_expr_of_frac(frac_sign(divisor) < 0 ? frac_neg(divisor) : divisor);
         const CsExpr *quotient = cs_expr_node(CS_DIV, e, d);
+        abstract.quotient_letter[facts] = (char)q->letter;
+        abstract.quotient[facts] = quotient;
         for (int i = 0; i < abstract.hypotheses; i++) hypotheses[i] = cs_cond_abstract(hypotheses[i], e, d, q);
         abstract.goal = cs_cond_abstract(abstract.goal, e, d, q);
         hypotheses[abstract.hypotheses++] = cs_cond_compare(CS_LE, cs_expr_binary(CS_MUL, d, q), e);
@@ -360615,6 +360626,8 @@ static void cs_prove_goal(const CsTriple *t, CsGoal *g) {
     size_t from = cs_certificates.length;
     cs_prove_weakened(t, &abstract, r);
     int certified = abstract.certified;
+    abstract.quotients = facts;
+    abstract.own_length = abstract.certificate_length;
     for (int i = 0; i < facts && certified; i++) {
         fact[i].text = fact[i].answer = fact[i].values = NULL;
         fact[i].outcome = UNSUPPORTED;
@@ -360666,8 +360679,8 @@ static void cs_prove_goal(const CsTriple *t, CsGoal *g) {
  *   - risorsa esaurita nel controllo di una voce del nucleo: NON
  *     DIMOSTRATO, con la risorsa indicata, senza contare un errore;
  *   - non controllabile (la voce usa una parte del linguaggio che il
- *     capitolo 206 non ricalcola: array, record, \mathbf{modifies}, buchi
- *     nei comandi, ...):
+ *     capitolo 206 non ricalcola: array scritti interi o di lunghezza
+ *     variabile, multinsiemi, record, riferimenti, buchi nei comandi, ...):
  *     DIMOSTRATO come prima, con i certificati delle sole condizioni, e la
  *     riga del verdetto lo dice ("no end-to-end certificate"): il legame
  *     tra le condizioni e il programma resta quello di questo motore,
@@ -360676,7 +360689,11 @@ static void cs_prove_goal(const CsTriple *t, CsGoal *g) {
  * Le lettere nuove si scrivono nell'ordine in cui la voce le introduce
  * (prima i corpi delle dichiarazioni, poi la tripla): declare k L per il
  * k-esimo \mathbf{var} letto (CsCommand.letters[1]), result k L per il
- * k-esimo risultato di una chiamata (CsCommand.fresh[]), ghost k L per il
+ * k-esimo risultato di una chiamata (CsCommand.fresh[]), changed k L per il
+ * k-esimo array che una chiamata cambia, start k L per il valore di
+ * partenza del k-esimo parametro array che una dichiarazione cambia, length
+ * a L per la lunghezza dell'array a, skolem k L per le lettere dei
+ * quantificatori aperti in testa alle condizioni, ghost k L per il
  * ciclo k (CsTriple.ghost[k - 1]), tra quadre o in una voce con
  * dichiarazioni (i loro cicli sono tra quadre). Dopo, per ogni ciclo il
  * cui invariante o la cui misura erano ?, ciò che la sintesi (capitolo
@@ -360684,8 +360701,9 @@ static void cs_prove_goal(const CsTriple *t, CsGoal *g) {
  * (cs_whole_fills(), capitolo 206i di checker.c); per una dichiarazione,
  * fill-decreases-bytes k n la misura e fill-ensures-bytes k n la
  * postcondizione, e per una funzione map k N, il nome N della mappa che la
- * rappresenta nei certificati delle condizioni (capitolo 740 di checker.c;
- * cs_whole_routines()).
+ * rappresenta nei certificati delle condizioni; per una funzione su un array
+ * map k N a, una mappa per ogni array a con cui si chiama (capitoli 740 e
+ * 741 di checker.c; cs_whole_routines()).
  * Warning: se la lettura (capitolo C4) cambia l'ordine in cui numera i
  * cicli o sceglie le lettere dei \mathbf{var}, aggiorna cs_whole_letters()
  * e cs_whole_fills().
@@ -360709,21 +360727,23 @@ int cs_whole_checked(void) {
     return cs_whole_state;
 }
 
-/* Scrive in cs_whole una riga declare per ogni \mathbf{var} di c e una
- * riga result per ogni risultato di una chiamata (la sua lettera nuova,
- * CsCommand.fresh[]), in ordine di lettura; *declares e *results contano
- * quelli scritti. */
-static void cs_whole_letters(const CsCommand *c, int *declares, int *results) {
+/* Scrive in cs_whole una riga declare per ogni \mathbf{var} di c, una riga
+ * result per ogni risultato di una chiamata e una riga changed per ogni
+ * array che la chiamata cambia (la sua lettera nuova, CsCommand.fresh[]),
+ * in ordine di lettura; *declares, *results e *changes contano quelli
+ * scritti. */
+static void cs_whole_letters(const CsCommand *c, int *declares, int *results, int *changes) {
     switch (c->kind) {
     case CS_DECLARE: cs_put(&cs_whole, "declare %d %c\n", ++*declares, c->letters[1]); return;
     case CS_CALL_COMMAND:
         for (int k = 0; k < c->count; k++) cs_put(&cs_whole, "result %d %c\n", ++*results, c->fresh[k]);
+        for (int k = 0; k < c->modifies; k++) cs_put(&cs_whole, "changed %d %c\n", ++*changes, c->fresh[c->count + k]);
         return;
     case CS_SEQ: case CS_IF_COMMAND:
-        cs_whole_letters(c->first, declares, results);
-        cs_whole_letters(c->second, declares, results);
+        cs_whole_letters(c->first, declares, results, changes);
+        cs_whole_letters(c->second, declares, results, changes);
         return;
-    case CS_WHILE: cs_whole_letters(c->first, declares, results); return;
+    case CS_WHILE: cs_whole_letters(c->first, declares, results, changes); return;
     default: return;
     }
 }
@@ -360762,7 +360782,8 @@ static void cs_whole_fills(const CsCommand *c) {
  * mappa (capitolo C8) il nome che la mappa ha nei certificati: il codice
  * della lettera di una mappa, o OPERATION_NAMES più il posto di
  * un'operazione, che è lo stesso in cs_operations[] e in
- * operation_symbols[]. */
+ * operation_symbols[]. Una funzione su un array (capitolo C3c) ha una
+ * mappa per ogni array, e la riga lo dice in fondo. */
 static void cs_whole_routines(const CsTriple *t) {
     for (int k = 0; k < t->routines; k++) {
         const CsRoutine *d = &t->routine[k];
@@ -360786,6 +360807,10 @@ static void cs_whole_routines(const CsTriple *t) {
         if (d->symbol) cs_put(&cs_whole, "map %d %d\n", k + 1, (unsigned char)d->symbol);
         else if (d->operation >= 0) cs_put(&cs_whole, "map %d %d\n", k + 1, OPERATION_NAMES + d->operation);
     }
+    for (int k = 0; k < t->specs; k++) {
+        const CsSpec *m = &t->spec[k];
+        cs_put(&cs_whole, "map %d %d %c\n", m->routine + 1, m->symbol ? (unsigned char)m->symbol : OPERATION_NAMES + m->operation, m->array);
+    }
 }
 
 /* Scrive il certificato program della tripla t, le cui condizioni in
@@ -360802,11 +360827,18 @@ static CkAnswer cs_whole_check(const CsTriple *t, const char **why) {
      * dichiarazioni, poi la tripla. I cicli delle dichiarazioni sono tra
      * quadre, e con una dichiarazione ogni ciclo ha la sua lettera
      * fantasma (capitolo 206h di checker.c). */
-    int declares = 0, results = 0;
+    int declares = 0, results = 0, changes = 0, starts = 0;
     for (int k = 0; k < t->routines; k++)
-        if (t->routine[k].body) cs_whole_letters(t->routine[k].body, &declares, &results);
-    if (t->body) cs_whole_letters(t->body, &declares, &results);
+        if (t->routine[k].body) cs_whole_letters(t->routine[k].body, &declares, &results, &changes);
+    if (t->body) cs_whole_letters(t->body, &declares, &results, &changes);
+    for (int k = 0; k < t->routines; k++)
+        for (int i = 0; i < t->routine[k].modifies; i++) cs_put(&cs_whole, "start %d %c\n", ++starts, t->routine[k].old_copy[i]);
     for (int k = 0; (t->total || t->routines) && k < t->loops; k++) cs_put(&cs_whole, "ghost %d %c\n", k + 1, t->ghost[k]);
+    /* Le lettere delle lunghezze degli array del prefisso, e quelle dei
+     * quantificatori tolti (capitolo 741 di checker.c). */
+    for (int i = 0; i < t->letters; i++)
+        if (t->domain[i] == CS_ARRAY && !t->hidden[i]) cs_put(&cs_whole, "length %c %c\n", t->letter[i], t->length[(unsigned char)t->letter[i]]);
+    for (int k = 0; k < t->skolems; k++) cs_put(&cs_whole, "skolem %d %c\n", k + 1, t->skolem[k]);
     for (int k = 0; k < t->routines; k++)
         if (t->routine[k].body) cs_whole_fills(t->routine[k].body);
     if (t->body) cs_whole_fills(t->body);
@@ -360816,7 +360848,17 @@ static CkAnswer cs_whole_check(const CsTriple *t, const char **why) {
         /* Una tripla senza condizioni da dimostrare non ha certificati, e
          * cs_certificates.text resta NULL. */
         if (!g->certified || g->shared || !g->certificate_length || !cs_certificates.text) continue;
-        cs_put(&cs_whole, "child-bytes %zu\n%.*s", g->certificate_length, (int)g->certificate_length, cs_certificates.text + g->certificate);
+        /* Con i quozienti al posto di lettere nuove il figlio è il solo
+         * certificato della condizione: che cosa vale un quoziente il
+         * verificatore lo sa (capitolo 741c). */
+        for (int k = 0; k < g->quotients; k++) {
+            CsText text = {0};
+            cs_put_expr(&text, g->quotient[k]);
+            if (text.text) cs_put(&cs_whole, "quotient %c %zu\n%s\n", g->quotient_letter[k], strlen(text.text), text.text);
+            free(text.text);
+        }
+        size_t length = g->quotients ? g->own_length : g->certificate_length;
+        cs_put(&cs_whole, "child-bytes %zu\n%.*s", length, (int)length, cs_certificates.text + g->certificate);
     }
     cs_put(&cs_whole, "end\n");
     if (cs_whole.broken) return *why = OUT_OF_MEMORY, CK_UNSUPPORTED;

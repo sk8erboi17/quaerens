@@ -7572,12 +7572,16 @@ comments of chapters C7 and C7a of `main.c`.
 **The end-to-end certificate.** A certificate of a verification condition
 establishes that condition. Establishing that the conditions suffice for
 the program requires an independent reconstruction.
-For a triple in the core (letters of `Z`, `N_0`, `N`; assignments, `var`,
+For a triple in the core (letters of `Z`, `N_0`, `N` and arrays of integers
+`Z^*`; assignments to letters and to elements `a[i]`, `var`,
 sequences, `if`, `while` with invariant and measure, `assert`, `assume`;
-`+`, `-`, `·`, powers, `div`, `mod`, `xor`, conditional expressions; methods,
-lemmas and functions without `modifies`, called from the triple, from other
+`+`, `-`, `·`, powers, `div`, `mod`, `xor`, `\operatorname{len}`, conditional
+expressions; annotations with `\forall` and `\exists` over the integers;
+methods, with or without `modifies`, lemmas and functions, also of arrays,
+called from the triple, from other
 declarations and from local initializers, recursive ones with the measure of
-`\mathbf{decreases}`; and `\operatorname{old}(x)` for an immutable scalar parameter in a method
+`\mathbf{decreases}`; `\operatorname{old}` for the elements of an array in
+`modifies` and for an immutable scalar parameter in a method
 body or postcondition, comparisons of finite lists of integer expressions,
 text literals and their concatenations up to 64 elements per side; an invariant,
 a measure or the postcondition of a function written `?`), the engine
@@ -7601,6 +7605,15 @@ under the precondition. The checker derives those rules from the item and
 allows them only in conditions of the triple and of declarations above the
 function in the dependency graph; inside the function's own component they
 would assume what is being proved.
+For arrays (chapter 741 of `checker.c`) the certificate also names the length
+of each array, the value at the start of each array parameter that a
+declaration changes, the value after each call that changes one, the letters
+of the quantifiers opened in front of a condition, and, for a function of an
+array, one map for each array it is called with. The checker replaces
+`a[i ← v]` read at `k` by `v` if `k = i` and by `a[k]` otherwise, adds the
+bounds of every index that is computed, refuses a call that passes a changed
+array twice, and reads the measure of the caller in the arrays as they were
+at the start of its body.
 For dependency checking, `--checker-work` counts one unit per call in
 a body and one per row propagated in the transitive closure. Exhausting
 this allowance leaves the item `NOT PROVED`. The
@@ -7619,7 +7632,9 @@ checked`, and `--certificates` writes that one certificate, which contains
 the others. With a single such certificate, `checker --expect SOURCE true FILE`
 also checks that the original item matches the caller’s triple byte for byte.
 A rejected one makes the triple `NOT PROVED`, as an error of
-the engine. Outside the core (arrays, `modifies`, requests, holes in commands
+the engine. Outside the core (an array assigned or written whole, such as
+`a := b` or `\langle 1, 2 \rangle`, lengths that change, multisets, finite
+sets, array references, requests, holes in commands
 or in part of an invariant, records, the heap, binary64) the checker does not
 recompute the conditions: the verdict says `no end-to-end certificate`,
 with the reason, and the link between the program and its conditions rests

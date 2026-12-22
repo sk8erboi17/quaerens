@@ -61364,6 +61364,50 @@ A measure that does not fall, or that falls without a bound, a missing measure, 
 \item $\displaystyle \forall r \in \mathbb{Z}\ \forall n, x, y \in \mathbb{Z}\ \mathbf{method}\ \operatorname{Size}(n)\ \mathbf{returns}\ (r);\ [\mathbf{true}]\ y := \operatorname{Size}(x)\ [y \ge 0]$
 \end{enumerate}
 
+% FILE: array_certificates_pg
+\subsection{Programs on arrays with one program certificate}
+Each item changes or reads arrays of integers: a method that names its arrays in $\mathbf{modifies}$ and speaks of their values at the start with $\operatorname{old}$, called twice, from a loop or by itself, on one array or on two; a function over an array, recursive, used for two arrays or with a parameter in $\mathbb{N}_{0}$; quantified invariants, a conclusion with $\exists$, and a quotient as an index. It tests the replay of these programs in the independent checker. Every item must be proved with one accepted program certificate. The items were written for this block and come from no book.
+
+\begin{enumerate}
+\item $\displaystyle \forall a \in \mathbb{Z}^{*}\ \forall i, j, t \in \mathbb{Z}\ \mathbf{method}\ \operatorname{Swap}(a, i, j)\ \mathbf{requires}\ 0 \le i < \operatorname{len}(a) \land 0 \le j < \operatorname{len}(a)\ \mathbf{modifies}\ a\ \mathbf{ensures}\ a[i] = \operatorname{old}(a[j]) \land a[j] = \operatorname{old}(a[i]) \land \forall k \in \mathbb{Z}\ (0 \le k < \operatorname{len}(a) \land k \ne i \land k \ne j \implies a[k] = \operatorname{old}(a[k]))\ \mathbf{do}\ \mathbf{var}\ t;\ t := a[i];\ a[i] := a[j];\ a[j] := t\ \mathbf{od};\ [0 \le i < \operatorname{len}(a) \land 0 \le j < \operatorname{len}(a) \land a[i] = 5 \land a[j] = 7]\ \operatorname{Swap}(a, i, j);\ \operatorname{Swap}(a, i, j)\ [a[i] = 5 \land a[j] = 7]$
+\item $\displaystyle \forall a \in \mathbb{Z}^{*}\ \forall i, j, t \in \mathbb{Z}\ \mathbf{method}\ \operatorname{Swap}(a, i, j)\ \mathbf{requires}\ 0 \le i < \operatorname{len}(a) \land 0 \le j < \operatorname{len}(a)\ \mathbf{modifies}\ a\ \mathbf{ensures}\ a[i] = \operatorname{old}(a[j]) \land a[j] = \operatorname{old}(a[i]) \land \forall k \in \mathbb{Z}\ (0 \le k < \operatorname{len}(a) \land k \ne i \land k \ne j \implies a[k] = \operatorname{old}(a[k]))\ \mathbf{do}\ \mathbf{var}\ t;\ t := a[i];\ a[i] := a[j];\ a[j] := t\ \mathbf{od};\ \mathbf{method}\ \operatorname{Reverse}(a, i, j)\ \mathbf{requires}\ 0 \le i \land j < \operatorname{len}(a) \land i \le j + 1\ \mathbf{modifies}\ a\ \mathbf{ensures}\ \forall k \in \mathbb{Z}\ (i \le k \le j \implies a[k] = \operatorname{old}(a[i + j - k])) \land \forall k \in \mathbb{Z}\ (0 \le k < \operatorname{len}(a) \land (k < i \lor j < k) \implies a[k] = \operatorname{old}(a[k]))\ \mathbf{decreases}\ j - i + 1\ \mathbf{do}\ \mathbf{if}\ i < j\ \mathbf{then}\ \operatorname{Swap}(a, i, j);\ \operatorname{Reverse}(a, i + 1, j - 1)\ \mathbf{fi}\ \mathbf{od};\ [\operatorname{len}(a) = 3 \land a[0] = 1 \land a[1] = 2 \land a[2] = 3]\ \operatorname{Reverse}(a, 0, 2)\ [a[0] = 3 \land a[1] = 2 \land a[2] = 1]$
+\item $\displaystyle \forall a \in \mathbb{Z}^{*}\ \forall n, x \in \mathbb{Z}\ \mathbf{method}\ \operatorname{Fill}(a, n, x)\ \mathbf{requires}\ 0 \le n \le \operatorname{len}(a)\ \mathbf{modifies}\ a\ \mathbf{ensures}\ \forall k \in \mathbb{Z}\ (0 \le k < n \implies a[k] = x) \land \forall k \in \mathbb{Z}\ (n \le k < \operatorname{len}(a) \implies a[k] = \operatorname{old}(a[k]))\ \mathbf{decreases}\ n\ \mathbf{do}\ \mathbf{if}\ n > 0\ \mathbf{then}\ \operatorname{Fill}(a, n - 1, x);\ a[n - 1] := x\ \mathbf{fi}\ \mathbf{od};\ [\operatorname{len}(a) \ge 2 \land a[1] = 9]\ \operatorname{Fill}(a, 1, 4)\ [a[0] = 4 \land a[1] = 9]$
+\item $\displaystyle \forall a, b \in \mathbb{Z}^{*}\ \forall n, s, k \in \mathbb{Z}\ \mathbf{function}\ \operatorname{Sum}(a, n) = \mathbf{if}\ n = 0\ \mathbf{then}\ 0\ \mathbf{else}\ \operatorname{Sum}(a, n - 1) + a[n - 1]\ \mathbf{fi}\ \mathbf{requires}\ 0 \le n \le \operatorname{len}(a)\ \mathbf{decreases}\ n;\ [\operatorname{len}(a) = \operatorname{len}(b)]\ s := 0;\ k := 0;\ \mathbf{while}\ k < \operatorname{len}(a)\ \mathbf{invariant}\ 0 \le k \le \operatorname{len}(a) \land \operatorname{len}(a) = \operatorname{len}(b) \land s = \operatorname{Sum}(a, k) - \operatorname{Sum}(b, k)\ \mathbf{decreases}\ \operatorname{len}(a) - k\ \mathbf{do}\ s := s + a[k] - b[k];\ k := k + 1\ \mathbf{od}\ [s = \operatorname{Sum}(a, \operatorname{len}(a)) - \operatorname{Sum}(b, \operatorname{len}(b))]$
+\item $\displaystyle \forall a \in \mathbb{Z}^{*}\ \forall n \in \mathbb{N}_{0}\ \forall s, k \in \mathbb{Z}\ \mathbf{function}\ \operatorname{Zeros}(a, n) = \mathbf{if}\ n = 0\ \mathbf{then}\ 0\ \mathbf{else}\ \operatorname{Zeros}(a, n - 1) + (\mathbf{if}\ a[n - 1] = 0\ \mathbf{then}\ 1\ \mathbf{else}\ 0\ \mathbf{fi})\ \mathbf{fi}\ \mathbf{requires}\ n \le \operatorname{len}(a)\ \mathbf{ensures}\ 0 \le \operatorname{Zeros}(a, n) \le n\ \mathbf{decreases}\ n;\ [\mathbf{true}]\ s := 0;\ k := 0;\ \mathbf{while}\ k < \operatorname{len}(a)\ \mathbf{invariant}\ 0 \le k \le \operatorname{len}(a) \land s = \operatorname{Zeros}(a, k)\ \mathbf{decreases}\ \operatorname{len}(a) - k\ \mathbf{do}\ \mathbf{if}\ a[k] = 0\ \mathbf{then}\ s := s + 1\ \mathbf{fi};\ k := k + 1\ \mathbf{od}\ [s = \operatorname{Zeros}(a, \operatorname{len}(a)) \land s \le \operatorname{len}(a)]$
+\item $\displaystyle \forall a \in \mathbb{Z}^{*}\ \forall m, k \in \mathbb{Z}\ [\operatorname{len}(a) > 0]\ m := 0;\ k := 1;\ \mathbf{while}\ k < \operatorname{len}(a)\ \mathbf{invariant}\ 1 \le k \le \operatorname{len}(a) \land 0 \le m < k \land \forall p \in \mathbb{Z}\ (0 \le p < k \implies a[p] \le a[m])\ \mathbf{decreases}\ \operatorname{len}(a) - k\ \mathbf{do}\ \mathbf{if}\ a[k] > a[m]\ \mathbf{then}\ m := k\ \mathbf{fi};\ k := k + 1\ \mathbf{od}\ [\exists q \in \mathbb{Z}\ (0 \le q < \operatorname{len}(a) \land a[q] = a[m]) \land \forall p \in \mathbb{Z}\ (0 \le p < \operatorname{len}(a) \implies a[p] \le a[m])]$
+\item $\displaystyle \forall a \in \mathbb{Z}^{*}\ \forall l, h, m, x \in \mathbb{Z}\ [\forall p, q \in \mathbb{Z}\ (0 \le p < q < \operatorname{len}(a) \implies a[p] \le a[q])]\ l := 0;\ h := \operatorname{len}(a);\ \mathbf{while}\ l < h\ \mathbf{invariant}\ 0 \le l \le h \le \operatorname{len}(a) \land \forall p, q \in \mathbb{Z}\ (0 \le p < q < \operatorname{len}(a) \implies a[p] \le a[q]) \land \forall p \in \mathbb{Z}\ (0 \le p < l \implies a[p] < x) \land \forall p \in \mathbb{Z}\ (h \le p < \operatorname{len}(a) \implies x \le a[p])\ \mathbf{decreases}\ h - l\ \mathbf{do}\ m := (l + h) \operatorname{div} 2;\ \mathbf{if}\ a[m] < x\ \mathbf{then}\ l := m + 1\ \mathbf{else}\ h := m\ \mathbf{fi}\ \mathbf{od}\ [\forall p \in \mathbb{Z}\ (0 \le p < l \implies a[p] < x) \land \forall p \in \mathbb{Z}\ (l \le p < \operatorname{len}(a) \implies x \le a[p])]$
+\item $\displaystyle \forall a, b, c \in \mathbb{Z}^{*}\ \forall i, t \in \mathbb{Z}\ \mathbf{method}\ \operatorname{Exchange}(a, b, i)\ \mathbf{requires}\ 0 \le i < \operatorname{len}(a) \land i < \operatorname{len}(b)\ \mathbf{modifies}\ a, b\ \mathbf{ensures}\ a[i] = \operatorname{old}(b[i]) \land b[i] = \operatorname{old}(a[i]) \land \forall k \in \mathbb{Z}\ (0 \le k < \operatorname{len}(a) \land k \ne i \implies a[k] = \operatorname{old}(a[k])) \land \forall k \in \mathbb{Z}\ (0 \le k < \operatorname{len}(b) \land k \ne i \implies b[k] = \operatorname{old}(b[k]))\ \mathbf{do}\ \mathbf{var}\ t;\ t := a[i];\ a[i] := b[i];\ b[i] := t\ \mathbf{od};\ [\operatorname{len}(b) = 2 \land \operatorname{len}(c) = 1 \land b[0] = 3 \land b[1] = 4 \land c[0] = 5]\ \operatorname{Exchange}(c, b, 0)\ [b[0] = 5 \land b[1] = 4 \land c[0] = 3]$
+\item $\displaystyle \forall a \in \mathbb{Z}^{*}\ \forall k, x \in \mathbb{Z}\ \mathbf{method}\ \operatorname{Put}(a, k, x)\ \mathbf{requires}\ 0 \le k < \operatorname{len}(a)\ \mathbf{modifies}\ a\ \mathbf{ensures}\ a[k] = x \land \forall p \in \mathbb{Z}\ (0 \le p < \operatorname{len}(a) \land p \ne k \implies a[p] = \operatorname{old}(a[p]))\ \mathbf{do}\ a[k] := x\ \mathbf{od};\ [\mathbf{true}]\ k := 0;\ \mathbf{while}\ k < \operatorname{len}(a)\ \mathbf{invariant}\ 0 \le k \le \operatorname{len}(a) \land \forall p \in \mathbb{Z}\ (0 \le p < k \implies a[p] = 2p + 1)\ \mathbf{decreases}\ \operatorname{len}(a) - k\ \mathbf{do}\ \operatorname{Put}(a, k, 2k + 1);\ k := k + 1\ \mathbf{od}\ [\forall p \in \mathbb{Z}\ (0 \le p < \operatorname{len}(a) \implies a[p] = 2p + 1)]$
+\item $\displaystyle \forall a \in \mathbb{Z}^{*}\ \forall n \in \mathbb{Z}\ \mathbf{method}\ \operatorname{Drain}(a)\ \mathbf{requires}\ \operatorname{len}(a) = 1 \land a[0] \ge 0\ \mathbf{modifies}\ a\ \mathbf{ensures}\ a[0] = 0\ \mathbf{decreases}\ a[0]\ \mathbf{do}\ \mathbf{if}\ a[0] > 0\ \mathbf{then}\ a[0] := a[0] - 1;\ \operatorname{Drain}(a)\ \mathbf{fi}\ \mathbf{od};\ [\operatorname{len}(a) = 1 \land a[0] = n \land n \ge 3]\ \operatorname{Drain}(a)\ [a[0] < n]$
+\item $\displaystyle \forall a \in \mathbb{Z}^{*}\ \forall x, i, k \in \mathbb{Z}\ \mathbf{function}\ \operatorname{First}(a, x, i) = \mathbf{if}\ i \ge \operatorname{len}(a)\ \mathbf{then}\ i\ \mathbf{else}\ \mathbf{if}\ a[i] = x\ \mathbf{then}\ i\ \mathbf{else}\ \operatorname{First}(a, x, i + 1)\ \mathbf{fi}\ \mathbf{fi}\ \mathbf{requires}\ 0 \le i\ \mathbf{ensures}\ i \le \operatorname{First}(a, x, i)\ \mathbf{decreases}\ \operatorname{len}(a) - i;\ [\mathbf{true}]\ k := 0;\ \mathbf{while}\ k < \operatorname{len}(a) \land a[k] \ne x\ \mathbf{invariant}\ 0 \le k \land \operatorname{First}(a, x, 0) = \operatorname{First}(a, x, k)\ \mathbf{decreases}\ \operatorname{len}(a) - k\ \mathbf{do}\ k := k + 1\ \mathbf{od}\ [k = \operatorname{First}(a, x, 0)]$
+\end{enumerate}
+
+% FILE: false_array_certificates_pg
+\subsection{Programs on arrays refuted by a run}
+The conclusion after two exchanges, the frame of a recursive method, the sign of a sum, the value after an exchange between two arrays, the value after a recursive descent, or the postcondition of a function is wrong. Every item must be refuted by an execution.
+
+\begin{enumerate}
+\item $\displaystyle \forall a \in \mathbb{Z}^{*}\ \forall i, j, t \in \mathbb{Z}\ \mathbf{method}\ \operatorname{Swap}(a, i, j)\ \mathbf{requires}\ 0 \le i < \operatorname{len}(a) \land 0 \le j < \operatorname{len}(a)\ \mathbf{modifies}\ a\ \mathbf{ensures}\ a[i] = \operatorname{old}(a[j]) \land a[j] = \operatorname{old}(a[i]) \land \forall k \in \mathbb{Z}\ (0 \le k < \operatorname{len}(a) \land k \ne i \land k \ne j \implies a[k] = \operatorname{old}(a[k]))\ \mathbf{do}\ \mathbf{var}\ t;\ t := a[i];\ a[i] := a[j];\ a[j] := t\ \mathbf{od};\ [0 \le i < \operatorname{len}(a) \land 0 \le j < \operatorname{len}(a) \land a[i] = 1 \land a[j] = 2]\ \operatorname{Swap}(a, i, j);\ \operatorname{Swap}(a, i, j)\ [a[i] = 2]$
+\item $\displaystyle \forall a \in \mathbb{Z}^{*}\ \forall n, x \in \mathbb{Z}\ \mathbf{method}\ \operatorname{Fill}(a, n, x)\ \mathbf{requires}\ 0 \le n \le \operatorname{len}(a)\ \mathbf{modifies}\ a\ \mathbf{ensures}\ \forall k \in \mathbb{Z}\ (0 \le k < n \implies a[k] = x) \land \forall k \in \mathbb{Z}\ (n \le k < \operatorname{len}(a) \implies a[k] = \operatorname{old}(a[k]))\ \mathbf{decreases}\ n\ \mathbf{do}\ \mathbf{if}\ n > 0\ \mathbf{then}\ \operatorname{Fill}(a, n - 1, x);\ a[n - 1] := x\ \mathbf{fi}\ \mathbf{od};\ [\operatorname{len}(a) \ge 2 \land a[1] = 9]\ \operatorname{Fill}(a, 1, 4)\ [a[1] = 4]$
+\item $\displaystyle \forall a, b \in \mathbb{Z}^{*}\ \forall n, s, k \in \mathbb{Z}\ \mathbf{function}\ \operatorname{Sum}(a, n) = \mathbf{if}\ n = 0\ \mathbf{then}\ 0\ \mathbf{else}\ \operatorname{Sum}(a, n - 1) + a[n - 1]\ \mathbf{fi}\ \mathbf{requires}\ 0 \le n \le \operatorname{len}(a)\ \mathbf{decreases}\ n;\ [\operatorname{len}(a) = \operatorname{len}(b)]\ s := 0;\ k := 0;\ \mathbf{while}\ k < \operatorname{len}(a)\ \mathbf{invariant}\ 0 \le k \le \operatorname{len}(a) \land \operatorname{len}(a) = \operatorname{len}(b) \land s = \operatorname{Sum}(a, k) - \operatorname{Sum}(b, k)\ \mathbf{decreases}\ \operatorname{len}(a) - k\ \mathbf{do}\ s := s + a[k] - b[k];\ k := k + 1\ \mathbf{od}\ [s = \operatorname{Sum}(a, \operatorname{len}(a)) + \operatorname{Sum}(b, \operatorname{len}(b))]$
+\item $\displaystyle \forall a, b, c \in \mathbb{Z}^{*}\ \forall i, t \in \mathbb{Z}\ \mathbf{method}\ \operatorname{Exchange}(a, b, i)\ \mathbf{requires}\ 0 \le i < \operatorname{len}(a) \land i < \operatorname{len}(b)\ \mathbf{modifies}\ a, b\ \mathbf{ensures}\ a[i] = \operatorname{old}(b[i]) \land b[i] = \operatorname{old}(a[i]) \land \forall k \in \mathbb{Z}\ (0 \le k < \operatorname{len}(a) \land k \ne i \implies a[k] = \operatorname{old}(a[k])) \land \forall k \in \mathbb{Z}\ (0 \le k < \operatorname{len}(b) \land k \ne i \implies b[k] = \operatorname{old}(b[k]))\ \mathbf{do}\ \mathbf{var}\ t;\ t := a[i];\ a[i] := b[i];\ b[i] := t\ \mathbf{od};\ [\operatorname{len}(b) = 1 \land \operatorname{len}(c) = 1 \land b[0] = 0 \land c[0] = 1]\ \operatorname{Exchange}(c, b, 0)\ [b[0] = 0]$
+\item $\displaystyle \forall a \in \mathbb{Z}^{*}\ \forall n \in \mathbb{Z}\ \mathbf{method}\ \operatorname{Drain}(a)\ \mathbf{requires}\ \operatorname{len}(a) = 1 \land a[0] \ge 0\ \mathbf{modifies}\ a\ \mathbf{ensures}\ a[0] = 0\ \mathbf{decreases}\ a[0]\ \mathbf{do}\ \mathbf{if}\ a[0] > 0\ \mathbf{then}\ a[0] := a[0] - 1;\ \operatorname{Drain}(a)\ \mathbf{fi}\ \mathbf{od};\ [\operatorname{len}(a) = 1 \land a[0] = n \land n \ge 3]\ \operatorname{Drain}(a)\ [a[0] \ge n]$
+\item $\displaystyle \forall a \in \mathbb{Z}^{*}\ \forall n \in \mathbb{N}_{0}\ \forall s, k \in \mathbb{Z}\ \mathbf{function}\ \operatorname{Zeros}(a, n) = \mathbf{if}\ n = 0\ \mathbf{then}\ 0\ \mathbf{else}\ \operatorname{Zeros}(a, n - 1) + (\mathbf{if}\ a[n - 1] = 0\ \mathbf{then}\ 1\ \mathbf{else}\ 0\ \mathbf{fi})\ \mathbf{fi}\ \mathbf{requires}\ n \le \operatorname{len}(a)\ \mathbf{ensures}\ 1 \le \operatorname{Zeros}(a, n) \le n\ \mathbf{decreases}\ n;\ [\mathbf{true}]\ s := 0;\ k := 0;\ \mathbf{while}\ k < \operatorname{len}(a)\ \mathbf{invariant}\ 0 \le k \le \operatorname{len}(a) \land s = \operatorname{Zeros}(a, k)\ \mathbf{decreases}\ \operatorname{len}(a) - k\ \mathbf{do}\ \mathbf{if}\ a[k] = 0\ \mathbf{then}\ s := s + 1\ \mathbf{fi};\ k := k + 1\ \mathbf{od}\ [s = \operatorname{Zeros}(a, \operatorname{len}(a)) \land s \le \operatorname{len}(a)]$
+\end{enumerate}
+
+% FILE: wrong_array_certificates_pg
+\subsection{Annotations about arrays that must stay unproved}
+The frame of a method is missing, $\operatorname{old}$ is forgotten, a measure read in the array does not descend, a recursive call works on the whole range, a postcondition that the caller needs is not written, or an invariant does not say where an index stands. Every item must stay NOT PROVED.
+
+\begin{enumerate}
+\item $\displaystyle \forall a \in \mathbb{Z}^{*}\ \forall i, j, t \in \mathbb{Z}\ \mathbf{method}\ \operatorname{Swap}(a, i, j)\ \mathbf{requires}\ 0 \le i < \operatorname{len}(a) \land 0 \le j < \operatorname{len}(a)\ \mathbf{modifies}\ a\ \mathbf{ensures}\ a[i] = \operatorname{old}(a[j]) \land a[j] = \operatorname{old}(a[i])\ \mathbf{do}\ \mathbf{var}\ t;\ t := a[i];\ a[i] := a[j];\ a[j] := t\ \mathbf{od};\ \mathbf{method}\ \operatorname{Reverse}(a, i, j)\ \mathbf{requires}\ 0 \le i \land j < \operatorname{len}(a) \land i \le j + 1\ \mathbf{modifies}\ a\ \mathbf{ensures}\ \forall k \in \mathbb{Z}\ (i \le k \le j \implies a[k] = \operatorname{old}(a[i + j - k])) \land \forall k \in \mathbb{Z}\ (0 \le k < \operatorname{len}(a) \land (k < i \lor j < k) \implies a[k] = \operatorname{old}(a[k]))\ \mathbf{decreases}\ j - i + 1\ \mathbf{do}\ \mathbf{if}\ i < j\ \mathbf{then}\ \operatorname{Swap}(a, i, j);\ \operatorname{Reverse}(a, i + 1, j - 1)\ \mathbf{fi}\ \mathbf{od};\ [\operatorname{len}(a) = 3 \land a[0] = 1 \land a[1] = 2 \land a[2] = 3]\ \operatorname{Reverse}(a, 0, 2)\ [a[0] = 3 \land a[1] = 2 \land a[2] = 1]$
+\item $\displaystyle \forall a \in \mathbb{Z}^{*}\ \forall n, x \in \mathbb{Z}\ \mathbf{method}\ \operatorname{Fill}(a, n, x)\ \mathbf{requires}\ 0 \le n \le \operatorname{len}(a)\ \mathbf{modifies}\ a\ \mathbf{ensures}\ \forall k \in \mathbb{Z}\ (0 \le k < n \implies a[k] = x) \land \forall k \in \mathbb{Z}\ (n \le k < \operatorname{len}(a) \implies a[k] = a[k])\ \mathbf{decreases}\ n\ \mathbf{do}\ \mathbf{if}\ n > 0\ \mathbf{then}\ \operatorname{Fill}(a, n - 1, x);\ a[n - 1] := x\ \mathbf{fi}\ \mathbf{od};\ [\operatorname{len}(a) \ge 2 \land a[1] = 9]\ \operatorname{Fill}(a, 1, 4)\ [a[0] = 4 \land a[1] = 9]$
+\item $\displaystyle \forall a \in \mathbb{Z}^{*}\ \forall n \in \mathbb{Z}\ \mathbf{method}\ \operatorname{Drain}(a)\ \mathbf{requires}\ \operatorname{len}(a) = 1 \land a[0] \ge 0\ \mathbf{modifies}\ a\ \mathbf{ensures}\ a[0] = 0\ \mathbf{decreases}\ a[0]\ \mathbf{do}\ \mathbf{if}\ a[0] > 0\ \mathbf{then}\ \operatorname{Drain}(a)\ \mathbf{fi}\ \mathbf{od};\ [\operatorname{len}(a) = 1 \land a[0] = n \land n \ge 3]\ \operatorname{Drain}(a)\ [a[0] < n]$
+\item $\displaystyle \forall a \in \mathbb{Z}^{*}\ \forall i, j, t \in \mathbb{Z}\ \mathbf{method}\ \operatorname{Swap}(a, i, j)\ \mathbf{requires}\ 0 \le i < \operatorname{len}(a) \land 0 \le j < \operatorname{len}(a)\ \mathbf{modifies}\ a\ \mathbf{ensures}\ a[i] = \operatorname{old}(a[j]) \land a[j] = \operatorname{old}(a[i]) \land \forall k \in \mathbb{Z}\ (0 \le k < \operatorname{len}(a) \land k \ne i \land k \ne j \implies a[k] = \operatorname{old}(a[k]))\ \mathbf{do}\ \mathbf{var}\ t;\ t := a[i];\ a[i] := a[j];\ a[j] := t\ \mathbf{od};\ \mathbf{method}\ \operatorname{Reverse}(a, i, j)\ \mathbf{requires}\ 0 \le i \land j < \operatorname{len}(a) \land i \le j + 1\ \mathbf{modifies}\ a\ \mathbf{ensures}\ \forall k \in \mathbb{Z}\ (i \le k \le j \implies a[k] = \operatorname{old}(a[i + j - k])) \land \forall k \in \mathbb{Z}\ (0 \le k < \operatorname{len}(a) \land (k < i \lor j < k) \implies a[k] = \operatorname{old}(a[k]))\ \mathbf{decreases}\ j - i + 1\ \mathbf{do}\ \mathbf{if}\ i < j\ \mathbf{then}\ \operatorname{Swap}(a, i, j);\ \operatorname{Reverse}(a, i, j)\ \mathbf{fi}\ \mathbf{od};\ [\operatorname{len}(a) = 3 \land a[0] = 1 \land a[1] = 2 \land a[2] = 3]\ \operatorname{Reverse}(a, 0, 2)\ [a[0] = 3 \land a[1] = 2 \land a[2] = 1]$
+\item $\displaystyle \forall a \in \mathbb{Z}^{*}\ \forall n \in \mathbb{N}_{0}\ \forall s, k \in \mathbb{Z}\ \mathbf{function}\ \operatorname{Zeros}(a, n) = \mathbf{if}\ n = 0\ \mathbf{then}\ 0\ \mathbf{else}\ \operatorname{Zeros}(a, n - 1) + (\mathbf{if}\ a[n - 1] = 0\ \mathbf{then}\ 1\ \mathbf{else}\ 0\ \mathbf{fi})\ \mathbf{fi}\ \mathbf{requires}\ n \le \operatorname{len}(a)\ \mathbf{decreases}\ n;\ [\mathbf{true}]\ s := 0;\ k := 0;\ \mathbf{while}\ k < \operatorname{len}(a)\ \mathbf{invariant}\ 0 \le k \le \operatorname{len}(a) \land s = \operatorname{Zeros}(a, k)\ \mathbf{decreases}\ \operatorname{len}(a) - k\ \mathbf{do}\ \mathbf{if}\ a[k] = 0\ \mathbf{then}\ s := s + 1\ \mathbf{fi};\ k := k + 1\ \mathbf{od}\ [s = \operatorname{Zeros}(a, \operatorname{len}(a)) \land s \le \operatorname{len}(a)]$
+\item $\displaystyle \forall a \in \mathbb{Z}^{*}\ \forall m, k \in \mathbb{Z}\ [\operatorname{len}(a) > 0]\ m := 0;\ k := 1;\ \mathbf{while}\ k < \operatorname{len}(a)\ \mathbf{invariant}\ 1 \le k \le \operatorname{len}(a) \land \forall p \in \mathbb{Z}\ (0 \le p < k \implies a[p] \le a[m])\ \mathbf{decreases}\ \operatorname{len}(a) - k\ \mathbf{do}\ \mathbf{if}\ a[k] > a[m]\ \mathbf{then}\ m := k\ \mathbf{fi};\ k := k + 1\ \mathbf{od}\ [\exists q \in \mathbb{Z}\ (0 \le q < \operatorname{len}(a) \land a[q] = a[m]) \land \forall p \in \mathbb{Z}\ (0 \le p < \operatorname{len}(a) \implies a[p] \le a[m])]$
+\end{enumerate}
+
 % FILE: closed_form_lemmas_pg
 \subsection{Closed forms of recursive sums, by induction}
 A function adds the first terms of a sequence, and a lemma that calls itself at $n - 1$ proves its closed form: the odd numbers, the integers, their squares and cubes, the theorem of Nicomachus from two lemmas, a sum with a parameter. The last two items use a closed form in the invariant of a loop and in a triple. Each step is a comparison of polynomials that holds only after the equalities of the hypotheses are put inside the monomials, and the base case needs $n^{2} = 0$ from $n = 0$. Every item must be proved and rechecked with one program certificate.
@@ -1116124,5 +1116168,3052 @@ instance 0 (var 121)
 case
 combine 3 1 round
 combine 4 1 0 1
+end
+end
+% FILE: array_program_certificates_pg
+certificate program
+version 1
+source-bytes 731
+\displaystyle \forall a \in \mathbb{Z}^{*}\ \forall i, j, t \in \mathbb{Z}\ \mathbf{method}\ \operatorname{Swap}(a, i, j)\ \mathbf{requires}\ 0 \le i < \operatorname{len}(a) \land 0 \le j < \operatorname{len}(a)\ \mathbf{modifies}\ a\ \mathbf{ensures}\ a[i] = \operatorname{old}(a[j]) \land a[j] = \operatorname{old}(a[i]) \land \forall k \in \mathbb{Z}\ (0 \le k < \operatorname{len}(a) \land k \ne i \land k \ne j \implies a[k] = \operatorname{old}(a[k]))\ \mathbf{do}\ \mathbf{var}\ t;\ t := a[i];\ a[i] := a[j];\ a[j] := t\ \mathbf{od};\ [0 \le i < \operatorname{len}(a) \land 0 \le j < \operatorname{len}(a) \land a[i] = 5 \land a[j] = 7]\ \operatorname{Swap}(a, i, j);\ \operatorname{Swap}(a, i, j)\ [a[i] = 5 \land a[j] = 7]
+declare 1 d
+changed 1 f
+changed 2 g
+start 1 c
+length a b
+skolem 1 h
+skolem 2 l
+skolem 3 m
+skolem 4 o
+skolem 5 p
+child-bytes 310
+certificate numbers
+kind int
+statement (forall (var 105) (set) (forall (var 106) (set) (forall (var 98) (set ge 0) (implies (and (and (and (lesseq 0 (var 105)) (less (var 105) (var 98))) (lesseq 0 (var 106))) (less (var 106) (var 98))) (lesseq 0 (var 105))))))
+holds
+case
+combine 4 1 round
+combine 6 1 0 1
+end
+child-bytes 315
+certificate numbers
+kind int
+statement (forall (var 105) (set) (forall (var 106) (set) (forall (var 98) (set ge 0) (implies (and (and (and (lesseq 0 (var 105)) (less (var 105) (var 98))) (lesseq 0 (var 106))) (less (var 106) (var 98))) (less (var 105) (var 98))))))
+holds
+case
+combine 1 1 round
+combine 6 1 4 1
+end
+child-bytes 310
+certificate numbers
+kind int
+statement (forall (var 105) (set) (forall (var 106) (set) (forall (var 98) (set ge 0) (implies (and (and (and (lesseq 0 (var 105)) (less (var 105) (var 98))) (lesseq 0 (var 106))) (less (var 106) (var 98))) (lesseq 0 (var 105))))))
+holds
+case
+combine 4 1 round
+combine 6 1 0 1
+end
+child-bytes 315
+certificate numbers
+kind int
+statement (forall (var 105) (set) (forall (var 106) (set) (forall (var 98) (set ge 0) (implies (and (and (and (lesseq 0 (var 105)) (less (var 105) (var 98))) (lesseq 0 (var 106))) (less (var 106) (var 98))) (less (var 105) (var 98))))))
+holds
+case
+combine 1 1 round
+combine 6 1 4 1
+end
+child-bytes 310
+certificate numbers
+kind int
+statement (forall (var 105) (set) (forall (var 106) (set) (forall (var 98) (set ge 0) (implies (and (and (and (lesseq 0 (var 105)) (less (var 105) (var 98))) (lesseq 0 (var 106))) (less (var 106) (var 98))) (lesseq 0 (var 106))))))
+holds
+case
+combine 4 1 round
+combine 6 1 2 1
+end
+child-bytes 315
+certificate numbers
+kind int
+statement (forall (var 105) (set) (forall (var 106) (set) (forall (var 98) (set ge 0) (implies (and (and (and (lesseq 0 (var 105)) (less (var 105) (var 98))) (lesseq 0 (var 106))) (less (var 106) (var 98))) (less (var 106) (var 98))))))
+holds
+case
+combine 3 1 round
+combine 4 1 6 1
+end
+child-bytes 310
+certificate numbers
+kind int
+statement (forall (var 105) (set) (forall (var 106) (set) (forall (var 98) (set ge 0) (implies (and (and (and (lesseq 0 (var 105)) (less (var 105) (var 98))) (lesseq 0 (var 106))) (less (var 106) (var 98))) (lesseq 0 (var 106))))))
+holds
+case
+combine 4 1 round
+combine 6 1 2 1
+end
+child-bytes 315
+certificate numbers
+kind int
+statement (forall (var 105) (set) (forall (var 106) (set) (forall (var 98) (set ge 0) (implies (and (and (and (lesseq 0 (var 105)) (less (var 105) (var 98))) (lesseq 0 (var 106))) (less (var 106) (var 98))) (less (var 106) (var 98))))))
+holds
+case
+combine 3 1 round
+combine 4 1 6 1
+end
+child-bytes 642
+certificate functions
+kind int
+map 97 1 (set) (set)
+statement (forall (var 105) (set) (forall (var 106) (set) (forall (var 98) (set ge 0) (implies (and (and (and (and (lesseq 0 (var 105)) (less (var 105) (var 98))) (lesseq 0 (var 106))) (less (var 106) (var 98))) (= (var 105) (var 106))) (= (app 97 (var 105)) (app 97 (var 106)))))))
+holds
+term 99 97 (var 105)
+term 100 97 (var 106)
+congruence 99 100
+case
+combine 0 1 round
+combine 6 1 9 1
+case
+combine 0 1 round
+combine 6 1 9 1
+case
+combine 0 1 round
+combine 5 1 9 1
+case
+combine 0 1 round
+combine 5 1 9 1
+case
+combine 8 1 round
+combine 10 1 1 1
+case
+combine 8 1 round
+combine 0 1 10 1
+end
+child-bytes 436
+certificate functions
+kind int
+map 97 1 (set) (set)
+statement (forall (var 105) (set) (forall (var 106) (set) (forall (var 98) (set ge 0) (implies (and (and (and (and (lesseq 0 (var 105)) (less (var 105) (var 98))) (lesseq 0 (var 106))) (less (var 106) (var 98))) (neq (var 105) (var 106))) (= (app 97 (var 106)) (app 97 (var 106)))))))
+holds
+term 99 97 (var 106)
+case
+combine 5 1
+case
+combine 5 1
+case
+combine 5 1
+case
+combine 5 1
+end
+child-bytes 370
+certificate functions
+kind int
+map 97 1 (set) (set)
+statement (forall (var 105) (set) (forall (var 106) (set) (forall (var 98) (set ge 0) (implies (and (and (and (lesseq 0 (var 105)) (less (var 105) (var 98))) (lesseq 0 (var 106))) (less (var 106) (var 98))) (= (app 97 (var 105)) (app 97 (var 105)))))))
+holds
+term 99 97 (var 105)
+case
+combine 4 1
+case
+combine 4 1
+end
+child-bytes 856
+certificate functions
+kind int
+map 97 1 (set) (set)
+statement (forall (var 105) (set) (forall (var 106) (set) (forall (var 98) (set ge 0) (forall (var 104) (set) (implies (and (and (and (and (and (and (and (and (lesseq 0 (var 105)) (less (var 105) (var 98))) (lesseq 0 (var 106))) (less (var 106) (var 98))) (lesseq 0 (var 104))) (less (var 104) (var 98))) (neq (var 104) (var 105))) (neq (var 104) (var 106))) (= (var 104) (var 106))) (= (app 97 (var 105)) (app 97 (var 104))))))))
+holds
+term 99 97 (var 105)
+term 100 97 (var 104)
+case
+combine 7 1 round
+combine 9 1 12 1
+case
+combine 7 1 round
+combine 9 1 12 1
+case
+combine 7 1 round
+combine 8 1 12 1
+case
+combine 7 1 round
+combine 8 1 12 1
+case
+combine 7 1 round
+combine 9 1 12 1
+case
+combine 7 1 round
+combine 9 1 12 1
+case
+combine 7 1 round
+combine 8 1 12 1
+case
+combine 7 1 round
+combine 8 1 12 1
+end
+child-bytes 1292
+certificate functions
+kind int
+map 97 1 (set) (set)
+statement (forall (var 105) (set) (forall (var 106) (set) (forall (var 98) (set ge 0) (forall (var 104) (set) (implies (and (and (and (and (and (and (and (and (and (lesseq 0 (var 105)) (less (var 105) (var 98))) (lesseq 0 (var 106))) (less (var 106) (var 98))) (lesseq 0 (var 104))) (less (var 104) (var 98))) (neq (var 104) (var 105))) (neq (var 104) (var 106))) (neq (var 104) (var 106))) (= (var 104) (var 105))) (= (app 97 (var 106)) (app 97 (var 104))))))))
+holds
+term 99 97 (var 106)
+term 100 97 (var 104)
+case
+combine 6 1 round
+combine 10 1 13 1
+case
+combine 6 1 round
+combine 10 1 13 1
+case
+combine 6 1 round
+combine 10 1 13 1
+case
+combine 6 1 round
+combine 10 1 13 1
+case
+combine 6 1 round
+combine 10 1 13 1
+case
+combine 6 1 round
+combine 10 1 13 1
+case
+combine 6 1 round
+combine 10 1 13 1
+case
+combine 6 1 round
+combine 10 1 13 1
+case
+combine 6 1 round
+combine 9 1 13 1
+case
+combine 6 1 round
+combine 9 1 13 1
+case
+combine 7 1 round
+combine 8 1 round
+combine 14 1 13 1
+case
+combine 7 1 round
+combine 8 1 round
+combine 14 1 13 1
+case
+combine 7 1 round
+combine 8 1 round
+combine 13 1 14 1
+case
+combine 7 1 round
+combine 8 1 round
+combine 13 1 14 1
+case
+combine 6 1 round
+combine 9 1 13 1
+case
+combine 6 1 round
+combine 9 1 13 1
+end
+child-bytes 1124
+certificate functions
+kind int
+map 97 1 (set) (set)
+statement (forall (var 105) (set) (forall (var 106) (set) (forall (var 98) (set ge 0) (forall (var 104) (set) (implies (and (and (and (and (and (and (and (and (and (lesseq 0 (var 105)) (less (var 105) (var 98))) (lesseq 0 (var 106))) (less (var 106) (var 98))) (lesseq 0 (var 104))) (less (var 104) (var 98))) (neq (var 104) (var 105))) (neq (var 104) (var 106))) (neq (var 104) (var 106))) (neq (var 104) (var 105))) (= (app 97 (var 104)) (app 97 (var 104))))))))
+holds
+term 99 97 (var 104)
+case
+combine 10 1
+case
+combine 10 1
+case
+combine 10 1
+case
+combine 10 1
+case
+combine 10 1
+case
+combine 10 1
+case
+combine 10 1
+case
+combine 10 1
+case
+combine 10 1
+case
+combine 10 1
+case
+combine 10 1
+case
+combine 10 1
+case
+combine 10 1
+case
+combine 10 1
+case
+combine 10 1
+case
+combine 10 1
+case
+combine 10 1
+case
+combine 10 1
+case
+combine 10 1
+case
+combine 10 1
+case
+combine 10 1
+case
+combine 10 1
+case
+combine 10 1
+case
+combine 10 1
+case
+combine 10 1
+case
+combine 10 1
+case
+combine 10 1
+case
+combine 10 1
+case
+combine 10 1
+case
+combine 10 1
+case
+combine 10 1
+case
+combine 10 1
+end
+child-bytes 439
+certificate functions
+kind int
+map 97 1 (set) (set)
+statement (forall (var 105) (set) (forall (var 106) (set) (forall (var 98) (set ge 0) (implies (and (and (and (and (and (lesseq 0 (var 105)) (less (var 105) (var 98))) (lesseq 0 (var 106))) (less (var 106) (var 98))) (= (app 97 (var 105)) 5)) (= (app 97 (var 106)) 7)) (lesseq 0 (var 105))))))
+holds
+term 99 97 (var 105)
+term 100 97 (var 106)
+case
+combine 8 1 round
+combine 10 1 0 1
+end
+child-bytes 444
+certificate functions
+kind int
+map 97 1 (set) (set)
+statement (forall (var 105) (set) (forall (var 106) (set) (forall (var 98) (set ge 0) (implies (and (and (and (and (and (lesseq 0 (var 105)) (less (var 105) (var 98))) (lesseq 0 (var 106))) (less (var 106) (var 98))) (= (app 97 (var 105)) 5)) (= (app 97 (var 106)) 7)) (less (var 105) (var 98))))))
+holds
+term 99 97 (var 105)
+term 100 97 (var 106)
+case
+combine 1 1 round
+combine 10 1 8 1
+end
+child-bytes 439
+certificate functions
+kind int
+map 97 1 (set) (set)
+statement (forall (var 105) (set) (forall (var 106) (set) (forall (var 98) (set ge 0) (implies (and (and (and (and (and (lesseq 0 (var 105)) (less (var 105) (var 98))) (lesseq 0 (var 106))) (less (var 106) (var 98))) (= (app 97 (var 105)) 5)) (= (app 97 (var 106)) 7)) (lesseq 0 (var 106))))))
+holds
+term 99 97 (var 105)
+term 100 97 (var 106)
+case
+combine 8 1 round
+combine 10 1 2 1
+end
+child-bytes 444
+certificate functions
+kind int
+map 97 1 (set) (set)
+statement (forall (var 105) (set) (forall (var 106) (set) (forall (var 98) (set ge 0) (implies (and (and (and (and (and (lesseq 0 (var 105)) (less (var 105) (var 98))) (lesseq 0 (var 106))) (less (var 106) (var 98))) (= (app 97 (var 105)) 5)) (= (app 97 (var 106)) 7)) (less (var 106) (var 98))))))
+holds
+term 99 97 (var 105)
+term 100 97 (var 106)
+case
+combine 3 1 round
+combine 8 1 10 1
+end
+child-bytes 811
+certificate functions
+kind int
+map 97 1 (set) (set)
+map 102 1 (set) (set)
+statement (forall (var 105) (set) (forall (var 106) (set) (forall (var 98) (set ge 0) (implies (forall (var 107) (set) (implies (and (and (and (lesseq 0 (var 107)) (less (var 107) (var 98))) (neq (var 107) (var 105))) (neq (var 107) (var 106))) (= (app 102 (var 107)) (app 97 (var 107))))) (implies (and (and (and (and (and (and (and (lesseq 0 (var 105)) (less (var 105) (var 98))) (lesseq 0 (var 106))) (less (var 106) (var 98))) (= (app 97 (var 105)) 5)) (= (app 97 (var 106)) 7)) (= (app 102 (var 105)) (app 97 (var 106)))) (= (app 102 (var 106)) (app 97 (var 105)))) (lesseq 0 (var 105)))))))
+holds
+term 99 97 (var 105)
+term 100 97 (var 106)
+term 103 102 (var 105)
+term 104 102 (var 106)
+case
+combine 12 1 round
+combine 14 1 0 1
+end
+child-bytes 816
+certificate functions
+kind int
+map 97 1 (set) (set)
+map 102 1 (set) (set)
+statement (forall (var 105) (set) (forall (var 106) (set) (forall (var 98) (set ge 0) (implies (forall (var 107) (set) (implies (and (and (and (lesseq 0 (var 107)) (less (var 107) (var 98))) (neq (var 107) (var 105))) (neq (var 107) (var 106))) (= (app 102 (var 107)) (app 97 (var 107))))) (implies (and (and (and (and (and (and (and (lesseq 0 (var 105)) (less (var 105) (var 98))) (lesseq 0 (var 106))) (less (var 106) (var 98))) (= (app 97 (var 105)) 5)) (= (app 97 (var 106)) 7)) (= (app 102 (var 105)) (app 97 (var 106)))) (= (app 102 (var 106)) (app 97 (var 105)))) (less (var 105) (var 98)))))))
+holds
+term 99 97 (var 105)
+term 100 97 (var 106)
+term 103 102 (var 105)
+term 104 102 (var 106)
+case
+combine 1 1 round
+combine 14 1 12 1
+end
+child-bytes 811
+certificate functions
+kind int
+map 97 1 (set) (set)
+map 102 1 (set) (set)
+statement (forall (var 105) (set) (forall (var 106) (set) (forall (var 98) (set ge 0) (implies (forall (var 107) (set) (implies (and (and (and (lesseq 0 (var 107)) (less (var 107) (var 98))) (neq (var 107) (var 105))) (neq (var 107) (var 106))) (= (app 102 (var 107)) (app 97 (var 107))))) (implies (and (and (and (and (and (and (and (lesseq 0 (var 105)) (less (var 105) (var 98))) (lesseq 0 (var 106))) (less (var 106) (var 98))) (= (app 97 (var 105)) 5)) (= (app 97 (var 106)) 7)) (= (app 102 (var 105)) (app 97 (var 106)))) (= (app 102 (var 106)) (app 97 (var 105)))) (lesseq 0 (var 106)))))))
+holds
+term 99 97 (var 105)
+term 100 97 (var 106)
+term 103 102 (var 105)
+term 104 102 (var 106)
+case
+combine 12 1 round
+combine 14 1 2 1
+end
+child-bytes 816
+certificate functions
+kind int
+map 97 1 (set) (set)
+map 102 1 (set) (set)
+statement (forall (var 105) (set) (forall (var 106) (set) (forall (var 98) (set ge 0) (implies (forall (var 107) (set) (implies (and (and (and (lesseq 0 (var 107)) (less (var 107) (var 98))) (neq (var 107) (var 105))) (neq (var 107) (var 106))) (= (app 102 (var 107)) (app 97 (var 107))))) (implies (and (and (and (and (and (and (and (lesseq 0 (var 105)) (less (var 105) (var 98))) (lesseq 0 (var 106))) (less (var 106) (var 98))) (= (app 97 (var 105)) 5)) (= (app 97 (var 106)) 7)) (= (app 102 (var 105)) (app 97 (var 106)))) (= (app 102 (var 106)) (app 97 (var 105)))) (less (var 106) (var 98)))))))
+holds
+term 99 97 (var 105)
+term 100 97 (var 106)
+term 103 102 (var 105)
+term 104 102 (var 106)
+case
+combine 3 1 round
+combine 12 1 14 1
+end
+child-bytes 1299
+certificate functions
+kind int
+map 97 1 (set) (set)
+map 102 1 (set) (set)
+map 103 1 (set) (set)
+statement (forall (var 105) (set) (forall (var 106) (set) (forall (var 98) (set ge 0) (implies (and (forall (var 107) (set) (implies (and (and (and (lesseq 0 (var 107)) (less (var 107) (var 98))) (neq (var 107) (var 105))) (neq (var 107) (var 106))) (= (app 102 (var 107)) (app 97 (var 107))))) (forall (var 107) (set) (implies (and (and (and (lesseq 0 (var 107)) (less (var 107) (var 98))) (neq (var 107) (var 105))) (neq (var 107) (var 106))) (= (app 103 (var 107)) (app 102 (var 107)))))) (implies (and (and (and (and (and (and (and (and (and (lesseq 0 (var 105)) (less (var 105) (var 98))) (lesseq 0 (var 106))) (less (var 106) (var 98))) (= (app 97 (var 105)) 5)) (= (app 97 (var 106)) 7)) (= (app 102 (var 105)) (app 97 (var 106)))) (= (app 102 (var 106)) (app 97 (var 105)))) (= (app 103 (var 105)) (app 102 (var 106)))) (= (app 103 (var 106)) (app 102 (var 105)))) (= (app 103 (var 105)) 5))))))
+holds
+term 99 97 (var 105)
+term 100 97 (var 106)
+term 104 102 (var 105)
+term 109 102 (var 106)
+term 110 103 (var 105)
+term 112 103 (var 106)
+case
+combine 16 1 round
+combine 18 1 13 1
+combine 19 1 11 1
+combine 20 1 5 1
+case
+combine 16 1 round
+combine 12 1 18 1
+combine 10 1 19 1
+combine 4 1 20 1
+end
+child-bytes 1297
+certificate functions
+kind int
+map 97 1 (set) (set)
+map 102 1 (set) (set)
+map 103 1 (set) (set)
+statement (forall (var 105) (set) (forall (var 106) (set) (forall (var 98) (set ge 0) (implies (and (forall (var 107) (set) (implies (and (and (and (lesseq 0 (var 107)) (less (var 107) (var 98))) (neq (var 107) (var 105))) (neq (var 107) (var 106))) (= (app 102 (var 107)) (app 97 (var 107))))) (forall (var 107) (set) (implies (and (and (and (lesseq 0 (var 107)) (less (var 107) (var 98))) (neq (var 107) (var 105))) (neq (var 107) (var 106))) (= (app 103 (var 107)) (app 102 (var 107)))))) (implies (and (and (and (and (and (and (and (and (and (lesseq 0 (var 105)) (less (var 105) (var 98))) (lesseq 0 (var 106))) (less (var 106) (var 98))) (= (app 97 (var 105)) 5)) (= (app 97 (var 106)) 7)) (= (app 102 (var 105)) (app 97 (var 106)))) (= (app 102 (var 106)) (app 97 (var 105)))) (= (app 103 (var 105)) (app 102 (var 106)))) (= (app 103 (var 106)) (app 102 (var 105)))) (= (app 103 (var 106)) 7))))))
+holds
+term 99 97 (var 105)
+term 100 97 (var 106)
+term 104 102 (var 105)
+term 109 102 (var 106)
+term 110 103 (var 105)
+term 112 103 (var 106)
+case
+combine 16 1 round
+combine 18 1 15 1
+combine 19 1 9 1
+combine 20 1 7 1
+case
+combine 16 1 round
+combine 14 1 18 1
+combine 8 1 19 1
+combine 6 1 20 1
+end
+end
+certificate program
+version 1
+source-bytes 629
+\displaystyle \forall a \in \mathbb{Z}^{*}\ \forall n, x \in \mathbb{Z}\ \mathbf{method}\ \operatorname{Fill}(a, n, x)\ \mathbf{requires}\ 0 \le n \le \operatorname{len}(a)\ \mathbf{modifies}\ a\ \mathbf{ensures}\ \forall k \in \mathbb{Z}\ (0 \le k < n \implies a[k] = x) \land \forall k \in \mathbb{Z}\ (n \le k < \operatorname{len}(a) \implies a[k] = \operatorname{old}(a[k]))\ \mathbf{decreases}\ n\ \mathbf{do}\ \mathbf{if}\ n > 0\ \mathbf{then}\ \operatorname{Fill}(a, n - 1, x);\ a[n - 1] := x\ \mathbf{fi}\ \mathbf{od};\ [\operatorname{len}(a) \ge 2 \land a[1] = 9]\ \operatorname{Fill}(a, 1, 4)\ [a[0] = 4 \land a[1] = 9]
+changed 1 d
+changed 2 f
+start 1 c
+length a b
+skolem 1 g
+skolem 2 h
+skolem 3 j
+skolem 4 l
+skolem 5 m
+child-bytes 279
+certificate numbers
+kind int
+statement (forall (var 110) (set) (forall (var 98) (set ge 0) (implies (and (and (lesseq 0 (var 110)) (lesseq (var 110) (var 98))) (less 0 (var 110))) (lesseq 0 (sub (var 110) 1)))))
+holds
+case
+combine 2 1 round
+combine 3 1 round
+combine 6 1 5 1
+end
+child-bytes 268
+certificate numbers
+kind int
+statement (forall (var 110) (set) (forall (var 98) (set ge 0) (implies (and (and (lesseq 0 (var 110)) (lesseq (var 110) (var 98))) (less 0 (var 110))) (lesseq (sub (var 110) 1) (var 98)))))
+holds
+case
+combine 3 1 round
+combine 1 1 5 1
+end
+child-bytes 245
+certificate numbers
+kind int
+statement (forall (var 110) (set) (forall (var 98) (set ge 0) (implies (and (and (lesseq 0 (var 110)) (lesseq (var 110) (var 98))) (less 0 (var 110))) (less (sub (var 110) 1) (var 110)))))
+holds
+case
+combine 3 1
+end
+child-bytes 253
+certificate numbers
+kind int
+statement (forall (var 110) (set) (forall (var 98) (set ge 0) (implies (and (and (lesseq 0 (var 110)) (lesseq (var 110) (var 98))) (less 0 (var 110))) (lesseq 0 (var 110)))))
+holds
+case
+combine 3 1 round
+combine 5 1 0 1
+end
+child-bytes 643
+certificate functions
+kind int
+map 97 1 (set) (set)
+map 100 1 (set) (set)
+statement (forall (var 110) (set) (forall (var 120) (set) (forall (var 98) (set ge 0) (implies (and (forall (var 107) (set) (implies (and (lesseq 0 (var 107)) (less (var 107) (sub (var 110) 1))) (= (app 100 (var 107)) (var 120)))) (forall (var 107) (set) (implies (and (lesseq (sub (var 110) 1) (var 107)) (less (var 107) (var 98))) (= (app 100 (var 107)) (app 97 (var 107)))))) (implies (and (and (lesseq 0 (var 110)) (lesseq (var 110) (var 98))) (less 0 (var 110))) (lesseq 0 (sub (var 110) 1)))))))
+holds
+case
+combine 2 1 round
+combine 3 1 round
+combine 6 1 5 1
+end
+child-bytes 612
+certificate functions
+kind int
+map 97 1 (set) (set)
+map 100 1 (set) (set)
+statement (forall (var 110) (set) (forall (var 120) (set) (forall (var 98) (set ge 0) (implies (and (forall (var 107) (set) (implies (and (lesseq 0 (var 107)) (less (var 107) (sub (var 110) 1))) (= (app 100 (var 107)) (var 120)))) (forall (var 107) (set) (implies (and (lesseq (sub (var 110) 1) (var 107)) (less (var 107) (var 98))) (= (app 100 (var 107)) (app 97 (var 107)))))) (implies (and (and (lesseq 0 (var 110)) (lesseq (var 110) (var 98))) (less 0 (var 110))) (less (sub (var 110) 1) (var 98)))))))
+holds
+case
+combine 1 1 3 1
+end
+child-bytes 738
+certificate functions
+kind int
+map 97 1 (set) (set)
+map 100 1 (set) (set)
+statement (forall (var 110) (set) (forall (var 120) (set) (forall (var 98) (set ge 0) (forall (var 103) (set) (implies (and (forall (var 107) (set) (implies (and (lesseq 0 (var 107)) (less (var 107) (sub (var 110) 1))) (= (app 100 (var 107)) (var 120)))) (forall (var 107) (set) (implies (and (lesseq (sub (var 110) 1) (var 107)) (less (var 107) (var 98))) (= (app 100 (var 107)) (app 97 (var 107)))))) (implies (and (and (and (and (and (lesseq 0 (var 110)) (lesseq (var 110) (var 98))) (less 0 (var 110))) (lesseq 0 (var 103))) (less (var 103) (var 110))) (= (var 103) (sub (var 110) 1))) (= (var 120) (var 120))))))))
+holds
+case
+combine 7 1
+case
+combine 7 1
+end
+child-bytes 1345
+certificate functions
+kind int
+map 97 1 (set) (set)
+map 100 1 (set) (set)
+statement (forall (var 110) (set) (forall (var 120) (set) (forall (var 98) (set ge 0) (forall (var 103) (set) (implies (and (forall (var 107) (set) (implies (and (lesseq 0 (var 107)) (less (var 107) (sub (var 110) 1))) (= (app 100 (var 107)) (var 120)))) (forall (var 107) (set) (implies (and (lesseq (sub (var 110) 1) (var 107)) (less (var 107) (var 98))) (= (app 100 (var 107)) (app 97 (var 107)))))) (implies (and (and (and (and (and (lesseq 0 (var 110)) (lesseq (var 110) (var 98))) (less 0 (var 110))) (lesseq 0 (var 103))) (less (var 103) (var 110))) (neq (var 103) (sub (var 110) 1))) (= (app 100 (var 103)) (var 120))))))))
+holds
+term 99 100 (var 103)
+instance 0 (var 103)
+case
+combine 0 1 round
+combine 9 1 4 1
+case
+combine 0 1 round
+combine 9 1 4 1
+case
+combine 5 1 round
+combine 6 1 round
+combine 10 1 9 1
+case
+combine 5 1 round
+combine 6 1 round
+combine 10 1 9 1
+case
+combine 6 1 round
+combine 0 1 9 1
+case
+combine 6 1 round
+combine 0 1 9 1
+case
+combine 5 1 round
+combine 6 1 round
+combine 9 1 10 1
+case
+combine 5 1 round
+combine 6 1 round
+combine 9 1 10 1
+case
+combine 8 1 round
+combine 1 1 10 1
+case
+combine 8 1 round
+combine 10 1 0 1
+case
+combine 6 1 round
+combine 7 1 round
+combine 10 1 11 1
+case
+combine 6 1 round
+combine 7 1 round
+combine 10 1 11 1
+end
+child-bytes 783
+certificate functions
+kind int
+map 97 1 (set) (set)
+map 100 1 (set) (set)
+statement (forall (var 110) (set) (forall (var 120) (set) (forall (var 98) (set ge 0) (forall (var 103) (set) (implies (and (forall (var 107) (set) (implies (and (lesseq 0 (var 107)) (less (var 107) (sub (var 110) 1))) (= (app 100 (var 107)) (var 120)))) (forall (var 107) (set) (implies (and (lesseq (sub (var 110) 1) (var 107)) (less (var 107) (var 98))) (= (app 100 (var 107)) (app 97 (var 107)))))) (implies (and (and (and (and (and (lesseq 0 (var 110)) (lesseq (var 110) (var 98))) (less 0 (var 110))) (lesseq (var 110) (var 103))) (less (var 103) (var 98))) (= (var 103) (sub (var 110) 1))) (= (var 120) (app 97 (var 103)))))))))
+holds
+term 99 97 (var 103)
+case
+combine 5 1 3 1
+case
+combine 5 1 3 1
+end
+child-bytes 1269
+certificate functions
+kind int
+map 97 1 (set) (set)
+map 100 1 (set) (set)
+statement (forall (var 110) (set) (forall (var 120) (set) (forall (var 98) (set ge 0) (forall (var 103) (set) (implies (and (forall (var 107) (set) (implies (and (lesseq 0 (var 107)) (less (var 107) (sub (var 110) 1))) (= (app 100 (var 107)) (var 120)))) (forall (var 107) (set) (implies (and (lesseq (sub (var 110) 1) (var 107)) (less (var 107) (var 98))) (= (app 100 (var 107)) (app 97 (var 107)))))) (implies (and (and (and (and (and (lesseq 0 (var 110)) (lesseq (var 110) (var 98))) (less 0 (var 110))) (lesseq (var 110) (var 103))) (less (var 103) (var 98))) (neq (var 103) (sub (var 110) 1))) (= (app 100 (var 103)) (app 97 (var 103)))))))))
+holds
+term 99 100 (var 103)
+term 102 97 (var 103)
+instance 1 (var 103)
+case
+combine 0 1 round
+combine 9 1 4 1
+case
+combine 0 1 round
+combine 9 1 4 1
+case
+combine 0 1 round
+combine 9 1 4 1
+case
+combine 0 1 round
+combine 9 1 4 1
+case
+combine 5 1 round
+combine 0 1 9 1
+case
+combine 5 1 round
+combine 0 1 9 1
+case
+combine 5 1 round
+combine 9 1 0 1
+case
+combine 5 1 round
+combine 9 1 0 1
+case
+combine 7 1 round
+combine 10 1 5 1
+case
+combine 7 1 round
+combine 10 1 5 1
+case
+combine 8 1 round
+combine 10 1 1 1
+case
+combine 8 1 round
+combine 0 1 10 1
+end
+child-bytes 492
+certificate functions
+kind int
+map 97 1 (set) (set)
+statement (forall (var 110) (set) (forall (var 120) (set) (forall (var 98) (set ge 0) (forall (var 103) (set) (implies (and (and (and (and (lesseq 0 (var 110)) (lesseq (var 110) (var 98))) (lesseq (var 110) 0)) (lesseq 0 (var 103))) (less (var 103) (var 110))) (= (app 97 (var 103)) (var 120)))))))
+holds
+term 99 97 (var 103)
+case
+combine 4 1 round
+combine 2 1 7 1
+combine 8 1 3 1
+case
+combine 4 1 round
+combine 2 1 7 1
+combine 8 1 3 1
+end
+child-bytes 407
+certificate functions
+kind int
+map 97 1 (set) (set)
+statement (forall (var 110) (set) (forall (var 98) (set ge 0) (forall (var 103) (set) (implies (and (and (and (and (lesseq 0 (var 110)) (lesseq (var 110) (var 98))) (lesseq (var 110) 0)) (lesseq (var 110) (var 103))) (less (var 103) (var 98))) (= (app 97 (var 103)) (app 97 (var 103)))))))
+holds
+term 99 97 (var 103)
+case
+combine 5 1
+case
+combine 5 1
+end
+child-bytes 226
+certificate functions
+kind int
+map 97 1 (set) (set)
+statement (forall (var 98) (set ge 0) (implies (and (lesseq 2 (var 98)) (= (app 97 1) 9)) (lesseq 1 (var 98))))
+holds
+term 99 97 1
+case
+combine 3 1 round
+combine 5 1 0 1
+end
+child-bytes 635
+certificate functions
+kind int
+map 97 1 (set) (set)
+map 102 1 (set) (set)
+statement (forall (var 98) (set ge 0) (implies (and (forall (var 107) (set) (implies (and (lesseq 0 (var 107)) (less (var 107) 1)) (= (app 102 (var 107)) 4))) (forall (var 107) (set) (implies (and (lesseq 1 (var 107)) (less (var 107) (var 98))) (= (app 102 (var 107)) (app 97 (var 107)))))) (implies (and (lesseq 2 (var 98)) (= (app 97 1) 9)) (= (app 102 0) 4))))
+holds
+term 99 97 1
+term 100 102 0
+instance 0 0
+case
+combine 0 1
+case
+combine 0 1
+case
+combine 0 1
+case
+combine 0 1
+case
+combine 5 1 round
+combine 7 1 1 1
+case
+combine 5 1 round
+combine 0 1 7 1
+end
+child-bytes 675
+certificate functions
+kind int
+map 97 1 (set) (set)
+map 102 1 (set) (set)
+statement (forall (var 98) (set ge 0) (implies (and (forall (var 107) (set) (implies (and (lesseq 0 (var 107)) (less (var 107) 1)) (= (app 102 (var 107)) 4))) (forall (var 107) (set) (implies (and (lesseq 1 (var 107)) (less (var 107) (var 98))) (= (app 102 (var 107)) (app 97 (var 107)))))) (implies (and (lesseq 2 (var 98)) (= (app 97 1) 9)) (= (app 102 1) 9))))
+holds
+term 99 97 1
+term 100 102 1
+instance 1 1
+case
+combine 0 1
+case
+combine 0 1
+case
+combine 0 1 1 1
+case
+combine 0 1 1 1
+case
+combine 5 1 round
+combine 7 1 1 1
+combine 8 1 4 1
+case
+combine 5 1 round
+combine 0 1 7 1
+combine 3 1 8 1
+end
+end
+certificate program
+version 1
+source-bytes 833
+\displaystyle \forall a, b, c \in \mathbb{Z}^{*}\ \forall i, t \in \mathbb{Z}\ \mathbf{method}\ \operatorname{Exchange}(a, b, i)\ \mathbf{requires}\ 0 \le i < \operatorname{len}(a) \land i < \operatorname{len}(b)\ \mathbf{modifies}\ a, b\ \mathbf{ensures}\ a[i] = \operatorname{old}(b[i]) \land b[i] = \operatorname{old}(a[i]) \land \forall k \in \mathbb{Z}\ (0 \le k < \operatorname{len}(a) \land k \ne i \implies a[k] = \operatorname{old}(a[k])) \land \forall k \in \mathbb{Z}\ (0 \le k < \operatorname{len}(b) \land k \ne i \implies b[k] = \operatorname{old}(b[k]))\ \mathbf{do}\ \mathbf{var}\ t;\ t := a[i];\ a[i] := b[i];\ b[i] := t\ \mathbf{od};\ [\operatorname{len}(b) = 2 \land \operatorname{len}(c) = 1 \land b[0] = 3 \land b[1] = 4 \land c[0] = 5]\ \operatorname{Exchange}(c, b, 0)\ [b[0] = 5 \land b[1] = 4 \land c[0] = 3]
+declare 1 l
+changed 1 m
+changed 2 o
+start 1 h
+start 2 j
+length a d
+length b f
+length c g
+skolem 1 p
+skolem 2 q
+skolem 3 r
+skolem 4 s
+skolem 5 u
+child-bytes 291
+certificate numbers
+kind int
+statement (forall (var 105) (set) (forall (var 100) (set ge 0) (forall (var 102) (set ge 0) (implies (and (and (lesseq 0 (var 105)) (less (var 105) (var 100))) (less (var 105) (var 102))) (lesseq 0 (var 105))))))
+holds
+case
+combine 3 1 round
+combine 6 1 0 1
+end
+child-bytes 297
+certificate numbers
+kind int
+statement (forall (var 105) (set) (forall (var 100) (set ge 0) (forall (var 102) (set ge 0) (implies (and (and (lesseq 0 (var 105)) (less (var 105) (var 100))) (less (var 105) (var 102))) (less (var 105) (var 100))))))
+holds
+case
+combine 1 1 round
+combine 6 1 3 1
+end
+child-bytes 291
+certificate numbers
+kind int
+statement (forall (var 105) (set) (forall (var 100) (set ge 0) (forall (var 102) (set ge 0) (implies (and (and (lesseq 0 (var 105)) (less (var 105) (var 100))) (less (var 105) (var 102))) (lesseq 0 (var 105))))))
+holds
+case
+combine 3 1 round
+combine 6 1 0 1
+end
+child-bytes 297
+certificate numbers
+kind int
+statement (forall (var 105) (set) (forall (var 100) (set ge 0) (forall (var 102) (set ge 0) (implies (and (and (lesseq 0 (var 105)) (less (var 105) (var 100))) (less (var 105) (var 102))) (less (var 105) (var 100))))))
+holds
+case
+combine 1 1 round
+combine 6 1 3 1
+end
+child-bytes 291
+certificate numbers
+kind int
+statement (forall (var 105) (set) (forall (var 100) (set ge 0) (forall (var 102) (set ge 0) (implies (and (and (lesseq 0 (var 105)) (less (var 105) (var 100))) (less (var 105) (var 102))) (lesseq 0 (var 105))))))
+holds
+case
+combine 3 1 round
+combine 6 1 0 1
+end
+child-bytes 297
+certificate numbers
+kind int
+statement (forall (var 105) (set) (forall (var 100) (set ge 0) (forall (var 102) (set ge 0) (implies (and (and (lesseq 0 (var 105)) (less (var 105) (var 100))) (less (var 105) (var 102))) (less (var 105) (var 102))))))
+holds
+case
+combine 2 1 round
+combine 6 1 3 1
+end
+child-bytes 291
+certificate numbers
+kind int
+statement (forall (var 105) (set) (forall (var 100) (set ge 0) (forall (var 102) (set ge 0) (implies (and (and (lesseq 0 (var 105)) (less (var 105) (var 100))) (less (var 105) (var 102))) (lesseq 0 (var 105))))))
+holds
+case
+combine 3 1 round
+combine 6 1 0 1
+end
+child-bytes 297
+certificate numbers
+kind int
+statement (forall (var 105) (set) (forall (var 100) (set ge 0) (forall (var 102) (set ge 0) (implies (and (and (lesseq 0 (var 105)) (less (var 105) (var 100))) (less (var 105) (var 102))) (less (var 105) (var 102))))))
+holds
+case
+combine 2 1 round
+combine 6 1 3 1
+end
+child-bytes 351
+certificate functions
+kind int
+map 98 1 (set) (set)
+statement (forall (var 105) (set) (forall (var 100) (set ge 0) (forall (var 102) (set ge 0) (implies (and (and (lesseq 0 (var 105)) (less (var 105) (var 100))) (less (var 105) (var 102))) (= (app 98 (var 105)) (app 98 (var 105)))))))
+holds
+term 97 98 (var 105)
+case
+combine 3 1
+case
+combine 3 1
+end
+child-bytes 351
+certificate functions
+kind int
+map 97 1 (set) (set)
+statement (forall (var 105) (set) (forall (var 100) (set ge 0) (forall (var 102) (set ge 0) (implies (and (and (lesseq 0 (var 105)) (less (var 105) (var 100))) (less (var 105) (var 102))) (= (app 97 (var 105)) (app 97 (var 105)))))))
+holds
+term 98 97 (var 105)
+case
+combine 3 1
+case
+combine 3 1
+end
+child-bytes 667
+certificate functions
+kind int
+map 97 1 (set) (set)
+map 98 1 (set) (set)
+statement (forall (var 105) (set) (forall (var 100) (set ge 0) (forall (var 102) (set ge 0) (forall (var 112) (set) (implies (and (and (and (and (and (and (lesseq 0 (var 105)) (less (var 105) (var 100))) (less (var 105) (var 102))) (lesseq 0 (var 112))) (less (var 112) (var 100))) (neq (var 112) (var 105))) (= (var 112) (var 105))) (= (app 98 (var 105)) (app 97 (var 112))))))))
+holds
+term 99 98 (var 105)
+term 103 97 (var 112)
+case
+combine 5 1 round
+combine 7 1 11 1
+case
+combine 5 1 round
+combine 7 1 11 1
+case
+combine 5 1 round
+combine 6 1 11 1
+case
+combine 5 1 round
+combine 6 1 11 1
+end
+child-bytes 602
+certificate functions
+kind int
+map 97 1 (set) (set)
+statement (forall (var 105) (set) (forall (var 100) (set ge 0) (forall (var 102) (set ge 0) (forall (var 112) (set) (implies (and (and (and (and (and (and (lesseq 0 (var 105)) (less (var 105) (var 100))) (less (var 105) (var 102))) (lesseq 0 (var 112))) (less (var 112) (var 100))) (neq (var 112) (var 105))) (neq (var 112) (var 105))) (= (app 97 (var 112)) (app 97 (var 112))))))))
+holds
+term 98 97 (var 112)
+case
+combine 7 1
+case
+combine 7 1
+case
+combine 7 1
+case
+combine 7 1
+case
+combine 7 1
+case
+combine 7 1
+case
+combine 7 1
+case
+combine 7 1
+end
+child-bytes 667
+certificate functions
+kind int
+map 97 1 (set) (set)
+map 98 1 (set) (set)
+statement (forall (var 105) (set) (forall (var 100) (set ge 0) (forall (var 102) (set ge 0) (forall (var 112) (set) (implies (and (and (and (and (and (and (lesseq 0 (var 105)) (less (var 105) (var 100))) (less (var 105) (var 102))) (lesseq 0 (var 112))) (less (var 112) (var 102))) (neq (var 112) (var 105))) (= (var 112) (var 105))) (= (app 97 (var 105)) (app 98 (var 112))))))))
+holds
+term 99 97 (var 105)
+term 103 98 (var 112)
+case
+combine 5 1 round
+combine 7 1 11 1
+case
+combine 5 1 round
+combine 7 1 11 1
+case
+combine 5 1 round
+combine 6 1 11 1
+case
+combine 5 1 round
+combine 6 1 11 1
+end
+child-bytes 602
+certificate functions
+kind int
+map 98 1 (set) (set)
+statement (forall (var 105) (set) (forall (var 100) (set ge 0) (forall (var 102) (set ge 0) (forall (var 112) (set) (implies (and (and (and (and (and (and (lesseq 0 (var 105)) (less (var 105) (var 100))) (less (var 105) (var 102))) (lesseq 0 (var 112))) (less (var 112) (var 102))) (neq (var 112) (var 105))) (neq (var 112) (var 105))) (= (app 98 (var 112)) (app 98 (var 112))))))))
+holds
+term 97 98 (var 112)
+case
+combine 7 1
+case
+combine 7 1
+case
+combine 7 1
+case
+combine 7 1
+case
+combine 7 1
+case
+combine 7 1
+case
+combine 7 1
+case
+combine 7 1
+end
+child-bytes 352
+certificate functions
+kind int
+map 98 1 (set) (set)
+map 99 1 (set) (set)
+statement (forall (var 102) (set ge 0) (forall (var 103) (set ge 0) (implies (and (and (and (and (= (var 102) 2) (= (var 103) 1)) (= (app 98 0) 3)) (= (app 98 1) 4)) (= (app 99 0) 5)) (less 0 (var 103)))))
+holds
+term 97 98 0
+term 100 98 1
+term 104 99 0
+case
+combine 10 1 3 1
+end
+child-bytes 352
+certificate functions
+kind int
+map 98 1 (set) (set)
+map 99 1 (set) (set)
+statement (forall (var 102) (set ge 0) (forall (var 103) (set ge 0) (implies (and (and (and (and (= (var 102) 2) (= (var 103) 1)) (= (app 98 0) 3)) (= (app 98 1) 4)) (= (app 99 0) 5)) (less 0 (var 102)))))
+holds
+term 97 98 0
+term 100 98 1
+term 104 99 0
+case
+combine 10 1 1 1
+end
+child-bytes 915
+certificate functions
+kind int
+map 98 1 (set) (set)
+map 99 1 (set) (set)
+map 109 1 (set) (set)
+map 111 1 (set) (set)
+statement (forall (var 102) (set ge 0) (forall (var 103) (set ge 0) (implies (and (forall (var 107) (set) (implies (and (and (lesseq 0 (var 107)) (less (var 107) (var 103))) (neq (var 107) 0)) (= (app 109 (var 107)) (app 99 (var 107))))) (forall (var 107) (set) (implies (and (and (lesseq 0 (var 107)) (less (var 107) (var 102))) (neq (var 107) 0)) (= (app 111 (var 107)) (app 98 (var 107)))))) (implies (and (and (and (and (and (and (= (var 102) 2) (= (var 103) 1)) (= (app 98 0) 3)) (= (app 98 1) 4)) (= (app 99 0) 5)) (= (app 109 0) (app 98 0))) (= (app 111 0) (app 99 0))) (= (app 111 0) 5)))))
+holds
+term 97 98 0
+term 100 98 1
+term 104 99 0
+term 106 109 0
+term 110 111 0
+case
+combine 14 1 round
+combine 17 1 13 1
+combine 18 1 9 1
+case
+combine 14 1 round
+combine 12 1 17 1
+combine 8 1 18 1
+end
+child-bytes 1051
+certificate functions
+kind int
+map 98 1 (set) (set)
+map 99 1 (set) (set)
+map 109 1 (set) (set)
+map 111 1 (set) (set)
+statement (forall (var 102) (set ge 0) (forall (var 103) (set ge 0) (implies (and (forall (var 107) (set) (implies (and (and (lesseq 0 (var 107)) (less (var 107) (var 103))) (neq (var 107) 0)) (= (app 109 (var 107)) (app 99 (var 107))))) (forall (var 107) (set) (implies (and (and (lesseq 0 (var 107)) (less (var 107) (var 102))) (neq (var 107) 0)) (= (app 111 (var 107)) (app 98 (var 107)))))) (implies (and (and (and (and (and (and (= (var 102) 2) (= (var 103) 1)) (= (app 98 0) 3)) (= (app 98 1) 4)) (= (app 99 0) 5)) (= (app 109 0) (app 98 0))) (= (app 111 0) (app 99 0))) (= (app 111 1) 4)))))
+holds
+term 97 98 0
+term 100 98 1
+term 104 99 0
+term 106 109 0
+term 110 111 0
+term 112 111 1
+instance 1 1
+case
+combine 0 1
+case
+combine 0 1
+case
+combine 0 1 2 1
+case
+combine 0 1 2 1
+case
+combine 0 1
+case
+combine 0 1
+case
+combine 16 1 round
+combine 19 1 1 1
+combine 20 1 9 1
+case
+combine 16 1 round
+combine 0 1 19 1
+combine 8 1 20 1
+end
+child-bytes 915
+certificate functions
+kind int
+map 98 1 (set) (set)
+map 99 1 (set) (set)
+map 109 1 (set) (set)
+map 111 1 (set) (set)
+statement (forall (var 102) (set ge 0) (forall (var 103) (set ge 0) (implies (and (forall (var 107) (set) (implies (and (and (lesseq 0 (var 107)) (less (var 107) (var 103))) (neq (var 107) 0)) (= (app 109 (var 107)) (app 99 (var 107))))) (forall (var 107) (set) (implies (and (and (lesseq 0 (var 107)) (less (var 107) (var 102))) (neq (var 107) 0)) (= (app 111 (var 107)) (app 98 (var 107)))))) (implies (and (and (and (and (and (and (= (var 102) 2) (= (var 103) 1)) (= (app 98 0) 3)) (= (app 98 1) 4)) (= (app 99 0) 5)) (= (app 109 0) (app 98 0))) (= (app 111 0) (app 99 0))) (= (app 109 0) 3)))))
+holds
+term 97 98 0
+term 100 98 1
+term 104 99 0
+term 106 109 0
+term 110 111 0
+case
+combine 14 1 round
+combine 17 1 11 1
+combine 18 1 5 1
+case
+combine 14 1 round
+combine 10 1 17 1
+combine 4 1 18 1
+end
+end
+certificate program
+version 1
+source-bytes 466
+\displaystyle \forall a \in \mathbb{Z}^{*}\ \forall n \in \mathbb{Z}\ \mathbf{method}\ \operatorname{Drain}(a)\ \mathbf{requires}\ \operatorname{len}(a) = 1 \land a[0] \ge 0\ \mathbf{modifies}\ a\ \mathbf{ensures}\ a[0] = 0\ \mathbf{decreases}\ a[0]\ \mathbf{do}\ \mathbf{if}\ a[0] > 0\ \mathbf{then}\ a[0] := a[0] - 1;\ \operatorname{Drain}(a)\ \mathbf{fi}\ \mathbf{od};\ [\operatorname{len}(a) = 1 \land a[0] = n \land n \ge 3]\ \operatorname{Drain}(a)\ [a[0] < n]
+changed 1 d
+changed 2 f
+start 1 c
+length a b
+child-bytes 206
+certificate functions
+kind int
+map 97 1 (set) (set)
+statement (forall (var 98) (set ge 0) (implies (and (= (var 98) 1) (lesseq 0 (app 97 0))) (less 0 (var 98))))
+holds
+term 99 97 0
+case
+combine 3 1 1 1
+end
+child-bytes 232
+certificate functions
+kind int
+map 97 1 (set) (set)
+statement (forall (var 98) (set ge 0) (implies (and (and (= (var 98) 1) (lesseq 0 (app 97 0))) (less 0 (app 97 0))) (less 0 (var 98))))
+holds
+term 99 97 0
+case
+combine 4 1 1 1
+end
+child-bytes 232
+certificate functions
+kind int
+map 97 1 (set) (set)
+statement (forall (var 98) (set ge 0) (implies (and (and (= (var 98) 1) (lesseq 0 (app 97 0))) (less 0 (app 97 0))) (less 0 (var 98))))
+holds
+term 99 97 0
+case
+combine 4 1 1 1
+end
+child-bytes 286
+certificate functions
+kind int
+map 97 1 (set) (set)
+statement (forall (var 98) (set ge 0) (implies (and (and (= (var 98) 1) (lesseq 0 (app 97 0))) (less 0 (app 97 0))) (= (var 98) 1)))
+holds
+term 99 97 0
+case
+combine 4 1 round
+combine 6 1 1 1
+case
+combine 4 1 round
+combine 0 1 6 1
+end
+child-bytes 280
+certificate functions
+kind int
+map 97 1 (set) (set)
+statement (forall (var 98) (set ge 0) (implies (and (and (= (var 98) 1) (lesseq 0 (app 97 0))) (less 0 (app 97 0))) (lesseq 0 (sub (app 97 0) 1))))
+holds
+term 99 97 0
+case
+combine 3 1 round
+combine 4 1 round
+combine 7 1 6 1
+end
+child-bytes 247
+certificate functions
+kind int
+map 97 1 (set) (set)
+statement (forall (var 98) (set ge 0) (implies (and (and (= (var 98) 1) (lesseq 0 (app 97 0))) (less 0 (app 97 0))) (less (sub (app 97 0) 1) (app 97 0))))
+holds
+term 99 97 0
+case
+combine 4 1
+end
+child-bytes 254
+certificate functions
+kind int
+map 97 1 (set) (set)
+statement (forall (var 98) (set ge 0) (implies (and (and (= (var 98) 1) (lesseq 0 (app 97 0))) (less 0 (app 97 0))) (lesseq 0 (app 97 0))))
+holds
+term 99 97 0
+case
+combine 4 1 round
+combine 6 1 2 1
+end
+child-bytes 350
+certificate functions
+kind int
+map 97 1 (set) (set)
+map 100 1 (set) (set)
+statement (forall (var 98) (set ge 0) (implies (and (and (and (= (var 98) 1) (lesseq 0 (app 97 0))) (less 0 (app 97 0))) (= (app 100 0) 0)) (= (app 100 0) 0)))
+holds
+term 99 97 0
+term 102 100 0
+case
+combine 6 1 round
+combine 8 1 5 1
+case
+combine 6 1 round
+combine 4 1 8 1
+end
+child-bytes 290
+certificate functions
+kind int
+map 97 1 (set) (set)
+statement (forall (var 98) (set ge 0) (implies (and (and (= (var 98) 1) (lesseq 0 (app 97 0))) (lesseq (app 97 0) 0)) (= (app 97 0) 0)))
+holds
+term 99 97 0
+case
+combine 4 1 round
+combine 6 1 2 1
+case
+combine 4 1 round
+combine 3 1 6 1
+end
+child-bytes 315
+certificate functions
+kind int
+map 97 1 (set) (set)
+statement (forall (var 110) (set) (forall (var 98) (set ge 0) (implies (and (and (= (var 98) 1) (= (app 97 0) (var 110))) (lesseq 3 (var 110))) (= (var 98) 1))))
+holds
+term 99 97 0
+case
+combine 5 1 round
+combine 7 1 1 1
+case
+combine 5 1 round
+combine 0 1 7 1
+end
+child-bytes 299
+certificate functions
+kind int
+map 97 1 (set) (set)
+statement (forall (var 110) (set) (forall (var 98) (set ge 0) (implies (and (and (= (var 98) 1) (= (app 97 0) (var 110))) (lesseq 3 (var 110))) (lesseq 0 (app 97 0)))))
+holds
+term 99 97 0
+case
+combine 5 1 round
+combine 3 1 4 1
+combine 7 1 8 1
+end
+child-bytes 349
+certificate functions
+kind int
+map 97 1 (set) (set)
+map 102 1 (set) (set)
+statement (forall (var 110) (set) (forall (var 98) (set ge 0) (implies (and (and (and (= (var 98) 1) (= (app 97 0) (var 110))) (lesseq 3 (var 110))) (= (app 102 0) 0)) (less (app 102 0) (var 110)))))
+holds
+term 99 97 0
+term 100 102 0
+case
+combine 7 1 4 1
+combine 5 1 9 1
+end
+end
+certificate program
+version 1
+source-bytes 621
+\displaystyle \forall a \in \mathbb{Z}^{*}\ \forall m, k \in \mathbb{Z}\ [\operatorname{len}(a) > 0]\ m := 0;\ k := 1;\ \mathbf{while}\ k < \operatorname{len}(a)\ \mathbf{invariant}\ 1 \le k \le \operatorname{len}(a) \land 0 \le m < k \land \forall p \in \mathbb{Z}\ (0 \le p < k \implies a[p] \le a[m])\ \mathbf{decreases}\ \operatorname{len}(a) - k\ \mathbf{do}\ \mathbf{if}\ a[k] > a[m]\ \mathbf{then}\ m := k\ \mathbf{fi};\ k := k + 1\ \mathbf{od}\ [\exists q \in \mathbb{Z}\ (0 \le q < \operatorname{len}(a) \land a[q] = a[m]) \land \forall p \in \mathbb{Z}\ (0 \le p < \operatorname{len}(a) \implies a[p] \le a[m])]
+ghost 1 c
+length a b
+skolem 1 d
+skolem 2 f
+skolem 3 g
+skolem 4 h
+skolem 5 j
+skolem 6 l
+child-bytes 126
+certificate numbers
+kind int
+statement (forall (var 98) (set ge 0) (implies (less 0 (var 98)) (lesseq 1 (var 98))))
+holds
+end
+child-bytes 433
+certificate functions
+kind int
+map 97 1 (set) (set)
+statement (forall (var 98) (set ge 0) (forall (var 100) (set) (implies (and (and (less 0 (var 98)) (lesseq 0 (var 100))) (less (var 100) 1)) (lesseq (app 97 (var 100)) (app 97 0)))))
+holds
+term 99 97 (var 100)
+term 102 97 0
+congruence 99 102
+case
+combine 0 1 round
+combine 6 1 2 1
+case
+combine 0 1 round
+combine 3 1 round
+combine 7 1 6 1
+case
+combine 5 1 round
+combine 0 1 7 1
+end
+child-bytes 550
+certificate functions
+kind int
+map 97 1 (set) (set)
+statement (forall (var 109) (set) (forall (var 107) (set) (forall (var 98) (set ge 0) (implies (forall (var 112) (set) (implies (and (lesseq 0 (var 112)) (less (var 112) (var 107))) (lesseq (app 97 (var 112)) (app 97 (var 109))))) (implies (and (and (and (and (lesseq 1 (var 107)) (lesseq (var 107) (var 98))) (lesseq 0 (var 109))) (less (var 109) (var 107))) (less (var 107) (var 98))) (lesseq 0 (sub (var 98) (var 107))))))))
+holds
+term 99 97 (var 109)
+case
+combine 5 1 round
+combine 7 1 1 1
+end
+child-bytes 535
+certificate functions
+kind int
+map 97 1 (set) (set)
+statement (forall (var 109) (set) (forall (var 107) (set) (forall (var 98) (set ge 0) (implies (forall (var 112) (set) (implies (and (lesseq 0 (var 112)) (less (var 112) (var 107))) (lesseq (app 97 (var 112)) (app 97 (var 109))))) (implies (and (and (and (and (lesseq 1 (var 107)) (lesseq (var 107) (var 98))) (lesseq 0 (var 109))) (less (var 109) (var 107))) (less (var 107) (var 98))) (lesseq 0 (var 107)))))))
+holds
+term 99 97 (var 109)
+case
+combine 5 1 round
+combine 7 1 0 1
+end
+child-bytes 540
+certificate functions
+kind int
+map 97 1 (set) (set)
+statement (forall (var 109) (set) (forall (var 107) (set) (forall (var 98) (set ge 0) (implies (forall (var 112) (set) (implies (and (lesseq 0 (var 112)) (less (var 112) (var 107))) (lesseq (app 97 (var 112)) (app 97 (var 109))))) (implies (and (and (and (and (lesseq 1 (var 107)) (lesseq (var 107) (var 98))) (lesseq 0 (var 109))) (less (var 109) (var 107))) (less (var 107) (var 98))) (less (var 107) (var 98)))))))
+holds
+term 99 97 (var 109)
+case
+combine 4 1 round
+combine 5 1 7 1
+end
+child-bytes 535
+certificate functions
+kind int
+map 97 1 (set) (set)
+statement (forall (var 109) (set) (forall (var 107) (set) (forall (var 98) (set ge 0) (implies (forall (var 112) (set) (implies (and (lesseq 0 (var 112)) (less (var 112) (var 107))) (lesseq (app 97 (var 112)) (app 97 (var 109))))) (implies (and (and (and (and (lesseq 1 (var 107)) (lesseq (var 107) (var 98))) (lesseq 0 (var 109))) (less (var 109) (var 107))) (less (var 107) (var 98))) (lesseq 0 (var 109)))))))
+holds
+term 99 97 (var 109)
+case
+combine 5 1 round
+combine 7 1 2 1
+end
+child-bytes 574
+certificate functions
+kind int
+map 97 1 (set) (set)
+statement (forall (var 109) (set) (forall (var 107) (set) (forall (var 98) (set ge 0) (implies (forall (var 112) (set) (implies (and (lesseq 0 (var 112)) (less (var 112) (var 107))) (lesseq (app 97 (var 112)) (app 97 (var 109))))) (implies (and (and (and (and (lesseq 1 (var 107)) (lesseq (var 107) (var 98))) (lesseq 0 (var 109))) (less (var 109) (var 107))) (less (var 107) (var 98))) (less (var 109) (var 98)))))))
+holds
+term 99 97 (var 109)
+case
+combine 3 1 round
+combine 4 1 round
+combine 5 1 8 1
+combine 9 1 7 1
+end
+child-bytes 616
+certificate functions
+kind int
+map 97 1 (set) (set)
+statement (forall (var 109) (set) (forall (var 107) (set) (forall (var 98) (set ge 0) (implies (forall (var 112) (set) (implies (and (lesseq 0 (var 112)) (less (var 112) (var 107))) (lesseq (app 97 (var 112)) (app 97 (var 109))))) (implies (and (and (and (and (and (lesseq 1 (var 107)) (lesseq (var 107) (var 98))) (lesseq 0 (var 109))) (less (var 109) (var 107))) (less (var 107) (var 98))) (less (app 97 (var 109)) (app 97 (var 107)))) (lesseq 1 (add (var 107) 1)))))))
+holds
+term 99 97 (var 109)
+term 100 97 (var 107)
+case
+combine 6 1 round
+combine 8 1 0 1
+end
+child-bytes 641
+certificate functions
+kind int
+map 97 1 (set) (set)
+statement (forall (var 109) (set) (forall (var 107) (set) (forall (var 98) (set ge 0) (implies (forall (var 112) (set) (implies (and (lesseq 0 (var 112)) (less (var 112) (var 107))) (lesseq (app 97 (var 112)) (app 97 (var 109))))) (implies (and (and (and (and (and (lesseq 1 (var 107)) (lesseq (var 107) (var 98))) (lesseq 0 (var 109))) (less (var 109) (var 107))) (less (var 107) (var 98))) (less (app 97 (var 109)) (app 97 (var 107)))) (lesseq (add (var 107) 1) (var 98)))))))
+holds
+term 99 97 (var 109)
+term 100 97 (var 107)
+case
+combine 4 1 round
+combine 6 1 round
+combine 9 1 8 1
+end
+child-bytes 608
+certificate functions
+kind int
+map 97 1 (set) (set)
+statement (forall (var 109) (set) (forall (var 107) (set) (forall (var 98) (set ge 0) (implies (forall (var 112) (set) (implies (and (lesseq 0 (var 112)) (less (var 112) (var 107))) (lesseq (app 97 (var 112)) (app 97 (var 109))))) (implies (and (and (and (and (and (lesseq 1 (var 107)) (lesseq (var 107) (var 98))) (lesseq 0 (var 109))) (less (var 109) (var 107))) (less (var 107) (var 98))) (less (app 97 (var 109)) (app 97 (var 107)))) (lesseq 0 (var 107)))))))
+holds
+term 99 97 (var 109)
+term 100 97 (var 107)
+case
+combine 6 1 round
+combine 8 1 0 1
+end
+child-bytes 600
+certificate functions
+kind int
+map 97 1 (set) (set)
+statement (forall (var 109) (set) (forall (var 107) (set) (forall (var 98) (set ge 0) (implies (forall (var 112) (set) (implies (and (lesseq 0 (var 112)) (less (var 112) (var 107))) (lesseq (app 97 (var 112)) (app 97 (var 109))))) (implies (and (and (and (and (and (lesseq 1 (var 107)) (lesseq (var 107) (var 98))) (lesseq 0 (var 109))) (less (var 109) (var 107))) (less (var 107) (var 98))) (less (app 97 (var 109)) (app 97 (var 107)))) (less (var 107) (add (var 107) 1)))))))
+holds
+term 99 97 (var 109)
+term 100 97 (var 107)
+case
+combine 6 1
+end
+child-bytes 2407
+certificate functions
+kind int
+map 97 1 (set) (set)
+statement (forall (var 109) (set) (forall (var 107) (set) (forall (var 98) (set ge 0) (forall (var 100) (set) (implies (forall (var 112) (set) (implies (and (lesseq 0 (var 112)) (less (var 112) (var 107))) (lesseq (app 97 (var 112)) (app 97 (var 109))))) (implies (and (and (and (and (and (and (and (lesseq 1 (var 107)) (lesseq (var 107) (var 98))) (lesseq 0 (var 109))) (less (var 109) (var 107))) (less (var 107) (var 98))) (less (app 97 (var 109)) (app 97 (var 107)))) (lesseq 0 (var 100))) (less (var 100) (add (var 107) 1))) (lesseq (app 97 (var 100)) (app 97 (var 107)))))))))
+holds
+term 99 97 (var 109)
+term 102 97 (var 107)
+term 103 97 (var 100)
+congruence 99 103
+instance 0 (var 100)
+congruence 102 103
+case
+combine 2 1 round
+combine 10 1 round
+combine 13 1 14 1
+case
+combine 0 1 round
+combine 1 1 round
+combine 13 1 5 1
+combine 14 1 15 1
+case
+combine 0 1 round
+combine 1 1 round
+combine 14 1 6 1
+combine 15 1 16 1
+case
+combine 2 1 round
+combine 10 1 round
+combine 14 1 13 1
+case
+combine 2 1 round
+combine 1 1 13 1
+case
+combine 12 1 round
+combine 14 1 3 1
+case
+combine 2 1 round
+combine 10 1 round
+combine 14 1 13 1
+case
+combine 8 1 round
+combine 11 1 round
+combine 13 1 1 1
+combine 14 1 15 1
+case
+combine 9 1 round
+combine 14 1 1 1
+combine 2 1 15 1
+case
+combine 0 1 round
+combine 2 1 round
+combine 6 1 round
+combine 15 1 13 1
+combine 14 1 16 1
+case
+combine 1 1 round
+combine 13 1 9 1
+case
+combine 1 1 round
+combine 14 1 10 1
+case
+combine 0 1 round
+combine 6 1 round
+combine 14 1 13 1
+combine 15 1 1 1
+case
+combine 2 1 round
+combine 1 1 13 1
+case
+combine 0 1 round
+combine 7 1 round
+combine 15 1 14 1
+combine 16 1 1 1
+case
+combine 0 1 round
+combine 2 1 round
+combine 6 1 round
+combine 15 1 13 1
+combine 16 1 14 1
+case
+combine 8 1 round
+combine 11 1 round
+combine 13 1 1 1
+combine 14 1 15 1
+case
+combine 9 1 round
+combine 14 1 1 1
+combine 2 1 15 1
+case
+combine 3 1 round
+combine 11 1 round
+combine 14 1 15 1
+case
+combine 2 1 round
+combine 14 1 10 1
+case
+combine 2 1 round
+combine 15 1 11 1
+case
+combine 3 1 round
+combine 11 1 round
+combine 15 1 14 1
+case
+combine 3 1 round
+combine 2 1 14 1
+case
+combine 10 1 round
+combine 15 1 1 1
+combine 3 1 16 1
+case
+combine 3 1 round
+combine 11 1 round
+combine 15 1 14 1
+case
+combine 9 1 round
+combine 12 1 round
+combine 15 1 14 1
+combine 16 1 1 1
+case
+combine 10 1 round
+combine 15 1 1 1
+combine 3 1 16 1
+end
+child-bytes 630
+certificate functions
+kind int
+map 97 1 (set) (set)
+statement (forall (var 109) (set) (forall (var 107) (set) (forall (var 98) (set ge 0) (implies (forall (var 112) (set) (implies (and (lesseq 0 (var 112)) (less (var 112) (var 107))) (lesseq (app 97 (var 112)) (app 97 (var 109))))) (implies (and (and (and (and (and (lesseq 1 (var 107)) (lesseq (var 107) (var 98))) (lesseq 0 (var 109))) (less (var 109) (var 107))) (less (var 107) (var 98))) (less (app 97 (var 109)) (app 97 (var 107)))) (less (sub (var 98) (add (var 107) 1)) (sub (var 98) (var 107))))))))
+holds
+term 99 97 (var 109)
+term 100 97 (var 107)
+case
+combine 6 1
+end
+child-bytes 618
+certificate functions
+kind int
+map 97 1 (set) (set)
+statement (forall (var 109) (set) (forall (var 107) (set) (forall (var 98) (set ge 0) (implies (forall (var 112) (set) (implies (and (lesseq 0 (var 112)) (less (var 112) (var 107))) (lesseq (app 97 (var 112)) (app 97 (var 109))))) (implies (and (and (and (and (and (lesseq 1 (var 107)) (lesseq (var 107) (var 98))) (lesseq 0 (var 109))) (less (var 109) (var 107))) (less (var 107) (var 98))) (lesseq (app 97 (var 107)) (app 97 (var 109)))) (lesseq 1 (add (var 107) 1)))))))
+holds
+term 99 97 (var 107)
+term 100 97 (var 109)
+case
+combine 6 1 round
+combine 8 1 0 1
+end
+child-bytes 643
+certificate functions
+kind int
+map 97 1 (set) (set)
+statement (forall (var 109) (set) (forall (var 107) (set) (forall (var 98) (set ge 0) (implies (forall (var 112) (set) (implies (and (lesseq 0 (var 112)) (less (var 112) (var 107))) (lesseq (app 97 (var 112)) (app 97 (var 109))))) (implies (and (and (and (and (and (lesseq 1 (var 107)) (lesseq (var 107) (var 98))) (lesseq 0 (var 109))) (less (var 109) (var 107))) (less (var 107) (var 98))) (lesseq (app 97 (var 107)) (app 97 (var 109)))) (lesseq (add (var 107) 1) (var 98)))))))
+holds
+term 99 97 (var 107)
+term 100 97 (var 109)
+case
+combine 4 1 round
+combine 6 1 round
+combine 9 1 8 1
+end
+child-bytes 610
+certificate functions
+kind int
+map 97 1 (set) (set)
+statement (forall (var 109) (set) (forall (var 107) (set) (forall (var 98) (set ge 0) (implies (forall (var 112) (set) (implies (and (lesseq 0 (var 112)) (less (var 112) (var 107))) (lesseq (app 97 (var 112)) (app 97 (var 109))))) (implies (and (and (and (and (and (lesseq 1 (var 107)) (lesseq (var 107) (var 98))) (lesseq 0 (var 109))) (less (var 109) (var 107))) (less (var 107) (var 98))) (lesseq (app 97 (var 107)) (app 97 (var 109)))) (lesseq 0 (var 109)))))))
+holds
+term 99 97 (var 107)
+term 100 97 (var 109)
+case
+combine 6 1 round
+combine 8 1 2 1
+end
+child-bytes 624
+certificate functions
+kind int
+map 97 1 (set) (set)
+statement (forall (var 109) (set) (forall (var 107) (set) (forall (var 98) (set ge 0) (implies (forall (var 112) (set) (implies (and (lesseq 0 (var 112)) (less (var 112) (var 107))) (lesseq (app 97 (var 112)) (app 97 (var 109))))) (implies (and (and (and (and (and (lesseq 1 (var 107)) (lesseq (var 107) (var 98))) (lesseq 0 (var 109))) (less (var 109) (var 107))) (less (var 107) (var 98))) (lesseq (app 97 (var 107)) (app 97 (var 109)))) (less (var 109) (add (var 107) 1)))))))
+holds
+term 99 97 (var 107)
+term 100 97 (var 109)
+case
+combine 3 1 round
+combine 6 1 8 1
+end
+child-bytes 2252
+certificate functions
+kind int
+map 97 1 (set) (set)
+statement (forall (var 109) (set) (forall (var 107) (set) (forall (var 98) (set ge 0) (forall (var 100) (set) (implies (forall (var 112) (set) (implies (and (lesseq 0 (var 112)) (less (var 112) (var 107))) (lesseq (app 97 (var 112)) (app 97 (var 109))))) (implies (and (and (and (and (and (and (and (lesseq 1 (var 107)) (lesseq (var 107) (var 98))) (lesseq 0 (var 109))) (less (var 109) (var 107))) (less (var 107) (var 98))) (lesseq (app 97 (var 107)) (app 97 (var 109)))) (lesseq 0 (var 100))) (less (var 100) (add (var 107) 1))) (lesseq (app 97 (var 100)) (app 97 (var 109)))))))))
+holds
+term 99 97 (var 107)
+term 102 97 (var 109)
+term 103 97 (var 100)
+congruence 102 103
+instance 0 (var 100)
+congruence 99 103
+case
+combine 2 1 round
+combine 10 1 round
+combine 13 1 14 1
+case
+combine 0 1 round
+combine 1 1 round
+combine 13 1 5 1
+combine 14 1 15 1
+case
+combine 0 1 round
+combine 1 1 round
+combine 14 1 6 1
+combine 15 1 16 1
+case
+combine 2 1 round
+combine 10 1 round
+combine 14 1 13 1
+case
+combine 2 1 round
+combine 1 1 13 1
+case
+combine 12 1 round
+combine 9 1 3 1
+combine 14 1 15 1
+case
+combine 2 1 round
+combine 10 1 round
+combine 14 1 13 1
+case
+combine 11 1 round
+combine 13 1 1 1
+case
+combine 12 1 round
+combine 14 1 1 1
+case
+combine 0 1 round
+combine 2 1 round
+combine 6 1 round
+combine 15 1 13 1
+combine 14 1 16 1
+case
+combine 1 1 round
+combine 13 1 9 1
+case
+combine 1 1 round
+combine 14 1 10 1
+case
+combine 0 1 round
+combine 6 1 round
+combine 14 1 13 1
+combine 15 1 1 1
+case
+combine 2 1 round
+combine 1 1 13 1
+case
+combine 0 1 round
+combine 7 1 round
+combine 15 1 14 1
+combine 16 1 1 1
+case
+combine 0 1 round
+combine 2 1 round
+combine 6 1 round
+combine 15 1 13 1
+combine 16 1 14 1
+case
+combine 11 1 round
+combine 13 1 1 1
+case
+combine 12 1 round
+combine 14 1 1 1
+case
+combine 3 1 round
+combine 11 1 round
+combine 14 1 15 1
+case
+combine 2 1 round
+combine 14 1 10 1
+case
+combine 2 1 round
+combine 15 1 11 1
+case
+combine 3 1 round
+combine 11 1 round
+combine 15 1 14 1
+case
+combine 3 1 round
+combine 2 1 14 1
+case
+combine 13 1 round
+combine 15 1 1 1
+case
+combine 3 1 round
+combine 11 1 round
+combine 15 1 14 1
+case
+combine 12 1 round
+combine 14 1 1 1
+case
+combine 13 1 round
+combine 15 1 1 1
+end
+child-bytes 632
+certificate functions
+kind int
+map 97 1 (set) (set)
+statement (forall (var 109) (set) (forall (var 107) (set) (forall (var 98) (set ge 0) (implies (forall (var 112) (set) (implies (and (lesseq 0 (var 112)) (less (var 112) (var 107))) (lesseq (app 97 (var 112)) (app 97 (var 109))))) (implies (and (and (and (and (and (lesseq 1 (var 107)) (lesseq (var 107) (var 98))) (lesseq 0 (var 109))) (less (var 109) (var 107))) (less (var 107) (var 98))) (lesseq (app 97 (var 107)) (app 97 (var 109)))) (less (sub (var 98) (add (var 107) 1)) (sub (var 98) (var 107))))))))
+holds
+term 99 97 (var 107)
+term 100 97 (var 109)
+case
+combine 6 1
+end
+child-bytes 765
+certificate witnesses
+proof functions
+kind int
+map 97 1 (set) (set)
+statement (forall (var 109) (set) (forall (var 107) (set) (forall (var 98) (set ge 0) (implies (forall (var 112) (set) (implies (and (lesseq 0 (var 112)) (less (var 112) (var 107))) (lesseq (app 97 (var 112)) (app 97 (var 109))))) (implies (and (and (and (and (lesseq 1 (var 107)) (lesseq (var 107) (var 98))) (lesseq 0 (var 109))) (less (var 109) (var 107))) (lesseq (var 98) (var 107))) (exists (var 113) (set) (and (and (lesseq 0 (var 113)) (less (var 113) (var 98))) (= (app 97 (var 113)) (app 97 (var 109))))))))))
+witness (var 109)
+holds
+term 99 97 (var 109)
+case
+combine 5 1 round
+combine 7 1 2 1
+case
+combine 3 1 round
+combine 1 1 7 1
+combine 5 1 8 1
+case
+combine 5 1
+case
+combine 5 1
+end
+child-bytes 1136
+certificate functions
+kind int
+map 97 1 (set) (set)
+statement (forall (var 109) (set) (forall (var 107) (set) (forall (var 98) (set ge 0) (forall (var 100) (set) (implies (forall (var 112) (set) (implies (and (lesseq 0 (var 112)) (less (var 112) (var 107))) (lesseq (app 97 (var 112)) (app 97 (var 109))))) (implies (and (and (and (and (and (and (lesseq 1 (var 107)) (lesseq (var 107) (var 98))) (lesseq 0 (var 109))) (less (var 109) (var 107))) (lesseq (var 98) (var 107))) (lesseq 0 (var 100))) (less (var 100) (var 98))) (lesseq (app 97 (var 100)) (app 97 (var 109)))))))))
+holds
+term 99 97 (var 100)
+term 102 97 (var 109)
+congruence 99 102
+instance 0 (var 100)
+case
+combine 1 1 round
+combine 11 1 7 1
+case
+combine 0 1 round
+combine 5 1 round
+combine 12 1 11 1
+combine 13 1 1 1
+case
+combine 9 1 round
+combine 1 1 11 1
+case
+combine 0 1 round
+combine 1 1 round
+combine 11 1 4 1
+combine 12 1 13 1
+case
+combine 8 1 round
+combine 11 1 1 1
+combine 12 1 6 1
+case
+combine 9 1 round
+combine 1 1 11 1
+case
+combine 2 1 round
+combine 12 1 8 1
+case
+combine 9 1 round
+combine 12 1 2 1
+combine 13 1 7 1
+case
+combine 10 1 round
+combine 0 1 12 1
+end
+end
+certificate program
+version 1
+source-bytes 250
+\displaystyle \forall a \in \mathbb{Z}^{*}\ \forall l, r, x \in \mathbb{Z}\ [0 \le l \le r < \operatorname{len}(a) \land \forall k \in \mathbb{Z}\ (0 \le k < \operatorname{len}(a) \implies a[k] \ge 1)]\ x := a[(l + r) \operatorname{div} 2]\ [x \ge 1]
+length a b
+skolem 1 c
+skolem 2 d
+skolem 3 f
+skolem 4 g
+skolem 5 h
+child-bytes 564
+certificate quotients
+proof functions
+kind int
+map 97 1 (set) (set)
+statement (forall (var 108) (set) (forall (var 114) (set) (forall (var 98) (set ge 0) (implies (forall (var 107) (set) (implies (and (lesseq 0 (var 107)) (less (var 107) (var 98))) (lesseq 1 (app 97 (var 107))))) (implies (and (and (lesseq 0 (var 108)) (lesseq (var 108) (var 114))) (less (var 114) (var 98))) (lesseq 0 (idiv (add (var 108) (var 114)) 2)))))))
+holds
+case
+combine 3 1 round
+combine 7 1 round
+combine 0 1 5 1
+combine 11 1/2 4 1 round
+combine 10 1 12 1/2 round
+combine 9 1 13 1
+end
+child-bytes 542
+certificate quotients
+proof functions
+kind int
+map 97 1 (set) (set)
+statement (forall (var 108) (set) (forall (var 114) (set) (forall (var 98) (set ge 0) (implies (forall (var 107) (set) (implies (and (lesseq 0 (var 107)) (less (var 107) (var 98))) (lesseq 1 (app 97 (var 107))))) (implies (and (and (lesseq 0 (var 108)) (lesseq (var 108) (var 114))) (less (var 114) (var 98))) (less (idiv (add (var 108) (var 114)) 2) (var 98)))))))
+holds
+case
+combine 6 1 round
+combine 7 1 9 1
+combine 5 1 1 1
+combine 10 1 11 1/2 round
+combine 12 1 2 1
+end
+child-bytes 754
+certificate quotients
+proof functions
+kind int
+map 97 1 (set) (set)
+statement (forall (var 108) (set) (forall (var 114) (set) (forall (var 98) (set ge 0) (implies (forall (var 107) (set) (implies (and (lesseq 0 (var 107)) (less (var 107) (var 98))) (lesseq 1 (app 97 (var 107))))) (implies (and (and (lesseq 0 (var 108)) (lesseq (var 108) (var 114))) (less (var 114) (var 98))) (lesseq 1 (app 97 (idiv (add (var 108) (var 114)) 2))))))))
+holds
+term 102 97 (var 99)
+instance 0 (var 99)
+case
+combine 0 1 round
+combine 4 1 round
+combine 1 1 6 1
+combine 10 1 12 1/2 round
+combine 13 1/2 5 1 round
+combine 11 1 14 1
+case
+combine 7 1 round
+combine 0 1 10 1
+combine 6 1 2 1
+combine 11 1 12 1/2 round
+combine 13 1 3 1
+case
+combine 8 1 round
+combine 10 1 0 1
+end
+end
+certificate program
+version 1
+source-bytes 465
+\displaystyle \forall a \in \mathbb{Z}^{*}\ \forall l, h, m, x \in \mathbb{Z}\ [0 \le l \land l + 1 < h \le \operatorname{len}(a) \land \forall i, j \in \mathbb{Z}\ (0 \le i < j < \operatorname{len}(a) \implies a[i] \le a[j]) \land \exists k \in \mathbb{Z}\ (l \le k < h \land a[k] = x)]\ m := (l + h) \operatorname{div} 2;\ \mathbf{if}\ a[m] \le x\ \mathbf{then}\ l := m\ \mathbf{else}\ h := m\ \mathbf{fi}\ [\exists k \in \mathbb{Z}\ (l \le k < h \land a[k] = x)]
+length a b
+skolem 1 c
+skolem 2 d
+skolem 3 f
+skolem 4 g
+skolem 5 o
+skolem 6 p
+skolem 7 q
+child-bytes 842
+certificate quotients
+proof functions
+kind int
+map 97 1 (set) (set)
+statement (forall (var 108) (set) (forall (var 104) (set) (forall (var 120) (set) (forall (var 98) (set ge 0) (forall (var 99) (set) (implies (forall (var 105) (set) (forall (var 106) (set) (implies (and (and (lesseq 0 (var 105)) (less (var 105) (var 106))) (less (var 106) (var 98))) (lesseq (app 97 (var 105)) (app 97 (var 106)))))) (implies (and (and (and (and (and (lesseq 0 (var 108)) (less (add (var 108) 1) (var 104))) (lesseq (var 104) (var 98))) (lesseq (var 108) (var 99))) (less (var 99) (var 104))) (= (app 97 (var 99)) (var 120))) (lesseq 0 (idiv (add (var 108) (var 104)) 2)))))))))
+holds
+term 103 97 (var 99)
+case
+combine 3 1 round
+combine 5 1 round
+combine 11 1 round
+combine 0 1 14 1
+combine 16 1/2 4 1 round
+combine 15 1 17 1/2 round
+combine 13 1 18 1
+end
+child-bytes 801
+certificate quotients
+proof functions
+kind int
+map 97 1 (set) (set)
+statement (forall (var 108) (set) (forall (var 104) (set) (forall (var 120) (set) (forall (var 98) (set ge 0) (forall (var 99) (set) (implies (forall (var 105) (set) (forall (var 106) (set) (implies (and (and (lesseq 0 (var 105)) (less (var 105) (var 106))) (less (var 106) (var 98))) (lesseq (app 97 (var 105)) (app 97 (var 106)))))) (implies (and (and (and (and (and (lesseq 0 (var 108)) (less (add (var 108) 1) (var 104))) (lesseq (var 104) (var 98))) (lesseq (var 108) (var 99))) (less (var 99) (var 104))) (= (app 97 (var 99)) (var 120))) (less (idiv (add (var 108) (var 104)) 2) (var 98)))))))))
+holds
+term 103 97 (var 99)
+case
+combine 5 1 round
+combine 11 1 6 1
+combine 13 1 1 1
+combine 14 1 15 1/2 round
+combine 16 1 2 1
+end
+quotient d 28
+(l + h) \operatorname{div} 2
+child-bytes 3590
+certificate witnesses
+proof functions
+kind int
+map 97 1 (set) (set)
+statement (forall (var 108) (set) (forall (var 104) (set) (forall (var 120) (set) (forall (var 98) (set ge 0) (forall (var 99) (set) (forall (var 100) (set) (implies (forall (var 105) (set) (forall (var 106) (set) (implies (and (and (lesseq 0 (var 105)) (less (var 105) (var 106))) (less (var 106) (var 98))) (lesseq (app 97 (var 105)) (app 97 (var 106)))))) (implies (and (and (and (and (and (and (and (and (lesseq 0 (var 108)) (less (add (var 108) 1) (var 104))) (lesseq (var 104) (var 98))) (lesseq (var 108) (var 99))) (less (var 99) (var 104))) (= (app 97 (var 99)) (var 120))) (lesseq (app 97 (var 100)) (var 120))) (lesseq (mul 2 (var 100)) (add (var 108) (var 104)))) (less (add (var 108) (var 104)) (add (mul 2 (var 100)) 2))) (exists (var 107) (set) (and (and (lesseq (var 100) (var 107)) (less (var 107) (var 104))) (= (app 97 (var 107)) (var 120))))))))))))
+witness (var 99) (var 100)
+holds
+term 102 97 (var 99)
+term 103 97 (var 100)
+instance 0 (var 99) (var 100)
+case
+combine 12 1
+case
+combine 2 1 round
+combine 12 1 14 1
+combine 12 1 9 1
+combine 16 1 15 1
+case
+combine 0 1 round
+combine 14 1 4 1
+combine 15 1 1 1
+case
+combine 0 1 round
+combine 14 1 4 1
+combine 15 1 1 1
+case
+combine 12 1
+case
+combine 5 1 round
+combine 14 1 11 1
+case
+combine 5 1 round
+combine 14 1 11 1
+case
+combine 12 1 round
+combine 14 1 8 1
+case
+combine 12 1
+case
+combine 11 1 round
+combine 7 1 14 1
+case
+combine 0 1 round
+combine 14 1 4 1
+combine 15 1 1 1
+case
+combine 0 1 round
+combine 14 1 4 1
+combine 15 1 1 1
+case
+combine 12 1
+case
+combine 11 1 round
+combine 6 1 14 1
+case
+combine 0 1 round
+combine 14 1 4 1
+combine 15 1 1 1
+case
+combine 0 1 round
+combine 14 1 4 1
+combine 15 1 1 1
+case
+combine 12 1
+case
+combine 11 1 round
+combine 14 1 0 1
+case
+combine 11 1 round
+combine 0 1 14 1
+case
+combine 12 1 round
+combine 14 1 8 1
+case
+combine 12 1
+case
+combine 5 1 round
+combine 14 1 11 1
+case
+combine 5 1 round
+combine 14 1 11 1
+case
+combine 5 1 round
+combine 14 1 11 1
+case
+combine 12 1
+case
+combine 11 1 round
+combine 7 1 14 1
+case
+combine 11 1 round
+combine 7 1 14 1
+case
+combine 11 1 round
+combine 14 1 7 1
+case
+combine 12 1
+case
+combine 11 1 round
+combine 6 1 14 1
+case
+combine 11 1 round
+combine 14 1 6 1
+case
+combine 11 1 round
+combine 6 1 14 1
+case
+combine 12 1
+case
+combine 2 1 round
+combine 12 1 14 1
+combine 12 1 9 1
+combine 15 1 16 1
+case
+combine 2 1 round
+combine 0 1 3 1
+combine 15 1 14 1
+combine 15 1 9 1
+combine 16 1 17 1
+case
+combine 12 1 round
+combine 14 1 8 1
+case
+combine 12 1
+case
+combine 5 1 round
+combine 14 1 11 1
+case
+combine 5 1 round
+combine 14 1 11 1
+case
+combine 5 1 round
+combine 14 1 11 1
+case
+combine 12 1
+case
+combine 11 1 round
+combine 7 1 14 1
+case
+combine 11 1 round
+combine 7 1 14 1
+case
+combine 11 1 round
+combine 14 1 7 1
+case
+combine 12 1
+case
+combine 11 1 round
+combine 6 1 14 1
+case
+combine 11 1 round
+combine 14 1 6 1
+case
+combine 11 1 round
+combine 6 1 14 1
+case
+combine 12 1
+case
+combine 2 1 round
+combine 12 1 14 1
+combine 12 1 9 1
+combine 15 1 16 1
+case
+combine 12 1 round
+combine 7 1 14 1
+combine 0 1 15 1
+case
+combine 12 1 round
+combine 14 1 8 1
+case
+combine 12 1
+case
+combine 5 1 round
+combine 14 1 11 1
+case
+combine 5 1 round
+combine 14 1 11 1
+case
+combine 5 1 round
+combine 14 1 11 1
+case
+combine 12 1
+case
+combine 11 1 round
+combine 7 1 14 1
+case
+combine 11 1 round
+combine 7 1 14 1
+case
+combine 11 1 round
+combine 14 1 7 1
+case
+combine 12 1
+case
+combine 11 1 round
+combine 14 1 6 1
+case
+combine 12 1 round
+combine 14 1 0 1
+combine 7 1 15 1
+case
+combine 12 1 round
+combine 8 1 14 1
+end
+quotient d 28
+(l + h) \operatorname{div} 2
+child-bytes 3933
+certificate witnesses
+proof functions
+kind int
+map 97 1 (set) (set)
+statement (forall (var 108) (set) (forall (var 104) (set) (forall (var 120) (set) (forall (var 98) (set ge 0) (forall (var 99) (set) (forall (var 100) (set) (implies (forall (var 105) (set) (forall (var 106) (set) (implies (and (and (lesseq 0 (var 105)) (less (var 105) (var 106))) (less (var 106) (var 98))) (lesseq (app 97 (var 105)) (app 97 (var 106)))))) (implies (and (and (and (and (and (and (and (and (lesseq 0 (var 108)) (less (add (var 108) 1) (var 104))) (lesseq (var 104) (var 98))) (lesseq (var 108) (var 99))) (less (var 99) (var 104))) (= (app 97 (var 99)) (var 120))) (less (var 120) (app 97 (var 100)))) (lesseq (mul 2 (var 100)) (add (var 108) (var 104)))) (less (add (var 108) (var 104)) (add (mul 2 (var 100)) 2))) (exists (var 107) (set) (and (and (lesseq (var 108) (var 107)) (less (var 107) (var 100))) (= (app 97 (var 107)) (var 120))))))))))))
+witness (var 99)
+holds
+term 102 97 (var 99)
+term 103 97 (var 100)
+congruence 102 103
+instance 0 (var 100) (var 99)
+case
+combine 12 1 round
+combine 14 1 5 1
+case
+combine 0 1 round
+combine 14 1 12 1
+case
+combine 0 1 round
+combine 1 1 round
+combine 14 1 5 1
+combine 15 1 16 1
+combine 17 1 2 1
+case
+combine 0 1 round
+combine 1 1 round
+combine 14 1 5 1
+combine 15 1 16 1
+combine 17 1 2 1
+case
+combine 12 1 round
+combine 14 1 5 1
+case
+combine 0 1 round
+combine 12 1 14 1
+case
+combine 12 1 round
+combine 14 1 8 1
+case
+combine 12 1 round
+combine 14 1 7 1
+case
+combine 6 1 round
+combine 1 1 4 1
+combine 15 1 14 1
+case
+combine 0 1 round
+combine 14 1 12 1
+case
+combine 12 1 round
+combine 14 1 8 1
+case
+combine 12 1 round
+combine 14 1 7 1
+case
+combine 12 1 round
+combine 14 1 5 1
+case
+combine 0 1 round
+combine 12 1 14 1
+case
+combine 9 1 round
+combine 1 1 14 1
+combine 15 1 7 1
+case
+combine 12 1 round
+combine 14 1 7 1
+case
+combine 12 1 round
+combine 14 1 5 1
+case
+combine 1 1 round
+combine 3 1 round
+combine 11 1 round
+combine 16 1 15 1 round
+combine 14 1 17 1
+combine 18 1 2 1
+case
+combine 1 1 round
+combine 3 1 round
+combine 11 1 round
+combine 16 1 15 1 round
+combine 14 1 17 1
+combine 18 1 2 1
+case
+combine 1 1 round
+combine 3 1 round
+combine 11 1 round
+combine 16 1 15 1 round
+combine 14 1 17 1
+combine 18 1 2 1
+case
+combine 0 1 round
+combine 14 1 1 1
+case
+combine 0 1 round
+combine 1 1 14 1
+case
+combine 0 1 round
+combine 14 1 1 1
+case
+combine 0 1 round
+combine 14 1 1 1
+case
+combine 6 1 round
+combine 1 1 4 1
+combine 15 1 14 1
+case
+combine 6 1 round
+combine 14 1 1 1
+combine 15 1 4 1
+case
+combine 6 1 round
+combine 14 1 1 1
+combine 15 1 4 1
+case
+combine 6 1 round
+combine 14 1 1 1
+combine 15 1 4 1
+case
+combine 0 1 round
+combine 3 1 round
+combine 11 1 round
+combine 12 1 round
+combine 16 1 15 1 round
+combine 14 1 18 1
+combine 17 1 19 1
+case
+combine 9 1 round
+combine 14 1 7 1
+combine 15 1 1 1
+case
+combine 9 1 round
+combine 1 1 14 1
+combine 15 1 7 1
+case
+combine 12 1 round
+combine 14 1 7 1
+case
+combine 13 1 round
+combine 15 1 6 1
+case
+combine 2 1 round
+combine 4 1 round
+combine 12 1 round
+combine 17 1 16 1 round
+combine 15 1 18 1
+combine 19 1 3 1
+case
+combine 2 1 round
+combine 4 1 round
+combine 12 1 round
+combine 17 1 16 1 round
+combine 15 1 18 1
+combine 19 1 3 1
+case
+combine 2 1 round
+combine 4 1 round
+combine 12 1 round
+combine 17 1 16 1 round
+combine 15 1 18 1
+combine 19 1 3 1
+case
+combine 13 1 round
+combine 15 1 6 1
+case
+combine 10 1 round
+combine 15 1 8 1
+combine 16 1 1 1
+case
+combine 10 1 round
+combine 1 1 15 1
+combine 16 1 8 1
+case
+combine 13 1 round
+combine 15 1 8 1
+case
+combine 10 1 round
+combine 15 1 8 1
+combine 16 1 1 1
+case
+combine 7 1 round
+combine 15 1 2 1
+combine 16 1 5 1
+case
+combine 7 1 round
+combine 15 1 2 1
+combine 16 1 5 1
+case
+combine 7 1 round
+combine 15 1 2 1
+combine 16 1 5 1
+case
+combine 13 1 round
+combine 15 1 6 1
+case
+combine 10 1 round
+combine 15 1 8 1
+combine 16 1 1 1
+case
+combine 13 1 round
+combine 9 1 15 1
+case
+combine 13 1 round
+combine 15 1 8 1
+end
+end
+certificate program
+version 1
+source-bytes 447
+\displaystyle \forall a, b \in \mathbb{Z}^{*}\ \forall n, x \in \mathbb{Z}\ \mathbf{function}\ \operatorname{Sum}(a, n) = \mathbf{if}\ n = 0\ \mathbf{then}\ 0\ \mathbf{else}\ \operatorname{Sum}(a, n - 1) + a[n - 1]\ \mathbf{fi}\ \mathbf{requires}\ 0 \le n \le \operatorname{len}(a)\ \mathbf{decreases}\ n;\ [\operatorname{len}(a) \ge 1 \land \operatorname{len}(b) \ge 1]\ x := \operatorname{Sum}(a, 1) - \operatorname{Sum}(b, 1)\ [x = a[0] - b[0]]
+length a c
+length b d
+map 1 104 a
+map 1 112 b
+child-bytes 317
+certificate numbers
+kind int
+statement (forall (var 110) (set) (forall (var 99) (set ge 0) (implies (and (and (lesseq 0 (var 110)) (lesseq (var 110) (var 99))) (neq (var 110) 0)) (lesseq 0 (sub (var 110) 1)))))
+holds
+case
+combine 2 1 round
+combine 5 1 0 1
+case
+combine 2 1 round
+combine 3 1 round
+combine 6 1 5 1
+end
+child-bytes 306
+certificate numbers
+kind int
+statement (forall (var 110) (set) (forall (var 99) (set ge 0) (implies (and (and (lesseq 0 (var 110)) (lesseq (var 110) (var 99))) (neq (var 110) 0)) (lesseq (sub (var 110) 1) (var 99)))))
+holds
+case
+combine 3 1 round
+combine 5 1 1 1
+case
+combine 3 1 round
+combine 1 1 5 1
+end
+child-bytes 261
+certificate numbers
+kind int
+statement (forall (var 110) (set) (forall (var 99) (set ge 0) (implies (and (and (lesseq 0 (var 110)) (lesseq (var 110) (var 99))) (neq (var 110) 0)) (less (sub (var 110) 1) (var 110)))))
+holds
+case
+combine 3 1
+case
+combine 3 1
+end
+child-bytes 291
+certificate numbers
+kind int
+statement (forall (var 110) (set) (forall (var 99) (set ge 0) (implies (and (and (lesseq 0 (var 110)) (lesseq (var 110) (var 99))) (neq (var 110) 0)) (lesseq 0 (var 110)))))
+holds
+case
+combine 2 1 round
+combine 5 1 0 1
+case
+combine 3 1 round
+combine 5 1 0 1
+end
+child-bytes 317
+certificate numbers
+kind int
+statement (forall (var 110) (set) (forall (var 99) (set ge 0) (implies (and (and (lesseq 0 (var 110)) (lesseq (var 110) (var 99))) (neq (var 110) 0)) (lesseq 0 (sub (var 110) 1)))))
+holds
+case
+combine 2 1 round
+combine 5 1 0 1
+case
+combine 2 1 round
+combine 3 1 round
+combine 6 1 5 1
+end
+child-bytes 268
+certificate numbers
+kind int
+statement (forall (var 110) (set) (forall (var 99) (set ge 0) (implies (and (and (lesseq 0 (var 110)) (lesseq (var 110) (var 99))) (neq (var 110) 0)) (less (sub (var 110) 1) (var 99)))))
+holds
+case
+combine 3 1 1 1
+case
+combine 1 1 3 1
+end
+child-bytes 224
+certificate numbers
+kind int
+statement (forall (var 99) (set ge 0) (forall (var 100) (set ge 0) (implies (and (lesseq 1 (var 99)) (lesseq 1 (var 100))) (lesseq 1 (var 99)))))
+holds
+case
+combine 2 1 round
+combine 5 1 0 1
+end
+child-bytes 225
+certificate numbers
+kind int
+statement (forall (var 99) (set ge 0) (forall (var 100) (set ge 0) (implies (and (lesseq 1 (var 99)) (lesseq 1 (var 100))) (lesseq 1 (var 100)))))
+holds
+case
+combine 2 1 round
+combine 5 1 1 1
+end
+child-bytes 1916
+certificate functions
+kind int
+map 104 1 (set) (set)
+map 112 1 (set) (set)
+map 97 1 (set) (set)
+map 98 1 (set) (set)
+statement (forall (var 99) (set ge 0) (forall (var 100) (set ge 0) (implies (and (and (and (forall (var 103) (set) (implies (and (and (lesseq 0 (var 103)) (lesseq (var 103) (var 99))) (= (var 103) 0)) (= 0 (app 104 (var 103))))) (forall (var 103) (set) (implies (and (and (lesseq 0 (var 103)) (lesseq (var 103) (var 99))) (neq (var 103) 0)) (= (add (app 104 (sub (var 103) 1)) (app 97 (sub (var 103) 1))) (app 104 (var 103)))))) (forall (var 103) (set) (implies (and (and (lesseq 0 (var 103)) (lesseq (var 103) (var 100))) (= (var 103) 0)) (= 0 (app 112 (var 103)))))) (forall (var 103) (set) (implies (and (and (lesseq 0 (var 103)) (lesseq (var 103) (var 100))) (neq (var 103) 0)) (= (add (app 112 (sub (var 103) 1)) (app 98 (sub (var 103) 1))) (app 112 (var 103)))))) (implies (and (lesseq 1 (var 99)) (lesseq 1 (var 100))) (= (sub (app 104 1) (app 112 1)) (sub (app 97 0) (app 98 0)))))))
+holds
+term 102 104 1
+term 106 112 1
+term 107 97 0
+term 109 98 0
+term 110 104 0
+term 113 97 (sub 2 1)
+term 114 104 2
+term 115 112 0
+term 116 98 (sub 2 1)
+term 117 112 2
+instance 0 0
+instance 1 2
+instance 1 1
+instance 2 0
+instance 3 2
+instance 3 1
+tree s 0 c s 18 s 8 c s 9 l s 10 c c s 1 c s 2 c s 16 l s 12 c c c l s 8 c s 9 l s 10 c c s 1 c s 2 c s 16 l s 12 c c c
+case
+combine 0 1
+case
+combine 2 1
+case
+combine 4 1
+case
+combine 4 1
+case
+combine 5 1 round
+combine 11 1 3 1
+case
+combine 6 1
+case
+combine 9 1 round
+combine 18 1 8 1
+case
+combine 1 1 round
+combine 20 1 12 1
+combine 21 1 10 1
+combine 17 1 22 1
+combine 15 1 23 1
+case
+combine 6 1
+case
+combine 2 1
+case
+combine 4 1
+case
+combine 4 1
+case
+combine 5 1 round
+combine 11 1 3 1
+case
+combine 6 1
+case
+combine 9 1 round
+combine 18 1 8 1
+case
+combine 1 1 round
+combine 13 1 20 1
+combine 11 1 21 1
+combine 22 1 16 1
+combine 23 1 14 1
+case
+combine 6 1
+end
+end
+certificate program
+version 1
+source-bytes 235
+\displaystyle \forall a \in \mathbb{Z}^{*}\ \forall n \in \mathbb{N}\ \forall x \in \mathbb{Z}\ \mathbf{function}\ \operatorname{G}(a, n)\ \mathbf{ensures}\ \operatorname{G}(a, n) \ge n;\ [x > 0]\ x := \operatorname{G}(a, x)\ [x \ge 1]
+length a b
+map 1 102 a
+child-bytes 124
+certificate numbers
+kind int
+statement (forall (var 120) (set) (implies (less 0 (var 120)) (lesseq 1 (var 120))))
+holds
+end
+child-bytes 457
+certificate functions
+kind int
+map 102 1 (set) (set)
+map 97 1 (set) (set)
+statement (forall (var 120) (set) (implies (forall (var 100) (set) (implies (lesseq 1 (var 100)) (lesseq (var 100) (app 102 (var 100))))) (implies (less 0 (var 120)) (lesseq 1 (app 102 (var 120))))))
+holds
+term 98 102 (var 120)
+instance 0 (var 120)
+case
+combine 0 1 round
+combine 1 1 round
+combine 3 1 4 1
+case
+combine 1 1 round
+combine 2 1 round
+combine 0 1 3 1
+combine 4 1 5 1
+end
+end
+certificate program
+version 1
+source-bytes 341
+\displaystyle \forall a, b \in \mathbb{Z}^{*}\ \mathbf{method}\ \operatorname{Ping}(a, b)\ \mathbf{requires}\ \operatorname{len}(a) > 0 \land \operatorname{len}(b) > 0 \land b[0] \ge 0\ \mathbf{modifies}\ a, b\ \mathbf{ensures}\ \mathbf{false}\ \mathbf{decreases}\ a[0]\ \mathbf{do}\ a[0] := b[0] + 1;\ \operatorname{Ping}(b, a)\ \mathbf{od}
+changed 1 f
+changed 2 g
+start 1 h
+start 2 i
+length a c
+length b d
+child-bytes 282
+certificate functions
+kind int
+map 98 1 (set) (set)
+statement (forall (var 99) (set ge 0) (forall (var 100) (set ge 0) (implies (and (and (less 0 (var 99)) (less 0 (var 100))) (lesseq 0 (app 98 0))) (less 0 (var 99)))))
+holds
+term 97 98 0
+case
+combine 0 1 round
+combine 3 1 6 1
+end
+child-bytes 283
+certificate functions
+kind int
+map 98 1 (set) (set)
+statement (forall (var 99) (set ge 0) (forall (var 100) (set ge 0) (implies (and (and (less 0 (var 99)) (less 0 (var 100))) (lesseq 0 (app 98 0))) (less 0 (var 100)))))
+holds
+term 97 98 0
+case
+combine 1 1 round
+combine 3 1 6 1
+end
+child-bytes 283
+certificate functions
+kind int
+map 98 1 (set) (set)
+statement (forall (var 99) (set ge 0) (forall (var 100) (set ge 0) (implies (and (and (less 0 (var 99)) (less 0 (var 100))) (lesseq 0 (app 98 0))) (less 0 (var 100)))))
+holds
+term 97 98 0
+case
+combine 1 1 round
+combine 3 1 6 1
+end
+child-bytes 282
+certificate functions
+kind int
+map 98 1 (set) (set)
+statement (forall (var 99) (set ge 0) (forall (var 100) (set ge 0) (implies (and (and (less 0 (var 99)) (less 0 (var 100))) (lesseq 0 (app 98 0))) (less 0 (var 99)))))
+holds
+term 97 98 0
+case
+combine 0 1 round
+combine 3 1 6 1
+end
+child-bytes 294
+certificate functions
+kind int
+map 98 1 (set) (set)
+statement (forall (var 99) (set ge 0) (forall (var 100) (set ge 0) (implies (and (and (less 0 (var 99)) (less 0 (var 100))) (lesseq 0 (app 98 0))) (lesseq 0 (add (app 98 0) 1)))))
+holds
+term 97 98 0
+case
+combine 3 1 round
+combine 6 1 2 1
+end
+child-bytes 279
+certificate functions
+kind int
+map 98 1 (set) (set)
+statement (forall (var 99) (set ge 0) (forall (var 100) (set ge 0) (implies (and (and (less 0 (var 99)) (less 0 (var 100))) (lesseq 0 (app 98 0))) (less (app 98 0) (add (app 98 0) 1)))))
+holds
+term 97 98 0
+case
+combine 3 1
+end
+child-bytes 294
+certificate functions
+kind int
+map 98 1 (set) (set)
+statement (forall (var 99) (set ge 0) (forall (var 100) (set ge 0) (implies (and (and (less 0 (var 99)) (less 0 (var 100))) (lesseq 0 (app 98 0))) (lesseq 0 (add (app 98 0) 1)))))
+holds
+term 97 98 0
+case
+combine 3 1 round
+combine 6 1 2 1
+end
+end
+certificate program
+version 1
+source-bytes 243
+\displaystyle \forall a \in \mathbb{Z}^{*}\ \forall n \in \mathbb{N}\ \forall x \in \mathbb{Z}\ \mathbf{function}\ \operatorname{G}(a, n)\ \mathbf{ensures}\ \operatorname{G}(a, n) = n + 7;\ [\mathbf{true}]\ x := 0\ [\operatorname{G}(a, x) = 7]
+length a b
+map 1 102 a
+child-bytes 294
+certificate functions
+kind int
+map 102 1 (set) (set)
+map 97 1 (set) (set)
+statement (implies (forall (var 100) (set) (= (app 102 (var 100)) (add (var 100) 7))) (= (app 102 0) 7))
+holds
+term 98 102 0
+instance 0 0
+case
+combine 2 1 round
+combine 3 1 1 1
+case
+combine 2 1 round
+combine 0 1 3 1
+end
+end
+certificate program
+version 1
+source-bytes 406
+\displaystyle \forall a \in \mathbb{Z}^{*}\ \forall n, y \in \mathbb{Z}\ \mathbf{function}\ \operatorname{F}(a, n) = \mathbf{if}\ n = 0\ \mathbf{then}\ 0\ \mathbf{else}\ \operatorname{F}(a, n - 1)\ \mathbf{fi}\ \mathbf{requires}\ 0 \le n \le \operatorname{len}(a)\ \mathbf{ensures}\ \operatorname{F}(a, n) \ge n\ \mathbf{decreases}\ n;\ [\operatorname{len}(a) \ge 1]\ y := \operatorname{F}(a, 1)\ [y \ge 1]
+length a b
+map 1 102 a
+child-bytes 317
+certificate numbers
+kind int
+statement (forall (var 110) (set) (forall (var 98) (set ge 0) (implies (and (and (lesseq 0 (var 110)) (lesseq (var 110) (var 98))) (neq (var 110) 0)) (lesseq 0 (sub (var 110) 1)))))
+holds
+case
+combine 2 1 round
+combine 5 1 0 1
+case
+combine 2 1 round
+combine 3 1 round
+combine 6 1 5 1
+end
+child-bytes 306
+certificate numbers
+kind int
+statement (forall (var 110) (set) (forall (var 98) (set ge 0) (implies (and (and (lesseq 0 (var 110)) (lesseq (var 110) (var 98))) (neq (var 110) 0)) (lesseq (sub (var 110) 1) (var 98)))))
+holds
+case
+combine 3 1 round
+combine 5 1 1 1
+case
+combine 3 1 round
+combine 1 1 5 1
+end
+child-bytes 261
+certificate numbers
+kind int
+statement (forall (var 110) (set) (forall (var 98) (set ge 0) (implies (and (and (lesseq 0 (var 110)) (lesseq (var 110) (var 98))) (neq (var 110) 0)) (less (sub (var 110) 1) (var 110)))))
+holds
+case
+combine 3 1
+case
+combine 3 1
+end
+child-bytes 291
+certificate numbers
+kind int
+statement (forall (var 110) (set) (forall (var 98) (set ge 0) (implies (and (and (lesseq 0 (var 110)) (lesseq (var 110) (var 98))) (neq (var 110) 0)) (lesseq 0 (var 110)))))
+holds
+case
+combine 2 1 round
+combine 5 1 0 1
+case
+combine 3 1 round
+combine 5 1 0 1
+end
+child-bytes 250
+certificate numbers
+kind int
+statement (forall (var 110) (set) (forall (var 98) (set ge 0) (implies (and (and (lesseq 0 (var 110)) (lesseq (var 110) (var 98))) (= (var 110) 0)) (lesseq (var 110) 0))))
+holds
+case
+combine 4 1 round
+combine 2 1 6 1
+end
+child-bytes 4764
+certificate functions
+kind int
+map 97 1 (set) (set)
+map 102 1 (set) (set)
+statement (forall (var 110) (set) (forall (var 98) (set ge 0) (implies (and (and (and (and (forall (var 100) (set) (implies (and (and (lesseq 0 (var 100)) (lesseq (var 100) (var 98))) (neq (var 100) 0)) (= (app 102 (sub (var 100) 1)) (app 102 (var 100))))) (forall (var 100) (set) (implies (and (lesseq 0 (var 100)) (lesseq (var 100) (var 98))) (lesseq (var 100) (app 102 (var 100)))))) (and (lesseq 0 (var 110)) (lesseq (var 110) (var 98)))) (neq (var 110) 0)) (lesseq (sub (var 110) 1) (app 102 (sub (var 110) 1)))) (lesseq (var 110) (app 102 (sub (var 110) 1))))))
+holds
+term 99 102 (sub (var 110) 1)
+term 103 102 (var 110)
+term 104 102 (sub (add (neg 1) (var 110)) 1)
+instance 0 (var 110)
+instance 0 (add (neg 1) (var 110))
+instance 1 (var 110)
+case
+combine 2 1 round
+combine 9 1 0 1
+case
+combine 6 1 round
+combine 9 1 1 1
+case
+combine 2 1 round
+combine 9 1 0 1
+case
+combine 5 1 round
+combine 9 1 1 1
+case
+combine 5 1 round
+combine 9 1 1 1
+case
+combine 5 1 round
+combine 9 1 1 1
+case
+combine 2 1 round
+combine 10 1 0 1
+case
+combine 7 1 round
+combine 10 1 1 1
+case
+combine 2 1 round
+combine 10 1 0 1
+case
+combine 2 1 round
+combine 10 1 0 1
+case
+combine 7 1 round
+combine 10 1 1 1
+case
+combine 2 1 round
+combine 10 1 0 1
+case
+combine 4 1 round
+combine 9 1 1 1
+case
+combine 4 1 round
+combine 9 1 1 1
+case
+combine 4 1 round
+combine 9 1 1 1
+case
+combine 4 1 round
+combine 9 1 1 1
+case
+combine 4 1 round
+combine 9 1 1 1
+case
+combine 4 1 round
+combine 9 1 1 1
+case
+combine 4 1 round
+combine 10 1 1 1
+case
+combine 4 1 round
+combine 10 1 1 1
+case
+combine 4 1 round
+combine 10 1 1 1
+case
+combine 4 1 round
+combine 10 1 1 1
+case
+combine 4 1 round
+combine 10 1 1 1
+case
+combine 4 1 round
+combine 10 1 1 1
+case
+combine 2 1 round
+combine 10 1 0 1
+case
+combine 7 1 round
+combine 10 1 1 1
+case
+combine 2 1 round
+combine 10 1 0 1
+case
+combine 6 1 round
+combine 10 1 1 1
+case
+combine 6 1 round
+combine 10 1 1 1
+case
+combine 6 1 round
+combine 10 1 1 1
+case
+combine 2 1 round
+combine 11 1 0 1
+case
+combine 8 1 round
+combine 11 1 1 1
+case
+combine 2 1 round
+combine 11 1 0 1
+case
+combine 2 1 round
+combine 11 1 0 1
+case
+combine 8 1 round
+combine 11 1 1 1
+case
+combine 2 1 round
+combine 11 1 0 1
+case
+combine 2 1 round
+combine 10 1 0 1
+case
+combine 7 1 round
+combine 10 1 1 1
+case
+combine 8 1 round
+combine 5 1 7 1
+combine 10 1 11 1
+case
+combine 6 1 round
+combine 10 1 1 1
+case
+combine 6 1 round
+combine 10 1 1 1
+case
+combine 6 1 round
+combine 10 1 1 1
+case
+combine 2 1 round
+combine 11 1 0 1
+case
+combine 8 1 round
+combine 11 1 1 1
+case
+combine 9 1 round
+combine 5 1 8 1
+combine 11 1 12 1
+case
+combine 2 1 round
+combine 11 1 0 1
+case
+combine 8 1 round
+combine 11 1 1 1
+case
+combine 9 1 round
+combine 5 1 8 1
+combine 11 1 12 1
+case
+combine 4 1 round
+combine 9 1 0 1
+case
+combine 6 1 round
+combine 9 1 1 1
+case
+combine 4 1 round
+combine 9 1 0 1
+case
+combine 5 1 round
+combine 9 1 1 1
+case
+combine 5 1 round
+combine 9 1 1 1
+case
+combine 5 1 round
+combine 9 1 1 1
+case
+combine 4 1 round
+combine 10 1 0 1
+case
+combine 7 1 round
+combine 10 1 1 1
+case
+combine 4 1 round
+combine 10 1 0 1
+case
+combine 4 1 round
+combine 10 1 0 1
+case
+combine 7 1 round
+combine 10 1 1 1
+case
+combine 4 1 round
+combine 10 1 0 1
+case
+combine 4 1 round
+combine 9 1 1 1
+case
+combine 4 1 round
+combine 9 1 1 1
+case
+combine 4 1 round
+combine 9 1 1 1
+case
+combine 4 1 round
+combine 9 1 1 1
+case
+combine 4 1 round
+combine 1 1 9 1
+case
+combine 4 1 round
+combine 1 1 9 1
+case
+combine 4 1 round
+combine 10 1 1 1
+case
+combine 4 1 round
+combine 10 1 1 1
+case
+combine 4 1 round
+combine 10 1 1 1
+case
+combine 4 1 round
+combine 10 1 1 1
+case
+combine 4 1 round
+combine 1 1 10 1
+case
+combine 4 1 round
+combine 10 1 1 1
+case
+combine 2 1 round
+combine 4 1 10 1
+case
+combine 7 1 round
+combine 10 1 1 1
+case
+combine 2 1 round
+combine 4 1 10 1
+case
+combine 6 1 round
+combine 10 1 1 1
+case
+combine 6 1 round
+combine 10 1 1 1
+case
+combine 6 1 round
+combine 10 1 1 1
+case
+combine 2 1 round
+combine 4 1 11 1
+case
+combine 8 1 round
+combine 11 1 1 1
+case
+combine 2 1 round
+combine 4 1 11 1
+case
+combine 2 1 round
+combine 4 1 11 1
+case
+combine 8 1 round
+combine 11 1 1 1
+case
+combine 2 1 round
+combine 4 1 11 1
+case
+combine 2 1 round
+combine 6 1 round
+combine 11 1 10 1
+case
+combine 7 1 round
+combine 10 1 1 1
+case
+combine 8 1 round
+combine 5 1 7 1
+combine 10 1 11 1
+case
+combine 6 1 round
+combine 10 1 1 1
+case
+combine 6 1 round
+combine 1 1 10 1
+case
+combine 6 1 round
+combine 10 1 1 1
+case
+combine 8 1 round
+combine 11 1 0 1
+case
+combine 8 1 round
+combine 11 1 1 1
+case
+combine 9 1 round
+combine 5 1 8 1
+combine 11 1 12 1
+case
+combine 8 1 round
+combine 11 1 0 1
+case
+combine 8 1 round
+combine 11 1 1 1
+case
+combine 9 1 round
+combine 5 1 8 1
+combine 12 1 11 1
+end
+child-bytes 121
+certificate numbers
+kind int
+statement (forall (var 98) (set ge 0) (implies (lesseq 1 (var 98)) (lesseq 0 1)))
+holds
+end
+child-bytes 128
+certificate numbers
+kind int
+statement (forall (var 98) (set ge 0) (implies (lesseq 1 (var 98)) (lesseq 1 (var 98))))
+holds
+end
+child-bytes 433
+certificate functions
+kind int
+map 97 1 (set) (set)
+map 102 1 (set) (set)
+statement (forall (var 98) (set ge 0) (implies (and (forall (var 100) (set) (implies (and (lesseq 0 (var 100)) (lesseq (var 100) (var 98))) (lesseq (var 100) (app 102 (var 100))))) (lesseq 1 (var 98))) (lesseq 1 (app 102 1))))
+holds
+term 99 102 1
+instance 0 1
+case
+combine 1 1
+case
+combine 1 1 round
+combine 4 1 0 1
+case
+combine 2 1 round
+combine 4 1 1 1
+end
+end
+certificate program
+version 1
+source-bytes 456
+\displaystyle \forall a \in \mathbb{Z}^{*}\ \forall n \in \mathbb{Z}\ \mathbf{method}\ \operatorname{Put}(a)\ \mathbf{requires}\ \operatorname{len}(a) \ge 1\ \mathbf{modifies}\ a\ \mathbf{ensures}\ a[0] = 0\ \mathbf{do}\ a[0] := 0\ \mathbf{od};\ [\operatorname{len}(a) \ge 1 \land a[0] = 5]\ n := 0;\ \mathbf{while}\ n < 1\ \mathbf{invariant}\ n \le 1\ \mathbf{decreases}\ 1 - n\ \mathbf{do}\ \operatorname{Put}(a);\ n := n + 1\ \mathbf{od}\ [a[0] = 6 - n]
+ghost 1 c
+changed 1 d
+start 1 h
+length a b
+child-bytes 132
+certificate numbers
+kind int
+statement (forall (var 110) (set) (implies (less (var 110) 1) (lesseq 0 (sub 1 (var 110)))))
+holds
+end
+child-bytes 227
+certificate numbers
+kind int
+statement (forall (var 110) (set) (forall (var 99) (set) (implies (and (less (var 110) 1) (= (sub 1 (var 110)) (var 99))) (less (sub 1 (add (var 110) 1)) (var 99)))))
+holds
+case
+combine 3 1 1 1
+end
+child-bytes 257
+certificate numbers
+kind int
+statement (forall (var 110) (set) (forall (var 99) (set) (implies (and (less (var 110) 1) (= (sub 1 (var 110)) (var 99))) (lesseq 0 (var 99)))))
+holds
+case
+combine 0 1 round
+combine 3 1 round
+combine 4 1 1 1
+combine 5 1 6 1
+end
+child-bytes 126
+certificate numbers
+kind int
+statement (forall (var 98) (set ge 0) (implies (lesseq 1 (var 98)) (less 0 (var 98))))
+holds
+end
+child-bytes 132
+certificate numbers
+kind int
+statement (forall (var 110) (set) (implies (less (var 110) 1) (lesseq (add (var 110) 1) 1)))
+holds
+end
+child-bytes 334
+certificate functions
+kind int
+map 97 1 (set) (set)
+statement (forall (var 110) (set) (implies (and (and (= (app 97 0) 5) (lesseq (var 110) 1)) (lesseq 1 (var 110))) (= (app 97 0) (sub 6 (var 110)))))
+holds
+term 98 97 0
+case
+combine 4 1 round
+combine 5 1 1 1
+combine 6 1 3 1
+case
+combine 4 1 round
+combine 0 1 5 1
+combine 2 1 6 1
 end
 end

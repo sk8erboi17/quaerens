@@ -740,6 +740,7 @@
  *       24a.141c test_closed_form_lemmas_pg
  *       24a.141d test_entry_measures_pg
  *       24a.141e test_natural_array_functions_pg
+ *       24a.141f test_array_programs_pg
  *   24b. I tipi induttivi
  *       24b.1 test_datatypes
  *       24b.2 test_book_datatypes
@@ -1226,6 +1227,7 @@
  *       25.252 test_program_method_certificates
  *       25.252a test_program_method_graph_certificates
  *       25.1030 test_recursion_program_certificates_pg
+ *       25.1031 test_array_program_certificates_pg
  *       25.253 test_statement_quantifier_certificates
  *       25.254 test_dag_certificates
  *       25.255 test_hole_certificates
@@ -58118,6 +58120,30 @@ static int test_program_method_graphs(void) {
     return !(check_result(!unjustified_steps, "method dependencies pass independent replay") && passed);
 }
 
+/* Controlla che le count voci del blocco file siano dimostrate con un solo
+ * certificato, quello del programma intero, e che il verificatore lo
+ * accetti; what descrive il controllo. Ritorna 1 se è così. */
+static int program_whole_block(const char *file, int count, const char *what) {
+    int total = 0, right = 0;
+    char *text = read_domain_file(file);
+    const char *position = text ? text : "", *item, *end;
+    while (text && next_item(&position, &item, &end)) {
+        CsVerdict v = cs_decide_item(item, end);
+        const char *at = v.certificates, *why = "";
+        int good = v.outcome == PROVED && v.certified == v.conditions && cs_whole_checked() == 1 && at &&
+                   !strncmp(at, "certificate program\n", 20) && ck_check(&at, &why, 1000000) == CK_ACCEPTED && !*at;
+        total++;
+        right += good;
+        if (!good) {
+            printf("  %s, item %d (state %d): ", file, total, cs_whole_checked());
+            cs_verdict_print(stdout, &v);
+            printf(" (%s)\n", why);
+        }
+    }
+    free(text);
+    return check_result(total == count && right == total, what);
+}
+
 /* -----------------------------------------------------------------------------
  * 24a.141b test_recursive_programs_pg
  * -----------------------------------------------------------------------------
@@ -58140,24 +58166,8 @@ static int test_program_method_graphs(void) {
  */
 static int test_recursive_programs_pg(void) {
     engine_init();
-    int total = 0, right = 0, before = unjustified_steps;
-    char *text = read_domain_file("tests/programs/recursion_certificates_pg.tex");
-    const char *position = text ? text : "", *item, *end;
-    while (text && next_item(&position, &item, &end)) {
-        CsVerdict v = cs_decide_item(item, end);
-        const char *at = v.certificates, *why = "";
-        int good = v.outcome == PROVED && v.certified == v.conditions && cs_whole_checked() == 1 && at &&
-                   !strncmp(at, "certificate program\n", 20) && ck_check(&at, &why, 1000000) == CK_ACCEPTED && !*at;
-        total++;
-        right += good;
-        if (!good) {
-            printf("  recursive item %d (state %d): ", total, cs_whole_checked());
-            cs_verdict_print(stdout, &v);
-            printf(" (%s)\n", why);
-        }
-    }
-    free(text);
-    int passed = check_result(total == 13 && right == total, "13 items with recursive declarations or calls checked end to end");
+    int before = unjustified_steps;
+    int passed = program_whole_block("tests/programs/recursion_certificates_pg.tex", 13, "13 items with recursive declarations or calls checked end to end");
     passed = program_check_block("tests/programs/false_recursion_pg.tex", REFUTED, NULL, 0, "%d of %d recursive items refuted by reproducible runs") &&
              passed;
     passed = program_check_block("tests/programs/wrong_recursion_pg.tex", NOT_PROVED, NULL, 0, "%d of %d wrong recursive annotations left unproved") &&
@@ -58333,6 +58343,64 @@ static int test_natural_array_functions_pg(void) {
     int before = unjustified_steps;
     int passed = program_check_block("tests/programs/natural_array_functions_pg.tex", PROVED, NULL, 0, "%d of %d uses inside the set of the parameter proved");
     passed = program_check_block("tests/programs/wrong_natural_array_functions_pg.tex", NOT_PROVED, NULL, 0, "%d of %d uses outside it left unproved") && passed;
+    passed = check_result(unjustified_steps == before, "every step passed its independent check") && passed;
+    return !passed;
+}
+
+/* -----------------------------------------------------------------------------
+ * 24a.141f test_array_programs_pg
+ * -----------------------------------------------------------------------------
+ *
+ * I programmi che cambiano gli array, riletti tutti dal verificatore
+ * (paragrafi 741a-741e di checker.c): i metodi con \mathbf{modifies} e
+ * \operatorname{old}, le funzioni sugli array, le ipotesi e le conclusioni
+ * con i quantificatori. Il primo blocco è dimostrato, con un solo
+ * certificato program accettato per voce; il secondo è smentito da
+ * un'esecuzione; il terzo, con annotazioni sbagliate, resta NOT PROVED.
+ *
+ * La famiglia generata non viene da un libro: due chiamate del metodo che
+ * aggiunge x ad a[k] e lascia gli altri elementi, sui posti p e q da 0 a 2,
+ * anche lo stesso. Partendo da a[p] = a[q] = 10 la somma a[p] + a[q] dopo
+ * le chiamate è 20 + d + e, e 20 + 2(d + e) se p = q: è la regola che
+ * dimostra la voce; aumentata di uno, un'esecuzione la smentisce.
+ */
+static int test_array_programs_pg(void) {
+    engine_init();
+    int before = unjustified_steps;
+    int passed = program_whole_block("tests/programs/array_certificates_pg.tex", 11, "11 programs on arrays checked end to end");
+    passed = program_check_block("tests/programs/false_array_certificates_pg.tex", REFUTED, NULL, 0, "%d of %d programs on arrays refuted by reproducible runs") &&
+             passed;
+    passed = program_check_block("tests/programs/wrong_array_certificates_pg.tex", NOT_PROVED, NULL, 0, "%d of %d wrong annotations about arrays left unproved") &&
+             passed;
+
+    int generated = 0;
+    static const int added[][2] = {{1, 4}, {-3, 2}};
+    for (int p = 0; p < 3; p++)
+        for (int q = 0; q < 3; q++)
+            for (int k = 0; k < 2; k++)
+                for (int wrong = 0; wrong < 2; wrong++) {
+                    char formula[1024];
+                    int d = added[k][0], e = added[k][1], sum = 20 + (d + e) * (p == q ? 2 : 1) + wrong;
+                    int n = snprintf(formula, sizeof formula,
+                                     "\\forall a \\in \\mathbb{Z}^{*}\\ \\forall k, x \\in \\mathbb{Z}\\ \\mathbf{method}\\ \\operatorname{Add}(a, k, x)\\ "
+                                     "\\mathbf{requires}\\ 0 \\le k < \\operatorname{len}(a)\\ \\mathbf{modifies}\\ a\\ \\mathbf{ensures}\\ "
+                                     "a[k] = \\operatorname{old}(a[k]) + x \\land \\forall i \\in \\mathbb{Z}\\ (0 \\le i < \\operatorname{len}(a) \\land i \\ne k "
+                                     "\\implies a[i] = \\operatorname{old}(a[i]))\\ \\mathbf{do}\\ a[k] := a[k] + x\\ \\mathbf{od};\\ "
+                                     "[\\operatorname{len}(a) = 3 \\land a[%d] = 10 \\land a[%d] = 10]\\ \\operatorname{Add}(a, %d, %d);\\ \\operatorname{Add}(a, %d, %d)\\ "
+                                     "[a[%d] + a[%d] = %d]",
+                                     p, q, p, d, q, e, p, q, sum);
+                    if (n < 0 || (size_t)n >= sizeof formula) continue;
+                    CsVerdict v = cs_decide(formula);
+                    int good = wrong ? v.outcome == REFUTED && v.input && cs_replay(formula, v.input) == 1
+                                     : v.outcome == PROVED && cs_whole_checked() == 1 && analysis_certificates_accepted(v.certificates);
+                    generated += good;
+                    if (!good) {
+                        printf("  generated places %d and %d, values %d, wrong %d: ", p, q, k, wrong);
+                        cs_verdict_print(stdout, &v);
+                        putchar('\n');
+                    }
+                }
+    passed = check_result(generated == 36, "18 generated pairs of calls certified and 18 wrong sums refuted") && passed;
     passed = check_result(unjustified_steps == before, "every step passed its independent check") && passed;
     return !passed;
 }
@@ -152549,6 +152617,108 @@ static int test_recursion_program_certificates_pg(void) {
                                            sizeof edits / sizeof *edits, &accepted, &refused);
     printf("%s: recursive declarations are checked with their measures and rules, %d accepted and %d forgeries not accepted\n", passed ? "PASS" : "FAIL",
            accepted, refused);
+    return !passed;
+}
+
+/* -----------------------------------------------------------------------------
+ * 25.1031 test_array_program_certificates_pg
+ * -----------------------------------------------------------------------------
+ *
+ * I programmi con gli array nel certificato program (paragrafi 741a-741e di
+ * checker.c). I dati sono i tredici certificati del blocco
+ * array_program_certificates_pg. I primi nove, scritti dal motore, si
+ * accettano. Gli altri quattro sono interi e falsi: ogni figlio è una
+ * dimostrazione vera, e manca una sola regola:
+ *
+ *   MEASURE  la misura di chi chiama letta nell'array già cambiato: un
+ *            metodo che non finisce avrebbe la postcondizione falsa;
+ *   SET      la regola di una funzione fuori dall'insieme del parametro;
+ *   CIRCLE   la postcondizione di una funzione sugli array dimostrata con
+ *            sé stessa;
+ *   FRAME    una precondizione su a[0] tenuta dopo un ciclo che chiama un
+ *            metodo che cambia a.
+ *
+ * Le modifiche dei certificati buoni sbagliano una scrittura in un array, la
+ * cornice, \operatorname{old}, una lunghezza, le lettere delle righe start,
+ * changed, length e skolem, un quoziente, la mappa di un array, un
+ * quantificatore, o tolgono un figlio che serve.
+ */
+static int test_array_program_certificates_pg(void) {
+    enum { SWAP, FILL, EXCHANGE, DRAIN, MAXIMUM, MIDDLE, HALF, SUMS, NATURAL, GENUINE, MEASURE = GENUINE, SET, CIRCLE, FRAME, ALL };
+    static const char *const genuine[GENUINE] = {
+        "an exchange of two elements, called twice", "a recursive method that fills an array", "an exchange between two arrays",
+        "a measure read in the changed array", "the place of the maximum, with an existential", "a quotient as an index",
+        "one step of a binary search", "a recursive function over two arrays", "a function with a natural parameter",
+    };
+    static const ProgramForgery forged[ALL - GENUINE] = {
+        {CK_REJECTED, "a measure read after the array changed"},
+        {CK_REJECTED, "a rule outside the set of the parameter"},
+        {CK_REJECTED, "a postcondition over an array proved by itself"},
+        {CK_REJECTED, "an element kept through a loop that changes it"},
+    };
+    static const ProgramEdit edits[] = {
+        {SWAP, PROGRAM_SOURCE, "a[j] := t", "a[j] := a[i]", CK_REJECTED, "another stored value"},
+        {SWAP, PROGRAM_SOURCE, "a[i] := a[j];", "a[j] := a[j];", CK_REJECTED, "another stored place"},
+        {SWAP, PROGRAM_SOURCE, "0 \\le j < \\operatorname{len}(a)\\ \\mathbf{mod", "0 \\le j \\le \\operatorname{len}(a)\\ \\mathbf{mod", CK_REJECTED, "an element that may stand outside the array"},
+        {SWAP, PROGRAM_SOURCE, "\\mathbf{modifies}\\ a\\ ", "", CK_UNSUPPORTED, "the modifies clause dropped"},
+        {SWAP, PROGRAM_SOURCE, "a[j] = \\operatorname{old}(a[i])", "a[j] = a[i]", CK_REJECTED, "a starting value read after the change"},
+        {SWAP, PROGRAM_SOURCE, "\\operatorname{Swap}(a, i, j);\\ \\operatorname{Swap}(a, i, j)", "\\operatorname{Swap}(a, i, j)", CK_REJECTED, "one of two calls dropped"},
+        {SWAP, PROGRAM_SOURCE, " \\land \\forall k \\in \\mathbb{Z}\\ (0 \\le k < \\operatorname{len}(a) \\land k \\ne i \\land k \\ne j \\implies a[k] = \\operatorname{old}(a[k]))", "", CK_REJECTED, "the frame of a method dropped"},
+        {FILL, PROGRAM_SOURCE, "\\operatorname{Fill}(a, n - 1, x)", "\\operatorname{Fill}(a, n, x)", CK_REJECTED, "a recursive call at the same measure"},
+        {FILL, PROGRAM_SOURCE, "\\implies a[k] = \\operatorname{old}(a[k]))", "\\implies a[k] = 0)", CK_REJECTED, "another frame"},
+        {FILL, PROGRAM_SOURCE, "a[n - 1] := x", "a[n] := x", CK_REJECTED, "a store outside the array"},
+        {DRAIN, PROGRAM_SOURCE, "a[0] := a[0] - 1;\\ ", "", CK_REJECTED, "a measure on an element that does not change"},
+        {DRAIN, PROGRAM_SOURCE, "a[0] := a[0] - 1;", "a[0] := a[0] + 1;", CK_REJECTED, "a measure on an element that grows"},
+        {EXCHANGE, PROGRAM_SOURCE, "\\operatorname{Exchange}(c, b, 0)", "\\operatorname{Exchange}(b, b, 0)", CK_UNSUPPORTED, "an array passed twice to a method that changes it"},
+        {EXCHANGE, PROGRAM_SOURCE, "\\mathbf{modifies}\\ a, b\\ ", "\\mathbf{modifies}\\ a\\ ", CK_UNSUPPORTED, "a changed array not named by modifies"},
+        {EXCHANGE, PROGRAM_SOURCE, "\\operatorname{Exchange}(c, b, 0)", "\\operatorname{Exchange}(b, c, 0)", CK_REJECTED, "the two arrays exchanged"},
+        {EXCHANGE, PROGRAM_TEXT, "start 1 h\nstart 2 j\n", "start 1 h\nstart 2 h\n", CK_REJECTED, "two starting values with one letter"},
+        {EXCHANGE, PROGRAM_TEXT, "start 2 j\n", "", CK_REJECTED, "a starting value dropped"},
+        {EXCHANGE, PROGRAM_TEXT, "changed 1 m\n", "changed 1 h\n", CK_REJECTED, "a new value with the letter of a starting one"},
+        {EXCHANGE, PROGRAM_TEXT, "changed 1 m\n", "changed 1 c\n", CK_REJECTED, "a new value with a letter of the prefix"},
+        {EXCHANGE, PROGRAM_TEXT, "changed 1 m\nchanged 2 o\n", "changed 1 o\nchanged 2 m\n", CK_REJECTED, "two new values exchanged"},
+        {EXCHANGE, PROGRAM_TEXT, "changed 2 o\n", "changed 2 o\nchanged 3 v\n", CK_REJECTED, "a new value of no call"},
+        {EXCHANGE, PROGRAM_TEXT, "length a d\nlength b f\n", "length a d\nlength b d\n", CK_REJECTED, "two arrays with one length"},
+        {EXCHANGE, PROGRAM_TEXT, "length a d\n", "", CK_REJECTED, "a length dropped"},
+        {EXCHANGE, PROGRAM_TEXT, "length c g\n", "length c g\nlength i v\n", CK_REJECTED, "the length of a number"},
+        {MAXIMUM, PROGRAM_SOURCE, "a[k] > a[m]", "a[k] < a[m]", CK_REJECTED, "another comparison"},
+        {MAXIMUM, PROGRAM_SOURCE, "\\forall p \\in \\mathbb{Z}\\ (0 \\le p < k \\implies", "\\forall p \\in \\mathbb{Z}\\ (0 \\le p \\le k \\implies", CK_REJECTED, "a wider quantifier in the invariant"},
+        {MAXIMUM, PROGRAM_SOURCE, "0 \\le m < k", "0 \\le m \\le k", CK_REJECTED, "a weaker invariant"},
+        {MAXIMUM, PROGRAM_TEXT, "witness (var 109)", "witness 0        ", CK_REJECTED, "another witness"},
+        {MIDDLE, PROGRAM_SOURCE, "\\implies a[k] \\ge 1)", "\\implies a[k] \\ge 0)", CK_REJECTED, "a weaker precondition on the elements"},
+        {MIDDLE, PROGRAM_SOURCE, "r < \\operatorname{len}(a) \\land", "r \\le \\operatorname{len}(a) \\land", CK_REJECTED, "an index that may be the length"},
+        {MIDDLE, PROGRAM_SOURCE, "\\operatorname{div} 2", "\\operatorname{div} 3", CK_REJECTED, "another quotient"},
+        {MIDDLE, PROGRAM_SOURCE, "0 \\le k < \\operatorname{len}(a) \\implies", "0 < k < \\operatorname{len}(a) \\implies", CK_REJECTED, "a quantifier that skips an element"},
+        {HALF, PROGRAM_TEXT, "\\operatorname{div} 2\nchild", "\\operatorname{div} 3\nchild", CK_REJECTED, "another quotient for the letter of a child"},
+        {HALF, PROGRAM_TEXT, "(l + h) \\operatorname{div} 2\nchild", "(l + m) \\operatorname{div} 2\nchild", CK_REJECTED, "the quotient of another number"},
+        {HALF, PROGRAM_SOURCE, "l := m\\ ", "l := m + 1\\ ", CK_REJECTED, "the middle left out"},
+        {HALF, PROGRAM_SOURCE, "\\exists k \\in \\mathbb{Z}\\ (l \\le k < h \\land a[k] = x)]\\ m", "\\exists k \\in \\mathbb{Z}\\ (l \\le k \\le h \\land a[k] = x)]\\ m", CK_REJECTED, "a wider place for the element"},
+        {HALF, PROGRAM_TEXT, "skolem 1 c\n", "skolem 1 h\n", CK_REJECTED, "a new letter that the prefix declares"},
+        {HALF, PROGRAM_TEXT, "skolem 1 c\nskolem 2 d\n", "skolem 1 c\nskolem 2 c\n", CK_REJECTED, "two new letters with one name"},
+        {HALF, PROGRAM_TEXT, "skolem 1 c\nskolem 2 d\n", "skolem 2 d\n", CK_REJECTED, "a new letter out of order"},
+        {SUMS, PROGRAM_TEXT, "map 1 104 a\nmap 1 112 b\n", "map 1 112 a\nmap 1 104 b\n", CK_REJECTED, "two arrays exchanged in the maps"},
+        {SUMS, PROGRAM_TEXT, "map 1 112 b\n", "map 1 104 b\n", CK_REJECTED, "one map for two arrays"},
+        {SUMS, PROGRAM_TEXT, "map 1 112 b\n", "map 1 112 a\n", CK_REJECTED, "two maps for one array"},
+        {SUMS, PROGRAM_TEXT, "map 1 112 b\n", "", CK_UNSUPPORTED, "the map of an array dropped"},
+        {SUMS, PROGRAM_TEXT, "map 1 112 b\n", "map 1 112 n\n", CK_REJECTED, "the map of a number"},
+        {SUMS, PROGRAM_TEXT, "map 1 112 b\n", "map 1 112\n", CK_REJECTED, "a map without its array"},
+        {SUMS, PROGRAM_TEXT, "map 1 112 b\n", "map 1 98 b\n", CK_REJECTED, "a map with the name of an array"},
+        {SUMS, PROGRAM_SOURCE, "+ a[n - 1]", "- a[n - 1]", CK_REJECTED, "another body"},
+        {SUMS, PROGRAM_SOURCE, "\\operatorname{Sum}(a, n - 1)", "\\operatorname{Sum}(a, n)", CK_REJECTED, "a function that does not descend"},
+        {SUMS, PROGRAM_SOURCE, "0 \\le n \\le \\operatorname{len}(a)", "0 \\le n", CK_REJECTED, "an element read outside the array"},
+        {SUMS, PROGRAM_SOURCE, "\\operatorname{len}(b) \\ge 1", "\\operatorname{len}(b) \\ge 0", CK_REJECTED, "a call outside the precondition"},
+        {NATURAL, PROGRAM_TEXT, "(implies (lesseq 1 (var 100)) (lesseq (var 100)", "(implies (lesseq 0 (var 100)) (lesseq (var 100)", CK_REJECTED, "a rule wider than the set of the parameter"},
+        {NATURAL, PROGRAM_TEXT, "(implies (lesseq 1 (var 100)) (lesseq (var 100)", "(implies (lesseq 1 1        ) (lesseq (var 100)", CK_REJECTED, "a rule without the set of the parameter"},
+        {NATURAL, PROGRAM_SOURCE, "\\operatorname{G}(a, n) \\ge n", "\\operatorname{G}(a, n) > n", CK_REJECTED, "another postcondition"},
+        {NATURAL, PROGRAM_SOURCE, "[x > 0]", "[x \\ge 0]", CK_REJECTED, "an argument outside its set"},
+        {MIDDLE, PROGRAM_CHILD, "(lesseq 0 (idiv", NULL, CK_REJECTED, "an index not shown to be zero or more"},
+        {MIDDLE, PROGRAM_CHILD, "(less (idiv", NULL, CK_REJECTED, "an index not shown to be below the length"},
+    };
+    int accepted = 0, refused = 0;
+    int passed = program_certificate_block("tests/checker/array_program_certificates_pg.cert", genuine, GENUINE, forged, ALL - GENUINE, edits,
+                                           sizeof edits / sizeof *edits, &accepted, &refused);
+    printf("%s: programs on arrays are checked with their frames, starting values and rules, %d accepted and %d forgeries not accepted\n",
+           passed ? "PASS" : "FAIL", accepted, refused);
     return !passed;
 }
 
@@ -275175,6 +275345,7 @@ static const Test tests[] = {
     {"checker/test_program_method_certificates", CHECKER_ONLY, IN_CHECKER(test_program_method_certificates)},
     {"checker/test_program_method_graph_certificates", CHECKER_ONLY, IN_CHECKER(test_program_method_graph_certificates)},
     {"checker/test_recursion_program_certificates_pg", CHECKER_ONLY, IN_CHECKER(test_recursion_program_certificates_pg)},
+    {"checker/test_array_program_certificates_pg", CHECKER_ONLY, IN_CHECKER(test_array_program_certificates_pg)},
     {"checker/test_statement_quantifier_certificates", CHECKER_ONLY, IN_CHECKER(test_statement_quantifier_certificates)},
     {"checker/test_dag_certificates", CHECKER_ONLY, IN_CHECKER(test_dag_certificates)},
     {"checker/test_hole_certificates", CHECKER_ONLY, IN_CHECKER(test_hole_certificates)},
@@ -275889,6 +276060,7 @@ static const Test tests[] = {
     {"programs/test_closed_form_lemmas_pg", WITH_ENGINE, IN_ENGINE(test_closed_form_lemmas_pg)},
     {"programs/test_entry_measures_pg", WITH_ENGINE, IN_ENGINE(test_entry_measures_pg)},
     {"programs/test_natural_array_functions_pg", WITH_ENGINE, IN_ENGINE(test_natural_array_functions_pg)},
+    {"programs/test_array_programs_pg", WITH_ENGINE, IN_ENGINE(test_array_programs_pg)},
     {"plot/test_plot", WITH_ENGINE, IN_ENGINE(test_plot)},
     {"recurrences/test_recurrences", WITH_ENGINE, IN_ENGINE(test_recurrences)},
     {"set_theory/test_dynamic_models", WITH_ENGINE, IN_ENGINE(test_dynamic_models)},

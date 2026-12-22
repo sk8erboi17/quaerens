@@ -2070,6 +2070,11 @@
  *       grafo delle chiamate dopo il 206h, 740c Facts, Needs e Term nel
  *       206c, 740d i rami e le abbreviazioni e 740e le regole delle
  *       funzioni e il legame di functions e quotients dopo il 206e)
+ *  741. Gli array e i quantificatori nel programma intero (dentro il 206:
+ *       741a la lettura, la teoria, con 741d i metodi che cambiano un
+ *       array e 741e le funzioni su un array, dopo il 740, 741b i
+ *       quantificatori in testa nel 206d, 741c i quozienti al posto di una
+ *       lettera)
  *  207. L'enunciato scritto e il certificato che lo dimostra (dopo il 206)
  *  220. Il costo di un programma: il modello scritto, il contatore, la
  *       formula (220a la richiesta, 220b ciò che un'esecuzione paga e la
@@ -112130,7 +112135,7 @@ done:
  * della cornice di 206c, l'induzione sulla misura e il significato delle
  * funzioni del 740, e il teorema del capitolo di ogni figlio usato
  * (il capitolo 20 per numbers, il 163 per composed, il 23 per functions,
- * gli 82 e 223 per quotients).
+ * gli 82 e 223 per quotients, l'81 per witnesses).
  *
  * CHE COSA COPRE. Il nucleo: lettere di \mathbb{Z}, \mathbb{N}_{0},
  * \mathbb{N}; espressioni con numeri, lettere, +, -, \cdot e accostamento,
@@ -112146,22 +112151,25 @@ done:
  * nell'inizializzazione di una variabile (206h), e ricorsivi con la loro
  * misura; funzioni, anche ricorsive, con le condizioni che ne nominano una
  * di uno o due parametri (740); invarianti, misure e postcondizioni di una
- * funzione scritti ?, riempiti dal certificato (206i). Il resto (array,
- * record, sequenze, heap, binary64, \mathbf{modifies}, richieste, buchi nei
- * comandi o in una parte di un invariante, quantificatori nelle
- * condizioni, lettere greche) dà NON CONTROLLABILE: qui non se ne
- * ricalcolano le condizioni. I costi hanno i loro certificati (220, 221). I figli legati sono i numbers con kind int e
+ * funzione scritti ?, riempiti dal certificato (206i); gli array di interi
+ * letti e scritti una cella per volta, la loro lunghezza, i quantificatori
+ * sugli interi nelle annotazioni, \mathbf{modifies} e \operatorname{old}, e le
+ * funzioni di un array (741). Il resto (array scritti interi, lunghezze che
+ * cambiano, multinsiemi, record, heap, binary64, richieste, buchi nei
+ * comandi o in una parte di un invariante, lettere greche) dà NON
+ * CONTROLLABILE: qui non se ne ricalcolano le condizioni. I costi hanno i
+ * loro certificati (220, 221). I figli legati sono i numbers con kind int e
  * holds, i composed con un goal sugli interi (206e), e, in una voce con
- * funzioni, i functions e i quotients (740e); un figlio di
- * un'altra famiglia si controlla lo stesso, ma non scarica nessuna
+ * funzioni o array, i functions, i quotients e i witnesses (740e); un figlio
+ * di un'altra famiglia si controlla lo stesso, ma non scarica nessuna
  * condizione, e se ne resta una senza figlio la risposta è NON
  * CONTROLLABILE invece di RESPINTO: quel figlio forse la dimostrava.
  *
  * LA BASE DI FIDUCIA. Il lettore (206b), le regole delle condizioni
  * (206c, 740), le forme normali e lo scarico (206d), il legame (206e,
- * 740e) e i capitoli 20, 23, 82, 163 e 223. Nulla di main.c: un suo errore nel calcolo delle
- * condizioni lascia una condizione del verificatore senza figlio, e il
- * certificato è respinto.
+ * 740e, 741) e i capitoli 20, 23, 81, 82, 163 e 223. Nulla di main.c: un
+ * suo errore nel calcolo delle condizioni lascia una condizione del
+ * verificatore senza figlio, e il certificato è respinto.
  *
  *   206a. Gli alberi: espressioni, condizioni, comandi, la tripla
  *   206b. La lettura della voce
@@ -112202,12 +112210,16 @@ done:
  * (740): routine il posto di F tra le dichiarazioni, a la lista degli
  * argomenti, NULL se non ne ha; CK_HO_LIST è un anello della lista, a
  * l'argomento e b il resto, NULL in fondo. Così chi percorre a e b vede
- * gli argomenti da sinistra senza una regola sua.
+ * gli argomenti da sinistra senza una regola sua. CK_HO_READ è l'elemento
+ * a[a] dell'array letter (741), CK_HO_STORE l'array che vale quanto a
+ * tranne nel posto b->a, dove vale b->b->a: solo come valore di una
+ * sostituzione, mai dentro una condizione.
  *
  * Warning: se aggiungi un genere di nodo, aggiorna ck_ho_constant(),
- * ck_ho_subst_expr(), ck_ho_defined_expr(), ck_ho_poly(), ck_ho_expr_same(),
- * ck_ho_first_if() e ck_rs_unfold_expr(), e il costo di 220b. */
-typedef enum { CK_HO_NUM, CK_HO_VAR, CK_HO_NEG, CK_HO_ADD, CK_HO_SUB, CK_HO_MUL, CK_HO_POW, CK_HO_DIV, CK_HO_MOD, CK_HO_XOR, CK_HO_CHOICE, CK_HO_APP, CK_HO_LIST } CkHoExprKind;
+ * ck_ho_expr_letters(), ck_ho_subst_expr(), ck_ho_defined_expr(),
+ * ck_ho_poly(), ck_ho_expr_same(), ck_ho_first_if() e ck_rs_unfold_expr(),
+ * e il costo di 220b. */
+typedef enum { CK_HO_NUM, CK_HO_VAR, CK_HO_NEG, CK_HO_ADD, CK_HO_SUB, CK_HO_MUL, CK_HO_POW, CK_HO_DIV, CK_HO_MOD, CK_HO_XOR, CK_HO_CHOICE, CK_HO_APP, CK_HO_LIST, CK_HO_READ, CK_HO_STORE } CkHoExprKind;
 typedef struct CkHoExpr {
     CkHoExprKind kind;
     CkNum value;
@@ -112218,19 +112230,19 @@ typedef struct CkHoExpr {
 } CkHoExpr;
 
 /* L'insieme di una lettera: nessuno (la lettera non c'è), gli interi, i
- * naturali da 0, i naturali da 1. */
-typedef enum { CK_HO_UNSET, CK_HO_Z, CK_HO_N0, CK_HO_N } CkHoSet;
+ * naturali da 0, i naturali da 1, gli array di interi (741). */
+typedef enum { CK_HO_UNSET, CK_HO_Z, CK_HO_N0, CK_HO_N, CK_HO_ARRAY } CkHoSet;
 
 /* Una condizione. CK_HO_CMP è il confronto left relation right; CK_HO_NOT
  * ha l'operando in a; i connettivi binari in a e b. CK_HO_EXISTS (207a) è
- * \exists letter \in set\ (a): solo negli enunciati di 207 e nei teoremi
- * dei figli (206e), mai nei programmi; letter e set valgono solo lì.
+ * \exists letter \in set\ (a), CK_HO_FORALL (741) \forall letter \in
+ * set\ (a); letter e set valgono solo lì.
  *
  * Warning: se aggiungi un genere di condizione, aggiorna ck_ho_not(),
  * ck_ho_simplified(), ck_ho_subst(), ck_ho_defined(), ck_ho_cond_letters(),
  * ck_ho_cond_same(), ck_ho_lift(), ck_ho_normal(), ck_gain_cond() e i
  * costi di 220b. */
-typedef enum { CK_HO_TRUE, CK_HO_FALSE, CK_HO_CMP, CK_HO_NOT, CK_HO_AND, CK_HO_OR, CK_HO_IMPLIES, CK_HO_EXISTS } CkHoCondKind;
+typedef enum { CK_HO_TRUE, CK_HO_FALSE, CK_HO_CMP, CK_HO_NOT, CK_HO_AND, CK_HO_OR, CK_HO_IMPLIES, CK_HO_EXISTS, CK_HO_FORALL } CkHoCondKind;
 typedef enum { CK_HO_EQ, CK_HO_NE, CK_HO_LT, CK_HO_LE, CK_HO_GT, CK_HO_GE } CkHoRelation;
 typedef struct CkHoCond {
     CkHoCondKind kind;
@@ -112242,7 +112254,8 @@ typedef struct CkHoCond {
 } CkHoCond;
 
 /* Un comando del nucleo. CK_HO_ASSIGN: letters[0..count) := values[...]
- * (count 1 per un assegnamento semplice); CK_HO_DECLARE: \mathbf{var}
+ * (count 1 per un assegnamento semplice), o, con index, l'elemento
+ * letters[0][index] := values[0] di un array (741); CK_HO_DECLARE: \mathbf{var}
  * letters[0], number il suo posto tra i \mathbf{var}; CK_HO_SEQ e
  * CK_HO_IF: first e second (il ramo \mathbf{else}, \mathbf{skip} se
  * manca); test la condizione di \mathbf{if}, \mathbf{while},
@@ -112251,24 +112264,26 @@ typedef struct CkHoCond {
  * corpo, number il suo posto tra i cicli. CK_HO_CALL (206h):
  * letters[0..count) := \operatorname{M}(values[0..arguments)), routine il
  * posto di M tra le dichiarazioni, number il posto del primo risultato tra
- * quelli delle chiamate (da 1). */
+ * quelli delle chiamate (da 1), changed quello del primo array che la
+ * chiamata cambia tra quelli che le chiamate cambiano (da 1, 741d). */
 typedef enum { CK_HO_SKIP, CK_HO_ASSIGN, CK_HO_DECLARE, CK_HO_SEQ, CK_HO_IF, CK_HO_WHILE, CK_HO_ASSERT, CK_HO_ASSUME, CK_HO_CALL } CkHoCommandKind;
 typedef struct CkHoCommand {
     CkHoCommandKind kind;
-    int count, number, routine, arguments;
+    int count, number, routine, arguments, changed;
     char letters[CK_HO_SIMULTANEOUS];
     const CkHoExpr *values[CK_HO_SIMULTANEOUS];
     const CkHoCond *test, *invariant;
-    const CkHoExpr *measure;
+    const CkHoExpr *measure, *index;
     const struct CkHoCommand *first, *second;
 } CkHoCommand;
 
 #define CK_HO_ROUTINES 16 /* dichiarazioni di una voce, al più */
 #define CK_HO_ARGS 8      /* parametri, o risultati, di una dichiarazione, al più */
 #define CK_RS_MEASURES 8  /* componenti di una misura di una dichiarazione, al più (740) */
+#define CK_RS_SKOLEMS 16  /* lettere nuove per i quantificatori tolti, al più (741) */
 
 /* Una dichiarazione (206h, 740): un metodo, o un lemma (un metodo senza
- * risultati), senza \mathbf{modifies}, oppure una funzione (function 1).
+ * risultati), oppure una funzione (function 1).
  * name il nome scritto in \operatorname{}; param[0..params) e
  * result[0..results) le sue lettere (del prefisso, distinte; una funzione
  * non ha risultati: il suo valore è la chiamata stessa); requires ed
@@ -112279,16 +112294,28 @@ typedef struct CkHoCommand {
  * Dal grafo delle chiamate (740b): cyclic 1 se si chiama da sé, anche
  * attraverso altre; unfold 1 se è una funzione che nelle condizioni si
  * sostituisce con il corpo (740d). map è il nome della mappa che la
- * rappresenta nei figli, 0 se nessuna (740e). */
+ * rappresenta nei figli, 0 se nessuna (740e). modified[0..modifies) sono i
+ * parametri array di \mathbf{modifies}, che il corpo può cambiare, e
+ * start[i] la lettera del valore di partenza di modified[i] (741d). */
 typedef struct {
     char name[64];
-    int params, results, function, measures, hole, cyclic, unfold;
-    char param[CK_HO_ARGS], result[CK_HO_ARGS];
+    int params, results, function, measures, hole, cyclic, unfold, modifies;
+    char param[CK_HO_ARGS], result[CK_HO_ARGS], modified[CK_HO_ARGS], start[CK_HO_ARGS];
     const struct CkHoCond *requires, *ensures;
     const CkHoCommand *body;
     const CkHoExpr *value, *measure[CK_RS_MEASURES];
     long long map;
 } CkHoRoutine;
+
+/* Una funzione su un array vista dai figli (741e): la funzione routine con
+ * l'array array al posto del suo parametro array è una mappa dei soli
+ * parametri interi, che nei figli si chiama map. */
+#define CK_RS_SPECIALS 32 /* mappe di funzioni sugli array in una voce, al più */
+typedef struct {
+    int routine;
+    char array;
+    long long map;
+} CkRsSpecial;
 
 /* Un arco del grafo delle chiamate (206h, 740b). caller è l'indice del
  * chiamante, -1 per la tripla, name il nome di chi viene chiamato; call il
@@ -112321,7 +112348,17 @@ typedef struct CkHoEdge {
  * reach[a][b] dice se la dichiarazione a chiama b, anche attraverso altre
  * (740b); current è il numero (da 1) della dichiarazione di cui si
  * calcolano le condizioni, 0 per la tripla. hole_routine[k] è il numero
- * (da 1) della dichiarazione in cui sta il ciclo k con un buco. */
+ * (da 1) della dichiarazione in cui sta il ciclo k con un buco. length[a] è
+ * la lettera della lunghezza dell'array a, skolem[0..skolems) le lettere
+ * nuove dei quantificatori tolti dalle condizioni, tutte del certificato;
+ * arrays è 1 se il prefisso dichiara un array; start[k] (da 1) è la
+ * lettera del valore di partenza del parametro numero k, start_of[k], tra
+ * gli starts che le dichiarazioni cambiano, change[k] quella del valore
+ * nuovo dell'array numero k, change_of[k], tra i changes che le chiamate
+ * cambiano (741d);
+ * scope[k] è 1 mentre si legge il corpo di un quantificatore che lega k, e
+ * bound[k] se la voce lega k da qualche parte (741);
+ * special[0..specials) le mappe delle funzioni sugli array (741e). */
 typedef struct {
     CkHoSet set[128];
     char declared[128];
@@ -112338,6 +112375,11 @@ typedef struct {
     unsigned char hole[CK_HO_COUNTED + 1];
     CkHoCommand *hole_loop[CK_HO_COUNTED + 1];
     int hole_routine[CK_HO_COUNTED + 1];
+    char length[128], skolem[CK_RS_SKOLEMS], scope[128], bound[128];
+    int skolems, arrays, starts, changes;
+    char start[CK_HO_COUNTED + 1], start_of[CK_HO_COUNTED + 1], change[CK_HO_COUNTED + 1], change_of[CK_HO_COUNTED + 1];
+    int specials;
+    CkRsSpecial special[CK_RS_SPECIALS];
 } CkHoTriple;
 
 static const CkHoCond ck_ho_true = {CK_HO_TRUE, CK_HO_EQ, NULL, NULL, NULL, NULL, 0, CK_HO_UNSET};
@@ -112372,11 +112414,11 @@ static const CkHoCond *ck_ho_compare(CkHoRelation relation, const CkHoExpr *left
     c->relation = relation, c->left = left, c->right = right;
     return c;
 }
-/* \exists letter \in set\ (body); con un corpo vero o falso, lui (gli
- * insiemi non sono vuoti). */
-static const CkHoCond *ck_ho_exists(char letter, CkHoSet set, const CkHoCond *body) {
+/* Il quantificatore kind, \exists o \forall, di letter in set davanti a
+ * body; con un corpo vero o falso, lui (gli insiemi non sono vuoti). */
+static const CkHoCond *ck_ho_quantifier(CkHoCondKind kind, char letter, CkHoSet set, const CkHoCond *body) {
     if (body->kind == CK_HO_TRUE || body->kind == CK_HO_FALSE) return body;
-    CkHoCond *c = (CkHoCond *)ck_ho_node(CK_HO_EXISTS, body, NULL);
+    CkHoCond *c = (CkHoCond *)ck_ho_node(kind, body, NULL);
     c->letter = letter, c->set = set;
     return c;
 }
@@ -112391,14 +112433,14 @@ static CkHoCommand *ck_ho_command(CkHoCommandKind kind) {
 static void ck_ho_cond_letters(const CkHoCond *c, char *used);
 static void ck_ho_expr_letters(const CkHoExpr *e, char *used) {
     if (!e) return;
-    if (e->kind == CK_HO_VAR) used[(unsigned char)e->letter] = 1;
+    if (e->kind == CK_HO_VAR || e->kind == CK_HO_READ) used[(unsigned char)e->letter] = 1;
     ck_ho_expr_letters(e->a, used);
     ck_ho_expr_letters(e->b, used);
     ck_ho_cond_letters(e->test, used);
 }
 static void ck_ho_cond_letters(const CkHoCond *c, char *used) {
     if (!c) return;
-    if (c->kind == CK_HO_EXISTS) {
+    if (c->kind == CK_HO_EXISTS || c->kind == CK_HO_FORALL) {
         /* Le lettere libere: quella legata non lo è nel corpo. */
         char inside[128] = {0};
         ck_ho_cond_letters(c->a, inside);
@@ -112422,10 +112464,11 @@ static void ck_ho_cond_letters(const CkHoCond *c, char *used) {
  *   voce        := prefisso (dichiarazioni [; tripla] | tripla)
  *   tripla      := apre condizione chiude comando apre condizione chiude
  *   prefisso    := (\forall lettera, ..., lettera \in insieme)+
- *   insieme     := \mathbb{Z} | \mathbb{N}_{0} | \mathbb{N}_0 | \mathbb{N}
+ *   insieme     := \mathbb{Z} | \mathbb{N}_{0} | \mathbb{N}_0 | \mathbb{N} | \mathbb{Z}^{*}
  *   apre/chiude := \{ \} (parziale) o [ ] (totale), le stesse due volte
  *   comando     := semplice (; semplice)*
- *   semplice    := \mathbf{skip} | lettere := espressioni | \mathbf{var} lettera [:= espressione]
+ *   semplice    := \mathbf{skip} | lettere := espressioni | array[espressione] := espressione
+ *                | \mathbf{var} lettera [:= espressione]
  *                | [lettere := | \mathbf{var} lettera :=] \operatorname{M}(argomenti)
  *                | \mathbf{if} condizione \mathbf{then} comando [\mathbf{else} comando] \mathbf{fi}
  *                | \mathbf{while} condizione [\mathbf{invariant} condizione]
@@ -112435,12 +112478,14 @@ static void ck_ho_cond_letters(const CkHoCond *c, char *used) {
  *   disgiunzione:= congiunzione ((\lor | \vee) congiunzione)*
  *   congiunzione:= unaria ((\land | \wedge) unaria)*
  *   unaria      := (\lnot | \neg) unaria | \mathbf{true} | \mathbf{false} | ( condizione ) | confronto
+ *                | (\forall | \exists) lettera, ..., lettera \in \mathbb{Z}\ ( condizione )     (741)
  *   confronto   := espressione relazione espressione (relazione espressione)*
  *   espressione := [-] termine ((+ | -) termine)* | fattore (\operatorname{xor} fattore)+
  *   termine     := fattore ((\cdot | \operatorname{div} | \bmod)? fattore)*
  *   fattore     := atomo [^{cifre} | ^cifra]
  *   atomo       := cifre | lettera | ( espressione ) | \operatorname{old}(parametro)
  *                | \operatorname{F}(argomenti), con F una funzione dichiarata (740)
+ *                | array[espressione] | \operatorname{len}(array)     (741)
  *                | \mathbf{if} condizione \mathbf{then} espressione \mathbf{else} espressione \mathbf{fi}
  *
  * Il segno davanti vale per tutto il termine: -7 \bmod 2 è -(7 \bmod 2).
@@ -112521,6 +112566,8 @@ static char ck_ho_read_letter(CkHoReader *r, int declaring) {
         return 0;
     }
     if (declaring) return letter;
+    if (r->t->scope[(unsigned char)letter]) return letter;
+    if (r->t->set[(unsigned char)letter] == CK_HO_ARRAY) { ck_unsupported("program certificate: an array written alone, without an element, is outside the core"); return 0; }
     if (!r->t->declared[(unsigned char)letter]) { ck_unsupported("program certificate: a letter that the prefix does not declare"); return 0; }
     return letter;
 }
@@ -112528,6 +112575,145 @@ static char ck_ho_read_letter(CkHoReader *r, int declaring) {
 static const CkHoExpr *ck_ho_read_expression(CkHoReader *r);
 static const CkHoCond *ck_ho_read_condition(CkHoReader *r);
 static const CkHoCommand *ck_ho_read_command(CkHoReader *r);
+
+/* -----------------------------------------------------------------------------
+ * 741a. La lettura degli array e dei quantificatori (la teoria sta in testa
+ * al 741, dopo il 740)
+ */
+
+/* Se dopo gli spazi viene un array dichiarato seguito da [, ritorna 1; il
+ * cursore non si muove. */
+static int ck_rs_at_cell(const CkHoReader *r) {
+    CkHoReader look = *r;
+    if (!ck_ho_at_letter(&look)) return 0;
+    char letter = *look.p++;
+    return look.t->set[(unsigned char)letter] == CK_HO_ARRAY && look.p < look.end && *look.p == '[';
+}
+
+/* Legge a[E], dove ck_rs_at_cell() dice 1: l'array in *array; ritorna
+ * l'indice. */
+static const CkHoExpr *ck_rs_read_cell(CkHoReader *r, char *array) {
+    ck_ho_space(r);
+    *array = *r->p;
+    r->p += 2;
+    const CkHoExpr *index = ck_ho_read_expression(r);
+    ck_ho_expect(r, "]");
+    return index;
+}
+
+/* Se viene \operatorname{len} la supera e ritorna 1. Una funzione non si
+ * può chiamare così. */
+static int ck_rs_at_length(CkHoReader *r) {
+    return r->t->program && ck_ho_accept(r, "\\operatorname{len}");
+}
+
+/* (a), dopo \operatorname{len}: la lettera che il certificato dà alla
+ * lunghezza dell'array a. */
+static const CkHoExpr *ck_rs_read_length(CkHoReader *r) {
+    ck_ho_expect(r, "(");
+    char array = ck_status == CK_ACCEPTED && ck_ho_at_letter(r) ? *r->p++ : 0;
+    ck_ho_expect(r, ")");
+    if (ck_status == CK_ACCEPTED && (!array || r->t->set[(unsigned char)array] != CK_HO_ARRAY)) ck_unsupported("program certificate: the length of something other than an array");
+    if (ck_status == CK_ACCEPTED && !r->t->length[(unsigned char)array]) ck_reject("program certificate: an array without a length line");
+    return ck_ho_letter(ck_status == CK_ACCEPTED ? r->t->length[(unsigned char)array] : 'a');
+}
+
+/* e con il valore di partenza al posto di ogni array che la dichiarazione d
+ * cambia (741d): ciò che \operatorname{old}(e) dice in d. */
+static const CkHoExpr *ck_ho_subst_expr(const CkHoExpr *e, int count, const char *letters, const CkHoExpr *const *values);
+static const CkHoExpr *ck_rs_at_start(const CkHoRoutine *d, const CkHoExpr *e) {
+    const CkHoExpr *values[CK_HO_ARGS];
+    for (int i = 0; i < d->modifies; i++) values[i] = ck_ho_letter(d->start[i]);
+    return ck_ho_subst_expr(e, d->modifies, d->modified, values);
+}
+
+/* Ritorna 1 se la dichiarazione routine del lettore (da 1) non può cambiare
+ * la lettera letter: un suo parametro, se non è un array di
+ * \mathbf{modifies}. */
+static int ck_rs_read_only(const CkHoTriple *t, int routine, char letter) {
+    if (!routine) return 0;
+    const CkHoRoutine *d = &t->routine[routine - 1];
+    return memchr(d->param, letter, (size_t)d->params) && !memchr(d->modified, letter, (size_t)d->modifies);
+}
+
+/* L'argomento di una chiamata: un array da solo, o un'espressione. Se
+ * l'argomento e il parametro sono dello stesso genere lo guarda
+ * ck_ho_resolve(). */
+static const CkHoExpr *ck_rs_read_argument(CkHoReader *r) {
+    CkHoReader look = *r;
+    if (r->t->program && ck_ho_at_letter(&look) && r->t->set[(unsigned char)*look.p] == CK_HO_ARRAY) {
+        char array = *look.p++;
+        ck_ho_space(&look);
+        if (look.p < look.end && (*look.p == ',' || *look.p == ')')) {
+            r->p = look.p;
+            return ck_ho_letter(array);
+        }
+    }
+    return ck_ho_read_expression(r);
+}
+
+/* Un parametro di una dichiarazione: una lettera del prefisso, anche un
+ * array. */
+static char ck_rs_read_param(CkHoReader *r) {
+    CkHoReader look = *r;
+    if (r->t->program && ck_ho_at_letter(&look) && r->t->set[(unsigned char)*look.p] == CK_HO_ARRAY) {
+        char array = *look.p++;
+        r->p = look.p;
+        return array;
+    }
+    return ck_ho_read_letter(r, 0);
+}
+
+/* La clausola \mathbf{modifies} della dichiarazione d, dopo la parola:
+ * array tra i suoi parametri, una volta sola ognuno. Prima della
+ * postcondizione e del corpo, che la leggono. */
+static void ck_rs_read_modifies(CkHoReader *r, CkHoRoutine *d) {
+    CkHoTriple *t = r->t;
+    if (d->function || d->ensures->kind != CK_HO_TRUE || d->measures || !t->program) ck_unsupported("program certificate: a modifies clause after the postcondition or the measure, or of a function");
+    do {
+        char array = ck_status == CK_ACCEPTED && ck_ho_at_letter(r) ? *r->p++ : 0;
+        if (ck_status != CK_ACCEPTED) return;
+        if (!array || t->set[(unsigned char)array] != CK_HO_ARRAY || !memchr(d->param, array, (size_t)d->params) || memchr(d->modified, array, (size_t)d->modifies) ||
+            t->starts == CK_HO_COUNTED) {
+            ck_unsupported("program certificate: a modifies clause names something other than array parameters, or one twice");
+            return;
+        }
+        t->start_of[++t->starts] = array;
+        d->modified[d->modifies] = array, d->start[d->modifies++] = t->start[t->starts];
+        if (!t->start[t->starts]) { ck_reject("program certificate: a changed array without a start line"); return; }
+    } while (ck_ho_accept(r, ","));
+}
+
+/* Il quantificatore kind dopo la sua parola: le lettere, nuove, l'insieme
+ * \mathbb{Z} e il corpo tra parentesi. Più lettere sono altrettanti
+ * quantificatori, uno dentro l'altro. */
+static const CkHoCond *ck_rs_read_quantifier(CkHoReader *r, CkHoCondKind kind) {
+    char letters[CK_HO_ARGS];
+    int count = 0;
+    do {
+        char letter = ck_ho_read_letter(r, 1);
+        if (ck_status == CK_ACCEPTED && (count == CK_HO_ARGS || letter == 'e' || r->t->declared[(unsigned char)letter] || r->t->scope[(unsigned char)letter]))
+            ck_unsupported("program certificate: a quantifier binds a declared letter, e, a letter already bound around it, or too many letters");
+        if (ck_status != CK_ACCEPTED) break;
+        letters[count++] = letter;
+        r->t->scope[(unsigned char)letter] = r->t->bound[(unsigned char)letter] = 1;
+    } while (ck_ho_accept(r, ","));
+    ck_ho_expect(r, "\\in");
+    ck_ho_expect(r, "\\mathbb{Z}");
+    ck_ho_expect(r, "(");
+    const CkHoCond *c = ck_status == CK_ACCEPTED ? ck_ho_read_condition(r) : &ck_ho_true;
+    ck_ho_expect(r, ")");
+
+    /* Le lettere escono dalla lettura anche dopo un errore: chi prova una
+     * parentesi come condizione può tornare indietro (ck_ho_read_unary()). */
+    for (int k = count - 1; k >= 0; k--) {
+        r->t->scope[(unsigned char)letters[k]] = 0;
+        CkHoCond *q = (CkHoCond *)ck_ho_node(kind, c, NULL);
+        q->letter = letters[k], q->set = CK_HO_Z;
+        c = q;
+    }
+    return c;
+}
 
 /* -----------------------------------------------------------------------------
  * 740a. Le chiamate di funzione (la teoria sta in testa al 740, dopo il
@@ -112591,7 +112777,7 @@ static const CkHoExpr *ck_rs_read_call(CkHoReader *r, const char *name) {
     ck_ho_expect(r, "(");
     if (ck_status == CK_ACCEPTED && !ck_ho_accept(r, ")")) {
         do {
-            CkHoExpr *link = (CkHoExpr *)ck_ho_expr(CK_HO_LIST, ck_ho_read_expression(r), NULL);
+            CkHoExpr *link = (CkHoExpr *)ck_ho_expr(CK_HO_LIST, ck_rs_read_argument(r), NULL);
             if (last) last->b = link;
             else e->a = link;
             last = link;
@@ -112614,16 +112800,15 @@ static const CkHoExpr *ck_rs_read_call(CkHoReader *r, const char *name) {
  * Un numero con la virgola, un \frac, una chiamata, un buco ? non sono del
  * nucleo. */
 static const CkHoExpr *ck_ho_read_atom(CkHoReader *r) {
-    /* Un parametro scalare non può essere assegnato, neppure con var
-     * o come risultato di una chiamata. Il suo valore è quello d'ingresso. */
+    /* \operatorname{old}(E): gli array che la dichiarazione cambia con il
+     * valore di partenza; le altre lettere come sono, e un parametro scalare
+     * non cambia mai (INSTRUCTION.md, la parte sugli array). */
     if (r->routine && r->t->program && ck_ho_accept(r, "\\operatorname{old}")) {
         const CkHoRoutine *d = &r->t->routine[r->routine - 1];
         ck_ho_expect(r, "(");
-        char x = ck_ho_read_letter(r, 0);
+        const CkHoExpr *e = ck_ho_read_expression(r);
         ck_ho_expect(r, ")");
-        if (!memchr(d->param, x, (size_t)d->params))
-            ck_unsupported("program certificate: old requires an immutable scalar parameter");
-        return ck_ho_letter(x);
+        return ck_status == CK_ACCEPTED ? ck_rs_at_start(d, e) : e;
     }
     char name[64];
     if (ck_rs_at_function(r, name)) return ck_rs_read_call(r, name);
@@ -112653,6 +112838,12 @@ static const CkHoExpr *ck_ho_read_atom(CkHoReader *r) {
         ck_ho_expect(r, ")");
         return e;
     }
+    if (ck_rs_at_length(r)) return ck_rs_read_length(r);
+    if (ck_rs_at_cell(r)) {
+        CkHoExpr *e = (CkHoExpr *)ck_ho_expr(CK_HO_READ, NULL, NULL);
+        e->a = ck_rs_read_cell(r, &e->letter);
+        return e;
+    }
     if (ck_ho_at_letter(r)) return ck_ho_letter(ck_ho_read_letter(r, 0));
     ck_unsupported("program certificate: an expression outside the core (a call, an array, a constant that is not an integer, a hole)");
     return ck_ho_number(ck_num_int(0));
@@ -112678,10 +112869,10 @@ static const CkHoExpr *ck_ho_read_factor(CkHoReader *r) {
     return e;
 }
 
-/* old, dove è ammesso, è un fattore anche dopo un coefficiente. */
+/* old, dove è ammesso, e len sono fattori anche dopo un coefficiente. */
 static int ck_ho_at_old(const CkHoReader *r) {
     CkHoReader look = *r;
-    return r->routine && r->t->program && ck_ho_accept(&look, "\\operatorname{old}");
+    return (r->routine && r->t->program && ck_ho_accept(&look, "\\operatorname{old}")) || ck_rs_at_length(&look);
 }
 
 /* termine := fattore ((\cdot | \operatorname{div} | \bmod)? fattore)*. */
@@ -112947,7 +113138,9 @@ static const CkHoCond *ck_ho_read_unary(CkHoReader *r) {
     if (ck_ho_accept(r, "\\lnot") || ck_ho_accept(r, "\\neg")) return ck_ho_node(CK_HO_NOT, ck_ho_read_unary(r), NULL);
     if (ck_ho_accept(r, "\\mathbf{true}")) return &ck_ho_true;
     if (ck_ho_accept(r, "\\mathbf{false}")) return &ck_ho_false;
-    if (ck_ho_accept(r, "\\forall") || ck_ho_accept(r, "\\exists")) {
+    int every = ck_ho_accept(r, "\\forall");
+    if (every || ck_ho_accept(r, "\\exists")) {
+        if (r->t->program) return ck_rs_read_quantifier(r, every ? CK_HO_FORALL : CK_HO_EXISTS);
         ck_unsupported("program certificate: quantifiers in conditions are outside the core that the checker reads");
         return &ck_ho_false;
     }
@@ -113089,8 +113282,9 @@ static const CkHoCond *ck_ho_read_condition(CkHoReader *r) {
  * negativo al più una volta, alla fine: è finita. L'ordine lessicografico
  * di un numero fisso di ordini ben fondati è ben fondato, e Term dice
  * proprio che la tupla completata scende. Le misure nominano solo i
- * parametri, che i corpi non cambiano: la misura di C, in ogni punto del
- * suo corpo, è quella dell'ingresso.
+ * parametri, che i corpi non cambiano, e gli array che cambiano con il loro
+ * valore di partenza (741d): la misura di C, in ogni punto del suo corpo, è
+ * quella dell'ingresso.
  *
  * IL TEOREMA. Se ogni condizione vale per ogni valore delle lettere e per
  * le mappe F^, ogni dichiarazione con il corpo, da ogni ingresso in cui
@@ -113109,8 +113303,8 @@ static const CkHoCond *ck_ho_read_condition(CkHoReader *r) {
  * cade, con Facts(E_i) vera, e Q[E_i / F] è la postcondizione. ∎
  *
  * LE REGOLE NEI FIGLI. Una condizione che nomina F la dimostra un figlio
- * functions o quotients (capitoli 23, 82, 223): F è una mappa senza regola,
- * e ciò che di F si sa sta nelle sue voci hypothesis. Il teorema del
+ * functions, quotients o witnesses (capitoli 23, 82 e 223, 81): F è una
+ * mappa senza regola, e ciò che di F si sa sta nelle sue voci hypothesis. Il teorema del
  * figlio: l'enunciato vale per ogni scelta delle mappe in cui valgono le
  * ipotesi. Si usa per le mappe F^, e allora ogni ipotesi deve essere vera
  * di F^: deve essere una delle regole
@@ -113143,8 +113337,146 @@ static const CkHoCond *ck_ho_read_condition(CkHoReader *r) {
  *   740b. Il grafo delle chiamate, le componenti
  *   740c. Facts, Needs, Term (nel 206c)
  *   740d. I rami di un corpo, le abbreviazioni
- *   740e. Le regole delle funzioni e il legame di functions e quotients
- *         (dopo il 206e)
+ *   740e. Le regole delle funzioni e il legame di functions, quotients e
+ *         witnesses (dopo il 206e)
+ */
+
+/* -----------------------------------------------------------------------------
+ * 741. GLI ARRAY E I QUANTIFICATORI NEL PROGRAMMA INTERO
+ * -----------------------------------------------------------------------------
+ *
+ * A che cosa serve. "Dopo il ciclo m è il massimo di a" si scrive con un
+ * quantificatore: \forall k \in \mathbb{Z}\ (0 \le k < \operatorname{len}(a)
+ * \implies a[k] \le m). La ricerca, il massimo, la partizione,
+ * l'ordinamento sono tutti così, e il certificato program si fermava al
+ * prefisso, all'insieme \mathbb{Z}^{*}. Qui si aggiungono gli array di
+ * interi letti e scritti una cella per volta, le loro lunghezze, e i
+ * quantificatori sugli interi nelle annotazioni.
+ *
+ * LA SEMANTICA (INSTRUCTION.md 5.8). Un array è una coppia: una successione
+ * infinita di interi a^, da \mathbb{Z} a \mathbb{Z}, e una lunghezza, un
+ * naturale. Un programma legge e scrive solo tra 0 e la lunghezza, e fuori
+ * è un errore; un'annotazione può nominare a[i] per ogni i, e vale a^(i).
+ * Ciò che si dimostra per ogni a^ vale in particolare per l'array vero, che
+ * fuori dai suoi posti ha valori qualsiasi. La lunghezza non cambia, e due
+ * array sono sempre distinti: \mathbb{Z}^{*} è un insieme di valori, non di
+ * indirizzi (i riferimenti restano fuori).
+ *
+ * LE CONDIZIONI, con a[i \mapsto v] l'array che vale v in i e come a
+ * altrove:
+ *
+ *   D(a[i]) = D(i) \land 0 \le i < \operatorname{len}(a)
+ *   pre(a[i] := e, Q) = D(a[i]) \land D(e) \land Q[a[i \mapsto e] / a]
+ *   a[i \mapsto v][k] = \mathbf{if}\ k = i\ \mathbf{then}\ v\ \mathbf{else}\ a[k]\ \mathbf{fi}
+ *   D(\forall k (C)) = D(\exists k (C)) = \forall k (D(C))
+ *
+ * La seconda è la regola dell'assegnamento con l'array intero al posto della
+ * variabile: dopo il comando a^ è proprio a[i \mapsto e], e Q dello stato
+ * dopo è Q con quell'array dello stato prima. Un array si legge solo con un
+ * indice, quindi ogni a[i \mapsto v] sparisce con la terza regola
+ * (ck_rs_element()), e le condizioni parlano solo di letture a[k].
+ *
+ * LA SOSTITUZIONE e le lettere legate. Q[e / x] sotto \forall k cambia
+ * significato se k compare in e. Il lettore rifiuta un quantificatore che
+ * lega una lettera del prefisso o una già legata intorno, e le lettere
+ * nuove del certificato non sono mai legate nella voce: la cattura non può
+ * accadere, e se accadesse la sostituzione risponde NON CONTROLLABILE.
+ *
+ * 741b. I QUANTIFICATORI IN TESTA. Una condizione H_1 \land \ldots \implies
+ * \forall k (C) vale se e solo se, con una lettera nuova s, H_1 \land \ldots
+ * \implies C[s/k] vale per ogni valore delle lettere, s compresa: allo
+ * stesso modo un'ipotesi \exists k (C) è C[s/k]. È la regola con cui
+ * un "sia s qualsiasi" apre una dimostrazione. Le lettere nuove le dà il
+ * certificato (skolem), non compaiono nella voce, e due condizioni diverse
+ * possono riusare le stesse. Un'ipotesi \forall k (C) e una tesi
+ * \exists k (C) restano invece atomi: per sapere che due sono la stessa, la
+ * lettera legata prende un nome fisso, il numero dei quantificatori che le
+ * stanno intorno, e il corpo si scrive in forma normale. Chiavi uguali
+ * sono formule uguali a meno del nome legato, quindi equivalenti; formule
+ * equivalenti possono avere chiavi diverse, e allora il certificato è
+ * respinto, mai accettato per errore. Un \forall si distribuisce sulle
+ * congiunzioni ed esce dalla conclusione di un'implicazione, come fa
+ * main.c, per avere una forma sola.
+ *
+ * NEI FIGLI l'array a è una mappa senza regola, che si chiama con il codice
+ * della sua lettera: (app 97 E) è a[E]. Il teorema di un figlio functions o
+ * quotients vale per ogni mappa, quindi per a^. Le ipotesi \forall del
+ * figlio stanno nel suo enunciato, e si scaricano come le altre.
+ *
+ * 741c. I QUOZIENTI. La ricerca binaria legge a[(l + r) \operatorname{div}
+ * 2]: chi dimostra mette una lettera q al posto del quoziente, con le due
+ * disuguaglianze che lo definiscono. La riga quotient dice al verificatore
+ * qual è il quoziente: rimesso al posto di q nel teorema del figlio, che
+ * vale per ogni intero, quelle disuguaglianze sono la definizione della
+ * divisione euclidea, vere, e si tolgono.
+ *
+ * 741d. I METODI CHE CAMBIANO UN ARRAY. "Scambia due elementi", chiamato
+ * tre volte, ordina tre numeri: chi chiama vede l'array cambiato. Un metodo
+ * M nomina in \mathbf{modifies} i parametri array che il corpo può
+ * scrivere, o passare a chi li cambia; gli altri restano com'erano, e per
+ * questo il lettore rifiuta ogni altra scrittura. Per ognuno di loro, a, si
+ * prende una lettera a_0 che il corpo non cambia mai, il valore di partenza:
+ * \operatorname{old}(E) è E con a_0 al posto di a. La condizione del corpo,
+ *
+ *   P \implies pre(C, Q)[a/a_0],
+ *
+ * dice che da un ingresso in cui a_0 = a il corpo porta a Q; le condizioni
+ * dei cicli valgono per ogni a_0, quindi per quello giusto. Una chiamata
+ * \operatorname{M}(b, ē), con b' una lettera nuova, un array lungo come b:
+ *
+ *   D(ē) ∧ Needs(M, b, ē) ∧ (Q[b'/a, b/a_0, ē/x̄] ⟹ R[b'/b])
+ *
+ * dove R è ciò che deve valere dopo: della chiamata si sa la postcondizione
+ * e nient'altro, e l'array dopo ne è una scelta qualsiasi che la rende vera.
+ * È giusto se b non arriva a M anche per un'altra strada: la stessa lettera
+ * passata per due parametri, uno dei quali cambia, sarebbe letta come due
+ * array e il corpo ne vedrebbe uno solo; la chiamata si rifiuta. Un ciclo
+ * che chiama M cambia b, e la cornice ne tiene conto (ck_ho_assigned()).
+ *
+ * LA MISURA che nomina un elemento, \mathbf{decreases}\ a[0], confronta
+ * gli ingressi delle chiamate: quella di chi chiama si legge in a_0, non
+ * nell'array che il corpo ha già cambiato. Altrimenti a[0] := b[0] + 1;
+ * \operatorname{Ping}(b, a) scenderebbe a ogni chiamata, e un metodo che
+ * non finisce mai sarebbe dimostrato con la postcondizione falsa.
+ *
+ * 741e. LE FUNZIONI SU UN ARRAY. "La somma dei primi n elementi",
+ * \operatorname{Sum}(a, n), è una funzione di un array e di un numero (740),
+ * e il suo contratto e il suo corpo parlano di a e della sua lunghezza. Nei
+ * figli le mappe prendono solo numeri: ma nelle condizioni l'array passato è
+ * sempre una lettera c della voce, o una nuova, e \operatorname{Sum} con c
+ * al suo posto è una funzione del solo n, la mappa Sum_c. Le sue regole
+ * sono quelle di \operatorname{Sum} con c per a e la lunghezza di c per
+ * quella di a: vere, perché Sum_c(n) è per definizione
+ * \operatorname{Sum}(c, n), e questo in ogni stato in cui c ha i suoi
+ * elementi. Nominano la lunghezza di c, una lettera dell'enunciato, e allora
+ * nei figli stanno tra le sue ipotesi, ognuna sotto i suoi \forall: chi
+ * lega il figlio le riconosce e le toglie, e il teorema porta il nome della
+ * funzione di cui ha usato una regola, come per le voci hypothesis. Un \forall
+ * del figlio corre su tutti gli interi, quindi l'insieme di un parametro in
+ * \mathbb{N}_{0} e la precondizione restano tra le premesse della regola:
+ * fuori di lì la funzione vale qualsiasi cosa. Dopo a[i] := e l'argomento è
+ * a[i \mapsto e], che nessuna mappa nomina: legare le due somme chiede
+ * un'induzione, un lemma della voce.
+ *
+ * I TESTIMONI. Una tesi \exists k (C) resta un atomo (741b): la dimostra un
+ * figlio witnesses (capitolo 81), il cui enunciato è la condizione com'è.
+ *
+ * IL CERTIFICATO porta in più, dopo le lettere nuove e prima dei figli:
+ *
+ *     map 1 102 a               nei figli la mappa 102 è la prima
+ *                               dichiarazione, una funzione, con l'array a
+ *     start 1 b                 il valore di partenza del primo parametro
+ *                               array che una dichiarazione cambia
+ *     changed 1 c               il valore nuovo del primo array che una
+ *                               chiamata cambia, nell'ordine di lettura
+ *     length a n                n è la lunghezza dell'array a, un naturale
+ *     skolem 1 s                la prima lettera per i quantificatori tolti
+ *     quotient q 29             nel figlio che segue q sta per il quoziente
+ *     (l + r) \operatorname{div} 2
+ *
+ * Fuori restano gli array scritti interi (a := b, \langle 1, 2 \rangle), le
+ * lunghezze che cambiano, i multinsiemi, i riferimenti e i record: la
+ * risposta è NON CONTROLLABILE.
  */
 
 /* -----------------------------------------------------------------------------
@@ -113152,9 +113484,12 @@ static const CkHoCond *ck_ho_read_condition(CkHoReader *r) {
  */
 
 /* Risolve name tra le firme complete di t e registra in c l'indice del
- * chiamato, in t->result_of[] i suoi risultati, ai posti che c occupa. Una
- * firma assente o incompatibile ferma la verifica. */
-static void ck_ho_resolve(CkHoTriple *t, const char *name, CkHoCommand *c) {
+ * chiamato, in t->result_of[] i suoi risultati, ai posti che c occupa.
+ * caller è il numero (da 1) della dichiarazione che chiama, 0 per la
+ * tripla. Una firma assente o incompatibile ferma la verifica; e così un
+ * array cambiato che chi chiama non può cambiare, o passato anche in un
+ * altro posto (741d). */
+static void ck_ho_resolve(CkHoTriple *t, const char *name, CkHoCommand *c, int caller) {
     int k = 0;
     while (k < t->routines && strcmp(t->routine[k].name, name)) k++;
     if (k == t->routines || t->routine[k].function) { ck_unsupported("program certificate: no such method or lemma"); return; }
@@ -113164,6 +113499,33 @@ static void ck_ho_resolve(CkHoTriple *t, const char *name, CkHoCommand *c) {
     }
     c->routine = k;
     for (int i = 0; i < c->count; i++) t->result_of[c->number + i] = t->routine[k].result[i];
+    const CkHoRoutine *d = &t->routine[k];
+    for (int i = 0; i < c->arguments; i++) {
+        const CkHoExpr *e = c->values[i];
+        int array = e->kind == CK_HO_VAR && t->set[(unsigned char)e->letter] == CK_HO_ARRAY;
+        if (array != (t->set[(unsigned char)d->param[i]] == CK_HO_ARRAY)) ck_unsupported("program certificate: an array passed for a number, or a number for an array");
+        if (!array || !memchr(d->modified, d->param[i], (size_t)d->modifies)) continue;
+        if (ck_rs_read_only(t, caller, e->letter)) ck_unsupported("program certificate: a call changes an array that modifies does not name");
+        for (int j = 0; j < c->arguments; j++)
+            if (j != i && c->values[j]->kind == CK_HO_VAR && c->values[j]->letter == e->letter) ck_unsupported("program certificate: an array that a call changes is passed twice");
+    }
+}
+
+/* Numera in t->change_of[] gli array che le chiamate di c cambiano,
+ * nell'ordine di lettura (741d). */
+static void ck_rs_number_changes(CkHoTriple *t, const CkHoCommand *c) {
+    if (!c || ck_status != CK_ACCEPTED) return;
+    if (c->kind == CK_HO_CALL) {
+        const CkHoRoutine *d = &t->routine[c->routine];
+        ((CkHoCommand *)c)->changed = t->changes + 1;
+        for (int i = 0; i < d->params; i++) {
+            if (!memchr(d->modified, d->param[i], (size_t)d->modifies)) continue;
+            if (t->changes == CK_HO_COUNTED) { ck_unsupported("program certificate: too many arrays changed by calls"); return; }
+            t->change_of[++t->changes] = c->values[i]->letter;
+        }
+    }
+    ck_rs_number_changes(t, c->first);
+    ck_rs_number_changes(t, c->second);
 }
 
 /* Come ck_ho_resolve(), per la chiamata e di una funzione. */
@@ -113174,6 +113536,11 @@ static void ck_rs_resolve(const CkHoTriple *t, const char *name, CkHoExpr *e) {
     if (k == t->routines || !t->routine[k].function) { ck_unsupported("program certificate: no such function"); return; }
     if (arguments != t->routine[k].params) { ck_unsupported("program certificate: a function called with the wrong number of arguments"); return; }
     e->routine = k;
+    int i = 0;
+    for (const CkHoExpr *link = e->a; link; link = link->b, i++) {
+        int array = link->a->kind == CK_HO_VAR && t->set[(unsigned char)link->a->letter] == CK_HO_ARRAY;
+        if (array != (t->set[(unsigned char)t->routine[k].param[i]] == CK_HO_ARRAY)) ck_unsupported("program certificate: an array passed for a number, or a number for an array");
+    }
 }
 
 /* Rilegge le dipendenze dalle chiamate, nei corpi, nei contratti e nelle
@@ -113188,7 +113555,7 @@ static int ck_ho_link_methods(CkHoTriple *t) {
     long long work = ck_eval_limit;
     for (const CkHoEdge *edge = t->calls; edge; edge = edge->next) {
         if (!work--) goto exhausted;
-        if (edge->call) ck_ho_resolve(t, edge->name, edge->call);
+        if (edge->call) ck_ho_resolve(t, edge->name, edge->call, edge->caller + 1);
         else ck_rs_resolve(t, edge->name, edge->value);
         if (ck_status != CK_ACCEPTED) return 0;
         if (edge->caller >= 0) t->reach[edge->caller][edge->call ? edge->call->routine : edge->value->routine] = 1;
@@ -113207,7 +113574,9 @@ static int ck_ho_link_methods(CkHoTriple *t) {
             return 0;
         }
     }
-    return 1;
+    for (int k = 0; k < t->routines; k++) ck_rs_number_changes(t, t->routine[k].body);
+    ck_rs_number_changes(t, t->body);
+    return ck_status == CK_ACCEPTED;
 exhausted:
     ck_unsupported("program certificate: method dependency work exhausted (resource limit: work budget)");
     return 0;
@@ -113237,7 +113606,7 @@ static void ck_ho_read_call(CkHoReader *r, CkHoCommand *c) {
     if (ck_status == CK_ACCEPTED && !ck_ho_accept(r, ")")) {
         do {
             if (c->arguments == CK_HO_ARGS) { ck_unsupported("program certificate: too many arguments"); return; }
-            c->values[c->arguments++] = ck_ho_read_expression(r);
+            c->values[c->arguments++] = ck_rs_read_argument(r);
         } while (ck_status == CK_ACCEPTED && ck_ho_accept(r, ","));
         ck_ho_expect(r, ")");
     }
@@ -113254,7 +113623,7 @@ static void ck_ho_read_call(CkHoReader *r, CkHoCommand *c) {
         edge->call = c;
         edge->next = t->calls;
         t->calls = edge;
-    } else ck_ho_resolve(t, name, c);
+    } else ck_ho_resolve(t, name, c, 0);
 }
 
 /* Una destinazione di assegnamento, chiamata o dichiarazione locale
@@ -113269,7 +113638,7 @@ static char ck_ho_destination(CkHoReader *r) {
     return x;
 }
 
-/* Consuma il prefisso di una chiamata dopo :=. old e il nome di una
+/* Consuma il prefisso di una chiamata dopo :=. old, len e il nome di una
  * funzione introducono invece un fattore aritmetico, che va letto da
  * ck_ho_read_atom(). */
 static int ck_ho_call_start(CkHoReader *r) {
@@ -113341,6 +113710,17 @@ static const CkHoCommand *ck_ho_read_simple(CkHoReader *r) {
         s->first = d, s->second = a;
         return s;
     }
+    if (ck_rs_at_cell(r)) {
+        /* a[E_1] := E_2 (741). */
+        CkHoCommand *c = ck_ho_command(CK_HO_ASSIGN);
+        c->count = 1;
+        c->index = ck_rs_read_cell(r, &c->letters[0]);
+        ck_ho_expect(r, ":=");
+        if (ck_rs_read_only(t, r->routine, c->letters[0]))
+            ck_unsupported("program certificate: a declaration changes an array that modifies does not name");
+        c->values[0] = ck_status == CK_ACCEPTED ? ck_ho_read_expression(r) : ck_ho_number(ck_num_int(0));
+        return c;
+    }
     if (ck_ho_at_letter(r)) {
         CkHoCommand *c = ck_ho_command(CK_HO_ASSIGN);
         do {
@@ -113401,9 +113781,10 @@ static int ck_ho_read_prefix(CkHoReader *r) {
         if (ck_ho_accept(r, "\\mathbb{Z}")) set = CK_HO_Z;
         else if (ck_ho_accept(r, "\\mathbb{N}_{0}") || ck_ho_accept(r, "\\mathbb{N}_0")) set = CK_HO_N0;
         else if (ck_ho_accept(r, "\\mathbb{N}")) set = CK_HO_N;
+        if (t->program && set == CK_HO_Z && (ck_ho_accept(r, "^{*}") || ck_ho_accept(r, "^*"))) set = CK_HO_ARRAY, t->arrays = 1;
         ck_ho_space(r);
         if (set == CK_HO_UNSET || (r->p < r->end && *r->p == '^')) {
-            ck_unsupported("program certificate: a set outside \\mathbb{Z}, \\mathbb{N}_{0}, \\mathbb{N} (arrays, records, binary64 are outside the core)");
+            ck_unsupported("program certificate: a set outside \\mathbb{Z}, \\mathbb{N}_{0}, \\mathbb{N} and arrays of integers (records, references, binary64 are outside the core)");
             return 0;
         }
         for (int k = 0; k < count; k++) t->set[(unsigned char)group[k]] = set;
@@ -113413,20 +113794,24 @@ static int ck_ho_read_prefix(CkHoReader *r) {
 
 /* Le lettere del contratto, della misura e del corpo di d (740): la
  * precondizione, la misura e il corpo di una funzione parlano dei
- * parametri, la postcondizione anche dei risultati. Un'altra lettera, nella
+ * parametri e della loro lunghezza, la postcondizione anche dei risultati e
+ * dei valori di partenza (741d). Un'altra lettera, nella
  * chiamata, sarebbe di chi chiama o di chi è chiamato, e il significato non
  * sarebbe uno solo; e una misura che nomina una lettera che il corpo cambia
  * non sarebbe quella dell'ingresso. */
-static void ck_rs_letters(const CkHoRoutine *d) {
+static void ck_rs_letters(const CkHoTriple *t, const CkHoRoutine *d) {
     char allowed[128] = {0}, used[128] = {0}, ensured[128] = {0};
-    for (int i = 0; i < d->params; i++) allowed[(unsigned char)d->param[i]] = 1;
+    for (int i = 0; i < d->params; i++) {
+        allowed[(unsigned char)d->param[i]] = 1;
+        if (t->set[(unsigned char)d->param[i]] == CK_HO_ARRAY) allowed[(unsigned char)t->length[(unsigned char)d->param[i]]] = 1;
+    }
     ck_ho_cond_letters(d->requires, used);
     for (int i = 0; i < d->measures; i++) ck_ho_expr_letters(d->measure[i], used);
     ck_ho_expr_letters(d->value, used);
     ck_ho_cond_letters(d->ensures, ensured);
     for (int c = 0; c < 128; c++) {
         if (used[c] && !allowed[c]) ck_unsupported("program certificate: a precondition, a measure or a function that names a letter other than the parameters");
-        if (ensured[c] && !allowed[c] && !memchr(d->result, c, (size_t)d->results))
+        if (ensured[c] && !allowed[c] && !memchr(d->result, c, (size_t)d->results) && !memchr(d->start, c, (size_t)d->modifies))
             ck_unsupported("program certificate: a postcondition that names a letter other than the parameters and the results");
     }
 }
@@ -113466,11 +113851,11 @@ static void ck_rs_own_value(CkHoTriple *t, int routine, const CkHoEdge *known) {
  *
  *   (\mathbf{method} | \mathbf{lemma}) \operatorname{M}(lettere) [\mathbf{returns}\ (lettere)] clausole [\mathbf{do}\ C\ \mathbf{od}]
  *   \mathbf{function} \operatorname{F}(lettere) [= espressione] clausole
- *   clausole := (\mathbf{requires}\ P | \mathbf{ensures}\ Q | \mathbf{decreases}\ misura)*
+ *   clausole := (\mathbf{requires}\ P | \mathbf{ensures}\ Q | \mathbf{decreases}\ misura | \mathbf{modifies}\ array, ...)*
  *
  * con il lemma senza risultati; più precondizioni, o postcondizioni, si
- * uniscono con \land. Un \mathbf{modifies} (gli array) non è di ciò che
- * qui si legge. I cicli e i \mathbf{var} dei corpi si contano con quelli
+ * uniscono con \land. Un \mathbf{modifies} sta prima della
+ * postcondizione (741d). I cicli e i \mathbf{var} dei corpi si contano con quelli
  * della tripla, prima. Le chiamate si risolvono dopo
  * (ck_ho_link_methods()): anche quelle dei contratti contano nel grafo, e
  * per questo il lettore sa, in ogni parte, di quale dichiarazione è.
@@ -113502,7 +113887,7 @@ static int ck_ho_read_declarations(CkHoReader *r) {
             ck_ho_expect(r, "(");
             if (ck_status != CK_ACCEPTED || ck_ho_accept(r, ")")) continue;
             do {
-                char letter = ck_ho_read_letter(r, 0);
+                char letter = part ? ck_ho_read_letter(r, 0) : ck_rs_read_param(r);
                 int *count = part ? &d->results : &d->params;
                 char *list = part ? d->result : d->param;
                 if (*count == CK_HO_ARGS || memchr(d->param, letter, (size_t)d->params) || memchr(d->result, letter, (size_t)d->results))
@@ -113532,16 +113917,15 @@ static int ck_ho_read_declarations(CkHoReader *r) {
                 if (!t->program) ck_unsupported("program certificate: a measure of a declaration in the item of a cost");
                 if (ck_ho_accept(r, "?")) d->hole |= 1;
                 else ck_rs_read_measure(r, d);
-            } else if (ck_ho_accept(r, "\\mathbf{modifies}")) {
-                ck_unsupported("program certificate: a method that modifies its arrays is outside what the checker reads");
-            } else break;
+            } else if (ck_ho_accept(r, "\\mathbf{modifies}")) ck_rs_read_modifies(r, d);
+            else break;
         }
         if (ck_status == CK_ACCEPTED && !function && ck_ho_accept(r, "\\mathbf{do}")) {
             d->body = ck_ho_read_command(r);
             ck_ho_expect(r, "\\mathbf{od}");
         }
         r->routine = 0;
-        if (ck_status == CK_ACCEPTED) ck_rs_letters(d);
+        if (ck_status == CK_ACCEPTED) ck_rs_letters(t, d);
         t->routines++;
         ck_ho_space(r);
         if (t->program && r->p == r->end) return ck_status == CK_ACCEPTED;
@@ -113578,11 +113962,14 @@ static int ck_ho_read_triple(CkHoReader *r) {
 /* Legge in *t il prefisso, le dichiarazioni e la tripla di source[0..size).
  * Con le sole dichiarazioni il corpo principale resta NULL. Le chiamate
  * restano da risolvere, dopo i buchi, che possono portarne altre
- * (ck_ho_link_methods()). Ritorna 1 se la voce è tutta nel nucleo;
- * altrimenti ck_status dice perché. */
-static int ck_ho_read_item(const char *source, size_t size, CkHoTriple *t) {
+ * (ck_ho_link_methods()). length[128] dice la lettera della lunghezza di
+ * ogni array, start[] quelle dei valori di partenza (741). Ritorna 1 se la voce è tutta nel nucleo; altrimenti
+ * ck_status dice perché. */
+static int ck_ho_read_item(const char *source, size_t size, const char *length, const char *start, CkHoTriple *t) {
     CkHoReader r = {source, source + size, t, 0, 0, 0};
     memset(t, 0, sizeof *t);
+    memcpy(t->length, length, sizeof t->length);
+    memcpy(t->start, start, sizeof t->start);
     t->program = 1;
     ck_rs_functions(t, source, size);
     if (!ck_ho_read_prefix(&r) || !ck_ho_read_declarations(&r)) return 0;
@@ -113687,7 +114074,7 @@ static int ck_ho_constant(const CkHoExpr *e, __int128 *value) {
     case CK_HO_VAR: case CK_HO_CHOICE: return 0;
     /* Il valore di una funzione, anche in argomenti costanti, lo dicono le
      * sue regole (740e), non questo conto. */
-    case CK_HO_APP: case CK_HO_LIST: return 0;
+    case CK_HO_APP: case CK_HO_LIST: case CK_HO_READ: case CK_HO_STORE: return 0;
     case CK_HO_NEG:
         if (!ck_ho_constant(e->a, &a)) return 0;
         *value = -a;
@@ -113769,7 +114156,8 @@ static const CkHoCond *ck_ho_not(const CkHoCond *c) {
     case CK_HO_AND: return ck_ho_node(CK_HO_OR, ck_ho_not(c->a), ck_ho_not(c->b));
     case CK_HO_OR: return ck_ho_node(CK_HO_AND, ck_ho_not(c->a), ck_ho_not(c->b));
     case CK_HO_IMPLIES: return ck_ho_node(CK_HO_AND, c->a, ck_ho_not(c->b));
-    case CK_HO_EXISTS: return ck_ho_node(CK_HO_NOT, c, NULL);
+    case CK_HO_EXISTS: case CK_HO_FORALL:
+        return ck_ho_quantifier(c->kind == CK_HO_FORALL ? CK_HO_EXISTS : CK_HO_FORALL, c->letter, c->set, ck_ho_not(c->a));
     }
     return c;
 }
@@ -113785,14 +114173,34 @@ static const CkHoCond *ck_ho_simplified(const CkHoCond *c) {
     case CK_HO_AND: return ck_ho_and(ck_ho_simplified(c->a), ck_ho_simplified(c->b));
     case CK_HO_OR: return ck_ho_or(ck_ho_simplified(c->a), ck_ho_simplified(c->b));
     case CK_HO_IMPLIES: return ck_ho_implies(ck_ho_simplified(c->a), ck_ho_simplified(c->b));
-    case CK_HO_EXISTS: return ck_ho_exists(c->letter, c->set, ck_ho_simplified(c->a));
+    case CK_HO_EXISTS: case CK_HO_FORALL: return ck_ho_quantifier(c->kind, c->letter, c->set, ck_ho_simplified(c->a));
     }
     return c;
 }
 
+/* L'elemento index dell'array che vale array (741): a[index] per una
+ * lettera, e per l'array aggiornato in i con v \mathbf{if}\ index = i\
+ * \mathbf{then}\ v\ \mathbf{else} l'elemento di quello di prima. */
+static const CkHoExpr *ck_rs_element(const CkHoExpr *array, const CkHoExpr *index) {
+    if (array->kind == CK_HO_VAR) {
+        CkHoExpr *e = (CkHoExpr *)ck_ho_expr(CK_HO_READ, index, NULL);
+        e->letter = array->letter;
+        return e;
+    }
+    if (array->kind != CK_HO_STORE) { ck_unsupported("program certificate: an array whose elements the checker does not know"); return index; }
+    const CkHoExpr *at = array->b->a, *value = array->b->b->a, *before = ck_rs_element(array->a, index);
+    const CkHoCond *same = ck_ho_cmp(CK_HO_EQ, index, at);
+    if (same->kind == CK_HO_TRUE) return value;
+    if (same->kind == CK_HO_FALSE) return before;
+    CkHoExpr *e = (CkHoExpr *)ck_ho_expr(CK_HO_CHOICE, value, before);
+    e->test = same;
+    return e;
+}
+
 /* e, e c, con le count lettere letters[] sostituite tutte insieme da
- * values[]: un valore sostituito non viene sostituito di nuovo. Nel nucleo
- * non ci sono lettere legate. Un'espressione condizionale la cui
+ * values[]: un valore sostituito non viene sostituito di nuovo. Una lettera
+ * legata non si sostituisce, e un valore non può nominarla: sarebbe
+ * catturata, e la risposta è NON CONTROLLABILE. Un'espressione condizionale la cui
  * condizione diventa vera o falsa è il ramo che sceglie, come in main.c
  * (cs_expr_if()): è il suo valore. */
 static const CkHoCond *ck_ho_subst(const CkHoCond *c, int count, const char *letters, const CkHoExpr *const *values);
@@ -113813,6 +114221,12 @@ static const CkHoExpr *ck_ho_subst_expr(const CkHoExpr *e, int count, const char
         copy->test = test;
         return copy;
     }
+    case CK_HO_READ: {
+        const CkHoExpr *index = ck_ho_subst_expr(e->a, count, letters, values);
+        for (int i = 0; i < count; i++)
+            if (e->letter == letters[i]) return ck_rs_element(values[i], index);
+        return index == e->a ? e : ck_rs_element(ck_ho_letter(e->letter), index);
+    }
     default: {
         const CkHoExpr *a = e->a ? ck_ho_subst_expr(e->a, count, letters, values) : NULL, *b = e->b ? ck_ho_subst_expr(e->b, count, letters, values) : NULL;
         if (a == e->a && b == e->b) return e;
@@ -113830,11 +114244,20 @@ static const CkHoCond *ck_ho_subst(const CkHoCond *c, int count, const char *let
         return a == c->left && b == c->right ? c : ck_ho_cmp(c->relation, a, b);
     }
     case CK_HO_NOT: return ck_ho_not(ck_ho_subst(c->a, count, letters, values));
-    case CK_HO_EXISTS:
-        /* Nei programmi non ce ne sono (207a): niente sostituzioni sotto un
-         * quantificatore, dove una lettera legata potrebbe catturarne una. */
-        ck_unsupported("program certificate: a substitution under a quantifier");
-        return c;
+    case CK_HO_EXISTS: case CK_HO_FORALL: {
+        char kept[128];
+        const CkHoExpr *kept_value[128];
+        int inside = 0;
+        for (int i = 0; i < count && inside < 128; i++) {
+            char used[128] = {0};
+            if (letters[i] == c->letter) continue;
+            ck_ho_expr_letters(values[i], used);
+            if (used[(unsigned char)c->letter]) { ck_unsupported("program certificate: a substitution that a quantifier would capture"); return c; }
+            kept[inside] = letters[i], kept_value[inside++] = values[i];
+        }
+        const CkHoCond *body = ck_ho_subst(c->a, inside, kept, kept_value);
+        return body == c->a ? c : ck_ho_quantifier(c->kind, c->letter, c->set, body);
+    }
     default: {
         const CkHoCond *a = ck_ho_subst(c->a, count, letters, values), *b = ck_ho_subst(c->b, count, letters, values);
         if (a == c->a && b == c->b) return c;
@@ -113843,10 +114266,11 @@ static const CkHoCond *ck_ho_subst(const CkHoCond *c, int count, const char *let
     }
 }
 
-/* T(x, e): la condizione dell'insieme della lettera x per il valore e. */
+/* T(x, e): la condizione dell'insieme della lettera x per il valore e. Il
+ * valore di un array è un array. */
 static const CkHoCond *ck_ho_in_set(const CkHoTriple *t, char x, const CkHoExpr *e) {
     CkHoSet set = t->set[(unsigned char)x];
-    if (set == CK_HO_Z) return &ck_ho_true;
+    if (set == CK_HO_Z || set == CK_HO_ARRAY) return &ck_ho_true;
     return ck_ho_cmp(CK_HO_GE, e, ck_ho_number(ck_num_int(set == CK_HO_N ? 1 : 0)));
 }
 
@@ -113862,6 +114286,33 @@ static int ck_rs_arguments(const CkHoExpr *list, const CkHoExpr **values) {
     return count;
 }
 
+/* L'array da cui viene l'argomento array e: lui, o quello di cui e è un
+ * aggiornamento. La lunghezza è la sua: un aggiornamento non la cambia. */
+static char ck_rs_array_of(const CkHoExpr *e) {
+    while (e->kind == CK_HO_STORE) e = e->a;
+    return e->letter;
+}
+
+/* I legami di una chiamata della dichiarazione d con gli argomenti
+ * arguments[] (741d): ogni parametro con il suo argomento, la lunghezza di
+ * un array con quella dell'array passato, e il valore di partenza di un
+ * array che d cambia con l'argomento stesso. Se after non è NULL,
+ * after[0], after[1], ... sono le lettere dei valori nuovi degli array che
+ * d cambia, nell'ordine dei parametri, al posto dei parametri. Li scrive in
+ * letters[] e values[], che hanno 3 CK_HO_ARGS posti; ritorna quanti sono. */
+static int ck_rs_bindings(const CkHoTriple *t, const CkHoRoutine *d, const CkHoExpr *const *arguments, const char *after, char *letters, const CkHoExpr **values) {
+    int count = 0;
+    for (int i = 0; i < d->params; i++) {
+        char param = d->param[i];
+        const char *changed = memchr(d->modified, param, (size_t)d->modifies);
+        letters[count] = param, values[count++] = changed && after ? ck_ho_letter(*after++) : arguments[i];
+        if (t->set[(unsigned char)param] != CK_HO_ARRAY) continue;
+        letters[count] = t->length[(unsigned char)param], values[count++] = ck_ho_letter(t->length[(unsigned char)ck_rs_array_of(arguments[i])]);
+        if (changed) letters[count] = d->start[changed - d->modified], values[count++] = arguments[i];
+    }
+    return count;
+}
+
 /* Facts(e): le postcondizioni delle chiamate della stessa componente che e
  * calcola di sicuro; una lista di argomenti vale la congiunzione dei suoi.
  * Con gli argomenti al posto dei parametri, \operatorname{F}(parametri)
@@ -113871,20 +114322,27 @@ static const CkHoCond *ck_rs_facts(const CkHoTriple *t, const CkHoExpr *e) {
     const CkHoCond *facts = ck_ho_and(ck_rs_facts(t, e->a), ck_rs_facts(t, e->b));
     if (e->kind != CK_HO_APP || !ck_rs_inside(t, e->routine)) return facts;
     const CkHoRoutine *d = &t->routine[e->routine];
-    const CkHoExpr *values[CK_HO_ARGS];
-    int count = ck_rs_arguments(e->a, values);
-    return ck_ho_and(facts, ck_ho_subst(ck_ho_simplified(d->ensures), count, d->param, values));
+    const CkHoExpr *values[CK_HO_ARGS], *bound[3 * CK_HO_ARGS];
+    char letters[3 * CK_HO_ARGS];
+    ck_rs_arguments(e->a, values);
+    int count = ck_rs_bindings(t, d, values, NULL, letters, bound);
+    return ck_ho_and(facts, ck_ho_subst(ck_ho_simplified(d->ensures), count, letters, bound));
 }
 
 /* Term(D, ā), con D la dichiarazione k e ā gli argomenti values[], dentro
  * quella di cui si calcolano le condizioni: la misura scende (740). Le due
- * misure ci sono: ck_ho_link_methods() non accetta un ciclo senza. */
+ * misure ci sono: ck_ho_link_methods() non accetta un ciclo senza. La
+ * misura di chi chiama è quella dell'ingresso: un array che il corpo ha
+ * già cambiato vi entra con il valore di partenza (741d). */
 static const CkHoCond *ck_rs_term(const CkHoTriple *t, int k, const CkHoExpr *const *values) {
     const CkHoRoutine *caller = &t->routine[t->current - 1], *callee = &t->routine[k];
     const CkHoCond *lower = &ck_ho_false, *equal = &ck_ho_true;
     int common = caller->measures < callee->measures ? caller->measures : callee->measures;
+    char letters[3 * CK_HO_ARGS];
+    const CkHoExpr *bound[3 * CK_HO_ARGS];
+    int count = ck_rs_bindings(t, callee, values, NULL, letters, bound);
     for (int j = 0; j < common; j++) {
-        const CkHoExpr *g = ck_ho_subst_expr(callee->measure[j], callee->params, callee->param, values), *c = caller->measure[j];
+        const CkHoExpr *g = ck_ho_subst_expr(callee->measure[j], count, letters, bound), *c = ck_rs_at_start(caller, caller->measure[j]);
         const CkHoCond *step = ck_ho_and(ck_ho_cmp(CK_HO_LT, g, c), ck_ho_cmp(CK_HO_GE, c, ck_ho_number(ck_num_int(0))));
         lower = ck_ho_or(lower, ck_ho_and(equal, step));
         equal = ck_ho_and(equal, ck_ho_cmp(CK_HO_EQ, g, c));
@@ -113899,7 +114357,10 @@ static const CkHoCond *ck_rs_needs(const CkHoTriple *t, int k, const CkHoExpr *c
     const CkHoRoutine *d = &t->routine[k];
     const CkHoCond *needs = &ck_ho_true;
     for (int i = 0; i < d->params; i++) needs = ck_ho_and(needs, ck_ho_in_set(t, d->param[i], values[i]));
-    needs = ck_ho_and(needs, ck_ho_subst(d->requires, d->params, d->param, values));
+    char letters[3 * CK_HO_ARGS];
+    const CkHoExpr *bound[3 * CK_HO_ARGS];
+    int count = ck_rs_bindings(t, d, values, NULL, letters, bound);
+    needs = ck_ho_and(needs, ck_ho_subst(d->requires, count, letters, bound));
     return ck_rs_inside(t, k) ? ck_ho_and(needs, ck_rs_term(t, k, values)) : needs;
 }
 
@@ -113907,9 +114368,19 @@ static const CkHoCond *ck_rs_needs(const CkHoTriple *t, int k, const CkHoExpr *c
  * la voce le scrive; D(b) si costruisce poi con le regole dei connettivi,
  * dove b entra semplificata, perché è un enunciato. */
 static const CkHoCond *ck_ho_defined(const CkHoTriple *t, const CkHoCond *c);
+static const CkHoCond *ck_ho_defined_expr(const CkHoTriple *t, const CkHoExpr *e);
+
+/* D(index) e 0 \le index < \operatorname{len}(array) (741). */
+static const CkHoCond *ck_rs_inside_array(const CkHoTriple *t, char array, const CkHoExpr *index) {
+    const CkHoCond *low = ck_ho_cmp(CK_HO_LE, ck_ho_number(ck_num_int(0)), index);
+    const CkHoCond *high = ck_ho_cmp(CK_HO_LT, index, ck_ho_letter(t->length[(unsigned char)array]));
+    return ck_ho_and(ck_ho_defined_expr(t, index), ck_ho_implies(ck_rs_facts(t, index), ck_ho_and(low, high)));
+}
+
 static const CkHoCond *ck_ho_defined_expr(const CkHoTriple *t, const CkHoExpr *e) {
     if (!e) return &ck_ho_true;
     switch (e->kind) {
+    case CK_HO_READ: return ck_rs_inside_array(t, e->letter, e->a);
     case CK_HO_NUM: case CK_HO_VAR: return &ck_ho_true;
     case CK_HO_DIV: case CK_HO_MOD: {
         const CkHoCond *facts = ck_ho_and(ck_rs_facts(t, e->a), ck_rs_facts(t, e->b));
@@ -113934,20 +114405,22 @@ static const CkHoCond *ck_ho_defined(const CkHoTriple *t, const CkHoCond *c) {
     case CK_HO_TRUE: case CK_HO_FALSE: return &ck_ho_true;
     case CK_HO_CMP: return ck_ho_and(ck_ho_defined_expr(t, c->left), ck_ho_defined_expr(t, c->right));
     case CK_HO_NOT: return ck_ho_defined(t, c->a);
-    case CK_HO_EXISTS: ck_unsupported("program certificate: a quantifier in a program"); return &ck_ho_true;
+    case CK_HO_EXISTS: case CK_HO_FORALL: return ck_ho_quantifier(CK_HO_FORALL, c->letter, c->set, ck_ho_defined(t, c->a));
     case CK_HO_OR: return ck_ho_and(ck_ho_defined(t, c->a), ck_ho_or(ck_ho_simplified(c->a), ck_ho_defined(t, c->b)));
     default: return ck_ho_and(ck_ho_defined(t, c->a), ck_ho_implies(ck_ho_simplified(c->a), ck_ho_defined(t, c->b)));
     }
 }
 
 /* Segna in assigned[] le lettere che c assegna o dichiara, anche nei rami e
- * nei cicli. */
-static void ck_ho_assigned(const CkHoCommand *c, char *assigned) {
+ * nei cicli, e gli array che una sua chiamata cambia (741d). */
+static void ck_ho_assigned(const CkHoTriple *t, const CkHoCommand *c, char *assigned) {
     if (!c) return;
+    if (c->kind == CK_HO_CALL)
+        for (int i = 0; i < t->routine[c->routine].modifies; i++) assigned[(unsigned char)t->change_of[c->changed + i]] = 1;
     if (c->kind == CK_HO_ASSIGN || c->kind == CK_HO_DECLARE || c->kind == CK_HO_CALL)
         for (int k = 0; k < c->count; k++) assigned[(unsigned char)c->letters[k]] = 1;
-    ck_ho_assigned(c->first, assigned);
-    ck_ho_assigned(c->second, assigned);
+    ck_ho_assigned(t, c->first, assigned);
+    ck_ho_assigned(t, c->second, assigned);
 }
 
 /* La cornice: le parti della congiunzione q che non nominano lettere
@@ -113966,7 +114439,7 @@ static const CkHoCond *ck_ho_invariant(const CkHoTriple *t, const CkHoCommand *c
     const CkHoCond *invariant = c->invariant ? ck_ho_simplified(c->invariant) : &ck_ho_true;
     if (!t->total) return invariant;
     char assigned[128] = {0};
-    ck_ho_assigned(c->first, assigned);
+    ck_ho_assigned(t, c->first, assigned);
     return ck_ho_and(invariant, ck_ho_frame(q, assigned));
 }
 
@@ -113976,6 +114449,13 @@ static const CkHoCond *ck_ho_pre(const CkHoTriple *t, const CkHoCommand *c, cons
     switch (c->kind) {
     case CK_HO_SKIP: return q;
     case CK_HO_ASSIGN: {
+        if (c->index) {
+            /* D(i) ∧ i dentro a ∧ D(e) ∧ Q[a aggiornato in i con e / a] (741). */
+            const CkHoExpr *place = ck_ho_expr(CK_HO_LIST, c->index, ck_ho_expr(CK_HO_LIST, c->values[0], NULL));
+            const CkHoExpr *updated = ck_ho_expr(CK_HO_STORE, ck_ho_letter(c->letters[0]), place);
+            return ck_ho_and(ck_ho_and(ck_rs_inside_array(t, c->letters[0], c->index), ck_ho_defined_expr(t, c->values[0])),
+                             ck_ho_subst(q, 1, c->letters, &updated));
+        }
         const CkHoCond *needed = &ck_ho_true;
         for (int k = 0; k < c->count; k++) needed = ck_ho_and(needed, ck_ho_defined_expr(t, c->values[k]));
         for (int k = 0; k < c->count; k++) needed = ck_ho_and(needed, ck_ho_in_set(t, c->letters[k], c->values[k]));
@@ -114002,21 +114482,23 @@ static const CkHoCond *ck_ho_pre(const CkHoTriple *t, const CkHoCommand *c, cons
          * (Gives(M, ē, ȳ') ⟹ T(x̄, ȳ') ∧ Q[ȳ'/x̄]). */
         const CkHoRoutine *d = &t->routine[c->routine];
         const CkHoCond *defined = &ck_ho_true, *facts = &ck_ho_true, *sets = &ck_ho_true, *gives = &ck_ho_true;
-        char letters[2 * CK_HO_ARGS];
-        const CkHoExpr *values[2 * CK_HO_ARGS], *fresh[CK_HO_ARGS];
+        char letters[4 * CK_HO_ARGS], changed[2 * CK_HO_ARGS];
+        const CkHoExpr *values[4 * CK_HO_ARGS], *fresh[2 * CK_HO_ARGS];
         for (int i = 0; i < c->arguments; i++) {
             defined = ck_ho_and(defined, ck_ho_defined_expr(t, c->values[i]));
             facts = ck_ho_and(facts, ck_rs_facts(t, c->values[i]));
-            letters[i] = d->param[i], values[i] = c->values[i];
         }
-        const CkHoCond *needs = ck_ho_implies(facts, ck_rs_needs(t, c->routine, values));
+        const CkHoCond *needs = ck_ho_implies(facts, ck_rs_needs(t, c->routine, c->values));
+        int bound = ck_rs_bindings(t, d, c->values, t->change + c->changed, letters, values), after = c->count;
         for (int i = 0; i < c->count; i++) {
-            fresh[i] = ck_ho_letter(t->result[c->number + i]);
-            letters[d->params + i] = d->result[i], values[d->params + i] = fresh[i];
+            changed[i] = c->letters[i], fresh[i] = ck_ho_letter(t->result[c->number + i]);
+            letters[bound] = d->result[i], values[bound++] = fresh[i];
             sets = ck_ho_and(sets, ck_ho_in_set(t, c->letters[i], fresh[i]));
         }
-        gives = ck_ho_and(gives, ck_ho_subst(d->ensures, d->params + d->results, letters, values));
-        return ck_ho_and(defined, ck_ho_and(needs, ck_ho_implies(gives, ck_ho_and(sets, ck_ho_subst(q, c->count, c->letters, fresh)))));
+        /* Dopo la chiamata un array che M cambia ha il valore nuovo (741d). */
+        for (int i = 0; i < d->modifies; i++) changed[after] = t->change_of[c->changed + i], fresh[after++] = ck_ho_letter(t->change[c->changed + i]);
+        gives = ck_ho_and(gives, ck_ho_subst(d->ensures, bound, letters, values));
+        return ck_ho_and(defined, ck_ho_and(needs, ck_ho_implies(gives, ck_ho_and(sets, ck_ho_subst(q, after, changed, fresh)))));
     }
     }
     return &ck_ho_false;
@@ -114168,7 +114650,9 @@ static void ck_ho_vc(const CkHoTriple *t, const CkHoCommand *c, const CkHoCond *
  * un'operazione ("d(", "m(" o "x(" con le chiavi dei due operandi) o una
  * chiamata ("f", il posto della funzione, "(" e le chiavi degli argomenti):
  * due chiamate con la stessa chiave hanno argomenti uguali come polinomi,
- * quindi lo stesso valore. La tabella vale per un certificato. */
+ * quindi lo stesso valore. Un elemento di un array ("a", la lettera, "("
+ * e la chiave dell'indice) allo stesso modo. La tabella vale per un
+ * certificato. */
 static _Thread_local const char *ck_ho_atom_key[CK_MAX_VARS];
 static _Thread_local int ck_ho_atom_count;
 
@@ -114282,12 +114766,19 @@ static CkPoly ck_ho_poly(const CkHoExpr *e, int depth) {
     /* I confronti con un'espressione condizionale si portano fuori prima
      * (206g): qui non ne arriva nessuna. */
     case CK_HO_CHOICE: ck_unsupported("program certificate: a conditional expression left inside a comparison"); return zero;
-    case CK_HO_APP: {
+    case CK_HO_APP: case CK_HO_READ: case CK_HO_STORE: {
+        /* Un aggiornamento qui è l'argomento di una funzione (741e): la
+         * chiave dice array, posto e valore, e due chiavi uguali sono lo
+         * stesso array. */
         CkHoText key = {0};
         char head[16];
-        snprintf(head, sizeof head, "f%d(", e->routine);
+        if (e->kind == CK_HO_READ) snprintf(head, sizeof head, "a%c(", e->letter);
+        else if (e->kind == CK_HO_STORE) snprintf(head, sizeof head, "w(");
+        else snprintf(head, sizeof head, "f%d(", e->routine);
         ck_ho_put(&key, head);
-        for (const CkHoExpr *link = e->a; link; link = link->b) ck_ho_put_poly(&key, ck_ho_poly(link->a, depth + 1));
+        if (e->kind != CK_HO_APP) ck_ho_put_poly(&key, ck_ho_poly(e->a, depth + 1));
+        if (e->kind == CK_HO_STORE) ck_ho_put_poly(&key, ck_ho_poly(e->b->a, depth + 1)), ck_ho_put_poly(&key, ck_ho_poly(e->b->b->a, depth + 1));
+        for (const CkHoExpr *link = e->kind == CK_HO_APP ? e->a : NULL; link; link = link->b) ck_ho_put_poly(&key, ck_ho_poly(link->a, depth + 1));
         ck_ho_put(&key, ")");
         int v = ck_status == CK_ACCEPTED ? ck_ho_atom(key.text) : -1;
         free(key.text);
@@ -114315,15 +114806,20 @@ static CkPoly ck_ho_poly(const CkHoExpr *e, int depth) {
             return ck_poly_number(ck_num_make(v, 1));
         }
     }
+    /* E \bmod d, con d un numero diverso da 0, è E - d(E \operatorname{div}
+     * d) (INSTRUCTION.md 4.4): così un resto e il suo quoziente si
+     * confrontano (741c). */
+    int number = e->kind == CK_HO_MOD && ck_ho_integer_constant(b, &y) && y;
     CkHoText key = {0};
-    ck_ho_put(&key, e->kind == CK_HO_DIV ? "d(" : e->kind == CK_HO_MOD ? "m(" : "x(");
+    ck_ho_put(&key, e->kind == CK_HO_DIV || number ? "d(" : e->kind == CK_HO_MOD ? "m(" : "x(");
     ck_ho_put_poly(&key, a);
     ck_ho_put(&key, ",");
     ck_ho_put_poly(&key, b);
     ck_ho_put(&key, ")");
     int v = ck_status == CK_ACCEPTED ? ck_ho_atom(key.text) : -1;
     free(key.text);
-    return v < 0 ? zero : ck_poly_variable(v);
+    if (v < 0) return zero;
+    return number ? ck_poly_add(a, ck_poly_mul(b, ck_poly_variable(v)), 1) : ck_poly_variable(v);
 }
 
 /* Una formula in forma normale (vedi in testa): kind è CK_HO_TRUE,
@@ -114504,6 +115000,7 @@ static int ck_ho_expr_same(const CkHoExpr *a, const CkHoExpr *b) {
     case CK_HO_POW: return a->power == b->power && ck_ho_expr_same(a->a, b->a);
     case CK_HO_CHOICE: return ck_ho_cond_same(a->test, b->test) && ck_ho_expr_same(a->a, b->a) && ck_ho_expr_same(a->b, b->b);
     case CK_HO_APP: return a->routine == b->routine && ck_ho_expr_same(a->a, b->a);
+    case CK_HO_READ: return a->letter == b->letter && ck_ho_expr_same(a->a, b->a);
     default: return ck_ho_expr_same(a->a, b->a) && ck_ho_expr_same(a->b, b->b);
     }
 }
@@ -114511,7 +115008,7 @@ static int ck_ho_cond_same(const CkHoCond *a, const CkHoCond *b) {
     if (a == b) return 1;
     if (!a || !b || a->kind != b->kind) return 0;
     if (a->kind == CK_HO_CMP) return a->relation == b->relation && ck_ho_expr_same(a->left, b->left) && ck_ho_expr_same(a->right, b->right);
-    if (a->kind == CK_HO_EXISTS && (a->letter != b->letter || a->set != b->set)) return 0;
+    if ((a->kind == CK_HO_EXISTS || a->kind == CK_HO_FORALL) && (a->letter != b->letter || a->set != b->set)) return 0;
     return ck_ho_cond_same(a->a, b->a) && ck_ho_cond_same(a->b, b->b);
 }
 
@@ -114533,7 +115030,7 @@ static const CkHoExpr *ck_ho_replace_expr(const CkHoExpr *e, const CkHoExpr *tar
     const CkHoCond *test = e->test ? ck_ho_replace_cond(e->test, target, value) : NULL;
     if (a == e->a && b == e->b && test == e->test) return e;
     CkHoExpr *copy = (CkHoExpr *)ck_ho_expr(e->kind, a, b);
-    copy->power = e->power, copy->routine = e->routine, copy->test = test;
+    copy->power = e->power, copy->routine = e->routine, copy->test = test, copy->letter = e->letter;
     return copy;
 }
 static const CkHoCond *ck_ho_replace_cond(const CkHoCond *c, const CkHoExpr *target, const CkHoExpr *value) {
@@ -114544,7 +115041,14 @@ static const CkHoCond *ck_ho_replace_cond(const CkHoCond *c, const CkHoExpr *tar
     case CK_HO_AND: return ck_ho_and(ck_ho_replace_cond(c->a, target, value), ck_ho_replace_cond(c->b, target, value));
     case CK_HO_OR: return ck_ho_or(ck_ho_replace_cond(c->a, target, value), ck_ho_replace_cond(c->b, target, value));
     case CK_HO_IMPLIES: return ck_ho_implies(ck_ho_replace_cond(c->a, target, value), ck_ho_replace_cond(c->b, target, value));
-    case CK_HO_EXISTS: return ck_ho_exists(c->letter, c->set, ck_ho_replace_cond(c->a, target, value));
+    case CK_HO_EXISTS: case CK_HO_FORALL: {
+        /* Nelle due espressioni la lettera legata qui sarebbe un'altra. */
+        char used[128] = {0};
+        ck_ho_expr_letters(target, used);
+        ck_ho_expr_letters(value, used);
+        if (used[(unsigned char)c->letter]) { ck_unsupported("program certificate: a replacement that a quantifier would capture"); return c; }
+        return ck_ho_quantifier(c->kind, c->letter, c->set, ck_ho_replace_cond(c->a, target, value));
+    }
     }
     return c;
 }
@@ -114569,7 +115073,7 @@ static const CkHoCond *ck_ho_lift(const CkHoCond *c, int depth) {
     case CK_HO_AND: return ck_ho_and(ck_ho_lift(c->a, depth + 1), ck_ho_lift(c->b, depth + 1));
     case CK_HO_OR: return ck_ho_or(ck_ho_lift(c->a, depth + 1), ck_ho_lift(c->b, depth + 1));
     case CK_HO_IMPLIES: return ck_ho_implies(ck_ho_lift(c->a, depth + 1), ck_ho_lift(c->b, depth + 1));
-    case CK_HO_EXISTS: return ck_ho_exists(c->letter, c->set, ck_ho_lift(c->a, depth + 1));
+    case CK_HO_EXISTS: case CK_HO_FORALL: return ck_ho_quantifier(c->kind, c->letter, c->set, ck_ho_lift(c->a, depth + 1));
     }
     return c;
 }
@@ -114578,6 +115082,60 @@ static const CkHoCond *ck_ho_lift(const CkHoCond *c, int depth) {
 static int ck_ho_has_if(const CkHoCond *c) {
     return c->kind == CK_HO_CMP && (ck_ho_first_if(c->left) || ck_ho_first_if(c->right));
 }
+
+/* 741b. I QUANTIFICATORI IN TESTA
+ *
+ * Ritorna 1 se c ha un quantificatore. */
+static int ck_rs_quantified(const CkHoCond *c) {
+    if (!c) return 0;
+    return c->kind == CK_HO_EXISTS || c->kind == CK_HO_FORALL || ck_rs_quantified(c->a) || ck_rs_quantified(c->b);
+}
+
+/* \forall letter \in set\ (c) se letter non è 0, altrimenti before \implies
+ * c, distribuiti sulle congiunzioni di c: \forall k (A \land B) è
+ * (\forall k A) \land (\forall k B), e P \implies (A \land B) è (P \implies A)
+ * \land (P \implies B). P \implies \forall k (B) è \forall k (P \implies B)
+ * se k non è libera in P. */
+static const CkHoCond *ck_rs_spread(char letter, const CkHoCond *before, const CkHoCond *c) {
+    if (c->kind == CK_HO_AND) return ck_ho_and(ck_rs_spread(letter, before, c->a), ck_rs_spread(letter, before, c->b));
+    if (letter) return ck_ho_quantifier(CK_HO_FORALL, letter, CK_HO_Z, c);
+    if (c->kind == CK_HO_FORALL) {
+        char used[128] = {0};
+        ck_ho_cond_letters(before, used);
+        if (!used[(unsigned char)c->letter]) return ck_rs_spread(c->letter, NULL, ck_rs_spread(0, before, c->a));
+    }
+    return ck_ho_implies(before, c);
+}
+
+/* c con i suoi quantificatori nella forma in cui si confrontano (741b): le
+ * espressioni condizionali fuori dai confronti, un insieme diverso da
+ * \mathbb{Z} scritto nel corpo, ogni \forall in testa alla sua parte. Una
+ * condizione senza quantificatori resta com'è. */
+static const CkHoCond *ck_rs_prenex(const CkHoCond *c) {
+    if (ck_status != CK_ACCEPTED || !ck_rs_quantified(c)) return c;
+    switch (c->kind) {
+    case CK_HO_NOT: return ck_rs_prenex(ck_ho_not(c->a));
+    case CK_HO_AND: return ck_ho_and(ck_rs_prenex(c->a), ck_rs_prenex(c->b));
+    case CK_HO_OR: return ck_ho_or(ck_rs_prenex(c->a), ck_rs_prenex(c->b));
+    case CK_HO_IMPLIES: return ck_rs_spread(0, ck_rs_prenex(c->a), ck_rs_prenex(c->b));
+    case CK_HO_EXISTS: case CK_HO_FORALL: {
+        const CkHoCond *body = ck_ho_lift(c->a, 0);
+        if (c->set == CK_HO_N0 || c->set == CK_HO_N) {
+            const CkHoCond *inside = ck_ho_cmp(CK_HO_GE, ck_ho_letter(c->letter), ck_ho_number(ck_num_int(c->set == CK_HO_N)));
+            body = c->kind == CK_HO_FORALL ? ck_ho_implies(inside, body) : ck_ho_and(inside, body);
+        }
+        body = ck_rs_prenex(body);
+        return c->kind == CK_HO_FORALL ? ck_rs_spread(c->letter, NULL, body) : ck_ho_quantifier(CK_HO_EXISTS, c->letter, CK_HO_Z, body);
+    }
+    default: return c;
+    }
+}
+
+/* Quanti quantificatori ci sono intorno a ciò di cui si scrive la forma
+ * normale: la lettera legata vi prende il codice 1, 2, ..., che nessuna
+ * lettera ha, e due formule uguali a meno dei nomi legati hanno la stessa
+ * chiave. */
+static _Thread_local int ck_rs_nested;
 
 /* La forma normale di c, o della sua negazione se positive è 0. */
 static const CkHoForm *ck_ho_normal(const CkHoCond *c, int positive, int depth) {
@@ -114599,15 +115157,19 @@ static const CkHoForm *ck_ho_normal(const CkHoCond *c, int positive, int depth) 
         /* A ⟹ B è ¬A ∨ B, e ¬(A ⟹ B) è A ∧ ¬B. */
         if (positive) return ck_ho_join(CK_HO_OR, ck_ho_normal(c->a, 0, depth + 1), ck_ho_normal(c->b, 1, depth + 1));
         return ck_ho_join(CK_HO_AND, ck_ho_normal(c->a, 1, depth + 1), ck_ho_normal(c->b, 0, depth + 1));
-    case CK_HO_EXISTS: {
-        /* Un "esiste" è un atomo (207a): la sua chiave è la lettera legata,
-         * il suo insieme e la forma normale del corpo, con ! davanti se
-         * negato. Due chiavi uguali sono la stessa formula scritta nella
-         * forma normale, quindi formule equivalenti. */
-        const CkHoForm *body = ck_ho_normal(c->a, 1, depth + 1);
+    case CK_HO_EXISTS: case CK_HO_FORALL: {
+        /* Un quantificatore è un atomo (207a, 741): la sua chiave è il
+         * genere, l'insieme e la forma normale del corpo, con un nome fisso
+         * per la lettera legata. Negato, è l'altro quantificatore con il
+         * corpo negato. Due chiavi uguali sono formule equivalenti. */
+        if (ck_rs_nested == 24) { ck_unsupported("program certificate: quantifiers nested too deep"); return &ck_ho_form_true; }
+        const CkHoExpr *name = ck_ho_letter((char)++ck_rs_nested);
+        const CkHoForm *body = ck_ho_normal(ck_ho_subst(c->a, 1, &c->letter, &name), positive, depth + 1);
+        ck_rs_nested--;
+        if (body->kind == CK_HO_TRUE || body->kind == CK_HO_FALSE) return body;
         CkHoText key = {0};
         char head[16];
-        snprintf(head, sizeof head, "%sX%c%d{", positive ? "" : "!", c->letter, (int)c->set);
+        snprintf(head, sizeof head, "%c%d{", (c->kind == CK_HO_FORALL) == !!positive ? 'A' : 'X', (int)c->set);
         ck_ho_put(&key, head);
         ck_ho_put(&key, body->key);
         ck_ho_put(&key, "}");
@@ -114637,9 +115199,12 @@ typedef struct {
     CkHoSequent *sequent;
 } CkHoSequents;
 
-/* Le ipotesi del sequente che si sta dividendo. */
+/* Le ipotesi del sequente che si sta dividendo; fresh[0..skolems) sono le
+ * lettere nuove per i quantificatori che si tolgono (741b), le prime taken
+ * già usate da queste ipotesi o dalla tesi. */
 typedef struct {
-    int count;
+    int count, skolems, taken;
+    const char *fresh;
     const CkHoForm *item[CK_HO_HYPOTHESES];
 } CkHoHypotheses;
 
@@ -114655,11 +115220,31 @@ static void ck_ho_hypothesis_add(CkHoHypotheses *h, const CkHoForm *f) {
     h->item[h->count++] = f;
 }
 
+/* Il corpo del quantificatore c con la prossima lettera nuova di h al posto
+ * di quella legata (741b). */
+static const CkHoCond *ck_rs_open(CkHoHypotheses *h, const CkHoCond *c) {
+    const CkHoExpr *fresh = ck_ho_letter(h->fresh[h->taken++]);
+    return ck_ho_subst(c->a, 1, &c->letter, &fresh);
+}
+
 /* Aggiunge a h le parti di c (con la negazione se positive è 0) come
  * ipotesi. */
 static void ck_ho_hypotheses(CkHoHypotheses *h, const CkHoCond *c, int positive, int depth) {
     if (ck_status != CK_ACCEPTED) return;
     if (depth > CK_HO_DEPTH) { ck_unsupported("program certificate: a condition nested too deep"); return; }
+    if (ck_rs_quantified(c)) {
+        /* (\exists k B) ∨ A è \exists k (B ∨ A), se A non ha quantificatori
+         * (e allora k non vi compare: è legata, e non dichiarata). */
+        c = ck_rs_prenex(positive ? c : ck_ho_not(c)), positive = 1;
+        if (c->kind == CK_HO_OR && h->taken < h->skolems) {
+            const CkHoCond *found = c->a->kind == CK_HO_EXISTS && !ck_rs_quantified(c->b) ? c->a : c->b->kind == CK_HO_EXISTS && !ck_rs_quantified(c->a) ? c->b : NULL;
+            char used[128] = {0};
+            if (found) ck_ho_cond_letters(found == c->a ? c->b : c->a, used);
+            if (found && !used[(unsigned char)found->letter])
+                c = ck_ho_quantifier(CK_HO_EXISTS, found->letter, found->set, found == c->a ? ck_ho_or(found->a, c->b) : ck_ho_or(c->a, found->a));
+        }
+        if (c->kind == CK_HO_EXISTS && c->set == CK_HO_Z && h->taken < h->skolems) { ck_ho_hypotheses(h, ck_rs_open(h, c), 1, depth + 1); return; }
+    }
     if (c->kind == CK_HO_NOT) { ck_ho_hypotheses(h, c->a, !positive, depth + 1); return; }
     if ((c->kind == CK_HO_AND && positive) || (c->kind == CK_HO_OR && !positive)) {
         ck_ho_hypotheses(h, c->a, positive, depth + 1);
@@ -114696,10 +115281,28 @@ static void ck_ho_sequent_add(CkHoSequents *list, const CkHoHypotheses *h, const
 }
 
 /* Divide c (con la negazione se positive è 0), sotto le ipotesi h, nei
- * suoi sequenti (vedi in testa). h torna com'era. */
+ * suoi sequenti (vedi in testa). h torna com'era. Un \forall della tesi si
+ * apre dopo le ipotesi che gli stanno davanti: le lettere nuove vanno in
+ * quest'ordine, prima agli "esiste" delle ipotesi, e i figli le usano
+ * così. Quando le lettere finiscono il quantificatore resta, nella forma
+ * di 741b. */
 static void ck_ho_split(CkHoSequents *list, CkHoHypotheses *h, const CkHoCond *c, int positive, int vc, int depth) {
     if (ck_status != CK_ACCEPTED) return;
     if (depth > CK_HO_DEPTH) { ck_unsupported("program certificate: a condition nested too deep"); return; }
+    if (!positive && ck_rs_quantified(c)) c = ck_ho_not(c), positive = 1;
+    if (c->kind == CK_HO_FORALL && h->taken < h->skolems) {
+        int taken = h->taken;
+        const CkHoExpr *fresh = ck_ho_letter(h->fresh[taken]);
+        const CkHoCond *inside = ck_ho_cmp(CK_HO_GE, fresh, ck_ho_number(ck_num_int(c->set == CK_HO_N)));
+        const CkHoCond *body = ck_rs_open(h, c);
+        ck_ho_split(list, h, c->set == CK_HO_Z ? body : ck_ho_implies(inside, body), 1, vc, depth + 1);
+        h->taken = taken;
+        return;
+    }
+    if (c->kind != CK_HO_AND && c->kind != CK_HO_IMPLIES && ck_rs_quantified(c)) {
+        c = ck_rs_prenex(c);
+        if (c->kind != CK_HO_AND) { ck_ho_sequent_add(list, h, ck_ho_normal(c, 1, depth + 1), vc); return; }
+    }
     if ((c->kind == CK_HO_TRUE && positive) || (c->kind == CK_HO_FALSE && !positive)) return;
     if (c->kind == CK_HO_NOT) { ck_ho_split(list, h, c->a, !positive, vc, depth + 1); return; }
     if ((c->kind == CK_HO_AND && positive) || (c->kind == CK_HO_OR && !positive)) {
@@ -114713,10 +115316,10 @@ static void ck_ho_split(CkHoSequents *list, CkHoHypotheses *h, const CkHoCond *c
             ck_ho_split(list, h, c->b, 0, vc, depth + 1);
             return;
         }
-        int saved = h->count;
+        int saved = h->count, taken = h->taken;
         ck_ho_hypotheses(h, c->a, 1, depth + 1);
         ck_ho_split(list, h, c->b, 1, vc, depth + 1);
-        h->count = saved;
+        h->count = saved, h->taken = taken;
         return;
     }
     if (ck_ho_has_if(c)) { ck_ho_split(list, h, ck_ho_lift(positive ? c : ck_ho_not(c), depth + 1), 1, vc, depth + 1); return; }
@@ -114760,6 +115363,58 @@ static int ck_ho_trivial(const CkHoSequent *s) {
     for (int i = 0; i < s->hypotheses; i++)
         if (s->hypothesis[i]->kind == CK_HO_FALSE || !strcmp(s->hypothesis[i]->key, s->goal->key)) return 1;
     return 0;
+}
+
+/* -----------------------------------------------------------------------------
+ * 741c. I quozienti al posto di una lettera
+ *
+ * Un figlio può parlare di una lettera q dove la condizione ha un quoziente
+ * E \operatorname{div} d, con d un numero diverso da 0: il suo teorema vale
+ * per ogni intero q, con le ipotesi dq \le E ed E < dq + |d|. Il
+ * certificato scrive, prima del figlio, la riga quotient q n e il testo del
+ * quoziente; il verificatore mette il quoziente al posto della lettera nel
+ * teorema (un caso particolare) e toglie le due ipotesi, che per q = E
+ * \operatorname{div} d sono la definizione della divisione euclidea
+ * (INSTRUCTION.md 4.4).
+ */
+
+#define CK_RS_QUOTIENTS 4 /* lettere di un figlio che stanno per un quoziente, al più */
+
+/* I quozienti di un figlio: letter[i], per i < count, sta per value[i] =
+ * E \operatorname{div} d. value[i] può nominare le lettere prima di lui,
+ * non quelle dopo né sé stessa. */
+typedef struct {
+    int count;
+    char letter[CK_RS_QUOTIENTS];
+    const CkHoExpr *value[CK_RS_QUOTIENTS];
+} CkRsInstance;
+
+/* body con i quozienti di q al posto delle loro lettere, dall'ultimo. */
+static const CkHoCond *ck_rs_instance(const CkRsInstance *q, const CkHoCond *body) {
+    for (int i = q ? q->count - 1 : -1; i >= 0; i--) body = ck_ho_subst(body, 1, &q->letter[i], &q->value[i]);
+    return body;
+}
+
+/* Toglie dai sequenti di list, da first in poi, le ipotesi che sono la
+ * definizione dei quozienti di q. */
+static void ck_rs_drop_definitions(const CkRsInstance *q, CkHoSequents *list, int first) {
+    for (int i = 0; q && i < q->count && ck_status == CK_ACCEPTED; i++) {
+        const CkHoExpr *value = q->value[i];
+        for (int j = i - 1; j >= 0; j--) value = ck_ho_subst_expr(value, 1, &q->letter[j], &q->value[j]);
+        const CkHoExpr *multiple = ck_ho_expr(CK_HO_MUL, value->b, value);
+        __int128 d = 0;
+        ck_ho_integer_constant(ck_ho_poly(value->b, 0), &d);
+        const CkHoExpr *size = d < 0 ? ck_ho_expr(CK_HO_NEG, value->b, NULL) : value->b;
+        const CkHoForm *facts[] = {ck_ho_normal(ck_ho_compare(CK_HO_LE, multiple, value->a), 1, 0),
+                                   ck_ho_normal(ck_ho_compare(CK_HO_LT, value->a, ck_ho_expr(CK_HO_ADD, multiple, size)), 1, 0)};
+        for (int k = first; k < list->count && ck_status == CK_ACCEPTED; k++) {
+            CkHoSequent *s = &list->sequent[k];
+            int kept = 0;
+            for (int h = 0; h < s->hypotheses; h++)
+                if (strcmp(s->hypothesis[h]->key, facts[0]->key) && strcmp(s->hypothesis[h]->key, facts[1]->key)) s->hypothesis[kept++] = s->hypothesis[h];
+            s->hypotheses = kept;
+        }
+    }
 }
 
 /* -----------------------------------------------------------------------------
@@ -114848,19 +115503,32 @@ static char ck_ho_n_letter(CkHoNumbersReader *r) {
 }
 
 /* 740e. Legge (app N E) o (app N E F), con N la mappa di una funzione della
- * voce che ha tanti parametri quanti gli argomenti. */
+ * voce che ha tanti parametri quanti gli argomenti, o quella di una sua
+ * funzione su un array, che ha un parametro in più (741e), o la lettera di
+ * un suo array (741). */
 static const CkHoExpr *ck_ho_n_term(CkHoNumbersReader *r);
 static const CkHoExpr *ck_rs_n_application(CkHoNumbersReader *r) {
     long long name = 0;
     int k = 0;
     ck_ho_n_expect(r, '(');
     if (!ck_ho_n_word(r, "app") || !ck_ho_n_integer(r, &name)) return r->bad = 1, ck_ho_number(ck_num_int(0));
+    if (name < 128 && r->t->set[name] == CK_HO_ARRAY) {
+        /* L'elemento di un array (741). */
+        const CkHoExpr *cell = ck_rs_element(ck_ho_letter((char)name), ck_ho_n_term(r));
+        ck_ho_n_expect(r, ')');
+        return cell;
+    }
     while (k < r->t->routines && (!r->t->routine[k].map || r->t->routine[k].map != name)) k++;
+    int special = 0;
+    while (special < r->t->specials && r->t->special[special].map != name) special++;
+    char array = special < r->t->specials ? r->t->special[special].array : 0;
+    if (array) k = r->t->special[special].routine;
     if (k == r->t->routines) return r->bad = 1, ck_ho_number(ck_num_int(0));
     CkHoExpr *e = (CkHoExpr *)ck_ho_expr(CK_HO_APP, NULL, NULL), *last = NULL;
     e->routine = k;
     for (int i = 0; i < r->t->routine[k].params && !r->bad; i++) {
-        CkHoExpr *link = (CkHoExpr *)ck_ho_expr(CK_HO_LIST, ck_ho_n_term(r), NULL);
+        int passed = r->t->set[(unsigned char)r->t->routine[k].param[i]] == CK_HO_ARRAY;
+        CkHoExpr *link = (CkHoExpr *)ck_ho_expr(CK_HO_LIST, passed ? ck_ho_letter(array) : ck_ho_n_term(r), NULL);
         if (last) last->b = link;
         else e->a = link;
         last = link;
@@ -114914,14 +115582,14 @@ static const CkHoExpr *ck_ho_n_term(CkHoNumbersReader *r) {
 
 /* Una condizione del corpo: i connettivi, i confronti, e (207a) iff, la
  * divisibilità (divides m e: e \bmod m = 0 nel significato delle
- * annotazioni, come nel capitolo 20, dove 0 divide solo 0) e gli "esiste"
+ * annotazioni, come nel capitolo 20, dove 0 divide solo 0), gli "esiste"
  * (exists (var N) (set) C), con l'insieme di una lettera di 206b (gli
- * interi, da 0 o da 1). */
+ * interi, da 0 o da 1), e allo stesso modo i "per ogni" (741). */
 static const CkHoCond *ck_ho_n_condition(CkHoNumbersReader *r) {
     static const struct { const char *word; CkHoCondKind kind; CkHoRelation relation; } words[] = {
         {"and", CK_HO_AND, CK_HO_EQ}, {"or", CK_HO_OR, CK_HO_EQ}, {"implies", CK_HO_IMPLIES, CK_HO_EQ}, {"not", CK_HO_NOT, CK_HO_EQ},
         {"=", CK_HO_CMP, CK_HO_EQ}, {"neq", CK_HO_CMP, CK_HO_NE}, {"less", CK_HO_CMP, CK_HO_LT}, {"lesseq", CK_HO_CMP, CK_HO_LE},
-        {"iff", CK_HO_AND, CK_HO_NE}, {"divides", CK_HO_CMP, CK_HO_GE}, {"exists", CK_HO_EXISTS, CK_HO_EQ}};
+        {"iff", CK_HO_AND, CK_HO_NE}, {"divides", CK_HO_CMP, CK_HO_GE}, {"exists", CK_HO_EXISTS, CK_HO_EQ}, {"forall", CK_HO_FORALL, CK_HO_EQ}};
     if (r->bad || ++r->depth > CK_HO_DEPTH) return r->bad = 1, &ck_ho_true;
     ck_ho_n_expect(r, '(');
     size_t w = 0;
@@ -114934,7 +115602,10 @@ static const CkHoCond *ck_ho_n_condition(CkHoNumbersReader *r) {
     } else if (!strcmp(words[w].word, "iff")) {
         const CkHoCond *a = ck_ho_n_condition(r), *b = ck_ho_n_condition(r);
         c = ck_ho_node(CK_HO_AND, ck_ho_node(CK_HO_IMPLIES, a, b), ck_ho_node(CK_HO_IMPLIES, b, a));
-    } else if (words[w].kind == CK_HO_EXISTS) {
+    } else if (words[w].kind == CK_HO_EXISTS || words[w].kind == CK_HO_FORALL) {
+        /* Il "per ogni" dentro l'enunciato si lega solo nei figli sulle
+         * mappe (741). */
+        if (words[w].kind == CK_HO_FORALL && !r->t) r->bad = 1;
         char letter = ck_ho_n_letter(r);
         CkHoSet set = CK_HO_Z;
         ck_ho_n_expect(r, '(');
@@ -114949,7 +115620,7 @@ static const CkHoCond *ck_ho_n_condition(CkHoNumbersReader *r) {
             else r->bad = 1;
         }
         ck_ho_n_expect(r, ')');
-        CkHoCond *e = (CkHoCond *)ck_ho_node(CK_HO_EXISTS, ck_ho_n_condition(r), NULL);
+        CkHoCond *e = (CkHoCond *)ck_ho_node(words[w].kind, ck_ho_n_condition(r), NULL);
         e->letter = letter, e->set = set;
         c = e;
     } else if (words[w].kind == CK_HO_CMP) {
@@ -115004,19 +115675,21 @@ static int ck_ho_n_statement(const char *text, const CkHoTriple *t, CkHoSets *se
     ck_ho_n_space(&r);
     if (r.bad || (*r.p && *r.p != '\n')) return 0;
 
-    /* Chiuso: ogni lettera del corpo è quantificata. */
+    /* Chiuso: ogni lettera del corpo è quantificata, o è un array, che nel
+     * figlio è una mappa (741). */
     char used[128] = {0};
     ck_ho_cond_letters(*body, used);
     for (int letter = 0; letter < 128; letter++)
-        if (used[letter] && !sets->quantified[letter]) return 0;
+        if (used[letter] && !sets->quantified[letter] && !(t && t->set[letter] == CK_HO_ARRAY)) return 0;
     return ck_status == CK_ACCEPTED;
 }
 
 /* Il legame di un figlio: se child (lungo size byte) è un solo certificato
  * numbers legabile (vedi in testa), aggiunge a list i sequenti del suo
- * enunciato e mette in *sets gli insiemi delle sue lettere; ritorna 1. 0
- * se il figlio non si lega. */
-static int ck_ho_bind_numbers(const char *child, size_t size, CkHoSequents *list, CkHoSets *sets) {
+ * enunciato, con i quozienti di instance (741c; NULL senza) al posto delle
+ * loro lettere, e mette in *sets gli insiemi delle sue lettere; ritorna 1.
+ * 0 se il figlio non si lega. */
+static int ck_ho_bind_numbers(const char *child, size_t size, const CkRsInstance *instance, CkHoSequents *list, CkHoSets *sets) {
     static const char *const allowed[] = {"kind", "statement", "holds", "case", "combine", "product", "positive-product", "positive-square", "positive-weighted-square", "positive-sos", "square",
                                           "period", "class", "exact", "xor-bounds", "residues", "residue", "witness", "term", NULL};
     if (size < 21 || strncmp(child, "certificate numbers\n", 20)) return 0;
@@ -115058,7 +115731,7 @@ static int ck_ho_bind_numbers(const char *child, size_t size, CkHoSequents *list
      * condizioni e si rilegge un enunciato (206c): (A ⟹ 233 < 100) diventa
      * ¬A da tutte e due le parti, e i sequenti si confrontano. Sono
      * equivalenze: il teorema non cambia. */
-    ck_ho_split(list, &h, ck_ho_simplified(body), 1, -1, 0);
+    ck_ho_split(list, &h, ck_ho_simplified(ck_rs_instance(instance, body)), 1, -1, 0);
     return ck_status == CK_ACCEPTED;
 }
 
@@ -115124,7 +115797,7 @@ static const CkHoCond *ck_ho_glue_cond(const CkCpNode *n, int *bad, int depth) {
     *bad = 1;
     return &ck_ho_true;
 }
-static int ck_ho_bind_composed(const char *child, size_t size, CkHoSequents *list, CkHoSets *sets) {
+static int ck_ho_bind_composed(const char *child, size_t size, const CkRsInstance *instance, CkHoSequents *list, CkHoSets *sets) {
     if (size < 22 || strncmp(child, "certificate composed\n", 21)) return 0;
     static const char head[] = "\nversion 1\ngoal ";
     const char *saved = ck_cursor, *version = strstr(child, head);
@@ -115151,7 +115824,7 @@ static int ck_ho_bind_composed(const char *child, size_t size, CkHoSequents *lis
     for (int letter = 0; letter < 128; letter++)
         if (used[letter] && !sets->quantified[letter]) return 0;
     CkHoHypotheses h = {0};
-    ck_ho_split(list, &h, ck_ho_simplified(body), 1, -1, 0);
+    ck_ho_split(list, &h, ck_ho_simplified(ck_rs_instance(instance, body)), 1, -1, 0);
     return ck_status == CK_ACCEPTED;
 }
 
@@ -115214,10 +115887,11 @@ typedef struct {
 /* Un adattatore: se child (lungo size byte) è un certificato che lega,
  * aggiunge a list i sequenti del suo teorema e mette in *sets gli insiemi
  * delle sue lettere; ritorna 1. 0 se non lo lega (e list torna com'era).
+ * instance sono i quozienti che stanno per alcune lettere (741c), o NULL.
  *
  * Warning: una riga nuova chiede il teorema della famiglia scritto nel
  * commento del suo adattatore, e certificati falsi respinti nei test. */
-typedef int (*CkThAdapter)(const char *child, size_t size, CkHoSequents *list, CkHoSets *sets);
+typedef int (*CkThAdapter)(const char *child, size_t size, const CkRsInstance *instance, CkHoSequents *list, CkHoSets *sets);
 static const struct {
     const char *family;
     CkThAdapter bind;
@@ -115227,12 +115901,13 @@ static const struct {
 };
 
 /* Il teorema di child (lungo size byte), con il primo adattatore che lo
- * lega, in *out e con i sequenti in fondo a list; ritorna 1, o 0 se nessuno
- * lo lega. */
-static int ck_th_bind(const char *child, size_t size, CkHoSequents *list, CkThTheorem *out) {
+ * lega, in *out e con i sequenti in fondo a list; instance come in
+ * CkThAdapter. Ritorna 1, o 0 se nessuno lo lega. */
+static int ck_th_bind(const char *child, size_t size, const CkRsInstance *instance, CkHoSequents *list, CkThTheorem *out) {
     for (size_t a = 0; a < sizeof ck_th_adapters / sizeof *ck_th_adapters && ck_status == CK_ACCEPTED; a++) {
         int first = list->count;
-        if (ck_th_adapters[a].bind(child, size, list, &out->domains)) {
+        if (ck_th_adapters[a].bind(child, size, instance, list, &out->domains)) {
+            ck_rs_drop_definitions(instance, list, first);
             out->family = ck_th_adapters[a].family, out->first = first, out->count = list->count - first, out->rules = 0;
             return 1;
         }
@@ -115309,7 +115984,7 @@ static const CkHoExpr *ck_rs_unfold_expr(const CkHoTriple *t, const CkHoExpr *e,
     }
     if (a == e->a && b == e->b && test == e->test) return e;
     CkHoExpr *copy = (CkHoExpr *)ck_ho_expr(e->kind, a, b);
-    copy->power = e->power, copy->routine = e->routine, copy->test = test;
+    copy->power = e->power, copy->routine = e->routine, copy->test = test, copy->letter = e->letter;
     return copy;
 }
 static const CkHoCond *ck_rs_unfold(const CkHoTriple *t, const CkHoCond *c, int depth) {
@@ -115322,7 +115997,7 @@ static const CkHoCond *ck_rs_unfold(const CkHoTriple *t, const CkHoCond *c, int 
     case CK_HO_AND: return ck_ho_and(ck_rs_unfold(t, c->a, depth + 1), ck_rs_unfold(t, c->b, depth + 1));
     case CK_HO_OR: return ck_ho_or(ck_rs_unfold(t, c->a, depth + 1), ck_rs_unfold(t, c->b, depth + 1));
     case CK_HO_IMPLIES: return ck_ho_implies(ck_rs_unfold(t, c->a, depth + 1), ck_rs_unfold(t, c->b, depth + 1));
-    case CK_HO_EXISTS: return ck_ho_exists(c->letter, c->set, ck_rs_unfold(t, c->a, depth + 1));
+    case CK_HO_EXISTS: case CK_HO_FORALL: return ck_ho_quantifier(c->kind, c->letter, c->set, ck_rs_unfold(t, c->a, depth + 1));
     }
     return c;
 }
@@ -115357,10 +116032,10 @@ static void ck_rs_function_conditions(const CkHoTriple *t, int k, CkHoVcList *vc
 }
 
 /* -----------------------------------------------------------------------------
- * 740e. Le regole delle funzioni e il legame di functions e quotients
+ * 740e. Le regole delle funzioni e il legame di functions, quotients e witnesses
  *
- * Il teorema del capitolo 23 (holds), e quello degli 82 e 223: con kind
- * int, l'enunciato S vale per ogni scelta delle mappe, da \mathbb{Z} (o da
+ * Il teorema del capitolo 23 (holds), quello degli 82 e 223 e quello
+ * dell'81: con kind int, l'enunciato S vale per ogni scelta delle mappe, da \mathbb{Z} (o da
  * \mathbb{Z} \times \mathbb{Z}) a \mathbb{Z}, in cui valgono le voci
  * hypothesis. Si lega solo se ogni voce map ha gli insiemi (set): allora le
  * mappe F^ del 740 sono una scelta. Resta da sapere che le ipotesi valgono
@@ -115373,8 +116048,9 @@ static void ck_rs_function_conditions(const CkHoTriple *t, int k, CkHoVcList *vc
  * regole (CkThTheorem.rules), e ck_rs_usable() dice dove si può usare.
  *
  * LE VOCI. Nell'ordine in cui il capitolo 23 e il lettore degli 82 le
- * vogliono, ognuna su una riga: proof (solo quotients), kind int, map,
- * hypothesis, statement, division (solo quotients), holds, poi quelle della
+ * vogliono, ognuna su una riga: proof (non in functions), kind int, map,
+ * hypothesis, statement, division (solo quotients), witness (solo
+ * witnesses), holds, poi quelle della
  * prova, che non cambiano né le ipotesi né l'enunciato. Un'altra parola, o
  * una riga di questa testa scritta in un altro modo, e il figlio non si
  * lega.
@@ -115393,21 +116069,77 @@ static int ck_rs_set_hypotheses(CkHoHypotheses *h, const CkHoSets *sets) {
     return ck_status == CK_ACCEPTED;
 }
 
+/* 741e. Mette in rules le regole della funzione su un array k, con l'array
+ * array al posto del suo parametro: ognuna intera, con i \forall sugli
+ * interi per gli altri parametri e i loro insiemi tra le premesse, perché
+ * nei figli sta tra le ipotesi dell'enunciato. Sono sequenti senza
+ * ipotesi, con vc il posto della funzione. */
+static void ck_rs_special_rules(const CkHoTriple *t, int k, char array, const CkRsBranches *b, CkHoSequents *rules) {
+    const CkHoRoutine *d = &t->routine[k];
+    const CkHoExpr *self = ck_rs_self(t, k), *arguments[CK_HO_ARGS], *bound[3 * CK_HO_ARGS];
+    const CkHoCond *inside = ck_ho_simplified(d->requires);
+    char letters[3 * CK_HO_ARGS];
+    static const CkHoHypotheses none;
+    CkHoHypotheses *h = malloc(sizeof *h);
+    if (!h) { ck_unsupported("program certificate: memory"); return; }
+    *h = none;
+    for (int i = 0; i < d->params; i++) {
+        int passed = t->set[(unsigned char)d->param[i]] == CK_HO_ARRAY;
+        arguments[i] = ck_ho_letter(passed ? array : d->param[i]);
+        inside = ck_ho_and(ck_ho_in_set(t, d->param[i], ck_ho_letter(d->param[i])), inside);
+    }
+    int count = ck_rs_bindings(t, d, arguments, NULL, letters, bound), parts = 1;
+    const CkHoCond *part[CK_HO_HYPOTHESES] = {ck_ho_simplified(d->ensures)};
+    for (int i = 0; i < b->count + parts && ck_status == CK_ACCEPTED; i++) {
+        /* I rami, poi le parti della postcondizione, una regola ognuna. */
+        const CkHoCond *post = i < b->count ? NULL : part[i - b->count];
+        if (post && post->kind == CK_HO_AND && parts + 2 <= CK_HO_HYPOTHESES) { part[parts++] = post->a, part[parts++] = post->b; continue; }
+        const CkHoCond *rule = post ? ck_ho_implies(inside, post) : ck_ho_implies(ck_ho_and(inside, b->path[i]), ck_ho_cmp(CK_HO_EQ, b->value[i], self));
+        rule = ck_ho_subst(ck_rs_unfold(t, rule, 0), count, letters, bound);
+        for (int j = d->params - 1; j >= 0; j--)
+            if (t->set[(unsigned char)d->param[j]] != CK_HO_ARRAY) rule = ck_ho_quantifier(CK_HO_FORALL, d->param[j], CK_HO_Z, rule);
+        ck_ho_split(rules, h, ck_rs_prenex(rule), 1, k, 0);
+    }
+    free(h);
+}
+
+/* Toglie dai sequenti di list, da first in poi, le ipotesi che sono una
+ * regola di una funzione su un array (741e): valgono, e chi usa il teorema
+ * non le deve avere. Aggiunge a *used le funzioni di cui toglie una regola. */
+static void ck_rs_drop_rules(const CkHoSequents *rules, CkHoSequents *list, int first, unsigned *used) {
+    for (int k = first; k < list->count; k++) {
+        CkHoSequent *s = &list->sequent[k];
+        int kept = 0;
+        for (int i = 0; i < s->hypotheses; i++) {
+            int j = 0;
+            while (j < rules->count && (rules->sequent[j].hypotheses || strcmp(rules->sequent[j].goal->key, s->hypothesis[i]->key))) j++;
+            if (j == rules->count) s->hypothesis[kept++] = s->hypothesis[i];
+            else *used |= 1u << rules->sequent[j].vc;
+        }
+        s->hypotheses = kept;
+    }
+}
+
 /* Le regole di ogni funzione della voce che ha una mappa (740), come
  * sequenti di rules, con vc il posto della funzione. */
 static void ck_rs_rules(const CkHoTriple *t, CkHoSequents *rules) {
-    CkHoHypotheses *h = malloc(sizeof *h);
+    CkHoHypotheses *h = calloc(1, sizeof *h);
     CkRsBranches *b = malloc(sizeof *b);
     if (!h || !b) ck_unsupported("program certificate: memory");
     for (int k = 0; k < t->routines && ck_status == CK_ACCEPTED; k++) {
         const CkHoRoutine *d = &t->routine[k];
-        if (!d->map) continue;
+        int special = 0;
+        for (int i = 0; i < t->specials; i++) special |= t->special[i].routine == k;
+        if (!d->map && !special) continue;
+        b->count = 0;
+        if (d->value) ck_rs_branches(b, d->value, &ck_ho_true);
+        for (int i = 0; i < t->specials && ck_status == CK_ACCEPTED; i++)
+            if (t->special[i].routine == k) ck_rs_special_rules(t, k, t->special[i].array, b, rules);
+        if (special) continue;
         const CkHoCond *pre = ck_ho_simplified(d->requires);
         const CkHoExpr *self = ck_rs_self(t, k);
         h->count = 0;
         for (int i = 0; i < d->params; i++) ck_ho_hypotheses(h, ck_ho_in_set(t, d->param[i], ck_ho_letter(d->param[i])), 1, 0);
-        b->count = 0;
-        if (d->value) ck_rs_branches(b, d->value, &ck_ho_true);
         for (int i = 0; i < b->count && ck_status == CK_ACCEPTED; i++)
             ck_ho_split(rules, h, ck_rs_unfold(t, ck_ho_implies(ck_ho_and(pre, b->path[i]), ck_ho_cmp(CK_HO_EQ, b->value[i], self)), 0), 1, k, 0);
         ck_ho_split(rules, h, ck_rs_unfold(t, ck_ho_implies(pre, ck_ho_simplified(d->ensures)), 0), 1, k, 0);
@@ -115422,7 +116154,7 @@ static int ck_rs_hypothesis(const CkHoTriple *t, const char *text, const CkHoSeq
     CkHoSets sets;
     const CkHoCond *body = NULL;
     if (!ck_ho_n_statement(text, t, &sets, &body)) return 0;
-    CkHoHypotheses *h = malloc(sizeof *h);
+    CkHoHypotheses *h = calloc(1, sizeof *h);
     CkHoSequents parts = {0};
     if (!h) { ck_unsupported("program certificate: memory"); return 0; }
     h->count = 0;
@@ -115451,7 +116183,7 @@ static int ck_rs_total_map(const char *line, size_t length) {
 }
 
 /* Ritorna 1 se da at a end, il resto di una voce division, ci sono solo
- * numeri e nessuno è la mappa di una funzione di t. Il 223a respinge un nome
+ * numeri e nessuno è la mappa di una funzione, o un array, di t. Il 223a respinge un nome
  * che una voce map del figlio dichiara già; qui si respinge anche se il
  * figlio non la dichiara: con map 1 2900 e division 2900 2901 la funzione e
  * il quoziente sarebbero la stessa mappa, e le regole della funzione vere
@@ -115463,23 +116195,30 @@ static int ck_rs_division(const CkHoTriple *t, const char *at, const char *end) 
         if (!isdigit((unsigned char)*at)) return 0;
         for (; at < end && isdigit((unsigned char)*at); at++)
             if ((name = name * 10 + (*at - '0')) > 1000000) return 0;
+        if (name < 128 && t->set[name] == CK_HO_ARRAY) return 0;
         for (int k = 0; k < t->routines; k++)
             if (t->routine[k].map && t->routine[k].map == name) return 0;
+        for (int k = 0; k < t->specials; k++)
+            if (t->special[k].map == name) return 0;
     }
     return 1;
 }
 
-/* Il legame di un figlio functions o quotients (vedi in testa): se child
+/* Il legame di un figlio functions, quotients o witnesses (vedi in testa): se child
  * (lungo size byte) si lega, aggiunge a list i sequenti del suo enunciato,
  * scrive in *out il suo teorema e ritorna 1; altrimenti 0. */
-static int ck_rs_bind(const CkHoTriple *t, const char *child, size_t size, const CkHoSequents *rules, CkHoSequents *list, CkThTheorem *out) {
+static int ck_rs_bind(const CkHoTriple *t, const char *child, size_t size, const CkRsInstance *instance, const CkHoSequents *rules, CkHoSequents *list,
+                      CkThTheorem *out) {
     static const char *const steps[] = {"term", "instance", "range", "congruence", "case", "combine", "product", "positive-product", "positive-square",
                                         "positive-weighted-square", "positive-sos", "tree", NULL};
-    static const char functions[] = "certificate functions\n", quotients[] = "certificate quotients\n";
-    int quotient = size > sizeof quotients && !strncmp(child, quotients, sizeof quotients - 1);
-    if (!quotient && (size <= sizeof functions || strncmp(child, functions, sizeof functions - 1))) return 0;
-    const char *statement = NULL, *end = child + size, *line = child + (quotient ? sizeof quotients : sizeof functions) - 1;
-    enum { PROOF, KIND, MAPS, HYPOTHESES, STATEMENT, HOLDS, ENDED } stage = quotient ? PROOF : KIND;
+    static const char *const heads[] = {"certificate functions\n", "certificate quotients\n", "certificate witnesses\n"};
+    static const char *const names[] = {"functions", "quotients", "witnesses"};
+    int family = 0;
+    while (family < 3 && strncmp(child, heads[family], strlen(heads[family]))) family++;
+    if (family == 3 || size <= strlen(heads[family])) return 0;
+    int quotient = family == 1, witness = family == 2;
+    const char *statement = NULL, *end = child + size, *line = child + strlen(heads[family]);
+    enum { PROOF, KIND, MAPS, HYPOTHESES, STATEMENT, HOLDS, ENDED } stage = family ? PROOF : KIND;
     unsigned used = 0;
     while (line < end) {
         const char *next = memchr(line, '\n', (size_t)(end - line));
@@ -115502,6 +116241,8 @@ static int ck_rs_bind(const CkHoTriple *t, const char *child, size_t size, const
             statement = line + word;
         } else if (stage == STATEMENT && quotient && CK_RS_WORD("division")) {
             if (!ck_rs_division(t, line + word, line + length)) return 0;
+        } else if (stage == STATEMENT && witness && CK_RS_WORD("witness")) {
+            /* I testimoni, che servono solo alla prova (81b). */
         } else if (stage == STATEMENT && CK_RS_IS("holds")) stage = HOLDS;
         else if (stage == HOLDS && CK_RS_IS("end")) stage = ENDED;
         else {
@@ -115515,11 +116256,13 @@ static int ck_rs_bind(const CkHoTriple *t, const char *child, size_t size, const
     }
     const CkHoCond *body = NULL;
     if (stage != ENDED || !ck_ho_n_statement(statement, t, &out->domains, &body)) return 0;
-    CkHoHypotheses *h = malloc(sizeof *h);
+    CkHoHypotheses *h = calloc(1, sizeof *h);
     if (!h) { ck_unsupported("program certificate: memory"); return 0; }
     h->count = 0;
-    out->family = quotient ? "quotients" : "functions", out->first = list->count, out->rules = used;
-    ck_ho_split(list, h, ck_ho_simplified(body), 1, -1, 0);
+    out->family = names[family], out->first = list->count, out->rules = used;
+    ck_ho_split(list, h, ck_ho_simplified(ck_rs_instance(instance, body)), 1, -1, 0);
+    ck_rs_drop_definitions(instance, list, out->first);
+    ck_rs_drop_rules(rules, list, out->first, &out->rules);
     out->count = list->count - out->first;
     free(h);
     return ck_status == CK_ACCEPTED;
@@ -115618,17 +116361,23 @@ static void ck_ho_end_line(void) {
 
 /* I figli di un certificato, o di una sua parte (220): count testi sullo
  * heap, text[i] lungo size[i] byte, letti nell'ordine in cui sono
- * scritti; room il posto preso. Il contenitore li libera
- * (ck_ho_children_free()). */
+ * scritti; room il posto preso. quotient[0..quotients) sono le righe
+ * quotient (741c), nell'ordine: nel figlio child la lettera letter sta per
+ * il quoziente scritto in text, sullo heap, lungo size byte. Il
+ * contenitore li libera (ck_ho_children_free()). */
+#define CK_RS_QUOTIENT_LINES 256 /* righe quotient di un certificato, al più (741c) */
 typedef struct {
     int count, room;
     char **text;
     size_t *size;
+    int quotients;
+    struct { int child; char letter; char *text; size_t size; } quotient[CK_RS_QUOTIENT_LINES];
 } CkHoChildren;
 
 /* Libera i testi dei figli e gli elenchi. */
 static void ck_ho_children_free(CkHoChildren *kids) {
     for (int i = 0; i < kids->count; i++) free(kids->text[i]);
+    for (int i = 0; i < kids->quotients; i++) free(kids->quotient[i].text);
     free(kids->text), free(kids->size);
     memset(kids, 0, sizeof *kids);
 }
@@ -115669,34 +116418,66 @@ static int ck_ho_child(CkHoChildren *kids, const char *label) {
     return 1;
 }
 
+/* Ritorna la lettera latina, sola, su cui sta il cursore, e la supera; 0 se
+ * non c'è. */
+static char ck_ho_one_letter(void) {
+    ck_skip();
+    char letter = *ck_cursor;
+    if (!((letter >= 'a' && letter <= 'z') || (letter >= 'A' && letter <= 'Z')) || isalnum((unsigned char)ck_cursor[1])) return 0;
+    ck_cursor++;
+    return letter;
+}
+
+/* Se il cursore sta su una riga quotient L n (741c) la legge per il figlio
+ * che segue, con il testo sulle righe dopo, e ritorna 1; 0 se la riga è
+ * un'altra (il cursore non si muove) o dopo un problema, annotato. */
+static int ck_rs_quotient_line(CkHoChildren *kids) {
+    if (!ck_word("quotient")) return 0;
+    long long bytes = 0;
+    char letter = ck_ho_one_letter();
+    ck_skip();
+    if (!letter || !ck_read_integer(&bytes) || bytes < 1 || (size_t)bytes > CK_HO_BYTES || *ck_cursor != '\n') { ck_reject("program certificate: a quotient line names a letter and a number of bytes"); return 0; }
+    ck_cursor++;
+    if (kids->quotients == CK_RS_QUOTIENT_LINES) { ck_unsupported("program certificate: too many quotient lines"); return 0; }
+    char *text = ck_ho_copy((size_t)bytes);
+    if (!text || *ck_cursor != '\n') { free(text); ck_reject("program certificate: a quotient is truncated or not followed by a new line"); return 0; }
+    ck_cursor++;
+    kids->quotient[kids->quotients].child = kids->count, kids->quotient[kids->quotients].letter = letter;
+    kids->quotient[kids->quotients].text = text, kids->quotient[kids->quotients++].size = (size_t)bytes;
+    return 1;
+}
+
 /* Le lettere nuove scritte dal certificato: declare[k] quella del
  * \mathbf{var} numero k, ghost[k] quella del ciclo numero k, result[k]
  * quella del risultato numero k delle chiamate (206h) (da 1; 0 se non
- * scritta). */
+ * scritta); length[a] la lettera della lunghezza dell'array a e skolem[k]
+ * la lettera numero k per i quantificatori tolti (741); start[k] quella del
+ * valore di partenza del parametro numero k che le dichiarazioni cambiano e
+ * changed[k] quella del valore nuovo dell'array numero k che le chiamate
+ * cambiano (741d). */
 typedef struct {
-    char declare[CK_HO_COUNTED + 1], ghost[CK_HO_COUNTED + 1], result[CK_HO_COUNTED + 1];
+    char declare[CK_HO_COUNTED + 1], ghost[CK_HO_COUNTED + 1], result[CK_HO_COUNTED + 1], start[CK_HO_COUNTED + 1], changed[CK_HO_COUNTED + 1];
+    char length[128], skolem[CK_HO_COUNTED + 1];
 } CkHoNewLetters;
 
-/* Se il cursore sta su una riga declare k L o ghost k L la legge in n e
- * ritorna 1; 0 se la riga è un'altra (il cursore non si muove) o se c'è un
- * problema, annotato. */
+/* Se il cursore sta su una riga declare k L, ghost k L, result k L, skolem
+ * k L, start k L, changed k L o length a L la legge in n e ritorna 1; 0 se la riga è un'altra (il
+ * cursore non si muove) o se c'è un problema, annotato. */
 static int ck_ho_new_letter(CkHoNewLetters *n) {
-    const char *at = ck_cursor;
-    int ghost = ck_word("ghost"), result = !ghost && ck_word("result");
-    if (!ghost && !result && !ck_word("declare")) { ck_cursor = at; return 0; }
+    char *const list[] = {n->declare, n->ghost, n->result, n->skolem, n->start, n->changed, n->length};
+    static const char *const words[] = {"declare", "ghost", "result", "skolem", "start", "changed", "length"};
+    size_t w = 0;
+    while (w < sizeof words / sizeof *words && !ck_word(words[w])) w++;
+    if (w == sizeof words / sizeof *words) return 0;
     long long k = 0;
     ck_skip();
-    if (!ck_read_integer(&k) || k < 1 || k > CK_HO_COUNTED) { ck_reject("program certificate: a declare or ghost line names a number from 1"); return 0; }
-    ck_skip();
-    char letter = *ck_cursor;
-    if (!((letter >= 'a' && letter <= 'z') || (letter >= 'A' && letter <= 'Z')) || isalnum((unsigned char)ck_cursor[1])) {
-        ck_reject("program certificate: a declare or ghost line names one letter");
-        return 0;
-    }
-    ck_cursor++;
-    char *slot = ghost ? &n->ghost[k] : result ? &n->result[k] : &n->declare[k];
-    if (*slot) { ck_reject("program certificate: a declare, ghost or result line is repeated"); return 0; }
-    *slot = letter;
+    if (list[w] == n->length) k = ck_ho_one_letter();
+    else if (!ck_read_integer(&k) || k > CK_HO_COUNTED) k = 0;
+    if (k < 1) { ck_reject("program certificate: a declare, ghost, result, skolem, start or changed line names a number from 1, a length line an array"); return 0; }
+    char letter = ck_ho_one_letter();
+    if (!letter) { ck_reject("program certificate: a declare or ghost line names one letter"); return 0; }
+    if (list[w][k]) { ck_reject("program certificate: a line for a new letter is repeated"); return 0; }
+    list[w][k] = letter;
     ck_ho_end_line();
     return ck_status == CK_ACCEPTED;
 }
@@ -115705,8 +116486,46 @@ static int ck_ho_new_letter(CkHoNewLetters *n) {
  * quadre, una per ciclo, nuove (non dichiarate dal prefisso, non e, non
  * segnate in taken[], dove il chiamante ha già messo le sue) e diverse tra
  * loro; quelle di declare nell'insieme della lettera dichiarata, quelle di
- * ghost negli interi, quelle di result nell'insieme del risultato (206h). Ritorna 1, o 0 dopo aver respinto. */
+ * ghost negli interi, quelle di result nell'insieme del risultato (206h).
+ * Poi quelle del 741: la lunghezza di ogni array del prefisso, e di
+ * nient'altro, in \mathbb{N}_{0}, le skolem, dalla prima senza salti,
+ * negli interi, e un array per ogni valore di partenza e per ogni array
+ * cambiato da una chiamata, con la lunghezza di quello che era (741d);
+ * nessuna è legata da un quantificatore della voce. Ritorna 1, o 0 dopo
+ * aver respinto. */
 static int ck_ho_fresh_letters(CkHoTriple *t, const CkHoNewLetters *n, char *taken) {
+    for (int k = 0; k < 128; k++) taken[k] |= t->bound[k];
+    for (int k = 0; k < 128 + CK_HO_COUNTED; k++) {
+        int skolem = k - 127;
+        char letter = k < 128 ? n->length[k] : n->skolem[skolem];
+        if (k < 128 ? !!letter != (t->set[k] == CK_HO_ARRAY) : letter && t->skolems != skolem - 1) {
+            ck_reject("program certificate: the length lines are not one for each array, or a skolem line is missing");
+            return 0;
+        }
+        if (!letter) continue;
+        if (letter == 'e' || t->declared[(unsigned char)letter] || taken[(unsigned char)letter] || (k >= 128 && t->skolems == CK_RS_SKOLEMS)) {
+            ck_reject("program certificate: the letter of a length or skolem line is declared by the prefix, bound, e, or used twice, or they are too many");
+            return 0;
+        }
+        taken[(unsigned char)letter] = 1;
+        if (k >= 128) t->skolem[t->skolems++] = letter;
+        t->set[(unsigned char)letter] = k < 128 ? CK_HO_N0 : CK_HO_Z;
+    }
+    for (int k = 1; k <= CK_HO_COUNTED; k++) {
+        for (int pass = 0; pass < 2; pass++) {
+            char letter = pass ? n->changed[k] : n->start[k];
+            if (!!letter != (k <= (pass ? t->changes : t->starts))) { ck_reject("program certificate: the start and changed lines are not one for each array that a declaration or a call changes"); return 0; }
+            if (!letter) continue;
+            if (letter == 'e' || t->declared[(unsigned char)letter] || taken[(unsigned char)letter]) {
+                ck_reject("program certificate: the letter of a start or changed line is declared by the prefix, bound, e, or used twice");
+                return 0;
+            }
+            taken[(unsigned char)letter] = 1;
+            if (pass) t->change[k] = letter;
+            t->set[(unsigned char)letter] = CK_HO_ARRAY;
+            t->length[(unsigned char)letter] = t->length[(unsigned char)(pass ? t->change_of[k] : t->start_of[k])];
+        }
+    }
     for (int k = 1; k <= CK_HO_COUNTED; k++) {
         /* I cicli delle dichiarazioni sono tra quadre (206h): con una
          * dichiarazione, ogni ciclo ha la sua lettera fantasma. */
@@ -115763,8 +116582,12 @@ static void ck_ho_obligations(CkHoTriple *t, CkHoVcList *vcs, CkHoSequents *obli
         if (d->value) {
             ck_rs_function_conditions(t, k, vcs);
         } else {
+            /* All'ingresso il valore di partenza di un array è l'array (741d). */
             const CkHoCond *ensured = ck_ho_simplified(d->ensures);
-            ck_ho_vc_add(vcs, CK_HO_VC_PRE, 0, ck_ho_implies(ck_ho_simplified(d->requires), ck_ho_pre(t, d->body, ensured)));
+            const CkHoExpr *now[CK_HO_ARGS];
+            for (int i = 0; i < d->modifies; i++) now[i] = ck_ho_letter(d->modified[i]);
+            ck_ho_vc_add(vcs, CK_HO_VC_PRE, 0,
+                         ck_ho_implies(ck_ho_simplified(d->requires), ck_ho_subst(ck_ho_pre(t, d->body, ensured), d->modifies, d->start, now)));
             ck_ho_vc(t, d->body, ensured, vcs);
         }
         for (int i = first; i < vcs->count; i++) vcs->vc[i].routine = k + 1;
@@ -115781,20 +116604,23 @@ static void ck_ho_obligations(CkHoTriple *t, CkHoVcList *vcs, CkHoSequents *obli
     }
     for (int i = 0; i < vcs->count && t->functions && ck_status == CK_ACCEPTED; i++) vcs->vc[i].formula = ck_rs_unfold(t, vcs->vc[i].formula, 0);
     if (ck_status != CK_ACCEPTED) return;
-    CkHoHypotheses *h = malloc(sizeof *h);
+    CkHoHypotheses *h = calloc(1, sizeof *h);
     if (!h) { ck_unsupported("program certificate: memory"); return; }
-    h->count = 0;
     for (int letter = 0; letter < 128 && ck_status == CK_ACCEPTED; letter++) {
         if (t->set[letter] != CK_HO_N0 && t->set[letter] != CK_HO_N) continue;
         const CkHoCond *inside = ck_ho_compare(CK_HO_GE, ck_ho_letter((char)letter), ck_ho_number(ck_num_int(t->set[letter] == CK_HO_N)));
         ck_ho_hypothesis_add(h, ck_ho_normal(inside, 1, 0));
     }
+    h->fresh = t->skolem, h->skolems = t->skolems;
     for (int i = 0; i < declared && ck_status == CK_ACCEPTED; i++) ck_ho_split(obligations, h, vcs->vc[i].formula, 1, i, 0);
     if (!t->body || ck_status != CK_ACCEPTED) { free(h); return; }
     char assigned[128] = {0};
-    ck_ho_assigned(t->body, assigned);
+    ck_ho_assigned(t, t->body, assigned);
     const CkHoCond *parts[CK_HO_HYPOTHESES];
     int count = 0;
+    /* Le lettere nuove restano per le condizioni: un "esiste" della cornice
+     * resta un'ipotesi com'è. */
+    h->skolems = 0;
     parts[count++] = pre;
     for (int i = 0; i < count && ck_status == CK_ACCEPTED; i++) {
         const CkHoCond *part = parts[i];
@@ -115808,8 +116634,62 @@ static void ck_ho_obligations(CkHoTriple *t, CkHoVcList *vcs, CkHoSequents *obli
         for (int letter = 0; letter < 128 && framed; letter++) framed = !(used[letter] && assigned[letter]);
         if (framed) ck_ho_hypotheses(h, t->functions ? ck_rs_unfold(t, part, 0) : part, 1, 0);
     }
+    h->skolems = t->skolems;
     for (int i = declared; i < vcs->count && ck_status == CK_ACCEPTED; i++) ck_ho_split(obligations, h, vcs->vc[i].formula, 1, i, 0);
     free(h);
+}
+
+/* Legge il testo text[0..size) con il lettore di 206b nella tripla t (con
+ * le lettere che t dichiara): una condizione, o un'espressione, e
+ * nient'altro dopo. routine è la dichiarazione in cui il testo sta (da 1),
+ * 0 per la tripla. Ritornano l'albero, o NULL con ck_status. Li usano i
+ * buchi (206i), il costo (220) e il miglioramento (221). */
+static int ck_ho_text_end(CkHoReader *r) {
+    ck_ho_space(r);
+    if (ck_status == CK_ACCEPTED && r->p != r->end) ck_unsupported("program certificate: text after a condition or an expression");
+    return ck_status == CK_ACCEPTED;
+}
+static const CkHoCond *ck_ho_text_condition(CkHoTriple *t, const char *text, size_t size, int routine) {
+    CkHoReader r = {text, text + size, t, 0, routine, 0};
+    const CkHoCond *c = ck_ho_read_condition(&r);
+    return ck_ho_text_end(&r) ? c : NULL;
+}
+static const CkHoExpr *ck_ho_text_expression(CkHoTriple *t, const char *text, size_t size, int routine) {
+    CkHoReader r = {text, text + size, t, 0, routine, 0};
+    const CkHoExpr *e = ck_ho_read_expression(&r);
+    return ck_ho_text_end(&r) ? e : NULL;
+}
+
+/* I quozienti che le righe quotient danno al figlio child di kids (741c),
+ * in *q: ogni lettera è una skolem della tripla t, una volta sola, e il
+ * testo un quoziente per un numero diverso da 0 che nomina, tra le skolem,
+ * solo quelle prima. Ritorna 1, o 0 con ck_status. */
+static int ck_rs_instances(CkHoTriple *t, const CkHoChildren *kids, int child, CkRsInstance *q) {
+    q->count = 0;
+    for (int i = 0; i < kids->quotients; i++) {
+        if (kids->quotient[i].child != child) continue;
+        char letter = kids->quotient[i].letter;
+        if (q->count == CK_RS_QUOTIENTS || !memchr(t->skolem, letter, (size_t)t->skolems) || memchr(q->letter, letter, (size_t)q->count)) {
+            ck_reject("program certificate: a quotient line names something other than a skolem letter, or one twice");
+            return 0;
+        }
+        /* Il testo può nominare le lettere nuove, che il prefisso non ha. */
+        char declared[128];
+        memcpy(declared, t->declared, sizeof declared);
+        for (int k = 0; k < 128; k++) t->declared[k] |= t->set[k] != CK_HO_UNSET;
+        const CkHoExpr *value = ck_ho_text_expression(t, kids->quotient[i].text, kids->quotient[i].size, 0);
+        memcpy(t->declared, declared, sizeof declared);
+        if (!value) return 0;
+        __int128 d = 0;
+        if (value->kind != CK_HO_DIV || !ck_ho_integer_constant(ck_ho_poly(value->b, 0), &d) || !d) { ck_reject("program certificate: a quotient line with something other than a quotient by a number"); return 0; }
+        char used[128] = {0};
+        ck_ho_expr_letters(value, used);
+        int later = used[(unsigned char)letter];
+        for (int j = 0; j < kids->quotients; j++) later |= j > i && kids->quotient[j].child == child && used[(unsigned char)kids->quotient[j].letter];
+        if (later) { ck_reject("program certificate: a quotient names its own letter, or one that comes after"); return 0; }
+        q->letter[q->count] = letter, q->value[q->count++] = value;
+    }
+    return ck_status == CK_ACCEPTED;
 }
 
 /* Lega i figli kids (206e) e scarica ogni sequente di obligations (206d),
@@ -115818,7 +116698,7 @@ static void ck_ho_obligations(CkHoTriple *t, CkHoVcList *vcs, CkHoSequents *obli
  * si lega (forse dimostrava proprio quello). label nomina il certificato
  * (o la sua parte) nel motivo, scritto in reason[size]. Il risultato è in
  * ck_status. */
-static void ck_ho_discharge(const CkHoTriple *t, const CkHoVcList *vcs, const CkHoSequents *obligations, const CkHoChildren *kids, const char *label,
+static void ck_ho_discharge(CkHoTriple *t, const CkHoVcList *vcs, const CkHoSequents *obligations, const CkHoChildren *kids, const char *label,
                             char *reason, size_t size) {
     CkHoSequents bound = {0}, rules = {0};
     CkThTheorem *theorem = calloc((size_t)kids->count + 1, sizeof *theorem);
@@ -115830,8 +116710,10 @@ static void ck_ho_discharge(const CkHoTriple *t, const CkHoVcList *vcs, const Ck
     if (t->functions) ck_rs_rules(t, &rules);
     for (int i = 0; i < kids->count && ck_status == CK_ACCEPTED; i++) {
         int first = bound.count;
-        if (ck_th_bind(kids->text[i], kids->size[i], &bound, &theorem[i])) continue;
-        if (t->functions && ck_status == CK_ACCEPTED && ck_rs_bind(t, kids->text[i], kids->size[i], &rules, &bound, &theorem[i])) continue;
+        CkRsInstance q;
+        if (!ck_rs_instances(t, kids, i, &q)) break;
+        if (ck_th_bind(kids->text[i], kids->size[i], &q, &bound, &theorem[i])) continue;
+        if ((t->functions || t->arrays) && ck_status == CK_ACCEPTED && ck_rs_bind(t, kids->text[i], kids->size[i], &q, &rules, &bound, &theorem[i])) continue;
         bound.count = first, theorem[i].count = 0;
         unbound++;
     }
@@ -115867,27 +116749,6 @@ done:
  * L'arena riparte a ogni figlio: si chiama per ultimo. */
 static void ck_ho_check_children(const CkHoChildren *kids, long long steps, const char *label, char *reason, size_t size) {
     for (int i = 0; i < kids->count && ck_status == CK_ACCEPTED; i++) ck_ho_check_region(kids->text[i], steps, label, i + 1, reason, size);
-}
-
-/* Legge il testo text[0..size) con il lettore di 206b nella tripla t (con
- * le lettere che t dichiara): una condizione, o un'espressione, e
- * nient'altro dopo. routine è la dichiarazione in cui il testo sta (da 1),
- * 0 per la tripla. Ritornano l'albero, o NULL con ck_status. Li usano i
- * buchi (206i), il costo (220) e il miglioramento (221). */
-static int ck_ho_text_end(CkHoReader *r) {
-    ck_ho_space(r);
-    if (ck_status == CK_ACCEPTED && r->p != r->end) ck_unsupported("program certificate: text after a condition or an expression");
-    return ck_status == CK_ACCEPTED;
-}
-static const CkHoCond *ck_ho_text_condition(CkHoTriple *t, const char *text, size_t size, int routine) {
-    CkHoReader r = {text, text + size, t, 0, routine, 0};
-    const CkHoCond *c = ck_ho_read_condition(&r);
-    return ck_ho_text_end(&r) ? c : NULL;
-}
-static const CkHoExpr *ck_ho_text_expression(CkHoTriple *t, const char *text, size_t size, int routine) {
-    CkHoReader r = {text, text + size, t, 0, routine, 0};
-    const CkHoExpr *e = ck_ho_read_expression(&r);
-    return ck_ho_text_end(&r) ? e : NULL;
 }
 
 /* -----------------------------------------------------------------------------
@@ -115992,7 +116853,7 @@ static int ck_ho_fill_holes(CkHoTriple *t, const CkHoFills *f) {
             d->ensures = ck_rs_both(d->ensures, found);
             ck_rs_own_value(t, k - 1, known);
         }
-        if (d && d->hole) ck_rs_letters(d);
+        if (d && d->hole) ck_rs_letters(t, d);
         if (ck_status != CK_ACCEPTED) return 0;
     }
     return 1;
@@ -116007,34 +116868,73 @@ static int ck_ho_has_holes(const CkHoTriple *t) {
     return 0;
 }
 
-/* Se il cursore sta su una riga map k N la legge in map[k] (740e) e ritorna
- * 1; 0 se la riga è un'altra (il cursore non si muove) o dopo un problema,
- * annotato. */
-static int ck_rs_map_line(long long *map) {
+/* Le righe map del certificato, da controllare quando la voce è letta:
+ * map[k] il nome della mappa della funzione k (740e), special[0..specials)
+ * quelle delle funzioni sugli array (741e), con il posto da 1. */
+typedef struct {
+    long long map[CK_HO_ROUTINES + 1];
+    int specials;
+    CkRsSpecial special[CK_RS_SPECIALS];
+} CkRsMapLines;
+
+/* Se il cursore sta su una riga map k N, o map k N a con a la lettera di un
+ * array, la legge in *lines e ritorna 1; 0 se la riga è un'altra (il
+ * cursore non si muove) o dopo un problema, annotato. */
+static int ck_rs_map_line(CkRsMapLines *lines) {
     if (!ck_word("map")) return 0;
     long long k = 0, name = 0;
     ck_skip();
-    if (!ck_read_integer(&k) || k < 1 || k > CK_HO_ROUTINES || map[k]) { ck_reject("program certificate: a map line names a declaration from 1, once"); return 0; }
+    if (!ck_read_integer(&k) || k < 1 || k > CK_HO_ROUTINES || lines->map[k]) { ck_reject("program certificate: a map line names a declaration from 1, once"); return 0; }
     ck_skip();
     if (!ck_read_integer(&name) || name < 1) { ck_reject("program certificate: a map line gives the name of a map"); return 0; }
-    map[k] = name;
+    while (*ck_cursor == ' ') ck_cursor++;
+    if (*ck_cursor && *ck_cursor != '\n') {
+        char array = ck_ho_one_letter();
+        if (!array || lines->specials == CK_RS_SPECIALS) { ck_reject("program certificate: a map line for an array names one letter, and they are not too many"); return 0; }
+        lines->special[lines->specials++] = (CkRsSpecial){(int)k, array, name};
+    } else lines->map[k] = name;
     ck_ho_end_line();
     return ck_status == CK_ACCEPTED;
 }
 
-/* Dà alle funzioni della voce t le mappe map[] (740e): solo a una funzione,
- * di uno o di due parametri (le mappe del capitolo 23), e ognuna la sua.
- * Ritorna 1, o 0 dopo aver respinto. */
-static int ck_rs_maps(CkHoTriple *t, const long long *map) {
+/* Ritorna 1 se nella voce t, con le mappe date fin qui, il nome name è già
+ * di una funzione o di un array. */
+static int ck_rs_map_taken(const CkHoTriple *t, long long name) {
+    if (name < 128 && t->set[name] == CK_HO_ARRAY) return 1;
+    for (int k = 0; k < t->routines; k++)
+        if (t->routine[k].map == name) return 1;
+    for (int k = 0; k < t->specials; k++)
+        if (t->special[k].map == name) return 1;
+    return 0;
+}
+
+/* Dà alle funzioni della voce t le mappe di lines, dopo le lettere nuove,
+ * che possono essere array: solo a una funzione, con uno o due parametri
+ * interi (le mappe del capitolo 23), ognuna la sua; a una funzione con un
+ * parametro array, uno solo, una per ogni array nominato, una volta sola
+ * (741e). Ritorna 1, o 0 dopo aver respinto. */
+static int ck_rs_maps(CkHoTriple *t, const CkRsMapLines *lines) {
     for (int k = 1; k <= CK_HO_ROUTINES; k++) {
-        if (!map[k]) continue;
-        int alone = 1;
-        for (int j = 1; j < k; j++) alone &= map[j] != map[k];
-        if (k > t->routines || !t->routine[k - 1].function || t->routine[k - 1].params < 1 || t->routine[k - 1].params > 2 || !alone) {
+        if (!lines->map[k]) continue;
+        int fits = k <= t->routines && t->routine[k - 1].function && t->routine[k - 1].params >= 1 && t->routine[k - 1].params <= 2 && !ck_rs_map_taken(t, lines->map[k]);
+        for (int i = 0; fits && i < t->routine[k - 1].params; i++) fits = t->set[(unsigned char)t->routine[k - 1].param[i]] != CK_HO_ARRAY;
+        if (!fits) {
             ck_reject("program certificate: a map line is for a function of one or two parameters, and each has its own map");
             return 0;
         }
-        t->routine[k - 1].map = map[k];
+        t->routine[k - 1].map = lines->map[k];
+    }
+    for (int j = 0; j < lines->specials; j++) {
+        CkRsSpecial m = lines->special[j];
+        int k = --m.routine, arrays = 0, fits = k < t->routines && t->routine[k].function && t->set[(unsigned char)m.array] == CK_HO_ARRAY && !ck_rs_map_taken(t, m.map);
+        for (int i = 0; fits && i < t->routine[k].params; i++) arrays += t->set[(unsigned char)t->routine[k].param[i]] == CK_HO_ARRAY;
+        if (fits) fits = arrays == 1 && t->routine[k].params >= 2 && t->routine[k].params <= 3;
+        for (int i = 0; fits && i < t->specials; i++) fits = t->special[i].routine != k || t->special[i].array != m.array;
+        if (!fits) {
+            ck_reject("program certificate: a map line with an array is for a function of that array and of one or two numbers, and each has its own map");
+            return 0;
+        }
+        t->special[t->specials++] = m;
     }
     return 1;
 }
@@ -116049,8 +116949,8 @@ static CkAnswer ck_program(const char **text, const char **why, long long steps,
     char *source = NULL;
     size_t source_size = 0;
     const char *after = NULL;
-    CkHoNewLetters letters = {{0}, {0}, {0}};
-    long long map[CK_HO_ROUTINES + 1] = {0};
+    CkHoNewLetters letters = {{0}, {0}, {0}, {0}, {0}, {0}, {0}};
+    CkRsMapLines maps = {{0}, 0, {{0, 0, 0}}};
     CkHoChildren kids = {0};
     CkHoFills *fills = calloc(1, sizeof *fills);
     CkHoTriple *t = malloc(sizeof *t);
@@ -116074,8 +116974,8 @@ static CkAnswer ck_program(const char **text, const char **why, long long steps,
     /* Le lettere nuove, i riempimenti dei buchi (206i) e le mappe delle
      * funzioni (740e), poi i figli. */
     while (ck_status == CK_ACCEPTED && (ck_ho_new_letter(&letters) || (ck_status == CK_ACCEPTED && ck_ho_fill(fills)) ||
-                                        (ck_status == CK_ACCEPTED && ck_rs_map_line(map)))) continue;
-    while (ck_status == CK_ACCEPTED && ck_ho_child(&kids, "program certificate")) continue;
+                                        (ck_status == CK_ACCEPTED && ck_rs_map_line(&maps)))) continue;
+    while (ck_status == CK_ACCEPTED && (ck_rs_quotient_line(&kids) || (ck_status == CK_ACCEPTED && ck_ho_child(&kids, "program certificate")))) continue;
     if (ck_status != CK_ACCEPTED) goto done;
     if (!ck_word("end")) { ck_reject("program certificate: child-bytes or end expected"); goto done; }
     ck_skip();
@@ -116088,8 +116988,8 @@ static CkAnswer ck_program(const char **text, const char **why, long long steps,
      * nuove, le condizioni, lo scarico (206c-206e, 740e); poi i figli, e da
      * lì l'arena non serve più. */
     char taken[128] = {0};
-    if (!ck_ho_read_item(source, source_size, t) || !ck_ho_fill_holes(t, fills) || !ck_ho_link_methods(t) || !ck_rs_maps(t, map) ||
-        !ck_ho_fresh_letters(t, &letters, taken)) goto done;
+    if (!ck_ho_read_item(source, source_size, letters.length, letters.start, t) || !ck_ho_fill_holes(t, fills) || !ck_ho_link_methods(t) ||
+        !ck_ho_fresh_letters(t, &letters, taken) || !ck_rs_maps(t, &maps)) goto done;
     ck_ho_obligations(t, vcs, &obligations);
     if (ck_status == CK_ACCEPTED) ck_ho_discharge(t, vcs, &obligations, &kids, "program certificate", reason, sizeof reason);
     if (ck_status == CK_ACCEPTED) ck_ho_check_children(&kids, steps, "program certificate", reason, sizeof reason);
@@ -116261,7 +117161,7 @@ static CkAnswer ck_statement(const char **text, const char **why, long long step
 
         /* I sequenti dell'enunciato, con gli insiemi delle lettere tra le
          * ipotesi (206d). */
-        CkHoHypotheses *h = malloc(sizeof *h);
+        CkHoHypotheses *h = calloc(1, sizeof *h);
         if (!h) { ck_unsupported("statement certificate: memory"); goto done; }
         h->count = 0;
         for (int letter = 0; letter < 128 && ck_status == CK_ACCEPTED; letter++) {
@@ -116275,7 +117175,7 @@ static CkAnswer ck_statement(const char **text, const char **why, long long step
     }
 
     /* Il teorema del figlio (222a), poi lo scarico di ogni sequente. */
-    if (!ck_th_bind(child, child_size, &bound, &theorem)) {
+    if (!ck_th_bind(child, child_size, NULL, &bound, &theorem)) {
         if (ck_status == CK_ACCEPTED) ck_unsupported("statement certificate: a child of a family that the statement certificate does not bind");
         goto done;
     }
@@ -116973,7 +117873,7 @@ static int ck_cost_triple(const CkHoTriple *t, const CkCostModel *m, CkCostPart 
     if (!formula) { ck_reject("cost certificate: the formula is missing"); return 0; }
     char named[128] = {0}, assigned[128] = {0};
     ck_ho_expr_letters(formula, named);
-    ck_ho_assigned(t->body, assigned);
+    ck_ho_assigned(t, t->body, assigned);
     p->region_tree = region, p->formula_tree = formula;
     char letters[128];
     const CkHoExpr *values[128];
@@ -117250,7 +118150,7 @@ static int ck_gain_product(const CkHoTriple *t, const CkHoTriple *tc, const CkCo
     char used[128] = {0}, outputs[128] = {0}, assigned[128] = {0};
     ck_gain_letters(tc->body, used);
     ck_ho_cond_letters(t->post, outputs);
-    ck_ho_assigned(t->body, assigned);
+    ck_ho_assigned(t, t->body, assigned);
     for (int c = 0; c < 128; c++) {
         outputs[c] = outputs[c] && assigned[c];
         char x = p->copy[c];
@@ -117310,7 +118210,7 @@ static int ck_gain_product(const CkHoTriple *t, const CkHoTriple *tc, const CkCo
  * con quella di C', cand, nella regione S (NULL se non c'è), con < se
  * strict, \le se no, in obligations; t è la richiesta. */
 static void ck_gain_comparison(const CkHoTriple *t, const CkCostPart *base, const CkCostPart *cand, const CkHoCond *region, int strict, CkHoSequents *obligations) {
-    CkHoHypotheses *h = malloc(sizeof *h);
+    CkHoHypotheses *h = calloc(1, sizeof *h);
     if (!h) { ck_unsupported("improve certificate: memory"); return; }
     h->count = 0;
     for (int letter = 0; letter < 128 && ck_status == CK_ACCEPTED; letter++) {
@@ -117588,7 +118488,7 @@ static CkAnswer ck_dag(const char **text, const char **why, long long steps,cons
         const CkHoCond *body = ck_ho_read_statement(&r);
         ck_ho_space(&r);
         if (ck_status == CK_ACCEPTED && r.p != r.end) ck_unsupported("dag certificate: text after the condition of a node");
-        CkHoHypotheses *h = malloc(sizeof *h);
+        CkHoHypotheses *h = calloc(1, sizeof *h);
         if (!h) { ck_unsupported("dag certificate: memory"); break; }
         h->count = 0;
         CkThTheorem *th = &proved[i];
@@ -117609,7 +118509,7 @@ static CkAnswer ck_dag(const char **text, const char **why, long long steps,cons
         int kids = 0, unbound = 0;
         for (int k = 0; k < node[i].kids.count && ck_status == CK_ACCEPTED; k++) {
             if (kids == 64) { ck_unsupported("dag certificate: too many children of a node"); break; }
-            if (ck_th_bind(node[i].kids.text[k], node[i].kids.size[k], &bound, &kid[kids])) kids++;
+            if (ck_th_bind(node[i].kids.text[k], node[i].kids.size[k], NULL, &bound, &kid[kids])) kids++;
             else unbound++;
         }
         for (int o = th->first; o < th->first + th->count && ck_status == CK_ACCEPTED; o++) {
