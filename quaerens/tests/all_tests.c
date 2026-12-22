@@ -974,6 +974,7 @@
  *       25.510-25.514 test_matrix_calculus_certificates, _forgeries, _models, _envelope,
  *                _readings
  *       25.760-25.762 test_matrix_norm_certificates, _forgeries, _models
+ *       25.763 test_step_sequence_certificates
  *       25.59j test_fixed_system_certificates
  *       25.59k test_symmetric_system_certificates
  *       25.530 test_matrix_system_request_certificates
@@ -1110,6 +1111,7 @@
  *       31.7 test_ode_solution_figures
  *       31.8 test_ode_source_binding
  *       31.8a test_exact_initial_problems
+ *       31.9nu test_step_sequences_nu
  *       25.95 test_exact_root_certificates
  *       25.96 test_fourier_coefficient_certificates
  *       25.96a test_fourier_bilinear_certificates
@@ -61786,6 +61788,65 @@ static int test_ode_rational_sextic(void) {
 static int test_exact_initial_problems(void) {
     const char *parts[]={"x^{2}","-2","e^{-x}","-3x","\\mapsto 0",NULL,NULL,NULL};
     return test_checked_block("exact_initial_problems","certificate ode-source\n","SSSSSNNN",parts);
+}
+
+/* -----------------------------------------------------------------------------
+ * 31.9nu test_step_sequences_nu
+ * -----------------------------------------------------------------------------
+ *
+ * Le successioni definite passo per passo (capitolo 451): i metodi a un passo
+ * di Trench 3.1-3.3, scritti come regole, e regole di ogni altro genere. Un
+ * verdetto deve avere il certificato, accettato per la sua sorgente e per la
+ * sua risposta e rifiutato con la risposta opposta; una richiesta deve avere i
+ * valori scritti in values, nell'ordine; chi non è deciso non ha certificato. */
+static int test_step_sequences_nu(void) {
+    static const struct { const char *block, *answers; } groups[]={
+        {"steps_trench_nu","PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPFFFFSS"},
+        {"steps_rules_nu","PPPPPPPPPPPPPPPPPFFFFFFFFFFSSSSSNNNNNNNNNNNNNNNNNNN"}
+    };
+    static const char *const values[]={
+        "48.298147362",
+        "(5, 16.666666687)",
+        "(\\frac{577}{408}, 1.41421356237309504880)",
+        "0.400241",
+        "(0.0781, 0.0898)",
+        "(10, -24, 80)",
+        "\\frac{3}{10}"
+    };
+    engine_init();
+    int asked=0,before=unjustified_steps;
+    for (size_t g=0;g<sizeof groups/sizeof *groups;g++) {
+        char *data=read_domain_file(groups[g].block);
+        const char *at=data,*item,*end;
+        size_t i=0,count=strlen(groups[g].answers);
+        while (data && next_item(&at,&item,&end)) {
+            char want=i<count?groups[g].answers[i]:'?';
+            Verdict v=prove_item(item,end);
+            int ok=v.outcome==(want=='P'?PROVED:want=='F'?REFUTED:SOLVED);
+            if (want=='N') ok=v.outcome!=PROVED && v.outcome!=REFUTED && v.outcome!=SOLVED && !v.certificate && v.reason;
+            else ok=ok && v.certificate && v.proof && strstr(v.certificate,"certificate step-sequences\n") && checker_answer(v.certificate)==CK_ACCEPTED;
+            if (ok && want=='S') ok=asked<(int)(sizeof values/sizeof *values) && v.detail && !strcmp(v.detail,values[asked++]);
+            if (ok && (want=='P' || want=='F')) {
+                /* "true" e "false" hanno lunghezze diverse: si riscrive la voce. */
+                const char *entry=want=='P'?"answer 4 74727565\n":"answer 5 66616c7365\n",*other=want=='P'?"answer 5 66616c7365\n":"answer 4 74727565\n";
+                const char *place=strstr(v.certificate,entry);
+                char *changed=malloc(strlen(v.certificate)+8);
+                ok=place && changed;
+                if (ok) {
+                    sprintf(changed,"%.*s%s%s",(int)(place-v.certificate),v.certificate,other,place+strlen(entry));
+                    ok=checker_answer(changed)==CK_REJECTED;
+                }
+                free(changed);
+            }
+            if (!ok) printf("  %s, item %zu, expected %c: %s\n",groups[g].block,i+1,want,v.reason?v.reason:v.detail?v.detail:"");
+            check(ok,"a step sequence has the expected verdict and certificate");
+            i++;
+        }
+        check(data && i==count,groups[g].block);
+        free(data);
+    }
+    check(unjustified_steps==before,"every certificate of the steps passes the independent check");
+    return failures?1:0;
 }
 
 /* 31.8. Verifica la sorgente consegnata dal percorso pubblico, compresi
@@ -274214,6 +274275,85 @@ static int test_matrix_norm_models(void) {
     return failures!=before;
 }
 
+/* 25.763. Le successioni definite passo per passo (capitolo 451). Il certificato
+ * dice soltanto la risposta, la precisione e l'indice a cui fermarsi: chi ne
+ * scrive uno a mano può mentire sulla risposta, o tacere che la premessa non
+ * definisce i termini. */
+static size_t step_certificate(char *out,size_t size,const char *source,const char *answer,int bits,int last) {
+    size_t used=(size_t)snprintf(out,size,"certificate step-sequences\nversion 1\nsource %zu ",strlen(source));
+    for (const char *p=source;*p && used<size;p++) used+=(size_t)snprintf(out+used,size-used,"%02x",(unsigned char)*p);
+    if (used<size) used+=(size_t)snprintf(out+used,size-used,"\nanswer %zu ",strlen(answer));
+    for (const char *p=answer;*p && used<size;p++) used+=(size_t)snprintf(out+used,size-used,"%02x",(unsigned char)*p);
+    if (used<size) used+=(size_t)snprintf(out+used,size-used,"\nbits %d\nlast %d\nend\n",bits,last);
+    return used;
+}
+static int test_step_sequence_certificates(void) {
+    static const struct { CkAnswer want; const char *source, *answer; int bits, last; const char *why; } cases[]={
+        {CK_ACCEPTED,"x_{0} = 1 \\land \\forall n \\in \\{0, 1, 2\\}\\ (x_{n+1} = \\frac{x_{n}}{2}+\\frac{1}{x_{n}}) \\implies x_{3} = \\frac{577}{408}","true",96,3,"an exact term"},
+        {CK_ACCEPTED,"x_{0} = 1 \\land \\forall n \\in \\{0, 1, 2\\}\\ (x_{n+1} = \\frac{x_{n}}{2}+\\frac{1}{x_{n}}) \\implies x_{3} < \\frac{577}{408}","false",96,3,"an exact term refutes a strict inequality"},
+        {CK_ACCEPTED,"a_{0} = 1 \\land b_{0} = \\sqrt{2} \\land \\forall n \\in \\mathbb{N}_{0}\\ (a_{n+1} = \\frac{a_{n}+b_{n}}{2} \\land b_{n+1} = \\sqrt{a_{n}b_{n}}) \\implies a_{3} > b_{3}","true",192,3,"an implication holds also where a later step might fail"},
+        {CK_ACCEPTED,"f = ((x,y) \\mapsto xy+1) \\land u_{1} = 2 \\land \\forall k \\in \\mathbb{N}\\ (u_{k+1} = f(k,u_{k})) \\implies (u_{2}, \\operatorname{round}(-\\frac{u_{3}}{4},0))","(3, -2)",96,3,"a function, the index as a number, a tie rounded away from zero"},
+        {CK_ACCEPTED,"x = \\operatorname{Sig}_{1}(2.5) \\land y = \\operatorname{Sig}_{1}(-3.5) \\land z = \\operatorname{Sig}_{2}(0.0995) \\implies (x, y, z)","(2, -4, \\frac{1}{10})",96,0,"significant digits with ties to even, also at a power of ten"},
+        {CK_ACCEPTED,"h = 0.5 \\land y_{0} = 1 \\land \\forall n \\in \\mathbb{N}_{0}\\ (y_{n+1} = \\frac{y_{n}}{1+h}) \\implies \\operatorname{round}(y_{2},3)","0.444",96,2,"a quotient by a constant is defined at every step"},
+        {CK_REJECTED,"x_{0} = 1 \\land \\forall n \\in \\{0, 1, 2\\}\\ (x_{n+1} = \\frac{x_{n}}{2}+\\frac{1}{x_{n}}) \\implies x_{3} = \\frac{577}{408}","false",96,3,"the opposite answer"},
+        {CK_REJECTED,"x_{0} = 1 \\land \\forall n \\in \\{0, 1, 2\\}\\ (x_{n+1} = \\frac{x_{n}}{2}+\\frac{1}{x_{n}}) \\implies x_{3} = \\frac{577}{409}","true",96,3,"a wrong term"},
+        {CK_REJECTED,"a_{0} = 1 \\land b_{0} = \\sqrt{2} \\land \\forall n \\in \\{0, 1, 2\\}\\ (a_{n+1} = \\frac{a_{n}+b_{n}}{2} \\land b_{n+1} = \\sqrt{a_{n}b_{n}}) \\implies a_{3} \\le b_{3}","true",384,3,"a false comparison of intervals"},
+        {CK_REJECTED,"x_{0} = \\sqrt{2}+\\sqrt{3} \\land x_{1} = x_{0}^{2} \\implies x_{1} = 5+2\\sqrt{6}","true",384,1,"overlapping intervals do not prove an equality"},
+        {CK_REJECTED,"x_{0} = \\sqrt{2}+\\sqrt{3} \\land x_{1} = x_{0}^{2} \\implies x_{1} = 5+2\\sqrt{6}","false",384,1,"overlapping intervals do not refute an equality"},
+        {CK_REJECTED,"x_{0} = 2 \\implies \\operatorname{round}(\\sqrt{x_{0}},4)","1.4143",96,0,"a wrong last digit"},
+        {CK_REJECTED,"x_{0} = 2 \\implies \\operatorname{round}(\\sqrt{x_{0}},4)","true",96,0,"a request has no truth value"},
+        {CK_REJECTED,"x_{0} = 2 \\implies x_{0}+1","x_{0}+1",96,0,"an answer that names a term"},
+        {CK_REJECTED,"x_{0} = 2 \\implies x_{0}+1","2+1",96,0,"an answer that is still to be computed"},
+        {CK_REJECTED,"x_{0} = 2 \\implies \\frac{x_{0}}{2}","2\\frac{1}{2}",96,0,"an answer that reads as a mixed number"},
+        {CK_REJECTED,"x_{0} = 2 \\implies x_{0}+4","(2)(3)",96,0,"an answer that is a product"},
+        {CK_REJECTED,"x_{0} = 2 \\implies x_{0}-4","2 -4",96,0,"an answer that is a difference"},
+        {CK_REJECTED,"x_{0} = 2 \\implies \\sqrt{x_{0}}","\\frac{14142}{10000}",96,0,"an approximation as an exact value"},
+        {CK_REJECTED,"x_{0} = 2 \\implies (x_{0}, 1)","2",96,0,"an answer with a missing component"},
+        {CK_REJECTED,"x_{0} = 1 \\land \\forall n \\in \\{0, 1, 2\\}\\ (x_{n+1} = \\frac{1}{x_{n}-1}) \\implies x_{0} = 1","true",96,3,"a division by zero in the premise"},
+        {CK_REJECTED,"x_{0} = 1 \\land \\forall n \\in \\{0, 1, 2\\}\\ (x_{n+1} = \\sqrt{x_{n}-1}) \\implies x_{0} = 2","false",96,3,"a root of a negative number in the premise"},
+        {CK_REJECTED,"x_{0} = 1 \\land x_{7} = 2 \\land \\forall n \\in \\mathbb{N}_{0}\\ (x_{n+1} = x_{n}+1) \\implies x_{1} = 3","false",96,1,"a second definition beyond the terms of the conclusion"},
+        {CK_REJECTED,"y_{0} = 1 \\land \\forall n \\in \\mathbb{N}\\ (y_{n} = 1+y_{n+1}^{2}) \\implies y_{0} = 2","false",96,0,"a rule that looks ahead"},
+        {CK_REJECTED,"y_{0} = 1 \\land z_{2} = 0 \\land \\forall n \\in \\mathbb{N}\\ (y_{n} = 1+z_{n+1}^{2} \\land z_{n+2} = y_{n+2}) \\implies y_{1} = 2","false",96,1,"a rule that looks ahead through another sequence"},
+        {CK_REJECTED,"x_{0} = 1 \\land \\forall n \\in \\{0, 1\\}\\ (x_{n+1} = x_{n}+k_{n} \\land k_{n} = 2x_{n}) \\implies x_{0} = 1","true",96,1,"a stage used before its definition"},
+        {CK_REJECTED,"x_{0} = 1 \\land \\forall n \\in \\mathbb{N}_{0}\\ (x_{n+1} = 2x_{n}) \\implies x_{5} = 32","true",96,3,"the steps stop before the term of the conclusion"},
+        {CK_REJECTED,"x_{0} = 1 \\land \\forall n \\in \\{0, 1\\}\\ (x_{n+1} = 2\\frac{1}{2}x_{n}) \\implies x_{1} = 1","true",96,1,"a mixed number"},
+        {CK_REJECTED,"x_{0} = 2 \\land \\forall n \\in \\{0, 1\\}\\ (x_{n+1} = x_{n}^23) \\implies x_{1} = 12","true",96,1,"an exponent of two digits without braces"},
+        {CK_REJECTED,"x_{12} = 1 \\land x_{1} = 3 \\implies x_12 = 1","true",96,12,"an index of two digits without braces"},
+        {CK_REJECTED,"f = (x \\mapsto f(x)+1) \\land x_{0} = 1 \\implies x_{0} = 2","true",96,0,"a false conclusion beside a function that names itself"},
+        {CK_REJECTED,"x_{0} = \\pi^{3} \\land \\forall n \\in \\{0, \\ldots, 30\\}\\ (x_{n+1} = 100(x_{n}-\\frac{99}{100}\\pi^{3})) \\implies x_{31} > 31","true",64,31,"too few digits for the error of the steps"},
+        {CK_UNSUPPORTED,"x_{0} = 3 \\land \\forall n \\in \\mathbb{N}_{0}\\ (x_{n+1} = \\frac{1}{x_{n}-1}) \\implies x_{1} = 5","false",96,1,"a rule on every index that may be undefined"},
+        {CK_UNSUPPORTED,"x_{0} = 3 \\land \\forall n \\in \\mathbb{N}_{0}\\ (x_{n+1} = \\ln(x_{n})) \\implies \\operatorname{round}(x_{1},1)","1.1",96,1,"a logarithm on every index"},
+        {CK_UNSUPPORTED,"h = 1 \\land f = (h \\mapsto \\frac{1}{h-3}) \\land x_{0} = 4 \\land \\forall n \\in \\mathbb{N}_{0}\\ (x_{n+1} = f(x_{n})) \\implies x_{1}","1",96,1,"a parameter with the name of a constant"},
+        {CK_UNSUPPORTED,"x_{0} = 3 \\land \\forall n \\in \\mathbb{N}_{0}\\ (x_{n+1} = x_{n}^{-1}) \\implies x_{1} = 5","false",96,1,"a negative power on every index"},
+    };
+    static char cert[4096],changed[4096];
+    for (size_t i=0;i<sizeof cases/sizeof *cases;i++) {
+        const char *at=cert,*why=NULL;
+        CkExpected expected={cases[i].source,cases[i].answer},other={cases[i].source,"0"};
+        if (step_certificate(cert,sizeof cert,cases[i].source,cases[i].answer,cases[i].bits,cases[i].last)>=sizeof cert) return 1;
+        CkAnswer got=ck_check_request(&at,&why,0,&expected);
+        if (got!=cases[i].want) {
+            fprintf(stderr,"step certificate %zu (%s): answer %d, %s\n",i,cases[i].why,(int)got,why?why:"");
+            return 1;
+        }
+        if (cases[i].want!=CK_ACCEPTED) continue;
+        at=cert;
+        if (ck_check_request(&at,&why,0,&other)!=CK_REJECTED) return 1;
+        at=cert;
+        if (ck_check(&at,&why,1)!=CK_UNSUPPORTED) return 1;
+        /* Le righe del certificato: la versione, la precisione, la fine. */
+        static const char *const lines[][2]={{"version 1","version 2"},{"\nbits ","\nbits 1 "},{"\nlast ","\nlast 1 "},{"\nend\n","\nextra\n"}};
+        for (size_t j=0;j<sizeof lines/sizeof *lines;j++) {
+            at=flat_certificate_replaced(cert,lines[j][0],lines[j][1],changed,sizeof changed);
+            if (!at || ck_check(&at,&why,0)==CK_ACCEPTED) {
+                fprintf(stderr,"step certificate %zu passed with \"%s\"\n",i,lines[j][1]+(lines[j][1][0]=='\n'));
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
 /* 25.392. Costruisce i certificati direttamente dai dati della prova.
  * I prodotti non affini e le divisioni con poli restano vietati anche
  * quando i valori nei due punti di controllo coincidono. */
@@ -274315,6 +274455,7 @@ static const Test tests[] = {
     {"checker/test_matrix_norm_certificates", CHECKER_ONLY, IN_CHECKER(test_matrix_norm_certificates)},
     {"checker/test_matrix_norm_forgeries", CHECKER_ONLY, IN_CHECKER(test_matrix_norm_forgeries)},
     {"checker/test_matrix_norm_models", CHECKER_ONLY, IN_CHECKER(test_matrix_norm_models)},
+    {"checker/test_step_sequence_certificates", CHECKER_ONLY, IN_CHECKER(test_step_sequence_certificates)},
     {"checker/test_orthogonal_block_certificates", CHECKER_ONLY, IN_CHECKER(test_orthogonal_block_certificates)},
     {"checker/test_fixed_system_certificates", CHECKER_ONLY, IN_CHECKER(test_fixed_system_certificates)},
     {"checker/test_symmetric_system_certificates", CHECKER_ONLY, IN_CHECKER(test_symmetric_system_certificates)},
@@ -275078,6 +275219,7 @@ static const Test tests[] = {
     {"differential_equations/test_ode_unseen", WITH_ENGINE, IN_ENGINE(test_ode_unseen)},
     {"differential_equations/test_ode_source_binding", WITH_ENGINE, IN_ENGINE(test_ode_source_binding)},
     {"differential_equations/test_exact_initial_problems", WITH_ENGINE, IN_ENGINE(test_exact_initial_problems)},
+    {"differential_equations/test_step_sequences_nu", WITH_ENGINE, IN_ENGINE(test_step_sequences_nu)},
     {"engine/test_allocation_failures", WITH_ENGINE, IN_ENGINE(test_allocation_failures)},
     {"engine/test_boundary_contracts", WITH_ENGINE, IN_ENGINE(test_boundary_contracts)},
     {"engine/test_avatar", WITH_ENGINE, IN_ENGINE(test_avatar)},

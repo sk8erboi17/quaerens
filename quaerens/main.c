@@ -1326,6 +1326,7 @@
  *  319. Topologia cofinita e modelli con un punto di accumulazione.
  *  320. Famiglie indicizzate, profili di appartenenza e stabilità topologica.
  *  321. Arrotondamento certificato a cifre significative e vettori reali.
+ *  451. Successioni definite passo per passo, con cifre certificate.
  *  322. Assiomi di una topologia per classi di cardinalità.
  *  323. Eliminazione polinomiale con vincoli di segno.
  *  324. Relazioni fra palle aperte in spazi metrici.
@@ -264478,7 +264479,9 @@ static int prove_set_families(const char *source,Verdict *answer) {
 enum { DG_NUMBER=256,DG_PI,DG_NEG,DG_SQRT,DG_SIN,DG_COS,DG_TAN,DG_ASIN,DG_ACOS,
        DG_ATAN,DG_ARG,DG_EXP,DG_LN,DG_ABS,DG_RADICAL,DG_CAP=1024 };
 typedef struct { int op,a,b; Frac rational; } DgTerm;
-typedef struct { TpInput input; DgTerm term[DG_CAP]; int used,bad; } DgTree;
+/* name legge il fattore che comincia con un nome, quando owner ne dichiara
+ * (451): ritorna il suo nodo, 0 se qui non comincia un nome. */
+typedef struct DgTree { TpInput input; DgTerm term[DG_CAP]; int used,bad; int (*name)(struct DgTree *,int); void *owner; } DgTree;
 typedef struct { int n,v[16]; } DgVector;
 /* 321b-1. Oltre all'intervallo si trasporta, quando possibile,
  * una rappresentazione c f(a)^n. Due fattori sono identificati solo
@@ -264615,6 +264618,10 @@ static DgVector dg_atom(DgTree *t,int level) {
     TpInput *s=&t->input;
     const DgVector invalid={0};
     tp_skip(s);
+    if (t->name) {
+        int named=t->name(t,level);
+        if (named || t->bad) return dg_scalar(named);
+    }
     if (isdigit((unsigned char)*s->at)) return dg_scalar(dg_decimal(t));
     if (tp_take(s,"(")) {
         DgVector a=dg_read(t,1,level+1);
@@ -264745,8 +264752,9 @@ static DgVector dg_read(DgTree *t,int precedence,int level) {
         else if (tp_take(s,"/")) op='/';
         else if (tp_take(s,"\\times")) op='x';
         else if (tp_take(s,"\\cdot") || tp_take(s,"*")) op='*';
-        else if (!strncmp(s->at,"\\land",5) || !strncmp(s->at,"\\le",3) || !strncmp(s->at,"\\ge",3) || !strncmp(s->at,"\\ne",3)) break;
-        else if (*s->at=='(' || *s->at=='e' || (*s->at=='\\' && s->at[1]!='|' && s->at[1]!='}')) op='*';
+        else if (!strncmp(s->at,"\\land",5) || !strncmp(s->at,"\\le",3) || !strncmp(s->at,"\\ge",3) || !strncmp(s->at,"\\ne",3) ||
+                 !strncmp(s->at,"\\implies",8)) break;
+        else if (*s->at=='(' || *s->at=='e' || (t->name && isalpha((unsigned char)*s->at)) || (*s->at=='\\' && s->at[1]!='|' && s->at[1]!='}')) op='*';
         if (!op) break;
         DgVector b=dg_read(t,op=='+' || op=='-'?2:3,level+1);
         a=dg_product(t,a,b,op);
@@ -265000,6 +265008,700 @@ static int prove_significant(const char *source,Verdict *answer) {
     }
     *answer=(Verdict){.outcome=NOT_PROVED,.reason="the decimal rounding certificate could not be verified"};
     return 1;
+}
+
+/* =============================================================================
+ * 451. SUCCESSIONI DEFINITE PASSO PER PASSO, CON CIFRE CERTIFICATE
+ * =============================================================================
+ *
+ * A che cosa serve. Un metodo numerico è una ricetta che da un termine calcola
+ * il successivo: Eulero, Runge e Kutta, Newton, le secanti, la media
+ * aritmetico-geometrica. La risposta di un esercizio sono le prime cifre di un
+ * termine. Qui la ricetta si scrive come una successione definita,
+ *
+ *   h = 0.05 \land f = ((x,y) \mapsto 2x^{2}+3y^{2}-2) \land
+ *   x_{0} = 2 \land y_{0} = 1 \land \forall n \in \{0, \ldots, 2\}\
+ *   (x_{n+1} = x_{n}+h \land y_{n+1} = y_{n}+h f(x_{n},y_{n}))
+ *   \implies \operatorname{round}(y_{3},9) = 3.079099746
+ *
+ * e il capitolo la esegue. Non conosce nessun metodo per nome: Runge e Kutta
+ * sono soltanto regole con più lettere. Senza un confronto alla fine la tesi è
+ * una richiesta, e la risposta sono i valori.
+ *
+ * IL SIGNIFICATO. L'enunciato vale per tutte le successioni che soddisfano la
+ * premessa. Ogni termine è definito una volta sola da un'espressione in termini
+ * già definiti, quindi la premessa ne fissa il valore, se ogni conto ha senso:
+ * una divisione per zero a metà strada rende la premessa falsa, e di un
+ * enunciato vero a vuoto non si dà un verdetto. Per dire FALSE, o per dare un
+ * valore, serve che una successione così esista: con gli indici in un insieme
+ * finito basta averli percorsi, con \mathbb{N} le regole devono avere senso
+ * per ogni valore dei termini, e usare soltanto termini che le precedono (451b).
+ *
+ * L'IDEA. Le espressioni sono quelle del capitolo 321, lette nello stesso
+ * albero: un nome è un nodo in più. I valori sono razionali esatti finché le
+ * loro cifre sono poche, poi intervalli arrotondati verso l'esterno (61). Gli
+ * errori di arrotondamento crescono da un passo all'altro: se alla fine
+ * l'intervallo non decide, si ricomincia con il doppio delle cifre.
+ *
+ *   451a. I nomi: costanti, funzioni, successioni, l'indice.
+ *   451b. La premessa e la tesi.
+ *   451c. L'esecuzione.
+ *   451d. La risposta e il certificato, che contiene soltanto la precisione:
+ *         checker.c rifà tutti i passi con la sua aritmetica.
+ */
+
+/* I nodi che il capitolo aggiunge a quelli del 321. TERM: il termine della
+ * successione a con l'indice che dista rational da quello della regola. FIXED:
+ * il termine di indice rational. INDEX: l'indice della regola. ROUND: a
+ * arrotondato a rational cifre dopo la virgola. SIG: a con rational cifre
+ * significative, come nel 321. */
+enum { NU_TERM=512, NU_FIXED, NU_INDEX, NU_ROUND, NU_SIG };
+enum { NU_NAMES=24, NU_RULES=32, NU_PARAMS=4, NU_BOUND=32, NU_CLAIMS=32, NU_LAST=20000, NU_EXACT=126, NU_PLACES=60, NU_DIGITS=16 };
+
+/* Un nome della premessa. kind: 'c' una costante, che è una successione con il
+ * solo termine di indice 0; 's' una successione; 'f' una funzione, con le
+ * lettere dei parametri e il testo della sua espressione. place[i] è il posto
+ * del termine di indice i tra i valori, 0 se non è ancora definito. */
+typedef struct {
+    int letter, kind, params, param[NU_PARAMS];
+    const char *body, *end;
+    int *place;
+} NuName;
+
+/* Una definizione: il termine n + shift di name è root in tree, per ogni n da
+ * first a last. Fuori da un quantificatore first = last = 0. Il testo
+ * dell'espressione va da from a to. */
+typedef struct { int name, shift, quantified, first, last, root; DgTree *tree; const char *from, *to; } NuRule;
+
+/* Un confronto della tesi, tra numeri o tra n-uple. op: '=', '!', '<' o 'l'
+ * (minore o uguale); con > e >= i membri si scambiano. */
+typedef struct { int op; DgVector a, b; } NuClaim;
+
+/* L'enunciato e la sua esecuzione. index è la lettera dell'indice della regola
+ * che si legge, 0 fuori. bound, scope: i parametri legati, e da dove comincia
+ * la funzione che si legge; inside, quante chiamate sono aperte; visible,
+ * quanti nomi si vedono. highest è l'indice più grande nominato dalla tesi.
+ * unbounded: una regola vale su \mathbb{N}; partial: un'espressione può non
+ * avere senso per alcuni valori. error dice perché il conto si è fermato. */
+typedef struct {
+    NuName name[NU_NAMES]; int names;
+    NuRule rule[NU_RULES]; int rules;
+    NuClaim claim[NU_CLAIMS]; int claims;
+    DgTree *goal; DgVector asked;
+    int index, letter[NU_BOUND], node[NU_BOUND], bound, scope, inside, visible, highest, unbounded, partial;
+    DgBound *value; int used, room;
+    const char *error;
+} NuSystem;
+
+/* 451a. I NOMI. */
+
+/* Una lettera, latina o greca. La e è il numero di Nepero, \pi è \pi. */
+static const char *const nu_greek[]={"\\alpha","\\beta","\\gamma","\\delta","\\varepsilon","\\epsilon","\\zeta","\\eta","\\theta",
+    "\\kappa","\\lambda","\\mu","\\nu","\\xi","\\rho","\\sigma","\\tau","\\varphi","\\phi","\\chi","\\psi","\\omega"};
+static int nu_letter(TpInput *s) {
+    tp_skip(s);
+    if (*s->at!='e' && isalpha((unsigned char)*s->at)) return (unsigned char)*s->at++;
+    for (size_t i=0;i<sizeof nu_greek/sizeof *nu_greek;i++) if (tp_take(s,nu_greek[i])) return 256+(int)i;
+    return 0;
+}
+static int nu_find(const NuSystem *q,int letter) {
+    for (int i=0;i<q->names;i++) if (q->name[i].letter==letter) return i;
+    return -1;
+}
+
+/* Dichiara un nome nuovo; -1 se non c'è posto. */
+static int nu_declare(NuSystem *q,int letter,int kind) {
+    if (q->names==NU_NAMES || letter==q->index || nu_find(q,letter)>=0) return -1;
+    q->name[q->names]=(NuName){.letter=letter,.kind=kind};
+    if (kind!='f' && !(q->name[q->names].place=calloc(NU_LAST+1,sizeof(int)))) return -1;
+    return q->names++;
+}
+
+/* L'indice di un termine, dopo _: un intero scritto o l'indice della regola
+ * più o meno un intero. *relative dice quale dei due. */
+static int nu_subscript(const NuSystem *q,TpInput *s,int *relative,int *value) {
+    int braces=tp_take(s,"{"),k=0;
+    *value=*relative=0;
+    /* x_12 si legge x_1 seguito da 2: senza graffe l'indice è una cifra. */
+    tp_skip(s);
+    if (!braces && isdigit((unsigned char)*s->at) && isdigit((unsigned char)s->at[1])) return 0;
+    if (q->index && nu_letter(s)==q->index) {
+        *relative=1;
+        if (braces) {
+            int minus=tp_take(s,"-");
+            if ((minus || tp_take(s,"+")) && !tp_number(s,&k)) return 0;
+            *value=minus?-k:k;
+        }
+    } else if (!tp_number(s,value)) return 0;
+    return *value>=-NU_LAST && *value<=NU_LAST && (!braces || tp_take(s,"}"));
+}
+
+static int nu_node(DgTree *t,int op,int a,int number) {
+    int i=dg_term(t,op,a,0);
+    if (i) t->term[i].rational=frac_int(number);
+    return i;
+}
+
+/* Il fattore che comincia con un nome, per dg_atom(). Ritorna 0 senza muovere
+ * il testo se qui non comincia un nome; un nome sconosciuto o usato male
+ * guasta l'albero. Il corpo di una funzione vede i suoi parametri e i nomi
+ * dichiarati prima di lei: così una funzione non può chiamare sé stessa. */
+static int nu_name(DgTree *t,int level) {
+    NuSystem *q=t->owner;
+    TpInput *s=&t->input;
+    int value=0,relative=0,a=0;
+    if (tp_take(s,"\\operatorname{round}")) {
+        t->bad|=!tp_take(s,"(") || !(a=dg_one(t,dg_read(t,1,level+1)));
+        if (tp_take(s,",")) {
+            int minus=tp_take(s,"-");
+            t->bad|=!tp_number(s,&value) || value>NU_PLACES;
+            if (minus) value=-value;
+        }
+        t->bad|=!tp_take(s,")");
+        return t->bad?0:nu_node(t,NU_ROUND,a,value);
+    }
+    if (tp_take(s,"\\operatorname{Sig}")) {
+        t->bad|=!tp_take(s,"_") || !dg_subscript(s,&value) || value<1 || value>NU_DIGITS || !tp_take(s,"(") ||
+            !(a=dg_one(t,dg_read(t,1,level+1))) || !tp_take(s,")");
+        return t->bad?0:nu_node(t,NU_SIG,a,value);
+    }
+    int letter=nu_letter(s);
+    if (!letter) return 0;
+    for (int i=q->scope;i<q->bound;i++) if (q->letter[i]==letter) return q->node[i];
+    if (letter==q->index && !q->inside) return dg_term(t,NU_INDEX,0,0);
+    int name=nu_find(q,letter);
+    /* Una regola può usare una successione che la premessa definisce dopo. */
+    if (name<0 && q->index && !q->inside && *s->at=='_' && (name=nu_declare(q,letter,'s'))>=0) q->visible=q->names;
+    if (name<0 || name>=q->visible) { t->bad=1;return 0; }
+    NuName *f=q->name+name;
+    if (f->kind=='c') return nu_node(t,NU_FIXED,name,0);
+    if (f->kind=='s') {
+        if (q->inside || !tp_take(s,"_") || !nu_subscript(q,s,&relative,&value)) { t->bad=1;return 0; }
+        if (!relative && value>q->highest) q->highest=value;
+        return nu_node(t,relative?NU_TERM:NU_FIXED,name,value);
+    }
+    /* La chiamata di una funzione: prima gli argomenti, poi il suo testo. */
+    int node[NU_PARAMS],bound=q->bound,scope=q->scope,visible=q->visible;
+    t->bad|=!tp_take(s,"(");
+    for (int i=0;i<f->params && !t->bad;i++) t->bad|=(i && !tp_take(s,",")) || !(node[i]=dg_one(t,dg_read(t,1,level+1)));
+    if (t->bad || !tp_take(s,")") || bound+f->params>NU_BOUND) { t->bad=1;return 0; }
+    const char *back=s->at;
+    for (int i=0;i<f->params;i++) { q->letter[q->bound]=f->param[i];q->node[q->bound++]=node[i]; }
+    q->scope=bound;q->visible=name;q->inside++;s->at=f->body;
+    a=dg_one(t,dg_read(t,1,level+1));
+    t->bad|=s->at!=f->end;
+    q->bound=bound;q->scope=scope;q->visible=visible;q->inside--;s->at=back;
+    return t->bad?0:a;
+}
+
+static DgTree *nu_tree(NuSystem *q,const char *at) {
+    DgTree *t=calloc(1,sizeof *t);
+    if (!t) return NULL;
+    t->input.at=at;t->name=nu_name;t->owner=q;
+    return t;
+}
+
+/* 451b. LA PREMESSA E LA TESI. */
+
+/* Dopo il gruppo tra parentesi, tonde o graffe, che comincia in p. */
+static const char *nu_group_end(const char *p,const char *to) {
+    int depth=0;
+    while (p<to) {
+        depth+=(*p=='(' || *p=='{')-(*p==')' || *p=='}');
+        if (!isspace((unsigned char)*p++) && depth<=0) break;
+    }
+    return p;
+}
+
+/* Vero se tra from e to compaiono soltanto costanti: né termini, né indici, né
+ * i parametri della funzione f, se il testo è il suo. */
+static int nu_fixed(const NuSystem *q,const NuName *f,const char *from,const char *to) {
+    TpInput s={.at=from};
+    while (tp_skip(&s),s.at<to) {
+        int letter=nu_letter(&s);
+        for (int i=0;letter && f && i<f->params;i++) if (f->param[i]==letter) return 0;
+        int name=letter?nu_find(q,letter):-1;
+        if (letter && (name<0 || q->name[name].kind!='c')) return 0;
+        /* Un comando si salta intero: \sin non contiene la lettera s. */
+        if (!letter) do s.at++; while (s.at[-1]!='e' && s.at<to && isalpha((unsigned char)*s.at));
+    }
+    return 1;
+}
+
+/* Vero se l'espressione da from a to ha senso qualunque siano i valori di
+ * termini, indici e parametri, purché ne abbia per alcuni. Un'operazione che
+ * può non averne deve avere un argomento fatto di sole costanti: il suo valore
+ * è lo stesso a ogni passo, e almeno un passo si esegue. Una potenza deve avere
+ * per esponente un intero positivo scritto, oppure la base e. */
+static int nu_total(const NuSystem *q,const NuName *f,const char *from,const char *to) {
+    static const char *const limited[]={"\\frac","\\sqrt","\\ln","\\tan","\\arcsin","\\arccos"};
+    for (const char *p=from;p<to;p++) {
+        if (*p=='/' || !strncmp(p,"\\pi_",4)) return 0;
+        if (*p=='^' && !(p>from && p[-1]=='e')) {
+            TpInput s={.at=p+1};
+            int k=0,braces=tp_take(&s,"{");
+            if (!tp_number(&s,&k) || !k || *s.at=='.' || (braces && !tp_take(&s,"}"))) return 0;
+        }
+        for (size_t i=0;i<sizeof limited/sizeof *limited;i++) {
+            TpInput s={.at=p};
+            if (*p!='\\' || !tp_take(&s,limited[i])) continue;
+            /* Il numeratore e l'indice di una radice non sono l'argomento. */
+            if (!i) s.at=nu_group_end(s.at,to);
+            if (tp_take(&s,"[")) while (s.at<to && *s.at++!=']') continue;
+            if (!nu_fixed(q,f,s.at,nu_group_end(s.at,to))) return 0;
+        }
+        if (!strncmp(p,"\\operatorname",13) && strncmp(p+13,"{round}",7) && strncmp(p+13,"{Sig}",5)) return 0;
+    }
+    return 1;
+}
+
+/* Una funzione, dopo il segno di uguale: x \mapsto ... o (x,y) \mapsto ...,
+ * tutta tra parentesi oppure no. Ritorna 0, con il testo dov'era, se non è
+ * una funzione; -1 se è scritta male. */
+static int nu_function(NuSystem *q,TpInput *s,int letter) {
+    const char *start=s->at;
+    int wrapped=0;
+    NuName f={0};
+again:
+    f.params=0;
+    int tuple=tp_take(s,"(");
+    do {
+        int p=nu_letter(s);
+        if (!p || f.params==NU_PARAMS) { f.params=0;break; }
+        f.param[f.params++]=p;
+    } while (tuple && tp_take(s,","));
+    if (!f.params || (tuple && !tp_take(s,")")) || !tp_take(s,"\\mapsto")) {
+        /* Forse la prima parentesi racchiude tutta la funzione. */
+        s->at=start;
+        if (wrapped++ || !tp_take(s,"(")) { s->at=start;return 0; }
+        goto again;
+    }
+    int name=nu_declare(q,letter,'f');
+    if (name<0) return -1;
+    tp_skip(s);
+    f.letter=letter;f.kind='f';f.body=s->at;
+    /* Una lettura con i parametri qualsiasi trova la fine e gli errori. */
+    DgTree *t=nu_tree(q,s->at);
+    if (!t) return -1;
+    for (int i=0;i<f.params;i++) { q->letter[i]=f.param[i];q->node[i]=dg_int(t,1); }
+    q->bound=f.params;q->visible=name;q->inside=1;
+    int ok=dg_one(t,dg_read(t,1,0)) && !t->bad;
+    s->at=f.end=t->input.at;
+    q->bound=q->inside=0;q->visible=q->names;
+    free(t);
+    q->name[name]=f;
+    return ok && (!wrapped || tp_take(s,")"))?1:-1;
+}
+
+/* Una definizione. Dentro un quantificatore q->index è la sua lettera. */
+static int nu_definition(NuSystem *q,TpInput *s,int first,int last) {
+    int letter=nu_letter(s),relative=0,shift=0,name=nu_find(q,letter);
+    if (!letter) return 0;
+    if (tp_take(s,"_")) {
+        if (!nu_subscript(q,s,&relative,&shift) || relative!=(q->index!=0) || first+shift<0) return 0;
+        if (name<0) name=nu_declare(q,letter,'s');
+        if (name<0 || q->name[name].kind!='s' || !tp_take(s,"=")) return 0;
+    } else {
+        if (q->index || name>=0 || !tp_take(s,"=")) return 0;
+        int function=nu_function(q,s,letter);
+        if (function) return function>0;
+    }
+    NuRule r={name,shift,q->index!=0,first,last,0,nu_tree(q,s->at),s->at,s->at};
+    if (q->rules==NU_RULES || !r.tree) { free(r.tree);return 0; }
+    q->visible=q->names;
+    r.root=dg_one(r.tree,dg_read(r.tree,1,0));
+    r.to=s->at=r.tree->input.at;
+    int ok=r.root && !r.tree->bad;
+    /* Una costante si dichiara dopo la sua espressione: non può nominarsi. */
+    if (ok && name<0) ok=(r.name=nu_declare(q,letter,'c'))>=0;
+    q->rule[q->rules++]=r;
+    return ok;
+}
+
+/* L'insieme dell'indice: \{a, ..., b\}, \mathbb{N} o \mathbb{N}_{0}. */
+static int nu_range(TpInput *s,int *first,int *last) {
+    if (tp_take(s,"\\mathbb{N}")) {
+        *first=!(tp_take(s,"_{0}") || tp_take(s,"_0"));*last=INT_MAX;
+        return 1;
+    }
+    if (!tp_take(s,"\\{") || !tp_number(s,first)) return 0;
+    *last=*first;
+    while (tp_take(s,",")) {
+        int next,dots=tp_take(s,"\\ldots") || tp_take(s,"\\dots");
+        if ((dots && !tp_take(s,",")) || !tp_number(s,&next) || (dots?next<*last:next!=*last+1)) return 0;
+        *last=next;
+        if (dots) break;
+    }
+    return *last<=NU_LAST && tp_take(s,"\\}");
+}
+
+/* I confronti della tesi, o la richiesta. Ritorna 0 se il testo non finisce. */
+static int nu_goal(NuSystem *q,TpInput *s,int wrapped) {
+    DgTree *t=q->goal;
+    t->input.at=s->at;t->used=t->bad=0;
+    q->claims=0;q->visible=q->names;q->index=0;q->highest=0;q->asked.n=0;
+    if (wrapped && !tp_take(&t->input,"(")) return 0;
+    do {
+        DgVector a=dg_read(t,1,0);
+        int again=0;
+        for (;;) {
+            TpInput *in=&t->input;
+            int turn=0,op=tp_take(in,"=")?'=':tp_take(in,"\\neq") || tp_take(in,"\\ne")?'!':tp_take(in,"\\leq") || tp_take(in,"\\le")?'l':tp_take(in,"<")?'<':0;
+            if (!op) { turn=1;op=tp_take(in,"\\geq") || tp_take(in,"\\ge")?'l':tp_take(in,">")?'<':0; }
+            if (!op) break;
+            DgVector b=dg_read(t,1,0);
+            if (!a.n || a.n!=b.n || t->bad || q->claims==NU_CLAIMS || (a.n>1 && op!='=')) return 0;
+            q->claim[q->claims++]=turn?(NuClaim){op,b,a}:(NuClaim){op,a,b};
+            a=b;again=1;
+        }
+        if (!again) {
+            if (q->claims || !a.n || t->bad) return 0;
+            q->asked=a;
+            break;
+        }
+    } while (tp_take(&t->input,"\\land"));
+    if (wrapped && !tp_take(&t->input,")")) return 0;
+    tp_skip(&t->input);
+    return !*t->input.at && !failure;
+}
+
+/* Scritture che un libro intende in un altro modo: x^23 è x^2 per 3, e
+ * 2\frac{1}{2} può essere un numero misto. */
+static int nu_ambiguous(const char *p) {
+    for (;*p;p++) {
+        if (*p=='^' && isdigit((unsigned char)p[1]) && isdigit((unsigned char)p[2])) return 1;
+        TpInput s={.at=p+1};
+        int n;
+        if (isdigit((unsigned char)*p) && tp_take(&s,"\\frac") && tp_take(&s,"{") && tp_number(&s,&n) && tp_take(&s,"}") &&
+            tp_take(&s,"{") && tp_number(&s,&n) && tp_take(&s,"}")) return 1;
+    }
+    return 0;
+}
+
+/* Tutto l'enunciato. */
+static int nu_statement(NuSystem *q,TpInput *s) {
+    if (nu_ambiguous(s->at)) return 0;
+    do {
+        if (!tp_take(s,"\\forall")) { if (!nu_definition(q,s,0,0)) return 0;continue; }
+        int first,last,letter=nu_letter(s),ok;
+        if (!letter || nu_find(q,letter)>=0 || !tp_take(s,"\\in") || !nu_range(s,&first,&last) || !tp_take(s,"(")) return 0;
+        q->index=letter;
+        do ok=nu_definition(q,s,first,last); while (ok && tp_take(s,"\\land"));
+        q->index=0;
+        if (!ok || !tp_take(s,")")) return 0;
+    } while (tp_take(s,"\\land"));
+    if (!tp_take(s,"\\implies")) return 0;
+    for (int i=0;i<q->rules;i++) if (q->rule[i].last==INT_MAX) q->unbounded=1,q->partial|=!nu_total(q,NULL,q->rule[i].from,q->rule[i].to);
+    /* Una funzione che può non avere senso rende parziale ogni regola. */
+    for (int i=0;i<q->names;i++) if (q->name[i].kind=='f') q->partial|=!nu_total(q,q->name+i,q->name[i].body,q->name[i].end);
+    if (!(q->goal=nu_tree(q,s->at))) return 0;
+    return nu_goal(q,s,0) || nu_goal(q,s,1);
+}
+
+/* Perché la premessa non fissa i termini in ordine, o NULL. Un termine non può
+ * avere due definizioni. Una regola su \mathbb{N} deve usare, di ogni altra
+ * regola su \mathbb{N}, soltanto termini calcolati prima, a un passo precedente
+ * o più in alto nello stesso: altrimenti la premessa sarebbe un sistema
+ * infinito di equazioni, come y_{n} = 1 + y_{n+1}^{2}, che può non avere
+ * soluzioni. I termini delle altre definizioni li controlla l'esecuzione. */
+static const char *nu_disorder(const NuSystem *q) {
+    for (int i=0;i<q->rules;i++) for (int j=0;j<q->rules;j++) {
+        const NuRule *a=q->rule+i,*b=q->rule+j;
+        if (i<j && a->name==b->name && (long long)a->first+a->shift<=(long long)b->last+b->shift &&
+            (long long)b->first+b->shift<=(long long)a->last+a->shift) return "a term has two definitions";
+        if (a->last!=INT_MAX || b->last!=INT_MAX) continue;
+        for (int k=1;k<=a->tree->used;k++) {
+            const DgTerm *p=a->tree->term+k;
+            if (p->op!=NU_TERM || p->a!=b->name) continue;
+            long long lead=frac_num(p->rational)-b->shift;
+            if (lead>0 || (!lead && j>=i)) return "a rule uses a term that is defined after it";
+        }
+    }
+    return NULL;
+}
+
+/* 451c. L'ESECUZIONE. */
+
+static int nu_digits(Frac x) {
+    BigInt n,d;
+    big_read_parts(x,&n,&d,1);
+    long long a=big_bit_length(&n),b=big_bit_length(&d);
+    return (int)(a>b?a:b);
+}
+
+/* x arrotondato a places cifre dopo la virgola, i pareggi lontano da zero. */
+static Frac nu_nearest(Frac x,int places) {
+    Frac unit=frac_integer_power(frac_int(10),frac_int(places));
+    Frac v=frac_floor_exact(frac_add(frac_mul(las_abs_fraction(x),unit),frac_make(1,2)));
+    v=frac_div(v,unit);
+    return frac_sign(x)<0?frac_neg(v):v;
+}
+
+/* x con digits cifre significative, i pareggi alla cifra pari (321c). */
+static Frac nu_significant(Frac x,int digits) {
+    DgDecimal z;
+    if (!dg_endpoint(x,digits,&z)) { failure=failure?failure:"a value is too large or too small for its significant digits";return x; }
+    return frac_mul(frac_int(z.coefficient),frac_integer_power(frac_int(10),frac_int(z.exponent)));
+}
+
+/* Gli estremi razionali di un valore. */
+static int nu_ends(LaWork *w,const DgBound *x,Frac *lo,Frac *hi) {
+    if (x->exact) { *lo=*hi=x->value;return 1; }
+    return ln_fraction_mf(w,&x->box.lo,lo) && ln_fraction_mf(w,&x->box.hi,hi);
+}
+
+/* Calcola i nodi dell'albero t in v, con l'indice n. */
+static int nu_nodes(NuSystem *q,LaWork *w,const DgTree *t,int n,int bits,DgBound *v) {
+    memset(v,0,((size_t)t->used+1)*sizeof *v);
+    for (int i=1;i<=t->used;i++) {
+        const DgTerm *p=t->term+i;
+        if (!qa_work(1)) return 0;
+        if (p->op<NU_TERM) {
+            if (!dg_eval(w,p,v,i,bits)) { q->error="an operation of a step is undefined, or its interval is too wide to tell";return 0; }
+            continue;
+        }
+        long long at=p->op==NU_INDEX?n:frac_num(p->rational)+(p->op==NU_TERM?n:0);
+        if (p->op==NU_TERM || p->op==NU_FIXED) {
+            int place=at<0 || at>NU_LAST?0:q->name[p->a].place[at];
+            if (!place) { q->error="a term is used before the premise defines it";return 0; }
+            v[i]=q->value[place];
+            continue;
+        }
+        v[i].exact=1;v[i].value=frac_int(at);
+        if (p->op!=NU_INDEX) {
+            Frac lo,hi;
+            if (!nu_ends(w,v+p->a,&lo,&hi)) return 0;
+            v[i].value=p->op==NU_ROUND?nu_nearest(lo,(int)at):nu_significant(lo,(int)at);
+            if (!frac_same(v[i].value,p->op==NU_ROUND?nu_nearest(hi,(int)at):nu_significant(hi,(int)at))) {
+                q->error="the interval of a value contains a rounding boundary";
+                return 0;
+            }
+        }
+        if (failure || !ln_mb_fraction(w,v[i].value,bits,&v[i].box)) return 0;
+    }
+    return !failure;
+}
+
+/* Il termine at del nome name. Un razionale con troppe cifre resta soltanto
+ * come intervallo: in una ricorrenza quadratica le cifre raddoppiano a ogni
+ * passo. Così i coefficienti delle forme esatte del 321b-1. */
+static int nu_store(NuSystem *q,int name,int at,DgBound x) {
+    if (at>NU_LAST) { q->error="the index of a term is too large";return 0; }
+    if (q->used+1>=q->room) {
+        int room=q->room?2*q->room:64;
+        DgBound *bigger=q->used>=2*NU_LAST?NULL:realloc(q->value,(size_t)room*sizeof *bigger);
+        if (!bigger) { q->error="too many terms";return 0; }
+        q->value=bigger;q->room=room;
+    }
+    x.exact=x.exact && nu_digits(x.value)<=NU_EXACT;
+    x.angular=x.angular && nu_digits(x.turns)<=NU_EXACT;
+    x.has_square=x.has_square && nu_digits(x.square)<=NU_EXACT;
+    if (x.factor.op && (nu_digits(x.factor.input)>NU_EXACT || nu_digits(x.factor.scale)>NU_EXACT)) x.factor=(DgFactor){0};
+    q->value[++q->used]=x;
+    q->name[name].place[at]=q->used;
+    return 1;
+}
+
+/* Esegue la premessa: le definizioni senza quantificatore, poi le regole per
+ * indici crescenti, a parità di indice nell'ordine scritto. */
+static int nu_run(NuSystem *q,LaWork *w,int bits,DgBound *v) {
+    /* Su \mathbb{N} ci si ferma all'indice più alto che la tesi nomina, ma ogni
+     * regola si esegue almeno una volta. */
+    int last=!q->unbounded?0:q->highest>1?q->highest:1;
+    q->used=0;
+    for (int i=0;i<q->names;i++) if (q->name[i].place) memset(q->name[i].place,0,(NU_LAST+1)*sizeof(int));
+    for (int i=0;i<q->rules;i++) if (q->rule[i].last!=INT_MAX && q->rule[i].last>last) last=q->rule[i].last;
+    for (int turn=0;turn<2;turn++) for (int n=0;n<=(turn?last:0);n++) for (int i=0;i<q->rules;i++) {
+        NuRule *r=q->rule+i;
+        if (r->quantified!=turn || n<r->first || n>r->last) continue;
+        if (!nu_nodes(q,w,r->tree,n,bits,v) || !nu_store(q,r->name,n+r->shift,v[r->root])) return 0;
+    }
+    return 1;
+}
+
+/* Il confronto a op b: 1 vero, 0 falso, -1 se gli intervalli non decidono. */
+static int nu_decide(int op,const DgBound *a,const DgBound *b) {
+    if (a->exact && b->exact) {
+        int sign=frac_cmp(a->value,b->value);
+        return op=='='?!sign:op=='!'?sign!=0:op=='<'?sign<0:sign<=0;
+    }
+    int below=mf_cmp(&a->box.hi,&b->box.lo),above=mf_cmp(&a->box.lo,&b->box.hi);
+    if (op=='<') return below<0?1:above>=0?0:-1;
+    if (op=='l') return below<=0?1:above>0?0:-1;
+    return below<0 || above>0?op=='!':-1;
+}
+
+/* La verità della tesi, o 1 se è una richiesta con valori esatti. */
+static int nu_truth(NuSystem *q,const DgBound *v) {
+    int truth=1;
+    for (int i=0;i<q->asked.n;i++) if (!v[q->asked.v[i]].exact) { q->error="a requested value has no exact finite form: ask for \\operatorname{round}(value, places)";return -1; }
+    for (int i=0;i<q->claims && truth;i++) for (int j=0;j<q->claim[i].a.n && truth;j++) {
+        int one=nu_decide(q->claim[i].op,v+q->claim[i].a.v[j],v+q->claim[i].b.v[j]);
+        if (one<0) q->error="the interval of a value does not decide a comparison";
+        truth=!one?0:one<0?-1:truth;
+    }
+    return truth;
+}
+
+/* 451d. LA RISPOSTA E IL CERTIFICATO. */
+
+/* Scrive x con places cifre dopo la virgola: le ha tutte, senza resto. Un
+ * numero più lungo di quelli che si sanno rileggere (321) rende broken out. */
+static void nu_put_decimal(TrText *out,Frac x,int places) {
+    Frac v=las_abs_fraction(x),whole=frac_floor_exact(v),ten=frac_int(10);
+    char digits[128];
+    int n=0;
+    v=frac_add(v,frac_neg(whole));
+    /* La parte intera, dalla cifra più bassa. */
+    do {
+        Frac next=frac_floor_exact(frac_div(whole,ten));
+        digits[n++]=(char)('0'+frac_num(frac_add(whole,frac_neg(frac_mul(next,ten)))));
+        whole=next;
+    } while (frac_sign(whole) && n<(int)sizeof digits && !failure);
+    out->broken|=frac_sign(whole)!=0 || n+places>=(int)sizeof digits;
+    if (frac_sign(x)<0) tr_text_add(out,"-");
+    while (n) tr_text_add(out,"%c",digits[--n]);
+    for (int i=0;i<places && !failure;i++) {
+        v=frac_mul(v,ten);
+        long long d=frac_floor(v);
+        tr_text_add(out,"%s%lld",i?"":".",d);
+        v=frac_add(v,frac_int(-d));
+    }
+}
+/* Scrive un razionale: un intero o una frazione. */
+static void nu_put_fraction(TrText *out,Frac x) {
+    if (frac_is_int(x)) { nu_put_decimal(out,x,0);return; }
+    BigInt n,d,one;
+    big_read_parts(las_abs_fraction(x),&n,&d,1);
+    big_set(&one,1);
+    tr_text_add(out,"%s\\frac{",frac_sign(x)<0?"-":"");
+    nu_put_decimal(out,frac_from_big(&n,&one),0);
+    tr_text_add(out,"}{");
+    nu_put_decimal(out,frac_from_big(&d,&one),0);
+    tr_text_add(out,"}");
+}
+
+/* I valori chiesti: un arrotondamento con le sue cifre, gli altri come sono. */
+static void nu_put_answer(NuSystem *q,TrText *out,const DgBound *v) {
+    int n=q->asked.n;
+    if (n>1) tr_text_add(out,"(");
+    for (int i=0;i<n;i++) {
+        const DgTerm *p=q->goal->term+q->asked.v[i];
+        if (i) tr_text_add(out,", ");
+        if (p->op==NU_ROUND) nu_put_decimal(out,v[q->asked.v[i]].value,frac_sign(p->rational)>0?(int)frac_num(p->rational):0);
+        else nu_put_fraction(out,v[q->asked.v[i]].value);
+    }
+    if (n>1) tr_text_add(out,")");
+}
+
+/* I termini calcolati, con dieci cifre, per chi legge la dimostrazione. */
+static void nu_put_terms(NuSystem *q,LaWork *w,TrText *out) {
+    enum { SHOWN=60 };
+    int shown=0;
+    for (int at=0;at<=NU_LAST && shown<q->used;at++) for (int i=0;i<q->names;i++) {
+        const NuName *f=q->name+i;
+        if (!f->place || !f->place[at]) continue;
+        if (shown++>=SHOWN) continue;
+        const DgBound *x=q->value+f->place[at];
+        DgDecimal low,high;
+        Frac lo,hi;
+        if (!nu_ends(w,x,&lo,&hi) || !dg_endpoint(lo,10,&low) || !dg_endpoint(hi,10,&high) || low.coefficient!=high.coefficient || low.exponent!=high.exponent) continue;
+        Frac v=frac_mul(frac_int(low.coefficient),frac_integer_power(frac_int(10),frac_int(low.exponent)));
+        tr_text_add(out,"$");
+        if (f->letter<256) tr_text_add(out,"%c",f->letter);
+        else tr_text_add(out,"%s",nu_greek[f->letter-256]);
+        if (f->kind=='s') tr_text_add(out,"_{%d}",at);
+        tr_text_add(out,x->exact && frac_same(x->value,v)?" = ":" \\approx ");
+        /* Gli zeri in fondo non servono. */
+        int places=low.exponent<0?-low.exponent:0;
+        while (places && low.coefficient%10==0) low.coefficient/=10,places--;
+        if (places<=30) nu_put_decimal(out,v,places);
+        else tr_text_add(out,"%lld \\cdot 10^{-%d}",low.coefficient,places);
+        tr_text_add(out,"$; ");
+    }
+    if (shown>SHOWN) tr_text_add(out,"and %d more terms; ",shown-SHOWN);
+}
+
+/* Il testo senza \left e \right, che non cambiano il significato. */
+static char *nu_plain_text(const char *source) {
+    char *copy=malloc(strlen(source)+1),*to=copy;
+    if (!copy) return NULL;
+    for (const char *p=source;*p;) {
+        int skip=!strncmp(p,"\\left",5)?5:!strncmp(p,"\\right",6)?6:0;
+        if (skip && !isalpha((unsigned char)p[skip])) p+=skip;
+        else *to++=*p++;
+    }
+    *to=0;
+    return copy;
+}
+
+static void nu_release(NuSystem *q,char *text,DgBound *v,TrText *out) {
+    for (int i=0;i<q->names;i++) free(q->name[i].place);
+    for (int i=0;i<q->rules;i++) free(q->rule[i].tree);
+    free(q->goal);free(q->value);free(q);free(text);free(v);free(out->text);
+}
+
+/* Legge ed esegue l'enunciato. Ritorna 0 se non è di questo capitolo, o se non
+ * lo decide e i capitoli delle ricorrenze su \mathbb{N} lo sanno leggere. */
+static int prove_step_sequences(const char *source,Verdict *verdict) {
+    static char answer[4096];
+    if (!strstr(source,"\\implies")) return 0;
+    NuSystem *q=calloc(1,sizeof *q);
+    char *text=nu_plain_text(source);
+    TrText out={0};
+    DgBound *v=NULL;
+    TpInput s={.at=text};
+    int read=q && text && nu_statement(q,&s),truth=-1,bits=48;
+    if (read) v=calloc(DG_CAP+1,sizeof *v);
+    if (!v || failure) {
+        if (q) nu_release(q,text,v,&out);
+        else free(text);
+        failure=NULL;
+        return 0;
+    }
+    LaWork w=la_work();
+    const char *disorder=q->error=nu_disorder(q);
+    while (truth<0 && bits<3072 && !disorder && !failure && !qa_stopped) {
+        bits*=2;
+        if (nu_run(q,&w,bits,v) && nu_nodes(q,&w,q->goal,0,bits,v)) truth=nu_truth(q,v);
+    }
+    const char *reason=q->error?q->error:"the work budget ended before the steps did";
+    if (truth>=0 && q->unbounded && q->partial && (!truth || q->asked.n)) {
+        truth=-1;reason="a rule on every index may be undefined at a later one, and then no such sequence exists: give the index a finite set";
+    }
+    *verdict=(Verdict){.outcome=NOT_PROVED,.reason=reason};
+    if (truth>=0) {
+        if (q->asked.n) nu_put_answer(q,&out,v);
+        else tr_text_add(&out,truth?"true":"false");
+        int fits=!out.broken && !failure && out.length<sizeof answer;
+        snprintf(answer,sizeof answer,"%s",fits?out.text:"");
+        proof_reset();
+        proof_add("The premise defines every term once, by terms that are already known, so its values can be computed in order. "
+            "Rational values stay exact while they are short; the others are intervals at %d bits, rounded outward at every operation. The terms are: ",bits);
+        out.length=0;
+        nu_put_terms(q,&w,&out);
+        if (!out.broken) proof_add("%s",out.text?out.text:"none; ");
+        proof_add(q->asked.n?"the requested values are $%s$.":truth?"these intervals satisfy every comparison of the conclusion.":"these intervals contradict a comparison of the conclusion.",answer);
+        certificate_length=certificate_broken=0;
+        cert_add("certificate step-sequences\nversion 1\n");
+        series_certificate_text("source",source);
+        series_certificate_text("answer",answer);
+        cert_add("bits %d\nlast %d\nend\n",bits,q->highest);
+        const char *at=certificate_text,*why=NULL;
+        CkExpected expected={source,answer};
+        CkAnswer checked=certificate_broken || !fits || failure?CK_UNSUPPORTED:ck_check_request(&at,&why,checker_steps(),&expected);
+        if (checked==CK_ACCEPTED && !*at)
+            *verdict=(Verdict){.outcome=q->asked.n?SOLVED:truth?PROVED:REFUTED,.method="by certified evaluation of the steps",.certificate=certificate_text,
+                .proof=proof_text,.detail=q->asked.n?answer:truth?NULL:"the certified values of the terms contradict the conclusion"};
+        else {
+            unjustified_steps+=checked==CK_REJECTED;
+            verdict->reason=fits?"the certificate of the steps was not verified":"a requested value has too many digits to be written";
+        }
+    }
+    int mine=verdict->outcome!=NOT_PROVED || q->asked.n || strstr(source,"\\operatorname{round}")!=NULL || (!q->unbounded && strchr(source,'_'));
+    nu_release(q,text,v,&out);
+    failure=NULL;
+    return mine;
 }
 
 /* =============================================================================
@@ -327198,6 +327900,8 @@ static Verdict prove_core_body(const Item *item) {
         return nfd_route("rounded integrals (chapter 335)", "an integral with verified decimal rounding",simplicial);
     if (prove_significant(formula,&simplicial))
         return nfd_route("significant decimal digits (chapter 321)", "an equality with a closed rounded quantity",simplicial);
+    if (prove_step_sequences(formula,&simplicial))
+        return nfd_route("step sequences (chapter 451)", "definitions of constants, functions and sequences that imply comparisons or ask for values",simplicial);
     if (prove_open_rule(formula,&simplicial))
         return nfd_route("topology axioms (chapter 322)", "an open set rule with cardinality and membership",simplicial);
     if (prove_tuple_constraints(formula,&simplicial,0))

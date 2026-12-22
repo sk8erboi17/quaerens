@@ -306,6 +306,9 @@
  * Per significant-digits si verifica che l'espressione chiusa è
  * definita e che la sua immagine arrotondata soddisfa o smentisce
  * l'uguaglianza proposta. Un angolo senza unità è in radianti.
+ * Per step-sequences si rifanno, uno per uno, i passi di successioni
+ * definite da un'espressione in termini precedenti, e si verifica che i
+ * termini soddisfano o smentiscono i confronti, o hanno i valori scritti.
  * Per open-rule si decidono gli assiomi di una topologia su ogni
  * insieme, con al più un punto distinto e taglie fino alla classe
  * dei non numerabili. Un esito negativo specifica l'assioma violato.
@@ -2126,6 +2129,7 @@
  *  319. Profili degli aperti cofiniti e modello metrico convergente.
  *  320. Famiglie indicizzate e proprietà topologiche delle loro parti.
  *  321. Arrotondamento certificato a cifre significative e vettori reali.
+ *  451. Successioni definite passo per passo: tutti i passi rifatti.
  *  322. Assiomi di una topologia per classi di cardinalità.
  *  323. Eliminazione polinomiale con vincoli di segno.
  *  324. Relazioni fra palle aperte in spazi metrici.
@@ -178492,14 +178496,19 @@ typedef struct { CkNum arg,weight; int fun,turn,degree; } CkDgPower;
 
 typedef struct { CkIv range; CkNum number,pi_factor,square; int exact,angle,has_square; CkDgPower factor; } CkDgValue;
 typedef struct { int size; CkDgValue *part[16]; } CkDgList;
-typedef struct { CkLaSource scan; CkDgValue *pool; int used,bits,nesting; } CkDg;
+/* name dà il valore del fattore che comincia con un nome, quando owner ne
+ * dichiara (451): ritorna 0 se qui non comincia un nome. */
+typedef struct CkDg { CkLaSource scan; CkDgValue *pool; int used,bits,nesting; int (*name)(struct CkDg *,CkDgValue **); void *owner; } CkDg;
 
 static CkDgValue *ck_dg_slot(CkDg *d) {
     if (d->used>=1536 || !ck_la_spend(d->scan.work,1) || !ck_finite_step()) {
         ck_unsupported("the decimal expression exceeds the checker budget");
         return NULL;
     }
-    return &d->pool[d->used++];
+    /* Un posto può essere già servito a un passo precedente (451). */
+    CkDgValue *v=&d->pool[d->used++];
+    v->exact=v->angle=v->has_square=v->factor.fun=v->range.known=0;
+    return v;
 }
 static int ck_dg_finite(const CkIv *x) { return x->known && !x->lo_inf && !x->hi_inf; }
 static CkDgValue *ck_dg_exact(CkDg *d,CkNum x) {
@@ -178756,7 +178765,9 @@ static CkDgValue *ck_dg_fit(CkDg *d,int intercept) {
 }
 static CkDgList ck_dg_atom(CkDg *d) {
     const CkDgList nil={0};
+    CkDgValue *named;
     ck_la_space(&d->scan);
+    if (d->name && d->name(d,&named)) return ck_dg_unit(named);
     if (isdigit((unsigned char)*d->scan.at)) return ck_dg_unit(ck_dg_number(d));
     if (ck_dg_take(d,"(")) {
         CkDgList a=ck_dg_sum(d);
@@ -178902,8 +178913,8 @@ static CkDgList ck_dg_product(CkDg *d) {
             const char *p=d->scan.at;
             if (ck_la_command_at(p,"\\land") || ck_la_command_at(p,"\\le") || ck_la_command_at(p,"\\leq") ||
                 ck_la_command_at(p,"\\ge") || ck_la_command_at(p,"\\geq") ||
-                ck_la_command_at(p,"\\ne") || ck_la_command_at(p,"\\neq")) break;
-            if (*p!='(' && *p!='e' && (*p!='\\' || p[1]=='|' || p[1]=='}')) break;
+                ck_la_command_at(p,"\\ne") || ck_la_command_at(p,"\\neq") || ck_la_command_at(p,"\\implies")) break;
+            if (*p!='(' && *p!='e' && !(d->name && isalpha((unsigned char)*p)) && (*p!='\\' || p[1]=='|' || p[1]=='}')) break;
             op='*';
         }
         CkDgList b=ck_dg_factor(d);
@@ -179023,6 +179034,586 @@ done:
     return status;
 }
 
+
+/* =============================================================================
+ * 451. SUCCESSIONI DEFINITE PASSO PER PASSO: TUTTI I PASSI RIFATTI
+ * =============================================================================
+ *
+ * La sorgente dichiara costanti, funzioni e successioni, con i primi termini e
+ * le regole che da termini già noti calcolano i successivi, e afferma qualcosa
+ * su alcuni termini, o ne chiede il valore. Il certificato contiene soltanto la
+ * precisione dei conti e l'indice a cui fermarsi: qui si rifà tutto, rileggendo
+ * il testo di ogni regola a ogni passo con le operazioni del capitolo 321.
+ *
+ * IL TEOREMA di un certificato "step-sequences" accettato. Con "true": ogni
+ * famiglia di successioni reali che soddisfa la premessa soddisfa la tesi. Con
+ * "false": una famiglia così esiste, e la tesi è falsa. Con un valore: una
+ * famiglia così esiste, e i termini chiesti hanno quel valore in tutte.
+ *
+ * Perché il conto basta. Ogni termine è definito una volta sola, da termini già
+ * calcolati: per induzione sul numero delle definizioni la premessa ne fissa il
+ * valore, che sta nell'intervallo calcolato, perché ogni operazione arrotonda
+ * verso l'esterno (40). Le definizioni sono la sola condizione, quindi se tutti
+ * i conti hanno senso una famiglia che le soddisfa esiste: quella calcolata,
+ * con valori qualsiasi dove la premessa non dice niente. Se una regola vale su
+ * tutto \mathbb{N} non la si può percorrere: per "false" e per un valore si
+ * chiede che la sua espressione abbia senso per tutti i valori dei termini, e
+ * sempre che le regole su \mathbb{N} usino, l'una dell'altra, soltanto termini
+ * definiti prima. Così ogni termine dipende da un numero finito di altri, e i
+ * valori si possono scegliere uno dopo l'altro.
+ */
+enum { CK_NU_NAMES=24, CK_NU_RULES=32, CK_NU_PARAMS=4, CK_NU_BOUND=32, CK_NU_LAST=20000, CK_NU_PLACES=60, CK_NU_DIGITS=16 };
+
+/* Un pezzo della sorgente: da from a to, che è il primo carattere dopo. */
+typedef struct { const char *from, *to; } CkNuSpan;
+
+/* Un nome. kind: 'c' costante (il termine di indice 0), 's' successione, 'f'
+ * funzione, con i parametri e il testo. place[i] è il posto del termine di
+ * indice i tra i valori, 0 se non è calcolato. */
+typedef struct { int letter, kind, params, param[CK_NU_PARAMS], *place; CkNuSpan body; } CkNuName;
+
+/* Una definizione: il termine n + shift di name è text, per n da first a last;
+ * index è la lettera di n, 0 fuori da un quantificatore. */
+typedef struct { int name, shift, first, last, index; CkNuSpan text; } CkNuRule;
+
+/* Lo stato del controllo: il lettore d, le definizioni, i valori. index e n
+ * sono la lettera e il valore dell'indice corrente, now la regola che si
+ * esegue. bound, scope, inside, visible: i parametri legati, dove comincia la
+ * funzione corrente, quante sono aperte, quanti nomi si vedono. */
+typedef struct {
+    CkDg d;
+    CkNuName name[CK_NU_NAMES]; int names;
+    CkNuRule rule[CK_NU_RULES]; int rules;
+    int index, n, now, letter[CK_NU_BOUND], bound, scope, inside, visible, unbounded;
+    CkDgValue *actual[CK_NU_BOUND], *value;
+    int used, room;
+} CkNuSystem;
+
+/* Una lettera latina, tranne la e, o greca, tranne \pi. */
+static const char *const ck_nu_greek[]={"\\alpha","\\beta","\\gamma","\\delta","\\varepsilon","\\epsilon","\\zeta","\\eta","\\theta","\\kappa","\\lambda",
+    "\\mu","\\nu","\\xi","\\rho","\\sigma","\\tau","\\varphi","\\phi","\\chi","\\psi","\\omega"};
+static int ck_nu_letter(CkLaSource *s) {
+    ck_la_space(s);
+    if (isalpha((unsigned char)*s->at)) return *s->at=='e'?0:(unsigned char)*s->at++;
+    for (size_t i=0;i<sizeof ck_nu_greek/sizeof *ck_nu_greek;i++) if (ck_la_take(s,ck_nu_greek[i])) return 1000+(int)i;
+    return 0;
+}
+static int ck_nu_integer(CkLaSource *s,int *out) {
+    ck_la_space(s);
+    int n=0,digits=0;
+    while (isdigit((unsigned char)*s->at) && n<=CK_NU_LAST) { n=10*n+*s->at++-'0';digits++; }
+    *out=n;
+    return digits && n<=CK_NU_LAST;
+}
+static int ck_nu_lookup(const CkNuSystem *q,int letter) {
+    int i=q->names;
+    while (i-- && q->name[i].letter!=letter) continue;
+    return i;
+}
+/* Ciò che segue _: un intero, o la lettera dell'indice più o meno un intero. */
+static int ck_nu_subscript(CkLaSource *s,int index,int *relative,int *value) {
+    int braces=ck_la_take(s,"{"),shift=0,sign=1;
+    /* Senza graffe l'indice è un segno solo: x_12 è x_1 seguito da 2. */
+    if (!braces && isdigit((unsigned char)*s->at) && isdigit((unsigned char)s->at[1])) return 0;
+    *relative=index && ck_nu_letter(s)==index;
+    if (!*relative) { if (!ck_nu_integer(s,value)) return 0; }
+    else {
+        if (braces && (ck_la_take(s,"+") || (ck_la_take(s,"-") && (sign=-1))) && !ck_nu_integer(s,&shift)) return 0;
+        *value=sign*shift;
+    }
+    return !braces || ck_la_take(s,"}");
+}
+
+/* L'arrotondamento a places cifre dopo la virgola, i pareggi lontano da zero.
+ * È una funzione crescente: se dà lo stesso valore ai due estremi, lo dà a
+ * tutto l'intervallo. */
+static CkNum ck_nu_nearest(CkNum x,CkNum unit) {
+    CkNum half=ck_num_mul(ck_num_int(1),ck_num_inv(ck_num_int(2)));
+    CkNum v=ck_num_mul(ck_num_floor(ck_num_add(ck_num_mul(ck_fz_abs(x),unit),half)),ck_num_inv(unit));
+    return ck_num_sign(x)<0?ck_num_neg(v):v;
+}
+/* L'unità dell'ultima di digits cifre significative di x, che non è zero: la
+ * potenza u di dieci con 10^(digits-1) <= |x|/u < 10^digits. */
+static CkNum ck_nu_last_place(CkNum x,int digits) {
+    CkNum ten=ck_num_int(10),top=ck_num_integer_power(ten,ck_num_int(digits)),u=ck_num_int(1);
+    x=ck_fz_abs(x);
+    while (ck_finite_step() && ck_num_cmp(x,ck_num_mul(u,top))>=0) u=ck_num_mul(u,ten);
+    while (ck_finite_step() && ck_num_cmp(ck_num_mul(x,ten),ck_num_mul(u,top))<0) u=ck_num_mul(u,ck_num_inv(ten));
+    return u;
+}
+/* L'arrotondamento a digits cifre significative, i pareggi alla cifra pari:
+ * anche questa funzione è crescente, pure tra una decade e la successiva. */
+static CkNum ck_nu_significant(CkNum x,int digits) {
+    if (ck_num_is_zero(x)) return x;
+    CkNum u=ck_nu_last_place(x,digits),two=ck_num_int(2);
+    CkNum v=ck_num_mul(ck_fz_abs(x),ck_num_inv(u)),n=ck_num_floor(v);
+    int side=ck_num_cmp(ck_num_mul(two,ck_num_add(v,ck_num_neg(n))),ck_num_int(1));
+    if (side>0 || (!side && !ck_num_is_int(ck_num_mul(n,ck_num_inv(two))))) n=ck_num_add(n,ck_num_int(1));
+    n=ck_num_mul(n,u);
+    return ck_num_sign(x)<0?ck_num_neg(n):n;
+}
+/* x arrotondato: a k cifre significative, o a k cifre dopo la virgola. */
+static CkDgValue *ck_nu_round(CkDg *d,CkDgValue *x,int significant,int k) {
+    if (!x) return NULL;
+    CkNum unit=ck_num_integer_power(ck_num_int(10),ck_num_int(k)),lo=x->number,hi=x->number;
+    if (!x->exact) {
+        if (x->range.lo.e< -8192 || x->range.lo.e>8192 || x->range.hi.e< -8192 || x->range.hi.e>8192) return NULL;
+        lo=ck_fz_dyadic(&x->range.lo);hi=ck_fz_dyadic(&x->range.hi);
+    }
+    lo=significant?ck_nu_significant(lo,k):ck_nu_nearest(lo,unit);
+    hi=significant?ck_nu_significant(hi,k):ck_nu_nearest(hi,unit);
+    return ck_status==CK_ACCEPTED && ck_num_same(lo,hi)?ck_dg_exact(d,lo):NULL;
+}
+
+/* Il valore del fattore che comincia con un nome, per ck_dg_atom(): ritorna 0
+ * se qui non ne comincia uno. *out resta NULL se il nome non ha un valore. Il
+ * testo di una funzione vede i suoi parametri e i nomi dichiarati prima. */
+static int ck_nu_value(CkDg *d,CkDgValue **out) {
+    CkNuSystem *q=d->owner;
+    CkLaSource *s=&d->scan;
+    *out=NULL;
+    if (ck_la_take(s,"\\operatorname{round}")) {
+        int places=0,minus=0;
+        if (!ck_la_take(s,"(")) return 1;
+        CkDgValue *x=ck_dg_scalar(ck_dg_sum(d));
+        if (ck_la_take(s,",")) {
+            minus=ck_la_take(s,"-");
+            if (!ck_nu_integer(s,&places) || places>CK_NU_PLACES) return 1;
+        }
+        if (ck_la_take(s,")")) *out=ck_nu_round(d,x,0,minus?-places:places);
+        return 1;
+    }
+    if (ck_la_take(s,"\\operatorname{Sig}")) {
+        int digits=0,low=ck_la_take(s,"_"),braces=low && ck_la_take(s,"{");
+        if (!low || !ck_nu_integer(s,&digits) || digits<1 || digits>CK_NU_DIGITS || (braces && !ck_la_take(s,"}")) || !ck_la_take(s,"(")) return 1;
+        CkDgValue *x=ck_dg_scalar(ck_dg_sum(d));
+        if (ck_la_take(s,")")) *out=ck_nu_round(d,x,1,digits);
+        return 1;
+    }
+    int letter=ck_nu_letter(s),relative,at;
+    if (!letter) return 0;
+    for (int i=q->scope;i<q->bound;i++) if (q->letter[i]==letter) { *out=q->actual[i];return 1; }
+    if (!q->inside && letter==q->index) { *out=ck_dg_constant(d,q->n);return 1; }
+    int name=ck_nu_lookup(q,letter);
+    if (name<0 || name>=q->visible) return 1;
+    CkNuName *f=q->name+name;
+    if (f->kind=='f') {
+        int bound=q->bound,scope=q->scope,visible=q->visible;
+        CkDgValue *argument[CK_NU_PARAMS];
+        if (!ck_la_take(s,"(") || bound+f->params>CK_NU_BOUND) return 1;
+        for (int i=0;i<f->params;i++) if ((i && !ck_la_take(s,",")) || !(argument[i]=ck_dg_scalar(ck_dg_sum(d)))) return 1;
+        if (!ck_la_take(s,")")) return 1;
+        const char *back=s->at;
+        for (int i=0;i<f->params;i++) { q->letter[bound+i]=f->param[i];q->actual[bound+i]=argument[i]; }
+        q->bound=bound+f->params;q->scope=bound;q->visible=name;q->inside++;
+        s->at=f->body.from;
+        CkDgValue *x=ck_dg_scalar(ck_dg_sum(d));
+        ck_la_space(s);
+        if (s->at==f->body.to) *out=x;
+        q->bound=bound;q->scope=scope;q->visible=visible;q->inside--;
+        s->at=back;
+        return 1;
+    }
+    at=relative=0;
+    if (f->kind=='s' && (q->inside || !ck_la_take(s,"_") || !ck_nu_subscript(s,q->index,&relative,&at))) return 1;
+    if (relative) {
+        /* Tra regole su \mathbb{N} si guarda soltanto indietro. */
+        for (int j=0;q->rule[q->now].last==INT_MAX && j<q->rules;j++) {
+            const CkNuRule *r=q->rule+j;
+            if (r->last==INT_MAX && r->name==name && (at>r->shift || (at==r->shift && j>=q->now))) return 1;
+        }
+        at+=q->n;
+    }
+    if (at>=0 && at<=CK_NU_LAST && f->place[at]) *out=q->value+f->place[at];
+    return 1;
+}
+
+/* Dove finisce un'espressione che comincia in p: al primo connettivo, o alla
+ * parentesi che chiude ciò che la contiene. */
+static CkNuSpan ck_nu_extent(const char *p) {
+    CkNuSpan t={p,p};
+    for (int depth=0;*p;p++) {
+        if (*p=='(' || *p=='{') depth++;
+        else if ((*p==')' || *p=='}') && --depth<0) break;
+        else if (!depth && (ck_la_command_at(p,"\\land") || ck_la_command_at(p,"\\implies"))) break;
+    }
+    t.to=p;
+    return t;
+}
+
+/* Vero se nel gruppo tra parentesi che comincia in *p tutti i nomi sono
+ * costanti e nessuno è un parametro di f. *p si sposta dopo il gruppo. */
+static int ck_nu_fixed_group(const CkNuSystem *q,const CkNuName *f,const char **p,const char *to) {
+    CkLaSource s=q->d.scan;
+    int depth=0,fixed=1;
+    for (s.at=*p;s.at<to;) {
+        const char *here=s.at;
+        int letter=ck_nu_letter(&s);
+        if (letter) {
+            int name=ck_nu_lookup(q,letter);
+            fixed&=name>=0 && q->name[name].kind=='c';
+            for (int i=0;f && i<f->params;i++) fixed&=f->param[i]!=letter;
+            continue;
+        }
+        s.at=here;
+        if (*here=='\\' && isalpha((unsigned char)here[1])) { do s.at++; while (isalpha((unsigned char)*s.at));continue; }
+        s.at++;
+        if (*here=='(' || *here=='{') depth++;
+        if ((*here==')' || *here=='}') && --depth<=0) break;
+    }
+    *p=s.at;
+    return fixed && !depth;
+}
+
+/* Vero se l'espressione, che ha senso per alcuni valori di termini, indici e
+ * parametri, ne ha per tutti. Si elenca ciò che si ammette: somme, prodotti,
+ * seno, coseno, arcotangente, esponenziale, arrotondamenti, potenze con un
+ * intero positivo scritto; e le operazioni con un dominio soltanto se
+ * l'argomento che lo decide è fatto di costanti, perché allora ha a ogni passo
+ * lo stesso valore, e un passo è stato rifatto. */
+static int ck_nu_total(const CkNuSystem *q,const CkNuName *f,CkNuSpan t) {
+    static const char *const allowed[]={"\\cdot","\\pi","\\sin","\\cos","\\arctan","\\exp","\\operatorname"};
+    static const char *const limited[]={"\\frac","\\sqrt","\\ln","\\tan","\\arcsin","\\arccos"};
+    for (const char *p=t.from;p<t.to;p++) {
+        if (*p=='/' || *p=='%') return 0;
+        if (*p=='^' && !(p>t.from && p[-1]=='e')) {
+            CkLaSource s=q->d.scan;
+            int k,braces;
+            s.at=p+1;
+            braces=ck_la_take(&s,"{");
+            if (!ck_nu_integer(&s,&k) || !k || *s.at=='.' || (braces && !ck_la_take(&s,"}"))) return 0;
+        }
+        if (*p!='\\' || !isalpha((unsigned char)p[1])) continue;
+        int known=0;
+        for (size_t i=0;i<sizeof allowed/sizeof *allowed;i++) known|=ck_la_command_at(p,allowed[i]);
+        for (size_t i=0;i<sizeof ck_nu_greek/sizeof *ck_nu_greek;i++) known|=ck_la_command_at(p,ck_nu_greek[i]);
+        for (size_t i=0;i<sizeof limited/sizeof *limited;i++) if (ck_la_command_at(p,limited[i])) {
+            const char *at=p+strlen(limited[i]);
+            if (!i) (void)ck_nu_fixed_group(q,f,&at,t.to);
+            if (*at=='[') while (at<t.to && *at++!=']') continue;
+            known=ck_nu_fixed_group(q,f,&at,t.to);
+        }
+        if (!known || !strncmp(p,"\\pi_",4) || (ck_la_command_at(p,"\\operatorname") && strncmp(p+13,"{round}",7) && strncmp(p+13,"{Sig}",5))) return 0;
+    }
+    return 1;
+}
+
+static int ck_nu_declare(CkNuSystem *q,int letter,int kind) {
+    if (!letter || q->names==CK_NU_NAMES || letter==q->index || ck_nu_lookup(q,letter)>=0) return -1;
+    CkNuName *f=q->name+q->names;
+    f->letter=letter;f->kind=kind;
+    if (kind!='f' && !(f->place=calloc(CK_NU_LAST+1,sizeof *f->place))) { ck_unsupported("insufficient memory for the terms of a sequence");return -1; }
+    return q->names++;
+}
+
+/* I parametri di una funzione, fino a \mapsto. Ritorna 0 se il testo non è una
+ * funzione. *closed dice se la funzione intera sta tra parentesi. */
+static int ck_nu_parameters(CkLaSource *s,CkNuName *f,int *closed) {
+    const char *start=s->at;
+    for (*closed=0;*closed<2;++*closed) {
+        s->at=start;
+        if (*closed && !ck_la_take(s,"(")) break;
+        int tuple=ck_la_take(s,"("),good=1;
+        f->params=0;
+        do {
+            int letter=f->params<CK_NU_PARAMS?ck_nu_letter(s):0;
+            good&=letter!=0;
+            if (letter) f->param[f->params++]=letter;
+        } while (good && tuple && ck_la_take(s,","));
+        if (good && (!tuple || ck_la_take(s,")")) && ck_la_take(s,"\\mapsto")) return 1;
+    }
+    s->at=start;
+    return 0;
+}
+
+static int ck_nu_definition(CkNuSystem *q,CkLaSource *s,int first,int last) {
+    CkNuRule r={.first=first,.last=last,.index=q->index};
+    int letter=ck_nu_letter(s),relative=0,closed;
+    if (!letter) return 0;
+    r.name=ck_nu_lookup(q,letter);
+    if (ck_la_take(s,"_")) {
+        if (!ck_nu_subscript(s,q->index,&relative,&r.shift) || relative!=(q->index!=0) || first+r.shift<0) return 0;
+        if (r.name<0) r.name=ck_nu_declare(q,letter,'s');
+        if (r.name<0 || q->name[r.name].kind!='s' || !ck_la_take(s,"=")) return 0;
+    } else {
+        CkNuName f={0};
+        if (q->index || r.name>=0 || !ck_la_take(s,"=")) return 0;
+        if (ck_nu_parameters(s,&f,&closed)) {
+            if ((r.name=ck_nu_declare(q,letter,'f'))<0) return 0;
+            f.letter=letter;f.kind='f';f.body=ck_nu_extent(s->at);
+            q->name[r.name]=f;
+            s->at=f.body.to;
+            return !closed || ck_la_take(s,")");
+        }
+        if ((r.name=ck_nu_declare(q,letter,'c'))<0) return 0;
+    }
+    if (q->rules==CK_NU_RULES) return 0;
+    r.text=ck_nu_extent(s->at);
+    s->at=r.text.to;
+    q->rule[q->rules++]=r;
+    return 1;
+}
+
+static int ck_nu_range(CkLaSource *s,int *first,int *last) {
+    if (ck_la_take(s,"\\mathbb{N}")) {
+        *first=ck_la_take(s,"_{0}") || ck_la_take(s,"_0")?0:1;
+        *last=INT_MAX;
+        return 1;
+    }
+    if (!ck_la_take(s,"\\{") || !ck_nu_integer(s,first)) return 0;
+    for (*last=*first;ck_la_take(s,",");) {
+        int next;
+        if (ck_la_take(s,"\\ldots") || ck_la_take(s,"\\dots")) {
+            if (!ck_la_take(s,",") || !ck_nu_integer(s,&next) || next<*last) return 0;
+            *last=next;
+            break;
+        }
+        if (!ck_nu_integer(s,&next) || next!=*last+1) return 0;
+        *last=next;
+    }
+    return ck_la_take(s,"\\}");
+}
+
+/* Salta le cifre che cominciano qui; 0 se non ce n'è. */
+static int ck_nu_digits(CkLaSource *s) {
+    const char *from=s->at;
+    while (isdigit((unsigned char)*s->at)) s->at++;
+    return s->at>from;
+}
+/* Salta una frazione di due interi scritti; 0, senza muoversi, se qui non c'è. */
+static int ck_nu_fraction(CkLaSource *s) {
+    const char *from=s->at;
+    int ok=ck_la_take(s,"\\frac");
+    for (int i=0;i<2 && ok;i++) {
+        ok=ck_la_take(s,"{");
+        ck_la_space(s);
+        ok=ok && ck_nu_digits(s) && ck_la_take(s,"}");
+    }
+    if (!ok) s->at=from;
+    return ok;
+}
+/* Scritture che un libro intende in un altro modo: x^23, che è x^2 per 3, e
+ * un numero seguito da una frazione di numeri, che può essere misto. */
+static int ck_nu_ambiguous(CkLaSource look,const char *p) {
+    for (;*p;p++) {
+        if (*p=='^' && isdigit((unsigned char)p[1]) && isdigit((unsigned char)p[2])) return 1;
+        if (!isdigit((unsigned char)*p)) continue;
+        look.at=p+1;
+        if (ck_nu_fraction(&look)) return 1;
+    }
+    return 0;
+}
+
+/* La premessa, fino a \implies. */
+static int ck_nu_premise(CkNuSystem *q) {
+    CkLaSource *s=&q->d.scan;
+    do {
+        int first=0,last=0,quantified=ck_la_take(s,"\\forall");
+        if (quantified) {
+            int letter=ck_nu_letter(s);
+            if (!letter || ck_nu_lookup(q,letter)>=0 || !ck_la_take(s,"\\in") || !ck_nu_range(s,&first,&last) || !ck_la_take(s,"(")) return 0;
+            q->index=letter;
+            q->unbounded|=last==INT_MAX;
+        }
+        do if (!ck_nu_definition(q,s,first,last)) return 0; while (quantified && ck_la_take(s,"\\land"));
+        q->index=0;
+        if (quantified && !ck_la_take(s,")")) return 0;
+    } while (ck_la_take(s,"\\land"));
+    return ck_la_take(s,"\\implies");
+}
+
+/* Un termine calcolato entra nella tabella. Un razionale oltre i 128 bit resta
+ * soltanto come intervallo, e così le forme esatte del 321b-1. */
+static int ck_nu_record(CkNuSystem *q,int name,int at,CkDgValue *x) {
+    if (!x) { ck_reject("a term is undefined, or its interval at this precision does not tell");return 0; }
+    if (at>CK_NU_LAST || q->used>=2*CK_NU_LAST) { ck_unsupported("too many terms");return 0; }
+    CkDgValue copy=*x;
+    copy.exact=copy.exact && copy.number.den128;
+    copy.angle=copy.angle && copy.pi_factor.den128;
+    copy.has_square=copy.has_square && copy.square.den128;
+    if (copy.factor.fun && !(copy.factor.arg.den128 && copy.factor.weight.den128)) copy.factor.fun=0;
+    if (q->used+2>q->room) {
+        int room=q->room?2*q->room:64;
+        CkDgValue *bigger=realloc(q->value,(size_t)room*sizeof *bigger);
+        if (!bigger) { ck_unsupported("insufficient memory for the terms");return 0; }
+        q->value=bigger;q->room=room;
+    }
+    q->value[++q->used]=copy;
+    q->name[name].place[at]=q->used;
+    return 1;
+}
+static int ck_nu_step(CkNuSystem *q,int now,int n) {
+    const CkNuRule *r=q->rule+now;
+    q->index=r->index;q->n=n;q->now=now;
+    q->d.used=q->d.nesting=0;q->d.scan.at=r->text.from;
+    /* La definizione vede tutti i nomi: un termine non ancora calcolato non ha
+     * un valore, e una costante che nomina sé stessa nemmeno. */
+    CkDgValue *x=ck_dg_scalar(ck_dg_sum(&q->d));
+    ck_la_space(&q->d.scan);
+    if (ck_status==CK_ACCEPTED && x && q->d.scan.at!=r->text.to) { ck_reject("a definition is not a single expression");return 0; }
+    return ck_status==CK_ACCEPTED && ck_nu_record(q,r->name,n+r->shift,x);
+}
+/* Tutte le definizioni: prima quelle fuori dai quantificatori, poi per indici
+ * crescenti. Una regola su \mathbb{N} si esegue almeno una volta, e fino a
+ * highest: la tesi non può nominare un termine che non è stato calcolato. Le
+ * definizioni di uno stesso nome devono riguardare indici diversi, anche dove
+ * non si arriva. */
+static int ck_nu_run(CkNuSystem *q,int highest) {
+    int end=highest>1?highest:1;
+    q->visible=q->names;
+    for (int i=0;i<q->rules;i++) for (int j=0;j<i;j++) {
+        const CkNuRule *a=q->rule+i,*b=q->rule+j;
+        long long low=(long long)a->first+a->shift,high=(long long)a->last+a->shift;
+        if (a->name==b->name && low<=(long long)b->last+b->shift && high>=(long long)b->first+b->shift) {
+            ck_reject("a term is defined twice");
+            return 0;
+        }
+    }
+    for (int i=0;i<q->rules;i++) {
+        if (q->rule[i].last!=INT_MAX && q->rule[i].last>end) end=q->rule[i].last;
+        if (!q->rule[i].index && !ck_nu_step(q,i,0)) return 0;
+    }
+    for (int n=0;n<=end;n++) for (int i=0;i<q->rules;i++)
+        if (q->rule[i].index && n>=q->rule[i].first && n<=q->rule[i].last && !ck_nu_step(q,i,n)) return 0;
+    q->index=0;
+    return 1;
+}
+
+/* a op b: 1 vero, 0 falso, -1 non deciso. op: '=', '!', '<', 'l' per \le. */
+static int ck_nu_order(int op,const CkDgValue *a,const CkDgValue *b) {
+    if (a->exact && b->exact) {
+        int sign=ck_num_cmp(a->number,b->number);
+        return op=='='?!sign:op=='!'?sign!=0:op=='<'?sign<0:sign<=0;
+    }
+    int left=ck_dy_cmp(&a->range.hi,&b->range.lo),right=ck_dy_cmp(&b->range.hi,&a->range.lo);
+    if (op=='<') return left<0?1:right<=0?0:-1;
+    if (op=='l') return left<=0?1:right<0?0:-1;
+    return left<0 || right<0?op=='!':-1;
+}
+static int ck_nu_relation(CkLaSource *s,int *swap) {
+    *swap=0;
+    if (ck_la_take(s,"=")) return '=';
+    if (ck_la_take(s,"\\ne") || ck_la_take(s,"\\neq")) return '!';
+    if (ck_la_take(s,"\\le") || ck_la_take(s,"\\leq")) return 'l';
+    if (ck_la_take(s,"<")) return '<';
+    *swap=1;
+    return ck_la_take(s,"\\ge") || ck_la_take(s,"\\geq")?'l':ck_la_take(s,">")?'<':0;
+}
+
+/* La tesi. Ritorna 1 se è vera, 0 se è falsa, -1 se non lo si può dire, 2 se è
+ * una richiesta, con i valori in *asked. */
+static int ck_nu_goal(CkNuSystem *q,CkDgList *asked) {
+    CkLaSource *s=&q->d.scan;
+    ck_la_space(s);
+    /* La parentesi che racchiude tutta la tesi, se dentro c'è un confronto. */
+    int wrapped=0;
+    if (*s->at=='(') {
+        CkNuSpan t={s->at+1,s->at+1};
+        int depth=1,compared=0;
+        for (;*t.to && depth;t.to++) {
+            depth+=(*t.to=='(' || *t.to=='{')-(*t.to==')' || *t.to=='}');
+            CkLaSource look=*s;
+            int swap;
+            look.at=t.to;
+            compared|=depth==1 && ck_nu_relation(&look,&swap);
+        }
+        while (isspace((unsigned char)*t.to)) t.to++;
+        wrapped=compared && !*t.to && ck_la_take(s,"(");
+    }
+    int truth=1,claims=0;
+    q->visible=q->names;q->d.used=q->d.nesting=0;
+    do {
+        CkDgList a=ck_dg_sum(&q->d);
+        int op,swap,pairs=0;
+        while (a.size && (op=ck_nu_relation(s,&swap))) {
+            CkDgList b=ck_dg_sum(&q->d);
+            if (b.size!=a.size || (a.size>1 && op!='=')) return -1;
+            for (int i=0;i<a.size;i++) {
+                int one=swap?ck_nu_order(op,b.part[i],a.part[i]):ck_nu_order(op,a.part[i],b.part[i]);
+                if (!one) truth=0;
+                else if (one<0 && truth) truth=-1;
+            }
+            a=b;pairs++;claims++;
+        }
+        if (!a.size) return -1;
+        if (!pairs) { if (claims) return -1;*asked=a;ck_la_space(s);return *s->at?-1:2; }
+    } while (ck_la_take(s,"\\land"));
+    if (wrapped && !ck_la_take(s,")")) return -1;
+    ck_la_space(s);
+    return *s->at?-1:truth;
+}
+/* I valori chiesti sono esatti, e sono quelli scritti nella risposta: numeri
+ * decimali o frazioni, senza conti da fare. */
+static int ck_nu_answered(CkNuSystem *q,CkDgList asked,const char *answer) {
+    CkLaSource s=q->d.scan;
+    s.at=answer;
+    int tuple=ck_la_take(&s,"(");
+    do {
+        (void)ck_la_take(&s,"-");
+        if (ck_nu_fraction(&s)) continue;
+        if (!ck_nu_digits(&s) || (*s.at=='.' && (s.at++,!ck_nu_digits(&s)))) return 0;
+    } while (tuple && ck_la_take(&s,","));
+    if ((tuple && !ck_la_take(&s,")")) || *s.at) return 0;
+    q->visible=0;q->d.scan.at=answer;
+    CkDgList b=ck_dg_sum(&q->d);
+    ck_la_space(&q->d.scan);
+    if (*q->d.scan.at || b.size!=asked.size) return 0;
+    for (int i=0;i<b.size;i++) if (!asked.part[i]->exact || !b.part[i]->exact || !ck_num_same(asked.part[i]->number,b.part[i]->number)) return 0;
+    return 1;
+}
+
+static CkAnswer ck_step_sequences(const char **text,const char **why,long long steps,const CkExpected *expected) {
+    ck_begin(*text,steps);
+    CkLaWork w={(unsigned long long)ck_eval_limit,CK_ARENA_BYTES};
+    CkNuSystem *q=calloc(1,sizeof *q);
+    char *source=NULL,*answer=NULL,*plain=NULL;
+    int highest;
+    if (!q || !(q->d.pool=calloc(1536,sizeof *q->d.pool))) { ck_unsupported("insufficient memory for the steps");goto done; }
+    q->d.scan.work=&w;q->d.name=ck_nu_value;q->d.owner=q;
+    if (!ck_word("certificate") || !ck_word("step-sequences") || !ck_tr_line() || !ck_word("version") || !ck_word("1") || !ck_tr_line() ||
+        !(source=ck_la_source_text(&w)) || !(answer=ck_ls_named_text(&w,"answer",0)) ||
+        !ck_word("bits") || !ck_tr_int(&q->d.bits,64,3072) || !ck_tr_line() ||
+        !ck_word("last") || !ck_tr_int(&highest,0,CK_NU_LAST) || !ck_tr_line() || !ck_word("end") || !ck_tr_line()) {
+        ck_reject("the certificate of the steps is malformed");
+        goto done;
+    }
+    ck_expect_theorem(expected,source,answer);
+    /* \left e \right non cambiano il significato. */
+    if (!(plain=ck_la_alloc(&w,strlen(source)+1,1))) goto done;
+    char *to=plain;
+    for (const char *p=source;*p;) {
+        int skip=ck_la_command_at(p,"\\left")?5:ck_la_command_at(p,"\\right")?6:0;
+        if (skip) p+=skip;else *to++=*p++;
+    }
+    *to=0;
+    q->d.scan.at=plain;
+    if (ck_nu_ambiguous(q->d.scan,plain)) { ck_reject("a power or a mixed number is ambiguous");goto done; }
+    if (!ck_nu_premise(q)) { ck_reject("the premise is not a list of definitions");goto done; }
+    const char *goal=q->d.scan.at;
+    if (!ck_nu_run(q,highest)) goto done;
+    q->d.scan.at=goal;
+    CkDgList asked;
+    int truth=ck_nu_goal(q,&asked);
+    if (ck_status!=CK_ACCEPTED) goto done;
+    if (truth!=1 && q->unbounded) {
+        int total=1;
+        for (int i=0;i<q->names;i++) if (q->name[i].kind=='f') total&=ck_nu_total(q,q->name+i,q->name[i].body);
+        for (int i=0;i<q->rules;i++) if (q->rule[i].last==INT_MAX) total&=ck_nu_total(q,NULL,q->rule[i].text);
+        if (!total) { ck_unsupported("a rule on every index may be undefined, and then no such sequence exists");goto done; }
+    }
+    if (truth==2?!ck_nu_answered(q,asked,answer):truth<0 || strcmp(answer,truth?"true":"false")) ck_reject("the recomputed terms do not give the stated answer");
+done:
+    if (q) {
+        for (int i=0;i<q->names;i++) free(q->name[i].place);
+        free(q->d.pool);free(q->value);
+    }
+    free(q);free(source);free(answer);free(plain);
+    *text=ck_cursor;
+    *why=ck_reason;
+    CkAnswer status=ck_status;
+    ck_finish();
+    return status;
+}
 
 /* =============================================================================
  * 322. ASSIOMI DEGLI APERTI SU CLASSI DI CARDINALITÀ
@@ -184748,6 +185339,9 @@ static CkAnswer ck_check_request(const char **text,const char **why,long long st
     static const char graph_header[]="certificate finite-graph";
     if (!strncmp(start,graph_header,sizeof graph_header-1) && isspace((unsigned char)start[sizeof graph_header-1]))
         return ck_finite_graph(text,why,steps,expected);
+    static const char steps_header[]="certificate step-sequences";
+    if (!strncmp(start,steps_header,sizeof steps_header-1) && isspace((unsigned char)start[sizeof steps_header-1]))
+        return ck_step_sequences(text,why,steps,expected);
     static const char significant_header[]="certificate significant-digits";
     if (!strncmp(start,significant_header,sizeof significant_header-1) && isspace((unsigned char)start[sizeof significant_header-1]))
         return ck_significant(text,why,steps,expected);

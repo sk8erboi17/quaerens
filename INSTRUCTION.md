@@ -13490,6 +13490,69 @@ condition is not a polynomial; families whose regularity depends on the
 constants; implicit solutions of nonlinear equations; systems; Laplace
 transforms; series outside the polynomial-linear fragment above; boundary value problems. Nonrational poles, removable holes and other failures of smoothness are not covered by the rational pole refutation rule; if no other certificate applies, the claim stays `NOT PROVED`.
 
+### 5.47a Sequences defined step by step: one-step methods, iterations, rounded arithmetic
+
+Chapter 451 carries out a computation that is given as a rule: Euler's
+method, a Runge-Kutta method, Newton's iteration, a two-term recurrence, a sum
+in rounded arithmetic. The engine knows no method by name. The premise writes
+the rule, and the conclusion compares some of the terms.
+
+~~~latex
+h = 0.05 \land f = ((x,y) \mapsto 2x^{2}+3y^{2}-2) \land x_{0} = 2 \land y_{0} = 1 \land \forall n \in \{0, \ldots, 2\}\ (x_{n+1} = x_{n}+h \land y_{n+1} = y_{n}+h f(x_{n},y_{n})) \implies \operatorname{round}(y_{3},9) = 3.079099746
+f = (x \mapsto x^{3}-x-1) \land x_{0} = 1 \land x_{1} = 2 \land \forall n \in \{1, \ldots, 7\}\ (x_{n+1} = x_{n}-\frac{f(x_{n})(x_{n}-x_{n-1})}{f(x_{n})-f(x_{n-1})}) \implies \operatorname{round}(x_{8},9) = 1.324717957
+a_{0} = 1 \land b_{0} = \sqrt{2} \land \forall n \in \mathbb{N}_{0}\ (a_{n+1} = \frac{a_{n}+b_{n}}{2} \land b_{n+1} = \sqrt{a_{n}b_{n}}) \implies b_{4} < a_{4}
+x_{0} = 1 \land \forall n \in \{0, \ldots, 4\}\ (x_{n+1} = \frac{x_{n}}{2}+\frac{1}{x_{n}}) \implies (x_{3}, \operatorname{round}(x_{5},20))
+~~~
+
+The first three are `PROVED`. The last is a request, and the answer is
+`SOLVED` with `(\frac{577}{408}, 1.41421356237309504880)`.
+
+**The premise** is a conjunction of definitions, joined to the conclusion by
+one `\implies`:
+
+- a constant, `h = 0.05`, by constants and functions that stand before it;
+- a function of one to four letters, `f = ((x,y) \mapsto ...)`, whose
+  expression uses its own letters and what stands before it, so it cannot call
+  itself;
+- a first term, `y_{0} = 1`;
+- a rule, `\forall n \in S\ (...)`, with one or more definitions of terms such
+  as `y_{n+1}`. The set `S` is `\{0, \ldots, 9\}`, a list of consecutive
+  integers, `\mathbb{N}` (from 1) or `\mathbb{N}_{0}` (from 0). The index can
+  stand in the expression as a number.
+
+Names are single letters, Latin or Greek, except `e` and `\pi`. The
+expressions are those of the certified significant digits (chapter 321), with
+two operators. `\operatorname{round}(E,p)` rounds `E` to `p` decimals, with
+ties away from zero; `p` can be negative. `\operatorname{Sig}_{d}(E)` rounds
+`E` to `d` significant digits, from 1 to 16, with ties to even. Either can
+stand inside a rule, which describes a computation in rounded arithmetic.
+
+**The conclusion** is a conjunction of comparisons, which can be chains or
+equalities of tuples, or it is a request: one value or a tuple. A requested
+value must have an exact form with few digits. Ask for a rounded value of any
+other one.
+
+**What a verdict means.** The statement speaks of every family of sequences
+that satisfies the premise. Every term must have one definition, by terms that
+come before it, and every operation must be defined. If a term has two
+definitions, or a division by zero occurs in a step, the premise may hold for
+no sequence. The verdict is then `NOT PROVED`, even when the conclusion is
+true for that reason alone. A rule on every index must use earlier terms only.
+If one of its operations can be undefined at a later step, as in
+`x_{n+1} = \frac{1}{x_{n}-1}`, a true conclusion can be proved, while a false
+one or a request stays `NOT PROVED`. Give the index a finite set in that case.
+
+**Precision.** Rational values stay exact up to 126 bits. The others are
+intervals rounded outward, at 96 bits and then at twice as many, up to 3072.
+Two irrational values that are equal are never recognized as equal. Indices go
+up to 20000. The writings `x^23`, `2\frac{1}{2}` and `x_12` are refused, since
+a book can mean something else by them.
+
+**The certificate** `step-sequences` holds the statement, the answer (`true`,
+`false` or the values), the number of bits and the highest index that the
+conclusion names. The checker reads the statement with its own reader and
+carries out every step again.
+
 ### 5.48 Fourier analysis
 
 Fourier coefficients, Fourier series and the sums they give are written
@@ -13950,6 +14013,11 @@ expected verdict is `UNSUPPORTED` or `NOT PROVED`.
   exception is an oscillation in `ax + b\pi` with the variable outside the
   trigonometric functions too (`x \sin x > 1`), solved for every period at
   once in section 5.4 (273).
+- **Sequences defined step by step** (section 5.47a) are computed, not studied:
+  a conclusion for every index, a limit, an order of convergence, or a step
+  given by an implicit equation is outside chapter 451. At most 20000 steps
+  are taken. A requested value needs at most 127 written digits, and a
+  comparison closer than 3072 bits can separate stays `NOT PROVED`.
 - **Equivalent writings** (section 4.5) cover only the steps listed there.
   The absolute value of an expression that is not affine, or that may be
   undefined, is not split into cases; a non-strict condition such as
