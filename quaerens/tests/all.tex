@@ -30989,6 +30989,86 @@ nothing says for which $k$ the mean is infinite.
 \item $\displaystyle \forall k \in \mathbb{R}\ (k>0\implies \operatorname{Mean}_{X\sim\operatorname{Pareto}(1,k)}(X)=\frac{k}{k-1})$
 \end{enumerate}
 
+% FILE: normal_partitions
+\subsection{The normal distribution function in a partition of the line}
+Items 1 to 18 are requests with $\Phi$ in the condition: its quantiles, written with
+$\operatorname{Probit}$, the bounds $0<\Phi<1$ on the whole line, and equations whose root has no
+formula and is named $r_{1}$. Items 19 to 22 have a power with a fractional exponent, which is
+read as a root. Items 23 to 28 are true statements. Items 29 to 34 are false: an end that belongs
+to the solutions is left out, the level is another one, or a bound is too strong.
+\begin{enumerate}
+\item $\displaystyle \{m \in \mathbb{R} \mid \Phi(m) = \frac{19}{20}\}$
+\item $\displaystyle \{m \in \mathbb{R} \mid \Phi(m) \ge \frac{1}{2}\}$
+\item $\displaystyle \{m \in \mathbb{R} \mid \Phi(\frac{m-3}{2}) \ge \frac{19}{20}\}$
+\item $\displaystyle \{m \in \mathbb{R} \mid 1 - \Phi(m) = \frac{1}{20}\}$
+\item $\displaystyle \{m \in \mathbb{R} \mid \Phi(m) > \frac{99}{100}\}$
+\item $\displaystyle \{m \in \mathbb{R} \mid \Phi(m) < 1\}$
+\item $\displaystyle \{m \in \mathbb{R} \mid \Phi(m) > 0\}$
+\item $\displaystyle \{m \in \mathbb{R} \mid \Phi(m) = 1\}$
+\item $\displaystyle \{m \in \mathbb{R} \mid \Phi(m) \le 0\}$
+\item $\displaystyle \{m \in \mathbb{R} \mid \Phi(m) = \Phi(2m - 1)\}$
+\item $\displaystyle \{m \in \mathbb{R} \mid \Phi(m) + m = 1\}$
+\item $\displaystyle \{z \in \mathbb{R} \mid \Phi(z) = \frac{3}{4} \land \Phi(2z) > \frac{9}{10}\}$
+\item $\displaystyle \{z \in \mathbb{R} \mid \Phi(z)^{2} = \frac{1}{4}\}$
+\item $\displaystyle \{z \in \mathbb{R} \mid \Phi(z)(1 - \Phi(z)) \ge \frac{3}{16}\}$
+\item $\displaystyle \{z \in \mathbb{R} \mid \Phi(z^{2}) \le \frac{3}{4}\}$
+\item $\displaystyle \{m \in \mathbb{R} \mid 0 < m \land \Phi(\frac{1}{\sqrt{m}}) = \frac{3}{4}\}$
+\item $\displaystyle \{m \in \mathbb{R} \mid 0 < m \land \Phi(-m^{\frac{1}{2}}) \ge \frac{1}{4}\}$
+\item $\displaystyle \{m \in \mathbb{R} \mid 0 < m \land \Phi(\frac{2}{\sqrt{m}}) - \Phi(-\frac{2}{\sqrt{m}}) = \frac{9}{10}\}$
+\item $\displaystyle \{m \in \mathbb{R} \mid 0<m \land \arctan(m^{-\frac{1}{2}}) = 1\}$
+\item $\displaystyle \{m \in \mathbb{R} \mid 0<m \land \arctan(\frac{1}{\sqrt{m}}) = 1\}$
+\item $\displaystyle \{m \in \mathbb{R} \mid 0<m \land \arctan(\frac{1}{m}) \le 1\}$
+\item $\displaystyle \{m \in \mathbb{R} \mid 0<m \land \arctan(m^{\frac{1}{2}}) = 1\}$
+\item $\displaystyle \forall m \in \mathbb{R}\ (\Phi(m) \ge \frac{19}{20} \iff m \ge \operatorname{Probit}(\frac{19}{20}))$
+\item $\displaystyle \forall m \in \mathbb{R}\ (\Phi(-m) > \frac{1}{10} \iff m < \operatorname{Probit}(\frac{9}{10}))$
+\item $\displaystyle \forall m \in \mathbb{R}\ (0 < \Phi(m) \land \Phi(m) < 1)$
+\item $\displaystyle \forall m \in \mathbb{R}\ (m > 0 \implies \Phi(m) > \frac{1}{2})$
+\item $\displaystyle \forall m \in \mathbb{R}\ (\Phi(m) = \frac{3}{4} \implies \Phi(-m) = \frac{1}{4})$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x \ge 0 \implies \arctan(x^{\frac{1}{2}}) = \arctan(\sqrt{x}))$
+\item $\displaystyle \forall m \in \mathbb{R}\ (\Phi(m) \ge \frac{19}{20} \iff m > \operatorname{Probit}(\frac{19}{20}))$
+\item $\displaystyle \forall m \in \mathbb{R}\ (\Phi(m) \ge \frac{19}{20} \iff m \ge \operatorname{Probit}(\frac{9}{10}))$
+\item $\displaystyle \forall m \in \mathbb{R}\ (\Phi(m) < \frac{99}{100})$
+\item $\displaystyle \forall m \in \mathbb{R}\ (m > 0 \implies \Phi(m) > \frac{3}{5})$
+\item $\displaystyle \forall m \in \mathbb{R}\ (\Phi(m) = \frac{3}{4} \implies m > 1)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x > 0 \implies \arctan(x^{\frac{1}{2}}) < \arctan(x))$
+\end{enumerate}
+
+% FILE: normal_letters
+\subsection{Normal probabilities that depend on a quantified letter}
+Items 1 to 17 are requests: a quantile of a normal law, the mean or the variance that gives a
+probability, and the letters for which a probability passes a level. Items 7 to 11 are exercises on
+the normal curve from a book of solved problems. In items 11 and 17 the solutions have no formula. Items 18 to 22 are
+true statements. In item 21 the solutions of a request appear inside a statement, which has to be
+proved as it is written. Items 23 and 24 are false. Item 25 stays open, because the values of a
+lognormal probability are not written by cases.
+\begin{enumerate}
+\item $\displaystyle \{m \in \mathbb{R} \mid \operatorname{Prob}_{X\sim\operatorname{N}(3,4)}(X \le m) = \frac{19}{20}\}$
+\item $\displaystyle \{m \in \mathbb{R} \mid \operatorname{Prob}_{X\sim\operatorname{N}(3,4)}(X > m) \le \frac{1}{10}\}$
+\item $\displaystyle \{m \in \mathbb{R} \mid \operatorname{Prob}_{X\sim\operatorname{N}(m,4)}(X \le 1) = \frac{1}{4}\}$
+\item $\displaystyle \{m \in \mathbb{R} \mid \operatorname{Prob}_{X\sim\operatorname{N}(0,1)}(|X| \le m) = \frac{19}{20}\}$
+\item $\displaystyle \{m \in \mathbb{R} \mid m > 0 \land \operatorname{Prob}_{X\sim\operatorname{N}(0,m)}(X \le 1) = \frac{3}{4}\}$
+\item $\displaystyle \{s \in \mathbb{R} \mid \operatorname{Prob}_{X\sim\operatorname{N}(0,s)}(X \le 1) = \frac{3}{4}\}$
+\item $\displaystyle \{a \in \mathbb{R} \mid \operatorname{Prob}_{X\sim\operatorname{N}(72,81)}(X \ge a) = \frac{1}{10}\}$
+\item $\displaystyle \{a \in \mathbb{R} \mid \operatorname{Prob}_{X\sim\operatorname{N}(0,1)}(|X| \le a) = \frac{3}{4}\}$
+\item $\displaystyle \{a \in \mathbb{R} \mid \operatorname{Prob}_{X\sim\operatorname{N}(0,1)}(X \le -a) = \frac{11}{50}\}$
+\item $\displaystyle \{z \in \mathbb{R} \mid \operatorname{Prob}_{X\sim\operatorname{N}(0,1)}(X \ge z) = \frac{21}{25}\}$
+\item $\displaystyle \{z \in \mathbb{R} \mid \operatorname{Prob}_{X\sim\operatorname{N}(0,1)}(-\frac{3}{2} \le X \land X \le z) = \frac{217}{10000}\}$
+\item $\displaystyle \{z \in \mathbb{R} \mid \operatorname{Prob}_{X\sim\operatorname{N}(0,1)}(-1 \le X \land X \le z) = 0\}$
+\item $\displaystyle \{v \in \mathbb{R} \mid \operatorname{Prob}_{X\sim\operatorname{N}(5,v)}(X \le 8) = \frac{9}{10}\}$
+\item $\displaystyle \{v \in \mathbb{R} \mid \operatorname{Prob}_{X\sim\operatorname{N}(5,v)}(X \le 8) = \frac{1}{4}\}$
+\item $\displaystyle \{v \in \mathbb{R} \mid \operatorname{Prob}_{X\sim\operatorname{N}(5,v)}(X \le 8) < \frac{3}{4}\}$
+\item $\displaystyle \{v \in \mathbb{R} \mid \operatorname{Prob}_{X\sim\operatorname{N}(5,v)}(X \le 5) = \frac{1}{2}\}$
+\item $\displaystyle \{m \in \mathbb{R} \mid \operatorname{Prob}_{X\sim\operatorname{N}(m,1)}(-1 \le X \land X \le 1) = \frac{1}{2}\}$
+\item $\displaystyle \forall m \in \mathbb{R}\ \forall v \in \mathbb{R}\ (v > 0 \implies \operatorname{Prob}_{X\sim\operatorname{N}(m,v)}(X \le m) = \frac{1}{2})$
+\item $\displaystyle \forall a \in \mathbb{R}\ (a > 0 \implies \operatorname{Prob}_{X\sim\operatorname{N}(0,1)}(|X| \le a) = 2\Phi(a) - 1)$
+\item $\displaystyle \forall a \in \mathbb{R}\ (\operatorname{Prob}_{X\sim\operatorname{N}(0,1)}(X \le a) < 1)$
+\item $\displaystyle \forall a \in \mathbb{R}\ (\operatorname{Prob}_{X\sim\operatorname{N}(3,4)}(X \le a) \ge \frac{19}{20} \iff a \ge 3 + 2 \operatorname{Probit}(\frac{19}{20}))$
+\item $\displaystyle \forall a \in \mathbb{R}\ (\operatorname{Prob}_{X\sim\operatorname{N}(3,4)}(X \le a) = \frac{19}{20} \implies a > 6)$
+\item $\displaystyle \forall a \in \mathbb{R}\ (\operatorname{Prob}_{X\sim\operatorname{N}(3,4)}(X \le a) \ge \frac{19}{20} \iff a \ge 3 + 4 \operatorname{Probit}(\frac{19}{20}))$
+\item $\displaystyle \forall a \in \mathbb{R}\ (\operatorname{Prob}_{X\sim\operatorname{N}(3,4)}(X \le a) = \frac{19}{20} \implies a > 7)$
+\item $\displaystyle \{m \in \mathbb{R} \mid \operatorname{Prob}_{X\sim\operatorname{LogNormal}(0,1)}(X \le m) = \frac{19}{20}\}$
+\end{enumerate}
+
 % FILE: expectation_integrals
 \subsection{Expectations as integrals against the density}
 Under a law with a density $k$ the expectation of $g(X)$ is the integral of

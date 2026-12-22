@@ -1346,6 +1346,27 @@ real-power definition, so the domain of `x^{x}` is `x > 0`. An integer
 exponent written as exact arithmetic, such as `2 + 0`, `4/2` or `2.0`, keeps
 the usual integer-power domain.
 
+**Fractional exponents and the normal distribution function** (chapter 434). The same
+partitions read a constant exponent that is a fraction, and the functions `\Phi` and
+`\operatorname{Probit}`:
+
+```latex
+\{m \in \mathbb{R} \mid 0<m \land \arctan(m^{-\frac{1}{2}}) = 1\}             % solved: m = \frac{1}{(\tan 1)^{2}}
+\{m \in \mathbb{R} \mid \Phi(\frac{m-3}{2}) \ge \frac{19}{20}\}               % solved: m \ge 3 + 2 \operatorname{Probit}(\frac{19}{20})
+\{z \in \mathbb{R} \mid \Phi(z^{2}) \le \frac{3}{4}\}                          % solved, with \sqrt{\operatorname{Probit}(\frac{3}{4})}
+\{m \in \mathbb{R} \mid \Phi(m) + m = 1\}                                     % solved: m = r_{1}, a named root
+\forall m \in \mathbb{R}\ (0 < \Phi(m) \land \Phi(m) < 1)                       % true
+\forall m \in \mathbb{R}\ (m > 0 \implies \Phi(m) > \frac{3}{5})                % false at m = \operatorname{Probit}(\frac{3}{5})
+```
+
+- `u^{\frac{p}{q}}`, with a fraction in lowest terms, is `(\sqrt[q]{u})^{p}` for `u \ge 0`, and
+  for `u > 0` when `p < 0`. It has no value for `u < 0`, also when `q` is odd. An irrational
+  exponent such as `x^{\sqrt{2}}` is not read here.
+- A quantile is written `\operatorname{Probit}(q)`, with a rational `q` between 0 and 1. A
+  negative one is written with the opposite sign: `-\operatorname{Probit}(\frac{3}{4})`.
+- The bounds `0 < \Phi < 1` hold on the whole line, although no interval can show them far
+  from 0: the checker derives them from the strict sign of `\Phi`.
+
 An endpoint written `r_{i}` is an exact root: the unique zero of the original
 difference inside its stated rational isolating bracket, verified with an
 independently checked `analytic-partition` certificate (chapter 36 of
@@ -4032,6 +4053,8 @@ law:
 ```latex
 \{m \in \mathbb{R} \mid \operatorname{Prob}_{X\sim\operatorname{Uniform}(0,4)}(X\le m)=\frac{1}{4}\}             % m = 1, a quantile
 \{r \in \mathbb{R} \mid \operatorname{Mean}_{X\sim\operatorname{Gamma}(1,r)}(X^{2})=8\}                        % r = 2, a parameter from a moment
+\{m \in \mathbb{R} \mid \operatorname{Prob}_{X\sim\operatorname{N}(3,4)}(X\le m)=\frac{19}{20}\}                  % m = 3 + 2 \operatorname{Probit}(\frac{19}{20})
+\{v \in \mathbb{R} \mid \operatorname{Prob}_{X\sim\operatorname{N}(5,v)}(X\le 8)=\frac{9}{10}\}                  % the variance: v = \frac{9}{(\operatorname{Probit}(\frac{9}{10}))^{2}}
 \forall s,t \in \mathbb{R}\ (s\ge 0\land t\ge 0\implies \operatorname{Prob}_{X\sim\operatorname{Gamma}(1,2)}(X>s+t)=\operatorname{Prob}_{X\sim\operatorname{Gamma}(1,2)}(X>s)\cdot\operatorname{Prob}_{X\sim\operatorname{Gamma}(1,2)}(X>t))  % true
 \forall k \in \mathbb{R}\ (k>1\implies \operatorname{Mean}_{X\sim\operatorname{Pareto}(1,k)}(X)=\frac{k}{k-1})   % true
 \forall m \in \mathbb{R}\ (\operatorname{Prob}_{X\sim\operatorname{Uniform}(0,4)}(X\le m)<1)                    % false at m = 4
@@ -4048,6 +4071,8 @@ law:
   hypothesis the statement stays `NOT PROVED`.
 - A solution without a formula is named `r_{1}`, `r_{2}`, ..., and the verdict gives an interval
   that contains it. The names are counted across the regions.
+- The laws are those whose probabilities have a value by cases. `\operatorname{LogNormal}` is
+  not among them: a quantile of it stays `NOT PROVED`.
 - Outside the expectations the statement holds comparisons joined by connectives. An
   integral, a sum, a limit or a second quantifier inside it is refused.
 - The certificate `letter-regions` holds the expectations, the statement of every region and

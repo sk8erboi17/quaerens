@@ -2215,6 +2215,9 @@
  *  431. La probabilità di un intervallo, dalla funzione di ripartizione
  *  432. Un enunciato diviso in regioni delle lettere
  *  433. Un caso particolare che smentisce un enunciato in più lettere
+ *  434. La ripartizione normale e il suo quantile nelle partizioni: il numero
+ *       (434a), i valori esatti (434b), le riscritture (434c), le potenze con
+ *       esponente frazionario (434d), dentro i capitoli delle partizioni
  *  312. Controimmagini di semirette, intersezioni e separazione razionale.
  *  276. Finestre con un estremo irrazionale o un polo: carte accanto agli
  *       estremi, e la sorgente di una partizione (276a-276d).
@@ -50760,11 +50763,15 @@ static int ck_iv_atan_series(CkIv *out, const CkIv *y, long long bits) {
  * certificati sono stati controllati prima, neppure su un altro thread. */
 static _Thread_local CkIv ck_pi_cache, ck_ln2_cache;
 static _Thread_local long long ck_pi_bits, ck_ln2_bits;
+/* I quantili normali già racchiusi (434a): \Phi^{-1}(num/den) a bits bit; bits
+ * = 0 è un posto libero. */
+static _Thread_local struct { long long num, den, bits; CkIv at; } ck_probit_cache[4];
 static _Thread_local unsigned long long ck_dy_cache_epoch;
 /* Sincronizza le costanti con la generazione del certificato corrente. */
 static void ck_dy_cache_sync(void) {
     if (ck_dy_cache_epoch != ck_bigs_round) {
         ck_pi_bits = ck_ln2_bits = 0;
+        for (int i = 0; i < 4; i++) ck_probit_cache[i].bits = 0;
         ck_dy_cache_epoch = ck_bigs_round;
     }
 }
@@ -51172,29 +51179,49 @@ static int ck_iv_tan(CkIv *out, const CkIv *a, long long bits) {
     ck_dy_copy(&out->lo, &tl.lo); ck_dy_copy(&out->hi, &th.hi);
     return 1;
 }
+/* La densità normale \varphi(x) = e^{-x^2/2}/\sqrt{2\pi} su un intervallo, anche
+ * infinito. Se ritorna 0, out è sconosciuto: chi guarda solo out non trova un valore vecchio. */
+static int ck_iv_density(CkIv *out, const CkIv *a, long long bits) {
+    CkIv square, root;
+    if (!ck_iv_powi(&square, a, 2, bits) || !ck_iv_pi(&root, bits)) { ck_iv_unknown(out); return 0; }
+    if (square.lo.m.count) square.lo.e--;
+    if (square.hi.m.count) square.hi.e--;
+    ck_iv_neg(&square, &square);
+    ck_iv_exp(&square, &square, bits);
+    root.lo.e++;
+    root.hi.e++;
+    if (!square.known || ck_iv_sqrt(&root, &root, bits) != 1 || !root.known) { ck_iv_unknown(out); return 0; }
+    return ck_iv_div(out, &square, &root, bits);
+}
 /* 257a. \Phi(x), la ripartizione normale standard, nel numero diadico x.
  *
  * Teacher: S(x) = \sum_{k \ge 0} x^{2k+1}/(1 \cdot 3 \cdots (2k+1)) risolve
  * S' = 1 + x S, S(0) = 0. Quindi con \varphi(x) = e^{-x^2/2}/\sqrt{2\pi} si ha
  * (\varphi S)' = \varphi (S' - x S) = \varphi, e \Phi(x) = 1/2 + \varphi(x) S(x).
  * Ogni termine è il precedente per x^2/(2k+1): da quando x^2/(2k+3) <= 1/2 il
- * resto è, in modulo, al più l'ultimo termine sommato. Per |x| > 16 basta
- * 0 < 1 - \Phi(|x|) < \varphi(16)/16 < 2^{-150}. */
+ * resto è, in modulo, al più l'ultimo termine sommato. Lontano da 0 la serie
+ * non serve: per x > 0 è 1 - \Phi(x) <= e^{-x^2/2}/2 (le due funzioni valgono
+ * 1/2 in 0, tendono a 0, e la derivata della differenza, \varphi(x) - x
+ * e^{-x^2/2}/2, cambia segno una volta sola, da + a -). Se x^2 >= 4k la coda è
+ * al più e^{-2k}/2 < 2^{-23k/8}, perché 2/\ln 2 > 2,88. */
 static int ck_iv_ncdf_at(CkIv *out, const CkDy *x, long long bits) {
-    CkIv point, square, term, sum, step, root, one;
-    CkDy limit, size, twice, tiny;
+    CkIv point, square, term, sum, step, one;
+    CkDy limit, size, twice;
     ck_iv_point(&point, x);
-    ck_iv_magnitude(&size, &point);
-    ck_dy_set(&limit, 16);
     ck_iv_int(&one, 1);
-    if (ck_dy_cmp(&size, &limit) > 0) {
-        ck_dy_set(&tiny, 1);
-        tiny.e = -150;
-        ck_iv_int(out, 0);
-        ck_dy_copy(&out->hi, &tiny);
-        return ck_dy_sign(x) < 0 || ck_iv_add(out, &one, out, 1, bits > 160 ? bits : 160);
-    }
     if (!ck_iv_mul(&square, &point, &point, bits)) return 0;
+    long long tail = 0;
+    for (long long k = bits / 2 + 1; k <= bits / 2 + 256; k += k / 8 + 1) {
+        ck_dy_set(&limit, 4 * k);
+        if (ck_dy_cmp(&square.lo, &limit) < 0) break;
+        tail = 23 * k / 8;
+    }
+    if (tail) {
+        ck_iv_int(out, 0);
+        ck_dy_set(&out->hi, 1);
+        out->hi.e = -tail;
+        return ck_dy_sign(x) < 0 || ck_iv_add(out, &one, out, 1, tail + 8);
+    }
     ck_iv_copy(&term, &point);
     ck_iv_copy(&sum, &point);
     ck_dy_copy(&twice, &square.hi);
@@ -51209,25 +51236,74 @@ static int ck_iv_ncdf_at(CkIv *out, const CkDy *x, long long bits) {
     }
     if (!ck_iv_widen(&sum, &size, bits)) return 0;
 
-    /* \varphi(x) S(x) + 1/2. */
-    if (square.lo.m.count) square.lo.e--;
-    if (square.hi.m.count) square.hi.e--;
-    ck_iv_neg(&square, &square);
-    ck_iv_exp(&step, &square, bits);
-    if (!step.known || !ck_iv_pi(&root, bits)) return 0;
-    root.lo.e++;
-    root.hi.e++;
-    if (ck_iv_sqrt(&root, &root, bits) != 1 || !root.known || !ck_iv_div(&step, &step, &root, bits) || !ck_iv_mul(&sum, &sum, &step, bits)) return 0;
+    /* \varphi(x) S(x) + 1/2, che sta in [0, 1]. */
+    if (!ck_iv_density(&step, &point, bits) || !ck_iv_mul(&sum, &sum, &step, bits)) return 0;
     one.lo.e--;
     one.hi.e--;
-    return ck_iv_add(out, &sum, &one, 0, bits);
+    if (!ck_iv_add(out, &sum, &one, 0, bits)) return 0;
+    if (ck_dy_sign(&out->lo) < 0) ck_dy_set(&out->lo, 0);
+    return 1;
 }
 
-/* \Phi su un intervallo finito: è crescente, bastano gli estremi. */
+/* \Phi su un intervallo: è crescente, bastano gli estremi; agli infiniti vale
+ * 0 e 1. */
 static int ck_iv_ncdf(CkIv *out, const CkIv *a, long long bits) {
     CkIv low, high;
-    if (!ck_iv_ncdf_at(&low, &a->lo, bits) || !ck_iv_ncdf_at(&high, &a->hi, bits)) { ck_iv_unknown(out); return 0; }
+    ck_iv_int(&low, 0);
+    ck_iv_int(&high, 1);
+    if (!a->known || (!a->lo_inf && !ck_iv_ncdf_at(&low, &a->lo, bits)) || (!a->hi_inf && !ck_iv_ncdf_at(&high, &a->hi, bits))) { ck_iv_unknown(out); return 0; }
     ck_iv_hull(out, &low, &high);
+    return 1;
+}
+/* 434a. \Phi^{-1}(num/den) per 0 < num/den < 1 e den < 2^{31}.
+ *
+ * Teacher: \Phi è continua e crescente da 0 a 1, quindi \Phi(x) = q ha una sola
+ * radice; sta in [-8, 8], perché \Phi(-8) <= e^{-32}/2 < 2^{-46} < q e lo stesso
+ * dall'altra parte. Se la radice c sta in X e m è un punto di X, il teorema del
+ * valor medio dà \Phi(m) - q = \varphi(t)(m - c) con t in X, cioè c = m -
+ * (\Phi(m) - q)/\varphi(t): c sta anche in N = m - (\Phi(m) - q)/\varphi(X). Ogni
+ * passo sostituisce X con un intervallo che contiene ancora c: la metà giusta,
+ * dal segno certo di \Phi(m) - q, oppure X \cap N. Il punto medio m è arrotondato, ma
+ * resta in X: gli estremi di X hanno w bit, e arrotondare a w bit un numero
+ * <= X.hi non supera X.hi. Il numero dei passi decide quanto è stretto il
+ * risultato, mai se è giusto. */
+static int ck_iv_probit(CkIv *out, long long num, long long den, long long bits) {
+    ck_iv_unknown(out);
+    if (num < 1 || num >= den || den >> 31) return 0;
+    if (2 * num == den) { ck_iv_int(out, 0); return 1; }
+    ck_dy_cache_sync();
+    int slot = 0;
+    for (int i = 0; i < 4; i++) {
+        if (ck_probit_cache[i].bits >= bits && ck_probit_cache[i].num == num && ck_probit_cache[i].den == den) { ck_iv_copy(out, &ck_probit_cache[i].at); return 1; }
+        if (ck_probit_cache[i].bits < ck_probit_cache[slot].bits) slot = i;
+    }
+    long long w;
+    CkIv q, X, value, slope, point;
+    CkDy middle;
+    if (!ck_dy_index((__int128)bits + CK_DY_GUARD, &w) || !ck_iv_ratio(&q, num, den, w)) return 0;
+    ck_iv_int(&X, 8);
+    ck_dy_set(&X.lo, -8);
+    for (int step = 0; step < 80; step++) {
+        CkDy width, narrow;
+        if (!ck_finite_step() || !ck_dy_add(&width, &X.hi, &X.lo, 1, 64, 1) || !ck_dy_add(&middle, &X.lo, &X.hi, 0, w, 1)) return 0;
+        if (middle.m.count) middle.e--;
+        ck_iv_point(&point, &middle);
+        if (!ck_iv_ncdf_at(&value, &middle, w) || !ck_iv_add(&value, &value, &q, 1, w)) return 0;
+        int side = ck_iv_sign(&value);
+        if (step < 6 && side) { ck_dy_copy(side > 0 ? &X.hi : &X.lo, &middle); continue; }
+        if (!ck_iv_density(&slope, &X, w) || !ck_iv_div(&value, &value, &slope, w) || !ck_iv_add(&value, &point, &value, 1, w) || value.lo_inf || value.hi_inf) return 0;
+        if (ck_dy_cmp(&value.lo, &X.lo) > 0) ck_dy_copy(&X.lo, &value.lo);
+        if (ck_dy_cmp(&value.hi, &X.hi) < 0) ck_dy_copy(&X.hi, &value.hi);
+        /* Finito quando l'intervallo non si dimezza più. */
+        if (!ck_dy_add(&narrow, &X.hi, &X.lo, 1, 64, 1)) return 0;
+        if (narrow.m.count) narrow.e++;
+        if (ck_dy_cmp(&narrow, &width) > 0) break;
+    }
+    ck_probit_cache[slot].num = num;
+    ck_probit_cache[slot].den = den;
+    ck_probit_cache[slot].bits = bits;
+    ck_iv_copy(&ck_probit_cache[slot].at, &X);
+    ck_iv_copy(out, &X);
     return 1;
 }
 
@@ -51476,6 +51552,26 @@ static int ck_jt_atan(CkJt *out, const CkJt *u, long long bits) {
     }
     if (ok) *out = *r;
     free(r); free(du); free(den); free(d);
+    return ok;
+}
+/* 434a. Il getto di w = \Phi(u): w' = u' v con v = \varphi(u) = \varphi(0)
+ * e^{-u^2/2}, cioè k w_k = \sum_j j u_j v_{k-j}. */
+static int ck_jt_ncdf(CkJt *out, const CkJt *u, long long bits) {
+    CkJt *r = malloc(sizeof *r), *v = malloc(sizeof *v);
+    CkIv scale;
+    int ok = r && v;
+    if (ok) {
+        r->order = v->order = u->order;
+        ok = ck_iv_ncdf(&r->c[0], &u->c[0], bits) && ck_iv_ratio(&scale, -1, 2, bits);
+    }
+    for (int k = 0; ok && k <= u->order; k++) ok = ck_jt_product_at(&v->c[k], u, u, k, bits) && ck_iv_mul(&v->c[k], &v->c[k], &scale, bits);
+    ok = ok && ck_jt_exp(v, v, bits);
+    ck_iv_int(&scale, 0);
+    ok = ok && ck_iv_density(&scale, &scale, bits);
+    for (int k = 0; ok && k <= u->order; k++) ok = ck_iv_mul(&v->c[k], &v->c[k], &scale, bits);
+    for (int k = 1; ok && k <= u->order; k++) ok = ck_jt_step(&r->c[k], u, v, k, bits);
+    if (ok) *out = *r;
+    free(r); free(v);
     return ok;
 }
 /* 282a. Il getto di \arcsin u dove |u| < 1: w' = u'/\sqrt{1 - u^2}, e
@@ -52294,7 +52390,7 @@ static int ck_tr_node(CkTr *t, int i) {
     if (!op) return 0;
     ck_cursor++;
     n->a = n->b = -1; n->k = 0; n->num = 0; n->den = 1; n->e2 = 0; n->cos_of = -1;
-    static const char letters[] = "nxep~+-*/i^ElqsctabRSr";
+    static const char letters[] = "nxep~+-*/i^ElqsctabRSrNP";
     const char *at = strchr(letters, op);
     if (!at || !op) return 0;
     n->op = (unsigned char)(at - letters);
@@ -52302,6 +52398,7 @@ static int ck_tr_node(CkTr *t, int i) {
     case 'r': return ck_tr_int(&n->a, 0, i - 1) && ck_tr_ll(&n->k, 3, 12);
     case 'n': return ck_tr_ll(&n->num, -(LLONG_MAX), LLONG_MAX) && ck_tr_ll(&n->den, 1, LLONG_MAX) && ck_tr_ll(&n->e2, -1000000, 1000000);
     case 'x': case 'e': case 'p': return 1;
+    case 'P': return ck_tr_ll(&n->num, 1, (1LL << 31) - 1) && ck_tr_ll(&n->den, 2, (1LL << 31) - 1) && n->num < n->den;
     case '+': case '-': case '*': case '/': case '^':
         return ck_tr_int(&n->a, 0, i - 1) && ck_tr_int(&n->b, 0, i - 1);
     case 'i': return ck_tr_int(&n->a, 0, i - 1) && ck_tr_ll(&n->k, -100000, 100000);
@@ -52320,14 +52417,16 @@ static int ck_tr_node(CkTr *t, int i) {
     }
 }
 /* Gli operatori nell'ordine di tx_letter[] di main.c, ricopiati qui per
- * leggere il grafo: n x e p ~ + - * / i ^ E l q s c t a b R S r. Il nodo S è
+ * leggere il grafo: n x e p ~ + - * / i ^ E l q s c t a b R S r N P. Il nodo S è
  * l'arcoseno (282): cos_of è allora il nodo 1 - a^2 della sua guardia, o -1
  * se a è un seno o un coseno, che stanno sempre in [-1, 1]. Il nodo r è la
  * radice \sqrt[k]{a} con 3 <= k <= 12 (279): per k dispari è definita su tutta
- * la retta, per k pari vuole a >= 0. */
+ * la retta, per k pari vuole a >= 0. Il nodo N è la ripartizione normale
+ * \Phi(a); il nodo P è la costante \Phi^{-1}(num/den), 0 < num/den < 1, senza
+ * figli (434). */
 enum { CK_TX_NUM, CK_TX_VAR, CK_TX_E, CK_TX_PI, CK_TX_NEG, CK_TX_ADD, CK_TX_SUB, CK_TX_MUL, CK_TX_DIV,
        CK_TX_POWI, CK_TX_POWR, CK_TX_EXP, CK_TX_LN, CK_TX_SQRT, CK_TX_SIN, CK_TX_COS, CK_TX_TAN, CK_TX_ATAN, CK_TX_ABS, CK_TX_REM, CK_TX_ASIN,
-       CK_TX_ROOT };
+       CK_TX_ROOT, CK_TX_NCDF, CK_TX_PROBIT };
 /* Segna in used il nodo n e tutto ciò da cui dipende, guardie comprese. */
 static void ck_tr_mark(const CkTr *t, int n, unsigned char *used) {
     if (n < 0 || used[n]) return;
@@ -52450,6 +52549,8 @@ static CkTwFact ck_tw_fact(CkTw *w, int n) {
         break;
     case CK_TX_LN: r.sign = (signed char)(a.gt1 ? 2 : a.ge1 ? 1 : 0); r.always = (signed char)(defined && a.sign == 2); break;
     case CK_TX_ATAN: r.sign = a.sign; break;
+    case CK_TX_NCDF: r.sign = 2; break;   /* 0 < \Phi < 1 */
+    case CK_TX_PROBIT: r.sign = (signed char)(2 * x->num > x->den ? 2 : 2 * x->num < x->den ? -2 : 0); r.always = 1; break;
     case CK_TX_ABS: r.sign = (signed char)(a.sign == 2 || a.sign == -2 ? 2 : 1); r.ge1 = a.ge1; break;
     case CK_TX_TAN: r.always = 0; break;
     default: break;
@@ -52468,6 +52569,7 @@ static int ck_tw_eq(CkTw *w, int a, int b) {
     switch (x->op) {
     case CK_TX_NUM: return x->num == y->num && x->den == y->den && x->e2 == y->e2;
     case CK_TX_VAR: case CK_TX_E: case CK_TX_PI: return 1;
+    case CK_TX_PROBIT: return (__int128)x->num * y->den == (__int128)y->num * x->den;
     case CK_TX_POWI: case CK_TX_ROOT: return x->k == y->k && ck_tw_eq(w, x->a, y->a);
     case CK_TX_REM: return x->k == y->k && x->num == y->num && ck_tw_eq(w, x->a, y->a);
     default: return ck_tw_eq(w, x->a, y->a) && (x->b < 0 ? y->b < 0 : ck_tw_eq(w, x->b, y->b));
@@ -52485,7 +52587,7 @@ static int ck_tw_subst(CkTw *w, int f, int s, int s2, int f2) {
     const CkTrNode *x = &w->t->node[f], *y = &w->t->node[f2];
     if (x->op != y->op) return 0;
     switch (x->op) {
-    case CK_TX_NUM: case CK_TX_VAR: case CK_TX_E: case CK_TX_PI: return ck_tw_eq(w, f, f2);
+    case CK_TX_NUM: case CK_TX_VAR: case CK_TX_E: case CK_TX_PI: case CK_TX_PROBIT: return ck_tw_eq(w, f, f2);
     case CK_TX_POWI: case CK_TX_ROOT: return x->k == y->k && ck_tw_subst(w, x->a, s, s2, y->a);
     /* L'ordine e la funzione di un resto di Taylor fanno parte del nodo. */
     case CK_TX_REM: return x->k == y->k && x->num == y->num && ck_tw_subst(w, x->a, s, s2, y->a);
@@ -53032,6 +53134,16 @@ static int ck_tw_term(CkTw *w, const char *rule, int s, int s2, int *enlarging) 
         return (x->op == CK_TX_ASIN || x->op == CK_TX_ATAN) && ck_tw_op(w, a, CK_TX_NEG) && y->op == CK_TX_NEG && ck_tw_op(w, y->a, x->op) &&
                ck_tw_eq(w, w->t->node[y->a].a, w->t->node[a].a);
     }
+    if (!strcmp(rule, "normal-complement")) {
+        /* 434c. \varphi è pari, quindi \Phi(u) + \Phi(-u) = 1 per ogni u:
+         * 1 - \Phi(u) = \Phi(-u) e \Phi(u) - 1 = -\Phi(-u), dove esiste u. */
+        const CkTrNode *y = &w->t->node[s2];
+        if (x->op != CK_TX_SUB) return 0;
+        int turned = ck_tw_num(w, b, 1, 1, 0), from = turned ? a : b;
+        if (!ck_tw_op(w, from, CK_TX_NCDF) || (!turned && !ck_tw_num(w, a, 1, 1, 0)) || (turned && y->op != CK_TX_NEG)) return 0;
+        if (turned) y = &w->t->node[y->a];
+        return y->op == CK_TX_NCDF && ck_tw_op(w, y->a, CK_TX_NEG) && ck_tw_eq(w, w->t->node[y->a].a, w->t->node[from].a);
+    }
     if (!strcmp(rule, "sum-regroup") || !strcmp(rule, "constant-regroup")) return ck_tw_regroup(w, rule, s, s2);   /* 41b-2 */
     if (!strcmp(rule, "ln-quotient")) {
         /* ln a - ln b = ln(a/b), dove a > 0 e b > 0: allarga il dominio. */
@@ -53262,8 +53374,8 @@ static int ck_tw_compare(CkTw *w, const char *rule, int f, int rel, int f2, int 
         *nreq = 2;
         return 1;
     }
-    if (!strcmp(rule, "exp-monotone") || !strcmp(rule, "arctan-monotone")) {
-        int op = !strcmp(rule, "exp-monotone") ? CK_TX_EXP : CK_TX_ATAN;
+    if (!strcmp(rule, "exp-monotone") || !strcmp(rule, "arctan-monotone") || !strcmp(rule, "normal-monotone")) {
+        int op = !strcmp(rule, "exp-monotone") ? CK_TX_EXP : !strcmp(rule, "arctan-monotone") ? CK_TX_ATAN : CK_TX_NCDF;
         return x->op == CK_TX_SUB && ck_tw_op(w, a, op) && ck_tw_op(w, b, op) && y->op == CK_TX_SUB &&
                ck_tw_eq(w, y->a, w->t->node[a].a) && ck_tw_eq(w, y->b, w->t->node[b].a);
     }
@@ -53549,8 +53661,8 @@ fail:
  * cella è il numero scritto (62n di main.c). Il controllo:
  *   (a) il testo si legge con il lettore di questa sezione, una piccola
  *       grammatica di LaTeX (numeri interi, \frac, \sqrt e \sqrt[n], \pi,
- *       e, \ln, \log_{b}, \sin, \cos, \tan, \arctan, potenze, prodotti per
- *       accostamento o \cdot, somme, parentesi), e ha un valore esatto;
+ *       e, \ln, \log_{b}, \sin, \cos, \tan, \arctan, \Phi,
+ *       \operatorname{Probit}, potenze, prodotti per accostamento o \cdot, somme, parentesi), e ha un valore esatto;
  *   (b) l'intervallo di quel valore sta nella cella [lo, hi];
  *   (c) l'atomo j, calcolato esattamente con la lettera uguale a quel
  *       valore, vale 0.
@@ -53586,6 +53698,8 @@ fail:
  *     \sin\frac{j\pi}{12} per |j| <= 6: \frac{j\pi}{12};
  *   i valori che non si semplificano (282c): \sin q, \cos q, \arcsin r e
  *     \arctan r con q e r razionali sono generatori;
+ *   \Phi^{-1}(q) per q razionale di (0, 1), un generatore per q > 1/2, e
+ *     \Phi di 0 o di un quantile (434b);
  *   |u| con il segno di un monomio (quello di q) o di un intervallo certo.
  * Un divisore deve essere diverso da zero: un monomio con q \ne 0, o una
  * somma il cui intervallo (capitolo 40) non contiene lo 0. Un divisore che
@@ -53602,7 +53716,7 @@ typedef struct { long long n, d; } CkXq;
  * (0, 1) per kind 3), mai nullo. Con un razionale positivo ridotto q = n/d,
  * n e d sotto 2^{31}, scritto nell'id come n 2^{31} + d (282c): kind 4
  * |\sin q|, 5 |\cos q|, 6 \arcsin q (q < 1), 7 \arctan q, 8 \sin(q\pi) con
- * q < 1/2. */
+ * q < 1/2, 9 \Phi^{-1}(q) con 1/2 < q < 1. */
 typedef struct { int kind; long long id; CkXq e; } CkXg;
 typedef struct { CkXq c; int n; CkXg g[CK_XV_GENS]; } CkXm;
 /* Una somma di monomi diversi, in ordine decrescente, coefficienti non
@@ -53809,7 +53923,8 @@ static int ck_xg_box(const CkXg *g, long long bits, CkIv *out) {
     else if (g->kind > 3) {
         ck_iv_ratio(&l, g->id >> 31, g->id & 0x7fffffffLL, bits);
         if (g->kind == 8 && (!ck_iv_pi(&e, bits) || !ck_iv_mul(&l, &l, &e, bits))) return 0;
-        if (g->kind == 7) ck_iv_atan(&base, &l, bits);
+        if (g->kind == 9) { if (!ck_iv_probit(&base, g->id >> 31, g->id & 0x7fffffffLL, bits)) return 0; }
+        else if (g->kind == 7) ck_iv_atan(&base, &l, bits);
         else if (g->kind == 6) ck_iv_asin(&base, &l, bits);
         else { ck_iv_sincos(&base, &l, g->kind == 5, bits); if (base.known && ck_iv_sign(&base) < 0) ck_iv_neg(&base, &base); }
         if (!base.known || ck_iv_sign(&base) <= 0) return 0;
@@ -54122,6 +54237,28 @@ static int ck_xv_asin(const CkXv *a, CkXv *out) {
     ck_xv_q(&angle, q);
     return sign && ck_xv_angle12(6, &half) && (sign > 0 ? ck_xv_add(&half, &angle, -1, out) : ck_xv_add(&angle, &half, -1, out));
 }
+/* 434b. \Phi^{-1}(a) e \Phi(a), quando hanno un valore esatto qui.
+ *
+ * Teacher: \Phi(-x) = 1 - \Phi(x) dà \Phi^{-1}(1/2) = 0 e \Phi^{-1}(1 - q) =
+ * -\Phi^{-1}(q); per 1/2 < q < 1 il quantile è un reale positivo, un generatore.
+ * \Phi(0) = 1/2, \Phi(\Phi^{-1}(q)) = q e \Phi(-\Phi^{-1}(q)) = 1 - q. */
+static int ck_xv_probit(const CkXv *a, CkXv *out) {
+    CkXq q;
+    if (!ck_xv_rational(a, &q) || q.n <= 0 || q.n >= q.d) return 0;
+    CkXq other = {q.d - q.n, q.d};
+    if (q.n == other.n) { ck_xv_q(out, (CkXq){0, 1}); return 1; }
+    return q.n > other.n ? ck_xv_named(out, 9, q, 1) : ck_xv_named(out, 9, other, -1);
+}
+static int ck_xv_ncdf(const CkXv *a, CkXv *out) {
+    CkXq q = {1, 2};
+    if (a->num.n) {
+        int sign = ck_xv_is_named(a, 9, &q);
+        if (!sign) return 0;
+        if (sign < 0) q.n = q.d - q.n;
+    }
+    ck_xv_q(out, q);
+    return 1;
+}
 static int ck_xv_abs(const CkXv *a, CkXv *out) {
     if (!a->num.n) { *out = *a; return 1; }
     int s = ck_xv_sign(a);
@@ -54176,6 +54313,8 @@ static int ck_xd_node(CkXd *E, int n, int depth) {
     case CK_TX_TAN: ok = ck_xv_trig(a, 2, r); break;
     case CK_TX_ATAN: ok = ck_xv_atan(a, r); break;
     case CK_TX_ASIN: ok = ck_xv_asin(a, r); break;
+    case CK_TX_NCDF: ok = ck_xv_ncdf(a, r); break;
+    case CK_TX_PROBIT: { CkXv at; ok = ck_xq(x->num, x->den, &q); if (ok) { ck_xv_q(&at, q); ok = ck_xv_probit(&at, r); } break; }
     case CK_TX_ABS: ok = ck_xv_abs(a, r); break;
     default: break;
     }
@@ -54194,7 +54333,8 @@ static int ck_xd_node(CkXd *E, int n, int depth) {
  *           | '\log_' ('{' expr '}' | cifra) arg | gruppo
  *   gruppo := '\left(' expr '\right)' | '(' expr ')' | '{' expr '}'
  *   arg    := gruppo | intero | '\pi' | 'e' | '\frac{' expr '}{' expr '}'
- * con funzione tra \ln, \sin, \cos, \tan, \arctan, \arcsin, \arccos. e^{u} è e^{u}, la
+ * con funzione tra \ln, \sin, \cos, \tan, \arctan, \arcsin, \arccos, \Phi e
+ * \operatorname{Probit}. e^{u} è e^{u}, la
  * potenza di un'altra base è la potenza reale (o intera, con esponente
  * intero).
  *
@@ -54294,6 +54434,8 @@ static int ck_xl_atom(CkXl *r, CkXv *out, int *form) {
     }
     if (ck_xl_eat(r, "\\arcsin")) return ck_xl_arg(r, &a, form) && ck_xv_asin(&a, out);
     if (ck_xl_eat(r, "\\arccos")) return ck_xl_arg(r, &a, form) && ck_xv_asin(&a, &b) && ck_xv_angle12(6, &a) && ck_xv_add(&a, &b, -1, out);
+    if (ck_xl_eat(r, "\\Phi")) return ck_xl_arg(r, &a, form) && ck_xv_ncdf(&a, out);
+    if (ck_xl_eat(r, "\\operatorname{Probit}")) return ck_xl_arg(r, &a, form) && ck_xv_probit(&a, out);
     static const char *const fn[4] = {"\\sin", "\\cos", "\\tan", "\\arctan"};
     for (int i = 0; i < 4; i++)
         if (ck_xl_eat(r, fn[i])) return ck_xl_arg(r, &a, form) && (i == 3 ? ck_xv_atan(&a, out) : ck_xv_trig(&a, i, out));
@@ -54484,6 +54626,11 @@ static void ck_tr_eval_node(CkTr *t, int n, const CkIv *X, long long bits) {
         break;
     case CK_TX_E: { CkDy one; ck_dy_set(&one, 1); if (!ck_dy_exp(&r->v, &one, w)) ck_iv_unknown(&r->v); break; }
     case CK_TX_PI: if (!ck_iv_pi(&r->v, w)) ck_iv_unknown(&r->v); break;
+    case CK_TX_PROBIT: if (!ck_iv_probit(&r->v, x->num, x->den, w)) ck_iv_unknown(&r->v); break;
+    case CK_TX_NCDF:
+        ck_iv_ncdf(&r->v, &a->v, w);
+        ck_iv_density(&tmp, &a->v, w); ck_iv_mul(&r->d, &tmp, &a->d, w);
+        break;
     case CK_TX_NEG: ck_iv_neg(&r->v, &a->v); ck_iv_neg(&r->d, &a->d); break;
     case CK_TX_ADD: case CK_TX_SUB:
         ck_iv_add(&r->v, &a->v, &b->v, x->op == CK_TX_SUB, w); ck_iv_add(&r->d, &a->d, &b->d, x->op == CK_TX_SUB, w);
@@ -54668,18 +54815,21 @@ static void ck_tr_eval_node(CkTr *t, int n, const CkIv *X, long long bits) {
 }
 /* Il segno stretto che vale punto per punto anche quando l'intervallo
  * arriva a 0 solo come limite (62c-2 di main.c): e^u > 0, prodotto e
- * quoziente di segni stretti, somma di due numeri dello stesso segno. */
+ * quoziente di segni stretti, somma di due numeri dello stesso segno o di un
+ * numero e di 0. */
 static void ck_tr_strictness(CkTr *t, int n) {
     CkTrNode *x = &t->node[n];
     CkTrVal *r = &t->val[n];
     if (r->st < 0 || !r->v.known || ck_iv_sign(&r->v)) return;
     int sa = x->a >= 0 ? ck_tr_strict(&t->val[x->a]) : 0, sb = x->b >= 0 ? ck_tr_strict(&t->val[x->b]) : 0;
     switch (x->op) {
-    case CK_TX_EXP: case CK_TX_POWR: r->strict = 1; break;
+    case CK_TX_EXP: case CK_TX_POWR: case CK_TX_NCDF: r->strict = 1; break;
     case CK_TX_MUL: case CK_TX_DIV: r->strict = (signed char)(sa * sb); break;
     case CK_TX_NEG: r->strict = (signed char)-sa; break;
-    case CK_TX_ADD: r->strict = (signed char)(sa == sb ? sa : 0); break;
-    case CK_TX_SUB: r->strict = (signed char)(sa == -sb ? sa : 0); break;
+    case CK_TX_ADD: case CK_TX_SUB:
+        if (x->op == CK_TX_SUB) sb = -sb;
+        r->strict = (signed char)(sa == sb || ck_iv_zero(&t->val[x->b].v) ? sa : ck_iv_zero(&t->val[x->a].v) ? sb : 0);
+        break;
     case CK_TX_POWI: r->strict = (signed char)(x->k % 2 ? sa : (sa ? 1 : 0)); break;
     case CK_TX_SQRT: case CK_TX_ABS: r->strict = (signed char)(sa ? 1 : 0); break;
     case CK_TX_ATAN: case CK_TX_ASIN: r->strict = (signed char)sa; break;
@@ -54745,7 +54895,9 @@ static int ck_tr_point_sign(CkTr *t, int j, CkTrQ q, long long bits) {
     if (t->atom[j].rel == 6 && v->st == 1) return 1;
     if (v->st == 0 || !v->v.known) return 2;
     if (ck_iv_zero(&v->v)) return 0;
-    int s = ck_iv_sign(&v->v);
+    /* Il segno stretto vale punto per punto, anche dove l'intervallo comincia
+     * da 0: \Phi(-2^{40}) > 0. */
+    int s = ck_tr_strict(v);
     return s ? s : 2;
 }
 
@@ -54812,6 +54964,8 @@ static int ck_tr_jet(CkTr *t, int target, const CkIv *X, int order, long long bi
         case CK_TX_VAR: ck_jt_const(r, X, order); if (order) ck_iv_int(&r->c[1], 1); break;
         case CK_TX_E: { CkDy one; ck_dy_set(&one, 1); ok = ck_dy_exp(&v, &one, w); ck_jt_const(r, &v, order); break; }
         case CK_TX_PI: ok = ck_iv_pi(&v, w); ck_jt_const(r, &v, order); break;
+        case CK_TX_PROBIT: ok = ck_iv_probit(&v, x->num, x->den, w); if (ok) ck_jt_const(r, &v, order); break;
+        case CK_TX_NCDF: ok = ck_jt_ncdf(r, a, w); break;
         case CK_TX_NEG: { CkIv z; ck_iv_int(&z, 0); ck_jt_const(&tmp, &z, order); ok = ck_jt_add(r, &tmp, a, 1, w); break; }
         case CK_TX_ADD: ok = ck_jt_add(r, a, b, 0, w); break;
         case CK_TX_SUB: ok = ck_jt_add(r, a, b, 1, w); break;
@@ -117999,7 +118153,25 @@ typedef struct {
     int real_sign; /* Segno di una lettera nella risposta di 201i. */
     int expectation; /* Medie scalari delle variabili indipendenti dichiarate. */
     int extrema;     /* \max(u, v) e \min(u, v) nella funzione di una media (417). */
+    int radicals;    /* Le potenze u^{p/q} si leggono come radici (434d). */
 } CkScReader;
+
+/* 434d. La potenza u^{exponent}. Con radicals un esponente razionale non intero
+ * diventa una radice, come nel grafo di main.c.
+ *
+ * Teacher: per p/q ridotta e u >= 0 è u^{p/q} = (\sqrt[q]{u})^{p}, e per p < 0 u
+ * non può essere 0. Il lettore non dà un valore alle basi negative: con q pari
+ * lo dice la radice; con q dispari \sqrt[q]{u} esisterebbe, e si scrive allora
+ * (\sqrt[2q]{u})^{2p}, lo stesso numero, che esiste solo per u >= 0. */
+static const CkNode *ck_sc_power_node(const CkScReader *r, const CkNode *base, const CkNode *exponent) {
+    CkNum value;
+    __int128 num, den;
+    if (!r->radicals || !ck_osc_rational(exponent, &value) || !ck_num_small_parts(value, &num, &den) || den == 1) return ck_pair(CK_POW, base, exponent);
+    if (den % 2) { num *= 2; den *= 2; }
+    if (den > 12 || num > 100000 || num < -100000) return ck_pair(CK_POW, base, exponent);
+    const CkNode *root = ck_pair(CK_RADICAL, ck_number_node((long long)den), base);
+    return num == 1 ? root : ck_pair(CK_POW, root, ck_number_node((long long)num));
+}
 
 /* Un argomento fra graffe contiene una somma, senza graffe è un primario. */
 static const CkNode *ck_sc_sum_source(CkScReader *);
@@ -118341,7 +118513,7 @@ static const CkNode *ck_sc_factor_source(CkScReader *r) {
             const CkNode *exponent=ck_sc_argument(r);
             if (!exponent) return NULL;
             int e=value->kind==CK_EXP && value->a->kind==CK_NUMBER && value->a->value==1;
-            value=e?ck_pair(CK_EXP,exponent,NULL):ck_pair(CK_POW,value,exponent);
+            value=e?ck_pair(CK_EXP,exponent,NULL):ck_sc_power_node(r,value,exponent);
         } else break;
         number=0;
     }
@@ -158776,7 +158948,7 @@ static int ck_ivx_condition(CkIvx *q, CkScReader *r, int depth) {
 /* La sorgente per intero (forme (a)-(c); per la (d) il chiamante ha già
  * tolto \iff T). 0 se ha un'altra forma. */
 static int ck_ivx_source(CkIvx *q, const char *text) {
-    CkScReader r = {.input = {.at = text, .work = q->work}, .rounding = 1, .tuple = 1};
+    CkScReader r = {.input = {.at = text, .work = q->work}, .rounding = 1, .normal = 1, .radicals = 1, .tuple = 1};
     CkLaSource *s = &r.input;
     q->forall = ck_la_take(s, "\\forall");
     if (!q->forall) { (void)ck_la_take(s, "\\left"); if (!ck_la_take(s, "\\{")) return 0; }
@@ -158801,7 +158973,8 @@ static int ck_ivx_source(CkIvx *q, const char *text) {
 static int ck_ivx_term(CkIvx *q, const CkTrNode *nodes, int i, const CkNode *e, int depth) {
     static const CkKind same[] = {
         [CK_TX_NEG] = CK_NEG, [CK_TX_ADD] = CK_ADD, [CK_TX_SUB] = CK_SUB, [CK_TX_MUL] = CK_MUL, [CK_TX_DIV] = CK_DIV, [CK_TX_LN] = CK_LN,
-        [CK_TX_SIN] = CK_SIN, [CK_TX_COS] = CK_COS, [CK_TX_TAN] = CK_TAN, [CK_TX_ATAN] = CK_ATAN, [CK_TX_ABS] = CK_ABS, [CK_TX_ASIN] = CK_ARCSIN
+        [CK_TX_SIN] = CK_SIN, [CK_TX_COS] = CK_COS, [CK_TX_TAN] = CK_TAN, [CK_TX_ATAN] = CK_ATAN, [CK_TX_ABS] = CK_ABS, [CK_TX_ASIN] = CK_ARCSIN,
+        [CK_TX_NCDF] = CK_NCDF
     };
     if (i < 0 || !e || depth >= CK_N_DEPTH || !ck_la_spend(q->work, 1)) return 0;
     const CkTrNode *n = &nodes[i];
@@ -158814,6 +158987,7 @@ static int ck_ivx_term(CkIvx *q, const CkTrNode *nodes, int i, const CkNode *e, 
     }
     case CK_TX_VAR: return e->kind == CK_LETTER && e->name == (char)q->variable;
     case CK_TX_PI: return e->kind == CK_PI;
+    case CK_TX_PROBIT: return e->kind == CK_PROBIT && ck_osc_rational(e->a, &value) && ck_num_same(value, ck_num_make(n->num, n->den));
     case CK_TX_E: return e->kind == CK_EXP && e->a->kind == CK_NUMBER && e->a->value == 1;
     case CK_TX_EXP: return e->kind == CK_EXP && ck_ivx_term(q, nodes, n->a, e->a, depth + 1);
     case CK_TX_SQRT: case CK_TX_ROOT:
@@ -165900,7 +166074,7 @@ static int ck_ey_room(CkLaWork *work, const CkEyAtom *a) {
 }
 /* Rilegge tutta la sorgente; 0 se non è una delle forme dette sopra. */
 static int ck_ey_source(CkLaWork *work, const char *text, CkEySource *q) {
-    CkScReader r = {.input = {.at = text, .work = work}, .rounding = 1, .disjunction = 1};
+    CkScReader r = {.input = {.at = text, .work = work}, .rounding = 1, .normal = 1, .radicals = 1, .disjunction = 1};
     CkLaSource *s = &r.input;
     memset(q, 0, sizeof *q);
     q->quantifier = ck_la_take(s, "\\forall") ? 'A' : ck_la_take(s, "\\exists") ? 'E' : '{';
@@ -165949,11 +166123,17 @@ static int ck_ey_graph(CkTr *t, const CkNode *n, int letter, int depth) {
     if (!n || depth > 200 || ck_status != CK_ACCEPTED) return -1;
     static const struct { CkKind kind; unsigned char op; int sides; } map[] = {
         {CK_NEG, CK_TX_NEG, 1}, {CK_LN, CK_TX_LN, 1}, {CK_SIN, CK_TX_SIN, 1}, {CK_COS, CK_TX_COS, 1}, {CK_TAN, CK_TX_TAN, 1},
-        {CK_ATAN, CK_TX_ATAN, 1}, {CK_ABS, CK_TX_ABS, 1}, {CK_EXP, CK_TX_EXP, 1}, {CK_ADD, CK_TX_ADD, 2}, {CK_SUB, CK_TX_SUB, 2},
+        {CK_ATAN, CK_TX_ATAN, 1}, {CK_ABS, CK_TX_ABS, 1}, {CK_EXP, CK_TX_EXP, 1}, {CK_NCDF, CK_TX_NCDF, 1}, {CK_ADD, CK_TX_ADD, 2}, {CK_SUB, CK_TX_SUB, 2},
         {CK_MUL, CK_TX_MUL, 2}, {CK_DIV, CK_TX_DIV, 2}};
     if (n->kind == CK_NUMBER) { x.op = CK_TX_NUM; x.num = n->value; return ck_ey_node(t, x); }
     if (n->kind == CK_LETTER) { x.op = CK_TX_VAR; return n->name == (char)letter ? ck_ey_node(t, x) : -1; }
     if (n->kind == CK_PI) { x.op = CK_TX_PI; return ck_ey_node(t, x); }
+    if (n->kind == CK_PROBIT) {
+        CkNum q;
+        if (!ck_osc_rational(n->a, &q) || q.num128 <= 0 || q.num128 >= q.den128 || q.den128 >> 31) return -1;
+        x.op = CK_TX_PROBIT; x.num = (long long)q.num128; x.den = (long long)q.den128;
+        return ck_ey_node(t, x);
+    }
     if (n->kind == CK_RADICAL) {
         if (n->a->kind != CK_NUMBER || n->a->value < 2) return -1;
         if (n->a->value > 2) {
@@ -166056,7 +166236,7 @@ static CkAnswer ck_ey_child(const char **text, const char **why, long long steps
 /* Gli alberi dei nodi di un figlio, nella sua lettera (memoria di chi
  * chiama): come ck_pp_child_terms(), con gli operatori del capitolo 41. */
 static const CkNode **ck_ey_trees(const CkEyPart *p) {
-    static const CkKind kind[CK_TX_ROOT + 1] = {[CK_TX_NEG] = CK_NEG, [CK_TX_ADD] = CK_ADD, [CK_TX_SUB] = CK_SUB, [CK_TX_MUL] = CK_MUL, [CK_TX_DIV] = CK_DIV,
+    static const CkKind kind[CK_TX_NCDF + 1] = {[CK_TX_NCDF] = CK_NCDF, [CK_TX_NEG] = CK_NEG, [CK_TX_ADD] = CK_ADD, [CK_TX_SUB] = CK_SUB, [CK_TX_MUL] = CK_MUL, [CK_TX_DIV] = CK_DIV,
         [CK_TX_EXP] = CK_EXP, [CK_TX_LN] = CK_LN, [CK_TX_SIN] = CK_SIN, [CK_TX_COS] = CK_COS, [CK_TX_TAN] = CK_TAN, [CK_TX_ATAN] = CK_ATAN, [CK_TX_ABS] = CK_ABS, [CK_TX_ASIN] = CK_ARCSIN};
     const CkNode **tree = calloc((size_t)p->count + 1, sizeof *tree);
     if (!tree) return NULL;
@@ -166073,6 +166253,7 @@ static const CkNode **ck_ey_trees(const CkEyPart *p) {
         case CK_TX_VAR: tree[i] = ck_tp_variable(p->variable); break;
         case CK_TX_E: tree[i] = ck_pair(CK_EXP, ck_number_node(1), NULL); break;
         case CK_TX_PI: tree[i] = ck_node(CK_PI); break;
+        case CK_TX_PROBIT: tree[i] = ck_pair(CK_PROBIT, ck_pair(CK_DIV, ck_number_node(n->num), ck_number_node(n->den)), NULL); break;
         case CK_TX_SQRT: case CK_TX_ROOT:
             if (a) tree[i] = ck_pair(CK_RADICAL, ck_number_node(n->op == CK_TX_SQRT ? 2 : n->k), a);
             break;
@@ -166431,7 +166612,7 @@ static int ck_ey_union(CkLaWork *work, const char *text, int letter, CkEyUnion *
         memset(q, 0, sizeof *q);
         q->letter = letter;
         if (!(p[0] == letter && !p[1])) {
-            CkScReader r = {.input = {.at = p, .work = work}, .rounding = 1, .disjunction = 1};
+            CkScReader r = {.input = {.at = p, .work = work}, .rounding = 1, .normal = 1, .radicals = 1, .disjunction = 1};
             r.index = (char)letter;
             ok = ck_ey_add(q, ck_ey_formula(&r, 0, 0)) && !q->compound && (ck_la_space(&r.input), !*r.input.at);
         }
@@ -167141,7 +167322,7 @@ static int ck_ey_ends(CkLaWork *work, const char *text, size_t n, int letter, Ck
     CkEySource *q = calloc(1, sizeof *q);
     if (!q) return 0;
     q->letter = letter;
-    CkScReader r = {.input = {.at = piece, .work = work}, .rounding = 1, .disjunction = 1};
+    CkScReader r = {.input = {.at = piece, .work = work}, .rounding = 1, .normal = 1, .radicals = 1, .disjunction = 1};
     r.index = (char)letter; r.parameter = 'k';
     int ok = ck_ey_add(q, ck_ey_formula(&r, 0, 0)) && !q->compound && (ck_la_space(&r.input), !*r.input.at);
     for (int i = 0; ok && i < q->count; i++) {
@@ -167559,6 +167740,8 @@ static int ck_oq_function(CkKind kind, const CkXv *a, long long order, CkXv *out
     case CK_EXP: return ck_xv_exp(a, out);
     case CK_ABS: return ck_xv_abs(a, out);
     case CK_ATAN: return ck_xv_atan(a, out);
+    case CK_NCDF: return ck_xv_ncdf(a, out);
+    case CK_PROBIT: return ck_xv_probit(a, out);
     case CK_RADICAL:
         if (ck_xv_root(a, (CkXq){1, order}, out)) return 1;
         ck_xv_q(&zero, (CkXq){0, 1});
@@ -167797,6 +167980,8 @@ static int ck_oq_trees(CkLaWork *work, const CkTr *t, int last, const CkNode **t
         case CK_TX_COS: tree[i] = ck_pair(CK_COS, a, NULL); break;
         case CK_TX_TAN: tree[i] = ck_pair(CK_TAN, a, NULL); break;
         case CK_TX_ATAN: tree[i] = ck_pair(CK_ATAN, a, NULL); break;
+        case CK_TX_NCDF: tree[i] = ck_pair(CK_NCDF, a, NULL); break;
+        case CK_TX_PROBIT: tree[i] = ck_pair(CK_PROBIT, ck_pair(CK_DIV, ck_number_node(x->num), ck_number_node(x->den)), NULL); break;
         case CK_TX_ASIN: tree[i] = ck_pair(CK_ARCSIN, a, NULL); break;
         case CK_TX_ABS: tree[i] = ck_pair(CK_ABS, a, NULL); break;
         default: break;
@@ -167883,7 +168068,7 @@ static int ck_oq_read(CkOq *q, CkScReader *r, int level, int depth) {
     return node;
 }
 static int ck_oq_source(CkOq *q, const char *text) {
-    CkScReader r = {.input = {.at = text, .work = &q->work}, .rounding = 1, .disjunction = 1};
+    CkScReader r = {.input = {.at = text, .work = &q->work}, .rounding = 1, .normal = 1, .radicals = 1, .disjunction = 1};
     CkLaSource *s = &r.input;
     int integers;
     (void)ck_la_take(s, "\\left");
@@ -178359,12 +178544,13 @@ static int ck_gq_flat(const char *s, const char *end) {
     static const char *const flat[] = {"\\frac", "\\dfrac", "\\tfrac", "\\sqrt", "\\cdot", "\\times", "\\le", "\\leq", "\\ge", "\\geq", "\\ne", "\\neq", "\\land", "\\wedge",
                                        "\\lor", "\\vee", "\\lnot", "\\neg", "\\implies", "\\Rightarrow", "\\iff", "\\Leftrightarrow", "\\left", "\\right", "\\ln", "\\log",
                                        "\\exp", "\\sin", "\\cos", "\\tan", "\\cot", "\\arctan", "\\arcsin", "\\arccos", "\\pi", "\\Phi", "\\displaystyle", "\\,", "\\;", "\\:",
-                                       "\\!", "\\ "};
+                                       "\\!", "\\ "}, quantile[] = "\\operatorname{Probit}";
     while (s < end) {
         CkCompTerm t;
         size_t n = ck_cj_token(s);
         int found = *s != '\\' && *s != '&' && *s != '\n';
         if (*s == '\\' && ck_comp_term(s, &t)) { s += t.length; continue; }
+        if (!strncmp(s, quantile, sizeof quantile - 1)) { s += sizeof quantile - 1; continue; }
         for (size_t i = 0; i < sizeof flat / sizeof *flat && !found; i++) found = ck_cj_is(s, n, flat[i]);
         if (!found) return 0;
         s += n;

@@ -111,6 +111,7 @@ risolte.
 from fractions import Fraction
 from math import atan, comb, cos, erfc, exp, gamma, inf, lgamma, isfinite, log, pi, sin, sqrt, sinh, cosh, e
 from pathlib import Path
+from statistics import NormalDist
 import itertools
 import random
 import re
@@ -300,7 +301,7 @@ def digamma(x):
 
 
 CALLS = {r"\digamma": digamma, r"\ln": log, r"\sin": sin, r"\cos": cos, r"\arctan": atan, r"\Gamma": gamma,
-         r"\Phi": lambda x: erfc(-x / sqrt(2)) / 2}
+         r"\Phi": lambda x: erfc(-x / sqrt(2)) / 2, r"\probit": NormalDist().inv_cdf}
 
 
 class Reader:
@@ -316,7 +317,7 @@ class Reader:
         self.values, self.row = values or {}, None
         for long, short in EXTREMES.items():
             text = text.replace(long, short)
-        text = SUM.sub("@", text).replace("_{i}", "_").replace(r"\operatorname{digamma}", r"\digamma")
+        text = SUM.sub("@", text).replace("_{i}", "_").replace(r"\operatorname{digamma}", r"\digamma").replace(r"\operatorname{Probit}", r"\probit")
         self.t = [m for m in TOKEN.findall(text) if m.strip() and m not in (r"\left", r"\right", r"\,")]
         self.i = 0
 
@@ -2792,6 +2793,8 @@ def distribution(kind, a, b, x):
         return 0 if x <= a else 1 - (a / x) ** int(b)
     if kind == "Laplace":
         return exp((x - a) / b) / 2 if x <= a else 1 - exp((a - x) / b) / 2
+    if kind == "N":
+        return erfc(float(a - x) / sqrt(2 * b)) / 2
     return 0.5 + atan((x - a) / b) / pi
 
 
@@ -2807,10 +2810,11 @@ def lettered(rng):
     F = Fraction
     scale, place = rng.choice([F(1), F(3, 2), F(2), F(3)]), F(rng.randint(-2, 2))
     fixed = [("Uniform", place, place + scale + 1), ("Uniform", F(0), scale), ("Gamma", F(rng.randint(1, 2)), scale), ("Beta", F(rng.randint(1, 2)), F(rng.randint(1, 2))),
-             ("Pareto", scale, F(rng.randint(1, 3))), ("Laplace", place, scale), ("Cauchy", place, scale)]
+             ("Pareto", scale, F(rng.randint(1, 3))), ("Laplace", place, scale), ("Cauchy", place, scale), ("N", place, scale), ("N", place, 4 * scale)]
     moving = [("Uniform}(0,m)", "Uniform", lambda m: (F(0), m), 1), ("Uniform}(-m,m)", "Uniform", lambda m: (-m, m), 1), ("Uniform}(m,m+2)", "Uniform", lambda m: (m, m + 2), 0),
               ("Gamma}(1,m)", "Gamma", lambda m: (F(1), m), 1), ("Pareto}(m,2)", "Pareto", lambda m: (m, F(2)), 1),
-              (f"Laplace}}(m,{tex(scale)})", "Laplace", lambda m: (m, scale), 0), ("Cauchy}(m,1)", "Cauchy", lambda m: (m, F(1)), 0), ("Cauchy}(0,m)", "Cauchy", lambda m: (F(0), m), 1)]
+              (f"Laplace}}(m,{tex(scale)})", "Laplace", lambda m: (m, scale), 0), ("Cauchy}(m,1)", "Cauchy", lambda m: (m, F(1)), 0), ("Cauchy}(0,m)", "Cauchy", lambda m: (F(0), m), 1),
+              (f"N}}(m,{tex(scale)})", "N", lambda m: (m, scale), 0), ("N}(1,m)", "N", lambda m: (F(1), m), 1)]
     bound, shift = F(rng.randint(-3, 4), rng.randint(1, 2)), F(rng.randint(-1, 2))
     if rng.random() < 0.6:
         kind, a, b = rng.choice(fixed)
@@ -2967,7 +2971,7 @@ def regions(engine, checker, seed, count, work):
         wrong = refuted(case, unnamed(answer, note), case["op"], case["level"])
         if word == "FALSE" and wrong is not None:
             # La griglia può non avere punti che lo smentiscono: vale allora quello scritto.
-            named = re.search(r"counterexample m = (\S+?)[;,]", line + ";")
+            named = re.search(r"counterexample m = (.+?)[;,]", line + ";")
             wrong = None if named and holds_at(case, Fraction(answer_value(named.group(1))), case["op"], case["level"]) is False else wrong
         if wrong is not None:
             bugs += 1

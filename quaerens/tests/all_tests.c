@@ -509,6 +509,7 @@
  *       16.39 test_interval_probabilities
  *       16.40 test_interval_probability_statements
  *       16.41 test_letter_regions
+ *       16.42 test_normal_partitions
  *   17. Analisi in più variabili
  *       17.1 test_multivariable_calculus
  *       17.2 test_book_free_extrema
@@ -1079,6 +1080,7 @@
  *       25.85q test_conjunction_certificates
  *       25.85r test_distribution_certificates
  *       25.85s test_letter_region_certificates
+ *       25.85t test_normal_quantile_certificates
  *       25.86 test_normal_product_certificates
  *       25.87 test_witness_chain_certificates
  *       25.88 test_case_tree_certificates
@@ -40958,6 +40960,35 @@ static int test_letter_regions(void) {
         "m \\le \\frac{1}{2}", "m > \\frac{3}{4}", "m = r_{1} \\lor m = r_{2}", "-\\frac{3}{2} \\le m \\le \\frac{1}{2}"
     };
     return test_checked_block("letter_regions", "certificate letter-regions\n", outcomes, parts);
+}
+
+/* 16.42. La ripartizione normale e i suoi quantili (capitolo 434): nella partizione della
+ * retta, dove si leggono anche le potenze con esponente frazionario, e nelle regioni di una
+ * lettera (432). Le voci P di normal_letters fissano anche un errore corretto: le richieste
+ * interne riscrivevano il testo dell'enunciato, e un "per ogni" usciva risolto come una
+ * richiesta. */
+static int test_normal_partitions(void) {
+    static const char partitions[] = "SSSSSSSSSSSSSSSSSSSSSSPPPPPPFFFFFF", letters[] = "SSSSSSSSSSSSSSSSSPPPPPFFN";
+    static const char *const partition_parts[sizeof partitions] = {
+        "m = \\operatorname{Probit}(\\frac{19}{20})", "m \\ge 0", "m \\ge 3 + 2 \\operatorname{Probit}(\\frac{19}{20})",
+        "m = \\operatorname{Probit}(\\frac{19}{20})", "m > \\operatorname{Probit}(\\frac{99}{100})", "\\forall m \\in \\mathbb{R}",
+        "\\forall m \\in \\mathbb{R}", "\\nexists m \\in \\mathbb{R}", "\\nexists m \\in \\mathbb{R}", "m = 1", "m = r_{1}",
+        "z = \\operatorname{Probit}(\\frac{3}{4})", "z = 0", "r_{1} \\le z \\le r_{2}",
+        "-\\sqrt{\\operatorname{Probit}(\\frac{3}{4})} \\le z \\le \\sqrt{\\operatorname{Probit}(\\frac{3}{4})}",
+        "m = \\frac{1}{(\\operatorname{Probit}(\\frac{3}{4}))^{2}}", "0 < m \\le (\\operatorname{Probit}(\\frac{3}{4}))^{2}",
+        "m = \\frac{4}{(\\operatorname{Probit}(\\frac{19}{20}))^{2}}", "m = \\frac{1}{(\\tan 1)^{2}}", "m = \\frac{1}{(\\tan 1)^{2}}",
+        "m \\ge \\frac{1}{\\tan 1}", "m = (\\tan 1)^{2}"
+    };
+    static const char *const letter_parts[sizeof letters] = {
+        "m = 3 + 2 \\operatorname{Probit}(\\frac{19}{20})", "m \\ge 3 + 2 \\operatorname{Probit}(\\frac{9}{10})",
+        "m = 1 + 2 \\operatorname{Probit}(\\frac{3}{4})", "m = \\operatorname{Probit}(\\frac{39}{40})",
+        "m = \\frac{1}{(\\operatorname{Probit}(\\frac{3}{4}))^{2}}", "s = \\frac{1}{(\\operatorname{Probit}(\\frac{3}{4}))^{2}}",
+        "a = 72 + 9 \\operatorname{Probit}(\\frac{9}{10})", "a = \\operatorname{Probit}(\\frac{7}{8})", "a = \\operatorname{Probit}(\\frac{39}{50})",
+        "z = -\\operatorname{Probit}(\\frac{21}{25})", "z = r_{1}", "z \\le -1", "v = \\frac{9}{(\\operatorname{Probit}(\\frac{9}{10}))^{2}}",
+        "\\nexists v \\in \\mathbb{R}", "v > \\frac{9}{(\\operatorname{Probit}(\\frac{3}{4}))^{2}}", "v > 0", "m = r_{1} \\lor m = r_{2}"
+    };
+    return test_checked_block_using("normal_partitions", "certificate inverse-solutions\n", partitions, partition_parts, NULL, 1) |
+           test_checked_block("normal_letters", "certificate letter-regions\n", letters, letter_parts);
 }
 
 #endif
@@ -143289,6 +143320,88 @@ static int test_letter_region_certificates(void) {
         {0, "a letter bound inside the claim", POINT, "+\\left(e^{-\\frac{t}{2}}\\right))\n@answer", "+\\int_{0}^{1}t\\,dt)\n@answer"},
     };
     return mean_cases("letter-regions", regions, sizeof regions / sizeof *regions) | mean_cases("instance", instances, sizeof instances / sizeof *instances);
+}
+
+/* -----------------------------------------------------------------------------
+ * 25.85t test_normal_quantile_certificates
+ * -----------------------------------------------------------------------------
+ *
+ * Partizioni della retta con \Phi e \operatorname{Probit} (capitolo 434 di checker.c), legate al
+ * testo dalla 282. I casi cambiano il numero del quantile nella risposta, nella cella e nella
+ * sorgente, il nodo del grafo, le regole di riscrittura, i segni e l'esponente frazionario.
+ */
+static int test_normal_quantile_certificates(void) {
+    /* \Phi(m) = 19/20. */
+    static const char QUANTILE[] =
+        "@source \\displaystyle \\{m \\in \\mathbb{R} \\mid \\Phi(m) = \\frac{19}{20}\\}\nchildren 1\n"
+        "certificate transcendental\nvariable 109\nnodes 17\nx\nN 0\nn 19 1 0\nn 5 1 2\n/ 2 3\n- 1 4\nn 0 1 0\nn 1 1 0\nl 1\n"
+        "l 4\n- 8 9\n* 1 3\n- 11 2\n/ 12 3\nl 11\nl 2\n- 14 15\nwindow -inf +inf 0 0\noriginal 1\n5 4\nrewrite 0\natoms 2\n"
+        "3 5 1\n5 4 0\ncells 3\no -inf -8 64 1 - v\n"
+        "r -8 8 64 1 1 862377/524288 6899017/4194304 = \\operatorname{Probit}(\\frac{19}{20})\no 8 +inf 64 1 - v\npoints 4\n"
+        "-inf 0 64\n-8 0 64\n8 0 64\n+inf 0 64\ncomplete 1\nanswer m = \\operatorname{Probit}(\\frac{19}{20})\nend\n"
+        "@answer m = \\operatorname{Probit}(\\frac{19}{20})\n";
+    /* 1 - \Phi(m) = 1/20, con la regola del complementare. */
+    static const char COMPLEMENT[] =
+        "@source \\displaystyle \\{m \\in \\mathbb{R} \\mid 1 - \\Phi(m) = \\frac{1}{20}\\}\nchildren 1\n"
+        "certificate transcendental\nvariable 109\nnodes 21\nn 1 1 0\nx\nN 1\n- 0 2\nn 5 1 2\n/ 0 4\n- 3 5\nn 0 1 0\n~ 1\nN 8\n"
+        "- 9 5\nl 9\nl 5\n- 11 12\n* 9 4\n- 14 0\n/ 15 4\nl 14\nl 0\n- 17 18\n- 17 7\nwindow -inf +inf 0 0\noriginal 1\n6 4\n"
+        "rewrite 1\ns 0 10 3 9 normal-complement 0\natoms 2\n4 5 1\n10 4 0\ncells 3\no -inf -8 64 1 - v\n"
+        "r -8 8 64 1 -1 862377/524288 6899017/4194304 = \\operatorname{Probit}(\\frac{19}{20})\no 8 +inf 64 1 - v\npoints 4\n"
+        "-inf 0 64\n-8 0 64\n8 0 64\n+inf 0 64\ncomplete 1\nanswer m = \\operatorname{Probit}(\\frac{19}{20})\nend\n"
+        "@answer m = \\operatorname{Probit}(\\frac{19}{20})\n";
+    /* \Phi(m) < 1 su tutta la retta: il segno stretto non viene dagli intervalli. */
+    static const char BOUND[] =
+        "@source \\displaystyle \\{m \\in \\mathbb{R} \\mid \\Phi(m) < 1\\}\nchildren 1\ncertificate transcendental\n"
+        "variable 109\nnodes 8\nx\nN 0\nn 1 1 0\n- 1 2\nn 0 1 0\n~ 0\nN 5\n~ 6\nwindow -inf +inf 0 0\noriginal 1\n3 2\n"
+        "rewrite 3\ns 0 7 3 7 normal-complement 0\nm 0 6 0 negate 0\nm 0 6 6 sign-known 0\natoms 1\n6 6 0\ncells 3\n"
+        "i -inf -8 64 v\ni -8 8 64 v\ni 8 +inf 64 v\npoints 4\n-inf 0 64\n-8 1 64\n8 1 64\n+inf 0 64\ncomplete 1\n"
+        "answer \\forall m \\in \\mathbb{R}\nend\n@answer \\forall m \\in \\mathbb{R}\n";
+    /* \arctan(m^{1/2}) = 1. */
+    static const char POWER[] =
+        "@source \\displaystyle \\{m \\in \\mathbb{R} \\mid 0<m \\land \\arctan(m^{\\frac{1}{2}}) = 1\\}\nchildren 1\n"
+        "certificate transcendental\nvariable 109\nnodes 10\nx\nq 0\na 1\nn 1 1 0\n- 2 3\nn 0 1 0\nl 2\nl 3\n- 6 7\n- 6 5\n"
+        "window 0 +inf 0 0\noriginal 1\n4 4\nrewrite 0\natoms 2\n0 1 1\n4 4 0\ncells 2\n"
+        "r 0 8 64 1 1 10173363/4194304 20346727/8388608 = (\\tan 1)^{2}\no 8 +inf 64 1 - v\npoints 3\n0 0 64\n8 0 64\n+inf 0 64\n"
+        "complete 1\nanswer m = (\\tan 1)^{2}\nend\n@answer m = (\\tan 1)^{2}\n";
+    static const MeanCase cases[] = {
+        {1, "a quantile", QUANTILE, NULL, NULL},
+        {1, "the complement", COMPLEMENT, NULL, NULL},
+        {1, "a bound on the whole line", BOUND, NULL, NULL},
+        {1, "a power with a fractional exponent", POWER, NULL, NULL},
+
+        {0, "another quantile in the answer", QUANTILE, "\n@answer m = \\operatorname{Probit}(\\frac{19}{20})", "\n@answer m = \\operatorname{Probit}(\\frac{9}{10})"},
+        {0, "another quantile in the cell", QUANTILE, "4194304 = \\operatorname{Probit}(\\frac{19}{20})", "4194304 = \\operatorname{Probit}(\\frac{9}{10})"},
+        {0, "the opposite quantile in the cell", QUANTILE, "4194304 = \\operatorname{Probit}(\\frac{19}{20})", "4194304 = -\\operatorname{Probit}(\\frac{19}{20})"},
+        {0, "a quantile of a number above one", QUANTILE, "4194304 = \\operatorname{Probit}(\\frac{19}{20})", "4194304 = \\operatorname{Probit}(\\frac{39}{20})"},
+        {0, "a half line for a point", QUANTILE, "\n@answer m =", "\n@answer m \\ge"},
+        {0, "another level in the source", QUANTILE, "= \\frac{19}{20}\\}", "= \\frac{18}{20}\\}"},
+        {0, "another comparison in the source", QUANTILE, "\\Phi(m) =", "\\Phi(m) \\le"},
+        {0, "another argument in the source", QUANTILE, "\\Phi(m)", "\\Phi(2m)"},
+        {0, "the quantile in place of the distribution", QUANTILE, "\\Phi(m)", "\\operatorname{Probit}(m)"},
+        {0, "a quantile node for a distribution node", QUANTILE, "\nN 0\n", "\nP 0\n"},
+        {0, "an arctangent node for a distribution node", QUANTILE, "\nN 0\n", "\na 0\n"},
+        {0, "another level in the graph", QUANTILE, "\nn 19 1 0\n", "\nn 18 1 0\n"},
+        {0, "a bracket that misses the root", QUANTILE, "862377/524288 6899017/4194304", "863377/524288 6917017/4194304"},
+        {0, "a root cell said to be empty", QUANTILE, "r -8 8 64 1 1 862377/524288 6899017/4194304 = \\operatorname{Probit}(\\frac{19}{20})", "o -8 8 64 1 - v"},
+        {0, "the sign of a half line", QUANTILE, "o 8 +inf 64 1 - v", "o 8 +inf 64 0 - v"},
+        {0, "a root at a point of the subdivision", QUANTILE, "\n8 0 64", "\n8 1 64"},
+        {0, "another quantile of the complement", COMPLEMENT, "\n@answer m = \\operatorname{Probit}", "\n@answer m = -\\operatorname{Probit}"},
+        {0, "a complement of another function", COMPLEMENT, "s 0 10 3 9 normal-complement 0", "s 0 10 3 4 normal-complement 0"},
+        {0, "another rule for the complement", COMPLEMENT, "normal-complement", "normal-monotone"},
+        {0, "a rule that does not exist", COMPLEMENT, "normal-complement", "normal-symmetry"},
+        {0, "a complement without the opposite letter", COMPLEMENT, "\n~ 1\nN 8\n", "\n~ 0\nN 8\n"},
+        {0, "a bound that fails far away", BOUND, "\\Phi(m) < 1\\}", "\\Phi(m) < \\frac{99}{100}\\}"},
+        {0, "the opposite bound", BOUND, "\\Phi(m) < 1\\}", "\\Phi(m) > 1\\}"},
+        {0, "no solution for the whole line", BOUND, "\n@answer \\forall m", "\n@answer \\nexists m"},
+        {0, "a strict sign that fails at a point", BOUND, "\n8 1 64", "\n8 0 64"},
+        {0, "the last atom removed", BOUND, "atoms 1\n6 6 0\n", "atoms 0\n"},
+        {0, "another exponent", POWER, "m^{\\frac{1}{2}}", "m^{\\frac{1}{3}}"},
+        {0, "an exponent of another power", POWER, "m^{\\frac{1}{2}}", "m^{\\frac{3}{2}}"},
+        {0, "a negative exponent", POWER, "m^{\\frac{1}{2}}", "m^{-\\frac{1}{2}}"},
+        {0, "an irrational exponent", POWER, "m^{\\frac{1}{2}}", "m^{\\sqrt{2}}"},
+        {0, "a product for a power", POWER, "m^{\\frac{1}{2}}", "m\\frac{1}{2}"},
+    };
+    return mean_cases("inverse-solutions", cases, sizeof cases / sizeof *cases);
 }
 
 /* -----------------------------------------------------------------------------
@@ -275694,6 +275807,7 @@ static const Test tests[] = {
     {"checker/test_conjunction_certificates", CHECKER_ONLY, IN_CHECKER(test_conjunction_certificates)},
     {"checker/test_distribution_certificates", CHECKER_ONLY, IN_CHECKER(test_distribution_certificates)},
     {"checker/test_letter_region_certificates", CHECKER_ONLY, IN_CHECKER(test_letter_region_certificates)},
+    {"checker/test_normal_quantile_certificates", CHECKER_ONLY, IN_CHECKER(test_normal_quantile_certificates)},
     {"checker/test_ode_certificates", CHECKER_ONLY, IN_CHECKER(test_ode_certificates)},
     {"checker/test_ode_source_certificates", CHECKER_ONLY, IN_CHECKER(test_ode_source_certificates)},
     {"checker/test_ode_domain_hole_certificates", CHECKER_ONLY, IN_CHECKER(test_ode_domain_hole_certificates)},
@@ -276267,6 +276381,7 @@ static const Test tests[] = {
     {"mathematical_statistics/test_interval_probabilities", WITH_ENGINE, IN_ENGINE(test_interval_probabilities)},
     {"mathematical_statistics/test_interval_probability_statements", WITH_ENGINE, IN_ENGINE(test_interval_probability_statements)},
     {"mathematical_statistics/test_letter_regions", WITH_ENGINE, IN_ENGINE(test_letter_regions)},
+    {"mathematical_statistics/test_normal_partitions", WITH_ENGINE, IN_ENGINE(test_normal_partitions)},
     {"mathematical_statistics/test_special_integrals", WITH_ENGINE, IN_ENGINE(test_special_integrals)},
     {"mathematical_statistics/test_shifted_integrals", WITH_ENGINE, IN_ENGINE(test_shifted_integrals)},
     {"mathematical_statistics/test_classical_series", WITH_ENGINE, IN_ENGINE(test_classical_series)},

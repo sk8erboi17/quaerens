@@ -1376,6 +1376,9 @@
  *  431. La probabilità di un intervallo, dalla funzione di ripartizione.
  *  432. Un enunciato diviso in regioni delle lettere: quantili, leggi senza memoria.
  *  433. Un caso particolare che smentisce un enunciato in più lettere.
+ *  434. La ripartizione normale e il suo quantile nella partizione della retta: il
+ *       numero (434a), la forma esatta di \Phi^{-1}(q) (434b), le riscritture (434c), le
+ *       potenze con esponente frazionario (434d). Sta nei capitoli 24, 61, 62 e 64.
  *  418. La stimabilità come problema di analisi: un bersaglio è un polinomio?
  *  312. Controimmagini di semirette e separazione razionale.
  *  277. Il ponte dagli insiemi di soluzioni certificati ai "per ogni" e agli
@@ -55297,6 +55300,102 @@ static int mb_atan(Mb *out, const Mb *a, long long bits) {
     mb_copy(out, &r);
     return 1;
 }
+/* 434a. LA RIPARTIZIONE NORMALE: INTERVALLO, GETTO E QUANTILE
+ *
+ * Teacher: \varphi(x) = e^{-x^2/2}/\sqrt{2\pi} e \Phi(x) = \int_{-\infty}^{x}
+ * \varphi. La serie S(x) = \sum_{k \ge 0} x^{2k+1}/(1 \cdot 3 \cdots (2k+1))
+ * risolve S' = 1 + x S con S(0) = 0, quindi (\varphi S)' = \varphi (S' - x S) =
+ * \varphi e
+ *     \Phi(x) = \frac{1}{2} + \varphi(x) S(x).
+ * I termini hanno tutti il segno di x, e ognuno è il precedente per
+ * x^2/(2k + 1): da quando x^2 <= (2k + 3)/2 il resto sta tra 0 e l'ultimo
+ * termine sommato. Lontano da 0 basta la coda: per x > 0
+ *     1 - \Phi(x) <= \frac{1}{2} e^{-x^2/2},
+ * che con x^2 >= 2w è minore di 2^{-w}. \Phi è crescente: su un intervallo
+ * bastano gli estremi, con 0 e 1 agli infiniti. */
+/* La densità \varphi su un intervallo, anche infinito. Se ritorna 0, out è
+ * sconosciuto. */
+static int mb_density(Mb *out, const Mb *a, long long bits) {
+    Mb s, root;
+    if (!mb_sqr(&s, a, bits) || !mf_pi(&root, bits)) { mb_unknown(out); return 0; }
+    if (s.lo.n) s.lo.e -= 1;
+    if (s.hi.n) s.hi.e -= 1;
+    root.lo.e += 1; root.hi.e += 1;
+    mb_neg(&s, &s); mb_exp(&s, &s, bits);
+    if (mb_sqrt(&root, &root, bits) != 1 || !mb_div(out, &s, &root, bits)) { mb_unknown(out); return 0; }
+    return 1;
+}
+static int mfp_ncdf(Mb *out, const Mf *x, long long bits) {
+    long long w = bits + MF_GUARD;
+    Mb point, square, term, sum, step, zero, half;
+    Mf limit, twice;
+    mb_set_mf(&point, x); mb_set_ll(&zero, 0); mb_set_frac(&half, 1, 2, w);
+    if (!mb_mul(&square, &point, &point, w)) return 0;
+    mf_set_ll(&limit, 2 * w);
+    if (mf_cmp(&square.lo, &limit) > 0) {
+        Mb one; mb_set_ll(&one, 1);
+        mb_set_ll(out, 0); mf_set_ll(&out->hi, 1); out->hi.e = -w;
+        return x->sign < 0 || mb_add(out, &one, out, -1, w);
+    }
+    mf_copy(&twice, &square.hi);
+    if (twice.n) twice.e += 1;
+    mb_copy(&term, &point); mb_copy(&sum, &point);
+    for (long long k = 1;; k++) {
+        mb_set_ll(&step, 2 * k + 1);
+        if (!mb_mul(&term, &term, &square, w) || !mb_div(&term, &term, &step, w) || !mb_add(&sum, &sum, &term, 1, w)) return 0;
+        mf_set_ll(&limit, 2 * k + 3);
+        if (mf_cmp(&twice, &limit) <= 0 && mf_top(&term.lo) < -w && mf_top(&term.hi) < -w) break;
+    }
+    mb_hull(&step, &zero, &term);
+    if (!mb_add(&sum, &sum, &step, 1, w) || !mb_density(&step, &point, w) || !mb_mul(&sum, &sum, &step, w) || !mb_add(out, &sum, &half, 1, w)) return 0;
+    if (out->lo.sign < 0) mf_zero(&out->lo);
+    return mf_round(&out->lo, bits, -1) && mf_round(&out->hi, bits, 1);
+}
+static int mb_ncdf(Mb *out, const Mb *a, long long bits) {
+    Mb r, p;
+    if (!a->known) { mb_unknown(out); return 0; }
+    mb_set_ll(&r, 0); mf_set_ll(&r.hi, 1);
+    if (!a->lo_inf) { if (!mfp_ncdf(&p, &a->lo, bits)) { mb_unknown(out); return 0; } mf_copy(&r.lo, &p.lo); }
+    if (!a->hi_inf) { if (!mfp_ncdf(&p, &a->hi, bits)) { mb_unknown(out); return 0; } mf_copy(&r.hi, &p.hi); }
+    mb_copy(out, &r);
+    return 1;
+}
+/* \Phi^{-1}(num/den) per 0 < num/den < 1 con den < 2^{31}: la radice di
+ * \Phi(x) = q, unica perché \Phi cresce, e in [-8, 8] perché \Phi(-8) <
+ * 2^{-49}. Sei bisezioni la portano in un intervallo X largo 1/4; poi il passo
+ * di Newton a intervalli: per il teorema del valor medio la radice sta anche in
+ *     m - (\Phi(m) - q)/\varphi(X),  m il punto medio di X,
+ * che si interseca con X finché si stringe almeno di metà. Ogni passo tiene la
+ * radice, quindi il risultato la contiene qualunque sia il punto in cui ci si
+ * ferma. Il valore si ricorda: una costante torna in ogni cella. */
+static int mb_probit(Mb *out, long long num, long long den, long long bits) {
+    static struct { long long num, den, bits; Mb at; } seen[4];
+    static int next;
+    for (int i = 0; i < 4; i++) if (seen[i].bits >= bits && seen[i].num == num && seen[i].den == den) { mb_copy(out, &seen[i].at); return 1; }
+    long long w = bits + MF_GUARD;
+    Mb q, X, middle, v, slope;
+    if (2 * num == den) { mb_set_ll(out, 0); return 1; }
+    mb_set_frac(&q, num, den, w);
+    mb_set_ll(&X, 8); mf_set_ll(&X.lo, -8);
+    for (int step = 0; step < 80; step++) {
+        Mf before, after;
+        if (!mf_add(&before, &X.hi, &X.lo, -1, 64, 1) || !mf_add(&middle.lo, &X.lo, &X.hi, 1, w, 1)) return 0;
+        if (middle.lo.n) middle.lo.e -= 1;
+        Mf at; mf_copy(&at, &middle.lo); mb_set_mf(&middle, &at);
+        if (!mfp_ncdf(&v, &at, w) || !mb_add(&v, &v, &q, -1, w)) return 0;
+        int side = mb_sign(&v);
+        if (step < 6 && side) { mf_copy(side > 0 ? &X.hi : &X.lo, &at); continue; }
+        if (!mb_density(&slope, &X, w) || !mb_div(&v, &v, &slope, w) || !mb_add(&v, &middle, &v, -1, w) || !mb_clip(&X, &v.lo, &v.hi) ||
+            !mf_add(&after, &X.hi, &X.lo, -1, 64, 1)) return 0;
+        if (after.n) after.e += 1;
+        if (mf_cmp(&after, &before) > 0) break;
+    }
+    seen[next].num = num; seen[next].den = den; seen[next].bits = bits;
+    mb_copy(&seen[next].at, &X);
+    next = (next + 1) % 4;
+    mb_copy(out, &X);
+    return 1;
+}
 /* Seno (which = 0) o coseno (which = 1) di un intervallo. */
 static int mb_sincos(Mb *out, const Mb *a, int which, long long bits) {
     if (!a->known) { mb_unknown(out); return 1; }
@@ -55501,6 +55600,26 @@ static int mj_atan(MbJet *out, const MbJet *u, long long bits) {
             Mb kb; mb_set_ll(&kb, k);
             if (!mb_div(&r.c[k], &d.c[k - 1], &kb, bits)) return 0;
         }
+    }
+    *out = r;
+    return 1;
+}
+/* 434a. Il getto di \Phi(u): w' = u' \varphi(u), quindi k w_k = \sum_{j} j u_j
+ * v_{k-j} con v il getto di \varphi(u). */
+static int mj_ncdf(MbJet *out, const MbJet *u, long long bits) {
+    MbJet r, v, scale;
+    Mb c;
+    r.order = u->order;
+    if (!mb_ncdf(&r.c[0], &u->c[0], bits)) return 0;
+    if (r.order > 0) {
+        mb_set_frac(&c, -1, 2, bits); mj_const(&scale, &c, u->order);
+        if (!mj_mul(&v, u, u, bits) || !mj_mul(&v, &v, &scale, bits) || !mj_exp(&v, &v, bits)) return 0;
+        /* \varphi(0) = 1/\sqrt{2\pi}. */
+        mb_set_ll(&c, 0);
+        if (!mb_density(&c, &c, bits)) return 0;
+        mj_const(&scale, &c, u->order);
+        if (!mj_mul(&v, &v, &scale, bits)) return 0;
+        for (int k = 1; k <= r.order; k++) if (!mj_weighted(&r.c[k], u, &v, k, bits)) return 0;
     }
     *out = r;
     return 1;
@@ -85712,7 +85831,8 @@ static void explain_induction(const char *formula, const Verdict *verdict) {
  * elementari: costanti esatte q 2^{e}, la lettera, e e \pi, le quattro
  * operazioni, la potenza intera, la potenza reale a base positiva, exp, ln,
  * radice quadrata, radice di indice k >= 3, seno, coseno, tangente, arcoseno,
- * arcotangente e valore assoluto. La
+ * arcotangente, valore assoluto, la ripartizione normale \Phi e il quantile
+ * \operatorname{Probit}(q) di un razionale q (434). La
  * semantica della potenza reale è quella di 18p-33: a^b = e^{b ln a} per
  * a > 0, indefinita altrove; un esponente intero scritto come numero tiene
  * il dominio della potenza intera.
@@ -85723,12 +85843,12 @@ static void explain_induction(const char *formula, const Verdict *verdict) {
  */
 typedef enum {
     TX_NUM, TX_VAR, TX_E, TX_PI, TX_NEG, TX_ADD, TX_SUB, TX_MUL, TX_DIV,
-    TX_POWI, TX_POWR, TX_EXP, TX_LN, TX_SQRT, TX_SIN, TX_COS, TX_TAN, TX_ATAN, TX_ABS, TX_REM, TX_ASIN, TX_ROOT
+    TX_POWI, TX_POWR, TX_EXP, TX_LN, TX_SQRT, TX_SIN, TX_COS, TX_TAN, TX_ATAN, TX_ABS, TX_REM, TX_ASIN, TX_ROOT, TX_NCDF, TX_PROBIT
 } TxOp;
 /* Warning: se aggiungi un'operazione, aggiorna tx_letter[] (certificato),
  * tx_eval_node(), tx_jet_node(), tx_guard_of(), tx_latex() e il lettore
  * del capitolo 42 di checker.c. */
-static const char tx_letter[] = "nxep~+-*/i^ElqsctabRSr";
+static const char tx_letter[] = "nxep~+-*/i^ElqsctabRSrNP";
 
 /* Un nodo del grafo. a e b sono gli indici dei figli (-1 se mancano); k è
  * l'esponente di TX_POWI; una costante TX_NUM vale num/den 2^{e2}, con
@@ -85743,7 +85863,9 @@ static const char tx_letter[] = "nxep~+-*/i^ElqsctabRSr";
  * (282): aux è il nodo 1 - a^2 della sua guardia, -1 quando a è un seno o un
  * coseno, che stanno sempre in [-1, 1]. TX_ROOT è la radice \sqrt[k]{a} con
  * k >= 3 (279): dispari, è definita su tutta la retta e ha il segno di a;
- * pari, vuole a >= 0 (62b). */
+ * pari, vuole a >= 0 (62b). TX_NCDF è \Phi(a), definita dove lo è a;
+ * TX_PROBIT è la costante \Phi^{-1}(num/den) con 0 < num/den < 1, una foglia
+ * (434). */
 typedef struct {
     unsigned char op;
     int a, b, aux;
@@ -85860,6 +85982,13 @@ static int tx_root(TxDag *g, int a, long long k) {
     TxNode t = {.op = TX_ROOT, .a = a, .b = -1, .aux = -1, .k = k, .den = 1};
     return tx_intern(g, t);
 }
+/* 434. La costante \Phi^{-1}(q) per un razionale 0 < q < 1; -1 altrove, o
+ * con numeri che il generatore di 434b non tiene. */
+static int tx_probit(TxDag *g, Frac q) {
+    if (frac_is_big(q) || frac_num(q) <= 0 || frac_num(q) >= frac_den(q) || frac_den(q) >= 1LL << 31) return -1;
+    TxNode t = {.op = TX_PROBIT, .a = -1, .b = -1, .aux = -1, .num = frac_num(q), .den = frac_den(q)};
+    return tx_intern(g, t);
+}
 static long long tx_gcd(long long a, long long b) {
     if (a < 0) a = -a;
     while (b) { long long t = a % b; a = b; b = t; }
@@ -85897,10 +86026,29 @@ static int tx_uses_x(const TxDag *g, int n) {
     return tx_uses_x(g, t->a) || (t->op != TX_TAN && tx_uses_x(g, t->b));
 }
 
+/* 434d. La potenza a^{q} con q razionale non intero, come radice; -1 se l'indice
+ * supera quello che le radici del grafo ammettono.
+ *
+ * Teacher: per q = p/d ridotta e a >= 0 è a^{p/d} = (\sqrt[d]{a})^{p}, e per p < 0 a
+ * non può essere 0. Una base negativa non ha valore: con d pari lo dice la
+ * radice; con d dispari \sqrt[d]{a} esisterebbe, e si scrive allora
+ * (\sqrt[2d]{a})^{2p}, lo stesso numero, che esiste solo per a >= 0. checker.c lo
+ * rifà quando rilegge la sorgente. */
+static int tx_fraction_power(TxDag *g, int a, Frac q) {
+    if (frac_is_big(q) || frac_den(q) > 12) return -1;
+    long long k = frac_num(q), index = frac_den(q);
+    if (index % 2) {
+        if (k > 100000 || k < -100000) return -1;
+        k *= 2;
+        index *= 2;
+    }
+    if (index > 12 || k > 100000 || k < -100000) return -1;
+    int root = index == 2 ? tx_op(g, TX_SQRT, a, -1) : tx_root(g, a, index);
+    return k == 1 ? root : tx_powi(g, root, k);
+}
 /* Il nodo del grafo per un albero del lettore, o -1 se l'albero usa
  * qualcosa che il grafo non rappresenta (un'altra lettera, una funzione
- * senza regole qui, un esponente razionale non intero e costante, la cui
- * semantica per basi negative non è quella della potenza reale). */
+ * senza regole qui, un esponente costante irrazionale). */
 static int tx_from_node(TxDag *g, const Node *n, int depth) {
     if (!n || depth > 400) return -1;
     switch (n->kind) {
@@ -85921,9 +86069,10 @@ static int tx_from_node(TxDag *g, const Node *n, int depth) {
         if (base == -1) return -1;
         failure = NULL;
         if (literal_fraction(n->b, &q) && !failure) {
-            if (!frac_is_int(q) || frac_is_big(q)) { failure = NULL; return -1; }
+            if (frac_is_big(q)) return -1;
             long long k = frac_num(q);
-            if (base == -2) return tx_op(g, TX_EXP, tx_num(g, k, 1, 0), -1);
+            if (base == -2) return tx_op(g, TX_EXP, tx_num(g, k, frac_den(q), 0), -1);
+            if (!frac_is_int(q)) return tx_fraction_power(g, base, q);
             if (k < -100000 || k > 100000) return -1;
             return tx_powi(g, base, k);
         }
@@ -85935,9 +86084,16 @@ static int tx_from_node(TxDag *g, const Node *n, int depth) {
         return tx_op(g, TX_POWR, base, exponent);
     }
     case N_CALL: {
+        if (n->op == FN_PROBIT) {
+            Frac q;
+            int literal = literal_fraction(n->a, &q) && !failure;
+            failure = NULL;
+            return literal ? tx_probit(g, q) : -1;
+        }
         int a = tx_from_node(g, n->a, depth + 1);
         if (a < 0) return -1;
         switch (n->op) {
+        case FN_NCDF: return tx_op(g, TX_NCDF, a, -1);
         case FN_SIN: return tx_op(g, TX_SIN, a, -1);
         case FN_COS: return tx_op(g, TX_COS, a, -1);
         case FN_TAN: return tx_op(g, TX_TAN, a, -1);
@@ -85997,6 +86153,7 @@ static int tx_latex_at(const TxDag *g, int n, int need, char *out, size_t size) 
     case TX_VAR: if (!text_add(a, sizeof a, "%c", g->variable)) goto too_long; break;
     case TX_E: if (!text_add(a, sizeof a, "e")) goto too_long; break;
     case TX_PI: if (!text_add(a, sizeof a, "\\pi")) goto too_long; break;
+    case TX_PROBIT: if (!text_add(a, sizeof a, "\\operatorname{Probit}(\\frac{%lld}{%lld})", t->num, t->den)) goto too_long; prec = 2; break;
     case TX_NEG: if (!tx_latex_at(g, t->a, 1, b, sizeof b)) goto too_long; if (!text_add(a, sizeof a, "-%s", b)) goto too_long; prec = 0; break;
     case TX_ADD: case TX_SUB: {
         char c[4096];
@@ -86046,7 +86203,8 @@ static int tx_latex_at(const TxDag *g, int n, int need, char *out, size_t size) 
         break;
     }
     default: {
-        static const char *const name[] = {[TX_LN] = "\\ln", [TX_SIN] = "\\sin", [TX_COS] = "\\cos", [TX_TAN] = "\\tan", [TX_ATAN] = "\\arctan", [TX_ASIN] = "\\arcsin"};
+        static const char *const name[] = {[TX_LN] = "\\ln", [TX_SIN] = "\\sin", [TX_COS] = "\\cos", [TX_TAN] = "\\tan", [TX_ATAN] = "\\arctan", [TX_ASIN] = "\\arcsin",
+                                           [TX_NCDF] = "\\Phi"};
         if (!tx_latex_at(g, t->a, 0, b, sizeof b)) goto too_long;
         if (!text_add(a, sizeof a, "%s\\left(%s\\right)", name[t->op], b)) goto too_long;
         prec = 2;
@@ -86191,6 +86349,8 @@ static TwFact tw_fact(TwFacts *F, int n) {
         r.always = r.always && a.sign == 2;
         break;
     case TX_ATAN: r.sign = a.sign; break;
+    case TX_NCDF: r.sign = 2; break;   /* 0 < \Phi < 1 */
+    case TX_PROBIT: r.sign = (signed char)(2 * t->num > t->den ? 2 : 2 * t->num < t->den ? -2 : 0); break;
     case TX_ABS: r.sign = (signed char)(a.sign == 2 || a.sign == -2 ? 2 : 1); r.ge1 = a.ge1; break;
     case TX_COS: case TX_SIN: break;
     case TX_TAN: r.always = 0; break;
@@ -86234,7 +86394,7 @@ static int tw_subst(TxDag *g, int f, int s, int s2, int *memo) {
     if (memo[f] != -2) return memo[f];
     const TxNode t = g->node[f];
     int r = f;
-    if (t.op == TX_NUM || t.op == TX_VAR || t.op == TX_E || t.op == TX_PI) r = f;
+    if (t.op == TX_NUM || t.op == TX_VAR || t.op == TX_E || t.op == TX_PI || t.op == TX_PROBIT) r = f;
     else if (t.op == TX_POWI) {
         int a = tw_subst(g, t.a, s, s2, memo);
         r = a == t.a ? f : tx_powi(g, a, t.k);
@@ -86559,6 +86719,7 @@ static int tw_point_value(const TxDag *g, const Mb *X, int n, Mb *out, int depth
     case TX_VAR: mb_copy(out, X); return 1;
     case TX_E: { Mb one; mb_set_ll(&one, 1); return mb_exp(out, &one, bits); }
     case TX_PI: { Mb one, four; mb_set_ll(&one, 1); mb_set_ll(&four, 4); return mb_atan(&a, &one, bits) && mb_mul(out, &a, &four, bits); }
+    case TX_PROBIT: return mb_probit(out, t->num, t->den, bits);
     default: break;
     }
     if (!tw_point_value(g, X, t->a, &a, depth + 1) || !a.known) return 0;
@@ -86577,6 +86738,7 @@ static int tw_point_value(const TxDag *g, const Mb *X, int n, Mb *out, int depth
     case TX_SIN: case TX_COS: return mb_sincos(out, &a, t->op == TX_COS, bits);
     case TX_TAN: return mb_tan(out, &a, bits);
     case TX_ATAN: return mb_atan(out, &a, bits);
+    case TX_NCDF: return mb_ncdf(out, &a, bits);
     case TX_ASIN: {
         /* Solo dove |a| <= 1 è certo. */
         Mb one, u, v;
@@ -86876,7 +87038,7 @@ static int tw_find_horner(TxDag *g, int f, int *seen, int *out) {
     seen[f] = 1;
     if ((*out = tw_horner(g, f)) >= 0) return f;
     const TxNode t = g->node[f];
-    if (t.op == TX_NUM || t.op == TX_VAR || t.op == TX_E || t.op == TX_PI) return -1;
+    if (t.op == TX_NUM || t.op == TX_VAR || t.op == TX_E || t.op == TX_PI || t.op == TX_PROBIT) return -1;
     int r = tw_find_horner(g, t.a, seen, out);
     if (r < 0 && t.op != TX_TAN && t.b >= 0) r = tw_find_horner(g, t.b, seen, out);
     return r;
@@ -87007,6 +87169,11 @@ static int tw_term_rule(TxDag *g, TwFacts *F, int n, int strategic, int *out, co
     case TX_SUB:
         if (t.a == t.b) { *out = zero; *rule = "sub-self"; *enlarging = 1; return 1; }
         if (t.b == zero) { *out = t.a; *rule = "sub-zero"; return 1; }
+        /* 434c. 1 - \Phi(u) = \Phi(-u), e \Phi(u) - 1 = -\Phi(-u): \varphi è
+         * pari. Il segno diventa quello di un numero positivo, che un
+         * intervallo con un estremo in 1 non dice. */
+        if (t.a == one && B && B->op == TX_NCDF) { *out = tx_op(g, TX_NCDF, tx_op(g, TX_NEG, B->a, -1), -1); *rule = "normal-complement"; return *out >= 0; }
+        if (t.b == one && A && A->op == TX_NCDF) { *out = tx_op(g, TX_NEG, tx_op(g, TX_NCDF, tx_op(g, TX_NEG, A->a, -1), -1), -1); *rule = "normal-complement"; return *out >= 0; }
         /* 1 - cos^2 u = sin^2 u, 1 - sin^2 u = cos^2 u: stesso dominio. */
         if (t.a == one && B && B->op == TX_POWI && B->k == 2 && (g->node[B->a].op == TX_COS || g->node[B->a].op == TX_SIN)) {
             int u = g->node[B->a].a;
@@ -87125,9 +87292,10 @@ static int tw_compare_rule(TxDag *g, TwFacts *F, int f, int rel, int strategic, 
      * prodotti. */
     if (tw_monomial_rule(g, F, f, st)) return 1;
     if (t.op == TX_SUB && A && B) {
-        /* e^a - e^b, arctan a - arctan b: funzioni crescenti, stesso dominio. */
-        if (A->op == B->op && (A->op == TX_EXP || A->op == TX_ATAN)) {
-            st->f2 = tx_op(g, TX_SUB, A->a, B->a); st->rule = A->op == TX_EXP ? "exp-monotone" : "arctan-monotone";
+        /* e^a - e^b, arctan a - arctan b, \Phi(a) - \Phi(b): funzioni crescenti,
+         * stesso dominio. */
+        if (A->op == B->op && (A->op == TX_EXP || A->op == TX_ATAN || A->op == TX_NCDF)) {
+            st->f2 = tx_op(g, TX_SUB, A->a, B->a); st->rule = A->op == TX_EXP ? "exp-monotone" : A->op == TX_ATAN ? "arctan-monotone" : "normal-monotone";
             return st->f2 >= 0;
         }
         /* e^a - 1: 1 = e^0. */
@@ -87375,7 +87543,7 @@ static int tw_find_term(TxDag *g, TwFacts *F, int f, int strategic, int *seen, i
     if (f < 0 || seen[f]) return -1;
     seen[f] = 1;
     const TxNode t = g->node[f];
-    if (t.op != TX_NUM && t.op != TX_VAR && t.op != TX_E && t.op != TX_PI) {
+    if (t.op != TX_NUM && t.op != TX_VAR && t.op != TX_E && t.op != TX_PI && t.op != TX_PROBIT) {
         int r = tw_find_term(g, F, t.a, strategic, seen, out, rule, enlarging, skip);
         if (r >= 0) return r;
         if (t.op != TX_TAN && t.b >= 0) { r = tw_find_term(g, F, t.b, strategic, seen, out, rule, enlarging, skip); if (r >= 0) return r; }
@@ -87418,11 +87586,12 @@ static void tw_simplify(TxDag *g, TwFacts *F, TwState *s, int budget) {
             }
         }
         /* Un atomo "definito" di un termine sempre definito non dice nulla:
-         * si toglie. Anche un doppione. */
+         * si toglie, ma non se è l'ultimo: la partizione vuole un atomo, e
+         * \Phi(x) < 1, vero ovunque, resterebbe senza. Anche un doppione. */
         for (int k = 0; k < s->atoms && budget > 0 && qa_work(1); k++) {
             int dup = 0;
             for (int j = 0; j < k; j++) dup |= s->atom[j].node == s->atom[k].node && s->atom[j].rel == s->atom[k].rel;
-            if (dup || (s->atom[k].rel == TR_DEF && tw_fact(F, s->atom[k].node).always)) {
+            if (dup || (s->atoms > 1 && s->atom[k].rel == TR_DEF && tw_fact(F, s->atom[k].node).always)) {
                 TwStep st = {.kind = 'd', .rule = dup ? "duplicate" : "always-defined", .atom = k};
                 if (tw_apply(g, s, st)) { changed = 1; budget--; k--; }
             }
@@ -87484,7 +87653,7 @@ static long long tw_node_cost(const TxDag *g, int n, int depth, unsigned char *s
     static const int weight[] = {[TX_NUM] = 0, [TX_VAR] = 1, [TX_E] = 1, [TX_PI] = 1, [TX_NEG] = 1, [TX_ADD] = 1, [TX_SUB] = 1,
                                  [TX_MUL] = 2, [TX_DIV] = 6, [TX_POWI] = 2, [TX_POWR] = 7, [TX_EXP] = 3, [TX_LN] = 4, [TX_SQRT] = 3,
                                  [TX_SIN] = 3, [TX_COS] = 3, [TX_TAN] = 12, [TX_ATAN] = 2, [TX_ABS] = 3, [TX_REM] = 2, [TX_ASIN] = 2,
-                                 [TX_ROOT] = 3};
+                                 [TX_ROOT] = 3, [TX_NCDF] = 3, [TX_PROBIT] = 1};
     long long c = weight[t->op] + depth / 4;
     if (t->op == TX_NUM || t->op == TX_VAR || t->op == TX_E || t->op == TX_PI) return c;
     c += tw_node_cost(g, t->a, depth + 1, seen);
@@ -87737,7 +87906,7 @@ typedef struct { long long n, d; } XvQ;
  * kind 3 sta in (0, 1). I generatori di 282c hanno per id il razionale
  * positivo n/d (ridotto, n e d sotto 2^{31}) scritto n 2^{31} + d: kind 4
  * |\sin q|, 5 |\cos q|, 6 \arcsin r, 7 \arctan r, 8 \sin(q\pi) con 0 < q <
- * \frac{1}{2}. */
+ * \frac{1}{2}, 9 \Phi^{-1}(q) con \frac{1}{2} < q < 1 (434b). */
 typedef struct { int kind; long long id; XvQ e; } XvGen;
 /* Un monomio c \prod g_i^{e_i}: i generatori in ordine di (kind, id),
  * ciascuno una volta sola. */
@@ -88293,6 +88462,27 @@ static int xv_asin(const XvVal *a, XvVal *out) {
     }
     return 0;
 }
+/* 434b. \Phi^{-1}(q) PER q RAZIONALE
+ *
+ * Teacher: \Phi è una biiezione crescente da \mathbb{R} a (0, 1) con \Phi(-x) =
+ * 1 - \Phi(x). Quindi \Phi^{-1}(1/2) = 0, \Phi^{-1}(1 - q) = -\Phi^{-1}(q), e
+ * per 1/2 < q < 1 il quantile è un reale positivo: si aggiunge come generatore
+ * 9. Al rovescio, \Phi(0) = 1/2 e \Phi(\pm\Phi^{-1}(q)) = q o 1 - q. Ogni altro
+ * \Phi(a) non ha qui un valore esatto. */
+static int xv_probit(const XvVal *a, XvVal *out) {
+    XvQ q;
+    if (!xv_rational(a, &q) || q.n <= 0 || q.n >= q.d) return 0;
+    int side = q.n > q.d - q.n ? 1 : q.n < q.d - q.n ? -1 : 0;
+    if (!side) { xv_set_q(out, (XvQ){0, 1}); return 1; }
+    return xv_set_named(out, 9, side > 0 ? q : (XvQ){q.d - q.n, q.d}, side);
+}
+static int xv_ncdf(const XvVal *a, XvVal *out) {
+    XvQ q;
+    int sign = xv_is_zero(a) ? 0 : xv_named(a, 9, &q);
+    if (!sign && !xv_is_zero(a)) return 0;
+    xv_set_q(out, !sign ? (XvQ){1, 2} : sign > 0 ? q : (XvQ){q.d - q.n, q.d});
+    return 1;
+}
 static int xv_abs(const XvVal *a, XvVal *out) {
     if (xv_is_zero(a)) { *out = *a; return 1; }
     int s = xv_sign(a);
@@ -88306,10 +88496,11 @@ static int xv_gen_box(const XvGen *g, long long bits, Mb *out) {
     if (g->kind == 1) { mb_set_frac(&e, g->e.n, g->e.d, bits); return mb_exp(out, &e, bits) && out->known; }
     if (g->kind == 0) mf_pi(&base, bits);
     else if (g->kind >= 4) {
-        /* 282c: |\sin q|, |\cos q|, \arcsin r, \arctan r, \sin(q\pi). */
+        /* 282c: |\sin q|, |\cos q|, \arcsin r, \arctan r, \sin(q\pi); 434b: \Phi^{-1}(q). */
         XvQ q = xv_unpack(g->id);
         if (!mb_set_frac(&l, q.n, q.d, bits) || (g->kind == 8 && (!mf_pi(&e, bits) || !mb_mul(&l, &l, &e, bits)))) return 0;
-        if (g->kind == 6) mb_asin(&base, &l, bits);
+        if (g->kind == 9) { if (!mb_probit(&base, q.n, q.d, bits)) return 0; }
+        else if (g->kind == 6) mb_asin(&base, &l, bits);
         else if (g->kind == 7) mb_atan(&base, &l, bits);
         else { mb_sincos(&base, &l, g->kind == 5, bits); if (base.known && mb_sign(&base) < 0) mb_neg(&base, &base); }
         if (!base.known || mb_sign(&base) <= 0) return 0;
@@ -88381,6 +88572,8 @@ static int xv_node(XvDag *E, int n, int depth) {
     case TX_TAN: ok = xv_trig(a, 2, r); break;
     case TX_ATAN: ok = xv_atan(a, r); break;
     case TX_ASIN: ok = xv_asin(a, r); break;
+    case TX_NCDF: ok = xv_ncdf(a, r); break;
+    case TX_PROBIT: { XvVal at; xv_set_q(&at, (XvQ){t->num, t->den}); ok = xv_probit(&at, r); break; }
     case TX_ABS: ok = xv_abs(a, r); break;
     default: break;
     }
@@ -88440,6 +88633,8 @@ static int xv_tree(const Node *n, XvVal *out, int depth) {
         case FN_ARCSIN: return xv_asin(&a, out);
         case FN_ARCCOS: { XvVal half, w; return xv_twelfths(6, &half) && xv_asin(&a, &w) && xv_add(&half, &w, -1, out); }
         case FN_ABS: return xv_abs(&a, out);
+        case FN_NCDF: return xv_ncdf(&a, out);
+        case FN_PROBIT: return xv_probit(&a, out);
         default: return 0;
         }
     default: return 0;
@@ -88732,6 +88927,7 @@ static void tx_eval_node(const TxDag *g, int n, const Mb *X, int deriv, long lon
         break;
     case TX_E: { Mf one; mf_set_ll(&one, 1); mfp_exp(&r->v, &one, w); break; }
     case TX_PI: mf_pi(&r->v, w); break;
+    case TX_PROBIT: if (!mb_probit(&r->v, t->num, t->den, w)) mb_unknown(&r->v); break;
     case TX_NEG: mb_neg(&r->v, &a->v); if (deriv) mb_neg(&r->d, &a->d); break;
     case TX_ADD: case TX_SUB: {
         int s = t->op == TX_ADD ? 1 : -1;
@@ -88879,6 +89075,10 @@ static void tx_eval_node(const TxDag *g, int n, const Mb *X, int deriv, long lon
         mb_atan(&r->v, &a->v, w);
         if (deriv) { Mb one; mb_set_ll(&one, 1); mb_sqr(&tmp, &a->v, w); mb_add(&tmp, &tmp, &one, 1, w); mb_div(&r->d, &a->d, &tmp, w); }
         break;
+    case TX_NCDF:
+        mb_ncdf(&r->v, &a->v, w);
+        if (deriv) { mb_density(&tmp, &a->v, w); mb_mul(&r->d, &tmp, &a->d, w); }
+        break;
     case TX_ASIN: {
         /* 282b. Il dominio viene dalla guardia 1 - a^2, o dall'intervallo di
          * a quando sta in [-1, 1]; un seno e un coseno ci stanno sempre. */
@@ -88950,11 +89150,14 @@ static void tx_eval_node(const TxDag *g, int n, const Mb *X, int deriv, long lon
     if (r->st >= 0 && r->v.known && !mb_sign(&r->v)) {
         int sa = a ? tx_strict_sign(a) : 0, sb = b ? tx_strict_sign(b) : 0;
         switch (t->op) {
-        case TX_EXP: case TX_POWR: r->strict = 1; break;
+        case TX_EXP: case TX_POWR: case TX_NCDF: r->strict = 1; break;
         case TX_MUL: case TX_DIV: r->strict = (signed char)(sa * sb); break;
         case TX_NEG: r->strict = (signed char)-sa; break;
-        case TX_ADD: r->strict = (signed char)(sa == sb ? sa : 0); break;
-        case TX_SUB: r->strict = (signed char)(sa == -sb ? sa : 0); break;
+        /* Un termine nullo lascia il segno dell'altro: 0 - \Phi(x) < 0. */
+        case TX_ADD: case TX_SUB:
+            if (t->op == TX_SUB) sb = -sb;
+            r->strict = (signed char)(sa == sb || mb_is_zero(&b->v) ? sa : mb_is_zero(&a->v) ? sb : 0);
+            break;
         case TX_POWI: r->strict = (signed char)(t->k % 2 ? sa : (sa ? 1 : 0)); break;
         case TX_SQRT: case TX_ABS: r->strict = (signed char)(sa ? 1 : 0); break;
         case TX_ATAN: case TX_ASIN: r->strict = (signed char)sa; break;
@@ -89006,6 +89209,7 @@ static int tx_jet_node(const TxDag *g, int n, const Mb *X, int order, long long 
     case TX_VAR: mj_const(r, X, order); if (order) mb_set_ll(&r->c[1], 1); return 1;
     case TX_E: { Mf one; mf_set_ll(&one, 1); mfp_exp(&v, &one, w); mj_const(r, &v, order); return 1; }
     case TX_PI: mf_pi(&v, w); mj_const(r, &v, order); return 1;
+    case TX_PROBIT: if (!mb_probit(&v, t->num, t->den, w)) return 0; mj_const(r, &v, order); return 1;
     case TX_NEG: { Mb z; mb_set_ll(&z, 0); mj_const(&tmp, &z, order); return mj_add(r, &tmp, a, -1, w); }
     case TX_ADD: return mj_add(r, a, b, 1, w);
     case TX_SUB: return mj_add(r, a, b, -1, w);
@@ -89048,6 +89252,7 @@ static int tx_jet_node(const TxDag *g, int n, const Mb *X, int order, long long 
         return mj_div(r, &s, &c, w);
     }
     case TX_ATAN: return mj_atan(r, a, w);
+    case TX_NCDF: return mj_ncdf(r, a, w);
     case TX_ASIN: return mj_asin(r, a, w);
     case TX_ABS: {
         int s = mb_sign(&a->c[0]);
@@ -89432,8 +89637,10 @@ static int tr_point_signs(TrProblem *p, TrQ q, long long bits, int *sign) {
         if (v->st < 0) { sign[j] = 3; continue; }
         if (p->atom[j].rel == TR_DEF && v->st == 1) { sign[j] = 1; continue; }
         if (v->st == 0 || !v->v.known) { sign[j] = 2; all = 0; continue; }
+        /* Il segno stretto (62c-2) vale anche in un punto: \Phi(-2^{40}) è
+         * positivo, ma il suo intervallo comincia da 0. */
         if (mb_is_zero(&v->v)) sign[j] = 0;
-        else if (mb_sign(&v->v)) sign[j] = mb_sign(&v->v);
+        else if (tx_strict_sign(v)) sign[j] = tx_strict_sign(v);
         else { sign[j] = 2; all = 0; }
     }
     return all;
@@ -90134,13 +90341,13 @@ static int ivx_mono_latex(const XvMono *m, char *up, char *down, size_t size, in
             snprintf(t, sizeof t, "%s\\frac{%s}{%lld}", cosine ? "\\cos" : "\\sin", q, r.d);
         } else {
             XvQ r = xv_unpack(g->id);
-            const char *name = g->kind == 4 ? "\\sin" : g->kind == 5 ? "\\cos" : g->kind == 6 ? "\\arcsin" : "\\arctan";
+            const char *name = g->kind == 4 ? "\\sin" : g->kind == 5 ? "\\cos" : g->kind == 6 ? "\\arcsin" : g->kind == 7 ? "\\arctan" : "\\operatorname{Probit}";
             /* \sin q/|\cos q| accanto: la tangente. */
             int tangent = g->kind == 4 && i + 1 < m->n && m->g[i + 1].kind == 5 && m->g[i + 1].id == g->id &&
                           m->g[i + 1].e.d == g->e.d && m->g[i + 1].e.n == -g->e.n;
             if (tangent) name = "\\tan";
             tr_rational_latex(r.n, r.d, q, sizeof q);
-            snprintf(t, sizeof t, "%s%s%s", name, r.d == 1 ? " " : "", q);
+            snprintf(t, sizeof t, g->kind == 9 ? "%s%s(%s)" : "%s%s%s", name, r.d == 1 ? " " : "", q);
             int negative = (g->kind == 4 || g->kind == 5) && xv_wave_sign(r, g->kind == 5) * (tangent ? xv_wave_sign(r, 1) : 1) < 0;
             if (negative && g->e.d != 1) return 0;
             if (k % 2 && negative) *sign = -*sign;
@@ -90214,6 +90421,12 @@ static int ivx_line(const TxDag *g, int n, int depth, IvxLine *out) {
         return ok;
     }
     out->slope = one; out->shift = zero; out->u = n;
+    /* 434c. \Phi(-v) = 1 - \Phi(v), se il grafo ha già \Phi(v): in \Phi(v) -
+     * \Phi(-v), la probabilità di |Z| <= v, resta un u solo. */
+    if (t->op == TX_NCDF && g->node[t->a].op == TX_NEG) {
+        int positive = tx_find(g, (TxNode){.op = TX_NCDF, .a = g->node[t->a].a, .b = -1, .aux = -1, .den = 1});
+        if (positive >= 0) { out->u = positive; out->shift = one; return xv_add(&zero, &one, -1, &out->slope); }
+    }
     if (t->op == TX_NEG) return ivx_line(g, t->a, depth + 1, out) && xv_add(&zero, &out->slope, -1, &out->slope) && xv_add(&zero, &out->shift, -1, &out->shift);
     if (t->op != TX_ADD && t->op != TX_SUB && t->op != TX_MUL && t->op != TX_DIV) return 1;
     IvxLine *l = malloc(2 * sizeof *l), *r = l ? l + 1 : NULL;
@@ -90258,6 +90471,7 @@ static void ivx_inverse_candidate(const TrProblem *p, const TrCell *c, TrCandida
         case TX_LN: ok = xv_exp(&y, &t); break;
         case TX_SQRT: case TX_ROOT: ok = xv_powi(&y, u->op == TX_SQRT ? 2 : u->k, &t); break;
         case TX_ATAN: ok = xv_trig(&y, 2, &t); break;
+        case TX_NCDF: ok = xv_probit(&y, &t); break;
         case TX_ASIN: ok = xv_trig(&y, 0, &t); break;
         case TX_ABS: ok = 1; t = y; if (near < 0) ok = xv_add(&zero, &t, -1, &t); break;
         case TX_DIV:   /* c/v = y con c costante: v = c/y */
@@ -90434,9 +90648,10 @@ static void tr_candidates(const TrProblem *p, const TrCell *c, TrCandidates *out
     }
 
     /* (g) 282e: la radice che si trova disfacendo l'atomo, quando il grafo
-     * ha un arcoseno o un arcotangente, o la lettera ne sta al posto (283). */
+     * ha un arcoseno, un arcotangente o una \Phi (434), o la lettera ne sta al
+     * posto (283). */
     int inverse = ivx_folding;
-    for (int i = 0; i < p->g->count && !inverse; i++) inverse = p->used[i] && (p->g->node[i].op == TX_ASIN || p->g->node[i].op == TX_ATAN);
+    for (int i = 0; i < p->g->count && !inverse; i++) inverse = p->used[i] && (p->g->node[i].op == TX_ASIN || p->g->node[i].op == TX_ATAN || p->g->node[i].op == TX_NCDF);
     if (inverse) ivx_inverse_candidate(p, c, out);
 }
 /* Il valore esatto del testo t, letto dal lettore del programma; 0 se non
@@ -90445,13 +90660,14 @@ static int tr_text_value(const char *t, XvVal *v) {
     /* Solo la grammatica che il lettore di checker.c conosce (42h): un
      * testo che il motore sa leggere e il verificatore no darebbe un
      * certificato respinto. */
-    static const char *const known[] = {"frac", "sqrt", "pi", "ln", "log", "sin", "cos", "tan", "arctan", "arcsin", "arccos", "left", "right", "cdot"};
+    static const char *const known[] = {"frac", "sqrt", "pi", "ln", "log", "sin", "cos", "tan", "arctan", "arcsin", "arccos", "left", "right", "cdot", "Phi",
+                                        "operatorname"};
     if (strchr(t, '|')) return 0;
     for (const char *c = strchr(t, '\\'); c; c = strchr(c + 1, '\\')) {
         size_t n = 0, k = 0;
         while (isalpha((unsigned char)c[1 + n])) n++;
         for (; k < sizeof known / sizeof *known; k++) if (strlen(known[k]) == n && !strncmp(c + 1, known[k], n)) break;
-        if (k == sizeof known / sizeof *known) return 0;
+        if (k == sizeof known / sizeof *known || (!strcmp(known[k], "operatorname") && strncmp(c + 1 + n, "{Probit}", 8))) return 0;
     }
     const char *saved_cursor = cursor, *saved_error = syntax_error, *saved_failure = failure;
     Token saved_token = token;
@@ -90781,6 +90997,7 @@ static void tr_node_line(TrText *t, const TxDag *g, int n) {
     char op = tx_letter[x->op];
     switch (x->op) {
     case TX_NUM: tr_text_add(t, "n %lld %lld %lld\n", x->num, x->den, x->e2); break;
+    case TX_PROBIT: tr_text_add(t, "P %lld %lld\n", x->num, x->den); break;
     case TX_VAR: case TX_E: case TX_PI: tr_text_add(t, "%c\n", op); break;
     case TX_ADD: case TX_SUB: case TX_MUL: case TX_DIV: case TX_POWR: tr_text_add(t, "%c %d %d\n", op, x->a, x->b); break;
     case TX_POWI: case TX_ROOT: tr_text_add(t, "%c %d %lld\n", op, x->a, x->k); break;
@@ -92837,10 +93054,11 @@ static void transcendental_certify(const Formula *thesis, Verdict *verdict) {
 
 /* 1 se il testo source usa una scrittura dei capitoli 282-284: una funzione
  * inversa, un nome di 284a, i gradi, un intervallo dentro la condizione (un
- * \in oltre a quello della lettera). Le risposte degli altri enunciati
- * restano con il certificato che avevano. */
+ * \in oltre a quello della lettera), o la ripartizione normale e il suo
+ * quantile (434). Le risposte degli altri enunciati restano con il certificato
+ * che avevano. */
 static int ivx_source_wanted(const char *source) {
-    static const char *const word[] = {"arc", "\\sec", "\\csc", "{sen}", "{tg}", "{ctg}", "\\circ"};
+    static const char *const word[] = {"arc", "\\sec", "\\csc", "{sen}", "{tg}", "{ctg}", "\\circ", "\\Phi", "{Probit}"};
     for (size_t i = 0; i < sizeof word / sizeof *word; i++) if (strstr(source, word[i])) return 1;
     int members = 0;
     for (const char *p = source; (p = strstr(p, "\\in")) != NULL; p += 3) members += !isalpha((unsigned char)p[3]);
@@ -93549,6 +93767,7 @@ static int oq_build(const OqChart *c, const Node *n, TxDag *g, int depth) {
         case FN_COS: node = tx_op(g, TX_COS, a, -1); break;
         case FN_TAN: node = tx_op(g, TX_TAN, a, -1); break;
         case FN_ARCTAN: node = tx_op(g, TX_ATAN, a, -1); break;
+        case FN_NCDF: node = tx_op(g, TX_NCDF, a, -1); break;
         case FN_ARCSIN: node = tx_op(g, TX_ASIN, a, -1); break;
         case FN_ARCCOS: node = tx_op(g, TX_SUB, tx_op(g, TX_DIV, tx_op(g, TX_PI, -1, -1), tx_num(g, 2, 1, 0)), tx_op(g, TX_ASIN, a, -1)); break;   /* 282 */
         case FN_LN: node = tx_op(g, TX_LN, a, -1); break;
@@ -93748,6 +93967,7 @@ static void oq_invert(const TxDag *g, int n, const XvVal *c, int depth) {
     case TX_EXP: if (xv_sign(c) > 0 && xv_ln(c, &v)) OQ_INVERT(t->a, &v); break;
     case TX_LN: if (xv_exp(c, &v)) OQ_INVERT(t->a, &v); break;
     case TX_ATAN: if (xv_trig(c, 2, &v)) OQ_INVERT(t->a, &v); break;
+    case TX_NCDF: if (xv_probit(c, &v)) OQ_INVERT(t->a, &v); break;
     case TX_ASIN: if (xv_trig(c, 0, &v)) OQ_INVERT(t->a, &v); break;
     case TX_POWR:
         if (tx_uses_x(g, t->a) || !oq_node_value(g, t->a, &k) || xv_sign(c) <= 0 || xv_sign(&k) <= 0 || !xv_ln(&k, &k) || xv_is_zero(&k) || !xv_ln(c, &v) || !xv_div(&v, &k, &v)) break;
