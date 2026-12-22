@@ -4,6 +4,8 @@
  *
  * COSA FA
  *
+ * Nel capitolo 471 l'accettazione verifica il grado su Q, la base,
+ * l'uguaglianza o l'appartenenza ai campi reali indicati nella sorgente.
  * Per il capitolo 470 l'accettazione stabilisce il valore di verita'
  * della relazione su Q scritta, inclusa l'eventuale uguaglianza chiusa.
  * Il grado minimo segue quando le colonne sono le potenze consecutive.
@@ -2200,6 +2202,7 @@
  *       sorgente di una tabella dei segni (277a-1).
  *  278. Una richiesta risolta a pezzi.
  *  240. Serie: dominio originale, criteri logaritmici, Dirichlet e Stirling
+ *  471. Spazi generati e uguaglianza di sottocampi reali.
  *  470. Indipendenza su Q in una immersione reale certificata.
  *  241. Integrali dipendenti dall'indice e maggiorazioni dei resti
  *  242. Ricorrenze: dati iniziali, regola e modello asintotico
@@ -123224,8 +123227,9 @@ static int ck_al_field(CkRfContext *q) {
 }
 
 /* Verifica A=CF e GAH=I_r. Il primo prodotto limita il rango a r,
- * il secondo lo forza ad almeno r, senza presupporre colonne distinte. */
-static int ck_al_rank(CkRfContext *q,const CkLaMatrix *a,int *rank) {
+ * il secondo lo forza ad almeno r, senza presupporre colonne distinte.
+ * Se richiesto trasferisce al chiamante la base C della stessa immagine. */
+static int ck_al_rank(CkRfContext *q,const CkLaMatrix *a,int *rank,CkLaMatrix *basis) {
     CkLaMatrix c={0},f={0},g={0},h={0},ga={0};
     CkLaWork *w=&q->work;
     CkLaDomain d=q->source.domain;
@@ -123235,6 +123239,7 @@ static int ck_al_rank(CkRfContext *q,const CkLaMatrix *a,int *rank) {
            ck_ls_read_matrix(w,d,"G",r,a->rows,&g) && ck_ls_read_matrix(w,d,"H",a->cols,r,&h) &&
            ck_la_product_matches(w,d,&c,&f,a,0) && ck_la_product(w,d,&g,a,&ga) &&
            ck_ls_product_pattern(w,d,&ga,&h,1);
+    if(ok && basis){*basis=c;c.at=NULL;}
     free(c.at);free(f.at);free(g.at);free(h.at);free(ga.at);
     if(ok)*rank=r;
     return ok;
@@ -123336,11 +123341,142 @@ static int ck_al_independence(CkRfContext *q,int *truth) {
         s->at++;
         if(!ck_la_expect(s,"=") || !ck_la_expect(s,"0"))goto done;
     }
-    if(!ck_la_expect(s,")") || !ck_al_rank(q,&a,&rank))goto done;
+    if(!ck_la_expect(s,")") || !ck_al_rank(q,&a,&rank,NULL))goto done;
     *truth=vanishes && rank==n;
     ok=1;
 done:
     free(a.at);
+    return ok;
+}
+
+/* =============================================================================
+ * 471. SPAZI GENERATI E UGUAGLIANZA DI SOTTOCAMPI
+ * =============================================================================
+ * Si parte da 1. Ogni blocco aggiunge esattamente i prodotti della base
+ * precedente per i generatori scritti. A=CF e GAH=I provano che C genera
+ * la stessa immagine di A ed e' indipendente. Se il rango non cresce,
+ * l'immagine contiene ogni prodotto dei generatori; se arriva al grado
+ * ambiente, contiene gia' tutto. Questa algebra e' un campo perche'
+ * moltiplicarvi per un elemento non nullo e' un endomorfismo iniettivo
+ * in dimensione finita. Ogni passo e' imposto, nessun pivot va cercato.
+ */
+
+/* Ricostruisce un prodotto di colonne come resto modulo il polinomio
+ * irriducibile. Le matrici dei coefficienti usano le potenze crescenti. */
+static int ck_al_product(CkRfContext *q,const CkLaMatrix *v,int j,const CkLaMatrix *gen,
+                         int k,CkLaMatrix *block,int col) {
+    CkLasPolynomial a={0},b={0},p={0},r={0};
+    CkLaWork *w=&q->work;
+    int d=v->rows,ok=0;
+    if(!ck_las_poly_new(w,q->source.domain,d-1,&a) || !ck_las_poly_new(w,q->source.domain,d-1,&b))goto done;
+    for(int i=0;i<d;i++){
+        a.coefficient[i]=v->at[(size_t)i*v->cols+j];
+        b.coefficient[i]=gen->at[(size_t)i*gen->cols+k];
+    }
+    ck_las_poly_trim(&a);
+    ck_las_poly_trim(&b);
+    if(!ck_las_poly_product(w,&a,&b,&p) || !ck_las_poly_remainder(w,&p,&q->root.defining,&r))goto done;
+    for(int i=0;i<d;i++)block->at[(size_t)i*block->cols+col]=i<=r.degree?r.coefficient[i]:ck_la_zero();
+    ok=1;
+done:
+    ck_las_poly_free(&a);ck_las_poly_free(&b);
+    ck_las_poly_free(&p);ck_las_poly_free(&r);
+    return ok;
+}
+
+/* Verifica tutti i passi fino alla prima chiusura. Il chiamante possiede
+ * la base restituita anche se manca un testimone intermedio. */
+static int ck_al_closure(CkRfContext *q,const CkLaMatrix *gen,CkLaMatrix *v) {
+    int d=gen->rows;
+    if(!ck_la_new(&q->work,d,1,v))return 0;
+    for(int i=0;i<d;i++)v->at[i]=i?ck_la_zero():ck_la_one();
+    for(;;){
+        int m=v->cols;
+        if(!m || gen->cols>=INT_MAX/m)return 0;
+        int cols=(gen->cols+1)*m;
+        CkLaMatrix block={0},basis={0};
+        if(!ck_la_spend(&q->work,(unsigned long long)d*cols) || !ck_la_new(&q->work,d,cols,&block))return 0;
+        for(int i=0;i<d;i++)memcpy(block.at+(size_t)i*cols,v->at+(size_t)i*m,(size_t)m*sizeof *v->at);
+        int valid=1;
+        for(int k=0;k<gen->cols && valid;k++)for(int j=0;j<m && valid;j++)
+            valid=ck_al_product(q,v,j,gen,k,&block,(k+1)*m+j);
+        int rank=0;
+        valid=valid && ck_al_rank(q,&block,&rank,&basis);
+        free(block.at);
+        if(!valid || rank<m){free(basis.at);return 0;}
+        free(v->at);
+        *v=basis;
+        if(rank==m || rank==d)return 1;
+    }
+}
+
+/* Rilegge un campo, una lista di vettori o un singolo valore. Le virgole
+ * residue sono solo un limite di memoria; il lettore determina la lunghezza. */
+static int ck_al_space(CkRfContext *q,int field,int single,CkLaMatrix *v,int *size) {
+    CkLaSource *s=&q->source;
+    if(field && !ck_la_expect(s,"\\mathbb{Q}"))return 0;
+    if(!single && !ck_la_expect(s,"("))return 0;
+    size_t room=1;
+    if(!single)for(const char *p=s->at;*p;p++)if(*p==',')room++;
+    if(room>=INT_MAX || !ck_la_spend(&q->work,room))return 0;
+    CkRfValue *values=ck_la_alloc(&q->work,room,sizeof *values);
+    if(!values)return 0;
+    CkLaMatrix a={0};
+    int n=0,rank=0,ok=0;
+    do{
+        if((size_t)n>=room)goto done;
+        values[n++]=ck_rf_sum(q);
+        if(ck_status!=CK_ACCEPTED)goto done;
+    }while(!single && ck_la_take(s,","));
+    if(!single && !ck_la_expect(s,")"))goto done;
+    if(!ck_la_new(&q->work,q->root.defining.degree,n,&a))goto done;
+    for(int i=0;i<n;i++)if(!ck_al_column(&a,i,&values[i].value))goto done;
+    ok=field ? ck_al_closure(q,&a,v) : ck_al_rank(q,&a,&rank,v);
+    if(size)*size=n;
+done:
+    for(int i=0;i<n;i++)ck_rf_free(&values[i]);
+    free(values);free(a.at);
+    return ok;
+}
+
+/* Confronta gli spazi nella medesima immersione. Una dimensione uguale
+ * da sola non prova l'uguaglianza: serve anche il rango della somma. */
+static int ck_al_generated(CkRfContext *q,int *truth) {
+    CkLaSource *s=&q->source;
+    CkLaMatrix a={0},b={0},joined={0};
+    int ok=0,basis=0,member=0,negated=0,size=0,rank=0;
+    if(ck_la_take(s,"[")){
+        long long degree;
+        if(!ck_al_space(q,1,0,&a,NULL) || !ck_la_expect(s,":") || !ck_la_expect(s,"\\mathbb{Q}") ||
+           !ck_la_expect(s,"]") || !ck_la_expect(s,"=") || !ck_la_bound_integer(s,&degree,0,0))goto done;
+        *truth=degree==a.cols;
+        ok=1;
+        goto done;
+    }
+    if(ck_la_take(s,"\\operatorname{Basis}")){
+        basis=1;
+        if(!ck_la_expect(s,"_{\\mathbb{Q}}") || !ck_la_expect(s,"(") || !ck_al_space(q,1,0,&a,NULL) ||
+           !ck_la_expect(s,",") || !ck_al_space(q,0,0,&b,&size) || !ck_la_expect(s,")"))goto done;
+    }else if(ck_la_command_at(s->at,"\\mathbb")){
+        if(!ck_al_space(q,1,0,&a,NULL) || !ck_la_expect(s,"=") || !ck_al_space(q,1,0,&b,NULL))goto done;
+    }else{
+        member=1;
+        if(!ck_al_space(q,0,1,&a,NULL))goto done;
+        negated=ck_la_take(s,"\\notin");
+        if((!negated && !ck_la_expect(s,"\\in")) || !ck_al_space(q,1,0,&b,NULL))goto done;
+    }
+    if(a.cols>INT_MAX-b.cols || !ck_la_new(&q->work,a.rows,a.cols+b.cols,&joined))goto done;
+    for(int i=0;i<a.rows;i++){
+        CkLaScalar *row=joined.at+(size_t)i*joined.cols;
+        if(a.cols)memcpy(row,a.at+(size_t)i*a.cols,(size_t)a.cols*sizeof *row);
+        if(b.cols)memcpy(row+a.cols,b.at+(size_t)i*b.cols,(size_t)b.cols*sizeof *row);
+    }
+    if(!ck_al_rank(q,&joined,&rank,NULL))goto done;
+    if(member)*truth=negated ? rank>b.cols : rank==b.cols;
+    else *truth=rank==a.cols && rank==b.cols && (!basis || size==rank);
+    ok=1;
+done:
+    free(a.at);free(b.at);free(joined.at);
     return ok;
 }
 
@@ -123355,11 +123491,14 @@ static CkAnswer ck_al_check(const char **text,const char **why,long long budget,
     q.source.domain=(CkLaDomain){.kind='Q'};
     char *source=NULL;
     int ok=0,truth=0;
-    if(!ck_word("certificate") || !ck_word("algebraic-independence") || !ck_tr_line() ||
+    if(!ck_word("certificate"))goto done;
+    int generated=ck_word("generated-field");
+    if((!generated && !ck_word("algebraic-independence")) || !ck_tr_line() ||
        !ck_word("version") || !ck_word("1") || !ck_tr_line())goto done;
     source=ck_la_source_text(&q.work);
     q.source.at=source;
-    if(!source || !ck_al_field(&q) || !ck_al_independence(&q,&truth))goto done;
+    if(!source || !ck_al_field(&q))goto done;
+    if(!(generated?ck_al_generated(&q,&truth):ck_al_independence(&q,&truth)))goto done;
     ck_la_space(&q.source);
     const char *result=truth?"true":"false";
     if(*q.source.at || q.used!=q.count || !ck_word("result") || !ck_word(result) ||
@@ -184632,6 +184771,9 @@ static CkAnswer ck_check_request(const char **text,const char **why,long long st
     if (!strncmp(start, "certificate statement", 21) && isspace((unsigned char)start[21])) return ck_statement(text, why, steps,expected);
     if (!strncmp(start, "certificate dag", 15) && isspace((unsigned char)start[15])) return ck_dag(text, why, steps,expected);
     if (!strncmp(start,"certificate rational-order",26) && isspace((unsigned char)start[26])) return ck_rational_order(text,why,steps,expected);
+    static const char ck_al_generated_header[]="certificate generated-field";
+    if(!strncmp(start,ck_al_generated_header,sizeof ck_al_generated_header-1) && isspace((unsigned char)start[sizeof ck_al_generated_header-1]))
+        return ck_al_check(text,why,steps,expected);
     static const char ck_al_header[]="certificate algebraic-independence";
     if(!strncmp(start,ck_al_header,sizeof ck_al_header-1) && isspace((unsigned char)start[sizeof ck_al_header-1]))
         return ck_al_check(text,why,steps,expected);

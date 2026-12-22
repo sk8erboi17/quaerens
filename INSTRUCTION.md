@@ -17702,6 +17702,37 @@ The search can remain inconclusive for nonconstant reduced denominators,
 incompatible embeddings, rational-only generators, or exhausted work.
 An annihilating polynomial alone gives no lower bound on the degree.
 
+### Generated subfields of the real numbers (chapter 471)
+
+Use a nonempty list of closed real generators over the rationals. A basis
+is an ordered list of elements. Each entry must belong to the stated
+field and together they must be independent and span it.
+
+```latex
+[\mathbb{Q}(\sqrt{2},\sqrt{3}):\mathbb{Q}]=4
+\operatorname{Basis}_{\mathbb{Q}}(\mathbb{Q}(\sqrt[3]{5}),(1,\sqrt[3]{5},(\sqrt[3]{5})^2))
+\mathbb{Q}(\sqrt{2},\sqrt{3})=\mathbb{Q}(\sqrt{2}+\sqrt{3})
+\sqrt{2}\in\mathbb{Q}(\sqrt{8})
+\sqrt{1+\sqrt{2}}\notin\mathbb{Q}(\sqrt{2})
+```
+
+The same real embedding must represent both operands. Starting with
+the rational span of 1, each step adds all products of current basis
+vectors by the original generators. At stabilization this is the
+generated algebra. Every nonzero multiplication on it is injective,
+hence surjective in finite dimension, so this algebra is a field.
+Each strict step increases dimension. The search stops at the first
+stable span or at the full dimension of the ambient number field.
+
+Each generated-field certificate proves the successive ranks and
+reconstructs the new spans from checked factors. Comparing the dimension
+of the sum with both dimensions distinguishes different subfields of the
+same degree. Membership requires that adjoining a single vector leave
+the field dimension unchanged. Basis checks also compare the rank with
+the number of entries. The embedding and resource limitations of chapter
+470 apply. These forms do not quantify over abstract extensions or
+describe complex embeddings, normality or Galois groups.
+
 ### Exact trigonometric values and rational logarithm compositions
 
 Closed `sin`, `cos`, `tan` and `cot` requests accept an explicitly grouped

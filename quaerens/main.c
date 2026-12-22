@@ -4,6 +4,7 @@
  *
  * COSA FA
  *
+ * La chiusura per prodotti dei generatori determina i sottocampi (471).
  * Nei campi reali il rango delle coordinate decide l'indipendenza su Q
  * solo dopo avere certificato l'irriducibilita' del generatore (470).
  *
@@ -1222,6 +1223,7 @@
  *       un intero che sta in un angolo solo (290b)
  *   58. Casi, testimoni e composizione delle prove locali (con 18n-4,
  *       18n-5 e 18p-261: gli interi dove un divisore si annulla)
+ *  471. Chiusura dei sottocampi reali, gradi, basi e inclusioni.
  *  470. Indipendenza razionale e polinomi minimi nei campi reali.
  *  251. Campi reali isolati: radicali, torri affini, rami e composizione
  *  300. Matrici con costanti irrazionali, trascendenti e funzioni: un campo
@@ -9442,13 +9444,106 @@ static int parse_polynomial_set(const char *source, int domain, PolynomialSetSyn
     return token.kind == T_END && !syntax_error ? 1 : -1;
 }
 
+/* La richiesta distingue una relazione omogenea dai confronti tra
+ * sottocampi di R, sempre su Q. */
+typedef enum { AL_LINEAR, AL_DEGREE, AL_EQUAL, AL_BASIS, AL_IN, AL_OUT } AlKind;
+
 /* 470a. Una combinazione su Q e l'eventuale uguaglianza chiusa che la
  * precede. Gli alberi sono dell'arena; i nomi distinti sono le lettere
  * minuscole della grammatica, nell'ordine delle colonne. */
 typedef struct {
     Node *equality, *linear;  /* Differenza dei membri chiusi o NULL, poi primo membro omogeneo. */
     int count, name[26];      /* Numero di quantificati e loro codici. */
+    AlKind kind;              /* AL_LINEAR usa i campi precedenti, le altre forme i seguenti. */
+    Node **term;              /* Vettore posseduto, alberi dell'arena in ordine di lettura. */
+    size_t room;              /* Capacita' in puntatori. */
+    int terms,split;          /* Numero di termini e lunghezza del primo operando. */
+    long long degree;         /* Grado asserito per AL_DEGREE. */
 } AlRelation;
+
+/* 471a. Consuma il dominio razionale scritto per esteso. */
+static int al_rationals(void) {
+    if(!is_command("mathbb"))return 0;
+    next_token();
+    if(!is_char('{'))return 0;
+    next_token();
+    if(token.kind!=T_LETTER || token.ch!='Q')return 0;
+    next_token();
+    if(!is_char('}'))return 0;
+    next_token();
+    return 1;
+}
+
+/* Aggiunge un'espressione chiusa alla lista. La chiusura e il dominio
+ * dei radicali saranno controllati dal valutatore del capitolo 251. */
+static int al_term(AlRelation *r) {
+    if(r->terms==INT_MAX || !work_reserve((void**)&r->term,&r->room,(size_t)r->terms+1,sizeof *r->term))return 0;
+    r->term[r->terms++]=parse_expr();
+    return !syntax_error && !failure;
+}
+
+/* Legge una lista non vuota di generatori o di candidati per la base. */
+static int al_list(AlRelation *r) {
+    if(token.kind!=T_OPEN || token.ch!='(')return 0;
+    do{
+        next_token();
+        if(!al_term(r))return 0;
+    }while(is_char(','));
+    if(token.kind!=T_CLOSE || token.ch!=')')return 0;
+    next_token();
+    return 1;
+}
+
+/* I due operandi conservano l'ordine della sorgente, anche quando il primo
+ * e' uno scalare. Le parentesi quadre del grado non sono un intervallo. */
+static int al_read_field(const char *source,AlRelation *r) {
+    cursor=source;
+    next_token();
+    const char *basis=operator_word_ahead("Basis");
+    if(basis){
+        r->kind=AL_BASIS;
+        cursor=basis;
+        next_token();
+        if(!is_char('_'))return 0;
+        next_token();
+        if(!is_char('{'))return 0;
+        next_token();
+        if(!al_rationals() || !is_char('}'))return 0;
+        next_token();
+        if(token.kind!=T_OPEN || token.ch!='(')return 0;
+        next_token();
+        if(!al_rationals() || !al_list(r) || !is_char(','))return 0;
+        r->split=r->terms;
+        next_token();
+        if(!al_list(r) || token.kind!=T_CLOSE || token.ch!=')')return 0;
+        next_token();
+    }else if(is_char('[') || (token.kind==T_OPEN && token.ch=='[')){
+        r->kind=AL_DEGREE;
+        next_token();
+        if(!al_rationals() || !al_list(r) || !is_char(':'))return 0;
+        r->split=r->terms;
+        next_token();
+        if(!al_rationals() || !(is_char(']') || (token.kind==T_CLOSE && token.ch==']')))return 0;
+        next_token();
+        if(!is_char('='))return 0;
+        next_token();
+        if(token.kind!=T_NUM)return 0;
+        r->degree=token.value;
+        next_token();
+    }else{
+        if(is_command("mathbb")){
+            r->kind=AL_EQUAL;
+            if(!al_rationals() || !al_list(r) || !is_char('='))return 0;
+        }else{
+            if(!al_term(r) || !(is_command("in") || is_command("notin")))return 0;
+            r->kind=is_command("in")?AL_IN:AL_OUT;
+        }
+        r->split=r->terms;
+        next_token();
+        if(!al_rationals() || !al_list(r))return 0;
+    }
+    return token.kind==T_END && !syntax_error && !failure;
+}
 
 /* Legge un'implicazione di indipendenza, senza attribuire ai radicali
  * alcuna proprieta'. La tesi deve annullare ciascun coefficiente una volta. */
@@ -9475,14 +9570,7 @@ static int al_read_relation(const char *source, AlRelation *r) {
     }while(is_char(','));
     if(!is_command("in"))return 0;
     next_token();
-    if(!is_command("mathbb"))return 0;
-    next_token();
-    if(!is_char('{'))return 0;
-    next_token();
-    if(token.kind!=T_LETTER || token.ch!='Q')return 0;
-    next_token();
-    if(!is_char('}'))return 0;
-    next_token();
+    if(!al_rationals())return 0;
     if(token.kind!=T_OPEN || token.ch!='(')return 0;
     next_token();
     r->linear=parse_expr();
@@ -293715,6 +293803,129 @@ done:
     return ok;
 }
 
+/* =============================================================================
+ * 471. SOTTOCAMPI REALI GENERATI DA ELEMENTI ALGEBRICI
+ * =============================================================================
+ * Da V=Q si passa a V+g_1 V+...+g_m V. La dimensione cresce oppure
+ * lo spazio e' stabile per ciascun generatore. Al punto fisso contiene
+ * ogni monomio, ed e' contenuto nell'algebra dei polinomi nei generatori
+ * per costruzione. Tale algebra e' un campo: la moltiplicazione per un
+ * elemento non nullo e' iniettiva nel campo ambiente, dunque suriettiva
+ * sul sottospazio finito, e nell'immagine c'e' 1. Non occorre elencare
+ * tutti i monomi fino al grado ambiente per ciascun generatore.
+ */
+
+/* Calcola il rango, ne emette i due testimoni e trasferisce al chiamante
+ * C, base dell'immagine perche' A=CF e C ha tante colonne quanto il rango. */
+static int al_span(LaWork *w,const LaMatrix *a,LaMatrix *basis) {
+    LaRankWitness rank={0};
+    if(!la_rank(w,a,&rank))return 0;
+    al_rank_certificate(&rank);
+    *basis=rank.c;
+    rank.c=(LaMatrix){0};
+    la_rank_clear(w,&rank);
+    return !certificate_broken;
+}
+
+/* Forma il blocco [V,g_1 V,...,g_m V]. La colonna di V e' il
+ * polinomio nelle potenze del generatore del campo ambiente. */
+static int al_grow(RfContext *q,const LaMatrix *v,const LasAlgebraic *gen,int n,LaMatrix *block) {
+    int d=la_rows(v),m=la_columns(v),ok=0;
+    LasAlgebraic a={0},product={0};
+    if(!m || n>=INT_MAX/m || !la_matrix_new(&q->work,&q->domain,d,m*(n+1),block))return 0;
+    if(!las_poly_new(&q->work,&q->domain,d-1,&a.numerator) ||
+       !las_poly_constant(&q->work,&q->domain,num_int(1),&a.denominator))goto done;
+    for(int j=0;j<m;j++){
+        for(int i=0;i<d;i++)a.numerator.at[i]=*la_at(block,i,j)=*la_at(v,i,j);
+        a.numerator.degree=d-1;
+        las_poly_trim(&a.numerator);
+        for(int k=0;k<n;k++){
+            if(!las_alg_binary(&q->work,q->root,&a,&gen[k],'*',&product) ||
+               !al_column(block,(k+1)*m+j,&product))goto done;
+            las_alg_clear(&q->work,&product);
+        }
+    }
+    ok=1;
+done:
+    las_alg_clear(&q->work,&a);
+    las_alg_clear(&q->work,&product);
+    return ok;
+}
+
+/* Genera il sottocampo o soltanto lo spazio delle colonne scritte.
+ * La dimensione ambiente arresta la chiusura anche senza un altro passo. */
+static int al_space(RfContext *q,const LasAlgebraic *gen,int n,int field,LaMatrix *basis) {
+    int d=q->root->defining.degree,ok=0;
+    LaMatrix block={0};
+    if(!field){
+        if(!la_matrix_new(&q->work,&q->domain,d,n,&block))return 0;
+        for(int j=0;j<n;j++)if(!al_column(&block,j,&gen[j]))goto done;
+        ok=al_span(&q->work,&block,basis);
+        goto done;
+    }
+    if(!la_matrix_new(&q->work,&q->domain,d,1,basis))return 0;
+    *la_at(basis,0,0)=num_int(1);
+    for(;;){
+        int prior=la_columns(basis);
+        if(!al_grow(q,basis,gen,n,&block))goto done;
+        la_matrix_clear(&q->work,basis);
+        if(!al_span(&q->work,&block,basis))goto done;
+        la_matrix_clear(&q->work,&block);
+        if(la_columns(basis)==prior || la_columns(basis)==d)break;
+    }
+    ok=1;
+done:
+    la_matrix_clear(&q->work,&block);
+    return ok;
+}
+
+/* Le inclusioni si leggono dal rango della somma degli spazi. Per una
+ * base conta inoltre la lunghezza della lista, anche con termini ripetuti. */
+static int al_generated_field(RfContext *q,const AlRelation *r,const char *source,
+                              const DpoFactors *f,int k,Verdict *verdict) {
+    LaWork *w=&q->work;
+    LaMatrix left={0},right={0},joined={0},sum={0};
+    int used=0,ok=0,truth=0;
+    LasAlgebraic *v=la_allocate(w,(size_t)r->terms,sizeof *v);
+    if(!v)return 0;
+    while(used<r->terms){
+        int i=used++;
+        if(!rf_evaluate(q,r->term[i],&v[i]))goto done;
+    }
+    al_certificate("generated-field",source,q,f,k);
+    if(!al_space(q,v,r->split,r->kind!=AL_IN && r->kind!=AL_OUT,&left))goto done;
+    int a=la_columns(&left);
+    if(r->kind==AL_DEGREE)truth=a==r->degree;
+    else{
+        if(!al_space(q,v+r->split,r->terms-r->split,r->kind!=AL_BASIS,&right) ||
+           !la_matrix_concat(w,&left,&right,0,&joined) || !al_span(w,&joined,&sum))goto done;
+        int b=la_columns(&right),c=la_columns(&sum);
+        if(r->kind==AL_IN || r->kind==AL_OUT)truth=(c==b)==(r->kind==AL_IN);
+        else truth=a==b && b==c && (r->kind!=AL_BASIS || b==r->terms-r->split);
+    }
+    if(!al_check(source,truth))goto done;
+    proof_reset();
+    proof_add("Starting from $1$, close the rational span under multiplication by the generators. "
+              "At stabilization each nonzero multiplier is injective and hence surjective, so the span is a field. ");
+    if(r->kind==AL_DEGREE)proof_add("Its dimension is %d.",a);
+    else{
+        proof_add("The two rational spans in input order have dimensions %d and %d. Their sum has dimension %d. ",
+                  a,la_columns(&right),la_columns(&sum));
+        if(r->kind==AL_BASIS)proof_add("The list has %d entries. A basis must be independent and span precisely the indicated field.",r->terms-r->split);
+        else if(r->kind==AL_EQUAL)proof_add("Equality requires both dimensions to equal the dimension of the sum.");
+        else proof_add("Membership means that adjoining the first column leaves the second dimension unchanged.");
+    }
+    *verdict=(Verdict){.outcome=truth?PROVED:REFUTED,.method="by rational spans of generated real fields",
+                       .proof=proof_text,.certificate=certificate_text};
+    ok=1;
+done:
+    for(int i=0;i<used;i++)las_alg_clear(w,&v[i]);
+    la_release(w,v,(size_t)r->terms*sizeof *v);
+    la_matrix_clear(w,&left);la_matrix_clear(w,&right);
+    la_matrix_clear(w,&joined);la_matrix_clear(w,&sum);
+    return ok;
+}
+
 /* Prova tutte le immersioni reali di ogni fattore. Un fattore dell'annullante
  * puo' introdurre radici estranee: ciascun ramo deve superare la rilettura. */
 static int al_embeddings(RfContext *q,const LasPolynomial *p,const AlRelation *r,
@@ -293733,7 +293944,8 @@ static int al_embeddings(RfContext *q,const LasPolynomial *p,const AlRelation *r
         if(las_spectrum_roots(w,&coefficients,0,&spectrum)){
             for(int i=0;i<spectrum.count && !found && !w->error[0] && !failure;i++){
                 q->root=&spectrum.root[i];
-                found=al_independence(q,r,source,&f,k,verdict);
+                found=r->kind==AL_LINEAR ? al_independence(q,r,source,&f,k,verdict) :
+                      al_generated_field(q,r,source,&f,k,verdict);
                 while(q->witnesses)las_alg_clear(w,&q->witness[--q->witnesses]);
             }
         }
@@ -293749,7 +293961,7 @@ done:
 /* I candidati sono le torri singole e le coppie di radicali. Una base
  * dipendente e una indipendente sono decise dallo stesso calcolo finito. */
 static int al_prove(const char *source,Verdict *verdict) {
-    if(!strstr(source,"\\sqrt") || !strstr(source,"\\forall") || !strstr(source,"\\mathbb{Q}"))return 0;
+    if(!strstr(source,"\\sqrt") || !strstr(source,"\\mathbb{Q}"))return 0;
     arena_used=arena_keep;
     big_restart();
     failure=syntax_error=NULL;
@@ -293759,9 +293971,11 @@ static int al_prove(const char *source,Verdict *verdict) {
     const Node **list=NULL;
     size_t count=0,room=0;
     int found=0;
-    if(!al_read_relation(source,&r) || !la_domain(&q.work,LA_Q,0,&q.domain) ||
+    int parsed=strstr(source,"\\forall") ? al_read_relation(source,&r) : al_read_field(source,&r);
+    if(!parsed || !la_domain(&q.work,LA_Q,0,&q.domain) ||
        !al_radicals(&q.work,r.linear,&list,&count,&room) ||
        !al_radicals(&q.work,r.equality,&list,&count,&room))goto done;
+    for(int i=0;i<r.terms;i++)if(!al_radicals(&q.work,r.term[i],&list,&count,&room))goto done;
     for(int pair=0;pair<=1 && !found;pair++){
         for(size_t i=0;i<count && !found;i++)for(size_t j=pair?i+1:i;j<(pair?count:i+1) && !found;j++){
             if(!la_spend(&q.work,1) || failure)goto done;
@@ -293775,6 +293989,7 @@ static int al_prove(const char *source,Verdict *verdict) {
         }
     }
 done:
+    free(r.term);
     free(list);
     rf_clear(&q);
     (void)qa_work(q.work.operations);
@@ -326592,7 +326807,7 @@ static Verdict prove_core_body(const Item *item) {
         if (prove_sparse_real(formula,&algebraic_value)) return nfd_route("sparse real arithmetic (chapter 198h)","sums and products of real monomials with domain guards",algebraic_value);
         if (prove_real_congruence(formula,&algebraic_value)) return nfd_route("real equality saturation (chapter 198j)","compositions of real operators with explicit domain guards",algebraic_value);
         if (prove_wide_rational_order(formula,&algebraic_value)) return nfd_route("exact rational comparison","a closed order relation over defined rationals",algebraic_value);
-        if (al_prove(formula,&algebraic_value)) return nfd_route("real number fields (chapter 470)","rational linear independence of real radical expressions",algebraic_value);
+        if (al_prove(formula,&algebraic_value)) return nfd_route("real number fields (chapters 470 and 471)","rational independence and generated fields of real radical expressions",algebraic_value);
         if (prove_radical_field(formula,&algebraic_value)) return nfd_route("isolated real algebraic fields (chapter 251)","closed real radicals and affine radical towers with independent branch witnesses",algebraic_value);
 
         Verdict absolute_integral;

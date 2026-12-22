@@ -82,6 +82,7 @@
  *       4.1 test_algebraic_structures
  *       4.2 test_book_groups
  *       4.3 test_book_lattices
+ *       4.5al test_algebraic_fields
  *       4.4al test_algebraic_independence
  *       4.4 test_book_polynomials_and_fields
  *       4.5 test_book_rings_and_modules
@@ -824,6 +825,7 @@
  *       25.147a test_integer_factor_certificates
  *       25.147a test_historical_unsound_certificates
  *       25.390 test_real_analysis_certificates
+ *       25.701 test_algebraic_field_certificates
  *       25.700 test_algebraic_independence_certificates
  *       25.391 test_radical_field_certificates
  *       25.392 test_polynomial_real_cells_certificates
@@ -3011,6 +3013,17 @@ static int test_book_polynomials_and_fields(void) {
     passed = check_block_combined("tests/algebraic_structures/false_book_field_extensions.tex", BLOCK_NONE_PROVED, 14, -1) && passed;
     passed = check_result(unjustified_steps == 0, "every step of the written proofs passed its independent check") && passed;
     return passed ? 0 : 1;
+}
+
+/* 4.5al. La base deve generare proprio il campo dichiarato. I controlli
+ * negativi comprendono due spazi distinti della stessa dimensione. */
+static int test_algebraic_fields(void) {
+    static const char *const expected[][2]={
+        {"P",NULL},{"P",NULL},{"P",NULL},{"P",NULL},{"P",NULL},{"P",NULL},
+        {"P",NULL},{"P",NULL},{"P",NULL},{"P",NULL},{"P",NULL},{"P",NULL},
+        {"F",NULL},{"F",NULL},{"F",NULL},{"F",NULL},{"F",NULL},{"F",NULL},{"F",NULL},{"U",NULL}
+    };
+    return !public_query_results("algebraic_fields.tex",expected,sizeof expected/sizeof *expected);
 }
 
 /* 4.4al. Il grado minimo richiede anche l'indipendenza. Controlla il
@@ -261671,6 +261684,44 @@ static int test_parameter_power_log_certificate(void) {
 #endif
 
 #ifdef CHECKER_ALONE
+/* 25.701. Un campo quadratico raggiunge gia' la dimensione ambiente
+ * dopo il primo prodotto. Cambiare il generatore o togliere il secondo
+ * vettore non puo' lasciare valido il testimone. */
+static int test_algebraic_field_certificates(void) {
+    const char *family="generated-field";
+    const char *source="[\\mathbb{Q}(\\sqrt{2}):\\mathbb{Q}]=2";
+    const char *body=
+        "polynomial generator 2\nentry -2 1 0 1\nentry 0 1 0 1\nentry 1 1 0 1\n"
+        "irreducible 2\nentry 0 1 0 1\nentry 2 1 0 1\n"
+        "interval\nentry 1 1 0 1\nentry 2 1 0 1\nroots 1\nvalue function\n"
+        "polynomial numerator 1\nentry 0 1 0 1\nentry 1 1 0 1\npolynomial denominator 0\nentry 1 1 0 1\n"
+        "rank 2\nwitness C 2 2\nentry 1 1 0 1\nentry 0 1 0 1\nentry 0 1 0 1\nentry 1 1 0 1\n"
+        "witness F 2 2\nentry 1 1 0 1\nentry 0 1 0 1\nentry 0 1 0 1\nentry 1 1 0 1\n"
+        "witness G 2 2\nentry 1 1 0 1\nentry 0 1 0 1\nentry 0 1 0 1\nentry 1 1 0 1\n"
+        "witness H 2 2\nentry 1 1 0 1\nentry 0 1 0 1\nentry 0 1 0 1\nentry 1 1 0 1\nresult true\n";
+    CkExpected correct={source,"true"},changed={source,"false"};
+    if(source_answer_fixture(family,source,body,NULL,&correct,1000000)!=CK_ACCEPTED ||
+       source_answer_fixture(family,source,body,NULL,&changed,1000000)!=CK_REJECTED ||
+       source_answer_fixture(family,source,body,NULL,NULL,1)==CK_ACCEPTED)return 1;
+    const char *bad[]={
+        "[\\mathbb{Q}(\\sqrt{2}):\\mathbb{Q}]=3",
+        "[\\mathbb{Q}(\\sqrt{2}):\\mathbb{R}]=2",
+        "[\\mathbb{Q}((\\sqrt{2})^2):\\mathbb{Q}]=2",
+        "[\\mathbb{Q}(\\sqrt{2},1):\\mathbb{Q}]=2",
+        "\\mathbb{Q}(\\sqrt{2})=\\mathbb{Q}(1)",
+        "\\operatorname{Basis}_{\\mathbb{Q}}(\\mathbb{Q}(\\sqrt{2}),(1))",
+        "1\\notin\\mathbb{Q}(\\sqrt{2})"
+    };
+    for(size_t i=0;i<sizeof bad/sizeof *bad;i++)
+        if(source_answer_fixture(family,bad[i],body,NULL,NULL,1000000)!=CK_REJECTED)return 1;
+    char forged[1024];
+    snprintf(forged,sizeof forged,"%s",body);
+    char *hit=strstr(forged,"1 1 0 1\nresult");
+    if(!hit)return 1;
+    *hit='0';
+    return source_answer_fixture(family,source,forged,NULL,NULL,1000000)!=CK_REJECTED;
+}
+
 /* 25.700. Il certificato per un solo vettore controlla anche il legame
  * con i quantificatori, il polinomio minimo e il rango. */
 static int test_algebraic_independence_certificates(void) {
@@ -274314,6 +274365,7 @@ static const Test tests[] = {
 #endif
     {"physics/test_physical_quantities", WITH_ENGINE, IN_ENGINE(test_physical_quantities)},
     {"checker/test_physical_certificates", CHECKER_ONLY, IN_CHECKER(test_physical_certificates)},
+    {"checker/test_algebraic_field_certificates", CHECKER_ONLY, IN_CHECKER(test_algebraic_field_certificates)},
     {"checker/test_algebraic_independence_certificates", CHECKER_ONLY, IN_CHECKER(test_algebraic_independence_certificates)},
     {"checker/test_radical_field_certificates", CHECKER_ONLY, IN_CHECKER(test_radical_field_certificates)},
     {"analysis1/test_algebraic_root_results", WITH_ENGINE, IN_ENGINE(test_algebraic_root_results)},
@@ -274462,6 +274514,7 @@ static const Test tests[] = {
     {"algebraic_structures/test_book_lattices", WITH_ENGINE, IN_ENGINE(test_book_lattices)},
     {"algebraic_structures/test_book_matrix_structures", WITH_ENGINE, IN_ENGINE(test_book_matrix_structures)},
     {"algebraic_structures/test_book_permutation_groups", WITH_ENGINE, IN_ENGINE(test_book_permutation_groups)},
+    {"algebraic_structures/test_algebraic_fields", WITH_ENGINE, IN_ENGINE(test_algebraic_fields)},
     {"algebraic_structures/test_algebraic_independence", WITH_ENGINE, IN_ENGINE(test_algebraic_independence)},
     {"algebraic_structures/test_book_polynomials_and_fields", WITH_ENGINE, IN_ENGINE(test_book_polynomials_and_fields)},
     {"algebraic_structures/test_book_rings_and_modules", WITH_ENGINE, IN_ENGINE(test_book_rings_and_modules)},
