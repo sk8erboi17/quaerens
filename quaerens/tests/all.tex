@@ -7641,6 +7641,78 @@ ask for a value. The test prints one verdict for each item.
 \item $\displaystyle \int_{0}^{\infty} \frac{(\ln x)^{2}}{x^{2}+1}\,dx$
 \end{enumerate}
 
+% FILE: complex_identities
+\subsection{Identities over the complex numbers}
+
+Conjugates, moduli, real and imaginary parts, exponential and trigonometric functions of complex letters, polar forms, and
+quotients whose denominators are kept from zero by the domain or by a hypothesis. A hypothesis can also be an equality, which
+the engine turns into a rewriting rule, also with the inverse of a monomial, or divides by a factor that is not zero. The first 36
+are true and the next 15 false: a lost conjugate, a modulus distributed over a sum, a hypothesis taken for a stronger one, a
+division by a factor that may vanish, a conjunction with one false part. Five more stay unproved: a denominator that may
+vanish, even where the two sides agree, the principal logarithm of an exponential, an exponential equation, a
+sum of two squares that vanishes. The last is outside the family, since the square root of a
+complex letter has two branches. The test prints one verdict for each item.
+
+\begin{enumerate}
+\item $\displaystyle \forall z,w \in \mathbb{C}\ \overline{zw} = \overline{z}\cdot\overline{w}$
+\item $\displaystyle \forall z,w \in \mathbb{C}\ (w \ne 0 \implies \overline{\left(\frac{z}{w}\right)} = \frac{\overline{z}}{\overline{w}})$
+\item $\displaystyle \forall z,w \in \mathbb{C}\ (w \ne 0 \implies \left|\frac{z}{w}\right| = \frac{|z|}{|w|})$
+\item $\displaystyle \forall z,w \in \mathbb{C}\ |zw| = |z||w|$
+\item $\displaystyle \forall z \in \mathbb{C}\ \operatorname{Re}(z) = \frac{z+\overline{z}}{2} \land \operatorname{Im}(z) = \frac{z-\overline{z}}{2i}$
+\item $\displaystyle \forall z,w \in \mathbb{C}\ \operatorname{Re}(zw) = \operatorname{Re}(z)\operatorname{Re}(w)-\operatorname{Im}(z)\operatorname{Im}(w)$
+\item $\displaystyle \forall z,w \in \mathbb{C}\ |z+w|^{2}+|z-w|^{2} = 2|z|^{2}+2|w|^{2}$
+\item $\displaystyle \forall z,w \in \mathbb{C}\ |2iw-2iz| = 2|z-w|$
+\item $\displaystyle \forall z,w \in \mathbb{C}\ |z^{2}+zw| = |z||z+w|$
+\item $\displaystyle \forall z \in \mathbb{C}\ |e^{z}| = e^{\operatorname{Re}(z)}$
+\item $\displaystyle \forall z \in \mathbb{C}\ |\sin z|^{2} = \sin^{2}(\operatorname{Re}(z))+\sinh^{2}(\operatorname{Im}(z))$
+\item $\displaystyle \forall z \in \mathbb{C}\ \cos(3z) = 4\cos^{3}z-3\cos z$
+\item $\displaystyle \forall z \in \mathbb{C}\setminus\{1\}\ \frac{z^{3}-1}{z-1} = z^{2}+z+1$
+\item $\displaystyle \forall z \in \mathbb{C}\setminus\{i,-i\}\ \frac{2i}{z^{2}+1} = \frac{1}{z-i}-\frac{1}{z+i}$
+\item $\displaystyle \forall z,w \in \mathbb{C}\ (|z| = 1 \land 1-\overline{w}z \ne 0 \implies \left|\frac{z-w}{1-\overline{w}z}\right| = 1)$
+\item $\displaystyle \forall z \in \mathbb{C}\ (z^{2}+z+1 = 0 \implies z^{3} = 1)$
+\item $\displaystyle \forall x,y \in \mathbb{R}\ |3i(x+iy)-(x+iy)^{2}|^{2} = x^{4}+y^{4}+2x^{2}y^{2}-6x^{2}y-6y^{3}+9x^{2}+9y^{2}$
+\item $\displaystyle \forall a,b,c,d \in \mathbb{R}\ (c+id \ne 0 \implies \frac{a+ib}{c+id} = \frac{ac+bd}{c^{2}+d^{2}}+\frac{bc-ad}{c^{2}+d^{2}}i)$
+\item $\displaystyle \forall s,t \in \mathbb{R}\ (\cos s+i\sin s)(\cos t+i\sin t) = \cos(s+t)+i\sin(s+t)$
+\item $\displaystyle \forall r,s,a,b \in \mathbb{R}\ \operatorname{Re}(\overline{re^{ia}}se^{ib}) = rs\cos(b-a)$
+\item $\displaystyle \forall R,t \in \mathbb{R}\ \left|e^{iRe^{it}}\right| = e^{-R\sin t}$
+\item $\displaystyle \forall r \in \mathbb{R}^{+}\ \forall t \in \mathbb{R}\ re^{it}+\frac{1}{re^{it}} = \left(r+\frac{1}{r}\right)\cos t+i\left(r-\frac{1}{r}\right)\sin t$
+\item $\displaystyle 2-2i = 2\sqrt{2}e^{\frac{7\pi i}{4}}$
+\item $\displaystyle |(1+2i)-(4-2i)| = |(1-6i)-(4-2i)| \land |(1+2i)-(1-6i)| = 8$
+\item $\displaystyle \left|e^{6ie^{\frac{\pi i}{3}}}\right| = e^{-3\sqrt{3}}$
+\item $\displaystyle \frac{1}{2}|\operatorname{Im}(\overline{(5+3i)}(8-2i))| = 17$
+\item $\displaystyle \cos\frac{\pi}{5} = \frac{\sqrt{5}+1}{4}$
+\item $\displaystyle \forall w \in \mathbb{C}\ (|w| = 1 \implies \left|w+\frac{1}{\overline{w}}\right| = 2)$
+\item $\displaystyle \forall w,z \in \mathbb{C}\ (|w| = 1 \land z \ne 0 \implies \left|\frac{2\overline{z}}{z\overline{z}}\right| = \left|\frac{2}{z}\right|)$
+\item $\displaystyle \forall z,w \in \mathbb{C}\ (zw = 1 \implies \frac{1}{z} = w)$
+\item $\displaystyle \forall a,z \in \mathbb{C}\ (|a| < 1 \land |z| = 1 \implies \left|\frac{z-a}{1-\overline{a}z}\right| = 1)$
+\item $\displaystyle \forall z \in \mathbb{C}\ (z^{5} = 1 \land z \ne 1 \implies 1+z+z^{2}+z^{3}+z^{4} = 0)$
+\item $\displaystyle \forall z,w \in \mathbb{C}\ (|z-w| = 0 \implies z = w)$
+\item $\displaystyle \forall z,w \in \mathbb{C}\ (zw = 0 \land z \ne 0 \implies w = 0)$
+\item $\displaystyle \forall z \in \mathbb{C}\ (|z| \le 1 \implies 2-z \ne 0)$
+\item $\displaystyle \forall z,w \in \mathbb{C}\ (|z+w| = |z-w| \implies \operatorname{Re}(z\overline{w}) = 0)$
+\item $\displaystyle \forall z,w \in \mathbb{C}\ \overline{zw} = \overline{z}w$
+\item $\displaystyle \forall z,w \in \mathbb{C}\ |z+w| = |z|+|w|$
+\item $\displaystyle \forall z,w \in \mathbb{C}\ \operatorname{Re}(zw) = \operatorname{Re}(z)\operatorname{Re}(w)$
+\item $\displaystyle \forall z \in \mathbb{C}\ |e^{z}| = e^{|z|}$
+\item $\displaystyle \forall z,w \in \mathbb{C}\ (z \ne 0 \implies |zw| = |w|)$
+\item $\displaystyle \forall z \in \mathbb{C}\ (|z| = 1 \implies z^{2} = 1)$
+\item $\displaystyle \forall z \in \mathbb{C}\ (z^{4} = 1 \implies z^{2} = 1)$
+\item $\displaystyle \forall x,y \in \mathbb{R}\ |x+iy|^{2} = x^{2}-y^{2} \land \operatorname{Re}(x+iy) = x$
+\item $\displaystyle 2-2i = 2\sqrt{2}e^{\frac{\pi i}{4}}$
+\item $\displaystyle |1+2i| = \sqrt{5} \land |2+i| = \sqrt{3}$
+\item $\displaystyle \forall z,w \in \mathbb{C}\ (z^{2} = w^{2} \implies z = w)$
+\item $\displaystyle \forall z \in \mathbb{C}\ (z^{2} = z \implies z = 1)$
+\item $\displaystyle \forall z \in \mathbb{C}\ (|z| \le 1 \implies 1-z \ne 0)$
+\item $\displaystyle \forall z,w \in \mathbb{C}\ (zw = z \land w \ne 0 \implies w = 1)$
+\item $\displaystyle \forall w \in \mathbb{C}\ (|w| = 1 \implies \left|\frac{1}{\overline{w}}+w\right| = 0)$
+\item $\displaystyle \forall z,w \in \mathbb{C}\ \frac{zw}{w} = z$
+\item $\displaystyle \forall z \in \mathbb{C}\ (z \ne 1 \implies \frac{z^{2}-1}{z^{2}-1} = 1)$
+\item $\displaystyle \forall z \in \mathbb{C}\ \ln(e^{z}) = z$
+\item $\displaystyle \forall z \in \mathbb{C}\ (e^{z} = 1 \implies z = 0)$
+\item $\displaystyle \forall z,w \in \mathbb{C}\ (|z|^{2}+|w|^{2} = 0 \implies z = 0)$
+\item $\displaystyle \forall z \in \mathbb{C}\ \sqrt{z^{2}} = z$
+\end{enumerate}
+
 \section{derivatives}
 
 % FILE: book_derivatives

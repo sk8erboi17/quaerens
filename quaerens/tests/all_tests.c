@@ -575,6 +575,7 @@
  *       17cx.1 test_complex_residues
  *       17cx.2 test_complex_paths
  *       17cx.3 test_complex_real_integrals
+ *       17cx.4 test_complex_identities
  *   18. Il documento finale
  *       18.1 test_compact_steps
  *       18.2 test_function_study
@@ -1231,6 +1232,7 @@
  *       25.104 test_root_sum_certificates
  *       25.730 test_complex_value_certificates
  *       25.731 test_complex_real_certificates
+ *       25.732 test_complex_identity_certificates
  *   26. I grafici
  *       26.1 test_plot
  *   27. Le fondamenta comuni
@@ -46077,6 +46079,21 @@ static int test_complex_real_integrals(void) {
     parts[38] = "-\\pi e^{-2\\pi}";
     parts[39] = "\\frac{\\pi^{3}}{8}";
     return test_checked_block("complex_real_integrals", "certificate complex-value\n", "PPPPPPPPPPPPPPPPPPPPPPPPPPFFFFFFFNNNXSSS", parts);
+}
+
+/* -----------------------------------------------------------------------------
+ * 17cx.4 test_complex_identities
+ * -----------------------------------------------------------------------------
+ *
+ * Identità con lettere complesse: 36 vere, 15 false, 5 che restano non dimostrate (un
+ * denominatore che può annullarsi, un logaritmo di argomento ignoto, un'equazione
+ * esponenziale, una somma di quadrati nulla) e una fuori dalla famiglia. Fra le vere ci
+ * sono enunciati con |w| = 1 su cui il checker leggeva una riga oltre l'elenco. Poche
+ * voci le decide prima il capitolo dei sistemi, con il suo certificato.
+ */
+static int test_complex_identities(void) {
+    static const char *const parts[57] = {NULL};
+    return test_checked_block_using("complex_identities", "certificate complex-value\n", "PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPFFFFFFFFFFFFFFFNNNNNX", parts, NULL, 1);
 }
 
 #endif
@@ -258059,6 +258076,84 @@ static int test_complex_real_certificates(void) {
     return complex_value_cases(cases, sizeof cases / sizeof *cases);
 }
 
+/* -----------------------------------------------------------------------------
+ * 25.732 test_complex_identity_certificates
+ * -----------------------------------------------------------------------------
+ *
+ * Certificati complex-value con lettere complesse, ipotesi di uguaglianza e più
+ * relazioni (capitolo 500 di checker.c). Sono respinti: una lettera complessa presa per
+ * reale, una radice di segno o valore sbagliato, un denominatore che può annullarsi,
+ * un'ipotesi che non basta, una congiunzione vera a metà, un controesempio che non
+ * rispetta le ipotesi o in cui i due lati coincidono, una riga branch rifiutata mentre il
+ * checker ne cerca un'altra (prima leggeva oltre l'elenco), una radice delle ipotesi che
+ * si appoggia alle ipotesi stesse.
+ */
+static int test_complex_identity_certificates(void) {
+    static const ComplexValueCase cases[] = {
+        {1, "a conjugate of a product", "\\forall z,w \\in \\mathbb{C}\\ \\overline{zw} = \\overline{z}\\cdot\\overline{w}", "true", "order 4\n"},
+        {1, "a modulus of a quotient", "\\forall z,w \\in \\mathbb{C}\\ (w \\ne 0 \\implies \\left|\\frac{z}{w}\\right| = \\frac{|z|}{|w|})", "true", "order 4\nbranch 2 \\frac{z\\overline{z}}{w\\overline{w}}\nvalue \\frac{|z|}{|w|}\n"},
+        {1, "an equality as hypothesis", "\\forall z \\in \\mathbb{C}\\ (z^{2}+z+1 = 0 \\implies z^{3} = 1)", "true", "order 4\n"},
+        {1, "two hypotheses and one root", "\\forall z,w \\in \\mathbb{C}\\ (|z| = 1 \\land 1-\\overline{w}z \\ne 0 \\implies \\left|\\frac{z-w}{1-\\overline{w}z}\\right| = 1)", "true", "order 4\n"},
+        {1, "a punctured plane", "\\forall z \\in \\mathbb{C}\\setminus\\{1\\}\\ \\frac{z^{3}-1}{z-1} = z^{2}+z+1", "true", "order 4\n"},
+        {1, "a conjunction", "\\forall z \\in \\mathbb{C}\\ \\operatorname{Re}(z) = \\frac{z+\\overline{z}}{2} \\land \\operatorname{Im}(z) = \\frac{z-\\overline{z}}{2i}", "true", "order 4\n"},
+        {1, "a point on the unit circle", "\\forall z \\in \\mathbb{C}\\ (|z| = 1 \\implies z^{2} = 1)", "false", "order 4\nsample 5 13\nsample -12 13\n"},
+        {1, "a root of unity as a point", "\\forall z \\in \\mathbb{C}\\ (z^{4} = 1 \\implies z^{2} = 1)", "false", "order 4\nsample 0 1\nsample 1 1\n"},
+        {1, "one false part of a conjunction", "|1+2i| = \\sqrt{5} \\land |2+i| = \\sqrt{3}", "false", "order 60\n"},
+        {1, "hypotheses that contradict each other", "\\forall z \\in \\mathbb{C}\\ (1 = 2 \\implies z = 0)", "true", "order 4\nvoid\n"},
+        {1, "a unit letter under an inverse", "\\forall w \\in \\mathbb{C}\\ (|w| = 1 \\implies \\left|w+\\frac{1}{\\overline{w}}\\right| = 2)", "true", "order 4\n"},
+        {1, "a root that needs the hypotheses", "\\forall w,z \\in \\mathbb{C}\\ (|w| = 1 \\land z \\ne 0 \\implies \\left|\\frac{2\\overline{z}}{z\\overline{z}}\\right| = \\left|\\frac{2}{z}\\right|)", "true", "order 4\nbranch 2 \\frac{4}{z\\overline{z}}\nvalue \\frac{2}{|z|}\n"},
+        {1, "a zero kept outside the unit circle", "\\forall a,z \\in \\mathbb{C}\\ (|a| < 1 \\land |z| = 1 \\implies \\left|\\frac{z-a}{1-\\overline{a}z}\\right| = 1)", "true", "order 4\n"},
+        {1, "a product that vanishes", "\\forall z,w \\in \\mathbb{C}\\ (zw = 0 \\land z \\ne 0 \\implies w = 0)", "true", "order 4\n"},
+        {1, "a point on the edge of a disc", "\\forall z \\in \\mathbb{C}\\ (|z| \\le 1 \\implies 1-z \\ne 0)", "false", "order 4\nsample 1 1\nsample 0 1\n"},
+
+        {0, "a complex letter taken for a real one", "\\forall z \\in \\mathbb{C}\\ \\overline{z} = z", "true", "order 4\n"},
+        {0, "a lost conjugate", "\\forall z,w \\in \\mathbb{C}\\ \\overline{zw} = \\overline{z}w", "true", "order 4\n"},
+        {0, "a modulus distributed over a sum", "\\forall z,w \\in \\mathbb{C}\\ |z+w| = |z|+|w|", "true", "order 4\n"},
+        {0, "a wrong root that would distribute it", "\\forall z,w \\in \\mathbb{C}\\ |z+w| = |z|+|w|", "true", "order 4\nbranch 2 (z+w)(\\overline{z}+\\overline{w})\nvalue |z|+|w|\n"},
+        {0, "the negative root", "\\forall z,w \\in \\mathbb{C}\\ (w \\ne 0 \\implies \\left|\\frac{z}{w}\\right| = -\\frac{|z|}{|w|})", "true", "order 4\nbranch 2 \\frac{z\\overline{z}}{w\\overline{w}}\nvalue -\\frac{|z|}{|w|}\n"},
+        {0, "a root without its sign", "\\forall x \\in \\mathbb{R}\\ |x| = x", "true", "order 4\nbranch 2 x^{2}\nvalue x\n"},
+        {0, "a root that is not real", "\\forall z \\in \\mathbb{C}\\ |z| = z", "true", "order 4\nbranch 2 z\\overline{z}\nvalue z\n"},
+        {0, "a denominator without a hypothesis", "\\forall z,w \\in \\mathbb{C}\\ \\frac{zw}{w} = z", "true", "order 4\n"},
+        {0, "a hypothesis on another letter", "\\forall z,w \\in \\mathbb{C}\\ (z \\ne 0 \\implies \\frac{zw}{w} = z)", "true", "order 4\n"},
+        {0, "a denominator with one more zero", "\\forall z \\in \\mathbb{C}\\ (z \\ne 1 \\implies \\frac{z^{2}-1}{z^{2}-1} = 1)", "true", "order 4\n"},
+        {0, "another point removed", "\\forall z \\in \\mathbb{C}\\setminus\\{1\\}\\ \\frac{z+1}{z+1} = 1", "true", "order 4\n"},
+        {0, "a modulus that may vanish", "\\forall z \\in \\mathbb{C}\\ \\frac{|z|}{|z|} = 1", "true", "order 4\n"},
+        {0, "a hypothesis taken for a stronger one", "\\forall z \\in \\mathbb{C}\\ (|z| = 1 \\implies z = 1)", "true", "order 4\n"},
+        {0, "a squared hypothesis", "\\forall z \\in \\mathbb{C}\\ (z^{2} = 1 \\implies z = 1)", "true", "order 4\n"},
+        {0, "a bound taken for an equality", "\\forall z \\in \\mathbb{C}\\ (|z| \\le 1 \\implies |z| = 1)", "true", "order 4\n"},
+        {0, "a hypothesis not equal taken for equal", "\\forall z \\in \\mathbb{C}\\ (z \\ne 1 \\implies z = 1)", "true", "order 4\n"},
+        {0, "satisfied hypotheses declared empty", "\\forall z \\in \\mathbb{C}\\ (z^{2} = 1 \\implies z = 1)", "true", "order 4\nvoid\n"},
+        {0, "a conjunction with one true part", "\\forall z \\in \\mathbb{C}\\ (z = z \\land z = 0)", "true", "order 4\n"},
+        {0, "a true conjunction said to be false", "\\forall z \\in \\mathbb{C}\\ (z = z \\land \\overline{\\overline{z}} = z)", "false", "order 4\nsample 1 1\nsample 1 1\n"},
+        {0, "a point outside the unit circle", "\\forall z \\in \\mathbb{C}\\ (|z| = 1 \\implies z^{2} = 1)", "false", "order 4\nsample 2 1\nsample 0 1\n"},
+        {0, "a point near the unit circle", "\\forall z \\in \\mathbb{C}\\ (|z| = 1 \\implies z^{2} = 1)", "false", "order 4\nsample 7 10\nsample 7 10\n"},
+        {0, "a point where the two sides agree", "\\forall z \\in \\mathbb{C}\\ (|z| = 1 \\implies z^{2} = 1)", "false", "order 4\nsample -1 1\nsample 0 1\n"},
+        {0, "half of a point", "\\forall z \\in \\mathbb{C}\\ (z^{4} = 1 \\implies z^{2} = 1)", "false", "order 4\nsample 0 1\n"},
+        {0, "a false identity without a point", "\\forall z,w \\in \\mathbb{C}\\ \\overline{zw} = \\overline{z}w", "false", "order 4\n"},
+        {0, "a true identity said to be false", "\\forall z,w \\in \\mathbb{C}\\ |zw| = |z||w|", "false", "order 4\nsample 1 2\nsample 1 3\nsample 2 1\nsample -1 1\n"},
+        {0, "a removed point as counterexample", "\\forall z \\in \\mathbb{C}\\setminus\\{1\\}\\ \\frac{z^{2}-1}{z-1} = z+1", "false", "order 4\nsample 1 1\nsample 0 1\n"},
+        {0, "the modulus of an exponential", "\\forall z \\in \\mathbb{C}\\ |e^{z}| = e^{z}", "true", "order 4\n"},
+        {0, "the logarithm of an exponential", "\\forall z \\in \\mathbb{C}\\ \\ln(e^{z}) = z", "true", "order 4\nbranch 0 e^{z}\nvalue z\n"},
+        {0, "the square root of a square", "\\forall z \\in \\mathbb{C}\\ \\sqrt{z^{2}} = z", "true", "order 4\nbranch 2 z^{2}\nvalue z\n"},
+        {0, "a root that divides by a letter", "\\forall z,w \\in \\mathbb{C}\\ |zw| = |z||w|", "true", "order 4\nbranch 2 \\frac{1}{z}\nvalue 1\n"},
+        {0, "a root of the hypotheses that needs them", "\\forall w,z \\in \\mathbb{C}\\ (|w| = 1 \\land z \\ne 0 \\implies \\left|\\frac{2\\overline{z}}{z\\overline{z}}\\right| = \\left|\\frac{2}{z}\\right|)", "true", "order 4\ngiven 2 \\frac{4}{z\\overline{z}}\nvalue \\frac{2}{|z|}\n"},
+        {0, "a wrong root after the hypotheses", "\\forall w,z \\in \\mathbb{C}\\ (|w| = 1 \\land z \\ne 0 \\implies \\left|\\frac{2\\overline{z}}{z\\overline{z}}\\right| = \\left|\\frac{2}{z}\\right|)", "true", "order 4\nbranch 2 \\frac{4}{z\\overline{z}}\nvalue \\frac{1}{|z|}\n"},
+        {0, "a product whose other factor may vanish", "\\forall z,w \\in \\mathbb{C}\\ (zw = 0 \\implies w = 0)", "true", "order 4\n"},
+        {0, "the wrong factor of a product", "\\forall z,w \\in \\mathbb{C}\\ (zw = 0 \\land z \\ne 0 \\implies z = 0)", "true", "order 4\n"},
+        {0, "a division by a letter that may vanish", "\\forall z \\in \\mathbb{C}\\ (z^{2} = z \\implies z = 1)", "true", "order 4\n"},
+        {0, "two square roots taken for one", "\\forall z,w \\in \\mathbb{C}\\ (z^{2} = w^{2} \\implies z = w)", "true", "order 4\n"},
+        {0, "a zero on the edge of the disc", "\\forall z \\in \\mathbb{C}\\ (|z| \\le 1 \\implies 1-z \\ne 0)", "true", "order 4\n"},
+        {0, "a denominator that vanishes on the edge", "\\forall a,z \\in \\mathbb{C}\\ (|a| \\le 1 \\land |z| = 1 \\implies \\left|\\frac{z-a}{1-\\overline{a}z}\\right| = 1)", "true", "order 4\n"},
+        {0, "a point on an edge that is excluded", "\\forall z \\in \\mathbb{C}\\ (|z| < 1 \\implies z \\ne 1)", "false", "order 4\nsample 1 1\nsample 0 1\n"},
+        {0, "a modulus with the wrong sign", "\\forall z \\in \\mathbb{C}\\ (|z|^{2} = 4 \\implies |z| = -2)", "true", "order 4\n"},
+        {0, "equal moduli taken for equal numbers", "\\forall z,w \\in \\mathbb{C}\\ (|z| = |w| \\implies z = w)", "true", "order 4\n"},
+        {0, "a unit circle declared empty", "\\forall w \\in \\mathbb{C}\\ (|w| = 1 \\implies \\left|w+\\frac{1}{\\overline{w}}\\right| = 2)", "true", "order 4\nvoid\n"},
+        {0, "the inverse of a unit letter", "\\forall w \\in \\mathbb{C}\\ (|w| = 1 \\implies \\left|w+\\frac{1}{\\overline{w}}\\right| = 1)", "true", "order 4\n"},
+        {0, "a missing term read as the conjugate of a letter", "\\forall z \\in \\mathbb{C}\\ z+ = z+\\overline{z}", "true", "order 4\n"},
+    };
+    return complex_value_cases(cases, sizeof cases / sizeof *cases);
+}
+
 #endif
 
 /* =============================================================================
@@ -274362,6 +274457,7 @@ static const Test tests[] = {
     {"checker/test_polynomial_fiber_certificates", CHECKER_ONLY, IN_CHECKER(test_polynomial_fiber_certificates)},
     {"checker/test_complex_value_certificates", CHECKER_ONLY, IN_CHECKER(test_complex_value_certificates)},
     {"checker/test_complex_real_certificates", CHECKER_ONLY, IN_CHECKER(test_complex_real_certificates)},
+    {"checker/test_complex_identity_certificates", CHECKER_ONLY, IN_CHECKER(test_complex_identity_certificates)},
     {"checker/test_parameter_fiber_certificates", CHECKER_ONLY, IN_CHECKER(test_parameter_fiber_certificates)},
     {"checker/test_plane_section_certificates", CHECKER_ONLY, IN_CHECKER(test_plane_section_certificates)},
     {"checker/test_matrix_family_certificates", CHECKER_ONLY, IN_CHECKER(test_matrix_family_certificates)},
@@ -275649,6 +275745,7 @@ static const Test tests[] = {
     {"complex_analysis/test_complex_residues", WITH_ENGINE, IN_ENGINE(test_complex_residues)},
     {"complex_analysis/test_complex_paths", WITH_ENGINE, IN_ENGINE(test_complex_paths)},
     {"complex_analysis/test_complex_real_integrals", WITH_ENGINE, IN_ENGINE(test_complex_real_integrals)},
+    {"complex_analysis/test_complex_identities", WITH_ENGINE, IN_ENGINE(test_complex_identities)},
     {"output/test_compact_steps", WITH_ENGINE, IN_ENGINE(test_compact_steps)},
     {"output/test_function_study", WITH_ENGINE, IN_ENGINE(test_function_study)},
     {"output/test_graph_export", WITH_ENGINE, IN_ENGINE(test_graph_export)},
