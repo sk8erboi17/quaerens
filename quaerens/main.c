@@ -1371,7 +1371,8 @@
  *  418. La stimabilità come problema di analisi: un bersaglio è un polinomio?
  *  710. Tensori in coordinate: la famiglia e il lettore.
  *  711. Tensori in coordinate: il calcolo delle componenti di connessione,
- *       curvatura, derivate covarianti e di Lie, come frazioni esatte.
+ *       curvatura, derivate covarianti, di Lie e lungo una curva, come
+ *       frazioni esatte, e i loro segni.
  *  712. Tensori in coordinate: la risposta, il punto che smentisce, il
  *       certificato.
  *  312. Controimmagini di semirette e separazione razionale.
@@ -314014,7 +314015,12 @@ static int prove_parameter_cases(const char *source, Verdict *verdict) {
  * Lie. Ogni tensore è dato da una tabella, da una formula, o è un campo
  * regolare qualsiasi. Si decidono tutte le componenti, in tutti i punti in
  * cui le condizioni valgono. Una richiesta, la stessa scrittura senza
- * uguale, riceve l'elenco delle componenti non nulle.
+ * uguale, riceve l'elenco delle componenti non nulle. Tra due scalari la tesi
+ * può essere anche una disuguaglianza.
+ *
+ * Con l'ipotesi x^{i}(t) = (...) il punto sta su una curva: si aggiungono la
+ * velocità, la derivata assoluta \frac{D}{dt} e l'accelerazione, e l'enunciato
+ * vale per ogni t in cui le condizioni valgono.
  *
  * Il metodo (cap. 711) non conosce nessuna metrica: calcola. Le componenti
  * sono frazioni di polinomi in un insieme finito di atomi (le lettere, i seni
@@ -314022,8 +314028,8 @@ static int prove_parameter_cases(const char *source, Verdict *verdict) {
  * qualsiasi), le derivate si fanno atomo per atomo, e due espressioni sono
  * uguali quando la differenza ridotta ha numeratore nullo.
  *
- * Che cosa resta fuori: gli indici in dimensione qualsiasi, le curve e i
- * cambiamenti di coordinate, le condizioni con l'uguale.
+ * Che cosa resta fuori: gli indici in dimensione qualsiasi, le lunghezze
+ * come integrali, i cambiamenti di coordinate, le condizioni con l'uguale.
  *
  *   710a. I simboli e le espressioni con indici.
  *   710b. Gli indici: posizioni, contrazioni, controlli di forma.
@@ -314130,14 +314136,15 @@ typedef struct {
 /* Gli atomi (711c). key è l'argomento della funzione, unit il numero che lo
  * moltiplica; algebraic dice che il quadrato dell'atomo è square. MAP è una
  * derivata, order[], di una funzione applicata; FIELD una derivata di una
- * componente di un campo qualsiasi. */
+ * componente di un campo qualsiasi. Con una curva, place è il valore
+ * dell'atomo sulla curva, valido se placed vale 1. */
 typedef enum { LT_A_LETTER, LT_A_PI, LT_A_COS, LT_A_SIN, LT_A_COSH, LT_A_SINH, LT_A_EXP, LT_A_LN, LT_A_ROOT, LT_A_MAP, LT_A_FIELD } LtAtomKind;
 typedef struct {
     LtAtomKind kind;
-    int symbol, call, field, component, algebraic;
+    int symbol, call, field, component, algebraic, placed;
     signed char order[LT_DIMENSION];
     Frac unit;
-    LtValue key, slope[LT_DIMENSION];
+    LtValue key, slope[LT_DIMENSION + 1], place;   /* l'ultima derivata è lungo la curva */
     QpPoly square;
     unsigned ready;
 } LtAtom;
@@ -314147,10 +314154,10 @@ typedef struct { int symbol; LtValue argument[LT_DIMENSION]; } LtCall;
 
 /* Un segno noto: il polinomio p ha solo i segni di set (711b). atom >= 0 dice
  * che p è il quadrato di quell'atomo, e il segno si chiede a lui. */
-typedef struct { QpPoly p; int set, atom, condition; } LtFact;
+typedef struct { QpPoly p; int set, atom; } LtFact;
 
 /* Un confronto delle ipotesi, a relation b, con relation '<', 'l' (\le),
- * '>', 'g' (\ge) o 'n' (\ne). */
+ * '>', 'g' (\ge) o 'n' (\ne). La tesi ha anche '='. */
 typedef struct { const LtExpr *a, *b; int relation; } LtCondition;
 
 /* Un pezzo di memoria che dura fino a lt_end(). */
@@ -314173,14 +314180,15 @@ typedef struct LtHint { struct LtHint *next; const char *label, *text; } LtHint;
  * argomento chiede una divisione più fine si ricomincia (restart). */
 static struct {
     const char *source, *problem;
-    int undefined, restart, dimension, has_metric, reading_line, marking;
+    int undefined, restart, dimension, has_metric, reading_line, marking, placing;   /* placing: la curva è già calcolata */
     int symbols, fixed_count, fields, conditions, claims, request;
     int coordinate[LT_DIMENSION], letter[LT_SYMBOLS];
     signed char fixed[LT_FIXED], differential[LT_SYMBOLS];
     LtSymbol symbol[LT_SYMBOLS];
     LtField field[LT_FIELDS];
     LtCondition condition[LT_CONDITIONS];
-    const LtExpr *line, *left[LT_CLAIMS], *right[LT_CLAIMS];
+    const LtExpr *line, *left[LT_CLAIMS], *right[LT_CLAIMS], *curve[LT_DIMENSION];
+    int relation[LT_CLAIMS], curved, parameter;   /* la curva x^{i}(t), se c'è, e la lettera t */
     int request_start, request_end, marks;
     LtMark mark[LT_INDICES];
     int atoms, bases, calls, facts;
@@ -314316,12 +314324,18 @@ static LtExpr *lt_node(LtKind kind, const LtExpr *a, const LtExpr *b) {
     return e;
 }
 
-/* Un indice scritto con il suo valore, da 0 a n - 1. */
-static int lt_fixed_index(int value) {
-    if (value < 0 || value >= lt.dimension) { syntax(lt.dimension ? "an index is out of the range of the coordinates" : "the coordinates must be declared before an index with a value"); return 0; }
+/* Un posto per un indice che ha già il suo valore. */
+static int lt_new_fixed(int value) {
     if (lt.fixed_count == LT_FIXED) { syntax("too many indices with a written value"); return 0; }
     lt.fixed[lt.fixed_count] = (signed char)value;
     return LT_SYMBOLS + lt.fixed_count++;
+}
+
+/* Un indice scritto con il suo valore, da 0 a n - 1. */
+static int lt_fixed_index(int value) {
+    if (value >= 0 && value < lt.dimension) return lt_new_fixed(value);
+    syntax(lt.dimension ? "an index is out of the range of the coordinates" : "the coordinates must be declared before an index with a value");
+    return 0;
 }
 
 /* Mette in e gli indici di list[], dopo averne tolte le coppie sommate. */
@@ -314408,6 +314422,23 @@ static LtExpr *lt_derivative(LtKind kind, LtSlot slot, const LtExpr *a) {
     e->slot[0] = slot;
     e->slots = 1;
     lt_contract(e, list, a->frees + 1);
+    return e;
+}
+
+/* La derivata di a lungo la curva: \frac{d}{dt}, o \frac{D}{dt} se kind è
+ * LT_NABLA. È una derivata nella direzione n, un posto dopo l'ultima
+ * coordinata, che non è un indice libero. La velocità \frac{dx^{i}}{dt} è un
+ * vettore anche se x^{i} non lo è, e \frac{D x^{i}}{dt} è un altro nome suo. */
+static const LtExpr *lt_total(LtKind kind, const LtExpr *a) {
+    int position = a->kind == LT_TENSOR && lt.field[a->field].kind == LT_POSITION && a->slot[0].up;
+    if (position) kind = LT_PARTIAL;
+    if (kind == LT_NABLA && (!a->tensorial || a->literal)) syntax("an absolute derivative applies to a tensor, written with its own indices");
+    LtExpr *e = lt_node(kind, a, NULL);
+    e->slot[0] = (LtSlot){0, lt_new_fixed(lt.dimension)};
+    e->slots = 1;
+    e->frees = a->frees;
+    memcpy(e->free, a->free, sizeof e->free);
+    e->tensorial = position || (a->tensorial && (kind == LT_NABLA || !a->frees));
     return e;
 }
 
@@ -314595,6 +314626,14 @@ static const LtExpr *lt_power(const LtExpr *base) {
     return e;
 }
 
+/* L'ordine di una derivata dopo ^, da 1 a 4. */
+static int lt_order(void) {
+    const LtExpr *n = lt_exponent();
+    if (n->kind == LT_NUMBER && frac_is_int(n->number) && frac_num(n->number) >= 1 && frac_num(n->number) <= 4) return (int)frac_num(n->number);
+    syntax("the order of a derivative is a number from 1 to 4");
+    return 1;
+}
+
 /* Il nome della variabile di una derivata, dopo \partial o d al denominatore:
  * una coordinata, oppure x^{j}. Ritorna il posto per indice, in basso. */
 static LtSlot lt_variable(void) {
@@ -314625,11 +314664,7 @@ static const LtExpr *lt_partial_fraction(void) {
     int order = 1, given = 0;
     const LtExpr *a = NULL;
     next_token();
-    if (is_char('^')) {
-        const LtExpr *n = lt_exponent();
-        if (n->kind != LT_NUMBER || !frac_is_int(n->number) || frac_num(n->number) < 1 || frac_num(n->number) > 4) syntax("the order of a partial derivative is a number from 1 to 4");
-        else order = (int)frac_num(n->number);
-    }
+    if (is_char('^')) order = lt_order();
     if (!is_char('}')) a = lt_expression();
     expect_char('}', "} is missing after the numerator");
     expect_char('{', "\\frac needs a denominator");
@@ -314637,18 +314672,72 @@ static const LtExpr *lt_partial_fraction(void) {
     while (is_command("partial") && !syntax_error) {
         next_token();
         LtSlot variable = lt_variable();
-        int times = 1;
-        if (is_char('^')) {
-            const LtExpr *n = lt_exponent();
-            if (n->kind != LT_NUMBER || !frac_is_int(n->number) || frac_num(n->number) < 1 || frac_num(n->number) > 4) syntax("the order of a partial derivative is a number from 1 to 4");
-            else times = (int)frac_num(n->number);
-        }
+        int times = is_char('^') ? lt_order() : 1;
         while (times-- > 0) { if (given == 4) { syntax("too many derivatives"); break; } slot[given++] = variable; }
     }
     expect_char('}', "the denominator of a partial derivative is \\partial and a coordinate");
     if (given != order) syntax("the order of a partial derivative differs from the number of its variables");
     if (!a) a = lt_factor();
     for (int i = given - 1; i >= 0 && !syntax_error; i--) a = lt_derivative(LT_PARTIAL, slot[i], a);
+    return a;
+}
+
+/* Ritorna 1 se \frac{ comincia una derivata lungo la curva: lo dice il
+ * denominatore, che è d seguito dal parametro. Se d è una lettera
+ * dell'enunciato è un quoziente. */
+static int lt_total_ahead(void) {
+    int d = lt_find("d");
+    if (!lt.curved || token.kind != T_LETTER || (token.ch != 'd' && token.ch != 'D') || (d >= 0 && lt.symbol[d].kind != LT_FREE)) return 0;
+    const char *p = token.start, *name = lt.symbol[lt.parameter].text;
+    for (int depth = 0; *p && (depth || *p != '}'); p++) depth += (*p == '{') - (*p == '}');
+    if (*p) p++;
+    for (const char *want = "{d"; *want; want++) {
+        while (isspace((unsigned char)*p)) p++;
+        if (*p++ != *want) return 0;
+    }
+    while (isspace((unsigned char)*p)) p++;
+    size_t length = strlen(name);
+    return !strncmp(p, name, length) && !(*name == '\\' && isalpha((unsigned char)p[length]));
+}
+
+/* Ciò che segue \frac{ quando lt_total_ahead(): d^{n} A}{dt^{n}} B, con A
+ * nel numeratore oppure B dopo; D al posto di d è la derivata assoluta. */
+static const LtExpr *lt_total_fraction(void) {
+    LtKind kind = token.ch == 'D' ? LT_NABLA : LT_PARTIAL;
+    int order = 1;
+    const LtExpr *a = NULL;
+    char text[20];
+    next_token();
+    if (is_char('^')) order = lt_order();
+    if (token.kind == T_LETTER && token.ch == 'x') {
+        /* x^{y} da solo è la coordinata y, non una potenza, anche quando x e
+         * y sono due coordinate: così si rilegge una componente scritta. */
+        const char *p = cursor;
+        while (isspace((unsigned char)*p)) p++;
+        if (*p == '^') {
+            const char *q = p + 1;
+            while (isspace((unsigned char)*q) || *q == '{') q++;
+            int digit = isdigit((unsigned char)*q) && lt_find("x") >= 0 && lt.symbol[lt_find("x")].coordinate >= 0;
+            while (*q && *q != '}') q++;
+            if (*q) q++;
+            while (isspace((unsigned char)*q)) q++;
+            if (*q == '}' && !digit) {
+                LtSlots s;
+                next_token();
+                lt_read_slots(&s);
+                if (!syntax_error) a = lt_tensor(lt_symbol("x"), &s);
+            }
+        }
+    }
+    if (!a && !is_char('}')) a = lt_expression();
+    expect_char('}', "} is missing after the numerator");
+    expect_char('{', "\\frac needs a denominator");
+    next_token();
+    lt_read_name(text, 0);
+    if ((is_char('^') ? lt_order() : 1) != order) syntax("the order of a derivative along the curve differs above and below");
+    expect_char('}', "the denominator of a derivative along the curve is dt");
+    if (!a) a = lt_factor();
+    while (order-- > 0 && !syntax_error) a = lt_total(kind, a);
     return a;
 }
 
@@ -314669,6 +314758,7 @@ static const LtExpr *lt_fraction(void) {
             while (isspace((unsigned char)*p)) p++;
             if (*p != '_') return lt_partial_fraction();
         }
+        if (i == 0 && lt_total_ahead()) return lt_total_fraction();
         part[i] = lt_expression();
         expect_char('}', "\\frac needs its two terms between braces");
         if (syntax_error) return lt_number_node(frac_int(0));
@@ -315035,6 +315125,43 @@ static void lt_coordinates(void) {
     next_token();
 }
 
+/* Ritorna 1 se in e c'è una coordinata o un tensore. */
+static int lt_uses_coordinates(const LtExpr *e) {
+    if (!e) return 0;
+    if (e->kind == LT_LETTER) return lt.symbol[e->symbol].coordinate >= 0;
+    if (e->kind == LT_TENSOR || e->kind == LT_FIRST_KIND || e->kind == LT_DETERMINANT) return 1;
+    int found = lt_uses_coordinates(e->a) || lt_uses_coordinates(e->b);
+    for (int i = 0; i < e->arguments && !found; i++) found = lt_uses_coordinates(e->argument[i]);
+    return found;
+}
+
+/* (t) = (r(t), \theta(t)) dopo x^{i}: il punto sta sulla curva, al valore t
+ * del parametro. Le coordinate dell'enunciato valgono quelle funzioni. */
+static void lt_curve(void) {
+    char text[20];
+    if (!lt.dimension || lt.curved) { syntax(lt.curved ? "the curve is given twice" : "the coordinates must be declared before a curve"); return; }
+    next_token();
+    lt_read_name(text, 0);
+    int parameter = lt_symbol(text);
+    if (syntax_error) return;
+    if (lt.symbol[parameter].kind != LT_REAL || lt.symbol[parameter].coordinate >= 0) { syntax("the parameter of a curve is a quantified letter that is not a coordinate"); return; }
+    if (token.kind != T_CLOSE) syntax("a parenthesis is not closed");
+    next_token();
+    expect_char('=', "a curve is written x^{i}(t) = (\\cos t, \\sin t)");
+    if (token.kind != T_OPEN) syntax("a curve is written x^{i}(t) = (\\cos t, \\sin t)");
+    for (int k = 0; k < lt.dimension && !syntax_error; k++) {
+        if (k && !is_char(',')) { syntax("a curve has fewer entries than the coordinates"); return; }
+        next_token();
+        lt.curve[k] = lt_plain(lt_expression(), "an entry of a curve has no indices");
+        if (!syntax_error && lt_uses_coordinates(lt.curve[k])) syntax("the entries of a curve are functions of its parameter, without coordinates or tensors");
+    }
+    if (is_char(',')) syntax("a curve has more entries than the coordinates");
+    if (token.kind != T_CLOSE) syntax("a parenthesis is not closed");
+    next_token();
+    lt.parameter = parameter;
+    lt.curved = 1;
+}
+
 /* Il grado di e nei differenziali; -1 se i termini hanno gradi diversi o se
  * un differenziale sta dove non può, -2 per il numero 0. */
 static int lt_line_degree(const LtExpr *e) {
@@ -315076,6 +315203,14 @@ static void lt_line_element(void) {
     lt.field[lt_new_field(LT_METRIC, g, 2, 0)].kind = LT_METRIC;
 }
 
+/* Legge un confronto, e ritorna '<', 'l', '>', 'g' o 'n'; 0 se non c'è. */
+static int lt_relation(void) {
+    int relation = is_char('<') || is_command("lt") ? '<' : is_char('>') || is_command("gt") ? '>' : is_command("le") || is_command("leq") ? 'l'
+                   : is_command("ge") || is_command("geq") ? 'g' : is_command("ne") || is_command("neq") ? 'n' : 0;
+    if (relation) next_token();
+    return relation;
+}
+
 /* Un'ipotesi. */
 static void lt_hypothesis(void) {
     /* ds^{2} = */
@@ -315100,7 +315235,8 @@ static void lt_hypothesis(void) {
         int symbol = syntax_error ? 0 : lt_symbol(text), position = 0;
         if (syntax_error) return;
         if (!strcmp(text, "x") && is_char('^')) {
-            /* x^{i} = ( : le coordinate, anche se x è una di loro. */
+            /* x^{i} = ( o x^{i}(t) = ( : le coordinate e la curva, anche se x
+             * è una di loro. */
             const char *p = cursor;
             while (*p && *p != '=' && *p != '<' && *p != '>' && strncmp(p, "\\l", 2) && strncmp(p, "\\g", 2)) p++;
             const char *q = cursor;
@@ -315111,6 +315247,7 @@ static void lt_hypothesis(void) {
             LtSlots s;
             lt_read_slots(&s);
             if (syntax_error) return;
+            if (token.kind == T_OPEN && !strcmp(text, "x") && s.slots == 1 && s.slot[0].up) { lt_curve(); return; }
             if (is_char('=')) {
                 next_token();
                 if (!strcmp(text, "x") && s.slots == 1 && s.slot[0].up) lt_coordinates();
@@ -315126,10 +315263,8 @@ static void lt_hypothesis(void) {
     const LtExpr *a = lt_plain(lt_expression(), "a condition has no free indices");
     int links = 0;
     while (!syntax_error) {
-        int relation = is_char('<') || is_command("lt") ? '<' : is_char('>') || is_command("gt") ? '>' : is_command("le") || is_command("leq") ? 'l'
-                       : is_command("ge") || is_command("geq") ? 'g' : is_command("ne") || is_command("neq") ? 'n' : 0;
+        int relation = lt_relation();
         if (!relation) break;
-        next_token();
         const LtExpr *b = lt_plain(lt_expression(), "a condition has no free indices");
         if (lt.conditions == LT_CONDITIONS) { syntax("too many conditions"); return; }
         lt.condition[lt.conditions++] = (LtCondition){a, b, relation};
@@ -315188,29 +315323,34 @@ static void lt_quantifiers(void) {
     }
 }
 
-/* La tesi: uguaglianze unite da \land, anche a catena, oppure una sola
- * espressione, e allora è una richiesta. */
+/* La tesi: uguaglianze e confronti uniti da \land, anche a catena, oppure una
+ * sola espressione, e allora è una richiesta. Un confronto è tra numeri. */
 static void lt_conclusion(void) {
     lt.request_start = (int)(token.start - lt.source);
     lt.marking = 1;
     do {
         if (lt.claims) next_token();
         const LtExpr *a = lt_expression();
-        if (!is_char('=')) {
-            if (lt.claims || is_command("land")) { syntax("the conclusion is a conjunction of equalities, or one expression"); return; }
-            lt.request = 1;
-            lt.left[0] = a;
-            lt.request_end = (int)(consumed - lt.source);
-        }
-        while (is_char('=') && !syntax_error) {
-            next_token();
+        int links = 0;
+        for (; !syntax_error; links++) {
+            int relation = is_char('=') ? '=' : lt_relation();
+            if (relation == '=') next_token();
+            if (!relation) break;
             const LtExpr *b = lt_expression();
             if (syntax_error) return;
             if (lt.claims == LT_CLAIMS) { syntax("too many equalities"); return; }
-            if (!lt_is_zero(a) && !lt_is_zero(b) && !lt_same_free(a, b)) syntax("the terms of a sum, or the two sides, have different free indices");
+            if (relation != '=') { a = lt_plain(a, "an inequality has no free indices"); b = lt_plain(b, "an inequality has no free indices"); }
+            else if (!lt_is_zero(a) && !lt_is_zero(b) && !lt_same_free(a, b)) syntax("the terms of a sum, or the two sides, have different free indices");
             lt.left[lt.claims] = a;
+            lt.relation[lt.claims] = relation;
             lt.right[lt.claims++] = b;
             a = b;
+        }
+        if (!links && !syntax_error) {
+            if (lt.claims || is_command("land")) { syntax("the conclusion is a conjunction of equalities and inequalities, or one expression"); return; }
+            lt.request = 1;
+            lt.left[0] = a;
+            lt.request_end = (int)(consumed - lt.source);
         }
     } while (is_command("land") && !syntax_error);
     lt.marking = 0;
@@ -315433,7 +315573,18 @@ static int lt_same(LtValue a, LtValue b) { return !lt_add(a, b, frac_int(-1)).nu
  *       \cos = 1 e in \cos = -1;
  *   s4. un polinomio che, tolto un multiplo positivo di uno noto positivo,
  *       ricade in s2;
- *   s5. un divisore di un polinomio che non è mai zero non è mai zero.
+ *   s5. un divisore di un polinomio che non è mai zero non è mai zero;
+ *   s6. il quadrato di un polinomio mai zero è positivo, anche quando le
+ *       relazioni tra gli atomi lo scrivono in un'altra forma, come
+ *       1 - \cos^{2} al posto di \sin^{2};
+ *   s7. da un fatto f = a + b s, con s algebrico, (a + b s)(a - b s) è un
+ *       polinomio senza s, di segno noto se lo è quello del coniugato: da
+ *       t < \sqrt{3}/2 e t > 0 segue 4t^{2} - 3 < 0;
+ *   s8. un polinomio razionale in un solo atomo, tra gli estremi che le
+ *       condizioni gli danno, non cambia segno se non ha radici in mezzo, e
+ *       le radici le conta il teorema di Sturm;
+ *   s9. con una curva, ciò che sulla curva ha un segno certo, e non è zero,
+ *       ha lo stesso segno anche attorno al punto, dove si deriva.
  *
  * Il segno di \sin(k\theta) e \cos(k\theta) viene dall'intervallo che le
  * condizioni danno a \theta. Quando nessuna regola basta l'insieme è
@@ -315459,6 +315610,12 @@ static int lt_sign_number(Frac q) { int s = frac_sign(q); return s > 0 ? LT_PLUS
 
 static int lt_atom_sign(int a);
 static QpPoly lt_signed_poly(LtValue v);
+static int lt_curve_sign(LtValue v);
+
+/* Due insiemi che contengono entrambi il segno: la loro parte comune, se non
+ * è vuota. È vuota quando nessun punto soddisfa le condizioni, e allora non
+ * si vuole una dimostrazione. */
+static int lt_both_signs(int a, int b) { return a & b ? a & b : a; }
 static int lt_shifted_sign(QpPoly p);
 
 /* Il segno noto di un fatto. */
@@ -315562,7 +315719,7 @@ static int lt_atom_sign(int at) {
         set = lt_shifted_sign(x);
         asking &= ~(1ULL << at);
     }
-    return set;
+    return set == LT_PLUS || set == LT_MINUS ? set : lt_both_signs(set, lt_curve_sign(lt_whole(x)));
 }
 
 /* s4. Il segno di p tolto un multiplo positivo di un fatto di segno noto. */
@@ -315588,11 +315745,114 @@ static int lt_shifted_sign(QpPoly p) {
     return LT_ALL;
 }
 
-/* L'insieme dei segni di p, con le regole s1-s5; depth limita s3. */
+/* s7. */
+static int lt_norm_sign(QpPoly p) {
+    QpPoly q;
+    for (int i = 0; i < lt.facts; i++) for (int a = 0; a < lt.atoms && lt_running(); a++) {
+        if (!lt.atom[a].algebraic || qp_degree_in(lt.fact[i].p, a) != 1) continue;
+        QpPoly other = qp_sub(qp_coefficient(lt.fact[i].p, a, 0), qp_mul(qp_coefficient(lt.fact[i].p, a, 1), qp_variable(a)));
+        QpPoly norm = lt_reduce(qp_mul(lt.fact[i].p, other));
+        if (!norm.count || mw_is_constant(norm) || !qp_divide(p, norm, &q)) continue;
+        int set = lt_sign_mul(lt_fact_sign(&lt.fact[i]), lt_sign_mul(lt_terms_sign(other), lt_terms_sign(q)));
+        if (!(set & LT_PLUS) || !(set & LT_MINUS)) return set;
+    }
+    return LT_ALL;
+}
+
+/* Un intervallo razionale: side 0 è l'estremo inferiore. */
+typedef struct { int has[2], open[2]; Frac end[2]; } LtInterval;
+static void lt_narrow(LtInterval *r, int side, Frac end, int open) {
+    int order = r->has[side] ? frac_cmp(end, r->end[side]) * (side ? -1 : 1) : 1;
+    if (order < 0) return;
+    r->open[side] = order ? open : r->open[side] | open;
+    r->has[side] = 1;
+    r->end[side] = end;
+}
+
+/* L'intervallo in cui sta l'atomo at, per la sua specie, per il suo segno e
+ * per le condizioni di primo grado in lui solo. */
+static LtInterval lt_atom_interval(int at) {
+    LtInterval r = {{0, 0}, {0, 0}, {frac_int(0), frac_int(0)}};
+    int kind = lt.atom[at].kind, own = lt_atom_sign(at);
+    if (kind == LT_A_EXP) {   /* e^{u} > 1 dove u > 0, e^{u} < 1 dove u < 0 */
+        int key = lt_poly_sign(lt_signed_poly(lt_scale(lt.atom[at].key, lt.atom[at].unit)), 1);
+        if (key == LT_PLUS || key == LT_MINUS) lt_narrow(&r, key == LT_MINUS, frac_int(1), 1);
+    }
+    if (kind == LT_A_COS || kind == LT_A_SIN) lt_narrow(&r, 1, frac_int(1), 0);
+    if (kind == LT_A_COS || kind == LT_A_SIN || kind == LT_A_COSH) lt_narrow(&r, 0, frac_int(kind == LT_A_COSH ? 1 : -1), 0);
+    if (!(own & LT_MINUS)) lt_narrow(&r, 0, frac_int(0), !(own & LT_NIL));
+    if (!(own & LT_PLUS)) lt_narrow(&r, 1, frac_int(0), !(own & LT_NIL));
+    for (int i = 0; i < lt.facts; i++) {
+        const LtFact *f = &lt.fact[i];
+        QpPoly slope = qp_coefficient(f->p, at, 1), rest = qp_coefficient(f->p, at, 0);
+        if (f->atom >= 0 || (f->set & LT_PLUS && f->set & LT_MINUS) || qp_degree_in(f->p, at) != 1 || !mw_is_constant(slope) || (rest.count && !mw_is_constant(rest))) continue;
+        Frac end = rest.count ? frac_neg(frac_div(rest.t[0].c, slope.t[0].c)) : frac_int(0);
+        lt_narrow(&r, (frac_sign(slope.t[0].c) > 0) != !(f->set & LT_MINUS), end, !(f->set & LT_NIL));
+    }
+    return r;
+}
+
+/* s8. Si tolgono le radici negli estremi dell'intervallo, dove il teorema di
+ * Sturm non vale, e si contano le altre. */
+static int lt_interval_sign(QpPoly p) {
+    static WsSturm chain;
+    int at = -1, sign = 1, zero = 0;
+    for (int a = 0; a < lt.atoms; a++) if (qp_uses(p, a)) { if (at >= 0) return LT_ALL; at = a; }
+    if (at < 0 || qp_degree_in(p, at) >= MAX_UPOLY) return LT_ALL;
+    LtInterval r = lt_atom_interval(at);
+    if (r.has[0] && r.has[1] && frac_cmp(r.end[0], r.end[1]) >= 0) return LT_ALL;
+
+    UPoly u = up_number(frac_int(0)), q;
+    u.degree = qp_degree_in(p, at);
+    for (int i = 0; i <= u.degree; i++) u.at[i] = frac_int(0);
+    for (int i = 0; i < p.count; i++) u.at[p.t[i].e[at]] = p.t[i].c;
+    for (int side = 0; side < 2; side++) while (r.has[side] && frac_is_zero(up_at(&u, r.end[side]))) {
+        UPoly line = up_number(frac_int(1));
+        line.degree = 1;
+        line.at[1] = frac_int(1);
+        line.at[0] = frac_neg(r.end[side]);
+        up_divide(u, line, &q);
+        u = q;
+        if (side) sign = -sign;
+        zero |= !r.open[side];
+    }
+
+    /* Il conto di 297f è di un altro capitolo, che ha un suo contatore. */
+    unsigned long long spent = ws_work;
+    ws_work = 0;
+    int roots = 0;
+    if (u.degree > 0) {
+        ws_sturm(u, &chain);
+        if (!failure) roots = ws_variations(&chain, r.has[0] ? &r.end[0] : NULL, -1) - ws_variations(&chain, r.has[1] ? &r.end[1] : NULL, 1);
+    }
+    ws_work = spent;
+    if (failure || roots) return LT_ALL;
+    Frac inside = r.has[0] && r.has[1] ? frac_div(frac_add(r.end[0], r.end[1]), frac_int(2)) : r.has[0] ? frac_add(r.end[0], frac_int(1)) : r.has[1] ? frac_add(r.end[1], frac_int(-1)) : frac_int(0);
+    return (frac_sign(up_at(&u, inside)) * sign > 0 ? LT_PLUS : LT_MINUS) | (zero ? LT_NIL : 0);
+}
+
+static int lt_inside_value(LtValue v);
+static LtValue lt_along(LtValue v);
+
+/* s9. Il segno di v sulla curva, se non è zero; altrimenti niente. Se il
+ * conto sulla curva si ferma si va avanti senza. */
+static int lt_curve_sign(LtValue v) {
+    if (!lt.placing || !lt_running() || !lt_inside_value(v)) return LT_ALL;
+    /* Una volta sola: il segno sulla curva non ne chiede un altro. */
+    lt.placing = 0;
+    v = lt_along(v);
+    int set = lt_running() ? lt_poly_sign(lt_signed_poly(v), 1) : LT_ALL;
+    lt.placing = 1;
+    lt.problem = NULL;
+    lt.undefined = 0;
+    return set == LT_PLUS || set == LT_MINUS ? set : LT_ALL;
+}
+
+/* L'insieme dei segni di p, con le regole s1-s9; depth limita s3. */
 static int lt_poly_sign(QpPoly p, int depth) {
     size_t mark = arena_used;
     int set = LT_PLUS;
-    QpPoly q;
+    QpPoly q, given = p;
     if (!p.count) return LT_NIL;
 
     /* s1. Gli atomi, poi i fatti. */
@@ -315618,19 +315878,27 @@ static int lt_poly_sign(QpPoly p, int depth) {
     }
 
     if (rest == LT_ALL) rest = lt_shifted_sign(p);
+    if (rest == LT_ALL) rest = lt_norm_sign(p);
+    if (rest & LT_NIL) rest = lt_both_signs(rest, lt_interval_sign(p));
 
-    /* s5. */
-    for (int i = 0; i < lt.facts && rest & LT_NIL; i++)
-        if (!(lt_fact_sign(&lt.fact[i]) & LT_NIL) && qp_divide(lt.fact[i].p, p, &q)) rest &= ~LT_NIL;
+    /* s5, s6. */
+    for (int i = 0; i < lt.facts && rest & LT_NIL; i++) {
+        QpPoly f = lt.fact[i].p;
+        if (lt_fact_sign(&lt.fact[i]) & LT_NIL) continue;
+        if (qp_divide(f, p, &q)) rest &= ~LT_NIL;
+        else if (qp_divide(p, lt_reduce(qp_mul(f, f)), &q) && mw_is_constant(q)) rest = lt_sign_number(q.t[0].c);
+    }
+    set = lt_sign_mul(set, rest);
+    if (depth == 1 && set != LT_PLUS && set != LT_MINUS) set = lt_both_signs(set, lt_curve_sign(lt_whole(given)));
     arena_used = mark;
-    return lt_sign_mul(set, rest);
+    return set;
 }
 
 /* Aggiunge un fatto: p ha solo i segni di set. */
-static void lt_add_fact(QpPoly p, int set, int atom, int condition) {
+static void lt_add_fact(QpPoly p, int set, int atom) {
     if (!p.count || mw_is_constant(p)) return;
     if (lt.facts == LT_FACTS) { fail("too many conditions" RESOURCE_LIMIT(RESOURCE_SIZE)); return; }
-    lt.fact[lt.facts++] = (LtFact){lt_hold(p), set, atom, condition};
+    lt.fact[lt.facts++] = (LtFact){lt_hold(p), set, atom};
 }
 
 /* Il polinomio con lo stesso segno di v: il numeratore per le basi di
@@ -315701,7 +315969,7 @@ static int lt_kernel(LtAtomKind kind, LtValue key, Frac scale, long long *n) {
             int s = lt_new_atom((LtAtom){.kind = kind == LT_A_COS ? LT_A_SIN : LT_A_SINH, .key = key, .unit = unit, .algebraic = 1, .square = square});
             Frac k;
             lt_base(square, &k);
-            lt_add_fact(square, LT_ALL, s, -1);
+            lt_add_fact(square, LT_ALL, s);
         }
     }
     Frac ratio = frac_div(scale, lt.atom[at].unit);
@@ -315972,6 +316240,21 @@ static LtValue lt_function(int name, LtValue v) {
     }
 }
 
+/* Il posto di una chiamata tra quelle già viste: stessa funzione, stessi
+ * argomenti. */
+static int lt_call_place(LtCall *call) {
+    int arity = lt.symbol[call->symbol].arity;
+    for (int c = 0; c < lt.calls; c++) {
+        int same = lt.call[c].symbol == call->symbol;
+        for (int i = 0; i < arity && same; i++) same = lt_same(lt.call[c].argument[i], call->argument[i]);
+        if (same) return c;
+    }
+    if (lt.calls == LT_CALLS) { fail("too many different functions and components" RESOURCE_LIMIT(RESOURCE_SIZE)); return 0; }
+    for (int i = 0; i < arity; i++) call->argument[i] = lt_hold_value(call->argument[i]);
+    lt.call[lt.calls] = *call;
+    return lt.calls++;
+}
+
 /* La derivata di ordini order[] della chiamata call. */
 static LtValue lt_map(int call, const signed char *order) {
     int total = 0, smooth = lt.symbol[lt.call[call].symbol].smooth;
@@ -315995,12 +316278,24 @@ static LtValue lt_free_component(int field, int component, const signed char *or
 }
 
 /* -----------------------------------------------------------------------------
- * 711d. Le derivate rispetto a una coordinata
+ * 711d. Le derivate rispetto a una coordinata e lungo la curva
+ *
+ * Insegnante. Con una curva x^{i}(t) si calcola sempre nelle coordinate, e
+ * solo alla fine si mette x^{i}(t) al posto di x^{i} (lt_along). La derivata
+ * lungo la curva è la direzione k = n: vale 1 su t e \frac{dx^{i}}{dt} su
+ * x^{i}, e su tutto il resto la dà la regola della catena, come per le
+ * coordinate.
  */
 
 static LtValue lt_derive(LtValue v, int k);
+static LtValue lt_value(const LtExpr *e, const LtIndices *env);
+static LtIndices lt_fresh(void);
 
-/* La derivata dell'atomo at rispetto alla coordinata k. */
+/* x^{i}(t), e la sua derivata. */
+static LtValue lt_curve_value(int i) { LtIndices env = lt_fresh(); return lt_value(lt.curve[i], &env); }
+static LtValue lt_velocity(int i) { return lt_derive(lt_curve_value(i), lt.dimension); }
+
+/* La derivata dell'atomo at nella direzione k. */
 static LtValue lt_slope(int at, int k) {
     LtAtom *a = &lt.atom[at];
     if (a->ready >> k & 1) return a->slope[k];
@@ -316008,10 +316303,12 @@ static LtValue lt_slope(int at, int k) {
     LtValue v = lt_zero(), unit = lt_number(copy.unit);
     switch (copy.kind) {
     case LT_A_LETTER: {
-        /* t = T^{D}: dT/dt = T^{1 - D}/D. */
-        int root = lt.symbol[copy.symbol].root;
-        if (lt.symbol[copy.symbol].coordinate != k) break;
-        v = lt_number(frac_div(frac_int(1), frac_int(root)));
+        /* t = T^{D}: T' = t' T^{1 - D}/D. */
+        int root = lt.symbol[copy.symbol].root, coordinate = lt.symbol[copy.symbol].coordinate;
+        if (k == lt.dimension && coordinate >= 0) v = lt_velocity(coordinate);
+        else if (k == lt.dimension ? copy.symbol == lt.parameter : coordinate == k) v = lt_number(frac_int(1));
+        if (!v.num.count) break;
+        v = lt_scale(v, frac_div(frac_int(1), frac_int(root)));
         if (root > 1) v = lt_mul(v, lt_inverse(lt_whole(qp_pow(qp_variable(at), root - 1))));
         break;
     }
@@ -316036,13 +316333,16 @@ static LtValue lt_slope(int at, int k) {
             v = lt_add(v, lt_mul(lt_map(copy.call, order), inner), frac_int(1));
         }
         break;
-    case LT_A_FIELD: {
-        signed char order[LT_DIMENSION];
-        memcpy(order, copy.order, sizeof order);
-        order[k]++;
-        v = lt_free_component(copy.field, copy.component, order);
+    case LT_A_FIELD:
+        for (int j = 0; j < lt.dimension && lt_running(); j++) {
+            LtValue speed = k == lt.dimension ? lt_velocity(j) : lt_number(frac_int(j == k));
+            if (!speed.num.count) continue;
+            signed char order[LT_DIMENSION];
+            memcpy(order, copy.order, sizeof order);
+            order[j]++;
+            v = lt_add(v, lt_mul(lt_free_component(copy.field, copy.component, order), speed), frac_int(1));
+        }
         break;
-    }
     }
     if (!lt_running()) return lt_zero();
     lt.atom[at].slope[k] = lt_hold_value(v);
@@ -316089,6 +316389,84 @@ static LtValue lt_derive(LtValue v, int k) {
     return below.num.count ? lt_add(r, lt_mul(v, below), frac_int(-1)) : r;
 }
 
+/* Ritorna 1 se c'è una curva e l'atomo at dipende dalle coordinate: allora il
+ * suo valore è quello di lt_place(), e l'atomo da solo non ne ha uno. */
+static int lt_inside_poly(QpPoly p);
+static int lt_inside_value(LtValue v) {
+    int found = lt_inside_poly(v.num);
+    for (int j = 0; j < lt.bases && !found; j++) found = v.e[j] && lt_inside_poly(lt.base[j]);
+    return found;
+}
+static int lt_inside(int at) {
+    const LtAtom *a = &lt.atom[at];
+    if (!lt.curved) return 0;
+    switch (a->kind) {
+    case LT_A_LETTER: return lt.symbol[a->symbol].coordinate >= 0;
+    case LT_A_PI: case LT_A_FIELD: return 0;
+    case LT_A_ROOT: return lt_inside_poly(a->square);
+    case LT_A_MAP: {
+        int found = 0;
+        for (int i = 0; i < lt.symbol[lt.call[a->call].symbol].arity && !found; i++) found = lt_inside_value(lt.call[a->call].argument[i]);
+        return found;
+    }
+    default: return lt_inside_value(a->key);
+    }
+}
+static int lt_inside_poly(QpPoly p) {
+    for (int a = 0; a < lt.atoms; a++) if (qp_uses(p, a) && lt_inside(a)) return 1;
+    return 0;
+}
+
+/* Il valore di v sulla curva: x^{i}(t) al posto di x^{i}. Le derivate dei
+ * campi qualsiasi restano atomi: a un solo valore di t sono numeri
+ * indipendenti. */
+static LtValue lt_along(LtValue v);
+static LtValue lt_place(int at) {
+    if (!lt_inside(at)) return lt_whole(qp_variable(at));
+    if (lt.atom[at].placed) return lt.atom[at].place;
+    LtAtom copy = lt.atom[at];
+    LtValue v = lt_zero(), c, s;
+    switch (copy.kind) {
+    case LT_A_LETTER:
+        v = lt_curve_value(lt.symbol[copy.symbol].coordinate);
+        if (lt.symbol[copy.symbol].root > 1) v = lt_fraction_power(v, frac_div(frac_int(1), frac_int(lt.symbol[copy.symbol].root)));
+        break;
+    case LT_A_COS: case LT_A_SIN: case LT_A_COSH: case LT_A_SINH:
+        lt_cos_sin(lt_scale(lt_along(copy.key), copy.unit), copy.kind == LT_A_COSH || copy.kind == LT_A_SINH, &c, &s);
+        v = copy.kind == LT_A_COS || copy.kind == LT_A_COSH ? c : s;
+        break;
+    case LT_A_EXP: v = lt_exp(lt_scale(lt_along(copy.key), copy.unit)); break;
+    case LT_A_LN: v = lt_logarithm(lt_along(copy.key)); break;
+    case LT_A_ROOT: v = lt_square_root(lt_along(lt_whole(copy.square))); break;
+    case LT_A_MAP: {
+        LtCall call = {.symbol = lt.call[copy.call].symbol};
+        for (int i = 0; i < lt.symbol[call.symbol].arity; i++) call.argument[i] = lt_along(lt.call[copy.call].argument[i]);
+        v = lt_map(lt_call_place(&call), copy.order);
+        break;
+    }
+    case LT_A_PI: case LT_A_FIELD: break;
+    }
+    if (!lt_running()) return lt_zero();
+    lt.atom[at].place = lt_hold_value(v);
+    lt.atom[at].placed = 1;
+    return lt.atom[at].place;
+}
+static LtValue lt_along_poly(QpPoly p) {
+    LtValue sum = lt_zero();
+    for (int i = 0; i < p.count && lt_running(); i++) {
+        LtValue term = lt_number(p.t[i].c);
+        for (int a = 0, atoms = lt.atoms; a < atoms; a++) if (p.t[i].e[a]) term = lt_mul(term, lt_integer_power(lt_place(a), p.t[i].e[a]));
+        sum = lt_add(sum, term, frac_int(1));
+    }
+    return sum;
+}
+static LtValue lt_along(LtValue v) {
+    if (!lt.curved || !lt_running() || !lt_inside_value(v)) return v;
+    LtValue r = lt_along_poly(v.num);
+    for (int j = 0, bases = lt.bases; j < bases && lt_running(); j++) if (v.e[j]) r = lt_mul(r, lt_integer_power(lt_along_poly(lt.base[j]), -(long long)v.e[j]));
+    return r;
+}
+
 /* -----------------------------------------------------------------------------
  * 711e. Le componenti
  *
@@ -316104,7 +316482,6 @@ static LtValue lt_derive(LtValue v, int k) {
  * denominatori.
  */
 
-static LtValue lt_value(const LtExpr *e, const LtIndices *env);
 static LtValue lt_component(int field, const int *at);
 
 static int lt_builtin(LtFieldKind kind, const char *name, int slots, unsigned up) {
@@ -316285,6 +316662,18 @@ static LtValue lt_placed(int field, unsigned up, int *at) {
     return sum;
 }
 
+/* \Gamma^{i}{}_{km}, il coefficiente del trasporto nella direzione k; lungo la
+ * curva è \frac{dx^{j}}{dt} \Gamma^{i}{}_{jm}. */
+static LtValue lt_transport(int i, int k, int m) {
+    if (k < lt.dimension) return lt_gamma(i, k, m);
+    LtValue v = lt_zero();
+    for (int j = 0; j < lt.dimension && lt_running(); j++) {
+        LtValue speed = lt_velocity(j);
+        if (speed.num.count) v = lt_add(v, lt_mul(speed, lt_gamma(i, j, m)), frac_int(1));
+    }
+    return v;
+}
+
 /* La derivata covariante di a nella direzione k: la parziale, più un termine
  * per ogni indice libero in alto, meno uno per ogni indice libero in basso. */
 static LtValue lt_covariant(const LtExpr *a, const LtIndices *env, int k) {
@@ -316292,7 +316681,7 @@ static LtValue lt_covariant(const LtExpr *a, const LtIndices *env, int k) {
     for (int s = 0; s < a->frees; s++)
         for (int m = 0; m < lt.dimension && lt_running(); m++) {
             int up = a->free[s].up, index = a->free[s].index, value = env->at[index];
-            LtValue g = up ? lt_gamma(value, k, m) : lt_gamma(m, k, value);
+            LtValue g = up ? lt_transport(value, k, m) : lt_transport(m, k, value);
             if (!g.num.count && !a->risky) continue;
             LtIndices moved = *env;
             moved.at[index] = (signed char)m;
@@ -316348,18 +316737,9 @@ static LtValue lt_body(const LtExpr *e, const LtIndices *env) {
     case LT_CALL: {
         LtCall call = {.symbol = e->symbol};
         signed char order[LT_DIMENSION] = {(signed char)e->slots};
-        int which = -1;
         for (int i = 0; i < e->arguments; i++) call.argument[i] = lt_value(e->argument[i], env);
-        for (int c = 0; c < lt.calls && which < 0; c++) {
-            int same = lt.call[c].symbol == call.symbol;
-            for (int i = 0; i < e->arguments && same; i++) same = lt_same(lt.call[c].argument[i], call.argument[i]);
-            if (same) which = c;
-        }
-        if (which < 0) {
-            if (lt.calls == LT_CALLS) { fail("too many different functions and components" RESOURCE_LIMIT(RESOURCE_SIZE)); return lt_zero(); }
-            for (int i = 0; i < e->arguments; i++) call.argument[i] = lt_hold_value(call.argument[i]);
-            lt.call[which = lt.calls++] = call;
-        }
+        int which = lt_call_place(&call);
+        if (!lt_running()) return lt_zero();
         return lt_map(which, order);
     }
     case LT_PARTIAL: case LT_NABLA:
@@ -316477,6 +316857,10 @@ static void lt_atom_text(int at, int power, char *text, size_t size) {
         break;
     }
     case LT_A_MAP: {
+        /* Sulla curva la derivata di f(x, y) rispetto a un argomento si scrive
+         * con le coordinate, come prima di sostituire x^{i}(t). */
+        for (int b = 0; b < lt.atoms && lt.symbol[lt.call[a->call].symbol].arity > 1; b++)
+            if (lt.atom[b].kind == LT_A_MAP && lt.atom[b].placed && lt_same(lt.atom[b].place, lt_whole(qp_variable(at)))) { a = &lt.atom[b]; break; }
         const LtCall *c = &lt.call[a->call];
         const char *map = lt.symbol[c->symbol].text;
         if (lt.symbol[c->symbol].arity == 1) {
@@ -316498,6 +316882,7 @@ static void lt_atom_text(int at, int power, char *text, size_t size) {
     case LT_A_FIELD: {
         const LtField *f = &lt.field[a->field];
         int rest = a->component, value[LT_SLOTS];
+        if (text[0]) text_add(text, size, " ");
         for (int k = 0; k < lt.dimension; k++) for (int t = 0; t < a->order[k]; t++) text_add(piece, sizeof piece, "\\partial_{%s} ", lt.symbol[lt.coordinate[k]].text);
         text_add(piece, sizeof piece, "%s", lt.symbol[f->symbol].text);
         for (int s = f->slots - 1; s >= 0; s--) { value[s] = rest % lt.dimension; rest /= lt.dimension; }
@@ -316518,10 +316903,11 @@ static void lt_atom_text(int at, int power, char *text, size_t size) {
     lt_join(text, size, whole);
 }
 
-/* Il posto di un atomo in un monomio: i parametri, le coordinate, le
- * funzioni, i campi. */
+/* Il posto di un atomo in un monomio: \pi, i parametri, le coordinate con gli
+ * esponenziali, le funzioni, i campi. Una lettera dopo \sin x sembrerebbe
+ * parte dell'argomento: per questo gli esponenziali vengono prima. */
 static int lt_atom_rank(int at) {
-    static const int rank[] = {1, 0, 5, 5, 5, 5, 7, 4, 6, 2, 8};
+    static const int rank[] = {1, 0, 5, 5, 5, 5, 2, 4, 6, 2, 8};
     const LtAtom *a = &lt.atom[at];
     if (a->kind == LT_A_LETTER && lt.symbol[a->symbol].coordinate >= 0) return 2;
     return a->kind == LT_A_MAP ? 3 : rank[a->kind];
@@ -316537,7 +316923,7 @@ static void lt_atoms_text(const int *power, char *text, size_t size) {
             if (lt.atom[a].kind == LT_A_EXP) exponent = lt_add(exponent, lt_scale(lt.atom[a].key, frac_mul(lt.atom[a].unit, frac_int(power[a]))), frac_int(1));
             else if (power[a] > 0) lt_atom_text(a, power[a], text, size);
         }
-        if (rank == 7 && exponent.num.count) {
+        if (rank == 2 && exponent.num.count) {
             char inside[1024] = "", piece[1100] = "";
             lt_value_text(exponent, inside, sizeof inside);
             text_add(piece, sizeof piece, "e^{%s}", inside);
@@ -316733,6 +317119,7 @@ static int lt_boxes(LtPoint *point) {
     for (int i = 0; i < lt.atoms; i++) {
         const LtAtom *a = &lt.atom[i];
         Mb x, y, *out = &point->box[i];
+        if (lt_inside(i)) continue;
         if (a->kind == LT_A_COS || a->kind == LT_A_SIN || a->kind == LT_A_COSH || a->kind == LT_A_SINH || a->kind == LT_A_EXP) {
             lt_enclose_value(a->key, point, &y);
             lt_fraction_box(a->unit, &x);
@@ -316772,52 +317159,60 @@ static int lt_boxes(LtPoint *point) {
     return 1;
 }
 
-/* Ritorna 1 se nel punto valgono le condizioni, le basi usate non sono zero
- * e difference è certamente diversa da zero. */
-static int lt_fails_at(LtPoint *point, LtValue difference) {
+/* Il segno di p nel punto: LT_PLUS, LT_NIL o LT_MINUS, 0 se non è certo. */
+static int lt_sign_at(QpPoly p, const LtPoint *point) {
     Mb x;
-    if (!lt_boxes(point)) return 0;
-    for (int i = 0; i < lt.facts; i++) {
-        if (lt.fact[i].atom >= 0) continue;
-        lt_enclose(lt.fact[i].p, point, &x);
-        int s = mb_sign(&x), set = s > 0 ? LT_PLUS : s < 0 ? LT_MINUS : mb_is_zero(&x) ? LT_NIL : 0;
-        if (!(set & lt.fact[i].set)) return 0;
-    }
-    for (int j = 0; j < lt.bases; j++) if (lt.needed[j]) { lt_enclose(lt.base[j], point, &x); if (!mb_sign(&x)) return 0; }
-    lt_enclose(difference.num, point, &x);
-    return mb_sign(&x) != 0;
+    lt_enclose(p, point, &x);
+    int s = mb_sign(&x);
+    return s > 0 ? LT_PLUS : s < 0 ? LT_MINUS : mb_is_zero(&x) ? LT_NIL : 0;
 }
 
-/* Ritorna 1 se le derivate delle funzioni si possono scegliere a piacere. */
+/* Ritorna 1 se nel punto valgono le condizioni, le basi usate non sono zero
+ * e difference ha certamente uno dei segni wrong. Ciò che dipende dalle
+ * coordinate si guarda sulla curva, dove ha un'altra forma. */
+static int lt_fails_at(LtPoint *point, QpPoly difference, int wrong) {
+    if (!lt_boxes(point)) return 0;
+    for (int i = 0; i < lt.facts; i++)
+        if (lt.fact[i].atom < 0 && !lt_inside_poly(lt.fact[i].p) && !(lt_sign_at(lt.fact[i].p, point) & lt.fact[i].set)) return 0;
+    for (int j = 0; j < lt.bases; j++) if (lt.needed[j] && !lt_inside_poly(lt.base[j]) && !(lt_sign_at(lt.base[j], point) & (LT_PLUS | LT_MINUS))) return 0;
+    return (lt_sign_at(difference, point) & wrong) != 0;
+}
+
+/* Ritorna 1 se le derivate delle funzioni si possono scegliere a piacere:
+ * nel punto ogni funzione è presa in un posto solo, e lì un polinomio di
+ * Taylor ha le derivate che si vogliono. */
 static int lt_choosable(void) {
+    unsigned inside = 0;
     for (int c = 0; c < lt.calls; c++) {
-        int seen[LT_DIMENSION];
-        for (int d = 0; d < c; d++) if (lt.call[d].symbol == lt.call[c].symbol) return 0;
-        for (int i = 0; i < lt.symbol[lt.call[c].symbol].arity; i++) {
-            seen[i] = -1;
-            for (int s = 0; s < lt.symbols; s++) if (lt.symbol[s].kind == LT_REAL && lt_same(lt.call[c].argument[i], lt_letter(s))) seen[i] = s;
-            if (seen[i] < 0) return 0;
-            for (int j = 0; j < i; j++) if (seen[j] == seen[i]) return 0;
-        }
+        /* f(x^{i}) sulla curva è un'altra chiamata, che è tra le altre. */
+        for (int i = 0; i < lt.symbol[lt.call[c].symbol].arity; i++) if (lt.curved && lt_inside_value(lt.call[c].argument[i])) inside |= 1u << c;
+        for (int d = 0; d < c && !(inside >> c & 1); d++) if (!(inside >> d & 1) && lt.call[d].symbol == lt.call[c].symbol) return 0;
     }
     return 1;
 }
 
-/* Cerca un punto in cui difference non è zero. Prima i valori piccoli, poi
- * una successione pseudocasuale fissa: lo stesso enunciato dà lo stesso
- * punto. */
-static int lt_find_point(LtValue difference, LtPoint *point) {
+/* Cerca un punto in cui difference ha uno dei segni wrong. Prima i valori
+ * piccoli, poi una successione pseudocasuale fissa: lo stesso enunciato dà lo
+ * stesso punto.
+ * Un valore su due di una lettera chiusa tra due numeri si prende in mezzo a
+ * loro, perché i valori piccoli possono non bastare. */
+static int lt_find_point(QpPoly difference, int wrong, LtPoint *point) {
     static const struct { int n, d; } pick[] = {{1,1},{2,1},{1,2},{3,1},{-1,1},{1,3},{3,2},{4,1},{-2,1},{5,1},{2,3},{-1,2},{6,1},{1,4},{7,1},{10,1},{-3,1},{3,4},{0,1},{1,5}};
     int choices = (int)(sizeof pick / sizeof *pick);
     unsigned long long state = 88172645463325252ULL;
     if (!lt_choosable()) return 0;
+    LtInterval *within = arena_alloc(sizeof *within * (size_t)(lt.atoms + 1));
+    if (failure) return 0;
+    for (int a = 0; a < lt.atoms; a++) within[a] = lt_atom_interval(a);
     for (int trial = 0; trial < LT_TRIALS && lt_running(); trial++) {
         for (int a = 0; a < lt.atoms; a++) {
             state ^= state << 13; state ^= state >> 7; state ^= state << 17;
             int range = trial < 40 ? 4 : trial < 200 ? 10 : choices, k = trial ? (int)(state % (unsigned)range) : 0;
             point->at[a] = frac_div(frac_int(pick[k].n), frac_int(pick[k].d));
+            if (trial % 2 && within[a].has[0] && within[a].has[1])
+                point->at[a] = frac_add(within[a].end[0], frac_mul(frac_add(within[a].end[1], frac_neg(within[a].end[0])), frac_make((long long)(state >> 32) % 15 + 1, 16)));
         }
-        if (lt_fails_at(point, difference)) return 1;
+        if (lt_fails_at(point, difference, wrong)) return 1;
     }
     return 0;
 }
@@ -316914,14 +317309,17 @@ static int lt_certificate_end(const char *source, const char *answer) {
     return 0;
 }
 
+/* Ritorna 1 se il punto dà un numero all'atomo at. */
+static int lt_chosen(int at) { return (lt.atom[at].kind == LT_A_LETTER || lt.atom[at].kind == LT_A_MAP || lt.atom[at].kind == LT_A_FIELD) && !lt_inside(at); }
+
 /* Scrive il punto nel certificato e in text. */
 static void lt_point_text(const LtPoint *point, char *text, size_t size) {
     int count = 0;
-    for (int a = 0; a < lt.atoms; a++) count += lt.atom[a].kind == LT_A_LETTER || lt.atom[a].kind == LT_A_MAP || lt.atom[a].kind == LT_A_FIELD;
+    for (int a = 0; a < lt.atoms; a++) count += lt_chosen(a);
     cert_add("point %d\n", count);
     for (int a = 0, shown = 0; a < lt.atoms; a++) {
         char name[1200] = "", value[FRAC_DIGITS * 2 + 32] = "";
-        if (lt.atom[a].kind != LT_A_LETTER && lt.atom[a].kind != LT_A_MAP && lt.atom[a].kind != LT_A_FIELD) continue;
+        if (!lt_chosen(a)) continue;
         lt_atom_text(a, lt.atom[a].kind == LT_A_LETTER ? lt.symbol[lt.atom[a].symbol].root : 1, name, sizeof name);
         frac_latex(point->at[a], value, sizeof value);
         series_certificate_text("name", name);
@@ -316967,29 +317365,45 @@ static void lt_explain_field(LtFieldKind kind, const char *title, const char *na
  * essere simmetrica. */
 static void lt_prepare(void) {
     LtIndices env = lt_fresh();
-    for (int i = 0; i < lt.conditions && lt_running(); i++) {
+    lt.placing = 0;
+    /* Su una curva una condizione sulle coordinate vale due volte: per loro,
+     * come serve alle radici della metrica, e poi per le funzioni di t, quando
+     * le condizioni su t sono già tutte note. */
+    for (int turn = 0; turn < 1 + lt.curved; turn++) for (int i = 0; i < lt.conditions && lt_running(); i++) {
         const LtCondition *c = &lt.condition[i];
         int upward = c->relation == '<' || c->relation == 'l';
         LtValue a = lt_value(c->a, &env), b = lt_value(c->b, &env), d = upward ? lt_add(b, a, frac_int(-1)) : lt_add(a, b, frac_int(-1));
         Frac q;
-        if (lt_rational(&d, &q)) {
-            /* Tra due numeri: se è falso, nessun punto soddisfa le ipotesi. */
-            int s = frac_sign(q);
-            if (c->relation == 'n' ? !s : c->relation == 'l' || c->relation == 'g' ? s < 0 : s <= 0) lt_stop("a hypothesis between two numbers is false", 0);
+        if (turn && !lt_inside_value(d)) continue;
+        if (turn) d = lt_along(d);
+        if (!lt_rational(&d, &q)) {
+            lt_add_fact(lt_signed_poly(d), c->relation == 'n' ? LT_PLUS | LT_MINUS : c->relation == 'l' || c->relation == 'g' ? LT_PLUS | LT_NIL : LT_PLUS, -1);
             continue;
         }
-        lt_add_fact(lt_signed_poly(d), c->relation == 'n' ? LT_PLUS | LT_MINUS : c->relation == 'l' || c->relation == 'g' ? LT_PLUS | LT_NIL : LT_PLUS, -1, i);
+        /* Tra due numeri: se è falso, nessun punto soddisfa le ipotesi. */
+        int s = frac_sign(q);
+        if (c->relation == 'n' ? !s : c->relation == 'l' || c->relation == 'g' ? s < 0 : s <= 0) lt_stop("a hypothesis between two numbers is false", 0);
     }
+    for (int k = 0; k < lt.dimension && lt.curved && lt_running(); k++) lt_curve_value(k);
+    lt.placing = lt.curved;
     if (!lt.has_metric) return;
     for (int i = 0; i < lt.dimension; i++) for (int j = 0; j <= i && lt_running(); j++)
         if (!lt_same(lt_metric(i, j), lt_metric(j, i)) && lt_running()) lt_stop("the table of the metric is not symmetric", 0);
 }
 
+/* Una base che dipende dalle coordinate, e di cui le condizioni non danno il
+ * segno, deve essere diversa da zero sulla curva: lì diventa altre basi. */
+static void lt_place_bases(void) {
+    for (int j = 0; j < lt.bases && lt_running(); j++)
+        if (lt.needed[j] && lt_inside_poly(lt.base[j]) && lt_poly_sign(lt.base[j], 1) & LT_NIL) lt_need_nonzero(lt_along(lt_whole(lt.base[j])).num);
+}
+
 /* Le basi usate devono essere diverse da zero in ogni punto. */
 static int lt_defined(void) {
     static char reason[1024];
+    lt_place_bases();
     for (int j = 0; j < lt.bases && lt_running(); j++) {
-        if (!lt.needed[j] || !(lt_poly_sign(lt.base[j], 1) & LT_NIL)) continue;
+        if (!lt.needed[j] || lt_inside_poly(lt.base[j]) || !(lt_poly_sign(lt.base[j], 1) & LT_NIL)) continue;
         char text[700] = "";
         lt_sum_text(lt.base[j], text, sizeof text);
         failure = NULL;
@@ -317025,7 +317439,7 @@ static int lt_decide(char *answer, size_t size, LtPoint *point, int *refuted) {
         int scalar = 1, shown = 0;
         for (int i = 0; i < e->frees; i++) scalar &= e->free[i].index >= LT_SYMBOLS;
         do {
-            LtValue v = lt_value(e, &env);
+            LtValue v = lt_along(lt_value(e, &env));
             if (!lt_running()) return 0;
             if (scalar) { lt_value_text(v, answer, size); shown = 1; break; }
             if (v.num.count) {
@@ -317045,10 +317459,17 @@ static int lt_decide(char *answer, size_t size, LtPoint *point, int *refuted) {
         const LtExpr *shape = lt_is_zero(lt.left[c]) ? lt.right[c] : lt.left[c];
         LtIndices env = lt_fresh();
         do {
-            LtValue d = lt_add(lt_value(lt.left[c], &env), lt_value(lt.right[c], &env), frac_int(-1));
+            LtValue d = lt_along(lt_add(lt_value(lt.left[c], &env), lt_value(lt.right[c], &env), frac_int(-1)));
+            int right = lt.relation[c] == '=' ? LT_NIL : lt.relation[c] == '<' ? LT_MINUS : lt.relation[c] == '>' ? LT_PLUS
+                        : lt.relation[c] == 'n' ? LT_PLUS | LT_MINUS : LT_NIL | (lt.relation[c] == 'l' ? LT_MINUS : LT_PLUS);
+            QpPoly difference = lt_signed_poly(d);
             if (!lt_running()) return 0;
-            if (!d.num.count) { if (!lt_next_component()) return 0; continue; }
-            if (!lt_find_point(d, point)) { lt_stop("the two sides are different expressions, but no point that refutes the statement was found", 0); return 0; }
+            if (difference.count ? lt.relation[c] != '=' && !(lt_poly_sign(difference, 1) & ~right) : right & LT_NIL) { if (!lt_next_component()) return 0; continue; }
+            lt_place_bases();
+            if (!lt_find_point(difference, LT_ALL & ~right, point)) {
+                lt_stop(lt.relation[c] == '=' ? "the two sides are different expressions, but no point that refutes the statement was found" : "the sign of the difference of the two sides is not known", 0);
+                return 0;
+            }
             lt_certificate_begin(lt.source, "false");
             lt_point_text(point, answer, size);
             cert_add("component %d", c + 1);
@@ -317114,7 +317535,7 @@ static int prove_coordinate_tensors(const char *source, Verdict *verdict) {
         size_t turn_mark = arena_used;
         lt_free_blocks();
         lt.problem = NULL;
-        lt.undefined = lt.restart = lt.dimension = lt.has_metric = lt.reading_line = lt.marking = lt.symbols = lt.fixed_count = lt.fields = lt.conditions = 0;
+        lt.undefined = lt.restart = lt.dimension = lt.has_metric = lt.curved = lt.reading_line = lt.marking = lt.symbols = lt.fixed_count = lt.fields = lt.conditions = 0;
         lt.claims = lt.request = lt.marks = lt.atoms = lt.bases = lt.calls = lt.facts = 0;
         lt.line = NULL;
         lt.hint = NULL;
@@ -317144,14 +317565,24 @@ static int prove_coordinate_tensors(const char *source, Verdict *verdict) {
         proof_add("The coordinates are $x^{i} = (");
         for (int k = 0; k < lt.dimension; k++) proof_add("%s%s", k ? ", " : "", lt.symbol[lt.coordinate[k]].text);
         proof_add(")$. ");
+        if (lt.curved) {
+            LtIndices env = lt_fresh();
+            char value[8192];
+            proof_add("The point lies on the curve $x^{i}(%s) = (", lt.symbol[lt.parameter].text);
+            for (int k = 0; k < lt.dimension; k++) { value[0] = 0; lt_value_text(lt_value(lt.curve[k], &env), value, sizeof value); proof_add("%s%s", k ? ", " : "", value); }
+            proof_add(")$, whose tangent vector is $\\frac{d x^{i}}{d%s%s} = (", lt.symbol[lt.parameter].text[0] == '\\' ? "" : " ", lt.symbol[lt.parameter].text);
+            for (int k = 0; k < lt.dimension; k++) { value[0] = 0; lt_value_text(lt_velocity(k), value, sizeof value); proof_add("%s%s", k ? ", " : "", value); }
+            proof_add(")$; along it $\\frac{D V^{i}}{d%s%s}$ is the derivative of $V^{i}$ plus $\\Gamma^{i}{}_{jk} \\frac{d x^{j}}{d%s%s} V^{k}$. ", lt.symbol[lt.parameter].text[0] == '\\' ? "" : " ", lt.symbol[lt.parameter].text, lt.symbol[lt.parameter].text[0] == '\\' ? "" : " ", lt.symbol[lt.parameter].text);
+        }
         proof_add("The components listed below are the nonzero ones that the statement uses. ");
         lt_explain_field(LT_METRIC, "The metric $g_{ij}$, with $i \\le j$:", "g");
         lt_explain_field(LT_INVERSE, "The inverse metric, the matrix of the cofactors divided by the determinant:", "g");
         lt_explain_field(LT_GAMMA, "The Christoffel symbols $\\Gamma^{i}{}_{jk} = \\frac{1}{2} g^{im}(\\partial_{j} g_{mk} + \\partial_{k} g_{jm} - \\partial_{m} g_{jk})$, with $j \\le k$:", "\\Gamma");
         lt_explain_field(LT_RIEMANN, "The curvature $R^{i}{}_{jkl} = \\partial_{k}\\Gamma^{i}{}_{lj} - \\partial_{l}\\Gamma^{i}{}_{kj} + \\Gamma^{i}{}_{km}\\Gamma^{m}{}_{lj} - \\Gamma^{i}{}_{lm}\\Gamma^{m}{}_{kj}$, with $k < l$:", "R");
         lt_explain_field(LT_RICCI, "The Ricci tensor $R_{ij} = R^{k}{}_{ikj}$:", "R");
-        if (refuted) proof_add("At $%s$ every hypothesis holds and everything is defined, but the two sides have different values.", answer);
+        if (refuted) proof_add("At $%s$ every hypothesis holds and everything is defined, but the conclusion fails.", answer);
         else if (lt.request) proof_add("The components follow by substitution; those that are not listed are zero.");
+        else if (lt.relation[0] != '=') proof_add("The difference of the two sides is a product of factors whose signs follow from the hypotheses.");
         else proof_add("For every value of the free indices the difference of the two sides, reduced to a quotient of polynomials in the letters, the functions and their derivatives with $\\sin^{2} + \\cos^{2} = 1$ and the analogous relations, has numerator $0$; the hypotheses keep every denominator different from $0$.");
         *verdict = (Verdict){.outcome = lt.request ? SOLVED : refuted ? REFUTED : PROVED, .detail = lt.request || refuted ? answer : NULL,
                              .proof = proof_text, .certificate = certificate_text, .method = "by computing the components in the coordinates",
@@ -330937,8 +331368,12 @@ static void derivative_ask(void) {
 /* 31t-2. La delta e l'epsilon con indici appartengono al lettore
  * tensoriale. Una potenza di un simbolo scalare dichiarato, invece, puo'
  * sembrare un indice in alto al filtro 37: si ammette l'adattamento solo
- * se la formula rinominata e' un enunciato numerico chiuso. */
+ * se la formula rinominata e' un enunciato numerico chiuso. Nei tensori in
+ * coordinate (710) \Gamma e \delta hanno un significato: con un altro nome
+ * sarebbero tensori qualsiasi, e un enunciato rifiutato perche' senza senso
+ * diventava falso. */
 static int greek_numeric_not_tensor(const char *formula,const GreekRead *r) {
+    if(uses_coordinate_tensors(formula)) return 0;
     if(!uses_index_notation(formula)) return 1;
     if(strstr(formula,"{diag}")||strstr(formula,"\\Gamma")) return 0;
     cursor=formula;syntax_error=NULL;next_token();

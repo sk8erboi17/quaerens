@@ -15,16 +15,25 @@ dei tensori dati o qualsiasi. Per ognuna si scrivono:
     laplaciano), di cui si legge la risposta;
   - le componenti di quella risposta come uguaglianze, giuste e guaste.
 
+Una geometria su tre porta anche una curva x^{i}(t): le identità sono quelle
+della derivata lungo la curva, le richieste chiedono velocità, accelerazione e
+derivate di campi, e in più si scrive una disuguaglianza sul quadrato della
+velocità, con un verso e una soglia a caso.
+
 L'oracolo non chiama il programma. Ogni scalare è uno sviluppo di Taylor
 troncato in più variabili, con numeri in virgola mobile, in un punto a caso che
 rispetta le condizioni; le funzioni e i tensori qualsiasi sono sviluppi con
 coefficienti a caso. Da lì si calcolano \\Gamma, la curvatura e le derivate con
-le formule dei libri, sommando su tutti gli indici.
+le formule dei libri, sommando su tutti gli indici. Lungo una curva ogni
+scalare si compone con lo sviluppo di x^{i}(t), e resta uno sviluppo in t. Una
+disuguaglianza si prova in molti valori di t.
 
   BUG      il programma dimostra un enunciato che in un punto è falso, dà per
            falso un enunciato che vale in tutti i punti provati, risponde con
            un valore sbagliato o dimentica una componente non nulla, oppure il
            verificatore accetta un certificato falsificato.
+  SUSPECT  il programma dà per falsa una disuguaglianza che vale in tutti i
+           valori di t provati: si guarda a mano il punto della risposta.
   CRASH    il programma non risponde a una riga.
 
 Alla fine si stampano i verdetti separati per verità secondo l'oracolo: è la
@@ -268,6 +277,11 @@ def unknown(name, arguments, positive=False):
 # 3. Le geometrie
 # ----------------------------------------------------------------------------
 
+def rng_place(rng, count):
+    """Un posto dopo le coordinate, che stanno per prime."""
+    return rng.randint(1, count)
+
+
 class Geometry:
     """Coordinate, condizioni, metrica, tensori dati e funzioni qualsiasi."""
 
@@ -293,6 +307,7 @@ class Geometry:
             self.conditions.append(f"{a} > 0")
         self.metric = self.make_metric(n)
         self.given = {}
+        self.curve = None
 
     def positive(self, simple=False):
         """Un'espressione positiva dove valgono le condizioni."""
@@ -385,6 +400,10 @@ class Geometry:
         # Un tensore dato per componenti chiede le coordinate già dichiarate.
         first = next(i for i, p in enumerate(parts) if p.startswith("x^"))
         parts = [parts[first]] + parts[:first] + parts[first + 1:]
+        if self.curve:
+            text = text.replace(reals, reals + ", " + self.curve.name, 1)
+            parts.insert(rng_place(self.rng, len(parts)), self.curve.text)
+            parts += self.curve.conditions
         return text + r"\ (" + r" \land ".join(parts + list(declared)) + r" \implies " + goal + ")"
 
 
@@ -709,6 +728,219 @@ def request(g, rng):
 
 
 # ----------------------------------------------------------------------------
+# 5b. Le curve
+# ----------------------------------------------------------------------------
+
+class Curve:
+    """x^{i}(t): un'espressione in t per ogni coordinata, positiva dove le
+    coordinate lo chiedono, e forse una condizione su t."""
+
+    def __init__(self, g, rng):
+        self.name = "s" if "t" in g.coordinates else rng.choice(["t", "t", "s"])
+        t = letter(self.name)
+        half_turn = Scalar(r"\frac{\pi}{2}", lambda w: Jet.number(w.s, math.pi / 2))
+        self.entries = []
+        for c in g.coordinates:
+            if c == g.angle:
+                self.entries.append(rng.choice([t, half_turn, times(number(2), t), over(t, number(2))]))
+                continue
+            choices = [t, raised(t, 2), raised(t, 3), number(rng.choice([1, 2, Fraction(1, 2)])), plus(times(number(2), t), number(1)),
+                       plus(raised(t, 2), number(1)), applied("exp", t), over(number(1), t), applied("cosh", t), raised(plus(t, number(1)), 2),
+                       applied("sqrt", plus(raised(t, 2), number(1))), raised(t, Fraction(1, 2))]
+            if g.parameters:
+                choices += [letter(g.parameters[0]), times(letter(g.parameters[0]), t)]
+            self.entries.append(rng.choice(choices))
+        self.text = rf"x^{{i}}({self.name}) = (" + ", ".join(e.text for e in self.entries) + ")"
+        self.low, self.high, self.conditions = 0.3, 1.4, []
+        pick = rng.randrange(4)
+        if pick < 2:
+            self.conditions = [f"{self.name} > 0"]
+        elif pick == 2:
+            self.high = 1.0
+            self.conditions = [f"0 < {self.name} < 1"]
+
+
+class Line:
+    """Il mondo visto da un punto della curva: gli sviluppi sono in t."""
+
+    def __init__(self, g, letters):
+        self.g, self.s, self.letters = g, Space.of(1), letters
+
+    def letter(self, name):
+        j = Jet.number(self.s, self.letters[name])
+        if name == self.g.curve.name:
+            j.c[self.s.at[(1,)]] = 1.0
+        return j
+
+
+class Moving:
+    """Le componenti lungo la curva, vicino a un valore di t."""
+
+    def __init__(self, g, rng, at=None):
+        curve = g.curve
+        letters = {p: rng.uniform(*g.ranges[p]) for p in g.parameters}
+        letters[curve.name] = rng.uniform(curve.low, curve.high) if at is None else at
+        self.w, self.n = Line(g, letters), len(g.coordinates)
+        self.path = [e.jet(self.w) for e in curve.entries]
+        world = World(g, rng)
+        for name in g.parameters:
+            world.letters[name] = letters[name]
+        for c, x in zip(g.coordinates, self.path):
+            v = x.value()
+            if v <= 1e-9 or (c == g.angle and v >= math.pi - 1e-9):
+                raise ValueError("the curve leaves the domain")
+            world.letters[c] = v
+        for name, arguments in g.functions:
+            world.function(name, arguments, f"{name}({', '.join(arguments)}) > 0" in g.conditions)
+        self.base, self.memory = Tensors(world), {}
+        self.steps = [Jet(self.w.s, [0.0] + x.c[1:]) for x in self.path]
+
+    def compose(self, jet):
+        """Lo sviluppo in t di uno scalare delle coordinate."""
+        r = Jet.number(self.w.s, 0)
+        for e, c in zip(jet.s.monomials, jet.c):
+            if c:
+                term = Jet.number(self.w.s, c)
+                for k, p in enumerate(e):
+                    for _ in range(p):
+                        term = term * self.steps[k]
+                r = r + term
+        return r
+
+    def total(self, terms):
+        r = Jet.number(self.w.s, 0)
+        for t in terms:
+            r = r + t
+        return r
+
+    def tensor(self, name, slots, values):
+        key = (name, tuple(slots), tuple(values))
+        if key not in self.memory:
+            self.memory[key] = self.compose(self.base.tensor(name, slots, values))
+        return self.memory[key]
+
+    def carry(self, i, m):
+        """x'^{j} \\Gamma^{i}_{jm}."""
+        return self.total(self.path[j].derivative(0) * self.tensor(r"\Gamma", [1, 0, 0], [i, j, m]) for j in range(self.n))
+
+
+def on(a):
+    """Un'espressione delle coordinate, presa sulla curva."""
+    return Tree(a.text, a.free, lambda t, e: t.compose(a.value(t.base, e)), a.sum_like, a.factors)
+
+
+def speed(i, name, order=1):
+    power = "" if order == 1 else "^{2}"
+    under = f"d{name}" + power
+    return Tree(rf"\frac{{d{power} x^{{{i}}}}}{{{under}}}", [(i, 1)], lambda t, e: t.path[e[i]].derivative(0) if order == 1 else t.path[e[i]].derivative(0).derivative(0))
+
+
+def transport(a, t, e):
+    """La derivata assoluta della componente e di a."""
+    r = a.value(t, e).derivative(0)
+    for i, high in a.free:
+        for m in range(t.n):
+            moved = a.value(t, {**e, i: m})
+            r = r + t.carry(e[i], m) * moved if high else r - t.carry(m, e[i]) * moved
+    return r
+
+
+def absolute(a, name, plain=False):
+    """\\frac{D}{dt} a, o \\frac{d}{dt} a."""
+    d = "d" if plain else "D"
+    text = rf"\frac{{{d} {a.text}}}{{d{name}}}" if a.factors == 1 and not a.sum_like and re.fullmatch(r"[A-Z][\^_{}a-z]*", a.text) else rf"\frac{{{d}}}{{d{name}}} ({a.text})"
+    return Tree(text, a.free, lambda t, e: a.value(t, e).derivative(0) if plain else transport(a, t, e))
+
+
+def acceleration(i, name):
+    v = speed(i, name)
+    return Tree(rf"\frac{{D^{{2}} x^{{{i}}}}}{{d{name}^{{2}}}}", [(i, 1)], lambda t, e: transport(v, t, e))
+
+
+def square(name, i="i", j="j"):
+    return mul(T("g", "_" + i, "_" + j), speed(i, name), speed(j, name))
+
+
+def curve_identity(g, rng):
+    """(ipotesi, sinistra, destra) lungo la curva, forse guasta."""
+    t, pick = g.curve.name, rng.randrange(8)
+    fault = rng.choice(["none", "none", "none", "sign", "scale", "plain"])
+    s, k = -1 if fault == "sign" else 1, 2 if fault == "scale" else 1
+    plain = fault == "plain"
+
+    def field(name, slot):
+        g.given[name] = ((int(slot[0] == "^"),), 0)
+        return T(name, slot)
+    if pick == 0:
+        return [], acceleration("i", t), add((1, speed("i", t, 2)), (s * k, mul(T(r"\Gamma", "^i", "_j", "_k"), speed("j", t), speed("k", t))))
+    if pick == 1:
+        return [], absolute(field("V", "^i"), t, plain), add((s * k, mul(on(D("_j", T("V", "^i"))), speed("j", t))))
+    if pick == 2:
+        return [], absolute(field("W", "_i"), t, plain), add((s * k, mul(on(D("_j", T("W", "_i"))), speed("j", t))))
+    if pick == 3:
+        V, U = field("V", "^i"), field("U", "^i")
+        U = T("U", "^j")
+        right = add((1, mul(T("g", "_i", "_j"), absolute(V, t, plain), U)), (s * k, mul(T("g", "_i", "_j"), V, absolute(U, t, plain))))
+        return [], absolute(mul(T("g", "_i", "_j"), V, U), t, True), right
+    if pick == 4:
+        return [], absolute(square(t), t, True), add((2 * s * k, mul(T("g", "_i", "_j"), speed("i", t), speed("j", t, 2) if plain else acceleration("j", t))))
+    if pick == 5:
+        f = scalar_field(g, rng)
+        return [], absolute(on(f), t, True), add((s * k, mul(on(P("_i", f)), speed("i", t))))
+    if pick == 6:
+        V, W = field("V", "^i"), field("W", "_i")
+        return [], absolute(mul(V, W), t, True), add((1, mul(absolute(V, t, plain), W)), (s * k, mul(V, absolute(W, t, plain))))
+    V = field("V", "^i")
+    f = scalar_field(g, rng)
+    return [], absolute(mul(on(f), V), t), add((1, mul(on(f), absolute(V, t, plain))), (s * k, mul(absolute(on(f), t, True), V)))
+
+
+def curve_request(g, rng):
+    t, pick = g.curve.name, rng.randrange(4)
+    if pick == 0:
+        return [], square(t)
+    if pick == 1:
+        return [], acceleration("i", t)
+    if pick == 2:
+        return [], speed("i", t)
+    entries = [rng.choice([letter(rng.choice(g.coordinates)), number(1), number(0), times(letter(g.coordinates[0]), letter(g.coordinates[-1]))]) for _ in g.coordinates]
+    g.given["V"] = entries
+    return ["V^{i} = (" + ", ".join(e.text for e in entries) + ")"], absolute(T("V", "^i"), t)
+
+
+def inequality(g, rng):
+    """(sinistra, relazione, soglia)."""
+    relation = rng.choice(["<", ">", ">", r"\le", r"\ge", r"\ne"])
+    return square(g.curve.name), relation, rng.choice([0, 0, 0, 1, -1, Fraction(1, 2)])
+
+
+HOLDS = {"<": lambda x: x < 0, ">": lambda x: x > 0, r"\le": lambda x: x <= 0, r"\ge": lambda x: x >= 0, r"\ne": lambda x: x != 0}
+
+
+def broken_at(g, left, relation, bound, seed):
+    """Un valore di t in cui la disuguaglianza è falsa con sicurezza, se c'è."""
+    rng = random.Random(seed)
+    low, high = (0.0, 4.0) if g.curve.conditions else (-3.0, 4.0)
+    if g.curve.high == 1.0:
+        high = 1.0
+    zeros, others = [], 0
+    for k in range(400):
+        at = low + (high - low) * (k + 0.5) / 400 if k % 2 else rng.uniform(low, high)
+        try:
+            gap = left.value(Moving(g, rng, at), {}).value() - float(bound)
+        except (ZeroDivisionError, ValueError, OverflowError):
+            continue
+        if gap == 0.0:
+            zeros.append(at)
+        else:
+            others += 1
+        if abs(gap) > 1e-7 and not HOLDS[relation](gap):
+            return at
+    # Uno zero solo può essere un arrotondamento, uno zero dappertutto no.
+    return zeros[0] if zeros and not others and not HOLDS[relation](0) else None
+
+
+# ----------------------------------------------------------------------------
 # 6. La lettura delle risposte
 # ----------------------------------------------------------------------------
 
@@ -888,6 +1120,9 @@ def worlds(g, seed, count=4):
         if len(found) == count:
             break
         try:
+            if g.curve:
+                found.append(Moving(g, rng))
+                continue
             w = World(g, rng)
             for name, arguments in g.functions:
                 w.function(name, arguments, f"{name}({', '.join(arguments)}) > 0" in g.conditions)
@@ -951,15 +1186,21 @@ def main():
     cases = []
     while len(cases) < count:
         g = Geometry(rng)
+        g.curve = Curve(g, rng) if len(cases) % 6 > 3 else None
+        if g.curve and g.functions and len(cases) % 2:
+            continue
         try:
-            if len(cases) % 2:
-                declared, tree = request(g, rng)
+            if g.curve and rng.random() < 0.3 and not g.functions:
+                left, relation, bound = inequality(g, rng)
+                cases.append((g, g.statement(f"{left.text} {relation} {tex(bound)}"), "inequality", left, (relation, bound)))
+            elif len(cases) % 2:
+                declared, tree = (curve_request if g.curve else request)(g, rng)
                 if tree.free and len(g.coordinates) == 4 and len(tree.free) == 4:
                     continue
-                cases.append((g, g.statement(tree.text, declared), "request", tree, None))
+                cases.append((g, g.statement(tree.text, declared), "curve request" if g.curve else "request", tree, None))
             else:
-                declared, left, right = identity(g, rng)
-                cases.append((g, g.statement(f"{left.text} = {right.text}", declared), "identity", left, right))
+                declared, left, right = (curve_identity if g.curve else identity)(g, rng)
+                cases.append((g, g.statement(f"{left.text} = {right.text}", declared), "curve identity" if g.curve else "identity", left, right))
         except (ValueError, IndexError) as e:
             print("GENERATOR", e)
     lines, text = run_engine(engine, work, f"tensors_{seed}", [c[1] for c in cases])
@@ -976,17 +1217,24 @@ def main():
         if not points:
             tally[f"{kind}: no point"] += 1
             continue
-        if kind == "identity":
+        if kind == "inequality":
+            at_fault = broken_at(g, left, *right, seed * 100003 + at)
+            tally[f"inequality {'true' if at_fault is None else 'false'}: {verdict}"] += 1
+            if verdict == "PROVED" and at_fault is not None:
+                bug("BUG", statement, f"PROVED, but it fails at {g.curve.name} = {at_fault:.6g}")
+            elif verdict == "FALSE" and at_fault is None:
+                print(f"SUSPECT no failing value of {g.curve.name} found: {statement} -> {line[:200]}")
+        elif kind.endswith("identity"):
             try:
                 gap = difference(points, left, right)
             except (OverflowError, ZeroDivisionError):
                 continue
             truth = "false" if gap > 1e-6 else "true" if gap < 1e-8 else "unclear"
-            tally[f"identity {truth}: {verdict}"] += 1
+            tally[f"{kind} {truth}: {verdict}"] += 1
             if (verdict == "PROVED" and truth == "false") or (verdict == "FALSE" and truth == "true"):
                 bug("BUG", statement, f"{verdict}, but the largest gap is {gap:.3g}")
         else:
-            tally[f"request: {verdict}"] += 1
+            tally[f"{kind}: {verdict}"] += 1
             if verdict == "SOLVED":
                 answer = line.split(": ", 1)[1].replace(" (the components that are not listed are zero)", "") if ": " in line else ""
                 problem, parts = check_request(points, left, answer)

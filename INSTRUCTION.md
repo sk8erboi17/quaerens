@@ -3824,6 +3824,8 @@ specified above.
 \forall x, y, z \in \mathbb{R}\ (x^{i} = (x, y, z) \land g_{ij} = \operatorname{diag}(1, x^{2} + 1, x^{2} + 1) \implies R_{1212} = -\frac{1}{x^{2} + 1})
 \forall u, v \in \mathbb{R}\ (ds^{2} = du^{2} + \sin^{2} u dv^{2} \land 0 < u < \pi \implies \nabla_{k} \nabla_{l} V^{i} - \nabla_{l} \nabla_{k} V^{i} = R^{i}{}_{jkl} V^{j})
 \forall x, y \in \mathbb{R}\ (ds^{2} = \frac{dx^{2} + dy^{2}}{y^{2}} \land y > 0 \implies R_{ij})
+\forall r, \theta, t \in \mathbb{R}\ (ds^{2} = dr^{2} + r^{2} d\theta^{2} \land x^{i}(t) = (\sec t, t) \land \cos t > 0 \implies \frac{D^{2} x^{i}}{dt^{2}} = 2 \tan t \frac{d x^{i}}{dt})
+\forall x, y, t \in \mathbb{R}\ (ds^{2} = dx^{2} - dy^{2} \land x^{i}(t) = (12 t^{2}, 8 t^{3}) \land t > 1 \implies g_{ij} \frac{d x^{i}}{dt} \frac{d x^{j}}{dt} < 0)
 ```
 
 **The statement.** The coordinates and the parameters are quantified real
@@ -3845,11 +3847,16 @@ or with `C^{k}`. The hypotheses are joined by `\land`:
   indices in the same positions;
 - conditions `<`, `>`, `\le`, `\ge`, `\ne` on coordinates, parameters and
   functions, such as `f(x) > 0` or `\cos t > 0`. Equations between them are
-  refused.
+  refused;
+- a curve, `x^{i}(t) = (\dots)`, with one function of `t` for each coordinate.
+  The letter `t` is quantified with the others and is not a coordinate. The
+  statement is then about the points of the curve, at every `t` where the
+  hypotheses hold.
 
 The conclusion is one or more equalities joined by `\land`, each valid for all
-the values of its free indices, or one expression without `=`, which asks for
-its components. A tensor that is not declared is arbitrary and smooth.
+the values of its free indices, or one expression without a relation, which
+asks for its components. Between two scalars it may also be `<`, `>`, `\le`,
+`\ge` or `\ne`. A tensor that is not declared is arbitrary and smooth.
 
 **Indices.** An index is a letter, a number from `1` to the dimension, or the
 name of a coordinate: `\Gamma^{r}{}_{\theta\theta}`, `R_{1212}`. Write `{}`
@@ -3874,6 +3881,18 @@ is transcribed with a tensor of its own, `S_{ij} = R^{k}{}_{ijk}`.
 `\Gamma^{i}{}_{jk} = \dots` among the hypotheses gives another connection, also
 one that is not symmetric.
 
+**Derivatives along a curve.** They need the hypothesis `x^{i}(t) = \dots`:
+
+| Written | Meaning |
+|---|---|
+| `\frac{d x^{i}}{dt}`, `\frac{d^{2} x^{i}}{dt^{2}}` | the derivatives of the coordinates |
+| `\frac{d}{dt} f(x, y)`, `\frac{d V^{i}}{dt}` | $\partial_t + \frac{dx^j}{dt} \partial_j$ of each component |
+| `\frac{D V^{i}}{dt}`, `\frac{D}{dt} (A_{i} B^{j})` | the absolute derivative, $\frac{dV^i}{dt} + \Gamma^i_{jk} \frac{dx^j}{dt} V^k$ for a vector |
+| `\frac{D^{2} x^{i}}{dt^{2}}` | the absolute derivative of $\frac{dx^i}{dt}$; it vanishes on a geodesic with an affine parameter |
+
+An arbitrary tensor is a function of the coordinates only; one that is given by
+a formula may contain `t`, which $\partial_j$ and $\nabla_j$ hold fixed.
+
 **Functions.** Rational powers, `\sin`, `\cos`, `\tan`, `\cot`, `\sinh`,
 `\cosh`, `\tanh`, `e^{\dots}`, `\ln` and `\sqrt{\dots}` of the coordinates and
 parameters, also of arbitrary functions, as in `\ln f(x, y)`; `a'(t)`,
@@ -3885,14 +3904,17 @@ cosines of the multiples of $\pi/12$ have their exact values.
 the components agree wherever the hypotheses hold, and that everything written
 is defined there: a denominator, the determinant of the metric, or the
 argument of a root or of a logarithm that the hypotheses do not control leaves
-the statement NOT PROVED, with the condition to add. FALSE shows a point, the
+the statement NOT PROVED, with the condition to add. Signs come from the
+conditions, from the curve, and, for a polynomial in one quantity, from the
+number of its roots between the bounds that the conditions give. FALSE shows a point, the
 values of the functions and of the tensors, and the component that differs. A
 request is SOLVED with its nonzero components, in the order of the
 coordinates. The certificate `tensor-components` contains the source; the
 checker reads it again and recomputes the components.
 
-**Not included.** A dimension given by a letter, curves and geodesics, changes
-of coordinates, tensors of rank above 6, more than 6 coordinates, and hypotheses
+**Not included.** A dimension given by a letter, the length of a curve as an
+integral, geodesics as unknowns, changes of coordinates, fractional powers of a
+sum other than square roots, tensors of rank above 6, more than 6 coordinates, and hypotheses
 on the curvature of an unknown metric. An index expression has at most 32
 independent quantities (letters, functions, derivatives) in one component.
 

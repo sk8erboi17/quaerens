@@ -49606,8 +49606,8 @@ static int lt_check_requests(const char *path, const LtRequestCase *expected, in
 static int test_coordinate_tensors_lt(void) {
     static const char *const open[] = {
         "add the condition r \\ne 0", "add the condition x \\ne 0", "add the condition x \\ne 0", "logarithm must be proved positive", "add the condition x \\ne 0", "add the condition x \\ne 0",
-        "add the condition x \\ne 0", "add the condition \\cos^{2} x - 1 \\ne 0", "identically zero", "add the condition \\cosh^{2} x - 5 \\ne 0",
-        "add the condition \\cos^{2} t - 1 \\ne 0", "add the condition \\cos\\theta \\ne 0",
+        "add the condition x \\ne 0", "add the condition 1 - \\cos^{2} x \\ne 0", "identically zero", "add the condition \\cosh^{2} x - 5 \\ne 0",
+        "add the condition 1 - \\cos^{2} t \\ne 0", "add the condition \\cos\\theta \\ne 0",
         "sign of a factor under a root", "sign of a factor under a root", "sign of a factor under a root", "sign of a factor under a root", "sign of a factor under a root",
         "not symmetric", "needs a metric", "defined through itself", "defined through itself",
         "no point that refutes", "no point that refutes", "more times than its declaration", "more times than its declaration"
@@ -49636,6 +49636,42 @@ static int test_coordinate_tensors_lt(void) {
     passed = lt_check_requests("tests/tensor_calculus/coordinate_tensor_requests.tex", requests, (int)(sizeof requests / sizeof *requests)) && passed;
     passed = check_all_unsupported("tests/tensor_calculus/coordinate_tensors_beyond.tex", 12) && passed;
     passed = lt_check_open("tests/tensor_calculus/coordinate_tensors_open.tex", open, (int)(sizeof open / sizeof *open)) && passed;
+    passed = check_result(unjustified_steps == 0, "no certificate was rejected on the way") && passed;
+    return passed ? 0 : 1;
+}
+
+/* -----------------------------------------------------------------------------
+ * 22.5 test_coordinate_curves_lt
+ * -----------------------------------------------------------------------------
+ * Le curve x^{i}(t) = (...) e le disuguaglianze tra scalari (capitoli 710-712
+ * di main.c, 710 di checker.c): velocità, accelerazione, derivata assoluta,
+ * segno del quadrato della velocità per una metrica indefinita.
+ *
+ * I blocchi hanno la stessa divisione di 22.4; gli ultimi due sono
+ * antiregressione. */
+static int test_coordinate_curves_lt(void) {
+    static const char *const open[] = {
+        "add the condition t \\ne 0", "logarithm must be proved positive", "a hypothesis between two numbers is false", "more times than its declaration", "only a square root"
+    };
+    static const LtRequestCase requests[] = {
+        {0, {"\\frac{40t^{2} + 10t + 1}{t^{2}}"}},
+        {2, {"\\frac{D^{2} x^{r}}{dt^{2}} = -\\frac{bc^{2}}{2}", "\\frac{D^{2} x^{\\theta}}{dt^{2}} = -\\frac{c^{2}}{2}"}},
+        {0, {"-2(b^{2} + c^{2})"}},
+        {2, {"\\frac{D^{2} x^{r}}{dt^{2}} = f''(t) - f(t)h'(t)^{2}", "\\frac{D^{2} x^{\\theta}}{dt^{2}} = \\frac{2f'(t)h'(t) + f(t)h''(t)}{f(t)}"}},
+        {0, {"9t^{2}(t - 1)(t + 1)(t^{2} + 2)"}},
+        {0, {"t^{2}(9t^{2} - 5)"}},
+        {0, {"3a \\cos t \\sin t"}},
+        {1, {"\\frac{D^{2} x^{y}}{dt^{2}} = -\\frac{1}{t}"}},
+        {1, {"\\frac{D^{2} x^{\\theta}}{dt^{2}} = 2"}},
+        {2, {"\\frac{D V^{r}}{dt} = e^{t}(1 - t)", "\\frac{D V^{\\theta}}{dt} = t + 2"}},
+        {0, {"\\partial_{y} f(x, y) \\cos t - \\partial_{x} f(x, y) \\sin t"}}
+    };
+    engine_init();
+    int passed = lt_check_decided("tests/tensor_calculus/coordinate_curves.tex", PROVED, 49);
+    passed = lt_check_decided("tests/tensor_calculus/false_coordinate_curves.tex", REFUTED, 35) && passed;
+    passed = lt_check_requests("tests/tensor_calculus/coordinate_curve_requests.tex", requests, (int)(sizeof requests / sizeof *requests)) && passed;
+    passed = check_all_unsupported("tests/tensor_calculus/coordinate_curves_beyond.tex", 11) && passed;
+    passed = lt_check_open("tests/tensor_calculus/coordinate_curves_open.tex", open, (int)(sizeof open / sizeof *open)) && passed;
     passed = check_result(unjustified_steps == 0, "no certificate was rejected on the way") && passed;
     return passed ? 0 : 1;
 }
@@ -274303,6 +274339,56 @@ static int test_lt_tensor_envelope(void) {
     }
     return failures != before;
 }
+
+/* 25.1002. I certificati degli enunciati su una curva e delle disuguaglianze:
+ * ciò che deve reggere è il valore preso sulla curva, il segno e l'estremo
+ * di un intervallo. Le righe non accettate sono antiregressione. */
+#define LT_CURVE(curve) "\\forall r, \\theta, t \\in \\mathbb{R}\\ (ds^{2} = dr^{2} + r^{2} d\\theta^{2} \\land x^{i}(t) = (" curve ") \\land t > 0 \\implies "
+#define LT_SPEED "g_{ij} \\frac{d x^{i}}{dt} \\frac{d x^{j}}{dt}"
+#define LT_QUARTIC "\\forall x, y, t \\in \\mathbb{R}\\ (ds^{2} = dx^{2} - dy^{2} \\land x^{i}(t) = (12 t^{2}, 8 t^{3}) \\land "
+#define LT_T_AT(value) LT_BARE "point 1\n@name t\n@value " value "\ncomponent 1\n"
+static int test_lt_curve_certificates(void) {
+    static const struct { const char *name; CkAnswer expected; const char *why, *source, *answer, *rest; } rows[] = {
+        {"the square of the velocity", CK_ACCEPTED, "", LT_CURVE("t, t") LT_SPEED " = 1 + t^{2})", "true", LT_BARE},
+        {"the same with a wrong value", CK_REJECTED, "", LT_CURVE("t, t") LT_SPEED " = 1 + t)", "true", LT_BARE},
+        {"the wrong value refuted at a point", CK_ACCEPTED, "", LT_CURVE("t, t") LT_SPEED " = 1 + t)", "false", LT_T_AT("2")},
+        {"the same at a point where the two sides agree", CK_REJECTED, "", LT_CURVE("t, t") LT_SPEED " = 1 + t)", "false", LT_T_AT("1")},
+        {"a point outside the conditions on t", CK_REJECTED, "", LT_CURVE("t, t") LT_SPEED " = 1 + t)", "false", LT_T_AT("-1")},
+        {"a point that gives a value to a coordinate", CK_REJECTED, "", LT_CURVE("t, t") LT_SPEED " = 1 + t^{2})", "false", LT_BARE "point 2\n@name t\n@value 1\n@name r\n@value 3\ncomponent 1\n"},
+        {"the acceleration", CK_ACCEPTED, "", LT_CURVE("t, t") "\\frac{D^{2} x^{i}}{dt^{2}})", "\\frac{D^{2} x^{r}}{dt^{2}} = -t,\\ \\frac{D^{2} x^{\\theta}}{dt^{2}} = \\frac{2}{t}", LT_BARE},
+        {"the acceleration without the connection", CK_REJECTED, "", LT_CURVE("t, t") "\\frac{D^{2} x^{i}}{dt^{2}})", "0", LT_BARE},
+        {"the partial derivative in place of the absolute one", CK_REJECTED, "", LT_CURVE("t, t") "\\frac{D V^{i}}{dt} = \\frac{d V^{i}}{dt})", "true", LT_BARE},
+        {"a vector differentiated along the curve", CK_ACCEPTED, "", LT_CURVE("t, t") "\\frac{D V^{i}}{dt} = \\frac{d x^{j}}{dt} \\nabla_{j} V^{i})", "true", LT_BARE},
+        {"the curve crosses a pole of the coordinates", CK_UNSUPPORTED, "different from zero", LT_CURVE("t - 1, t") "\\frac{D^{2} x^{i}}{dt^{2}} = \\frac{D^{2} x^{i}}{dt^{2}})", "true", LT_BARE},
+        {"a coordinate in the entries of the curve", CK_UNSUPPORTED, "", LT_CURVE("t, r") LT_SPEED " = 1)", "true", LT_BARE},
+        {"a curve with an entry left out", CK_UNSUPPORTED, "", LT_CURVE("t") LT_SPEED " = 1)", "true", LT_BARE},
+        {"a sign on an interval without roots", CK_ACCEPTED, "", LT_QUARTIC "t > 1 \\implies " LT_SPEED " < 0)", "true", LT_BARE},
+        {"the same up to the root", CK_UNSUPPORTED, "", LT_QUARTIC "t \\ge 1 \\implies " LT_SPEED " < 0)", "true", LT_BARE},
+        {"the weak sign up to the root", CK_ACCEPTED, "", LT_QUARTIC "t \\ge 1 \\implies " LT_SPEED " \\le 0)", "true", LT_BARE},
+        {"the sign across a root", CK_UNSUPPORTED, "", LT_QUARTIC "t > \\frac{99}{100} \\implies " LT_SPEED " < 0)", "true", LT_BARE},
+        {"the opposite sign", CK_UNSUPPORTED, "", LT_QUARTIC "t > 1 \\implies " LT_SPEED " > 0)", "true", LT_BARE},
+        {"the opposite sign refuted", CK_ACCEPTED, "", LT_QUARTIC "t > 1 \\implies " LT_SPEED " > 0)", "false", LT_T_AT("2")},
+        {"a strict sign refuted at the root", CK_ACCEPTED, "", LT_QUARTIC "t \\ge 1 \\implies " LT_SPEED " < 0)", "false", LT_T_AT("1")},
+        {"a weak sign refuted at the root", CK_REJECTED, "", LT_QUARTIC "t \\ge 1 \\implies " LT_SPEED " \\le 0)", "false", LT_T_AT("1")},
+        {"a root as the endpoint of the interval", CK_ACCEPTED, "", "\\forall x, y, t \\in \\mathbb{R}\\ (ds^{2} = dx^{2} + dy^{2} \\land 0 < t < \\frac{\\sqrt{3}}{2} \\implies 4 t^{2} - 3 < 0)", "true", LT_BARE},
+        {"an endpoint beyond the root", CK_UNSUPPORTED, "", "\\forall x, y, t \\in \\mathbb{R}\\ (ds^{2} = dx^{2} + dy^{2} \\land 0 < t < \\frac{\\sqrt{5}}{2} \\implies 4 t^{2} - 3 < 0)", "true", LT_BARE},
+        {"an inequality with a free index", CK_UNSUPPORTED, "", LT_PLANE "x > 0 \\implies V_{i} > 0)", "true", LT_BARE}
+    };
+    char message[512];
+    int before = failures;
+    for (size_t i = 0; i < sizeof rows / sizeof *rows; i++) {
+        const char *why;
+        CkAnswer answer = lt_tensor_fixture(rows[i].source, rows[i].answer, rows[i].rest, NULL, 0, &why);
+        int right = answer == rows[i].expected && strstr(why ? why : "", rows[i].why) != NULL;
+        snprintf(message, sizeof message, "%s: answer %d, %s", rows[i].name, (int)answer, why ? why : "");
+        check(right, message);
+    }
+    return failures != before;
+}
+#undef LT_CURVE
+#undef LT_SPEED
+#undef LT_QUARTIC
+#undef LT_T_AT
 #undef LT_POLAR
 #undef LT_SPHERE
 #undef LT_PLANE
@@ -274816,6 +274902,7 @@ static const Test tests[] = {
     {"checker/test_index_certificates", CHECKER_ONLY, IN_CHECKER(test_index_certificates)},
     {"checker/test_lt_tensor_certificates", CHECKER_ONLY, IN_CHECKER(test_lt_tensor_certificates)},
     {"checker/test_lt_tensor_envelope", CHECKER_ONLY, IN_CHECKER(test_lt_tensor_envelope)},
+    {"checker/test_lt_curve_certificates", CHECKER_ONLY, IN_CHECKER(test_lt_curve_certificates)},
     {"checker/test_infinite_models", CHECKER_ONLY, IN_CHECKER(test_infinite_models)},
     {"checker/test_infinite_parts", CHECKER_ONLY, IN_CHECKER(test_infinite_parts)},
     {"checker/test_limit_certificates", CHECKER_ONLY, IN_CHECKER(test_limit_certificates)},
@@ -275820,6 +275907,7 @@ static const Test tests[] = {
     {"sums_products_inequalities/test_quadratic_radical_inductions", WITH_ENGINE, IN_ENGINE(test_quadratic_radical_inductions)},
     {"tensor_calculus/test_index_identities", WITH_ENGINE, IN_ENGINE(test_index_identities)},
     {"tensor_calculus/test_coordinate_tensors_lt", WITH_ENGINE, IN_ENGINE(test_coordinate_tensors_lt)},
+    {"tensor_calculus/test_coordinate_curves_lt", WITH_ENGINE, IN_ENGINE(test_coordinate_curves_lt)},
     {"tensor_calculus/test_tensor_symmetries_and_scopes", WITH_ENGINE, IN_ENGINE(test_tensor_symmetries_and_scopes)},
     {"tensor_calculus/test_tensor_source_binding", WITH_ENGINE, IN_ENGINE(test_tensor_source_binding)},
     {"trigonometry/test_power_preimages", WITH_ENGINE, IN_ENGINE(test_power_preimages)},
