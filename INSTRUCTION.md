@@ -13715,6 +13715,90 @@ The blocks `book_fourier_coefficients`, `fourier_coefficient_engine`,
 `quaerens/tests/all.tex` use every construct; `tools/fuzz/fuzz_fourier.py` measures
 the family on random functions.
 
+### 5.71 Lie algebras given by equations (chapters 830–833)
+
+A concrete Lie algebra is a space of square matrices given by linear equations,
+with $[X,Y]=XY-YX$. A statement can ask for its dimension, its properties, or
+whether it is another algebra:
+
+~~~latex
+\operatorname{Simple}(\mathfrak{so}(5,\mathbb{C}))                                                                              % true
+\mathfrak{so}(4,\mathbb{R}) \cong_{\mathbb{R}} \mathfrak{su}(2) \oplus \mathfrak{su}(2)                                         % true
+\mathfrak{su}(2) \cong_{\mathbb{R}} \mathfrak{sl}(2,\mathbb{R})                                                                 % false
+\forall n \in \mathbb{N}\ (n \ge 3 \implies \operatorname{Simple}(\mathfrak{so}(n,\mathbb{C})))                                 % false: n = 4
+\forall n \in \mathbb{N}\ (\dim_{\mathbb{R}}(\{A \in \mathbb{R}^{n \times n} \mid A^{T} = -A\}) = \frac{n(n-1)}{2})             % true
+\operatorname{Solvable}(\{X \in \mathbb{R}^{3 \times 3} \mid \forall i,j \in \{1,2,3\}\ (i > j \implies X_{i,j} = 0)\})         % true
+\dim_{\mathbb{R}}(\mathfrak{su}(3))                                                                                             % 8
+~~~
+
+**Algebras.** A set `\{X \in K^{n \times n} \mid ...\}`, with $K$ equal to
+`\mathbb{R}` or `\mathbb{C}`, whose conditions are linear homogeneous equations
+joined by `\land`. They may use $X^{T}$, $X^{*}$, `\overline{X}`,
+`\operatorname{tr}(X)`, the entries $X_{i,j}$, written matrices (also in blocks,
+with `I_{k}` and `\operatorname{diag}`), `[X,A]`, and a rule on the entries
+`\forall i,j \in \{1,\ldots,n\}\ (i > j \implies X_{i,j} = 0)`. The letters
+`i`, `I` and `T` keep their meaning among matrices and cannot name a set's matrix.
+
+The names below are abbreviations of such sets, and nothing more: the program
+knows no dimension and no property of them. $J$ is
+$\begin{pmatrix}0&I_{n}\\-I_{n}&0\end{pmatrix}$ and $G=\operatorname{diag}(I_{p},-I_{q})$.
+
+| Name | Matrices |
+|---|---|
+| `\mathfrak{gl}(n,K)`, `\mathfrak{sl}(n,K)` | all; trace zero |
+| `\mathfrak{so}(n,K)`, `\mathfrak{so}(n)` | $X^{T}=-X$ (real when no field is written) |
+| `\mathfrak{so}(p,q)` | real, $X^{T}G+GX=0$ |
+| `\mathfrak{sp}(n,K)` | order $2n$, $X^{T}J+JX=0$ |
+| `\mathfrak{sp}(n)` | complex, order $2n$, $X^{*}=-X$ and $X^{T}J+JX=0$ |
+| `\mathfrak{u}(n)`, `\mathfrak{su}(n)` | complex, $X^{*}=-X$; and trace zero |
+| `\mathfrak{u}(p,q)`, `\mathfrak{su}(p,q)` | complex, $X^{*}G+GX=0$; and trace zero |
+| `\mathfrak{heis}` | real, order 3, strictly upper triangular |
+
+From these: `K^{n}` with all brackets zero, `\mathfrak{g} \oplus \mathfrak{h}`,
+`\mathfrak{g} \ltimes K^{n}` (matrices of order $n$ acting on columns; `\ltimes`
+binds tighter than `\oplus`), the center `Z(\mathfrak{g})`, the derived algebra
+`[\mathfrak{g},\mathfrak{g}]`, `\mathfrak{g}_{\mathbb{C}}` (the complexification of
+a real algebra) and `\mathfrak{g}_{\mathbb{R}}` (a complex algebra seen as real).
+A space of complex matrices is a complex algebra when it is closed under
+multiplication by $i$, and a real one otherwise.
+
+**Statements.** `\operatorname{Simple}`, `Semisimple`, `Reductive`, `Nilpotent`,
+`Solvable`, `Abelian` of an algebra; `\mathfrak{g} \cong_{K} \mathfrak{h}`,
+`\not\cong_{K}`; `=`, `\ne`, `\le` (or `\subseteq`) and `\trianglelefteq` (ideal)
+between algebras of matrices of the same order; comparisons of numbers made with
+`\dim_{K}(\mathfrak{g})` (without $K$, over the field of the algebra). They combine
+with the connectives, read from the left: when the first member settles `\land`,
+`\lor` or `\implies`, the second is not computed. One letter may be bound in
+front, `\forall n \in \mathbb{N}` or `\exists n \in \mathbb{N}`. The zero algebra
+is semisimple and not simple; an algebra of dimension one is not simple.
+
+**What is decided.** The equations give a basis and rational structure
+constants; center, series, rank and signature of the Killing form are then exact
+linear algebra. Semisimple means that the Killing form is nondegenerate (Cartan);
+reductive that the derived algebra is semisimple; simple that a semisimple algebra
+has a centroid (the linear $T$ with $T[x,y]=[x,Ty]$) that is a field. Two algebras
+are not isomorphic when one of these numbers differs, or the root systems do. They
+are isomorphic when their bases have the same brackets, or when they are reductive
+with centers of the same dimension and the same root system, over $\mathbb{C}$, or
+over $\mathbb{R}$ if both are compact, both split, or both complex algebras seen as
+real ones. For a statement about every $n$ the values $1,\dots,12$ are tried for a
+counterexample; comparisons of dimensions are proved for every $n$, because the
+dimension of a named algebra with one order, or of a set whose conditions only use
+$X$, $X^{T}$, $X^{*}$, `\overline{X}` with numerical coefficients and
+`\operatorname{tr}(X) = 0`, is a polynomial in the order of degree at most two.
+
+**Limits.** Matrices up to order 12 and algebras up to dimension 48. Properties and
+isomorphisms for every $n$ are not proved, only refuted. Two real forms with the
+same root system and the same invariants that are neither compact, split nor complex
+(`\mathfrak{su}(2,1)` and `\mathfrak{su}(1,2)`) get no answer; the same when no Cartan
+subalgebra with eigenvalues in $\frac{1}{2}\mathbb{Z}[i]$ is found, or when a complex
+space of matrices has no basis of real matrices.
+
+The certificate `lie-algebra` holds the statement, the value of $n$ that decides it,
+and for an isomorphism the two Cartan subalgebras with their root vectors. Chapters
+830–833 of `checker.c` build the algebras again from the equations and compute every
+rank, series, centroid and Cartan matrix on their own.
+
 ## 6. Exercises written in words
 
 The program reads no prose, in any language. An exercise from a book, a

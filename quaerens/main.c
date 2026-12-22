@@ -1368,6 +1368,11 @@
  *       del limite centrale, metodo delta, estremi del campione.
  *  428. Misure su un numero finito di insiemi: celle, misure infinite, e uno
  *       spazio o dei pesi di Farkas.
+ *  830. Algebre di Lie concrete: la lettura e le definizioni dei nomi.
+ *  831. Algebre di Lie concrete: basi, costanti di struttura, serie, forma di
+ *       Killing, centroide.
+ *  832. Algebre di Lie concrete: radici, matrice di Cartan, isomorfismi.
+ *  833. Algebre di Lie concrete: il verdetto, e le dimensioni per ogni n.
  *  418. La stimabilità come problema di analisi: un bersaglio è un polinomio?
  *  312. Controimmagini di semirette e separazione razionale.
  *  277. Il ponte dagli insiemi di soluzioni certificati ai "per ogni" e agli
@@ -325207,6 +325212,2242 @@ static Verdict prove_measures(const char *formula) {
 }
 
 /* =============================================================================
+ * 830. ALGEBRE DI LIE CONCRETE: LA LETTURA
+ * =============================================================================
+ *
+ * A che cosa serve. Un'algebra di Lie è uno spazio vettoriale con un prodotto
+ * [x,y] bilineare e alterno in cui vale l'identità di Jacobi. I libri la
+ * danno quasi sempre con delle equazioni: \mathfrak{su}(2) sono le matrici
+ * complesse 2x2 con X^{*} = -X e traccia zero, e [X,Y] = XY - YX. Le domande
+ * sono sempre le stesse: quanto è grande, è semplice, è risolubile, è la
+ * stessa algebra di un'altra?
+ *
+ *     \operatorname{Simple}(\mathfrak{so}(5,\mathbb{C}))
+ *     \mathfrak{so}(4,\mathbb{R}) \cong_{\mathbb{R}} \mathfrak{su}(2) \oplus \mathfrak{su}(2)
+ *     \forall n \in \mathbb{N}\ (\dim_{\mathbb{R}}(\mathfrak{su}(n)) = n^{2}-1)
+ *
+ * Il principio. Un nome è una definizione, non un fatto. li_names dice solo
+ * quali equazioni stanno dietro a ogni nome, scritte nella stessa notazione
+ * che può usare chi scrive un enunciato; la tabella non contiene né
+ * dimensioni né proprietà. Tutto il resto si calcola dalle equazioni (831)
+ * o segue da un teorema generale le cui ipotesi si controllano (832).
+ *
+ *   830. La lettura: l'albero dell'enunciato e le definizioni dei nomi.
+ *   831. Il calcolo: dalle equazioni a una base, dalla base alle costanti di
+ *        struttura, e da queste centro, serie, forma di Killing, centroide.
+ *   832. Le radici: sottoalgebra di Cartan, matrice di Cartan, isomorfismi.
+ *   833. Il verdetto: valutazione, dimensioni per ogni n, certificato, prova.
+ *
+ * L'albero (LiNode) serve a tutti: gli ordini delle matrici sono espressioni
+ * in n, e si valutano solo quando n ha un valore.
+ */
+
+#define LI_ORDER 12       /* ordine massimo delle matrici */
+#define LI_DIMENSION 48   /* dimensione massima di un'algebra sul suo campo */
+#define LI_DEPTH 60       /* annidamento massimo di un enunciato */
+
+/* Che cos'è un nodo. Le espressioni valgono un numero o una matrice, e fino a
+ * LI_EACH stanno dentro la definizione di un insieme oppure in un confronto. */
+typedef enum {
+    LI_NUMBER, LI_LETTER, LI_IMAGINARY, LI_IDENTITY, LI_LITERAL, LI_DIAGONAL, LI_TRANSPOSE, LI_ADJOINT, LI_CONJUGATE,
+    LI_TRACE, LI_ENTRY, LI_COMMUTATOR, LI_ADD, LI_SUBTRACT, LI_NEGATE, LI_MULTIPLY, LI_DIVIDE, LI_POWER, LI_DIM, LI_EACH,
+    LI_SET, LI_FLAT, LI_SUM, LI_SEMIDIRECT, LI_COMPLEXIFIED, LI_RESTRICTED, LI_CENTER, LI_BRACKET,
+    LI_COMPARE, LI_HAS, LI_ISOMORPHIC, LI_WITHIN, LI_NOT, LI_AND, LI_OR, LI_IMPLIES, LI_IFF
+} LiKind;
+
+/* Le proprietà di un'algebra che si possono chiedere, nell'ordine di li_properties. */
+typedef enum { LI_SIMPLE, LI_SEMISIMPLE, LI_REDUCTIVE, LI_NILPOTENT, LI_SOLVABLE, LI_ABELIAN, LI_PROPERTIES } LiProperty;
+static const char *const li_properties[LI_PROPERTIES] = {"Simple", "Semisimple", "Reductive", "Nilpotent", "Solvable", "Abelian"};
+
+/* Un nodo dell'enunciato: un numero, una matrice, un'algebra o una formula. */
+typedef struct LiNode LiNode;
+struct LiNode {
+    LiKind kind;
+    int field;            /* 'R' o 'C': il campo scritto (insiemi, K^{n}, \dim, \cong, 0 se manca) */
+    int relation;         /* LI_COMPARE: '=', '!', '<', '>', 'l' (<=), 'g' (>=); LI_WITHIN: '=', '!', 's' (sottoalgebra), 'i' (ideale);
+                             LI_HAS: la LiProperty */
+    int letter;           /* LI_LETTER: la lettera; LI_SET: quella delle matrici; LI_EACH: il primo indice */
+    int second;           /* LI_EACH: il secondo indice */
+    long long value;      /* LI_NUMBER */
+    int rows, cols;       /* LI_LITERAL e LI_DIAGONAL: celle */
+    LiNode *a, *b;        /* operandi; LI_SET: a l'ordine, b le condizioni (o NULL); LI_EACH: a la condizione sugli indici, b il corpo */
+    LiNode **cell;        /* LI_LITERAL, LI_DIAGONAL: le celle, riga per riga */
+    const char *from;     /* il pezzo di sorgente da cui viene, per la spiegazione */
+    int length;
+    const char *meaning;  /* la definizione di un nome, o NULL */
+    LiNode *argument;     /* 833c: l'ordine da cui la dimensione dipende come un polinomio, o NULL */
+};
+
+/* Le definizioni dei nomi, nella notazione degli insiemi. Gli argomenti sono
+ * ordini (n, p, q) o il campo K; la stessa parola con argomenti diversi è un
+ * altro nome. I gruppi corrispondenti sono quelli con e^{tX} nel gruppo per
+ * ogni t reale. */
+static const struct { const char *name, *arguments, *meaning; } li_names[] = {
+    {"gl", "nK", "\\{X \\in \\mathbb{K}^{n \\times n} \\mid X = X\\}"},
+    {"sl", "nK", "\\{X \\in \\mathbb{K}^{n \\times n} \\mid \\operatorname{tr}(X) = 0\\}"},
+    {"so", "nK", "\\{X \\in \\mathbb{K}^{n \\times n} \\mid X^{T} = -X\\}"},
+    {"so", "n", "\\{X \\in \\mathbb{R}^{n \\times n} \\mid X^{T} = -X\\}"},
+    {"so", "pq", "\\{X \\in \\mathbb{R}^{(p+q) \\times (p+q)} \\mid X^{T}\\operatorname{diag}(I_{p},-I_{q})+\\operatorname{diag}(I_{p},-I_{q})X = 0\\}"},
+    {"sp", "nK", "\\{X \\in \\mathbb{K}^{2n \\times 2n} \\mid X^{T}\\begin{pmatrix} 0 & I_{n} \\\\ -I_{n} & 0 \\end{pmatrix}+\\begin{pmatrix} 0 & I_{n} \\\\ -I_{n} & 0 \\end{pmatrix}X = 0\\}"},
+    {"sp", "n", "\\{X \\in \\mathbb{C}^{2n \\times 2n} \\mid X^{*} = -X \\land X^{T}\\begin{pmatrix} 0 & I_{n} \\\\ -I_{n} & 0 \\end{pmatrix}+\\begin{pmatrix} 0 & I_{n} \\\\ -I_{n} & 0 \\end{pmatrix}X = 0\\}"},
+    {"u", "n", "\\{X \\in \\mathbb{C}^{n \\times n} \\mid X^{*} = -X\\}"},
+    {"u", "nC", "\\{X \\in \\mathbb{C}^{n \\times n} \\mid X^{*} = -X\\}"},
+    {"u", "pq", "\\{X \\in \\mathbb{C}^{(p+q) \\times (p+q)} \\mid X^{*}\\operatorname{diag}(I_{p},-I_{q})+\\operatorname{diag}(I_{p},-I_{q})X = 0\\}"},
+    {"su", "n", "\\{X \\in \\mathbb{C}^{n \\times n} \\mid X^{*} = -X \\land \\operatorname{tr}(X) = 0\\}"},
+    {"su", "nC", "\\{X \\in \\mathbb{C}^{n \\times n} \\mid X^{*} = -X \\land \\operatorname{tr}(X) = 0\\}"},
+    {"su", "pq", "\\{X \\in \\mathbb{C}^{(p+q) \\times (p+q)} \\mid X^{*}\\operatorname{diag}(I_{p},-I_{q})+\\operatorname{diag}(I_{p},-I_{q})X = 0 \\land \\operatorname{tr}(X) = 0\\}"},
+    {"heis", "", "\\{X \\in \\mathbb{R}^{3 \\times 3} \\mid \\forall i,j \\in \\{1,\\ldots,3\\}\\ (i \\ge j \\implies X_{i,j} = 0)\\}"},
+};
+
+/* Lo stato della lettura. at è la posizione, why il primo errore. bound lega
+ * le lettere degli argomenti di un nome mentre se ne legge la definizione, e
+ * field è allora il campo K. quantified è la lettera di \forall n o \exists n
+ * in testa, 0 se non c'è. terms conta le algebre lette. */
+static struct {
+    const char *at, *why;
+    LiNode *bound[128];
+    int field, quantified, depth, terms;
+} li;
+
+static LiNode *li_expression(void);
+static LiNode *li_algebra(void);
+static LiNode *li_formula(int level);
+
+/* Annota il primo errore di lettura. Ritorna NULL, per chi deve un nodo. */
+static LiNode *li_error(const char *why) { if (!li.why) li.why = why; return NULL; }
+
+/* Salta gli spazi, anche quelli scritti come comandi, e \left, \right, che non
+ * cambiano il senso della parentesi che segue. */
+static void li_space(void) {
+    static const char *const blank[] = {"\\displaystyle", "\\left", "\\right", "\\quad", "\\qquad"};
+    for (;;) {
+        while (isspace((unsigned char)*li.at)) li.at++;
+        if (li.at[0] == '\\' && li.at[1] && strchr(" ,;:!\n", li.at[1])) { li.at += 2; continue; }
+        size_t k = 0;
+        for (; k < sizeof blank / sizeof *blank; k++) {
+            size_t n = strlen(blank[k]);
+            if (!strncmp(li.at, blank[k], n) && !isalpha((unsigned char)li.at[n])) { li.at += n; break; }
+        }
+        if (k == sizeof blank / sizeof *blank) return;
+    }
+}
+
+/* 1 se il testo continua con word; allora la salta. Un comando finisce dove
+ * finiscono le sue lettere: \in non è l'inizio di \int. */
+static int li_take(const char *word) {
+    li_space();
+    size_t n = strlen(word);
+    if (strncmp(li.at, word, n) || (word[0] == '\\' && isalpha((unsigned char)word[n - 1]) && isalpha((unsigned char)li.at[n]))) return 0;
+    li.at += n;
+    return 1;
+}
+
+/* Come li_take(), ma senza avanzare. */
+static int li_ahead(const char *word) {
+    const char *start = li.at;
+    int found = li_take(word);
+    li.at = start;
+    return found;
+}
+
+static int li_expect(const char *word) {
+    if (li_take(word)) return 1;
+    li_error("a statement about Lie algebras is not written as section 5.71 says");
+    return 0;
+}
+
+/* Un nodo nuovo, nell'arena. from è l'inizio del suo testo. */
+static LiNode *li_node(LiKind kind, LiNode *a, LiNode *b, const char *from) {
+    LiNode *n = li.why ? NULL : arena_alloc(sizeof *n);
+    if (!n) return li_error("not enough memory for the statement" RESOURCE_LIMIT(RESOURCE_MEMORY));
+    *n = (LiNode){.kind = kind, .a = a, .b = b, .from = from, .length = (int)(li.at - from)};
+    /* La lettura può essere già oltre gli spazi che seguono: non fanno parte del testo. */
+    while (n->length && isspace((unsigned char)from[n->length - 1])) n->length--;
+    return n;
+}
+
+/* 1 se letter può essere una lettera legata: i, I e T hanno già un significato
+ * tra le matrici (unità immaginaria, identità, trasposta). */
+static int li_free_letter(int letter) { return isalpha((unsigned char)letter) && letter != 'i' && letter != 'I' && letter != 'T'; }
+
+/* Legge \mathbb{R} o \mathbb{C}, o \mathbb{K} dentro una definizione: il campo, o 0. */
+static int li_field(void) {
+    if (li_take("\\mathbb{R}")) return 'R';
+    if (li_take("\\mathbb{C}")) return 'C';
+    return li.field && li_take("\\mathbb{K}") ? li.field : 0;
+}
+
+/* Legge un intero scritto in cifre. */
+static LiNode *li_number(void) {
+    li_space();
+    const char *from = li.at;
+    long long v = 0;
+    if (!isdigit((unsigned char)*li.at)) return li_error("a number was expected in a statement about Lie algebras");
+    while (isdigit((unsigned char)*li.at)) if (!decimal_append_digit(&v, *li.at++ - '0')) return li_error("a number is too large" RESOURCE_LIMIT(RESOURCE_WIDTH));
+    LiNode *n = li_node(LI_NUMBER, NULL, NULL, from);
+    if (n) n->value = v;
+    return n;
+}
+
+/* Legge un argomento tra graffe, oppure una sola cifra o lettera. */
+static LiNode *li_argument(void) {
+    if (!li_take("{")) {
+        li_space();
+        if (isdigit((unsigned char)*li.at)) {
+            LiNode *n = li_node(LI_NUMBER, NULL, NULL, li.at);
+            if (n) n->value = *li.at++ - '0';
+            return n;
+        }
+        const char *from = li.at;
+        if (!isalpha((unsigned char)*li.at)) return li_error("an argument in braces was expected");
+        int letter = *li.at++;
+        if (li.bound[letter]) return li.bound[letter];
+        LiNode *n = li_node(LI_LETTER, NULL, NULL, from);
+        if (n) n->letter = letter;
+        return n;
+    }
+    LiNode *n = li_expression();
+    return li_expect("}") ? n : NULL;
+}
+
+/* Legge le celle di una matrice: rows righe separate da \\, cols colonne
+ * separate da &, fino a \end{pmatrix}; o, con una riga sola, gli argomenti di
+ * \operatorname{diag}(...). */
+static LiNode *li_cells(LiKind kind, const char *from) {
+    LiNode *cell[LI_ORDER * LI_ORDER];
+    int count = 0, cols = 0, width = 0, rows = 1;
+    for (;;) {
+        if (count == LI_ORDER * LI_ORDER) return li_error("the matrix is too large" RESOURCE_LIMIT(RESOURCE_SIZE));
+        cell[count++] = li_expression();
+        width++;
+        if (li.why) return NULL;
+        if (li_take(kind == LI_LITERAL ? "&" : ",")) continue;
+        if (cols && width != cols) return li_error("the rows of a matrix have different lengths");
+        cols = width;
+        width = 0;
+        if (kind == LI_LITERAL && li_take("\\\\") && !li_ahead("\\end{pmatrix}")) { rows++; continue; }
+        if (!li_expect(kind == LI_LITERAL ? "\\end{pmatrix}" : ")")) return NULL;
+        break;
+    }
+    LiNode *n = li_node(kind, NULL, NULL, from);
+    if (!n || !(n->cell = arena_alloc(sizeof *n->cell * (size_t)count))) return li_error("not enough memory for the statement" RESOURCE_LIMIT(RESOURCE_MEMORY));
+    memcpy(n->cell, cell, sizeof *cell * (size_t)count);
+    n->rows = rows;
+    n->cols = cols;
+    return n;
+}
+
+/* 1 se il testo continua con un'algebra: serve a distinguere [g,h], Z(g) e
+ * (g \oplus h) da un'espressione. */
+static int li_algebra_ahead(void) {
+    const char *start = li.at;
+    while (li_take("(") || li_take("[") || li_take("Z(")) {}
+    int found = li_ahead("\\mathfrak{") || li_ahead("\\{") ||
+                ((li_take("\\mathbb{R}") || li_take("\\mathbb{C}")) && li_ahead("^"));
+    li.at = start;
+    return found;
+}
+
+/* Un elemento indivisibile di un'espressione. */
+static LiNode *li_primary(void) {
+    li_space();
+    const char *from = li.at;
+    LiNode *n, *m;
+    if (isdigit((unsigned char)*li.at)) return li_number();
+    if (li_take("\\frac")) { n = li_argument(); m = li_argument(); return li_node(LI_DIVIDE, n, m, from); }
+    if (li_take("\\begin{pmatrix}")) return li_cells(LI_LITERAL, from);
+    if (li_take("\\operatorname{diag}")) return li_expect("(") ? li_cells(LI_DIAGONAL, from) : NULL;
+    if (li_take("\\operatorname{tr}")) { n = li_primary(); return li_node(LI_TRACE, n, NULL, from); }
+    if (li_take("\\overline")) { n = li_argument(); return li_node(LI_CONJUGATE, n, NULL, from); }
+    if (li_take("\\dim") || li_take("\\operatorname{dim}")) {
+        int field = 0;
+        if (li_take("_")) {
+            int braces = li_take("{");
+            if (!(field = li_field()) || (braces && !li_expect("}"))) return li_error("a dimension needs its field, as in \\dim_{\\mathbb{R}}");
+        }
+        if (!li_expect("(")) return NULL;
+        n = li_algebra();
+        if (!li_expect(")")) return NULL;
+        if ((n = li_node(LI_DIM, n, NULL, from))) n->field = field;
+        return n;
+    }
+    if (li_take("(")) { n = li_expression(); return li_expect(")") ? n : NULL; }
+    if (li_take("[")) { n = li_expression(); if (!li_expect(",")) return NULL; m = li_expression(); return li_expect("]") ? li_node(LI_COMMUTATOR, n, m, from) : NULL; }
+    if (*li.at == 'I') {
+        li.at++;
+        n = li_take("_") ? li_argument() : NULL;
+        return li_node(LI_IDENTITY, n, NULL, from);
+    }
+    if (!isalpha((unsigned char)*li.at)) return li_error("an expression was expected in a statement about Lie algebras");
+    int letter = *li.at++;
+    if (li.bound[letter]) return li.bound[letter];
+    if ((n = li_node(letter == 'i' ? LI_IMAGINARY : LI_LETTER, NULL, NULL, from))) n->letter = letter;
+    return n;
+}
+
+/* Un elemento con i suoi esponenti e indici: X^{T}, X^{*}, X^{2}, X_{i,j}. */
+static LiNode *li_factor(void) {
+    LiNode *n = li_primary();
+    while (!li.why) {
+        const char *from = n->from;
+        if (li_take("^")) {
+            const char *start = li.at;
+            int braces = li_take("{"), star = li_take("*"), turn = !star && (li_take("T") || li_take("\\top"));
+            if ((star || turn) && (!braces || li_take("}"))) { n = li_node(star ? LI_ADJOINT : LI_TRANSPOSE, n, NULL, from); continue; }
+            li.at = start;
+            LiNode *power = li_argument();
+            n = li_node(LI_POWER, n, power, from);
+        } else if (n->kind == LI_LETTER && li_take("_")) {
+            if (!li_expect("{")) return NULL;
+            LiNode *row = li_factor(), *col;
+            li_take(",");
+            col = li_factor();
+            if (!li_expect("}")) return NULL;
+            LiNode *place = li_node(LI_ENTRY, row, col, from);
+            if (place) place->letter = n->letter;
+            n = place;
+        } else break;
+    }
+    return li.why ? NULL : n;
+}
+
+/* 1 se il testo continua con un altro fattore dello stesso prodotto. */
+static int li_factor_ahead(void) {
+    li_space();
+    if (isalnum((unsigned char)*li.at) || *li.at == '(' || *li.at == '[') return 1;
+    static const char *const start[] = {"\\frac", "\\begin{pmatrix}", "\\operatorname{diag}", "\\operatorname{tr}", "\\operatorname{dim}", "\\overline", "\\dim"};
+    for (size_t k = 0; k < sizeof start / sizeof *start; k++) if (li_ahead(start[k])) return 1;
+    return 0;
+}
+
+static LiNode *li_product(void) {
+    li_space();
+    const char *from = li.at;
+    if (li_take("-")) { LiNode *n = li_product(); return li_node(LI_NEGATE, n, NULL, from); }
+    LiNode *n = li_factor();
+    while (!li.why) {
+        if (li_take("\\cdot") || li_factor_ahead()) { LiNode *m = li_factor(); n = li_node(LI_MULTIPLY, n, m, from); }
+        else break;
+    }
+    return li.why ? NULL : n;
+}
+
+/* Una somma di prodotti: un numero, o una matrice. */
+static LiNode *li_expression(void) {
+    li_space();
+    const char *from = li.at;
+    if (++li.depth > LI_DEPTH) return li_error("the statement is nested too deeply" RESOURCE_LIMIT(RESOURCE_DEPTH));
+    LiNode *n = li_product();
+    while (!li.why) {
+        int minus = li_ahead("-");
+        if (!li_take("+") && !li_take("-")) break;
+        LiNode *m = li_product();
+        n = li_node(minus ? LI_SUBTRACT : LI_ADD, n, m, from);
+    }
+    li.depth--;
+    return li.why ? NULL : n;
+}
+
+/* La definizione di un nome: legge gli argomenti e poi il testo di li_names. */
+static LiNode *li_name(const char *from) {
+    char name[8], signature[4] = "";
+    LiNode *argument[2] = {NULL, NULL};
+    int length = 0, count = 0, field = 0;
+    while (isalpha((unsigned char)*li.at) && length < 7) name[length++] = *li.at++;
+    name[length] = 0;
+    if (!li_expect("}")) return NULL;
+    if (li_take("(")) {
+        do {
+            int k = li_field();
+            if (k) { field = k; break; }
+            if (count == 2) return li_error("too many arguments after the name of a Lie algebra");
+            argument[count++] = li_expression();
+        } while (!li.why && li_take(","));
+        if (!li_expect(")")) return NULL;
+    }
+    snprintf(signature, sizeof signature, "%s%s", count == 2 ? "pq" : count ? "n" : "", field ? "K" : "");
+    size_t k = 0;
+    while (k < sizeof li_names / sizeof *li_names) {
+        const char *want = li_names[k].arguments;
+        if (!strcmp(li_names[k].name, name) && (!strcmp(want, signature) || (field == 'C' && !strcmp(want, "nC") && !strcmp(signature, "nK")))) break;
+        k++;
+    }
+    if (k == sizeof li_names / sizeof *li_names) return li_error("a Lie algebra with an unknown name, or with other arguments");
+
+    /* Le lettere degli argomenti valgono solo dentro la definizione. */
+    const char *after = li.at;
+    int outer = li.field;
+    li.field = field;
+    li.bound['n'] = li.bound['p'] = argument[0];
+    li.bound['q'] = argument[1];
+    li.at = li_names[k].meaning;
+    LiNode *n = li_algebra();
+    li.bound['n'] = li.bound['p'] = li.bound['q'] = NULL;
+    li.field = outer;
+    li.at = after;
+    if (!n || li.why) return NULL;
+    n->from = from;
+    n->length = (int)(after - from);
+    n->meaning = li_names[k].meaning;
+    n->argument = count == 1 ? argument[0] : NULL;
+    return n;
+}
+
+/* 1 se e è una combinazione della matrice letter e delle sue X^{T}, X^{*},
+ * \overline{X}, con coefficienti numerici. */
+static int li_plain(const LiNode *e, int letter) {
+    switch (e->kind) {
+    case LI_NUMBER: case LI_IMAGINARY: return 1;
+    case LI_LETTER: return e->letter == letter;
+    case LI_NEGATE: case LI_TRANSPOSE: case LI_ADJOINT: case LI_CONJUGATE: return li_plain(e->a, letter);
+    case LI_ADD: case LI_SUBTRACT: case LI_MULTIPLY: case LI_DIVIDE: return li_plain(e->a, letter) && li_plain(e->b, letter);
+    default: return 0;
+    }
+}
+
+/* 833c. 1 se le condizioni e trattano allo stesso modo tutte le posizioni:
+ * equazioni tra combinazioni come sopra, e \operatorname{tr}(X) = 0. */
+static int li_uniform(const LiNode *e, int letter) {
+    if (!e) return 1;
+    if (e->kind == LI_AND) return li_uniform(e->a, letter) && li_uniform(e->b, letter);
+    if (e->kind != LI_COMPARE || e->relation != '=') return 0;
+    if (e->a->kind == LI_TRACE) return e->a->a->kind == LI_LETTER && e->a->a->letter == letter && e->b->kind == LI_NUMBER && !e->b->value;
+    return li_plain(e->a, letter) && li_plain(e->b, letter);
+}
+
+/* Un'algebra senza somme: un nome, un insieme, K^{n}, Z(g), [g,h], (g). */
+static LiNode *li_algebra_primary(void) {
+    li_space();
+    const char *from = li.at;
+    LiNode *n = NULL, *m;
+    int field;
+    li.terms++;
+    if (li_take("\\mathfrak{")) n = li_name(from);
+    else if (li_take("Z(")) { n = li_algebra(); if (li_expect(")")) n = li_node(LI_CENTER, n, NULL, from); }
+    else if (li_take("[")) { n = li_algebra(); if (li_expect(",") && (m = li_algebra()) && li_expect("]")) n = li_node(LI_BRACKET, n, m, from); }
+    else if (li_take("(")) { n = li_algebra(); if (!li_expect(")")) return NULL; }
+    else if (li_take("\\{")) {
+        li_space();
+        int letter = *li.at;
+        if (!li_free_letter(letter) || li.bound[letter] || letter == li.quantified) return li_error("the matrices of a set need a letter of their own");
+        li.at++;
+        if (!li_expect("\\in") || !(field = li_field()) || !li_expect("^") || !li_expect("{")) return li_error("a set of matrices is written \\{X \\in \\mathbb{C}^{n \\times n} \\mid ...\\}");
+        LiNode *order = li_factor_ahead() ? li_product() : NULL, *other = li_expect("\\times") ? li_product() : NULL;
+        if (!order || !other || !li_expect("}")) return NULL;
+        /* L'ordine si legge due volte: deve essere la stessa espressione. */
+        if (order->length != other->length || strncmp(order->from, other->from, (size_t)order->length)) return li_error("a Lie algebra of matrices needs square matrices");
+        LiNode *condition = li_take("\\mid") ? li_formula(0) : NULL;
+        if (li.why || !li_expect("\\}")) return NULL;
+        if ((n = li_node(LI_SET, order, condition, from))) {
+            n->field = field;
+            n->letter = letter;
+            n->argument = li_uniform(condition, letter) ? order : NULL;
+        }
+    } else if ((field = li_field())) {
+        if (!li_expect("^")) return NULL;
+        LiNode *dimension = li_argument();
+        if ((n = li_node(LI_FLAT, dimension, NULL, from))) n->field = field;
+    } else return li_error("a Lie algebra was expected");
+
+    /* g_{\mathbb{C}} e g_{\mathbb{R}}. */
+    while (!li.why && li_take("_")) {
+        int braces = li_take("{");
+        if (!(field = li_field()) || (braces && !li_expect("}"))) return li_error("after a Lie algebra the index is \\mathbb{C} or \\mathbb{R}");
+        n = li_node(field == 'C' ? LI_COMPLEXIFIED : LI_RESTRICTED, n, NULL, from);
+    }
+    return li.why ? NULL : n;
+}
+
+/* Un'algebra: somme dirette, e prodotti semidiretti g \ltimes K^{n} con
+ * l'azione delle matrici di g sulle colonne. */
+static LiNode *li_algebra(void) {
+    li_space();
+    const char *from = li.at;
+    if (++li.depth > LI_DEPTH) return li_error("the statement is nested too deeply" RESOURCE_LIMIT(RESOURCE_DEPTH));
+    LiNode *n = li_algebra_primary();
+    while (!li.why) {
+        if (li_take("\\oplus")) {
+            LiNode *m = li_algebra_primary();
+            if (li_take("\\ltimes")) { LiNode *v = li_algebra_primary(); m = li_node(LI_SEMIDIRECT, m, v, from); }
+            n = li_node(LI_SUM, n, m, from);
+        } else if (li_take("\\ltimes")) { LiNode *m = li_algebra_primary(); n = li_node(LI_SEMIDIRECT, n, m, from); }
+        else break;
+    }
+    li.depth--;
+    return li.why ? NULL : n;
+}
+
+/* Un confronto, una proprietà o una formula tra parentesi. */
+static LiNode *li_atom(void) {
+    li_space();
+    const char *from = li.at;
+    LiNode *n, *m;
+    if (li_take("\\lnot") || li_take("\\neg")) { n = li_atom(); return li_node(LI_NOT, n, NULL, from); }
+
+    /* \forall i,j \in \{1,\ldots,n\}\ (i \ge j \implies X_{i,j} = 0), solo
+     * dentro la definizione di un insieme. */
+    if (li_take("\\forall")) {
+        li_space();
+        int first = *li.at++;
+        if (!isalpha((unsigned char)first) || !li_expect(",")) return li_error("a quantifier over indices has two letters");
+        li_space();
+        int second = *li.at++;
+        if (!isalpha((unsigned char)second) || second == first || strchr("IT", first) || strchr("IT", second) || !li_expect("\\in") || !li_expect("\\{") || !li_expect("1")) return li_error("a quantifier over indices is written \\forall i,j \\in \\{1,\\ldots,n\\}");
+        /* L'insieme è \{1,\ldots,n\} oppure l'elenco \{1,2,3\}. */
+        n = NULL;
+        for (long long last = 1; !li.why && !li_take("\\}"); last++) {
+            int skipped = li_take(",") && li_take("\\ldots") && li_take(",");
+            n = skipped ? li_expression() : li_number();
+            if (!li.why && !skipped && n->value != last + 1) return li_error("the indices are the integers from one to n");
+            if (skipped) { if (!li_expect("\\}")) return NULL; break; }
+        }
+        if (!li.why && !n) return li_error("the indices are the integers from one to n");
+        /* Legata, la lettera i è un indice e non l'unità immaginaria. */
+        LiNode *outer[2] = {li.bound[first], li.bound[second]}, *index[2];
+        for (int k = 0; k < 2; k++) if ((index[k] = li_node(LI_LETTER, NULL, NULL, li.at))) index[k]->letter = k ? second : first;
+        if (li.why) return NULL;
+        li.bound[first] = index[0];
+        li.bound[second] = index[1];
+        m = li_atom();
+        li.bound[first] = outer[0];
+        li.bound[second] = outer[1];
+        if ((n = li_node(LI_EACH, n, m, from))) { n->letter = first; n->second = second; }
+        return n;
+    }
+    for (int k = 0; k < LI_PROPERTIES; k++) {
+        const char *start = li.at;
+        if (!li_take("\\operatorname{") || !li_take(li_properties[k]) || !li_take("}") || !li_take("(")) { li.at = start; continue; }
+        n = li_algebra();
+        if (!li_expect(")")) return NULL;
+        if ((n = li_node(LI_HAS, n, NULL, from))) n->relation = k;
+        return n;
+    }
+
+    /* Una parentesi può aprire una formula o un'espressione: si prova la
+     * formula, che deve chiudersi, e poi l'altra lettura. */
+    if (li_ahead("(")) {
+        int depth = li.depth;
+        li_take("(");
+        n = li_formula(0);
+        if (!li.why && li_take(")") && !li_factor_ahead() && !li_ahead("+") && !li_ahead("-") && !li_ahead("^") && !li_ahead("=") && !li_ahead("\\cong") && !li_ahead("_")) return n;
+        li.at = from;
+        li.why = NULL;
+        li.depth = depth;
+    }
+    if (li_algebra_ahead()) {
+        n = li_algebra();
+        int negated = li_take("\\not"), field = 0;
+        if (li_take("\\cong") || (!negated && (negated = li_take("\\ncong")))) {
+            if (li_take("_")) {
+                int braces = li_take("{");
+                if (!(field = li_field()) || (braces && !li_expect("}"))) return li_error("an isomorphism of Lie algebras is over \\mathbb{R} or over \\mathbb{C}");
+            }
+            m = li_algebra();
+            if ((n = li_node(LI_ISOMORPHIC, n, m, from))) n->field = field;
+        } else {
+            int relation = li_take("\\trianglelefteq") ? 'i' : li_take("\\subseteq") || li_take("\\le") || li_take("\\leq") ? 's' : li_take("\\ne") || li_take("\\neq") ? '!' : li_take("=") ? '=' : 0;
+            if (!relation) return li_error("two Lie algebras are compared by \\cong, =, \\le, \\subseteq or \\trianglelefteq");
+            m = li_algebra();
+            if ((n = li_node(LI_WITHIN, n, m, from))) n->relation = relation;
+        }
+        return negated ? li_node(LI_NOT, n, NULL, from) : n;
+    }
+    n = li_expression();
+    int relation = li_take("\\ge") || li_take("\\geq") ? 'g' : li_take("\\le") || li_take("\\leq") ? 'l' : li_take("\\ne") || li_take("\\neq") ? '!' :
+                   li_take("<") ? '<' : li_take(">") ? '>' : li_take("=") ? '=' : 0;
+    if (!relation) return li_error("a comparison was expected in a statement about Lie algebras");
+    m = li_expression();
+    if ((n = li_node(LI_COMPARE, n, m, from))) n->relation = relation;
+    return n;
+}
+
+/* Una formula: level 0 è \iff, 1 \implies, 2 \lor, 3 \land. */
+static LiNode *li_formula(int level) {
+    static const char *const word[] = {"\\iff", "\\implies", "\\lor", "\\land"};
+    static const LiKind kind[] = {LI_IFF, LI_IMPLIES, LI_OR, LI_AND};
+    li_space();
+    const char *from = li.at;
+    if (level == 4) return li_atom();
+    if (++li.depth > LI_DEPTH) return li_error("the statement is nested too deeply" RESOURCE_LIMIT(RESOURCE_DEPTH));
+    LiNode *n = li_formula(level + 1);
+    while (!li.why && li_take(word[level])) {
+        LiNode *m = li_formula(level == 1 ? 1 : level + 1);
+        n = li_node(kind[level], n, m, from);
+    }
+    li.depth--;
+    return li.why ? NULL : n;
+}
+
+/* Un enunciato, o una richiesta (un'espressione sola: *request vale 1). Ritorna
+ * NULL con li.why se il testo non è della forma di questo capitolo.
+ * *exists vale 1 se la lettera in testa è legata da \exists. */
+static LiNode *li_read(const char *text, int *exists, int *request) {
+    memset(&li, 0, sizeof li);
+    li.at = text;
+    *request = *exists = 0;
+    if (li_take("\\forall") || (*exists = li_take("\\exists"))) {
+        li_space();
+        li.quantified = *li.at++;
+        if (!li_free_letter(li.quantified) || !li_take("\\in") || !li_take("\\mathbb{N}") || li_ahead("_")) return li_error("a statement about Lie algebras binds one order, as in \\forall n \\in \\mathbb{N}");
+    }
+    const char *start = li.at;
+    LiNode *n = li_formula(0);
+    li_space();
+    if (n && !*li.at) return n;
+    if (!li.quantified) {
+        const char *why = li.why;
+        li.at = start;
+        li.why = NULL;
+        li.depth = 0;
+        n = li_expression();
+        li_space();
+        if (n && !*li.at) { *request = 1; return n; }
+        li.why = why;
+    }
+    return li_error("text that is not part of a statement about Lie algebras");
+}
+
+/* 1 se il testo è un enunciato di questo capitolo: nomina un'algebra di
+ * li_names o una proprietà di li_properties, e si lascia leggere tutto. Le
+ * stesse parole possono servire altrove, per esempio Simple per i gruppi. 2
+ * se si legge ma parla soltanto di spazi di matrici: \dim è anche di altri
+ * capitoli, e questo viene dopo di loro. */
+static int li_ours(const char *text) {
+    static const char open[] = "\\operatorname{";
+    int marked = 0, exists, request;
+    for (const char *s = text; !marked && (s = strstr(s, "\\mathfrak{")); s += 10)
+        for (size_t k = 0; k < sizeof li_names / sizeof *li_names; k++) {
+            size_t n = strlen(li_names[k].name);
+            marked |= !strncmp(s + 10, li_names[k].name, n) && s[10 + n] == '}';
+        }
+    for (const char *s = text; !marked && (s = strstr(s, open)); s += sizeof open - 1)
+        for (int k = 0; k < LI_PROPERTIES; k++) {
+            size_t n = strlen(li_properties[k]);
+            marked |= !strncmp(s + sizeof open - 1, li_properties[k], n) && s[sizeof open - 1 + n] == '}';
+        }
+    if (!marked && !strstr(text, "\\times")) return 0;
+    size_t mark = arena_used;
+    int read = li_read(text, &exists, &request) && li.terms;
+    arena_used = mark;
+    failure = NULL;
+    return !read ? 0 : marked ? 1 : 2;
+}
+
+/* =============================================================================
+ * 831. ALGEBRE DI LIE CONCRETE: IL CALCOLO
+ * =============================================================================
+ *
+ * 831a. DALLE EQUAZIONI A UNA BASE. Le condizioni di un insieme di matrici
+ * sono equazioni lineari nelle parti reali e immaginarie delle voci: X^{*} e
+ * \overline{X} cambiano il segno delle parti immaginarie, e così diventano
+ * lineari anche loro. Se ne prende la base ridotta a gradini, che è una sola
+ * per ogni spazio: il motore e il verificatore arrivano per strade diverse
+ * agli stessi vettori, e i numeri del certificato significano la stessa cosa.
+ *
+ * 831b. IL CAMPO. Lo spazio delle soluzioni è reale. È complesso quando la
+ * moltiplicazione per i lo lascia fermo; allora, se le sue equazioni sono a
+ * coefficienti reali, ha una base di matrici reali, e si lavora con quella.
+ *
+ * 831c. LE COSTANTI DI STRUTTURA. [x_i,x_j] = \sum_k c_{ij}^k x_k. Se un
+ * prodotto esce dallo spazio l'insieme non è un'algebra di Lie. Da qui in poi
+ * le matrici non servono più: tutto è algebra lineare sui numeri c, che sono
+ * razionali. Dimensioni di centro e serie derivata, rango della forma di
+ * Killing e dimensione del centroide non cambiano passando da Q a R o a C,
+ * perché sono dimensioni di soluzioni di sistemi lineari a coefficienti in Q.
+ *
+ * 831d. LE PROPRIETÀ. Per il criterio di Cartan un'algebra su un campo di
+ * caratteristica zero è semisemplice se e solo se la sua forma di Killing
+ * \kappa(x,y) = \operatorname{tr}(\operatorname{ad}_x\operatorname{ad}_y) non
+ * è degenere. È riduttiva se e solo se [g,g] è semisemplice.
+ *
+ * 831e. IL CENTROIDE. Sono le applicazioni lineari T con T[x,y] = [x,Ty].
+ * Un'algebra semisemplice è somma di r ideali semplici, e T li conserva: su
+ * ognuno il centroide è un campo finito sul campo di base, per il lemma di
+ * Schur. Su C il campo è C, quindi la dimensione del centroide è r. Su R il
+ * campo è R o C: con dimensione 1 l'algebra è semplice; con dimensione 2 il
+ * centroide è R[T], con T^2 = aT+b, ed è un campo (l'algebra è semplice, ed è
+ * un'algebra complessa vista come reale) se a^2+4b < 0, altrimenti è R x R;
+ * con dimensione maggiore gli ideali sono almeno due.
+ */
+
+/* Uno spazio di vettori di Q(i)^width, con la base ridotta a gradini. Dopo
+ * li_space_sort() le righe sono in ordine di pivot, e la base è l'unica con
+ * questa forma. */
+typedef struct {
+    int width, rank;
+    Num **row;    /* rank righe di width numeri, con 1 nel pivot e 0 nei pivot delle altre */
+    int *pivot;
+} LiSpace;
+
+/* Un'algebra di Lie calcolata. */
+typedef struct {
+    int complex;     /* 1 se il campo è C, 0 se è R */
+    int dim;         /* sul suo campo */
+    Frac *constant;  /* c_{ij}^k in constant[(i dim + j) dim + k] */
+    int order;       /* ordine delle matrici, 0 se l'algebra non è di matrici */
+    LiSpace matrix;  /* le matrici della base: order^2 parti reali e order^2 immaginarie */
+    int turned;      /* 1 se è un'algebra complessa vista come reale */
+} LiAlgebra;
+
+/* Un valore che dipende linearmente dalle voci della matrice cercata. */
+typedef struct {
+    int rows, cols;  /* 0, 0: un multiplo dell'identità di ordine non scritto (I), un numero se unit è 0 */
+    int unit;
+    Num *at;         /* per ogni voce il termine noto e i coefficienti delle vars incognite */
+} LiValue;
+
+/* Il calcolo in corso: il valore di n, l'insieme che si sta leggendo e il
+ * primo motivo per cui il calcolo si è fermato. */
+static struct {
+    long long n;
+    int base;                 /* 833c: si dimostra per ogni n \ge base */
+    int letter, field, order, vars, index[128];
+    const LiNode *replaced;   /* 833c: l'argomento di un nome che vale block invece del suo valore */
+    long long block;
+    const char *why;
+} lie;
+
+static int li_stop(const char *why) { if (!lie.why) lie.why = why; return 0; }
+
+/* Come li_stop(), per chi risponde 1, 0 o -1. */
+static int li_unknown(const char *why) { li_stop(why); return -1; }
+
+/* Memoria azzerata dall'arena. */
+static void *li_memory(size_t count, size_t unit) {
+    void *p = lie.why || failure ? NULL : arena_alloc(count * unit + 1);
+    if (!p) { li_stop("not enough memory for the Lie algebras" RESOURCE_LIMIT(RESOURCE_MEMORY)); return NULL; }
+    return memset(p, 0, count * unit);
+}
+
+/* count numeri uguali a zero. */
+static Num *li_zeros(size_t count) {
+    Num *v = li_memory(count, sizeof *v);
+    for (size_t k = 0; v && k < count; k++) v[k] = num_int(0);
+    return v;
+}
+
+static int li_space_new(LiSpace *s, int width) {
+    s->width = width;
+    s->rank = 0;
+    s->row = li_memory((size_t)width + 1, sizeof *s->row);
+    s->pivot = li_memory((size_t)width + 1, sizeof *s->pivot);
+    return s->row && s->pivot;
+}
+
+/* y += f x, saltando gli zeri di x. */
+static void li_accumulate(Num *y, Num f, const Num *x, int width) {
+    if (num_is_zero(f)) return;
+    for (int k = 0; k < width; k++) if (!num_is_zero(x[k])) y[k] = num_add(y[k], num_mul(f, x[k]));
+}
+
+/* Toglie da v la sua parte nello spazio: v diventa zero se e solo se vi stava. */
+static void li_space_reduce(const LiSpace *s, Num *v) {
+    for (int r = 0; r < s->rank; r++) li_accumulate(v, num_neg(v[s->pivot[r]]), s->row[r], s->width);
+}
+
+/* Aggiunge v, di cui diventa proprietario. Ritorna 1 se era indipendente. */
+static int li_space_add(LiSpace *s, Num *v) {
+    if (lie.why || !v) return 0;
+    li_space_reduce(s, v);
+    int p = 0;
+    while (p < s->width && num_is_zero(v[p])) p++;
+    if (p == s->width || failure) return 0;
+    Num inverse = num_inv(v[p]);
+    for (int k = p; k < s->width; k++) if (!num_is_zero(v[k])) v[k] = num_mul(v[k], inverse);
+    for (int r = 0; r < s->rank; r++) li_accumulate(s->row[r], num_neg(s->row[r][p]), v, s->width);
+    /* Al suo posto, in ordine di pivot. */
+    int at = s->rank++;
+    for (; at && s->pivot[at - 1] > p; at--) { s->row[at] = s->row[at - 1]; s->pivot[at] = s->pivot[at - 1]; }
+    s->row[at] = v;
+    s->pivot[at] = p;
+    return 1;
+}
+
+/* Copia di v. */
+static Num *li_copy(const Num *v, int width) {
+    Num *w = li_memory((size_t)width, sizeof *w);
+    if (w) memcpy(w, v, sizeof *w * (size_t)width);
+    return w;
+}
+
+/* Le soluzioni di e x = 0, dove le righe di e sono le equazioni. */
+static int li_kernel(const LiSpace *e, LiSpace *out) {
+    if (!li_space_new(out, e->width)) return 0;
+    for (int f = 0, r = 0; f < e->width; f++) {
+        if (r < e->rank && e->pivot[r] == f) { r++; continue; }
+        Num *v = li_zeros((size_t)e->width);
+        if (!v) return 0;
+        v[f] = num_int(1);
+        for (int k = 0; k < e->rank; k++) v[e->pivot[k]] = num_neg(e->row[k][f]);
+        li_space_add(out, v);
+    }
+    return !lie.why;
+}
+
+/* Il valore intero di un ordine o di una dimensione: un'espressione in n. */
+static int li_integer(const LiNode *e, long long *v) {
+    long long x, y;
+    if (e == lie.replaced) { *v = lie.block; return 1; }
+    switch (e->kind) {
+    case LI_NUMBER: *v = e->value; return 1;
+    case LI_LETTER:
+        if (e->letter == li.quantified) { *v = lie.n; return 1; }
+        if (lie.index[e->letter]) { *v = lie.index[e->letter]; return 1; }
+        return li_stop("an order depends on a letter that is not bound");
+    case LI_NEGATE: if (!li_integer(e->a, &x)) return 0; *v = -x; return 1;
+    case LI_ADD: case LI_SUBTRACT: case LI_MULTIPLY:
+        if (!li_integer(e->a, &x) || !li_integer(e->b, &y)) return 0;
+        if (llabs(x) > 1000000 || llabs(y) > 1000000) return li_stop("an order is too large" RESOURCE_LIMIT(RESOURCE_SIZE));
+        *v = e->kind == LI_ADD ? x + y : e->kind == LI_SUBTRACT ? x - y : x * y;
+        return 1;
+    default: return li_stop("an order is an integer expression");
+    }
+}
+
+/* --- 831a. Le condizioni lineari di un insieme di matrici --- */
+
+static int li_linear(const LiNode *e, LiValue *out);
+
+static size_t li_cells_of(const LiValue *v) { return v->rows ? (size_t)v->rows * (size_t)v->cols : 1; }
+static Num *li_cell(const LiValue *v, int i, int j) { return v->at + ((size_t)(v->rows ? i * v->cols + j : 0)) * (size_t)(lie.vars + 1); }
+
+static int li_value_new(LiValue *v, int rows, int cols) {
+    *v = (LiValue){.rows = rows, .cols = cols};
+    return (v->at = li_zeros(li_cells_of(v) * (size_t)(lie.vars + 1))) != NULL;
+}
+
+/* 1 se v non dipende dalle incognite. */
+static int li_constant(const LiValue *v) {
+    for (size_t c = 0; c < li_cells_of(v); c++) for (int k = 1; k <= lie.vars; k++) if (!num_is_zero(v->at[c * (size_t)(lie.vars + 1) + (size_t)k])) return 0;
+    return 1;
+}
+
+/* Dà a un numero 0, o a un multiplo di I, la forma di una matrice. */
+static int li_shape(LiValue *v, int rows, int cols) {
+    if (v->rows == rows && v->cols == cols) return 1;
+    if (v->rows || (!v->unit && !(li_constant(v) && num_is_zero(v->at[0])))) return li_stop("the sizes of the matrices do not agree");
+    if (v->unit && rows != cols) return li_stop("the sizes of the matrices do not agree");
+    LiValue w;
+    if (!li_value_new(&w, rows, cols)) return 0;
+    for (int i = 0; v->unit && i < rows; i++) memcpy(li_cell(&w, i, i), v->at, sizeof *v->at * (size_t)(lie.vars + 1));
+    *v = w;
+    return 1;
+}
+
+/* out = a + sign b, una voce alla volta. */
+static int li_combine(LiValue *a, LiValue *b, int sign, LiValue *out) {
+    if (a->rows && !li_shape(b, a->rows, a->cols)) return 0;
+    if (b->rows && !li_shape(a, b->rows, b->cols)) return 0;
+    if (!li_value_new(out, a->rows, a->cols)) return 0;
+    out->unit = a->unit || b->unit;
+    size_t size = li_cells_of(a) * (size_t)(lie.vars + 1);
+    for (size_t k = 0; k < size; k++) out->at[k] = num_add(a->at[k], sign > 0 ? b->at[k] : num_neg(b->at[k]));
+    return 1;
+}
+
+/* out = a b, dove uno dei due non dipende dalle incognite. */
+static int li_times(const LiValue *a, const LiValue *b, LiValue *out) {
+    int left = li_constant(a), rows = a->rows ? a->rows : b->rows, cols = b->rows ? b->cols : a->cols, inner = a->rows && b->rows ? a->cols : 1;
+    if (!left && !li_constant(b)) return li_stop("the conditions of a set of matrices are not linear");
+    if (a->rows && b->rows && a->cols != b->rows) return li_stop("the sizes of the matrices do not agree");
+    if (!li_value_new(out, rows, cols)) return 0;
+    out->unit = a->unit || b->unit;
+    int width = lie.vars + 1;
+    for (int i = 0; i < (rows ? rows : 1); i++) for (int j = 0; j < (rows ? cols : 1); j++) for (int k = 0; k < inner; k++) {
+        /* Un numero, o cI, sta al posto della riga o della colonna intera. */
+        const Num *x = li_cell(a, i, a->rows && !b->rows ? j : k), *y = li_cell(b, b->rows && !a->rows ? i : k, j);
+        li_accumulate(li_cell(out, i, j), left ? x[0] : y[0], left ? y : x, width);
+    }
+    return 1;
+}
+
+/* Il valore dell'espressione e, lineare nelle voci della matrice cercata. */
+static int li_linear(const LiNode *e, LiValue *out) {
+    LiValue a, b;
+    long long v = 0;
+    int width = lie.vars + 1, cells = lie.order * lie.order;
+    switch (e->kind) {
+    case LI_NUMBER: case LI_IMAGINARY:
+        if (!li_value_new(out, 0, 0)) return 0;
+        out->at[0] = e->kind == LI_NUMBER ? num_int(e->value) : (Num){frac_int(0), frac_int(1)};
+        return 1;
+    case LI_LETTER:
+        if (e->letter != lie.letter) {
+            if (!li_integer(e, &v) || !li_value_new(out, 0, 0)) return 0;
+            out->at[0] = num_int(v);
+            return 1;
+        }
+        if (!li_value_new(out, lie.order, lie.order)) return 0;
+        for (int k = 0; k < cells; k++) {
+            out->at[k * width + 1 + k] = num_int(1);
+            if (lie.field == 'C') out->at[k * width + 1 + cells + k] = (Num){frac_int(0), frac_int(1)};
+        }
+        return 1;
+    case LI_IDENTITY:
+        if (e->a && !li_integer(e->a, &v)) return 0;
+        if (e->a && (v < 0 || v > 2 * LI_ORDER)) return li_stop("an identity matrix is too large" RESOURCE_LIMIT(RESOURCE_SIZE));
+        if (!li_value_new(out, 0, 0)) return 0;
+        out->at[0] = num_int(1);
+        out->unit = 1;
+        return !e->a || li_shape(out, (int)v, (int)v);
+    case LI_LITERAL: case LI_DIAGONAL: {
+        /* Le celle possono essere numeri o blocchi: le righe di blocchi hanno
+         * l'altezza dei loro blocchi, uno 0 prende la forma che resta. */
+        LiValue cell[LI_ORDER * LI_ORDER];
+        int count = e->rows * e->cols, diagonal = e->kind == LI_DIAGONAL, high[LI_ORDER] = {0}, wide[LI_ORDER] = {0}, rows = 0, cols = 0, down = diagonal ? count : e->rows;
+        if (count > LI_ORDER * LI_ORDER || down > LI_ORDER || e->cols > LI_ORDER) return li_stop("a matrix is too large" RESOURCE_LIMIT(RESOURCE_SIZE));
+        for (int k = 0; k < count; k++) {
+            int i = diagonal ? k : k / e->cols, j = diagonal ? k : k % e->cols;
+            if (!li_linear(e->cell[k], &cell[k])) return 0;
+            if (!cell[k].rows) continue;
+            if ((high[i] && high[i] != cell[k].rows) || (wide[j] && wide[j] != cell[k].cols)) return li_stop("the blocks of a matrix do not fit together");
+            high[i] = cell[k].rows;
+            wide[j] = cell[k].cols;
+        }
+        for (int i = 0; i < down; i++) rows += high[i] = high[i] ? high[i] : 1;
+        for (int j = 0; j < e->cols; j++) cols += wide[j] = wide[j] ? wide[j] : 1;
+        if (rows > 2 * LI_ORDER || cols > 2 * LI_ORDER) return li_stop("a matrix is too large" RESOURCE_LIMIT(RESOURCE_SIZE));
+        if (!li_value_new(out, rows, cols)) return 0;
+        for (int k = 0; k < count; k++) {
+            int i = diagonal ? k : k / e->cols, j = diagonal ? k : k % e->cols, top = 0, left = 0;
+            for (int m = 0; m < i; m++) top += high[m];
+            for (int m = 0; m < j; m++) left += wide[m];
+            if (!cell[k].rows && !cell[k].unit && high[i] == 1 && wide[j] == 1) cell[k].rows = cell[k].cols = 1;
+            if (!li_shape(&cell[k], high[i], wide[j])) return 0;
+            for (int x = 0; x < high[i]; x++) for (int y = 0; y < wide[j]; y++)
+                memcpy(li_cell(out, top + x, left + y), li_cell(&cell[k], x, y), sizeof *out->at * (size_t)width);
+        }
+        return 1;
+    }
+    case LI_TRANSPOSE: case LI_ADJOINT: case LI_CONJUGATE:
+        if (!li_linear(e->a, &a)) return 0;
+        if (!li_value_new(out, e->kind == LI_CONJUGATE ? a.rows : a.cols, e->kind == LI_CONJUGATE ? a.cols : a.rows)) return 0;
+        out->unit = a.unit;
+        for (int i = 0; i < (a.rows ? a.rows : 1); i++) for (int j = 0; j < (a.rows ? a.cols : 1); j++) {
+            const Num *x = li_cell(&a, i, j);
+            Num *y = e->kind == LI_CONJUGATE ? li_cell(out, i, j) : li_cell(out, j, i);
+            /* Le incognite sono reali: si coniugano solo i coefficienti. */
+            for (int k = 0; k < width; k++) y[k] = e->kind == LI_TRANSPOSE ? x[k] : (Num){x[k].re, frac_neg(x[k].im)};
+        }
+        return 1;
+    case LI_TRACE:
+        if (!li_linear(e->a, &a) || !li_value_new(out, 0, 0)) return 0;
+        if (!a.rows || a.rows != a.cols) return li_stop("a trace needs a square matrix");
+        for (int i = 0; i < a.rows; i++) li_accumulate(out->at, num_int(1), li_cell(&a, i, i), width);
+        return 1;
+    case LI_ENTRY: {
+        long long i, j;
+        if (e->letter != lie.letter) return li_stop("only the entries of the matrix of the set can be named");
+        if (!li_integer(e->a, &i) || !li_integer(e->b, &j) || !li_value_new(out, 0, 0)) return 0;
+        if (i < 1 || j < 1 || i > lie.order || j > lie.order) return li_stop("an entry is outside its matrix");
+        int k = (int)((i - 1) * lie.order + j - 1);
+        out->at[1 + k] = num_int(1);
+        if (lie.field == 'C') out->at[1 + cells + k] = (Num){frac_int(0), frac_int(1)};
+        return 1;
+    }
+    case LI_NEGATE: if (!li_linear(e->a, &a) || !li_value_new(&b, 0, 0)) return 0; return li_combine(&b, &a, -1, out);
+    case LI_ADD: case LI_SUBTRACT: return li_linear(e->a, &a) && li_linear(e->b, &b) && li_combine(&a, &b, e->kind == LI_ADD ? 1 : -1, out);
+    case LI_MULTIPLY: return li_linear(e->a, &a) && li_linear(e->b, &b) && li_times(&a, &b, out);
+    case LI_COMMUTATOR: {
+        LiValue left, right;
+        return li_linear(e->a, &a) && li_linear(e->b, &b) && li_times(&a, &b, &left) && li_times(&b, &a, &right) && li_combine(&left, &right, -1, out);
+    }
+    case LI_DIVIDE:
+        if (!li_linear(e->a, &a) || !li_linear(e->b, &b)) return 0;
+        if (b.rows || b.unit || !li_constant(&b) || num_is_zero(b.at[0])) return li_stop("a condition divides only by a nonzero number");
+        b.at[0] = num_inv(b.at[0]);
+        return li_times(&a, &b, out);
+    case LI_POWER:
+        if (!li_integer(e->b, &v)) return 0;
+        if (v < 1 || v > 64) return li_stop("a power in a condition has an exponent from 1 to 64");
+        if (!li_linear(e->a, &a)) return 0;
+        for (*out = a; --v;) { b = *out; if (!li_times(&b, &a, out)) return 0; }
+        return 1;
+    default: return li_stop("the conditions of a set of matrices are linear equations");
+    }
+}
+
+/* Mette tra le equazioni quelle della condizione e. */
+static int li_condition(const LiNode *e, LiSpace *equations) {
+    if (!e) return 1;
+    if (e->kind == LI_AND) return li_condition(e->a, equations) && li_condition(e->b, equations);
+    if (e->kind == LI_EACH) {
+        long long top;
+        if (!li_integer(e->a, &top)) return 0;
+        if (top > 2 * LI_ORDER) return li_stop("too many indices" RESOURCE_LIMIT(RESOURCE_SIZE));
+        for (int i = 1; i <= top; i++) for (int j = 1; j <= top; j++) {
+            lie.index[e->letter] = i;
+            lie.index[e->second] = j;
+            int done = li_condition(e->b, equations);
+            lie.index[e->letter] = lie.index[e->second] = 0;
+            if (!done) return 0;
+        }
+        return 1;
+    }
+    if (e->kind == LI_IMPLIES) {
+        long long x, y;
+        if (e->a->kind != LI_COMPARE) return li_stop("the hypothesis on the indices is one comparison");
+        if (!li_integer(e->a->a, &x) || !li_integer(e->a->b, &y)) return 0;
+        int r = e->a->relation;
+        return (r == '=' ? x == y : r == '!' ? x != y : r == '<' ? x < y : r == '>' ? x > y : r == 'l' ? x <= y : x >= y) ? li_condition(e->b, equations) : 1;
+    }
+    LiValue a, b, d;
+    if (e->kind != LI_COMPARE || e->relation != '=') return li_stop("the conditions of a set of matrices are linear equations");
+    if (!li_linear(e->a, &a) || !li_linear(e->b, &b) || !li_combine(&a, &b, -1, &d)) return 0;
+    for (size_t c = 0; c < li_cells_of(&d); c++) {
+        const Num *form = d.at + c * (size_t)(lie.vars + 1);
+        if (!num_is_zero(form[0])) return li_stop("the conditions of a set of matrices are not homogeneous, so the set is not a vector space");
+        for (int part = 0; part < 2; part++) {
+            Num *row = li_zeros((size_t)lie.vars);
+            if (!row) return 0;
+            for (int k = 0; k < lie.vars; k++) row[k] = num_frac(part ? form[1 + k].im : form[1 + k].re);
+            li_space_add(equations, row);
+        }
+    }
+    return !lie.why;
+}
+
+/* --- 831c. Le costanti di struttura --- */
+
+static Frac li_c(const LiAlgebra *g, int i, int j, int k) { return g->constant[(i * g->dim + j) * g->dim + k]; }
+
+static int li_algebra_new(LiAlgebra *g, int complex, int dim) {
+    *g = (LiAlgebra){.complex = complex, .dim = dim};
+    if (dim > LI_DIMENSION) return li_stop("a Lie algebra has too large a dimension" RESOURCE_LIMIT(RESOURCE_SIZE));
+    size_t count = (size_t)dim * (size_t)dim * (size_t)dim;
+    g->constant = li_memory(count, sizeof *g->constant);
+    for (size_t k = 0; g->constant && k < count; k++) g->constant[k] = frac_int(0);
+    return !lie.why;
+}
+
+/* out += [x,y] nelle coordinate di g, che sono lunghe g->dim. */
+static void li_bracket(const LiAlgebra *g, const Num *x, const Num *y, Num *out) {
+    for (int i = 0; i < g->dim; i++) if (!num_is_zero(x[i])) for (int j = 0; j < g->dim; j++) if (!num_is_zero(y[j])) {
+        Num f = num_mul(x[i], y[j]);
+        for (int k = 0; k < g->dim; k++) if (!frac_is_zero(li_c(g, i, j, k))) out[k] = num_add(out[k], num_mul(f, num_frac(li_c(g, i, j, k))));
+    }
+}
+
+/* out = xy - yx per due matrici di ordine n scritte come parti reali e
+ * immaginarie. */
+static Num *li_commutator(const Num *x, const Num *y, int n) {
+    Num *out = li_zeros((size_t)(2 * n * n));
+    for (int turn = 0; out && turn < 2; turn++) {
+        const Num *a = turn ? y : x, *b = turn ? x : y;
+        for (int i = 0; i < n; i++) for (int k = 0; k < n; k++) {
+            Num f = {a[i * n + k].re, a[n * n + i * n + k].re};
+            if (num_is_zero(f)) continue;
+            if (turn) f = num_neg(f);
+            for (int j = 0; j < n; j++) {
+                Num v = num_mul(f, (Num){b[k * n + j].re, b[n * n + k * n + j].re});
+                out[i * n + j].re = frac_add(out[i * n + j].re, v.re);
+                out[n * n + i * n + j].re = frac_add(out[n * n + i * n + j].re, v.im);
+            }
+        }
+    }
+    return out;
+}
+
+/* L'algebra delle matrici di basis, che devono essere chiuse per [X,Y]. Con
+ * brackets = 0 serve solo lo spazio, e le costanti di struttura non ci sono. */
+static int li_from_matrices(LiAlgebra *g, int complex, int order, const LiSpace *basis, int brackets) {
+    if (!brackets) *g = (LiAlgebra){.complex = complex, .dim = basis->rank};
+    else if (!li_algebra_new(g, complex, basis->rank)) return 0;
+    g->order = order;
+    g->matrix = *basis;
+    if (!brackets) return !lie.why;
+    for (int i = 0; i < g->dim; i++) for (int j = i + 1; j < g->dim; j++) {
+        Num *z = li_commutator(basis->row[i], basis->row[j], order);
+        if (!z) return 0;
+        for (int k = 0; k < g->dim; k++) {
+            Frac c = z[basis->pivot[k]].re;
+            g->constant[(i * g->dim + j) * g->dim + k] = c;
+            g->constant[(j * g->dim + i) * g->dim + k] = frac_neg(c);
+        }
+        li_space_reduce(basis, z);
+        for (int k = 0; k < basis->width; k++) if (!num_is_zero(z[k])) return li_stop("the set of matrices is not closed under [X,Y], so it is not a Lie algebra");
+    }
+    return !lie.why;
+}
+
+/* 1 se la condizione e usa un coniugato. Serve solo allo spazio nullo, che è
+ * reale e complesso insieme: \mathfrak{su}(1) resta reale. */
+static int li_conjugates(const LiNode *e) {
+    if (!e) return 0;
+    if (e->kind == LI_ADJOINT || e->kind == LI_CONJUGATE) return 1;
+    for (int k = 0; k < e->rows * e->cols; k++) if (li_conjugates(e->cell[k])) return 1;
+    return li_conjugates(e->a) || li_conjugates(e->b);
+}
+
+/* L'algebra di un insieme di matrici (831a, 831b), o solo il suo spazio. */
+static int li_set(const LiNode *e, LiAlgebra *g, int brackets) {
+    long long order;
+    if (!li_integer(e->a, &order)) return 0;
+    if (order < 1 || order > LI_ORDER) return li_stop(order < 1 ? "the order of the matrices is not positive" : "the matrices are too large" RESOURCE_LIMIT(RESOURCE_SIZE));
+    int cells = (int)(order * order), letter = lie.letter, field = lie.field, outer = lie.order, vars = lie.vars;
+    lie.letter = e->letter;
+    lie.field = e->field;
+    lie.order = (int)order;
+    lie.vars = e->field == 'C' ? 2 * cells : cells;
+    LiSpace equations, solutions, basis;
+    int done = li_space_new(&equations, lie.vars) && li_condition(e->b, &equations) && li_kernel(&equations, &solutions);
+    lie.letter = letter;
+    lie.field = field;
+    lie.order = outer;
+    lie.vars = vars;
+    if (!done || !li_space_new(&basis, 2 * cells)) return 0;
+
+    /* 831b. Le parti reali vengono prima: lo spazio è W + iW, con W reale,
+     * se e solo se la prima metà della base è in W e la seconda è la prima
+     * moltiplicata per i. */
+    int complex = e->field == 'C' && solutions.rank % 2 == 0 && (solutions.rank || !li_conjugates(e->b)), half = solutions.rank / 2;
+    for (int r = 0; complex && r < half; r++) for (int k = 0; k < cells; k++)
+        if (!num_is_zero(solutions.row[r][cells + k]) || !num_is_zero(solutions.row[half + r][k]) || !num_equal(solutions.row[r][k], solutions.row[half + r][cells + k])) complex = 0;
+    if (e->field == 'C' && !complex && solutions.rank) {
+        /* Uno spazio complesso senza base reale non si tratta: le sue costanti
+         * di struttura potrebbero non essere razionali. */
+        int closed = 1;
+        for (int r = 0; closed && r < solutions.rank; r++) {
+            Num *turned = li_zeros((size_t)(2 * cells));
+            for (int k = 0; turned && k < cells; k++) { turned[k] = num_neg(solutions.row[r][cells + k]); turned[cells + k] = solutions.row[r][k]; }
+            if (!turned) return 0;
+            li_space_reduce(&solutions, turned);
+            for (int k = 0; k < 2 * cells; k++) if (!num_is_zero(turned[k])) closed = 0;
+        }
+        if (closed) return li_stop("a complex space of matrices whose equations have coefficients that are not real");
+    }
+    for (int r = 0; r < (complex ? half : solutions.rank); r++) {
+        Num *v = li_zeros((size_t)(2 * cells));
+        if (!v) return 0;
+        memcpy(v, solutions.row[r], sizeof *v * (size_t)solutions.width);
+        li_space_add(&basis, v);
+    }
+    return li_from_matrices(g, complex, (int)order, &basis, brackets);
+}
+
+/* La sottoalgebra di g con la base s, in coordinate di g. */
+static int li_subalgebra(const LiAlgebra *g, const LiSpace *s, LiAlgebra *out) {
+    if (!li_algebra_new(out, g->complex, s->rank)) return 0;
+    for (int i = 0; i < s->rank; i++) for (int j = 0; j < s->rank; j++) {
+        Num *z = li_zeros((size_t)g->dim);
+        if (!z) return 0;
+        li_bracket(g, s->row[i], s->row[j], z);
+        for (int k = 0; k < s->rank; k++) out->constant[(i * out->dim + j) * out->dim + k] = z[s->pivot[k]].re;
+        li_space_reduce(s, z);
+        for (int k = 0; k < g->dim; k++) if (!num_is_zero(z[k])) return li_stop("a subspace is not closed under the bracket");
+    }
+    if (!g->order) return !lie.why;
+    out->order = g->order;
+    if (!li_space_new(&out->matrix, g->matrix.width)) return 0;
+    for (int i = 0; i < s->rank; i++) {
+        Num *z = li_zeros((size_t)g->matrix.width);
+        if (!z) return 0;
+        for (int k = 0; k < g->dim; k++) li_accumulate(z, s->row[i][k], g->matrix.row[k], g->matrix.width);
+        /* Le righe restano ridotte: i pivot di s e della base di g sono in ordine. */
+        li_space_add(&out->matrix, z);
+    }
+    return !lie.why;
+}
+
+/* Il centro di g: le soluzioni di [x,x_j] = 0 per ogni j. */
+static int li_center(const LiAlgebra *g, LiSpace *out) {
+    LiSpace equations;
+    if (!li_space_new(&equations, g->dim)) return 0;
+    for (int j = 0; j < g->dim; j++) for (int k = 0; k < g->dim; k++) {
+        Num *row = li_zeros((size_t)g->dim);
+        if (!row) return 0;
+        for (int i = 0; i < g->dim; i++) row[i] = num_frac(li_c(g, i, j, k));
+        li_space_add(&equations, row);
+    }
+    return li_kernel(&equations, out);
+}
+
+/* Lo spazio generato dai prodotti [x,y] con x in a e y in b. */
+static int li_products(const LiAlgebra *g, const LiSpace *a, const LiSpace *b, LiSpace *out) {
+    if (!li_space_new(out, g->dim)) return 0;
+    for (int i = 0; i < a->rank; i++) for (int j = 0; j < b->rank; j++) {
+        Num *z = li_zeros((size_t)g->dim);
+        if (!z) return 0;
+        li_bracket(g, a->row[i], b->row[j], z);
+        li_space_add(out, z);
+    }
+    return !lie.why;
+}
+
+/* Lo spazio intero. */
+static int li_whole(const LiAlgebra *g, LiSpace *out) {
+    if (!li_space_new(out, g->dim)) return 0;
+    for (int i = 0; i < g->dim; i++) { Num *v = li_zeros((size_t)g->dim); if (!v) return 0; v[i] = num_int(1); li_space_add(out, v); }
+    return !lie.why;
+}
+
+/* L'algebra complessa a vista come reale, con la base x_j, i x_j:
+ * [x,iy] = i[x,y] e [ix,iy] = -[x,y]. */
+static int li_restrict(const LiAlgebra *a, LiAlgebra *g) {
+    int n = a->dim, d = 2 * n;
+    if (!li_algebra_new(g, 0, d)) return 0;
+    g->turned = 1;
+    for (int i = 0; i < n; i++) for (int j = 0; j < n; j++) for (int k = 0; k < n; k++) {
+        Frac c = li_c(a, i, j, k);
+        g->constant[(i * d + j) * d + k] = g->constant[(i * d + n + j) * d + n + k] = g->constant[((n + i) * d + j) * d + n + k] = c;
+        g->constant[((n + i) * d + n + j) * d + k] = frac_neg(c);
+    }
+    return 1;
+}
+
+/* L'algebra di un termine dell'enunciato. */
+static int li_build(const LiNode *e, LiAlgebra *g) {
+    LiAlgebra a, b;
+    LiSpace s, t;
+    long long v;
+    if (lie.why) return 0;
+    switch (e->kind) {
+    case LI_SET: return li_set(e, g, 1);
+    case LI_FLAT:
+        if (!li_integer(e->a, &v)) return 0;
+        if (v < 0 || v > LI_DIMENSION) return li_stop("a Lie algebra has too large a dimension" RESOURCE_LIMIT(RESOURCE_SIZE));
+        return li_algebra_new(g, e->field == 'C', (int)v);
+    case LI_SUM: case LI_SEMIDIRECT: {
+        if (!li_build(e->a, &a) || !li_build(e->b, &b)) return 0;
+        if (a.complex != b.complex) return li_stop("a sum of a real and a complex Lie algebra needs the index \\mathbb{R} or \\mathbb{C} on one of them");
+        int n = a.dim, d = a.dim + b.dim;
+        if (!li_algebra_new(g, a.complex, d)) return 0;
+        for (int i = 0; i < n; i++) for (int j = 0; j < n; j++) for (int k = 0; k < n; k++) g->constant[(i * d + j) * d + k] = li_c(&a, i, j, k);
+        for (int i = 0; i < b.dim; i++) for (int j = 0; j < b.dim; j++) for (int k = 0; k < b.dim; k++) g->constant[((n + i) * d + n + j) * d + n + k] = li_c(&b, i, j, k);
+        g->turned = a.turned && b.turned;
+        if (e->kind == LI_SUM) return 1;
+        /* [X,v] = Xv: la seconda parte deve essere K^{n} con n l'ordine di X. */
+        if (e->b->kind != LI_FLAT || a.order != b.dim) return li_stop("a semidirect sum is written \\mathfrak{g} \\ltimes K^{n}, with \\mathfrak{g} an algebra of matrices of order n");
+        for (int i = 0; i < n; i++) for (int j = 0; j < b.dim; j++) for (int k = 0; k < b.dim; k++) {
+            if (!frac_is_zero(a.matrix.row[i][a.order * a.order + k * a.order + j].re)) return li_stop("real matrices are needed to act on \\mathbb{R}^{n}");
+            Frac c = a.matrix.row[i][k * a.order + j].re;
+            g->constant[(i * d + n + j) * d + n + k] = c;
+            g->constant[((n + j) * d + i) * d + n + k] = frac_neg(c);
+        }
+        return 1;
+    }
+    case LI_COMPLEXIFIED:
+        if (!li_build(e->a, g)) return 0;
+        if (g->complex) return li_stop("only a real Lie algebra has a complexification");
+        g->complex = 1;
+        g->order = g->turned = 0;
+        return 1;
+    case LI_RESTRICTED:
+        if (!li_build(e->a, &a)) return 0;
+        if (!a.complex) return li_stop("only a complex Lie algebra can be restricted to \\mathbb{R}");
+        return li_restrict(&a, g);
+    case LI_CENTER: return li_build(e->a, &a) && li_center(&a, &s) && li_subalgebra(&a, &s, g);
+    case LI_BRACKET:
+        /* Senza un'algebra comune in cui stare, i due fattori devono essere lo stesso termine. */
+        if (e->a->length != e->b->length || strncmp(e->a->from, e->b->from, (size_t)e->a->length)) return li_stop("[\\mathfrak{g},\\mathfrak{h}] is read when the two algebras are the same");
+        return li_build(e->a, &a) && li_whole(&a, &s) && li_products(&a, &s, &s, &t) && li_subalgebra(&a, &t, g);
+    default: return li_stop("a Lie algebra was expected");
+    }
+}
+
+/* --- 831d. Gli invarianti --- */
+
+/* Le dimensioni della serie derivata (lower = 0) o centrale discendente
+ * (lower = 1), fino a quando si ripetono. Ritorna quante sono. */
+static int li_series(const LiAlgebra *g, int lower, int *dims) {
+    LiSpace whole, now, next;
+    int count = 0;
+    if (!li_whole(g, &whole)) return 0;
+    now = whole;
+    for (;;) {
+        dims[count++] = now.rank;
+        if (!li_products(g, lower ? &whole : &now, &now, &next)) return 0;
+        if (next.rank == now.rank) return count;
+        now = next;
+    }
+}
+
+/* La matrice della forma di Killing. */
+static Frac *li_killing(const LiAlgebra *g) {
+    int d = g->dim;
+    Frac *form = li_memory((size_t)(d * d), sizeof *form);
+    for (int i = 0; form && i < d; i++) for (int j = i; j < d; j++) {
+        Frac sum = frac_int(0);
+        for (int k = 0; k < d; k++) for (int l = 0; l < d; l++) {
+            Frac c = li_c(g, i, l, k);
+            if (!frac_is_zero(c)) sum = frac_add(sum, frac_mul(c, li_c(g, j, k, l)));
+        }
+        form[i * d + j] = form[j * d + i] = sum;
+    }
+    return form;
+}
+
+/* La segnatura di una forma simmetrica di ordine d: sign[0] quadrati
+ * positivi, sign[1] negativi. Si completa un quadrato alla volta; se sulla
+ * diagonale ci sono solo zeri, x_i x_j dà un quadrato positivo e uno negativo. */
+static int li_signature(const Frac *form, int d, int sign[2]) {
+    Frac *m = li_memory((size_t)(d * d), sizeof *m);
+    int *used = li_memory((size_t)d, sizeof *used);
+    sign[0] = sign[1] = 0;
+    if (!m || !used) return 0;
+    memcpy(m, form, sizeof *m * (size_t)(d * d));
+    for (;;) {
+        int i = 0, j = d;
+        while (i < d && (used[i] || frac_is_zero(m[i * d + i]))) i++;
+        if (i == d) {
+            for (i = 0; i < d; i++) { for (j = 0; j < d && (used[i] || used[j] || frac_is_zero(m[i * d + j])); j++) {} if (j < d) break; }
+            if (i == d) return !lie.why && !failure;
+            /* x_i := x_i + x_j rende diverso da zero il quadrato di i. */
+            for (int k = 0; k < d; k++) m[i * d + k] = frac_add(m[i * d + k], m[j * d + k]);
+            for (int k = 0; k < d; k++) m[k * d + i] = frac_add(m[k * d + i], m[k * d + j]);
+        }
+        Frac p = m[i * d + i];
+        sign[frac_sign(p) < 0]++;
+        used[i] = 1;
+        for (int a = 0; a < d; a++) if (!used[a] && !frac_is_zero(m[a * d + i])) {
+            Frac f = frac_div(m[a * d + i], p);
+            for (int b = 0; b < d; b++) if (!used[b]) m[a * d + b] = frac_add(m[a * d + b], frac_neg(frac_mul(f, m[i * d + b])));
+        }
+        for (int a = 0; a < d; a++) m[a * d + i] = m[i * d + a] = frac_int(0);
+    }
+}
+
+/* 831e. La dimensione del centroide di un'algebra semisemplice, 0 se non si
+ * trova. Con dimensione 2 *discriminant è a^2+4b.
+ *
+ * T commuta con ogni \operatorname{ad}_x, quindi è deciso da w = T(v) se i
+ * prodotti [x_{i_1},[x_{i_2},...,v]] generano g: su ognuno di loro T vale lo
+ * stesso prodotto con w al posto di v. Le incognite sono così le d coordinate
+ * di w, e non le d^2 voci di T. */
+static int li_centroid(const LiAlgebra *g, Frac *discriminant) {
+    int d = g->dim;
+    LiSpace span = {0}, equations, solutions, inverse;
+    Num **m = li_memory((size_t)d, sizeof *m), **image = li_memory((size_t)d, sizeof *image);
+    int *parent = li_memory((size_t)d, sizeof *parent), *by = li_memory((size_t)d, sizeof *by), count = 0;
+    if (!d || !m || !image || !parent || !by) return 0;
+
+    /* Un vettore v che genera g: si prova con pochi vettori a coordinate piccole. */
+    for (int attempt = 0; attempt < 6 && count < d; attempt++) {
+        if (!li_space_new(&span, d) || !(m[0] = li_zeros((size_t)d))) return 0;
+        for (int k = 0; k < d; k++) m[0][k] = num_int(attempt == 0 ? 1 : 1 + (k * k * attempt + 3 * k + attempt) % 7);
+        li_space_add(&span, li_copy(m[0], d));
+        count = 1;
+        for (int k = 0; k < count && count < d; k++) for (int i = 0; i < d && count < d; i++) {
+            Num *x = li_zeros((size_t)d), *z = li_zeros((size_t)d);
+            if (!x || !z) return 0;
+            x[i] = num_int(1);
+            li_bracket(g, x, m[k], z);
+            if (!li_space_add(&span, li_copy(z, d))) continue;
+            m[count] = z;
+            parent[count] = k;
+            by[count++] = i;
+        }
+        if (lie.why) return 0;
+    }
+    if (count < d) { li_stop("no vector was found that generates the algebra"); return 0; }
+
+    /* image[k] ha una riga per ogni coordinata j di w: il prodotto k con x_j al posto di v. */
+    for (int k = 0; k < d; k++) {
+        if (!(image[k] = li_zeros((size_t)(d * d)))) return 0;
+        for (int j = 0; j < d; j++) {
+            if (!k) { image[0][j * d + j] = num_int(1); continue; }
+            Num *x = li_zeros((size_t)d);
+            if (!x) return 0;
+            x[by[k]] = num_int(1);
+            li_bracket(g, x, image[parent[k]] + j * d, image[k] + j * d);
+        }
+    }
+
+    /* Le coordinate dei vettori di base sui prodotti: [m | 1] ridotta è [1 | m^{-1}]. */
+    if (!li_space_new(&inverse, 2 * d)) return 0;
+    for (int k = 0; k < d; k++) {
+        Num *row = li_zeros((size_t)(2 * d));
+        if (!row) return 0;
+        memcpy(row, m[k], sizeof *row * (size_t)d);
+        row[d + k] = num_int(1);
+        li_space_add(&inverse, row);
+    }
+
+    /* T[x_i,m_k] = [x_i,T m_k] per ogni i e k. La soluzione T = 1 c'è sempre:
+     * con d-1 equazioni indipendenti non ce ne sono altre. */
+    if (!li_space_new(&equations, d)) return 0;
+    for (int k = 0; k < d && equations.rank < d - 1; k++) for (int i = 0; i < d && equations.rank < d - 1; i++) {
+        size_t mark = arena_used;
+        Num *x = li_zeros((size_t)d), *z = li_zeros((size_t)d), *part = li_zeros((size_t)(d * d));
+        if (!x || !z || !part) return 0;
+        x[i] = num_int(1);
+        li_bracket(g, x, m[k], z);
+        for (int j = 0; j < d; j++) {
+            for (int l = 0; l < d; l++) if (!num_is_zero(z[l])) for (int q = 0; q < d; q++) li_accumulate(part + j * d, num_mul(z[l], inverse.row[l][d + q]), image[q] + j * d, d);
+            Num *moved = li_zeros((size_t)d);
+            if (!moved) return 0;
+            li_bracket(g, x, image[k] + j * d, moved);
+            li_accumulate(part + j * d, num_int(-1), moved, d);
+        }
+        int before = equations.rank;
+        for (int q = 0; q < d; q++) {
+            Num *row = li_zeros((size_t)d);
+            if (!row) return 0;
+            for (int j = 0; j < d; j++) row[j] = part[j * d + q];
+            li_space_add(&equations, row);
+        }
+        if (equations.rank == before) arena_used = mark;
+    }
+    if (!li_kernel(&equations, &solutions) || solutions.rank != 2) return lie.why ? 0 : solutions.rank;
+
+    /* Dimensione 2: T è la soluzione che non è un multiplo di 1. T^2 v = T w si
+     * calcola scrivendo w sui prodotti, e vale a w + b v. */
+    LiSpace plane;
+    Num *w = li_copy(solutions.row[0], d), *again = li_zeros((size_t)d);
+    if (!w || !again || !li_space_new(&plane, d)) return 0;
+    li_space_add(&plane, li_copy(m[0], d));
+    if (!li_space_add(&plane, li_copy(w, d)) && !(w = li_copy(solutions.row[1], d))) return 0;
+    for (int l = 0; l < d; l++) for (int q = 0; q < d; q++) for (int j = 0; j < d; j++)
+        li_accumulate(again, num_mul(num_mul(w[l], inverse.row[l][d + q]), w[j]), image[q] + j * d, d);
+    /* Due coordinate p, q in cui w e v sono indipendenti danno a e b. */
+    for (int p = 0; p < d; p++) for (int q = p + 1; q < d; q++) {
+        Num det = num_add(num_mul(w[p], m[0][q]), num_neg(num_mul(w[q], m[0][p])));
+        if (num_is_zero(det)) continue;
+        det = num_inv(det);
+        Num a = num_mul(det, num_add(num_mul(again[p], m[0][q]), num_neg(num_mul(again[q], m[0][p]))));
+        Num b = num_mul(det, num_add(num_mul(w[p], again[q]), num_neg(num_mul(w[q], again[p]))));
+        *discriminant = frac_add(frac_mul(a.re, a.re), frac_mul(frac_int(4), b.re));
+        return failure || lie.why ? 0 : 2;
+    }
+    return 0;
+}
+
+/* =============================================================================
+ * 832. ALGEBRE DI LIE CONCRETE: LE RADICI
+ * =============================================================================
+ *
+ * 832a. LA SOTTOALGEBRA DI CARTAN. In un'algebra semisemplice complessa si
+ * cercano elementi h_1,...,h_r che commutano, con \operatorname{ad}_{h_j}
+ * diagonalizzabile, fino a quando commuta con tutti loro solo chi è una loro
+ * combinazione. Allora g è la somma del loro spazio e di rette C e_\alpha con
+ * [h_j,e_\alpha] = \alpha(h_j) e_\alpha: gli \alpha, non nulli e tutti
+ * diversi, sono le radici. La ricerca prova gli elementi della base e le
+ * somme di due, con autovalori in \frac{1}{2}\mathbb{Z}[i]: se non trova una
+ * sottoalgebra di Cartan non dice niente.
+ *
+ * 832b. LA MATRICE DI CARTAN. Per due radici \alpha \ne \pm\beta i vettori
+ * \beta-p\alpha, ..., \beta+q\alpha che sono radici formano una catena senza
+ * buchi, e 2\langle\beta,\alpha\rangle/\langle\alpha,\alpha\rangle = p-q.
+ * Bastano quindi le somme tra radici, senza un prodotto scalare. Un ordine
+ * lessicografico sulle coordinate dice quali radici sono positive; quelle che
+ * non sono somma di due positive formano una base.
+ *
+ * 832c. I TEOREMI. Per le algebre semisemplici (Serre; Hall, capitoli 7 e 8):
+ *   - due algebre complesse sono isomorfe se e solo se le loro matrici di
+ *     Cartan sono la stessa, a meno dell'ordine delle radici semplici;
+ *   - due algebre reali con forma di Killing definita negativa (compatte)
+ *     sono isomorfe se e solo se lo sono le loro complessificazioni;
+ *   - lo stesso per due algebre reali con una sottoalgebra di Cartan su cui
+ *     tutte le radici sono reali (spezzate);
+ *   - lo stesso per due algebre complesse viste come reali: la
+ *     complessificazione di a_{\mathbb{R}} è a \oplus \bar{a}, e \bar{a} \cong a.
+ * Un'algebra riduttiva è somma del centro e di [g,g]: due sono isomorfe se e
+ * solo se i centri hanno la stessa dimensione e le parti [g,g] sono isomorfe.
+ *
+ * 832d. PER SMENTIRE basta un invariante diverso: la dimensione, quella del
+ * centro o delle due serie, il rango o la segnatura (su R) della forma di
+ * Killing, la matrice di Cartan.
+ */
+
+#define LI_RANK 10   /* rango massimo di un sistema di radici */
+
+/* La decomposizione in spazi di radici di un'algebra semisemplice. */
+typedef struct {
+    int rank, count;   /* elementi di Cartan e radici */
+    Num **h;           /* rank vettori di g, a coordinate razionali */
+    Num **alpha;       /* count radici: i valori su h_1,...,h_r */
+    Num **vector;      /* count vettori: quello della radice */
+    int cartan[LI_RANK][LI_RANK];  /* cartan[i][j] = 2<alpha_i,alpha_j>/<alpha_j,alpha_j> per le radici semplici */
+    int real;          /* 1 se tutte le radici sono reali sugli h_j */
+} LiRoots;
+
+/* Gli autovalori di \operatorname{ad}_h in \frac{1}{2}\mathbb{Z}[i], se sono
+ * tutti lì e il suo polinomio minimo non ha radici doppie su un vettore
+ * qualunque. Ritorna quanti sono, 0 se non è così. Con real si vogliono reali. */
+static int li_eigenvalues(const LiAlgebra *g, const Num *h, int real, Num *values) {
+    int d = g->dim, degree = 0;
+    LiSpace krylov;
+    if (!li_space_new(&krylov, 2 * d + 1)) return 0;
+    Num *v = li_zeros((size_t)d), *polynomial = NULL;
+    if (!v) return 0;
+    Frac bound = frac_int(0);
+    for (int k = 0; k < d; k++) v[k] = num_int(1 + (k * k + 5 * k) % 11);
+    for (int j = 0; j < d; j++) {
+        Num *x = li_zeros((size_t)d), *z = li_zeros((size_t)d);
+        if (!x || !z) return 0;
+        x[j] = num_int(1);
+        li_bracket(g, h, x, z);
+        Frac sum = frac_int(0);
+        for (int k = 0; k < d; k++) sum = frac_add(sum, frac_sign(z[k].re) < 0 ? frac_neg(z[k].re) : z[k].re);
+        if (frac_cmp(sum, bound) > 0) bound = sum;
+    }
+    /* La prima relazione tra v, hv, h^2v, ...: le ultime coordinate dicono come si combinano. */
+    for (;; degree++) {
+        Num *row = li_zeros((size_t)(2 * d + 1)), *next = li_zeros((size_t)d);
+        if (!row || !next || degree > d) return 0;
+        memcpy(row, v, sizeof *v * (size_t)d);
+        row[d + degree] = num_int(1);
+        li_space_reduce(&krylov, row);
+        int zero = 1;
+        for (int k = 0; k < d; k++) zero &= num_is_zero(row[k]);
+        if (zero) { polynomial = row + d; break; }
+        li_space_add(&krylov, row);
+        li_bracket(g, h, v, next);
+        v = next;
+    }
+    long long top = frac_floor(bound);
+    if (top > 12) top = 12;
+    int found = 0;
+    for (long long x = -2 * top; x <= 2 * top && found < degree; x++) for (long long y = real ? 0 : -2 * top; y <= (real ? 0 : 2 * top) && found < degree; y++) {
+        Num z = {frac_make(x, 2), frac_make(y, 2)}, value = num_int(0);
+        for (int k = degree; k >= 0; k--) value = num_add(num_mul(value, z), polynomial[k]);
+        if (num_is_zero(value)) values[found++] = z;
+    }
+    return found == degree && !failure ? found : 0;
+}
+
+/* Divide lo spazio w negli autospazi di \operatorname{ad}_h. Ritorna quanti ne
+ * scrive in part, con gli autovalori in value, o 0 se non bastano a riempirlo. */
+static int li_split(const LiAlgebra *g, const LiSpace *w, const Num *h, const Num *values, int count, LiSpace *part, Num *value) {
+    int parts = 0, filled = 0;
+    for (int e = 0; e < count && filled < w->rank; e++) {
+        LiSpace equations, inside;
+        Num **image = li_memory((size_t)w->rank, sizeof *image);
+        if (!image || !li_space_new(&equations, w->rank)) return 0;
+        for (int r = 0; r < w->rank; r++) {
+            if (!(image[r] = li_zeros((size_t)g->dim))) return 0;
+            li_bracket(g, h, w->row[r], image[r]);
+            li_accumulate(image[r], num_neg(values[e]), w->row[r], g->dim);
+        }
+        for (int k = 0; k < g->dim; k++) {
+            Num *row = li_zeros((size_t)w->rank);
+            if (!row) return 0;
+            for (int r = 0; r < w->rank; r++) row[r] = image[r][k];
+            li_space_add(&equations, row);
+        }
+        if (equations.rank == w->rank) continue;
+        if (!li_kernel(&equations, &inside) || !li_space_new(&part[parts], g->dim)) return 0;
+        for (int r = 0; r < inside.rank; r++) {
+            Num *v = li_zeros((size_t)g->dim);
+            if (!v) return 0;
+            for (int k = 0; k < w->rank; k++) li_accumulate(v, inside.row[r][k], w->row[k], g->dim);
+            li_space_add(&part[parts], v);
+        }
+        value[parts] = values[e];
+        filled += inside.rank;
+        parts++;
+    }
+    return filled == w->rank && !lie.why ? parts : 0;
+}
+
+/* L'indice della radice x nel sistema r, -1 se non c'è. */
+static int li_root_index(const LiRoots *r, const Num *x) {
+    for (int k = 0; k < r->count; k++) {
+        int j = 0;
+        while (j < r->rank && num_equal(r->alpha[k][j], x[j])) j++;
+        if (j == r->rank) return k;
+    }
+    return -1;
+}
+
+/* 832b. Le radici semplici e la matrice di Cartan. */
+static int li_simple_roots(LiRoots *r) {
+    int *sign = li_memory((size_t)r->count + 1, sizeof *sign), simple[LI_RANK], count = 0;
+    Num *sum = li_zeros((size_t)r->rank + 1);
+    if (!sign || !sum) return 0;
+    for (int k = 0; k < r->count; k++) {
+        for (int j = 0; j < r->rank && !sign[k]; j++) sign[k] = frac_sign(r->alpha[k][j].re);
+        for (int j = 0; j < r->rank && !sign[k]; j++) sign[k] = frac_sign(r->alpha[k][j].im);
+    }
+    for (int k = 0; k < r->count; k++) {
+        int split = sign[k] < 0;
+        for (int m = 0; m < r->count && !split; m++) {
+            if (sign[m] < 0) continue;
+            for (int j = 0; j < r->rank; j++) sum[j] = num_add(r->alpha[k][j], num_neg(r->alpha[m][j]));
+            int other = li_root_index(r, sum);
+            split = other >= 0 && sign[other] > 0;
+        }
+        if (split) continue;
+        if (count == LI_RANK || count == r->rank) return li_stop("the root system does not have as many simple roots as its rank");
+        simple[count++] = k;
+    }
+    if (count != r->rank) return li_stop("the root system does not have as many simple roots as its rank");
+    /* Tra due radici semplici diverse la catena parte dalla prima: p = 0. */
+    for (int i = 0; i < count; i++) for (int j = 0; j < count; j++) {
+        int q = 0;
+        if (i == j) { r->cartan[i][j] = 2; continue; }
+        memcpy(sum, r->alpha[simple[i]], sizeof *sum * (size_t)r->rank);
+        for (;;) {
+            for (int k = 0; k < r->rank; k++) sum[k] = num_add(sum[k], r->alpha[simple[j]][k]);
+            if (li_root_index(r, sum) < 0) break;
+            q++;
+        }
+        r->cartan[i][j] = -q;
+    }
+    return !failure;
+}
+
+/* 832a. Trova una sottoalgebra di Cartan di g, semisemplice, e le radici. Con
+ * real si vogliono radici reali. Ritorna 1 se la trova. */
+static int li_roots(const LiAlgebra *g, int real, LiRoots *r) {
+    int d = g->dim, parts = 1;
+    *r = (LiRoots){.real = 1};
+    r->h = li_memory(LI_RANK, sizeof *r->h);
+    LiSpace *part = li_memory((size_t)d + 1, sizeof *part), *next = li_memory((size_t)d + 1, sizeof *next), torus;
+    Num **weight = li_memory((size_t)d + 1, sizeof *weight), *values = li_zeros((size_t)d + 1);
+    if (!r->h || !part || !next || !weight || !values || !li_whole(g, &part[0]) || !li_space_new(&torus, d) || !(weight[0] = li_zeros(LI_RANK))) return 0;
+    for (;;) {
+        /* part[0] è sempre lo spazio di peso zero: chi commuta con gli h scelti. */
+        const LiSpace *zero = &part[0];
+        if (zero->rank == r->rank) break;
+        int m = zero->rank, chosen = 0;
+        if (r->rank == LI_RANK) return 0;
+        for (int c = 0; c < m + m * (m - 1) && !chosen && !lie.why; c++) {
+            Num *h;
+            if (c < m) h = li_copy(zero->row[c], d);
+            else {
+                int i = 0, j = (c - m) / 2;
+                while (j >= m - 1 - i) { j -= m - 1 - i; i++; }
+                if (!(h = li_copy(zero->row[i], d))) return 0;
+                li_accumulate(h, num_int((c - m) % 2 ? -1 : 1), zero->row[i + 1 + j], d);
+            }
+            Num *rest = h ? li_copy(h, d) : NULL;
+            if (!rest) return 0;
+            int outside = 0;
+            li_space_reduce(&torus, rest);
+            for (int k = 0; k < d; k++) outside |= !num_is_zero(rest[k]);
+            int count = outside ? li_eigenvalues(g, h, real, values) : 0, made = 0;
+            if (!count) continue;
+            Num **held = li_memory((size_t)d + 1, sizeof *held);
+            if (!held) return 0;
+            for (int k = 0; k < parts; k++) {
+                LiSpace *piece = li_memory((size_t)count, sizeof *piece);
+                Num *value = li_zeros((size_t)count);
+                int n = piece && value ? li_split(g, &part[k], h, values, count, piece, value) : 0;
+                if (!n) { made = 0; break; }
+                for (int q = 0; q < n; q++) {
+                    next[made] = piece[q];
+                    if (!(held[made] = li_copy(weight[k], LI_RANK))) return 0;
+                    held[made][r->rank] = value[q];
+                    /* Lo spazio di peso zero resta al primo posto. */
+                    if (!k && num_is_zero(value[q])) { LiSpace s = next[0]; next[0] = next[made]; next[made] = s; Num *w = held[0]; held[0] = held[made]; held[made] = w; }
+                    made++;
+                }
+            }
+            if (!made) continue;
+            memcpy(part, next, sizeof *part * (size_t)made);
+            memcpy(weight, held, sizeof *weight * (size_t)made);
+            parts = made;
+            r->h[r->rank++] = h;
+            li_space_add(&torus, li_copy(h, d));
+            chosen = 1;
+        }
+        if (!chosen) return 0;
+    }
+    r->alpha = li_memory((size_t)parts, sizeof *r->alpha);
+    r->vector = li_memory((size_t)parts, sizeof *r->vector);
+    if (!r->alpha || !r->vector) return 0;
+    for (int k = 1; k < parts; k++) {
+        if (part[k].rank != 1) return 0;
+        r->alpha[r->count] = weight[k];
+        r->vector[r->count++] = part[k].row[0];
+        for (int j = 0; j < r->rank; j++) r->real &= frac_is_zero(weight[k][j].im);
+    }
+    return li_simple_roots(r);
+}
+
+/* 1 se le due matrici di Cartan di ordine n sono la stessa a meno di una
+ * permutazione, che finisce in place: la radice i della prima è place[i]. */
+static int li_match(int n, int a[LI_RANK][LI_RANK], int b[LI_RANK][LI_RANK], int *place, int done) {
+    if (done == n) return 1;
+    for (int c = 0; c < n; c++) {
+        int fits = 1;
+        for (int k = 0; k < done && fits; k++) fits = place[k] != c && a[k][done] == b[place[k]][c] && a[done][k] == b[c][place[k]];
+        if (!fits) continue;
+        place[done] = c;
+        if (li_match(n, a, b, place, done + 1)) return 1;
+    }
+    return 0;
+}
+
+/* La matrice di Cartan di tipo letter_n, con le radici semplici numerate come
+ * nei libri: è la definizione dei nomi A_n, ..., G_2, usata solo per scrivere
+ * la risposta. Ritorna 0 se il tipo non esiste. */
+static int li_type_matrix(int letter, int n, int m[LI_RANK][LI_RANK]) {
+    if (n > LI_RANK || (letter == 'B' && n < 2) || (letter == 'C' && n < 3) || (letter == 'D' && n < 4) || (letter == 'E' && (n < 6 || n > 8)) ||
+        (letter == 'F' && n != 4) || (letter == 'G' && n != 2)) return 0;
+    for (int i = 0; i < n; i++) for (int j = 0; j < n; j++) m[i][j] = i == j ? 2 : abs(i - j) == 1 ? -1 : 0;
+    if (letter == 'B') m[n - 2][n - 1] = -2;
+    if (letter == 'C') m[n - 1][n - 2] = -2;
+    if (letter == 'F') m[1][2] = -2;
+    if (letter == 'G') m[1][0] = -3;
+    if (letter == 'D' || letter == 'E') {
+        /* L'ultima radice si attacca alla terzultima (D) o alla terza dalla fine del ramo lungo (E). */
+        int joint = letter == 'D' ? n - 3 : n - 4;
+        m[n - 2][n - 1] = m[n - 1][n - 2] = 0;
+        m[joint][n - 1] = m[n - 1][joint] = -1;
+    }
+    return 1;
+}
+
+/* Scrive il tipo di una matrice di Cartan, per esempio A_{1}\times A_{1}. */
+static void li_type_latex(int n, int cartan[LI_RANK][LI_RANK], char *out, size_t size) {
+    int seen[LI_RANK] = {0}, first = 1;
+    *out = 0;
+    if (!n) text_add(out, size, "\\emptyset");
+    for (int s = 0; s < n; s++) {
+        if (seen[s]) continue;
+        int part[LI_RANK], count = 1, block[LI_RANK][LI_RANK], shape[LI_RANK][LI_RANK], place[LI_RANK];
+        part[0] = s;
+        seen[s] = 1;
+        for (int k = 0; k < count; k++) for (int j = 0; j < n; j++) if (!seen[j] && cartan[part[k]][j]) { seen[j] = 1; part[count++] = j; }
+        for (int i = 0; i < count; i++) for (int j = 0; j < count; j++) block[i][j] = cartan[part[i]][part[j]];
+        char letter = '?';
+        for (const char *t = "ABCDEFG"; *t && letter == '?'; t++) if (li_type_matrix(*t, count, shape) && li_match(count, block, shape, place, 0)) letter = *t;
+        text_add(out, size, "%s%c_{%d}", first ? "" : " \\times ", letter, count);
+        first = 0;
+    }
+}
+
+/* =============================================================================
+ * 833. ALGEBRE DI LIE CONCRETE: IL VERDETTO
+ * =============================================================================
+ *
+ * 833a. UN ENUNCIATO SENZA QUANTIFICATORE si valuta: ogni proprietà, ogni
+ * confronto e ogni isomorfismo è deciso dai capitoli 831 e 832. Se il primo
+ * membro di \land, \lor o \implies basta, il secondo non si guarda: così un
+ * enunciato può mettere al riparo un ordine troppo piccolo.
+ *
+ * 833b. \forall n E \exists n. Un n in cui il corpo è falso smentisce
+ * \forall, uno in cui è vero dimostra \exists. La ricerca parte da 1.
+ *
+ * 833c. LE DIMENSIONI PER OGNI n. Le condizioni che li_uniform riconosce
+ * negli insiemi, e le definizioni dei nomi con un solo ordine m, usano X,
+ * X^{T}, X^{*}, \overline{X}, la traccia e matrici G \otimes I_{m} con G di
+ * ordine c fissato. Si scrive X = (X(i,j)) con blocchi c x c, uno per ogni
+ * coppia di posizioni i,j \le m. Le equazioni senza traccia legano X(i,j) solo
+ * con X(j,i), sempre allo stesso modo: ogni posizione i = j dà d_0 parametri,
+ * ogni coppia i < j ne dà d_1. Una traccia nulla è un'equazione sola sulla
+ * somma dei blocchi X(i,i), e toglie sempre lo stesso numero t di parametri.
+ * Quindi per ogni m \ge 1
+ *
+ *     \dim = m d_0 + \frac{m(m-1)}{2} d_1 - t,
+ *
+ * un polinomio in m di grado al più due, deciso dai valori in m = 1, 2, 3.
+ * Warning: una definizione nuova di li_names con un solo argomento deve avere
+ * questa forma, qui e nel capitolo 833 di checker.c.
+ *
+ * 833d. IL CERTIFICATO contiene la sorgente, il valore di n se serve, e per
+ * ogni isomorfismo deciso con le radici le due sottoalgebre di Cartan e i
+ * vettori delle radici. Tutto il resto il verificatore lo rifà da solo: sono
+ * conti finiti e completi.
+ */
+
+#define LI_DEGREE 8      /* grado massimo di un polinomio in n */
+#define LI_INSTANCES 12  /* valori di n provati */
+
+/* Un polinomio in n a coefficienti razionali. */
+typedef struct { Frac c[LI_DEGREE + 1]; } LiPolynomial;
+
+/* Il testo di un termine come sta nell'enunciato. */
+static const char *li_latex(const LiNode *e) {
+    static char text[4][512];
+    static int turn;
+    char *out = text[turn++ % 4];
+    snprintf(out, sizeof text[0], "%.*s", e->length, e->from);
+    return out;
+}
+
+/* Scrive un vettore nel certificato: quante coordinate non nulle, e per
+ * ognuna posto, parte reale e parte immaginaria. */
+static void li_cert_vector(const char *word, const Num *v, int width) {
+    int count = 0;
+    for (int k = 0; k < width; k++) count += !num_is_zero(v[k]);
+    cert_add("%s %d", word, count);
+    for (int k = 0; k < width; k++) if (!num_is_zero(v[k])) {
+        Frac part[2] = {v[k].re, v[k].im};
+        cert_add(" %d", k);
+        for (int q = 0; q < 2; q++) {
+            certificate_broken |= frac_is_big(part[q]);
+            cert_add(frac_is_int(part[q]) ? " %lld" : " %lld/%lld", frac_num(part[q]), frac_den(part[q]));
+        }
+    }
+    cert_add("\n");
+}
+
+static void li_cert_roots(const LiRoots *r, int width) {
+    cert_add("roots %d %d\n", r->rank, r->count);
+    for (int k = 0; k < r->rank; k++) li_cert_vector("cartan", r->h[k], width);
+    for (int k = 0; k < r->count; k++) li_cert_vector("vector", r->vector[k], width);
+}
+
+/* La parte [g,g] di g, se è semisemplice: 1, 0 se non lo è, -1 per un errore. */
+static int li_semisimple_part(const LiAlgebra *g, LiAlgebra *s) {
+    LiSpace whole, derived;
+    int sign[2];
+    if (!li_whole(g, &whole) || !li_products(g, &whole, &whole, &derived) || !li_subalgebra(g, &derived, s)) return -1;
+    const Frac *form = li_killing(s);
+    if (!form || !li_signature(form, s->dim, sign)) return -1;
+    return sign[0] + sign[1] == s->dim;
+}
+
+/* Decide la proprietà p di g e ne scrive il motivo: 1, 0, o -1 se non riesce. */
+static int li_property(const LiNode *e, const LiAlgebra *g, LiProperty p) {
+    const char *name = li_latex(e);
+    int d = g->dim, sign[2], dims[LI_DIMENSION + 2], count;
+    if (p == LI_ABELIAN) {
+        int zero = 1;
+        for (int k = 0; k < d * d * d; k++) zero &= frac_is_zero(g->constant[k]);
+        proof_add("In $%s$ %s. ", name, zero ? "all brackets of basis elements are zero" : "some bracket of two basis elements is not zero");
+        return zero;
+    }
+    if (p == LI_NILPOTENT || p == LI_SOLVABLE) {
+        if (!(count = li_series(g, p == LI_NILPOTENT, dims))) return -1;
+        proof_add("The %s series of $%s$ has dimensions $", p == LI_NILPOTENT ? "lower central" : "derived", name);
+        for (int k = 0; k < count; k++) proof_add("%s%d", k ? "," : "", dims[k]);
+        proof_add("$ and then does not change, so it %s zero. ", dims[count - 1] ? "never reaches" : "reaches");
+        return !dims[count - 1];
+    }
+    if (p == LI_REDUCTIVE) {
+        LiAlgebra s;
+        int semisimple = li_semisimple_part(g, &s);
+        if (semisimple < 0) return -1;
+        proof_add("The derived algebra of $%s$ has dimension $%d$, and its Killing form is %s: by Cartan's criterion it is %ssemisimple, which is what a reductive algebra needs. ",
+                  name, s.dim, semisimple ? "nondegenerate" : "degenerate", semisimple ? "" : "not ");
+        return semisimple;
+    }
+    const Frac *form = li_killing(g);
+    if (!form || !li_signature(form, d, sign)) return -1;
+    proof_add("The Killing form of $%s$, of dimension $%d$, has rank $%d$", name, d, sign[0] + sign[1]);
+    if (sign[0] + sign[1] < d) { proof_add(": by Cartan's criterion the algebra is not semisimple. "); return 0; }
+    proof_add(": by Cartan's criterion the algebra is semisimple. ");
+    if (p == LI_SEMISIMPLE) return 1;
+    if (!d) { proof_add("The zero algebra is not simple. "); return 0; }
+    Frac discriminant = frac_int(0);
+    if (!(count = li_centroid(g, &discriminant))) return -1;
+    proof_add("The linear maps $T$ with $T[x,y]=[x,Ty]$ form a space of dimension $%d$ over $\\mathbb{%c}$. ", count, g->complex ? 'C' : 'R');
+    if (count == 1) { proof_add("On each simple ideal they contain the multiples of the identity, so there is one simple ideal: the algebra is simple. "); return 1; }
+    if (g->complex) { proof_add("Over $\\mathbb{C}$ each simple ideal contributes one dimension (Schur's lemma), so the algebra is the sum of $%d$ simple ideals. ", count); return 0; }
+    if (count == 2 && frac_sign(discriminant) < 0) {
+        proof_add("They are $\\mathbb{R}[T]$ with $T^{2}=aT+b$ and $a^{2}+4b<0$, a field: the algebra has one simple ideal, so it is simple; it is a complex algebra seen as a real one. ");
+        return 1;
+    }
+    proof_add("Each simple ideal contributes a field, $\\mathbb{R}$ or $\\mathbb{C}$, and these maps are not a field: there are at least two simple ideals. ");
+    return 0;
+}
+
+/* Un invariante diverso tra g e h, scritto nella prova: 1 se c'è. */
+static int li_distinguished(const LiNode *e, const LiAlgebra *g, const LiAlgebra *h) {
+    static const char *const what[] = {"dimension", "dimension of the center", "dimensions of the derived series", "dimensions of the lower central series"};
+    char left[2][256] = {"", ""};
+    const LiAlgebra *side[2] = {g, h};
+    int different = 0, which = 0;
+    for (which = 0; which < 5 && !different; which++) {
+        int value[2][LI_DIMENSION + 2], count[2] = {1, 1};
+        for (int k = 0; k < 2; k++) {
+            LiSpace center;
+            memset(value[k], 0, sizeof value[k]);
+            if (which == 0) value[k][0] = side[k]->dim;
+            else if (which == 1) { if (!li_center(side[k], &center)) return 0; value[k][0] = center.rank; }
+            else if (which < 4) { if (!(count[k] = li_series(side[k], which == 3, value[k]))) return 0; }
+            else {
+                const Frac *form = li_killing(side[k]);
+                if (!form || !li_signature(form, side[k]->dim, value[k])) return 0;
+                count[k] = 2;
+                /* Su C conta solo il rango. */
+                if (side[k]->complex) { value[k][0] += value[k][1]; value[k][1] = 0; count[k] = 1; }
+            }
+            left[k][0] = 0;
+            for (int q = 0; q < count[k]; q++) text_add(left[k], sizeof left[k], "%s%d", q ? "," : "", value[k][q]);
+        }
+        different = count[0] != count[1] || memcmp(value[0], value[1], sizeof value[0]);
+    }
+    if (!different) return 0;
+    if (which-- == 5) proof_add("The Killing forms of $%s$ and of $%s$ have %s $(%s)$ and $(%s)$. ", li_latex(e->a), li_latex(e->b), g->complex ? "rank" : "signature", left[0], left[1]);
+    else proof_add("The %s of $%s$ and of $%s$: $%s$ and $%s$. ", what[which], li_latex(e->a), li_latex(e->b), left[0], left[1]);
+    proof_add("An isomorphism would keep this, so the two algebras are not isomorphic. ");
+    return 1;
+}
+
+/* Decide un isomorfismo (832c, 832d): 1, 0, o -1. */
+static int li_isomorphic(const LiNode *e) {
+    LiAlgebra side[2], part[2];
+    LiRoots roots[2];
+    char type[2][256];
+    int sign[2][2], same = 1, abelian = 1, place[LI_RANK], kind = 0;
+    for (int k = 0; k < 2; k++) if (!li_build(k ? e->b : e->a, &side[k])) return -1;
+    for (int k = 0; k < 2; k++) {
+        LiAlgebra whole = side[k];
+        if (e->field == 'C' && !whole.complex) return li_unknown("an isomorphism over \\mathbb{C} is between complex Lie algebras");
+        if (e->field == 'R' && whole.complex && !li_restrict(&whole, &side[k])) return -1;
+    }
+    if (side[0].complex != side[1].complex) return li_unknown("the two Lie algebras are over different fields: write \\cong_{\\mathbb{R}}");
+    if (li_distinguished(e, &side[0], &side[1])) { cert_add("compare invariants\n"); return 0; }
+    if (lie.why) return -1;
+    int d = side[0].dim;
+    for (int k = 0; k < d * d * d; k++) {
+        same &= frac_same(side[0].constant[k], side[1].constant[k]);
+        abelian &= frac_is_zero(side[0].constant[k]);
+    }
+    if (same || abelian) {
+        /* Le dimensioni della serie derivata sono uguali: sono abeliane entrambe. */
+        cert_add("compare same\n");
+        proof_add("The bases of $%s$ and $%s$ have the same brackets, so the linear map between them is an isomorphism. ", li_latex(e->a), li_latex(e->b));
+        return 1;
+    }
+    for (int k = 0; k < 2; k++) {
+        int semisimple = li_semisimple_part(&side[k], &part[k]);
+        const Frac *form = semisimple > 0 ? li_killing(&part[k]) : NULL;
+        if (semisimple == 0) return li_unknown("isomorphisms are decided when the algebras have a different invariant, the same brackets, or a semisimple derived algebra");
+        if (!form || !li_signature(form, part[k].dim, sign[k])) return -1;
+    }
+
+    /* Su R si cercano prima radici reali per entrambe, poi qualunque. */
+    int real = !side[0].complex, found = 0;
+    for (int attempt = !real; attempt < 2 && !found; attempt++) found = li_roots(&part[0], !attempt, &roots[0]) && li_roots(&part[1], !attempt, &roots[1]);
+    if (lie.why) return -1;
+    if (!found) return li_unknown("no Cartan subalgebra with rational coordinates and Gaussian eigenvalues was found");
+    int equal = roots[0].rank == roots[1].rank && li_match(roots[0].rank, roots[0].cartan, roots[1].cartan, place, 0);
+    if (equal && real) {
+        /* I tre casi reali del 832c. */
+        int turned[2];
+        for (int k = 0; k < 2; k++) {
+            Frac discriminant = frac_int(0);
+            turned[k] = side[k].turned || (li_centroid(&part[k], &discriminant) == 2 && frac_sign(discriminant) < 0);
+        }
+        kind = !sign[0][0] && !sign[1][0] ? 1 : roots[0].real && roots[1].real ? 2 : turned[0] && turned[1] ? 3 : 0;
+        if (!kind) return li_unknown("two real forms with the same root system and the same invariants, neither compact, split nor complex");
+    }
+    cert_add("compare roots\n");
+    for (int k = 0; k < 2; k++) {
+        li_cert_roots(&roots[k], part[k].dim);
+        li_type_latex(roots[k].rank, roots[k].cartan, type[k], sizeof type[k]);
+    }
+    if (part[0].dim < d) proof_add("Both algebras are the sum of their centers, of the same dimension, and of their derived algebras, which are semisimple. ");
+    proof_add("%s Cartan subalgebra%s and its joint eigenvectors give $%s$ the root system $%s$ and $%s$ the root system $%s$. ", part[0].dim < d ? "In the derived algebras a" : "A",
+              real ? " (after complexification)" : "", li_latex(e->a), type[0], li_latex(e->b), type[1]);
+    if (!equal) { proof_add("Isomorphic semisimple algebras have the same root system, so these are not isomorphic. "); return 0; }
+    static const char *const why[] = {"Semisimple complex Lie algebras with the same root system are isomorphic. ",
+        "Both Killing forms are negative definite, and two compact real forms of the same complex algebra are isomorphic. ",
+        "All the roots are real on both Cartan subalgebras, and two split real forms of the same complex algebra are isomorphic. ",
+        "Both are complex algebras seen as real ones; the root system of the complexification is two copies of theirs, which are therefore the same. "};
+    proof_add("%s", why[kind]);
+    return 1;
+}
+
+/* Le matrici reali che generano g su R, in 2 order^2 coordinate. */
+static int li_real_span(const LiAlgebra *g, LiSpace *out) {
+    int cells = g->order * g->order;
+    if (!g->order) return li_stop("a comparison of sets needs two algebras of matrices");
+    if (!li_space_new(out, 2 * cells)) return 0;
+    for (int r = 0; r < g->dim; r++) for (int turn = 0; turn <= g->complex; turn++) {
+        Num *v = turn ? li_zeros((size_t)(2 * cells)) : li_copy(g->matrix.row[r], 2 * cells);
+        if (!v) return 0;
+        for (int k = 0; turn && k < cells; k++) { v[k] = num_neg(g->matrix.row[r][cells + k]); v[cells + k] = g->matrix.row[r][k]; }
+        li_space_add(out, v);
+    }
+    return !lie.why;
+}
+
+/* 1 se v sta nello spazio s. */
+static int li_inside(const LiSpace *s, const Num *v) {
+    Num *w = li_copy(v, s->width);
+    if (!w) return 0;
+    li_space_reduce(s, w);
+    for (int k = 0; k < s->width; k++) if (!num_is_zero(w[k])) return 0;
+    return 1;
+}
+
+/* Decide =, \le e \trianglelefteq tra algebre di matrici dello stesso ordine. */
+static int li_within(const LiNode *e) {
+    LiAlgebra a, b;
+    LiSpace x, y;
+    if (!li_build(e->a, &a) || !li_build(e->b, &b) || !li_real_span(&a, &x) || !li_real_span(&b, &y)) return -1;
+    if (a.order != b.order) return li_unknown("a comparison of sets needs matrices of the same order");
+    int inside = 1;
+    for (int r = 0; r < x.rank && inside; r++) inside = li_inside(&y, x.row[r]);
+    proof_add("As real spaces of matrices $%s$ has dimension $%d$ and $%s$ has dimension $%d$, and the basis of the first %s in the second. ",
+              li_latex(e->a), x.rank, li_latex(e->b), y.rank, inside ? "lies" : "does not lie");
+    if (e->relation == '=' || e->relation == '!') return (inside && x.rank == y.rank) == (e->relation == '=');
+    if (e->relation == 's' || !inside) return inside;
+    if (a.complex != b.complex) return li_unknown("an ideal is over the same field as its algebra");
+    for (int i = 0; i < y.rank; i++) for (int j = 0; j < x.rank; j++) {
+        Num *z = li_commutator(y.row[i], x.row[j], a.order);
+        if (!z) return -1;
+        if (!li_inside(&x, z)) { proof_add("A bracket of the second algebra with the first leaves the first. "); return 0; }
+    }
+    proof_add("All the brackets of the second algebra with the first stay in the first. ");
+    return !lie.why;
+}
+
+/* Il valore dell'espressione numerica e. */
+static int li_value(const LiNode *e, Frac *v) {
+    Frac x, y;
+    long long k;
+    LiAlgebra g;
+    switch (e->kind) {
+    case LI_NUMBER: case LI_LETTER: if (!li_integer(e, &k)) return 0; *v = frac_int(k); return 1;
+    case LI_NEGATE: if (!li_value(e->a, &x)) return 0; *v = frac_neg(x); return 1;
+    case LI_ADD: case LI_SUBTRACT: case LI_MULTIPLY: case LI_DIVIDE:
+        if (!li_value(e->a, &x) || !li_value(e->b, &y)) return 0;
+        if (e->kind == LI_DIVIDE && frac_is_zero(y)) return li_stop("a division by zero");
+        *v = e->kind == LI_ADD ? frac_add(x, y) : e->kind == LI_SUBTRACT ? frac_add(x, frac_neg(y)) : e->kind == LI_MULTIPLY ? frac_mul(x, y) : frac_div(x, y);
+        return !failure;
+    case LI_POWER:
+        if (!li_value(e->a, &x) || !li_integer(e->b, &k)) return 0;
+        if (k < 0 || k > LI_DEGREE) return li_stop("an exponent is a small nonnegative integer");
+        for (*v = frac_int(1); k--;) *v = frac_mul(*v, x);
+        return !failure;
+    case LI_DIM:
+        /* La dimensione di un insieme non chiede che sia un'algebra di Lie. */
+        if (!(e->a->kind == LI_SET ? li_set(e->a, &g, 0) : li_build(e->a, &g))) return 0;
+        if (e->field == 'C' && !g.complex) return li_stop("a real Lie algebra has no dimension over \\mathbb{C}");
+        *v = frac_int(e->field == 'R' && g.complex ? 2 * g.dim : g.dim);
+        proof_add("The linear equations of $%s$ leave $%d$ free %s parameters. ", li_latex(e->a), g.dim, g.complex ? "complex" : "real");
+        return 1;
+    default: return li_stop("a number was expected");
+    }
+}
+
+/* Il valore della formula e: 1, 0, o -1 se non si decide. */
+static int li_truth(const LiNode *e) {
+    int a, b;
+    LiAlgebra g;
+    Frac x, y;
+    switch (e->kind) {
+    case LI_NOT: a = li_truth(e->a); return a < 0 ? a : !a;
+    case LI_AND: return (a = li_truth(e->a)) == 1 ? li_truth(e->b) : a;
+    case LI_OR: return (a = li_truth(e->a)) == 0 ? li_truth(e->b) : a;
+    case LI_IMPLIES: a = li_truth(e->a); return a == 1 ? li_truth(e->b) : a < 0 ? a : 1;
+    case LI_IFF: a = li_truth(e->a); b = a < 0 ? a : li_truth(e->b); return b < 0 ? b : a == b;
+    case LI_HAS: a = li_build(e->a, &g) ? li_property(e->a, &g, (LiProperty)e->relation) : -1; break;
+    case LI_ISOMORPHIC: a = li_isomorphic(e); break;
+    case LI_WITHIN: a = li_within(e); break;
+    case LI_COMPARE:
+        if (!li_value(e->a, &x) || !li_value(e->b, &y)) return -1;
+        b = frac_cmp(x, y);
+        a = e->relation == '=' ? b == 0 : e->relation == '!' ? b != 0 : e->relation == '<' ? b < 0 : e->relation == '>' ? b > 0 : e->relation == 'l' ? b <= 0 : b >= 0;
+        break;
+    default: return li_unknown("a formula about Lie algebras was expected");
+    }
+    return failure || lie.why ? -1 : a;
+}
+
+/* --- 833c. Le dimensioni per ogni n --- */
+
+static LiPolynomial li_polynomial_int(long long v) {
+    LiPolynomial p;
+    for (int k = 0; k <= LI_DEGREE; k++) p.c[k] = frac_int(k ? 0 : v);
+    return p;
+}
+
+/* p + f q. */
+static LiPolynomial li_polynomial_add(LiPolynomial p, LiPolynomial q, Frac f) {
+    for (int k = 0; k <= LI_DEGREE; k++) p.c[k] = frac_add(p.c[k], frac_mul(f, q.c[k]));
+    return p;
+}
+
+static LiPolynomial li_polynomial_multiply(LiPolynomial p, LiPolynomial q) {
+    LiPolynomial r = li_polynomial_int(0);
+    for (int i = 0; i <= LI_DEGREE; i++) if (!frac_is_zero(p.c[i])) for (int j = 0; j <= LI_DEGREE; j++) if (!frac_is_zero(q.c[j])) {
+        if (i + j > LI_DEGREE) { li_stop("the degree in n is too large" RESOURCE_LIMIT(RESOURCE_DEGREE)); return r; }
+        r.c[i + j] = frac_add(r.c[i + j], frac_mul(p.c[i], q.c[j]));
+    }
+    return r;
+}
+
+/* I coefficienti di p in t, con n = base + t (Horner). */
+static LiPolynomial li_shifted(LiPolynomial p) {
+    LiPolynomial t = li_polynomial_int(lie.base), sum = li_polynomial_int(0);
+    t.c[1] = frac_int(1);
+    for (int k = LI_DEGREE; k >= 0; k--) {
+        if (k < LI_DEGREE) sum = li_polynomial_multiply(sum, t);
+        sum.c[0] = frac_add(sum.c[0], p.c[k]);
+    }
+    return sum;
+}
+
+/* Il valore di e come polinomio in n. Una dimensione è quella di un insieme
+ * con argument (li_uniform, o un nome con un solo ordine). */
+static int li_polynomial(const LiNode *e, LiPolynomial *p) {
+    LiPolynomial x, y;
+    long long k;
+    switch (e->kind) {
+    case LI_NUMBER: *p = li_polynomial_int(e->value); return 1;
+    case LI_LETTER: *p = li_polynomial_int(0); p->c[1] = frac_int(1); return e->letter == li.quantified;
+    case LI_NEGATE: if (!li_polynomial(e->a, &x)) return 0; *p = li_polynomial_add(li_polynomial_int(0), x, frac_int(-1)); return 1;
+    case LI_ADD: case LI_SUBTRACT: case LI_MULTIPLY: case LI_DIVIDE:
+        if (!li_polynomial(e->a, &x) || !li_polynomial(e->b, &y)) return 0;
+        if (e->kind == LI_MULTIPLY) { *p = li_polynomial_multiply(x, y); return !lie.why; }
+        if (e->kind == LI_DIVIDE) {
+            for (int j = 1; j <= LI_DEGREE; j++) if (!frac_is_zero(y.c[j])) return 0;
+            if (frac_is_zero(y.c[0])) return 0;
+            *p = li_polynomial_add(li_polynomial_int(0), x, frac_div(frac_int(1), y.c[0]));
+            return 1;
+        }
+        *p = li_polynomial_add(x, y, frac_int(e->kind == LI_ADD ? 1 : -1));
+        return 1;
+    case LI_POWER:
+        if (!li_polynomial(e->a, &x) || e->b->kind != LI_NUMBER || (k = e->b->value) > LI_DEGREE) return 0;
+        for (*p = li_polynomial_int(1); k--;) *p = li_polynomial_multiply(*p, x);
+        return !lie.why;
+    case LI_DIM: {
+        /* I valori v_1, v_2, v_3 in m = 1, 2, 3, e il polinomio che li prende:
+         * v_1 + (m-1)(v_2-v_1) + (m-1)(m-2)(v_3-2v_2+v_1)/2. */
+        long long v[3];
+        int complex[3];
+        if (!e->a->argument || !li_polynomial(e->a->argument, &x)) return 0;
+        /* m deve essere un intero positivo per ogni n: basta che i coefficienti in t siano interi non negativi, e il primo almeno 1. */
+        y = li_shifted(x);
+        for (int j = 0; j <= LI_DEGREE; j++) if (!frac_is_int(y.c[j]) || frac_sign(y.c[j]) < (j ? 0 : 1)) return 0;
+        for (int m = 1; m <= 3; m++) {
+            LiAlgebra g;
+            lie.replaced = e->a->argument;
+            lie.block = m;
+            int built = li_set(e->a, &g, 0);
+            lie.replaced = NULL;
+            if (!built) return 0;
+            complex[m - 1] = g.complex;
+            v[m - 1] = e->field == 'R' && g.complex ? 2 * g.dim : g.dim;
+        }
+        /* Senza \mathbb{R} scritto il campo deve essere lo stesso per ogni m. */
+        if (e->field != 'R' && (complex[0] != complex[1] || complex[1] != complex[2] || (e->field && !complex[0]))) return 0;
+        LiPolynomial one = li_polynomial_add(x, li_polynomial_int(1), frac_int(-1)), two = li_polynomial_multiply(one, li_polynomial_add(x, li_polynomial_int(2), frac_int(-1)));
+        *p = li_polynomial_add(li_polynomial_add(li_polynomial_int(v[0]), one, frac_int(v[1] - v[0])), two, frac_make(v[2] - 2 * v[1] + v[0], 2));
+        proof_add("In $%s$ write $m=%s$ and split the matrices into blocks, one for every pair of positions $i,j\\le m$. The equations tie the block $(i,j)$ only to the block $(j,i)$, always in the same way, "
+                  "and a trace condition removes a number of parameters that does not depend on $m$. So the dimension is a polynomial in $m$ of degree at most two; for $m=1,2,3$ it is $%lld,%lld,%lld$. ",
+                  li_latex(e->a), li_latex(e->a->argument), v[0], v[1], v[2]);
+        return !lie.why;
+    }
+    default: return 0;
+    }
+}
+
+/* 1 se la formula e vale per ogni n \ge lie.base, con le dimensioni come
+ * polinomi. Un'ipotesi n \ge c alza la base; un'altra ipotesi si trascura,
+ * perché la conclusione vale anche senza. */
+static int li_always(const LiNode *e) {
+    LiPolynomial x, y;
+    switch (e->kind) {
+    case LI_AND: return li_always(e->a) && li_always(e->b);
+    case LI_IMPLIES: {
+        const LiNode *h = e->a;
+        int outer = lie.base;
+        if (h->kind == LI_COMPARE && (h->relation == 'g' || h->relation == '>') && h->a->kind == LI_LETTER && h->a->letter == li.quantified && h->b->kind == LI_NUMBER && h->b->value < 1000) {
+            int from = (int)h->b->value + (h->relation == '>');
+            if (from > lie.base) lie.base = from;
+        }
+        int holds = li_always(e->b);
+        lie.base = outer;
+        return holds;
+    }
+    case LI_COMPARE: {
+        if (!li_polynomial(e->a, &x) || !li_polynomial(e->b, &y)) return 0;
+        x = li_shifted(li_polynomial_add(x, y, frac_int(-1)));
+        if (lie.why) return 0;
+        if (e->relation == '=') {
+            for (int k = 0; k <= LI_DEGREE; k++) if (!frac_is_zero(x.c[k])) return 0;
+            proof_add("The two sides are the same polynomial in $%c$. ", li.quantified);
+            return 1;
+        }
+        /* Coefficienti in t tutti dello stesso segno: il segno del termine noto vale per ogni t \ge 0. */
+        int up = 1, down = 1, first = frac_sign(x.c[0]);
+        for (int k = 0; k <= LI_DEGREE; k++) { up &= frac_sign(x.c[k]) >= 0; down &= frac_sign(x.c[k]) <= 0; }
+        proof_add("With $%c=%d+t$ the difference of the two sides is a polynomial in $t\\ge 0$ whose coefficients all have the same sign. ", li.quantified, lie.base);
+        return e->relation == 'g' ? up : e->relation == 'l' ? down : e->relation == '>' ? up && first > 0 : e->relation == '<' ? down && first < 0 : first && (up || down);
+    }
+    default: return 0;
+    }
+}
+
+/* Scrive nella prova le definizioni dei nomi che compaiono in e, ognuna una
+ * volta. done segna le voci di li_names già scritte. */
+static void li_definitions(const LiNode *e, int *done) {
+    if (!e) return;
+    for (size_t k = 0; e->meaning && k < sizeof li_names / sizeof *li_names; k++) if (e->meaning == li_names[k].meaning && !done[k]) {
+        const char *arguments = li_names[k].arguments;
+        for (size_t same = 0; same < sizeof li_names / sizeof *li_names; same++) done[same] |= !strcmp(li_names[same].meaning, e->meaning);
+        proof_add("By definition $\\mathfrak{%s}%s=%s$. ", li_names[k].name, !strcmp(arguments, "nK") ? "(n,\\mathbb{K})" : !strcmp(arguments, "nC") ? "(n,\\mathbb{C})" :
+                  !strcmp(arguments, "n") ? "(n)" : !strcmp(arguments, "pq") ? "(p,q)" : "", e->meaning);
+    }
+    if (e->meaning) return;
+    li_definitions(e->a, done);
+    li_definitions(e->b, done);
+}
+
+/* Apre il certificato dell'enunciato formula. */
+static void li_cert_begin(const char *formula, const LiNode *body, long long n) {
+    int done[sizeof li_names / sizeof *li_names] = {0};
+    certificate_length = certificate_broken = certificate_sequences = 0;
+    cert_add("certificate lie-algebra\nversion 1\n");
+    cert_hex_entry("source", formula);
+    if (n) cert_add("instance %lld\n", n);
+    proof_reset();
+    li_definitions(body, done);
+    if (n) proof_add("Take $%c=%lld$. ", li.quantified, n);
+}
+
+/* Decide un enunciato, o risponde a una richiesta, su algebre di Lie concrete. */
+static Verdict prove_lie(const char *formula) {
+    static char reason[ANSWER_BYTES], detail[128];
+    int exists, request, truth = -1, universal = 0;
+    long long witness = 0;
+    const LiNode *body = li_read(formula, &exists, &request);
+    if (!body) return (Verdict){.outcome = UNSUPPORTED, .reason = li.why};
+    failure = NULL;
+    memset(&lie, 0, sizeof lie);
+    *detail = 0;
+    if (request) {
+        Frac v;
+        li_cert_begin(formula, body, 0);
+        cert_add("request\n");
+        if (li_value(body, &v)) { truth = 1; frac_latex(v, detail, sizeof detail); }
+    } else if (!li.quantified) {
+        li_cert_begin(formula, body, 0);
+        truth = li_truth(body);
+    } else {
+        /* 833b. Un valore di n che decide. Un ordine troppo grande ferma la ricerca, non la prova. */
+        const char *why = NULL;
+        for (long long n = 1; n <= LI_INSTANCES && truth < 0; n++) {
+            size_t mark = arena_used;
+            memset(&lie, 0, sizeof lie);
+            lie.n = n;
+            li_cert_begin(formula, body, n);
+            int value = li_truth(body);
+            if (value == exists) { truth = exists; witness = n; break; }
+            arena_used = mark;
+            if (value < 0) { why = lie.why; break; }
+        }
+        if (truth < 0 && !exists) {
+            memset(&lie, 0, sizeof lie);
+            lie.base = 1;
+            li_cert_begin(formula, body, 0);
+            if (li_always(body)) truth = universal = 1;
+        }
+        if (truth < 0) lie.why = why ? why : exists ? "no small value of the letter makes the statement true" : "true for the small values of the letter; the statement for all of them is not proved";
+    }
+    if (truth < 0 || failure) {
+        snprintf(reason, sizeof reason, "%s", failure ? failure : lie.why ? lie.why : "the statement about Lie algebras was not decided");
+        failure = NULL;
+        return (Verdict){.outcome = NOT_PROVED, .reason = reason};
+    }
+    if (universal) cert_add("for all\n");
+    if (request) cert_add("answer %s\nend\n", detail);
+    else cert_add("answer %s\nend\n", truth ? "true" : "false");
+    const char *text = certificate_text, *refusal = NULL;
+    if (certificate_broken || ck_check(&text, &refusal, checker_steps()) != CK_ACCEPTED) {
+        unjustified_steps += !certificate_broken;
+        snprintf(reason, sizeof reason, "the certificate about the Lie algebras was not accepted: %s", refusal ? refusal : "too long");
+        return (Verdict){.outcome = NOT_PROVED, .reason = reason};
+    }
+    if (witness) snprintf(detail, sizeof detail, "%c = %lld", li.quantified, witness);
+    proof_add("$\\Box$");
+    if (proof_broken) return (Verdict){.outcome = NOT_PROVED, .reason = "the written proof is too long" RESOURCE_LIMIT(RESOURCE_LENGTH)};
+    return (Verdict){.outcome = request ? SOLVED : truth ? PROVED : REFUTED, .detail = request || witness ? detail : NULL, .proof = proof_text, .certificate = certificate_text,
+                     .method = universal ? "by the dimension of the solutions of the defining equations, a polynomial in the order" : "by the structure constants of the defining equations"};
+}
+
+/* =============================================================================
  * 418. LA STIMABILITÀ COME PROBLEMA DI ANALISI
  * =============================================================================
  *
@@ -329397,7 +331638,7 @@ static Verdict prove_with_context_raw(const Item *item) {
      * Si richiedono comunque il controllo numerico e la lettura completa. */
     SpTest product;
     int space=sp_read(item->formula,&product);
-    int own = space || de_ours(item->formula) || prob_ours(item->formula);
+    int own = space || de_ours(item->formula) || prob_ours(item->formula) || li_ours(item->formula) == 1;
     if (nf_shape_refused(own ? normal_numbers_check(item->formula) : normal_shape_check(item->formula), &verdict)) {
         solution_plots_clear(); circles_clear(); explanation.steps = explanation.turns = 0;
         display_root_count = display_endpoint_count = 0; display_trig_basis = -1;
@@ -329439,6 +331680,15 @@ static Verdict prove_with_context_raw(const Item *item) {
         return nfd_route("finite probability models (chapters 125 and 126)",
                          "\\forall A,B\\in\\mathcal{F} or \\forall X\\colon\\Omega\\to\\{0,1\\}, then a formula with \\Pr, \\mathbb{E}, Var, Cov, \\perp, as in section 5.39",
                          prove_probability(item->formula));
+    }
+    /* 830. Le algebre di Lie concrete: gli indici _{\mathbb{C}} e le frecce di
+     * ideale non sono della forma comune. */
+    if (li_ours(item->formula) == 1) {
+        solution_plots_clear(); circles_clear(); explanation.steps = explanation.turns = 0;
+        stack_guard = 0;
+        return nfd_route("concrete Lie algebras (chapters 830-833)",
+                         "properties, dimensions, inclusions and isomorphisms of Lie algebras given by linear equations on matrices, as in section 5.71",
+                         prove_lie(item->formula));
     }
     /* 270. Una condizione periodica con una misura comune irrazionale passa
      * alla sua unità naturale prima dei metodi a pendenze razionali. */
@@ -330025,6 +332275,14 @@ static Verdict prove_with_context(const Item *item) {
         Verdict candidate;
         if (prove_parameter_equations(formula,&candidate)) v=candidate;
         else { failure=before; undefined=saved; }
+    }
+    /* 830. Le dimensioni di spazi di matrici che nessun altro ha deciso: con
+     * coniugati, o per ogni ordine. */
+    if (!item->conditional && !nf_dispatch_depth && (v.outcome==UNSUPPORTED || v.outcome==NOT_PROVED) && li_ours(formula)==2) {
+        const char *before=failure;
+        Verdict candidate=prove_lie(formula);
+        if (candidate.outcome==PROVED || candidate.outcome==REFUTED || candidate.outcome==SOLVED) v=candidate;
+        else failure=before;
     }
     return v;
 }

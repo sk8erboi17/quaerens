@@ -1068,6 +1068,7 @@
  *       25.85l test_convergence_certificates
  *       25.85m test_periodic_event_certificates
  *       25.85n test_measure_certificates
+ *       25.1120 test_lie_algebra_certificates
  *       25.86 test_normal_product_certificates
  *       25.87 test_witness_chain_certificates
  *       25.88 test_case_tree_certificates
@@ -1114,6 +1115,7 @@
  *       35.18 test_lie_tori_and_lattices
  *       35.19 test_lie_representation_theory
  *       35.20 test_lie_enveloping_and_verma
+ *       35.21 test_lie_concrete_algebras
  *   31. Equazioni differenziali
  *       31.1 test_ode_book_first_order
  *       31.2 test_ode_book_constant_coefficients
@@ -63786,13 +63788,13 @@ static int test_lie_algebra_dimensions(void) {
         "3",
         "8",
     };
-    return lie_check_block("lie_algebra_dimensions", "xtSPFSPPPFPPPFPFxsxsxtxtxtxfPPPFPxfxt", answers);
+    return lie_check_block("lie_algebra_dimensions", "xtSPFSPPPFPPPFPFSSPPPFPPPFPxfxt", answers);
 }
 
 /* 35.8. Le algebre di dimensione al più tre e quelle di dimensione sei che si spezzano
  * dopo la complessificazione. */
 static int test_lie_low_dimension(void) {
-    return lie_check_block("lie_low_dimension", "xtPFPPxtxfxtPFxtxfxtxfxtxtxfPPxtPxtxfxtxtxfPFPP", NULL);
+    return lie_check_block("lie_low_dimension", "xtPFPPxtxfxtPFPFxtxfxtxtxfPPPPPFPPFPFPP", NULL);
 }
 
 /* 35.9. Il gruppo di Heisenberg: centro, quoziente, esponenziale, sottospazi invarianti. */
@@ -63821,8 +63823,8 @@ static int test_lie_ideals_killing(void) {
         "\\substack{\\alpha_{1}=(-2)\\\\\\alpha_{2}=(-1)\\\\\\alpha_{3}=(0)\\\\\\alpha_{4}=(1)\\\\\\alpha_{5}=(2)}\\quad\\{\\alpha_{1},\\alpha_{2},\\alpha_{3},\\alpha_{4},\\alpha_{5}\\}",
     };
     return lie_check_block("lie_ideals_killing",
-        "xtxtxfxfxtxtxfxtxfPPFPSSPxtPFxtxfxtxfPPxtPFxtxfPPFPPxtPPPPxtxfxfPSPxtxtxfxtPFxt"
-        "xtxfxtxtxtxf", answers);
+        "xtxtxfxfxtxtxfxtxfPPFPSSPxtPFxtxfxtxfPPxtPFxtxfPPFPPxtPPPPxtFFPSPxtxtxfxtPFPxtF"
+        "xtxtxtxf", answers);
 }
 
 /* 35.13. Le rappresentazioni di sl(2;C): relazioni sui coefficienti, elemento di Casimir,
@@ -63885,6 +63887,17 @@ static int test_lie_enveloping_and_verma(void) {
         "3",
     };
     return lie_check_block("lie_enveloping_and_verma", "xtxtxtxtxtxtxtxsPxtxfxtPPf", answers);
+}
+
+/* 35.21. Le algebre di Lie concrete dei capitoli 830-833: isomorfismi di rango piccolo,
+ * proprietà, ideali, dimensioni per ogni ordine, e i vicini falsi. */
+static int test_lie_concrete_algebras(void) {
+    static const char *const answers[] = {
+        "10",
+        "\\frac{7}{4}",
+        "3",
+    };
+    return lie_check_block("lie_concrete_algebras", "PPPPPPPPPPFFFFFFttPPPPPPPPFFFFFFFPPPPPPPFFFFFfFSSS", answers);
 }
 
 #endif
@@ -142586,6 +142599,119 @@ static int test_measure_certificates(void) {
         passed = 0;
     }
     return passed ? 0 : 1;
+}
+
+/* -----------------------------------------------------------------------------
+ * 25.1120 test_lie_algebra_certificates
+ * -----------------------------------------------------------------------------
+ *
+ * Certificati lie-algebra (capitoli 830-833 di checker.c), scritti a mano. Le
+ * basi sono quelle canoniche: H, E, F per sl(2), E_{12}-E_{21} e simili per
+ * so(3). Quelli giusti sono accettati: proprietà, isomorfismi con le radici,
+ * con le stesse costanti o con un invariante, un valore di n, le dimensioni
+ * per ogni n, una richiesta. Quelli sbagliati sono respinti: vettori che non
+ * sono autovettori, una radice dimenticata o ripetuta, elementi di Cartan che
+ * non commutano o non sono razionali, forme reali di specie diversa, un
+ * polinomio delle dimensioni preso dove non vale, un quantificatore scambiato.
+ */
+
+/* Un certificato: body è ciò che segue la riga source, senza end. */
+typedef struct { int accepted; const char *what, *source, *body; } LieCase;
+
+/* Controlla count certificati della specie kind: 0 se il verificatore accetta quelli giusti e solo quelli. */
+static int lie_certificate_cases(const char *kind, const LieCase *cases, size_t count) {
+    int passed = 1;
+    for (const LieCase *c = cases; c < cases + count; c++) {
+        char text[4096];
+        snprintf(text, sizeof text, "certificate %s\nversion 1\n", kind);
+        expectation_entry(text, sizeof text, "source", c->source);
+        size_t used = strlen(text);
+        snprintf(text + used, sizeof text - used, "%send\n", c->body);
+        const char *at = text, *why = NULL;
+        if ((ck_check(&at, &why, 2000000) == CK_ACCEPTED) == c->accepted) continue;
+        fprintf(stderr, "Unexpected Lie algebra verdict for %s: %s\n", c->what, why ? why : "accepted");
+        passed = 0;
+    }
+    return passed ? 0 : 1;
+}
+
+static int test_lie_algebra_certificates(void) {
+#define SL2 "\\mathfrak{sl}(2,\\mathbb{C})"
+#define SL2R "\\mathfrak{sl}(2,\\mathbb{R})"
+#define SO3 "\\mathfrak{so}(3,\\mathbb{C})"
+#define ISO " \\cong_{\\mathbb{C}} "
+#define REAL " \\cong_{\\mathbb{R}} "
+#define SPLIT "roots 1 2\ncartan 1 0 1 0\nvector 1 1 1 0\nvector 1 2 1 0\n"
+#define ROTATION "roots 1 2\ncartan 1 0 1 0\nvector 2 1 1 0 2 0 1\nvector 2 1 1 0 2 0 -1\n"
+#define EVERY "\\forall n \\in \\mathbb{N}\\ "
+#define SKEW "\\{A \\in \\mathbb{R}^{n \\times n} \\mid A^{T} = -A\\}"
+#define DIMENSION(set, value) EVERY "(\\dim_{\\mathbb{R}}(" set ") = " value ")"
+    static const LieCase cases[] = {
+        {1, "a simple algebra", "\\operatorname{Simple}(" SO3 ")", "answer true\n"},
+        {1, "an algebra that is not simple", "\\operatorname{Simple}(" SO3 " \\oplus " SO3 ")", "answer false\n"},
+        {1, "two complex algebras with the same roots", SO3 ISO SL2, "compare roots\n" ROTATION SPLIT "answer true\n"},
+        {1, "the same roots with other vectors", SO3 ISO SL2, "compare roots\n" ROTATION "roots 1 2\ncartan 1 0 -3/2 0\nvector 1 1 0 5\nvector 1 2 7 -1\nanswer true\n"},
+        {1, "two compact real forms", "\\mathfrak{su}(2)" REAL "\\mathfrak{so}(3)", "compare roots\n" ROTATION ROTATION "answer true\n"},
+        {1, "two real forms with another signature", "\\mathfrak{su}(2)" REAL SL2R, "compare invariants\nanswer false\n"},
+        {1, "the same brackets", "\\mathfrak{so}(3)" REAL "\\mathfrak{so}(3,\\mathbb{R})", "compare same\nanswer true\n"},
+        {1, "a value of the letter", EVERY "(\\operatorname{Semisimple}(\\mathfrak{so}(n)))", "instance 2\nanswer false\n"},
+        {1, "an example", "\\exists n \\in \\mathbb{N}\\ (\\dim(\\mathfrak{su}(n)) = 24)", "instance 5\nanswer true\n"},
+        {1, "a dimension for every order", DIMENSION("\\mathfrak{sp}(n,\\mathbb{R})", "2n^{2}+n"), "for all\nanswer true\n"},
+        {1, "a set for every order", DIMENSION(SKEW, "\\frac{n(n-1)}{2}"), "for all\nanswer true\n"},
+        {1, "a hypothesis on the letter", EVERY "(n \\ge 2 \\implies \\dim(\\mathfrak{sl}(n-1,\\mathbb{R})) = n(n-2))", "for all\nanswer true\n"},
+        {1, "a request", "\\frac{\\dim(" SL2 ")}{2}", "request\nanswer \\frac{3}{2}\n"},
+        {1, "a comparison that is not needed", "\\lnot \\operatorname{Simple}(\\mathbb{R}^{1}) \\lor " SO3 ISO SL2, "answer true\n"},
+
+        {0, "the answer turned over", "\\operatorname{Simple}(" SO3 ")", "answer false\n"},
+        {0, "a vector that is not an eigenvector", SO3 ISO SL2, "compare roots\n" ROTATION "roots 1 2\ncartan 1 0 1 0\nvector 2 1 1 0 2 1 0\nvector 1 2 1 0\nanswer true\n"},
+        {0, "the same root twice", SO3 ISO SL2, "compare roots\n" ROTATION "roots 1 2\ncartan 1 0 1 0\nvector 1 1 1 0\nvector 1 1 2 0\nanswer true\n"},
+        {0, "a missing root", SO3 ISO SL2, "compare roots\n" ROTATION "roots 1 1\ncartan 1 0 1 0\nvector 1 1 1 0\nanswer true\n"},
+        {0, "the vector zero", SO3 ISO SL2, "compare roots\n" ROTATION "roots 1 2\ncartan 1 0 1 0\nvector 1 1 1 0\nvector 0\nanswer true\n"},
+        {0, "an element of the torus among the roots", SO3 ISO SL2, "compare roots\n" ROTATION "roots 1 2\ncartan 1 0 1 0\nvector 1 1 1 0\nvector 1 0 1 0\nanswer true\n"},
+        {0, "elements that do not commute", SO3 ISO SL2, "compare roots\n" ROTATION "roots 2 1\ncartan 1 0 1 0\ncartan 1 1 1 0\nvector 1 2 1 0\nanswer true\n"},
+        {0, "a nilpotent element as a torus", SO3 ISO SL2, "compare roots\n" ROTATION "roots 1 2\ncartan 1 1 1 0\nvector 1 1 1 0\nvector 1 2 1 0\nanswer true\n"},
+        {0, "an element that is not rational", SO3 ISO SL2, "compare roots\n" ROTATION "roots 1 2\ncartan 1 0 0 1\nvector 1 1 1 0\nvector 1 2 1 0\nanswer true\n"},
+        {0, "coordinates out of order", SO3 ISO SL2, "compare roots\nroots 1 2\ncartan 1 0 1 0\nvector 2 2 0 1 1 1 0\nvector 2 1 1 0 2 0 -1\n" SPLIT "answer true\n"},
+        {0, "a coordinate outside the algebra", SO3 ISO SL2, "compare roots\n" ROTATION "roots 1 2\ncartan 1 0 1 0\nvector 1 1 1 0\nvector 1 3 1 0\nanswer true\n"},
+        {0, "a zero denominator", SO3 ISO SL2, "compare roots\n" ROTATION "roots 1 2\ncartan 1 0 1/0 0\nvector 1 1 1 0\nvector 1 2 1 0\nanswer true\n"},
+        {0, "a compact and a split real form", "\\mathfrak{su}(2)" REAL SL2R, "compare roots\n" ROTATION SPLIT "answer true\n"},
+        {0, "algebras of different dimensions with the same roots", SL2 " \\oplus \\mathbb{C}^{1}" ISO SL2, "compare roots\n" SPLIT SPLIT "answer true\n"},
+        {0, "invariants that do not differ", SO3 ISO SL2, "compare invariants\nanswer false\n"},
+        {0, "brackets that are not the same", SO3 ISO SL2, "compare same\nanswer true\n"},
+        {0, "roots of an algebra that is not reductive", "\\mathfrak{heis}" REAL "\\mathbb{R}^{3}", "compare roots\nroots 0 0\nroots 0 0\nanswer true\n"},
+        {0, "a comparison left out", SO3 ISO SL2, "answer true\n"},
+        {0, "a comparison too many", "\\operatorname{Simple}(" SO3 ")", "compare same\nanswer true\n"},
+        {0, "a signature used over the complex numbers", "\\mathfrak{su}(2)_{\\mathbb{C}}" ISO SL2R "_{\\mathbb{C}}", "compare invariants\nanswer false\n"},
+        {0, "a value that does not decide", EVERY "(\\operatorname{Semisimple}(\\mathfrak{so}(n)))", "instance 3\nanswer false\n"},
+        {0, "one value for a universal statement", EVERY "(\\operatorname{Reductive}(\\mathfrak{so}(n)))", "instance 3\nanswer true\n"},
+        {0, "a property for every order", EVERY "(\\operatorname{Semisimple}(\\mathfrak{so}(n)))", "for all\nanswer true\n"},
+        {0, "an example for every order", "\\exists n \\in \\mathbb{N}\\ (\\dim(\\mathfrak{su}(n)) = n^{2}-1)", "for all\nanswer true\n"},
+        {0, "another dimension for every order", DIMENSION("\\mathfrak{sp}(n,\\mathbb{R})", "3n^{2}"), "for all\nanswer true\n"},
+        {0, "a sum with a fixed order", DIMENSION("\\mathfrak{su}(n) \\oplus \\mathfrak{su}(2)", "2n^{2}-2"), "for all\nanswer true\n"},
+        {0, "an order that starts from zero", DIMENSION("\\mathfrak{sl}(n-1,\\mathbb{R})", "n(n-2)"), "for all\nanswer true\n"},
+        {0, "an order that is not an integer", DIMENSION("\\mathfrak{gl}(\\frac{n}{2},\\mathbb{R})", "\\frac{n^{2}}{4}"), "for all\nanswer true\n"},
+        {0, "conditions that depend on the order", DIMENSION("\\{A \\in \\mathbb{R}^{n \\times n} \\mid nA = 2A^{T}\\}", "0"), "for all\nanswer true\n"},
+        {0, "a condition on one entry", DIMENSION("\\{A \\in \\mathbb{R}^{n \\times n} \\mid A_{1,1} = 0\\}", "n^{2}-1"), "for all\nanswer true\n"},
+        {0, "a trace inside a condition", DIMENSION("\\{A \\in \\mathbb{R}^{n \\times n} \\mid \\operatorname{tr}(A) = 2\\operatorname{tr}(A)\\}", "n^{2}-1"), "for all\nanswer true\n"},
+        {0, "the imaginary unit as an order", "\\forall i \\in \\mathbb{N}\\ (\\dim_{\\mathbb{R}}(\\{A \\in \\mathbb{C}^{i \\times i} \\mid A = iA\\}) = 0)", "for all\nanswer true\n"},
+        {0, "a set that is not a Lie algebra", "\\operatorname{Semisimple}(\\{A \\in \\mathbb{R}^{2 \\times 2} \\mid A^{T} = A \\land \\operatorname{tr}(A) = 0\\})", "answer true\n"},
+        {0, "a set that is not a vector space", "\\dim(\\{A \\in \\mathbb{R}^{2 \\times 2} \\mid \\operatorname{tr}(A) = 1\\}) = 3", "answer true\n"},
+        {0, "an unknown name", "\\operatorname{Simple}(\\mathfrak{sq}(3,\\mathbb{C}))", "answer true\n"},
+        {0, "another value of a request", "\\frac{\\dim(" SL2 ")}{2}", "request\nanswer 2\n"},
+        {0, "a request without its line", "\\dim(" SL2 ")", "answer 3\n"},
+        {0, "a value for a statement without a letter", "\\operatorname{Simple}(" SO3 ")", "instance 1\nanswer true\n"},
+    };
+#undef SL2
+#undef SL2R
+#undef SO3
+#undef ISO
+#undef REAL
+#undef SPLIT
+#undef ROTATION
+#undef EVERY
+#undef SKEW
+#undef DIMENSION
+    return lie_certificate_cases("lie-algebra", cases, sizeof cases / sizeof *cases);
 }
 
 /* -----------------------------------------------------------------------------
@@ -274986,6 +275112,7 @@ static const Test tests[] = {
     {"checker/test_convergence_certificates", CHECKER_ONLY, IN_CHECKER(test_convergence_certificates)},
     {"checker/test_periodic_event_certificates", CHECKER_ONLY, IN_CHECKER(test_periodic_event_certificates)},
     {"checker/test_measure_certificates", CHECKER_ONLY, IN_CHECKER(test_measure_certificates)},
+    {"checker/test_lie_algebra_certificates", CHECKER_ONLY, IN_CHECKER(test_lie_algebra_certificates)},
     {"checker/test_ode_certificates", CHECKER_ONLY, IN_CHECKER(test_ode_certificates)},
     {"checker/test_ode_source_certificates", CHECKER_ONLY, IN_CHECKER(test_ode_source_certificates)},
     {"checker/test_ode_domain_hole_certificates", CHECKER_ONLY, IN_CHECKER(test_ode_domain_hole_certificates)},
@@ -275527,6 +275654,7 @@ static const Test tests[] = {
     {"lie_theory/test_lie_tori_and_lattices", WITH_ENGINE, IN_ENGINE(test_lie_tori_and_lattices)},
     {"lie_theory/test_lie_representation_theory", WITH_ENGINE, IN_ENGINE(test_lie_representation_theory)},
     {"lie_theory/test_lie_enveloping_and_verma", WITH_ENGINE, IN_ENGINE(test_lie_enveloping_and_verma)},
+    {"lie_theory/test_lie_concrete_algebras", WITH_ENGINE, IN_ENGINE(test_lie_concrete_algebras)},
     {"logs_trig_powers_roots/test_analytic_induction", WITH_ENGINE, IN_ENGINE(test_analytic_induction)},
     {"logs_trig_powers_roots/test_logs_trig_powers_roots_inductions", WITH_ENGINE, IN_ENGINE(test_logs_trig_powers_roots_inductions)},
     {"mathematical_statistics/test_shao_coverage", WITH_ENGINE, IN_ENGINE(test_shao_coverage)},

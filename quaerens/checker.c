@@ -2189,6 +2189,11 @@
  *       del limite centrale, metodo delta, estremi del campione, Curtiss
  *  427. Medie di potenze e logaritmi, con una lettera nell'esponente
  *  428. Misure su un numero finito di insiemi: celle, infiniti, pesi di Farkas
+ *  830. Algebre di Lie concrete: la sorgente, le equazioni e le costanti di
+ *       struttura.
+ *  831. Algebre di Lie concrete: serie, forma di Killing, centroide.
+ *  832. Algebre di Lie concrete: radici, matrice di Cartan, isomorfismi.
+ *  833. Algebre di Lie concrete: la valutazione e le dimensioni per ogni n.
  *  312. Controimmagini di semirette, intersezioni e separazione razionale.
  *  276. Finestre con un estremo irrazionale o un polo: carte accanto agli
  *       estremi, e la sorgente di una partizione (276a-276d).
@@ -175918,6 +175923,1681 @@ done:
 }
 
 /* =============================================================================
+ * 830. ALGEBRE DI LIE CONCRETE: LA SORGENTE E IL CALCOLO
+ * =============================================================================
+ *
+ * Teorema di lie-algebra. L'enunciato source parla di algebre di Lie di
+ * dimensione finita su R o C date da equazioni, con [X,Y] = XY - YX. Un
+ * certificato accettato con answer true (false) dimostra che source è vero
+ * (falso); con un numero, che la richiesta source vale quel numero.
+ *
+ *     certificate lie-algebra
+ *     version 1
+ *     source N hex
+ *     instance n                    solo con \forall n o \exists n: il valore che decide
+ *     request                       solo se source è un'espressione di cui si chiede il valore
+ *     compare invariants            un isomorfismo, nell'ordine in cui si valuta:
+ *     compare same                  invarianti diversi; stesse costanti di struttura
+ *     compare roots                 due sottoalgebre di Cartan, una per algebra:
+ *     roots r k                       r elementi e k radici
+ *     cartan m (posto re im)...       un elemento, con le m coordinate non nulle
+ *     vector m (posto re im)...       il vettore di una radice
+ *     for all                       \forall n dimostrato con le dimensioni (833)
+ *     answer true|false|numero
+ *     end
+ *
+ * Il verificatore legge la sorgente e la valuta mentre la legge. Le
+ * proprietà le decide da solo, perché sono conti finiti e completi su numeri
+ * razionali: ranghi, serie, centroide. Dal certificato prende soltanto ciò che
+ * costa una ricerca, le sottoalgebre di Cartan, e le controlla.
+ *
+ *   830. La sorgente: espressioni, condizioni lineari, definizioni dei nomi,
+ *        costanti di struttura.
+ *   831. Gli invarianti: serie, forma di Killing, centroide.
+ *   832. Le radici e gli isomorfismi.
+ *   833. L'enunciato e la risposta.
+ *
+ * LE BASI. Il certificato scrive vettori in coordinate, quindi le basi devono
+ * essere le stesse per chi scrive e per chi legge. Un insieme di matrici ha
+ * come base le righe a gradini ridotte del suo spazio di soluzioni, con le
+ * parti reali delle voci prima di quelle immaginarie; se lo spazio è
+ * complesso e ha una base reale, sono le matrici reali che contiene. Una somma
+ * mette le basi in fila; g_{\mathbb{R}} ha la base x_j, poi i x_j; una
+ * sottoalgebra ha la base ridotta nelle coordinate di chi la contiene.
+ *
+ * I nomi classici sono scritti qui come equazioni sulle voci, e non come
+ * testo da rileggere: è un'altra strada verso gli stessi spazi.
+ */
+
+#define CK_LI_ORDER 12
+#define CK_LI_DIMENSION 48
+#define CK_LI_DEGREE 8
+
+/* Un sottospazio di Q^width con le righe ridotte a gradini, non ordinate fino a ck_li_sort(). */
+typedef struct { int width, rank; CkNum *row; int *pivot; } CkLiSpace;
+
+/* Un'algebra di Lie. Le matrici, se ci sono, stanno in 2 order^2 numeri. */
+typedef struct {
+    int complex, dim, order, turned;
+    CkNum *c;        /* [x_i,x_j] = somma di c[(i dim + j) dim + k] x_k */
+    CkNum *matrix;
+} CkLiAlgebra;
+
+/* Un polinomio in n: un numero, quando n ha un valore. */
+typedef struct { CkNum c[CK_LI_DEGREE + 1]; } CkLiNumber;
+
+/* Una matrice (o un numero, con rows = 0) le cui voci sono forme affini reali
+ * nelle incognite, a coefficienti in Q(i): 2 (vars + 1) numeri per voce. unit
+ * vale 1 per un multiplo di I di ordine non scritto. */
+typedef struct { int rows, cols, unit; CkNum *at; } CkLiForm;
+
+/* La lettura in corso. letter è la lettera delle matrici dell'insieme che si
+ * sta leggendo; index sono gli indici legati, con il loro valore. */
+typedef struct {
+    CkLaSource in;
+    int skip;                    /* 1 dove il valore non serve: si legge e basta */
+    int name;                    /* la lettera quantificata, 0 se non c'è */
+    long long n;                 /* il suo valore */
+    int universal, base;         /* universal: vale per ogni n \ge base */
+    int block;                   /* 833: se non è zero, il valore dell'ordine scritto dopo un nome */
+    CkLiNumber argument;         /* e quell'ordine, come polinomio in n */
+    int loose;                   /* 1 in \dim(\{...\}): lo spazio può non essere un'algebra */
+    int letter, field, order, vars;
+    int index_name[2], index_value[2];
+} CkLi;
+
+static int ck_li_ok(void) { return ck_status == CK_ACCEPTED; }
+
+/* count numeri uguali a zero. */
+static CkNum *ck_li_zeros(size_t count) {
+    CkNum *v = ck_alloc(count * sizeof *v + 1);
+    if (!ck_li_ok()) return NULL;
+    for (size_t k = 0; k < count; k++) v[k] = ck_num_int(0);
+    return v;
+}
+
+/* y += f x. */
+static void ck_li_axpy(CkNum *y, CkNum f, const CkNum *x, int width) {
+    if (ck_num_is_zero(f)) return;
+    for (int k = 0; k < width; k++) if (!ck_num_is_zero(x[k])) y[k] = ck_num_add(y[k], ck_num_mul(f, x[k]));
+}
+
+static int ck_li_zero(const CkNum *v, int width) {
+    for (int k = 0; k < width; k++) if (!ck_num_is_zero(v[k])) return 0;
+    return 1;
+}
+
+static int ck_li_space(CkLiSpace *s, int width) {
+    *s = (CkLiSpace){.width = width, .row = ck_li_zeros((size_t)width * (size_t)width), .pivot = ck_alloc(sizeof(int) * (size_t)(width + 1))};
+    return ck_li_ok();
+}
+
+static void ck_li_residue(const CkLiSpace *s, CkNum *v) {
+    for (int r = 0; r < s->rank; r++) ck_li_axpy(v, ck_num_neg(v[s->pivot[r]]), s->row + (size_t)r * (size_t)s->width, s->width);
+}
+
+/* Aggiunge v, che viene cambiato: 1 se la dimensione cresce. */
+static int ck_li_insert(CkLiSpace *s, CkNum *v) {
+    if (!ck_li_ok()) return 0;
+    ck_li_residue(s, v);
+    int p = 0;
+    while (p < s->width && ck_num_is_zero(v[p])) p++;
+    if (p == s->width) return 0;
+    CkNum f = ck_num_inv(v[p]);
+    for (int k = p; k < s->width; k++) v[k] = ck_num_mul(v[k], f);
+    for (int r = 0; r < s->rank; r++) { CkNum *row = s->row + (size_t)r * (size_t)s->width; ck_li_axpy(row, ck_num_neg(row[p]), v, s->width); }
+    memcpy(s->row + (size_t)s->rank * (size_t)s->width, v, sizeof *v * (size_t)s->width);
+    s->pivot[s->rank++] = p;
+    return 1;
+}
+
+/* Mette le righe in ordine di pivot: la base diventa quella canonica. */
+static void ck_li_sort(CkLiSpace *s) {
+    for (int a = 0; a < s->rank; a++) for (int b = a + 1; b < s->rank; b++) if (s->pivot[b] < s->pivot[a]) {
+        CkNum *x = s->row + (size_t)a * (size_t)s->width, *y = s->row + (size_t)b * (size_t)s->width;
+        for (int k = 0; k < s->width; k++) { CkNum t = x[k]; x[k] = y[k]; y[k] = t; }
+        int t = s->pivot[a]; s->pivot[a] = s->pivot[b]; s->pivot[b] = t;
+    }
+}
+
+/* La base canonica delle soluzioni delle equazioni di e. */
+static int ck_li_nullspace(const CkLiSpace *e, CkLiSpace *out) {
+    char *bound = ck_alloc((size_t)e->width + 1);
+    if (!ck_li_space(out, e->width)) return 0;
+    memset(bound, 0, (size_t)e->width + 1);
+    for (int r = 0; r < e->rank; r++) bound[e->pivot[r]] = 1;
+    for (int f = 0; f < e->width; f++) if (!bound[f]) {
+        CkNum *v = ck_li_zeros((size_t)e->width);
+        if (!v) return 0;
+        v[f] = ck_num_int(1);
+        for (int r = 0; r < e->rank; r++) v[e->pivot[r]] = ck_num_neg(e->row[(size_t)r * (size_t)e->width + (size_t)f]);
+        ck_li_insert(out, v);
+    }
+    ck_li_sort(out);
+    return ck_li_ok();
+}
+
+/* --- Numeri: polinomi in n --- */
+
+static CkLiNumber ck_li_number(long long v) {
+    CkLiNumber p;
+    for (int k = 0; k <= CK_LI_DEGREE; k++) p.c[k] = ck_num_int(k ? 0 : v);
+    return p;
+}
+static CkLiNumber ck_li_plus(CkLiNumber p, CkLiNumber q, CkNum f) {
+    for (int k = 0; k <= CK_LI_DEGREE; k++) p.c[k] = ck_num_add(p.c[k], ck_num_mul(f, q.c[k]));
+    return p;
+}
+static CkLiNumber ck_li_by(CkLiNumber p, CkLiNumber q) {
+    CkLiNumber r = ck_li_number(0);
+    for (int i = 0; i <= CK_LI_DEGREE; i++) for (int j = 0; j <= CK_LI_DEGREE; j++) {
+        CkNum t = ck_num_mul(p.c[i], q.c[j]);
+        if (ck_num_is_zero(t)) continue;
+        if (i + j > CK_LI_DEGREE) { ck_unsupported("the degree in the order of the matrices is too large"); return r; }
+        r.c[i + j] = ck_num_add(r.c[i + j], t);
+    }
+    return r;
+}
+static int ck_li_is_constant(CkLiNumber p) { for (int k = 1; k <= CK_LI_DEGREE; k++) if (!ck_num_is_zero(p.c[k])) return 0; return 1; }
+
+/* L'intero p, tra low e high. */
+static int ck_li_small(CkLiNumber p, int low, int high) {
+    if (!ck_li_ok()) return low;
+    if (!ck_li_is_constant(p) || !ck_num_is_int(p.c[0]) || ck_num_cmp(p.c[0], ck_num_int(low)) < 0 || ck_num_cmp(p.c[0], ck_num_int(high)) > 0) {
+        ck_unsupported("an order or a dimension of a Lie algebra is not an integer of the supported size");
+        return low;
+    }
+    int v = low;
+    while (ck_num_cmp(p.c[0], ck_num_int(v)) > 0) v++;
+    return v;
+}
+
+static int ck_li_take(CkLi *q, const char *word) { return ck_li_ok() && ck_la_take(&q->in, word); }
+static int ck_li_expect(CkLi *q, const char *word) {
+    if (ck_li_take(q, word)) return 1;
+    ck_unsupported("the source is not a statement about concrete Lie algebras");
+    return 0;
+}
+static int ck_li_ahead(CkLi *q, const char *word) {
+    const char *start = q->in.at;
+    int found = ck_li_take(q, word);
+    q->in.at = start;
+    return found;
+}
+static int ck_li_letter(CkLi *q) { ck_la_space(&q->in); return isalpha((unsigned char)*q->in.at) ? *q->in.at++ : 0; }
+
+/* 1 se letter può essere legata: i, I e T hanno già un significato tra le matrici. */
+static int ck_li_free(int letter) { return letter && letter != 'i' && letter != 'I' && letter != 'T'; }
+
+/* \mathbb{R}, \mathbb{C}, o niente (0). */
+static int ck_li_field(CkLi *q) { return ck_li_take(q, "\\mathbb{R}") ? 'R' : ck_li_take(q, "\\mathbb{C}") ? 'C' : 0; }
+
+static void ck_li_algebra(CkLi *q, CkLiAlgebra *g);
+static CkLiNumber ck_li_sum(CkLi *q);
+
+static void ck_li_name(CkLi *q, CkLiAlgebra *g);
+
+/* I coefficienti di p in t, con n = base + t. */
+static CkLiNumber ck_li_shifted(const CkLi *q, CkLiNumber p) {
+    CkLiNumber t = ck_li_number(q->base), sum = ck_li_number(0);
+    t.c[1] = ck_num_int(1);
+    for (int k = CK_LI_DEGREE; k >= 0 && ck_li_ok(); k--) {
+        if (k < CK_LI_DEGREE) sum = ck_li_by(sum, t);
+        sum.c[0] = ck_num_add(sum.c[0], p.c[k]);
+    }
+    return sum;
+}
+
+static void ck_li_set(CkLi *q, CkLiAlgebra *g);
+
+/* La dimensione, per ogni n \ge base, di un nome con un ordine solo m, o di un
+ * insieme con condizioni uniformi: il polinomio di grado al più due in m che
+ * prende i valori calcolati in 1, 2, 3 (la ragione è in 833), con m = argument. */
+static CkLiNumber ck_li_dimension_always(CkLi *q, int field) {
+    CkNum value[3];
+    CkLiNumber v = ck_li_number(0), shift[3];
+    CkLiAlgebra g;
+    int named = ck_li_take(q, "\\mathfrak{"), complex[3];
+    if (!named && !ck_li_expect(q, "\\{")) return v;
+    const char *start = q->in.at;
+    for (q->block = 1; q->block <= 3 && ck_li_ok(); q->block++) {
+        q->in.at = start;
+        q->loose = 1;
+        if (named) ck_li_name(q, &g);
+        else ck_li_set(q, &g);
+        complex[q->block - 1] = g.complex;
+        value[q->block - 1] = ck_num_int(field == 'R' && g.complex ? 2 * g.dim : g.dim);
+    }
+    q->block = 0;
+    if (!ck_li_ok()) return v;
+    if (field != 'R' && (complex[0] != complex[1] || complex[1] != complex[2] || (field && !complex[0]))) { ck_unsupported("the field of a dimension depends on the order"); return v; }
+    /* m deve essere un intero positivo per ogni n: coefficienti interi non negativi in t, e il primo almeno 1. */
+    CkLiNumber m = ck_li_shifted(q, q->argument);
+    for (int k = 0; k <= CK_LI_DEGREE; k++) if (!ck_num_is_int(m.c[k]) || ck_num_sign(m.c[k]) < (k ? 0 : 1)) { ck_unsupported("the order of a named algebra is not a positive integer for every n"); return v; }
+    for (int k = 0; k < 3; k++) shift[k] = ck_li_plus(q->argument, ck_li_number(k + 1), ck_num_int(-1));
+    v = ck_li_plus(v, ck_li_by(shift[1], shift[2]), ck_num_mul(value[0], ck_num_make(1, 2)));
+    v = ck_li_plus(v, ck_li_by(shift[0], shift[2]), ck_num_neg(value[1]));
+    return ck_li_plus(v, ck_li_by(shift[0], shift[1]), ck_num_mul(value[2], ck_num_make(1, 2)));
+}
+
+/* \dim_{K}(g), dopo \dim. Senza indice il campo è quello di g. */
+static CkLiNumber ck_li_dimension(CkLi *q) {
+    int field = 0;
+    CkLiAlgebra g;
+    CkLiNumber v = ck_li_number(0);
+    if (ck_li_take(q, "_")) { int braces = ck_li_take(q, "{"); if (!(field = ck_li_field(q)) || (braces && !ck_li_expect(q, "}"))) { ck_unsupported("a dimension without its field"); return v; } }
+    if (!ck_li_expect(q, "(")) return v;
+    if (q->universal && !q->skip) v = ck_li_dimension_always(q, field);
+    else {
+        q->loose = ck_li_ahead(q, "\\{");
+        ck_li_algebra(q, &g);
+        if (ck_li_ok() && !q->skip) {
+            if (field == 'C' && !g.complex) ck_unsupported("a real Lie algebra has no dimension over C");
+            v = ck_li_number(field == 'R' && g.complex ? 2 * g.dim : g.dim);
+        }
+    }
+    ck_li_expect(q, ")");
+    return v;
+}
+
+/* Una potenza di un numero, di una lettera, di una frazione, di una dimensione
+ * o di una somma tra parentesi. */
+static CkLiNumber ck_li_power(CkLi *q) {
+    CkLiNumber v = ck_li_number(0);
+    long long k;
+    ck_la_space(&q->in);
+    if (ck_li_take(q, "\\frac")) {
+        if (!ck_li_expect(q, "{")) return v;
+        v = ck_li_sum(q);
+        if (!ck_li_expect(q, "}") || !ck_li_expect(q, "{")) return v;
+        CkLiNumber d = ck_li_sum(q);
+        if (!ck_li_expect(q, "}")) return v;
+        if (!ck_li_is_constant(d) || (!q->skip && ck_num_is_zero(d.c[0]))) { ck_unsupported("a division by something that is not a nonzero number"); return v; }
+        if (!q->skip) v = ck_li_plus(ck_li_number(0), v, ck_num_inv(d.c[0]));
+    } else if (ck_li_take(q, "(")) { v = ck_li_sum(q); ck_li_expect(q, ")"); }
+    else if (ck_li_take(q, "\\dim") || ck_li_take(q, "\\operatorname{dim}")) v = ck_li_dimension(q);
+    else if (isdigit((unsigned char)*q->in.at)) { if (ck_la_bound_integer(&q->in, &k, 0, 0)) v = ck_li_number(k); }
+    else {
+        int name = ck_li_letter(q);
+        if (name && name == q->index_name[0]) v = ck_li_number(q->index_value[0]);
+        else if (name && name == q->index_name[1]) v = ck_li_number(q->index_value[1]);
+        else if (name && name == q->name) { if (q->universal) v.c[1] = ck_num_int(1); else v = ck_li_number(q->n); }
+        else ck_unsupported("the source is not a statement about concrete Lie algebras");
+    }
+    if (ck_li_take(q, "^")) {
+        int braces = ck_li_take(q, "{");
+        if (!ck_la_bound_integer(&q->in, &k, 0, !braces) || (braces && !ck_li_expect(q, "}"))) return v;
+        if (k > CK_LI_DEGREE) { ck_unsupported("an exponent is too large"); return v; }
+        CkLiNumber base = v;
+        for (v = ck_li_number(1); k--;) v = ck_li_by(v, base);
+    }
+    return v;
+}
+
+static int ck_li_operand_ahead(CkLi *q) {
+    ck_la_space(&q->in);
+    return isalnum((unsigned char)*q->in.at) || *q->in.at == '(' || ck_li_ahead(q, "\\frac") || ck_li_ahead(q, "\\dim") || ck_li_ahead(q, "\\operatorname{dim}");
+}
+
+static CkLiNumber ck_li_product(CkLi *q) {
+    CkLiNumber v = ck_li_power(q);
+    while (ck_li_ok() && (ck_li_take(q, "\\cdot") || ck_li_operand_ahead(q))) v = ck_li_by(v, ck_li_power(q));
+    return v;
+}
+
+static CkLiNumber ck_li_sum(CkLi *q) {
+    if (++q->in.depth > 60) { ck_unsupported("the source is nested too deeply"); return ck_li_number(0); }
+    CkLiNumber v = ck_li_number(0);
+    CkNum sign = ck_num_int(ck_li_take(q, "-") ? -1 : 1);
+    for (;;) {
+        v = ck_li_plus(v, ck_li_product(q), sign);
+        if (ck_li_take(q, "+")) sign = ck_num_int(1);
+        else if (ck_li_take(q, "-")) sign = ck_num_int(-1);
+        else break;
+    }
+    q->in.depth--;
+    return v;
+}
+
+/* --- Le condizioni di un insieme di matrici --- */
+
+static void ck_li_form_sum(CkLi *q, CkLiForm *out);
+
+static int ck_li_entries(const CkLiForm *f) { return f->rows ? f->rows * f->cols : 1; }
+static CkNum *ck_li_entry(const CkLi *q, const CkLiForm *f, int i, int j) { return f->at + (size_t)(f->rows ? i * f->cols + j : 0) * (size_t)(2 * (q->vars + 1)); }
+static int ck_li_form(CkLi *q, CkLiForm *f, int rows, int cols) {
+    *f = (CkLiForm){.rows = rows, .cols = cols};
+    f->at = ck_li_zeros((size_t)ck_li_entries(f) * (size_t)(2 * (q->vars + 1)));
+    return ck_li_ok();
+}
+
+/* 1 se nessuna incognita compare in f. Le parti reali dei coefficienti
+ * occupano i primi vars + 1 posti di una voce, quelle immaginarie gli altri. */
+static int ck_li_known(const CkLi *q, const CkLiForm *f) {
+    for (int c = 0; c < ck_li_entries(f); c++) {
+        const CkNum *x = f->at + (size_t)c * (size_t)(2 * (q->vars + 1));
+        if (!ck_li_zero(x + 1, q->vars) || !ck_li_zero(x + q->vars + 2, q->vars)) return 0;
+    }
+    return 1;
+}
+
+/* y += (a + bi) x per due voci. */
+static void ck_li_entry_axpy(const CkLi *q, CkNum *y, CkNum a, CkNum b, const CkNum *x) {
+    int w = q->vars + 1;
+    ck_li_axpy(y, a, x, w);
+    ck_li_axpy(y, ck_num_neg(b), x + w, w);
+    ck_li_axpy(y + w, b, x, w);
+    ck_li_axpy(y + w, a, x + w, w);
+}
+
+/* Dà a f la forma rows x cols: lo può un multiplo di I, o lo zero. */
+static int ck_li_fit(CkLi *q, CkLiForm *f, int rows, int cols) {
+    if (!ck_li_ok() || (f->rows == rows && f->cols == cols)) return ck_li_ok();
+    int zero = !f->rows && ck_li_zero(f->at, 2 * (q->vars + 1));
+    if (!zero && (f->rows || !f->unit || rows != cols)) { ck_reject("the sizes of the matrices of a set do not agree"); return 0; }
+    CkLiForm g;
+    if (!ck_li_form(q, &g, rows, cols)) return 0;
+    for (int i = 0; !zero && i < rows; i++) ck_li_entry_axpy(q, ck_li_entry(q, &g, i, i), ck_num_int(1), ck_num_int(0), f->at);
+    *f = g;
+    return 1;
+}
+
+static void ck_li_form_add(CkLi *q, CkLiForm *a, CkLiForm *b, int sign) {
+    if (!ck_li_ok()) return;
+    if (a->rows ? !ck_li_fit(q, b, a->rows, a->cols) : b->rows && !ck_li_fit(q, a, b->rows, b->cols)) return;
+    a->unit |= b->unit;
+    for (int c = 0; c < ck_li_entries(a); c++) { size_t at = (size_t)c * (size_t)(2 * (q->vars + 1)); ck_li_entry_axpy(q, a->at + at, ck_num_int(sign), ck_num_int(0), b->at + at); }
+}
+
+static void ck_li_form_times(CkLi *q, const CkLiForm *a, const CkLiForm *b, CkLiForm *out) {
+    if (!ck_li_ok()) return;
+    int known = ck_li_known(q, a), w = q->vars + 1;
+    if (!known && !ck_li_known(q, b)) { ck_unsupported("the conditions of a set of matrices are not linear"); return; }
+    if (a->rows && b->rows && a->cols != b->rows) { ck_reject("the sizes of the matrices of a set do not agree"); return; }
+    int rows = a->rows ? a->rows : b->rows, cols = b->rows ? b->cols : a->cols;
+    if (!ck_li_form(q, out, rows, cols)) return;
+    out->unit = a->unit || b->unit;
+    for (int i = 0; i < (rows ? rows : 1); i++) for (int j = 0; j < (rows ? cols : 1); j++) for (int k = 0; k < (a->rows && b->rows ? a->cols : 1); k++) {
+        const CkNum *x = ck_li_entry(q, a, i, b->rows ? k : j), *y = ck_li_entry(q, b, a->rows ? k : i, j);
+        const CkNum *number = known ? x : y, *form = known ? y : x;
+        ck_li_entry_axpy(q, ck_li_entry(q, out, i, j), number[0], number[w], form);
+    }
+}
+
+/* Mette il blocco b in out, con l'angolo in (top, left). */
+static void ck_li_place(CkLi *q, CkLiForm *out, const CkLiForm *b, int top, int left) {
+    for (int i = 0; i < b->rows; i++) for (int j = 0; j < b->cols; j++)
+        memcpy(ck_li_entry(q, out, top + i, left + j), ck_li_entry(q, b, i, j), sizeof *b->at * (size_t)(2 * (q->vars + 1)));
+}
+
+/* Una matrice scritta: rows righe di blocchi, o i blocchi di una diagonale. */
+static void ck_li_form_matrix(CkLi *q, int diagonal, CkLiForm *out) {
+    CkLiForm *cell = ck_alloc(sizeof *cell * CK_LI_ORDER * CK_LI_ORDER);
+    int count = 0, rows = 0, cols = 0, width = 0, high[CK_LI_ORDER] = {0}, wide[CK_LI_ORDER] = {0};
+    if (!ck_li_ok()) return;
+    for (;;) {
+        if (rows == CK_LI_ORDER || width == CK_LI_ORDER || count == CK_LI_ORDER * CK_LI_ORDER) { ck_unsupported("a matrix of a set is too large"); return; }
+        ck_li_form_sum(q, &cell[count++]);
+        width++;
+        if (!ck_li_ok()) return;
+        if (ck_li_take(q, diagonal ? "," : "&")) continue;
+        if (rows && width != cols) { ck_reject("the rows of a matrix have different lengths"); return; }
+        cols = width;
+        width = 0;
+        rows++;
+        if (diagonal) { if (!ck_li_expect(q, ")")) return; break; }
+        if (ck_li_take(q, "\\\\") && !ck_li_ahead(q, "\\end{pmatrix}")) continue;
+        if (!ck_li_expect(q, "\\end{pmatrix}")) return;
+        break;
+    }
+    if (diagonal) rows = cols = count;
+    for (int k = 0; k < count; k++) if (cell[k].rows) {
+        int i = diagonal ? k : k / cols, j = diagonal ? k : k % cols;
+        if ((high[i] && high[i] != cell[k].rows) || (wide[j] && wide[j] != cell[k].cols)) { ck_reject("the blocks of a matrix do not fit together"); return; }
+        high[i] = cell[k].rows;
+        wide[j] = cell[k].cols;
+    }
+    int down = 0, across = 0;
+    for (int k = 0; k < rows; k++) down += high[k] = high[k] ? high[k] : 1;
+    for (int k = 0; k < cols; k++) across += wide[k] = wide[k] ? wide[k] : 1;
+    if (down > 2 * CK_LI_ORDER || across > 2 * CK_LI_ORDER) { ck_unsupported("a matrix of a set is too large"); return; }
+    if (!ck_li_form(q, out, down, across)) return;
+    for (int k = 0; k < count; k++) {
+        int i = diagonal ? k : k / cols, j = diagonal ? k : k % cols, top = 0, left = 0;
+        for (int m = 0; m < i; m++) top += high[m];
+        for (int m = 0; m < j; m++) left += wide[m];
+        if (!cell[k].rows && !cell[k].unit && high[i] == 1 && wide[j] == 1) cell[k].rows = cell[k].cols = 1;
+        if (!ck_li_fit(q, &cell[k], high[i], wide[j])) return;
+        ck_li_place(q, out, &cell[k], top, left);
+    }
+}
+
+/* f diventa la trasposta (turn) e la coniugata (bar) di sé stessa. */
+static void ck_li_form_turn(CkLi *q, CkLiForm *f, int turn, int bar) {
+    CkLiForm g;
+    int w = q->vars + 1;
+    if (!ck_li_ok() || !ck_li_form(q, &g, turn ? f->cols : f->rows, turn ? f->rows : f->cols)) return;
+    g.unit = f->unit;
+    for (int i = 0; i < (f->rows ? f->rows : 1); i++) for (int j = 0; j < (f->rows ? f->cols : 1); j++) {
+        const CkNum *x = ck_li_entry(q, f, i, j);
+        CkNum *y = turn ? ck_li_entry(q, &g, j, i) : ck_li_entry(q, &g, i, j);
+        for (int k = 0; k < 2 * w; k++) y[k] = bar && k >= w ? ck_num_neg(x[k]) : x[k];
+    }
+    *f = g;
+}
+
+/* La voce i, j della matrice dell'insieme, o l'intera matrice con i < 0. */
+static void ck_li_form_unknown(CkLi *q, CkLiForm *out, int i, int j) {
+    int n = q->order, cells = n * n;
+    if (!ck_li_form(q, out, i < 0 ? n : 0, i < 0 ? n : 0)) return;
+    for (int k = 0; k < (i < 0 ? cells : 1); k++) {
+        int at = i < 0 ? k : i * n + j;
+        CkNum *x = out->at + (size_t)k * (size_t)(2 * (q->vars + 1));
+        x[1 + at] = ck_num_int(1);
+        if (q->field == 'C') x[q->vars + 1 + 1 + cells + at] = ck_num_int(1);
+    }
+}
+
+/* Un termine indivisibile di una condizione, senza esponenti. */
+static void ck_li_form_primary(CkLi *q, CkLiForm *out) {
+    CkLiForm a, b, c;
+    long long k;
+    ck_la_space(&q->in);
+    if (ck_li_take(q, "\\begin{pmatrix}")) ck_li_form_matrix(q, 0, out);
+    else if (ck_li_take(q, "\\operatorname{diag}")) { if (ck_li_expect(q, "(")) ck_li_form_matrix(q, 1, out); }
+    else if (ck_li_take(q, "\\operatorname{tr}")) {
+        ck_li_form_primary(q, &a);
+        if (!ck_li_ok()) return;
+        if (!a.rows || a.rows != a.cols) { ck_reject("a trace needs a square matrix"); return; }
+        if (!ck_li_form(q, out, 0, 0)) return;
+        for (int i = 0; i < a.rows; i++) ck_li_entry_axpy(q, out->at, ck_num_int(1), ck_num_int(0), ck_li_entry(q, &a, i, i));
+    } else if (ck_li_take(q, "\\overline")) {
+        if (!ck_li_expect(q, "{")) return;
+        ck_li_form_sum(q, out);
+        if (ck_li_expect(q, "}")) ck_li_form_turn(q, out, 0, 1);
+    } else if (ck_li_take(q, "\\frac")) {
+        if (!ck_li_expect(q, "{")) return;
+        ck_li_form_sum(q, &a);
+        if (!ck_li_expect(q, "}") || !ck_li_expect(q, "{")) return;
+        ck_li_form_sum(q, &b);
+        if (!ck_li_expect(q, "}")) return;
+        CkNum re = b.at[0], im = b.at[q->vars + 1], norm = ck_num_add(ck_num_mul(re, re), ck_num_mul(im, im));
+        if (b.rows || b.unit || !ck_li_known(q, &b) || ck_num_is_zero(norm)) { ck_unsupported("a condition divides by something that is not a nonzero number"); return; }
+        b.at[0] = ck_num_mul(re, ck_num_inv(norm));
+        b.at[q->vars + 1] = ck_num_neg(ck_num_mul(im, ck_num_inv(norm)));
+        ck_li_form_times(q, &a, &b, out);
+    } else if (ck_li_take(q, "(")) { ck_li_form_sum(q, out); ck_li_expect(q, ")"); }
+    else if (ck_li_take(q, "[")) {
+        ck_li_form_sum(q, &a);
+        if (!ck_li_expect(q, ",")) return;
+        ck_li_form_sum(q, &b);
+        if (!ck_li_expect(q, "]")) return;
+        ck_li_form_times(q, &a, &b, out);
+        ck_li_form_times(q, &b, &a, &c);
+        ck_li_form_add(q, out, &c, -1);
+    } else if (isdigit((unsigned char)*q->in.at)) {
+        if (!ck_la_bound_integer(&q->in, &k, 0, 0) || !ck_li_form(q, out, 0, 0)) return;
+        out->at[0] = ck_num_int(k);
+    } else {
+        int name = ck_li_letter(q);
+        if (name && (name == q->index_name[0] || name == q->index_name[1] || name == q->name)) {
+            if (ck_li_form(q, out, 0, 0)) out->at[0] = ck_num_int(name == q->index_name[0] ? q->index_value[0] : name == q->index_name[1] ? q->index_value[1] : q->n);
+        } else if (name && name == q->letter) {
+            if (ck_li_take(q, "_")) {
+                if (!ck_li_expect(q, "{")) return;
+                CkLiNumber row = ck_li_power(q);
+                ck_li_take(q, ",");
+                CkLiNumber col = ck_li_power(q);
+                if (!ck_li_expect(q, "}")) return;
+                int i = ck_li_small(row, 1, q->order), j = ck_li_small(col, 1, q->order);
+                if (ck_li_ok()) ck_li_form_unknown(q, out, i - 1, j - 1);
+            } else ck_li_form_unknown(q, out, -1, -1);
+        } else if (name == 'I') {
+            if (!ck_li_form(q, out, 0, 0)) return;
+            out->at[0] = ck_num_int(1);
+            out->unit = 1;
+            if (ck_li_take(q, "_")) {
+                int braces = ck_li_take(q, "{"), n = ck_li_small(braces ? ck_li_sum(q) : ck_li_power(q), 0, 2 * CK_LI_ORDER);
+                if (braces && !ck_li_expect(q, "}")) return;
+                ck_li_fit(q, out, n, n);
+            }
+        } else if (name == 'i') { if (ck_li_form(q, out, 0, 0)) out->at[q->vars + 1] = ck_num_int(1); }
+        else ck_unsupported("the conditions of a set of matrices are linear equations");
+    }
+}
+
+static void ck_li_form_factor(CkLi *q, CkLiForm *out) {
+    CkLiForm a, b;
+    long long k;
+    ck_li_form_primary(q, out);
+    while (ck_li_take(q, "^")) {
+        int braces = ck_li_take(q, "{");
+        if (ck_li_take(q, "*")) ck_li_form_turn(q, out, 1, 1);
+        else if (ck_li_take(q, "T") || ck_li_take(q, "\\top")) ck_li_form_turn(q, out, 1, 0);
+        else {
+            if (!ck_la_bound_integer(&q->in, &k, 0, !braces)) return;
+            if (k < 1 || k > 64) { ck_unsupported("a power in a condition has an exponent from 1 to 64"); return; }
+            for (a = *out; --k && ck_li_ok(); *out = b) ck_li_form_times(q, out, &a, &b);
+        }
+        if (braces && !ck_li_expect(q, "}")) return;
+    }
+}
+
+static void ck_li_form_sum(CkLi *q, CkLiForm *out) {
+    if (++q->in.depth > 60) { ck_unsupported("the source is nested too deeply"); return; }
+    int sign = ck_li_take(q, "-") ? -1 : 1, first = 1;
+    while (ck_li_ok()) {
+        CkLiForm a, b, c;
+        ck_li_form_factor(q, &a);
+        for (;;) {
+            ck_la_space(&q->in);
+            if (!ck_li_ok() || !(ck_li_take(q, "\\cdot") || isalnum((unsigned char)*q->in.at) || *q->in.at == '(' || *q->in.at == '[' || ck_li_ahead(q, "\\begin{pmatrix}") || ck_li_ahead(q, "\\frac") ||
+                ck_li_ahead(q, "\\operatorname{diag}") || ck_li_ahead(q, "\\operatorname{tr}") || ck_li_ahead(q, "\\overline"))) break;
+            ck_li_form_factor(q, &b);
+            ck_li_form_times(q, &a, &b, &c);
+            a = c;
+        }
+        if (first) { if (!ck_li_form(q, out, 0, 0)) return; first = 0; }
+        ck_li_form_add(q, out, &a, sign);
+        if (ck_li_take(q, "+")) sign = 1;
+        else if (ck_li_take(q, "-")) sign = -1;
+        else break;
+    }
+    q->in.depth--;
+}
+
+/* Il confronto tra due numeri nella relazione scritta davanti al cursore. */
+static int ck_li_relation(CkLi *q) {
+    return ck_li_take(q, "\\ge") || ck_li_take(q, "\\geq") ? 'g' : ck_li_take(q, "\\le") || ck_li_take(q, "\\leq") ? 'l' : ck_li_take(q, "\\ne") || ck_li_take(q, "\\neq") ? '!' :
+           ck_li_take(q, "<") ? '<' : ck_li_take(q, ">") ? '>' : ck_li_take(q, "=") ? '=' : 0;
+}
+static int ck_li_holds(int relation, int order) {
+    return relation == '=' ? !order : relation == '!' ? order != 0 : relation == '<' ? order < 0 : relation == '>' ? order > 0 : relation == 'l' ? order <= 0 : order >= 0;
+}
+
+/* Una condizione dell'insieme: le sue equazioni vanno in e, se live. */
+static void ck_li_condition(CkLi *q, CkLiSpace *e, int live) {
+    if (ck_li_take(q, "(")) { ck_li_condition(q, e, live); ck_li_expect(q, ")"); }
+    else if (ck_li_take(q, "\\forall")) {
+        int first = ck_li_letter(q), comma = ck_li_expect(q, ","), second = ck_li_letter(q), held[4] = {q->index_name[0], q->index_name[1], q->index_value[0], q->index_value[1]};
+        if (!comma || !first || !second || strchr("IT", first) || strchr("IT", second) || first == second || first == q->letter || second == q->letter || !ck_li_expect(q, "\\in") || !ck_li_expect(q, "\\{") || !ck_li_expect(q, "1")) { ck_unsupported("a quantifier over the indices of a matrix was expected"); return; }
+        int top = 1;
+        while (ck_li_ok() && !ck_li_take(q, "\\}")) {
+            if (!ck_li_expect(q, ",")) return;
+            if (ck_li_take(q, "\\ldots")) { if (!ck_li_expect(q, ",")) return; top = ck_li_small(ck_li_sum(q), 1, 2 * CK_LI_ORDER); ck_li_expect(q, "\\}"); break; }
+            long long next;
+            if (!ck_la_bound_integer(&q->in, &next, 0, 0)) return;
+            if (next != ++top) { ck_unsupported("the indices are the integers from one to n"); return; }
+        }
+        const char *start = q->in.at;
+        for (int i = 1; i <= top; i++) for (int j = 1; j <= top; j++) {
+            if (!ck_li_ok()) return;
+            q->in.at = start;
+            q->index_name[0] = first; q->index_name[1] = second;
+            q->index_value[0] = i; q->index_value[1] = j;
+            /* L'ipotesi sugli indici, poi le equazioni. */
+            if (!ck_li_expect(q, "(")) return;
+            CkLiNumber x = ck_li_sum(q);
+            int relation = ck_li_relation(q);
+            CkLiNumber y = ck_li_sum(q);
+            if (!relation || !ck_li_expect(q, "\\implies")) { ck_unsupported("a quantifier over indices has a hypothesis on them"); return; }
+            ck_li_condition(q, e, live && ck_li_holds(relation, ck_num_cmp(x.c[0], y.c[0])));
+            ck_li_expect(q, ")");
+        }
+        q->index_name[0] = held[0]; q->index_name[1] = held[1];
+        q->index_value[0] = held[2]; q->index_value[1] = held[3];
+    } else {
+        CkLiForm a, b;
+        ck_li_form_sum(q, &a);
+        if (!ck_li_expect(q, "=")) return;
+        ck_li_form_sum(q, &b);
+        ck_li_form_add(q, &a, &b, -1);
+        for (int c = 0; live && ck_li_ok() && c < ck_li_entries(&a); c++) for (int part = 0; part < 2; part++) {
+            CkNum *x = a.at + (size_t)(2 * c + part) * (size_t)(q->vars + 1);
+            if (!ck_num_is_zero(x[0])) { ck_unsupported("the conditions of a set of matrices are not homogeneous"); return; }
+            ck_li_insert(e, x + 1);
+        }
+    }
+    if (ck_li_take(q, "\\land")) ck_li_condition(q, e, live);
+}
+
+/* --- Le costanti di struttura --- */
+
+static int ck_li_new(CkLiAlgebra *g, int complex, int dim) {
+    *g = (CkLiAlgebra){.complex = complex, .dim = dim};
+    if (dim > CK_LI_DIMENSION) { ck_unsupported("a Lie algebra has too large a dimension"); return 0; }
+    g->c = ck_li_zeros((size_t)dim * (size_t)dim * (size_t)dim);
+    return ck_li_ok();
+}
+static CkNum *ck_li_c(const CkLiAlgebra *g, int i, int j) { return g->c + (size_t)(i * g->dim + j) * (size_t)g->dim; }
+
+/* out = [x,y]. */
+static CkNum *ck_li_bracket(const CkLiAlgebra *g, const CkNum *x, const CkNum *y) {
+    CkNum *out = ck_li_zeros((size_t)g->dim);
+    for (int i = 0; out && i < g->dim; i++) if (!ck_num_is_zero(x[i])) for (int j = 0; j < g->dim; j++) if (!ck_num_is_zero(y[j])) ck_li_axpy(out, ck_num_mul(x[i], y[j]), ck_li_c(g, i, j), g->dim);
+    return out;
+}
+
+/* XY - YX per due matrici di ordine n in 2 n^2 numeri. */
+static CkNum *ck_li_matrix_bracket(const CkNum *x, const CkNum *y, int n) {
+    CkNum *z = ck_li_zeros((size_t)(2 * n * n));
+    for (int i = 0; z && i < n; i++) for (int j = 0; j < n; j++) for (int k = 0; k < n; k++) for (int p = 0; p < 2; p++) for (int r = 0; r < 2; r++) {
+        /* i^p i^r: la parte p + r = 2 è reale e cambia segno. */
+        int at = (p != r) * n * n + i * n + j;
+        CkNum xy = ck_num_mul(x[p * n * n + i * n + k], y[r * n * n + k * n + j]), yx = ck_num_mul(y[r * n * n + i * n + k], x[p * n * n + k * n + j]), d = ck_num_add(xy, ck_num_neg(yx));
+        z[at] = ck_num_add(z[at], p && r ? ck_num_neg(d) : d);
+    }
+    return z;
+}
+
+/* L'algebra delle matrici della base canonica s, chiusa per [X,Y]. Con loose
+ * serve solo la dimensione dello spazio. */
+static void ck_li_close(CkLiAlgebra *g, int complex, int order, const CkLiSpace *s, int loose) {
+    if (loose) { *g = (CkLiAlgebra){.complex = complex, .dim = s->rank}; return; }
+    if (!ck_li_ok() || !ck_li_new(g, complex, s->rank)) return;
+    g->order = order;
+    g->matrix = s->row;
+    for (int i = 0; i < g->dim; i++) for (int j = 0; j < g->dim; j++) {
+        CkNum *z = i == j ? NULL : ck_li_matrix_bracket(s->row + (size_t)i * (size_t)s->width, s->row + (size_t)j * (size_t)s->width, order);
+        if (!z) { if (i == j) continue; return; }
+        for (int k = 0; k < g->dim; k++) ck_li_c(g, i, j)[k] = z[s->pivot[k]];
+        ck_li_residue(s, z);
+        if (!ck_li_zero(z, s->width)) { ck_reject("a set of matrices is not closed under the bracket"); return; }
+    }
+}
+
+/* La base di un insieme di matrici dalle sue equazioni. conjugates dice se le
+ * condizioni usano un coniugato, e decide solo per lo spazio nullo. */
+static void ck_li_solve(CkLiAlgebra *g, int field, int order, const CkLiSpace *equations, int conjugates, int loose) {
+    CkLiSpace all, basis;
+    int cells = order * order;
+    if (!ck_li_nullspace(equations, &all) || !ck_li_space(&basis, 2 * cells)) return;
+    /* Lo spazio è W + iW, con W reale, quando le righe con pivot tra le parti
+     * reali non hanno parti immaginarie e le altre sono le stesse per i. */
+    int half = 0, complex = field == 'C' && (all.rank || !conjugates), stable = field == 'C';
+    while (half < all.rank && all.pivot[half] < cells) half++;
+    if (2 * half != all.rank) complex = 0;
+    for (int r = 0; complex && r < half; r++) {
+        const CkNum *x = all.row + (size_t)r * (size_t)all.width, *y = all.row + (size_t)(half + r) * (size_t)all.width;
+        for (int k = 0; k < cells; k++) if (!ck_num_is_zero(x[cells + k]) || !ck_num_is_zero(y[k]) || !ck_num_same(x[k], y[cells + k])) complex = 0;
+    }
+    for (int r = 0; r < all.rank && ck_li_ok(); r++) {
+        const CkNum *x = all.row + (size_t)r * (size_t)all.width;
+        CkNum *v = ck_li_zeros((size_t)(2 * cells)), *turned = ck_li_zeros((size_t)(2 * cells));
+        if (!v || !turned) return;
+        memcpy(v, x, sizeof *v * (size_t)all.width);
+        if (!complex || r < half) ck_li_insert(&basis, v);
+        if (field != 'C') continue;
+        for (int k = 0; k < cells; k++) { turned[k] = ck_num_neg(x[cells + k]); turned[cells + k] = x[k]; }
+        ck_li_residue(&all, turned);
+        stable &= ck_li_zero(turned, 2 * cells);
+    }
+    if (stable && !complex && all.rank) { ck_unsupported("a complex space of matrices without a real basis"); return; }
+    ck_li_sort(&basis);
+    ck_li_close(g, complex, order, &basis, loose);
+}
+
+/* Aggiunge a e l'equazione \sum coef_k x_k = 0 con al più quattro termini. */
+static void ck_li_equation(CkLiSpace *e, const int *at, const int *coef, int count) {
+    CkNum *v = ck_li_zeros((size_t)e->width);
+    for (int k = 0; v && k < count; k++) v[at[k]] = ck_num_add(v[at[k]], ck_num_int(coef[k]));
+    if (v) ck_li_insert(e, v);
+}
+
+/* Un nome: le sue equazioni sulle voci x_{ij} + i y_{ij}. La forma G ha una
+ * sola voce non nulla per riga: G_{i,to[i]} = sign[i]. X^{T}G + GX = 0, o con
+ * X^{*} al posto di X^{T}, è alla posizione (i,j)
+ *     sign[t] x_{t,i} + sign[i] x_{to[i],j} = 0,  dove to[t] = j. */
+static void ck_li_name(CkLi *q, CkLiAlgebra *g) {
+    char name[8] = "";
+    int length = 0, count = 0, field = 0, size[2] = {0, 0};
+    while (isalpha((unsigned char)*q->in.at) && length < 7) name[length++] = *q->in.at++;
+    if (!ck_li_expect(q, "}")) return;
+    if (ck_li_take(q, "(")) {
+        do {
+            if ((field = ck_li_field(q))) break;
+            if (count == 2) { ck_unsupported("too many arguments after the name of a Lie algebra"); return; }
+            CkLiNumber order = ck_li_sum(q);
+            if (q->block) q->argument = order;
+            size[count] = q->block ? q->block : q->skip ? 1 : ck_li_small(order, count ? 0 : 1, CK_LI_ORDER);
+            count++;
+        } while (ck_li_ok() && ck_li_take(q, ","));
+        if (!ck_li_expect(q, ")")) return;
+    }
+    int heis = !strcmp(name, "heis"), general = !strcmp(name, "gl"), special = !strcmp(name, "sl"), skew = !strcmp(name, "so"), symplectic = !strcmp(name, "sp"), special_unitary = !strcmp(name, "su"), unitary = !strcmp(name, "u") || special_unitary;
+    int split = count == 2, compact = symplectic && !field;
+    if (heis ? count || field : count == 0 || !(general || special || skew || symplectic || unitary) || ((general || special) && (!field || split)) || (symplectic && split) ||
+        (split && field) || (unitary && field == 'R') || (q->block && count != 1)) { ck_unsupported("a Lie algebra with an unknown name or with other arguments"); return; }
+    if (q->skip) { *g = (CkLiAlgebra){0}; return; }
+    int order = heis ? 3 : symplectic ? 2 * size[0] : size[0] + size[1];
+    if (order > CK_LI_ORDER) { ck_unsupported("the matrices of a Lie algebra are too large"); return; }
+    if (unitary || compact) field = 'C';
+    else if (!field) field = 'R';
+    int cells = order * order, parts = field == 'C' ? 2 : 1, to[CK_LI_ORDER], from[CK_LI_ORDER], sign[CK_LI_ORDER];
+    CkLiSpace e;
+    if (!ck_li_space(&e, parts * cells)) return;
+    for (int form = 0; form < 2; form++) {
+        /* form 0: la forma bilineare, con X^{T}; form 1: quella hermitiana, con X^{*}. */
+        int conjugate = form;
+        if (form ? !(unitary || compact) : !(skew || symplectic)) continue;
+        for (int i = 0; i < order; i++) {
+            to[i] = !form && symplectic ? (i + size[0]) % order : i;
+            sign[i] = !form && symplectic ? (i < size[0] ? 1 : -1) : i < size[0] || !split ? 1 : -1;
+            from[to[i]] = i;
+        }
+        for (int i = 0; i < order; i++) for (int j = 0; j < order; j++) for (int p = 0; p < parts; p++) {
+            int t = from[j], at[2] = {p * cells + t * order + i, p * cells + to[i] * order + j}, coef[2] = {conjugate && p ? -sign[t] : sign[t], sign[i]};
+            ck_li_equation(&e, at, coef, 2);
+        }
+    }
+    if (special || special_unitary) for (int p = 0; p < parts; p++) {
+        int at[CK_LI_ORDER], coef[CK_LI_ORDER];
+        for (int i = 0; i < order; i++) { at[i] = p * cells + i * order + i; coef[i] = 1; }
+        ck_li_equation(&e, at, coef, order);
+    }
+    if (heis) for (int i = 0; i < 3; i++) for (int j = 0; j <= i; j++) ck_li_equation(&e, (int[]){3 * i + j}, (int[]){1}, 1);
+    ck_li_solve(g, field, order, &e, unitary || compact, q->block != 0);
+}
+
+/* 833. 1 se le condizioni scritte tra from e to trattano allo stesso modo
+ * tutte le posizioni della matrice: equazioni tra combinazioni di X, X^{T},
+ * X^{*} e \overline{X} con coefficienti numerici, e \operatorname{tr}(X) = 0
+ * come condizione intera. Si riconoscono dai segni ammessi. */
+static int ck_li_uniform(CkLi *q, const char *to) {
+    static const char *const allowed[] = {"\\cdot", "\\overline", "\\frac", "\\top"};
+    int first = 1;
+    while (ck_li_ok()) {
+        ck_la_space(&q->in);
+        if (q->in.at >= to) return 1;
+        if (first && ck_li_take(q, "\\operatorname{tr}")) {
+            if (!ck_li_take(q, "(") || ck_li_letter(q) != q->letter || !ck_li_take(q, ")") || !ck_li_take(q, "=") || !ck_li_take(q, "0")) return 0;
+            if (q->in.at < to && !ck_li_ahead(q, "\\land")) return 0;
+            first = 0;
+            continue;
+        }
+        first = ck_li_take(q, "\\land");
+        if (first) continue;
+        size_t k = 0;
+        while (k < sizeof allowed / sizeof *allowed && !ck_li_take(q, allowed[k])) k++;
+        if (k < sizeof allowed / sizeof *allowed) continue;
+        if (*q->in.at != q->letter && *q->in.at != 'i' && *q->in.at != 'T' && !isdigit((unsigned char)*q->in.at) && !strchr("+-=(){}^*", *q->in.at)) return 0;
+        q->in.at++;
+    }
+    return 0;
+}
+
+/* Un insieme \{X \in K^{n \times n} \mid ...\}, dopo \{. */
+static void ck_li_set(CkLi *q, CkLiAlgebra *g) {
+    CkLi outer = *q;
+    int letter = ck_li_letter(q);
+    if (!ck_li_free(letter) || letter == q->name || letter == q->index_name[0] || letter == q->index_name[1] || !ck_li_expect(q, "\\in")) { ck_unsupported("a set of matrices was expected"); return; }
+    int field = ck_li_field(q);
+    if (!field || !ck_li_expect(q, "^") || !ck_li_expect(q, "{")) { ck_unsupported("a set of matrices was expected"); return; }
+    CkLiNumber rows = ck_li_product(q);
+    if (!ck_li_expect(q, "\\times")) return;
+    CkLiNumber cols = ck_li_product(q);
+    if (!ck_li_expect(q, "}")) return;
+    if (!ck_num_same(rows.c[0], cols.c[0]) || !ck_num_same(rows.c[1], cols.c[1])) { ck_unsupported("a Lie algebra of matrices needs square matrices"); return; }
+    /* Dove il valore non serve la condizione si salta: finisce alla \} che chiude questo insieme. */
+    if (q->skip) {
+        for (int depth = 1; *q->in.at; q->in.at++) if (*q->in.at == '\\') { q->in.at++; if (*q->in.at == '{') depth++; if (*q->in.at == '}' && !--depth) { q->in.at++; *g = (CkLiAlgebra){0}; return; } if (!*q->in.at) break; }
+        ck_reject("a set of matrices is not closed");
+        return;
+    }
+    int order = q->block ? q->block : ck_li_small(rows, 1, CK_LI_ORDER), loose = q->loose;
+    q->argument = rows;
+    if (!ck_li_ok()) return;
+    q->letter = letter;
+    q->field = field;
+    q->order = order;
+    q->vars = (field == 'C' ? 2 : 1) * order * order;
+    CkLiSpace e;
+    if (!ck_li_space(&e, q->vars)) return;
+    const char *start = q->in.at;
+    if (ck_li_take(q, "\\mid")) {
+        const char *from = q->in.at;
+        ck_li_condition(q, &e, 1);
+        const char *to = q->in.at;
+        q->in.at = from;
+        if (q->block && !ck_li_uniform(q, to)) { ck_unsupported("the conditions of a set do not treat every position in the same way"); return; }
+        q->in.at = to;
+    }
+    int conjugates = 0;
+    for (const char *s = start; s < q->in.at; s++) conjugates |= !strncmp(s, "\\overline", 9) || (*s == '^' && s[1 + strspn(s + 1, " {")] == '*');
+    ck_li_expect(q, "\\}");
+    q->letter = outer.letter;
+    q->field = outer.field;
+    q->order = outer.order;
+    q->vars = outer.vars;
+    /* Lo spazio basta solo se la parentesi di \dim si chiude subito dopo. */
+    q->loose = 0;
+    if (ck_li_ok()) ck_li_solve(g, field, order, &e, conjugates, loose && ck_li_ahead(q, ")"));
+}
+
+/* La sottoalgebra di g con la base canonica s. */
+static void ck_li_sub(const CkLiAlgebra *g, const CkLiSpace *s, CkLiAlgebra *out) {
+    if (!ck_li_ok() || !ck_li_new(out, g->complex, s->rank)) return;
+    for (int i = 0; i < s->rank; i++) for (int j = 0; j < s->rank; j++) {
+        CkNum *z = ck_li_bracket(g, s->row + (size_t)i * (size_t)s->width, s->row + (size_t)j * (size_t)s->width);
+        if (!z) return;
+        for (int k = 0; k < s->rank; k++) ck_li_c(out, i, j)[k] = z[s->pivot[k]];
+        ck_li_residue(s, z);
+        if (!ck_li_zero(z, s->width)) { ck_reject("a subspace is not closed under the bracket"); return; }
+    }
+    if (!g->order) return;
+    int width = 2 * g->order * g->order;
+    out->order = g->order;
+    out->matrix = ck_li_zeros((size_t)s->rank * (size_t)width);
+    for (int i = 0; out->matrix && i < s->rank; i++) for (int k = 0; k < g->dim; k++)
+        ck_li_axpy(out->matrix + (size_t)i * (size_t)width, s->row[(size_t)i * (size_t)s->width + (size_t)k], g->matrix + (size_t)k * (size_t)width, width);
+}
+
+/* Lo spazio dei prodotti [x,y] con x in a, y in b; NULL è tutta l'algebra. */
+static void ck_li_span(const CkLiAlgebra *g, const CkLiSpace *a, const CkLiSpace *b, CkLiSpace *out) {
+    CkLiSpace whole;
+    if (!ck_li_space(out, g->dim) || !ck_li_space(&whole, g->dim)) return;
+    for (int k = 0; k < g->dim; k++) { whole.row[(size_t)k * (size_t)(g->dim + 1)] = ck_num_int(1); whole.pivot[whole.rank++] = k; }
+    if (!a) a = &whole;
+    if (!b) b = &whole;
+    for (int i = 0; i < a->rank && ck_li_ok(); i++) for (int j = 0; j < b->rank && ck_li_ok(); j++) {
+        CkNum *z = ck_li_bracket(g, a->row + (size_t)i * (size_t)g->dim, b->row + (size_t)j * (size_t)g->dim);
+        if (z) ck_li_insert(out, z);
+    }
+    ck_li_sort(out);
+}
+
+/* Il centro: x con [x,x_j] = 0 per ogni j. */
+static void ck_li_center(const CkLiAlgebra *g, CkLiSpace *out) {
+    CkLiSpace e;
+    if (!ck_li_space(&e, g->dim)) return;
+    for (int j = 0; j < g->dim; j++) for (int k = 0; k < g->dim && ck_li_ok(); k++) {
+        CkNum *v = ck_li_zeros((size_t)g->dim);
+        for (int i = 0; v && i < g->dim; i++) v[i] = ck_li_c(g, i, j)[k];
+        if (v) ck_li_insert(&e, v);
+    }
+    if (ck_li_ok()) ck_li_nullspace(&e, out);
+}
+
+/* a_{\mathbb{R}}, con la base x_j, i x_j. */
+static void ck_li_restrict(CkLiAlgebra *g) {
+    CkLiAlgebra a = *g;
+    int n = a.dim;
+    if (!ck_li_new(g, 0, 2 * n)) return;
+    g->turned = 1;
+    for (int i = 0; i < 2 * n; i++) for (int j = 0; j < 2 * n; j++) for (int k = 0; k < n; k++) {
+        CkNum c = ck_li_c(&a, i % n, j % n)[k];
+        int turns = i / n + j / n;
+        ck_li_c(g, i, j)[turns == 1 ? n + k : k] = turns == 2 ? ck_num_neg(c) : c;
+    }
+}
+
+static void ck_li_algebra_primary(CkLi *q, CkLiAlgebra *g, int *flat) {
+    CkLiSpace s;
+    CkLiAlgebra a;
+    int field;
+    *flat = 0;
+    *g = (CkLiAlgebra){0};
+    ck_la_space(&q->in);
+    if (ck_li_take(q, "\\mathfrak{")) ck_li_name(q, g);
+    else if (ck_li_take(q, "\\{")) ck_li_set(q, g);
+    else if (ck_li_take(q, "Z")) {
+        if (!ck_li_expect(q, "(")) return;
+        ck_li_algebra(q, &a);
+        if (ck_li_expect(q, ")") && !q->skip) { ck_li_center(&a, &s); ck_li_sub(&a, &s, g); }
+    } else if (ck_li_take(q, "[")) {
+        /* [g,g]: i due fattori sono lo stesso testo. */
+        ck_la_space(&q->in);
+        const char *left = q->in.at;
+        ck_li_algebra(q, &a);
+        size_t length = (size_t)(q->in.at - left);
+        if (!ck_li_expect(q, ",")) return;
+        ck_la_space(&q->in);
+        const char *right = q->in.at;
+        int held = q->skip;
+        q->skip = 1;
+        ck_li_algebra(q, g);
+        q->skip = held;
+        while (length && isspace((unsigned char)left[length - 1])) length--;
+        if (strncmp(left, right, length) || !ck_li_expect(q, "]")) { ck_unsupported("the two factors of a bracket of algebras are the same algebra"); return; }
+        if (!q->skip) { ck_li_span(&a, NULL, NULL, &s); ck_li_sub(&a, &s, g); }
+    } else if (ck_li_take(q, "(")) { ck_li_algebra(q, g); ck_li_expect(q, ")"); }
+    else if ((field = ck_li_field(q))) {
+        if (!ck_li_expect(q, "^")) return;
+        int braces = ck_li_take(q, "{");
+        CkLiNumber v = ck_li_number(0);
+        if (braces) { v = ck_li_sum(q); if (!ck_li_expect(q, "}")) return; }
+        else { long long k; if (!ck_la_bound_integer(&q->in, &k, 0, 1)) return; v = ck_li_number(k); }
+        *flat = 1;
+        if (!q->skip) ck_li_new(g, field == 'C', ck_li_small(v, 0, CK_LI_DIMENSION));
+    } else ck_unsupported("a Lie algebra was expected");
+    while (ck_li_ok() && ck_li_take(q, "_")) {
+        int braces = ck_li_take(q, "{");
+        *flat = 0;
+        if (!(field = ck_li_field(q)) || (braces && !ck_li_expect(q, "}"))) { ck_unsupported("the index of a Lie algebra is a field"); return; }
+        if (q->skip) continue;
+        if ((field == 'C') == g->complex) { ck_unsupported("a change of field on an algebra that already has it"); return; }
+        if (field == 'C') { g->complex = 1; g->order = g->turned = 0; }
+        else ck_li_restrict(g);
+    }
+}
+
+/* La somma diretta di a e b, o a \ltimes K^{n} con l'azione delle matrici. */
+static void ck_li_join(const CkLiAlgebra *a, const CkLiAlgebra *b, int action, CkLiAlgebra *g) {
+    if (!ck_li_ok()) return;
+    if (a->complex != b->complex) { ck_unsupported("a sum of Lie algebras over different fields"); return; }
+    if (action && a->order != b->dim) { ck_unsupported("a semidirect sum needs matrices of the order of the space"); return; }
+    if (!ck_li_new(g, a->complex, a->dim + b->dim)) return;
+    g->turned = a->turned && b->turned;
+    for (int i = 0; i < a->dim; i++) for (int j = 0; j < a->dim; j++) memcpy(ck_li_c(g, i, j), ck_li_c(a, i, j), sizeof(CkNum) * (size_t)a->dim);
+    for (int i = 0; i < b->dim; i++) for (int j = 0; j < b->dim; j++) memcpy(ck_li_c(g, a->dim + i, a->dim + j) + a->dim, ck_li_c(b, i, j), sizeof(CkNum) * (size_t)b->dim);
+    int n = a->order;
+    if (action) for (int i = 0; i < a->dim; i++) for (int k = 0; k < n; k++) for (int j = 0; j < n; j++) {
+        const CkNum *x = a->matrix + (size_t)i * (size_t)(2 * n * n);
+        if (!ck_num_is_zero(x[n * n + k * n + j])) { ck_unsupported("real matrices are needed to act on a real space"); return; }
+        ck_li_c(g, i, a->dim + j)[a->dim + k] = x[k * n + j];
+        ck_li_c(g, a->dim + j, i)[a->dim + k] = ck_num_neg(x[k * n + j]);
+    }
+}
+
+static void ck_li_algebra(CkLi *q, CkLiAlgebra *g) {
+    CkLiAlgebra sum = {0}, b, c;
+    int flat, first = 1;
+    if (++q->in.depth > 60) { ck_unsupported("the source is nested too deeply"); return; }
+    do {
+        ck_li_algebra_primary(q, &b, &flat);
+        while (ck_li_ok() && ck_li_take(q, "\\ltimes")) {
+            ck_li_algebra_primary(q, &c, &flat);
+            if (ck_li_ok() && !flat) { ck_unsupported("a semidirect sum is with K^n"); return; }
+            CkLiAlgebra a = b;
+            /* g \oplus h \ltimes V: l'azione è di h soltanto. */
+            if (!q->skip) ck_li_join(&a, &c, 1, &b);
+        }
+        if (!ck_li_ok()) return;
+        if (first) sum = b;
+        else if (!q->skip) { CkLiAlgebra a = sum; ck_li_join(&a, &b, 0, &sum); }
+        first = 0;
+    } while (ck_li_ok() && ck_li_take(q, "\\oplus"));
+    q->in.depth--;
+    *g = sum;
+}
+
+/* =============================================================================
+ * 831. ALGEBRE DI LIE CONCRETE: GLI INVARIANTI
+ * =============================================================================
+ *
+ * Le dimensioni di centro, serie e centroide e il rango della forma di
+ * Killing sono dimensioni di soluzioni di sistemi lineari a coefficienti
+ * razionali: non cambiano se i numeri si prendono in Q, in R o in C.
+ *
+ * CARTAN. In caratteristica zero g è semisemplice se e solo se la forma di
+ * Killing \kappa(x,y) = tr(ad_x ad_y) non è degenere.
+ *
+ * RIDUTTIVA se e solo se s = [g,g] è semisemplice. Se lo è, ogni derivazione
+ * di s è interna, quindi g = s \oplus Z_g(s); [Z_g(s),Z_g(s)] sta in s e
+ * commuta con s, quindi è zero, e Z_g(s) è il centro. L'altro verso è la
+ * definizione, g = centro + ideale semisemplice.
+ *
+ * SEMPLICE. Il centroide è l'algebra dei T lineari con T[x,y] = [x,Ty]. Se
+ * g è semisemplice, T(g_i) = T[g_i,g_i] = [g_i,Tg_i] sta in g_i per ogni
+ * ideale semplice g_i, e su g_i i T sono gli endomorfismi della
+ * rappresentazione aggiunta, irriducibile: per Schur un corpo, che qui è
+ * commutativo perché TS[x,y] = [Tx,Sy] = ST[x,y]. Il centroide è quindi un
+ * prodotto di campi, uno per ideale semplice: C su C, e R oppure C su R. Su C
+ * la dimensione conta gli ideali. Su R dimensione 1 vuol dire semplice;
+ * dimensione 2 vuol dire C, cioè semplice, oppure R x R: il centroide è R[T]
+ * con T^2 = aT + b, ed è un campo se e solo se a^2 + 4b < 0.
+ */
+
+/* Le dimensioni della serie centrale discendente (lower) o derivata, fino a
+ * quando si ripetono. Ritorna quante sono. */
+static int ck_li_series(const CkLiAlgebra *g, int lower, int *dims) {
+    CkLiSpace now, next;
+    int count = 0;
+    dims[count++] = g->dim;
+    ck_li_span(g, NULL, NULL, &now);
+    while (ck_li_ok() && now.rank != dims[count - 1]) {
+        dims[count++] = now.rank;
+        ck_li_span(g, lower ? NULL : &now, &now, &next);
+        now = next;
+    }
+    return ck_li_ok() ? count : 0;
+}
+
+/* Quadrati positivi e negativi della forma di Killing: eliminazione per
+ * congruenza, un quadrato alla volta. Una riga nulla sulla diagonale con
+ * un termine m_{ij} diverso da zero si aggiusta sommando x_j a x_i. */
+static void ck_li_killing(const CkLiAlgebra *g, int sign[2]) {
+    int d = g->dim;
+    CkNum *m = ck_li_zeros((size_t)d * (size_t)d);
+    sign[0] = sign[1] = 0;
+    if (!m) return;
+    for (int i = 0; i < d; i++) for (int j = 0; j < d; j++) for (int k = 0; k < d; k++) for (int l = 0; l < d; l++) {
+        /* ad_{x_i} ad_{x_j} x_k: il coefficiente di x_k. */
+        const CkNum u = ck_li_c(g, j, k)[l], v = ck_li_c(g, i, l)[k];
+        if (!ck_num_is_zero(u) && !ck_num_is_zero(v)) m[i * d + j] = ck_num_add(m[i * d + j], ck_num_mul(u, v));
+    }
+    for (int left = d; left > 0 && ck_li_ok(); left--) {
+        /* Le righe e colonne 0..left-1 restano da ridurre: il pivot va all'ultimo posto. */
+        int p = -1, r = -1;
+        for (int i = 0; i < left && p < 0; i++) if (!ck_num_is_zero(m[i * d + i])) p = i;
+        for (int i = 0; i < left && p < 0; i++) for (int j = 0; j < left && p < 0; j++) if (!ck_num_is_zero(m[i * d + j])) { p = i; r = j; }
+        if (p < 0) return;
+        if (r >= 0) {
+            for (int k = 0; k < left; k++) m[p * d + k] = ck_num_add(m[p * d + k], m[r * d + k]);
+            for (int k = 0; k < left; k++) m[k * d + p] = ck_num_add(m[k * d + p], m[k * d + r]);
+        }
+        int last = left - 1;
+        for (int k = 0; k < left; k++) { CkNum t = m[p * d + k]; m[p * d + k] = m[last * d + k]; m[last * d + k] = t; }
+        for (int k = 0; k < left; k++) { CkNum t = m[k * d + p]; m[k * d + p] = m[k * d + last]; m[k * d + last] = t; }
+        CkNum pivot = m[last * d + last], inverse = ck_num_inv(pivot);
+        sign[ck_num_sign(pivot) < 0]++;
+        for (int i = 0; i < last; i++) ck_li_axpy(m + i * d, ck_num_neg(ck_num_mul(m[i * d + last], inverse)), m + last * d, last);
+    }
+}
+
+/* La dimensione del centroide di g semisemplice; field vale 1 se ha dimensione
+ * 2 ed è un campo diverso da quello di base.
+ *
+ * T commuta con ogni ad_x. Sia v un vettore da cui i prodotti ad_{i_1}...
+ * ad_{i_k} v generano g, e m_0 = v, m_1, ... una base fatta di prodotti: con
+ * m_k = ad_i m_p anche T m_k = ad_i T m_p, cioè T m_k = P_k w dove w = T v e
+ * P_k è il prodotto degli stessi ad_i. Perciò T è deciso da w, e un w dà un T
+ * se e solo se ad_i P_k w = \sum_q c_q P_q w quando ad_i m_k = \sum_q c_q m_q.
+ * Sono d^2 sistemi in d incognite. */
+static int ck_li_centroid(const CkLiAlgebra *g, int *field) {
+    int d = g->dim;
+    size_t square = (size_t)d * (size_t)d;
+    CkNum *m = ck_li_zeros(square), *p = NULL;
+    int made = 0, *parent = ck_alloc(sizeof(int) * (size_t)(d + 1)), *by = ck_alloc(sizeof(int) * (size_t)(d + 1));
+    CkLiSpace seen, equations, solutions;
+    *field = 0;
+    if (!m || !ck_li_ok()) return 0;
+
+    /* Vettori di prova: v_k = 1 + (s k^2 + k) mod 5, con s = 1, ..., 8. */
+    for (int s = 1; s <= 8 && made < d; s++) {
+        size_t mark = ck_used;
+        if (!ck_li_space(&seen, d)) return 0;
+        for (int k = 0; k < d; k++) m[k] = ck_num_int(1 + (s * k * k + k) % 5);
+        made = 1;
+        CkNum *copy = ck_li_zeros((size_t)d);
+        if (!copy) return 0;
+        memcpy(copy, m, sizeof *m * (size_t)d);
+        ck_li_insert(&seen, copy);
+        for (int k = 0; k < made && made < d; k++) for (int i = 0; i < d && made < d; i++) {
+            CkNum *z = ck_li_zeros((size_t)d), *kept = ck_li_zeros((size_t)d);
+            if (!z || !kept) return 0;
+            for (int j = 0; j < d; j++) ck_li_axpy(z, m[k * d + j], ck_li_c(g, i, j), d);
+            memcpy(kept, z, sizeof *z * (size_t)d);
+            if (!ck_li_insert(&seen, z)) continue;
+            memcpy(m + (size_t)made * (size_t)d, kept, sizeof *m * (size_t)d);
+            parent[made] = k;
+            by[made++] = i;
+        }
+        if (!ck_li_ok()) return 0;
+        ck_used = mark;
+    }
+    if (made < d) { ck_unsupported("no vector that generates the algebra was found"); return 0; }
+
+    /* P_k riga per riga: p[(k d + r) d + j] è la coordinata r di P_k x_j. */
+    p = ck_li_zeros(square * (size_t)d);
+    CkLiSpace inverse;
+    if (!p || !ck_li_space(&inverse, 2 * d)) return 0;
+    for (int j = 0; j < d; j++) p[(size_t)j * (size_t)(d + 1)] = ck_num_int(1);
+    for (int k = 1; k < d; k++) for (int r = 0; r < d; r++) for (int l = 0; l < d; l++)
+        ck_li_axpy(p + (size_t)(k * d + r) * (size_t)d, ck_li_c(g, by[k], l)[r], p + (size_t)(parent[k] * d + l) * (size_t)d, d);
+    for (int k = 0; k < d; k++) {
+        CkNum *row = ck_li_zeros((size_t)(2 * d));
+        if (!row) return 0;
+        memcpy(row, m + (size_t)k * (size_t)d, sizeof *row * (size_t)d);
+        row[d + k] = ck_num_int(1);
+        ck_li_insert(&inverse, row);
+    }
+    ck_li_sort(&inverse);
+    if (!ck_li_space(&equations, d)) return 0;
+    /* T = 1 è sempre una soluzione: con d - 1 equazioni indipendenti è la sola. */
+    for (int k = 0; k < d && equations.rank < d - 1; k++) for (int i = 0; i < d && equations.rank < d - 1; i++) {
+        size_t mark = ck_used;
+        CkNum *z = ck_li_zeros((size_t)d), *c = ck_li_zeros((size_t)d);
+        if (!z || !c) return 0;
+        for (int j = 0; j < d; j++) ck_li_axpy(z, m[k * d + j], ck_li_c(g, i, j), d);
+        for (int j = 0; j < d; j++) ck_li_axpy(c, z[j], inverse.row + (size_t)j * (size_t)(2 * d) + d, d);
+        for (int r = 0; r < d; r++) {
+            CkNum *row = ck_li_zeros((size_t)d);
+            if (!row) return 0;
+            for (int l = 0; l < d; l++) ck_li_axpy(row, ck_li_c(g, i, l)[r], p + (size_t)(k * d + l) * (size_t)d, d);
+            for (int s = 0; s < d; s++) ck_li_axpy(row, ck_num_neg(c[s]), p + (size_t)(s * d + r) * (size_t)d, d);
+            ck_li_insert(&equations, row);
+        }
+        ck_used = mark;
+    }
+    if (!ck_li_nullspace(&equations, &solutions) || solutions.rank != 2) return ck_li_ok() ? solutions.rank : 0;
+
+    /* w fuori da Q v; u = T w = \sum_q (coordinata q di w) P_q w, e u = a w + b v. */
+    for (int s = 0; s < 2; s++) {
+        const CkNum *w = solutions.row + (size_t)s * (size_t)d;
+        CkNum *u = ck_li_zeros((size_t)d), *c = ck_li_zeros((size_t)d);
+        if (!u || !c) return 0;
+        for (int j = 0; j < d; j++) ck_li_axpy(c, w[j], inverse.row + (size_t)j * (size_t)(2 * d) + d, d);
+        for (int k = 0; k < d; k++) for (int r = 0; r < d; r++) for (int j = 0; j < d; j++)
+            if (!ck_num_is_zero(c[k]) && !ck_num_is_zero(w[j])) u[r] = ck_num_add(u[r], ck_num_mul(c[k], ck_num_mul(p[(size_t)(k * d + r) * (size_t)d + (size_t)j], w[j])));
+        for (int x = 0; x < d; x++) for (int y = x + 1; y < d; y++) {
+            CkNum det = ck_num_add(ck_num_mul(w[x], m[y]), ck_num_neg(ck_num_mul(w[y], m[x])));
+            if (ck_num_is_zero(det)) continue;
+            CkNum a = ck_num_mul(ck_num_inv(det), ck_num_add(ck_num_mul(u[x], m[y]), ck_num_neg(ck_num_mul(u[y], m[x]))));
+            CkNum b = ck_num_mul(ck_num_inv(det), ck_num_add(ck_num_mul(w[x], u[y]), ck_num_neg(ck_num_mul(w[y], u[x]))));
+            *field = ck_num_sign(ck_num_add(ck_num_mul(a, a), ck_num_mul(ck_num_int(4), b))) < 0;
+            return ck_li_ok() ? 2 : 0;
+        }
+    }
+    ck_unsupported("the maps that commute with the bracket were not separated");
+    return 0;
+}
+
+/* Decide la proprietà name di g. */
+static int ck_li_property(const CkLiAlgebra *g, const char *name) {
+    int dims[CK_LI_DIMENSION + 2], count, sign[2], field;
+    CkLiSpace derived;
+    CkLiAlgebra s;
+    if (!strcmp(name, "Abelian")) return ck_li_zero(g->c, g->dim * g->dim * g->dim);
+    if (!strcmp(name, "Nilpotent") || !strcmp(name, "Solvable")) { count = ck_li_series(g, *name == 'N', dims); return count && !dims[count - 1]; }
+    if (!strcmp(name, "Reductive")) { ck_li_span(g, NULL, NULL, &derived); ck_li_sub(g, &derived, &s); if (ck_li_ok()) ck_li_killing(&s, sign); return ck_li_ok() && sign[0] + sign[1] == s.dim; }
+    ck_li_killing(g, sign);
+    if (!ck_li_ok() || sign[0] + sign[1] != g->dim) return 0;
+    if (!strcmp(name, "Semisimple")) return 1;
+    count = g->dim ? ck_li_centroid(g, &field) : 0;
+    return count == 1 || (count == 2 && !g->complex && field);
+}
+
+/* =============================================================================
+ * 832. ALGEBRE DI LIE CONCRETE: LE RADICI E GLI ISOMORFISMI
+ * =============================================================================
+ *
+ * Il certificato dà, per un'algebra semisemplice s di dimensione d, vettori
+ * razionali h_1,...,h_r e vettori v_1,...,v_k in Q(i)^d. Si controlla che
+ *   832a. gli h sono indipendenti e commutano;
+ *   832b. [h_i,v_j] = \alpha_j(h_i) v_j, e gli \alpha_j non sono nulli e sono
+ *         tutti diversi;
+ *   832c. r + k = d.
+ * Autovettori comuni con pesi diversi sono indipendenti, quindi h e v sono una
+ * base di s (complessificata, se s è reale), ogni ad_{h_i} è diagonale in
+ * quella base e commuta con tutti gli h solo il loro spazio: è una
+ * sottoalgebra di Cartan, e gli \alpha_j sono tutte le radici.
+ *
+ *   832d. La matrice di Cartan viene dalle somme tra radici: se \beta e
+ *         \alpha sono radici semplici diverse, \beta - \alpha non è una
+ *         radice e 2<\beta,\alpha>/<\alpha,\alpha> = -q, con q il più grande
+ *         per cui \beta + q\alpha è una radice. Le positive sono quelle con la
+ *         prima coordinata non nulla positiva (parti reali e immaginarie dei
+ *         valori sugli h, in fila: un ordine totale compatibile con la somma);
+ *         le semplici, le positive che non sono somma di due positive.
+ *
+ * 832e. TEOREMI (Cartan, Killing, Serre; Hall, capitoli 7 e 8). Due algebre
+ * semisemplici complesse sono isomorfe se e solo se le matrici di Cartan
+ * coincidono a meno dell'ordine. Due reali con le complessificazioni isomorfe
+ * sono isomorfe se
+ *   832f. le forme di Killing sono definite negative: ogni algebra complessa ha
+ *         una sola forma reale compatta;
+ *   832g. le radici sono reali su h_1,...,h_r reali: una sola forma spezzata;
+ *   832h. sono tutte e due algebre complesse a, b viste come reali. Allora
+ *         a_{\mathbb{R}} complessificata è a \oplus \bar{a}, con \bar{a} \cong a
+ *         perché a ha una forma reale; dalla scomposizione in ideali semplici
+ *         a \oplus a \cong b \oplus b dà a \cong b. Che un'algebra reale sia
+ *         complessa lo dice il centroide quando è un campo diverso da R, oppure
+ *         la costruzione g_{\mathbb{R}}.
+ * Per un'algebra riduttiva g = Z(g) \oplus [g,g] (831): con la stessa
+ * dimensione, due sono isomorfe se e solo se lo sono le parti [g,g].
+ */
+
+#define CK_LI_RANK 10
+
+/* Le radici di un'algebra: la matrice di Cartan, e se sono tutte reali. */
+typedef struct { int rank, real, cartan[CK_LI_RANK][CK_LI_RANK]; } CkLiRoots;
+
+/* Legge un numero intero o una frazione. */
+static int ck_li_rational(CkNum *v) {
+    long long top, bottom = 1;
+    if (!ck_tr_ll(&top, -LLONG_MAX, LLONG_MAX)) return 0;
+    if (*ck_cursor == '/') { ck_cursor++; if (!ck_tr_ll(&bottom, 1, LLONG_MAX)) return 0; }
+    *v = ck_num_make(top, bottom);
+    return 1;
+}
+
+/* Legge una riga "word m (posto re im)...": out ha le width parti reali, poi le immaginarie. */
+static int ck_li_vector(const char *word, int width, CkNum *out) {
+    long long count, at, before = -1;
+    if (!ck_word(word) || !ck_tr_ll(&count, 0, width)) { ck_reject("malformed vector of a Lie algebra"); return 0; }
+    while (count--) {
+        if (!ck_tr_ll(&at, before + 1, width - 1) || !ck_li_rational(&out[at]) || !ck_li_rational(&out[width + at])) { ck_reject("malformed vector of a Lie algebra"); return 0; }
+        before = at;
+    }
+    if (!ck_tr_line()) { ck_reject("malformed vector of a Lie algebra"); return 0; }
+    return ck_li_ok();
+}
+
+/* L'indice della radice x tra le k di alpha, -1 se non c'è: 2r numeri per radice. */
+static int ck_li_find(const CkNum *alpha, int k, int r, const CkNum *x) {
+    for (int a = 0; a < k; a++) {
+        int j = 0;
+        while (j < 2 * r && ck_num_same(alpha[a * 2 * r + j], x[j])) j++;
+        if (j == 2 * r) return a;
+    }
+    return -1;
+}
+
+/* Legge e controlla le radici di s (832a-832d). */
+static void ck_li_roots(const CkLiAlgebra *s, CkLiRoots *out) {
+    long long r, k;
+    int d = s->dim, simple[CK_LI_RANK], count = 0;
+    *out = (CkLiRoots){.real = 1};
+    if (!ck_word("roots") || !ck_tr_ll(&r, 0, CK_LI_RANK) || !ck_tr_ll(&k, 0, CK_LI_DIMENSION) || !ck_tr_line()) { ck_reject("malformed roots of a Lie algebra"); return; }
+    if (r + k != d) { ck_reject("the Cartan subalgebra and the roots do not fill the algebra"); return; }
+    CkNum *h = ck_li_zeros((size_t)(2 * d) * (size_t)(r + 1)), *v = ck_li_zeros((size_t)(2 * d)), *alpha = ck_li_zeros((size_t)(2 * r + 1) * (size_t)(k + 1)), *sum = ck_li_zeros((size_t)(2 * r + 1));
+    int *positive = ck_alloc(sizeof(int) * (size_t)(k + 1));
+    CkLiSpace torus;
+    if (!ck_li_ok() || !ck_li_space(&torus, d)) return;
+    for (int i = 0; i < r; i++) {
+        CkNum *x = h + (size_t)i * (size_t)(2 * d), *copy = ck_li_zeros((size_t)d);
+        if (!copy || !ck_li_vector("cartan", d, x)) return;
+        memcpy(copy, x, sizeof *x * (size_t)d);
+        if (!ck_li_zero(x + d, d) || !ck_li_insert(&torus, copy)) { ck_reject("the elements of a Cartan subalgebra are not independent rational vectors"); return; }
+        for (int j = 0; j < i; j++) {
+            CkNum *z = ck_li_bracket(s, x, h + (size_t)j * (size_t)(2 * d));
+            if (!z || !ck_li_zero(z, d)) { ck_reject("the elements of a Cartan subalgebra do not commute"); return; }
+        }
+    }
+    for (int a = 0; a < k; a++) {
+        for (int j = 0; j < 2 * d; j++) v[j] = ck_num_int(0);
+        if (!ck_li_vector("vector", d, v)) return;
+        int p = 0;
+        while (p < d && ck_num_is_zero(v[p]) && ck_num_is_zero(v[d + p])) p++;
+        if (p == d) { ck_reject("the vector of a root is zero"); return; }
+        CkNum *root = alpha + (size_t)a * (size_t)(2 * r), norm = ck_num_inv(ck_num_add(ck_num_mul(v[p], v[p]), ck_num_mul(v[d + p], v[d + p])));
+        for (int i = 0; i < r; i++) {
+            CkNum *re = ck_li_bracket(s, h + (size_t)i * (size_t)(2 * d), v), *im = ck_li_bracket(s, h + (size_t)i * (size_t)(2 * d), v + d);
+            if (!re || !im) return;
+            /* L'autovalore è il quoziente delle coordinate p: (re + i im) \bar{v_p} / |v_p|^2. */
+            root[i] = ck_num_mul(norm, ck_num_add(ck_num_mul(re[p], v[p]), ck_num_mul(im[p], v[d + p])));
+            root[r + i] = ck_num_mul(norm, ck_num_add(ck_num_mul(im[p], v[p]), ck_num_neg(ck_num_mul(re[p], v[d + p]))));
+            ck_li_axpy(re, ck_num_neg(root[i]), v, d);
+            ck_li_axpy(re, root[r + i], v + d, d);
+            ck_li_axpy(im, ck_num_neg(root[r + i]), v, d);
+            ck_li_axpy(im, ck_num_neg(root[i]), v + d, d);
+            if (!ck_li_zero(re, d) || !ck_li_zero(im, d)) { ck_reject("the vector of a root is not an eigenvector of the Cartan subalgebra"); return; }
+            if (!ck_num_is_zero(root[r + i])) out->real = 0;
+        }
+        positive[a] = 0;
+        for (int j = 0; j < 2 * r && !positive[a]; j++) positive[a] = ck_num_sign(root[j]);
+        if (!positive[a] || ck_li_find(alpha, a, (int)r, root) >= 0) { ck_reject("a root is zero or appears twice"); return; }
+    }
+    /* Le radici semplici. */
+    for (int a = 0; a < k; a++) {
+        int split = positive[a] < 0;
+        for (int b = 0; b < k && !split; b++) if (positive[b] > 0) {
+            for (int j = 0; j < 2 * r; j++) sum[j] = ck_num_add(alpha[a * 2 * r + j], ck_num_neg(alpha[b * 2 * r + j]));
+            int c = ck_li_find(alpha, (int)k, (int)r, sum);
+            split = c >= 0 && positive[c] > 0;
+        }
+        if (split) continue;
+        if (count == r) { ck_reject("too many simple roots"); return; }
+        simple[count++] = a;
+    }
+    if (count != r) { ck_reject("too few simple roots"); return; }
+    out->rank = count;
+    for (int i = 0; i < count; i++) for (int j = 0; j < count; j++) {
+        int q = 0;
+        if (i == j) { out->cartan[i][j] = 2; continue; }
+        for (int m = 0; m < 2 * r; m++) sum[m] = ck_num_add(alpha[simple[i] * 2 * r + m], alpha[simple[j] * 2 * r + m]);
+        for (; ck_li_ok() && ck_li_find(alpha, (int)k, (int)r, sum) >= 0; q++) for (int m = 0; m < 2 * r; m++) sum[m] = ck_num_add(sum[m], alpha[simple[j] * 2 * r + m]);
+        out->cartan[i][j] = -q;
+    }
+}
+
+/* 1 se una permutazione porta a in b; used segna le radici di b già prese. */
+static int ck_li_permuted(const CkLiRoots *a, const CkLiRoots *b, int *image, int *used, int k) {
+    if (k == a->rank) return 1;
+    for (int c = 0; c < b->rank; c++) if (!used[c]) {
+        int fits = 1;
+        for (int m = 0; m < k; m++) fits &= a->cartan[m][k] == b->cartan[image[m]][c] && a->cartan[k][m] == b->cartan[c][image[m]];
+        if (!fits) continue;
+        image[k] = c;
+        used[c] = 1;
+        if (ck_li_permuted(a, b, image, used, k + 1)) return 1;
+        used[c] = 0;
+    }
+    return 0;
+}
+
+/* 1 se un invariante distingue a da b. */
+static int ck_li_different(const CkLiAlgebra *a, const CkLiAlgebra *b) {
+    CkLiSpace x, y;
+    int left[CK_LI_DIMENSION + 2], right[CK_LI_DIMENSION + 2], m, n;
+    if (a->dim != b->dim) return 1;
+    ck_li_center(a, &x);
+    ck_li_center(b, &y);
+    if (!ck_li_ok()) return 0;
+    if (x.rank != y.rank) return 1;
+    for (int lower = 0; lower < 2; lower++) {
+        m = ck_li_series(a, lower, left);
+        n = ck_li_series(b, lower, right);
+        if (ck_li_ok() && (m != n || memcmp(left, right, sizeof *left * (size_t)m))) return 1;
+    }
+    ck_li_killing(a, left);
+    ck_li_killing(b, right);
+    /* Su C esiste solo il rango. */
+    return ck_li_ok() && (a->complex ? left[0] + left[1] != right[0] + right[1] : left[0] != right[0] || left[1] != right[1]);
+}
+
+/* Decide a \cong b sul campo scritto, con la voce compare del certificato. */
+static int ck_li_isomorphic(CkLiAlgebra *side, int field) {
+    CkLiAlgebra part[2];
+    CkLiRoots roots[2];
+    int sign[2][2], image[CK_LI_RANK], used[CK_LI_RANK] = {0};
+    for (int k = 0; k < 2; k++) {
+        if (field == 'C' && !side[k].complex) { ck_unsupported("an isomorphism over C is between complex Lie algebras"); return 0; }
+        if (field == 'R' && side[k].complex) ck_li_restrict(&side[k]);
+    }
+    if (!ck_li_ok()) return 0;
+    if (side[0].complex != side[1].complex) { ck_unsupported("two Lie algebras over different fields"); return 0; }
+    if (!ck_word("compare")) { ck_reject("the comparison of two Lie algebras is missing"); return 0; }
+    if (ck_word("invariants")) {
+        if (!ck_tr_line() || !ck_li_different(&side[0], &side[1])) ck_reject("no invariant tells the two Lie algebras apart");
+        return 0;
+    }
+    int d = side[0].dim, cube = d * d * d;
+    if (ck_word("same")) {
+        int same = d == side[1].dim && ck_tr_line();
+        for (int k = 0; same && k < cube; k++) same = ck_num_same(side[0].c[k], side[1].c[k]);
+        if (!same && !(d == side[1].dim && ck_li_zero(side[0].c, cube) && ck_li_zero(side[1].c, cube))) ck_reject("the two Lie algebras do not have the same brackets");
+        return 1;
+    }
+    if (!ck_word("roots") || !ck_tr_line()) { ck_reject("the comparison of two Lie algebras is missing"); return 0; }
+    for (int k = 0; k < 2; k++) {
+        CkLiSpace derived;
+        ck_li_span(&side[k], NULL, NULL, &derived);
+        ck_li_sub(&side[k], &derived, &part[k]);
+        if (!ck_li_ok()) return 0;
+        ck_li_killing(&part[k], sign[k]);
+        if (sign[k][0] + sign[k][1] != part[k].dim) { ck_reject("roots are given only when the derived algebra is semisimple"); return 0; }
+    }
+    for (int k = 0; k < 2; k++) ck_li_roots(&part[k], &roots[k]);
+    if (!ck_li_ok()) return 0;
+    if (roots[0].rank != roots[1].rank || !ck_li_permuted(&roots[0], &roots[1], image, used, 0)) return 0;
+    if (d != side[1].dim) return 0;
+    if (side[0].complex) return 1;
+    if ((!sign[0][0] && !sign[1][0]) || (roots[0].real && roots[1].real)) return 1;
+    for (int k = 0; k < 2 && ck_li_ok(); k++) {
+        int turned = side[k].turned;
+        if (!turned) ck_li_centroid(&part[k], &turned);
+        if (!turned) ck_reject("two real forms with the same roots are not shown to be of the same kind");
+    }
+    return 1;
+}
+
+/* a = b, a \le b o a \trianglelefteq b per algebre di matrici: relation è
+ * '=', '!', 's' o 'i'. Si confrontano gli spazi reali. */
+static int ck_li_within(const CkLiAlgebra *side, int relation) {
+    CkLiSpace span[2];
+    int width = 2 * side[0].order * side[0].order;
+    if (!side[0].order || side[0].order != side[1].order) { ck_unsupported("a comparison of sets needs matrices of the same order"); return 0; }
+    for (int k = 0; k < 2; k++) {
+        if (!ck_li_space(&span[k], width)) return 0;
+        for (int i = 0; i < side[k].dim; i++) for (int turn = 0; turn <= side[k].complex; turn++) {
+            const CkNum *x = side[k].matrix + (size_t)i * (size_t)width;
+            CkNum *v = ck_li_zeros((size_t)width);
+            if (!v) return 0;
+            for (int j = 0; j < width; j++) v[j] = !turn ? x[j] : j < width / 2 ? ck_num_neg(x[j + width / 2]) : x[j - width / 2];
+            ck_li_insert(&span[k], v);
+        }
+    }
+    int inside = 1;
+    for (int i = 0; i < span[0].rank && inside; i++) {
+        CkNum *v = ck_li_zeros((size_t)width);
+        if (!v) return 0;
+        memcpy(v, span[0].row + (size_t)i * (size_t)width, sizeof *v * (size_t)width);
+        ck_li_residue(&span[1], v);
+        inside = ck_li_zero(v, width);
+    }
+    if (relation == '=' || relation == '!') return (inside && span[0].rank == span[1].rank) == (relation == '=');
+    if (!inside || relation == 's') return inside;
+    if (side[0].complex != side[1].complex) { ck_unsupported("an ideal is over the same field as its algebra"); return 0; }
+    for (int i = 0; i < span[1].rank; i++) for (int j = 0; j < span[0].rank; j++) {
+        CkNum *z = ck_li_matrix_bracket(span[1].row + (size_t)i * (size_t)width, span[0].row + (size_t)j * (size_t)width, side[0].order);
+        if (!z) return 0;
+        ck_li_residue(&span[0], z);
+        if (!ck_li_zero(z, width)) return 0;
+    }
+    return 1;
+}
+
+/* =============================================================================
+ * 833. ALGEBRE DI LIE CONCRETE: L'ENUNCIATO
+ * =============================================================================
+ *
+ * L'enunciato si valuta mentre si legge. Se il primo membro di \land, \lor o
+ * \implies decide, il secondo si legge senza calcolarlo (skip), nello stesso
+ * ordine in cui il certificato dà le voci compare.
+ *
+ * instance n. Il corpo, con la lettera uguale a n, è falso (e allora
+ * \forall n è falso) o vero (e allora \exists n è vero).
+ *
+ * for all. Ogni confronto deve valere per ogni n \ge 1, o per ogni n \ge c
+ * sotto un'ipotesi n \ge c; un'altra ipotesi si trascura. La dimensione di un
+ * nome con un ordine solo m è un polinomio in m di grado al più due. Le
+ * equazioni di ck_li_name con un ordine solo sono X^{T}G + GX = 0 e X^{*} + X
+ * = 0, con G = 1 oppure G = J \otimes I_{m}, e la traccia nulla. Si divide X in
+ * blocchi c x c, uno per ogni coppia di posizioni i,j \le m (c = 1, o 2 per
+ * sp): le prime legano il blocco (i,j) solo al blocco (j,i), con le stesse
+ * equazioni per ogni i = j e per ogni i \ne j. Quindi danno m d_0 +
+ * m(m-1)/2 d_1 parametri. La traccia è la somma della stessa forma lineare sui
+ * blocchi (i,i), e il suo rango sullo spazio delle soluzioni non dipende da
+ * m \ge 1. I valori in m = 1, 2, 3 decidono il polinomio. Due polinomi in
+ * t = n - c \ge 0 sono confrontati dai segni dei coefficienti della differenza.
+ * Warning: un nome nuovo con un ordine solo deve avere equazioni di questa forma.
+ */
+
+static int ck_li_formula(CkLi *q, int level);
+
+/* 1 se la parentesi davanti al cursore contiene una formula, e non un termine:
+ * lo dice ciò che segue la parentesi che la chiude. */
+static int ck_li_group_is_formula(CkLi *q) {
+    const char *start = q->in.at;
+    int depth = 0;
+    ck_la_space(&q->in);
+    for (; *q->in.at; q->in.at++) {
+        if (*q->in.at == '(') depth++;
+        if (*q->in.at == ')' && !--depth) { q->in.at++; break; }
+    }
+    ck_la_space(&q->in);
+    int formula = !*q->in.at || *q->in.at == ')' || ck_li_ahead(q, "\\land") || ck_li_ahead(q, "\\lor") || ck_li_ahead(q, "\\implies") || ck_li_ahead(q, "\\iff") || ck_li_ahead(q, "\\right");
+    q->in.at = start;
+    return formula;
+}
+
+/* 1 se davanti al cursore c'è un'algebra. */
+static int ck_li_algebra_ahead(CkLi *q) {
+    const char *start = q->in.at;
+    while (ck_li_take(q, "(") || ck_li_take(q, "[") || (ck_li_ahead(q, "Z") && ck_li_take(q, "Z") && ck_li_ahead(q, "("))) {}
+    int found = ck_li_ahead(q, "\\mathfrak{") || ck_li_ahead(q, "\\{") || (ck_li_field(q) && ck_li_ahead(q, "^"));
+    q->in.at = start;
+    return found;
+}
+
+/* Un confronto tra numeri. */
+static int ck_li_compare(CkLi *q) {
+    CkLiNumber x = ck_li_sum(q);
+    int relation = ck_li_relation(q);
+    if (!relation) { ck_unsupported("the source is not a statement about concrete Lie algebras"); return 0; }
+    CkLiNumber y = ck_li_sum(q);
+    if (!ck_li_ok() || q->skip) return 0;
+    if (!q->universal) return ck_li_holds(relation, ck_num_cmp(x.c[0], y.c[0]));
+    x = ck_li_shifted(q, ck_li_plus(x, y, ck_num_int(-1)));
+    int up = 1, down = 1, first = ck_num_sign(x.c[0]);
+    for (int k = 0; k <= CK_LI_DEGREE; k++) { up &= ck_num_sign(x.c[k]) >= 0; down &= ck_num_sign(x.c[k]) <= 0; }
+    int holds = relation == '=' ? up && down : relation == 'g' ? up : relation == 'l' ? down : relation == '>' ? up && first > 0 : relation == '<' ? down && first < 0 : first && (up || down);
+    if (!holds) ck_reject("a comparison of dimensions is not shown for every n");
+    return holds;
+}
+
+static int ck_li_atom(CkLi *q) {
+    static const char *const names[] = {"Simple", "Semisimple", "Reductive", "Nilpotent", "Solvable", "Abelian"};
+    CkLiAlgebra side[2];
+    int held = q->universal, truth;
+    if (ck_li_take(q, "\\lnot") || ck_li_take(q, "\\neg")) {
+        if (q->universal && !q->skip) { ck_unsupported("a negation for every n"); return 0; }
+        return !ck_li_atom(q);
+    }
+    if (ck_li_ahead(q, "(") && ck_li_group_is_formula(q)) {
+        ck_li_take(q, "(");
+        truth = ck_li_formula(q, 0);
+        ck_li_expect(q, ")");
+        return truth;
+    }
+    /* Proprietà e isomorfismi si decidono solo per un n fissato. */
+    const char *start = q->in.at;
+    if (ck_li_take(q, "\\operatorname{")) for (size_t k = 0; k < sizeof names / sizeof *names; k++) {
+        if (!ck_li_take(q, names[k])) continue;
+        if (!ck_li_expect(q, "}") || !ck_li_expect(q, "(")) return 0;
+        if (held && !q->skip) { ck_unsupported("a property for every n"); return 0; }
+        ck_li_algebra(q, &side[0]);
+        if (!ck_li_expect(q, ")")) return 0;
+        return !q->skip && ck_li_property(&side[0], names[k]);
+    }
+    q->in.at = start;
+    if (!ck_li_algebra_ahead(q)) return ck_li_compare(q);
+    if (held && !q->skip) { ck_unsupported("a comparison of algebras for every n"); return 0; }
+    ck_li_algebra(q, &side[0]);
+    int negated = ck_li_take(q, "\\not"), field = 0, relation = 0;
+    if (ck_li_take(q, "\\cong") || (!negated && (negated = ck_li_take(q, "\\ncong")))) {
+        if (ck_li_take(q, "_")) {
+            int braces = ck_li_take(q, "{");
+            if (!(field = ck_li_field(q)) || (braces && !ck_li_expect(q, "}"))) { ck_unsupported("the index of an isomorphism is a field"); return 0; }
+        }
+    } else {
+        relation = ck_li_take(q, "\\trianglelefteq") ? 'i' : ck_li_take(q, "\\subseteq") || ck_li_take(q, "\\le") || ck_li_take(q, "\\leq") ? 's' : ck_li_take(q, "\\ne") || ck_li_take(q, "\\neq") ? '!' : ck_li_take(q, "=") ? '=' : 0;
+        if (!relation) { ck_unsupported("the source is not a statement about concrete Lie algebras"); return 0; }
+    }
+    ck_li_algebra(q, &side[1]);
+    if (!ck_li_ok() || q->skip) return 0;
+    truth = relation ? ck_li_within(side, relation) : ck_li_isomorphic(side, field);
+    return truth != negated;
+}
+
+/* Alza la base se il testo che comincia al cursore e finisce in end è n \ge c o n > c. */
+static void ck_li_hypothesis(CkLi *q, const char *end) {
+    const char *start = q->in.at;
+    long long c;
+    int name = ck_li_letter(q), relation = ck_li_relation(q);
+    ck_la_space(&q->in);
+    if (name && name == q->name && (relation == 'g' || relation == '>') && isdigit((unsigned char)*q->in.at) && ck_la_bound_integer(&q->in, &c, 0, 0)) {
+        ck_la_space(&q->in);
+        if (q->in.at == end && c < 1000 && c + (relation == '>') > q->base) q->base = (int)c + (relation == '>');
+    }
+    q->in.at = start;
+}
+
+/* Una formula: level 0 \iff, 1 \implies, 2 \lor, 3 \land. */
+static int ck_li_formula(CkLi *q, int level) {
+    static const char *const word[] = {"\\iff", "\\implies", "\\lor", "\\land"};
+    if (level == 4) return ck_li_atom(q);
+    if (++q->in.depth > 60) { ck_unsupported("the source is nested too deeply"); return 0; }
+    int held = q->skip, base = q->base, truth;
+    const char *start = q->in.at;
+    if (level == 1 && q->universal && !held) {
+        /* Per ogni n serve sapere prima se questa è l'ipotesi di un'implicazione. */
+        q->skip = 1;
+        ck_li_formula(q, 2);
+        const char *end = (ck_la_space(&q->in), q->in.at);
+        int hypothesis = ck_li_ahead(q, "\\implies");
+        q->in.at = start;
+        if (hypothesis && ck_li_ok()) {
+            ck_li_hypothesis(q, end);
+            q->in.at = end;
+            ck_li_take(q, "\\implies");
+            q->skip = 0;
+            truth = ck_li_formula(q, 1);
+            q->base = base;
+            q->in.depth--;
+            return truth;
+        }
+        q->skip = 0;
+    }
+    truth = ck_li_formula(q, level + 1);
+    while (ck_li_ok() && ck_li_take(q, word[level])) {
+        if (q->universal && !held && level != 3) { ck_unsupported("for every n only conjunctions and implications are read"); return 0; }
+        int needed = level == 0 || truth == (level != 2);
+        q->skip = held || !needed;
+        int second = ck_li_formula(q, level == 1 ? 1 : level + 1);
+        q->skip = held;
+        if (held) continue;
+        truth = level == 0 ? truth == second : needed ? second : level != 3;
+    }
+    q->in.depth--;
+    return truth;
+}
+
+/* Il certificato lie-algebra. */
+static CkAnswer ck_lie_algebra(const char **text, const char **why, long long steps, const CkExpected *expected) {
+    CkLi q = {.base = 1};
+    char *source = NULL, *answer = NULL;
+    CkLaWork work;
+    int exists = 0, truth = 0;
+    long long n = 0;
+    ck_begin(*text, steps);
+    ck_positive[0] = ck_nonzero[0] = '\0';
+    ck_unit_letter = 0;
+    work = (CkLaWork){(unsigned long long)ck_eval_limit, CK_ARENA_BYTES};
+    if (!ck_word("certificate") || !ck_word("lie-algebra") || !ck_tr_line() || !ck_word("version") || !ck_word("1") || !ck_tr_line() || !(source = ck_la_source_text(&work))) {
+        ck_reject("malformed certificate: the header of a statement about Lie algebras");
+        goto done;
+    }
+    if (ck_word("instance") && (!ck_tr_ll(&n, 1, 1000) || !ck_tr_line())) { ck_reject("malformed value of the quantified letter"); goto done; }
+    q.in = (CkLaSource){.at = source, .domain = {.kind = 'Q'}, .work = &work};
+    if (ck_li_take(&q, "\\forall") || (exists = ck_li_take(&q, "\\exists"))) {
+        q.name = ck_li_letter(&q);
+        if (!ck_li_free(q.name) || !ck_li_take(&q, "\\in") || !ck_li_take(&q, "\\mathbb{N}") || ck_li_ahead(&q, "_")) { ck_unsupported("a statement about Lie algebras binds one natural number"); goto done; }
+    }
+    if (n && !q.name) { ck_reject("a value is given for a letter that the source does not bind"); goto done; }
+    q.n = n;
+    q.universal = q.name && !n;
+    if (q.universal && exists) { ck_reject("an existential statement needs a value"); goto done; }
+
+    /* Una richiesta è un'espressione sola: il certificato dice come leggere la
+     * sorgente, che si lascia leggere tutta in un modo soltanto. */
+    int request = ck_word("request") && ck_tr_line();
+    CkLiNumber value = ck_li_number(0);
+    if (request && q.name) { ck_reject("a request does not bind a letter"); goto done; }
+    if (request) value = ck_li_sum(&q);
+    else truth = ck_li_formula(&q, 0);
+    if (!ck_li_ok()) goto done;
+    ck_la_space(&q.in);
+    if (*q.in.at) { ck_unsupported("the source is not a statement about concrete Lie algebras"); goto done; }
+    if (q.universal && (!ck_word("for") || !ck_word("all") || !ck_tr_line())) { ck_reject("a statement for every n does not say so"); goto done; }
+    if (n && truth != exists) { ck_reject("the value of the quantified letter does not decide the statement"); goto done; }
+    if (!ck_word("answer")) { ck_reject("the answer about Lie algebras is missing"); goto done; }
+    ck_skip();
+    size_t length = strcspn(ck_cursor, "\r\n");
+    if (!(answer = malloc(length + 1))) { ck_unsupported("checker memory exhausted"); goto done; }
+    memcpy(answer, ck_cursor, length);
+    answer[length] = 0;
+    ck_cursor += length;
+    if (request) {
+        CkLi written = {.base = 1, .in = {.at = answer, .domain = {.kind = 'Q'}, .work = &work}};
+        CkLiNumber said = ck_li_sum(&written);
+        if (ck_li_ok() && (*written.in.at || !ck_num_same(said.c[0], value.c[0]))) ck_reject("the value of the request is another");
+    } else if (strcmp(answer, truth ? "true" : "false")) ck_reject("the statement about Lie algebras has the other truth value");
+    if (ck_li_ok() && (!ck_tr_line() || !ck_word("end") || !ck_tr_line())) ck_reject("the end of the statement about Lie algebras is missing");
+done:
+    if (ck_li_ok()) ck_expect_theorem(expected, source, answer);
+    CkAnswer found = ck_status;
+    *why = ck_reason;
+    if (ck_cursor > *text) *text = ck_cursor;
+    ck_finish();
+    free(source);
+    free(answer);
+    return found;
+}
+
+/* =============================================================================
  * 312. CONTROIMMAGINI DI SEMIRETTE: CONTROLLO DELLA DERIVAZIONE
  * =============================================================================
  *
@@ -184149,6 +185829,7 @@ static CkAnswer ck_check_request(const char **text,const char **why,long long st
     if (!strncmp(start, "certificate composition", 23) && isspace((unsigned char)start[23])) return ck_composition(text, why, steps, expected);
     if (!strncmp(start, "certificate moment-mean", 23) && isspace((unsigned char)start[23])) return ck_moment_mean(text, why, steps, expected);
     if (!strncmp(start, "certificate measure-space", 25) && isspace((unsigned char)start[25])) return ck_measure_space(text, why, steps, expected);
+    if (!strncmp(start, "certificate lie-algebra", 23) && isspace((unsigned char)start[23])) return ck_lie_algebra(text, why, steps, expected);
     if (!strncmp(start, "certificate power-mean", 22) && isspace((unsigned char)start[22])) return ck_power_mean(text, why, steps, expected);
     if (!strncmp(start, "certificate count-mean", 22) && isspace((unsigned char)start[22])) return ck_count_mean(text, why, steps, expected);
     static const char derivation[]="certificate cs-derive";

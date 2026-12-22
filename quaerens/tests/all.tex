@@ -46689,7 +46689,7 @@ Instances, parts and false neighbours of exercises: 1.16a (item 22); 3.9 (items 
 23).
 Items 6--21, 24--28 go beyond the book.
 False: 4, 9, 13, 15, 21, 25, 27. Requests, with one answer: 2, 5, 16, 17. All the others are true.
-Not decided yet, or decided without a certificate: 1, 16--21, 27, 28.
+Not decided yet, or decided without a certificate: 1, 27, 28.
 \begin{enumerate}
 \item $\displaystyle \forall A \in \mathbb{R}^{4 \times 4}\ (A^{T}\operatorname{diag}(1,1,1,-1)+\operatorname{diag}(1,1,1,-1)A = 0 \iff \exists a,b,c,x,y,z \in \mathbb{R}\ (A = \begin{pmatrix} 0 & a & b & x \\ -a & 0 & c & y \\ -b & -c & 0 & z \\ x & y & z & 0 \end{pmatrix}))$
 \item $\displaystyle \operatorname{dim}_{\mathbb{R}}(\{A \in \mathbb{R}^{4 \times 4} \mid A^{T}\begin{pmatrix} 1 & 0 & 0 & 0 \\ 0 & 1 & 0 & 0 \\ 0 & 0 & 1 & 0 \\ 0 & 0 & 0 & -1 \end{pmatrix}+\begin{pmatrix} 1 & 0 & 0 & 0 \\ 0 & 1 & 0 & 0 \\ 0 & 0 & 1 & 0 \\ 0 & 0 & 0 & -1 \end{pmatrix}A = 0\})$
@@ -46734,7 +46734,7 @@ Instances, parts and false neighbours of exercises: 3.2 (items 16--19); 3.10 (it
 9, 10, 12); 3.12 (item 14); 4.2b (items 6, 7); 7.4b (items 26--30); 7.14a (item 21); 7.14b (item
 23).
 False: 3, 7, 10, 12, 14, 17, 23, 26, 28. All the others are true.
-Not decided yet, or decided without a certificate: 1, 6--8, 11--17, 20, 22--26.
+Not decided yet, or decided without a certificate: 1, 6--8, 13--17.
 \begin{enumerate}
 \item $\displaystyle \forall a,b,c \in \mathbb{R}\ (\begin{pmatrix} ia & ib-c \\ ib+c & -ia \end{pmatrix} = \begin{pmatrix} 0 & 0 \\ 0 & 0 \end{pmatrix} \implies a = 0 \land b = 0 \land c = 0)$
 \item $\displaystyle \forall a,b,c,x,y,z \in \mathbb{C}\ (\begin{pmatrix} ia & ib-c \\ ib+c & -ia \end{pmatrix} \begin{pmatrix} ix & iy-z \\ iy+z & -ix \end{pmatrix} - \begin{pmatrix} ix & iy-z \\ iy+z & -ix \end{pmatrix} \begin{pmatrix} ia & ib-c \\ ib+c & -ia \end{pmatrix} = 2 \cdot \begin{pmatrix} i(bz-cy) & i(cx-az)-(ay-bx) \\ i(cx-az)+(ay-bx) & -i(bz-cy) \end{pmatrix})$
@@ -46921,8 +46921,8 @@ Instances, parts and false neighbours of exercises: 3.1a (item 4); 3.1b (item 3)
 Items 16, 54, 55 go beyond the book.
 False: 3, 4, 7, 9, 12, 19, 21, 23, 28, 30, 33, 42, 43, 49, 52, 55, 59. Requests, with one answer:
 14, 15, 45. All the others are true.
-Not decided yet, or decided without a certificate: 1--9, 17, 20--23, 26, 29, 30, 36, 41--43, 47--50,
-53--59.
+Not decided yet, or decided without a certificate: 1--9, 17, 20--23, 26, 29, 30, 36, 41, 47--50, 54,
+56--59.
 \begin{enumerate}
 \item $\displaystyle \forall \mathfrak{g} \in \mathbf{LieAlg}_{\mathbb{R}}\ (Z(\mathfrak{g}) \trianglelefteq \mathfrak{g})$
 \item $\displaystyle \forall \mathfrak{g},\mathfrak{h} \in \mathbf{LieAlg}_{\mathbb{R}}\ \forall \varphi \in \operatorname{Hom}(\mathfrak{g},\mathfrak{h})\ (\ker(\varphi) \trianglelefteq \mathfrak{g})$
@@ -47511,6 +47511,72 @@ Not decided yet, or decided without a certificate: 1--8, 10--12, 15.
 \item $\displaystyle \forall n \in \mathbb{N}\ \forall H,X,Y \in \mathbb{C}^{n \times n}\ (XY-YX = H \land HX-XH = 2X \land HY-YH = -2Y \implies X^{2}Y = YX^{2}+2HX)$
 \end{enumerate}
 
+
+% FILE: lie_concrete_algebras
+\subsection{Lie algebras given by equations, and their isomorphisms}
+Lie algebras given by linear equations on matrices, by name or as a set: isomorphisms between them,
+simple, semisimple, reductive, nilpotent and solvable algebras, ideals, the center and the derived
+algebra, and dimensions for every order. No statement of this block is an exercise of the book: the
+family measures the general method, which computes structure constants from the equations, on the
+coincidences between classical algebras of small rank and on neighbours that share the dimension,
+the rank or the complexification without being isomorphic. The dimensions for every order include
+orders that depend on $n$, sums, and a set whose conditions depend on the order. The false
+statements must be refuted with an invariant that differs or with a value of $n$. The test asks for
+a certified verdict on every item not listed as open.
+False: 11--16, 27--33, 41--47. Requests: 48--50. All the others are true.
+Not decided yet, or decided without a certificate: 17, 18, 46.
+\begin{enumerate}
+\item $\displaystyle \mathfrak{su}(2) \cong_{\mathbb{R}} \mathfrak{so}(3) \land \mathfrak{sp}(1) \cong_{\mathbb{R}} \mathfrak{su}(2)$
+\item $\displaystyle \mathfrak{sp}(2,\mathbb{C}) \cong_{\mathbb{C}} \mathfrak{so}(5,\mathbb{C})$
+\item $\displaystyle \mathfrak{sl}(4,\mathbb{C}) \cong_{\mathbb{C}} \mathfrak{so}(6,\mathbb{C})$
+\item $\displaystyle \mathfrak{su}(4) \cong_{\mathbb{R}} \mathfrak{so}(6)$
+\item $\displaystyle \mathfrak{sl}(4,\mathbb{R}) \cong_{\mathbb{R}} \mathfrak{so}(3,3)$
+\item $\displaystyle \mathfrak{su}(1,1) \cong_{\mathbb{R}} \mathfrak{sl}(2,\mathbb{R}) \land \mathfrak{so}(2,1) \cong_{\mathbb{R}} \mathfrak{sl}(2,\mathbb{R})$
+\item $\displaystyle \mathfrak{so}(2,2) \cong_{\mathbb{R}} \mathfrak{sl}(2,\mathbb{R}) \oplus \mathfrak{sl}(2,\mathbb{R})$
+\item $\displaystyle \mathfrak{gl}(3,\mathbb{C}) \cong_{\mathbb{C}} \mathfrak{sl}(3,\mathbb{C}) \oplus \mathbb{C}^{1}$
+\item $\displaystyle \mathfrak{heis} \cong_{\mathbb{R}} \{X \in \mathbb{R}^{3 \times 3} \mid \forall i,j \in \{1,\ldots,3\}\ (i \ge j \implies X_{i,j} = 0)\}$
+\item $\displaystyle \mathfrak{su}(3)_{\mathbb{C}} \cong_{\mathbb{C}} \mathfrak{su}(2,1)_{\mathbb{C}} \land \mathfrak{su}(3) \not\cong_{\mathbb{R}} \mathfrak{su}(2,1)$
+\item $\displaystyle \mathfrak{sp}(3,\mathbb{C}) \cong_{\mathbb{C}} \mathfrak{so}(7,\mathbb{C})$
+\item $\displaystyle \mathfrak{su}(2,1) \cong_{\mathbb{R}} \mathfrak{sl}(3,\mathbb{R})$
+\item $\displaystyle \mathfrak{su}(4) \cong_{\mathbb{R}} \mathfrak{so}(4,2)$
+\item $\displaystyle \mathfrak{so}(5,1) \cong_{\mathbb{R}} \mathfrak{so}(4,2)$
+\item $\displaystyle \mathfrak{heis} \cong_{\mathbb{R}} \mathbb{R}^{3}$
+\item $\displaystyle \mathfrak{sl}(2,\mathbb{C}) \cong_{\mathbb{R}} \mathfrak{su}(2) \oplus \mathfrak{su}(2)$
+\item $\displaystyle \mathfrak{su}(2,2) \cong_{\mathbb{R}} \mathfrak{so}(4,2)$
+\item $\displaystyle \mathfrak{su}(2,1) \cong_{\mathbb{R}} \mathfrak{su}(1,2)$
+\item $\displaystyle \operatorname{Simple}(\mathfrak{so}(8,\mathbb{C})) \land \operatorname{Simple}(\mathfrak{sp}(3,\mathbb{C})) \land \operatorname{Simple}(\mathfrak{sl}(5,\mathbb{C}))$
+\item $\displaystyle \operatorname{Simple}(\mathfrak{sl}(2,\mathbb{C})_{\mathbb{R}}) \land \lnot \operatorname{Simple}((\mathfrak{sl}(2,\mathbb{C})_{\mathbb{R}})_{\mathbb{C}})$
+\item $\displaystyle \operatorname{Nilpotent}(\mathfrak{heis}) \land \lnot \operatorname{Abelian}(\mathfrak{heis}) \land \operatorname{dim}(Z(\mathfrak{heis})) = 1$
+\item $\displaystyle \operatorname{Solvable}(\{X \in \mathbb{R}^{3 \times 3} \mid \forall i,j \in \{1,2,3\}\ (i > j \implies X_{i,j} = 0)\}) \land \lnot \operatorname{Nilpotent}(\{X \in \mathbb{R}^{3 \times 3} \mid \forall i,j \in \{1,2,3\}\ (i > j \implies X_{i,j} = 0)\})$
+\item $\displaystyle [\{X \in \mathbb{R}^{3 \times 3} \mid \forall i,j \in \{1,2,3\}\ (i > j \implies X_{i,j} = 0)\},\{X \in \mathbb{R}^{3 \times 3} \mid \forall i,j \in \{1,2,3\}\ (i > j \implies X_{i,j} = 0)\}] = \{X \in \mathbb{R}^{3 \times 3} \mid \forall i,j \in \{1,\ldots,3\}\ (i \ge j \implies X_{i,j} = 0)\}$
+\item $\displaystyle \operatorname{Reductive}(\mathfrak{u}(3)) \land \lnot \operatorname{Semisimple}(\mathfrak{u}(3)) \land \lnot \operatorname{Reductive}(\mathfrak{so}(3,\mathbb{R}) \ltimes \mathbb{R}^{3})$
+\item $\displaystyle Z(\mathfrak{u}(3)) \trianglelefteq \mathfrak{u}(3) \land \mathfrak{su}(3) \trianglelefteq \mathfrak{u}(3)$
+\item $\displaystyle [\mathfrak{gl}(3,\mathbb{R}),\mathfrak{gl}(3,\mathbb{R})] = \mathfrak{sl}(3,\mathbb{R})$
+\item $\displaystyle \operatorname{Simple}(\mathfrak{so}(4,\mathbb{R}))$
+\item $\displaystyle \operatorname{Nilpotent}(\{X \in \mathbb{R}^{3 \times 3} \mid \forall i,j \in \{1,2,3\}\ (i > j \implies X_{i,j} = 0)\})$
+\item $\displaystyle \operatorname{Semisimple}(\mathfrak{gl}(2,\mathbb{C}))$
+\item $\displaystyle \mathfrak{so}(3,\mathbb{R}) \trianglelefteq \mathfrak{sl}(3,\mathbb{R})$
+\item $\displaystyle \mathfrak{so}(3,\mathbb{R}) \le \mathfrak{su}(3) \implies \mathfrak{su}(3) \le \mathfrak{sl}(3,\mathbb{R})$
+\item $\displaystyle \operatorname{Solvable}(\mathfrak{so}(3,\mathbb{R}) \ltimes \mathbb{R}^{3})$
+\item $\displaystyle \operatorname{Simple}(\{X \in \mathbb{C}^{3 \times 3} \mid X^{T}\begin{pmatrix} 1 & 0 & 0 \\ 0 & 2 & 0 \\ 0 & 0 & 0 \end{pmatrix}+\begin{pmatrix} 1 & 0 & 0 \\ 0 & 2 & 0 \\ 0 & 0 & 0 \end{pmatrix}X = 0\})$
+\item $\displaystyle \forall n \in \mathbb{N}\ (\operatorname{dim}_{\mathbb{R}}(\mathfrak{u}(n)) = \operatorname{dim}_{\mathbb{R}}(\mathfrak{su}(n))+1)$
+\item $\displaystyle \forall n \in \mathbb{N}\ (\operatorname{dim}_{\mathbb{C}}(\mathfrak{so}(2n+1,\mathbb{C})) = \operatorname{dim}_{\mathbb{C}}(\mathfrak{sp}(n,\mathbb{C})))$
+\item $\displaystyle \forall n \in \mathbb{N}\ (n \ge 2 \implies \operatorname{dim}(\mathfrak{so}(n)) - \operatorname{dim}(\mathfrak{so}(n-1)) = n-1)$
+\item $\displaystyle \forall n \in \mathbb{N}\ (n > 2 \implies \operatorname{dim}(\mathfrak{su}(n)) > 2n)$
+\item $\displaystyle \forall n \in \mathbb{N}\ (\operatorname{dim}_{\mathbb{R}}(\{A \in \mathbb{C}^{n \times n} \mid A^{*} = A \land \operatorname{tr}(A) = 0\}) = n^{2}-1)$
+\item $\displaystyle \forall n \in \mathbb{N}\ (\operatorname{dim}_{\mathbb{R}}(\{A \in \mathbb{R}^{n \times n} \mid A^{T} = A\})+\operatorname{dim}_{\mathbb{R}}(\{A \in \mathbb{R}^{n \times n} \mid A^{T} = -A\}) = n^{2})$
+\item $\displaystyle \exists n \in \mathbb{N}\ (\operatorname{dim}(\mathfrak{su}(n)) = 24)$
+\item $\displaystyle \forall n \in \mathbb{N}\ (\operatorname{Semisimple}(\mathfrak{so}(n)))$
+\item $\displaystyle \forall n \in \mathbb{N}\ (n \ge 2 \implies \operatorname{dim}_{\mathbb{R}}(\mathfrak{sp}(n,\mathbb{R})) = \operatorname{dim}_{\mathbb{R}}(\mathfrak{so}(2n,\mathbb{R})))$
+\item $\displaystyle \forall n \in \mathbb{N}\ (\operatorname{dim}_{\mathbb{R}}(\mathfrak{sl}(n,\mathbb{C})) = n^{2}-1)$
+\item $\displaystyle \forall n \in \mathbb{N}\ (n \ge 2 \implies \operatorname{dim}(\mathfrak{su}(n)) > 2n)$
+\item $\displaystyle \forall n \in \mathbb{N}\ (\operatorname{dim}(\mathfrak{so}(n)) = \frac{n(n-1)}{2}+(n-1)(n-2)(n-3)(n-4)(n-5)(n-6)(n-7)(n-8))$
+\item $\displaystyle \exists n \in \mathbb{N}\ (\operatorname{Solvable}(\mathfrak{so}(n)) \land \lnot \operatorname{Abelian}(\mathfrak{so}(n)))$
+\item $\displaystyle \forall n \in \mathbb{N}\ (\operatorname{dim}(\{A \in \mathbb{R}^{n \times n} \mid nA = A^{T}\}) = 0)$
+\item $\displaystyle \operatorname{dim}_{\mathbb{R}}(\mathfrak{su}(2) \oplus \mathfrak{heis})+\operatorname{dim}_{\mathbb{R}}(\mathbb{C}^{2})$
+\item $\displaystyle \frac{\operatorname{dim}_{\mathbb{C}}(\mathfrak{sp}(3,\mathbb{C}))}{\operatorname{dim}(\mathfrak{so}(5)_{\mathbb{C}} \oplus \mathbb{C}^{2})}$
+\item $\displaystyle \operatorname{dim}(Z(\mathfrak{gl}(2,\mathbb{C})_{\mathbb{R}} \oplus \mathfrak{u}(3)))$
+\end{enumerate}
 
 \section{computational\_topology}
 
