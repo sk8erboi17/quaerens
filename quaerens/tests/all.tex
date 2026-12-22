@@ -30219,6 +30219,120 @@ that has no meaning for a constant sample.
 \item $\displaystyle \operatorname{MLE}_{m\in\mathbb{R},s>0}(X_{1},\ldots,X_{n}\sim\operatorname{N}(m,s))=(\frac{1}{n}\sum_{i=1}^{n} X_{i},\frac{1}{n}\sum_{i=1}^{n} X_{i}^{2}-\frac{1}{n^{2}}\left(\sum_{i=1}^{n} X_{i}\right)^{2})$
 \end{enumerate}
 
+% FILE: power_means
+\subsection{Expectations of powers with a letter in the exponent}
+After $n$ uniform trials one meets the mean of $n X^{n}$, and for a Pareto tail
+the mean of $X^{r}$ or of $\ln(X)$. One formula covers the uniform laws, the
+Pareto laws and the beta laws with a parameter equal to one, because the distance
+from an end of the support has a density that is a power. The mean exists only
+for some exponents, and the answer says for which. The first twenty-two requests
+are solved: means, two variances, a product of two means, and limits of such
+means. Then come three true equalities and four false ones. In the last five there
+is no verdict: two statements hold only under a condition on the parameters, a
+power of a negative number has no single formula, two factors have different
+ends, and the law with $k<1$ has no mean on one side of the point.
+\begin{enumerate}
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Uniform}(0,1)}(n X^{n})$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Uniform}(0,1)}(X^{\frac{1}{n}})$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Uniform}(0,t)}(X^{r})$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Uniform}(0,t)}(X^{r}(\ln(X))^{2})$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Uniform}(a,b)}((b-X)^{r}\ln(b-X))$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Uniform}(a,b)}(\sqrt{X-a}(X-a)^{n})$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Beta}(a,1)}(X^{r}\ln(X))$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Beta}(1,q)}(\ln(1-X))$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Pareto}(c,k)}(X^{r}+X\ln(\frac{X}{c}))$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Pareto}(2,k)}(\frac{\ln(X)}{X})$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Pareto}(c,k)}(\ln(X))$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Pareto}(c,k)}((\ln(\frac{X}{c}))^{3})$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Uniform}(0,1)}(X^{n}(1-X))$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Uniform}(0,1)}(2^{n\ln(X)})$
+\item $\displaystyle \operatorname{Var}_{X\sim\operatorname{Pareto}(c,k)}(X)$
+\item $\displaystyle \operatorname{Var}_{X\sim\operatorname{Uniform}(0,1)}(X^{n})$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Uniform}(0,1)}(X^{n})\operatorname{Mean}_{X\sim\operatorname{Uniform}(0,1)}(X^{-n})$
+\item $\displaystyle \lim_{n\to\infty}\operatorname{Mean}_{X\sim\operatorname{Uniform}(0,1)}(n X^{n})$
+\item $\displaystyle \lim_{n\to\infty}\operatorname{Mean}_{X\sim\operatorname{Beta}(a,1)}(n X^{n})$
+\item $\displaystyle \lim_{n\to\infty}n(1-\operatorname{Mean}_{X\sim\operatorname{Uniform}(0,1)}(X^{\frac{1}{n}}))$
+\item $\displaystyle \lim_{k\to 2^{+}}\operatorname{Var}_{X\sim\operatorname{Pareto}(c,k)}(X)$
+\item $\displaystyle \lim_{k\to+\infty}\operatorname{Mean}_{X\sim\operatorname{Pareto}(c,k)}(X)$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Pareto}(c,k)}(\ln(X))=\ln(c)+\frac{1}{k}$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Beta}(a,1)}(\ln(X))=-\frac{1}{a}$
+\item $\displaystyle \lim_{n\to\infty}\operatorname{Mean}_{X\sim\operatorname{Uniform}(0,1)}(n X^{n})=1$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Uniform}(0,1)}(n X^{n})=\frac{n}{n+2}$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Pareto}(c,k)}(\ln(X))=\ln(c)-\frac{1}{k}$
+\item $\displaystyle \operatorname{Var}_{X\sim\operatorname{Pareto}(c,k)}(X)=\frac{c k}{(k-1)^{2}(k-2)}$
+\item $\displaystyle \lim_{n\to\infty}\operatorname{Mean}_{X\sim\operatorname{Uniform}(0,1)}(n X^{n})=0$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Uniform}(0,1)}(n X^{n})=\frac{n}{n+1}$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Pareto}(c,k)}(X)>c$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Uniform}(-1,1)}(X^{n})$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Uniform}(0,1)}(X^{n}(1-X)^{m})$
+\item $\displaystyle \lim_{k\to 1}\operatorname{Mean}_{X\sim\operatorname{Pareto}(c,k)}(X)$
+\end{enumerate}
+
+% FILE: convergence
+\subsection{Convergence in probability and in law}
+An estimator is consistent when it converges to the parameter in probability,
+and its error, enlarged as much as needed, converges in law. The first eight
+requests are limits in probability of means, of extremes and of functions of
+them. The next twenty are limits in law: the central limit theorem, the delta
+method, a derivative that is zero, a studentized mean, the extremes of a sample,
+and laws that depend on $n$. When the limit has this form only for some
+parameters, the answer gives the condition. Five equalities are true, six are
+false. A law outside the table is unsupported. In the last eight there is no
+verdict: a function that does not stay bounded, or converges in law but not in
+probability, a density that is zero at the end of the support, a square root of a
+number that may be negative, an equality that needs a condition, and an
+infinite variance.
+\begin{enumerate}
+\item $\displaystyle \operatorname{plim}_{X_{1},\ldots,X_{n}\sim\operatorname{N}(m,s)}(\frac{1}{n}\sum_{i=1}^{n}X_{i})$
+\item $\displaystyle \operatorname{plim}_{X_{1},\ldots,X_{n}\sim\operatorname{N}(m,s)}(\frac{1}{n}\sum_{i=1}^{n}X_{i}^{2}-\left(\frac{1}{n}\sum_{i=1}^{n}X_{i}\right)^{2})$
+\item $\displaystyle \operatorname{plim}_{X_{1},\ldots,X_{n}\sim\operatorname{Uniform}(a,b)}(\frac{\max_{1\le i\le n}X_{i}+\min_{1\le i\le n}X_{i}}{2})$
+\item $\displaystyle \operatorname{plim}_{X_{1},\ldots,X_{n}\sim\operatorname{N}(m,s)}(\frac{n}{\sum_{i=1}^{n}X_{i}})$
+\item $\displaystyle \operatorname{plim}_{X_{1},\ldots,X_{n}\sim\operatorname{Uniform}(0,1)}(\frac{1}{n}\sum_{i=1}^{n}\ln(X_{i}))$
+\item $\displaystyle \operatorname{plim}_{X_{1},\ldots,X_{n}\sim\operatorname{Pareto}(c,k)}(\frac{1}{n}\sum_{i=1}^{n}X_{i})$
+\item $\displaystyle \operatorname{plim}_{X_{1},\ldots,X_{n}\sim\operatorname{Pareto}(c,k)}(\frac{n}{\sum_{i=1}^{n}\ln(\frac{X_{i}}{c})})$
+\item $\displaystyle \operatorname{plim}_{X\sim\operatorname{Bin}(n,p),n\to\infty}(\frac{X}{n})$
+\item $\displaystyle \operatorname{dlim}_{X_{1},\ldots,X_{n}\sim\operatorname{N}(m,s)}(\sqrt{n}\left(\frac{1}{n}\sum_{i=1}^{n}X_{i}-m\right))$
+\item $\displaystyle \operatorname{dlim}_{X_{1},\ldots,X_{n}\sim\operatorname{Bin}(1,p)}(\sqrt{n}\left(\frac{1}{n}\sum_{i=1}^{n}X_{i}-p\right))$
+\item $\displaystyle \operatorname{dlim}_{X_{1},\ldots,X_{n}\sim\operatorname{Gamma}(1,s)}(\sqrt{n}\left(\frac{n}{\sum_{i=1}^{n}X_{i}}-\frac{1}{s}\right))$
+\item $\displaystyle \operatorname{dlim}_{X_{1},\ldots,X_{n}\sim\operatorname{Poisson}(t)}(\sqrt{n}\left(\sqrt{\frac{1}{n}\sum_{i=1}^{n}X_{i}}-\sqrt{t}\right))$
+\item $\displaystyle \operatorname{dlim}_{X_{1},\ldots,X_{n}\sim\operatorname{N}(m,s)}(\sqrt{n}\left(\frac{1}{n}\sum_{i=1}^{n}X_{i}^{2}-\left(\frac{1}{n}\sum_{i=1}^{n}X_{i}\right)^{2}-s\right))$
+\item $\displaystyle \operatorname{dlim}_{X_{1},\ldots,X_{n}\sim\operatorname{N}(m,s)}(\sqrt{n}\left(\left(\frac{1}{n}\sum_{i=1}^{n}X_{i}\right)^{2}-m^{2}\right))$
+\item $\displaystyle \operatorname{dlim}_{X_{1},\ldots,X_{n}\sim\operatorname{N}(m,s)}(n\left(\frac{1}{n}\sum_{i=1}^{n}X_{i}-m\right)^{2})$
+\item $\displaystyle \operatorname{dlim}_{X_{1},\ldots,X_{n}\sim\operatorname{N}(m,s)}(\frac{\sqrt{n}\left(\frac{1}{n}\sum_{i=1}^{n}X_{i}-m\right)}{\sqrt{\frac{1}{n}\sum_{i=1}^{n}X_{i}^{2}-\left(\frac{1}{n}\sum_{i=1}^{n}X_{i}\right)^{2}}})$
+\item $\displaystyle \operatorname{dlim}_{X_{1},\ldots,X_{n}\sim\operatorname{Bin}(1,p)}(\sqrt{n}\left(\left(\frac{1}{n}\sum_{i=1}^{n}X_{i}\right)\left(1-\frac{1}{n}\sum_{i=1}^{n}X_{i}\right)-p(1-p)\right))$
+\item $\displaystyle \operatorname{dlim}_{X_{1},\ldots,X_{n}\sim\operatorname{Beta}(a,1)}(\sqrt{n}\left(\frac{\sum_{i=1}^{n}X_{i}}{n-\sum_{i=1}^{n}X_{i}}-a\right))$
+\item $\displaystyle \operatorname{dlim}_{X_{1},\ldots,X_{n}\sim\operatorname{Pareto}(c,k)}(\sqrt{n}\left(\frac{1}{n}\sum_{i=1}^{n}X_{i}-\frac{c k}{k-1}\right))$
+\item $\displaystyle \operatorname{dlim}_{X_{1},\ldots,X_{n}\sim\operatorname{Pareto}(c,k)}(\sqrt{n}\left(\frac{n}{\sum_{i=1}^{n}\ln(\frac{X_{i}}{c})}-k\right))$
+\item $\displaystyle \operatorname{dlim}_{X_{1},\ldots,X_{n}\sim\operatorname{Uniform}(0,t)}(n\left(t-\max_{1\le i\le n}X_{i}\right))$
+\item $\displaystyle \operatorname{dlim}_{X_{1},\ldots,X_{n}\sim\operatorname{Pareto}(c,k)}(n\left(\min_{1\le i\le n}X_{i}-c\right))$
+\item $\displaystyle \operatorname{dlim}_{X_{1},\ldots,X_{n}\sim\operatorname{Uniform}(0,t)}(\sqrt{n}\left(\frac{\sum_{i=1}^{n}X_{i}}{n\cdot\max_{1\le i\le n}X_{i}}-\frac{1}{2}\right))$
+\item $\displaystyle \operatorname{dlim}_{X\sim\operatorname{Bin}(n,\frac{t}{n}),n\to\infty}(X)$
+\item $\displaystyle \operatorname{dlim}_{X\sim\operatorname{Poisson}(n),n\to\infty}(\frac{X-n}{\sqrt{n}})$
+\item $\displaystyle \operatorname{dlim}_{X\sim\operatorname{Bin}(n,p),n\to\infty}(\frac{X-n p}{\sqrt{n p(1-p)}})$
+\item $\displaystyle \operatorname{dlim}_{X\sim\operatorname{NegBin}(k,\frac{t}{n}),n\to\infty}(\frac{X}{n})$
+\item $\displaystyle \operatorname{dlim}_{X\sim\operatorname{Laplace}(m,\frac{1}{n}),n\to\infty}(X)$
+\item $\displaystyle \operatorname{dlim}_{X_{1},\ldots,X_{n}\sim\operatorname{N}(m,s)}(\sqrt{n}\left(\frac{1}{n}\sum_{i=1}^{n}X_{i}-m\right))=\operatorname{N}(0,s)$
+\item $\displaystyle \operatorname{dlim}_{X_{1},\ldots,X_{n}\sim\operatorname{Uniform}(0,t)}(n\left(t-\max_{1\le i\le n}X_{i}\right))=\operatorname{Gamma}(1,t)$
+\item $\displaystyle \operatorname{plim}_{X_{1},\ldots,X_{n}\sim\operatorname{Uniform}(0,t)}(\frac{2}{n}\sum_{i=1}^{n}X_{i})=t$
+\item $\displaystyle \operatorname{dlim}_{X\sim\operatorname{Bin}(n,\frac{1}{2}),n\to\infty}(\frac{2X-n}{\sqrt{n}})=\operatorname{N}(0,1)$
+\item $\displaystyle \operatorname{dlim}_{X_{1},\ldots,X_{n}\sim\operatorname{Pareto}(c,k)}(\sqrt{n}\left(\frac{n}{\sum_{i=1}^{n}\ln(\frac{X_{i}}{c})}-k\right))=\operatorname{N}(0,k^{2})$
+\item $\displaystyle \operatorname{dlim}_{X_{1},\ldots,X_{n}\sim\operatorname{N}(m,s)}(\sqrt{n}\left(\frac{1}{n}\sum_{i=1}^{n}X_{i}-m\right))=\operatorname{N}(0,s^{2})$
+\item $\displaystyle \operatorname{dlim}_{X_{1},\ldots,X_{n}\sim\operatorname{Uniform}(0,t)}(n\left(t-\max_{1\le i\le n}X_{i}\right))=\operatorname{Gamma}(2,t)$
+\item $\displaystyle \operatorname{dlim}_{X\sim\operatorname{Bin}(n,\frac{t}{n}),n\to\infty}(X)=\operatorname{N}(t,t)$
+\item $\displaystyle \operatorname{plim}_{X_{1},\ldots,X_{n}\sim\operatorname{N}(m,s)}(\frac{1}{n}\sum_{i=1}^{n}X_{i}^{2})=m^{2}$
+\item $\displaystyle \operatorname{dlim}_{X_{1},\ldots,X_{n}\sim\operatorname{N}(m,s)}(\sqrt{n}\left(\frac{1}{n}\sum_{i=1}^{n}X_{i}-m\right))=0$
+\item $\displaystyle \operatorname{dlim}_{X_{1},\ldots,X_{n}\sim\operatorname{Pareto}(c,k)}(\sqrt{n}\left(\frac{n}{\sum_{i=1}^{n}\ln(\frac{X_{i}}{c})}-k\right))=\operatorname{N}(0,k)$
+\item $\displaystyle \operatorname{plim}_{X_{1},\ldots,X_{n}\sim\operatorname{Cauchy}(m,s)}(\frac{1}{n}\sum_{i=1}^{n}X_{i})$
+\item $\displaystyle \operatorname{dlim}_{X_{1},\ldots,X_{n}\sim\operatorname{N}(m,s)}(\sum_{i=1}^{n}X_{i})$
+\item $\displaystyle \operatorname{plim}_{X\sim\operatorname{Bin}(n,\frac{t}{n}),n\to\infty}(X)$
+\item $\displaystyle \operatorname{plim}_{X_{1},\ldots,X_{n}\sim\operatorname{N}(m,s)}(\sqrt{n}\left(\frac{1}{n}\sum_{i=1}^{n}X_{i}-m\right))$
+\item $\displaystyle \operatorname{dlim}_{X_{1},\ldots,X_{n}\sim\operatorname{Beta}(2,1)}(n\cdot\min_{1\le i\le n}X_{i})$
+\item $\displaystyle \operatorname{plim}_{X_{1},\ldots,X_{n}\sim\operatorname{N}(0,s)}(\sqrt{\frac{1}{n}\sum_{i=1}^{n}X_{i}})$
+\item $\displaystyle \operatorname{plim}_{X_{1},\ldots,X_{n}\sim\operatorname{Uniform}(-1,0)}(\sqrt{\max_{1\le i\le n}X_{i}})$
+\item $\displaystyle \operatorname{plim}_{X_{1},\ldots,X_{n}\sim\operatorname{N}(m,s)}(\frac{n}{\sum_{i=1}^{n}X_{i}})=\frac{1}{m}$
+\item $\displaystyle \operatorname{dlim}_{X_{1},\ldots,X_{n}\sim\operatorname{Pareto}(1,2)}(\sqrt{n}\left(\frac{1}{n}\sum_{i=1}^{n}X_{i}-2\right))$
+\end{enumerate}
+
 % FILE: expectation_integrals
 \subsection{Expectations as integrals against the density}
 Under a law with a density $k$ the expectation of $g(X)$ is the integral of

@@ -1,15 +1,17 @@
-"""Medie, punti di massimo, minimi quadrati, limiti e leggi discrete: risposte del programma contro otto oracoli.
+"""Medie, punti di massimo, minimi quadrati, limiti e leggi discrete: risposte del programma contro dieci oracoli.
 
 Uso: python3 -I fuzz_statistics.py <eseguibile> <verificatore> <seme> <quanti> <cartella> [tipo]
 
 Si generano <quanti> medie (means), altrettanti massimi (maxima), massimi di più
 variabili o senza una formula (joint), minimi quadrati (squares), minimi
 quadrati con più soluzioni (sets), minimi globali di una variabile (extrema),
-limiti (limits) e richieste sotto leggi discrete (counts); con un [tipo] solo
-quelle, e più tipi si possono eseguire insieme. Le leggi, i parametri e le
-funzioni si estraggono a caso da una grammatica (potenze, esponenziali,
-logaritmi, seni, valori assoluti, massimi, frazioni), e quasi nessuna media è un
-momento scritto in una tabella. Gli oracoli non chiamano il programma.
+limiti (limits), richieste sotto leggi discrete (counts), medie di potenze con
+esponenti simbolici (powers) e limiti in legge e in probabilità (convergences);
+con un [tipo] solo quelle, e più tipi si possono eseguire insieme. Le leggi, i
+parametri e le funzioni si estraggono a caso da una grammatica (potenze,
+esponenziali, logaritmi, seni, valori assoluti, massimi, frazioni), e quasi
+nessuna media è un momento scritto in una tabella. Gli oracoli non chiamano il
+programma.
 
   - Medie: si integra g(x) k(x) con la formula di quadratura a doppia
     esponenziale, su tratti di mezza decade verso i punti in cui g o k non è
@@ -51,6 +53,16 @@ momento scritto in una tabella. Gli oracoli non chiamano il programma.
   - Leggi discrete: la probabilità di un evento, o la media di una funzione con
     valori assoluti, massimi e minimi. Si somma la legge, con le lettere
     sostituite da numeri, finché ciò che resta è trascurabile.
+  - Potenze: medie e varianze di somme di C y^r (ln y)^m, con y la distanza da un
+    estremo di una Uniform, di una Beta con un parametro uguale a 1 o di una
+    Pareto, e r una lettera. Si integra come per le medie, con numeri al posto
+    delle lettere: dove valgono le condizioni della risposta il valore deve
+    essere quello, dove non valgono l'integrale deve divergere.
+  - Convergenze: funzioni di una o due medie campionarie, di un massimo o di un
+    minimo, e somme indipendenti con una legge nota. Il valore limite è la
+    funzione nei momenti esatti; la varianza limite è la forma quadratica della
+    matrice delle covarianze, esatta, nel gradiente per differenze finite; la
+    legge di un estremo ha per tasso la densità in quel punto, diviso la derivata.
 
 Righe stampate: BUG se la risposta è sbagliata o se il verificatore da solo
 accetta un certificato con la risposta o l'enunciato alterati; SUSPECT se
@@ -339,7 +351,8 @@ class Reader:
             if self.peek() == "^":
                 self.take()
                 exponent = self.group()
-            return CALLS[token](self.power()) ** exponent
+            # \ln(x)^{2} è il quadrato del logaritmo, come lo scrive il programma.
+            return CALLS[token](self.atom() if self.peek() == "(" else self.power()) ** exponent
         if token in (r"\pi", "e"):
             return pi if token == r"\pi" else e
         if token in OVER:
@@ -1272,6 +1285,348 @@ def event_values(request):
     return {x for x in range(top + 1) if any(all(holds(c, x) for c in part.split(r"\land")) for part in event.split(r"\lor"))}
 
 
+# --- Le potenze con esponenti simbolici. ---
+
+EXPONENTS = [("r", lambda s: s["r"]), ("n", lambda s: s["n"]), ("-r", lambda s: -s["r"]), (r"\frac{r}{2}", lambda s: s["r"] / 2), ("n+1", lambda s: s["n"] + 1),
+             ("2n", lambda s: 2 * s["n"]), ("2", lambda s: 2), (r"\frac{1}{2}", lambda s: 0.5), ("-1", lambda s: -1), (r"r-\frac{1}{3}", lambda s: s["r"] - 1 / 3)]
+
+
+def powered(rng):
+    """Una media o una varianza a caso: (richiesta, funzione dalle lettere a (g, densità, estremi))."""
+    name, distance, inside, density, ends = rng.choice([
+        (r"Uniform}(0,t)", "X", lambda x, s: x, lambda x, s: 1 / s["t"], lambda s: (0.0, s["t"])),
+        (r"Uniform}(0,1)", "X", lambda x, s: x, lambda x, s: 1.0, lambda s: (0.0, 1.0)),
+        (r"Uniform}(0,1)", r"\left(1-X\right)", lambda x, s: 1 - x, lambda x, s: 1.0, lambda s: (0.0, 1.0)),
+        (r"Uniform}(a,b)", r"\left(X-a\right)", lambda x, s: x - s["a"], lambda x, s: 1 / (s["b"] - s["a"]), lambda s: (s["a"], s["b"])),
+        (r"Uniform}(a,b)", r"\left(b-X\right)", lambda x, s: s["b"] - x, lambda x, s: 1 / (s["b"] - s["a"]), lambda s: (s["a"], s["b"])),
+        (r"Beta}(p,1)", "X", lambda x, s: x, lambda x, s: s["p"] * x ** (s["p"] - 1), lambda s: (0.0, 1.0)),
+        (r"Beta}(1,p)", r"\left(1-X\right)", lambda x, s: 1 - x, lambda x, s: s["p"] * (1 - x) ** (s["p"] - 1), lambda s: (0.0, 1.0)),
+        (r"Pareto}(c,k)", "X", lambda x, s: x, lambda x, s: s["k"] * s["c"] ** s["k"] * x ** (-s["k"] - 1), lambda s: (s["c"], inf)),
+        (r"Pareto}(c,k)", r"\left(\frac{X}{c}\right)", lambda x, s: x / s["c"], lambda x, s: s["k"] * s["c"] ** s["k"] * x ** (-s["k"] - 1), lambda s: (s["c"], inf)),
+        (r"Pareto}(1,k)", "X", lambda x, s: x, lambda x, s: s["k"] * x ** (-s["k"] - 1), lambda s: (1.0, inf))])
+    terms, text = [], ""
+    for i in range(rng.choice([1, 1, 2, 3])):
+        by = rng.choice([("", lambda s: 1), ("n\\cdot ", lambda s: s["n"]), ("3\\cdot ", lambda s: 3), (r"\frac{1}{2}\cdot ", lambda s: 0.5)])
+        up, logs = rng.choice(EXPONENTS), rng.choice([0, 0, 0, 1, 2])
+        log_text = {0: "", 1: rf"\cdot\ln{distance if distance != 'X' else '(X)'}", 2: rf"\cdot\left(\ln{distance if distance != 'X' else '(X)'}\right)^{{2}}"}[logs]
+        text += ("+" if i else "") + rf"{by[0]}{distance}^{{{up[0]}}}{log_text}"
+        terms.append((by[1], up[1], logs))
+    variance = rng.random() < 0.25
+
+    def problem(s):
+        fixed = [(by(s), up(s), logs) for by, up, logs in terms]
+
+        def g(x):
+            y = inside(x, s)
+            if y <= 0:
+                raise ValueError
+            return sum(b * y ** u * (log(y) ** m if m else 1) for b, u, m in fixed)
+        return g, (lambda x: density(x, s)), ends(s)
+    return rf"\operatorname{{{'Var' if variance else 'Mean'}}}_{{X\sim\operatorname{{{name}}}({text})", problem, variance
+
+
+def conditions(text, values, margin=0.0):
+    """1 se le condizioni A>q, A\\ne q scritte in text valgono per values, 0 se una non vale, None se una è troppo vicina al bordo."""
+    holds = 1
+    for part in filter(None, re.split(r",\\ |,", text)):
+        left, relation, right = re.fullmatch(r"\s*(.*?)(>|\\ne)(.*)", part).groups()
+        gap = answer_value(left, values) - answer_value(right, values)
+        if abs(gap) < margin:
+            return None
+        holds &= gap > 0 if relation == ">" else gap != 0
+    return holds
+
+
+def powers(engine, checker, seed, count, work):
+    """Genera le medie di potenze, le confronta con la quadratura e falsifica i certificati."""
+    rng = random.Random(1000003 * seed + 5)
+    cases = [powered(rng) for _ in range(count)]
+    lines, text = run_engine(engine, work, f"powers_{seed}", [c[0] for c in cases])
+    bugs = solved = missed = points = outside = suspects = 0
+    claims = []
+    for i, (request, problem, variance) in enumerate(cases, 1):
+        found = re.match(r"SOLVED (.*?): (.+)$", lines.get(i, ""))
+        if not found:
+            bugs += i not in lines
+            missed += 1
+            print(f"{'LIMIT ' + lines[i][:12] if i in lines else 'BUG no answer'} for {request}")
+            continue
+        solved += 1
+        answer, _, needs = found.group(2).partition(r"\quad\text{for }")
+        for _ in range(4):
+            s = {"r": rng.uniform(-3, 3), "n": rng.uniform(-1.5, 4), "t": rng.uniform(0.4, 3), "a": rng.uniform(-2, 1), "p": rng.uniform(0.6, 3), "c": rng.uniform(0.5, 2), "k": rng.uniform(1, 9)}
+            s["b"] = s["a"] + rng.uniform(0.5, 3)
+            inside = conditions(needs, s, 0.35)
+            if inside is None or (variance and not inside):
+                continue
+            g, k, (low, high) = problem(s)
+            plus, minus = oracle(product(g, k), low, high, [])
+            if None in (plus, minus):
+                suspects += 1
+                continue
+            if not inside:
+                outside += 1
+                if inf not in (plus, minus):
+                    bugs += 1
+                    print(f"BUG {request}: the conditions {needs} fail at {s}, but the parts are {plus}, {minus}")
+                    break
+                continue
+            if "infty" in answer or "nexists" in answer:
+                # Senza lettere risponde l'integrale, che dice anche l'infinito.
+                side = {r"+\infty": (inf, True), r"-\infty": (True, inf)}.get(answer, (inf, inf))
+                points += 1
+                if any((part == inf) != (want == inf) for part, want in zip((plus, minus), side)):
+                    bugs += 1
+                    print(f"BUG {request} = {answer}; parts {plus}, {minus}")
+                break
+            wanted = plus - minus
+            if variance:
+                square = oracle(product(lambda x: g(x) ** 2, k), low, high, [])
+                if None in square or inf in square:
+                    suspects += 1
+                    continue
+                wanted = square[0] - wanted ** 2
+            points += 1
+            given = answer_value(answer, s)
+            if inf in (plus, minus) or abs(wanted - given) > 1e-2 * (1 + plus + minus + (square[0] if variance else 0)):
+                bugs += 1
+                print(f"BUG {request} = {answer} at {s}: {given}, but the integral is {wanted}")
+                break
+        if "certificate checked" not in found.group(1):
+            bugs += 1
+            print(f"BUG no certificate for {request}")
+        if "infty" not in answer and "nexists" not in answer:
+            claims += [(rf"{request}={answer}+\frac{{1}}{{7}}", "FALSE")] + ([] if needs else [(f"{request}={answer}", "PROVED")])
+    lines, _ = run_engine(engine, work, f"power_claims_{seed}", [c[0] for c in claims])
+    for i, (claim, wanted) in enumerate(claims, 1):
+        verdict = lines.get(i, "")
+        if not verdict.startswith(wanted):
+            limit = verdict.startswith("NOT PROVED")
+            bugs += not limit
+            print(f"{'LIMIT' if limit else 'BUG'} {claim} should be {wanted}: {verdict[:60]}")
+
+    # I certificati falsificati: la risposta spostata, una condizione tolta o
+    # allentata, un esponente cambiato nell'enunciato, l'altro estremo.
+    blocks = ["certificate power-mean" + b for b in re.split(r"(?m)^certificate power-mean", text)[1:]]
+    blocks = [b[:b.index("\nend\n") + 5] for b in blocks]
+    def shift(a):
+        value, joint, needs = a.partition(r"\quad\text{for }")
+        return rf"{value}+\frac{{1}}{{1000}}{joint}{needs}"
+    looser = lambda a: re.sub(r">(-?)(\\frac\{\d+\}\{\d+\}|\d+)$", lambda m: f">{m.group(1)}{m.group(2)}-1", a)
+    forged = [altered(b, "answer", shift) for b in blocks]
+    forged += [altered(b, "answer", lambda a: a.partition(r"\quad\text{for }")[0]) for b in blocks if r"\quad" in answer_of(b)]
+    forged += [altered(b, "answer", looser) for b in blocks if r"\quad" in answer_of(b)]
+    forged += [altered(b, "source", lambda s: re.sub(r"\^\{(.*?)\}", r"^{\1+1}", s, count=1)) for b in blocks]
+    forged += [b.replace("\nside low\n", "\nside high\n") if "\nside low\n" in b else b.replace("\nside high\n", "\nside low\n") for b in blocks]
+    forged = [f for f in forged if f not in blocks]
+    wrong = accepted_by(checker, work / f"forged_powers_{seed}.cert", forged)
+    replayed = accepted_by(checker, work / f"replay_powers_{seed}.cert", blocks)
+    bugs += len(wrong) + len(blocks) - len(replayed)
+    if len(replayed) < len(blocks):
+        print(f"BUG {len(blocks) - len(replayed)} certificates are not accepted by the checker alone")
+    for k in wrong:
+        print(f"BUG forged certificate accepted: {bytes.fromhex(re.search(r'source [0-9]+ ([0-9a-f]+)', forged[k - 1]).group(1)).decode()} = {answer_of(forged[k - 1])}")
+    print(f"seed {seed}: {count} means of powers, {solved} solved, {points} values compared and {outside} divergent, {len(claims)} equalities, {bugs} BUG, {suspects} SUSPECT, {missed} LIMIT; "
+          f"replayed {len(replayed)}, forged {len(forged)}, accepted forgeries {len(wrong)}")
+
+
+# --- La convergenza in legge e in probabilità. ---
+
+# Una legge: nome, lettere, momenti di ordine 1 e 2 in LaTeX, e i parametri con
+# cui raw_moments() li calcola fino all'ordine 4.
+SAMPLED = [
+    (r"\operatorname{Poisson}(t)", ("t", "t^{2}+t"), lambda s: ("Poisson", s["t"], 0)),
+    (r"\operatorname{Gamma}(a,s)", (r"a\cdot s", r"a\cdot\left(a+1\right)\cdot s^{2}"), lambda s: ("Gamma", s["a"], s["s"])),
+    (r"\operatorname{Gamma}(1,s)", ("s", r"2\cdot s^{2}"), lambda s: ("Gamma", Fraction(1), s["s"])),
+    (r"\operatorname{N}(m,s)", ("m", "m^{2}+s"), lambda s: ("N", s["m"], s["s"])),
+    (r"\operatorname{Bin}(1,p)", ("p", "p"), lambda s: ("Bin", 1, s["p"])),
+    (r"\operatorname{Uniform}(0,t)", (r"\frac{t}{2}", r"\frac{t^{2}}{3}"), lambda s: ("Uniform", Fraction(0), s["t"])),
+    (r"\operatorname{Beta}(a,1)", (r"\frac{a}{a+1}", r"\frac{a}{a+2}"), lambda s: ("Beta", s["a"], Fraction(1))),
+]
+FIRST, SECOND = r"\frac{1}{n}\sum_{i=1}^{n}X_{i}", r"\frac{1}{n}\sum_{i=1}^{n}X_{i}^{2}"
+
+# Una funzione delle due medie: il testo con A e B al loro posto, e il valore.
+SMOOTH = [
+    ("A", lambda a, b: a), (r"\left(A\right)^{2}", lambda a, b: a * a), (r"\frac{1}{A}", lambda a, b: 1 / a), (r"\ln\left(A\right)", lambda a, b: log(a)),
+    (r"\sqrt{A}", lambda a, b: sqrt(a)), (r"e^{-\left(A\right)}", lambda a, b: exp(-a)), (r"\frac{A}{1+A}", lambda a, b: a / (1 + a)),
+    (r"\left(A\right)\cdot\left(1-\left(A\right)\right)", lambda a, b: a * (1 - a)), ("B", lambda a, b: b), (r"B-\left(A\right)^{2}", lambda a, b: b - a * a),
+    (r"\sqrt{B-\left(A\right)^{2}}", lambda a, b: sqrt(b - a * a)), (r"\frac{B}{A}", lambda a, b: b / a), (r"\frac{A}{\sqrt{B}}", lambda a, b: a / sqrt(b)),
+    (r"\left(A\right)\cdot\left(B\right)", lambda a, b: a * b),
+]
+
+
+def filled(text, first, second):
+    """text con first e second, tra parentesi se serve, al posto di A e B."""
+    return re.sub(r"(?<![a-zA-Z\\])[AB](?![a-zA-Z])", lambda m: first if m.group(0) == "A" else second, text)
+
+
+def converging(rng):
+    """Un limite a caso: (richiesta, funzione dalle lettere a (nome della legge o None, parametri), o a None se non è definito)."""
+    kind = rng.choice(["mean", "delta", "delta", "delta", "square", "student", "edge", "array"])
+    if kind == "edge":
+        law_text, extreme, end, rate, spot = rng.choice([
+            (r"\operatorname{Uniform}(0,t)", "max", "t", lambda s: 1 / s["t"], lambda s: s["t"]), (r"\operatorname{Gamma}(1,s)", "min", "0", lambda s: 1 / s["s"], lambda s: 0.0),
+            (r"\operatorname{Pareto}(c,k)", "min", "c", lambda s: s["k"] / s["c"], lambda s: s["c"]), (r"\operatorname{Beta}(1,b)", "min", "0", lambda s: s["b"], lambda s: 0.0),
+            (r"\operatorname{Beta}(a,1)", "max", "1", lambda s: s["a"], lambda s: 1.0), (r"\operatorname{Uniform}(m,m+1)", "min", "m", lambda s: 1.0, lambda s: s["m"])])
+        shape, h = rng.choice([("A", lambda x: x), (r"3\cdot\left(A\right)", lambda x: 3 * x), (r"e^{A}", exp), (r"\left(A+1\right)^{2}", lambda x: (x + 1) ** 2)])
+        stat = rf"\{extreme}_{{1\le i\le n}}X_{{i}}"
+        inner = (filled(shape, stat, ""), filled(shape, end, ""))
+        body = rf"n\cdot\left({inner[1]}-\left({inner[0]}\right)\right)" if extreme == "max" else rf"n\cdot\left({inner[0]}-\left({inner[1]}\right)\right)"
+        def value(s):
+            x = spot(s)
+            slope = (h(x + 1e-6) - h(x - 1e-6)) / 2e-6
+            return ("Gamma", 1.0, slope / rate(s)) if slope > 1e-9 else None
+        return rf"\operatorname{{dlim}}_{{X_{{1}},\ldots,X_{{n}}\sim{law_text}}}({body})", value
+    if kind == "array":
+        law_text, body, value = rng.choice([
+            (r"\operatorname{Bin}(n,\frac{t}{n})", "X", lambda s: ("Poisson", s["t"])), (r"\operatorname{Poisson}(n)", r"\frac{X-n}{\sqrt{n}}", lambda s: ("N", 0.0, 1.0)),
+            (r"\operatorname{Poisson}(n\cdot t)", r"\frac{X-n\cdot t}{\sqrt{n}}", lambda s: ("N", 0.0, s["t"])), (r"\operatorname{Bin}(n,p)", r"\frac{X-n\cdot p}{\sqrt{n}}", lambda s: ("N", 0.0, s["p"] * (1 - s["p"]))),
+            (r"\operatorname{Gamma}(n,s)", r"\frac{X-n\cdot s}{\sqrt{n}}", lambda s: ("N", 0.0, s["s"] ** 2)), (r"\operatorname{Gamma}(a,\frac{1}{n})", r"n\cdot X", lambda s: ("Gamma", s["a"], 1.0)),
+            (r"\operatorname{NegBin}(n,p)", r"\frac{p\cdot X-n\cdot\left(1-p\right)}{\sqrt{n}}", lambda s: ("N", 0.0, 1 - s["p"])),
+            (r"\operatorname{N}(\frac{m}{n},s)", "X", lambda s: ("N", 0.0, s["s"]))])
+        return rf"\operatorname{{dlim}}_{{X\sim{law_text},n\to\infty}}({body})", lambda s: value({k: float(x) for k, x in s.items()})
+    law_text, moments, parameters = rng.choice(SAMPLED)
+    shape, h = rng.choice(SMOOTH)
+    body, limit = filled(shape, FIRST, SECOND), filled(shape, f"({moments[0]})", f"({moments[1]})")
+
+    def delta(s):
+        """Il valore di h nei momenti e la varianza limite di sqrt(n)(T - h), con le covarianze esatte."""
+        name, a, b = parameters(s)
+        m = raw_moments(name, a if name == "Bin" else Fraction(a), Fraction(b))
+        try:
+            here, step = h(float(m[1]), float(m[2])), 1e-5
+            slope = [(h(float(m[1]) + step * (i == 0), float(m[2]) + step * (i == 1)) - h(float(m[1]) - step * (i == 0), float(m[2]) - step * (i == 1))) / (2 * step) for i in range(2)]
+        except (ValueError, ZeroDivisionError):
+            return None
+        cov = [[float(m[i + j] - m[i] * m[j]) for j in (1, 2)] for i in (1, 2)]
+        return here, sum(slope[i] * slope[j] * cov[i][j] for i in range(2) for j in range(2)), float(m[2] - m[1] ** 2)
+
+    def value(s):
+        found = delta(s)
+        if not found:
+            return None
+        here, variance, spread = found
+        if kind == "mean":
+            return None, here
+        if variance < 1e-7:
+            return None
+        return ("N", 0.0, variance) if kind == "delta" else ("Gamma", 0.5, 2 * variance) if kind == "square" else ("N", 0.0, variance / spread)
+    head = rf"\operatorname{{{'plim' if kind == 'mean' else 'dlim'}}}_{{X_{{1}},\ldots,X_{{n}}\sim{law_text}}}"
+    gap = rf"\left({body}-\left({limit}\right)\right)"
+    inside = {"mean": body, "delta": rf"\sqrt{{n}}\cdot{gap}", "square": rf"n\cdot{gap}^{{2}}", "student": rf"\frac{{\sqrt{{n}}\cdot{gap}}}{{\sqrt{{{SECOND}-\left({FIRST}\right)^{{2}}}}}}"}[kind]
+    return f"{head}({inside})", value
+
+
+def limit_law(answer):
+    """La risposta come (nome o None, testi dei parametri, condizioni)."""
+    text, _, needs = answer.partition(r"\quad\text{for }")
+    named = re.fullmatch(r"\\operatorname\{(N|Gamma|Poisson)\}\((.*)\)", text)
+    if not named:
+        return None, [text], needs
+    depth, parts = 0, [""]
+    for sign in named.group(2):
+        depth += (sign in "({") - (sign in ")}")
+        if sign == "," and not depth:
+            parts.append("")
+        else:
+            parts[-1] += sign
+    return named.group(1), parts, needs
+
+
+def convergences(engine, checker, seed, count, work):
+    """Genera i limiti in legge, li confronta con il metodo delta numerico e falsifica i certificati."""
+    rng = random.Random(1000003 * seed + 6)
+    cases = [converging(rng) for _ in range(count)]
+    lines, text = run_engine(engine, work, f"convergences_{seed}", [c[0] for c in cases])
+    bugs = solved = missed = points = conditional = 0
+    claims = []
+    for i, (request, value) in enumerate(cases, 1):
+        found = re.match(r"SOLVED (.*?): (.+)$", lines.get(i, ""))
+        if not found:
+            bugs += i not in lines
+            missed += 1
+            print(f"{'LIMIT ' + lines[i][:12] if i in lines else 'BUG no answer'} for {request}")
+            continue
+        solved += 1
+        answer = found.group(2)
+        name, parts, needs = limit_law(answer)
+        conditional += bool(needs)
+        for _ in range(5):
+            s = {"t": Fraction(rng.randint(2, 30), 10), "a": Fraction(rng.randint(2, 30), 10), "s": Fraction(rng.randint(2, 30), 10), "m": Fraction(rng.randint(-20, 20), 10), "p": Fraction(rng.randint(1, 9), 10),
+                 "b": Fraction(rng.randint(2, 30), 10), "c": Fraction(rng.randint(2, 30), 10), "k": Fraction(rng.randint(2, 40), 10)}
+            numbers = {k: float(x) for k, x in s.items()}
+            if not conditions(needs, numbers, 1e-6):
+                continue
+            wanted = value(s)
+            if wanted is None:
+                # Il programma dice che c'è un limite dove l'oracolo non ha una
+                # funzione definita: le condizioni dovevano escluderlo.
+                if name is None or name == "N":
+                    continue
+                bugs += 1
+                print(f"BUG {request} = {answer} at {numbers}, where the oracle finds no limit of this kind")
+                break
+            points += 1
+            given = [answer_value(p, numbers) for p in parts]
+            if name != wanted[0] or any(abs(g - w) > 2e-4 * (1 + abs(w)) for g, w in zip(given, wanted[1:])):
+                bugs += 1
+                print(f"BUG {request} = {answer} at {numbers}: {name} {given}, but the oracle says {wanted}")
+                break
+        if "certificate checked" not in found.group(1):
+            bugs += 1
+            print(f"BUG no certificate for {request}")
+        double = lambda p: rf"2\cdot\left({p}\right)"
+        wrong = rf"\operatorname{{{name}}}({','.join(parts[:-1] + [double(parts[-1])])})" if name else rf"{parts[0]}+\frac{{1}}{{7}}"
+        claims += [(f"{request}={wrong}", "FALSE")] + ([] if needs else [(f"{request}={answer}", "PROVED")])
+        if name == "N":
+            claims.append((rf"{request}=\operatorname{{Gamma}}(1,1)", "FALSE"))
+    lines, _ = run_engine(engine, work, f"convergence_claims_{seed}", [c[0] for c in claims])
+    for i, (claim, wanted) in enumerate(claims, 1):
+        verdict = lines.get(i, "")
+        if not verdict.startswith(wanted):
+            limit = verdict.startswith("NOT PROVED")
+            bugs += not limit
+            print(f"{'LIMIT' if limit else 'BUG'} {claim} should be {wanted}: {verdict[:60]}")
+
+    # I certificati falsificati: il parametro raddoppiato nella risposta e nella
+    # riga che lo mostra, una condizione tolta, la specie di un limite scambiata.
+    blocks = [b.rstrip("\n") + "\n" for b in re.split(r"\n\n+(?=certificate )", text) if b.lstrip().startswith("certificate convergence")]
+    blocks = [b.lstrip() for b in blocks]
+    def doubled(a):
+        name, parts, needs = limit_law(a)
+        joint = r"\quad\text{for }" if needs else ""
+        last = rf"2\cdot\left({parts[-1]}\right)" if name else rf"{parts[-1]}+\frac{{1}}{{1000}}"
+        return (rf"\operatorname{{{name}}}({','.join(parts[:-1] + [last])})" if name else last) + joint + needs
+    forged = []
+    for b in blocks:
+        both = lambda change: altered(altered(b, "value", change), "answer", change)
+        forged.append(re.sub(r"\nshown (.*)\n", r"\nshown (* 2 \1)\n", both(doubled)))
+        if r"\quad" in answer_of(b):
+            forged.append(both(lambda a: a.partition(r"\quad\text{for }")[0]))
+        forged += [b.replace("\nlimit normal ", "\nlimit mean "), b.replace("\nlimit exponential ", "\nlimit edge ")]
+        forged.append(altered(b, "source", lambda s: s.replace("dlim", "plim")))
+    forged = [f for f in forged if f not in blocks]
+    wrong = accepted_by(checker, work / f"forged_convergences_{seed}.cert", forged)
+    replayed = accepted_by(checker, work / f"replay_convergences_{seed}.cert", blocks)
+    bugs += len(wrong) + len(blocks) - len(replayed)
+    if len(replayed) < len(blocks):
+        print(f"BUG {len(blocks) - len(replayed)} certificates are not accepted by the checker alone")
+    for k in wrong:
+        print(f"BUG forged certificate accepted: {bytes.fromhex(re.search(r'source [0-9]+ ([0-9a-f]+)', forged[k - 1]).group(1)).decode()} = {answer_of(forged[k - 1])}")
+    print(f"seed {seed}: {count} convergences, {solved} solved ({conditional} with conditions), {points} values compared, {len(claims)} equalities, {bugs} BUG, {missed} LIMIT; "
+          f"replayed {len(replayed)}, forged {len(forged)}, accepted forgeries {len(wrong)}")
+
+
+# --- Gli eventi periodici. ---
+
+GRID = 20000
+THRESHOLDS = [("0", 0.0), (r"\frac{1}{2}", 0.5), (r"-\frac{1}{2}", -0.5), (r"\frac{1}{3}", 1 / 3), (r"-\frac{2}{5}", -0.4), (r"\frac{\sqrt{2}}{2}", sqrt(2) / 2),
+              (r"-\frac{\sqrt{3}}{2}", -sqrt(3) / 2), ("1", 1.0), ("-1", -1.0), ("2", 2.0), (r"\frac{3}{4}", 0.75)]
+UNIFORM_ENDS = [("0", 0.0, "1", 1.0), ("0", 0.0, r"2\pi", 2 * pi), ("0", 0.0, r"\pi", pi), (r"-\pi", -pi, r"\pi", pi), ("-1", -1.0, "2", 2.0), ("0", 0.0, "10", 10.0),
+                ("1", 1.0, "5", 5.0), (r"\frac{\pi}{4}", pi / 4, "3", 3.0), ("2", 2.0, "7", 7.0), ("-4", -4.0, "-1", -1.0)]
+RELATIONS = {"<": lambda u, v: u < v, ">": lambda u, v: u > v, r"\le ": lambda u, v: u <= v, r"\ge ": lambda u, v: u >= v}
+
+
 def answer_of(block):
     """La risposta scritta in un certificato."""
     return bytes.fromhex(re.search(r"\nanswer \d+ ([0-9a-f]+)", block).group(1)).decode()
@@ -1422,7 +1777,8 @@ def main():
     engine, checker, seed, count, folder, *only = sys.argv[1:]
     work = Path(folder)
     work.mkdir(parents=True, exist_ok=True)
-    kinds = {"means": expectations, "maxima": maxima, "joint": joints, "squares": squares, "sets": sets, "extrema": extrema, "limits": limits, "counts": counts}
+    kinds = {"means": expectations, "maxima": maxima, "joint": joints, "squares": squares, "sets": sets, "extrema": extrema, "limits": limits, "counts": counts,
+             "powers": powers, "convergences": convergences}
     for name in only or kinds:
         kinds[name](engine, checker, int(seed), int(count), work)
 

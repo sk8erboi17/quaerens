@@ -499,6 +499,8 @@
  *       16.29 test_discrete_laws
  *       16.30 test_least_squares_sets
  *       16.31 test_global_extrema
+ *       16.32 test_power_means
+ *       16.33 test_convergence
  *   17. Analisi in più variabili
  *       17.1 test_multivariable_calculus
  *       17.2 test_book_free_extrema
@@ -1060,6 +1062,8 @@
  *       25.85h test_discrete_law_certificates
  *       25.85i test_global_extremum_certificates
  *       25.85j test_joint_maximum_certificates
+ *       25.85k test_power_mean_certificates
+ *       25.85l test_convergence_certificates
  *       25.86 test_normal_product_certificates
  *       25.87 test_witness_chain_certificates
  *       25.88 test_case_tree_certificates
@@ -40663,6 +40667,43 @@ static int test_global_extrema(void) {
         "t = -1 \\lor t = 1", "-3 \\le t \\le 3", "t \\le -3 \\lor t \\ge 3", "\\mathbb{R}"
     };
     return test_checked_block("global_extrema", "certificate global-extremum\n", outcomes, parts);
+}
+
+/* 16.32. Medie di potenze e logaritmi con una lettera nell'esponente (capitolo
+ * 327), le varianze e i limiti che ne nascono, con le condizioni sotto cui le
+ * medie esistono. Un'uguaglianza che vale solo sotto condizioni non si
+ * dimostra. I valori sono integrali fatti a mano, ricalcolati con la
+ * quadratura di tools/fuzz/fuzz_statistics.py. */
+static int test_power_means(void) {
+    static const char outcomes[] = "SSSSSSSSSSSSSSSSSSSSSSPPPFFFFNNNNN";
+    const char *parts[sizeof outcomes] = {
+        "\\frac{n}{1 + n}\\quad\\text{for }n>-1", "\\frac{n}{1 + n}\\quad\\text{for }n>0", "\\frac{t^{r}}{1 + r}\\quad\\text{for }r>-1", "{1 + 3r + 3 \\cdot r^{2} + r^{3}}\\quad\\text{for }r>-1",
+        "{1 + 2r + r^{2}}\\quad\\text{for }r>-1", "{3 + 2n}\\quad\\text{for }n>-\\frac{3}{2}", "\\frac{-a}{2a \\cdot r + a^{2} + r^{2}}\\quad\\text{for }a + r>0", "\\frac{-1}{q}",
+        "\\quad\\text{for }k - r>0,\\ k>1", "\\frac{k + k \\cdot \\ln\\left(2\\right) + k^{2} \\cdot \\ln\\left(2\\right)}{2 + 4k + 2 \\cdot k^{2}}", "\\frac{1 + k \\cdot \\ln\\left(c\\right)}{k}", "\\frac{6}{k^{3}}", "\\frac{1}{2 + 3n + n^{2}}\\quad\\text{for }n>-1", "\\quad\\text{for }n \\cdot \\ln\\left(2\\right)>-1",
+        "\\frac{kc^{2}}{k^{3} - 4k^{2} + 5k - 2}\\quad\\text{for }k>2", "\\frac{n^{2}}{2n^{3} + 5n^{2} + 4n + 1}\\quad\\text{for }n>-\\frac{1}{2}", "\\quad\\text{for }n>-1,\\ 1 - n>0",
+        "1", "a", "1", "+\\infty", "c"
+    };
+    return test_checked_block("power_means", "certificate ", outcomes, parts);
+}
+
+/* 16.33. Consistenza, teorema del limite centrale, metodo delta, estremi del
+ * campione e leggi che dipendono da n (capitolo 326). Le varianze sono
+ * g'(m)^2 Var X, fatte a mano e ricalcolate con le differenze finite di
+ * tools/fuzz/fuzz_statistics.py. Restano senza verdetto le funzioni che non
+ * convergono, quelle senza valore con probabilità positiva, e le uguaglianze che
+ * chiedono una condizione. */
+static int test_convergence(void) {
+    static const char outcomes[] = "SSSSSSSSSSSSSSSSSSSSSSSSSSSSPPPPPFFFFFFXNNNNNNNN";
+    const char *parts[sizeof outcomes] = {
+        "m", "s", "\\frac{b + a}{2}", "\\frac{1}{m}\\quad\\text{for }m\\ne 0", "-1", "\\frac{k \\cdot c}{k - 1}\\quad\\text{for }k>1", "k", "p",
+        "\\operatorname{N}(0,s)", "\\operatorname{N}(0,p \\cdot \\left(1 - p\\right))", "\\operatorname{N}(0,\\frac{1}{s^{2}})", "\\operatorname{N}(0,\\frac{1}{4})",
+        "\\operatorname{N}(0,2 \\cdot s^{2})", "\\operatorname{N}(0,4 \\cdot m^{2} \\cdot s)\\quad\\text{for }m\\ne 0", "\\operatorname{Gamma}(\\frac{1}{2},2s)", "\\operatorname{N}(0,1)",
+        "\\left(1 - 2p\\right)^{2})\\quad\\text{for }1 - 2p\\ne 0", "\\operatorname{N}(0,\\frac{a \\cdot \\left(1 + 2a + a^{2}\\right)}{2 + a})",
+        "\\operatorname{N}(0,\\frac{k \\cdot c^{2}}{\\left(k - 1\\right)^{2} \\cdot \\left(k - 2\\right)})\\quad\\text{for }k>2", "\\operatorname{N}(0,k^{2})",
+        "\\operatorname{Gamma}(1,t)", "\\operatorname{Gamma}(1,\\frac{c}{k})", "\\operatorname{N}(0,\\frac{1}{12})", "\\operatorname{Poisson}(t)", "\\operatorname{N}(0,1)", "\\operatorname{N}(0,1)",
+        "\\operatorname{Gamma}(k,\\frac{1}{t})", "m"
+    };
+    return test_checked_block("convergence", "certificate ", outcomes, parts);
 }
 
 #endif
@@ -140154,8 +140195,9 @@ static int test_estimability_certificates(void) {
  */
 
 /* Un figlio: la media request vale written. evidence è la voce general di una
- * binomiale (se comincia con "general"), la prova di un certificato
- * expectation, o NULL per un momento. */
+ * binomiale (se comincia con "general"), le righe di un certificato power-mean
+ * (se comincia con "witness"), la prova di un certificato expectation, o NULL
+ * per un momento. */
 typedef struct {
     const char *request, *written, *evidence;
 } CompositionChild;
@@ -140170,12 +140212,14 @@ static void composition_children(char *text, size_t size, const CompositionChild
     snprintf(text + used, size - used, "children %d\n", count);
     for (int k = 0; k < count; k++) {
         const CompositionChild *part = &child[k];
-        int general = part->evidence && !strncmp(part->evidence, "general", 7), moment = !part->evidence || general;
-        snprintf(own, sizeof own, "certificate %s\nversion 1\n", moment ? "moment-mean" : "expectation");
+        int general = part->evidence && !strncmp(part->evidence, "general", 7), power = part->evidence && !strncmp(part->evidence, "witness", 7);
+        int moment = !part->evidence || general;
+        snprintf(own, sizeof own, "certificate %s\nversion 1\n", moment ? "moment-mean" : power ? "power-mean" : "expectation");
         expectation_entry(own, sizeof own, "source", part->request);
         expectation_entry(own, sizeof own, "answer", part->written);
         used = strlen(own);
-        if (!moment) {
+        if (power) snprintf(own + used, sizeof own - used, "%s", part->evidence);
+        else if (!moment) {
             snprintf(own + used, sizeof own - used, "variable x\nkind primitive-integral\n");
             expectation_entry(own, sizeof own, "evidence", part->evidence);
         } else if (general) snprintf(own + used, sizeof own - used, "%s\n", part->evidence);
@@ -140211,6 +140255,11 @@ static int test_statement_mean_certificates(void) {
 #define RECIPROCAL MEAN_OF("Uniform}(1,2)", "\\frac{1}{X}")
 #define DIVERGENT MEAN_OF("Uniform}(0,1)", "\\frac{1}{X}")
 #define INNER "\\operatorname{Mean}_{Y\\sim\\operatorname{N}(0,1)}(" MEAN_OF("Poisson}(Y)", "X") ")"
+#define TAIL_VARIANCE VAR_OF("Pareto}(c,k)", "X")
+#define TAIL_VALUE(bound) "\\frac{k c^{2}}{(k-1)^{2}(k-2)}\\quad\\text{for }k>" bound
+#define TAIL_LINES(power) "witness 2 c 1 k 3\nside low\nterm 1 " power " 0\n"
+#define TAIL_MEANS {MEAN_OF("Pareto}(c,k)", "X"), "\\frac{k c}{k-1}\\quad\\text{for }k>1", TAIL_LINES("1")}, \
+                   {MEAN_OF("Pareto}(c,k)", "\\left(X\\right)^{2}"), "\\frac{k c^{2}}{k-2}\\quad\\text{for }k>2", TAIL_LINES("2")}
     static const CompositionCase cases[] = {
         {1, "a variance", VAR_OF("Uniform}(0,1)", "X") "=\\frac{1}{12}", "true", {UNIFORM_MEANS}, NULL},
         {1, "a false variance", VAR_OF("Uniform}(0,1)", "X") "=\\frac{1}{10}", "false", {UNIFORM_MEANS}, NULL},
@@ -140226,6 +140275,23 @@ static int test_statement_mean_certificates(void) {
         {1, "a mean inside a mean", MEAN_OF("Uniform}(0,1)", "(X-" MEAN_OF("Uniform}(0,1)", "X") ")^2") "=\\frac{1}{12}", "true",
          {{MEAN_OF("Uniform}(0,1)", "X"), "\\frac{1}{2}", NULL}, {MEAN_OF("Uniform}(0,1)", "(X-\\left(\\frac{1}{2}\\right))^2"), "\\frac{1}{12}", NULL}}, NULL},
         {1, "a chain", "0<" MEAN_OF("Uniform}(0,1)", "X") "<1", "true", {{MEAN_OF("Uniform}(0,1)", "X"), "\\frac{1}{2}", NULL}}, NULL},
+
+        {1, "a variance under a condition", TAIL_VARIANCE, TAIL_VALUE("2"), {TAIL_MEANS}, "point 2 c 1 k 3"},
+        {1, "the same variance under a stronger condition", TAIL_VARIANCE, TAIL_VALUE("4"), {TAIL_MEANS}, "point 2 c 1 k 5"},
+        {1, "a false variance where the conditions hold", TAIL_VARIANCE "=\\frac{c k}{(k-1)^{2}(k-2)}", "false", {TAIL_MEANS}, "point 2 c 2 k 3"},
+
+        {0, "a variance without its condition", TAIL_VARIANCE, "\\frac{k c^{2}}{(k-1)^{2}(k-2)}", {TAIL_MEANS}, "point 2 c 1 k 3"},
+        {0, "a condition that is enough for the mean only", TAIL_VARIANCE, TAIL_VALUE("1"), {TAIL_MEANS}, "point 2 c 1 k 3"},
+        {0, "a condition on another letter", TAIL_VARIANCE, "\\frac{k c^{2}}{(k-1)^{2}(k-2)}\\quad\\text{for }c>2", {TAIL_MEANS}, "point 2 c 3 k 3"},
+        {0, "conditions without a point", TAIL_VARIANCE, TAIL_VALUE("2"), {TAIL_MEANS}, NULL},
+        {0, "a point where the condition fails", TAIL_VARIANCE, TAIL_VALUE("2"), {TAIL_MEANS}, "point 2 c 1 k 2"},
+        {0, "a point outside the law", TAIL_VARIANCE, TAIL_VALUE("2"), {TAIL_MEANS}, "point 2 c (neg 1) k 3"},
+        {0, "a false variance refuted where it does not exist", TAIL_VARIANCE "=\\frac{c k}{(k-1)^{2}(k-2)}", "false", {TAIL_MEANS}, "point 2 c 2 k (/ 3 2)"},
+        {0, "an equality that needs a condition, called true", TAIL_VARIANCE "=\\frac{k c^{2}}{(k-1)^{2}(k-2)}", "true", {TAIL_MEANS}, NULL},
+        {0, "the same equality with a point", TAIL_VARIANCE "=\\frac{k c^{2}}{(k-1)^{2}(k-2)}", "true", {TAIL_MEANS}, "point 2 c 1 k 3"},
+        {0, "a child whose condition is weaker than its certificate", TAIL_VARIANCE, TAIL_VALUE("1"),
+         {{MEAN_OF("Pareto}(c,k)", "X"), "\\frac{k c}{k-1}\\quad\\text{for }k>1", TAIL_LINES("1")},
+          {MEAN_OF("Pareto}(c,k)", "\\left(X\\right)^{2}"), "\\frac{k c^{2}}{k-2}\\quad\\text{for }k>1", TAIL_LINES("2")}}, "point 2 c 1 k 3"},
 
         {0, "a false variance called true", VAR_OF("Uniform}(0,1)", "X") "=\\frac{1}{10}", "true", {UNIFORM_MEANS}, NULL},
         {0, "a true variance called false", VAR_OF("Uniform}(0,1)", "X") "=\\frac{1}{12}", "false", {UNIFORM_MEANS}, NULL},
@@ -140297,6 +140363,10 @@ static int test_statement_mean_certificates(void) {
 #undef RECIPROCAL
 #undef DIVERGENT
 #undef INNER
+#undef TAIL_VARIANCE
+#undef TAIL_VALUE
+#undef TAIL_LINES
+#undef TAIL_MEANS
     static char text[32768];
     int passed = 1;
     for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
@@ -141192,6 +141262,24 @@ static int test_expectation_limit_certificates(void) {
         {0, "a limit certificate that proves something false", LIMIT MEAN "Beta}(n,1)}(X)", "2", NULL,
          {{MEAN "Beta}(n,1)}(X)", "\\frac{n}{n+1}", NULL}},
          "certificate limit\nvariable n\npoint +infinity\nfunction (/ n (+ n 1))\nclaim value 1 false\nside infinity 1/t 4\nend\n", "near 1\nwitness 0\n"},
+        {1, "an expectation that exists for some exponents only", LIMIT "n" MEAN "Uniform}(0,1)}(X^{n})", "1", NULL,
+         {{MEAN "Uniform}(0,1)}(X^{n})", "\\frac{1}{n+1}\\quad\\text{for }n>-1", "witness 1 n 2\nside low\nterm 1 n 0\n"}},
+         NULL, "near 1\nwitness 0\ncontinuous s 0 (/ 1 (+ 1 s))\n"},
+        {1, "an expectation that is infinite at the point", "\\lim_{k\\to 1^{+}}" MEAN "Pareto}(c,k)}(X)", "+\\infty", NULL,
+         {{MEAN "Pareto}(c,k)}(X)", "\\frac{k c}{k-1}\\quad\\text{for }k>1", "witness 2 c 1 k 2\nside low\nterm 1 1 0\n"}},
+         NULL, "near 1\nwitness 1 c 1\ncontinuous s 1 (* (+ 1 s) c) c\n"},
+        {0, "the same limit from the side where it is infinite", "\\lim_{k\\to 1^{-}}" MEAN "Pareto}(c,k)}(X)", "-\\infty", NULL,
+         {{MEAN "Pareto}(c,k)}(X)", "\\frac{k c}{k-1}\\quad\\text{for }k>1", "witness 2 c 1 k 2\nside low\nterm 1 1 0\n"}},
+         NULL, "near 2\nwitness 1 c 1\ncontinuous s 1 (* (+ 1 s) c) c\n"},
+        {0, "a condition that fails in the neighbourhood", LIMIT MEAN "Uniform}(0,1)}(X^{-n})", "0", NULL,
+         {{MEAN "Uniform}(0,1)}(X^{-n})", "\\frac{1}{1-n}\\quad\\text{for }-n>-1", "witness 1 n (/ 1 2)\nside low\nterm 1 (neg n) 0\n"}},
+         NULL, "near 1\nwitness 0\ncontinuous s 0 (/ s (- s 1))\n"},
+        {1, "a condition on a parameter", LIMIT "\\frac{1}{n}" MEAN "Uniform}(0,1)}(X^{r})", "0", NULL,
+         {{MEAN "Uniform}(0,1)}(X^{r})", "\\frac{1}{r+1}\\quad\\text{for }r>-1", "witness 1 r 1\nside low\nterm 1 r 0\n"}},
+         NULL, "near 1\nwitness 1 r 1\ncontinuous s 0 (/ s (+ r 1))\n"},
+        {0, "a condition on a parameter, against the witness", LIMIT "\\frac{1}{n}" MEAN "Uniform}(0,1)}(X^{r})", "0", NULL,
+         {{MEAN "Uniform}(0,1)}(X^{r})", "\\frac{1}{r+1}\\quad\\text{for }r>-1", "witness 1 r 1\nside low\nterm 1 r 0\n"}},
+         NULL, "near 1\nwitness 1 r (neg 2)\ncontinuous s 0 (/ s (+ r 1))\n"},
         {0, "a sum without parentheses", LIMIT MEAN "Beta}(n,1)}(X)+1", "2", NULL,
          {{MEAN "Beta}(n,1)}(X)", "\\frac{n}{n+1}", NULL}},
          NULL, "near 1\nwitness 0\ncontinuous s 0 (+ 1 (/ 1 (+ 1 s)))\n"},
@@ -141684,6 +141772,262 @@ static int test_global_extremum_certificates(void) {
         if (made && (ck_check(&at, &why, 2000000) == CK_ACCEPTED) == !i) continue;
         fprintf(stderr, "Unexpected global-extremum verdict for the Cauchy law with %s: %s\n", change[i].what, made ? why ? why : "accepted" : "not applied");
         passed = 0;
+    }
+    return passed ? 0 : 1;
+}
+
+/* -----------------------------------------------------------------------------
+ * 25.85k test_power_mean_certificates
+ * -----------------------------------------------------------------------------
+ *
+ * Certificati power-mean (capitolo 327 di checker.c): la media di una somma di
+ * potenze e logaritmi, con lettere negli esponenti. Le falsificazioni tolgono la
+ * condizione sull'esponente, la allentano o la contraddicono con i testimoni;
+ * cambiano il valore, un termine, l'estremo da cui si misura o la legge;
+ * mettono l'osservazione in un coefficiente o in un esponente.
+ */
+static int test_power_mean_certificates(void) {
+#define MEAN "\\operatorname{Mean}_{X\\sim\\operatorname{"
+#define UNIT "Uniform}(0,1)}"
+#define TAIL "Pareto}(c,k)}"
+#define FOR "\\quad\\text{for }"
+    static const struct { int accepted; const char *what, *source, *answer, *body; } cases[] = {
+        {1, "the mean of n X^n", MEAN UNIT "(n X^{n})", "\\frac{n}{n+1}" FOR "n>-1", "witness 1 n 2\nside low\nterm n n 0\n"},
+        {1, "a stronger condition", MEAN UNIT "(n X^{n})", "\\frac{n}{n+1}" FOR "n>0", "witness 1 n 2\nside low\nterm n n 0\n"},
+        {1, "an interval with letters, from its right end", MEAN "Uniform}(a,b)}((b-X)^{r})", "\\frac{(b-a)^{r}}{r+1}" FOR "r>-1", "witness 3 a 0 b 1 r 1\nside high\nterm 1 r 0\n"},
+        {1, "a power of a beta law", MEAN "Beta}(p,1)}(X^{r})", "\\frac{p}{p+r}" FOR "p+r>0", "witness 2 p 1 r 1\nside low\nterm 1 r 0\n"},
+        {1, "the logarithm of a beta law", MEAN "Beta}(1,q)}(\\ln(1-X))", "-\\frac{1}{q}", "witness 1 q 1\nside high\nterm 1 0 1\n"},
+        {1, "a power of a Pareto law", MEAN TAIL "(X^{r})", "\\frac{k c^{r}}{k-r}" FOR "k-r>0", "witness 3 c 1 k 3 r 1\nside low\nterm 1 r 0\n"},
+        {1, "a negative power of a Pareto law", MEAN TAIL "(\\frac{1}{X})", "\\frac{k}{c(k+1)}", "witness 2 c 1 k 3\nside low\nterm 1 (neg 1) 0\n"},
+        {1, "the logarithm of a Pareto law", MEAN TAIL "(\\ln(X))", "\\ln(c)+\\frac{1}{k}", "witness 2 c 1 k 3\nside low\nterm 1 0 1\n"},
+        {1, "the square of a logarithm", MEAN TAIL "((\\ln(\\frac{X}{c}))^{2})", "\\frac{2}{k^{2}}", "witness 2 c 1 k 3\nside low\nterm (^ (ln c) 2) 0 0\nterm (neg (* 2 (ln c))) 0 1\nterm 1 0 2\n"},
+        {1, "two powers and a root", MEAN UNIT "(\\frac{X^{n}-X}{\\sqrt{X}})", "\\frac{2}{2n+1}-\\frac{2}{3}" FOR "n>-\\frac{1}{2}", "witness 1 n 2\nside low\nterm 1 (- n (/ 1 2)) 0\nterm (neg 1) (/ 1 2) 0\n"},
+
+        {0, "no condition", MEAN UNIT "(n X^{n})", "\\frac{n}{n+1}", "witness 1 n 2\nside low\nterm n n 0\n"},
+        {0, "a weaker condition", MEAN UNIT "(n X^{n})", "\\frac{n}{n+1}" FOR "n>-2", "witness 1 n 2\nside low\nterm n n 0\n"},
+        {0, "a condition on another letter", MEAN UNIT "(m X^{n})", "\\frac{m}{n+1}" FOR "m>0", "witness 2 m 1 n 2\nside low\nterm m n 0\n"},
+        {0, "another value", MEAN UNIT "(n X^{n})", "\\frac{n}{n+2}" FOR "n>-1", "witness 1 n 2\nside low\nterm n n 0\n"},
+        {0, "another exponent", MEAN UNIT "(n X^{n})", "\\frac{n}{n+2}" FOR "n>-1", "witness 1 n 2\nside low\nterm n (+ n 1) 0\n"},
+        {0, "another coefficient", MEAN UNIT "(n X^{n})", "\\frac{2n}{n+1}" FOR "n>-1", "witness 1 n 2\nside low\nterm (* 2 n) n 0\n"},
+        {0, "a missing term", MEAN UNIT "(X^{n}+X)", "\\frac{1}{n+1}" FOR "n>-1", "witness 1 n 2\nside low\nterm 1 n 0\n"},
+        {0, "a logarithm that is not there", MEAN UNIT "(X^{n})", "-\\frac{1}{(n+1)^{2}}" FOR "n>-1", "witness 1 n 2\nside low\nterm 1 n 1\n"},
+        {0, "a witness against the condition", MEAN UNIT "(n X^{n})", "\\frac{n}{n+1}" FOR "n>-1", "witness 1 n (neg 2)\nside low\nterm n n 0\n"},
+        {0, "a letter without a witness", MEAN UNIT "(n X^{n})", "\\frac{n}{n+1}" FOR "n>-1", "witness 0\nside low\nterm n n 0\n"},
+        {0, "conditions that exclude each other", MEAN UNIT "(X^{n})", "\\frac{1}{n+1}" FOR "n>0,\\ -n>0", "witness 1 n 1\nside low\nterm 1 n 0\n"},
+        {0, "a law with no values", MEAN "Uniform}(1,0)}(X^{n})", "\\frac{1}{n+1}" FOR "n>-1", "witness 1 n 1\nside low\nterm 1 n 0\n"},
+        {0, "a witness outside the law", MEAN TAIL "(\\frac{1}{X})", "\\frac{k}{c(k+1)}", "witness 2 c 1 k (neg 3)\nside low\nterm 1 (neg 1) 0\n"},
+        {0, "the wrong end", MEAN UNIT "(n X^{n})", "\\frac{n}{n+1}" FOR "n>-1", "witness 1 n 2\nside high\nterm n n 0\n"},
+        {0, "the right end of a Pareto law", MEAN TAIL "(\\frac{1}{X})", "\\frac{k}{c(k+1)}", "witness 2 c 1 k 3\nside high\nterm 1 (neg 1) 0\n"},
+        {0, "a tail that is too heavy", MEAN TAIL "(X)", "\\frac{k c}{k-1}", "witness 2 c 1 k 3\nside low\nterm 1 1 0\n"},
+        {0, "the condition of a law near zero, for a tail", MEAN TAIL "(X^{r})", "\\frac{k c^{r}}{k-r}" FOR "r>-1", "witness 3 c 1 k 3 r 1\nside low\nterm 1 r 0\n"},
+        {0, "a beta law with two parameters", MEAN "Beta}(p,q)}(X^{r})", "\\frac{p}{p+r}" FOR "p+r>0", "witness 3 p 1 q 1 r 1\nside low\nterm 1 r 0\n"},
+        {0, "the end where a beta law is not a power", MEAN "Beta}(p,1)}((1-X)^{r})", "\\frac{1}{r+1}" FOR "r>-1", "witness 2 p 1 r 1\nside high\nterm 1 r 0\n"},
+        {0, "a gamma law", MEAN "Gamma}(1,s)}(X^{r})", "\\frac{s^{r}}{r+1}" FOR "r>-1", "witness 2 s 1 r 1\nside low\nterm 1 r 0\n"},
+        {0, "the observation in a coefficient", MEAN UNIT "(X^{n+1})", "\\frac{1}{n+2}" FOR "n>-1", "witness 1 n 2\nside low\nterm X n 0\n"},
+        {0, "the observation in an exponent", MEAN UNIT "(X^{X})", "1", "witness 0\nside low\nterm 1 X 0\n"},
+        {0, "the square of a logarithm for the logarithm", MEAN TAIL "(\\ln(X))", "\\frac{2}{k^{2}}", "witness 2 c 1 k 3\nside low\nterm 1 0 2\n"},
+        {0, "the logarithm of the end forgotten", MEAN TAIL "(\\ln(X))", "\\frac{1}{k}", "witness 2 c 1 k 3\nside low\nterm 1 0 1\n"},
+        {0, "a negative number of logarithms", MEAN UNIT "(X^{n})", "\\frac{1}{n+1}" FOR "n>-1", "witness 1 n 2\nside low\nterm 1 n -1\n"},
+        {0, "no term", MEAN UNIT "(0 X^{n})", "0" FOR "n>-1", "witness 1 n 2\nside low\n"},
+        {0, "an absolute value whose sign is not known", MEAN "Uniform}(a,b)}(|X|^{r})", "\\frac{(b-a)^{r}}{r+1}" FOR "r>-1", "witness 3 a 0 b 1 r 1\nside low\nterm 1 r 0\n"},
+    };
+#undef MEAN
+#undef UNIT
+#undef TAIL
+#undef FOR
+    static char text[8192];
+    int passed = 1;
+    for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
+        snprintf(text, sizeof text, "certificate power-mean\nversion 1\n");
+        expectation_entry(text, sizeof text, "source", cases[i].source);
+        expectation_entry(text, sizeof text, "answer", cases[i].answer);
+        snprintf(text + strlen(text), sizeof text - strlen(text), "%send\n", cases[i].body);
+        const char *at = text, *why = NULL;
+        if ((ck_check(&at, &why, 2000000) == CK_ACCEPTED) == cases[i].accepted) continue;
+        fprintf(stderr, "Unexpected power-mean verdict for %s: %s\n", cases[i].what, why ? why : "accepted");
+        passed = 0;
+    }
+    return passed ? 0 : 1;
+}
+
+/* -----------------------------------------------------------------------------
+ * 25.85l test_convergence_certificates
+ * -----------------------------------------------------------------------------
+ *
+ * Certificati convergence (capitolo 326 di checker.c): il limite in probabilità o in
+ * legge di una statistica. Ogni caso giusto viene cambiato in un posto solo: la
+ * legge limite, un suo parametro, una condizione, la legge del campione, il
+ * tipo di limite di una statistica, l'addendo, i testimoni, il numero dei
+ * coefficienti. Un estremo con densità nulla o infinita, e una media che non esiste,
+ * hanno un certificato intero.
+ */
+
+/* Un certificato convergence: l'enunciato, il limite, la risposta (NULL se è il
+ * limite), le medie, e le righe da witness in poi; in una riga summand
+ * l'addendo è scritto in chiaro. */
+typedef struct {
+    int accepted;
+    const char *what, *source, *value, *answer;
+    CompositionChild child[3];
+    const char *body;
+} ConvergenceCase;
+
+/* 1 se il verificatore risponde come vuole accepted al caso c, scritto con i
+ * quattro testi di part. */
+static int convergence_checked(const ConvergenceCase *c, char part[4][2048], int accepted, const char *what) {
+    static char text[32768], summand[256];
+    snprintf(text, sizeof text, "certificate convergence\nversion 1\n");
+    expectation_entry(text, sizeof text, "source", part[IN_SOURCE]);
+    expectation_entry(text, sizeof text, "answer", part[IN_ANSWER][0] ? part[IN_ANSWER] : part[IN_VALUE]);
+    expectation_entry(text, sizeof text, "value", part[IN_VALUE]);
+    composition_children(text, sizeof text, c->child, 3);
+    for (const char *line = part[IN_BODY]; *line; line = strchr(line, '\n') + 1) {
+        int length = (int)strcspn(line, "\n");
+        if (!strncmp(line, "summand ", 8)) {
+            snprintf(summand, sizeof summand, "%.*s", length - 8, line + 8);
+            expectation_entry(text, sizeof text, "summand", summand);
+        } else snprintf(text + strlen(text), sizeof text - strlen(text), "%.*s\n", length, line);
+    }
+    snprintf(text + strlen(text), sizeof text - strlen(text), "end\n");
+    const char *at = text, *why = NULL;
+    if ((ck_check(&at, &why, 2000000) == CK_ACCEPTED) == accepted) return 1;
+    fprintf(stderr, "Unexpected convergence verdict for %s, %s: %s\n", c->what, what, why ? why : "accepted");
+    return 0;
+}
+
+static int test_convergence_certificates(void) {
+#define LIMIT(kind, law) "\\operatorname{" kind "}_{X_{1},\\ldots,X_{n}\\sim\\operatorname{" law "}"
+#define ALONE(kind, law) "\\operatorname{" kind "}_{X\\sim\\operatorname{" law ",n\\to\\infty}"
+#define MEAN(law, function) "\\operatorname{Mean}_{X\\sim\\operatorname{" law "}(" function ")"
+#define AVERAGE "\\frac{1}{n}\\sum_{i=1}^{n}X_{i}"
+#define LARGEST "\\max_{1\\le i\\le n}X_{i}"
+#define SMALLEST "\\min_{1\\le i\\le n}X_{i}"
+#define FOR "\\quad\\text{for }"
+#define PRODUCT(f) "\\left(" f "\\right)\\cdot\\left(" f "\\right)"
+#define NORMAL_MEAN {MEAN("N}(m,s)", "X"), "m", NULL}
+#define NORMAL_MEANS NORMAL_MEAN, {MEAN("N}(m,s)", PRODUCT("X")), "m^{2}+s", NULL}
+#define TRIAL_MEANS {MEAN("Bin}(1,p)", "X"), "p", "general n q (* n q)"}, \
+                    {MEAN("Bin}(1,p)", PRODUCT("X")), "p", "general n q (+ (* n q) (* (* n (- n 1)) (^ q 2)))"}
+#define SUM_LINES(limit) "statistic S sum\nsummand X_{i}\nlimit " limit "\n"
+#define TAIL_LINES(power) "witness 2 c 1 k 3\nside low\nterm 1 " power " 0\n"
+#define TAIL_SOURCE LIMIT("dlim", "Pareto}(c,k)") "(\\sqrt{n}(" AVERAGE "-\\frac{c k}{k-1}))"
+#define TAIL_LIMIT "\\operatorname{N}(0,\\frac{k c^{2}}{(k-1)^{2}(k-2)})"
+#define TAIL_MEANS {MEAN("Pareto}(c,k)", "X"), "\\frac{k c}{k-1}" FOR "k>1", TAIL_LINES("1")}, \
+                   {MEAN("Pareto}(c,k)", PRODUCT("X")), "\\frac{k c^{2}}{k-2}" FOR "k>2", TAIL_LINES("2")}
+#define TAIL_BODY "witness 2 c 1 k 3\n" SUM_LINES("normal x") "root u 2 4\nshown (/ (* k (^ c 2)) (* (^ (- k 1) 2) (- k 2)))\n"
+    static const ConvergenceCase cases[] = {
+        {1, "the central limit theorem", LIMIT("dlim", "N}(m,s)") "(\\sqrt{n}(" AVERAGE "-m))", "\\operatorname{N}(0,s)", NULL,
+         {NORMAL_MEANS}, "witness 2 m 1 s 1\n" SUM_LINES("normal x") "root u 2 4\nshown s\n"},
+        {1, "the law of large numbers", LIMIT("plim", "N}(m,s)") "(\\frac{n}{\\sum_{i=1}^{n}X_{i}})", "\\frac{1}{m}" FOR "m\\ne 0", NULL,
+         {NORMAL_MEAN}, "witness 2 m 1 s 1\n" SUM_LINES("mean a") "root u 1 4\n"},
+        {1, "the square of a fluctuation", LIMIT("dlim", "N}(m,s)") "(n(" AVERAGE "-m)^{2})", "\\operatorname{Gamma}(\\frac{1}{2},2s)", NULL,
+         {NORMAL_MEANS}, "witness 2 m 1 s 1\n" SUM_LINES("normal x") "root u 2 4\nshown (* 2 s)\n"},
+        {1, "the largest observation", LIMIT("dlim", "Uniform}(0,t)") "(n(t-" LARGEST "))", "\\operatorname{Gamma}(1,t)", NULL,
+         {{NULL, NULL, NULL}}, "witness 1 t 1\nstatistic S max\nlimit exponential w\nroot u 1 4\nshown t\n"},
+        {1, "rare events", ALONE("dlim", "Bin}(n,\\frac{t}{n})") "(X)", "\\operatorname{Poisson}(t)", NULL,
+         {{NULL, NULL, NULL}}, "witness 1 t (/ 1 2)\ntransform w\nroot x 2 4\nshown t\n"},
+        {1, "a true equality", LIMIT("dlim", "N}(m,s)") "(\\sqrt{n}(" AVERAGE "-m))=\\operatorname{N}(0,s)", "\\operatorname{N}(0,s)", "true",
+         {NORMAL_MEANS}, "witness 2 m 1 s 1\n" SUM_LINES("normal x") "root u 2 4\nshown s\n"},
+        {1, "a false equality", LIMIT("dlim", "N}(m,s)") "(\\sqrt{n}(" AVERAGE "-m))=\\operatorname{N}(0,s^{2})", "\\operatorname{N}(0,s)", "false",
+         {NORMAL_MEANS}, "witness 2 m 1 s 3\n" SUM_LINES("normal x") "root u 2 4\nshown s\n"},
+        {1, "a mean that exists under a condition", TAIL_SOURCE, TAIL_LIMIT FOR "k>2", NULL, {TAIL_MEANS}, TAIL_BODY},
+        {1, "a variance that vanishes for one value", LIMIT("dlim", "Bin}(1,p)") "(\\sqrt{n}((" AVERAGE ")^{2}-" AVERAGE "-p^{2}+p))",
+         "\\operatorname{N}(0,p(1-p)(1-2p)^{2})" FOR "1-2p\\ne 0", NULL,
+         {TRIAL_MEANS}, "witness 1 p (/ 1 3)\n" SUM_LINES("normal x") "root u 2 4\nshown (* (* p (- 1 p)) (^ (- 1 (* 2 p)) 2))\n"},
+
+        {0, "a density that is zero at the end", LIMIT("dlim", "Beta}(2,1)") "(n\\cdot" SMALLEST ")", "\\operatorname{Gamma}(1,1)", NULL,
+         {{NULL, NULL, NULL}}, "witness 0\nstatistic S min\nlimit exponential w\nroot u 1 4\nshown 1\n"},
+        {0, "a density that is infinite at the end", LIMIT("dlim", "Beta}(\\frac{1}{2},1)") "(n\\cdot" SMALLEST ")", "\\operatorname{Gamma}(1,1)", NULL,
+         {{NULL, NULL, NULL}}, "witness 0\nstatistic S min\nlimit exponential w\nroot u 1 4\nshown 1\n"},
+        {0, "the end of a law on the whole line", LIMIT("plim", "N}(m,s)") "(" LARGEST ")", "m", NULL,
+         {{NULL, NULL, NULL}}, "witness 2 m 1 s 1\nstatistic S max\nlimit edge a\nroot u 1 4\n"},
+        {0, "a law without a mean", LIMIT("plim", "Cauchy}(m,s)") "(" AVERAGE ")", "m", NULL,
+         {{MEAN("Cauchy}(m,s)", "X"), "m", NULL}}, "witness 2 m 1 s 1\n" SUM_LINES("mean a") "root u 1 4\n"},
+        {0, "an infinite variance", LIMIT("dlim", "Pareto}(1,2)") "(\\sqrt{n}(" AVERAGE "-2))", "\\operatorname{N}(0,1)", NULL,
+         {{MEAN("Pareto}(1,2)", "X"), "2", "witness 0\nside low\nterm 1 1 0\n"}, {MEAN("Pareto}(1,2)", PRODUCT("X")), "5", "witness 0\nside low\nterm 1 2 0\n"}},
+         "witness 0\n" SUM_LINES("normal x") "root u 2 4\nshown 1\n"},
+    };
+    static const JointMaximumChange changes[] = {
+        {0, IN_VALUE, 0, "(0,s)", "(0,s^{2})", "another variance"},
+        {0, IN_VALUE, 0, "(0,s)", "(m,s)", "another centre"},
+        {0, IN_VALUE, 0, "\\operatorname{N}(0,s)", "0", "a constant"},
+        {0, IN_BODY, 0, "shown s", "shown m", "a scale whose sign is not known"},
+        {0, IN_SOURCE, 0, "dlim", "plim", "the other kind of convergence"},
+        {0, IN_SOURCE, 0, "-m", "-2m", "a function that does not stay bounded"},
+        {0, IN_SOURCE, 0, "(m,s)", "(s,m)", "another law"},
+        {0, IN_SOURCE, 0, "\\sqrt{n}", "n", "a larger factor"},
+        {0, IN_BODY, 0, "summand X_{i}", "summand X_{i}^{2}", "another summand"},
+        {0, IN_BODY, 0, "limit normal x", "limit mean x", "the mean of the sample without its fluctuation"},
+        {0, IN_BODY, 0, "s 1", "s (neg 1)", "a witness outside the law"},
+        {0, IN_BODY, 0, "root u 2 4", "root u 1 4", "an odd root of the size"},
+        {0, IN_BODY, 0, "root u 2 4", "root u 2 1", "too few coefficients"},
+        {0, IN_BODY, 0, "root u 2 4", "root m 2 4", "a letter that is already used"},
+        {1, IN_VALUE, 0, FOR "m\\ne 0", "", "a limit without its condition"},
+        {1, IN_VALUE, 0, "m\\ne 0", "s\\ne 0", "another condition"},
+        {1, IN_VALUE, 1, "m\\ne 0", "m>0", "a stronger condition"},
+        {1, IN_VALUE, 0, "\\frac{1}{m}", "m", "another limit"},
+        {1, IN_BODY, 0, "m 1", "m 0", "a witness against the condition"},
+        {1, IN_BODY, 0, "limit mean a", "limit edge a", "a sum called an extreme"},
+        {2, IN_VALUE, 0, "2s", "s", "another scale"},
+        {2, IN_VALUE, 0, "\\frac{1}{2}", "1", "another shape"},
+        {2, IN_VALUE, 0, "\\operatorname{Gamma}(\\frac{1}{2},2s)", "\\operatorname{N}(0,s)", "a normal law"},
+        {2, IN_SOURCE, 0, "(n(", "(-n(", "a negative square"},
+        {3, IN_VALUE, 0, "(1,t)", "(1,2t)", "another scale"},
+        {3, IN_VALUE, 0, "(1,t)", "(2,t)", "another shape"},
+        {3, IN_SOURCE, 0, "t-\\max", "\\max", "a function that does not stay bounded"},
+        {3, IN_SOURCE, 0, "(0,t)", "(0,2t)", "another support"},
+        {3, IN_SOURCE, 0, "max", "min", "the other extreme"},
+        {3, IN_BODY, 0, "limit exponential w", "limit edge w", "the end without its fluctuation"},
+        {4, IN_VALUE, 0, "(t)", "(2t)", "another rate"},
+        {4, IN_SOURCE, 0, "\\frac{t}{n}", "\\frac{t}{n^{2}}", "events that are too rare"},
+        {4, IN_SOURCE, 0, "\\frac{t}{n}", "t", "events that are not rare"},
+        {4, IN_SOURCE, 0, "Bin}(n,", "Bin}(\\frac{n}{2},", "half a trial"},
+        {4, IN_SOURCE, 0, "(X)", "(X^{2})", "a function that is not affine"},
+        {4, IN_BODY, 0, "t (/ 1 2)", "t (neg 1)", "a witness outside the law"},
+        {5, IN_ANSWER, 0, "true", "false", "a true equality called false"},
+        {5, IN_SOURCE, 0, "=\\operatorname{N}(0,s)", "=\\operatorname{N}(0,2s)", "a false equality called true"},
+        {6, IN_ANSWER, 0, "false", "true", "a false equality called true"},
+        {6, IN_BODY, 0, "s 3", "s 1", "witnesses where the two laws are the same"},
+        {7, IN_VALUE, 0, FOR "k>2", "", "a variance that may be infinite"},
+        {7, IN_VALUE, 0, "k>2", "k>1", "a condition that is enough for the mean only"},
+        {7, IN_VALUE, 0, "k>2", "k>3", "a stronger condition, against the witness"},
+        {7, IN_BODY, 0, "k 3", "k 2", "a witness against the condition"},
+        {8, IN_VALUE, 0, FOR "1-2p\\ne 0", "", "a variance that may be zero"},
+        {8, IN_VALUE, 0, "1-2p\\ne 0", "1-4p\\ne 0", "another condition"},
+        {8, IN_VALUE, 0, "(1-2p)^{2}", "(1-2p)", "the derivative without its square"},
+        {8, IN_BODY, 0, "p (/ 1 3)", "p (/ 1 2)", "a witness against the condition"},
+    };
+#undef LIMIT
+#undef ALONE
+#undef MEAN
+#undef AVERAGE
+#undef LARGEST
+#undef SMALLEST
+#undef FOR
+#undef PRODUCT
+#undef NORMAL_MEAN
+#undef NORMAL_MEANS
+#undef TRIAL_MEANS
+#undef SUM_LINES
+#undef TAIL_LINES
+#undef TAIL_SOURCE
+#undef TAIL_LIMIT
+#undef TAIL_MEANS
+#undef TAIL_BODY
+    static char part[4][2048], kept[2048];
+    int passed = 1;
+    for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
+        const char *text[4] = {cases[i].source, cases[i].value, cases[i].answer ? cases[i].answer : "", cases[i].body};
+        for (int k = 0; k < 4; k++) snprintf(part[k], sizeof part[k], "%s", text[k]);
+        passed &= convergence_checked(&cases[i], part, cases[i].accepted, "unchanged");
+        for (size_t j = 0; j < sizeof changes / sizeof *changes; j++) {
+            const JointMaximumChange *c = &changes[j];
+            if (c->base != (int)i) continue;
+            snprintf(kept, sizeof kept, "%s", part[c->place]);
+            if (transcendental_replaced(part[c->place], sizeof part[c->place], kept, c->old, c->new)) passed &= convergence_checked(&cases[i], part, c->accepted, c->what);
+            else { fprintf(stderr, "The change was not applied: %s\n", c->what); passed = 0; }
+            snprintf(part[c->place], sizeof part[c->place], "%s", kept);
+        }
     }
     return passed ? 0 : 1;
 }
@@ -265279,6 +265623,8 @@ static const Test tests[] = {
     {"checker/test_expectation_limit_certificates", CHECKER_ONLY, IN_CHECKER(test_expectation_limit_certificates)},
     {"checker/test_discrete_law_certificates", CHECKER_ONLY, IN_CHECKER(test_discrete_law_certificates)},
     {"checker/test_global_extremum_certificates", CHECKER_ONLY, IN_CHECKER(test_global_extremum_certificates)},
+    {"checker/test_power_mean_certificates", CHECKER_ONLY, IN_CHECKER(test_power_mean_certificates)},
+    {"checker/test_convergence_certificates", CHECKER_ONLY, IN_CHECKER(test_convergence_certificates)},
     {"checker/test_ode_certificates", CHECKER_ONLY, IN_CHECKER(test_ode_certificates)},
     {"checker/test_ode_source_certificates", CHECKER_ONLY, IN_CHECKER(test_ode_source_certificates)},
     {"checker/test_ode_domain_hole_certificates", CHECKER_ONLY, IN_CHECKER(test_ode_domain_hole_certificates)},
@@ -265842,6 +266188,8 @@ static const Test tests[] = {
     {"mathematical_statistics/test_discrete_laws", WITH_ENGINE, IN_ENGINE(test_discrete_laws)},
     {"mathematical_statistics/test_least_squares_sets", WITH_ENGINE, IN_ENGINE(test_least_squares_sets)},
     {"mathematical_statistics/test_global_extrema", WITH_ENGINE, IN_ENGINE(test_global_extrema)},
+    {"mathematical_statistics/test_power_means", WITH_ENGINE, IN_ENGINE(test_power_means)},
+    {"mathematical_statistics/test_convergence", WITH_ENGINE, IN_ENGINE(test_convergence)},
     {"mathematical_statistics/test_special_integrals", WITH_ENGINE, IN_ENGINE(test_special_integrals)},
     {"mathematical_statistics/test_shifted_integrals", WITH_ENGINE, IN_ENGINE(test_shifted_integrals)},
     {"mathematical_statistics/test_classical_series", WITH_ENGINE, IN_ENGINE(test_classical_series)},

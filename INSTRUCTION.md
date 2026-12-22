@@ -3917,6 +3917,29 @@ verdict. The certificate (`certificate count-mean`, chapter 323 of `checker.c`)
 holds `K`, `H` and its expectation; the checker computes the probabilities, checks
 that `g` is `H` from `K` on, and adds the finite sum by itself.
 
+**Powers with a letter in the exponent** (chapter 327). Let `y` be the distance of
+`X` from an end of `Uniform(a,b)`, or `X` under `Beta(p,1)`, `1-X` under
+`Beta(1,q)`, or `X` under `Pareto(c,k)`. The function of a `Mean` may be a sum of
+terms `C y^{r} (\ln y)^{m}`, with letters in `C` and in `r`:
+
+```latex
+\operatorname{Mean}_{X\sim\operatorname{Uniform}(0,1)}(n X^{n})                     % \frac{n}{1 + n}\quad\text{for }n>-1
+\operatorname{Mean}_{X\sim\operatorname{Pareto}(c,k)}(\ln(X))                       % \frac{1 + k\ln(c)}{k}
+\operatorname{Mean}_{X\sim\operatorname{Uniform}(a,b)}((b-X)^{r}\ln(b-X))
+\operatorname{Var}_{X\sim\operatorname{Pareto}(c,k)}(X)                             % \frac{kc^{2}}{k^{3} - 4k^{2} + 5k - 2}\quad\text{for }k>2
+```
+
+The expectation exists only for some exponents. The answer then ends with
+`\quad\text{for }` and its conditions `A>q`, with `q` a rational number, separated by
+`,\ `. Outside them the program says nothing. An expression that contains such
+expectations inherits their conditions, and so do limits and convergence. An
+equality with letters that holds only under conditions has no verdict, because it
+is not true for all the values; it is false when it fails at a point where the
+conditions hold. The certificate (`certificate power-mean`, chapter 327 of
+`checker.c`) holds the end from which `y` is measured, the terms, and values of the
+letters for which the law exists and the conditions hold. The checker compares the
+function with the terms and computes the expectation by itself.
+
 **Expectations inside a statement** (chapter 319).
 `\operatorname{Mean}_{X\sim L}(g)`, `\operatorname{Prob}_{X\sim L}(A)` and
 `\operatorname{Var}_{X\sim L}(g)` are numbers, and may stand inside an
@@ -3939,7 +3962,7 @@ an identity, a comparison between numbers with certified intervals, a false
 statement with letters by a point of the domain where it fails. A variance is
 `E[g^2]-E[g]^2`. Inequalities with letters are refuted by a point but not yet
 proved, and the statement stays without a verdict when an expectation may not
-exist, when an infinite value enters a sum or a product, or when the inner law
+exist for some of the values, when an infinite value enters a sum or a product, or when the inner law
 of a nested expectation depends on the outer observation.
 
 The certificate (`certificate composition`, chapter 319 of `checker.c`) holds
@@ -4126,11 +4149,12 @@ limits when it has no other letter, otherwise by writing `n=\frac{1}{s}` or
 `t=a+s` and the function as `\frac{U}{s^{k}}`, with `U` continuous at `s=0`. The
 limit is the value of `U` there when `k` is zero; otherwise it is infinite, and
 the sign of that value decides which infinity. An equality with parameters is
-false when it fails for some of their values. The program does not decide an
-expectation without a formula, such as
-`\operatorname{Mean}_{X\sim\operatorname{Uniform}(0,1)}(nX^{n})`, a formula that
-holds only under a condition, or a law defined on one side of the point when the
-limit is taken from both.
+false when it fails for some of their values. An expectation that exists only under
+conditions, such as `\operatorname{Mean}_{X\sim\operatorname{Uniform}(0,1)}(nX^{n})`
+for `n>-1`, must exist near the point. When the function is not continuous in
+`s`, as `(1-\frac{t}{n})^{n}`, its expansion in powers of `s` gives the limit
+(chapter 325). The program does not decide an expectation without a formula, or a
+law defined on one side of the point when the limit is taken from both.
 
 When the sign of an infinite limit depends on the parameters, the answer lists the
 cases, and they cover all the values of the parameters:
@@ -4151,8 +4175,44 @@ for each division into cases, or the certificate of the limit. The checker repla
 verifies the domain of each law in the whole neighbourhood, that the two
 functions are identical, and that `U` is continuous at `s=0`.
 
+**Convergence in probability and in law** (chapter 326).
+`\operatorname{plim}_{X_{1},\ldots,X_{n}\sim L}(T)` asks for the number to which the
+statistic `T` of an independent sample converges in probability when `n` goes to
+infinity, and `\operatorname{dlim}` for its limit law. With one observation and a law
+that depends on `n` the subscript is `X\sim L,n\to\infty`:
+
+```latex
+\operatorname{plim}_{X_{1},\ldots,X_{n}\sim\operatorname{N}(m,s)}(\frac{1}{n}\sum_{i=1}^{n}X_{i}) = m                            % true
+\operatorname{dlim}_{X_{1},\ldots,X_{n}\sim\operatorname{N}(m,s)}(\sqrt{n}(\frac{1}{n}\sum_{i=1}^{n}X_{i}-m))                    % \operatorname{N}(0,s)
+\operatorname{dlim}_{X_{1},\ldots,X_{n}\sim\operatorname{Gamma}(1,s)}(\sqrt{n}(\frac{n}{\sum_{i=1}^{n}X_{i}}-\frac{1}{s}))       % \operatorname{N}(0,\frac{1}{s^{2}})
+\operatorname{dlim}_{X_{1},\ldots,X_{n}\sim\operatorname{Uniform}(0,t)}(n(t-\max_{1\le i\le n}X_{i}))                            % \operatorname{Gamma}(1,t)
+\operatorname{dlim}_{X\sim\operatorname{Bin}(n,\frac{t}{n}),n\to\infty}(X)                                                      % \operatorname{Poisson}(t)
+\operatorname{plim}_{X_{1},\ldots,X_{n}\sim\operatorname{N}(m,s)}(\frac{n}{\sum_{i=1}^{n}X_{i}})                                 % \frac{1}{m}\quad\text{for }m\ne 0
+```
+
+`T` is an expression in `n`, the parameters, sums `\sum_{i=1}^{n}` of a function of
+`X_{i}` (the sum applies to the product that follows it) and the extremes
+`\max_{1\le i\le n}X_{i}` and `\min_{1\le i\le n}X_{i}`. The answer is a number, a
+normal law, `\operatorname{Gamma}(p,q)` or `\operatorname{Poisson}(t)`, with the
+conditions under which the limit has that form. The program uses the law of large
+numbers and the central limit theorem for the sums, the exponential limit of an
+extreme where the density at the end of the support is positive, and one expansion
+of `T` in powers of `n^{-1/r}`; the delta method, Slutsky's theorem and a derivative
+that is zero are cases of that expansion. With one observation `T` must be `AX+B`,
+under `Bin`, `NegBin`, `Poisson`, `Gamma`, `N` or `Laplace`, and the program finds the
+limit of the logarithm of the moment generating function.
+
+There is no verdict for sample quantiles, for a sum of squares of several
+fluctuations, for a law whose mean or variance the program cannot compute, for an
+extreme where the density is zero or infinite, and for an equality that holds only
+under conditions. The certificate (`certificate convergence`, chapter 326 of
+`checker.c`) holds the certificates of the expectations, the limit of each
+statistic, the root of `n` and the number of coefficients. The checker repeats the
+expansion by itself.
+
 The script `tools/fuzz/fuzz_statistics.py` compares random expectations, maxima,
-least squares and limits with independent oracles and alters their certificates.
+least squares, limits and convergences with independent oracles and alters their
+certificates.
 
 **Estimability under a binomial law** (chapters 44 and 318). The request
 `\operatorname{Estimable}_{X\sim\operatorname{Bin}(n,p)}(g)` asks for which
