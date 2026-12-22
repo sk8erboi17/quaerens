@@ -1346,7 +1346,8 @@
  *  270. Condizioni periodiche con una misura comune qualsiasi delle fasi: \pi x, \sqrt{2} x (prima di prove()).
  *  620. Calcolo esponenziale con parametri: integrali di polinomi esponenziali
  *       con lettere reali e intere,
- *       gaussiane, somme finite, serie geometriche e razionali (620a la lettura, 620b le somme di
+ *       gaussiane, somme finite, serie geometriche e razionali, funzioni
+ *       arbitrarie sugli interi (620a la lettura, 620b le somme di
  *       esponenziali, 620c i campioni, 620d il valore di un'espressione, 620e
  *       l'albero dei casi, 620f la scrittura, 620g il certificato e l'ingresso;
  *       prima di pu_prove()).
@@ -329397,7 +329398,9 @@ static Verdict pu_prove(const Item *item) {
  * integrali di polinomi esponenziali tra estremi finiti o infiniti,
  * coefficienti \hat{f}(u), somme finite di polinomi esponenziali nell'indice,
  * con estremi letterali, serie geometriche e serie di funzioni razionali per
- * esponenziali periodici. Restano fuori le integrande in cui la variabile sta
+ * esponenziali periodici. Le somme finite possono contenere funzioni arbitrarie
+ * F \colon \mathbb{Z} \to \mathbb{C}, anche periodiche, al primo grado (620a-1).
+ * Restano fuori le integrande in cui la variabile sta
  * a un denominatore, sotto una radice o in un esponente di grado superiore al
  * secondo.
  *
@@ -329434,6 +329437,8 @@ static Verdict pu_prove(const Item *item) {
 #define FR_ITEMS 24            /* ipotesi, uguaglianze, funzioni, condizioni di un caso */
 #define FR_NAMES 40            /* nomi legati uno dentro l'altro */
 #define FR_CELLS 8             /* integrali uno dentro l'altro */
+#define FR_GIVENS 6            /* funzioni arbitrarie */
+#define FR_ANY (1 << 20)       /* il grado dello zero in una funzione arbitraria */
 #define FR_FORMS 96            /* quantità per cui si sono già cercati campioni */
 #define FR_DEPTH 12            /* distinzioni di casi una dentro l'altra */
 #define FR_DEGREE 24           /* grado di un addendo nell'indice di una serie */
@@ -329445,11 +329450,11 @@ static Verdict pu_prove(const Item *item) {
 #define FR_TEXT 32768          /* testo di una risposta o dell'albero dei casi */
 #define FR_WORK 400000         /* visite di nodi per un enunciato */
 #define FR_POWERS 12           /* grado di un addendo nell'indice */
-enum { FR_ATOM = 3000, FR_LETTER = 3050, FR_DUMMY = 3100, FR_GREEK = 256, FR_CONSTANT = 1024, FR_FRESH = 2048 };
+enum { FR_ATOM = 3000, FR_LETTER = 3050, FR_DUMMY = 3100, FR_GREEK = 256, FR_CONSTANT = 1024, FR_FRESH = 2048, FR_POINT = 4096, FR_OTHER = 8192 };
 
 enum {
     FR_NUM, FR_VAR, FR_ADD, FR_SUB, FR_MUL, FR_DIV, FR_NEG, FR_POW, FR_EXP, FR_SIN, FR_COS, FR_TAN, FR_COT,
-    FR_SINH, FR_COSH, FR_TANH, FR_COTH, FR_LN, FR_ROOT, FR_ABS, FR_BAR, FR_INT, FR_SUM, FR_CASES, FR_CALL, FR_HAT, FR_INF,
+    FR_SINH, FR_COSH, FR_TANH, FR_COTH, FR_LN, FR_ROOT, FR_ABS, FR_BAR, FR_INT, FR_SUM, FR_CASES, FR_CALL, FR_HAT, FR_GIVEN, FR_INF,
     FR_REL, FR_AND, FR_OR, FR_WHOLE, FR_BROKEN
 };
 enum { FR_EQ, FR_NE, FR_LT, FR_LE, FR_GT, FR_GE };
@@ -329459,7 +329464,8 @@ enum { FR_ZERO_SPLIT = 1, FR_SIGN_SPLIT, FR_MOD_SPLIT, FR_MULTIPLE_SPLIT, FR_CUT
 /* Un nodo dell'enunciato: op dice quale, name è la lettera di VAR, la
  * variabile legata di INT e SUM, la funzione di CALL e HAT, il confronto di
  * REL. I figli di INT e SUM sono gli estremi e il corpo; quelli di CASES il
- * valore, la condizione e la riga seguente. text e length sono la scrittura
+ * valore, la condizione e la riga seguente. GIVEN è il valore in a della funzione
+ * arbitraria numero name. text e length sono la scrittura
  * originale di un integrale, di una somma o di un coefficiente, per la
  * spiegazione. */
 typedef struct FrNode {
@@ -329511,7 +329517,10 @@ typedef struct { Rat form; int signs, name; long long rest, modulus; } FrPath;
  * cell[]: gli integrali e le somme (sum) aperti, con bounded se le condizioni
  * possono contare sull'ordine degli estremi. fresh: quanti indici hanno
  * cambiato nome, da FR_FRESH in su. pole[]: le radici dei divisori incontrati,
- * nell'indice della somma cell. tail[]: le code delle serie aperte. need*: la
+ * nell'indice della somma cell. given[]: le funzioni arbitrarie, con il loro
+ * periodo; mirror dice che si calcola sotto un coniugato. divided[]: le lettere m
+ * scritte come by q_{m} + p_{m} (fr_divide()); fixed: i primi nomi di at[], che
+ * restano sempre. tail[]: le code delle serie aperte. need*: la
  * domanda rimasta aperta. */
 typedef struct {
     const char *p;
@@ -329520,6 +329529,10 @@ typedef struct {
     int letters;
     struct { int name, var; const FrNode *body; } function[FR_ITEMS];
     int functions;
+    struct { int name; const FrNode *period; } given[FR_GIVENS];
+    int givens, mirror;
+    struct { int name, quotient, rest; const FrNode *by; } divided[FR_LETTERS];
+    int divisions, fixed;
     const FrNode *guard[FR_ITEMS], *left[FR_ITEMS], *right[FR_ITEMS];
     int guards, claims, request;
     const char *request_end;
@@ -329795,6 +329808,8 @@ static FrNode *fr_primary(Fr *q) {
          * integrale trovi la somma. */
         return fr_has(q->function[k].body, FR_SUM, 0) ? fr_replace(q, q->function[k].body, q->function[k].var, at) : fr_node(FR_CALL, name, at, NULL);
     }
+    for (int k = 0; k < q->givens; k++) if (q->given[k].name == name)
+        return fr_take(q, "(") ? fr_node(FR_GIVEN, k, fr_inside(q, ")"), NULL) : fr_syntax(q, "an arbitrary function needs its argument");
     return fr_node(FR_VAR, name, NULL, NULL);
 }
 /* Un operando con il suo esponente. */
@@ -329939,7 +329954,26 @@ static FrNode *fr_condition(Fr *q) {
 static int fr_known(const Fr *q, int name) {
     for (int k = 0; k < q->letters; k++) if (q->letter[k].name == name) return 1;
     for (int k = 0; k < q->functions; k++) if (q->function[k].name == name) return 1;
+    for (int k = 0; k < q->givens; k++) if (q->given[k].name == name) return 1;
     return 0;
+}
+/* L'ipotesi (\forall k \in \mathbb{Z}\ (F(k + P) = F(k) \land ...)) dà a F il
+ * periodo P. Ritorna 0, senza consumare nulla, se qui comincia altro. */
+static int fr_periods(Fr *q) {
+    const char *start = q->p;
+    int k = 0;
+    if (!q->givens || !fr_take(q, "(") || !fr_take(q, "\\forall") || !(k = fr_letter(q)) || fr_known(q, k) ||
+        !fr_take(q, "\\in") || !fr_take(q, "\\mathbb{Z}") || !fr_take(q, "(")) { q->p = start; return 0; }
+    do {
+        const FrNode *a = fr_sum(q), *b = fr_take(q, "=") ? fr_sum(q) : NULL, *period = NULL;
+#define FR_IS(n) ((n)->op == FR_VAR && (n)->name == k)
+        if (b && a->op == FR_GIVEN && b->op == FR_GIVEN && a->name == b->name && a->a->op == FR_ADD && FR_IS(b->a))
+            period = FR_IS(a->a->a) ? a->a->b : FR_IS(a->a->b) ? a->a->a : NULL;
+#undef FR_IS
+        if (!period || fr_has(period, FR_VAR, k) || q->given[a->name].period) return fr_stop(q, "a hypothesis on an arbitrary function must give its period");
+        q->given[a->name].period = period;
+    } while (!q->why && fr_take(q, "\\land"));
+    return (fr_take(q, ")") && fr_take(q, ")")) || fr_stop(q, "a hypothesis on an arbitrary function is not closed");
 }
 /* Quantificatori, definizioni, ipotesi, poi le uguaglianze, oppure una sola
  * espressione da calcolare (request). */
@@ -329961,6 +329995,14 @@ static int fr_body(Fr *q) {
                 q->letter[q->letters].gone = 0;
                 q->letter[q->letters++].shift = 0;
             } while (fr_take(q, ","));
+            if (fr_take(q, "\\colon")) {
+                /* Non sono lettere: sono funzioni arbitrarie. */
+                if (!fr_take(q, "\\mathbb{Z}") || !fr_take(q, "\\to") || !fr_take(q, "\\mathbb{C}") || q->letters - first > FR_GIVENS - q->givens)
+                    return fr_stop(q, "an arbitrary function goes from the integers to the complex numbers");
+                for (int k = first; k < q->letters; k++) { q->given[q->givens].name = q->letter[k].name; q->given[q->givens++].period = NULL; }
+                q->letters = first;
+                continue;
+            }
             if (!fr_take(q, "\\in")) return fr_stop(q, "a quantifier needs a set of numbers");
             const char *set = q->p;
             for (int k = first; k < q->letters; k++) {
@@ -329973,6 +330015,11 @@ static int fr_body(Fr *q) {
         }
         if (arrow) {
             const char *keep = q->p;
+            if (fr_periods(q)) {
+                if (!fr_take(q, "\\implies")) return fr_stop(q, "a hypothesis is not followed by an implication");
+                continue;
+            }
+            if (q->why) return 0;
             int name = fr_letter(q), var = name && fr_take(q, "(") ? fr_letter(q) : 0;
             if (var && fr_take(q, ")") && fr_take(q, "=")) {
                 if (var == name || fr_known(q, name) || fr_known(q, var) || q->functions == FR_ITEMS) return fr_stop(q, "a defined function reuses a letter");
@@ -330015,6 +330062,113 @@ static int fr_body(Fr *q) {
         return !q->why && !failure;
     }
     return 0;
+}
+
+/* 620a-1. LE FUNZIONI ARBITRARIE SUGLI INTERI
+ *
+ * L'inversione e Parseval sul gruppo Z(N), la convoluzione, i polinomi
+ * trigonometrici con coefficienti qualsiasi parlano di ogni
+ * F \colon \mathbb{Z} \to \mathbb{C}. Se i due membri sono somme finite di primo
+ * grado in F, coincidono per ogni F se e solo se coincidono per le funzioni che
+ * valgono 1 in un punto p e 0 altrove: ogni valore usato è combinazione lineare di
+ * quelle. Dove compaiono F e il suo coniugato, una volta ciascuno, basta la
+ * coppia di punti p e q, perché una forma sesquilineare è determinata dai valori
+ * sulle coppie (F, F); con F periodica bastano i punti di un periodo, e 1 si mette
+ * in tutta la classe. (La dimostrazione è in checker.c, 620h.)
+ *
+ * Quindi F(x) diventa "1 se x = p_{F}, 0 altrimenti", p_{F} e q_{F} diventano
+ * lettere intere, e la ricerca è quella di sempre. */
+
+/* 1 se il valore di n dipende da una funzione arbitraria. */
+static int fr_loose(const Fr *q, const FrNode *n) {
+    if (!n) return 0;
+    if (n->op == FR_GIVEN) return 1;
+    if (n->op == FR_CALL || n->op == FR_HAT)
+        for (int k = 0; k < q->functions; k++) if (q->function[k].name == n->name && fr_loose(q, q->function[k].body)) return 1;
+    return fr_loose(q, n->a) || fr_loose(q, n->b) || fr_loose(q, n->c);
+}
+/* Il grado di n nelle funzioni arbitrarie: il bit 2k per la funzione k, il bit
+ * 2k + 1 per il suo coniugato, scambiati da mirror; FR_ANY per lo zero, -1 se i
+ * termini hanno gradi diversi, superano 1 o sono infiniti. */
+static int fr_linear(const Fr *q, const FrNode *n, int mirror) {
+    int a, b;
+    if (!fr_loose(q, n)) return n->op == FR_NUM && frac_is_zero(n->value) ? FR_ANY : 0;
+    switch (n->op) {
+    case FR_GIVEN: return fr_loose(q, n->a) ? -1 : 1 << (2 * n->name + mirror);
+    case FR_NEG: return fr_linear(q, n->a, mirror);
+    case FR_BAR: return fr_linear(q, n->a, !mirror);
+    case FR_DIV: return fr_loose(q, n->b) ? -1 : fr_linear(q, n->a, mirror);
+    case FR_ADD: case FR_SUB:
+        a = fr_linear(q, n->a, mirror); b = fr_linear(q, n->b, mirror);
+        return a == FR_ANY ? b : b == FR_ANY || a == b ? a : -1;
+    case FR_POW: case FR_MUL:
+        if (n->op == FR_POW && (n->a->op != FR_ABS || n->b->op != FR_NUM || !frac_same(n->b->value, frac_int(2)))) return -1;
+        a = fr_linear(q, n->op == FR_POW ? n->a->a : n->a, mirror);
+        b = n->op == FR_POW ? fr_linear(q, n->a->a, !mirror) : fr_linear(q, n->b, mirror);
+        return a < 0 || b < 0 ? -1 : a == FR_ANY || b == FR_ANY ? FR_ANY : a & b ? -1 : a | b;
+    case FR_INT: case FR_SUM:
+        return fr_loose(q, n->a) || fr_loose(q, n->b) || fr_has(n->a, FR_INF, 0) || fr_has(n->b, FR_INF, 0) ? -1 : fr_linear(q, n->c, mirror);
+    case FR_CASES:
+        a = FR_ANY;
+        for (const FrNode *row = n; row && a >= 0; row = row->c) {
+            b = fr_loose(q, row->b) ? -1 : fr_linear(q, row->a, mirror);
+            a = a == FR_ANY ? b : b == FR_ANY || a == b ? a : -1;
+        }
+        return a;
+    case FR_CALL:
+        for (int k = 0; k < q->functions; k++) if (q->function[k].name == n->name) return fr_loose(q, n->a) ? -1 : fr_linear(q, q->function[k].body, mirror);
+        return -1;
+    default: return -1;
+    }
+}
+/* Aggiunge le lettere p_{F} e q_{F} che servono. Che i periodi siano positivi lo
+ * controlla checker.c. */
+static int fr_points(Fr *q) {
+    int used = 0;
+    if (!q->givens) return 1;
+    for (int k = 0; k < q->claims; k++) {
+        int a = fr_linear(q, q->left[k], 0), b = q->right[k] ? fr_linear(q, q->right[k], 0) : -1;
+        if (a < 0 || b < 0 || (a != b && a != FR_ANY && b != FR_ANY)) return fr_stop(q, "the two sides are not of the same degree, one at most, in an arbitrary function");
+        used |= a | b;
+    }
+    for (int k = 0; k < 2 * q->givens; k++) if (used >> k & 1) {
+        if (q->letters == FR_LETTERS) return fr_stop(q, "too many letters");
+        const FrNode *period = q->given[k / 2].period, *point = fr_node(FR_VAR, q->given[k / 2].name + (k & 1 ? FR_OTHER : FR_POINT), NULL, NULL);
+        q->letter[q->letters].name = point->name;
+        q->letter[q->letters].scale = q->letter[q->letters].whole = 1;
+        q->letter[q->letters].gone = 0; q->letter[q->letters].shift = 0;
+        q->letter[q->letters++].when = !period ? fr_number(frac_int(1)) :
+            fr_node(FR_AND, 0, fr_node(FR_REL, FR_GE, point, fr_number(frac_int(0))), fr_node(FR_REL, FR_LT, point, period));
+    }
+    return !failure;
+}
+
+/* 1 se la lettera name compare nell'argomento di una funzione periodica, il cui
+ * periodo va in *period. */
+static int fr_shifts(const Fr *q, const FrNode *n, int name, const FrNode **period) {
+    if (!n) return 0;
+    if (n->op == FR_GIVEN && q->given[n->name].period && fr_has(n->a, FR_VAR, name)) { *period = q->given[n->name].period; return 1; }
+    return fr_shifts(q, n->a, name, period) || fr_shifts(q, n->b, name, period) || fr_shifts(q, n->c, name, period);
+}
+/* Ogni lettera intera m che trasla una funzione di periodo P si divide per P: m =
+ * P q_{m} + p_{m}, con 0 <= p_{m} < P. Così (x + m - p_{F})/P prende pochi valori
+ * interi. Ritorna quante lettere ha diviso. */
+static int fr_divide(Fr *q) {
+    int letters = q->letters;
+    for (int k = 0; k < letters; k++) {
+        const FrNode *period = NULL;
+        int name = q->letter[k].name, found = 0;
+        for (int j = 0; j < q->claims && !found; j++) found = fr_shifts(q, q->left[j], name, &period) || fr_shifts(q, q->right[j], name, &period);
+        if (!found || !q->letter[k].whole || name >= FR_POINT || q->letters == FR_LETTERS) continue;
+        const FrNode *rest = fr_node(FR_VAR, name + FR_POINT, NULL, NULL);
+        q->divided[q->divisions].name = name; q->divided[q->divisions].by = period;
+        q->divided[q->divisions].quotient = k; q->divided[q->divisions++].rest = q->letters;
+        q->letter[k].name = name + FR_OTHER;
+        q->letter[q->letters] = q->letter[k];
+        q->letter[q->letters].name = rest->name;
+        q->letter[q->letters++].when = fr_node(FR_AND, 0, fr_node(FR_REL, FR_GE, rest, fr_number(frac_int(0))), fr_node(FR_REL, FR_LT, rest, period));
+    }
+    return q->divisions;
 }
 
 /* 620b. SOMME DI ESPONENZIALI */
@@ -330073,6 +330227,24 @@ static void fr_upright(Rat r, Poly *num, Poly *den) {
         }
         *num = poly_mul(*num, poly_term(up)); *den = poly_mul(*den, poly_term(up));
     }
+}
+/* Il quoziente della divisione di a per d nella prima lettera y in cui il
+ * coefficiente del grado più alto di d è un numero; 0 se d è 1 o non ce n'è. */
+static Poly fr_long_quotient(Poly a, Poly d) {
+    Poly s = {0, NULL}, low[FR_DEGREE + 1], part[FR_DEGREE + 1];
+    for (int k = 0; k < d.count; k++) for (int j = 0; j < d.term[k].mono.count; j++) {
+        int y = d.term[k].mono.factor[j].atom, m = poly_split(d, y, low, FR_DEGREE), e;
+        if (m < 1 || !poly_is_constant(low[m]) || failure) continue;
+        while ((e = poly_split(a, y, part, FR_DEGREE)) >= m && !failure) {
+            Term up = {num_inv(low[m].term[0].coef), mono_atom(y, frac_int(e - m))};
+            if (e == m) up.mono = (Mono){0};
+            Poly one = poly_mul(part[e], poly_term(up));
+            s = poly_add(s, one, 0);
+            a = poly_add(a, poly_mul(one, d), 1);
+        }
+        return s;
+    }
+    return s;
 }
 /* Toglie da num e den gli esponenti negativi e i denominatori dei numeri. */
 static void fr_clear(Rat r, Poly *num, Poly *den) {
@@ -330156,9 +330328,17 @@ static void fr_tidy(const Fr *q, FrTerm *x) {
         x->c = rat_mul(x->c, rat_pow_int(fr_logged(atom), frac_num(whole)));
         x->t = rat_add(x->t, rat_mul(rat_frac(whole), rat_atom(atom)), 1);
     }
+    int pi = atom_var(VAR_PI);
+    /* Con un denominatore si toglie dal quoziente ciò che è 2 i\pi per un intero. */
+    Poly share = fr_long_quotient(x->t.num, x->t.den);
+    for (int j = 0; j < share.count; j++) {
+        Mono rest = mono_with_exponent(&share.term[j].mono, pi, frac_int(0));
+        if (frac_is_zero(share.term[j].coef.re) && frac_is_int(frac_div(share.term[j].coef.im, frac_int(2))) &&
+            frac_same(mono_exponent(&share.term[j].mono, pi), frac_int(1)) && fr_whole_mono(q, &rest))
+            x->t = rat_add(x->t, (Rat){poly_term(share.term[j]), poly_const(num_int(1))}, 1);
+    }
     if (!poly_is_one(x->t.den)) return;
     Rat t = rat_int(0);
-    int pi = atom_var(VAR_PI);
     for (int k = 0; k < x->t.num.count && !failure; k++) {
         Term one = x->t.num.term[k];
         Frac turn = one.coef.im;
@@ -330343,7 +330523,7 @@ static int fr_admits(Fr *q, int i) {
     int need = q->need;
     Rat form = q->need_form;
     const char *why = q->why;
-    q->active[0] = i; q->actives = 1; q->probing = 1; q->need = 0; q->why = NULL; q->bound = q->letters;
+    q->active[0] = i; q->actives = 1; q->probing = 1; q->need = 0; q->why = NULL; q->bound = q->fixed;
     for (int k = 0; k < q->letters && ok; k++) ok = !q->letter[k].whole || fr_near_whole(fr_atom_number(q, atom_var(FR_ATOM + k), i));
     for (int k = 0; k < q->paths && ok; k++) ok = fr_holds(q, &q->path[k], i);
     for (int k = 0; k < q->letters && ok; k++) ok = fr_truth(q, q->letter[k].when) == 1;
@@ -330370,7 +330550,12 @@ static int fr_sample_add(Fr *q, const double value[FR_LETTERS]) {
     FrSample *s = &q->sample[i];
     s->exact = 1;
     memcpy(s->value, value, sizeof s->value);
-    for (int k = 0; k < q->letters; k++) if (q->letter[k].gone) s->value[k] = fr_rat_number(q, q->at[k].value, i).re;
+    for (int k = 0; k < q->letters; k++) {
+        if (q->letter[k].gone) s->value[k] = fr_rat_number(q, q->at[k].value, i).re;
+        /* Una radice calcolata in double può mancare l'intero di poco, e
+         * allora lo zero non si riconosce più. */
+        if (q->letter[k].whole && !q->letter[k].turned && fr_near_whole(s->value[k])) s->value[k] = fr_nearest(s->value[k]);
+    }
     for (int k = 0; k < q->letters; k++) if (!fr_recognize(s->value[k], &s->exact_value[k], &s->turn[k])) s->exact = 0;
     for (int j = 0; j < q->actives; j++) {
         int same = 1;
@@ -330487,10 +330672,13 @@ static int fr_index_root(Fr *q, Rat r, int cell, Rat *root) {
     *root = rat_mul(rat_int(-1), rat_div((Rat){part[0], poly_const(num_int(1))}, (Rat){part[1], poly_const(num_int(1))}));
     return 1;
 }
+static int fr_classes(Fr *q, Rat r);
 /* I segni che r prende sugli indici interi della somma cell. In ogni campione
  * la radice sta prima degli indici, tra di essi, o dopo; se i campioni non
  * concordano su questo manca il segno che lo dice. Una radice intera sta tra
- * gli indici se dista meno di 1 dall'estremo. */
+ * gli indici se dista meno di 1 dall'estremo; se può essere intera o no, manca la
+ * classe di resto di una lettera. Se l'indice è uno solo, ed è la radice, il caso
+ * lo dice con un'uguaglianza, che permette di ricavare una lettera. */
 static int fr_index_signs(Fr *q, Rat r, int cell) {
     const FrEnd *end = q->cell[cell].end;
     int atom = atom_var(FR_DUMMY + cell), seen = 0, out[2] = {0, 0}, in[2] = {0, 0};
@@ -330515,6 +330703,11 @@ static int fr_index_signs(Fr *q, Rat r, int cell) {
         if (x > low - 1e-9 && x < high + 1e-9 && fr_near_whole(x)) seen |= FR_NULL;
     }
     for (int side = 0; side < 2; side++) if (in[side] && out[side]) { fr_ask(q, FR_SIGN_SPLIT, edge[side]); return 0; }
+    if ((seen & FR_NULL) && !step && fr_classes(q, root)) { if (q->need) return 0; seen &= ~FR_NULL; }
+    for (int side = 0; side < 2 && seen == FR_NULL && !q->probing; side++) if (!end[side].infinite) {
+        Rat gap = rat_add(root, end[side].at, 1);
+        if (gap.num.count) { fr_ask(q, FR_ZERO_SPLIT, gap); return 0; }
+    }
     return seen;
 }
 /* I segni della quantità reale r nei campioni del caso. Se r contiene la
@@ -330719,6 +330912,61 @@ static int fr_nonzero(Fr *q, Rat r) {
     fr_ask(q, FR_ZERO_SPLIT, ask);
     return 0;
 }
+/* 1 se r è un polinomio a coefficienti razionali in lettere intere: è intera o
+ * no secondo la classe di resto di una lettera, e se un coefficiente non è
+ * intero la domanda è registrata. */
+static int fr_classes(Fr *q, Rat r) {
+    if (!poly_is_one(r.den)) return 0;
+    for (int k = 0; k < r.num.count; k++) if (r.num.term[k].mono.count && !fr_whole_mono(q, &r.num.term[k].mono)) return 0;
+    for (int k = 0; k < r.num.count; k++) {
+        const Term *t = &r.num.term[k];
+        if (!t->mono.count || frac_is_int(t->coef.re)) continue;
+        q->need = FR_MOD_SPLIT;
+        q->need_letter = fr_whole_atom(q, t->mono.factor[0].atom);
+        q->need_modulus = (int)frac_den(t->coef.re);
+        break;
+    }
+    return 1;
+}
+/* r meno termini interi: è intera se e solo se lo è r. Con un denominatore si
+ * tolgono i termini interi del quoziente di fr_long_quotient(). */
+static Rat fr_fraction(const Fr *q, Rat r) {
+    Poly share = fr_long_quotient(r.num, r.den);
+    for (int k = 0; k < share.count; k++) {
+        Rat one = {poly_term(share.term[k]), poly_const(num_int(1))};
+        if (fr_is_whole(q, one)) r = rat_add(r, one, 1);
+    }
+    if (!r.num.count) return rat_int(0);
+    Rat rest = r;
+    for (int k = 0; poly_is_one(r.den) && k < r.num.count; k++) {
+        Rat one = {poly_term(r.num.term[k]), poly_const(num_int(1))};
+        if (fr_is_whole(q, one)) rest = rat_add(rest, one, 1);
+    }
+    return rest;
+}
+/* fr_integral_sign() dove r contiene l'indice della somma cell: r è intera solo
+ * dove vale uno degli interi tra i suoi estremi, e lì la somma si divide. */
+static int fr_index_integral(Fr *q, Rat r, int cell) {
+    double low = 1e18, high = -1e18;
+    const FrEnd *end = q->cell[cell].end;
+    int atom = atom_var(FR_DUMMY + cell);
+    if (end[0].infinite || end[1].infinite) { fr_stop(q, "an integrality condition on the index of a series"); return -1; }
+    for (int j = 0; j < q->actives; j++) for (int side = 0; side < 2; side++) {
+        Poly part[2];
+        int i = q->active[j];
+        if (fr_poly_uses(r.den, atom) || poly_split(r.num, atom, part, 1) != 1) { fr_stop(q, "a condition is not linear in the index of a sum"); return -1; }
+        double v = (fr_poly_number(q, part[1], i).re * fr_rat_number(q, end[side].at, i).re + fr_poly_number(q, part[0], i).re) / fr_poly_number(q, r.den, i).re;
+        low = v < low ? v : low; high = v > high ? v : high;
+    }
+    if (low < -7 || high > 7) { fr_stop(q, "a quotient takes too many integer values in a sum"); return -1; }
+    for (int c = -(int)tr_dfloor(-low + 1e-9); c <= high + 1e-9; c++) {
+        Rat d = rat_add(r, rat_int(c), 1);
+        int seen = fr_index_signs(q, d, cell);
+        if (fr_halted(q)) return -1;
+        if (seen & FR_NULL) { fr_ask(q, FR_ZERO_SPLIT, d); return -1; }
+    }
+    return 0;
+}
 /* 1 se r è intera in tutti i campioni, 0 se in nessuno, -1 altrimenti: allora
  * la domanda è registrata. Un quoziente di lettere intere per un numero passa
  * alle classi di resto di una lettera. Se r sta sempre a distanza minore di 1
@@ -330727,26 +330975,17 @@ static int fr_nonzero(Fr *q, Rat r) {
  * non intera. */
 static int fr_integral_sign(Fr *q, Rat r) {
     int yes = 0;
-    if (fr_is_whole(q, r)) return 1;
+    r = fr_fraction(q, r);
+    if (!r.num.count) return 1;
+    int cell = fr_index_of(q, r);
+    if (cell >= 0) return fr_index_integral(q, r, cell);
     for (int m = -2; m <= 2; m++) fr_probe(q, rat_add(r, rat_int(m), 1));
     for (int j = 0; j < q->actives; j++) yes += fr_near_whole(fr_rat_number(q, r, q->active[j]).re);
     if (!yes) return 0;
     if (q->probing && yes == q->actives) return 1;
-    if (fr_index_of(q, r) >= 0) { fr_stop(q, "an integrality condition on the index of a sum"); return -1; }
-    int numeric = poly_is_one(r.den), best = -1, size = INT_MAX, narrow = 1;
+    int numeric = fr_classes(q, r), best = -1, size = INT_MAX, narrow = 1;
     double only = 0;
-    for (int k = 0; k < r.num.count; k++) {
-        const Term *t = &r.num.term[k];
-        numeric = numeric && (!t->mono.count || fr_whole_mono(q, &t->mono));
-    }
-    for (int k = 0; k < r.num.count && numeric; k++) {
-        const Term *t = &r.num.term[k];
-        if (!t->mono.count || frac_is_int(t->coef.re)) continue;
-        q->need = FR_MOD_SPLIT;
-        q->need_letter = fr_whole_atom(q, t->mono.factor[0].atom);
-        q->need_modulus = (int)frac_den(t->coef.re);
-        return -1;
-    }
+    if (q->need) return -1;
     for (int j = 0; j < q->actives; j++) {
         double v = fr_rat_number(q, r, q->active[j]).re;
         if (fr_near_whole(v)) only = fr_nearest(v);
@@ -330770,14 +331009,15 @@ static int fr_integral_sign(Fr *q, Rat r) {
     q->need = FR_MULTIPLE_SPLIT; q->need_letter = best; q->need_form = r;
     return -1;
 }
-/* s = c (e^{t} \pm e^{t + ib}), con b reale, si annulla quando b/(2\pi), più
- * 1/2 con il segno +, è un intero: scrive questa quantità in *turns. */
+/* s = c (e^{t} + i^m e^{t + ib}), con b reale, si annulla quando b/(2\pi) + m/4 +
+ * 1/2 è un intero: scrive questa quantità in *turns. */
 static int fr_opposite(FrSum s, Rat *turns) {
     if (s.n != 2) return 0;
     Rat r = rat_div(s.at[1].c, s.at[0].c), t = rat_add(s.at[1].t, s.at[0].t, 1);
-    int plus = fr_same(r, rat_int(1));
-    if (fr_side(t, 0).num.count || (!plus && !fr_same(r, rat_int(-1)))) return 0;
-    *turns = rat_add(rat_div(fr_side(t, 1), rat_mul(rat_int(2), fr_pi())), rat_frac(frac_make(plus, 2)), 0);
+    int m = 0;
+    while (m < 4 && !fr_same(r, rat_pow_int(fr_i(), m))) m++;
+    if (fr_side(t, 0).num.count || m == 4) return 0;
+    *turns = rat_add(rat_div(fr_side(t, 1), rat_mul(rat_int(2), fr_pi())), rat_frac(frac_make((m + 2) % 4, 4)), 0);
     return 1;
 }
 
@@ -331076,7 +331316,7 @@ static FrValue fr_cell(Fr *q, const FrNode *n, FrEnd from, FrEnd to, Rat frequen
     q->cell[cell].end[0] = from; q->cell[cell].end[1] = to; q->cell[cell].bounded = bounded;
     FrValue f = fr_eval(q, n);
     if (!fr_halted(q)) {
-        for (int k = 0; k < f.den.n; k++) if (fr_uses(f.den.at[k].c, atom) || fr_uses(f.den.at[k].t, atom)) fr_stop(q, "the integrand is not an exponential polynomial");
+        for (int k = 0; k < f.den.n && f.num.n; k++) if (fr_uses(f.den.at[k].c, atom) || fr_uses(f.den.at[k].t, atom)) fr_stop(q, "the integrand is not an exponential polynomial");
         if (fr_halted(q)) return zero;
         FrValue r = fr_primitive(q, fr_times(q, f.num, fr_single(q, rat_int(1), rat_mul(frequency, rat_atom(atom)))), atom, q->cell[cell].end);
         return fr_halted(q) ? zero : (FrValue){r.num, f.den};
@@ -331452,7 +331692,7 @@ static FrValue fr_range(Fr *q, const FrInner *x, FrEnd from, FrEnd to, int bound
     q->cell[cell].end[0] = from; q->cell[cell].end[1] = to; q->cell[cell].bounded = bounded;
     FrValue f = fr_inner(q, x);
     if (!fr_halted(q)) {
-        for (int k = 0; k < f.den.n; k++) if (fr_uses(f.den.at[k].c, atom) || fr_uses(f.den.at[k].t, atom)) fr_stop(q, "the summand is not an exponential polynomial");
+        for (int k = 0; k < f.den.n && f.num.n; k++) if (fr_uses(f.den.at[k].c, atom) || fr_uses(f.den.at[k].t, atom)) fr_stop(q, "the summand is not an exponential polynomial");
         if (fr_halted(q)) return zero;
         FrSum plain = fr_room(f.num.n), rational = fr_room(f.num.n);
         int n;
@@ -331478,8 +331718,15 @@ static FrValue fr_range(Fr *q, const FrInner *x, FrEnd from, FrEnd to, int bound
     left = rat_add(cut, rat_int(1), 1); right = rat_add(cut, rat_int(1), 0);
     int whole = fr_is_whole(q, cut);
     if (!whole) {
-        if (!rat_number(cut, &number)) { fr_stop(q, "a sum is divided at a point that may not be an integer"); return zero; }
-        left = rat_frac(frac_floor_exact(number.re)); right = rat_add(left, rat_int(1), 0);
+        /* cut = u + c, con u intera: gli indici prima arrivano a u + \lfloor c \rfloor. */
+        number = num_int(0);
+        for (int k = 0; k < cut.num.count; k++) if (!cut.num.term[k].mono.count) number = cut.num.term[k].coef;
+        left = rat_add(cut, rat_frac(number.re), 1);
+        if (!poly_is_one(cut.den) || !fr_is_whole(q, left)) {
+            if (!fr_classes(q, cut) || !q->need) fr_stop(q, "a sum is divided at a point that may not be an integer");
+            return zero;
+        }
+        left = rat_add(left, rat_frac(frac_floor_exact(number.re)), 0); right = rat_add(left, rat_int(1), 0);
     } else {
         q->at[top].value = cut;
         total = fr_inner(q, x);
@@ -331619,6 +331866,46 @@ static FrValue fr_reciprocal(Fr *q, const FrNode *n) {
         frac_sign(n->b->value) > 0 && frac_cmp(n->b->value, frac_int(64)) <= 0) return fr_integer_power(q, fr_reciprocal(q, n->a), frac_num(n->b->value));
     return fr_invert(q, fr_eval(q, n));
 }
+/* Il coniugato di n: dentro n una funzione arbitraria usa il punto q_{F}. */
+static FrValue fr_barred(Fr *q, const FrNode *n) {
+    q->mirror = !q->mirror;
+    FrValue a = fr_eval(q, n);
+    q->mirror = !q->mirror;
+    return fr_halted(q) ? fr_plain(q, rat_int(0)) : fr_conjugate(q, a);
+}
+static FrValue fr_eval(Fr *q, const FrNode *n);
+/* 1 se n ha certamente un valore, qualunque siano le funzioni arbitrarie: un
+ * prodotto di loro valori e di coniugati, in argomenti interi. */
+static int fr_valued(Fr *q, const FrNode *n) {
+    if (n->op == FR_BAR) return fr_valued(q, n->a);
+    if (n->op == FR_MUL) return fr_valued(q, n->a) && fr_valued(q, n->b);
+    if (n->op != FR_GIVEN) return 0;
+    Rat r = fr_ratio(q, n->a);
+    return !fr_halted(q) && fr_is_whole(q, r);
+}
+/* Il prodotto dei figli di n. Un fattore nullo lo decide: se l'altro ha
+ * certamente un valore, non serve deciderne i casi. Quando li chiedono entrambi
+ * passa la domanda sull'indice con meno altri indici: F(m-k) G(k) si divide
+ * prima in k = p_G, che non dipende da m. */
+static FrValue fr_two_factors(Fr *q, const FrNode *n) {
+    const FrNode *part[2] = {n->a, n->b};
+    FrValue value[2] = {fr_plain(q, rat_int(0)), fr_plain(q, rat_int(0))}, zero = value[0];
+    struct { int need, letter, modulus, rank; Rat form; } ask[2] = {0};
+    for (int k = 0; k < 2; k++) {
+        value[k] = fr_eval(q, part[k]);
+        if (q->why || failure || (q->need && !q->givens)) return zero;
+        ask[k].need = q->need; ask[k].letter = q->need_letter; ask[k].modulus = q->need_modulus; ask[k].form = q->need_form; ask[k].rank = 100;
+        q->need = 0;
+        if (ask[k].need == FR_CUT) for (int c = ask[k].rank = 0; c < q->cells; c++) ask[k].rank += fr_uses(ask[k].form, atom_var(FR_DUMMY + c));
+        if (ask[k].need && !fr_valued(q, part[k])) { q->why = NULL; ask[k].rank = 0; }
+        if (ask[k].need && !ask[k].rank) { q->need = ask[k].need; q->need_letter = ask[k].letter; q->need_modulus = ask[k].modulus; q->need_form = ask[k].form; return zero; }
+    }
+    for (int k = 0; k < 2; k++) if (ask[k].need && !ask[!k].need && !value[!k].num.n) return zero;
+    int k = !ask[0].need || (ask[1].need && ask[1].rank < ask[0].rank);
+    if (!ask[k].need) return fr_multiply(q, value[0], value[1]);
+    q->need = ask[k].need; q->need_letter = ask[k].letter; q->need_modulus = ask[k].modulus; q->need_form = ask[k].form;
+    return zero;
+}
 /* Il valore di n nel caso in corso; se manca una risposta ritorna zero e
  * lascia la domanda aperta. */
 static FrValue fr_eval(Fr *q, const FrNode *n) {
@@ -331634,11 +331921,12 @@ static FrValue fr_eval(Fr *q, const FrNode *n) {
         if (n->name == FR_CONSTANT + 'e') return fr_exponential(q, rat_int(1));
         for (int k = q->bound - 1; k >= 0; k--) if (q->at[k].name == n->name) return fr_plain(q, q->at[k].value);
         break;
-    case FR_ADD: case FR_SUB: case FR_MUL: case FR_DIV:
+    case FR_MUL: return fr_two_factors(q, n);
+    case FR_ADD: case FR_SUB: case FR_DIV:
         a = fr_eval(q, n->a);
         b = n->op == FR_DIV ? fr_reciprocal(q, n->b) : fr_eval(q, n->b);
         if (fr_halted(q)) return zero;
-        return n->op == FR_ADD || n->op == FR_SUB ? fr_add(q, a, b, n->op == FR_SUB) : fr_multiply(q, a, b);
+        return n->op == FR_DIV ? fr_multiply(q, a, b) : fr_add(q, a, b, n->op == FR_SUB);
     case FR_NEG: return fr_multiply(q, fr_eval(q, n->a), fr_plain(q, rat_int(-1)));
     case FR_POW: {
         long long e;
@@ -331649,7 +331937,8 @@ static FrValue fr_eval(Fr *q, const FrNode *n) {
             /* |z|^{2k} = (z \bar{z})^k, anche per z complesso. */
             if (n->a->op == FR_ABS && e % 2 == 0) {
                 a = fr_eval(q, n->a->a);
-                return fr_halted(q) ? zero : fr_integer_power(q, fr_multiply(q, a, fr_conjugate(q, a)), e / 2);
+                b = fr_halted(q) ? zero : q->givens ? fr_barred(q, n->a->a) : fr_conjugate(q, a);
+                return fr_halted(q) ? zero : fr_integer_power(q, fr_multiply(q, a, b), e / 2);
             }
             a = fr_eval(q, n->a);
             return fr_halted(q) ? zero : fr_integer_power(q, a, e);
@@ -331676,7 +331965,18 @@ static FrValue fr_eval(Fr *q, const FrNode *n) {
         fr_needs(q, r, seen);
         return zero;
     }
-    case FR_BAR: a = fr_eval(q, n->a); return fr_halted(q) ? zero : fr_conjugate(q, a);
+    case FR_BAR: return fr_barred(q, n->a);
+    case FR_GIVEN: {
+        /* 1 nel punto p_{F}, o nella sua classe, e 0 altrove (620a-1). */
+        const FrNode *period = q->given[n->name].period;
+        FrNode point = {.op = FR_VAR, .name = q->given[n->name].name + (q->mirror ? FR_OTHER : FR_POINT)}, gap = {.op = FR_SUB, .a = n->a, .b = &point};
+        FrNode share = {.op = FR_DIV, .a = &gap, .b = (FrNode *)period}, same = {.op = FR_REL, .name = FR_EQ, .a = n->a, .b = &point};
+        if (period) same = (FrNode){.op = FR_WHOLE, .a = &share};
+        r = fr_ratio(q, n->a);
+        if (!fr_halted(q) && !fr_is_whole(q, r)) fr_stop(q, "the argument of an arbitrary function may not be an integer");
+        int t = fr_truth(q, &same);
+        return fr_halted(q) ? zero : fr_plain(q, rat_int(t));
+    }
     case FR_CASES: {
         const FrNode *chosen = NULL;
         for (const FrNode *row = n; row; row = row->c) {
@@ -331724,6 +332024,12 @@ static void fr_put(FrOut *o, const char *format, ...) {
 }
 /* Scrive il nome di una lettera. */
 static void fr_put_letter(FrOut *o, int name) {
+    if (name >= FR_POINT) {
+        fr_put(o, name >= FR_OTHER ? "q_{" : "p_{");
+        fr_put_letter(o, name - (name >= FR_OTHER ? FR_OTHER : FR_POINT));
+        fr_put(o, "}");
+        return;
+    }
     if (name >= FR_GREEK) fr_put(o, "%s", fr_greek[name - FR_GREEK]); else fr_put(o, "%c", name);
 }
 static void fr_put_poly(const Fr *q, FrOut *o, Poly p);
@@ -332029,6 +332335,9 @@ static int fr_solvable(Fr *q, Rat form, Rat *value) {
         if (!fr_poly_uses(num, atom) || poly_split(num, atom, part, 1) != 1) continue;
         for (int j = 0; j < q->actives; j++) good = good && !fr_point_zero(fr_poly_number(q, part[1], q->active[j]));
         int cost = part[1].count * 100 + part[1].term[0].mono.count * 10 + (q->letter[k].whole ? 1 : 0);
+        /* Una lettera intera con un coefficiente diverso da 1 e -1 darebbe un
+         * valore che non si mostra intero. */
+        if (q->letter[k].whole && (part[1].count != 1 || part[1].term[0].mono.count || !frac_same(frac_mul(part[1].term[0].coef.re, part[1].term[0].coef.re), frac_int(1)))) cost += 1000;
         if (!good || cost >= size) continue;
         best = k; size = cost;
         *value = rat_mul(rat_int(-1), rat_div((Rat){part[0], poly_const(num_int(1))}, (Rat){part[1], poly_const(num_int(1))}));
@@ -332062,7 +332371,12 @@ static int fr_split(const Fr *from, int depth) {
         if (kind != FR_MOD_SPLIT) { fr_put_rat(q, &o, fr_original(q, form)); fr_put(&o, " ;\n"); } else fr_put(&o, "%d\n", branches);
     }
     q->shared->trees = o.length;
+    int samples = *from->samples;
+    Scratch mark = scratch_mark();
     for (int branch = 0; branch < branches && ok && !failure && !q->shared->broken; branch++) {
+        /* I campioni e la memoria di un ramo chiuso non servono agli altri; in
+         * una richiesta le righe della risposta li usano ancora. */
+        if (!from->request) { *from->samples = samples; scratch_drop(mark); }
         *q = *from;
         q->need = 0; q->why = NULL; q->actives = 0;
         int atom = letter >= 0 ? atom_var(FR_ATOM + letter) : -1;
@@ -332179,7 +332493,7 @@ static int fr_case(Fr *q, int depth) {
      * date: si ricomincia finché non ne arrivano altri. */
     for (int round = 0, count = -1; round < 12 && count != q->actives && !failure; round++) {
         count = q->actives;
-        q->need = 0; q->why = NULL; q->bound = q->letters; q->cells = 0;
+        q->need = 0; q->why = NULL; q->bound = q->fixed; q->cells = 0;
         for (int k = 0; k < q->claims && !fr_halted(q); k++) {
             left[k] = fr_eval(q, q->left[k]);
             if (q->right[k]) right[k] = fr_eval(q, q->right[k]);
@@ -332319,10 +332633,11 @@ static int fr_write_answer(Fr *q) {
 /* 1 se l'enunciato contiene un operatore del capitolo: gli altri non pagano
  * nulla. */
 static int fr_ours(const char *formula) { return strlen(formula) < MAX_FORMULA && (strstr(formula, "\\int") || strstr(formula, "\\hat") || strstr(formula, "\\sum")); }
-/* Decide un enunciato, o calcola un'espressione, della famiglia. Ritorna 0,
- * senza toccare i testi del verdetto precedente se non ha trovato nulla di
- * certificato. */
-static int fr_decide(const char *formula, Verdict *verdict) {
+static int fr_decide(const char *formula, Verdict *verdict);
+/* Decide un enunciato, o calcola un'espressione, della famiglia, dopo avere
+ * diviso con resto le lettere di fr_divide() se divide lo chiede. Ritorna 0, senza
+ * toccare i testi del verdetto precedente se non ha trovato nulla di certificato. */
+static int fr_search(const char *formula, int divide, Verdict *verdict) {
     static char detail[FR_TEXT];
     size_t arena = arena_used;
     int known_atoms = atom_count, samples = 0, done = 0;
@@ -332334,13 +332649,25 @@ static int fr_decide(const char *formula, Verdict *verdict) {
     if (!q || !shared || !sample) { work_allocation_failed = 1; goto close; }
     q->p = formula; q->shared = shared; q->sample = sample; q->samples = &samples;
     shared->witness = -1;
-    if (!fr_body(q) || (fr_space(q), *q->p) || failure) goto close;
+    if (!fr_body(q) || (fr_space(q), *q->p) || !fr_points(q) || failure) goto close;
+    if (divide && !fr_divide(q)) goto close;
     for (int k = 0; k < q->letters; k++) fr_bind(q, q->letter[k].name, fr_atom(FR_ATOM + k));
+    for (int k = 0; k < q->divisions; k++) {
+        Rat by = fr_ratio(q, q->divided[k].by);
+        fr_bind(q, q->divided[k].name, rat_add(rat_mul(by, fr_atom(FR_ATOM + q->divided[k].quotient)), fr_atom(FR_ATOM + q->divided[k].rest), 0));
+    }
+    q->fixed = q->bound;
     fr_first_samples(q);
     if (!samples || failure) goto close;
     Fr *start = malloc(sizeof *start);
     if (!start) { work_allocation_failed = 1; goto close; }
     *start = *q;
+    FrOut head_lines = fr_tree_out(q);
+    for (int k = 0; k < q->divisions; k++) {
+        fr_put(&head_lines, "divide "); fr_put_letter(&head_lines, q->divided[k].name); fr_put(&head_lines, " ");
+        fr_put_rat(q, &head_lines, fr_ratio(q, q->divided[k].by)); fr_put(&head_lines, " ;\n");
+    }
+    shared->trees = head_lines.length;
     int proved = fr_case(q, 0);
     *q = *start;
     free(start);
@@ -332375,6 +332702,9 @@ static int fr_decide(const char *formula, Verdict *verdict) {
         proof_add("Write the sines and cosines as exponentials. Where the integrand is a sum of terms $c\\,x^{m} e^{z x + w}$ with $z \\neq 0$, "
                   "an antiderivative of $x^{m} e^{z x}$ is $\\sum_{j=0}^{m} (-1)^{j} \\frac{m!}{(m-j)!} \\frac{x^{m-j}}{z^{j+1}} e^{z x}$; "
                   "where $z = 0$ it is $\\frac{x^{m+1}}{m+1}$. At an infinite bound the real part of $z$ makes it vanish.\n");
+        if (q->givens) proof_add("Both sides are finite sums of the same degree, one at most, in each arbitrary function $F$ and in its conjugate, so it is enough "
+                                 "to take for $F$ the function that is $1$ at an integer $p_{F}$ and $0$ elsewhere, and for its conjugate the same with an "
+                                 "integer $q_{F}$; a function with a period takes the value $1$ on the whole class of that integer.\n");
         shared->telling = 1;
         shared->trees = 0;
         fr_case(q, 0);
@@ -332386,7 +332716,7 @@ static int fr_decide(const char *formula, Verdict *verdict) {
     /* Il controesempio trovato lungo l'albero, poi i primi campioni uno per
      * uno: un caso che l'albero non sa svolgere può essere falso in un punto
      * dove il conto riesce. */
-    for (int k = -1; k < 48 && k < samples && !done; k++) {
+    for (int k = -1; k < 48 && k < samples && !done && !divide; k++) {
         int i = k < 0 ? shared->witness : k, close;
         if (i < 0 || !sample[i].exact) continue;
         if (k >= 0) {
@@ -332394,7 +332724,7 @@ static int fr_decide(const char *formula, Verdict *verdict) {
             int differ = 0;
             q->actives = 1; q->active[0] = i; q->probing = 1;
             for (int c = 0; c < q->claims && !differ; c++) {
-                q->need = 0; q->why = NULL; q->bound = q->letters; q->cells = 0; failure = NULL;
+                q->need = 0; q->why = NULL; q->bound = q->fixed; q->cells = 0; failure = NULL;
                 a = fr_eval(q, q->left[c]);
                 b = fr_eval(q, q->right[c]);
                 differ = !fr_halted(q) && fr_difference(q, fr_add(q, a, b, 1), &close) >= 0;
@@ -332405,6 +332735,8 @@ static int fr_decide(const char *formula, Verdict *verdict) {
         if (!fr_refutes(q, formula, i, detail, sizeof detail)) continue;
         proof_reset();
         proof_add("At the indicated values the hypotheses hold, both sides are defined, and the exact integrals give two different numbers.");
+        if (q->givens) proof_add(" An arbitrary function $F$ is $1$ at $p_{F}$, or on its class if it has a period, and $0$ elsewhere, and $q_{F}$ plays the same part for "
+                                 "its conjugate: two forms that differ at a pair of points differ for some $F$ that vanishes outside them.");
         *verdict = (Verdict){.outcome = REFUTED, .method = "by integrating exponential polynomials with letters", .detail = detail,
                              .proof = proof_text, .certificate = certificate_text};
         done = 1;
@@ -332416,6 +332748,8 @@ close:
     arena_used = arena;
     return done;
 }
+/* L'ingresso: prima l'enunciato com'è, poi con le lettere divise. */
+static int fr_decide(const char *formula, Verdict *verdict) { return fr_search(formula, 0, verdict) || fr_search(formula, 1, verdict); }
 
 /* Punto d'ingresso protetto: una pila o un vettore cresciuti solo in parte
  * rendono inutilizzabile tutto il tentativo, anche se una strada interna

@@ -13687,6 +13687,30 @@ f(x) = \begin{cases} |x| & -\pi \le x \le \pi \end{cases} \implies \sum_{n=-\inf
 - Parseval's identity and the pointwise sum of a Fourier series are sums of
   this kind once `\hat{f}(n)`, or the integral of a coefficient, is computed.
 
+**Arbitrary functions on the integers.** A statement may speak of every
+function on `\mathbb{Z}` with complex values, also of one that has a period:
+
+```latex
+\forall N \in \mathbb{N}\ \forall F \colon \mathbb{Z} \to \mathbb{C}\ (\sum_{n=0}^{N-1} |\frac{1}{N} \sum_{k=0}^{N-1} F(k) e^{-\frac{2\pi i k n}{N}}|^{2} = \frac{1}{N} \sum_{k=0}^{N-1} |F(k)|^{2})
+\forall N \in \mathbb{N}\ \forall F \colon \mathbb{Z} \to \mathbb{C}\ ((\forall k \in \mathbb{Z}\ (F(k+N) = F(k))) \implies \forall m, n \in \mathbb{Z}\ (\sum_{k=0}^{N-1} F(k+m) e^{-\frac{2\pi i k n}{N}} = e^{\frac{2\pi i m n}{N}} \sum_{k=0}^{N-1} F(k) e^{-\frac{2\pi i k n}{N}}))
+```
+
+- `\forall F, G \colon \mathbb{Z} \to \mathbb{C}`. The arguments of `F` must be
+  integers for certain. The only hypothesis on `F` is a period,
+  `\forall k \in \mathbb{Z}\ (F(k+N) = F(k))`, with `N` a positive integer; the
+  periods of several functions are joined by `\land`.
+- Every sum that contains `F` must be finite, and both sides must have the same
+  degree, 0 or 1, in `F` and in its conjugate, for each function apart: `F(k)`,
+  `F(k) \overline{F(j)}`, `|z|^{2}` with `z` linear, `F(k) G(j)`. A square
+  `F(k)^{2}`, a number added to a value, or a value inside `e^{u}` is outside
+  the family.
+- Then it is enough to take for `F` the functions that are 1 at one integer
+  `p_{F}` (on its class, with a period) and 0 elsewhere, and for the conjugate an
+  integer `q_{F}` of its own: two such forms that agree there agree for every
+  function. A counterexample gives `p_{F}` and `q_{F}`.
+- With a period, an integer letter in the argument of `F` may be divided by the
+  period with remainder; the certificate says which.
+
 The engine divides the values of the letters into cases, by the sign of an
 expression, by an expression being zero, by the remainder of an integer
 letter, or by an expression being an integer, until every question has one

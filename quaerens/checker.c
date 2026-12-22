@@ -2226,7 +2226,8 @@
  *       un parametro reale e forme quadratiche con segno, 311f certificato)
  *  620. Calcolo esponenziale con parametri: integrali di polinomi
  *       esponenziali, gaussiane, somme finite, serie geometriche e razionali,
- *       casi sulle lettere, trasformate e coefficienti.
+ *       funzioni arbitrarie sugli interi, casi sulle lettere, trasformate e
+ *       coefficienti.
  *   16. main
  */
 
@@ -184137,8 +184138,8 @@ done:
  *     end
  *
  * L'ENUNCIATO. Quantificatori universali su R, Z, N, N_0 (anche privati di
- * punti) e su intervalli; ipotesi collegate da \implies; definizioni
- * f(x) = E, anche per casi; una congiunzione di catene di uguaglianze tra
+ * punti) e su intervalli, e sulle funzioni F \colon Z \to C (620h); ipotesi
+ * collegate da \implies; definizioni f(x) = E, anche per casi; una congiunzione di catene di uguaglianze tra
  * espressioni con integrali e somme, finite o infinite. Il lettore (620a) è di
  * questo capitolo.
  *
@@ -184209,6 +184210,7 @@ done:
  *       periodici, la somma su infiniti termini viene dai residui (620e-1).
  */
 
+enum { CK_FR_POINT=4096, CK_FR_OTHER=8192, CK_FR_GIVENS=6, CK_FR_ANY=1<<20 };   /* 620h */
 enum { CK_FR_PI, CK_FR_I, CK_FR_FREE };            /* indeterminate con un significato fisso */
 enum { CK_FR_POS=1, CK_FR_NONNEG, CK_FR_NONZERO, CK_FR_NOTINT };
 enum { CK_FR_FACTS=160, CK_FR_NAMES=48, CK_FR_ROWS=260, CK_FR_ITEMS=24, CK_FR_CELLS=16, CK_FR_POWERS=12, CK_FR_FRESH=2048,
@@ -184220,13 +184222,14 @@ enum {
     CK_FR_NUM, CK_FR_VAR, CK_FR_ADD, CK_FR_SUB, CK_FR_MUL, CK_FR_DIV, CK_FR_NEG, CK_FR_POW,
     CK_FR_EXP, CK_FR_SIN, CK_FR_COS, CK_FR_TAN, CK_FR_COT, CK_FR_SINH, CK_FR_COSH, CK_FR_TANH, CK_FR_COTH,
     CK_FR_LN, CK_FR_ROOT, CK_FR_ABS, CK_FR_BAR, CK_FR_INT, CK_FR_SUM, CK_FR_CASES, CK_FR_CALL, CK_FR_HAT,
-    CK_FR_INF, CK_FR_REL, CK_FR_AND, CK_FR_OR, CK_FR_WHOLE, CK_FR_BROKEN
+    CK_FR_GIVEN, CK_FR_INF, CK_FR_REL, CK_FR_AND, CK_FR_OR, CK_FR_WHOLE, CK_FR_BROKEN
 };
 enum { CK_FR_EQ, CK_FR_NE, CK_FR_LT, CK_FR_LE, CK_FR_GT, CK_FR_GE };
 
 /* Un nodo: op dice quale. name è la lettera legata di INT e SUM, la funzione
  * di CALL e HAT, il confronto di REL. a, b, c sono i figli: in INT e SUM gli
- * estremi e il corpo, in CASES il valore, la condizione e la riga seguente. */
+ * estremi e il corpo, in CASES il valore, la condizione e la riga seguente.
+ * GIVEN è il valore in a della funzione arbitraria numero name. */
 typedef struct CkFrNode {
     int op,name;
     CkNum value;
@@ -184253,11 +184256,15 @@ typedef struct { CkRat p; int rel; } CkFrFact;
 /* Una funzione definita dall'enunciato: name(var) = body. */
 typedef struct { int name,var; const CkFrNode *body; } CkFrFunction;
 
+/* Una funzione arbitraria F \colon Z \to C dell'enunciato, con il suo periodo se
+ * un'ipotesi lo dà. */
+typedef struct { int name; const CkFrNode *period; } CkFrGiven;
+
 /* Lo stato di un controllo.
  *
- * letter[]: le lettere quantificate, con domain (0 reali, 1 interi) e la
- * condizione del dominio. at[]: il valore di una lettera o di una variabile
- * legata, cercato dall'ultimo inserito. Le indeterminate da CK_FR_FREE in su
+ * letter[]: le lettere quantificate; whole dice che è intera, var è la sua
+ * indeterminata e when la condizione del dominio. at[]: il valore di una lettera
+ * o di una variabile legata, cercato dall'ultimo inserito. Le indeterminate da CK_FR_FREE in su
  * sono lettere, variabili legate (dummy) o logaritmi: whole dice che
  * l'indeterminata è intera; un logaritmo è quello del numero primo prime,
  * oppure quello di |v|, con v l'indeterminata of (anche \pi) e sign il segno di
@@ -184269,16 +184276,20 @@ typedef struct { int name,var; const CkFrNode *body; } CkFrFunction;
  * fresh: quanti indici hanno cambiato nome, da CK_FR_FRESH in su. pole[]: le
  * radici, nell'indice v, dei divisori incontrati. tail[]: le code delle serie
  * aperte.
+ * given[]: le funzioni arbitrarie. tree dice che si legge l'albero dei casi, e
+ * non più l'enunciato; mirror che si calcola sotto un coniugato (620h).
  * need: quando un valore non si può calcolare senza decidere un segno, fail
  * vale 1 e need è il polinomio; fail 2 dice che la forma non è trattata. */
 typedef struct {
     CkLaWork *work;
     CkLaSource s;
     int bars,integrals;
-    struct { int name,whole; const CkFrNode *when; } letter[CK_FR_ITEMS];
+    struct { int name,whole,var; const CkFrNode *when; } letter[CK_FR_ITEMS];
     int letters;
     CkFrFunction function[CK_FR_ITEMS];
     int functions;
+    CkFrGiven given[CK_FR_GIVENS];
+    int givens,tree,mirror;
     const CkFrNode *guard[CK_FR_ITEMS],*left[CK_FR_ITEMS],*right[CK_FR_ITEMS];
     int guards,claims;
     struct { int name; CkRat value; } at[CK_FR_NAMES];
@@ -184308,6 +184319,12 @@ static const char *const ck_fr_greek[]={"\\alpha","\\beta","\\gamma","\\delta","
 static int ck_fr_letter(CkFr *q) {
     ck_la_space(&q->s);
     const char *p=q->s.at;
+    if (q->tree && (*p=='p' || *p=='q') && p[1]=='_' && p[2]=='{') {
+        /* p_{F} e q_{F}, nell'albero dei casi: i punti di 620h. */
+        q->s.at+=3;
+        int name=ck_fr_letter(q);
+        return name && ck_la_take(&q->s,"}")?name+(*p=='p'?CK_FR_POINT:CK_FR_OTHER):0;
+    }
     if (isalpha((unsigned char)*p)) {
         if (*p=='i' || *p=='e') return 0;
         q->s.at++;
@@ -184535,6 +184552,10 @@ static CkFrNode *ck_fr_primary(CkFr *q) {
          * integrale trovi la somma (620e). */
         return ck_fr_has(q->function[k].body,CK_FR_SUM,0)?ck_fr_put(q,q->function[k].body,q->function[k].var,at):ck_fr_name(CK_FR_CALL,name,at);
     }
+    for (int k=0;k<q->givens;k++) if (q->given[k].name==name) {
+        if (!ck_fr_take(q,"(")) return ck_fr_syntax("an arbitrary function needs its argument");
+        return ck_fr_name(CK_FR_GIVEN,k,ck_fr_inside(q,")"));
+    }
     return ck_fr_name(CK_FR_VAR,name,NULL);
 }
 /* Un operando con il suo esponente. */
@@ -184718,7 +184739,27 @@ static int ck_fr_arrow_ahead(CkFr *q) {
 static int ck_fr_letter_known(const CkFr *q,int name) {
     for (int k=0;k<q->letters;k++) if (q->letter[k].name==name) return 1;
     for (int k=0;k<q->functions;k++) if (q->function[k].name==name) return 1;
+    for (int k=0;k<q->givens;k++) if (q->given[k].name==name) return 1;
     return 0;
+}
+/* L'ipotesi (\forall k \in Z (F(k + P) = F(k) \land ...)) dà a F il periodo P.
+ * Ritorna 0, senza consumare nulla, se qui comincia un'altra cosa. */
+static int ck_fr_periods(CkFr *q) {
+    CkLaSource start=q->s;
+    int k=0;
+    if (!q->givens || !ck_fr_take(q,"(") || !ck_fr_take(q,"\\forall") || !(k=ck_fr_letter(q)) || ck_fr_letter_known(q,k) ||
+        !ck_fr_take(q,"\\in") || !ck_fr_take(q,"\\mathbb{Z}") || !ck_fr_take(q,"(")) { q->s=start; return 0; }
+    do {
+        CkFrNode *a=ck_fr_sum_text(q),*b=ck_fr_take(q,"=")?ck_fr_sum_text(q):NULL,*period=NULL;
+#define CK_FR_IS(n) ((n)->op==CK_FR_VAR && (n)->name==k)
+        if (b && a->op==CK_FR_GIVEN && b->op==CK_FR_GIVEN && a->name==b->name && a->a->op==CK_FR_ADD && CK_FR_IS(b->a))
+            period=CK_FR_IS(a->a->a)?a->a->b:CK_FR_IS(a->a->b)?a->a->a:NULL;
+#undef CK_FR_IS
+        if (!period || ck_fr_has(period,CK_FR_VAR,k) || q->given[a->name].period) { ck_unsupported("a hypothesis on an arbitrary function must give its period"); return 0; }
+        q->given[a->name].period=period;
+    } while (ck_fr_take(q,"\\land"));
+    if (!ck_fr_take(q,")") || !ck_fr_take(q,")")) { ck_unsupported("a hypothesis on an arbitrary function is not closed"); return 0; }
+    return ck_status==CK_ACCEPTED;
 }
 /* Quantificatori, ipotesi, definizioni e tesi, in qualunque annidamento. Le
  * ipotesi valgono per tutte le tesi: perciò l'enunciato deve avere un solo
@@ -184738,6 +184779,15 @@ static int ck_fr_body(CkFr *q) {
                 if (!name || ck_fr_letter_known(q,name) || q->letters==CK_FR_ITEMS) { ck_unsupported("a quantified letter is reserved or repeated"); return 0; }
                 q->letter[q->letters++].name=name;
             } while (ck_fr_take(q,","));
+            if (ck_fr_take(q,"\\colon")) {
+                /* Non sono lettere: sono funzioni arbitrarie. */
+                if (!ck_fr_take(q,"\\mathbb{Z}") || !ck_fr_take(q,"\\to") || !ck_fr_take(q,"\\mathbb{C}") || q->letters-first>CK_FR_GIVENS-q->givens) {
+                    ck_unsupported("an arbitrary function goes from the integers to the complex numbers"); return 0;
+                }
+                for (int k=first;k<q->letters;k++) q->given[q->givens++]=(CkFrGiven){q->letter[k].name,NULL};
+                q->letters=first;
+                continue;
+            }
             if (!ck_fr_take(q,"\\in")) { ck_unsupported("a quantifier needs a set of numbers"); return 0; }
             CkLaSource set=q->s;
             for (int k=first;k<q->letters;k++) {
@@ -184749,6 +184799,10 @@ static int ck_fr_body(CkFr *q) {
             continue;
         }
         if (ck_fr_arrow_ahead(q)) {
+            if (ck_fr_periods(q)) {
+                if (!ck_fr_take(q,"\\implies")) { ck_unsupported("a hypothesis is not followed by an implication"); return 0; }
+                continue;
+            }
             CkLaSource keep=q->s;
             int name=ck_fr_letter(q),var=name && ck_fr_take(q,"(")?ck_fr_letter(q):0;
             if (var && ck_fr_take(q,")") && ck_fr_take(q,"=")) {
@@ -184765,10 +184819,10 @@ static int ck_fr_body(CkFr *q) {
             continue;
         }
         if (ck_la_parenthesis_length(&q->s,1) && ck_fr_is_condition(q->s.at+ck_la_parenthesis_length(&q->s,1)-1)) {
-            int before=q->guards+q->letters+q->functions;
+            int before=q->guards+q->letters+q->functions+q->givens;
             ck_fr_take(q,"(");
             if (!ck_fr_body(q) || !ck_fr_take(q,")")) { ck_unsupported("a group of the statement is not closed"); return 0; }
-            local|=q->guards+q->letters+q->functions>before;
+            local|=q->guards+q->letters+q->functions+q->givens>before;
         } else {
             CkFrNode *a=ck_fr_sum_text(q);
             int before=q->claims;
@@ -184814,6 +184868,7 @@ static int ck_fr_scopes(CkFr *q) {
     int names[CK_FR_ITEMS],ok=1;
     for (int k=0;k<q->letters;k++) ok=ok && ck_fr_scope(q,q->letter[k].when,names,0);
     for (int k=0;k<q->guards;k++) ok=ok && ck_fr_scope(q,q->guard[k],names,0);
+    for (int k=0;k<q->givens;k++) ok=ok && ck_fr_scope(q,q->given[k].period,names,0);
     for (int k=0;k<q->functions;k++) { names[0]=q->function[k].var;ok=ok && ck_fr_scope(q,q->function[k].body,names,1); }
     for (int k=0;k<q->claims;k++) ok=ok && ck_fr_scope(q,q->left[k],names,0) && ck_fr_scope(q,q->right[k],names,0);
     if (!ok) ck_unsupported("a letter of the exponential calculus source is free or bound twice");
@@ -185169,20 +185224,56 @@ static int ck_fr_certain_whole(const CkFr *q,CkRat u) {
     return whole;
 }
 static int ck_fr_nonzero(CkFr *q,CkPoly p,int depth);
+/* Il quoziente della divisione di a per d nella prima indeterminata y in cui il
+ * coefficiente del grado più alto di d è un numero; 0 se non ce n'è. Il resto,
+ * a meno d volte il quoziente, ha in y un grado più basso di d. */
+static CkPoly ck_fr_long_quotient(const CkFr *q,CkPoly a,CkPoly d) {
+    CkPoly s={0,NULL};
+    for (int y=CK_FR_FREE;y<q->used;y++) {
+        int m=ck_fr_degree(d,y);
+        CkPoly top=ck_fr_coefficient(d,y,m);
+        if (!m || ck_status!=CK_ACCEPTED || !ck_poly_is_constant(top)) continue;
+        for (int e=ck_fr_degree(a,y);e>=m && ck_status==CK_ACCEPTED;e--) {
+            CkPoly one=ck_fr_scaled(ck_fr_coefficient(a,y,e),ck_num_inv(top.term[0].coef));
+            for (int k=0;k<one.count;k++) one.term[k].e[y]=(signed char)(e-m);
+            one=ck_poly_build(one.term,one.count);
+            s=ck_poly_add(s,one,0);
+            a=ck_poly_add(a,ck_poly_mul(one,d),1);
+        }
+        return s;
+    }
+    return s;
+}
+/* u meno termini interi: il resto è intero se e solo se lo è u. Con il
+ * denominatore D si divide il numeratore per D: i termini del quoziente con
+ * coefficiente intero e indeterminate intere sono interi e si tolgono. Se D è un
+ * monomio i termini di u sono c M/D, e il quoziente si legge termine per termine. */
+static CkRat ck_fr_fraction(const CkFr *q,CkRat u) {
+    if (u.den.count>1) {
+        CkPoly s=ck_fr_long_quotient(q,u.num,u.den);
+        for (int k=0;k<s.count;k++) if (ck_num_is_int(s.term[k].coef) && ck_fr_whole_term(q,&s.term[k])) u=ck_fr_plus(u,ck_rat_poly(ck_poly_build(&s.term[k],1)),1);
+        return u;
+    }
+    CkTerm *t=ck_alloc(sizeof *t*(size_t)(u.num.count+1));
+    int n=0;
+    if (ck_status!=CK_ACCEPTED) return u;
+    for (int k=0;k<u.num.count;k++) {
+        CkTerm one=u.num.term[k];
+        int divides=1;
+        for (int v=0;v<CK_MAX_VARS;v++) { one.e[v]=(signed char)(one.e[v]-u.den.term[0].e[v]);divides=divides && one.e[v]>=0; }
+        one.coef=ck_num_mul(one.coef,ck_num_inv(u.den.term[0].coef));
+        if (!divides || !ck_num_is_int(one.coef) || !ck_fr_whole_term(q,&one)) t[n++]=u.num.term[k];
+    }
+    return ck_fr_make(ck_poly_build(t,n),u.den);
+}
 /* 1 se è certo che la frazione reale u non è mai un intero. Si tolgono i
  * monomi interi con coefficiente intero; il resto è un numero non intero,
  * oppure differisce per un intero da una quantità dichiarata non intera, oppure
  * sta tra due interi consecutivi, oppure tra k-1 e k+1 senza essere k. */
 static int ck_fr_never_whole(CkFr *q,CkRat u,int depth) {
     if (ck_poly_uses(u.num,CK_FR_I) || depth>4) return 0;
-    if (ck_poly_is_constant(u.den)) {
-        CkTerm *t=ck_alloc(sizeof *t*(size_t)(u.num.count+1));
-        int n=0;
-        if (ck_status!=CK_ACCEPTED) return 0;
-        for (int k=0;k<u.num.count;k++) if (!ck_fr_whole_term(q,&u.num.term[k]) || !ck_num_is_int(u.num.term[k].coef)) t[n++]=u.num.term[k];
-        u.num=ck_poly_build(t,n);
-        if (ck_poly_is_constant(u.num)) return u.num.count && !ck_num_is_int(u.num.term[0].coef);
-    }
+    u=ck_fr_fraction(q,u);
+    if (ck_poly_is_constant(u.den) && ck_poly_is_constant(u.num)) return u.num.count && !ck_fr_certain_whole(q,u);
     for (int k=0;k<q->facts;k++) if (q->fact[k].rel==CK_FR_NOTINT) for (int minus=0;minus<2;minus++) {
         if (ck_fr_certain_whole(q,ck_fr_plus(u,q->fact[k].p,minus))) return 1;
     }
@@ -185425,10 +185516,39 @@ static void ck_fr_canonical(CkFr *q,CkFrTerm *x) {
         x->c=k<0?ck_fr_over(x->c,power):ck_fr_times(x->c,power);
         x->t=ck_fr_plus(x->t,ck_fr_times(ck_rat_int((long long)k),ck_fr_symbol(l)),1);
     }
-    if (!x->t.num.count || !ck_poly_is_constant(x->t.den) || ck_status!=CK_ACCEPTED) return;
+    if (!x->t.num.count || ck_status!=CK_ACCEPTED) return;
     CkTerm *t=ck_alloc(sizeof *t*(size_t)x->t.num.count);
     int n=0;
     if (ck_status!=CK_ACCEPTED) return;
+    if (!ck_poly_is_constant(x->t.den)) {
+        /* Con un denominatore D di un termine solo, r i\pi M/D conta ancora modulo
+         * 2 nei termini in cui D divide M e il quoziente è intero. */
+        const CkTerm *d=x->t.den.term;
+        for (int k=0;k<x->t.num.count && x->t.den.count==1;k++) {
+            CkTerm one=x->t.num.term[k],rest=one;
+            int divides=one.e[CK_FR_PI]==1 && one.e[CK_FR_I]==1 && !d->e[CK_FR_PI] && !d->e[CK_FR_I];
+            rest.e[CK_FR_PI]=rest.e[CK_FR_I]=0;
+            for (int v=0;v<CK_MAX_VARS;v++) { rest.e[v]=(signed char)(rest.e[v]-d->e[v]);divides=divides && rest.e[v]>=0; }
+            if (divides && ck_fr_whole_term(q,&rest)) {
+                CkNum r=ck_num_mul(one.coef,ck_num_inv(d->coef));
+                r=ck_num_add(r,ck_num_mul(ck_num_int(-2),ck_num_floor(ck_num_mul(r,ck_num_make(1,2)))));
+                one.coef=ck_num_mul(r,d->coef);
+                if (ck_num_is_zero(r)) continue;
+            }
+            t[n++]=one;
+        }
+        if (x->t.den.count==1) x->t=ck_fr_make(ck_poly_build(t,n),x->t.den);
+        /* Con più termini si divide il numeratore per D: i termini 2 i\pi u del
+         * quoziente, con u intero, non contano. */
+        CkPoly s=x->t.den.count==1?(CkPoly){0,NULL}:ck_fr_long_quotient(q,x->t.num,x->t.den);
+        for (int k=0;k<s.count;k++) {
+            CkTerm rest=s.term[k];
+            int turns=rest.e[CK_FR_PI]==1 && rest.e[CK_FR_I]==1 && ck_num_is_int(ck_num_mul(rest.coef,ck_num_make(1,2)));
+            rest.e[CK_FR_PI]=rest.e[CK_FR_I]=0;
+            if (turns && ck_fr_whole_term(q,&rest)) x->t=ck_fr_plus(x->t,ck_rat_poly(ck_poly_build(&s.term[k],1)),1);
+        }
+        return;
+    }
     for (int k=0;k<x->t.num.count;k++) {
         CkTerm one=x->t.num.term[k];
         CkTerm rest=one;
@@ -185567,17 +185687,36 @@ static int ck_fr_order(CkRat a,CkRat b) {
     }
     return 0;
 }
-/* 1 se è certo che 1 + r e^t non si annulla. Con t = a + i b: se r = -1 basta
- * che a non sia zero o che b/(2 \pi) non sia mai intero; se r = 1 si toglie
- * mezzo giro; se r è reale con r^2 < 1 (o > 1) e a = 0 i moduli sono
- * diversi. */
+/* b/(2\pi) + m/4 + 1/2: intera se e solo se i^m e^{ib} = -1. */
+static CkRat ck_fr_turns(CkRat b,int m) {
+    return ck_fr_plus(ck_fr_over(b,ck_fr_times(ck_rat_int(2),ck_fr_symbol(CK_FR_PI))),ck_fr_ratio(ck_num_make((m+2)%4,4)),0);
+}
+/* Dove u può essere intera: u - k, con k il primo intero tra -7 e 7 che i fatti
+ * non escludono; u stessa se i fatti non danno un minorante; 0 se li escludono
+ * tutti. */
+static CkPoly ck_fr_candidate(CkFr *q,CkRat u) {
+    int low=-8;
+    u=ck_fr_fraction(q,u);
+    for (int k=-7;k<=7 && ck_status==CK_ACCEPTED;k++) if (ck_fr_rational_sign(q,ck_fr_plus(u,ck_rat_int(k),1))==2) low=k;
+    if (low==-8) return u.num;
+    for (int k=low+1;k<=7;k++) {
+        CkRat d=ck_fr_plus(u,ck_rat_int(k),1);
+        if (ck_fr_rational_sign(q,d)==-2) break;
+        if (!ck_fr_nonzero(q,d.num,0)) return d.num;
+    }
+    return (CkPoly){0,NULL};
+}
+/* 1 se è certo che 1 + r e^t non si annulla. Con t = a + i b: se r = i^m basta
+ * che a non sia zero o che ck_fr_turns(b,m) non sia mai intero; se r è reale con
+ * r^2 < 1 (o > 1) e a = 0 i moduli sono diversi. */
 static int ck_fr_binomial(CkFr *q,CkRat r,CkRat t) {
     CkRat a=ck_fr_side(t,0),b=ck_fr_side(t,1);
-    if (ck_fr_same(r,ck_rat_int(1)) || ck_fr_same(r,ck_rat_int(-1))) {
+    int m=0;
+    while (m<4 && !ck_fr_same(r,ck_fr_unit(m))) m++;
+    if (m<4) {
+        /* 1 + i^m e^{a+ib} = 0 se e solo se a = 0 e b + m\pi/2 = \pi + 2k\pi. */
         if (a.num.count && ck_fr_nonzero(q,a.num,0)) return 1;
-        CkRat turns=ck_fr_over(b,ck_fr_times(ck_rat_int(2),ck_fr_symbol(CK_FR_PI)));
-        if (ck_fr_same(r,ck_rat_int(1))) turns=ck_fr_plus(turns,ck_fr_ratio(ck_num_make(1,2)),1);
-        return ck_fr_never_whole(q,turns,0);
+        return ck_fr_never_whole(q,ck_fr_turns(b,m),0);
     }
     if (a.num.count || ck_poly_uses(r.num,CK_FR_I)) return 0;
     int s=ck_fr_rational_sign(q,ck_fr_plus(ck_rat_int(1),r,1)),u=ck_fr_rational_sign(q,ck_fr_plus(ck_rat_int(1),r,0));
@@ -185676,8 +185815,12 @@ static CkFrValue ck_fr_invert_sum(CkFr *q,CkFrSum s) {
             CkFrSum left;
             if (!ck_fr_chain_divide(q,s,r,t,&left)) continue;
             if (!ck_fr_binomial(q,r,t)) {
+                /* Si chiede dove e^t vale -1/r, o se r non è i^m il segno
+                 * dell'angolo. */
                 CkRat b=ck_fr_side(t,1);
-                if (!want.count) want=b.num;
+                int m=0;
+                while (m<4 && !ck_fr_same(r,ck_fr_unit(m))) m++;
+                if (!want.count) want=m==4?b.num:ck_fr_candidate(q,ck_fr_turns(b,m));
                 continue;
             }
             if (v.dens==16) { ck_fr_fail(q,"too many denominators"); return ck_fr_zero(); }
@@ -185860,9 +186003,11 @@ static int ck_fr_truth(CkFr *q,const CkFrNode *n) {
     }
     if (q->fail) return -1;
     if (n->op==CK_FR_WHOLE || n->op==CK_FR_BROKEN) {
+        u=ck_fr_fraction(q,u);
         if (ck_fr_certain_whole(q,u)) return n->op==CK_FR_WHOLE;
         if (ck_fr_never_whole(q,u,0)) return n->op==CK_FR_BROKEN;
-        ck_fr_fail(q,"an integrality condition is not decided");
+        CkPoly d=ck_fr_candidate(q,u);
+        if (d.count) ck_fr_wants(q,d); else ck_fr_fail(q,"an integrality condition is not decided");
         return -1;
     }
     if (n->name==CK_FR_EQ || n->name==CK_FR_NE) {
@@ -186505,7 +186650,7 @@ static CkFrValue ck_fr_run(CkFr *q,const CkFrInner *x,int v,CkFrEnd from,CkFrEnd
     if (!q->fail && x->name && (from.infinite || to.infinite)) ck_fr_dominated(q,x,v,end);
     q->facts=mark;
     if (!q->fail) {
-        for (int j=0;j<f.dens;j++) for (int m=0;m<f.den[j].n;m++)
+        for (int j=0;j<f.dens && f.num.n;j++) for (int m=0;m<f.den[j].n;m++)
             if (ck_fr_depends(f.den[j].at[m].c,v) || ck_fr_depends(f.den[j].at[m].t,v)) ck_fr_fail(q,"the summand is not an exponential polynomial");
         CkFrSum plain=ck_fr_room(f.num.n),rational=ck_fr_room(f.num.n);
         int n;
@@ -186531,8 +186676,13 @@ static CkFrValue ck_fr_run(CkFr *q,const CkFrInner *x,int v,CkFrEnd from,CkFrEnd
     CkRat cut=ck_fr_make(ck_fr_scaled(ck_fr_coefficient(need,v,0),ck_num_int(-1)),a),left=ck_fr_plus(cut,one,1),right=ck_fr_plus(cut,one,0);
     CkNum c;
     int whole=ck_fr_certain_whole(q,cut);
-    if (!whole && ck_rat_number(cut,&c)) { left=ck_fr_ratio(ck_num_floor(c));right=ck_fr_plus(left,one,0); }
-    else if (!whole) { ck_fr_fail(q,"a sum is divided at a point that may not be an integer"); return ck_fr_zero(); }
+    if (!whole) {
+        /* cut = u + c con u intera: prima di cut ci sono gli indici fino a
+         * u + \lfloor c \rfloor. */
+        CkRat rest=ck_fr_fraction(q,cut);
+        if (!ck_rat_number(rest,&c)) { ck_fr_fail(q,"a sum is divided at a point that may not be an integer"); return ck_fr_zero(); }
+        left=ck_fr_plus(ck_fr_plus(cut,rest,1),ck_fr_ratio(ck_num_floor(c)),0);right=ck_fr_plus(left,one,0);
+    }
     CkFrValue total=ck_fr_zero();
     if (whole) {
         q->at[top].value=cut;
@@ -186678,6 +186828,14 @@ static CkFrValue ck_fr_wave(CkFr *q,int op,CkRat u) {
     if (op==CK_FR_SIN) half=ck_fr_over(half,ck_fr_symbol(CK_FR_I));
     return ck_fr_of_sum(ck_fr_sum_add(q,ck_fr_single(q,half,t),ck_fr_single(q,half,ck_fr_times(t,ck_rat_int(-1))),odd));
 }
+/* Il coniugato di n. Dentro n una funzione arbitraria prende il suo secondo
+ * punto (620h). */
+static CkFrValue ck_fr_barred(CkFr *q,const CkFrNode *n) {
+    q->mirror=!q->mirror;
+    CkFrValue a=ck_fr_eval(q,n);
+    q->mirror=!q->mirror;
+    return q->fail?ck_fr_zero():ck_fr_conjugate(q,a);
+}
 /* 1/n: di un prodotto e di una potenza si invertono i fattori, uno alla volta,
  * perché un divisore di una serie mostri le sue radici. */
 static CkFrValue ck_fr_reciprocal(CkFr *q,const CkFrNode *n) {
@@ -186695,6 +186853,47 @@ static CkFrValue ck_fr_reciprocal(CkFr *q,const CkFrNode *n) {
     a=ck_fr_eval(q,n);
     return q->fail?ck_fr_zero():ck_fr_invert(q,a);
 }
+/* 1 se n ha certamente un valore, qualunque siano le funzioni arbitrarie: un
+ * prodotto di loro valori e di coniugati, in argomenti interi. Lascia q->fail
+ * com'era: dice solo se n si può non decidere. */
+static int ck_fr_valued(CkFr *q,const CkFrNode *n) {
+    if (n->op==CK_FR_BAR) return ck_fr_valued(q,n->a);
+    if (n->op==CK_FR_MUL) return ck_fr_valued(q,n->a) && ck_fr_valued(q,n->b);
+    if (n->op!=CK_FR_GIVEN) return 0;
+    int fail=q->fail;
+    CkPoly need=q->need;
+    const char *why=q->why;
+    q->fail=0;
+    CkRat r=ck_fr_ratio_of(q,n->a);
+    int whole=!q->fail && ck_fr_certain_whole(q,r);
+    q->fail=fail;q->need=need;q->why=why;
+    return whole;
+}
+/* Il prodotto dei figli di n. Se un fattore è zero e l'altro ha certamente un
+ * valore (ck_fr_valued()), il prodotto è zero qualunque sia l'altro, e i
+ * casi da cui l'altro dipende non servono. Se entrambi chiedono un caso resta
+ * la domanda che contiene un indice e meno altri indici: decide solo quale
+ * divisione si tenta prima, non che cosa si accetta. */
+static CkFrValue ck_fr_two_factors(CkFr *q,const CkFrNode *n) {
+    const CkFrNode *part[2]={n->a,n->b};
+    CkFrValue value[2],zero=ck_fr_zero();
+    CkPoly need[2]={{0,NULL},{0,NULL}};
+    int asks[2],rank[2]={100,100};
+    for (int k=0;k<2;k++) {
+        value[k]=ck_fr_eval(q,part[k]);
+        asks[k]=q->fail;need[k]=q->need;
+        if (!q->fail) continue;
+        if (q->fail!=1 || !ck_fr_valued(q,part[k])) return zero;
+        int indices=0;
+        for (int v=CK_FR_FREE;v<q->used;v++) indices+=q->var[v].dummy==1 && ck_poly_uses(need[k],v);
+        if (indices) rank[k]=indices;
+        q->fail=0;
+    }
+    for (int k=0;k<2;k++) if (asks[k] && !asks[!k] && !value[!k].num.n) return zero;
+    if (!asks[0] && !asks[1]) return ck_fr_mul(q,value[0],value[1]);
+    ck_fr_wants(q,need[!asks[0] || (asks[1] && rank[1]<rank[0])]);
+    return zero;
+}
 /* Il valore di n nel caso in corso; fallisce se qualcosa non è definito o non
  * si dimostra. */
 static CkFrValue ck_fr_eval(CkFr *q,const CkFrNode *n) {
@@ -186709,11 +186908,12 @@ static CkFrValue ck_fr_eval(CkFr *q,const CkFrNode *n) {
         if (ck_fr_constant_name(n,'e')) return ck_fr_exp(q,ck_rat_int(1));
         for (int k=q->bound-1;k>=0;k--) if (q->at[k].name==n->name) return ck_fr_plain(q,q->at[k].value);
         break;
-    case CK_FR_ADD: case CK_FR_SUB: case CK_FR_MUL: case CK_FR_DIV:
+    case CK_FR_MUL: return ck_fr_two_factors(q,n);
+    case CK_FR_ADD: case CK_FR_SUB: case CK_FR_DIV:
         a=ck_fr_eval(q,n->a);
         b=q->fail?zero:n->op==CK_FR_DIV?ck_fr_reciprocal(q,n->b):ck_fr_eval(q,n->b);
         if (q->fail) return zero;
-        return n->op==CK_FR_ADD || n->op==CK_FR_SUB?ck_fr_add(q,a,b,n->op==CK_FR_SUB):ck_fr_mul(q,a,b);
+        return n->op==CK_FR_DIV?ck_fr_mul(q,a,b):ck_fr_add(q,a,b,n->op==CK_FR_SUB);
     case CK_FR_NEG:
         a=ck_fr_eval(q,n->a);
         return q->fail?zero:ck_fr_mul(q,a,ck_fr_plain(q,ck_rat_int(-1)));
@@ -186727,8 +186927,9 @@ static CkFrValue ck_fr_eval(CkFr *q,const CkFrNode *n) {
             /* |z|^2 = z per il coniugato di z. */
             if (n->a->op==CK_FR_ABS && !(top&1)) {
                 a=ck_fr_eval(q,n->a->a);
+                b=q->givens?ck_fr_barred(q,n->a->a):ck_fr_conjugate(q,a);
                 if (q->fail) return zero;
-                a=ck_fr_mul(q,a,ck_fr_conjugate(q,a));
+                a=ck_fr_mul(q,a,b);
                 return ck_fr_power_of(q,a,(long long)(top/2));
             }
             a=ck_fr_eval(q,n->a);
@@ -186755,7 +186956,18 @@ static CkFrValue ck_fr_eval(CkFr *q,const CkFrNode *n) {
         if (!s) ck_fr_wants(q,r.num);
         return q->fail?zero:ck_fr_plain(q,s>0?r:ck_fr_times(r,ck_rat_int(-1)));
     }
-    case CK_FR_BAR: a=ck_fr_eval(q,n->a); return q->fail?zero:ck_fr_conjugate(q,a);
+    case CK_FR_BAR: return ck_fr_barred(q,n->a);
+    case CK_FR_GIVEN: {
+        /* La massa nel punto p_F, o nella sua classe (620h). */
+        const CkFrGiven *g=&q->given[n->name];
+        CkFrNode point={.op=CK_FR_VAR,.name=g->name+(q->mirror?CK_FR_OTHER:CK_FR_POINT)},gap={.op=CK_FR_SUB,.a=n->a,.b=&point};
+        CkFrNode share={.op=CK_FR_DIV,.a=&gap,.b=(CkFrNode *)g->period},same={.op=CK_FR_REL,.name=CK_FR_EQ,.a=n->a,.b=&point};
+        if (g->period) same=(CkFrNode){.op=CK_FR_WHOLE,.a=&share};
+        r=ck_fr_ratio_of(q,n->a);
+        if (!q->fail && !ck_fr_certain_whole(q,r)) ck_fr_fail(q,"the argument of an arbitrary function may not be an integer");
+        int t=ck_fr_truth(q,&same);
+        return q->fail?zero:ck_fr_plain(q,ck_rat_int(t));
+    }
     case CK_FR_CASES: return ck_fr_by_cases(q,n);
     case CK_FR_CALL:
         r=ck_fr_ratio_of(q,n->a);
@@ -187007,6 +187219,10 @@ static int ck_fr_empty(CkFr *q) {
         const CkFrFact *f=&q->fact[k];
         if (f->rel==CK_FR_NONZERO && !f->p.num.count) return 1;
         if (f->rel==CK_FR_NOTINT && ck_fr_certain_whole(q,f->p)) return 1;
+        if (f->rel!=CK_FR_NONZERO || ck_poly_uses(f->p.num,CK_FR_I)) continue;
+        /* p <> 0 contraddice p >= 0 insieme a -p >= 0. */
+        CkPoly p=f->p.num,minus=ck_fr_scaled(p,ck_num_int(-1));
+        if (ck_fr_follows(q,&p,0) && ck_fr_follows(q,&minus,0)) return 1;
     }
     return ck_fr_follows(q,NULL,0);
 }
@@ -187093,7 +187309,7 @@ static int ck_fr_tree(CkFr *q,int depth) {
     CkFr *keep=malloc(sizeof *keep);
     if (!keep) { ck_unsupported("not enough memory available for the certificate"); return 0; }
     int letter=kind==2?-1:ck_fr_named(q),ok=letter>=0 || kind==2,branches=2;
-    int v=CK_FR_FREE+letter;
+    int v=letter<0?-1:q->letter[letter].var;
     CkRat form=ck_rat_int(0);
     long long modulus=0;
     if (kind==3) { ok=ok && ck_tr_ll(&modulus,2,64) && q->letter[letter].whole;branches=(int)modulus; }
@@ -187133,7 +187349,151 @@ static int ck_fr_tree(CkFr *q,int depth) {
     free(keep);
     return ok;
 }
-/* 620h. IL PUNTO CHE CONFUTA E L'INGRESSO */
+/* 620h. LE FUNZIONI ARBITRARIE SUGLI INTERI
+ *
+ * La formula di inversione sul gruppo Z(N), quella di Parseval, la convoluzione
+ * parlano di ogni funzione F. Si riducono a un enunciato senza funzioni.
+ *
+ * Fissate le lettere, ogni membro è una combinazione finita di valori di F: le
+ * somme che contengono F sono finite. Se è di primo grado,
+ *
+ *     L(F) = \sum_x c_x F(x),    c_x = L(\delta_x),
+ *
+ * con \delta_x la funzione che vale 1 in x e 0 altrove; perciò L(F) = R(F) per
+ * ogni F se e solo se L(\delta_p) = R(\delta_p) per ogni intero p. Se una formula
+ * contiene F e \bar F, ciascuna una volta sola in ogni prodotto, è
+ * L(F) = B(F, F) con B(F, G) lineare in F e nel coniugato di G, e
+ *
+ *     4 B(F, G) = \sum_{k=0}^{3} i^k B(F + i^k G, F + i^k G):
+ *
+ * se due forme coincidono sulle coppie (F, F) coincidono sempre, e basta
+ * confrontarle in (\delta_p, \delta_q) per tutti i p e q; se lì differiscono,
+ * differiscono anche in qualche F = \delta_p + \omega \delta_q. Lo stesso vale con
+ * più funzioni, una alla volta. Le quantità in cui F non compare, che dicono se
+ * un'espressione è definita, non cambiano.
+ *
+ * Se F ha periodo P > 0, e solo allora, i valori sono quelli in 0, ..., P-1: al
+ * posto di \delta_p c'è la funzione che vale 1 negli x con (x - p)/P intero, e
+ * bastano i p tra 0 e P-1.
+ *
+ * Quindi F(x) si calcola come 1 dove x = p_{F}, o dove (x - p_{F})/P è intero, e 0
+ * altrove; sotto un coniugato il punto è q_{F}. p_{F} e q_{F} sono lettere intere
+ * come le altre, che l'albero dei casi può nominare. ck_fr_linear() controlla
+ * che i due membri siano dello stesso grado, al più 1 in ogni F e in ogni
+ * \bar F. */
+
+/* 1 se il valore di n dipende da una funzione arbitraria. */
+static int ck_fr_loose(const CkFr *q,const CkFrNode *n) {
+    if (!n) return 0;
+    if (n->op==CK_FR_GIVEN) return 1;
+    if (n->op==CK_FR_CALL || n->op==CK_FR_HAT)
+        for (int k=0;k<q->functions;k++) if (q->function[k].name==n->name && ck_fr_loose(q,q->function[k].body)) return 1;
+    return ck_fr_loose(q,n->a) || ck_fr_loose(q,n->b) || ck_fr_loose(q,n->c);
+}
+/* Il grado di n: il bit 2k per la funzione k, il bit 2k+1 per il suo
+ * coniugato; mirror scambia i due. CK_FR_ANY è lo zero, che è di ogni grado; -1
+ * dice che n non è una somma di termini dello stesso grado, al più 1 in ciascuna,
+ * o che ha infiniti termini. */
+static int ck_fr_linear(const CkFr *q,const CkFrNode *n,int mirror) {
+    int a,b;
+    if (!ck_fr_loose(q,n)) return n->op==CK_FR_NUM && ck_num_is_zero(n->value)?CK_FR_ANY:0;
+    switch (n->op) {
+    case CK_FR_GIVEN: return ck_fr_loose(q,n->a)?-1:1<<(2*n->name+mirror);
+    case CK_FR_NEG: return ck_fr_linear(q,n->a,mirror);
+    case CK_FR_BAR: return ck_fr_linear(q,n->a,!mirror);
+    case CK_FR_DIV: return ck_fr_loose(q,n->b)?-1:ck_fr_linear(q,n->a,mirror);
+    case CK_FR_ADD: case CK_FR_SUB:
+        a=ck_fr_linear(q,n->a,mirror);b=ck_fr_linear(q,n->b,mirror);
+        return a==CK_FR_ANY?b:b==CK_FR_ANY || a==b?a:-1;
+    case CK_FR_MUL: case CK_FR_POW:
+        if (n->op==CK_FR_POW && (n->a->op!=CK_FR_ABS || n->b->op!=CK_FR_NUM || ck_num_cmp(n->b->value,ck_num_int(2)))) return -1;
+        a=ck_fr_linear(q,n->op==CK_FR_POW?n->a->a:n->a,mirror);
+        b=n->op==CK_FR_POW?ck_fr_linear(q,n->a->a,!mirror):ck_fr_linear(q,n->b,mirror);
+        if (a<0 || b<0) return -1;
+        return a==CK_FR_ANY || b==CK_FR_ANY?CK_FR_ANY:a&b?-1:a|b;
+    case CK_FR_INT: case CK_FR_SUM:
+        if (ck_fr_loose(q,n->a) || ck_fr_loose(q,n->b) || ck_fr_has(n->a,CK_FR_INF,0) || ck_fr_has(n->b,CK_FR_INF,0)) return -1;
+        return ck_fr_linear(q,n->c,mirror);
+    case CK_FR_CASES:
+        a=CK_FR_ANY;
+        for (const CkFrNode *row=n;row && a>=0;row=row->c) {
+            b=ck_fr_loose(q,row->b)?-1:ck_fr_linear(q,row->a,mirror);
+            a=a==CK_FR_ANY?b:b==CK_FR_ANY || a==b?a:-1;
+        }
+        return a;
+    case CK_FR_CALL:
+        for (int k=0;k<q->functions;k++) if (q->function[k].name==n->name) return ck_fr_loose(q,n->a)?-1:ck_fr_linear(q,q->function[k].body,mirror);
+        return -1;
+    default: return -1;
+    }
+}
+/* Aggiunge una lettera intera, con la condizione when. */
+static void ck_fr_letter_add(CkFr *q,int name,const CkFrNode *when) {
+    q->var[q->used].whole=1;
+    q->letter[q->letters].name=name;q->letter[q->letters].whole=1;q->letter[q->letters].var=q->used;
+    q->letter[q->letters++].when=when;
+    ck_fr_bind(q,name,ck_fr_symbol(q->used++));
+}
+/* Controlla che l'enunciato sia lineare nelle sue funzioni arbitrarie e che i
+ * periodi siano interi positivi, prima di avere aggiunto le lettere p_{F} e
+ * q_{F}: i loro domini non devono servire a dimostrarlo. */
+static int ck_fr_points(CkFr *q) {
+    int used=0,loose=0;
+    q->tree=1;
+    if (!q->givens) return 1;
+    for (int k=0;k<q->letters;k++) loose|=ck_fr_loose(q,q->letter[k].when);
+    for (int k=0;k<q->guards;k++) loose|=ck_fr_loose(q,q->guard[k]);
+    for (int k=0;k<q->givens;k++) loose|=ck_fr_loose(q,q->given[k].period);
+    if (loose) { ck_unsupported("a hypothesis on an arbitrary function must give its period"); return 0; }
+    for (int k=0;k<q->claims;k++) {
+        int a=ck_fr_linear(q,q->left[k],0),b=ck_fr_linear(q,q->right[k],0);
+        if (a<0 || b<0 || (a!=b && a!=CK_FR_ANY && b!=CK_FR_ANY)) { ck_unsupported("the two sides are not of the same degree, one at most, in an arbitrary function"); return 0; }
+        used|=a|b;
+    }
+    ck_fr_case(q);
+    for (int k=0;k<q->givens;k++) if (q->given[k].period) {
+        CkRat period=ck_fr_ratio_of(q,q->given[k].period);
+        if (q->fail || !ck_fr_certain_whole(q,period) || ck_fr_rational_sign(q,period)!=2) { ck_unsupported("the period of a function must be a positive integer"); return 0; }
+    }
+    for (int k=0;k<2*q->givens;k++) if (used>>k&1) {
+        const CkFrGiven *g=&q->given[k/2];
+        if (q->letters==CK_FR_ITEMS || q->used==CK_MAX_VARS) { ck_unsupported("too many letters"); return 0; }
+        CkFrNode *point=ck_fr_name(CK_FR_VAR,g->name+(k&1?CK_FR_OTHER:CK_FR_POINT),NULL),*when=ck_fr_number(ck_num_int(1));
+        if (g->period) {
+            CkFrNode *low=ck_fr_node(CK_FR_REL,point,ck_fr_number(ck_num_int(0))),*high=ck_fr_node(CK_FR_REL,point,(CkFrNode *)g->period);
+            low->name=CK_FR_GE;high->name=CK_FR_LT;
+            when=ck_fr_node(CK_FR_AND,low,high);
+        }
+        ck_fr_letter_add(q,point->name,when);
+    }
+    return ck_status==CK_ACCEPTED;
+}
+/* Le righe "divide m u ;" che precedono l'albero. Se u è un intero positivo, ogni
+ * intero m si scrive in un modo solo come u q_{m} + p_{m}, con q_{m} e p_{m}
+ * interi e 0 <= p_{m} < u: l'enunciato per ogni m equivale a quello per ogni
+ * q_{m} e p_{m}, che prendono il suo posto. */
+static int ck_fr_divide(CkFr *q) {
+    while (ck_status==CK_ACCEPTED && ck_word("divide")) {
+        int k=ck_fr_named(q);
+        CkRat by=k<0?ck_rat_int(0):ck_fr_written(q,1);
+        if (ck_status!=CK_ACCEPTED || !ck_tr_line()) { ck_reject("a malformed division of a letter"); return 0; }
+        int v=q->letter[k].var,name=q->letter[k].name;
+        if (!q->letter[k].whole || name>=CK_FR_POINT || !ck_fr_certain_whole(q,by) || ck_poly_uses(by.num,v) || ck_fr_rational_sign(q,by)!=2) {
+            ck_reject("a letter is not divided by a positive integer"); return 0;
+        }
+        if (q->letters==CK_FR_ITEMS || q->used==CK_MAX_VARS || q->branches+2>CK_FR_ITEMS) { ck_unsupported("too many letters"); return 0; }
+        q->letter[k].name=name+CK_FR_OTHER;
+        ck_fr_letter_add(q,name+CK_FR_POINT,ck_fr_number(ck_num_int(1)));
+        CkRat rest=ck_fr_symbol(q->letter[q->letters-1].var);
+        if (!ck_fr_rename(q,v,ck_fr_plus(ck_fr_times(by,ck_fr_symbol(v)),rest,0))) return 0;
+        ck_fr_bind(q,name+CK_FR_OTHER,ck_fr_symbol(v));
+        q->branch[q->branches++]=(CkFrFact){rest,CK_FR_NONNEG};
+        q->branch[q->branches++]=(CkFrFact){ck_fr_plus(by,rest,1),CK_FR_POS};
+    }
+    return ck_status==CK_ACCEPTED;
+}
+
+/* 620i. IL PUNTO CHE CONFUTA E L'INGRESSO */
 
 /* Con le lettere fissate le ipotesi si valutano; nessuna può restare
  * indecisa. */
@@ -187149,7 +187509,7 @@ static int ck_fr_point(CkFr *q) {
             ck_reject("a value of the counterexample is malformed or outside its set"); return 0;
         }
         given[k]=1;
-        ck_fr_substitute(q,CK_FR_FREE+k,value);
+        ck_fr_substitute(q,q->letter[k].var,value);
     }
     for (int k=0;k<q->letters;k++) if (!given[k]) { ck_reject("the counterexample does not give every letter"); return 0; }
     if (!ck_word("leaf") || !ck_tr_line()) { ck_reject("a malformed counterexample"); return 0; }
@@ -187190,9 +187550,10 @@ static CkAnswer ck_exponential_calculus(const char **text,const char **why,long 
     ck_expect_theorem(expected,source,truth?"true":"false");
     for (int k=0;k<q->letters;k++) {
         q->var[q->used].whole=q->letter[k].whole;
+        q->letter[k].var=q->used;
         ck_fr_bind(q,q->letter[k].name,ck_fr_symbol(q->used++));
     }
-    ok=(truth?ck_fr_tree(q,0):ck_fr_point(q)) && ck_word("end") && ck_tr_line() && ck_status==CK_ACCEPTED;
+    ok=ck_fr_points(q) && (truth?ck_fr_divide(q) && ck_fr_tree(q,q->branches):ck_fr_point(q)) && ck_word("end") && ck_tr_line() && ck_status==CK_ACCEPTED;
 done:
     if (!ok && ck_status==CK_ACCEPTED) ck_reject("the exponential calculus certificate is malformed");
     free(source);free(q);

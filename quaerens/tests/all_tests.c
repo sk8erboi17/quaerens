@@ -783,6 +783,7 @@
  *       24f.6 test_exponential_sums_fr
  *       24f.7 test_rational_series_fr
  *       24f.8 test_gaussian_integrals_fr
+ *       24f.9 test_arbitrary_functions_fr
  *   25. Il verificatore da solo
  *       25.146 test_polynomial_operation_certificates
  *       25.146a test_dynamic_polynomial_certificates
@@ -1102,6 +1103,7 @@
  *       25.911 test_exponential_sum_certificates_fr
  *       25.912 test_rational_series_certificates_fr
  *       25.913 test_gaussian_integral_certificates_fr
+ *       25.914 test_arbitrary_function_certificates_fr
  *   31. Equazioni differenziali
  *       31.1 test_ode_book_first_order
  *       31.2 test_ode_book_constant_coefficients
@@ -61489,6 +61491,23 @@ static int test_gaussian_integrals_fr(void) {
     passed = exponential_check_refuted_fr("tests/fourier/false_gaussian_integrals_fr.tex") && passed;
     passed = fourier_check_requests("tests/fourier/gaussian_integrals_requests_fr.tex", 2) && passed;
     passed = check_none_proved("tests/fourier/gaussian_integrals_limits_fr.tex") && passed;
+    return check_result(unjustified_steps == 0, "every value passed its independent check") && passed ? 0 : 1;
+}
+
+/* -----------------------------------------------------------------------------
+ * 24f.9 test_arbitrary_functions_fr
+ * -----------------------------------------------------------------------------
+ *
+ * Enunciati su ogni funzione F \colon Z \to C dentro somme finite (capitolo 620
+ * di main.c): inversione, Parseval e convoluzione su Z(N), i coefficienti di un
+ * polinomio trigonometrico.
+ */
+static int test_arbitrary_functions_fr(void) {
+    engine_init();
+    int passed = fourier_check_certified("tests/fourier/book_arbitrary_functions_fr.tex", 8);
+    passed = fourier_check_certified("tests/fourier/arbitrary_functions_engine_fr.tex", 6) && passed;
+    passed = exponential_check_refuted_fr("tests/fourier/false_arbitrary_functions_fr.tex") && passed;
+    passed = check_none_proved("tests/fourier/arbitrary_functions_limits_fr.tex") && passed;
     return check_result(unjustified_steps == 0, "every value passed its independent check") && passed ? 0 : 1;
 }
 
@@ -154500,6 +154519,126 @@ static int test_gaussian_integral_certificates_fr(void) {
          "\\forall a \\in \\mathbb{R}\\ (a \\neq 0 \\implies \\int_{-\\infty}^{\\infty} e^{-a^{2} x^{2}} \\, dx = \\frac{\\sqrt{\\pi}}{a})"},
         {0,"the logarithm of a square plus one","true","zero a a - \\ln(b^{2} + 1) ;\nmod b 2\nleaf\nleaf\nleaf\n",
          "\\forall a \\in \\mathbb{R}\\ \\forall b \\in \\mathbb{Z}\\ (\\begin{cases} 0 & a \\neq \\ln(b^{2} + 1) \\lor \\frac{b}{2} \\notin \\mathbb{Z} \\\\ a - \\ln(\\frac{b^{2}}{4} + 1) & a = \\ln(b^{2} + 1) \\land \\frac{b}{2} \\in \\mathbb{Z} \\end{cases} = 0)"}
+    };
+    return exponential_certificates_fr(cases, sizeof cases / sizeof *cases) ? 0 : 1;
+}
+
+/* -----------------------------------------------------------------------------
+ * 25.914 test_arbitrary_function_certificates_fr
+ * -----------------------------------------------------------------------------
+ *
+ * Le funzioni arbitrarie del 620h di checker.c. I certificati da rifiutare
+ * trattano come lineare una forma che non lo è, usano una serie, un argomento o
+ * un periodo che può non essere un intero positivo, confondono il punto di F con
+ * quello del coniugato, o dividono con resto per ciò che può non essere un
+ * intero positivo.
+ */
+static int test_arbitrary_function_certificates_fr(void) {
+    static const ExponentialCertificateFr cases[] = {
+        {1,"the inversion formula at every point mass","true","sign 1 + p_{F} ;\nsign N - p_{F} ;\nzero p_{F} p_{F} ;\nzero N -1 + N ;\nzero k k ;\nleaf\nleaf\nzero k k ;\nleaf\nleaf\nzero N -1 + N - p_{F} ;\nzero k k - p_{F} ;\nleaf\nleaf\nzero k k - p_{F} ;\nleaf\nleaf\nleaf\nleaf\n",
+         "\\forall N \\in \\mathbb{N}\\ \\forall F \\colon \\mathbb{Z} \\to \\mathbb{C}\\ \\forall k \\in \\mathbb{Z}\\ (0 \\le k < N \\implies \\sum_{n=0}^{N-1} (\\frac{1}{N} \\sum_{j=0}^{N-1} F(j) e^{-\\frac{2\\pi i j n}{N}}) e^{\\frac{2\\pi i n k}{N}} = F(k))"},
+        {1,"a sum read in the opposite order","true","sign 1 + p_{F} ;\nsign N - p_{F} ;\nzero p_{F} p_{F} ;\nzero N -1 + N ;\nleaf\nleaf\nzero N -1 + N - p_{F} ;\nleaf\nleaf\nleaf\nleaf\n",
+         "\\forall N \\in \\mathbb{N}\\ \\forall F \\colon \\mathbb{Z} \\to \\mathbb{C}\\ (\\sum_{k=0}^{N-1} F(k) = \\sum_{k=0}^{N-1} F(N-1-k))"},
+        {1,"the coefficients of a trigonometric polynomial","true","sign 1 + M + p_{a} ;\nsign 1 + M - p_{a} ;\nzero n -n + p_{a} ;\nzero M M + p_{a} ;\nleaf\nzero M M - p_{a} ;\nleaf\nleaf\nzero M M + p_{a} ;\nleaf\nzero M M - p_{a} ;\nleaf\nleaf\nleaf\nleaf\n",
+         "\\forall M \\in \\mathbb{N}\\ \\forall a \\colon \\mathbb{Z} \\to \\mathbb{C}\\ \\forall n \\in \\mathbb{Z}\\ (-M \\le n \\le M \\implies \\frac{1}{2\\pi} \\int_{-\\pi}^{\\pi} \\sum_{k=-M}^{M} a(k) e^{i k x} e^{-i n x}\\,dx = a(n))"},
+        {1,"a translation, with the division of the shift by the period","true","divide m N ;\nsign 1 + p_{F} - p_{m} ;\nzero p_{F} p_{F} - p_{m} ;\nzero N -1 + N ;\nleaf\nzero p_{m} p_{m} ;\nleaf\nzero N -1 + N - p_{m} ;\nleaf\nleaf\nzero N -1 + N - p_{F} + p_{m} ;\nzero p_{m} -p_{m} ;\nleaf\nleaf\nzero N -1 + N - p_{F} ;\nleaf\nleaf\nzero p_{F} -1 - p_{F} + p_{m} ;\nzero p_{m} -1 + p_{m} ;\nleaf\nleaf\nzero p_{F} p_{F} ;\nleaf\nleaf\n",
+         "\\forall N \\in \\mathbb{N}\\ \\forall F \\colon \\mathbb{Z} \\to \\mathbb{C}\\ ((\\forall k \\in \\mathbb{Z}\\ (F(k+N) = F(k))) \\implies \\forall m, n \\in \\mathbb{Z}\\ (\\sum_{k=0}^{N-1} F(k+m) e^{-\\frac{2\\pi i k n}{N}} = e^{\\frac{2\\pi i m n}{N}} \\sum_{k=0}^{N-1} F(k) e^{-\\frac{2\\pi i k n}{N}}))"},
+        {1,"a wrong range of the point, refuted by a point mass","false","at N 1 ;\nat k 1 ;\nat p_{F} 0 ;\nleaf\n",
+         "\\forall N \\in \\mathbb{N}\\ \\forall F \\colon \\mathbb{Z} \\to \\mathbb{C}\\ \\forall k \\in \\mathbb{Z}\\ (0 \\le k \\le N \\implies \\sum_{n=0}^{N-1} (\\frac{1}{N} \\sum_{j=0}^{N-1} F(j) e^{-\\frac{2\\pi i j n}{N}}) e^{\\frac{2\\pi i n k}{N}} = F(k))"},
+        {1,"a wrong conjugate, refuted by a pair of points","false","at N 5 ;\nat p_{F} 4 ;\nat q_{F} 4 ;\nleaf\n",
+         "\\forall N \\in \\mathbb{N}\\ \\forall F \\colon \\mathbb{Z} \\to \\mathbb{C}\\ (\\sum_{n=0}^{N-1} (\\sum_{j=0}^{N-1} F(j) e^{-\\frac{2\\pi i j n}{N}}) (\\sum_{k=0}^{N-1} \\overline{F(k)} e^{-\\frac{2\\pi i k n}{N}}) = N \\sum_{k=0}^{N-1} |F(k)|^{2})"},
+        {0,"a square, equal to the value at every point mass","true","zero p_{F} p_{F} ;\nleaf\nleaf\n",
+         "\\forall F \\colon \\mathbb{Z} \\to \\mathbb{C}\\ (F(0)^{2} = F(0))"},
+        {0,"a product of two values, zero at every point mass","true","zero p_{F} p_{F} ;\nleaf\nzero p_{F} -1 + p_{F} ;\nleaf\nleaf\n",
+         "\\forall F \\colon \\mathbb{Z} \\to \\mathbb{C}\\ (F(0) F(1) = 0)"},
+        {0,"a squared modulus against a value","true","zero p_{F} p_{F} ;\nzero q_{F} q_{F} ;\nleaf\nleaf\nzero q_{F} q_{F} ;\nleaf\nleaf\n",
+         "\\forall F \\colon \\mathbb{Z} \\to \\mathbb{C}\\ (|F(0)|^{2} = F(0))"},
+        {0,"a value against its conjugate","true","zero p_{F} p_{F} ;\nzero q_{F} q_{F} ;\nleaf\nleaf\nzero q_{F} q_{F} ;\nleaf\nleaf\n",
+         "\\forall F \\colon \\mathbb{Z} \\to \\mathbb{C}\\ (F(0) = \\overline{F(0)})"},
+        {0,"a real part as a linear form","true","zero p_{F} p_{F} ;\nzero q_{F} q_{F} ;\nleaf\nleaf\nzero q_{F} q_{F} ;\nleaf\nleaf\n",
+         "\\forall F \\colon \\mathbb{Z} \\to \\mathbb{C}\\ (F(0) + \\overline{F(0)} = 2 F(0))"},
+        {0,"a mixed product whose two points are taken equal","true","zero p_{F} p_{F} ;\nleaf\nleaf\n",
+         "\\forall F \\colon \\mathbb{Z} \\to \\mathbb{C}\\ (F(0) \\overline{F(1)} = 0)"},
+        {0,"the same with the pairs of points","true","zero p_{F} p_{F} ;\nzero q_{F} q_{F} ;\nleaf\nleaf\nzero q_{F} q_{F} ;\nleaf\nleaf\n",
+         "\\forall F \\colon \\mathbb{Z} \\to \\mathbb{C}\\ (F(0) \\overline{F(1)} = 0)"},
+        {0,"a sum over all the integers, one at every point mass","true","leaf\n",
+         "\\forall F \\colon \\mathbb{Z} \\to \\mathbb{C}\\ (\\sum_{n=-\\infty}^{\\infty} F(n) = 1)"},
+        {0,"two series of an arbitrary function","true","leaf\n",
+         "\\forall F \\colon \\mathbb{Z} \\to \\mathbb{C}\\ (\\sum_{n=-\\infty}^{\\infty} F(n) = \\sum_{n=-\\infty}^{\\infty} F(n+1))"},
+        {0,"a value equal to a number","true","zero p_{F} p_{F} ;\nleaf\nleaf\n",
+         "\\forall F \\colon \\mathbb{Z} \\to \\mathbb{C}\\ (F(0) = 1)"},
+        {0,"a divisor that contains the function","true","zero p_{F} p_{F} ;\nleaf\nleaf\n",
+         "\\forall F \\colon \\mathbb{Z} \\to \\mathbb{C}\\ (\\frac{F(0)}{F(0)} = 1)"},
+        {0,"a function inside an exponential","true","zero p_{F} p_{F} ;\nleaf\nleaf\n",
+         "\\forall F \\colon \\mathbb{Z} \\to \\mathbb{C}\\ (e^{2\\pi i F(0)} = 1)"},
+        {0,"an inequality between values","true","zero p_{F} p_{F} ;\nleaf\nleaf\n",
+         "\\forall F \\colon \\mathbb{Z} \\to \\mathbb{C}\\ (F(0) = F(0) \\land F(0) \\ge 0)"},
+        {0,"an argument that may not be an integer","true","leaf\n",
+         "\\forall F \\colon \\mathbb{Z} \\to \\mathbb{C}\\ (F(\\frac{1}{2}) = 0)"},
+        {0,"a sum with half integer arguments","true","leaf\n",
+         "\\forall N \\in \\mathbb{N}\\ \\forall F \\colon \\mathbb{Z} \\to \\mathbb{C}\\ (\\sum_{k=0}^{N-1} F(\\frac{k}{2}) = \\sum_{k=0}^{N-1} F(\\frac{N-1-k}{2}))"},
+        {0,"a real argument","true","multiple x x - p_{F} ;\nleaf\nleaf\n",
+         "\\forall x \\in \\mathbb{R}\\ \\forall F \\colon \\mathbb{Z} \\to \\mathbb{C}\\ (F(x) = F(x))"},
+        {0,"a zero factor beside an argument that is not an integer","true","zero p_{G} p_{G} ;\nleaf\nleaf\n",
+         "\\forall F, G \\colon \\mathbb{Z} \\to \\mathbb{C}\\ (F(\\frac{1}{2}) (G(0) - G(0)) = 0)"},
+        {0,"a period that may be zero or negative","true","leaf\n",
+         "\\forall N \\in \\mathbb{Z}\\ \\forall F \\colon \\mathbb{Z} \\to \\mathbb{C}\\ ((\\forall k \\in \\mathbb{Z}\\ (F(k+N) = F(k))) \\implies F(N) = F(0))"},
+        {0,"a period that is not an integer","true","leaf\n",
+         "\\forall N \\in \\mathbb{R}\\ \\forall F \\colon \\mathbb{Z} \\to \\mathbb{C}\\ (N > 0 \\implies ((\\forall k \\in \\mathbb{Z}\\ (F(k+N) = F(k))) \\implies F(1) = F(1)))"},
+        {0,"the period of one function used for the other","true","zero p_{G} -p_{G} ;\nzero N -1 + N ;\nleaf\nzero p_{F} p_{F} ;\nleaf\nzero N -1 + N - p_{F} ;\nleaf\nleaf\nzero p_{F} p_{F} ;\nzero N -1 + N - p_{G} ;\nleaf\nleaf\nsign 1 - N + p_{F} + p_{G} ;\nzero N -1 + N - p_{G} ;\nzero p_{F} -1 + p_{F} ;\nzero p_{G} -1 + p_{G} ;\nleaf\nleaf\nzero p_{F} -p_{F} + p_{G} ;\nleaf\nleaf\nzero N -N + p_{F} + p_{G} ;\nzero p_{G} -1 + p_{G} ;\nleaf\nleaf\nzero N -1 + N - p_{F} ;\nleaf\nleaf\nzero p_{G} -1 + p_{G} ;\nzero N -2 + N - p_{F} ;\nleaf\nleaf\nzero N -1 + N - p_{F} - p_{G} ;\nleaf\nleaf\n",
+         "\\forall N \\in \\mathbb{N}\\ \\forall F, G \\colon \\mathbb{Z} \\to \\mathbb{C}\\ ((\\forall k \\in \\mathbb{Z}\\ (F(k+N) = F(k))) \\implies \\forall n \\in \\mathbb{Z}\\ (\\sum_{m=0}^{N-1} (\\sum_{k=0}^{N-1} F(m-k) G(k)) e^{-\\frac{2\\pi i m n}{N}} = \\sum_{m=0}^{N-1} F(m) e^{-\\frac{2\\pi i m n}{N}} \\cdot \\sum_{k=0}^{N-1} G(k) e^{-\\frac{2\\pi i k n}{N}}))"},
+        {0,"no period","true","zero p_{G} -p_{G} ;\nzero N -1 + N ;\nleaf\nzero p_{F} p_{F} ;\nleaf\nzero N -1 + N - p_{F} ;\nleaf\nleaf\nzero p_{F} p_{F} ;\nzero N -1 + N - p_{G} ;\nleaf\nleaf\nsign 1 - N + p_{F} + p_{G} ;\nzero N -1 + N - p_{G} ;\nzero p_{F} -1 + p_{F} ;\nzero p_{G} -1 + p_{G} ;\nleaf\nleaf\nzero p_{F} -p_{F} + p_{G} ;\nleaf\nleaf\nzero N -N + p_{F} + p_{G} ;\nzero p_{G} -1 + p_{G} ;\nleaf\nleaf\nzero N -1 + N - p_{F} ;\nleaf\nleaf\nzero p_{G} -1 + p_{G} ;\nzero N -2 + N - p_{F} ;\nleaf\nleaf\nzero N -1 + N - p_{F} - p_{G} ;\nleaf\nleaf\n",
+         "\\forall N \\in \\mathbb{N}\\ \\forall F, G \\colon \\mathbb{Z} \\to \\mathbb{C}\\ \\forall n \\in \\mathbb{Z}\\ (\\sum_{m=0}^{N-1} (\\sum_{k=0}^{N-1} F(m-k) G(k)) e^{-\\frac{2\\pi i m n}{N}} = \\sum_{m=0}^{N-1} F(m) e^{-\\frac{2\\pi i m n}{N}} \\cdot \\sum_{k=0}^{N-1} G(k) e^{-\\frac{2\\pi i k n}{N}})"},
+        {0,"a hypothesis that is not a period","true","zero p_{F} p_{F} ;\nleaf\nleaf\n",
+         "\\forall F \\colon \\mathbb{Z} \\to \\mathbb{C}\\ ((\\forall k \\in \\mathbb{Z}\\ (F(k+1) = F(k+3))) \\implies F(0) = F(1))"},
+        {0,"a logarithm in the hypothesis taken for the point","true","leaf\n",
+         "\\forall a \\in \\mathbb{R}\\ \\forall F \\colon \\mathbb{Z} \\to \\mathbb{C}\\ (a > 0 \\land \\ln(a) > 1 \\implies F(0) = 0)"},
+        {0,"the inversion formula one step beyond the period","true","sign 1 + p_{F} ;\nsign N - p_{F} ;\nzero p_{F} p_{F} ;\nzero N -1 + N ;\nzero k k ;\nleaf\nleaf\nzero k k ;\nleaf\nleaf\nzero N -1 + N - p_{F} ;\nzero k k - p_{F} ;\nleaf\nleaf\nzero k k - p_{F} ;\nleaf\nleaf\nleaf\nleaf\n",
+         "\\forall N \\in \\mathbb{N}\\ \\forall F \\colon \\mathbb{Z} \\to \\mathbb{C}\\ \\forall k \\in \\mathbb{Z}\\ (0 \\le k \\le N \\implies \\sum_{n=0}^{N-1} (\\frac{1}{N} \\sum_{j=0}^{N-1} F(j) e^{-\\frac{2\\pi i j n}{N}}) e^{\\frac{2\\pi i n k}{N}} = F(k))"},
+        {0,"Parseval without the normalization","true","sign 1 + p_{F} ;\nsign N - p_{F} ;\nzero p_{F} p_{F} ;\nzero N -1 + N ;\nsign 1 + q_{F} ;\nsign 1 - q_{F} ;\nzero q_{F} q_{F} ;\nleaf\nleaf\nleaf\nleaf\nsign 1 + q_{F} ;\nsign N - q_{F} ;\nzero q_{F} q_{F} ;\nleaf\nzero N -1 + N - q_{F} ;\nzero q_{F} -1 + q_{F} ;\nleaf\nleaf\nzero q_{F} -1 + q_{F} ;\nleaf\nleaf\nleaf\nleaf\nzero N -1 + N - p_{F} ;\nsign 1 + q_{F} ;\nsign 1 + p_{F} - q_{F} ;\nzero q_{F} q_{F} ;\nzero p_{F} -1 + p_{F} ;\nleaf\nleaf\nzero p_{F} p_{F} - q_{F} ;\nleaf\nzero p_{F} -1 + p_{F} - q_{F} ;\nleaf\nleaf\nleaf\nleaf\nsign 1 + q_{F} ;\nsign N - q_{F} ;\nzero q_{F} q_{F} ;\nzero p_{F} -1 + p_{F} ;\nleaf\nleaf\nzero N -1 + N - q_{F} ;\nzero p_{F} -1 - p_{F} + q_{F} ;\nleaf\nleaf\nzero p_{F} -p_{F} + q_{F} ;\nleaf\nsign p_{F} - q_{F} ;\nzero p_{F} -1 + p_{F} - q_{F} ;\nleaf\nleaf\nzero p_{F} -1 - p_{F} + q_{F} ;\nleaf\nleaf\nleaf\nleaf\nsign 1 + q_{F} ;\nsign N - q_{F} ;\nzero q_{F} q_{F} ;\nzero N -1 + N ;\nleaf\nleaf\nzero N -1 + N - q_{F} ;\nleaf\nleaf\nleaf\nleaf\nsign 1 + q_{F} ;\nsign N - q_{F} ;\nzero q_{F} q_{F} ;\nzero N -1 + N ;\nleaf\nleaf\nzero N -1 + N - q_{F} ;\nleaf\nleaf\nleaf\nleaf\n",
+         "\\forall N \\in \\mathbb{N}\\ \\forall F \\colon \\mathbb{Z} \\to \\mathbb{C}\\ (\\sum_{n=0}^{N-1} |\\frac{1}{N} \\sum_{k=0}^{N-1} F(k) e^{-\\frac{2\\pi i k n}{N}}|^{2} = \\sum_{k=0}^{N-1} |F(k)|^{2})"},
+        {0,"a mean over too few points","true","sign p_{a} ;\nsign 1 + N - p_{a} ;\nsign q_{a} ;\nsign 1 + N - q_{a} ;\nzero p_{a} p_{a} - q_{a} ;\nzero q_{a} -1 + q_{a} ;\nzero N -1 + N ;\nleaf\nleaf\nzero N N - q_{a} ;\nleaf\nleaf\nzero q_{a} -1 + q_{a} ;\nzero N N - p_{a} ;\nleaf\nleaf\nzero N N - q_{a} ;\nzero p_{a} -1 + p_{a} ;\nleaf\nleaf\nzero p_{a} -1 + p_{a} ;\nleaf\nzero N N - p_{a} ;\nleaf\nleaf\nzero p_{a} -1 + p_{a} ;\nzero N -1 + N ;\nleaf\nleaf\nzero N N - p_{a} ;\nleaf\nleaf\nzero p_{a} -1 + p_{a} ;\nzero N -1 + N ;\nleaf\nleaf\nzero N N - p_{a} ;\nleaf\nleaf\nsign q_{a} ;\nsign 1 + N - q_{a} ;\nzero q_{a} -1 + q_{a} ;\nzero N -1 + N ;\nleaf\nleaf\nzero N N - q_{a} ;\nleaf\nleaf\nleaf\nleaf\nsign q_{a} ;\nsign 1 + N - q_{a} ;\nzero q_{a} -1 + q_{a} ;\nzero N -1 + N ;\nleaf\nleaf\nzero N N - q_{a} ;\nleaf\nleaf\nleaf\nleaf\n",
+         "\\forall N \\in \\mathbb{N}\\ \\forall a \\colon \\mathbb{Z} \\to \\mathbb{C}\\ (\\int_{0}^{1} |\\sum_{n=0}^{N} a(n) e^{2\\pi i n x}|^{2}\\,dx = \\frac{1}{N} \\sum_{j=1}^{N} |\\sum_{n=0}^{N} a(n) e^{\\frac{2\\pi i n j}{N}}|^{2})"},
+        {0,"a product without the conjugate","true","sign 1 + p_{F} ;\nsign N - p_{F} ;\nzero p_{F} p_{F} ;\nzero N -1 + N ;\nsign 1 + q_{G} ;\nsign 1 - q_{G} ;\nzero q_{G} q_{G} ;\nleaf\nleaf\nleaf\nleaf\nsign 1 + q_{G} ;\nsign N - q_{G} ;\nzero q_{G} q_{G} ;\nleaf\nzero N -1 + N - q_{G} ;\nleaf\nleaf\nleaf\nleaf\nzero N -1 + N - p_{F} ;\nsign 1 + q_{G} ;\nsign 1 + p_{F} - q_{G} ;\nzero q_{G} q_{G} ;\nleaf\nzero p_{F} p_{F} - q_{G} ;\nleaf\nleaf\nleaf\nleaf\nsign 1 + q_{G} ;\nsign N - q_{G} ;\nzero q_{G} q_{G} ;\nleaf\nzero N -1 + N - q_{G} ;\nleaf\nzero p_{F} -p_{F} + q_{G} ;\nleaf\nleaf\nleaf\nleaf\nsign 1 + q_{G} ;\nsign N - q_{G} ;\nzero q_{G} q_{G} ;\nzero N -1 + N ;\nleaf\nleaf\nzero N -1 + N - q_{G} ;\nleaf\nleaf\nleaf\nleaf\nsign 1 + q_{G} ;\nsign N - q_{G} ;\nzero q_{G} q_{G} ;\nzero N -1 + N ;\nleaf\nleaf\nzero N -1 + N - q_{G} ;\nleaf\nleaf\nleaf\nleaf\n",
+         "\\forall N \\in \\mathbb{N}\\ \\forall F \\colon \\mathbb{Z} \\to \\mathbb{C}\\ (\\sum_{n=0}^{N-1} (\\sum_{j=0}^{N-1} F(j) e^{-\\frac{2\\pi i j n}{N}}) (\\sum_{k=0}^{N-1} \\overline{F(k)} e^{-\\frac{2\\pi i k n}{N}}) = N \\sum_{k=0}^{N-1} |F(k)|^{2})"},
+        {0,"the powers of i over three points","true","sign 1 + p_{a} ;\nsign 4 - p_{a} ;\nzero p_{a} p_{a} ;\nsign 1 + q_{a} ;\nsign 4 - q_{a} ;\nzero q_{a} q_{a} ;\nleaf\nzero q_{a} 3 - q_{a} ;\nleaf\nzero q_{a} -1 + q_{a} ;\nleaf\nleaf\nleaf\nleaf\nzero p_{a} 3 - p_{a} ;\nsign 1 + q_{a} ;\nsign 4 - q_{a} ;\nzero q_{a} q_{a} ;\nleaf\nzero q_{a} 3 - q_{a} ;\nleaf\nzero q_{a} 2 - q_{a} ;\nleaf\nleaf\nleaf\nleaf\nsign 1 + q_{a} ;\nsign 4 - q_{a} ;\nzero q_{a} q_{a} ;\nzero p_{a} -1 + p_{a} ;\nleaf\nleaf\nzero q_{a} 3 - q_{a} ;\nzero p_{a} 2 - p_{a} ;\nleaf\nleaf\nmod p_{a} 4\nleaf\nmod q_{a} 4\nleaf\nzero p_{a} \\frac{p_{a} - q_{a}}{4} ;\nleaf\nleaf\nzero p_{a} \\frac{-1 - p_{a} + q_{a}}{4} ;\nleaf\nleaf\nleaf\nmod q_{a} 4\nleaf\nzero p_{a} \\frac{-1 + p_{a} - q_{a}}{4} ;\nleaf\nleaf\nzero p_{a} \\frac{p_{a} - q_{a}}{4} ;\nleaf\nleaf\nleaf\nleaf\nleaf\nleaf\nsign 1 + q_{a} ;\nsign 4 - q_{a} ;\nzero q_{a} q_{a} ;\nleaf\nzero q_{a} 3 - q_{a} ;\nleaf\nleaf\nleaf\nleaf\nsign 1 + q_{a} ;\nsign 4 - q_{a} ;\nzero q_{a} q_{a} ;\nleaf\nzero q_{a} 3 - q_{a} ;\nleaf\nleaf\nleaf\nleaf\n",
+         "\\forall a \\colon \\mathbb{Z} \\to \\mathbb{C}\\ (\\sum_{k=0}^{2} |\\sum_{j=0}^{3} a(j) i^{j k}|^{2} = 3 \\sum_{j=0}^{3} |a(j)|^{2})"},
+        {0,"the powers of i with the wrong square","true","sign 1 + p_{a} ;\nsign 4 - p_{a} ;\nzero p_{a} p_{a} ;\nsign 1 + q_{a} ;\nsign 4 - q_{a} ;\nzero q_{a} q_{a} ;\nleaf\nzero q_{a} 3 - q_{a} ;\nleaf\nzero q_{a} -1 + q_{a} ;\nleaf\nleaf\nleaf\nleaf\nzero p_{a} 3 - p_{a} ;\nsign 1 + q_{a} ;\nsign 4 - q_{a} ;\nzero q_{a} q_{a} ;\nleaf\nzero q_{a} 3 - q_{a} ;\nleaf\nzero q_{a} 2 - q_{a} ;\nleaf\nleaf\nleaf\nleaf\nsign 1 + q_{a} ;\nsign 4 - q_{a} ;\nzero q_{a} q_{a} ;\nzero p_{a} -1 + p_{a} ;\nleaf\nleaf\nzero q_{a} 3 - q_{a} ;\nzero p_{a} 2 - p_{a} ;\nleaf\nleaf\nmod p_{a} 4\nleaf\nmod q_{a} 4\nleaf\nzero p_{a} \\frac{p_{a} - q_{a}}{4} ;\nleaf\nleaf\nzero p_{a} \\frac{-1 - p_{a} + q_{a}}{4} ;\nleaf\nleaf\nleaf\nmod q_{a} 4\nleaf\nzero p_{a} \\frac{-1 + p_{a} - q_{a}}{4} ;\nleaf\nleaf\nzero p_{a} \\frac{p_{a} - q_{a}}{4} ;\nleaf\nleaf\nleaf\nleaf\nleaf\nleaf\nsign 1 + q_{a} ;\nsign 4 - q_{a} ;\nzero q_{a} q_{a} ;\nleaf\nzero q_{a} 3 - q_{a} ;\nleaf\nleaf\nleaf\nleaf\nsign 1 + q_{a} ;\nsign 4 - q_{a} ;\nzero q_{a} q_{a} ;\nleaf\nzero q_{a} 3 - q_{a} ;\nleaf\nleaf\nleaf\nleaf\n",
+         "\\forall a \\colon \\mathbb{Z} \\to \\mathbb{C}\\ (\\sum_{k=0}^{3} |\\sum_{j=0}^{3} a(j) (-1)^{j k}|^{2} = 4 \\sum_{j=0}^{3} |a(j)|^{2})"},
+        {0,"the even terms taken for all the terms","true","mod p_{F} 2\nleaf\nleaf\n",
+         "\\forall M \\in \\mathbb{N}\\ \\forall F \\colon \\mathbb{Z} \\to \\mathbb{C}\\ (\\sum_{n=0}^{M-1} F(2n) = \\sum_{n=0}^{2M-1} F(n))"},
+        {0,"the even terms with a wrong last index","true","mod p_{F} 2\nzero p_{F} p_{F} ;\nleaf\nzero M M - p_{F} ;\nleaf\nsign M - p_{F} ;\nleaf\nleaf\nleaf\n",
+         "\\forall M \\in \\mathbb{N}\\ \\forall F \\colon \\mathbb{Z} \\to \\mathbb{C}\\ (\\sum_{n=0}^{M} F(2n) = \\sum_{n=0}^{M-1} F(2n))"},
+        {0,"a division by a letter that may be zero","true","divide m N ;\nleaf\n",
+         "\\forall N, m \\in \\mathbb{Z}\\ (m = m)"},
+        {0,"a division by a letter that is not an integer","true","divide m N ;\nleaf\n",
+         "\\forall N \\in \\mathbb{R}\\ \\forall m \\in \\mathbb{Z}\\ (N > 0 \\implies m = m)"},
+        {0,"a division of a letter that is not an integer","true","divide x N ;\nleaf\n",
+         "\\forall N \\in \\mathbb{N}\\ \\forall x \\in \\mathbb{R}\\ (x = x)"},
+        {0,"a division of a letter by itself","true","divide N N ;\nleaf\n",
+         "\\forall N \\in \\mathbb{N}\\ (N = N)"},
+        {0,"a division of an unknown letter","true","divide k N ;\nleaf\n",
+         "\\forall N \\in \\mathbb{N}\\ \\forall m \\in \\mathbb{Z}\\ (m = m)"},
+        {0,"a division by a fraction","true","divide m N / 2 ;\nleaf\n",
+         "\\forall N \\in \\mathbb{N}\\ \\forall m \\in \\mathbb{Z}\\ (m = m)"},
+        {0,"a division whose remainder is taken to be zero","true","divide m N ;\nleaf\n",
+         "\\forall N \\in \\mathbb{N}\\ \\forall m \\in \\mathbb{Z}\\ (e^{\\frac{2\\pi i m}{N}} = 1)"},
+        {0,"a division inside the tree","true","sign m ;\ndivide m N ;\nleaf\nleaf\n",
+         "\\forall N \\in \\mathbb{N}\\ \\forall m \\in \\mathbb{Z}\\ (m = m)"},
+        {0,"a division in a counterexample","false","divide m N ;\nat N 2 ;\nat m 1 ;\nleaf\n",
+         "\\forall N \\in \\mathbb{N}\\ \\forall m \\in \\mathbb{Z}\\ (m = 0)"},
+        {0,"a point where the two sides are equal","false","at N 5 ;\nat p_{F} 0 ;\nat q_{F} 0 ;\nleaf\n",
+         "\\forall N \\in \\mathbb{N}\\ \\forall F \\colon \\mathbb{Z} \\to \\mathbb{C}\\ (\\sum_{n=0}^{N-1} (\\sum_{j=0}^{N-1} F(j) e^{-\\frac{2\\pi i j n}{N}}) (\\sum_{k=0}^{N-1} \\overline{F(k)} e^{-\\frac{2\\pi i k n}{N}}) = N \\sum_{k=0}^{N-1} |F(k)|^{2})"},
+        {0,"a point mass that is not at an integer","false","at N 1 ;\nat k 1 ;\nat p_{F} 1 / 2 ;\nleaf\n",
+         "\\forall N \\in \\mathbb{N}\\ \\forall F \\colon \\mathbb{Z} \\to \\mathbb{C}\\ \\forall k \\in \\mathbb{Z}\\ (0 \\le k \\le N \\implies \\sum_{n=0}^{N-1} (\\frac{1}{N} \\sum_{j=0}^{N-1} F(j) e^{-\\frac{2\\pi i j n}{N}}) e^{\\frac{2\\pi i n k}{N}} = F(k))"},
+        {0,"a point without the point of the conjugate","false","at N 5 ;\nat p_{F} 4 ;\nleaf\n",
+         "\\forall N \\in \\mathbb{N}\\ \\forall F \\colon \\mathbb{Z} \\to \\mathbb{C}\\ (\\sum_{n=0}^{N-1} (\\sum_{j=0}^{N-1} F(j) e^{-\\frac{2\\pi i j n}{N}}) (\\sum_{k=0}^{N-1} \\overline{F(k)} e^{-\\frac{2\\pi i k n}{N}}) = N \\sum_{k=0}^{N-1} |F(k)|^{2})"},
+        {0,"a point without the point mass","false","at N 1 ;\nat k 1 ;\nleaf\n",
+         "\\forall N \\in \\mathbb{N}\\ \\forall F \\colon \\mathbb{Z} \\to \\mathbb{C}\\ \\forall k \\in \\mathbb{Z}\\ (0 \\le k \\le N \\implies \\sum_{n=0}^{N-1} (\\frac{1}{N} \\sum_{j=0}^{N-1} F(j) e^{-\\frac{2\\pi i j n}{N}}) e^{\\frac{2\\pi i n k}{N}} = F(k))"},
+        {0,"a true statement refuted","false","at N 1 ;\nat k 0 ;\nat p_{F} 0 ;\nleaf\n",
+         "\\forall N \\in \\mathbb{N}\\ \\forall F \\colon \\mathbb{Z} \\to \\mathbb{C}\\ \\forall k \\in \\mathbb{Z}\\ (0 \\le k < N \\implies \\sum_{n=0}^{N-1} (\\frac{1}{N} \\sum_{j=0}^{N-1} F(j) e^{-\\frac{2\\pi i j n}{N}}) e^{\\frac{2\\pi i n k}{N}} = F(k))"},
+        {0,"a square refuted by a point mass","false","at p_{F} 0 ;\nleaf\n",
+         "\\forall F \\colon \\mathbb{Z} \\to \\mathbb{C}\\ (F(0)^{2} = 2 F(0))"}
     };
     return exponential_certificates_fr(cases, sizeof cases / sizeof *cases) ? 0 : 1;
 }
@@ -275042,6 +275181,7 @@ static const Test tests[] = {
     {"checker/test_exponential_sum_certificates_fr", CHECKER_ONLY, IN_CHECKER(test_exponential_sum_certificates_fr)},
     {"checker/test_rational_series_certificates_fr", CHECKER_ONLY, IN_CHECKER(test_rational_series_certificates_fr)},
     {"checker/test_gaussian_integral_certificates_fr", CHECKER_ONLY, IN_CHECKER(test_gaussian_integral_certificates_fr)},
+    {"checker/test_arbitrary_function_certificates_fr", CHECKER_ONLY, IN_CHECKER(test_arbitrary_function_certificates_fr)},
     {"checker/test_transcendental_certificates", CHECKER_ONLY, IN_CHECKER(test_transcendental_certificates)},
     {"checker/test_trig_preimage_partial_domain_certificates", CHECKER_ONLY, IN_CHECKER(test_trig_preimage_partial_domain_certificates)},
     {"checker/test_affine_tangent_preimage_certificates", CHECKER_ONLY, IN_CHECKER(test_affine_tangent_preimage_certificates)},
@@ -275519,6 +275659,7 @@ static const Test tests[] = {
     {"fourier/test_exponential_sums_fr", WITH_ENGINE, IN_ENGINE(test_exponential_sums_fr)},
     {"fourier/test_rational_series_fr", WITH_ENGINE, IN_ENGINE(test_rational_series_fr)},
     {"fourier/test_gaussian_integrals_fr", WITH_ENGINE, IN_ENGINE(test_gaussian_integrals_fr)},
+    {"fourier/test_arbitrary_functions_fr", WITH_ENGINE, IN_ENGINE(test_arbitrary_functions_fr)},
     {"geometry/test_geometry_angle_measures", WITH_ENGINE, IN_ENGINE(test_geometry_angle_measures)},
     {"geometry/test_geometry_reader", WITH_ENGINE, IN_ENGINE(test_geometry_reader)},
     {"geometry/test_geometry_requests", WITH_ENGINE, IN_ENGINE(test_geometry_requests)},

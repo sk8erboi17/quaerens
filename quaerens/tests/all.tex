@@ -16697,6 +16697,114 @@ centre of the Gaussian, and the formula is false.
 \item $\displaystyle \forall b \in \mathbb{R}\ \left(b > 0 \implies \int_{0}^{\infty} e^{-x^{2} + b x} \, dx = \frac{\sqrt{\pi}}{2} e^{\frac{b^{2}}{4}}\right)$
 \end{enumerate}
 
+% FILE: book_arbitrary_functions_fr
+\subsection{Arbitrary functions on the integers}
+Theorems and exercises of Stein and Shakarchi, \emph{Fourier Analysis: An
+Introduction} (chapters 2, 3 and 7), that speak of every function on
+$\mathbb{Z}(N)$, or of every trigonometric polynomial.
+
+\paragraph{What it exercises.} The reduction to point masses: both sides are
+finite sums, linear in $F$ and in its conjugate, so it is enough to take the
+functions that are $1$ at one integer (chapter 620 of \texttt{main.c}, section
+620a-1, and of \texttt{checker.c}, section 620h). The sums are then divided at
+the point of the mass, and the resonances $N \mid k - p$ are cases.
+
+\paragraph{Reading of the book.} A function on $\mathbb{Z}(N)$ is written as a
+function on $\mathbb{Z}$ read at the representatives $0, \ldots, N-1$; where
+the statement adds representatives, as in a convolution, the period $N$ is a
+hypothesis.
+
+\paragraph{How truth was checked.} The book proves these statements. Each was
+also evaluated for forty random choices of the functions and of the letters, by
+summing the definitions, outside the program.
+
+\paragraph{Expected result.} Every statement proved, each with a certificate
+accepted by \texttt{checker}.
+
+\begin{enumerate}
+% Chapter 7, theorem 1.2: inversion on Z(N).
+\item $\displaystyle \forall N \in \mathbb{N}\ \forall F \colon \mathbb{Z} \to \mathbb{C}\ \forall k \in \mathbb{Z}\ \left(0 \le k < N \implies \sum_{n=0}^{N-1} \left(\frac{1}{N} \sum_{j=0}^{N-1} F(j) e^{-\frac{2\pi i j n}{N}}\right) e^{\frac{2\pi i n k}{N}} = F(k)\right)$
+% Chapter 7, theorem 1.2: Parseval on Z(N).
+\item $\displaystyle \forall N \in \mathbb{N}\ \forall F \colon \mathbb{Z} \to \mathbb{C}\ \left(\sum_{n=0}^{N-1} |\frac{1}{N} \sum_{k=0}^{N-1} F(k) e^{-\frac{2\pi i k n}{N}}|^{2} = \frac{1}{N} \sum_{k=0}^{N-1} |F(k)|^{2}\right)$
+% Chapter 7, exercise 8.
+\item $\displaystyle \forall N \in \mathbb{N}\ \forall a \colon \mathbb{Z} \to \mathbb{C}\ \left(\int_{0}^{1} |\sum_{n=1}^{N} a(n) e^{2\pi i n x}|^{2}\,dx = \frac{1}{N} \sum_{j=1}^{N} |\sum_{n=1}^{N} a(n) e^{\frac{2\pi i n j}{N}}|^{2}\right)$
+% Chapter 7, lemma 1.4: the step of the fast Fourier transform.
+\item $\displaystyle \forall M \in \mathbb{N}\ \forall F \colon \mathbb{Z} \to \mathbb{C}\ \forall k \in \mathbb{Z}\ \left(\frac{1}{2M} \sum_{n=0}^{2M-1} F(n) e^{-\frac{2\pi i k n}{2M}} = \frac{1}{2} \left(\frac{1}{M} \sum_{n=0}^{M-1} F(2n) e^{-\frac{2\pi i k n}{M}} + e^{-\frac{2\pi i k}{2M}} \frac{1}{M} \sum_{n=0}^{M-1} F(2n+1) e^{-\frac{2\pi i k n}{M}}\right)\right)$
+% Chapter 2, section 1.1: the coefficients of a trigonometric polynomial.
+\item $\displaystyle \forall M \in \mathbb{N}\ \forall a \colon \mathbb{Z} \to \mathbb{C}\ \forall n \in \mathbb{Z}\ \left(-M \le n \le M \implies \frac{1}{2\pi} \int_{-\pi}^{\pi} \sum_{k=-M}^{M} a(k) e^{i k x} e^{-i n x}\,dx = a(n)\right)$
+% Chapter 3, theorem 1.3: Parseval, for a trigonometric polynomial.
+\item $\displaystyle \forall M \in \mathbb{N}\ \forall a \colon \mathbb{Z} \to \mathbb{C}\ \left(\frac{1}{2\pi} \int_{-\pi}^{\pi} |\sum_{n=-M}^{M} a(n) e^{i n x}|^{2}\,dx = \sum_{n=-M}^{M} |a(n)|^{2}\right)$
+% Chapter 7, section 1: convolution on Z(N).
+\item $\displaystyle \forall N \in \mathbb{N}\ \forall F, G \colon \mathbb{Z} \to \mathbb{C}\ \left((\forall k \in \mathbb{Z}\ (F(k+N) = F(k) \land G(k+N) = G(k))) \implies \forall n \in \mathbb{Z}\ \left(\sum_{m=0}^{N-1} \left(\sum_{k=0}^{N-1} F(m-k) G(k)\right) e^{-\frac{2\pi i m n}{N}} = \sum_{m=0}^{N-1} F(m) e^{-\frac{2\pi i m n}{N}} \cdot \sum_{k=0}^{N-1} G(k) e^{-\frac{2\pi i k n}{N}}\right)\right)$
+% Chapter 7, section 1: translation on Z(N).
+\item $\displaystyle \forall N \in \mathbb{N}\ \forall F \colon \mathbb{Z} \to \mathbb{C}\ \left((\forall k \in \mathbb{Z}\ (F(k+N) = F(k))) \implies \forall m, n \in \mathbb{Z}\ \left(\sum_{k=0}^{N-1} F(k+m) e^{-\frac{2\pi i k n}{N}} = e^{\frac{2\pi i m n}{N}} \sum_{k=0}^{N-1} F(k) e^{-\frac{2\pi i k n}{N}}\right)\right)$
+\end{enumerate}
+
+% FILE: arbitrary_functions_engine_fr
+\subsection{Arbitrary functions built for the family}
+Statements built for the general family: the polarized identity of Parseval
+with two functions, a sum read backwards, the two sums in the other order, a
+telescoping sum, the Dirichlet kernel that reproduces every trigonometric
+polynomial, four numerical terms.
+
+\paragraph{How truth was checked.} By hand, and for forty random choices of
+the functions and of the letters, by summing the definitions, outside the
+program.
+
+\paragraph{Expected result.} Every statement proved, each with a certificate
+accepted by \texttt{checker}.
+
+\begin{enumerate}
+\item $\displaystyle \forall N \in \mathbb{N}\ \forall F, G \colon \mathbb{Z} \to \mathbb{C}\ \left(\sum_{n=0}^{N-1} \left(\sum_{j=0}^{N-1} F(j) e^{-\frac{2\pi i j n}{N}}\right) \overline{\left(\sum_{k=0}^{N-1} G(k) e^{-\frac{2\pi i k n}{N}}\right)} = N \sum_{k=0}^{N-1} F(k) \overline{G(k)}\right)$
+\item $\displaystyle \forall N \in \mathbb{N}\ \forall F \colon \mathbb{Z} \to \mathbb{C}\ \left(\sum_{k=0}^{N-1} F(k) = \sum_{k=0}^{N-1} F(N-1-k)\right)$
+\item $\displaystyle \forall N \in \mathbb{N}\ \forall F \colon \mathbb{Z} \to \mathbb{C}\ \forall k \in \mathbb{Z}\ \left(0 \le k < N \implies \frac{1}{N} \sum_{j=0}^{N-1} F(j) \sum_{n=0}^{N-1} e^{\frac{2\pi i n (k-j)}{N}} = F(k)\right)$
+\item $\displaystyle \forall N \in \mathbb{N}\ \forall F \colon \mathbb{Z} \to \mathbb{C}\ \left(\sum_{k=0}^{N-1} (F(k+1) - F(k)) = F(N) - F(0)\right)$
+\item $\displaystyle \forall N \in \mathbb{N}\ \forall a \colon \mathbb{Z} \to \mathbb{C}\ \forall x \in \mathbb{R}\ \left(\frac{1}{2\pi} \int_{-\pi}^{\pi} \sum_{n=-N}^{N} a(n) e^{i n y} \cdot \sum_{k=-N}^{N} e^{i k (x-y)}\,dy = \sum_{n=-N}^{N} a(n) e^{i n x}\right)$
+\item $\displaystyle \forall a \colon \mathbb{Z} \to \mathbb{C}\ \left(\sum_{k=0}^{3} |\sum_{j=0}^{3} a(j) i^{j k}|^{2} = 4 \sum_{j=0}^{3} |a(j)|^{2}\right)$
+\end{enumerate}
+
+% FILE: false_arbitrary_functions_fr
+\subsection{False statements about arbitrary functions}
+Companions of the two blocks above, each with one mistake: a value outside the
+representatives, a missing factor, a convolution without the hypothesis on the
+period, one point more than the resolution of $N$ samples allows, a conjugate
+in the wrong place.
+
+\paragraph{How truth was checked.} Random values of the functions separate the
+two sides of each statement.
+
+\paragraph{Expected result.} Every statement refuted, with a certificate that
+gives every letter an exact value and every function its point.
+
+\begin{enumerate}
+\item $\displaystyle \forall N \in \mathbb{N}\ \forall F \colon \mathbb{Z} \to \mathbb{C}\ \forall k \in \mathbb{Z}\ \left(0 \le k \le N \implies \sum_{n=0}^{N-1} \left(\frac{1}{N} \sum_{j=0}^{N-1} F(j) e^{-\frac{2\pi i j n}{N}}\right) e^{\frac{2\pi i n k}{N}} = F(k)\right)$
+\item $\displaystyle \forall N \in \mathbb{N}\ \forall F \colon \mathbb{Z} \to \mathbb{C}\ \left(\sum_{n=0}^{N-1} |\frac{1}{N} \sum_{k=0}^{N-1} F(k) e^{-\frac{2\pi i k n}{N}}|^{2} = \sum_{k=0}^{N-1} |F(k)|^{2}\right)$
+\item $\displaystyle \forall N \in \mathbb{N}\ \forall F, G \colon \mathbb{Z} \to \mathbb{C}\ \forall n \in \mathbb{Z}\ \left(\sum_{m=0}^{N-1} \left(\sum_{k=0}^{N-1} F(m-k) G(k)\right) e^{-\frac{2\pi i m n}{N}} = \sum_{m=0}^{N-1} F(m) e^{-\frac{2\pi i m n}{N}} \cdot \sum_{k=0}^{N-1} G(k) e^{-\frac{2\pi i k n}{N}}\right)$
+\item $\displaystyle \forall N \in \mathbb{N}\ \forall a \colon \mathbb{Z} \to \mathbb{C}\ \left(\int_{0}^{1} |\sum_{n=0}^{N} a(n) e^{2\pi i n x}|^{2}\,dx = \frac{1}{N} \sum_{j=1}^{N} |\sum_{n=0}^{N} a(n) e^{\frac{2\pi i n j}{N}}|^{2}\right)$
+\item $\displaystyle \forall N \in \mathbb{N}\ \forall F \colon \mathbb{Z} \to \mathbb{C}\ \left(\sum_{n=0}^{N-1} \left(\sum_{j=0}^{N-1} F(j) e^{-\frac{2\pi i j n}{N}}\right) \left(\sum_{k=0}^{N-1} \overline{F(k)} e^{-\frac{2\pi i k n}{N}}\right) = N \sum_{k=0}^{N-1} |F(k)|^{2}\right)$
+\end{enumerate}
+
+% FILE: arbitrary_functions_limits_fr
+\subsection{What the point masses must leave undecided}
+A square without the conjugate, an infinite sum of an arbitrary function, a
+period that may be negative or zero, a function on the integers read at half
+integers, two sides of different degree.
+
+\paragraph{What it exercises.} The point masses decide only finite sums of the
+same degree, at most one in each function and in its conjugate. For point
+masses at the same point both sides of statement 1 agree, and the statement is
+false for a function with a value that is not real.
+
+\paragraph{Expected result.} None proved.
+
+\begin{enumerate}
+\item $\displaystyle \forall N \in \mathbb{N}\ \forall F \colon \mathbb{Z} \to \mathbb{C}\ \left(\sum_{k=0}^{N-1} F(k)^{2} = \sum_{k=0}^{N-1} |F(k)|^{2}\right)$
+\item $\displaystyle \forall F \colon \mathbb{Z} \to \mathbb{C}\ \left(\sum_{k=0}^{\infty} F(k) = \sum_{k=1}^{\infty} F(k-1)\right)$
+\item $\displaystyle \forall N \in \mathbb{Z}\ \forall F \colon \mathbb{Z} \to \mathbb{C}\ \left((\forall k \in \mathbb{Z}\ (F(k+N) = F(k))) \implies \sum_{k=0}^{N-1} F(k+1) = \sum_{k=0}^{N-1} F(k)\right)$
+\item $\displaystyle \forall N \in \mathbb{N}\ \forall F \colon \mathbb{Z} \to \mathbb{C}\ \left(\sum_{k=0}^{N-1} F\left(\frac{k}{2}\right) = \sum_{k=0}^{N-1} F\left(\frac{N-1-k}{2}\right)\right)$
+\item $\displaystyle \forall N \in \mathbb{N}\ \forall F \colon \mathbb{Z} \to \mathbb{C}\ \left(\sum_{k=0}^{N-1} F(k) = |\sum_{k=0}^{N-1} F(k)|^{2}\right)$
+\end{enumerate}
+
 \section{geometry}
 
 % FILE: geometry_theorems
