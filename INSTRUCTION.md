@@ -12104,6 +12104,149 @@ Use single-letter real variables with universal binders and explicit signed inte
 The formula may combine endpoint comparisons with propositions about these sets. Use $<$, $\le$, $>$, $\ge$, $=$ or $\ne$ between two finite endpoints. Include at least one topological operation. The method uses at most seven distinct endpoint symbols including constants. It considers possible ties as well as strict orders. Intervals whose left endpoint exceeds the right one are empty.
 
 In the real-line form of a **topological-sets** certificate, a positive result supplies the number of admissible weak orders. The checker enumerates all orders independently, evaluating every assertion on every order. A negative result supplies one rank per symbol, in declaration order followed by the distinct constants in order of appearance. The checker validates the ranks and their compatibility with the actual integers. Each ordering partitions the line into singleton endpoints and open segments. Relative set expressions are constant on each cell. Closure includes an endpoint exactly when the endpoint itself or either adjacent segment belongs to the operand.
+
+#### Sizes of finite topologies
+
+To compare the size of one topology with the size of its carrier, bind the carrier $S$ and then the topology $U$. Either operand may be $|S|$, $|U|$ or a nonnegative integer. Use $=$, $\ne$, $<$, $\le$, $>$, $\ge$, $\mid$ or $\nmid$. Divisibility means existence of an integer multiplier, so zero divides only zero.
+
+~~~latex
+\forall S\in\mathbf{Set}\ (|S|=3\implies\forall U\in\operatorname{Topologies}(S)\ (|U|\ne7))
+\forall S\in\mathbf{Set}\ (|S|<\infty\implies\forall U\in\operatorname{Topologies}(S)\ (|S|<|U|))
+~~~
+
+At a fixed size from zero to four the engine evaluates the comparison for each preorder. A version 1 **topological-sets** certificate uses **all-families** with the size and count or **open-family** with the size and explicit family mask. Bit $s$ denotes the open set with subset mask $s$. The checker enumerates families of open sets directly for affirmative claims. With only a finiteness assumption, a concrete family can refute the claim. Exhausting the small carriers proves nothing about larger ones.
+
+#### Indexed families of subsets
+
+Chapter 320 compares two sets by equality or inclusion on an arbitrary carrier. Declare the carrier first and up to three index domains after it. Up to three families may share domains. Within a union or intersection, bind one index or a pair from a Cartesian product. Put parentheses around a compound operand. Distinct indices may take the same value.
+
+~~~latex
+\forall S,I\in\mathbf{Set}\ \forall A:I\to\mathcal{P}(S)\ (S\setminus(\bigcap_{i\in I}A_i)=\bigcup_{j\in I}(S\setminus A_j))
+\forall S,I\in\mathbf{Set}\ \forall A:I\to\mathcal{P}(S)\ \forall B:I\to\mathcal{P}(S)\ (\bigcup_{i\in I}(A_i\cap B_i)\subseteq(\bigcup_{j\in I}A_j)\cap(\bigcup_{k\in I}B_k))
+~~~
+
+At any fixed point, an index is represented by the membership bits of the families sharing its domain. Multiplicity does not affect a union or intersection. The empty index set gives the empty union and the full intersection. A version 1 **set-families** certificate records **profiles** with the number of cases or **singleton** with one mask per index domain. Bit $j$ indicates that membership pattern $j$ occurs. The first family on a domain supplies its low bit.
+
+For a topological space or $\mathbb R^n$, a family of subsets may have a universally quantified open or closed premise. The **stable** record checks that the specified property follows by composition. Finite unions and intersections preserve both properties. Arbitrary unions preserve openness, arbitrary intersections preserve closedness and complementation exchanges the properties. Both indexed notation and quantified membership comprehensions are available.
+
+~~~latex
+\forall S\in\mathbf{Top}\ \forall F\subseteq\mathcal{P}(S)\ ((\forall Y\in F\ \operatorname{Open}_S(Y))\implies\operatorname{Open}_S(\bigcup_{D\in F}D))
+\forall S\in\mathbf{Top}\ \forall F\subseteq\mathcal{P}(S)\ ((\forall Y\in F\ \operatorname{Closed}_S(Y))\implies\operatorname{Closed}_S(\{s\in S\mid\forall V\in F\ (s\in V)\}))
+~~~
+
+#### Cofinite opens and infinite counterexamples
+
+Chapter 319 uses two distinct arguments. With an infinite carrier and the cofinite topology, quantify over at most four open sets. Boolean combinations of equality, inequality and inclusion may use union, intersection and set difference. The topology itself can be tested for **TOne**, **Hausdorff**, **Connected**, **Compact** and **Discrete**.
+
+~~~latex
+\forall S\in\mathbf{Set}\ (|S|=\infty\implies\forall U,V\in\operatorname{Cofinite}(S)\ (U\ne\emptyset\land V\ne\emptyset\implies U\cap V\ne\emptyset))
+\forall S\in\mathbf{Set}\ (|S|=\infty\implies\operatorname{TOne}((S,\operatorname{Cofinite}(S))))
+~~~
+
+Each region is indexed by the subset of variables containing its points. The region corresponding to all nonempty opens must be occupied because a finite union of finite complements is finite. Every such assignment of occupied regions is realizable. Put infinitely many points in that region and one in each other occupied region.
+
+For general topological and metric spaces, a counterexample can use the subspace $\{0\}\cup\{1/n\mid n\in\mathbb N,\ n>0\}$ of the real line with the usual distance. Each of at most four free subsets is chosen from the empty set, the isolated points, the limit singleton and the entire space. One family variable may range over subsets of the power set. Its value in this model is the family of singletons of isolated points. Use a single local index in an indexed union or intersection. Enclose a compound operand in parentheses. **Discrete** tests the subspace topology. Successful evaluation in this one space cannot prove a universal claim.
+
+~~~latex
+\forall (S,d)\in\mathbf{Met}\ \forall D\subseteq S\ (\operatorname{Discrete}(D)\implies\operatorname{Closed}_S(D))
+\forall S\in\mathbf{Top}\ \forall F\subseteq\mathcal{P}(S)\ (\operatorname{Closed}_S(\bigcup_{E\in F}E))
+~~~
+
+In version 1 of **infinite-spaces**, a **profiles** line records the number of admissible cofinite profiles. A **cofinite** line instead supplies the mask of occupied regions of a witness. Region bit $j$ refers to membership mask $j$, with the first declared open on the low bit. A **sequence** line gives two bits per subset in declaration order starting at the low end, for isolated points and the limit respectively. Only the complete cofinite enumeration supports an affirmative verdict.
+
+#### Regions given by continuous comparisons
+
+Chapter 316 accepts a comprehension in a real coordinate space with a positive literal dimension. Use a single bound letter in dimension one or distinct letters in a tuple of the declared length in higher dimensions. The ambient space and the comprehension domain must agree. The letter $e$ is reserved. The current reader allows up to 26 coordinates.
+
+~~~latex
+\operatorname{Closed}_{\mathbb{R}^3}(\{(u,v,w)\in\mathbb{R}^3\mid u+v+w\le 6\land w^2+u^2=9\})
+\operatorname{Open}_{\mathbb{R}^2}(\{(a,b)\in\mathbb{R}^2\mid (a-b)^2<7\})
+\operatorname{Closed}_{\mathbb{R}}(\{s\in\mathbb{R}\mid 13s<29\})
+~~~
+
+The conditions may contain chained real comparisons, finite conjunctions and finite disjunctions. The continuity rule uses coordinates, integers, sums, differences, products, positive integer powers, division by a positive integer, sine, cosine and absolute value. Equality and weak inequalities give closed inverse images. Inequality of values and strict order give open inverse images. The rule checks totality before using continuity.
+
+For polynomials the search can refute a claim by approaching a rational point on a line. It considers the coordinate axes, diagonal lines in coordinate planes and the main diagonal through the origin. On each line the rational roots of the comparison polynomials are candidates. A **euclidean-region** certificate records either the inverse image calculation or the common denominator, point numerators and a direction. The checker substitutes the affine path into every original comparison. The constant term determines the sign at the limit. The first nonzero coefficient determines the sign for all sufficiently small positive parameters. The zero polynomial vanishes throughout. The last example is false with limit $29/13$ approached from below.
+
+These tests are sufficient conditions. The absence of a witness on the searched lines leaves a question open. The path search uses the existing rational polynomial degree bound and signed integer bounds on primitive coefficients. An undefined denominator, an unbound name or a missing domain never supplies a continuity premise.
+
+For the complex plane, bind a single variable in $\mathbb{C}$. The letter $i$ denotes the imaginary unit. Complex values can be compared for equality or inequality and tested for membership in $\mathbb{R}$ or its complement. The real axis is closed. Absolute value gives the real modulus. Order, sine and cosine in this rule take real arguments. The polynomial path search above applies to real coordinate spaces.
+
+~~~latex
+\operatorname{Closed}_{\mathbb{C}}(\{w\in\mathbb{C}\mid w^3+i\in\mathbb{R}\})
+\operatorname{Open}_{\mathbb{C}}(\{w\in\mathbb{C}\mid |w^4+iw-5|<8\})
+~~~
+
+#### Connectedness of unions of ellipsoids
+
+Use **Connected** or **PathConnected** with a comprehension in $\mathbb R^n$. Its condition is a disjunction of at most 30 strict or weak quadratic inequalities. After moving each comparison to the form $p(x)<0$ or $p(x)\le 0$, the quadratic parts must be positive multiples of one positive definite form. The reader permits mixed terms, rationals with positive integer denominators and expressions of total degree at most two. This method does not handle intersections or unrelated quadratic forms.
+
+~~~latex
+\operatorname{Connected}(\{(u,v)\in\mathbb{R}^2\mid u^2+(u+v)^2<1\lor(u-2)^2+(u+v)^2\le1\})
+\operatorname{PathConnected}(\{t\in\mathbb{R}\mid t^2<4\lor(t-4)^2<4\lor(t-2)^2\le0\})
+~~~
+
+Completing squares expresses each piece as a ball in the same norm. A negative squared radius gives an empty piece. At zero squared radius a weak inequality gives a singleton and a strict inequality gives the empty set. Both connectedness predicates hold for the empty set.
+
+For nonempty pieces the centre distance must be smaller than the sum of radii, or equal with at least one piece containing the tangent point, to create an edge. A segment then joins the centres inside the union. Conversely, distinct graph components separate the union because the closure of a finite union is the union of the closures. This determines both connectedness and path connectedness.
+
+A **euclidean-region** certificate records **contacts** followed by the mask of nonempty pieces. Each **row** gives the one-based piece number and its neighbour mask. Bit zero denotes the first comparison. The checker expands the original polynomials and uses the inverse quadratic form to recompute the squared distances, all edges and graph reachability.
+
+#### Two-sided discrete images
+
+A closedness request in the real line or complex plane may specify an image of the integers. Write a single index after the vertical bar. The names $i$ and $e$ are reserved. Use sums, differences and products of integers, $i$ in the complex plane, and powers $b^k$ or $b^{-k}$ with a positive integer or literal positive rational base. Division by positive integers is allowed.
+
+~~~latex
+\operatorname{Closed}_{\mathbb{R}}(\{5^k-7^{-k}+40\mid k\in\mathbb{Z}\})
+\operatorname{Closed}_{\mathbb{C}}(\{7-i5^{-k}+4i\mid k\in\mathbb{Z}\})
+~~~
+
+Collect equal bases and discard terms with zero coefficients. A base above one forces the modulus to diverge at positive infinity. A base below one does so at negative infinity. Each remaining bounded tail has the constant term as its limit. A **euclidean-region** certificate records the number of distinct nonconstant terms and one argument. Both tails escape, the image contains the finite limit at index zero, or a real or imaginary projection of the difference from the limit has strict sign throughout. The checker expands the expression independently and verifies that argument. The second example has a missing limit at $7+4i$. Mixed signs without a witness can leave the question open.
+
+#### Topologies given by conditions on subsets
+
+Chapter 322 tests the topology axioms for every carrier, optionally with one distinguished point. Bind the carrier, the optional point and the candidate subset with distinct letters. Use equality or inequality with the empty set or whole space, point membership or nonmembership, and cardinal comparisons with $\infty$ or $\aleph_0$. Either the part or its complement may be tested. Combine these predicates with negation, conjunction, disjunction, implication or equivalence.
+
+~~~latex
+\forall E\in\mathbf{Set}\ \forall p\in E\ (\{U\subseteq E\mid p\notin U\lor |E\setminus U|<\infty\}\in\operatorname{Topologies}(E))
+\forall E\in\mathbf{Set}\ (\{U\subseteq E\mid |U|\le\aleph_0\lor U=E\}\in\operatorname{Topologies}(E))
+~~~
+
+In the second example every singleton qualifies, yet their union can be a proper uncountable subset. The version 1 **open-rule** certificate carries a 32-bit table. Bit $8a+2b+p$ gives the predicate for the ordinary points inside and outside the set, with $p$ indicating membership of the distinguished point. The size classes in order are empty, nonempty finite, countably infinite and uncountable. Without a marked point both bits agree.
+
+An **axiom** record starts with zero for universal validity, or with 1, 2, 3 or 4 for failure at the empty set, whole set, binary intersection or arbitrary union. The next two fields encode the size classes and the location of the designated point. For an intersection, the four base-four digits from least significant to most significant give the classes outside both parts, in the first alone, in the second alone and in both. For a union the code is $4a+b$. An excluded subset is a union exactly when the qualifying subsets inside it cover each point. Ordinary points are interchangeable, so one such point and the distinguished point suffice for the coverage test. The checker verifies the predicate and all classes for a positive result, or the specified obstruction for a negative result.
+
+
+#### Separation and connected subspaces
+
+Chapter 325 compares properties of a single space universally quantified in $\mathbf{Top}$. The atoms $\operatorname{T1}(X)$, $\operatorname{Hausdorff}(X)$, $\operatorname{Discrete}(X)$, $\operatorname{TotallyDisconnected}(X)$ and $\operatorname{Manifold}(X,0)$ admit Boolean combinations. A zero-dimensional manifold uses the convention of a countable base on each component. A chart then isolates its point, and conversely every discrete space has the required charts and separation.
+
+~~~tex
+\forall Y\in\mathbf{Top}\ (\operatorname{Hausdorff}(Y)\implies\operatorname{T1}(Y))
+\forall Y\in\mathbf{Top}\ ((\forall p\in Y\ (\operatorname{Closed}_Y(\{p\})))\iff\forall F\subseteq Y\ (|F|<\infty\implies\operatorname{Closed}_Y(F)))
+\forall Y\in\mathbf{Top}\ (\operatorname{TotallyDisconnected}(Y)\iff\forall A\subseteq Y\ (\operatorname{Connected}(A)\implies |A|\le 1))
+~~~
+
+In the second comparison, both **Closed** predicates may independently be replaced with **Open**. A point quantifier may also test whether the singleton equals $\bigcap_{U\in\operatorname{Neighborhoods}_Y(p)}U$ or $\bigcap_{U\in\operatorname{Neighborhoods}_Y(p)}\operatorname{Closure}_Y(U)$. Excluding each other point from a neighborhood characterizes T1. Excluding it from the closure gives disjoint neighborhoods, characterizing Hausdorff separation. In the last example the subset quantifier can contain any Boolean combination of connectedness of the subset and its having at most one element.
+
+The version 1 **separation** certificate uses a **classes** record with an eight-bit truth table and a one-based countermodel index, zero for universal truth. In order from the low bit, the representative spaces are a singleton, a discrete pair, the rationals, the real line, the rational line with a doubled origin, an infinite cofinite space, an indiscrete pair and its disjoint union with a point. The empty space agrees with a singleton on these predicates. In a T1 space every pair of distinct points is disconnected. If some point is not closed, that point and another in its closure form a connected pair. On the rational line with doubled origin, each connected set projects onto a singleton of the rationals and is contained in a discrete fiber. These observations account for the possible combinations of separation properties and the existence of connected or disconnected subsets with at least two elements.
+
+### Higher separation levels and indexed constructions
+
+Chapter 325 also accepts $\operatorname{Regular}$, $\operatorname{Normal}$ and $\operatorname{Metrizable}$ in the same Boolean grammar. Regular and normal spaces have closed points. The **levels** certificate checks fourteen profiles, including examples that distinguish regularity, normality and metrizability even among totally disconnected spaces. Earlier **classes** records apply only to the smaller vocabulary.
+
+Chapter 334 transports properties in ZFC. Declare subspaces with $\subseteq$, an index set with $\mathbf{Set}$ and families with $X:I\to\mathbf{Top}$ or $A,B:I\to\mathbf{Set}$. Use a conjunction of premises and a conjunction of conclusions. Parenthesize each quantified premise. A finite separation parameter ranges over an explicit nonempty subset of $\{1,2,3,4\}$ for T1, Hausdorff, regular and normal respectively.
+
+~~~tex
+\forall X\in\mathbf{Top}\ \forall B\subseteq X\ (\operatorname{Metrizable}(X)\implies\operatorname{Regular}(B)\land\operatorname{FirstCountable}(B))
+\forall I\in\mathbf{Set}\ \forall X:I\to\mathbf{Top}\ (|I|\le\aleph_0\land(\forall i\in I\ \operatorname{SecondCountable}(X_i))\implies\operatorname{SecondCountable}(\prod_{j\in I}X_j))
+\forall I\in\mathbf{Set}\ \forall A,B:I\to\mathbf{Set}\ ((\forall i\in I\ (|A_i|=|B_i|))\implies|\bigsqcup_{j\in I}A_j|=|\bigsqcup_{i\in I}B_i|)
+~~~
+
+An **indexed-spaces** certificate contains a **case** for every parameter value, or a single case numbered zero without a parameter. Each conclusion has a **via** record with the premise number, the intermediate property code and the number of the countability premise when required. An unused countability index is zero. Codes 1 through 6 denote the four separation levels, metrizability and discreteness. Codes 7 through 14 denote first and second countability, separability, compactness, connectedness, path connectedness, equipotence and countability of the index set.
+
+Products preserve the first three levels of separation, compactness, connectedness and path connectedness. Countable products also preserve first and second countability, separability and metrizability. Topological sums preserve codes 1 through 7, and countable sums preserve second countability and separability. The subspace rules cover codes 1 through 3 and 5 through 8. Fiberwise bijections give bijections of products or disjoint unions with the same indices. Failure to find a transport rule leaves the implication open.
+
 ### 5.46b Products, topological maps and transport of properties
 
 Declare a nonempty list of space names in one universal binder. Each ranges over all topological spaces, including the empty space. A map declaration uses an arrow or membership in a class of maps. Names are fresh single letters.
@@ -12124,6 +12267,111 @@ Chapter 314 propagates facts between typed objects. For example, a product of op
 Counterexamples use products of a singleton, a convergent sequence with its limit, and the same countably infinite set with the discrete topology. The distinguished limit is included in both underlying sets. Each input map copies paired nontrivial coordinates, sends a singleton to the distinguished value, and collapses coordinates with singleton target. Composition can therefore forget a coordinate. The checker evaluates the premises and the specified failed conclusion on the same assignment. In particular, forgetting an infinite discrete factor while retaining a convergent sequence can turn the closed graph of the isolated indices into an image missing its limit.
 
 This is a sound partial calculus. A stalled derivation and an unsuccessful model search leave the question open. A model uses at most 64 coordinates with matching source and target widths and excludes claims involving coverings. The typed graph admits 127 objects. These bounds restrict the method, never the quantified spaces of a proof.
+
+#### Equality and transport for maps
+
+Several names may share one map declaration. An equality compares maps with identical sources and targets. The relation $\cong$ compares spaces. Homeomorphic spaces may exchange topological properties and corresponding factors in products. A composition still requires literal matching of its intermediate spaces. Products retain multiplicities. There is no rule for cancelling a common factor from a homeomorphism of products.
+
+~~~latex
+\forall P,Q,R\in\mathbf{Top}\ (P\cong Q\implies R\times(P\times Q)\cong Q\times Q\times R)
+\forall X,Y,Z\in\mathbf{Top}\ \forall p\in C(X,Y)\ \forall k:Y\to Z\ \forall u:X\to Z\ (u=k\circ p\land\operatorname{Surjective}(p)\land\operatorname{OpenMap}(u)\implies\operatorname{OpenMap}(k))
+\forall P,Q\in\mathbf{Top}\ \forall v\in P\ ((u\mapsto v)\in C(Q,P))
+~~~
+
+A constant map uses a declared target point and a fresh argument. A subset declaration binds its carrier. Restricted agreement compares the values of two maps at every point of the same subset. Continuous maps to a Hausdorff space that agree on a dense subset agree on the entire source. The equalizer is closed by separation of distinct images.
+
+~~~latex
+\forall P,Q\in\mathbf{Top}\ \forall h,k\in C(P,Q)\ \forall D\subseteq P\ ((\forall z\in D\ h(z)=k(z))\land\operatorname{Dense}_P(D)\land\operatorname{Hausdorff}(Q)\implies h=k)
+\forall P,Q\in\mathbf{Top}\ \forall h:P\to Q\ (\operatorname{Compact}(Q)\land\operatorname{Closed}_{P\times Q}(\{(x,h(x))\mid x\in P\})\implies h\in C(P,Q))
+~~~
+
+A continuous map to a Hausdorff space has a closed graph. For a closed graph, compactness of the target yields continuity and compactness of the source yields a closed map. Intersect the graph with the appropriate closed cylinder and project along the compact factor.
+
+A **topological-maps** certificate may use an **identify** step. The checker verifies each step from the given equalities, homeomorphisms, operation compatibility and preceding property derivations. The product models above exclude requests involving these new relations, restricted parts, points and closed graphs.
+
+#### Direct images and inverse images of subsets
+
+Use a declared space, a subset variable, a direct image $h(A)$ or an inverse image $h^{-1}(B)$ in a set argument. Inverse images of subsets are defined for every function. Nested applications require the correct carrier at each step. The predicates **Open**, **Closed** and **Adherent** use the entire declared space. **Dense** may also use an image as a relative space. In a relative density statement the argument is intersected with the indicated subspace.
+
+~~~latex
+\forall P,Q,R\in\mathbf{Top}\ \forall h:P\to Q\ \forall k:Q\to R\ \forall M\subseteq P\ (h\in C(P,Q)\land k\in C(Q,R)\land\operatorname{Dense}_P(M)\implies\operatorname{Dense}_{k(h(P))}(k(h(M))))
+\forall P,Q\in\mathbf{Top}\ \forall h:P\to Q\ (h\in C(P,Q)\iff\forall U\subseteq Q\ (\operatorname{Open}_Q(U)\implies\operatorname{Open}_P(h^{-1}(U))))
+~~~
+
+A continuous map takes a dense set to a dense subset of its image. A surjection additionally identifies the image with the entire target. Open maps pull dense subsets back to dense subsets. Preimages of open or closed sets under a continuous map retain the corresponding property. Direct images use the open or closed map property instead.
+
+Quantified criteria bind fresh subset variables inside a single map condition. Testing all open or all closed inverse images characterizes continuity. Testing all open or all closed direct images characterizes the corresponding image property. The outer biconditional compares two expressions of the same condition on the same map. One specified subset cannot provide a universal criterion.
+
+A continuous map preserves adherence of pairs of subsets. In a $T_1$ target, preservation for every pair implies continuity. For closed $F$, apply preservation to the preimage of $F$ and a singleton from its closure. The singleton image is closed, so either direction of adherence forces its point into $F$. This makes the preimage closed.
+
+The checker verifies transport by removing the outer image operation and checking each required property. For finite counterexamples it calculates closures as intersections of closed supersets. The certificate format remains **topological-maps** version 1. The checker allows at most 127 set expression nodes, including repeated occurrences, per statement.
+
+#### Finite countermodels for maps
+
+A **finite** record of a **topological-maps** certificate specifies the number of points and the family of open sets for each named space. Bit $i$ denotes point $i$ in a subset. Bit $s$ denotes the open subset with mask $s$ in the family. For each named map list the image of every source point in order. Points and subsets are recorded by their declared letters and values. The empty space has the single open set with mask zero.
+
+The search considers named spaces with up to two points, their products with up to four points and all functions between the selected carriers, subject to the model budget. The checker verifies the topology axioms, constructs product opens from rectangles and recomputes all composed functions. It checks every premise, including restricted agreement on a specified subset. An assertion of homeomorphism between spaces is tested by enumerating all bijections. Both the choice of finite spaces and the bounds on the search apply only to refutation. Coverings and local homeomorphisms are outside this model language.
+
+#### Homotopy types of spaces
+
+Use $A\simeq B$ or $A\cong_{\mathbf{KTop}} B$ for spaces with homotopy inverse maps. In the homotopy category a morphism is a homotopy class of continuous maps. A pair of inverse classes is precisely a pair of homotopy inverses. A contractible space is homotopy equivalent to a point and is nonempty.
+
+~~~latex
+\forall A,B,C\in\mathbf{Top}\ (A\cong B\land B\simeq C\implies A\simeq C)
+\forall A,B\in\mathbf{Top}\ (\operatorname{Contractible}(B)\implies A\times B\simeq A)
+\forall A,B\in\mathbf{Top}\ (A\simeq B\iff B\cong_{\mathbf{KTop}} A)
+~~~
+
+Chapter 314h maintains a separate equivalence relation for homotopy. The **homotopy** steps of a **topological-maps** certificate join spaces related by homeomorphism, products of equivalences, or contractions. A contraction of one factor permits a projection with a section at the contraction point. Connectedness, path connectedness and contractibility pass across this relation. Hausdorffness, compactness and discreteness require separate evidence. A **discrete-types** countermodel chooses one or two points for each named space by successive low bits of a nonnegative integer. The checker multiplies the cardinalities for products and validates all hypotheses and the failed goal. On a discrete space every path is constant, so a homotopy equivalence of these spaces is a bijection. This countermodel search covers at most twelve generating spaces and proves no universal conclusion by exhaustion.
+
+
+### 5.46c Finite multigraphs and weighted walks
+
+Chapter 317 takes a nonempty square symmetric matrix of nonnegative integer edge multiplicities. The diagonal must be zero. Off-diagonal entries count individual undirected edges between the two vertices. The current representation allows up to 64 vertices. A single block of universally quantified natural variables can supply multiplicities. Declare each variable positive with a separate comparison. The same letter in several positions denotes the same multiplicity.
+
+~~~latex
+\forall a,b\in\mathbb{N}\ (b>0\land a>0\implies \operatorname{Connected}(\operatorname{Graph}(\begin{pmatrix}0&b&0\\b&0&a\\0&a&0\end{pmatrix})))
+\operatorname{EulerTrail}(\operatorname{Graph}(\begin{pmatrix}0&0&0\\0&0&3\\0&3&0\end{pmatrix}))
+\forall m\in\mathbb{N}\ (m>0\implies \operatorname{EulerCircuit}(\operatorname{Graph}(\begin{pmatrix}0&m&m\\m&0&m\\m&m&0\end{pmatrix})))
+\pi_1(\operatorname{Realization}(\operatorname{Graph}(\begin{pmatrix}0&7\\7&0\end{pmatrix})))\cong \operatorname{FreeGroupOfRank}(6)
+~~~
+
+Connectivity includes isolated vertices. A trail traversing each edge once may start and finish anywhere. A circuit must return to the start. In the absence of edges, a zero-length circuit at any vertex suffices. For a connected graph with literal multiplicities, realization attaches one interval per edge. Contracting a spanning tree gives a free fundamental group of rank $1+|E|-|V|$. A request without a base point requires connectivity.
+
+A **finite-graph** certificate records both the total component count and the number of components containing edges. For Euler questions the checker verifies compatibility of degree parities over the field of two elements. A failed universal assertion supplies concrete positive multiplicities in declaration order. The rank calculation counts each parallel edge separately.
+
+#### Minimum closed edge-covering walks
+
+Use a depot label, an unordered set of undirected streets and a proposed minimum length. Each triple contains two distinct nonnegative vertex labels and a positive integer weight. Give each unordered pair once. All streets must be reachable from the depot. A walk may repeat edges and vertices.
+
+~~~latex
+\operatorname{ClosedWalkMinimum}(15,\{(15,41,7)\})=14
+\operatorname{ClosedWalkMinimum}(1,\{(0,1,9),(0,2,1),(1,2,1),(0,3,5),(3,1,5)\})=23
+~~~
+
+The certificate includes a closed walk in the original labels. The checker verifies its cost and coverage, computes shortest distances from each odd vertex and proves a matching lower bound by considering every pairing through dynamic programming. Every cover pays for each street once. The remaining copies decompose into paths joining the odd vertices in pairs and cycles. The paths cost at least the minimum pairing distance. Duplicating shortest paths for a minimum pairing attains this bound. Inputs use nonnegative signed 32-bit literals. Sums use signed 64-bit arithmetic. The subset table allows at most 20 odd vertices, subject to the work and memory budgets.
+
+#### Universal graph propositions
+
+Chapter 318 quantifies over finite undirected multigraphs with at least one vertex, no loops and individually distinguishable edges. Declare the graph first. Optional outer blocks bind one or two arbitrary vertices and a natural length. Use $\mathbb N$ for positive lengths or $\mathbb N_0$ for lengths including zero. Use fresh letters for all local vertex, edge and trail binders.
+
+~~~latex
+\forall G\in\mathbf{FinGraph}\ \forall a,b\in V(G)\ (\operatorname{Connected}(G)\implies\operatorname{Reachable}(G,a,b))
+\forall H\in\mathbf{FinGraph}\ (\operatorname{EulerCircuit}(H)\land\operatorname{Connected}(H)\implies\forall t\in E(H)\ \operatorname{Connected}(H-t))
+\forall H\in\mathbf{FinGraph}\ ((\forall u\in V(H)\ (2\mid\deg_H(u)))\iff |\{a\in V(H)\mid 2\nmid\deg_H(a)\}|\le 1)
+\forall H\in\mathbf{FinGraph}\ (\operatorname{EulerTrail}(H)\iff\exists z\in\operatorname{Trails}(H)\ (|z|=|E(H)|))
+~~~
+
+Combine these predicates with the usual logical connectives. The number of odd vertices may be bounded above by a literal from zero to three. Every edge contributes two to the degree sum. A graph with only even degrees has no cut crossed by exactly one edge. The universal deletion property is true for an empty edge set. For Euler trails and circuits the edges must belong to at most one connected component. Isolated vertices still count when testing connectivity.
+
+~~~latex
+\forall G\in\mathbf{FinGraph}\ \forall u,v\in V(G)\ \forall k\in\mathbb{N}_{0}\ ((\operatorname{Adjacency}(G)^k\cdot\operatorname{Adjacency}(G)^2)_{uv}=|\operatorname{Walks}(G,v,u,k+2)|)
+\forall H\in\mathbf{FinGraph}\ (\operatorname{Connected}(H)\implies\pi_1(\operatorname{Realization}(H))\cong\operatorname{FreeGroupOfRank}(|E(H)|+1-|V(H)|))
+~~~
+
+A walk may repeat edges. Its length is the number of edge traversals. Matrix products add the lengths in the exponents. Use sums of nonnegative literals and the bound length variable. Adjacency counts parallel edges, and symmetry permits endpoint reversal. Rank expressions are affine sums and differences of edge and vertex counts and integer constants. Guard a rank assertion with connectivity.
+
+A **graph-invariants** certificate gives the number of truth assignments checked against necessary graph properties. For disconnected graphs, each unbased rank assertion must be dispensable independently. The current reader accepts up to sixteen atomic propositions. A negative certificate gives a graph order, edge mask, common multiplicity, two vertex assignments and a length. Bit $j(j-1)/2+i$ represents the pair $i<j$ in zero-based numbering. The search uses up to five vertices, multiplicities one and two, indices up to three and walks up to twelve steps. Only a concrete counterexample can refute a formula. These bounds have no role in a proof for all graphs.
 
 ### 5.38 Multisets of the values of a map, and witnesses of a "there is"
 
@@ -18704,6 +18952,358 @@ The last expression has incompatible dimensions and is unsupported.
   be constant and nonzero. Only the first power of a nonconstant affine
   expression is supported. Equations can yield a singleton, all reals, or
   the empty set. Algebraic cancellation cannot waive a denominator check.
+
+## Certified significant digits and dimensionless expressions
+
+Math and Physics both accept the equality $\operatorname{Sig}_d(E)=R$ (chapter 321). The integer $d$ is between 1 and 16. The right side must evaluate by exact rational arithmetic. The left side is a closed dimensionless expression. Supply any reduction to consistent units separately. These checks certify the rounding of that expression and its equality or inequality to the stated value.
+
+~~~latex
+\operatorname{Sig}_{2}(2.45)=2.4
+\operatorname{Sig}_1(9.5)=10
+\operatorname{Sig}_{3}(2.1\cdot10^{-8}\cos(60^\circ))=1.05\cdot10^{-8}
+\operatorname{Sig}_{4}(\operatorname{ArgDeg}((-1,-1)))=-135
+\operatorname{Sig}_3(\operatorname{LogSlope}(\{(2,8),(3,27),(5,125)\}))=3
+~~~
+
+Write scientific notation with an explicit power of ten. A raw string such as `8.617e-05` is ambiguous and unsupported. A decimal literal denotes an exact rational. Scalar operations include addition, subtraction, multiplication, division, absolute value, integer powers, positive-base powers, indexed real roots, $\pi$, $e$, $\ln$, $\exp$, sine, cosine, tangent and their principal inverses. Use parentheses for function arguments. Use braces for compound exponents. A degree mark multiplies by $\pi/180$. Other angles are in radians. A division requires a nonzero divisor. Even roots require nonnegative arguments. The reader leaves $0^0$ open. Rational multiples of $\pi/6$ supply exact rational sine or cosine values and exact squares.
+
+A defined zero factor annihilates a product. For an exact argument the solver also tracks rational multiples of the same function value raised to a common power through degree 32. The function, argument and units must agree. These identities preserve all domain checks.
+
+Write vectors as tuples of two to sixteen coordinates. The notation $e_1,e_2,e_3$ denotes the standard basis of three-dimensional space. Addition, subtraction and scalar multiplication are componentwise. Use $\cdot$ between two vectors for an inner product, $\times$ for the oriented cross product of triples, $\|v\|$ for the Euclidean norm and $\pi_j(v)$ for a one-based coordinate. $\operatorname{Lift}(v,z)$ appends a component to a pair. $\operatorname{Det}(u,v)$ is the signed two-dimensional determinant. $\operatorname{Polar}(r,t)$ denotes $(r\cos t,r\sin t)$ for any real $r$. $\operatorname{Arg}$ gives a nonzero pair's principal argument in $(-\pi,\pi]$. $\operatorname{ArgDeg}$ converts it to degrees. $\operatorname{AngleDeg}$ gives the unsigned angle between nonzero vectors of equal dimension. All operands must be defined, even a coordinate discarded by projection.
+
+For positive pairs with distinct first coordinates, $\operatorname{LogSlope}$ and $\operatorname{LogIntercept}$ give the unweighted least-squares line after applying the natural logarithm to both coordinates. The engine centres each log coordinate. The checker uses the two normal equations. The sample must have at least two elements and fit the expression budget.
+
+Round once to nearest, breaking ties towards the even decimal coefficient at the local scale. Zero is exact. A version 1 **significant-digits** certificate encodes the input and supplies a **cell** record with the working precision, normalized signed coefficient $m$ and decimal exponent $q$. Its proposed result is $m10^q$. For a positive coefficient the upper gap to the next value is $10^q$. The lower gap is the same except at $m=10^{d-1}$, where it is $10^{q-1}$. Midpoints belong to the even neighbour, using the finer scale at a decade change. Reflect the cell for negative values. Only zero rounds to zero. The checker independently verifies the two cell boundaries and then compares the result to the original right side. The **claim** is either **true** or **false**.
+
+The engine uses exact rationals or outward dyadic bounds at 96, 192 and 384 bits. The normalized exponent must be between −512 and 512. Integer exponents and root indices have magnitude at most 1,024. The finite work and expression limits can leave a well-defined value unresolved. Enclosures straddling a boundary give no certificate. Integrals, implicit equations, free variables and unit-bearing expressions are outside this closed arithmetic grammar.
+
+
+## Rounded definite integrals
+
+Chapter 335 accepts a dimensionless integral inside $\operatorname{Sig}_d$ in Math and Physics. The right side is a signed decimal. A single closed scalar factor, such as a fraction or a parenthesized expression, can precede the integral.
+
+~~~latex
+\operatorname{Sig}_{5}(\int_0^1 e^{x}\,dx)=1.7183
+\operatorname{Sig}_{4}(\int_1^{+\infty}(x+1)e^{-x}\,dx)=1.104
+\operatorname{Sig}_{4}(\int_0^{+\infty}\frac{1}{1+e^{z}}\,dz)=0.6931
+~~~
+
+Use ascending decimal bounds and braces around signed or multi-digit bounds. The differential binds a single letter other than $d$ or $e$. The integrand has the form $P(x)e^{G(x)}$ or $\frac{P(x)}{c+e^{G(x)}}$, where $c$ is a nonnegative decimal. Both polynomials have rational coefficients and degree at most eight. Parenthesize sums in $P$. The optional factor $\sqrt{x}$ after $P$ requires a positive lower bound. Omit a unit factor in a product if desired. An upper bound of `{+\infty}` requires a nonnegative lower bound. On this half-line $G$ is affine with strictly negative slope in the product or strictly positive slope in the denominator.
+
+A version 1 **rounded-integral** certificate gives **panels** $N,S$ and **rounded** $m,q$ followed by the truth value of the original comparison. The checker uses $N$ equal panels. On each panel of half-width $h$ it integrates the Taylor polynomial through degree five about the midpoint and bounds the remainder by the interval for $f^{(6)}/6!$ over the whole panel times $2h^7/7$. For finite bounds $S=0$. Otherwise the finite part ends $S$ exponential decay lengths beyond the lower bound. A polynomial with absolute coefficients times a decaying exponential bounds the remaining tail, using $\sqrt{x}\leq 1+x$ when needed. The checker integrates this bound by parts and includes both possible signs of the tail.
+
+The entire enclosure, including the scalar factor, must lie in the rounding cell for $m10^q$ from chapter 321. The certificate checks the rounded comparison. The exact integral need not equal that decimal. The engine tries up to 512 panels at 96 bits with a cutoff of $4(d+6)$ decay lengths. A wide enclosure can leave a claim open.
+
+
+## Polynomial constraints on tuples
+
+Math and Physics can verify a finite set of solutions for a dimensionless polynomial system over the reals or integers. A subscript as in $\mathbb{R}_{>0}$ or $\mathbb{Z}_{\ge 0}$ on the domain restricts every coordinate. The following comparison has two solutions.
+
+~~~tex
+\{(x,y)\in\mathbb{R}^2\mid |x|=2\land y=x^2\}=\{(-2,4),(2,4)\}
+~~~
+
+Bind two to eight distinct single letters in the declared order. Join up to 32 comparisons with $\land$. The available symbols are $=$, $\ne$, $<$, $>$, $\le$ and $\ge$. Use polynomials with integer or decimal coefficients, parentheses, positive integer exponents through 16, multiplication and division by nonzero rational constants. A left operand may have an outer absolute value when its right operand is constant. The right side of the set comparison is $\emptyset$ or a set of up to 32 rational tuples. Repetitions have no effect. The bound variables have no scope inside that set.
+
+Chapter 323 first splits absolute value equations into their possible signs. The limit is five such equations. In each branch the solver isolates a variable with a nonzero constant coefficient, substitutes its polynomial expression throughout the system and updates all the original coordinates. It can first cancel a common monomial if a strict inequality or a nonzero constraint proves that monomial cannot vanish. If no elimination or contradiction is available, this method cannot determine the solution set. The existing linear solver remains available for linear systems.
+
+The version 1 **tuple-elimination** certificate gives a zero-based **branch** number for each choice of signs in source order, least significant bit first. A set bit selects the negative of the stated magnitude. Row and column indices start at one. A **pivot** gives the equation, eliminated coordinate and guarding row, with zero meaning no cancellation. A **negative** record gives a row with an impossible negative magnitude. A **conflict** names a false constant comparison. The eliminations first find candidate solutions over the reals. An **outside** record identifies a determined coordinate that violates the declared domain. This can only exclude a complete real solution, including when a rational coordinate is not an integer. A **point** requires that all coordinates are determined, belong to the domain and satisfy all constraints. The checker recomputes each substitution, checks every branch and compares both inclusions. The proposed answer cannot supply a missing elimination.
+
+## Relations between open metric balls
+
+Use one quantifier kind throughout the statement. Declare a metric space and one or two points, optionally restricting their distance by a comparison with a rational constant. A universal restriction uses implication and an existential restriction uses conjunction. Radii must be strictly positive rational expressions.
+
+~~~tex
+\forall (Y,h)\in\mathbf{Met}\ \forall u,v\in Y\ (h(u,v)\le 2\implies B_h(u,1)\subseteq B_h(v,3))
+\exists (Y,h)\in\mathbf{Met}\ \exists u,v\in Y\ B_h(u,4)\subsetneq B_h(v,3)
+~~~
+
+Compare the open balls with $\subseteq$, $\subsetneq$, $\supseteq$, $\supsetneq$ or $=$, or equate their intersection to $\emptyset$. A negation may enclose the comparison in parentheses. Distinct names may denote the same point. With one bound point both centers must use it.
+
+Chapter 324 uses the distance $t$ between the centers and the radii $a,b$ in the order written. The possible membership regions change only at the thresholds $0,a,b,|a-b|,a+b$ and the nonnegative part of the distance bound, or zero when absent. At each threshold and between consecutive thresholds the triangle inequality and membership of the centers give necessary conditions. If a point in the first ball lies outside the second, then $b<t+a$. The reverse condition is $a<t+b$. A point common to both requires $t<a+b$.
+
+A version 1 **metric-balls** certificate with **exhausted** checks that no compatible pattern can serve as the requested witness or counterexample. A **line** record instead specifies an index and a mask. Sort the six thresholds with multiplicities. Even indices starting at zero select successive thresholds. Odd indices select midpoints, with index 11 selecting the last threshold plus one. The metric space is a subset of the real line with centers $0,t$. Mask bits from least significant to most significant include $t-b$, $a$ and $ta/(a+b)$. The checker computes membership by exact distances. Only a genuine counterexample refutes a universal claim.
+
+
+## Finite images of constrained products
+
+Chapter 327 accepts a comparison of a set image with a finite set or a comparison of its cardinality with an integer. Math and Physics take the same dimensionless formulas.
+
+~~~tex
+\{x-y\mid x,y\in\{1,2,4\}\land x>y\}=\{3,1,2\}
+\{(x^2,y)\mid (x,y)\in\{(-2,1),(3,2)\}\}=\{(4,1),(9,2)\}
+\left|\{(u,v)\in\mathbb{N}^2\mid u^2+v^2=25\}\right|=2
+\{a\in\mathbb{Z}\mid\exists b\in\mathbb{Z}\ (b^2=4\land a=b+1)\}=\{-1,3\}
+~~~
+
+A declaration of several scalar letters makes independent choices. A tuple on the left of $\in$ binds all its coordinates to one row. Repeating a row or obtaining the same image twice does not change cardinality. An image expression may use the bound letters, rational constants, sums, products, quotients and positive integer powers up to 16. Denominators must be nonzero at every point kept by the filter. Use $\cap$ for intersection with a literal set and $\times$ for products of literal sets. A literal row has one to eight rational coordinates. Use $\emptyset$ for the empty set.
+
+Integer domains include $\mathbb{Z}$, $\mathbb{Z}_{>0}$, $\mathbb{Z}_{\ge0}$, $\mathbb{N}$ starting at one and $\mathbb{N}_0$ starting at zero. Write polynomial comparisons and chains with $\land$. The forms $|p|<q$ and $|p|\le q$ each introduce two comparisons. A bound can follow from another variable's bound. The solver uses lower bounds on sums of univariate monomials to exclude integer tails. Mixed terms can still filter the remaining points. If any tail remains open the enumeration cannot certify the result.
+
+The version 1 **finite-image** certificate lists **cuts** in dependency order. A **cut** gives a one-based constraint and coordinate, a lower or upper flag (0 or 1) and the retained endpoint. The checker verifies the excluded tail against previously justified bounds. It enumerates the residual product independently, recomputes **distinct** after filtering and projection, and checks equality in both directions. The limits are eight coordinates, 32 comparisons, 128 cuts, 96 distinct rows per stored set and finite endpoints of magnitude at most one million. Work exhaustion leaves the request open.
+
+Filters may also compare intersections of finite sets using $=$, $\ne$ or $\subseteq$. A row can use any scalar coordinates already bound in the comprehension. A congruence uses integer operands and a positive modulus. Two comprehensions on opposite sides of an equality bind their letters independently.
+
+~~~tex
+\{x\mid(x,y)\in\{(3,1),(4,2),(4,3)\}\land\{y,x-y\}\cap\{1\}\ne\emptyset\}=\{3,4\}
+\{(u+v,u-v)\mid u,v\in\mathbb{Z}\land0\le u\le2\land0\le v\le2\}=\{(a,b)\in\mathbb{Z}^2\mid a\equiv b\pmod{2}\land0\le a+b\le4\land0\le a-b\le4\}
+\{j\in\mathbb{N}\mid\operatorname{Sig}_{1}(\frac{j}{2})=2\}=\{3,4,5\}
+~~~
+
+A filter $\operatorname{Sig}_d(\frac{P}{Q})=c$ accepts a nonzero signed decimal literal $c$ with an exact $d$-digit representation. The **window** record gives the positive mantissa, decimal exponent and an optional earlier strict constraint and variable establishing $Q>0$. Zero indices mean that positivity follows directly. Both engines handle ties to even and decade boundaries, including negative values by reflection.
+
+An optional **combinations** section records positive combinations of oriented constraints. Each **combine** line identifies two rows, the variable eliminated and two reversal bits. The checker recomputes the weights and keeps every original constraint. For mixed powers it can justify an excluded tail by translating the lower corner to the origin and checking coefficient signs on the nonnegative orthant. A **right** record starts the independent proof for a second comprehension. A missing bound on either side leaves the comparison open.
+
+The same certificate supports bounded universal implications over integer domains. In the conclusion, combine polynomial comparisons and congruences with $\neg$, $\land$, $\lor$, $\implies$ and $\iff$. Both operands of a congruence must be integers and the modulus must be a positive integer literal up to 10,000. The projected image contains Boolean values. An implication holds universally exactly when no admissible tuple yields false.
+
+~~~tex
+\forall x,y\in\mathbb{N}\ ((x^2+y^2\le 20)\implies(x\equiv y\pmod{2}\iff x+y\equiv0\pmod{2}))
+~~~
+
+## Cardinalities and invariants of product spaces
+
+Chapter 328 uses ZFC and the product topology. The countable level is $\beth_0$ and each power set raises the level by one. Finite products of infinite sets use the largest level. For nontrivial $X$ and infinite $J$, $|X^J|$ is the larger of $|X|$ and $2^{|J|}$ within this hierarchy. No continuum hypothesis is used.
+
+~~~tex
+|\mathbb{Q}\times\mathbb{Z}|=\aleph_0
+|\mathbb{N}^{\mathbb{N}}|=|\mathbb{R}|
+|C(\mathbb{R}^2,\mathbb{C})|=|\mathbb{R}|
+\operatorname{Compact}(I^{\mathbb{R}})\land\neg\operatorname{FirstCountable}(I^{\mathbb{R}})
+\operatorname{Complete}(\ell^3(\mathbb{C}))
+\operatorname{Homeo}(\mathbb{R}^2,\mathbb{R}\times I)=\emptyset
+~~~
+
+Use $I=[0,1]$, nondegenerate intervals with finite decimal endpoints or right endpoint $+\infty$, the standard number spaces, and finite sets of at least two distinct decimal values. Write products with $\times$ and powers with a positive integer or a braced index set. Use $\mathcal{P}(X)$ for a power set, $\operatorname{Bij}(X,Y)$ for bijections between equipotent infinite sets and $C(X,Y)$ for continuous maps from a separable space into a Hausdorff space of continuum cardinality. Finite words use $\bigcup_{n\in\mathbb{N}_0}X^{\{1,\ldots,n\}}$.
+
+The unary predicates are $\operatorname{FirstCountable}$, $\operatorname{Separable}$, $\operatorname{Compact}$, $\operatorname{SequentiallyCompact}$, $\operatorname{Complete}$ and $\operatorname{Hausdorff}$. Sequence spaces $\ell^p(\mathbb{R})$ and $\ell^p(\mathbb{C})$ use the norm for a positive integer $p$ or $p=\infty$. Completeness uses the stated norm or usual metric in supported metric spaces. For Euclidean boxes, $\operatorname{Homeo}(X,Y)=\emptyset$ and $X\not\cong Y$ can follow from unequal dimension or different numbers of intrinsic boundary components. Matching invariants alone cannot establish a homeomorphism. $\operatorname{Homeo}(X,X)\in\mathbf{TopGrp}$ uses composition and the compact-open topology. Write $\operatorname{Abelian}((\operatorname{Homeo}(X,X),\circ))$ to ask about commutativity.
+
+The version 1 **product-spaces** certificate records up to 64 atomic truth values in order. The checker reconstructs each invariant from the source, then applies the indicated $\neg$ and $\land$. An unknown property cannot justify either sign of the claim.
+
+
+## Linear families and bases
+
+Chapter 339 works in ZFC. Use $\forall V\in\mathbf{Vec}$ for real vector spaces, or $\forall K\in\mathbf{Field}\ \forall V\in\mathbf{Vec}_K$ to vary the scalar field. A universal prefix may declare a subset $A\subseteq V$, a vector $v\in V$ and any number of bases $B\in\operatorname{Bases}(V)$. Each bound letter must be fresh. Connect assertions with $\neg,\land,\lor,\implies,\iff$ in decreasing precedence. Implication associates to the right.
+
+The family $S$ can be $A$, $A\cup\{v\}$ or a named basis. Assertions include $\operatorname{Independent}(S)$, $S\in\operatorname{Bases}(V)$, membership of $v$ in $A$ or a span, equality of spans or of a span with $V$, equality of cardinalities of two bases and comparison of the set of bases with the empty set. With a declared field, the span of a named family can also be written $\{\sum_{i=1}^n a_i u_i\mid n\in\mathbb{N}_0,a\in K^n,u\in A^n\}$. Zero terms give the zero vector.
+
+To test finite character use $\forall F\subseteq S\ (|F|<\infty\implies\operatorname{Independent}(F))$. Use $\exists B\in\operatorname{Bases}(V)\ (S\subseteq B)$ for extension and reverse the inclusion for extraction. A universal quantifier over bases may also bind a parenthesized subformula.
+
+The version 1 **linear-families** certificate records **classes** $m,j$. Each of the twelve bits in $m$ records the formula on one realizable combination of independence, membership and spanning before and after adjoining the vector. The checker recomputes them on coordinate models after applying finite support, basis extension and exchange. Index $j=0$ requires every bit to be set. A positive index identifies a failing model, starting at one. Set union preserves an element already present.
+
+## Metric properties and the Hausdorff distance
+
+Chapter 337 reads a universally quantified metric space, a Euclidean subset of positive finite ambient dimension or a bare set. An assertion can be a conjunction or an implication between conjunctions. One or two metric spaces may be declared existentially for a conjunction of properties. A bare set may be followed by the request for a metric on that set. Write the metric wherever a property depends on it.
+
+~~~tex
+\forall (T,h)\in\mathbf{Met}\ (|T|<\infty\implies\operatorname{Topology}(T,h)=\mathcal{P}(T))
+\forall (X,d)\in\mathbf{Met}\ (\operatorname{Complete}(X,d)\implies\operatorname{Complete}(\operatorname{ClosedBounded}(X,d),\operatorname{HausdorffDistance}_d))
+\exists (Z,m),(W,d)\in\mathbf{Met}\ (Z\cong W\land\operatorname{Bounded}(Z,m)\land\neg\operatorname{Bounded}(W,d))
+\forall S\in\mathbf{Set}\ \exists m\in\mathrm{Dist}(S)\ (\operatorname{Complete}(S,m)\land\operatorname{Discrete}(S))
+~~~
+
+Test **Discrete**, **Separable** or **Compact** on a space. Test **Bounded**, **TotallyBounded** or **Complete** on a space and its metric. The reader also checks continuity of the distance on the product, the discrete topology equality, metrizability of the indiscrete topology and the cardinality cuts $\le1$, $\ge2$, $<\infty$, $=\infty$, $\le\aleph_0$ and $>\aleph_0$. An atom may be negated except for homeomorphism of an existential pair. Up to 48 atoms are allowed.
+
+Here **ClosedBounded** contains only nonempty closed bounded sets. Its **HausdorffDistance** uses the infimum of radii for mutual containment in open neighborhoods. Singleton sets give a closed isometric copy of the original space. Finite nets and summable chains in a Cauchy subsequence give the forward implications for total boundedness and completeness. The reader supports boundedness, total boundedness, completeness, compactness and the metric assertion for this construction.
+
+A version 1 **metric-properties** certificate gives the number of **profiles** checked in a universal proof, or a **spaces** record with the indices of concrete models for a refutation or an existential witness. A zero second index means there is one space. In order, the models are the empty space, a singleton, a discrete pair, the positive integers with unit distance between distinct points, the positive integers in the real line, their reciprocals, the real line, the open and closed unit intervals, the uncountable uniform discrete space and the rational line. Only models realized in the required class may refute an implication. For an arbitrary carrier the construction tries the unit discrete metric. Failure to find a witness leaves the existential claim open.
+
+## Connectedness and cardinality of complementary parts
+
+Chapter 336 accepts an implication between conjunctions under universal quantifiers. Declare one subset $A$ of $\mathbb{R}^n$ or of a space $X$ with the explicit hypothesis $\operatorname{Manifold}(X,n)$. The dimension is a positive integer or a parameter in $\mathbb{N}$. Declare the space and dimension before the subset. Use braces for a multi-digit exponent.
+
+~~~tex
+\forall d\in\mathbb{N}\ \forall B\subseteq\mathbb{R}^d\ (d>1\land |B|\le\aleph_0\implies\operatorname{PathConnected}(\mathbb{R}^d\setminus B))
+\forall X\in\mathbf{Top}\ \forall K\subseteq X\ (\operatorname{Manifold}(X,3)\land\operatorname{Connected}(X)\land |K|<\infty\implies\operatorname{Connected}(X\setminus K))
+~~~
+
+Test **Connected** or **PathConnected** on either part or the ambient space. Use **Bounded** and **Convex** on the named Euclidean subset. Compare the dimension with 0, 1 or 2. Compare the cardinality of either part with 0, 1, 2, $\aleph_0$ or $|\mathbb{R}|$. The tests $|A|<\infty$ and $|A|=\infty$ mean finite and infinite respectively. Each test can be negated. Both connectedness predicates hold on the empty set.
+
+A version 1 **connected-parts** certificate with **cover** gives the count of profiles consistent with the premises and the necessary geometric conditions. The checker enumerates every such profile and verifies the conclusion on each. It distinguishes finite sizes through two, larger finite sizes, countably infinite sets, a possible intermediate class, the continuum and larger sizes. No continuum hypothesis is used. Connected Euclidean subsets with two distinct points project onto a set containing a nondegenerate interval. The exterior of a bounded convex subset in dimension at least two admits paths via an enclosing sphere. Removing fewer than continuum many points from a ball of dimension at least two still allows a two-segment path. Chains of chart balls transport this result to a connected manifold.
+
+A **model** record gives a dimension and a Euclidean subset by index. The indices 1 through 8 denote the origin, a pair of distinct points, a coordinate hyperplane, the unit sphere, the closed unit ball, the empty set, the entire space and the complement of a coordinate hyperplane. The checker recomputes the properties of that model. A surviving abstract profile alone cannot refute a statement.
+
+
+## Implications between topological properties
+
+Chapter 330 extends the typed objects of chapter 314. Declare spaces in $\mathbf{Top}$, subsets with $\subseteq$, dimensions in $\mathbb{N}_0$, and maps in $C(X,Y)$, $\operatorname{Homeo}(X,Y)$, $\operatorname{LocalHomeo}(X,Y)$, $\operatorname{Coverings}(X,Y)$ or $\operatorname{QuotientMaps}(X,Y)$. The image equality $f(X)=Y$ asserts surjectivity for a map from $X$ to $Y$. Products associate to the left. A subset has its induced topology, and each map in an image such as $g(f(A))$ must have the declared ambient space of its argument as source.
+
+Use conjunctions of positive atoms as premises. Conclusions also allow conjunctions, nested implications and equivalences between conjunctions. Parenthesize auxiliary point quantifiers and give them fresh names. A new implication opens a local scope. Neither half of a conjunction can use a hypothesis introduced only in the other half.
+
+~~~tex
+\forall X\in\mathbf{Top}\ \forall B\subseteq X\ (\operatorname{Compact}(X)\land\operatorname{Hausdorff}(X)\implies(\operatorname{Compact}(B)\iff\operatorname{Closed}_X(B)))
+\forall S,T\in\mathbf{Top}\ \forall g\in C(S,T)\ (g(S)=T\land\operatorname{OpenMap}(g)\land\operatorname{SecondCountable}(S)\implies\operatorname{SecondCountable}(T))
+\forall S,T\in\mathbf{Top}\ \forall g\in C(S,T)\ \forall A\subseteq S\ (\operatorname{RelativelyCompact}_S(A)\implies\operatorname{RelativelyCompact}_T(g(A)))
+\forall A,B\in\mathbf{Top}\ \forall p,q\in\mathbb{N}_0\ (\operatorname{Manifold}(A,p)\land\operatorname{Manifold}(B,q)\implies\operatorname{Manifold}(B\times A,p+q))
+~~~
+
+In addition to the unary predicates of chapter 314, the fragment uses $\operatorname{Normal}$, $\operatorname{LocallyCompact}$, $\operatorname{CompactlyGenerated}$, $\operatorname{Irreducible}$, $\operatorname{LocallyConnected}$ and $\operatorname{LocallyPathConnected}$. Normality includes Hausdorff separation. Paracompactness uses locally finite open refinements. Compact generation requires **both** Hausdorff separation and detection of closedness by restriction to all compact subspaces. A compact neighbourhood at each point gives the second condition. The indiscrete space on two points shows why this alone does not suffice.
+
+Relative compactness means containment in a compact subspace. The other relative atoms are $\operatorname{Closed}_X(A)$, $\operatorname{Open}_X(A)$, $\operatorname{Dense}_X(A)$ and $\operatorname{Retract}(X,A)$. Irreducibility is the intersection property of nonempty open sets. Assert $A\ne\emptyset$ separately when deducing $|A|=1$. Manifolds are Hausdorff and locally Euclidean, with a countable base on each component. Dimensions are sums of nonnegative integer constants and parameters, compared coefficient by coefficient.
+
+~~~tex
+\forall X\in\mathbf{Top}\ ((\forall p\in X\ \exists K\in\operatorname{Neighborhoods}_X(p)\ \operatorname{Compact}(K))\implies\operatorname{CompactlyGenerated}(X))
+\forall X,Y\in\mathbf{Top}\ \forall f\in C(X,Y)\ (f(X)=Y\land\operatorname{ClosedMap}(f)\land(\forall y\in Y\ \operatorname{Compact}(f^{-1}(\{y\})))\land\operatorname{SecondCountable}(X)\implies\operatorname{SecondCountable}(Y))
+\forall X,Y\in\mathbf{Top}\ \forall f\in\operatorname{LocalHomeo}(X,Y)\ (\operatorname{Separable}(Y)\land(\forall y\in Y\ (|f^{-1}(\{y\})|\le\aleph_0))\implies\operatorname{Separable}(X))
+~~~
+
+The first claim above is false. Both fibre tests bind the point in the codomain. Function spaces below have the compact-open topology. Joint continuity of composition through a locally compact Hausdorff intermediate space can be used for any source and target. The endomorphism monoid uses the identity and composition. The homeomorphism group also requires continuous inversion.
+
+~~~tex
+\forall U,V,W\in\mathbf{Top}\ (\operatorname{LocallyCompact}(V)\land\operatorname{Hausdorff}(V)\implies ((f,g)\mapsto f\circ g)\in C(C(V,W)\times C(U,V),C(U,W)))
+\forall T\in\mathbf{Top}\ (\operatorname{Manifold}(T,1)\implies (C(T,T),\circ,\mathrm{id}_T)\in\mathbf{TopMon})
+\forall T\in\mathbf{Top}\ (\operatorname{Compact}(T)\land\operatorname{Hausdorff}(T)\implies \operatorname{Homeo}(T,T)\in\mathbf{TopGrp})
+~~~
+
+A version 1 **space-implications** certificate contains the original formula. Each positive branch introduces just its hypotheses. The checker validates each new fact on the designated object before admitting the next step. For a negative claim in the single-space fragment, the checker reads the size and open family of an explicit finite topology and evaluates the entire formula. The producer currently tries up to two points. Failure to find a counterexample gives no proof. The positive fragment supports up to 127 typed objects, 16 dimension parameters and 95 formula nodes within the work and nesting limits.
+
+### Subgroups, components and function spaces
+
+Write $\forall G\in\mathbf{TopGrp}$ to declare a topological group, $\forall H\le G$ for its subgroups with the subspace topology and $\forall A\in\operatorname{Components}(X)$ for connected components. Group declarations carry no implicit separation axiom. An ambient identity $e_G$ belongs to the indicated group. Ordinary subsets do not inherit a group operation automatically.
+
+$$
+\forall G\in\mathbf{TopGrp}\ \forall V\le G\ (\operatorname{Interior}_G(V)\ne\emptyset\implies\operatorname{Closed}_G(V))
+$$
+
+$$
+\forall G\in\mathbf{TopGrp}\ \forall B\subseteq G\ (\operatorname{Closure}_G(B)=\bigcap_{U\in\operatorname{Neighborhoods}_G(e_G)}BU^{-1})
+$$
+
+An intersection may also use $BU$. All terms in a closure chain must use the same subset and group. The notation $\operatorname{Closure}_G(H)\le G$ asserts the subgroup property of the closure.
+
+Use $C(X,Y)$ with the compact-open topology. Typed function expressions include evaluation, coordinate splitting over finite products, powers indexed by the cardinality of a finite discrete domain, and composition with fixed continuous maps on either side. Each composition chain has one occurrence of the varying map.
+
+$$
+\forall A,B,D\in\mathbf{Top}\ \forall h\in C(A,B)\ ((v\mapsto v\circ h)\in C(C(B,D),C(A,D)))
+$$
+
+$$
+\forall A,B\in\mathbf{Top}\ \forall n\in\mathbb{N}_0\ (|A|=n\land\operatorname{Discrete}(A)\implies C(A,B)\cong B^n)
+$$
+
+A **function** record before **conclude** binds the operation, source space and cardinality parameter to that branch. The operation numbers are 1 for size, 2 for evaluation, 3 for coordinates, 4 for a finite power and 5 for fixed composition. A zero parameter means that no size is used. The checker reads types from the statement and checks the hypotheses in the current branch.
+
+## Families of topologies on a given set
+
+A question about a topology on a carrier uses a pair $(X,T)$. A set variable ranges over all sets, including the empty set. A universally quantified marked point excludes the empty case. An existential topology on $\mathbb{N}$, $\mathbb{Z}$, $\mathbb{Q}$ or $\mathbb{R}$ uses that set only as a carrier.
+
+$$
+\forall S\in\mathbf{Set}\ \exists V\in\operatorname{Topologies}(S)\ (\operatorname{Hausdorff}((S,V))\land\operatorname{Compact}((S,V)))
+$$
+
+$$
+\forall B\in\mathbf{Set}\ \forall t\in B\ \operatorname{Compact}((B,\{A\subseteq B\mid t\notin A\lor |B\setminus A|<\infty\}))
+$$
+
+One can also supply $\operatorname{Cofinite}(B)$ or $\mathcal{P}(B)$ explicitly. Boolean combinations use the same topology throughout. Available predicates are Hausdorff, T1 (also TOne), Compact, Connected, Discrete, Normal, FirstCountable, SecondCountable, Separable, Metrizable and Noetherian with the usual operator notation. Normal spaces are Hausdorff by convention. The empty space is connected.
+
+A version 1 **topology-witness** certificate uses a five-position **models** record for the empty, singleton, larger finite, countably infinite and uncountable cases. A dash omits a class outside the quantifiers. The codes stand for discrete (d), indiscrete (i), cofinite (f), isolated except for cofinite neighbourhoods of a distinguished point (p), coprime progressions on a countably infinite set (g), and the transported topology of the closed unit interval on the real carrier (r). The checker recomputes the properties of each construction in ZFC. An **obstruction** selects one required class, numbered from zero. For an explicit topology it must falsify the formula there. For an existence claim the checker eliminates all Boolean profiles compatible with the necessary implications, including the cardinal obstruction from Urysohn's lemma. The current constructions need not realize all possible profiles. An unsuccessful search alone cannot refute existence.
+
+## Calculus with real parameters
+
+Chapter 329 verifies identities with explicit universal real parameters. Declare positive variables with $\mathbb{R}_{>0}$ or $(0,+\infty)$, or use strict positivity in an implication. Other supported domains include $\mathbb{R}$, $[0,+\infty)$ and $[0,b]$ with a positive decimal endpoint or a previously declared positive parameter. All divisions require a proof of nonzero denominator. Square roots of monomials use the positive branch. An undeclared variable, a missing sign condition or a possible pole leaves the request open.
+
+~~~tex
+\forall u\in(0,+\infty)\ (u/\sqrt{u}=\sqrt{u})
+\forall t\in[0,12]\ (\frac{d}{dt}(t^2,3t,7)=(2t,3,0))
+\forall a\in\mathbb{R}_{>0}\ (\int_0^{+\infty}x^2e^{-ax}\,dx=2/a^3)
+\forall u\in(0,+\infty)\ (\int_1^u 6/x^4\,dx=2-2/u^3)
+~~~
+
+Write first and second derivatives as $\frac{d}{dx}(E)$ and $\frac{d^2}{dx^2}(E)$. Derivatives act on the following factor. Parenthesize compound arguments. Components of tuples use the same differentiation rules. The calculus includes rational operations, integer and half-integer powers, $\pi$, sine, cosine and exponentials. A declared $e$ is a parameter. Use $\exp(x)$ for the exponential in that context. Trigonometric phases differing by integral multiples of $\pi$ have the corresponding exact sign relation.
+
+Write the differential as $\,dx$ with a fresh letter. The bounds use the outer variables. For powers $x^r$ the integral at zero requires $r>-1$ and the integral at positive infinity requires $r<-1$. A reciprocal power requires two strictly positive finite bounds. On the positive half-line polynomial factors may multiply a decaying exponential with a strictly positive rate. The method checks the rate and degree before applying integration by parts. The grammar allows 32 symbols including internal function variables, tuples up to eight components and up to 64 scalar identities. A resource limit can leave an identity open.
+
+Sections 329f and 329g add exact definite integrals and logarithmic derivatives. Write a natural logarithm with parentheses or an explicit fraction. Both its domain and the sign of a divisor are tested before simplification. On positive arguments an equal, reciprocal, squared or square-root argument permits reuse of a logarithm with its exact multiplier.
+
+~~~tex
+\forall a,b\in(0,+\infty)\ (\int_a^b 1/x\,dx=\ln(b/a))
+\forall a,t\in(0,+\infty)\ (\int_0^t 1/(a+t-u)\,du=\ln((a+t)/a))
+\forall k\in(0,+\infty)\ (\int_0^{\pi/(2k)} \sin(kx)^3\cos(kx)^2\,dx=2/(15k))
+~~~
+
+At finite bounds a sum of integrable terms may include a constant numerator over an affine denominator. Both endpoint values must have the same strict sign. For nonzero slope the primitive uses the logarithm of the ratio of endpoint values divided by the slope. A constant denominator uses the length with its orientation. Each summand is checked before addition.
+
+Products of nonnegative integer powers of sine and cosine may use a common affine phase with nonzero slope. Each power is at most 16 and their sum is at most 24. After substituting the phase, differentiate $\sin^{m-1}(u)\cos^{n+1}(u)$ to reduce the sine power by two. With only cosine left the analogous derivative reduces the cosine power. The checker accumulates the boundary terms separately and divides by the signed slope. The comparison remains symbolic. An unresolved functional relation does not by itself refute an identity.
+
+Sections 329h and 329i allow positive square roots of sums of monomials. Each summand must be nonnegative and at least one must be strictly positive everywhere in the declared domain. Nested functions in these radicands are excluded. The derivative uses $2\sqrt{P}\,(\sqrt{P})'=P'$. A radical independent of the integration variable may be part of a constant coefficient.
+
+For a polynomial numerator on the positive half-line, write the denominator as $(a^2+b^2x^2)^{q/2}$ with a numerical integer $q$, or use ordinary integer powers. The coefficients must have exact positive monomial square roots. The method handles each term $x^m$ with integer $0\le m\le30$ and $m+1<q\le64$. This bound on $q$ includes the convergence condition at infinity. Scaling the variable gives a factor $a^{m+1-q}b^{-m-1}$ times a unit moment. The engine reduces these moments by parts. The checker uses $x=(a/b)\tan u$ and integrates $\sin^m u\cos^{q-m-2}u$ over $[0,\pi/2]$. An unverified scale or a nonintegrable term leaves the request open.
+
+~~~tex
+\forall a,b\in(0,+\infty)\ (\int_0^{+\infty}\frac{x^2}{(a^2+b^2x^2)^{5/2}}\,dx=1/(3a^2b^3))
+\forall u\in\mathbb{R}\ (\frac{d}{du}\sqrt{1+u^2}=u/\sqrt{1+u^2})
+~~~
+
+A version 1 **parameter-calculus** certificate binds the exact input to one bit per scalar identity. The checker uses positive square-root coordinates by default. An optional **coordinates direct** line after the source keeps positive parameters unsquared when no fractional monomial exponent is needed. Their signs still follow from the source. Local variables of integration retain square-root coordinates. The checker differentiates, evaluates the admissible integrals independently and checks every identity after clearing defined denominators. A nonzero residual can refute a universal identity when it is a nonzero polynomial in independent coordinates and $\pi$ on a domain with nonempty interior. An unrecognized functional identity is inconclusive.
+
+
+## Real and complex exponential sums
+
+Chapter 338 checks universally quantified equalities of scalar or tuple expressions. Declare real, strictly positive real or complex parameters. The symbols $i$ and $e$ are reserved for the imaginary unit and the base of natural logarithms. A real parameter may also range from zero to a positive rational or $\pi$, including both endpoints, or over the nonnegative half-line. The rules prove an identity on the containing real domain when interval bounds are unused.
+
+~~~tex
+\forall u,v\in\mathbb{R}\ (\sin(u-v)=\sin(u)\cos(v)-\sin(v)\cos(u))
+\forall a,b\in\mathbb{C}\ \forall k,x\in\mathbb{R}\ (\frac{d}{dx}(ae^{ikx}+be^{-ikx})=ik(ae^{ikx}-be^{-ikx}))
+\forall t,u\in\mathbb{R}\ (|e^{u+it}|^2=e^{2u})
+~~~
+
+The expression grammar extends chapter 329 with squared moduli, positive real square roots, and positive integer powers on sine and cosine before their argument. A squared modulus multiplies its argument by its complex conjugate. This operation requires real parameters inside the modulus. Differentiate only with respect to declared real variables. An implication can use strict positivity, bounds $0\le t$ and $t\le n\pi$ with positive integer $n$, and one defining equality for a real parameter absent from its definition. This form of substitution cannot be combined with differentiation. Compound exponents require braces.
+
+The version 1 **exponential-modes** certificate supplies one bit per component. The checker expands sine and cosine by Euler's formulas, adds exponents in products and collects coefficients after exact phase comparison, allowing integer multiples of $i\pi$ with the corresponding sign. It reduces powers of $i$ and positive square roots independently. Both coefficient components must cancel in every group. A surviving oscillatory term leaves the identity open. A refutation requires a residual of strict real sign at zero phase on a nonempty domain without extra hypotheses. There are at most 32 symbols including internal variables, 64 scalar identities and 256 phase groups per comparison. The checker may reach a resource limit earlier.
+
+## Dimensionless scalar statements in Physics
+
+Chapter 333 gives the SI reader precedence. When a dimensionless equality is still open, Physics can submit the same expression to Math. This applies to limits with a finite proposed value, definite integrals and closed equalities. Statements involving units stay with the dimensional reader.
+
+~~~tex
+\lim_{u\to0^+}\frac{e^{3u}-1}{u}=3
+\int_{1}^{4}1/z\,dz=\ln(4)
+\left\lfloor\frac{17}{3}\right\rfloor=5
+\forall j\in\mathbb{N}\ (\cos^2(j\pi)=1)
+~~~
+
+The **scalar-transfer** certificate carries the source, one mathematical derivation and a Boolean claim. The checker reads the expression trees independently and binds the limit point and side, integration variable and endpoints or closed statement to that derivation. It then verifies the derivation with the remaining budget. A limit can be refuted by a checked negative claim. This path accepts only positive claims for definite integrals and closed equalities. Quantified integer angle comparisons use the existing **angle-residues** checker with the original input. Math can also use this checker to certify a refutation after a prior search has found a counterexample. No missing or unrelated proof can decide the Physics item.
+
+## Conditional parameter equations
+
+Chapter 331 applies to scalar equalities and inequalities in both Math and Physics. Declare real variables using the domains in chapter 329. The additional domains $\mathbb{N}$ and $[0,\pi/2]$ supply positive integer parameters and first-quadrant angles, respectively. All parameters must be explicitly bound. In Physics this rule acts on dimensionless formulas.
+
+~~~tex
+\forall a,b,z\in(0,+\infty)\ (z^2=2ab\iff z=\sqrt{2ab})
+\forall p,q\in\mathbb{R}_{>0}\ \forall v\in\mathbb{R}\ ((p+q)v=3q\implies pv=3pq/(p+q))
+\forall a,b,c,x,y\in\mathbb{R}_{>0}\ ((ax=b\land y=cx^2)\implies y=cb^2/a^2)
+\forall u,x\in\mathbb{R}\ ((0\le u\land u\le\pi/2\land x\ge0)\implies (x^2=1-\cos(u)\iff x=\sqrt{1-\cos(u)}))
+~~~
+
+A premise can contain a conjunction of equations and order constraints. State the bounds before the expressions that need them. Bounds at zero and at $\pi/2$ on a variable can establish signs of factors. Other defined inequalities restrict the assertion without supplying sign information. The conclusion can combine equations and equivalences between equations. Each direction of an equivalence is checked separately. Division requires a certified nonzero denominator. Squaring both sides requires two nonnegative members. The sign of a variable without a bound remains unknown.
+
+The producer reduces even powers of principal roots to the original radicands. It compares polynomial differences after separating common monomial factors. If a factor of a premise might vanish, its zero set must still force the conclusion. For example $xy=x$ alone does not imply $y=1$. The rule can also solve a linear premise for a variable whose coefficient is known to be nonzero and substitute it in another equation and in the conclusion. This step currently supports degrees through four in the eliminated variable. Expressions with integral signs or with both a formal derivative and a lifted radical stay outside this rule.
+
+A version 1 **parameter-equations** certificate binds the exact source to an ordered sequence of reductions. Each **reduce** record selects the premise, or zero for an identity, and indicates which sides to square. Each **eliminate** record selects a pivot equation, a variable, a second premise and the form of the conclusion. The checker recomputes denominator signs, verifies the reduced coefficients and refuses an unproved sign or an invalid premise reference. At most 24 simultaneous equalities and 32 conclusions fit this fragment. Failure of these sufficient tests gives no refutation.
+
+Real domains also include bounded intervals with signed integer or decimal endpoints, with either end open or closed and strictly ordered endpoints. Scalar Greek symbols can be bound directly. The symbol $\pi$ remains a constant. Conclusions may contain $<$, $>$, $\le$ and $\ge$. The calculus identifies $e^{-t}$ with the reciprocal of $e^t$.
+
+~~~tex
+\forall \alpha,\beta\in(0,1)\ (\alpha\beta<1)
+\forall u\in[-1,1]\ (1-u^2\ge 0)
+\forall v\in(-1,1)\ (\frac{5-3v}{\sqrt{1-v^2}}\ge 4)
+~~~
+
+The sign test maps an interval to a nonnegative or positive parameter by $x=(a+bt)/(1+t)$. After clearing positive powers of $1+t$, the signs of the coefficients can certify a bound. For strict bounds the test covers every included endpoint. For weak bounds polynomial continuity extends the result to closed ends. The transformation handles degree at most 16 per bounded variable within the work budget. A separate exact determinant test handles quadratic forms in two monomials. Both methods give sufficient conditions.
+
+An **order** record indicates strictness and whether to square the operands. A **scale** record before a reduction or elimination selects a residual and a root. The root must be strictly positive. The checker verifies the signs, expands the scaled residual, reduces even powers and checks the comparison on the original domain.
+
+## Comparisons of dimensionless quantities
+
+Physics accepts chains of scalar comparisons on closed expressions from chapter 321. Combine chains with $\land$ and use parentheses to group conjunctions. The supported comparisons are $<$, $\le$, $=$, $\ne$, $\ge$ and $>$. Every operand must be defined. An intermediate term is shared by the two neighboring comparisons. The existing SI reader takes precedence and an explicit physical unit cannot be dropped.
+
+~~~tex
+0<\sin(35^\circ)<1\land (\sqrt{2}<1.42\land\pi>3)
+~~~
+
+Vector equality uses a separate difference per coordinate. There is no order on vectors in this grammar. In a set comparison of chapter 323 an unknown vector in $\mathbb{R}^d$ or $\mathbb{Z}^d$, for $2\le d\le 8$, can occur in rational linear combinations with constant vectors. Each equality becomes one equation per coordinate. For example, $\{x\in\mathbb{Z}^2\mid 2x+(1,4)=(3,2)\}=\{(1,-1)\}$.
+
+Chapter 326 verifies up to 64 differences. A version 1 **quantity-order** certificate contains the exact input and a **differences** record with the working precision and one sign per comparison in order. The characters **-**, **0** and **+** indicate the sign of the left operand minus the right operand. The checker recomputes every difference, including those after a false comparison. An interval overlapping zero without proving equality cannot certify a sign.
 
 ## Verification and boundaries
 
