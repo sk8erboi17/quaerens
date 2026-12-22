@@ -13614,6 +13614,75 @@ rational number, so a request is refused when the kernel changes sign at an
 irrational point. A bound with such a kernel is still decided, unless it is very
 close to the integral of `|K|`.
 
+### 5.47c The order of a method for every function: one step, differences, iterations
+
+Chapter 453 decides how an expression behaves when a small letter `h` goes to
+zero, for every function of a class `C^{k}(\mathbb{R})`: the order of one step of a
+method for `y' = f(t,y)`, of a difference quotient, of an iteration near a zero.
+The engine knows no method by name.
+
+~~~latex
+\forall f \in C^{2}(\mathbb{R}^{2})\ \forall y \in C^{1}(\mathbb{R})\ \forall x \in \mathbb{R}\ ((\forall t \in \mathbb{R}\ (y'(t) = f(t,y(t)))) \implies y(x+h) = y(x)+\frac{h}{2}(f(x,y(x))+f(x+h,y(x)+hf(x,y(x))))+O(h^{3})\ (h \to 0))
+\forall f \in C^{2}(\mathbb{R})\ \forall a \in \mathbb{R}\ (f(a) = 0 \land f'(a) \ne 0 \implies \lim_{x \to a} \frac{x-\frac{f(x)}{f'(x)}-a}{(x-a)^{2}} = \frac{f''(a)}{2f'(a)})
+\forall \sigma,\rho,\theta \in \mathbb{R}\ ((\forall y \in C^{3}(\mathbb{R})\ \forall x \in \mathbb{R}\ (y(x+h) = y(x)+h(\sigma y'(x)+\rho y'(x+\theta h))+O(h^{3})\ (h \to 0))) \iff \sigma+\rho = 1 \land \rho\theta = \frac{1}{2})
+\{(a,b,c) \in \mathbb{R}^{3} \mid \forall y \in C^{4}(\mathbb{R})\ \forall x \in \mathbb{R}\ (\frac{ay(x+h)+by(x)+cy(x-h)}{h^{2}} = y''(x)+O(h^{2})\ (h \to 0))\}
+\max\{p \in \mathbb{N} \mid \forall y \in C^{\infty}(\mathbb{R})\ \forall x \in \mathbb{R}\ (y(x+h) = y(x-h)+\frac{h}{3}(y'(x+h)+4y'(x)+y'(x-h))+O(h^{p})\ (h \to 0))\}
+~~~
+
+The first three are `PROVED`. The last two are requests: the answers are
+`\{(1,-2,1)\}` and `5`.
+
+**The three conclusions.** `A` and `B` are expressions in the values of the
+functions, `q` is a number.
+
+- `A = B+O(h^{q})\ (h \to 0)`, or `A = O(h^{q})\ (h \to 0)`. The letter may go to
+  another point, as in `O((x-a)^{2})\ (x \to a)`. The `O` term closes the right
+  side, and the letter that moves stands in the parentheses after it.
+- `\lim_{h \to 0} A = B`, also from one side with `0^{+}` or `0^{-}`. A sum after
+  `\lim` needs its own parentheses.
+- `\exists C,\delta \in (0,+\infty)\ \forall h \in (0,\delta)\ (|A| \le Ch^{q})`. With
+  `h \in (-\delta,\delta)` the right side is `C|h|^{q}`, and `A` must make sense at
+  `h = 0`.
+
+**The premise** names the functions and the real letters under `\forall`, in any
+order. A function of two or three variables is in `C^{k}(\mathbb{R}^{2})` or
+`C^{k}(\mathbb{R}^{3})`, and `\partial_{1}f(x,y)` is its derivative in the first one. A
+real letter ranges over `\mathbb{R}`, `\mathbb{R}_{>0}` or an interval. Conditions
+such as `f(a) = 0` or `f'(a) \ne 0` stand before `\implies`. An equation for every
+`t` stands in its own parentheses:
+
+- `(\forall t \in \mathbb{R}\ (y'(t) = f(t,y(t))))` says that `y` solves the equation;
+  a system joins its equations with `\land`;
+- `k_{2}(t) = f(x+\frac{t}{2},y(x)+\frac{t}{2}k_{1}(t))`, joined in the same way, defines
+  a stage of a method. A function that is only defined may be declared in
+  `\mathbb{R}^{\mathbb{R}}`.
+
+**The expressions** use `+`, `-`, products, quotients, natural powers, `e^{\ldots}`
+with an exponent that goes to zero, and `\int_{L}^{R} g(s)\,ds` with ends that go to
+the same point. Every value of a function must tend to one point, the same in the
+whole statement: `y(0)` and `y(1)` together are refused. A divisor must be a power
+of `h` times a quantity that the conditions keep away from zero.
+
+**What a verdict means.** Taylor's theorem turns `A-B` into powers of `h`, with
+coefficients that are polynomials in the derivatives at the point. The derivatives
+of a solution come from its equation, one after the other. The class `C^{k}` says
+how many powers are known: with a class that is too small the statement stays
+`NOT PROVED`. The statement holds if every coefficient that must vanish is zero for
+all derivatives. If one is not, any values of the derivatives belong to a smooth
+function that is zero far from the point, so the statement is `FALSE`, and the proof
+names those values. This needs a solution on the whole line, so a statement is
+refuted only if the right side of the equation is linear in `y` and in the values of
+`f`: with `y' = y^{2}` it stays undecided.
+
+**Equivalences and requests.** `\iff` compares the statement about the order, in its
+own parentheses, with equalities between the letters before it. The set
+`\{(a,b) \in \mathbb{R}^{2} \mid \ldots\}` asks for the values that give the order. The
+answer is a point, `\emptyset`, or the equations that the values must satisfy.
+`\max\{p \in \mathbb{N} \mid \ldots O(h^{p}) \ldots\}` asks for the highest order, up to 8.
+The checker (certificate `method-order`) reads the statement again, computes the
+expansion on its own, and checks the identities that link its coefficients to the
+conditions.
+
 ### 5.48 Fourier analysis
 
 Fourier coefficients, Fourier series and the sums they give are written
@@ -14084,6 +14153,11 @@ expected verdict is `UNSUPPORTED` or `NOT PROVED`.
   for interpolation at three equally spaced nodes, a formula that is not linear
   in the function, and a bound that uses two derivatives at once are outside
   chapter 452. More than one natural number in the premise is not read.
+- **Orders of methods** (section 5.47c) reach the power 8. Roots, logarithms and
+  trigonometric functions of a value, matrices of weights with a general number
+  of stages, and the error after many steps are outside chapter 453. With a
+  function declared before the parentheses of the order, an `\iff` is only
+  refuted, never proved.
 - **Equivalent writings** (section 4.5) cover only the steps listed there.
   The absolute value of an expression that is not affine, or that may be
   undefined, is not split into cases; a non-strict condition such as

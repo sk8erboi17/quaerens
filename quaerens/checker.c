@@ -2134,6 +2134,7 @@
  *  321. Arrotondamento certificato a cifre significative e vettori reali.
  *  451. Successioni definite passo per passo: tutti i passi rifatti.
  *  452. L'errore di una formula, per ogni funzione.
+ *  453. L'ordine di un metodo, per ogni funzione.
  *  322. Assiomi di una topologia per classi di cardinalità.
  *  323. Eliminazione polinomiale con vincoli di segno.
  *  324. Relazioni fra palle aperte in spazi metrici.
@@ -180811,6 +180812,1181 @@ done:
 }
 
 /* =============================================================================
+ * 453. L'ORDINE DI UN METODO, PER OGNI FUNZIONE
+ * =============================================================================
+ *
+ * La sorgente afferma come si comporta un'espressione quando la lettera piccola
+ * h va a zero: \lim_{h \to 0} E = R, E = O(h^{q}), o la stessa cosa scritta con
+ * le due costanti. Dentro E ci sono valori di funzioni qualsiasi di una classe
+ * C^{k}, a cui si può imporre un'equazione differenziale: è l'errore di un passo
+ * di un metodo, di una formula di differenze, di un'iterazione. Qui si rilegge
+ * la sorgente e si sviluppa E in potenze di h.
+ *
+ * IL TEOREMA di un certificato "method-order" accettato. Con "true" l'enunciato
+ * vale per tutte le funzioni e tutte le lettere, con "false" c'è una scelta che
+ * lo smentisce; con un insieme, quello è l'insieme dei parametri che rendono
+ * vero l'enunciato; con un numero, quello è l'ordine più alto.
+ *
+ * Perché basta lo sviluppo. Le derivate di f in un punto solo (il getto) sono
+ * numeri: lo sviluppo di Taylor con il resto o(h^{m}) dà i coefficienti di E
+ * come polinomi in quei numeri, fino all'indice m che la classe permette. Se y
+ * risolve y' = R(t, y(t)), i suoi numeri si ricavano uno dopo l'altro da quelli
+ * di f. Il limite è R, o E = O(h^{q}), se e solo se certi coefficienti sono
+ * nulli.
+ *
+ * Il viceversa. Presi a piacere i numeri del getto, c'è una f di classe
+ * C^{\infty} a supporto compatto che li ha (un polinomio per una funzione che
+ * vale 1 vicino al punto e 0 lontano). Se R è una combinazione lineare di y(t)
+ * e di valori di f, con coefficienti che sono polinomi in t, allora con quelle f
+ * il secondo membro cresce al più linearmente e la soluzione con y(x) dato
+ * esiste su tutta la retta. Per questo un'equazione o una definizione non può
+ * usare una f che non è stata scelta. Quindi un coefficiente che non è nullo per
+ * un getto smentisce davvero l'enunciato, e un enunciato vero per ogni f obbliga
+ * i parametri ad annullare i coefficienti di ogni getto.
+ *
+ * Le strade. Le righe combine scrivono i coefficienti rimasti come combinazioni
+ * delle uguaglianze tra parametri; le righe derive scrivono una potenza di
+ * ciascuna condizione come combinazione dei coefficienti che si trovano con i
+ * getti delle righe at. Sono identità tra polinomi, che qui si moltiplicano.
+ */
+enum { CK_NU_OR_TERMS=8, CK_NU_OR_EXACT=1000, CK_NU_OR_NAMES=24, CK_NU_OR_FORMS=24, CK_NU_OR_ARITY=3, CK_NU_OR_JETS=512, CK_NU_OR_GIVEN=512, CK_NU_OR_TESTS=32, CK_NU_OR_POLYS=256,
+    /* Le ultime indeterminate servono ai conti: t, y(t) e un valore di f nella
+     * forma di un'equazione, e il peso di un confronto. */
+    CK_NU_OR_FREE=CK_MAX_VARS-4, CK_NU_OR_TIME=CK_MAX_VARS-1, CK_NU_OR_STATE=CK_MAX_VARS-2, CK_NU_OR_VALUE=CK_MAX_VARS-3, CK_NU_OR_MARK=CK_MAX_VARS-4 };
+
+/* Uno sviluppo: h^{low}(c[0] + c[1] h + ... ) con i coefficienti giusti fino
+ * all'indice known e un resto o(h^{low+known}); con known = CK_NU_OR_EXACT il
+ * resto non c'è. I coefficienti oltre known non contano. */
+typedef struct { int low, known; CkPoly c[CK_NU_OR_TERMS+1]; } CkNuExpansion;
+
+/* Un nome dichiarato. kind: 'r' un reale, che vale value; 'p' l'ordine cercato
+ * da \max; 'f' una funzione qualsiasi di arity argomenti e classe C^{smooth},
+ * sviluppata nel punto base;
+ * 'y' una funzione che risolve l'equazione scritta in text; 'g' una funzione
+ * definita da text. text usa la lettera argument e i nomi prima di scope.
+ * used: chiamata. */
+typedef struct {
+    int name, kind, arity, smooth, argument, scope, based, used;
+    const char *text, *end;
+    CkPoly value, base[CK_NU_OR_ARITY];
+} CkNuEntry;
+/* La derivata di indici at della funzione function, nel suo punto base. letter
+ * è la sua indeterminata più uno; run dice in quale lettura value è stato
+ * scritto. */
+typedef struct { int function, at[CK_NU_OR_ARITY], letter, run; CkPoly value; } CkNuDerivative;
+/* Un numero dato a una lettera o a una derivata del nome name; una riga at del
+ * certificato ne contiene count, da first. */
+typedef struct { int name, derivative, at[CK_NU_OR_ARITY]; CkNum value; } CkNuGift;
+typedef struct { int first, count; } CkNuChoice;
+/* Il punto da cui si guardano i nomi: si vedono i primi limit e la lettera
+ * legata name, che vale value. */
+typedef struct { int limit, name; CkNuExpansion value; } CkNuFrame;
+
+/* Tutto ciò che si legge. form, con la relazione rule tra '>', 'g' (\ge) e 'n'
+ * (\ne), sono le condizioni; equal le uguaglianze, di cui le prime outside
+ * stanno fuori dalla parte dell'ordine; goal le condizioni della
+ * risposta o dell'altro lato di \iff. coef sono i coefficienti che devono essere
+ * nulli. divisor[i] è il polinomio il cui inverso è l'indeterminata inverse[i].
+ * real[i] è l'indeterminata del nome i, più uno. outer e inner scelgono la riga
+ * at che dà i numeri alle lettere fuori e dentro la parte dell'ordine, o -1.
+ * both: l'enunciato è un \iff. Dei coefficienti di h^{first}, h^{first+1}, ...
+ * contano quelli con l'esponente sotto highest, e known dice se ne è noto
+ * anche il resto. power è la lettera dell'ordine cercato da \max. broken: con
+ * le funzioni scelte un'equazione può non avere soluzioni su tutta la retta, o
+ * una definizione nessuna funzione della classe; partial: una definizione può
+ * non valere ovunque; reached: si è diviso per qualcosa che va
+ * a zero; bound conta gli usi della lettera legata; texts dice quanti testi di
+ * funzioni si stanno leggendo; i nomi da within in poi sono stati dichiarati
+ * nella parte dell'ordine. */
+typedef struct {
+    CkLaSource scan;
+    CkNuEntry entry[CK_NU_OR_NAMES]; int entries;
+    CkNuDerivative jet[CK_NU_OR_JETS]; int jets;
+    CkNuGift gift[CK_NU_OR_GIVEN]; int gifts;
+    CkNuChoice choice[CK_NU_OR_TESTS]; int choices;
+    CkPoly form[CK_NU_OR_FORMS]; int rule[CK_NU_OR_FORMS], forms;
+    CkPoly equal[CK_NU_OR_FORMS]; int equals, outside;
+    CkPoly goal[CK_NU_OR_FORMS]; int goals;
+    CkPoly coef[CK_NU_OR_TERMS+1]; int coefs, first;
+    CkPoly divisor[CK_NU_OR_FORMS]; int inverse[CK_NU_OR_FORMS], divisors;
+    int real[CK_NU_OR_NAMES], variables, terms, run, outer, inner, inside, both, shape, broken, partial, bound, power, highest, request, depth, reached, known, texts, within;
+    CkNuFrame *frame;
+} CkNuMethod;
+
+static CkNuExpansion ck_nu_or_constant(CkPoly p) {
+    CkNuExpansion r={.known=CK_NU_OR_EXACT};
+    r.c[0]=p;
+    return r;
+}
+static CkNuExpansion ck_nu_or_number(long long n) { return ck_nu_or_constant(ck_poly_number(ck_num_int(n))); }
+static CkNuExpansion ck_nu_or_no(const char *why) {
+    if (ck_status==CK_ACCEPTED) ck_reject(why);
+    return ck_nu_or_number(0);
+}
+static CkNuExpansion ck_nu_or_wrong(void) { return ck_nu_or_no("the statement is not about the order of a method"); }
+
+/* 453a. IL CALCOLO CON GLI SVILUPPI. */
+
+/* Toglie gli zeri in testa: low sale, l'indice noto scende. */
+static CkNuExpansion ck_nu_or_trim(CkNuExpansion a) {
+    int v=0,last=a.known<CK_NU_OR_TERMS?a.known:CK_NU_OR_TERMS;
+    while (v<=last && !a.c[v].count) v++;
+    if (!v) return a;
+    if (v>last) { if (a.known==CK_NU_OR_EXACT) a.low=0;return a; }
+    for (int i=0;i<=CK_NU_OR_TERMS;i++) a.c[i]=i+v<=CK_NU_OR_TERMS?a.c[i+v]:(CkPoly){0};
+    a.low+=v;
+    if (a.known!=CK_NU_OR_EXACT) a.known-=v;
+    return a;
+}
+/* a scritto a partire da h^{low}, con low \le a.low. Quello che esce dalla
+ * tabella non è più noto. */
+static CkNuExpansion ck_nu_or_from(CkNuExpansion a,int low) {
+    CkNuExpansion r={.low=low,.known=a.known==CK_NU_OR_EXACT?a.known:a.known+a.low-low};
+    int move=a.low-low;
+    for (int i=0;i<=CK_NU_OR_TERMS;i++) if (a.c[i].count && i<=a.known) {
+        if (i+move<=CK_NU_OR_TERMS) r.c[i+move]=a.c[i];
+        else if (r.known>CK_NU_OR_TERMS) r.known=CK_NU_OR_TERMS;
+    }
+    if (r.known!=CK_NU_OR_EXACT && r.known>CK_NU_OR_TERMS) r.known=CK_NU_OR_TERMS;
+    return r;
+}
+static CkNuExpansion ck_nu_or_add(CkNuExpansion a,CkNuExpansion b,int minus) {
+    int low=a.low<b.low?a.low:b.low;
+    a=ck_nu_or_from(a,low);b=ck_nu_or_from(b,low);
+    if (b.known<a.known) a.known=b.known;
+    for (int i=0;i<=CK_NU_OR_TERMS;i++) a.c[i]=i<=a.known?ck_poly_add(a.c[i],b.c[i],minus):(CkPoly){0};
+    return a;
+}
+static CkNuExpansion ck_nu_or_times(CkNuExpansion a,CkNuExpansion b) {
+    a=ck_nu_or_trim(a);b=ck_nu_or_trim(b);
+    CkNuExpansion r={.low=a.low+b.low,.known=a.known<b.known?a.known:b.known};
+    for (int i=0;i<=CK_NU_OR_TERMS && ck_status==CK_ACCEPTED;i++) for (int j=0;j<=CK_NU_OR_TERMS;j++) {
+        if (!a.c[i].count || !b.c[j].count || i+j>r.known) continue;
+        if (i+j<=CK_NU_OR_TERMS) r.c[i+j]=ck_poly_add(r.c[i+j],ck_poly_mul(a.c[i],b.c[j]),0);
+        else r.known=CK_NU_OR_TERMS;
+    }
+    return r;
+}
+/* Vero se a non dipende da h. */
+static int ck_nu_or_still(CkNuExpansion a) {
+    a=ck_nu_or_trim(a);
+    for (int i=1;i<=CK_NU_OR_TERMS;i++) if (a.c[i].count) return 0;
+    return a.known==CK_NU_OR_EXACT && !a.low;
+}
+
+static int ck_nu_or_has_jets(const CkNuMethod *q,CkPoly p) {
+    for (int i=0;i<q->jets;i++) if (q->jet[i].letter && ck_poly_uses(p,q->jet[i].letter-1)) return 1;
+    return 0;
+}
+/* Toglie da p gli inversi: moltiplica per le potenze dei divisori. jets: solo
+ * gli inversi di divisori che contengono derivate. */
+static CkPoly ck_nu_or_clear(const CkNuMethod *q,CkPoly p,int jets) {
+    for (int i=q->divisors-1;i>=0 && ck_status==CK_ACCEPTED;i--) {
+        CkPoly part[CK_MAX_DEGREE+1],power=ck_poly_number(ck_num_int(1)),r={0};
+        if (!ck_poly_uses(p,q->inverse[i]) || (jets && !ck_nu_or_has_jets(q,q->divisor[i]))) continue;
+        int e=ck_nu_ef_split(p,q->inverse[i],part,CK_MAX_DEGREE);
+        if (e<0) { ck_unsupported("a divisor has too high a power");return p; }
+        for (int k=e;k>=0;k--) { r=ck_poly_add(r,ck_poly_mul(part[k],power),0);power=ck_poly_mul(power,q->divisor[i]); }
+        p=r;
+    }
+    return p;
+}
+/* Il coefficiente del primo monomio non costante di p, e il termine costante. */
+static CkNum ck_nu_or_slope(CkPoly p,CkNum *rest) {
+    CkNum lead=ck_num_int(0);
+    *rest=lead;
+    for (int i=0;i<p.count;i++) {
+        CkPoly one={1,p.term+i};
+        if (ck_poly_is_constant(one)) *rest=p.term[i].coef;
+        else if (ck_num_is_zero(lead)) lead=p.term[i].coef;
+    }
+    return lead;
+}
+/* Vero se p non si annulla mai sotto le condizioni: tolti i fattori che le
+ * condizioni dicono non nulli, resta un numero; o una condizione per un numero
+ * più un numero dello stesso segno; o una somma di termini concordi in lettere
+ * positive. */
+static int ck_nu_or_nonzero(const CkNuMethod *q,CkPoly p) {
+    p=ck_nu_or_clear(q,p,0);
+    for (int i=0;i<q->forms && p.count;i++) {
+        CkPoly rest;
+        if (!q->form[i].count || ck_poly_is_constant(q->form[i])) continue;
+        while (q->rule[i]!='g' && !ck_poly_is_constant(p) && ck_poly_divides(q->form[i],p,&rest)) p=rest;
+    }
+    if (!p.count || ck_status!=CK_ACCEPTED) return 0;
+    if (ck_poly_is_constant(p)) return 1;
+    CkNum c,g,lead=ck_nu_or_slope(p,&c);
+    for (int i=0;i<q->forms;i++) {
+        CkNum top=ck_nu_or_slope(q->form[i],&g);
+        if (q->rule[i]=='n' || ck_num_is_zero(top)) continue;
+        CkNum r=ck_fz_over(lead,top),left=ck_fz_sub(c,ck_num_mul(r,g));
+        if (!ck_poly_equal(p,ck_poly_add(ck_poly_mul(q->form[i],ck_poly_number(r)),ck_poly_number(left),0))) continue;
+        if (ck_num_sign(left)*ck_num_sign(r)>0 || (ck_num_is_zero(left) && q->rule[i]=='>')) return 1;
+    }
+    for (int i=0;i<p.count;i++) if (ck_num_sign(p.term[i].coef)!=ck_num_sign(p.term[0].coef)) return 0;
+    for (int v=0;v<CK_MAX_VARS;v++) if (ck_poly_uses(p,v)) {
+        int positive=0;
+        for (int i=0;i<q->forms;i++) positive|=q->rule[i]=='>' && ck_poly_equal(q->form[i],ck_poly_variable(v));
+        if (!positive) return 0;
+    }
+    return 1;
+}
+static int ck_nu_or_variable(CkNuMethod *q) {
+    if (q->variables==CK_NU_OR_FREE) { ck_unsupported("too many quantities in the expansion");return 0; }
+    return q->variables++;
+}
+/* 1/p, con p che le condizioni dicono non nullo. */
+static CkPoly ck_nu_or_inverse(CkNuMethod *q,CkPoly p) {
+    if (!p.count) { ck_reject("a divisor is zero");return p; }
+    if (ck_poly_is_constant(p)) return ck_poly_number(ck_num_inv(p.term[0].coef));
+    int i=0;
+    while (i<q->divisors && !ck_poly_equal(q->divisor[i],p)) i++;
+    if (!ck_nu_or_nonzero(q,p)) { ck_reject("a divisor may vanish");return p; }
+    if (i==q->divisors) {
+        if (i==CK_NU_OR_FORMS) { ck_unsupported("too many divisors in the expansion");return p; }
+        q->divisor[i]=p;q->inverse[i]=ck_nu_or_variable(q);q->divisors++;
+    }
+    return ck_poly_variable(q->inverse[i]);
+}
+static CkNuExpansion ck_nu_or_over(CkNuMethod *q,CkNuExpansion a,CkNuExpansion b) {
+    a=ck_nu_or_trim(a);b=ck_nu_or_trim(b);
+    CkPoly one=ck_nu_or_inverse(q,b.known<0?(CkPoly){0}:b.c[0]);
+    CkNuExpansion r={.low=a.low-b.low,.known=a.known<b.known?a.known:b.known};
+    int single=1;
+    if (ck_status!=CK_ACCEPTED) return r;
+    for (int i=1;i<=CK_NU_OR_TERMS;i++) single&=!b.c[i].count;
+    if (r.known>CK_NU_OR_TERMS && !single) r.known=CK_NU_OR_TERMS;
+    /* b r = a, un coefficiente dopo l'altro. */
+    for (int i=0;i<=CK_NU_OR_TERMS && i<=r.known;i++) {
+        CkPoly left=a.c[i];
+        for (int k=1;k<=i;k++) if (b.c[k].count && r.c[i-k].count) left=ck_poly_add(left,ck_poly_mul(b.c[k],r.c[i-k]),1);
+        r.c[i]=ck_poly_mul(left,one);
+    }
+    return r;
+}
+static CkPoly ck_nu_or_part(CkPoly p,long long top,long long bottom) { return ck_poly_mul(p,ck_poly_number(ck_fz_over(ck_num_int(top),ck_num_int(bottom)))); }
+/* e^{a}, con a che va a zero: e' = a' e. */
+static CkNuExpansion ck_nu_or_exponential(CkNuExpansion a) {
+    a=ck_nu_or_trim(a);
+    if (a.known==CK_NU_OR_EXACT && !a.c[0].count) return ck_nu_or_number(1);
+    if (a.low<1) return ck_nu_or_no("an exponent does not go to zero");
+    a=ck_nu_or_from(a,0);
+    CkNuExpansion r={.known=a.known<CK_NU_OR_TERMS?a.known:CK_NU_OR_TERMS};
+    r.c[0]=ck_poly_number(ck_num_int(1));
+    for (int n=1;n<=r.known;n++) for (int k=1;k<=n;k++)
+        if (a.c[k].count) r.c[n]=ck_poly_add(r.c[n],ck_nu_or_part(ck_poly_mul(a.c[k],r.c[n-k]),k,n),0);
+    return r;
+}
+
+/* 453b. LE FUNZIONI. */
+
+/* Il numero scelto per la derivata, in una riga at; zero se non c'è. */
+static CkNum ck_nu_or_given(const CkNuMethod *q,int choice,int name,const int *at) {
+    CkNuChoice c=q->choice[choice];
+    for (int i=c.first;i<c.first+c.count;i++) {
+        const CkNuGift *g=q->gift+i;
+        if (g->name==name && g->derivative==(at!=NULL) && (!at || !memcmp(g->at,at,sizeof g->at))) return g->value;
+    }
+    return ck_num_int(0);
+}
+static CkNuDerivative *ck_nu_or_jet(CkNuMethod *q,int f,const int *at) {
+    int i=0;
+    while (i<q->jets && !(q->jet[i].function==f && !memcmp(q->jet[i].at,at,sizeof q->jet[i].at))) i++;
+    if (i==q->jets) {
+        if (i==CK_NU_OR_JETS) { ck_unsupported("too many derivatives in the expansion");return NULL; }
+        q->jet[i]=(CkNuDerivative){.function=f};
+        memcpy(q->jet[i].at,at,sizeof q->jet[i].at);
+        q->jets++;
+    }
+    CkNuDerivative *d=q->jet+i;
+    if (d->run==q->run) return d;
+    if (q->entry[f].kind=='y' && at[0]) { ck_reject("a derivative of the solution is not known");return NULL; }
+    d->run=q->run;
+    /* Una funzione dichiarata fuori dalla parte dell'ordine è una qualsiasi:
+     * chi sceglie solo dentro non può darle numeri. */
+    if (q->inner>=0 && (q->outer>=0 || f>=q->within)) d->value=ck_poly_number(ck_nu_or_given(q,q->inner,f,at));
+    else {
+        if (!d->letter) d->letter=ck_nu_or_variable(q)+1;
+        d->value=ck_poly_variable(d->letter-1);
+    }
+    return d;
+}
+/* Il coefficiente di h^{n} di D f(a_1(h), a_2(h), ...), con D la derivata di
+ * indici at. Con G(h) la funzione composta, G' = \sum_i a_i' D_i D f, quindi
+ * n G_n = \sum_i \sum_k k a_{i,k} (D_i D f)_{n-k}. memo: i valori già trovati,
+ * indicizzati dagli ordini in più rispetto a from e da n. */
+static CkPoly ck_nu_or_chain(CkNuMethod *q,int f,const int *from,int *at,int n,const CkNuExpansion *a,CkPoly *memo,char *done) {
+    int side=CK_NU_OR_TERMS+1,key=n;
+    CkPoly r={0};
+    for (int i=0;i<CK_NU_OR_ARITY;i++) key=key*side+at[i]-from[i];
+    if (ck_status!=CK_ACCEPTED) return r;
+    if (done[key]) return memo[key];
+    if (!n) { CkNuDerivative *d=ck_nu_or_jet(q,f,at);if (d) r=d->value; }
+    for (int i=0;i<q->entry[f].arity;i++) for (int k=1;k<=n;k++) {
+        if (!a[i].c[k].count) continue;
+        at[i]++;
+        CkPoly next=ck_nu_or_chain(q,f,from,at,n-k,a,memo,done);
+        at[i]--;
+        r=ck_poly_add(r,ck_nu_or_part(ck_poly_mul(a[i].c[k],next),k,n),0);
+    }
+    done[key]=1;
+    return memo[key]=r;
+}
+static CkNuExpansion ck_nu_or_sum(CkNuMethod *q);
+/* Legge text con la lettera legata uguale a value: la definizione di g, o il
+ * secondo membro dell'equazione. */
+static CkNuExpansion ck_nu_or_read_text(CkNuMethod *q,const CkNuEntry *e,CkNuExpansion value) {
+    CkNuFrame frame={e->scope,e->argument,value},*before=q->frame;
+    const char *back=q->scan.at;
+    if (++q->depth>32) return ck_nu_or_no("definitions are nested too deeply");
+    q->frame=&frame;q->scan.at=e->text;q->texts++;
+    CkNuExpansion r=ck_nu_or_sum(q);
+    ck_la_space(&q->scan);
+    if (ck_status==CK_ACCEPTED && q->scan.at!=e->end) r=ck_nu_or_wrong();
+    q->frame=before;q->scan.at=back;q->depth--;q->texts--;
+    return r;
+}
+/* Le soluzioni delle equazioni, nel punto x: da y noto fino all'indice n si
+ * trova il coefficiente n di y' = R(t,y(t)), che è y^{(n+1)}/n!. Si va avanti
+ * finché le classi delle funzioni lo permettono. */
+static void ck_nu_or_solve(CkNuMethod *q,CkPoly x) {
+    CkNuExpansion t=ck_nu_or_constant(x);
+    long long factorial=1;
+    t.c[1]=ck_poly_number(ck_num_int(1));
+    for (int f=0;f<q->entries;f++) if (q->entry[f].kind=='y') { q->entry[f].based=1;q->entry[f].base[0]=x;q->entry[f].smooth=0; }
+    for (int n=0;n<=q->terms && ck_status==CK_ACCEPTED;n++) {
+        CkPoly next[CK_NU_OR_NAMES];
+        for (int f=0;f<q->entries;f++) if (q->entry[f].kind=='y') {
+            CkNuExpansion r=ck_nu_or_read_text(q,q->entry+f,t);
+            if (ck_status!=CK_ACCEPTED) return;
+            if (r.low<0) { (void)ck_nu_or_wrong();return; }
+            r=ck_nu_or_from(r,0);
+            if (r.known<n) return;
+            next[f]=ck_nu_or_part(r.c[n],factorial,1);
+        }
+        for (int f=0;f<q->entries;f++) if (q->entry[f].kind=='y') {
+            int at[CK_NU_OR_ARITY]={n+1,0,0},i=0;
+            while (i<q->jets && !(q->jet[i].function==f && !memcmp(q->jet[i].at,at,sizeof at))) i++;
+            if (i==CK_NU_OR_JETS) { ck_unsupported("too many derivatives in the expansion");return; }
+            if (i==q->jets) q->jet[q->jets++]=(CkNuDerivative){.function=f,.at={n+1,0,0}};
+            q->jet[i].run=q->run;q->jet[i].value=next[f];
+            q->entry[f].smooth=n+1;
+        }
+        factorial*=n+1;
+    }
+}
+/* La derivata di indici from di f negli argomenti a. */
+static CkNuExpansion ck_nu_or_apply(CkNuMethod *q,int f,const int *from,const CkNuExpansion *argument) {
+    CkNuEntry *e=q->entry+f;
+    CkNuExpansion a[CK_NU_OR_ARITY],r={.known=CK_NU_OR_EXACT};
+    int order=0,still=1;
+    e->used=1;
+    for (int i=0;i<e->arity;i++) {
+        a[i]=argument[i];order+=from[i];
+        if (a[i].low<0) return ck_nu_or_no("an argument grows without bound");
+        a[i]=ck_nu_or_from(a[i],0);
+        if (a[i].known<0) return ck_nu_or_no("an argument is not known at all");
+        still&=ck_nu_or_still(a[i]);
+        if (a[i].known<r.known) r.known=a[i].known;
+    }
+    /* Un'equazione o una definizione che usa una funzione non scelta può non
+     * averne nessuna che la soddisfi, e allora l'ordine vale a vuoto: con
+     * f(y) = y^{2} nessuna soluzione di y' = f(y)+1 arriva in fondo alla retta,
+     * e una k di classe C^{2} non è uguale a una f che è solo C^{1}. */
+    q->broken|=q->texts && q->inner>=0 && q->outer<0 && f<q->within;
+    if (q->shape) {
+        /* Nel secondo membro dell'equazione contano solo y(t) e f(t,y(t)). */
+        q->broken|=order>0;
+        for (int i=0;i<e->arity;i++) {
+            CkPoly t=ck_poly_variable(CK_NU_OR_TIME),y=ck_poly_variable(CK_NU_OR_STATE);
+            q->broken|=!still || !(ck_poly_equal(a[i].c[0],t) || (e->kind!='y' && ck_poly_equal(a[i].c[0],y)));
+        }
+        return ck_nu_or_constant(ck_poly_variable(e->kind=='y'?CK_NU_OR_STATE:CK_NU_OR_VALUE));
+    }
+    if (e->kind=='y' && !e->based) ck_nu_or_solve(q,a[0].c[0]);
+    for (int i=0;i<e->arity;i++) {
+        if (!e->based) e->base[i]=a[i].c[0];
+        else if (!ck_poly_equal(e->base[i],a[i].c[0])) return ck_nu_or_no("a function is expanded at two different points");
+    }
+    e->based=1;
+    if (ck_status!=CK_ACCEPTED) return r;
+    if (order>e->smooth) return ck_nu_or_no("a derivative is beyond the class of its function");
+    if (!still && r.known>CK_NU_OR_TERMS) r.known=CK_NU_OR_TERMS;
+    if (!still && r.known>q->terms) r.known=q->terms;
+    if (!still && r.known>e->smooth-order) r.known=e->smooth-order;
+    int side=CK_NU_OR_TERMS+1,room=side*side*side*side,last=still?0:r.known,at[CK_NU_OR_ARITY];
+    CkPoly *memo=calloc((size_t)room,sizeof *memo);
+    char *done=calloc((size_t)room,1);
+    memcpy(at,from,sizeof at);
+    if (!memo || !done) ck_unsupported("insufficient memory for the expansion");
+    else for (int n=0;n<=last;n++) r.c[n]=ck_nu_or_chain(q,f,from,at,n,a,memo,done);
+    free(memo);free(done);
+    return r;
+}
+
+/* 453c. LE ESPRESSIONI. Leggere un'espressione è calcolarne lo sviluppo. */
+
+/* Un intero, tra graffe o no. */
+static int ck_nu_or_braced(CkLaSource *s,int *n) {
+    int braces=ck_la_take(s,"{");
+    return ck_nu_integer(s,n) && (!braces || ck_la_take(s,"}"));
+}
+static int ck_nu_or_find(const CkNuMethod *q,int name) {
+    int i=q->frame?q->frame->limit:q->entries;
+    while (i-- && !(q->entry[i].name==name && name)) continue;
+    return i;
+}
+static CkNuExpansion ck_nu_or_named(CkNuMethod *q,int name) {
+    if (q->frame && name && q->frame->name==name) { q->bound++;return q->frame->value; }
+    int i=ck_nu_or_find(q,name);
+    if (i<0 || q->entry[i].kind!='r') return ck_nu_or_wrong();
+    return ck_nu_or_constant(q->entry[i].value);
+}
+static CkNuExpansion ck_nu_or_group(CkNuMethod *q) {
+    CkLaSource *s=&q->scan;
+    if (ck_la_take(s,"{")) {
+        CkNuExpansion a=ck_nu_or_sum(q);
+        return ck_la_take(s,"}")?a:ck_nu_or_wrong();
+    }
+    ck_la_space(s);
+    if (isdigit((unsigned char)*s->at)) return ck_nu_or_number(*s->at++-'0');
+    return ck_nu_or_named(q,ck_nu_letter(s));
+}
+static CkNuExpansion ck_nu_or_power(CkNuExpansion a,int e) {
+    CkNuExpansion r=ck_nu_or_number(1);
+    while (e-- && ck_status==CK_ACCEPTED) r=ck_nu_or_times(r,a);
+    return r;
+}
+/* Il lato di un limite, 0^{+}: non è una potenza. */
+static int ck_nu_or_side(CkLaSource look) {
+    if (!ck_la_take(&look,"^")) return 0;
+    int braces=ck_la_take(&look,"{");
+    return (ck_la_take(&look,"+") || ck_la_take(&look,"-")) && (braces?ck_la_take(&look,"}"):*look.at=='}');
+}
+/* a / b. Nel testo di una definizione o di un'equazione, che valgono su tutta la
+ * retta, una divisione per qualcosa che dipende dalla lettera legata può non
+ * essere definita altrove (partial). Una per qualcosa che va a zero non lo è in
+ * h = 0 (reached). */
+static CkNuExpansion ck_nu_or_ratio(CkNuMethod *q,CkNuExpansion a,CkNuExpansion b,int bound) {
+    b=ck_nu_or_trim(b);
+    q->partial|=bound && q->texts;q->reached|=b.low>0;
+    return ck_nu_or_over(q,a,b);
+}
+/* \int_{L}^{R} g(s)\,ds, dopo \int: g si sviluppa in s intorno al punto da cui
+ * partono i due estremi, si integra e si sostituisce. */
+static CkNuExpansion ck_nu_or_integral(CkNuMethod *q) {
+    CkLaSource *s=&q->scan,look;
+    if (!ck_la_take(s,"_")) return ck_nu_or_wrong();
+    CkNuExpansion end[2]={ck_nu_or_group(q)};
+    if (!ck_la_take(s,"^")) return ck_nu_or_wrong();
+    end[1]=ck_nu_or_group(q);
+    int depth=0,name=0,reached=q->reached;
+    look=*s;
+    for (const char *p=s->at;*p && depth>=0 && !name;p++) {
+        if (*p=='\\') { while (isalpha((unsigned char)p[1])) p++;continue; }
+        if (strchr("({",*p)) depth++;
+        if (strchr(")}",*p)) depth--;
+        if (*p!='d' || depth) continue;
+        look.at=p+1;
+        name=ck_nu_letter(&look);
+    }
+    for (int i=0;i<2;i++) if (end[i].low<0) return ck_nu_or_wrong();
+    end[0]=ck_nu_or_from(end[0],0);end[1]=ck_nu_or_from(end[1],0);
+    if (!name || ck_nu_or_find(q,name)>=0 || end[0].known<0 || end[1].known<0 || !ck_poly_equal(end[0].c[0],end[1].c[0])) return ck_nu_or_wrong();
+    CkNuFrame frame={q->frame?q->frame->limit:q->entries,name,ck_nu_or_constant(end[0].c[0])},*before=q->frame;
+    frame.value.c[1]=ck_poly_number(ck_num_int(1));
+    q->frame=&frame;q->reached=0;
+    CkNuExpansion g=ck_nu_or_sum(q),r=ck_nu_or_number(0);
+    q->frame=before;q->broken|=q->shape;
+    if (ck_status!=CK_ACCEPTED || q->reached || g.low<0 || !ck_la_take(s,"d") || ck_nu_letter(s)!=name) return ck_nu_or_wrong();
+    q->reached=reached;
+    g=ck_nu_or_from(g,0);
+    for (int i=0;i<2;i++) {
+        CkNuExpansion step=end[i],power;
+        step.c[0]=(CkPoly){0};
+        power=step=ck_nu_or_trim(step);
+        for (int n=0;n<=CK_NU_OR_TERMS && n<=g.known;n++) {
+            if (g.c[n].count) r=ck_nu_or_add(r,ck_nu_or_times(power,ck_nu_or_constant(ck_nu_or_part(g.c[n],1,n+1))),!i);
+            power=ck_nu_or_times(power,step);
+        }
+    }
+    /* g è nota a meno di o(s^{known}), quindi l'integrale a meno di
+     * o(h^{known+1}). */
+    if (g.known!=CK_NU_OR_EXACT) { CkNuExpansion rest={.low=0,.known=g.known+1};r=ck_nu_or_add(r,rest,0); }
+    return r;
+}
+/* Gli argomenti di una funzione, e il suo valore. */
+static CkNuExpansion ck_nu_or_call(CkNuMethod *q,int f,int *from) {
+    CkLaSource *s=&q->scan;
+    CkNuEntry *e=q->entry+f;
+    CkNuExpansion a[CK_NU_OR_ARITY];
+    if (!ck_la_take(s,"(")) return ck_nu_or_wrong();
+    for (int i=0;i<e->arity;i++) {
+        if (i && !ck_la_take(s,",")) return ck_nu_or_wrong();
+        a[i]=ck_nu_or_sum(q);
+    }
+    if (!ck_la_take(s,")") || ck_status!=CK_ACCEPTED) return ck_nu_or_wrong();
+    if (e->kind!='g') return ck_nu_or_apply(q,f,from,a);
+    if (from[0] || !e->text) return ck_nu_or_wrong();
+    e->used=1;
+    int bound=q->bound;
+    CkNuExpansion r=ck_nu_or_read_text(q,e,a[0]);
+    q->bound=bound;
+    return r;
+}
+static CkNuExpansion ck_nu_or_factor(CkNuMethod *q) {
+    CkLaSource *s=&q->scan;
+    CkNuExpansion a=ck_nu_or_number(0);
+    ck_la_space(s);
+    if (ck_status!=CK_ACCEPTED || ++q->depth>64) return ck_nu_or_wrong();
+    int start=q->bound;
+    if (isdigit((unsigned char)*s->at)) {
+        CkNum v=ck_num_int(0),ten=ck_num_int(10),unit=ck_num_int(1);
+        while (isdigit((unsigned char)*s->at)) v=ck_num_add(ck_num_mul(v,ten),ck_num_int(*s->at++-'0'));
+        if (*s->at=='.') for (s->at++;isdigit((unsigned char)*s->at);unit=ck_num_mul(unit,ten)) v=ck_num_add(ck_num_mul(v,ten),ck_num_int(*s->at++-'0'));
+        a.c[0]=ck_poly_number(ck_fz_over(v,unit));
+    } else if (ck_la_take(s,"\\frac")) {
+        a=ck_nu_or_group(q);
+        int bound=q->bound;
+        CkNuExpansion b=ck_nu_or_group(q);
+        a=ck_nu_or_ratio(q,a,b,q->bound>bound);
+    } else if (ck_la_take(s,"\\int")) a=ck_nu_or_integral(q);
+    else if (ck_la_take(s,"(")) {
+        a=ck_nu_or_sum(q);
+        if (!ck_la_take(s,")")) return ck_nu_or_wrong();
+    } else if (*s->at=='e' && s->at[1]=='^' && ck_nu_or_find(q,'e')<0) {
+        s->at+=2;
+        a=ck_nu_or_exponential(ck_nu_or_group(q));
+        q->depth--;
+        return a;
+    } else {
+        /* \partial_{i} davanti a una funzione, o gli apici dopo. */
+        int from[CK_NU_OR_ARITY]={0},most=0;
+        while (ck_la_take(s,"\\partial")) {
+            int i=0;
+            if (!ck_la_take(s,"_") || !ck_nu_or_braced(s,&i) || i<1 || i>CK_NU_OR_ARITY || from[i-1]>CK_NU_OR_TERMS) return ck_nu_or_wrong();
+            from[i-1]++;
+            if (i>most) most=i;
+            ck_la_space(s);
+        }
+        int name=ck_nu_ef_name(s),i=ck_nu_or_find(q,name);
+        if (i>=0 && q->entry[i].kind!='r' && !(q->frame && q->frame->name==name)) {
+            int order=0;
+            for (;*s->at=='\'';s->at++) order++;
+            if (!order && ck_la_take(s,"^") && !(ck_la_take(s,"{") && ck_la_take(s,"(") && ck_nu_integer(s,&order) && ck_la_take(s,")") && ck_la_take(s,"}"))) return ck_nu_or_wrong();
+            if (order>CK_NU_OR_TERMS || most>q->entry[i].arity || (order && q->entry[i].arity>1)) return ck_nu_or_wrong();
+            from[0]+=order;
+            a=ck_nu_or_call(q,i,from);
+        } else {
+            if (most) return ck_nu_or_wrong();
+            a=ck_nu_or_named(q,name);
+        }
+    }
+    if (!ck_nu_or_side(*s) && ck_la_take(s,"^")) {
+        int braces=ck_la_take(s,"{"),minus=braces && ck_la_take(s,"-"),e;
+        if (!ck_nu_integer(s,&e) || e>CK_MAX_DEGREE || (braces && !ck_la_take(s,"}"))) return ck_nu_or_wrong();
+        a=ck_nu_or_power(a,e);
+        if (minus) a=ck_nu_or_ratio(q,ck_nu_or_number(1),a,q->bound>start);
+    }
+    q->depth--;
+    return a;
+}
+/* Vero se comincia un altro fattore. */
+static int ck_nu_or_more(CkNuMethod *q) {
+    CkLaSource look=q->scan;
+    ck_la_space(&look);
+    if (*look.at=='(' || ck_la_command_at(look.at,"\\frac") || ck_la_command_at(look.at,"\\int") || ck_la_command_at(look.at,"\\partial")) return 1;
+    if (*look.at=='e' && look.at[1]=='^') return 1;
+    /* Il d dell'integrale chiude l'integrando. */
+    if (*look.at=='d' && q->frame) { CkLaSource end=look;end.at++;if (ck_nu_letter(&end)==q->frame->name && ck_nu_or_find(q,'d')<0) return 0; }
+    return ck_nu_letter(&look)!=0;
+}
+static CkNuExpansion ck_nu_or_product(CkNuMethod *q) {
+    CkLaSource *s=&q->scan;
+    CkNuExpansion a=ck_nu_or_factor(q);
+    while (ck_status==CK_ACCEPTED) {
+        int over=ck_la_take(s,"/"),bound=q->bound;
+        if (!over && !ck_la_take(s,"\\cdot") && !ck_nu_or_more(q)) break;
+        CkNuExpansion b=ck_nu_or_factor(q);
+        a=over?ck_nu_or_ratio(q,a,b,q->bound>bound):ck_nu_or_times(a,b);
+    }
+    return a;
+}
+/* Vero se dopo il segno viene O(h^{q}), che chiude la somma. */
+static int ck_nu_or_landau(CkLaSource look) {
+    return (ck_la_take(&look,"+") || ck_la_take(&look,"-")) && ck_la_take(&look,"O") && ck_la_take(&look,"(");
+}
+static CkNuExpansion ck_nu_or_sum(CkNuMethod *q) {
+    CkLaSource *s=&q->scan;
+    int minus=ck_la_take(s,"-");
+    if (!minus) (void)ck_la_take(s,"+");
+    CkNuExpansion a=ck_nu_or_number(0);
+    for (;;) {
+        a=ck_nu_or_add(a,ck_nu_or_product(q),minus);
+        if (ck_status!=CK_ACCEPTED || ck_nu_or_landau(*s)) return a;
+        minus=ck_la_take(s,"-");
+        if (!minus && !ck_la_take(s,"+")) return a;
+    }
+}
+/* Un'espressione che non dipende dalla lettera piccola. */
+static CkPoly ck_nu_or_plain(CkNuMethod *q) {
+    CkNuExpansion a=ck_nu_or_trim(ck_nu_or_sum(q));
+    if (ck_status==CK_ACCEPTED && !ck_nu_or_still(a)) (void)ck_nu_or_wrong();
+    return a.c[0];
+}
+
+/* 453d. L'ENUNCIATO. */
+
+/* p con r al posto dell'indeterminata v. */
+static CkPoly ck_nu_or_put(CkPoly p,int v,CkPoly r) {
+    CkPoly part[CK_MAX_DEGREE+1],sum={0};
+    if (!ck_poly_uses(p,v)) return p;
+    for (int i=ck_nu_ef_split(p,v,part,CK_MAX_DEGREE);i>=0 && ck_status==CK_ACCEPTED;i--) sum=ck_poly_add(ck_poly_mul(sum,r),part[i],0);
+    return sum;
+}
+/* Un'uguaglianza p = 0. Se una derivata senza valore vi compare da sola, con un
+ * numero per coefficiente, si ricava, e il suo valore va dovunque lei
+ * comparisse; altrimenti p resta tra le uguaglianze. */
+static int ck_nu_or_equation(CkNuMethod *q,CkPoly p) {
+    for (int i=0;i<q->jets && q->inner<0;i++) {
+        int v=q->jet[i].letter-1;
+        CkPoly part[2];
+        if (v<0 || q->jet[i].run!=q->run || !ck_poly_uses(p,v) || ck_nu_ef_split(p,v,part,1)!=1 || !ck_poly_is_constant(part[1])) continue;
+        CkPoly value=ck_poly_mul(part[0],ck_poly_number(ck_fz_over(ck_num_int(-1),part[1].term[0].coef)));
+        for (int k=0;k<q->jets;k++) if (q->jet[k].run==q->run) q->jet[k].value=ck_nu_or_put(q->jet[k].value,v,value);
+        for (int k=0;k<q->entries;k++) for (int j=0;j<CK_NU_OR_ARITY;j++) q->entry[k].base[j]=ck_nu_or_put(q->entry[k].base[j],v,value);
+        for (int k=0;k<q->forms;k++) q->form[k]=ck_nu_or_put(q->form[k],v,value);
+        for (int k=0;k<q->equals;k++) q->equal[k]=ck_nu_or_put(q->equal[k],v,value);
+        return ck_status==CK_ACCEPTED;
+    }
+    if (q->equals==CK_NU_OR_FORMS) return 0;
+    q->equal[q->equals++]=p;
+    if (!q->inside) q->outside=q->equals;
+    return 1;
+}
+/* La condizione p > 0, \ge 0, = 0 o \ne 0. Un numero deve soddisfarla. Con i
+ * numeri di una riga at non può restare niente di indeciso su ciò che essa
+ * sceglie. */
+static int ck_nu_or_condition(CkNuMethod *q,CkPoly p,int rule) {
+    if (ck_status!=CK_ACCEPTED) return 0;
+    if (!p.count || ck_poly_is_constant(p)) {
+        int sign=p.count?ck_num_sign(p.term[0].coef):0;
+        return rule=='>'?sign>0:rule=='g'?sign>=0:rule=='='?!sign:sign!=0;
+    }
+    if ((q->inside?q->inner:q->outer)>=0) return 0;
+    if (rule=='=') return ck_nu_or_equation(q,p);
+    if (q->forms==CK_NU_OR_FORMS) return 0;
+    q->form[q->forms]=p;q->rule[q->forms++]=rule;
+    return 1;
+}
+static int ck_nu_or_declare(CkNuMethod *q,int name,int kind) {
+    if (!name || name=='O' || q->entries==CK_NU_OR_NAMES || q->frame || ck_nu_or_find(q,name)>=0) return -1;
+    q->entry[q->entries]=(CkNuEntry){.name=name,.kind=kind,.arity=1};
+    return q->entries++;
+}
+/* Un reale: un numero della riga at, o un'indeterminata sempre uguale. */
+static int ck_nu_or_real(CkNuMethod *q,int name) {
+    int i=ck_nu_or_declare(q,name,'r'),choice=q->inside?q->inner:q->outer;
+    if (i<0) return -1;
+    if (choice<0 && !q->real[i]) q->real[i]=ck_nu_or_variable(q)+1;
+    q->entry[i].value=choice<0?ck_poly_variable(q->real[i]-1):ck_poly_number(ck_nu_or_given(q,choice,i,NULL));
+    return i;
+}
+/* nomi \in insieme, dopo \forall. */
+static int ck_nu_or_quantifier(CkNuMethod *q) {
+    CkLaSource *s=&q->scan;
+    int name[8],n=0;
+    do if (n==8 || !(name[n++]=ck_nu_ef_name(s))) return 0; while (ck_la_take(s,","));
+    if (!ck_la_take(s,"\\in")) return 0;
+    CkLaSource look=*s;
+    int maps=ck_la_take(&look,"\\mathbb{R}") && ck_la_take(&look,"^") && ck_la_take(&look,"{") && ck_la_take(&look,"\\mathbb{R}") && ck_la_take(&look,"}"),smooth=-1,arity=1;
+    if (maps) *s=look;
+    else if (ck_la_take(s,"C")) {
+        smooth=0;
+        if (ck_la_take(s,"^")) {
+            int braces=ck_la_take(s,"{");
+            if (ck_la_take(s,"\\infty")) smooth=CK_NU_OR_EXACT;
+            else if (!ck_nu_integer(s,&smooth) || smooth>=CK_NU_OR_EXACT) return 0;
+            if (braces && !ck_la_take(s,"}")) return 0;
+        }
+        if (!ck_la_take(s,"(") || !ck_la_take(s,"\\mathbb{R}")) return 0;
+        if (ck_la_take(s,"^") && (!ck_nu_or_braced(s,&arity) || arity<1 || arity>CK_NU_OR_ARITY)) return 0;
+        if (!ck_la_take(s,")")) return 0;
+        maps=1;
+    }
+    if (maps) {
+        for (int i=0;i<n;i++) {
+            int f=ck_nu_or_declare(q,name[i],'f');
+            if (f<0) return 0;
+            /* Un controesempio si cerca tra le funzioni lisce. */
+            q->entry[f].arity=arity;q->entry[f].smooth=q->inner>=0 && (q->outer>=0 || q->inside) && smooth>=0?CK_NU_OR_EXACT:smooth;
+        }
+        return 1;
+    }
+    int low=0,high=0,open=0,close=0;
+    CkPoly from={0},to={0};
+    if (ck_la_take(s,"\\mathbb{R}")) {
+        if (*s->at=='_' && !(low=open=ck_la_take(s,"_{>0}"))) return 0;
+    } else {
+        low=1;open=ck_la_take(s,"(");
+        if (!open && !ck_la_take(s,"[")) return 0;
+        from=ck_nu_or_plain(q);
+        if (!ck_la_take(s,",")) return 0;
+        high=!ck_la_take(s,"+\\infty");
+        if (high) to=ck_nu_or_plain(q);
+        close=ck_la_take(s,")");
+        if (!close && !(high && ck_la_take(s,"]"))) return 0;
+    }
+    for (int i=0;i<n;i++) {
+        int k=ck_nu_or_real(q,name[i]);
+        if (k<0 || (low && !ck_nu_or_condition(q,ck_poly_add(q->entry[k].value,from,1),open?'>':'g')) ||
+            (high && !ck_nu_or_condition(q,ck_poly_add(to,q->entry[k].value,1),close?'>':'g'))) return 0;
+    }
+    return ck_status==CK_ACCEPTED;
+}
+/* t \in \mathbb{R}\ (y'(t) = R \land g(t) = S \land ...), dopo \forall: di ogni
+ * secondo membro si tiene il testo, che si rilegge quando la funzione serve. */
+static int ck_nu_or_functions(CkNuMethod *q) {
+    CkLaSource *s=&q->scan;
+    int t=ck_nu_ef_name(s),first=1;
+    if (!t || ck_nu_or_find(q,t)>=0 || !ck_la_take(s,"\\in") || !ck_la_take(s,"\\mathbb{R}") || !ck_la_take(s,"(")) return 0;
+    do {
+        int f=ck_nu_or_find(q,ck_nu_ef_name(s));
+        if (f<0 || q->entry[f].kind!='f' || q->entry[f].arity!=1 || q->entry[f].used || q->entry[f].based) return 0;
+        CkNuEntry *e=q->entry+f;
+        int slope=ck_la_take(s,"'");
+        if (!ck_la_take(s,"(") || ck_nu_ef_name(s)!=t || !ck_la_take(s,")") || !ck_la_take(s,"=") || (slope && e->smooth<1)) return 0;
+        ck_la_space(s);
+        e->kind=slope?'y':'g';e->argument=t;e->scope=q->entries;e->text=s->at;
+        int depth=0;
+        for (;*s->at;s->at++) {
+            if (!depth && (*s->at==')' || ck_la_command_at(s->at,"\\land"))) break;
+            if (strchr("({",*s->at)) depth++;
+            if (strchr(")}",*s->at)) depth--;
+        }
+        e->end=s->at;first=0;
+    } while (ck_la_take(s,"\\land"));
+    if (first || !ck_la_take(s,")")) return 0;
+    /* Con i numeri del getto la soluzione deve esistere su tutta la retta. */
+    for (int f=0;f<q->entries && q->inner>=0;f++) if (q->entry[f].kind=='y') {
+        q->shape=1;
+        CkNuExpansion r=ck_nu_or_trim(ck_nu_or_read_text(q,q->entry+f,ck_nu_or_constant(ck_poly_variable(CK_NU_OR_TIME))));
+        q->shape=0;
+        if (ck_status!=CK_ACCEPTED || !ck_nu_or_still(r)) return 0;
+        for (int i=0;i<r.c[0].count;i++) q->broken|=r.c[0].term[i].e[CK_NU_OR_STATE]+r.c[0].term[i].e[CK_NU_OR_VALUE]>1;
+    }
+    for (int f=0;f<q->entries;f++) q->entry[f].used=0;
+    return 1;
+}
+/* Vero se la parentesi tonda in s chiude dove il gruppo finisce. */
+static int ck_nu_or_whole(CkLaSource look,int joined) {
+    ck_la_space(&look);
+    if (*look.at!='(') return 0;
+    look.at=ck_nu_ef_closing(look.at);
+    ck_la_space(&look);
+    return !*look.at || *look.at==')' || !strncmp(look.at,"\\}",2) || ck_la_command_at(look.at,"\\iff") || (joined && (ck_la_command_at(look.at,"\\land") || ck_la_command_at(look.at,"\\implies")));
+}
+/* Le ipotesi. Un \forall deve chiudere la sua parentesi: ciò che lo seguisse
+ * starebbe nella sua portata. */
+static int ck_nu_or_hypotheses(CkNuMethod *q,int grouped) {
+    CkLaSource *s=&q->scan;
+    do {
+        if (ck_la_take(s,"\\forall")) return grouped && ck_nu_or_functions(q);
+        if (ck_nu_or_whole(*s,1)) {
+            if (!ck_la_take(s,"(") || !ck_nu_or_hypotheses(q,1) || !ck_la_take(s,")")) return 0;
+            continue;
+        }
+        CkPoly a=ck_nu_or_plain(q);
+        int count=0,swap,op;
+        while ((op=ck_nu_relation(s,&swap))) {
+            CkPoly b=ck_nu_or_plain(q);
+            if (!ck_nu_or_condition(q,swap?ck_poly_add(a,b,1):ck_poly_add(b,a,1),op=='<'?'>':op=='l'?'g':op=='='?'=':'n')) return 0;
+            a=b;count++;
+        }
+        if (!count) return 0;
+    } while (ck_la_take(s,"\\land"));
+    return ck_status==CK_ACCEPTED;
+}
+/* I coefficienti di E che devono essere nulli: quelli sotto h^{limit}. Il
+ * resto deve essere o(h^{limit-1}), o O(h^{limit}) se strong. */
+static int ck_nu_or_store(CkNuMethod *q,CkNuExpansion a,int limit,int strong) {
+    a=ck_nu_or_trim(a);
+    q->first=a.low;q->coefs=0;
+    q->known=a.known==CK_NU_OR_EXACT || a.low+a.known>=limit-!strong;
+    for (int i=0;i<=CK_NU_OR_TERMS && i<=a.known && a.low+i<limit;i++) q->coef[q->coefs++]=a.c[i];
+    return ck_status==CK_ACCEPTED;
+}
+/* \lim_{h \to B} E = R, dopo \lim: E - R non ha potenze fino a h^{0}. */
+static int ck_nu_or_limit(CkNuMethod *q) {
+    CkLaSource *s=&q->scan;
+    if (!ck_la_take(s,"_") || !ck_la_take(s,"{")) return 0;
+    int name=ck_nu_ef_name(s);
+    if (!name || ck_nu_or_find(q,name)>=0 || !ck_la_take(s,"\\to")) return 0;
+    CkNuFrame frame={q->entries,name,ck_nu_or_constant(ck_nu_or_plain(q))};
+    if (ck_nu_or_side(*s)) { (void)ck_la_take(s,"^");int braces=ck_la_take(s,"{");if (!ck_la_take(s,"+")) (void)ck_la_take(s,"-");if (braces && !ck_la_take(s,"}")) return 0; }
+    if (!ck_la_take(s,"}")) return 0;
+    frame.value.c[1]=ck_poly_number(ck_num_int(1));
+    q->frame=&frame;
+    CkNuExpansion a=ck_nu_or_product(q);
+    q->frame=NULL;
+    if (!ck_la_take(s,"=")) return 0;
+    return ck_nu_or_store(q,ck_nu_or_add(a,ck_nu_or_constant(ck_nu_or_plain(q)),1),1,0);
+}
+/* \exists C,D \in (0,+\infty)\ \forall h \in (0,D)\ (|E| \le Ch^{q}), dopo
+ * \exists; con (-D,D) a destra c'è |h|^{q}, ed E deve avere senso in zero. */
+static int ck_nu_or_constants(CkNuMethod *q) {
+    CkLaSource *s=&q->scan;
+    int C=ck_nu_ef_name(s),D=ck_la_take(s,",")?ck_nu_ef_name(s):0,e=1;
+    if (!C || !D || C==D || ck_nu_or_find(q,C)>=0 || ck_nu_or_find(q,D)>=0 || !ck_la_take(s,"\\in")) return 0;
+    if (!(ck_la_take(s,"\\mathbb{R}") && ck_la_take(s,"_{>0}")) && !(ck_la_take(s,"(") && ck_la_take(s,"0") && ck_la_take(s,",") && ck_la_take(s,"+\\infty") && ck_la_take(s,")"))) return 0;
+    int h=ck_la_take(s,"\\forall")?ck_nu_ef_name(s):0;
+    if (!h || h==C || h==D || ck_nu_or_find(q,h)>=0 || !ck_la_take(s,"\\in") || !ck_la_take(s,"(")) return 0;
+    int around=ck_la_take(s,"-");
+    if (around?ck_nu_ef_name(s)!=D:!ck_la_take(s,"0")) return 0;
+    if (!ck_la_take(s,",") || ck_nu_ef_name(s)!=D || !ck_la_take(s,")") || !ck_la_take(s,"(") || !ck_la_take(s,"|")) return 0;
+    CkNuFrame frame={q->entries,h,ck_nu_or_number(0)};
+    frame.value.c[1]=ck_poly_number(ck_num_int(1));
+    q->frame=&frame;q->reached=0;
+    CkNuExpansion a=ck_nu_or_sum(q);
+    q->frame=NULL;
+    if (!ck_la_take(s,"|") || !(ck_la_take(s,"\\le") || ck_la_take(s,"\\leq")) || ck_nu_ef_name(s)!=C) return 0;
+    (void)ck_la_take(s,"\\cdot");
+    int bars=ck_la_take(s,"|");
+    if (ck_nu_ef_name(s)!=h || (bars && !ck_la_take(s,"|")) || (around && (!bars || q->reached))) return 0;
+    if (ck_la_take(s,"^") && (!ck_nu_or_braced(s,&e) || e<1)) return 0;
+    return ck_la_take(s,")") && ck_nu_or_store(q,a,e,1);
+}
+/* A = B + O(h^{q})\ (h \to a). La lettera piccola si conosce solo in fondo. */
+static int ck_nu_or_big(CkNuMethod *q) {
+    CkLaSource *s=&q->scan,look=*s,back=*s;
+    int depth=0,limit=0;
+    const char *open=NULL;
+    for (const char *p=s->at;*p && depth>=0;p++) {
+        if (*p=='(') { depth++;open=p; }
+        if (*p==')') depth--;
+        if (ck_la_command_at(p,"\\to")) break;
+        if (!p[1]) return 0;
+    }
+    if (!open || depth<1) return 0;
+    look.at=open+1;
+    int name=ck_nu_ef_name(&look);
+    if (!name || ck_nu_or_find(q,name)>=0 || !ck_la_take(&look,"\\to")) return 0;
+    s->at=look.at;
+    CkNuFrame frame={q->entries,name,ck_nu_or_constant(ck_nu_or_plain(q))};
+    if (!ck_la_take(s,")")) return 0;
+    look=*s;*s=back;
+    frame.value.c[1]=ck_poly_number(ck_num_int(1));
+    q->frame=&frame;
+    CkNuExpansion a=ck_nu_or_sum(q),b=ck_nu_or_number(0);
+    if (!ck_la_take(s,"=")) return 0;
+    CkLaSource big=*s;
+    if (!(ck_la_take(&big,"O") && ck_la_take(&big,"("))) {
+        b=ck_nu_or_sum(q);
+        if (!ck_nu_or_landau(*s)) return 0;
+        if (!ck_la_take(s,"+")) (void)ck_la_take(s,"-");
+    }
+    if (!ck_la_take(s,"O") || !ck_la_take(s,"(")) return 0;
+    CkLaSource order=*s;
+    int braces;
+    if (q->request=='m' && ck_nu_ef_name(&order)==name && !frame.value.c[0].count && ck_la_take(&order,"^") && ((braces=ck_la_take(&order,"{")),ck_nu_ef_name(&order)==q->power) && (!braces || ck_la_take(&order,"}"))) {
+        *s=order;limit=q->highest;
+    } else {
+        /* La misura è un numero per una potenza della lettera piccola. */
+        CkNuExpansion size=ck_nu_or_trim(ck_nu_or_sum(q));
+        for (int i=1;i<=CK_NU_OR_TERMS;i++) if (size.c[i].count) return 0;
+        limit=size.low;
+        if (q->request=='m' || size.known!=CK_NU_OR_EXACT || !size.c[0].count || !ck_poly_is_constant(size.c[0]) || limit<0) return 0;
+    }
+    q->frame=NULL;
+    if (!ck_la_take(s,")") || !ck_la_take(s,"(")) return 0;
+    if (s->at!=open+1) return 0;
+    *s=look;
+    return ck_nu_or_store(q,ck_nu_or_add(a,b,1),limit,1);
+}
+static int ck_nu_or_formula(CkNuMethod *q);
+/* Le condizioni su cui si confronta l'ordine: uguaglianze unite da \land. */
+static int ck_nu_or_goals(CkNuMethod *q) {
+    CkLaSource *s=&q->scan;
+    do {
+        if (ck_nu_or_whole(*s,1)) {
+            if (!ck_la_take(s,"(") || !ck_nu_or_goals(q) || !ck_la_take(s,")")) return 0;
+            continue;
+        }
+        CkPoly a=ck_nu_or_plain(q);
+        int count=0;
+        for (;ck_la_take(s,"=") && ck_status==CK_ACCEPTED;count++) {
+            CkPoly b=ck_nu_or_plain(q);
+            if (q->goals==CK_NU_OR_FORMS) return 0;
+            q->goal[q->goals++]=ck_poly_add(a,b,1);
+            a=b;
+        }
+        if (!count) return 0;
+    } while (ck_la_take(s,"\\land"));
+    return ck_status==CK_ACCEPTED;
+}
+/* La parte che parla dell'ordine: poi i suoi nomi non si vedono e le sue
+ * condizioni non valgono più. */
+static int ck_nu_or_inner(CkNuMethod *q) {
+    int forms=q->forms;
+    q->inside=1;q->within=q->entries;
+    if (!ck_nu_or_formula(q)) return 0;
+    q->inside=0;q->forms=forms;
+    for (int i=q->within;i<q->entries;i++) q->entry[i].name=0;
+    return 1;
+}
+static int ck_nu_or_formula(CkNuMethod *q) {
+    CkLaSource *s=&q->scan;
+    if (ck_status!=CK_ACCEPTED || ++q->depth>64) return 0;
+    if (ck_la_take(s,"\\forall")) return ck_nu_or_quantifier(q) && ck_nu_or_formula(q);
+    /* Le implicazioni fuori da ogni parentesi, prima che il gruppo finisca. */
+    int depth=0,implies=0,both=0,functions=0;
+    for (const char *p=s->at;*p && depth>=0;p++) {
+        if (strchr("({",*p)) depth++;
+        if (strchr(")}",*p)) depth--;
+        implies|=!depth && ck_la_command_at(p,"\\implies");
+        both|=!depth && ck_la_command_at(p,"\\iff");
+        functions|=!both && *p=='C' && p[1]=='^';
+    }
+    if (both) {
+        if (implies || q->inside || q->both) return 0;
+        q->both=1;
+        if (!functions) return ck_nu_or_goals(q) && ck_la_take(s,"\\iff") && ck_nu_or_whole(*s,0) && ck_la_take(s,"(") && ck_nu_or_inner(q) && ck_la_take(s,")");
+        return ck_nu_or_whole(*s,0) && ck_la_take(s,"(") && ck_nu_or_inner(q) && ck_la_take(s,")") && ck_la_take(s,"\\iff") && ck_nu_or_goals(q);
+    }
+    if (implies) return ck_nu_or_hypotheses(q,0) && ck_la_take(s,"\\implies") && ck_nu_or_formula(q);
+    if (ck_nu_or_whole(*s,0)) return ck_la_take(s,"(") && ck_nu_or_formula(q) && ck_la_take(s,")");
+    if (ck_la_take(s,"\\lim")) return ck_nu_or_limit(q);
+    return ck_la_take(s,"\\exists")?ck_nu_or_constants(q):ck_nu_or_big(q);
+}
+/* Legge tutta la sorgente da capo, con i numeri scelti da outer e inner. */
+static int ck_nu_or_read(CkNuMethod *q,const char *source,int outer,int inner) {
+    CkLaSource *s=&q->scan;
+    int number;
+    s->at=source;
+    q->run++;q->outer=outer;q->inner=inner;q->frame=NULL;
+    q->entries=q->forms=q->equals=q->outside=q->goals=q->coefs=q->inside=q->both=q->shape=q->broken=q->partial=q->bound=q->depth=q->reached=q->known=q->request=q->texts=0;
+    q->within=CK_NU_OR_NAMES;
+    if (ck_la_take(s,"\\max")) {
+        /* Senza un ordine da provare non ci sarebbe niente da controllare. */
+        q->request='m';
+        if (!q->highest || !ck_la_take(s,"\\{") || ck_nu_or_declare(q,q->power=ck_nu_letter(s),'p')<0 || !ck_la_take(s,"\\in") || !ck_la_take(s,"\\mathbb{N}") || !ck_la_take(s,"\\mid")) return 0;
+    } else if (ck_la_take(s,"\\{")) {
+        int tuple=ck_la_take(s,"("),n=0;
+        q->request='s';
+        do if (ck_nu_or_real(q,ck_nu_ef_name(s))<0) return 0;else n++; while (tuple && ck_la_take(s,","));
+        if ((tuple && !ck_la_take(s,")")) || !ck_la_take(s,"\\in") || !ck_la_take(s,"\\mathbb{R}") ||
+            (tuple && !(ck_la_take(s,"^") && ck_nu_or_braced(s,&number) && number==n)) || !ck_la_take(s,"\\mid")) return 0;
+    }
+    if (!(q->request?ck_nu_or_inner(q):ck_nu_or_formula(q)) || (q->request && (q->both || !ck_la_take(s,"\\}")))) return 0;
+    ck_la_space(s);
+    /* Una funzione definita e mai chiamata non è stata letta. */
+    for (int f=0;f<q->entries;f++) if (q->entry[f].text && !q->entry[f].used) return 0;
+    return !*s->at && ck_status==CK_ACCEPTED;
+}
+
+/* 453e. IL CERTIFICATO. */
+
+/* Una riga at: count voci "L nome numero" o "J nome i j k numero". */
+static int ck_nu_or_choice(CkNuMethod *q) {
+    int n;
+    if (!ck_word("at") || !ck_tr_int(&n,0,CK_NU_OR_GIVEN-q->gifts)) return 0;
+    q->choice[q->choices++]=(CkNuChoice){q->gifts,n};
+    for (int i=0;i<n;i++) {
+        CkNuGift *g=q->gift+q->gifts++;
+        *g=(CkNuGift){.derivative=ck_word("J")};
+        if ((!g->derivative && !ck_word("L")) || !ck_tr_int(&g->name,0,CK_NU_OR_NAMES-1)) return 0;
+        for (int k=0;k<CK_NU_OR_ARITY && g->derivative;k++) if (!ck_tr_int(g->at+k,0,CK_NU_OR_TERMS+1)) return 0;
+        g->value=ck_ws_read_rational();
+        if (ck_status!=CK_ACCEPTED) return 0;
+    }
+    return ck_tr_line();
+}
+/* Un moltiplicatore per ogni polinomio di with, separati da ";": ritorna la
+ * somma dei prodotti. */
+static int ck_nu_or_way(CkNuMethod *q,const char *text,const CkPoly *with,int count,CkPoly *out) {
+    CkLaSource *s=&q->scan;
+    s->at=text;q->frame=NULL;
+    *out=(CkPoly){0};
+    for (int i=0;i<count;i++) {
+        if (i && !ck_la_take(s,";")) return 0;
+        *out=ck_poly_add(*out,ck_poly_mul(ck_nu_or_plain(q),with[i]),0);
+        if (ck_status!=CK_ACCEPTED) return 0;
+    }
+    ck_la_space(s);
+    return !*s->at;
+}
+/* a = r b per un numero r. Si toglie dallo stesso polinomio a + w b, così i due
+ * sono moltiplicati per gli stessi divisori. */
+static int ck_nu_or_multiple(const CkNuMethod *q,CkPoly a,CkPoly b) {
+    CkPoly part[2]={{0}},all=ck_nu_or_clear(q,ck_poly_add(a,ck_poly_mul(b,ck_poly_variable(CK_NU_OR_MARK)),0),0);
+    CkNum r;
+    if (ck_status!=CK_ACCEPTED || ck_nu_ef_split(all,CK_NU_OR_MARK,part,1)<1) return 0;
+    r=part[0].count?ck_fz_over(part[0].term[0].coef,part[1].term[0].coef):ck_num_int(0);
+    return ck_poly_equal(part[0],ck_poly_mul(part[1],ck_poly_number(r)));
+}
+/* Vero se p è nullo quando lo sono le combinazioni way, qualunque numero siano
+ * le derivate e le lettere dichiarate nella parte dell'ordine: il coefficiente
+ * di ogni monomio in quelle è zero o multiplo di una combinazione. */
+static int ck_nu_or_settled(const CkNuMethod *q,CkPoly p,const CkPoly *way,int ways) {
+    char jet[CK_MAX_VARS]={0};
+    for (int i=0;i<q->jets;i++) if (q->jet[i].letter) jet[q->jet[i].letter-1]=1;
+    for (int i=q->within;i<q->entries;i++) if (q->entry[i].kind=='r' && q->real[i]) jet[q->real[i]-1]=1;
+    p=ck_nu_or_clear(q,p,1);
+    while (p.count && ck_status==CK_ACCEPTED) {
+        CkTerm key=p.term[0],*in=ck_alloc(sizeof *in*(size_t)p.count),*out=ck_alloc(sizeof *out*(size_t)p.count);
+        int ins=0,outs=0,ok=0;
+        if (ck_status!=CK_ACCEPTED) return 0;
+        for (int i=0;i<p.count;i++) {
+            int same=1;
+            for (int v=0;v<CK_MAX_VARS;v++) same&=p.term[i].e[v]==key.e[v] || !jet[v];
+            if (!same) { out[outs++]=p.term[i];continue; }
+            in[ins]=p.term[i];
+            for (int v=0;v<CK_MAX_VARS;v++) if (jet[v]) in[ins].e[v]=0;
+            ins++;
+        }
+        CkPoly piece=ck_poly_build(in,ins);
+        p=ck_poly_build(out,outs);
+        ok=!ck_nu_or_clear(q,piece,0).count;
+        for (int k=0;k<ways && !ok;k++) ok=ck_nu_or_multiple(q,piece,way[k]);
+        if (!ok) return 0;
+    }
+    return ck_status==CK_ACCEPTED;
+}
+/* I coefficienti sono tutti nulli, uno per uno? */
+static int ck_nu_or_vanish(const CkNuMethod *q,const CkPoly *way,int ways) {
+    for (int i=0;i<q->coefs;i++) if (!ck_nu_or_settled(q,q->coef[i],way,ways)) return 0;
+    return ck_status==CK_ACCEPTED;
+}
+static int ck_nu_or_some(const CkNuMethod *q,const CkPoly *p,int count) {
+    for (int i=0;i<count;i++) if (ck_nu_or_clear(q,p[i],0).count) return 1;
+    return 0;
+}
+/* Le condizioni scritte nella risposta di una richiesta: l'insieme vuoto, un
+ * punto, tutto lo spazio o le soluzioni di un sistema nelle stesse lettere. */
+static int ck_nu_or_answer(CkNuMethod *q,const char *answer,int unknowns) {
+    CkLaSource *s=&q->scan;
+    int n,tuple=unknowns>1;
+    s->at=answer;q->frame=NULL;
+    if (!strcmp(answer,"\\emptyset")) { q->goal[q->goals++]=ck_poly_number(ck_num_int(1));return 1; }
+    if (ck_la_take(s,"\\mathbb{R}")) return (!tuple || (ck_la_take(s,"^") && ck_nu_or_braced(s,&n) && n==unknowns)) && !*s->at;
+    if (!ck_la_take(s,"\\{") || (tuple && !ck_la_take(s,"("))) return 0;
+    CkPoly value[CK_NU_OR_NAMES];
+    int same=1;
+    for (int i=0;i<unknowns;i++) {
+        if (i && !ck_la_take(s,",")) return 0;
+        value[i]=ck_nu_or_plain(q);
+        if (ck_status!=CK_ACCEPTED) return 0;
+        same&=ck_poly_equal(value[i],ck_poly_variable(q->real[i]-1));
+    }
+    if (tuple && !ck_la_take(s,")")) return 0;
+    if (same) {
+        if (!ck_la_take(s,"\\in") || !ck_la_take(s,"\\mathbb{R}") || (tuple && !(ck_la_take(s,"^") && ck_nu_or_braced(s,&n) && n==unknowns)) || !ck_la_take(s,"\\mid") || !ck_nu_or_goals(q)) return 0;
+    } else for (int i=0;i<unknowns;i++) {
+        if (value[i].count && !ck_poly_is_constant(value[i])) return 0;
+        q->goal[q->goals++]=ck_poly_add(ck_poly_variable(q->real[i]-1),value[i],1);
+    }
+    return ck_la_take(s,"\\}") && !*s->at;
+}
+/* L'enunciato vero, o la risposta giusta. ways: le righe way, prima combines di
+ * combine e poi una per condizione, con le potenze power. */
+static int ck_nu_or_proved(CkNuMethod *q,const char *source,const char *answer,char *const *way,int combines,int derives,const int *power) {
+    CkPoly with[CK_NU_OR_POLYS],sum[CK_NU_OR_TESTS],goal[CK_NU_OR_FORMS];
+    int count=0,goals,outside;
+    if (!ck_nu_or_read(q,source,-1,-1)) { ck_reject("the statement is not about the order of a method");return 0; }
+    int asked=q->request=='s',both=asked || q->both,unknowns=0;
+    /* Le lettere della richiesta sono le sole che si vedono ancora. */
+    while (asked && unknowns<q->entries && q->entry[unknowns].name) unknowns++;
+    if (asked && !ck_nu_or_answer(q,answer,unknowns)) { ck_reject("the answer is not a set of parameters");return 0; }
+    if (!asked && q->request!='m' && strcmp(answer,"true")) { ck_reject("the certificate does not prove the stated answer");return 0; }
+    if (!q->known) { ck_reject("the classes of the functions do not give enough terms");return 0; }
+    goals=q->goals;outside=q->outside;
+    for (int i=0;i<q->equals;i++) with[count++]=q->equal[i];
+    int empty=0;
+    for (int i=0;i<goals;i++) { goal[i]=with[count++]=q->goal[i];empty|=goal[i].count && ck_poly_is_constant(goal[i]); }
+    for (int i=0;i<combines;i++) if (!ck_nu_or_way(q,way[i],with,count,sum+i)) { ck_reject("a combination of the conditions is malformed");return 0; }
+    if (!empty && !ck_nu_or_vanish(q,sum,combines)) { ck_reject("a coefficient of the expansion does not vanish");return 0; }
+    if (!both) return !derives && ck_status==CK_ACCEPTED;
+    /* Il viceversa: le condizioni seguono dai coefficienti trovati con i getti
+     * scelti e dalle uguaglianze che valgono fuori dalla parte dell'ordine,
+     * che sono le prime outside. */
+    count=outside;
+    for (int k=0;k<q->choices;k++) {
+        if (!ck_nu_or_read(q,source,-1,k) || q->broken || q->partial) { ck_reject("a choice of the functions is not allowed");return 0; }
+        for (int i=0;i<q->coefs;i++) if (ck_nu_or_clear(q,q->coef[i],0).count) {
+            if (count==CK_NU_OR_POLYS) { ck_unsupported("too many coefficients in the certificate");return 0; }
+            with[count++]=q->coef[i];
+        }
+    }
+    if (derives!=goals) { ck_reject("a condition is not derived");return 0; }
+    for (int i=0;i<goals;i++) {
+        CkPoly found,want=ck_poly_number(ck_num_int(1));
+        for (int e=0;e<power[i];e++) want=ck_poly_mul(want,goal[i]);
+        if (power[i]<1 || !ck_nu_or_way(q,way[combines+i],with,count,&found) || ck_nu_or_clear(q,ck_poly_add(want,found,1),0).count) { ck_reject("a condition does not follow from the coefficients");return 0; }
+    }
+    return ck_status==CK_ACCEPTED;
+}
+/* La riga at numero 0 smentisce: con quei numeri un coefficiente non è nullo;
+ * per un \iff, le condizioni valgono e un coefficiente non è nullo, oppure
+ * (holds) non valgono e i coefficienti sono nulli per ogni getto. */
+static int ck_nu_or_refuted(CkNuMethod *q,const char *source,int holds) {
+    if (q->choices!=1 || !ck_nu_or_read(q,source,0,holds?-1:0)) return 0;
+    int away=ck_nu_or_some(q,q->goal,q->goals);
+    if (holds) return q->both && away && q->known && ck_nu_or_vanish(q,NULL,0);
+    return !q->broken && !q->partial && !away && ck_nu_or_some(q,q->coef,q->coefs);
+}
+
+static CkAnswer ck_method_order(const char **text,const char **why,long long steps,const CkExpected *expected) {
+    ck_begin(*text,steps);
+    CkLaWork work={(unsigned long long)ck_eval_limit,CK_ARENA_BYTES};
+    CkNuMethod *q=calloc(1,sizeof *q);
+    char *source=NULL,*answer=NULL,*plain=NULL,*way[CK_NU_OR_TESTS+CK_NU_OR_FORMS]={0};
+    int route=0,choices=0,combines=0,derives=0,power[CK_NU_OR_FORMS]={0},ok=0;
+    if (!q) { ck_unsupported("insufficient memory for the order of a method");goto done; }
+    q->scan.work=&work;
+    if (ck_word("certificate") && ck_word("method-order") && ck_tr_line() && ck_word("version") && ck_word("1") && ck_tr_line() &&
+        (source=ck_la_source_text(&work)) && (answer=ck_ls_named_text(&work,"answer",0)) && ck_word("route"))
+        route=ck_word("proof")?'p':ck_word("fails")?'f':ck_word("holds")?'h':0;
+    ok=route && ck_tr_line() && ck_word("terms") && ck_tr_int(&q->terms,1,CK_NU_OR_TERMS) && ck_tr_line() && ck_word("choices") && ck_tr_int(&choices,0,CK_NU_OR_TESTS) && ck_tr_line();
+    for (int i=0;i<choices && ok;i++) ok=ck_nu_or_choice(q);
+    ok=ok && ck_word("combine") && ck_tr_int(&combines,0,CK_NU_OR_TESTS) && ck_tr_line();
+    for (int i=0;i<combines && ok;i++) ok=(way[i]=ck_ls_named_text(&work,"way",0))!=NULL;
+    ok=ok && ck_word("derive") && ck_tr_int(&derives,0,CK_NU_OR_FORMS) && ck_tr_line();
+    for (int i=0;i<derives && ok;i++) ok=ck_word("power") && ck_tr_int(power+i,1,CK_NU_OR_TERMS) && ck_tr_line() && (way[combines+i]=ck_ls_named_text(&work,"way",0))!=NULL;
+    if (!ok || !ck_word("end") || !ck_tr_line()) { ck_reject("the certificate of the order is malformed");goto done; }
+    ck_expect_theorem(expected,source,answer);
+    /* \left e \right non cambiano il significato. */
+    if (!(plain=ck_la_alloc(&work,strlen(source)+1,1))) goto done;
+    char *to=plain;
+    for (const char *p=source;*p;) {
+        int skip=ck_la_command_at(p,"\\left")?5:ck_la_command_at(p,"\\right")?6:0;
+        if (skip) p+=skip;else *to++=*p++;
+    }
+    *to=0;
+    if (ck_nu_ambiguous(q->scan,plain)) { ck_reject("a power or a mixed number is ambiguous");goto done; }
+    q->scan.at=plain;
+    if (ck_la_take(&q->scan,"\\max")) {
+        /* L'ordine massimo p: O(h^{p}) sempre, e un getto senza O(h^{p+1}). */
+        q->scan.at=answer;
+        if (!ck_nu_integer(&q->scan,&q->highest) || *q->scan.at || q->highest<1 || q->highest>CK_NU_OR_TERMS || route!='p' || q->choices!=1 || derives) { ck_reject("the highest order is not certified");goto done; }
+        if (!ck_nu_or_proved(q,plain,answer,way,combines,0,power)) { ck_reject("the highest order is not certified");goto done; }
+        q->highest++;
+        if (!ck_nu_or_refuted(q,plain,0)) ck_reject("no choice of the functions shows that the order is the highest");
+        goto done;
+    }
+    if (route=='p') ok=ck_nu_or_proved(q,plain,answer,way,combines,derives,power);
+    else ok=!strcmp(answer,"false") && !combines && !derives && ck_nu_or_refuted(q,plain,route=='h') && !q->request;
+    if (!ok) ck_reject("the choice does not refute the statement");
+done:
+    for (size_t i=0;i<sizeof way/sizeof *way;i++) free(way[i]);
+    free(q);free(source);free(answer);free(plain);
+    *text=ck_cursor;
+    *why=ck_reason;
+    CkAnswer status=ck_status;
+    ck_finish();
+    return status;
+}
+
+/* =============================================================================
  * 322. ASSIOMI DEGLI APERTI SU CLASSI DI CARDINALITÀ
  * =============================================================================
  *
@@ -186534,6 +187710,9 @@ static CkAnswer ck_check_request(const char **text,const char **why,long long st
     static const char graph_header[]="certificate finite-graph";
     if (!strncmp(start,graph_header,sizeof graph_header-1) && isspace((unsigned char)start[sizeof graph_header-1]))
         return ck_finite_graph(text,why,steps,expected);
+    static const char order_header[]="certificate method-order";
+    if (!strncmp(start,order_header,sizeof order_header-1) && isspace((unsigned char)start[sizeof order_header-1]))
+        return ck_method_order(text,why,steps,expected);
     static const char error_header[]="certificate error-functional";
     if (!strncmp(start,error_header,sizeof error_header-1) && isspace((unsigned char)start[sizeof error_header-1]))
         return ck_error_functional(text,why,steps,expected);

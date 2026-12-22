@@ -1328,6 +1328,7 @@
  *  321. Arrotondamento certificato a cifre significative e vettori reali.
  *  451. Successioni definite passo per passo, con cifre certificate.
  *  452. L'errore di una formula per ogni funzione, con il nucleo di Peano.
+ *  453. L'ordine di un metodo per ogni funzione, con gli sviluppi di Taylor.
  *  322. Assiomi di una topologia per classi di cardinalità.
  *  323. Eliminazione polinomiale con vincoli di segno.
  *  324. Relazioni fra palle aperte in spazi metrici.
@@ -267148,6 +267149,1484 @@ done:
 }
 
 /* =============================================================================
+ * 453. L'ORDINE DI UN METODO, PER OGNI FUNZIONE
+ * =============================================================================
+ *
+ * A che serve. Di un metodo di calcolo si chiede quanto sbaglia in un passo
+ * lungo h: il metodo di Heun commette un errore O(h^{3}), una differenza
+ * centrale O(h^{2}), un passo di Newton è vicino alla radice come il quadrato
+ * della distanza di prima. Sono affermazioni su ogni funzione f abbastanza
+ * liscia e su ogni soluzione y di y' = f(t, y).
+ *
+ * L'idea. Conta solo quello che f fa vicino a un punto, e lì una funzione è
+ * l'elenco delle sue derivate, il getto. Si danno nomi a quei numeri, si sviluppa
+ * tutto in potenze di h e si guardano i coefficienti, che sono polinomi nei
+ * nomi:
+ *
+ *   y(x+h) = y + h f + \frac{h^{2}}{2}(f_{1} + f_{2} f) + ...
+ *
+ * con f_{i} la derivata rispetto all'argomento i. L'errore è O(h^{q}) per ogni
+ * f se e solo se i coefficienti di 1, h, ..., h^{q-1} sono polinomi nulli.
+ *
+ * Il motore non conosce nessun metodo per nome: legge espressioni fatte di
+ * valori di funzioni, derivate, integrali, esponenziali ed equazioni. Con dei
+ * parametri nella formula i coefficienti danno le condizioni d'ordine; i
+ * parametri si possono anche chiedere.
+ *
+ * Il certificato (method-order) dice quanti termini servono e, secondo il caso,
+ * un getto che smentisce, le combinazioni che annullano i coefficienti, i getti
+ * da cui si ricavano le condizioni. Il verificatore rifà gli sviluppi con
+ * un'altra ricorrenza: derivando la funzione composta, non sommando le potenze
+ * degli incrementi come qui.
+ *
+ * Che cosa resta fuori: gli stadi definiti in modo implicito, le funzioni
+ * trascendenti diverse da e^{...}, più di un punto di sviluppo per la stessa
+ * funzione, metodi con infiniti nodi.
+ */
+enum { NU_OR_TERMS=8, NU_OR_EXACT=1000, NU_OR_NAMES=24, NU_OR_FORMS=24, NU_OR_ARITY=3, NU_OR_JETS=512, NU_OR_TESTS=64, NU_OR_PIECES=128, NU_OR_LETTERS=28,
+    NU_OR_TRIALS=3000, NU_OR_VALUES=16, NU_OR_WORK=60000000,
+    /* Indeterminate riservate alla forma di un'equazione: t, y(t), un valore
+     * di f. */
+    NU_OR_TIME=31, NU_OR_STATE=30, NU_OR_VALUE=29 };
+
+/* Uno sviluppo h^{low}(c[0] + c[1] h + ...), giusto fino all'indice known e poi
+ * o(h^{low+known}); con NU_OR_EXACT è una somma finita esatta. */
+typedef struct { int low, known; QpPoly c[NU_OR_TERMS+1]; } NuOrSeries;
+
+/* Un nome: 'r' un reale di valore value; 'p' l'ordine cercato da \max; 'f' una
+ * funzione di arity argomenti e classe C^{smooth}, sviluppata in base; 'y' una
+ * soluzione dell'equazione scritta tra text ed end; 'g' una funzione definita da
+ * quel testo, dove argument è la lettera legata. from e to: dove il nome è
+ * scritto. */
+typedef struct {
+    int code, kind, arity, smooth, argument, scope, based, called;
+    const char *text, *end, *from, *to;
+    QpPoly value, base[NU_OR_ARITY];
+} NuOrName;
+/* La derivata di indici at di una funzione nel suo punto. letter: la sua
+ * indeterminata più uno. run: la lettura in cui value è stato trovato. */
+typedef struct { int function, at[NU_OR_ARITY], letter, run; QpPoly value; } NuOrJet;
+/* Che cosa si vede dentro un testo: i primi limit nomi e la lettera code. */
+typedef struct { int limit, code; NuOrSeries value; } NuOrScope;
+
+/* L'enunciato e i suoi coefficienti. form con rule ('>', 'g' per \ge, 'n' per
+ * \ne) sono le condizioni, di cui valgono nel punto letto le prime ruling;
+ * equal le uguaglianze, di cui le prime outside fuori dalla parte dell'ordine;
+ * goal le condizioni da confrontare con l'ordine.
+ * coef[i] è il coefficiente di h^{first+i}, e tutti devono essere nulli; known:
+ * si sa anche che il resto è abbastanza piccolo. rest è il primo coefficiente che
+ * resta dopo quelli, della potenza rest_power. inverse[i] è l'indeterminata di
+ * 1/divisor[i], real[i] - 1 quella del nome i. wide: le classi non contano,
+ * perché un controesempio si cerca tra le funzioni lisce. inside: si legge la
+ * parte dell'ordine di un \iff (both) o di una richiesta; i suoi nomi vanno da
+ * within in poi. shape: si guarda la forma di un'equazione; broken: quella forma
+ * non assicura una soluzione su tutta la retta; partial: una definizione può non
+ * valere ovunque; reached: si è diviso per qualcosa che va a zero; bound conta
+ * gli usi della lettera legata, texts i testi di funzioni aperti. power è la
+ * lettera dell'ordine in \max, highest l'ordine provato. why: perché non si è
+ * letto fino in fondo. */
+typedef struct {
+    TpInput in;
+    NuOrName name[NU_OR_NAMES]; int names;
+    NuOrJet jet[NU_OR_JETS]; int jets;
+    QpPoly form[NU_OR_FORMS]; int rule[NU_OR_FORMS], forms, ruling;
+    QpPoly equal[NU_OR_FORMS]; int equals, outside;
+    QpPoly goal[NU_OR_FORMS]; int goals;
+    QpPoly coef[NU_OR_TERMS+1], rest; int coefs, first, rest_power;
+    QpPoly divisor[NU_OR_FORMS]; int inverse[NU_OR_FORMS], divisors;
+    int real[NU_OR_NAMES], letters, terms, wide, run, inside, both, shape, broken, partial, bound, reached, power, highest, request, depth, known, bad, texts, within, point;
+    const char *why;
+    NuOrScope *scope;
+} NuOrder;
+
+static QpPoly nu_or_fraction(long long a,long long b) { return qp_constant(frac_div(frac_int(a),frac_int(b))); }
+static NuOrSeries nu_or_constant(QpPoly p) { NuOrSeries r={.known=NU_OR_EXACT};r.c[0]=p;return r; }
+static NuOrSeries nu_or_number(long long n) { return nu_or_constant(qp_constant(frac_int(n))); }
+static NuOrSeries nu_or_wrong(NuOrder *q,const char *why) {
+    q->bad=1;
+    if (why && !q->why) q->why=why;
+    return nu_or_number(0);
+}
+static int nu_or_is_number(QpPoly p) { return !p.count || (p.count==1 && !qp_degree(p.t[0].e)); }
+
+/* 453a. LE SERIE. */
+
+static NuOrSeries nu_or_trim(NuOrSeries a) {
+    int v=0;
+    while (v<=NU_OR_TERMS && v<=a.known && !a.c[v].count) v++;
+    if (v>NU_OR_TERMS || v>a.known) { if (a.known==NU_OR_EXACT) a.low=0;return a; }
+    if (!v) return a;
+    memmove(a.c,a.c+v,(size_t)(NU_OR_TERMS+1-v)*sizeof *a.c);
+    for (int i=NU_OR_TERMS+1-v;i<=NU_OR_TERMS;i++) a.c[i]=qp_zero();
+    a.low+=v;
+    if (a.known!=NU_OR_EXACT) a.known-=v;
+    return a;
+}
+/* La stessa serie contata da h^{low}, low \le a.low. */
+static NuOrSeries nu_or_shift(NuOrSeries a,int low) {
+    NuOrSeries r={.low=low,.known=a.known==NU_OR_EXACT?NU_OR_EXACT:a.known+a.low-low};
+    for (int i=NU_OR_TERMS;i>=0;i--) if (a.c[i].count && i<=a.known) {
+        int at=i+a.low-low;
+        if (at<=NU_OR_TERMS) r.c[at]=a.c[i];
+        else if (r.known>NU_OR_TERMS) r.known=NU_OR_TERMS;
+    }
+    if (r.known<NU_OR_EXACT && r.known>NU_OR_TERMS) r.known=NU_OR_TERMS;
+    return r;
+}
+static NuOrSeries nu_or_plus(NuOrSeries a,NuOrSeries b,int minus) {
+    int low=a.low<b.low?a.low:b.low;
+    a=nu_or_shift(a,low);b=nu_or_shift(b,low);
+    a.known=a.known<b.known?a.known:b.known;
+    for (int i=0;i<=NU_OR_TERMS;i++) a.c[i]=i>a.known?qp_zero():minus?qp_sub(a.c[i],b.c[i]):qp_add(a.c[i],b.c[i]);
+    return a;
+}
+static NuOrSeries nu_or_times(NuOrSeries a,NuOrSeries b) {
+    a=nu_or_trim(a);b=nu_or_trim(b);
+    NuOrSeries r={.low=a.low+b.low,.known=a.known<b.known?a.known:b.known};
+    for (int i=0;i<=NU_OR_TERMS;i++) for (int j=0;j<=NU_OR_TERMS && i+j<=r.known;j++) if (a.c[i].count && b.c[j].count) {
+        if (i+j>NU_OR_TERMS) r.known=NU_OR_TERMS;
+        else r.c[i+j]=qp_add(r.c[i+j],qp_mul(a.c[i],b.c[j]));
+    }
+    return r;
+}
+static int nu_or_still(NuOrSeries a) {
+    int moves=a.low!=0 || a.known!=NU_OR_EXACT;
+    for (int i=1;i<=NU_OR_TERMS;i++) moves|=a.c[i].count;
+    return !moves;
+}
+static int nu_or_has_jets(const NuOrder *q,QpPoly p) {
+    for (int i=0;i<q->jets;i++) if (q->jet[i].letter && qp_uses(p,q->jet[i].letter-1)) return 1;
+    return 0;
+}
+/* p per le potenze dei divisori che ne tolgono gli inversi; jets: solo quelli
+ * dei divisori che contengono derivate. */
+static QpPoly nu_or_clear(const NuOrder *q,QpPoly p,int jets) {
+    for (int i=q->divisors-1;i>=0;i--) {
+        int e=qp_uses(p,q->inverse[i])?qp_degree_in(p,q->inverse[i]):0;
+        if (!e || (jets && !nu_or_has_jets(q,q->divisor[i]))) continue;
+        QpPoly r=qp_zero();
+        for (int k=0;k<=e;k++) r=qp_add(r,qp_mul(qp_coefficient(p,q->inverse[i],k),qp_pow(q->divisor[i],e-k)));
+        p=r;
+    }
+    return p;
+}
+/* Il termine costante di p e il primo degli altri coefficienti. */
+static Frac nu_or_slope(QpPoly p,Frac *rest) {
+    Frac lead=frac_int(0);
+    *rest=lead;
+    for (int i=0;i<p.count;i++) if (!qp_degree(p.t[i].e)) *rest=p.t[i].c;else if (frac_is_zero(lead)) lead=p.t[i].c;
+    return lead;
+}
+/* Un divisore non si annulla se, tolti i fattori che una condizione dice non
+ * nulli, resta un numero; o una condizione per un numero più un numero dello
+ * stesso segno; o una somma di termini concordi in lettere positive. */
+static int nu_or_nonzero(const NuOrder *q,QpPoly p) {
+    p=nu_or_clear(q,p,0);
+    for (int i=0;i<q->ruling;i++) {
+        QpPoly rest;
+        if (q->rule[i]=='g' || nu_or_is_number(q->form[i])) continue;
+        while (!nu_or_is_number(p) && qp_divide(p,q->form[i],&rest)) p=rest;
+    }
+    if (nu_or_is_number(p)) return p.count>0;
+    Frac c,g,lead=nu_or_slope(p,&c);
+    int same=1,positive=1;
+    for (int i=0;i<q->ruling;i++) {
+        Frac top=nu_or_slope(q->form[i],&g);
+        if (q->rule[i]=='n' || frac_is_zero(top)) continue;
+        Frac r=frac_div(lead,top),left=frac_add(c,frac_neg(frac_mul(r,g)));
+        if (qp_equal(p,qp_add_scaled(qp_constant(left),q->form[i],r)) && (frac_sign(left)*frac_sign(r)>0 || (frac_is_zero(left) && q->rule[i]=='>'))) return 1;
+    }
+    for (int i=0;i<p.count;i++) same&=frac_sign(p.t[i].c)==frac_sign(p.t[0].c);
+    for (int v=0;v<QP_VARS && same;v++) if (qp_uses(p,v)) {
+        int found=0;
+        for (int i=0;i<q->ruling;i++) found|=q->rule[i]=='>' && qp_equal(q->form[i],qp_variable(v));
+        positive&=found;
+    }
+    return same && positive;
+}
+static int nu_or_letter_new(NuOrder *q) {
+    if (q->letters==NU_OR_LETTERS) { (void)nu_or_wrong(q,"the expansion needs too many different derivatives");return 0; }
+    return q->letters++;
+}
+static QpPoly nu_or_inverse(NuOrder *q,QpPoly p) {
+    int i=0;
+    if (nu_or_is_number(p) && p.count) return qp_constant(frac_div(frac_int(1),p.t[0].c));
+    if (!nu_or_nonzero(q,p)) { (void)nu_or_wrong(q,"a divisor may vanish near the point of the expansion");return qp_zero(); }
+    while (i<q->divisors && !qp_equal(q->divisor[i],p)) i++;
+    if (i==q->divisors) {
+        if (i==NU_OR_FORMS) { (void)nu_or_wrong(q,"the expansion has too many divisors");return qp_zero(); }
+        q->divisor[i]=p;q->inverse[i]=nu_or_letter_new(q);q->divisors++;
+    }
+    return qp_variable(q->inverse[i]);
+}
+/* a / b, con b = b_{0}h^{m}(1 + u): si moltiplica per 1 - u + u^{2} - ... bound:
+ * b dipende dalla lettera legata; nel testo di una definizione o di
+ * un'equazione, che valgono su tutta la retta, altrove può annullarsi. */
+static NuOrSeries nu_or_over(NuOrder *q,NuOrSeries a,NuOrSeries b,int bound) {
+    b=nu_or_trim(b);
+    q->partial|=bound && q->texts;q->reached|=b.low>0;
+    QpPoly one=nu_or_inverse(q,b.c[0]);
+    if (q->bad) return a;
+    a=nu_or_times(a,nu_or_constant(one));a.low-=b.low;b.low=0;
+    /* u = b/b_{0} - 1. Why: b_{0}(1/b_{0}) resta scritto con l'inverso, e il suo
+     * termine costante, che vale 1, si toglie a mano. */
+    NuOrSeries u=nu_or_times(b,nu_or_constant(one)),sum=nu_or_number(1),power=sum;
+    u.c[0]=qp_zero();
+    u=nu_or_trim(u);
+    if (u.known==NU_OR_EXACT && !u.c[0].count) return a;
+    for (int k=1;k<=NU_OR_TERMS;k++) { power=nu_or_times(power,u);sum=nu_or_plus(sum,power,k&1); }
+    sum=nu_or_shift(sum,0);
+    if (sum.known>NU_OR_TERMS) sum.known=NU_OR_TERMS;
+    return nu_or_times(a,sum);
+}
+/* e^{a}, con a che va a zero: la somma delle potenze di a. */
+static NuOrSeries nu_or_exponential(NuOrder *q,NuOrSeries a) {
+    NuOrSeries sum=nu_or_number(1),power=sum;
+    a=nu_or_trim(a);
+    if (a.known==NU_OR_EXACT && !a.c[0].count) return sum;
+    if (a.low<1) return nu_or_wrong(q,"an exponential does not start from an exponent that goes to zero");
+    for (int k=1;k<=NU_OR_TERMS;k++) { power=nu_or_times(power,nu_or_times(a,nu_or_constant(nu_or_fraction(1,k))));sum=nu_or_plus(sum,power,0); }
+    sum=nu_or_shift(sum,0);
+    if (sum.known>NU_OR_TERMS) sum.known=NU_OR_TERMS;
+    return sum;
+}
+
+/* 453b. LE FUNZIONI. */
+
+static NuOrJet *nu_or_jet_at(NuOrder *q,int f,const int *at) {
+    int i=0;
+    while (i<q->jets && (q->jet[i].function!=f || memcmp(q->jet[i].at,at,sizeof q->jet[i].at))) i++;
+    if (i==NU_OR_JETS) { (void)nu_or_wrong(q,"the expansion needs too many different derivatives");return NULL; }
+    if (i==q->jets) {
+        q->jet[q->jets++]=(NuOrJet){.function=f};
+        memcpy(q->jet[i].at,at,sizeof q->jet[i].at);
+    }
+    return q->jet+i;
+}
+/* Il valore di una derivata nel punto: il suo nome, finché un'ipotesi o
+ * l'equazione non ne danno un altro. */
+static QpPoly nu_or_jet_value(NuOrder *q,int f,const int *at) {
+    NuOrJet *j=nu_or_jet_at(q,f,at);
+    if (!j) return qp_zero();
+    if (j->run==q->run) return j->value;
+    if (q->name[f].kind=='y' && at[0]) { (void)nu_or_wrong(q,NULL);return qp_zero(); }
+    if (!j->letter) j->letter=nu_or_letter_new(q)+1;
+    j->run=q->run;
+    return j->value=qp_variable(j->letter-1);
+}
+static NuOrSeries nu_or_sum(NuOrder *q);
+/* Il testo di e con la sua lettera legata uguale a value. */
+static NuOrSeries nu_or_text(NuOrder *q,const NuOrName *e,NuOrSeries value) {
+    NuOrScope scope={e->scope,e->argument,value},*before=q->scope;
+    const char *back=q->in.at;
+    if (++q->depth>32) return nu_or_wrong(q,NULL);
+    q->scope=&scope;q->in.at=e->text;q->texts++;
+    NuOrSeries r=nu_or_sum(q);
+    tp_skip(&q->in);
+    if (q->in.at!=e->end) q->bad=1;
+    q->scope=before;q->in.at=back;q->depth--;q->texts--;
+    return r;
+}
+/* Le derivate delle soluzioni nel punto x: il coefficiente di s^{n} in
+ * R(x+s, y(x+s)) è y^{(n+1)}(x)/n!, e dipende solo dalle derivate fino a n. */
+static void nu_or_solve(NuOrder *q,QpPoly x) {
+    NuOrSeries t=nu_or_constant(x);
+    t.c[1]=qp_constant(frac_int(1));
+    for (int f=0;f<q->names;f++) if (q->name[f].kind=='y') { q->name[f].based=1;q->name[f].base[0]=x;q->name[f].smooth=0; }
+    long long factorial=1;
+    for (int n=0;n<=q->terms && !q->bad && !failure && !qp_exhausted;factorial*=++n) {
+        QpPoly slope[NU_OR_NAMES];
+        for (int f=0;f<q->names;f++) if (q->name[f].kind=='y') {
+            NuOrSeries r=nu_or_text(q,q->name+f,t);
+            if (r.low<0) q->bad=1;
+            if (q->bad) return;
+            r=nu_or_shift(r,0);
+            if (r.known<n) return;
+            slope[f]=qp_scale(r.c[n],frac_int(factorial));
+        }
+        for (int f=0;f<q->names;f++) if (q->name[f].kind=='y') {
+            int at[NU_OR_ARITY]={n+1};
+            NuOrJet *j=nu_or_jet_at(q,f,at);
+            if (!j) return;
+            j->run=q->run;j->value=slope[f];
+            q->name[f].smooth=n+1;
+        }
+    }
+}
+/* D f(a_1, a_2, ...) = \sum_{k} D^{k} D f\ \delta^{k}/k!, con \delta_i = a_i
+ * meno il suo valore in h = 0 e D la derivata di indici from. */
+static NuOrSeries nu_or_apply(NuOrder *q,int f,const int *from,const NuOrSeries *argument) {
+    NuOrName *e=q->name+f;
+    NuOrSeries power[NU_OR_ARITY][NU_OR_TERMS+1],r=nu_or_number(0);
+    QpPoly base[NU_OR_ARITY];
+    int order=0,still=1,known=NU_OR_EXACT;
+    e->called=1;
+    for (int i=0;i<e->arity;i++) {
+        if (argument[i].low<0) return nu_or_wrong(q,"an argument of a function grows without bound");
+        NuOrSeries a=nu_or_shift(argument[i],0);
+        if (a.known<0) return nu_or_wrong(q,NULL);
+        order+=from[i];still&=nu_or_still(a);
+        if (a.known<known) known=a.known;
+        base[i]=a.c[0];a.c[0]=qp_zero();
+        power[i][0]=nu_or_number(1);power[i][1]=nu_or_trim(a);
+    }
+    if (q->shape) {
+        /* La forma dell'equazione: y(t) e f in t e y(t), senza derivate. */
+        q->broken|=order>0 || !still;
+        for (int i=0;i<e->arity;i++) q->broken|=!qp_equal(base[i],qp_variable(NU_OR_TIME)) && (e->kind=='y' || !qp_equal(base[i],qp_variable(NU_OR_STATE)));
+        return nu_or_constant(qp_variable(e->kind=='y'?NU_OR_STATE:NU_OR_VALUE));
+    }
+    if (e->kind=='y' && !e->based) nu_or_solve(q,base[0]);
+    for (int i=0;i<e->arity && !q->bad;i++) {
+        if (e->based && !qp_equal(e->base[i],base[i])) return nu_or_wrong(q,"a function is used around two different points");
+        e->base[i]=base[i];
+    }
+    e->based=1;
+    if (q->bad) return r;
+    if (order>e->smooth) return nu_or_wrong(q,"a derivative is beyond the class of its function");
+    if (still) return nu_or_constant(nu_or_jet_value(q,f,from));
+    if (known>q->terms) known=q->terms;
+    if (known>e->smooth-order) known=e->smooth-order;
+    for (int i=0;i<e->arity;i++) for (int k=2;k<=known;k++) power[i][k]=nu_or_times(power[i][k-1],nu_or_times(power[i][1],nu_or_constant(nu_or_fraction(1,k))));
+    int k[NU_OR_ARITY]={0},at[NU_OR_ARITY];
+    for (int more=1;more && !q->bad && !failure && !qp_exhausted;) {
+        /* Un termine che comincia oltre known, o con un incremento nullo, non
+         * conta: la sua derivata non serve nemmeno nominarla. */
+        int total=0;
+        for (int i=0;i<NU_OR_ARITY;i++) {
+            at[i]=from[i]+k[i];
+            if (k[i]) total+=power[i][1].low*k[i]>0 && power[i][1].c[0].count?power[i][1].low*k[i]:known+1;
+        }
+        if (total<=known) {
+            NuOrSeries term=nu_or_constant(nu_or_jet_value(q,f,at));
+            for (int i=0;i<e->arity;i++) if (k[i]) term=nu_or_times(term,power[i][k[i]]);
+            r=nu_or_plus(r,term,0);
+        }
+        /* Il prossimo indice, con ogni componente fino a known. */
+        more=0;
+        for (int i=0;i<e->arity && !more;i++) if (k[i]<known) { k[i]++;more=1; } else k[i]=0;
+    }
+    r=nu_or_shift(r,0);
+    if (r.known>known) r.known=known;
+    for (int i=known+1;i<=NU_OR_TERMS;i++) r.c[i]=qp_zero();
+    return r;
+}
+
+/* 453c. LE ESPRESSIONI. Leggere un'espressione è calcolarne lo sviluppo. */
+
+static int nu_or_integer(TpInput *s,int *n) {
+    int braces=tp_take(s,"{");
+    return tp_number(s,n) && (!braces || tp_take(s,"}"));
+}
+static int nu_or_find(const NuOrder *q,int code) {
+    int i=q->scope?q->scope->limit:q->names;
+    while (i-- && !(code && q->name[i].code==code)) continue;
+    return i;
+}
+static NuOrSeries nu_or_named(NuOrder *q,int code) {
+    if (q->scope && code && q->scope->code==code) { q->bound++;return q->scope->value; }
+    int i=nu_or_find(q,code);
+    return i<0 || q->name[i].kind!='r'?nu_or_wrong(q,NULL):nu_or_constant(q->name[i].value);
+}
+/* Un argomento di \frac, di una potenza o un estremo: un gruppo, una cifra o
+ * una lettera. */
+static NuOrSeries nu_or_group(NuOrder *q) {
+    TpInput *s=&q->in;
+    if (tp_take(s,"{")) {
+        NuOrSeries a=nu_or_sum(q);
+        return tp_take(s,"}")?a:nu_or_wrong(q,NULL);
+    }
+    tp_skip(s);
+    return isdigit((unsigned char)*s->at)?nu_or_number(*s->at++-'0'):nu_or_named(q,nu_letter(s));
+}
+/* Vero se in s comincia ^{+}, ^{-}, ^+ o ^-: il lato di un limite. */
+static int nu_or_side(TpInput s) {
+    if (!tp_take(&s,"^")) return 0;
+    int braces=tp_take(&s,"{");
+    return (tp_take(&s,"+") || tp_take(&s,"-")) && (braces?tp_take(&s,"}"):*s.at=='}');
+}
+/* \int_{p}^{q} g(s)\,ds, dopo \int: si integra lo sviluppo di g intorno al
+ * punto da cui partono i due estremi. */
+static NuOrSeries nu_or_integral(NuOrder *q) {
+    TpInput *s=&q->in;
+    if (!tp_take(s,"_")) return nu_or_wrong(q,NULL);
+    NuOrSeries end[2]={nu_or_group(q)},r=nu_or_number(0);
+    if (!tp_take(s,"^")) return nu_or_wrong(q,NULL);
+    end[1]=nu_or_group(q);
+    /* Il nome dopo il primo d fuori da ogni parentesi. */
+    int depth=0,code=0,reached=q->reached;
+    for (const char *p=s->at;*p && depth>=0 && !code;p++) {
+        if (*p=='\\') { while (isalpha((unsigned char)p[1])) p++;continue; }
+        depth+=(*p=='(' || *p=='{')-(*p==')' || *p=='}');
+        if (*p=='d' && !depth) { TpInput look={.at=p+1};code=nu_letter(&look); }
+    }
+    if (q->bad || !code || nu_or_find(q,code)>=0 || end[0].low<0 || end[1].low<0) return nu_or_wrong(q,NULL);
+    end[0]=nu_or_shift(end[0],0);end[1]=nu_or_shift(end[1],0);
+    if (end[0].known<0 || end[1].known<0 || !qp_equal(end[0].c[0],end[1].c[0])) return nu_or_wrong(q,"an integral does not shrink to a point");
+    NuOrScope scope={q->scope?q->scope->limit:q->names,code,nu_or_constant(end[0].c[0])},*before=q->scope;
+    scope.value.c[1]=qp_constant(frac_int(1));
+    q->scope=&scope;q->reached=0;
+    NuOrSeries g=nu_or_sum(q);
+    q->scope=before;q->broken|=q->shape;
+    if (q->bad || q->reached || g.low<0 || !tp_take(s,"d") || nu_letter(s)!=code) return nu_or_wrong(q,NULL);
+    q->reached=reached;
+    g=nu_or_shift(g,0);
+    /* G(p) = \sum g_{n} p^{n+1}/(n+1), e l'integrale è G(q) - G(p). */
+    for (int i=0;i<2;i++) {
+        NuOrSeries step=end[i],power;
+        step.c[0]=qp_zero();
+        step=power=nu_or_trim(step);
+        for (int n=0;n<=NU_OR_TERMS && n<=g.known;n++,power=nu_or_times(power,step))
+            if (g.c[n].count) r=nu_or_plus(r,nu_or_times(power,nu_or_constant(qp_scale(g.c[n],frac_div(frac_int(1),frac_int(n+1))))),!i);
+    }
+    /* Di g si ignora o(s^{known}): l'integrale ignora o(h^{known+1}). */
+    if (g.known!=NU_OR_EXACT) r=nu_or_plus(r,(NuOrSeries){.known=g.known+1},0);
+    return r;
+}
+/* Gli argomenti di una funzione e il suo valore; from è la derivata chiesta. */
+static NuOrSeries nu_or_call(NuOrder *q,int f,int *from) {
+    TpInput *s=&q->in;
+    NuOrName *e=q->name+f;
+    NuOrSeries a[NU_OR_ARITY];
+    if (!tp_take(s,"(")) return nu_or_wrong(q,NULL);
+    for (int i=0;i<e->arity;i++) {
+        if (i && !tp_take(s,",")) return nu_or_wrong(q,NULL);
+        a[i]=nu_or_sum(q);
+    }
+    if (q->bad || !tp_take(s,")")) return nu_or_wrong(q,NULL);
+    if (e->kind!='g') return nu_or_apply(q,f,from,a);
+    if (from[0] || !e->text) return nu_or_wrong(q,NULL);
+    e->called=1;
+    /* Gli usi della lettera legata dentro il testo non sono usi qui. */
+    int bound=q->bound;
+    NuOrSeries r=nu_or_text(q,e,a[0]);
+    q->bound=bound;
+    return r;
+}
+static NuOrSeries nu_or_raise(NuOrSeries a,int e) {
+    NuOrSeries r=nu_or_number(1);
+    while (e-->0 && !failure && !qp_exhausted) r=nu_or_times(r,a);
+    return r;
+}
+static NuOrSeries nu_or_factor(NuOrder *q) {
+    TpInput *s=&q->in;
+    NuOrSeries a=nu_or_number(0);
+    int start=q->bound;
+    tp_skip(s);
+    if (q->bad || failure || qp_exhausted || ++q->depth>64) return nu_or_wrong(q,NULL);
+    if (isdigit((unsigned char)*s->at)) {
+        Frac v=frac_int(0),ten=frac_int(10),unit=frac_int(1);
+        while (isdigit((unsigned char)*s->at)) v=frac_add(frac_mul(v,ten),frac_int(*s->at++-'0'));
+        if (*s->at=='.') for (s->at++;isdigit((unsigned char)*s->at);unit=frac_mul(unit,ten)) v=frac_add(frac_mul(v,ten),frac_int(*s->at++-'0'));
+        a=nu_or_constant(qp_constant(frac_div(v,unit)));
+    } else if (tp_take(s,"\\frac")) {
+        a=nu_or_group(q);
+        int bound=q->bound;
+        NuOrSeries b=nu_or_group(q);
+        a=nu_or_over(q,a,b,q->bound>bound);
+    } else if (tp_take(s,"\\int")) a=nu_or_integral(q);
+    else if (tp_take(s,"(")) {
+        a=nu_or_sum(q);
+        if (!tp_take(s,")")) return nu_or_wrong(q,NULL);
+    } else if (*s->at=='e' && s->at[1]=='^' && nu_or_find(q,'e')<0) {
+        s->at+=2;
+        a=nu_or_exponential(q,nu_or_group(q));
+        q->depth--;
+        return a;
+    } else {
+        /* Le derivate parziali davanti a una funzione, o gli apici dopo. */
+        int from[NU_OR_ARITY]={0},most=0,i;
+        while (tp_take(s,"\\partial")) {
+            if (!tp_take(s,"_") || !nu_or_integer(s,&i) || i<1 || i>NU_OR_ARITY || from[i-1]>NU_OR_TERMS) return nu_or_wrong(q,NULL);
+            from[i-1]++;
+            if (i>most) most=i;
+        }
+        int code=nu_ef_named(s);
+        i=nu_or_find(q,code);
+        if (i<0 || q->name[i].kind=='r' || (q->scope && q->scope->code==code)) {
+            if (most) return nu_or_wrong(q,NULL);
+            a=nu_or_named(q,code);
+        } else {
+            int order=0;
+            for (;*s->at=='\'';s->at++) order++;
+            if (!order && tp_take(s,"^") && !(tp_take(s,"{") && tp_take(s,"(") && tp_number(s,&order) && tp_take(s,")") && tp_take(s,"}"))) return nu_or_wrong(q,NULL);
+            if (order>NU_OR_TERMS || most>q->name[i].arity || (order && q->name[i].arity>1)) return nu_or_wrong(q,NULL);
+            from[0]+=order;
+            a=nu_or_call(q,i,from);
+        }
+    }
+    if (!nu_or_side(*s) && tp_take(s,"^")) {
+        int braces=tp_take(s,"{"),minus=braces && tp_take(s,"-"),e;
+        if (!tp_number(s,&e) || e>40 || (braces && !tp_take(s,"}"))) return nu_or_wrong(q,NULL);
+        a=nu_or_raise(a,e);
+        if (minus) a=nu_or_over(q,nu_or_number(1),a,q->bound>start);
+    }
+    q->depth--;
+    return a;
+}
+/* Vero se in s comincia un altro fattore, scritto accanto. */
+static int nu_or_beside(const NuOrder *q) {
+    TpInput look=q->in;
+    tp_skip(&look);
+    if (*look.at=='(' || (*look.at=='e' && look.at[1]=='^') || nu_ef_command(look.at,"\\frac") || nu_ef_command(look.at,"\\int") || nu_ef_command(look.at,"\\partial")) return 1;
+    /* Il d dell'integrale chiude l'integrando. */
+    if (*look.at=='d' && q->scope) { TpInput end={.at=look.at+1};if (nu_letter(&end)==q->scope->code && nu_or_find(q,'d')<0) return 0; }
+    return nu_letter(&look)!=0;
+}
+static NuOrSeries nu_or_product(NuOrder *q) {
+    TpInput *s=&q->in;
+    NuOrSeries a=nu_or_factor(q);
+    while (!q->bad) {
+        int over=tp_take(s,"/"),bound=q->bound;
+        if (!over && !tp_take(s,"\\cdot") && !nu_or_beside(q)) break;
+        NuOrSeries b=nu_or_factor(q);
+        a=over?nu_or_over(q,a,b,q->bound>bound):nu_or_times(a,b);
+    }
+    return a;
+}
+/* Vero se in s viene un segno e poi O(...), che chiude la somma. */
+static int nu_or_landau(TpInput s) { return (tp_take(&s,"+") || tp_take(&s,"-")) && tp_take(&s,"O") && tp_take(&s,"("); }
+static NuOrSeries nu_or_sum(NuOrder *q) {
+    TpInput *s=&q->in;
+    int minus=tp_take(s,"-");
+    if (!minus) (void)tp_take(s,"+");
+    NuOrSeries a=nu_or_number(0);
+    for (;;) {
+        a=nu_or_plus(a,nu_or_product(q),minus);
+        if (q->bad || nu_or_landau(*s)) return a;
+        minus=tp_take(s,"-");
+        if (!minus && !tp_take(s,"+")) return a;
+    }
+}
+/* Un'espressione che non dipende dalla lettera piccola. */
+static QpPoly nu_or_plain(NuOrder *q) {
+    NuOrSeries a=nu_or_trim(nu_or_sum(q));
+    if (!nu_or_still(a)) (void)nu_or_wrong(q,NULL);
+    return a.c[0];
+}
+
+/* 453d. L'ENUNCIATO. */
+
+/* L'uguaglianza p = 0: se una derivata vi compare da sola, con un numero per
+ * coefficiente, si ricava e si sostituisce ovunque; se no resta. */
+static int nu_or_equation(NuOrder *q,QpPoly p) {
+    for (int i=0;i<q->jets;i++) {
+        int v=q->jet[i].letter-1;
+        if (v<0 || q->jet[i].run!=q->run || qp_degree_in(p,v)!=1) continue;
+        QpPoly top=qp_coefficient(p,v,1);
+        if (!nu_or_is_number(top)) continue;
+        QpPoly value=qp_scale(qp_coefficient(p,v,0),frac_div(frac_int(-1),top.t[0].c));
+        for (int k=0;k<q->jets;k++) if (q->jet[k].run==q->run) q->jet[k].value=qp_substitute(q->jet[k].value,v,value);
+        for (int k=0;k<q->names;k++) for (int j=0;j<NU_OR_ARITY;j++) q->name[k].base[j]=qp_substitute(q->name[k].base[j],v,value);
+        for (int k=0;k<q->forms;k++) q->form[k]=qp_substitute(q->form[k],v,value);
+        for (int k=0;k<q->equals;k++) q->equal[k]=qp_substitute(q->equal[k],v,value);
+        return 1;
+    }
+    if (q->equals==NU_OR_FORMS) return 0;
+    q->equal[q->equals++]=p;
+    if (!q->inside) q->outside=q->equals;
+    return 1;
+}
+/* La condizione p > 0, \ge 0, = 0 o \ne 0; se p è un numero si controlla. */
+static int nu_or_condition(NuOrder *q,QpPoly p,int rule) {
+    if (q->bad || failure) return 0;
+    if (nu_or_is_number(p)) {
+        int sign=p.count?frac_sign(p.t[0].c):0;
+        return rule=='>'?sign>0:rule=='g'?sign>=0:rule=='='?!sign:sign!=0;
+    }
+    if (rule=='=') return nu_or_equation(q,p);
+    if (q->forms==NU_OR_FORMS) return 0;
+    q->form[q->forms]=p;q->rule[q->forms++]=rule;q->ruling=q->forms;
+    return 1;
+}
+/* Un nome nuovo, scritto da from fin dove si è letto; -1 se non si può. */
+static int nu_or_declare(NuOrder *q,int code,int kind,const char *from,const char *to) {
+    if (!code || code=='O' || q->names==NU_OR_NAMES || nu_or_find(q,code)>=0) return -1;
+    int i=q->names++;
+    q->name[i]=(NuOrName){.code=code,.kind=kind,.arity=1,.from=from,.to=to};
+    if (kind!='r') return i;
+    if (!q->real[i]) q->real[i]=nu_or_letter_new(q)+1;
+    q->name[i].value=qp_variable(q->real[i]-1);
+    return q->bad?-1:i;
+}
+/* a, b, ... \in insieme, dopo \forall. */
+static int nu_or_quantifier(NuOrder *q) {
+    TpInput *s=&q->in;
+    int code[8],n=0,smooth=-1,arity=1,maps=0;
+    const char *from[8],*to[8];
+    do {
+        if (n==8) return 0;
+        tp_skip(s);from[n]=s->at;
+        if (!(code[n]=nu_ef_named(s))) return 0;
+        to[n++]=s->at;
+    } while (tp_take(s,","));
+    if (!tp_take(s,"\\in")) return 0;
+    TpInput look=*s;
+    if (tp_take(&look,"\\mathbb{R}") && tp_take(&look,"^") && tp_take(&look,"{") && tp_take(&look,"\\mathbb{R}") && tp_take(&look,"}")) { *s=look;maps=1; }
+    else if (tp_take(s,"C")) {
+        maps=1;smooth=0;
+        if (tp_take(s,"^")) {
+            int braces=tp_take(s,"{");
+            if (tp_take(s,"\\infty")) smooth=NU_OR_EXACT;
+            else if (!tp_number(s,&smooth) || smooth>=NU_OR_EXACT) return 0;
+            if (braces && !tp_take(s,"}")) return 0;
+        }
+        if (!tp_take(s,"(") || !tp_take(s,"\\mathbb{R}") || (tp_take(s,"^") && (!nu_or_integer(s,&arity) || arity<1 || arity>NU_OR_ARITY)) || !tp_take(s,")")) return 0;
+    }
+    if (maps) {
+        for (int i=0;i<n;i++) {
+            int f=nu_or_declare(q,code[i],'f',from[i],to[i]);
+            if (f<0) return 0;
+            q->name[f].arity=arity;q->name[f].smooth=q->wide && smooth>=0?NU_OR_EXACT:smooth;
+        }
+        return 1;
+    }
+    /* Un intervallo, o tutti i reali: gli estremi con la loro inclusione. */
+    int low=0,high=0,open=0,close=0;
+    QpPoly bottom=qp_zero(),top=bottom;
+    if (tp_take(s,"\\mathbb{R}")) {
+        if (*s->at=='_' && !(low=open=tp_take(s,"_{>0}"))) return 0;
+    } else {
+        low=1;open=tp_take(s,"(");
+        if (!open && !tp_take(s,"[")) return 0;
+        bottom=nu_or_plain(q);
+        if (!tp_take(s,",")) return 0;
+        high=!tp_take(s,"+\\infty");
+        if (high) top=nu_or_plain(q);
+        close=tp_take(s,")");
+        if (!close && !(high && tp_take(s,"]"))) return 0;
+    }
+    for (int i=0;i<n;i++) {
+        int k=nu_or_declare(q,code[i],'r',from[i],to[i]);
+        if (k<0 || (low && !nu_or_condition(q,qp_sub(q->name[k].value,bottom),open?'>':'g')) || (high && !nu_or_condition(q,qp_sub(top,q->name[k].value),close?'>':'g'))) return 0;
+    }
+    return 1;
+}
+/* Guarda se il secondo membro di ogni equazione è lineare in y(t) e nei valori
+ * di f, con coefficienti polinomi in t: allora la soluzione esiste su tutta la
+ * retta quando f è a supporto compatto. */
+static void nu_or_shapes(NuOrder *q) {
+    for (int f=0;f<q->names;f++) if (q->name[f].kind=='y') {
+        q->shape=1;
+        NuOrSeries r=nu_or_trim(nu_or_text(q,q->name+f,nu_or_constant(qp_variable(NU_OR_TIME))));
+        q->shape=0;
+        q->broken|=q->bad || !nu_or_still(r);
+        for (int i=0;i<r.c[0].count && !q->broken;i++) q->broken|=r.c[0].t[i].e[NU_OR_STATE]+r.c[0].t[i].e[NU_OR_VALUE]>1;
+    }
+}
+/* t \in \mathbb{R}\ (y'(t) = ... \land g(t) = ... ), dopo \forall: dei secondi
+ * membri si tiene il testo. */
+static int nu_or_functions(NuOrder *q) {
+    TpInput *s=&q->in;
+    int t=nu_ef_named(s);
+    if (!t || nu_or_find(q,t)>=0 || !tp_take(s,"\\in") || !tp_take(s,"\\mathbb{R}") || !tp_take(s,"(")) return 0;
+    do {
+        int f=nu_or_find(q,nu_ef_named(s));
+        if (f<0 || q->name[f].kind!='f' || q->name[f].arity!=1 || q->name[f].called || q->name[f].based) return 0;
+        NuOrName *e=q->name+f;
+        int slope=tp_take(s,"'");
+        if (!tp_take(s,"(") || nu_ef_named(s)!=t || !tp_take(s,")") || !tp_take(s,"=") || (slope && e->smooth<1)) return 0;
+        tp_skip(s);
+        e->kind=slope?'y':'g';e->argument=t;e->scope=q->names;e->text=s->at;
+        for (int depth=0;*s->at;s->at++) {
+            if (!depth && (*s->at==')' || nu_ef_command(s->at,"\\land"))) break;
+            depth+=(*s->at=='(' || *s->at=='{')-(*s->at==')' || *s->at=='}');
+        }
+        e->end=s->at;
+    } while (tp_take(s,"\\land"));
+    if (!tp_take(s,")")) return 0;
+    if (q->wide) {
+        nu_or_shapes(q);
+        /* Una forma che non si legge impedisce solo di smentire. */
+        if (q->bad) q->bad=0;
+    }
+    for (int f=0;f<q->names;f++) q->name[f].called=0;
+    return 1;
+}
+/* Vero se la parentesi in s chiude dove finisce il gruppo, o una congiunzione. */
+static int nu_or_whole(TpInput s,int joined) {
+    tp_skip(&s);
+    if (*s.at!='(') return 0;
+    s.at=nu_ef_past_group(s.at);
+    tp_skip(&s);
+    return !*s.at || *s.at==')' || !strncmp(s.at,"\\}",2) || nu_ef_command(s.at,"\\iff") || (joined && (nu_ef_command(s.at,"\\land") || nu_ef_command(s.at,"\\implies")));
+}
+/* Le ipotesi. Un \forall sta in una parentesi sua (grouped), che dice dove
+ * finisce la sua portata. */
+static int nu_or_hypotheses(NuOrder *q,int grouped) {
+    TpInput *s=&q->in;
+    do {
+        if (tp_take(s,"\\forall")) return grouped && nu_or_functions(q);
+        if (nu_or_whole(*s,1)) {
+            if (!tp_take(s,"(") || !nu_or_hypotheses(q,1) || !tp_take(s,")")) return 0;
+            continue;
+        }
+        QpPoly a=nu_or_plain(q);
+        int count=0,turn=0,op;
+        for (;;count++) {
+            op=tp_take(s,"\\ne") || tp_take(s,"\\neq")?'n':nu_ef_sign(s,&turn);
+            if (!op) break;
+            QpPoly b=nu_or_plain(q);
+            if (!nu_or_condition(q,turn && op!='n'?qp_sub(a,b):qp_sub(b,a),op=='<'?'>':op=='l'?'g':op)) return 0;
+            a=b;
+        }
+        if (!count) return 0;
+    } while (tp_take(s,"\\land"));
+    return !q->bad;
+}
+/* I coefficienti di E sotto h^{limit}, che devono essere nulli; il resto deve
+ * essere o(h^{limit-1}), o O(h^{limit}) con strong. */
+static int nu_or_store(NuOrder *q,NuOrSeries a,int limit,int strong) {
+    a=nu_or_trim(a);
+    q->first=a.low;q->coefs=0;
+    q->known=a.known==NU_OR_EXACT || a.low+a.known>=limit-!strong;
+    for (int i=0;i<=NU_OR_TERMS && i<=a.known && a.low+i<limit;i++) q->coef[q->coefs++]=a.c[i];
+    /* Il primo termine che resta dopo quelli: serve solo a raccontare. */
+    q->rest=qp_zero();
+    for (int i=0;i<=NU_OR_TERMS && i<=a.known && !q->rest.count;i++) if (a.low+i>=limit) { q->rest=nu_or_clear(q,a.c[i],0).count?a.c[i]:qp_zero();q->rest_power=a.low+i; }
+    return !q->bad;
+}
+/* \lim_{h \to p} E = R, dopo \lim. */
+static int nu_or_limit(NuOrder *q) {
+    TpInput *s=&q->in;
+    if (!tp_take(s,"_") || !tp_take(s,"{")) return 0;
+    int code=nu_ef_named(s);
+    if (!code || nu_or_find(q,code)>=0 || !tp_take(s,"\\to")) return 0;
+    NuOrScope scope={q->names,code,nu_or_constant(nu_or_plain(q))};
+    if (nu_or_side(*s)) {
+        (void)tp_take(s,"^");
+        int braces=tp_take(s,"{");
+        if (!tp_take(s,"+")) (void)tp_take(s,"-");
+        if (braces && !tp_take(s,"}")) return 0;
+    }
+    if (!tp_take(s,"}")) return 0;
+    scope.value.c[1]=qp_constant(frac_int(1));
+    q->scope=&scope;
+    NuOrSeries a=nu_or_product(q);
+    q->scope=NULL;
+    return tp_take(s,"=") && nu_or_store(q,nu_or_plus(a,nu_or_constant(nu_or_plain(q)),1),1,0);
+}
+/* C, \delta \in (0,+\infty)\ \forall h \in (0,\delta)\ (|E| \le Ch^{q}), dopo
+ * \exists. Con (-\delta,\delta) l'espressione deve avere senso anche in zero. */
+static int nu_or_constants(NuOrder *q) {
+    TpInput *s=&q->in;
+    int C=nu_ef_named(s),D=tp_take(s,",")?nu_ef_named(s):0,e=1;
+    if (!C || !D || C==D || nu_or_find(q,C)>=0 || nu_or_find(q,D)>=0 || !tp_take(s,"\\in")) return 0;
+    if (!(tp_take(s,"\\mathbb{R}") && tp_take(s,"_{>0}")) && !(tp_take(s,"(") && tp_take(s,"0") && tp_take(s,",") && tp_take(s,"+\\infty") && tp_take(s,")"))) return 0;
+    int h=tp_take(s,"\\forall")?nu_ef_named(s):0;
+    if (!h || h==C || h==D || nu_or_find(q,h)>=0 || !tp_take(s,"\\in") || !tp_take(s,"(")) return 0;
+    int around=tp_take(s,"-");
+    if (around?nu_ef_named(s)!=D:!tp_take(s,"0")) return 0;
+    if (!tp_take(s,",") || nu_ef_named(s)!=D || !tp_take(s,")") || !tp_take(s,"(") || !tp_take(s,"|")) return 0;
+    NuOrScope scope={q->names,h,nu_or_number(0)};
+    scope.value.c[1]=qp_constant(frac_int(1));
+    q->scope=&scope;q->reached=0;
+    NuOrSeries a=nu_or_sum(q);
+    q->scope=NULL;
+    if (q->bad || !tp_take(s,"|") || !(tp_take(s,"\\le") || tp_take(s,"\\leq")) || nu_ef_named(s)!=C) return 0;
+    (void)tp_take(s,"\\cdot");
+    int bars=tp_take(s,"|");
+    if (nu_ef_named(s)!=h || (bars && !tp_take(s,"|"))) return 0;
+    if (around && (!bars || q->reached)) { q->why="the expression has no value at zero, or the power of the step may be negative";return 0; }
+    if (tp_take(s,"^") && (!nu_or_integer(s,&e) || e<1)) return 0;
+    return tp_take(s,")") && nu_or_store(q,a,e,1);
+}
+/* A = B + O(h^{q})\ (h \to p). Quale sia la lettera piccola si legge in fondo,
+ * e poi si torna indietro. */
+static int nu_or_big(NuOrder *q) {
+    TpInput *s=&q->in,look=*s,back=*s;
+    int depth=0,limit=0,braces;
+    const char *open=NULL,*p=s->at;
+    for (;*p && depth>=0 && !nu_ef_command(p,"\\to");p++) {
+        if (*p=='(') { depth++;open=p; }
+        depth-=*p==')';
+    }
+    if (!*p || !open || depth<1) return 0;
+    s->at=open+1;
+    int code=nu_ef_named(s);
+    if (!code || nu_or_find(q,code)>=0 || !tp_take(s,"\\to")) return 0;
+    NuOrScope scope={q->names,code,nu_or_constant(nu_or_plain(q))};
+    if (!tp_take(s,")")) return 0;
+    look=*s;*s=back;
+    scope.value.c[1]=qp_constant(frac_int(1));
+    q->scope=&scope;
+    NuOrSeries a=nu_or_sum(q),b=nu_or_number(0);
+    if (q->bad || !tp_take(s,"=")) return 0;
+    TpInput big=*s;
+    if (!tp_take(&big,"O") || !tp_take(&big,"(")) {
+        b=nu_or_sum(q);
+        if (!nu_or_landau(*s)) return 0;
+        if (!tp_take(s,"+")) (void)tp_take(s,"-");
+    }
+    if (!tp_take(s,"O") || !tp_take(s,"(")) return 0;
+    TpInput order=*s;
+    if (q->request=='m' && nu_ef_named(&order)==code && !scope.value.c[0].count && tp_take(&order,"^") && ((braces=tp_take(&order,"{")),nu_ef_named(&order)==q->power) && (!braces || tp_take(&order,"}"))) {
+        *s=order;limit=q->highest;
+    } else {
+        /* La misura dell'errore: un numero per una potenza della lettera. */
+        NuOrSeries size=nu_or_trim(nu_or_sum(q));
+        for (int i=1;i<=NU_OR_TERMS;i++) if (size.c[i].count) return 0;
+        limit=size.low;
+        if (q->request=='m' || size.known!=NU_OR_EXACT || !size.c[0].count || !nu_or_is_number(size.c[0]) || limit<0) return 0;
+    }
+    q->scope=NULL;
+    if (!tp_take(s,")") || !tp_take(s,"(") || s->at!=open+1) return 0;
+    *s=look;
+    return nu_or_store(q,nu_or_plus(a,b,1),limit,1);
+}
+static int nu_or_formula(NuOrder *q);
+/* Uguaglianze unite da \land: le condizioni da confrontare con l'ordine. */
+static int nu_or_goals(NuOrder *q) {
+    TpInput *s=&q->in;
+    do {
+        if (nu_or_whole(*s,1)) {
+            if (!tp_take(s,"(") || !nu_or_goals(q) || !tp_take(s,")")) return 0;
+            continue;
+        }
+        QpPoly a=nu_or_plain(q);
+        int count=0;
+        for (;tp_take(s,"=") && !q->bad;count++) {
+            QpPoly b=nu_or_plain(q);
+            if (q->goals==NU_OR_FORMS) return 0;
+            q->goal[q->goals++]=qp_sub(a,b);
+            a=b;
+        }
+        if (!count) return 0;
+    } while (tp_take(s,"\\land"));
+    return !q->bad;
+}
+/* La parte dell'ordine: poi i suoi nomi non si vedono e le sue condizioni non
+ * dicono più quali divisori sono non nulli. */
+static int nu_or_inner(NuOrder *q) {
+    int forms=q->forms;
+    q->inside=1;q->within=q->names;
+    if (!nu_or_formula(q)) return 0;
+    q->inside=0;q->ruling=forms;
+    for (int i=q->within;i<q->names;i++) q->name[i].code=0;
+    return 1;
+}
+static int nu_or_formula(NuOrder *q) {
+    TpInput *s=&q->in;
+    if (q->bad || failure || ++q->depth>64) return 0;
+    if (tp_take(s,"\\forall")) return nu_or_quantifier(q) && nu_or_formula(q);
+    const char *both=nu_ef_ahead(s->at,"\\iff"),*implies=nu_ef_ahead(s->at,"\\implies"),*space=strstr(s->at,"C^");
+    if (both) {
+        if (implies || q->inside || q->both) return 0;
+        q->both=1;
+        /* Da che parte sta l'ordine lo dice dove sono le funzioni. */
+        int left=space && space<both;
+        if (!left && (!nu_or_goals(q) || !tp_take(s,"\\iff"))) return 0;
+        if (!nu_or_whole(*s,0) || !tp_take(s,"(") || !nu_or_inner(q) || !tp_take(s,")")) return 0;
+        return !left || (tp_take(s,"\\iff") && nu_or_goals(q));
+    }
+    if (implies) return nu_or_hypotheses(q,0) && tp_take(s,"\\implies") && nu_or_formula(q);
+    if (nu_or_whole(*s,0)) return tp_take(s,"(") && nu_or_formula(q) && tp_take(s,")");
+    if (tp_take(s,"\\lim")) return nu_or_limit(q);
+    return tp_take(s,"\\exists")?nu_or_constants(q):nu_or_big(q);
+}
+/* Legge l'enunciato con terms termini; ritorna 0 se non è di questo capitolo o
+ * se why dice perché non basta. */
+static int nu_or_read(NuOrder *q,const char *text,int terms,int wide) {
+    TpInput *s=&q->in;
+    int n=0,count;
+    q->terms=terms;q->wide=wide;q->run++;q->scope=NULL;q->why=NULL;
+    q->names=q->forms=q->ruling=q->equals=q->outside=q->goals=q->coefs=q->inside=q->both=q->shape=q->broken=q->partial=q->bound=q->depth=q->reached=q->known=q->bad=q->request=q->texts=0;
+    q->within=NU_OR_NAMES;
+    s->at=text;
+    if (tp_take(s,"\\max")) {
+        q->request='m';
+        if (!tp_take(s,"\\{") || nu_or_declare(q,q->power=nu_letter(s),'p',s->at,s->at)<0 || !tp_take(s,"\\in") || !tp_take(s,"\\mathbb{N}") || !tp_take(s,"\\mid")) return 0;
+    } else if (tp_take(s,"\\{")) {
+        int tuple=tp_take(s,"(");
+        q->request='s';
+        do {
+            tp_skip(s);
+            const char *from=s->at;
+            int code=nu_ef_named(s);
+            if (nu_or_declare(q,code,'r',from,s->at)<0) return 0;
+            n++;
+        } while (tuple && tp_take(s,","));
+        if ((tuple && !tp_take(s,")")) || !tp_take(s,"\\in") || !tp_take(s,"\\mathbb{R}") || (tuple && !(tp_take(s,"^") && nu_or_integer(s,&count) && count==n)) || !tp_take(s,"\\mid")) return 0;
+    }
+    if (!(q->request?nu_or_inner(q):nu_or_formula(q)) || (q->request && (q->both || !tp_take(s,"\\}")))) return 0;
+    tp_skip(s);
+    for (int f=0;f<q->names;f++) if (q->name[f].text && !q->name[f].called) { q->why="a function is defined and never used";return 0; }
+    if (failure || qp_exhausted) { q->why="the expansion is beyond the budget";return 0; }
+    return !*s->at && !q->bad;
+}
+
+/* 453e. LA DECISIONE. */
+
+/* Una scelta di numeri: value[v] vale per le indeterminate con pick[v]. */
+typedef struct { char pick[QP_VARS]; Frac value[QP_VARS]; } NuOrPoint;
+/* I polinomi che un enunciato vuole nulli, e le combinazioni che si scrivono
+ * nel certificato: at le righe dei numeri scelti, way e derive i moltiplicatori,
+ * già con le loro righe; choices, ways e derives le contano. */
+typedef struct {
+    QpPoly piece[NU_OR_PIECES]; int pieces;
+    TrText at, way, derive;
+    int choices, ways, derives;
+} NuOrProof;
+
+/* p con i numeri scelti. */
+static QpPoly nu_or_at(QpPoly p,const NuOrPoint *x) {
+    QpTerm *t=qp_alloc(p.count);
+    if (!t) return qp_zero();
+    for (int i=0;i<p.count;i++) {
+        t[i]=p.t[i];
+        for (int v=0;v<QP_VARS;v++) if (x->pick[v]) { while (t[i].e[v]) { t[i].c=frac_mul(t[i].c,x->value[v]);t[i].e[v]--; } }
+    }
+    return qp_from_terms(t,p.count);
+}
+static int nu_or_picked(QpPoly p,const NuOrPoint *x) {
+    for (int v=0;v<QP_VARS;v++) if (x->pick[v] && qp_uses(p,v)) return 1;
+    return 0;
+}
+/* Cerca numeri per le indeterminate di pick che rendano nulli i polinomi eq e
+ * vere le condizioni: numeri piccoli presi da una tabella, che cambiano con
+ * trial, e da ogni uguaglianza una lettera di primo grado non ancora usata. Le
+ * condizioni senza lettere scelte non si guardano. */
+static int nu_or_point(const NuOrder *q,const QpPoly *eq,int eqs,int trial,NuOrPoint *x) {
+    static const signed char table[NU_OR_VALUES][2]={{1,1},{0,1},{2,1},{-1,1},{3,1},{1,2},{-2,1},{1,3},{-1,2},{4,1},{-3,1},{5,1},{2,3},{3,2},{-4,1},{1,4}};
+    char fixed[QP_VARS]={0};
+    unsigned state=2654435761u*(unsigned)(trial+1);
+    int wide=2+trial/8<NU_OR_VALUES?2+trial/8:NU_OR_VALUES;
+    for (int v=0;v<QP_VARS;v++) if (x->pick[v]) {
+        state=state*1664525u+1013904223u;
+        int k=trial?(int)((state>>16)%(unsigned)wide):0;
+        x->value[v]=frac_make(table[k][0],table[k][1]);
+    }
+    for (int i=0;i<eqs;i++) {
+        QpPoly p=nu_or_clear(q,eq[i],0);
+        if (!nu_or_picked(p,x)) continue;
+        for (int v=QP_VARS-1;v>=0;v--) if (x->pick[v] && !fixed[v] && qp_degree_in(p,v)==1) {
+            QpPoly top=nu_or_at(qp_coefficient(p,v,1),x),rest=nu_or_at(qp_coefficient(p,v,0),x);
+            if (!top.count || !nu_or_is_number(top) || !nu_or_is_number(rest)) continue;
+            x->value[v]=rest.count?frac_neg(frac_div(rest.t[0].c,top.t[0].c)):frac_int(0);
+            break;
+        }
+        for (int v=0;v<QP_VARS;v++) if (qp_uses(p,v)) fixed[v]=1;
+    }
+    /* Gli inversi dei divisori che i numeri scelti toccano. */
+    for (int i=0;i<q->divisors;i++) if (nu_or_picked(q->divisor[i],x)) {
+        QpPoly d=nu_or_at(q->divisor[i],x);
+        if (!d.count || !nu_or_is_number(d)) return 0;
+        x->pick[q->inverse[i]]=1;x->value[q->inverse[i]]=frac_div(frac_int(1),d.t[0].c);
+    }
+    for (int i=0;i<eqs;i++) if (nu_or_picked(eq[i],x) && nu_or_at(eq[i],x).count) return 0;
+    for (int i=0;i<q->forms;i++) if (nu_or_picked(q->form[i],x)) {
+        QpPoly p=nu_or_at(q->form[i],x);
+        int sign=p.count?frac_sign(p.t[0].c):0;
+        if (!nu_or_is_number(p) || (q->rule[i]=='>'?sign<=0:q->rule[i]=='g'?sign<0:!sign)) return 0;
+    }
+    return !failure && !qp_exhausted;
+}
+/* Le indeterminate da scegliere: quelle fuori dalla parte dell'ordine, quelle
+ * dentro con le derivate, o tutte. */
+static NuOrPoint nu_or_pick(const NuOrder *q,int outside,int inside) {
+    NuOrPoint x={{0},{0}};
+    for (int i=0;i<q->names;i++) if (q->name[i].kind=='r') x.pick[q->real[i]-1]=(char)(i<q->within?outside:inside);
+    for (int i=0;i<q->jets && inside;i++) if (q->jet[i].letter) x.pick[q->jet[i].letter-1]=1;
+    return x;
+}
+/* La riga at: i valori delle lettere scelte e, con jets, delle derivate nella
+ * lettura in corso. Ritorna 0 se una derivata non ha un numero. */
+static int nu_or_line(const NuOrder *q,const NuOrPoint *x,int jets,TrText *out) {
+    TrText line={0};
+    char top[FRAC_DIGITS],bottom[FRAC_DIGITS];
+    int count=0,ok=1;
+    for (int i=0;i<q->names;i++) if (q->name[i].kind=='r' && x->pick[q->real[i]-1]) {
+        Frac v=x->value[q->real[i]-1];
+        if (frac_is_zero(v)) continue;
+        tr_text_add(&line," L %d %s %s",i,frac_decimal(v,FRAC_TOP,top,1),frac_decimal(v,FRAC_BOTTOM,bottom,1));
+        count++;
+    }
+    for (int i=0;i<q->jets && jets;i++) if (q->jet[i].letter && q->jet[i].run==q->run) {
+        QpPoly v=nu_or_at(q->jet[i].value,x);
+        ok&=nu_or_is_number(v);
+        if (!ok || !v.count) continue;
+        const int *at=q->jet[i].at;
+        tr_text_add(&line," J %d %d %d %d %s %s",q->jet[i].function,at[0],at[1],at[2],frac_decimal(v.t[0].c,FRAC_TOP,top,1),frac_decimal(v.t[0].c,FRAC_BOTTOM,bottom,1));
+        count++;
+    }
+    ok&=!line.broken;
+    if (ok) tr_text_add(out,"at %d%s\n",count,line.text?line.text:"");
+    free(line.text);
+    return ok && !out->broken;
+}
+/* Divide p nei coefficienti dei monomi nelle derivate e nelle lettere interne,
+ * e aggiunge quelli che non sono già in proof, a meno di un numero. */
+static int nu_or_pieces(const NuOrder *q,QpPoly p,NuOrProof *proof) {
+    NuOrPoint in=nu_or_pick(q,0,1);
+    p=nu_or_clear(q,p,1);
+    while (p.count && !failure && !qp_exhausted) {
+        QpTerm *same=qp_alloc(p.count),*rest=qp_alloc(p.count);
+        int sames=0,rests=0,old=0;
+        if (!same || !rest) return 0;
+        for (int i=0;i<p.count;i++) {
+            int equal=1;
+            for (int v=0;v<QP_VARS;v++) equal&=!in.pick[v] || p.t[i].e[v]==p.t[0].e[v];
+            if (equal) { same[sames]=p.t[i];for (int v=0;v<QP_VARS;v++) if (in.pick[v]) same[sames].e[v]=0;sames++; }
+            else rest[rests++]=p.t[i];
+        }
+        QpPoly piece=qp_from_terms(same,sames);
+        p=qp_from_terms(rest,rests);
+        if (!nu_or_clear(q,piece,0).count) continue;
+        piece=qp_scale(piece,frac_div(frac_int(1),piece.t[0].c));
+        for (int i=0;i<proof->pieces && !old;i++) old=qp_equal(proof->piece[i],piece);
+        if (old) continue;
+        if (proof->pieces==NU_OR_PIECES) return 0;
+        proof->piece[proof->pieces++]=piece;
+    }
+    return !failure && !qp_exhausted;
+}
+/* Scrive un polinomio. Nel certificato (strict) si possono nominare solo le
+ * lettere che si vedono ancora: ritorna 0 se ne serve un'altra. */
+static int nu_or_write(const NuOrder *q,TrText *out,QpPoly p,int strict);
+static int nu_or_letter(const NuOrder *q,TrText *out,int v,int strict) {
+    for (int i=0;i<q->names;i++) if (q->name[i].kind=='r' && q->real[i]==v+1) {
+        tr_text_add(out,"%.*s",(int)(q->name[i].to-q->name[i].from),q->name[i].from);
+        return !strict || q->name[i].code;
+    }
+    for (int i=0;i<q->divisors;i++) if (q->inverse[i]==v) {
+        tr_text_add(out,"\\frac{1}{");
+        int ok=nu_or_write(q,out,q->divisor[i],strict);
+        tr_text_add(out,"}");
+        return ok;
+    }
+    for (int i=0;i<q->jets && !strict;i++) if (q->jet[i].letter==v+1) {
+        const NuOrName *e=q->name+q->jet[i].function;
+        int order=q->jet[i].at[0];
+        for (int k=0;k<e->arity && e->arity>1;k++) for (int n=0;n<q->jet[i].at[k];n++) tr_text_add(out,"\\partial_{%d}",k+1);
+        tr_text_add(out,"%s%.*s",e->arity>1 && (order || q->jet[i].at[1] || q->jet[i].at[2])?" ":"",(int)(e->to-e->from),e->from);
+        if (e->arity==1 && order) tr_text_add(out,order==1?"'":order==2?"''":"^{(%d)}",order);
+        for (int k=0;k<e->arity;k++) { tr_text_add(out,k?",":"(");(void)nu_or_write(q,out,e->base[k],0); }
+        tr_text_add(out,")");
+        return 1;
+    }
+    return 0;
+}
+static int nu_or_write(const NuOrder *q,TrText *out,QpPoly p,int strict) {
+    if (!p.count) tr_text_add(out,"0");
+    for (int i=0;i<p.count;i++) {
+        Frac c=p.t[i].c,size=las_abs_fraction(c);
+        int command=0,unit=frac_same(size,frac_int(1)) && qp_degree(p.t[i].e),before=!unit;
+        tr_text_add(out,frac_sign(c)<0?"-":i?"+":"");
+        if (!unit) nu_put_fraction(out,size);
+        for (int v=0;v<QP_VARS;v++) if (p.t[i].e[v]) {
+            TrText name={0};
+            int ok=nu_or_letter(q,&name,v,strict),e=p.t[i].e[v];
+            if (ok && name.text) {
+                /* Un comando seguito da una lettera ha bisogno di uno spazio, e
+                 * due frazioni vicine di un punto. */
+                int fraction=!strncmp(name.text,"\\frac",5);
+                if (before && fraction) tr_text_add(out,"\\cdot ");
+                else if (command) tr_text_add(out," ");
+                tr_text_add(out,fraction && e>1?"(%s)":"%s",name.text);
+                if (e>1) tr_text_add(out,"^{%d}",e);
+                command=e==1 && *name.text=='\\' && isalpha((unsigned char)name.text[strlen(name.text)-1]);
+            }
+            before=1;
+            free(name.text);
+            if (!ok) return 0;
+        }
+    }
+    return !out->broken;
+}
+/* Una funzione dichiarata fuori dalla parte dell'ordine non si può scegliere: il
+ * viceversa vale per ognuna. */
+static int nu_or_outer_function(const NuOrder *q) {
+    int found=0;
+    for (int i=0;i<q->within && i<q->names;i++) found|=strchr("fyg",q->name[i].kind)!=NULL;
+    return found;
+}
+/* Cerca i moltiplicatori con cui target è una combinazione dei gens polinomi
+ * gen, a meno di v d = 1 per ogni divisore, e aggiunge la riga way a out. */
+static int nu_or_combine(NuOrder *q,const QpPoly *gen,int gens,QpPoly target,TrText *out) {
+    QpPoly with[NU_OR_TESTS*4+2*NU_OR_FORMS],cofactor[NU_OR_TESTS*4+2*NU_OR_FORMS];
+    int place[NU_OR_TESTS*4+2*NU_OR_FORMS],count=0;
+    /* Why: tra i polinomi delle prove molti sono combinazioni numeriche di
+     * altri; alla base di Gröbner si danno solo gli indipendenti. */
+    QpPoly lead[NU_OR_TESTS*4+NU_OR_FORMS];
+    int leads=0;
+    if (gens>NU_OR_TESTS*4+NU_OR_FORMS) return 0;
+    for (int i=0;i<gens;i++) {
+        QpPoly p=gen[i];
+        for (int k=0;k<leads;k++) for (int j=0;j<p.count;j++) if (!qp_mono_cmp(p.t[j].e,lead[k].t[0].e)) { p=qp_add_scaled(p,lead[k],frac_neg(frac_div(p.t[j].c,lead[k].t[0].c)));break; }
+        if (!p.count) continue;
+        lead[leads++]=p;
+        with[count]=gen[i];place[count++]=i;
+    }
+    int kept=count;
+    for (int i=0;i<q->divisors;i++) with[count++]=qp_sub(qp_mul(qp_variable(q->inverse[i]),q->divisor[i]),qp_constant(frac_int(1)));
+    int found=qp_ideal_member(with,count,target,cofactor,NU_OR_WORK);
+    qp_work=0;qp_work_limit=NU_OR_WORK;qp_exhausted=0;
+    if (found!=1) return 0;
+    TrText text={0};
+    int ok=1;
+    for (int i=0,k=0;i<gens && ok;i++) {
+        if (i) tr_text_add(&text,";");
+        if (k<kept && place[k]==i) ok=nu_or_write(q,&text,cofactor[k++],1);
+        else tr_text_add(&text,"0");
+    }
+    ok&=!text.broken;
+    if (ok) {
+        tr_text_add(out,"way %zu ",text.length);
+        for (size_t i=0;i<text.length;i++) tr_text_add(out,"%02x",(unsigned char)text.text[i]);
+        tr_text_add(out,text.length?"\n":"-\n");
+    }
+    free(text.text);
+    return ok && !out->broken;
+}
+/* Le combinazioni che annullano tutti i coefficienti quando valgono le
+ * uguaglianze e le condizioni goal. */
+static int nu_or_vanish(NuOrder *q,NuOrProof *proof) {
+    QpPoly gen[2*NU_OR_FORMS];
+    int gens=0;
+    for (int i=0;i<q->equals;i++) gen[gens++]=q->equal[i];
+    for (int i=0;i<q->goals;i++) {
+        gen[gens++]=q->goal[i];
+        /* Una condizione impossibile: non c'è niente da annullare. */
+        if (q->goal[i].count && nu_or_is_number(q->goal[i])) return 1;
+    }
+    for (int i=0;i<proof->pieces;i++) {
+        if (proof->ways==NU_OR_FORMS+8 || !gens || !nu_or_combine(q,gen,gens,proof->piece[i],&proof->way)) return 0;
+        proof->ways++;
+    }
+    return 1;
+}
+/* Il viceversa: le condizioni goal seguono dai coefficienti trovati con alcune
+ * scelte delle funzioni e delle lettere interne. L'enunciato è letto con wide. */
+static int nu_or_derive(NuOrder *q,NuOrProof *proof) {
+    QpPoly gen[NU_OR_TESTS*4+NU_OR_FORMS],line[NU_OR_TESTS*4];
+    int gens=0,lines=0,stall=0;
+    if (q->broken || q->partial || nu_or_outer_function(q)) return 0;
+    for (int i=0;i<q->outside;i++) gen[gens++]=q->equal[i];
+    for (int trial=0;trial<NU_OR_TRIALS && stall<80 && proof->choices<32 && !failure;trial++,stall++) {
+        NuOrPoint x=nu_or_pick(q,0,1);
+        if (!nu_or_point(q,q->equal+q->outside,q->equals-q->outside,trial,&x)) continue;
+        /* Serve una scelta che dia una condizione nuova. */
+        QpPoly found[NU_OR_TERMS+1];
+        int count=0,fresh=0;
+        for (int i=0;i<q->coefs;i++) {
+            QpPoly p=nu_or_at(q->coef[i],&x);
+            if (!nu_or_clear(q,p,0).count) continue;
+            found[count++]=p;
+            for (int k=0;k<lines;k++) for (int j=0;j<p.count;j++) if (!qp_mono_cmp(p.t[j].e,line[k].t[0].e)) { p=qp_add_scaled(p,line[k],frac_neg(frac_div(p.t[j].c,line[k].t[0].c)));break; }
+            if (p.count && lines<NU_OR_TESTS*4) { line[lines++]=p;fresh=1; }
+        }
+        if (!fresh || gens+count>NU_OR_TESTS*4 || !nu_or_line(q,&x,1,&proof->at)) continue;
+        for (int i=0;i<count;i++) gen[gens++]=found[i];
+        proof->choices++;stall=0;
+    }
+    for (int i=0;i<q->goals;i++) {
+        int done=0;
+        QpPoly power=qp_constant(frac_int(1));
+        for (int e=1;e<=3 && !done && !failure;e++) {
+            TrText way={0};
+            power=qp_mul(power,q->goal[i]);
+            if ((done=nu_or_combine(q,gen,gens,power,&way))) tr_text_add(&proof->derive,"power %d\n%s",e,way.text);
+            free(way.text);
+        }
+        if (!done) return 0;
+        proof->derives++;
+    }
+    return !proof->derive.broken;
+}
+/* Una scelta di tutti i numeri che rispetta le condizioni, le uguaglianze e
+ * goal, e lascia un coefficiente non nullo; *left dice quale. */
+static int nu_or_refute(NuOrder *q,NuOrProof *proof,NuOrPoint *x,int *left) {
+    QpPoly eq[2*NU_OR_FORMS];
+    int eqs=0;
+    if (q->broken || q->partial) return 0;
+    for (int i=0;i<q->equals;i++) eq[eqs++]=q->equal[i];
+    for (int i=0;i<q->goals;i++) eq[eqs++]=q->goal[i];
+    for (int trial=0;trial<NU_OR_TRIALS && !failure && !qp_exhausted;trial++) {
+        *x=nu_or_pick(q,1,1);
+        if (!nu_or_point(q,eq,eqs,trial,x)) continue;
+        for (int i=0;i<q->coefs;i++) if (nu_or_at(q->coef[i],x).count) {
+            *left=i;
+            if (!nu_or_line(q,x,1,&proof->at)) return 0;
+            proof->choices=1;
+            return 1;
+        }
+    }
+    return 0;
+}
+/* Parametri per cui l'ordine c'è per ogni funzione e una condizione goal no. */
+static int nu_or_holds(NuOrder *q,NuOrProof *proof,NuOrPoint *x) {
+    QpPoly eq[NU_OR_PIECES+NU_OR_FORMS];
+    int eqs=0;
+    if (nu_or_outer_function(q)) return 0;
+    for (int i=0;i<q->outside;i++) eq[eqs++]=q->equal[i];
+    for (int i=0;i<proof->pieces;i++) eq[eqs++]=proof->piece[i];
+    for (int trial=0;trial<NU_OR_TRIALS && !failure && !qp_exhausted;trial++) {
+        *x=nu_or_pick(q,1,0);
+        if (!nu_or_point(q,eq,eqs,trial,x)) continue;
+        for (int i=0;i<q->goals;i++) if (nu_or_at(q->goal[i],x).count) {
+            if (!nu_or_line(q,x,0,&proof->at)) return 0;
+            proof->choices=1;
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* 453f. LE RISPOSTE. */
+
+/* p con coefficienti interi senza divisori comuni, il primo positivo. */
+static QpPoly nu_or_primitive(QpPoly p) {
+    Frac common=frac_int(0);
+    for (int i=0;i<p.count;i++) common=frac_gcd(common,p.t[i].c);
+    return p.count?qp_scale(p,frac_div(frac_int(frac_sign(p.t[0].c)),common)):p;
+}
+/* Le condizioni sui parametri di una richiesta: la base di Gröbner ridotta delle
+ * condizioni trovate, che ha gli stessi zeri ed è la stessa qualunque sia
+ * l'ordine in cui si trovano. Se danno un valore a ogni parametro (point) sono
+ * parametro - valore, nell'ordine dei parametri, come le legge chi trova quel
+ * punto nella risposta. */
+static int nu_or_conditions(NuOrder *q,const NuOrProof *proof) {
+    QpBasis B;
+    qp_work=0;qp_work_limit=NU_OR_WORK;qp_exhausted=0;
+    q->goals=q->point=0;
+    if (!proof->pieces) return 1;
+    if (!qp_groebner(proof->piece,proof->pieces,0,&B) || failure || qp_exhausted) return 0;
+    for (int i=0;i<B.count;i++) {
+        int spare=0;
+        for (int j=0;j<B.count && !spare;j++) spare=j!=i && qp_mono_divides(B.g[j].t[0].e,B.g[i].t[0].e) && (j<i || qp_mono_cmp(B.g[i].t[0].e,B.g[j].t[0].e));
+        if (spare) continue;
+        if (q->goals==NU_OR_FORMS) return 0;
+        q->goal[q->goals++]=B.g[i];
+    }
+    /* Il resto di ogni elemento rispetto agli altri. Why: qp_reduce vuole
+     * elementi monici, quindi i denominatori si tolgono solo alla fine. */
+    for (int i=0;i<q->goals;i++) {
+        QpPoly other[NU_OR_FORMS];
+        int count=0;
+        for (int j=0;j<q->goals;j++) if (j!=i) other[count++]=q->goal[j];
+        QpBasis rest={.count=count,.m=count,.g=other};
+        q->goal[i]=qp_reduce(q->goal[i],&rest,NULL);
+    }
+    for (int i=0;i<q->goals;i++) q->goal[i]=nu_or_primitive(q->goal[i]);
+    QpPoly at[NU_OR_NAMES];
+    int found=0;
+    for (int i=0;i<q->within;i++) for (int k=0;k<q->goals;k++) {
+        QpPoly p=q->goal[k];
+        int v=q->real[i]-1,alone=qp_degree_in(p,v)==1;
+        for (int j=0;j<p.count;j++) alone&=qp_degree(p.t[j].e)<=p.t[j].e[v];
+        if (alone) { at[found++]=qp_scale(p,frac_div(frac_int(1),qp_coefficient(p,v,1).t[0].c));break; }
+    }
+    q->point=found==q->within;
+    if (q->point) memcpy(q->goal,at,(size_t)found*sizeof *at);
+    return !failure && !qp_exhausted;
+}
+/* La risposta a una richiesta di parametri: l'insieme vuoto, un punto, tutto lo
+ * spazio, o le condizioni. */
+static void nu_or_answer(const NuOrder *q,TrText *out) {
+    int unknowns=q->within;
+    for (int k=0;k<q->goals;k++) if (nu_or_is_number(q->goal[k])) { tr_text_add(out,"\\emptyset");return; }
+    if (!q->goals) { tr_text_add(out,unknowns>1?"\\mathbb{R}^{%d}":"\\mathbb{R}",unknowns);return; }
+    tr_text_add(out,unknowns>1?"\\{(":"\\{");
+    for (int i=0;i<unknowns;i++) {
+        if (i) tr_text_add(out,",");
+        if (q->point) (void)nu_or_write(q,out,qp_sub(qp_variable(q->real[i]-1),q->goal[i]),1);
+        else tr_text_add(out,"%.*s",(int)(q->name[i].to-q->name[i].from),q->name[i].from);
+    }
+    if (unknowns>1) tr_text_add(out,")");
+    if (!q->point) {
+        tr_text_add(out,unknowns>1?" \\in \\mathbb{R}^{%d} \\mid ":" \\in \\mathbb{R} \\mid ",unknowns);
+        for (int k=0;k<q->goals;k++) {
+            /* Il termine costante passa a destra. */
+            QpPoly p=q->goal[k],rest=qp_zero();
+            if (!qp_degree(p.t[p.count-1].e)) { rest=qp_scale((QpPoly){1,p.t+p.count-1},frac_int(-1));p.count--; }
+            if (k) tr_text_add(out," \\land ");
+            (void)nu_or_write(q,out,p,1);
+            tr_text_add(out," = ");
+            (void)nu_or_write(q,out,rest,1);
+        }
+    }
+    tr_text_add(out,"\\}");
+}
+/* Scrive un polinomio nella prova, se è abbastanza breve. */
+static void nu_or_show(const NuOrder *q,const char *before,QpPoly p,const char *after) {
+    TrText t={0};
+    if (p.count<=12 && nu_or_write(q,&t,p,0) && t.text) proof_add("%s%s%s",before,t.text,after);
+    free(t.text);
+}
+/* Il racconto. q è letto come nella parte decisiva; left è il coefficiente che
+ * non si annulla in x, -1 se non ce n'è bisogno. */
+static void nu_or_explain(const NuOrder *q,const NuOrPoint *x,int left) {
+    int solved=0;
+    proof_add("Near the point of the expansion a function counts only through its derivatives there, by Taylor's formula with a remainder that the class of the function makes small enough. ");
+    for (int f=0;f<q->names;f++) solved|=q->name[f].kind=='y';
+    if (solved) proof_add("The differential equation gives the derivatives of its solution, one after the other. ");
+    for (int f=0;f<q->names;f++) for (int n=1;n<=2 && q->name[f].kind=='y';n++) for (int i=0;i<q->jets;i++) {
+        const NuOrJet *j=q->jet+i;
+        if (j->function!=f || j->at[0]!=n || j->run!=q->run) continue;
+        TrText head={0};
+        tr_text_add(&head,"The derivative of order %d of the solution is $",n);
+        if (head.text) nu_or_show(q,head.text,j->value,"$. ");
+        free(head.text);
+    }
+    if (left>=0) {
+        proof_add(solved?"Take smooth functions with these values, those of the equation zero far from the point, so that the solution exists on the whole line: ":"Take a smooth function with these values: ");
+        for (int i=0,first=1;i<q->names || (i-q->names)<q->jets;i++) {
+            int jet=i-q->names,v=jet<0?q->real[i]-1:q->jet[jet].letter-1;
+            if (jet<0 && q->name[i].kind!='r') continue;
+            if (jet>=0 && (v<0 || q->jet[jet].run!=q->run)) continue;
+            QpPoly value=nu_or_at(jet<0?q->name[i].value:q->jet[jet].value,x);
+            TrText t={0};
+            tr_text_add(&t,first?"$":", $");
+            (void)nu_or_letter(q,&t,v,0);
+            tr_text_add(&t," = ");
+            (void)nu_or_write(q,&t,value,0);
+            if (!t.broken) proof_add("%s$",t.text);
+            free(t.text);first=0;
+        }
+        TrText t={0};
+        (void)nu_or_write(q,&t,nu_or_at(q->coef[left],x),0);
+        proof_add(". The coefficient of the power %d of the small letter is then $%s$, which should be zero. ",q->first+left,t.text?t.text:"");
+        free(t.text);
+        return;
+    }
+    proof_add("The coefficients of the powers of the small letter are polynomials in those derivatives and in the parameters. ");
+    if (q->rest.count) {
+        TrText head={0};
+        tr_text_add(&head,"The first one that nothing asks to vanish is that of the power %d, $",q->rest_power);
+        if (head.text) nu_or_show(q,head.text,q->rest,"$. The ones before it must all vanish. ");
+        free(head.text);
+    }
+}
+/* Legge con il minor numero di termini che basta; ritorna quel numero, 0 se non
+ * si legge, -1 se nessuno basta. */
+static int nu_or_open(NuOrder *q,const char *text) {
+    const char *why=NULL;
+    for (int terms=1;terms<=NU_OR_TERMS;terms++) {
+        if (nu_or_read(q,text,terms,0)) { if (q->known) return terms;why="the classes of the functions do not give enough terms of the expansion"; }
+        else if (q->why) why=q->why;
+        else return 0;
+        if (failure || qp_exhausted) break;
+    }
+    q->why=why;
+    return -1;
+}
+/* Le condizioni dei coefficienti letti; 0 se sono troppe. */
+static int nu_or_collect(const NuOrder *q,NuOrProof *proof) {
+    proof->pieces=0;
+    for (int i=0;i<q->coefs;i++) if (!nu_or_pieces(q,q->coef[i],proof)) return 0;
+    return 1;
+}
+/* Un controesempio con pochi termini: il più piccolo numero di termini in cui un
+ * coefficiente non si annulla. Ritorna quel numero, o 0. */
+static int nu_or_counterexample(NuOrder *q,const char *text,NuOrProof *proof,NuOrPoint *x,int *left) {
+    for (int terms=1;terms<=NU_OR_TERMS && !failure && !qp_exhausted;terms++)
+        if (nu_or_read(q,text,terms,1) && nu_or_collect(q,proof) && proof->pieces && nu_or_refute(q,proof,x,left)) return terms;
+    return 0;
+}
+
+/* Legge e decide. Ritorna 0 se l'enunciato non è di questo capitolo. */
+static int prove_method_order(const char *source,Verdict *verdict) {
+    static char answer[1024];
+    if (!strstr(source,"C^") || !(strstr(source,"\\lim") || strstr(source,"O(") || strstr(source,"O\\left(") || strstr(source,"\\exists"))) return 0;
+    size_t mark=arena_used;
+    long long work_before=qp_work,limit_before=qp_work_limit;
+    NuOrder *q=calloc(1,sizeof *q);
+    NuOrProof *proof=calloc(1,sizeof *proof);
+    char *text=nu_plain_text(source);
+    TrText out={0};
+    NuOrPoint x={{0},{0}};
+    const char *route="proof",*reason=NULL;
+    int mine=0,truth=-1,left=-1,terms=0,known=0;
+    if (!q || !proof || !text || nu_ambiguous(text)) goto done;
+    qp_order_reset();
+    qp_work=0;qp_work_limit=NU_OR_WORK;qp_exhausted=0;
+    q->highest=1;
+    if (!(terms=nu_or_open(q,text))) goto done;
+    mine=1;
+    reason=terms<0?q->why:"the coefficients of the expansion were found, but neither a proof nor a counterexample";
+    known=terms>0;
+    if (q->request=='m') {
+        /* Si sale finché l'ordine dopo ha un controesempio. */
+        for (int p=1;p<NU_OR_TERMS && truth<0 && !failure && !qp_exhausted;p++) {
+            q->highest=p;
+            if ((known=nu_or_open(q,text))<1 || !nu_or_collect(q,proof) || proof->pieces) break;
+            q->highest=p+1;
+            for (int n=known;n<=NU_OR_TERMS && truth<0;n++)
+                if (nu_or_read(q,text,n,1) && nu_or_collect(q,proof) && proof->pieces && nu_or_refute(q,proof,&x,&left)) { truth=1;terms=n;tr_text_add(&out,"%d",p); }
+        }
+        if (truth<0) reason="the highest order was not found";
+    } else if (known) {
+        int asked=q->request=='s',both=asked || q->both;
+        if (!nu_or_collect(q,proof)) goto undecided;
+        if (asked && !nu_or_conditions(q,proof)) goto undecided;
+        int holds=(!proof->pieces || q->equals || q->goals) && nu_or_vanish(q,proof);
+        if (holds && !both) truth=1;
+        if (holds && both) {
+            QpPoly goal[NU_OR_FORMS];
+            int goals=q->goals;
+            memcpy(goal,q->goal,sizeof goal);
+            if (nu_or_read(q,text,terms,1)) {
+                q->goals=goals;memcpy(q->goal,goal,sizeof goal);
+                if (nu_or_derive(q,proof)) { truth=1;if (asked) nu_or_answer(q,&out); }
+            }
+        }
+        if (truth<0 && q->both) {
+            free(proof->at.text);proof->at=(TrText){0};proof->choices=0;
+            if (nu_or_read(q,text,terms,0) && nu_or_collect(q,proof) && nu_or_holds(q,proof,&x)) { truth=0;route="holds"; }
+        }
+    }
+    if (truth<0 && !q->request && !failure) {
+        free(proof->at.text);proof->at=(TrText){0};proof->choices=0;
+        int n=nu_or_counterexample(q,text,proof,&x,&left);
+        if (n) { truth=0;terms=n;route="fails"; }
+    }
+undecided:
+    *verdict=(Verdict){.outcome=NOT_PROVED,.reason=reason};
+    if (failure || qp_exhausted) { verdict->reason="the expansion is beyond the budget";goto done; }
+    if (truth<0) goto done;
+    if (!q->request) tr_text_add(&out,truth?"true":"false");
+    if (!truth) proof->ways=proof->derives=0;
+    int fits=!out.broken && out.length<sizeof answer;
+    snprintf(answer,sizeof answer,"%s",fits?out.text:"");
+    proof_reset();
+    nu_or_explain(q,&x,left);
+    if (q->request=='m') proof_add("Up to the power %s every coefficient is zero for every choice of the functions, so the highest order is $%s$.",answer,answer);
+    else if (!strcmp(route,"holds")) proof_add("There are parameters for which all of them vanish and the stated conditions fail, so the statement is false.");
+    else if (!truth) proof_add("The statement is false.");
+    else if (q->request || q->both) {
+        proof_add("They vanish for every choice of the functions exactly when ");
+        for (int i=0;i<q->goals;i++) nu_or_show(q,i?", $":"$",q->goal[i]," = 0$");
+        if (q->goals) proof_add(". The converse takes %d particular choice%s of the functions. ",proof->choices,proof->choices==1?"":"s");
+        else proof_add("the parameters are any numbers. ");
+        if (q->request) proof_add("The answer is $%s$.",answer);
+    } else proof_add(proof->ways?"They vanish because of the conditions on the parameters.":"They cancel, for every choice of the functions.");
+    certificate_length=certificate_broken=0;
+    cert_add("certificate method-order\nversion 1\n");
+    series_certificate_text("source",source);
+    series_certificate_text("answer",answer);
+    cert_add("route %s\nterms %d\nchoices %d\n%s",route,terms,proof->choices,proof->at.text?proof->at.text:"");
+    cert_add("combine %d\n%s",proof->ways,proof->ways?proof->way.text:"");
+    cert_add("derive %d\n%send\n",proof->derives,proof->derives?proof->derive.text:"");
+    const char *at=certificate_text,*why=NULL;
+    CkExpected expected={source,answer};
+    CkAnswer checked=certificate_broken || !fits || failure?CK_UNSUPPORTED:ck_check_request(&at,&why,checker_steps(),&expected);
+    if (checked==CK_ACCEPTED && !*at)
+        *verdict=(Verdict){.outcome=q->request?SOLVED:truth?PROVED:REFUTED,.method="by Taylor expansion with symbolic derivatives",.certificate=certificate_text,
+            .proof=proof_text,.detail=q->request?answer:truth?NULL:"a smooth function for which a coefficient of the expansion does not vanish"};
+    else {
+        unjustified_steps+=checked==CK_REJECTED;
+        verdict->reason="the certificate of the order was not verified";
+    }
+done:
+    if (proof) { free(proof->at.text);free(proof->way.text);free(proof->derive.text); }
+    free(q);free(proof);free(text);free(out.text);
+    qp_work=work_before;qp_work_limit=limit_before;qp_exhausted=0;
+    failure=NULL;
+    arena_used=mark;
+    return mine;
+}
+
+/* =============================================================================
  * 322. TOPOLOGIE DEFINITE DA CONDIZIONI SULLE PARTI
  * =============================================================================
  *
@@ -329343,6 +330822,8 @@ static Verdict prove_core_body(const Item *item) {
         return nfd_route("rounded integrals (chapter 335)", "an integral with verified decimal rounding",simplicial);
     if (prove_significant(formula,&simplicial))
         return nfd_route("significant decimal digits (chapter 321)", "an equality with a closed rounded quantity",simplicial);
+    if (prove_method_order(formula,&simplicial))
+        return nfd_route("method orders (chapter 453)", "the order of an expression in the values of smooth functions",simplicial);
     if (prove_error_functional(formula,&simplicial))
         return nfd_route("error functionals (chapter 452)", "the error of a formula that is linear in a smooth function",simplicial);
     if (prove_step_sequences(formula,&simplicial))

@@ -415,6 +415,7 @@
  *       14.8wn test_matrix_order_calculus
  *       14.8nu test_matrix_norms_nu
  *       14.9nu test_error_functionals_nu
+ *       14.10nu test_method_orders_nu
  *       14.9 test_linear_algebra_domains
  *       14.10 test_typed_rank, test_typed_rank_figures
  *       14.11 test_symbolic_vector_spaces
@@ -977,6 +978,7 @@
  *       25.760-25.762 test_matrix_norm_certificates, _forgeries, _models
  *       25.763 test_step_sequence_certificates
  *       25.764 test_error_functional_certificates
+ *       25.765 test_method_order_certificates
  *       25.59j test_fixed_system_certificates
  *       25.59k test_symmetric_system_certificates
  *       25.530 test_matrix_system_request_certificates
@@ -36220,6 +36222,34 @@ static void check_decided_block(const char *block,const char *answers,const char
 static int test_error_functionals_nu(void) {
     static const char *const values[]={"\\frac{1}{2880}","\\frac{1}{24}","\\{\\frac{1}{12}\\}","\\emptyset","[\\frac{1}{4}, +\\infty)","\\frac{1}{2880}"};
     check_decided_block("error_functionals_nu","PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPFFFFFFFFFFFFFFFFFFFFFFSSSSSSNNNNNNNNN","certificate error-functional\n",values);
+    return failures?1:0;
+}
+
+/* -----------------------------------------------------------------------------
+ * 14.10nu test_method_orders_nu
+ * -----------------------------------------------------------------------------
+ *
+ * L'ordine di un metodo per ogni funzione (capitolo 453): un passo dei metodi di
+ * Eulero, Heun e Runge-Kutta, differenze, iterazioni vicino a uno zero; con
+ * ordini giusti e troppo alti, i pesi che danno un ordine, e gli enunciati che
+ * lo sviluppo di Taylor non decide. */
+static int test_method_orders_nu(void) {
+    static const char *const values[]={"\\{(\\sigma,\\rho,\\theta) \\in \\mathbb{R}^{3} \\mid \\sigma+\\rho = 1 \\land 2\\rho \\theta = 1\\}",
+        "\\{\\frac{3}{2}\\}",
+        "\\{(1,-2,1)\\}",
+        "\\emptyset",
+        "5",
+        "3",
+        "\\{\\frac{1}{2}\\}",
+        "\\{2\\}",
+        "\\{(a,b) \\in \\mathbb{R}^{2} \\mid 2ab-2b = 1\\}",
+        "\\{\\frac{1}{2}\\}",
+        "\\{(-\\frac{3}{2},2,-\\frac{1}{2})\\}",
+        "5",
+        "3",
+        "\\{(\\frac{2}{3},-\\frac{1}{3})\\}",
+        "\\{(a,b,c) \\in \\mathbb{R}^{3} \\mid 3b+3c = 1 \\land 6a-15c = -7\\}"};
+    check_decided_block("method_orders_nu","PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPFFFFFFFFFFFFFFFFFFFFSSSSSSSSSSSSSSSNNNNNNN","certificate method-order\n",values);
     return failures?1:0;
 }
 
@@ -274489,6 +274519,124 @@ static int test_error_functional_certificates(void) {
 #undef PEANO_PLAIN
 #undef PEANO_ONE
 
+/* 25.765. L'ordine di un metodo per ogni funzione (capitolo 453). Il
+ * certificato sceglie la strada, i numeri del getto e i moltiplicatori: si prova
+ * a dimostrare un ordine che non c'è, a smentire con una scelta vietata dalle
+ * ipotesi o con una soluzione che non arriva in fondo alla retta, a derivare una
+ * condizione che l'ordine non impone, a dare l'insieme o l'ordine sbagliato. */
+#define ORDER_R "\\mathbb{R}"
+#define ORDER_STEP "\\forall f \\in C^{2}(\\mathbb{R}^{2})\\ \\forall y \\in C^{1}(\\mathbb{R})\\ \\forall x \\in \\mathbb{R}\\ ((\\forall t \\in \\mathbb{R}\\ (y'(t) = f(t,y(t)))) \\implies y(x+h) = y(x)+hf(x,y(x))+"
+#define ORDER_WEIGHT "\\forall y \\in C^{2}(\\mathbb{R})\\ \\forall x \\in \\mathbb{R}\\ (y(x+h) = y(x)+ahy'(x)+O(h^{2})\\ (h \\to 0))"
+#define ORDER_NEWTON "\\forall f \\in C^{2}(\\mathbb{R})\\ \\forall a \\in \\mathbb{R}\\ (f(a) = 0 \\land f'(a) \\ne 0 \\implies \\lim_{x \\to a} \\frac{x-\\frac{f(x)}{f'(x)}-a}{(x-a)^{2}} = "
+#define ORDER_HIGHEST "\\max\\{p \\in \\mathbb{N} \\mid \\forall y \\in C^{\\infty}(\\mathbb{R})\\ \\forall x \\in \\mathbb{R}\\ (y(x+h) = y(x)+hy'(x)+O(h^{p})\\ (h \\to 0))\\}"
+#define ORDER_NONE "\\{a \\in \\mathbb{R} \\mid \\forall y \\in C^{3}(\\mathbb{R})\\ \\forall x \\in \\mathbb{R}\\ (y(x+h) = y(x)+hy'(x)+ah^{2}y(x)+O(h^{3})\\ (h \\to 0))\\}"
+#define ORDER_OUTER "\\forall f \\in C^{2}(\\mathbb{R})\\ \\forall a \\in \\mathbb{R}\\ ((\\forall y \\in C^{1}(\\mathbb{R})\\ ((\\forall t \\in \\mathbb{R}\\ (y'(t) = f(y(t))+1)) \\implies y(h) = y(0)+h(f(y(0))+a)+O(h^{2})\\ (h \\to 0))) \\iff a = 1)"
+#define ORDER_TWO "route proof\nterms 2\nchoices 0\ncombine 0\nderive 0\n"
+#define ORDER_BOTH "route proof\nterms 2\nchoices 1\nat 1 J 1 1 0 0 1 1\ncombine 1\nway 1 31\nderive 1\npower 1\nway 2 2d31\n"
+static int test_method_order_certificates(void) {
+    static const struct { CkAnswer want; const char *source, *answer, *tail, *why; } cases[]={
+        {CK_ACCEPTED,ORDER_STEP "O(h^{2})\\ (h \\to 0))","true",ORDER_TWO,"one step of Euler's method"},
+        {CK_ACCEPTED,ORDER_STEP "O(h^{3})\\ (h \\to 0))","false","route fails\nterms 2\nchoices 1\nat 1 J 0 1 0 0 1 1\ncombine 0\nderive 0\n","one order too many"},
+        {CK_ACCEPTED,"\\forall y \\in C^{3}(\\mathbb{R})\\ \\forall x \\in \\mathbb{R}\\ (\\lim_{h \\to 0} \\frac{y(x+h)-y(x-h)-2hy'(x)}{h^{3}} = \\frac{y'''(x)}{3})","true","route proof\nterms 3\nchoices 0\ncombine 0\nderive 0\n","the error of the central difference"},
+        {CK_ACCEPTED,ORDER_NEWTON "\\frac{f''(a)}{2f'(a)})","true",ORDER_TWO,"Newton's iteration at a simple zero"},
+        {CK_ACCEPTED,"\\forall a,b \\in \\mathbb{R}\\ (a+b = 1 \\implies \\forall y \\in C^{2}(\\mathbb{R})\\ \\forall x \\in \\mathbb{R}\\ (y(x+h) = y(x)+h(ay'(x)+by'(x+h))+O(h^{2})\\ (h \\to 0)))","true","route proof\nterms 2\nchoices 0\ncombine 1\nway 2 2d31\nderive 0\n","weights that add up to one"},
+        {CK_ACCEPTED,"\\forall a \\in \\mathbb{R}\\ ((" ORDER_WEIGHT ") \\iff a = 1)","true",ORDER_BOTH,"the only weight"},
+        {CK_ACCEPTED,"\\forall a \\in \\mathbb{R}\\ ((" ORDER_WEIGHT ") \\iff a^{2} = a)","false","route fails\nterms 2\nchoices 1\nat 1 J 1 1 0 0 1 1\ncombine 0\nderive 0\n","a condition that is not sufficient"},
+        {CK_ACCEPTED,"\\forall a,b \\in \\mathbb{R}\\ ((" ORDER_WEIGHT ") \\iff a = 1 \\land b = 0)","false","route holds\nterms 2\nchoices 1\nat 2 L 0 1 1 L 1 1 1\ncombine 0\nderive 0\n","a condition that is not necessary"},
+        {CK_ACCEPTED,"\\{a \\in \\mathbb{R} \\mid " ORDER_WEIGHT "\\}","\\{1\\}",ORDER_BOTH,"the weights of an order"},
+        {CK_ACCEPTED,ORDER_NONE,"\\emptyset","route proof\nterms 3\nchoices 1\nat 1 J 1 2 0 0 1 1\ncombine 0\nderive 1\npower 1\nway 1 32\n","no weight at all"},
+        {CK_ACCEPTED,ORDER_HIGHEST,"2","route proof\nterms 2\nchoices 1\nat 1 J 1 2 0 0 1 1\ncombine 0\nderive 0\n","the highest order"},
+        {CK_ACCEPTED,"\\forall y \\in C^{2}(\\mathbb{R})\\ \\forall x \\in \\mathbb{R}\\ (\\exists C,d \\in (0,+\\infty)\\ \\forall h \\in (0,d)\\ (|\\frac{y(x+h)-y(x)}{h}-y'(x)| \\le Ch))","true",ORDER_TWO,"the two constants"},
+        {CK_ACCEPTED,"\\displaystyle " ORDER_HIGHEST,"2","route proof\nterms 2\nchoices 1\nat 1 J 1 2 0 0 1 1\ncombine 0\nderive 0\n","the highest order, after a layout command"},
+        /* La risposta opposta e i termini che mancano. */
+        {CK_REJECTED,ORDER_STEP "O(h^{3})\\ (h \\to 0))","true",ORDER_TWO,"an order that the method does not have"},
+        {CK_REJECTED,ORDER_STEP "O(h^{3})\\ (h \\to 0))","true","route proof\nterms 8\nchoices 0\ncombine 0\nderive 0\n","an order that more terms do not give"},
+        {CK_REJECTED,ORDER_STEP "O(h^{2})\\ (h \\to 0))","true","route proof\nterms 1\nchoices 0\ncombine 0\nderive 0\n","too few terms"},
+        {CK_REJECTED,"\\forall y \\in C^{1}(\\mathbb{R})\\ \\forall x \\in \\mathbb{R}\\ (y(x+h) = y(x)+hy'(x)+O(h^{2})\\ (h \\to 0))","true",ORDER_TWO,"a class that is too small"},
+        {CK_REJECTED,"\\forall y \\in C^{1}(\\mathbb{R})\\ \\forall x \\in \\mathbb{R}\\ (\\lim_{h \\to 0} \\frac{y(x+h)-y(x)-hy'(x)}{h^{2}} = \\frac{y''(x)}{2})","true",ORDER_TWO,"a derivative that the class does not have"},
+        {CK_REJECTED,ORDER_NEWTON "\\frac{f''(a)}{f'(a)})","true",ORDER_TWO,"a wrong constant of Newton's iteration"},
+        {CK_REJECTED,"\\forall y \\in C^{2}(\\mathbb{R})\\ \\forall a,x \\in \\mathbb{R}\\ (y(x+h) = y(x)+ahy'(x)+O(h^{2})\\ (h \\to 0))","true",ORDER_TWO,"a letter that may be anything"},
+        /* Scelte vietate. */
+        {CK_REJECTED,ORDER_STEP "O(h^{2})\\ (h \\to 0))","false","route fails\nterms 2\nchoices 1\nat 3 J 0 0 0 0 1 1 J 0 1 0 0 1 1 J 1 1 0 0 5 1\ncombine 0\nderive 0\n","a derivative that the equation already gives"},
+        {CK_REJECTED,ORDER_STEP "O(h^{3})\\ (h \\to 0))","false","route fails\nterms 2\nchoices 1\nat 0\ncombine 0\nderive 0\n","a choice that refutes nothing"},
+        {CK_REJECTED,ORDER_STEP "O(h^{3})\\ (h \\to 0))","false","route fails\nterms 2\nchoices 0\ncombine 0\nderive 0\n","no choice at all"},
+        {CK_REJECTED,ORDER_STEP "O(h^{3})\\ (h \\to 0))","false","route holds\nterms 2\nchoices 1\nat 1 J 0 1 0 0 1 1\ncombine 0\nderive 0\n","a road for equivalences only"},
+        {CK_REJECTED,ORDER_NEWTON "\\frac{f''(a)}{2f'(a)})","false","route fails\nterms 2\nchoices 1\nat 3 J 0 0 0 0 1 1 J 0 1 0 0 1 1 J 0 2 0 0 1 1\ncombine 0\nderive 0\n","a function without the zero"},
+        {CK_REJECTED,ORDER_NEWTON "\\frac{f''(a)}{2f'(a)})","false","route fails\nterms 2\nchoices 1\nat 1 J 0 2 0 0 1 1\ncombine 0\nderive 0\n","a zero that is not simple"},
+        {CK_REJECTED,"\\forall y \\in C^{1}(\\mathbb{R})\\ \\forall x \\in \\mathbb{R}\\ ((\\forall t \\in \\mathbb{R}\\ (y'(t) = (y(t))^{2})) \\implies y(x+h) = y(x)+O(h^{2})\\ (h \\to 0))","false","route fails\nterms 2\nchoices 1\nat 1 J 0 0 0 0 1 1\ncombine 0\nderive 0\n","a solution that blows up"},
+        {CK_REJECTED,"\\forall f \\in C^{2}(\\mathbb{R})\\ \\forall y \\in C^{1}(\\mathbb{R})\\ \\forall x \\in \\mathbb{R}\\ ((\\forall t \\in \\mathbb{R}\\ (y'(t) = f(t)y(t))) \\implies y(x+h) = y(x)+O(h^{2})\\ (h \\to 0))","false","route fails\nterms 2\nchoices 1\nat 2 J 0 0 0 0 1 1 J 1 0 0 0 1 1\ncombine 0\nderive 0\n","a right-hand side that is not a linear combination"},
+        {CK_REJECTED,"\\forall y \\in C^{1}(\\mathbb{R})\\ ((\\forall t \\in \\mathbb{R}\\ (y'(t) = \\frac{y(t)}{t-1})) \\implies y(h) = y(0)+O(h^{2})\\ (h \\to 0))","false","route fails\nterms 2\nchoices 1\nat 1 J 0 0 0 0 1 1\ncombine 0\nderive 0\n","an equation that is not defined everywhere"},
+        {CK_REJECTED,ORDER_OUTER,"true","route proof\nterms 2\nchoices 1\nat 0\ncombine 1\nway 1 31\nderive 1\npower 1\nway 2 2d31\n","an equation whose solutions may all blow up"},
+        {CK_REJECTED,"\\forall f \\in C^{1}(\\mathbb{R})\\ \\forall a \\in \\mathbb{R}\\ ((\\forall k \\in C^{2}(\\mathbb{R})\\ ((\\forall t \\in \\mathbb{R}\\ (k(t) = f(t))) \\implies k(h) = f(h)+a-1+O(h)\\ (h \\to 0))) \\iff a = 1)","true","route proof\nterms 2\nchoices 1\nat 0\ncombine 1\nway 1 31\nderive 1\npower 1\nway 2 2d31\n","a definition that no function of the class satisfies"},
+        /* Il viceversa di un'equivalenza, e la risposta di una richiesta. */
+        {CK_REJECTED,"\\forall a \\in \\mathbb{R}\\ ((" ORDER_WEIGHT ") \\iff a = 1)","true","route proof\nterms 2\nchoices 1\nat 1 J 1 1 0 0 1 1\ncombine 0\nderive 1\npower 1\nway 2 2d31\n","a condition that is not used"},
+        {CK_REJECTED,"\\forall a \\in \\mathbb{R}\\ ((" ORDER_WEIGHT ") \\iff a = 1)","true","route proof\nterms 2\nchoices 1\nat 1 J 1 1 0 0 1 1\ncombine 1\nway 1 31\nderive 0\n","half of an equivalence"},
+        {CK_REJECTED,"\\forall a \\in \\mathbb{R}\\ ((" ORDER_WEIGHT ") \\iff a = 1)","true","route proof\nterms 2\nchoices 1\nat 1 J 1 0 0 0 1 1\ncombine 1\nway 1 31\nderive 1\npower 1\nway 2 2d31\n","a choice that says nothing about the weight"},
+        {CK_REJECTED,"\\forall a \\in \\mathbb{R}\\ ((" ORDER_WEIGHT ") \\iff a = 1)","true","route proof\nterms 2\nchoices 1\nat 1 J 1 1 0 0 1 1\ncombine 1\nway 1 31\nderive 1\npower 2\nway 2 2d31\n","a power that the multiplier does not match"},
+        {CK_REJECTED,"\\forall a \\in \\mathbb{R}\\ ((" ORDER_WEIGHT ") \\iff a = 1)","false","route holds\nterms 2\nchoices 1\nat 1 L 0 1 1\ncombine 0\nderive 0\n","a point where both sides hold"},
+        {CK_REJECTED,"\\forall a \\in \\mathbb{R}\\ ((" ORDER_WEIGHT ") \\iff a = 1)","false","route fails\nterms 2\nchoices 1\nat 1 J 1 1 0 0 1 1\ncombine 0\nderive 0\n","a point where both sides fail"},
+        {CK_REJECTED,"\\forall a,b \\in \\mathbb{R}\\ ((" ORDER_WEIGHT ") \\iff a = 1 \\land b = 0)","true","route proof\nterms 2\nchoices 1\nat 1 J 2 1 0 0 1 1\ncombine 1\nway 3 313b30\nderive 2\npower 1\nway 2 2d31\npower 1\nway 1 62\n","a condition that the order does not force"},
+        {CK_REJECTED,"\\forall y \\in C^{2}(\\mathbb{R})\\ \\forall a \\in \\mathbb{R}\\ ((\\forall x \\in \\mathbb{R}\\ (y(x+h) = y(x)+ahy'(x)+O(h^{2})\\ (h \\to 0))) \\iff a = 1)","true","route proof\nterms 2\nchoices 1\nat 1 J 0 1 0 0 1 1\ncombine 1\nway 1 31\nderive 1\npower 1\nway 2 2d31\n","a function that cannot be chosen"},
+        {CK_REJECTED,"\\forall a \\in \\mathbb{R}\\ ((" ORDER_WEIGHT ") \\iff x = 1)","true",ORDER_BOTH,"a letter outside its scope"},
+        {CK_REJECTED,"\\{a \\in \\mathbb{R} \\mid " ORDER_WEIGHT "\\}","\\{2\\}",ORDER_BOTH,"a wrong weight"},
+        {CK_REJECTED,"\\{a \\in \\mathbb{R} \\mid " ORDER_WEIGHT "\\}","\\mathbb{R}","route proof\nterms 2\nchoices 0\ncombine 0\nderive 0\n","every weight"},
+        {CK_REJECTED,"\\{a \\in \\mathbb{R} \\mid " ORDER_WEIGHT "\\}","\\emptyset","route proof\nterms 2\nchoices 1\nat 1 J 1 1 0 0 1 1\ncombine 0\nderive 1\npower 1\nway 1 31\n","no weight where there is one"},
+        {CK_REJECTED,"\\{a \\in \\mathbb{R} \\mid " ORDER_WEIGHT "\\}","\\{a \\in \\mathbb{R} \\mid a^{2} = 1\\}","route proof\nterms 2\nchoices 1\nat 1 J 1 1 0 0 1 1\ncombine 1\nway 1 31\nderive 1\npower 1\nway 4 2d612d31\n","a set with one weight too many"},
+        {CK_REJECTED,"\\{a \\in \\mathbb{R} \\mid " ORDER_WEIGHT "\\}","false","route fails\nterms 2\nchoices 1\nat 1 J 1 1 0 0 1 1\ncombine 0\nderive 0\n","a request has no truth value"},
+        {CK_REJECTED,ORDER_NONE,"\\{0\\}","route proof\nterms 3\nchoices 1\nat 1 J 1 0 0 0 1 1\ncombine 1\nway 1 31\nderive 1\npower 1\nway 2 2d31\n","a weight where there is none"},
+        {CK_REJECTED,ORDER_HIGHEST,"3","route proof\nterms 3\nchoices 1\nat 1 J 1 2 0 0 1 1\ncombine 0\nderive 0\n","an order that is too high"},
+        {CK_REJECTED,"\\displaystyle " ORDER_HIGHEST,"3","route proof\nterms 2\nchoices 1\nat 1 J 1 2 0 0 1 1\ncombine 0\nderive 0\n","an order that is too high, after a layout command"},
+        {CK_REJECTED,"\\displaystyle " ORDER_HIGHEST,"true","route proof\nterms 2\nchoices 1\nat 1 J 1 2 0 0 1 1\ncombine 0\nderive 0\n","a truth value for the highest order"},
+        {CK_REJECTED,"\\displaystyle " ORDER_HIGHEST,"\\emptyset","route proof\nterms 2\nchoices 1\nat 1 J 1 2 0 0 1 1\ncombine 0\nderive 0\n","an empty set for the highest order"},
+        {CK_REJECTED,ORDER_HIGHEST,"1","route proof\nterms 2\nchoices 1\nat 1 J 1 2 0 0 1 1\ncombine 0\nderive 0\n","an order that is not the highest"},
+        {CK_REJECTED,ORDER_HIGHEST,"2","route proof\nterms 2\nchoices 1\nat 1 J 1 1 0 0 1 1\ncombine 0\nderive 0\n","a function that does not show the highest order"},
+        /* Ciò che la sorgente deve dire. */
+        {CK_REJECTED,"\\forall f \\in C^{2}(\\mathbb{R})\\ \\forall a \\in \\mathbb{R}\\ (f(a) = 0 \\implies \\lim_{x \\to a} \\frac{x-\\frac{f(x)}{f'(x)}-a}{(x-a)^{2}} = \\frac{f''(a)}{2f'(a)})","true",ORDER_TWO,"a derivative that may vanish"},
+        {CK_REJECTED,"\\forall y \\in C^{3}(\\mathbb{R})\\ (y(0) = y(1) \\implies y(1+h)-y(h) = h(y'(1)-y'(0))+O(h^{2})\\ (h \\to 0))","true",ORDER_TWO,"a function at two points"},
+        {CK_REJECTED,"\\forall y \\in C^{2}(\\mathbb{R})\\ \\forall x \\in \\mathbb{R}\\ (\\exists C,d \\in (0,+\\infty)\\ \\forall h \\in (-d,d)\\ (|\\frac{y(x+h)-y(x)}{h}-y'(x)| \\le C|h|))","true",ORDER_TWO,"a quotient at a zero step"},
+        {CK_REJECTED,"\\forall y \\in C^{1}(\\mathbb{R})\\ \\forall x \\in \\mathbb{R}\\ (\\exists C,d \\in (0,+\\infty)\\ \\forall h \\in (-d,d)\\ (|y(x+h)-y(x)| \\le Ch))","true",ORDER_TWO,"a bound that is negative on one side"},
+        {CK_REJECTED,"\\forall a \\in \\mathbb{R}\\ \\forall f \\in C^{2}(\\mathbb{R})\\ \\forall y \\in C^{1}(\\mathbb{R})\\ \\forall x \\in \\mathbb{R}\\ ((\\forall t \\in \\mathbb{R}\\ (y'(t) = f(t)) \\land a = 1) \\implies y(x+h) = y(x)+ahf(x)+O(h^{2})\\ (h \\to 0))","true","route proof\nterms 2\nchoices 0\ncombine 1\nway 1 31\nderive 0\n","a condition inside the scope of a quantifier"},
+        {CK_REJECTED,"\\forall y,k \\in C^{2}(\\mathbb{R})\\ \\forall x \\in \\mathbb{R}\\ ((\\forall t \\in \\mathbb{R}\\ (k(t) = \\frac{1}{t})) \\implies y(x+h) = y(x)+O(h)\\ (h \\to 0))","true",ORDER_TWO,"a definition that nothing uses"},
+        {CK_REJECTED,"\\forall y \\in C^{2}(\\mathbb{R})\\ \\forall x \\in \\mathbb{R}\\ (y(x+h) = y(x)+\\frac{1}{2}hy'(x)+1\\frac{1}{2}hy'(x)-hy'(x)+O(h^{2})\\ (h \\to 0))","true",ORDER_TWO,"a mixed number"},
+        {CK_REJECTED,"\\forall y \\in C^{2}(\\mathbb{R})\\ (e^{y(h)} = e^{y(0)}(1+hy'(0))+O(h^{2})\\ (h \\to 0))","true",ORDER_TWO,"an exponent that does not go to zero"},
+    };
+    static char cert[4096],changed[4096];
+    for (size_t i=0;i<sizeof cases/sizeof *cases;i++) {
+        const char *at=cert,*why=NULL;
+        CkExpected expected={cases[i].source,cases[i].answer},other={cases[i].source,"0"};
+        if (nu_certificate(cert,sizeof cert,"method-order",cases[i].source,cases[i].answer,cases[i].tail)>=sizeof cert) return 1;
+        CkAnswer got=ck_check_request(&at,&why,0,&expected);
+        if (got!=cases[i].want) {
+            fprintf(stderr,"order certificate %zu (%s): answer %d, %s\n",i,cases[i].why,(int)got,why?why:"");
+            return 1;
+        }
+        if (cases[i].want!=CK_ACCEPTED) continue;
+        at=cert;
+        if (ck_check_request(&at,&why,0,&other)!=CK_REJECTED) return 1;
+        at=cert;
+        if (ck_check(&at,&why,1)!=CK_UNSUPPORTED) return 1;
+        /* Ogni riga deve esserci, nella sua forma e nel suo ordine. */
+        static const char *const lines[][2]={{"version 1","version 2"},{"\nroute ","\nroute other "},{"\nterms ","\nterms 9"},{"\nchoices ","\nchoices 9"},
+            {"\ncombine ","\ncombine 9"},{"\nderive ","\nderive 9"},{"\nend\n","\nextra\n"}};
+        for (size_t j=0;j<sizeof lines/sizeof *lines;j++) {
+            at=flat_certificate_replaced(cert,lines[j][0],lines[j][1],changed,sizeof changed);
+            if (!at || ck_check(&at,&why,0)==CK_ACCEPTED) {
+                fprintf(stderr,"order certificate %zu passed with \"%s\"\n",i,lines[j][1]+(lines[j][1][0]=='\n'));
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+#undef ORDER_R
+#undef ORDER_STEP
+#undef ORDER_WEIGHT
+#undef ORDER_NEWTON
+#undef ORDER_HIGHEST
+#undef ORDER_NONE
+#undef ORDER_OUTER
+#undef ORDER_TWO
+#undef ORDER_BOTH
 /* 25.392. Costruisce i certificati direttamente dai dati della prova.
  * I prodotti non affini e le divisioni con poli restano vietati anche
  * quando i valori nei due punti di controllo coincidono. */
@@ -274592,6 +274740,7 @@ static const Test tests[] = {
     {"checker/test_matrix_norm_models", CHECKER_ONLY, IN_CHECKER(test_matrix_norm_models)},
     {"checker/test_step_sequence_certificates", CHECKER_ONLY, IN_CHECKER(test_step_sequence_certificates)},
     {"checker/test_error_functional_certificates", CHECKER_ONLY, IN_CHECKER(test_error_functional_certificates)},
+    {"checker/test_method_order_certificates", CHECKER_ONLY, IN_CHECKER(test_method_order_certificates)},
     {"checker/test_orthogonal_block_certificates", CHECKER_ONLY, IN_CHECKER(test_orthogonal_block_certificates)},
     {"checker/test_fixed_system_certificates", CHECKER_ONLY, IN_CHECKER(test_fixed_system_certificates)},
     {"checker/test_symmetric_system_certificates", CHECKER_ONLY, IN_CHECKER(test_symmetric_system_certificates)},
@@ -275705,6 +275854,7 @@ static const Test tests[] = {
     {"linear_algebra/test_linear_algebra_numerical_public", WITH_ENGINE, IN_ENGINE(test_linear_algebra_numerical_public)},
     {"numerical_calculus/test_numerical_calculus", WITH_ENGINE, IN_ENGINE(test_numerical_calculus)},
     {"numerical_calculus/test_error_functionals_nu", WITH_ENGINE, IN_ENGINE(test_error_functionals_nu)},
+    {"numerical_calculus/test_method_orders_nu", WITH_ENGINE, IN_ENGINE(test_method_orders_nu)},
     {"checker/test_numerical_calculus_certificates", CHECKER_ONLY, IN_CHECKER(test_numerical_calculus_certificates)},
     {"checker/test_transform_certificates", CHECKER_ONLY, IN_CHECKER(test_transform_certificates)},
     {"checker/test_derivation_certificates", CHECKER_ONLY, IN_CHECKER(test_derivation_certificates)},
