@@ -21214,6 +21214,88 @@ Each statement says how an expression in the values of a smooth function behaves
 \item $\displaystyle \forall f \in C^{1}(\mathbb{R})\ \forall a \in \mathbb{R}\ ((\forall k \in C^{2}(\mathbb{R})\ ((\forall t \in \mathbb{R}\ (k(t) = f(t))) \implies k(h) = f(h)+a-1+O(h)\ (h \to 0))) \iff a = 1)$
 \end{enumerate}
 
+% FILE: recursive_bounds_nu
+\subsection{Bounds carried by a recursion (67)}
+Each statement gives a recursion for one or more sequences, or a power with a natural exponent, and a bound for every index.
+
+\paragraph{Purpose.} The block tests the method of chapter 454: induction on the index, with inequalities written as sums of products of known facts. It has the global error of one-step and multistep methods, implicit and explicit Euler on a decay equation, products of factors close to 1, Bernoulli's inequality and the exponential, geometric sums, contractions and quadratic convergence, and summation with rounding. The global error of Euler's method is in Trench, Elementary Differential Equations, section 3.1, formulas (3.1.15) to (3.1.18).
+
+\paragraph{The items.} \par\textbullet\ Items 1 to 38 are true.
+\par\textbullet\ Items 39 to 61 are false: a smaller constant, a missing factor or a missing initial case.
+\par\textbullet\ The last 6 must stay undecided. A quantifier has no parentheses of its own, a sequence and an exponential share the letter $e$, a term of a sum depends on the last index, a divisor may vanish, a square root is outside the notation, or a condition on the index fails one step before.
+
+\paragraph{Expected result.} 38 proved, 23 false, 6 without a verdict and without a certificate.
+
+\begin{enumerate}
+\item $\displaystyle \forall e \in \mathbb{R}^{\mathbb{N}_{0}}\ \forall A, B \in \mathbb{R}_{>0}\ (A > 1 \land (\forall n \in \mathbb{N}_{0}\ (e_{n+1} \le Ae_{n}+B)) \implies \forall n \in \mathbb{N}_{0}\ (e_{n} \le A^{n}e_{0}+B\frac{A^{n}-1}{A-1}))$
+\item $\displaystyle \forall E \in \mathbb{R}^{\mathbb{N}_{0}}\ \forall h, K, M \in \mathbb{R}_{>0}\ (E_{0} = 0 \land (\forall n \in \mathbb{N}_{0}\ (|E_{n+1}| \le (1+hK)|E_{n}|+Mh^{2})) \implies \forall n \in \mathbb{N}_{0}\ (|E_{n}| \le \frac{Mh}{K}(e^{nhK}-1)))$
+\item $\displaystyle \forall E \in \mathbb{R}^{\mathbb{N}_{0}}\ \forall h, K, M \in \mathbb{R}_{>0}\ (E_{0} = 0 \land (\forall n \in \mathbb{N}_{0}\ (|E_{n+1}| \le (1+hK)|E_{n}|+\frac{Mh^{2}}{2})) \implies \forall n \in \mathbb{N}_{0}\ (|E_{n}| \le \frac{Mh}{2K}(e^{nhK}-1)))$
+\item $\displaystyle \forall E \in \mathbb{R}^{\mathbb{N}_{0}}\ \forall h, K, T \in \mathbb{R}_{>0}\ ((\forall n \in \mathbb{N}_{0}\ (|E_{n+1}| \le (1+hK)|E_{n}|+hT)) \implies \forall n \in \mathbb{N}_{0}\ (|E_{n}| \le e^{nhK}|E_{0}|+\frac{T}{K}(e^{nhK}-1)))$
+\item $\displaystyle \forall n \in \mathbb{N}_{0}\ \forall x \in \mathbb{R}\ (x \ge -1 \implies (1+x)^{n} \le e^{nx})$
+\item $\displaystyle \forall e \in \mathbb{R}^{\mathbb{N}_{0}}\ (e_{0} = 1 \land (\forall n \in \mathbb{N}_{0}\ (e_{n+1} \le 2e_{n}+1)) \implies \forall n \in \mathbb{N}_{0}\ (e_{n} \le 2^{n+1}-1))$
+\item $\displaystyle \forall e \in \mathbb{R}^{\mathbb{N}_{0}}\ (e_{0} = 1 \land (\forall n \in \mathbb{N}_{0}\ (e_{n+1} = 2e_{n}+1)) \implies \forall n \in \mathbb{N}_{0}\ (e_{n} = 2^{n+1}-1))$
+\item $\displaystyle \forall e \in \mathbb{R}^{\mathbb{N}_{0}}\ (e_{0} \le 1 \land (\forall n \in \mathbb{N}_{0}\ (e_{n+1} \le \frac{1}{2}e_{n}+1)) \implies \forall n \in \mathbb{N}_{0}\ (e_{n} \le 2))$
+\item $\displaystyle \forall e \in \mathbb{R}^{\mathbb{N}_{0}}\ (e_{0} \le 1 \land (\forall n \in \mathbb{N}_{0}\ (e_{n+1} \le \frac{1}{2}e_{n}+1)) \implies \forall n \in \mathbb{N}_{0}\ (e_{n} < 2))$
+\item $\displaystyle \forall e \in \mathbb{R}^{\mathbb{N}_{0}}\ (e_{0} \le 1 \land (\forall n \in \mathbb{N}_{0}\ (e_{n+1} \le \frac{1}{2}e_{n}+1)) \implies \forall n \in \mathbb{N}_{0}\ (e_{n} \le 2-2^{-n}))$
+\item $\displaystyle \forall n \in \mathbb{N}_{0}\ \forall u \in \mathbb{R}\ (0 \le u \land nu < 1 \implies (1+u)^{n}-1 \le \frac{nu}{1-nu})$
+\item $\displaystyle \forall d \in \mathbb{R}^{\mathbb{N}_{0}}\ \forall u \in \mathbb{R}_{>0}\ ((\forall k \in \mathbb{N}_{0}\ (|d_{k}| \le u)) \implies \forall n \in \mathbb{N}_{0}\ (|\prod_{k=0}^{n-1} (1+d_{k})-1| \le (1+u)^{n}-1))$
+\item $\displaystyle \forall d \in \mathbb{R}^{\mathbb{N}_{0}}\ ((\forall k \in \mathbb{N}_{0}\ (0 \le d_{k})) \implies \forall n \in \mathbb{N}_{0}\ (1+\sum_{k=0}^{n-1} d_{k} \le \prod_{k=0}^{n-1} (1+d_{k})))$
+\item $\displaystyle \forall d \in \mathbb{R}^{\mathbb{N}_{0}}\ ((\forall k \in \mathbb{N}_{0}\ (0 \le d_{k})) \implies \forall n \in \mathbb{N}_{0}\ (\prod_{k=0}^{n-1} (1+d_{k}) \le e^{\sum_{k=0}^{n-1} d_{k}}))$
+\item $\displaystyle \forall n \in \mathbb{N}_{0}\ \forall A \in \mathbb{R}\ (A > 1 \implies \sum_{k=0}^{n-1} A^{k} = \frac{A^{n}-1}{A-1})$
+\item $\displaystyle \forall e, t \in \mathbb{R}^{\mathbb{N}_{0}}\ ((\forall n \in \mathbb{N}_{0}\ (e_{n+1} \le e_{n}+t_{n})) \implies \forall n \in \mathbb{N}_{0}\ (e_{n} \le e_{0}+\sum_{k=0}^{n-1} t_{k}))$
+\item $\displaystyle \forall E, h, t \in \mathbb{R}^{\mathbb{N}_{0}}\ \forall K \in \mathbb{R}_{>0}\ ((\forall n \in \mathbb{N}_{0}\ (|E_{n+1}| \le (1+h_{n}K)|E_{n}|+t_{n})) \land (\forall n \in \mathbb{N}_{0}\ (0 \le h_{n})) \land (\forall n \in \mathbb{N}_{0}\ (0 \le t_{n})) \implies \forall n \in \mathbb{N}_{0}\ (|E_{n}| \le e^{K\sum_{k=0}^{n-1} h_{k}}(|E_{0}|+\sum_{k=0}^{n-1} t_{k})))$
+\item $\displaystyle \forall e \in \mathbb{R}^{\mathbb{N}_{0}}\ \forall C \in \mathbb{R}_{>0}\ ((\forall n \in \mathbb{N}_{0}\ (0 \le e_{n})) \land (\forall n \in \mathbb{N}_{0}\ (e_{n+1} \le Ce_{n}^{2})) \implies \forall n \in \mathbb{N}_{0}\ (Ce_{n} \le (Ce_{0})^{2^{n}}))$
+\item $\displaystyle \forall x \in \mathbb{R}^{\mathbb{N}_{0}}\ \forall s \in \mathbb{R}\ \forall q \in \mathbb{R}_{>0}\ ((\forall n \in \mathbb{N}_{0}\ (|x_{n+1}-s| \le q|x_{n}-s|)) \implies \forall n \in \mathbb{N}_{0}\ (|x_{n}-s| \le q^{n}|x_{0}-s|))$
+\item $\displaystyle \forall x \in \mathbb{R}^{\mathbb{N}_{0}}\ \forall s \in \mathbb{R}\ \forall q \in \mathbb{R}_{>0}\ (q < 1 \land (\forall n \in \mathbb{N}_{0}\ (|x_{n+1}-s| \le q|x_{n}-s|)) \implies \forall n \in \mathbb{N}_{0}\ (|x_{n}-s| \le |x_{0}-s|))$
+\item $\displaystyle \forall u \in \mathbb{R}^{\mathbb{N}_{0}}\ (u_{0} \le 1 \land (\forall n \in \mathbb{N}_{0}\ (u_{n+1} \le 2u_{n})) \implies \forall n \in \mathbb{N}_{0}\ (u_{n} \le 2^{n}))$
+\item $\displaystyle \forall e \in \mathbb{R}^{\mathbb{N}_{0}}\ \forall M \in \mathbb{R}\ (e_{0} \le M \land e_{1} \le M \land (\forall n \in \mathbb{N}_{0}\ (e_{n+2} \le \frac{e_{n+1}+e_{n}}{2})) \implies \forall n \in \mathbb{N}_{0}\ (e_{n} \le M))$
+\item $\displaystyle \forall e, f \in \mathbb{R}^{\mathbb{N}_{0}}\ \forall h \in \mathbb{R}_{>0}\ ((\forall n \in \mathbb{N}_{0}\ (e_{n+1} \le e_{n}+hf_{n})) \land (\forall n \in \mathbb{N}_{0}\ (f_{n+1} \le f_{n}+he_{n})) \implies \forall n \in \mathbb{N}_{0}\ (e_{n}+f_{n} \le (1+h)^{n}(e_{0}+f_{0})))$
+\item $\displaystyle \forall e \in \mathbb{R}^{\mathbb{N}_{0}}\ \forall h, K, M \in \mathbb{R}_{>0}\ (e_{0} = 0 \land (\forall n \in \mathbb{N}_{0}\ ((1+hK)|e_{n+1}| \le |e_{n}|+Mh^{2})) \implies \forall n \in \mathbb{N}_{0}\ (|e_{n}| \le \frac{Mh}{K}))$
+\item $\displaystyle \forall e \in \mathbb{R}^{\mathbb{N}_{0}}\ ((\forall n \in \mathbb{N}_{0}\ (e_{n+1} \le e_{n})) \implies \forall n \in \mathbb{N}_{0}\ (e_{n} \le e_{0}))$
+\item $\displaystyle \forall e \in \mathbb{R}^{\mathbb{N}}\ (e_{1} \le 1 \land (\forall n \in \mathbb{N}\ (e_{n+1} \le 3e_{n})) \implies \forall n \in \mathbb{N}\ (e_{n} \le 3^{n-1}))$
+\item $\displaystyle \forall e \in \mathbb{R}^{\mathbb{N}_{0}}\ \forall h, R, M \in \mathbb{R}_{>0}\ (e_{0} = 0 \land (\forall n \in \mathbb{N}\ (|e_{n}| \le (1+Rh)|e_{n-1}|+\frac{Mh^{2}}{2})) \implies \forall n \in \mathbb{N}_{0}\ (|e_{n}| \le \frac{(1+Rh)^{n}-1}{2R}Mh))$
+\item $\displaystyle \forall E \in \mathbb{R}^{\mathbb{N}_{0}}\ \forall h, R, M, L \in \mathbb{R}_{>0}\ (E_{0} = 0 \land (\forall n \in \mathbb{N}_{0}\ (|E_{n+1}| \le (1+hR)|E_{n}|+\frac{Mh^{2}}{2})) \implies \forall n \in \mathbb{N}_{0}\ (nh \le L \implies |E_{n}| \le \frac{M(e^{RL}-1)}{2R}h))$
+\item $\displaystyle \forall E \in \mathbb{R}^{\mathbb{N}_{0}}\ \forall h, K, M \in \mathbb{R}_{>0}\ (E_{0} = 0 \land (\forall n \in \mathbb{N}_{0}\ (|E_{n+1}| \le (1+hK)|E_{n}|+Mh^{5})) \implies \forall n \in \mathbb{N}_{0}\ (|E_{n}| \le \frac{Mh^{4}}{K}(e^{nhK}-1)))$
+\item $\displaystyle \forall e \in \mathbb{R}^{\mathbb{N}_{0}}\ \forall h, K, M, D \in \mathbb{R}_{>0}\ (|e_{0}| \le D \land |e_{1}| \le D \land (\forall n \in \mathbb{N}_{0}\ (|e_{n+2}| \le |e_{n+1}|+hK(\frac{3}{2}|e_{n+1}|+\frac{1}{2}|e_{n}|))) \implies \forall n \in \mathbb{N}_{0}\ (|e_{n}| \le (1+2hK)^{n}D))$
+\item $\displaystyle \forall x \in \mathbb{R}^{\mathbb{N}_{0}}\ \forall q \in \mathbb{R}_{>0}\ ((\forall n \in \mathbb{N}_{0}\ (|x_{n+2}-x_{n+1}| \le q|x_{n+1}-x_{n}|)) \implies \forall n \in \mathbb{N}_{0}\ (|x_{n+1}-x_{n}| \le q^{n}|x_{1}-x_{0}|))$
+\item $\displaystyle \forall x \in \mathbb{R}^{\mathbb{N}_{0}}\ \forall s \in \mathbb{R}\ \forall C \in \mathbb{R}_{>0}\ ((\forall n \in \mathbb{N}_{0}\ (|x_{n+1}-s| \le C|x_{n}-s|^{2})) \implies \forall n \in \mathbb{N}_{0}\ (C|x_{n}-s| \le (C|x_{0}-s|)^{2^{n}}))$
+\item $\displaystyle \forall x \in \mathbb{R}^{\mathbb{N}_{0}}\ \forall s \in \mathbb{R}\ ((\forall n \in \mathbb{N}_{0}\ (|x_{n+1}-s| \le \frac{1}{2}|x_{n}-s|)) \implies \forall n \in \mathbb{N}_{0}\ (|x_{n}-s| \le \frac{|x_{0}-s|}{2^{n}}))$
+\item $\displaystyle \forall e \in \mathbb{R}^{\mathbb{N}_{0}}\ \forall h, L \in \mathbb{R}_{>0}\ (e_{0} = 1 \land hL < 1 \land (\forall n \in \mathbb{N}_{0}\ (e_{n+1} = (1-hL)e_{n})) \implies \forall n \in \mathbb{N}_{0}\ (0 \le e_{n} \le 1))$
+\item $\displaystyle \forall e \in \mathbb{R}^{\mathbb{N}_{0}}\ \forall h, L \in \mathbb{R}_{>0}\ (hL \le 2 \land (\forall n \in \mathbb{N}_{0}\ (e_{n+1} = (1-hL)e_{n})) \implies \forall n \in \mathbb{N}_{0}\ (|e_{n}| \le |e_{0}|))$
+\item $\displaystyle \forall e \in \mathbb{R}^{\mathbb{N}_{0}}\ \forall h, L \in \mathbb{R}_{>0}\ ((\forall n \in \mathbb{N}_{0}\ ((1+hL)e_{n+1} = e_{n})) \implies \forall n \in \mathbb{N}_{0}\ (|e_{n}| \le |e_{0}|))$
+\item $\displaystyle \forall e \in \mathbb{R}^{\mathbb{N}_{0}}\ \forall h, L \in \mathbb{R}_{>0}\ ((\forall n \in \mathbb{N}_{0}\ ((1+\frac{hL}{2})e_{n+1} = (1-\frac{hL}{2})e_{n})) \implies \forall n \in \mathbb{N}_{0}\ (|e_{n}| \le |e_{0}|))$
+\item $\displaystyle \forall s, x, d \in \mathbb{R}^{\mathbb{N}_{0}}\ \forall u \in \mathbb{R}_{>0}\ (s_{0} = 0 \land (\forall n \in \mathbb{N}_{0}\ (s_{n+1} = (s_{n}+x_{n})(1+d_{n}))) \land (\forall n \in \mathbb{N}_{0}\ (|d_{n}| \le u)) \land (\forall n \in \mathbb{N}_{0}\ (0 \le x_{n})) \implies \forall n \in \mathbb{N}_{0}\ (s_{n} \le (1+u)^{n}\sum_{k=0}^{n-1} x_{k}))$
+\item $\displaystyle \forall e \in \mathbb{R}^{\mathbb{N}_{0}}\ \forall A, B \in \mathbb{R}_{>0}\ (A > 1 \land (\forall n \in \mathbb{N}_{0}\ (e_{n+1} \le Ae_{n}+B)) \implies \forall n \in \mathbb{N}_{0}\ (e_{n} \le A^{n}e_{0}+B\frac{A^{n}-1}{A}))$
+\item $\displaystyle \forall E \in \mathbb{R}^{\mathbb{N}_{0}}\ \forall h, K, M \in \mathbb{R}_{>0}\ (E_{0} = 0 \land (\forall n \in \mathbb{N}_{0}\ (|E_{n+1}| \le (1+hK)|E_{n}|+Mh^{2})) \implies \forall n \in \mathbb{N}_{0}\ (|E_{n}| \le \frac{Mh}{2K}(e^{nhK}-1)))$
+\item $\displaystyle \forall E \in \mathbb{R}^{\mathbb{N}_{0}}\ \forall h, K, T \in \mathbb{R}_{>0}\ ((\forall n \in \mathbb{N}_{0}\ (|E_{n+1}| \le (1+hK)|E_{n}|+hT)) \implies \forall n \in \mathbb{N}_{0}\ (|E_{n}| \le |E_{0}|+\frac{T}{K}(e^{nhK}-1)))$
+\item $\displaystyle \forall n \in \mathbb{N}_{0}\ \forall x \in \mathbb{R}\ (x \ge -2 \implies (1+x)^{n} \ge e^{nx})$
+\item $\displaystyle \forall n \in \mathbb{N}_{0}\ \forall x \in \mathbb{R}\ (x \ge -1 \implies (1+x)^{n} \ge 1+2nx)$
+\item $\displaystyle \forall e \in \mathbb{R}^{\mathbb{N}_{0}}\ (e_{0} = 1 \land (\forall n \in \mathbb{N}_{0}\ (e_{n+1} = 2e_{n}+1)) \implies \forall n \in \mathbb{N}_{0}\ (e_{n} = 2^{n+1}-n-1))$
+\item $\displaystyle \forall e \in \mathbb{R}^{\mathbb{N}_{0}}\ (e_{0} = 1 \land (\forall n \in \mathbb{N}_{0}\ (e_{n+1} \le 2e_{n}+1)) \implies \forall n \in \mathbb{N}_{0}\ (e_{n} = 2^{n+1}-1))$
+\item $\displaystyle \forall e \in \mathbb{R}^{\mathbb{N}_{0}}\ (e_{0} \le 1 \land (\forall n \in \mathbb{N}_{0}\ (e_{n+1} \le \frac{1}{2}e_{n}+1)) \implies \forall n \in \mathbb{N}_{0}\ (e_{n} \le \frac{19}{10}))$
+\item $\displaystyle \forall n \in \mathbb{N}_{0}\ \forall u \in \mathbb{R}\ (0 \le u \land nu < 1 \implies (1+u)^{n}-1 \le nu)$
+\item $\displaystyle \forall d \in \mathbb{R}^{\mathbb{N}_{0}}\ \forall u \in \mathbb{R}_{>0}\ ((\forall k \in \mathbb{N}_{0}\ (|d_{k}| \le u)) \implies \forall n \in \mathbb{N}_{0}\ (nu < 1 \implies |\prod_{k=0}^{n-1} (1+d_{k})-1| \le nu))$
+\item $\displaystyle \forall e, t \in \mathbb{R}^{\mathbb{N}_{0}}\ ((\forall n \in \mathbb{N}_{0}\ (e_{n+1} \le e_{n}+t_{n})) \implies \forall n \in \mathbb{N}_{0}\ (e_{n} \le \sum_{k=0}^{n-1} t_{k}))$
+\item $\displaystyle \forall E, h, t \in \mathbb{R}^{\mathbb{N}_{0}}\ \forall K \in \mathbb{R}_{>0}\ ((\forall n \in \mathbb{N}_{0}\ (|E_{n+1}| \le (1+h_{n}K)|E_{n}|+t_{n})) \land (\forall n \in \mathbb{N}_{0}\ (0 \le h_{n})) \land (\forall n \in \mathbb{N}_{0}\ (0 \le t_{n})) \implies \forall n \in \mathbb{N}_{0}\ (|E_{n}| \le e^{K\sum_{k=0}^{n-1} h_{k}}|E_{0}|+\sum_{k=0}^{n-1} t_{k}))$
+\item $\displaystyle \forall e \in \mathbb{R}^{\mathbb{N}_{0}}\ \forall C \in \mathbb{R}_{>0}\ ((\forall n \in \mathbb{N}_{0}\ (0 \le e_{n})) \land (\forall n \in \mathbb{N}_{0}\ (e_{n+1} \le Ce_{n}^{2})) \implies \forall n \in \mathbb{N}_{0}\ (e_{n} \le (Ce_{0})^{2^{n}}))$
+\item $\displaystyle \forall x \in \mathbb{R}^{\mathbb{N}_{0}}\ \forall s \in \mathbb{R}\ \forall q \in \mathbb{R}_{>0}\ ((\forall n \in \mathbb{N}_{0}\ (|x_{n+1}-s| \le q|x_{n}-s|)) \implies \forall n \in \mathbb{N}_{0}\ (|x_{n}-s| \le q^{n+1}|x_{0}-s|))$
+\item $\displaystyle \forall e \in \mathbb{R}^{\mathbb{N}_{0}}\ \forall M \in \mathbb{R}\ (e_{0} \le M \land (\forall n \in \mathbb{N}_{0}\ (e_{n+2} \le \frac{e_{n+1}+e_{n}}{2})) \implies \forall n \in \mathbb{N}_{0}\ (e_{n} \le M))$
+\item $\displaystyle \forall e \in \mathbb{R}^{\mathbb{N}_{0}}\ ((\forall n \in \mathbb{N}_{0}\ (e_{n+1} \le e_{n})) \implies \forall n \in \mathbb{N}_{0}\ (e_{n} \le e_{1}))$
+\item $\displaystyle \forall e \in \mathbb{R}^{\mathbb{N}}\ (e_{1} \le 1 \land (\forall n \in \mathbb{N}\ (e_{n+1} \le 3e_{n})) \implies \forall n \in \mathbb{N}\ (3e_{n} \le 3^{n-1}))$
+\item $\displaystyle \forall e \in \mathbb{R}^{\mathbb{N}_{0}}\ \forall h, K \in \mathbb{R}_{>0}\ ((\forall n \in \mathbb{N}_{0}\ (e_{n+1} \le e_{n}+\frac{e_{n}}{h-K})) \implies \forall n \in \mathbb{N}_{0}\ (e_{n} \le e_{0}))$
+\item $\displaystyle \forall E \in \mathbb{R}^{\mathbb{N}_{0}}\ \forall h, R, M, L \in \mathbb{R}_{>0}\ (E_{0} = 0 \land (\forall n \in \mathbb{N}_{0}\ (|E_{n+1}| \le (1+hR)|E_{n}|+\frac{Mh^{2}}{2})) \implies \forall n \in \mathbb{N}_{0}\ (nh \le L \implies |E_{n}| \le \frac{M(e^{RL}-1)}{2R}h^{2}))$
+\item $\displaystyle \forall x \in \mathbb{R}^{\mathbb{N}_{0}}\ \forall s \in \mathbb{R}\ \forall C \in \mathbb{R}_{>0}\ ((\forall n \in \mathbb{N}_{0}\ (|x_{n+1}-s| \le C|x_{n}-s|^{2})) \implies \forall n \in \mathbb{N}_{0}\ (|x_{n}-s| \le (C|x_{0}-s|)^{n}))$
+\item $\displaystyle \forall e \in \mathbb{R}^{\mathbb{N}_{0}}\ \forall h, L \in \mathbb{R}_{>0}\ (e_{0} = 1 \land hL < 2 \land (\forall n \in \mathbb{N}_{0}\ (e_{n+1} = (1-hL)e_{n})) \implies \forall n \in \mathbb{N}_{0}\ (0 \le e_{n} \le 1))$
+\item $\displaystyle \forall e \in \mathbb{R}^{\mathbb{N}_{0}}\ \forall h, L \in \mathbb{R}_{>0}\ (hL \le 3 \land (\forall n \in \mathbb{N}_{0}\ (e_{n+1} = (1-hL)e_{n})) \implies \forall n \in \mathbb{N}_{0}\ (|e_{n}| \le |e_{0}|))$
+\item $\displaystyle \forall s, x, d \in \mathbb{R}^{\mathbb{N}_{0}}\ \forall u \in \mathbb{R}_{>0}\ (s_{0} = 0 \land (\forall n \in \mathbb{N}_{0}\ (s_{n+1} = (s_{n}+x_{n})(1+d_{n}))) \land (\forall n \in \mathbb{N}_{0}\ (|d_{n}| \le u)) \land (\forall n \in \mathbb{N}_{0}\ (0 \le x_{n})) \implies \forall n \in \mathbb{N}_{0}\ (s_{n} \le (1+u)\sum_{k=0}^{n-1} x_{k}))$
+\item $\displaystyle \forall e \in \mathbb{R}^{\mathbb{N}_{0}}\ (e_{0} \le 1 \land \forall n \in \mathbb{N}_{0}\ (e_{n+1} \le e_{n}) \implies \forall n \in \mathbb{N}_{0}\ (e_{n} \le 1))$
+\item $\displaystyle \forall e \in \mathbb{R}^{\mathbb{N}_{0}}\ \forall h, K, M \in \mathbb{R}_{>0}\ (e_{0} = 0 \land (\forall n \in \mathbb{N}_{0}\ (|e_{n+1}| \le (1+hK)|e_{n}|+Mh^{2})) \implies \forall n \in \mathbb{N}_{0}\ (|e_{n}| \le \frac{Mh}{K}(e^{nhK}-1)))$
+\item $\displaystyle \forall e, t \in \mathbb{R}^{\mathbb{N}_{0}}\ \forall A \in \mathbb{R}_{>0}\ ((\forall n \in \mathbb{N}_{0}\ (e_{n+1} \le Ae_{n}+t_{n})) \implies \forall n \in \mathbb{N}_{0}\ (e_{n} \le A^{n}e_{0}+\sum_{k=0}^{n-1} A^{n-1-k}t_{k}))$
+\item $\displaystyle \forall e \in \mathbb{R}^{\mathbb{N}_{0}}\ \forall h \in \mathbb{R}\ ((\forall n \in \mathbb{N}_{0}\ (e_{n+1} = \frac{e_{n}}{1-h})) \implies \forall n \in \mathbb{N}_{0}\ (e_{n} = \frac{e_{0}}{(1-h)^{n}}))$
+\item $\displaystyle \forall e \in \mathbb{R}^{\mathbb{N}_{0}}\ (e_{0} = 2 \land (\forall n \in \mathbb{N}_{0}\ (e_{n+1} = \sqrt{e_{n}})) \implies \forall n \in \mathbb{N}_{0}\ (1 \le e_{n}))$
+\item $\displaystyle \forall e \in \mathbb{R}^{\mathbb{N}_{0}}\ (e_{0} = 0 \land (\forall n \in \mathbb{N}_{0}\ (e_{n+1} = \frac{e_{n}+3}{2})) \implies \forall n \in \mathbb{N}_{0}\ (n \ge 4 \implies e_{n} \ge 2))$
+\end{enumerate}
+
 \section{limits}
 
 % FILE: book_limits

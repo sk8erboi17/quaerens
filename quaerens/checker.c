@@ -2135,6 +2135,7 @@
  *  451. Successioni definite passo per passo: tutti i passi rifatti.
  *  452. L'errore di una formula, per ogni funzione.
  *  453. L'ordine di un metodo, per ogni funzione.
+ *  454. Le maggiorazioni ricorsive.
  *  322. Assiomi di una topologia per classi di cardinalità.
  *  323. Eliminazione polinomiale con vincoli di segno.
  *  324. Relazioni fra palle aperte in spazi metrici.
@@ -181987,6 +181988,1065 @@ done:
 }
 
 /* =============================================================================
+ * 454. LE MAGGIORAZIONI RICORSIVE
+ * =============================================================================
+ *
+ * Certificato: recursive-bound, versione 1. L'enunciato ha numeri reali e
+ * successioni reali, ipotesi su di loro (anche per ogni indice) e una o più tesi
+ * T(n) per ogni indice n da base in poi: 0 per \mathbb{N}_{0}, 1 per \mathbb{N}.
+ *
+ * answer true, route proof. Teorema certificato: dove le ipotesi valgono e le
+ * espressioni sono definite, ogni tesi vale per ogni n. Si dimostra per
+ * induzione. Un gruppo di confronti (un'affermazione intermedia, o tutte le tesi
+ * insieme) si prova "by D": in D casi iniziali, con l'indice uguale a base, ...,
+ * base+D-1; poi in N+D, con N \ge base qualunque, sapendo che il gruppo vale in
+ * N, ..., N+D-1. Per l'induzione vale allora per ogni indice.
+ *
+ * In un posto un confronto right - left = T \ge 0 si riscrive come identità
+ *
+ *   T = \sum_{j} c_{j} f_{j1} f_{j2} ...,
+ *
+ * con c_{j} > 0 e fattori f noti non negativi. T > 0 chiede in più un prodotto
+ * di soli fattori positivi. Con un fattore che vale zero c_{j} e gli altri
+ * fattori sono qualunque. I fattori, ognuno con la sua ragione:
+ *
+ *   h r s   l'ipotesi r letta nel posto s;     c i s   l'affermazione i, già provata;
+ *   g j s   il confronto j del gruppo in N+s, s < D, l'ipotesi induttiva;
+ *   n       N - base \ge 0;
+ *   x i d   e^{x} \ge \sum_{k \le d} x^{k}/k! con d dispari: il resto di Taylor è
+ *           e^{\xi} x^{d+1}/(d+1)! \ge 0;
+ *   a i k   |x| \ge 0, |x| - x \ge 0, |x| + x \ge 0;
+ *   p i     un prodotto di esponenziali e di potenze di numeri positivi, > 0;
+ *   s i     x^{2} \ge 0;                        v i     x, solo accanto a uno zero;
+ *   / f     1/f, con f > 0.
+ *
+ * L'identità si controlla tra frazioni di polinomi nelle quantità del posto:
+ * lettere, N, x_{N+s}, |p|, p^{N}, p^{m^{N}}, e^{q/parts}, somme e prodotti fino a
+ * N-1. Tra di loro si usano solo |p|^{2} = p^{2} e le regole con cui una quantità
+ * in N+1 si riscrive in N: p^{N+1} = p\,p^{N}, e così per le somme, che
+ * cominciano non dopo base. Ogni divisore deve essere un prodotto di quantità
+ * note positive o negative in quel posto.
+ *
+ * Una condizione sull'indice, m(n), vale solo per l'n della tesi. "descend 1"
+ * prova che da m(N+1) segue m(N): allora m vale anche negli indici prima, e così
+ * l'ipotesi induttiva. Senza, si può provare solo "by 0". Le affermazioni
+ * intermedie valgono sotto le stesse condizioni.
+ *
+ * answer false, route fails. Un numero per lettera, i primi termini di ogni
+ * successione e un indice in cui la tesi j è falsa. Dopo i termini scritti una
+ * successione vale zero ("terms"), oppure ("grows") quello che un'ipotesi della
+ * forma x_{k+1} = ... o x_{k+1} \le ... le assegna con il segno di uguale. Il
+ * verificatore controlla che ogni ipotesi valga per ogni indice: con i numeri
+ * finché i termini scritti contano, poi con un polinomio in k dai coefficienti
+ * non negativi.
+ */
+enum { CK_NU_RB_NAMES=16, CK_NU_RB_BOUNDS=48, CK_NU_RB_CLAIMS=16, CK_NU_RB_TEXTS=96, CK_NU_RB_SHIFTS=5, CK_NU_RB_SPLIT=12, CK_NU_RB_SPAN=64, CK_NU_RB_RUN=40, CK_NU_RB_LINES=600 };
+
+/* Un nome dichiarato: 'r' un numero, 's' una successione da start in poi. sign: le
+ * ipotesi dicono, scritto come 0 \le x, che non è mai negativo. */
+typedef struct { int name, kind, start, sign; const char *from, *to; } CkNuTold;
+/* Un confronto right - left \ge 0 ('g'), > 0 ('>') o = 0 ('='), con i lati nel
+ * testo tra due estremi; un lato senza testo vale zero. kind: 'c' una condizione,
+ * 'm' una condizione sull'indice della tesi, 'k' un'ipotesi per ogni letter da
+ * start in poi, 'g' una tesi, 'q' un'affermazione intermedia. */
+typedef struct { const char *side[2], *end[2]; int op, kind, letter, start; } CkNuCompare;
+/* Una quantità del posto, che nei polinomi è un'indeterminata:
+ *   'n' N;   'r' la lettera name;   'x' il termine N+at, o at se fixed, di name;
+ *   'a' |key|;   'p' key^{N};   't' key^{at^{N}};   'e' e^{key/parts};
+ *   's' la somma e 'u' il prodotto di key per la lettera da at a N-1. */
+typedef struct { int kind, name, at, fixed; CkRat key; } CkNuSymbol;
+/* La lettera legata name vale at (fixed) o N+at. */
+typedef struct CkNuBinder { int name, fixed, at; const struct CkNuBinder *outer; } CkNuBinder;
+/* Un fattore di un prodotto, con quello che si sa di lui. */
+typedef struct { CkRat v; int strict, zero; } CkNuFactor;
+/* Un divisore scomposto: fattori noti positivi con il loro esponente. */
+typedef struct { CkPoly p[CK_NU_RB_SPLIT]; int power[CK_NU_RB_SPLIT], count; CkNum front; } CkNuSplit;
+
+/* Dove è arrivata una lettura: il testo, le lettere legate, se si è dentro |...|,
+ * il minimo di N e se N è la lettera di una somma (inside); lost: letto, ma non si
+ * sa se è definito. */
+typedef struct { CkLaSource scan; const CkNuBinder *frame; int bars, low, inside, lost, depth; } CkNuReading;
+
+/* La lettura di un enunciato e il posto in cui si prova. Tutto quello che
+ * dipende dal posto (symbol, value) si dimentica quando si cambia posto. */
+typedef struct {
+    CkNuReading now;
+    CkNuTold told[CK_NU_RB_NAMES]; int names;
+    /* I confronti: prima i settled dell'enunciato, con le tesi per ultime, poi le
+     * affermazioni. gated: c'è una condizione sull'indice; falls: vale anche
+     * negli indici prima. */
+    CkNuCompare bound[CK_NU_RB_BOUNDS]; int bounds, goals, settled, gated, falls;
+    char *text[CK_NU_RB_TEXTS]; int texts, parts;
+    /* index: la lettera della tesi, da base. */
+    int index, base;
+    /* Il posto: l'indice è base+s (fixed) o N+s; le condizioni sull'indice
+     * valgono da allowed ad at. first e last: il gruppo che si prova, noto in
+     * N+s per s < at se assume. known: le affermazioni già provate. */
+    int fixed, at, allowed, first, last, assume, known;
+    CkNuSymbol symbol[CK_MAX_VARS]; int symbols;
+    CkRat value[CK_NU_RB_BOUNDS][CK_NU_RB_SHIFTS]; char state[CK_NU_RB_BOUNDS][CK_NU_RB_SHIFTS];
+    size_t mark;
+    /* bad: il testo non è della notazione del capitolo. */
+    int bad;
+    /* I numeri di un controesempio: i termini con indice sotto limit. defined:
+     * la successione continua con la sua ricorrenza. */
+    int numeric, limit, defined[CK_NU_RB_NAMES];
+    CkNum letter[CK_NU_RB_NAMES], term[CK_NU_RB_NAMES][CK_NU_RB_RUN];
+} CkNuBounds;
+
+static CkRat ck_nu_rb_number(CkNum v) { return ck_rat_poly(ck_poly_number(v)); }
+static CkRat ck_nu_rb_lost(CkNuBounds *q) { q->now.lost=1;return ck_rat_int(0); }
+static CkRat ck_nu_rb_wrong(CkNuBounds *q) { q->bad=q->now.lost=1;return ck_rat_int(0); }
+/* Il più grande k per cui v^{k} divide p. */
+static int ck_nu_rb_least(CkPoly p,int v) {
+    int k=p.count?p.term[0].e[v]:0;
+    for (int i=1;i<p.count;i++) if (p.term[i].e[v]<k) k=p.term[i].e[v];
+    return k;
+}
+/* p diviso per v^{k}, che lo divide. */
+static CkPoly ck_nu_rb_lower(CkPoly p,int v,int k) {
+    if (!k) return p;
+    CkTerm *t=ck_alloc(sizeof *t*(size_t)(p.count+1));
+    if (ck_status!=CK_ACCEPTED) return (CkPoly){0,t};
+    memcpy(t,p.term,sizeof *t*(size_t)p.count);
+    for (int i=0;i<p.count;i++) t[i].e[v]=(signed char)(t[i].e[v]-k);
+    return ck_poly_build(t,p.count);
+}
+/* Forma normale: |p|^{2} = p^{2} finché ogni valore assoluto compare al più una
+ * volta, niente fattori comuni evidenti, denominatore con primo coefficiente 1.
+ * Le quantità |p| dipendono solo da quelle nate prima: basta un giro
+ * dall'ultima alla prima. */
+static CkRat ck_nu_rb_tidy(const CkNuBounds *q,CkRat a) {
+    for (int side=0;side<2;side++) for (int v=q->symbols-1;v>=0;v--) if (q->symbol[v].kind=='a') {
+        CkPoly *p=side?&a.den:&a.num,part[CK_MAX_DEGREE+1],r=ck_poly_number(ck_num_int(0)),square=ck_poly_number(ck_num_int(1));
+        if (!ck_poly_uses(*p,v)) continue;
+        int high=ck_nu_ef_split(*p,v,part,CK_MAX_DEGREE);
+        if (high<0) { ck_unsupported("a bound has too high a degree");return ck_rat_int(0); }
+        for (int k=0;k<=high && ck_status==CK_ACCEPTED;k++) {
+            if (k>1 && !(k&1)) square=ck_poly_mul(square,ck_poly_mul(q->symbol[v].key.num,q->symbol[v].key.num));
+            CkPoly t=ck_poly_mul(part[k],square);
+            r=ck_poly_add(r,k&1?ck_poly_mul(t,ck_poly_variable(v)):t,0);
+        }
+        *p=r;
+    }
+    if (!a.num.count || !a.den.count || ck_status!=CK_ACCEPTED) return a.den.count?ck_rat_int(0):a;
+    for (int v=0;v<CK_MAX_VARS;v++) {
+        int k=ck_nu_rb_least(a.num,v),d=ck_nu_rb_least(a.den,v);
+        if (d<k) k=d;
+        a.num=ck_nu_rb_lower(a.num,v,k);a.den=ck_nu_rb_lower(a.den,v,k);
+    }
+    CkPoly left;
+    if (ck_poly_try_divides(a.den,a.num,&left)) a=ck_rat_poly(left);
+    CkPoly c=ck_poly_number(ck_num_inv(a.den.term[a.den.count-1].coef));
+    return (CkRat){ck_poly_mul(a.num,c),ck_poly_mul(a.den,c)};
+}
+static CkRat ck_nu_rb_plus(const CkNuBounds *q,CkRat a,CkRat b,int minus) { return ck_nu_rb_tidy(q,ck_rat_add(a,b,minus)); }
+static CkRat ck_nu_rb_times(const CkNuBounds *q,CkRat a,CkRat b) { return ck_nu_rb_tidy(q,ck_rat_mul(a,b)); }
+static int ck_nu_rb_equal(CkRat a,CkRat b) { return ck_poly_equal(ck_poly_mul(a.num,b.den),ck_poly_mul(b.num,a.den)); }
+static CkRat ck_nu_rb_symbol(CkNuBounds *q,CkNuSymbol x) {
+    if (ck_status!=CK_ACCEPTED) return ck_rat_int(0);
+    for (int i=0;i<q->symbols;i++) {
+        const CkNuSymbol *a=q->symbol+i;
+        if (a->kind==x.kind && a->name==x.name && a->at==x.at && a->fixed==x.fixed && (!strchr("apetsu",x.kind) || ck_nu_rb_equal(a->key,x.key))) return ck_rat_poly(ck_poly_variable(i));
+    }
+    if (q->symbols==CK_MAX_VARS) { ck_unsupported("a bound uses too many quantities");return ck_rat_int(0); }
+    q->symbol[q->symbols]=x;
+    return ck_rat_poly(ck_poly_variable(q->symbols++));
+}
+
+/* Il segno di p quando le quantità sono esponenziali di numeri: con intervalli
+ * che contengono il valore vero. 0 se non è sicuro. */
+static int ck_nu_rb_numeric_sign(const CkNuBounds *q,CkPoly p) {
+    CkIv sum;
+    ck_tz_box(ck_num_int(0),&sum);
+    if (ck_poly_is_constant(p)) return p.count?ck_num_sign(p.term[0].coef):0;
+    for (int i=0;i<p.count;i++) {
+        CkIv t;
+        ck_tz_box(p.term[i].coef,&t);
+        for (int v=0;v<CK_MAX_VARS;v++) if (p.term[i].e[v]) {
+            CkNum x;
+            CkIv e,one;
+            if (v>=q->symbols || q->symbol[v].kind!='e' || !ck_rat_number(q->symbol[v].key,&x)) return 0;
+            ck_tz_box(ck_num_mul(x,ck_fz_over(ck_num_int(p.term[i].e[v]),ck_num_int(q->parts))),&e);
+            if (!ck_iv_exp(&one,&e,CK_TZ_BITS)) return 0;
+            ck_iv_mul(&t,&t,&one,CK_TZ_BITS);
+        }
+        ck_iv_add(&sum,&sum,&t,0,CK_TZ_BITS);
+    }
+    return ck_iv_sign(&sum);
+}
+static CkRat ck_nu_rb_compare(CkNuBounds *q,int r,int s,int *ok);
+/* I posti in cui il confronto r è noto. Nel termine di una somma N è la lettera
+ * della somma, che può partire prima di base e non è l'indice della tesi. */
+static int ck_nu_rb_holds(const CkNuBounds *q,int r,int s) {
+    const CkNuCompare *e=q->bound+r;
+    int least=(q->fixed?q->base:q->now.low)+s;
+    if (e->kind=='c') return !s;
+    if (e->kind=='k') return least>=e->start;
+    if (e->kind=='m') return !q->now.inside && s>=q->allowed && s<=q->at;
+    /* Un'affermazione vale sotto le condizioni sull'indice, dove valgono. */
+    int gate=!q->gated || (!q->now.inside && s>=q->allowed && s<=q->at);
+    return e->kind=='q' && r-q->settled<q->known && least>=q->base && gate;
+}
+/* Scompone p in un numero e in fattori noti positivi in questo posto. Ritorna 0
+ * se un fattore resta ignoto: allora non si sa che p non si annulla. */
+static int ck_nu_rb_split(CkNuBounds *q,CkPoly p,CkNuSplit *out) {
+    out->count=0;out->front=ck_num_int(1);
+    if (!p.count || ck_status!=CK_ACCEPTED) return 0;
+    if (q->numeric) {
+        int sign=ck_nu_rb_numeric_sign(q,p);
+        if (!sign) return 0;
+        out->front=ck_num_int(sign);
+        out->p[out->count]=ck_poly_mul(p,ck_poly_number(out->front));out->power[out->count++]=1;
+        return 1;
+    }
+    /* Le esponenziali, e le potenze di basi positive. */
+    for (int v=0;v<q->symbols && !ck_poly_is_constant(p);v++) {
+        int k=ck_nu_rb_least(p,v),kind=q->symbol[v].kind;
+        CkNuSplit base;
+        if (!k || !strchr("ept",kind)) continue;
+        if (kind!='e' && (!ck_nu_rb_split(q,q->symbol[v].key.num,&base) || ck_num_sign(base.front)<0)) continue;
+        if (out->count==CK_NU_RB_SPLIT) return 0;
+        out->p[out->count]=ck_poly_variable(v);out->power[out->count++]=k;
+        p=ck_nu_rb_lower(p,v,k);
+    }
+    /* I confronti stretti il cui valore è un polinomio. */
+    for (int r=0;r<q->bounds && !ck_poly_is_constant(p) && ck_status==CK_ACCEPTED;r++) for (int s=-1;s+1<CK_NU_RB_SHIFTS && !ck_poly_is_constant(p);s++) {
+        int ok,k=0;
+        CkPoly left;
+        if (q->bound[r].op!='>' || !ck_nu_rb_holds(q,r,s) || q->state[r][s+1]==1) continue;
+        CkRat v=ck_nu_rb_compare(q,r,s,&ok);
+        if (!ok || !ck_poly_is_constant(v.den) || ck_poly_is_constant(v.num)) continue;
+        while (ck_poly_try_divides(v.num,p,&left)) { p=left;k++; }
+        if (!k) continue;
+        if (out->count==CK_NU_RB_SPLIT) return 0;
+        out->p[out->count]=v.num;out->power[out->count++]=k;
+    }
+    if (!ck_poly_is_constant(p) || ck_status!=CK_ACCEPTED) return 0;
+    out->front=p.term[0].coef;
+    return 1;
+}
+static CkRat ck_nu_rb_over(CkNuBounds *q,CkRat a,CkRat b) {
+    CkNuSplit known;
+    if (q->now.lost) return a;
+    if (!ck_nu_rb_split(q,b.num,&known)) return ck_nu_rb_lost(q);
+    return ck_nu_rb_times(q,a,(CkRat){b.den,b.num});
+}
+static CkRat ck_nu_rb_raise(CkNuBounds *q,CkRat a,int k) {
+    CkRat r=ck_rat_int(1),base=a;
+    int up=k<0?-k:k;
+    for (;up && ck_status==CK_ACCEPTED;up>>=1) { if (up&1) r=ck_nu_rb_times(q,r,base);if (up>1) base=ck_nu_rb_times(q,base,base); }
+    return k<0?ck_nu_rb_over(q,ck_rat_int(1),r):r;
+}
+/* c come numero intero di al più bound in valore assoluto. */
+static int ck_nu_rb_whole(CkNum c,int bound,int *k) {
+    __int128 n,d;
+    if (!ck_num_small_parts(c,&n,&d) || d!=1 || n>bound || n<-bound) return 0;
+    *k=(int)n;
+    return 1;
+}
+/* e^{x} = \prod_{m} (e^{m/parts})^{c parts}, sui termini c m di x: così la somma
+ * di due esponenti è un prodotto di potenze. */
+static CkRat ck_nu_rb_exponential(CkNuBounds *q,CkRat x) {
+    CkRat r=ck_rat_int(1);
+    x=ck_nu_rb_tidy(q,x);
+    if (q->now.lost || (q->numeric && (!ck_poly_is_constant(x.num) || !ck_poly_is_constant(x.den)))) return ck_nu_rb_lost(q);
+    for (int i=0;i<x.num.count && !q->now.lost && ck_status==CK_ACCEPTED;i++) {
+        CkTerm *t=ck_alloc(sizeof *t);
+        int k;
+        if (ck_status!=CK_ACCEPTED) return r;
+        *t=x.num.term[i];
+        CkNum c=ck_num_mul(t->coef,ck_num_int(q->parts));
+        t->coef=ck_num_int(1);
+        if (q->numeric) { t->coef=c;k=1; }
+        else if (!ck_nu_rb_whole(c,CK_MAX_EXPONENT,&k)) return ck_nu_rb_lost(q);
+        CkRat e=ck_nu_rb_symbol(q,(CkNuSymbol){.kind='e',.key=ck_nu_rb_tidy(q,(CkRat){{1,t},x.den})});
+        r=ck_nu_rb_times(q,r,ck_nu_rb_raise(q,e,k));
+    }
+    return r;
+}
+/* Vero se p non cambia con N. */
+static int ck_nu_rb_still(const CkNuBounds *q,CkPoly p) {
+    for (int v=0;v<CK_MAX_VARS;v++) if (ck_poly_uses(p,v)) {
+        const CkNuSymbol *a=q->symbol+v;
+        if (!(a->kind=='r' || (a->kind=='x' && a->fixed) || ((a->kind=='a' || a->kind=='e') && ck_nu_rb_still(q,a->key.num) && ck_nu_rb_still(q,a->key.den)))) return 0;
+    }
+    return 1;
+}
+/* key^{x} per una base che non si scompone più, con x = c_{0} + c_{1} N +
+ * \sum c_{m} m^{N} a coefficienti interi. */
+static CkRat ck_nu_rb_tower(CkNuBounds *q,CkPoly key,CkRat x) {
+    CkRat r=ck_rat_int(1),base=ck_rat_poly(key);
+    if (!ck_poly_is_constant(x.den) || !ck_nu_rb_still(q,key)) return ck_nu_rb_lost(q);
+    /* (e^{a})^{x} = e^{ax}. */
+    if (key.count==1 && !q->numeric) for (int v=0;v<q->symbols;v++) if (key.term[0].e[v]==1 && q->symbol[v].kind=='e' && ck_poly_equal(key,ck_poly_variable(v)))
+        return ck_nu_rb_exponential(q,ck_nu_rb_times(q,ck_nu_rb_times(q,q->symbol[v].key,x),ck_nu_rb_number(ck_fz_over(ck_num_int(1),ck_num_int(q->parts)))));
+    for (int i=0;i<x.num.count && !q->now.lost && ck_status==CK_ACCEPTED;i++) {
+        const CkTerm *t=x.num.term+i;
+        int k,degree=0,v=-1,m;
+        CkNum number;
+        CkRat p=base;
+        for (int j=0;j<CK_MAX_VARS;j++) if (t->e[j]) { degree+=t->e[j];v=j; }
+        if (degree>1 || !ck_nu_rb_whole(t->coef,CK_MAX_EXPONENT,&k)) return ck_nu_rb_lost(q);
+        if (degree && q->symbol[v].kind=='n') p=ck_nu_rb_symbol(q,(CkNuSymbol){.kind='p',.key=base});
+        else if (degree && q->symbol[v].kind=='p' && ck_rat_number(q->symbol[v].key,&number) && ck_nu_rb_whole(number,1000,&m)) p=ck_nu_rb_symbol(q,(CkNuSymbol){.kind='t',.at=m,.key=base});
+        else if (degree) return ck_nu_rb_lost(q);
+        r=ck_nu_rb_times(q,r,ck_nu_rb_raise(q,p,k));
+    }
+    return r;
+}
+/* p^{x} con l'esponente che cambia: (abc)^{x} = a^{x} b^{x} c^{x}. I numeri si
+ * dividono in primi, poi vengono le quantità che dividono p, poi il resto. */
+static CkRat ck_nu_rb_spread(CkNuBounds *q,CkPoly p,CkRat x) {
+    CkRat r=ck_rat_int(1);
+    CkNum content=ck_num_int(0);
+    __int128 part[2];
+    if (!p.count) return ck_nu_rb_lost(q);
+    for (int i=0;i<p.count;i++) content=ck_tz_gcd(content,p.term[i].coef);
+    if (!ck_num_small_parts(content,part,part+1)) return ck_nu_rb_lost(q);
+    for (int side=0;side<2;side++) for (int d=2;part[side]>1 && !q->now.lost;d++) {
+        int k=0;
+        if (d>1000) return ck_nu_rb_lost(q);
+        for (;part[side]%d==0;k++) part[side]/=d;
+        if (k) r=ck_nu_rb_times(q,r,ck_nu_rb_tower(q,ck_poly_number(ck_num_int(d)),ck_nu_rb_times(q,x,ck_rat_int(side?-k:k))));
+    }
+    p=ck_poly_mul(p,ck_poly_number(ck_num_inv(content)));
+    for (int v=0;v<CK_MAX_VARS && !q->now.lost;v++) {
+        int k=ck_nu_rb_least(p,v);
+        if (!k) continue;
+        p=ck_nu_rb_lower(p,v,k);
+        r=ck_nu_rb_times(q,r,ck_nu_rb_tower(q,ck_poly_variable(v),ck_nu_rb_times(q,x,ck_rat_int(k))));
+    }
+    /* Resta 1, oppure una somma. (-1)^{N} non è una quantità del capitolo. */
+    if (ck_poly_is_constant(p)) return ck_num_sign(p.term[0].coef)>0?r:ck_nu_rb_lost(q);
+    return ck_nu_rb_times(q,r,ck_nu_rb_tower(q,p,x));
+}
+static CkRat ck_nu_rb_power(CkNuBounds *q,CkRat b,CkRat x) {
+    CkNum c;
+    int k;
+    if (q->now.lost) return b;
+    if (ck_poly_is_constant(x.num) && ck_poly_is_constant(x.den)) {
+        if (!ck_rat_number(x,&c) || !ck_nu_rb_whole(c,400,&k)) return ck_nu_rb_lost(q);
+        /* 0^{0} con i numeri non si decide: l'enunciato non lo definisce. */
+        if (!k && !b.num.count) return q->numeric?ck_nu_rb_lost(q):ck_rat_int(1);
+        return ck_nu_rb_raise(q,b,k);
+    }
+    CkNuSplit parts;
+    if (!ck_nu_rb_split(q,b.den,&parts)) return ck_nu_rb_lost(q);
+    CkRat r=ck_nu_rb_spread(q,ck_poly_mul(b.num,ck_poly_number(ck_num_inv(parts.front))),x);
+    for (int i=0;i<parts.count && !q->now.lost;i++) r=ck_nu_rb_over(q,r,ck_nu_rb_spread(q,parts.p[i],ck_nu_rb_times(q,x,ck_rat_int(parts.power[i]))));
+    return r;
+}
+/* Vero se l'indeterminata v non è mai negativa. */
+static int ck_nu_rb_never(const CkNuBounds *q,int v) {
+    const CkNuSymbol *a=q->symbol+v;
+    CkNum c;
+    if (a->kind=='r' || a->kind=='x') return q->told[a->name].sign;
+    return strchr("nea",a->kind) || (a->kind=='p' && ck_rat_number(a->key,&c) && ck_num_sign(c)>0);
+}
+/* |p|: |abc| = |a||b||c|, sul numero davanti, le quantità che dividono p e il
+ * resto, preso con il primo coefficiente positivo. */
+static CkRat ck_nu_rb_size(CkNuBounds *q,CkPoly p) {
+    CkNum content=ck_num_int(0);
+    if (!p.count) return ck_rat_int(0);
+    for (int i=0;i<p.count;i++) content=ck_tz_gcd(content,p.term[i].coef);
+    if (ck_num_sign(p.term[p.count-1].coef)<0) p=ck_poly_mul(p,ck_poly_number(ck_num_int(-1)));
+    p=ck_poly_mul(p,ck_poly_number(ck_num_inv(content)));
+    CkRat r=ck_nu_rb_number(content);
+    for (int v=0;v<CK_MAX_VARS && ck_status==CK_ACCEPTED;v++) {
+        int k=ck_nu_rb_least(p,v);
+        if (!k) continue;
+        p=ck_nu_rb_lower(p,v,k);
+        CkRat one=ck_rat_poly(ck_poly_variable(v));
+        r=ck_nu_rb_times(q,r,ck_nu_rb_raise(q,ck_nu_rb_never(q,v)?one:ck_nu_rb_symbol(q,(CkNuSymbol){.kind='a',.key=one}),k));
+    }
+    return ck_poly_is_constant(p)?r:ck_nu_rb_times(q,r,ck_nu_rb_symbol(q,(CkNuSymbol){.kind='a',.key=ck_rat_poly(p)}));
+}
+static CkRat ck_nu_rb_absolute(CkNuBounds *q,CkRat a) {
+    CkNuSplit parts;
+    if (q->now.lost || !a.num.count) return a;
+    if (q->numeric) {
+        int sign=ck_nu_rb_numeric_sign(q,a.num)*ck_nu_rb_numeric_sign(q,a.den);
+        return sign?ck_nu_rb_times(q,a,ck_rat_int(sign)):ck_nu_rb_lost(q);
+    }
+    /* Il denominatore ha segno noto. */
+    if (!ck_nu_rb_split(q,a.den,&parts)) return ck_nu_rb_lost(q);
+    return ck_nu_rb_times(q,ck_nu_rb_size(q,a.num),(CkRat){ck_poly_number(ck_num_int(ck_num_sign(parts.front))),a.den});
+}
+
+/* La lettura delle espressioni. */
+
+static CkRat ck_nu_rb_total(CkNuBounds *q);
+static CkRat ck_nu_rb_term(CkNuBounds *q);
+static int ck_nu_rb_seek(const CkNuBounds *q,int name) {
+    for (int i=0;i<q->names;i++) if (name && q->told[i].name==name) return i;
+    return -1;
+}
+static CkRat ck_nu_rb_bound_letter(CkNuBounds *q,const CkNuBinder *f) {
+    CkRat at=ck_rat_int(f->at);
+    return f->fixed?at:ck_nu_rb_plus(q,ck_nu_rb_symbol(q,(CkNuSymbol){.kind='n'}),at,0);
+}
+/* Una lettera legata, o un numero dichiarato. */
+static CkRat ck_nu_rb_named(CkNuBounds *q,int name) {
+    for (const CkNuBinder *f=q->now.frame;f && name;f=f->outer) if (f->name==name) return ck_nu_rb_bound_letter(q,f);
+    int i=ck_nu_rb_seek(q,name);
+    if (i<0 || q->told[i].kind!='r') return ck_nu_rb_wrong(q);
+    return q->numeric?ck_nu_rb_number(q->letter[i]):ck_nu_rb_symbol(q,(CkNuSymbol){.kind='r',.name=i});
+}
+/* {somma}, una cifra o una lettera. */
+static CkRat ck_nu_rb_group(CkNuBounds *q) {
+    CkLaSource *s=&q->now.scan;
+    if (ck_la_take(s,"{")) {
+        int bars=q->now.bars;
+        q->now.bars=0;
+        CkRat a=ck_nu_rb_total(q);
+        q->now.bars=bars;
+        return ck_la_take(s,"}")?a:ck_nu_rb_wrong(q);
+    }
+    ck_la_space(s);
+    if (isdigit((unsigned char)*s->at)) return ck_rat_int(*s->at++-'0');
+    return ck_nu_rb_named(q,ck_nu_letter(s));
+}
+/* v come indice: il numero *at se *fixed, se no N+at. */
+static int ck_nu_rb_place(CkNuBounds *q,CkRat v,int *fixed,int *at) {
+    *fixed=ck_poly_is_constant(v.num);
+    if (!*fixed) v=ck_nu_rb_plus(q,v,ck_nu_rb_symbol(q,(CkNuSymbol){.kind='n'}),1);
+    CkNum c;
+    return ck_poly_is_constant(v.num) && ck_rat_number(v,&c) && ck_nu_rb_whole(c,1000,at);
+}
+static CkRat ck_nu_rb_member(CkNuBounds *q,int name) {
+    int fixed,at,start=q->told[name].start;
+    if (!ck_la_take(&q->now.scan,"_")) return ck_nu_rb_wrong(q);
+    CkRat v=ck_nu_rb_group(q);
+    if (q->now.lost || !ck_nu_rb_place(q,v,&fixed,&at)) return ck_nu_rb_lost(q);
+    if ((fixed?at:q->now.low+at)<start) return ck_nu_rb_lost(q);
+    if (!q->numeric || (!fixed && q->defined[name])) return ck_nu_rb_symbol(q,(CkNuSymbol){.kind='x',.name=name,.at=at,.fixed=fixed});
+    /* Dopo i termini scritti: zero, se la successione non ha una ricorrenza. Con
+     * l'indice che cambia low è il suo minimo. */
+    int first=fixed?at:q->now.low+at;
+    if (fixed && first<q->limit) return ck_nu_rb_number(q->term[name][first-start]);
+    return first>=q->limit && !q->defined[name]?ck_rat_int(0):ck_nu_rb_lost(q);
+}
+/* \sum_{k=a}^{b} t(k) e \prod, dopo il comando. Con b = N+j e a \le base la somma
+ * fino a N-1 è una quantità sola, a cui si aggiungono i termini fino a b. */
+static CkRat ck_nu_rb_series(CkNuBounds *q,int kind) {
+    CkLaSource *s=&q->now.scan;
+    int first,last,fixed,name;
+    if (!ck_la_take(s,"_") || !ck_la_take(s,"{") || !(name=ck_nu_ef_name(s)) || ck_nu_rb_seek(q,name)>=0 || !ck_la_take(s,"=") || !ck_nu_integer(s,&first) || !ck_la_take(s,"}") || !ck_la_take(s,"^")) return ck_nu_rb_wrong(q);
+    for (const CkNuBinder *f=q->now.frame;f;f=f->outer) if (f->name==name) return ck_nu_rb_wrong(q);
+    CkRat top=ck_nu_rb_group(q),r=ck_rat_int(kind=='u');
+    const CkNuBinder *before=q->now.frame;
+    const char *text=s->at;
+    int lost=q->now.lost;
+    /* Nel termine si vede solo la sua lettera. Lo si legge una prima volta per
+     * sapere dove finisce, con la lettera a un indice qualunque da first. */
+    CkNuBinder frame={name,0,0,NULL};
+    int low=q->now.low,inside=q->now.inside;
+    q->now.frame=&frame;q->now.low=first;q->now.inside=1;q->now.lost=0;
+    if (q->numeric) frame=(CkNuBinder){name,1,first,NULL};
+    CkRat key=ck_nu_rb_term(q);
+    const char *end=s->at;
+    int unknown=q->now.lost;
+    q->now.frame=before;q->now.low=low;q->now.inside=inside;q->now.lost=lost;
+    if (lost || !ck_nu_rb_place(q,top,&fixed,&last)) return ck_nu_rb_lost(q);
+    if (!fixed) {
+        if (unknown || q->numeric || last<-1 || first>q->now.low) return ck_nu_rb_lost(q);
+        for (int v=0;v<q->symbols;v++) if (strchr("su",q->symbol[v].kind) && (ck_poly_uses(key.num,v) || ck_poly_uses(key.den,v))) return ck_nu_rb_lost(q);
+        r=ck_nu_rb_symbol(q,(CkNuSymbol){.kind=kind,.at=first,.key=key});
+        first=0;
+    }
+    if (last-first>=CK_NU_RB_SPAN) return ck_nu_rb_lost(q);
+    for (int k=first;k<=last && !q->now.lost && ck_status==CK_ACCEPTED;k++) {
+        frame.fixed=fixed;frame.at=k;
+        s->at=text;q->now.frame=&frame;
+        CkRat t=ck_nu_rb_term(q);
+        q->now.frame=before;
+        r=kind=='u'?ck_nu_rb_times(q,r,t):ck_nu_rb_plus(q,r,t,0);
+    }
+    s->at=end;
+    return r;
+}
+static CkRat ck_nu_rb_factor(CkNuBounds *q) {
+    CkLaSource *s=&q->now.scan;
+    CkRat a;
+    ck_la_space(s);
+    if (q->bad || ck_status!=CK_ACCEPTED || ++q->now.depth>64) return ck_nu_rb_wrong(q);
+    if (isdigit((unsigned char)*s->at)) {
+        CkNum v=ck_num_int(0),ten=ck_num_int(10),unit=ck_num_int(1);
+        while (isdigit((unsigned char)*s->at)) v=ck_num_add(ck_num_mul(v,ten),ck_num_int(*s->at++-'0'));
+        if (*s->at=='.') for (s->at++;isdigit((unsigned char)*s->at);unit=ck_num_mul(unit,ten)) v=ck_num_add(ck_num_mul(v,ten),ck_num_int(*s->at++-'0'));
+        a=ck_nu_rb_number(ck_fz_over(v,unit));
+    } else if (ck_la_take(s,"\\frac")) {
+        a=ck_nu_rb_group(q);
+        CkRat b=ck_nu_rb_group(q);
+        a=ck_nu_rb_over(q,a,b);
+    } else if (ck_la_take(s,"\\sum")) { a=ck_nu_rb_series(q,'s');q->now.depth--;return a; }
+    else if (ck_la_take(s,"\\prod")) { a=ck_nu_rb_series(q,'u');q->now.depth--;return a; }
+    else if (ck_la_take(s,"(")) {
+        int bars=q->now.bars;
+        q->now.bars=0;a=ck_nu_rb_total(q);q->now.bars=bars;
+        if (!ck_la_take(s,")")) return ck_nu_rb_wrong(q);
+    } else if (!q->now.bars && ck_la_take(s,"|")) {
+        q->now.bars=1;a=ck_nu_rb_total(q);q->now.bars=0;
+        if (!ck_la_take(s,"|")) return ck_nu_rb_wrong(q);
+        a=ck_nu_rb_absolute(q,a);
+    } else if (*s->at=='e' && s->at[1]=='^') {
+        /* e non può essere insieme una successione e il numero di Nepero. */
+        s->at+=2;
+        if (ck_nu_rb_seek(q,'e')>=0) return ck_nu_rb_wrong(q);
+        a=ck_nu_rb_exponential(q,ck_nu_rb_group(q));
+        q->now.depth--;
+        return a;
+    } else {
+        /* Una successione, anche di nome e, ha un indice; una lettera può averlo
+         * nel suo nome. */
+        CkLaSource look=*s;
+        int name=*look.at=='e' && look.at[1]=='_'?(look.at++,'e'):ck_nu_letter(&look),i=ck_nu_rb_seek(q,name);
+        if (i>=0 && q->told[i].kind=='s') { *s=look;a=ck_nu_rb_member(q,i); }
+        else a=ck_nu_rb_named(q,ck_nu_ef_name(s));
+    }
+    if (ck_la_take(s,"^")) { CkRat x=ck_nu_rb_group(q);a=ck_nu_rb_power(q,a,x); }
+    q->now.depth--;
+    return a;
+}
+/* Vero se viene un altro fattore senza segno. */
+static int ck_nu_rb_next(const CkNuBounds *q) {
+    CkLaSource look=q->now.scan;
+    ck_la_space(&look);
+    return *look.at=='(' || (*look.at=='|' && !q->now.bars) || (*look.at=='e' && (look.at[1]=='^' || look.at[1]=='_')) ||
+        ck_la_command_at(look.at,"\\frac") || ck_la_command_at(look.at,"\\sum") || ck_la_command_at(look.at,"\\prod") || ck_nu_letter(&look);
+}
+static CkRat ck_nu_rb_term(CkNuBounds *q) {
+    CkRat a=ck_nu_rb_factor(q);
+    while (!q->bad && ck_status==CK_ACCEPTED) {
+        int over=ck_la_take(&q->now.scan,"/");
+        if (!over && !ck_la_take(&q->now.scan,"\\cdot") && !ck_nu_rb_next(q)) break;
+        CkRat b=ck_nu_rb_factor(q);
+        a=over?ck_nu_rb_over(q,a,b):ck_nu_rb_times(q,a,b);
+    }
+    return a;
+}
+static CkRat ck_nu_rb_total(CkNuBounds *q) {
+    CkRat a=ck_rat_int(0);
+    int minus=ck_la_take(&q->now.scan,"-");
+    if (!minus) (void)ck_la_take(&q->now.scan,"+");
+    do {
+        a=ck_nu_rb_plus(q,a,ck_nu_rb_term(q),minus);
+        minus=ck_la_take(&q->now.scan,"-");
+    } while (!q->bad && ck_status==CK_ACCEPTED && (minus || ck_la_take(&q->now.scan,"+")));
+    return a;
+}
+/* Il valore del testo tra from e to, con le lettere legate frame. *ok dice se è
+ * definito; un testo fuori notazione spegne tutta la verifica. bars: from sta
+ * dentro una coppia di sbarre. */
+static CkRat ck_nu_rb_value(CkNuBounds *q,const char *from,const char *to,const CkNuBinder *frame,int bars,int *ok) {
+    /* La lettura può cominciare nel mezzo di un'altra, per sapere se un divisore
+     * si annulla: quella poi continua da dov'era. */
+    CkNuReading before=q->now;
+    q->now=(CkNuReading){before.scan,frame,bars,q->base,0,0,0};
+    q->now.scan.at=from;
+    CkRat v=ck_nu_rb_total(q);
+    ck_la_space(&q->now.scan);
+    CkLaSource rest=q->now.scan;
+    rest.at=to;
+    ck_la_space(&rest);
+    if (q->bad || q->now.scan.at!=rest.at) { q->bad=1;ck_unsupported("an expression is outside the notation of the recursive bounds"); }
+    *ok=!q->now.lost && ck_status==CK_ACCEPTED;
+    q->now=before;
+    return v;
+}
+/* right - left per il confronto r con la lettera legata a index (fixed) o N+index. */
+static CkRat ck_nu_rb_difference(CkNuBounds *q,int r,int fixed,int index,int *ok) {
+    const CkNuCompare *e=q->bound+r;
+    CkNuBinder frame={e->letter,fixed,index,NULL};
+    CkRat v[2]={ck_rat_int(0),ck_rat_int(0)};
+    *ok=1;
+    for (int i=0;i<2 && *ok;i++) if (e->side[i]) v[i]=ck_nu_rb_value(q,e->side[i],e->end[i],e->letter?&frame:NULL,0,ok);
+    return *ok?ck_nu_rb_plus(q,v[1],v[0],1):v[0];
+}
+/* Lo stesso nel posto s, calcolato una volta sola per posto. */
+static CkRat ck_nu_rb_compare(CkNuBounds *q,int r,int s,int *ok) {
+    char *state=&q->state[r][s+1];
+    if (*state==1) { *ok=0;return ck_rat_int(0); }
+    if (!*state) {
+        *state=1;
+        q->value[r][s+1]=ck_nu_rb_difference(q,r,q->fixed,q->fixed?q->base+s:s,ok);
+        *state=*ok?2:3;
+    }
+    *ok=*state==2;
+    return q->value[r][s+1];
+}
+
+/* Le identità. */
+
+/* Cambia posto e dimentica le quantità di quello di prima. */
+static void ck_nu_rb_move(CkNuBounds *q,int fixed,int at,int allowed,int assume) {
+    q->fixed=fixed;q->at=at;q->allowed=allowed;q->assume=assume;
+    q->symbols=0;q->now.low=q->base;
+    memset(q->state,0,sizeof q->state);
+    ck_used=q->mark;
+}
+/* Il numero positivo o il segno sicuro di un valore: 1 se è > 0. */
+static int ck_nu_rb_above(CkNuBounds *q,CkRat v) {
+    CkNuSplit top,bottom;
+    return ck_nu_rb_split(q,v.num,&top) && ck_nu_rb_split(q,v.den,&bottom) && ck_num_sign(top.front)*ck_num_sign(bottom.front)>0;
+}
+/* Legge un fattore. *loose: può essere negativo. */
+static int ck_nu_rb_reason(CkNuBounds *q,CkNuFactor *f,int *loose) {
+    int i,s,ok=1,r=-1;
+    *f=(CkNuFactor){.v=ck_rat_int(1)};
+    if (ck_word("/")) {
+        if (!ck_nu_rb_reason(q,f,loose) || !f->strict || *loose) return 0;
+        f->v=ck_nu_rb_tidy(q,(CkRat){f->v.den,f->v.num});
+        return ck_status==CK_ACCEPTED;
+    }
+    if (ck_word("n")) {
+        if (q->fixed) return 0;
+        f->v=ck_nu_rb_plus(q,ck_nu_rb_symbol(q,(CkNuSymbol){.kind='n'}),ck_rat_int(q->base),1);
+        return 1;
+    }
+    int kind=ck_word("h")?'h':ck_word("c")?'c':ck_word("g")?'g':ck_word("x")?'x':ck_word("a")?'a':ck_word("p")?'p':ck_word("s")?'s':ck_word("v")?'v':0;
+    if (!kind) return 0;
+    if (strchr("hcg",kind)) {
+        if (!ck_tr_int(&i,0,CK_NU_RB_BOUNDS-1) || !ck_tr_int(&s,-1,CK_NU_RB_SHIFTS-2)) return 0;
+        if (kind=='h') { if (i>=q->settled-q->goals || !ck_nu_rb_holds(q,i,s)) return 0;r=i; }
+        else if (kind=='c') { if (i>=q->known || !ck_nu_rb_holds(q,q->settled+i,s)) return 0;r=q->settled+i; }
+        else { if (!q->assume || q->first+i>=q->last || s<0 || s>=q->at || (q->gated && s<q->allowed)) return 0;r=q->first+i; }
+        f->v=ck_nu_rb_compare(q,r,s,&ok);
+        f->strict=q->bound[r].op=='>';f->zero=q->bound[r].op=='=';
+        return ok;
+    }
+    if (!ck_tr_int(&i,0,q->texts-1)) return 0;
+    CkNuBinder frame={q->index,q->fixed,q->fixed?q->base+q->at:0,NULL};
+    CkRat v=ck_nu_rb_value(q,q->text[i],q->text[i]+strlen(q->text[i]),&frame,0,&ok),t;
+    if (!ok) return 0;
+    q->now.lost=0;
+    switch (kind) {
+    case 'x':
+        if (!ck_tr_int(&s,1,5) || !(s&1)) return 0;
+        f->v=ck_nu_rb_exponential(q,v);t=ck_rat_int(1);
+        for (int k=0;k<=s;k++) { f->v=ck_nu_rb_plus(q,f->v,t,1);t=ck_nu_rb_times(q,ck_nu_rb_times(q,t,v),ck_nu_rb_number(ck_fz_over(ck_num_int(1),ck_num_int(k+1)))); }
+        break;
+    case 'a':
+        if (!ck_tr_int(&s,0,2)) return 0;
+        f->v=ck_nu_rb_absolute(q,v);
+        if (s) f->v=ck_nu_rb_plus(q,f->v,v,s==1);
+        break;
+    case 'p': if (!ck_nu_rb_above(q,v)) return 0;f->v=v;f->strict=1;break;
+    case 's': f->v=ck_nu_rb_times(q,v,v);break;
+    default: f->v=v;*loose=1;
+    }
+    return !q->now.lost && ck_status==CK_ACCEPTED;
+}
+/* target \ge 0, o > 0 con strict, dalla somma di prodotti che segue. */
+static int ck_nu_rb_identity(CkNuBounds *q,CkRat target,int strict) {
+    int lines,positive=0;
+    CkRat sum=ck_rat_int(0);
+    if (!ck_word("sum") || !ck_tr_int(&lines,0,CK_NU_RB_LINES) || !ck_tr_line()) return 0;
+    for (int i=0;i<lines;i++) {
+        CkNum c=ck_ws_read_rational();
+        int factors,loose=0,zero=0,all=1;
+        CkRat t=ck_nu_rb_number(c);
+        if (!ck_tr_int(&factors,0,100)) return 0;
+        for (int k=0;k<factors;k++) {
+            CkNuFactor f;
+            if (!ck_nu_rb_reason(q,&f,&loose)) return 0;
+            t=ck_nu_rb_times(q,t,f.v);zero|=f.zero;all&=f.strict;
+        }
+        if (!ck_tr_line() || ck_status!=CK_ACCEPTED || (!zero && (loose || ck_num_sign(c)<=0))) return 0;
+        positive|=!zero && all;
+        sum=ck_nu_rb_plus(q,sum,t,0);
+    }
+    return ck_status==CK_ACCEPTED && (!strict || positive) && !ck_nu_rb_plus(q,target,sum,1).num.count;
+}
+/* Il confronto r nel posto s: intero, con i due versi di un'uguaglianza, o con i
+ * due segni di X quando è |X| \le F. */
+static int ck_nu_rb_confirm(CkNuBounds *q,int r,int s) {
+    const CkNuCompare *e=q->bound+r;
+    int ok;
+    if (ck_word("equal")) {
+        if (!ck_tr_line() || e->op!='=') return 0;
+        CkRat v=ck_nu_rb_compare(q,r,s,&ok);
+        return ok && ck_nu_rb_identity(q,v,0) && ck_nu_rb_identity(q,ck_nu_rb_times(q,v,ck_rat_int(-1)),0);
+    }
+    if (e->op=='=') return 0;
+    if (ck_word("whole")) {
+        if (!ck_tr_line()) return 0;
+        CkRat v=ck_nu_rb_compare(q,r,s,&ok);
+        return ok && ck_nu_rb_identity(q,v,e->op=='>');
+    }
+    if (!ck_word("split") || !ck_tr_line() || !e->side[0] || !e->side[1] || *e->side[0]!='|') return 0;
+    const char *end=e->end[0];
+    while (end>e->side[0] && isspace((unsigned char)end[-1])) end--;
+    if (end-e->side[0]<3 || end[-1]!='|') return 0;
+    CkNuBinder frame={e->letter,q->fixed,q->fixed?q->base+s:s,NULL};
+    int known;
+    CkRat x=ck_nu_rb_value(q,e->side[0]+1,end-1,&frame,1,&known),f=ck_nu_rb_value(q,e->side[1],e->end[1],&frame,0,&ok);
+    return ok && known && ck_nu_rb_identity(q,ck_nu_rb_plus(q,f,x,1),e->op=='>') && ck_nu_rb_identity(q,ck_nu_rb_plus(q,f,x,0),e->op=='>');
+}
+/* L'induzione per il gruppo dei confronti da first a last. */
+static int ck_nu_rb_induct(CkNuBounds *q,int first,int last) {
+    int cases;
+    if (!ck_word("by") || !ck_tr_int(&cases,0,CK_NU_RB_SHIFTS-2) || !ck_tr_line()) return 0;
+    /* Senza la discesa la condizione in N+1 non dice niente di quella in N, e
+     * l'ipotesi induttiva non si può usare. */
+    if (cases && q->gated && !q->falls) return 0;
+    q->first=first;q->last=last;
+    for (int i=0;i<=cases;i++) for (int r=first;r<last;r++) {
+        if (r==first) ck_nu_rb_move(q,i<cases,i,0,i==cases);
+        if (!ck_nu_rb_confirm(q,r,i)) return 0;
+    }
+    return 1;
+}
+
+/* L'enunciato. */
+
+/* Dove finisce un'espressione: al primo segno di confronto, connettivo o virgola
+ * fuori dalle parentesi, o alla parentesi che la chiude. */
+static const char *ck_nu_rb_stop(const char *p) {
+    static const char *const word[]={"\\le","\\leq","\\ge","\\geq","\\land","\\implies","\\in"};
+    for (int depth=0;*p;) {
+        if (strchr("{([",*p)) depth++;
+        else if (strchr("})]",*p)) { if (!depth--) return p; }
+        else if (!depth && strchr("<>=,",*p)) return p;
+        for (size_t i=0;i<sizeof word/sizeof *word && !depth;i++) if (ck_la_command_at(p,word[i])) return p;
+        if (*p++=='\\') { if (isalpha((unsigned char)*p)) while (isalpha((unsigned char)*p)) p++; else if (*p) p++; }
+    }
+    return p;
+}
+/* Vero se il connettivo word viene prima che la formula finisca. */
+static int ck_nu_rb_ahead(const char *p,const char *word) {
+    while (*(p=ck_nu_rb_stop(p)) && !strchr("})]",*p)) {
+        if (ck_la_command_at(p,word)) return 1;
+        p++;
+    }
+    return 0;
+}
+/* Il segno di un confronto; *swap: i lati si scambiano per avere right - left. */
+static int ck_nu_rb_relation(CkLaSource *s,int *swap) {
+    *swap=0;
+    if (ck_la_take(s,"=")) return '=';
+    if (ck_la_take(s,"\\leq") || ck_la_take(s,"\\le")) return 'g';
+    if (ck_la_take(s,"<")) return '>';
+    *swap=1;
+    return ck_la_take(s,"\\geq") || ck_la_take(s,"\\ge")?'g':ck_la_take(s,">")?'>':0;
+}
+/* Vero se tra from e to si nomina la lettera name. */
+static int ck_nu_rb_mentions(CkLaSource look,const char *from,const char *to,int name) {
+    for (const char *p=from;p<to;) {
+        look.at=p;
+        if (isalpha((unsigned char)*p) || *p=='\\') if (ck_nu_ef_name(&look)==name) return 1;
+        if (*p++=='\\') while (isalpha((unsigned char)*p)) p++;
+    }
+    return 0;
+}
+/* La successione di cui il testo tra from e to è il termine letter+after, o il
+ * numero reale con quel nome (letter = 0); -1 se è altro. */
+static int ck_nu_rb_alone(const CkNuBounds *q,const char *from,const char *to,int letter,int after) {
+    CkLaSource s=q->now.scan;
+    int one,i;
+    if (!from) return -1;
+    s.at=from;
+    ck_la_space(&s);
+    if (!letter) i=ck_nu_rb_seek(q,ck_nu_ef_name(&s));
+    else {
+        i=ck_nu_rb_seek(q,*s.at=='e' && s.at[1]=='_'?(s.at++,'e'):ck_nu_letter(&s));
+        if (!ck_la_take(&s,"_")) return -1;
+        int braces=ck_la_take(&s,"{");
+        if ((braces?ck_nu_ef_name(&s):ck_nu_letter(&s))!=letter || (after && (!ck_la_take(&s,"+") || !ck_nu_integer(&s,&one) || one!=after)) || (braces && !ck_la_take(&s,"}"))) return -1;
+    }
+    ck_la_space(&s);
+    return i>=0 && s.at==to && q->told[i].kind==(letter?'s':'r')?i:-1;
+}
+static int ck_nu_rb_add(CkNuBounds *q,const char *left,const char *left_end,const char *right,const char *right_end,int op,int kind,int letter,int start) {
+    if (q->bounds==CK_NU_RB_BOUNDS) return 0;
+    q->bound[q->bounds++]=(CkNuCompare){{left,right},{left_end,right_end},op,kind,letter,start};
+    /* 0 \le x: x non è mai negativo. */
+    int digits=left && op!='=' && (kind=='c' || kind=='k');
+    for (const char *p=left;p<left_end && digits;p++) digits=isdigit((unsigned char)*p) || isspace((unsigned char)*p);
+    int i=digits?ck_nu_rb_alone(q,right,right_end,kind=='k'?letter:0,0):-1;
+    if (i>=0 && (kind=='c' || start<=q->told[i].start)) q->told[i].sign=1;
+    return 1;
+}
+/* a, b \in insieme, dopo \forall. Un insieme di indici dà la lettera *letter da
+ * *start in poi. */
+static int ck_nu_rb_declare(CkNuBounds *q,int premise,int *letter,int *start) {
+    CkLaSource *s=&q->now.scan;
+    int first=q->names,zero=1;
+    do {
+        ck_la_space(s);
+        const char *from=s->at;
+        int name=*from=='e' && !isalpha((unsigned char)from[1])?(s->at++,'e'):ck_nu_ef_name(s);
+        if (!name || q->names==CK_NU_RB_NAMES || ck_nu_rb_seek(q,name)>=0) return 0;
+        q->told[q->names++]=(CkNuTold){.name=name,.kind='r',.from=from,.to=s->at};
+    } while (ck_la_take(s,","));
+    if (!ck_la_take(s,"\\in")) return 0;
+    if (ck_la_take(s,"\\mathbb{N}")) {
+        int braces;
+        if (q->names!=first+1) return 0;
+        *letter=q->told[--q->names].name;*start=1;
+        if (*letter=='e') return 0;
+        if (ck_la_take(s,"_")) { braces=ck_la_take(s,"{");if (!ck_nu_integer(s,&zero) || zero || (braces && !ck_la_take(s,"}"))) return 0;*start=0; }
+        return 1;
+    }
+    if (premise) return 0;
+    CkLaSource look=*s;
+    if (ck_la_take(&look,"\\mathbb{R}") && ck_la_take(&look,"^") && ck_la_take(&look,"{")) {
+        if (!ck_la_take(&look,"\\mathbb{N}")) return 0;
+        if (ck_la_take(&look,"_")) { int braces=ck_la_take(&look,"{");if (!ck_nu_integer(&look,&zero) || zero || (braces && !ck_la_take(&look,"}"))) return 0; }
+        if (!ck_la_take(&look,"}")) return 0;
+        *s=look;
+        for (int i=first;i<q->names;i++) { q->told[i].kind='s';q->told[i].start=zero; }
+        return 1;
+    }
+    const char *side[2]={NULL,NULL},*end[2]={NULL,NULL};
+    int op[2]={0,0},swap;
+    for (int i=first;i<q->names;i++) if (q->told[i].name=='e') return 0;
+    if (ck_la_take(s,"\\mathbb{R}")) {
+        if (ck_la_take(s,"_") && (!ck_la_take(s,"{") || !(op[0]=ck_nu_rb_relation(s,&swap)) || !swap || !ck_nu_integer(s,&zero) || zero || !ck_la_take(s,"}"))) return 0;
+    } else {
+        op[0]=ck_la_take(s,"(")?'>':ck_la_take(s,"[")?'g':0;
+        if (!op[0]) return 0;
+        for (int i=0;i<2;i++) {
+            ck_la_space(s);
+            side[i]=s->at;end[i]=s->at=ck_nu_rb_stop(s->at);
+            if (!i && !ck_la_take(s,",")) return 0;
+            if (!i && ck_la_take(s,"+\\infty")) break;
+        }
+        int open=ck_la_take(s,")");
+        if (!open && (!side[1] || !ck_la_take(s,"]"))) return 0;
+        op[1]=!side[1]?0:open?'>':'g';
+    }
+    for (int i=first;i<q->names;i++) {
+        const CkNuTold *e=q->told+i;
+        if (op[0] && !ck_nu_rb_add(q,side[0],end[0],e->from,e->to,op[0],'c',0,0)) return 0;
+        if (op[1] && !ck_nu_rb_add(q,e->from,e->to,side[1],end[1],op[1],'c',0,0)) return 0;
+    }
+    return 1;
+}
+/* Un confronto o una catena. */
+static int ck_nu_rb_chain(CkNuBounds *q,int kind,int letter,int start) {
+    CkLaSource *s=&q->now.scan;
+    int count=0,swap,op;
+    ck_la_space(s);
+    const char *from=s->at,*to=s->at=ck_nu_rb_stop(s->at);
+    while ((op=ck_nu_rb_relation(s,&swap))) {
+        ck_la_space(s);
+        const char *next=s->at,*end=s->at=ck_nu_rb_stop(s->at);
+        int gate=kind=='c' && letter && (ck_nu_rb_mentions(*s,from,to,letter) || ck_nu_rb_mentions(*s,next,end,letter)),free=kind=='c' && !gate;
+        if (gate) q->gated=1;
+        if (!ck_nu_rb_add(q,swap?next:from,swap?end:to,swap?from:next,swap?to:end,op,gate?'m':kind,free?0:letter,free?0:start)) return 0;
+        from=next;to=end;count++;
+    }
+    return count>0;
+}
+static int ck_nu_rb_premises(CkNuBounds *q,int grouped,int kind,int letter,int start) {
+    CkLaSource *s=&q->now.scan;
+    do {
+        if (ck_la_take(s,"\\forall")) {
+            /* La portata di \forall finisce con la parentesi che lo contiene. */
+            int k=0,first=0;
+            return grouped && kind!='k' && ck_nu_rb_declare(q,1,&k,&first) && k!=letter && ck_nu_or_whole(*s,0) &&
+                ck_la_take(s,"(") && ck_nu_rb_premises(q,1,'k',k,first) && ck_la_take(s,")");
+        }
+        if (ck_nu_or_whole(*s,1)) {
+            if (!ck_la_take(s,"(") || !ck_nu_rb_premises(q,1,kind,letter,start) || !ck_la_take(s,")")) return 0;
+        } else if (!ck_nu_rb_chain(q,kind,letter,start)) return 0;
+    } while (ck_la_take(s,"\\land"));
+    return 1;
+}
+static int ck_nu_rb_formula(CkNuBounds *q,int letter,int start) {
+    CkLaSource *s=&q->now.scan;
+    if (++q->now.depth>50 || ck_status!=CK_ACCEPTED) return 0;
+    if (ck_la_take(s,"\\forall")) {
+        int k=0,first=0;
+        if (!ck_nu_rb_declare(q,0,&k,&first)) return 0;
+        /* \forall x (A) \implies B non dice se B è nella portata di x. */
+        CkLaSource look=*s;
+        ck_la_space(&look);
+        if (*look.at=='(') { look.at=ck_nu_ef_closing(look.at);ck_la_space(&look);if (ck_la_command_at(look.at,"\\implies")) return 0; }
+        if (!k) return ck_nu_rb_formula(q,letter,start);
+        if (letter || (q->index && q->base!=first)) return 0;
+        if (!q->index) { q->index=k;q->base=first; }
+        return ck_nu_rb_formula(q,k,first);
+    }
+    if (ck_nu_rb_ahead(s->at,"\\implies"))
+        return !q->goals && ck_nu_rb_premises(q,0,'c',letter,start) && ck_la_take(s,"\\implies") && ck_nu_rb_formula(q,letter,start);
+    do {
+        int before=q->bounds;
+        if (ck_nu_or_whole(*s,1)) {
+            int premises=q->bounds-q->goals;
+            if (!ck_la_take(s,"(") || !ck_nu_rb_formula(q,letter,start) || !ck_la_take(s,")")) return 0;
+            /* Le ipotesi scritte in un gruppo valgono solo per quel gruppo. */
+            if (q->bounds-q->goals!=premises && ck_nu_rb_ahead(s->at,"\\land")) return 0;
+        } else {
+            if (!letter || !ck_nu_rb_chain(q,'g',letter,start)) return 0;
+            q->goals+=q->bounds-before;
+        }
+    } while (ck_la_take(s,"\\land"));
+    return 1;
+}
+
+/* Il controesempio. */
+
+/* 1 se il confronto r è vero con la lettera uguale a index, 0 se è falso, -1 se
+ * non si sa. */
+static int ck_nu_rb_truth(CkNuBounds *q,int r,int index) {
+    int ok,op=q->bound[r].op;
+    q->symbols=0;
+    CkRat v=ck_nu_rb_difference(q,r,1,index,&ok);
+    int sign=ok?ck_nu_rb_numeric_sign(q,v.num)*ck_nu_rb_numeric_sign(q,v.den):0;
+    if (!ok || (v.num.count && !sign)) return -1;
+    return op=='='?!sign:op=='>'?sign>0:sign>=0;
+}
+/* La successione, tra quelle che crescono, a cui il confronto r dà il termine
+ * successivo; *side è il lato con il valore. */
+static int ck_nu_rb_next_term(const CkNuBounds *q,int r,int *side) {
+    const CkNuCompare *e=q->bound+r;
+    if (e->kind!='k' || e->op=='>') return -1;
+    for (int i=0;i<2;i++) {
+        int name=ck_nu_rb_alone(q,e->side[i],e->end[i],e->letter,1);
+        if (name>=0 && q->defined[name]) { *side=1-i;return name; }
+    }
+    return -1;
+}
+/* Vero se l'ipotesi r vale per ogni indice. */
+static int ck_nu_rb_forever(CkNuBounds *q,int r) {
+    const CkNuCompare *e=q->bound+r;
+    int side,ok,name=ck_nu_rb_next_term(q,r,&side);
+    q->symbols=0;
+    if (name>=0) {
+        /* x_{k+1} per k+1 \ge limit è per definizione l'altro lato, che deve
+         * essere un'espressione definita nei termini fino a k: anche quelli delle
+         * altre successioni, qualunque siano. */
+        int defined[CK_NU_RB_NAMES];
+        CkNuBinder frame={e->letter,0,0,NULL};
+        if (e->start>=q->limit) return 0;
+        for (int k=e->start;k+1<q->limit;k++) if (ck_nu_rb_truth(q,r,k)!=1) return 0;
+        memcpy(defined,q->defined,sizeof defined);
+        for (int i=0;i<q->names;i++) q->defined[i]=1;
+        q->symbols=0;
+        (void)ck_nu_rb_value(q,e->side[side],e->end[side],&frame,0,&ok);
+        memcpy(q->defined,defined,sizeof defined);
+        for (int v=0;v<q->symbols && ok;v++) ok=q->symbol[v].kind!='x' || q->symbol[v].at<1;
+        return ok;
+    }
+    /* Con i numeri finché un termine scritto può entrarci; poi l'indice è
+     * N+limit+2 con N \ge base, ogni termine che compare è zero, e un polinomio
+     * in N e nelle potenze c^{N} con coefficienti non negativi non è negativo. */
+    for (int k=e->start;k<q->limit+2+q->base;k++) if (ck_nu_rb_truth(q,r,k)!=1) return 0;
+    q->symbols=0;
+    CkRat v=ck_nu_rb_difference(q,r,0,q->limit+2,&ok);
+    int positive=0;
+    if (!ok || !ck_poly_is_constant(v.den)) return 0;
+    if (e->op=='=') return !v.num.count;
+    for (int i=0;i<v.num.count;i++) {
+        int moves=0;
+        CkNum c;
+        if (ck_num_sign(v.num.term[i].coef)<0) return 0;
+        for (int x=0;x<CK_MAX_VARS;x++) if (v.num.term[i].e[x]) {
+            const CkNuSymbol *a=q->symbol+x;
+            if (a->kind=='n') moves=1;
+            else if (a->kind!='e' && !(a->kind=='p' && ck_rat_number(a->key,&c) && ck_num_sign(c)>0)) return 0;
+        }
+        positive|=!moves;
+    }
+    return e->op!='>' || positive;
+}
+static int ck_nu_rb_refuted(CkNuBounds *q) {
+    int limit=-1,goal,index,side;
+    for (int i=0;i<q->names;i++) {
+        CkNuTold *e=q->told+i;
+        int count=1;
+        q->defined[i]=e->kind=='s' && ck_word("grows");
+        if (e->kind=='r'?!ck_word("letter"):(!q->defined[i] && !ck_word("terms")) || !ck_tr_int(&count,0,CK_NU_RB_RUN)) return 0;
+        for (int k=0;k<count;k++) { CkNum v=ck_ws_read_rational();if (e->kind=='r') q->letter[i]=v; else q->term[i][k]=v; }
+        if (!ck_tr_line() || ck_status!=CK_ACCEPTED || (e->kind=='s' && limit>=0 && limit!=e->start+count)) return 0;
+        if (e->kind=='s') limit=e->start+count;
+    }
+    if (!ck_word("fails") || !ck_tr_int(&goal,0,q->goals-1) || !ck_tr_int(&index,q->base,CK_NU_RB_RUN) || !ck_tr_line()) return 0;
+    q->limit=limit<0?0:limit;q->numeric=1;q->parts=1;
+    /* Una successione che cresce ha una sola ricorrenza. */
+    for (int i=0;i<q->names;i++) if (q->defined[i]) {
+        int laws=0;
+        for (int r=0;r<q->settled;r++) laws+=ck_nu_rb_next_term(q,r,&side)==i;
+        if (laws!=1) return 0;
+    }
+    for (int r=0;r<q->settled;r++) {
+        int kind=q->bound[r].kind;
+        if (kind=='c'?ck_nu_rb_truth(q,r,0)!=1:kind=='m'?ck_nu_rb_truth(q,r,index)!=1:kind=='k' && !ck_nu_rb_forever(q,r)) return 0;
+    }
+    return ck_nu_rb_truth(q,q->settled-q->goals+goal,index)==0;
+}
+
+/* Legge l'affermazione text, che vale per ogni indice da base in poi. */
+static int ck_nu_rb_claim(CkNuBounds *q,const char *text) {
+    CkLaSource s=q->now.scan;
+    int swap,op;
+    s.at=ck_nu_rb_stop(text);
+    const char *to=s.at;
+    if (!(op=ck_nu_rb_relation(&s,&swap)) || swap) return 0;
+    return ck_nu_rb_add(q,text,to,s.at,s.at+strlen(s.at),op,'q',q->index,q->base);
+}
+static int ck_nu_rb_proved(CkNuBounds *q,char **claim) {
+    int count,ok=1;
+    if (!ck_word("parts") || !ck_tr_int(&q->parts,1,60) || !ck_tr_line() || !ck_word("quantities") || !ck_tr_int(&count,0,CK_NU_RB_TEXTS) || !ck_tr_line()) return 0;
+    for (;q->texts<count;q->texts++) if (!(q->text[q->texts]=ck_ls_named_text(q->now.scan.work,"quantity",0))) return 0;
+    q->mark=ck_used;
+    /* Ogni confronto dell'enunciato deve essere della notazione, anche se la
+     * dimostrazione non lo usa. */
+    for (int r=0;r<q->settled;r++) { ck_nu_rb_move(q,0,0,0,0);(void)ck_nu_rb_compare(q,r,0,&ok);if (ck_status!=CK_ACCEPTED) return 0; }
+    if (!ck_word("descend") || !ck_tr_int(&q->falls,0,1) || !ck_tr_line() || (q->falls && !q->gated)) return 0;
+    if (q->falls) {
+        ck_nu_rb_move(q,0,1,1,0);
+        for (int r=0;r<q->settled;r++) if (q->bound[r].kind=='m' && !ck_nu_rb_confirm(q,r,0)) return 0;
+    }
+    if (!ck_word("claims") || !ck_tr_int(&count,0,CK_NU_RB_CLAIMS) || !ck_tr_line()) return 0;
+    for (;q->known<count;q->known++) {
+        if (!(claim[q->known]=ck_ls_named_text(q->now.scan.work,"claim",0)) || !ck_nu_rb_claim(q,claim[q->known]) || !ck_nu_rb_induct(q,q->bounds-1,q->bounds)) return 0;
+    }
+    return ck_nu_rb_induct(q,q->settled-q->goals,q->settled);
+}
+static CkAnswer ck_recursive_bound(const char **text,const char **why,long long steps,const CkExpected *expected) {
+    ck_begin(*text,steps);
+    CkLaWork work={(unsigned long long)ck_eval_limit,CK_ARENA_BYTES};
+    CkNuBounds *q=calloc(1,sizeof *q);
+    char *source=NULL,*answer=NULL,*plain=NULL,*claim[CK_NU_RB_CLAIMS]={0};
+    int route=0;
+    if (!q) { ck_unsupported("insufficient memory for the recursive bounds");goto done; }
+    q->now.scan.work=&work;
+    if (ck_word("certificate") && ck_word("recursive-bound") && ck_tr_line() && ck_word("version") && ck_word("1") && ck_tr_line() &&
+        (source=ck_la_source_text(&work)) && (answer=ck_ls_named_text(&work,"answer",0)) && ck_word("route"))
+        route=ck_word("proof")?'p':ck_word("fails")?'f':0;
+    if (!route || !ck_tr_line() || strcmp(answer,route=='p'?"true":"false")) { ck_reject("the certificate of the bound is malformed");goto done; }
+    ck_expect_theorem(expected,source,answer);
+    /* \left e \right non cambiano il significato. */
+    if (!(plain=ck_la_alloc(&work,strlen(source)+1,1))) goto done;
+    char *to=plain;
+    for (const char *p=source;*p;) {
+        int skip=ck_la_command_at(p,"\\left")?5:ck_la_command_at(p,"\\right")?6:0;
+        if (skip) p+=skip;else *to++=*p++;
+    }
+    *to=0;
+    if (strchr(plain,'%') || ck_nu_ambiguous(q->now.scan,plain)) { ck_unsupported("a power, a mixed number or a comment is ambiguous");goto done; }
+    q->now.scan.at=plain;
+    int read=ck_nu_rb_formula(q,0,0);
+    ck_la_space(&q->now.scan);
+    if (!read || *q->now.scan.at || !q->goals || !q->index) { ck_unsupported("the statement is outside the notation of the recursive bounds");goto done; }
+    q->settled=q->bounds;
+    if (!(route=='p'?ck_nu_rb_proved(q,claim):ck_nu_rb_refuted(q))) ck_reject(route=='p'?"a step of the induction is not justified":"the numbers do not refute the statement");
+    else if (!ck_word("end") || !ck_tr_line()) ck_reject("the certificate of the bound is malformed");
+done:
+    if (q) for (int i=0;i<q->texts;i++) free(q->text[i]);
+    for (int i=0;i<CK_NU_RB_CLAIMS;i++) free(claim[i]);
+    free(q);free(source);free(answer);free(plain);
+    *text=ck_cursor;
+    *why=ck_reason;
+    CkAnswer status=ck_status;
+    ck_finish();
+    return status;
+}
+/* =============================================================================
  * 322. ASSIOMI DEGLI APERTI SU CLASSI DI CARDINALITÀ
  * =============================================================================
  *
@@ -187710,6 +188770,9 @@ static CkAnswer ck_check_request(const char **text,const char **why,long long st
     static const char graph_header[]="certificate finite-graph";
     if (!strncmp(start,graph_header,sizeof graph_header-1) && isspace((unsigned char)start[sizeof graph_header-1]))
         return ck_finite_graph(text,why,steps,expected);
+    static const char bound_header[]="certificate recursive-bound";
+    if (!strncmp(start,bound_header,sizeof bound_header-1) && isspace((unsigned char)start[sizeof bound_header-1]))
+        return ck_recursive_bound(text,why,steps,expected);
     static const char order_header[]="certificate method-order";
     if (!strncmp(start,order_header,sizeof order_header-1) && isspace((unsigned char)start[sizeof order_header-1]))
         return ck_method_order(text,why,steps,expected);

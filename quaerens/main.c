@@ -1329,6 +1329,7 @@
  *  451. Successioni definite passo per passo, con cifre certificate.
  *  452. L'errore di una formula per ogni funzione, con il nucleo di Peano.
  *  453. L'ordine di un metodo per ogni funzione, con gli sviluppi di Taylor.
+ *  454. Le maggiorazioni ricorsive: stime per induzione sul passo.
  *  322. Assiomi di una topologia per classi di cardinalità.
  *  323. Eliminazione polinomiale con vincoli di segno.
  *  324. Relazioni fra palle aperte in spazi metrici.
@@ -268627,6 +268628,1945 @@ done:
 }
 
 /* =============================================================================
+ * 454. LE MAGGIORAZIONI RICORSIVE: STIME PER INDUZIONE SUL PASSO
+ * =============================================================================
+ *
+ * A che serve. Un metodo a passi porta l'errore da un passo al successivo: si sa
+ * che |e_{n+1}| \le (1+hK)|e_{n}| + Mh^{2} e si vuole una stima di e_{n}, come
+ * |e_{n}| \le \frac{Mh}{K}(e^{nhK}-1). Così si passa dall'errore di un passo a
+ * quello dell'intero cammino, si limita la crescita degli elementi in
+ * un'eliminazione, si contano gli arrotondamenti di un prodotto.
+ *
+ * L'idea. Una stima F(n) vale per induzione se vale all'inizio e se il passo la
+ * conserva: e_{n+1} \le a e_{n} + b \le a F(n) + b \le F(n+1). Tutto si riduce a
+ * disuguaglianze tra poche quantità: le lettere, l'indice, i valori delle
+ * successioni in n e n+1, le potenze A^{n}, le esponenziali, le somme e i
+ * prodotti fino a n-1. Di ognuna si sa come cambia quando n cresce di uno.
+ *
+ * Una disuguaglianza T \ge 0 si prova scrivendo
+ *
+ *   T = \sum_{j} c_{j} g_{j1} g_{j2} ...,   c_{j} \ge 0,
+ *
+ * con fattori g già noti non negativi: le ipotesi, la stima al passo n, i fatti
+ * |x| \ge \pm x e e^{x} \ge 1+x. È un'identità tra polinomi, facile da
+ * ricontrollare; i pesi c li trova il simplesso esatto (18p-260a), con una riga
+ * per monomio.
+ *
+ * Quando la stima chiesta non si conserva da sola, il motore prova prima
+ * affermazioni intermedie, ricavate dalla forma dell'enunciato: il segno delle
+ * potenze e delle somme, A^{n} \le e^{n(A-1)}, la soluzione della ricorrenza con
+ * il segno di uguale, che è la stima migliore possibile.
+ *
+ * Il falso si smentisce con dei numeri: valori delle lettere e i primi termini
+ * delle successioni, presi il più grandi che le ipotesi permettono.
+ *
+ * Certificato: recursive-bound. Contiene le affermazioni intermedie e i pesi, o i
+ * numeri che smentiscono. Il verificatore rilegge l'enunciato e le affermazioni
+ * con il suo lettore e rifà ogni identità.
+ *
+ * Che cosa resta fuori: somme il cui termine dipende anche da n, stime che
+ * dipendono da due indici insieme.
+ */
+enum { NU_RB_NAMES=16, NU_RB_DIVISORS=10, NU_RB_RELATIONS=40, NU_RB_CLAIMS=14, NU_RB_SHIFTS=4, NU_RB_ITEMS=120, NU_RB_COLUMNS=1600, NU_RB_ROWS=240, NU_RB_WIDE=600,
+    NU_RB_EXPONENTS=12, NU_RB_QUANTITIES=80, NU_RB_SPAN=60, NU_RB_RUN=24, NU_RB_AFTER=6, NU_RB_TRIALS=2500, NU_RB_WORK=60000000 };
+
+/* Un valore: num diviso per il prodotto dei divisori, che sono tutti positivi,
+ * ognuno elevato a e[i]. */
+typedef struct { QpPoly num; int e[NU_RB_DIVISORS]; } NuRbValue;
+/* Una quantità che nei polinomi è un'indeterminata; il posto è il suo numero.
+ *   'n' l'indice N;                  'r' la lettera name;
+ *   'x' il termine N+at, o at se fixed, della successione name;
+ *   'a' |key|;                       'p' key^{N};
+ *   't' key^{at^{N}};                'e' e^{key/at};
+ *   's' la somma e 'u' il prodotto di key(k) per k da at a N-1. */
+typedef struct { int kind, name, at, fixed; NuRbValue key; } NuRbAtom;
+/* Un nome dichiarato: 'r' un numero reale, 's' una successione con il primo indice
+ * start. sign: un'ipotesi scritta come 0 \le x, o x > 0, dice che non è mai
+ * negativo. from e to: dove è scritto. */
+typedef struct { int code, kind, start, sign; const char *from, *to; } NuRbName;
+/* Un confronto right - left > 0 (op '<'), \ge 0 ('l') o = 0 ('='); un lato NULL
+ * vale zero. kind: 'c' una condizione sulle lettere, 'm' una condizione
+ * sull'indice dell'enunciato, 'k' un'ipotesi per ogni indice letter da start in
+ * poi, 'g' una tesi, 'q' un'affermazione intermedia, 'x' una che non è riuscita.
+ * bars: left è |X| da solo. rank: il numero d'ordine di un'affermazione provata,
+ * -1 finché non lo è. */
+typedef struct { const char *left, *right; int op, kind, letter, start, bars, rank; } NuRbRelation;
+/* Le lettere legate che si vedono: code vale at (fixed) o N+at. */
+typedef struct NuRbFrame { int code, fixed, at; const struct NuRbFrame *outer; } NuRbFrame;
+/* Un divisore p > 0. token dice quale fatto lo assicura, e quel fatto vale p
+ * per scale. Il fatto è la relazione from letta in shift, con l'indice che è un
+ * numero se fixed; from = -1 se p è positivo per la sua forma, -2 se lo dicono i
+ * numeri di un controesempio. */
+typedef struct { QpPoly p; Frac scale; int from, shift, fixed; char token[32]; } NuRbDivisor;
+/* Un fatto p \ge 0 (> 0 se strict, = 0 se equal), con i divisori e già tolti. */
+typedef struct { QpPoly p; int e[NU_RB_DIVISORS], strict, equal; char token[32]; } NuRbItem;
+/* Una colonna del simplesso: il prodotto dei fatti item, -1 se manca, delle
+ * lettere non negative con gli esponenti by e dei divisori nei bit di over. */
+typedef struct { QpPoly p; int strict, equal, live, item[2], over; unsigned char by[QP_VARS]; } NuRbColumn;
+/* I numeri di un controesempio: le lettere, e i termini delle successioni con
+ * indice sotto limit. Dopo, una successione vale zero o, con defined, quello che
+ * un'ipotesi le assegna. */
+typedef struct { Frac letter[NU_RB_NAMES], term[NU_RB_NAMES][NU_RB_RUN+NU_RB_AFTER]; int limit, chosen, defined[NU_RB_NAMES]; } NuRbNumbers;
+/* Dove si prova: con l'indice che è un numero (fixed), at; oppure in N+at. Si
+ * possono usare le condizioni sull'indice da allowed in poi, e le tesi da first
+ * a last negli indici prima di at (assume). */
+typedef struct { int fixed, at, allowed, first, last, assume; } NuRbPlace;
+
+typedef struct {
+    TpInput in;
+    NuRbName name[NU_RB_NAMES]; int names;
+    /* Le relazioni: prima le settled dell'enunciato, con le tesi per ultime. */
+    NuRbRelation relation[NU_RB_RELATIONS]; int relations, goals, settled;
+    NuRbAtom atom[QP_VARS]; int atoms;
+    NuRbDivisor divisor[NU_RB_DIVISORS]; int divisors;
+    /* I valori già calcolati, per relazione, indice numerico o no e posto. */
+    NuRbValue value[NU_RB_RELATIONS][2][NU_RB_SHIFTS]; char state[NU_RB_RELATIONS][2][NU_RB_SHIFTS];
+    /* Gli esponenti delle esponenziali incontrate, con l'indice che è un numero
+     * (1) o no (0). */
+    NuRbValue exponent[2][NU_RB_EXPONENTS]; int exponents[2];
+    char *quantity[NU_RB_QUANTITIES]; int quantities;
+    /* Le affermazioni provate, nell'ordine, con le loro prove e la relazione. */
+    char *claim[NU_RB_CLAIMS], *proof[NU_RB_CLAIMS], *tale[NU_RB_CLAIMS]; int claims;
+    /* Le identità dell'ultima prova, da raccontare. */
+    TrText story;
+    NuRbItem item[NU_RB_ITEMS]; int items;
+    NuRbColumn column[NU_RB_COLUMNS]; int columns;
+    unsigned char row[NU_RB_ROWS][QP_VARS]; int rows;
+    const NuRbFrame *frame;
+    const NuRbNumbers *numbers;
+    /* Divisori positivi per cui conviene moltiplicare il bersaglio. */
+    int raised;
+    /* dry: si guarda solo la forma. grown: l'esponente di un'esponenziale ha
+     * un denominatore nuovo e tutto va riletto. index: la lettera
+     * dell'enunciato, da base in poi. fixed: gli indici sono numeri. low: il
+     * minimo della lettera che non è un numero: base, o il primo indice di una
+     * somma mentre se ne legge il termine (inside). falling: ogni condizione
+     * sull'indice, vera in n+1, è vera in n. touched: 1 se si è letta una
+     * lettera legata, 2 se è l'indice dell'enunciato. pairs: si provano i
+     * prodotti di due fatti, e con 2 anche moltiplicati per i divisori del
+     * bersaglio; cubic: anche il polinomio di Taylor di grado tre. */
+    int dry, bad, grown, bars, depth, index, base, fixed, low, inside, falling, busy, pairs, cubic, touched;
+    const char *why;
+} NuRb;
+
+/* Un conto con numeri o esponenti troppo grandi vale solo per il tentativo in
+ * corso: si dimentica il motivo, e chi ha chiesto il conto rinuncia. */
+static int nu_rb_spoiled(void) {
+    int spoiled=failure!=NULL;
+    failure=NULL;
+    return spoiled;
+}
+static NuRbValue nu_rb_poly(QpPoly p) { return (NuRbValue){.num=p}; }
+static NuRbValue nu_rb_number(Frac v) { return nu_rb_poly(qp_constant(v)); }
+static NuRbValue nu_rb_integer(long long n) { return nu_rb_number(frac_int(n)); }
+static NuRbValue nu_rb_wrong(NuRb *q,const char *why) {
+    q->bad=1;
+    if (why && !q->why) q->why=why;
+    return nu_rb_integer(0);
+}
+static int nu_rb_constant(QpPoly p,Frac *v) {
+    *v=p.count?p.t[0].c:frac_int(0);
+    return !p.count || (p.count==1 && !qp_degree(p.t[0].e));
+}
+/* Vero se v è un numero, che va in *out. */
+static int nu_rb_is_number(NuRbValue v,Frac *out) {
+    for (int i=0;i<NU_RB_DIVISORS;i++) if (v.e[i]) return 0;
+    return nu_rb_constant(v.num,out);
+}
+
+/* 454a. IL CALCOLO. */
+
+/* p con le potenze delle quantità |x| ridotte: |x|^{2} = x^{2} si scrive con la
+ * prima se x è un'indeterminata, con la seconda se è un polinomio. */
+static QpPoly nu_rb_normal(const NuRb *q,QpPoly p) {
+    for (int turn=0,again=1;again && turn<4;turn++) {
+        again=0;
+        for (int a=q->atoms-1;a>=0;a--) if (q->atom[a].kind=='a') {
+            QpPoly key=q->atom[a].key.num,r=qp_zero();
+            int single=key.count==1,from=a;
+            if (single) for (int v=0;v<QP_VARS;v++) if (key.t[0].e[v]) from=v;
+            int high=qp_uses(p,from)?qp_degree_in(p,from):0;
+            if (high<2) continue;
+            again=1;
+            for (int k=0;k<=high;k++) {
+                QpPoly part=qp_coefficient(p,from,k);
+                if (part.count) r=qp_add(r,qp_mul(qp_mul(part,k&1?qp_variable(from):qp_constant(frac_int(1))),single?qp_pow(qp_variable(a),k-(k&1)):qp_pow(key,k-(k&1))));
+            }
+            p=r;
+        }
+    }
+    return p;
+}
+/* Semplifica v per i divisori che dividono il numeratore. */
+static NuRbValue nu_rb_tidy(const NuRb *q,NuRbValue v) {
+    for (int i=0;i<NU_RB_DIVISORS;i++) {
+        QpPoly left;
+        if (!v.num.count) v.e[i]=0;
+        while (v.e[i] && qp_divide(v.num,q->divisor[i].p,&left)) { v.num=left;v.e[i]--; }
+    }
+    return v;
+}
+static NuRbValue nu_rb_plus(const NuRb *q,NuRbValue a,NuRbValue b,int minus) {
+    NuRbValue r={qp_zero(),{0}};
+    if (q->dry) return a;
+    for (int i=0;i<NU_RB_DIVISORS;i++) {
+        r.e[i]=a.e[i]>b.e[i]?a.e[i]:b.e[i];
+        if (r.e[i]>a.e[i]) a.num=qp_mul(a.num,qp_pow(q->divisor[i].p,r.e[i]-a.e[i]));
+        if (r.e[i]>b.e[i]) b.num=qp_mul(b.num,qp_pow(q->divisor[i].p,r.e[i]-b.e[i]));
+    }
+    r.num=nu_rb_normal(q,minus?qp_sub(a.num,b.num):qp_add(a.num,b.num));
+    return nu_rb_tidy(q,r);
+}
+static NuRbValue nu_rb_times(const NuRb *q,NuRbValue a,NuRbValue b) {
+    if (q->dry) return a;
+    a.num=nu_rb_normal(q,qp_mul(a.num,b.num));
+    for (int i=0;i<NU_RB_DIVISORS;i++) a.e[i]+=b.e[i];
+    return nu_rb_tidy(q,a);
+}
+static NuRbValue nu_rb_raise(const NuRb *q,NuRbValue a,int k) {
+    NuRbValue r=nu_rb_integer(1);
+    for (;k>0 && !failure && !qp_exhausted;k--) r=nu_rb_times(q,r,a);
+    return r;
+}
+static int nu_rb_same(NuRbValue a,NuRbValue b) { return !memcmp(a.e,b.e,sizeof a.e) && qp_equal(a.num,b.num); }
+/* L'indeterminata della quantità x; -1 se non c'è più posto. */
+static int nu_rb_atom(NuRb *q,NuRbAtom x) {
+    for (int i=0;i<q->atoms;i++) {
+        const NuRbAtom *a=q->atom+i;
+        if (a->kind==x.kind && a->name==x.name && a->fixed==x.fixed && (x.kind=='e' || a->at==x.at) && nu_rb_same(a->key,x.key)) return i;
+    }
+    if (q->atoms==QP_VARS) { (void)nu_rb_wrong(q,"the statement needs too many different quantities");return -1; }
+    q->atom[q->atoms]=x;
+    return q->atoms++;
+}
+static NuRbValue nu_rb_of_atom(NuRb *q,NuRbAtom x) {
+    int v=nu_rb_atom(q,x);
+    return v<0?nu_rb_integer(0):nu_rb_poly(qp_variable(v));
+}
+/* Un intervallo che contiene e^{x}, con estremi razionali dal denominatore
+ * 2^{96}: la serie fino a un termine piccolo, e per il resto la serie geometrica
+ * di ragione minore di un mezzo. Con |x| grande si eleva e^{x/2^{k}}. */
+static int nu_rb_exponential_ends(Frac x,Frac *lo,Frac *hi) {
+    Frac size=las_abs_fraction(x),half=frac_div(frac_int(1),frac_int(2)),grid=frac_int(1);
+    int halved=0;
+    if (frac_cmp(size,frac_int(60))>0) return 0;
+    while (frac_cmp(size,half)>0) { size=frac_mul(size,half);halved++; }
+    for (int i=0;i<96;i++) grid=frac_mul(grid,frac_int(2));
+    Frac sum=frac_int(1),term=sum,step=frac_div(frac_int(1),grid);
+    for (int k=1;k<40;k++) { term=frac_div(frac_mul(term,size),frac_int(k));sum=frac_add(sum,term); }
+    /* Il resto è minore di term, e tutto si arrotonda verso l'esterno. */
+    Frac low=frac_div(frac_floor_exact(frac_mul(sum,grid)),grid),high=frac_add(frac_div(frac_floor_exact(frac_mul(frac_add(sum,term),grid)),grid),step);
+    for (;halved;halved--) {
+        low=frac_div(frac_floor_exact(frac_mul(frac_mul(low,low),grid)),grid);
+        high=frac_add(frac_div(frac_floor_exact(frac_mul(frac_mul(high,high),grid)),grid),step);
+    }
+    *lo=low;*hi=high;
+    if (frac_sign(x)<0) { *lo=frac_div(frac_int(1),high);*hi=frac_div(frac_int(1),low); }
+    return !failure;
+}
+/* Il segno di p quando le indeterminate sono esponenziali di numeri; 2 se non si
+ * sa. */
+static int nu_rb_sign(const NuRb *q,QpPoly p) {
+    Frac low=frac_int(0),high=low,v;
+    if (nu_rb_constant(p,&v)) return frac_sign(v);
+    for (int i=0;i<p.count;i++) {
+        Frac a=p.t[i].c,b=a;
+        for (int x=0;x<QP_VARS;x++) if (p.t[i].e[x]) {
+            Frac lo,hi,key;
+            if (x>=q->atoms || q->atom[x].kind!='e' || !nu_rb_constant(q->atom[x].key.num,&key) || !nu_rb_exponential_ends(key,&lo,&hi)) return 2;
+            for (int k=0;k<p.t[i].e[x];k++) { a=frac_mul(a,frac_sign(a)>0?lo:hi);b=frac_mul(b,frac_sign(b)>0?hi:lo); }
+        }
+        low=frac_add(low,a);high=frac_add(high,b);
+    }
+    return failure?2:frac_sign(low)>0?1:frac_sign(high)<0?-1:2;
+}
+
+/* 454b. LA SCRITTURA. Le affermazioni intermedie e le quantità del certificato
+ * si scrivono come nell'enunciato, e il verificatore le legge così. */
+
+static int nu_rb_write(const NuRb *q,TrText *out,QpPoly p,const char *index);
+/* Un valore: il numeratore, sopra i divisori se ce ne sono. */
+static int nu_rb_write_value(const NuRb *q,TrText *out,NuRbValue v,const char *index) {
+    int over=0,ok;
+    for (int i=0;i<NU_RB_DIVISORS;i++) over|=v.e[i];
+    if (!over) return nu_rb_write(q,out,v.num,index);
+    tr_text_add(out,"\\frac{");
+    ok=nu_rb_write(q,out,v.num,index);
+    tr_text_add(out,"}{");
+    for (int i=0;i<NU_RB_DIVISORS;i++) if (v.e[i]) {
+        tr_text_add(out,"(");
+        ok&=nu_rb_write(q,out,q->divisor[i].p,index);
+        tr_text_add(out,v.e[i]>1?")^{%d}":")",v.e[i]);
+    }
+    tr_text_add(out,"}");
+    return ok && !out->broken;
+}
+static void nu_rb_write_name(const NuRb *q,TrText *out,int name) { tr_text_add(out,"%.*s",(int)(q->name[name].to-q->name[name].from),q->name[name].from); }
+/* La quantità v elevata a k; index è il nome dell'indice. */
+static int nu_rb_write_atom(const NuRb *q,TrText *out,int v,int k,const char *index) {
+    const NuRbAtom *a=q->atom+v;
+    int ok=1,single=a->key.num.count==1 && qp_degree(a->key.num.t[0].e)<=1 && !strchr("eput",a->kind);
+    if (a->kind=='n') tr_text_add(out,"%s",index);
+    else if (a->kind=='r') nu_rb_write_name(q,out,a->name);
+    else if (a->kind=='x') {
+        nu_rb_write_name(q,out,a->name);
+        if (a->fixed) tr_text_add(out,"_{%d}",a->at);
+        else if (a->at) tr_text_add(out,"_{%s%+d}",index,a->at);
+        else tr_text_add(out,"_{%s}",index);
+    } else if (a->kind=='a') { tr_text_add(out,"|");ok=nu_rb_write_value(q,out,a->key,index);tr_text_add(out,"|"); }
+    else if (a->kind=='e') {
+        NuRbValue x=a->key;
+        x.num=qp_scale(x.num,frac_div(frac_int(k),frac_int(a->at)));
+        tr_text_add(out,"e^{");ok=nu_rb_write_value(q,out,x,index);tr_text_add(out,"}");
+        return ok && !out->broken;
+    } else if (a->kind=='p' || a->kind=='t') {
+        /* Una lettera da sola non ha bisogno di parentesi. */
+        Frac c;
+        const char *open=nu_rb_constant(a->key.num,&c) || (single && frac_same(a->key.num.t[0].c,frac_int(1)))?"":"(";
+        tr_text_add(out,"%s",open);
+        ok=nu_rb_write_value(q,out,a->key,index);
+        tr_text_add(out,*open?")^{":"^{");
+        if (k>1) tr_text_add(out,a->kind=='t'?"%d\\cdot ":"%d",k);
+        if (a->kind=='t') tr_text_add(out,"%d^{%s}}",a->at,index);
+        else tr_text_add(out,"%s}",index);
+        return ok && !out->broken;
+    } else {
+        /* La lettera della somma: una che l'enunciato non usa. */
+        const char *bound="k";
+        for (const char *c="kjilm";*c;c++) {
+            static char letter[2];
+            int used=*index==*c;
+            for (int i=0;i<q->names;i++) used|=(q->name[i].code&1023)==*c;
+            if (!used) { letter[0]=*c;bound=letter;break; }
+        }
+        tr_text_add(out,a->kind=='s'?"(\\sum_{%s=%d}^{%s-1} (":"(\\prod_{%s=%d}^{%s-1} (",bound,a->at,index);
+        ok=nu_rb_write_value(q,out,a->key,bound);
+        tr_text_add(out,"))");
+    }
+    if (k>1) tr_text_add(out,"^{%d}",k);
+    return ok && !out->broken;
+}
+static int nu_rb_write(const NuRb *q,TrText *out,QpPoly p,const char *index) {
+    if (!p.count) tr_text_add(out,"0");
+    /* Il termine costante davanti, come 1+hK. */
+    for (int turn=0,first=1;turn<2;turn++) for (int i=0;i<p.count;i++) {
+        int degree=qp_degree(p.t[i].e),before,command=0;
+        if ((degree>0)!=turn) continue;
+        Frac c=p.t[i].c,size=las_abs_fraction(c);
+        before=!degree || !frac_same(size,frac_int(1));
+        tr_text_add(out,frac_sign(c)<0?"-":first?"":"+");
+        first=0;
+        if (before) nu_put_fraction(out,size);
+        for (int v=0;v<QP_VARS;v++) if (p.t[i].e[v]) {
+            TrText name={0};
+            if (!nu_rb_write_atom(q,&name,v,p.t[i].e[v],index)) { free(name.text);return 0; }
+            /* Un numero davanti a una potenza di un numero vuole il punto. */
+            if (before && isdigit((unsigned char)*name.text)) tr_text_add(out,"\\cdot ");
+            else if (command && isalpha((unsigned char)*name.text)) tr_text_add(out," ");
+            tr_text_add(out,"%s",name.text);
+            size_t end=strlen(name.text);
+            command=*name.text=='\\' && isalpha((unsigned char)name.text[end-1]);
+            before=1;
+            free(name.text);
+        }
+    }
+    return !out->broken;
+}
+/* Il nome dell'indice dell'enunciato. */
+static void nu_rb_index_name(const NuRb *q,char *out,size_t size) {
+    int code=q->index&1023;
+    if (code>=256) snprintf(out,size,"%s ",nu_greek[code-256]);
+    else snprintf(out,size,"%c",code?code:'n');
+}
+/* Il posto della quantità v nella tabella del certificato; -1 se è piena. */
+static int nu_rb_quantity(NuRb *q,NuRbValue v) {
+    TrText t={0};
+    char index[24];
+    nu_rb_index_name(q,index,sizeof index);
+    if (!nu_rb_write_value(q,&t,v,index) || !t.text) { free(t.text);return -1; }
+    for (int i=0;i<q->quantities;i++) if (!strcmp(q->quantity[i],t.text)) { free(t.text);return i; }
+    if (q->quantities==NU_RB_QUANTITIES) { free(t.text);return -1; }
+    q->quantity[q->quantities]=t.text;
+    return q->quantities++;
+}
+
+/* 454c. LE ESPRESSIONI. */
+
+static NuRbValue nu_rb_sum(NuRb *q);
+static NuRbValue nu_rb_product(NuRb *q);
+static int nu_rb_claim(NuRb *q,NuRbValue left,NuRbValue right,int op);
+/* right - left per la relazione r: con l'indice uguale a base+s se fixed, a N+s
+ * se no. Ritorna 0 se non si può calcolare. */
+static int nu_rb_gap(NuRb *q,int r,int fixed,int s,NuRbValue *out) {
+    const NuRbRelation *e=q->relation+r;
+    if (s<-1 || s+1>=NU_RB_SHIFTS) return 0;
+    char *state=&q->state[r][fixed][s+1];
+    if (!*state) {
+        NuRbFrame frame={e->letter,fixed,fixed?q->base+s:s,NULL};
+        const NuRbFrame *before=q->frame;
+        TpInput in=q->in;
+        const char *why=q->why;
+        int was=q->fixed,bars=q->bars,bad=q->bad,low=q->low,inside=q->inside;
+        *state=3;
+        q->fixed=fixed;q->frame=e->letter?&frame:NULL;q->bars=q->bad=q->inside=0;q->low=q->base;
+        NuRbValue sides[2]={nu_rb_integer(0),nu_rb_integer(0)};
+        for (int i=0;i<2;i++) if (i?e->right:e->left) { q->in.at=i?e->right:e->left;sides[i]=nu_rb_sum(q); }
+        NuRbValue v=nu_rb_plus(q,sides[1],sides[0],1);
+        *state=(char)(nu_rb_spoiled() || q->bad || qp_exhausted?2:1);
+        q->value[r][fixed][s+1]=v;
+        q->in=in;q->frame=before;q->fixed=was;q->bars=bars;q->bad=bad;q->low=low;q->inside=inside;
+        if (e->kind!='g' && e->kind!='q') q->why=why;
+    }
+    *out=q->value[r][fixed][s+1];
+    return *state==1;
+}
+/* Vero se la relazione r vale nel posto s: base+s se gli indici sono numeri, N+s
+ * se no. Nel termine di una somma N è la lettera della somma, e di lei le
+ * condizioni sull'indice dell'enunciato non dicono niente. */
+static int nu_rb_usable(const NuRb *q,int r,int s) {
+    const NuRbRelation *e=q->relation+r;
+    int first=(q->fixed?q->base:q->low)+s;
+    if (e->kind=='c') return !s;
+    return e->kind=='k'?first>=e->start:e->kind=='m'?s>=0 && !q->inside:first>=q->base;
+}
+static int nu_rb_proportional(QpPoly a,QpPoly b,Frac *scale) {
+    if (!a.count || a.count!=b.count) return 0;
+    *scale=frac_div(a.t[0].c,b.t[0].c);
+    return qp_equal(a,qp_scale(b,*scale));
+}
+/* Cerca un fatto che dica p > 0 o -p > 0; se non c'è prova ad affermarlo. */
+static int nu_rb_positive(NuRb *q,QpPoly p,NuRbDivisor *out) {
+    int form=p.count==1;
+    for (int v=0;v<QP_VARS && form;v++) if (p.t[0].e[v]) {
+        Frac c;
+        form=q->atom[v].kind=='e' || (q->atom[v].kind=='p' && nu_rb_constant(q->atom[v].key.num,&c));
+    }
+    *out=(NuRbDivisor){.p=p,.scale=frac_int(1),.from=-1};
+    if (form) {
+        int i=nu_rb_quantity(q,nu_rb_poly(p));
+        snprintf(out->token,sizeof out->token,"p %d",i);
+        return i>=0;
+    }
+    for (int turn=0;turn<2;turn++) {
+        for (int r=0;r<q->relations;r++) for (int s=-1;s+1<NU_RB_SHIFTS;s++) {
+            NuRbValue v;
+            const NuRbRelation *e=q->relation+r;
+            if (e->op!='<' || !strchr("cmkq",e->kind) || (e->kind=='q' && e->rank<0) || !nu_rb_usable(q,r,s) || q->state[r][q->fixed][s+1]==3 || !nu_rb_gap(q,r,q->fixed,s,&v)) continue;
+            int plain=1;
+            for (int i=0;i<NU_RB_DIVISORS;i++) plain&=!v.e[i];
+            if (!plain || !nu_rb_proportional(p,v.num,&out->scale)) continue;
+            if (frac_sign(out->scale)<0) { out->p=qp_scale(p,frac_int(-1));out->scale=frac_neg(out->scale); }
+            out->from=r;out->shift=s;out->fixed=q->fixed;
+            snprintf(out->token,sizeof out->token,e->kind=='q'?"c %d %d":"h %d %d",e->kind=='q'?e->rank:r,s);
+            return 1;
+        }
+        /* Un'affermazione intermedia, e poi si cerca di nuovo. */
+        if (turn || q->busy>1 || q->inside) break;
+        NuRbValue zero=nu_rb_integer(0),v=nu_rb_poly(p);
+        if (!nu_rb_claim(q,zero,v,'<') && !nu_rb_claim(q,v,zero,'<')) break;
+    }
+    return 0;
+}
+/* Il divisore proporzionale a p, e il numero per cui p lo moltiplica; -1 se non
+ * si sa che p non si annulla. */
+static int nu_rb_divisor(NuRb *q,QpPoly p,Frac *scale) {
+    for (int i=0;i<q->divisors;i++) {
+        const NuRbDivisor *d=q->divisor+i;
+        if ((d->from<0 || q->relation[d->from].kind=='c' || (d->fixed==q->fixed && nu_rb_usable(q,d->from,d->shift))) && nu_rb_proportional(p,d->p,scale)) return i;
+    }
+    NuRbDivisor d={.from=-2};
+    if (q->numbers) {
+        /* Con i numeri al posto delle lettere basta il segno. */
+        int sign=nu_rb_sign(q,p);
+        if (sign!=1 && sign!=-1) return -1;
+        d.p=qp_scale(p,frac_int(sign));
+    } else if (!nu_rb_positive(q,p,&d)) return -1;
+    if (q->divisors==NU_RB_DIVISORS) return -1;
+    q->divisor[q->divisors]=d;
+    (void)nu_rb_proportional(p,d.p,scale);
+    return q->divisors++;
+}
+/* a diviso per p^{k}. */
+static int nu_rb_split(NuRb *q,NuRbValue *a,QpPoly p,int k) {
+    Frac scale;
+    int i=nu_rb_divisor(q,p,&scale);
+    if (i<0) return 0;
+    a->e[i]+=k;
+    while (k--) a->num=qp_scale(a->num,frac_div(frac_int(1),scale));
+    return 1;
+}
+/* Il più grande k per cui v^{k} divide ogni termine di p. */
+static int nu_rb_common(QpPoly p,int v) {
+    int k=p.count?p.t[0].e[v]:0;
+    for (int i=1;i<p.count;i++) if (p.t[i].e[v]<k) k=p.t[i].e[v];
+    return k;
+}
+static NuRbValue nu_rb_over(NuRb *q,NuRbValue a,NuRbValue b) {
+    if (q->dry || q->bad) return a;
+    if (!b.num.count) return nu_rb_wrong(q,"a divisor is zero");
+    QpPoly rest=b.num;
+    for (int i=0;i<NU_RB_DIVISORS;i++) if (b.e[i]) a.num=qp_mul(a.num,qp_pow(q->divisor[i].p,b.e[i]));
+    int ok=1;
+    for (int v=0;v<QP_VARS && ok;v++) {
+        int k=nu_rb_common(rest,v);
+        if (k) { (void)qp_divide(rest,qp_pow(qp_variable(v),k),&rest);ok=nu_rb_split(q,&a,qp_variable(v),k); }
+    }
+    for (int i=0;i<q->divisors && ok;i++) {
+        QpPoly left;
+        while (qp_degree(q->divisor[i].p.t[0].e) && qp_divide(rest,q->divisor[i].p,&left)) { rest=left;a.e[i]++; }
+    }
+    Frac c;
+    if (ok && !nu_rb_constant(rest,&c)) { ok=nu_rb_split(q,&a,rest,1);c=frac_int(1); }
+    if (!ok) return nu_rb_wrong(q,"a divisor is not known to be different from zero");
+    a.num=nu_rb_normal(q,qp_scale(a.num,frac_div(frac_int(1),c)));
+    return nu_rb_tidy(q,a);
+}
+/* e^{x}: ogni termine dell'esponente ha la sua esponenziale, così la somma di due
+ * esponenti è un prodotto. */
+static NuRbValue nu_rb_exponential(NuRb *q,NuRbValue x) {
+    NuRbValue r=nu_rb_integer(1);
+    Frac v;
+    if (q->dry || q->bad || !x.num.count) return r;
+    if (q->numbers) return nu_rb_is_number(x,&v)?nu_rb_of_atom(q,(NuRbAtom){.kind='e',.at=1,.key=x}):nu_rb_wrong(q,NULL);
+    for (int i=0;i<x.num.count && !q->bad;i++) {
+        Frac c=x.num.t[i].c;
+        NuRbValue key=x;
+        key.num=qp_mul_term(qp_constant(frac_int(1)),frac_int(1),x.num.t[i].e);
+        if (!frac_same(frac_mul(c,frac_int(frac_den(c))),frac_int(frac_num(c))) || frac_den(c)>1000) return nu_rb_wrong(q,"an exponent has too large a number");
+        int a=nu_rb_atom(q,(NuRbAtom){.kind='e',.at=1,.key=nu_rb_tidy(q,key)});
+        if (a<0) return r;
+        int have=q->atom[a].at,need=(int)frac_den(c),all=have;
+        while (all%need) all+=have;
+        if (all!=have) { q->atom[a].at=all;q->grown=1; }
+        long long k=(long long)frac_num(c)*(all/need);
+        if (k>120 || k<-120) return nu_rb_wrong(q,"an exponent has too large a number");
+        NuRbValue p=nu_rb_raise(q,nu_rb_poly(qp_variable(a)),(int)(k<0?-k:k));
+        r=k<0?nu_rb_over(q,r,p):nu_rb_times(q,r,p);
+    }
+    int i=0,*count=q->exponents+q->fixed;
+    while (i<*count && !nu_rb_same(q->exponent[q->fixed][i],x)) i++;
+    if (i==*count && i<NU_RB_EXPONENTS) q->exponent[q->fixed][(*count)++]=x;
+    return r;
+}
+/* Vero se p non cambia con l'indice. */
+static int nu_rb_settled(const NuRb *q,QpPoly p) {
+    int ok=1;
+    for (int v=0;v<QP_VARS && ok;v++) if (qp_uses(p,v)) {
+        const NuRbAtom *a=q->atom+v;
+        ok=a->kind=='r' || (a->kind=='x' && a->fixed) || (strchr("ae",a->kind) && nu_rb_settled(q,a->key.num));
+        for (int i=0;i<NU_RB_DIVISORS && ok;i++) if (a->key.e[i]) ok=nu_rb_settled(q,q->divisor[i].p);
+    }
+    return ok;
+}
+static int nu_rb_steady(const NuRb *q,NuRbValue v) {
+    int ok=nu_rb_settled(q,v.num);
+    for (int i=0;i<NU_RB_DIVISORS && ok;i++) if (v.e[i]) ok=nu_rb_settled(q,q->divisor[i].p);
+    return ok;
+}
+/* key^{x} con x = c_{0} + c_{1} N + c_{2} m^{N}, numeri interi. */
+static NuRbValue nu_rb_tower(NuRb *q,QpPoly key,NuRbValue x) {
+    NuRbValue r=nu_rb_integer(1),whole=nu_rb_poly(key);
+    Frac number;
+    for (int i=0;i<NU_RB_DIVISORS;i++) if (x.e[i]) return nu_rb_wrong(q,"an exponent is not a whole number");
+    if (!nu_rb_settled(q,key)) return nu_rb_wrong(q,"the base of a power changes with the index");
+    /* Una potenza di e^{a} è e^{ax}. */
+    for (int v=0;v<QP_VARS;v++) if (key.count==1 && key.t[0].e[v]==1 && qp_degree(key.t[0].e)==1 && v<q->atoms && q->atom[v].kind=='e') {
+        NuRbValue a=q->atom[v].key;
+        a.num=qp_scale(a.num,frac_div(frac_int(1),frac_int(q->atom[v].at)));
+        return nu_rb_exponential(q,nu_rb_times(q,a,x));
+    }
+    for (int i=0;i<x.num.count && !q->bad;i++) {
+        QpTerm t=x.num.t[i];
+        int degree=qp_degree(t.e),v=0;
+        while (degree && !t.e[v]) v++;
+        const NuRbAtom *a=q->atom+v;
+        if (!frac_is_int(t.c) || frac_cmp(las_abs_fraction(t.c),frac_int(60))>0 || degree>1) return nu_rb_wrong(q,"an exponent is not a whole number of steps");
+        int k=(int)frac_num(t.c);
+        NuRbValue p=whole;
+        if (degree && a->kind=='n') p=nu_rb_of_atom(q,(NuRbAtom){.kind='p',.key=whole});
+        else if (degree && a->kind=='p' && nu_rb_constant(a->key.num,&number)) p=nu_rb_of_atom(q,(NuRbAtom){.kind='t',.at=(int)frac_num(number),.key=whole});
+        else if (degree) return nu_rb_wrong(q,"an exponent is not a whole number of steps");
+        p=nu_rb_raise(q,p,k<0?-k:k);
+        r=k<0?nu_rb_over(q,r,p):nu_rb_times(q,r,p);
+    }
+    return r;
+}
+/* b^{x}. Le basi si dividono in fattori: i numeri in primi, poi le lettere. */
+static NuRbValue nu_rb_power(NuRb *q,NuRbValue b,NuRbValue x) {
+    Frac v;
+    if (q->dry || q->bad) return b;
+    if (nu_rb_is_number(x,&v)) {
+        if (!frac_is_int(v) || frac_cmp(las_abs_fraction(v),frac_int(400))>0) return nu_rb_wrong(q,"an exponent is not a whole number of steps");
+        int k=(int)frac_num(v);
+        if (!k && !b.num.count && q->numbers) return nu_rb_wrong(q,NULL);
+        NuRbValue p=nu_rb_raise(q,b,k<0?-k:k);
+        return k<0?nu_rb_over(q,nu_rb_integer(1),p):p;
+    }
+    if (!b.num.count) return nu_rb_wrong(q,"the base of a power is zero");
+    NuRbValue r=nu_rb_integer(1);
+    /* Il numero davanti, con il segno lasciato al resto. */
+    Frac c=frac_int(0);
+    for (int i=0;i<b.num.count;i++) c=frac_gcd(c,b.num.t[i].c);
+    QpPoly rest=qp_scale(b.num,frac_div(frac_int(1),c));
+    for (int side=0;side<2;side++) {
+        if (!frac_same(frac_mul(c,frac_int(frac_den(c))),frac_int(frac_num(c)))) return nu_rb_wrong(q,"the base of a power has too large a number");
+        long long n=side?(long long)frac_den(c):(long long)frac_num(c);
+        for (int p=2;n>1;p++) {
+            int k=0;
+            if (p>1000) return nu_rb_wrong(q,"the base of a power has too large a prime factor");
+            while (n%p==0) { n/=p;k++; }
+            if (!k) continue;
+            NuRbValue t=nu_rb_tower(q,qp_constant(frac_int(p)),nu_rb_times(q,x,nu_rb_integer(k)));
+            r=side?nu_rb_over(q,r,t):nu_rb_times(q,r,t);
+        }
+    }
+    for (int i=0;i<QP_VARS && !q->bad;i++) {
+        int k=nu_rb_common(rest,i);
+        if (!k) continue;
+        (void)qp_divide(rest,qp_pow(qp_variable(i),k),&rest);
+        r=nu_rb_times(q,r,nu_rb_tower(q,qp_variable(i),nu_rb_times(q,x,nu_rb_integer(k))));
+    }
+    if (nu_rb_constant(rest,&v)) { if (frac_sign(v)<0) return nu_rb_wrong(q,"a negative number has a variable exponent"); }
+    else r=nu_rb_times(q,r,nu_rb_tower(q,rest,x));
+    for (int i=0;i<NU_RB_DIVISORS;i++) if (b.e[i]) r=nu_rb_over(q,r,nu_rb_tower(q,q->divisor[i].p,nu_rb_times(q,x,nu_rb_integer(b.e[i]))));
+    return r;
+}
+/* Vero se l'indeterminata v non è mai negativa per come è fatta o dichiarata. */
+static int nu_rb_nonnegative(const NuRb *q,int v) {
+    const NuRbAtom *a=q->atom+v;
+    Frac c;
+    if (a->kind=='r' || a->kind=='x') return q->name[a->name].sign;
+    return strchr("nea",a->kind) || (a->kind=='p' && nu_rb_constant(a->key.num,&c));
+}
+/* |v|: i fattori fuori, e il segno del resto fissato dal primo coefficiente. */
+static NuRbValue nu_rb_absolute(NuRb *q,NuRbValue v) {
+    if (q->dry || q->bad || !v.num.count) return v;
+    if (q->numbers) {
+        int sign=nu_rb_sign(q,v.num);
+        if (sign==2) return nu_rb_wrong(q,NULL);
+        v.num=qp_scale(v.num,frac_int(sign));
+        return v;
+    }
+    Frac c=frac_int(0),sign;
+    for (int i=0;i<v.num.count;i++) c=frac_gcd(c,v.num.t[i].c);
+    QpPoly rest=qp_scale(v.num,frac_div(frac_int(1),c)),r=qp_constant(c);
+    for (int x=0;x<QP_VARS;x++) {
+        int k=nu_rb_common(rest,x);
+        if (!k) continue;
+        (void)qp_divide(rest,qp_pow(qp_variable(x),k),&rest);
+        QpPoly one=qp_variable(x);
+        if (!nu_rb_nonnegative(q,x)) one=nu_rb_of_atom(q,(NuRbAtom){.kind='a',.key=nu_rb_poly(one)}).num;
+        r=qp_mul(r,qp_pow(one,k));
+    }
+    if (!nu_rb_constant(rest,&sign)) r=qp_mul(r,nu_rb_of_atom(q,(NuRbAtom){.kind='a',.key=nu_rb_poly(qp_scale(rest,frac_int(frac_sign(rest.t[0].c))))}).num);
+    v.num=nu_rb_normal(q,r);
+    return nu_rb_tidy(q,v);
+}
+static int nu_rb_letter(TpInput *s) {
+    tp_skip(s);
+    /* e_{n} è una successione, e^{n} l'esponenziale. */
+    if (*s->at=='e' && s->at[1]=='_') { s->at++;return 'e'; }
+    return nu_letter(s);
+}
+static int nu_rb_find(const NuRb *q,int code) {
+    int i=q->names;
+    while (i-- && !(code && q->name[i].code==code)) continue;
+    return i;
+}
+/* Una lettera legata o un numero reale. */
+static NuRbValue nu_rb_named(NuRb *q,int code) {
+    for (const NuRbFrame *f=q->frame;f;f=f->outer) if (code && f->code==code) {
+        q->touched|=code==q->index?2:1;
+        if (f->fixed || q->dry) return nu_rb_integer(f->at);
+        return nu_rb_plus(q,nu_rb_of_atom(q,(NuRbAtom){.kind='n'}),nu_rb_integer(f->at),0);
+    }
+    int i=nu_rb_find(q,code);
+    if (i<0 || q->name[i].kind!='r') return nu_rb_wrong(q,NULL);
+    return q->numbers?nu_rb_number(q->numbers->letter[i]):nu_rb_of_atom(q,(NuRbAtom){.kind='r',.name=i});
+}
+/* Un gruppo tra graffe, una cifra o una lettera. */
+static NuRbValue nu_rb_group(NuRb *q) {
+    TpInput *s=&q->in;
+    if (tp_take(s,"{")) {
+        int bars=q->bars;
+        q->bars=0;
+        NuRbValue a=nu_rb_sum(q);
+        q->bars=bars;
+        return tp_take(s,"}")?a:nu_rb_wrong(q,NULL);
+    }
+    tp_skip(s);
+    if (isdigit((unsigned char)*s->at)) return nu_rb_integer(*s->at++-'0');
+    int code=nu_letter(s);
+    return nu_rb_named(q,code);
+}
+/* Legge un indice: N+at, o il numero at (fixed). */
+static int nu_rb_place(NuRb *q,NuRbValue v,int *fixed,int *at) {
+    Frac c;
+    int n=nu_rb_is_number(v,&c);
+    *fixed=n;
+    if (!n) {
+        QpPoly p=qp_sub(v.num,nu_rb_of_atom(q,(NuRbAtom){.kind='n'}).num);
+        for (int i=0;i<NU_RB_DIVISORS;i++) if (v.e[i]) return 0;
+        if (!nu_rb_constant(p,&c)) return 0;
+    }
+    if (!frac_is_int(c) || frac_cmp(las_abs_fraction(c),frac_int(1000))>0) return 0;
+    *at=(int)frac_num(c);
+    return 1;
+}
+/* Un termine di una successione, letto il suo nome. */
+static NuRbValue nu_rb_term(NuRb *q,int name) {
+    TpInput *s=&q->in;
+    int fixed=0,at=0,first=q->name[name].start;
+    if (!tp_take(s,"_")) return nu_rb_wrong(q,NULL);
+    NuRbValue v=nu_rb_group(q);
+    if (q->bad || q->dry) return nu_rb_integer(1);
+    if (!nu_rb_place(q,v,&fixed,&at) || (fixed?at:q->low+at)<first) return nu_rb_wrong(q,"an index of a sequence is not n plus a whole number, or comes before the first one");
+    if (q->numbers && fixed) return at<q->numbers->limit || (at==q->numbers->limit && name<q->numbers->chosen)?nu_rb_number(q->numbers->term[name][at-first]):nu_rb_wrong(q,NULL);
+    if (q->numbers && !q->numbers->defined[name]) return nu_rb_integer(0);
+    return nu_rb_of_atom(q,(NuRbAtom){.kind='x',.name=name,.at=at,.fixed=fixed});
+}
+/* \sum_{k=a}^{b} t(k), o il prodotto, dopo il comando. */
+static NuRbValue nu_rb_series(NuRb *q,int kind) {
+    TpInput *s=&q->in;
+    int code,first,last=0,fixed=1;
+    if (!tp_take(s,"_") || !tp_take(s,"{") || !(code=nu_ef_named(s)) || nu_rb_find(q,code)>=0 || !tp_take(s,"=") || !tp_number(s,&first) || !tp_take(s,"}") || !tp_take(s,"^")) return nu_rb_wrong(q,NULL);
+    for (const NuRbFrame *f=q->frame;f;f=f->outer) if (f->code==code) return nu_rb_wrong(q,NULL);
+    NuRbValue top=nu_rb_group(q),r=nu_rb_integer(kind=='u');
+    if (q->bad || (!q->dry && !nu_rb_place(q,top,&fixed,&last))) return nu_rb_wrong(q,"a sum does not end near the index");
+    const NuRbFrame *before=q->frame;
+    const char *text=s->at,*end=NULL;
+    /* Nel termine si vede solo la sua lettera: un termine che cambia anche con
+     * n non si somma passo per passo. */
+    NuRbFrame frame={code,0,0,q->dry?before:NULL};
+    int from=first;
+    if (!fixed) {
+        int low=q->low,inside=q->inside;
+        q->frame=&frame;q->low=first;q->inside=1;
+        NuRbValue key=nu_rb_product(q);
+        q->frame=before;end=s->at;q->low=low;q->inside=inside;
+        if (q->bad || last<-1 || first>q->base) return nu_rb_wrong(q,"a sum has no term that depends only on its letter");
+        for (int v=0;v<QP_VARS;v++) if (qp_uses(key.num,v) && strchr("su",q->atom[v].kind)) return nu_rb_wrong(q,"a sum is inside another sum");
+        r=nu_rb_of_atom(q,(NuRbAtom){.kind=kind,.at=first,.key=key});
+        from=0;
+    }
+    if (q->dry) { q->frame=&frame;(void)nu_rb_product(q);q->frame=before;return r; }
+    if (last-from>=NU_RB_SPAN) return nu_rb_wrong(q,"a sum has too many terms");
+    for (int k=from;k<=last && !q->bad;k++) {
+        frame.fixed=fixed;frame.at=k;
+        s->at=text;q->frame=&frame;
+        NuRbValue t=nu_rb_product(q);
+        q->frame=before;end=s->at;
+        r=kind=='u'?nu_rb_times(q,r,t):nu_rb_plus(q,r,t,0);
+    }
+    if (!end) {
+        /* Una somma vuota: si salta il termine. */
+        int dry=q->dry;
+        q->dry=1;frame.outer=before;q->frame=&frame;(void)nu_rb_product(q);q->frame=before;q->dry=dry;end=s->at;
+    }
+    s->at=end;
+    return r;
+}
+static NuRbValue nu_rb_factor(NuRb *q) {
+    TpInput *s=&q->in;
+    NuRbValue a=nu_rb_integer(1);
+    tp_skip(s);
+    if (q->bad || failure || qp_exhausted || ++q->depth>60) return nu_rb_wrong(q,NULL);
+    if (isdigit((unsigned char)*s->at)) {
+        Frac v=frac_int(0),ten=frac_int(10),unit=frac_int(1);
+        while (isdigit((unsigned char)*s->at)) v=frac_add(frac_mul(v,ten),frac_int(*s->at++-'0'));
+        if (*s->at=='.') for (s->at++;isdigit((unsigned char)*s->at);unit=frac_mul(unit,ten)) v=frac_add(frac_mul(v,ten),frac_int(*s->at++-'0'));
+        a=nu_rb_number(frac_div(v,unit));
+    } else if (tp_take(s,"\\frac")) {
+        a=nu_rb_group(q);
+        a=nu_rb_over(q,a,nu_rb_group(q));
+    } else if (tp_take(s,"\\sum") || tp_take(s,"\\prod")) {
+        a=nu_rb_series(q,s->at[-1]=='d'?'u':'s');
+        q->depth--;
+        return a;
+    } else if (tp_take(s,"(")) {
+        int bars=q->bars;
+        q->bars=0;a=nu_rb_sum(q);q->bars=bars;
+        if (!tp_take(s,")")) return nu_rb_wrong(q,NULL);
+    } else if (!q->bars && tp_take(s,"|")) {
+        q->bars=1;a=nu_rb_absolute(q,nu_rb_sum(q));q->bars=0;
+        if (!tp_take(s,"|")) return nu_rb_wrong(q,NULL);
+    } else if (*s->at=='e' && s->at[1]=='^') {
+        s->at+=2;
+        if (nu_rb_find(q,'e')>=0) return nu_rb_wrong(q,"e is the name of a sequence and the base of an exponential");
+        a=nu_rb_exponential(q,nu_rb_group(q));
+        q->depth--;
+        return a;
+    } else {
+        TpInput look=*s;
+        int i=nu_rb_find(q,nu_rb_letter(&look));
+        if (i>=0 && q->name[i].kind=='s') { *s=look;a=nu_rb_term(q,i); }
+        else a=nu_rb_named(q,nu_ef_named(s));
+    }
+    if (tp_take(s,"^")) { NuRbValue x=nu_rb_group(q);a=nu_rb_power(q,a,x); }
+    q->depth--;
+    return a;
+}
+/* Vero se in s comincia un altro fattore, scritto accanto. */
+static int nu_rb_beside(const NuRb *q) {
+    TpInput look=q->in;
+    tp_skip(&look);
+    if (*look.at=='(' || (*look.at=='|' && !q->bars) || (*look.at=='e' && look.at[1]=='^')) return 1;
+    if (nu_ef_command(look.at,"\\frac") || nu_ef_command(look.at,"\\sum") || nu_ef_command(look.at,"\\prod")) return 1;
+    return nu_rb_letter(&look)!=0;
+}
+static NuRbValue nu_rb_product(NuRb *q) {
+    TpInput *s=&q->in;
+    NuRbValue a=nu_rb_factor(q);
+    while (!q->bad) {
+        int over=tp_take(s,"/");
+        if (!over && !tp_take(s,"\\cdot") && !nu_rb_beside(q)) break;
+        NuRbValue b=nu_rb_factor(q);
+        a=over?nu_rb_over(q,a,b):nu_rb_times(q,a,b);
+    }
+    return a;
+}
+static NuRbValue nu_rb_sum(NuRb *q) {
+    TpInput *s=&q->in;
+    int minus=tp_take(s,"-");
+    if (!minus) (void)tp_take(s,"+");
+    NuRbValue a=nu_rb_integer(0);
+    for (;;) {
+        a=nu_rb_plus(q,a,nu_rb_product(q),minus);
+        if (q->bad) return a;
+        minus=tp_take(s,"-");
+        if (!minus && !tp_take(s,"+")) return a;
+    }
+}
+
+/* 454d. LE DISUGUAGLIANZE. */
+
+/* Aggiunge il fatto v \ge 0 a quelli che si possono usare. */
+static void nu_rb_add(NuRb *q,NuRbValue v,int strict,int equal,const char *token) {
+    Frac c;
+    if (q->items==NU_RB_ITEMS || nu_rb_constant(v.num,&c)) return;
+    for (int i=0;i<q->items;i++) if (q->item[i].strict>=strict && q->item[i].equal==equal && nu_rb_proportional(v.num,q->item[i].p,&c) && (equal || frac_sign(c)>0)) return;
+    NuRbItem *e=q->item+q->items++;
+    *e=(NuRbItem){.p=v.num,.strict=strict,.equal=equal};
+    memcpy(e->e,v.e,sizeof e->e);
+    snprintf(e->token,sizeof e->token,"%s",token);
+}
+/* Il fatto e^{x} \ge 1+x, e con cubic anche e^{x} \ge 1+x+x^{2}/2+x^{3}/6: il
+ * polinomio di Taylor di grado dispari sta sempre sotto, perché il resto è una
+ * potenza pari per un'esponenziale. */
+static void nu_rb_add_exponential(NuRb *q,NuRbValue x) {
+    Frac c;
+    if (nu_rb_constant(x.num,&c)) return;
+    int i=nu_rb_quantity(q,x);
+    if (i<0) return;
+    for (int order=1;order<=(q->cubic?3:1);order+=2) {
+        NuRbValue v=nu_rb_exponential(q,x),power=nu_rb_integer(1);
+        for (int k=0;k<=order;k++) {
+            v=nu_rb_plus(q,v,power,1);
+            power=nu_rb_times(q,nu_rb_times(q,power,x),nu_rb_number(frac_div(frac_int(1),frac_int(k+1))));
+        }
+        char token[32];
+        snprintf(token,sizeof token,"x %d %d",i,order);
+        if (!q->bad) nu_rb_add(q,v,0,0,token);
+        q->bad=0;
+    }
+}
+/* Vero se p usa quantità che si vedono solo quando l'indice non è un numero. */
+static int nu_rb_moving(const NuRb *q,QpPoly p) {
+    int moves=0;
+    for (int v=0;v<q->atoms && !moves;v++) if (qp_uses(p,v)) {
+        const NuRbAtom *a=q->atom+v;
+        moves=strchr("nptsu",a->kind) || (a->kind=='x' && !a->fixed) || (strchr("ae",a->kind) && nu_rb_moving(q,a->key.num));
+    }
+    return moves;
+}
+/* I fatti che valgono in place. */
+static void nu_rb_gather(NuRb *q,NuRbPlace place) {
+    char token[32];
+    NuRbValue v;
+    q->items=0;q->fixed=place.fixed;
+    for (int r=0;r<q->relations;r++) for (int s=-1;s<=place.at;s++) {
+        const NuRbRelation *e=q->relation+r;
+        int own=r>=place.first && r<place.last,known=strchr("cmk",e->kind) || (e->kind=='q' && e->rank>=0);
+        if (own?!place.assume || s>=place.at:!known) continue;
+        if (!nu_rb_usable(q,r,s) || (e->kind=='m' && s<place.allowed) || !nu_rb_gap(q,r,place.fixed,s,&v)) continue;
+        snprintf(token,sizeof token,own?"g %d %d":e->kind=='q'?"c %d %d":"h %d %d",own?r-place.first:e->kind=='q'?e->rank:r,s);
+        nu_rb_add(q,v,e->op=='<',e->op=='=',token);
+    }
+    if (!place.fixed) nu_rb_add(q,nu_rb_plus(q,nu_rb_of_atom(q,(NuRbAtom){.kind='n'}),nu_rb_integer(q->base),1),0,0,"n");
+    /* Le esponenziali degli esponenti visti e delle loro differenze. */
+    int count=q->exponents[place.fixed];
+    NuRbValue x[NU_RB_EXPONENTS];
+    memcpy(x,q->exponent[place.fixed],sizeof x);
+    for (int i=0;i<count;i++) for (int j=-1;j<count;j++) if (j!=i) {
+        v=j<0?x[i]:nu_rb_plus(q,x[i],x[j],1);
+        nu_rb_add_exponential(q,v);
+        if (j<0) nu_rb_add_exponential(q,nu_rb_plus(q,nu_rb_integer(0),v,1));
+    }
+    q->exponents[place.fixed]=count;
+    /* Il segno delle esponenziali, delle potenze di numeri e di |x|. */
+    for (int a=0;a<q->atoms;a++) {
+        const NuRbAtom *e=q->atom+a;
+        Frac c;
+        QpPoly one=qp_variable(a);
+        if (place.fixed && nu_rb_moving(q,one)) continue;
+        if (e->kind=='e' || (e->kind=='p' && nu_rb_constant(e->key.num,&c))) {
+            snprintf(token,sizeof token,"p %d",nu_rb_quantity(q,nu_rb_poly(one)));
+            nu_rb_add(q,nu_rb_poly(one),1,0,token);
+        }
+        if (e->kind!='a') continue;
+        int i=nu_rb_quantity(q,e->key);
+        for (int k=0;k<3 && i>=0;k++) {
+            snprintf(token,sizeof token,"a %d %d",i,k);
+            nu_rb_add(q,k?nu_rb_plus(q,nu_rb_poly(one),e->key,k==1):nu_rb_poly(one),0,0,token);
+        }
+    }
+}
+/* Il posto del monomio m tra le righe, aggiunto se manca; -1 se sono troppe. */
+static int nu_rb_row(NuRb *q,const unsigned char *m) {
+    for (int i=0;i<q->rows;i++) if (!memcmp(q->row[i],m,QP_VARS)) return i;
+    if (q->rows==NU_RB_ROWS) return -1;
+    memcpy(q->row[q->rows],m,QP_VARS);
+    return q->rows++;
+}
+/* Le colonne con il prodotto p dei fatti i e j e dei divisori over, moltiplicato
+ * per le lettere che fanno comparire un monomio delle righe da from a to. letter[v] è il fatto che
+ * dice v \ge 0, -1 se non c'è. Si tengono le colonne di grado al più high. */
+static void nu_rb_spread(NuRb *q,QpPoly p,int i,int j,int over,const int *letter,int from,int to,int high) {
+    int equal=(i>=0 && q->item[i].equal) || (j>=0 && q->item[j].equal);
+    int strict=!equal && (i<0 || q->item[i].strict) && (j<0 || q->item[j].strict);
+    for (int r=from;r<to;r++) for (int t=0;t<p.count && q->columns<NU_RB_COLUMNS;t++) {
+        NuRbColumn c={.strict=strict,.equal=equal,.live=1,.item={i,j},.over=over};
+        int fits=1;
+        for (int v=0;v<QP_VARS && fits;v++) {
+            int k=q->row[r][v]-p.t[t].e[v];
+            fits=k>=0 && (!k || equal || letter[v]>=0 || !(k&1));
+            c.by[v]=(unsigned char)(fits?k:0);
+            if (k>0 && letter[v]>=0) c.strict&=q->item[letter[v]].strict; else if (k>0) c.strict=0;
+        }
+        for (int k=0;k<q->columns && fits;k++) fits=q->column[k].item[0]!=i || q->column[k].item[1]!=j || q->column[k].over!=over || memcmp(q->column[k].by,c.by,QP_VARS);
+        if (!fits) continue;
+        c.p=nu_rb_normal(q,qp_mul_term(p,frac_int(1),c.by));
+        int room=c.p.count>0;
+        for (int k=0;k<c.p.count && room;k++) room=qp_degree(c.p.t[k].e)<=high;
+        for (int k=0;k<c.p.count && room;k++) room=nu_rb_row(q,c.p.t[k].e)>=0;
+        if (room) q->column[q->columns++]=c;
+    }
+}
+/* Toglie le colonne che non possono servire: se un monomio compare sempre con lo
+ * stesso segno, e il bersaglio non lo ha, niente lo cancella. Ritorna 0 se il
+ * bersaglio ha un monomio che nessuna colonna può dare. */
+static int nu_rb_prune(NuRb *q,QpPoly target) {
+    static int up[NU_RB_ROWS],down[NU_RB_ROWS];
+    for (int again=1;again;) {
+        again=0;
+        memset(up,0,sizeof up);memset(down,0,sizeof down);
+        for (int i=0;i<q->columns;i++) if (q->column[i].live) for (int k=0;k<q->column[i].p.count;k++) {
+            int r=nu_rb_row(q,q->column[i].p.t[k].e),sign=frac_sign(q->column[i].p.t[k].c);
+            up[r]+=sign>0 || q->column[i].equal;down[r]+=sign<0 || q->column[i].equal;
+        }
+        for (int k=0;k<target.count;k++) {
+            int r=nu_rb_row(q,target.t[k].e);
+            if (r<0) return 0;
+            if (frac_sign(target.t[k].c)>0) { if (!up[r]) return 0;down[r]++; }
+            else { if (!down[r]) return 0;up[r]++; }
+        }
+        for (int i=0;i<q->columns;i++) if (q->column[i].live) for (int k=0;k<q->column[i].p.count;k++) {
+            int r=nu_rb_row(q,q->column[i].p.t[k].e);
+            if (!up[r] || !down[r]) { q->column[i].live=0;again=1;break; }
+        }
+    }
+    return 1;
+}
+static void nu_rb_put_number(TrText *out,Frac v) {
+    char top[FRAC_DIGITS],bottom[FRAC_DIGITS];
+    tr_text_add(out,"%s %s",frac_decimal(v,FRAC_TOP,top,1),frac_decimal(v,FRAC_BOTTOM,bottom,1));
+}
+/* Lo stesso prodotto come lo legge una persona. */
+static void nu_rb_tell_column(NuRb *q,int k,Frac c,const NuRbValue *target) {
+    const NuRbColumn *e=q->column+k;
+    char index[24];
+    NuRbValue front=nu_rb_number(c);
+    nu_rb_index_name(q,index,sizeof index);
+    for (int v=0;v<QP_VARS;v++) if (e->by[v]) front.num=qp_mul(front.num,qp_pow(qp_variable(v),e->by[v]));
+    for (int d=0;d<NU_RB_DIVISORS;d++) front.e[d]=target->e[d]-(e->over>>d&1);
+    tr_text_add(&q->story,"+");
+    Frac one;
+    int bare=nu_rb_is_number(front,&one) && frac_same(one,frac_int(1)) && e->item[0]>=0;
+    if (!bare) (void)nu_rb_write_value(q,&q->story,front,index);
+    for (int i=0;i<2;i++) if (e->item[i]>=0) {
+        tr_text_add(&q->story,"(");
+        (void)nu_rb_write(q,&q->story,q->item[e->item[i]].p,index);
+        tr_text_add(&q->story,")");
+    }
+}
+/* Una riga del certificato: il peso c della colonna k, i suoi fattori, e i
+ * divisori che servono perché il conto torni con quelli del bersaglio. */
+static void nu_rb_put_column(NuRb *q,TrText *out,int k,Frac c,const NuRbValue *target,const int *letter) {
+    const NuRbColumn *e=q->column+k;
+    TrText list={0};
+    int factors=0,excess[NU_RB_DIVISORS];
+    nu_rb_tell_column(q,k,c,target);
+    for (int i=0;i<NU_RB_DIVISORS;i++) excess[i]=(e->over>>i&1)-target->e[i];
+    for (int i=0;i<2;i++) if (e->item[i]>=0) {
+        tr_text_add(&list," %s",q->item[e->item[i]].token);factors++;
+        for (int d=0;d<NU_RB_DIVISORS;d++) excess[d]+=q->item[e->item[i]].e[d];
+    }
+    for (int v=0;v<QP_VARS;v++) if (e->by[v]) {
+        const NuRbItem *x=letter[v]>=0?q->item+letter[v]:NULL;
+        int times=x?e->by[v]:e->by[v]/2;
+        if (!x && (e->by[v]&1)) { tr_text_add(&list," v %d",nu_rb_quantity(q,nu_rb_poly(qp_variable(v))));factors++; }
+        for (int n=0;n<times;n++,factors++) {
+            if (!x) { tr_text_add(&list," s %d",nu_rb_quantity(q,nu_rb_poly(qp_variable(v))));continue; }
+            tr_text_add(&list," %s",x->token);
+            c=frac_div(c,x->p.t[0].c);
+            for (int d=0;d<NU_RB_DIVISORS;d++) excess[d]+=x->e[d];
+        }
+    }
+    for (int d=0;d<NU_RB_DIVISORS;d++) for (;excess[d];factors++) {
+        tr_text_add(&list,excess[d]>0?" %s":" / %s",q->divisor[d].token);
+        c=excess[d]>0?frac_mul(c,q->divisor[d].scale):frac_div(c,q->divisor[d].scale);
+        excess[d]+=excess[d]>0?-1:1;
+    }
+    nu_rb_put_number(out,c);
+    tr_text_add(out," %d%s\n",factors,list.text?list.text:"");
+    out->broken|=list.broken;
+    free(list.text);
+}
+/* Scrive target come somma di prodotti dei fatti raccolti, di grado al più high.
+ * letter[v] è il fatto che dice v \ge 0, -1 se non c'è. */
+static int nu_rb_weigh(NuRb *q,NuRbValue target,int strict,const int *letter,int high,TrText *out) {
+    /* Le colonne servono solo qui: alla fine la loro memoria torna libera. */
+    size_t mark=arena_used;
+    q->columns=q->rows=0;
+    for (int i=0;i<target.num.count;i++) if (nu_rb_row(q,target.num.t[i].e)<0) return 0;
+    /* I prodotti si aggiungono a ondate: una colonna porta monomi nuovi, e altre
+     * colonne li cancellano. */
+    int from=0,below=0;
+    for (int d=0;d<NU_RB_DIVISORS;d++) if (target.e[d]>0 && qp_degree(q->divisor[d].p.t[0].e)) below|=1<<d;
+    for (int wave=0;wave<3 && !failure && !qp_exhausted;wave++) {
+        int to=q->rows;
+        for (int count=0;count<=(q->pairs && wave<2?2:1);count++) for (int i=count?0:-1;i<(count?q->items:0);i++) for (int j=count>1?i:-1;j<(count>1?q->items:0);j++) {
+            if (count && q->item[i].p.count==1 && i>=0 && !q->item[i].equal) continue;
+            if (count>1 && (q->item[j].p.count==1 || (q->item[i].equal && q->item[j].equal))) continue;
+            QpPoly p=!count?qp_constant(frac_int(1)):count==1?q->item[i].p:nu_rb_normal(q,qp_mul(q->item[i].p,q->item[j].p));
+            nu_rb_spread(q,p,i,j,0,letter,from,to,high);
+            for (int over=1;over<1<<NU_RB_DIVISORS && q->pairs>1;over++) if (!(over&~below)) {
+                QpPoly more=p;
+                for (int d=0;d<NU_RB_DIVISORS;d++) if (over>>d&1) more=nu_rb_normal(q,qp_mul(more,q->divisor[d].p));
+                nu_rb_spread(q,more,i,j,over,letter,from,to,high);
+            }
+        }
+        from=to;
+    }
+    if (nu_rb_spoiled() || qp_exhausted || !nu_rb_prune(q,target.num)) { arena_used=mark;return 0; }
+    /* Una riga per monomio; con strict una riga in più chiede che un prodotto
+     * positivo entri davvero, e il bersaglio ha un peso anche lui. */
+    int place_of[NU_RB_ROWS],rows=0,cols=0,*from_column=malloc(NU_RB_COLUMNS*2*sizeof *from_column);
+    for (int r=0;r<NU_RB_ROWS;r++) place_of[r]=-1;
+    for (int i=0;i<q->columns && from_column;i++) if (q->column[i].live) {
+        for (int k=0;k<q->column[i].p.count;k++) { int r=nu_rb_row(q,q->column[i].p.t[k].e);if (place_of[r]<0) place_of[r]=rows++; }
+        from_column[cols++]=i;
+        if (q->column[i].equal) from_column[cols++]=-1-i;
+    }
+    int found=0,wide=cols+strict;
+    Frac *a=NULL,*b=NULL,*x=NULL;
+    if (from_column && cols && cols<=NU_RB_WIDE && rows) {
+        a=malloc((size_t)(rows+strict)*(size_t)wide*sizeof *a);b=malloc((size_t)(rows+strict)*sizeof *b);x=malloc((size_t)wide*sizeof *x);
+    }
+    if (a && b && x) {
+        for (int i=0;i<(rows+strict)*wide;i++) a[i]=frac_int(0);
+        for (int i=0;i<rows+strict;i++) b[i]=frac_int(i==rows);
+        for (int j=0;j<cols;j++) {
+            const NuRbColumn *e=q->column+(from_column[j]<0?-1-from_column[j]:from_column[j]);
+            for (int k=0;k<e->p.count;k++) a[place_of[nu_rb_row(q,e->p.t[k].e)]*wide+j]=from_column[j]<0?frac_neg(e->p.t[k].c):e->p.t[k].c;
+            if (strict) a[rows*wide+j]=frac_int(e->strict);
+        }
+        for (int k=0;k<target.num.count;k++) {
+            int r=place_of[nu_rb_row(q,target.num.t[k].e)];
+            if (strict) a[r*wide+cols]=frac_neg(target.num.t[k].c);
+            else b[r]=target.num.t[k].c;
+        }
+        unsigned long long budget=60000000;
+        found=lp_feasible_budget(rows+strict,wide,a,b,x,&budget)==1 && (!strict || frac_sign(x[cols])>0);
+    }
+    if (found) {
+        int lines=0;
+        TrText list={0};
+        char index[24];
+        nu_rb_index_name(q,index,sizeof index);
+        tr_text_add(&q->story,"$");
+        (void)nu_rb_write_value(q,&q->story,target,index);
+        tr_text_add(&q->story," = ");
+        size_t start=q->story.length;
+        for (int j=0;j<cols;j++) {
+            Frac w=strict?frac_div(x[j],x[cols]):x[j];
+            if (frac_is_zero(w)) continue;
+            nu_rb_put_column(q,&list,from_column[j]<0?-1-from_column[j]:from_column[j],from_column[j]<0?frac_neg(w):w,&target,letter);
+            lines++;
+        }
+        /* Il primo segno più non si scrive. */
+        if (q->story.text && !q->story.broken && q->story.text[start]=='+') { memmove(q->story.text+start,q->story.text+start+1,q->story.length-start);q->story.length--; }
+        tr_text_add(&q->story,"$; ");
+        tr_text_add(out,"sum %d\n%s",lines,list.text?list.text:"");
+        out->broken|=list.broken;
+        free(list.text);
+    }
+    free(a);free(b);free(x);free(from_column);
+    arena_used=mark;
+    return !nu_rb_spoiled() && found && !out->broken;
+}
+/* Scrive target, che deve essere \ge 0 (> 0 se strict) in place, come somma di
+ * prodotti di fatti. I prodotti possibili sono tanti: prima si guardano solo
+ * quelli del grado di target, poi si sale. */
+static int nu_rb_solve(NuRb *q,NuRbPlace place,NuRbValue target,int strict,TrText *out) {
+    Frac c;
+    if (nu_rb_constant(target.num,&c) && (frac_sign(c)<0 || (strict && !frac_sign(c)))) return 0;
+    if (!target.num.count) { tr_text_add(out,"sum 0\n");return 1; }
+    nu_rb_gather(q,place);
+    int letter[QP_VARS],high=0,found=0;
+    for (int v=0;v<QP_VARS;v++) letter[v]=-1;
+    for (int i=0;i<q->items;i++) if (q->item[i].p.count==1 && !q->item[i].equal && qp_degree(q->item[i].p.t[0].e)==1 && frac_sign(q->item[i].p.t[0].c)>0)
+        for (int v=0;v<QP_VARS;v++) if (q->item[i].p.t[0].e[v] && (letter[v]<0 || q->item[i].strict>q->item[letter[v]].strict)) letter[v]=i;
+    for (int i=0;i<target.num.count;i++) if (qp_degree(target.num.t[i].e)>high) high=qp_degree(target.num.t[i].e);
+    for (int more=0;more<4 && !found && !qp_exhausted;more++) found=nu_rb_weigh(q,target,strict,letter,more<3?high+more:INT_MAX,out);
+    return found;
+}
+/* Lo stesso, anche moltiplicando prima il bersaglio per un divisore positivo:
+ * serve quando il termine successivo compare con un coefficiente. */
+static int nu_rb_reach(NuRb *q,NuRbPlace place,NuRbValue target,int strict,TrText *out) {
+    if (nu_rb_solve(q,place,target,strict,out)) return 1;
+    for (int d=0;d<q->divisors;d++) if (q->raised>>d&1) {
+        NuRbValue v=target;
+        v.num=qp_mul(v.num,q->divisor[d].p);v.e[d]++;
+        if (nu_rb_solve(q,place,v,strict,out)) return 1;
+    }
+    return 0;
+}
+/* Prova la relazione r in place: intera, o con i due segni di |X| \le F. */
+static int nu_rb_show(NuRb *q,int r,NuRbPlace place,TrText *out) {
+    const NuRbRelation *e=q->relation+r;
+    NuRbValue v,zero=nu_rb_integer(0);
+    if (!nu_rb_gap(q,r,place.fixed,place.at,&v)) return 0;
+    size_t mark=out->length;
+    tr_text_add(out,e->op=='='?"equal\n":"whole\n");
+    if (nu_rb_reach(q,place,v,e->op=='<',out) && (e->op!='=' || nu_rb_reach(q,place,nu_rb_plus(q,zero,v,1),0,out))) return 1;
+    if (e->op=='=' || !e->bars || nu_rb_spoiled() || qp_exhausted) return 0;
+    /* |X| \le F vale se F - X e F + X sono \ge 0. */
+    NuRbFrame frame={e->letter,place.fixed,place.fixed?q->base+place.at:place.at,NULL};
+    const NuRbFrame *before=q->frame;
+    TpInput in=q->in;
+    q->frame=&frame;q->fixed=place.fixed;q->bad=q->depth=0;
+    q->in.at=e->left;q->bars=1;
+    (void)tp_take(&q->in,"|");
+    NuRbValue x=nu_rb_sum(q);
+    q->in.at=e->right;q->bars=0;
+    NuRbValue f=nu_rb_sum(q);
+    int ok=!q->bad;
+    q->frame=before;q->in=in;q->bad=0;
+    if (out->text) { out->length=mark;out->text[mark]=0; }
+    tr_text_add(out,"split\n");
+    return ok && nu_rb_reach(q,place,nu_rb_plus(q,f,x,1),e->op=='<',out) && nu_rb_reach(q,place,nu_rb_plus(q,f,x,0),e->op=='<',out);
+}
+/* Dimentica i valori calcolati. */
+static void nu_rb_forget(NuRb *q) {
+    memset(q->state,0,sizeof q->state);
+    q->grown=q->raised=q->divisors=q->exponents[0]=q->exponents[1]=0;
+}
+/* Prova insieme le relazioni da first a last: subito, o per induzione con uno o
+ * due casi iniziali. Ritorna 1 + il numero di casi iniziali, 0 se non riesce. */
+static int nu_rb_prove(NuRb *q,int first,int last,int descents,TrText *out) {
+    for (int deep=0,again=0;deep<3 && !qp_exhausted;deep++) {
+        TrText t={0};
+        int ok=!deep || descents;
+        q->story.length=0;
+        NuRbPlace place={.fixed=1,.first=first,.last=last};
+        tr_text_add(&t,"by %d\n",deep);
+        for (int i=0;i<deep && ok;i++) for (int r=first;r<last && ok;r++) { place.at=place.allowed=i;ok=nu_rb_show(q,r,place,&t); }
+        place.fixed=place.allowed=0;place.at=deep;place.assume=1;
+        for (int r=first;r<last && ok;r++) ok=nu_rb_show(q,r,place,&t);
+        if (ok && !q->grown && !t.broken && t.text) { tr_text_add(out,"%s",t.text);free(t.text);return deep+1; }
+        free(t.text);
+        /* Con un denominatore nuovo i valori già calcolati non valgono più. */
+        if (q->grown) { nu_rb_forget(q);if (again++<3) { deep--;continue; } }
+        if (last-first==1 && q->relation[first].kind=='q' && deep==1) break;
+    }
+    return 0;
+}
+/* Prova che da ogni condizione sull'indice in n+1 segue quella in n: senza, da
+ * una stima al passo n non si passa al successivo. */
+static int nu_rb_descend(NuRb *q,TrText *out) {
+    int count=0,ok=1;
+    out->length=0;
+    tr_text_add(out,"descend 1\n");
+    for (int r=0;r<q->relations && ok;r++) if (q->relation[r].kind=='m') {
+        NuRbPlace place={.at=1,.allowed=1};
+        NuRbValue v,zero=nu_rb_integer(0);
+        const NuRbRelation *e=q->relation+r;
+        count++;
+        tr_text_add(out,e->op=='='?"equal\n":"whole\n");
+        ok=nu_rb_gap(q,r,0,0,&v) && nu_rb_reach(q,place,v,e->op=='<',out) && (e->op!='=' || nu_rb_reach(q,place,nu_rb_plus(q,zero,v,1),0,out));
+    }
+    if (ok && count) return 1;
+    out->length=0;
+    tr_text_add(out,"descend 0\n");
+    return !count;
+}
+
+/* 454e. LE AFFERMAZIONI INTERMEDIE. */
+
+/* Prova ad affermare left op right per ogni indice. Ritorna 1 se da ora si può
+ * usare. Un'affermazione può averne bisogno di altre, per i suoi divisori: il
+ * numero d'ordine si dà quando è provata, e quelle vengono prima. */
+static int nu_rb_claim(NuRb *q,NuRbValue left,NuRbValue right,int op) {
+    char index[24];
+    TrText t={0},proof={0};
+    int split=0,done=0;
+    if (nu_rb_spoiled() || q->relations==NU_RB_RELATIONS || q->claims==NU_RB_CLAIMS || q->busy>2 || qp_exhausted) return 0;
+    nu_rb_index_name(q,index,sizeof index);
+    int ok=nu_rb_write_value(q,&t,left,index);
+    tr_text_add(&t,op=='<'?" < ":op=='='?" = ":" \\le ");
+    split=(int)t.length;
+    ok=ok && nu_rb_write_value(q,&t,right,index) && t.text && !t.broken;
+    for (int r=0;r<q->relations && ok;r++) if (strchr("qx",q->relation[r].kind) && !strcmp(q->relation[r].left,t.text)) { free(t.text);return q->relation[r].kind=='q'; }
+    if (!ok) { free(t.text);return 0; }
+    int r=q->relations++,fixed=q->fixed;
+    int one=left.num.count==1 && qp_degree(left.num.t[0].e)==1 && t.text[0]=='|';
+    q->relation[r]=(NuRbRelation){.left=t.text,.right=t.text+split,.op=op,.kind='q',.letter=q->index,.start=q->base,.bars=one,.rank=-1};
+    memset(q->state[r],0,sizeof q->state[r]);
+    q->busy++;
+    TrText outer=q->story;
+    q->story=(TrText){0};
+    done=nu_rb_prove(q,r,r+1,q->falling,&proof);
+    TrText tale=q->story;
+    q->story=outer;
+    q->busy--;q->fixed=fixed;
+    if (done && q->claims<NU_RB_CLAIMS) {
+        q->relation[r].rank=q->claims;
+        q->tale[q->claims]=tale.text;
+        q->claim[q->claims]=t.text;q->proof[q->claims++]=proof.text;
+        return 1;
+    }
+    free(tale.text);
+    /* Il testo resta, perché non ci si riprovi. */
+    q->relation[r].kind='x';
+    free(proof.text);
+    return 0;
+}
+static NuRbValue nu_rb_index(NuRb *q) { return nu_rb_of_atom(q,(NuRbAtom){.kind='n'}); }
+/* I segni e i confronti più semplici delle quantità già comparse. */
+static void nu_rb_signs(NuRb *q) {
+    NuRbValue zero=nu_rb_integer(0),one=nu_rb_integer(1);
+    for (int a=0;a<q->atoms && !qp_exhausted;a++) {
+        NuRbAtom e=q->atom[a];
+        NuRbValue x=nu_rb_poly(qp_variable(a));
+        Frac c;
+        q->fixed=0;
+        if (!strchr("ptsu",e.kind) || (e.kind=='p' && nu_rb_constant(e.key.num,&c))) continue;
+        int positive=nu_rb_claim(q,zero,x,'<') || nu_rb_claim(q,zero,x,'l');
+        if (e.kind=='s' || !positive) continue;
+        if (!nu_rb_claim(q,one,x,'l')) (void)nu_rb_claim(q,x,one,'l');
+    }
+}
+/* Un prodotto \prod f_{k} con i fattori vicini a 1: da 1-b \le f_{k} \le 1+b, con b
+ * che non cambia, vengono 1 - n b \le \prod f_{k} \le (1+b)^{n}. La stima di f_{k}
+ * si cerca tra le ipotesi: un'ipotesi v \ge 0, con X o -X al posto di |X|, dà
+ * b = v + (f_{k}-1) quando questa somma non dipende da k. */
+static void nu_rb_widths(NuRb *q,NuRbValue product,NuRbValue factor) {
+    NuRbValue one=nu_rb_integer(1),excess=nu_rb_plus(q,factor,one,1);
+    for (int r=0;r<q->settled && !qp_exhausted;r++) if (q->relation[r].kind=='k') for (int side=0;side<4;side++) {
+        NuRbValue v;
+        q->fixed=0;
+        if (!nu_rb_gap(q,r,0,0,&v)) break;
+        for (int a=0;a<q->atoms;a++) if (q->atom[a].kind=='a' && qp_uses(v.num,a) && !nu_rb_steady(q,q->atom[a].key))
+            v.num=qp_substitute(v.num,a,side&1?qp_scale(q->atom[a].key.num,frac_int(-1)):q->atom[a].key.num);
+        NuRbValue b=nu_rb_plus(q,nu_rb_tidy(q,v),excess,side>>1);
+        if (!b.num.count || !nu_rb_steady(q,b)) continue;
+        NuRbValue n=nu_rb_plus(q,nu_rb_index(q),nu_rb_integer(q->base),1);
+        if (side>>1) (void)nu_rb_claim(q,nu_rb_plus(q,one,nu_rb_times(q,n,b),1),product,'l');
+        else if (!q->base) (void)nu_rb_claim(q,product,nu_rb_power(q,nu_rb_plus(q,one,b,0),n),'l');
+        q->bad=0;
+    }
+}
+/* I confronti tra potenze, prodotti ed esponenziali, e la somma geometrica. */
+static void nu_rb_growths(NuRb *q) {
+    NuRbValue one=nu_rb_integer(1);
+    int count=q->atoms,exponential=q->exponents[0]>0;
+    for (int a=0;a<count && !qp_exhausted;a++) {
+        NuRbAtom e=q->atom[a];
+        NuRbValue x=nu_rb_poly(qp_variable(a));
+        Frac c;
+        q->fixed=0;
+        if (e.kind=='p' && !nu_rb_constant(e.key.num,&c)) {
+            /* A^{n} \le e^{n(A-1)} e A^{n} \ge 1 + n(A-1). */
+            NuRbValue rate=nu_rb_plus(q,e.key,one,1),n=nu_rb_index(q);
+            if (exponential) {
+                NuRbValue bound=nu_rb_exponential(q,nu_rb_times(q,n,rate));
+                if (!q->bad) (void)nu_rb_claim(q,x,bound,'l');
+                q->bad=0;
+            }
+            if (e.key.num.count<4) (void)nu_rb_claim(q,nu_rb_plus(q,one,nu_rb_times(q,n,rate),0),x,'l');
+        }
+        if (e.kind=='u') nu_rb_widths(q,x,e.key);
+        if (e.kind=='u' && exponential) for (int b=0;b<count;b++) if (q->atom[b].kind=='s' && q->atom[b].at==e.at && nu_rb_same(nu_rb_plus(q,q->atom[b].key,one,0),e.key)) {
+            /* \prod (1+t_{k}) \le e^{\sum t_{k}}. */
+            NuRbValue bound=nu_rb_exponential(q,nu_rb_poly(qp_variable(b)));
+            if (!q->bad) (void)nu_rb_claim(q,x,bound,'l');
+            q->bad=0;
+        }
+        if (e.kind=='s') for (int b=0;b<count;b++) if (q->atom[b].kind=='p' && qp_uses(e.key.num,b) && qp_degree_in(e.key.num,b)==1) {
+            /* (A-1) \sum c A^{k} = c A^{n} - c A^{a}. */
+            NuRbValue base=q->atom[b].key,weight=e.key;
+            weight.num=qp_coefficient(e.key.num,b,1);
+            if (qp_coefficient(e.key.num,b,0).count || !nu_rb_settled(q,weight.num)) continue;
+            NuRbValue ends=nu_rb_plus(q,nu_rb_poly(qp_variable(b)),nu_rb_raise(q,base,e.at),1);
+            (void)nu_rb_claim(q,nu_rb_times(q,nu_rb_plus(q,base,one,1),x),nu_rb_times(q,weight,ends),'=');
+        }
+    }
+}
+/* Il primo termine x, o il suo valore se un'ipotesi lo dice: con x = 0 la stima
+ * di |x_{n}| non ha più |x|, che da x = 0 non si ricava con prodotti. */
+static NuRbValue nu_rb_first(NuRb *q,NuRbValue x) {
+    int a=0;
+    while (!x.num.t[0].e[a]) a++;
+    for (int r=0;r<q->settled;r++) {
+        NuRbValue v;
+        Frac c;
+        if (q->relation[r].kind!='c' || q->relation[r].op!='=' || !nu_rb_gap(q,r,0,0,&v) || qp_degree_in(v.num,a)!=1 || !nu_rb_constant(qp_coefficient(v.num,a,1),&c)) continue;
+        v.num=qp_scale(qp_coefficient(v.num,a,0),frac_div(frac_int(-1),c));
+        return nu_rb_tidy(q,v);
+    }
+    return x;
+}
+/* La soluzione della ricorrenza con il segno di uguale è la stima migliore: da
+ * X_{n+1} \le a X_{n} + b, con a e b che non cambiano, viene
+ *   a^{s} X_{n} \le a^{n} X_{s} + b \sum_{k=s}^{n-1} a^{k}
+ * dove s è il primo indice; con a_{n} \ge 1 e b_{n} \ge 0 che cambiano,
+ *   X_{n} \le \prod a_{k}\,(X_{s} + \sum b_{k});
+ * da X_{n+1} \le c X_{n}^{2} viene c X_{n} \le (c X_{s})^{2^{n-s}}, scritta per
+ * s = 0. */
+static void nu_rb_extremes(NuRb *q) {
+    for (int r=0;r<q->relations && !qp_exhausted;r++) if (q->relation[r].kind=='k') {
+        NuRbValue v,one=nu_rb_integer(1);
+        int op=q->relation[r].op;
+        q->fixed=0;
+        if (!nu_rb_gap(q,r,0,0,&v)) continue;
+        for (int next=0;next<q->atoms;next++) {
+            NuRbAtom e=q->atom[next];
+            Frac c;
+            /* X_{n+1}: un termine della successione, o il suo valore assoluto. */
+            int bars=e.kind=='a',inner=next;
+            if (bars) { inner=0;while (inner<QP_VARS && !(e.key.num.count==1 && qp_degree(e.key.num.t[0].e)==1 && e.key.num.t[0].e[inner])) inner++; }
+            if (inner==QP_VARS || inner>=q->atoms || q->atom[inner].kind!='x' || q->atom[inner].fixed || q->atom[inner].at!=1 || !qp_uses(v.num,next) || qp_degree_in(v.num,next)!=1) continue;
+            /* Il coefficiente di X_{n+1} deve avere un segno noto: se non è un
+             * numero, come in (1+hK) X_{n+1} \le X_{n}+b, si divide. */
+            NuRbValue lead=nu_rb_poly(qp_coefficient(v.num,next,1)),rest=nu_rb_poly(qp_scale(qp_coefficient(v.num,next,0),frac_int(-1)));
+            int own=nu_rb_constant(lead.num,&c)?-1:nu_rb_divisor(q,lead.num,&c);
+            if (own<0 && !nu_rb_constant(lead.num,&c)) continue;
+            int upper=frac_sign(c)<0;
+            if (own>=0) q->raised|=1<<own;
+            rest=nu_rb_over(q,rest,lead);
+            if (q->bad) { q->bad=0;continue; }
+            NuRbAtom now={.kind='x',.name=q->atom[inner].name},start={.kind='x',.name=q->atom[inner].name,.at=q->base,.fixed=1};
+            NuRbValue x=nu_rb_of_atom(q,now),s=nu_rb_first(q,nu_rb_of_atom(q,start));
+            if (bars) { x=nu_rb_absolute(q,x);s=nu_rb_absolute(q,s); }
+            int at=0;
+            while (at<QP_VARS && !x.num.t[0].e[at]) at++;
+            int degree=qp_uses(rest.num,at)?qp_degree_in(rest.num,at):0;
+            NuRbValue b=rest,a=rest,n=nu_rb_index(q),left,right;
+            b.num=qp_coefficient(rest.num,at,0);a.num=degree?qp_coefficient(rest.num,at,1):qp_zero();
+            b=nu_rb_tidy(q,b);a=nu_rb_tidy(q,a);
+            if (degree==2 && !a.num.count && !b.num.count && !q->base && upper) {
+                NuRbValue k=rest;
+                k.num=qp_coefficient(rest.num,at,2);
+                k=nu_rb_tidy(q,k);
+                if (!nu_rb_steady(q,k)) continue;
+                left=nu_rb_times(q,k,x);
+                right=nu_rb_power(q,nu_rb_times(q,k,s),nu_rb_power(q,nu_rb_integer(2),n));
+            } else if (degree!=1) continue;
+            else if (nu_rb_steady(q,a) && nu_rb_steady(q,b)) {
+                NuRbValue sum=nu_rb_plus(q,n,nu_rb_integer(q->base),1),grow=one;
+                if (!nu_rb_is_number(a,&c) || !frac_same(c,frac_int(1))) {
+                    grow=nu_rb_power(q,a,n);
+                    if (b.num.count) sum=nu_rb_of_atom(q,(NuRbAtom){.kind='s',.at=q->base,.key=grow});
+                    x=nu_rb_times(q,x,nu_rb_raise(q,a,q->base));
+                }
+                left=x;right=nu_rb_plus(q,nu_rb_times(q,grow,s),nu_rb_times(q,b,sum),0);
+            } else {
+                NuRbValue grow=nu_rb_of_atom(q,(NuRbAtom){.kind='u',.at=q->base,.key=a});
+                if (b.num.count) s=nu_rb_plus(q,s,nu_rb_of_atom(q,(NuRbAtom){.kind='s',.at=q->base,.key=b}),0);
+                left=x;right=nu_rb_times(q,grow,s);
+            }
+            if (!q->bad) {
+                /* Il passo usa la somma geometrica e i segni appena comparsi. */
+                nu_rb_signs(q);nu_rb_growths(q);
+                if (op!='=') (void)nu_rb_claim(q,upper?left:right,upper?right:left,'l');
+                else if (!nu_rb_claim(q,left,right,'=')) (void)nu_rb_claim(q,left,right,'l');
+            }
+            q->bad=0;
+        }
+    }
+}
+
+/* Una tesi x_{n} \le F può non portarsi da sola al passo dopo, perché di x_{n} si
+ * perde il segno: si prova |x_{n}| \le F, che dice di più. */
+static void nu_rb_sizes(NuRb *q) {
+    for (int r=q->settled-q->goals;r<q->settled && !qp_exhausted;r++) {
+        NuRbValue v;
+        Frac c;
+        q->fixed=0;
+        if (q->relation[r].op=='=' || !nu_rb_gap(q,r,0,0,&v)) continue;
+        for (int a=0;a<q->atoms;a++) {
+            if (q->atom[a].kind!='x' || q->atom[a].fixed || qp_degree_in(v.num,a)!=1 || !nu_rb_constant(qp_coefficient(v.num,a,1),&c) || frac_sign(c)>=0) continue;
+            NuRbValue bound=v;
+            bound.num=qp_scale(qp_coefficient(v.num,a,0),frac_div(frac_int(-1),c));
+            (void)nu_rb_claim(q,nu_rb_absolute(q,nu_rb_poly(qp_variable(a))),nu_rb_tidy(q,bound),q->relation[r].op);
+        }
+    }
+}
+
+/* 454f. L'ENUNCIATO. */
+
+/* to senza gli spazi che lo precedono. */
+static const char *nu_rb_trim(const char *from,const char *to) {
+    while (to>from && isspace((unsigned char)to[-1])) to--;
+    return to;
+}
+/* Il nome scritto da solo tra from e to: una lettera, o il termine letter di una
+ * successione; -1 se non è così. */
+static int nu_rb_bare(const NuRb *q,const char *from,const char *to,int letter) {
+    TpInput s={.at=from};
+    int i=nu_rb_find(q,nu_rb_letter(&s));
+    if (i<0 || q->name[i].kind=='r') { s.at=from;i=nu_rb_find(q,nu_ef_named(&s)); }
+    else {
+        int braces;
+        if (!tp_take(&s,"_")) return -1;
+        braces=tp_take(&s,"{");
+        if (!letter || nu_letter(&s)!=letter || (braces && !tp_take(&s,"}"))) return -1;
+    }
+    return i>=0 && nu_rb_trim(from,s.at)==to?i:-1;
+}
+static int nu_rb_relate(NuRb *q,const char *left,const char *left_end,const char *right,const char *right_end,int op,int kind,int letter,int start) {
+    if (q->relations==NU_RB_RELATIONS) return 0;
+    left_end=nu_rb_trim(left,left_end);right_end=nu_rb_trim(right,right_end);
+    NuRbRelation *e=q->relation+q->relations++;
+    *e=(NuRbRelation){.left=left,.right=right,.op=op,.kind=kind,.letter=letter,.start=start,.rank=-1};
+    if (left && *left=='|') { const char *p=left+1;while (*p && *p!='|') p++;e->bars=p+1==left_end; }
+    /* 0 \le x, o un numero al posto di zero: x non è mai negativo. */
+    int i=-1,digits=1;
+    for (const char *p=left;p && p<left_end;p++) digits&=isdigit((unsigned char)*p)!=0;
+    if (digits && right && strchr("ck",kind) && op!='=') i=nu_rb_bare(q,right,right_end,kind=='k'?letter:0);
+    if (i>=0 && (q->name[i].kind=='r' || (kind=='k' && start<=q->name[i].start))) q->name[i].sign=1;
+    return 1;
+}
+/* a, b, ... \in insieme, dopo \forall. */
+static int nu_rb_quantifier(NuRb *q,int hypothesis,int *letter,int *start) {
+    TpInput *s=&q->in;
+    int first=q->names;
+    *letter=0;
+    do {
+        tp_skip(s);
+        if (q->names==NU_RB_NAMES) return 0;
+        const char *from=s->at;
+        /* Il nome e si può dare solo a una successione. */
+        int code=*from=='e' && !isalpha((unsigned char)from[1])?(s->at++,'e'):nu_ef_named(s);
+        if (!code || nu_rb_find(q,code)>=0) return 0;
+        q->name[q->names++]=(NuRbName){.code=code,.kind='r',.from=from,.to=s->at};
+    } while (tp_take(s,","));
+    if (!tp_take(s,"\\in")) return 0;
+    if (tp_take(s,"\\mathbb{N}")) {
+        /* Un indice: non è un nome, ma una lettera legata. */
+        int braces=0,zero=0;
+        if (q->names!=first+1) return 0;
+        *letter=q->name[--q->names].code;*start=1;
+        if (*letter=='e') return 0;
+        if (tp_take(s,"_")) { braces=tp_take(s,"{");if (!tp_number(s,&zero) || zero || (braces && !tp_take(s,"}"))) return 0;*start=0; }
+        return 1;
+    }
+    if (hypothesis) return 0;
+    TpInput look=*s;
+    if (tp_take(&look,"\\mathbb{R}") && tp_take(&look,"^") && tp_take(&look,"{")) {
+        int zero=1,braces;
+        if (!tp_take(&look,"\\mathbb{N}")) return 0;
+        if (tp_take(&look,"_")) { braces=tp_take(&look,"{");if (!tp_number(&look,&zero) || zero || (braces && !tp_take(&look,"}"))) return 0; }
+        if (!tp_take(&look,"}")) return 0;
+        *s=look;
+        for (int i=first;i<q->names;i++) { q->name[i].kind='s';q->name[i].start=zero; }
+        return 1;
+    }
+    const char *low=NULL,*low_end=NULL,*high=NULL,*high_end=NULL;
+    int bounded=0,open=0,close=0;
+    for (int i=first;i<q->names;i++) if (q->name[i].code=='e') return 0;
+    if (tp_take(s,"\\mathbb{R}")) {
+        if (tp_take(s,"_")) {
+            int turn,op,zero=1;
+            if (!tp_take(s,"{") || !(op=nu_ef_sign(s,&turn)) || !turn || !tp_number(s,&zero) || zero || !tp_take(s,"}")) return 0;
+            bounded=1;open=op=='<';
+        }
+    } else {
+        bounded=1;open=tp_take(s,"(");
+        if (!open && !tp_take(s,"[")) return 0;
+        tp_skip(s);low=s->at;(void)nu_rb_sum(q);low_end=s->at;
+        if (q->bad || !tp_take(s,",")) return 0;
+        if (!tp_take(s,"+\\infty")) { tp_skip(s);high=s->at;(void)nu_rb_sum(q);high_end=s->at; }
+        close=tp_take(s,")");
+        if (q->bad || (!close && (!high || !tp_take(s,"]")))) return 0;
+    }
+    for (int i=first;i<q->names;i++) {
+        const NuRbName *e=q->name+i;
+        if (bounded && !nu_rb_relate(q,low,low_end,e->from,e->to,open?'<':'l','c',0,0)) return 0;
+        if (high && !nu_rb_relate(q,e->from,e->to,high,high_end,close?'<':'l','c',0,0)) return 0;
+    }
+    return 1;
+}
+/* Un confronto, o una catena: a \le b < c. kind 'c' diventa 'm' se vi compare
+ * l'indice dell'enunciato. */
+static int nu_rb_chain(NuRb *q,int kind,int letter,int start) {
+    TpInput *s=&q->in;
+    int count=0,turn;
+    tp_skip(s);
+    const char *from=s->at;
+    q->touched=0;
+    (void)nu_rb_sum(q);
+    const char *to=s->at;
+    int touched=q->touched;
+    for (;!q->bad;count++) {
+        int op=nu_ef_sign(s,&turn);
+        if (!op) break;
+        tp_skip(s);
+        const char *next=s->at;
+        q->touched=0;
+        (void)nu_rb_sum(q);
+        const char *end=s->at;
+        if (kind=='k' && (touched|q->touched)&2) { q->why="a hypothesis for every index uses the index of the conclusion";return 0; }
+        int way=kind=='c' && (touched || q->touched)?'m':kind,own=way=='c'?0:letter;
+        if (q->bad || !nu_rb_relate(q,turn?next:from,turn?end:to,turn?from:next,turn?to:end,op,way,own,own?start:0)) return 0;
+        touched=q->touched;from=next;to=end;
+    }
+    return count && !q->bad;
+}
+/* Le ipotesi unite da \land. Un \forall sta in una parentesi sua, che dice dove
+ * finisce la sua portata. */
+static int nu_rb_hypotheses(NuRb *q,int grouped,int kind,int letter,int start) {
+    TpInput *s=&q->in;
+    do {
+        if (tp_take(s,"\\forall")) {
+            int k,first;
+            const NuRbFrame *before=q->frame;
+            if (!grouped) { q->why="a hypothesis with a quantifier needs its own brackets, which show where it ends";return 0; }
+            if (kind=='k' || !nu_rb_quantifier(q,1,&k,&first) || k==letter) return 0;
+            NuRbFrame frame={k,0,0,NULL};
+            q->frame=&frame;
+            int ok=nu_or_whole(*s,0) && tp_take(s,"(") && nu_rb_hypotheses(q,1,'k',k,first) && tp_take(s,")");
+            q->frame=before;
+            return ok;
+        }
+        if (nu_or_whole(*s,1)) {
+            if (!tp_take(s,"(") || !nu_rb_hypotheses(q,1,kind,letter,start) || !tp_take(s,")")) return 0;
+        } else if (!nu_rb_chain(q,kind,letter,start)) return 0;
+    } while (tp_take(s,"\\land"));
+    return 1;
+}
+/* Dopo un quantificatore: \forall x (A) \implies B non dice se B è nella portata
+ * di x. */
+static int nu_rb_scope(NuRb *q) {
+    TpInput s=q->in;
+    tp_skip(&s);
+    if (*s.at!='(') return 1;
+    s.at=nu_ef_past_group(s.at);
+    tp_skip(&s);
+    if (!nu_ef_command(s.at,"\\implies")) return 1;
+    q->why="after a quantifier, brackets around the whole implication must show its scope";
+    return 0;
+}
+/* L'enunciato: quantificatori, ipotesi, tesi. letter è l'indice già dichiarato. */
+static int nu_rb_formula(NuRb *q,int letter,int start) {
+    TpInput *s=&q->in;
+    if (q->bad || failure || ++q->depth>50) return 0;
+    if (tp_take(s,"\\forall")) {
+        int k,first;
+        if (!nu_rb_quantifier(q,0,&k,&first)) return 0;
+        if (!k) return nu_rb_scope(q) && nu_rb_formula(q,letter,start);
+        if (letter) { q->why="the statement has two indices";return 0; }
+        const NuRbFrame *before=q->frame;
+        NuRbFrame frame={k,0,0,NULL};
+        if (q->index && first!=q->base) return 0;
+        if (!q->index) { q->index=k;q->base=first; }
+        q->frame=&frame;
+        int ok=nu_rb_scope(q) && nu_rb_formula(q,k,first);
+        q->frame=before;
+        return ok;
+    }
+    if (nu_ef_ahead(s->at,"\\implies")) {
+        if (q->goals) return 0;
+        return nu_rb_hypotheses(q,0,'c',letter,start) && tp_take(s,"\\implies") && nu_rb_formula(q,letter,start);
+    }
+    do {
+        if (nu_or_whole(*s,1)) {
+            int before=q->relations-q->goals;
+            if (!tp_take(s,"(") || !nu_rb_formula(q,letter,start) || !tp_take(s,")")) return 0;
+            /* Le ipotesi di un gruppo valgono solo lì. */
+            if (q->relations-q->goals!=before && nu_ef_ahead(s->at,"\\land")) return 0;
+        } else {
+            int first=q->relations;
+            if (!letter || !nu_rb_chain(q,'g',letter,start)) return 0;
+            q->goals+=q->relations-first;
+        }
+    } while (tp_take(s,"\\land"));
+    return !q->bad;
+}
+
+/* 454g. IL CONTROESEMPIO. */
+
+/* Vero (1) o falso (0) per la relazione r con l'indice uguale a index e i numeri
+ * scelti; -1 se manca un termine o non si sa. In *v, se è un numero, right -
+ * left, e *exact lo dice. */
+static int nu_rb_test(NuRb *q,int r,int index,Frac *v,int *exact) {
+    const NuRbRelation *e=q->relation+r;
+    NuRbFrame frame={e->letter,1,index,NULL};
+    int atoms=q->atoms,divisors=q->divisors,result=-1;
+    q->frame=e->letter?&frame:NULL;q->fixed=1;q->bad=q->bars=q->depth=0;
+    NuRbValue sides[2]={nu_rb_integer(0),nu_rb_integer(0)};
+    for (int i=0;i<2 && !q->bad;i++) if (i?e->right:e->left) { q->in.at=i?e->right:e->left;sides[i]=nu_rb_sum(q); }
+    if (!nu_rb_spoiled() && !q->bad && !qp_exhausted) {
+        NuRbValue d=nu_rb_plus(q,sides[1],sides[0],1);
+        int sign=nu_rb_sign(q,d.num);
+        *exact=nu_rb_is_number(d,v);
+        if (sign!=2) result=e->op=='<'?sign>0:e->op=='='?!sign:sign>=0;
+    }
+    q->frame=NULL;q->bad=0;q->atoms=atoms;q->divisors=divisors;
+    return result;
+}
+/* Le ipotesi che si possono controllare con l'indice intorno a i non sono
+ * smentite. */
+static int nu_rb_agrees(NuRb *q,int i) {
+    Frac v;
+    int exact;
+    for (int r=0;r<q->relations;r++) {
+        const NuRbRelation *e=q->relation+r;
+        if (e->kind=='c' && !nu_rb_test(q,r,0,&v,&exact)) return 0;
+        for (int k=i-2;e->kind=='k' && k<=i;k++) if (k>=e->start && !nu_rb_test(q,r,k,&v,&exact)) return 0;
+    }
+    return 1;
+}
+/* Sceglie il termine i della successione name: tra i valori estremi che le
+ * ipotesi permettono e alcuni numeri semplici, secondo taste. */
+static int nu_rb_choose(NuRb *q,NuRbNumbers *x,int name,int i,unsigned taste) {
+    static const int plain[]={0,1,-1,2,-2,10,-10,100,-100};
+    Frac candidate[40],*slot=&x->term[name][i-q->name[name].start],best=frac_int(0);
+    int count=0,found=0,wanted=(int)(taste%5);
+    x->limit=i;x->chosen=name+1;
+    for (int r=0;r<q->relations;r++) for (int k=i-2;k<=i;k++) {
+        const NuRbRelation *e=q->relation+r;
+        Frac g[3];
+        int ok=e->kind=='c'?k==i:e->kind=='k' && k>=e->start;
+        /* Il confronto è lineare nel termine cercato, di qua e di là da zero:
+         * tre valori dicono dove cambia segno. */
+        for (int j=0;j<3 && ok;j++) { int exact=0;*slot=frac_int(j-1);ok=nu_rb_test(q,r,k,g+j,&exact)>=0 && exact; }
+        for (int side=0;side<3 && ok && count<30;side+=2) {
+            Frac slope=frac_add(g[side],frac_neg(g[1]));
+            if (!frac_is_zero(slope)) candidate[count++]=frac_mul(frac_div(g[1],slope),frac_int(1-side));
+        }
+    }
+    for (int j=0;j<9;j++) candidate[count++]=frac_int(plain[j]);
+    if (wanted==3) wanted=i&1;
+    for (int j=0;j<count;j++) {
+        *slot=candidate[j];
+        Frac size=las_abs_fraction(*slot);
+        int better=!found || (wanted==0?frac_cmp(*slot,best)>0:wanted==1?frac_cmp(*slot,best)<0:wanted==2?frac_cmp(size,las_abs_fraction(best))<0:(taste/5+(unsigned)j)%3==0);
+        if (better && nu_rb_agrees(q,i)) { best=*slot;found=1; }
+    }
+    *slot=best;
+    return found;
+}
+/* Vero se la relazione r dà il termine successivo della successione *name: uno
+ * dei lati è name_{k+1} da solo. *other è l'altro lato. */
+static int nu_rb_defines(const NuRb *q,int r,int *name,const char **other) {
+    const NuRbRelation *e=q->relation+r;
+    for (int side=0;side<2;side++) {
+        TpInput s={.at=side?e->right:e->left};
+        int one,turn,i=s.at?nu_rb_find(q,nu_rb_letter(&s)):-1;
+        if (i<0 || q->name[i].kind!='s' || !tp_take(&s,"_") || !tp_take(&s,"{") || nu_letter(&s)!=e->letter || !tp_take(&s,"+") || !tp_number(&s,&one) || one!=1 || !tp_take(&s,"}")) continue;
+        tp_skip(&s);
+        if (*s.at && *s.at!=')' && !nu_ef_command(s.at,"\\land") && !nu_ef_sign(&s,&turn)) continue;
+        *name=i;*other=side?e->left:e->right;
+        return *other!=NULL && e->op!='<';
+    }
+    return 0;
+}
+/* Vero se dopo i termini scelti le successioni si possono continuare: con zeri,
+ * oppure, dove un'ipotesi dà il termine successivo e follow lo chiede, con quello. */
+static int nu_rb_continues(NuRb *q,NuRbNumbers *x,int follow) {
+    int name,atoms=q->atoms,divisors=q->divisors,ok=1,limit=x->limit,exact;
+    const char *other;
+    Frac v;
+    memset(x->defined,0,sizeof x->defined);
+    for (int r=0;r<q->settled && follow;r++) if (q->relation[r].kind=='k' && nu_rb_defines(q,r,&name,&other)) {
+        if (x->defined[name] || q->relation[r].start>=limit) return 0;
+        x->defined[name]=1;
+    }
+    for (int r=0;r<q->settled && ok;r++) if (q->relation[r].kind=='k') {
+        const NuRbRelation *e=q->relation+r;
+        NuRbFrame frame={e->letter,0,0,NULL};
+        int defines=follow && nu_rb_defines(q,r,&name,&other);
+        q->frame=&frame;q->fixed=0;q->bad=q->bars=q->depth=0;
+        NuRbValue sides[2]={nu_rb_integer(0),nu_rb_integer(0)};
+        for (int i=0;i<2 && !q->bad;i++) if (defines?i:(i?e->right:e->left)!=NULL) { q->in.at=defines?other:i?e->right:e->left;sides[i]=nu_rb_sum(q); }
+        NuRbValue d=nu_rb_plus(q,sides[1],sides[0],1);
+        ok=!q->bad;
+        for (int a=0;a<q->atoms && ok;a++) if (qp_uses(d.num,a)) {
+            Frac c;
+            NuRbAtom t=q->atom[a];
+            ok=t.kind=='n' || (t.kind=='p' && nu_rb_constant(t.key.num,&c)) || (defines && t.kind=='x' && !t.fixed && t.at<1);
+        }
+        /* Con l'indice oltre i termini scelti ogni coefficiente è a favore. */
+        int constant=0;
+        for (int i=0;i<d.num.count && ok && !defines;i++) { ok=e->op!='=' && frac_sign(d.num.t[i].c)>0;constant|=!qp_degree(d.num.t[i].e); }
+        if (ok && !defines && e->op=='<') ok=constant;
+        q->frame=NULL;q->bad=0;q->atoms=atoms;q->divisors=divisors;
+        /* A cavallo tra i termini scelti e gli zeri si fa il conto. */
+        if (ok && !defines) {
+            for (int s=0;s<q->names;s++) if (q->name[s].kind=='s' && !x->defined[s]) for (int i=limit;i<limit+NU_RB_AFTER;i++) if (i>=q->name[s].start) x->term[s][i-q->name[s].start]=frac_int(0);
+            x->limit=limit+NU_RB_AFTER;x->chosen=0;
+            for (int k=limit-3;k<limit+2 && ok;k++) if (k>=e->start) ok=nu_rb_test(q,r,k,&v,&exact)==1;
+            x->limit=limit;
+        }
+    }
+    return ok;
+}
+/* Cerca numeri che soddisfano le ipotesi e smentiscono la tesi *goal con
+ * l'indice *index. */
+static int nu_rb_refute(NuRb *q,NuRbNumbers *x,int trials,int *goal,int *index) {
+    static const int top[]={1,2,1,3,0,-1,1,5,3,-1,10,-2,1,20,3,-3},bottom[]={1,1,2,1,1,1,4,1,2,2,1,1,10,1,4,1};
+    int sequences=0,found=0;
+    Frac v;
+    int exact;
+    for (int i=0;i<q->names;i++) sequences+=q->name[i].kind=='s';
+    for (int trial=0;trial<trials && !found && !qp_exhausted;trial++) {
+        size_t mark=arena_used;
+        unsigned seed=(unsigned)trial*2654435761u;
+        int span=trial<16?4:trial<100?8:16,last=q->base+(trial%4==3?NU_RB_RUN-2:6);
+        q->numbers=x;x->limit=0;x->chosen=0;
+        for (int i=0;i<q->names;i++) {
+            seed=seed*1103515245u+12345u;
+            int k=trial?(int)((seed>>16)%(unsigned)span):0;
+            x->letter[i]=frac_div(frac_int(top[k]),frac_int(bottom[k]));
+        }
+        int ok=nu_rb_agrees(q,-10);
+        for (int i=0;i<=last+1 && ok && !found;i++) {
+            for (int s=0;s<q->names && ok;s++) if (q->name[s].kind=='s' && q->name[s].start<=i) { seed=seed*1103515245u+12345u;ok=nu_rb_choose(q,x,s,i,trial%8<5?(unsigned)(trial%8):seed>>16); }
+            x->limit=i+1;x->chosen=0;
+            /* La tesi può usare anche il termine dopo. */
+            for (int n=i-1;n<=i && ok && !found;n++) if (n>=q->base) {
+                int inside=1;
+                for (int r=0;r<q->relations;r++) if (q->relation[r].kind=='m') inside&=nu_rb_test(q,r,n,&v,&exact)==1;
+                for (int r=0;r<q->relations && inside && !found;r++) if (q->relation[r].kind=='g' && !nu_rb_test(q,r,n,&v,&exact)) {
+                    /* Anche le condizioni che non si sanno decidere contano. */
+                    int all=1;
+                    for (int h=0;h<q->relations;h++) if (q->relation[h].kind=='c') all&=nu_rb_test(q,h,0,&v,&exact)==1;
+                    if (all && (!sequences || nu_rb_continues(q,x,0) || nu_rb_continues(q,x,1))) { found=1;*goal=r;*index=n; }
+                }
+            }
+        }
+        q->numbers=NULL;
+        if (!found) arena_used=mark;
+    }
+    q->numbers=NULL;q->fixed=0;q->frame=NULL;
+    return found;
+}
+
+/* 454h. LA DECISIONE. */
+
+/* Prova la tesi con quello che si sa, e se serve con affermazioni intermedie
+ * sempre più ricche. */
+static int nu_rb_decide(NuRb *q,TrText *falls,TrText *proof) {
+    int first=q->settled-q->goals,last=q->settled;
+    for (int stage=0;stage<5 && !qp_exhausted;stage++) {
+        /* Prima si contano i valori: da lì vengono le quantità in gioco, e i
+         * divisori, che possono avere bisogno di un'affermazione. */
+        for (int turn=0;turn<4;turn++) {
+            NuRbValue v;
+            q->grown=0;
+            for (int r=0;r<last;r++) for (int s=0;s<3;s++) {
+                if (q->relation[r].kind=='c' && s) continue;
+                q->fixed=0;(void)nu_rb_gap(q,r,s>1,s&1,&v);
+            }
+            if (!q->grown) break;
+            nu_rb_forget(q);
+        }
+        q->fixed=0;q->pairs=stage<4?stage>0:2;
+        if (!stage || !q->falling) q->falling=nu_rb_descend(q,falls);
+        if (stage==1) nu_rb_signs(q);
+        if (stage==2) nu_rb_growths(q);
+        if (stage==3) { nu_rb_extremes(q);nu_rb_signs(q);nu_rb_growths(q); }
+        q->cubic=stage==4;
+        if (stage==4) nu_rb_sizes(q);
+        for (q->pairs=0;q->pairs<(stage?3:2);q->pairs++) {
+            TrText t={0};
+            if (nu_rb_prove(q,first,last,q->falling,&t) && t.text && !t.broken) { tr_text_add(proof,"%s",t.text);free(t.text);return 1; }
+            free(t.text);
+        }
+    }
+    return 0;
+}
+/* Segna le affermazioni e le quantità che la prova text usa. */
+static void nu_rb_mark(const NuRb *q,const char *text,int *claim,int *quantity) {
+    for (const char *p=text;p && *p;) {
+        char word=*p;
+        int single=p[1]==' ';
+        if (single && isalpha((unsigned char)word)) {
+            int i=atoi(p+2);
+            if (strchr("xpasv",word)) quantity[i]=1;
+            if (word=='c' && !claim[i]) { claim[i]=1;nu_rb_mark(q,q->proof[i],claim,quantity); }
+        }
+        while (*p && !isspace((unsigned char)*p)) p++;
+        while (isspace((unsigned char)*p)) p++;
+    }
+}
+/* Scrive la prova text nel certificato, con i numeri nuovi. */
+static void nu_rb_copy(const char *text,const int *claim,const int *quantity) {
+    for (const char *p=text;*p;) {
+        const char *end=p;
+        while (*end && !isspace((unsigned char)*end)) end++;
+        cert_add("%.*s%.1s",(int)(end-p),p,end);
+        int table=end==p+1 && *end==' '?*p=='c'?1:strchr("xpasv",*p)?2:0:0;
+        p=*end?end+1:end;
+        if (!table) continue;
+        cert_add("%d",(table==1?claim:quantity)[atoi(p)]-1);
+        while (isdigit((unsigned char)*p)) p++;
+    }
+}
+static void nu_rb_release(NuRb *q) {
+    for (int i=0;i<q->quantities;i++) free(q->quantity[i]);
+    for (int i=0;i<q->claims;i++) { free(q->proof[i]);free(q->tale[i]); }
+    for (int r=0;r<q->relations;r++) if (strchr("qx",q->relation[r].kind)) free((void *)(size_t)q->relation[r].left);
+    free(q->story.text);
+    free(q);
+}
+/* Il racconto della prova: le affermazioni usate, poi la tesi. */
+static void nu_rb_explain(const NuRb *q,const int *claim) {
+    char index[24];
+    int count=0;
+    nu_rb_index_name(q,index,sizeof index);
+    proof_add("The proof goes step by step along the index $%s \\ge %d$. Every inequality below is an identity: the difference of its two sides is written as a sum of products of quantities that are known to be nonnegative. ",index,q->base);
+    for (int i=0;i<q->claims;i++) if (claim[i]) {
+        const char *how=q->proof[i];
+        proof_add("Claim %d, for every such index: $%s$, %s. ",++count,q->claim[i],!strncmp(how,"by 0",4)?"directly":"by induction, from its first case and from the step");
+        if (q->tale[i] && strlen(q->tale[i])<700) proof_add("Indeed %s",q->tale[i]);
+    }
+    proof_add("The conclusion follows%s. ",count?" from the hypotheses and the claims":" from the hypotheses");
+    if (q->story.text && !q->story.broken && q->story.length<2500) proof_add("Indeed, first at the initial index if the proof is by induction and then for the step, %s",q->story.text);
+    proof_add("so the statement holds.");
+}
+/* Il racconto del controesempio. */
+static void nu_rb_explain_numbers(const NuRb *q,const NuRbNumbers *x,int index) {
+    TrText t={0};
+    int first=1;
+    for (int i=0;i<q->names;i++) {
+        if (q->name[i].kind=='r') {
+            tr_text_add(&t,first?"$":", $");
+            nu_rb_write_name(q,&t,i);
+            tr_text_add(&t," = ");nu_put_fraction(&t,x->letter[i]);tr_text_add(&t,"$");
+            first=0;
+        } else for (int k=q->name[i].start;k<x->limit && k<=index+1;k++) {
+            tr_text_add(&t,first?"$":", $");
+            nu_rb_write_name(q,&t,i);
+            tr_text_add(&t,"_{%d} = ",k);nu_put_fraction(&t,x->term[i][k-q->name[i].start]);tr_text_add(&t,"$");
+            first=0;
+        }
+    }
+    proof_add("Take %s. The hypotheses hold, the sequences can be continued so that they hold at every later index, and at the index %d the conclusion fails.",t.text?t.text:"the index",index);
+    free(t.text);
+}
+
+/* Legge e decide. Con whole l'enunciato è di questo capitolo anche se resta
+ * aperto; se no si prende solo quando è deciso. */
+static int prove_recursive_bound(const char *source,int whole,Verdict *verdict) {
+    if (!strstr(source,"\\mathbb{N}") || !strstr(source,"\\forall") || strstr(source,"\\lim")) return 0;
+    size_t mark=arena_used;
+    long long work_before=qp_work,limit_before=qp_work_limit;
+    NuRb *q=calloc(1,sizeof *q);
+    NuRbNumbers *x=calloc(1,sizeof *x);
+    char *text=nu_plain_text(source);
+    TrText falls={0},proof={0};
+    int mine=0,truth=-1,goal=0,index=0,recursion=0;
+    if (!q || !x || !text || nu_ambiguous(text)) goto done;
+    qp_order_reset();
+    qp_work=0;qp_work_limit=NU_RB_WORK;qp_exhausted=0;
+    q->dry=1;q->in.at=text;
+    int read=nu_rb_formula(q,0,0);
+    tp_skip(&q->in);
+    if (!read || *q->in.at || !q->goals || !q->index || failure) goto done;
+    q->dry=q->depth=0;q->low=q->base;q->settled=q->relations;
+    for (int r=0;r<q->settled;r++) recursion|=q->relation[r].kind=='k';
+    mine=whole && recursion;
+    q->frame=NULL;q->why=NULL;
+    /* Le due ricerche si alternano: prima pochi numeri, poi la prova, poi molti
+     * numeri. */
+    if (nu_rb_refute(q,x,60,&goal,&index)) truth=0;
+    else if (nu_rb_decide(q,&falls,&proof)) truth=1;
+    else {
+        qp_work=0;qp_exhausted=0;
+        if (nu_rb_refute(q,x,recursion?600:NU_RB_TRIALS,&goal,&index)) truth=0;
+    }
+    *verdict=(Verdict){.outcome=NOT_PROVED,.reason=q->why?q->why:"neither an induction on the index nor a counterexample was found"};
+    if (truth<0) goto done;
+    proof_reset();
+    certificate_length=certificate_broken=0;
+    int claim[NU_RB_CLAIMS]={0},quantity[NU_RB_QUANTITIES]={0},claims=0,quantities=0,parts=1;
+    if (truth) {
+        /* Le parti in cui si dividono gli esponenti: un multiplo comune. */
+        for (int a=0;a<q->atoms;a++) if (q->atom[a].kind=='e') { int all=parts;while (all%q->atom[a].at) all+=parts;parts=all; }
+        nu_rb_mark(q,falls.text,claim,quantity);
+        nu_rb_mark(q,proof.text,claim,quantity);
+        nu_rb_explain(q,claim);
+        for (int i=0;i<NU_RB_CLAIMS;i++) if (claim[i]) claim[i]=++claims;
+        for (int i=0;i<NU_RB_QUANTITIES;i++) if (quantity[i]) quantity[i]=++quantities;
+    } else nu_rb_explain_numbers(q,x,index);
+    cert_add("certificate recursive-bound\nversion 1\n");
+    series_certificate_text("source",source);
+    series_certificate_text("answer",truth?"true":"false");
+    cert_add("route %s\n",truth?"proof":"fails");
+    if (truth) {
+        cert_add("parts %d\nquantities %d\n",parts,quantities);
+        for (int i=0;i<q->quantities;i++) if (quantity[i]) series_certificate_text("quantity",q->quantity[i]);
+        nu_rb_copy(falls.text,claim,quantity);
+        cert_add("claims %d\n",claims);
+        for (int i=0;i<q->claims;i++) if (claim[i]) { series_certificate_text("claim",q->claim[i]);nu_rb_copy(q->proof[i],claim,quantity); }
+        nu_rb_copy(proof.text,claim,quantity);
+    } else {
+        TrText line={0};
+        for (int i=0;i<q->names;i++) {
+            int kind=q->name[i].kind,count=kind=='r'?1:x->limit-q->name[i].start;
+            tr_text_add(&line,kind=='r'?"letter":x->defined[i]?"grows %d":"terms %d",count);
+            for (int k=0;k<count;k++) { tr_text_add(&line," ");nu_rb_put_number(&line,kind=='r'?x->letter[i]:x->term[i][k]); }
+            tr_text_add(&line,"\n");
+        }
+        cert_add("%sfails %d %d\n",line.text?line.text:"",goal-(q->settled-q->goals),index);
+        certificate_broken|=line.broken;
+        free(line.text);
+    }
+    cert_add("end\n");
+    const char *at=certificate_text,*why=NULL,*answer=truth?"true":"false";
+    CkExpected expected={source,answer};
+    CkAnswer checked=certificate_broken || nu_rb_spoiled()?CK_UNSUPPORTED:ck_check_request(&at,&why,checker_steps(),&expected);
+    mine=1;
+    if (checked==CK_ACCEPTED && !*at)
+        *verdict=(Verdict){.outcome=truth?PROVED:REFUTED,.method="by a bound carried from step to step",.certificate=certificate_text,.proof=proof_text,
+            .detail=truth?NULL:"numbers that satisfy the hypotheses and not the conclusion"};
+    else {
+        unjustified_steps+=checked==CK_REJECTED;
+        verdict->reason="the certificate of the bound was not verified";
+    }
+done:
+    free(falls.text);free(proof.text);
+    if (q) nu_rb_release(q);
+    free(x);free(text);
+    qp_work=work_before;qp_work_limit=limit_before;qp_exhausted=0;
+    failure=NULL;
+    arena_used=mark;
+    return mine;
+}
+/* =============================================================================
  * 322. TOPOLOGIE DEFINITE DA CONDIZIONI SULLE PARTI
  * =============================================================================
  *
@@ -334677,6 +336617,17 @@ static Verdict prove_with_context(const Item *item) {
         failure=NULL; undefined=0;
         Verdict candidate;
         if (prove_parameter_equations(formula,&candidate)) v=candidate;
+        else { failure=before; undefined=saved; }
+    }
+    /* 454. Le stime per induzione vengono per ultime: gli altri capitoli
+     * conservano i loro enunciati. */
+    if (!item->conditional && !nf_dispatch_depth && !v.certificate && !qa_stopped &&
+        v.outcome!=SOLVED && strstr(formula,"\\mathbb{N}")) {
+        const char *before=failure;
+        int saved=undefined;
+        failure=NULL; undefined=0;
+        Verdict candidate;
+        if (prove_recursive_bound(formula,v.outcome==UNSUPPORTED,&candidate)) v=candidate;
         else { failure=before; undefined=saved; }
     }
     return v;

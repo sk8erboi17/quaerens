@@ -416,6 +416,7 @@
  *       14.8nu test_matrix_norms_nu
  *       14.9nu test_error_functionals_nu
  *       14.10nu test_method_orders_nu
+ *       14.11nu test_recursive_bounds_nu
  *       14.9 test_linear_algebra_domains
  *       14.10 test_typed_rank, test_typed_rank_figures
  *       14.11 test_symbolic_vector_spaces
@@ -979,6 +980,7 @@
  *       25.763 test_step_sequence_certificates
  *       25.764 test_error_functional_certificates
  *       25.765 test_method_order_certificates
+ *       25.766 test_recursive_bound_certificates
  *       25.59j test_fixed_system_certificates
  *       25.59k test_symmetric_system_certificates
  *       25.530 test_matrix_system_request_certificates
@@ -36250,6 +36252,18 @@ static int test_method_orders_nu(void) {
         "\\{(\\frac{2}{3},-\\frac{1}{3})\\}",
         "\\{(a,b,c) \\in \\mathbb{R}^{3} \\mid 3b+3c = 1 \\land 6a-15c = -7\\}"};
     check_decided_block("method_orders_nu","PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPFFFFFFFFFFFFFFFFFFFFSSSSSSSSSSSSSSSNNNNNNN","certificate method-order\n",values);
+    return failures?1:0;
+}
+
+/* -----------------------------------------------------------------------------
+ * 14.11nu test_recursive_bounds_nu
+ * -----------------------------------------------------------------------------
+ *
+ * Le stime per induzione (capitolo 454): l'errore dopo n passi, prodotti di
+ * fattori vicini a 1, progressioni, iterazioni che convergono; con costanti
+ * giuste e sbagliate, e gli enunciati che il capitolo non decide. */
+static int test_recursive_bounds_nu(void) {
+    check_decided_block("recursive_bounds_nu","PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPFFFFFFFFFFFFFFFFFFFFFFFNNNNNN","certificate recursive-bound\n",NULL);
     return failures?1:0;
 }
 
@@ -274637,6 +274651,138 @@ static int test_method_order_certificates(void) {
 #undef ORDER_OUTER
 #undef ORDER_TWO
 #undef ORDER_BOTH
+/* 25.766. Le stime per induzione (capitolo 454). Il certificato porta la prova,
+ * riga per riga: si prova a usare la tesi che si sta dimostrando, un'ipotesi dove
+ * non vale, un divisore che può annullarsi, un peso negativo, un'affermazione non
+ * provata; e a smentire con numeri che non soddisfano le ipotesi per ogni indice. */
+#define BOUND_E "\\forall e \\in \\mathbb{R}^{\\mathbb{N}_{0}}\\ "
+#define BOUND_N "\\forall n \\in \\mathbb{N}_{0}\\ "
+#define BOUND_STEP(r) "(" BOUND_N "(e_{n+1} " r "))"
+#define BOUND_GROWTH BOUND_E "(e_{0} = 1 \\land " BOUND_STEP("= 2e_{n}+1") " \\implies " BOUND_N "(e_{n} = 2^{n+1}-1))"
+#define BOUND_HALF(t) BOUND_E "(e_{0} \\le 1 \\land " BOUND_STEP("\\le \\frac{1}{2}e_{n}+1") " \\implies " BOUND_N "(e_{n} " t "))"
+#define BOUND_FALLS(t) BOUND_E "(" BOUND_STEP("\\le e_{n}") " \\implies " BOUND_N "(" t "))"
+#define BOUND_GATE BOUND_N "\\forall u \\in \\mathbb{R}\\ (0 \\le u \\land nu < 1 \\implies (1+u)^{n}-1 \\le \\frac{nu}{1-nu})"
+#define BOUND_SMALL(m) "\\forall h \\in \\mathbb{R}_{>0}\\ " BOUND_E "(e_{0} = 0 \\land (" BOUND_N "(|e_{n+1}| \\le (1+h)|e_{n}|+" m ")) \\implies " BOUND_N "(|e_{n}| \\le h((1+h)^{n}-1)))"
+#define BOUND_NAPIER(k) BOUND_N "\\forall x \\in \\mathbb{R}\\ (x \\ge " k " \\implies (1+x)^{n} \\le e^{nx})"
+#define BOUND_PRODUCT "\\forall d \\in \\mathbb{R}^{\\mathbb{N}_{0}}\\ ((\\forall k \\in \\mathbb{N}_{0}\\ (0 \\le d_{k})) \\implies " BOUND_N "(0 < \\prod_{k=0}^{n-1} (1+d_{k})))"
+#define BOUND_PLAIN "route proof\nparts 1\nquantities 0\ndescend 0\nclaims 0\n"
+#define BOUND_TWO(a,b) "route proof\nparts 1\nquantities 2\nquantity " a "\nquantity " b "\ndescend 0\nclaims 0\n"
+#define BOUND_CLAIM(c) "route proof\nparts 1\nquantities 0\ndescend 0\nclaims 1\nclaim " c "\n"
+#define BOUND_DOWN "route proof\nparts 1\nquantities 0\ndescend 1\nwhole\nsum 2\n1 1 1 h 1 1\n1 1 1 h 0 0\nclaims 1\nclaim 13 30203c2028312b75295e7b6e7d\nby 1\nwhole\nsum 1\n1 1 0\nwhole\nsum 2\n1 1 2 h 0 0 g 0 0\n1 1 1 g 0 0\n"
+#define BOUND_EQUAL "by 1\nequal\nsum 1\n1 1 1 h 0 0\nsum 1\n-1 1 1 h 0 0\nequal\nsum 2\n1 1 1 h 1 0\n2 1 1 g 0 0\nsum 2\n-1 1 1 h 1 0\n-2 1 1 g 0 0\n"
+static int test_recursive_bound_certificates(void) {
+    static const struct { CkAnswer want; const char *source, *answer, *tail, *why; } cases[]={
+        {CK_ACCEPTED,BOUND_GROWTH,"true",BOUND_PLAIN BOUND_EQUAL,"a recursion with an equals sign"},
+        {CK_ACCEPTED,BOUND_HALF("< 2"),"true",BOUND_PLAIN "by 1\nwhole\nsum 2\n1 1 0\n1 1 1 h 0 0\nwhole\nsum 2\n1 1 1 h 1 0\n1 2 1 g 0 0\n","a strict bound"},
+        {CK_ACCEPTED,BOUND_FALLS("e_{n} \\le e_{0}"),"true",BOUND_PLAIN "by 1\nwhole\nsum 0\nwhole\nsum 2\n1 1 1 h 0 0\n1 1 1 g 0 0\n","a sequence that does not grow"},
+        {CK_ACCEPTED,BOUND_FALLS("e_{n+1} \\le e_{n}"),"true",BOUND_PLAIN "by 0\nwhole\nsum 1\n1 1 1 h 0 0\n","a goal without induction"},
+        {CK_ACCEPTED,BOUND_E "\\forall M \\in \\mathbb{R}\\ (e_{0} \\le M \\land e_{1} \\le M \\land (" BOUND_N "(e_{n+2} \\le \\frac{e_{n+1}+e_{n}}{2})) \\implies " BOUND_N "(e_{n} \\le M))","true",
+            BOUND_PLAIN "by 2\nwhole\nsum 1\n1 1 1 h 0 0\nwhole\nsum 1\n1 1 1 h 1 0\nwhole\nsum 3\n1 1 1 h 2 0\n1 2 1 g 0 0\n1 2 1 g 0 1\n","two initial cases"},
+        {CK_ACCEPTED,"\\forall e \\in \\mathbb{R}^{\\mathbb{N}}\\ (e_{1} \\le 1 \\land (\\forall n \\in \\mathbb{N}\\ (e_{n+1} \\le 3e_{n})) \\implies \\forall n \\in \\mathbb{N}\\ (e_{n} \\le 3^{n-1}))","true",
+            BOUND_PLAIN "by 1\nwhole\nsum 1\n1 1 1 h 0 0\nwhole\nsum 2\n1 1 1 h 1 0\n3 1 1 g 0 0\n","an index that starts from 1"},
+        {CK_ACCEPTED,BOUND_GATE,"true",BOUND_DOWN "by 1\nwhole\nsum 0\nwhole\nsum 3\n1 1 5 h 0 0 h 0 0 n c 0 0 / h 1 1\n1 1 4 h 0 0 h 0 0 c 0 0 / h 1 1\n1 1 3 g 0 0 h 1 0 / h 1 1\n","a condition on the index"},
+        {CK_ACCEPTED,BOUND_SMALL("h^{2}"),"true",BOUND_PLAIN "by 1\nsplit\nsum 1\n1 1 1 h 1 0\nsum 1\n-1 1 1 h 1 0\nwhole\nsum 3\n1 1 1 h 2 0\n1 1 1 g 0 0\n1 1 2 g 0 0 h 0 0\n","an absolute value split into its two signs"},
+        {CK_ACCEPTED,BOUND_NAPIER("-1"),"true",BOUND_TWO("6 655e7b786e7d","1 78") "by 1\nwhole\nsum 0\nwhole\nsum 2\n1 1 2 x 1 1 p 0\n1 1 2 h 0 0 g 0 0\n","an exponential"},
+        {CK_ACCEPTED,BOUND_PRODUCT,"true",BOUND_PLAIN "by 1\nwhole\nsum 1\n1 1 0\nwhole\nsum 2\n1 1 2 h 0 0 g 0 0\n1 1 1 g 0 0\n","a product"},
+        {CK_ACCEPTED,"\\displaystyle " BOUND_GROWTH,"true",BOUND_PLAIN BOUND_EQUAL,"the recursion after a layout command"},
+        {CK_ACCEPTED,BOUND_FALLS("e_{n} \\le e_{1}"),"false","route fails\ngrows 2 1 1 0 1\nfails 0 0\n","two terms and then the recursion"},
+        {CK_ACCEPTED,BOUND_FALLS("e_{n} \\le 5"),"false","route fails\nterms 2 7 1 6 1\nfails 0 1\n","two terms and then zero"},
+        {CK_ACCEPTED,BOUND_HALF("\\le \\frac{19}{10}"),"false","route fails\ngrows 5 1 1 3 2 7 4 15 8 31 16\nfails 0 4\n","a bound that the recursion passes later"},
+        {CK_ACCEPTED,BOUND_NAPIER("-3"),"false","route fails\nletter -3 1\nfails 0 2\n","a number that the hypothesis allows"},
+        /* Un'altra tesi, o la risposta opposta. */
+        {CK_REJECTED,BOUND_E "(e_{0} = 1 \\land " BOUND_STEP("= 2e_{n}+1") " \\implies " BOUND_N "(e_{n} = 2^{n+1}-2))","true",BOUND_PLAIN BOUND_EQUAL,"a wrong constant"},
+        {CK_REJECTED,BOUND_E "(e_{0} = 1 \\land " BOUND_STEP("\\le 2e_{n}+1") " \\implies " BOUND_N "(e_{n} = 2^{n+1}-1))","true",BOUND_PLAIN BOUND_EQUAL,"an equality from an inequality"},
+        {CK_REJECTED,BOUND_HALF("\\le \\frac{19}{10}"),"true",BOUND_PLAIN "by 1\nwhole\nsum 2\n9 10 0\n1 1 1 h 0 0\nwhole\nsum 2\n1 1 1 h 1 0\n1 2 1 g 0 0\n","a bound below the fixed point"},
+        {CK_REJECTED,BOUND_FALLS("e_{n} \\le e_{0}"),"false","route fails\ngrows 1 1 1\nfails 0 3\n","a refutation of a true bound"},
+        /* La tesi usata per provare sé stessa. */
+        {CK_REJECTED,BOUND_FALLS("e_{n} \\le 0"),"true",BOUND_PLAIN "by 0\nwhole\nsum 1\n1 1 1 g 0 0\n","the goal used at its own index"},
+        {CK_REJECTED,BOUND_FALLS("e_{n} \\le 0"),"true",BOUND_PLAIN "by 1\nwhole\nsum 1\n1 1 1 g 0 0\nwhole\nsum 2\n1 1 1 h 0 0\n1 1 1 g 0 0\n","the goal used in the first case"},
+        {CK_REJECTED,BOUND_FALLS("e_{n} \\le 0"),"true",BOUND_PLAIN "by 0\nwhole\nsum 2\n1 1 1 h 0 -1\n1 1 1 g 0 -1\n","the goal used before it is known"},
+        {CK_REJECTED,BOUND_FALLS("e_{n} \\le e_{0}"),"true",BOUND_PLAIN "by 1\nwhole\nsum 0\nwhole\nsum 1\n1 1 1 g 0 1\n","the goal used at the next index"},
+        /* Ipotesi dove non valgono, o che non lo dicono. */
+        {CK_REJECTED,BOUND_E "((\\forall n \\in \\mathbb{N}\\ (e_{n+1} \\le e_{n})) \\implies " BOUND_N "(e_{n+1} \\le e_{n}))","true",BOUND_PLAIN "by 0\nwhole\nsum 1\n1 1 1 h 0 0\n","a hypothesis that starts later"},
+        {CK_REJECTED,BOUND_FALLS("e_{n} \\le e_{n-1}"),"true",BOUND_PLAIN "by 0\nwhole\nsum 1\n1 1 1 h 0 -1\n","a term before the first"},
+        {CK_REJECTED,BOUND_FALLS("e_{n} \\le e_{n+1}"),"true",BOUND_PLAIN "by 0\nwhole\nsum 1\n-1 1 1 h 0 0\n","a negative weight"},
+        {CK_REJECTED,BOUND_FALLS("e_{n} \\le e_{n+1}"),"true",BOUND_TWO("13 655f7b6e2b317d2d655f7b6e7d","1 6e") "by 0\nwhole\nsum 1\n1 1 1 v 0\n","a factor of unknown sign"},
+        {CK_REJECTED,BOUND_FALLS("e_{n+1} < e_{n}"),"true",BOUND_PLAIN "by 0\nwhole\nsum 1\n1 1 1 h 0 0\n","a strict bound from one that is not"},
+        {CK_REJECTED,BOUND_GATE,"true",BOUND_PLAIN "by 1\nwhole\nsum 0\nwhole\nsum 1\n1 1 3 g 0 0 h 1 0 / h 1 1\n","a condition on the index that is not carried back"},
+        {CK_REJECTED,BOUND_E "(" BOUND_STEP("\\le e_{n}") " \\implies " BOUND_N "(n \\ge 1 \\implies e_{n} \\le 0))","true","route proof\nparts 1\nquantities 0\ndescend 1\nwhole\nsum 2\n1 1 1 h 1 1\n0 1 0\nclaims 0\nby 1\nwhole\nsum 0\nwhole\nsum 2\n1 1 1 h 0 0\n1 1 1 g 0 0\n","a condition that fails one step before"},
+        {CK_REJECTED,"\\forall h \\in \\mathbb{R}_{>0}\\ " BOUND_E "(e_{0} = 1 \\land (" BOUND_N "(|e_{n+1}| \\le (1+h)|e_{n}|+h^{2})) \\implies " BOUND_N "(|e_{n}| \\le h((1+h)^{n}-1)))","true",
+            BOUND_PLAIN "by 1\nsplit\nsum 1\n1 1 1 h 1 0\nsum 1\n-1 1 1 h 1 0\nwhole\nsum 3\n1 1 1 h 2 0\n1 1 1 g 0 0\n1 1 2 g 0 0 h 0 0\n","a wrong initial error"},
+        {CK_REJECTED,BOUND_SMALL("2h^{2}"),"true",BOUND_PLAIN "by 1\nsplit\nsum 1\n1 1 1 h 1 0\nsum 1\n-1 1 1 h 1 0\nwhole\nsum 3\n1 1 1 h 2 0\n1 1 1 g 0 0\n1 1 2 g 0 0 h 0 0\n","a larger local error"},
+        {CK_REJECTED,BOUND_SMALL("h^{2}"),"true",BOUND_PLAIN "by 1\nsplit\nsum 1\n1 1 1 h 1 0\nsum 0\nwhole\nsum 3\n1 1 1 h 2 0\n1 1 1 g 0 0\n1 1 2 g 0 0 h 0 0\n","one sign only"},
+        /* Esponenziali, divisori, quantità positive. */
+        {CK_REJECTED,BOUND_NAPIER("-3"),"true",BOUND_TWO("6 655e7b786e7d","1 78") "by 1\nwhole\nsum 0\nwhole\nsum 2\n1 1 2 x 1 1 p 0\n1 1 2 h 0 0 g 0 0\n","a base that may be negative"},
+        {CK_REJECTED,BOUND_N "\\forall x \\in \\mathbb{R}\\ (e^{x} \\ge 1+x+\\frac{x^{2}}{2})","true",BOUND_TWO("1 78","1 6e") "by 0\nwhole\nsum 1\n1 1 1 x 0 2\n","a Taylor polynomial of even degree"},
+        {CK_REJECTED,BOUND_N "\\forall x \\in \\mathbb{R}\\ (x > 0)","true",BOUND_TWO("1 78","1 6e") "by 0\nwhole\nsum 1\n1 1 1 p 0\n","a letter that is not known to be positive"},
+        {CK_REJECTED,BOUND_N "\\forall x \\in \\mathbb{R}\\ (\\frac{x}{x} = 1)","true",BOUND_PLAIN "by 0\nequal\nsum 0\nsum 0\n","a divisor that may be zero"},
+        {CK_REJECTED,BOUND_N "\\forall x \\in \\mathbb{R}_{\\ge 0}\\ (\\frac{x+1}{x} \\ge 1)","true",BOUND_PLAIN "by 0\nwhole\nsum 1\n1 1 1 / h 0 0\n","a divisor that is only not negative"},
+        {CK_REJECTED,BOUND_N "\\forall x \\in \\mathbb{R}\\ (|x| \\le x)","true",BOUND_TWO("1 78","1 6e") "by 0\nwhole\nsum 1\n-1 1 1 a 0 1\n","an absolute value read backwards"},
+        {CK_REJECTED,BOUND_N "\\forall x \\in \\mathbb{R}\\ (x^{n} \\ge 0)","true",BOUND_TWO("5 785e7b6e7d","1 6e") "by 0\nwhole\nsum 1\n1 1 1 p 0\n","a power of a number of unknown sign"},
+        /* Affermazioni intermedie. */
+        {CK_REJECTED,BOUND_FALLS("e_{n} \\le 0"),"true",BOUND_CLAIM("11 655f7b6e7d205c6c652030") "by 0\nwhole\nsum 1\n1 1 1 c 0 0\nby 0\nwhole\nsum 1\n1 1 1 c 0 0\n","a claim that proves itself"},
+        {CK_REJECTED,BOUND_FALLS("e_{n} \\le 0"),"true",BOUND_CLAIM("11 655f7b6e7d205c6c652030") "by 1\nwhole\nsum 0\nwhole\nsum 2\n1 1 1 h 0 0\n1 1 1 g 0 0\nby 0\nwhole\nsum 1\n1 1 1 c 0 0\n","a claim that fails in the first case"},
+        {CK_REJECTED,BOUND_FALLS("e_{n} \\le 0"),"true",BOUND_CLAIM("5 30203c2031") "by 0\nwhole\nsum 1\n1 1 0\nby 0\nwhole\nsum 1\n1 1 1 c 1 0\n","a claim that does not exist"},
+        /* Controesempi che non lo sono. */
+        {CK_REJECTED,BOUND_FALLS("e_{n} \\le 5"),"false","route fails\nterms 2 7 1 8 1\nfails 0 1\n","terms that grow against the hypothesis"},
+        {CK_REJECTED,BOUND_FALLS("e_{n} \\le -5"),"false","route fails\nterms 1 -1 1\nfails 0 0\n","zeros that grow against the hypothesis"},
+        {CK_REJECTED,BOUND_FALLS("e_{n} \\le 5"),"false","route fails\nterms 2 4 1 3 1\nfails 0 1\n","an index where the bound holds"},
+        {CK_REJECTED,BOUND_FALLS("e_{n} \\le 5"),"false","route fails\nterms 2 7 1 6 1\nfails 1 1\n","a goal that does not exist"},
+        {CK_REJECTED,BOUND_E "(" BOUND_STEP("\\ge e_{n}+1") " \\implies " BOUND_N "(e_{n} \\ge 0))","false","route fails\nterms 1 -1 1\nfails 0 0\n","zeros that stop the growth"},
+        {CK_REJECTED,"\\forall e, f \\in \\mathbb{R}^{\\mathbb{N}_{0}}\\ (" BOUND_STEP("\\le e_{n}") " \\implies " BOUND_N "(f_{n} \\le 0))","false","route fails\ngrows 1 1 1\ngrows 1 1 1\nfails 0 0\n","a growth without a recursion"},
+        {CK_REJECTED,BOUND_NAPIER("-1"),"false","route fails\nletter -3 1\nfails 0 2\n","a number that the hypothesis forbids"},
+        {CK_REJECTED,"\\forall h \\in \\mathbb{R}_{>0}\\ " BOUND_N "(h(n+1) > 0)","false","route fails\nletter -1 1\nfails 0 0\n","a number outside its set"},
+        {CK_REJECTED,BOUND_N "\\forall x \\in \\mathbb{R}\\ (\\frac{1}{x} > 0)","false","route fails\nletter 0 1\nfails 0 0\n","a division by zero"},
+        {CK_REJECTED,BOUND_N "\\forall x \\in \\mathbb{R}\\ (x^{n} = 0)","false","route fails\nletter 0 1\nfails 0 0\n","zero to the power zero"},
+        /* La lettura: ambiti e nomi. */
+        {CK_UNSUPPORTED,BOUND_E "(e_{0} \\le 0 \\land " BOUND_N "(e_{n+1} \\le e_{n}) \\implies " BOUND_N "(e_{n} \\le 0))","true",BOUND_PLAIN "by 1\nwhole\nsum 1\n1 1 1 h 0 0\nwhole\nsum 2\n1 1 1 h 1 0\n1 1 1 g 0 0\n","a quantifier without its own parentheses"},
+        {CK_UNSUPPORTED,BOUND_E "(" BOUND_STEP("\\le e_{n}") " \\implies " BOUND_N "(e_{n} \\le e^{0}e_{0}))","true",BOUND_PLAIN "by 1\nwhole\nsum 0\nwhole\nsum 2\n1 1 1 h 0 0\n1 1 1 g 0 0\n","one letter for a sequence and for Euler's number"},
+        {CK_UNSUPPORTED,BOUND_FALLS("e_{n} \\le e_{0}+m-m"),"true",BOUND_PLAIN "by 1\nwhole\nsum 0\nwhole\nsum 2\n1 1 1 h 0 0\n1 1 1 g 0 0\n","a letter that is not declared"},
+        {CK_UNSUPPORTED,BOUND_FALLS("e_{n} \\le e_{0}+\\sum_{n=0}^{n-1} 0"),"true",BOUND_PLAIN "by 1\nwhole\nsum 0\nwhole\nsum 2\n1 1 1 h 0 0\n1 1 1 g 0 0\n","a sum over the letter of the goal"},
+    };
+    static char cert[4096],changed[4096];
+    for (size_t i=0;i<sizeof cases/sizeof *cases;i++) {
+        const char *at=cert,*why=NULL;
+        CkExpected expected={cases[i].source,cases[i].answer},other={cases[i].source,"0"};
+        if (nu_certificate(cert,sizeof cert,"recursive-bound",cases[i].source,cases[i].answer,cases[i].tail)>=sizeof cert) return 1;
+        CkAnswer got=ck_check_request(&at,&why,0,&expected);
+        if (got!=cases[i].want) {
+            fprintf(stderr,"bound certificate %zu (%s): answer %d, %s\n",i,cases[i].why,(int)got,why?why:"");
+            return 1;
+        }
+        if (cases[i].want!=CK_ACCEPTED) continue;
+        at=cert;
+        if (ck_check_request(&at,&why,0,&other)!=CK_REJECTED) return 1;
+        at=cert;
+        if (ck_check(&at,&why,1)!=CK_UNSUPPORTED) return 1;
+        /* Ogni riga deve esserci, nella sua forma e nel suo ordine. */
+        static const char *const lines[][2]={{"version 1","version 2"},{"\nroute ","\nroute other "},{"\nparts ","\nparts 9"},{"\nquantities ","\nquantities 9"},
+            {"\ndescend ","\ndescend 9"},{"\nclaims ","\nclaims 9"},{"\nby ","\nby 9"},{"\nsum ","\nsum 9"},{"\nfails ","\nfails 9"},{"\nend\n","\nextra\n"}};
+        for (size_t j=0;j<sizeof lines/sizeof *lines;j++) {
+            at=flat_certificate_replaced(cert,lines[j][0],lines[j][1],changed,sizeof changed);
+            if (at && ck_check(&at,&why,0)==CK_ACCEPTED) {
+                fprintf(stderr,"bound certificate %zu passed with \"%s\"\n",i,lines[j][1]+(lines[j][1][0]=='\n'));
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+#undef BOUND_E
+#undef BOUND_N
+#undef BOUND_STEP
+#undef BOUND_GROWTH
+#undef BOUND_HALF
+#undef BOUND_FALLS
+#undef BOUND_GATE
+#undef BOUND_SMALL
+#undef BOUND_NAPIER
+#undef BOUND_PRODUCT
+#undef BOUND_PLAIN
+#undef BOUND_TWO
+#undef BOUND_CLAIM
+#undef BOUND_DOWN
+#undef BOUND_EQUAL
 /* 25.392. Costruisce i certificati direttamente dai dati della prova.
  * I prodotti non affini e le divisioni con poli restano vietati anche
  * quando i valori nei due punti di controllo coincidono. */
@@ -274741,6 +274887,7 @@ static const Test tests[] = {
     {"checker/test_step_sequence_certificates", CHECKER_ONLY, IN_CHECKER(test_step_sequence_certificates)},
     {"checker/test_error_functional_certificates", CHECKER_ONLY, IN_CHECKER(test_error_functional_certificates)},
     {"checker/test_method_order_certificates", CHECKER_ONLY, IN_CHECKER(test_method_order_certificates)},
+    {"checker/test_recursive_bound_certificates", CHECKER_ONLY, IN_CHECKER(test_recursive_bound_certificates)},
     {"checker/test_orthogonal_block_certificates", CHECKER_ONLY, IN_CHECKER(test_orthogonal_block_certificates)},
     {"checker/test_fixed_system_certificates", CHECKER_ONLY, IN_CHECKER(test_fixed_system_certificates)},
     {"checker/test_symmetric_system_certificates", CHECKER_ONLY, IN_CHECKER(test_symmetric_system_certificates)},
@@ -275855,6 +276002,7 @@ static const Test tests[] = {
     {"numerical_calculus/test_numerical_calculus", WITH_ENGINE, IN_ENGINE(test_numerical_calculus)},
     {"numerical_calculus/test_error_functionals_nu", WITH_ENGINE, IN_ENGINE(test_error_functionals_nu)},
     {"numerical_calculus/test_method_orders_nu", WITH_ENGINE, IN_ENGINE(test_method_orders_nu)},
+    {"numerical_calculus/test_recursive_bounds_nu", WITH_ENGINE, IN_ENGINE(test_recursive_bounds_nu)},
     {"checker/test_numerical_calculus_certificates", CHECKER_ONLY, IN_CHECKER(test_numerical_calculus_certificates)},
     {"checker/test_transform_certificates", CHECKER_ONLY, IN_CHECKER(test_transform_certificates)},
     {"checker/test_derivation_certificates", CHECKER_ONLY, IN_CHECKER(test_derivation_certificates)},

@@ -13683,6 +13683,53 @@ The checker (certificate `method-order`) reads the statement again, computes the
 expansion on its own, and checks the identities that link its coefficients to the
 conditions.
 
+### 5.47d Bounds on recursive sequences: the error after many steps, products, iterations
+
+Chapter 454 proves by induction a bound that holds for every index `n`, or finds
+numbers that break it. It covers the error of a method after `n` steps, products of
+factors close to 1, the convergence of an iteration, and inequalities such as
+Bernoulli's.
+
+~~~latex
+\forall E \in \mathbb{R}^{\mathbb{N}_{0}}\ \forall h, K, M \in \mathbb{R}_{>0}\ (E_{0} = 0 \land (\forall n \in \mathbb{N}_{0}\ (|E_{n+1}| \le (1+hK)|E_{n}|+Mh^{2})) \implies \forall n \in \mathbb{N}_{0}\ (|E_{n}| \le \frac{Mh}{K}(e^{nhK}-1)))
+\forall d \in \mathbb{R}^{\mathbb{N}_{0}}\ \forall u \in \mathbb{R}_{>0}\ ((\forall k \in \mathbb{N}_{0}\ (|d_{k}| \le u)) \implies \forall n \in \mathbb{N}_{0}\ (|\prod_{k=0}^{n-1} (1+d_{k})-1| \le (1+u)^{n}-1))
+\forall n \in \mathbb{N}_{0}\ \forall x \in \mathbb{R}\ (x \ge -1 \implies (1+x)^{n} \le e^{nx})
+\forall x \in \mathbb{R}^{\mathbb{N}_{0}}\ \forall s \in \mathbb{R}\ \forall q \in \mathbb{R}_{>0}\ ((\forall n \in \mathbb{N}_{0}\ (|x_{n+1}-s| \le q|x_{n}-s|)) \implies \forall n \in \mathbb{N}_{0}\ (|x_{n}-s| \le q^{n}|x_{0}-s|))
+~~~
+
+All four are `PROVED`. With `\frac{Mh}{2K}` in the first one the verdict is `FALSE`,
+with the numbers that break the bound.
+
+**The premise** declares the letters under `\forall`: a sequence in
+`\mathbb{R}^{\mathbb{N}_{0}}` or `\mathbb{R}^{\mathbb{N}}` (then it starts from
+`x_{1}`), a real letter in `\mathbb{R}`, `\mathbb{R}_{>0}`, `\mathbb{R}_{\ge 0}`. The
+hypotheses are comparisons with `\le`, `<`, `\ge`, `>`, `=`, also in a chain, joined
+by `\land`. A hypothesis for every index stands in its own parentheses:
+`(\forall n \in \mathbb{N}_{0}\ (x_{n+1} \le 2x_{n}))`. Without them the scope of the
+quantifier is not clear, and the statement is refused.
+
+**The conclusion** is one or more comparisons for every index. A condition on the
+index may stand before it, as in `nu < 1 \implies \ldots`. The index may also be
+declared at the start, when no sequence is needed.
+
+**The expressions** use `+`, `-`, products, quotients, `|\ldots|`, natural powers,
+powers with exponent `n`, `n+1`, `2n` or `2^{n}`, `e^{\ldots}`, and
+`\sum_{k=0}^{n-1}` or `\prod_{k=0}^{n-1}` of terms in `k`. A divisor must be a
+product of quantities that the hypotheses keep away from zero. The letter `e` can
+name a sequence, but then `e^{\ldots}` is refused: call the sequence `E`.
+
+**What a verdict means.** For `PROVED` the engine shows the bound at the first index,
+or at the first two, and then at `n+1` from `n`. Each step writes the difference of
+the two sides as a sum of products of quantities that are not negative: hypotheses,
+the bound at the step before, `|x| \ge \pm x`, squares, and `e^{x} \ge 1+x`. If the bound
+does not carry itself from one step to the next, the engine first proves other
+bounds, such as `(1+hK)^{n} \le e^{nhK}` or the solution of the recursion with an equals
+sign, and uses those. For `FALSE` it writes a number for each letter, the first terms
+of each sequence and an index: after those terms a sequence is zero, or follows its
+recursion with an equals sign. The checker (certificate `recursive-bound`) reads the
+statement again, and checks every identity on its own, or that the numbers satisfy
+each hypothesis at every index and not the conclusion.
+
 ### 5.48 Fourier analysis
 
 Fourier coefficients, Fourier series and the sums they give are written
@@ -14158,6 +14205,11 @@ expected verdict is `UNSUPPORTED` or `NOT PROVED`.
   of stages, and the error after many steps are outside chapter 453. With a
   function declared before the parentheses of the order, an `\iff` is only
   refuted, never proved.
+- **Bounds on recursive sequences** (section 5.47d) use one index. A sum whose
+  term also depends on its last index, a square root, a trigonometric function and
+  a divisor that may vanish are outside chapter 454. The search has a fixed budget of work:
+  the bound `|\prod_{k=0}^{n-1} (1+d_{k})-1| \le \frac{nu}{1-nu}` for `nu < 1` is true
+  and stays `NOT PROVED`, while the one with `(1+u)^{n}-1` is `PROVED`.
 - **Equivalent writings** (section 4.5) cover only the steps listed there.
   The absolute value of an expression that is not affine, or that may be
   undefined, is not split into cases; a non-strict condition such as
