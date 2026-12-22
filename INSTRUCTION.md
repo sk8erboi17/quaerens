@@ -13874,6 +13874,51 @@ characters with Demazure's operators, the decompositions with the formula above,
 the dimensions with Weyl's formula and the multiplicities that depend on a letter with
 Kostant's.
 
+### 5.73 Linear arithmetic with quantifiers (chapters 837–838)
+
+Statements made of comparisons and congruences between integer or real letters,
+with any alternation of quantifiers:
+
+~~~latex
+\forall m,n \in \mathbb{Z}\ ((\exists a,b \in \mathbb{Z}\ (m = 2a-b \land n = -a+2b)) \iff m \equiv n \pmod{3})                 % true
+\exists m \in \mathbb{N}\ \forall k \in \mathbb{Z}\ (k > m \implies \exists a,b \in \mathbb{N}_{0}\ (k = 3a+5b))                % true: m = 7
+\forall x,y \in \mathbb{Z}\ (x < y \implies \exists z \in \mathbb{Z}\ (x < z \land z < y))                                      % false: x = 0, y = 1
+\forall m,n \in \mathbb{Z}\ \forall x,y \in \mathbb{R}\ (m < x < m+1 \land n < y < n+1 \implies m+n < x+y < m+n+2)              % true
+\forall a,b \in \mathbb{N}_{0}\ (6 \mid (a+1)(b+1)(a+b+2)(a+2b+3))                                                              % true
+\forall a,b \in \mathbb{N}_{0}\ ((a+1)(b+1)(a+b+2) = 16 \implies a = 1 \land b = 1)                                             % true
+~~~
+
+**Form.** A letter ranges over `\mathbb{Z}`, `\mathbb{N}` (from 1), `\mathbb{N}_{0}`,
+`\mathbb{R}`, `\mathbb{Q}`, or a finite set of integers `\{-1,0,1\}`, `\{1,\ldots,9\}`.
+Terms are made with `+`, `-`, products, powers with a written exponent and
+fractions with a numerical denominator. Atoms are `=`, `\ne`, `<`, `\le`, `>`,
+`\ge` (also in a chain), `m \mid t`, `m \nmid t` and `s \equiv t \pmod{m}` with $m$ a
+number. The connectives are `\lnot`, `\land`, `\lor`, `\implies`, `\iff`. A
+quantifier governs what follows it immediately: a parenthesis, another
+quantifier, a negation or one comparison. So `\forall x \in \mathbb{Z}\ (P) \implies Q`
+is `(\forall x \in \mathbb{Z}\ (P)) \implies Q`.
+
+**What is decided.** Every statement whose terms have degree one: quantifiers are
+removed one at a time, from the inside, over the integers with Cooper's theorem
+and over the real and rational numbers with that of Loos and Weispfenning. The
+method is used when the others give no verdict, or a verdict without a certificate.
+Products of letters are accepted in these cases:
+
+- one factor varies in a finite set, or is one of the first letters and a small
+  value of it decides the statement (the value is written in the verdict);
+- $m \mid P$, which depends only on the remainders of the letters;
+- comparisons with a constant sign once each of the first letters is one of its
+  first $K$ values or $K+t$ with $t \ge 0$, for $K$ up to 8.
+
+**Limits.** An integer letter may not be quantified inside a real one, and a
+product of two real letters is not read as linear: these statements get no verdict
+here. At most 16 letters, coefficients up to $2^{60}$, and a budget of work: with many
+alternations and large moduli the elimination may be too long.
+
+The certificate `linear-arithmetic` holds the statement, the values of the first
+letters or the number $K$, and the answer. Chapters 837–838 of `checker.c` repeat
+the elimination on their own.
+
 ## 6. Exercises written in words
 
 The program reads no prose, in any language. An exercise from a book, a

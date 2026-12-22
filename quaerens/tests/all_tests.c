@@ -1070,6 +1070,7 @@
  *       25.85n test_measure_certificates
  *       25.1120 test_lie_algebra_certificates
  *       25.1121 test_lie_representation_certificates
+ *       25.1122 test_linear_arithmetic_certificates
  *       25.86 test_normal_product_certificates
  *       25.87 test_witness_chain_certificates
  *       25.88 test_case_tree_certificates
@@ -1118,6 +1119,7 @@
  *       35.20 test_lie_enveloping_and_verma
  *       35.21 test_lie_concrete_algebras
  *       35.22 test_lie_representations
+ *       35.23 test_lie_lattice_arithmetic
  *   31. Equazioni differenziali
  *       31.1 test_ode_book_first_order
  *       31.2 test_ode_book_constant_coefficients
@@ -63832,7 +63834,7 @@ static int test_lie_ideals_killing(void) {
 /* 35.13. Le rappresentazioni di sl(2;C): relazioni sui coefficienti, elemento di Casimir,
  * autovalori interi e simmetrici, prodotti tensoriali. */
 static int test_lie_sl2_representations(void) {
-    return lie_check_block("lie_sl2_representations", "tPPPfPPPFPFPPfPtPtPPFPtPPFPPPFxtPPf", NULL);
+    return lie_check_block("lie_sl2_representations", "tPPPfPPPFPFPPfPtPtPPFPPPPFPPPFxtPPf", NULL);
 }
 
 /* 35.14. Radici e pesi di sl(3;C). Un peso è la coppia dei suoi valori su H_1 e H_2. */
@@ -63840,7 +63842,7 @@ static int test_lie_sl3_weights(void) {
     static const char *const answers[] = {
         "4",
     };
-    return lie_check_block("lie_sl3_weights", "PPFPPPFxttfPPSPPPFPxtPFPPPFPPFPxtxtxtPxtxttPFPPPFPPPfPPPxfPPFt", answers);
+    return lie_check_block("lie_sl3_weights", "PPFPPPFxtPFPPSPPPFPxtPFPPPFPPFPxtxtxtPxtxttPFPPPFPPPfPPPFPPFP", answers);
 }
 
 /* 35.15. Sistemi di radici: riflessioni in R^n, gruppi di Weyl di rango due come gruppi
@@ -63851,13 +63853,13 @@ static int test_lie_root_systems(void) {
         "(2,0,1)",
     };
     return lie_check_block("lie_root_systems",
-        "PPPPFPxtxtPPPPFPPPPFPPxtPxtxfxtxfxtxtxtxfxtPPFPFPPPFxtPFxtxtxtxtxtxtxfPPFxtxtxtP"
-        "PFPPPPPPPPFSS", answers);
+        "PPPPFPxtxtPPPPFPPPPFPPxtPxtxfxtxfxtxtPFxtPPFPFPPPFxtPFxtxtxtxtxtxtxfPPFxtxtPPPF"
+        "PPPPPPPPFSS", answers);
 }
 
 /* 35.16. La formula di Weyl per la dimensione in tipo B_2 e G_2 e le funzioni alternanti. */
 static int test_lie_dimension_formulas(void) {
-    return lie_check_block("lie_dimension_formulas", "PFPFPtxtPPxfxtPPPFxtPPFxtxtxtxf", NULL);
+    return lie_check_block("lie_dimension_formulas", "PFPFPPPPPFxtPPPFxtPPFxtxtxtxf", NULL);
 }
 
 /* 35.17. Gruppi chiusi, compatti, connessi, semplicemente connessi; immagini di
@@ -63872,8 +63874,8 @@ static int test_lie_group_topology(void) {
  * riflessioni affini e alcove. */
 static int test_lie_tori_and_lattices(void) {
     return lie_check_block("lie_tori_and_lattices",
-        "tttffxtxtxfxtPxfxtxtPFxtxtxtPxttPPxtPPFPPFxtxtxtPFxtxtxtPxtPxtPftPxtfxttxtPxtxt"
-        "xfxtPPFxtxtxtxfxtxtPPPFxtxtxtPPPxtxtxt", NULL);
+        "PPPFFxtxtxfxtPxfxtxtPFxtxtxtPxttPPxtPPFPPFxtxtxtPFxtxtxtPxtPxtPFPPxtFxtPxtPxtxt"
+        "xfxtPPFxtxtPFxtxtPPPFxtxtxtPPPxtxtxt", NULL);
 }
 
 /* 35.19. Applicazioni che intrecciano, irriducibilità, completa riducibilità, medie su un
@@ -63888,7 +63890,7 @@ static int test_lie_enveloping_and_verma(void) {
     static const char *const answers[] = {
         "3",
     };
-    return lie_check_block("lie_enveloping_and_verma", "xtxtxtxtxtxtxtxsPxtxfxtPPf", answers);
+    return lie_check_block("lie_enveloping_and_verma", "xtxtxtxtxtxtxtxsPxtxfPPPf", answers);
 }
 
 /* 35.21. Le algebre di Lie concrete dei capitoli 830-833: isomorfismi di rango piccolo,
@@ -63915,6 +63917,12 @@ static int test_lie_representations(void) {
         "\\{(-2,1),(-1,-1),(-1,2),(0,0),(1,-2),(1,1),(2,-1)\\}",
     };
     return lie_check_block("lie_representations", "PFPFPPFPPFPFPFPPFPFPPFFPPFPPFPPFPPFPFPFPPttSSSSSSS", answers);
+}
+
+/* 35.23. L'aritmetica lineare con quantificatori dei capitoli 837-838: reticoli delle
+ * radici, stringhe di pesi, camere e alcove, interezza delle dimensioni, e i vicini falsi. */
+static int test_lie_lattice_arithmetic(void) {
+    return lie_check_block("lie_lattice_arithmetic", "PFPFPFPPFPPFPFPPFPFPFPFPFPFPFPFPPFPFPFPPtft", NULL);
 }
 
 #endif
@@ -142805,6 +142813,95 @@ static int test_lie_representation_certificates(void) {
 #undef SEMISIMPLE
 #undef OUTER
     return lie_certificate_cases("lie-representations", cases, sizeof cases / sizeof *cases);
+}
+
+/* -----------------------------------------------------------------------------
+ * 25.1122 test_linear_arithmetic_certificates
+ * -----------------------------------------------------------------------------
+ *
+ * Certificati linear-arithmetic (capitoli 837-838 di checker.c), scritti a
+ * mano. Quelli giusti sono accettati: eliminazione tra interi, naturali,
+ * reali e domini finiti, valori delle prime lettere, celle, congruenze tra
+ * polinomi. Quelli sbagliati sono respinti: la risposta rovesciata, valori
+ * fuori dal dominio o dati a lettere che non stanno in testa, celle che non
+ * bastano, confronti che nessuna cella decide, un intero quantificato dentro
+ * a un reale, una congruenza tra reali, testi che non sono formule.
+ */
+static int test_linear_arithmetic_certificates(void) {
+#define Z " \\in \\mathbb{Z}\\ "
+#define N " \\in \\mathbb{N}\\ "
+#define N0 " \\in \\mathbb{N}_{0}\\ "
+#define R " \\in \\mathbb{R}\\ "
+#define ROOTS "\\exists a,b" Z "(m = 2a-b \\land n = -a+2b)"
+#define DIMENSION "(a+1)(b+1)(a+b+2)"
+    static const LieCase cases[] = {
+        {1, "a lattice", "\\forall m,n" Z "((" ROOTS ") \\iff 3 \\mid m-n)", "answer true\n"},
+        {1, "a lattice that is not everything", "\\forall m,n" Z ROOTS, "answer false\n"},
+        {1, "an element outside a lattice", "\\forall m,n" Z ROOTS, "instance 1 0\nanswer false\n"},
+        {1, "naturals from one", "\\forall m" N "\\exists n" N "(m = 2n \\lor m = 2n-1)", "answer true\n"},
+        {1, "naturals from zero", "\\forall m" N0 "\\exists n" N "(m = 2n \\lor m = 2n-1)", "instance 0\nanswer false\n"},
+        {1, "a finite domain", "\\forall a \\in \\{-1,0,1\\}\\ (a^{3} = a)", "answer true\n"},
+        {1, "a finite domain with dots", "\\exists a \\in \\{1,\\ldots,9\\}\\ (a^{2} = 49)", "instance 7\nanswer true\n"},
+        {1, "real letters", "\\forall x,y" R "(2x-y > 0 \\land -x+2y > 0 \\implies x+y > 0)", "answer true\n"},
+        {1, "rational letters", "\\forall x \\in \\mathbb{Q}\\ \\exists y \\in \\mathbb{Q}\\ (x < y < x+1)", "answer true\n"},
+        {1, "the same between integers", "\\forall x" Z "\\exists y" Z "(x < y < x+1)", "answer false\n"},
+        {1, "real letters inside an integer one", "\\forall n" Z "\\exists x" R "(n < 2x \\land 2x < n+1)", "answer true\n"},
+        {1, "a value before real letters", "\\exists n" N "\\forall x" R "(x \\ge n \\implies 2x \\ge x+3)", "instance 3\nanswer true\n"},
+        {1, "a congruence between polynomials", "\\forall a,b" N0 "(2 \\mid " DIMENSION ")", "answer true\n"},
+        {1, "classes of a congruence", "\\forall n" Z "(3 \\nmid n \\implies n^{2} \\equiv 1 \\pmod{3})", "answer true\n"},
+        {1, "cells", "\\forall a,b" N0 "(" DIMENSION " = 16 \\implies a = 1)", "cells 4\nanswer true\n"},
+        {1, "cells for an example that does not exist", "\\exists a,b" N0 "(" DIMENSION " = 14)", "cells 4\nanswer false\n"},
+        {1, "cells between integers", "\\forall a" Z "(a^{3} \\ne 2)", "cells 2\nanswer true\n"},
+        {1, "a quantifier governs the next parenthesis", "\\forall x" Z "(x = 1) \\implies 0 = 1", "answer true\n"},
+
+        {0, "the answer turned over", "\\forall m,n" Z "((" ROOTS ") \\iff 3 \\mid m-n)", "answer false\n"},
+        {0, "another congruence", "\\forall m,n" Z "((" ROOTS ") \\iff 3 \\mid m+n)", "answer true\n"},
+        {0, "an element of the lattice", "\\forall m,n" Z ROOTS, "instance 1 1\nanswer false\n"},
+        {0, "a value for a statement that it does not prove", "\\forall m" N "\\exists n" N "(m = 2n \\lor m = 2n-1)", "instance 4\nanswer true\n"},
+        {0, "zero among the naturals from one", "\\forall m" N "(m > 0)", "instance 0\nanswer false\n"},
+        {0, "a negative natural", "\\forall m" N0 "(m \\ge 0)", "instance -1\nanswer false\n"},
+        {0, "a value outside a finite domain", "\\forall a \\in \\{-1,0,1\\}\\ (a^{3} = a)", "instance 2\nanswer false\n"},
+        {0, "a value for the second quantifier", "\\forall x" Z "\\exists y" Z "(x < y)", "instance 1 0\nanswer false\n"},
+        {0, "too many values", "\\exists x" Z "(x = 1)", "instance 1 1\nanswer true\n"},
+        {0, "no values", "\\exists x" Z "(x = 1)", "instance\nanswer true\n"},
+        {0, "a value for a part of the statement", "(\\exists x" Z "(x = 1)) \\land 0 = 0", "instance 1\nanswer true\n"},
+        {0, "a value under a negation", "\\lnot\\exists x" Z "(x = 1)", "instance 2\nanswer true\n"},
+        {0, "too few cells", "\\forall a,b" N0 "(" DIMENSION " = 16 \\implies a = 1)", "cells 1\nanswer true\n"},
+        {0, "cells for a false statement", "\\forall a,b" N0 "(" DIMENSION " = 30 \\implies a = 2)", "cells 5\nanswer true\n"},
+        {0, "cells that prove a counterexample", "\\forall a,b" N0 "(" DIMENSION " = 30 \\implies a = 2)", "cells 5\nanswer false\n"},
+        {0, "an odd power of an integer", "\\forall a" Z "(a^{3}+1 > 0)", "cells 1\nanswer true\n"},
+        {0, "no cells", "\\forall a" Z "(a^{3} \\ne 2)", "cells 0\nanswer true\n"},
+        {0, "cells and values together", "\\forall a" Z "(a^{3} \\ne 2)", "instance 1\ncells 2\nanswer true\n"},
+        {0, "cells without a letter", "0 = 0", "cells 1\nanswer true\n"},
+        {0, "cells for a real letter", "\\forall x" R "(x^{3} \\ne 2)", "cells 2\nanswer true\n"},
+        {0, "a product of letters left alone", "\\forall a,b" Z "(a^{2}+b^{2} \\ge 2ab)", "answer true\n"},
+        {0, "a congruence that fails outside the first values", "\\forall n" Z "(5 \\mid n(n-1)(n-2)(n-3))", "answer true\n"},
+        {0, "a congruence with fractions", "\\forall n" Z "(4 \\mid \\frac{n(n+1)}{2})", "answer true\n"},
+        {0, "a congruence between real numbers", "\\forall x" R "(2 \\mid x^{2}-x)", "answer true\n"},
+        {0, "a congruence between multiples of a real number", "\\forall x" R "(2 \\mid 2x)", "answer true\n"},
+        {0, "an integer inside a real number", "\\forall x" R "\\exists n" Z "(n > x)", "answer true\n"},
+        {0, "a modulus with a letter", "\\forall a" N "\\forall b" Z "(a \\mid b)", "answer true\n"},
+        {0, "a division by zero", "\\forall a" Z "(\\frac{a}{0} = 0)", "answer true\n"},
+        {0, "a division by a letter", "\\forall a" N "(\\frac{a}{a} = 2)", "answer true\n"},
+        {0, "a letter that is not bound", "\\forall a" Z "(a = c \\lor a \\ne c)", "answer true\n"},
+        {0, "a letter outside its quantifier", "\\forall a" Z "(a = a) \\land a = a", "answer true\n"},
+        {0, "a letter bound twice", "\\forall a,a" Z "(a = a)", "answer true\n"},
+        {0, "a letter with an index", "\\forall a" Z "(a_{1} = a_{1})", "answer true\n"},
+        {0, "a number after a letter", "\\forall a" Z "(a 2 = 2a)", "answer true\n"},
+        {0, "a function", "\\forall a" Z "(\\sin(a) \\le 1)", "answer true\n"},
+        {0, "an unknown domain", "\\forall a \\in \\mathbb{C}\\ (a = a)", "answer true\n"},
+        {0, "an empty domain", "\\forall a \\in \\{\\}\\ (a \\ne a)", "answer true\n"},
+        {0, "a unique existence", "\\exists! a" Z "(a = 1)", "answer true\n"},
+        {0, "a text after the statement", "\\forall a" Z "(a = a) x", "answer true\n"},
+        {0, "coefficients out of range", "\\forall a" Z "(9000000000000000000a \\ne 1)", "answer true\n"},
+    };
+#undef Z
+#undef N
+#undef N0
+#undef R
+#undef ROOTS
+#undef DIMENSION
+    return lie_certificate_cases("linear-arithmetic", cases, sizeof cases / sizeof *cases);
 }
 
 /* -----------------------------------------------------------------------------
@@ -275207,6 +275304,7 @@ static const Test tests[] = {
     {"checker/test_measure_certificates", CHECKER_ONLY, IN_CHECKER(test_measure_certificates)},
     {"checker/test_lie_algebra_certificates", CHECKER_ONLY, IN_CHECKER(test_lie_algebra_certificates)},
     {"checker/test_lie_representation_certificates", CHECKER_ONLY, IN_CHECKER(test_lie_representation_certificates)},
+    {"checker/test_linear_arithmetic_certificates", CHECKER_ONLY, IN_CHECKER(test_linear_arithmetic_certificates)},
     {"checker/test_ode_certificates", CHECKER_ONLY, IN_CHECKER(test_ode_certificates)},
     {"checker/test_ode_source_certificates", CHECKER_ONLY, IN_CHECKER(test_ode_source_certificates)},
     {"checker/test_ode_domain_hole_certificates", CHECKER_ONLY, IN_CHECKER(test_ode_domain_hole_certificates)},
@@ -275750,6 +275848,7 @@ static const Test tests[] = {
     {"lie_theory/test_lie_enveloping_and_verma", WITH_ENGINE, IN_ENGINE(test_lie_enveloping_and_verma)},
     {"lie_theory/test_lie_concrete_algebras", WITH_ENGINE, IN_ENGINE(test_lie_concrete_algebras)},
     {"lie_theory/test_lie_representations", WITH_ENGINE, IN_ENGINE(test_lie_representations)},
+    {"lie_theory/test_lie_lattice_arithmetic", WITH_ENGINE, IN_ENGINE(test_lie_lattice_arithmetic)},
     {"logs_trig_powers_roots/test_analytic_induction", WITH_ENGINE, IN_ENGINE(test_analytic_induction)},
     {"logs_trig_powers_roots/test_logs_trig_powers_roots_inductions", WITH_ENGINE, IN_ENGINE(test_logs_trig_powers_roots_inductions)},
     {"mathematical_statistics/test_shao_coverage", WITH_ENGINE, IN_ENGINE(test_shao_coverage)},

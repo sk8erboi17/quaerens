@@ -2197,6 +2197,8 @@
  *  834. Rappresentazioni: radici e caratteri.
  *  835. Rappresentazioni: somme formali di caratteri e condizioni sulle lettere.
  *  836. Rappresentazioni: la valutazione dell'enunciato, valori e celle.
+ *  837. Aritmetica lineare con quantificatori: formule senza quantificatori.
+ *  838. Aritmetica lineare con quantificatori: la valutazione dell'enunciato.
  *  312. Controimmagini di semirette, intersezioni e separazione razionale.
  *  276. Finestre con un estremo irrazionale o un polo: carte accanto agli
  *       estremi, e la sorgente di una partizione (276a-276d).
@@ -179335,6 +179337,768 @@ done:
 }
 
 /* =============================================================================
+ * 837. ARITMETICA LINEARE CON QUANTIFICATORI: FORMULE SENZA QUANTIFICATORI
+ * =============================================================================
+ *
+ * Un certificato linear-arithmetic porta un enunciato con confronti tra
+ * polinomi, congruenze con modulo numerico, connettivi e quantificatori su
+ * \mathbb{Z}, \mathbb{N} (da 1), \mathbb{N}_{0}, \mathbb{R}, \mathbb{Q} o insiemi
+ * finiti di interi; se servono, i valori delle prime lettere o la larghezza
+ * delle celle in cui dividerle (838); e la risposta. Non porta passaggi: la
+ * verità di queste formule si calcola, con un numero finito di passi, togliendo
+ * un quantificatore alla volta dall'interno. Un certificato accettato dimostra
+ * che l'enunciato ha il valore di verità scritto.
+ *
+ * Teorema (Presburger 1929; Cooper 1972). Sia F(y) una combinazione con \land
+ * e \lor di atomi y \le t, y \ge t, y = t, y \ne t, m \mid \pm y + t, dove t non
+ * contiene y, e sia \delta un multiplo comune dei moduli. Allora
+ *
+ *   \exists y \in \mathbb{Z}\ F(y) \iff \bigvee_{j=1}^{\delta} (F_{-\infty}(j) \lor
+ *                                      \bigvee_{b \in B} F(b+j)),
+ *
+ * dove B contiene t-1 per ogni y \ge t e y = t, t per ogni y \ne t, e
+ * F_{-\infty} mette vero al posto di y \le t e y \ne t, falso al posto di y \ge
+ * t e y = t.
+ * Dimostrazione. Da destra a sinistra: F(b+j) è un esempio; se vale
+ * F_{-\infty}(j), F vale in j - k\delta per k abbastanza grande, perché le
+ * congruenze hanno periodo \delta e i confronti hanno il loro valore limite.
+ * Da sinistra a destra: sia F(y) vera e y diverso da ogni b+j. Allora F(y-\delta)
+ * è vera: le congruenze non cambiano; y \le t resta vero; y \ge t resta vero,
+ * perché altrimenti t \le y < t+\delta, cioè y = (t-1)+j; y = t non è vero,
+ * perché y = (t-1)+1; y \ne t resta vero, perché altrimenti y = t+\delta. La
+ * formula è monotona nei suoi atomi, quindi resta vera. Ripetendo, o si
+ * incontra un b+j o si scende senza fine, e allora vale F_{-\infty}.
+ *
+ * Un atomo a y + s con coefficiente qualunque si moltiplica fino al multiplo
+ * comune l dei coefficienti, e si quantifica z = l y con in più l \mid z.
+ *
+ * Teorema (Loos e Weispfenning 1993). Tra i reali, o i razionali, senza
+ * congruenze: \exists y F(y) equivale alla disgiunzione di F_{-\infty}, di F(t)
+ * per ogni atomo y \ge t o y = t, e di F(t+\varepsilon) per ogni y > t o y \ne t,
+ * con \varepsilon positivo più piccolo di ogni distanza. Dimostrazione. Da y,
+ * dove F vale, si scende fino al primo estremo inferiore o punto escluso: tra i
+ * due nessun atomo vero diventa falso.
+ *
+ * Gli atomi di grado maggiore di uno. Un polinomio P in cui ogni monomio non
+ * costante è fatto di lettere \ge 0 e di potenze pari, con coefficienti tutti
+ * \ge 0, è almeno il suo termine noto P_0; con coefficienti tutti \le 0 è al
+ * più P_0: se basta, il confronto ha un valore. m \mid P, scritto D \mid Q con Q
+ * = D P/m a coefficienti interi, dipende solo dai resti delle lettere modulo D,
+ * e vale la disgiunzione delle classi che lo rendono vero. È sempre vero se lo
+ * è nei punti interi con 0 \le x_i \le d_i, dove d_i è il grado in x_i: scritto
+ * Q/D come \sum a_k \prod \binom{x_i}{k_i}, i coefficienti a_k si ricavano da quei
+ * valori con somme e differenze, quindi sono interi, e lo sono i binomiali.
+ *
+ * Gli atomi ignoti. Ogni altro atomo diventa "?", che è la negazione di sé
+ * stesso e nessun passo tocca. Per la monotonia la formula vera sta tra quella con falso al posto di ogni ? e quella con vero, e ogni
+ * passo conserva questa inclusione: se alla fine resta una costante, è il
+ * valore dell'enunciato. Se resta un ?, il certificato non si sa controllare.
+ */
+
+#define CK_ZQ_LETTERS 16
+#define CK_ZQ_SET 64
+#define CK_ZQ_LARGE (1LL << 60)
+#define CK_ZQ_CLASSES 4096
+
+/* Una formula senza quantificatori: '1' vera, '0' falsa, '?' ignota; atomi
+ * '<' (L \le 0), 's' (L < 0), '=' e '!' (L \ne 0), 'd' (m \mid L) e 'n' (m \nmid L);
+ * '&' e '|' con le loro parti. */
+typedef struct CkZqFormula CkZqFormula;
+struct CkZqFormula {
+    char kind;
+    unsigned uses;                    /* maschera delle lettere */
+    long long modulus, c[CK_ZQ_LETTERS + 1];   /* L: i coefficienti, poi il termine noto */
+    int parts;
+    CkZqFormula **part;
+};
+
+/* Una lettera legata. */
+typedef struct {
+    int name, live;              /* live: siamo nel suo campo */
+    int real, natural;           /* natural: solo gli interi \ge least, che non è negativo */
+    long long least;
+    int known;                   /* 1: vale value, dato o scelto in testa; 2: value è un elemento del suo insieme finito */
+    int tail;                    /* 1 o -1: la lettera è tail (value + t), e nelle formule sta per t \ge 0 */
+    long long value;
+} CkZqLetter;
+
+/* La lettura, che calcola mentre legge. */
+typedef struct {
+    CkLaSource in;
+    CkZqLetter letter[CK_ZQ_LETTERS];
+    int letters;
+    unsigned reals;
+    int given, used, head;       /* valori delle prime lettere: quanti, quanti usati, e se siamo ancora in testa */
+    char head_kind;              /* 'A' o 'E': il quantificatore di quelle lettere */
+    long long value[CK_ZQ_LETTERS];
+    long long width;             /* larghezza delle celle, 0 se non ci sono */
+    int cell[CK_ZQ_LETTERS], cells[CK_ZQ_LETTERS];   /* la cella di ogni prima lettera, e quante sono; used conta le lettere */
+    int idle;                    /* maggiore di 0: si legge senza calcolare */
+    int depth;
+} CkZq;
+
+static CkZqFormula ck_zq_constant[3] = {{.kind = '0'}, {.kind = '1'}, {.kind = '?'}};
+#define CK_ZQ_FALSE (&ck_zq_constant[0])
+#define CK_ZQ_TRUE (&ck_zq_constant[1])
+#define CK_ZQ_UNKNOWN (&ck_zq_constant[2])
+
+/* a x + b y, senza traboccare. */
+static long long ck_zq_mix(long long a, long long x, long long b, long long y) {
+    __int128 v = (__int128)a * x + (__int128)b * y;
+    if (v <= CK_ZQ_LARGE && v >= -CK_ZQ_LARGE) return (long long)v;
+    ck_unsupported("the coefficients of linear arithmetic are too large");
+    return 0;
+}
+
+static long long ck_zq_multiple(long long a, long long b) { return ck_zq_mix(a / (long long)ck_gcd(a, b), b, 0, 0); }
+
+/* La divisione con il resto tra 0 e m-1. */
+static long long ck_zq_floor(long long a, long long m) { return a >= 0 ? a / m : -((-a + m - 1) / m); }
+
+/* Un atomo, semplificato; f viene copiato. Le congruenze hanno modulo positivo e
+ * solo lettere intere. Tra interi L < 0 è L+1 \le 0, e se g divide i
+ * coefficienti delle lettere, g M + c \le 0 è M \le \lfloor -c/g \rfloor. */
+static CkZqFormula *ck_zq_atom(CkZq *q, CkZqFormula f) {
+    long long g = 0, *c = &f.c[CK_ZQ_LETTERS];
+    if (!ck_la_spend(q->in.work, 1)) return CK_ZQ_UNKNOWN;
+    f.uses = 0;
+    int residue = f.kind == 'd' || f.kind == 'n';
+    if (residue) for (int x = 0; x <= CK_ZQ_LETTERS; x++) f.c[x] -= f.modulus * ck_zq_floor(f.c[x], f.modulus);
+    for (int x = 0; x < CK_ZQ_LETTERS; x++) if (f.c[x]) { f.uses |= 1u << x; g = (long long)ck_gcd(g, f.c[x]); }
+    int whole = !(f.uses & q->reals);
+    if (residue) {
+        g = (long long)ck_gcd(g, f.modulus);
+        if (*c % g || g == f.modulus) return (*c % g == 0) == (f.kind == 'd') ? CK_ZQ_TRUE : CK_ZQ_FALSE;
+        f.modulus /= g;
+        for (int x = 0; x <= CK_ZQ_LETTERS; x++) f.c[x] /= g;
+    } else {
+        if (whole && f.kind == 's') { f.kind = '<'; ++*c; }
+        if (!g) return (f.kind == '<' ? *c <= 0 : f.kind == 's' ? *c < 0 : (f.kind == '=') == !*c) ? CK_ZQ_TRUE : CK_ZQ_FALSE;
+        if (!whole) g = (long long)ck_gcd(g, *c);
+        else if (*c % g && f.kind != '<') return f.kind == '!' ? CK_ZQ_TRUE : CK_ZQ_FALSE;
+        for (int x = 0; x < CK_ZQ_LETTERS; x++) f.c[x] /= g;
+        *c = -ck_zq_floor(-*c, g);
+    }
+    CkZqFormula *n = ck_alloc(sizeof *n);
+    *n = f;
+    return n;
+}
+
+static int ck_zq_equal(const CkZqFormula *a, const CkZqFormula *b) {
+    if (a == b) return 1;
+    if (a->kind != b->kind || a->uses != b->uses || a->parts != b->parts || a->modulus != b->modulus) return 0;
+    if (!a->parts) return !memcmp(a->c, b->c, sizeof a->c);
+    for (int k = 0; k < a->parts; k++) if (!ck_zq_equal(a->part[k], b->part[k])) return 0;
+    return 1;
+}
+
+/* a \land b (kind '&') o a \lor b ('|'), senza parti ripetute né costanti inutili. */
+static CkZqFormula *ck_zq_join(CkZq *q, char kind, CkZqFormula *a, CkZqFormula *b) {
+    CkZqFormula *zero = kind == '&' ? CK_ZQ_FALSE : CK_ZQ_TRUE, *one = kind == '&' ? CK_ZQ_TRUE : CK_ZQ_FALSE;
+    if (a == zero || b == zero) return zero;
+    if (a == one || ck_status != CK_ACCEPTED) return b;
+    if (b == one) return a;
+    int left = a->kind == kind ? a->parts : 1, right = b->kind == kind ? b->parts : 1;
+    if (!ck_la_spend(q->in.work, (unsigned long long)(left + right))) return CK_ZQ_UNKNOWN;
+    CkZqFormula *f = ck_alloc(sizeof *f);
+    *f = (CkZqFormula){.kind = kind, .part = ck_alloc(sizeof *f->part * (size_t)(left + right))};
+    if (ck_status != CK_ACCEPTED) return CK_ZQ_UNKNOWN;
+    for (int k = 0; k < left + right; k++) {
+        CkZqFormula *p = k < left ? a->kind == kind ? a->part[k] : a : b->kind == kind ? b->part[k - left] : b;
+        int old = 0;
+        while (old < f->parts && !ck_zq_equal(f->part[old], p)) old++;
+        if (old < f->parts) continue;
+        f->part[f->parts++] = p;
+        f->uses |= p->uses;
+    }
+    return f->parts == 1 ? f->part[0] : f;
+}
+
+static CkZqFormula *ck_zq_not(CkZq *q, CkZqFormula *f) {
+    static const char from[] = "01?<s=!dn&|", to[] = "10?s<!=nd|&";
+    char kind = to[strchr(from, f->kind) - from];
+    if (f->kind == '0' || f->kind == '1' || f->kind == '?') return f->kind == '0' ? CK_ZQ_TRUE : f->kind == '1' ? CK_ZQ_FALSE : f;
+    if (!f->parts) {
+        CkZqFormula g = *f;
+        g.kind = kind;
+        if (kind == '<' || kind == 's') for (int x = 0; x <= CK_ZQ_LETTERS; x++) g.c[x] = -g.c[x];
+        return ck_zq_atom(q, g);
+    }
+    CkZqFormula *all = kind == '&' ? CK_ZQ_TRUE : CK_ZQ_FALSE;
+    for (int k = 0; k < f->parts && ck_status == CK_ACCEPTED; k++) all = ck_zq_join(q, kind, all, ck_zq_not(q, f->part[k]));
+    return all;
+}
+
+/* Cambia il segno di x: gli estremi superiori diventano inferiori. */
+static CkZqFormula *ck_zq_mirror(CkZq *q, CkZqFormula *f, int x) {
+    if (!(f->uses >> x & 1)) return f;
+    CkZqFormula g = *f;
+    g.c[x] = -g.c[x];
+    if (!f->parts) return ck_zq_atom(q, g);
+    CkZqFormula *all = f->kind == '&' ? CK_ZQ_TRUE : CK_ZQ_FALSE;
+    for (int k = 0; k < f->parts && ck_status == CK_ACCEPTED; k++) all = ck_zq_join(q, f->kind, all, ck_zq_mirror(q, f->part[k], x));
+    return all;
+}
+
+/* Un posto per x: (\sum t)/d, più un \varepsilon se after; con low, un valore
+ * che scende senza fine e ha i resti di t/d. */
+typedef struct { long long t[CK_ZQ_LETTERS + 1], d; int after, low; } CkZqPlace;
+
+/* f con x in quel posto. */
+static CkZqFormula *ck_zq_put(CkZq *q, CkZqFormula *f, int x, const CkZqPlace *p) {
+    if (!(f->uses >> x & 1) || ck_status != CK_ACCEPTED) return f;
+    if (f->parts) {
+        CkZqFormula *all = f->kind == '&' ? CK_ZQ_TRUE : CK_ZQ_FALSE, *stop = f->kind == '&' ? CK_ZQ_FALSE : CK_ZQ_TRUE;
+        for (int k = 0; k < f->parts && all != stop; k++) all = ck_zq_join(q, f->kind, all, ck_zq_put(q, f->part[k], x, p));
+        return all;
+    }
+    long long a = f->c[x];
+    int residue = f->kind == 'd' || f->kind == 'n';
+    if (!residue && (p->low || (p->after && (f->kind == '=' || f->kind == '!'))))
+        return f->kind == '!' || (f->kind != '=' && a > 0) ? CK_ZQ_TRUE : CK_ZQ_FALSE;
+    CkZqFormula g = *f;
+    g.c[x] = 0;
+    for (int y = 0; y <= CK_ZQ_LETTERS; y++) g.c[y] = ck_zq_mix(a, p->t[y], p->d, g.c[y]);
+    if (residue) g.modulus = ck_zq_mix(p->d, g.modulus, 0, 0);
+    else if (p->after) g.kind = a > 0 ? 's' : '<';
+    return ck_zq_atom(q, g);
+}
+
+/* Il multiplo comune dei coefficienti di x (con *l), o dei moduli dopo la
+ * scala *l (con *delta); e il numero di estremi inferiori e superiori. */
+static void ck_zq_measure(const CkZqFormula *f, int x, long long *l, long long *delta, int count[2]) {
+    if (!(f->uses >> x & 1) || ck_status != CK_ACCEPTED) return;
+    for (int k = 0; k < f->parts; k++) ck_zq_measure(f->part[k], x, l, delta, count);
+    if (f->parts) return;
+    long long a = f->c[x] < 0 ? -f->c[x] : f->c[x];
+    if (!delta) { *l = ck_zq_multiple(*l, a); return; }
+    if (f->kind == 'd' || f->kind == 'n') { *delta = ck_zq_multiple(*delta, ck_zq_mix(f->modulus, *l / a, 0, 0)); return; }
+    count[0] += f->kind == '=' || f->kind == '!' || f->c[x] < 0;
+    count[1] += f->kind == '=' || f->kind == '!' || f->c[x] > 0;
+}
+
+/* Aggiunge a place gli estremi inferiori di x in f, con denominatore l (tra
+ * reali quello dell'atomo). */
+static void ck_zq_bounds(const CkZqFormula *f, int x, int real, long long l, CkZqPlace *place, int *count) {
+    if (!(f->uses >> x & 1) || ck_status != CK_ACCEPTED) return;
+    for (int k = 0; k < f->parts; k++) ck_zq_bounds(f->part[k], x, real, l, place, count);
+    if (f->parts || f->kind == 'd' || f->kind == 'n' || ((f->kind == '<' || f->kind == 's') && f->c[x] > 0)) return;
+    long long a = f->c[x] < 0 ? -f->c[x] : f->c[x];
+    CkZqPlace p;
+    memset(&p, 0, sizeof p);
+    p.d = real ? a : l;
+    for (int y = 0; y <= CK_ZQ_LETTERS; y++) if (y != x) p.t[y] = ck_zq_mix(f->c[x] < 0 ? p.d / a : -(p.d / a), f->c[y], 0, 0);
+    if (real) p.after = f->kind == 's' || f->kind == '!';
+    else if (f->kind != '!') p.t[CK_ZQ_LETTERS]--;
+    for (int k = 0; k < *count; k++) if (!memcmp(&place[k], &p, sizeof p)) return;
+    place[(*count)++] = p;
+}
+
+/* L'atomo d \mid t di un posto. */
+static CkZqFormula *ck_zq_whole(CkZq *q, const CkZqPlace *p) {
+    CkZqFormula f = {.kind = 'd', .modulus = p->d};
+    memcpy(f.c, p->t, sizeof f.c);
+    return ck_zq_atom(q, f);
+}
+
+/* \exists x f. */
+static CkZqFormula *ck_zq_eliminate(CkZq *q, CkZqFormula *f, int x) {
+    int real = q->reals >> x & 1, count[2] = {0, 0}, places = 0;
+    long long l = 1, delta;
+    if (!(f->uses >> x & 1) || ck_status != CK_ACCEPTED) return f;
+    CkZqFormula *all = CK_ZQ_FALSE;
+    if (f->kind == '|') {
+        for (int k = 0; k < f->parts && all != CK_ZQ_TRUE; k++) all = ck_zq_join(q, '|', all, ck_zq_eliminate(q, f->part[k], x));
+        return all;
+    }
+    if (!real && f->uses & q->reals) { ck_unsupported("an integer letter is quantified inside a real one"); return CK_ZQ_UNKNOWN; }
+    if (f->kind == '&') {
+        CkZqFormula *in = CK_ZQ_TRUE, *out = CK_ZQ_TRUE, *equal = NULL;
+        for (int k = 0; k < f->parts; k++) {
+            CkZqFormula *p = f->part[k];
+            if (!(p->uses >> x & 1)) { out = ck_zq_join(q, '&', out, p); continue; }
+            in = ck_zq_join(q, '&', in, p);
+            if (p->kind == '=' && (!equal || llabs(p->c[x]) < llabs(equal->c[x]))) equal = p;
+        }
+        if (equal) {
+            /* a x + s = 0: x è -s/a, che tra interi chiede |a| \mid s. */
+            CkZqPlace p = {.d = llabs(equal->c[x])};
+            for (int y = 0; y <= CK_ZQ_LETTERS; y++) if (y != x) p.t[y] = equal->c[x] > 0 ? -equal->c[y] : equal->c[y];
+            all = ck_zq_put(q, in, x, &p);
+            return ck_zq_join(q, '&', out, real ? all : ck_zq_join(q, '&', ck_zq_whole(q, &p), all));
+        }
+        if (out != CK_ZQ_TRUE) return ck_zq_join(q, '&', out, ck_zq_eliminate(q, in, x));
+    }
+    ck_zq_measure(f, x, &l, NULL, count);
+    delta = l;
+    ck_zq_measure(f, x, &l, &delta, count);
+    if (count[1] < count[0]) f = ck_zq_mirror(q, f, x);
+    CkZqPlace *place = ck_alloc(sizeof *place * (size_t)(count[0] + 1));
+    if (ck_status != CK_ACCEPTED) return CK_ZQ_UNKNOWN;
+    memset(place, 0, sizeof *place);
+    place[places++] = (CkZqPlace){.d = real ? 1 : l, .low = 1};
+    ck_zq_bounds(f, x, real, l, place, &places);
+    for (int k = 0; k < places && all != CK_ZQ_TRUE; k++) for (long long j = 1; j <= (real ? 1 : delta) && all != CK_ZQ_TRUE && ck_la_spend(q->in.work, 1); j++) {
+        CkZqPlace p = place[k];
+        if (!real) p.t[CK_ZQ_LETTERS] += j;
+        CkZqFormula *here = real ? CK_ZQ_TRUE : ck_zq_whole(q, &p);
+        if (here != CK_ZQ_FALSE) all = ck_zq_join(q, '|', all, ck_zq_join(q, '&', here, ck_zq_put(q, f, x, &p)));
+    }
+    return all;
+}
+
+/* =============================================================================
+ * 838. ARITMETICA LINEARE CON QUANTIFICATORI: LA VALUTAZIONE DELL'ENUNCIATO
+ * =============================================================================
+ *
+ * La lettura calcola: ogni parte dell'enunciato diventa subito la formula senza
+ * quantificatori equivalente. \forall x F è \lnot\exists x \lnot F; una lettera
+ * naturale aggiunge x \ge 0 o x \ge 1; una con un insieme finito fa rileggere
+ * il suo campo una volta per valore.
+ *
+ * I valori delle prime lettere decidono in un verso solo: un enunciato che
+ * comincia con \forall è falso se lo è il resto con quei valori, uno che
+ * comincia con \exists è vero se lo è il resto. Perciò devono essere lettere
+ * che si susseguono in testa, tutte con lo stesso quantificatore e davanti a
+ * tutto il resto, e i valori devono stare nei loro domini.
+ *
+ * Le celle di larghezza K dividono il dominio di ogni prima lettera intera: da
+ * least a least+K-1 un valore per cella, e least+K+t con t \ge 0; in \mathbb{Z} i
+ * valori da -K+1 a K-1, K+t e -(K+t); in un insieme finito un elemento per
+ * cella. Coprono tutto il dominio, quindi un enunciato che comincia con \forall
+ * è vero se lo è in ogni cella, e uno che comincia con \exists è falso se lo è
+ * in ogni cella. Le prime lettere reali restano quantificate.
+ */
+
+/* Un termine: un polinomio nelle lettere, con l'indeterminata x per la lettera
+ * x; bad se si divide per una lettera o per zero. */
+typedef struct { CkPoly p; int bad; } CkZqTerm;
+
+static CkZqTerm ck_zq_sum(CkZq *q);
+static CkZqFormula *ck_zq_formula(CkZq *q, int level);
+
+static int ck_zq_take(CkZq *q, const char *word) { return ck_status == CK_ACCEPTED && ck_la_take(&q->in, word); }
+static void ck_zq_expect(CkZq *q, const char *word) { if (ck_status == CK_ACCEPTED && !ck_zq_take(q, word)) ck_reject("malformed statement of linear arithmetic"); }
+static int ck_zq_next(CkZq *q) { ck_la_space(&q->in); return (unsigned char)*q->in.at; }
+
+static CkZqTerm ck_zq_known(long long v) { return (CkZqTerm){.p = ck_poly_number(ck_num_int(v))}; }
+
+/* Il quoziente di due termini. */
+static CkZqTerm ck_zq_over(CkZqTerm a, CkZqTerm b) {
+    if (a.bad || b.bad || b.p.count != 1 || !ck_poly_is_constant(b.p)) return (CkZqTerm){.p = a.p, .bad = 1};
+    return (CkZqTerm){.p = ck_poly_mul(a.p, ck_poly_number(ck_num_inv(b.p.term[0].coef)))};
+}
+
+/* Un intero in cifre, con il segno se sign. */
+static long long ck_zq_digits(CkZq *q, int sign) {
+    int minus = sign && ck_zq_take(q, "-");
+    long long v = 0;
+    if (!isdigit(ck_zq_next(q))) ck_reject("an integer is expected in linear arithmetic");
+    while (ck_status == CK_ACCEPTED && isdigit((unsigned char)*q->in.at)) v = ck_zq_mix(10, v, 1, *q->in.at++ - '0');
+    return minus ? -v : v;
+}
+
+static CkZqTerm ck_zq_factor(CkZq *q) {
+    CkZqTerm t = ck_zq_known(0);
+    int c = ck_zq_next(q);
+    if (isdigit(c)) t = ck_zq_known(ck_zq_digits(q, 0));
+    else if (ck_zq_take(q, "(")) { t = ck_zq_sum(q); ck_zq_expect(q, ")"); }
+    else if (ck_zq_take(q, "\\frac")) {
+        ck_zq_expect(q, "{");
+        t = ck_zq_sum(q);
+        ck_zq_expect(q, "}");
+        ck_zq_expect(q, "{");
+        t = ck_zq_over(t, ck_zq_sum(q));
+        ck_zq_expect(q, "}");
+    } else {
+        int x = q->letters - 1;
+        while (x >= 0 && (!q->letter[x].live || q->letter[x].name != c)) x--;
+        if (x < 0) { ck_reject("a number or a bound letter is expected in linear arithmetic"); return t; }
+        const CkZqLetter *l = &q->letter[x];
+        q->in.at++;
+        if (*q->in.at == '_') ck_reject("a letter with an index in linear arithmetic");
+        t = l->known ? ck_zq_known(l->value) : (CkZqTerm){.p = ck_poly_variable(x)};
+        if (l->tail) t.p = ck_poly_mul(ck_poly_number(ck_num_int(l->tail)), ck_poly_add(t.p, ck_poly_number(ck_num_int(l->value)), 0));
+    }
+    if (!ck_zq_take(q, "^")) return t;
+    long long e;
+    if (ck_zq_take(q, "{")) { e = ck_zq_digits(q, 0); ck_zq_expect(q, "}"); }
+    else { c = ck_zq_next(q); e = isdigit(c) ? c - '0' : 0; q->in.at += e > 0; }
+    if (e < 1 || e > 32) ck_reject("an exponent outside linear arithmetic");
+    CkPoly base = t.p;
+    while (ck_status == CK_ACCEPTED && --e) t.p = ck_poly_mul(t.p, base);
+    return t;
+}
+
+static CkZqTerm ck_zq_product(CkZq *q) {
+    CkZqTerm t = ck_zq_factor(q);
+    while (ck_status == CK_ACCEPTED) {
+        int c = ck_zq_take(q, "\\cdot") ? 1 : ck_zq_next(q);
+        if (c != 1 && !isalpha(c) && c != '(' && !ck_la_command_at(q->in.at, "\\frac") && !ck_la_command_at(q->in.at, "\\left")) break;
+        CkZqTerm f = ck_zq_factor(q);
+        t = (CkZqTerm){.p = ck_poly_mul(t.p, f.p), .bad = t.bad || f.bad};
+    }
+    return t;
+}
+
+static CkZqTerm ck_zq_sum(CkZq *q) {
+    CkZqTerm t = ck_zq_known(0);
+    if (ck_zq_next(q) != '-') t = ck_zq_product(q);
+    while (ck_status == CK_ACCEPTED) {
+        int minus = ck_zq_take(q, "-");
+        if (!minus && !ck_zq_take(q, "+")) break;
+        CkZqTerm f = ck_zq_product(q);
+        t = (CkZqTerm){.p = ck_poly_add(t.p, f.p, minus), .bad = t.bad || f.bad};
+    }
+    return t;
+}
+
+/* Il grado di un monomio nelle lettere. */
+static int ck_zq_degree(const CkTerm *t) { int d = 0; for (int x = 0; x < CK_ZQ_LETTERS; x++) d += t->e[x]; return d; }
+
+/* Moltiplica *p per il multiplo comune dei denominatori, che ritorna, e se è di
+ * primo grado ne mette i coefficienti in c, con *linear. */
+static long long ck_zq_whole_coefficients(CkPoly *p, long long *c, int *linear) {
+    __int128 up, down;
+    long long d = 1;
+    *linear = 1;
+    memset(c, 0, sizeof *c * (CK_ZQ_LETTERS + 1));
+    for (int pass = 0; pass < 2 && ck_status == CK_ACCEPTED; pass++) for (int k = 0; k < p->count; k++) {
+        const CkTerm *t = &p->term[k];
+        if (!ck_num_small_parts(t->coef, &up, &down) || up > CK_ZQ_LARGE || up < -CK_ZQ_LARGE || down > CK_ZQ_LARGE) { ck_unsupported("the coefficients of linear arithmetic are too large"); break; }
+        if (!pass) { d = ck_zq_multiple(d, (long long)down); continue; }
+        int x = 0, degree = ck_zq_degree(t);
+        while (degree && !t->e[x]) x++;
+        if (degree > 1) *linear = 0;
+        else c[degree ? x : CK_ZQ_LETTERS] = ck_zq_mix((long long)up, d / (long long)down, 0, 0);
+    }
+    *p = ck_poly_mul(*p, ck_poly_number(ck_num_int(d)));
+    return d;
+}
+
+/* Il confronto di p con 0. */
+static CkZqFormula *ck_zq_compare(CkZq *q, char kind, CkZqTerm t) {
+    CkZqFormula f = {.kind = kind};
+    int linear, rises = 1, falls = 1, start = 0;
+    if (q->idle) return CK_ZQ_TRUE;
+    if (t.bad) return CK_ZQ_UNKNOWN;
+    ck_zq_whole_coefficients(&t.p, f.c, &linear);
+    if (ck_status != CK_ACCEPTED) return CK_ZQ_UNKNOWN;
+    if (linear) return ck_zq_atom(q, f);
+    /* rises: il valore è almeno il termine noto; falls: è al più il termine noto. */
+    for (int k = 0; k < t.p.count; k++) {
+        const CkTerm *m = &t.p.term[k];
+        int sign = ck_num_sign(m->coef);
+        if (!ck_zq_degree(m)) { start = sign; continue; }
+        for (int x = 0; x < CK_ZQ_LETTERS; x++) if (m->e[x] % 2 && !q->letter[x].natural && !q->letter[x].tail) rises = falls = 0;
+        if (sign < 0) rises = 0; else falls = 0;
+    }
+    int above = rises && start > 0, below = falls && start < 0;
+    if (above || below) return kind == '!' || (below && kind != '=') ? CK_ZQ_TRUE : CK_ZQ_FALSE;
+    if (kind == '<' && falls && !start) return CK_ZQ_TRUE;
+    if (kind == 's' && rises && !start) return CK_ZQ_FALSE;
+    return CK_ZQ_UNKNOWN;
+}
+
+/* 1 se modulus divide p, a coefficienti interi, nel punto x. */
+static int ck_zq_divides(CkPoly p, const int *x, long long modulus) {
+    __int128 sum = 0, up, down;
+    for (int k = 0; k < p.count; k++) {
+        if (!ck_num_small_parts(p.term[k].coef, &up, &down)) return 0;
+        __int128 v = up % modulus;
+        for (int y = 0; y < CK_ZQ_LETTERS; y++) for (int e = p.term[k].e[y]; e > 0; e--) v = v * x[y] % modulus;
+        sum = (sum + v) % modulus;
+    }
+    return !sum;
+}
+
+/* m \mid t, o la sua negazione se not. */
+static CkZqFormula *ck_zq_divisible(CkZq *q, CkZqTerm m, CkZqTerm t, int not) {
+    CkZqFormula f = {.kind = 'd'}, *all = CK_ZQ_FALSE;
+    int linear, x[CK_ZQ_LETTERS] = {0}, top[CK_ZQ_LETTERS] = {0}, y = 0, always = 1;
+    long long grid = 1, classes = 1;
+    if (q->idle) return CK_ZQ_TRUE;
+    if (m.bad || t.bad || !ck_poly_is_constant(m.p) || (m.p.count && !ck_num_is_int(m.p.term[0].coef))) return CK_ZQ_UNKNOWN;
+    if (!m.p.count) return ck_zq_compare(q, not ? '!' : '=', t);
+    CkPoly p = ck_zq_over(t, m).p;
+    f.modulus = ck_zq_whole_coefficients(&p, f.c, &linear);
+    if (ck_status != CK_ACCEPTED) return CK_ZQ_UNKNOWN;
+    for (int k = 0; k < p.count; k++) for (int z = 0; z < CK_ZQ_LETTERS; z++) if (p.term[k].e[z] > top[z]) top[z] = p.term[k].e[z];
+    /* Prima di ridurre: 2 \mid 2x vale per ogni x intero, non per ogni x reale. */
+    for (int z = 0; z < CK_ZQ_LETTERS; z++) if (top[z] && q->letter[z].real) { ck_reject("a congruence between real numbers"); return CK_ZQ_UNKNOWN; }
+    if (linear) { all = ck_zq_atom(q, f); return not ? ck_zq_not(q, all) : all; }
+    for (int z = 0; z < CK_ZQ_LETTERS; z++) if (top[z]) {
+        if (grid <= CK_ZQ_CLASSES) grid *= top[z] + 1;
+        if (classes <= CK_ZQ_CLASSES) classes = f.modulus > CK_ZQ_CLASSES ? CK_ZQ_CLASSES + 1 : classes * f.modulus;
+    }
+    /* Vale nei punti con 0 \le x_i \le d_i: allora vale sempre. */
+    if (grid <= CK_ZQ_CLASSES) while (always && y < CK_ZQ_LETTERS && ck_la_spend(q->in.work, (unsigned long long)p.count)) {
+        always = ck_zq_divides(p, x, f.modulus);
+        for (y = 0; y < CK_ZQ_LETTERS && (!top[y] || ++x[y] > top[y]); y++) x[y] = 0;
+    }
+    if (grid <= CK_ZQ_CLASSES && always) return not ? CK_ZQ_FALSE : CK_ZQ_TRUE;
+    if (classes > CK_ZQ_CLASSES) return CK_ZQ_UNKNOWN;
+    memset(x, 0, sizeof x);
+    for (y = 0; y < CK_ZQ_LETTERS && ck_la_spend(q->in.work, (unsigned long long)p.count);) {
+        if (ck_zq_divides(p, x, f.modulus)) {
+            CkZqFormula *here = CK_ZQ_TRUE;
+            for (int z = 0; z < CK_ZQ_LETTERS; z++) if (top[z]) {
+                CkZqFormula g = {.kind = 'd', .modulus = f.modulus};
+                g.c[z] = 1;
+                g.c[CK_ZQ_LETTERS] = -x[z];
+                here = ck_zq_join(q, '&', here, ck_zq_atom(q, g));
+            }
+            all = ck_zq_join(q, '|', all, here);
+        }
+        for (y = 0; y < CK_ZQ_LETTERS && (!top[y] || ++x[y] >= f.modulus); y++) x[y] = 0;
+    }
+    return not ? ck_zq_not(q, all) : all;
+}
+
+static CkZqTerm ck_zq_less(CkZqTerm a, CkZqTerm b) { return (CkZqTerm){.p = ck_poly_add(a.p, b.p, 1), .bad = a.bad || b.bad}; }
+
+static CkZqFormula *ck_zq_relation(CkZq *q) {
+    static const struct { const char *word; char kind; int swap; } known[] = {
+        {"=", '=', 0}, {"\\ne", '!', 0}, {"\\neq", '!', 0}, {"\\le", '<', 0}, {"\\leq", '<', 0}, {"<", 's', 0}, {"\\ge", '<', 1}, {"\\geq", '<', 1}, {">", 's', 1},
+    };
+    CkZqTerm left = ck_zq_sum(q);
+    int not = ck_zq_take(q, "\\nmid");
+    if (not || ck_zq_take(q, "\\mid")) return ck_zq_divisible(q, left, ck_zq_sum(q), not);
+    if (ck_zq_take(q, "\\equiv")) {
+        CkZqTerm right = ck_zq_sum(q);
+        ck_zq_expect(q, "\\pmod");
+        ck_zq_expect(q, "{");
+        CkZqTerm m = ck_zq_sum(q);
+        ck_zq_expect(q, "}");
+        return ck_zq_divisible(q, m, ck_zq_less(left, right), 0);
+    }
+    CkZqFormula *all = CK_ZQ_TRUE;
+    for (int links = 0;; links++) {
+        size_t k = 0;
+        while (k < sizeof known / sizeof *known && !ck_zq_take(q, known[k].word)) k++;
+        if (k == sizeof known / sizeof *known) {
+            if (!links) ck_reject("a comparison is expected in linear arithmetic");
+            return all;
+        }
+        CkZqTerm right = ck_zq_sum(q);
+        all = ck_zq_join(q, '&', all, ck_zq_compare(q, known[k].kind, known[k].swap ? ck_zq_less(right, left) : ck_zq_less(left, right)));
+        left = right;
+    }
+}
+
+/* Il dominio dopo \in; per un insieme finito i suoi elementi in set. */
+static int ck_zq_domain(CkZq *q, CkZqLetter *l, long long *set) {
+    int count = 0;
+    if (ck_zq_take(q, "\\mathbb{Z}")) return 0;
+    if (ck_zq_take(q, "\\mathbb{R}") || ck_zq_take(q, "\\mathbb{Q}")) { l->real = 1; return 0; }
+    if (ck_zq_take(q, "\\mathbb{N}")) {
+        l->natural = 1;
+        l->least = !(ck_zq_take(q, "_{0}") || ck_zq_take(q, "_0"));
+        return 0;
+    }
+    ck_zq_expect(q, "\\{");
+    do {
+        int dots = count && (ck_zq_take(q, "\\ldots") || ck_zq_take(q, "\\dots"));
+        if (dots) ck_zq_expect(q, ",");
+        long long v = ck_zq_digits(q, 1), from = dots ? set[count - 1] + 1 : v;
+        if (from > v + 1 || v - from >= CK_ZQ_SET - count) ck_reject("a finite domain is malformed or too large");
+        for (long long w = from; ck_status == CK_ACCEPTED && w <= v; w++) set[count++] = w;
+        if (dots) break;
+    } while (ck_zq_take(q, ","));
+    ck_zq_expect(q, "\\}");
+    return count;
+}
+
+/* Un quantificatore, dopo il suo simbolo, con quelli dello stesso genere che lo
+ * seguono subito, e la formula che governano tutti insieme. Lettere dello
+ * stesso genere si tolgono in qualunque ordine: prima le reali. */
+static CkZqFormula *ck_zq_quantified(CkZq *q, char kind) {
+    long long set[CK_ZQ_LETTERS][CK_ZQ_SET];
+    if (q->head) q->head_kind = kind;
+    int first = q->letters, count[CK_ZQ_LETTERS] = {0}, digit[CK_ZQ_LETTERS] = {0};
+    do {
+        int group = q->letters;
+        do {
+            int c = ck_zq_next(q);
+            if (!isalpha(c) || q->letters == CK_ZQ_LETTERS) { ck_reject("a bound letter is expected in linear arithmetic"); return CK_ZQ_UNKNOWN; }
+            for (int x = group; x < q->letters; x++) if (q->letter[x].name == c) ck_reject("a letter is bound twice");
+            q->in.at++;
+            q->letter[q->letters++] = (CkZqLetter){.name = c, .live = 1};
+        } while (ck_zq_take(q, ","));
+        ck_zq_expect(q, "\\in");
+        const char *domain = q->in.at;
+        for (int x = group; x < q->letters && ck_status == CK_ACCEPTED; x++) {
+            CkZqLetter *l = &q->letter[x];
+            q->in.at = domain;
+            count[x] = ck_zq_domain(q, l, set[x]);
+            q->reals = l->real ? q->reals | 1u << x : q->reals & ~(1u << x);
+            if (count[x]) { l->known = 2; l->value = set[x][0]; }
+            if (!q->head || l->real) continue;
+            if (q->width) {
+                /* 838. La cella di una delle prime lettere. */
+                int h = q->used++, d = q->cell[h], w = (int)q->width, negative = !count[x] && !l->natural;
+                q->cells[h] = count[x] ? count[x] : negative ? 2 * w + 1 : w + 1;
+                l->tail = count[x] ? 0 : negative ? d == 2 * w - 1 ? 1 : d == 2 * w ? -1 : 0 : d == w;
+                l->known = !l->tail;
+                l->value = count[x] ? set[x][d] : l->natural ? l->least + d : l->tail ? w : d - w + 1;
+                continue;
+            }
+            if (q->used == q->given) continue;
+            /* 838. Il valore di una delle prime lettere. */
+            long long v = q->value[q->used++];
+            int inside = !l->natural || v >= l->least;
+            if (count[x]) { int k = 0; while (k < count[x] && set[x][k] != v) k++; inside &= k < count[x]; }
+            if (!inside) ck_reject("a value given to a letter is outside its domain");
+            l->known = 1;
+            l->value = v;
+        }
+    } while (ck_zq_take(q, kind == 'A' ? "\\forall" : "\\exists"));
+    q->head = 0;
+
+    /* Con domini finiti il campo si rilegge per ogni scelta dei valori non dati. */
+    int last = q->letters;
+    const char *body = q->in.at;
+    CkZqFormula *all = CK_ZQ_FALSE;
+    for (int more = 1; more && ck_status == CK_ACCEPTED;) {
+        q->in.at = body;
+        CkZqFormula *f = ck_zq_formula(q, 4);
+        if (q->idle) break;
+        if (kind == 'A') f = ck_zq_not(q, f);
+        for (int x = first; x < last; x++) if (!q->letter[x].known && (q->letter[x].natural || q->letter[x].tail)) {
+            CkZqFormula low = {.kind = '<'};
+            low.c[x] = -1;
+            low.c[CK_ZQ_LETTERS] = q->letter[x].tail ? 0 : q->letter[x].least;
+            f = ck_zq_join(q, '&', ck_zq_atom(q, low), f);
+        }
+        for (int real = 1; real >= 0; real--) for (int x = last - 1; x >= first; x--) if (!q->letter[x].known && q->letter[x].real == real) f = ck_zq_eliminate(q, f, x);
+        all = ck_zq_join(q, '|', all, f);
+        more = 0;
+        for (int x = first; x < last && !more && all != CK_ZQ_TRUE; x++) if (q->letter[x].known == 2) {
+            digit[x] = (digit[x] + 1) % count[x];
+            q->letter[x].value = set[x][digit[x]];
+            more = digit[x] > 0;
+        }
+    }
+    for (int x = first; x < last; x++) q->letter[x].live = 0;
+    q->letters = first;
+    return q->idle ? CK_ZQ_TRUE : kind == 'A' ? ck_zq_not(q, all) : all;
+}
+
+/* 1 se la parentesi aperta in at chiude un confronto e non una formula: dopo di
+ * lei il testo continua come un termine o un confronto. */
+static int ck_zq_opens_term(const char *at) {
+    static const char *const after[] = {"\\cdot", "\\frac", "\\mid", "\\nmid", "\\equiv", "\\ne", "\\neq", "\\le", "\\leq", "\\ge", "\\geq", "\\left"};
+    int depth = 0;
+    for (; *at; at++) {
+        if (*at == '(') depth++;
+        else if (*at == ')' && !--depth) break;
+    }
+    if (!*at) return 0;
+    at++;
+    while (isspace((unsigned char)*at) || (at[0] == '\\' && at[1] && strchr(" ,;!:", at[1]))) at += *at == '\\' ? 2 : 1;
+    for (size_t k = 0; k < sizeof after / sizeof *after; k++) if (ck_la_command_at(at, after[k])) return 1;
+    return *at && (isalnum((unsigned char)*at) || strchr("(^+-=<>", *at));
+}
+
+/* level 0 \iff, 1 \implies, 2 \lor, 3 \land, 4 ciò che lega di più. */
+static CkZqFormula *ck_zq_formula(CkZq *q, int level) {
+    static const char *const word[] = {"\\iff", "\\implies", "\\lor", "\\land"};
+    CkZqFormula *f = CK_ZQ_UNKNOWN;
+    if (ck_status != CK_ACCEPTED) return f;
+    if (++q->depth > CK_N_DEPTH) { ck_unsupported("a statement of linear arithmetic is nested too deeply"); return f; }
+    if (level < 4) {
+        int used = q->used;
+        f = ck_zq_formula(q, level + 1);
+        while (ck_zq_take(q, word[level])) {
+            /* I valori delle prime lettere valgono solo davanti a tutto l'enunciato. */
+            if (q->used > used) ck_reject("a letter that does not govern the whole statement has a value or a cell");
+            q->head = 0;
+            CkZqFormula *stop = level == 3 ? CK_ZQ_FALSE : CK_ZQ_TRUE, *a = level == 1 ? ck_zq_not(q, f) : f;
+            int skip = level && a == stop;
+            q->idle += skip;
+            CkZqFormula *b = ck_zq_formula(q, level == 1 ? 1 : level + 1);
+            q->idle -= skip;
+            f = q->idle ? CK_ZQ_TRUE : skip ? stop : level ? ck_zq_join(q, level == 3 ? '&' : '|', a, b)
+              : ck_zq_join(q, '|', ck_zq_join(q, '&', a, b), ck_zq_join(q, '&', ck_zq_not(q, a), ck_zq_not(q, b)));
+        }
+    } else if (ck_zq_take(q, "\\forall")) f = ck_zq_quantified(q, 'A');
+    else if (ck_zq_take(q, "\\exists")) f = ck_zq_quantified(q, 'E');
+    else {
+        int not = ck_zq_take(q, "\\lnot") || ck_zq_take(q, "\\neg"), none = !not && ck_zq_take(q, "\\nexists");
+        if (not || none) {
+            q->head = 0;
+            f = none ? ck_zq_quantified(q, 'E') : ck_zq_formula(q, 4);
+            if (!q->idle) f = ck_zq_not(q, f);
+        } else {
+            const char *start = q->in.at;
+            ck_la_space(&q->in);
+            const char *at = q->in.at;
+            if (ck_la_command_at(at, "\\left")) at += 5;
+            if (*at == '(' && !ck_zq_opens_term(at)) {
+                ck_zq_expect(q, "(");
+                f = ck_zq_formula(q, 0);
+                ck_zq_expect(q, ")");
+            } else {
+                q->in.at = start;
+                q->head = 0;
+                f = ck_zq_relation(q);
+            }
+        }
+    }
+    q->depth--;
+    return f;
+}
+
+/* Verifica un certificato linear-arithmetic. */
+static CkAnswer ck_linear_arithmetic(const char **text, const char **why, long long steps, const CkExpected *expected) {
+    CkZq *q = calloc(1, sizeof *q);
+    char *source = NULL;
+    CkLaWork work;
+    int truth = 0;
+    ck_begin(*text, steps);
+    work = (CkLaWork){(unsigned long long)ck_eval_limit, CK_ARENA_BYTES};
+    if (!q) { ck_unsupported("checker memory exhausted"); goto done; }
+    if (!ck_word("certificate") || !ck_word("linear-arithmetic") || !ck_tr_line() || !ck_word("version") || !ck_word("1") || !ck_tr_line() || !(source = ck_la_source_text(&work))) {
+        ck_reject("malformed certificate: the header of a statement of linear arithmetic");
+        goto done;
+    }
+    q->in = (CkLaSource){.at = source, .domain = {.kind = 'Q'}, .work = &work};
+    if (ck_word("instance")) {
+        while (!ck_tr_line()) if (q->given == CK_ZQ_LETTERS || !ck_tr_ll(&q->value[q->given++], -CK_ZQ_LARGE, CK_ZQ_LARGE)) { ck_reject("malformed values of the bound letters"); goto done; }
+        if (!q->given) ck_reject("no values are given to the bound letters");
+    }
+    if (ck_word("cells") && (q->given || !ck_tr_ll(&q->width, 1, 100) || !ck_tr_line())) ck_reject("malformed width of the cells");
+    /* Senza celle si legge una volta sola. */
+    const char *start = q->in.at;
+    for (int more = 1; more && ck_status == CK_ACCEPTED;) {
+        q->in.at = start;
+        q->letters = q->used = q->depth = 0;
+        q->head = q->given || q->width;
+        CkZqFormula *f = ck_zq_formula(q, 0);
+        if (ck_status == CK_ACCEPTED && ck_zq_next(q)) ck_reject("text after the statement of linear arithmetic");
+        if (ck_status == CK_ACCEPTED && (q->used < q->given || (q->width && !q->used))) ck_reject("more values than first letters, or no first letter to divide into cells");
+        if (ck_status != CK_ACCEPTED) goto done;
+        truth = f == CK_ZQ_TRUE;
+        if ((!truth && f != CK_ZQ_FALSE) || (q->width && truth != (q->head_kind == 'A'))) { ck_unsupported("the truth value depends on comparisons that are not linear"); goto done; }
+        int h = 0;
+        while (h < q->used && q->width && ++q->cell[h] == q->cells[h]) q->cell[h++] = 0;
+        more = q->width && h < q->used;
+    }
+    if (ck_status != CK_ACCEPTED) goto done;
+    if (q->given && truth != (q->head_kind == 'E')) { ck_reject("the values of the letters do not decide the statement"); goto done; }
+    if (!ck_word("answer") || !ck_word(truth ? "true" : "false") || !ck_tr_line() || !ck_word("end") || !ck_tr_line()) ck_reject("the statement of linear arithmetic has the other truth value");
+done:
+    if (ck_status == CK_ACCEPTED) ck_expect_theorem(expected, source, truth ? "true" : "false");
+    CkAnswer found = ck_status;
+    *why = ck_reason;
+    if (ck_cursor > *text) *text = ck_cursor;
+    ck_finish();
+    free(source);
+    free(q);
+    return found;
+}
+
+/* =============================================================================
  * 312. CONTROIMMAGINI DI SEMIRETTE: CONTROLLO DELLA DERIVAZIONE
  * =============================================================================
  *
@@ -187568,6 +188332,7 @@ static CkAnswer ck_check_request(const char **text,const char **why,long long st
     if (!strncmp(start, "certificate measure-space", 25) && isspace((unsigned char)start[25])) return ck_measure_space(text, why, steps, expected);
     if (!strncmp(start, "certificate lie-algebra", 23) && isspace((unsigned char)start[23])) return ck_lie_algebra(text, why, steps, expected);
     if (!strncmp(start, "certificate lie-representations", 31) && isspace((unsigned char)start[31])) return ck_lie_representations(text, why, steps, expected);
+    if (!strncmp(start, "certificate linear-arithmetic", 29) && isspace((unsigned char)start[29])) return ck_linear_arithmetic(text, why, steps, expected);
     if (!strncmp(start, "certificate power-mean", 22) && isspace((unsigned char)start[22])) return ck_power_mean(text, why, steps, expected);
     if (!strncmp(start, "certificate count-mean", 22) && isspace((unsigned char)start[22])) return ck_count_mean(text, why, steps, expected);
     static const char derivation[]="certificate cs-derive";

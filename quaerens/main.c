@@ -1376,6 +1376,8 @@
  *  834. Rappresentazioni e caratteri: la lettura.
  *  835. Rappresentazioni e caratteri: radici, pesi, molteplicità, componenti.
  *  836. Rappresentazioni e caratteri: il verdetto, con le lettere e le celle.
+ *  837. Aritmetica lineare con quantificatori: la lettura e le formule normali.
+ *  838. Aritmetica lineare con quantificatori: l'eliminazione e il verdetto.
  *  418. La stimabilità come problema di analisi: un bersaglio è un polinomio?
  *  312. Controimmagini di semirette e separazione razionale.
  *  277. Il ponte dagli insiemi di soluzioni certificati ai "per ogni" e agli
@@ -329022,6 +329024,1050 @@ static Verdict prove_representations(const char *formula) {
 }
 
 /* =============================================================================
+ * 837. ARITMETICA LINEARE CON QUANTIFICATORI: LA LETTURA E LE FORMULE NORMALI
+ * =============================================================================
+ *
+ * A che cosa serve. I reticoli dei tori massimali (il nucleo dell'esponenziale,
+ * le radici, i pesi) si descrivono con interi e congruenze, e le domande su di
+ * loro alternano i quantificatori: "ogni coppia con somma pari è combinazione
+ * intera di queste tre", "per ogni k \le m c'è un j \le m con m-2j = -(m-2k)".
+ *
+ * Il metodo. Le formule con +, confronti e congruenze sugli interi, e
+ * quantificatori qualunque, sono l'aritmetica di Presburger, che è decidibile:
+ * un quantificatore alla volta, dall'interno, si sostituisce con una formula
+ * senza quantificatori equivalente (capitolo 838). Alla fine non restano
+ * lettere, e la formula è vera o falsa. Lo stesso vale sui reali, senza le
+ * congruenze, purché un quantificatore reale non ne contenga uno intero.
+ *
+ * 837a. I DOMINI. \mathbb{N}, che qui comincia da 1, e \mathbb{N}_{0} sono gli
+ * interi con una condizione in più. Un insieme finito \{-1,0,1\} si percorre
+ * valore per valore: le sue lettere diventano numeri, e i prodotti che le
+ * contengono diventano lineari.
+ *
+ * 837b. CIÒ CHE NON È LINEARE. Un termine è un polinomio nelle lettere. Un
+ * confronto P \le 0 di grado maggiore di uno ha un valore certo quando i
+ * monomi non possono essere negativi (lettere naturali, o esponenti pari) e i
+ * coefficienti dei monomi non costanti hanno tutti lo stesso segno: allora P
+ * sta tutto da una parte del suo termine noto. Una congruenza m \mid P dipende
+ * solo dai resti delle lettere modulo m: si scrive come disgiunzione delle
+ * classi di resto in cui vale. Vale sempre se vale per 0 \le x_i \le d_i, con
+ * d_i il grado in x_i, perché P/m è combinazione a coefficienti interi dei
+ * prodotti di coefficienti binomiali \binom{x_i}{k_i}, e quei valori ne danno i
+ * coefficienti (Newton).
+ *
+ * Ogni altro atomo diventa l'atomo ignoto "?", uguale alla sua negazione, che
+ * le semplificazioni e l'eliminazione lasciano stare come una costante. In una
+ * formula con le negazioni sugli atomi (forma normale negativa) il valore cresce con quello
+ * degli atomi, e l'eliminazione conserva questo ordine: la formula ottenuta con
+ * falso al posto di ogni ? implica quella vera, che implica quella con vero.
+ * Quindi se alla fine ogni ? è sparito la risposta è giusta, altrimenti non
+ * c'è. I valori e le celle delle prime lettere (838d, 838e) riducono gli ignoti.
+ *
+ * 837c. FORME NORMALI. Un confronto diventa L \le 0, L < 0, L = 0 o L \ne 0 con
+ * L a coefficienti interi. Tra interi L < 0 è L+1 \le 0, e se d divide i
+ * coefficienti delle lettere il termine noto si arrotonda: 2x-1 \le 0 è
+ * x \le 0, 2x-1 = 0 è falsa. Una congruenza m \mid L si scrive con i resti
+ * modulo m, e il suo primo coefficiente vale 1 quando è invertibile.
+ */
+
+#define ZQ_LETTERS 16              /* lettere legate in un enunciato */
+#define ZQ_VALUES 64               /* elementi di un dominio finito */
+#define ZQ_WORK (1LL << 25)        /* unità di lavoro di un enunciato: atomi costruiti */
+#define ZQ_LARGE (1LL << 60)       /* oltre, un coefficiente è troppo grande */
+#define ZQ_RESIDUES 4096           /* scelte di resti, o punti, provati per una congruenza non lineare */
+
+typedef enum {
+    ZQ_NUMBER, ZQ_LETTER, ZQ_SUM, ZQ_DIFFERENCE, ZQ_PRODUCT, ZQ_QUOTIENT,  /* termini */
+    ZQ_COMPARE, ZQ_DIVIDES, ZQ_NOT, ZQ_AND, ZQ_OR, ZQ_IMPLIES, ZQ_IFF, ZQ_FORALL, ZQ_EXISTS
+} ZqKind;
+
+/* Un nodo dell'enunciato letto. */
+typedef struct ZqNode ZqNode;
+struct ZqNode {
+    ZqKind kind;
+    ZqNode *a, *b;       /* gli operandi; a è il corpo di un quantificatore */
+    long long value;     /* ZQ_NUMBER */
+    int letter;          /* ZQ_LETTER, ZQ_FORALL, ZQ_EXISTS: indice in zq.letter */
+    int relation;        /* ZQ_COMPARE: '=', '!' (\ne), '<', 'l' (\le); > e \ge scambiano gli operandi */
+    const char *from;    /* il suo testo, per la spiegazione */
+    int length;
+};
+
+/* Una lettera legata: il suo dominio e, se known, il valore che ha ora. Se tail
+ * non è 0 vale tail (value + t), e nelle formule la lettera sta per t \ge 0. */
+typedef struct {
+    int name, open;            /* open: si sta leggendo il suo campo */
+    int real;                  /* varia su \mathbb{R} o \mathbb{Q} */
+    int bounded;               /* il dominio è fatto degli interi \ge low */
+    long long low;
+    int count;                 /* dominio finito: quanti valori, altrimenti 0 */
+    long long set[ZQ_VALUES];
+    int known, tail;
+    long long value;
+} ZqLetter;
+
+typedef enum { ZQF_FALSE, ZQF_TRUE, ZQF_UNKNOWN, ZQF_LE, ZQF_LT, ZQF_EQ, ZQF_NE, ZQF_DIVIDES, ZQF_DIVIDES_NOT, ZQF_AND, ZQF_OR } ZqfKind;
+
+/* Una formula senza quantificatori in forma normale negativa. */
+typedef struct ZqFormula ZqFormula;
+struct ZqFormula {
+    ZqfKind kind;
+    unsigned letters;               /* maschera delle lettere che vi compaiono */
+    int size;                       /* atomi contenuti */
+    long long modulus;              /* congruenze */
+    long long c[ZQ_LETTERS + 1];    /* atomi: i coefficienti, e in fondo il termine noto */
+    int count;                      /* ZQF_AND, ZQF_OR */
+    const ZqFormula **part;
+};
+
+/* Lo stato: le lettere lette, il lavoro fatto e il primo motivo di resa. */
+static struct {
+    ZqLetter letter[ZQ_LETTERS];
+    int letters;
+    unsigned reals;        /* maschera delle lettere reali */
+    int explain, lines;    /* si scrive la spiegazione; righe già scritte */
+    long long work;
+    const char *why;
+} zq;
+
+static const ZqFormula zq_true = {.kind = ZQF_TRUE}, zq_false = {.kind = ZQF_FALSE}, zq_unknown = {.kind = ZQF_UNKNOWN, .size = 1};
+
+static ZqNode *zq_term(void);
+static ZqNode *zq_formula(int level);
+
+/* Annota il primo motivo per cui ci si ferma. Ritorna 0. */
+static int zq_stop(const char *why) { if (!zq.why) zq.why = why; return 0; }
+
+/* Un nodo nuovo, nell'arena; NULL se la lettura è già fallita. */
+static ZqNode *zq_node(ZqKind kind, ZqNode *a, ZqNode *b, const char *from) {
+    ZqNode *n = li.why ? NULL : arena_alloc(sizeof *n);
+    if (!n) { li_error("not enough memory for the statement" RESOURCE_LIMIT(RESOURCE_MEMORY)); return NULL; }
+    *n = (ZqNode){.kind = kind, .a = a, .b = b, .from = from, .length = (int)(li.at - from)};
+    while (n->length && isspace((unsigned char)from[n->length - 1])) n->length--;
+    return n;
+}
+
+/* Un intero scritto in cifre, con il segno se sign. Ritorna 0 se non c'è. */
+static int zq_digits(long long *v, int sign) {
+    int minus = sign && li_take("-");
+    li_space();
+    if (!isdigit((unsigned char)*li.at)) return 0;
+    for (*v = 0; isdigit((unsigned char)*li.at); li.at++) if (!decimal_append_digit(v, *li.at - '0')) return li_error("a number is too large" RESOURCE_LIMIT(RESOURCE_WIDTH)) != NULL;
+    if (minus) *v = -*v;
+    return 1;
+}
+
+/* La lettera legata più interna con questo nome, o -1. */
+static int zq_bound(int name) {
+    int k = zq.letters - 1;
+    while (k >= 0 && (!zq.letter[k].open || zq.letter[k].name != name)) k--;
+    return k;
+}
+
+/* Numero, lettera, parentesi o frazione, con un esponente scritto in cifre. */
+static ZqNode *zq_factor(void) {
+    li_space();
+    const char *from = li.at;
+    ZqNode *n = NULL;
+    long long v;
+    if (zq_digits(&v, 0)) {
+        if ((n = zq_node(ZQ_NUMBER, NULL, NULL, from))) n->value = v;
+    } else if (li_take("(")) {
+        n = zq_term();
+        if (!li_take(")")) return li_error("a parenthesis is not closed"), NULL;
+    } else if (li_take("\\frac")) {
+        ZqNode *p = li_take("{") ? zq_term() : NULL, *r = li_take("}") && li_take("{") ? zq_term() : NULL;
+        if (!p || !r || !li_take("}")) return li_error("malformed fraction"), NULL;
+        n = zq_node(ZQ_QUOTIENT, p, r, from);
+    } else if (isalpha((unsigned char)*li.at) && zq_bound(*li.at) >= 0) {
+        int k = zq_bound(*li.at++);
+        if (*li.at == '_') return li_error("letters with an index are not read"), NULL;
+        if ((n = zq_node(ZQ_LETTER, NULL, NULL, from))) n->letter = k;
+    }
+    if (!n) return li_error("a number or a bound letter was expected"), NULL;
+    if (!li_take("^")) return n;
+    int written = 1;
+    if (li_take("{")) written = zq_digits(&v, 0) && li_take("}");
+    else { li_space(); v = isdigit((unsigned char)*li.at) ? *li.at++ - '0' : 0; }
+    if (!written || v < 1 || v > 32) return li_error("an exponent between 1 and 32 was expected"), NULL;
+    ZqNode *power = n;
+    while (n && --v) power = zq_node(ZQ_PRODUCT, power, n, from);
+    return power;
+}
+
+/* Un prodotto, anche per giustapposizione: un numero dopo il primo fattore vuole \cdot. */
+static ZqNode *zq_product(void) {
+    const char *from = li.at;
+    ZqNode *n = zq_factor();
+    while (n && !li.why) {
+        int written = li_take("\\cdot");
+        li_space();
+        if (!written && !isalpha((unsigned char)*li.at) && !li_ahead("(") && !li_ahead("\\frac")) break;
+        n = zq_node(ZQ_PRODUCT, n, zq_factor(), from);
+    }
+    return li.why ? NULL : n;
+}
+
+/* Una somma, con un segno iniziale facoltativo. */
+static ZqNode *zq_term(void) {
+    li_space();
+    const char *from = li.at;
+    int minus = li_take("-");
+    ZqNode *n = zq_product();
+    if (minus && n) n = zq_node(ZQ_DIFFERENCE, zq_node(ZQ_NUMBER, NULL, NULL, from), n, from);
+    while (n && !li.why) {
+        int plus = li_take("+");
+        if (!plus && !li_take("-")) break;
+        n = zq_node(plus ? ZQ_SUM : ZQ_DIFFERENCE, n, zq_product(), from);
+    }
+    return li.why ? NULL : n;
+}
+
+/* Il dominio che segue \in, per la lettera l. */
+static int zq_domain(ZqLetter *l) {
+    if (li_take("\\mathbb{Z}")) return 1;
+    if (li_take("\\mathbb{R}") || li_take("\\mathbb{Q}")) return l->real = 1;
+    if (li_take("\\mathbb{N}")) {
+        l->bounded = 1;
+        l->low = !(li_take("_{0}") || li_take("_0"));
+        return 1;
+    }
+    if (!li_take("\\{")) return 0;
+    do {
+        long long v;
+        if (li_take("\\ldots") || li_take("\\dots")) {
+            if (!l->count || !li_take(",") || !zq_digits(&v, 1) || v < l->set[l->count - 1] || v - l->set[l->count - 1] >= ZQ_VALUES) return 0;
+            while (l->set[l->count - 1] < v) { if (l->count == ZQ_VALUES) return 0; l->set[l->count] = l->set[l->count - 1] + 1; l->count++; }
+            break;
+        }
+        if (l->count == ZQ_VALUES || !zq_digits(&v, 1)) return 0;
+        l->set[l->count++] = v;
+    } while (li_take(","));
+    return li_take("\\}");
+}
+
+/* Un quantificatore e la formula che governa: il resto fino a una parentesi
+ * chiusa, un altro quantificatore o una negazione. */
+static ZqNode *zq_quantified(ZqKind kind, const char *from) {
+    int first = zq.letters;
+    if (li_take("!")) return li_error("\\exists! is not read here"), NULL;
+    do {
+        li_space();
+        if (!isalpha((unsigned char)*li.at) || zq.letters == ZQ_LETTERS) return li_error("a bound letter was expected"), NULL;
+        zq.letter[zq.letters] = (ZqLetter){.name = *li.at++, .open = 1};
+        for (int k = first; k < zq.letters; k++) if (zq.letter[k].name == zq.letter[zq.letters].name) return li_error("a letter is bound twice"), NULL;
+        zq.letters++;
+    } while (li_take(","));
+    int last = zq.letters;
+    const char *after = NULL;
+    li_take("\\in");
+    const char *domain = li.at;
+    for (int k = first; k < last; k++) {
+        li.at = domain;
+        if (!zq_domain(&zq.letter[k])) return li_error("the domain of a letter is not one of those of linear arithmetic"), NULL;
+        after = li.at;
+        zq.reals = zq.letter[k].real ? zq.reals | 1u << k : zq.reals & ~(1u << k);
+    }
+    li.at = after;
+    ZqNode *n = zq_formula(4);
+    for (int k = last - 1; k >= first; k--) {
+        if ((n = zq_node(kind, n, NULL, from))) n->letter = k;
+        zq.letter[k].open = 0;
+    }
+    return n;
+}
+
+/* Un confronto, anche a catena, o una divisibilità. */
+static ZqNode *zq_atom(void) {
+    static const struct { const char *word; int relation, swap; } relation[] = {
+        {"=", '=', 0}, {"\\neq", '!', 0}, {"\\ne", '!', 0}, {"\\leq", 'l', 0}, {"\\le", 'l', 0}, {"\\geq", 'l', 1}, {"\\ge", 'l', 1}, {"<", '<', 0}, {">", '<', 1},
+    };
+    li_space();
+    const char *from = li.at;
+    ZqNode *left = zq_term(), *all = NULL;
+    if (!left) return NULL;
+    int not = li_take("\\nmid");
+    if (not || li_take("\\mid")) {
+        ZqNode *n = zq_term();
+        n = zq_node(ZQ_DIVIDES, left, n, from);
+        return not ? zq_node(ZQ_NOT, n, NULL, from) : n;
+    }
+    if (li_take("\\equiv")) {
+        ZqNode *right = zq_term(), *n = right ? zq_node(ZQ_DIFFERENCE, left, right, from) : NULL, *m = li_take("\\pmod") && li_take("{") ? zq_term() : NULL;
+        if (!m || !li_take("}")) return li_error("a congruence needs its modulus"), NULL;
+        return zq_node(ZQ_DIVIDES, m, n, from);
+    }
+    for (;;) {
+        size_t k = 0;
+        while (k < sizeof relation / sizeof *relation && !li_take(relation[k].word)) k++;
+        if (k == sizeof relation / sizeof *relation) break;
+        ZqNode *right = zq_term();
+        if (!right) return NULL;
+        ZqNode *n = relation[k].swap ? zq_node(ZQ_COMPARE, right, left, from) : zq_node(ZQ_COMPARE, left, right, from);
+        if (n) n->relation = relation[k].relation;
+        all = all ? zq_node(ZQ_AND, all, n, from) : n;
+        left = right;
+    }
+    if (!all) return li_error("a comparison was expected"), NULL;
+    return all;
+}
+
+/* Una formula: level 0 è \iff, 1 \implies, 2 \lor, 3 \land, 4 ciò che lega di più. */
+static ZqNode *zq_formula(int level) {
+    static const char *const word[] = {"\\iff", "\\implies", "\\lor", "\\land"};
+    static const ZqKind kind[] = {ZQ_IFF, ZQ_IMPLIES, ZQ_OR, ZQ_AND};
+    li_space();
+    const char *from = li.at;
+    ZqNode *n = NULL;
+    if (li.why) return NULL;
+    if (++li.depth > LI_DEPTH) return li_error("the statement is nested too deeply" RESOURCE_LIMIT(RESOURCE_DEPTH)), NULL;
+    if (level < 4) {
+        n = zq_formula(level + 1);
+        while (!li.why && li_take(word[level])) {
+            ZqNode *m = zq_formula(level == 1 ? 1 : level + 1);
+            n = zq_node(kind[level], n, m, from);
+        }
+    } else if (li_take("\\forall")) n = zq_quantified(ZQ_FORALL, from);
+    else if (li_take("\\exists")) n = zq_quantified(ZQ_EXISTS, from);
+    else if (li_take("\\nexists")) { n = zq_quantified(ZQ_EXISTS, from); n = zq_node(ZQ_NOT, n, NULL, from); }
+    else if (li_take("\\lnot") || li_take("\\neg")) { n = zq_formula(4); n = zq_node(ZQ_NOT, n, NULL, from); }
+    else {
+        /* Una parentesi può aprire una formula o un termine: prima la formula. */
+        int letters = zq.letters, depth = li.depth;
+        if (li_take("(")) {
+            n = zq_formula(0);
+            if (li.why || !li_take(")")) { li.why = NULL; li.at = from; li.depth = depth; zq.letters = letters; n = NULL; }
+        }
+        if (!n) n = zq_atom();
+    }
+    li.depth--;
+    return li.why ? NULL : n;
+}
+
+/* L'enunciato intero, o NULL con li.why. */
+static ZqNode *zq_read(const char *text) {
+    memset(&li, 0, sizeof li);
+    memset(&zq, 0, sizeof zq);
+    li.at = text;
+    ZqNode *n = zq_formula(0);
+    li_space();
+    if (n && *li.at) return li_error("text that is not part of a statement of linear arithmetic"), NULL;
+    return n;
+}
+
+/* 1 se il testo si legge come enunciato di aritmetica lineare con almeno un quantificatore. */
+static int zq_ours(const char *text) {
+    if (!strstr(text, "\\forall") && !strstr(text, "\\exists")) return 0;
+    size_t mark = arena_used;
+    int read = zq_read(text) && zq.letters;
+    arena_used = mark;
+    failure = NULL;
+    return read;
+}
+
+/* a*x + b*y senza traboccare: 0, con il motivo, oltre ZQ_LARGE. */
+static int zq_mix(long long a, long long x, long long b, long long y, long long *out) {
+    __int128 v = (__int128)a * x + (__int128)b * y;
+    if (v > ZQ_LARGE || v < -ZQ_LARGE) return zq_stop("the coefficients are too large" RESOURCE_LIMIT(RESOURCE_WIDTH));
+    *out = (long long)v;
+    return 1;
+}
+
+/* La lettera x come polinomio. I nomi da A in poi non hanno significati propri. */
+static Poly zq_letter(int x) {
+    return poly_term((Term){.coef = num_int(1), .mono = {.count = 1, .factor = {{.atom = atom_var('A' + x), .exp = frac_int(1)}}}});
+}
+
+/* Il valore di un termine: 1, o 0 se divide per una lettera o per zero. */
+static int zq_value(const ZqNode *n, Poly *p) {
+    Poly a, b;
+    if (n->kind == ZQ_NUMBER) { *p = poly_const(num_int(n->value)); return 1; }
+    if (n->kind == ZQ_LETTER) {
+        const ZqLetter *l = &zq.letter[n->letter];
+        *p = l->known ? poly_const(num_int(l->value)) : zq_letter(n->letter);
+        if (l->tail) *p = poly_mul(poly_const(num_int(l->tail)), poly_add(poly_const(num_int(l->value)), *p, 0));
+        return 1;
+    }
+    if (!zq_value(n->a, &a) || !zq_value(n->b, &b)) return 0;
+    if (n->kind == ZQ_QUOTIENT) {
+        if (b.count != 1 || b.term[0].mono.count) return 0;
+        *p = poly_mul(a, poly_const(num_frac(frac_div(frac_int(1), b.term[0].coef.re))));
+    } else *p = n->kind == ZQ_PRODUCT ? poly_mul(a, b) : poly_add(a, b, n->kind == ZQ_DIFFERENCE);
+    return 1;
+}
+
+/* Moltiplica p per il minimo comune multiplo den dei denominatori, che ritorna;
+ * 0 se i numeri sono troppo grandi. */
+static long long zq_clear(Poly *p) {
+    long long den = 1;
+    for (int k = 0; k < p->count && !failure; k++) {
+        long long d = frac_den(p->term[k].coef.re);
+        if (!zq_mix(den / (long long)gcd128(den, d), d, 0, 0, &den)) return 0;
+    }
+    if (den > 1) *p = poly_mul(*p, poly_const(num_int(den)));
+    if (!failure) return den;
+    failure = NULL;
+    return zq_stop("the coefficients are too large" RESOURCE_LIMIT(RESOURCE_WIDTH));
+}
+
+/* Gli esponenti di un monomio; ritorna il grado. */
+static int zq_exponents(const Mono *m, int e[ZQ_LETTERS]) {
+    int degree = 0;
+    memset(e, 0, sizeof *e * ZQ_LETTERS);
+    for (int k = 0; k < m->count; k++) degree += e[atoms[m->factor[k].atom].id - 'A'] = (int)frac_num(m->factor[k].exp);
+    return degree;
+}
+
+/* Se p è di primo grado, a coefficienti interi, ne copia i coefficienti in c. */
+static int zq_linear(Poly p, long long *c) {
+    int e[ZQ_LETTERS];
+    memset(c, 0, sizeof *c * (ZQ_LETTERS + 1));
+    for (int k = 0; k < p.count; k++) {
+        int degree = zq_exponents(&p.term[k].mono, e), x = 0;
+        if (degree > 1) return 0;
+        while (degree && !e[x]) x++;
+        c[degree ? x : ZQ_LETTERS] = frac_num(p.term[k].coef.re);
+    }
+    return 1;
+}
+
+/* p modulo m nel punto x, con m < 2^62. */
+static long long zq_residue(Poly p, const long long *x, long long m) {
+    long long sum = 0;
+    int e[ZQ_LETTERS];
+    for (int k = 0; k < p.count; k++) {
+        long long v = frac_num(p.term[k].coef.re) % m;
+        zq_exponents(&p.term[k].mono, e);
+        for (int y = 0; y < ZQ_LETTERS; y++) while (e[y]--) v = (long long)((__int128)v * x[y] % m);
+        sum = (sum + v) % m;
+    }
+    return sum;
+}
+/* =============================================================================
+ * 838. ARITMETICA LINEARE CON QUANTIFICATORI: L'ELIMINAZIONE E IL VERDETTO
+ * =============================================================================
+ *
+ * 838a. UN QUANTIFICATORE. \forall x F è \lnot\exists x \lnot F, quindi basta
+ * togliere \exists x da una formula F in forma normale negativa. \exists si
+ * distribuisce sulle disgiunzioni, ed esce dalle congiunzioni per le parti
+ * senza x.
+ *
+ * 838b. UN'UGUAGLIANZA. Se F contiene, in congiunzione, c x = T con c > 0,
+ * allora x vale T/c: si sostituisce, e tra interi si aggiunge c \mid T. Si
+ * sceglie l'uguaglianza con il coefficiente più piccolo.
+ *
+ * 838c. I PUNTI DI PROVA. Tra interi (Cooper): si moltiplica ogni atomo fino ad
+ * avere lo stesso coefficiente l davanti a x, e si pone y = l x, con l \mid y.
+ * Sia \delta il minimo comune multiplo dei moduli. Se F vale in y e non in
+ * y-\delta, tra i due qualche atomo è passato da falso a vero: le congruenze
+ * hanno lo stesso valore in y e in y-\delta, quindi è un confronto, e y sta
+ * tra b+1 e b+\delta per un suo estremo inferiore b. Se invece F vale in y,
+ * y-\delta, y-2\delta, ... senza fine, vale "a meno infinito", dove i
+ * confronti hanno un valore fisso e contano solo i resti. Quindi \exists y F
+ * è la disgiunzione di F_{-\infty}(j) e di F(b+j), con 1 \le j \le \delta e b
+ * tra gli estremi inferiori: b = T-1 per y \ge T e y = T, b = T per y \ne T.
+ * Se gli estremi superiori sono meno si fa lo stesso dall'altra parte.
+ * Tra reali (Loos e Weispfenning): se F vale in un x, scendendo da x il valore
+ * cambia solo in un estremo; quindi basta provare -\infty, ogni estremo b
+ * raggiunto (x \ge b, x = b) e b+\varepsilon per ogni estremo non raggiunto
+ * (x > b, x \ne b), con \varepsilon > 0 più piccolo di ogni altra distanza.
+ *
+ * 838d. I VALORI DELLE PRIME LETTERE. Un enunciato falso che comincia con
+ * \forall ha un controesempio, uno vero che comincia con \exists un testimone.
+ * Si cercano tra i valori piccoli, in ordine di grandezza; con i valori al
+ * posto delle lettere si decide il resto come sopra. Così si trattano anche
+ * molti enunciati con prodotti di lettere.
+ *
+ * 838e. LE CELLE. Se nessun valore decide e l'enunciato resta indeciso per
+ * colpa di atomi non lineari, si divide il dominio delle prime lettere: i primi
+ * K valori, uno per uno, e tutti gli altri, scritti K+t con t \ge 0 (tra gli
+ * interi anche -K-t). Nelle celle senza fine i termini di grado alto finiscono
+ * per avere coefficienti di un segno solo (837b). Se il resto è vero in ogni
+ * cella è vero l'enunciato con \forall, se è falso in ogni cella è falso quello
+ * con \exists.
+ *
+ * La ricerca e la prova coincidono, perché il metodo decide: il certificato
+ * porta solo l'enunciato, i valori delle prime lettere o la larghezza K delle
+ * celle se servono, e la risposta. I capitoli 837-838 di checker.c rifanno
+ * l'eliminazione per conto proprio.
+ */
+
+#define ZQ_RADIUS 12           /* massimo valore assoluto provato per le prime lettere */
+#define ZQ_POINTS 4000         /* quante volte al più si valuta il resto, e quante celle si provano */
+
+/* Un atomo nuovo, copiato da f e già in forma normale; o zq_true, zq_false. Le
+ * congruenze hanno modulo positivo e solo lettere intere. */
+static const ZqFormula *zq_atomic(ZqFormula f) {
+    long long g = 0, *known = &f.c[ZQ_LETTERS];
+    if (++zq.work > ZQ_WORK) { zq_stop("the elimination of the quantifiers is too long" RESOURCE_LIMIT(RESOURCE_WORK)); return &zq_false; }
+    int congruence = f.kind == ZQF_DIVIDES || f.kind == ZQF_DIVIDES_NOT, first = -1;
+    if (congruence) for (int k = 0; k <= ZQ_LETTERS; k++) f.c[k] = (f.c[k] % f.modulus + f.modulus) % f.modulus;
+    f.letters = 0;
+    for (int k = 0; k < ZQ_LETTERS; k++) if (f.c[k]) {
+        f.letters |= 1u << k;
+        g = (long long)gcd128(g, llabs(f.c[k]));
+        if (first < 0) first = k;
+    }
+    if (congruence) {
+        g = (long long)gcd128(g, f.modulus);
+        int yes = f.kind == ZQF_DIVIDES;
+        if (*known % g) return yes ? &zq_false : &zq_true;
+        if ((f.modulus /= g) == 1) return yes ? &zq_true : &zq_false;
+        for (int k = 0; k <= ZQ_LETTERS; k++) f.c[k] /= g;
+        /* Il primo coefficiente diventa 1 se ha un inverso, altrimenti il suo massimo comune divisore con il modulo. */
+        long long target = (long long)gcd128(f.c[first], f.modulus), u = 1;
+        while (u < f.modulus && u < 4096 && ((__int128)u * f.c[first] % f.modulus != target || gcd128(u, f.modulus) != 1)) u++;
+        if (u < f.modulus && u < 4096) for (int k = 0; k <= ZQ_LETTERS; k++) f.c[k] = (long long)((__int128)f.c[k] * u % f.modulus);
+    } else {
+        int whole = !(f.letters & zq.reals), equal = f.kind == ZQF_EQ || f.kind == ZQF_NE;
+        if (whole && f.kind == ZQF_LT) { f.kind = ZQF_LE; ++*known; }
+        if (!g) {
+            int truth = f.kind == ZQF_LE ? *known <= 0 : f.kind == ZQF_LT ? *known < 0 : (f.kind == ZQF_EQ) == !*known;
+            return truth ? &zq_true : &zq_false;
+        }
+        if (whole && equal && *known % g) return f.kind == ZQF_EQ ? &zq_false : &zq_true;
+        if (!whole) g = (long long)gcd128(g, llabs(*known));
+        for (int k = 0; k < ZQ_LETTERS; k++) f.c[k] /= g;
+        *known = *known >= 0 ? (*known + g - 1) / g : -(-*known / g);
+        if (equal && f.c[first] < 0) for (int k = 0; k <= ZQ_LETTERS; k++) f.c[k] = -f.c[k];
+    }
+    f.size = 1;
+    ZqFormula *n = arena_alloc(sizeof *n);
+    if (!n) { zq_stop("not enough memory for the elimination of the quantifiers" RESOURCE_LIMIT(RESOURCE_MEMORY)); return &zq_false; }
+    *n = f;
+    return n;
+}
+
+/* 1 se due formule sono scritte allo stesso modo. */
+static int zq_same(const ZqFormula *a, const ZqFormula *b) {
+    if (a == b) return 1;
+    if (a->kind != b->kind || a->letters != b->letters || a->size != b->size || a->count != b->count || a->modulus != b->modulus) return 0;
+    if (!a->count) return !memcmp(a->c, b->c, sizeof a->c);
+    for (int k = 0; k < a->count; k++) if (!zq_same(a->part[k], b->part[k])) return 0;
+    return 1;
+}
+
+/* Se due atomi di una congiunzione (all) o di una disgiunzione differiscono
+ * solo per il termine noto di L \le 0 o L < 0, quello che basta: 1 il primo, 2
+ * il secondo, 0 se servono tutti e due. */
+static int zq_enough(const ZqFormula *a, const ZqFormula *b, int all) {
+    if (zq_same(a, b)) return 1;
+    if (a->letters != b->letters || (a->kind != ZQF_LE && a->kind != ZQF_LT) || (b->kind != ZQF_LE && b->kind != ZQF_LT)) return 0;
+    if (memcmp(a->c, b->c, sizeof a->c - sizeof *a->c)) return 0;
+    long long x = a->c[ZQ_LETTERS], y = b->c[ZQ_LETTERS];
+    int stronger = x != y ? x > y : a->kind == ZQF_LT;
+    return stronger == all ? 1 : 2;
+}
+
+/* Congiunzione (kind ZQF_AND) o disgiunzione di count formule. */
+static const ZqFormula *zq_list(ZqfKind kind, const ZqFormula *const *part, int count) {
+    const ZqFormula *unit = kind == ZQF_AND ? &zq_true : &zq_false, *zero = kind == ZQF_AND ? &zq_false : &zq_true;
+    int room = 0, n = 0;
+    if (zq.why) return &zq_false;
+    for (int k = 0; k < count; k++) room += part[k]->kind == kind ? part[k]->count : 1;
+    const ZqFormula **flat = arena_alloc(sizeof *flat * (size_t)(room + 1));
+    ZqFormula *f = arena_alloc(sizeof *f);
+    if (!flat || !f) { zq_stop("not enough memory for the elimination of the quantifiers" RESOURCE_LIMIT(RESOURCE_MEMORY)); return &zq_false; }
+    for (int k = 0; k < count; k++) {
+        const ZqFormula *const *from = part[k]->kind == kind ? part[k]->part : &part[k];
+        for (int j = 0; j < (part[k]->kind == kind ? part[k]->count : 1); j++) {
+            const ZqFormula *p = from[j];
+            if (p == zero) return zero;
+            if (p == unit) continue;
+            int old = 0, better = 0;
+            for (; old < n && !(better = zq_enough(flat[old], p, kind == ZQF_AND)); old++) zq.work++;
+            if (better != 1) flat[old] = p;
+            n += old == n;
+        }
+    }
+    if (n < 2) return n ? flat[0] : unit;
+    *f = (ZqFormula){.kind = kind, .count = n, .part = flat};
+    for (int k = 0; k < n; k++) { f->letters |= flat[k]->letters; f->size += flat[k]->size; }
+    return f;
+}
+
+static const ZqFormula *zq_pair(ZqfKind kind, const ZqFormula *a, const ZqFormula *b) { return zq_list(kind, (const ZqFormula *const[]){a, b}, 2); }
+
+/* La negazione. */
+static const ZqFormula *zq_not(const ZqFormula *f) {
+    static const ZqfKind opposite[] = {[ZQF_FALSE] = ZQF_TRUE, [ZQF_TRUE] = ZQF_FALSE, [ZQF_UNKNOWN] = ZQF_UNKNOWN, [ZQF_LE] = ZQF_LT, [ZQF_LT] = ZQF_LE, [ZQF_EQ] = ZQF_NE, [ZQF_NE] = ZQF_EQ,
+                                       [ZQF_DIVIDES] = ZQF_DIVIDES_NOT, [ZQF_DIVIDES_NOT] = ZQF_DIVIDES, [ZQF_AND] = ZQF_OR, [ZQF_OR] = ZQF_AND};
+    ZqfKind kind = opposite[f->kind];
+    if (zq.why) return &zq_false;
+    if (kind == ZQF_FALSE || kind == ZQF_TRUE || kind == ZQF_UNKNOWN) return kind == ZQF_TRUE ? &zq_true : kind == ZQF_FALSE ? &zq_false : f;
+    if (!f->count) {
+        ZqFormula g = *f;
+        g.kind = kind;
+        if (kind == ZQF_LE || kind == ZQF_LT) for (int k = 0; k <= ZQ_LETTERS; k++) g.c[k] = -g.c[k];
+        return zq_atomic(g);
+    }
+    const ZqFormula **part = arena_alloc(sizeof *part * (size_t)f->count);
+    if (!part) { zq_stop("not enough memory for the elimination of the quantifiers" RESOURCE_LIMIT(RESOURCE_MEMORY)); return &zq_false; }
+    for (int k = 0; k < f->count; k++) part[k] = zq_not(f->part[k]);
+    return zq_list(kind, part, f->count);
+}
+
+/* Dove si valuta una formula nella lettera x: in point/down (down > 0); se side
+ * non è 0, infinitamente vicino, dalla parte di side; se infinite, per x che
+ * va verso side volte infinito, con i resti di point/down. */
+typedef struct { int x, side, infinite; long long down, point[ZQ_LETTERS + 1]; } ZqPlace;
+
+/* f con x nel posto p. */
+static const ZqFormula *zq_at(const ZqFormula *f, const ZqPlace *p) {
+    if (zq.why || !(f->letters >> p->x & 1)) return f;
+    if (f->count) {
+        const ZqFormula **part = arena_alloc(sizeof *part * (size_t)f->count);
+        const ZqFormula *stop = f->kind == ZQF_AND ? &zq_false : &zq_true;
+        if (!part) { zq_stop("not enough memory for the elimination of the quantifiers" RESOURCE_LIMIT(RESOURCE_MEMORY)); return &zq_false; }
+        for (int k = 0; k < f->count; k++) if ((part[k] = zq_at(f->part[k], p)) == stop) return stop;
+        return zq_list(f->kind, part, f->count);
+    }
+    long long a = f->c[p->x];
+    int congruence = f->kind == ZQF_DIVIDES || f->kind == ZQF_DIVIDES_NOT, toward = (a > 0) == (p->side > 0);
+    if (p->infinite && !congruence) return f->kind == ZQF_NE || ((f->kind == ZQF_LE || f->kind == ZQF_LT) && !toward) ? &zq_true : &zq_false;
+    ZqFormula g = *f;
+    g.c[p->x] = 0;
+    for (int k = 0; k <= ZQ_LETTERS; k++) if (!zq_mix(a, p->point[k], p->down, g.c[k], &g.c[k])) return &zq_false;
+    if (congruence && !zq_mix(p->down, g.modulus, 0, 0, &g.modulus)) return &zq_false;
+    if (p->side && !p->infinite) {
+        /* Vicino a un punto l'uguaglianza cade, e L \le 0 e L < 0 dicono la stessa cosa. */
+        if (f->kind == ZQF_EQ || f->kind == ZQF_NE) return f->kind == ZQF_NE ? &zq_true : &zq_false;
+        g.kind = toward ? ZQF_LT : ZQF_LE;
+    }
+    return zq_atomic(g);
+}
+
+/* Un'uguaglianza utile di una congiunzione (o di un atomo solo): quella con il
+ * coefficiente più piccolo in una lettera di set. Ritorna la lettera, o -1. */
+static int zq_equation(const ZqFormula *f, unsigned set, const ZqFormula **found) {
+    int best = -1;
+    long long least = 0;
+    for (int k = 0; k < (f->kind == ZQF_AND ? f->count : 1); k++) {
+        const ZqFormula *e = f->kind == ZQF_AND ? f->part[k] : f;
+        for (int x = 0; e->kind == ZQF_EQ && x < ZQ_LETTERS; x++)
+            if (set >> x & 1 && e->c[x] && (best < 0 || llabs(e->c[x]) < least)) { best = x; least = llabs(e->c[x]); *found = e; }
+    }
+    return best;
+}
+
+/* Raccoglie da f, per la lettera x: il multiplo comune l dei coefficienti e,
+ * se l è già noto (points non è NULL), il multiplo comune \delta dei moduli e
+ * gli estremi dalla parte di side, senza ripetizioni. */
+typedef struct { long long l, delta; int count, room; ZqPlace *points; } ZqEnds;
+
+static void zq_ends(const ZqFormula *f, int x, int side, ZqEnds *e) {
+    if (zq.why || !(f->letters >> x & 1)) return;
+    for (int k = 0; k < f->count; k++) zq_ends(f->part[k], x, side, e);
+    if (f->count) return;
+    long long a = f->c[x], down = llabs(a);
+    int real = zq.reals >> x & 1;
+    if (!e->points) {
+        e->room++;
+        if (!real && !zq_mix(e->l / (long long)gcd128(e->l, down), down, 0, 0, &e->l)) return;
+        return;
+    }
+    if (f->kind == ZQF_DIVIDES || f->kind == ZQF_DIVIDES_NOT) {
+        long long m;
+        if (zq_mix(f->modulus, e->l / down, 0, 0, &m)) zq_mix(e->delta / (long long)gcd128(e->delta, m), m, 0, 0, &e->delta);
+        return;
+    }
+    if ((f->kind == ZQF_LE || f->kind == ZQF_LT) && (a > 0) != (side > 0)) return;
+    /* L'estremo è x = -(L - a x)/a, scritto con denominatore l tra interi. */
+    ZqPlace p = {.x = x, .down = real ? down : e->l};
+    for (int k = 0; k <= ZQ_LETTERS; k++) if (k != x && !zq_mix(a > 0 ? -(p.down / down) : p.down / down, f->c[k], 0, 0, &p.point[k])) return;
+    if (real) p.side = f->kind == ZQF_LT || f->kind == ZQF_NE ? -side : 0;
+    else if (f->kind != ZQF_NE) p.point[ZQ_LETTERS] += side;
+    for (int k = 0; k < e->count; k++) if (!memcmp(&e->points[k], &p, sizeof p)) return;
+    e->points[e->count++] = p;
+}
+
+static const ZqFormula *zq_exists(const ZqFormula *f, unsigned set);
+
+/* 838c, per la lettera x: la disgiunzione dei posti in cui basta provare f. */
+static const ZqFormula *zq_places(const ZqFormula *f, int x, unsigned rest) {
+    ZqEnds first = {.l = 1}, side[2];
+    int real = zq.reals >> x & 1;
+    zq_ends(f, x, 0, &first);
+    for (int s = 0; s < 2 && !zq.why; s++) {
+        side[s] = (ZqEnds){.l = first.l, .delta = first.l, .points = arena_alloc(sizeof(ZqPlace) * (size_t)(first.room + 1))};
+        if (!side[s].points) { zq_stop("not enough memory for the elimination of the quantifiers" RESOURCE_LIMIT(RESOURCE_MEMORY)); return &zq_false; }
+        memset(side[s].points, 0, sizeof(ZqPlace) * (size_t)(first.room + 1));
+        zq_ends(f, x, s ? 1 : -1, &side[s]);
+    }
+    if (zq.why) return &zq_false;
+    if (!real && f->letters & zq.reals) { zq_stop("an integer letter is quantified inside a real one"); return &zq_false; }
+    /* side[0] ha gli estremi inferiori: si prova a -\infty e subito sopra di loro. */
+    int up = side[1].count < side[0].count;
+    const ZqEnds *e = &side[up];
+    long long steps = real ? 1 : e->delta;
+    if (steps > ZQ_WORK / (e->count + 1)) { zq_stop("the moduli of the congruences are too large" RESOURCE_LIMIT(RESOURCE_WORK)); return &zq_false; }
+    const ZqFormula *all = &zq_false;
+    for (int k = -1; k < e->count && all != &zq_true && !zq.why; k++) for (long long j = !real; j < steps + !real && all != &zq_true && !zq.why; j++) {
+        ZqPlace p = k < 0 ? (ZqPlace){.x = x, .side = up ? 1 : -1, .infinite = 1, .down = real ? 1 : e->l} : e->points[k];
+        const ZqFormula *whole = &zq_true;
+        if (!real) {
+            p.point[ZQ_LETTERS] += k < 0 ? j : up ? -j : j;
+            ZqFormula divides = {.kind = ZQF_DIVIDES, .modulus = e->l};
+            memcpy(divides.c, p.point, sizeof divides.c);
+            whole = zq_atomic(divides);
+        }
+        if (whole != &zq_false) all = zq_pair(ZQF_OR, all, zq_exists(zq_pair(ZQF_AND, whole, zq_at(f, &p)), rest));
+    }
+    return all;
+}
+
+/* \exists sulle lettere di set: una formula equivalente senza di loro. */
+static const ZqFormula *zq_exists(const ZqFormula *f, unsigned set) {
+    set &= f->letters;
+    if (!set || zq.why) return f;
+    if (f->kind == ZQF_OR) {
+        const ZqFormula *all = &zq_false;
+        for (int k = 0; k < f->count && all != &zq_true; k++) all = zq_pair(ZQF_OR, all, zq_exists(f->part[k], set));
+        return all;
+    }
+    const ZqFormula *equation = NULL;
+    int x = zq_equation(f, set, &equation);
+    if (x >= 0) {
+        /* 838b. a x + L = 0, cioè x = T/|a| con T = -L o L secondo il segno di a. */
+        long long a = equation->c[x];
+        ZqPlace p = {.x = x, .down = llabs(a)};
+        for (int k = 0; k <= ZQ_LETTERS; k++) p.point[k] = k == x ? 0 : a > 0 ? -equation->c[k] : equation->c[k];
+        const ZqFormula *whole = &zq_true;
+        if (!(zq.reals >> x & 1)) {
+            if (f->letters & zq.reals) { zq_stop("an integer letter is quantified inside a real one"); return &zq_false; }
+            ZqFormula divides = {.kind = ZQF_DIVIDES, .modulus = p.down};
+            memcpy(divides.c, p.point, sizeof divides.c);
+            whole = zq_atomic(divides);
+        }
+        return zq_exists(zq_pair(ZQF_AND, whole, zq_at(f, &p)), set & ~(1u << x));
+    }
+    if (f->kind == ZQF_AND) {
+        /* Le parti senza lettere di set escono. */
+        const ZqFormula *out = &zq_true, *in = &zq_true;
+        for (int k = 0; k < f->count; k++) {
+            const ZqFormula **to = f->part[k]->letters & set ? &in : &out;
+            *to = zq_pair(ZQF_AND, *to, f->part[k]);
+        }
+        if (out != &zq_true) return zq_pair(ZQF_AND, out, zq_exists(in, set));
+    }
+    /* Prima le lettere reali: una intera non può restare dentro a loro. */
+    unsigned pick = set & zq.reals ? set & zq.reals : set;
+    for (x = ZQ_LETTERS - 1; !(pick >> x & 1); x--) {}
+    return zq_places(f, x, set & ~(1u << x));
+}
+
+/* Scrive una combinazione lineare: solo i termini di un segno, cambiato in +. */
+static void zq_side_latex(const long long *c, int sign, char *out, size_t size) {
+    size_t used = 0;
+    *out = 0;
+    for (int k = 0; k <= ZQ_LETTERS && used < size; k++) {
+        long long v = c[k] * sign;
+        if (v <= 0) continue;
+        used += (size_t)snprintf(out + used, size - used, "%s", used ? "+" : "");
+        if (used < size && (v > 1 || k == ZQ_LETTERS)) used += (size_t)snprintf(out + used, size - used, "%lld", v);
+        if (used < size && k < ZQ_LETTERS) used += (size_t)snprintf(out + used, size - used, "%c", zq.letter[k].name);
+    }
+    if (!*out) snprintf(out, size, "0");
+}
+
+/* Scrive una formula; ritorna 0 se non sta in size byte o contiene atomi ignoti. */
+static int zq_latex(const ZqFormula *f, char *out, size_t size) {
+    static const char *const relation[] = {[ZQF_LE] = "\\le", [ZQF_LT] = "<", [ZQF_EQ] = "=", [ZQF_NE] = "\\ne"};
+    char left[256], right[256];
+    size_t used = 0;
+    if (f->kind == ZQF_UNKNOWN) return 0;
+    if (f->kind == ZQF_TRUE || f->kind == ZQF_FALSE) return snprintf(out, size, f->kind == ZQF_TRUE ? "\\top" : "\\bot") < (int)size;
+    if (f->kind == ZQF_DIVIDES || f->kind == ZQF_DIVIDES_NOT) {
+        zq_side_latex(f->c, 1, left, sizeof left);
+        return snprintf(out, size, "%lld %s %s", f->modulus, f->kind == ZQF_DIVIDES ? "\\mid" : "\\nmid", left) < (int)size;
+    }
+    if (!f->count) {
+        zq_side_latex(f->c, 1, left, sizeof left);
+        zq_side_latex(f->c, -1, right, sizeof right);
+        return snprintf(out, size, "%s %s %s", left, relation[f->kind], right) < (int)size;
+    }
+    for (int k = 0; k < f->count && used + 32 < size; k++) {
+        int bracket = f->part[k]->count > 0;
+        used += (size_t)snprintf(out + used, size - used, "%s%s", k ? f->kind == ZQF_AND ? " \\land " : " \\lor " : "", bracket ? "(" : "");
+        if (!zq_latex(f->part[k], out + used, size - used)) return 0;
+        used += strlen(out + used);
+        if (bracket && used + 1 < size) out[used++] = ')', out[used] = 0;
+        if (k == f->count - 1) return 1;
+    }
+    return 0;
+}
+
+static const ZqFormula *zq_build(const ZqNode *n);
+
+/* \exists sulle lettere della catena di quantificatori kind che comincia in n,
+ * davanti al corpo, negato se kind è \forall. Le lettere con un dominio finito
+ * prendono un valore dopo l'altro. set raccoglie le altre. */
+static const ZqFormula *zq_block(const ZqNode *n, ZqKind kind, unsigned set) {
+    if (n->kind != kind) {
+        const ZqFormula *f = zq_build(n);
+        if (kind == ZQ_FORALL) f = zq_not(f);
+        for (int x = 0; x < ZQ_LETTERS; x++) if (set >> x & 1 && (zq.letter[x].bounded || zq.letter[x].tail)) {
+            ZqFormula low = {.kind = ZQF_LE};
+            low.c[x] = -1;
+            low.c[ZQ_LETTERS] = zq.letter[x].tail ? 0 : zq.letter[x].low;
+            f = zq_pair(ZQF_AND, zq_atomic(low), f);
+        }
+        return zq_exists(f, set);
+    }
+    ZqLetter *l = &zq.letter[n->letter];
+    if (l->known) return zq_block(n->a, kind, set);
+    if (!l->count || l->tail) return zq_block(n->a, kind, set | 1u << n->letter);
+    const ZqFormula *all = &zq_false;
+    l->known = 1;
+    for (int k = 0; k < l->count && all != &zq_true && !zq.why; k++) {
+        l->value = l->set[k];
+        all = zq_pair(ZQF_OR, all, zq_block(n->a, kind, set));
+    }
+    l->known = 0;
+    return all;
+}
+
+/* Il confronto p kind 0, con p qualunque (837b). */
+static const ZqFormula *zq_comparison(ZqfKind kind, Poly p) {
+    ZqFormula f = {.kind = kind};
+    int up = 1, down = 1, e[ZQ_LETTERS], known = 0;
+    if (!zq_clear(&p)) return &zq_false;
+    if (zq_linear(p, f.c)) return zq_atomic(f);
+    for (int k = 0; k < p.count; k++) {
+        int sign = frac_sign(p.term[k].coef.re);
+        if (!zq_exponents(&p.term[k].mono, e)) { known = sign; continue; }
+        for (int x = 0; x < ZQ_LETTERS; x++) if (e[x] % 2 && !zq.letter[x].bounded && !zq.letter[x].tail) return &zq_unknown;
+        if (sign > 0) down = 0; else up = 0;
+    }
+    /* up: p è almeno il termine noto, che ha segno known; down: al più. */
+    int positive = up && known > 0, negative = down && known < 0, truth = -1;
+    if (kind == ZQF_LE) truth = positive ? 0 : down && known <= 0 ? 1 : -1;
+    if (kind == ZQF_LT) truth = up && known >= 0 ? 0 : negative ? 1 : -1;
+    if (kind == ZQF_EQ || kind == ZQF_NE) truth = positive || negative ? kind == ZQF_NE : -1;
+    return truth < 0 ? &zq_unknown : truth ? &zq_true : &zq_false;
+}
+
+/* m \mid p, con p qualunque (837b). */
+static const ZqFormula *zq_division(long long m, Poly p) {
+    ZqFormula f = {.kind = ZQF_DIVIDES};
+    if (!m) return zq_comparison(ZQF_EQ, p);
+    /* p/m, con denominatore D, è intero quando D divide D p/m. */
+    p = poly_mul(p, poly_const(num_frac(frac_make(1, m))));
+    f.modulus = zq_clear(&p);
+    if (!f.modulus) return &zq_false;
+    int e[ZQ_LETTERS], degree[ZQ_LETTERS] = {0};
+    long long points = 1, classes = 1, x[ZQ_LETTERS] = {0};
+    for (int k = 0; k < p.count; k++) { zq_exponents(&p.term[k].mono, e); for (int y = 0; y < ZQ_LETTERS; y++) if (e[y] > degree[y]) degree[y] = e[y]; }
+    /* Prima di ridurre: 2 \mid 2x vale per ogni x intero, non per ogni x reale. */
+    for (int y = 0; y < ZQ_LETTERS; y++) if (degree[y] && zq.reals >> y & 1) { zq_stop("a congruence between real numbers"); return &zq_false; }
+    if (zq_linear(p, f.c)) return zq_atomic(f);
+    for (int y = 0; y < ZQ_LETTERS; y++) if (degree[y]) {
+        if (points <= ZQ_RESIDUES) points *= degree[y] + 1;
+        if (classes <= ZQ_RESIDUES) classes = f.modulus > ZQ_RESIDUES ? ZQ_RESIDUES + 1 : classes * f.modulus;
+    }
+    /* Primo giro: i punti della griglia dei gradi. Secondo: tutte le classi di resto. */
+    const ZqFormula *all = &zq_false;
+    for (int pass = 0; pass < 2; pass++) {
+        if ((pass ? classes : points) > ZQ_RESIDUES) { if (pass) return &zq_unknown; continue; }
+        int always = 1, y;
+        do {
+            int zero = !zq_residue(p, x, f.modulus);
+            always &= zero;
+            if (pass && zero) {
+                const ZqFormula *here = &zq_true;
+                for (y = 0; y < ZQ_LETTERS; y++) if (degree[y]) {
+                    ZqFormula g = {.kind = ZQF_DIVIDES, .modulus = f.modulus};
+                    g.c[y] = 1;
+                    g.c[ZQ_LETTERS] = -x[y];
+                    here = zq_pair(ZQF_AND, here, zq_atomic(g));
+                }
+                all = zq_pair(ZQF_OR, all, here);
+            }
+            for (y = 0; y < ZQ_LETTERS && (!degree[y] || ++x[y] > (pass ? f.modulus - 1 : degree[y])); y++) x[y] = 0;
+        } while (y < ZQ_LETTERS && !zq.why && (pass || always));
+        memset(x, 0, sizeof x);
+        if (always && !zq.why) return &zq_true;
+    }
+    return all;
+}
+
+/* La formula senza quantificatori equivalente a n. */
+static const ZqFormula *zq_build(const ZqNode *n) {
+    Poly x, y;
+    if (zq.why) return &zq_false;
+    if (n->kind == ZQ_NOT) return zq_not(zq_build(n->a));
+    if (n->kind == ZQ_IFF) {
+        const ZqFormula *a = zq_build(n->a), *b = zq_build(n->b);
+        return zq_pair(ZQF_OR, zq_pair(ZQF_AND, a, b), zq_pair(ZQF_AND, zq_not(a), zq_not(b)));
+    }
+    if (n->kind == ZQ_AND || n->kind == ZQ_OR || n->kind == ZQ_IMPLIES) {
+        const ZqFormula *a = zq_build(n->a);
+        if (n->kind == ZQ_IMPLIES) a = zq_not(a);
+        if (a == (n->kind == ZQ_AND ? &zq_false : &zq_true)) return a;
+        return zq_pair(n->kind == ZQ_AND ? ZQF_AND : ZQF_OR, a, zq_build(n->b));
+    }
+    if (n->kind == ZQ_FORALL || n->kind == ZQ_EXISTS) {
+        const ZqFormula *f = zq_block(n, n->kind, 0);
+        char text[400];
+        if (n->kind == ZQ_FORALL) f = zq_not(f);
+        if (zq.explain && !zq.why && zq.lines < 8 && n->length < 500 && zq_latex(f, text, sizeof text)) {
+            zq.lines++;
+            if (f->kind == ZQF_TRUE || f->kind == ZQF_FALSE) proof_add("Hence $%.*s$ is %s. ", n->length, n->from, f->kind == ZQF_TRUE ? "true" : "false");
+            else proof_add("The condition $%.*s$ is equivalent to $%s$. ", n->length, n->from, text);
+        }
+        return f;
+    }
+    /* Un confronto o una divisibilità, che chiede un divisore noto. */
+    const ZqFormula *f = &zq_unknown;
+    if (zq_value(n->a, &x) && zq_value(n->b, &y)) {
+        if (n->kind == ZQ_COMPARE) f = zq_comparison(n->relation == '=' ? ZQF_EQ : n->relation == '!' ? ZQF_NE : n->relation == '<' ? ZQF_LT : ZQF_LE, poly_add(x, y, 1));
+        else if (!x.count || !x.term[0].mono.count) f = x.count > 1 || (x.count && !frac_is_int(x.term[0].coef.re)) ? &zq_unknown : zq_division(x.count ? frac_num(x.term[0].coef.re) : 0, y);
+    }
+    if (failure) zq_stop("the terms are too large" RESOURCE_LIMIT(RESOURCE_WIDTH));
+    failure = NULL;
+    return f;
+}
+
+/* La verità dell'enunciato, con i valori già dati: 1, 0, -1 se non si decide. */
+static int zq_truth(const ZqNode *n) {
+    const ZqFormula *f = zq_build(n);
+    return zq.why ? -1 : f == &zq_true ? 1 : f == &zq_false ? 0 : -1;
+}
+
+/* 838d. Cerca valori delle prime lettere che bastano a rendere vero (wanted 1)
+ * o falso l'enunciato: riempie value e ne ritorna il numero, 0 se non ne trova. */
+static int zq_search(const ZqNode *root, int wanted, long long *value) {
+    int order[ZQ_LETTERS], n = 0, tried = 0;
+    for (const ZqNode *q = root; q->kind == root->kind && !zq.letter[q->letter].real; q = q->a) order[n++] = q->letter;
+    if (!n) return 0;
+    for (int radius = 0; radius <= ZQ_RADIUS; radius++) {
+        int at[ZQ_LETTERS] = {0};
+        for (;;) {
+            /* at[k] conta i valori 0, 1, -1, 2, -2, ...; almeno uno ha valore assoluto radius. */
+            int edge = 0, inside = 1, k;
+            for (k = 0; k < n; k++) {
+                ZqLetter *l = &zq.letter[order[k]];
+                value[k] = at[k] % 2 ? (at[k] + 1) / 2 : -at[k] / 2;
+                edge |= llabs(value[k]) == radius;
+                if (l->bounded) inside &= value[k] >= l->low;
+                if (l->count) { int j = 0; while (j < l->count && l->set[j] != value[k]) j++; inside &= j < l->count; }
+                l->known = 1;
+                l->value = value[k];
+            }
+            if (++zq.work > ZQ_WORK) break;
+            if (edge && inside) {
+                size_t mark = arena_used;
+                int truth = zq_truth(root);
+                arena_used = mark;
+                if (truth == wanted) return n;
+                if (++tried == ZQ_POINTS || zq.why) break;
+            }
+            for (k = n - 1; k >= 0 && ++at[k] > 2 * radius; k--) at[k] = 0;
+            if (k < 0) break;
+        }
+        if (tried == ZQ_POINTS || zq.why || zq.work > ZQ_WORK) break;
+    }
+    for (int k = 0; k < n; k++) zq.letter[order[k]].known = 0;
+    return 0;
+}
+
+/* 838e. 1 se in ognuna delle celle di larghezza width l'enunciato vale
+ * wanted. Lascia le lettere senza valori. */
+static int zq_cells(const ZqNode *root, int wanted, long long width) {
+    ZqLetter *order[ZQ_LETTERS];
+    long long digit[ZQ_LETTERS] = {0};
+    int n = 0, truth = wanted, k = 0, cells = 0;
+    for (const ZqNode *q = root; q->kind == root->kind; q = q->a) if (!zq.letter[q->letter].real) order[n++] = &zq.letter[q->letter];
+    while (k < n && truth == wanted) {
+        for (k = 0; k < n; k++) {
+            ZqLetter *l = order[k];
+            long long d = digit[k];
+            /* Una cella è un elemento del dominio finito, un valore, o una coda. */
+            l->tail = l->count || d < (l->bounded ? width : 2 * width - 1) ? 0 : l->bounded || d == 2 * width - 1 ? 1 : -1;
+            l->known = !l->tail;
+            l->value = l->count ? l->set[d] : l->bounded ? l->low + d : l->tail ? width : d - width + 1;
+        }
+        size_t mark = arena_used;
+        truth = ++cells > ZQ_POINTS ? -1 : zq_truth(root);
+        arena_used = mark;
+        for (k = 0; k < n && ++digit[k] == (order[k]->count ? order[k]->count : order[k]->bounded ? width + 1 : 2 * width + 1); k++) digit[k] = 0;
+    }
+    for (k = 0; k < n; k++) order[k]->known = order[k]->tail = 0;
+    return n && truth == wanted;
+}
+
+/* Decide un enunciato di aritmetica lineare con quantificatori. */
+static Verdict prove_linear_arithmetic(const char *formula) {
+    static char reason[ANSWER_BYTES], detail[256];
+    long long value[ZQ_LETTERS];
+    const ZqNode *root = zq_read(formula);
+    if (!root) return (Verdict){.outcome = UNSUPPORTED, .reason = li.why};
+    failure = NULL;
+    *detail = 0;
+    size_t mark = arena_used;
+    int truth = zq_truth(root), given = 0, head = root->kind == ZQ_FORALL || root->kind == ZQ_EXISTS;
+    arena_used = mark;
+    const char *why = zq.why;
+    if (head && truth != (root->kind == ZQ_FORALL)) {
+        zq.why = NULL;
+        zq.work = 0;
+        given = zq_search(root, root->kind == ZQ_EXISTS, value);
+        if (given) truth = root->kind == ZQ_EXISTS;
+    }
+    long long width = 0;
+    for (long long w = 1; head && w <= 8 && truth < 0; w *= 2) {
+        zq.why = NULL;
+        zq.work = 0;
+        if (zq_cells(root, root->kind == ZQ_FORALL, w)) { truth = root->kind == ZQ_FORALL; width = w; }
+    }
+    if (truth < 0) {
+        snprintf(reason, sizeof reason, "%s", why ? why : "a comparison between products of letters is left, and neither small values of the first letters nor cells decide the statement");
+        failure = NULL;
+        return (Verdict){.outcome = NOT_PROVED, .reason = reason};
+    }
+
+    certificate_length = certificate_broken = certificate_sequences = 0;
+    cert_add("certificate linear-arithmetic\nversion 1\n");
+    cert_hex_entry("source", formula);
+    proof_reset();
+    if (given) {
+        size_t used = 0;
+        const ZqNode *q = root;
+        cert_add("instance");
+        for (int k = 0; k < given; k++, q = q->a) {
+            cert_add(" %lld", value[k]);
+            used += (size_t)snprintf(detail + used, sizeof detail - used, "%s%c = %lld", k ? ", " : "", zq.letter[q->letter].name, value[k]);
+        }
+        cert_add("\n");
+        proof_add("Take $%s$. ", detail);
+    }
+    if (width) cert_add("cells %lld\n", width);
+    cert_add("answer %s\nend\n", truth ? "true" : "false");
+
+    /* La spiegazione rifà il conto, con i passaggi. */
+    proof_add("Quantifiers are removed one at a time, from the inside. $\\forall x\\,F$ is $\\lnot\\exists x\\,\\lnot F$. When $F$ contains an equality $cx=T$, "
+              "$x$ is $T/c$, and between integers $c \\mid T$ is added. Otherwise it is enough to try $F$ next to the bounds that it puts on $x$ and far away from all of them: "
+              "between integers, at the $\\delta$ values after each bound, where $\\delta$ is a common multiple of the moduli (Cooper). ");
+    if (width) proof_add("Each of the first letters has one of the $%lld$ values nearest to the beginning of its domain (between integers, the $%lld$ values nearest to $0$), or is $%s(K+t)$ with $t \\ge 0$ and $K$ the next value. "
+                         "In each of these cases every comparison of degree greater than one is between a constant and a polynomial whose coefficients have one sign, and what is left is %s by the elimination of the quantifiers. ", width, 2 * width - 1, "\\pm", truth ? "true" : "false");
+    zq.why = NULL;
+    zq.work = 0;
+    zq.explain = !width;
+    if (!width) zq_build(root);
+    zq.explain = 0;
+    proof_add("$\\Box$");
+    const char *text = certificate_text, *refusal = NULL;
+    if (certificate_broken || ck_check(&text, &refusal, checker_steps()) != CK_ACCEPTED) {
+        unjustified_steps += !certificate_broken;
+        snprintf(reason, sizeof reason, "the certificate of linear arithmetic was not accepted: %s", refusal ? refusal : "too long");
+        return (Verdict){.outcome = NOT_PROVED, .reason = reason};
+    }
+    if (proof_broken) return (Verdict){.outcome = NOT_PROVED, .reason = "the written proof is too long" RESOURCE_LIMIT(RESOURCE_LENGTH)};
+    return (Verdict){.outcome = truth ? PROVED : REFUTED, .detail = given ? detail : NULL, .proof = proof_text, .certificate = certificate_text,
+                     .method = "by the elimination of the quantifiers of linear arithmetic"};
+}
+
+/* =============================================================================
  * 418. LA STIMABILITÀ COME PROBLEMA DI ANALISI
  * =============================================================================
  *
@@ -333864,6 +334910,14 @@ static Verdict prove_with_context(const Item *item) {
         const char *before=failure;
         Verdict candidate=prove_lie(formula);
         if (candidate.outcome==PROVED || candidate.outcome==REFUTED || candidate.outcome==SOLVED) v=candidate;
+        else failure=before;
+    }
+    /* 837. Confronti e congruenze con quantificatori alternati, che nessun altro ha
+     * deciso con un certificato. */
+    if (!item->conditional && !nf_dispatch_depth && !v.certificate && v.outcome!=SOLVED && zq_ours(formula)) {
+        const char *before=failure;
+        Verdict candidate=prove_linear_arithmetic(formula);
+        if (candidate.outcome==PROVED || candidate.outcome==REFUTED) v=candidate;
         else failure=before;
     }
     return v;
