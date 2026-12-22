@@ -30333,6 +30333,56 @@ infinite variance.
 \item $\displaystyle \operatorname{dlim}_{X_{1},\ldots,X_{n}\sim\operatorname{Pareto}(1,2)}(\sqrt{n}\left(\frac{1}{n}\sum_{i=1}^{n}X_{i}-2\right))$
 \end{enumerate}
 
+% FILE: periodic_events
+\subsection{Events with a sine, a cosine or a tangent}
+The event changes at the solutions of a trigonometric equation, and the
+support is cut there and at the poles of the tangents. Items 1 to 26 are
+answered: a sum $a\sin v+b\cos v$, a power, an absolute value, a chain, an
+angle that is a square, a logarithm, a root or a reciprocal, and two means of
+functions that change form at the same cuts. Two statements are true and three
+are false: a rounded probability, a threshold on the wrong side, and a tangent
+without its pole. The last five have no verdict: infinitely many cuts under a
+law on a half-line and near a point, two different angles, a cut that moves
+with a parameter, and an event that compares a function with itself.
+\begin{enumerate}
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Uniform}(0,1)}(\sin(X)<\frac{1}{2})$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Uniform}(0,2\pi)}(\sin(X)<\frac{1}{2})$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Uniform}(0,1)}(\sin(X)>\frac{1}{3})$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Uniform}(-\pi,\pi)}(\cos(X)<\sin(X))$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Uniform}(0,100)}(\sin(X)<\frac{1}{2})$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Uniform}(0,1)}(\cos(2\pi X)>\frac{1}{3})$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Uniform}(-5,7)}(\sin(2X+1)>\frac{1}{2})$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Uniform}(0,\pi)}(\tan(X)<1)$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Uniform}(-1,2)}(\tan(X)>-3)$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Uniform}(-\pi,\pi)}(\cot(X)>1)$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Uniform}(0,2\pi)}(\sin(X)+2\cos(X)>1)$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Uniform}(0,3)}(\sin(X)+\cos(X)>\frac{1}{2})$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Uniform}(0,2\pi)}(\sin(X)\cos(X)<\frac{3}{4})$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Uniform}(0,2\pi)}(\left|\sin(X)\right|<\frac{1}{2})$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Uniform}(0,2\pi)}((\cos(X))^{3}>\frac{1}{8})$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Uniform}(0,2\pi)}(0<\sin(X)<\frac{1}{2})$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Uniform}(0,2)}(\sin(X^{2})>\frac{1}{2})$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Uniform}(1,5)}(\sin(\ln(X))>\frac{1}{2})$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Uniform}(1,40)}(\cos(\sqrt{X})>\frac{\sqrt{3}}{2})$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Pareto}(1,2)}(\sin(\frac{\pi}{X})>\frac{1}{2})$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Beta}(2,1)}(\sin(\pi X)>\frac{1}{2})$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Beta}(1,2)}((\sin(X^{2}))^{2}\ge\frac{1}{3})$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Pareto}(1,2)}(\sin(X)>2)$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Uniform}(0,2\pi)}(\cos(X)<1)$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Uniform}(0,1)}(\left|\sin(X)-\frac{1}{2}\right|)$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Uniform}(0,2\pi)}(\max(\sin(X),\cos(X)))$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Uniform}(0,1)}(\sin(X)<\frac{1}{2}) = \frac{\pi}{6}$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Uniform}(0,2\pi)}(\sin(X)>\frac{1}{3}) < \operatorname{Prob}_{X\sim\operatorname{Uniform}(0,2\pi)}(\sin(X)>\frac{1}{4})$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Uniform}(0,1)}(\sin(X)<\frac{1}{2}) = \frac{1}{2}$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Uniform}(0,2\pi)}(\sin(X)<\frac{1}{2}) = \frac{1}{3}$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Uniform}(0,\pi)}(\tan(X)<1) = \frac{1}{4}$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Gamma}(1,1)}(\sin(X)>0)$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Uniform}(0,1)}(\sin(\frac{1}{X})>0)$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Uniform}(0,2\pi)}(\sin(2X)>\cos(X))$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Uniform}(0,t)}(\sin(X)>\frac{1}{2})$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Uniform}(0,1)}(\sin(X)<\sin(X))$
+\end{enumerate}
+
 % FILE: expectation_integrals
 \subsection{Expectations as integrals against the density}
 Under a law with a density $k$ the expectation of $g(X)$ is the integral of

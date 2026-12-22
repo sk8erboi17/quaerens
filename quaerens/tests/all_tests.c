@@ -501,6 +501,7 @@
  *       16.31 test_global_extrema
  *       16.32 test_power_means
  *       16.33 test_convergence
+ *       16.34 test_periodic_events
  *   17. Analisi in più variabili
  *       17.1 test_multivariable_calculus
  *       17.2 test_book_free_extrema
@@ -1064,6 +1065,7 @@
  *       25.85j test_joint_maximum_certificates
  *       25.85k test_power_mean_certificates
  *       25.85l test_convergence_certificates
+ *       25.85m test_periodic_event_certificates
  *       25.86 test_normal_product_certificates
  *       25.87 test_witness_chain_certificates
  *       25.88 test_case_tree_certificates
@@ -40704,6 +40706,28 @@ static int test_convergence(void) {
         "\\operatorname{Gamma}(k,\\frac{1}{t})", "m"
     };
     return test_checked_block("convergence", "certificate ", outcomes, parts);
+}
+
+/* 16.34. Eventi con seni, coseni e tangenti (capitoli 316 e 317): il supporto si
+ * divide dove il confronto cambia e nei poli delle tangenti. I valori sono
+ * ricalcolati contando i punti di una griglia sui quantili della legge, e gli
+ * eventi periodici generati a caso li confronta tools/fuzz/fuzz_statistics.py.
+ * Restano senza verdetto i confronti che cambiano in infiniti punti, quelli tra
+ * angoli diversi e quelli con un parametro. */
+static int test_periodic_events(void) {
+    static const char outcomes[] = "SSSSSSSSSSSSSSSSSSSSSSSSSSPPFFFNNNNN";
+    const char *parts[sizeof outcomes] = {
+        "\\frac{1}{6}\\,\\pi", "\\frac{2}{3}", "1 - \\arctan\\left(\\frac{1}{4}\\,\\sqrt{2}\\right)", "\\frac{1}{2}", "1 - \\frac{8}{75}\\,\\pi",
+        "\\frac{1}{2} - 2\\,\\pi^{-1}\\,\\arctan\\left(\\frac{\\frac{1}{3}}{1 + \\frac{2}{3}\\,\\sqrt{2}}\\right)",
+        "\\frac{5}{8} - \\frac{13}{144}\\,\\pi", "\\frac{3}{4}", "1 - \\frac{1}{6}\\,\\pi + \\frac{1}{3}\\,\\arctan\\left(3\\right)", "\\frac{1}{4}",
+        "\\frac{1}{4} + \\frac{1}{2}\\,\\pi^{-1}\\,\\arctan\\left(\\frac{3}{4}\\right)",
+        "\\frac{2}{3}\\,\\arctan\\left(\\frac{2}{3} + \\frac{1}{3}\\,\\sqrt{7}\\right)", "1", "\\frac{1}{3}", "\\frac{1}{3}", "\\frac{1}{6}",
+        "\\frac{1}{12}\\,\\sqrt{\\pi}\\,\\sqrt{5}\\,\\sqrt{2}\\,\\sqrt{3} - \\frac{1}{12}\\,\\sqrt{\\pi}\\,\\sqrt{2}\\,\\sqrt{3}",
+        "\\frac{5}{4} - \\frac{1}{4}\\,e^{\\frac{1}{6}\\,\\pi}", "\\frac{40}{39} - \\frac{121}{1404}\\,\\pi^{2}", "\\frac{2}{3}", "\\frac{2}{3}",
+        "1 + \\arctan\\left(\\frac{1}{2}\\,\\sqrt{2}\\right) - 2\\,\\sqrt{\\arctan\\left(\\frac{1}{2}\\,\\sqrt{2}\\right)}", "0", "1",
+        "-\\frac{3}{2} + \\frac{1}{6}\\,\\pi + \\sqrt{3} - \\cos\\left(1\\right)", "\\sqrt{2}\\,\\pi^{-1}"
+    };
+    return test_checked_block("periodic_events", "certificate ", outcomes, parts);
 }
 
 #endif
@@ -142028,6 +142052,84 @@ static int test_convergence_certificates(void) {
             else { fprintf(stderr, "The change was not applied: %s\n", c->what); passed = 0; }
             snprintf(part[c->place], sizeof part[c->place], "%s", kept);
         }
+    }
+    return passed ? 0 : 1;
+}
+
+/* -----------------------------------------------------------------------------
+ * 25.85m test_periodic_event_certificates
+ * -----------------------------------------------------------------------------
+ *
+ * Le probabilità di eventi con seni e tangenti (316g e 316h di checker.c). I
+ * pezzi del supporto sono dentro o fuori dall'evento, e i tagli sono angoli
+ * scritti: il verificatore li confronta con le soluzioni che calcola da sé. Un
+ * taglio spostato di 10^{-12}, un taglio o un polo dimenticato e un pezzo
+ * attribuito al lato sbagliato non passano.
+ */
+
+/* Un certificato per un evento: law e event formano l'enunciato, answer è la
+ * risposta, density la densità della legge uniforme, inside un carattere per
+ * pezzo (1 dentro l'evento, 0 fuori), cuts i tagli tra i pezzi. */
+typedef struct {
+    int accepted;
+    const char *what, *law, *event, *answer, *density, *inside, *cuts[3];
+} PeriodicCase;
+
+static int test_periodic_event_certificates(void) {
+#define PERIODIC_TURN "Uniform}(0,2\\pi)",
+    static const PeriodicCase cases[] = {
+        {1, "a sine below a half", "Uniform}(0,1)", "\\sin(X)<\\frac{1}{2}", "\\frac{\\pi}{6}", "1", "10", {"(/ (pi) 6)"}},
+        {1, "a sine above a third", PERIODIC_TURN "\\sin(X)>\\frac{1}{3}", "\\frac{1}{2}-\\frac{1}{\\pi}\\arctan\\frac{\\sqrt{2}}{4}", "(/ 1 (* 2 (pi)))", "010",
+         {"(atan (/ (root 2 2) 4))", "(- (pi) (atan (/ (root 2 2) 4)))"}},
+        {1, "the same angle written with half of it", PERIODIC_TURN "\\sin(X)>\\frac{1}{3}", "\\frac{1}{2}-\\frac{1}{2\\pi}\\arctan\\frac{\\sqrt{2}}{4}-\\frac{1}{\\pi}\\arctan(3-2\\sqrt{2})",
+         "(/ 1 (* 2 (pi)))", "010", {"(* 2 (atan (- 3 (* 2 (root 2 2)))))", "(- (pi) (atan (/ (root 2 2) 4)))"}},
+        {1, "a tangent and its pole", "Uniform}(0,\\pi)", "\\tan(X)<1", "\\frac{3}{4}", "(/ 1 (pi))", "101", {"(/ (pi) 4)", "(/ (pi) 2)"}},
+        {1, "a sum of a sine and a cosine", PERIODIC_TURN "\\sin(X)+2\\cos(X)>1", "\\frac{1}{4}+\\frac{1}{2\\pi}\\arctan\\frac{3}{4}", "(/ 1 (* 2 (pi)))", "101",
+         {"(/ (pi) 2)", "(- (* 2 (pi)) (atan (/ 3 4)))"}},
+        {1, "the cosine of a root", "Uniform}(0,1)", "\\cos(\\sqrt{X})>\\frac{\\sqrt{3}}{2}", "\\frac{\\pi^{2}}{36}", "1", "10", {"(/ (^ (pi) 2) 36)"}},
+
+        {0, "another threshold", "Uniform}(0,1)", "\\sin(X)<\\frac{1}{3}", "\\frac{\\pi}{6}", "1", "10", {"(/ (pi) 6)"}},
+        {0, "the opposite event", "Uniform}(0,1)", "\\sin(X)>\\frac{1}{2}", "\\frac{\\pi}{6}", "1", "10", {"(/ (pi) 6)"}},
+        {0, "a cosine for a sine", "Uniform}(0,1)", "\\cos(X)<\\frac{1}{2}", "\\frac{\\pi}{6}", "1", "10", {"(/ (pi) 6)"}},
+        {0, "a rational cut near the angle", "Uniform}(0,1)", "\\sin(X)<\\frac{1}{2}", "\\frac{11}{21}", "1", "10", {"(/ 11 21)"}},
+        {0, "a cut a millionth of a millionth away", "Uniform}(0,1)", "\\sin(X)<\\frac{1}{2}", "\\frac{\\pi}{6}+\\frac{1}{10^{12}}", "1", "10",
+         {"(+ (/ (pi) 6) (/ 1 1000000000000))"}},
+        {0, "an arctangent a millionth of a millionth away", "Uniform}(0,1)", "\\sin(X)>\\frac{1}{3}", "1-\\arctan(\\frac{\\sqrt{2}}{4}+\\frac{1}{10^{12}})", "1", "01",
+         {"(atan (+ (/ (root 2 2) 4) (/ 1 1000000000000)))"}},
+        {0, "a wrong value", "Uniform}(0,1)", "\\sin(X)<\\frac{1}{2}", "\\frac{1}{2}", "1", "10", {"(/ (pi) 6)"}},
+        {0, "a missing cut", PERIODIC_TURN "\\sin(X)<\\frac{1}{2}", "\\frac{1}{12}", "(/ 1 (* 2 (pi)))", "10", {"(/ (pi) 6)"}},
+        {0, "a missing pole", "Uniform}(0,\\pi)", "\\tan(X)<1", "\\frac{1}{4}", "(/ 1 (pi))", "10", {"(/ (pi) 4)"}},
+        {0, "a pole with the wrong side after it", "Uniform}(0,\\pi)", "\\tan(X)<1", "\\frac{1}{4}", "(/ 1 (pi))", "100", {"(/ (pi) 4)", "(/ (pi) 2)"}},
+        {0, "a second cut on the wrong side of the half turn", PERIODIC_TURN "\\sin(X)>\\frac{1}{3}", "\\frac{1}{2}", "(/ 1 (* 2 (pi)))", "010",
+         {"(atan (/ (root 2 2) 4))", "(+ (pi) (atan (/ (root 2 2) 4)))"}},
+        {0, "the other solution of a sum", PERIODIC_TURN "\\sin(X)+2\\cos(X)>1", "\\frac{1}{4}+\\frac{1}{2\\pi}\\arctan\\frac{4}{3}", "(/ 1 (* 2 (pi)))", "101",
+         {"(/ (pi) 2)", "(- (* 2 (pi)) (atan (/ 4 3)))"}},
+        {0, "a sum with its cut forgotten", PERIODIC_TURN "\\sin(X)+2\\cos(X)>1", "\\frac{1}{4}", "(/ 1 (* 2 (pi)))", "10", {"(/ (pi) 2)"}},
+    };
+#undef PERIODIC_TURN
+    static char text[16384];
+    char source[512], evidence[2048];
+    int passed = 1;
+    for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
+        const PeriodicCase *c = &cases[i];
+        size_t used = 0;
+        for (int j = 0; c->inside[j]; j++) {
+            if (j) used += (size_t)snprintf(evidence + used, sizeof evidence - used, "\ncut %s\n", c->cuts[j - 1]);
+            used += (size_t)snprintf(evidence + used, sizeof evidence - used, "part\nprimitive (* %s x)\nstart continuous\nfinish continuous", c->inside[j] == '1' ? c->density : "0");
+        }
+        snprintf(source, sizeof source, "\\operatorname{Prob}_{X\\sim\\operatorname{%s}(%s)", c->law, c->event);
+        snprintf(text, sizeof text, "certificate expectation\nversion 1\n");
+        expectation_entry(text, sizeof text, "source", source);
+        expectation_entry(text, sizeof text, "answer", c->answer);
+        used = strlen(text);
+        snprintf(text + used, sizeof text - used, "variable x\nkind primitive-integral\n");
+        expectation_entry(text, sizeof text, "evidence", evidence);
+        used = strlen(text);
+        snprintf(text + used, sizeof text - used, "end\n");
+        const char *at = text, *why = NULL;
+        if ((ck_check(&at, &why, 2000000) == CK_ACCEPTED) == c->accepted) continue;
+        fprintf(stderr, "Unexpected periodic event verdict for %s: %s\n", c->what, why ? why : "accepted");
+        passed = 0;
     }
     return passed ? 0 : 1;
 }
@@ -265625,6 +265727,7 @@ static const Test tests[] = {
     {"checker/test_global_extremum_certificates", CHECKER_ONLY, IN_CHECKER(test_global_extremum_certificates)},
     {"checker/test_power_mean_certificates", CHECKER_ONLY, IN_CHECKER(test_power_mean_certificates)},
     {"checker/test_convergence_certificates", CHECKER_ONLY, IN_CHECKER(test_convergence_certificates)},
+    {"checker/test_periodic_event_certificates", CHECKER_ONLY, IN_CHECKER(test_periodic_event_certificates)},
     {"checker/test_ode_certificates", CHECKER_ONLY, IN_CHECKER(test_ode_certificates)},
     {"checker/test_ode_source_certificates", CHECKER_ONLY, IN_CHECKER(test_ode_source_certificates)},
     {"checker/test_ode_domain_hole_certificates", CHECKER_ONLY, IN_CHECKER(test_ode_domain_hole_certificates)},
@@ -266190,6 +266293,7 @@ static const Test tests[] = {
     {"mathematical_statistics/test_global_extrema", WITH_ENGINE, IN_ENGINE(test_global_extrema)},
     {"mathematical_statistics/test_power_means", WITH_ENGINE, IN_ENGINE(test_power_means)},
     {"mathematical_statistics/test_convergence", WITH_ENGINE, IN_ENGINE(test_convergence)},
+    {"mathematical_statistics/test_periodic_events", WITH_ENGINE, IN_ENGINE(test_periodic_events)},
     {"mathematical_statistics/test_special_integrals", WITH_ENGINE, IN_ENGINE(test_special_integrals)},
     {"mathematical_statistics/test_shifted_integrals", WITH_ENGINE, IN_ENGINE(test_shifted_integrals)},
     {"mathematical_statistics/test_classical_series", WITH_ENGINE, IN_ENGINE(test_classical_series)},

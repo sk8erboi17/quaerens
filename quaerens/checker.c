@@ -167323,7 +167323,10 @@ done:
  *     estremo irrazionale p si prova che è radice, con l'algebra esatta, e la
  *     si sottrae dal conto fatto sull'intervallo che lo racchiude;
  *   - \ln u ha il segno di u - 1, \arctan u quello di u;
- *   - una costante ha il segno del suo intervallo diadico.
+ *   - una costante ha il segno del suo intervallo diadico;
+ *   - u - k, con k un numero, ha il segno che si legge invertendo u:
+ *     ck_prim_gap(), anche per seno, coseno e tangente (316h). Gli estremi si
+ *     confrontano con i numeri che ne escono in modo esatto (316g).
  * I valori assoluti, i minimi e i massimi (scritti con |.|, capitolo 243) si
  * tolgono prima: su I il loro argomento deve avere segno costante, e |u|
  * diventa u o -u.
@@ -167333,7 +167336,7 @@ done:
  * funzione né il punto.
  */
 
-enum { CK_PRIM_PARTS = 16, CK_PRIM_BRICKS = 16 };
+enum { CK_PRIM_PARTS = 40, CK_PRIM_BRICKS = 16 };
 
 /* 316a. Un estremo di una parte. Se infinite è 0, node è il numero scritto e
  * low <= node <= high, con low = high quando exact vale 1 (razionale), e
@@ -167405,6 +167408,15 @@ static int ck_only_letter(const CkNode *n, char x) {
     return !ck_word_binds(n->kind) && ck_only_letter(n->a, x) && ck_only_letter(n->b, x) && ck_only_letter(n->c, x);
 }
 
+/* L'albero del numero q, quando sta nei numeri scritti; NULL altrimenti. */
+static const CkNode *ck_num_tree(CkNum q) {
+    __int128 top = ck_num_top(q), bottom = ck_num_bottom(q);
+    if (ck_status != CK_ACCEPTED || top > LLONG_MAX || top < -LLONG_MAX || bottom > LLONG_MAX) return NULL;
+    const CkNode *n = ck_number_node((long long)(top < 0 ? -top : top));
+    if (bottom != 1) n = ck_pair(CK_DIV, n, ck_number_node((long long)bottom));
+    return top < 0 ? ck_pair(CK_NEG, n, NULL) : n;
+}
+
 /* 316a. Racchiude l'estremo e tra due razionali, multipli di 2^{-32}. */
 static void ck_prim_enclose(CkPrimEnd *e) {
     CkNum q;
@@ -167431,6 +167443,14 @@ static void ck_prim_enclose(CkPrimEnd *e) {
 static int ck_prim_before(const CkPrimEnd *a, const CkPrimEnd *b) {
     if (a->infinite || b->infinite) return a->infinite < 0 ? b->infinite >= 0 : !a->infinite && b->infinite > 0;
     return ck_num_cmp(a->high, b->low) < 0;
+}
+
+/* Un numero razionale interno a I. */
+static CkNum ck_prim_inside(const CkPrimEnd end[2]) {
+    if (end[0].infinite && end[1].infinite) return ck_num_int(0);
+    if (end[0].infinite) return ck_num_add(end[1].low, ck_num_int(-1));
+    if (end[1].infinite) return ck_num_add(end[0].high, ck_num_int(1));
+    return ck_num_mul(ck_num_add(end[0].high, end[1].low), ck_num_make(1, 2));
 }
 
 /* 316b. Il segno costante su I = (end[0], end[1]) del polinomio n nella x: 1 o
@@ -167466,10 +167486,7 @@ static int ck_prim_polynomial_sign(const CkPrimEnd end[2], char x, const CkNode 
     if (u.degree > 0 && ck_roots(&u, end[0].infinite ? NULL : &end[0].low, end[1].infinite ? NULL : &end[1].high) != allowed) return 0;
 
     /* Senza radici in I, il segno in un punto di I è quello di tutti. */
-    CkNum point = end[0].infinite && end[1].infinite ? ck_num_int(0)
-                  : end[0].infinite                  ? ck_num_add(end[1].low, ck_num_int(-1))
-                  : end[1].infinite                  ? ck_num_add(end[0].high, ck_num_int(1))
-                                                     : ck_num_mul(ck_num_add(end[0].high, end[1].low), ck_num_make(1, 2));
+    CkNum point = ck_prim_inside(end);
     return ck_status == CK_ACCEPTED ? ck_num_sign(ck_uni_at(&whole, point)) * ck_num_sign(r.den.term[0].coef) : 0;
 }
 
@@ -167478,6 +167495,332 @@ static int ck_constant_sign(const CkNode *n) {
     CkIv box;
     if (!ck_floor_constant_tree(n, CK_ANY_ROOT) || !ck_floor_constant_box(n, 128, &box) || !box.known) return 2;
     return ck_iv_zero(&box) ? 0 : ck_iv_sign(&box) ? ck_iv_sign(&box) : 2;
+}
+
+/* n nel punto e, un numero scritto: la x diventa e, e il valore assoluto di
+ * una costante diventa il numero o il suo opposto. */
+static const CkNode *ck_prim_at(const CkNode *n, char x, const CkNode *e) {
+    if (!n || n->kind == CK_NUMBER || ck_status != CK_ACCEPTED) return n;
+    if (n->kind == CK_LETTER) return n->name == x ? e : n;
+    CkNode *copy = ck_node(n->kind);
+    *copy = *n;
+    copy->a = ck_prim_at(n->a, x, e);
+    copy->b = ck_prim_at(n->b, x, e);
+    copy->c = ck_prim_at(n->c, x, e);
+    if (ck_status != CK_ACCEPTED || (n->kind != CK_ABS && n->kind != CK_LNABS)) return copy;
+    CkNum exact;
+    int sign = ck_ha_rational(copy->a, &exact) ? ck_num_sign(exact) : ck_constant_sign(copy->a);
+    if (sign == 2) { ck_unsupported("the sign of an absolute value at an endpoint is not certain"); return copy; }
+    const CkNode *size = sign < 0 ? ck_pair(CK_NEG, copy->a, NULL) : copy->a;
+    return n->kind == CK_ABS ? size : ck_pair(CK_LN, size, NULL);
+}
+
+/* 316c. LA SCRITTURA COMUNE DI RADICI ED ESPONENZIALI
+ *
+ * L'algebra del capitolo 13 tratta \sqrt{2\pi}, \sqrt{8\pi}, \sqrt{e} come
+ * lettere, e non vede che \sqrt{8\pi} = 2\sqrt{2}\sqrt{\pi}. Prima di un
+ * confronto tutti gli alberi si riscrivono allo stesso modo, con identità
+ * che valgono in ogni punto in cui il primo membro è definito:
+ *
+ *   (r1) \sqrt[m]{uv} = \sqrt[m]{u} \sqrt[m]{v} e \sqrt[m]{u/v} =
+ *        \sqrt[m]{u} / \sqrt[m]{v}, se un fattore è una costante positiva:
+ *        con m pari uv >= 0 obbliga anche l'altro ad avere il segno giusto,
+ *        con m dispari la radice reale rispetta i prodotti;
+ *   (r2) \sqrt[m]{N} con N intero positivo, un fattore primo alla volta:
+ *        \sqrt[m]{p^{k}} = p^{\lfloor k/m \rfloor} (\sqrt[m]{p})^{k \bmod m};
+ *   (r3) \sqrt[m]{e^{u}} = e^{u/m};
+ *   (r4) e^{u + c} = e^{u} e^{c}, con c costante, anche dentro un prodotto o
+ *        un quoziente per una costante: e^{(x - 1)/2} = e^{x/2} e^{-1/2};
+ *   (r5) \arctan c = -\arctan(-c), \sin c = -\sin(-c) e \cos c = \cos(-c), con
+ *        c una costante negativa: le prime due sono dispari, l'ultima pari;
+ *   (r6) \sin e \cos di un multiplo di \pi/6 o di \pi/4: nel primo quadrante
+ *        4\sin^2 vale 0, 1, 2, 3, 4 in 0, \pi/6, \pi/4, \pi/3, \pi/2; gli altri
+ *        angoli ci si riportano con \sin(\pi - v) = \sin v e \sin(v + \pi) =
+ *        -\sin v, e \cos v = \sin(v + \pi/2). */
+
+/* (r4) Divide u in *rest + *constant, con *constant senza lettere. Ritorna 0
+ * se u non è una somma con un addendo costante, a meno di fattori costanti. */
+static int ck_exponent_parts(const CkNode *u, const CkNode **rest, const CkNode **constant) {
+    if (u->kind == CK_ADD || u->kind == CK_SUB) {
+        int left = ck_only_letter(u->a, 0), right = ck_only_letter(u->b, 0);
+        if (left == right) return 0;
+        const CkNode *second = u->kind == CK_SUB ? ck_pair(CK_NEG, u->b, NULL) : u->b;
+        *rest = left ? second : u->a;
+        *constant = left ? u->a : second;
+        return 1;
+    }
+    int inverse = u->kind == CK_MUL && ck_only_letter(u->a, 0);
+    if (u->kind != CK_NEG && !inverse && !((u->kind == CK_MUL || u->kind == CK_DIV) && ck_only_letter(u->b, 0))) return 0;
+    if (!ck_exponent_parts(inverse ? u->b : u->a, rest, constant)) return 0;
+    *rest = inverse ? ck_pair(CK_MUL, u->a, *rest) : ck_pair(u->kind, *rest, u->b);
+    *constant = inverse ? ck_pair(CK_MUL, u->a, *constant) : ck_pair(u->kind, *constant, u->b);
+    return 1;
+}
+
+/* (r2) La radice di indice m dell'intero n, tra 2 e 10^{12}. */
+static const CkNode *ck_integer_root(const CkNode *index, long long n) {
+    long long m = index->value, outside = 1;
+    const CkNode *value = NULL;
+    for (long long p = 2; n > 1; p++) {
+        int power = 0;
+        if (p * p > n) p = n;
+        for (; n % p == 0; n /= p) power++;
+        for (; power >= m; power -= (int)m) outside *= p;
+        for (; power > 0; power--) {
+            const CkNode *root = ck_pair(CK_RADICAL, index, ck_number_node(p));
+            value = value ? ck_pair(CK_MUL, value, root) : root;
+        }
+    }
+    if (!value) return ck_number_node(outside);
+    return outside == 1 ? value : ck_pair(CK_MUL, ck_number_node(outside), value);
+}
+
+/* Scrive n come q \pi^j, con j intero. */
+static int ck_angle_unit(const CkNode *n, CkNum *q, int *j) {
+    CkNum r;
+    int i;
+    *j = 0;
+    if (ck_status != CK_ACCEPTED) return 0;
+    if (n->kind == CK_NUMBER) { *q = ck_num_int(n->value); return 1; }
+    if (n->kind == CK_PI) { *q = ck_num_int(1); *j = 1; return 1; }
+    if (n->kind == CK_NEG && ck_angle_unit(n->a, q, j)) { *q = ck_num_neg(*q); return 1; }
+    if ((n->kind != CK_MUL && n->kind != CK_DIV) || !ck_angle_unit(n->a, q, j) || !ck_angle_unit(n->b, &r, &i) || (n->kind == CK_DIV && ck_num_is_zero(r))) return 0;
+    *q = ck_num_mul(*q, n->kind == CK_DIV ? ck_num_inv(r) : r);
+    *j += n->kind == CK_DIV ? -i : i;
+    return 1;
+}
+
+/* (r6) \sin u, o \cos u se cosine è 1, con u = q \pi; NULL se non è un angolo
+ * noto. */
+static const CkNode *ck_known_sine(const CkNode *u, int cosine) {
+    static const int square[7] = {0, -1, 1, 2, 3, -1, 4};
+    CkNum q;
+    int power;
+    if (!ck_angle_unit(u, &q, &power) || (power != 1 && !ck_num_is_zero(q))) return NULL;
+    CkNum twelfths = ck_num_mul(q, ck_num_int(12));
+    __int128 top, bottom;
+    if (!ck_num_small_parts(twelfths, &top, &bottom) || bottom != 1) return NULL;
+    int t = (int)(((top % 24) + 24 + 6 * cosine) % 24), below = t >= 12;
+    t %= 12;
+    if (t > 6) t = 12 - t;
+    if (square[t] < 0) return NULL;
+    const CkNode *twice = square[t] % 4 == 0 || square[t] == 1 ? ck_number_node(square[t] == 4 ? 2 : square[t]) : ck_pair(CK_RADICAL, ck_number_node(2), ck_number_node(square[t]));
+    const CkNode *value = ck_pair(CK_DIV, twice, ck_number_node(2));
+    return below ? ck_pair(CK_NEG, value, NULL) : value;
+}
+
+/* Ritorna n riscritto con (r1)-(r6). */
+static const CkNode *ck_common_form(const CkNode *n) {
+    if (!n || n->kind == CK_NUMBER || n->kind == CK_LETTER || ck_status != CK_ACCEPTED) return n;
+    CkNode *copy = ck_node(n->kind);
+    *copy = *n;
+    copy->a = ck_common_form(n->a);
+    copy->b = ck_common_form(n->b);
+    copy->c = ck_common_form(n->c);
+    const CkNode *u, *v;
+    if (ck_status != CK_ACCEPTED) return copy;
+    if (n->kind == CK_EXP && ck_exponent_parts(copy->a, &u, &v)) return ck_pair(CK_MUL, ck_pair(CK_EXP, u, NULL), ck_pair(CK_EXP, v, NULL));
+    if (n->kind == CK_SIN || n->kind == CK_COS) {
+        const CkNode *known = ck_known_sine(copy->a, n->kind == CK_COS);
+        if (known) return known;
+    }
+    if ((n->kind == CK_ATAN || n->kind == CK_SIN || n->kind == CK_COS) && ck_constant_sign(copy->a) == -1) {
+        const CkNode *mirrored = ck_pair(n->kind, ck_pair(CK_NEG, copy->a, NULL), NULL);
+        return n->kind == CK_COS ? mirrored : ck_pair(CK_NEG, mirrored, NULL);
+    }
+    if (n->kind != CK_RADICAL || copy->a->kind != CK_NUMBER || copy->a->value < 2) return copy;
+    if (copy->b->kind == CK_EXP) return ck_pair(CK_EXP, ck_pair(CK_DIV, copy->b->a, copy->a), NULL);
+    if (copy->b->kind == CK_NUMBER && copy->b->value > 1 && copy->b->value <= 1000000000000LL) return ck_integer_root(copy->a, copy->b->value);
+    if (copy->b->kind != CK_MUL && copy->b->kind != CK_DIV) return copy;
+    u = copy->b->a;
+    v = copy->b->b;
+    if (ck_constant_sign(u) != 1 && ck_constant_sign(v) != 1) return copy;
+    return ck_pair(copy->b->kind, ck_common_form(ck_pair(CK_RADICAL, copy->a, u)), ck_common_form(ck_pair(CK_RADICAL, copy->a, v)));
+}
+
+/* 316g. I CONFRONTI ESATTI
+ *
+ * Se gli intervalli non separano due numeri scritti, l'algebra del capitolo 13
+ * può mostrare che sono uguali. Le sue lettere sono al più CK_MAX_VARS e le sue
+ * unità si imparano in una prima valutazione: ogni confronto ne usa di nuove, e
+ * poi rimette quelle del certificato. */
+
+/* Lo stato dell'algebra messo da parte durante un confronto. */
+typedef struct {
+    CkVar letter[CK_MAX_VARS];
+    CkRootUnit root[CK_MAX_BRICKS];
+    int letters, roots, learning, trial, divisors, conditions, moduli;
+    long long unit;
+} CkLetters;
+
+static _Thread_local CkLetters ck_letters;
+
+/* Comincia un confronto: pass vale 0 per la valutazione che impara le unità, e 1
+ * per quella che decide. */
+static void ck_letters_open(int pass) {
+    if (!pass) {
+        memcpy(ck_letters.letter, ck_vars, sizeof ck_vars);
+        memcpy(ck_letters.root, ck_root_units, sizeof ck_root_units);
+        ck_letters.letters = ck_var_count;
+        ck_letters.roots = ck_root_unit_count;
+        ck_letters.learning = ck_learning;
+        ck_letters.trial = ck_trial;
+        ck_letters.divisors = ck_divisor_count;
+        ck_letters.conditions = ck_condition_count;
+        ck_letters.moduli = ck_abs_count;
+        ck_letters.unit = ck_unit;
+        ck_root_unit_count = 0;
+        ck_unit = 1;
+    }
+    ck_trial = ck_learning = !pass;
+    ck_var_count = 0;
+    ck_var_letter(ck_dx);
+}
+
+/* Finisce un confronto. */
+static void ck_letters_close(void) {
+    memcpy(ck_vars, ck_letters.letter, sizeof ck_vars);
+    memcpy(ck_root_units, ck_letters.root, sizeof ck_root_units);
+    ck_var_count = ck_letters.letters;
+    ck_root_unit_count = ck_letters.roots;
+    ck_learning = ck_letters.learning;
+    ck_trial = ck_letters.trial;
+    ck_divisor_count = ck_letters.divisors;
+    ck_condition_count = ck_letters.conditions;
+    ck_abs_count = ck_letters.moduli;
+    ck_unit = ck_letters.unit;
+}
+
+/* 1 se l'algebra mostra che n, un numero scritto e definito, è il razionale
+ * *value. */
+static int ck_exact_value(const CkNode *n, CkNum *value) {
+    int known = 0;
+    for (int pass = 0; pass < 2; pass++) {
+        ck_letters_open(pass);
+        CkRat r = ck_eval(n);
+        r = (CkRat){ck_reduce(r.num, 1), ck_reduce(r.den, 1)};
+        if (!r.num.count) r = ck_rat_int(0);
+        known = ck_status == CK_ACCEPTED && ck_rat_number(r, value);
+    }
+    ck_letters_close();
+    return known;
+}
+
+/* Una somma \sum q_j \pi^{J_j} \theta_j, dove \theta_j è \arctan w_j, con w_j in
+ * tangent[j], oppure \pi se tangent[j] è NULL; q_j è weight[j] e J_j power[j]. */
+typedef struct {
+    int terms, power[CK_PRIM_BRICKS];
+    CkNum weight[CK_PRIM_BRICKS];
+    const CkNode *tangent[CK_PRIM_BRICKS];
+} CkAngleSum;
+
+/* Aggiunge ad a il numero factor \pi^{power} n. Ritorna 0 se non ha la forma di
+ * CkAngleSum. */
+static int ck_angle_add(CkAngleSum *a, const CkNode *n, CkNum factor, int power) {
+    CkNum q;
+    int j;
+    if (ck_status != CK_ACCEPTED) return 0;
+    if (ck_angle_unit(n, &q, &j)) {
+        /* Un numero r è (r/\pi) \pi. */
+        factor = ck_num_mul(factor, q);
+        power += j - 1;
+        n = NULL;
+    } else switch (n->kind) {
+    case CK_NEG: return ck_angle_add(a, n->a, ck_num_neg(factor), power);
+    case CK_ADD: case CK_SUB: return ck_angle_add(a, n->a, factor, power) && ck_angle_add(a, n->b, n->kind == CK_SUB ? ck_num_neg(factor) : factor, power);
+    case CK_MUL: {
+        int first = ck_angle_unit(n->a, &q, &j);
+        return (first || ck_angle_unit(n->b, &q, &j)) && ck_angle_add(a, first ? n->b : n->a, ck_num_mul(factor, q), power + j);
+    }
+    case CK_DIV: return ck_angle_unit(n->b, &q, &j) && !ck_num_is_zero(q) && ck_angle_add(a, n->a, ck_num_mul(factor, ck_num_inv(q)), power - j);
+    case CK_ATAN: n = n->a; break;
+    default: return 0;
+    }
+    if (ck_num_is_zero(factor)) return 1;
+    if (a->terms == CK_PRIM_BRICKS) return 0;
+    a->power[a->terms] = power;
+    a->weight[a->terms] = factor;
+    a->tangent[a->terms++] = n;
+    return 1;
+}
+
+/* 1 se gli addendi di a con la potenza power danno zero. Sia L il denominatore
+ * comune dei loro pesi e A = \sum n_j \theta_j, con n_j = L q_j interi: la loro
+ * somma è \pi^{power} A/L. L'argomento di 1 + i w è \arctan w, e gli argomenti
+ * di un prodotto si sommano: la parte immaginaria di \prod (1 + i w_j)^{n_j},
+ * con 1 - i w_j al posto delle potenze negative, è un numero positivo per
+ * \pm\sin A. Se è zero, A è un multiplo di \pi; se in più |A| < 3 < \pi, A è
+ * zero. */
+static int ck_angle_group_vanishes(const CkAngleSum *a, int power) {
+    enum { TURNS = 48 };   /* il più grande |n_j|: basta a tutti gli angoli noti */
+    __int128 common = 1, top, bottom;
+    for (int i = 0; i < a->terms; i++) {
+        if (a->power[i] != power) continue;
+        if (!ck_num_small_parts(a->weight[i], &top, &bottom) || bottom > TURNS) return 0;
+        __int128 p = common, q = bottom;
+        while (q) { __int128 r = p % q; p = q; q = r; }
+        common *= bottom / p;
+        if (common > TURNS) return 0;
+    }
+    const CkNode *total = ck_number_node(0);
+    long long times[CK_PRIM_BRICKS] = {0};
+    for (int i = 0; i < a->terms; i++) {
+        if (a->power[i] != power) continue;
+        if (!ck_num_small_parts(ck_num_mul(a->weight[i], ck_num_int((long long)common)), &top, &bottom) || bottom != 1 || top > TURNS || top < -TURNS) return 0;
+        times[i] = (long long)top;
+        total = ck_pair(CK_ADD, total, ck_pair(CK_MUL, ck_number_node(times[i]), a->tangent[i] ? ck_pair(CK_ATAN, a->tangent[i], NULL) : ck_node(CK_PI)));
+    }
+    if (ck_constant_sign(ck_pair(CK_SUB, total, ck_number_node(3))) != -1 || ck_constant_sign(ck_pair(CK_ADD, total, ck_number_node(3))) != 1) return 0;
+    int zero = 0;
+    for (int pass = 0; pass < 2; pass++) {
+        ck_letters_open(pass);
+        CkRat real = ck_rat_int(1), imaginary = ck_rat_int(0);
+        for (int i = 0; i < a->terms; i++) {
+            if (!a->tangent[i] || !times[i]) continue;
+            CkRat w = ck_eval(a->tangent[i]);
+            for (long long k = 0; k < (times[i] < 0 ? -times[i] : times[i]) && ck_status == CK_ACCEPTED; k++) {
+                CkRat next = ck_rat_add(real, ck_rat_mul(w, imaginary), times[i] > 0);
+                imaginary = ck_rat_add(imaginary, ck_rat_mul(w, real), times[i] < 0);
+                imaginary.num = ck_reduce(imaginary.num, 0);
+                next.num = ck_reduce(next.num, 0);
+                real = next;
+            }
+        }
+        zero = ck_status == CK_ACCEPTED && !ck_reduce(imaginary.num, 1).count;
+    }
+    ck_letters_close();
+    return zero;
+}
+
+/* 1 se il numero gap è zero come somma di angoli. Lo stesso angolo si scrive in
+ * molti modi, \arcsin(1/3) = 2\arctan(3 - 2\sqrt{2}), e l'algebra tiene ogni
+ * arcotangente come una lettera. Gli addendi con la stessa potenza di \pi si
+ * guardano insieme: se ogni gruppo è zero lo è la somma. */
+static int ck_angle_vanishes(const CkNode *gap) {
+    CkAngleSum a = {0};
+    if (!ck_angle_add(&a, gap, ck_num_int(1), 0) || !a.terms) return 0;
+    for (int i = 0; i < a.terms; i++) if (!ck_angle_group_vanishes(&a, a.power[i])) return 0;
+    return 1;
+}
+
+/* Il segno di a - b, due numeri scritti, o 2 se non si sa: prima gli intervalli,
+ * poi, se non li separano, l'algebra esatta. Un esponenziale o una radice di
+ * indice fisso crescono: basta confrontare gli argomenti. */
+static int ck_prim_order(const CkNode *a, const CkNode *b) {
+    while (a->kind == b->kind && (a->kind == CK_EXP || (a->kind == CK_RADICAL && ck_same(a->a, b->a) && ck_constant_sign(a) != 2 && ck_constant_sign(b) != 2))) {
+        a = a->kind == CK_EXP ? a->a : a->b;
+        b = b->kind == CK_EXP ? b->a : b->b;
+    }
+    const CkNode *gap = ck_pair(CK_SUB, a, b);
+    int side = ck_constant_sign(gap);
+    CkNum value;
+    CkIv box;
+    if (side != 2 || ck_status != CK_ACCEPTED) return side;
+
+    /* L'algebra non vede un divisore nullo: i due numeri devono essere definiti. */
+    if (!ck_floor_constant_tree(gap, CK_ANY_ROOT) || !ck_floor_constant_box(gap, 128, &box) || !box.known) return 2;
+    gap = ck_common_form(gap);
+    return (ck_exact_value(gap, &value) && ck_num_is_zero(value)) || ck_angle_vanishes(gap) ? 0 : 2;
 }
 
 static int ck_prim_mask(const CkPrimEnd end[2], char x, const CkNode *n);
@@ -167491,36 +167834,194 @@ static int ck_prim_opposite(int mask) {
 static int ck_prim_letter_gap(const CkPrimEnd end[2], const CkNode *k) {
     for (int i = 0; i < 2; i++) {
         if (end[i].infinite) continue;
-        const CkNode *gap = ck_pair(CK_SUB, end[i].node, k);
-        int side = ck_constant_sign(gap);
-        if (side == 2 && !ck_reduce(ck_eval(gap).num, 1).count) side = 0;
+        int side = ck_prim_order(end[i].node, k);
         if (ck_status != CK_ACCEPTED || side == 2) return 0;
         if (i ? side <= 0 : side >= 0) return i ? CK_NEGATIVE_BIT : CK_POSITIVE_BIT;
     }
     return 0;
 }
 
+static int ck_prim_gap(const CkPrimEnd end[2], char x, const CkNode *u, const CkNode *k);
+
+/* 316h. SENO, COSENO E TANGENTE
+ *
+ * L'evento \sin X < 1/2 divide il sostegno in parti, e su ognuna \sin X - 1/2 ha
+ * un segno solo. Con -1 <= k <= 1 e c = \arcsin k, il seno cresce da -1 a 1 tra
+ * -\pi/2 e \pi/2, e \sin(\pi - u) = \sin u. Quindi:
+ *
+ *   \sin u > k  se e solo se  c + 2\pi m < u < \pi - c + 2\pi m, m un intero;
+ *   \sin u < k  se e solo se  \pi - c + 2\pi m < u < c + 2\pi(m + 1), m un intero.
+ *
+ * L'intero m si legge dal valore di u in un punto di I, e poi i due confronti
+ * si provano su tutta I con ck_prim_gap(): un m sbagliato li farebbe fallire.
+ * Il coseno è \sin(u + \pi/2). La tangente cresce da -infinito a +infinito su
+ * ogni ramo (-\pi/2 + \pi m, \pi/2 + \pi m): se I sta in un ramo, \tan u > k se
+ * e solo se u > \arctan k + \pi m.
+ *
+ * Una somma si riduce a un coseno: se b non è zero,
+ *
+ *   a \sin v + b \cos v = b \sqrt{1 + (a/b)^2} \cos(v - \arctan(a/b)),
+ *
+ * perché con t = \arctan(a/b) si ha \cos(v - t) = \cos t (\cos v + (a/b) \sin v) e
+ * \cos t = 1/\sqrt{1 + (a/b)^2}. */
+
+/* La radice di indice index del numero u nella scrittura di 316c, con u ridotto
+ * prima a q \pi^j, q razionale, se lo è. */
+static const CkNode *ck_prim_root(const CkNode *index, const CkNode *u) {
+    CkAngleSum a = {0};
+    CkNum exact = ck_num_int(0);
+    int simple = ck_angle_add(&a, u, ck_num_int(1), 0) && a.terms && a.power[0] != -1;
+    for (int i = 0; i < a.terms; i++) {
+        simple &= !a.tangent[i] && a.power[i] == a.power[0];
+        exact = ck_num_add(exact, a.weight[i]);
+    }
+    if (simple && ck_num_tree(exact)) u = ck_pair(CK_MUL, ck_num_tree(exact), ck_pair(CK_POW, ck_node(CK_PI), ck_number_node(a.power[0] + 1)));
+    else if (ck_exact_value(u, &exact) && ck_num_tree(exact)) u = ck_num_tree(exact);
+    return ck_common_form(ck_pair(CK_RADICAL, index, u));
+}
+
+/* \arcsin k, o \arctan k se tangent è 1; side è il segno di k. Un angolo noto si
+ * scrive come multiplo di \pi: in 0, \pi/6, \pi/4, \pi/3, \pi/2 il numero 4
+ * \sin^2 vale 0, 1, 2, 3, 4, e nei primi quattro 3 \tan^2 vale 0, 1, 3, 9; il
+ * quadrato e il segno bastano a riconoscerlo. Altrimenti, con \theta = \arcsin
+ * k, si ha \tan(\theta/2) = \sin \theta/(1 + \cos \theta) = k/(1 + \sqrt{1 -
+ * k^2}), e quindi \arcsin k = 2\arctan(k/(1 + \sqrt{1 - k^2})). */
+static const CkNode *ck_prim_angle(const CkNode *k, int side, int tangent) {
+    static const int twelfths[] = {0, 2, 3, 4, 6}, square[2][5] = {{0, 1, 2, 3, 4}, {0, 1, 3, 9, -1}};
+    const CkNode *one = ck_number_node(1), *two = ck_number_node(2), *power = ck_pair(CK_POW, k, two);
+    const CkNode *scaled = ck_pair(CK_MUL, ck_number_node(tangent ? 3 : 4), power);
+    for (int i = 0; i < 5 && ck_status == CK_ACCEPTED; i++)
+        if (ck_prim_order(scaled, ck_number_node(square[tangent][i])) == 0)
+            return ck_pair(CK_MUL, ck_num_tree(ck_num_make(side * twelfths[i], 12)), ck_node(CK_PI));
+    if (tangent) return ck_pair(CK_ATAN, k, NULL);
+    return ck_pair(CK_MUL, two, ck_pair(CK_ATAN, ck_pair(CK_DIV, k, ck_pair(CK_ADD, one, ck_prim_root(two, ck_pair(CK_SUB, one, power)))), NULL));
+}
+
+/* Mette in *m la parte intera di (n - start)/period, dove n è il valore di u in
+ * un punto di I. Ritorna 0 se gli intervalli non la separano. */
+static int ck_prim_turns(const CkPrimEnd end[2], char x, const CkNode *u, const CkNode *start, const CkNode *period, const CkNode **m) {
+    const CkNode *ratio = ck_pair(CK_DIV, ck_pair(CK_SUB, ck_prim_at(u, x, ck_num_tree(ck_prim_inside(end))), start), period);
+    CkIv box;
+    if (ck_status != CK_ACCEPTED || !ck_floor_constant_tree(ratio, CK_ANY_ROOT) || !ck_floor_constant_box(ratio, 128, &box) || !box.known || box.lo_inf || box.hi_inf) return 0;
+    CkNum low = ck_floor_dyadic(&box.lo), high = ck_floor_dyadic(&box.hi);
+    if (ck_status != CK_ACCEPTED || !ck_num_same(low, high)) return 0;
+    *m = ck_num_tree(low);
+    return ck_status == CK_ACCEPTED;
+}
+
+/* Il segno su I di \sin u - k, o 0. */
+static int ck_prim_sine_gap(const CkPrimEnd end[2], char x, const CkNode *u, const CkNode *k) {
+    const CkNode *one = ck_number_node(1), *pi = ck_node(CK_PI), *turn = ck_pair(CK_MUL, ck_number_node(2), pi), *m;
+    int above = ck_prim_order(k, one), below = ck_prim_order(k, ck_number_node(-1)), side = ck_prim_order(k, ck_number_node(0));
+    if (!ck_prim_mask(end, x, u)) return 0;
+    if (above == 1) return CK_NEGATIVE_BIT;
+    if (below == -1) return CK_POSITIVE_BIT;
+    if (above == 2 || below == 2 || side == 2) return 0;
+    const CkNode *c = ck_prim_angle(k, side, 0);
+    if (!ck_prim_turns(end, x, u, c, turn, &m)) return 0;
+    const CkNode *low = ck_pair(CK_ADD, c, ck_pair(CK_MUL, turn, m)), *high = ck_pair(CK_ADD, ck_pair(CK_SUB, pi, c), ck_pair(CK_MUL, turn, m));
+    if (ck_prim_gap(end, x, u, low) != CK_POSITIVE_BIT) return 0;
+    int top = ck_prim_gap(end, x, u, high);
+    if (top == CK_NEGATIVE_BIT) return CK_POSITIVE_BIT;
+    return top == CK_POSITIVE_BIT && ck_prim_gap(end, x, u, ck_pair(CK_ADD, low, turn)) == CK_NEGATIVE_BIT ? CK_NEGATIVE_BIT : 0;
+}
+
+/* Il segno su I di \tan u - k, o 0. */
+static int ck_prim_tangent_gap(const CkPrimEnd end[2], char x, const CkNode *u, const CkNode *k) {
+    const CkNode *pi = ck_node(CK_PI), *half = ck_pair(CK_DIV, pi, ck_number_node(2)), *m;
+    int side = ck_prim_order(k, ck_number_node(0));
+    if (side == 2 || !ck_prim_turns(end, x, u, ck_pair(CK_NEG, half, NULL), pi, &m)) return 0;
+    const CkNode *middle = ck_pair(CK_MUL, pi, m);
+    if (ck_prim_gap(end, x, u, ck_pair(CK_SUB, middle, half)) != CK_POSITIVE_BIT || ck_prim_gap(end, x, u, ck_pair(CK_ADD, middle, half)) != CK_NEGATIVE_BIT) return 0;
+    return ck_prim_gap(end, x, u, ck_pair(CK_ADD, middle, ck_prim_angle(k, side, 1)));
+}
+
+/* \pi/2 - u: la cotangente di u è la tangente del complementare. */
+static const CkNode *ck_prim_complement(const CkNode *u) {
+    return ck_pair(CK_SUB, ck_pair(CK_DIV, ck_node(CK_PI), ck_number_node(2)), u);
+}
+
+/* Somma factor * u in part[0] \sin v + part[1] \cos v + part[2]. *v è l'angolo,
+ * NULL finché non se ne incontra uno. Ritorna 0 se u non ha questa forma. */
+static int ck_prim_wave_parts(const CkNode *u, char x, const CkNode *factor, const CkNode **v, const CkNode *part[3]) {
+    int kind = 2;
+    if (ck_status != CK_ACCEPTED) return 0;
+    if (ck_mentions(u, x)) {
+        int left = u->a && ck_mentions(u->a, x), right = u->b && ck_mentions(u->b, x);
+        switch (u->kind) {
+        case CK_NEG: return ck_prim_wave_parts(u->a, x, ck_pair(CK_NEG, factor, NULL), v, part);
+        case CK_ADD: case CK_SUB:
+            return ck_prim_wave_parts(u->a, x, factor, v, part) && ck_prim_wave_parts(u->b, x, u->kind == CK_SUB ? ck_pair(CK_NEG, factor, NULL) : factor, v, part);
+        case CK_MUL: return left != right && ck_prim_wave_parts(left ? u->a : u->b, x, ck_pair(CK_MUL, factor, left ? u->b : u->a), v, part);
+        case CK_DIV: return left && !right && ck_prim_wave_parts(u->a, x, ck_pair(CK_DIV, factor, u->b), v, part);
+        case CK_SIN: case CK_COS:
+            if (*v && !ck_same(*v, u->a)) return 0;
+            *v = u->a;
+            kind = u->kind == CK_COS;
+            break;
+        default: return 0;
+        }
+    }
+    part[kind] = ck_pair(CK_ADD, part[kind], kind == 2 ? ck_pair(CK_MUL, factor, u) : factor);
+    return 1;
+}
+
+/* Il segno su I di u - k, con u una somma di seni e coseni dello stesso angolo,
+ * il loro prodotto o il loro quoziente; 0 se u non ha una di queste forme o non
+ * si sa. */
+static int ck_prim_wave_gap(const CkPrimEnd end[2], char x, const CkNode *u, const CkNode *k) {
+    const CkNode *zero = ck_number_node(0), *one = ck_number_node(1), *part[3] = {zero, zero, zero}, *v = NULL;
+    if (u->kind == CK_DIV && (u->a->kind == CK_SIN || u->a->kind == CK_COS) && u->b->kind == (u->a->kind == CK_SIN ? CK_COS : CK_SIN) && ck_same(u->a->a, u->b->a))
+        return ck_prim_tangent_gap(end, x, u->a->kind == CK_SIN ? u->a->a : ck_prim_complement(u->a->a), k);
+    if (u->kind == CK_MUL && (u->a->kind == CK_SIN || u->a->kind == CK_COS) && u->b->kind == (u->a->kind == CK_SIN ? CK_COS : CK_SIN) && ck_same(u->a->a, u->b->a))
+        return ck_prim_sine_gap(end, x, ck_pair(CK_MUL, ck_number_node(2), u->a->a), ck_pair(CK_MUL, ck_number_node(2), k));   /* \sin v \cos v = \sin(2v)/2 */
+    if (!ck_prim_wave_parts(u, x, one, &v, part) || !v) return 0;
+    int side = ck_prim_order(part[1], zero);
+    if (side != 1 && side != -1) return 0;
+    const CkNode *ratio = ck_pair(CK_DIV, part[0], part[1]);
+    int slope = ck_prim_order(ratio, zero);
+    if (slope == 2) return 0;
+    const CkNode *size = ck_prim_root(ck_number_node(2), ck_pair(CK_ADD, one, ck_pair(CK_POW, ratio, ck_number_node(2))));
+    const CkNode *wave = ck_pair(CK_COS, ck_pair(CK_SUB, v, ck_prim_angle(ratio, slope, 1)), NULL);
+    return ck_prim_gap(end, x, ck_pair(CK_MUL, ck_pair(CK_MUL, part[1], size), wave), ck_pair(CK_SUB, k, part[2]));
+}
+
 /* Il segno su I di u - k, con u una funzione regolare di x e k un numero, o 0
  * se non si sa. Una funzione strettamente crescente conserva i confronti:
  * e^v > k se e solo se k <= 0 o v > \ln k; \ln v > k se e solo se v > e^k; la
  * radice di v supera k > 0 se e solo se v > k^m; per v > 0, v^m > k > 0 se e
- * solo se v supera la radice di k. Somme e prodotti con un numero spostano k. */
+ * solo se v supera la radice di k. Con v di segno qualunque: se m è dispari
+ * v^m > k se e solo se v supera la radice reale di k; se m è pari v^m > k > 0 se
+ * e solo se v è fuori dall'intervallo tra le due radici opposte di k, e v^m > k
+ * sempre se k < 0. Somme e prodotti con un numero spostano k; c/v si confronta
+ * con k moltiplicando per v, di segno noto. Seni e coseni sono in 316h. */
 static int ck_prim_gap(const CkPrimEnd end[2], char x, const CkNode *u, const CkNode *k) {
     long long power;
     if (ck_status != CK_ACCEPTED) return 0;
     int polynomial = ck_prim_polynomial_sign(end, x, ck_pair(CK_SUB, u, k)), left = u->a && ck_mentions(u->a, x), right = u->b && ck_mentions(u->b, x);
     if (polynomial) return polynomial > 0 ? CK_POSITIVE_BIT : CK_NEGATIVE_BIT;
-    if (left && right) return 0;
-    int side = ck_constant_sign(k);
+    if (left && right) return ck_prim_wave_gap(end, x, u, k);
+    int side = ck_prim_order(k, ck_number_node(0));
     switch (u->kind) {
     case CK_LETTER: return ck_prim_letter_gap(end, k);
+    case CK_SIN: return ck_prim_sine_gap(end, x, u->a, k);
+    case CK_COS: return ck_prim_sine_gap(end, x, ck_pair(CK_ADD, u->a, ck_pair(CK_DIV, ck_node(CK_PI), ck_number_node(2))), k);
+    case CK_TAN: return ck_prim_tangent_gap(end, x, u->a, k);
+    case CK_COT: return ck_prim_tangent_gap(end, x, ck_prim_complement(u->a), k);
     case CK_NEG: return ck_prim_opposite(ck_prim_gap(end, x, u->a, ck_pair(CK_NEG, k, NULL)));
     case CK_ADD: return left ? ck_prim_gap(end, x, u->a, ck_pair(CK_SUB, k, u->b)) : ck_prim_gap(end, x, u->b, ck_pair(CK_SUB, k, u->a));
     case CK_SUB: return left ? ck_prim_gap(end, x, u->a, ck_pair(CK_ADD, k, u->b)) : ck_prim_opposite(ck_prim_gap(end, x, u->b, ck_pair(CK_SUB, u->a, k)));
     case CK_MUL: case CK_DIV: {
         const CkNode *c = left ? u->b : u->a, *v = left ? u->a : u->b;
         int sign = ck_constant_sign(c);
-        if ((sign != 1 && sign != -1) || (u->kind == CK_DIV && !left)) return 0;
+        if (u->kind == CK_DIV && !left) {
+            /* c/v - k = -(k v - c)/v, dove v non cambia segno. */
+            int under = ck_prim_mask(end, x, v);
+            if ((under != CK_POSITIVE_BIT && under != CK_NEGATIVE_BIT) || side == 2) return 0;
+            int over = side ? ck_prim_gap(end, x, ck_pair(CK_MUL, k, v), c) : sign == 1 ? CK_NEGATIVE_BIT : sign == -1 ? CK_POSITIVE_BIT : 0;
+            return under == CK_POSITIVE_BIT ? ck_prim_opposite(over) : over;
+        }
+        if (sign != 1 && sign != -1) return 0;
         int mask = ck_prim_gap(end, x, v, ck_pair(u->kind == CK_MUL ? CK_DIV : CK_MUL, k, c));
         return sign > 0 ? mask : ck_prim_opposite(mask);
     }
@@ -167536,8 +168037,19 @@ static int ck_prim_gap(const CkPrimEnd end[2], char x, const CkNode *u, const Ck
         if (side == 2 || !left || !ck_exponent(u->b, &power) || power < 1) return 0;
         int base = ck_prim_mask(end, x, u->a);
         if (base == CK_NEGATIVE_BIT && power % 2 == 0) return ck_prim_gap(end, x, ck_pair(CK_POW, ck_pair(CK_NEG, u->a, NULL), u->b), k);
+        if (base && side < 0 && power % 2 == 0) return CK_POSITIVE_BIT;
+        if (base && base != CK_POSITIVE_BIT && side > 0 && power % 2 == 0) {
+            const CkNode *root = ck_prim_root(u->b, k);
+            int over = ck_prim_gap(end, x, u->a, root), under = ck_prim_gap(end, x, u->a, ck_pair(CK_NEG, root, NULL));
+            if (over == CK_POSITIVE_BIT || under == CK_NEGATIVE_BIT) return CK_POSITIVE_BIT;
+            return over == CK_NEGATIVE_BIT && under == CK_POSITIVE_BIT ? CK_NEGATIVE_BIT : 0;
+        }
+        if (base && base != CK_POSITIVE_BIT && power % 2 && power > 1) {
+            const CkNode *root = side ? ck_prim_root(u->b, side > 0 ? k : ck_pair(CK_NEG, k, NULL)) : k;
+            return ck_prim_gap(end, x, u->a, side < 0 ? ck_pair(CK_NEG, root, NULL) : root);
+        }
         if (base != CK_POSITIVE_BIT) return 0;
-        return side <= 0 ? CK_POSITIVE_BIT : power == 1 ? ck_prim_gap(end, x, u->a, k) : ck_prim_gap(end, x, u->a, ck_pair(CK_RADICAL, u->b, k));
+        return side <= 0 ? CK_POSITIVE_BIT : power == 1 ? ck_prim_gap(end, x, u->a, k) : ck_prim_gap(end, x, u->a, ck_prim_root(u->b, k));
     }
     default: return 0;
     }
@@ -167557,7 +168069,7 @@ static int ck_prim_mask(const CkPrimEnd end[2], char x, const CkNode *n) {
     }
     int side = ck_prim_polynomial_sign(end, x, n);
     if (side) return side > 0 ? CK_POSITIVE_BIT : CK_NEGATIVE_BIT;
-    if ((n->kind == CK_ADD || n->kind == CK_SUB) && ck_mentions(n->a, x) != ck_mentions(n->b, x)) {
+    if (n->kind == CK_ADD || n->kind == CK_SUB || n->kind == CK_SIN || n->kind == CK_COS || n->kind == CK_TAN || n->kind == CK_COT) {
         int gap = ck_prim_gap(end, x, n, ck_number_node(0));
         if (gap) return gap;
     }
@@ -167569,6 +168081,11 @@ static int ck_prim_mask(const CkPrimEnd end[2], char x, const CkNode *n) {
         return ck_sign_combine(n->kind, ck_prim_mask(end, x, n->a), n->kind == CK_NEG ? CK_ZERO_BIT : ck_prim_mask(end, x, n->b));
     case CK_EXP: case CK_NCDF: return ck_prim_mask(end, x, n->a) ? CK_POSITIVE_BIT : 0;
     case CK_SIN: case CK_COS: return ck_prim_mask(end, x, n->a) ? CK_ALL_SIGNS : 0;
+    case CK_TAN: case CK_COT: {
+        /* Regolari dove non si annulla il loro divisore. */
+        int below = ck_prim_mask(end, x, ck_pair(n->kind == CK_TAN ? CK_COS : CK_SIN, n->a, NULL));
+        return below && !(below & CK_ZERO_BIT) ? CK_ALL_SIGNS : 0;
+    }
     case CK_ATAN: return ck_prim_mask(end, x, n->a);
     case CK_LN: {
         /* \ln u è regolare dove u > 0, e ha il segno di u - 1. */
@@ -167611,87 +168128,6 @@ static int ck_prim_mask(const CkPrimEnd end[2], char x, const CkNode *n) {
     }
 }
 
-/* 316c. LA SCRITTURA COMUNE DI RADICI ED ESPONENZIALI
- *
- * L'algebra del capitolo 13 tratta \sqrt{2\pi}, \sqrt{8\pi}, \sqrt{e} come
- * lettere, e non vede che \sqrt{8\pi} = 2\sqrt{2}\sqrt{\pi}. Prima di un
- * confronto tutti gli alberi si riscrivono allo stesso modo, con identità
- * che valgono in ogni punto in cui il primo membro è definito:
- *
- *   (r1) \sqrt[m]{uv} = \sqrt[m]{u} \sqrt[m]{v} e \sqrt[m]{u/v} =
- *        \sqrt[m]{u} / \sqrt[m]{v}, se un fattore è una costante positiva:
- *        con m pari uv >= 0 obbliga anche l'altro ad avere il segno giusto,
- *        con m dispari la radice reale rispetta i prodotti;
- *   (r2) \sqrt[m]{N} con N intero positivo, un fattore primo alla volta:
- *        \sqrt[m]{p^{k}} = p^{\lfloor k/m \rfloor} (\sqrt[m]{p})^{k \bmod m};
- *   (r3) \sqrt[m]{e^{u}} = e^{u/m};
- *   (r4) e^{u + c} = e^{u} e^{c}, con c costante, anche dentro un prodotto o
- *        un quoziente per una costante: e^{(x - 1)/2} = e^{x/2} e^{-1/2};
- *   (r5) \arctan c = -\arctan(-c), \sin c = -\sin(-c) e \cos c = \cos(-c), con
- *        c una costante negativa: le prime due sono dispari, l'ultima pari. */
-
-/* (r4) Divide u in *rest + *constant, con *constant senza lettere. Ritorna 0
- * se u non è una somma con un addendo costante, a meno di fattori costanti. */
-static int ck_exponent_parts(const CkNode *u, const CkNode **rest, const CkNode **constant) {
-    if (u->kind == CK_ADD || u->kind == CK_SUB) {
-        int left = ck_only_letter(u->a, 0), right = ck_only_letter(u->b, 0);
-        if (left == right) return 0;
-        const CkNode *second = u->kind == CK_SUB ? ck_pair(CK_NEG, u->b, NULL) : u->b;
-        *rest = left ? second : u->a;
-        *constant = left ? u->a : second;
-        return 1;
-    }
-    int inverse = u->kind == CK_MUL && ck_only_letter(u->a, 0);
-    if (u->kind != CK_NEG && !inverse && !((u->kind == CK_MUL || u->kind == CK_DIV) && ck_only_letter(u->b, 0))) return 0;
-    if (!ck_exponent_parts(inverse ? u->b : u->a, rest, constant)) return 0;
-    *rest = inverse ? ck_pair(CK_MUL, u->a, *rest) : ck_pair(u->kind, *rest, u->b);
-    *constant = inverse ? ck_pair(CK_MUL, u->a, *constant) : ck_pair(u->kind, *constant, u->b);
-    return 1;
-}
-
-/* (r2) La radice di indice m dell'intero n, tra 2 e 10^{12}. */
-static const CkNode *ck_integer_root(const CkNode *index, long long n) {
-    long long m = index->value, outside = 1;
-    const CkNode *value = NULL;
-    for (long long p = 2; n > 1; p++) {
-        int power = 0;
-        if (p * p > n) p = n;
-        for (; n % p == 0; n /= p) power++;
-        for (; power >= m; power -= (int)m) outside *= p;
-        for (; power > 0; power--) {
-            const CkNode *root = ck_pair(CK_RADICAL, index, ck_number_node(p));
-            value = value ? ck_pair(CK_MUL, value, root) : root;
-        }
-    }
-    if (!value) return ck_number_node(outside);
-    return outside == 1 ? value : ck_pair(CK_MUL, ck_number_node(outside), value);
-}
-
-/* Ritorna n riscritto con (r1)-(r5). */
-static const CkNode *ck_common_form(const CkNode *n) {
-    if (!n || n->kind == CK_NUMBER || n->kind == CK_LETTER || ck_status != CK_ACCEPTED) return n;
-    CkNode *copy = ck_node(n->kind);
-    *copy = *n;
-    copy->a = ck_common_form(n->a);
-    copy->b = ck_common_form(n->b);
-    copy->c = ck_common_form(n->c);
-    const CkNode *u, *v;
-    if (ck_status != CK_ACCEPTED) return copy;
-    if (n->kind == CK_EXP && ck_exponent_parts(copy->a, &u, &v)) return ck_pair(CK_MUL, ck_pair(CK_EXP, u, NULL), ck_pair(CK_EXP, v, NULL));
-    if ((n->kind == CK_ATAN || n->kind == CK_SIN || n->kind == CK_COS) && ck_constant_sign(copy->a) == -1) {
-        const CkNode *mirrored = ck_pair(n->kind, ck_pair(CK_NEG, copy->a, NULL), NULL);
-        return n->kind == CK_COS ? mirrored : ck_pair(CK_NEG, mirrored, NULL);
-    }
-    if (n->kind != CK_RADICAL || copy->a->kind != CK_NUMBER || copy->a->value < 2) return copy;
-    if (copy->b->kind == CK_EXP) return ck_pair(CK_EXP, ck_pair(CK_DIV, copy->b->a, copy->a), NULL);
-    if (copy->b->kind == CK_NUMBER && copy->b->value > 1 && copy->b->value <= 1000000000000LL) return ck_integer_root(copy->a, copy->b->value);
-    if (copy->b->kind != CK_MUL && copy->b->kind != CK_DIV) return copy;
-    u = copy->b->a;
-    v = copy->b->b;
-    if (ck_constant_sign(u) != 1 && ck_constant_sign(v) != 1) return copy;
-    return ck_pair(copy->b->kind, ck_common_form(ck_pair(CK_RADICAL, copy->a, u)), ck_common_form(ck_pair(CK_RADICAL, copy->a, v)));
-}
-
 /* Ritorna n con ogni |u| sostituito da u o da -u, secondo il segno che u ha
  * su I. Se il segno cambia dentro I il certificato non è controllabile. */
 static const CkNode *ck_prim_resolve(const CkPrimEnd end[2], char x, const CkNode *n) {
@@ -167726,24 +168162,6 @@ static const CkNode *ck_prim_resolve(const CkPrimEnd end[2], char x, const CkNod
  * con esponente non intero, è positivo. Una radice è continua anche dove il
  * radicando vale zero: vicino a p, dentro la parte, è definita. Tutti questi
  * sono segni di numeri, letti dagli intervalli diadici. */
-
-/* n nel punto e, un numero scritto: la x diventa e, e il valore assoluto di
- * una costante diventa il numero o il suo opposto. */
-static const CkNode *ck_prim_at(const CkNode *n, char x, const CkNode *e) {
-    if (!n || n->kind == CK_NUMBER || ck_status != CK_ACCEPTED) return n;
-    if (n->kind == CK_LETTER) return n->name == x ? e : n;
-    CkNode *copy = ck_node(n->kind);
-    *copy = *n;
-    copy->a = ck_prim_at(n->a, x, e);
-    copy->b = ck_prim_at(n->b, x, e);
-    copy->c = ck_prim_at(n->c, x, e);
-    if (ck_status != CK_ACCEPTED || (n->kind != CK_ABS && n->kind != CK_LNABS)) return copy;
-    CkNum exact;
-    int sign = ck_ha_rational(copy->a, &exact) ? ck_num_sign(exact) : ck_constant_sign(copy->a);
-    if (sign == 2) { ck_unsupported("the sign of an absolute value at an endpoint is not certain"); return copy; }
-    const CkNode *size = sign < 0 ? ck_pair(CK_NEG, copy->a, NULL) : copy->a;
-    return n->kind == CK_ABS ? size : ck_pair(CK_LN, size, NULL);
-}
 
 /* 1 se n, regolare sulla parte, è continua fino all'estremo e. */
 static int ck_prim_continuous(const CkNode *n, char x, const CkNode *e) {
@@ -167978,15 +168396,6 @@ static void ck_prim_put_limit(CkPbText *out, const CkPrim *q, const CkPrimPart *
     ck_pb_put(out, "\nclaim %s", l->claim > 0 ? "plus" : l->claim < 0 ? "minus" : "value ");
     if (!l->claim) ck_tree_put(out, l->value);
     ck_pb_put(out, " true\nside %s %s %lld\nend\n", e->infinite ? "infinity" : k ? "left" : "right", l->word, l->goal);
-}
-
-/* L'albero del numero q, quando sta nei numeri scritti; NULL altrimenti. */
-static const CkNode *ck_num_tree(CkNum q) {
-    __int128 top = ck_num_top(q), bottom = ck_num_bottom(q);
-    if (ck_status != CK_ACCEPTED || top > LLONG_MAX || top < -LLONG_MAX || bottom > LLONG_MAX) return NULL;
-    const CkNode *n = ck_number_node((long long)(top < 0 ? -top : top));
-    if (bottom != 1) n = ck_pair(CK_DIV, n, ck_number_node((long long)bottom));
-    return top < 0 ? ck_pair(CK_NEG, n, NULL) : n;
 }
 
 /* La derivata di \Phi(u) è u' e^{-u^2/2}/\sqrt{2\pi} (87c), e lì \sqrt{2\pi} è

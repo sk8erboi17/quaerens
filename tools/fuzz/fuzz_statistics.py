@@ -1,4 +1,4 @@
-"""Medie, punti di massimo, minimi quadrati, limiti e leggi discrete: risposte del programma contro dieci oracoli.
+"""Medie, punti di massimo, minimi quadrati, limiti e leggi discrete: risposte del programma contro undici oracoli.
 
 Uso: python3 -I fuzz_statistics.py <eseguibile> <verificatore> <seme> <quanti> <cartella> [tipo]
 
@@ -6,12 +6,12 @@ Si generano <quanti> medie (means), altrettanti massimi (maxima), massimi di pi�
 variabili o senza una formula (joint), minimi quadrati (squares), minimi
 quadrati con più soluzioni (sets), minimi globali di una variabile (extrema),
 limiti (limits), richieste sotto leggi discrete (counts), medie di potenze con
-esponenti simbolici (powers) e limiti in legge e in probabilità (convergences);
-con un [tipo] solo quelle, e più tipi si possono eseguire insieme. Le leggi, i
-parametri e le funzioni si estraggono a caso da una grammatica (potenze,
-esponenziali, logaritmi, seni, valori assoluti, massimi, frazioni), e quasi
-nessuna media è un momento scritto in una tabella. Gli oracoli non chiamano il
-programma.
+esponenti simbolici (powers), limiti in legge e in probabilità (convergences) ed
+eventi periodici (periodic); con un [tipo] solo quelle, e più tipi si possono
+eseguire insieme. Le leggi, i parametri e le funzioni si estraggono a caso da
+una grammatica (potenze, esponenziali, logaritmi, seni, valori assoluti,
+massimi, frazioni), e quasi nessuna media è un momento scritto in una tabella.
+Gli oracoli non chiamano il programma.
 
   - Medie: si integra g(x) k(x) con la formula di quadratura a doppia
     esponenziale, su tratti di mezza decade verso i punti in cui g o k non è
@@ -63,6 +63,11 @@ programma.
     funzione nei momenti esatti; la varianza limite è la forma quadratica della
     matrice delle covarianze, esatta, nel gradiente per differenze finite; la
     legge di un estremo ha per tasso la densità in quel punto, diviso la derivata.
+  - Eventi periodici: la probabilità che un seno, un coseno, una tangente o una
+    loro combinazione stia da una parte di una soglia, o la media di un valore
+    assoluto o di un massimo. I punti in cui la condizione cambia si cercano su
+    una griglia fitta e poi per bisezione, e si sommano le differenze della
+    funzione di ripartizione; le medie si sommano sulla griglia.
 
 Righe stampate: BUG se la risposta è sbagliata o se il verificatore da solo
 accetta un certificato con la risposta o l'enunciato alterati; SUSPECT se
@@ -1627,6 +1632,134 @@ UNIFORM_ENDS = [("0", 0.0, "1", 1.0), ("0", 0.0, r"2\pi", 2 * pi), ("0", 0.0, r"
 RELATIONS = {"<": lambda u, v: u < v, ">": lambda u, v: u > v, r"\le ": lambda u, v: u <= v, r"\ge ": lambda u, v: u >= v}
 
 
+def bounded_law(rng):
+    """Una legge su un intervallo limitato: testo, estremi, ripartizione, densità."""
+    if rng.random() < 0.75:
+        p, low, q, high = rng.choice(UNIFORM_ENDS)
+        return rf"\operatorname{{Uniform}}({p},{q})", low, high, lambda x: (x - low) / (high - low), lambda x: 1 / (high - low)
+    k = rng.randint(2, 3)
+    if rng.random() < 0.5:
+        return rf"\operatorname{{Beta}}({k},1)", 0.0, 1.0, lambda x: x ** k, lambda x: k * x ** (k - 1)
+    return rf"\operatorname{{Beta}}(1,{k})", 0.0, 1.0, lambda x: 1 - (1 - x) ** k, lambda x: k * (1 - x) ** (k - 1)
+
+
+def wave(rng, low):
+    """Una funzione periodica di X: testo, funzione, e se è limitata."""
+    angles = [("X", lambda x: x)] * 4 + [("2X", lambda x: 2 * x), (r"\frac{X}{2}", lambda x: x / 2), (r"\pi X", lambda x: pi * x), (r"2\pi X", lambda x: 2 * pi * x),
+              ("X+1", lambda x: x + 1), ("1-X", lambda x: 1 - x), ("X^{2}", lambda x: x * x)]
+    if low >= 0:
+        angles.append((r"\sqrt{X}", sqrt))
+    if low > 0:
+        angles += [(r"\ln(X)", log), (r"\frac{\pi}{X}", lambda x: pi / x)]
+    v, f = rng.choice(angles)
+    a, b = rng.choice([-3, -2, -1, 1, 2, 3, 4]), rng.choice([-4, -2, -1, 1, 2, 3])
+    signed = lambda c: "" if c == 1 else "-" if c == -1 else str(c)
+    sine, cosine = lambda x: sin(f(x)), lambda x: cos(f(x))
+    return rng.choice([
+        (rf"\sin({v})", sine, True), (rf"\sin({v})", sine, True), (rf"\cos({v})", cosine, True), (rf"\cos({v})", cosine, True), (rf"{a}\sin({v})", lambda x: a * sine(x), True),
+        (rf"\tan({v})", lambda x: sine(x) / cosine(x), False), (rf"\cot({v})", lambda x: cosine(x) / sine(x), False), (rf"(\sin({v}))^{{2}}", lambda x: sine(x) ** 2, True),
+        (rf"(\cos({v}))^{{3}}", lambda x: cosine(x) ** 3, True), (rf"\left|\cos({v})\right|", lambda x: abs(cosine(x)), True),
+        (rf"\sin({v})\cos({v})", lambda x: sine(x) * cosine(x), True), (rf"\frac{{1}}{{\sin({v})}}", lambda x: 1 / sine(x), False),
+        (rf"{signed(a)}\sin({v}){'+' if b > 0 else '-'}{signed(abs(b))}\cos({v})", lambda x: a * sine(x) + b * cosine(x), True)])
+
+
+def periodic_value(problem):
+    """La probabilità, o la media, di un problema (legge, onda, soglia, forma)."""
+    (_, low, high, mass, density), (_, g, _), (_, k), form = problem
+    middles = [low + (high - low) * (i + 0.5) / GRID for i in range(GRID)]
+    def value(x):
+        try:
+            return g(x)
+        except ZeroDivisionError:
+            return inf
+    if form not in RELATIONS:
+        h = (lambda u: abs(u - k)) if form == "abs" else (lambda u: max(u, k))
+        return sum(h(value(x)) * density(x) for x in middles) * (high - low) / GRID
+    holds = lambda x: RELATIONS[form](value(x), k)
+    total, start, state = 0.0, low, holds(middles[0])
+    for x, y in zip(middles, middles[1:]):
+        if holds(y) == state:
+            continue
+        for _ in range(60):
+            z = (x + y) / 2
+            x, y = (z, y) if holds(z) == state else (x, z)
+        total += (mass(x) - mass(start)) * state
+        start, state = x, not state
+    return total + (1 - mass(start)) * state
+
+
+def periodic_request(problem):
+    """La richiesta di un problema, in LaTeX."""
+    (law_text, *_), (g, _, _), (k, _), form = problem
+    if form in RELATIONS:
+        return rf"\operatorname{{Prob}}_{{X\sim{law_text}}}({g}{form}{k})"
+    inside = rf"\left|{g}-({k})\right|" if form == "abs" else rf"\max({g},{k})"
+    return rf"\operatorname{{Mean}}_{{X\sim{law_text}}}({inside})"
+
+
+def periodic(engine, checker, seed, count, work):
+    """Genera gli eventi periodici, li confronta con la ripartizione e falsifica i certificati."""
+    rng = random.Random(1000003 * seed + 11)
+    problems = []
+    while len(problems) < count:
+        l = bounded_law(rng)
+        w = wave(rng, l[1])
+        form = rng.choice(list(RELATIONS) * 2 + ["abs", "max"])
+        if form in RELATIONS or w[2]:
+            problems.append((l, w, rng.choice(THRESHOLDS), form))
+    requests = [periodic_request(p) for p in problems]
+    lines, text = run_engine(engine, work, f"periodic_{seed}", requests)
+    bugs = solved = missed = 0
+    answers = {}
+    for i, (request, problem) in enumerate(zip(requests, problems), 1):
+        found = re.match(r"SOLVED (.*?): (.+)$", lines.get(i, ""))
+        if not found:
+            bugs += i not in lines
+            missed += 1
+            print(f"{'LIMIT ' + lines[i][:12] if i in lines else 'BUG no answer'} for {request}")
+            continue
+        solved += 1
+        given, wanted = answer_value(found.group(2)), periodic_value(problem)
+        answers[request] = given
+        if abs(given - wanted) > 1e-6 * (1 + abs(wanted)):
+            bugs += 1
+            print(f"BUG {request} = {found.group(2)}: {given}, but the oracle gives {wanted}")
+        if "certificate checked" not in found.group(1):
+            bugs += 1
+            print(f"BUG no certificate for {request}")
+
+    # I certificati falsificati: la risposta spostata, e un'altra soglia, un altro
+    # verso o un'altra legge nell'enunciato, quando l'oracolo dice che il numero cambia.
+    blocks = ["certificate expectation" + b for b in re.split(r"(?m)^certificate expectation", text)[1:]]
+    forged = [altered(b, "answer", lambda a: rf"{a}+\frac{{1}}{{1000}}") for b in blocks]
+    source_of = lambda b: bytes.fromhex(re.search(r"\nsource \d+ ([0-9a-f]+)", b).group(1)).decode()
+    by_request = dict(zip(requests, problems))
+    for b in blocks:
+        source = source_of(b).replace(r"\displaystyle ", "")
+        if source not in answers:
+            continue
+        l, w, k, form = by_request[source]
+        others = [(l, w, rng.choice(THRESHOLDS), form), (bounded_law(rng), w, k, form)]
+        if form in RELATIONS:
+            others.append((l, w, k, {"<": ">", ">": "<", r"\le ": r"\ge ", r"\ge ": r"\le "}[form]))
+        for other in others:
+            try:
+                changed = abs(periodic_value(other) - answers[source]) > 1e-4
+            except ValueError:   # la funzione non è definita su tutto il nuovo supporto
+                changed = True
+            if changed:
+                forged.append(altered(b, "source", lambda s: periodic_request(other)))
+    wrong = accepted_by(checker, work / f"forged_periodic_{seed}.cert", forged)
+    replayed = accepted_by(checker, work / f"replay_periodic_{seed}.cert", blocks)
+    bugs += len(wrong) + len(blocks) - len(replayed)
+    if len(replayed) < len(blocks):
+        print(f"BUG {len(blocks) - len(replayed)} certificates are not accepted by the checker alone")
+    for k in wrong:
+        print(f"BUG forged certificate accepted: {source_of(forged[k - 1])} = {answer_of(forged[k - 1])}")
+    print(f"seed {seed}: {count} periodic requests, {solved} solved, {bugs} BUG, {missed} LIMIT; "
+          f"replayed {len(replayed)}, forged {len(forged)}, accepted forgeries {len(wrong)}")
+
+
 def answer_of(block):
     """La risposta scritta in un certificato."""
     return bytes.fromhex(re.search(r"\nanswer \d+ ([0-9a-f]+)", block).group(1)).decode()
@@ -1778,7 +1911,7 @@ def main():
     work = Path(folder)
     work.mkdir(parents=True, exist_ok=True)
     kinds = {"means": expectations, "maxima": maxima, "joint": joints, "squares": squares, "sets": sets, "extrema": extrema, "limits": limits, "counts": counts,
-             "powers": powers, "convergences": convergences}
+             "powers": powers, "convergences": convergences, "periodic": periodic}
     for name in only or kinds:
         kinds[name](engine, checker, int(seed), int(count), work)
 

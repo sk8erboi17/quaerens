@@ -3893,6 +3893,29 @@ indicator of `u<v` as `(1+|v-u|/(v-u))/2` by itself, takes products for
 so the integral is certified only if `u=v` at finitely many points. Under a law
 with a density, equalities are refused.
 
+**Periodic events** (chapter 316h of `checker.c`). A comparison may contain a
+sine, a cosine, a tangent or a cotangent, and so may an absolute value, a `\max` or
+a `\min` inside a `Mean`:
+
+```latex
+\operatorname{Prob}_{X\sim\operatorname{Uniform}(0,1)}(\sin(X)<\frac{1}{2})        % \frac{\pi}{6}
+\operatorname{Prob}_{X\sim\operatorname{Uniform}(0,2\pi)}(\sin(X)+2\cos(X)>1)      % \frac{1}{4}+\frac{1}{2\pi}\arctan(\frac{3}{4})
+\operatorname{Prob}_{X\sim\operatorname{Uniform}(0,\pi)}(\tan(X)<1)                % \frac{3}{4}
+\operatorname{Mean}_{X\sim\operatorname{Uniform}(0,2\pi)}(\max(\sin(X),\cos(X)))  % \frac{\sqrt{2}}{\pi}
+```
+
+The support is cut where the comparison changes: at the solutions of `u=v`, which
+the engine finds by itself, and where a tangent or a quotient has no value. On each
+part the checker proves the sign from the inverse function: `\sin u > k` exactly
+when `u` lies between `\arcsin k + 2\pi m` and `\pi - \arcsin k + 2\pi m`, for a whole
+`m` read at one point of the part and then compared with both ends. A sum
+`a\sin v + b\cos v` with one angle `v` is written as a single cosine. The angle may
+be any function whose comparisons with a number the checker can invert, such as
+`2\pi X+1`, `X^2`, `\ln X` or `\frac{\pi}{X}`. Cuts are numbers written with `\pi`,
+`\arctan` and roots. There is no verdict when the comparison changes at infinitely
+many points, as for `\sin(X)>0` under a law on a half-line, when the sines have
+different angles, as in `\sin(2X)>\cos(X)`, or when a parameter moves the cuts.
+
 **Discrete laws** (chapter 323). Under `Bin(n,p)`, `NegBin(r,p)` (the failures
 before success number `r`) and `Poisson(t)` an event may also use `=` and `\ne`,
 and `<` differs from `\le`. The function of a `Mean` may contain absolute values,
@@ -3962,8 +3985,8 @@ an identity, a comparison between numbers with certified intervals, a false
 statement with letters by a point of the domain where it fails. A variance is
 `E[g^2]-E[g]^2`. Inequalities with letters are refuted by a point but not yet
 proved, and the statement stays without a verdict when an expectation may not
-exist for some of the values, when an infinite value enters a sum or a product, or when the inner law
-of a nested expectation depends on the outer observation.
+exist for some of the values, when an infinite value enters a sum or a product,
+or when the inner law of a nested expectation depends on the outer observation.
 
 The certificate (`certificate composition`, chapter 319 of `checker.c`) holds
 the statement, the answer, the certificate of every expectation in the order of

@@ -149916,6 +149916,22 @@ static Node *tails_replace(const Node *tree, int x, int side, int *known) {
     return (Node *)tree;
 }
 
+/* Il limite in un numero di una funzione elementare, per continuità: se gli
+ * intervalli calcolano tree nell'estremo end, lì è definita, ed è continua. Mette
+ * in *out il valore. Ritorna 0 se non lo calcolano. */
+static int improper_continuous(const Node *tree, int x, const EndText *end, EndText *out) {
+    Range value;
+    Node *at = end->infinite ? NULL : text_tree(end->text);
+    if (at) at = node_tidy(node_replace(exact_angles(tree, x, eval(at)), x, at));
+    int known = at && !failure && constant_value(at, x, &value) && node_latex(at, out->text, sizeof out->text);
+    failure = NULL;
+    if (!known) return 0;
+    out->infinite = 0;
+    out->side[0] = 0;
+    proof_add("By continuity the value there is $%s$.\n", out->text);
+    return 1;
+}
+
 /* 30k-3. Il limite della funzione scritta in function quando x tende
  * all'estremo end, da destra se side è +1 e da sinistra se è -1 (per un
  * estremo infinito side non conta), chiesto al capitolo 29: mette in *out
@@ -149933,19 +149949,11 @@ static ImproperResult improper_limit(const char *function, int x, const EndText 
     Node *tree = strstr(function, "\\Phi") ? text_tree(function) : NULL;
     if (tree && !failure && tails_present(tree, x)) {
         int known = 1;
-        Node *at = end->infinite ? NULL : text_tree(end->text);
-        tree = end->infinite ? tails_replace(tree, x, end->infinite, &known) : at ? node_tidy(node_replace(tree, x, at)) : NULL;
+        if (!end->infinite) return improper_continuous(tree, x, end, out) ? IMPROPER_FINITE : IMPROPER_UNKNOWN;
+        tree = tails_replace(tree, x, end->infinite, &known);
         int written = tree && known && !failure && node_latex(tree, plain, sizeof plain);
         failure = NULL;
         if (!written) return IMPROPER_UNKNOWN;
-        if (!end->infinite) {
-            Range value;
-            if (!constant_value(tree, x, &value) || snprintf(out->text, sizeof out->text, "%s", plain) >= (int)sizeof out->text) return IMPROPER_UNKNOWN;
-            out->infinite = 0;
-            out->side[0] = 0;
-            proof_add("By continuity the value there is $%s$.\n", plain);
-            return IMPROPER_FINITE;
-        }
         proof_add("Each $\\Phi(v)$ tends to $1$ where $v\\to+\\infty$ and to $0$ where $v\\to-\\infty$, so the limit is that of $%s$. ", plain);
         function = plain;
     }
@@ -149953,7 +149961,14 @@ static ImproperResult improper_limit(const char *function, int x, const EndText 
     if (!end_limit_question(function, x, end, side, question)) return IMPROPER_UNKNOWN;
     Verdict limit = ask_method(prove_limit, question, "The limit, computed with the expansions of chapter 29, is the one written here.", 1);
     proof_add("\n");
-    if (limit.outcome != SOLVED || !limit.detail) return IMPROPER_UNKNOWN;
+    if (limit.outcome != SOLVED || !limit.detail) {
+        /* Il capitolo 29 può non saper scrivere un valore, come \cos(\pi/6)/\pi. */
+        proof_cut(mark);
+        proof_add("%s", intro);
+        integral_reset();
+        tree = end->infinite ? NULL : text_tree(function);
+        return tree && !failure && improper_continuous(tree, x, end, out) ? IMPROPER_FINITE : IMPROPER_UNKNOWN;
+    }
     /* Il capitolo 29 rilegge l'enunciato di non esistenza prima di
      * consegnarlo. Propaghiamo solo un esito risolto, con la sua prova. */
     LimitStatement statement;
@@ -150866,6 +150881,15 @@ static Verdict prove_improper(const char *formula) {
         else if (result == IMPROPER_NEITHER) snprintf(answer, sizeof answer, "%s", IMPROPER_OPPOSITE);
         else if (result == IMPROPER_FINITE && with_F) {
             Node *back = rat_latex(exact, answer, sizeof answer) ? text_tree(answer) : NULL;
+
+            /* Un numero come \cos(\pi/8) i conti esatti non lo sanno riscrivere:
+             * resta la somma delle differenze dei limiti, così com'è. */
+            *answer = back ? *answer : 0;
+            for (int i = 0; i < improper_pieces && !back; i++) {
+                const EndText *above = flip ? &from[i] : &to[i], *below = flip ? &to[i] : &from[i];
+                if (!text_add(answer, sizeof answer, "%s\\left(%s\\right)-\\left(%s\\right)", i ? "+" : "", above->text, below->text)) { *answer = 0; break; }
+            }
+            if (!back && *answer) back = text_tree(answer);
             env_count = 0;
             Rat gap = back ? rat_add(exact, eval(back), 1) : rat_int(1);
             if (!back || failure || !poly_vanishes(gap.num)) {
@@ -308601,12 +308625,18 @@ static int prove_phase_families(const char *source, const Formula *f, Verdict *v
  * +infinito; se due pezzi valgono infiniti opposti, il tutto non ha un valore.
  *
  * I punti di divisione non si indovinano: sono le soluzioni di u = 0
- * nell'intervallo, che si chiedono a prove() come le chiederebbe un utente.
+ * nell'intervallo, che si chiedono a prove() come le chiederebbe un utente, e i
+ * punti in cui u non è definita, come \pi/2 per \tan x, dove può cambiare segno
+ * senza annullarsi. Un'equazione periodica può avere per risposta una famiglia,
+ * x = \pi/6 + 2k\pi: allora si prendono i valori di k che cadono nell'intervallo.
  * Se ne mancasse uno il risultato non passerebbe: il certificato
  * primitive-integral (capitolo 316 di checker.c) vuole che ogni u abbia un
  * segno costante su ogni parte, e rifà ogni derivata, ogni limite e la somma. */
 
-enum { SPLIT_POINTS = 14 };   /* gli estremi e i punti di divisione, insieme */
+enum {
+    SPLIT_POINTS = 40,   /* gli estremi e i punti di divisione, insieme */
+    SPLIT_TURNS = 48     /* di una famiglia si provano i k con |k| <= SPLIT_TURNS */
+};
 
 /* L'integrale di una funzione su un intervallo, trovato a pezzi. result dice
  * se è un numero (value), un infinito, o nessuno dei due; absolute è 1 se il
@@ -308637,6 +308667,45 @@ static int split_collect(const Node *tree, int x, const Node **list, int *count)
     return 1;
 }
 
+/* Mette in list[] le espressioni che si annullano dove tree non è definita: i
+ * divisori con la x, il coseno di una tangente e il seno di una cotangente. */
+static void split_poles(const Node *tree, int x, const Node **list, int *count) {
+    if (!tree || !node_has_variable(tree, x)) return;
+    split_poles(tree->a, x, list, count);
+    split_poles(tree->b, x, list, count);
+    split_poles(tree->c, x, list, count);
+    int turn = tree->kind == N_CALL && (tree->op == FN_TAN || tree->op == FN_COT);
+    if (*count == MAX_INNER || (!turn && (tree->kind != N_DIV || !node_has_variable(tree->b, x)))) return;
+    list[(*count)++] = turn ? node_call(tree->op == FN_TAN ? FN_COS : FN_SIN, tree->a, NULL) : tree->b;
+}
+
+/* Copia tree senza \arcsin e \arccos, che i limiti e l'algebra del verificatore
+ * non hanno: con \theta = \arcsin w, \tan(\theta/2) = \sin \theta/(1 + \cos
+ * \theta) dà \arcsin w = 2\arctan(w/(1 + \sqrt{1 - w^2})), e \arccos w = \pi/2
+ * - \arcsin w. */
+static Node *split_angles(const Node *tree) {
+    if (!tree) return NULL;
+    Node *copy = node_new(tree->kind, split_angles(tree->a), split_angles(tree->b)), *w = copy->a;
+    copy->value = tree->value;
+    copy->name = tree->name;
+    copy->op = tree->op;
+    copy->c = split_angles(tree->c);
+    if (tree->kind != N_CALL || (tree->op != FN_ARCSIN && tree->op != FN_ARCCOS)) return copy;
+    Node *root = node_call(FN_ROOT, node_new(N_SUB, node_num(1), node_new(N_POW, w, node_num(2))), node_num(2));
+    Node *angle = node_new(N_MUL, node_num(2), node_call(FN_ARCTAN, node_new(N_DIV, w, node_new(N_ADD, node_num(1), root)), NULL));
+    return tree->op == FN_ARCSIN ? angle : node_new(N_SUB, node_new(N_DIV, letter_node(VAR_PI), node_num(2)), angle);
+}
+
+/* Scrive in out il numero n, semplificato dai conti esatti se si sa scrivere. */
+static int split_written(Node *n, char *out, size_t size) {
+    Rat value = eval(n);
+    int written = !failure && rat_latex(value, out, size) && text_tree(out);
+    failure = syntax_error = NULL;
+    if (!written) written = node_latex(node_tidy(n), out, size) && !failure;
+    failure = NULL;
+    return written;
+}
+
 /* Aggiunge a split_point[] il punto scritto in text, al suo posto. Un punto
  * che c'è già non si ripete. Ritorna 0 se non sa ordinarlo. */
 static int split_insert(const char *text, size_t length, int x) {
@@ -308644,6 +308713,11 @@ static int split_insert(const char *text, size_t length, int x) {
     if (!length || length >= sizeof c.text) return 0;
     memcpy(c.text, text, length);
     integral_reset();
+    if (strstr(c.text, "\\arcsin") || strstr(c.text, "\\arccos")) {
+        const Node *point = text_tree(c.text);
+        Node *plain = point ? split_angles(point) : NULL;
+        if (!plain || !split_written(plain, c.text, sizeof c.text)) return 0;
+    }
     for (int i = 0; i + 1 < split_count; i++) {
         if (!end_between(&split_point[i], &c, &split_point[i + 1], x)) continue;
         if (split_count == SPLIT_POINTS) return 0;
@@ -308663,10 +308737,39 @@ static int split_insert(const char *text, size_t length, int x) {
     return 0;
 }
 
-/* Aggiunge a split_point[] i punti di un insieme finito di soluzioni scritto
- * da un risolutore: "x = c \lor x = d", "\{c, d\}", "\{c\} \cup \{d\}", o un
- * insieme vuoto. Ritorna 0 se la risposta ha un'altra forma. */
-static int split_read(const char *answer, int x) {
+/* Aggiunge a split_point[] il punto scritto in text. Se family è 1 il testo
+ * contiene la lettera k, un intero, e si aggiungono i punti dei k che cadono
+ * nell'intervallo; gli altri k, o quelli in cui il punto non è definito, si
+ * saltano. Ritorna 0 se non sa ordinare un punto solo, o se nessun k va bene. */
+static int split_put(const char *text, size_t length, int x, int family) {
+    char member[ANSWER_BYTES], point[ANSWER_BYTES];
+    int found = 0;
+    if (!family) return split_insert(text, length, x);
+    if (length >= sizeof member) return 0;
+    snprintf(member, sizeof member, "%.*s", (int)length, text);
+    for (int k = -SPLIT_TURNS; k <= SPLIT_TURNS; k++) {
+        integral_reset();
+        Node *tree = text_tree(member);
+        if (!tree) return 0;
+        found |= split_written(node_replace(tree, 'k', node_num(k)), point, sizeof point) && split_insert(point, strlen(point), x);
+    }
+    return found;
+}
+
+/* Aggiunge a split_point[] i punti di un insieme di soluzioni scritto da un
+ * risolutore: "x = c \lor x = d", "\{c, d\}", "\{c\} \cup \{d\}", un insieme
+ * vuoto, o, se family è 1, una famiglia "x = c + 2k\pi \lor x = d + 2k\pi", anche
+ * tra parentesi dopo le condizioni della domanda. Ritorna 0 se la risposta ha
+ * un'altra forma. */
+static int split_read(const char *answer, int x, int family) {
+    static char inner[ANSWER_BYTES];
+    const char *last = NULL;
+    for (const char *s = strstr(answer, "\\land \\left("); s; s = strstr(s + 1, "\\land \\left(")) last = s + 12;
+    size_t length = last ? strlen(last) : 0;
+    if (family && length > 7 && length < sizeof inner && !strcmp(last + length - 7, "\\right)")) {
+        snprintf(inner, sizeof inner, "%.*s", (int)length - 7, last);
+        answer = inner;
+    }
     static const char *const empty[] = {"\\nexists", "\\varnothing", "\\emptyset"};
     const char *p = answer;
     for (size_t i = 0; i < sizeof empty / sizeof *empty; i++)
@@ -308693,7 +308796,7 @@ static int split_read(const char *answer, int x) {
             }
             const char *stop = p;
             while (stop > start && isspace((unsigned char)stop[-1])) stop--;
-            if (!split_insert(start, (size_t)(stop - start), x)) return 0;
+            if (!split_put(start, (size_t)(stop - start), x, family) && !family) return 0;
             more = set && *p == ',';
             if (more) p++;
         }
@@ -308708,15 +308811,16 @@ static int split_read(const char *answer, int x) {
     }
 }
 
-/* Chiede a prove() dove si annulla u, scritto in LaTeX, tra i due estremi, e
- * aggiunge i punti. Grafici e spiegazioni sono dell'enunciato principale. */
-static int split_zeros(const char *u, int x) {
+/* Chiede a prove() dove si annulla u, scritto in LaTeX, tra i due estremi se
+ * inside è 1 e su tutta la retta altrimenti, e aggiunge i punti. Grafici e
+ * spiegazioni sono dell'enunciato principale. */
+static int split_question(const char *u, int x, int inside) {
     static char question[MAX_FORMULA], answer[ANSWER_BYTES];
     const EndText *low = &split_point[0], *high = &split_point[split_count - 1];
     question[0] = 0;
     if (!text_add(question, sizeof question, "\\{%c \\in \\mathbb{R} \\mid ", x) ||
-        (!low->infinite && !text_add(question, sizeof question, "%s < %c \\land ", low->text, x)) ||
-        (!high->infinite && !text_add(question, sizeof question, "%c < %s \\land ", x, high->text)) ||
+        (inside && !low->infinite && !text_add(question, sizeof question, "%s < %c \\land ", low->text, x)) ||
+        (inside && !high->infinite && !text_add(question, sizeof question, "%c < %s \\land ", x, high->text)) ||
         !text_add(question, sizeof question, "%s = 0\\}", u)) { failure = NULL; return 0; }
     int figures = figures_wanted, explain = explanations_wanted;
     figures_wanted = explanations_wanted = 0;
@@ -308725,7 +308829,20 @@ static int split_zeros(const char *u, int x) {
     explanations_wanted = explain;
     if (v.outcome != SOLVED || !v.detail || strlen(v.detail) >= sizeof answer) return 0;
     snprintf(answer, sizeof answer, "%s", v.detail);
-    return split_read(answer, x);
+
+    /* Una famiglia su una semiretta ha infiniti punti: le parti non bastano. */
+    int family = v.note && (strstr(v.note, "k integer") || strstr(v.note, "k nonnegative integer"));
+    return !(family && (x == 'k' || low->infinite || high->infinite)) && split_read(answer, x, family);
+}
+
+/* Aggiunge i punti dell'intervallo in cui si annulla u. Se la risposta con gli
+ * estremi non si legge (\sin x = 2\cos x tra 0 e 3 dà un numero senza nome), la
+ * domanda senza estremi può dare una famiglia, x = \arctan 2 + k\pi. Solo una
+ * funzione periodica ne ha una. */
+static int split_zeros(const char *u, int x) {
+    if (split_question(u, x, 1)) return 1;
+    int periodic = strstr(u, "\\sin") || strstr(u, "\\cos") || strstr(u, "\\tan") || strstr(u, "\\cot");
+    return periodic && split_question(u, x, 0);
 }
 
 /* Copia tree con ogni |u| sostituito da u o da -u, secondo il segno che u ha
@@ -308786,10 +308903,10 @@ static int split_take(SplitIntegral *out, const char *certificate, int first) {
  * riempie out, oppure il motivo per cui non sa farlo. Svuota l'arena e la
  * dimostrazione. */
 static const char *split_integral(const char *f_text, int x, const EndText *low, const EndText *high, int by_sign, SplitIntegral *out) {
-    static char u_text[MAX_INNER][ANSWER_BYTES], g_text[ANSWER_BYTES], request[MAX_FORMULA], sum[MAX_FORMULA];
+    static char u_text[MAX_INNER][ANSWER_BYTES], pole_text[MAX_INNER][ANSWER_BYTES], g_text[ANSWER_BYTES], request[MAX_FORMULA], sum[MAX_FORMULA];
     static ImproperResult found[SPLIT_POINTS];
-    const Node *inner[MAX_INNER];
-    int count = 0;
+    const Node *inner[MAX_INNER], *pole[MAX_INNER];
+    int count = 0, poles = 0;
     dt_cut(&out->parts, 0);
     dt_cut(&out->proof, 0);
     out->parts.broken = out->proof.broken = 0;
@@ -308804,10 +308921,17 @@ static const char *split_integral(const char *f_text, int x, const EndText *low,
     Node *f = text_tree(f_text);
     if (f) f = qa_semantic_real(f, x);
     if (!f || failure || !split_collect(f, x, inner, &count)) return "the absolute values of the integrand cannot be separated";
-    for (int i = 0; i < count; i++)
+    for (int i = 0; i < count; i++) {
         if (!node_latex(inner[i], u_text[i], sizeof u_text[i])) return "the argument of an absolute value is too long to be written";
+        split_poles(inner[i], x, pole, &poles);
+    }
+    for (int i = 0; i < poles; i++)
+        if (!node_latex(pole[i], pole_text[i], sizeof pole_text[i])) return "a divisor in an absolute value is too long to be written";
     for (int i = 0; i < count; i++)
         if (!split_zeros(u_text[i], x)) return "cannot find where the argument of an absolute value changes sign";
+
+    /* Se un polo non si trova lo dirà il segno, che lì attorno non è costante. */
+    for (int i = 0; i < poles; i++) split_zeros(pole_text[i], x);
     if (by_sign && !split_zeros(f_text, x)) return "cannot find where the integrand changes sign";
 
     /* Un pezzo alla volta. */
@@ -308848,6 +308972,12 @@ static const char *split_integral(const char *f_text, int x, const EndText *low,
         Node *total = text_tree(sum), *back = NULL;
         Rat exact = total ? eval(total) : rat_int(0);
         if (total && !failure && rat_latex(exact, out->value, sizeof out->value)) back = text_tree(out->value);
+        if (total && !failure && !back && strlen(sum) < sizeof out->value) {
+            /* La somma dei valori dei pezzi, se i conti esatti non la
+             * riscrivono. */
+            snprintf(out->value, sizeof out->value, "%s", sum);
+            back = text_tree(out->value);
+        }
         Rat gap = back ? rat_add(exact, eval(back), 1) : rat_int(1);
         if (!back || failure || !poly_vanishes(gap.num)) { failure = NULL; return "the sum of the parts cannot be written"; }
     }
