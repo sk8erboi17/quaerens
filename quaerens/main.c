@@ -1374,6 +1374,9 @@
  *  563. Funzioni convesse: la ricerca di uguaglianze e di derivate seconde.
  *  564. Funzioni non convesse: la ricerca di due punti e di un peso.
  *  565. Funzioni e insiemi convessi: il certificato e la spiegazione.
+ *  566. Problemi di minimo: le condizioni di ottimo.
+ *  567. Problemi di minimo: la ricerca del punto e dei moltiplicatori.
+ *  568. Problemi di minimo: cammini, insiemi vuoti, uguaglianze nascoste.
  *  418. La stimabilità come problema di analisi: un bersaglio è un polinomio?
  *  312. Controimmagini di semirette e separazione razionale.
  *  277. Il ponte dagli insiemi di soluzioni certificati ai "per ogni" e agli
@@ -325244,8 +325247,12 @@ static Verdict prove_measures(const char *formula) {
  * certificato. Le regole non si provano a caso: si applicano tutte, e solo dove
  * manca un segno o una curvatura parte una ricerca.
  *
+ * Lo stesso enunciato può parlare di un problema (560d di checker.c): il punto di
+ * minimo di f in S, il valore del minimo, l'estremo inferiore. Di questi si
+ * occupano i capitoli 566-568, che usano le curvature trovate qui.
+ *
  * Il significato delle classi, le forme ammesse e la giustificazione delle
- * regole sono nei capitoli 560-565 di checker.c. Qui le stesse regole sono
+ * regole sono nei capitoli 560-566 di checker.c. Qui le stesse regole sono
  * scritte un'altra volta, sugli alberi del motore: il verificatore non si fida
  * di questo capitolo, e questo capitolo sa in anticipo che cosa gli basterà.
  *
@@ -325262,7 +325269,7 @@ static Verdict prove_measures(const char *formula) {
 
 enum {
     CVX_SLOTS = 24, CVX_NAMES = 40, CVX_CONDITIONS = 96, CVX_EQUALS = 256, CVX_CLAIMS = 16, CVX_GOALS = 32, CVX_GUARDS = 12, CVX_WIDE = 8,
-    CVX_FACTORS = 24, CVX_TEXT = 48, CVX_TRIED = 1024, CVX_OPAQUE = 64, CVX_BASES = 24, CVX_SAMPLES = 48, CVX_GROUPS = 6, CVX_PLAIN = 5, CVX_VALUES = 30, CVX_KNOWN = 12,
+    CVX_FACTORS = 24, CVX_TEXT = 48, CVX_TRIED = 1024, CVX_OPAQUE = 64, CVX_BASES = 24, CVX_SAMPLES = 48, CVX_GROUPS = 6, CVX_PLAIN = 5, CVX_VALUES = 30, CVX_KNOWN = 12, CVX_FORCES = 6,
     CVX_GIVEN = -1,          /* l'ordine delle ipotesi sui parametri */
     CVX_BELOW = 1, CVX_NONE = 2, CVX_ABOVE = 4, CVX_ANY = 7, /* i segni possibili: negativo, zero, positivo */
     CVX_LEAST = CVX_ABOVE | CVX_NONE, CVX_MOST = CVX_BELOW | CVX_NONE, CVX_APART = CVX_BELOW | CVX_ABOVE
@@ -325321,8 +325328,12 @@ typedef struct { int bits; unsigned long long strict[2]; } CvxShape;
  * una derivata seconda non nulla, o NULL. */
 typedef struct { Node *node, *same, *at; int rule, order, fixed, signs; CvxShape shape; } CvxEqual;
 
-/* Un'appartenenza dell'enunciato, dal testo text. */
-typedef struct { const char *text; int negated; } CvxClaim;
+/* Un'affermazione dell'enunciato, dal testo text: l'appartenenza a una classe,
+ * oppure (560d di checker.c) che un punto è di minimo, che è il solo, quanto vale
+ * il minimo o l'estremo inferiore. Per un problema problem è dove comincia \min,
+ * o simili. */
+typedef enum { CVX_CURVED, CVX_MEMBER, CVX_POINT, CVX_LEAST_VALUE, CVX_INFIMUM } CvxClaimKind;
+typedef struct { const char *text, *problem; CvxClaimKind kind; } CvxClaim;
 
 /* Un obiettivo: dalle condizioni guard, con weak come in CvxCondition, segue
  * l'appartenenza claim, o la sua negazione se negated è 1. */
@@ -325332,20 +325343,35 @@ typedef struct { int guards, claim, negated, weak[CVX_GUARDS]; Node *guard[CVX_G
  * uno stesso group hanno gli stessi parametri. */
 typedef struct { Frac exact[128]; double value[128]; int group; } CvxPoint;
 
+/* Un'uguaglianza nascosta (566g): node = 0 in S, dai moltiplicatori weight, uno per
+ * condizione o NULL. È la condizione di ordine order, e per provarla bastano i
+ * primi after fatti. */
+typedef struct { Node *node, *weight[CVX_CONDITIONS]; int order, after; } CvxForce;
+
+typedef struct CvxPlan CvxPlan;
+
 /* Il lavoro su un enunciato. text è il testo, senza \left e \right. used[c] è 1
  * se la lettera c compare nel testo o è già stata scelta. Con falsify i
  * parametri valgono value[], scelti quando si incontrano: attempt è il numero
  * della scelta. order è l'ordine fino al quale si usano le
- * condizioni, searching è 1 se un segno o una curvatura che manca si cerca.
+ * condizioni, searching è 1 se un segno o una curvatura che manca si cerca,
+ * collapsing se si sta semplificando un'espressione (563f).
  * rewriting è 1 mentre si prova una riscrittura con un fattore, che non ne apre
  * altre. within sono gli indici di somma dell'espressione di cui si cerca il
  * segno. tried[] sono le ricerche già fatte (node è l'impronta di cvx_print()),
+ * Di un problema f è la funzione da rendere minima, kind che cosa si afferma,
+ * target il punto dichiarato, lettera per lettera, bound il valore dichiarato,
+ * infinite -1 o 1 se è infinito; hidden sono le lettere ausiliarie, ognuna con
+ * l'espressione che sostituisce, time la lettera di un cammino, force le
+ * uguaglianze nascoste e plan la prova che si costruisce (566). scene[] sono valori
+ * dei parametri che rispettano le ipotesi, uno per gruppo di punti.
  * opaque[] le parti che l'algebra tratta come lettere, base[] le somme viste
  * sotto una frazione, un logaritmo o una potenza, sample[] i punti del dominio dove si provano i segni. why è il
  * motivo per cui l'enunciato non si legge, miss quello per cui non si prova. */
 typedef struct {
     const char *text;
-    int falsify, attempt, order, searching, slots, scopes, names, givens, values, conditions, equals, claims, goals, indexes, class, tries, opaques, bases, samples, rewriting;
+    int falsify, attempt, order, searching, collapsing, slots, scopes, names, givens, values, conditions, equals, claims, goals, indexes, class, tries, opaques, bases, samples, scenes, rewriting, infinite, hiddens, forces, time;
+    CvxClaimKind kind;
     char used[128];
     long long work;
     unsigned long long within;
@@ -325362,8 +325388,11 @@ typedef struct {
     struct { unsigned long long node; int order, what; } tried[CVX_TRIED];
     Node *opaque[CVX_OPAQUE];
     struct { Node *node; Poly poly; } base[CVX_BASES];
-    CvxPoint sample[CVX_SAMPLES];
-    Node *f;
+    CvxPoint sample[CVX_SAMPLES], scene[CVX_GROUPS];
+    struct { int letter; Node *node; } hidden[CVX_SLOTS];
+    CvxForce force[CVX_FORCES];
+    CvxPlan *plan;
+    Node *f, *bound, *target[128];
     const char *why, *miss;
 } Cvx;
 
@@ -325378,18 +325407,36 @@ static const struct { const char *name, *word; int bit, strict; } cvx_classes[] 
 };
 enum { CVX_SETS = 8, CVX_CLASSES };
 
-/* 1 se l'enunciato è di questo capitolo: nomina una delle classi, applicata a
- * un insieme. */
+/* 1 se l'enunciato è di questo capitolo: dice che qualcosa sta, o non sta, in una
+ * delle classi. Senza \in o \notin davanti \operatorname{Convex}(Y) è il predicato della topologia
+ * su un insieme Y qualsiasi, e resta ai suoi capitoli. */
 static int cvx_ours(const char *text) {
     for (int k = 0; k < CVX_CLASSES; k++) {
         size_t n = strlen(cvx_classes[k].name);
         for (const char *at = text; (at = strstr(at, cvx_classes[k].name)); at += n) {
-            const char *next = at + n + strspn(at + n, " ");
+            const char *next = at + n + strspn(at + n, " "), *last = at;
+            while (last > text && last[-1] == ' ') last--;
             if (!strncmp(next, "\\left", 5)) next += 5;
-            if (*next == '(') return 1;
+            if (*next == '(' && ((last - text >= 3 && !strncmp(last - 3, "\\in", 3)) || (last - text >= 6 && !strncmp(last - 6, "\\notin", 6)))) return 1;
         }
     }
     return 0;
+}
+
+/* L'operatore di un problema scritto in *at: 0 argmin, 1 min, 2 inf, 3 argmax,
+ * 4 max, 5 sup, o -1. */
+static int cvx_operator(const char **at) {
+    static const char *const names[] = {"\\operatorname{argmin}", "\\min", "\\inf", "\\operatorname{argmax}", "\\max", "\\sup"};
+    for (int k = 0; k < (int)(sizeof names / sizeof *names); k++) {
+        const char *next = *at + strspn(*at, " \t\r\n");
+        size_t n = strlen(names[k]);
+        if (strncmp(next, names[k], n) || isalpha((unsigned char)next[n])) continue;
+        for (next += n; *next == ' ';) next++;
+        if (*next != '_') return -1;
+        *at = next + 1;
+        return k;
+    }
+    return -1;
 }
 
 /* Annota perché l'enunciato non si legge; vale il primo motivo. */
@@ -325736,30 +325783,65 @@ static const char *cvx_stop(const char *at, int term, int inside) {
 static Node *cvx_expression(Cvx *s, const char **at);
 static void cvx_rewrite(Cvx *s, const char *at, const char *to, CvxOut *out);
 
+/* 1 se l'enunciato parla di un problema: contiene \min_{x \in S}(f), o simili,
+ * seguito da un segno di uguale o preceduto da \in. */
+static int cvx_problem(const char *text) {
+    for (const char *at = text; *at; at++) {
+        const char *next = at, *set;
+        if (*at != '\\' || cvx_operator(&next) < 0) continue;
+        next += strspn(next, " ");
+        if (*next != '{' || !(set = cvx_match(next)) || !cvx_has(next + 1, set - 1, "\\in")) continue;
+        next = set + strspn(set, " ");
+        if (!strncmp(next, "\\left", 5)) next += 5;
+        if (*next != '(' || !(next = cvx_match(next))) continue;
+        while (at > text && isspace((unsigned char)at[-1])) at--;
+        if (cvx_at(next, "=") || (at - text >= 3 && !strncmp(at - 3, "\\in", 3)) || (at - text >= 6 && !strncmp(at - 6, "\\notin", 6))) return 1;
+        at = set;
+    }
+    return 0;
+}
+
+/* L'estremo superiore di una somma: tra graffe, o un simbolo solo. */
+static Node *cvx_upper(Cvx *s, const char **at) {
+    char one[CVX_TEXT];
+    if (cvx_take(at, "{")) {
+        Node *high = cvx_expression(s, at);
+        return cvx_take(at, "}") ? high : NULL;
+    }
+    const char *from = *at + strspn(*at, " "), *read = one;
+    char word[CVX_TEXT];
+    *at = from;
+    if (isdigit((unsigned char)*from)) (*at)++;
+    else if (!cvx_word(at, word)) return NULL;
+    snprintf(one, sizeof one, "%.*s", (int)(*at - from), from);
+    return cvx_expression(s, &read);
+}
+
+/* La lettera dell'indice base, che va da low a high, o 0. La prima volta registra
+ * le sue due condizioni; dopo l'intervallo deve essere lo stesso. */
+static int cvx_index(Cvx *s, const char *base, Node *low, Node *high) {
+    int before = s->names, letter = cvx_letter(s, base, -1, 0);
+    CvxName *name = NULL;
+    for (int k = 0; k < s->names; k++) if (s->name[k].letter == letter) name = &s->name[k];
+    if (!letter || !name) return 0;
+    if (s->names > before) {
+        name->low = low;
+        name->high = high;
+        cvx_assume(s, cvx_gap(letter_node(letter), low), 1, CVX_GIVEN);
+        cvx_assume(s, cvx_gap(high, letter_node(letter)), 1, CVX_GIVEN);
+    } else if (!node_equal(name->low, low) || !node_equal(name->high, high)) { cvx_refuse(s, "an index has two different ranges"); return 0; }
+    return letter;
+}
+
 /* 560a. Riscrive \sum_{i=a}^{b} F o \prod_{i=a}^{b} F, da *at in poi;
  * inside dice se si è dentro un valore assoluto. */
 static void cvx_rewrite_big(Cvx *s, const char **at, CvxOut *out, int product, int inside) {
     CvxIndex *index = &s->index[s->indexes];
-    char number[CVX_TEXT];
     if (s->indexes == (int)(sizeof s->index / sizeof *s->index)) { cvx_refuse(s, "too many nested sums"); return; }
     if (!cvx_take(at, "_") || !cvx_take(at, "{") || !cvx_word(at, index->name) || !cvx_take(at, "=")) { cvx_refuse(s, "the index of a sum cannot be read"); return; }
     Node *low = cvx_expression(s, at), *high = NULL;
     if (!low || !cvx_take(at, "}") || !cvx_take(at, "^")) { cvx_refuse(s, "the index of a sum cannot be read"); return; }
-    if (cvx_take(at, "{")) {
-        high = cvx_expression(s, at);
-        if (!cvx_take(at, "}")) high = NULL;
-    } else {
-        /* Un estremo senza graffe è un simbolo solo. */
-        const char *from = *at + strspn(*at, " ");
-        char one[CVX_TEXT];
-        *at = from;
-        if (isdigit((unsigned char)*from)) (*at)++;
-        else if (!cvx_word(at, one)) (*at)++;
-        snprintf(number, sizeof number, "%.*s", (int)(*at - from), from);
-        const char *read = number;
-        high = cvx_expression(s, &read);
-    }
-    if (!high || s->why) { cvx_refuse(s, "the index of a sum cannot be read"); return; }
+    if (!(high = cvx_upper(s, at)) || s->why) { cvx_refuse(s, "the index of a sum cannot be read"); return; }
     if (cvx_slot(s, index->name) >= 0) { cvx_refuse(s, "the index of a sum is also a variable"); return; }
     for (int k = 0; k < s->indexes; k++) if (!strcmp(s->index[k].name, index->name)) { cvx_refuse(s, "two nested sums share an index"); return; }
     const char *body = *at, *end = cvx_stop(body, 1, inside);
@@ -325780,16 +325862,8 @@ static void cvx_rewrite_big(Cvx *s, const char **at, CvxOut *out, int product, i
         cvx_puts(out, ")");
         return;
     }
-    int before = s->names, letter = cvx_letter(s, index->name, -1, 0);
+    int letter = cvx_index(s, index->name, low, high);
     if (!letter) return;
-    CvxName *name = NULL;
-    for (int k = 0; k < s->names; k++) if (s->name[k].letter == letter) name = &s->name[k];
-    if (s->names > before) {
-        name->low = low;
-        name->high = high;
-        cvx_assume(s, cvx_gap(letter_node(letter), low), 1, CVX_GIVEN);
-        cvx_assume(s, cvx_gap(high, letter_node(letter)), 1, CVX_GIVEN);
-    } else if (!node_equal(name->low, low) || !node_equal(name->high, high)) { cvx_refuse(s, "an index has two different ranges"); return; }
     char bound[2][MAX_FORMULA];
     if (!node_latex(low, bound[0], sizeof bound[0]) || !node_latex(high, bound[1], sizeof bound[1])) { cvx_refuse(s, "the index of a sum cannot be read"); return; }
     snprintf(index->text, sizeof index->text, "%c", letter);
@@ -325902,6 +325976,17 @@ static void cvx_rewrite(Cvx *s, const char *at, const char *to, CvxOut *out) {
     }
 }
 
+/* n senza i massimi e i minimi di un termine solo, \max(v, v) con lo stesso nodo,
+ * che il lettore delle liste mette intorno a ogni termine. */
+static Node *cvx_unwrap(Node *n) {
+    if (!n) return NULL;
+    if (n->kind == N_CALL && (n->op == FN_MIN || n->op == FN_MAX) && n->a == n->b) return cvx_unwrap(n->a);
+    n->a = cvx_unwrap(n->a);
+    n->b = cvx_unwrap(n->b);
+    n->c = cvx_unwrap(n->c);
+    return n;
+}
+
 /* Legge l'espressione che comincia in *at e porta *at alla sua fine. */
 static Node *cvx_expression(Cvx *s, const char **at) {
     const char *end = cvx_stop(*at, 0, 0);
@@ -325911,6 +325996,7 @@ static Node *cvx_expression(Cvx *s, const char **at) {
     cvx_rewrite(s, *at, end, out);
     if (!s->why && !out->full) n = text_tree(out->text);
     free(out);
+    n = failure || syntax_error ? NULL : cvx_unwrap(n);
     failure = syntax_error = NULL;
     *at = end;
     return n ? n : cvx_refuse(s, "an expression of a statement about convexity cannot be read");
@@ -326115,16 +326201,49 @@ static int cvx_class(const char **at) {
     return -1;
 }
 
-/* Una formula elementare: \lnot F, (F), un'appartenenza, una catena di
- * confronti. */
+/* 1 se in at comincia un connettivo. */
+static int cvx_connective(const char *at) {
+    static const char *const word[] = {"\\lor", "\\vee", "\\land", "\\wedge", "\\implies", "\\Rightarrow", "\\iff", "\\Leftrightarrow"};
+    for (size_t k = 0; k < sizeof word / sizeof *word; k++) if (cvx_at(at, word[k])) return 1;
+    return 0;
+}
+
+/* 560d di checker.c. Se da start comincia un'affermazione su un problema, la passa
+ * e la registra: finisce al primo connettivo fuori da ogni parentesi, o alla
+ * parentesi che la contiene. Ritorna il suo nodo, o NULL lasciando il punto
+ * dov'era. */
+static const CvxFormula *cvx_about(Cvx *s, const char **at, const char *start) {
+    const char *end = start, *problem = NULL;
+    int depth = 0, negated = 0;
+    for (; *end; end++) {
+        if (!depth && *end == '\\' && cvx_connective(end)) break;
+        if (!depth && !problem && *end == '\\' && (cvx_at(end, "\\in") || (negated = cvx_at(end, "\\notin")))) problem = end + (negated ? 6 : 3);
+        if (*end == '\\' && end[1] != '{' && end[1] != '}') { end++; continue; }
+        if (*end == '\\') end++;
+        if (strchr("([{", *end)) depth++;
+        else if (strchr(")]}", *end) && --depth < 0) break;
+    }
+    const char *from = problem ? problem : start, *after = from;
+    int op = cvx_operator(&after);
+    if (op < 0 || (problem && op % 3)) return NULL;
+    if (s->claims == CVX_CLAIMS) { cvx_refuse(s, "a statement has too many claims about problems"); return NULL; }
+    s->claim[s->claims] = (CvxClaim){start, from, problem ? CVX_MEMBER : (CvxClaimKind)(CVX_POINT + op % 3)};
+    *at = end;
+    const CvxFormula *n = cvx_node(s, (CvxFormula){.op = CVX_CLAIM, .claim = s->claims++});
+    return negated && n ? cvx_node(s, (CvxFormula){.op = CVX_NOT, .left = n}) : n;
+}
+
+/* Una formula elementare: \lnot F, (F), un'appartenenza, un'affermazione su un
+ * problema, una catena di confronti. */
 static const CvxFormula *cvx_literal(Cvx *s, const char **at, int depth) {
-    static const char *const connective[] = {"\\lor", "\\vee", "\\land", "\\wedge", "\\implies", "\\Rightarrow", "\\iff", "\\Leftrightarrow"};
     if (depth > 32) { cvx_refuse(s, "a formula is nested too deeply"); return NULL; }
     if (cvx_take(at, "\\lnot") || cvx_take(at, "\\neg")) {
         const CvxFormula *a = cvx_literal(s, at, depth + 1);
         return a ? cvx_node(s, (CvxFormula){.op = CVX_NOT, .left = a}) : NULL;
     }
     *at += strspn(*at, " \t\r\n");
+    const CvxFormula *about = cvx_about(s, at, *at);
+    if (about || s->why) return about;
     const char *start = *at, *close = *start == '(' || !strncmp(start, "\\{", 2) ? cvx_match(start) : NULL, *after = close;
     if (close) {
         /* Un'appartenenza a una classe: si passa oltre il suo dominio. */
@@ -326134,7 +326253,7 @@ static const CvxFormula *cvx_literal(Cvx *s, const char **at, int depth) {
             const char *end = *after == '(' ? cvx_match(after) : NULL;
             if (!end || s->claims == CVX_CLAIMS) { cvx_refuse(s, "a class of functions needs its domain, and a statement has few of them"); return NULL; }
             *at = end;
-            s->claim[s->claims] = (CvxClaim){start, negated};
+            s->claim[s->claims] = (CvxClaim){.text = start};
             const CvxFormula *n = cvx_node(s, (CvxFormula){.op = CVX_CLAIM, .claim = s->claims++});
             return negated && n ? cvx_node(s, (CvxFormula){.op = CVX_NOT, .left = n}) : n;
         }
@@ -326142,9 +326261,7 @@ static const CvxFormula *cvx_literal(Cvx *s, const char **at, int depth) {
         /* Una parentesi seguita da un connettivo, o da niente, raccoglie una
          * formula; seguita da altro comincia un'espressione. */
         after = close + strspn(close, " \t\r\n");
-        int group = !*after || strchr(")]", *after) || !strncmp(after, "\\}", 2);
-        for (size_t k = 0; k < sizeof connective / sizeof *connective; k++) group |= cvx_at(after, connective[k]);
-        if (*start == '(' && group) {
+        if (*start == '(' && (!*after || strchr(")]", *after) || !strncmp(after, "\\}", 2) || cvx_connective(after))) {
             (*at)++;
             const CvxFormula *a = cvx_joined(s, at, 0, depth + 1);
             return a && cvx_take(at, ")") ? a : NULL;
@@ -326267,13 +326384,117 @@ static void cvx_statement(Cvx *s) {
 }
 
 static int cvx_identity(Cvx *s, Node *a, Node *b);
+static int cvx_fixed(const Cvx *s, Node *n);
 
-/* 560b. Legge l'appartenenza che comincia in at: le variabili, il dominio, la
- * classe e la funzione, che resta NULL per un insieme. */
-static void cvx_open(Cvx *s, const char *at) {
-    int list[CVX_SLOTS], count = 0, order = 0;
-    const char *start = at;
+/* 560d di checker.c. Registra il valore p della lettera nel testo letter nel punto
+ * dichiarato. */
+static void cvx_aim(Cvx *s, const char *letter, Node *p) {
+    if (!p || s->why) return;
+    if (!cvx_fixed(s, p)) cvx_refuse(s, "the point of a problem uses the variables of the problem");
+    else s->target[(int)letter[0]] = p;
+}
+
+/* 560d di checker.c. Legge il vettore dichiarato per la variabile slot: (p, q, r),
+ * oppure (p_{i})_{i=1}^{n}, dove l'indice è lo stesso che ha nella funzione. */
+static void cvx_aim_vector(Cvx *s, const char **at, int slot) {
+    const CvxSlot v = s->slot[slot];
+    CvxIndex *index = &s->index[s->indexes];
+    char full[2 * CVX_TEXT], text[CVX_TEXT];
+    *at += strspn(*at, " \t\r\n");
+    const char *open = *at, *close = *open == '(' ? cvx_match(open) : NULL, *next = close, *after = NULL;
+    int letter = 0, count = v.wide ? v.wide : 1, good = 1;
+    if (!close || s->indexes == (int)(sizeof s->index / sizeof *s->index)) { cvx_refuse(s, "the point of a problem cannot be read"); return; }
+    if (cvx_take(&next, "_")) {
+        Node *low = NULL, *high = NULL;
+        if (!cvx_take(&next, "{") || !cvx_word(&next, index->name) || !cvx_take(&next, "=") || !(low = cvx_expression(s, &next)) || !cvx_take(&next, "}") || !cvx_take(&next, "^") ||
+            !(high = cvx_upper(s, &next)) || low->kind != N_NUM || low->value != 1 || !node_equal(high, v.size) || cvx_slot(s, index->name) >= 0) { cvx_refuse(s, "the point of a problem has another dimension"); return; }
+        after = next;
+        if (!v.wide && !(letter = cvx_index(s, index->name, low, high))) return;
+    } else if (!v.wide) { cvx_refuse(s, "the point of a problem has another dimension"); return; }
+    next = open + 1;
+    for (int k = 1; k <= count && good && !s->why; k++) {
+        if (after) {
+            next = open + 1;
+            index->letter = letter;
+            index->number = k;
+            if (letter) snprintf(index->text, sizeof index->text, "%c", letter);
+            else snprintf(index->text, sizeof index->text, "%d", k);
+            s->indexes++;
+        }
+        Node *p = cvx_expression(s, &next);
+        if (after) s->indexes--;
+        good = p && cvx_take(&next, after || k == count ? ")" : ",");
+        if (letter) snprintf(full, sizeof full, "%s_{%s}", v.name, index->name);
+        else snprintf(full, sizeof full, "%s_{%d}", v.name, k);
+        if (strlen(full) >= CVX_TEXT) good = 0;
+        if (good && cvx_atom(s, full, slot, letter, text)) cvx_aim(s, text, p);
+    }
+    if (!good || next != close) cvx_refuse(s, "the point of a problem cannot be read");
+    *at = after ? after : next;
+}
+
+/* 560d di checker.c. Legge il punto dichiarato per le variabili list. */
+static void cvx_aim_point(Cvx *s, const char **at, const int *list, int count) {
+    char text[CVX_TEXT];
+    int good = count == 1 || cvx_take(at, "(");
+    for (int k = 0; k < count && good && !s->why; k++) {
+        const CvxSlot *v = &s->slot[list[k]];
+        if (k) good = cvx_take(at, ",");
+        if (v->size) cvx_aim_vector(s, at, list[k]);
+        else if (cvx_atom(s, v->name, list[k], 0, text)) cvx_aim(s, text, cvx_expression(s, at));
+    }
+    if (!good || (count > 1 && !cvx_take(at, ")"))) cvx_refuse(s, "the point of a problem cannot be read");
+}
+
+/* 560d di checker.c. Legge il problema dell'affermazione claim: le variabili, le
+ * condizioni, la funzione, e il punto o il valore dichiarato. Un massimo di f è un
+ * minimo di -f. */
+static void cvx_open_problem(Cvx *s, const CvxClaim *claim) {
+    const char *at = claim->problem;
+    int list[CVX_SLOTS], count = 0, order = 0, largest = cvx_operator(&at) >= 3;
+    const CvxSet *set = NULL;
     s->f = NULL;
+    if (cvx_take(&at, "{") && (count = cvx_pattern(s, &at, list, 0)) && cvx_take(&at, "\\in")) set = cvx_set(s, &at);
+    if (!set || !cvx_take(&at, "}")) { cvx_refuse(s, "a problem is written \\min_{x \\in S}(f)"); return; }
+    cvx_apply(s, set, list, count, &order);
+    if (s->why) return;
+    s->f = cvx_take(&at, "(") ? cvx_expression(s, &at) : NULL;
+    if (!s->f || !cvx_take(&at, ")")) { cvx_refuse(s, "the function of a problem cannot be read"); return; }
+    if (largest) s->f = cvx_pair(CVX_NEG, s->f, NULL);
+    if (claim->kind == CVX_MEMBER) {
+        at = claim->text;
+        cvx_aim_point(s, &at, list, count);
+        if (!cvx_take(&at, "\\in") && !cvx_take(&at, "\\notin")) cvx_refuse(s, "the point of a problem cannot be read");
+        return;
+    }
+    if (!cvx_take(&at, "=")) { cvx_refuse(s, "a problem has no value after it"); return; }
+    if (claim->kind == CVX_POINT) cvx_aim_point(s, &at, list, count);
+    else {
+        const char *before = at;
+        int below = cvx_take(&at, "-");
+        if (!below) (void)cvx_take(&at, "+");
+        if (cvx_take(&at, "\\infty")) {
+            if (claim->kind != CVX_INFIMUM) { cvx_refuse(s, "a least value is a number: with \\infty write \\inf or \\sup"); return; }
+            s->infinite = (below ? -1 : 1) * (largest ? -1 : 1);
+        } else {
+            at = before;
+            s->bound = cvx_expression(s, &at);
+            if (s->bound && !cvx_fixed(s, s->bound)) cvx_refuse(s, "the value of a problem uses the variables of the problem");
+            if (s->bound && largest) s->bound = cvx_fold(CVX_SUB, node_num(0), s->bound);
+        }
+    }
+    at += strspn(at, " \t\r\n");
+    if (*at && !strchr(")]", *at) && !cvx_connective(at)) cvx_refuse(s, "something follows the value of a problem");
+}
+
+/* 560b. Legge l'affermazione claim: di un'appartenenza le variabili, il dominio, la
+ * classe e la funzione, che resta NULL per un insieme. */
+static void cvx_open(Cvx *s, const CvxClaim *claim) {
+    int list[CVX_SLOTS], count = 0, order = 0;
+    const char *at = claim->text, *start = at;
+    s->f = NULL;
+    s->kind = claim->kind;
+    if (claim->kind != CVX_CURVED) { cvx_open_problem(s, claim); return; }
     if (*at == '(') {
         at++;
         if (!(count = cvx_pattern(s, &at, list, 0)) || !cvx_take(&at, "\\mapsto")) { cvx_refuse(s, "a function of a class is written ((x,y) \\mapsto f)"); return; }
@@ -326322,8 +326543,10 @@ static void cvx_open(Cvx *s, const char *at) {
  *   561a. e^{\sum c_j m_j} = \prod (e^{m_j})^{c_j} e b^{k + \sum c_j m_j} =
  *         b^k \prod (b^{m_j})^{c_j}, con i monomi m_j senza coefficiente: così e^{2x}
  *         ed e^{x} sono potenze della stessa lettera, e x^{p-1} è x^{p} / x;
+ *         \ln e^{u} è u, ed e^{c \ln u} è u^{c};
  *   561b. la base di una potenza non intera, se non è una lettera, è una lettera
- *         U: di U^{3/2} resta U^{1/2}, e la parte intera si sviluppa;
+ *         U: di U^{3/2} resta U^{1/2}, e la parte intera si sviluppa. Anche un
+ *         numero è una base: \sqrt{2} \sqrt{2} = 2;
  *   561c. la derivata di una di queste lettere è quella della funzione per cui
  *         sta: (e^{m})' = e^{m} m', (\ln u)' = u'/u, U' = u'.
  *
@@ -326332,10 +326555,16 @@ static void cvx_open(Cvx *s, const char *at) {
 
 enum { CVX_FIRST_OPAQUE = 1000, CVX_WHOLE = 16, CVX_BLOCK = 6 };
 
+/* 1 se a e b sono due somme, o due prodotti, sugli stessi indici e con i termini
+ * uguali per l'algebra. */
+static int cvx_alike(Cvx *s, Node *a, Node *b) {
+    return a->kind == N_BIGOP && b->kind == N_BIGOP && a->op == b->op && a->name == b->name && node_equal(a->a, b->a) && node_equal(a->b, b->b) && cvx_identity(s, a->c, b->c);
+}
+
 /* La lettera che nei conti sta per n. */
 static Rat cvx_opaque(Cvx *s, Node *n) {
     int k = 0;
-    while (k < s->opaques && !node_equal(s->opaque[k], n)) k++;
+    while (k < s->opaques && !node_equal(s->opaque[k], n) && !cvx_alike(s, s->opaque[k], n)) k++;
     if (k == s->opaques) {
         if (k == CVX_OPAQUE) { fail("too many functions in a statement about convexity"); return rat_int(0); }
         s->opaque[s->opaques++] = n;
@@ -326346,11 +326575,14 @@ static Rat cvx_opaque(Cvx *s, Node *n) {
 /* Ciò per cui sta l'atomo, o NULL se è una lettera dell'enunciato. */
 static Node *cvx_behind(const Cvx *s, int atom) { return atoms[atom].id < CVX_FIRST_OPAQUE ? NULL : s->opaque[atoms[atom].id - CVX_FIRST_OPAQUE]; }
 
-/* 1 se n è la base di una potenza non intera (561b): una somma, un prodotto. */
-static int cvx_is_base(const Node *n) { return n && (n->kind == N_NEG || n->kind == N_ADD || n->kind == N_SUB || n->kind == N_MUL || n->kind == N_DIV); }
+/* 1 se n è la base di una potenza non intera (561b): un numero, una somma, un
+ * prodotto. */
+static int cvx_is_base(const Node *n) { return n && (n->kind == N_NUM || n->kind == N_NEG || n->kind == N_ADD || n->kind == N_SUB || n->kind == N_MUL || n->kind == N_DIV); }
 
 static Rat cvx_rat(Cvx *s, Node *n);
 static Node *cvx_poly_tree(const Cvx *s, Poly p);
+static Rat cvx_clear(Cvx *s, Rat r);
+static Rat cvx_tidy(Cvx *s, Rat r);
 
 /* r^{e}, con e intero piccolo. */
 static Rat cvx_whole(Rat r, long long e) {
@@ -326365,6 +326597,26 @@ static Rat cvx_whole(Rat r, long long e) {
     return out;
 }
 
+/* 561b. q^{e}, con q > 0: un fattore p^{k e} per ogni primo p^{k} di q, così
+ * \sqrt{8} e 2 \sqrt{2} si scrivono uguali. Un fattore senza primi piccoli resta
+ * intero. */
+static Rat cvx_prime_power(Cvx *s, Frac q, Frac e) {
+    Rat out = rat_int(1);
+    for (int side = 0; side < 2 && !frac_is_big(q); side++) {
+        long long left = side ? frac_den(q) : frac_num(q);
+        for (long long p = 2; left > 1 && !failure; p++) {
+            int times = 0;
+            if (p > 1000 || p * p > left) p = left;
+            while (left % p == 0) { left /= p; times++; }
+            if (!times) continue;
+            Rat letter = cvx_opaque(s, node_num(p));
+            if (failure) return out;
+            out = rat_mul(out, (Rat){poly_term((Term){.coef = num_int(1), .mono = mono_pow(&letter.num.term[0].mono, frac_mul(frac_int(side ? -times : times), e))}), poly_const(num_int(1))});
+        }
+    }
+    return out;
+}
+
 /* 561a. base^{e}; con base NULL la base è e. */
 static Rat cvx_rat_power(Cvx *s, Node *base, Rat e) {
     Rat out = rat_int(1), b = base ? cvx_rat(s, base) : rat_int(1);
@@ -326374,6 +326626,9 @@ static Rat cvx_rat_power(Cvx *s, Node *base, Rat e) {
         Term t = e.num.term[k];
         Frac c = frac_div(t.coef.re, below.re);
         if (t.mono.count) {
+            Node *log = !base && t.mono.count == 1 && frac_same(t.mono.factor[0].exp, frac_int(1)) ? cvx_behind(s, t.mono.factor[0].atom) : NULL;
+            if (log && cvx_kind(log) == CVX_LN) { out = rat_mul(out, cvx_rat_power(s, log->a, rat_frac(c))); continue; }
+
             /* La lettera b^{m}. */
             Node *m = cvx_poly_tree(s, poly_term((Term){.coef = num_int(1), .mono = t.mono}));
             Rat letter = cvx_opaque(s, base ? cvx_pair(CVX_POW, base, m) : cvx_pair(CVX_EXP, m, NULL));
@@ -326392,6 +326647,26 @@ static Rat cvx_rat_power(Cvx *s, Node *base, Rat e) {
         if (whole) out = rat_mul(out, cvx_whole(b, whole));
         if (failure || frac_is_zero(part)) continue;
 
+        if (poly_is_constant(b.num) && poly_is_constant(b.den) && b.num.count) {
+            Frac number = frac_div(b.num.term[0].coef.re, b.den.term[0].coef.re);
+            if (frac_sign(number) > 0 && !frac_is_big(number)) { out = rat_mul(out, cvx_prime_power(s, number, part)); continue; }
+        }
+
+        /* Di un polinomio si porta fuori il fattore numerico, e il resto si scrive
+         * sempre allo stesso modo: \sqrt{4 + 4u} è 2 \sqrt{1 + u}. */
+        Rat plain = cvx_clear(s, b);
+        if (!failure && poly_is_constant(plain.den) && plain.num.count) {
+            Frac below = plain.den.term[0].coef.re, content = frac_int(0);
+            for (int j = 0; j < plain.num.count; j++) content = frac_gcd(content, plain.num.term[j].coef.re);
+            Poly rest = poly_mul(plain.num, poly_const(num_frac(frac_div(frac_int(frac_sign(below)), content))));
+            content = frac_div(content, frac_sign(below) < 0 ? frac_neg(below) : below);
+            if (!frac_is_big(content)) {
+                out = rat_mul(out, cvx_prime_power(s, content, part));
+                b = (Rat){rest, poly_const(num_int(1))};
+                base = cvx_poly_tree(s, rest);
+            }
+        }
+
         /* La parte frazionaria: di una lettera sola si moltiplica l'esponente,
          * altrimenti la base diventa una lettera (561b). */
         Rat letter = b;
@@ -326402,8 +326677,6 @@ static Rat cvx_rat_power(Cvx *s, Node *base, Rat e) {
     }
     return out;
 }
-
-static Rat cvx_clear(Cvx *s, Rat r);
 
 /* Ricorda la somma n tra le basi: i suoi multipli si semplificano e si
  * raccolgono (561d). */
@@ -326437,7 +326710,16 @@ static Rat cvx_rat(Cvx *s, Node *n) {
         if (cvx_exponent(n->b, &e)) return cvx_whole(cvx_rat(s, n->a), e);
         return cvx_rat_power(s, n->a, cvx_rat(s, n->b));
     case CVX_EXP: return cvx_rat_power(s, NULL, n->kind == N_POW ? cvx_rat(s, n->b) : rat_int(1));
-    case CVX_LN: cvx_note(s, n->a); return cvx_opaque(s, n);
+    case CVX_LN:
+        if (n->a->kind == N_NUM && n->a->value == 1) return rat_int(0);
+        if (cvx_kind(n->a) == CVX_EXP) return n->a->kind == N_POW ? cvx_rat(s, n->a->b) : rat_int(1);
+        cvx_note(s, n->a);
+        if (cvx_kind(n->a) == CVX_DIV) {
+            /* \ln(v / v) = 0. */
+            Rat r = cvx_tidy(s, cvx_rat(s, n->a));
+            if (!failure && poly_equal(r.num, r.den)) return rat_int(0);
+        }
+        return cvx_opaque(s, n);
     case CVX_RADICAL:
         cvx_note(s, n->a);
         if (n->b->value % 2 == 0 || !(cvx_sign(s, n->a) & CVX_BELOW)) return cvx_rat_power(s, n->a, rat_frac(frac_make(1, n->b->value)));
@@ -326494,7 +326776,6 @@ static Rat cvx_clear(Cvx *s, Rat r) {
 static Rat cvx_fraction(Cvx *s, Node *n) { return cvx_clear(s, cvx_rat(s, n)); }
 
 static Rat cvx_slope(Cvx *s, Rat r, int x);
-static Rat cvx_tidy(Cvx *s, Rat r);
 
 /* 561c. La derivata dell'atomo rispetto alla lettera x. */
 static Rat cvx_atom_slope(Cvx *s, int atom, int x) {
@@ -326573,18 +326854,24 @@ static Node *cvx_power_tree(const Cvx *s, int atom, Frac e) {
 }
 
 /* L'albero di un monomio, senza il segno del coefficiente: le potenze negative
- * stanno sotto. */
+ * stanno sotto, e gli esponenziali diventano uno solo. */
 static Node *cvx_term_tree(const Cvx *s, Term t) {
     Frac c = frac_sign(t.coef.re) < 0 ? frac_neg(t.coef.re) : t.coef.re;
     if (frac_is_big(c)) { fail("a number in a statement about convexity is too large"); return node_num(1); }
-    Node *part[2] = {NULL, NULL};
+    Node *part[2] = {NULL, NULL}, *exponent = NULL;
     if (frac_num(c) != 1) part[0] = node_num(frac_num(c));
     if (frac_den(c) != 1) part[1] = node_num(frac_den(c));
     for (int f = 0; f < t.mono.count; f++) {
         int down = frac_sign(t.mono.factor[f].exp) < 0;
         Node *next = cvx_power_tree(s, t.mono.factor[f].atom, down ? frac_neg(t.mono.factor[f].exp) : t.mono.factor[f].exp);
+        if (cvx_kind(next) == CVX_EXP) {
+            Node *power = next->kind == N_POW ? next->b : node_num(1);
+            exponent = exponent ? cvx_pair(down ? CVX_SUB : CVX_ADD, exponent, power) : down ? cvx_pair(CVX_NEG, power, NULL) : power;
+            continue;
+        }
         part[down] = part[down] ? cvx_pair(CVX_MUL, part[down], next) : next;
     }
+    if (exponent) part[0] = cvx_fold(CVX_MUL, part[0] ? part[0] : node_num(1), cvx_pair(CVX_EXP, exponent, NULL));
     if (!part[0]) part[0] = node_num(1);
     return part[1] ? cvx_pair(CVX_DIV, part[0], part[1]) : part[0];
 }
@@ -326672,15 +326959,6 @@ static Rat cvx_tidy(Cvx *s, Rat r) {
     if (both.count) r = (Rat){cvx_lower(r.num, &both), cvx_lower(r.den, &both)};
     for (int k = 0; k < s->bases; k++) for (Poly p, q; cvx_divide(r.den, s->base[k].poly, &q) && cvx_divide(r.num, s->base[k].poly, &p);) r = (Rat){p, q};
     return r;
-}
-
-/* 1 se a e b sono la stessa funzione. */
-static int cvx_identity(Cvx *s, Node *a, Node *b) {
-    if (node_equal(a, b)) return 1;
-    Rat gap = cvx_clear(s, rat_add(cvx_rat(s, a), cvx_rat(s, b), 1));
-    int same = !failure && !gap.num.count;
-    failure = NULL;
-    return same;
 }
 
 /* Un valore che non c'è: diverso da sé stesso, e così dà falso ogni confronto. */
@@ -326855,6 +327133,24 @@ static unsigned long long cvx_indexes(const Cvx *s, const Node *n) {
 /* 1 se la somma, o il prodotto, n ha almeno un termine. */
 static int cvx_filled(Cvx *s, Node *n) { return !(cvx_sign(s, cvx_gap(n->b, n->a)) & CVX_BELOW); }
 
+/* 561f di checker.c. \max(p, q) - v = \max(p - v, q - v), e gli altri casi: la somma, o la
+ * differenza, n riscritta; NULL se nessuno dei due addendi è un massimo, un minimo
+ * o un valore assoluto. */
+static Node *cvx_cornered(Node *n) {
+    for (int side = 0; side < 2; side++) {
+        Node *corner = side ? n->b : n->a, *part[2];
+        CvxKind kind = cvx_kind(corner);
+        if (kind != CVX_ABS && kind != CVX_MAX && kind != CVX_MIN) continue;
+        for (int k = 0; k < 2; k++) {
+            Node *p = !k ? corner->a : kind == CVX_ABS ? cvx_pair(CVX_NEG, corner->a, NULL) : corner->b;
+            part[k] = side ? cvx_pair(cvx_kind(n), n->a, p) : cvx_pair(cvx_kind(n), p, n->b);
+        }
+        int greatest = kind != CVX_MIN, under = side && cvx_kind(n) == CVX_SUB;
+        return cvx_pair(greatest != under ? CVX_MAX : CVX_MIN, part[0], part[1]);
+    }
+    return NULL;
+}
+
 /* 561b. I segni di n ricavati dalle sue parti. */
 static int cvx_parts(Cvx *s, Node *n) {
     long long power;
@@ -326862,10 +327158,25 @@ static int cvx_parts(Cvx *s, Node *n) {
     case CVX_NUMBER: return n->value < 0 ? CVX_BELOW : n->value ? CVX_ABOVE : CVX_NONE;
     case CVX_PI: case CVX_EXP: return CVX_ABOVE;
     case CVX_NEG: return cvx_minus(cvx_sign(s, n->a));
-    case CVX_ADD: return cvx_plus(cvx_sign(s, n->a), cvx_sign(s, n->b));
+    case CVX_ADD:
+        if ((cvx_kind(n->a) == CVX_NEG && node_equal(n->a->a, n->b)) || (cvx_kind(n->b) == CVX_NEG && node_equal(n->b->a, n->a))) return CVX_NONE;
+        return cvx_plus(cvx_sign(s, n->a), cvx_sign(s, n->b));
     case CVX_SUB:
-        /* e^{u} - 1 ha il segno di u. */
+        if (node_equal(n->a, n->b)) return CVX_NONE;
+
+        /* e^{u} - 1 ha il segno di u, e 1 - e^{u} quello opposto. */
         if (cvx_kind(n->a) == CVX_EXP && cvx_kind(n->b) == CVX_NUMBER && n->b->value == 1) return cvx_sign(s, cvx_exp_of(n->a));
+        if (cvx_kind(n->b) == CVX_EXP && cvx_kind(n->a) == CVX_NUMBER && n->a->value == 1) return cvx_minus(cvx_sign(s, cvx_exp_of(n->b)));
+
+        /* 561e di checker.c. LE TANGENTI: \ln u <= u - 1 ed e^{u} >= u + 1. */
+        if (cvx_kind(n->a) == CVX_ADD && cvx_kind(n->b) == CVX_LN && node_equal(n->a->b, n->b->a)) {
+            int least = cvx_sign(s, cvx_fold(CVX_ADD, n->a->a, node_num(1)));
+            if (!(least & CVX_BELOW)) return least | CVX_ABOVE;
+        }
+        if (cvx_kind(n->a) == CVX_EXP && cvx_kind(n->b) == CVX_ADD && node_equal(n->b->b, cvx_exp_of(n->a))) {
+            int least = cvx_sign(s, cvx_fold(CVX_SUB, node_num(1), n->b->a));
+            if (!(least & CVX_BELOW)) return least | CVX_ABOVE;
+        }
         return cvx_plus(cvx_sign(s, n->a), cvx_minus(cvx_sign(s, n->b)));
     case CVX_MUL: {
         int a = cvx_sign(s, n->a);
@@ -326905,15 +327216,20 @@ static int cvx_sign(Cvx *s, Node *n) {
     CvxMark mark = cvx_mark(s);
     int facts = s->equals;
     signs = cvx_parts(s, n);
+    Node *corner = (cvx_kind(n) == CVX_ADD || cvx_kind(n) == CVX_SUB) && signs & CVX_BELOW && signs & CVX_ABOVE ? cvx_cornered(n) : NULL;
+    if (corner) signs &= cvx_sign(s, corner);
     for (int k = 0; k < s->conditions; k++) {
         const CvxCondition *c = &s->condition[k];
         if (c->order > s->order) continue;
         int known = c->weak == 2 ? CVX_NONE : c->weak ? CVX_ABOVE | CVX_NONE : CVX_ABOVE;
         if (node_equal(n, c->form)) signs &= known;
         else if (cvx_kind(n) == CVX_SUB && cvx_kind(c->form) == CVX_SUB && node_equal(n->a, c->form->b) && node_equal(n->b, c->form->a)) signs &= cvx_minus(known);
+        else if (cvx_kind(c->form) == CVX_NEG && node_equal(n, c->form->a)) signs &= cvx_minus(known);
     }
+    /* Il confronto con un fatto semplifica le due espressioni, e per farlo chiede
+     * dei segni: lì il confronto è solo tra alberi, o non si finirebbe. */
     for (int k = 0; k < s->equals; k++)
-        if (s->equal[k].order <= s->order && (node_equal(n, s->equal[k].node) || (fixed && s->equal[k].fixed && !(cvx_indexes(s, s->equal[k].node) & ~cvx_indexes(s, n)) && cvx_identity(s, n, s->equal[k].node)))) signs &= s->equal[k].signs;
+        if (s->equal[k].order <= s->order && (node_equal(n, s->equal[k].node) || (fixed && !s->collapsing && s->equal[k].fixed && !(cvx_indexes(s, s->equal[k].node) & ~cvx_indexes(s, n)) && cvx_identity(s, n, s->equal[k].node)))) signs &= s->equal[k].signs;
     if (s->searching && signs & (signs - 1)) {
         int count = s->equals;
         cvx_seek_sign(s, n, signs);
@@ -327318,6 +327634,210 @@ static CvxShape cvx_shape(Cvx *s, Node *n) {
     if (s->equals == facts) cvx_back(s, mark);
     return out;
 }
+/* 563f di checker.c. LE SOMME. Un addendo di una somma: il prodotto di una parte
+ * free, senza l'indice, e di una parte bound, NULL se vale 1. */
+typedef struct { Node *free, *bound; } CvxTerm;
+enum { CVX_TERMS = 24 };
+
+/* I fattori di n, ognuno in part con il segno che lo rende positivo, e con sign -1
+ * se sta al denominatore: *minus cambia per ogni segno tolto. Due fattori uguali
+ * da parti opposte si tolgono. Ritorna quanti sono, o -1 se il segno di un fattore
+ * non è certo. */
+static int cvx_factors(Cvx *s, Node *n, int sign, Node **part, int *signs, int count, int *minus) {
+    if (cvx_kind(n) == CVX_NEG) { *minus = !*minus; return cvx_factors(s, n->a, sign, part, signs, count, minus); }
+    if (cvx_kind(n) == CVX_MUL || cvx_kind(n) == CVX_DIV) {
+        count = cvx_factors(s, n->a, sign, part, signs, count, minus);
+        return count < 0 ? -1 : cvx_factors(s, n->b, cvx_kind(n) == CVX_DIV ? -sign : sign, part, signs, count, minus);
+    }
+    if (count == CVX_TERMS) return -1;
+    if (cvx_only(s, n, CVX_BELOW)) {
+        n = cvx_fold(CVX_SUB, node_num(0), n);
+        *minus = !*minus;
+    } else if (!cvx_only(s, n, CVX_ABOVE)) return -1;
+    for (int k = 0; k < count; k++) if (signs[k] == -sign && node_equal(part[k], n)) {
+        part[k] = part[--count];
+        signs[k] = signs[count];
+        return count;
+    }
+    part[count] = n;
+    signs[count] = sign;
+    return count + 1;
+}
+
+/* 563f. Scrive n come somma di addendi, rispetto agli indici di index, a partire
+ * dal posto count di out. e^{u + v} = e^{u} e^{v}, e \ln(u v) = \ln u + \ln v dove u e v sono
+ * positivi. Ritorna quanti addendi ci sono, o -1 se sono troppi. */
+static int cvx_expand(Cvx *s, Node *n, unsigned long long index, CvxTerm *out, int count) {
+    CvxKind kind = cvx_kind(n);
+    Node *one = node_num(1);
+    long long power;
+    if (count < 0 || count == CVX_TERMS || failure || !cvx_spend(s)) return -1;
+    if (!(cvx_indexes(s, n) & index)) { out[count] = (CvxTerm){n, NULL}; return count + 1; }
+    if (kind == CVX_ADD || kind == CVX_SUB || kind == CVX_NEG) {
+        int first = kind == CVX_NEG ? count : cvx_expand(s, n->a, index, out, count), last = cvx_expand(s, kind == CVX_NEG ? n->a : n->b, index, out, first);
+        for (int k = first; k < last && kind != CVX_ADD; k++) out[k].free = cvx_fold(CVX_SUB, node_num(0), out[k].free);
+        return last;
+    }
+    int whole = kind == CVX_POW && cvx_exponent(n->b, &power), square = whole && power > 1 && power < 5;
+    if (whole && power == 1) return cvx_expand(s, n->a, index, out, count);
+    if (kind == CVX_MUL || square) {
+        CvxTerm a[CVX_TERMS], b[CVX_TERMS];
+        Node *rest = !square ? n->b : power == 2 ? n->a : cvx_fold(CVX_POW, n->a, node_num(power - 1));
+        int left = cvx_expand(s, n->a, index, a, 0), right = cvx_expand(s, rest, index, b, 0);
+        if (left < 0 || right < 0 || count + left * right > CVX_TERMS) return -1;
+        for (int i = 0; i < left; i++) for (int j = 0; j < right; j++)
+            out[count++] = (CvxTerm){cvx_fold(CVX_MUL, a[i].free, b[j].free), !a[i].bound ? b[j].bound : b[j].bound ? cvx_pair(CVX_MUL, a[i].bound, b[j].bound) : a[i].bound};
+        return count;
+    }
+    if (kind == CVX_DIV) {
+        Node *b = n->b;
+        if (cvx_kind(b) == CVX_MUL) return cvx_expand(s, cvx_pair(CVX_DIV, cvx_pair(CVX_DIV, n->a, b->a), b->b), index, out, count);
+        int last = cvx_expand(s, n->a, index, out, count), loose = !(cvx_indexes(s, b) & index);
+        for (int k = count; k < last; k++) {
+            if (loose) out[k].free = cvx_fold(CVX_DIV, out[k].free, b);
+            else out[k].bound = cvx_pair(CVX_DIV, out[k].bound ? out[k].bound : one, b);
+        }
+        return last;
+    }
+    if (kind == CVX_EXP) {
+        CvxTerm a[CVX_TERMS];
+        Node *loose = NULL, *tied = NULL;
+        int parts = cvx_expand(s, cvx_exp_of(n), index, a, 0);
+        for (int k = 0; k < parts; k++) {
+            Node *term = a[k].bound ? cvx_fold(CVX_MUL, a[k].free, a[k].bound) : a[k].free, **side = a[k].bound ? &tied : &loose;
+            *side = *side ? cvx_fold(CVX_ADD, *side, term) : term;
+        }
+        if (loose) { out[count] = (CvxTerm){cvx_pair(CVX_EXP, loose, NULL), tied ? cvx_pair(CVX_EXP, tied, NULL) : NULL}; return count + 1; }
+    }
+    if (kind == CVX_LN) {
+        Node *part[CVX_TERMS];
+        int signs[CVX_TERMS], minus = 0, factors = cvx_factors(s, n->a, 1, part, signs, 0, &minus);
+        if (factors >= 0 && !minus && count + factors <= CVX_TERMS) {
+            for (int k = 0; k < factors; k++) {
+                Node *log = cvx_pair(CVX_LN, part[k], NULL), *unit = signs[k] < 0 ? cvx_pair(CVX_NEG, one, NULL) : one;
+                out[count++] = cvx_indexes(s, part[k]) & index ? (CvxTerm){unit, log} : (CvxTerm){cvx_fold(CVX_MUL, unit, log), NULL};
+            }
+            return count;
+        }
+    }
+    out[count] = (CvxTerm){one, n};
+    return count + 1;
+}
+
+/* 563f. n con l'indice to al posto di from, anche nelle componenti: \sum_j a_{j} è
+ * \sum_i a_{i}. NULL se manca una componente con il nuovo indice, o se il nuovo
+ * indice compare già: legato, prenderebbe un altro significato. */
+static Node *cvx_renamed(Cvx *s, Node *n, int from, int to) {
+    if (!n || failure || !cvx_spend(s)) return NULL;
+    if (cvx_kind(n) == CVX_LETTER) {
+        const CvxName *old = NULL;
+        for (int k = 0; k < s->names; k++) if (s->name[k].letter == n->name) old = &s->name[k];
+        if (n->name == to || (old && old->index == to)) return NULL;
+        if (n->name == from) return letter_node(to);
+        if (!old || old->index != from) return n;
+        for (int k = 0; k < s->names; k++) if (s->name[k].slot == old->slot && s->name[k].index == to) return letter_node(s->name[k].letter);
+        return NULL;
+    }
+    if (!n->a) return n;
+    Node *copy = node_new(n->kind, NULL, NULL);
+    *copy = *n;
+    if (!(copy->a = cvx_renamed(s, n->a, from, to)) || (n->b && !(copy->b = cvx_renamed(s, n->b, from, to)))) return NULL;
+    if (!n->c || n->name == from) return copy;
+    if (n->name != to) return (copy->c = cvx_renamed(s, n->c, from, to)) ? copy : NULL;
+    for (int k = 0; k < s->names; k++) if (s->name[k].letter == from && cvx_indexes(s, n->c) >> k & 1) return NULL;
+    return copy;
+}
+
+/* 563f. Il logaritmo n come somma dei logaritmi dei fattori del suo argomento, se
+ * sono tutti positivi: \ln(u / v) = \ln u - \ln v, \ln e^{u} = u, e \ln u^{c} = c \ln u con
+ * u > 0. */
+static Node *cvx_log_sum(Cvx *s, Node *n) {
+    Node *part[CVX_TERMS], *total = NULL, *whole = n->a;
+    if (cvx_kind(whole) == CVX_ADD || cvx_kind(whole) == CVX_SUB) {
+        Rat r = cvx_tidy(s, cvx_rat(s, whole));
+        if (!failure && r.num.count && poly_is_constant(r.num) && !poly_is_constant(r.den)) whole = cvx_fold(CVX_DIV, cvx_poly_tree(s, r.num), cvx_poly_tree(s, r.den));
+        failure = NULL;
+    }
+    int signs[CVX_TERMS], minus = 0, count = cvx_factors(s, whole, 1, part, signs, 0, &minus);
+    if (count < 0 || minus || failure) return n;
+    for (int k = 0; k < count; k++) {
+        Node *f = part[k], *term = cvx_pair(CVX_LN, f, NULL);
+        CvxKind kind = cvx_kind(f);
+        if (kind == CVX_NUMBER && f->value == 1) continue;
+        if (kind == CVX_EXP) term = cvx_exp_of(f);
+        else if (kind == CVX_POW && cvx_only(s, f->a, CVX_ABOVE)) term = cvx_pair(CVX_MUL, f->b, cvx_log_sum(s, cvx_pair(CVX_LN, f->a, NULL)));
+        else if (kind == CVX_RADICAL) term = cvx_pair(CVX_DIV, cvx_log_sum(s, cvx_pair(CVX_LN, f->a, NULL)), f->b);
+        total = total ? cvx_pair(signs[k] < 0 ? CVX_SUB : CVX_ADD, total, term) : signs[k] < 0 ? cvx_pair(CVX_NEG, term, NULL) : term;
+    }
+    return total ? total : node_num(0);
+}
+
+/* 563f. n con ogni somma scritta come combinazione di somme senza fattori
+ * costanti, ogni prodotto di una costante come potenza, e i logaritmi divisi in
+ * fattori. Il numero dei termini deve essere >= 0, com'è quando si va da 1 a n. */
+static Node *cvx_collapse(Cvx *s, Node *n) {
+    if (!n || !n->a || failure) return n;
+    int product = cvx_kind(n) == CVX_PROD;
+    Node *copy = node_new(n->kind, NULL, NULL);
+    *copy = *n;
+    copy->a = cvx_collapse(s, n->a);
+    copy->b = cvx_collapse(s, n->b);
+    copy->c = cvx_collapse(s, n->c);
+    if (cvx_kind(n) == CVX_LN) return cvx_log_sum(s, copy);
+    if (n->kind != N_BIGOP) return copy;
+
+    /* L'indice diventa il primo che va dallo stesso inizio alla stessa fine. */
+    unsigned long long index = 0;
+    for (int k = 0; k < s->names && !index; k++) if (s->name[k].slot < 0 && node_equal(s->name[k].low, n->a) && node_equal(s->name[k].high, n->b)) {
+        Node *body = s->name[k].letter == copy->name ? copy->c : cvx_renamed(s, copy->c, copy->name, s->name[k].letter);
+        if (!body) continue;
+        index = 1ULL << k;
+        copy->name = s->name[k].letter;
+        copy->c = body;
+    }
+    Node *size = n->a->kind == N_NUM && n->a->value == 1 ? n->b : cvx_fold(CVX_ADD, cvx_fold(CVX_SUB, n->b, n->a), node_num(1)), *total = NULL;
+    int counted = cvx_only(s, size, CVX_LEAST);
+    if (product) return counted && !(cvx_indexes(s, copy->c) & index) && cvx_only(s, copy->c, CVX_ABOVE) ? cvx_pair(CVX_POW, copy->c, size) : copy;
+    CvxTerm term[CVX_TERMS];
+    int count = cvx_expand(s, copy->c, index, term, 0);
+    for (int k = 0; k < count; k++) if (!term[k].bound && !counted) count = -1;
+    if (count < 0 || failure) return copy;
+    for (int k = 0; k < count; k++) {
+        Node *part = size;
+        if (term[k].bound) {
+            part = node_new(N_BIGOP, NULL, NULL);
+            *part = *copy;
+            part->c = term[k].bound;
+        }
+        part = cvx_fold(CVX_MUL, term[k].free, part);
+        total = total ? cvx_fold(CVX_ADD, total, part) : part;
+    }
+    return total ? total : node_num(0);
+}
+
+/* n come frazione di polinomi, con le somme semplificate. Cercare qui dentro
+ * altri fatti non finirebbe. */
+static Rat cvx_whole_rat(Cvx *s, Node *n) {
+    int searching = s->searching, collapsing = s->collapsing;
+    s->searching = 0;
+    s->collapsing = 1;
+    Rat r = cvx_rat(s, cvx_collapse(s, n));
+    s->searching = searching;
+    s->collapsing = collapsing;
+    return r;
+}
+
+/* 1 se a e b sono la stessa funzione. */
+static int cvx_identity(Cvx *s, Node *a, Node *b) {
+    if (node_equal(a, b)) return 1;
+    CvxKind kind = cvx_kind(a);
+    if (kind == cvx_kind(b) && (kind == CVX_LN || kind == CVX_RADICAL || kind == CVX_POW) && cvx_identity(s, a->a, b->a) && (kind == CVX_LN || cvx_identity(s, a->b, b->b))) return 1;
+    Rat gap = cvx_clear(s, rat_add(cvx_whole_rat(s, a), cvx_whole_rat(s, b), 1));
+    int same = !failure && !gap.num.count;
+    failure = NULL;
+    return same;
+}
+
 
 /* =============================================================================
  * 563. FUNZIONI CONVESSE: LA RICERCA DEI FATTI
@@ -327420,13 +327940,18 @@ static Node *cvx_fill(Cvx *s, Node *n, Node *const *with) {
 }
 
 /* 563a. Sceglie i punti di prova: CVX_GROUPS gruppi, uno per scelta dei
- * parametri, di CVX_EACH punti. Una condizione che è un'uguaglianza affine in una
- * lettera la determina. I numeri vengono da una successione fissa, quindi sono
- * sempre gli stessi. */
+ * parametri, di pochi punti; scene[] tiene i parametri di ogni gruppo, anche se
+ * nessun punto rispetta le condizioni. Una condizione che è un'uguaglianza affine in una
+ * lettera la determina. Metà dei punti si cerca ovunque, perché un insieme può
+ * avere più pezzi, come \{x y \ge 1\}; poi, o quando i tentativi si allungano, uno su
+ * due si cerca vicino all'ultimo trovato: in un insieme piccolo i numeri semplici
+ * sono pochi. I numeri vengono da una successione fissa, quindi sono sempre gli
+ * stessi. */
 static void cvx_sample(Cvx *s) {
+    static const int step[][2] = {{0, 1}, {1, 2}, {-1, 2}, {1, 4}, {-1, 4}, {1, 8}, {-1, 8}, {1, 16}};
     unsigned long long seed = 20261222;
     int parameters = 0;
-    s->samples = 0;
+    s->samples = s->scenes = 0;
     for (int k = 0; k < s->names; k++) parameters |= s->name[k].slot < 0 || !s->slot[s->name[k].slot].domain;
     int groups = parameters ? CVX_GROUPS : 1, each = CVX_SAMPLES / groups;
     for (int g = 0; g < groups; g++) {
@@ -327438,7 +327963,9 @@ static void cvx_sample(Cvx *s) {
                 int fixed = s->name[k].slot < 0 || !s->slot[s->name[k].slot].domain;
                 if (fixed && chosen) continue;
                 seed = seed * 6364136223846793005ULL + 1442695040888963407ULL;
-                p.exact[s->name[k].letter] = cvx_guess(s, &s->name[k], attempt < 5 && !g ? (unsigned long long)attempt : seed >> 40);
+                int near = count && (2 * count >= each || attempt > 200) && attempt % 2 && !fixed && !s->slot[s->name[k].slot].range.integer;
+                const int *by = step[seed >> 40 & 7];
+                p.exact[s->name[k].letter] = near ? frac_add(s->sample[s->samples - 1].exact[s->name[k].letter], frac_make(by[0], by[1])) : cvx_guess(s, &s->name[k], attempt < 5 && !g ? (unsigned long long)attempt : seed >> 40);
                 p.value[s->name[k].letter] = cvx_frac_double(p.exact[s->name[k].letter]);
             }
             for (int k = 0; k < s->conditions; k++) if (s->condition[k].weak == 2) for (int j = 0; j < s->names; j++) {
@@ -327454,7 +327981,7 @@ static void cvx_sample(Cvx *s) {
                 break;
             }
             if (!chosen && !cvx_holds(s, p.value, CVX_GIVEN)) continue;
-            if (!chosen) { base = p; chosen = 1; attempt = 0; }
+            if (!chosen) { base = p; base.group = g; s->scene[s->scenes++] = base; chosen = 1; attempt = 0; }
             if (!cvx_holds(s, p.value, CVX_CONDITIONS)) continue;
             int seen = 0;
             for (int k = s->samples - count; k < s->samples; k++) seen |= !memcmp(s->sample[k].value, p.value, sizeof p.value);
@@ -327468,13 +327995,13 @@ static void cvx_sample(Cvx *s) {
 }
 
 /* I segni che n ha nei punti di prova; un valore piccolissimo può essere uno
- * zero. */
+ * zero, e uno troppo grande per i numeri, come e^{1000}, non dice niente. */
 static int cvx_seen(const Cvx *s, const Node *n) {
     int seen = 0;
     if (failure) return CVX_ANY;
     for (int k = 0; k < s->samples && seen != CVX_ANY; k++) {
         double x = cvx_double(n, s->sample[k].value);
-        if (x != x) return CVX_ANY;
+        if (x != x) continue;
         seen |= cvx_size(x) < 1e-9 ? CVX_NONE : x < 0 ? CVX_BELOW : CVX_ABOVE;
     }
     return seen ? seen : CVX_ANY;
@@ -327563,6 +328090,29 @@ static int cvx_known(Cvx *s, Poly p, CvxKnown *list, int most) {
         if (sign & CVX_BELOW) { own = cvx_times_number(own, frac_int(-1)); tree = cvx_pair(CVX_NEG, tree, NULL); }
         for (int k = 0; k < count; k++) known |= poly_equal(list[k].poly, own);
         if (!known) list[count++] = (CvxKnown){own, tree, !(sign & CVX_NONE)};
+    }
+
+    /* Un massimo che compare in p, o in ciò che è noto, è >= dei suoi termini, e un
+     * minimo <=; |u| >= u e |u| >= -u. */
+    for (int k = -1, first = count; k < first; k++) {
+        Poly q = k < 0 ? p : list[k].poly;
+        for (int i = 0; i < q.count; i++) for (int f = 0; f < q.term[i].mono.count; f++) {
+            int atom = q.term[i].mono.factor[f].atom;
+            Node *corner = cvx_behind(s, atom);
+            CvxKind kind = corner ? cvx_kind(corner) : CVX_NUMBER;
+            if (kind != CVX_ABS && kind != CVX_MAX && kind != CVX_MIN) continue;
+            for (int side = 0; side < 2 && count < most; side++) {
+                Node *part = !side ? corner->a : kind == CVX_ABS ? cvx_pair(CVX_NEG, corner->a, NULL) : corner->b;
+                Node *tree = kind == CVX_MIN ? cvx_pair(CVX_SUB, part, corner) : cvx_pair(CVX_SUB, corner, part);
+                Rat r = cvx_fraction(s, tree);
+                int known = failure || !poly_is_constant(r.den);
+                failure = NULL;
+                if (known) continue;
+                Poly own = cvx_times_number(r.num, frac_div(frac_int(1), r.den.term[0].coef.re));
+                for (int j = 0; j < count; j++) known |= poly_equal(list[j].poly, own);
+                if (!known) list[count++] = (CvxKnown){own, tree, 0};
+            }
+        }
     }
     return count;
 }
@@ -327661,6 +328211,104 @@ static Node *cvx_squares(Cvx *s, Poly p) {
     return sum ? sum : node_num(0);
 }
 
+static Node *cvx_signed(Cvx *s, Poly p, int allowed, int depth);
+
+/* 563b. LA RADICE AL NUMERATORE. p = P + Q \sqrt{a} è \frac{P^2 - Q^2 a}{P - Q \sqrt{a}}, e con P e Q
+ * di segno opposto il denominatore ha un segno evidente: 3 - \sqrt{1 + u} ha il segno
+ * di 8 - u. Una scrittura di p con i segni di allowed, o NULL. */
+static Node *cvx_conjugate(Cvx *s, Poly p, int allowed, int depth) {
+    int root = -1;
+    for (int i = 0; i < p.count; i++) for (int f = 0; f < p.term[i].mono.count; f++) if (frac_same(p.term[i].mono.factor[f].exp, frac_make(1, 2))) root = p.term[i].mono.factor[f].atom;
+    if (root < 0) return NULL;
+    Poly side[2] = {{0, NULL}, {0, NULL}};
+    for (int i = 0; i < p.count; i++) {
+        int odd = 0;
+        for (int f = 0; f < p.term[i].mono.count; f++) if (p.term[i].mono.factor[f].atom == root && frac_den(p.term[i].mono.factor[f].exp) == 2) odd = 1;
+        side[odd] = poly_add(side[odd], poly_term(p.term[i]), 0);
+    }
+    if (failure || !side[0].count) { failure = NULL; return NULL; }
+    Poly other = poly_add(side[0], side[1], 1);
+    Rat r = cvx_clear(s, (Rat){poly_add(poly_mul(side[0], side[0]), poly_mul(side[1], side[1]), 1), poly_const(num_int(1))});
+    if (failure || !poly_is_constant(r.den)) { failure = NULL; return NULL; }
+    for (int sign = 1; sign >= -1; sign -= 2) {
+        Node *under = cvx_signed(s, cvx_times_number(other, frac_int(sign)), CVX_ABOVE, depth + 1);
+        Node *over = under ? cvx_signed(s, cvx_times_number(r.num, frac_div(frac_int(sign), r.den.term[0].coef.re)), allowed, depth + 1) : NULL;
+        if (over) return cvx_fold(CVX_DIV, over, under);
+    }
+    return NULL;
+}
+
+/* L'albero di r, o NULL. */
+static Node *cvx_rat_node(Cvx *s, Rat r) {
+    r = cvx_tidy(s, r);
+    Node *n = failure ? NULL : cvx_fold(CVX_DIV, cvx_poly_tree(s, r.num), cvx_poly_tree(s, r.den));
+    if (!failure) return n;
+    failure = NULL;
+    return NULL;
+}
+
+/* 563b. LA TANGENTE AL PUNTO GIUSTO. In p = k (q - \ln u), o p = k (e^{u} - q), si cerca c
+ * con q = r + c u, e la tangente (561e) si prende nel punto in cui c u = 1, o
+ * e^{u} = c:
+ *
+ *     q - \ln u = (r + \ln c + c u) - \ln(c u),
+ *     e^{u} - q = c (e^{v} - (\frac{r}{c} + \ln c + v)),  v = u - \ln c.
+ *
+ * Così \frac{x}{e} - \ln x >= 0. Una scrittura di p con i segni di allowed, o NULL. */
+static Node *cvx_tangent(Cvx *s, Poly p, int allowed) {
+    Poly with = {0, NULL}, rest = {0, NULL};
+    Node *arg = NULL;
+    int kind = 0;
+    for (int i = 0; i < p.count; i++) {
+        Mono less = {0};
+        Node *log = NULL, *power = NULL;
+        for (int f = 0; f < p.term[i].mono.count; f++) {
+            const Factor *own = &p.term[i].mono.factor[f];
+            Node *n = cvx_behind(s, own->atom);
+            if (n && cvx_kind(n) == CVX_LN && frac_same(own->exp, frac_int(1)) && !log) log = n->a;
+            else if (n && cvx_kind(n) == CVX_EXP && !cvx_fixed(s, n)) {
+                Node *term = cvx_fold(CVX_MUL, cvx_frac_tree(own->exp), cvx_exp_of(n));
+                power = power ? cvx_fold(CVX_ADD, power, term) : term;
+            } else less.factor[less.count++] = *own;
+        }
+        if (failure || (log && power)) { failure = NULL; return NULL; }
+        if (!log && !power) { rest = poly_add(rest, poly_term(p.term[i]), 0); continue; }
+        Node *own = log ? log : power;
+        if (arg && (kind != (log ? CVX_LN : CVX_EXP) || !node_equal(arg, own))) return NULL;
+        arg = own;
+        kind = log ? CVX_LN : CVX_EXP;
+        with = poly_add(with, poly_term((Term){.coef = p.term[i].coef, .mono = less}), 0);
+    }
+    if (!arg || !rest.count || failure) { failure = NULL; return NULL; }
+    if (kind == CVX_LN) with = cvx_times_number(with, frac_int(-1));
+    else rest = cvx_times_number(rest, frac_int(-1));
+    Rat u = cvx_whole_rat(s, arg), q = rat_make(rest, with);
+    Node *k = cvx_poly_tree(s, with);
+    if (failure || !cvx_only(s, k, CVX_ABOVE)) { failure = NULL; return NULL; }
+
+    /* c è il rapporto delle derivate in una lettera di u, che non deve contenerla. */
+    for (int j = 0; j < s->names; j++) {
+        int x = s->name[j].letter;
+        if (!cvx_mentions(arg, x)) continue;
+        Rat up = cvx_slope(s, q, x), down = cvx_slope(s, u, x);
+        if (failure || !up.num.count || !down.num.count) { failure = NULL; continue; }
+        Node *c = cvx_rat_node(s, rat_mul(up, rat_make(down.den, down.num)));
+        if (!c || cvx_mentions(c, x) || !cvx_only(s, c, CVX_ABOVE)) continue;
+        Node *r = cvx_rat_node(s, rat_add(q, rat_mul(cvx_rat(s, c), u), 1)), *log = c->kind == N_NUM && c->value == 1 ? node_num(0) : cvx_pair(CVX_LN, c, NULL), *form;
+        if (!r) continue;
+        if (kind == CVX_LN) {
+            Node *point = cvx_rat_node(s, rat_mul(cvx_rat(s, c), u));
+            if (!point) continue;
+            form = cvx_fold(CVX_MUL, k, cvx_pair(CVX_SUB, cvx_pair(CVX_ADD, cvx_fold(CVX_ADD, r, log), point), cvx_pair(CVX_LN, point, NULL)));
+        } else {
+            Node *v = cvx_fold(CVX_SUB, arg, log);
+            form = cvx_fold(CVX_MUL, cvx_fold(CVX_MUL, k, c), cvx_pair(CVX_SUB, cvx_pair(CVX_EXP, v, NULL), cvx_pair(CVX_ADD, cvx_fold(CVX_ADD, cvx_fold(CVX_DIV, r, c), log), v)));
+        }
+        if (cvx_only(s, form, allowed)) return form;
+    }
+    return NULL;
+}
+
 /* 563b. Una scrittura di p con i segni di allowed evidenti, o NULL. */
 static Node *cvx_signed(Cvx *s, Poly p, int allowed, int depth) {
     if (failure || depth > 4 || !cvx_spend(s)) { failure = NULL; return NULL; }
@@ -327689,6 +328337,16 @@ static Node *cvx_signed(Cvx *s, Poly p, int allowed, int depth) {
     if (cvx_only(s, plain, allowed)) return plain;
     if (poly_is_constant(p)) return NULL;
 
+    /* Un numero che sta in ogni termine si raccoglie: 3 e^{u} - 3 = 3 (e^{u} - 1). */
+    Frac size = p.term[0].coef.re;
+    int even = 1;
+    if (frac_sign(size) < 0) size = frac_neg(size);
+    for (int k = 1; k < p.count; k++) even &= frac_same(p.term[k].coef.re, size) || frac_same(p.term[k].coef.re, frac_neg(size));
+    if (p.count > 1 && even && !frac_same(size, frac_int(1))) {
+        Node *rest = cvx_signed(s, cvx_times_number(p, frac_div(frac_int(1), size)), allowed, depth + 1), *times = cvx_frac_tree(size);
+        return rest && times ? cvx_fold(CVX_MUL, times, rest) : NULL;
+    }
+
     /* Un monomio di cui si sa il segno si raccoglie, se quel segno basta: n >= 0
      * raccolto non direbbe che n > 0, e quello può seguire dalle condizioni. */
     Mono common = cvx_common(p);
@@ -327714,6 +328372,10 @@ static Node *cvx_signed(Cvx *s, Poly p, int allowed, int depth) {
     Node *n = cvx_combine(s, p, !(allowed & CVX_NONE), known, count);
     if (n && cvx_only(s, n, allowed)) return n;
     n = cvx_squares(s, p);
+    if (n && cvx_only(s, n, allowed)) return n;
+    n = cvx_tangent(s, p, allowed);
+    if (n) return n;
+    n = cvx_conjugate(s, p, allowed, depth);
     return n && cvx_only(s, n, allowed) ? n : NULL;
 }
 
@@ -327723,14 +328385,15 @@ static void cvx_record(Cvx *s, CvxEqual e) {
 }
 
 /* 563b. Il segno di n nelle condizioni in uso, se nei punti di prova ne ha meno
- * di quelli che le regole ammettono (signs). */
+ * di quelli che le regole ammettono (signs). Se i punti di prova mancano, o n vi
+ * vale sempre zero, il segno non si vede: si provano >= 0 e <= 0. */
 static void cvx_seek_sign(Cvx *s, Node *n, int signs) {
     if (!cvx_first(s, n, 0)) return;
-    int seen = cvx_seen(s, n) & signs;
-    if (!seen || seen == signs || (seen & CVX_BELOW && seen & CVX_ABOVE)) return;
+    int seen = cvx_seen(s, n) & signs, blind = !s->samples || seen == CVX_NONE;
+    if (!blind && (!seen || seen == signs || (seen & CVX_BELOW && seen & CVX_ABOVE))) return;
     s->searching = 0;
     s->within = cvx_indexes(s, n);
-    Rat r = cvx_fraction(s, n);
+    Rat r = cvx_clear(s, cvx_whole_rat(s, n));
     if (failure || !r.den.count) { failure = NULL; s->searching = 1; return; }
     Node *under = cvx_signed(s, r.den, CVX_ABOVE, 0), *same = NULL;
     if (!under && !poly_is_constant(r.den)) {
@@ -327739,8 +328402,8 @@ static void cvx_seek_sign(Cvx *s, Node *n, int signs) {
         under = cvx_signed(s, r.den, CVX_ABOVE, 0);
     }
     for (int weak = 0; under && !same && weak < 2; weak++) {
-        int allowed = weak ? seen | CVX_NONE : seen;
-        if (allowed == signs || (weak && allowed == seen)) break;
+        int allowed = blind ? weak ? CVX_MOST : CVX_LEAST : weak ? seen | CVX_NONE : seen;
+        if (allowed == signs || (!blind && weak && allowed == seen)) break;
         Node *over = r.num.count ? cvx_signed(s, r.num, allowed, 0) : node_num(0);
         if (over) same = cvx_fold(CVX_DIV, over, under);
     }
@@ -328108,20 +328771,30 @@ static int cvx_miss(Cvx *s, const char *miss) {
     return 0;
 }
 
-/* 563e. 1 se il dominio letto da cvx_open() è convesso, una condizione alla
- * volta, e la funzione vi è definita. */
-static int cvx_domain(Cvx *s) {
+/* L'ultimo ordine delle condizioni. */
+static int cvx_last(const Cvx *s) {
     int last = 0;
-    for (int k = 0; k < s->slots; k++) if (s->slot[k].domain && s->slot[k].range.integer) return cvx_miss(s, "a domain of integers is not convex");
     for (int k = 0; k < s->conditions; k++) if (s->condition[k].order > last) last = s->condition[k].order;
+    return last;
+}
+
+/* 1 se una variabile ha solo valori interi. */
+static int cvx_integers(const Cvx *s) {
+    for (int k = 0; k < s->slots; k++) if (s->slot[k].domain && s->slot[k].range.integer) return 1;
+    return 0;
+}
+
+/* 563e. 1 se la parte del dominio dove valgono le condizioni fino all'ordine last
+ * è convessa, una condizione alla volta, e lì la funzione f è definita. */
+static int cvx_domain(Cvx *s, Node *f, int last) {
     for (int k = 0; k < s->conditions && !failure; k++) {
         const CvxCondition *c = &s->condition[k];
-        if (c->order < 0) continue;
+        if (c->order < 0 || c->order > last) continue;
         s->order = c->order - 1;
         if (!cvx_defined(s, c->form, 0) || (c->order && !cvx_region(s, c->form, c->weak, 0))) return cvx_miss(s, "the domain is not shown to be convex");
     }
     s->order = last;
-    return !s->f || cvx_defined(s, s->f, 0) || cvx_miss(s, "the function is not shown to be defined on its domain");
+    return !f || cvx_defined(s, f, 0) || cvx_miss(s, "the function is not shown to be defined on its domain");
 }
 
 /* 1 se la curvatura shape di f è stretta in ogni variabile, per la convessità o
@@ -328142,7 +328815,8 @@ static int cvx_everywhere(const Cvx *s, CvxShape shape, int concave) {
  * ha la curvatura della classe, stretta in tutte le variabili se la classe lo
  * chiede. Con searching si cerca ciò che manca. */
 static int cvx_rules(Cvx *s) {
-    if (!cvx_domain(s)) return 0;
+    if (cvx_integers(s)) return cvx_miss(s, "a domain of integers is not convex");
+    if (!cvx_domain(s, s->f, cvx_last(s))) return 0;
     if (!s->f) return 1;
     int bit = cvx_classes[s->class].bit, strict = cvx_classes[s->class].strict, logs = bit & (CVX_LOGCONVEX | CVX_LOGCONCAVE);
     CvxShape shape = cvx_shape(s, s->f);
@@ -328164,14 +328838,19 @@ static int cvx_rules(Cvx *s) {
     return !strict || cvx_everywhere(s, shape, bit == CVX_CONCAVE) || cvx_miss(s, "the curvature is not shown to be strict in every variable");
 }
 
-/* 563f. 1 se i fatti trovati, senza quello numero skip, bastano alle regole.
- * Ogni fatto si ricontrolla con i soli precedenti, come fa il verificatore. */
+static int cvx_forces(Cvx *s, const CvxForce *u);
+static int cvx_optimal(Cvx *s);
+
+/* 563g. 1 se i fatti trovati, senza quello numero skip, bastano alla prova. Ogni
+ * fatto si ricontrolla con i soli precedenti, come fa il verificatore, e così ogni
+ * uguaglianza nascosta (566g). */
 static int cvx_confirm(const Cvx *s, int skip, Cvx *t) {
     *t = *s;
     t->equals = t->searching = 0;
-    for (int k = 0; k < s->equals; k++) {
+    for (int k = 0; k <= s->equals; k++) {
+        for (int j = 0; j < s->forces; j++) if (s->force[j].after == k && !cvx_forces(t, &s->force[j])) return 0;
+        if (k == skip || k == s->equals) continue;
         CvxEqual e = s->equal[k];
-        if (k == skip) continue;
         t->order = e.order;
         if (!cvx_defined(t, e.node, e.rule > 0) || !cvx_defined(t, e.same, 0)) return 0;
         int sign = cvx_sign(t, e.same);
@@ -328180,7 +328859,7 @@ static int cvx_confirm(const Cvx *s, int skip, Cvx *t) {
         else if (e.rule == 1 && sign & (e.shape.bits & CVX_CONVEX ? CVX_BELOW : CVX_ABOVE)) return 0;
         t->equal[t->equals++] = e;
     }
-    return cvx_rules(t) && !failure;
+    return (s->kind == CVX_CURVED ? cvx_rules(t) : cvx_optimal(t)) && !failure;
 }
 
 /* Toglie i fatti che non servono, dall'ultimo. t è spazio di lavoro. */
@@ -328189,6 +328868,7 @@ static int cvx_prune(Cvx *s, Cvx *t) {
     for (int k = s->equals - 1; k >= 0; k--) if (cvx_confirm(s, k, t)) {
         s->equals--;
         memmove(&s->equal[k], &s->equal[k + 1], (size_t)(s->equals - k) * sizeof *s->equal);
+        for (int j = 0; j < s->forces; j++) if (s->force[j].after > k) s->force[j].after--;
     }
     return cvx_confirm(s, -1, t);
 }
@@ -328238,21 +328918,24 @@ static int cvx_broken(Cvx *s, Node *n) {
     }
 }
 
-/* 1 se il punto with sta nel dominio, -1 se non ci sta, 0 se non si sa. */
-static int cvx_place(Cvx *s, Node *const *with) {
+/* 1 se il punto with rispetta le condizioni fino all'ordine last, -1 se non le
+ * rispetta, 0 se non si sa. Con integers le variabili intere devono avere valori
+ * interi. */
+static int cvx_place(Cvx *s, Node *const *with, int last, int integers) {
     int inside = 1;
     Frac whole;
-    for (int k = 0; k < s->names; k++) if (s->name[k].slot >= 0 && s->slot[s->name[k].slot].domain && s->slot[s->name[k].slot].range.integer) {
+    for (int k = 0; k < s->names && integers; k++) if (s->name[k].slot >= 0 && s->slot[s->name[k].slot].domain && s->slot[s->name[k].slot].range.integer) {
         Node *at = with[s->name[k].letter];
         if (!cvx_rational(at, &whole)) inside = 0;
         else if (!frac_is_int(whole)) return -1;
     }
     for (int k = 0; k < s->conditions && !failure; k++) {
         const CvxCondition *c = &s->condition[k];
-        if (c->order < 0) continue;
+        if (c->order < 0 || c->order > last) continue;
         Node *form = cvx_fill(s, c->form, with);
         if (cvx_broken(s, form)) return -1;
         int known = cvx_defined(s, form, 0), signs = cvx_sign(s, form), good = c->weak == 2 ? CVX_NONE : c->weak ? CVX_LEAST : CVX_ABOVE;
+        if (known && signs & ~good && cvx_identity(s, form, node_num(0))) signs = CVX_NONE;
         if (known && !(signs & good)) return -1;
         if (!known || signs & ~good) inside = 0;
     }
@@ -328271,14 +328954,14 @@ static int cvx_contradicts(Cvx *s, const CvxSegment *g) {
         middle[c] = cvx_fold(CVX_ADD, cvx_fold(CVX_MUL, g->weight, g->end[0][c]), cvx_fold(CVX_MUL, other, g->end[1][c]));
         if (cvx_only(s, cvx_fold(CVX_SUB, g->end[0][c], g->end[1][c]), CVX_APART)) distinct |= 1ULL << k;
     }
-    if (cvx_place(s, g->end[0]) != 1 || cvx_place(s, g->end[1]) != 1) return 0;
+    if (cvx_place(s, g->end[0], CVX_CONDITIONS, 1) != 1 || cvx_place(s, g->end[1], CVX_CONDITIONS, 1) != 1) return 0;
     if (g->opposite) {
         int concave = bit == CVX_CONVEX;
-        if (!s->f || !(bit & CVX_AFFINE) || !cvx_domain(s)) return 0;
+        if (!s->f || !(bit & CVX_AFFINE) || cvx_integers(s) || !cvx_domain(s, s->f, cvx_last(s))) return 0;
         CvxShape shape = cvx_shape(s, s->f);
         return shape.bits & (concave ? CVX_CONCAVE : CVX_CONVEX) && (strict ? distinct : distinct & shape.strict[concave]);
     }
-    if (cvx_place(s, middle) == -1) return 1;
+    if (cvx_place(s, middle, CVX_CONDITIONS, 1) == -1) return 1;
     if (!s->f) return 0;
     int logs = bit & (CVX_LOGCONVEX | CVX_LOGCONCAVE), known = 1;
     for (int k = 0; k < 3; k++) {
@@ -328421,13 +329104,1526 @@ static int cvx_refute(Cvx *s, CvxSegment *g) {
     }
     return cvx_miss(s, "no two points contradict the class");
 }
+/* =============================================================================
+ * 566. PROBLEMI DI MINIMO: LE CONDIZIONI DI OTTIMO
+ * =============================================================================
+ *
+ * A che cosa serve. Quasi ogni esercizio di ottimizzazione finisce con un punto,
+ * o con un valore, e con la domanda: come so che sotto non si scende? Trovare il
+ * punto e saperlo sono due cose diverse. Qui c'è la seconda: dato un punto z con
+ * i moltiplicatori delle condizioni, f(x) >= f(x) - \sum \mu_k g_k(x) = L(x) in S, ed
+ * L, convessa e con derivata zero in z, non scende sotto L(z).
+ *
+ * Le regole, le loro ragioni e le loro etichette sono quelle del capitolo 566 di
+ * checker.c. cvx_optimal() percorre gli stessi passi, sugli stessi alberi, e si
+ * usa due volte: con searching a 1, quando cerca i fatti che mancano, e a 0,
+ * quando ricontrolla che quelli rimasti bastino. Se passa lei, il certificato
+ * passa.
+ *
+ * Perché i moltiplicatori e non altri metodi. Un problema con vincoli si potrebbe
+ * ridurre a uno senza, risolvendo i vincoli attivi; ma quali siano attivi lo si
+ * deve comunque provare, e la prova è proprio il segno dei moltiplicatori. */
+
+/* Come si prova: con un minorante, con un punto migliore, con un cammino che
+ * scende sempre, con un insieme vuoto. */
+typedef enum { CVX_BOUND, CVX_BETTER, CVX_DEEP, CVX_VOID } CvxMethod;
+
+/* Una prova su un problema. Il minorante è f - \sum weight[k] g_k, convesso dove
+ * valgono le condizioni fino a within; tocca il valore low in point (una voce per
+ * lettera), o ha un pavimento floor che si vede dai segni. track è un cammino con
+ * il suo passo rate. refute è 1 se si prova che l'affermazione è falsa. tight
+ * sono le ragioni per cui una lettera ha un valore solo. */
+struct CvxPlan {
+    CvxMethod method;
+    int within, refute, tights;
+    Node *weight[CVX_CONDITIONS], *floor, *low, *point[128], *track[128], *rate[2];
+    struct { int letter; Node *node; } tight[CVX_SLOTS];
+};
+
+/* 1 se n è zero per i segni o per l'algebra. */
+static int cvx_zero(Cvx *s, Node *n) { return cvx_only(s, n, CVX_NONE) || cvx_identity(s, n, node_num(0)); }
+
+/* 1 se a <= b, due espressioni senza variabili e definite. */
+static int cvx_at_most(Cvx *s, Node *a, Node *b) {
+    return cvx_defined(s, a, 0) && cvx_defined(s, b, 0) && (cvx_identity(s, a, b) || cvx_only(s, cvx_fold(CVX_SUB, b, a), CVX_LEAST));
+}
+
+/* 1 se n usa solo indici di somma che usa anche form. */
+static int cvx_reaches(const Cvx *s, const Node *form, const Node *n) { return !(cvx_indexes(s, n) & ~cvx_indexes(s, form)); }
+
+/* n con to al posto di ogni from. */
+static Node *cvx_replace(Node *n, const Node *from, Node *to) {
+    if (!n || failure) return n;
+    if (node_equal(n, from)) return to;
+    if (!n->a) return n;
+    Node *copy = node_new(n->kind, NULL, NULL);
+    *copy = *n;
+    copy->a = cvx_replace(n->a, from, to);
+    copy->b = cvx_replace(n->b, from, to);
+    copy->c = cvx_replace(n->c, from, to);
+    return copy;
+}
+
+/* Una lettera nuova, per una variabile (domain 1) o un parametro senza nome
+ * nell'enunciato; index è l'indice da cui dipende e size la sua dimensione. */
+static int cvx_new_letter(Cvx *s, int domain, int index, Node *size) {
+    int letter = s->slots < CVX_SLOTS && s->names < CVX_NAMES && s->givens < CVX_NAMES ? cvx_fresh(s) : 0;
+    if (!letter) return 0;
+    CvxLetter *given = &s->given[s->givens++];
+    *given = (CvxLetter){.letter = letter};
+    given->name[0] = (char)letter;
+    s->slot[s->slots] = (CvxSlot){.domain = domain, .size = size};
+    s->name[s->names++] = (CvxName){.letter = letter, .index = index, .slot = s->slots++};
+    return letter;
+}
+
+/* 566b. Mette una lettera al posto di n, un massimo, un minimo o un valore
+ * assoluto, con le sue due condizioni. Ritorna 0 se non si può. */
+static int cvx_auxiliary(Cvx *s, Node *n) {
+    int last = cvx_last(s), index = 0, least = cvx_kind(n) == CVX_MIN;
+    unsigned long long depends = cvx_indexes(s, n);
+    Node *size = NULL;
+    for (int k = 0; k < s->names; k++) if (depends == 1ULL << k) { index = s->name[k].letter; size = s->name[k].high; }
+    s->order = last;
+    if ((depends && !index) || !cvx_defined(s, n, 0)) return 0;
+    int letter = cvx_new_letter(s, 1, index, size);
+    if (!letter) return 0;
+    Node *t = letter_node(letter);
+    s->f = cvx_replace(s->f, n, t);
+    for (int k = 0; k < s->conditions; k++) if (s->condition[k].order > 0) s->condition[k].form = cvx_replace(s->condition[k].form, n, t);
+    cvx_assume(s, least ? cvx_pair(CVX_SUB, n->a, t) : cvx_pair(CVX_SUB, t, n->a), 1, last + 1);
+    cvx_assume(s, cvx_kind(n) == CVX_ABS ? cvx_pair(CVX_ADD, t, n->a) : least ? cvx_pair(CVX_SUB, n->b, t) : cvx_pair(CVX_SUB, t, n->b), 1, last + 2);
+    s->hidden[s->hiddens].letter = letter;
+    s->hidden[s->hiddens++].node = n;
+
+    /* Nei punti di prova la lettera ha il valore di n. */
+    for (int k = 0; k < s->samples; k++) s->sample[k].value[letter] = cvx_double(n, s->sample[k].value);
+    return !s->why && !failure;
+}
+
+/* 566d. La lettera del cammino, un parametro >= 0. Nei punti di prova ha valori
+ * diversi, piccoli e grandi. */
+static int cvx_clock(Cvx *s) {
+    static const double value[] = {0, 1, 0.5, 3, 10, 0.1, 100, 7, 1000};
+    if (!(s->time = cvx_new_letter(s, 0, 0, NULL))) return 0;
+    cvx_assume(s, letter_node(s->time), 1, CVX_GIVEN);
+    for (int k = 0; k < s->samples; k++) s->sample[k].value[s->time] = value[(size_t)k % (sizeof value / sizeof *value)];
+    return 1;
+}
+
+/* 566a. f - \sum_k \mu_k g_k, dove valgono le condizioni fino all'ordine last. In
+ * positive[k], se c'è, mette 1 se la condizione numero k vale zero in ogni punto di
+ * minimo. NULL se un moltiplicatore non va bene. */
+static Node *cvx_lagrangian(Cvx *s, Node *f, Node *const *weight, char *positive, int last) {
+    s->order = last;
+    for (int k = 0; k < s->conditions; k++) {
+        const CvxCondition *c = &s->condition[k];
+        if (positive) positive[k] = c->order >= 0 && c->weak == 2;
+        Node *m = weight[k];
+        if (!m) continue;
+        if (c->order < 0 || c->order > last || !cvx_defined(s, m, 0) || !cvx_reaches(s, c->form, m) || (c->weak != 2 && !cvx_only(s, m, CVX_LEAST))) return NULL;
+        if (positive && cvx_only(s, m, CVX_ABOVE)) positive[k] = 1;
+        Node *term = cvx_fold(CVX_MUL, m, c->form);
+        unsigned long long depends = cvx_indexes(s, c->form);
+        for (int j = 0; j < s->names; j++) if (depends >> j & 1) {
+            Node *sum = node_new(N_BIGOP, s->name[j].low, s->name[j].high);
+            sum->name = s->name[j].letter;
+            sum->c = term;
+            term = sum;
+        }
+        f = cvx_fold(CVX_SUB, f, term);
+    }
+    return f;
+}
+
+/* 566g. 1 se i moltiplicatori di u provano che la sua espressione è zero in S. */
+static int cvx_forces(Cvx *s, const CvxForce *u) {
+    Node *left = cvx_lagrangian(s, node_num(0), u->weight, NULL, u->order - 1);
+    if (!left) return 0;
+    Node *gap = cvx_fold(CVX_SUB, left, cvx_fold(CVX_MUL, u->node, u->node));
+    return cvx_defined(s, gap, 0) && cvx_only(s, gap, CVX_LEAST);
+}
+
+/* 1 se tutte le variabili del problema hanno un valore in with, e un vettore di
+ * dimensione qualsiasi compare solo con la sua componente generica. */
+static int cvx_complete(const Cvx *s, Node *const *with) {
+    int named[CVX_SLOTS] = {0};
+    for (int k = 0; k < s->names; k++) {
+        const CvxName *name = &s->name[k];
+        if (name->slot < 0 || !s->slot[name->slot].domain) continue;
+        const CvxSlot *v = &s->slot[name->slot];
+        if (!with[name->letter]) return 0;
+        named[name->slot]++;
+        if (!v->size || v->wide) continue;
+        int whole = 0;
+        for (int j = 0; j < s->names; j++) whole |= name->index && s->name[j].letter == name->index && s->name[j].slot < 0 && s->name[j].low->kind == N_NUM && s->name[j].low->value == 1 && node_equal(s->name[j].high, v->size);
+        if (!whole) return 0;
+    }
+    for (int k = 0; k < s->slots; k++) if (s->slot[k].domain && named[k] != (s->slot[k].wide ? s->slot[k].wide : 1)) return 0;
+    return 1;
+}
+
+/* 566a. n com'è vicino al punto with, senza valori assoluti e massimi; NULL se
+ * lì può non essere derivabile. In *corner, se c'è, il massimo, il minimo o il
+ * valore assoluto che lo impedisce. */
+static Node *cvx_local(Cvx *s, Node *n, Node *const *with, Node **corner) {
+    long long power;
+    if (!n || failure || cvx_kind(n) == CVX_LETTER || cvx_fixed(s, n)) return n;
+    if (!cvx_spend(s)) return NULL;
+    CvxKind kind = cvx_kind(n);
+    int apart = kind == CVX_ABS || kind == CVX_MAX || kind == CVX_MIN, need = CVX_ABOVE;
+    Node *a = cvx_local(s, n->a, with, corner), *b = cvx_local(s, n->b, with, corner), *c = cvx_local(s, n->c, with, corner), *test = NULL;
+    if ((n->a && !a) || (n->b && !b) || (n->c && !c)) return NULL;
+    switch (kind) {
+    case CVX_NEG: case CVX_ADD: case CVX_SUB: case CVX_MUL: case CVX_EXP: case CVX_SUM: case CVX_ATAN: break;
+    case CVX_DIV: test = b; need = CVX_APART; break;
+    case CVX_PROD: test = c; need = CVX_APART; break;
+    case CVX_LN: case CVX_RADICAL: test = a; break;
+    case CVX_POW:
+        if (!cvx_exponent(n->b, &power)) test = a;
+        else if (power < 1) { test = a; need = CVX_APART; }
+        break;
+    case CVX_ABS: test = a; need = CVX_APART; break;
+    case CVX_MAX: case CVX_MIN: test = cvx_fold(CVX_SUB, a, b); need = CVX_APART; break;
+    default: return NULL;
+    }
+    Node *there = test ? cvx_fill(s, test, with) : NULL;
+    int sign = test ? cvx_sign(s, there) : 0;
+    if ((test && !cvx_defined(s, there, 0)) || sign & ~need || (apart && sign == CVX_APART)) {
+        if (corner && !*corner && apart) *corner = n;
+        return NULL;
+    }
+    if (kind == CVX_ABS) return sign == CVX_ABOVE ? a : cvx_pair(CVX_NEG, a, NULL);
+    if (apart) return (sign == CVX_ABOVE) == (kind == CVX_MAX) ? a : b;
+    Node *copy = node_new(n->kind, NULL, NULL);
+    *copy = *n;
+    copy->a = a;
+    copy->b = b;
+    copy->c = c;
+    return copy;
+}
+
+/* 1 se n contiene una somma, o un prodotto, con la lettera x. */
+static int cvx_nested(const Node *n, int x) {
+    return n && !failure && ((n->c && cvx_mentions(n, x)) || cvx_nested(n->a, x) || cvx_nested(n->b, x));
+}
+
+/* 566a. La derivata di n nella lettera numero k, con la regola di checker.c per le
+ * somme. NULL se n non è di quelle che si sanno derivare. */
+static Node *cvx_partial(Cvx *s, Node *n, int k) {
+    const CvxName *name = &s->name[k];
+    if (failure || !cvx_spend(s)) return NULL;
+    if (!cvx_mentions(n, name->letter)) return node_num(0);
+    CvxKind kind = cvx_kind(n);
+    if (kind == CVX_LETTER) return node_num(1);
+    if (n->kind == N_BIGOP) {
+        int own = name->index && n->name == name->index;
+        if (own && cvx_nested(n->c, name->letter)) return NULL;
+        Node *inside = cvx_partial(s, n->c, k);
+        if (!inside) return NULL;
+        if (kind == CVX_PROD) inside = cvx_fold(CVX_DIV, inside, n->c);
+        if (!own) {
+            Node *sum = node_new(N_BIGOP, n->a, n->b);
+            sum->name = n->name;
+            sum->c = inside;
+            inside = sum;
+        }
+        return kind == CVX_PROD ? cvx_fold(CVX_MUL, n, inside) : inside;
+    }
+    if (kind == CVX_EXP) {
+        Node *inside = cvx_partial(s, cvx_exp_of(n), k);
+        return inside ? cvx_fold(CVX_MUL, n, inside) : NULL;
+    }
+    Node *a = n->a, *b = n->b, *da = a ? cvx_partial(s, a, k) : NULL, *db = b ? cvx_partial(s, b, k) : NULL, *one = node_num(1);
+    if ((a && !da) || (b && !db)) return NULL;
+    switch (kind) {
+    case CVX_NEG: return cvx_fold(CVX_SUB, node_num(0), da);
+    case CVX_ADD: case CVX_SUB: return cvx_fold(kind, da, db);
+    case CVX_MUL: return cvx_fold(CVX_ADD, cvx_fold(CVX_MUL, da, b), cvx_fold(CVX_MUL, a, db));
+    case CVX_DIV:
+        if (!cvx_mentions(b, name->letter)) return cvx_fold(CVX_DIV, da, b);
+        return cvx_fold(CVX_DIV, cvx_fold(CVX_SUB, cvx_fold(CVX_MUL, da, b), cvx_fold(CVX_MUL, a, db)), cvx_fold(CVX_MUL, b, b));
+    case CVX_POW:
+        if (!cvx_mentions(b, name->letter)) return cvx_fold(CVX_MUL, cvx_fold(CVX_MUL, b, cvx_pair(CVX_POW, a, cvx_fold(CVX_SUB, b, one))), da);
+        return cvx_fold(CVX_MUL, n, cvx_fold(CVX_ADD, cvx_fold(CVX_MUL, db, cvx_pair(CVX_LN, a, NULL)), cvx_fold(CVX_DIV, cvx_fold(CVX_MUL, b, da), a)));
+    case CVX_LN: return cvx_fold(CVX_DIV, da, a);
+    case CVX_RADICAL: return cvx_fold(CVX_DIV, cvx_fold(CVX_MUL, n, da), cvx_fold(CVX_MUL, b, a));
+    case CVX_ATAN: return cvx_fold(CVX_DIV, da, cvx_fold(CVX_ADD, one, cvx_fold(CVX_MUL, a, a)));
+    default: return NULL;
+    }
+}
+
+/* Dà alle lettere ausiliarie che non hanno un valore in with quello
+ * dell'espressione che sostituiscono. */
+static void cvx_reveal(Cvx *s, Node **with) {
+    for (int k = 0; k < s->hiddens; k++) if (!with[s->hidden[k].letter]) with[s->hidden[k].letter] = cvx_fill(s, s->hidden[k].node, with);
+}
+
+/* n come polinomio nelle lettere dell'enunciato, semplificato, scritto di nuovo
+ * come albero; NULL se non si riesce. */
+static Node *cvx_simple(Cvx *s, Node *n) {
+    Rat r = cvx_tidy(s, cvx_whole_rat(s, n));
+    Node *out = failure ? NULL : cvx_fold(CVX_DIV, cvx_poly_tree(s, r.num), cvx_poly_tree(s, r.den));
+    if (!failure) return out;
+    failure = NULL;
+    return NULL;
+}
+
+/* 566c. Cerca perché la variabile numero k ha in ogni punto di minimo il valore di
+ * with. Sono note le condizioni nulle (positive), g_k(x) = G, e le differenze
+ * D = x - x* delle variabili già fissate (settled): con G e D lettere nuove si
+ * eliminano le altre variabili una per volta, come in un sistema lineare, e la
+ * differenza di k resta una combinazione di G e D. Ritorna la combinazione, o
+ * NULL. */
+static Node *cvx_reason(Cvx *s, int k, Node *const *with, const char *positive, unsigned long long settled) {
+    enum { ROWS = 12 };
+    Rat row[ROWS], slope[ROWS];
+    int rows = 0, used[ROWS] = {0}, symbol[ROWS + CVX_NAMES], count = 0;
+    Node *known[ROWS + CVX_NAMES], *shift[128] = {0}, *sum = NULL;
+    for (int j = 0; j < s->names; j++) if (s->name[j].slot >= 0 && s->slot[s->name[j].slot].domain) {
+        int x = s->name[j].letter, d = settled >> j & 1 ? cvx_fresh(s) : x;
+        if (!d || s->name[j].index) return NULL;
+        shift[x] = cvx_fold(CVX_ADD, letter_node(d), with[x]);
+        if (d != x) { symbol[count] = d; known[count++] = cvx_fold(CVX_SUB, letter_node(x), with[x]); }
+    }
+    for (int j = 0; j < s->conditions && rows < ROWS; j++) if (positive[j] && !cvx_fixed(s, s->condition[j].form)) {
+        int g = cvx_fresh(s);
+        if (!g) return NULL;
+        row[rows++] = cvx_fraction(s, cvx_fold(CVX_SUB, cvx_fill(s, s->condition[j].form, shift), letter_node(g)));
+        symbol[count] = g;
+        known[count++] = s->condition[j].form;
+    }
+
+    /* L'ultimo giro è per k. */
+    for (int j = 0; j <= s->names && !failure; j++) {
+        int name = j < s->names ? j : k, x = s->name[name].letter, pivot = -1;
+        if ((j < s->names && j == k) || s->name[name].slot < 0 || !s->slot[s->name[name].slot].domain || settled >> name & 1) continue;
+        for (int r = 0; r < rows && !failure; r++) if (!used[r]) {
+            slope[r] = cvx_slope(s, row[r], x);
+            if (failure) return NULL;
+            used[r] = !cvx_fixed(s, cvx_poly_tree(s, slope[r].num));
+            if (!used[r] && slope[r].num.count && pivot < 0) pivot = r;
+        }
+        if (pivot < 0) continue;
+        Rat zero = failure ? rat_int(0) : cvx_tidy(s, rat_add(rat_atom(atom_var(x)), rat_mul(row[pivot], rat_make(slope[pivot].den, slope[pivot].num)), 1));
+        for (int c = 0; c < count && j == s->names && !failure; c++) {
+            Rat rate = cvx_tidy(s, cvx_slope(s, zero, symbol[c]));
+            if (failure || !rate.num.count) continue;
+            Node *by = cvx_fold(CVX_DIV, cvx_poly_tree(s, rate.num), cvx_poly_tree(s, rate.den));
+            if (!cvx_fixed(s, by)) return NULL;
+            Node *term = cvx_pair(CVX_MUL, by, known[c]);
+            sum = sum ? cvx_pair(CVX_ADD, sum, term) : term;
+        }
+        used[pivot] = 1;
+        for (int r = 0; r < rows && !failure; r++) if (!used[r] && slope[r].num.count)
+            row[r] = cvx_tidy(s, rat_add(row[r], rat_mul(row[pivot], rat_mul(slope[r], rat_make(slope[pivot].den, slope[pivot].num))), 1));
+    }
+    if (failure || !sum) { failure = NULL; return NULL; }
+    int x = s->name[k].letter;
+    return cvx_identity(s, cvx_fold(CVX_SUB, letter_node(x), with[x]), sum) && cvx_defined(s, sum, 0) ? sum : NULL;
+}
+
+/* 566c. 1 se with è il solo punto di minimo: ogni variabile è fissata dalla
+ * curvatura stretta (settled) o da una ragione di p->tight, che con searching si
+ * cerca. */
+static int cvx_unique(Cvx *s, CvxPlan *p, Node *const *with, const char *positive, unsigned long long settled) {
+    s->order = cvx_last(s);
+    if (s->searching) {
+        p->tights = 0;
+        for (int k = 0; k < s->names; k++) {
+            if (s->name[k].slot < 0 || !s->slot[s->name[k].slot].domain || settled >> k & 1 || s->name[k].index || p->tights == CVX_SLOTS) continue;
+            Cvx *t = malloc(sizeof *t);
+            if (!t) return 0;
+            *t = *s;
+            t->searching = 0;
+            Node *r = cvx_reason(t, k, with, positive, settled);
+            free(t);
+            if (r) { p->tight[p->tights].letter = s->name[k].letter; p->tight[p->tights++].node = r; }
+        }
+    }
+    unsigned long long reached = settled;
+    for (int k = 0; k < p->tights; k++) for (int j = 0; j < s->names; j++) if (s->name[j].letter == p->tight[k].letter) reached |= 1ULL << j;
+    return cvx_everywhere(s, (CvxShape){.strict = {reached, 0}}, 0) || cvx_miss(s, "the minimum is not shown to be the only one");
+}
+
+/* 566d. 1 se il cammino di p sta in S e scende come dice il suo passo, verso w o,
+ * con w NULL, senza fondo. */
+static int cvx_descent(Cvx *s, const CvxPlan *p, Node *w) {
+    Node *with[128];
+    memcpy(with, p->track, sizeof with);
+    s->order = CVX_GIVEN;
+    cvx_reveal(s, with);
+    if (!cvx_complete(s, with) || !cvx_only(s, w ? node_num(1) : p->rate[1], CVX_ABOVE) || cvx_place(s, with, CVX_CONDITIONS, 1) != 1) return cvx_miss(s, "no path in the set is found along which the function goes down as needed");
+    Node *value = cvx_fill(s, s->f, with), *t = letter_node(s->time);
+    Node *above = w ? cvx_fold(CVX_ADD, w, cvx_fold(CVX_DIV, p->rate[0], cvx_pair(CVX_ADD, node_num(1), t))) : cvx_fold(CVX_SUB, p->rate[0], cvx_fold(CVX_MUL, p->rate[1], t));
+    return (cvx_defined(s, value, 0) && cvx_at_most(s, value, above)) || cvx_miss(s, "the function is not shown to go down along the path");
+}
+
+/* 566f. 1 se il punto p->point smentisce l'affermazione. */
+static int cvx_improves(Cvx *s, const CvxPlan *p) {
+    Node *with[128], *own[128], *top = s->bound;
+    int target = s->kind == CVX_MEMBER || s->kind == CVX_POINT;
+    s->order = CVX_GIVEN;
+    if (target) {
+        for (int c = 0; c < 128; c++) if ((own[c] = s->target[c]) && !cvx_defined(s, own[c], 0)) return 0;
+        cvx_reveal(s, own);
+        if (!cvx_complete(s, own)) return 0;
+        if (cvx_place(s, own, CVX_CONDITIONS, 1) == -1) return 1;
+        top = cvx_fill(s, s->f, own);
+        if (cvx_broken(s, top)) return 1;
+    }
+    memcpy(with, p->point, sizeof with);
+    cvx_reveal(s, with);
+    if (!cvx_complete(s, with) || cvx_place(s, with, CVX_CONDITIONS, 1) != 1) return 0;
+    Node *value = cvx_fill(s, s->f, with);
+    if (!cvx_defined(s, value, 0) || (top && !cvx_defined(s, top, 0))) return 0;
+    if (s->infinite > 0) return 1;
+    if (!top) return 0;
+    if (cvx_only(s, cvx_fold(CVX_SUB, top, value), CVX_ABOVE)) return 1;
+    int other = 0;
+    for (int k = 0; k < s->names && s->kind == CVX_POINT; k++) {
+        int c = s->name[k].letter;
+        if (!s->name[k].index && with[c] && own[c] && cvx_only(s, cvx_fold(CVX_SUB, with[c], own[c]), CVX_APART)) other = 1;
+    }
+    return other && cvx_at_most(s, value, top);
+}
+
+/* 566a, 566c, 566e. 1 se il minorante di p prova ciò che serve: la stessa strada di
+ * ck_cvx_bound(). */
+static int cvx_bounds(Cvx *s, CvxPlan *p) {
+    Node *with[128], *w = p->floor;
+    char positive[CVX_CONDITIONS];
+    int empty = p->method == CVX_VOID, target = s->kind == CVX_MEMBER || s->kind == CVX_POINT, last = cvx_last(s), strict = 0;
+    unsigned long long settled = 0;
+    Node *l = cvx_lagrangian(s, empty ? node_num(0) : s->f, p->weight, positive, last);
+    if (!l) return cvx_miss(s, "the multipliers of the conditions are not shown to have the right sign");
+    if (w) {
+        s->order = last;
+        int sign = cvx_defined(s, l, 0) ? cvx_sign(s, cvx_fold(CVX_SUB, l, w)) : CVX_ANY;
+        if (sign & CVX_BELOW) return cvx_miss(s, "the function may go below the claimed value");
+        strict = !(sign & CVX_NONE);
+    }
+    memcpy(with, target && !empty ? s->target : p->point, sizeof with);
+    s->order = CVX_GIVEN;
+    for (int c = 0; c < 128; c++) if (with[c] && !cvx_defined(s, with[c], 0)) return cvx_miss(s, "the point of the problem may be undefined");
+    cvx_reveal(s, with);
+    if (!w) {
+        if (!cvx_complete(s, with) || cvx_place(s, with, p->within, 0) != 1) return cvx_miss(s, "the point is not in the set of the problem");
+        if (!cvx_domain(s, l, p->within)) return 0;
+        CvxShape shape = cvx_shape(s, l);
+        if (s->searching && (!(shape.bits & CVX_CONVEX) || (s->kind == CVX_POINT && !p->refute && !cvx_everywhere(s, shape, 0)))) {
+            s->searching = 0;
+            cvx_bend(s, l, 0);
+            s->searching = 1;
+            shape = cvx_shape(s, l);
+        }
+        if (!(shape.bits & CVX_CONVEX)) return cvx_miss(s, "the function minus the multiples of the conditions is not shown to be convex");
+        settled = shape.strict[0];
+        s->order = CVX_GIVEN;
+        Node *near = cvx_local(s, l, with, NULL);
+        if (!near) return cvx_miss(s, "the function may not be differentiable at the point");
+        for (int k = 0; k < s->names; k++) if (s->name[k].slot >= 0 && s->slot[s->name[k].slot].domain) {
+            Node *slope = cvx_partial(s, near, k);
+            if (!slope || !cvx_zero(s, cvx_fill(s, slope, with))) return cvx_miss(s, "a derivative does not vanish at the point");
+        }
+        w = cvx_fill(s, l, with);
+        if (!cvx_defined(s, w, 0)) return 0;
+    }
+    p->low = w;
+    s->order = CVX_GIVEN;
+    if (empty) return cvx_only(s, w, CVX_ABOVE) || cvx_miss(s, "the set of the problem is not shown to be empty");
+    if (s->infinite < 0) return 1;
+    if (p->refute) return cvx_defined(s, s->bound, 0) && cvx_only(s, cvx_fold(CVX_SUB, w, s->bound), CVX_ABOVE | (strict && s->kind == CVX_LEAST_VALUE ? CVX_NONE : 0));
+    if (!target && !cvx_at_most(s, s->bound, w)) return cvx_miss(s, "the function may go below the claimed value");
+    s->order = last;
+    if (!cvx_defined(s, s->f, 0)) return cvx_miss(s, "the function is not shown to be defined on the set of the problem");
+    s->order = CVX_GIVEN;
+    if (s->kind == CVX_INFIMUM && s->time) return cvx_descent(s, p, s->bound);
+    if (!cvx_complete(s, with) || cvx_place(s, with, CVX_CONDITIONS, 1) != 1) return cvx_miss(s, "the point is not in the set of the problem");
+    if (!cvx_at_most(s, cvx_fill(s, s->f, with), target ? w : s->bound)) return cvx_miss(s, "the function does not reach the lower bound at the point");
+    return s->kind != CVX_POINT || cvx_unique(s, p, with, positive, settled);
+}
+
+/* 566. 1 se la prova di s->plan basta. */
+static int cvx_optimal(Cvx *s) {
+    CvxPlan *p = s->plan;
+    if (p->method == CVX_BETTER) return cvx_improves(s, p);
+    if (p->method != CVX_DEEP) return cvx_bounds(s, p);
+    s->order = cvx_last(s);
+    if (!p->refute && !cvx_defined(s, s->f, 0)) return cvx_miss(s, "the function is not shown to be defined on the set of the problem");
+    return cvx_descent(s, p, NULL);
+}
+/* =============================================================================
+ * 567. PROBLEMI DI MINIMO: LA RICERCA DEL PUNTO E DEI MOLTIPLICATORI
+ * =============================================================================
+ *
+ * Il capitolo 566 controlla un punto e i suoi moltiplicatori; qui si trovano. Le
+ * condizioni di Karush, Kuhn e Tucker sono un sistema di equazioni:
+ *
+ *     f'(x) = \sum_k \mu_k g_k'(x),   g_k(x) = 0 per ogni condizione attiva k,
+ *
+ * nelle incognite x e \mu. Quali condizioni siano attive non si sa: si provano gli
+ * insiemi di condizioni dal più piccolo. Se il punto è dichiarato, le attive sono
+ * quelle che lì valgono zero, e le incognite sono i soli moltiplicatori.
+ *
+ *   567a. ISOLARE. Un'equazione in cui un'incognita compare in una potenza sola, o
+ *         dentro una sola funzione, si risolve per quell'incognita:
+ *         -\ln x - 1 - \mu = 0 dà x = e^{-1 - \mu}. Il polinomio di secondo grado ha la sua
+ *         formula. Un'incognita può essere la componente generica x_{i}, purché la
+ *         soluzione dipenda dal solo indice i.
+ *   567b. SOSTITUIRE. Trovata un'incognita la si sostituisce nelle altre equazioni,
+ *         e si ricomincia. Le somme si semplificano a ogni passo (563f): è così che
+ *         \sum e^{-1 - \mu} = 1 diventa n e^{-1 - \mu} = 1.
+ *
+ * Perché non un metodo numerico. Newton arriverebbe a molti più punti, ma darebbe
+ * decimali, e un certificato vuole \frac{b a_i}{\sum a_i^2}. I numeri con la virgola
+ * servono solo a scartare presto i candidati sbagliati.
+ *
+ * Ciò che si trova non è mai creduto: ogni candidato passa da cvx_optimal(). */
+
+enum { CVX_SYSTEM = 40, CVX_SUBSETS = 600, CVX_ROOTS = 8 };
+
+/* Che cosa si cerca con un sistema: i moltiplicatori di un punto dato, un punto di
+ * minimo, una combinazione di condizioni che le renda impossibili o ne ricavi
+ * un'uguaglianza (568). */
+typedef enum { CVX_FOR_WEIGHTS, CVX_FOR_POINT, CVX_FOR_CONFLICT } CvxPurpose;
+
+/* Il sistema equation[] = 0 nelle lettere unknown[]; value[] sono i valori già
+ * trovati, per lettera. weight[k] è la lettera del moltiplicatore della condizione
+ * numero k, o 0. gathers conta le somme già trattate da cvx_gather(). */
+typedef struct {
+    CvxPurpose purpose;
+    int equations, unknowns, gathers, unknown[CVX_SYSTEM], weight[CVX_CONDITIONS];
+    Node *equation[CVX_SYSTEM], *value[128];
+} CvxSystem;
+
+/* Una ricerca: s è l'enunciato con le lettere del sistema, goal quello da provare,
+ * dove finisce la prova trovata, e left quanti insiemi di condizioni restano. */
+typedef struct { Cvx *s, *goal, *spare; int left; } CvxHunt;
+
+static int cvx_accept(CvxHunt *h, const CvxSystem *y);
+
+/* Porta fuori da r^{1/q}, con q pari, le potenze a^{q k} che dividono il numeratore o il
+ * denominatore: ne ritorna le a^{k}, e lascia in *r il resto. a può essere negativa:
+ * il segno giusto è uno dei due che chi chiama prova. */
+static Rat cvx_even_part(Rat *r, long long q) {
+    Poly *side[2] = {&r->num, &r->den}, own[2];
+    for (int k = 0; k < 2; k++) {
+        Mono all = cvx_common(*side[k]), taken = {0}, root = {0};
+        for (int f = 0; f < all.count; f++) {
+            long long times = frac_floor(frac_div(all.factor[f].exp, frac_int(q)));
+            if (times <= 0) continue;
+            taken.factor[taken.count++] = (Factor){.atom = all.factor[f].atom, .exp = frac_int(times * q)};
+            root.factor[root.count++] = (Factor){.atom = all.factor[f].atom, .exp = frac_int(times)};
+        }
+        if (taken.count) *side[k] = cvx_lower(*side[k], &taken);
+        own[k] = poly_term((Term){.coef = num_int(1), .mono = root});
+    }
+    return (Rat){own[0], own[1]};
+}
+
+/* 567a. Aggiunge a root, dal posto count, le y con y^{q} = v, semplificate. */
+static int cvx_unpower(Cvx *s, Node *v, Frac q, Node **root, int count) {
+    Node *power = cvx_frac_tree(frac_div(frac_int(1), q)), *minus = cvx_pair(CVX_NEG, node_num(1), NULL);
+    if (!power || count + 2 > CVX_ROOTS) return count;
+    if (frac_num(q) == 1 || frac_num(q) == -1) {
+        long long whole;
+        if ((root[count] = cvx_simple(s, cvx_exponent(power, &whole) && whole == 1 ? v : cvx_pair(CVX_POW, v, power)))) count++;
+        return count;
+    }
+
+    /* Con q pari le radici sono due, opposte; con q dispari una, che per v < 0 si
+     * scrive -(-v)^{1/q}: quale delle due sia lo dicono i numeri. */
+    int even = frac_num(q) % 2 == 0;
+    Node *out = node_num(1);
+    Rat r = even && frac_den(q) == 1 ? cvx_tidy(s, cvx_whole_rat(s, v)) : rat_int(1);
+    if (even && frac_den(q) == 1 && !failure && r.num.count) {
+        Rat outside = cvx_even_part(&r, frac_num(q));
+        out = cvx_fold(CVX_DIV, cvx_poly_tree(s, outside.num), cvx_poly_tree(s, outside.den));
+
+        /* Con il denominatore positivo, e il primo coefficiente 1 o -1, due radici
+         * della stessa frazione si scrivono uguali. */
+        Frac by = r.den.count ? r.den.term[0].coef.re : frac_int(1);
+        if ((frac_sign(by) < 0) != (s->scenes && cvx_double(cvx_poly_tree(s, r.den), s->scene[0].value) < 0)) by = frac_neg(by);
+        r = (Rat){cvx_times_number(r.num, frac_div(frac_int(1), by)), cvx_times_number(r.den, frac_div(frac_int(1), by))};
+        v = cvx_fold(CVX_DIV, cvx_poly_tree(s, r.num), cvx_poly_tree(s, r.den));
+    }
+    failure = NULL;
+    Node *plain = cvx_simple(s, cvx_fold(CVX_MUL, out, cvx_pair(CVX_POW, v, power))), *other = even ? plain : cvx_simple(s, cvx_pair(CVX_POW, cvx_fold(CVX_MUL, minus, v), power));
+    if (plain) root[count++] = plain;
+    if (other && (other = cvx_simple(s, cvx_fold(CVX_MUL, minus, other)))) root[count++] = other;
+    return count;
+}
+
+static int cvx_roots(Cvx *s, Poly p, int u, Node **root, int depth);
+
+/* 567a. L'equazione P + Q \sqrt{B} = 0, dove la radice di h = B contiene u: elevando al
+ * quadrato resta P^{2} - Q^{2} B = 0, che ha tutte le sue soluzioni e forse altre; quali
+ * vanno bene lo dirà la prova. Come cvx_roots(). */
+static int cvx_unroot(Cvx *s, Poly p, int h, int u, Node **root, int depth) {
+    Rat base = cvx_whole_rat(s, cvx_behind(s, h)), part[2] = {rat_int(0), rat_int(0)};
+    for (int i = 0; i < p.count && !failure; i++) {
+        Term t = p.term[i];
+        Frac e = frac_int(0);
+        for (int f = 0; f < t.mono.count; f++) if (t.mono.factor[f].atom == h) e = t.mono.factor[f].exp;
+        Frac twice = frac_mul(e, frac_int(2));
+        if (frac_den(twice) != 1 || frac_num(twice) < 0 || frac_num(twice) > 6) return 0;
+        Mono down = mono_atom(h, frac_neg(e));
+        if (!frac_is_zero(e)) t.mono = mono_mul(&t.mono, &down);
+        Rat own = {poly_term(t), poly_const(num_int(1))};
+        for (int k = 0; k < frac_num(twice) / 2; k++) own = rat_mul(own, base);
+        part[frac_num(twice) & 1] = rat_add(part[frac_num(twice) & 1], own, 0);
+    }
+    Rat gap = rat_add(rat_mul(part[0], part[0]), rat_mul(rat_mul(part[1], part[1]), base), 1);
+    gap = failure ? gap : cvx_tidy(s, gap);
+    int count = failure ? 0 : cvx_roots(s, gap.num, u, root, depth + 1);
+    failure = NULL;
+    return count;
+}
+
+/* 567a. Le soluzioni di p = 0 nella lettera u: quante, con le espressioni in root.
+ * 0 se l'incognita non si isola. */
+static int cvx_roots(Cvx *s, Poly p, int u, Node **root, int depth) {
+    enum { POWERS = 3 };
+    int atom = -1, other = -1, powers = 0, count = 0;
+    Frac e[POWERS];
+    Poly c[POWERS];
+    for (int i = 0; i < p.count; i++) for (int f = 0; f < p.term[i].mono.count; f++) {
+        int a = p.term[i].mono.factor[f].atom;
+        Node *n = cvx_behind(s, a);
+        if (n ? !cvx_mentions(n, u) : atoms[a].id != u) continue;
+        if (atom >= 0 && atom != a) other = a;
+        else atom = a;
+    }
+
+    /* Con u in due posti l'equazione si risolve solo se uno è una radice. */
+    for (int side = 0; side < 2 && other >= 0; side++) {
+        int h = side ? other : atom, only = depth < 3 && cvx_behind(s, h) && cvx_is_base(cvx_behind(s, h));
+        for (int i = 0; i < p.count; i++) for (int f = 0; f < p.term[i].mono.count; f++) {
+            int a = p.term[i].mono.factor[f].atom;
+            Node *n = cvx_behind(s, a);
+            if ((n ? cvx_mentions(n, u) : atoms[a].id == u) && a != atom && a != other) only = 0;
+        }
+        if (only) return cvx_unroot(s, p, h, u, root, depth);
+    }
+    if (other >= 0) return 0;
+    if (atom < 0 || depth > 4 || !cvx_spend(s)) return 0;
+
+    /* I coefficienti di ogni potenza dell'atomo, dalla più bassa. */
+    for (int i = 0; i < p.count; i++) {
+        Term t = p.term[i];
+        Frac power = frac_int(0);
+        for (int f = 0; f < t.mono.count; f++) if (t.mono.factor[f].atom == atom) power = t.mono.factor[f].exp;
+        Mono down = mono_atom(atom, frac_neg(power));
+        if (!frac_is_zero(power)) t.mono = mono_mul(&t.mono, &down);
+        int at = 0;
+        while (at < powers && frac_cmp(e[at], power) < 0) at++;
+        if (at == powers || !frac_same(e[at], power)) {
+            if (powers == POWERS) return 0;
+            for (int j = powers++; j > at; j--) { e[j] = e[j - 1]; c[j] = c[j - 1]; }
+            e[at] = power;
+            c[at] = (Poly){0, NULL};
+        }
+        c[at] = poly_add(c[at], poly_term(t), 0);
+    }
+    if (failure) return 0;
+    Node *part[POWERS], *value[CVX_ROOTS], *own = cvx_behind(s, atom);
+    int values = 0;
+    for (int k = 0; k < powers; k++) part[k] = cvx_poly_tree(s, c[k]);
+    if (frac_sign(e[0]) > 0) value[values++] = node_num(0);
+    if (powers == 2) values = cvx_unpower(s, cvx_fold(CVX_DIV, cvx_fold(CVX_SUB, node_num(0), part[0]), part[1]), frac_add(e[1], frac_neg(e[0])), value, values);
+    if (powers == 3) {
+        Frac q = frac_add(e[1], frac_neg(e[0]));
+        if (!frac_same(frac_add(e[2], frac_neg(e[1])), q)) return 0;
+        Node *square = cvx_simple(s, cvx_fold(CVX_SUB, cvx_fold(CVX_MUL, part[1], part[1]), cvx_fold(CVX_MUL, node_num(4), cvx_fold(CVX_MUL, part[0], part[2])))), *half = cvx_frac_tree(frac_make(1, 2));
+        if (!square || !half) return 0;
+        for (int side = 0; side < 2; side++) {
+            Node *over = cvx_fold(side ? CVX_ADD : CVX_SUB, cvx_fold(CVX_SUB, node_num(0), part[1]), cvx_pair(CVX_POW, square, half));
+            values = cvx_unpower(s, cvx_fold(CVX_DIV, over, cvx_fold(CVX_MUL, node_num(2), part[2])), q, value, values);
+        }
+    }
+    if (!own) { for (int k = 0; k < values; k++) root[count++] = value[k]; return count; }
+
+    /* L'atomo è una funzione dell'incognita: si inverte. */
+    for (int k = 0; k < values && count < CVX_ROOTS; k++) {
+        Node *gap = NULL;
+        switch (cvx_kind(own)) {
+        case CVX_EXP: if (value[k]->kind != N_NUM || value[k]->value) gap = cvx_fold(CVX_SUB, cvx_exp_of(own), cvx_pair(CVX_LN, value[k], NULL)); break;
+        case CVX_LN: gap = cvx_fold(CVX_SUB, own->a, cvx_pair(CVX_EXP, value[k], NULL)); break;
+        case CVX_RADICAL: gap = cvx_fold(CVX_SUB, own->a, cvx_pair(CVX_POW, value[k], own->b)); break;
+        case CVX_POW: if (!cvx_mentions(own->b, u)) gap = cvx_fold(CVX_SUB, own->a, cvx_pair(CVX_POW, value[k], cvx_fold(CVX_DIV, node_num(1), own->b))); break;
+        default: if (cvx_is_base(own)) gap = cvx_fold(CVX_SUB, own, value[k]); break;
+        }
+        Rat r = gap ? cvx_tidy(s, cvx_whole_rat(s, gap)) : rat_int(0);
+        Node *found[CVX_ROOTS];
+        int more = gap && !failure ? cvx_roots(s, r.num, u, found, depth + 1) : 0;
+        failure = NULL;
+        for (int j = 0; j < more && count < CVX_ROOTS; j++) root[count++] = found[j];
+    }
+    return count;
+}
+
+/* 1 se nei parametri di ogni scena n vale zero, con i numeri. */
+static int cvx_vanishes(const Cvx *s, const Node *n) {
+    for (int k = 0; k < s->scenes; k++) if (!(cvx_size(cvx_double(n, s->scene[k].value)) < 1e-9)) return 0;
+    return s->scenes > 0;
+}
+
+/* p diviso per i fattori che stanno in ogni suo termine: gli esponenziali, che non
+ * valgono mai zero, con u = 0, altrimenti la lettera u. */
+static Poly cvx_strip(const Cvx *s, Poly p, int u) {
+    Mono all = cvx_common(p), out = {0};
+    for (int f = 0; f < all.count; f++) {
+        Node *n = cvx_behind(s, all.factor[f].atom);
+        if (u ? !n && atoms[all.factor[f].atom].id == u : n && cvx_kind(n) == CVX_EXP) out.factor[out.count++] = all.factor[f];
+    }
+    return out.count ? cvx_lower(p, &out) : p;
+}
+
+/* Quanto è facile isolare u in p: 0 se u ha un coefficiente numerico, 1 se il
+ * coefficiente non ha altre incognite di y, 2 se ne ha, 3 altrimenti, 4 se u sta
+ * sotto una somma, dove non si isola; -1 se p non contiene u. */
+static int cvx_ease(const Cvx *s, const CvxSystem *y, Poly p, int u) {
+    int found = 0, ease = 0;
+    for (int i = 0; i < p.count; i++) for (int f = 0; f < p.term[i].mono.count; f++) {
+        const Factor *own = &p.term[i].mono.factor[f];
+        Node *n = cvx_behind(s, own->atom);
+        if (n ? !cvx_mentions(n, u) : atoms[own->atom].id != u) continue;
+        found = 1;
+        if (n && n->kind == N_BIGOP) return 4;
+        if (n || !frac_same(own->exp, frac_int(1))) { ease = 3; continue; }
+        for (int g = 0; g < p.term[i].mono.count; g++) if (g != f) {
+            int other = p.term[i].mono.factor[g].atom, unknown = 0;
+            Node *m = cvx_behind(s, other);
+            for (int k = 0; k < y->unknowns; k++) unknown |= m ? cvx_mentions(m, y->unknown[k]) : atoms[other].id == y->unknown[k];
+            if (ease < 1 + unknown) ease = 1 + unknown;
+        }
+    }
+    return found ? ease : -1;
+}
+
+/* Le soluzioni di p = 0 in u, come cvx_roots(), che non hanno altri indici oltre a
+ * quello da cui u dipende: 2 b a_{i} - \mu a_{i} = 0 dà \mu = 2 b, ma \mu - a_{i} = 0 non dà un
+ * valore di \mu. */
+static int cvx_solutions(Cvx *s, Poly p, int u, Node **root) {
+    unsigned long long own = 0;
+    for (int i = 0; i < s->names; i++) if (s->name[i].letter == u && s->name[i].index) for (int m = 0; m < s->names; m++) if (s->name[m].letter == s->name[i].index && s->name[m].slot < 0) own = 1ULL << m;
+    int count = cvx_roots(s, p, u, root, 0), kept = 0;
+    for (int k = 0; k < count; k++) if (!(cvx_indexes(s, root[k]) & ~own)) root[kept++] = root[k];
+    failure = NULL;
+    return kept;
+}
+
+/* 1 se n è una somma o un prodotto con un'incognita di y; in *u l'incognita. */
+static int cvx_gathers(const CvxSystem *y, const Node *n, int *u) {
+    for (int k = 0; k < y->unknowns && n->kind == N_BIGOP; k++) if (cvx_mentions(n->c, y->unknown[k])) { *u = y->unknown[k]; return 1; }
+    return 0;
+}
+
+/* La prima somma di n che ha dentro un'incognita di y, o NULL. */
+static Node *cvx_gathered(const CvxSystem *y, Node *n, int *u) {
+    if (!n || cvx_gathers(y, n, u)) return n;
+    Node *found = cvx_gathered(y, n->a, u);
+    if (!found) found = cvx_gathered(y, n->b, u);
+    return found ? found : cvx_gathered(y, n->c, u);
+}
+
+/* 567b. Le incognite x_{i} stanno sotto una somma, da cui non si isolano. Se x_{i} sta
+ * anche fuori, la somma diventa un'incognita T, con l'equazione T = \sum: da
+ * e^{x_{i}} = y_{i} \sum_j e^{x_{j}} si ricava x_{i} = \ln(y_{i} T). Se sta solo in una somma
+ * \sum c_{i} x_{i} si prova x_{i} = T c_{i}, il punto più vicino a zero. Mette in y il sistema
+ * nuovo; 0 se non c'è niente da fare. */
+static int cvx_gather(Cvx *s, CvxSystem *y) {
+    int u = 0, index = 0, name = -1, outside = 0;
+    Node *sum = NULL;
+    for (int k = 0; k < y->equations && !sum; k++) sum = cvx_gathered(y, y->equation[k], &u);
+    for (int k = 0; k < s->names; k++) if (s->name[k].letter == u) { index = s->name[k].index; name = k; }
+    if (!sum || !index || cvx_indexes(s, sum) || y->unknowns == CVX_SYSTEM || y->equations == CVX_SYSTEM) return 0;
+    int t = cvx_new_letter(s, 0, 0, NULL);
+    if (!t) return 0;
+    for (int k = 0; k < y->equations; k++) outside |= cvx_mentions(cvx_replace(y->equation[k], sum, letter_node(t)), u);
+    y->unknown[y->unknowns++] = t;
+    if (outside) {
+        for (int k = 0; k < y->equations; k++) y->equation[k] = cvx_replace(y->equation[k], sum, letter_node(t));
+        y->equation[y->equations++] = cvx_fold(CVX_SUB, letter_node(t), sum);
+        return !failure;
+    }
+    Node *rate = sum->name == index && cvx_kind(sum) == CVX_SUM ? cvx_partial(s, sum->c, name) : NULL, *with[128] = {0};
+    if (!rate || cvx_mentions(rate, u)) return 0;
+    y->value[u] = with[u] = cvx_fold(CVX_MUL, letter_node(t), rate);
+    for (int k = 0; k < y->equations; k++) y->equation[k] = cvx_fill(s, y->equation[k], with);
+    for (int c = 0; c < 128; c++) if (y->value[c] && c != u) y->value[c] = cvx_fill(s, y->value[c], with);
+    int kept = 0;
+    for (int k = 0; k < y->unknowns; k++) if (y->unknown[k] != u) y->unknown[kept++] = y->unknown[k];
+    y->unknowns = kept;
+    return !failure;
+}
+
+/* 567b. Risolve il sistema y un'incognita alla volta, e passa ogni soluzione a
+ * cvx_accept(). Ritorna 1 appena una è accettata. */
+static int cvx_solve(CvxHunt *h, CvxSystem y) {
+    Cvx *s = h->s;
+    Poly p[CVX_SYSTEM];
+    Node *root[CVX_ROOTS];
+    int best = 4, row = -1, u = 0, count = 0;
+    for (int k = 0; k < y.equations; k++) {
+        Rat r = cvx_tidy(s, cvx_whole_rat(s, y.equation[k]));
+        r.num = cvx_strip(s, r.num, 0);
+        if (failure) { failure = NULL; return 0; }
+        int unknown = 0;
+        for (int j = 0; j < y.unknowns; j++) {
+            int ease = cvx_ease(s, &y, r.num, y.unknown[j]);
+            unknown |= ease >= 0;
+            Node *trial[CVX_ROOTS];
+            int found = ease < 0 || ease >= best ? 0 : cvx_solutions(s, r.num, y.unknown[j], trial);
+            if (!found) continue;
+            memcpy(root, trial, sizeof root);
+            count = found;
+            best = ease;
+            row = k;
+            u = y.unknown[j];
+        }
+        p[k] = r.num;
+        if (unknown) continue;
+
+        /* Un'equazione senza incognite è già vera, o il sistema non ha soluzioni. */
+        if (r.num.count && !cvx_vanishes(s, cvx_poly_tree(s, r.num))) return 0;
+        y.equation[k--] = y.equation[--y.equations];
+    }
+    if (!y.equations) return cvx_accept(h, &y);
+    if (row < 0 && !failure && y.gathers++ < 3 && cvx_gather(s, &y)) return cvx_solve(h, y);
+    if (row < 0 || failure || !cvx_spend(s)) { failure = NULL; return 0; }
+    for (int k = 0; k < count; k++) {
+        CvxSystem next = y;
+        Node *with[128] = {0};
+        with[u] = root[k];
+        next.equations = next.unknowns = 0;
+        for (int j = 0; j < y.equations; j++) if (j != row) next.equation[next.equations++] = cvx_fill(s, y.equation[j], with);
+        for (int j = 0; j < y.unknowns; j++) if (y.unknown[j] != u) next.unknown[next.unknowns++] = y.unknown[j];
+        for (int c = 0; c < 128; c++) if (next.value[c]) next.value[c] = cvx_fill(s, next.value[c], with);
+        next.value[u] = root[k];
+        if (failure) { failure = NULL; continue; }
+        if (cvx_solve(h, next)) return 1;
+    }
+
+    /* Se u è un fattore, u = 0 è solo uno dei casi: resta l'altro fattore. */
+    Poly rest = cvx_strip(s, p[row], u);
+    if (failure || rest.count < 2 || poly_equal(rest, p[row])) { failure = NULL; return 0; }
+    y.equation[row] = cvx_poly_tree(s, rest);
+    return cvx_solve(h, y);
+}
+
+/* Scrive in y le equazioni del punto, con le condizioni i cui bit stanno in
+ * chosen (che sono i numeri di list) e tutte le uguaglianze: le derivate di
+ * f - \sum \mu_k g_k, e le condizioni stesse se il punto z non è dato. Ritorna 0 se
+ * qualcosa non si deriva. */
+static int cvx_equations(Cvx *s, Node *f, Node *const *z, const int *list, unsigned long long chosen, int count, CvxSystem *y) {
+    for (int k = 0; k < s->conditions; k++) {
+        const CvxCondition *c = &s->condition[k];
+        int taken = c->weak == 2 && c->order >= 0;
+        for (int j = 0; j < count; j++) taken |= list[j] == k && chosen >> j & 1;
+        if (!taken || cvx_fixed(s, c->form)) continue;
+        Node *form = z ? cvx_local(s, c->form, z, NULL) : c->form, *size = NULL;
+        unsigned long long depends = cvx_indexes(s, c->form);
+        int index = 0;
+        for (int j = 0; j < s->names; j++) if (depends == 1ULL << j) { index = s->name[j].letter; size = s->name[j].high; }
+        if (!form || (depends && !index) || y->unknowns + 1 >= CVX_SYSTEM || y->equations + 1 >= CVX_SYSTEM) return 0;
+        int m = cvx_new_letter(s, 0, index, size);
+        if (!m) return 0;
+        y->weight[k] = y->unknown[y->unknowns++] = m;
+        Node *term = cvx_fold(CVX_MUL, letter_node(m), form);
+        if (index) {
+            Node *sum = node_new(N_BIGOP, node_num(1), size);
+            for (int j = 0; j < s->names; j++) if (s->name[j].letter == index) sum->a = s->name[j].low;
+            sum->name = index;
+            sum->c = term;
+            term = sum;
+        }
+        f = cvx_fold(CVX_SUB, f, term);
+        if (!z) y->equation[y->equations++] = c->form;
+    }
+    for (int k = 0; k < s->names; k++) if (s->name[k].slot >= 0 && s->slot[s->name[k].slot].domain) {
+        if (y->equations == CVX_SYSTEM || (!z && y->unknowns == CVX_SYSTEM)) return 0;
+        Node *slope = cvx_partial(s, f, k);
+        if (!slope) return 0;
+        if (!z) y->unknown[y->unknowns++] = s->name[k].letter;
+        y->equation[y->equations++] = z ? cvx_fill(s, slope, z) : slope;
+    }
+    return !failure && !s->why;
+}
+
+/* Il prossimo insieme di size elementi su count, come bit, dopo set; 0 alla fine.
+ * Con set 0 ritorna il primo. */
+static unsigned long long cvx_next_set(unsigned long long set, int size, int count) {
+    if (!set) return size && size <= count ? (1ULL << size) - 1 : 0;
+    unsigned long long low = set & (~set + 1), up = set + low;
+    set = (((up ^ set) >> 2) / low) | up;
+    return set >> count ? 0 : set;
+}
+
+/* Risolve i sistemi di tutti gli insiemi di condizioni di list, dai più piccoli;
+ * con z dato prova prima l'insieme intero. work è l'enunciato da cui partire. */
+static int cvx_subsets(CvxHunt *h, const Cvx *work, CvxPurpose purpose, Node *const *z, const int *list, int count) {
+    for (int size = z ? -1 : 0; size <= count; size++) {
+        unsigned long long set = size < 0 ? (1ULL << count) - 1 : cvx_next_set(0, size, count);
+        if (z && size == count && count) continue;
+        do {
+            if (h->left-- <= 0) return 0;
+            CvxSystem y = {.purpose = purpose};
+            *h->s = *work;
+            h->s->searching = 0;
+            CvxMark mark = cvx_mark(h->s), kept = cvx_mark(h->goal);
+            Node *f = z ? cvx_local(h->s, h->s->f, z, NULL) : h->s->f;
+            if (f && cvx_equations(h->s, f, z, list, set, count, &y) && cvx_solve(h, y)) return 1;
+            failure = NULL;
+
+            /* Una prova fallita può aver dato dei nomi a parti di goal, che stanno
+             * nella memoria da lasciare: si dimenticano insieme. */
+            cvx_back(h->s, mark);
+            cvx_back(h->goal, kept);
+        } while (size > 0 && (set = cvx_next_set(set, size, count)));
+    }
+    return 0;
+}
+
+/* Prova con la prova p l'enunciato di h->goal, cercando i fatti che mancano; se
+ * riesce h->goal diventa l'enunciato con quei fatti. */
+static int cvx_settle(CvxHunt *h, const CvxPlan *p) {
+    Cvx *s = h->spare;
+    CvxPlan *own = h->goal->plan;
+    CvxPlan before = *own;
+    *s = *h->goal;
+    *own = *p;
+    s->searching = 1;
+    s->tries = 0;
+    int found = cvx_optimal(s) && !failure;
+    failure = NULL;
+    if (found) {
+        s->searching = 0;
+        *h->goal = *s;
+        found = cvx_prune(h->goal, h->spare);
+    } else h->goal->miss = s->miss;
+    if (!found) *own = before;
+    return found;
+}
+
+/* Il valore dei moltiplicatori di y nei parametri di ogni scena va bene: >= 0
+ * dove la condizione è una disuguaglianza. */
+static int cvx_signs(const Cvx *s, const CvxSystem *y) {
+    for (int k = 0; k < s->conditions; k++) if (y->weight[k] && s->condition[k].weak != 2) for (int j = 0; j < s->scenes; j++)
+        if (!(cvx_double(y->value[y->weight[k]], s->scene[j].value) > -1e-9)) return 0;
+    return 1;
+}
+
+/* Mette in v i valori delle lettere nel punto z, con i parametri della scena j. */
+static void cvx_scene(const Cvx *s, Node *const *z, int j, double *v) {
+    memcpy(v, s->scene[j].value, 128 * sizeof *v);
+    for (int c = 0; c < 128; c++) if (z[c]) v[c] = cvx_double(z[c], s->scene[j].value);
+}
+
+/* 1 se il punto z rispetta con i numeri le condizioni, in ogni scena. */
+static int cvx_fits(const Cvx *s, Node *const *z) {
+    for (int j = 0; j < s->scenes; j++) {
+        double v[128];
+        cvx_scene(s, z, j, v);
+        for (int k = 0; k < s->conditions; k++) if (s->condition[k].order >= 0) {
+            double x = cvx_double(s->condition[k].form, v);
+            if (!(s->condition[k].weak == 2 ? cvx_size(x) < 1e-9 : x > -1e-9)) return 0;
+        }
+    }
+    return s->scenes > 0;
+}
+
+/* 1 se n vale zero nel punto z, con i numeri, in ogni scena. */
+static int cvx_touches(const Cvx *s, const Node *n, Node *const *z) {
+    for (int j = 0; j < s->scenes; j++) {
+        double v[128];
+        cvx_scene(s, z, j, v);
+        if (!(cvx_size(cvx_double(n, v)) < 1e-9)) return 0;
+    }
+    return s->scenes > 0;
+}
+
+static int cvx_use(CvxHunt *h, Node *const *z);
+static int cvx_conflict(CvxHunt *h, const CvxSystem *y);
+
+/* 567c. Una condizione g >= 0 vale quanto g/h >= 0, se h > 0 in S, e la seconda può
+ * essere concava quando la prima non lo è: con x > 0, x y - 1 >= 0 dice
+ * y - \frac{1}{x} >= 0. Si prova con la derivata h rispetto a una lettera di grado uno:
+ * isola quella lettera. Ritorna h, con il segno cambiato se è negativa, o NULL. */
+static Node *cvx_isolates(Cvx *s, int k) {
+    for (int j = 0; j < s->names; j++) if (s->name[j].slot >= 0 && s->slot[s->name[j].slot].domain) {
+        CvxMark mark = cvx_mark(s);
+        Node *h = cvx_partial(s, s->condition[k].form, j);
+        if (h) h = cvx_simple(s, h);
+        if (h && !failure && !cvx_fixed(s, h) && !cvx_mentions(h, s->name[j].letter)) {
+            if (cvx_only(s, h, CVX_ABOVE)) return h;
+            if (cvx_only(s, h, CVX_BELOW)) return cvx_simple(s, cvx_pair(CVX_NEG, h, NULL));
+        }
+        failure = NULL;
+        cvx_back(s, mark);
+    }
+    return NULL;
+}
+
+/* 567c. Mette al posto di ogni moltiplicatore m di p quello di g/h, cioè
+ * m h(z)/h: nel punto z, dove g vale zero, la derivata del minorante non cambia.
+ * Ritorna 0 se non c'è niente da cambiare. */
+static int cvx_isolate(Cvx *s, CvxPlan *p, Node *const *z) {
+    int changed = 0, order = s->order;
+    s->order = cvx_last(s);
+    for (int k = 0; k < s->conditions; k++) if (p->weight[k]) {
+        Node *h = cvx_isolates(s, k), *at = h ? cvx_simple(s, cvx_fill(s, h, z)) : NULL;
+        if (at) { p->weight[k] = cvx_fold(CVX_DIV, cvx_fold(CVX_MUL, p->weight[k], at), h); changed = 1; }
+    }
+    s->order = order;
+    failure = NULL;
+    return changed;
+}
+
+/* Una soluzione del sistema: le incognite rimaste sono libere. Un moltiplicatore
+ * libero vale zero, una variabile prende i valori di un punto di prova. */
+static int cvx_accept(CvxHunt *h, const CvxSystem *y) {
+    Cvx *s = h->s;
+    int loose = 0;
+    for (int k = 0; k < y->unknowns; k++) loose |= !cvx_fixed(s, letter_node(y->unknown[k]));
+    for (int turn = 0; turn < (loose ? s->samples + 2 : 1); turn++) {
+        CvxSystem full = *y;
+        Node *with[128] = {0};
+        for (int k = 0; k < y->unknowns; k++) {
+            int u = y->unknown[k], variable = !cvx_fixed(s, letter_node(u));
+            with[u] = !variable || turn == s->samples ? NULL : turn > s->samples ? node_num(1) : cvx_frac_tree(s->sample[turn].exact[u]);
+            if (!with[u]) with[u] = node_num(0);
+            full.value[u] = with[u];
+        }
+        for (int c = 0; c < 128; c++) if (y->value[c]) full.value[c] = cvx_simple(s, cvx_fill(s, y->value[c], with));
+        failure = NULL;
+        int whole = 1;
+        for (int c = 0; c < 128; c++) whole &= !y->value[c] || full.value[c];
+        if (!whole || !cvx_signs(s, &full)) continue;
+        if (y->purpose == CVX_FOR_CONFLICT) { if (cvx_conflict(h, &full)) return 1; continue; }
+        if (y->purpose == CVX_FOR_POINT) {
+            Node *z[128] = {0};
+            for (int k = 0; k < s->names; k++) if (s->name[k].slot >= 0 && s->slot[s->name[k].slot].domain) z[s->name[k].letter] = full.value[s->name[k].letter];
+            if (cvx_fits(s, z) && cvx_use(h, z)) return 1;
+            continue;
+        }
+
+        /* I moltiplicatori di un punto: si prova con il minorante convesso dove
+         * valgono tutte le condizioni, poi in insiemi sempre più grandi. */
+        CvxPlan p = *h->goal->plan;
+        for (int k = 0; k < s->conditions; k++) {
+            Node *m = y->weight[k] ? full.value[y->weight[k]] : NULL;
+            p.weight[k] = m && m->kind == N_NUM && !m->value ? NULL : m;
+        }
+        Node *const *own = h->goal->kind == CVX_MEMBER || h->goal->kind == CVX_POINT ? h->goal->target : p.point;
+        Node *w = p.refute ? NULL : h->goal->bound ? h->goal->bound : cvx_simple(h->goal, cvx_fill(h->goal, h->goal->f, own));
+
+        /* Prima i moltiplicatori trovati, poi quelli con una lettera isolata, poi
+         * nessuno. Un minorante non convesso, o con il punto sul bordo del dominio,
+         * può ancora non scendere sotto il valore: lo dicono i segni. */
+        for (int way = 0; way < 3; way++) {
+            if (way == 1 && !cvx_isolate(h->goal, &p, own)) continue;
+            if (way == 2) memset(p.weight, 0, sizeof p.weight);
+            p.floor = NULL;
+            for (p.within = cvx_last(h->goal); way < 2 && p.within >= 0; p.within--) if (cvx_settle(h, &p)) return 1;
+            p.within = 0;
+            p.floor = w;
+            if (w && cvx_settle(h, &p)) return 1;
+        }
+    }
+    return 0;
+}
+
+/* Trova i moltiplicatori del punto z e con quelli la prova; quel che la prova deve
+ * dire sta già in h->goal->plan. Dove f, o una condizione attiva, ha uno spigolo
+ * in z, ci si mette una lettera ausiliaria (566b). */
+static int cvx_certify(CvxHunt *h, Node *const *z) {
+    Cvx *work = malloc(sizeof *work), *before = malloc(sizeof *before);
+    int list[24], count = 0, found = 0, ready = work && before;
+    Node *with[128];
+    if (ready) *before = *h->goal;
+    memcpy(with, z, sizeof with);
+    for (int turn = 0; ready && turn < 8; turn++) {
+        Node *corner = NULL;
+        *work = *h->goal;
+        work->order = CVX_GIVEN;
+        work->searching = 1;
+        cvx_reveal(work, with);
+        (void)cvx_local(work, work->f, with, &corner);
+        for (int k = 0; k < work->conditions && !corner; k++) if (work->condition[k].order > 0 && cvx_touches(work, work->condition[k].form, with)) (void)cvx_local(work, work->condition[k].form, with, &corner);
+        work->searching = 0;
+        failure = NULL;
+        if (!corner) break;
+        ready = cvx_auxiliary(h->goal, corner);
+        failure = NULL;
+    }
+    for (int k = 0; ready && k < work->conditions && count < 24; k++) {
+        const CvxCondition *c = &work->condition[k];
+        if (c->order >= 0 && c->weak != 2 && !cvx_fixed(work, c->form) && cvx_touches(work, c->form, with)) list[count++] = k;
+    }
+    if (ready) found = cvx_subsets(h, work, CVX_FOR_WEIGHTS, with, list, count);
+    if (!found && before) { const char *miss = h->goal->miss; *h->goal = *before; h->goal->miss = miss; }
+    free(work);
+    free(before);
+    return found;
+}
+
+/* Un massimo, un minimo o un valore assoluto di n che contiene variabili, o
+ * NULL. */
+static Node *cvx_corner(const Cvx *s, Node *n) {
+    if (!n || failure || cvx_fixed(s, n)) return NULL;
+    CvxKind kind = cvx_kind(n);
+    if (kind == CVX_MAX || kind == CVX_MIN || kind == CVX_ABS) return n;
+    Node *a = cvx_corner(s, n->a), *b = a ? a : cvx_corner(s, n->b);
+    return b ? b : cvx_corner(s, n->c);
+}
+
+/* Cerca i punti di minimo di s, e passa ognuno a cvx_use(). */
+static int cvx_seek_points(CvxHunt *h, CvxPurpose purpose, const Cvx *s) {
+    Cvx *work = malloc(sizeof *work);
+    int list[24], count = 0, ready = work != NULL;
+    if (ready) *work = *s;
+    for (int turn = 0; ready && turn < 12; turn++) {
+        Node *corner = cvx_corner(work, work->f);
+        for (int k = 0; k < work->conditions && !corner; k++) if (work->condition[k].order > 0) corner = cvx_corner(work, work->condition[k].form);
+        if (!corner) break;
+        ready = cvx_auxiliary(work, corner);
+    }
+    failure = NULL;
+    for (int k = 0; ready && k < work->conditions && count < 24; k++) {
+        const CvxCondition *c = &work->condition[k];
+        if (c->order >= 0 && c->weak != 2 && !cvx_fixed(work, c->form) && (c->weak == 1 || s->kind == CVX_INFIMUM || s->plan->refute)) list[count++] = k;
+    }
+    int found = ready && cvx_subsets(h, work, purpose, NULL, list, count);
+    free(work);
+    return found;
+}
+/* =============================================================================
+ * 568. PROBLEMI DI MINIMO: CAMMINI, INSIEMI VUOTI, UGUAGLIANZE NASCOSTE
+ * =============================================================================
+ *
+ * Ciò che le condizioni del capitolo 567 non danno da sole:
+ *
+ *   568a. IL CAMMINO. Un estremo inferiore che non è un minimo si raggiunge solo al
+ *         limite. Si cerca x(T), T >= 0, tra forme semplici: ogni coordinata resta
+ *         ferma, o cresce, o scende, come T, 1/(1+T), \ln(1+T), e^{T}, e una può essere
+ *         ricavata dalle altre risolvendo una condizione. Con dei parametri p il
+ *         cammino parte abbastanza lontano per tutti: da 1 + \sum p^2. Verso un punto z
+ *         sul bordo si va in linea retta da un punto q di S: z + (q - z)/(1 + T).
+ *   568b. L'INSIEME VUOTO. Le condizioni g_k >= 0 si allentano tutte della stessa
+ *         quantità U, g_k + U >= 0, e si cerca la più piccola U: è un problema come gli
+ *         altri. Se U > 0, i suoi moltiplicatori provano che S è vuoto.
+ *   568c. L'UGUAGLIANZA NASCOSTA. Se la più piccola U è zero, S è fatto di soli punti
+ *         di bordo, e \sum \mu_k g_k <= 0 ovunque, con somma di quadrati -\sum w_j E_j^2: in S
+ *         sono nulli tutti gli E_j. Aggiunte queste uguaglianze i moltiplicatori che
+ *         non c'erano possono esserci. */
+
+enum { CVX_FORMS = 32 };
+
+/* Mette in form le forme di una coordinata lungo un cammino, da q con la lettera
+ * t; far è 1 + \sum p^2 sui parametri p del problema, o NULL, e di ogni parametro si
+ * prova anche il reciproco come passo. Ritorna quante sono. */
+static int cvx_courses(const Cvx *s, Node *q, Node *t, Node *far, Node **form) {
+    Node *one = node_num(1), *more = cvx_pair(CVX_ADD, one, t), *twice = cvx_pair(CVX_MUL, node_num(2), t);
+    Node *const plain[] = {
+        q, cvx_fold(CVX_ADD, q, t), cvx_fold(CVX_SUB, q, t), cvx_fold(CVX_ADD, q, twice), cvx_fold(CVX_SUB, q, twice),
+        cvx_pair(CVX_DIV, one, more), cvx_pair(CVX_NEG, cvx_pair(CVX_DIV, one, more), NULL), cvx_fold(CVX_DIV, q, more), cvx_fold(CVX_MUL, q, more),
+        cvx_pair(CVX_LN, more, NULL), cvx_pair(CVX_NEG, cvx_pair(CVX_LN, more, NULL), NULL), cvx_pair(CVX_EXP, t, NULL), cvx_pair(CVX_EXP, cvx_pair(CVX_NEG, t, NULL), NULL)
+    };
+    int count = sizeof plain / sizeof *plain;
+    memcpy(form, plain, sizeof plain);
+    if (!far) return count;
+    Node *up = cvx_pair(CVX_ADD, far, t), *down = cvx_pair(CVX_NEG, up, NULL);
+    form[count++] = up;
+    form[count++] = down;
+    for (int k = 0; k < s->names && count + 2 <= CVX_FORMS; k++) if (s->name[k].slot >= 0 && !s->slot[s->name[k].slot].domain && !s->name[k].index && s->name[k].letter != s->time) {
+        form[count++] = cvx_pair(CVX_DIV, up, letter_node(s->name[k].letter));
+        form[count++] = cvx_pair(CVX_DIV, down, letter_node(s->name[k].letter));
+    }
+    return count;
+}
+
+/* Dal punto z restano le sole lettere delle variabili di s: le altre sono di un
+ * sistema, e in s possono stare per altro. */
+static void cvx_own(const Cvx *s, Node *const *z, Node **out) {
+    memset(out, 0, 128 * sizeof *out);
+    for (int k = 0; k < s->names; k++) if (s->name[k].slot >= 0 && s->slot[s->name[k].slot].domain) out[s->name[k].letter] = z[s->name[k].letter];
+}
+
+/* I valori di t in cui un cammino si prova con i numeri. */
+static const double cvx_when[] = {0, 0.5, 1, 3, 10, 100, 700};
+
+/* Mette in v i valori delle lettere nel punto del cammino di p al momento t, con i
+ * parametri della scena j. Ritorna 1 se il punto sta in S. */
+static int cvx_along(const Cvx *s, const CvxPlan *p, int j, double t, double *v) {
+    double base[128];
+    memcpy(base, s->scene[j].value, sizeof base);
+    base[s->time] = t;
+    memcpy(v, base, sizeof base);
+    for (int c = 0; c < 128; c++) if (p->track[c]) v[c] = cvx_double(p->track[c], base);
+    for (int i = 0; i < s->conditions; i++) if (s->condition[i].order >= 0) {
+        double x = cvx_double(s->condition[i].form, v);
+        if (!(s->condition[i].weak == 2 ? cvx_size(x) < 1e-9 : x >= (s->condition[i].weak ? -1e-12 : 0))) return 0;
+    }
+    return 1;
+}
+
+/* 1 se con i numeri il cammino di p sta in S e f vi scende come dice il suo passo;
+ * senza un passo, se alla fine è più bassa, e vicina a w. w è il valore a cui
+ * tende, o NULL. */
+static int cvx_sinks(const Cvx *s, const CvxPlan *p, const Node *w) {
+    enum { TIMES = sizeof cvx_when / sizeof *cvx_when };
+    for (int j = 0; j < s->scenes; j++) {
+        double value[TIMES], v[128];
+        for (int k = 0; k < TIMES; k++) {
+            double t = cvx_when[k];
+            if (!cvx_along(s, p, j, t, v)) return 0;
+            value[k] = cvx_double(s->f, v);
+            if (value[k] != value[k]) return 0;
+            if (!p->rate[0]) continue;
+            double a = cvx_double(p->rate[0], v), top = w ? cvx_double(w, v) + a / (1 + t) : a - cvx_double(p->rate[1], v) * t;
+            if (!(value[k] <= top + 1e-9 * (1 + cvx_size(top)))) return 0;
+        }
+        if (value[TIMES - 1] >= value[0] || (w && !(cvx_size(value[TIMES - 1] - cvx_double(w, v)) < 0.02 * (1 + cvx_size(value[0]))))) return 0;
+    }
+    return s->scenes > 0;
+}
+
+/* 568a. Prova il cammino di p, che non ha ancora un passo: a è il valore di f
+ * all'inizio, meno il limite w, e b quanto scende nel primo passo, la derivata
+ * nell'istante zero, la pendenza lontano dall'inizio o un passo lento. */
+static int cvx_walk(CvxHunt *h, CvxPlan *p, Node *w) {
+    static const int slow[][2] = {{1, 1}, {1, 2}, {1, 10}};
+    Cvx *s = h->goal;
+    Node *value[2], *at[128] = {0}, *steep = NULL, *far = NULL;
+    p->rate[0] = p->rate[1] = NULL;
+    if (!cvx_sinks(s, p, w)) return 0;
+    Node *path = cvx_fill(s, s->f, p->track);
+    for (int k = 0; k < 2; k++) {
+        at[s->time] = node_num(k);
+        value[k] = cvx_simple(s, cvx_fill(s, path, at));
+        if (failure || !value[k]) { failure = NULL; return 0; }
+    }
+    if (!w) {
+        Rat slope = cvx_tidy(s, cvx_slope(s, cvx_whole_rat(s, path), s->time));
+        at[s->time] = node_num(0);
+        if (!failure) steep = cvx_simple(s, cvx_fill(s, cvx_fold(CVX_DIV, cvx_poly_tree(s, slope.num), cvx_poly_tree(s, slope.den)), at));
+        failure = NULL;
+
+        /* Il coefficiente di T fuori da ogni funzione di T: a T + e^{-T} alla lunga
+         * scende con il passo -a. Un denominatore di un solo termine, come l'e^{T} che
+         * viene da e^{-T}, si divide termine a termine. */
+        Rat whole = cvx_whole_rat(s, path);
+        Poly linear = {0, NULL};
+        if (!failure && whole.den.count == 1) {
+            Term under = whole.den.term[0];
+            whole.num = cvx_lower(whole.num, &under.mono);
+            under.mono = (Mono){0};
+            whole.den = poly_term(under);
+        }
+        for (int i = 0; i < whole.num.count && !failure; i++) {
+            const Mono *m = &whole.num.term[i].mono;
+            int alone = 0;
+            for (int f = 0; f < m->count; f++) {
+                Node *n = cvx_behind(s, m->factor[f].atom);
+                if (n ? cvx_mentions(n, s->time) : atoms[m->factor[f].atom].id == s->time) alone = alone || n || !frac_same(m->factor[f].exp, frac_int(1)) ? -1 : 1;
+            }
+            if (alone > 0) linear = poly_add(linear, poly_term(whole.num.term[i]), 0);
+        }
+        at[s->time] = node_num(1);
+        if (!failure && linear.count && !cvx_mentions(cvx_poly_tree(s, whole.den), s->time)) far = cvx_simple(s, cvx_fill(s, cvx_fold(CVX_DIV, cvx_poly_tree(s, linear), cvx_poly_tree(s, whole.den)), at));
+        failure = NULL;
+    }
+    for (int k = 0; k < 6; k++) {
+        if (w) p->rate[0] = !k ? cvx_simple(s, cvx_fold(CVX_SUB, value[0], w)) : node_num(k == 1 ? 1 : k == 2 ? 10 : 1000);
+        else {
+            p->rate[0] = value[0];
+            Node *slope = k == 1 ? steep : far;
+            p->rate[1] = !k ? cvx_simple(s, cvx_fold(CVX_SUB, value[0], value[1])) : k > 2 ? cvx_frac_tree(frac_make(slow[k - 3][0], slow[k - 3][1])) : slope ? cvx_simple(s, cvx_fold(CVX_SUB, node_num(0), slope)) : NULL;
+        }
+        if (!p->rate[0] || (!w && !p->rate[1]) || (w && k > 3) || !cvx_sinks(s, p, w)) continue;
+        if (cvx_settle(h, p)) return 1;
+    }
+    return 0;
+}
+
+/* 1 se n contiene una radice. */
+static int cvx_rooted(Node *n) {
+    long long whole;
+    return n && (cvx_kind(n) == CVX_RADICAL || (cvx_kind(n) == CVX_POW && !cvx_exponent(n->b, &whole)) || cvx_rooted(n->a) || cvx_rooted(n->b) || cvx_rooted(n->c));
+}
+
+/* 568a. I cammini che danno alle coordinate le forme di turn, in base count: la
+ * coordinata free, se c'è, si ricava invece da una condizione, con una radice se
+ * rooted è 1 e senza se è 0. */
+static int cvx_roam(CvxHunt *h, CvxPlan *p, Node *w, const int *letter, int count, Node *form[][CVX_FORMS], const int *forms, int turn, int free, int rooted) {
+    Cvx *s = h->goal;
+    memset(p->track, 0, sizeof p->track);
+    for (int k = 0; k < count; k++) if (k != free) {
+        p->track[letter[k]] = form[k][turn % forms[k]];
+        turn /= forms[k];
+    }
+    if (free < 0) return cvx_walk(h, p, w);
+    for (int k = 0; k < s->conditions; k++) if (s->condition[k].order > 0 && cvx_mentions(s->condition[k].form, letter[free])) {
+        Node *root[CVX_ROOTS];
+        Rat r = cvx_tidy(s, cvx_whole_rat(s, cvx_fill(s, s->condition[k].form, p->track)));
+        int roots = failure ? 0 : cvx_roots(s, r.num, letter[free], root, 0);
+        failure = NULL;
+        for (int i = 0; i < roots; i++) if (cvx_rooted(root[i]) == rooted) {
+            p->track[letter[free]] = root[i];
+            if (cvx_walk(h, p, w)) return 1;
+            failure = NULL;
+        }
+        p->track[letter[free]] = NULL;
+    }
+    return 0;
+}
+
+/* 568a. Cerca un cammino lungo il quale f scende a w, o senza fondo se w è NULL,
+ * prima con una coordinata ricavata da una condizione: questi cammini sono meno, e
+ * seguono il bordo di S. p è la prova da completare. */
+static int cvx_seek_path(CvxHunt *h, CvxPlan p, Node *w) {
+    Cvx *s = h->goal, *before = malloc(sizeof *before);
+    int letter[CVX_NAMES], count = cvx_variables(s, letter), found = 0;
+    Node *(*form)[CVX_FORMS] = calloc(CVX_NAMES, sizeof *form), *far = NULL;
+    if (!before || !form || !s->samples || count > 7 || !cvx_clock(s)) { free(before); free(form); return 0; }
+    for (int k = 0; k < s->names && count <= 2; k++) if (s->name[k].slot >= 0 && !s->slot[s->name[k].slot].domain && !s->name[k].index && s->name[k].letter != s->time) {
+        Node *p2 = cvx_pair(CVX_POW, letter_node(s->name[k].letter), node_num(2));
+        far = cvx_pair(CVX_ADD, far ? far : node_num(1), p2);
+    }
+    *before = *s;
+
+    /* Le strade way: una coordinata ricavata senza radici, nessuna, una con una
+     * radice. */
+    int few = count > 1 && count < 4;
+    for (int j = 0; j < s->samples && j < 3 && !found; j++) for (int way = few ? 0 : count; way <= (few ? 2 * count : count) && !found; way++) {
+        int free = way == count ? -1 : way % (count + 1), rooted = way > count;
+        int forms[CVX_NAMES], turns = 1;
+        CvxMark start = cvx_mark(s);
+        for (int k = 0; k < count; k++) {
+            Node *q = cvx_frac_tree(s->sample[j].exact[letter[k]]);
+            forms[k] = q ? cvx_courses(s, q, letter_node(s->time), far, form[k]) : 0;
+            if (count > 2 && forms[k] > 9) forms[k] = count == 3 ? 9 : 3;
+            if (k != free) turns *= forms[k];
+        }
+        for (int turn = 0; turn < turns && !found; turn++) {
+            CvxMark mark = cvx_mark(s);
+            found = cvx_roam(h, &p, w, letter, count, form, forms, turn, free, rooted);
+            failure = NULL;
+            if (found) break;
+            *s = *before;
+            cvx_back(s, mark);
+        }
+        if (!found) cvx_back(s, start);
+    }
+    free(before);
+    free(form);
+    return found;
+}
+
+/* 568a. Il punto z sta sul bordo di S: prova il cammino che ci va in linea retta da
+ * un punto di prova, con il minorante che tocca z o con il valore dichiarato come
+ * pavimento. */
+static int cvx_approach(CvxHunt *h, Node *const *z) {
+    Cvx *s = h->goal, *before = malloc(sizeof *before);
+    CvxPlan *p = s->plan, kept = *p;
+    int found = 0;
+    if (!before) return 0;
+    *before = *s;
+    for (int j = 0; j < before->samples && j < 4 && !found; j++) {
+        *s = *before;
+        *p = kept;
+        if (!cvx_clock(s)) break;
+        Node *more = cvx_pair(CVX_ADD, node_num(1), letter_node(s->time)), *with[128] = {0};
+        int whole = 1;
+        for (int c = 0; c < 128; c++) if (z[c]) {
+            with[c] = cvx_frac_tree(before->sample[j].exact[c]);
+            if (!with[c]) { whole = 0; break; }
+            p->track[c] = cvx_fold(CVX_ADD, z[c], cvx_fold(CVX_DIV, cvx_fold(CVX_SUB, with[c], z[c]), more));
+        }
+        p->rate[0] = whole ? cvx_simple(s, cvx_fold(CVX_SUB, cvx_fill(s, s->f, with), s->bound)) : NULL;
+        if (p->rate[0] && !failure && cvx_sinks(s, p, s->bound)) found = cvx_certify(h, z);
+        failure = NULL;
+    }
+    if (!found) { *s = *before; *p = kept; }
+    free(before);
+    return found;
+}
+
+/* Usa un punto z trovato da un sistema: per provare che il minimo è quello
+ * dichiarato, o per smentirlo, con z stesso se f vi vale meno, o con il minorante
+ * che tocca f in z se vale di più. */
+static int cvx_use(CvxHunt *outer, Node *const *z) {
+    Cvx *goal = outer->goal;
+    CvxPlan *p = goal->plan, kept = *p;
+    CvxHunt h = {malloc(sizeof *h.s), goal, outer->spare, 80};
+    Node *own[128];
+    int found = 0;
+    if (!h.s) return 0;
+    cvx_own(goal, z, own);
+    if (p->refute && goal->infinite >= 0) {
+        CvxPlan better = *p;
+        better.method = CVX_BETTER;
+        memcpy(better.point, own, sizeof own);
+        found = cvx_settle(&h, &better);
+    }
+    if (!found && (goal->bound || goal->infinite < 0)) {
+        memcpy(p->point, own, sizeof own);
+        p->method = CVX_BOUND;
+        if (p->refute || cvx_touches(goal, cvx_fold(CVX_SUB, goal->f, goal->bound), own)) {
+            found = cvx_certify(&h, own);
+            if (!found && !p->refute && goal->kind == CVX_INFIMUM) found = cvx_approach(&h, own);
+        }
+    }
+    if (!found) *p = kept;
+    free(h.s);
+    return found;
+}
+
+/* 568c. Aggiunge a s l'uguaglianza E = 0, dove -\sum weight[k] g_k ha un addendo
+ * by E^2. Ritorna 0 se non si prova, o se E non ha variabili. */
+static int cvx_hide(CvxHunt *h, Node *e, Node *by, Node *const *weight) {
+    Cvx *s = h->spare, *goal = h->goal;
+    if (cvx_fixed(goal, e) || goal->forces == CVX_FORCES) return 0;
+    *s = *goal;
+    CvxForce *u = &s->force[s->forces++];
+    *u = (CvxForce){.node = e, .order = cvx_last(s) + 1};
+    for (int k = 0; k < s->conditions; k++) if (weight[k]) u->weight[k] = cvx_fold(CVX_DIV, weight[k], by);
+    s->searching = 1;
+    int found = cvx_forces(s, u) && !failure;
+    s->searching = 0;
+    failure = NULL;
+    if (!found) return 0;
+    u->after = s->equals;
+    cvx_assume(s, e, 2, u->order);
+    *goal = *s;
+    return 1;
+}
+
+/* 568b, 568c. Usa i moltiplicatori del problema allentato, in cui le condizioni di
+ * goal hanno la stessa posizione, e un'uguaglianza ne ha due: la seconda dopo
+ * tutte le altre, nell'ordine. */
+static int cvx_conflict(CvxHunt *h, const CvxSystem *y) {
+    Cvx *goal = h->goal, *s = h->s;
+    Node *weight[CVX_CONDITIONS] = {0}, *total = node_num(0), *least = y->value[s->f->name];
+    int extra = goal->conditions, positive = 1;
+    for (int k = 0; k < goal->conditions; k++) {
+        const CvxCondition *c = &goal->condition[k];
+        Node *m = y->weight[k] ? y->value[y->weight[k]] : NULL;
+        if (c->weak == 2 && c->order > 0) {
+            Node *other = y->weight[extra] ? y->value[y->weight[extra]] : NULL;
+            extra++;
+            if (other) m = cvx_fold(CVX_SUB, m ? m : node_num(0), other);
+        }
+        if (!m || (m->kind == N_NUM && !m->value)) continue;
+        weight[k] = m;
+        if (cvx_indexes(goal, c->form)) return 0;
+        total = cvx_fold(CVX_SUB, total, cvx_fold(CVX_MUL, m, c->form));
+    }
+    for (int j = 0; j < s->scenes; j++) positive &= cvx_double(least, s->scene[j].value) > 1e-9;
+    if (positive) {
+        CvxPlan p = {.method = CVX_VOID, .refute = goal->plan->refute};
+        memcpy(p.weight, weight, sizeof weight);
+        cvx_own(goal, y->value, p.point);
+        for (p.within = cvx_last(goal); p.within >= 0; p.within--) if (cvx_settle(h, &p)) return 1;
+        return 0;
+    }
+    if (!cvx_vanishes(s, least)) return 0;
+
+    /* La somma, per il suo denominatore, è una somma di quadrati. */
+    Cvx *t = malloc(sizeof *t);
+    int found = 0;
+    if (!t) return 0;
+    *t = *goal;
+    Rat r = cvx_tidy(t, cvx_whole_rat(t, total));
+    Node *under = failure ? NULL : cvx_poly_tree(t, r.den), *sum = under && r.num.count ? cvx_squares(t, r.num) : NULL;
+    failure = NULL;
+    for (int k = 0; sum && k < goal->conditions; k++) if (weight[k]) weight[k] = cvx_fold(CVX_MUL, weight[k], under);
+    for (Node *left = sum; left; left = cvx_kind(left) == CVX_ADD ? left->a : NULL) {
+        Node *term = cvx_kind(left) == CVX_ADD ? left->b : left, *by = cvx_kind(term) == CVX_MUL ? term->a : node_num(1), *square = cvx_kind(term) == CVX_MUL ? term->b : term;
+        if (cvx_kind(square) == CVX_POW) found |= cvx_hide(h, square->a, by, weight);
+    }
+    free(t);
+    return found;
+}
+
+/* 568b. Cerca con le condizioni allentate la ragione per cui S è vuoto, o le sue
+ * uguaglianze nascoste. */
+static int cvx_seek_conflict(CvxHunt *h) {
+    Cvx *work = malloc(sizeof *work);
+    int found = 0;
+    if (!work) return 0;
+    *work = *h->goal;
+    int u = cvx_new_letter(work, 1, 0, NULL), count = work->conditions;
+    Node *more = letter_node(u);
+    for (int k = 0; k < count && u; k++) {
+        CvxCondition *c = &work->condition[k];
+        if (c->order <= 0) continue;
+        Node *form = c->form;
+        *c = (CvxCondition){cvx_fold(CVX_ADD, form, more), 1, c->order};
+        if (h->goal->condition[k].weak == 2) cvx_assume(work, cvx_fold(CVX_SUB, more, form), 1, c->order);
+    }
+    work->f = more;
+    if (u && !work->why) found = cvx_seek_points(h, CVX_FOR_CONFLICT, work);
+    failure = NULL;
+    free(work);
+    return found;
+}
+
+/* Cerca tra i punti di prova uno che smentisce l'affermazione. */
+static int cvx_seek_better(CvxHunt *h) {
+    Cvx *s = h->goal;
+    int letter[CVX_NAMES], count = cvx_variables(s, letter);
+    for (int j = 0; j < s->samples; j++) {
+        CvxPlan p = {.method = CVX_BETTER, .refute = 1};
+        CvxMark mark = cvx_mark(s);
+        for (int k = 0; k < count; k++) p.point[letter[k]] = cvx_frac_tree(s->sample[j].exact[letter[k]]);
+        failure = NULL;
+        if (cvx_settle(h, &p)) return 1;
+        cvx_back(s, mark);
+    }
+    return 0;
+}
+
+/* 1 se si prova l'affermazione di s, o con refute il suo contrario; spare è spazio
+ * di lavoro, e in p resta la prova. */
+static int cvx_resolve(Cvx *s, Cvx *spare, CvxPlan *p, int refute) {
+    CvxHunt h = {malloc(sizeof *h.s), s, spare, CVX_SUBSETS};
+    int target = s->kind == CVX_MEMBER || s->kind == CVX_POINT, found = 0;
+    *p = (CvxPlan){.refute = refute};
+    s->plan = p;
+    s->order = CVX_GIVEN;
+    if (!h.s) return 0;
+    if (!refute && target) {
+        found = cvx_certify(&h, s->target);
+        h.left = CVX_SUBSETS;
+        if (!found && cvx_seek_conflict(&h)) { h.left = CVX_SUBSETS; found = cvx_certify(&h, s->target); }
+    } else if (!refute && s->infinite > 0) found = cvx_seek_conflict(&h) && p->method == CVX_VOID;
+    else if (!refute && s->infinite < 0) found = cvx_seek_path(&h, (CvxPlan){.method = CVX_DEEP}, NULL);
+    else {
+        if (refute) found = cvx_seek_better(&h);
+        if (!found && s->infinite <= 0) found = cvx_seek_points(&h, CVX_FOR_POINT, s);
+        if (!found && s->bound && s->kind == CVX_INFIMUM && !refute) found = cvx_seek_path(&h, (CvxPlan){.method = CVX_BOUND, .floor = s->bound}, s->bound);
+        if (!found && s->bound && refute) found = cvx_settle(&h, &(CvxPlan){.method = CVX_BOUND, .floor = s->bound, .refute = 1});
+        if (!found && s->infinite < 0) found = cvx_settle(&h, &(CvxPlan){.method = CVX_BOUND, .floor = node_num(0), .refute = 1});
+        if (!found && refute && s->infinite >= 0) found = cvx_seek_path(&h, (CvxPlan){.method = CVX_DEEP, .refute = 1}, NULL);
+        h.left = CVX_SUBSETS;
+        if (!found && s->infinite <= 0 && cvx_seek_conflict(&h)) {
+            h.left = CVX_SUBSETS;
+            found = p->method == CVX_VOID || cvx_seek_points(&h, CVX_FOR_POINT, s);
+        }
+    }
+    free(h.s);
+    return found;
+}
 
 /* =============================================================================
  * 565. FUNZIONI E INSIEMI CONVESSI: IL CERTIFICATO E LA SPIEGAZIONE
  * =============================================================================
  *
  * Il certificato porta l'enunciato com'è scritto, le lettere scelte per i nomi, e
- * per ogni obiettivo i fatti trovati o i due punti. Il formato è quello del
+ * per ogni obiettivo i fatti trovati, i due punti, o la prova di un problema. Il formato è quello del
  * capitolo 565 di checker.c, che rilegge l'enunciato e ne ricava gli obiettivi
  * da sé. */
 
@@ -328441,15 +330637,69 @@ static void cvx_cert_line(const char *word, int order, Node *a, Node *b, Node *a
     cert_add("\n");
 }
 
-/* Il blocco dell'obiettivo number, provato con i fatti di s o con il segmento g. */
-static void cvx_cert_goal(const Cvx *s, int number, const CvxSegment *g) {
+/* Aggiunge la riga word con la lettera o l'albero a e l'albero b; quelli NULL
+ * mancano. */
+static void cvx_cert_pair(const char *word, Node *a, Node *b) {
+    cert_add("%s", word);
+    for (int k = 0; k < 2; k++) if (k ? b : a) { cert_add(" "); cert_node(k ? b : a); }
+    cert_add("\n");
+}
+
+/* I moltiplicatori weight. */
+static void cvx_cert_weights(const Cvx *s, Node *const *weight) {
+    for (int k = 0; k < s->conditions; k++) if (weight[k]) cvx_cert_pair("multiplier", s->condition[k].form, weight[k]);
+}
+
+/* I fatti e le direzioni di s, e di un problema le lettere nuove e le uguaglianze
+ * nascoste, ognuna dopo i fatti che le servono. */
+static void cvx_cert_facts(const Cvx *s) {
     static const char *const words[] = {"equal", "bend", "slope"};
-    cert_add("goal %d %s\n", number, !g ? "rules" : g->opposite ? "opposite" : "points");
     int bends = 0;
+    for (int k = 0; k < s->hiddens; k++) cvx_cert_pair("auxiliary", letter_node(s->hidden[k].letter), s->hidden[k].node);
+    if (s->time) cvx_cert_pair("time", letter_node(s->time), NULL);
     for (int k = 0; k < s->equals; k++) bends |= s->equal[k].rule == 1;
     for (int k = 0; k < s->names && bends; k++) for (int j = 0; j < s->givens; j++)
         if (s->given[j].letter == s->name[k].letter && s->given[j].direction) cert_add("direction %c %c\n", s->given[j].letter, s->given[j].direction);
-    for (int k = 0; k < s->equals; k++) cvx_cert_line(words[s->equal[k].rule], s->equal[k].order, s->equal[k].node, s->equal[k].same, s->equal[k].at);
+    for (int k = 0; k <= s->equals; k++) {
+        for (int j = 0; j < s->forces; j++) if (s->force[j].after == k) {
+            cvx_cert_pair("force", s->force[j].node, NULL);
+            cvx_cert_weights(s, s->force[j].weight);
+            cert_add("forced\n");
+        }
+        if (k < s->equals) cvx_cert_line(words[s->equal[k].rule], s->equal[k].order, s->equal[k].node, s->equal[k].same, s->equal[k].at);
+    }
+}
+
+/* Le righe word con i valori delle lettere del problema. */
+static void cvx_cert_values(const Cvx *s, const char *word, Node *const *value) {
+    for (int k = 0; k < s->names; k++) if (s->name[k].slot >= 0 && value[s->name[k].letter]) cvx_cert_pair(word, letter_node(s->name[k].letter), value[s->name[k].letter]);
+}
+
+/* Il blocco dell'obiettivo number, provato con i fatti di s, con il segmento g o,
+ * per un problema, con s->plan. */
+static void cvx_cert_goal(const Cvx *s, int number, const CvxSegment *g) {
+    static const char *const methods[] = {"bound", "better", "deep", "void"};
+    const CvxPlan *p = s->plan;
+    if (s->kind != CVX_CURVED) {
+        cert_add("goal %d %s\n", number, methods[p->method]);
+        cvx_cert_facts(s);
+        int target = s->kind == CVX_MEMBER || s->kind == CVX_POINT;
+        if (p->method == CVX_BOUND || p->method == CVX_VOID) {
+            if (!p->floor) cert_add("within %d\n", p->within);
+            cvx_cert_weights(s, p->weight);
+            if (p->floor) cvx_cert_pair("floor", p->floor, NULL);
+        }
+        if (p->method != CVX_DEEP && (!target || p->method != CVX_BOUND)) cvx_cert_values(s, "point", p->point);
+        if (s->time) {
+            cvx_cert_values(s, "track", p->track);
+            cvx_cert_pair("rate", p->rate[0], p->method == CVX_DEEP ? p->rate[1] : NULL);
+        }
+        for (int k = 0; k < p->tights && s->kind == CVX_POINT && p->method == CVX_BOUND; k++) cvx_cert_pair("tight", letter_node(p->tight[k].letter), p->tight[k].node);
+        cert_add("endgoal\n");
+        return;
+    }
+    cert_add("goal %d %s\n", number, !g ? "rules" : g->opposite ? "opposite" : "points");
+    cvx_cert_facts(s);
     if (g) {
         int letter[CVX_NAMES], count = cvx_variables(s, letter);
         for (int k = 0; k < count; k++) {
@@ -328459,7 +330709,7 @@ static void cvx_cert_goal(const Cvx *s, int number, const CvxSegment *g) {
             cert_node(g->end[1][letter[k]]);
             cert_add("\n");
         }
-        if (!g->opposite) { cert_add("weight "); cert_node(g->weight); cert_add("\n"); }
+        if (!g->opposite) cvx_cert_pair("weight", g->weight, NULL);
     }
     cert_add("endgoal\n");
 }
@@ -328648,7 +330898,7 @@ static void cvx_explain_points(Cvx *s, const CvxSegment *g) {
     proof_add("$ with $t=");
     cvx_say(s, g->weight);
     proof_add("$. ");
-    if (cvx_place(s, middle) == -1) { proof_add("The point $M$ is not in the %s, which is therefore not convex. ", s->f ? "domain" : "set"); return; }
+    if (cvx_place(s, middle, CVX_CONDITIONS, 1) == -1) { proof_add("The point $M$ is not in the %s, which is therefore not convex. ", s->f ? "domain" : "set"); return; }
     Node *value[3];
     for (int k = 0; k < 3; k++) value[k] = cvx_fill(s, s->f, k < 2 ? g->end[k] : middle);
     for (int k = 0; k < 2; k++) if (cvx_broken(s, value[k])) {
@@ -328666,6 +330916,140 @@ static void cvx_explain_points(Cvx *s, const CvxSegment *g) {
               : bit & (CVX_LOGCONVEX | CVX_LOGCONCAVE) ? "is on the wrong side of $f(P)^{t}f(Q)^{1-t}$, or a value is not positive"
               : bit == CVX_CONVEX ? (cvx_classes[s->class].strict ? "is not less than $tf(P)+(1-t)f(Q)$" : "is greater than $tf(P)+(1-t)f(Q)$")
               : cvx_classes[s->class].strict ? "is not greater than $tf(P)+(1-t)f(Q)$" : "is less than $tf(P)+(1-t)f(Q)$");
+}
+
+/* Il punto value di un problema, senza le lettere ausiliarie. */
+static void cvx_say_place(const Cvx *s, Node *const *value) {
+    int count = 0, total = 0;
+    for (int turn = 0; turn < 2; turn++) for (int k = 0; k < s->names; k++) {
+        int c = s->name[k].letter, extra = 0;
+        for (int j = 0; j < s->hiddens; j++) extra |= s->hidden[j].letter == c;
+        if (s->name[k].slot < 0 || extra || !value[c]) continue;
+        if (!turn) { total++; continue; }
+        if (count++) proof_add(",\\ ");
+        cvx_say(s, letter_node(c));
+        proof_add("=");
+        cvx_say(s, value[c]);
+    }
+    if (!total) proof_add("\\varnothing");
+}
+
+/* La differenza start - \sum weight[k] g_k, un multiplo per volta. */
+static void cvx_say_bound(const Cvx *s, Node *start, Node *const *weight) {
+    cvx_say(s, start);
+    for (int k = 0; k < s->conditions; k++) if (weight[k]) {
+        proof_add("-");
+        if (cvx_indexes(s, s->condition[k].form)) for (int j = 0; j < s->names; j++) if (cvx_indexes(s, s->condition[k].form) >> j & 1) {
+            proof_add("\\sum_{");
+            cvx_say(s, letter_node(s->name[j].letter));
+            proof_add("=");
+            cvx_say(s, s->name[j].low);
+            proof_add("}^{");
+            cvx_say(s, s->name[j].high);
+            proof_add("}");
+        }
+        if (weight[k]->kind != N_NUM || weight[k]->value != 1) { proof_add("\\left("); cvx_say(s, weight[k]); proof_add("\\right)"); }
+        proof_add("\\left(");
+        cvx_say(s, s->condition[k].form);
+        proof_add("\\right)");
+    }
+}
+
+/* Le lettere ausiliarie, i fatti e le uguaglianze nascoste di un problema, se ce ne
+ * sono. */
+static void cvx_say_steps(Cvx *s) {
+    if (!s->hiddens && !s->equals && !s->forces) return;
+    proof_add("\\begin{itemize}\n");
+    for (int k = 0; k < s->hiddens; k++) {
+        CvxKind kind = cvx_kind(s->hidden[k].node);
+        proof_add("\\item Write $%c$ for $", s->hidden[k].letter);
+        cvx_say(s, s->hidden[k].node);
+        proof_add("$: this replaces the function by one that is differentiable, and $%c$ %s.\n", s->hidden[k].letter, kind == CVX_MIN ? "is at most each of the two terms" : kind == CVX_MAX ? "is at least each of the two terms" : "is at least the argument and its opposite");
+    }
+    cvx_say_facts(s);
+    for (int k = 0; k < s->forces; k++) {
+        proof_add("\\item In the set the multiples of the conditions are not negative, but $");
+        cvx_say_bound(s, node_num(0), s->force[k].weight);
+        proof_add("\\ge\\left(");
+        cvx_say(s, s->force[k].node);
+        proof_add("\\right)^{2}$. So $");
+        cvx_say(s, s->force[k].node);
+        proof_add("=0$ in the whole set.\n");
+    }
+    proof_add("\\end{itemize}\n");
+}
+
+/* La spiegazione della prova s->plan di un problema. largest è 1 se si parla di un
+ * massimo. */
+static void cvx_explain_problem(Cvx *s, int largest) {
+    const CvxPlan *p = s->plan;
+    int target = s->kind == CVX_MEMBER || s->kind == CVX_POINT, used = 0;
+    Node *with[128];
+    memcpy(with, target && p->method == CVX_BOUND ? s->target : p->point, sizeof with);
+    s->searching = 0;
+    s->order = CVX_GIVEN;
+    if (largest) proof_add("The greatest values of a function are the least values of its opposite: below, the function is the opposite of the one in the statement. ");
+    if (p->method == CVX_BETTER) {
+        cvx_reveal(s, with);
+        proof_add("The point $");
+        cvx_say_place(s, with);
+        proof_add("$ is in the set");
+        if (s->infinite > 0) { proof_add(", which is therefore not empty. "); return; }
+        proof_add(", and there the function has the value $");
+        cvx_say(s, cvx_fill(s, s->f, with));
+        proof_add("$. ");
+        if (!target) { proof_add("This is less than the value of the statement. "); return; }
+        Node *own[128];
+        memcpy(own, s->target, sizeof own);
+        if (cvx_place(s, own, CVX_CONDITIONS, 1) == -1) proof_add("The point of the statement is not in the set, so it is not a minimum. ");
+        else {
+            proof_add("At the point of the statement the value is $");
+            cvx_say(s, cvx_fill(s, s->f, own));
+            proof_add("$, which is not less: the point of the statement is not the %sminimum. ", s->kind == CVX_POINT ? "only " : "");
+        }
+        return;
+    }
+    cvx_say_steps(s);
+    if (s->time) {
+        proof_add("For every $%c\\ge 0$ the point $", s->time);
+        cvx_say_place(s, p->track);
+        proof_add("$ is in the set, and there the function is at most $");
+        cvx_say(s, p->rate[0]);
+        if (p->method == CVX_DEEP) { proof_add("-"); cvx_say(s, cvx_fold(CVX_MUL, p->rate[1], letter_node(s->time))); proof_add("$, which goes to $-\\infty$ as $%c$ grows. ", s->time); return; }
+        proof_add("$ divided by $1+%c$, plus the value of the statement: no greater number is a lower bound. ", s->time);
+    }
+    for (int k = 0; k < s->conditions; k++) used |= p->weight[k] != NULL;
+    if (used) {
+        proof_add("In the set the function%s is at least $$L=", p->method == CVX_VOID ? " $0$" : "");
+        cvx_say_bound(s, p->method == CVX_VOID ? node_num(0) : s->f, p->weight);
+        proof_add(",$$ because each multiple of a condition that is subtracted is not negative there. ");
+    }
+    if (p->floor) { proof_add("%s is at least $", used ? "$L$" : "In the set the function"); cvx_say(s, p->floor); proof_add("$, as its form shows. "); }
+    else {
+        cvx_reveal(s, with);
+        proof_add("%s is convex, and all its derivatives vanish at $", used ? "$L$" : "The function");
+        cvx_say_place(s, with);
+        proof_add("$. So it is never less than its value there, which is $");
+        cvx_say(s, p->low);
+        proof_add("$. ");
+    }
+    if (p->method == CVX_VOID) { proof_add("But this value is positive, and the function was $0$: the set has no point. "); return; }
+    if (p->refute) { proof_add("This excludes the value of the statement. "); return; }
+    if (s->time) return;
+    proof_add("The point is in the set and the function has this value there: it is the minimum. ");
+    if (s->kind != CVX_POINT) return;
+    if (!p->tights) { proof_add("%s is strictly convex, so the point is the only one. ", used ? "$L$" : "The function"); return; }
+    proof_add("At another minimum the conditions with a positive multiplier would vanish too, and $L$ would have the same value. So $0=");
+    for (int k = 0; k < p->tights; k++) {
+        if (k) proof_add("$ and $0=");
+        cvx_say(s, p->tight[k].node);
+        proof_add("=");
+        cvx_say(s, letter_node(p->tight[k].letter));
+        proof_add("-\\left(");
+        cvx_say(s, with[p->tight[k].letter]);
+        proof_add("\\right)");
+    }
+    proof_add("$ there: the point is the only one. ");
 }
 
 /* L'enunciato senza i comandi che riguardano solo la stampa: gli spazi, \left e
@@ -328716,7 +331100,7 @@ static int cvx_enter(Cvx *s, int number) {
         if (!s->falsify) cvx_assume(s, goal.guard[k], goal.weak[k], CVX_GIVEN);
         else if (!cvx_only(s, goal.guard[k], goal.weak[k] == 2 ? CVX_NONE : goal.weak[k] ? CVX_LEAST : CVX_ABOVE)) return cvx_miss(s, "the values do not satisfy the hypotheses");
     }
-    cvx_open(s, s->claim[goal.claim].text);
+    cvx_open(s, &s->claim[goal.claim]);
     if (s->why || failure) return 0;
     cvx_sample(s);
     return 1;
@@ -328740,17 +331124,35 @@ static int cvx_establish(Cvx *s, Cvx *t) {
     return found && cvx_prune(s, t);
 }
 
-/* 565a. Decide un enunciato sulla convessità. Ogni obiettivo si prova; se uno non
- * riesce, si cercano valori dei parametri per cui è falso. */
+/* Decide l'obiettivo letto in s: prova l'affermazione, o con refute il suo
+ * contrario. Lascia la prova in g o in p. */
+static int cvx_decide(Cvx *s, Cvx *t, CvxSegment *g, CvxPlan *p, int refute) {
+    if (s->kind != CVX_CURVED) return cvx_resolve(s, t, p, refute);
+    return refute ? cvx_refute(s, g) : cvx_establish(s, t);
+}
+
+/* Aggiunge il certificato e la spiegazione dell'obiettivo number, deciso in s. */
+static void cvx_write_goal(Cvx *s, int number, const CvxSegment *g, int refute) {
+    const char *from = s->claim[s->goal[number].claim].problem;
+    cvx_cert_goal(s, number + 1, refute ? g : NULL);
+    if (s->kind != CVX_CURVED) cvx_explain_problem(s, cvx_operator(&from) >= 3);
+    else if (refute) cvx_explain_points(s, g);
+    else cvx_explain_rules(s);
+}
+
+/* 565a. Decide un enunciato sulla convessità o su un problema di minimo. Ogni
+ * obiettivo si prova; se uno non riesce, si cercano valori dei parametri per cui è
+ * falso. */
 static Verdict cvx_prove(const char *formula) {
     static char reason[ANSWER_BYTES], detail[ANSWER_BYTES];
     const char *text = cvx_plain_text(formula), *why = NULL, *refusal = NULL;
     Cvx *s = calloc(3, sizeof *s), *base = s + 1, *spare = s + 2;
     CvxSegment *g = calloc(1, sizeof *g);
+    CvxPlan *p = calloc(1, sizeof *p);
     Verdict verdict = {.outcome = NOT_PROVED, .reason = reason};
     int truth = 1, failed = 0;
     failure = syntax_error = NULL;
-    if (!s || !g || !text) { verdict = (Verdict){.outcome = UNSUPPORTED, .reason = "the statement about convexity is too long" RESOURCE_LIMIT(RESOURCE_LENGTH)}; goto done; }
+    if (!s || !g || !p || !text) { verdict = (Verdict){.outcome = UNSUPPORTED, .reason = "the statement about convexity is too long" RESOURCE_LIMIT(RESOURCE_LENGTH)}; goto done; }
     cvx_begin(base, text, -1);
     if (base->why || failure) { verdict = (Verdict){.outcome = UNSUPPORTED, .reason = base->why ? base->why : failure}; goto done; }
     certificate_length = certificate_broken = certificate_sequences = 0;
@@ -328761,13 +331163,11 @@ static Verdict cvx_prove(const char *formula) {
     for (int k = 0; k < base->goals && truth; k++) {
         *s = *base;
         const CvxGoal *goal = &base->goal[k];
-        truth = cvx_enter(s, k) && (goal->negated ? cvx_refute(s, g) : cvx_establish(s, spare));
+        truth = cvx_enter(s, k) && cvx_decide(s, spare, g, p, goal->negated);
         if (s->why) { verdict = (Verdict){.outcome = UNSUPPORTED, .reason = s->why}; goto done; }
         if (!truth) { failed = k; why = s->miss ? s->miss : failure; failure = NULL; break; }
-        cvx_cert_goal(s, k + 1, goal->negated ? g : NULL);
         if (base->goals > 1) proof_add("\\textbf{Part %d.} ", k + 1);
-        if (goal->negated) cvx_explain_points(s, g);
-        else cvx_explain_rules(s);
+        cvx_write_goal(s, k, g, goal->negated);
 
         /* Le lettere scelte valgono anche per gli obiettivi che seguono. */
         base->givens = s->givens;
@@ -328790,17 +331190,15 @@ static Verdict cvx_prove(const char *formula) {
         if (again) continue;
         for (int k = failed; k < base->goals && k < spare->goals && !found; k++) {
             *s = *spare;
-            if (!cvx_enter(s, k) || !(spare->goal[k].negated ? cvx_establish(s, base) : cvx_refute(s, g))) { failure = NULL; continue; }
+            if (!cvx_enter(s, k) || !cvx_decide(s, base, g, p, !spare->goal[k].negated)) { failure = NULL; continue; }
             found = 1;
             failed = k;
             certificate_length = 0;
             proof_reset();
-            cvx_cert_goal(s, k + 1, spare->goal[k].negated ? NULL : g);
             *detail = 0;
             for (int j = 0; j < s->values; j++) text_add(detail, sizeof detail, "%s%s=%s", j ? ",\\ " : "", s->value[j].name, s->value[j].text);
             if (s->values) proof_add("Take $%s$, which satisfies the hypotheses. ", detail);
-            if (spare->goal[k].negated) cvx_explain_rules(s);
-            else cvx_explain_points(s, g);
+            cvx_write_goal(s, k, g, !spare->goal[k].negated);
         }
     }
     if (!found) { snprintf(reason, sizeof reason, "%s", why ? why : "the curvature was not decided"); goto done; }
@@ -328819,7 +331217,14 @@ static Verdict cvx_prove(const char *formula) {
     free(blocks);
     if (proof_broken) { snprintf(reason, sizeof reason, "the written proof is too long" RESOURCE_LIMIT(RESOURCE_LENGTH)); goto done; }
     proof_add("$\\Box$");
-    int segment = truth ? base->goal[0].negated : !s->goal[failed].negated;
+    int problem = s->kind != CVX_CURVED, segment = !problem && (truth ? base->goal[0].negated : !s->goal[failed].negated);
+    if (!truth && problem && p->method == CVX_BETTER) {
+        size_t from = proof_length;
+        cvx_say_place(s, p->point);
+        text_add(detail, sizeof detail, "%s%s", *detail ? ",\\ " : "", proof_text + from);
+        proof_length = from;
+        proof_text[from] = 0;
+    }
     if (!truth && segment) {
         /* Il controesempio in breve. */
         size_t from = proof_length;
@@ -328838,13 +331243,23 @@ static Verdict cvx_prove(const char *formula) {
         goto done;
     }
     verdict = (Verdict){.outcome = truth ? PROVED : REFUTED, .detail = truth || !*detail ? NULL : detail, .proof = proof_text, .certificate = certificate_text,
-                        .method = segment ? "by two points and a point between them" : "by the rules of composition and second derivatives"};
+                        .method = problem ? "by the optimality conditions" : segment ? "by two points and a point between them" : "by the rules of composition and second derivatives"};
 done:
     cert_real = 0;
     failure = syntax_error = NULL;
     free(s);
     free(g);
+    free(p);
     return verdict;
+}
+
+/* 566. Il verdetto sul problema di minimo formula, che i lettori precedenti non
+ * hanno deciso: before è il loro, e resta se neanche qui si decide. */
+static Verdict cvx_minimum(const char *formula, Verdict before) {
+    Verdict v = cvx_prove(formula);
+    if (before.outcome != UNSUPPORTED && v.outcome != PROVED && v.outcome != REFUTED) return before;
+    return nfd_route("convex problems (chapters 566-568)",
+                     "\\min_{(x,y) \\in S}(f) = v, \\inf, \\max, \\sup, P \\in \\operatorname{argmin}_{(x,y) \\in S}(f) or \\operatorname{argmin}_{(x,y) \\in S}(f) = P, after \\forall and hypotheses on the parameters, as in section 5.50", v);
 }
 
 /* =============================================================================
@@ -333039,11 +335454,15 @@ static Verdict prove_with_context_raw(const Item *item) {
     SpTest product;
     int space=sp_read(item->formula,&product);
     int own = space || de_ours(item->formula) || prob_ours(item->formula) || cvx_ours(item->formula);
+    int problem = !own && !item->conditional && cvx_problem(item->formula);
     if (nf_shape_refused(own ? normal_numbers_check(item->formula) : normal_shape_check(item->formula), &verdict)) {
         solution_plots_clear(); circles_clear(); explanation.steps = explanation.turns = 0;
         display_root_count = display_endpoint_count = 0; display_trig_basis = -1;
         stack_guard = 0;
-        return verdict;
+
+        /* 566. In un problema di minimo l'insieme sta sotto \\min, dove la forma
+         * comune non ammette una coppia di lettere. */
+        return problem && normal_numbers_check(item->formula).status == NF_SHAPE_VALID ? cvx_minimum(item->formula, verdict) : verdict;
     }
 
     if (space) {
@@ -333184,6 +335603,8 @@ static Verdict prove_with_context_raw(const Item *item) {
     }
     if (!item->conditional && !work_allocation_failed && !stack_exhausted && !qa_stopped)
         oscillating_tails_fallback(item->formula, &verdict, F_FORALL);
+    if (problem && !work_allocation_failed && !stack_exhausted && !qa_stopped && (verdict.outcome == UNSUPPORTED || verdict.outcome == NOT_PROVED))
+        verdict = cvx_minimum(item->formula, verdict);
     stack_guard = 0;
     if(renamed_used) verdict=greek_verdict(verdict,&greek);
 

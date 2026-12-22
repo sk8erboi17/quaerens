@@ -13790,12 +13790,85 @@ point. Limits:
   defined at a point does not hold there: it can refute a convex set, never prove one.
 - A sum over `i` may be empty: `\ln(\sum_{i=1}^{n} e^{x_{i}})` needs `n \ge 1`
   among the hypotheses.
-- Matrices as variables, infinite families of functions, conjugates and
-  minimization over a variable are not read here.
+- Matrices as variables, infinite families of functions and conjugates are not
+  read here. Minimization over the variables is section 5.50.
 
 The blocks `curvature_book` and `curvature_rules` of `quaerens/tests/all.tex` use
 every construct; `tools/fuzz/fuzz_convexity.py` compares generated statements
 with a numerical oracle and presents altered certificates to the checker.
+
+### 5.50 Minima, maxima and points of minimum (chapters 566–568, checker 566)
+
+A statement about a problem names the variables and the set under the operator:
+
+```latex
+\min_{x \in \mathbb{R}^{+}}(x+\frac{1}{x}) = 2
+\operatorname{argmin}_{(x,y) \in \{(x,y) \in \mathbb{R}^{2} \mid x+y = 1\}}(x^{2}+y^{2}) = (\frac{1}{2},\frac{1}{2})
+(0,2) \in \operatorname{argmin}_{(x,y) \in \{(x,y) \in \mathbb{R}^{2} \mid x \ge 0 \land y \ge 0 \land 2x+y \ge 2\}}(x+\frac{1}{2}y)
+\inf_{x \in \mathbb{R}}(e^{x}) = 0
+\forall n \in \mathbb{N}\ (n \ge 1 \implies \max_{x \in \{x \in (\mathbb{R}^{+})^{n} \mid \sum_{i=1}^{n} x_{i} = 1\}}(-\sum_{i=1}^{n} x_{i}\ln x_{i}) = \ln n)
+\forall n \in \mathbb{N}\ \forall z \in \mathbb{R}^{n}\ (\operatorname{argmin}_{x \in \mathbb{R}^{n}}(\sum_{i=1}^{n} (x_{i}-z_{i})^{2}) = (z_{i})_{i=1}^{n})
+```
+
+- **The five statements.** `\min_{x \in S}(f) = v`: `f` is defined on `S`, never
+  goes below `v` and takes the value `v` at a point of `S`.
+  `\inf_{x \in S}(f) = v`: `v` is the greatest lower bound; it may be `-\infty`,
+  or `+\infty` when `S` is empty. `P \in \operatorname{argmin}_{x \in S}(f)`:
+  `P` is in `S` and `f` is nowhere smaller. `P \notin
+  \operatorname{argmin}_{x \in S}(f)` is its negation.
+  `\operatorname{argmin}_{x \in S}(f) = P`: `P` is the only such point.
+  `\max`, `\sup` and `\operatorname{argmax}` say the same of `-f`.
+- **Sets, variables, parameters and expressions** are those of section 5.49. A set
+  may have strict conditions, equalities and conditions that are not convex.
+- **A point** of `\mathbb{R}^{2}` is `(\frac{1}{2},1)`. A point of
+  `\mathbb{R}^{n}` is given by its generic component,
+  `(\frac{b a_{i}}{\sum_{j=1}^{n} a_{j}^{2}})_{i=1}^{n}`; a sum inside it uses
+  another index.
+
+How a value is proved. The engine subtracts from `f` multiples of the conditions
+of `S`, `L = f - \sum_{k} \mu_{k}g_{k}` with `\mu_{k} \ge 0` for `g_{k} \ge 0`
+and any sign for `g_{k} = 0`. In `S` the function `L` is not above `f`. Where `L`
+is convex and has zero derivatives at a point, its value there is a lower bound
+for `f` (the Karush–Kuhn–Tucker conditions). The point and the multipliers are
+found by solving the equations of the active conditions exactly, one unknown at
+a time. The certificate carries them, and the checker verifies the convexity by
+the rules of section 5.49, the derivatives and the signs. In addition:
+
+- a maximum, a minimum or an absolute value in `f` or in a condition is replaced
+  by an auxiliary letter where it has a corner;
+- a multiplier may be a function of the variables: from `xy \ge 1` and `x > 0`
+  the engine uses `y - \frac{1}{x} \ge 0`;
+- instead of the stationary point, the signs may show directly that
+  `L - v \ge 0`;
+- where `S` has no interior point, a hidden equality is found first:
+  `x^{2} \le 0` gives `x = 0`;
+- an infimum that is not reached, and `-\infty`, come with a path `x(T)` in `S`
+  and the rate at which `f` goes down along it; `+\infty` with multipliers for which
+  the conditions contradict each other.
+
+A wrong statement is `FALSE` with a better point of `S`, with a lower bound above
+the claimed value, with a path, or with the proof that `S` is empty.
+
+The certificate is `curvature`, with the methods `bound`, `better`, `deep` and
+`void`. Limits:
+
+- The value or the point must be written in the statement: the notation has no
+  request for an unknown minimum.
+- The equations are solved in closed form. A problem whose solution is a root of
+  a polynomial of degree three or more with several terms, or mixes
+  exponentials and polynomials, stays `NOT PROVED`.
+- One stationary system serves all the values of the parameters. When the active
+  conditions change with the parameters, the statement must be split into cases
+  with hypotheses.
+- A minimum of a function that no such `L` bounds, such as one of several local
+  minima of a function that is not convex, is refuted when a better point is
+  found and otherwise left `NOT PROVED`.
+- Matrices as variables, semidefinite constraints and integer variables are not
+  read here.
+
+The blocks `optimality_book` and `optimality_rules` of `quaerens/tests/all.tex`
+use every form; `tools/fuzz/fuzz_optimum.py` compares generated problems with an
+exact oracle and presents altered certificates to the checker.
 
 ## 6. Exercises written in words
 

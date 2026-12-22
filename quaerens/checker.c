@@ -2194,6 +2194,7 @@
  *  562. Funzioni convesse: le regole di composizione
  *  563. Funzioni convesse: uguaglianze, derivate seconde, derivate
  *  564. Funzioni non convesse: due punti e un peso
+ *  566. Problemi di minimo: le condizioni di ottimo
  *  565. Il certificato curvature
  *  312. Controimmagini di semirette, intersezioni e separazione razionale.
  *  276. Finestre con un estremo irrazionale o un polo: carte accanto agli
@@ -175948,8 +175949,9 @@ done:
  *     answer true | false
  *     letter A x_{i}          la lettera A sta per ciò che è scritto x_{i}
  *     value p (/ 1 2)             con false: i parametri del controesempio
- *     goal k rules|points|opposite      un blocco per ogni obiettivo (560b)
- *       ...                   le righe dei capitoli 563 e 564
+ *     goal k rules|points|opposite|bound|better|deep|void
+ *                             un blocco per ogni obiettivo (560b)
+ *       ...                   le righe dei capitoli 563, 564 e 566
  *     endgoal
  *     end
  *
@@ -175965,6 +175967,14 @@ done:
  * Quasiconcave lo è -f. LogConvex e LogConcave dicono f > 0 e \ln f convessa o
  * concava. S \in \operatorname{ConvexSets}(\mathbb{R}^{n}) dice che il segmento
  * tra due punti di S sta in S. \notin è la negazione.
+ *
+ * 560d. I PROBLEMI. P \in \operatorname{argmin}_{x \in S}(f) dice che P sta in S e che
+ * f(P) <= f(x) per ogni x di S; con = P, che P è il solo punto così.
+ * \min_{x \in S}(f) = v dice che v è il valore di f in un punto di S, e che f >= v in S.
+ * \inf_{x \in S}(f) = v dice che v è il più grande dei minoranti di f in S: -\infty se
+ * non ce ne sono, +\infty se S è vuoto. \operatorname{argmax}, \max e \sup parlano di -f. Una
+ * condizione che in un punto non è definita lì non vale. Che un'affermazione sia
+ * vera si prova solo dove f è definita in tutto S (566).
  *
  * Davanti all'enunciato stanno i parametri, \forall a \in \mathbb{R}, e poi una
  * formula: ipotesi \implies tesi, ipotesi \iff tesi, o la sola tesi. Le ipotesi
@@ -176058,8 +176068,11 @@ typedef struct { int bits; unsigned long long strict[2]; } CkCvxShape;
  * è 1 se node non contiene variabili della funzione. */
 typedef struct { const CkNode *node, *same; int order, fixed, signs; CkCvxShape shape; } CkCvxEqual;
 
-/* Un'appartenenza dell'enunciato, dal testo text. */
-typedef struct { const char *text; int negated; } CkCvxClaim;
+/* Un'affermazione dell'enunciato, dal testo text: l'appartenenza a una classe,
+ * oppure (566) che un punto è di minimo, che è il solo, quanto vale il minimo o
+ * l'estremo inferiore. Per un problema problem è dove comincia \min, o simili. */
+typedef enum { CK_CVX_CURVED, CK_CVX_MEMBER, CK_CVX_POINT, CK_CVX_LEAST_VALUE, CK_CVX_INFIMUM } CkCvxClaimKind;
+typedef struct { const char *text, *problem; CkCvxClaimKind kind; } CkCvxClaim;
 
 /* Un obiettivo: dai confronti guard segue l'appartenenza claim, o la sua
  * negazione se negated è 1. */
@@ -176069,11 +176082,15 @@ typedef struct { int guards, claim, negated; const CkNode *guard[CK_CVX_GUARDS];
  * value[] i valori dei parametri, falsify è 1 se si controlla che l'enunciato è
  * falso. order è l'ordine fino al quale le condizioni si possono usare. direction[k]
  * è la lettera che sta per la direzione della lettera k (563b). Di un'appartenenza
- * restano la funzione f e la classe class. */
+ * restano la funzione f e la classe class. Di un problema (566), la funzione da
+ * rendere minima f, il punto dichiarato target, lettera per lettera, il valore
+ * dichiarato bound, infinite -1 o 1 se è infinito, le lettere ausiliarie
+ * hidden, ognuna con l'espressione che sostituisce, e la lettera time di un
+ * cammino. collapsing è 1 mentre si semplifica un'espressione (563f). */
 typedef struct {
     CkScReader reader;
     CkLaWork *work;
-    int falsify, order, slots, scopes, names, givens, values, conditions, equals, claims, goals, indexes, class;
+    int falsify, order, slots, scopes, names, givens, values, conditions, equals, claims, goals, indexes, class, collapsing;
     CkCvxSlot slot[CK_CVX_SLOTS];
     CkCvxScope scope[2 * CK_CVX_SLOTS];
     CkCvxName name[CK_CVX_NAMES], given[CK_CVX_NAMES];
@@ -176084,7 +176101,9 @@ typedef struct {
     CkCvxGoal goal[CK_CVX_GOALS];
     CkCvxIndex index[8];
     char direction[CK_CVX_NAMES];
-    const CkNode *f;
+    const CkNode *f, *bound, *time, *target[256];
+    int infinite, hiddens;
+    struct { char letter; const CkNode *node; } hidden[CK_CVX_SLOTS];
 } CkCvx;
 
 /* Le classi di funzioni, con la loro curvatura e se è stretta; l'ultima è
@@ -176099,6 +176118,17 @@ static const struct { const char *name; int bit, strict; } ck_cvx_classes[] = {
 enum { CK_CVX_SETS = 8, CK_CVX_CLASSES };
 
 static int ck_cvx_sign(CkCvx *s, const CkNode *n);
+static int ck_cvx_identity(CkCvx *s, const CkNode *a, const CkNode *b);
+
+/* 1 se n non contiene variabili della funzione. */
+static int ck_cvx_fixed(const CkCvx *s, const CkNode *n) {
+    if (!n) return 1;
+    if (n->kind == CK_LETTER) {
+        for (int k = 0; k < s->names; k++) if (s->name[k].letter == n->name) return s->name[k].slot < 0 || !s->slot[s->name[k].slot].domain;
+        return 0;
+    }
+    return ck_cvx_fixed(s, n->a) && ck_cvx_fixed(s, n->b) && ck_cvx_fixed(s, n->c);
+}
 
 /* a op b, con il conto già fatto se sono due numeri razionali e senza gli
  * elementi neutri: 1 \cdot p è p. */
@@ -176257,6 +176287,23 @@ static const CkNode *ck_cvx_name(CkLaSource *in, void *context) {
     return ck_cvx_atom(s, full, slot, letter);
 }
 
+/* La lettera dell'indice base, che va da low a high. La prima volta registra le
+ * sue due condizioni; dopo l'intervallo deve essere lo stesso. */
+static const CkNode *ck_cvx_index(CkCvx *s, const char *base, const CkNode *low, const CkNode *high) {
+    int before = s->names;
+    const CkNode *letter = ck_cvx_letter(s, base, -1, 0);
+    if (!letter) return NULL;
+    CkCvxName *name = NULL;
+    for (int k = 0; k < s->names; k++) if (s->name[k].letter == letter->name) name = &s->name[k];
+    if (s->names > before) {
+        name->low = low;
+        name->high = high;
+        ck_cvx_assume(s, ck_cvx_gap(letter, low), 1, CK_CVX_GIVEN);
+        ck_cvx_assume(s, ck_cvx_gap(high, letter), 1, CK_CVX_GIVEN);
+    } else if (!ck_same(name->low, low) || !ck_same(name->high, high)) { ck_unsupported("an index has two different ranges"); return NULL; }
+    return letter;
+}
+
 /* 560c. \sum_{i=a}^{b} F e \prod_{i=a}^{b} F: con estremi scritti la somma si
  * scrive per intero, altrimenti F si legge con l'indice come lettera. */
 static const CkNode *ck_cvx_big(CkCvx *s, int product) {
@@ -176288,17 +176335,8 @@ static const CkNode *ck_cvx_big(CkCvx *s, int product) {
         }
         return total;
     }
-    int before = s->names;
-    const CkNode *letter = ck_cvx_letter(s, base, -1, 0);
+    const CkNode *letter = ck_cvx_index(s, base, low, high);
     if (!letter) return NULL;
-    CkCvxName *name = NULL;
-    for (int k = 0; k < s->names; k++) if (s->name[k].letter == letter->name) name = &s->name[k];
-    if (s->names > before) {
-        name->low = low;
-        name->high = high;
-        ck_cvx_assume(s, ck_cvx_gap(letter, low), 1, CK_CVX_GIVEN);
-        ck_cvx_assume(s, ck_cvx_gap(high, letter), 1, CK_CVX_GIVEN);
-    } else if (!ck_same(name->low, low) || !ck_same(name->high, high)) { ck_unsupported("an index has two different ranges"); return NULL; }
     index->value = letter;
     s->indexes++;
     const CkNode *body = ck_sc_product_source(&s->reader);
@@ -176564,7 +176602,7 @@ static const CkNode *ck_cvx_membership(CkCvx *s, const char *start, const char *
         const char *close = *in->at == '(' ? ck_cvx_match(s, in->at) : NULL;
         if (!close || s->claims == CK_CVX_CLAIMS) { ck_unsupported("a class of functions needs its domain, and a statement has few of them"); return NULL; }
         in->at = close;
-        s->claim[s->claims] = (CkCvxClaim){start, negated};
+        s->claim[s->claims] = (CkCvxClaim){.text = start};
         CkNode *n = ck_node(CK_ATOM);
         n->value = s->claims++;
         return negated ? ck_pair(CK_NOT, n, NULL) : n;
@@ -176573,8 +176611,47 @@ static const CkNode *ck_cvx_membership(CkCvx *s, const char *start, const char *
     return NULL;
 }
 
-/* Una formula elementare: \lnot F, (F), un'appartenenza, una catena di
- * confronti. */
+/* 560d. L'operatore di un problema scritto in at: 0 \operatorname{argmin}, 1 \min,
+ * 2 \inf, e 3, 4, 5 quelli del massimo; -1 se non c'è. Vuole il pedice, dove
+ * mette *after: \min(a, b) è un'espressione. */
+static int ck_cvx_operator(CkCvx *s, const char *at, const char **after) {
+    static const char *const names[] = {"\\operatorname{argmin}", "\\min", "\\inf", "\\operatorname{argmax}", "\\max", "\\sup"};
+    CkLaSource in = s->reader.input;
+    in.at = at;
+    for (int k = 0; k < (int)(sizeof names / sizeof *names); k++) if (ck_la_take(&in, names[k])) {
+        *after = in.at;
+        return ck_la_take(&in, "_") ? k : -1;
+    }
+    return -1;
+}
+
+/* 560d. Se da start comincia un'affermazione su un problema, la passa e la
+ * registra. Finisce al primo connettivo fuori da ogni parentesi, o alla
+ * parentesi che la contiene. Ritorna il suo nodo, o NULL lasciando il punto
+ * dov'era. */
+static const CkNode *ck_cvx_about(CkCvx *s, const char *start) {
+    const char *end = start, *problem = NULL, *after = NULL;
+    int depth = 0, negated = 0;
+    for (; *end && ck_la_spend(s->work, 1); end++) {
+        if (!depth && ck_sc_connective(end)) break;
+        if (!depth && !problem && (ck_la_command_at(end, "\\in") || (negated = ck_la_command_at(end, "\\notin")))) problem = end + (negated ? 6 : 3);
+        if (*end == '\\' && end[1] != '{' && end[1] != '}') { end++; continue; }
+        if (*end == '\\') end++;
+        if (strchr("([{", *end)) depth++;
+        else if (strchr(")]}", *end) && --depth < 0) break;
+    }
+    int op = ck_cvx_operator(s, problem ? problem : start, &after);
+    if (ck_status != CK_ACCEPTED || op < 0 || (problem && op % 3)) return NULL;
+    if (s->claims == CK_CVX_CLAIMS) { ck_unsupported("a statement has too many claims about problems"); return NULL; }
+    s->claim[s->claims] = (CkCvxClaim){.text = start, .problem = problem ? problem : start, .kind = problem ? CK_CVX_MEMBER : (CkCvxClaimKind)(CK_CVX_POINT + op % 3)};
+    s->reader.input.at = end;
+    CkNode *n = ck_node(CK_ATOM);
+    n->value = s->claims++;
+    return negated ? ck_pair(CK_NOT, n, NULL) : n;
+}
+
+/* Una formula elementare: \lnot F, (F), un'appartenenza, un'affermazione su un
+ * problema, una catena di confronti. */
 static const CkNode *ck_cvx_literal(CkCvx *s, int depth) {
     CkLaSource *in = &s->reader.input;
     if (depth > 32) { ck_unsupported("a formula is nested too deeply"); return NULL; }
@@ -176584,6 +176661,8 @@ static const CkNode *ck_cvx_literal(CkCvx *s, int depth) {
     }
     ck_la_space(in);
     const char *start = in->at, *close = NULL;
+    const CkNode *about = ck_cvx_about(s, start);
+    if (about || ck_status != CK_ACCEPTED) return about;
     if (*start == '(' || !strncmp(start, "\\{", 2)) close = ck_cvx_match(s, start + (*start == '\\'));
     else if (ck_la_command_at(start, "\\left")) close = ck_cvx_match(s, start);
     if (close) {
@@ -176712,13 +176791,109 @@ static void ck_cvx_statement(CkCvx *s, const char *source) {
     } else ck_cvx_goals(s, n, NULL, 1);
 }
 
+/* 560d. Registra il valore p della lettera letter nel punto dichiarato. */
+static void ck_cvx_aim(CkCvx *s, const CkNode *letter, const CkNode *p) {
+    if (!letter || !p || ck_status != CK_ACCEPTED) return;
+    if (!ck_cvx_fixed(s, p)) ck_unsupported("the point of a problem uses the variables of the problem");
+    else s->target[(unsigned char)letter->name] = p;
+}
+
+/* 560d. Legge il vettore dichiarato per la variabile slot: (p, q, r), oppure
+ * (p_{i})_{i=1}^{n}, dove l'indice è lo stesso che ha nella funzione. */
+static void ck_cvx_aim_vector(CkCvx *s, int slot) {
+    CkLaSource *in = &s->reader.input;
+    const CkCvxSlot v = s->slot[slot];
+    CkCvxIndex *index = &s->index[s->indexes];
+    char full[2 * CK_CVX_TEXT], base[CK_CVX_TEXT];
+    ck_la_space(in);
+    const char *open = in->at, *close = ck_cvx_match(s, open), *after = NULL;
+    if (!close || s->indexes == (int)(sizeof s->index / sizeof *s->index)) { ck_unsupported("the point of a problem cannot be read"); return; }
+    in->at = close;
+    const CkNode *low = NULL, *high = NULL, *letter = NULL;
+    if (ck_la_take(in, "_")) {
+        if (ck_la_take(in, "{")) ck_la_space(in);
+        if (!ck_cvx_word(&in->at, base) || !ck_la_take(in, "=") || !(low = ck_sc_enclosed_source(&s->reader)) || !ck_la_take(in, "}") || !ck_la_take(in, "^") ||
+            !(high = ck_sc_argument(&s->reader)) || low->kind != CK_NUMBER || low->value != 1 || !ck_same(high, v.size) || ck_cvx_slot(s, base) >= 0) { ck_unsupported("the point of a problem has another dimension"); return; }
+        after = in->at;
+        strcpy(index->name, base);
+        if (!v.wide && !(letter = ck_cvx_index(s, base, low, high))) return;
+    } else if (!v.wide) { ck_unsupported("the point of a problem has another dimension"); return; }
+    in->at = open;
+    int count = v.wide ? v.wide : 1, good = ck_la_take(in, "(");
+    for (int k = 1; k <= count && good && ck_status == CK_ACCEPTED; k++) {
+        if (after) { in->at = open; good = ck_la_take(in, "("); index->value = letter ? letter : ck_number_node(k); s->indexes++; }
+        const CkNode *p = ck_cvx_expression(s);
+        if (after) s->indexes--;
+        good = p && ck_la_take(in, after || k == count ? ")" : ",");
+        if (letter) snprintf(full, sizeof full, "%s_{%s}", v.name, base);
+        else snprintf(full, sizeof full, "%s_{%d}", v.name, k);
+        if (strlen(full) >= CK_CVX_TEXT) good = 0;
+        if (good) ck_cvx_aim(s, ck_cvx_atom(s, full, slot, letter ? letter->name : 0), p);
+    }
+    if (!good || in->at != close) ck_unsupported("the point of a problem cannot be read");
+    else if (after) in->at = after;
+}
+
+/* 560d. Legge il punto dichiarato per le variabili list. */
+static void ck_cvx_aim_point(CkCvx *s, const int *list, int count) {
+    CkLaSource *in = &s->reader.input;
+    int outside = s->reader.tuple, good = count == 1 || ck_la_take(in, "(");
+    s->reader.tuple = 1;
+    for (int k = 0; k < count && good && ck_status == CK_ACCEPTED; k++) {
+        const CkCvxSlot *v = &s->slot[list[k]];
+        if (k) good = ck_la_take(in, ",");
+        if (v->size) ck_cvx_aim_vector(s, list[k]);
+        else ck_cvx_aim(s, ck_cvx_atom(s, v->name, list[k], 0), ck_cvx_expression(s));
+    }
+    s->reader.tuple = outside;
+    if (!good || (count > 1 && !ck_la_take(in, ")"))) ck_unsupported("the point of a problem cannot be read");
+}
+
+/* 560d. Legge il problema dell'affermazione claim: le variabili, le condizioni,
+ * la funzione, e il punto o il valore dichiarato. Un massimo di f è un minimo
+ * di -f. */
+static void ck_cvx_open_problem(CkCvx *s, const CkCvxClaim *claim) {
+    CkLaSource *in = &s->reader.input;
+    int list[CK_CVX_SLOTS], count = 0, order = 0, largest = ck_cvx_operator(s, claim->problem, &in->at) >= 3;
+    const CkCvxSet *set = NULL;
+    if (ck_la_take(in, "_") && ck_la_take(in, "{") && (count = ck_cvx_pattern(s, list, 0)) && ck_la_take(in, "\\in")) set = ck_cvx_set(s);
+    if (!set || !ck_la_take(in, "}")) { ck_unsupported("a problem is written \\min_{x \\in S}(f)"); return; }
+    ck_cvx_apply(s, set, list, count, &order);
+    if (ck_status != CK_ACCEPTED) return;
+    s->f = ck_la_take(in, "(") ? ck_cvx_expression(s) : NULL;
+    if (!s->f || !ck_la_take(in, ")")) { ck_unsupported("the function of a problem cannot be read"); return; }
+    if (largest) s->f = ck_pair(CK_NEG, s->f, NULL);
+    if (claim->kind == CK_CVX_MEMBER) {
+        in->at = claim->text;
+        ck_cvx_aim_point(s, list, count);
+        if (ck_status == CK_ACCEPTED && !ck_la_take(in, "\\in") && !ck_la_take(in, "\\notin")) ck_unsupported("the point of a problem cannot be read");
+        return;
+    }
+    if (!ck_la_take(in, "=")) { ck_unsupported("a problem has no value after it"); return; }
+    if (claim->kind == CK_CVX_POINT) ck_cvx_aim_point(s, list, count);
+    else {
+        const char *before = in->at;
+        int below = ck_la_take(in, "-");
+        if (!below) (void)ck_la_take(in, "+");
+        if (claim->kind == CK_CVX_INFIMUM && ck_la_take(in, "\\infty")) s->infinite = below != largest ? -1 : 1;
+        else {
+            in->at = before;
+            s->bound = ck_cvx_expression(s);
+            if (s->bound && !ck_cvx_fixed(s, s->bound)) ck_unsupported("the value of a problem uses the variables of the problem");
+            if (s->bound && largest) s->bound = ck_cvx_fold(CK_SUB, ck_number_node(0), s->bound);
+        }
+    }
+    ck_la_space(in);
+    if (ck_status == CK_ACCEPTED && *in->at && !strchr(")]", *in->at) && !ck_sc_connective(in->at)) ck_unsupported("something follows the value of a problem");
+}
+
 /* 560a. Legge l'appartenenza claim: le sue variabili, il dominio con le sue
  * condizioni, la classe e la funzione, che resta NULL per un insieme. */
 static void ck_cvx_open(CkCvx *s, const CkCvxClaim *claim) {
     CkLaSource *in = &s->reader.input;
     int list[CK_CVX_SLOTS], count = 0, order = 0;
+    if (claim->kind != CK_CVX_CURVED) { ck_cvx_open_problem(s, claim); return; }
     in->at = claim->text;
-    s->f = NULL;
     if (!ck_la_take(in, "\\{")) {
         if (!ck_la_take(in, "(") || !(count = ck_cvx_pattern(s, list, 0)) || !ck_la_take(in, "\\mapsto")) { ck_unsupported("a function of a class is written ((x,y) \\mapsto f)"); return; }
         const char *body = in->at;
@@ -176779,7 +176954,9 @@ static void ck_cvx_open(CkCvx *s, const CkCvxClaim *claim) {
  *         e^{u} > 0, \ln u ha il segno di u - 1;
  *   561c. da un fatto (563): un'altra scrittura della stessa espressione, che
  *         si sa trattare con le due regole sopra. Così 2x^2 - 2xy + y^2 è
- *         (x - y)^2 + x^2, e x > 0 segue da x \ge 1 perché x = (x - 1) + 1.
+ *         (x - y)^2 + x^2, e x > 0 segue da x \ge 1 perché x = (x - 1) + 1;
+ *   561e. dalla tangente a un logaritmo o a un esponenziale;
+ *   561f. da un massimo sommato a un altro addendo: |u| - u >= 0.
  *
  * I segni possibili sono sempre di più di quelli veri, mai di meno: ciò che se
  * ne ricava vale in ogni punto del dominio. */
@@ -176825,16 +177002,6 @@ static int ck_cvx_number(const CkNode *n) {
     return sign == 2 ? CK_ALL_SIGNS : sign < 0 ? CK_NEGATIVE_BIT : sign ? CK_POSITIVE_BIT : CK_ZERO_BIT;
 }
 
-/* 1 se n non contiene variabili della funzione. */
-static int ck_cvx_fixed(const CkCvx *s, const CkNode *n) {
-    if (!n) return 1;
-    if (n->kind == CK_LETTER) {
-        for (int k = 0; k < s->names; k++) if (s->name[k].letter == n->name) return s->name[k].slot < 0 || !s->slot[s->name[k].slot].domain;
-        return 0;
-    }
-    return ck_cvx_fixed(s, n->a) && ck_cvx_fixed(s, n->b) && ck_cvx_fixed(s, n->c);
-}
-
 /* 561a. Gli indici di somma da cui n dipende, un bit per nome: l'indice stesso e
  * quello di una componente x_{i}, tranne quelli che una somma dentro n lega. Le
  * condizioni 1 <= i <= n valgono per un i che esiste, e con n = 0 non ce n'è
@@ -176857,17 +177024,51 @@ static int ck_cvx_reaches(const CkCvx *s, const CkNode *from, const CkNode *n) {
 /* 1 se la somma, o il prodotto, n ha almeno un termine. */
 static int ck_cvx_filled(CkCvx *s, const CkNode *n) { return !(ck_cvx_sign(s, ck_cvx_gap(n->b, n->a)) & CK_NEGATIVE_BIT); }
 
+/* 561f. UN MASSIMO E UN ALTRO ADDENDO. \max(p, q) - v = \max(p - v, q - v), e i due
+ * termini possono semplificarsi: |u| - u = \max(u - u, -u - u) >= 0. Lo stesso per il
+ * minimo, che con il segno meno davanti diventa un massimo, e per
+ * |u| = \max(u, -u). Riscrive così la somma o la differenza n; NULL se nessuno dei due
+ * addendi è di questi. */
+static const CkNode *ck_cvx_corner(const CkNode *n) {
+    for (int side = 0; side < 2; side++) {
+        const CkNode *corner = side ? n->b : n->a, *part[2];
+        if (corner->kind != CK_ABS && corner->kind != CK_MAX && corner->kind != CK_MIN) continue;
+        for (int k = 0; k < 2; k++) {
+            const CkNode *p = !k ? corner->a : corner->kind == CK_ABS ? ck_pair(CK_NEG, corner->a, NULL) : corner->b;
+            part[k] = side ? ck_pair(n->kind, n->a, p) : ck_pair(n->kind, p, n->b);
+        }
+        int greatest = corner->kind != CK_MIN, under = side && n->kind == CK_SUB;
+        return ck_pair(greatest != under ? CK_MAX : CK_MIN, part[0], part[1]);
+    }
+    return NULL;
+}
+
 /* 561b. I segni di n ricavati dalle sue parti. */
 static int ck_cvx_parts(CkCvx *s, const CkNode *n) {
     long long power;
+    if (n->kind == CK_SUB && ck_same(n->a, n->b)) return CK_ZERO_BIT;
+    if (n->kind == CK_ADD && ((n->a->kind == CK_NEG && ck_same(n->a->a, n->b)) || (n->b->kind == CK_NEG && ck_same(n->b->a, n->a)))) return CK_ZERO_BIT;
     switch (n->kind) {
     case CK_NUMBER: return n->value < 0 ? CK_NEGATIVE_BIT : n->value ? CK_POSITIVE_BIT : CK_ZERO_BIT;
     case CK_PI: case CK_EXP: return CK_POSITIVE_BIT;
     case CK_NEG: return ck_cvx_minus(ck_cvx_sign(s, n->a));
     case CK_ADD: return ck_cvx_plus(ck_cvx_sign(s, n->a), ck_cvx_sign(s, n->b));
     case CK_SUB:
-        /* e^{u} - 1 ha il segno di u. */
+        /* e^{u} - 1 ha il segno di u, e 1 - e^{u} quello opposto. */
         if (n->a->kind == CK_EXP && n->b->kind == CK_NUMBER && n->b->value == 1) return ck_cvx_sign(s, n->a->a);
+        if (n->b->kind == CK_EXP && n->a->kind == CK_NUMBER && n->a->value == 1) return ck_cvx_minus(ck_cvx_sign(s, n->b->a));
+
+        /* 561e. LE TANGENTI. Il grafico di un logaritmo sta sotto la sua tangente in
+         * 1, quello di un esponenziale sopra la sua tangente in 0: \ln u <= u - 1 ed
+         * e^{u} >= u + 1. Quindi (r + u) - \ln u >= r + 1, ed e^{u} - (r + u) >= 1 - r. */
+        if (n->a->kind == CK_ADD && n->b->kind == CK_LN && ck_same(n->a->b, n->b->a)) {
+            int least = ck_cvx_sign(s, ck_cvx_fold(CK_ADD, n->a->a, ck_number_node(1)));
+            if (!(least & CK_NEGATIVE_BIT)) return least | CK_POSITIVE_BIT;
+        }
+        if (n->a->kind == CK_EXP && n->b->kind == CK_ADD && ck_same(n->b->b, n->a->a)) {
+            int least = ck_cvx_sign(s, ck_cvx_fold(CK_SUB, ck_number_node(1), n->b->a));
+            if (!(least & CK_NEGATIVE_BIT)) return least | CK_POSITIVE_BIT;
+        }
         return ck_cvx_plus(ck_cvx_sign(s, n->a), ck_cvx_minus(ck_cvx_sign(s, n->b)));
     case CK_MUL: {
         int a = ck_cvx_sign(s, n->a);
@@ -176906,15 +177107,20 @@ static int ck_cvx_sign(CkCvx *s, const CkNode *n) {
     int signs = n->kind != CK_NUMBER && ck_only_letter(n, 0) ? ck_cvx_number(n) : CK_ALL_SIGNS, fixed = n->kind != CK_LETTER && n->kind != CK_NUMBER && ck_cvx_fixed(s, n);
     if (signs != CK_ALL_SIGNS) return signs;
     signs = ck_cvx_parts(s, n);
+    const CkNode *corner = (n->kind == CK_ADD || n->kind == CK_SUB) && signs & CK_NEGATIVE_BIT && signs & CK_POSITIVE_BIT ? ck_cvx_corner(n) : NULL;
+    if (corner) signs &= ck_cvx_sign(s, corner);
     for (int k = 0; k < s->conditions; k++) {
         const CkCvxCondition *c = &s->condition[k];
         if (c->order > s->order) continue;
         int known = c->weak == 2 ? CK_ZERO_BIT : c->weak ? CK_POSITIVE_BIT | CK_ZERO_BIT : CK_POSITIVE_BIT;
         if (ck_same(n, c->form)) signs &= known;
         else if (n->kind == CK_SUB && c->form->kind == CK_SUB && ck_same(n->a, c->form->b) && ck_same(n->b, c->form->a)) signs &= ck_cvx_minus(known);
+        else if (c->form->kind == CK_NEG && ck_same(n, c->form->a)) signs &= ck_cvx_minus(known);
     }
+    /* Il confronto con un fatto semplifica le due espressioni, e per farlo chiede
+     * dei segni: lì il confronto è solo tra alberi, o non si finirebbe. */
     for (int k = 0; k < s->equals; k++)
-        if (s->equal[k].order <= s->order && (ck_same(n, s->equal[k].node) || (fixed && s->equal[k].fixed && ck_cvx_reaches(s, n, s->equal[k].node) && ck_mx_equal(n, s->equal[k].node)))) signs &= s->equal[k].signs;
+        if (s->equal[k].order <= s->order && (ck_same(n, s->equal[k].node) || (fixed && !s->collapsing && s->equal[k].fixed && ck_cvx_reaches(s, n, s->equal[k].node) && ck_cvx_identity(s, n, s->equal[k].node)))) signs &= s->equal[k].signs;
     return signs;
 }
 
@@ -177379,8 +177585,8 @@ static CkCvxShape ck_cvx_shape(CkCvx *s, const CkNode *n) {
  *
  *   563a. equal L N R. N ed R sono la stessa funzione dove sono definite, e lo
  *         sono: tutto ciò che si sa di R vale per N. L'uguaglianza è
- *         un'identità algebrica, con somme, massimi e valori assoluti presi
- *         come lettere.
+ *         un'identità algebrica, con massimi e valori assoluti presi come
+ *         lettere, e così le somme, ridotte come in 563f.
  *
  *   563b. bend L N R. R è la derivata seconda di N lungo una retta: se v è la
  *         direzione, d^2/dt^2 N(x + t v) = \sum_{i,j} \partial_i \partial_j N v_i v_j.
@@ -177399,11 +177605,18 @@ static CkCvxShape ck_cvx_shape(CkCvx *s, const CkNode *n) {
 
 /* n con le parti che l'algebra non conosce sostituite da lettere non usate:
  * a parti uguali la stessa lettera. used sono le lettere già prese. */
-typedef struct { int count; const CkNode *part[52]; char letter[52], used[128]; } CkCvxHidden;
+typedef struct { CkCvx *s; int count; const CkNode *part[52]; char letter[52], used[128]; } CkCvxHidden;
+
+/* 1 se a e b sono due somme, o due prodotti, sugli stessi indici e con i termini
+ * uguali per l'algebra. */
+static int ck_cvx_alike(CkCvx *s, const CkNode *a, const CkNode *b) {
+    return a->kind == b->kind && (a->kind == CK_SUM || a->kind == CK_PROD) && a->name == b->name && ck_same(a->a, b->a) && ck_same(a->b, b->b) && ck_cvx_identity(s, a->c, b->c);
+}
+
 static const CkNode *ck_cvx_hide(CkCvxHidden *h, const CkNode *n) {
     if (!n || ck_status != CK_ACCEPTED) return n;
     if (n->kind == CK_SUM || n->kind == CK_PROD || n->kind == CK_MAX || n->kind == CK_MIN || n->kind == CK_ABS) {
-        for (int k = 0; k < h->count; k++) if (ck_same(h->part[k], n)) return ck_tp_variable(h->letter[k]);
+        for (int k = 0; k < h->count; k++) if (ck_same(h->part[k], n) || ck_cvx_alike(h->s, h->part[k], n)) return ck_tp_variable(h->letter[k]);
         int c = 'A';
         while (c <= 'z' && (!isalpha(c) || c == 'e' || h->used[c])) c++;
         if (c > 'z') { ck_unsupported("too many letters in an identity about convexity"); return n; }
@@ -177465,14 +177678,282 @@ static const CkNode *ck_cvx_fill(CkCvx *s, const CkNode *n, const CkNode *const 
     return copy;
 }
 
+/* 563f. LE SOMME. Una somma è lineare: \sum (u c + v) = c \sum u + \sum v se c non ha
+ * l'indice, e \sum_{i=a}^{b} c = (b - a + 1) c. Un addendo è allora il prodotto di
+ * una parte free, senza l'indice, e di una parte bound, NULL se vale 1. */
+typedef struct { const CkNode *free, *bound; } CkCvxTerm;
+enum { CK_CVX_TERMS = 24 };
+
+/* I fattori di n, ognuno in part con il segno che lo rende positivo, e con sign -1
+ * se sta al denominatore: *minus cambia per ogni segno tolto. Due fattori uguali
+ * da parti opposte si tolgono. Ritorna quanti sono, o -1 se il segno di un fattore
+ * non è certo. */
+static int ck_cvx_factors(CkCvx *s, const CkNode *n, int sign, const CkNode **part, int *signs, int count, int *minus) {
+    if (n->kind == CK_NEG) { *minus = !*minus; return ck_cvx_factors(s, n->a, sign, part, signs, count, minus); }
+    if (n->kind == CK_MUL || n->kind == CK_DIV) {
+        count = ck_cvx_factors(s, n->a, sign, part, signs, count, minus);
+        return count < 0 ? -1 : ck_cvx_factors(s, n->b, n->kind == CK_DIV ? -sign : sign, part, signs, count, minus);
+    }
+    if (count == CK_CVX_TERMS) return -1;
+    if (ck_cvx_only(s, n, CK_NEGATIVE_BIT)) {
+        n = ck_cvx_fold(CK_SUB, ck_number_node(0), n);
+        *minus = !*minus;
+    } else if (!ck_cvx_only(s, n, CK_CVX_ABOVE)) return -1;
+    for (int k = 0; k < count; k++) if (signs[k] == -sign && ck_same(part[k], n)) {
+        part[k] = part[--count];
+        signs[k] = signs[count];
+        return count;
+    }
+    part[count] = n;
+    signs[count] = sign;
+    return count + 1;
+}
+
+/* 563f. Scrive n come somma di addendi, rispetto agli indici di index, a partire
+ * dal posto count di out. e^{u + v} = e^{u} e^{v}, e \ln(u v) = \ln u + \ln v dove u e v sono
+ * positivi. Ritorna quanti addendi ci sono, o -1 se sono troppi. */
+static int ck_cvx_expand(CkCvx *s, const CkNode *n, unsigned long long index, CkCvxTerm *out, int count) {
+    const CkNode *one = ck_number_node(1);
+    long long power;
+    if (count < 0 || count == CK_CVX_TERMS || ck_status != CK_ACCEPTED || !ck_la_spend(s->work, 4)) return -1;
+    if (!(ck_cvx_indexes(s, n) & index)) { out[count] = (CkCvxTerm){n, NULL}; return count + 1; }
+    if (n->kind == CK_ADD || n->kind == CK_SUB || n->kind == CK_NEG) {
+        int first = n->kind == CK_NEG ? count : ck_cvx_expand(s, n->a, index, out, count), last = ck_cvx_expand(s, n->kind == CK_NEG ? n->a : n->b, index, out, first);
+        for (int k = first; k < last && n->kind != CK_ADD; k++) out[k].free = ck_cvx_fold(CK_SUB, ck_number_node(0), out[k].free);
+        return last;
+    }
+    int whole = n->kind == CK_POW && ck_exponent(n->b, &power), square = whole && power > 1 && power < 5;
+    if (whole && power == 1) return ck_cvx_expand(s, n->a, index, out, count);
+    if (n->kind == CK_MUL || square) {
+        CkCvxTerm a[CK_CVX_TERMS], b[CK_CVX_TERMS];
+        const CkNode *rest = square ? ck_cvx_fold(CK_POW, n->a, ck_number_node(power - 1)) : n->b;
+        if (square && power == 2) rest = n->a;
+        int left = ck_cvx_expand(s, n->a, index, a, 0), right = ck_cvx_expand(s, rest, index, b, 0);
+        if (left < 0 || right < 0 || count + left * right > CK_CVX_TERMS) return -1;
+        for (int i = 0; i < left; i++) for (int j = 0; j < right; j++)
+            out[count++] = (CkCvxTerm){ck_cvx_fold(CK_MUL, a[i].free, b[j].free), !a[i].bound ? b[j].bound : b[j].bound ? ck_pair(CK_MUL, a[i].bound, b[j].bound) : a[i].bound};
+        return count;
+    }
+    if (n->kind == CK_DIV) {
+        const CkNode *b = n->b;
+        if (b->kind == CK_MUL) return ck_cvx_expand(s, ck_pair(CK_DIV, ck_pair(CK_DIV, n->a, b->a), b->b), index, out, count);
+        int last = ck_cvx_expand(s, n->a, index, out, count), loose = !(ck_cvx_indexes(s, b) & index);
+        for (int k = count; k < last; k++) {
+            if (loose) out[k].free = ck_cvx_fold(CK_DIV, out[k].free, b);
+            else out[k].bound = ck_pair(CK_DIV, out[k].bound ? out[k].bound : one, b);
+        }
+        return last;
+    }
+    if (n->kind == CK_EXP) {
+        CkCvxTerm a[CK_CVX_TERMS];
+        const CkNode *loose = NULL, *tied = NULL;
+        int parts = ck_cvx_expand(s, n->a, index, a, 0);
+        for (int k = 0; k < parts; k++) {
+            const CkNode *term = a[k].bound ? ck_cvx_fold(CK_MUL, a[k].free, a[k].bound) : a[k].free, **side = a[k].bound ? &tied : &loose;
+            *side = *side ? ck_cvx_fold(CK_ADD, *side, term) : term;
+        }
+        if (loose) { out[count] = (CkCvxTerm){ck_pair(CK_EXP, loose, NULL), tied ? ck_pair(CK_EXP, tied, NULL) : NULL}; return count + 1; }
+    }
+    if (n->kind == CK_LN) {
+        const CkNode *part[CK_CVX_TERMS];
+        int signs[CK_CVX_TERMS], minus = 0, factors = ck_cvx_factors(s, n->a, 1, part, signs, 0, &minus);
+        if (factors >= 0 && !minus && count + factors <= CK_CVX_TERMS) {
+            for (int k = 0; k < factors; k++) {
+                const CkNode *log = ck_pair(CK_LN, part[k], NULL), *unit = ck_number_node(signs[k]);
+                out[count++] = ck_cvx_indexes(s, part[k]) & index ? (CkCvxTerm){unit, log} : (CkCvxTerm){ck_cvx_fold(CK_MUL, unit, log), NULL};
+            }
+            return count;
+        }
+    }
+    out[count] = (CkCvxTerm){one, n};
+    return count + 1;
+}
+
+/* 563f. n con l'indice to al posto di from, anche nelle componenti: \sum_j a_{j} è
+ * \sum_i a_{i}. NULL se manca una componente con il nuovo indice, o se il nuovo
+ * indice compare già: legato, prenderebbe un altro significato. */
+static const CkNode *ck_cvx_renamed(CkCvx *s, const CkNode *n, char from, char to) {
+    if (!n || !ck_la_spend(s->work, 1)) return NULL;
+    if (n->kind == CK_LETTER) {
+        const CkCvxName *old = NULL;
+        for (int k = 0; k < s->names; k++) if (s->name[k].letter == n->name) old = &s->name[k];
+        if (n->name == to || (old && old->index == to)) return NULL;
+        if (n->name == from) return ck_tp_variable(to);
+        if (!old || old->index != from) return n;
+        for (int k = 0; k < s->names; k++) if (s->name[k].slot == old->slot && s->name[k].index == to) return ck_tp_variable(s->name[k].letter);
+        return NULL;
+    }
+    if (!n->a) return n;
+    CkNode *copy = ck_node(n->kind);
+    *copy = *n;
+    if (!(copy->a = ck_cvx_renamed(s, n->a, from, to)) || (n->b && !(copy->b = ck_cvx_renamed(s, n->b, from, to)))) return NULL;
+    if (!n->c || n->name == from) return copy;
+    if (n->name != to) return (copy->c = ck_cvx_renamed(s, n->c, from, to)) ? copy : NULL;
+    for (int k = 0; k < s->names; k++) if (s->name[k].letter == from && ck_cvx_indexes(s, n->c) >> k & 1) return NULL;
+    return copy;
+}
+
+/* 563f. Toglie dall'esponente n, con il segno minus, gli addendi c \ln u con c senza
+ * variabili, e mette in *factor il prodotto delle u^{c}: dove \ln u è definito u è
+ * positivo, ed e^{c \ln u} = u^{c}. Ritorna ciò che resta, o NULL se non resta
+ * niente. */
+static const CkNode *ck_cvx_logs(CkCvx *s, const CkNode *n, int minus, const CkNode **factor) {
+    if (n->kind == CK_NEG) return ck_cvx_logs(s, n->a, !minus, factor);
+    if (n->kind == CK_ADD || n->kind == CK_SUB) {
+        const CkNode *a = ck_cvx_logs(s, n->a, minus, factor), *b = ck_cvx_logs(s, n->b, minus != (n->kind == CK_SUB), factor);
+        return a && b ? ck_pair(CK_ADD, a, b) : a ? a : b;
+    }
+    const CkNode *log = n, *times = NULL;
+    if (n->kind == CK_MUL && n->b->kind == CK_LN && ck_cvx_fixed(s, n->a)) { log = n->b; times = n->a; }
+    else if (n->kind == CK_MUL && n->a->kind == CK_LN && ck_cvx_fixed(s, n->b)) { log = n->a; times = n->b; }
+    if (log->kind != CK_LN) return minus ? ck_pair(CK_NEG, n, NULL) : n;
+    const CkNode *power = times ? ck_pair(CK_POW, log->a, times) : log->a;
+    *factor = !*factor ? minus ? ck_pair(CK_DIV, ck_number_node(1), power) : power : ck_pair(minus ? CK_DIV : CK_MUL, *factor, power);
+    return NULL;
+}
+
+/* 563f. n come frazione *up / *down, dove è definita: a/b + c/d = (a d + c b)/(b d). */
+static void ck_cvx_over(const CkNode *n, const CkNode **up, const CkNode **down) {
+    const CkNode *a = n, *b = ck_number_node(1), *c, *d;
+    long long power;
+    if (n->kind == CK_NEG) {
+        ck_cvx_over(n->a, &a, &b);
+        a = ck_pair(CK_NEG, a, NULL);
+    } else if (n->kind == CK_POW && ck_exponent(n->b, &power) && power > 1) {
+        ck_cvx_over(n->a, &a, &b);
+        a = ck_cvx_fold(CK_POW, a, n->b);
+        b = b->kind == CK_NUMBER && b->value == 1 ? b : ck_cvx_fold(CK_POW, b, n->b);
+    } else if (n->kind == CK_ADD || n->kind == CK_SUB || n->kind == CK_MUL || n->kind == CK_DIV) {
+        ck_cvx_over(n->a, &a, &b);
+        ck_cvx_over(n->b, &c, &d);
+        if (n->kind == CK_ADD || n->kind == CK_SUB) a = ck_same(b, d) ? ck_cvx_fold(n->kind, a, c) : ck_cvx_fold(n->kind, ck_cvx_fold(CK_MUL, a, d), ck_cvx_fold(CK_MUL, c, b));
+        else a = ck_cvx_fold(CK_MUL, a, n->kind == CK_MUL ? c : d);
+        if (n->kind == CK_DIV) b = ck_cvx_fold(CK_MUL, b, c);
+        else if (n->kind == CK_MUL || !ck_same(b, d)) b = ck_cvx_fold(CK_MUL, b, d);
+    }
+    *up = a;
+    *down = b;
+}
+
+/* 563f. Una somma n con dentro delle frazioni, se il suo numeratore è costante:
+ * 1 + y/(1 - y) = 1/(1 - y), e così se ne vedono i fattori. Negli altri casi n resta
+ * com'è: \ln(1 + 1/x) si confronta meglio con la sua tangente che con \ln(x + 1) - \ln x. */
+static const CkNode *ck_cvx_quotient(CkCvx *s, const CkNode *n) {
+    const CkNode *up, *down, *zero[128], *value;
+    CkNum number;
+    if (n->kind != CK_ADD && n->kind != CK_SUB) return n;
+    ck_cvx_over(n, &up, &down);
+    if (down->kind == CK_NUMBER && down->value == 1) return n;
+    for (int c = 0; c < 128; c++) zero[c] = ck_number_node(0);
+    value = ck_cvx_fill(s, up, zero);
+    return ck_only_letter(value, 0) && ck_ha_rational(value, &number) && ck_mx_equal(up, value) ? ck_pair(CK_DIV, value, down) : n;
+}
+
+/* 563f. Il logaritmo n come somma dei logaritmi dei fattori del suo argomento, se
+ * sono tutti positivi: \ln(u / v) = \ln u - \ln v, \ln e^{u} = u, e \ln u^{c} = c \ln u con
+ * u > 0. */
+static const CkNode *ck_cvx_log_sum(CkCvx *s, const CkNode *n) {
+    const CkNode *part[CK_CVX_TERMS], *total = NULL;
+    int signs[CK_CVX_TERMS], minus = 0, count = ck_cvx_factors(s, ck_cvx_quotient(s, n->a), 1, part, signs, 0, &minus);
+    if (count < 0 || minus) return n;
+    for (int k = 0; k < count; k++) {
+        const CkNode *f = part[k], *term = ck_pair(CK_LN, f, NULL);
+        if (f->kind == CK_NUMBER && f->value == 1) continue;
+        if (f->kind == CK_EXP) term = f->a;
+        else if (f->kind == CK_POW && ck_cvx_only(s, f->a, CK_CVX_ABOVE)) term = ck_pair(CK_MUL, f->b, ck_cvx_log_sum(s, ck_pair(CK_LN, f->a, NULL)));
+        else if (f->kind == CK_RADICAL) term = ck_pair(CK_DIV, ck_cvx_log_sum(s, ck_pair(CK_LN, f->b, NULL)), f->a);
+        total = total ? ck_pair(signs[k] < 0 ? CK_SUB : CK_ADD, total, term) : signs[k] < 0 ? ck_pair(CK_NEG, term, NULL) : term;
+    }
+    return total ? total : ck_number_node(0);
+}
+
+/* 563f. La radice, o la potenza con esponente p/m, n: se i fattori v_k del radicando
+ * sono positivi vale \prod_k (\sqrt[m]{v_k})^{\pm p}, dove l'algebra riconosce che la potenza m
+ * di una radice è il radicando. Così (y/3)^{3/2} e y\sqrt{y}\sqrt{3}/9 sono lo stesso
+ * numero. */
+static const CkNode *ck_cvx_radicals(CkCvx *s, const CkNode *n) {
+    const CkNode *part[CK_CVX_TERMS], *up = NULL, *down = NULL, *base = n->kind == CK_RADICAL ? n->b : n->a;
+    int signs[CK_CVX_TERMS], minus = 0, count;
+    long long degree = 0;
+    CkNum c;
+    __int128 p = 1, m;
+    if (n->kind == CK_RADICAL ? !ck_exponent(n->a, &degree) : !ck_ha_rational(n->b, &c) || !ck_num_small_parts(c, &p, &m)) return n;
+    if (n->kind == CK_RADICAL) m = degree;
+    if (m < 2 || m > 12 || p > 24 || p < -24) return n;
+    count = ck_cvx_factors(s, ck_cvx_quotient(s, base), 1, part, signs, 0, &minus);
+    if (count < 0 || minus) return n;
+    for (int k = 0; k < count; k++) {
+        const CkNode *root = ck_pair(CK_RADICAL, ck_number_node((long long)m), part[k]), **side = (signs[k] > 0) == (p > 0) ? &up : &down;
+        if (part[k]->kind == CK_NUMBER && part[k]->value == 1) continue;
+        if (p != 1 && p != -1) root = ck_pair(CK_POW, root, ck_number_node((long long)(p < 0 ? -p : p)));
+        *side = *side ? ck_pair(CK_MUL, *side, root) : root;
+    }
+    if (!up) up = ck_number_node(1);
+    return down ? ck_pair(CK_DIV, up, down) : up;
+}
+
+/* 563f. n con ogni somma scritta come combinazione di somme senza fattori
+ * costanti, ogni prodotto di una costante come potenza, ogni e^{c \ln u} come u^{c},
+ * i logaritmi e le radici divisi in fattori. Il numero dei termini deve essere >= 0, com'è
+ * quando si va da 1 a n. */
+static const CkNode *ck_cvx_collapse(CkCvx *s, const CkNode *n) {
+    if (!n || !n->a || ck_status != CK_ACCEPTED) return n;
+    CkNode *copy = ck_node(n->kind);
+    *copy = *n;
+    copy->a = ck_cvx_collapse(s, n->a);
+    copy->b = ck_cvx_collapse(s, n->b);
+    copy->c = ck_cvx_collapse(s, n->c);
+    if (n->kind == CK_EXP) {
+        const CkNode *factor = NULL, *rest = ck_cvx_logs(s, copy->a, 0, &factor);
+        return !factor ? copy : rest ? ck_pair(CK_MUL, ck_pair(CK_EXP, rest, NULL), factor) : factor;
+    }
+    if (n->kind == CK_LN) return ck_cvx_log_sum(s, copy);
+    if (n->kind == CK_RADICAL || n->kind == CK_POW) return ck_cvx_radicals(s, copy);
+    if (n->kind != CK_SUM && n->kind != CK_PROD) return copy;
+
+    /* L'indice diventa il primo che va dallo stesso inizio alla stessa fine. */
+    unsigned long long index = 0;
+    for (int k = 0; k < s->names && !index; k++) if (s->name[k].slot < 0 && ck_same(s->name[k].low, n->a) && ck_same(s->name[k].high, n->b)) {
+        const CkNode *body = s->name[k].letter == copy->name ? copy->c : ck_cvx_renamed(s, copy->c, copy->name, s->name[k].letter);
+        if (!body) continue;
+        index = 1ULL << k;
+        copy->name = s->name[k].letter;
+        copy->c = body;
+    }
+    const CkNode *size = n->a->kind == CK_NUMBER && n->a->value == 1 ? n->b : ck_cvx_fold(CK_ADD, ck_cvx_fold(CK_SUB, n->b, n->a), ck_number_node(1)), *total = NULL;
+    int counted = ck_cvx_only(s, size, CK_CVX_LEAST);
+    if (n->kind == CK_PROD) return counted && !(ck_cvx_indexes(s, copy->c) & index) && ck_cvx_only(s, copy->c, CK_CVX_ABOVE) ? ck_pair(CK_POW, copy->c, size) : copy;
+    CkCvxTerm term[CK_CVX_TERMS];
+    int count = ck_cvx_expand(s, copy->c, index, term, 0);
+    for (int k = 0; k < count; k++) if (!term[k].bound && !counted) count = -1;
+    if (count < 0) return copy;
+    for (int k = 0; k < count; k++) {
+        const CkNode *part = size;
+        if (term[k].bound) {
+            CkNode *sum = ck_node(CK_SUM);
+            *sum = *copy;
+            sum->c = term[k].bound;
+            part = sum;
+        }
+        part = ck_cvx_fold(CK_MUL, term[k].free, part);
+        total = total ? ck_cvx_fold(CK_ADD, total, part) : part;
+    }
+    return total ? total : ck_number_node(0);
+}
+
 /* 563a. 1 se a e b sono la stessa funzione. Una radice, una potenza, un
  * esponenziale o un logaritmo di due espressioni uguali sono uguali, ma fuori da
  * lì sono lettere nuove: perciò due nodi con la stessa funzione in cima si
  * confrontano prima argomento per argomento. */
 static int ck_cvx_identity(CkCvx *s, const CkNode *a, const CkNode *b) {
-    CkCvxHidden h = {0};
+    CkCvxHidden h = {.s = s};
     if (!ck_la_spend(s->work, 64)) return 0;
     if (a->kind == b->kind && (a->kind == CK_LN || a->kind == CK_RADICAL || a->kind == CK_POW) && !a->b == !b->b && ck_cvx_identity(s, a->a, b->a) && (!a->b || ck_cvx_identity(s, a->b, b->b))) return 1;
+    int collapsing = s->collapsing;
+    s->collapsing = 1;
+    a = ck_cvx_collapse(s, a);
+    b = ck_cvx_collapse(s, b);
+    s->collapsing = collapsing;
     ck_cvx_letters(a, h.used);
     ck_cvx_letters(b, h.used);
     a = ck_cvx_hide(&h, a);
@@ -177621,40 +178102,52 @@ static int ck_cvx_region(CkCvx *s, const CkNode *form, int weak, int depth) {
     return 0;
 }
 
-/* 563e. Controlla che il dominio letto da ck_cvx_open() sia convesso, una
- * condizione alla volta, e che la funzione vi sia definita. */
-static void ck_cvx_domain(CkCvx *s) {
+/* L'ultimo ordine delle condizioni. */
+static int ck_cvx_last(const CkCvx *s) {
     int last = 0;
-    for (int k = 0; k < s->slots; k++) if (s->slot[k].domain && s->slot[k].range.integer) { ck_reject("a domain of integers is not convex"); return; }
     for (int k = 0; k < s->conditions; k++) if (s->condition[k].order > last) last = s->condition[k].order;
+    return last;
+}
+
+/* 563e. Controlla, una condizione alla volta, che la parte del dominio dove
+ * valgono le condizioni fino all'ordine last sia convessa, e che lì la funzione
+ * f sia definita. */
+static void ck_cvx_domain(CkCvx *s, const CkNode *f, int last) {
     for (int k = 0; k < s->conditions && ck_status == CK_ACCEPTED; k++) {
         const CkCvxCondition *c = &s->condition[k];
-        if (c->order < 0) continue;
+        if (c->order < 0 || c->order > last) continue;
         s->order = c->order - 1;
         if (!ck_cvx_defined(s, c->form, 0) || (c->order && !ck_cvx_region(s, c->form, c->weak, 0))) { if (ck_status == CK_ACCEPTED) ck_reject("the domain is not shown to be convex"); return; }
     }
     s->order = last;
-    if (s->f && !ck_cvx_defined(s, s->f, 0) && ck_status == CK_ACCEPTED) ck_reject("the function is not shown to be defined on its domain");
+    if (f && !ck_cvx_defined(s, f, 0) && ck_status == CK_ACCEPTED) ck_reject("the function is not shown to be defined on its domain");
+}
+
+/* 1 se strict, un bit per lettera o per vettore, comprende ogni variabile
+ * scritta nell'enunciato. */
+static int ck_cvx_everywhere(const CkCvx *s, unsigned long long strict) {
+    for (int k = 0; k < s->slots; k++) {
+        const CkCvxSlot *v = &s->slot[k];
+        int count = 0;
+        if (!v->domain || !v->name[0] || (v->size && !v->wide && strict >> (CK_CVX_NAMES + k) & 1)) continue;
+        for (int j = 0; j < s->names; j++) count += s->name[j].slot == k && !s->name[j].index && strict >> j & 1;
+        if ((v->size && !v->wide) || count < (v->wide ? v->wide : 1)) return 0;
+    }
+    return 1;
 }
 
 /* 563e. Le regole provano l'appartenenza: il dominio va bene, e la funzione ha
  * la curvatura della classe, stretta in tutte le variabili se la classe lo
  * chiede. */
 static void ck_cvx_rules(CkCvx *s) {
-    ck_cvx_domain(s);
+    for (int k = 0; k < s->slots; k++) if (s->slot[k].domain && s->slot[k].range.integer) { ck_reject("a domain of integers is not convex"); return; }
+    ck_cvx_domain(s, s->f, ck_cvx_last(s));
     if (!s->f || ck_status != CK_ACCEPTED) return;
     CkCvxShape shape = ck_cvx_shape(s, s->f);
     int bit = ck_cvx_classes[s->class].bit;
     if (ck_status != CK_ACCEPTED) return;
     if (!(shape.bits & bit)) { ck_reject("the rules do not give the curvature of the function"); return; }
-    for (int k = 0; k < s->slots && ck_cvx_classes[s->class].strict; k++) {
-        const CkCvxSlot *v = &s->slot[k];
-        unsigned long long strict = shape.strict[bit == CK_CVX_CONCAVE];
-        int count = 0;
-        if (!v->domain || (v->size && !v->wide && strict >> (CK_CVX_NAMES + k) & 1)) continue;
-        for (int j = 0; j < s->names; j++) count += s->name[j].slot == k && !s->name[j].index && strict >> j & 1;
-        if ((v->size && !v->wide) || count < (v->wide ? v->wide : 1)) { ck_reject("the curvature is not shown to be strict in every variable"); return; }
-    }
+    if (ck_cvx_classes[s->class].strict && !ck_cvx_everywhere(s, shape.strict[bit == CK_CVX_CONCAVE])) ck_reject("the curvature is not shown to be strict in every variable");
 }
 
 /* =============================================================================
@@ -177695,21 +178188,24 @@ static int ck_cvx_broken(CkCvx *s, const CkNode *n) {
     }
 }
 
-/* 1 se il punto with sta nel dominio, -1 se non ci sta, 0 se non si sa. */
-static int ck_cvx_place(CkCvx *s, const CkNode *const *with) {
+/* 1 se il punto with rispetta le condizioni fino all'ordine last, -1 se non le
+ * rispetta, 0 se non si sa. Con integers le variabili intere devono avere valori
+ * interi. */
+static int ck_cvx_place(CkCvx *s, const CkNode *const *with, int last, int integers) {
     int inside = 1;
     CkNum whole;
-    for (int k = 0; k < s->names; k++) if (s->name[k].slot >= 0 && s->slot[s->name[k].slot].domain && s->slot[s->name[k].slot].range.integer) {
+    for (int k = 0; k < s->names && integers; k++) if (s->name[k].slot >= 0 && s->slot[s->name[k].slot].domain && s->slot[s->name[k].slot].range.integer) {
         const CkNode *at = with[(unsigned char)s->name[k].letter];
         if (!ck_only_letter(at, 0) || !ck_ha_rational(at, &whole)) inside = 0;
         else if (!ck_num_is_int(whole)) return -1;
     }
     for (int k = 0; k < s->conditions && ck_status == CK_ACCEPTED; k++) {
         const CkCvxCondition *c = &s->condition[k];
-        if (c->order < 0) continue;
+        if (c->order < 0 || c->order > last) continue;
         const CkNode *form = ck_cvx_fill(s, c->form, with);
         if (ck_cvx_broken(s, form)) return -1;
         int known = ck_cvx_defined(s, form, 0), signs = ck_cvx_sign(s, form), good = c->weak == 2 ? CK_ZERO_BIT : c->weak ? CK_CVX_LEAST : CK_CVX_ABOVE;
+        if (known && signs & ~good && ck_cvx_identity(s, form, ck_number_node(0))) signs = CK_ZERO_BIT;
         if (known && !(signs & good)) return -1;
         if (!known || signs & ~good) inside = 0;
     }
@@ -177741,9 +178237,10 @@ static void ck_cvx_points(CkCvx *s, int opposite) {
         if (!with[0][c]) { ck_reject("a point of a segment has no value for a variable"); return; }
         with[2][c] = ck_cvx_fold(CK_ADD, ck_cvx_fold(CK_MUL, weight, with[0][c]), ck_cvx_fold(CK_MUL, other, with[1][c]));
     }
-    if (ck_cvx_place(s, with[0]) != 1 || ck_cvx_place(s, with[1]) != 1) { if (ck_status == CK_ACCEPTED) ck_reject("an end of the segment is not in the domain"); return; }
+    int last = ck_cvx_last(s);
+    if (ck_cvx_place(s, with[0], last, 1) != 1 || ck_cvx_place(s, with[1], last, 1) != 1) { if (ck_status == CK_ACCEPTED) ck_reject("an end of the segment is not in the domain"); return; }
     if (opposite) {
-        ck_cvx_domain(s);
+        ck_cvx_domain(s, s->f, last);
         if (ck_status != CK_ACCEPTED) return;
         int bit = ck_cvx_classes[s->class].bit, concave = bit == CK_CVX_CONVEX;
         CkCvxShape shape = {0};
@@ -177754,7 +178251,7 @@ static void ck_cvx_points(CkCvx *s, int opposite) {
     }
 
     /* 564a e 564b. */
-    if (ck_cvx_place(s, with[2]) == -1 || ck_status != CK_ACCEPTED) return;
+    if (ck_cvx_place(s, with[2], last, 1) == -1 || ck_status != CK_ACCEPTED) return;
     if (!s->f) { ck_reject("the segment stays in the set"); return; }
     int bit = ck_cvx_classes[s->class].bit, logs = bit == CK_CVX_LOGCONVEX || bit == CK_CVX_LOGCONCAVE, known = 1;
     for (int k = 0; k < 3; k++) {
@@ -177781,6 +178278,452 @@ static void ck_cvx_points(CkCvx *s, int opposite) {
     if (ck_status == CK_ACCEPTED) ck_reject("the two points do not contradict the class");
 }
 
+/* =============================================================================
+ * 566. PROBLEMI DI MINIMO: LE CONDIZIONI DI OTTIMO
+ * =============================================================================
+ *
+ * Il problema è rendere minima f(x) per x in S, dove S è fatto di condizioni
+ * g_k(x) >= 0, g_k(x) > 0 oppure g_k(x) = 0. Per dire che f non scende sotto w
+ * serve una ragione che valga per ogni x di S.
+ *
+ *   566a. IL MINORANTE. Siano \mu_k espressioni definite in S, >= 0 in S per le
+ *         disuguaglianze e di segno qualsiasi per le uguaglianze, e
+ *
+ *             L(x) = f(x) - \sum_k \mu_k g_k(x).
+ *
+ *         In S ogni \mu_k g_k(x) è >= 0, quindi f(x) >= L(x) (Lagrange). Sia D un
+ *         insieme convesso che contiene S e in cui L è convessa, e z un punto di
+ *         D dove L è derivabile con tutte le derivate nulle. Lungo il segmento da
+ *         z a un altro punto x di D la funzione L ha derivata zero all'inizio ed
+ *         è convessa, quindi L(x) >= L(z) = w. Dunque f >= w in tutto S. Né f né
+ *         S devono essere convessi: basta che lo sia L. D è la parte dove valgono
+ *         le condizioni fino all'ordine within. Invece del punto z si può dare un
+ *         numero w (floor) e far vedere dai segni che L - w >= 0 in S.
+ *
+ *   566b. LE LETTERE AUSILIARIE. Un massimo non è derivabile dove i suoi termini
+ *         sono uguali, ed è lì che spesso sta il minimo. Si scrive allora T al
+ *         posto di \max(a, b), con le condizioni T - a >= 0 e T - b >= 0. Ogni x di
+ *         S dà il punto (x, \max(a, b)) che le rispetta e dove la nuova funzione
+ *         vale f(x): un minorante della nuova è un minorante di f. Lo stesso per
+ *         |a|, con T - a >= 0 e T + a >= 0, e per \min(a, b), con a - T >= 0 e
+ *         b - T >= 0.
+ *
+ *   566c. IL MINIMO. Se z sta in S e f(z) = w, z è un punto di minimo. È il solo
+ *         se ogni altro punto di minimo x coincide con z: per lui L(x) = w e
+ *         \mu_k g_k(x) = 0 per ogni k. Dove L è strettamente convessa in una lettera
+ *         quella lettera ha il valore di z, perché a metà strada L sarebbe più
+ *         piccola di w; e g_k(x) = 0 dove \mu_k > 0 e nelle uguaglianze, da cui si
+ *         ricavano le altre (tight).
+ *
+ *   566d. L'ESTREMO INFERIORE che non è un minimo: un cammino x(T) in S, per ogni
+ *         T >= 0, con f(x(T)) <= w + \frac{a}{1 + T}. Con f(x(T)) <= a - b T e b > 0 l'estremo
+ *         inferiore è -\infty.
+ *
+ *   566e. L'INSIEME VUOTO, dove l'estremo inferiore è +\infty: con f = 0 il minorante
+ *         ha w > 0, e in un punto di S sarebbe 0 >= w > 0.
+ *
+ *   566f. IL PUNTO MIGLIORE. Un punto di S dove f vale meno smentisce un minimo.
+ *
+ *   566g. LE UGUAGLIANZE NASCOSTE. Se in S vale \sum_k \mu_k g_k <= -E^2, con i \mu_k come
+ *         in 566a, allora E^2 <= 0 e quindi E = 0 in S: \{x^2 <= 0\} è il solo zero. È
+ *         una condizione nuova, e può avere un moltiplicatore di segno qualsiasi:
+ *         senza di essa, dove S non ha punti interni, può non esserci nessun \mu. */
+
+/* 1 se a <= b, due espressioni senza variabili e definite. */
+static int ck_cvx_at_most(CkCvx *s, const CkNode *a, const CkNode *b) {
+    return ck_cvx_defined(s, a, 0) && ck_cvx_defined(s, b, 0) && (ck_cvx_only(s, ck_cvx_fold(CK_SUB, b, a), CK_CVX_LEAST) || ck_cvx_identity(s, a, b));
+}
+
+/* n con to al posto di ogni from. */
+static const CkNode *ck_cvx_replace(const CkNode *n, const CkNode *from, const CkNode *to) {
+    if (!n || ck_status != CK_ACCEPTED) return n;
+    if (ck_same(n, from)) return to;
+    if (!n->a) return n;
+    CkNode *copy = ck_node(n->kind);
+    *copy = *n;
+    copy->a = ck_cvx_replace(n->a, from, to);
+    copy->b = ck_cvx_replace(n->b, from, to);
+    copy->c = ck_cvx_replace(n->c, from, to);
+    return copy;
+}
+
+/* Legge una lettera nuova, che nessun nome e nessuna direzione usa, e la
+ * registra per una nuova variabile (domain 1) o un nuovo parametro, senza nome
+ * nell'enunciato; index è l'indice da cui dipende, e size la sua dimensione. */
+static const CkNode *ck_cvx_new_letter(CkCvx *s, int domain, char index, const CkNode *size) {
+    const CkNode *t = ck_read();
+    if (ck_status != CK_ACCEPTED) return NULL;
+    if (s->slots == CK_CVX_SLOTS || s->names == CK_CVX_NAMES) { ck_unsupported("too many variables in a statement about convexity"); return NULL; }
+    int taken = t->kind != CK_LETTER || t->name == 'e';
+    for (int k = 0; k < s->names; k++) taken |= s->name[k].letter == t->name || s->direction[k] == t->name;
+    for (int k = 0; k < s->givens; k++) taken |= s->given[k].letter == t->name;
+    if (taken) { ck_reject("a new letter of a problem is already used"); return NULL; }
+    s->slot[s->slots] = (CkCvxSlot){.domain = domain, .size = size};
+    s->name[s->names++] = (CkCvxName){.letter = t->name, .index = index, .slot = s->slots++};
+    return t;
+}
+
+/* 566b. Legge "auxiliary T N", con N un massimo, un minimo o un valore assoluto,
+ * e mette T al suo posto. Dove N dipende dall'indice i di una somma, T è la
+ * componente generica di un vettore nuovo. */
+static void ck_cvx_auxiliary(CkCvx *s) {
+    const char *here = ck_cursor;
+    const CkNode *t = ck_read(), *n = ck_status == CK_ACCEPTED ? ck_read() : NULL, *size = NULL;
+    const char *after = ck_cursor;
+    int last = ck_cvx_last(s);
+    char index = 0;
+    if (ck_status != CK_ACCEPTED) return;
+    unsigned long long depends = ck_cvx_indexes(s, n);
+    for (int k = 0; k < s->names; k++) if (depends == 1ULL << k) { index = s->name[k].letter; size = s->name[k].high; }
+    s->order = last;
+    if ((n->kind != CK_MAX && n->kind != CK_MIN && n->kind != CK_ABS) || (depends && !index) || !ck_cvx_defined(s, n, 0)) { ck_reject("an auxiliary letter stands for a maximum, a minimum or an absolute value that is defined"); return; }
+    ck_cursor = here;
+    t = ck_cvx_new_letter(s, 1, index, size);
+    ck_cursor = after;
+    if (!t) return;
+    if (!ck_tr_line()) { ck_reject("malformed auxiliary letter"); return; }
+    s->f = ck_cvx_replace(s->f, n, t);
+    for (int k = 0; k < s->conditions; k++) if (s->condition[k].order > 0) s->condition[k].form = ck_cvx_replace(s->condition[k].form, n, t);
+    int least = n->kind == CK_MIN;
+    ck_cvx_assume(s, least ? ck_pair(CK_SUB, n->a, t) : ck_pair(CK_SUB, t, n->a), 1, last + 1);
+    ck_cvx_assume(s, n->kind == CK_ABS ? ck_pair(CK_ADD, t, n->a) : least ? ck_pair(CK_SUB, n->b, t) : ck_pair(CK_SUB, t, n->b), 1, last + 2);
+    s->hidden[s->hiddens].letter = t->name;
+    s->hidden[s->hiddens++].node = n;
+}
+
+/* 566d. Legge "time T": la lettera del cammino, un parametro >= 0. */
+static void ck_cvx_clock(CkCvx *s) {
+    const CkNode *t = s->time ? NULL : ck_cvx_new_letter(s, 0, 0, NULL);
+    if (!t || !ck_tr_line()) { if (ck_status == CK_ACCEPTED) ck_reject("malformed letter of a path"); return; }
+    ck_cvx_assume(s, t, 1, CK_CVX_GIVEN);
+    s->time = t;
+}
+
+/* 566a. Legge i moltiplicatori e ritorna f - \sum_k \mu_k g_k. In positive[k], se c'è,
+ * mette 1 se la condizione numero k vale zero in ogni punto di minimo: ha
+ * \mu_k > 0 o è un'uguaglianza. */
+static const CkNode *ck_cvx_lagrangian(CkCvx *s, const CkNode *f, char *positive) {
+    s->order = ck_cvx_last(s);
+    for (int k = 0; k < s->conditions && positive; k++) positive[k] = s->condition[k].order >= 0 && s->condition[k].weak == 2;
+    while (ck_status == CK_ACCEPTED && ck_word("multiplier")) {
+        const CkNode *form = ck_read(), *m = ck_status == CK_ACCEPTED ? ck_read() : NULL;
+        int found = -1;
+        if (ck_status != CK_ACCEPTED) return f;
+        for (int k = 0; k < s->conditions; k++) if (s->condition[k].order >= 0 && ck_same(s->condition[k].form, form) && (found < 0 || s->condition[k].weak == 2)) found = k;
+        if (found < 0 || !ck_tr_line() || !ck_cvx_defined(s, m, 0) || !ck_cvx_reaches(s, form, m)) { ck_reject("malformed multiplier of a problem"); return f; }
+        if (s->condition[found].weak != 2 && !ck_cvx_only(s, m, CK_CVX_LEAST)) { ck_reject("the multiplier of an inequality may be negative"); return f; }
+        if (positive && ck_cvx_only(s, m, CK_CVX_ABOVE)) positive[found] = 1;
+
+        /* Una condizione su ogni componente dà una somma sulle componenti. */
+        const CkNode *term = ck_cvx_fold(CK_MUL, m, form);
+        unsigned long long depends = ck_cvx_indexes(s, form);
+        for (int k = 0; k < s->names; k++) if (depends >> k & 1) {
+            CkNode *sum = ck_pair(CK_SUM, s->name[k].low, s->name[k].high);
+            sum->name = s->name[k].letter;
+            sum->c = term;
+            term = sum;
+        }
+        f = ck_cvx_fold(CK_SUB, f, term);
+    }
+    return f;
+}
+
+/* 566g. Legge "force E" e i moltiplicatori, fino a "forced", e aggiunge E = 0. */
+static void ck_cvx_force(CkCvx *s) {
+    const CkNode *e = ck_read();
+    if (ck_status != CK_ACCEPTED || !ck_tr_line()) { if (ck_status == CK_ACCEPTED) ck_reject("malformed hidden equality"); return; }
+    const CkNode *gap = ck_cvx_fold(CK_SUB, ck_cvx_lagrangian(s, ck_number_node(0), NULL), ck_cvx_fold(CK_MUL, e, e));
+    if (ck_status != CK_ACCEPTED) return;
+    if (!ck_word("forced") || !ck_tr_line()) { ck_reject("the end of a hidden equality is missing"); return; }
+    if (!ck_cvx_defined(s, gap, 0) || !ck_cvx_only(s, gap, CK_CVX_LEAST)) { if (ck_status == CK_ACCEPTED) ck_reject("the conditions do not force a hidden equality"); return; }
+    ck_cvx_assume(s, e, 2, ck_cvx_last(s) + 1);
+}
+
+/* 1 se tutte le variabili del problema hanno un valore in with. Un vettore di
+ * dimensione qualsiasi deve comparire solo con la sua componente generica x_{i},
+ * con i da 1 a n: le altre non avrebbero un valore. */
+static int ck_cvx_complete(const CkCvx *s, const CkNode *const *with) {
+    int named[CK_CVX_SLOTS] = {0};
+    for (int k = 0; k < s->names; k++) {
+        const CkCvxName *name = &s->name[k];
+        if (name->slot < 0 || !s->slot[name->slot].domain) continue;
+        const CkCvxSlot *v = &s->slot[name->slot];
+        if (!with[(unsigned char)name->letter]) return 0;
+        named[name->slot]++;
+        if (!v->size || v->wide) continue;
+        int whole = 0;
+        for (int j = 0; j < s->names; j++) whole |= name->index && s->name[j].letter == name->index && s->name[j].slot < 0 && s->name[j].low->kind == CK_NUMBER && s->name[j].low->value == 1 && ck_same(s->name[j].high, v->size);
+        if (!whole) return 0;
+    }
+    for (int k = 0; k < s->slots; k++) if (s->slot[k].domain && named[k] != (s->slot[k].wide ? s->slot[k].wide : 1)) return 0;
+    return 1;
+}
+
+/* 566a. n com'è vicino al punto with, senza valori assoluti e massimi: lì ciò che
+ * li decide non è zero, e il segno resta lo stesso. NULL se n può non essere
+ * derivabile nel punto. */
+static const CkNode *ck_cvx_local(CkCvx *s, const CkNode *n, const CkNode *const *with) {
+    long long power;
+    if (!n || n->kind == CK_LETTER || ck_cvx_fixed(s, n)) return n;
+    if (ck_status != CK_ACCEPTED || !ck_la_spend(s->work, 1)) return NULL;
+    const CkNode *a = ck_cvx_local(s, n->a, with), *b = ck_cvx_local(s, n->b, with), *c = ck_cvx_local(s, n->c, with), *test = NULL;
+    int need = CK_CVX_ABOVE;
+    if ((n->a && !a) || (n->b && !b) || (n->c && !c)) return NULL;
+    switch (n->kind) {
+    case CK_NEG: case CK_ADD: case CK_SUB: case CK_MUL: case CK_EXP: case CK_SUM: break;
+    case CK_DIV: test = b; need = CK_CVX_APART; break;
+    case CK_PROD: test = c; need = CK_CVX_APART; break;
+    case CK_LN: test = a; break;
+    case CK_RADICAL: test = b; break;
+    case CK_POW:
+        if (!ck_exponent(n->b, &power)) test = a;
+        else if (power < 1) { test = a; need = CK_CVX_APART; }
+        break;
+    case CK_ABS: test = a; need = CK_CVX_APART; break;
+    case CK_MAX: case CK_MIN: test = ck_cvx_fold(CK_SUB, a, b); need = CK_CVX_APART; break;
+    default: return NULL;
+    }
+    const CkNode *there = test ? ck_cvx_fill(s, test, with) : NULL;
+    int sign = test ? ck_cvx_sign(s, there) : 0;
+    if (sign & ~need || (test && !ck_cvx_defined(s, there, 0))) return NULL;
+    if (n->kind == CK_ABS || n->kind == CK_MAX || n->kind == CK_MIN) {
+        if (sign == CK_CVX_APART) return NULL;
+        if (n->kind == CK_ABS) return sign == CK_POSITIVE_BIT ? a : ck_pair(CK_NEG, a, NULL);
+        return (sign == CK_POSITIVE_BIT) == (n->kind == CK_MAX) ? a : b;
+    }
+    CkNode *copy = ck_node(n->kind);
+    *copy = *n;
+    copy->a = a;
+    copy->b = b;
+    copy->c = c;
+    return copy;
+}
+
+/* 1 se n contiene una somma, o un prodotto, con la lettera x. */
+static int ck_cvx_nested(const CkNode *n, char x) {
+    return n && ((n->c && ck_mentions(n, x)) || ck_cvx_nested(n->a, x) || ck_cvx_nested(n->b, x));
+}
+
+/* 566a. La derivata di n nella lettera numero k. n è una funzione delle somme che
+ * contiene: si derivano come lettere, e si applica la regola della catena. Una
+ * somma \sum_j h(x_j) ha come derivata nella componente generica x_{i} il solo
+ * h'(x_{i}), purché dentro h non ci sia un'altra somma sulle x; per una lettera
+ * che non è una sua componente si deriva termine a termine. Un prodotto P si
+ * deriva con P' = P \sum h'/h. */
+static const CkNode *ck_cvx_partial(CkCvx *s, const CkNode *n, int k) {
+    CkCvxHidden h = {.s = s};
+    const CkCvxName *name = &s->name[k];
+    if (ck_status != CK_ACCEPTED || !ck_la_spend(s->work, 16)) return ck_number_node(0);
+    for (int j = 0; j < s->names; j++) h.used[(unsigned char)s->name[j].letter & 127] = 1;
+    ck_cvx_letters(n, h.used);
+    const CkNode *outer = ck_cvx_hide(&h, n), *with[256] = {0}, *total = ck_mx_derivative(outer, name->letter);
+    for (int j = 0; j < h.count && ck_status == CK_ACCEPTED; j++) {
+        const CkNode *part = h.part[j];
+        with[(unsigned char)h.letter[j]] = part;
+        if (ck_cvx_fixed(s, part)) continue;
+        int own = name->index && part->name == name->index;
+        if (own && ck_cvx_nested(part->c, name->letter)) { ck_unsupported("a sum contains another sum of the same components"); return total; }
+        const CkNode *inside = ck_cvx_partial(s, part->c, k);
+        if (inside->kind == CK_NUMBER && !inside->value) continue;
+        if (part->kind == CK_PROD) inside = ck_pair(CK_DIV, inside, part->c);
+        if (!own) {
+            CkNode *sum = ck_pair(CK_SUM, part->a, part->b);
+            sum->name = part->name;
+            sum->c = inside;
+            inside = sum;
+        }
+        if (part->kind == CK_PROD) inside = ck_pair(CK_MUL, part, inside);
+        total = ck_cvx_fold(CK_ADD, total, ck_cvx_fold(CK_MUL, ck_mx_derivative(outer, h.letter[j]), inside));
+    }
+    return ck_cvx_fill(s, total, with);
+}
+
+/* Legge le righe "word A p", con A una lettera del problema e p senza
+ * variabili, e le mette in with. */
+static void ck_cvx_values(CkCvx *s, const char *word, const CkNode **with) {
+    s->order = CK_CVX_GIVEN;
+    while (ck_status == CK_ACCEPTED && ck_word(word)) {
+        const CkNode *letter = ck_read(), *p = ck_status == CK_ACCEPTED ? ck_read() : NULL;
+        int known = 0;
+        if (ck_status != CK_ACCEPTED) return;
+        for (int k = 0; k < s->names; k++) known |= letter->kind == CK_LETTER && s->name[k].letter == letter->name && s->name[k].slot >= 0 && s->slot[s->name[k].slot].domain;
+        if (!known || !ck_tr_line() || with[(unsigned char)letter->name] || !ck_cvx_fixed(s, p) || !ck_cvx_defined(s, p, 0) || !ck_cvx_reaches(s, letter, p)) { ck_reject("malformed point of a problem"); return; }
+        with[(unsigned char)letter->name] = p;
+    }
+}
+
+/* Il punto dichiarato dall'enunciato, che deve essere definito e avere un valore
+ * per ogni variabile. */
+static int ck_cvx_declared(CkCvx *s, const CkNode **with) {
+    s->order = CK_CVX_GIVEN;
+    for (int k = 0; k < s->names; k++) {
+        const CkNode *letter = ck_tp_variable(s->name[k].letter), *p = s->target[(unsigned char)s->name[k].letter];
+        if (p && (!ck_cvx_defined(s, p, 0) || !ck_cvx_reaches(s, letter, p))) { if (ck_status == CK_ACCEPTED) ck_reject("the declared point of a problem may be undefined"); return 0; }
+        with[(unsigned char)s->name[k].letter] = p;
+    }
+    return 1;
+}
+
+/* Dà alle lettere ausiliarie che non hanno un valore in with quello
+ * dell'espressione che sostituiscono. Ritorna 1 se mancavano tutte. */
+static int ck_cvx_reveal(CkCvx *s, const CkNode **with) {
+    int all = 1;
+    for (int k = 0; k < s->hiddens; k++) {
+        const CkNode **at = &with[(unsigned char)s->hidden[k].letter];
+        if (*at) all = 0;
+        else *at = ck_cvx_fill(s, s->hidden[k].node, with);
+    }
+    return all;
+}
+
+/* 566c. Legge le righe "tight A R", dove A - A* = R e R è una somma di multipli di
+ * condizioni nulle e di differenze B - B* già note, e controlla che ogni
+ * variabile dell'enunciato abbia il valore di with in ogni punto di minimo.
+ * settled sono le lettere e i vettori in cui L è strettamente convessa. */
+static void ck_cvx_unique(CkCvx *s, const CkNode *const *with, const char *positive, unsigned long long settled) {
+    s->order = ck_cvx_last(s);
+    while (ck_status == CK_ACCEPTED && ck_word("tight")) {
+        const CkNode *letter = ck_read(), *r = ck_status == CK_ACCEPTED ? ck_read() : NULL;
+        int found = -1;
+        if (ck_status != CK_ACCEPTED) return;
+        for (int k = 0; k < s->names; k++) if (letter->kind == CK_LETTER && s->name[k].letter == letter->name && !s->name[k].index && with[(unsigned char)letter->name]) found = k;
+        if (found < 0 || !ck_tr_line() || !ck_cvx_reaches(s, letter, r) || !ck_cvx_defined(s, r, 0) || !ck_cvx_identity(s, ck_cvx_fold(CK_SUB, letter, with[(unsigned char)letter->name]), r)) { ck_reject("malformed reason why a minimum is the only one"); return; }
+        for (const CkNode *left = r; left; left = left->kind == CK_ADD ? left->a : NULL) {
+            const CkNode *term = left->kind == CK_ADD ? left->b : left, *g = term->kind == CK_MUL ? term->b : term;
+            int zero = 0;
+            for (int k = 0; k < s->conditions; k++) zero |= positive[k] && ck_same(s->condition[k].form, g);
+            for (int k = 0; k < s->names; k++) if (settled >> k & 1 && !s->name[k].index) zero |= ck_same(g, ck_cvx_fold(CK_SUB, ck_tp_variable(s->name[k].letter), with[(unsigned char)s->name[k].letter]));
+            if (!zero) { ck_reject("a minimum is not shown to be the only one"); return; }
+        }
+        settled |= 1ULL << found;
+    }
+    if (ck_status == CK_ACCEPTED && !ck_cvx_everywhere(s, settled)) ck_reject("a minimum is not shown to be the only one");
+}
+
+/* 566d. Legge il cammino e il suo passo: "rate a", con f <= w + a / (1 + T), e
+ * senza w "rate a b", con f <= a - b T e b > 0. */
+static void ck_cvx_descent(CkCvx *s, const CkNode *w) {
+    const CkNode *with[256] = {0}, *one = ck_number_node(1);
+    ck_cvx_values(s, "track", with);
+    if (ck_status == CK_ACCEPTED && (!s->time || !ck_word("rate"))) ck_reject("a path has no rate");
+    const CkNode *a = ck_status == CK_ACCEPTED ? ck_read() : NULL, *b = ck_status == CK_ACCEPTED && !w ? ck_read() : one;
+    if (ck_status != CK_ACCEPTED) return;
+    if (!ck_tr_line() || !ck_cvx_fixed(s, a) || !ck_cvx_fixed(s, b) || ck_mentions(a, s->time->name) || ck_mentions(b, s->time->name) || ck_cvx_indexes(s, a) || ck_cvx_indexes(s, b) ||
+        !ck_cvx_defined(s, a, 0) || !ck_cvx_defined(s, b, 0) || !ck_cvx_only(s, b, CK_CVX_ABOVE)) { ck_reject("malformed rate of a path"); return; }
+    ck_cvx_reveal(s, with);
+    if (!ck_cvx_complete(s, with) || ck_cvx_place(s, with, ck_cvx_last(s), 1) != 1) { if (ck_status == CK_ACCEPTED) ck_reject("a path leaves the set of a problem"); return; }
+    const CkNode *value = ck_cvx_fill(s, s->f, with), *above = w ? ck_cvx_fold(CK_ADD, w, ck_cvx_fold(CK_DIV, a, ck_pair(CK_ADD, one, s->time))) : ck_cvx_fold(CK_SUB, a, ck_cvx_fold(CK_MUL, b, s->time));
+    if (!ck_cvx_defined(s, value, 0) || !ck_cvx_at_most(s, value, above)) { if (ck_status == CK_ACCEPTED) ck_reject("the function does not go down along a path as it is said to"); }
+}
+
+/* 566f. Il metodo better: un punto di S smentisce l'affermazione. */
+static void ck_cvx_better(CkCvx *s, const CkCvxClaim *claim) {
+    const CkNode *with[256] = {0}, *own[256] = {0}, *top = s->bound;
+    int target = claim->kind == CK_CVX_MEMBER || claim->kind == CK_CVX_POINT, last = ck_cvx_last(s), other = 0;
+    ck_cvx_values(s, "point", with);
+    if (ck_status != CK_ACCEPTED) return;
+    if (target) {
+        /* Il punto dichiarato può già non stare in S, o non avere un valore. */
+        if (!ck_cvx_declared(s, own)) return;
+        ck_cvx_reveal(s, own);
+        if (!ck_cvx_complete(s, own)) { ck_reject("the declared point of a problem has no value for a variable"); return; }
+        if (ck_cvx_place(s, own, last, 1) == -1) return;
+        top = ck_cvx_fill(s, s->f, own);
+        if (ck_cvx_broken(s, top)) return;
+    }
+    ck_cvx_reveal(s, with);
+    if (!ck_cvx_complete(s, with) || ck_cvx_place(s, with, last, 1) != 1) { if (ck_status == CK_ACCEPTED) ck_reject("the better point is not in the set of the problem"); return; }
+    const CkNode *value = ck_cvx_fill(s, s->f, with);
+    if (!ck_cvx_defined(s, value, 0) || (top && !ck_cvx_defined(s, top, 0))) { if (ck_status == CK_ACCEPTED) ck_reject("the function may be undefined at a point of the problem"); return; }
+    if (s->infinite > 0) return;
+    if (ck_cvx_only(s, ck_cvx_fold(CK_SUB, top, value), CK_CVX_ABOVE)) return;
+
+    /* Il solo punto di minimo non è solo, se ce n'è un altro con lo stesso valore. */
+    for (int k = 0; k < s->names && claim->kind == CK_CVX_POINT; k++) if (with[(unsigned char)s->name[k].letter] && ck_cvx_only(s, ck_cvx_fold(CK_SUB, with[(unsigned char)s->name[k].letter], own[(unsigned char)s->name[k].letter]), CK_CVX_APART)) other |= !s->name[k].index;
+    if (!other || !ck_cvx_at_most(s, value, top)) { if (ck_status == CK_ACCEPTED) ck_reject("the point is not better than the claimed minimum"); }
+}
+
+/* 566a, 566c, 566e. Il metodo bound, e void con f = 0: il minorante, e ciò che se
+ * ne ricava. Con refute si deve provare che l'affermazione è falsa. */
+static void ck_cvx_bound(CkCvx *s, const CkCvxClaim *claim, int empty, int refute) {
+    const CkNode *with[256] = {0}, *w = NULL;
+    char positive[CK_CVX_CONDITIONS];
+    int target = claim->kind == CK_CVX_MEMBER || claim->kind == CK_CVX_POINT, last = ck_cvx_last(s), strict = 0;
+    long long within = last;
+    unsigned long long settled = 0;
+    if (ck_word("within") && (!ck_tr_ll(&within, 0, last) || !ck_tr_line())) { ck_reject("malformed domain of a lower bound"); return; }
+    const CkNode *l = ck_cvx_lagrangian(s, empty ? ck_number_node(0) : s->f, positive);
+    if (ck_status != CK_ACCEPTED) return;
+    if (ck_word("floor")) {
+        w = ck_read();
+        s->order = CK_CVX_GIVEN;
+        if (ck_status != CK_ACCEPTED) return;
+        if (!ck_tr_line() || !ck_cvx_fixed(s, w) || ck_cvx_indexes(s, w) || !ck_cvx_defined(s, w, 0)) { ck_reject("malformed floor of a problem"); return; }
+        s->order = last;
+        int sign = ck_cvx_defined(s, l, 0) ? ck_cvx_sign(s, ck_cvx_fold(CK_SUB, l, w)) : CK_ALL_SIGNS;
+        if (sign & CK_NEGATIVE_BIT) { if (ck_status == CK_ACCEPTED) ck_reject("the function may go below its floor"); return; }
+        strict = !(sign & CK_ZERO_BIT);
+    }
+    if (target && !empty) { if (!ck_cvx_declared(s, with)) return; }
+    else ck_cvx_values(s, "point", with);
+    s->order = CK_CVX_GIVEN;
+    int own = ck_cvx_reveal(s, with), complete = ck_cvx_complete(s, with);
+    if (ck_status != CK_ACCEPTED) return;
+    if (!w) {
+        if (!complete || ck_cvx_place(s, with, (int)within, 0) != 1) { if (ck_status == CK_ACCEPTED) ck_reject("the point of a lower bound is not in its domain"); return; }
+        ck_cvx_domain(s, l, (int)within);
+        if (ck_status != CK_ACCEPTED) return;
+        CkCvxShape shape = ck_cvx_shape(s, l);
+        if (ck_status == CK_ACCEPTED && !(shape.bits & CK_CVX_CONVEX)) ck_reject("the lower bound is not shown to be convex");
+        settled = shape.strict[0];
+        s->order = CK_CVX_GIVEN;
+        const CkNode *near = ck_status == CK_ACCEPTED ? ck_cvx_local(s, l, with) : NULL;
+        if (!near) { if (ck_status == CK_ACCEPTED) ck_reject("the lower bound may not be differentiable at its point"); return; }
+        for (int k = 0; k < s->names; k++) if (s->name[k].slot >= 0 && s->slot[s->name[k].slot].domain) {
+            const CkNode *slope = ck_cvx_fill(s, ck_cvx_partial(s, near, k), with);
+            if (ck_status != CK_ACCEPTED) return;
+            if (!ck_cvx_defined(s, slope, 0) || (!ck_cvx_only(s, slope, CK_ZERO_BIT) && !ck_cvx_identity(s, slope, ck_number_node(0)))) { if (ck_status == CK_ACCEPTED) ck_reject("a derivative of the lower bound is not zero at its point"); return; }
+        }
+        w = ck_cvx_fill(s, l, with);
+    }
+    s->order = CK_CVX_GIVEN;
+
+    /* Che cosa dice f >= w in S dell'affermazione. */
+    if (empty) { if (!ck_cvx_only(s, w, CK_CVX_ABOVE) && ck_status == CK_ACCEPTED) ck_reject("the set of the problem is not shown to be empty"); return; }
+    if (s->infinite < 0) return;
+    if (refute) {
+        if (!ck_cvx_defined(s, s->bound, 0) || !ck_cvx_only(s, ck_cvx_fold(CK_SUB, w, s->bound), CK_CVX_ABOVE | (strict && claim->kind == CK_CVX_LEAST_VALUE ? CK_ZERO_BIT : 0))) { if (ck_status == CK_ACCEPTED) ck_reject("the lower bound does not exclude the claimed value"); }
+        return;
+    }
+    if (!target && !ck_cvx_at_most(s, s->bound, w)) { if (ck_status == CK_ACCEPTED) ck_reject("the lower bound is less than the claimed value"); return; }
+    s->order = last;
+    if (!ck_cvx_defined(s, s->f, 0)) { if (ck_status == CK_ACCEPTED) ck_reject("the function is not shown to be defined on the set of the problem"); return; }
+    s->order = CK_CVX_GIVEN;
+    if (claim->kind == CK_CVX_INFIMUM && s->time) { ck_cvx_descent(s, s->bound); return; }
+
+    /* 566c. Il punto sta in S e f vi vale w, o meno. */
+    const CkNode *value = complete ? ck_cvx_fill(s, s->f, with) : NULL;
+    if (!own || !value || ck_cvx_place(s, with, last, 1) != 1) { if (ck_status == CK_ACCEPTED) ck_reject("the point of minimum is not in the set of the problem"); return; }
+    if (!ck_cvx_at_most(s, value, target ? w : s->bound)) { if (ck_status == CK_ACCEPTED) ck_reject("the function does not reach its lower bound at the point"); return; }
+    if (claim->kind == CK_CVX_POINT) ck_cvx_unique(s, with, positive, settled);
+}
+
+/* 566. I metodi di un problema: 0 bound, 1 better, 2 deep, 3 void. */
+static void ck_cvx_problem(CkCvx *s, const CkCvxClaim *claim, int method, int refute) {
+    int target = claim->kind == CK_CVX_MEMBER || claim->kind == CK_CVX_POINT, fits;
+    if (method == 0) fits = refute ? !target && s->infinite <= 0 : s->infinite == 0;
+    else if (method == 1) fits = refute && s->infinite >= 0;
+    else if (method == 2) fits = refute != (s->infinite < 0);
+    else fits = refute != (s->infinite > 0);
+    if (!fits) { ck_reject("the method does not prove what the statement needs"); return; }
+    if (method == 1) ck_cvx_better(s, claim);
+    else if (method == 2) {
+        s->order = ck_cvx_last(s);
+        if (!refute && !ck_cvx_defined(s, s->f, 0)) { if (ck_status == CK_ACCEPTED) ck_reject("the function is not shown to be defined on the set of the problem"); return; }
+        ck_cvx_descent(s, NULL);
+    }
+    else ck_cvx_bound(s, claim, method == 3, refute);
+}
 /* =============================================================================
  * 565. IL CERTIFICATO curvature
  * =============================================================================
@@ -177818,7 +178761,20 @@ static void ck_cvx_header(CkCvx *s) {
     }
 }
 
-/* Il blocco di un obiettivo: le direzioni e i fatti, poi il metodo. */
+/* Legge "direction x A": la lettera della direzione di x (563b). */
+static void ck_cvx_towards(CkCvx *s) {
+    const CkNode *x = ck_read(), *v = ck_status == CK_ACCEPTED ? ck_read() : NULL;
+    if (ck_status != CK_ACCEPTED) return;
+    int found = -1, taken = v->kind != CK_LETTER || v->name == 'e' || !ck_tr_line();
+    for (int k = 0; k < s->names; k++) {
+        if (x->kind == CK_LETTER && s->name[k].letter == x->name) found = k;
+        taken |= s->name[k].letter == v->name || s->direction[k] == v->name;
+    }
+    if (found < 0 || taken || s->direction[found]) { ck_reject("malformed direction of a second derivative"); return; }
+    s->direction[found] = v->name;
+}
+
+/* Il blocco di un obiettivo: le righe che preparano, poi quelle del metodo. */
 static void ck_cvx_block(CkCvx *s, int number, const CkCvx *base) {
     const CkCvxGoal goal = base->goal[number];
     *s = *base;
@@ -177838,27 +178794,27 @@ static void ck_cvx_block(CkCvx *s, int number, const CkCvx *base) {
     s->order = CK_CVX_GIVEN;
     ck_cvx_open(s, &s->claim[goal.claim]);
     if (ck_status != CK_ACCEPTED) return;
-    int opposite = ck_word("opposite"), points = opposite || ck_word("points"), refute = goal.negated ^ s->falsify;
-    if ((!points && !ck_word("rules")) || !ck_tr_line()) { ck_reject("unknown method for a statement about convexity"); return; }
-    if (points != refute) { ck_reject("the method does not prove what the statement needs"); return; }
-    while (ck_status == CK_ACCEPTED && ck_word("direction")) {
-        const CkNode *x = ck_read(), *v = ck_status == CK_ACCEPTED ? ck_read() : NULL;
-        if (ck_status != CK_ACCEPTED) return;
-        int found = -1, taken = v->kind != CK_LETTER || v->name == 'e' || !ck_tr_line();
-        for (int k = 0; k < s->names; k++) {
-            if (x->kind == CK_LETTER && s->name[k].letter == x->name) found = k;
-            taken |= s->name[k].letter == v->name || s->direction[k] == v->name;
-        }
-        if (found < 0 || taken || s->direction[found]) { ck_reject("malformed direction of a second derivative"); return; }
-        s->direction[found] = v->name;
-    }
-    for (int kind = 0; ck_status == CK_ACCEPTED && kind < 3;) {
-        static const char *const words[] = {"equal", "bend", "slope"};
-        if (ck_word(words[kind])) { ck_cvx_fact(s, kind); kind = 0; }
-        else kind++;
+    static const char *const methods[] = {"rules", "points", "opposite", "bound", "better", "deep", "void"}, *const lines[] = {"equal", "bend", "slope", "direction", "auxiliary", "time", "force"};
+    const CkCvxClaim *claim = &s->claim[goal.claim];
+    int method = 0, curved = claim->kind == CK_CVX_CURVED, refute = goal.negated ^ s->falsify;
+    while (method < 7 && !ck_word(methods[method])) method++;
+    if (method == 7 || curved != (method < 3) || !ck_tr_line()) { ck_reject("unknown method for a statement about convexity"); return; }
+    if (curved && (method > 0) != refute) { ck_reject("the method does not prove what the statement needs"); return; }
+
+    /* Le righe che preparano il metodo, in qualsiasi ordine: le ultime tre solo
+     * per un problema. */
+    for (int kind = 0; ck_status == CK_ACCEPTED && kind < (curved ? 4 : 7);) {
+        if (!ck_word(lines[kind])) { kind++; continue; }
+        if (kind < 3) ck_cvx_fact(s, kind);
+        else if (kind == 3) ck_cvx_towards(s);
+        else if (kind == 4) ck_cvx_auxiliary(s);
+        else if (kind == 5) ck_cvx_clock(s);
+        else ck_cvx_force(s);
+        kind = 0;
     }
     if (ck_status != CK_ACCEPTED) return;
-    if (points) ck_cvx_points(s, opposite);
+    if (!curved) ck_cvx_problem(s, claim, method - 3, refute);
+    else if (method) ck_cvx_points(s, method == 2);
     else ck_cvx_rules(s);
     if (ck_status == CK_ACCEPTED && (!ck_word("endgoal") || !ck_tr_line())) ck_reject("the end of a goal is missing");
 }

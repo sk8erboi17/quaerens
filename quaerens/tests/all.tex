@@ -86320,6 +86320,187 @@ last 3 are not in the notation.
 \item $\displaystyle (A \mapsto \det(A)) \in \operatorname{Concave}(\mathbb{R}^{2 \times 2})$
 \end{enumerate}
 
+% FILE: optimality_book
+\subsection{Minima and points of minimum of a textbook}
+From S.~Boyd and L.~Vandenberghe, \emph{Convex Optimization}: exercises 2.5,
+2.23, 2.24, 2.26, 2.33, 3.13, 3.21, 3.36, 4.1, 4.3, 4.8, 4.21, 5.1, 5.21, 5.22,
+5.24, 5.26 and 5.28, and problems on the subjects of chapters 6 to 9 and 11, in
+formal notation. The data that the book writes as matrices are written out, and
+a conjugate or a support function is a largest value. Items 1 to 69 are true.
+Items 70 to 77 are false: a true item with the value, the point or a constant
+changed. The last 5 stay without an answer: the search does not find a proof within its budget.
+
+\begin{enumerate}
+\item $\displaystyle \min_{(x,y) \in \{(x,y) \in \mathbb{R}^{2} \mid 2x+y \ge 1 \land x+3y \ge 1 \land x \ge 0 \land y \ge 0\}}(x+y) = \frac{3}{5}$
+\item $\displaystyle \operatorname{argmin}_{(x,y) \in \{(x,y) \in \mathbb{R}^{2} \mid 2x+y \ge 1 \land x+3y \ge 1 \land x \ge 0 \land y \ge 0\}}(x+y) = (\frac{2}{5},\frac{1}{5})$
+\item $\displaystyle \min_{(x,y) \in \{(x,y) \in \mathbb{R}^{2} \mid 2x+y \ge 1 \land x+3y \ge 1 \land x \ge 0 \land y \ge 0\}}(x) = 0$
+\item $\displaystyle (0,1) \in \operatorname{argmin}_{(x,y) \in \{(x,y) \in \mathbb{R}^{2} \mid 2x+y \ge 1 \land x+3y \ge 1 \land x \ge 0 \land y \ge 0\}}(x)$
+\item $\displaystyle \min_{(x,y) \in \{(x,y) \in \mathbb{R}^{2} \mid 2x+y \ge 1 \land x+3y \ge 1 \land x \ge 0 \land y \ge 0\}}(\max(x,y)) = \frac{1}{3}$
+\item $\displaystyle \operatorname{argmin}_{(x,y) \in \{(x,y) \in \mathbb{R}^{2} \mid 2x+y \ge 1 \land x+3y \ge 1 \land x \ge 0 \land y \ge 0\}}(\max(x,y)) = (\frac{1}{3},\frac{1}{3})$
+\item $\displaystyle \operatorname{argmin}_{(x,y) \in \{(x,y) \in \mathbb{R}^{2} \mid 2x+y \ge 1 \land x+3y \ge 1 \land x \ge 0 \land y \ge 0\}}(x^{2}+9y^{2}) = (\frac{1}{2},\frac{1}{6})$
+\item $\displaystyle \min_{(x,y) \in \{(x,y) \in \mathbb{R}^{2} \mid 2x+y \ge 1 \land x+3y \ge 1 \land x \ge 0 \land y \ge 0\}}(x^{2}+9y^{2}) = \frac{1}{2}$
+\item $\displaystyle (1,\frac{1}{2},-1) \in \operatorname{argmin}_{(x,y,z) \in \{(x,y,z) \in \mathbb{R}^{3} \mid -1 \le x \land x \le 1 \land -1 \le y \land y \le 1 \land -1 \le z \land z \le 1\}}(\frac{13}{2}x^{2}+\frac{17}{2}y^{2}+6z^{2}+12xy-2xz+6yz-22x-\frac{29}{2}y+13z+1)$
+\item $\displaystyle \forall a \in \mathbb{R}\ \forall b \in \mathbb{R}\ \forall l \in \mathbb{R}\ (l \le 0 \implies \min_{(x,y) \in \{(x,y) \in \mathbb{R}^{2} \mid x+ay \le b\}}(lx+lay) = lb)$
+\item $\displaystyle \forall a \in \mathbb{R}\ \forall b \in \mathbb{R}\ \forall c \in \mathbb{R}\ (a \le b \land c \ge 0 \implies \min_{x \in \{x \in \mathbb{R} \mid a \le x \land x \le b\}}(cx) = ca)$
+\item $\displaystyle \forall a \in \mathbb{R}\ \forall b \in \mathbb{R}\ \forall c \in \mathbb{R}\ (a \le b \land a \le c \implies \min_{(x,y,z) \in \{(x,y,z) \in \mathbb{R}^{3} \mid x+y+z = 1 \land x \ge 0 \land y \ge 0 \land z \ge 0\}}(ax+by+cz) = a)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall c \in \mathbb{R}^{n}\ (n \ge 1 \land \sum_{i=1}^{n} c_{i}^{2} > 0 \implies \min_{x \in \{x \in \mathbb{R}^{n} \mid \sum_{i=1}^{n} x_{i}^{2} \le 1\}}(\sum_{i=1}^{n} c_{i}x_{i}) = -\sqrt{\sum_{i=1}^{n} c_{i}^{2}})$
+\item $\displaystyle \sup_{l \in \{l \in \mathbb{R} \mid l \ge 0\}}(-\frac{9l^{2}}{1+l}+1+8l) = 5$
+\item $\displaystyle \forall u \in \mathbb{R}\ (-1 < u \land u \le 8 \implies \min_{x \in \{x \in \mathbb{R} \mid (x-2)(x-4) \le u\}}(x^{2}+1) = 11+u-6\sqrt{1+u})$
+\item $\displaystyle \min_{(x,y) \in \{(x,y) \in \mathbb{R}^{2} \mid \frac{x^{2}}{y} \le 0 \land y > 0\}}(e^{-x}) = 1$
+\item $\displaystyle \min_{x \in \{x \in \mathbb{R} \mid x^{2} \le 1\}}(x) = -1$
+\item $\displaystyle \min_{x \in \{x \in \mathbb{R} \mid x^{2} \le 0\}}(x) = 0$
+\item $\displaystyle \min_{x \in \{x \in \mathbb{R} \mid |x| \le 0\}}(x) = 0$
+\item $\displaystyle \operatorname{argmin}_{(x,y) \in \{(x,y) \in \mathbb{R}^{2} \mid (x-1)^{2}+(y-1)^{2} \le 1 \land (x-1)^{2}+(y+1)^{2} \le 1\}}(x^{2}+y^{2}) = (1,0)$
+\item $\displaystyle \min_{(x,y) \in \{(x,y) \in \mathbb{R}^{2} \mid (x-1)^{2}+(y-1)^{2} \le 1 \land (x-1)^{2}+(y+1)^{2} \le 1\}}(x^{2}+y^{2}) = 1$
+\item $\displaystyle \forall l \in \mathbb{R}\ (l > -1 \implies \min_{x \in \mathbb{R}}(x^{2}+1+l(x-2)(x-4)) = -\frac{9l^{2}}{1+l}+1+8l)$
+\item $\displaystyle \forall l \in \mathbb{R}\ (l \le -1 \implies \inf_{x \in \mathbb{R}}(x^{2}+1+l(x-2)(x-4)) = -\infty)$
+\item $\displaystyle \operatorname{argmax}_{l \in \{l \in \mathbb{R} \mid l \ge 0\}}(-\frac{9l^{2}}{1+l}+1+8l) = 2$
+\item $\displaystyle \forall u \in \mathbb{R}\ (u \ge 8 \implies \min_{x \in \{x \in \mathbb{R} \mid (x-2)(x-4) \le u\}}(x^{2}+1) = 1)$
+\item $\displaystyle \forall u \in \mathbb{R}\ (u < -1 \implies \inf_{x \in \{x \in \mathbb{R} \mid (x-2)(x-4) \le u\}}(x^{2}+1) = +\infty)$
+\item $\displaystyle \min_{x \in \{x \in \mathbb{R} \mid (x-2)(x-4) \le -1\}}(x^{2}+1) = 10$
+\item $\displaystyle \min_{x \in \{x \in \mathbb{R} \mid -x+1 \le 0\}}(x^{3}) = 1$
+\item $\displaystyle \forall l \in \mathbb{R}\ (l \ge 0 \implies \inf_{x \in \mathbb{R}}(x^{3}+l(1-x)) = -\infty)$
+\item $\displaystyle \forall l \in \mathbb{R}^{+}\ (\min_{x \in \mathbb{R}}(x+l(x^{2}-1)) = -l-\frac{1}{4l})$
+\item $\displaystyle \max_{l \in \mathbb{R}^{+}}(-l-\frac{1}{4l}) = -1$
+\item $\displaystyle \sup_{l \in \mathbb{R}^{+}}(-\frac{1}{4l}) = 0$
+\item $\displaystyle \inf_{x \in \{x \in \mathbb{R} \mid 0 \cdot x \le -1 \land x \le 1\}}(x) = +\infty$
+\item $\displaystyle \sup_{(a,b) \in \{(a,b) \in \mathbb{R}^{2} \mid a \ge 0 \land b \ge 0\}}(a+b-\frac{(a+b)^{2}+(a-b)^{2}}{1+a+b}) = 1$
+\item $\displaystyle \operatorname{argmin}_{(x,y,z,w) \in \{(x,y,z,w) \in \mathbb{R}^{4} \mid -x-6y+z+3w \le -3 \land -x-2y+7z+w \le 5 \land 3y-10z-w \le -8 \land -6x-11y-2z+12w \le -7 \land x+6y-z-3w \le 4\}}(47x+93y+17z-93w) = (1,1,1,1)$
+\item $\displaystyle \min_{(x,y,z,w) \in \{(x,y,z,w) \in \mathbb{R}^{4} \mid -x-6y+z+3w \le -3 \land -x-2y+7z+w \le 5 \land 3y-10z-w \le -8 \land -6x-11y-2z+12w \le -7 \land x+6y-z-3w \le 4\}}(47x+93y+17z-93w) = 64$
+\item $\displaystyle (1,1,1) \in \operatorname{argmin}_{(x,y,z) \in \mathbb{R}^{3}}(|-2x+7y+z-4|+|-5x-y+3z+3|+|-7x+3y-5z+9|+|-x+4y-4z|+|x+5y+5z-11|+|2x-5y-z+5|)$
+\item $\displaystyle \operatorname{argmin}_{(x,y,z) \in \mathbb{R}^{3}}(|-2x+7y+z-4|+|-5x-y+3z+3|+|-7x+3y-5z+9|+|-x+4y-4z|+|x+5y+5z-11|+|2x-5y-z+5|) = (1,1,1)$
+\item $\displaystyle \operatorname{argmin}_{(x,y,z,w) \in \{(x,y,z,w) \in \mathbb{R}^{4} \mid -4x+12y-2z+w \le 8 \land -17x+12y+7z+11w \le 13 \land x-6z+w \le -4 \land 3x+3y+22z-w \le 27 \land -11x+2y-z-8w \le -18\}}(49x-34y-50z-5w) = (1,1,1,1)$
+\item $\displaystyle \forall a \in \mathbb{R}\ \forall b \in \mathbb{R}\ (a^{2}+b^{2} > 1 \implies \operatorname{argmin}_{(x,y) \in \{(x,y) \in \mathbb{R}^{2} \mid x^{2}+y^{2} \le 1\}}((x-a)^{2}+(y-b)^{2}) = (\frac{a}{\sqrt{a^{2}+b^{2}}},\frac{b}{\sqrt{a^{2}+b^{2}}}))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall a \in \mathbb{R}^{n}\ \forall z \in \mathbb{R}^{n}\ \forall b \in \mathbb{R}\ (\sum_{i=1}^{n} a_{i}^{2} > 0 \implies \operatorname{argmin}_{x \in \{x \in \mathbb{R}^{n} \mid \sum_{i=1}^{n} a_{i}x_{i} = b\}}(\sum_{i=1}^{n} (x_{i}-z_{i})^{2}) = (z_{i}+\frac{(b-\sum_{j=1}^{n} a_{j}z_{j})a_{i}}{\sum_{j=1}^{n} a_{j}^{2}})_{i=1}^{n})$
+\item $\displaystyle \forall a \in \mathbb{R}^{+}\ \forall b \in \mathbb{R}\ \forall c \in \mathbb{R}\ (\min_{x \in \mathbb{R}}(ax^{2}+bx+c) = c-\frac{b^{2}}{4a})$
+\item $\displaystyle \forall a \in \mathbb{R}\ \forall b \in \mathbb{R}\ \forall c \in \mathbb{R}\ (a < 0 \implies \inf_{x \in \mathbb{R}}(ax^{2}+bx+c) = -\infty)$
+\item $\displaystyle \forall b \in \mathbb{R}\ \forall c \in \mathbb{R}\ (b \ne 0 \implies \inf_{x \in \mathbb{R}}(bx+c) = -\infty)$
+\item $\displaystyle \operatorname{argmin}_{x \in \{x \in \mathbb{R} \mid 0 < x \land x < 1\}}(-\ln x-\ln(1-x)) = \frac{1}{2}$
+\item $\displaystyle \forall t \in \mathbb{R}^{+}\ (\operatorname{argmin}_{x \in \mathbb{R}^{+}}(tx-\ln x) = \frac{1}{t})$
+\item $\displaystyle \forall a \in \mathbb{R}\ \forall b \in \mathbb{R}\ (a \ge 0 \land b \ge 0 \land a+b = 1 \implies \max_{(x,y) \in \mathbb{R}^{2}}(ax+by-\max(x,y)) = 0)$
+\item $\displaystyle \forall a \in \mathbb{R}\ \forall b \in \mathbb{R}\ (a+b \ne 1 \implies \sup_{(x,y) \in \mathbb{R}^{2}}(ax+by-\max(x,y)) = +\infty)$
+\item $\displaystyle \forall a \in \mathbb{R}\ \forall b \in \mathbb{R}\ (a < 0 \implies \sup_{(x,y) \in \mathbb{R}^{2}}(ax+by-\max(x,y)) = +\infty)$
+\item $\displaystyle \forall y \in \mathbb{R}\ (y \le 0 \implies \sup_{x \in \mathbb{R}^{+}}(yx-x^{2}) = 0)$
+\item $\displaystyle \forall y \in \mathbb{R}^{+}\ (\max_{x \in \mathbb{R}^{+}}(yx-x^{3}) = 2(\frac{y}{3})^{\frac{3}{2}})$
+\item $\displaystyle \forall a \in \mathbb{R}\ \forall b \in \mathbb{R}\ \forall c \in \mathbb{R}\ (a \le b \land b \le c \implies \min_{x \in \mathbb{R}}(|x-a|+|x-b|+|x-c|) = c-a)$
+\item $\displaystyle \forall a \in \mathbb{R}\ \forall b \in \mathbb{R}\ \forall c \in \mathbb{R}\ (a \le b \land b \le c \implies \operatorname{argmin}_{x \in \mathbb{R}}(|x-a|+|x-b|+|x-c|) = b)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall b \in \mathbb{R}^{n}\ (n \ge 1 \implies \operatorname{argmin}_{x \in \mathbb{R}}(\sum_{i=1}^{n} (x-b_{i})^{2}) = \frac{\sum_{i=1}^{n} b_{i}}{n})$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall b \in (\mathbb{R}^{+})^{n}\ (n \ge 1 \implies \operatorname{argmax}_{x \in \mathbb{R}^{+}}(n\ln x-x\sum_{i=1}^{n} b_{i}) = \frac{n}{\sum_{i=1}^{n} b_{i}})$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall k \in \mathbb{R}^{+}\ (n \ge 1 \implies \operatorname{argmax}_{x \in \mathbb{R}^{+}}(k\ln x-nx) = \frac{k}{n})$
+\item $\displaystyle \forall a \in \mathbb{R}^{+}\ \forall b \in \mathbb{R}^{+}\ (\operatorname{argmax}_{x \in \{x \in \mathbb{R} \mid 0 < x \land x < 1\}}(a\ln x+b\ln(1-x)) = \frac{a}{a+b})$
+\item $\displaystyle \forall z \in \mathbb{R}\ (z < 0 \implies \operatorname{argmin}_{x \in \{x \in \mathbb{R} \mid 0 \le x \land x \le 1\}}((x-z)^{2}) = 0)$
+\item $\displaystyle \forall a \in \mathbb{R}\ \forall b \in \mathbb{R}\ (\min_{(x,y) \in \{(x,y) \in \mathbb{R}^{2} \mid x \ge a \land y \ge b\}}(x+y) = a+b)$
+\item $\displaystyle \inf_{(x,y) \in \mathbb{R} \times \mathbb{R}^{+}}(\frac{x^{2}}{y}) = 0$
+\item $\displaystyle \forall a \in \mathbb{R}^{+}\ \forall b \in \mathbb{R}\ \forall c \in \mathbb{R}\ (\min_{(x,y) \in \{(x,y) \in \mathbb{R}^{2} \mid ax = b \land ay = c\}}((x-y)^{2}) = \frac{(b-c)^{2}}{a^{2}})$
+\item $\displaystyle \inf_{(x,y,z) \in \{(x,y,z) \in \mathbb{R}^{3} \mid x > 0 \land xy \ge 1 \land z = 0\}}((y-z)^{2}) = 0$
+\item $\displaystyle \forall t \in \mathbb{R}^{+}\ (\min_{(x,y) \in \{(x,y) \in (\mathbb{R}^{+})^{2} \mid xy \ge 1\}}(x+t^{2}y) = 2t)$
+\item $\displaystyle \forall a \in \mathbb{R}^{+}\ \forall b \in \mathbb{R}\ (a \ge b \implies \max_{(x,y) \in \{(x,y) \in \mathbb{R}^{2} \mid x \ge 0 \land y \ge 0 \land x+y \le 1\}}(ax+by) = a)$
+\item $\displaystyle \forall a \in \mathbb{R}\ \forall b \in \mathbb{R}\ \forall c \in \mathbb{R}\ (a \ge 0 \land a+b \ge 0 \land a+b+c \ge 0 \implies \min_{(x,y,z) \in \{(x,y,z) \in \mathbb{R}^{3} \mid x \ge y \land y \ge z \land z \ge 0\}}(ax+by+cz) = 0)$
+\item $\displaystyle \forall a \in \mathbb{R}\ \forall b \in \mathbb{R}\ \forall c \in \mathbb{R}\ (a+b < 0 \implies \inf_{(x,y,z) \in \{(x,y,z) \in \mathbb{R}^{3} \mid x \ge y \land y \ge z \land z \ge 0\}}(ax+by+cz) = -\infty)$
+\item $\displaystyle \min_{(u,v) \in (\mathbb{R}^{+})^{2}}(u\ln\frac{u}{v}-u+v) = 0$
+\item $\displaystyle \forall n \in \mathbb{N}\ (\min_{(u,v) \in (\mathbb{R}^{+})^{n} \times (\mathbb{R}^{+})^{n}}(\sum_{i=1}^{n} (u_{i}\ln\frac{u_{i}}{v_{i}}-u_{i}+v_{i})) = 0)$
+\item $\displaystyle \forall a \in \mathbb{R}\ \forall b \in \mathbb{R}\ \forall c \in \mathbb{R}\ (a \ge b \land b \ge c \implies \max_{(x,y,z) \in \{(x,y,z) \in \mathbb{R}^{3} \mid 0 \le x \land x \le 1 \land 0 \le y \land y \le 1 \land 0 \le z \land z \le 1 \land x+y+z = 2\}}(ax+by+cz) = a+b)$
+\item $\displaystyle \min_{(x,y) \in \{(x,y) \in \mathbb{R}^{2} \mid 2x+y \ge 1 \land x+3y \ge 1 \land x \ge 0 \land y \ge 0\}}(x+y) = \frac{1}{2}$
+\item $\displaystyle \min_{(x,y) \in \{(x,y) \in \mathbb{R}^{2} \mid 2x+y \ge 1 \land x+3y \ge 1 \land x \ge 0 \land y \ge 0\}}(x+y) = \frac{4}{5}$
+\item $\displaystyle \operatorname{argmin}_{(x,y) \in \{(x,y) \in \mathbb{R}^{2} \mid 2x+y \ge 1 \land x+3y \ge 1 \land x \ge 0 \land y \ge 0\}}(x) = (0,1)$
+\item $\displaystyle \min_{x \in \{x \in \mathbb{R} \mid (x-2)(x-4) \le 0\}}(x^{2}+1) = 4$
+\item $\displaystyle \forall l \in \mathbb{R}\ (l > -1 \implies \min_{x \in \mathbb{R}}(x^{2}+1+l(x-2)(x-4)) = -\frac{9l^{2}}{1+l}+1+7l)$
+\item $\displaystyle \max_{l \in \mathbb{R}^{+}}(-\frac{1}{4l}) = 0$
+\item $\displaystyle \max_{(a,b) \in \{(a,b) \in \mathbb{R}^{2} \mid a \ge 0 \land b \ge 0\}}(a+b-\frac{(a+b)^{2}+(a-b)^{2}}{1+a+b}) = 1$
+\item $\displaystyle \forall t \in \mathbb{R}^{+}\ (\operatorname{argmin}_{x \in \{x \in \mathbb{R} \mid 2 < x \land x < 4\}}(t(x^{2}+1)-\ln(x-2)-\ln(4-x)) = 3)$
+\item $\displaystyle (1,1,1,1) \in \operatorname{argmin}_{(x,y,z,w) \in \{(x,y,z,w) \in \mathbb{R}^{4} \mid -x-6y+z+3w \le -3 \land -x-2y+7z+w \le 5 \land 3y-10z-w \le -8 \land -6x-11y-2z+12w \le -7 \land x+6y-z-3w \le 4\}}(47x+93y+17z-100w)$
+\item $\displaystyle \forall p \in \mathbb{R}\ \forall y \in \mathbb{R}^{+}\ (p > 1 \implies \max_{x \in \mathbb{R}^{+}}(yx-x^{p}) = (p-1)(\frac{y}{p})^{\frac{p}{p-1}})$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall a \in \mathbb{R}^{n}\ \forall b \in \mathbb{R}\ \forall l \in \mathbb{R}\ (l \le 0 \land \sum_{i=1}^{n} a_{i}^{2} > 0 \implies \min_{x \in \{x \in \mathbb{R}^{n} \mid \sum_{i=1}^{n} a_{i}x_{i} \le b\}}(\sum_{i=1}^{n} la_{i}x_{i}) = lb)$
+\item $\displaystyle \operatorname{argmin}_{(x,y) \in \mathbb{R}^{2}}((x-1)^{2}+100(y-x^{2})^{2}) = (1,1)$
+\item $\displaystyle \forall a \in \mathbb{R}\ \forall b \in \mathbb{R}\ (a \ge b \implies \max_{(x,y) \in \{(x,y) \in \mathbb{R}^{2} \mid x \ge 0 \land y \ge 0 \land x+y \le 1\}}(ax+by) = \max(a,0))$
+\end{enumerate}
+
+% FILE: optimality_rules
+\subsection{Minima: rules, paths, hypotheses and limits}
+Items 1 to 59 are true: values reached and not reached, problems without a lower
+bound or without points, statements for every $n$, corners, conditions that are
+not concave, hidden equalities, conjugates, points that are the only minimum.
+Items 60 to 71 are false. The last 5 stay without an answer: the search does not find a proof within its budget.
+
+\begin{enumerate}
+\item $\displaystyle \min_{x \in \{x \in \mathbb{R} \mid (x-2)(x-4) \le 0\}}(x^{2}+1) = 5$
+\item $\displaystyle (\frac{2}{5},\frac{1}{5}) \in \operatorname{argmin}_{(x,y) \in \{(x,y) \in \mathbb{R}^{2} \mid 2x+y \ge 1 \land x+3y \ge 1 \land x \ge 0 \land y \ge 0\}}(x+y)$
+\item $\displaystyle \inf_{(x,y) \in \{(x,y) \in \mathbb{R}^{2} \mid 2x+y \ge 1 \land x+3y \ge 1 \land x \ge 0 \land y \ge 0\}}(-x-y) = -\infty$
+\item $\displaystyle \max_{x \in \mathbb{R}}(2x-x^{2}) = 1$
+\item $\displaystyle \forall a \in \mathbb{R}\ (\min_{x \in \mathbb{R}}((x-a)^{2}+1) = 1)$
+\item $\displaystyle \inf_{x \in \mathbb{R}^{+}}(\frac{1}{x}) = 0$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall a \in \mathbb{R}^{n}\ \forall b \in \mathbb{R}\ (n \ge 1 \land \sum_{i=1}^{n} a_{i}^{2} > 0 \implies \min_{x \in \{x \in \mathbb{R}^{n} \mid \sum_{i=1}^{n} a_{i}x_{i} = b\}}(\sum_{i=1}^{n} x_{i}^{2}) = \frac{b^{2}}{\sum_{i=1}^{n} a_{i}^{2}})$
+\item $\displaystyle \forall n \in \mathbb{N}\ (n \ge 1 \implies \max_{x \in \{x \in (\mathbb{R}^{+})^{n} \mid \sum_{i=1}^{n} x_{i} = 1\}}(-\sum_{i=1}^{n} x_{i}\ln x_{i}) = \ln n)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall a \in (\mathbb{R}^{+})^{n}\ (n \ge 1 \implies \operatorname{argmax}_{x \in \{x \in (\mathbb{R}^{+})^{n} \mid \sum_{i=1}^{n} x_{i} = 1\}}(\sum_{i=1}^{n} a_{i}\ln x_{i}) = (\frac{a_{i}}{\sum_{j=1}^{n} a_{j}})_{i=1}^{n})$
+\item $\displaystyle \inf_{x \in \{x \in \mathbb{R} \mid x \ge 2 \land x \le 1\}}(x) = +\infty$
+\item $\displaystyle \inf_{x \in \mathbb{R}}(e^{x}) = 0$
+\item $\displaystyle \min_{x \in \mathbb{R}^{+}}(x\ln x) = -\frac{1}{e}$
+\item $\displaystyle \min_{(x,y) \in \{(x,y) \in \mathbb{R}^{2} \mid x^{2}+y^{2} \le 1\}}(x+y) = -\sqrt{2}$
+\item $\displaystyle \forall a \in \mathbb{R}\ \forall b \in \mathbb{R}\ (a+b > 1 \implies \operatorname{argmin}_{(x,y) \in \{(x,y) \in \mathbb{R}^{2} \mid x+y \le 1\}}((x-a)^{2}+(y-b)^{2}) = (\frac{a-b+1}{2},\frac{b-a+1}{2}))$
+\item $\displaystyle \min_{x \in \mathbb{R}}(|x-1|+|x-3|) = 2$
+\item $\displaystyle \min_{(x,y) \in (\mathbb{R}^{+})^{2}}(x+y+\frac{1}{xy}) = 3$
+\item $\displaystyle \forall a \in \mathbb{R}^{+}\ \forall b \in \mathbb{R}^{+}\ (\min_{x \in \mathbb{R}^{+}}(ax+\frac{b}{x}) = 2\sqrt{ab})$
+\item $\displaystyle \forall n \in \mathbb{N}\ (n \ge 1 \implies \min_{x \in \{x \in (\mathbb{R}^{+})^{n} \mid \sum_{i=1}^{n} \ln x_{i} = 0\}}(\sum_{i=1}^{n} x_{i}) = n)$
+\item $\displaystyle \forall n \in \mathbb{N}\ (n \ge 1 \implies \min_{x \in \{x \in \mathbb{R}^{n} \mid \sum_{i=1}^{n} x_{i} = 1\}}(\sum_{i=1}^{n} x_{i}^{2}) = \frac{1}{n})$
+\item $\displaystyle \min_{x \in \mathbb{R}}(e^{x}-x) = 1$
+\item $\displaystyle \max_{x \in \mathbb{R}^{+}}(\frac{\ln x}{x}) = e^{-1}$
+\item $\displaystyle \inf_{x \in \mathbb{R}}(\ln(1+e^{x})) = 0$
+\item $\displaystyle \forall a \in \mathbb{R}\ (a > 0 \implies \min_{x \in \mathbb{R}}(e^{x}-ax) = a-a\ln a)$
+\item $\displaystyle \min_{(x,y) \in \mathbb{R}^{2}}((x-1)^{2}+(x+y)^{2}+|y|) = \frac{1}{2}$
+\item $\displaystyle \min_{x \in \{x \in \mathbb{Z} \mid x \ge 1\}}(x^{2}+x) = 2$
+\item $\displaystyle e \in \operatorname{argmax}_{x \in \mathbb{R}^{+}}(\frac{\ln x}{x})$
+\item $\displaystyle \min_{x \in \mathbb{R}^{+}}(\frac{e^{x}}{x}) = e$
+\item $\displaystyle \min_{x \in \{x \in \mathbb{R} \mid x \ge 0\}}(\frac{x^{2}+3}{x+1}) = 2$
+\item $\displaystyle \min_{x \in \{x \in \mathbb{R} \mid 0 \le x \land x \le 3\}}(\frac{2x+1}{x+2}) = \frac{1}{2}$
+\item $\displaystyle \max_{x \in \mathbb{R}}(\frac{x}{1+x^{2}}) = \frac{1}{2}$
+\item $\displaystyle \min_{(x,y) \in \{(x,y) \in \mathbb{R}^{2} \mid x \ge 0 \land y \ge 0 \land x+y \le 2\}}(\frac{x-y+1}{x+y+1}) = -\frac{1}{3}$
+\item $\displaystyle \max_{x \in \mathbb{R}}(e^{-x^{2}}) = 1$
+\item $\displaystyle \max_{x \in \{x \in \mathbb{R} \mid x \ge 0\}}(xe^{-x}) = \frac{1}{e}$
+\item $\displaystyle \inf_{x \in \mathbb{R}}(\frac{1}{1+x^{2}}) = 0$
+\item $\displaystyle \sup_{x \in \mathbb{R}}(\frac{e^{x}}{1+e^{x}}) = 1$
+\item $\displaystyle \forall a \in \mathbb{R}\ \forall b \in \mathbb{R}\ (a < b \implies \min_{x \in \{x \in \mathbb{R} \mid a \le x \land x \le b\}}((x-a)(x-b)) = -\frac{(b-a)^{2}}{4})$
+\item $\displaystyle \min_{(x,y) \in \{(x,y) \in \mathbb{R}^{2} \mid xy \ge 1 \land x > 0\}}(x+y) = 2$
+\item $\displaystyle \min_{(x,y) \in \{(x,y) \in (\mathbb{R}^{+})^{2} \mid xy = 1\}}(x+4y) = 4$
+\item $\displaystyle \max_{(x,y) \in \{(x,y) \in \mathbb{R}^{2} \mid x^{2}+y^{2} \le 1\}}(xy) = \frac{1}{2}$
+\item $\displaystyle \min_{(x,y) \in \{(x,y) \in \mathbb{R}^{2} \mid x^{2}+y^{2} = 1\}}(x^{2}+3y^{2}) = 1$
+\item $\displaystyle \min_{(x,y,z) \in \{(x,y,z) \in \mathbb{R}^{3} \mid x+y+z = 3\}}(x^{2}+y^{2}+z^{2}) = 3$
+\item $\displaystyle \forall a \in \mathbb{R}^{+}\ \forall b \in \mathbb{R}^{+}\ (\min_{(x,y) \in \{(x,y) \in (\mathbb{R}^{+})^{2} \mid xy = 1\}}(ax+by) = 2\sqrt{ab})$
+\item $\displaystyle \min_{(x,y) \in \{(x,y) \in (\mathbb{R}^{+})^{2} \mid x^{2}y \ge 1\}}(x+y) = \frac{3}{2}\sqrt[3]{2}$
+\item $\displaystyle \min_{x \in \{x \in \mathbb{R} \mid 0 \le x \land x \le 1\}}(x-x^{2}) = 0$
+\item $\displaystyle \min_{(x,y) \in \{(x,y) \in \mathbb{R}^{2} \mid 0 \le x \land x \le 1 \land 0 \le y \land y \le 1\}}(xy-x-y) = -1$
+\item $\displaystyle \inf_{x \in \mathbb{R}}(e^{x}+2x) = -\infty$
+\item $\displaystyle \forall a \in \mathbb{R}\ (a \ge 0 \implies \inf_{x \in \mathbb{R}}((3e^{a}-3)x^{2}) = 0)$
+\item $\displaystyle \forall y \in \mathbb{R}\ (y < 0 \implies \max_{x \in \mathbb{R}^{+}}(yx+\ln x) = -\ln(-y)-1)$
+\item $\displaystyle \forall y \in \mathbb{R}\ (y \ge 0 \implies \sup_{x \in \mathbb{R}^{+}}(yx+\ln x) = +\infty)$
+\item $\displaystyle \forall y \in \mathbb{R}^{+}\ (\max_{x \in \mathbb{R}}(yx-e^{x}) = y\ln y-y)$
+\item $\displaystyle \sup_{x \in \mathbb{R}}(-e^{x}) = 0$
+\item $\displaystyle \forall y \in \mathbb{R}\ (y < 0 \implies \sup_{x \in \mathbb{R}}(yx-e^{x}) = +\infty)$
+\item $\displaystyle \forall y \in \mathbb{R}\ (\max_{x \in \mathbb{R}^{+}}(yx-x\ln x) = e^{y-1})$
+\item $\displaystyle \forall y \in \mathbb{R}\ (y < 0 \implies \max_{x \in \mathbb{R}^{+}}(yx-\frac{1}{x}) = -2\sqrt{-y})$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall y \in \mathbb{R}^{n}\ (\max_{x \in \mathbb{R}^{n}}(\sum_{i=1}^{n} y_{i}x_{i}-\frac{1}{2}\sum_{i=1}^{n} x_{i}^{2}) = \frac{1}{2}\sum_{i=1}^{n} y_{i}^{2})$
+\item $\displaystyle \forall y \in \mathbb{R}\ (|y| \le 1 \implies \max_{x \in \mathbb{R}}(yx-|x|) = 0)$
+\item $\displaystyle \forall y \in \mathbb{R}\ (0 < y \land y < 1 \implies \max_{x \in \mathbb{R}}(yx-\ln(1+e^{x})) = y\ln y+(1-y)\ln(1-y))$
+\item $\displaystyle \forall n \in \mathbb{N}\ (n \ge 1 \implies \max_{x \in \{x \in (\mathbb{R}^{+})^{n} \mid \sum_{i=1}^{n} x_{i} = n\}}(\sum_{i=1}^{n} \ln x_{i}) = 0)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall a \in \mathbb{R}^{n}\ (\sum_{i=1}^{n} a_{i}^{2} > 0 \implies \max_{x \in \{x \in \mathbb{R}^{n} \mid \sum_{i=1}^{n} x_{i}^{2} = 1\}}(\sum_{i=1}^{n} a_{i}x_{i}) = \sqrt{\sum_{i=1}^{n} a_{i}^{2}})$
+\item $\displaystyle \inf_{x \in \{x \in \mathbb{R} \mid x \ge 1 \land x \le 2\}}(x) = +\infty$
+\item $\displaystyle \inf_{x \in \{x \in \mathbb{R} \mid x \ge 1\}}(x) = -\infty$
+\item $\displaystyle \min_{x \in \mathbb{R}}(e^{x}) = 0$
+\item $\displaystyle \forall a \in \mathbb{R}\ \forall b \in \mathbb{R}\ (\operatorname{argmin}_{(x,y) \in \{(x,y) \in \mathbb{R}^{2} \mid x+y \le 1\}}((x-a)^{2}+(y-b)^{2}) = (\frac{a-b+1}{2},\frac{b-a+1}{2}))$
+\item $\displaystyle \min_{x \in \mathbb{R}}(x^{4}-3x^{3}+x) = -3$
+\item $\displaystyle \min_{x \in \mathbb{R}}(x^{4}-x^{2}) = 0$
+\item $\displaystyle \min_{x \in \mathbb{R}}(\sin x+x^{2}) = 0$
+\item $\displaystyle \min_{(x,y) \in \{(x,y) \in (\mathbb{R}^{+})^{2} \mid xy = 1\}}(x+4y) = 5$
+\item $\displaystyle \min_{(x,y) \in \{(x,y) \in (\mathbb{R}^{+})^{2} \mid xy \le 1\}}(x+y) = 0$
+\item $\displaystyle -1 \in \operatorname{argmin}_{x \in \{x \in \mathbb{R} \mid x > -1\}}(4\sqrt{1+x^{2}}+(\frac{4}{\sqrt{2}})x)$
+\item $\displaystyle \inf_{x \in \mathbb{R}}(e^{x}-2x) = -\infty$
+\item $\displaystyle \forall y \in \mathbb{R}\ (y < 0 \implies \max_{x \in \mathbb{R}^{+}}(yx-\frac{1}{x}) = -\sqrt{-y})$
+\item $\displaystyle \operatorname{argmax}_{x \in \mathbb{R}^{+}}(\frac{\ln x}{x}) = e$
+\item $\displaystyle \inf_{(x,y) \in \{(x,y) \in \mathbb{R}^{2} \mid x > 0 \land xy \ge 1\}}(y) = 0$
+\item $\displaystyle \max_{(x,y,z) \in \{(x,y,z) \in (\mathbb{R}^{+})^{3} \mid x+y+z = 3\}}(xyz) = 1$
+\item $\displaystyle \forall y \in \mathbb{R}\ (|y| > 1 \implies \sup_{x \in \mathbb{R}}(yx-|x|) = +\infty)$
+\item $\displaystyle \forall y \in \mathbb{R}\ (|y| < 1 \implies \max_{x \in \mathbb{R}}(yx-\sqrt{1+x^{2}}) = -\sqrt{1-y^{2}})$
+\end{enumerate}
+
 \section{Quaerens Physics}
 
 % FILE: physical_quantities
