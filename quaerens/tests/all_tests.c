@@ -1117,6 +1117,8 @@
  *       25.96d test_parameter_center_certificates
  *       25.790 test_set_integral_certificates
  *       25.791 test_curve_surface_certificates
+ *       25.792 test_parameter_integral_certificates
+ *       25.793 test_sheet_integral_certificates
  *       25.97 test_fourier_sum_certificates
  *       25.98 test_krylov_certificates
  *       25.98a test_extended_matrix_certificates
@@ -43725,18 +43727,18 @@ static int test_change_of_variables(void) {
  * -----------------------------------------------------------------------------
  *
  * Il capitolo 530 di main.c: il certificato set-integral dell'intera riduzione
- * di un integrale su un insieme, lungo una curva, su una superficie o su un bordo. I
- * controlli:
+ * di un integrale su un insieme, lungo una curva, su una superficie o su un bordo,
+ * anche con parametri. I controlli:
  *
- *   1. gli enunciati veri di certified_region_integrals e di
- *      certified_curve_surface_integrals, e quelli delle famiglie dei capitoli 110 e
- *      111, sono dimostrati, i falsi smentiti, e ogni verdetto porta un certificato
- *      set-integral accettato;
+ *   1. gli enunciati veri di certified_region_integrals, di
+ *      certified_curve_surface_integrals e di certified_parameter_integrals, e quelli
+ *      delle famiglie dei capitoli 110-114, sono dimostrati, i falsi smentiti, e ogni
+ *      verdetto porta un certificato set-integral accettato;
  *   2. gli integrali che non esistono, quelli di espressioni non definite su una
- *      parte del dominio, e quelli in cui mancano le ipotesi di un teorema sul bordo,
- *      restano senza risposta e senza certificato: molti erano
- *      dimostrati, perché l'integrale iterato di y/x^2 è 0 e (\sqrt{x})^2 si
- *      semplifica;
+ *      parte del dominio, quelli in cui mancano le ipotesi di un teorema sul bordo, e
+ *      quelli che non esistono per ogni valore di un parametro, restano senza
+ *      risposta e senza certificato: molti erano dimostrati, perché l'integrale
+ *      iterato di y/x^2 è 0 e (\sqrt{x})^2 si semplifica;
  *   3. la risposta di una richiesta è quella ripulita, la stessa del certificato;
  *   4. un grafico sta sopra i punti in cui la sua funzione è definita;
  *   5. un confronto largo che vale con l'uguaglianza su tutta la superficie non si
@@ -43768,6 +43770,14 @@ static int test_certified_region_integrals(void) {
         {"tests/multivariable_calculus/false_certified_curve_surface_integrals.tex", REFUTED},
         {"tests/multivariable_calculus/certified_region_integrals.tex", PROVED},
         {"tests/multivariable_calculus/change_of_variables_family.tex", PROVED},
+        {"tests/multivariable_calculus/certified_parameter_integrals.tex", PROVED},
+        {"tests/multivariable_calculus/curve_parameters_family.tex", PROVED},
+        {"tests/multivariable_calculus/parameter_regions_family.tex", PROVED},
+        {"tests/multivariable_calculus/implicit_surfaces_family.tex", PROVED},
+        {"tests/multivariable_calculus/false_certified_parameter_integrals.tex", REFUTED},
+        {"tests/multivariable_calculus/false_curve_parameters_family.tex", REFUTED},
+        {"tests/multivariable_calculus/false_parameter_regions_family.tex", REFUTED},
+        {"tests/multivariable_calculus/false_implicit_surfaces_family.tex", REFUTED},
         {"tests/multivariable_calculus/false_certified_region_integrals.tex", REFUTED},
     };
     char summary[256];
@@ -43786,8 +43796,9 @@ static int test_certified_region_integrals(void) {
         {"tests/multivariable_calculus/divergent_region_integrals.tex", 13},
         {"tests/multivariable_calculus/undefined_region_integrals.tex", 14},
         {"tests/multivariable_calculus/unjustified_curve_surface_integrals.tex", 11},
+        {"tests/multivariable_calculus/open_parameter_integrals.tex", 5},
     };
-    for (int i = 0; i < 3; i++) {
+    for (int i = 0; i < 4; i++) {
         char *text = read_domain_file(missing[i].path);
         const char *position = text, *item, *end;
         int items = 0, open = 0;
@@ -258256,6 +258267,276 @@ static int test_curve_surface_certificates(void) {
     return !right;
 }
 
+/* -----------------------------------------------------------------------------
+ * 25.792 test_parameter_integral_certificates
+ * -----------------------------------------------------------------------------
+ *
+ * Certificati set-integral con i parametri sotto \forall (531e di checker.c). Le
+ * falsificazioni toccano quello che un parametro aggiunge: il suo dominio, le ipotesi, i
+ * nomi, i semiassi di polar, le regole che lo userebbero come una lettera della
+ * cella, e i numeri che smentiscono un'uguaglianza. In fondo, due integrali che
+ * esistono solo per alcuni valori del parametro.
+ */
+static int test_parameter_integral_certificates(void) {
+    static const SetIntegral base[] = {
+        /* 0: il lavoro lungo mezza ellisse: falso, con i numeri in cui lo è. */
+        {"\\forall a, b \\in \\mathbb{R}^{+}\\ (\\int_{\\{(x, y) = (a \\cos t, b \\sin t) \\mid t \\in [0, \\pi]\\}} (-y, x) \\cdot dP = \\pi a^{2})",
+         "split t 2 0 (pi)\nout 1 (neg (neg t))\nin\nholds t\nholds (- (pi) t)\nintegrand (* b a)\nprimitive (* (* b a) t)\nvalue (* (* (pi) b) a)\n"
+         "out 2 (- (pi) t)\nat a (/ 13 10) b (/ 7 10)\nresult false\n",
+         NULL},
+        /* 1: il volume di un cono, con un raggio di polar proporzionale ad h. */
+        {"\\forall h \\in \\mathbb{R}^{+}\\ (\\int_{\\{(x, y, z) \\in \\mathbb{R}^{3} \\mid x^{2} + y^{2} < z^{2} \\land 0 < z < h\\}} 1 \\, dx \\, dy \\, dz = \\frac{\\pi h^{3}}{3})",
+         "polar x y r t 0 0 h h\nsplit z 2 0 h\nout 2 (neg (neg z))\nsplit t 2 (neg (pi)) (pi)\nout 5 (+ (pi) t)\nfact z plain\n"
+         "split r 2 0 (/ (root 2 (^ z 2)) h)\nout 4 (neg (neg r))\nfact z plain\n"
+         "fact (- (^ z 2) (* (^ h 2) (^ r 2))) fall r (neg (* (* 2 (^ h 2)) r)) 0\nfact (- h z) fall z (neg 1) 0\nin\n"
+         "holds (- (^ z 2) (* (^ h 2) (^ r 2)))\nholds z\nholds (- h z)\nholds r\nholds (+ (pi) t)\nholds (- (pi) t)\nintegrand (* (^ h 2) r)\n"
+         "primitive (/ (* (^ h 2) (^ r 2)) 2)\nvalue (/ (^ z 2) 2)\nfact (+ (neg (^ z 2)) (* (^ h 2) (^ r 2))) rise r (* (* 2 (^ h 2)) r) 0\n"
+         "fact (neg (- (^ z 2) (* (^ h 2) (^ r 2)))) same (+ (neg (^ z 2)) (* (^ h 2) (^ r 2)))\nout 1 (- (^ z 2) (* (^ h 2) (^ r 2)))\n"
+         "primitive (/ (* (^ z 2) t) 2)\nvalue (* (pi) (^ z 2))\nout 6 (- (pi) t)\nprimitive (/ (* (pi) (^ z 3)) 3)\nvalue (/ (* (pi) (^ h 3)) 3)\n"
+         "fact (+ (neg h) z) rise z 1 0\nfact (neg (- h z)) same (+ (neg h) z)\nout 3 (- h z)\nresult true\n",
+         NULL},
+        /* 2: un momento di un'ellisse, con i semiassi a e b. */
+        {"\\forall a, b \\in \\mathbb{R}^{+}\\ (\\int_{\\{(x, y) \\in \\mathbb{R}^{2} \\mid b^{2} x^{2} + a^{2} y^{2} < a^{2} b^{2}\\}} x^{2} \\, dx \\, dy = \\frac{\\pi a^{3} b}{4})",
+         "polar x y r t 0 0 a b\nsplit t 2 (neg (pi)) (pi)\nout 3 (+ (pi) t)\nsplit r 2 0 1\nout 2 (neg (neg r))\nin\n"
+         "holds (* (* (^ a 2) (^ b 2)) (- 1 (^ r 2)))\nholds r\nholds (+ (pi) t)\nholds (- (pi) t)\n"
+         "integrand (* (* (* (^ a 3) (^ r 3)) b) (- 1 (^ (sin t) 2)))\n"
+         "primitive (- (/ (* (* (^ a 3) b) (^ r 4)) 4) (/ (* (* (* (^ a 3) b) (^ r 4)) (^ (sin t) 2)) 4))\n"
+         "value (- (/ (* (^ a 3) b) 4) (/ (* (* (^ a 3) b) (^ (sin t) 2)) 4))\nout 1 (* (* (^ a 2) (^ b 2)) (- 1 (^ r 2)))\n"
+         "primitive (+ (/ (* (* (^ a 3) b) t) 8) (/ (* (* (* (^ a 3) b) (sin t)) (cos t)) 8))\nvalue (/ (* (* (pi) (^ a 3)) b) 4)\nout 4 (- (pi) t)\n"
+         "result true\n",
+         NULL},
+        /* 3: Green sul disco di raggio r. */
+        {"\\forall r \\in \\mathbb{R}^{+}\\ (\\int_{\\partial^{+} \\{(x, y) \\in \\mathbb{R}^{2} \\mid x^{2} + y^{2} < r^{2}\\}} (-y^{3}, x^{3}) \\cdot dP = \\frac{3\\pi r^{4}}{2})",
+         "polar x y t p 0 0 r r\nsplit p 2 (neg (pi)) (pi)\nout 3 (+ (pi) p)\nsplit t 2 0 1\nout 2 (neg (neg t))\nin\nholds (* (^ r 2) (- 1 (^ t 2)))\n"
+         "holds t\nholds (+ (pi) p)\nholds (- (pi) p)\nintegrand (* (* 3 (^ r 4)) (^ t 3))\nprimitive (/ (* (* 3 (^ r 4)) (^ t 4)) 4)\n"
+         "value (/ (* 3 (^ r 4)) 4)\nout 1 (* (^ r 2) (- 1 (^ t 2)))\nprimitive (/ (* (* 3 (^ r 4)) p) 4)\nvalue (/ (* (* 3 (pi)) (^ r 4)) 2)\n"
+         "out 4 (- (pi) p)\nresult true\n",
+         NULL},
+        /* 4: un'ipotesi a \neq 0, che serve alla divisione. */
+        {"\\forall a \\in \\mathbb{R}\\ (a \\neq 0 \\implies \\int_{\\{(x, y) = (t, \\frac{t}{a}) \\mid t \\in [0, 1]\\}} (x, y) \\cdot dP = \\frac{a^{2} + 1}{2a^{2}})",
+         "split t 2 0 1\nout 1 (neg (neg t))\nin\nholds t\nholds (- 1 t)\nholds a\nintegrand (/ (* t (+ 1 (^ a 2))) (^ a 2))\n"
+         "primitive (/ (+ (/ (^ t 2) 2) (/ (* (^ t 2) (^ a 2)) 2)) (^ a 2))\nvalue (/ (+ (/ 1 2) (/ (^ a 2) 2)) (^ a 2))\nout 2 (- 1 t)\nresult true\n",
+         NULL},
+        /* 5: un'ipotesi a > b, che serve alla radice. */
+        {"\\forall a, b \\in \\mathbb{R}\\ (a > b \\implies \\int_{\\{(x, y) = (t, 0) \\mid t \\in [0, 1]\\}} \\frac{1}{\\sqrt{a - b}} \\, ds = \\frac{1}{\\sqrt{a - b}})",
+         "split t 2 0 1\nout 1 (neg (neg t))\nin\nholds t\nholds (- 1 t)\nholds (- a b)\nholds (root 2 (- a b))\nintegrand (/ 1 (root 2 (- a b)))\n"
+         "primitive (/ t (root 2 (- a b)))\nvalue (/ 1 (root 2 (- a b)))\nout 2 (- 1 t)\nresult true\n",
+         NULL},
+        /* 6: un enunciato falso sotto a > b. */
+        {"\\forall a, b \\in \\mathbb{R}^{+}\\ (a > b \\implies \\int_{\\{(x, y) = (b t, a t) \\mid t \\in [0, 1]\\}} (1, -1) \\cdot dP = a - b)",
+         "split t 2 0 1\nout 1 (neg (neg t))\nin\nholds t\nholds (- 1 t)\nintegrand (- b a)\nprimitive (- (* b t) (* t a))\nvalue (- b a)\n"
+         "out 2 (- 1 t)\nat a (/ 13 10) b (/ 7 10)\nresult false\n",
+         NULL},
+        /* 7: una richiesta: la risposta è una formula nel parametro. */
+        {"\\forall a \\in \\mathbb{R}^{+}\\ (\\int_{\\{(x, y) = (a \\cos t, a \\sin t) \\mid t \\in [0, \\pi]\\}} y \\, ds)",
+         "split t 2 0 (pi)\nout 1 (neg (neg t))\nin\nholds t\nholds (- (pi) t)\nintegrand (* (^ a 2) (sin t))\nprimitive (neg (* (^ a 2) (cos t)))\n"
+         "value (* 2 (^ a 2))\nout 2 (- (pi) t)\n",
+         "2\\,a^{2}"},
+    };
+    static const SetForgery forged[] = {
+        {0, 1, "the right value of the work", "at a (/ 13 10) b (/ 7 10)\nresult false", "result true", "\\forall a, b \\in \\mathbb{R}^{+}\\ (\\int_{\\{(x, y) = (a \\cos t, b \\sin t) \\mid t \\in [0, \\pi]\\}} (-y, x) \\cdot dP = \\pi a b)", NULL},
+        {0, 0, "a wrong value called right", "at a (/ 13 10) b (/ 7 10)\nresult false", "result true", NULL, NULL},
+        {0, 0, "numbers next to a true result", "result false", "result true", NULL, NULL},
+        {0, 0, "no numbers", "at a (/ 13 10) b (/ 7 10)\n", "", NULL, NULL},
+        {0, 0, "the number of one parameter only", "at a (/ 13 10) b (/ 7 10)\n", "at a (/ 13 10)\n", NULL, NULL},
+        {0, 0, "numbers where the two sides agree", "at a (/ 13 10) b (/ 7 10)\n", "at a 1 b 1\n", NULL, NULL},
+        {0, 0, "a negative number for a positive parameter", "at a (/ 13 10) b (/ 7 10)\n", "at a (neg 1) b 1\n", NULL, NULL},
+        {0, 0, "a zero for a positive parameter", "at a (/ 13 10) b (/ 7 10)\n", "at a 0 b 1\n", NULL, NULL},
+        {0, 0, "a number that mentions the parameter of the curve", "at a (/ 13 10) b (/ 7 10)\n", "at a t b 1\n", NULL, NULL},
+        {0, 0, "a number that mentions another parameter", "at a (/ 13 10) b (/ 7 10)\n", "at a (* 2 b) b 1\n", NULL, NULL},
+        {0, 0, "the same parameter twice", "at a (/ 13 10) b (/ 7 10)\n", "at a 2 a 1\n", NULL, NULL},
+        {0, 0, "a parameter with the name of the parameter of the curve", "", "", "\\forall t, b \\in \\mathbb{R}^{+}\\ (\\int_{\\{(x, y) = (t \\cos t, b \\sin t) \\mid t \\in [0, \\pi]\\}} (-y, x) \\cdot dP = \\pi a^{2})", NULL},
+        {0, 0, "a parameter with the name of a coordinate", "", "", "\\forall x, b \\in \\mathbb{R}^{+}\\ (\\int_{\\{(x, y) = (x \\cos t, b \\sin t) \\mid t \\in [0, \\pi]\\}} (-y, x) \\cdot dP = \\pi a^{2})", NULL},
+        {0, 0, "a letter that nobody quantifies", "", "", "\\forall a \\in \\mathbb{R}^{+}\\ (\\int_{\\{(x, y) = (a \\cos t, b \\sin t) \\mid t \\in [0, \\pi]\\}} (-y, x) \\cdot dP = \\pi a^{2})", NULL},
+        {1, 0, "a height that can be negative", "", "", "\\forall h \\in \\mathbb{R}\\ (\\int_{\\{(x, y, z) \\in \\mathbb{R}^{3} \\mid x^{2} + y^{2} < z^{2} \\land 0 < z < h\\}} 1 \\, dx \\, dy \\, dz = \\frac{\\pi h^{3}}{3})", NULL},
+        {1, 0, "another power of the height", "", "", "\\forall h \\in \\mathbb{R}^{+}\\ (\\int_{\\{(x, y, z) \\in \\mathbb{R}^{3} \\mid x^{2} + y^{2} < z^{2} \\land 0 < z < h\\}} 1 \\, dx \\, dy \\, dz = \\frac{\\pi h^{2}}{3})", NULL},
+        {1, 0, "a wrong semi-axis", "polar x y r t 0 0 h h", "polar x y r t 0 0 h 1", NULL, NULL},
+        {1, 0, "a semi-axis equal to zero", "polar x y r t 0 0 h h", "polar x y r t 0 0 h (- h h)", NULL, NULL},
+        {1, 0, "a semi-axis with a coordinate", "polar x y r t 0 0 h h", "polar x y r t 0 0 z z", NULL, NULL},
+        {1, 0, "a division on a parameter", "split z 2 0 h", "split h 2 0 z", NULL, NULL},
+        {1, 0, "a sign that follows a parameter", "fact (- h z) fall z (neg 1) 0", "fact (- h z) rise h 1 0", NULL, NULL},
+        {1, 0, "a cell that ends elsewhere", "split z 2 0 h", "split z 2 0 (* 2 h)", NULL, NULL},
+        {1, 0, "the same parameter quantified twice", "", "", "\\forall h, h \\in \\mathbb{R}^{+}\\ (\\int_{\\{(x, y, z) \\in \\mathbb{R}^{3} \\mid x^{2} + y^{2} < z^{2} \\land 0 < z < h\\}} 1 \\, dx \\, dy \\, dz = \\frac{\\pi h^{3}}{3})", NULL},
+        {1, 0, "a set with another letter", "", "", "\\forall h \\in \\mathbb{R}^{+}\\ (\\int_{\\{(x, y, z) \\in \\mathbb{R}^{3} \\mid x^{2} + y^{2} < z^{2} \\land 0 < z < k\\}} 1 \\, dx \\, dy \\, dz = \\frac{\\pi h^{3}}{3})", NULL},
+        {2, 0, "two parameters that can be negative", "", "", "\\forall a, b \\in \\mathbb{R}\\ (\\int_{\\{(x, y) \\in \\mathbb{R}^{2} \\mid b^{2} x^{2} + a^{2} y^{2} < a^{2} b^{2}\\}} x^{2} \\, dx \\, dy = \\frac{\\pi a^{3} b}{4})", NULL},
+        {2, 0, "the semi-axes exchanged", "polar x y r t 0 0 a b", "polar x y r t 0 0 b a", NULL, NULL},
+        {2, 0, "the moment about the other axis", "", "", "\\forall a, b \\in \\mathbb{R}^{+}\\ (\\int_{\\{(x, y) \\in \\mathbb{R}^{2} \\mid b^{2} x^{2} + a^{2} y^{2} < a^{2} b^{2}\\}} y^{2} \\, dx \\, dy = \\frac{\\pi a^{3} b}{4})", NULL},
+        {2, 0, "the parameters exchanged in the value", "", "", "\\forall a, b \\in \\mathbb{R}^{+}\\ (\\int_{\\{(x, y) \\in \\mathbb{R}^{2} \\mid b^{2} x^{2} + a^{2} y^{2} < a^{2} b^{2}\\}} x^{2} \\, dx \\, dy = \\frac{\\pi a b^{3}}{4})", NULL},
+        {3, 0, "a radius that can be zero", "", "", "\\forall r \\in \\mathbb{R}\\ (\\int_{\\partial^{+} \\{(x, y) \\in \\mathbb{R}^{2} \\mid x^{2} + y^{2} < r^{2}\\}} (-y^{3}, x^{3}) \\cdot dP = \\frac{3\\pi r^{4}}{2})", NULL},
+        {3, 0, "polar letters with the name of the parameter", "polar x y t p", "polar x y r p", NULL, NULL},
+        {3, 0, "a field with the parameter", "", "", "\\forall r \\in \\mathbb{R}^{+}\\ (\\int_{\\partial^{+} \\{(x, y) \\in \\mathbb{R}^{2} \\mid x^{2} + y^{2} < r^{2}\\}} (-y^{3}, r x^{3}) \\cdot dP = \\frac{3\\pi r^{4}}{2})", NULL},
+        {4, 0, "a hypothesis that allows the zero", "", "", "\\forall a \\in \\mathbb{R}\\ (a > -1 \\implies \\int_{\\{(x, y) = (t, \\frac{t}{a}) \\mid t \\in [0, 1]\\}} (x, y) \\cdot dP = \\frac{a^{2} + 1}{2a^{2}})", NULL},
+        {4, 1, "a stronger hypothesis", "", "", "\\forall a \\in \\mathbb{R}\\ (a < 0 \\implies \\int_{\\{(x, y) = (t, \\frac{t}{a}) \\mid t \\in [0, 1]\\}} (x, y) \\cdot dP = \\frac{a^{2} + 1}{2a^{2}})", NULL},
+        {4, 0, "no hypothesis", "", "", "\\forall a \\in \\mathbb{R}\\ (\\int_{\\{(x, y) = (t, \\frac{t}{a}) \\mid t \\in [0, 1]\\}} (x, y) \\cdot dP = \\frac{a^{2} + 1}{2a^{2}})", NULL},
+        {4, 0, "a hypothesis on the parameter of the curve", "", "", "\\forall a \\in \\mathbb{R}\\ (t \\neq 0 \\implies \\int_{\\{(x, y) = (t, \\frac{t}{a}) \\mid t \\in [0, 1]\\}} (x, y) \\cdot dP = \\frac{a^{2} + 1}{2a^{2}})", NULL},
+        {4, 0, "a condition that the hypothesis does not give", "holds a\n", "holds (- a 1)\n", NULL, NULL},
+        {5, 0, "the hypothesis turned round", "", "", "\\forall a, b \\in \\mathbb{R}\\ (a < b \\implies \\int_{\\{(x, y) = (t, 0) \\mid t \\in [0, 1]\\}} \\frac{1}{\\sqrt{a - b}} \\, ds = \\frac{1}{\\sqrt{a - b}})", NULL},
+        {5, 0, "a hypothesis that allows the equality", "", "", "\\forall a, b \\in \\mathbb{R}\\ (a \\ge b \\implies \\int_{\\{(x, y) = (t, 0) \\mid t \\in [0, 1]\\}} \\frac{1}{\\sqrt{a - b}} \\, ds = \\frac{1}{\\sqrt{a - b}})", NULL},
+        {5, 0, "no hypothesis under the root", "", "", "\\forall a, b \\in \\mathbb{R}\\ (\\int_{\\{(x, y) = (t, 0) \\mid t \\in [0, 1]\\}} \\frac{1}{\\sqrt{a - b}} \\, ds = \\frac{1}{\\sqrt{a - b}})", NULL},
+        {5, 0, "a hypothesis on one parameter", "", "", "\\forall a, b \\in \\mathbb{R}\\ (a > 0 \\implies \\int_{\\{(x, y) = (t, 0) \\mid t \\in [0, 1]\\}} \\frac{1}{\\sqrt{a - b}} \\, ds = \\frac{1}{\\sqrt{a - b}})", NULL},
+        {6, 1, "the right value under the hypothesis", "at a (/ 13 10) b (/ 7 10)\nresult false", "result true", "\\forall a, b \\in \\mathbb{R}^{+}\\ (a > b \\implies \\int_{\\{(x, y) = (b t, a t) \\mid t \\in [0, 1]\\}} (1, -1) \\cdot dP = b - a)", NULL},
+        {6, 0, "numbers that break the hypothesis", "at a (/ 13 10) b (/ 7 10)\n", "at a 1 b 2\n", NULL, NULL},
+        {6, 0, "equal numbers", "at a (/ 13 10) b (/ 7 10)\n", "at a 1 b 1\n", NULL, NULL},
+        {6, 0, "numbers for the opposite hypothesis", "", "", "\\forall a, b \\in \\mathbb{R}^{+}\\ (a < b \\implies \\int_{\\{(x, y) = (b t, a t) \\mid t \\in [0, 1]\\}} (1, -1) \\cdot dP = a - b)", NULL},
+        {7, 0, "the answer without a factor", "", "", NULL, "a^{2}"},
+        {7, 0, "an answer with the letter of the curve", "", "", NULL, "2a^{2} + t - t"},
+        {7, 0, "an answer defined for some values only", "", "", NULL, "2a^{2} + \\frac{a - 1}{a - 1} - 1"},
+    };
+    /* Un denominatore e un radicando che per qualche valore del parametro si annullano
+     * nel dominio: i conti tornano, ma l'integrale non c'è per ogni a. */
+    static const SetIntegral partial[] = {
+        {"\\forall a \\in \\mathbb{R}\\ (\\int_{\\{(x, y) = (t, 0) \\mid t \\in [0, 1]\\}} \\frac{1}{(x - a)^{2}} \\, ds = \\frac{1}{a^{2} - a})",
+         "split t 2 0 1\nout 1 t\nin\nholds t\nholds (- 1 t)\nholds (^ (- t a) 2)\nintegrand (/ 1 (^ (- t a) 2))\nprimitive (neg (/ 1 (- t a)))\n"
+         "value (- (/ 1 (- 0 a)) (/ 1 (- 1 a)))\nout 2 (- 1 t)\nresult true\n", NULL},
+        {"\\forall a \\in \\mathbb{R}^{+}\\ (\\int_{\\{(x, y) = (t, 0) \\mid t \\in [0, 1]\\}} \\sqrt{a - x} \\, ds = \\frac{2}{3} (a \\sqrt{a} - (a - 1) \\sqrt{a - 1}))",
+         "split t 2 0 1\nout 1 t\nin\nholds t\nholds (- 1 t)\nholds (- a t)\nintegrand (root 2 (- a t))\nprimitive (neg (/ (* 2 (* (- a t) (root 2 (- a t)))) 3))\n"
+         "value (* (/ 2 3) (- (* a (root 2 a)) (* (- a 1) (root 2 (- a 1)))))\nout 2 (- 1 t)\nresult true\n", NULL},
+    };
+    int right = set_integrals_accepted(base, (int)(sizeof base / sizeof *base), 1);
+    right &= set_integrals_forged(base, forged, (int)(sizeof forged / sizeof *forged));
+    right &= set_integrals_accepted(partial, (int)(sizeof partial / sizeof *partial), 0);
+    return !right;
+}
+
+/* -----------------------------------------------------------------------------
+ * 25.793 test_sheet_integral_certificates
+ * -----------------------------------------------------------------------------
+ *
+ * Certificati set-integral per le superfici date da un'equazione (531f di checker.c) e
+ * per il bordo di un solido (531g). Le falsificazioni toccano le righe sheet, le
+ * falde e le facce che mancano, e le sorgenti in cui l'equazione o il solido sono
+ * altri. In fondo, un'equazione che si annulla due volte sullo stesso piano.
+ */
+static int test_sheet_integral_certificates(void) {
+    static const SetIntegral base[] = {
+        /* 0: una sfera con il centro in (1, 0, 0), in coordinate sferiche: la seconda falda è vuota. */
+        {"\\int_{\\{(x, y, z) \\in \\mathbb{R}^{3} \\mid x^{2} - 2x + y^{2} + z^{2} = 0\\}} 1 \\, dS = 4\\pi",
+         "polar x y s t 1 0 1 1\npolar z s r p 0 0 1 1\nsheets r 0 (neg 1) 0 1\nsplit p 3 (neg (pi)) 0 (pi)\nout 5 (+ (pi) p)\n"
+         "out 1 (neg (neg (sin p)))\nsplit t 2 (neg (pi)) (pi)\nout 2 (+ (pi) t)\nfact (sin p) plain\nin\nholds (sin p)\nholds (+ (pi) t)\n"
+         "holds (- (pi) t)\nholds 1\nholds (+ (pi) p)\nholds (- (pi) p)\nholds 1\nholds 1\nintegrand (sin p)\nprimitive (* (sin p) t)\n"
+         "value (* (* 2 (pi)) (sin p))\nout 3 (- (pi) t)\nprimitive (neg (* (* 2 (pi)) (cos p)))\nvalue (* 4 (pi))\nout 6 (- (pi) p)\nsplit t 0\n"
+         "out 4 (neg 1)\nresult true\n",
+         NULL},
+        /* 1: un cilindro tagliato da due piani. */
+        {"\\int_{\\{(x, y, z) \\in \\mathbb{R}^{3} \\mid x^{2} + y^{2} - 2x = 0 \\land 0 < z < x\\}} 1 \\, dS = 2\\pi",
+         "polar x y r t 1 0 1 1\nsheets r 0 (neg 1) 0 1\nsplit t 2 (neg (pi)) (pi)\nout 4 (+ (pi) t)\nsplit z 2 0 (+ 1 (cos t))\nout 1 (neg (neg z))\n"
+         "fact (+ (- 1 z) (cos t)) fall z (neg 1) 0\nfact 1 plain\nin\nholds z\nholds (+ (- 1 z) (cos t))\nholds 1\nholds (+ (pi) t)\nholds (- (pi) t)\n"
+         "holds 1\nholds 1\nintegrand 1\nprimitive z\nvalue (+ 1 (cos t))\nfact (- (+ (neg 1) z) (cos t)) rise z 1 0\n"
+         "fact (neg (+ (- 1 z) (cos t))) same (- (+ (neg 1) z) (cos t))\nout 2 (+ (- 1 z) (cos t))\nprimitive (+ t (sin t))\nvalue (* 2 (pi))\n"
+         "out 5 (- (pi) t)\nsplit t 0\nout 3 (neg 1)\nresult true\n",
+         NULL},
+        /* 2: un cono con due falde, e un valore senza \sqrt 2. */
+        {"\\int_{\\{(x, y, z) \\in \\mathbb{R}^{3} \\mid x^{2} + y^{2} = z^{2} \\land 0 \\le z \\le 1\\}} 1 \\, dS = \\pi",
+         "polar x y r t 0 0 1 1\nsheets z 0 1 0 (^ r 2)\nsplit r 2 0 1\nout 3 (neg (neg r))\nsplit t 2 (neg (pi)) (pi)\nout 4 (+ (pi) t)\nfact r plain\n"
+         "fact (* r (root 2 2)) plain\nin\nholds r\nholds (- 1 r)\nholds r\nholds (+ (pi) t)\nholds (- (pi) t)\nholds (^ r 2)\nholds (^ r 2)\n"
+         "integrand (* r (root 2 2))\nprimitive (* (* r (root 2 2)) t)\nvalue (* (* (* 2 (pi)) r) (root 2 2))\nout 5 (- (pi) t)\n"
+         "primitive (* (* (pi) (^ r 2)) (root 2 2))\nvalue (* (pi) (root 2 2))\nfact r plain\nout 2 (- 1 r)\nsplit t 2 (neg (pi)) (pi)\n"
+         "out 4 (+ (pi) t)\nsplit r 1 0\nfact (neg r) plain\nout 1 (neg (neg r))\nfact r plain\nout 1 (neg r)\nout 5 (- (pi) t)\nresult false\n",
+         NULL},
+        /* 3: un paraboloide, di primo grado in z. */
+        {"\\int_{\\{(x, y, z) \\in \\mathbb{R}^{3} \\mid x^{2} + y^{2} - z = 0 \\land z \\le 2\\}} 1 \\, dS = \\frac{13}{3} \\pi",
+         "polar x y r t 0 0 1 1\nsheet z 0 1 (^ r 2)\nsplit r 2 0 (root 2 2)\nout 2 (neg (neg r))\nsplit t 2 (neg (pi)) (pi)\nout 3 (+ (pi) t)\n"
+         "fact (* r (root 2 (+ 1 (* 4 (^ r 2))))) plain\nin\nholds (- 2 (^ r 2))\nholds r\nholds (+ (pi) t)\nholds (- (pi) t)\n"
+         "integrand (* r (root 2 (+ 1 (* 4 (^ r 2)))))\nprimitive (* (* r (root 2 (+ 1 (* 4 (^ r 2))))) t)\n"
+         "value (* (* (* 2 (pi)) r) (root 2 (+ 1 (* 4 (^ r 2)))))\nout 4 (- (pi) t)\n"
+         "primitive (+ (/ (* (* (* 2 (pi)) (^ r 2)) (root 2 (+ 1 (* 4 (^ r 2))))) 3) (/ (* (pi) (root 2 (+ 1 (* 4 (^ r 2))))) 6))\n"
+         "value (/ (* 13 (pi)) 3)\nout 1 (- 2 (^ r 2))\nresult true\n",
+         NULL},
+        /* 4: un triangolo in un piano. */
+        {"\\int_{\\{(x, y, z) \\in \\mathbb{R}^{3} \\mid x + 2y + 2z = 2 \\land x > 0 \\land y > 0 \\land z > 0\\}} x \\, dS = 1",
+         "sheet z 0 (neg 2) (- (- 1 (/ x 2)) y)\nsplit x 2 0 2\nout 1 (neg (neg x))\nsplit y 2 0 (- 1 (/ x 2))\nout 2 (neg (neg y))\n"
+         "fact (- (- 1 (/ x 2)) y) fall y (neg 1) 0\nfact (/ 3 2) plain\nin\nholds x\nholds y\nholds (- (- 1 (/ x 2)) y)\nintegrand (/ (* 3 x) 2)\n"
+         "primitive (/ (* (* 3 x) y) 2)\nvalue (- (/ (* 3 x) 2) (/ (* 3 (^ x 2)) 4))\nfact (+ (+ (neg 1) (/ x 2)) y) rise y 1 0\n"
+         "fact (neg (- (- 1 (/ x 2)) y)) same (+ (+ (neg 1) (/ x 2)) y)\nout 3 (- (- 1 (/ x 2)) y)\nprimitive (- (/ (* 3 (^ x 2)) 4) (/ (^ x 3) 4))\n"
+         "value 1\nsplit y 1 0\nout 2 (neg (neg y))\nout 3 (- (- 1 (/ x 2)) y)\nresult true\n",
+         NULL},
+        /* 5: le quattro facce di un tetraedro. */
+        {"\\int_{\\partial \\{(x, y, z) \\in \\mathbb{R}^{3} \\mid 0 < x \\land 0 < y \\land 0 < z \\land x + y + z < 1\\}} 1 \\, dS = \\frac{3 + \\sqrt{3}}{2}",
+         "sheet x 0 1 0\nsplit y 2 0 1\nout 1 (neg (neg y))\nsplit z 2 0 (- 1 y)\nout 2 (neg (neg z))\nfact (- (- 1 y) z) fall z (neg 1) 0\n"
+         "fact 1 plain\nin\nholds y\nholds z\nholds (- (- 1 y) z)\nholds y\nholds z\nholds (- (- 1 y) z)\nintegrand 1\nprimitive z\nvalue (- 1 y)\n"
+         "fact (+ (+ (neg 1) y) z) rise z 1 0\nfact (neg (- (- 1 y) z)) same (+ (+ (neg 1) y) z)\nout 3 (- (- 1 y) z)\nprimitive (- y (/ (^ y 2) 2))\n"
+         "value (/ 1 2)\nsplit z 1 0\nout 2 (neg (neg z))\nout 3 (- (- 1 y) z)\nsheet y 0 1 0\nsplit x 2 0 1\nout 1 (neg (neg x))\nsplit z 2 0 (- 1 x)\n"
+         "out 2 (neg (neg z))\nfact (- (- 1 x) z) fall z (neg 1) 0\nfact 1 plain\nin\nholds x\nholds z\nholds (- (- 1 x) z)\nholds x\nholds z\n"
+         "holds (- (- 1 x) z)\nintegrand 1\nprimitive z\nvalue (- 1 x)\nfact (+ (+ (neg 1) x) z) rise z 1 0\n"
+         "fact (neg (- (- 1 x) z)) same (+ (+ (neg 1) x) z)\nout 3 (- (- 1 x) z)\nprimitive (- x (/ (^ x 2) 2))\nvalue (/ 1 2)\nsplit z 1 0\n"
+         "out 2 (neg (neg z))\nout 3 (- (- 1 x) z)\nsheet z 0 1 0\nsplit x 2 0 1\nout 1 (neg (neg x))\nsplit y 2 0 (- 1 x)\nout 2 (neg (neg y))\n"
+         "fact (- (- 1 x) y) fall y (neg 1) 0\nfact 1 plain\nin\nholds x\nholds y\nholds (- (- 1 x) y)\nholds x\nholds y\nholds (- (- 1 x) y)\n"
+         "integrand 1\nprimitive y\nvalue (- 1 x)\nfact (+ (+ (neg 1) x) y) rise y 1 0\nfact (neg (- (- 1 x) y)) same (+ (+ (neg 1) x) y)\n"
+         "out 3 (- (- 1 x) y)\nprimitive (- x (/ (^ x 2) 2))\nvalue (/ 1 2)\nsplit y 1 0\nout 2 (neg (neg y))\nout 3 (- (- 1 x) y)\n"
+         "sheet z 0 (neg 1) (- (- 1 x) y)\nsplit x 2 0 1\nout 1 (neg (neg x))\nsplit y 2 0 (- 1 x)\nout 2 (neg (neg y))\n"
+         "fact (- (- 1 x) y) fall y (neg 1) 0\nfact (root 2 3) plain\nin\nholds x\nholds y\nholds (- (- 1 x) y)\nholds x\nholds y\nholds (- (- 1 x) y)\n"
+         "integrand (root 2 3)\nprimitive (* y (root 2 3))\nvalue (+ (neg (* x (root 2 3))) (root 2 3))\nfact (+ (+ (neg 1) x) y) rise y 1 0\n"
+         "fact (neg (- (- 1 x) y)) same (+ (+ (neg 1) x) y)\nout 3 (- (- 1 x) y)\nprimitive (- (* x (root 2 3)) (/ (* (^ x 2) (root 2 3)) 2))\n"
+         "value (/ (root 2 3) 2)\nsplit y 1 0\nout 2 (neg (neg y))\nout 3 (- (- 1 x) y)\nresult true\n",
+         NULL},
+    };
+    static const SetForgery forged[] = {
+        {0, 0, "a wrong constant of the equation", "sheets r 0 (neg 1) 0 1", "sheets r 0 1 0 1", NULL, NULL},
+        {0, 0, "a wrong radius", "sheets r 0 (neg 1) 0 1", "sheets r 0 (neg 1) 0 4", NULL, NULL},
+        {0, 0, "a wrong centre of the two sheets", "sheets r 0 (neg 1) 0 1", "sheets r 0 (neg 1) 1 1", NULL, NULL},
+        {0, 0, "a power of the radius that is not there", "sheets r 0 (neg 1) 0 1", "sheets r 1 (neg 1) 0 1", NULL, NULL},
+        {0, 0, "one sheet for an equation of the second degree", "sheets r 0 (neg 1) 0 1", "sheet r 0 (neg 1) 1", NULL, NULL},
+        {0, 0, "an equation solved for an angle", "sheets r 0 (neg 1) 0 1", "sheets t 0 (neg 1) 0 1", NULL, NULL},
+        {0, 0, "an equation solved for a letter that is gone", "sheets r 0 (neg 1) 0 1", "sheets x 0 (neg 1) 0 1", NULL, NULL},
+        {0, 0, "a constant with a letter", "sheets r 0 (neg 1) 0 1", "sheets r 0 (neg (+ 1 (- p p))) 0 1", NULL, NULL},
+        {0, 0, "no sheet", "sheets r 0 (neg 1) 0 1\n", "", NULL, NULL},
+        {0, 0, "the second sheet left out", "split t 0\nout 4 (neg 1)\n", "", NULL, NULL},
+        {0, 0, "a wrong centre of the coordinates", "polar x y s t 1 0 1 1", "polar x y s t 0 0 1 1", NULL, NULL},
+        {0, 0, "another sphere", "", "", "\\int_{\\{(x, y, z) \\in \\mathbb{R}^{3} \\mid x^{2} - 2x + y^{2} + z^{2} = 3\\}} 1 \\, dS = 4\\pi", NULL},
+        {0, 0, "half of the sphere", "", "", "\\int_{\\{(x, y, z) \\in \\mathbb{R}^{3} \\mid x^{2} - 2x + y^{2} + z^{2} = 0 \\land z > 0\\}} 1 \\, dS = 4\\pi", NULL},
+        {0, 0, "a function that is not constant", "", "", "\\int_{\\{(x, y, z) \\in \\mathbb{R}^{3} \\mid x^{2} - 2x + y^{2} + z^{2} = 0\\}} x^{2} \\, dS = 4\\pi", NULL},
+        {0, 0, "the ball in place of the sphere", "", "", "\\int_{\\{(x, y, z) \\in \\mathbb{R}^{3} \\mid x^{2} - 2x + y^{2} + z^{2} \\le 0\\}} 1 \\, dS = 4\\pi", NULL},
+        {0, 0, "the flux of a field, without an orientation", "", "", "\\int_{\\{(x, y, z) \\in \\mathbb{R}^{3} \\mid x^{2} - 2x + y^{2} + z^{2} = 0\\}} (x, y, z) \\cdot n \\, dS = 4\\pi", NULL},
+        {0, 0, "the volume element", "", "", "\\int_{\\{(x, y, z) \\in \\mathbb{R}^{3} \\mid x^{2} - 2x + y^{2} + z^{2} = 0\\}} 1 \\, dx \\, dy \\, dz = 4\\pi", NULL},
+        {0, 0, "the boundary of the surface", "", "", "\\int_{\\partial \\{(x, y, z) \\in \\mathbb{R}^{3} \\mid x^{2} - 2x + y^{2} + z^{2} = 0\\}} 1 \\, dS = 4\\pi", NULL},
+        {0, 0, "an equation with an absolute value", "", "", "\\int_{\\{(x, y, z) \\in \\mathbb{R}^{3} \\mid x^{2} - 2x + y^{2} + z^{2} + |x| - |x| = 0\\}} 1 \\, dS = 4\\pi", NULL},
+        {0, 0, "an equation with a denominator", "", "", "\\int_{\\{(x, y, z) \\in \\mathbb{R}^{3} \\mid x^{2} - 2x + y^{2} + z^{2} + \\frac{x}{x} - 1 = 0\\}} 1 \\, dS = 4\\pi", NULL},
+        {0, 0, "two equations", "", "", "\\int_{\\{(x, y, z) \\in \\mathbb{R}^{3} \\mid x^{2} - 2x + y^{2} + z^{2} = 0 \\land z = 0\\}} 1 \\, dS = 4\\pi", NULL},
+        {1, 1, "the ends of the cylinder included", "", "", "\\int_{\\{(x, y, z) \\in \\mathbb{R}^{3} \\mid x^{2} + y^{2} - 2x = 0 \\land 0 \\le z \\le x\\}} 1 \\, dS = 2\\pi", NULL},
+        {1, 0, "a cylinder without a top", "", "", "\\int_{\\{(x, y, z) \\in \\mathbb{R}^{3} \\mid x^{2} + y^{2} - 2x = 0 \\land 0 < z\\}} 1 \\, dS = 2\\pi", NULL},
+        {1, 0, "the other side of the plane", "", "", "\\int_{\\{(x, y, z) \\in \\mathbb{R}^{3} \\mid x^{2} + y^{2} - 2x = 0 \\land x < z < 0\\}} 1 \\, dS = 2\\pi", NULL},
+        {1, 0, "a wrong top of the cell", "(+ 1 (cos t))\nout 1", "2\nout 1", NULL, NULL},
+        {2, 1, "the right area of the cone", "result false", "result true", "\\int_{\\{(x, y, z) \\in \\mathbb{R}^{3} \\mid x^{2} + y^{2} = z^{2} \\land 0 \\le z \\le 1\\}} 1 \\, dS = \\sqrt{2} \\pi", NULL},
+        {2, 0, "a wrong area called right", "result false", "result true", NULL, NULL},
+        {2, 1, "the same equation with the terms moved", "", "", "\\int_{\\{(x, y, z) \\in \\mathbb{R}^{3} \\mid x^{2} + y^{2} - z^{2} = 0 \\land 0 \\le z \\le 1\\}} 1 \\, dS = \\pi", NULL},
+        {2, 0, "the square of the equation", "", "", "\\int_{\\{(x, y, z) \\in \\mathbb{R}^{3} \\mid (x^{2} + y^{2} - z^{2})^{2} = 0 \\land 0 \\le z \\le 1\\}} 1 \\, dS = \\pi", NULL},
+        {2, 0, "both halves of the cone", "", "", "\\int_{\\{(x, y, z) \\in \\mathbb{R}^{3} \\mid x^{2} + y^{2} = z^{2} \\land -1 \\le z \\le 1\\}} 1 \\, dS = \\pi", NULL},
+        {2, 0, "the upper sheet alone", "sheets z 0 1 0 (^ r 2)", "sheet z 0 1 r", NULL, NULL},
+        {2, 0, "a gap with the wrong sign", "sheets z 0 1 0 (^ r 2)", "sheets z 0 1 0 (neg (^ r 2))", NULL, NULL},
+        {3, 0, "a paraboloid with another height", "", "", "\\int_{\\{(x, y, z) \\in \\mathbb{R}^{3} \\mid x^{2} + y^{2} - z = 0 \\land z \\le 3\\}} 1 \\, dS = \\frac{13}{3} \\pi", NULL},
+        {3, 0, "another paraboloid", "", "", "\\int_{\\{(x, y, z) \\in \\mathbb{R}^{3} \\mid x^{2} + y^{2} - 2z = 0 \\land z \\le 2\\}} 1 \\, dS = \\frac{13}{3} \\pi", NULL},
+        {3, 0, "a power of a letter that is not a radius", "sheet z 0 1 (^ r 2)", "sheet z 1 1 (^ r 2)", NULL, NULL},
+        {3, 0, "the area of the shadow", "integrand (* r (root 2 (+ 1 (* 4 (^ r 2)))))", "integrand r", NULL, NULL},
+        {3, 0, "two sheets for an equation of the first degree", "sheet z 0 1 (^ r 2)", "sheets z 0 1 (^ r 2) 0", NULL, NULL},
+        {4, 0, "a plane with a wrong constant", "sheet z 0 (neg 2)", "sheet z 0 2", NULL, NULL},
+        {4, 0, "a parallel plane", "", "", "\\int_{\\{(x, y, z) \\in \\mathbb{R}^{3} \\mid x + 2y + 2z = 3 \\land x > 0 \\land y > 0 \\land z > 0\\}} x \\, dS = 1", NULL},
+        {4, 0, "another coordinate integrated", "", "", "\\int_{\\{(x, y, z) \\in \\mathbb{R}^{3} \\mid x + 2y + 2z = 2 \\land x > 0 \\land y > 0 \\land z > 0\\}} z \\, dS = 1", NULL},
+        {4, 0, "a condition left out", "", "", "\\int_{\\{(x, y, z) \\in \\mathbb{R}^{3} \\mid x + 2y + 2z = 2 \\land x > 0 \\land y > 0\\}} x \\, dS = 1", NULL},
+        {5, 1, "the closed tetrahedron", "", "", "\\int_{\\partial \\{(x, y, z) \\in \\mathbb{R}^{3} \\mid 0 \\le x \\land 0 \\le y \\land 0 < z \\land x + y + z < 1\\}} 1 \\, dS = \\frac{3 + \\sqrt{3}}{2}", NULL},
+        {5, 0, "a face of a condition that never acts", "", "", "\\int_{\\partial \\{(x, y, z) \\in \\mathbb{R}^{3} \\mid 0 < x \\land x < 2 \\land 0 < y \\land 0 < z \\land x + y + z < 1\\}} 1 \\, dS = \\frac{3 + \\sqrt{3}}{2}", NULL},
+        {5, 0, "the same face written twice", "", "", "\\int_{\\partial \\{(x, y, z) \\in \\mathbb{R}^{3} \\mid 0 < x \\land 0 < 2x \\land 0 < y \\land 0 < z \\land x + y + z < 1\\}} 1 \\, dS = \\frac{3 + \\sqrt{3}}{2}", NULL},
+        {5, 0, "a condition without its face", "", "", "\\int_{\\partial \\{(x, y, z) \\in \\mathbb{R}^{3} \\mid 0 < x \\land 0 < y \\land x + y + z < 1\\}} 1 \\, dS = \\frac{3 + \\sqrt{3}}{2}", NULL},
+        {5, 0, "the faces in another order", "", "", "\\int_{\\partial \\{(x, y, z) \\in \\mathbb{R}^{3} \\mid 0 < y \\land 0 < x + y - y \\land 0 < z \\land x + y + z < 1\\}} 1 \\, dS = \\frac{3 + \\sqrt{3}}{2}", NULL},
+        {5, 0, "the solid in place of its boundary", "", "", "\\int_{\\{(x, y, z) \\in \\mathbb{R}^{3} \\mid 0 < x \\land 0 < y \\land 0 < z \\land x + y + z < 1\\}} 1 \\, dS = \\frac{3 + \\sqrt{3}}{2}", NULL},
+        {5, 0, "a boundary with an orientation", "", "", "\\int_{\\partial^{+} \\{(x, y, z) \\in \\mathbb{R}^{3} \\mid 0 < x \\land 0 < y \\land 0 < z \\land x + y + z < 1\\}} 1 \\, dS = \\frac{3 + \\sqrt{3}}{2}", NULL},
+        {5, 0, "the surface of the wrong solid", "", "", "\\int_{\\partial \\{(x, y, z) \\in \\mathbb{R}^{3} \\mid 0 < x \\land 0 < y \\land 0 < z \\land x + y + z < 2\\}} 1 \\, dS = \\frac{3 + \\sqrt{3}}{2}", NULL},
+        {5, 0, "an area element of another face", "integrand (root 2 3)", "integrand 1", NULL, NULL},
+    };
+    /* z^2 = 0 è il piano z = 0 contato una volta: le due falde coincidono, e il doppio
+     * dell'area del disco non è il suo integrale. */
+#define DISC "split r 2 0 1\nout 2 r\nsplit t 2 (neg (pi)) (pi)\nout 3 (+ (pi) t)\nin\nholds (- 1 (^ r 2))\nholds r\nholds (+ (pi) t)\nholds (- (pi) t)\nholds 0\nholds 0\n" \
+             "integrand r\nprimitive (* r t)\nvalue (* (* 2 (pi)) r)\nout 4 (- (pi) t)\nprimitive (* (pi) (^ r 2))\nvalue (pi)\nout 1 (- 1 (^ r 2))\n"
+    static const SetIntegral twice[] = {
+        {"\\int_{\\{(x, y, z) \\in \\mathbb{R}^{3} \\mid z^{2} = 0 \\land x^{2} + y^{2} < 1\\}} 1 \\, dS = 2\\pi",
+         "polar x y r t 0 0 1 1\nsheets z 0 1 0 0\n" DISC DISC "result true\n", NULL},
+    };
+#undef DISC
+    int right = set_integrals_accepted(base, (int)(sizeof base / sizeof *base), 1);
+    right &= set_integrals_forged(base, forged, (int)(sizeof forged / sizeof *forged));
+    right &= set_integrals_accepted(twice, (int)(sizeof twice / sizeof *twice), 0);
+    return !right;
+}
+
 #endif
 
 /* =============================================================================
@@ -275175,6 +275456,8 @@ static const Test tests[] = {
     {"checker/test_improper_integral_certificates", CHECKER_ONLY, IN_CHECKER(test_improper_integral_certificates)},
     {"checker/test_set_integral_certificates", CHECKER_ONLY, IN_CHECKER(test_set_integral_certificates)},
     {"checker/test_curve_surface_certificates", CHECKER_ONLY, IN_CHECKER(test_curve_surface_certificates)},
+    {"checker/test_parameter_integral_certificates", CHECKER_ONLY, IN_CHECKER(test_parameter_integral_certificates)},
+    {"checker/test_sheet_integral_certificates", CHECKER_ONLY, IN_CHECKER(test_sheet_integral_certificates)},
     {"checker/test_primitive_integral_certificates", CHECKER_ONLY, IN_CHECKER(test_primitive_integral_certificates)},
     {"checker/test_expectation_certificates", CHECKER_ONLY, IN_CHECKER(test_expectation_certificates)},
     {"checker/test_estimability_certificates", CHECKER_ONLY, IN_CHECKER(test_estimability_certificates)},

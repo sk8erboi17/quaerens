@@ -450,13 +450,15 @@ def field(block, name, change):
 def moved(block, gap):
     """La stessa prova con una tesi falsa: la risposta, o il valore scritto
     nell'enunciato, spostati di gap. Una confutazione dice che il valore scritto è
-    sbagliato, e spostarlo di solito la lascia vera: lì si dice che è giusto."""
+    sbagliato, e spostarlo di solito la lascia vera: lì si dice che è giusto, senza i
+    numeri dei parametri che lo smentivano. Sotto \\forall il valore finisce prima
+    dell'ultima parentesi."""
     shift = lambda a: '%s + %s' % (a, gap)
     if '\nresult false\n' in block:
-        return block.replace('\nresult false\n', '\nresult true\n')
+        return re.sub(r'\n(at .*\n)?result false\n', '\nresult true\n', block)
     if '\nanswer ' in block:
         return field(block, 'answer', shift)
-    return field(block, 'source', lambda s: shift(s) if ' = ' in s else None)
+    return field(block, 'source', lambda s: None if ' = ' not in s else shift(s[:-1]) + ')' if '\\forall' in s else shift(s))
 
 
 def forgeries(rng, block):
@@ -501,11 +503,30 @@ def verdicts(checker, path, blocks):
     return accepted
 
 
+def replay(rng, checker, saved, also=lambda block: []):
+    """Rilegge con il verificatore i certificati set-integral del file saved, e ne prova le
+    falsificazioni, con quelle di also. Scrive le righe BUG e ritorna quanti ne ha
+    riletti, quanti accettati, quante falsificazioni, e quante accettate."""
+    count = [0, 0, 0, 0]
+    one = saved.with_suffix('.one')
+    for n, block in enumerate(set_integral_blocks(saved.read_text()) if saved.exists() else []):
+        false = forgeries(rng, block) + [f for f in also(block) if f]
+        good, bad = verdicts(checker, one, [block])[0], verdicts(checker, one, false)
+        count = [c + d for c, d in zip(count, (1, good, len(false), sum(bad)))]
+        if not good:
+            print('BUG the checker refuses certificate %d of the program: %s' % (n + 1, saved))
+        for k, accepted in enumerate(bad):
+            if accepted:
+                kept = saved.with_suffix('.forged_%d_%d' % (n, k))
+                kept.write_text(false[k])
+                print('BUG forged certificate accepted: %s' % kept)
+    return count
+
+
 def main():
     program, seed, count, work = sys.argv[1], int(sys.argv[2]), int(sys.argv[3]), Path(sys.argv[4])
     checker = sys.argv[5] if len(sys.argv) > 5 else None
-    replayed = [0, 0]
-    forged = [0, 0]
+    replayed = [0, 0, 0, 0]
     work.mkdir(parents=True, exist_ok=True)
     rng = random.Random(seed)
     tally = {}
@@ -533,23 +554,9 @@ def main():
         solved = [l for l in lines if l.strip().startswith('1. SOLVED')]
         stats = tally.setdefault(name, [0, 0, 0, 0])
         stats[0] += 1
-        blocks = set_integral_blocks(saved.read_text()) if saved.exists() else []
-        stats[3] += len(blocks)
-        for block in blocks if checker else []:
-            good = verdicts(checker, path.with_suffix('.one'), [block])
-            false = forgeries(rng, block)
-            bad = verdicts(checker, path.with_suffix('.one'), false)
-            replayed[0] += 1
-            replayed[1] += good[0]
-            forged[0] += len(false)
-            forged[1] += sum(bad)
-            if not good[0]:
-                print('BUG the checker refuses a certificate of the program: %s' % saved)
-            for k, accepted in enumerate(bad):
-                if accepted:
-                    kept = work / ('forged_%d_%d_%d.cert' % (seed, n, k))
-                    kept.write_text(false[k])
-                    print('BUG forged certificate accepted: %s' % kept)
+        stats[3] += len(set_integral_blocks(saved.read_text())) if saved.exists() else 0
+        if checker:
+            replayed = [a + b for a, b in zip(replayed, replay(rng, checker, saved))]
         if solved:
             text = solved[0].rsplit(': ', 1)[1]
             try:
@@ -571,7 +578,7 @@ def main():
     for name, (total, decided, refuted, certified) in tally.items():
         print('%s: %d problems, %d solved with the right value, %d false statements refuted, %d certificates' % (name, total, decided, refuted, certified))
     if checker:
-        print('replayed %d certificates, %d accepted; forged %d, %d accepted' % (*replayed, *forged))
+        print('replayed %d certificates, %d accepted; forged %d, %d accepted' % tuple(replayed))
 
 
 if __name__ == '__main__':

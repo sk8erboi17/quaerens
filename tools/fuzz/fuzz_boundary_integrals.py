@@ -41,7 +41,7 @@ from fractions import Fraction
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from fuzz_change_of_variables import field, forgeries, frac_tex, gauss_nodes, latex_value, set_integral_blocks, verdicts
+from fuzz_change_of_variables import field, frac_tex, gauss_nodes, latex_value, replay, set_integral_blocks
 
 NODES = list(zip(*gauss_nodes(24)))
 PI = math.pi
@@ -248,14 +248,14 @@ def main():
     checker = sys.argv[5] if len(sys.argv) > 5 else None
     folder.mkdir(parents=True, exist_ok=True)
     rng = random.Random(seed)
-    tally, replayed, forged = {}, [0, 0], [0, 0]
+    tally, replayed = {}, [0, 0, 0, 0]
     for n in range(count):
         name, form = FORMS[n % len(FORMS)]
         request, true = form(rng)
         wrong = Fraction(round(true * 64), 64) + Fraction(1, 7)
         path = folder / ('bi_%d_%d.tex' % (seed, n))
         path.write_text('\\begin{enumerate}\n\\item $\\displaystyle %s$\n\\item $\\displaystyle %s = %s$\n\\end{enumerate}\n' % (request, request, frac_tex(wrong)))
-        saved, one = path.with_suffix('.cert'), path.with_suffix('.one')
+        saved = path.with_suffix('.cert')
         saved.unlink(missing_ok=True)
         stats = tally.setdefault(name, [0, 0, 0, 0])
         stats[0] += 1
@@ -264,20 +264,9 @@ def main():
         except subprocess.TimeoutExpired:
             print('TIMEOUT %s' % path)
             continue
-        blocks = set_integral_blocks(saved.read_text()) if saved.exists() else []
-        stats[3] += len(blocks)
-        for block in blocks if checker else []:
-            false = [f for f in forgeries(rng, block) + [turned(block, true)] if f]
-            good, bad = verdicts(checker, one, [block])[0], verdicts(checker, one, false)
-            replayed = [replayed[0] + 1, replayed[1] + good]
-            forged = [forged[0] + len(false), forged[1] + sum(bad)]
-            if not good:
-                print('BUG the checker refuses a certificate of the program: %s' % saved)
-            for k, accepted in enumerate(bad):
-                if accepted:
-                    kept = folder / ('forged_%d_%d_%d.cert' % (seed, n, k))
-                    kept.write_text(false[k])
-                    print('BUG forged certificate accepted: %s' % kept)
+        stats[3] += len(set_integral_blocks(saved.read_text())) if saved.exists() else 0
+        if checker:
+            replayed = [a + b for a, b in zip(replayed, replay(rng, checker, saved, lambda block: [turned(block, true)]))]
         lines = [l.strip() for l in out.splitlines() if re.match(r'\s*\d+\. ', l)]
         if lines and lines[0].startswith('1. SOLVED'):
             try:
@@ -296,7 +285,7 @@ def main():
     for name, row in tally.items():
         print('%s: %d problems, %d solved with the right value, %d false statements refuted, %d certificates' % (name, *row))
     if checker:
-        print('replayed %d certificates, %d accepted; forged %d, %d accepted' % (*replayed, *forged))
+        print('replayed %d certificates, %d accepted; forged %d, %d accepted' % tuple(replayed))
 
 
 if __name__ == '__main__':

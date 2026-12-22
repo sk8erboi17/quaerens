@@ -1710,9 +1710,11 @@
  *     definita in un numero finito di punti.
  *   - "certificate set-integral" (capitoli 530 e 531): l'integrale dell'enunciato
  *     source, letto dal verificatore, su un insieme di R^2 o R^3, lungo una curva,
- *     su una superficie parametrizzata, su un grafico, o su un bordo con le formule
- *     di Green, della divergenza e di Stokes, esiste come integrale di Lebesgue e
- *     l'uguaglianza è vera, è falsa, o la richiesta ha il valore answer.
+ *     su una superficie parametrizzata, su un grafico, su una superficie data da
+ *     un'equazione, sul bordo di un solido, o su un bordo con le formule di Green,
+ *     della divergenza e di Stokes, esiste come integrale di Lebesgue e l'uguaglianza
+ *     è vera, è falsa, o la richiesta ha il valore answer; con i parametri sotto
+ *     \forall, per ogni loro valore che rispetta le ipotesi, o è falsa per alcuni.
  *   - "certificate expectation" (capitolo 417): per la richiesta source, letta
  *     dal verificatore, la media sotto la legge con densità (o la probabilità
  *     di un evento) vale answer per ogni valore dei parametri ammesso dalla
@@ -2196,8 +2198,8 @@
  *  428. Misure su un numero finito di insiemi: celle, infiniti, pesi di Farkas
  *  530. Integrali su insiemi del piano e dello spazio: coordinate, celle,
  *       primitive (set-integral)
- *  531. Integrali lungo curve, su superfici e su bordi: la sorgente letta e
- *       portata agli insiemi del capitolo 530
+ *  531. Integrali lungo curve, su superfici e su bordi, con parametri: la sorgente
+ *       letta e portata agli insiemi del capitolo 530
  *  312. Controimmagini di semirette, intersezioni e separazione razionale.
  *  276. Finestre con un estremo irrazionale o un polo: carte accanto agli
  *       estremi, e la sorgente di una partizione (276a-276d).
@@ -176066,13 +176068,13 @@ done:
  * di v è l'integranda della lettera precedente.
  *
  * La sorgente si legge nel capitolo 531, che porta qui anche le curve, le
- * superfici e i bordi.
+ * superfici e i bordi. Il capitolo 531 aggiunge anche i parametri sotto \forall.
  *
  * Che cosa non c'è: gli insiemi illimitati (gli estremi di una cella in sono
- * finiti), i cambiamenti di coordinate diversi da questi, le lettere libere.
+ * finiti), i cambiamenti di coordinate diversi da questi.
  */
 
-enum { CK_SV_LETTERS = 8, CK_SV_ATOMS = 64, CK_SV_FACTS = 256, CK_SV_BREAKS = 24 };
+enum { CK_SV_PARAMETERS = 6, CK_SV_LETTERS = CK_SV_PARAMETERS + 3, CK_SV_ATOMS = 64, CK_SV_FACTS = 256, CK_SV_BREAKS = 24 };
 
 /* I segni possibili di un'espressione (maschere del capitolo 13) sulla cella
  * aperta, su quella con la sola ultima lettera chiusa, su quella chiusa. Una
@@ -176109,27 +176111,31 @@ typedef struct { const CkNode *tree; CkSvNeed need; CkSvRole role; } CkSvAtom;
  * dove valgono le condizioni. L'integrale su un insieme ne ha uno; una curva uno
  * per arco (531), con le sue componenti in path[], che devono essere continue
  * nella cella chiusa. compact chiede che l'insieme sia limitato, com'è nei
- * teoremi sul bordo. */
-enum { CK_SV_PARTS = 6 };
+ * teoremi sul bordo. Con equation diverso da NULL l'addendo è una superficie data da
+ * equation = 0, prima che 531f la divida in falde: allora letter[] sono le
+ * coordinate dello spazio, path[] il punto e function la funzione, senza jacobiani. */
+enum { CK_SV_PARTS = 12 };
 typedef struct {
-    int letters, atoms, paths, compact;
+    int letters, atoms, paths, compact, comparisons;   /* i confronti sono i primi atom[] */
     char letter[3];
     CkSvAtom atom[CK_SV_ATOMS];
-    const CkNode *function, *path[3];
+    const CkNode *function, *path[3], *equation;
 } CkSvPart;
 
 /* Lo stato del controllo: la cella corrente letter[0..letters), le lettere
  * ancora da dividere, che variano su tutta la retta, i fatti; gli addendi
  * part[0..parts), di cui now è quello corrente, con le condizioni e l'integranda
- * nelle coordinate correnti, già per lo jacobiano; il valore scritto. */
+ * nelle coordinate correnti, già per lo jacobiano; il valore scritto. Le prime free
+ * lettere sono i parametri, che non si integrano mai, e i primi given fatti le
+ * ipotesi su di loro (531e). */
 typedef struct {
-    int letters, waiting, facts, parts;
+    int letters, waiting, facts, parts, free, given;
     CkSvLetter letter[CK_SV_LETTERS];
     char wait[CK_SV_LETTERS];
     CkSvFact fact[CK_SV_FACTS];
     CkSvPart part[CK_SV_PARTS], *now;
     const CkNode *value;
-    unsigned char used[256];
+    unsigned char used[256];   /* 1 se una lettera è presa, 2 se è un raggio di polar, 3 se è un angolo */
     int unbounded;   /* i segni delle integrande non limitate (530e) */
 } CkSv;
 
@@ -176292,6 +176298,7 @@ static CkSvSigns ck_sv_line(const CkSv *q, const CkNode *n, char x) {
         closed |= side == 2 ? CK_ALL_SIGNS : 1 << (side + 1);
     }
     if (ck_status != CK_ACCEPTED) return ck_sv_unknown;
+    if (place >= 0 && place < q->free) closed = open;
     return (CkSvSigns){{open, place >= 0 && place == q->letters - 1 ? closed : open, closed}};
 }
 
@@ -176327,7 +176334,7 @@ static CkSvSigns ck_sv_letter(const CkSv *q, char name) {
         if (!edge) continue;
         CkSvSigns e = ck_sv_signs(q, edge);
         for (int k = 0; k < CK_SV_SETS; k++) {
-            int last = k == CK_SV_HALF && place == q->letters - 1, inside = k == CK_SV_OPEN || (k == CK_SV_HALF && !last);
+            int last = k == CK_SV_HALF && place == q->letters - 1, inside = k == CK_SV_OPEN || (k == CK_SV_HALF && !last) || place < q->free;
             int mask = e.at[last ? CK_SV_OPEN : k], wrong = side ? CK_POSITIVE_BIT : CK_NEGATIVE_BIT, right = side ? CK_NEGATIVE_BIT : CK_POSITIVE_BIT;
             if (mask && !(mask & wrong)) s.at[k] &= inside || !(mask & CK_ZERO_BIT) ? right : right | CK_ZERO_BIT;
         }
@@ -176401,8 +176408,9 @@ static CkSvSigns ck_sv_signs(const CkSv *q, const CkNode *n) {
     } else {
         s = ck_sv_known(q, n);
         if (name > 0 && ck_status == CK_ACCEPTED) s = ck_sv_meet(s, ck_sv_line(q, n, (char)name));
-        /* Se la lettera sola ha già deciso, la forma non aggiunge niente. */
-        if (ck_status == CK_ACCEPTED && !(name > 0 && s.at[CK_SV_OPEN] && s.at[CK_SV_CLOSED] && s.at[CK_SV_OPEN] != CK_ALL_SIGNS))
+        /* Se la lettera sola ha già deciso, la forma non aggiunge niente. Uno zero
+         * possibile non è una decisione: a^2 con a \ne 0 lo toglie la forma. */
+        if (ck_status == CK_ACCEPTED && !(name > 0 && s.at[CK_SV_OPEN] && s.at[CK_SV_CLOSED] && !(s.at[CK_SV_OPEN] & CK_ZERO_BIT)))
             s = ck_sv_meet(s, ck_sv_structure(q, n));
     }
     if (q->letters && !q->letter[q->letters - 1].tight) s.at[CK_SV_CLOSED] = 0;
@@ -176456,12 +176464,20 @@ static int ck_sv_placed(const CkSv *q, const CkNode *n) {
     return 1;
 }
 
+/* 1 se n non ha altre lettere che i parametri. */
+static int ck_sv_constant(const CkSv *q, const CkNode *n) {
+    if (!n) return 1;
+    if (n->kind == CK_LETTER) { int place = ck_sv_place(q, n->name); return place >= 0 && place < q->free; }
+    return !ck_word_binds(n->kind) && ck_sv_constant(q, n->a) && ck_sv_constant(q, n->b) && ck_sv_constant(q, n->c);
+}
+
 /* 530d. Ritorna il posto della lettera v se, fissate le altre lettere di n, v
  * percorre tutto il suo intervallo: nessuna di loro ha un estremo che dipende
- * da v, nemmeno attraverso altre lettere. Altrimenti -1. */
+ * da v, nemmeno attraverso altre lettere. Altrimenti -1. Un parametro non va bene,
+ * perché le ipotesi possono restringerlo. */
 static int ck_sv_fibre(const CkSv *q, const CkNode *n, char v) {
     int place = ck_sv_place(q, v);
-    if (place < 0) return -1;
+    if (place < q->free) return -1;
     unsigned char touched[CK_SV_LETTERS] = {0};
     touched[place] = 1;
     for (int i = place + 1; i < q->letters; i++) {
@@ -176600,7 +176616,7 @@ static const CkNode *ck_sv_inside(CkSv *q) {
     if (ck_status != CK_ACCEPTED) return NULL;
     if (!ck_tr_line()) { ck_reject("unexpected text after an integrand"); return NULL; }
     int finite = 1, open = s.at[CK_SV_OPEN];
-    for (int i = 0; i < q->letters; i++) finite &= q->letter[i].low && q->letter[i].high;
+    for (int i = q->free; i < q->letters; i++) finite &= q->letter[i].low && q->letter[i].high;
     if (!open) { ck_unsupported("the integrand is not established to be defined on a cell"); return NULL; }
     for (int i = 0; i < q->now->paths; i++)
         if (!ck_sv_signs(q, q->now->path[i]).at[CK_SV_CLOSED]) { ck_unsupported("a component of a parametrization is not established to be continuous up to the ends of a cell"); return NULL; }
@@ -176618,6 +176634,72 @@ static const CkNode *ck_sv_inside(CkSv *q) {
 }
 
 static const CkNode *ck_sv_node(CkSv *q);
+
+/* 530e. DUE NUMERI CON DEI LOGARITMI. \ln(4 + \sqrt{14}) - \ln(2\sqrt 2 + \sqrt 7) e
+ * \ln\sqrt 2 sono uguali, ma l'algebra tiene ogni logaritmo come una lettera. Un
+ * numero scritto come R + \sum c_i \ln u_i è zero se R = 0 e se gli addendi si
+ * dividono in gruppi in cui c_i = k_i c, con k_i interi, e \prod u_i^{k_i} = 1: ogni
+ * gruppo vale c \ln 1. Gli u_i devono essere positivi, che si controlla. */
+enum { CK_SV_LOGS = 12, CK_SV_MULTIPLES = 4 };
+typedef struct { const CkNode *factor, *argument; } CkSvLog;
+
+/* 1 se n contiene un logaritmo. */
+static int ck_sv_has_log(const CkNode *n) {
+    return n && (n->kind == CK_LN || n->kind == CK_LNABS || ck_sv_has_log(n->a) || ck_sv_has_log(n->b));
+}
+
+/* Divide factor per n in addendi: quelli con un logaritmo in log[], la somma degli
+ * altri in *rest. Ritorna 0 se sono troppi o se un argomento non è positivo. */
+static int ck_sv_logs(const CkNode *n, const CkNode *factor, CkSvLog *log, int *count, const CkNode **rest) {
+    int a = ck_sv_has_log(n->a), b = ck_sv_has_log(n->b);
+    if (n->kind == CK_LN || n->kind == CK_LNABS) {
+        int side = ck_prim_order(n->a, ck_number_node(0));
+        if (*count == CK_SV_LOGS || !(side == 1 || (side == -1 && n->kind == CK_LNABS))) return 0;
+        log[(*count)++] = (CkSvLog){factor, side > 0 ? n->a : ck_pair(CK_NEG, n->a, NULL)};
+        return 1;
+    }
+    if (n->kind == CK_NEG) return ck_sv_logs(n->a, ck_pair(CK_NEG, factor, NULL), log, count, rest);
+    if (n->kind == CK_ADD || n->kind == CK_SUB)
+        return ck_sv_logs(n->a, factor, log, count, rest) && ck_sv_logs(n->b, n->kind == CK_SUB ? ck_pair(CK_NEG, factor, NULL) : factor, log, count, rest);
+    if ((n->kind == CK_MUL || n->kind == CK_DIV) && a && !b) return ck_sv_logs(n->a, ck_pair(n->kind, factor, n->b), log, count, rest);
+    if (n->kind == CK_MUL && b && !a) return ck_sv_logs(n->b, ck_pair(CK_MUL, factor, n->a), log, count, rest);
+    *rest = ck_pair(CK_ADD, *rest, ck_pair(CK_MUL, factor, n));
+    return 1;
+}
+
+/* 1 se il numero n è zero per la regola qui sopra. La base c di un gruppo è uno dei
+ * suoi c_i: si provano tutti. */
+static int ck_sv_logs_vanish(const CkNode *n) {
+    CkSvLog log[CK_SV_LOGS];
+    const CkNode *rest = ck_number_node(0);
+    int count = 0;
+    if (!ck_sv_logs(n, ck_number_node(1), log, &count, &rest) || !count || ck_prim_order(rest, ck_number_node(0))) return 0;
+    while (count) {
+        int left = count;
+        for (int base = 0; base < count && left == count; base++) {
+            int power[CK_SV_LOGS] = {0};
+            const CkNode *side[2] = {ck_number_node(1), ck_number_node(1)};
+            for (int i = 0; i < count; i++) {
+                for (int k = 1; k <= CK_SV_MULTIPLES && !power[i]; k++)
+                    for (int sign = -1; sign <= 1 && !power[i]; sign += 2)
+                        if (ck_prim_order(log[i].factor, ck_pair(CK_MUL, ck_number_node(sign * k), log[base].factor)) == 0) power[i] = sign * k;
+                for (int k = 0; k < (power[i] < 0 ? -power[i] : power[i]); k++) side[power[i] < 0] = ck_pair(CK_MUL, side[power[i] < 0], log[i].argument);
+            }
+            if (ck_status != CK_ACCEPTED || ck_prim_order(side[0], side[1])) continue;
+            left = 0;
+            for (int i = 0; i < count; i++) if (!power[i]) log[left++] = log[i];
+        }
+        if (left == count) return 0;
+        count = left;
+    }
+    return 1;
+}
+
+/* Il segno di a - b, o 2 se non si sa, anche con i logaritmi. */
+static int ck_sv_order(const CkNode *a, const CkNode *b) {
+    int side = ck_prim_order(a, b);
+    return side == 2 && ck_status == CK_ACCEPTED && ck_sv_logs_vanish(ck_pair(CK_SUB, a, b)) ? 0 : side;
+}
 
 /* 530e. L'integrale nella lettera v della cella corrente, l'ultima, della
  * funzione f: la primitiva, controllata qui, e poi il valore, nella cella delle
@@ -176643,7 +176725,7 @@ static const CkNode *ck_sv_integrate(CkSv *q, const CkNode *f, int facts) {
     const CkNode *upper = ck_sv_resolve(q, ck_put_letter(g, v.name, v.high)), *lower = ck_sv_resolve(q, ck_put_letter(g, v.name, v.low));
     if (q->letters) ck_sv_equal(ck_pair(CK_SUB, upper, lower), q->letter[0].name, 0, value, "the value of an integral is not the difference of its antiderivative");
     else if (ck_status == CK_ACCEPTED) {
-        int side = ck_prim_order(ck_sv_plain(ck_pair(CK_SUB, upper, lower), v.name), ck_sv_plain(value, v.name));
+        int side = ck_sv_order(ck_sv_plain(ck_pair(CK_SUB, upper, lower), v.name), ck_sv_plain(value, v.name));
         if (side == 2) ck_unsupported("the value of an integral is not compared with the difference of its antiderivative");
         else if (side) ck_reject("the value of an integral is not the difference of its antiderivative");
     }
@@ -176722,7 +176804,7 @@ static const CkNode *ck_sv_node(CkSv *q) {
     const CkSvAtom *a = &q->now->atom[k - 1];
     const CkNode *e = ck_sv_tree();
     if (a->role != CK_SV_SET || a->need == CK_SV_NONZERO) { ck_reject("a cell is outside the set for a condition that does not define it"); return NULL; }
-    if (!q->letters) { ck_reject("the whole space cannot be a cell"); return NULL; }
+    if (q->letters == q->free) { ck_reject("the whole space cannot be a cell"); return NULL; }
     ck_sv_equal(ck_sv_resolve(q, a->tree), q->letter[0].name, 0, e, "a condition of the set is not the one of the source");
     int s = ck_sv_seen(ck_sv_signs(q, e));
     if (ck_status == CK_ACCEPTED && (!s || (s & CK_POSITIVE_BIT) || (a->need == CK_SV_WEAK && (s & CK_ZERO_BIT)))) ck_unsupported("a cell is not established to be outside the set");
@@ -176791,19 +176873,24 @@ static void ck_sv_charts(CkSv *q) {
         for (int i = 0; i < 2; i++) {
             char *place = memchr(q->wait, old[i], (size_t)q->waiting);
             if (!place || q->used[(unsigned char)fresh[i]]) { ck_reject("a change of coordinates uses a letter twice, or one that is not a coordinate"); return; }
+            if (p->equation && q->used[(unsigned char)old[i]] == 3) { ck_unsupported("the angle of a surface given by an equation is changed again"); return; }
             *place = fresh[i];
-            q->used[(unsigned char)fresh[i]] = 1;
+            q->used[(unsigned char)fresh[i]] = (unsigned char)(2 + i);
         }
         for (int i = 0; i < 4; i++)
-            if (ck_sv_single(number[i]) || !ck_sv_signs(q, number[i]).at[CK_SV_OPEN] || (i > 1 && ck_constant_sign(number[i]) != 1)) { ck_reject("the centre and the axes of a change of coordinates must be numbers, and the axes positive"); return; }
+            if (!ck_sv_constant(q, number[i]) || !ck_sv_least(ck_sv_signs(q, i > 1 ? number[i] : ck_pair(CK_POW, number[i], ck_number_node(2))).at[CK_SV_OPEN], i < 2)) {
+                if (ck_status == CK_ACCEPTED) ck_reject("the centre and the axes of a change of coordinates must be numbers, and the axes positive");
+                return;
+            }
         const CkNode *r = ck_tp_variable(fresh[0]), *t = ck_tp_variable(fresh[1]);
         for (int i = 0; i < 2; i++) {
             const CkNode *image = ck_pair(CK_ADD, number[i], ck_pair(CK_MUL, ck_pair(CK_MUL, number[2 + i], r), ck_pair(i ? CK_SIN : CK_COS, t, NULL)));
             for (int k = 0; k < p->atoms; k++) p->atom[k].tree = ck_put_letter(p->atom[k].tree, old[i], image);
             for (int k = 0; k < p->paths; k++) p->path[k] = ck_put_letter(p->path[k], old[i], image);
             p->function = ck_put_letter(p->function, old[i], image);
+            p->equation = ck_put_letter(p->equation, old[i], image);
         }
-        p->function = ck_pair(CK_MUL, p->function, ck_pair(CK_MUL, ck_pair(CK_MUL, number[2], number[3]), r));
+        if (!p->equation) p->function = ck_pair(CK_MUL, p->function, ck_pair(CK_MUL, ck_pair(CK_MUL, number[2], number[3]), r));
         ck_sv_atom(q, r, CK_SV_POSITIVE, CK_SV_SET);
         ck_sv_atom(q, ck_pair(CK_ADD, ck_node(CK_PI), t), CK_SV_POSITIVE, CK_SV_SET);
         ck_sv_atom(q, ck_pair(CK_SUB, ck_node(CK_PI), t), CK_SV_POSITIVE, CK_SV_SET);
@@ -176872,8 +176959,62 @@ static void ck_sv_charts(CkSv *q) {
  * componenti del campo, composte con e o con s. Per un teorema queste ultime sono
  * di analiticità, e valgono sulla cella chiusa.
  *
- * Che cosa non c'è: le superfici date da un'equazione, i parametri sotto \forall, il
- * bordo di un insieme del piano senza orientazione.
+ * 531e. I PARAMETRI. Dopo \forall a, b \in S\ (H \implies ...), con S uguale a
+ * \mathbb{R} o a \mathbb{R}^{+}, a e b sono fissi: diventano le prime lettere della
+ * cella, che non si dividono e non si integrano, e tutto quello che segue vale per
+ * ogni loro valore che rispetta H. I fatti dati sono H e il segno di quelli
+ * positivi. La cella chiusa lo è solo nelle lettere che si integrano: fissati a e
+ * b, gli estremi sono numeri e la cella chiusa è compatta. Un parametro non può
+ * fare da lettera v in una regola dei fatti, perché H può restringerlo. I centri e
+ * i semiassi di polar, gli estremi di un arco e il valore sono espressioni nei
+ * parametri, definite per ogni loro valore ammesso.
+ * L'uguaglianza finale si chiede come identità nei parametri. Per dirla falsa basta
+ * un valore: la riga "at a A b B" dà i numeri, che devono rispettare H, e lì i due
+ * membri si confrontano come numeri.
+ *
+ * 531f. UN'EQUAZIONE. Le condizioni con un'uguaglianza E = 0, che non sia la prima
+ * nella forma z = g, danno la superficie S = \{E = 0\} \cap \{g_1 > 0, ...\}, e
+ * \int_S f dS è rispetto all'area (la misura di Hausdorff di dimensione 2). E deve
+ * essere composta di lettere, numeri, somme, prodotti, potenze intere, seni,
+ * coseni ed esponenziali: è analitica su tutto lo spazio. Dopo le righe polar, che
+ * danno la mappa \Phi, una riga dice come si risolve l'equazione in una lettera v:
+ *
+ *     sheet v m c p        E(\Phi) = c v^m (v - p)
+ *     sheets v m c p q     E(\Phi) = c v^m ((v - p)^2 - q)
+ *
+ * c è un numero diverso da zero, p e q sono espressioni come E nelle altre due
+ * lettere, m \ge 0, e m > 0 solo se v è un raggio di polar; v non è un angolo. Le
+ * uguaglianze si controllano. Seguono le celle di ogni falda, nelle altre due
+ * lettere, che altre righe polar possono ancora cambiare: quella di v = p, oppure
+ * v = p + \sqrt q e poi v = p - \sqrt q.
+ *   PERCHÉ. La falda è s(u, w) = \Phi(u, w, v(u, w)), iniettiva perché lo è \Phi, e
+ * derivabile con continuità dove q > 0. Per la formula dell'area il suo contributo è
+ * \int f(s) |s_u \times s_w| du dw sulle (u, w) in cui v(u, w) rispetta le condizioni
+ * di polar e s quelle di S. Due falde non hanno punti in comune dove q > 0. Restano
+ * fuori tre insiemi, tutti di area nulla:
+ *   - le facce tolte da \Phi, dove un angolo vale \pi. L'equazione risolta vale
+ *     anche lì, per continuità: in una faccia, fissata l'altra lettera, v ha al più
+ *     due valori, e \Phi è lipschitziana sui limitati. Dove un raggio vale 0 c'è una
+ *     retta, o meno;
+ *   - i punti con q = 0, dove le due falde si toccano: in una cella in si chiede
+ *     q > 0, quindi le (u, w) con q = 0 sono in una cella fuori per un'altra
+ *     condizione, o in un insieme di misura nulla; lì v = p, che è regolare;
+ *   - i punti sopra i grafici che separano le celle, per lo stesso motivo, perché la
+ *     falda è localmente lipschitziana dove q > 0.
+ *
+ * 531g. L'AREA DEL BORDO DI UN SOLIDO. \int_{\partial D} f dS, senza orientazione, con D
+ * = \{g_1 > 0, ..., g_k > 0\} (o \ge) e le g_i come la E di 531f. È la somma, per i da
+ * 1 a k, degli integrali su \{g_i = 0\} \cap \{g_j > 0, j \ne i\}, ognuno con le sue
+ * righe polar, sheet e le sue celle, dove si chiede g_j > 0 nelle celle in e g_j < 0
+ * in quelle out. PERCHÉ. Un punto del bordo ha tutte le g_j \ge 0 e una g_i = 0. Un
+ * punto con g_i = 0, le altre positive e \nabla g_i \ne 0 è nel bordo; il gradiente
+ * non è nullo perché la derivata in v è \pm 2 c v^m \sqrt q, o c v^m. I punti dove due
+ * si annullano hanno area nulla: nelle falde di g_i stanno nelle (u, w) che le
+ * celle lasciano fuori. Così due condizioni proporzionali, che contano lo stesso
+ * pezzo due volte, non passano.
+ *
+ * Che cosa non c'è: il flusso attraverso una superficie data da un'equazione, che
+ * non dice l'orientazione; il bordo di un insieme del piano senza orientazione.
  */
 
 /* La sorgente mentre si legge: reader legge le espressioni, names[] dice che cosa
@@ -176893,7 +177034,7 @@ static int ck_sv_letters(CkSvSource *x, char *name) {
     int count = 0, letter;
     if (!ck_la_take(s, "(")) return 0;
     do {
-        if (count == 3 || !ck_zf_letter(s, &letter) || strchr("eid", letter) || memchr(name, letter, (size_t)count)) return 0;
+        if (count == 3 || !ck_zf_letter(s, &letter) || strchr("eid", letter) || memchr(name, letter, (size_t)count) || x->names[letter]) return 0;
         name[count++] = (char)letter;
     } while (ck_la_take(s, ","));
     return count >= 2 && ck_la_take(s, ")") ? count : 0;
@@ -176911,7 +177052,8 @@ static void ck_sv_bind(CkSv *q, CkSvSource *x, const char *name, int count) {
 /* Legge "\mathbb{R}^{n} \mid condizioni \}" per le lettere name[0..count), che
  * diventano quelle dell'addendo corrente, e ne prende le condizioni. Se graph non
  * è NULL e la prima condizione è name[i] = g, mette i in *graph: la lettera esce
- * dalle altre, e da lì in poi vale g. */
+ * dalle altre, e da lì in poi vale g. Un'altra uguaglianza, una sola, va in
+ * equation dell'addendo (531f). */
 static int ck_sv_region(CkSv *q, CkSvSource *x, const char *name, int count, int *graph) {
     CkScReader *r = &x->reader;
     CkLaSource *s = &r->input;
@@ -176931,15 +177073,20 @@ static int ck_sv_region(CkSv *q, CkSvSource *x, const char *name, int count, int
             const CkNode *right = ck_sc_sum_source(r);
             if (!right) return 0;
             if (relation == 1) {
+                if (!graph || links) return 0;
+                links = 1;
+                if (!first || left->kind != CK_LETTER || ck_mentions(right, left->name)) {
+                    if (p->equation || height) return 0;
+                    p->equation = ck_pair(CK_SUB, right, left);
+                    break;
+                }
                 /* Il grafico: una lettera sola, e g senza quella lettera. */
-                if (!graph || !first || links || left->kind != CK_LETTER || ck_mentions(right, left->name)) return 0;
                 p->letters = 0;
                 for (int i = 0; i < count; i++) {
                     if (name[i] == left->name) *graph = i;
                     else p->letter[p->letters++] = name[i];
                 }
                 x->names[(unsigned char)left->name] = height = right;
-                links = 1;
                 break;
             }
             if (relation < 3 || relation > 6) return 0;
@@ -176951,6 +177098,7 @@ static int ck_sv_region(CkSv *q, CkSvSource *x, const char *name, int count, int
         first = 0;
     } while (ck_la_take(s, "\\land") || ck_la_take(s, "\\wedge"));
     if (!ck_la_take(s, "\\}")) return 0;
+    p->comparisons = p->atoms;
     for (int i = 0, links = p->atoms; i < links; i++) {
         const CkNode *difference = p->atom[i].tree;
         ck_sv_domain(q, difference->b, CK_SV_SET);
@@ -177016,6 +177164,14 @@ static const CkNode *ck_sv_pulled(const CkNode *const *field, int fields, const 
     return ck_pair(CK_MUL, field[0], ck_pair(CK_RADICAL, ck_number_node(2), ck_sv_dot(speed, speed, dimension)));
 }
 
+/* 531b. In normal[] il prodotto vettoriale s_u \times s_v, con s_u = side[0]. */
+static void ck_sv_cross(const CkNode *side[2][3], const CkNode **normal) {
+    for (int i = 0; i < 3; i++) {
+        int j = (i + 1) % 3, l = (i + 2) % 3;
+        normal[i] = ck_pair(CK_SUB, ck_pair(CK_MUL, side[0][j], side[1][l]), ck_pair(CK_MUL, side[0][l], side[1][j]));
+    }
+}
+
 /* Prende le condizioni di component[0..dimension), analitiche, e del campo o della
  * funzione. Con theorem uguale a 1 valgono fino al bordo delle celle. */
 static void ck_sv_regular(CkSv *q, const CkNode *const *component, int dimension, const CkNode *const *field, int fields, int theorem) {
@@ -177036,20 +177192,22 @@ static int ck_sv_arcs(CkSv *q, CkSvSource *x) {
         components = s->at;
         if (!(end = ck_sv_closing(components, &tuple))) return 0;
         s->at = end;
-        if (!ck_la_take(s, "\\mid") || !ck_zf_letter(s, &name) || strchr("eid", name) || memchr(x->coordinate, name, (size_t)x->dimension)) return 0;
+        if (!ck_la_take(s, "\\mid") || !ck_zf_letter(s, &name) || strchr("eid", name) || memchr(x->coordinate, name, (size_t)x->dimension) || x->names[name]) return 0;
         const CkNode *low, *high;
         if (!ck_la_take(s, "\\in") || !ck_la_take(s, "[")) return 0;
         x->reader.tuple = 1;
         low = ck_sc_sum_source(&x->reader);
         x->reader.tuple = 0;
         if (!low || !ck_la_take(s, ",") || !(high = ck_sc_sum_source(&x->reader)) || !ck_la_take(s, "]") || !ck_la_take(s, "\\}")) return 0;
-        if (ck_sv_single(low) || ck_sv_single(high)) return 0;
+        if (!ck_sv_constant(q, low) || !ck_sv_constant(q, high)) return 0;
         end = s->at;
         char letter = (char)name;
         ck_sv_bind(q, x, &letter, 1);
         const CkNode *t = x->names[name];
         ck_sv_atom(q, ck_pair(CK_SUB, t, low), CK_SV_POSITIVE, CK_SV_SET);
         ck_sv_atom(q, ck_pair(CK_SUB, high, t), CK_SV_POSITIVE, CK_SV_SET);
+        ck_sv_domain(q, low, CK_SV_SET);
+        ck_sv_domain(q, high, CK_SV_SET);
         s->at = components;
         if (!ck_sv_tuple(x, p->path, x->dimension)) return 0;
         p->paths = x->dimension;
@@ -177096,6 +177254,109 @@ static int ck_sv_differentials(CkSvSource *x) {
     return 1;
 }
 
+/* 531f. 1 se n è composta di lettere, numeri, somme, prodotti, potenze intere,
+ * seni, coseni ed esponenziali: è analitica dappertutto. */
+static int ck_sv_entire(const CkSv *q, const CkNode *n) {
+    long long power;
+    if (!ck_sv_single(n)) return ck_sv_signs(q, n).at[CK_SV_OPEN] != 0;
+    switch (n->kind) {
+    case CK_LETTER: return 1;
+    case CK_NEG: case CK_SIN: case CK_COS: case CK_EXP: return ck_sv_entire(q, n->a);
+    case CK_ADD: case CK_SUB: case CK_MUL: return ck_sv_entire(q, n->a) && ck_sv_entire(q, n->b);
+    case CK_POW: return ck_exponent(n->b, &power) && power >= 0 && ck_sv_entire(q, n->a);
+    case CK_DIV: {
+        int s = ck_sv_constant(q, n->b) ? ck_sv_signs(q, n->b).at[CK_SV_OPEN] : 0;
+        return s && !(s & CK_ZERO_BIT) && ck_sv_entire(q, n->a);
+    }
+    default: return ck_sv_constant(q, n) && ck_sv_signs(q, n).at[CK_SV_OPEN];
+    }
+}
+
+/* 531g. Il bordo di un solido: gli addendi sono i pezzi g_i = 0. Il primo ha già
+ * le condizioni e la funzione. Ritorna 0 se un confronto non è come la E di 531f. */
+static int ck_sv_faces(CkSv *q) {
+    const CkSvPart solid = q->part[0];
+    int comparisons = solid.comparisons;
+    if (comparisons > CK_SV_PARTS || solid.atoms + comparisons > CK_SV_ATOMS - 8) return 0;
+    for (int i = 0; i < comparisons; i++) if (!ck_sv_entire(q, solid.atom[i].tree)) return 0;
+    for (int i = 0; i < comparisons; i++) {
+        CkSvPart *p = q->now = &q->part[i];
+        *p = solid;
+        p->atoms = 0;
+        p->equation = solid.atom[i].tree;
+        for (int j = 0; j < solid.atoms; j++) if (j != i) p->atom[p->atoms++] = solid.atom[j];
+        /* Fuori solo se g_j < 0, dentro solo se g_j > 0. */
+        for (int j = 0; j < comparisons - 1; j++) p->atom[j].need = CK_SV_WEAK;
+        for (int j = 0; j < comparisons - 1; j++) p->atom[p->atoms++] = (CkSvAtom){p->atom[j].tree, CK_SV_POSITIVE, CK_SV_SMOOTH};
+    }
+    q->parts = comparisons;
+    return 1;
+}
+
+/* 531e. Aggiunge il fatto che tree ha i segni mask per ogni valore ammesso dei
+ * parametri. */
+static int ck_sv_give(CkSv *q, const CkNode *tree, int mask) {
+    q->fact[q->facts++] = (CkSvFact){tree, {{mask, mask, mask}}, q->free};
+    q->given = q->facts;
+    return q->facts < CK_SV_FACTS / 2;
+}
+
+/* 531e. Legge "\forall a, b \in \mathbb{R}^{+}\ (H \implies": i parametri
+ * diventano le prime lettere, H i primi fatti. Ritorna 1, 0 se non ci sono
+ * parametri, -1 se non si leggono. */
+static int ck_sv_parameters(CkSv *q, CkSvSource *x) {
+    CkLaSource *s = &x->reader.input;
+    int first = 0;
+    while (ck_la_take(s, "\\forall")) {
+        do {
+            int name;
+            if (q->free == CK_SV_PARAMETERS || !ck_zf_letter(s, &name) || strchr("eid", name) || x->names[name]) return -1;
+            q->letter[q->free++] = (CkSvLetter){.name = (char)name, .end = {{.infinite = -1}, {.infinite = 1}}, .numeric = 1, .tight = 1};
+            x->names[name] = ck_tp_variable((char)name);
+        } while (ck_la_take(s, ","));
+        if (!ck_la_take(s, "\\in") || !ck_io_reals(s)) return -1;
+        int positive = ck_la_take(s, "^");
+        if (positive) {
+            int braced = ck_la_take(s, "{");
+            if (!ck_la_take(s, "+") || (braced && !ck_la_take(s, "}"))) return -1;
+        }
+        for (; first < q->free; first++) {
+            CkSvLetter *w = &q->letter[first];
+            if (!positive) continue;
+            w->low = ck_number_node(0);
+            w->end[0] = (CkPrimEnd){.node = w->low};
+            ck_prim_enclose(&w->end[0]);
+            if (!ck_sv_give(q, x->names[(unsigned char)w->name], CK_POSITIVE_BIT)) return -1;
+        }
+    }
+    if (!first) return 0;
+    q->letters = q->free;
+    if (!ck_la_take(s, "(")) return -1;
+
+    /* L'ipotesi c'è se il primo segno di confronto non segue un integrale. */
+    if (strncmp(s->at, "\\int", 4) == 0 || strncmp(s->at, "\\iint", 5) == 0 || strncmp(s->at, "\\iiint", 6) == 0) return 1;
+    do {
+        const CkNode *left = ck_sc_sum_source(&x->reader), *right;
+        int relation, links = 0;
+        while (left && (relation = ck_rf_relation(s)) != 0) {
+            static const int mask[] = {0, CK_ZERO_BIT, CK_NEGATIVE_BIT | CK_POSITIVE_BIT, CK_ZERO_BIT | CK_POSITIVE_BIT, CK_ZERO_BIT | CK_POSITIVE_BIT, CK_POSITIVE_BIT, CK_POSITIVE_BIT};
+            if (relation > 6 || !(right = ck_sc_sum_source(&x->reader)) || !ck_sv_constant(q, left) || !ck_sv_constant(q, right)) return -1;
+            /* Dove un membro non è definito l'ipotesi non vuol dire niente. */
+            if (!ck_sv_signs(q, left).at[CK_SV_OPEN] || !ck_sv_signs(q, right).at[CK_SV_OPEN]) return -1;
+            int turned = relation == 4 || relation == 6;
+            if (!ck_sv_give(q, ck_pair(CK_SUB, turned ? left : right, turned ? right : left), mask[relation])) return -1;
+            /* a > 0 e a \ne 0 parlano di a. */
+            const CkNode *less = turned ? right : left, *more = turned ? left : right;
+            if (less->kind == CK_NUMBER && less->value == 0 && !ck_sv_give(q, more, mask[relation])) return -1;
+            if (more->kind == CK_NUMBER && more->value == 0 && !ck_sv_give(q, less, ck_prim_opposite(mask[relation]))) return -1;
+            left = right;
+            links++;
+        }
+        if (!left || !links) return -1;
+    } while (ck_la_take(s, "\\land") || ck_la_take(s, "\\wedge"));
+    return ck_la_take(s, "\\implies") ? 1 : -1;
+}
+
 /* 530a, 531. Rilegge la sorgente: gli addendi, con le condizioni e l'integranda, e
  * il valore. Ritorna 0 se non è nella notazione che questo certificato legge. */
 static int ck_sv_source(CkSv *q, CkLaWork *work, const char *source) {
@@ -177103,17 +177364,20 @@ static int ck_sv_source(CkSv *q, CkLaWork *work, const char *source) {
     x.reader.coordinates = x.names;
     CkLaSource *s = &x.reader.input;
     q->now = &q->part[0];
+    int quantified = ck_sv_parameters(q, &x);
+    if (quantified < 0) return 0;
     if (!(ck_la_take(s, "\\iiint") || ck_la_take(s, "\\iint") || ck_la_take(s, "\\int")) || !ck_la_take(s, "_") || !ck_la_take(s, "{")) return 0;
     int boundary = ck_la_take(s, "\\partial"), positive = boundary && ck_la_take(s, "^") && ck_la_take(s, "{") && ck_la_take(s, "+") && ck_la_take(s, "}");
     if (!ck_la_take(s, "\\{") || !(x.dimension = ck_sv_letters(&x, x.coordinate))) return 0;
 
     /* Il dominio. */
-    enum { SET, GRAPH, CURVE, SURFACE } kind = SET;
+    enum { SET, GRAPH, CURVE, SURFACE, EQUATION } kind = SET;
     const CkNode *component[3] = {NULL}, *field[3] = {NULL};
     int graph = -1, fields, n = x.dimension;
     if (ck_la_take(s, "\\in")) {
         if (!ck_sv_region(q, &x, x.coordinate, n, n == 3 && !boundary ? &graph : NULL)) return 0;
-        if (graph >= 0) kind = GRAPH;
+        kind = graph >= 0 ? GRAPH : q->part[0].equation ? EQUATION : SET;
+        if (graph >= 0 && q->part[0].equation) return 0;
         q->parts = 1;
     } else {
         /* Un arco ha una lettera dopo \mid, una superficie una coppia. */
@@ -177134,13 +177398,23 @@ static int ck_sv_source(CkSv *q, CkLaWork *work, const char *source) {
     for (int k = 0; k < q->parts; k++) {
         CkSvPart *p = q->now = &q->part[k];
         const CkNode *const *map = kind == CURVE ? p->path : component, *speed[3], *side[2][3];
-        for (int i = 0; i < n && kind != SET; i++) x.names[(unsigned char)x.coordinate[i]] = map[i];
+        for (int i = 0; i < n && kind != SET && kind != EQUATION; i++) x.names[(unsigned char)x.coordinate[i]] = map[i];
         s->at = integrand;
         if (!(fields = ck_sv_field(&x, field))) return 0;
         if (kind == SET && !boundary) {
             if (fields != 1 || !ck_sv_differentials(&x)) return 0;
             ck_sv_regular(q, NULL, 0, field, 1, 0);
             p->function = field[0];
+        } else if (kind == EQUATION || (fields == 1 && n == 3 && kind == SET && !positive)) {
+            /* 531f, 531g: per ora il punto è (x, y, z), senza elemento d'area. */
+            if (fields != 1 || !ck_la_take(s, "dS")) return 0;
+            if (kind == EQUATION && !ck_sv_entire(q, p->equation)) return 0;
+            ck_sv_regular(q, NULL, 0, field, 1, 0);
+            p->function = field[0];
+            p->paths = 3;
+            for (int i = 0; i < 3; i++) p->path[i] = x.names[(unsigned char)x.coordinate[i]];
+            if (kind == SET && !ck_sv_faces(q)) return 0;
+            break;
         } else if (kind == SET) {
             /* 531c. */
             if (fields != n || (n == 2 ? !positive || !ck_la_take(s, "dP") : positive || !ck_la_take(s, "n") || !ck_la_take(s, "dS"))) return 0;
@@ -177163,43 +177437,139 @@ static int ck_sv_source(CkSv *q, CkLaWork *work, const char *source) {
                 if ((fields > 1 && !ck_la_take(s, "n")) || !ck_la_take(s, "dS")) return 0;
                 ck_sv_regular(q, map, 3, field, fields, 0);
                 p->paths = kind == SURFACE ? 3 : 0;
-                for (int i = 0; i < 3; i++) {
-                    int j = (i + 1) % 3, l = (i + 2) % 3;
-                    p->path[i] = map[i];
-                    speed[i] = ck_pair(CK_SUB, ck_pair(CK_MUL, side[0][j], side[1][l]), ck_pair(CK_MUL, side[0][l], side[1][j]));
-                }
+                memcpy(p->path, map, sizeof p->path);
+                ck_sv_cross(side, speed);
                 p->function = ck_sv_pulled(field, fields, speed, 3);
             }
         }
     }
     for (int i = 0; i < n; i++) x.names[(unsigned char)x.coordinate[i]] = NULL;
-    if (ck_la_take(s, "=")) { q->value = ck_sc_sum_source(&x.reader); if (!q->value || ck_sv_single(q->value)) return 0; }
+    if (ck_la_take(s, "=")) { q->value = ck_sc_sum_source(&x.reader); if (!q->value || !ck_sv_constant(q, q->value)) return 0; }
+    if (quantified && !ck_la_take(s, ")")) return 0;
     ck_la_space(s);
     return !*s->at && ck_status == CK_ACCEPTED;
+}
+
+/* 530, 531. L'addendo part diventa quello corrente, con le sue lettere da
+ * dividere. */
+static void ck_sv_open(CkSv *q, CkSvPart *part) {
+    q->now = part;
+    q->letters = q->free;
+    q->facts = q->given;
+    q->unbounded = 0;
+    q->waiting = part->letters;
+    memcpy(q->wait, part->letter, sizeof part->letter);
+}
+
+/* 531f. Le falde di un addendo con un'equazione, già nelle coordinate nuove: la riga
+ * sheet o sheets, poi le celle di ognuna. Ritorna la somma, o NULL se nessuna cella
+ * sta nell'insieme. */
+static const CkNode *ck_sv_sheets(CkSv *q, const CkSvPart *surface) {
+    int two = ck_word("sheets");
+    long long power;
+    if (!two && !ck_word("sheet")) { ck_reject("a surface given by an equation has no sheets"); return NULL; }
+    char v = ck_sv_name();
+    const char *place = ck_status == CK_ACCEPTED ? memchr(q->wait, v, (size_t)q->waiting) : NULL;
+    if (!place || q->used[(unsigned char)v] == 3 || !ck_tr_ll(&power, 0, 16) || (power && q->used[(unsigned char)v] != 2)) {
+        ck_reject("the letter of a sheet must be a coordinate that is not an angle, and only a radius divides the equation");
+        return NULL;
+    }
+    const CkNode *lead = ck_sv_tree(), *centre = ck_sv_tree(), *gap = two ? ck_sv_tree() : NULL, *two_tree = ck_number_node(2);
+    if (ck_status != CK_ACCEPTED) return NULL;
+    if (!ck_tr_line()) { ck_reject("unexpected text after the sheets of a surface"); return NULL; }
+    int sign = ck_sv_constant(q, lead) ? ck_sv_signs(q, lead).at[CK_SV_OPEN] : 0;
+    if (!sign || (sign & CK_ZERO_BIT) || ck_mentions(centre, v) || (two && ck_mentions(gap, v)) || !ck_sv_entire(q, centre) || (two && !ck_sv_entire(q, gap))) {
+        if (ck_status == CK_ACCEPTED) ck_reject("the sheets of a surface need a leading coefficient different from zero and entire functions of the other letters");
+        return NULL;
+    }
+
+    /* L'equazione risolta. */
+    const CkNode *r = ck_tp_variable(v), *solved = ck_pair(CK_SUB, r, centre);
+    if (two) solved = ck_pair(CK_SUB, ck_pair(CK_POW, solved, two_tree), gap);
+    if (power) solved = ck_pair(CK_MUL, ck_pair(CK_POW, r, ck_number_node(power)), solved);
+    ck_sv_equal(surface->equation, v, 0, ck_pair(CK_MUL, lead, solved), "the sheets of a surface do not solve its equation");
+    if (ck_status != CK_ACCEPTED) return NULL;
+
+    /* Le altre due lettere sono i parametri di ogni falda. */
+    char other[3] = {0};
+    for (int i = 0, n = 0; i < q->waiting; i++) if (q->wait[i] != v) other[n++] = q->wait[i];
+    const CkNode *sum = NULL;
+    unsigned char used[256];
+    q->used[(unsigned char)v] = 0;
+    memcpy(used, q->used, sizeof used);
+    for (int k = 0; k <= two && ck_status == CK_ACCEPTED; k++) {
+        CkSvPart sheet = *surface;
+        sheet.equation = NULL;
+        memcpy(q->used, used, sizeof used);
+        const CkNode *at = two ? ck_pair(k ? CK_SUB : CK_ADD, centre, ck_pair(CK_RADICAL, two_tree, gap)) : centre, *speed[3], *side[2][3];
+        for (int i = 0; i < sheet.atoms; i++) sheet.atom[i].tree = ck_put_letter(sheet.atom[i].tree, v, at);
+        for (int i = 0; i < 3; i++) sheet.path[i] = ck_put_letter(sheet.path[i], v, at);
+        sheet.function = ck_put_letter(sheet.function, v, at);
+        sheet.letters = 2;
+        memcpy(sheet.letter, other, sizeof other);
+        ck_sv_open(q, &sheet);
+        if (two) {
+            ck_sv_atom(q, gap, CK_SV_WEAK, CK_SV_SET);
+            ck_sv_atom(q, gap, CK_SV_POSITIVE, CK_SV_SMOOTH);
+        }
+        for (int i = 0; i < 3; i++) ck_sv_domain(q, sheet.path[i], CK_SV_SMOOTH);
+        for (int j = 0; j < 2; j++) for (int i = 0; i < 3; i++) side[j][i] = ck_mx_derivative(sheet.path[i], other[j]);
+        ck_sv_cross(side, speed);
+        sheet.function = ck_sv_pulled(&sheet.function, 1, speed, 3);
+        sheet.paths = 0;
+        ck_sv_charts(q);
+        const CkNode *part = ck_status == CK_ACCEPTED ? ck_sv_node(q) : NULL;
+        sum = sum && part ? ck_pair(CK_ADD, sum, part) : sum ? sum : part;
+    }
+    return sum;
 }
 
 /* 530, 531. Un addendo: le mappe, le celle, e il suo integrale, o NULL se nessuna
  * cella sta nell'insieme. */
 static const CkNode *ck_sv_part(CkSv *q, CkSvPart *part) {
-    q->now = part;
-    q->letters = q->facts = q->unbounded = 0;
-    q->waiting = part->letters;
-    memcpy(q->wait, part->letter, sizeof part->letter);
+    ck_sv_open(q, part);
     memset(q->used, 0, sizeof q->used);
     for (int i = 0; i < part->letters; i++) q->used[(unsigned char)part->letter[i]] = 1;
+    for (int i = 0; i < q->free; i++) q->used[(unsigned char)q->letter[i].name] = 1;
     ck_sv_charts(q);
-    const CkNode *total = ck_status == CK_ACCEPTED ? ck_sv_node(q) : NULL;
+    if (ck_status != CK_ACCEPTED) return NULL;
+    if (part->equation) return ck_sv_sheets(q, part);
+    const CkNode *total = ck_sv_node(q);
     if (ck_status == CK_ACCEPTED && !total && part->paths) ck_unsupported("a curve or a surface has no parameters");
     return total;
 }
 
-/* Legge la risposta a una richiesta: un numero scritto in LaTeX. */
-static const CkNode *ck_sv_answer(CkLaWork *work, const char *answer) {
+/* Legge la risposta a una richiesta: un numero scritto in LaTeX, o un'espressione
+ * nei parametri. */
+static const CkNode *ck_sv_answer(const CkSv *q, CkLaWork *work, const char *answer) {
     const CkNode *names[256] = {0};
+    for (int i = 0; i < q->free; i++) names[(unsigned char)q->letter[i].name] = ck_tp_variable(q->letter[i].name);
     CkScReader r = {.input = {.at = answer, .work = work}, .coordinates = names, .rounding = 1};
     const CkNode *value = ck_sc_sum_source(&r);
     ck_la_space(&r.input);
-    return value && !*r.input.at && !ck_sv_single(value) ? value : NULL;
+    return value && !*r.input.at && ck_sv_constant(q, value) ? value : NULL;
+}
+
+/* 531e. Legge la riga "at a <numero> b <numero>", un valore ammesso dei parametri, e
+ * lo mette in side[0] e side[1]. Ritorna 0 se non è ammesso. */
+static int ck_sv_witness(const CkSv *q, const CkNode *side[2]) {
+    const CkNode *value[CK_SV_PARAMETERS];
+    if (!ck_word("at")) { ck_reject("a false statement on parameters needs the values where it fails"); return 0; }
+    for (int i = 0; i < q->free && ck_status == CK_ACCEPTED; i++) {
+        if (ck_sv_name() != q->letter[i].name) { ck_reject("the values of the parameters are not in the order of the source"); return 0; }
+        value[i] = ck_sv_tree();
+        if (ck_status == CK_ACCEPTED && !ck_floor_constant_tree(value[i], CK_ANY_ROOT)) ck_reject("the value of a parameter is not a number");
+    }
+    if (ck_status != CK_ACCEPTED || !ck_tr_line()) return 0;
+    for (int k = -2; k < q->given; k++) {
+        const CkNode *n = k < 0 ? side[k + 2] : q->fact[k].tree;
+        for (int i = 0; i < q->free; i++) n = ck_put_letter(n, q->letter[i].name, value[i]);
+        if (k < 0) { side[k + 2] = n; continue; }
+        int s = ck_prim_order(ck_sv_plain(n, 'x'), ck_number_node(0));
+        if (ck_status != CK_ACCEPTED) return 0;
+        if (s == 2 || !(q->fact[k].signs.at[CK_SV_OPEN] >> (s + 1) & 1)) { ck_reject("the values of the parameters do not satisfy the hypotheses"); return 0; }
+    }
+    return 1;
 }
 
 /* Il controllo del certificato set-integral. */
@@ -177221,13 +177591,24 @@ static CkAnswer ck_set_integral(const char **text, const char **why, long long s
     }
     if (ck_status != CK_ACCEPTED) goto done;
     if (!total) total = ck_number_node(0);
+    q->letters = q->free;
+    q->facts = q->given;
 
-    /* Il valore trovato contro quello scritto. */
-    int truth = 1;
+    /* Il valore trovato contro quello scritto; con i parametri, per ogni loro
+     * valore, o per uno se l'enunciato è falso. */
+    int truth = 1, pointwise = !q->free;
+    const CkNode *compared[2] = {total, NULL};
     if (!q->value) {
-        if (!(answer = ck_ls_answer_text(&work, 0)) || !(q->value = ck_sv_answer(&work, answer))) goto done;
+        if (!(answer = ck_ls_answer_text(&work, 0)) || !(q->value = ck_sv_answer(q, &work, answer))) goto done;
         result = answer;
     } else {
+        ck_skip();
+        if (q->free && !strncmp(ck_cursor, "at ", 3)) {
+            if (!ck_sv_signs(q, q->value).at[CK_SV_OPEN]) { ck_unsupported("the written value is not established to be defined"); goto done; }
+            compared[1] = q->value;
+            if (!ck_sv_witness(q, compared)) goto done;
+            pointwise = 1;
+        }
         if (!ck_word("result")) goto done;
         truth = ck_word("true");
         if ((!truth && !ck_word("false")) || !ck_tr_line()) goto done;
@@ -177235,7 +177616,14 @@ static CkAnswer ck_set_integral(const char **text, const char **why, long long s
     }
     if (!ck_word("end") || !ck_tr_line()) goto done;
     if (!ck_sv_signs(q, q->value).at[CK_SV_OPEN]) { ck_unsupported("the written value is not established to be defined"); goto done; }
-    int side = ck_prim_order(ck_sv_plain(total, 'x'), ck_sv_plain(q->value, 'x'));
+    if (!compared[1]) compared[1] = q->value;
+    int side;
+    if (pointwise) side = ck_sv_order(ck_sv_plain(compared[0], 'x'), ck_sv_plain(compared[1], 'x'));
+    else {
+        ck_sv_equal(ck_sv_resolve(q, total), q->letter[0].name, 0, ck_sv_resolve(q, q->value), "the value of the integral is not the written one for every value of the parameters");
+        side = 0;
+    }
+    if (q->free && truth == pointwise) { ck_reject("an equality for every value of the parameters is not a comparison at one value"); goto done; }
     if (ck_status != CK_ACCEPTED) goto done;
     if (side == 2) ck_unsupported("the value of the integral is not compared with the written one");
     else if ((side == 0) != truth) ck_reject("the value of the integral does not give the stated result");

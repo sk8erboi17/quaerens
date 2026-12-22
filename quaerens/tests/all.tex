@@ -49093,6 +49093,66 @@ In the first five statements the field is not regular in the closure of the set 
 \end{enumerate}
 
 
+% FILE: certified_parameter_integrals
+\subsection{Integrals with parameters under a universal quantifier, each with a certificate for the whole reduction (14)}
+Every statement below is true for every admitted value of its parameters: arcs of circles and of ellipses with parametric semi-axes, a parabola with a real coefficient, an ellipse, a triangle, a cone and a cube scaled by a positive parameter, Green's formula on a disk of radius $r$, a surface with a real coefficient, and three statements where a hypothesis on the parameters makes the integrand defined.
+
+\paragraph{Purpose.} In rule 531e of \texttt{checker.c} the parameters are the outermost letters of every cell: they are not divided and not integrated, and the hypotheses are the first facts. The equality of the values is an identity in the parameters.
+
+\paragraph{Expected result.} Every statement is proved, and every proof carries a \texttt{set-integral} certificate that the checker accepts.
+
+\begin{enumerate}
+\item $\displaystyle \forall a \in \mathbb{R}^{+}\ (\int_{\{(x, y) = (a \cos t, a \sin t) \mid t \in [0, \pi]\}} y \, ds = 2a^{2})$
+\item $\displaystyle \forall a, b \in \mathbb{R}^{+}\ (\int_{\{(x, y) = (a \cos t, b \sin t) \mid t \in [0, 2\pi]\}} (-y, x) \cdot dP = 2\pi ab)$
+\item $\displaystyle \forall a \in \mathbb{R}\ (\int_{\{(x, y) = (t, a t^{2}) \mid t \in [0, 1]\}} (y, x) \cdot dP = a)$
+\item $\displaystyle \forall a \in \mathbb{R}^{+}\ (\int_{\{(x, y) \in \mathbb{R}^{2} \mid x^{2} + y^{2} < a^{2} \land y > 0\}} y \, dx \, dy = \frac{2a^{3}}{3})$
+\item $\displaystyle \forall a, b \in \mathbb{R}^{+}\ (\int_{\{(x, y) \in \mathbb{R}^{2} \mid \frac{x^{2}}{a^{2}} + \frac{y^{2}}{b^{2}} < 1\}} x^{2} \, dx \, dy = \frac{\pi a^{3} b}{4})$
+\item $\displaystyle \forall a \in \mathbb{R}^{+}\ (\int_{\{(x, y) \in \mathbb{R}^{2} \mid 0 < x < a \land 0 < y < x\}} x y \, dx \, dy = \frac{a^{4}}{8})$
+\item $\displaystyle \forall h \in \mathbb{R}^{+}\ (\int_{\{(x, y, z) \in \mathbb{R}^{3} \mid x^{2} + y^{2} < z^{2} \land 0 < z < h\}} z \, dx \, dy \, dz = \frac{\pi h^{4}}{4})$
+\item $\displaystyle \forall r \in \mathbb{R}^{+}\ (\int_{\partial^{+} \{(x, y) \in \mathbb{R}^{2} \mid x^{2} + y^{2} < r^{2}\}} (-y^{3}, x^{3}) \cdot dP = \frac{3\pi r^{4}}{2})$
+\item $\displaystyle \forall a \in \mathbb{R}\ (\int_{\{(x, y) \in \mathbb{R}^{2} \mid 0 < x < 1 \land 0 < y < 1\}} (a x + y) \, dx \, dy = \frac{a + 1}{2})$
+\item $\displaystyle \forall c \in \mathbb{R}\ (\int_{\{(x, y, z) = (u, v, c u v) \mid (u, v) \in \{(u, v) \in \mathbb{R}^{2} \mid 0 < u < 1 \land 0 < v < 1\}\}} (x, y, 0) \cdot n \, dS = -\frac{c}{2})$
+\item $\displaystyle \forall a \in \mathbb{R}^{+}\ (\int_{\partial \{(x, y, z) \in \mathbb{R}^{3} \mid 0 < x < a \land 0 < y < a \land 0 < z < a\}} (x^{2}, y, 0) \cdot n \, dS = a^{4} + a^{3})$
+\item $\displaystyle \forall a \in \mathbb{R}\ (a \neq 0 \implies \int_{\{(x, y) = (t, \frac{t}{a}) \mid t \in [0, 1]\}} (x, y) \cdot dP = \frac{a^{2} + 1}{2a^{2}})$
+\item $\displaystyle \forall a, b \in \mathbb{R}^{+}\ (a > b \implies \int_{\{(x, y) = (t, 0) \mid t \in [0, 1]\}} \sqrt{a - b} \, ds = \sqrt{a - b})$
+\item $\displaystyle \forall a, b \in \mathbb{R}\ (a > b \implies \int_{\{(x, y) = (t, 0) \mid t \in [0, 1]\}} \frac{1}{\sqrt{a - b}} \, ds = \frac{1}{\sqrt{a - b}})$
+\end{enumerate}
+
+
+% FILE: false_certified_parameter_integrals
+\subsection{Wrong formulas for integrals with parameters (9)}
+Every statement below is false for some admitted values of the parameters, often true for others: a wrong power of the radius, the two semi-axes of an ellipse exchanged, a wrong constant, a wrong sign, a sign turned round under a hypothesis.
+
+\paragraph{Expected result.} Every statement is false, with a \texttt{set-integral} certificate that names the values of the parameters where it fails.
+
+\begin{enumerate}
+\item $\displaystyle \forall a \in \mathbb{R}^{+}\ (\int_{\{(x, y) = (a \cos t, a \sin t) \mid t \in [0, \pi]\}} y \, ds = 2a)$
+\item $\displaystyle \forall a, b \in \mathbb{R}^{+}\ (\int_{\{(x, y) = (a \cos t, b \sin t) \mid t \in [0, 2\pi]\}} (-y, x) \cdot dP = \pi (a^{2} + b^{2}))$
+\item $\displaystyle \forall a \in \mathbb{R}^{+}\ (\int_{\{(x, y) \in \mathbb{R}^{2} \mid x^{2} + y^{2} < a^{2} \land y > 0\}} y \, dx \, dy = \frac{2a^{2}}{3})$
+\item $\displaystyle \forall a, b \in \mathbb{R}^{+}\ (\int_{\{(x, y) \in \mathbb{R}^{2} \mid \frac{x^{2}}{a^{2}} + \frac{y^{2}}{b^{2}} < 1\}} x^{2} \, dx \, dy = \frac{\pi a b^{3}}{4})$
+\item $\displaystyle \forall a \in \mathbb{R}^{+}\ (\int_{\{(x, y) \in \mathbb{R}^{2} \mid 0 < x < a \land 0 < y < x\}} x y \, dx \, dy = \frac{a^{2}}{8})$
+\item $\displaystyle \forall h \in \mathbb{R}^{+}\ (\int_{\{(x, y, z) \in \mathbb{R}^{3} \mid x^{2} + y^{2} < z^{2} \land 0 < z < h\}} z \, dx \, dy \, dz = \frac{\pi h^{4}}{2})$
+\item $\displaystyle \forall r \in \mathbb{R}^{+}\ (\int_{\partial^{+} \{(x, y) \in \mathbb{R}^{2} \mid x^{2} + y^{2} < r^{2}\}} (-y^{3}, x^{3}) \cdot dP = 3\pi r^{4})$
+\item $\displaystyle \forall c \in \mathbb{R}\ (\int_{\{(x, y, z) = (u, v, c u v) \mid (u, v) \in \{(u, v) \in \mathbb{R}^{2} \mid 0 < u < 1 \land 0 < v < 1\}\}} (x, y, 0) \cdot n \, dS = \frac{c}{2})$
+\item $\displaystyle \forall a, b \in \mathbb{R}^{+}\ (a > b \implies \int_{\{(x, y) = (b t, a t) \mid t \in [0, 1]\}} (1, -1) \cdot dP = a - b)$
+\end{enumerate}
+
+
+% FILE: open_parameter_integrals
+\subsection{Integrals that do not exist for every value of a parameter, or whose set changes shape (5)}
+A triangle that is empty for negative $a$, a fraction that is not defined for $a = 1$, a curve that is not defined for $a = 0$, an integrand that is integrable only for $a < 1$, a field that is singular inside the disk. The numbers on the right are those of a formal computation; only the first integral exists for every $a$, and its formula fails for $a < 0$.
+
+\paragraph{Expected result.} No statement is proved, and no verdict carries a certificate.
+
+\begin{enumerate}
+\item $\displaystyle \forall a \in \mathbb{R}\ (\int_{\{(x, y) \in \mathbb{R}^{2} \mid 0 < x < a \land 0 < y < x\}} 1 \, dx \, dy = \frac{a^{2}}{2})$
+\item $\displaystyle \forall a \in \mathbb{R}\ (\int_{\{(x, y) \in \mathbb{R}^{2} \mid 0 < x < 1 \land 0 < y < 1\}} \frac{(a - 1) x}{(a - 1) x} \, dx \, dy = 1)$
+\item $\displaystyle \forall a \in \mathbb{R}\ (\int_{\{(x, y) = (t, \frac{t}{a}) \mid t \in [0, 1]\}} (x, y) \cdot dP = \frac{a^{2} + 1}{2a^{2}})$
+\item $\displaystyle \forall a \in \mathbb{R}^{+}\ (\int_{\{(x, y) \in \mathbb{R}^{2} \mid x^{2} + y^{2} < 1\}} \frac{1}{(x^{2} + y^{2})^{a}} \, dx \, dy = \frac{\pi}{1 - a})$
+\item $\displaystyle \forall a \in \mathbb{R}^{+}\ (\int_{\partial^{+} \{(x, y) \in \mathbb{R}^{2} \mid x^{2} + y^{2} < a^{2}\}} (-\frac{y}{x^{2} + y^{2}}, \frac{x}{x^{2} + y^{2}}) \cdot dP = 0)$
+\end{enumerate}
+
+
 % FILE: false_change_of_variables_family
 \subsection{False companions of the family of chapter 110 (13)}
 Every statement below is false: a statement of \texttt{change\_of\_variables\_family.tex} with the value changed: halved, doubled, a factor of a volume forgotten, or moved by $\frac{1}{100}$. The engine must never prove them; it refutes them with the value of the reduction, after the independent numerical estimate has confirmed that value.

@@ -2,7 +2,7 @@
 """Fuzzing differenziale degli integrali lungo una curva con parametri e
 radici di quadrati (capitolo 112 di main.c).
 
-Uso: python3 -I fuzz_curve_parameters.py <mathresearcher> <seme> <quanti> <cartella di lavoro>
+Uso: python3 -I fuzz_curve_parameters.py <mathresearcher> <seme> <quanti> <cartella di lavoro> [<verificatore>]
 
 Genera a caso problemi della famiglia del capitolo 112, mai visti dal
 programma, in quattro forme:
@@ -32,6 +32,10 @@ relativo in una scelta dei parametri), o dimostra un enunciato falso.
 SUSPECT: la risposta non si legge, o l'oracolo e la risposta differiscono
 poco (tra 1e-9 e 1e-6).
 Stampa, per forma, quanti problemi il programma decide.
+
+Con il <verificatore> si rileggono i certificati set-integral, e se ne falsificano le
+copie come in fuzz_change_of_variables.py: un certificato del programma rifiutato e uno
+falsificato accettato sono BUG.
 """
 import math
 import random
@@ -40,6 +44,9 @@ import subprocess
 import sys
 from fractions import Fraction
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from fuzz_change_of_variables import replay
 
 # ---------------------------------------------------------------------------
 # Lettore del LaTeX delle risposte, con le lettere dei parametri.
@@ -351,8 +358,10 @@ def samples(problem):
 
 
 def run(program, path):
+    """L'uscita del programma, a righe; i certificati vanno accanto a path."""
+    path.with_suffix('.cert').unlink(missing_ok=True)
     try:
-        return subprocess.run([program, str(path)], capture_output=True, text=True, timeout=600).stdout.splitlines()
+        return subprocess.run([program, '--certificates', str(path.with_suffix('.cert')), str(path)], capture_output=True, text=True, timeout=600).stdout.splitlines()
     except subprocess.TimeoutExpired:
         return []
 
@@ -371,9 +380,10 @@ def with_value(text, value):
 
 
 def main():
-    if len(sys.argv) != 5:
+    if len(sys.argv) not in (5, 6):
         print(__doc__)
         sys.exit(2)
+    checker = sys.argv[5] if len(sys.argv) > 5 else None
     program, seed, count, work = sys.argv[1], int(sys.argv[2]), int(sys.argv[3]), Path(sys.argv[4])
     work.mkdir(parents=True, exist_ok=True)
     rnd = random.Random(seed)
@@ -445,6 +455,9 @@ def main():
         print('%-10s %d of %d solved and confirmed by the oracle' % (kind, solved, total))
     print('false statements: %d written, %d refuted, none may be proved' % (len(false_items), refuted))
     print('BUG lines: %d, SUSPECT lines: %d' % (bugs, suspects))
+    if checker:
+        counts = [replay(rnd, checker, work / (name % seed)) for name in ('curve_requests_%d.cert', 'curve_false_%d.cert')]
+        print('replayed %d certificates, %d accepted; forged %d, %d accepted' % tuple(map(sum, zip(*counts))))
 
 
 if __name__ == '__main__':
