@@ -9986,7 +9986,9 @@ static Node *real_term(Node *tree, int bound) {
  *     \frac{dx}{g} e \frac{x \, dx}{g}. Deve comparire una volta sola.
  *   - La funzione integranda è tutto ciò che sta tra \int e il dx. Se è una
  *     somma, il dx deve chiudere l'ultimo termine: \int x^{2} + 1 \, dx è
- *     l'integrale di x^2 + 1. Un dx nel mezzo, \int x \, dx + 1, o dentro
+ *     l'integrale di x^2 + 1. Il solo dx non può fare da addendo:
+ *     \int x + dx non indica un integrale di x+1. Un dx nel mezzo,
+ *     \int x \, dx + 1, o dentro
  *     l'argomento di una funzione, è un errore di sintassi, non una lettura
  *     da indovinare.
  *   - L'integrale finisce al suo differenziale: dopo il dx, o dopo la
@@ -10239,7 +10241,13 @@ static int parse_integral_statement(const char *text, IntegralStatement *out) {
     if (!syntax_error) {
         const Node *last = integrand;
         while (last->kind == N_ADD || last->kind == N_SUB) last = last->b;
-        if (differentials != 1 || !node_is_factor(last, differential_node)) syntax(misplaced);
+        /* Il nodo unitario è solo un segnaposto. Non fornisce il termine
+         * mancante dopo un + o un -, neppure fra parentesi o con un segno.
+         * Rimangono ammessi \int dx e il numeratore di \frac{dx}{g}. */
+        const Node *unsigned_last = last;
+        while (unsigned_last->kind == N_NEG) unsigned_last = unsigned_last->a;
+        if (differentials != 1 || (last != integrand && unsigned_last == differential_node) ||
+            !node_is_factor(last, differential_node)) syntax(misplaced);
         else {
             out->integrand = node_without(integrand, differential_node);
             out->variable = differential_letter;
@@ -45858,12 +45866,20 @@ static size_t nf_fixed_use(const NfReader *r, size_t q, size_t k) {
     return open < r->count && r->token[open].kind == NF_OPEN && r->token[open].ch == '(' ? r->token[open].mate + 1 : 0;
 }
 
+/* j4. Il motivo comune ai nomi legati da quantificatori, insiemi e integrali. */
+static const char *nf_fixed_message(const NfReader *r, size_t k, size_t use, size_t end) {
+    static char reason[256];
+    int length = (int)(r->token[end - 1].end - r->token[use].at);
+    snprintf(reason, sizeof reason, "the statement declares %s as a number, so %.*s is not %s there: give the declared letter another name",
+             nf_fixed[k - 1].name, length > 40 ? 40 : length, r->text + r->token[use].at, nf_fixed[k - 1].meaning);
+    return reason;
+}
+
 /* j4. Il motivo del rifiuto se una lettera dichiarata come numero compare, nella
  * sua portata, con il significato fisso del suo nome, o NULL. Di una successione
  * F la scrittura F_{3} è un valore, e la leggono i metodi. Vale fino alla
  * chiamata successiva. */
 static const char *nf_fixed_reason(NfReader *r) {
-    static char reason[256];
     NfBinder here;
     for (size_t p = 0; p < r->count; p = nf_literal_next(r, p)) {
         if (!nf_binder(r, p, &here) || !nf_declares_numbers(r, &here)) continue;
@@ -45871,11 +45887,7 @@ static const char *nf_fixed_reason(NfReader *r) {
             size_t k = a_end == a + 1 ? nf_fixed_name(r, a) : 0;
             for (size_t use = here.body; k && use < here.end; use = nf_literal_next(r, use)) {
                 size_t end = nf_fixed_use(r, use, k);
-                if (!end) continue;
-                int length = (int)(r->token[end - 1].end - r->token[use].at);
-                snprintf(reason, sizeof reason, "the statement declares %s as a number, so %.*s is not %s there: give the declared letter another name",
-                         nf_fixed[k - 1].name, length > 40 ? 40 : length, r->text + r->token[use].at, nf_fixed[k - 1].meaning);
-                return reason;
+                if (end) return nf_fixed_message(r, k, use, end);
             }
         }
     }
@@ -430069,6 +430081,29 @@ static void nf_indexed(NfReader *s, const JdReader *r, int p, JdLetters *declare
     if (jd_any(names)) nf_declare(declared, q, binder ? jd_addend_end(r, q, nf_level_end(r, q)) : jd_opened(r, q, '(') ? jd_skip(r, q) : q, names);
 }
 
+/* 59k. Il differenziale può terminare un fattore fra parentesi o il
+ * numeratore di una frazione anche dopo altri addendi e frazioni (9j).
+ * La lettera lega pure il denominatore. Un integrale interno ha il
+ * proprio differenziale, che non chiude quello esterno. */
+static int nf_enclosed_differential(const JdReader *r, int from, int limit, int *to) {
+    int inner = 0;
+    for (int p = from; p < limit; p++) {
+        if (jd_word(r, p)->kind == JD_INTEGRATES) { inner++; continue; }
+        int letter = jd_differential(r, p, limit);
+        if (!letter) continue;
+        if (inner) { inner--; p = letter; continue; }
+        if (!jd_kind(r, letter + 1, NF_CLOSE)) continue;
+        int end = letter + 1;
+        while (end < limit && jd_kind(r, end, NF_CLOSE)) {
+            int open = jd_mate(r, end++);
+            if (open > from && jd_word(r, open - 1)->op == JD_FRACTION) end = jd_script(r, end, limit);
+        }
+        *to = end;
+        return letter;
+    }
+    return 0;
+}
+
 /* Le lettere dei differenziali dell'integrale nel token p, che stanno, con il suo corpo, in
  * [*from, *to). Senza indici, *from = p + 1, è una primitiva. */
 static JdLetters nf_integrated(const JdReader *r, int p, int *from, int *to) {
@@ -430077,6 +430112,7 @@ static JdLetters nf_integrated(const JdReader *r, int p, int *from, int *to) {
     for (int k = p + 1; k < q; k = jd_script(r, k + 1, q)) high |= jd_char(r, k, '^');
     *to = q;
     int at = jd_own_differential(r, q, limit), letter = at ? jd_differential(r, at, limit) : jd_upper_differential(r, q, limit, to);
+    if (!letter) letter = nf_enclosed_differential(r, q, limit, to);
     while (letter) {
         nf_name_in(r, letter, &names);
         if (at) *to = letter + 1;
@@ -430120,6 +430156,23 @@ static JdLetters nf_derived(const JdReader *r, int p) {
     return names;
 }
 
+/* 59j-4. Un differenziale lega la sua lettera in tutta l'integranda,
+ * anche quando si trova in un numeratore. Il controllo precede il cambio
+ * dei nomi greci: altrimenti una stessa lettera diventava, nello stesso
+ * integrale, sia variabile sia funzione con significato fisso. */
+static int nf_integral_names(NfReader *s, const JdReader *r, JdLetters by, int from, int to) {
+    for (size_t q = (size_t)from; q < (size_t)to; q = nf_literal_next(s, q)) {
+        size_t k = nf_fixed_name(s, q);
+        if (!k || !jd_has(by, jd_name(r, (int)q))) continue;
+        size_t end = nf_fixed_use(s, q, k);
+        if (!end || end > (size_t)to) continue;
+        nf_problem(s, NF_SHAPE_UNSUPPORTED, s->token[q].at, s->token[end-1].end, (size_t)-1,
+                   "a distinct integration variable", nf_fixed_message(s, k, q, end));
+        return 0;
+    }
+    return 1;
+}
+
 /* Guarda le lettere i, e e \pi di text, e mette undeclared_unit. La forma è valida,
  * oppure dice quale derivata o primitiva è rispetto a un numero, o che manca la memoria.
  * Un testo che non si divide in gruppi lo giudica chi lo legge. */
@@ -430129,7 +430182,9 @@ static NormalShape valued_letters_check(const char *text) {
     int read = nf_lex(&s) && nf_delimiters(&s) && nf_environment(&s), valued = 0, units = 0, loose = 0;
     undeclared_unit = 1;
     if (!read && s.shape.status != NF_SHAPE_RESOURCE) s.shape.status = NF_SHAPE_VALID;
-    for (size_t p = 0; read && p < s.count && !valued; p++) valued = nf_word(&s, p, "pi") || (s.token[p].kind == NF_NAME && strchr("ie", s.token[p].ch));
+    for (size_t p = 0; read && p < s.count && !valued; p++)
+        valued = nf_word(&s, p, "pi") || nf_word(&s, p, "int") || nf_word(&s, p, "iint") || nf_word(&s, p, "iiint") ||
+                 nf_word(&s, p, "oint") || (s.token[p].kind == NF_NAME && strchr("ie", s.token[p].ch));
     JdLetters *declared = valued ? calloc(s.count, sizeof *declared) : NULL;
     if (valued && !declared) {
         work_allocation_failed = 1;
@@ -430142,7 +430197,9 @@ static NormalShape valued_letters_check(const char *text) {
         for (int p = 0; p < r.end; p = (int)nf_literal_next(&s, (size_t)p)) {
             int from = p + 1, to, refused = 0;
             r.scope = declared[p];
-            JdLetters by = jd_word(&r, p)->kind == JD_INTEGRATES ? nf_integrated(&r, p, &from, &to) : nf_derived(&r, p), own = {{0, 0}};
+            int integral = jd_word(&r, p)->kind == JD_INTEGRATES;
+            JdLetters by = integral ? nf_integrated(&r, p, &from, &to) : nf_derived(&r, p), own = {{0, 0}};
+            if (integral && jd_any(by) && !nf_integral_names(&s, &r, by, from, to)) break;
             for (int k = 0; from == p + 1 && k < 3; k++) refused |= jd_has(by, number[k]) && !jd_has(declared[p], number[k]);
             if (refused) {
                 nf_problem(&s, NF_SHAPE_UNSUPPORTED, s.token[p].at, s.token[p].end, (size_t)-1, "a letter that is not a number", VALUED_LETTER);

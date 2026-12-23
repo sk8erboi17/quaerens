@@ -27966,7 +27966,10 @@ static int test_integral_differential(void) {
     static const char outcomes[] =
         "NFPFPFPFFPFPNNNNNNFNNNFFFFNNNF"
         "NPPNPNNNPPNNPNNPNNPNPNPNNNNNPNNNPNPNPNNNNpNPNNNPNNPNNPNN";
-    return test_bound_names_block("integral_differential", outcomes, NULL);
+    test_bound_names_block("integral_differential", outcomes, NULL);
+    /* Un differenziale non sostituisce un addendo; la sua lettera
+     * perde il significato fisso solo nel corpo dell'integrale. */
+    return test_bound_names_block("integral_bound_names", "NNNNNPPPPQQQQPPQPPPNNQQQQQQQQQQQN", NULL);
 }
 
 /* -----------------------------------------------------------------------------

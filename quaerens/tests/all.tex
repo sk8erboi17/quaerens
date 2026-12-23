@@ -27798,6 +27798,49 @@ square of the integral, and only the square written with its parentheses is read
 \item $\displaystyle \forall n \in \mathbb{N}\ (n \ge 1 \implies \int_{0}^{\pi} \sin(n x) \, dx^{2} = \left(\frac{1 - (-1)^{n}}{n}\right)^{2})$
 \end{enumerate}
 
+% FILE: integral_bound_names
+\subsection{The differential and its local variable}
+A differential can end a product or stand in a numerator. It cannot
+replace the missing operand after a binary plus or minus. The letter
+it binds has a single role within the integrand, even in a parenthesized
+product or a later fraction. A bound or an answer can use the same
+spelling independently.
+\begin{enumerate}
+\item $\displaystyle \int_{0}^{1} x + dx = \frac{3}{2}$
+\item $\displaystyle \int_{0}^{1} x - dx = -\frac{1}{2}$
+\item $\displaystyle \int_{0}^{1} x + (dx) = \frac{3}{2}$
+\item $\displaystyle \int_{0}^{1} x - (-dx) = \frac{3}{2}$
+\item $\displaystyle \int (x+dx) = \frac{x^2}{2}+x+c$
+\item $\displaystyle \int_{0}^{1} x + 1 \, dx = \frac{3}{2}$
+\item $\displaystyle \int_{0}^{1} dx = 1$
+\item $\displaystyle \int_{0}^{1} \frac{dx}{2} = \frac{1}{2}$
+\item $\displaystyle \int_{0}^{1} (x+1) dx = \frac{3}{2}$
+\item $\displaystyle \int_{0}^{1} \Phi(0) \, d\Phi = \frac{1}{2}$
+\item $\displaystyle \int_{0}^{1} \Gamma(3) \, d\Gamma = 2$
+\item $\displaystyle \int_{0}^{1} F_{3} \, dF = 2$
+\item $\displaystyle \int_{0}^{1} H_{2} \, dH = \frac{3}{2}$
+\item $\displaystyle \int_{0}^{1} \Phi(0) \, dx = \frac{1}{2}$
+\item $\displaystyle \int_{0}^{1} \Phi \, d\Phi = \frac{1}{2}$
+\item $\displaystyle \int_{0}^{1} \frac{\Phi(0) \, d\Phi}{2} = \frac{1}{4}$
+\item $\displaystyle \int_{0}^{1} \Phi \, d\Phi = \Phi(0)$
+\item $\displaystyle \int_{\Phi(0)}^{1} \Phi \, d\Phi = \frac{3}{8}$
+\item $\displaystyle \int_{0}^{1} x + \frac{dx}{2} = 1$
+\item $\displaystyle \int_{0}^{1} (x+dx) = \frac{3}{2}$
+\item $\displaystyle (\int_{0}^{1} x + dx) = \frac{3}{2}$
+\item $\displaystyle \int_{0}^{1} \Phi(0) \, \mathrm{d}\Phi = \frac{1}{2}$
+\item $\displaystyle \int_{0}^{1} 2\Phi(0) \, d\Phi = 1$
+\item $\displaystyle \int_{0}^{1} \Phi(0) \,(d\Phi) = \frac{1}{2}$
+\item $\displaystyle \int_{0}^{1} (\Phi(0) \, d\Phi) = \frac{1}{2}$
+\item $\displaystyle \int_{0}^{1} \frac{\Phi(0)}{2} \,d\Phi = \frac{1}{4}$
+\item $\displaystyle \int_{0}^{1} \frac{\Phi(0) \,(d\Phi)}{2} = \frac{1}{4}$
+\item $\displaystyle \int_{0}^{1} \Phi(0) \,(1\,d\Phi) = \frac{1}{2}$
+\item $\displaystyle \int_{0}^{1} 2\cdot(\Phi(0)\,d\Phi) = 1$
+\item $\displaystyle \int_{0}^{1} \Phi(0) \frac{d\Phi}{2} = \frac{1}{4}$
+\item $\displaystyle \int_{0}^{1} \Phi(0) + \frac{d\Phi}{2} = 1$
+\item $\displaystyle \int_{0}^{1} \Phi(0) \frac{1}{2}\frac{d\Phi}{2} = \frac{1}{8}$
+\item $\displaystyle \int_{0}^{1} x + \frac{1}{2} + dx = 2$
+\end{enumerate}
+
 % FILE: book_integrals
 \subsection{Integrals with their printed results (69)}
 Every statement below is true. Each says that an antiderivative printed in a textbook is right, $\int f \, dx = F + c$, or that a definite integral has the printed value, $\int_{a}^{b} f \, dx = V$ (corrected in the two exercises where the printed result is wrong, as an independent check found). The engine must prove them all.

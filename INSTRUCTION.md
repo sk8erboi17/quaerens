@@ -2348,6 +2348,13 @@ computes it (`SOLVED`).
 **An integral ends at its differential.** The function to integrate is what
 stands between `\int` and `dx`. The `dx` closes it, or stands in a numerator:
 `\int \frac{dx}{x}`, `\int \frac{x \, dx}{1 + x^{2}}`, `\int x \frac{dx}{x^{3}}`.
+The differential alone can integrate the constant one, as in `\int_0^1 dx`.
+It cannot supply a missing summand. Write `\int_0^1 x+1\,dx` for the
+integral of `x+1`. The spelling `\int_0^1 x+dx` is refused.
+The integration variable has a single role within the integrand.
+For example, `\Phi(0)` may denote a distribution value inside an integral
+with `dx`, but that spelling is ambiguous inside one with `d\Phi`.
+The variable's scope excludes the endpoints and the result.
 A factor, a divisor or a remainder written after the `dx`, or after the fraction
 that carries it, is outside the integral, and a letter there is not the one that the
 integral binds: `\int_{0}^{1} t \, dt \cdot t` is `\frac{t}{2}`, never
