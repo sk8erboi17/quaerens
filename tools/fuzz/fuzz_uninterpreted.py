@@ -1,16 +1,27 @@
-"""Fuzzing differenziale delle mappe senza regola (18p-22 di main.c, e il
-capitolo 23 del verificatore).
+"""Fuzzing differenziale delle mappe senza regola (18p-22, 18p-180, 18p-181
+e 18p-182 di main.c, e i capitoli 23, 80, 81 e 82 del verificatore).
 
 Uso:
     python3 -I fuzz_uninterpreted.py <eseguibile> <seme> <quanti> <cartella di lavoro>
 
 Genera enunciati su mappe dichiarate di cui le ipotesi dicono solo
-qualcosa, di tre famiglie:
+qualcosa, di sei famiglie:
 
   - ground: una o due mappe, ipotesi senza quantificatori (f(c) = v,
     f(c) \\ge v), e una tesi "per ogni x, y" con le mappe applicate a forme
-    di primo grado nelle lettere: g(x) > 0 con x = y + 1, f(x) = f(y), f(0)
-    nel codominio. Interi (Z, N, N_0) o razionali;
+    di primo grado nelle lettere o a un altro valore: g(x) > 0 con x = y + 1,
+    f(x) = f(y), f(f(x) - 1), f(0) nel codominio, sotto \\lnot, \\lor e
+    \\implies. Interi (Z, N, N_0), razionali o reali (tutti o positivi);
+  - witness: come ground, ma la conclusione è "c'è uno z" di un insieme per
+    cui z = f(x - 1), o z > f(x) \\land z \\le 2, o una di queste cose o un
+    confronto tra lettere;
+  - quotient: come ground tra gli interi, con quozienti e resti per 2 o 3 di
+    un valore o dentro un argomento: 2 (f(x - 1) div 2) \\le f(x - 1),
+    f((x - 2) div 2) = f(y);
+  - multiset: i valori che una o due mappe da Z, N o N_0 a Z prendono sui
+    tratti da l a h - 1, con le mappe aggiornate in uno o due punti (uno
+    scambio, o un aggiornamento qualsiasi) e somme di multinsiemi:
+    mset(f[i <- f(j)][j <- f(i)], 0, n) = mset(f, 0, n);
   - recursion: f da N_0 a Z con f(0) = c e f(n) = A f(n - 1) + a n + b per
     n \\ge 1 (o la stessa scritta con f(n + 1)), e la tesi "s = f(i)
     implica s A + ... = f(i + 1)", giusta o spostata di poco;
@@ -20,15 +31,22 @@ qualcosa, di tre famiglie:
 L'oracolo non sceglie istanze e non elimina nulla: calcola.
 
   - ground: prova tutti i valori delle lettere in una finestra piccola e,
-    per ogni punto in cui una mappa è applicata, tutti i valori in una
-    finestra (nel codominio se il punto sta nel dominio, qualsiasi
-    altrimenti: è la lettura di 22a di checker.c, una funzione su tutti i
-    numeri con i valori nel codominio sui punti del dominio). Un'assegnazione
-    in cui le ipotesi valgono e la tesi no è un controesempio vero: le mappe
-    prendono quei valori in quei punti e un valore qualsiasi del codominio
-    altrove. Se nessuna assegnazione soddisfa le sole ipotesi, le ipotesi
-    non descrivono nessuna mappa: i loro punti sono numeri scritti e i loro
-    valori stanno nella finestra, quindi la ricerca è completa.
+    per ogni punto del dominio in cui una mappa è applicata, tutti i valori
+    del codominio in una finestra. Fuori dal dominio una mappa non ha
+    valore, e un confronto con un membro senza valore non vale, \\neq
+    compreso (sezione 5.8 di INSTRUCTION.md; fino al 23 dicembre 2026
+    l'oracolo dava a quei punti un valore qualsiasi, come allora il motore).
+    Un'assegnazione in cui le ipotesi valgono e la tesi no è un
+    controesempio vero: le mappe prendono quei valori in quei punti e un
+    valore qualsiasi del codominio altrove. Se nessuna assegnazione soddisfa
+    le sole ipotesi, le ipotesi non descrivono nessuna mappa: i loro punti
+    sono numeri scritti e i loro valori stanno nella finestra, quindi la
+    ricerca è completa. Per witness e quotient è lo stesso: lo z si cerca
+    tra -8 e 8, un quarto alla volta fuori dagli interi, e i confronti che
+    lo nominano hanno soglie intere o mezze tra -6 e 6: se c'è, sta lì.
+  - multiset: lo stesso, con le lettere tra -2 e 3 e i valori 0, 1 e 2. Un
+    tratto con dei punti deve cominciare nel dominio; se no il
+    multinsieme non ha valore (sezione 5.38 di INSTRUCTION.md).
   - recursion: le ipotesi determinano f su N_0; l'oracolo calcola f(0),
     ..., f(301) con gli interi di Python e prova la tesi per i da 0 a 300.
     Una differenza di polinomi non nulla ha pochi zeri, e i coefficienti
@@ -39,13 +57,18 @@ L'oracolo non sceglie istanze e non elimina nulla: calcola.
     -200 a 200. Se fallisce, quel modello è un controesempio.
 
 BUG: dimostrato un enunciato che l'oracolo smentisce con un modello;
-dimostrato un enunciato ground con ipotesi che nessuna mappa soddisfa;
+dimostrato un enunciato con ipotesi che nessuna mappa soddisfa (nelle prime
+tre famiglie); FALSO un enunciato multiset;
 FALSO con un'ipotesi universale, o con un controesempio che non regge
 (lettera fuori dal suo insieme, punto fuori dal dominio, valore fuori dal
 codominio, ipotesi falsa o tesi vera nel punto); un passo scartato dal
 controllo indipendente.
 NOTE: un enunciato ground falso nella finestra e non smentito, o uno
 dimostrato senza un certificato verificato.
+
+Con un quinto argomento, il nome di un file, scrive lì una riga per
+enunciato con il giudizio dell'oracolo e il verdetto del programma: serve a
+confrontare due versioni del programma sugli stessi enunciati.
 """
 import itertools
 import os
@@ -56,25 +79,29 @@ import sys
 from fractions import Fraction
 
 MR, SEED, COUNT, WORK = sys.argv[1], int(sys.argv[2]), int(sys.argv[3]), sys.argv[4]
+LOG = sys.argv[5] if len(sys.argv) > 5 else None
 rnd = random.Random(SEED)
 
-# Gli insiemi: il nome LaTeX, il genere ("int" o "rat") e l'estremo
-# inferiore, incluso (None se non c'è).
+# Gli insiemi: il nome LaTeX, il genere, l'estremo inferiore (None se non
+# c'è) e se è escluso.
 SETS = {
-    "Z": (r"\mathbb{Z}", "int", None),
-    "N": (r"\mathbb{N}", "int", 1),
-    "N0": (r"\mathbb{N}_{0}", "int", 0),
-    "Q": (r"\mathbb{Q}", "rat", None),
+    "Z": (r"\mathbb{Z}", "int", None, False),
+    "N": (r"\mathbb{N}", "int", 1, False),
+    "N0": (r"\mathbb{N}_{0}", "int", 0, False),
+    "Q": (r"\mathbb{Q}", "rat", None, False),
+    "Q+": (r"\mathbb{Q}^{+}", "rat", 0, True),
+    "R": (r"\mathbb{R}", "real", None, False),
+    "R+": (r"\mathbb{R}^{+}", "real", 0, True),
 }
 RELATIONS = {"=": "=", "ne": r"\neq", "<": "<", "le": r"\le", ">": ">", "ge": r"\ge"}
 
 
 def contains(set_name, v):
     """Ritorna 1 se il numero v sta nell'insieme set_name."""
-    _, kind, low = SETS[set_name]
+    _, kind, low, strict = SETS[set_name]
     if kind == "int" and v.denominator != 1:
         return False
-    return low is None or v >= low
+    return low is None or v > low or (v == low and not strict)
 
 
 def compare(rel, a, b):
@@ -83,32 +110,90 @@ def compare(rel, a, b):
 
 
 # Le espressioni. Un argomento è una forma di primo grado nelle lettere,
-# (coefficienti, costante); un membro di un confronto è una lista di
-# addendi (coefficiente, atomo) più una costante, con l'atomo una lettera
-# ("var", x) o un'applicazione ("app", f, argomento).
+# (coefficienti, costante), dove al posto di una lettera può stare
+# un altro atomo; un membro di un confronto è una lista di addendi
+# (coefficiente, atomo) più una costante, con l'atomo una lettera
+# ("var", x), un'applicazione ("app", f, argomento), una forma tra parentesi
+# ("aff", argomento), o il quoziente o il resto intero di un atomo per un
+# numero positivo, ("div", atomo, m) e ("mod", atomo, m).
+
+class Missing(Exception):
+    """Manca il valore di una mappa in un punto del suo dominio: args è la
+    coppia (mappa, punto)."""
+
+
+class Outside(Exception):
+    """Una mappa è applicata fuori dal suo dominio: non ha valore."""
+
 
 def affine_tex(coef, const):
-    """La forma c_1 x_1 + ... + d in LaTeX: x + 1, 2y - 3, 0."""
+    """La forma c_1 x_1 + ... + d in LaTeX: x + 1, 2y - 3, f(x) - 1, 0."""
     parts = []
-    for letter, c in coef:
+    for term, c in coef:
         if c == 0:
             continue
         size = "" if abs(c) == 1 else str(abs(c))
-        parts.append(("- " if c < 0 else "+ ") + size + letter)
+        parts.append(("- " if c < 0 else "+ ") + size + (term if isinstance(term, str) else atom_tex(term)))
     if const != 0 or not parts:
         parts.append(("- " if const < 0 else "+ ") + str(abs(const)))
     text = " ".join(parts)
     return text[2:] if text.startswith("+ ") else "-" + text[2:]
 
 
-def affine_value(arg, point):
-    """Il valore della forma arg nel punto delle lettere."""
+def affine_value(arg, point, table, maps):
+    """Il valore della forma arg: point dà le lettere, table (dizionario
+    (mappa, punto) -> valore) le mappe dichiarate in maps."""
     coef, const = arg
-    return sum((Fraction(c) * point[l] for l, c in coef), Fraction(const))
+    return sum((Fraction(c) * (point[l] if isinstance(l, str) else atom_value(l, point, table, maps)) for l, c in coef), Fraction(const))
+
+
+def atom_value(atom, point, table, maps):
+    """Il valore di un atomo. Solleva Outside se la mappa è applicata fuori
+    dal dominio, Missing se table non dice quanto vale lì."""
+    if atom[0] == "var":
+        return point[atom[1]]
+    if atom[0] == "aff":
+        return affine_value(atom[1], point, table, maps)
+    if atom[0] in ("div", "mod"):
+        value = atom_value(atom[1], point, table, maps)
+        return Fraction(value // atom[2] if atom[0] == "div" else value % atom[2])
+    at = affine_value(atom[2], point, table, maps)
+    if not contains(maps[atom[1]][0], at):
+        raise Outside(atom[1], at)
+    if (atom[1], at) not in table:
+        raise Missing(atom[1], at)
+    return table[(atom[1], at)]
 
 
 def atom_tex(atom):
-    return atom[1] if atom[0] == "var" else "%s(%s)" % (atom[1], affine_tex(*atom[2]))
+    """L'atomo in LaTeX: x, f(x + 1), (x - 2), (f(x) \\bmod 2)."""
+    if atom[0] == "var":
+        return atom[1]
+    if atom[0] == "aff":
+        return "(%s)" % affine_tex(*atom[1])
+    if atom[0] in ("div", "mod"):
+        return "(%s %s %d)" % (atom_tex(atom[1]), r"\operatorname{div}" if atom[0] == "div" else r"\bmod", atom[2])
+    return "%s(%s)" % (atom[1], affine_tex(*atom[2]))
+
+
+def mset_tex(multiset):
+    """Il multinsieme (mappa, aggiornamenti, l, h) in LaTeX."""
+    name, updates, low, high = multiset
+    changed = "".join(r"[%s \leftarrow %s]" % (affine_tex(*at), affine_tex(*value)) for at, value in updates)
+    return r"\operatorname{mset}(%s%s, %s, %s)" % (name, changed, affine_tex(*low), affine_tex(*high))
+
+
+def mset_values(multiset, point, table, maps):
+    """I valori del multinsieme, in una lista. Solleva Outside se una sua
+    parte non ha valore, o se il tratto ha dei punti e non comincia nel
+    dominio."""
+    name, updates, low, high = multiset
+    changed = {affine_value(at, point, table, maps): affine_value(value, point, table, maps) for at, value in updates}
+    first, last = affine_value(low, point, table, maps), affine_value(high, point, table, maps)
+    if first < last and not contains(maps[name][0], first):
+        raise Outside()
+    points = [Fraction(k) for k in range(int(first), int(last))]
+    return [changed[k] if k in changed else atom_value(("app", name, ([], k)), point, table, maps) for k in points]
 
 
 def side_tex(side):
@@ -130,66 +215,71 @@ def condition_tex(node):
     kind = node[0]
     if kind == "cmp":
         return "%s %s %s" % (side_tex(node[2]), RELATIONS[node[1]], side_tex(node[3]))
+    if kind == "multisets":
+        return "%s %s %s" % (" + ".join(map(mset_tex, node[2])), RELATIONS[node[1]], " + ".join(map(mset_tex, node[3])))
     if kind == "not":
         return r"\lnot (%s)" % condition_tex(node[1])
+    if kind == "exists":
+        return r"\exists %s \in %s\ (%s)" % (node[1], SETS[node[2]][0], condition_tex(node[3]))
     word = {"and": r"\land", "or": r"\lor", "implies": r"\implies"}[kind]
     def wrapped(n):
-        return condition_tex(n) if n[0] in ("cmp", "not") else "(%s)" % condition_tex(n)
+        return condition_tex(n) if n[0] in ("cmp", "multisets", "not", "exists") else "(%s)" % condition_tex(n)
     return "%s %s %s" % (wrapped(node[1]), word, wrapped(node[2]))
 
 
-def applications(node, out):
-    """Mette in out le applicazioni (mappa, argomento) della condizione."""
-    if node[0] == "cmp":
-        for side in node[2:]:
-            for _, atom in side[0]:
-                if atom[0] == "app":
-                    out.append((atom[1], atom[2]))
-    else:
-        for child in node[1:]:
-            applications(child, out)
-
-
-def holds(node, point, table):
-    """Il valore della condizione con le lettere point e le mappe table
-    (dizionario (mappa, punto) -> valore)."""
+def holds(node, point, table, maps, inside=False):
+    """Il valore della condizione con le lettere point e le mappe table. Un
+    confronto con un membro senza valore non vale; con inside, invece,
+    solleva Outside."""
     kind = node[0]
-    if kind == "cmp":
-        values = []
-        for terms, const in node[2:]:
-            total = Fraction(const)
-            for c, atom in terms:
-                total += c * (point[atom[1]] if atom[0] == "var" else table[(atom[1], affine_value(atom[2], point))])
-            values.append(total)
-        return compare(node[1], values[0], values[1])
+    if kind in ("cmp", "multisets"):
+        try:
+            if kind == "cmp":
+                left, right = (sum((c * atom_value(atom, point, table, maps) for c, atom in terms), Fraction(const)) for terms, const in node[2:])
+            else:
+                left, right = (sorted(v for m in side for v in mset_values(m, point, table, maps)) for side in node[2:])
+        except Outside:
+            if inside:
+                raise
+            return False
+        return compare(node[1], left, right)
     if kind == "not":
-        return not holds(node[1], point, table)
-    a, b = holds(node[1], point, table), holds(node[2], point, table)
+        return not holds(node[1], point, table, maps, inside)
+    if kind == "exists":
+        step = 1 if SETS[node[2]][1] == "int" else 4
+        return any(holds(node[3], {**point, node[1]: z}, table, maps, inside)
+                   for z in window(node[2], [Fraction(k, step) for k in range(-8 * step, 8 * step + 1)]))
+    a, b = holds(node[1], point, table, maps, inside), holds(node[2], point, table, maps, inside)
     return {"and": a and b, "or": a or b, "implies": (not a) or b}[kind]
 
 
-# FAMIGLIA ground.
+# FAMIGLIE ground, witness, quotient e multiset.
 
 def window(set_name, kind_values):
     """I valori di prova di un insieme: quelli della finestra che ci stanno."""
     return [v for v in kind_values if contains(set_name, v)]
 
 
-def make_ground():
-    kind = "rat" if rnd.random() < 0.2 else "int"
-    names = ["Q"] if kind == "rat" else ["Z", "Z", "N", "N0"]
+def make_ground(family="ground"):
+    kind = "int" if family == "quotient" else rnd.choice(["int"] * 6 + ["rat", "real"])
+    names = {"int": ["Z", "Z", "N", "N0"], "rat": ["Q", "Q", "Q+"], "real": ["R", "R", "R+"]}[kind]
     maps = {m: (rnd.choice(names), rnd.choice(names)) for m in rnd.sample("fg", rnd.choice([1, 1, 2]))}
     letters = rnd.sample("xy", rnd.choice([1, 2, 2]))
     sets = {l: rnd.choice(names) for l in letters}
 
-    def arg():
+    def arg(nested):
         coef = [(l, rnd.choice([1, 1, 1, 2, -1])) for l in letters if rnd.random() < 0.7]
-        if not coef:
+        if nested:
+            coef = [(app(False), 1)]
+        elif not coef:
             coef = [(rnd.choice(letters), 1)]
         return (coef, rnd.choice([0, 0, 0, 1, -1, 2]))
 
-    def app():
-        return ("app", rnd.choice(sorted(maps)), arg())
+    def app(nested=None):
+        return ("app", rnd.choice(sorted(maps)), arg(rnd.random() < 0.12 if nested is None else nested))
+
+    def shaped(condition):
+        return ("not", condition) if rnd.random() < 0.15 else condition
 
     # Le ipotesi senza quantificatori: valori in punti scritti.
     hypotheses = []
@@ -207,14 +297,40 @@ def make_ground():
     if rnd.random() < 0.4:
         premise.append(("cmp", rnd.choice(["ge", "<"]), ([(1, ("var", rnd.choice(letters)))], 0), ([], rnd.choice([0, 1, 3]))))
     if rnd.random() < 0.6:
-        premise.append(("cmp", rnd.choice(["=", ">", "ge"]), ([(1, app())], 0), ([], rnd.choice([0, 1, 2]))))
+        premise.append(shaped(("cmp", rnd.choice(["=", ">", "ge", "ne"]), ([(1, app())], 0), ([], rnd.choice([0, 1, 2])))))
     shape = rnd.random()
-    if shape < 0.4:
+    if family == "witness":
+        # Un confronto dice quanto vale z, o da che parte sta; un altro lo
+        # stringe, o parla delle lettere.
+        z = [(1, ("var", "z"))]
+        conclusion = ("cmp", rnd.choice(["=", "=", ">", "ge", "le"]), (z, 0), ([(1, app())], rnd.choice([0, 0, 1, -1])))
+        if shape < 0.3:
+            conclusion = ("and", conclusion, ("cmp", rnd.choice(["ge", "le"]), (z, 0), ([], rnd.choice([0, 1, 2]))))
+        elif shape < 0.5:
+            conclusion = ("or", conclusion, ("cmp", rnd.choice(["=", "le"]), ([(1, ("var", rnd.choice(letters)))], 0), ([], rnd.choice([0, 1]))))
+        conclusion = ("exists", "z", rnd.choice(names), conclusion)
+    elif family == "quotient":
+        # m (v div m) accanto a v, un resto accanto a un numero, o un
+        # quoziente dentro un argomento.
+        m, value = rnd.choice([2, 2, 3]), app(False)
+        if shape < 0.35:
+            conclusion = ("cmp", rnd.choice(["le", "ge", "="]), ([(m, ("div", value, m))], rnd.choice([0, 0, m - 1, m])), ([(1, value)], 0))
+        elif shape < 0.6:
+            conclusion = ("cmp", rnd.choice(["le", "<", "ge"]), ([(1, ("mod", value, m))], 0), ([], rnd.randint(0, m)))
+        else:
+            half = ("app", rnd.choice(sorted(maps)), ([(("div", ("aff", arg(False)), m), 1)], rnd.choice([0, 0, 1])))
+            conclusion = ("cmp", rnd.choice(["=", "=", "le"]), ([(1, half)], 0), ([(1, rnd.choice([half, value]))], 0))
+    elif shape < 0.4:
         conclusion = ("cmp", rnd.choice(["=", "=", "le", "ge"]), ([(1, app())], 0), ([(1, app())], 0))
     elif shape < 0.8:
         conclusion = ("cmp", rnd.choice(["=", ">", "ge", "le"]), ([(1, app())], 0), ([], rnd.choice([0, 1, 2, -1])))
     else:
         conclusion = ("cmp", rnd.choice(["ge", ">", "<"]), ([(1, app())], rnd.choice([0, 1])), ([(1, ("var", rnd.choice(letters)))], 0))
+    if family == "ground":
+        conclusion = shaped(conclusion)
+    if family == "ground" and rnd.random() < 0.2:
+        other = ("cmp", rnd.choice(["le", "<", "ge", "ne"]), ([(1, ("var", rnd.choice(letters)))], 0), ([], rnd.choice([0, 1, 2])))
+        conclusion = rnd.choice([("or", conclusion, other), ("and", conclusion, other), ("or", other, conclusion)])
     body = conclusion
     if premise:
         joined = premise[0]
@@ -228,7 +344,48 @@ def make_ground():
     premise_tex = parts[0] if len(parts) == 1 else "(%s)" % r" \land ".join(parts)
     chain = r"\ ".join(r"\forall %s \in %s" % (l, SETS[sets[l]][0]) for l in letters)
     statement = r"$\displaystyle %s \implies %s\ (%s)$" % (premise_tex, chain, condition_tex(body))
-    return statement, ("ground", kind, maps, letters, sets, hypotheses, body)
+    return statement, (family, kind, maps, letters, sets, hypotheses, body)
+
+
+def make_multiset():
+    maps = {m: (rnd.choice(["Z", "N", "N0", "N0"]), "Z") for m in rnd.choice(["f", "f", "fg"])}
+    letters = list(rnd.choice(["n", "in", "ijn", "ijn"]))
+    sets = {l: rnd.choice(["Z", "Z", "N0", "N"]) for l in letters}
+
+    def form():
+        return ([(rnd.choice(letters), 1)], rnd.choice([0, 0, 0, 1, -1]))
+
+    def read(name, at):
+        return ([(("app", name, at), 1)], 0)
+    low, high = rnd.choice([([], 0), ([], 0), ([], 1), form()]), ([("n", 1)], rnd.choice([0, 0, 1]))
+    i, j = (([(l, 1)], 0) for l in ("ij" if "j" in letters else letters[0] * 2))
+
+    def multiset(name):
+        shape = rnd.random()
+        updates = [] if shape < 0.4 else [(i, read(name, j)), (j, read(name, i))] if shape < 0.8 else [(form(), rnd.choice([form(), read(name, form())]))]
+        return (name, updates, low if rnd.random() < 0.9 else form(), high if rnd.random() < 0.9 else form())
+    sides = [[multiset(rnd.choice(sorted(maps))) for _ in range(rnd.choice([1, 1, 1, 2]))]]
+    sides.append([multiset(m[0]) for m in rnd.sample(sides[0], len(sides[0]))])
+    body = ("multisets", rnd.choice(["=", "=", "=", "ne"]), sides[0], sides[1])
+    if rnd.random() < 0.2:
+        body = ("or", body, ("multisets", rnd.choice(["=", "ne"]), sides[1], sides[0]))
+
+    # Le guardie: gli indici nel tratto, il tratto nel dominio.
+    def at_most(a, b, rel="le"):
+        return ("cmp", rel, ([(c, ("var", l)) for l, c in a[0]], a[1]), ([(c, ("var", l)) for l, c in b[0]], b[1]))
+    guards = [at_most(low, i), at_most(i, high, "<"), at_most(low, j), at_most(j, high, "<")] if len(letters) > 1 else []
+    guards = [g for g in guards if rnd.random() < 0.8]
+    if rnd.random() < 0.5:
+        guards.append(at_most(([], 1), low if low[0] else high))
+    if guards:
+        joined = guards[0]
+        for g in guards[1:]:
+            joined = ("and", joined, g)
+        body = ("implies", joined, body)
+    declared = r" \land ".join(r"%s \colon %s \to %s" % (m, SETS[d][0], SETS[c][0]) for m, (d, c) in sorted(maps.items()))
+    chain = r"\ ".join(r"\forall %s \in %s" % (l, SETS[sets[l]][0]) for l in letters)
+    statement = r"$\displaystyle (%s) \implies %s\ (%s)$" % (declared, chain, condition_tex(body))
+    return statement, ("multiset", "mset", maps, letters, sets, [], body)
 
 
 def ground_values(kind):
@@ -238,7 +395,10 @@ def ground_values(kind):
     e 3/2. Le ipotesi confrontano un valore con un intero tra -2 e 2, e
     nella finestra dei valori c'è sempre un numero che le soddisfa se ce
     n'è uno: per questo la ricerca di un modello delle sole ipotesi è
-    completa."""
+    completa. Per i multinsiemi (mset) bastano tre valori, e i tratti
+    hanno al più sei punti."""
+    if kind == "mset":
+        return [Fraction(v) for v in range(-2, 4)], [Fraction(v) for v in range(3)]
     if kind == "int":
         values = [Fraction(v) for v in range(-3, 4)]
         return values, values
@@ -249,32 +409,33 @@ def ground_values(kind):
 def ground_search(case, want_model_only=False, inside=False):
     """Cerca nella finestra un controesempio (o, con want_model_only, un
     modello delle sole ipotesi). Con inside, solo i controesempi con ogni
-    punto applicato nel dominio della sua mappa: quelli che valgono anche
-    per una mappa da A a B letta come nei libri, e che il certificato fails
-    sa scrivere. Ritorna l'assegnazione trovata o None."""
+    punto applicato nel dominio della sua mappa: quelli che il certificato
+    fails sa scrivere. Ritorna l'assegnazione trovata o None."""
     _, kind, maps, letters, sets, hypotheses, body = case
     letter_values, values = ground_values(kind)
-    letter_ranges = [[None]] if want_model_only else [window(sets[l], letter_values) for l in letters]
+
+    def extended(point, table):
+        """Prova table, e dove le manca un valore tutti quelli della
+        finestra: così i punti di f(f(x) - 1) si conoscono quando si
+        conosce f(x)."""
+        try:
+            if not want_model_only and holds(body, point, table, maps, inside):
+                return None
+            return (point, table) if all(holds(h, point, table, maps, inside) for h in hypotheses) else None
+        except Missing as missing:
+            for value in window(maps[missing.args[0]][1], values):
+                found = extended(point, {**table, missing.args: value})
+                if found:
+                    return found
+        except Outside:
+            pass
+        return None
+
+    letter_ranges = [] if want_model_only else [window(sets[l], letter_values) for l in letters]
     for choice in itertools.product(*letter_ranges):
-        point = {} if want_model_only else dict(zip(letters, choice))
-        apps = []
-        for h in hypotheses:
-            applications(h, apps)
-        if not want_model_only:
-            applications(body, apps)
-        points = sorted({(m, affine_value(a, point)) for m, a in apps})
-        if inside and not all(contains(maps[m][0], at) for m, at in points):
-            continue
-        ranges = []
-        for m, at in points:
-            domain, codomain = maps[m]
-            ranges.append(window(codomain, values) if contains(domain, at) else values)
-        for assignment in itertools.product(*ranges):
-            table = dict(zip(points, assignment))
-            if not all(holds(h, point, table) for h in hypotheses):
-                continue
-            if want_model_only or not holds(body, point, table):
-                return point, table
+        found = extended(dict(zip(letters, choice)), {})
+        if found:
+            return found
     return None
 
 
@@ -299,12 +460,12 @@ def check_counterexample(case, text):
         if not contains(domain, at) or not contains(codomain, v):
             return "BUG: the counterexample has %s(%s) = %s outside the domain or the codomain" % (m, at, v)
     try:
-        if not all(holds(h, point, table) for h in hypotheses):
+        if not all(holds(h, point, table, maps) for h in hypotheses):
             return "BUG: a hypothesis fails at the counterexample"
-        if holds(body, point, table):
+        if holds(body, point, table, maps):
             return "BUG: the statement holds at the counterexample"
-    except KeyError as missing:
-        return "BUG: the counterexample has no value for %s" % (missing,)
+    except Missing as missing:
+        return "BUG: the counterexample has no value for %s(%s)" % missing.args
     return None
 
 
@@ -440,7 +601,7 @@ def run(path, count):
 
 
 def main():
-    makers = [make_ground, make_ground, make_recursion, make_contract]
+    makers = [make_ground, make_ground, lambda: make_ground("witness"), lambda: make_ground("quotient"), make_multiset, make_recursion, make_contract]
     cases = [rnd.choice(makers)() for _ in range(COUNT)]
     path = os.path.join(WORK, "uninterpreted_%d.tex" % SEED)
     with open(path, "w", encoding="utf-8") as out:
@@ -449,11 +610,12 @@ def main():
             out.write("\\item %s\n" % statement)
         out.write("\\end{enumerate}\n")
     tally = {}
+    log = open(LOG, "w", encoding="utf-8") if LOG else None
     for number, (text, (statement, case)) in enumerate(zip(run(path, COUNT), cases), 1):
         family = case[0]
         verdict = "P" if text.startswith("PROVED") else "R" if text.startswith("FALSE") else "N"
         problem = None
-        if family == "ground":
+        if family in ("ground", "witness", "quotient", "multiset"):
             refuted = ground_search(case) is not None
             vacuous = ground_search(case, want_model_only=True) is None
             truth = "vacuous" if vacuous else "false" if refuted else "true?"
@@ -462,8 +624,8 @@ def main():
             elif verdict == "P" and vacuous:
                 problem = "BUG: proved from hypotheses that no map satisfies"
             elif verdict == "R":
-                problem = check_counterexample(case, text)
-            elif verdict == "N" and not vacuous and ground_search(case, inside=True) is not None:
+                problem = check_counterexample(case, text) if family != "multiset" else "BUG: FALSE, but the rule of the multisets only proves"
+            elif verdict == "N" and family == "ground" and not vacuous and ground_search(case, inside=True) is not None:
                 problem = "NOTE: false in the window at points of the domains, not refuted (%s)" % text[:120]
         else:
             true = recursion_true(case) if family == "recursion" else contract_true(case)
@@ -477,8 +639,12 @@ def main():
             problem = "NOTE: proved without a checked certificate (%s)" % text[:120]
         key = (family, truth, verdict)
         tally[key] = tally.get(key, 0) + 1
+        if log:
+            log.write("%d\t%s\t%s\t%s\t%s\n" % (number, family, truth, verdict, statement))
         if problem:
             print("%s\n   %d: %s\n   %s" % (problem, number, statement, text[:200]))
+    if log:
+        log.close()
     print("uninterpreted seed %d:" % SEED, ", ".join("%s/%s/%s=%d" % (f, t, v, n) for (f, t, v), n in sorted(tally.items())))
 
 
