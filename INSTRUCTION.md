@@ -22015,8 +22015,10 @@ class   := \mathbf{class}\ \operatorname{Name}(parameters) [\mathbf{extends}\ \o
 system  := \mathbf{system}\ sections; question
 section := \mathbf{ports}\ p, n \colon \operatorname{Pin}
          | \mathbf{variables}\ v \colon \mathrm{V}, i \colon \mathrm{A}
+         | \mathbf{variables}\ \mathbf{input}\ u \colon \mathrm{K}, \mathbf{output}\ y \colon \mathrm{W}   (signals)
          | \mathbf{laws}\ v = R i, ...            (each law may carry \cite{...})
          | \mathbf{requires}\ R > 0, ...           (conditions on the parameters)
+         | \mathbf{valid}\ f \ge 0, ...             (where the laws describe the device; each may carry \cite{...})
          | \operatorname{Resistor}\ r_1(R = 2\,\mathrm{\Omega}), r_2(R = R_2)
          | \mathbf{connect}\ r_1.n, r_2.p, ...
          | \mathbf{parameters}\ R_2 \colon \mathrm{\Omega}, ...   (system only: letters)
@@ -22041,12 +22043,28 @@ question := \mathbf{find}\ c.v(t), c.v(6\,\mathrm{s}), c.v(\infty), r.i
 - Expressions use numbers with units, names, `+`, `-`, products,
   `\frac`, integer powers, `\sqrt`, `e^{...}`, `\sin`, `\cos`, `\pi`,
   `\dot{x}`, `\ddot{x}` and `t`. Every sum is checked for dimensions.
+  The sine and cosine of a known angle (a multiple of `\pi/6` or of
+  `\pi/4`) plus a multiple of `t` are expanded with the addition formulas:
+  `\cos(\frac{\pi}{6} + \omega t)` has a closed form, `\cos(\frac{\pi}{12})`
+  has not. A function of a constant or of `t` alone whose value these
+  forms do not write (`\sin 1`, `\cos(t^{2})`, `\sqrt{t}`) is refused with
+  that reason; a function of a quantity of the model makes its law
+  nonlinear.
+- An input or an output is a signal: it carries a value and no power. It
+  is declared in the body of a class, never in a fragment or in the system.
+  `\mathbf{connect}` joins signals of the same dimension, never a signal and
+  a port. In each connected set exactly one member gives the value, an
+  output of a component or an input of the class itself; every other member
+  receives it, and every input of a component must be connected. A set
+  gives one equality for each member that receives (Fritzson 5.7.3).
 - A parameter declared `V(t)` may be a function of time:
   `s(V = 12\,\mathrm{V} \sin(\omega t))`. A parameter of the system is a
   letter; `\mathbf{requires}` states what is assumed about it.
 - In a question, `c.v(t)` is the quantity as a function of time,
   `c.v(6\,\mathrm{s})` its value at an instant, `c.v(\infty)` its limit, and
-  a bare `c.v` means `c.v(t)`.
+  a bare `c.v` means `c.v(t)`. A quantity read at the instant `0` asks for
+  no motion: the initial values and the equations give it, also when the
+  modes of the system cannot be written.
 - A flow is positive when it goes into the component. A force is the
   force applied to the component. A source that delivers 2 A has
   `i = -2\,\mathrm{A}`.
@@ -22072,6 +22090,7 @@ its own classes in the same notation, and may extend these.
 | `Link` | | `a, b` Flange | |
 | `Spring` | `k, l_0 = 0` | Flange | |
 | `Rod` | `l, k` | Flange | `elasticity`: `elastic`; `rigid` approximates it |
+| `Cord` | `l` | `a, b` Flange | valid where it pulls, `f \ge 0` |
 | `Damper` | `c` | Flange | `heating` (optional): `friction`, with a HeatPort `h` |
 | `Force` | `F(t)` | `p` Flange | |
 | `FixedShaft` | `\theta_0(t) = 0` | `p` Shaft | |
@@ -22089,6 +22108,16 @@ its own classes in the same notation, and may extend these.
 | `FlowSource` | `R_V(t)` | `a` FluidPort | |
 | `Machine` | `k` | Pin and `b` Shaft | |
 | `Piston` | `A` | `a` FluidPort, `b` Flange | |
+| `VoltageSensor`, `CurrentSensor` | | `p, n` Pin; output `v`, `i` | |
+| `SignalVoltage`, `SignalCurrent` | | `p, n` Pin; input `v`, `i` | |
+| `PositionSensor`, `SpeedSensor` | | `p` Flange; output `s`, `v` | |
+| `SignalForce` | | `p` Flange; input `F` | |
+| `AngleSensor`, `AngularSpeedSensor` | | `p` Shaft; output `\theta`, `\omega` | |
+| `SignalTorque` | | `p` Shaft; input `M` | |
+| `TemperatureSensor` | | `p` HeatPort; output `T` | |
+| `PrescribedHeatFlow` | | `p` HeatPort; input `P` | |
+| `LevelSensor` | `\rho, g` | `a` FluidPort; output `h` | |
+| `Valve` | | `a, b` FluidPort; input `q` | |
 
 The port classes are `Pin(v, i)`, `Flange(s, f)`, `Shaft(\theta, \tau)`,
 `HeatPort(T, Q)` and `FluidPort(p, q)`, the second variable being the flow.
@@ -22107,17 +22136,78 @@ accurate law was not used for lack of a value, so a forgotten `g` is seen.
 
 The engine then looks for a **simpler model with the same answer**,
 one step at a time: a fragment replaced by one that approximates it, or an
-optional phenomenon left out. The verdict names the simplifications and,
-apart, the phenomena whose laws the answer does not use. It never says
-"simplest": two simplifications together can give the same answer when
-neither alone does. A simpler model starts where the reference starts if
+optional phenomenon left out. The verdict names the simpler model in one
+sentence, every changed phenomenon with its fragment; one that was
+simplified because the answer does not use its laws says so in brackets.
+It never says "simplest": two simplifications together can give the same
+answer when neither alone does. A simpler model starts where the
+reference starts if
 that point satisfies its equations; otherwise it keeps only the initial
 conditions that do not depend on the replaced laws, and is not tried when
 they do not fix its start. For each simplification that was tried and
-rejected the verdict says what would change.
+rejected the verdict says what would change ("rejected simplifications of
+this model"): each was tried on the model found, with its other changes
+kept.
 
 `\mathbf{model}` imposes a fragment, or `\mathbf{none}` for an optional
 phenomenon. The answer is then conditional on that choice.
+
+**Limits without the motion.** A limit at infinity does not need the motion
+in closed form. When every question reads its quantities at `\infty` and the
+closed form cannot be found (its modes are the roots of a factor of degree
+three or more, or its form depends on a sign that the hypotheses do not
+decide), the engine looks for the limit directly. The derivatives of the
+states that the questions need must be affine in those states, with
+constant coefficients. The engine then finds the combinations of states
+that never change (a charge, a volume of liquid), the rest point where
+every derivative vanishes and every such combination keeps its value at
+`t = 0`, and a quadratic function of the distance from the rest point that
+decreases along every motion (a Lyapunov function; the stored energy when
+it serves). Every motion then tends to the rest point, and each asked
+quantity has its value there. The transient is not given.
+
+```latex
+\begin{enumerate}
+\item $\displaystyle \mathbf{system}\ \mathbf{parameters}\ V \colon \mathrm{V}, R \colon \mathrm{\Omega}, C \colon \mathrm{F};\ \mathbf{requires}\ R > 0, C > 0;\ \operatorname{VoltageSource}\ s(V = V);\ \operatorname{Resistor}\ r_1(R = R), r_2(R = R), r_3(R = R);\ \operatorname{Capacitor}\ c_1(C = C), c_2(C = C), c_3(C = C);\ \mathbf{connect}\ s.p, r_1.p;\ \mathbf{connect}\ r_1.n, c_1.p, r_2.p;\ \mathbf{connect}\ r_2.n, c_2.p, r_3.p;\ \mathbf{connect}\ r_3.n, c_3.p;\ \mathbf{connect}\ s.n, c_1.n, c_2.n, c_3.n;\ \mathbf{initially}\ c_1.v = 0, c_2.v = 0, c_3.v = 0;\ \mathbf{find}\ c_3.v(\infty)$
+\end{enumerate}
+```
+
+The modes of three equal RC sections are the roots of `x^3 + 5x^2 + 6x + 1`,
+which has no root written with square roots; the answer is
+`c_3.v(\infty) = V`. Four bodies in a row, tanks in a row with letters for
+their areas, and a damped oscillator whose damping is not compared with
+`2\sqrt{k m}` get their final values in the same way. The closed form is
+always tried first. The steady value is not tried when a question reads a
+quantity at an instant or as a function of `t`, or when the model has a
+`\mathbf{valid}` condition, which reads its quantities at every instant.
+
+### Validity
+
+A `\mathbf{valid}` condition says where the laws of a class describe the
+device: a cord pulls and never pushes (`f \ge 0`), a fuse carries less than
+its rated current. The conditions of the class bodies and of the chosen
+fragments must hold along the solution at every instant the answer depends
+on, the **horizon**: `t \ge 0` when a question asks a function of `t` or a
+limit, otherwise `0 \le t \le H` with `H` the last instant asked. A
+condition is an inequality; `=` and `\ne` are refused.
+
+The engine writes each condition as a sum of terms `c t^n e^{a t}`, times
+`\cos(w t)` or `\sin(w t)`, and keeps the constant term. A term with
+`w = 0` and `c` not negative is dropped, since it is never negative. Every
+other term is bounded below on the horizon by `-|c| B`, with `B = 1` when
+`n = 0` and `a \le 0`, `B = H^n` on a finite horizon, and
+`B = (n / (2|a|))^n` for `a < 0` on an infinite one. The condition is shown
+when the constant minus these bounds is not negative (positive, for a
+strict condition). This rule is sufficient, not necessary: when it fails the
+verdict is `NOT PROVED`, with the reason.
+
+- `the model is not valid: f \ge 0 (c) fails at t = 0`;
+- `the model is not valid: f \ge 0 (c) fails when t is large`;
+- `the conditions do not show that f \ge 0 (c) holds for t \ge 0`;
+- `the validity condition f = 0 (c) is not an inequality`.
+
+A solved item notes `validity shown for t \ge 0: f \ge 0 (c)`. A simpler
+model whose conditions are not shown is a rejected simplification.
 
 ### Verdicts
 
@@ -22126,38 +22216,93 @@ phenomenon. The answer is then conditional on that choice.
 - `NOT PROVED`, with the reason: equations that contradict each other
   (they are listed), a quantity the model does not determine, a missing or
   contradictory initial value, a sign that the hypotheses do not decide
-  (for example whether `c^2 - 4 k m` is positive), a quantity without a
+  (for example whether `c^2 - 4 k m` is positive; a polynomial in positive
+  letters is positive when, multiplied by a power of one plus the sum of
+  its letters and minus positive multiples of squares, it has no negative
+  coefficient), a validity condition that is not shown, a quantity without a
   limit, modes that are the roots of a factor of degree three or more of
   the characteristic polynomial, two most accurate fragments of which
   neither approximates the other (choose one with `\mathbf{model}`), or a
   limit of size or work.
+  When the steady value was tried too, its reason follows the reason of
+  the closed form after `; the steady state: `: a combination of states
+  that changes at a constant rate (an insulated body heated by a constant
+  power: `b.T changes at the constant rate \frac{1}{10}\,\mathrm{K/s}, so it
+  has no limit`), rest points that the balance and the conserved
+  quantities do not fix, a motion that does not settle (no quadratic
+  Lyapunov function exists, or the one found is not positive definite), a
+  sign that the hypotheses do not decide, a derivative that depends on
+  time, or more than 12 states that settle together. These reasons
+  describe the model. They do not say that the limit does not exist: an
+  undamped oscillator that starts at its rest point stays there.
 - `UNSUPPORTED`: an error of the description, such as an undeclared name or
   class, ports of different classes connected, a port named twice in one
   connection, incompatible dimensions or a unit written with a plain space.
 
 ### Certificate and checker
 
-Each solved system has a `physical-system` certificate (version 1). It
-contains the item, the answer and, for the reference model and for the
-simpler one, the fragments, the states, the derivation of every other
-quantity as a combination of the equations, the initial values and the
-closed forms. `checker.c` reads the item with its own reader and its own
+Each solved system has a `physical-system` certificate. It contains the
+item, the answer and, for the reference model and for the simpler one, the
+fragments, the states, the derivation of every other quantity as a
+combination of the equations, the initial values and the closed forms.
+Version 2 adds the polynomials proved positive with the squares that show
+it, the horizon of the validity conditions and the limits described below;
+a certificate that needs none of them stays version 1. `checker.c` reads
+the item with its own reader and its own
 copy of the catalogue, finds the reference model by itself, builds the
 equations and checks every step by exact arithmetic. An accepted
 certificate proves: for every choice of the parameters that satisfies the
 hypotheses, the reference model has a smooth solution on `[0, \infty)`, in
-every solution each asked quantity has the value of the answer, and the
+every solution each asked quantity has the value of the answer, along it
+every validity condition of the model holds on the horizon, and the
 simpler model is simpler and gives the same values. It does not prove that
-the model describes an experiment, and it does not check `\mathbf{valid}`
-conditions or that the hypotheses can hold together. Items with
-`\mathbf{within}`, `\mathbf{prove}`, `\mathbf{valid}`, `\tan`, `\ln`, or a
-divisor that contains a quantity of the model are outside version 1, and
-the checker answers that it cannot check them.
+the model describes an experiment, or that the hypotheses can hold
+together. Items with `\mathbf{within}`, `\mathbf{prove}`, `\tan`, `\ln`, or
+a divisor that contains a quantity of the model are outside the
+certificate, and the checker answers that it cannot check them.
+
+A certificate whose model blocks give limits without closed forms has, after
+the `solution` lines of a block, `steady` lines (the limit of a state),
+`conserved` lines (a combination of states that never changes, named by a
+state whose coefficient is 1 and which no other combination contains) and
+`lyapunov` lines (the entries of a symmetric matrix `P`). The checker takes
+the derivatives of the states with a `steady` line from the derivation, and
+checks that they are affine in those states with constant coefficients,
+that every conserved combination has derivative zero and the same value at
+the limits and at `t = 0`, and that every derivative vanishes at the
+limits. For the states that move (those that no conserved combination
+names) it computes the matrix `A` of their derivatives, with the conserved
+combinations giving the other states, then `Q = -(A^{T} P + P A)`, and
+checks that `P` and `Q` are positive definite: the pivots of an elimination
+without row exchanges are positive. Such a certificate proves: for every
+choice of the parameters that satisfies the hypotheses, in every solution
+of the reference model on `[0, \infty)`, each asked quantity tends to the
+value of the answer, exponentially fast. It says nothing about the
+transient.
 
 ```sh
 ./mathresearcher --physics --certificates systems.cert systems.tex
 ./checker systems.cert
 ```
+
+### The document with the steps
+
+`./mathresearcher --physics --proofs systems.pdf systems.tex` also writes
+`systems.tex` and, when LaTeX is installed, `systems.pdf`. For each item it
+shows the components with their values, the initial data `D_1, D_2, ...`,
+the question and its horizon; the reference model, with the more accurate
+fragments it could not use and why; the numbered equations, each with its
+origin (a law with its page, the equality of potentials or the sum of
+flows of Fritzson 5.5.1, a signal of 5.7.3) and a mark on those the answer
+depends on; the derivation of each quantity as a combination of numbered
+equations, in the order of the certificate; the blocks of states, their
+initial values from the data and their solutions; the answer; the simpler
+model and the rejected simplifications; and the guarantee. The guarantee
+is level 3 of 6 when the certificate is accepted (a symbolic proof: the
+answer holds for every value of the letters that satisfies the
+conditions), level 1 when the item is only well formed, and none when it
+is not. The document explains the steps: what it proves is what the
+certificate proves.
 
 Run `physics/test_physical_systems` and
 `checker/test_physical_system_certificates` for the engine and the
