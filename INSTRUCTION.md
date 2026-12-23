@@ -157,7 +157,7 @@ mode. The ordinary stream check still verifies their documented theorem.
 
   | Option | What it controls | Default |
   |---|---|---|
-  | `--memory-budget BYTES` | byte allowance for the term arena and for each algebra workspace (Math and CS) | 256 MiB arena and 128 MiB algebra workspace |
+  | `--memory-budget BYTES` | byte allowance for the term arena and for each algebra workspace (Math and CS); a statement that needs more is `NOT PROVED` with `working memory exhausted` | 256 MiB arena and 128 MiB algebra workspace |
   | `--checker-work N` | independent verification work passed to the certificate checker (Math and CS) | derived from the model-step allowance |
   | `--search-work N` | shared cooperative work allowance for each statement, including nested method search | legacy per-method defaults unless supplied |
   | `--model-work N` | work of the finite-model search (SAT) | 20,000,000 operations |

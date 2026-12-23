@@ -208,6 +208,7 @@
  *       7.36 test_notation_hints
  *       7.37s test_extended_exact_rationals
  *       7.37r test_resource_verdicts
+ *       7.37m test_memory_budget
  *       7.38 test_judgement_steps
  *       7.38a test_judgement_differences
  *       7.38b test_judgement_refusals
@@ -16204,6 +16205,113 @@ static int test_resource_verdicts(void) {
     check(!engine_budget_options(3, invalid), "an overflowing work allowance is rejected");
     return failures ? 1 : 0;
 }
+
+/* -----------------------------------------------------------------------------
+ * 7.37m test_memory_budget
+ * -----------------------------------------------------------------------------
+ *
+ * La memoria di lavoro che finisce (2b, 2c e 59g-2 di main.c). Un'affermazione
+ * falsa, decisa con poca memoria, resta FALSA o è NON DIMOSTRATA per la memoria:
+ * mai DIMOSTRATA, e mai un segnale che ferma il programma.
+ *
+ * Perché. Un lettore a cui era negato un blocco continuava con un nodo di
+ * riserva, lo stesso per tutto l'albero. Con 3000 byte le ipotesi del primo
+ * enunciato del blocco diventavano copie della tesi, e il verdetto era
+ * DIMOSTRATO con un certificato accettato; altrove un nodo era figlio di sé
+ * stesso, e chi lo visitava finiva la pila.
+ *
+ *   1. Le voci di memory_budget_false, una per ogni lettore, con quote che
+ *      partono da 512 byte oltre quelli del vocabolario e crescono di due
+ *      quinti alla volta, fino a tre di seguito che bastano.
+ *   2. Gli altri due ingressi, che non passano da prove_item(): una quantità
+ *      fisica e un punto (--at).
+ *   3. Un tentativo (2c): ciò che resta quando la memoria basta, e quando no.
+ */
+
+/* Le quote di seguito che devono bastare prima di smettere, e la più grande. */
+#define MEMORY_ENOUGH 3
+#define MEMORY_MOST ((size_t)8 << 20)
+
+static int test_memory_budget(void) {
+    char what[160];
+    engine_init();
+    size_t start = arena_used;
+
+    /* 1. Ogni voce con la quota ordinaria, poi con quelle piccole. */
+    char *text = read_domain_file("tests/engine/memory_budget_false.tex");
+    check(text != NULL, "the block memory_budget_false can be read");
+    const char *position = text ? text : "", *item, *end;
+    int n = 0;
+    while (next_item(&position, &item, &end)) {
+        n++;
+        Verdict v = prove_item(item, end);
+        snprintf(what, sizeof what, "item %d is FALSE with the ordinary allowance", n);
+        check(v.outcome == REFUTED, what);
+        int enough = 0, honest = 1;
+        for (size_t room = 512; enough < MEMORY_ENOUGH && room < MEMORY_MOST; room += 2 * room / 5) {
+            arena_limit = start + room;
+            v = prove_item(item, end);
+            arena_limit = DEFAULT_ARENA_BYTES;
+            enough = v.outcome == REFUTED ? enough + 1 : 0;
+            if (v.outcome == REFUTED || (v.outcome == NOT_PROVED && v.reason == OUT_OF_MEMORY && !v.certificate)) continue;
+            honest = 0;
+            printf("  item %d with %zu bytes: outcome %d, %s\n", n, room, (int)v.outcome, v.reason ? v.reason : "no reason");
+        }
+        snprintf(what, sizeof what, "item %d is FALSE or lacks memory with every allowance, and is FALSE again when it is enough", n);
+        check(honest && enough == MEMORY_ENOUGH, what);
+    }
+    free(text);
+    check(n == 17, "the block memory_budget_false has one item for each reader");
+
+    /* 2. phy_run() ritorna 1 solo per DIMOSTRATO o RISOLTO. */
+    FILE *stream = tmpfile();
+    check(stream != NULL, "a temporary file for the physical quantity can be opened");
+    AtPoint point;
+    const char *square = "$\\displaystyle \\forall x \\in \\mathbb{R}\\ (x^{2} \\le x)$", *why = NULL;
+    check(!at_read("x = 2", &point), "the point x = 2 is read");
+    int physics = 1, points = 1;
+    for (size_t room = 512; stream && room < MEMORY_MOST; room += 2 * room / 5) {
+        arena_limit = start + room;
+        physics &= !phy_run("\\mathrm{km} = 100\\,\\mathrm{m}", 0, stream, NULL);
+        AtAnswer answer = at_decide_item(square, square + strlen(square), &point, &why);
+        points &= answer == AT_FALSE || (answer == AT_UNDECIDED && why == OUT_OF_MEMORY);
+        arena_limit = DEFAULT_ARENA_BYTES;
+    }
+    if (stream) fclose(stream);
+    check(physics, "a false equality of physical quantities is not proved with any allowance");
+    check(points, "a statement false at a point is false there or undecided for the memory with every allowance");
+
+    /* 3. I tentativi. Un vettore oltre la quota non c'è, un nodo è vero e
+     * diverso dagli altri. */
+    failure = NULL;
+    work_allocation_failed = 0;
+    size_t before = arena_used;
+    ArenaTrial trial = arena_try();
+    check(arena_alloc(64) && arena_kept(trial) && arena_used > before && !work_allocation_failed,
+          "a trial with enough memory keeps its blocks");
+    before = arena_used;
+    arena_limit = arena_used + 32;
+    trial = arena_try();
+    check(!arena_alloc(64) && failure == OUT_OF_MEMORY && work_allocation_failed && arena_used == before,
+          "a block beyond the allowance is refused, and the refusal is noted");
+    failure = NULL;
+    void *first = arena_node(64), *second = arena_node(64);
+    check(first && second && first != second && failure == OUT_OF_MEMORY && !arena_alloc(16),
+          "two nodes beyond the allowance are two nodes, and the refusal is noted again");
+    check(!arena_kept(trial) && arena_used == before && !failure && !work_allocation_failed,
+          "a trial that was refused memory gives its blocks back and leaves no failure");
+    work_allocation_failed = 1;
+    trial = arena_try();
+    check(!work_allocation_failed && arena_kept(trial) && work_allocation_failed,
+          "a refusal noted before a trial is still noted after it");
+    arena_limit = DEFAULT_ARENA_BYTES;
+    Verdict v = prove("\\forall x \\in \\mathbb{R}\\ (x^{2} + 1 > 0)", 'n', 0, 0);
+    check(v.outcome == PROVED && v.certificate && checker_answer(v.certificate) == CK_ACCEPTED,
+          "the next statement is proved from a clean state, with an accepted certificate");
+    return failures ? 1 : 0;
+}
+#undef MEMORY_ENOUGH
+#undef MEMORY_MOST
 
 /* -----------------------------------------------------------------------------
  * 7.38-7.38d test_judgement_steps, _differences, _refusals, _forms, _memory
@@ -300636,6 +300744,7 @@ static const Test tests[] = {
     {"engine/test_extended_exact_rationals", WITH_ENGINE, IN_ENGINE(test_extended_exact_rationals)},
     {"checker/test_wide_comparison_certificates", CHECKER_ONLY, IN_CHECKER(test_wide_comparison_certificates)},
     {"engine/test_resource_verdicts", WITH_ENGINE, IN_ENGINE(test_resource_verdicts)},
+    {"engine/test_memory_budget", WITH_ENGINE, IN_ENGINE(test_memory_budget)},
     {"engine/test_judgement_steps", WITH_ENGINE, IN_ENGINE(test_judgement_steps)},
     {"engine/test_judgement_differences", WITH_ENGINE, IN_ENGINE(test_judgement_differences)},
     {"engine/test_judgement_refusals", WITH_ENGINE, IN_ENGINE(test_judgement_refusals)},

@@ -20,7 +20,7 @@ Configuration `B` retains its older two-round depth-first search only when no co
 
 The standalone checker has its own verification resources and does not inherit the producer's allowance. Its existing optional `--model-steps N` argument supplies the `ck_check` budget: it controls model re-evaluation and is also consumed by the new certificate handlers that charge verification work, including complete polynomial cells. It is separate from the producer's common `--search-work` option.
 
-Both Math and CS accept `--memory-budget BYTES` and `--checker-work N`. The byte allowance applies to the term arena and individually to each producer algebra workspace. Other storage, including the independent checker, has its own bounds. The process can therefore use more memory than the configured byte count. The standalone checker accepts `--checker-work N` as an alias for its existing `--model-steps N`.
+Both Math and CS accept `--memory-budget BYTES` and `--checker-work N`. The byte allowance applies to the term arena and individually to each producer algebra workspace. An answer found while memory was refused is not an answer: the statement is `NOT PROVED` with the reason `working memory exhausted`, unless the search that was refused memory is abandoned with everything it built and another method decides. To stop in order, a reader or a method can take up to 8 MiB more for the nodes of its trees after the first refusal. Other storage, including the independent checker, has its own bounds. The process can therefore use more memory than the configured byte count. The standalone checker accepts `--checker-work N` as an alias for its existing `--model-steps N`.
 
 ## Removed operation cutoffs in the affected paths
 

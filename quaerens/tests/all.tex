@@ -15069,6 +15069,34 @@ One statement for each of five of the seven resources of the engine (chapter 2a 
 \item $\displaystyle x^{2} + 1 > 0$
 \end{enumerate}
 
+% FILE: memory_budget_false
+\subsection{False statements decided with little working memory (17)}
+False statements that the test decides with a small memory allowance, from 512 bytes upwards. Each of them reaches one more reader of \texttt{main.c}, in this order: plane geometry (the first two), arithmetic terms, sets, congruences, inequalities, abstract structures, determinants with irrational entries, indices, permutations, finite rings, powers in a group, matrices of any order, random variables, limits, tensors in coordinates, series.
+
+\paragraph{Purpose.} The end of the working memory (chapters 2b, 2c and 59g-2 of \texttt{main.c}). A reader that was refused a block went on with one spare node shared by the whole tree. With an allowance between 3000 and 4750 bytes the hypotheses of the first statement became copies of its conclusion, and the program printed PROVED with an accepted certificate; the second statement was PROVED too with some allowances below 3000 bytes. In seven of the others a node became its own child, and the program ended with a signal.
+
+\paragraph{Expected result.} The lines \texttt{PASS} of \texttt{test\_memory\_budget}: with every allowance each item is FALSE, or NOT PROVED because the working memory is exhausted; with the ordinary allowance it is FALSE.
+
+\begin{enumerate}
+\item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ ((\operatorname{convex}(ABCD) \land AB \perp BD \land CD \perp BD \land |AB| = |CD|) \implies BC \perp BD)$
+\item $\displaystyle \forall A, B, C, D, E \in \mathbb{E}^{2}\ ((\triangle ABC \land E = \frac{A + C}{2} \land E = \frac{B + D}{2}) \implies AB \perp CD)$
+\item $\displaystyle 0.\overline{3} = 0.3$
+\item $\displaystyle \forall X, Y \subseteq S\ \exists Z \subseteq S\ (X \cup Z = Y)$
+\item $\displaystyle \forall n \in \mathbb{Z}\ (\gcd(n, n + 2) = 1)$
+\item $\displaystyle \forall t \in \mathbb{R}\ (t^{2} + 2 t + 2 \ge 2)$
+\item $\displaystyle (\perp \colon S \times S \to S \land e \in S \land \forall x \in S\ (e \perp x = x)) \implies \forall x \in S\ (x \perp e = x)$
+\item $\displaystyle \det \begin{pmatrix} \sqrt{2} & \pi \\ 1 & \sqrt{2} \end{pmatrix} = 2 + \pi$
+\item $\displaystyle \varepsilon_{ijk} T_{jk} = 0$
+\item $\displaystyle (1\,2)(2\,3) = (1\,2\,3)$
+\item $\displaystyle A = \mathbb{Z}_{3} \times \mathbb{Z}_{5} \implies \forall I \trianglelefteq A\ (I = \{0\} \times \{0\} \lor I = \mathbb{Z}_{3} \times \{0\} \lor I = A) \land \{0\} \times \{0\} \trianglelefteq A \land \mathbb{Z}_{3} \times \{0\} \trianglelefteq A \land A \trianglelefteq A$
+\item $\displaystyle (\ast \colon G \times G \to G \land \forall x, y, z \in G\ ((x \ast y) \ast z = x \ast (y \ast z)) \land e \in G \land \forall x \in G\ (e \ast x = x \land x \ast e = x) \land \forall x \in G\ \exists y \in G\ (x \ast y = e \land y \ast x = e)) \implies \forall m, n \in \mathbb{Z}\ \forall x \in G\ ((x^{m})^{n} = x^{m + n})$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall A, B \in \mathbb{R}^{n \times n}\ (A^{3} = I \land A B A = B \land B^{2} = I \implies A = I)$
+\item $\displaystyle \forall X, Y \colon \Omega \to \{-1, 0, 1\}\ (\operatorname{Cov}(X, Y) = 0 \implies X \perp Y)$
+\item $\displaystyle \lim_{n \to +\infty} \frac{n (n - 2)}{n (n - 1)} = 2$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (ds^{2} = dx^{2} + (x^{2} + 1) dy^{2} \implies R_{ijkl} = 0)$
+\item $\displaystyle \sum_{n = 0}^{\infty} \frac{1}{2^{n}} = 1$
+\end{enumerate}
+
 % FILE: judgement_same
 \subsection{Pairs of texts that are one statement by the steps C1--C5}
 The items go in pairs. The two texts of a pair say the same thing, and chapter 640 of \texttt{main.c} reads them as the same judgement: the letters with their domains, a set of hypotheses, and the conclusion. The steps are: C1, a domain is a hypothesis, and the hypotheses are a set; C2, the rational bounds of a letter are one interval; C3, the sides of a comparison may be exchanged, and $a - b = 0$ is $a = b$; C4, factors that are certainly numbers may be exchanged; C5, a piece that is not understood equals only the same tokens. \texttt{test\_judgement\_steps} knows which steps each pair needs. The statements need not be true.

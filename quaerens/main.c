@@ -735,6 +735,8 @@
  *   PARTE: LE FONDAMENTA COMUNI
  *    2. Errori e memoria
  *       2a. I limiti di risorse: sette nomi e un'etichetta
+ *       2b. L'arena piena: la riserva, e l'enunciato perso
+ *       2c. Un tentativo che può finire la memoria
  *    3. Numeri esatti: razionali e razionali complessi
  *
  *   QUAERENS MATH, IL MOTORE DELLA MATEMATICA (con il capitolo 1)
@@ -3717,6 +3719,8 @@ static unsigned long long telescoping_work_limit = 4000000000ULL;
  *
  *   2. Errori e memoria
  *       2a. I limiti di risorse
+ *       2b. L'arena piena
+ *       2c. Un tentativo che può finire la memoria
  *   3. Numeri esatti: razionali e razionali complessi
  *       3a. Gli interi di lavoro
  *       3b. La memoria dei numeri grandi
@@ -3759,25 +3763,13 @@ static size_t table_limit = (size_t)128 << 20;
 
 /* Motivo del primo errore del conto in corso, in italiano; NULL se va bene. */
 static const char *failure;
-/* Una crescita fallita delle strutture dinamiche non puo essere cancellata
- * da un tentativo euristico: il punto d'ingresso scarta comunque l'esito. */
+/* 1 se lavorando all'enunciato in corso è stata negata della memoria,
+ * all'arena o a malloc. Un tentativo euristico che cancella failure per
+ * provarne un altro non lo può cancellare, e il punto d'ingresso scarta
+ * comunque l'esito: una risposta trovata mentre mancava la memoria non è una
+ * risposta (2b). Lo dimentica solo un tentativo che butta via tutto ciò che
+ * ha costruito da allora, la risposta per prima (arena_try(), 2c). */
 static int work_allocation_failed;
-
-/* Annota reason come causa del fallimento, se è la prima. */
-static void fail(const char *reason) { if (!failure) failure = reason; }
-
-/* 1 se il conto in corso è fallito perché un'espressione non è definita nel
- * punto in cui la si calcolava: divisione per zero, logaritmo di un numero non
- * positivo, radice di un numero negativo. Serve a distinguere questo caso dai
- * limiti del programma, come i numeri troppo grandi. Chi vuole la distinzione
- * lo azzera prima del conto, insieme a `failure`. */
-static int undefined;
-
-/* Come fail(), per i casi in cui un'espressione non è definita. */
-static void fail_undefined(const char *reason) {
-    if (!failure) undefined = 1;
-    fail(reason);
-}
 
 /* 2a. I LIMITI DI RISORSE.
  *
@@ -3847,6 +3839,27 @@ static const char *resource_named(const char *reason) {
  * riempie (capitolo 19) lo riconosce: lì vuol dire "troppi tentativi", non
  * un enunciato fuori portata. */
 static const char *const OUT_OF_MEMORY = "working memory exhausted" RESOURCE_LIMIT(RESOURCE_MEMORY);
+
+/* Annota reason come causa del fallimento, se è la prima. La memoria negata
+ * si annota anche in work_allocation_failed: chi la chiede e non la ottiene
+ * passa di qui. */
+static void fail(const char *reason) {
+    if (reason == OUT_OF_MEMORY) work_allocation_failed = 1;
+    if (!failure) failure = reason;
+}
+
+/* 1 se il conto in corso è fallito perché un'espressione non è definita nel
+ * punto in cui la si calcolava: divisione per zero, logaritmo di un numero non
+ * positivo, radice di un numero negativo. Serve a distinguere questo caso dai
+ * limiti del programma, come i numeri troppo grandi. Chi vuole la distinzione
+ * lo azzera prima del conto, insieme a `failure`. */
+static int undefined;
+
+/* Come fail(), per i casi in cui un'espressione non è definita. */
+static void fail_undefined(const char *reason) {
+    if (!failure) undefined = 1;
+    fail(reason);
+}
 
 /* L'arena: arena_used è il numero di byte già assegnati. */
 /* Le regioni dell'arena conservano i puntatori consegnati, anche quando
@@ -3920,35 +3933,109 @@ static void qa_budget_leave(void) {
     }
 }
 /* --- Fine integrazione: qa_budget.h --- */
-/* Ritorna un blocco di bytes byte, allineato a 16 e non inizializzato, oppure
- * NULL (con fail()) se l'arena è piena. */
-static void *arena_alloc(size_t bytes) {
+/* 2b. L'ARENA PIENA.
+ *
+ * Finita la quota (arena_limit) l'enunciato è perso, se il tentativo in corso
+ * non ne risponde da sé (2c): fail() lo annota in work_allocation_failed, che
+ * nessuno cancella insieme a failure, e il suo verdetto sarà NON DIMOSTRATO
+ * (memory_publish(), 59g-2). Chi chiede un vettore ad arena_alloc() ha NULL, e
+ * si ferma.
+ *
+ * Chi costruisce un albero non si ferma nello stesso istante: prima di
+ * arrivare a un controllo chiede ancora qualche nodo, e un albero è fatto di
+ * nodi diversi. Quando a chi chiedeva tornava NULL, i nodi mancanti
+ * diventavano tutti lo stesso nodo di riserva, riscritto a ogni richiesta: le
+ * ipotesi di un enunciato di geometria erano copie della tesi, e l'enunciato,
+ * falso, era DIMOSTRATO con un certificato accettato; o un nodo era figlio di
+ * sé stesso, e chi lo visitava finiva la pila.
+ *
+ * Perciò i nodi si chiedono ad arena_node(). Oltre la quota, che non supera
+ * PTRDIFF_MAX, li prende da una riserva di ARENA_RESERVE byte, che malloc dà
+ * solo quando serve: il rifiuto è annotato lo stesso, ma i nodi sono veri e
+ * distinti, e chi li riceve arriva in ordine al suo controllo. Chi legge un
+ * testo il controllo lo ha in next_token(), uno per tutti i lettori: dopo un
+ * blocco negato il testo è finito, con l'errore. Quando finisce anche la
+ * riserva arena_node() ritorna NULL. */
+#define ARENA_RESERVE ((size_t)8 << 20)
+
+/* Ritorna un blocco di bytes byte, allineato a 16 e non inizializzato, che sta
+ * nella quota o nei reserve byte dopo di lei; NULL se non ci sta, o se malloc
+ * non dà la regione. Un blocco che supera la quota è un rifiuto anche quando la
+ * riserva lo dà, e fail() lo annota. */
+static void *arena_block(size_t bytes, size_t reserve) {
     work_units++;
     if(bytes>SIZE_MAX-15) { fail(OUT_OF_MEMORY); return NULL; }
     bytes=arena_round(bytes);
-    size_t at=arena_used;
+    size_t at=arena_used, end=arena_limit+reserve;
     ArenaRegion *region=arena_current;
     if(!region || at<region->begin)region=arena_first;
     while(region && at>=region->begin+region->capacity && region->next)region=region->next;
     for(;;) {
-        if(at>arena_limit || bytes>arena_limit-at) { fail(OUT_OF_MEMORY); return NULL; }
+        int over=at>arena_limit || bytes>arena_limit-at;
+        if(over)fail(OUT_OF_MEMORY);
+        if(at>end || bytes>end-at)return NULL;
         if(region && at>=region->begin && at-region->begin<=region->capacity &&
            bytes<=region->capacity-(at-region->begin))break;
         size_t begin=region?region->begin+region->capacity:0;
         if(at<begin)at=begin;
         if(region && region->next){region=region->next;continue;}
-        if(at>arena_limit || bytes>arena_limit-at || arena_limit-begin>SIZE_MAX-sizeof *region) {
-            fail(OUT_OF_MEMORY);return NULL;
-        }
-        ArenaRegion *added=malloc(sizeof *added+arena_limit-begin);
+
+        /* Una regione nuova arriva fino alla quota; quella della riserva
+         * nasce solo per un blocco che la supera. */
+        over=at>arena_limit || bytes>arena_limit-at;
+        size_t top=over?end:arena_limit;
+        if(at>top || bytes>top-at || top-begin>SIZE_MAX-sizeof *region) { fail(OUT_OF_MEMORY); return NULL; }
+        ArenaRegion *added=malloc(sizeof *added+top-begin);
         if(!added){fail(OUT_OF_MEMORY);return NULL;}
-        added->begin=begin;added->capacity=arena_limit-begin;added->next=NULL;
+        added->begin=begin;added->capacity=top-begin;added->next=NULL;
         if(region)region->next=added;else arena_first=added;
         region=added;
     }
     arena_current=region;
     arena_used=at+bytes;
     return region->data+(at-region->begin);
+}
+
+/* Un blocco della quota; NULL se l'arena è piena. */
+static void *arena_alloc(size_t bytes) { return arena_block(bytes,0); }
+
+/* Un nodo di un albero, dalla quota o dalla riserva; NULL se è finita anche lei. */
+static void *arena_node(size_t bytes) { return arena_block(bytes,ARENA_RESERVE); }
+
+/* 2c. UN TENTATIVO CHE PUÒ FINIRE LA MEMORIA.
+ *
+ * Una ricerca fatta di tentativi, ognuno con i suoi blocchi, può riempire
+ * l'arena e avere ancora di che decidere: basta buttare via il tentativo
+ * intero, con la risposta che ha dato, e passare al prossimo con la memoria di
+ * prima. Una figura che non si trova, un campione che non si calcola, un caso
+ * che non si chiude non dicono nulla dell'enunciato, con o senza memoria.
+ *
+ *     ArenaTrial trial = arena_try();
+ *     int found = ...;
+ *     if (!arena_kept(trial)) found = 0;
+ *
+ * Chi apre un tentativo lo chiude sempre, e quando arena_kept() risponde 0 non
+ * usa più nulla di ciò che il tentativo ha scritto, nell'arena o fuori. */
+typedef struct {
+    size_t mark;    /* arena_used all'inizio: i blocchi del tentativo stanno sopra */
+    int refused;    /* work_allocation_failed di chi lo apre, che resta suo */
+} ArenaTrial;
+
+static ArenaTrial arena_try(void) {
+    ArenaTrial trial={arena_used,work_allocation_failed};
+    work_allocation_failed=0;
+    return trial;
+}
+
+/* Chiude trial. Ritorna 1 se non gli è stata negata della memoria, e i suoi
+ * blocchi restano; altrimenti 0, e l'arena torna com'era. */
+static int arena_kept(ArenaTrial trial) {
+    int kept=!work_allocation_failed;
+    work_allocation_failed=trial.refused;
+    if(kept)return 1;
+    arena_used=trial.mark;
+    if(failure==OUT_OF_MEMORY)failure=NULL;
+    return 0;
 }
 
 /* Aggiunge una cifra già letta senza superare il deposito breve. Il
@@ -3992,27 +4079,6 @@ static int engine_budget_options(int argc,char **argv) {
     return 1;
 }
 
-/* Come arena_alloc(), per i nodi degli alberi degli enunciati su insiemi
- * qualsiasi (17o, nella lettura): entrando negli ultimi ARENA_RESERVE byte
- * annota già "memoria di lavoro esaurita", ma continua a dare blocchi
- * finché ce ne sono.
- *
- * Perché una riserva. Annotato l'errore, chi legge e chi svolge si fermano
- * al primo controllo, ma prima di arrivarci chiedono ancora qualche nodo.
- * Senza riserva quei nodi erano tutti lo stesso nodo di riserva, riscritto
- * a ogni richiesta mentre altri lo stavano ancora riempiendo: un albero che
- * conteneva sé stesso, o un campo azzerato sotto chi lo leggeva, e il
- * programma si fermava. Con la riserva sono nodi veri, distinti; il nodo
- * unico resta per quando finisce anche lei. Le altre parti del programma
- * usano l'arena fino in fondo, come prima. */
-#define ARENA_RESERVE ((size_t)8 << 20)
-static void *arena_node(size_t bytes) {
-    size_t reserve=arena_limit/32 < ARENA_RESERVE ? arena_limit/32 : ARENA_RESERVE;
-    if (arena_used>arena_limit || bytes>SIZE_MAX-15 || arena_round(bytes)>arena_limit-arena_used ||
-        reserve>arena_limit-arena_used-arena_round(bytes)) fail(OUT_OF_MEMORY);
-    return arena_alloc(bytes);
-}
-
 /* Allarga un vettore di lavoro posseduto dal chiamante. capacity conta
  * elementi di unit byte; i dati esistenti restano validi per indice, ma
  * gli indirizzi possono cambiare. Le celle nuove sono azzerate. Overflow
@@ -4054,12 +4120,8 @@ static char *work_copy_text(const char *text) {
  * non richiedono un blocco; unit deve essere positivo. */
 static void *work_arena_array(size_t count, size_t unit) {
     if (!count) return NULL;
-    if (!unit || count > arena_limit / unit) {
-        work_allocation_failed = 1; fail(OUT_OF_MEMORY); return NULL;
-    }
-    void *data = arena_alloc(count * unit);
-    if (!data) work_allocation_failed = 1;
-    return data;
+    if (!unit || count > arena_limit / unit) { fail(OUT_OF_MEMORY); return NULL; }
+    return arena_alloc(count * unit);
 }
 
 /* LA PILA DI LAVORO
@@ -7399,6 +7461,13 @@ static void next_token(void) {
      * il testo finisce qui per ogni lettore, e l'errore lo dice. */
     if (!stack_room()) { syntax(STACK_EXHAUSTED); return; }
 
+    /* Lo stesso per la memoria (2b): dopo un blocco negato nessun lettore
+     * costruisce un enunciato, e lo vede anche chi controlla il solo
+     * syntax_error. I nodi chiesti prima di arrivare qui li dà la riserva.
+     * Una lettura nuova azzera failure e ricomincia: l'esito dell'enunciato
+     * resta comunque scartato. */
+    if (failure && work_allocation_failed) { syntax(OUT_OF_MEMORY); return; }
+
     /* Il token che si sta lasciando finisce dove il cursore è adesso: chi ha
      * appena letto un pezzo di enunciato sa così dove quel pezzo termina, e
      * può citarlo nella dimostrazione scritta (capitolo 17). */
@@ -7572,7 +7641,7 @@ static int operation_name(void) {
  * controllare ogni allocazione: l'errore è già in `failure`. */
 static Node *node_new(NodeKind kind, Node *a, Node *b) {
     static Node spare;
-    Node *node = arena_alloc(sizeof(Node));
+    Node *node = arena_node(sizeof(Node));
     if (!node) node = &spare;
     memset(node, 0, sizeof *node);
     node->kind = kind;
@@ -10634,7 +10703,7 @@ static SetNode parts_declared = {SET_SUBSET, TY_ANY, 0, &parts_declared_empty, &
  * l'arena è piena ritorna un nodo di riserva. */
 static SetNode *set_node(SetKind kind, SetNode *a, SetNode *b) {
     static SetNode spare;
-    SetNode *node = arena_alloc(sizeof(SetNode));
+    SetNode *node = arena_node(sizeof(SetNode));
     if (!node) node = &spare;
     memset(node, 0, sizeof *node);
     node->kind = kind;
@@ -11496,7 +11565,7 @@ typedef struct {
  * se l'arena è piena ritorna un nodo di riserva. */
 static Formula *formula_node(FormulaKind kind, Formula *a, Formula *b, const char *start) {
     static Formula spare;
-    Formula *node = arena_alloc(sizeof(Formula));
+    Formula *node = arena_node(sizeof(Formula));
     if (!node) node = &spare;
     memset(node, 0, sizeof *node);
     node->kind = kind;
@@ -15170,7 +15239,7 @@ static Sentence *sentence_new(SentenceKind kind, Sentence *a, Sentence *b, const
 
     /* A memoria finita la lettura finisce qui: il testo non ha altri token,
      * e chi stava leggendo ritorna chiedendo ancora pochi nodi, che la
-     * riserva dell'arena gli dà (arena_node()). */
+     * riserva dell'arena gli dà (2b). */
     if (failure == OUT_OF_MEMORY) syntax(OUT_OF_MEMORY);
 
     /* Ad arena piena il nodo di riserva è uno solo: non può essere una
@@ -18479,7 +18548,7 @@ static int refused_letter;
  * zero. Con l'arena piena ritorna un nodo di riserva, come node_new(). */
 static MatrixNode *matrix_node(MatrixKind kind, MatrixNode *a, MatrixNode *b) {
     static MatrixNode spare;
-    MatrixNode *node = arena_alloc(sizeof *node);
+    MatrixNode *node = arena_node(sizeof *node);
     if (!node) node = &spare;
     memset(node, 0, sizeof *node);
     node->kind = kind;
@@ -22312,7 +22381,7 @@ static void index_range(long long first) {
  * `failure`, e chi legge non deve controllare ogni allocazione. */
 static IndexNode *index_new(IndexKind kind, IndexNode *a, IndexNode *b) {
     static IndexNode spare;
-    IndexNode *node = arena_alloc(sizeof *node);
+    IndexNode *node = arena_node(sizeof *node);
     if (!node) node = &spare;
     memset(node, 0, sizeof *node);
     node->kind = kind;
@@ -25953,7 +26022,7 @@ static void pg_restore(PermState state) {
  * zero. Se l'arena è piena annota l'errore e ritorna un nodo di riserva. */
 static PermNode *pg_node(PermKind kind, PermNode *a, PermNode *b) {
     static PermNode spare;
-    PermNode *node = arena_alloc(sizeof *node);
+    PermNode *node = arena_node(sizeof *node);
     if (!node) { syntax(OUT_OF_MEMORY); node = &spare; }
     memset(node, 0, sizeof *node);
     node->kind = kind;
@@ -28914,7 +28983,7 @@ static void rg_restore(RgState state) {
 /* Un nodo nuovo, senza anello e senza lettere. */
 static RgNode *rg_node(RgKind kind, RgNode *a, RgNode *b) {
     static RgNode spare;
-    RgNode *node = arena_alloc(sizeof *node);
+    RgNode *node = arena_node(sizeof *node);
     if (!node) { syntax(OUT_OF_MEMORY); node = &spare; }
     memset(node, 0, sizeof *node);
     node->kind = kind;
@@ -31429,7 +31498,7 @@ static char pw_group[PW_NAME];    /* la lettera dell'insieme del gruppo */
 /* Un nodo nuovo, vuoto. */
 static PwNode *pw_node(PwKind kind, const PwNode *a, const PwNode *b) {
     static PwNode spare;
-    PwNode *n = arena_alloc(sizeof *n);
+    PwNode *n = arena_node(sizeof *n);
     if (!n) { syntax(OUT_OF_MEMORY); n = &spare; }
     memset(n, 0, sizeof *n);
     n->kind = kind;
@@ -36977,7 +37046,7 @@ static GeoStatement *geo_reading;
  * annotato se l'arena è piena (come node_new()). */
 static GeoNode *geo_node(GeoKind kind) {
     static GeoNode spare;
-    GeoNode *n = arena_alloc(sizeof *n);
+    GeoNode *n = arena_node(sizeof *n);
     if (!n) { memset(&spare, 0, sizeof spare); n = &spare; }
     else memset(n, 0, sizeof *n);
     n->kind = kind;
@@ -47912,8 +47981,10 @@ static int pop_prime(long long *value, long long *prime, long long *times) {
 /* Ritorna il monomio comune a tutti i termini di p, che non deve essere nullo:
  * per ogni atomo il minimo esponente tra i termini, contando zero dove manca.
  * Con esponenti negativi anche x^{-1} può essere comune:
- * x + 1/x = x^{-1} (x^2 + 1). */
+ * x + 1/x = x^{-1} (x^2 + 1). Senza termini, p è un polinomio a cui è mancata
+ * la memoria: il monomio è 1, e failure è già annotato. */
 static Mono poly_common(Poly p) {
+    if (!p.count) return (Mono){0};
     Mono common = p.term[0].mono;
     for (int i = 1; i < p.count; i++) {
         const Mono *other = &p.term[i].mono;
@@ -51046,6 +51117,7 @@ static Rat eval_call(const Node *node) {
             return rat_frac(frac_modular_power(base.re, exponent.re, modulus.re));
     }
     Rat x = eval(argument);
+    if (failure) return rat_int(0);   /* x non è un valore: può non avere nemmeno un denominatore */
     switch ((Function)node->op) {
     case FN_INDEX_DELTA: fail("a Kronecker index atom requires its explicit indexed-matrix binder");return rat_int(0);
     case FN_CONJUGATE: fail("complex conjugation requires the complex set binder");return rat_int(0);
@@ -52069,9 +52141,10 @@ static Node *pi_twelfths(long long k) {
  * scritta come l'angolo: arctan(sqrt(3)/3) è un atomo che la regola 12c non
  * sa confrontare con pi/6, e arcsin(1/2) lo diventa (11s). Un argomento che
  * non si calcola (con una lettera libera, o un errore) lascia la funzione
- * com'è. */
+ * com'è. Con un errore già annotato value non è un valore, e il primo argomento
+ * cancellerebbe l'errore: l'albero resta com'è. */
 static Node *exact_angles(const Node *tree, int x, Rat value) {
-    if (!tree) return NULL;
+    if (!tree || failure) return (Node *)tree;
     Node *copy = node_new(tree->kind, exact_angles(tree->a, x, value), exact_angles(tree->b, x, value));
     copy->value = tree->value;
     copy->name = tree->name;
@@ -52337,6 +52410,21 @@ static const char *verdict_resource(const Verdict *v) {
  * risorse; ogni altro verdetto resta com'è. */
 static void resource_publish(Verdict *v) {
     if (v->outcome == UNSUPPORTED && verdict_resource(v)) v->outcome = NOT_PROVED;
+}
+
+/* 59g-2. LA MEMORIA NEGATA NEL VERDETTO.
+ *
+ * Una risposta trovata mentre mancava la memoria non è una risposta (2b): chi
+ * l'ha data può avere cancellato failure e concluso da un albero o da un
+ * polinomio a cui manca un pezzo. Il segno di work_allocation_failed è di un
+ * enunciato intero, con tutti i tentativi fatti per deciderlo: lo azzera chi
+ * comincia l'enunciato, e chi ne dà il verdetto chiama questa funzione, che
+ * con il segno lo rende NON DIMOSTRATO. Una domanda fatta da un metodo dentro
+ * un enunciato ha un segno suo, e poi torna quello di chi l'ha fatta
+ * (prove()): della memoria negata alla domanda resta solo che la domanda non
+ * ha risposta. */
+static void memory_publish(Verdict *v) {
+    if (work_allocation_failed) *v = (Verdict){.outcome = NOT_PROVED, .reason = OUT_OF_MEMORY};
 }
 
 static void nfd_publish(const char *written,const char *canonical,Verdict *v) {
@@ -116641,6 +116729,7 @@ static Verdict decide_quantified(const char *formula, int *rational_solution, in
 
         /* Le regole del capitolo 18, con le potenze che fanno da lettere
          * (18x) solo finché cercano. */
+        ArenaTrial trial = arena_try();
         int found;
         power_letters = 1;
         if (negated) {
@@ -116651,12 +116740,11 @@ static Verdict decide_quantified(const char *formula, int *rational_solution, in
             found = prove_claims(thesis);
         }
         power_letters = 0;
-        /* Una ricerca che finisce i tentativi, o la memoria, è una ricerca
-         * interrotta: non dice nulla sull'enunciato. */
-        if (search_left <= 0 || failure == OUT_OF_MEMORY) stopped = 1;
-        if (failure == OUT_OF_MEMORY) failure = NULL;
-        else if (!found || failure) continue;
-        if (!found) continue;
+        /* Una ricerca che finisce i tentativi, o la memoria (2c), è una
+         * ricerca interrotta: non dice nulla sull'enunciato. */
+        int whole = arena_kept(trial);
+        if (search_left <= 0 || !whole) stopped = 1;
+        if (!whole || !found || failure) continue;
         proof_add("\\end{itemize}\n$\\Box$");
 
         /* Verifica indipendente: l'enunciato com'è scritto, quante prove
@@ -139865,8 +139953,8 @@ static Verdict prove_abstract_search(const char *formula) {
     exhausted = part_interrupted = 0;
     instance_work = 0;
     instance_spent = 0;
-    size_t instance_arena = arena_used;  /* 28g-3: da qui in poi l'arena è delle sole istanze */
     if (!instance_sorts_reserve()) { verdict.reason=OUT_OF_MEMORY;return verdict; }
+    ArenaTrial trial = arena_try();      /* 28g-3: da qui in poi l'arena è delle sole istanze */
     memset(definition_slot,-1,(size_t)sort_count*sizeof *definition_slot);
     cert_abstract_head("structure", root, NULL);
 
@@ -139893,12 +139981,15 @@ static Verdict prove_abstract_search(const char *formula) {
     /* 28g-3. Il secondo giro: saturazione e modelli con SECOND_ROUND volte
      * il loro budget (vedi la testa di 28g-3, prima di prove_abstract()).
      * Ciò che la ricerca delle istanze ha messo nell'arena non serve più:
-     * se l'ha riempita, la memoria torna libera, e il giro parte come il
+     * se l'ha riempita (2c), la memoria torna libera, e il giro parte come il
      * primo. */
+    const char *lost = failure;
+    if (!arena_kept(trial)) {
+        proved = 0;
+        if (!lost) lost = OUT_OF_MEMORY;
+    }
     if (!proved || failure) {
-        const char *lost = failure;
-        arena_used = instance_arena;
-        if (failure == OUT_OF_MEMORY) failure = NULL;
+        arena_used = trial.mark;
         if (!failure) {
             symbol_count = proof_symbols;
             proof_reset();
@@ -165356,6 +165447,7 @@ static void explain_system(const LinearStatement *st, const MatrixStatement *nam
     /* Lo stato da rimettere com'era. */
     const char *was = failure;
     int memory = work_allocation_failed, stack = stack_exhausted;
+    size_t arena = arena_used;
     failure = NULL;
     explain_wrong = explain_broken = 0;
     explain_capture(1);
@@ -165385,6 +165477,7 @@ static void explain_system(const LinearStatement *st, const MatrixStatement *nam
     failure = was;
     work_allocation_failed = memory;
     stack_exhausted = stack;
+    arena_used = arena;
 }
 
 /* 33e-2. LA SPIEGAZIONE DI UN CALCOLO CON LE MATRICI
@@ -171707,7 +171800,7 @@ static int lsn_read_indexed(LaWork *work, LsQuery *query, int *handled) {
         la_error(work, "generator dimensions exceed addressable storage" RESOURCE_LIMIT(RESOURCE_MEMORY)); return -1;
     }
     size_t entries = (size_t)rows * (size_t)columns;
-    if (entries > (arena_limit - arena_used) / sizeof(Node *) || !la_spend(work, entries)) {
+    if (arena_used > arena_limit || entries > (arena_limit - arena_used) / sizeof(Node *) || !la_spend(work, entries)) {
         la_error(work, "the finite generator exceeds its syntax storage budget" RESOURCE_LIMIT(RESOURCE_LENGTH)); return -1;
     }
     MatrixNode *literal = matrix_node(M_TABLE, NULL, NULL);
@@ -221682,10 +221775,10 @@ static PwPoly pwp_build(PwTerm *t, int count) {
 }
 
 static PwTerm *pwp_terms(int count) {
-    PwTerm *t = arena_alloc(sizeof *t * (size_t)(count + 1));
+    PwTerm *t = arena_node(sizeof *t * (size_t)(count + 1));
     if (!t) {
         static PwTerm spare;
-        failure = OUT_OF_MEMORY;
+        fail(OUT_OF_MEMORY);
         return &spare;
     }
     return t;
@@ -221779,7 +221872,7 @@ typedef struct {
 
 static PwUp pwu_known(PwPoly p) {
     PwUpPart *part = arena_alloc(sizeof *part);
-    if (!part) { failure = OUT_OF_MEMORY; return (PwUp){0, NULL}; }
+    if (!part) { fail(OUT_OF_MEMORY); return (PwUp){0, NULL}; }
     part->unknown = -1;
     part->p = p;
     return (PwUp){p.count > 0, part};
@@ -221795,7 +221888,7 @@ static PwUp pwu_unknown(int u, PwPoly p) {
 /* a + sign b. */
 static PwUp pwu_add(PwUp a, PwUp b, int sign) {
     PwUpPart *part = arena_alloc(sizeof *part * (size_t)(a.count + b.count + 1));
-    if (!part || failure) { failure = failure ? failure : OUT_OF_MEMORY; return (PwUp){0, NULL}; }
+    if (!part || failure) return (PwUp){0, NULL};
     int i = 0, j = 0, count = 0;
     while (i < a.count || j < b.count) {
         int ua = i < a.count ? a.part[i].unknown : INT_MAX, ub = j < b.count ? b.part[j].unknown : INT_MAX;
@@ -221880,7 +221973,7 @@ static void pw_system_add(PwUp u) {
 static void pw_system_reset(void) {
     pw_rows = pw_unknowns = pw_identities = 0;
     if (!pw_matrix) pw_matrix = malloc(sizeof *pw_matrix * (size_t)PW_ROWS * (PW_UNKNOWNS + 1));
-    if (!pw_matrix) failure = OUT_OF_MEMORY;
+    if (!pw_matrix) fail(OUT_OF_MEMORY);
 }
 
 /* La colonna numero i tra quelle da toccare in una riga, da first in poi:
@@ -221955,7 +222048,7 @@ static PwTemplate pw_template(void) {
     signed char monomials[512][PW_LETTERS];
     PwTemplate t = {pw_unknowns, pw_monomials(monomials, 512), NULL};
     t.monomial = arena_alloc(sizeof *t.monomial * (size_t)(t.count + 1));
-    if (!t.monomial) { failure = OUT_OF_MEMORY; t.count = 0; return t; }
+    if (!t.monomial) { fail(OUT_OF_MEMORY); t.count = 0; return t; }
     memcpy(t.monomial, monomials, sizeof *t.monomial * (size_t)t.count);
     for (int i = 0; i < t.count; i++) pw_new_unknown();
     return t;
@@ -246648,7 +246741,8 @@ static Frac gm_random_value(int positive, int unit) {
 }
 
 /* 93c. Cerca un campione delle ipotesi del modello. Ritorna 1 e lo mette
- * in *x, o 0 dopo GM_TRIES tentativi. Con exact a zero (la ricerca delle
+ * in *x, o 0 dopo GM_TRIES tentativi; uno che finisce la memoria non vale, e
+ * il prossimo ritrova quella di prima (2c). Con exact a zero (la ricerca delle
  * relazioni tra gli angoli, 94b) i valori esatti delle radici non si
  * calcolano e il campione non si ricontrolla: lì servono solo i valori di
  * base, e ciò che se ne ricava si dimostra poi esattamente. Con exact a 2 i
@@ -246656,7 +246750,7 @@ static Frac gm_random_value(int positive, int unit) {
 static int gm_find_sample(const GmModel *m, GmSample *x, unsigned long long seed, int exact) {
     gm_seed = seed * 0x9E3779B97F4A7C15ULL + 0x2545F4914F6CDD1DULL;
     for (int attempt = 0; attempt < GM_TRIES; attempt++) {
-        size_t mark = arena_used;
+        ArenaTrial trial = arena_try();
         unsigned char fixed[QP_VARS] = {0};
         for (int v = 0; v < m->var_count; v++) {
             x->base[v] = frac_int(0);
@@ -246706,12 +246800,11 @@ static int gm_find_sample(const GmModel *m, GmSample *x, unsigned long long seed
             failure = NULL;
         }
         if (ok && !exact) gm_complements(m, x);
-        if (ok && !failure && (!exact || (gm_complete(m, x) && gm_sample_holds(m, x) && gm_strict_holds(m, x)))) {
-            arena_used = mark;
-            return 1;
-        }
+        ok = ok && !failure && (!exact || (gm_complete(m, x) && gm_sample_holds(m, x) && gm_strict_holds(m, x)));
         failure = NULL;
-        arena_used = mark;
+        ok = arena_kept(trial) && ok;
+        arena_used = trial.mark;
+        if (ok) return 1;
     }
     return 0;
 }
@@ -257905,7 +257998,7 @@ static int prob_linear(const ProbNode *n) {
 /* --- 126a. L'enunciato tradotto, come albero --- */
 
 static ProbTr *prob_tr(ProbTrKind kind, ProbTr *x, ProbTr *y) {
-    ProbTr *t = arena_alloc(sizeof *t);
+    ProbTr *t = arena_node(sizeof *t);
     if (!t) { fail(OUT_OF_MEMORY); static ProbTr spare; return &spare; }
     *t = (ProbTr){kind, qp_zero(), qp_zero(), x, y};
     return t;
@@ -337200,7 +337293,7 @@ static int prove_exact_algebraic(const char *source,Verdict *verdict) {
     static char answer[PROOF_BYTES],reason[512];
     proof_reset(); arena_used=arena_keep; big_restart(); failure=syntax_error=NULL;
     LaWork work=la_work(); AeContext q={.work=&work};
-    q.root=calloc(AE_ROOTS,sizeof *q.root); if (!q.root) { failure=OUT_OF_MEMORY; return 0; }
+    q.root=calloc(AE_ROOTS,sizeof *q.root); if (!q.root) { fail(OUT_OF_MEMORY); return 0; }
     AeValue value; int relation,truth;
     if (!ae_parse(&q,source,&value,&relation,&truth)) { free(q.root); failure=syntax_error=NULL; return 0; }
     answer[0]=0;
@@ -350813,7 +350906,7 @@ static WpNode *wp_sum(void);
  * guasto resta nell'errore dell'arena. */
 static WpNode *wp_node(WpKind kind, WpNode *a, WpNode *b) {
     static WpNode spare;
-    WpNode *n = arena_alloc(sizeof *n);
+    WpNode *n = arena_node(sizeof *n);
     if (!n) n = &spare;
     *n = (WpNode){.kind = kind, .a = a, .b = b};
     return n;
@@ -358274,7 +358367,7 @@ static const char mw_domains[] = "NZQRC";
 /* Ritorna un nodo nuovo di una formula, con i campi a zero. */
 static MwFormula *mw_formula(MwKind kind, const MwFormula *a, const MwFormula *b) {
     static MwFormula spare;
-    MwFormula *f = arena_alloc(sizeof *f);
+    MwFormula *f = arena_node(sizeof *f);
     if (!f) f = &spare;
     *f = (MwFormula){.kind = kind, .a = a, .b = b};
     return f;
@@ -360180,7 +360273,7 @@ static void lt_read_name(char text[20], int subscript) {
  */
 
 static LtExpr *lt_node(LtKind kind, const LtExpr *a, const LtExpr *b) {
-    LtExpr *e = arena_alloc(sizeof *e);
+    LtExpr *e = arena_node(sizeof *e);
     if (!e) { syntax("not enough memory for the statement"); static LtExpr spare; spare = (LtExpr){0}; return &spare; }
     *e = (LtExpr){.kind = kind, .a = a, .b = b, .tensorial = 3};
     if (a) { e->hidden = a->hidden; e->tensorial = a->tensorial; e->literal = a->literal; e->risky = a->risky; }
@@ -383381,7 +383474,8 @@ static void mx_step_fraction(MxRat r) { mx_step_polynomial(r.num); mx_step_polyn
 static int mx_work(long long n) {
     mxs.left -= n;
     if (mxs.left <= 0) return mx_stop("the search over the cases has used its work" RESOURCE_LIMIT(RESOURCE_WORK));
-    return !failure && !mxs.why;
+    if (failure) return mx_stop(failure);   /* chi chiama guarda solo why: il valore che riceve non ha voci */
+    return !mxs.why;
 }
 
 /* Il resto di p modulo la base del caso, con i^2 = -1. */
@@ -383572,7 +383666,7 @@ static MxRat mx_fraction(QpPoly num, QpPoly den) {
     QpPoly q;
     num = wq_norm(num);
     den = wq_norm(den);
-    if (!num.count) return (MxRat){num, wq_number(1)};
+    if (!num.count || !den.count) return (MxRat){num, wq_number(1)};   /* il secondo è zero solo con failure */
     if (mx_number_only(den) && wq_inverse_constant(den, &q)) return (MxRat){wq_mul(num, q), wq_number(1)};
     if (wq_divide(num, den, &q)) return (MxRat){q, wq_number(1)};
     if (den.count == 1) {
@@ -385819,6 +385913,17 @@ static int mx_attempt(const char *formula, const MxNode *root, int sign, int poi
     }
 }
 
+/* mx_attempt() come tentativo (2c): una fetta che finisce la memoria non chiude
+ * niente, e la prossima ha di nuovo quella di prima. Ritorna 1 se la fetta ha
+ * chiuso ogni ramo. */
+static int mx_slice(const char *formula, const MxNode *root, int sign, int point, long long left) {
+    ArenaTrial trial = arena_try();
+    int closed = mx_attempt(formula, root, sign, point, left);
+    if (arena_kept(trial) && closed) return 1;
+    arena_used = trial.mark;
+    return 0;
+}
+
 /* 1 se la formula parla di matrici, numeri complessi o esponenziali e si legge
  * come dice il capitolo 839. I segni evitano soltanto di leggere, e di cercare per
  * niente, gli enunciati sui soli numeri reali e interi degli altri capitoli. */
@@ -385848,20 +385953,17 @@ static Verdict prove_lie_exponentials(const char *formula) {
     size_t mark = arena_used;
     const MxNode *root = mx_read(formula);
     if (!root) return (Verdict){.outcome = UNSUPPORTED, .reason = mx.why};
-    size_t read = arena_used;
     for (size_t k = 0; k < 2 * sizeof slice / sizeof *slice; k++) {
         int sign = k % 2;
-        arena_used = read;
         int points = sign && root->kind == MX_FORALL && root->domain.field != 'F' ? MX_CANDIDATES : 0, closed = 0;
         /* I punti si dividono la fetta: ognuno al più un ottavo. */
         long long rest = slice[k / 2];
         for (int p = 0; p < points && !closed && rest > 0; p++) {
             long long given = rest < slice[k / 2] / 8 ? rest : slice[k / 2] / 8;
-            arena_used = read;
-            closed = mx_attempt(formula, root, sign, p, given);
+            closed = mx_slice(formula, root, sign, p, given);
             rest -= given - mxs.left;
         }
-        if (!points) closed = mx_attempt(formula, root, sign, -1, slice[k / 2]);
+        if (!points) closed = mx_slice(formula, root, sign, -1, slice[k / 2]);
         if (!closed) {
             if (!sign) why = mxs.why ? mxs.why : failure;
             failure = NULL;
@@ -393728,7 +393830,8 @@ static Poly mi_pull(const char *gap, int tangent, int cross) {
 /* Prova p >= 0 quasi certamente, o p > 0 con strict: prima come 0 <= p, poi con gli
  * addendi negativi portati a sinistra; ogni volta con le ipotesi che non portano
  * lettere nuove, con tutte, e con i fatti sui momenti. Ritorna la voce della media, o
- * -1. */
+ * -1, anche quando una delle tre parti non si è potuta scrivere tutta: il testo di un
+ * polinomio troncato è quello di un altro. */
 static int mi_nonnegative(Poly p, int strict) {
     Poly part[2] = {poly_const(num_int(0)), poly_const(num_int(0))}, one = poly_const(num_int(1));
     int use[MI_ITEMS], found = -1;
@@ -393737,7 +393840,7 @@ static int mi_nonnegative(Poly p, int strict) {
         part[positive] = poly_add(part[positive], poly_term(p.term[i]), !positive);
     }
     const char *whole = mi_write((Rat){p, one}), *low = mi_write((Rat){part[0], one}), *high = mi_write((Rat){part[1], one});
-    failure = NULL;
+    if (failure) { failure = NULL; return -1; }
     for (int way = 0; way < 6 && found < 0; way++) {
         int choice = way % 3, uses = mi_relevant(whole, 1, choice == 2, use), all = uses;
         if (!choice && (uses = mi_narrow(whole, use, uses)) == all) continue;
@@ -402857,7 +402960,9 @@ static int dq_rows_solve(const DqExpansion *q, DqRows *m, int given, int owned, 
         if (lead[p] < owned) continue;
         const Frac *v = m->row[pivot[p]];
         Frac sum = v[end];
-        for (int other = 0; other < pivots; other++)
+        /* Le righe prima di p hanno in v coefficiente zero (dq_row_reduce()), e il loro
+         * valore non c'è ancora. */
+        for (int other = p + 1; other < pivots; other++)
             if (lead[other] > lead[p] && lead[other] >= owned) sum = frac_add(sum, frac_mul(v[lead[other]], value[lead[other] - owned]));
         value[lead[p] - owned] = frac_neg(frac_div(sum, v[lead[p]]));
         found++;
@@ -402948,8 +403053,7 @@ static Verdict dq_expansion_verdict(const char *formula, const DqExpansion *q) {
     Verdict verdict = {.outcome = NOT_PROVED};
     dq_open(&w);
     int truth = dq_expand(&w, q, root, value, &why), n = q->st.set.order, letters = q->count - q->functions;
-    dq_close(&w);
-    failure = NULL;
+    if (!dq_close(&w)) truth = -2;   /* un'eliminazione interrotta non dice nulla */
     if (truth == -2) { verdict.reason = why; return verdict; }
     size_t used = (size_t)snprintf(head, sizeof head, "roots");
     for (int i = 0; i < n; i++) {
@@ -414428,12 +414532,14 @@ static int fr_ours(const char *formula) { return strlen(formula) < MAX_FORMULA &
 static int fr_decide(const char *formula, Verdict *verdict);
 /* Decide un enunciato, o calcola un'espressione, della famiglia, dopo avere
  * diviso con resto le lettere di fr_divide() se divide lo chiede. Ritorna 0, senza
- * toccare i testi del verdetto precedente se non ha trovato nulla di certificato. */
+ * toccare il verdetto precedente, se non ha trovato nulla di certificato: i campioni e i
+ * casi di un'espressione lunga possono finire la memoria, e chi viene dopo la ritrova (2c). */
 static int fr_search(const char *formula, int divide, Verdict *verdict) {
     static char detail[FR_TEXT];
-    size_t arena = arena_used;
     int known_atoms = atom_count, samples = 0, done = 0;
+    Verdict found = {0};
     if (!fr_ours(formula)) return 0;
+    ArenaTrial trial = arena_try();
     failure = syntax_error = NULL;
     Fr *q = calloc(1, sizeof *q);
     FrShared *shared = calloc(1, sizeof *shared);
@@ -414480,8 +414586,8 @@ static int fr_search(const char *formula, int divide, Verdict *verdict) {
             Verdict read;
             if (!fr_decide(text, &read) || read.outcome != PROVED) continue;
             snprintf(detail, sizeof detail, "%s", shared->answer);
-            *verdict = read;
-            verdict->outcome = SOLVED; verdict->detail = detail;
+            found = read;
+            found.outcome = SOLVED; found.detail = detail;
             done = 1;
         }
         free(kept); free(text);
@@ -414501,7 +414607,7 @@ static int fr_search(const char *formula, int divide, Verdict *verdict) {
         shared->trees = 0;
         fr_case(q, 0);
         failure = NULL;
-        *verdict = (Verdict){.outcome = PROVED, .method = "by integrating exponential polynomials with letters", .proof = proof_text, .certificate = certificate_text};
+        found = (Verdict){.outcome = PROVED, .method = "by integrating exponential polynomials with letters", .proof = proof_text, .certificate = certificate_text};
         done = 1;
         goto close;
     }
@@ -414529,7 +414635,7 @@ static int fr_search(const char *formula, int divide, Verdict *verdict) {
         proof_add("At the indicated values the hypotheses hold, both sides are defined, and the exact integrals give two different numbers.");
         if (q->givens) proof_add(" An arbitrary function $F$ is $1$ at $p_{F}$, or on its class if it has a period, and $0$ elsewhere, and $q_{F}$ plays the same part for "
                                  "its conjugate: two forms that differ at a pair of points differ for some $F$ that vanishes outside them.");
-        *verdict = (Verdict){.outcome = REFUTED, .method = "by integrating exponential polynomials with letters", .detail = detail,
+        found = (Verdict){.outcome = REFUTED, .method = "by integrating exponential polynomials with letters", .detail = detail,
                              .proof = proof_text, .certificate = certificate_text};
         done = 1;
     }
@@ -414537,7 +414643,9 @@ close:
     free(q); free(shared); free(sample);
     failure = NULL;
     atom_count = known_atoms;
-    arena_used = arena;
+    done = arena_kept(trial) && done;
+    arena_used = trial.mark;
+    if (done) *verdict = found;
     return done;
 }
 /* L'ingresso: prima l'enunciato com'è, poi con le lettere divise. */
@@ -414546,7 +414654,8 @@ static int fr_decide(const char *formula, Verdict *verdict) { return fr_search(f
 /* Punto d'ingresso protetto: una pila o un vettore cresciuti solo in parte
  * rendono inutilizzabile tutto il tentativo, anche se una strada interna
  * ha cancellato failure per provarne un'altra. Ogni chiamata riparte dai
- * contatori inizializzati dai metodi; le capacita allocate si riusano. */
+ * contatori inizializzati dai metodi; le capacita allocate si riusano. La
+ * pila riparte con lei; la memoria negata no, è dell'enunciato (59g-2). */
 static Verdict prove_with_context_raw(const Item *item) {
     const char *written = item->formula;   /* il testo del documento: item può poi indicare quello con le lettere rinominate */
     fg_trace_enabled=0; fc_trace_enabled=0;
@@ -414554,7 +414663,7 @@ static Verdict prove_with_context_raw(const Item *item) {
         memset(&logical_normalization, 0, sizeof logical_normalization);
         memset(&integer_search, 0, sizeof integer_search);
     }
-    work_allocation_failed = stack_exhausted = 0;
+    stack_exhausted = 0;
 
     /* Anche il conto delle catene riparte da qui, e non dal lettore: i
      * primi token dell'enunciato passano per la guardia prima di lui, e il
@@ -415120,9 +415229,9 @@ static Verdict prove_with_context_inner(const Item *item) {
     int checked_at_entry=unjustified_steps;
     if(outer) { nf_forget_previous(); nfr_forget_previous(); nfd_forget_previous(); }
     /* Come nel punto d'ingresso precedente, ogni chiamata apre un nuovo
-     * tentativo. I flag di un item precedente non possono saltare la NF
-     * del successivo prima che il metodo li azzeri. */
-    work_allocation_failed=stack_exhausted=0; stack_chain_levels=0;
+     * tentativo: la pila finita di un altro non può saltare la NF di questo
+     * prima che il metodo la azzeri. */
+    stack_exhausted=0; stack_chain_levels=0;
     NormalForm *nf=NULL;
     /* Una condizione su parametri d'induzione appartiene al suo lettore:
      * qui si normalizzano soltanto enunciati numerici chiusi. */
@@ -427009,10 +427118,9 @@ static Verdict prove_named(const char *formula, int variable, int has_base, long
     return v;
 }
 
-/* Dimostra una formula senza ulteriori condizioni sui parametri. */
-static Verdict prove(const char *formula, int variable, int has_base, long long base) {
-    Verdict refused;
-    if (!qa_depth && written_form_refused(formula, &refused)) return refused;
+/* Dimostra formula, con un nome nuovo alle lettere legate che altrove sono
+ * costanti (59i). */
+static Verdict prove_bound(const char *formula, int variable, int has_base, long long base) {
     BoundNames names;
     int renamed = bound_names(formula, variable, &names);
     if (renamed < 0) return bound_names_refused(&names);
@@ -427020,6 +427128,20 @@ static Verdict prove(const char *formula, int variable, int has_base, long long 
     Verdict original;
     if (!names.repeated && (bound_real_original(formula, &names, &original) || bound_matrix_original(formula, &names, &original))) { free(names.text); free(names.written); return original; }
     return bound_names_verdict(prove_named(names.text, names.variable, has_base, base), &names);
+}
+
+/* Dimostra una formula senza ulteriori condizioni sui parametri. La chiama
+ * chi ha un enunciato, e i metodi per le loro domande: la memoria negata si
+ * conta per ognuna a sé (59g-2). */
+static Verdict prove(const char *formula, int variable, int has_base, long long base) {
+    Verdict v;
+    int nested = qa_depth > 0, memory = work_allocation_failed;
+    if (nested) work_allocation_failed = 0;
+    else if (written_form_refused(formula, &v)) return v;
+    v = prove_bound(formula, variable, has_base, base);
+    memory_publish(&v);
+    if (nested) work_allocation_failed = memory;
+    return v;
 }
 
 /* Ingresso diretto per le relazioni in un'incognita. Come per prove(),
@@ -427038,11 +427160,12 @@ Verdict solve_real_relation(const char *source) {
     solution_plots_clear();
     circles_clear();
     explanation.steps = explanation.turns = 0;
-    work_allocation_failed = stack_exhausted = stack_chain_levels = 0;
+    stack_exhausted = stack_chain_levels = 0;
     derivative_questions.count = 0;
     stack_guard = strlen(source) >= MAX_FORMULA;
     Verdict v = prove_quantified_input(source, 1);
     stack_guard = 0;
+    memory_publish(&v);
     qa_budget_verdict(&v);
     qa_budget_leave();
     resource_publish(&v);
@@ -427410,9 +427533,13 @@ static Verdict qa_prove_item_body(const char *item, const char *end) {
     return bound_names_verdict(checked,&names);
 }
 
+/* Dimostra l'\item [item, end) di un documento, con il suo budget e il suo
+ * conto della memoria negata (59g-2). */
 static Verdict prove_item(const char *item, const char *end) {
     qa_budget_enter();
+    work_allocation_failed = 0;
     Verdict verdict = qa_prove_item_body(item, end);
+    memory_publish(&verdict);
     qa_budget_verdict(&verdict);
     qa_budget_leave();
     return verdict;
@@ -427786,7 +427913,13 @@ static AtAnswer at_decide_item(const char *item, const char *end, const AtPoint 
         *why = problem;
         return AT_UNDECIDED;
     }
-    return at_decide(statement.formula, point, why);
+    work_allocation_failed = 0;
+    AtAnswer answer = at_decide(statement.formula, point, why);
+    if (work_allocation_failed) {   /* 2b: senza memoria il conto non dice nulla */
+        *why = OUT_OF_MEMORY;
+        return AT_UNDECIDED;
+    }
+    return answer;
 }
 
 /* Decide nel punto point ogni voce del file path: una riga per voce e il
@@ -478482,6 +478615,7 @@ static int phy_run(const char *input, int document, FILE *out, FILE *certificate
         const char *error = document ? read_item(item, end, &statement) : NULL;
         Verdict v = error ? (Verdict){.outcome=UNSUPPORTED, .reason=error}
                           : phy_decide(document ? statement.formula : input);
+        if (!error) memory_publish(&v);
         count++;
         if (document) fprintf(out, "%4d. ", count);
         verdict_print(out, &v);
