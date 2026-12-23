@@ -27739,6 +27739,162 @@ checker.
 \item $\displaystyle \int_{0}^{2}|\frac{x^{2}-1}{x-1}|\,dx=4$
 \end{enumerate}
 
+% FILE: interval_parameter_integrals
+\subsection{Integrals with parameters in a restricted domain (25)}
+Every statement below is true. A parameter ranges over an interval, or a second parameter with its own set stands after one that ranges over an interval. Most of the formulas have no meaning at a value that the quantifiers exclude: $\frac{e^{a} - 1}{a}$ has none at $a = 0$, which is not in $(0, 1)$. The last ones are the value of the integral only inside the domain: $\int_{0}^{1} a \, dx = -|a|$ holds for $a \in (-2, -1)$ and fails for $a = 1$.
+
+\paragraph{Purpose.} The domain of every letter reaches the methods for integrals (18n-3 of \texttt{main.c}): the sign that an interval gives to its letter, with open and closed endpoints, on either side of $0$, with roots, $\pi$ and earlier letters in the endpoints; and the letters declared after an interval. On 23 December 2026 the reading stopped at the first interval, and 19 of these statements were called false, at $0$ or at $\frac{9}{4}$, values outside the domain.
+
+\paragraph{Expected result.} The line \texttt{PASS: 25 of 25 statements proved, each with a written proof}.
+
+\begin{enumerate}
+% two open endpoints, and $0$ is one of them
+\item $\displaystyle \forall a \in (0, 1)\ \left(\int_{0}^{1} e^{a x} \, dx = \frac{e^{a} - 1}{a}\right)$
+% open at $0$, closed at $1$
+\item $\displaystyle \forall a \in (0, 1]\ \left(\int_{0}^{\pi} \cos(a x) \, dx = \frac{\sin(a \pi)}{a}\right)$
+% two closed endpoints
+\item $\displaystyle \forall a \in [1, 2]\ \left(\int_{0}^{\frac{\pi}{2}} \sin(a x) \, dx = \frac{1 - \cos\frac{a \pi}{2}}{a}\right)$
+% negative values only
+\item $\displaystyle \forall a \in (-2, -1)\ \left(\int_{0}^{1} \cos(a x) \, dx = \frac{\sin a}{a}\right)$
+% negative values, open at $0$
+\item $\displaystyle \forall a \in [-1, 0)\ \left(\int_{0}^{1} e^{a x} \, dx = \frac{e^{a} - 1}{a}\right)$
+% endpoints that are not rational
+\item $\displaystyle \forall a \in (\sqrt{2}, \pi)\ \left(\int_{0}^{1} e^{a x} \, dx = \frac{e^{a} - 1}{a}\right)$
+% an antiderivative
+\item $\displaystyle \forall a \in (0, 1)\ \left(\int e^{a x} \, dx = \frac{e^{a x}}{a} + c\right)$
+% an antiderivative over a half line of negative values
+\item $\displaystyle \forall a \in (-\infty, 0)\ \left(\int \cos(a x) \, dx = \frac{\sin(a x)}{a} + c\right)$
+% the endpoint is an earlier letter, which is positive
+\item $\displaystyle \forall a \in (1, 2)\ \forall b \in (a, 3)\ \left(\int_{0}^{1} e^{b x} \, dx = \frac{e^{b} - 1}{b}\right)$
+% the endpoint is the opposite of a positive letter
+\item $\displaystyle \forall a \in (1, 2)\ \forall b \in (-3, -a)\ \left(\int_{0}^{1} e^{b x} \, dx = \frac{e^{b} - 1}{b}\right)$
+% by cases, where the case $a = 0$ never occurs: what it says does not matter
+\item $\displaystyle \forall a \in (1, 2)\ \left(\int_{0}^{1} e^{a x} \, dx = \begin{cases} \frac{e^{a} - 1}{a} & a \neq 0 \\ 5 & a = 0 \end{cases}\right)$
+% by cases, where the case $a = 0$ occurs
+\item $\displaystyle \forall a \in (-1, 1)\ \left(\int_{0}^{1} e^{a x} \, dx = \begin{cases} \frac{e^{a} - 1}{a} & a \neq 0 \\ 1 & a = 0 \end{cases}\right)$
+% an interval that contains $0$, and a hypothesis that excludes it
+\item $\displaystyle \forall a \in (-1, 1)\ \left(a \neq 0 \implies \int_{0}^{1} e^{a x} \, dx = \frac{e^{a} - 1}{a}\right)$
+% positive reals after an interval
+\item $\displaystyle \forall a \in (1, 2)\ \forall b \in \mathbb{R}^{+}\ \left(\int_{0}^{1} e^{b x} \, dx = \frac{e^{b} - 1}{b}\right)$
+% reals without $0$ after an interval
+\item $\displaystyle \forall a \in (1, 2)\ \forall b \in \mathbb{R} \setminus \{0\}\ \left(\int_{0}^{1} e^{b x} \, dx = \frac{e^{b} - 1}{b}\right)$
+% reals without $1$, where the right side has no meaning
+\item $\displaystyle \forall a \in (0, 1)\ \forall b \in \mathbb{R} \setminus \{1\}\ \left(\int_{0}^{1} (b - 1) \, dx = \frac{(b - 1)^{2}}{b - 1}\right)$
+% natural numbers after an interval
+\item $\displaystyle \forall a \in (1, 2)\ \forall n \in \mathbb{N}\ \left(\int_{0}^{1} e^{n x} \, dx = \frac{e^{n} - 1}{n}\right)$
+% every real after an interval
+\item $\displaystyle \forall a \in (1, 2)\ \forall b \in \mathbb{R}\ \left(\int_{0}^{1} (a + b x) \, dx = a + \frac{b}{2}\right)$
+% the $x$ of the integral is bound by it and is another letter: the interval says nothing about it
+\item $\displaystyle \forall x \in (0, 1)\ \left(\int_{-1}^{1} \frac{1}{1 + x^{2}} \, dx = \frac{\pi}{2}\right)$
+% $|a| = -a$ for negative $a$
+\item $\displaystyle \forall a \in (-2, -1)\ \left(\int_{0}^{1} a \, dx = -|a|\right)$
+% $|2 - a| = 2 - a$ for $a \le 2$
+\item $\displaystyle \forall a \in [1, 2]\ \left(\int_{0}^{1} a \, dx = 2 - |2 - a|\right)$
+% the same by cases
+\item $\displaystyle \forall a \in (-2, -1)\ \left(\int_{0}^{1} a \, dx = \begin{cases} -|a| & a \neq 0 \\ 0 & a = 0 \end{cases}\right)$
+% $|b - 3| = b - 3$ for $b \ge 3$, with the letter $b$ after an interval
+\item $\displaystyle \forall a \in (0, 1)\ \forall b \in (3, 4)\ \left(\int_{0}^{1} (a + b) \, dx = a + 3 + |b - 3|\right)$
+% an interval with one point: elsewhere it is false
+\item $\displaystyle \forall a \in [0, 0]\ \left(\int_{0}^{1} a \, dx = 0\right)$
+% an empty interval: there every universal statement is true
+\item $\displaystyle \forall a \in (2, 1)\ \left(\int_{0}^{1} a \, dx = 5\right)$
+\end{enumerate}
+
+% FILE: interval_parameter_integrals_beyond
+\subsection{Integrals with nothing to refute inside the domain (5)}
+The first four statements are true, but only inside the domain of their letters: $\frac{x^{2}}{2}$ is an antiderivative of $|x|$ for $x > 0$ only. In the last one neither side is defined on the domain, and no point refutes it.
+
+\paragraph{Purpose.} A value or an antiderivative that is not confirmed for every real value is refuted only at a point of the domain. On 23 December 2026 the domain was not looked at, and all five statements were called false.
+
+\paragraph{What is missing.} The proofs need $|a| = -a$ for $a < 0$ in an antiderivative, and $b = a$ for $b \in [a, a]$: rules that the engine does not have.
+
+\paragraph{Expected result.} The line \texttt{PASS: none of the 5 true statements \dots{} is called false}. When one of the first four becomes provable it should move to \texttt{interval\_parameter\_integrals}.
+
+\begin{enumerate}
+% $|a| = -a$ for negative $a$
+\item $\displaystyle \forall a \in (-\infty, 0)\ \left(\int 2 a x \, dx = -|a| x^{2} + c\right)$
+% $|x| = x$ for $x > 0$
+\item $\displaystyle \forall x \in \mathbb{R}^{+}\ \left(\int |x| \, dx = \frac{x^{2}}{2} + c\right)$
+% the same with a root, over an interval
+\item $\displaystyle \forall x \in (0, 1)\ \left(\int \sqrt{x^{2}} \, dx = \frac{x^{2}}{2} + c\right)$
+% the only value of $b$ is $a$
+\item $\displaystyle \forall a \in (0, 1)\ \forall b \in [a, a]\ \left(\int_{0}^{1} a \, dx = b\right)$
+% $\ln x$ has no real value for $x < 0$, on either side
+\item $\displaystyle \forall x \in (-1, 0)\ \forall a \in (-1, 1)\ \left(\int (\ln x + \cos(a x)) \, dx = x \ln x - x + \frac{\sin(a x)}{a} + c\right)$
+\end{enumerate}
+
+% FILE: false_interval_parameter_integrals
+\subsection{False statements on integrals with parameters in a restricted domain (23)}
+Every statement below is false at a value that its quantifiers and hypotheses allow. The comment above each statement gives the value where the engine finds it false.
+
+\paragraph{Purpose.} The counterexample must be a point of the domain: inside the interval, different from the points removed, an integer for a letter in $\mathbb{N}$, and within the hypotheses.
+
+\paragraph{Expected result.} No statement is proved, all 23 are refuted, and each counterexample is the point written in the comment.
+
+\begin{enumerate}
+% $a = \frac{1}{2}$: the term $-1$ of the numerator is missing
+\item $\displaystyle \forall a \in (0, 1)\ \left(\int_{0}^{1} e^{a x} \, dx = \frac{e^{a}}{a}\right)$
+% $a = -\frac{3}{2}$: the integral is negative
+\item $\displaystyle \forall a \in (-2, -1)\ \left(\int_{0}^{1} a \, dx = |a|\right)$
+% $a = \frac{3}{2}$: both sides agree at the endpoint $1$ only
+\item $\displaystyle \forall a \in [1, 2]\ \left(\int_{0}^{1} a \, dx = 2 - a\right)$
+% $a = \frac{3}{2}$ lies between $\sqrt{2}$ and $\sqrt{3}$
+\item $\displaystyle \forall a \in (\sqrt{2}, \sqrt{3})\ \left(\int_{0}^{1} a \, dx = a^{2}\right)$
+% $a = \frac{11}{4}$ lies between $e$ and $3$
+\item $\displaystyle \forall a \in (e, 3)\ \left(\int_{0}^{1} a \, dx = 3\right)$
+% $a = \frac{3}{2}$, $b = 2$: the interval of $b$ depends on $a$
+\item $\displaystyle \forall a \in (1, 2)\ \forall b \in (a, 3)\ \left(\int_{0}^{1} (a + b) \, dx = a b\right)$
+% $a = \frac{1}{2}$, $x = 2$: the factor $a$ of the derivative
+\item $\displaystyle \forall a \in (0, 1)\ \left(\int e^{a x} \, dx = e^{a x} + c\right)$
+% $a = -1$, $x = 2$: the sign
+\item $\displaystyle \forall a \in (-\infty, 0)\ \left(\int 2 a x \, dx = |a| x^{2} + c\right)$
+% $a = 0$ is in the closed interval, and the right side has no meaning there
+\item $\displaystyle \forall a \in [0, 1]\ \left(\int_{0}^{1} e^{a x} \, dx = \frac{e^{a} - 1}{a}\right)$
+% $a = 0$ is the other endpoint
+\item $\displaystyle \forall a \in [-1, 0]\ \left(\int_{0}^{1} e^{a x} \, dx = \frac{e^{a} - 1}{a}\right)$
+% $a = 0$ is inside the interval
+\item $\displaystyle \forall a \in (-1, 1)\ \left(\int \cos(a x) \, dx = \frac{\sin(a x)}{a} + c\right)$
+% $a = 0$, $x = \frac{1}{2}$: the variable of the antiderivative ranges over $(0, 1)$, where $\ln x$ is defined
+\item $\displaystyle \forall x \in (0, 1)\ \forall a \in (-1, 1)\ \left(\int (\ln x + \cos(a x)) \, dx = x \ln x - x + \frac{\sin(a x)}{a} + c\right)$
+% $a = 0$: the value of the second case
+\item $\displaystyle \forall a \in (-1, 1)\ \left(\int_{0}^{1} e^{a x} \, dx = \begin{cases} \frac{e^{a} - 1}{a} & a \neq 0 \\ 2 & a = 0 \end{cases}\right)$
+% $a = 0$, $b = \frac{3}{5}$: the sign of $b$ in the second case
+\item $\displaystyle \forall a, b \in (-1, 1)\ \left(\int_{0}^{1} (e^{a x} + b) \, dx = \begin{cases} \frac{e^{a} - 1}{a} + b & a \neq 0 \\ 1 - b & a = 0 \end{cases}\right)$
+% $a = \frac{1}{2}$: the value of the first case
+\item $\displaystyle \forall a \in (-1, 1)\ \left(\int_{0}^{1} e^{a x} \, dx = \begin{cases} \frac{e^{a}}{a} & a \neq 0 \\ 1 & a = 0 \end{cases}\right)$
+% $a = \frac{1}{2}$: the hypothesis asks for a positive value
+\item $\displaystyle \forall a \in (-1, 1)\ \left(a > 0 \implies \int_{0}^{1} a \, dx = a^{2}\right)$
+% $a = \frac{1}{2}$, $n = 4$: a natural number after an interval
+\item $\displaystyle \forall a \in (0, 1)\ \forall n \in \mathbb{N}\ \left(\int_{0}^{1} a n \, dx = a + n\right)$
+% $a = \frac{1}{2}$, $k = 1$: an integer after an interval
+\item $\displaystyle \forall a \in (0, 1)\ \forall k \in \mathbb{Z}\ \left(\int_{0}^{1} a k \, dx = a + k\right)$
+% $a = 1$, $b = \frac{3}{5}$: the value removed is $a = \frac{9}{4}$
+\item $\displaystyle \forall b \in (0, 1)\ \forall a \in \mathbb{R} \setminus \{\frac{9}{4}\}\ \left(\int_{0}^{1} a b \, dx = a + b\right)$
+% $a = \frac{1}{2}$, $d = \frac{1}{3}$: with the same value for both letters it would be true
+\item $\displaystyle \forall a, d \in (0, 1)\ \left(\int_{0}^{1} a \, dx = d\right)$
+% $a = \frac{9}{4}$, $c = \frac{11}{5}$: the first simple value for $c$ is again $\frac{9}{4}$
+\item $\displaystyle \forall a, c \in (2, \frac{7}{3})\ \left(\int_{0}^{1} a \, dx = c\right)$
+% $x = \frac{3}{10}$ for the variable of an antiderivative over the positive reals
+\item $\displaystyle \forall x \in \mathbb{R}^{+}\ \left(\int x \, dx = \frac{x^{2}}{3} + c\right)$
+% $x = \frac{5}{2}$: the variable of an antiderivative ranges over $(2, 3)$
+\item $\displaystyle \forall x \in (2, 3)\ \left(\int x \, dx = \frac{x^{2}}{3} + c\right)$
+\end{enumerate}
+
+% FILE: false_complex_parameter_integrals
+\subsection{False statements on integrals with a complex letter after an interval (4)}
+Every statement below is false for some complex $z$. For the first three take $z = 2 \pi i$: then $e^{z} = 1$, its logarithm is $0$, and the right side is not $0$. For the last one take $z = 2 i$: the denominator $1 - 4 x^{2}$ vanishes at $x = \frac{1}{2}$ and the integral does not exist.
+
+\paragraph{Purpose.} The methods with real parameters treat every letter as a real number: $\ln(e^{z}) = z$ holds for real $z$ only. On 23 December 2026 a complex letter declared after an interval was not seen, and all four statements were proved.
+
+\paragraph{Expected result.} No statement is proved.
+
+\begin{enumerate}
+\item $\displaystyle \forall a \in (0, 1)\ \forall z \in \mathbb{C}\ \left(\int_{0}^{1} 2 x \ln(e^{z}) \, dx = z\right)$
+\item $\displaystyle \forall a \in (0, 1)\ \forall z \in \mathbb{C}\ \left(\int \ln(e^{z}) \, dx = z x + c\right)$
+\item $\displaystyle \forall a \in [1, 2]\ \forall b \in \mathbb{R}\ \forall z \in \mathbb{C}\ \left(\int_{0}^{1} 2 x \ln(e^{2 z}) \, dx = 2 z\right)$
+\item $\displaystyle \forall a \in (0, 1)\ \forall z \in \mathbb{C}\ \left(\int_{0}^{1} \frac{2 z^{2} x}{1 + z^{2} x^{2}} \, dx = \ln(1 + z^{2})\right)$
+\end{enumerate}
+
 % FILE: improper_integrals
 \subsection{Improper integrals (67)}
 Every statement below is true: an integral at an infinite bound, or of a function that is not bounded near a bound or near an interior point. It says that the integral has a value, that it is $+\infty$ or $-\infty$, that it converges ($\in \mathbb{R}$), or that it does not converge ($\notin \mathbb{R}$). The engine must prove them all.
@@ -29653,6 +29809,38 @@ Limits at $\pm\infty$ of periodic expressions that are an identity in disguise, 
 \item $\displaystyle \lim_{x\to +\infty} (\sin^2(x)+\cos^2(x)) = +\infty$
 \item $\displaystyle \lim_{x\to +\infty} (\cos^2(x) - \sin^2(x) - \cos(2x))$
 \item $\displaystyle \lim_{x\to +\infty} \cos(x) \cdot (\sin^2(x)+\cos^2(x))$
+\end{enumerate}
+
+% FILE: interval_parameter_limits
+\subsection{Limits whose parameters are declared after an interval (4)}
+Every statement below is true for every real value of its letters, and so also inside the intervals.
+
+\paragraph{Purpose.} The reading of a limit with real parameters (18n-7 of \texttt{main.c}) walks all the quantifiers. On 23 December 2026 it stopped at the first interval: the letters declared after it were unknown, and the statements stayed undecided.
+
+\paragraph{Expected result.} The line \texttt{PASS: 4 of 4 statements proved, each with a written proof}.
+
+\begin{enumerate}
+% a real letter after an interval
+\item $\displaystyle \forall a \in [1, 2]\ \forall b \in \mathbb{R}\ \left(\lim_{x \to 0} \frac{\sin(a x) + b x}{x} = a + b\right)$
+% two letters over the same interval
+\item $\displaystyle \forall a, b \in [1, 2]\ \left(\lim_{x \to 0} \frac{\sin(a x) + b x}{x} = a + b\right)$
+% an interval that depends on the first letter
+\item $\displaystyle \forall a \in [1, 2]\ \forall b \in [a, 3]\ \left(\lim_{x \to 0} \frac{\sin(a x) + b x}{x} = a + b\right)$
+% two intervals and a real letter
+\item $\displaystyle \forall a \in [0, 1]\ \forall b \in [-1, 1]\ \forall c \in \mathbb{R}\ \left(\lim_{x \to 0} \frac{e^{a x} - 1 + b c x}{x} = a + b c\right)$
+\end{enumerate}
+
+% FILE: false_interval_parameter_limits
+\subsection{Limits with a wrong value, or with a complex letter, after an interval (4)}
+None of the statements below may be proved. The first three have a wrong value: they fail at $a = 1$, $b = 1$. In the last one $z$ is complex, and the rule for real parameters does not apply.
+
+\paragraph{Expected result.} No statement is proved.
+
+\begin{enumerate}
+\item $\displaystyle \forall a \in [1, 2]\ \forall b \in \mathbb{R}\ \left(\lim_{x \to 0} \frac{\sin(a x) + b x}{x} = a - b\right)$
+\item $\displaystyle \forall a, b \in [1, 2]\ \left(\lim_{x \to 0} \frac{\sin(a x) + b x}{x} = a b\right)$
+\item $\displaystyle \forall a \in [1, 2]\ \forall b \in [a, 3]\ \left(\lim_{x \to 0} \frac{\sin(a x) + b x}{x} = 2 a + b\right)$
+\item $\displaystyle \forall a \in [1, 2]\ \forall z \in \mathbb{C}\ \left(\lim_{x \to 0} \frac{\sin(a x) + z x}{x} = a + 2 z\right)$
 \end{enumerate}
 
 % FILE: book_limits_beyond

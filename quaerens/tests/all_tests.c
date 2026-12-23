@@ -350,6 +350,7 @@
  *       12.23 test_principal_values
  *       12.24 test_nonlinear_phase
  *       12.25 test_split_integrals
+ *       12.26 test_interval_parameter_integrals
  *   13. Limiti
  *       13.1 test_limits
  *       13.1a test_divergent_logarithmic_limits
@@ -387,6 +388,8 @@
  *       13.10b test_sequence_bounds
  *       13.11 test_greek_series
  *       13.12 test_function_series
+ *       13.13s test_constant_limits
+ *       13.14 test_interval_parameter_limits
  *   14. Algebra lineare
  *       14.1 test_linear_algebra
  *       14.2 test_linear_systems
@@ -28069,6 +28072,85 @@ static int test_split_integrals(void) {
     return !check_result(passed && i == count && !unjustified_steps, "integrals split at the changes of sign, and improper ones, with their certificates");
 }
 
+/* -----------------------------------------------------------------------------
+ * 12.26 test_interval_parameter_integrals
+ * -----------------------------------------------------------------------------
+ *
+ * Il dominio dei parametri di un integrale (18n-3 e 30j-2 di main.c). Fino
+ * al 23 dicembre 2026 la cornice \forall si leggeva solo fino al primo
+ * intervallo: l'intervallo stesso, e le lettere dichiarate dopo, non
+ * arrivavano ai metodi. Una smentita poteva allora cadere fuori dal dominio
+ * (a = 0 per a \in (0, 1), n = 0 per n \in \mathbb{N}), e una lettera
+ * complessa passava per reale. I dati sono i blocchi
+ * interval_parameter_integrals, il suo _beyond, e i due dei falsi. I
+ * controlli:
+ *
+ *   1. gli enunciati veri della famiglia sono dimostrati;
+ *   2. quelli veri solo dentro il dominio non sono mai smentiti;
+ *   3. nessun falso è dimostrato, e ognuno è smentito nel punto scritto qui
+ *      sotto, che è lo stesso del commento nel blocco. Un punto nuovo va
+ *      controllato a mano prima di cambiare la tabella: deve stare in ogni
+ *      dominio e in ogni ipotesi, e lì i due lati devono differire;
+ *   4. con una lettera complessa dopo un intervallo non si dimostra niente
+ *      di falso;
+ *   5. nessun passo delle dimostrazioni scritte è stato scartato.
+ */
+static int test_interval_parameter_integrals(void) {
+    static const char *const point[] = {
+        "a = \\frac{1}{2}",
+        "a = -\\frac{3}{2}",
+        "a = \\frac{3}{2}",
+        "a = \\frac{3}{2}",
+        "a = \\frac{11}{4}",
+        "a = \\frac{3}{2}, b = 2",
+        "a = \\frac{1}{2}, x = 2, where the derivative of the antiderivative is not the integrand",
+        "a = -1, x = 2, where the derivative of the antiderivative is not the integrand",
+        "a = 0, where the integral exists and the right side is not defined",
+        "a = 0, where the integral exists and the right side is not defined",
+        "a = 0, where the integral exists and the right side is not defined",
+        "a = 0, x = \\frac{1}{2}, where the integral exists and the right side is not defined",
+        "a = 0",
+        "a = 0, b = \\frac{3}{5}",
+        "a \\neq 0, a = \\frac{1}{2}",
+        "a = \\frac{1}{2}",
+        "a = \\frac{1}{2}, n = 4",
+        "a = \\frac{1}{2}, k = 1",
+        "a = 1, b = \\frac{3}{5}",
+        "a = \\frac{1}{2}, d = \\frac{1}{3}",
+        "a = \\frac{9}{4}, c = \\frac{11}{5}",
+        "x = \\frac{3}{10}, where the derivative of the antiderivative is not the integrand",
+        "x = \\frac{5}{2}, where the derivative of the antiderivative is not the integrand",
+    };
+    const int points = sizeof point / sizeof *point;
+    int passed = 1;
+    engine_init();
+
+    /* Controlli 1 e 2. */
+    passed &= check_all_proved("tests/integrals/interval_parameter_integrals.tex");
+    passed &= check_none_refuted("tests/integrals/interval_parameter_integrals_beyond.tex");
+
+    /* Controllo 3. */
+    char *text = read_domain_file("tests/integrals/false_interval_parameter_integrals.tex");
+    const char *position = text, *item, *end;
+    int count = 0, right = 0;
+    while (text && next_item(&position, &item, &end)) {
+        Verdict verdict = prove_item(item, end);
+        const char *expected = count < points ? point[count] : "";
+        count++;
+        if (verdict.outcome == REFUTED && verdict.detail && !strcmp(verdict.detail, expected)) { right++; continue; }
+        printf("  statement %d: expected FALSE at %s, got ", count, expected);
+        verdict_print(stdout, &verdict);
+        putchar('\n');
+    }
+    free(text);
+    passed &= check_result(count == points && right == points, "every false statement is refuted at a point of its domain");
+
+    /* Controlli 4 e 5. */
+    passed &= check_none_proved("tests/integrals/false_complex_parameter_integrals.tex");
+    passed &= check_result(unjustified_steps == 0, "every step of the written proofs passed its independent check");
+    return passed ? 0 : 1;
+}
+
 #endif
 
 /* =============================================================================
@@ -30657,6 +30739,25 @@ static int test_constant_limits(void) {
     char summary[160];
     snprintf(summary, sizeof summary, "%d of %d limits of constant and oscillating expressions as expected", right, count);
     return check_result(count == 14 && right == 14 && unjustified_steps == 0, summary) ? 0 : 1;
+}
+
+/* -----------------------------------------------------------------------------
+ * 13.14 test_interval_parameter_limits
+ * -----------------------------------------------------------------------------
+ *
+ * La cornice \forall di un limite con parametri reali (18n-7 di main.c) si
+ * legge per intero, anche oltre un intervallo. Fino al 23 dicembre 2026 le
+ * lettere dichiarate dopo un intervallo restavano sconosciute e il limite
+ * non si decideva. I blocchi sono interval_parameter_limits e quello dei
+ * falsi: i veri devono essere dimostrati, i falsi mai, nemmeno con una
+ * lettera complessa al posto di una reale.
+ */
+static int test_interval_parameter_limits(void) {
+    engine_init();
+    int passed = check_all_proved("tests/limits/interval_parameter_limits.tex");
+    passed &= check_none_proved("tests/limits/false_interval_parameter_limits.tex");
+    passed &= check_result(unjustified_steps == 0, "every step of the written proofs passed its independent check");
+    return passed ? 0 : 1;
 }
 
 
@@ -297194,6 +297295,7 @@ static const Test tests[] = {
     {"integrals/test_principal_values", WITH_ENGINE, IN_ENGINE(test_principal_values)},
     {"integrals/test_nonlinear_phase", WITH_ENGINE, IN_ENGINE(test_nonlinear_phase)},
     {"integrals/test_split_integrals", WITH_ENGINE, IN_ENGINE(test_split_integrals)},
+    {"integrals/test_interval_parameter_integrals", WITH_ENGINE, IN_ENGINE(test_interval_parameter_integrals)},
     {"limits/test_limits", WITH_ENGINE, IN_ENGINE(test_limits)},
     {"limits/test_divergent_logarithmic_limits", WITH_ENGINE, IN_ENGINE(test_divergent_logarithmic_limits)},
     {"limits/test_logarithmic_remainder_limits", WITH_ENGINE, IN_ENGINE(test_logarithmic_remainder_limits)},
@@ -297229,6 +297331,7 @@ static const Test tests[] = {
     {"limits/test_greek_series", WITH_ENGINE, IN_ENGINE(test_greek_series)},
     {"limits/test_function_series", WITH_ENGINE, IN_ENGINE(test_function_series)},
     {"limits/test_constant_limits", WITH_ENGINE, IN_ENGINE(test_constant_limits)},
+    {"limits/test_interval_parameter_limits", WITH_ENGINE, IN_ENGINE(test_interval_parameter_limits)},
     {"linear_algebra/test_linear_algebra", WITH_ENGINE, IN_ENGINE(test_linear_algebra)},
     {"linear_algebra/test_matrix_order_calculus", WITH_ENGINE, IN_ENGINE(test_matrix_order_calculus)},
     {"linear_algebra/test_matrix_norms_nu", WITH_ENGINE, IN_ENGINE(test_matrix_norms_nu)},

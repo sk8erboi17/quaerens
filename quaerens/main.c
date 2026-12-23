@@ -974,7 +974,8 @@
  *       (30c-9, 30c-11: i passi di ogni metodo nel documento, dalla
  *        traccia della ricerca; 30c-12: una primitiva data, derivata;
  *        30c-3: la regola della potenza; 30j-1: con un parametro reale,
- *        la risposta per casi; 30p-1: il limite di una successione di
+ *        la risposta per casi; 30j-2: il punto del dominio che smentisce;
+ *        30p-1: il limite di una successione di
  *        integrali, dalla forma chiusa con l'indice; 30p-2: il limite 0,
  *        da una maggiorazione il cui integrale tende a 0; 30z: le somme
  *        sulle radici di un polinomio, l'equazione di Risch degli
@@ -41903,6 +41904,16 @@ static Formula *nf_interval_guard(NormalForm *nf, const ReadInterval *r, int nam
 static Formula *interval_guard(const ReadInterval *r, int name, Formula *body, FormulaKind kind, const char *start) {
     return nf_interval_guard(NULL,r,name,body,kind,start);
 }
+
+/* 59d-1. La condizione scritta sotto il quantificatore f. Se il dominio è un
+ * intervallo, f->a non è lei: è la guardia dell'intervallo con lei a destra.
+ * Chi scorre i quantificatori in testa deve passare di qui: fermarsi alla
+ * guardia vuol dire non vedere le lettere dichiarate dopo un intervallo.
+ * (-\infty, +\infty) è un intervallo senza estremi, e non ha guardia. */
+static const Formula *quantified_body(const Formula *f) {
+    return f->interval && (f->interval->lower || f->interval->upper) ? f->a->b : f->a;
+}
+
 typedef struct { int name[NF_TREE_BOUND], base[NF_TREE_BOUND], count; } NfScope;
 static int nf_name_in_scope(const NfScope *scope, int name) {
     for(int i=scope->count-1;i>=0;i--) if(scope->name[i]==name) return 1;
@@ -43466,7 +43477,9 @@ static Sequence library[] = {
 };
 #define LIBRARY_COUNT ((int)(sizeof library / sizeof *library))
 
-/* Quanto dell'arena è occupato dal vocabolario: da non svuotare mai. */
+/* Quanto dell'arena è occupato dal vocabolario: da non svuotare mai. Lo alza
+ * per un po' chi dà ad altri metodi un albero da non perdere
+ * (parameter_frame(), 18n-3), e poi lo rimette com'era. */
 static size_t arena_keep;
 
 /* Prepara il motore: analizza le definizioni del vocabolario. Va chiamata una
@@ -57056,8 +57069,8 @@ static int mb_rem(Mb *d, int order, int fn, int m, const Mb *Z, long long bits) 
  *        Quando l'enunciato intero è un "per ogni n" con un confronto, anche
  *        una disuguaglianza, lo prende prima l'induzione del capitolo 13 o
  *        25 (18n-2, nel capitolo 20). Un integrale con dei "per ogni a"
- *        reali davanti lo decide 30j-1, con le ipotesi su a (18n-3, nel
- *        capitolo 20).
+ *        reali davanti lo decide 30j-1, con i domini e le ipotesi delle
+ *        lettere (18n-3, nel capitolo 20).
  *   18o. "Per ogni x" intero: per casi sul resto di x in una divisione.
  *   18p. Una variabile sola, reale o razionale, con relazioni d'ordine: la
  *        tabella dei segni. È una regola a parte: decide da sola, vero o
@@ -121950,7 +121963,8 @@ enum { DERIVATIVE_POINTS = sizeof derivative_points / sizeof *derivative_points 
 /* Il razionale fisso, positivo e diverso da lettera a lettera, che
  * sample_tree() dà alla lettera letter: (3 + letter mod 7) / (2 + letter mod 5).
  * Essere positivo conta in 30j-1: è un valore che ogni ipotesi "a > 0" o
- * "a \neq 0" ammette. */
+ * "a \neq 0" ammette. Un dominio più stretto può non ammetterlo: una
+ * smentita prende allora un altro valore (30j-2). */
 static Frac sample_letter(int letter) {
     return frac_make(3 + letter % 7, 2 + letter % 5);
 }
@@ -144368,7 +144382,8 @@ static int param_limit(const Node *f, int letter, SideResult *r) {
  * chiede la regolarità per ogni valore di a. Le lettere per cui la risposta
  * divide (qui a, da -\cos(a x)/a) si trattano come i libri: un caso con
  * a \neq 0 dichiarato, e uno con 0 al posto di a; la risposta è
- * \begin{cases}, e ogni caso ha il suo certificato.
+ * \begin{cases}, e ogni caso ha il suo certificato. Un valore affermato si
+ * smentisce solo in un punto che l'enunciato ammette (30j-2).
  *
  * GLI INTEGRALI IMPROPRI (30k, 30l, 30o)
  *
@@ -144427,9 +144442,9 @@ static int param_limit(const Node *f, int letter, SideResult *r) {
  *   - ln(e) = 1 nei conti esatti: un estremo come e^{3/2} non si calcola.
  *   - Con parametri reali gli integrali definiti richiedono una primitiva
  *     e la verifica indipendente della regolarità sul segmento (30j). Le
- *     ipotesi lette sono solo a \neq 0 e a > 0 (18n-3); e un parametro nel
- *     denominatore della funzione (\int \frac{x}{a} \, dx) non si divide
- *     in casi.
+ *     ipotesi lette sono solo a \neq 0 e a > 0, e di un dominio serve solo
+ *     il segno che dà alla lettera (18n-3); e un parametro nel denominatore
+ *     della funzione (\int \frac{x}{a} \, dx) non si divide in casi.
  *   - Il certificato (30cert, con le funzioni di 27m) di un integrale diviso
  *     in parti da un valore assoluto (30i-2), e di uno con una condizione di
  *     esistenza che non è un polinomio in x (una tangente, un denominatore
@@ -153118,14 +153133,13 @@ static int fourier_integral(const IntegralStatement *st, int n, long long base, 
  * Poi si controlla che i casi coprano ogni valore (cases_cover()).
  *
  * Il falso. Un valore affermato che la primitiva non conferma si smentisce
- * dove ogni parametro vale il razionale positivo sample_letter(), che ogni
- * dichiarazione ammette: lì il valore giusto, certificato per ogni valore
- * ammesso, e quello affermato differiscono di sicuro (con gli intervalli).
- * Mai con una lettera intera, come la n di \forall n \in \mathbb{N} (30j):
- * un razionale non intero non è un suo valore. E un valore affermato senza
- * casi che divide per a, senza l'ipotesi a \neq 0, si smentisce in a = 0,
- * dove non è definito, se lì l'integrale esiste (30j-1d,
- * undefined_at_zero()).
+ * in un punto che l'enunciato ammette (30j-2): lì il valore giusto,
+ * certificato per ogni valore ammesso, e quello affermato differiscono di
+ * sicuro (con gli intervalli). E un valore affermato senza casi che divide
+ * per a, senza l'ipotesi a \neq 0, si smentisce in a = 0, dove non è
+ * definito, se a = 0 è ammesso e lì l'integrale esiste (30j-1d,
+ * undefined_at_zero()). Mai nell'induzione su una lettera intera, come la n
+ * di \forall n \in \mathbb{N} (30j): il suo dominio non arriva fin qui.
  *
  * Che cosa è certificato. Per un integrale definito il certificato
  * global-integral di ogni caso, con le sue dichiarazioni: il verificatore
@@ -153199,20 +153213,188 @@ static int parameter_divisors(const Node *t, int x, char *letters, size_t size) 
            parameter_divisors(t->c, x, letters, size);
 }
 
-/* 30j-1. Scrive in where, di size byte, i valori di sample_letter() delle
- * lettere di t diverse da x e da e, come "a = \frac{9}{4}, b = 2": il punto
- * in cui un valore affermato è smentito. */
-static void sample_values(const Node *t, int x, char *where, size_t size) {
-    size_t used = 0;
-    where[0] = 0;
-    for (int letter = 'A'; letter <= 'z' && used < size; letter++) {
-        if (!isalpha(letter) || letter == x || letter == 'e' || !node_has_variable(t, letter)) continue;
-        Frac v = sample_letter(letter);
-        int n = frac_is_int(v) ? snprintf(where + used, size - used, "%s%c = %lld", used ? ", " : "", letter, (long long)frac_num(v))
-                               : snprintf(where + used, size - used, "%s%c = \\frac{%lld}{%lld}", used ? ", " : "", letter,
-                                          (long long)frac_num(v), (long long)frac_den(v));
-        used += n > 0 ? (size_t)n : size;
+/* 30j-2. IL PUNTO CHE SMENTISCE
+ *
+ * Una dimostrazione che vale per ogni valore reale delle lettere vale anche
+ * su un dominio più piccolo. Una smentita no:
+ *
+ *     \forall a \in [1, 2]\ (\int_{0}^{1} e^{a x}\,dx = \frac{e^{a} - 1}{a})
+ *
+ * è vero, anche se in a = 0 l'integrale esiste e il lato destro no, perché 0
+ * non è un valore di a. Il punto di una smentita deve quindi essere un punto
+ * che l'enunciato ammette, e a dirlo è un controllo solo,
+ * parameter_admitted(), per ogni smentita di 30j-1. Una lettera dichiarata
+ * da un \forall (18n-3) deve stare
+ *
+ *   30j-2a. nel suo insieme, che può essere fatto di interi o avere dei
+ *           punti tolti;
+ *   30j-2b. nel suo intervallo, i cui estremi possono dipendere dalle
+ *           lettere dichiarate prima, come b \in (a, 3): il segno della
+ *           differenza dall'estremo deve essere certo;
+ *   30j-2c. nelle ipotesi e nel caso di una risposta per casi: maggiore di
+ *           zero, diversa da zero, o uguale a zero.
+ *
+ * Una lettera che nessuno dichiara è un reale qualsiasi.
+ *
+ * La scelta (parameter_point()). Le lettere si prendono nell'ordine dei
+ * \forall, così gli estremi di un intervallo sono già numeri. Ognuna tiene
+ * il valore di sempre, sample_letter(), se è ammesso e nuovo: due lettere
+ * con lo stesso valore sono un caso particolare, in cui un enunciato falso
+ * come \int_{0}^{1} a \, dx = b può essere vero. Altrimenti si prova un
+ * razionale semplice all'interno, poi uno più vicino all'estremo inferiore,
+ * finché uno va bene. La scelta può non riuscire anche se un punto c'è: allora
+ * l'enunciato resta non dimostrato. Se il dominio è vuoto, come (2, 1), non
+ * riesce mai, ed è giusto: lì un \forall è vero.
+ */
+
+/* Un punto del dominio dei parametri di un integrale, finito o da finire: il
+ * valore di ogni lettera in cui un enunciato si smentisce (30j-2). Prima che
+ * parameter_point() lo completi dice solo il dominio, e i valori che un caso
+ * impone. Le stringhe hanno ogni lettera al più una volta: 52 lettere e lo
+ * zero finale ci stanno sempre. */
+typedef struct {
+    const Formula *frame;   /* i \forall che dichiarano le lettere, uno dentro
+                               l'altro (18n-3); NULL se non ce ne sono */
+    char positive[53];      /* le lettere che le ipotesi vogliono positive */
+    char nonzero[53];       /* quelle che le ipotesi, o il caso, vogliono
+                               diverse da zero */
+    char letter[53];        /* le lettere che non valgono sample_letter() */
+    Frac value[52];         /* il valore di ognuna, nello stesso ordine */
+} ParameterPoint;
+
+/* Il dominio di un integrale senza \forall davanti: ogni lettera è un reale. */
+static const ParameterPoint every_real = {.frame = NULL};
+
+/* 30j-2. Il valore della lettera letter nel punto at. */
+static Frac parameter_value(const ParameterPoint *at, int letter) {
+    const char *own = strchr(at->letter, letter);
+    return own ? at->value[own - at->letter] : sample_letter(letter);
+}
+
+/* 30j-2. Dà il valore value alla lettera letter nel punto at. */
+static void parameter_set(ParameterPoint *at, int letter, Frac value) {
+    letters_add(at->letter, sizeof at->letter, letter);
+    at->value[strchr(at->letter, letter) - at->letter] = value;
+}
+
+/* 30j-2. sample_tree() di tree nel punto at: resta solo la lettera x. */
+static Node *parameter_tree(const Node *tree, int x, const ParameterPoint *at) {
+    for (int i = 0; at->letter[i]; i++)
+        if (at->letter[i] != x) tree = node_replace(tree, at->letter[i], point_node(at->value[i]));
+    return sample_tree(tree, x, 0, 0);
+}
+
+/* 30j-2b. Mette in *side il segno di value - end, dove end è l'estremo di un
+ * intervallo e le sue lettere hanno i valori del punto at. Ritorna 0 se il
+ * segno non è certo. Prima il conto esatto, il solo che riconosce lo zero;
+ * poi gli intervalli, per un estremo con e o pi greco. */
+static int end_side(const Node *end, Frac value, const ParameterPoint *at, int *side) {
+    Scratch mark = scratch_mark();
+    Node *gap = node_new(N_SUB, point_node(value), parameter_tree(end, 0, at));
+    int known = number_sign(eval(gap), side) && !failure;
+    failure = NULL;
+    known = known || range_side(sample_value(gap, 0, range_none()), side);
+    scratch_drop(mark);
+    return known;
+}
+
+/* 30j-2. Ritorna 1 se value è di sicuro un valore ammesso per la lettera
+ * dichiarata da q, nei tre sensi detti sopra; at dà i valori delle lettere
+ * dichiarate prima. Nel dubbio ritorna 0. */
+static int parameter_admitted(const Formula *q, Frac value, const ParameterPoint *at) {
+    const ReadInterval *in = q->interval;
+    int side, member = numbers_contain(&q->numbers, value) && !failure;
+    failure = NULL;
+    if (!member || (frac_sign(value) <= 0 && strchr(at->positive, q->variable)) ||
+        (frac_is_zero(value) && strchr(at->nonzero, q->variable))) return 0;
+    if (in && in->lower && (!end_side(in->lower, value, at, &side) || side < !in->lower_closed)) return 0;
+    if (in && in->upper && (!end_side(in->upper, value, at, &side) || -side < !in->upper_closed)) return 0;
+    return 1;
+}
+
+/* 30j-2. Ritorna 1 se value è già il valore di una lettera dichiarata prima
+ * di q. */
+static int parameter_taken(const Formula *q, Frac value, const ParameterPoint *at) {
+    for (const Formula *p = at->frame; p != q; p = quantified_body(p))
+        if (frac_same(parameter_value(at, p->variable), value)) return 1;
+    return 0;
+}
+
+/* 30j-2. Mette in *value un valore ammesso e nuovo per la lettera dichiarata
+ * da q, e ritorna 1; 0 se non lo trova. Un estremo che manca sta a distanza 2
+ * dall'altro. Un dominio con valori di segno diverso si guarda dalla parte
+ * positiva: anche 0 è un caso particolare. */
+static int parameter_inside(const Formula *q, const ParameterPoint *at, Frac *value) {
+    const Node *lower = q->interval ? q->interval->lower : NULL, *upper = q->interval ? q->interval->upper : NULL;
+    Range low = range_ratio(q->numbers.bounded ? q->numbers.low : 0, 1), high;
+    int below, above;
+    if (lower) low = sample_value(parameter_tree(lower, 0, at), 0, range_none());
+    high = upper ? sample_value(parameter_tree(upper, 0, at), 0, range_none()) : range_add(low, range_ratio(2, 1));
+    if (upper && !lower) low = range_sub(high, range_ratio(2, 1));
+    if (range_side(low, &below) && below < 0 && range_side(high, &above) && above > 0) low = range_ratio(0, 1);
+
+    /* Ogni giro cerca tra low e l'ultimo valore provato: lo spazio si
+     * dimezza, e inside_point() smette quando non ci sta più niente. */
+    while (inside_point(low, high, value)) {
+        if (parameter_admitted(q, *value, at) && !parameter_taken(q, *value, at)) return 1;
+        high = range_ratio(frac_num(*value), frac_den(*value));
     }
+    return 0;
+}
+
+/* 30j-2. Completa il punto at, che ha già il dominio e i valori imposti: una
+ * lettera con un valore imposto deve averlo ammesso, le altre ne ricevono
+ * uno. Ritorna 0 se non riesce: allora at non è un punto dell'enunciato e
+ * non smentisce niente. */
+static int parameter_point(ParameterPoint *at) {
+    for (const Formula *q = at->frame; q && q->kind == F_FORALL; q = quantified_body(q)) {
+        Frac value = parameter_value(at, q->variable);
+        int imposed = strchr(at->letter, q->variable) != NULL;
+        if (parameter_admitted(q, value, at) && (imposed || !parameter_taken(q, value, at))) continue;
+        if (imposed || !parameter_inside(q, at, &value)) return 0;
+        parameter_set(at, q->variable, value);
+    }
+    return 1;
+}
+
+/* 30j-2. Dà a x il valore value nel punto at, già completo o con il solo
+ * dominio. Ritorna 1 se at resta un punto dell'enunciato senza toccare le
+ * altre lettere: il confronto che ha dato value le ha usate dov'erano. */
+static int parameter_move(ParameterPoint *at, int x, Frac value) {
+    parameter_set(at, x, value);
+    size_t own = strlen(at->letter);
+    return parameter_point(at) && strlen(at->letter) == own;
+}
+
+/* 30j-2. Scrive in where, di ANSWER_BYTES byte, i valori che le lettere di t
+ * diverse da x e da e hanno nel punto at, come "a = \frac{9}{4}, b = 2". Ci
+ * stanno sempre: le lettere sono al più 52, e una prende meno di 60 byte. */
+static void sample_values(const Node *t, int x, const ParameterPoint *at, char *where) {
+    where[0] = 0;
+    for (int letter = 'A'; letter <= 'z'; letter++) {
+        if (!isalpha(letter) || letter == x || letter == 'e' || !node_has_variable(t, letter)) continue;
+        text_add(where, ANSWER_BYTES, "%s%c = ", where[0] ? ", " : "", letter);
+        frac_latex(parameter_value(at, letter), where, ANSWER_BYTES);
+    }
+}
+
+/* 30j-2. Ritorna 1 se un \forall davanti all'integrale dichiara letter. */
+static int parameter_declared(const ParameterPoint *domain, int letter) {
+    const Formula *q = domain->frame;
+    while (q && q->kind == F_FORALL && q->variable != letter) q = quantified_body(q);
+    return q && q->kind == F_FORALL;
+}
+
+/* 30j-2. Copia in out, di almeno 64 byte, le lettere di letters tranne x, e
+ * ritorna out. Un integrale definito lega la sua variabile x: se un \forall
+ * davanti dichiara una x, è un'altra lettera, e che quella sia positiva non
+ * dice niente sulla variabile dell'integrale. */
+static const char *letters_except(char *out, const char *letters, int x) {
+    char *end = out;
+    for (; *letters; letters++)
+        if (*letters != x) *end++ = *letters;
+    *end = 0;
+    return out;
 }
 
 /* Ritorna 1 se l'estremo tree è di sicuro positivo quando lo sono le lettere
@@ -153237,10 +153419,11 @@ static int positive_end(const Node *tree, const char *positive) {
  * intera di \forall n \in \mathbb{N}, dal caso base almeno 1: 1/n, la radice
  * e il logaritmo di n non devono esistere anche in n = 0, che l'enunciato
  * non tocca, e il teorema certificato, per ogni n reale positivo, copre ogni
- * intero dal caso base in su. refute è 1 se tutte le lettere sono reali:
- * solo allora un valore affermato sbagliato si smentisce (30j-1). */
-static Verdict parameter_integral(const IntegralStatement *st, const char *positive, const char *nonzero, int refute) {
-    static char answer[ANSWER_BYTES], where[256];
+ * intero dal caso base in su. domain è il dominio delle lettere, dove un
+ * valore affermato sbagliato si smentisce (30j-2); con NULL non si smentisce
+ * mai. */
+static Verdict parameter_integral(const IntegralStatement *st, const char *positive, const char *nonzero, const ParameterPoint *domain) {
+    static char answer[ANSWER_BYTES], where[ANSWER_BYTES];
     char primitive[ANSWER_BYTES];
     const char *unconfirmed = "the antiderivative at the endpoints does not confirm the value proposed";
     Verdict verdict = {.outcome=NOT_PROVED, .reason="cannot find an antiderivative with these parameters"};
@@ -153308,12 +153491,13 @@ static Verdict parameter_integral(const IntegralStatement *st, const char *posit
     if (st->answer && !confirmed) {
         int side;
         Node *difference = node_new(N_SUB, (Node *)value, st->answer);
-        if (!refute || !range_side(sample_value(sample_tree(difference, x, 0, 0), x, range_ratio(0, 1)), &side)) {
+        ParameterPoint at = domain ? *domain : every_real;
+        if (!domain || !parameter_point(&at) || !range_side(sample_value(parameter_tree(difference, x, &at), x, range_ratio(0, 1)), &side)) {
             failure = NULL;
             verdict.reason = unconfirmed;
             return verdict;
         }
-        sample_values(difference, x, where, sizeof where);
+        sample_values(difference, x, &at, where);
         proof_add(" At $%s$ the value stated differs from it.", where[0] ? where : "the stated values");
         if (proof_broken) { verdict.reason = "proof too long" RESOURCE_LIMIT(RESOURCE_LENGTH); return verdict; }
         return (Verdict){.outcome=REFUTED, .detail=where, .method="by an antiderivative and symbolic endpoints", .proof=proof_text,
@@ -153324,15 +153508,33 @@ static Verdict parameter_integral(const IntegralStatement *st, const char *posit
                      .method="by an antiderivative and symbolic endpoints", .proof=proof_text, .certificate=certificate_text};
 }
 
+/* 30j-2. check dice che F' = f non è confermato, con le lettere ai valori di
+ * sample_letter(). Se F' è di sicuro diversa da f in un punto che l'enunciato
+ * ammette, completa con quello *at, che ne ha già il dominio, e ritorna 1;
+ * altrimenti 0. Il punto trovato da check va bene se è ammesso; altrimenti le
+ * lettere, e x con loro, prendono dei valori del dominio e il confronto si
+ * rifà lì. Non si rifà se quei valori sono quelli di prima: non direbbe
+ * niente di nuovo. */
+static int primitive_refuted(const Node *f, const Node *F, int x, const PrimitiveCheck *check, ParameterPoint *at) {
+    if (check->outcome == REFUTED) {
+        ParameterPoint usual = *at;
+        if (parameter_move(&usual, x, check->point)) { *at = usual; return 1; }
+    }
+    if (!parameter_point(at) || (check->outcome != REFUTED && !at->letter[0])) return 0;
+    Frac inside = parameter_value(at, x);
+    PrimitiveCheck moved = primitive_check(parameter_tree(f, x, at), parameter_tree(F, x, at), x, &inside);
+    return moved.outcome == REFUTED && parameter_move(at, x, moved.point);
+}
+
 /* 30j-1b. Il verdetto su un integrale indefinito con dei parametri: se
  * st->answer non è NULL, "una primitiva è answer"; altrimenti la richiesta di
- * una primitiva. positive, nonzero e refute come in parameter_integral().
+ * una primitiva. positive, nonzero e domain come in parameter_integral().
  * Le parti di F senza x devono esistere per ogni valore ammesso dei
  * parametri (parameter_divisors()); F' = f lo controllano primitive_check(),
  * con i parametri come lettere e poi fissati ai valori positivi di
  * sample_letter(), e il verificatore. */
-static Verdict parameter_primitive(const IntegralStatement *st, const char *positive, const char *nonzero, int refute) {
-    static char answer[ANSWER_BYTES + 8], where[320];
+static Verdict parameter_primitive(const IntegralStatement *st, const char *positive, const char *nonzero, const ParameterPoint *domain) {
+    static char answer[ANSWER_BYTES + 8], where[ANSWER_BYTES + 128];
     char primitive[ANSWER_BYTES], needed[16] = "";
     Verdict verdict = {.outcome=NOT_PROVED, .reason="cannot find an antiderivative with these parameters"};
     int x = st->variable;
@@ -153354,19 +153556,20 @@ static Verdict parameter_primitive(const IntegralStatement *st, const char *posi
 
     /* F' = f, con le lettere e poi con i numeri. Una primitiva trovata che
      * il controllo smentisce è un errore del programma; una affermata è
-     * falsa, se tutte le lettere sono reali. */
+     * falsa, se F' e f differiscono in un punto ammesso. */
     PrimitiveCheck check = primitive_check(st->integrand, F, x, NULL);
-    if (check.outcome == REFUTED && st->answer && refute) {
-        sample_values(node_new(N_SUB, (Node *)F, st->integrand), x, where, sizeof where);
-        size_t used = strlen(where);
-        snprintf(where + used, sizeof where - used, "%s%c = ", used ? ", " : "", x);
-        frac_latex(check.point, where, sizeof where);
+    ParameterPoint at = domain ? *domain : every_real;
+    if (check.outcome != PROVED && st->answer && domain && primitive_refuted(st->integrand, F, x, &check, &at)) {
+        sample_values(node_new(N_SUB, (Node *)F, st->integrand), x, &at, where);
+        text_add(where, sizeof where, "%s%c = ", where[0] ? ", " : "", x);
+        frac_latex(parameter_value(&at, x), where, sizeof where);
         text_add(where, sizeof where, ", where the derivative of the antiderivative is not the integrand");
         return (Verdict){.outcome=REFUTED, .detail=where, .method="by the differentiation rules and interval arithmetic"};
     }
     if (check.outcome == REFUTED && !st->answer) unjustified_steps++;
     if (check.outcome != PROVED) {
-        verdict.reason = check.outcome == REFUTED ? "the derivative of the antiderivative is not the integrand" : check.reason;
+        verdict.reason = check.outcome == REFUTED ? "the derivative of the antiderivative is not the integrand for every real value of the letters, "
+                                                    "and no point of their domain shows a difference" : check.reason;
         return verdict;
     }
     const char *why = calculus_certificate("antiderivative", x, NULL, F, st->integrand, NULL, NULL, NULL, NULL, NULL);
@@ -153447,11 +153650,12 @@ static IntegralStatement at_zero(const IntegralStatement *st, int letter) {
  * testa di 30j-1): aggiunge a parameter_found un caso per ogni risposta, con
  * le lettere zero nulle e le lettere apart diverse da zero (le scelte dei
  * passi precedenti), più quelle che sceglie qui. positive e guard sono le
- * lettere che le ipotesi dichiarano positive e diverse da zero; refute come
- * in parameter_integral(). Ritorna 1 se ogni caso è risolto e certificato;
- * altrimenti 0, e *verdict è il verdetto del caso che non lo è. */
+ * lettere che le ipotesi dichiarano positive e diverse da zero. Una richiesta
+ * non afferma niente, e non c'è niente da smentire. Ritorna 1 se ogni caso è
+ * risolto e certificato; altrimenti 0, e *verdict è il verdetto del caso che
+ * non lo è. */
 static int parameter_split(const IntegralStatement *st, const char *positive, const char *guard, const char *zero, const char *apart,
-                           int refute, Verdict *verdict) {
+                           Verdict *verdict) {
     char primitive[ANSWER_BYTES], divisors[16] = "", declared[16], exceptional = 0;
     snprintf(declared, sizeof declared, "%s%s", guard, apart);
 
@@ -153472,7 +153676,7 @@ static int parameter_split(const IntegralStatement *st, const char *positive, co
             return 0;
         }
         put_case(zero, apart, st->integrand);
-        Verdict v = st->definite ? parameter_integral(st, positive, declared, refute) : parameter_primitive(st, positive, declared, refute);
+        Verdict v = st->definite ? parameter_integral(st, positive, declared, NULL) : parameter_primitive(st, positive, declared, NULL);
         if (v.outcome != SOLVED || !v.certificate || !case_certificate_add(v.certificate)) {
             *verdict = v;
             if (v.outcome == SOLVED) *verdict = (Verdict){.outcome=NOT_PROVED, .reason="the certificate of a case is missing"};
@@ -153494,9 +153698,9 @@ static int parameter_split(const IntegralStatement *st, const char *positive, co
         *verdict = (Verdict){.outcome=NOT_PROVED, .reason="the answer would have too many cases" RESOURCE_LIMIT(RESOURCE_SIZE)};
         return 0;
     }
-    if (!parameter_split(st, positive, guard, zero, more_apart, refute, verdict)) return 0;
+    if (!parameter_split(st, positive, guard, zero, more_apart, verdict)) return 0;
     IntegralStatement without = at_zero(st, exceptional);
-    return parameter_split(&without, positive, guard, more_zero, apart, refute, verdict);
+    return parameter_split(&without, positive, guard, more_zero, apart, verdict);
 }
 
 /* 30j-1. Scrive in text, di size byte, le condizioni di un caso, "a \neq 0
@@ -153512,12 +153716,12 @@ static int case_conditions(const char *zero, const char *apart, char *text, size
 /* 30j-1. Il verdetto sulla richiesta st, un integrale con dei parametri:
  * la risposta, per casi se serve (parameter_split()), scritta come la
  * scrivono i libri, \begin{cases} A & a \neq 0 \\ B & a = 0 \end{cases}. */
-static Verdict parameter_request(const IntegralStatement *st, const char *positive, const char *guard, int refute) {
+static Verdict parameter_request(const IntegralStatement *st, const char *positive, const char *guard) {
     static char answer[MAX_INTEGRAL_CASES * (ANSWER_BYTES + 64)];
     Verdict failed;
     parameter_found.count = 0;
     parameter_found.length = 0;
-    if (!parameter_split(st, positive, guard, "", "", refute, &failed)) return failed;
+    if (!parameter_split(st, positive, guard, "", "", &failed)) return failed;
     int k = parameter_found.count;
     if (k == 1 && !parameter_found.zero[0][0] && !parameter_found.nonzero[0][0]) {
         snprintf(answer, sizeof answer, "%s", parameter_found.answer[0]);
@@ -153574,9 +153778,10 @@ static int cases_cover(const IntegralStatement *st, const char *positive, const 
 /* 30j-1. Il verdetto sull'enunciato st, che dà l'integrale per casi: ogni
  * caso si dimostra da sé, e i casi devono coprire ogni valore ammesso
  * (vedi la testa di 30j-1). Un caso smentito smentisce l'enunciato, con il
- * controesempio del caso e le sue condizioni. */
-static Verdict parameter_claim_cases(const IntegralStatement *st, const char *positive, const char *guard, int refute) {
-    static char reason[192], detail[512];
+ * controesempio del caso e le sue condizioni. domain come in
+ * parameter_integral(). */
+static Verdict parameter_claim_cases(const IntegralStatement *st, const char *positive, const char *guard, const ParameterPoint *domain) {
+    static char reason[192], detail[ANSWER_BYTES + 192];
     char uncovered[64];
     if (!cases_cover(st, positive, guard, uncovered, sizeof uncovered)) {
         snprintf(reason, sizeof reason, "the cases do not cover every value of the parameters: for example $%s$", uncovered);
@@ -153589,18 +153794,23 @@ static Verdict parameter_claim_cases(const IntegralStatement *st, const char *po
         for (const char *p = piece->zero; *p; p++) excluded = excluded || strchr(positive, *p) || strchr(guard, *p);
         if (excluded) continue;
 
-        /* Le lettere nulle, sostituite; quelle diverse da zero, dichiarate. */
+        /* Le lettere nulle, sostituite; quelle diverse da zero, dichiarate.
+         * Un punto che smentisce il caso deve stare nel caso. */
         IntegralStatement one = *st;
+        ParameterPoint within = domain ? *domain : every_real;
         one.cases = 0;
         one.answer = piece->answer;
         for (const char *p = piece->zero; *p; p++) {
             one = at_zero(&one, *p);
             one.answer = node_replace(one.answer, *p, node_num(0));
+            parameter_set(&within, *p, frac_int(0));
         }
+        for (const char *p = piece->nonzero; *p; p++) letters_add(within.nonzero, sizeof within.nonzero, *p);
+        const ParameterPoint *point = domain ? &within : NULL;
         char declared[24];
         snprintf(declared, sizeof declared, "%s%s", guard, piece->nonzero);
         put_case(piece->zero, piece->nonzero, one.integrand);
-        Verdict v = st->definite ? parameter_integral(&one, positive, declared, refute) : parameter_primitive(&one, positive, declared, refute);
+        Verdict v = st->definite ? parameter_integral(&one, positive, declared, point) : parameter_primitive(&one, positive, declared, point);
         if (v.outcome == REFUTED) {
             char conditions[64];
             case_conditions(piece->zero, piece->nonzero, conditions, sizeof conditions);
@@ -153620,21 +153830,33 @@ static Verdict parameter_claim_cases(const IntegralStatement *st, const char *po
  * parte una lettera L che le ipotesi non dichiarano né positiva né diversa
  * da zero (parameter_divisors()). In L = 0 quel denominatore vale 0, e il
  * lato destro non è definito per nessun valore delle altre lettere e di x.
- * Se lì l'integrale esiste, cioè se la richiesta con 0 al posto di L si
- * risolve, con i suoi certificati (parameter_split()), allora L = 0 è un
- * controesempio: lo stesso giudizio che fa di x = 1 un controesempio di
- * \frac{x^2 - 1}{x - 1} = x + 1. Se l'integrale in L = 0 non si risolve
- * (\frac{x}{a} non è definita in a = 0), nessuno dei due lati è definito e
- * non c'è nulla da smentire: il verdetto resta failed, quello della strada
- * diretta. Solo dove smentire è ammesso (refute di parameter_integral()):
- * mai con una lettera intera. */
-static Verdict undefined_at_zero(const IntegralStatement *st, const char *positive, const char *guard, Verdict failed) {
-    static char detail[96];
+ * Se il dominio ammette L = 0 e lì l'integrale esiste, cioè se la richiesta
+ * con 0 al posto di L si risolve, con i suoi certificati
+ * (parameter_split()), allora L = 0 è un controesempio: lo stesso giudizio
+ * che fa di x = 1 un controesempio di \frac{x^2 - 1}{x - 1} = x + 1. Se
+ * l'integrale in L = 0 non si risolve (\frac{x}{a} non è definita in a = 0),
+ * nessuno dei due lati è definito e non c'è nulla da smentire: il verdetto
+ * resta failed, quello della strada diretta. Così anche una primitiva con x
+ * dichiarata da un \forall, se nel punto scelto la funzione integranda non è
+ * definita: può non esserlo in tutto il dominio di x. */
+static Verdict undefined_at_zero(const IntegralStatement *st, const char *positive, const char *guard, const ParameterPoint *domain,
+                                 Verdict failed) {
+    static char detail[ANSWER_BYTES + 128];
     char divisors[16] = "", zero[2] = {0, 0};
+    ParameterPoint point;
     parameter_divisors(st->answer, st->variable, divisors, sizeof divisors);
-    for (const char *p = divisors; *p && !zero[0]; p++)
-        if (!strchr(guard, *p) && !strchr(positive, *p)) zero[0] = *p;
+    for (const char *p = divisors; *p && !zero[0]; p++) {
+        if (strchr(guard, *p) || strchr(positive, *p)) continue;
+        point = *domain;
+        parameter_set(&point, *p, frac_int(0));
+        if (parameter_point(&point)) zero[0] = *p;
+    }
     if (!zero[0]) return failed;
+
+    /* La variabile di una primitiva ha un valore solo se un \forall la
+     * dichiara; un integrale definito lega la sua. */
+    int x = !st->definite && parameter_declared(domain, st->variable) ? 0 : st->variable;
+    if (!x && !range_known(sample_value(parameter_tree(st->integrand, 0, &point), 0, range_none()))) return failed;
 
     /* L'integrale in L = 0, come una richiesta: i suoi casi, scritti nella
      * dimostrazione, e i loro certificati in parameter_found. */
@@ -153644,31 +153866,34 @@ static Verdict undefined_at_zero(const IntegralStatement *st, const char *positi
     parameter_found.count = 0;
     parameter_found.length = 0;
     Verdict unused;
-    if (!parameter_split(&at, positive, guard, zero, "", 1, &unused)) {
+    if (!parameter_split(&at, positive, guard, zero, "", &unused)) {
         proof_cut(mark);
         return failed;
     }
     proof_add("\n\nSo at $%c = 0$ the integral exists, while the right side divides by $0$ and is not defined there.", zero[0]);
-    snprintf(detail, sizeof detail, "%c = 0, where the integral exists and the right side is not defined", zero[0]);
+    Node sides = {.kind = N_SUB, .a = st->answer, .b = st->integrand};
+    sample_values(&sides, x, &point, detail);
+    text_add(detail, sizeof detail, ", where the integral exists and the right side is not defined");
     return (Verdict){.outcome=REFUTED, .detail=detail, .method=parameter_found.method, .proof=proof_text,
                      .certificate=parameter_found.certificates};
 }
 
 /* 30j-1. Il verdetto su un integrale st con dei parametri reali: una
  * richiesta, un valore o una primitiva affermati, o una risposta per casi.
- * positive e guard sono le lettere che le ipotesi dichiarano positive e
- * diverse da zero ("" se nessuna); refute come in parameter_integral(). */
-static Verdict parameter_statement(const IntegralStatement *st, const char *positive, const char *guard, int refute) {
-    if (st->cases) return parameter_claim_cases(st, positive, guard, refute);
-    if (!st->answer) return parameter_request(st, positive, guard, refute);
+ * positive e guard sono le lettere che le ipotesi e i domini dichiarano
+ * positive e diverse da zero ("" se nessuna); domain come in
+ * parameter_integral(). */
+static Verdict parameter_statement(const IntegralStatement *st, const char *positive, const char *guard, const ParameterPoint *domain) {
+    if (st->cases) return parameter_claim_cases(st, positive, guard, domain);
+    if (!st->answer) return parameter_request(st, positive, guard);
     size_t mark = proof_length;
-    Verdict v = st->definite ? parameter_integral(st, positive, guard, refute) : parameter_primitive(st, positive, guard, refute);
-    if (v.outcome != NOT_PROVED || !refute) return v;
+    Verdict v = st->definite ? parameter_integral(st, positive, guard, domain) : parameter_primitive(st, positive, guard, domain);
+    if (v.outcome != NOT_PROVED || !domain) return v;
 
     /* 30j-1d. Non dimostrato: forse il lato destro divide per una lettera
      * che può valere zero. Il tentativo fallito esce dalla dimostrazione. */
     proof_cut(mark);
-    return undefined_at_zero(st, positive, guard, v);
+    return undefined_at_zero(st, positive, guard, domain, v);
 }
 
 /* MR-002: riscrive ricorsivamente sqrt(u^2) in |u| nel dominio reale. Le due
@@ -153745,7 +153970,7 @@ static Verdict prove_integral(const char *formula, int n, int has_base, long lon
          * caso base 1 in su è positiva, e un valore non si smentisce con
          * un razionale che non è un suo valore. */
         char integer[2] = {has_base && base >= 1 && n != x && n < 128 && isalpha(n) ? (char)n : 0, 0};
-        if (parameter_ready(&statement)) return parameter_statement(&statement, integer, "", !has_base);
+        if (parameter_ready(&statement)) return parameter_statement(&statement, integer, "", has_base ? NULL : &every_real);
         verdict.reason = statement.cases ? "an answer by cases is read only for an integral with a finite value"
                                          : "in an integral the only letters allowed are the variable, e and pi";
         return verdict;
@@ -153851,9 +154076,11 @@ static Verdict prove_integral(const char *formula, int n, int has_base, long lon
 
 /* 30j-1. Il verdetto sull'integrale scritto in text con le ipotesi di un
  * \forall davanti (18n-3): le lettere positive e quelle guard diverse da
- * zero. Come prove_integral(), ma sempre per la strada dei parametri, e
- * con ogni lettera reale. Svuota l'arena e la tabella degli atomi. */
-static Verdict prove_parameter_integral(const char *text, const char *positive, const char *guard) {
+ * zero, e il loro dominio, come in parameter_integral(). Come
+ * prove_integral(), ma sempre per la strada dei parametri. Svuota l'arena,
+ * fino ad arena_keep, e la tabella degli atomi. */
+static Verdict prove_parameter_integral(const char *text, const char *positive, const char *guard, const ParameterPoint *domain) {
+    char above[64], apart[64];
     IntegralStatement statement;
     proof_reset();
     integral_reset();
@@ -153863,7 +154090,11 @@ static Verdict prove_parameter_integral(const char *text, const char *positive, 
         return verdict;
     }
     if (!parameter_ready(&statement)) return (Verdict){.outcome=UNSUPPORTED, .reason="with a parameter, an integral must have finite limits and a finite value"};
-    return parameter_statement(&statement, positive, guard, 1);
+    if (statement.definite) {
+        positive = letters_except(above, positive, statement.variable);
+        guard = letters_except(apart, guard, statement.variable);
+    }
+    return parameter_statement(&statement, positive, guard, domain);
 }
 
 /* =============================================================================
@@ -154016,7 +154247,7 @@ static Verdict closed_form_limit(const char *formula) {
     /* 30p-1. La forma chiusa G(n), con n positivo e il suo certificato. */
     if (!parameter_ready(&in)) return (Verdict){.outcome=NOT_PROVED, .reason="the integral is improper: its closed form with the index is not computed"};
     char positive[2] = {(char)n, 0};
-    Verdict form = parameter_integral(&in, positive, "", 0);
+    Verdict form = parameter_integral(&in, positive, "", NULL);
     if (form.outcome != SOLVED) {
         snprintf(reason, sizeof reason, "no closed form of the integral for every n: %s", form.reason ? form.reason : "");
         return (Verdict){.outcome=NOT_PROVED, .reason=reason};
@@ -154815,7 +155046,7 @@ static int majorant_tried(const MajorantPiece *piece, int x, int n, char *closed
         int read = parse_integral_statement(text, &s) && parameter_ready(&s);
         syntax_error = NULL;
         if (!read) return 0;
-        Verdict v = parameter_integral(&s, positive, "", 0);
+        Verdict v = parameter_integral(&s, positive, "", NULL);
         failure = NULL;
         if (v.outcome != SOLVED || !v.detail) return 0;
         snprintf(closed, closed_size, "%s", v.detail);
@@ -255079,6 +255310,9 @@ static int improper_parameter_integral(const char *text, const char *positive, c
     if (!st.definite || (!st.lower_infinite && !st.upper_infinite)) return 0;
     *verdict = (Verdict){.outcome = NOT_PROVED, .reason = "the improper integral has no certified endpoint evaluation"};
     int x = st.variable;
+    char above[64], apart[64];
+    positive = letters_except(above, positive, x);
+    nonzero = letters_except(apart, nonzero, x);
     if (st.cases || st.answer_infinite || st.membership || x == 'e' || (st.lower_infinite && st.lower_infinite != -1) ||
         (st.upper_infinite && st.upper_infinite != 1)) {
         *verdict = (Verdict){.outcome = UNSUPPORTED, .reason = "an improper integral with parameters needs a finite value, from -\\infty upwards or up to +\\infty"};
@@ -264798,15 +265032,6 @@ static const Node *gamma_translate(const Node *tree, const GammaLower *shift, in
     return node_substitute(tree, shift->letter, terms, shift->count);
 }
 
-/* I due integrali usano lo stesso cambio di variabili sui parametri.
- * Gli alberi delle soglie contengono solo letterali e operazioni,
- * senza riferimenti agli atomi e ai numeri grandi da reinizializzare. */
-static void gamma_shift_reset(const GammaLower *shift) {
-    size_t keep=shift->count?arena_used:arena_keep;
-    integral_reset();
-    arena_used=keep;
-}
-
 static void gamma_shift_certificate(const GammaLower *shift) {
     for (int i=0;i<shift->count;i++) {
         cert_add("\nlower %c ",shift->letter[i]);
@@ -264833,11 +265058,14 @@ static int gamma_integral(const char *text, const char *positive, const char *no
     IntegralStatement st;
     GammaTerm term[GAMMA_TERMS];
     proof_reset();
-    gamma_shift_reset(shift);
+    integral_reset();
     if (!parse_integral_statement(text, &st)) { syntax_error = failure = NULL; return 0; }
     if (!st.definite || st.lower_infinite || st.upper_infinite != 1 || st.principal || st.cases ||
         st.answer_infinite || st.membership != (criterion ? 1 : 0)) return 0;
     int x = st.variable;
+    char above[64], apart[64];
+    positive = letters_except(above, positive, x);
+    nonzero = letters_except(apart, nonzero, x);
     /* Il certificato dichiara l'estremo zero e non contiene le
      * eventuali condizioni di esistenza di un'espressione al suo posto. */
     if (!st.lower || st.lower->kind != N_NUM || st.lower->value != 0 || x == 'e') return 0;
@@ -265064,10 +265292,13 @@ static int special_beta_integral(const char *text,const char *positive,const cha
     IntegralStatement st;
     SpecialBetaTerm term[GAMMA_TERMS];
     proof_reset();
-    gamma_shift_reset(shift);
+    integral_reset();
     if (!parse_integral_statement(text, &st)) { syntax_error = failure = NULL; return 0; }
     if (!st.definite || st.lower_infinite || st.upper_infinite || st.cases || st.answer_infinite || st.membership) return 0;
     int x = st.variable;
+    char above[64], apart[64];
+    positive = letters_except(above, positive, x);
+    nonzero = letters_except(apart, nonzero, x);
     /* Gli estremi del certificato sono 0 e 1. Non si può semplificare
      * una forma con poli negli estremi prima di verificarne il dominio. */
     if (st.principal || x=='e' || !finite_sum_numeric_tree(st.lower) || !finite_sum_numeric_tree(st.upper)) return 0;
@@ -317978,18 +318209,26 @@ static Verdict outside_hypotheses(Verdict refuted) {
  *     \forall a \in A\ I        \forall a \in A\ (I)        \forall a \in A\ (G \implies I)
  *
  * anche con più \forall di seguito, con I un integrale (9j) e A un insieme
- * di numeri reali, \mathbb{R} o \mathbb{R}^{+}. G è una congiunzione di
- * ipotesi della forma a \neq 0 o a > 0: le sole che un integrale usa,
- * perché sono quelle che fanno esistere una primitiva che divide per a
- * (30j-1). Un'altra ipotesi, come a > 1, non si legge: l'integrale
- * andrebbe dimostrato solo lì, e il certificato non sa dirlo.
+ * di numeri reali: \mathbb{R}, \mathbb{R}^{+}, \mathbb{Q} o un intervallo. G
+ * è una congiunzione di ipotesi della forma a \neq 0 o a > 0: le sole che un
+ * integrale usa, perché sono quelle che fanno esistere una primitiva che
+ * divide per a (30j-1). Un'altra ipotesi, come a > 1, non si legge:
+ * l'integrale andrebbe dimostrato solo lì, e il certificato non sa dirlo.
  *
  * La cornice, \forall a \in A\ (G), si legge con la grammatica delle regole
  * sui quantificatori, come in 18n-2 (al posto di G, se manca, la condizione
  * sempre vera a = a); l'integrale con quella del capitolo 30. Poi lo
- * decide 30j-1, con le lettere di \mathbb{R}^{+} e di a > 0 positive e
- * quelle di a \neq 0 diverse da zero: per ogni valore che le ipotesi
- * ammettono, che è ciò che l'enunciato dice. */
+ * decide 30j-1, che dei domini usa due cose:
+ *
+ *   - il segno. Le lettere di a > 0, di \mathbb{R}^{+} e di un intervallo
+ *     come (0, 1] sono positive; quelle di a \neq 0 e di un intervallo come
+ *     (-2, -1) diverse da zero (domain_signs()). Dell'altro, come a < 2, una
+ *     dimostrazione non ha bisogno: vale su un insieme più grande;
+ *   - i valori ammessi. Una smentita invece va presa dentro ogni dominio e
+ *     ogni ipotesi, e 30j-2 rilegge per questo la cornice intera.
+ *
+ * Una lettera complessa non è mai un numero reale, e qui non si legge:
+ * \ln(e^{z}) = z vale per z reale, e per z = 2 \pi i no. */
 
 /* 18n-3. Divide formula, un integrale con dei \forall davanti (vedi sopra),
  * nella cornice e nell'integrale: mette in frame, di size byte,
@@ -318041,7 +318280,9 @@ static int integral_frame(const char *formula, char *frame, size_t size, const c
     return length > 0 && (size_t)length < size ? 1 + (arrow != NULL) : 0;
 }
 
-/* 18n-7. La cornice di un limite con parametri reali universali. La
+/* 18n-7. La cornice di un limite con parametri reali universali, su
+ * \mathbb{R} o su un intervallo: chi usa questa lettura (248) dimostra il
+ * limite per ogni valore reale, e un intervallo chiede di meno. La
  * lettura combina la grammatica dei quantificatori con quella di 9i;
  * non calcola limiti e non decide condizioni sulle funzioni. */
 static int qa_parameter_limit_letters(const Node *n,int x,unsigned long long parameters){
@@ -318057,10 +318298,10 @@ static int qa_parameter_limit_read(const char *source,LimitStatement *out,unsign
     if(!strstr(source,"\\forall")||!strstr(source,"\\lim"))return 0;
     char frame[MAX_FORMULA];static char claim_text[MAX_FORMULA];const char *from=NULL,*to=NULL;
     if(induction_frame(source,frame,sizeof frame,&from,&to)!=1||!from||!to||(size_t)(to-from)>=sizeof claim_text)return 0;
-    Formula *q=closed_statement(frame,NULL);if(!q)return 0;*parameters=0;
+    const Formula *q=closed_statement(frame,NULL);if(!q)return 0;*parameters=0;
     while(q->kind==F_FORALL){
         if(q->pair||!q->numbers.reals||q->numbers.integers||q->numbers.bounded||q->numbers.holes||q->numbers.complex||q->variable=='e')return 0;
-        *parameters|=letter_bit(q->variable);q=q->a;
+        *parameters|=letter_bit(q->variable);q=quantified_body(q);
     }
     if(!*parameters)return 0;
     memcpy(claim_text,from,(size_t)(to-from));claim_text[to-from]=0;
@@ -318165,29 +318406,64 @@ static int qa_rc_semantic_read(const char *formula,QaRcSemantic *s){
     return !failure;
 }
 
-/* 18n-3. Se formula è un integrale con dei \forall reali davanti (vedi
- * sopra), mette in *verdict il suo verdetto e ritorna 1; altrimenti ritorna
- * 0. Svuota l'arena e la tabella degli atomi. */
-static int parameter_frame(const char *formula, Verdict *verdict) {
+/* 18n-3. Mette in *sign il segno di end, l'estremo di un intervallo, dove le
+ * lettere di positive sono positive. Ritorna 0 se non lo riconosce: un
+ * estremo con delle lettere deve essere positivo per come è scritto, o
+ * l'opposto di uno così (positive_end()). */
+static int end_sign(const Node *end, const char *positive, int *sign) {
+    if (only_letters(end, 0) && end_side(end, frac_int(0), &every_real, sign)) { *sign = -*sign; return 1; }
+    int opposite = end->kind == N_NEG;
+    *sign = opposite ? -1 : 1;
+    return positive_end(opposite ? end->a : end, positive);
+}
+
+/* 18n-3. Aggiunge a positive o a nonzero, di 53 byte l'una, la lettera
+ * dichiarata da q, se per il suo dominio è di sicuro positiva o diversa da
+ * zero; positive ha già le lettere dichiarate prima, che possono stare
+ * negli estremi. Un segno non riconosciuto non si dichiara, e la
+ * dimostrazione dovrà farne a meno. */
+static void domain_signs(const Formula *q, char *positive, char *nonzero) {
+    const NumberSet *set = &q->numbers;
+    const ReadInterval *in = q->interval;
+    int above = set->bounded && (set->low > 0 || (set->low == 0 && set->strict)), apart = 0, sign;
+    for (int i = 0; i < set->holes; i++) apart = apart || frac_is_zero(set->hole[i]);
+    if (in && in->lower && end_sign(in->lower, positive, &sign)) above = above || sign > 0 || (sign == 0 && !in->lower_closed);
+    if (in && in->upper && end_sign(in->upper, positive, &sign)) apart = apart || sign < 0 || (sign == 0 && !in->upper_closed);
+    if (above) letters_add(positive, 53, q->variable);
+    else if (apart) letters_add(nonzero, 53, q->variable);
+}
+
+/* 18n-3. Il lavoro di parameter_frame(), con gli stessi argomenti. Alza
+ * arena_keep: 30j-2 rilegge la cornice quando cerca il punto di una
+ * smentita, 128f rilegge le soglie delle ipotesi, e le ripartenze dei metodi
+ * (integral_reset()) non devono svuotare l'arena dove stanno. Una
+ * ripartenza butta anche gli atomi e i numeri grandi: gli alberi della
+ * cornice non ne hanno, un punto tolto da un insieme può essere grande.
+ * Dopo non si legge più, e parameter_admitted() allora non ammette nessun
+ * valore: si rinuncia a smentire, mai a controllare. */
+static int parameter_frame_decide(const char *formula, Verdict *verdict) {
     static char claim_text[MAX_FORMULA];
     GammaLower shift = {0};
-    char frame[MAX_FORMULA], positive[16] = "", guard[16] = "";
+    char frame[MAX_FORMULA], positive[53] = "", guard[53] = "";
     const char *claim, *claim_end;
     int framed = integral_frame(formula, frame, sizeof frame, &claim, &claim_end);
     Formula *thesis = framed ? closed_statement(frame, NULL) : NULL;
     if (!thesis || (size_t)(claim_end - claim) >= sizeof claim_text) return 0;
-    const char *unread = "integral parameters require a \\neq 0 or a > 0 over \\mathbb{R} or \\mathbb{R}^{+}. Gamma and Beta integrals also allow a > L for sums, products and quotients of positive integers and unshifted positive parameters";
+    const char *unread = "integral parameters require a \\neq 0 or a > 0 over \\mathbb{R}, \\mathbb{R}^{+} or an interval. Gamma and Beta integrals also allow a > L for sums, products and quotients of positive integers and unshifted positive parameters";
+    ParameterPoint domain = {.frame = thesis};
+    arena_keep = arena_used;
 
-    /* I quantificatori: reali, su \mathbb{R} o su \mathbb{R}^{+}. */
+    /* I quantificatori, tutti, anche oltre un intervallo. Una lettera intera
+     * o con dei punti tolti, se nessun intervallo la precede, si lascia ai
+     * metodi che vengono dopo (30r e gli esponenziali), che la decidono con
+     * un certificato che dice anche il dominio. */
     const Formula *body = thesis;
-    for (; body->kind == F_FORALL; body = body->a) {
+    int interval = 0;
+    for (; body->kind == F_FORALL; body = quantified_body(body)) {
         const NumberSet *set = &body->numbers;
-        if (body->pair || set->holes || set->complex || set->integers) return 0;
-        if (!set->reals || (set->bounded && (set->low != 0 || !set->strict))) {
-            *verdict = (Verdict){.outcome=UNSUPPORTED, .reason=unread};
-            return 1;
-        }
-        if (set->bounded && !letters_add(positive, sizeof positive, body->variable)) return 0;
+        interval = interval || body->interval;
+        if (body->pair || set->complex || (!interval && (set->holes || set->integers))) return 0;
+        domain_signs(body, positive, guard);
     }
 
     /* Le ipotesi: a \neq 0 o a > 0, con a una lettera. In 128f sono
@@ -318201,10 +318477,10 @@ static int parameter_frame(const char *formula, Verdict *verdict) {
         const Node *zero = g->kind == F_DISTINCT ? (g->left->kind == N_VAR ? g->right : g->left) : NULL;
         const Node *letter = g->kind == F_DISTINCT ? (g->left->kind == N_VAR ? g->left : g->right) : NULL;
         int ok = 0;
-        if (positive_letter(g)) ok = letters_add(positive, sizeof positive, positive_letter(g));
+        if (positive_letter(g)) ok = letters_add(domain.positive, sizeof domain.positive, positive_letter(g));
         else if (g->kind == F_LESS && g->right->kind == N_VAR && g->right->name != 'e' &&
                  g->right->name != 'i' && g->right->name != VAR_PI &&
-                 letters_add(positive, sizeof positive, g->right->name)) {
+                 letters_add(domain.positive, sizeof domain.positive, g->right->name)) {
             int i = 0;
             while (i < shift.count && shift.letter[i] != g->right->name) i++;
             if (i==shift.count) {
@@ -318217,12 +318493,14 @@ static int parameter_frame(const char *formula, Verdict *verdict) {
             } else ok=node_equal(shift.bound[i],g->left);
         }
         else if (letter && letter->kind == N_VAR && letter->name != VAR_PI && letter->name != 'e' && zero->kind == N_NUM && zero->value == 0)
-            ok = letters_add(guard, sizeof guard, letter->name);
+            ok = letters_add(domain.nonzero, sizeof domain.nonzero, letter->name);
         if (!ok) {
             *verdict = (Verdict){.outcome=UNSUPPORTED, .reason=unread};
             return 1;
         }
     }
+    for (const char *p = domain.positive; *p; p++) letters_add(positive, sizeof positive, *p);
+    for (const char *p = domain.nonzero; *p; p++) letters_add(guard, sizeof guard, *p);
     for (int i=0;i<shift.count;i++) if (!gamma_bound_positive(shift.bound[i],positive,&shift)) {
         *verdict=(Verdict){.outcome=UNSUPPORTED,.reason=unread};
         return 1;
@@ -318240,7 +318518,7 @@ static int parameter_frame(const char *formula, Verdict *verdict) {
     }
     /* 127: con un estremo infinito decide il capitolo 127; dove la sua
      * primitiva manca, l'integrale della Gamma (128f). */
-    if (!improper_parameter_integral(claim_text, positive, guard, verdict)) *verdict = prove_parameter_integral(claim_text, positive, guard);
+    if (!improper_parameter_integral(claim_text, positive, guard, verdict)) *verdict = prove_parameter_integral(claim_text, positive, guard, &domain);
     else if (verdict->outcome == NOT_PROVED || verdict->outcome == UNSUPPORTED) {
         Verdict gamma;
         if (gamma_integral(claim_text, positive, guard, &shift, NULL, &gamma)) *verdict = gamma;
@@ -318251,6 +318529,16 @@ static int parameter_frame(const char *formula, Verdict *verdict) {
         if (special_beta_integral(claim_text,positive,guard,&shift,&beta)) *verdict=beta;
     }
     return 1;
+}
+
+/* 18n-3. Se formula è un integrale con dei \forall reali davanti (vedi
+ * sopra), mette in *verdict il suo verdetto e ritorna 1; altrimenti ritorna
+ * 0. Svuota l'arena e la tabella degli atomi. */
+static int parameter_frame(const char *formula, Verdict *verdict) {
+    size_t keep = arena_keep;
+    int decided = parameter_frame_decide(formula, verdict);
+    arena_keep = keep;
+    return decided;
 }
 
 /* 18n-6. Derivate con ordine fisso sotto quantificatori reali (27q).
@@ -318325,7 +318613,7 @@ static int parameter_derivative_frame(const char *text, Verdict *verdict) {
  * se il valore c'è. Svuota l'arena. */
 static int integer_parameter_value(const char *request, int letter, int depth, char *value, size_t size) {
     char guard[2] = {(char)letter, 0};
-    Verdict v = prove_parameter_integral(request, "", guard);
+    Verdict v = prove_parameter_integral(request, "", guard, NULL);
     if (v.outcome == SOLVED && v.detail && strlen(v.detail) < size) {
         snprintf(value, size, "%s", v.detail);
         return 1;
@@ -365237,7 +365525,7 @@ static const char *expectation_symbolic(const char *source, const ExpectationTex
     Verdict v = {.outcome = NOT_PROVED};
     nonzero[0] = 0;
     for (int pass = 0; pass < 2; pass++) {
-        if (!infinite) v = prove_parameter_integral(request, positive, nonzero);
+        if (!infinite) v = prove_parameter_integral(request, positive, nonzero, NULL);
         else if (!improper_parameter_integral(request, positive, nonzero, &v)) return "the integral of the expectation cannot be read";
         if (v.outcome != SOLVED || !v.detail || !v.certificate) return v.reason ? v.reason : "the integral of the expectation is not decided";
         if (strncmp(v.detail, "\\begin{cases}", 13)) break;

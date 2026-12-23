@@ -2457,10 +2457,12 @@ For derivatives of arbitrary (unspecified) real functions defined by the
 limit of the difference quotient, see section 5.20.
 
 An integral can have **real parameters**: letters other than the variable
-of integration, written with `\forall` in front, over `\mathbb{R}` or
-`\mathbb{R}^{+}`, and with the hypotheses `a \neq 0` or `a > 0` (joined by
-`\land`) before `\implies`. A letter left free in an integral is a real
-parameter too, with no hypothesis. With an infinite endpoint, see 5.40.
+of integration, written with `\forall` in front, over `\mathbb{R}`,
+`\mathbb{R}^{+}`, `\mathbb{Q}` or an interval, and with the hypotheses
+`a \neq 0` or `a > 0` (joined by `\land`) before `\implies`. The ends of an
+interval can contain letters declared before it, as in
+`\forall a \in (0, 1)\ \forall b \in (a, 1)`. A letter left free in an integral is
+a real parameter too, with no hypothesis. With an infinite endpoint, see 5.40.
 
 ```latex
 \forall a \in \mathbb{R}\ \int_{0}^{1} \sin(a x)\,dx                                     % solved by cases
@@ -2483,6 +2485,9 @@ parameters that the hypotheses allow, and each is proved on its own.
 Without the hypothesis `a \neq 0`, the statement
 `\forall a \in \mathbb{R}\ \left(\int_{0}^{1} \sin(a x)\,dx = \frac{1 - \cos(a)}{a}\right)`
 is false: at `a = 0` the integral exists and the right side does not.
+Written with `\forall a \in [1, 2]` it is true, because `0` is not a value of
+`a`. A counterexample is always a point that every domain and every hypothesis
+admit; when no such point is found, the statement is left not proved.
 
 An **integer parameter** is written with one `\forall` over `\mathbb{N}` or
 `\mathbb{Z}` and a hypothesis before `\implies` that excludes `0` (`n \ge
