@@ -150295,7 +150295,8 @@ static int test_source_scope_certificates(void) {
  *
  * La terza ha sorgenti intere: due numeri vicini, che una volta erano un prodotto; gli
  * enunciati falsi che si dimostravano leggendo le sbarre con il posto, ognuno con un vicino
- * giusto; e una famiglia che non sta nell'elenco. In fondo ci sono le richieste: una
+ * giusto; una famiglia che non sta nell'elenco; e una derivazione di programmi, che ha numeri
+ * vicini perché la sua sorgente è in un'altra lingua (CK_SOURCE_OTHER). In fondo ci sono le richieste: una
  * sorgente con due letture non la soddisfa nessun certificato, neanche se non ne porta una.
  */
 static int test_source_signs_certificates(void) {
@@ -150517,6 +150518,12 @@ static int test_source_signs_certificates(void) {
             "answer 4 74727565\norder 4\nbranch 2 9z\\overline{z} + 6|z| + 1\nvalue 3||z| + \\frac{1}{3}|\nend\n"},
         {CK_REJECTED,"complex-value","\\forall z \\in \\mathbb{C}\\ (\\left|3 - 2\\left|z\\right| - 1\\right| = z)",
             "answer 4 74727565\norder 4\nend\n"},
+        {CK_ACCEPTED,"cs-derive","(derive (dims (n 128)) (inputs) (objective weights 1 0 0 0) (sum i n (mul (square (extent n)) (square (index i)))))",
+            "answer 151 28726573756c74202874656c6573636f70652069206e20362028636f656666203020302031202d33203229202873756d6d616e6420283220322031292920287769746e65737320283020312031292028302032202d3329202830203320322920283120312032292028312032202d3629202831203320342929292028353131203020332039203129202831302030203220313020312929\nend\n"},
+        {CK_REJECTED,"cs-derive","(derive (dims (n 64)) (inputs) (objective weights 1 0 0 0) (sum i n (mul (square (extent n)) (square (index i)))))",
+            "answer 151 28726573756c74202874656c6573636f70652069206e20362028636f656666203020302031202d33203229202873756d6d616e6420283220322031292920287769746e65737320283020312031292028302032202d3329202830203320322920283120312032292028312032202d3629202831203320342929292028353131203020332039203129202831302030203220313020312929\nend\n"},
+        {CK_REJECTED,"cs-derive","(derive (dims (n 128)) (inputs) (objective weights 1 0 0 0) (sum i n (mul (extent n) (square (index i)))))",
+            "answer 151 28726573756c74202874656c6573636f70652069206e20362028636f656666203020302031202d33203229202873756d6d616e6420283220322031292920287769746e65737320283020312031292028302032202d3329202830203320322920283120312032292028312032202d3629202831203320342929292028353131203020332039203129202831302030203220313020312929\nend\n"},
         {CK_UNSUPPORTED,"linear-stability","\\forall z \\in \\mathbb{C}\\ (\\operatorname{Re}(z) \\le 0 \\implies \\left|3 - 2\\left|(|\\frac{1}{1-z}|)\\right| - 1\\right| \\le 1)",
             "answer 4 74727565\nroute region\nend\n"},
         {CK_ACCEPTED,"scalar-transfer","\\left|2\\left|1\\right| - 5\\right| = 3",

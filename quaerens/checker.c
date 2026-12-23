@@ -2699,8 +2699,9 @@ typedef struct {
  * Warning: ck_source_unclear applica le due regole. La chiamano ck_check_request, per la
  * sorgente di una richiesta, e ck_expect_theorem, per quella che il certificato porta con
  * sé: ogni famiglia che ne rilegge una passa di lì, anche quando non accetta richieste.
- * Fanno da sé real-analysis, che ha uno stato suo, e cost e improve, dove il lettore dei
- * programmi rifiuta una lettera dichiarata due volte e un numero dopo un fattore.
+ * Fanno da sé real-analysis, che ha uno stato suo, cost e improve, dove il lettore dei
+ * programmi rifiuta una lettera dichiarata due volte e un numero dopo un fattore, e le
+ * famiglie di CK_SOURCE_OTHER, che hanno la sorgente in un'altra lingua.
  *
  * LA PORTATA è quella della notazione (INSTRUCTION.md, 4.2): un quantificatore vale
  * per quello che lo segue subito. Il suo nome resta in vista fino al primo
@@ -3150,16 +3151,22 @@ static const char *ck_sign_twice(const char *source, char *plain, int *nested) {
     "ode-power-series oscillating-tails outer-preimage parameter-values parameter-waves phase-preimage " \
     "power-mean real-congruence recursive-bound request-pieces scalar-transfer set-bridge set-integral " \
     "step-sequences uniform-exponential"
+/* Le famiglie con la sorgente in un'altra lingua, di cui 1a e 1b non parlano. cs-derive (252cs)
+ * legge un'espressione con tutte le parentesi: i numeri di (weights 1 0 0 0) sono quattro
+ * argomenti, e il suo lettore rifiuta da sé un indice dichiarato due volte.
+ * Warning: chi entra nell'elenco deve avere un lettore con una lettura sola di ogni testo. */
+#define CK_SOURCE_OTHER "cs-derive"
 /* Il nome della famiglia che si controlla, seguito dal resto del suo certificato. */
 static _Thread_local const char *ck_family = "";
 
-/* Ritorna NULL se source rispetta le regole 1a e 1b, altrimenti perché la famiglia che si
- * controlla non la sa leggere. */
+/* Ritorna NULL se source rispetta le regole 1a e 1b, o se le regole non la riguardano,
+ * altrimenti perché la famiglia che si controlla non la sa leggere. */
 static const char *ck_source_unclear(const char *source) {
-    int nested = 0;
+    int nested = 0, name = (int)strcspn(ck_family, " \t\r\n");
+    if (ck_scope_is(ck_family, name, CK_SOURCE_OTHER)) return NULL;
     const char *why = ck_scope_twice(source);
     if (!why) why = ck_sign_twice(source, NULL, &nested);
-    if (!why && nested && !ck_scope_is(ck_family, (int)strcspn(ck_family, " \t\r\n"), CK_SIGN_SIDED)) why = "the source has an absolute value after a factor inside another one, and this family reads the bars by their place";
+    if (!why && nested && !ck_scope_is(ck_family, name, CK_SIGN_SIDED)) why = "the source has an absolute value after a factor inside another one, and this family reads the bars by their place";
     return why;
 }
 
