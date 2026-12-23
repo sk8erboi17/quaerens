@@ -129887,10 +129887,48 @@ static void sat_backtrack(SatState *s, size_t level) {
     s->qhead = s->assigned; s->level = level;
 }
 
-/* Decide la CNF: 1 SAT, -1 UNSAT, 0 risorse finite. Risolve un conflitto
- * all'indietro con le sue ragioni fino al primo punto di implicazione unico
- * (un solo letterale al livello corrente). La clausola cosi ottenuta segue
- * dalle precedenti e diventa unitaria al livello degli altri letterali. */
+/* Analizza un conflitto: conflict è clausola+1, con tutti i letterali falsi
+ * e almeno uno al livello corrente, che non è lo zero. Risolve all'indietro
+ * con le ragioni delle assegnazioni fino al primo punto di implicazione unico
+ * (un solo letterale al livello corrente): la clausola così ottenuta segue
+ * dalle precedenti. La lascia in s->learned, con quel letterale al primo
+ * posto, e scrive in *level il livello più alto degli altri, zero se non ce
+ * ne sono: tornando lì la clausola diventa unitaria. bump è quanto cresce
+ * l'attività delle variabili incontrate. Ritorna il numero dei letterali, zero
+ * se le risorse sono finite. */
+static size_t sat_analyze(SatState *s, size_t conflict, unsigned long long bump, size_t *level) {
+    size_t count = 1, pending = 0, at = s->assigned;
+    SatLiteral pivot = 0;
+    do {
+        SatClause *clause = &s->clause[conflict - 1];
+        for (size_t i = 0; i < clause->count; i++) {
+            if (!sat_spend(s, 1)) return 0;
+            SatLiteral l = s->literal[clause->first + i];
+            size_t v = sat_index(l);
+            if (v == sat_index(pivot) || s->var[v].seen || !s->var[v].depth) continue;
+            s->var[v].seen = 1; s->var[v].activity += bump;
+            if (s->var[v].depth == s->level) pending++;
+            else s->learned[count++] = l;
+        }
+        do { pivot = s->trail[--at]; } while (!s->var[sat_index(pivot)].seen);
+        s->var[sat_index(pivot)].seen = 0; pending--;
+        conflict = s->var[sat_index(pivot)].reason;
+    } while (pending && conflict);
+    if (pending) { s->broken = 1; return 0; }
+    s->learned[0] = -pivot;
+    *level = 0;
+    for (size_t i = 1; i < count; i++) {
+        size_t v = sat_index(s->learned[i]);
+        s->var[v].seen = 0;
+        if (s->var[v].depth > *level) *level = s->var[v].depth;
+    }
+    return count;
+}
+
+/* Decide la CNF: 1 SAT, -1 UNSAT, 0 risorse finite. Ogni conflitto aggiunge
+ * la clausola che sat_analyze() ne ricava e riporta la ricerca al livello in
+ * cui quella clausola obbliga un letterale; un conflitto al livello zero non
+ * dipende da nessuna decisione. */
 static int sat_solve(SatState *s) {
     unsigned long long bump = 32, conflicts = 0;
     if (s->broken) return 0;
@@ -129900,31 +129938,8 @@ static int sat_solve(SatState *s) {
         if (s->broken) return 0;
         if (conflict) {
             if (!s->level) return -1;
-            size_t count = 1, pending = 0, at = s->assigned;
-            SatLiteral pivot = 0;
-            do {
-                SatClause *clause = &s->clause[conflict - 1];
-                for (size_t i = 0; i < clause->count; i++) {
-                    if (!sat_spend(s, 1)) return 0;
-                    SatLiteral l = s->literal[clause->first + i];
-                    size_t v = sat_index(l);
-                    if (v == sat_index(pivot) || s->var[v].seen || !s->var[v].depth) continue;
-                    s->var[v].seen = 1; s->var[v].activity += bump;
-                    if (s->var[v].depth == s->level) pending++;
-                    else s->learned[count++] = l;
-                }
-                do { pivot = s->trail[--at]; } while (!s->var[sat_index(pivot)].seen);
-                s->var[sat_index(pivot)].seen = 0; pending--;
-                conflict = s->var[sat_index(pivot)].reason;
-            } while (pending && conflict);
-            if (pending) { s->broken = 1; return 0; }
-            s->learned[0] = -pivot;
-            size_t level = 0;
-            for (size_t i = 1; i < count; i++) {
-                size_t v = sat_index(s->learned[i]);
-                s->var[v].seen = 0;
-                if (s->var[v].depth > level) level = s->var[v].depth;
-            }
+            size_t level, count = sat_analyze(s, conflict, bump, &level);
+            if (!count) return 0;
             sat_backtrack(s, level);
             size_t reason = sat_clause(s, s->learned, count);
             if (s->broken) return 0;
