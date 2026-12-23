@@ -2933,6 +2933,7 @@ static const char *ck_scope_twice(const char *source) {
 #define CK_SIGN_BODIES "\\sum \\prod \\coprod \\int \\iint \\iiint \\oint \\lim \\limsup \\liminf \\bigcup \\bigcap \\bigsqcup \\bigoplus \\bigotimes \\bigvee \\bigwedge"
 #define CK_SIGN_FUNCTIONS "\\ln \\log \\lg \\exp \\sin \\cos \\tan \\cot \\sec \\csc \\arcsin \\arccos \\arctan \\sinh \\cosh \\tanh \\coth \\det \\dim \\ker \\deg \\gcd \\arg \\hom \\Pr " \
     CK_SIGN_EXTREMA " " CK_SIGN_BODIES
+#define CK_SIGN_NAMED "sen tg ctg arctg Re Im" /* le funzioni che si scrivono con \operatorname */
 #define CK_SIGN_OPERATORS "* / : \\cdot \\times \\div \\cup \\cap \\setminus \\circ \\oplus \\otimes \\odot \\ast \\star \\bmod \\sqcup"
 #define CK_SIGN_PLUS "+ - \\pm \\mp"
 #define CK_SIGN_BREAKS "= < > , ; & \\\\ \\le \\leq \\leqslant \\ge \\geq \\geqslant \\ne \\neq \\lt \\gt \\ll \\gg \\in \\notin \\ni \\subset \\subseteq \\subsetneq \\supset \\supseteq \\to \\rightarrow \\mapsto " \
@@ -3184,7 +3185,12 @@ static int ck_sign_after(int before, const char *codes) { return before && strch
  *     dove il segno vicino gli dà un altro senso: {y}(x) e y{(x)} sono la funzione y in x, d{x} e
  *     {d}x un differenziale. Dopo una funzione dipende da quanto lei prende (4.4):
  *     \ln{5}^{2} è \ln(5^{2}), \sin{2} x e \sin 2{x} sono \sin(2x); e una derivata o un estremo
- *     prendono un termine intero, ma di un fattore tra parentesi solo quello (9d). */
+ *     prendono un termine intero, ma di un fattore tra parentesi solo quello (9d).
+ *   - Una parentesi tonda chiude l'argomento di una funzione: \sin{(x)}^{2} è \sin(x)^{2}, cioè
+ *     (\sin x)^{2}, anche per chi prende la graffa per tutto l'argomento. Le altre parentesi non
+ *     lo chiudono, \sin\lfloor x\rfloor^{2} è \sin(\lfloor x\rfloor^{2}); e una derivata, un
+ *     estremo e una somma prendono anche la potenza: \frac{d}{dt}(t)^{2} è 2t, mentre chi si
+ *     ferma alla graffa trova 1. */
 static int ck_sign_bare(const CkSignGroup *g, int before, const char *next, int ends) {
     const int n = ck_sign_length(next), script = ck_scope_is(next, n, CK_SIGN_SCRIPTS);
     const int breaks = ends || (ck_scope_is(next, n, CK_SIGN_BREAKS) && !ck_scope_is(next, n, "\\wedge \\vee"));
@@ -3196,9 +3202,10 @@ static int ck_sign_bare(const CkSignGroup *g, int before, const char *next, int 
     int length, word;
     const int opens = ck_sign_side(next, n, 0, &length, &word), starts = ck_sign_starts(next) == 't';
     const int m = ck_sign_length(g->base), bracket = ck_sign_side(g->base, m, 0, &length, &word);
+    const int closes = before == 'f' && bracket && g->base[length - 1] == '(';
     const int name = !bracket && !ck_sign_number(g->base) && !ck_scope_is(g->base, m, CK_SIGN_FRACTIONS " " CK_SIGN_PAIRS " \\sqrt");
     if (ck_sign_after(before, "nd") || (before == 't' && bracket) || (name && opens == '(') || (ck_sign_d(g->base) && starts)) return 0;
-    if (script) return !g->scripted && !ck_sign_after(before, "fFb");
+    if (script) return !g->scripted && (closes || !ck_sign_after(before, "fFb"));
     if (before == 'F') return breaks || ck_scope_is(next, n, "+ -");
     return before != 'f' || !ck_sign_alone(g) || !starts || (opens && opens != '{') || ck_scope_is(next, n, CK_SIGN_FRACTIONS " " CK_SIGN_PAIRS " \\sqrt " CK_SIGN_FUNCTIONS);
 }
@@ -3215,10 +3222,10 @@ static void ck_sign_rank(CkSignGroup *g, const char *p, int rank) {
  * before dice che cosa finisce prima del segno corrente: 0 niente, all'inizio del gruppo; '|' una
  * sbarra che apre; '=' una relazione, un connettivo o una virgola; '+' uno dei segni dopo i quali
  * un altro segno vuole le parentesi; '*' un asterisco dopo un fattore; 'o' un altro operatore;
- * 'f' una funzione, che prende un fattore; 'F' una derivata, un estremo o un nome di
- * \operatorname; 'b' una somma, un limite o un integrale, che prendono il prodotto che segue;
- * 'n' un numero nell'argomento di una funzione, che prende anche le lettere; 'd' la d di un
- * differenziale; 't' un altro fattore. */
+ * 'f' una funzione, che prende un fattore; 'F' una derivata, un estremo o un altro nome di
+ * \operatorname, che può essere un estremo; 'b' una somma, un limite o un integrale, che
+ * prendono il prodotto che segue; 'n' un numero nell'argomento di una funzione, che prende anche
+ * le lettere; 'd' la d di un differenziale; 't' un altro fattore. */
 static void ck_sign_group(CkSigns *q, int kind, CkSignGroup *g) {
     CkSignBars bars[3]; /* |, \|, e | dopo quella che separa in \{x \in A | P\} */
     const char *base = "";
@@ -3320,7 +3327,7 @@ static void ck_sign_group(CkSigns *q, int kind, CkSignGroup *g) {
                 else if (ck_sign_side(q->at, m, 1, &length, &word) != '(') (void)ck_sign_argument(q); /* \operatorname{Dom}(\sqrt) nomina la funzione */
             } else if (ck_scope_is(p, n, CK_SIGN_WORDS)) {
                 if (ck_sign_d(p)) now = 'd';
-                else if (ck_scope_is(p, n, "\\operatorname")) now = 'F', rank = 2;
+                else if (ck_scope_is(p, n, "\\operatorname")) now = ck_sign_worded(p, CK_SIGN_NAMED) ? 'f' : 'F', rank = 2;
                 (void)ck_sign_argument(q);
             } else if (ck_scope_is(p, n, CK_SIGN_BREAKS)) {
                 ck_sign_rest(q, bars);
