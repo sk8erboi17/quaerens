@@ -392567,6 +392567,22 @@ static Verdict cvx_minimum(const char *formula, Verdict before) {
  *     ipotesi si contraddicono e l'enunciato vale a vuoto. Con altri punti una legge può
  *     comparire, perciò anche qui se ne aggiungono dove la funzione non è positiva.
  *
+ * 429f. I TERMINI SENZA VALORE. Un confronto vale solo dove i suoi due membri hanno un
+ * valore. La radice di u diventa una lettera g con g >= 0 e g^2 = u: se u può essere
+ * negativo quelle due ipotesi si contraddicono, e ne segue qualunque cosa. Perciò la
+ * lettura raccoglie le condizioni con cui esistono i divisori, le radici e i logaritmi:
+ *
+ *   - un'ipotesi le dà: dove vale, i suoi termini esistono;
+ *   - la tesi le deve;
+ *   - le deve anche un evento, come \Pr(1/X > 0), dentro un'ipotesi. Finché non sono
+ *     provate quell'ipotesi non si usa: la ragione è in 429d di checker.c.
+ *
+ * Molte condizioni dovute si vedono da com'è scritta l'espressione o sono la differenza di
+ * un'ipotesi. Le altre si provano come la tesi, e prima della tesi: sono confronti, 0 <= u o
+ * 0 < u, e diventano fatti. Per \sqrt{\operatorname{Var}(X)} basta la media di
+ * (x - m)^2 >= 0. Se una condizione della tesi non si prova la dimostrazione finisce lì, e
+ * resta la ricerca del controesempio.
+ *
  * Le due ricerche si alternano a fette fisse (AGENTS.md, le due ricerche). Il
  * certificato mean-inequality è nel capitolo 429 di checker.c, che rifà da sé la
  * lettura, le medie e i testi dei figli, e controlla che ogni espressione scritta
@@ -392582,6 +392598,7 @@ enum {
     MI_BRANCHES = 32,    /* figli di un passo */
     MI_CHILDREN = 96,    /* figli del certificato */
     MI_CACHE = 400,      /* domande diverse */
+    MI_NEEDS = 64,       /* condizioni di esistenza, come nel verificatore */
     MI_ASKS = 160,       /* domande portate a prove() */
     MI_POINTS = 80,      /* punti con cui si scarta una domanda falsa */
     MI_ATOMS = 9,
@@ -392605,15 +392622,26 @@ typedef struct MiText {
 /* Una lettera nuova: con relation da 0 a 5 l'indicatrice di left R right, con
  * MI_MODULUS il modulo |left|, con MI_ROOT la radice \sqrt{left}, con MI_MOMENT la
  * media di left. depends sono le variabili da cui dipende, un bit ciascuna; growth
- * il grado con cui cresce, o -1; finite è 1 se il momento è finito. lead, se non è
+ * il grado con cui cresce, o -1; finite è 1 se il momento è finito, e whole, se lo è solo
+ * perché è finita una media della sorgente, è la funzione di quella. lead, se non è
  * NULL, è il monomio che un momento composto, come E[(X - m)^2], sostituisce. */
 enum { MI_MODULUS = -1, MI_ROOT = -2, MI_MOMENT = -3 };
 typedef struct {
     char letter;
     int relation, growth, finite;
     unsigned depends;
-    const char *left, *right, *lead;
+    const char *left, *right, *lead, *whole;
 } MiLetter;
+
+/* In che modo entra un'espressione (429f): deve già esistere, è di un'ipotesi e la
+ * condizione è data, è della tesi o di un evento ed è dovuta. */
+enum { MI_NEEDED, MI_GRANTED, MI_OWED };
+
+/* Una condizione di esistenza: l'espressione text è diversa da zero (sign 0), >= 0 (1) o
+ * > 0 (2). Tra le date events è 1 se viene da un'ipotesi con condizioni in sospeso; tra le
+ * dovute, se la deve un evento di un'ipotesi e non la tesi. */
+typedef struct { const char *text; int sign, events; } MiNeed;
+static const char *const mi_requirement[] = {"\\ne 0", "\\ge 0", "> 0"};
 
 /* Un enunciato sui numeri reali: il suo certificato, o NULL se non è provato. */
 typedef struct { const char *request, *certificate; } MiChild;
@@ -392631,13 +392659,18 @@ typedef struct {
  * per la media di un confronto quasi certo, è la voce del confronto; variable la
  * variabile della funzione di Jensen, low. head e tail sono le righe del certificato
  * prima e dopo quella che nomina altre voci. mean sono le tre medie di
- * Cauchy-Schwarz. MI_DENY è la negazione della tesi, per una prova per assurdo. */
-typedef enum { MI_GIVEN, MI_POINTWISE, MI_MEAN, MI_DERIVE, MI_GRAM, MI_CONVEX, MI_ZERO, MI_DENY } MiKind;
+ * Cauchy-Schwarz. gap, se la voce è un confronto con un verso, è la differenza che vuole
+ * >= 0 o > 0. events è 1 per un'ipotesi con condizioni in sospeso, e because sono le voci
+ * che provano che le espressioni di un fatto esistono, un bit ciascuna (429f). MI_DENY è
+ * la negazione della tesi, per una prova per assurdo; MI_PENDING un'ipotesi che non si può
+ * ancora usare. */
+typedef enum { MI_GIVEN, MI_POINTWISE, MI_MEAN, MI_DERIVE, MI_GRAM, MI_CONVEX, MI_ZERO, MI_DENY, MI_PENDING } MiKind;
 typedef struct {
     MiKind kind;
-    int relation, random, weight, owner;
+    int relation, random, weight, owner, events;
     char variable;
-    const char *text, *low, *high, *head, *tail, *mean[3];
+    const char *text, *low, *high, *head, *tail, *mean[3], *gap;
+    unsigned long long because;
     MiStep step;
 } MiItem;
 
@@ -392650,15 +392683,25 @@ typedef struct {
 /* L'enunciato in corso. variable[v] è la variabile, value[v] la sua lettera reale;
  * side e relation sono la tesi, claim il suo testo; body sono le righe delle medie
  * della sorgente. centered chiede i momenti centrati; factor sono i fattori scritti
- * nelle medie, come X + 1, per Cauchy-Schwarz. */
+ * nelle medie, come X + 1, per Cauchy-Schwarz.
+ *
+ * Per 429f: need sono le condizioni date e owed quelle dovute; mode dice come entra
+ * l'espressione che si legge, assumed è 1 mentre si leggono le ipotesi, events se quella in
+ * corso ha condizioni in sospeso; settled[1] e settled[0] sono 1 quando le dovute dagli
+ * eventi e quelle dovute dalla tesi sono provate, lost se alle prime si è rinunciato;
+ * because raccoglie le voci usate per provare condizioni. stage è la prossima tappa della
+ * dimostrazione, e stuck il motivo per cui è finita prima di arrivare in fondo. */
 static struct {
     MiText *texts;
     int variables, parameters, degree, declared, items, sets, sides, centered, factors, asked, cached, refusals, extreme;
+    int needs, owes, mode, assumed, events, settled[2], lost, stage;
     unsigned uses, set[MI_SETS];
+    unsigned long long because;
     char variable[MI_VARIABLES], value[MI_VARIABLES], parameter[MI_PARAMETERS];
     MiLetter letter[MI_DECLARED];
     MiItem item[MI_ITEMS];
-    const char *side[MI_SIDES], *claim, *why, *factor[MI_FACTORS];
+    MiNeed need[MI_NEEDS], owed[MI_NEEDS];
+    const char *side[MI_SIDES], *claim, *why, *stuck, *factor[MI_FACTORS];
     int relation[MI_SIDES];
     MiChild cache[MI_CACHE];
     MiStep last;
@@ -392828,6 +392871,33 @@ static void mi_fill(DtText *out, const char *s, unsigned long long choice, char 
     }
 }
 
+/* Il testo s come lo leggono le persone: le variabili con il loro nome, le lettere
+ * marcate con ciò che indicano, senza parentesi attorno a una lettera sola che non è
+ * l'argomento di una funzione. I momenti restano lettere, o con means sono scritti come
+ * medie. */
+static const char *mi_spell(const char *s, int means) {
+    DtText out = {0};
+    int function = 0;
+    for (size_t i = 0, step; s[i]; i += step) {
+        for (step = 1; s[i] == '\\' && isalpha((unsigned char)s[i + step]);) step++;
+        if (s[i] == '(' && isalpha((unsigned char)s[i + 1]) && s[i + 2] == ')' && !function) {
+            mi_add(&out, mi_spell(mi_format("%c", s[i + 1]), means));
+            step = 3;
+            continue;
+        }
+        function = step > 2 && (!strncmp(s + i, "\\ln", step) || !strncmp(s + i, "\\sin", step) || !strncmp(s + i, "\\cos", step) || !strncmp(s + i, "\\arctan", step));
+        const char *v = step == 1 && isalpha((unsigned char)s[i]) ? memchr(mi.value, s[i], (size_t)mi.variables) : NULL;
+        int k = step == 1 ? mi.declared - 1 : -1;
+        while (k >= 0 && mi.letter[k].letter != s[i]) k--;
+        if (v || k < 0 || (mi.letter[k].relation == MI_MOMENT && !means)) { mi_put(&out, v ? &mi.variable[v - mi.value] : s + i, step); continue; }
+        const MiLetter *d = &mi.letter[k];
+        if (d->relation < 0) dt_put(&out, d->relation == MI_MOMENT ? "\\mathbb{E}[%s]" : d->relation == MI_ROOT ? "\\sqrt{%s}" : "\\left|%s\\right|", mi_spell(d->left, means));
+        else dt_put(&out, "\\mathbf{1}_{%s%s %s}", mi_spell(d->left, means), mi_relation[d->relation].word, mi_spell(d->right, means));
+    }
+    return mi_keep(&out);
+}
+static const char *mi_show(const char *s) { return mi_spell(s, 0); }
+
 /* --- Le lettere e i polinomi. --- */
 
 /* Una lettera che l'enunciato non usa, la prima di prefer se si può. */
@@ -392995,6 +393065,15 @@ static const char *mi_write(Rat r) {
     return mi_keep(&out);
 }
 
+/* L'espressione text scritta di nuovo dopo averla calcolata, o NULL se non si può. */
+static const char *mi_simplified(const char *text) {
+    mi_reset();
+    const char *written = mi_write(mi_eval(text));
+    if (failure) written = NULL;
+    failure = syntax_error = NULL;
+    return written;
+}
+
 /* Il grado con cui cresce il monomio m nelle variabili, o -1 se non è una potenza. */
 static int mi_growth(const Mono *m) {
     int degree = 0;
@@ -393048,6 +393127,184 @@ static int mi_independent(unsigned mask) {
     int found = 0;
     for (int k = 0; k < mi.sets; k++) found |= !(mask & ~mi.set[k]);
     return found;
+}
+
+/* --- 429f. L'esistenza. --- */
+
+/* Il segno del numero r, come bit (1 negativo, 2 zero, 4 positivo); 0 se non si sa. */
+static int mi_sign(Rat r) {
+    Num value;
+    int side = 0, known = !failure;
+    if (known && rat_number(r, &value) && frac_is_zero(value.im)) return frac_sign(value.re) < 0 ? 1 : frac_sign(value.re) ? 4 : 2;
+    if (known && poly_vanishes(r.num)) return 2;
+    known = known && !failure && range_side(rat_range(r), &side) && !failure;
+    failure = NULL;
+    return !known ? 0 : side < 0 ? 1 : 4;
+}
+
+/* 1 se il segno sign della differenza known è anche quello di value: sono uguali, o opposti
+ * quando si chiede solo che value non sia zero. */
+static int mi_tells(const char *known, Rat value, int sign) {
+    Rat gap = mi_eval(known);
+    int same = !failure && (poly_vanishes(rat_add(gap, value, 1).num) || (!sign && poly_vanishes(rat_add(gap, value, 0).num))) && !failure;
+    failure = NULL;
+    return same;
+}
+
+/* Come ck_mi_holds(): 1 se l'albero n, dove è definito, ha il segno sign, per com'è fatto,
+ * perché è una condizione data, o perché è la differenza di una voce; la voce entra in
+ * mi.because. Le regole sono quelle del verificatore: una di più darebbe certificati
+ * respinti. */
+static int mi_holds(const Node *n, int sign) {
+    static const int wanted[] = {5, 6, 4};
+    unsigned long long because = mi.because;
+    long long power;
+    int even = n->kind == N_POW && numbers_exponent(n->b, &power) && power % 2 == 0, found = 0;
+    Rat value = eval(n);
+    int bits = failure || cert_has_letter(n) ? 0 : mi_sign(value);
+    failure = NULL;
+    if (bits) return (bits & wanted[sign]) != 0;
+    switch (n->kind) {
+    case N_VAR:
+        for (int k = 0; k < mi.declared; k++) {
+            const MiLetter *d = &mi.letter[k];
+            if (d->letter != n->name) continue;
+            const Node *of = d->relation < 0 ? text_tree(d->left) : NULL;
+            found = d->relation == MI_MOMENT ? of && mi_holds(of, sign ? sign : 2) : sign == 1 || (of && mi_holds(of, 0));
+        }
+        break;
+    case N_NEG: found = !sign && mi_holds(n->a, 0); break;
+    case N_MUL: found = mi_holds(n->a, sign) && mi_holds(n->b, sign); break;
+    case N_DIV: found = mi_holds(n->a, sign) && (!sign || mi_holds(n->b, 1)); break;
+    case N_POW: found = (n->a->kind == N_VAR && n->a->name == 'e') || (even && (sign == 1 || mi_holds(n->a, 0))) || mi_holds(n->a, sign); break;
+    case N_ADD:
+        found = sign == 1 ? mi_holds(n->a, 1) && mi_holds(n->b, 1) : (mi_holds(n->a, 2) && mi_holds(n->b, 1)) || (mi_holds(n->a, 1) && mi_holds(n->b, 2));
+        break;
+    default: break;
+    }
+    if (!found) mi.because = because;
+    for (int k = 0; k < mi.needs && !found; k++) {
+        const MiNeed *d = &mi.need[k];
+        found = (!d->events || mi.settled[1]) && (d->sign == sign || d->sign == 2) && mi_tells(d->text, value, sign);
+    }
+    for (int k = 0; k < mi.items && !found; k++) {
+        const MiItem *item = &mi.item[k];
+        if (!item->gap || (item->events && !mi.settled[1]) || (sign != 1 && item->relation < 2)) continue;
+        found = mi_tells(item->gap, value, sign);
+        if (found) mi.because |= 1ull << k;
+    }
+    return found;
+}
+
+/* Lo stesso per l'espressione text. */
+static int mi_has_sign(const char *text, int sign) {
+    mi_reset();
+    const Node *n = text_tree(text);
+    int found = n && mi_holds(n, sign);
+    failure = syntax_error = NULL;
+    return found;
+}
+
+/* Come ck_mi_settled(): 1 se le condizioni dovute dagli eventi (events 1), o dalla tesi,
+ * sono tutte provate. */
+static int mi_settled(int events) {
+    int all = 1;
+    if (!events) (void)mi_settled(1);
+    for (int k = 0; k < mi.owes && all; k++) if (mi.owed[k].events == events) all = mi_has_sign(mi.owed[k].text, mi.owed[k].sign);
+    return mi.settled[events] = all;
+}
+
+/* Il testo dell'albero n, o NULL. */
+static const char *mi_tree_text(const Node *n) {
+    static char written[ANSWER_BYTES];
+    return node_latex(n, written, sizeof written) ? mi_format("%s", written) : NULL;
+}
+
+/* Una condizione data: un prodotto diverso da zero ha i fattori diversi da zero, e una
+ * potenza la base. Non con l'esponente 0: 0^0 è 1. */
+static void mi_grant(const char *text, int sign) {
+    const char *factor[2] = {NULL, NULL};
+    long long power;
+    if (mi.why || mi_has_sign(text, sign)) return;
+    if (mi.needs == MI_NEEDS) { mi.why = "too many divisors and roots in the statement on expectations" RESOURCE_LIMIT(RESOURCE_SIZE); return; }
+    mi.need[mi.needs++] = (MiNeed){text, sign, 0};
+    const Node *n = sign ? NULL : text_tree(text);
+    if (n && (n->kind == N_MUL || n->kind == N_NEG || (n->kind == N_POW && numbers_exponent(n->b, &power) && power))) factor[0] = mi_tree_text(n->a);
+    if (n && n->kind == N_MUL) factor[1] = mi_tree_text(n->b);
+    failure = syntax_error = NULL;
+    for (int k = 0; k < 2; k++) if (factor[k]) mi_grant(factor[k], 0);
+}
+
+/* La condizione che text abbia il segno sign, nel modo mode. Ritorna 0 se doveva già
+ * essere provata e non lo è. */
+static int mi_condition(const char *text, int sign, int mode) {
+    if (mode == MI_GRANTED) { mi_grant(text, sign); return 1; }
+    if (mi.why || mi_has_sign(text, sign)) return 1;
+    if (mode == MI_NEEDED) return 0;
+    mi.events |= mi.assumed;
+    for (int k = 0; k < mi.owes; k++) if (mi.owed[k].sign == sign && mi.owed[k].events == mi.assumed && !strcmp(mi.owed[k].text, text)) return 1;
+    if (mi.owes == MI_NEEDS) mi.why = "too many divisors and roots in the statement on expectations" RESOURCE_LIMIT(RESOURCE_SIZE);
+    else mi.owed[mi.owes++] = (MiNeed){text, sign, mi.assumed};
+    return 1;
+}
+
+/* Mette in list, dopo le prime count, le condizioni con cui esiste l'albero n, dalle più
+ * interne. Ritorna il loro numero, o -1 se n ha una funzione che il verificatore non
+ * tratta. */
+static int mi_walk(const Node *n, MiNeed list[MI_NEEDS], int count) {
+    const Node *of = NULL;
+    long long power;
+    int sign = 0;
+    if (!n || count < 0) return count;
+    count = mi_walk(n->b, list, mi_walk(n->a, list, count));
+    switch (n->kind) {
+    case N_NUM: case N_VAR: case N_NEG: case N_ADD: case N_SUB: case N_MUL: return count;
+    case N_DIV: of = n->b; break;
+    case N_POW:
+        if ((n->a->kind == N_VAR && n->a->name == 'e') || (numbers_exponent(n->b, &power) && power >= 0)) return count;
+        of = n->a;
+        sign = numbers_exponent(n->b, &power) ? 0 : 2;
+        break;
+    case N_CALL:
+        if (n->op == FN_SIN || n->op == FN_COS || n->op == FN_ARCTAN) return count;
+        if (n->op != FN_LN && n->op != FN_LOG && n->op != FN_ROOT) return -1;
+        of = n->a;
+        sign = n->op == FN_ROOT ? 1 : 2;
+        break;
+    default: return -1;
+    }
+    /* \log_{b} u è \ln u / \ln b: anche b > 0, e \ln b diverso da zero. */
+    int base = n->kind == N_CALL && n->op == FN_LOG, first = count;
+    if (count < 0 || count + 1 + 2 * base > MI_NEEDS) return -1;
+    list[count++] = (MiNeed){mi_tree_text(of), sign, 0};
+    if (base) { list[count++] = (MiNeed){mi_tree_text(n->b), 2, 0}; list[count++] = (MiNeed){mi_tree_text(node_call(FN_LN, n->b, NULL)), 0, 0}; }
+    for (int k = first; k < count; k++) if (!list[k].text) return -1;
+    return count;
+}
+
+static int mi_exists(const char *text, int mode);
+
+/* Come ck_mi_meet(): la lettera marcata k entra nel modo mode, ed esiste ciò che sta per
+ * lei. Un evento di un'ipotesi deve provarlo in ogni caso. */
+static int mi_meet(int k, int mode) {
+    const MiLetter d = mi.letter[k];
+    if (d.relation >= 0 && mi.assumed) mode = MI_OWED;
+    return mi_exists(d.left, mode) && (!d.right || mi_exists(d.right, mode)) && (d.relation != MI_ROOT || mi_condition(d.left, 1, mode));
+}
+
+/* Percorre text e le condizioni con cui esiste, nel modo mode. Ritorna 0 se doveva già
+ * esistere e non è provato. */
+static int mi_exists(const char *text, int mode) {
+    MiNeed list[MI_NEEDS];
+    int known = 1;
+    for (int k = 0; k < mi.declared && known; k++) if (mi.letter[k].relation != MI_MOMENT && mi_names(text, mi.letter[k].letter)) known = mi_meet(k, mode);
+    mi_reset();
+    const Node *n = text_tree(text);
+    int count = n ? mi_walk(n, list, 0) : -1;
+    failure = syntax_error = NULL;
+    if (count < 0 && mode != MI_NEEDED) mi.stuck = "the statement on expectations contains an expression that is not handled";
+    for (int k = 0; k < count && known; k++) known = mi_condition(list[k].text, list[k].sign, mode);
+    return known && (count >= 0 || mode != MI_NEEDED);
 }
 
 /* --- 429a. Le medie. --- */
@@ -393171,17 +393428,19 @@ static int mi_rows(const char *g, MiRow row[MI_ROWS], int stated) {
         row[k].factors = classes;
     }
     if (failure || mi.why) return -1;
-    if (infinite >= 0) mi.letter[infinite].finite = 1;
+    if (infinite >= 0) { mi.letter[infinite].finite = 1; mi.letter[infinite].whole = g; }
     return count;
 }
 
-/* La media della funzione g: aggiunge a lines la sua voce, e ne ritorna il testo.
- * stated è 1 se la media è scritta nella sorgente, e allora è finita per ipotesi: se
- * i suoi pezzi non lo sono, il momento è quello di g intera. NULL se non si può. */
-static const char *mi_mean(const char *g, DtText *lines, int stated) {
+/* La media della funzione g: aggiunge a lines la sua voce, e ne ritorna il testo. mode è
+ * il modo in cui entra g (429f), MI_NEEDED per una media che la sorgente non scrive. Una
+ * media della sorgente è finita per ipotesi: se i suoi pezzi non lo sono, il momento è
+ * quello di g intera. NULL se non si può. */
+static const char *mi_mean(const char *g, DtText *lines, int mode) {
     MiRow row[MI_ROWS];
-    int before = mi.declared, rows = mi_rows(g, row, stated), whole = -1;
-    if (mi.why) return NULL;
+    const char *coefficient[MI_ROWS];
+    int stated = mode != MI_NEEDED, before = mi.declared, whole = -1, known = mi_exists(g, mode), rows = known ? mi_rows(g, row, stated) : -1;
+    if (mi.why || !known) return NULL;
     if (rows < 0) {
         failure = NULL;
         mi.declared = before;
@@ -393206,11 +393465,23 @@ static const char *mi_mean(const char *g, DtText *lines, int stated) {
             term = rat_mul(term, rat_atom(atom_var(name)));
         }
         dt_put(&list, "\n");
-        composition_entry(&list, "coefficient", mi_write(row[k].coefficient));
+        composition_entry(&list, "coefficient", coefficient[k] = mi_write(row[k].coefficient));
         total = rat_add(total, term, 0);
     }
     const char *text = mi_write(total);
-    if (failure || mi.why || list.broken) { failure = NULL; free(list.text); return NULL; }
+
+    /* Anche ciò che si scrive deve esistere: nelle ipotesi non è dato, è già provato. */
+    int written = mode == MI_GRANTED ? MI_NEEDED : mode;
+    if (!failure) known = mi_exists(text, written);
+    for (int k = 0; k < rows && known && !failure; k++) {
+        known = mi_exists(coefficient[k], written);
+        for (int c = 0; c < row[k].factors && known; c++) {
+            const MiLetter d = mi.letter[row[k].moment[c]];
+            known = mi_exists(d.left, written) && (!d.whole || mi_exists(d.whole, written));
+        }
+    }
+    if (!known && stated) mi.stuck = "an expectation of the hypotheses uses an expression that is not known to exist";
+    if (failure || mi.why || list.broken || (!known && !stated)) { failure = NULL; mi.declared = before; free(list.text); return NULL; }
     composition_entry(lines, "mean", text);
     dt_put(lines, "rows %d\n%s", rows, rows ? list.text : "");
     free(list.text);
@@ -393218,10 +393489,14 @@ static const char *mi_mean(const char *g, DtText *lines, int stated) {
 }
 
 static void mi_rewrite(DtText *out, const char *s, size_t n, int random);
+
+/* La riscrittura dell'espressione s, lunga n byte, che entra nel modo in corso. */
 static const char *mi_side(const char *s, size_t n, int random) {
     DtText out = {0};
     mi_rewrite(&out, s, n, random);
-    return mi_keep(&out);
+    const char *text = mi_keep(&out);
+    if (!mi.why) (void)mi_exists(text, mi.mode);
+    return text;
 }
 
 /* Aggiunge a out la lettera di |left| o di \sqrt{left}, o l'indicatrice di left R
@@ -393235,6 +393510,7 @@ static void mi_mark(DtText *out, int relation, const char *left, const char *rig
         marks += !turned && d->relation != MI_MOMENT;
         if ((d->relation != same && !negated) || strcmp(d->left, turned ? right : left) || (relation >= 0 && strcmp(d->right, turned ? left : right))) continue;
         mi_add(out, mi_format(negated ? "(1-%c)" : "%c", d->letter));
+        (void)mi_meet(k, mi.mode);
         return;
     }
     if (marks == MI_MARKS) { mi.why = "too many events and absolute values in one statement" RESOURCE_LIMIT(RESOURCE_SIZE); return; }
@@ -393245,8 +393521,9 @@ static void mi_mark(DtText *out, int relation, const char *left, const char *rig
     if (relation == MI_ROOT && growth > 0) growth = (growth + 1) / 2;
     if (failure) { mi.why = failure; failure = NULL; }
     char name = mi_fresh(relation == MI_MODULUS ? "bcd" : relation < 0 ? "gh" : "jkl");
-    mi_declare((MiLetter){.letter = name, .relation = relation, .growth = growth, .depends = depends, .left = left, .right = right});
+    int k = mi_declare((MiLetter){.letter = name, .relation = relation, .growth = growth, .depends = depends, .left = left, .right = right});
     mi_put(out, &name, 1);
+    if (!mi.why) (void)mi_meet(k, mi.mode);
 }
 
 /* Come ck_mi_connective(): divide l'evento s in due pezzi, e ritorna '|', '&', '!' o,
@@ -393288,11 +393565,16 @@ static void mi_event(DtText *out, const char *s, size_t n, int random) {
         return;
     }
     if (!(links = mi_chain(s, n, side, length, relation))) { mi.why = "an event is not made of comparisons"; return; }
+
+    /* Un evento deve i suoi termini anche in un'ipotesi. */
+    int outside = mi.mode;
+    mi.mode = MI_OWED;
     for (int i = 0; i <= links; i++) side[i] = mi_side(side[i], length[i], random);
     for (int i = 0; i < links; i++) {
         if (i) mi_add(out, "\\cdot");
         mi_mark(out, relation[i], side[i], side[i + 1]);
     }
+    mi.mode = outside;
 }
 
 /* Come ck_mi_operator(): la lunghezza dell'operatore word con il suo gruppo, o 0. */
@@ -393306,7 +393588,7 @@ static size_t mi_operator(const char *s, const char *word, const char **inside, 
 
 /* La media, scritta nella sorgente, della funzione g; "0" se non si può. */
 static const char *mi_stated(const char *g) {
-    const char *text = mi.why ? NULL : mi_mean(g, &mi.body, 1);
+    const char *text = mi.why ? NULL : mi_mean(g, &mi.body, mi.mode);
     if (!text && !mi.why) mi.why = "an expectation of the statement is not read";
     return text ? text : "0";
 }
@@ -393386,6 +393668,11 @@ static void mi_rewrite(DtText *out, const char *s, size_t n, int random) {
 /* Aggiunge una voce. Ritorna il suo indice, o -1. */
 static int mi_item(MiItem item) {
     if (mi.items == MI_ITEMS) return -1;
+    if (item.relation < 4 && item.kind != MI_GRAM && item.kind != MI_CONVEX) {
+        int less = item.relation == 0 || item.relation == 2;
+        const char *low = less ? item.low : item.high, *high = less ? item.high : item.low;
+        item.gap = strcmp(low, "0") ? mi_format("(%s)-(%s)", high, low) : high;
+    }
     mi.item[mi.items] = item;
     return mi.items++;
 }
@@ -393473,12 +393760,21 @@ static const char *mi_read(const char *formula) {
             if (set && !pass) { if (mi.sets == MI_SETS) return "too many independence hypotheses" RESOURCE_LIMIT(RESOURCE_SIZE); mi.set[mi.sets++] = set; }
             if (!set && pass) {
                 if (!(links = mi_chain(at, total, side, length, relation))) return "a hypothesis of the statement on expectations is not a comparison";
+                int first = mi.needs;
                 mi.uses = 0;
+                mi.events = 0;
+                mi.assumed = 1;
+                mi.mode = MI_GRANTED;
                 for (int k = 0; k <= links; k++) side[k] = mi_side(side[k], length[k], 1);
-                for (int k = 0; k < links && !mi.why; k++)
-                    if (mi_item((MiItem){.kind = MI_GIVEN, .relation = relation[k], .random = mi.uses != 0, .weight = -1, .owner = -1, .low = side[k], .high = side[k + 1],
+                for (int k = 0; k < links && !mi.why; k++) {
+                    if (relation[k] == 5) mi_grant(strcmp(side[k + 1], "0") ? mi_format("(%s)-(%s)", side[k], side[k + 1]) : side[k], 0);
+                    if (mi_item((MiItem){.kind = MI_GIVEN, .relation = relation[k], .random = mi.uses != 0, .events = mi.events, .weight = -1, .owner = -1, .low = side[k], .high = side[k + 1],
                                          .text = mi_format("%s%s %s", side[k], mi_relation[relation[k]].word, side[k + 1])}) < 0) return "too many hypotheses" RESOURCE_LIMIT(RESOURCE_SIZE);
+                }
                 if (mi.why) return mi.why;
+
+                /* Ciò che dà un'ipotesi con condizioni in sospeso vale quando sono provate. */
+                for (int k = first; k < mi.needs; k++) mi.need[k].events = mi.events;
             }
             if (end == left) break;
             end += strlen(mi_joins[1 + which]);
@@ -393494,6 +393790,8 @@ static const char *mi_read(const char *formula) {
         mi_strip(&claim, &n);
     }
     if (!(links = mi_chain(claim, n, side, length, relation))) return "the conclusion of the statement on expectations is not a comparison";
+    mi.assumed = 0;
+    mi.mode = MI_OWED;
     DtText out = {0};
     for (int k = 0; k <= links && !mi.why; k++) {
         mi_add(&out, mi.side[k] = mi_side(side[k], length[k], 0));
@@ -393516,17 +393814,6 @@ static int mi_pick(int n) {
 static Frac mi_pick_value(void) {
     static const Frac values[] = {{0, 1}, {1, 1}, {-1, 1}, {2, 1}, {1, 2}, {-2, 1}, {3, 1}, {-1, 2}, {1, 4}, {3, 2}, {5, 1}, {-3, 1}, {1, 10}, {10, 1}};
     return values[mi_pick(sizeof values / sizeof *values)];
-}
-
-/* Il segno del numero r, come bit (1 negativo, 2 zero, 4 positivo); 0 se non si sa. */
-static int mi_sign(Rat r) {
-    Num value;
-    int side = 0, known = !failure;
-    if (known && rat_number(r, &value) && frac_is_zero(value.im)) return frac_sign(value.re) < 0 ? 1 : frac_sign(value.re) ? 4 : 2;
-    if (known && poly_vanishes(r.num)) return 2;
-    known = known && !failure && range_side(rat_range(r), &side) && !failure;
-    failure = NULL;
-    return !known ? 0 : side < 0 ? 1 : 4;
 }
 
 /* Il valore della lettera marcata d con le lettere legate: 0 se non si sa. */
@@ -393776,7 +394063,8 @@ static int mi_known(MiKind kind, const char *text) {
     return -1;
 }
 
-/* Prova low <= high (o <) quasi certamente con le voci use, e ne prende la media.
+/* Prova low <= high (o <) quasi certamente con le voci use, e ne prende la media. Le
+ * espressioni devono esistere (429f): lo controlla mi_mean(), e because ricorda come.
  * Ritorna l'indice della voce 0 <= T, o -1. */
 static int mi_pointwise(const char *low, const char *high, int strict, const int *use, int uses) {
     MiItem item = {.kind = MI_POINTWISE, .relation = strict ? 2 : 0, .random = 1, .weight = -1, .owner = -1, .low = low, .high = high};
@@ -393785,43 +394073,53 @@ static int mi_pointwise(const char *low, const char *high, int strict, const int
     if (old >= 0) return old + 1;
     if (mi.items + 2 > MI_ITEMS || !mi_prove(NULL, item.text, use, uses, &item.step)) return -1;
     DtText head = {0}, tail = {0};
-    const char *mean = mi_mean(mi_format("(%s)-(%s)", high, low), &tail, 0);
+    mi.because = 0;
+    const char *mean = mi_mean(mi_format("(%s)-(%s)", high, low), &tail, MI_NEEDED);
     if (!mean) { free(tail.text); return -1; }
     dt_put(&head, "fact pointwise %d\n", strict);
     composition_entry(&head, "low", low);
     composition_entry(&head, "high", high);
     item.head = mi_keep(&head);
     item.tail = mi_keep(&tail);
+    item.because = mi.because;
     int owner = mi_item(item);
     return mi_item((MiItem){.kind = MI_MEAN, .relation = item.relation, .weight = -1, .owner = owner, .low = "0", .high = mi_format("(%s)", mean),
                             .text = mi_format("0%s(%s)", mi_relation[item.relation].word, mean)});
 }
 
-/* Prova low <= high tra parametri e momenti. Ritorna l'indice della voce, o -1. */
-static int mi_derive(const char *low, const char *high, const int *use, int uses) {
-    MiItem item = {.kind = MI_DERIVE, .weight = -1, .owner = -1, .low = low, .high = high, .text = mi_format("%s\\le %s", low, high)};
-    int old = mi_known(MI_DERIVE, item.text);
-    if (old >= 0) return old;
-    if (!mi_prove(NULL, item.text, use, uses, &item.step)) return -1;
+/* Aggiunge il fatto low <= high, o < con strict, tra parametri e momenti, provato dal passo
+ * step. Ritorna l'indice della voce, o -1 se le sue espressioni non si sa che esistono. */
+static int mi_derived(const char *low, const char *high, int strict, const MiStep *step) {
+    mi.because = 0;
+    if (!mi_exists(low, MI_NEEDED) || !mi_exists(high, MI_NEEDED)) return -1;
     DtText head = {0};
-    dt_put(&head, "fact derive 0\n");
+    dt_put(&head, "fact derive %d\n", strict);
     composition_entry(&head, "low", low);
     composition_entry(&head, "high", high);
-    item.head = mi_keep(&head);
-    item.tail = "";
-    return mi_item(item);
+    return mi_item((MiItem){.kind = MI_DERIVE, .relation = strict ? 2 : 0, .weight = -1, .owner = -1, .low = low, .high = high, .head = mi_keep(&head), .tail = "",
+                            .text = mi_format("%s%s %s", low, mi_relation[strict ? 2 : 0].word, high), .because = mi.because, .step = *step});
+}
+
+/* Prova low <= high tra parametri e momenti. Ritorna l'indice della voce, o -1. */
+static int mi_derive(const char *low, const char *high, const int *use, int uses) {
+    const char *text = mi_format("%s\\le %s", low, high);
+    MiStep step;
+    int old = mi_known(MI_DERIVE, text);
+    if (old >= 0) return old;
+    return mi_prove(NULL, text, use, uses, &step) ? mi_derived(low, high, 0, &step) : -1;
 }
 
 /* La voce source dice g >= 0 quasi certamente: se E[g] <= 0 segue dalle ipotesi, g = 0
  * quasi certamente. Ritorna l'indice della nuova voce, o -1. */
 static int mi_zero(int source) {
-    const MiItem *i = &mi.item[source];
-    int less = i->relation == 0 || i->relation == 2, use[MI_ITEMS];
-    const char *high = less ? i->high : i->low, *low = less ? i->low : i->high, *g = strcmp(low, "0") ? mi_format("(%s)-(%s)", high, low) : high;
+    const char *g = mi.item[source].gap;
+    int use[MI_ITEMS];
     MiItem item = {.kind = MI_ZERO, .relation = 4, .random = 1, .weight = source, .owner = -1, .low = g, .high = "0", .text = mi_format("%s=0", g), .tail = ""};
     DtText head = {0};
     composition_entry(&head, "zero", g);
-    const char *mean = mi_known(MI_ZERO, item.text) >= 0 ? NULL : mi_mean(g, &head, 0), *claim = mean ? mi_format("(%s)\\le0", mean) : NULL;
+    mi.because = 0;
+    const char *mean = mi_known(MI_ZERO, item.text) >= 0 ? NULL : mi_mean(g, &head, MI_NEEDED), *claim = mean ? mi_format("(%s)\\le0", mean) : NULL;
+    item.because = mi.because;
     int proved = claim && mi_prove(NULL, claim, use, mi_relevant(claim, 0, 1, use), &item.step);
     item.head = mi_keep(&head);
     return proved ? mi_item(item) : -1;
@@ -393830,24 +394128,20 @@ static int mi_zero(int source) {
 /* E[w f g]^2 <= E[w f^2] E[w g^2], con w la differenza della voce weight, o 1 con -1;
  * known vuole solo momenti già noti. Ritorna l'indice della voce, o -1. */
 static int mi_gram(int weight, const char *f, const char *g, int known) {
-    const char *w = "1", *mean[3], *of[3] = {f, f, g}, *by[3] = {g, f, g};
+    const char *w = weight < 0 ? "1" : mi.item[weight].gap, *mean[3], *of[3] = {f, f, g}, *by[3] = {g, f, g};
     int before = mi.declared;
-    if (weight >= 0) {
-        const MiItem *i = &mi.item[weight];
-        int less = i->relation == 0 || i->relation == 2;
-        w = mi_format("(%s)-(%s)", less ? i->high : i->low, less ? i->low : i->high);
-    }
     DtText tail = {0};
+    mi.because = 0;
     composition_entry(&tail, "left", f);
     composition_entry(&tail, "right", g);
     for (int k = 0; k < 3; k++) {
-        mean[k] = mi_mean(mi_format("(%s)\\cdot(%s)\\cdot(%s)", w, of[k], by[k]), &tail, 0);
+        mean[k] = mi_mean(mi_format("(%s)\\cdot(%s)\\cdot(%s)", w, of[k], by[k]), &tail, MI_NEEDED);
         if (mean[k] && (!known || mi.declared == before)) continue;
         mi.declared = before;
         free(tail.text);
         return -1;
     }
-    MiItem item = {.kind = MI_GRAM, .weight = weight, .owner = -1, .low = f, .high = g, .head = "", .tail = mi_keep(&tail), .mean = {mean[0], mean[1], mean[2]}};
+    MiItem item = {.kind = MI_GRAM, .weight = weight, .owner = -1, .low = f, .high = g, .head = "", .tail = mi_keep(&tail), .mean = {mean[0], mean[1], mean[2]}, .because = mi.because};
 
     /* Se parla solo di probabilità, o dice 0 <= 0, non serve. */
     mi_reset();
@@ -393884,11 +394178,7 @@ static int mi_convex(const char *function, int v, int concave) {
     mi_reset();
     Node *tree = text_tree(phi), *change = tree ? derive(tree, t) : NULL;
     if (change && !failure) change = derive(change, t);
-    if (change && !failure && node_latex(change, written, sizeof written)) {
-        mi_reset();
-        Rat value = mi_eval(written);
-        if (!failure) second = mi_write(value);
-    }
+    if (change && !failure && node_latex(change, written, sizeof written)) second = mi_simplified(written);
     failure = syntax_error = NULL;
     if (!second) return -1;
     MiItem item = {.kind = MI_CONVEX, .weight = weight, .owner = -1, .variable = t, .low = phi, .high = ""};
@@ -393898,12 +394188,13 @@ static int mi_convex(const char *function, int v, int concave) {
 
     /* Le righe: la funzione, la derivata seconda, l'argomento; poi le due medie. */
     DtText at = {0};
-    const char *inner = mi_mean(x, &tail, 0);
+    mi.because = 0;
+    const char *inner = mi_mean(x, &tail, MI_NEEDED);
     if (inner) for (size_t i = 0, step; phi[i]; i += step) {
         for (step = 1; phi[i] == '\\' && isalpha((unsigned char)phi[i + step]);) step++;
         if (step == 1 && phi[i] == t) mi_add(&at, mi_format("(%s)", inner)); else mi_put(&at, phi + i, step);
     }
-    const char *left = mi_keep(&at), *outer = inner ? mi_mean(concave ? mi_format("-(%s)", function) : function, &tail, 0) : NULL;
+    const char *left = mi_keep(&at), *outer = inner ? mi_mean(concave ? mi_format("-(%s)", function) : function, &tail, MI_NEEDED) : NULL;
     if (!outer) { free(tail.text); return -1; }
     DtText head = {0};
     composition_entry(&head, "function", phi);
@@ -393911,6 +394202,7 @@ static int mi_convex(const char *function, int v, int concave) {
     composition_entry(&head, "of", x);
     item.head = mi_keep(&head);
     item.tail = mi_keep(&tail);
+    item.because = mi.because;
     item.text = mi_format("%s\\le(%s)", left, outer);
     return mi_item(item);
 }
@@ -394085,26 +394377,33 @@ static Poly mi_pull(const char *gap, int tangent, int cross) {
     return h;
 }
 
+/* Prova low <= high quasi certamente, o < con strict: con le ipotesi che non portano
+ * lettere nuove rispetto a about, con tutte, e con i fatti sui momenti. Ritorna la voce
+ * della media, o -1. */
+static int mi_almost(const char *about, const char *low, const char *high, int strict) {
+    int use[MI_ITEMS], found = -1;
+    for (int choice = 0; choice < 3 && found < 0; choice++) {
+        int uses = mi_relevant(about, 1, choice == 2, use), all = uses;
+        if (!choice && (uses = mi_narrow(about, use, uses)) == all) continue;
+        found = mi_pointwise(low, high, strict, use, uses);
+    }
+    return found;
+}
+
 /* Prova p >= 0 quasi certamente, o p > 0 con strict: prima come 0 <= p, poi con gli
- * addendi negativi portati a sinistra; ogni volta con le ipotesi che non portano
- * lettere nuove, con tutte, e con i fatti sui momenti. Ritorna la voce della media, o
- * -1, anche quando una delle tre parti non si è potuta scrivere tutta: il testo di un
- * polinomio troncato è quello di un altro. */
+ * addendi negativi portati a sinistra. Ritorna la voce della media, o -1, anche quando
+ * una delle tre parti non si è potuta scrivere tutta: il testo di un polinomio troncato è
+ * quello di un altro. */
 static int mi_nonnegative(Poly p, int strict) {
     Poly part[2] = {poly_const(num_int(0)), poly_const(num_int(0))}, one = poly_const(num_int(1));
-    int use[MI_ITEMS], found = -1;
     for (int i = 0; i < p.count && !failure; i++) {
         int positive = frac_sign(p.term[i].coef.re) > 0;
         part[positive] = poly_add(part[positive], poly_term(p.term[i]), !positive);
     }
     const char *whole = mi_write((Rat){p, one}), *low = mi_write((Rat){part[0], one}), *high = mi_write((Rat){part[1], one});
     if (failure) { failure = NULL; return -1; }
-    for (int way = 0; way < 6 && found < 0; way++) {
-        int choice = way % 3, uses = mi_relevant(whole, 1, choice == 2, use), all = uses;
-        if (!choice && (uses = mi_narrow(whole, use, uses)) == all) continue;
-        found = mi_pointwise(way < 3 ? "0" : low, way < 3 ? whole : high, strict, use, uses);
-    }
-    return found;
+    int found = mi_almost(whole, "0", whole, strict);
+    return found < 0 ? mi_almost(whole, low, high, strict) : found;
 }
 
 /* 1 se p nomina un momento. */
@@ -394239,8 +394538,7 @@ static int mi_products(void) {
         for (int k = 0; k < 2; k++) {
             const MiItem *g = &mi.item[use[k]];
             usable &= g->kind == MI_GIVEN && g->random && g->relation < 4;
-            int less = g->relation == 0 || g->relation == 2;
-            part[k] = mi_format("(%s)-(%s)", less ? g->high : g->low, less ? g->low : g->high);
+            part[k] = g->gap;
         }
         if (!usable) continue;
         mi_reset();
@@ -394282,7 +394580,7 @@ static int mi_zeros(void) {
         if (letter[0] && letter[1]) mi_pointwise("0", mi_format("(%c-%c)^{2}", mi.value[v], letter[0]), 0, NULL, 0);
     }
     mi_opposed(0, fact);
-    for (int i = 0; i < mi.items; i++) if (mi.item[i].random && mi.item[i].relation < 4 && mi.item[i].kind != MI_ZERO) found |= mi_zero(i) >= 0;
+    for (int i = 0; i < mi.items; i++) if (mi.item[i].random && mi.item[i].relation < 4 && mi.item[i].kind != MI_PENDING) found |= mi_zero(i) >= 0;
     if (!found) return 0;
     mi_basics();
     return mi_conclude(NULL, 0, 1) || mi_linear(0, 0, 0) || mi_linear(1, 0, 0);
@@ -394325,7 +394623,7 @@ static int mi_pairs(void) {
 
     /* I pesi: 1, le ipotesi >= 0, i moduli e le radici. */
     weight[weights++] = -1;
-    for (int i = 0; i < mi.items && weights < 1 + MI_VARIABLES; i++) if (mi.item[i].random && mi.item[i].relation < 4) weight[weights++] = i;
+    for (int i = 0; i < mi.items && weights < 1 + MI_VARIABLES; i++) if (mi.item[i].random && mi.item[i].relation < 4 && mi.item[i].kind != MI_PENDING) weight[weights++] = i;
     for (int k = 0; k < mi.declared && weights < 1 + MI_MARKS + MI_VARIABLES; k++) {
         if (mi.letter[k].relation >= 0 || !mi.letter[k].depends) continue;
         int fact = mi_pointwise("0", mi_format("%c", mi.letter[k].letter), 0, NULL, 0);
@@ -394964,13 +395262,18 @@ static int mi_multipliers(void) {
  * indipendenti, anche con il prodotto dei loro scarti. */
 static int mi_shifted(void) {
     int given = 0;
-    while (given < mi.items && mi.item[given].kind == MI_GIVEN) given++;
+
+    /* Le ipotesi sono le prime voci. Una in sospeso non si usa, ma occupa il suo posto. */
+    while (given < mi.items && (mi.item[given].kind == MI_GIVEN || mi.item[given].kind == MI_PENDING)) given++;
     for (int k = MI_BOUND; k < MI_TRADED + 2 * given && !mi.why; k++) {
         int way = k < MI_TRADED + given ? k : MI_COMPLEMENT + k - MI_TRADED - given;
         if (mi_linear(0, 0, way) || mi_linear(1, 0, way) || (mi.sets && (mi_linear(1, 2, way) || mi_linear(1, -2, way)))) return 1;
     }
     return 0;
 }
+
+/* La tappa che nega la tesi, l'ultima. */
+enum { MI_ABSURD = 12 };
 
 /* La tappa stage della dimostrazione: 1 se la tesi è provata, 0 se no, -1 se le tappe
  * sono finite. */
@@ -394988,9 +395291,72 @@ static int mi_stage(int stage) {
     case 9: return mi_zeros();
     case 10: return mi_events();
     case 11: return mi_jensen();
-    case 12: return mi_contradiction();
+    case MI_ABSURD: return mi_contradiction();
     default: return -1;
     }
+}
+
+/* Prova la condizione need con la tappa stage, come se fosse la tesi, e la aggiunge ai
+ * fatti (429f). Che un'espressione non sia zero si prova nelle tappe pari mostrandola
+ * positiva, nelle dispari negativa. Ritorna 1 se è provata, -1 se le tappe sono finite, 0
+ * altrimenti. */
+static int mi_establish(const MiNeed *need, int stage) {
+    int either = !need->sign, back = either && stage % 2, step = either ? stage / 2 : stage, strict = need->sign != 1;
+    const char *u = step < MI_ABSURD ? mi_simplified(back ? mi_format("-(%s)", need->text) : need->text) : NULL;
+    if (!u) return -1;
+
+    /* Con le variabili il confronto deve valere quasi certamente. */
+    if (mi_text_depends(u)) {
+        if (step) mi_basics();
+        return mi_almost(u, "0", u, strict) >= 0 ? 1 : step && back == either ? -1 : 0;
+    }
+    const char *side[2] = {mi.side[0], mi.side[1]}, *claim = mi.claim;
+    int sides = mi.sides, relation = mi.relation[0];
+    mi.sides = 2;
+    mi.side[0] = "0";
+    mi.side[1] = u;
+    mi.relation[0] = strict ? 2 : 0;
+    mi.claim = mi_format("0%s %s", mi_relation[mi.relation[0]].word, u);
+    int proved = mi_stage(step);
+    mi.sides = sides;
+    mi.side[0] = side[0];
+    mi.side[1] = side[1];
+    mi.relation[0] = relation;
+    mi.claim = claim;
+    if (proved <= 0) return proved;
+    const MiStep last = mi.last;
+    return mi_derived("0", u, strict, &last) < 0 ? -1 : 1;
+}
+
+/* Toglie alla ricerca le ipotesi con condizioni in sospeso, o le rimette. */
+static void mi_hide(int hidden) {
+    for (int i = 0; i < mi.items; i++) if (mi.item[i].events && !mi.settled[1]) mi.item[i].kind = hidden ? MI_PENDING : MI_GIVEN;
+}
+
+/* Un passo della dimostrazione: una tappa per la prima condizione dovuta che non è ancora
+ * provata, o per la tesi se non ce n'è. Vengono prima le condizioni degli eventi, che
+ * rendono utili le loro ipotesi; a quelle si può rinunciare, alle condizioni della tesi no.
+ * Ritorna 1 se la tesi è provata, -1 se la dimostrazione è finita, 0 altrimenti. */
+static int mi_advance(void) {
+    const MiNeed *need = NULL;
+    (void)mi_settled(0);
+    int events = !mi.settled[1] && !mi.lost;
+    for (int k = 0; k < mi.owes && !need; k++) if (mi.owed[k].events == events && !mi_has_sign(mi.owed[k].text, mi.owed[k].sign)) need = &mi.owed[k];
+    mi_hide(1);
+    int proved = need ? mi_establish(need, mi.stage) : mi_stage(mi.stage);
+    mi_hide(0);
+
+    /* Se il nuovo fatto non bastasse, la stessa condizione tornerebbe da capo per sempre. */
+    if (need && proved > 0 && !mi_has_sign(need->text, need->sign)) proved = -1;
+    mi.stage = need && proved ? 0 : mi.stage + 1;
+    if (!need || !proved) return proved;
+    if (proved > 0) return 0;
+    if (events) { mi.lost = 1; return 0; }
+    const char *simple = mi_simplified(need->text);
+    DtText missing = {0};
+    dt_put(&missing, "the conclusion has a value only if %s%s, and this is not proved", mi_spell(simple ? simple : need->text, 1), mi_requirement[need->sign]);
+    mi.stuck = mi_keep(&missing);
+    return -1;
 }
 
 /* --- 429d. La confutazione. --- */
@@ -395184,7 +395550,11 @@ static int mi_refuted_by(const char *formula, MiLaw *law) {
     const char *why = mi_accepted();
     mi.law = *law;
     if (!why) return 1;
-    if (++mi.refusals == MI_REFUSALS) mi.why = mi_format("no counterexample was accepted by the checker: %s", why);
+    if (++mi.refusals == MI_REFUSALS) {
+        DtText reason = {0};
+        dt_put(&reason, "no counterexample was accepted by the checker: %s", why);
+        mi.why = mi_keep(&reason);
+    }
     return 0;
 }
 
@@ -395223,23 +395593,26 @@ static int mi_extremal(const char *formula) {
 
 /* --- Il certificato e la dimostrazione. --- */
 
-/* Segna le voci che servono al passo, e quelle che servono a loro. */
-static void mi_need(const MiStep *step, unsigned char needed[MI_ITEMS]) {
-    for (int k = 0; k < step->uses; k++) {
-        const MiItem *item = &mi.item[step->use[k]];
-        int more[2] = {item->owner, item->weight};
-        needed[step->use[k]] = 1;
-        mi_need(&item->step, needed);
-        for (int m = 0; m < 2; m++) if (more[m] >= 0) mi_need(&(MiStep){.uses = 1, .use = {more[m]}}, needed);
-    }
+/* Segna la voce i e quelle che le servono: per la prova, e per sapere che le sue
+ * espressioni esistono. */
+static void mi_need(int i, unsigned char needed[MI_ITEMS]) {
+    if (i < 0 || needed[i]) return;
+    const MiItem *item = &mi.item[i];
+    needed[i] = 1;
+    mi_need(item->owner, needed);
+    mi_need(item->weight, needed);
+    for (int k = 0; k < item->step.uses; k++) mi_need(item->step.use[k], needed);
+    for (int k = 0; k < mi.items; k++) if (item->because >> k & 1) mi_need(k, needed);
 }
 
 /* Le voci da scrivere, con il loro numero nel certificato: tutte le ipotesi, e i fatti
- * che servono. La media di un confronto quasi certo segue sempre il confronto. */
+ * che servono alla tesi o alle condizioni dovute. La media di un confronto quasi certo
+ * segue sempre il confronto. */
 static void mi_number(int number[MI_ITEMS]) {
     unsigned char needed[MI_ITEMS] = {0};
     int count = 0;
-    mi_need(&mi.last, needed);
+    for (int k = 0; k < mi.last.uses; k++) mi_need(mi.last.use[k], needed);
+    for (int i = 0; i < mi.items; i++) if (mi.because >> i & 1) mi_need(i, needed);
     for (int i = 0; i < mi.items; i++) {
         const MiItem *item = &mi.item[i];
         int written = needed[i] || item->kind == MI_GIVEN || (item->kind == MI_MEAN && needed[item->owner]) || (item->kind == MI_POINTWISE && needed[i + 1]);
@@ -395302,30 +395675,6 @@ static const char *mi_certify(const char *formula) {
     return mi_accepted();
 }
 
-/* Il testo s come lo leggono le persone: le variabili con il loro nome, le lettere
- * marcate con ciò che indicano, senza parentesi attorno a una lettera sola che non è
- * l'argomento di una funzione. I momenti restano lettere. */
-static const char *mi_show(const char *s) {
-    DtText out = {0};
-    int function = 0;
-    for (size_t i = 0, step; s[i]; i += step) {
-        for (step = 1; s[i] == '\\' && isalpha((unsigned char)s[i + step]);) step++;
-        if (s[i] == '(' && isalpha((unsigned char)s[i + 1]) && s[i + 2] == ')' && !function) {
-            mi_add(&out, mi_show(mi_format("%c", s[i + 1])));
-            step = 3;
-            continue;
-        }
-        function = step > 2 && (!strncmp(s + i, "\\ln", step) || !strncmp(s + i, "\\sin", step) || !strncmp(s + i, "\\cos", step) || !strncmp(s + i, "\\arctan", step));
-        const char *v = step == 1 && isalpha((unsigned char)s[i]) ? memchr(mi.value, s[i], (size_t)mi.variables) : NULL;
-        int k = step == 1 ? mi_mark_index(s[i]) : -1;
-        if (v) mi_put(&out, &mi.variable[v - mi.value], 1);
-        else if (k < 0) mi_put(&out, s + i, step);
-        else if (mi.letter[k].relation < 0) dt_put(&out, mi.letter[k].relation == MI_ROOT ? "\\sqrt{%s}" : "\\left|%s\\right|", mi_show(mi.letter[k].left));
-        else dt_put(&out, "\\mathbf{1}_{%s%s %s}", mi_show(mi.letter[k].left), mi_relation[mi.letter[k].relation].word, mi_show(mi.letter[k].right));
-    }
-    return mi_keep(&out);
-}
-
 /* 1 se la lettera del momento k compare nella dimostrazione scritta: nella tesi, in
  * una voce numerata o in un momento che compare. */
 static int mi_shown(int k, const int number[MI_ITEMS]) {
@@ -395372,6 +395721,12 @@ static void mi_explain(void) {
         } else proof_add("\nThe function $%s$ of $%c%s$ is convex, because its second derivative is nonnegative. By Jensen's inequality\n\\[ %s. \\]\n", mi_show(item->low), item->variable,
                          item->weight < 0 ? "" : ">0", mi_show(item->text));
     }
+    int conditions = 0;
+    for (int k = 0; k < mi.owes; k++) {
+        const MiNeed *d = &mi.owed[k];
+        if (!d->events || mi.settled[1]) proof_add("%s$%s%s$", conditions++ ? ", " : "\nBy the hypotheses and the facts above ", mi_show(d->text), mi_requirement[d->sign]);
+    }
+    if (conditions) proof_add(", so every expression of the statement has a value.\n");
     proof_add("\nIn these letters the statement is\n\\[ %s, \\]\nwhich follows%s by the rules of real arithmetic%s. $\\Box$", mi_show(mi.claim), mi.last.uses ? " from the hypotheses and the facts above" : "",
               absurd ? ": this contradicts the assumption that it is false" : "");
 }
@@ -395426,16 +395781,21 @@ static Verdict prove_mean_inequality(const char *formula) {
         return (Verdict){.outcome = UNSUPPORTED, .reason = reason};
     }
 
-    /* Le due ricerche, a fette. */
-    int proved = 0, refuted = 0;
-    for (int stage = 0; !proved && !refuted && !mi.why && proved >= 0; stage++) {
-        refuted = mi_refute(source) || mi_extremal(source);
-        if (!refuted && !mi.why) proved = mi_stage(stage);
+    /* Le due ricerche, a fette. La confutazione ne ha tante quante le tappe della tesi, più
+     * una, anche se la dimostrazione finisce prima; le condizioni dovute ne chiedono altre
+     * solo alla dimostrazione. */
+    int proved = mi.stuck ? -1 : 0, refuted = 0;
+    for (int slice = 0; proved <= 0 && !refuted && !mi.why && (!proved || slice <= MI_ABSURD + 1); slice++) {
+        if (slice <= MI_ABSURD + 1) refuted = mi_refute(source) || mi_extremal(source);
+        if (!refuted && !mi.why && !proved) proved = mi_advance();
         failure = syntax_error = NULL;
         env_count = 0;
     }
-    if (proved > 0) why = mi_certify(source);
-    else if (!refuted) why = mi.why ? mi.why : "no combination of monotonicity, tangents, products of hypotheses, Cauchy-Schwarz and Jensen inequalities proves the statement, and no small finite law refutes it";
+    if (proved > 0) {
+        mi.because = 0;
+        (void)mi_settled(0);
+        why = mi_certify(source);
+    } else if (!refuted) why = mi.why ? mi.why : mi.stuck ? mi.stuck : "no combination of monotonicity, tangents, products of hypotheses, Cauchy-Schwarz and Jensen inequalities proves the statement, and no small finite law refutes it";
     Verdict verdict = {.outcome = NOT_PROVED};
     proof_reset();
     explanation.steps = 0;

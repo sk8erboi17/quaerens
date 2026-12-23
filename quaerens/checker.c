@@ -196132,10 +196132,12 @@ done:
  *     end
  *
  * TEOREMA. Con true, l'enunciato vale per ogni spazio di probabilità, per ogni
- * valore reale dei parametri e per ogni scelta delle variabili in L^p, dove le
- * espressioni scritte sono definite e le medie scritte sono finite. Con false, non
- * vale nello spazio finito scritto. Le ipotesi sulle variabili, e l'esistenza delle
- * espressioni che le contengono, si intendono quasi certamente.
+ * valore reale dei parametri e per ogni scelta delle variabili in L^p, purché le
+ * medie scritte di funzioni che esistono siano finite. Un confronto vale solo se i suoi
+ * due membri hanno un valore, anche con \ne, quindi la tesi afferma anche che le sue
+ * espressioni esistono (429d). Con false, non vale nello spazio finito scritto. Le
+ * ipotesi sulle variabili, e l'esistenza delle espressioni che le contengono, si
+ * intendono quasi certamente.
  *
  * 429a. LA RISCRITTURA. Il testo della sorgente si percorre da sinistra a destra.
  * Una variabile X diventa la sua lettera reale x, |u| diventa la lettera b di un
@@ -196168,7 +196170,8 @@ done:
  * esserci una sola riga con una funzione che non è così: la media intera è finita
  * per ipotesi, le altre righe sono finite, e un coefficiente che non si annulla si
  * può dividere. Nei fatti, invece, ogni funzione deve essere già nota come
- * integrabile.
+ * integrabile. Che la media intera sia finita si sa solo se la sua funzione esiste:
+ * un fatto usa quel momento solo dopo che lo si è provato (429d).
  *
  * 429c. I FATTI. Le voci sono numerate: prima le ipotesi della sorgente, una per
  * confronto, poi i fatti nell'ordine. Una riga "using k i ..." dice quali usa la
@@ -196194,8 +196197,9 @@ done:
  *                 se la voce i dice g > 0: \phi è convessa in un intervallo che
  *                 contiene quasi certamente i valori di g, dunque anche E[g]. La
  *                 tangente in E[g] sta sotto il grafico, e basta prenderne la media;
- *   deny          la negazione della tesi, che deve essere un confronto solo. Le
- *                 voci che seguono valgono se la tesi è falsa. L'ultimo passo prova la
+ *   deny          la negazione della tesi, che deve essere un confronto solo, e i cui
+ *                 membri devono già esistere: solo allora la negazione di u <= v è u > v.
+ *                 Le voci che seguono valgono se la tesi è falsa. L'ultimo passo prova la
  *                 tesi anche da loro: se fosse falsa sarebbe vera, un assurdo.
  *
  * Un figlio è un enunciato per ogni valore reale delle lettere che nomina. Lo
@@ -196205,11 +196209,39 @@ done:
  * g >= 0 e u = g^2 che la definiscono. I momenti sono lettere qualsiasi, quindi un
  * enunciato provato per tutti i loro valori vale per quelli veri.
  *
- * 429d. L'ESISTENZA. Un figlio dice qualcosa solo dove i suoi termini sono definiti:
- * 0 <= 0 \cdot \frac{1}{x} non parla di x = 0, e un fatto ricavato da lì
- * dimenticherebbe la massa che X mette in 0. Perciò ogni divisore, ogni argomento
- * di un logaritmo e ogni radicando scritto dal certificato, anche dentro una lettera,
- * deve essere tra quelli della sorgente, o avere il segno giusto per come è fatto.
+ * 429d. L'ESISTENZA. Una radice diventa una lettera g con g >= 0 e u = g^2. Se u può
+ * essere negativo quelle due ipotesi si contraddicono, e ne segue qualunque cosa. Con
+ * un divisore è lo stesso: 0 <= 0 \cdot \frac{1}{x} non parla di x = 0, e un fatto
+ * ricavato da lì dimenticherebbe la massa che X mette in 0. Perciò ogni divisore deve
+ * essere diverso da zero, ogni radicando >= 0, ogni argomento di un logaritmo > 0, e ci
+ * vuole una ragione:
+ *
+ *   d1. in un'ipotesi la condizione è data: dove l'ipotesi vale, i suoi termini
+ *       esistono;
+ *   d2. nella tesi è dovuta: va provata prima dell'ultimo passo, e prima di deny;
+ *   d3. in un evento è dovuta anche se l'evento sta in un'ipotesi. L'evento 1/X > 0 ha
+ *       una probabilità anche quando X può essere zero, ma lì è falso come il suo
+ *       contrario 1/X <= 0, e la lettera 1 - j non sta più per il contrario di j.
+ *       Finché la condizione non è provata l'ipotesi non si può usare, e nemmeno
+ *       ciò che darebbe per d1;
+ *   d4. ciò che scrive il certificato, un fatto o una media, deve esistere prima di
+ *       entrare tra le voci: un fatto non può provare che esiste lui stesso.
+ *
+ * Una condizione è provata in tre modi: si vede da com'è scritta l'espressione, è data,
+ * o un'ipotesi o un fatto precedente ha proprio quella differenza tra i membri. Così
+ * 0 <= q - m^2, la media di (x - m)^2 >= 0, dice che \sqrt{\operatorname{Var}(X)} esiste.
+ * Dalla scrittura si vede il segno di un numero senza lettere, che si calcola; quello di
+ * somme, prodotti, quozienti e potenze di cose dal segno noto; |u| >= 0 e \sqrt{u} >= 0,
+ * positivi dove u non è zero; e E[f] >= 0 se f >= 0, E[f] > 0 se f > 0.
+ *
+ * Perché basta. In uno spazio in cui le ipotesi valgono si prenda la prima condizione
+ * falsa, nell'ordine in cui il verificatore le legge. Tutto quello che la precede è
+ * riscritto bene, quindi non può averla data, e la condizione resta tra le dovute. Le
+ * dovute si provano soltanto da ipotesi senza condizioni in sospeso e da fatti che ne
+ * discendono: sono veri in quello spazio, e una condizione falsa non ne segue. Quindi
+ * nessuna è falsa, e i testi riscritti dicono quel che dice la sorgente. La lettera di
+ * un momento che non esiste, o che non si sa finito, è un numero qualsiasi, per esempio
+ * 1, che è positivo: nessun fatto lo usa come media.
  *
  * 429e. LA CONFUTAZIONE. In uno spazio finito ogni media è una somma. Si vuole che
  * le masse siano positive con somma 1, che le ipotesi valgano in ogni atomo, che
@@ -196219,6 +196251,10 @@ done:
 enum { CK_MI_VARIABLES = 4, CK_MI_PARAMETERS = 12, CK_MI_ITEMS = 48, CK_MI_MARKS = 8, CK_MI_SIGNS = 5, CK_MI_CHILDREN = 96, CK_MI_SETS = 6, CK_MI_ROWS = 24, CK_MI_ATOMS = 9, CK_MI_SIDES = 4, CK_MI_NEEDS = 64 };
 
 enum { CK_MI_MODULUS = -1, CK_MI_ROOT = -2 };
+
+/* Che cosa si sa dell'esistenza di un'espressione (429d): deve essere già provata (d4),
+ * è data (d1), è dovuta (d2, d3). */
+enum { CK_MI_NEEDED, CK_MI_GRANTED, CK_MI_OWED };
 
 /* Le relazioni, nell'ordine dei codici, con la loro negazione. */
 static const struct { const char *word; int opposite, holds; } ck_mi_relation[] = {
@@ -196239,38 +196275,46 @@ typedef struct {
 } CkMiMark;
 
 /* Un'ipotesi o un fatto: il testo, e per un confronto la differenza gap >= 0, o > 0
- * con strict. random è 1 se contiene le variabili, e vale quasi certamente. */
+ * con strict. random è 1 se contiene le variabili, e vale quasi certamente. events è 1
+ * per un'ipotesi con condizioni in sospeso (d3). */
 typedef struct {
     const char *text;
-    int random, strict;
+    int random, strict, events;
     const CkNode *gap;
 } CkMiItem;
 
-/* Una condizione di esistenza: node è diverso da zero (kind 0), >= 0 (1) o > 0 (2). */
+/* Una condizione di esistenza: node è diverso da zero (kind 0), >= 0 (1) o > 0 (2). Tra
+ * le date events è 1 se viene da un'ipotesi con condizioni in sospeso; tra le dovute, se
+ * la deve un evento di un'ipotesi e non la tesi. */
 typedef struct {
     const CkNode *node;
-    int kind;
+    int kind, events;
 } CkMiNeed;
 
 /* L'enunciato e il certificato in corso. I testi stanno nell'arena, tranne i
- * figli. taken[c] è 1 se la lettera c ha già un significato; need raccoglie le
- * condizioni di esistenza della sorgente (429d). value[v] è la lettera reale della
- * variabile v, function[p] la funzione del momento p, finite[p] è 1 se è
- * integrabile. set sono gli insiemi di variabili indipendenti. uses raccoglie le
+ * figli. taken[c] è 1 se la lettera c ha già un significato. need raccoglie le
+ * condizioni di esistenza date e owed quelle dovute (429d); mode dice in che modo entra
+ * l'espressione che si sta leggendo, assumed è 1 mentre si leggono le ipotesi, events
+ * se quella in corso ha condizioni in sospeso, settled[1] e settled[0] quando le
+ * dovute dagli eventi e quelle dovute dalla tesi sono provate. value[v] è la lettera
+ * reale della variabile v, function[p] la funzione del momento p, finite[p] è 1 se è
+ * integrabile, e whole[p], se lo è solo perché è finita una media della sorgente, è la
+ * funzione di quella. set sono gli insiemi di variabili indipendenti. uses raccoglie le
  * variabili incontrate dalla riscrittura fuori dalle medie. end sono i membri della
  * tesi e denied la relazione che la nega, se la tesi è un confronto solo; altrimenti
  * denied è -1. */
 typedef struct {
     CkLaWork work;
     int variables, parameters, degree, marks, items, sets, parts, children, used, atoms, needs, denied;
+    int owes, mode, assumed, events, settled[2];
     unsigned uses, set[CK_MI_SETS];
     char variable[CK_MI_VARIABLES], value[CK_MI_VARIABLES], parameter[CK_MI_PARAMETERS], finite[128], taken[128];
     const char *part[CK_MI_ITEMS], *claim, *end[2];
     size_t length[CK_MI_ITEMS], claim_length;
     CkMiMark mark[CK_MI_MARKS];
-    const CkNode *function[128];
+    const CkNode *function[128], *whole[128];
     CkMiItem item[CK_MI_ITEMS];
-    CkMiNeed need[CK_MI_NEEDS];
+    CkMiNeed need[CK_MI_NEEDS], owed[CK_MI_NEEDS];
     CkEyChild *child;
     CkNum given[CK_MI_PARAMETERS], weight[CK_MI_ATOMS], at[CK_MI_ATOMS][CK_MI_VARIABLES];
 } CkMi;
@@ -196618,50 +196662,113 @@ static int ck_mi_alike(const CkNode *a, const CkNode *b) {
     return same;
 }
 
-/* 1 se n, dove è definita, ha il segno kind: per come è fatta, o perché lo chiede
- * la sorgente. */
+/* 1 se il segno kind di known è anche quello di n: sono uguali, o opposti quando si
+ * chiede solo che n non sia zero. */
+static int ck_mi_tells(const CkNode *known, const CkNode *n, int kind) {
+    return ck_mi_alike(known, n) || (!kind && ck_mi_alike(known, ck_pair(CK_NEG, n, NULL)));
+}
+
+/* Il segno di n, un numero scritto senza lettere; 2 se ha lettere o se non si sa. */
+static int ck_mi_sign(const CkNode *n) {
+    if (ck_status != CK_ACCEPTED || !ck_only_letter(n, 0)) return 2;
+    size_t mark = ck_used;
+    int sign = ck_prim_order(n, ck_number_node(0));
+    if (ck_status != CK_ACCEPTED) sign = 2;
+    ck_status = CK_ACCEPTED;
+    ck_reason = "";
+    ck_used = mark;
+    return sign;
+}
+
+/* 1 se n, dove è definita, ha il segno kind: per come è fatta, perché è una condizione
+ * data, o perché è la differenza tra i membri di una voce. In u/v il divisore non è zero,
+ * quindi basta v >= 0. Ciò che viene da un'ipotesi con condizioni in sospeso non conta
+ * (d3). */
 static int ck_mi_holds(const CkMi *m, const CkNode *n, int kind) {
     long long power;
-    int whole = n->kind == CK_POW && ck_exponent(n->b, &power), found = 0;
+    int whole = n->kind == CK_POW && ck_exponent(n->b, &power), sign = ck_mi_sign(n), found = 0;
+    if (sign != 2) return kind ? sign >= kind - 1 : sign != 0;
     switch (n->kind) {
-    case CK_NUMBER: return kind == 0 ? n->value != 0 : kind == 1 ? n->value >= 0 : n->value > 0;
-    case CK_EXP: case CK_PI: return 1;
+    case CK_EXP: return 1;
+    case CK_LETTER:
+        if (m->function[n->name & 127]) found = ck_mi_holds(m, m->function[n->name & 127], kind ? kind : 2);
+        for (int k = 0; k < m->marks; k++) if (m->mark[k].letter == n->name) found = kind == 1 || (m->mark[k].relation < 0 && ck_mi_holds(m, m->mark[k].node, 0));
+        break;
     case CK_NEG: found = !kind && ck_mi_holds(m, n->a, 0); break;
     case CK_MUL: found = ck_mi_holds(m, n->a, kind) && ck_mi_holds(m, n->b, kind); break;
-    case CK_DIV: found = ck_mi_holds(m, n->a, kind) && (!kind || ck_mi_holds(m, n->b, 2)); break;
-    case CK_POW: found = (whole && kind == 1 && power % 2 == 0) || ck_mi_holds(m, n->a, kind); break;
+    case CK_DIV: found = ck_mi_holds(m, n->a, kind) && (!kind || ck_mi_holds(m, n->b, 1)); break;
+    case CK_POW: found = (whole && power % 2 == 0 && (kind == 1 || ck_mi_holds(m, n->a, 0))) || ck_mi_holds(m, n->a, kind); break;
     case CK_ADD:
         found = kind == 1 ? ck_mi_holds(m, n->a, 1) && ck_mi_holds(m, n->b, 1)
                           : (ck_mi_holds(m, n->a, 2) && ck_mi_holds(m, n->b, 1)) || (ck_mi_holds(m, n->a, 1) && ck_mi_holds(m, n->b, 2));
         break;
     default: break;
     }
-    for (int k = 0; k < m->needs && !found; k++) found = (m->need[k].kind == kind || m->need[k].kind == 2) && ck_mi_alike(m->need[k].node, n);
+    for (int k = 0; k < m->needs && !found; k++)
+        found = (!m->need[k].events || m->settled[1]) && (m->need[k].kind == kind || m->need[k].kind == 2) && ck_mi_tells(m->need[k].node, n, kind);
+    for (int k = 0; k < m->items && !found; k++) {
+        const CkMiItem *item = &m->item[k];
+        if (!item->gap || (item->events && !m->settled[1]) || (kind != 1 && !item->strict)) continue;
+        found = ck_mi_tells(item->gap, n, kind);
+    }
     return found;
 }
 
-/* Una condizione della sorgente: un prodotto diverso da zero ha i fattori diversi
- * da zero. */
+/* Una condizione data: un prodotto diverso da zero ha i fattori diversi da zero, e una
+ * potenza la base. Non con l'esponente 0: 0^0 è 1. */
 static void ck_mi_grant(CkMi *m, const CkNode *n, int kind) {
+    long long power;
     if (ck_status != CK_ACCEPTED || ck_mi_holds(m, n, kind)) return;
     if (m->needs == CK_MI_NEEDS) { ck_unsupported("too many divisors in a statement on expectations"); return; }
-    m->need[m->needs++] = (CkMiNeed){n, kind};
+    m->need[m->needs++] = (CkMiNeed){n, kind, 0};
     if (!kind && n->kind == CK_MUL) { ck_mi_grant(m, n->a, 0); ck_mi_grant(m, n->b, 0); }
-    if (!kind && (n->kind == CK_POW || n->kind == CK_NEG)) ck_mi_grant(m, n->a, 0);
+    if (!kind && (n->kind == CK_NEG || (n->kind == CK_POW && ck_exponent(n->b, &power) && power))) ck_mi_grant(m, n->a, 0);
 }
 
-/* Percorre n e le sue condizioni di esistenza. Con stated viene dalla sorgente, e
- * si aggiungono; altrimenti viene dal certificato, e devono già valere. */
-static void ck_mi_exists(CkMi *m, const CkNode *n, int stated) {
+/* La condizione che n abbia il segno kind, nel modo mode. */
+static void ck_mi_condition(CkMi *m, const CkNode *n, int kind, int mode) {
+    if (mode == CK_MI_GRANTED) { ck_mi_grant(m, n, kind); return; }
+    if (ck_status != CK_ACCEPTED || ck_mi_holds(m, n, kind)) return;
+    if (mode == CK_MI_NEEDED) { ck_reject("the certificate uses an expression that is not known to exist"); return; }
+    m->events |= m->assumed;
+    for (int k = 0; k < m->owes; k++) if (m->owed[k].kind == kind && m->owed[k].events == m->assumed && ck_same(m->owed[k].node, n)) return;
+    if (m->owes == CK_MI_NEEDS) ck_unsupported("too many divisors and roots in a statement on expectations");
+    else m->owed[m->owes++] = (CkMiNeed){n, kind, m->assumed};
+}
+
+/* 1 quando sono provate le condizioni dovute dagli eventi delle ipotesi, con events 1, o
+ * dalla tesi. Una volta provate lo restano, perché le voci si aggiungono soltanto. */
+static int ck_mi_settled(CkMi *m, int events) {
+    int all = 1;
+    if (!events) (void)ck_mi_settled(m, 1);
+    for (int k = 0; k < m->owes && all && !m->settled[events]; k++) if (m->owed[k].events == events) all = ck_mi_holds(m, m->owed[k].node, m->owed[k].kind);
+    return m->settled[events] = all;
+}
+
+static void ck_mi_exists(CkMi *m, const CkNode *n, int mode);
+
+/* La lettera marcata k entra nel modo mode: esiste ciò che sta per lei. Un evento di
+ * un'ipotesi deve provarlo in ogni caso (d3). */
+static void ck_mi_meet(CkMi *m, int k, int mode) {
+    if (m->mark[k].relation >= 0 && m->assumed) mode = CK_MI_OWED;
+    ck_mi_exists(m, m->mark[k].node, mode);
+    if (m->mark[k].relation == CK_MI_ROOT) ck_mi_condition(m, m->mark[k].node, 1, mode);
+}
+
+/* Percorre n e le condizioni con cui esiste, nel modo mode. */
+static void ck_mi_exists(CkMi *m, const CkNode *n, int mode) {
     const CkNode *of = NULL;
     long long power;
     int kind = 0;
     if (!n || ck_status != CK_ACCEPTED) return;
-    ck_mi_exists(m, n->a, stated);
-    ck_mi_exists(m, n->b, stated);
-    ck_mi_exists(m, n->c, stated);
+    ck_mi_exists(m, n->a, mode);
+    ck_mi_exists(m, n->b, mode);
+    ck_mi_exists(m, n->c, mode);
     switch (n->kind) {
-    case CK_NUMBER: case CK_LETTER: case CK_ADD: case CK_SUB: case CK_MUL: case CK_NEG: case CK_EXP: case CK_SIN: case CK_COS: case CK_ATAN: case CK_PI: return;
+    case CK_LETTER:
+        for (int k = 0; k < m->marks; k++) if (m->mark[k].letter == n->name) ck_mi_meet(m, k, mode);
+        return;
+    case CK_NUMBER: case CK_ADD: case CK_SUB: case CK_MUL: case CK_NEG: case CK_EXP: case CK_SIN: case CK_COS: case CK_ATAN: case CK_PI: return;
     case CK_DIV: of = n->b; break;
     case CK_LN: of = n->a; kind = 2; break;
     case CK_RADICAL: of = n->b; kind = 1; break;
@@ -196672,8 +196779,7 @@ static void ck_mi_exists(CkMi *m, const CkNode *n, int stated) {
         break;
     default: ck_unsupported("the statement on expectations contains a function that is not handled"); return;
     }
-    if (stated) ck_mi_grant(m, of, kind);
-    else if (!ck_mi_holds(m, of, kind) && ck_status == CK_ACCEPTED) ck_reject("the certificate uses an expression that the source does not say is defined");
+    ck_mi_condition(m, of, kind, mode);
 }
 
 /* 1 se n, dove è definito, non è mai zero: un numero, un esponenziale, un loro
@@ -196690,14 +196796,16 @@ static int ck_mi_nonzero(const CkNode *n) {
 }
 
 /* 429b. Legge una voce mean, la controlla contro la funzione g e aggiunge a out la
- * media, tra parentesi. stated è 1 per una media della sorgente. */
-static void ck_mi_mean(CkMi *m, CkPbText *out, const CkNode *g, int stated) {
+ * media, tra parentesi. g entra nel modo mode, CK_MI_NEEDED per una media che la sorgente
+ * non scrive. Ciò che scrive il certificato non è mai dato. */
+static void ck_mi_mean(CkMi *m, CkPbText *out, const CkNode *g, int mode) {
     const char *value = ck_mi_line(m, "mean");
     const CkNode *sum = ck_number_node(0), *total = sum, *mean = ck_mi_read(m, value);
     long long rows, factors;
     int infinite = 0; /* La lettera del momento che è finito perché lo è la media intera. */
-    ck_mi_exists(m, g, stated);
-    ck_mi_exists(m, mean, 0);
+    int written = mode == CK_MI_GRANTED ? CK_MI_NEEDED : mode;
+    ck_mi_exists(m, g, mode);
+    ck_mi_exists(m, mean, written);
     if (ck_status != CK_ACCEPTED) return;
     if (!ck_word("rows") || !ck_tr_ll(&rows, 0, CK_MI_ROWS) || !ck_tr_line()) { ck_reject("malformed certificate: the rows of an expectation"); return; }
     for (long long r = 0; r < rows && ck_status == CK_ACCEPTED; r++) {
@@ -196711,7 +196819,8 @@ static void ck_mi_mean(CkMi *m, CkPbText *out, const CkNode *g, int stated) {
             unsigned char letter = (unsigned char)*ck_cursor;
             if (letter >= 128 || !m->function[letter]) { ck_reject("a row of an expectation names an unknown moment"); return; }
             ck_cursor++;
-            ck_mi_exists(m, m->function[letter], 0);
+            ck_mi_exists(m, m->function[letter], written);
+            ck_mi_exists(m, m->whole[letter], written);
             unsigned depends = ck_mi_depends(m, m->function[letter]);
             if (factors > 1 && (!depends || depends & seen)) { ck_reject("the factors of a row do not depend on different variables"); return; }
             seen |= depends;
@@ -196726,7 +196835,7 @@ static void ck_mi_mean(CkMi *m, CkPbText *out, const CkNode *g, int stated) {
         if (!independent) { ck_reject("the factors of a row are not independent"); return; }
         if (!ck_tr_line()) { ck_reject("malformed certificate: a row of an expectation"); return; }
         const CkNode *c = ck_mi_read(m, ck_mi_line(m, "coefficient"));
-        ck_mi_exists(m, c, 0);
+        ck_mi_exists(m, c, written);
         if (ck_status != CK_ACCEPTED) return;
         if (ck_mi_depends(m, c)) { ck_reject("a coefficient of an expectation depends on the random variables"); return; }
 
@@ -196734,9 +196843,10 @@ static void ck_mi_mean(CkMi *m, CkPbText *out, const CkNode *g, int stated) {
          * uno, c f con c diverso da zero, lo è anche f; con f in due righe, f - f, la
          * somma non direbbe nulla. */
         if (!finite) {
-            if (!stated || factors != 1 || infinite || !ck_mi_nonzero(c)) { ck_unsupported("the statement does not say that an expectation is finite"); return; }
+            if (mode == CK_MI_NEEDED || factors != 1 || infinite || !ck_mi_nonzero(c)) { ck_unsupported("the statement does not say that an expectation is finite"); return; }
             infinite = last;
             m->finite[last] = 1;
+            m->whole[last] = g;
         }
         sum = ck_pair(CK_ADD, sum, f ? ck_pair(CK_MUL, c, f) : c);
         total = ck_pair(CK_ADD, total, p ? ck_pair(CK_MUL, c, p) : c);
@@ -196753,21 +196863,20 @@ static const char *ck_mi_side(CkMi *m, const char *s, size_t n, int random) {
     CkPbText out = {0};
     ck_mi_rewrite(m, &out, s, n, random);
     const char *kept = ck_mi_keep(&out);
-    ck_mi_exists(m, ck_mi_read(m, kept), 1);
+    ck_mi_exists(m, ck_mi_read(m, kept), m->mode);
     return kept;
 }
 
-/* Aggiunge a out la lettera di |left| o di \sqrt{left}, o l'indicatrice di left R
- * right, che la sorgente nomina: quel che c'è dentro è definito per ipotesi. Un
- * confronto e lo stesso letto da destra hanno la stessa lettera j, la loro negazione è
- * (1-j): così \Pr(X>0) e \Pr(X\le 0) parlano dello stesso momento. */
+/* Aggiunge a out la lettera di |left| o di \sqrt{left}, o l'indicatrice di left R right,
+ * che la sorgente nomina. Un confronto e lo stesso letto da destra hanno la stessa lettera
+ * j, la loro negazione è (1-j): così \Pr(X>0) e \Pr(X\le 0) parlano dello stesso
+ * momento. */
 static void ck_mi_letter(CkMi *m, CkPbText *out, int relation, const char *left, const char *right) {
     for (int k = 0; k < m->marks; k++) for (int turned = 0; turned < 1 + (relation >= 0); turned++) {
         const CkMiMark *mark = &m->mark[k];
         int same = turned && relation < 4 ? relation ^ 1 : relation, negated = relation >= 0 && mark->relation == ck_mi_relation[same].opposite;
         if ((mark->relation != same && !negated) || strcmp(mark->left, turned ? right : left) || (relation >= 0 && strcmp(mark->right, turned ? left : right))) continue;
-        ck_mi_exists(m, mark->node, 1);
-        if (relation == CK_MI_ROOT) ck_mi_grant(m, mark->node, 1);
+        ck_mi_meet(m, k, m->mode);
         if (negated) ck_mi_add(out, "(1-");
         ck_mi_put(out, &mark->letter, 1);
         if (negated) ck_mi_add(out, ")");
@@ -196816,11 +196925,14 @@ static void ck_mi_event(CkMi *m, CkPbText *out, const char *s, size_t n, int ran
         return;
     }
     if (!(links = ck_mi_chain(s, n, side, length, relation))) { ck_unsupported("an event is not made of comparisons"); return; }
+    int outside = m->mode;
+    m->mode = CK_MI_OWED;
     for (int i = 0; i <= links; i++) side[i] = ck_mi_side(m, side[i], length[i], random);
     for (int i = 0; i < links; i++) {
         if (i) ck_mi_add(out, "\\cdot");
         ck_mi_letter(m, out, relation[i], side[i], side[i + 1]);
     }
+    m->mode = outside;
 }
 
 /* Se s comincia con l'operatore word seguito da un gruppo, mette in *inside il
@@ -196841,12 +196953,12 @@ static void ck_mi_rewrite(CkMi *m, CkPbText *out, const char *s, size_t n, int r
         size_t length, step;
         unsigned outside = m->uses;
         if ((step = ck_mi_operator(s + i, "\\mathbb{E}", &in, &length)) != 0) {
-            ck_mi_mean(m, out, ck_mi_read(m, ck_mi_side(m, in, length, 1)), 1);
+            ck_mi_mean(m, out, ck_mi_read(m, ck_mi_side(m, in, length, 1)), m->mode);
             m->uses = outside;
         } else if ((step = ck_mi_operator(s + i, "\\Pr", &in, &length)) != 0) {
             CkPbText event = {0};
             ck_mi_event(m, &event, in, length, 1);
-            ck_mi_mean(m, out, ck_mi_read(m, ck_mi_keep(&event)), 1);
+            ck_mi_mean(m, out, ck_mi_read(m, ck_mi_keep(&event)), m->mode);
             m->uses = outside;
         } else if ((step = ck_mi_operator(s + i, "\\operatorname{Var}", &in, &length)) != 0 || (step = ck_mi_operator(s + i, "\\operatorname{Cov}", &in, &length)) != 0) {
             /* Prima le medie dei fattori, poi quella del prodotto. */
@@ -196856,9 +196968,9 @@ static void ck_mi_rewrite(CkMi *m, CkPbText *out, const char *s, size_t n, int r
             if (covariance && cut == length) { ck_reject("a covariance needs two random variables"); return; }
             CkPbText mean[3] = {{0}};
             const CkNode *g = ck_mi_read(m, ck_mi_side(m, in, cut, 1)), *h = covariance ? ck_mi_read(m, ck_mi_side(m, in + cut + 1, length - cut - 1, 1)) : g;
-            ck_mi_mean(m, &mean[0], g, 1);
-            if (covariance) ck_mi_mean(m, &mean[1], h, 1);
-            ck_mi_mean(m, &mean[2], ck_pair(CK_MUL, g, h), 1);
+            ck_mi_mean(m, &mean[0], g, m->mode);
+            if (covariance) ck_mi_mean(m, &mean[1], h, m->mode);
+            ck_mi_mean(m, &mean[2], ck_pair(CK_MUL, g, h), m->mode);
             CkPbText *all = &mean[2];
             ck_mi_add(all, "-");
             ck_mi_add(all, ck_mi_keep(&mean[0]));
@@ -196934,6 +197046,12 @@ static unsigned ck_mi_text_marks(const CkMi *m, const char *s) {
     return found;
 }
 
+/* high - low, o high se low è 0: una condizione si riconosce così da com'è scritta. */
+static const CkNode *ck_mi_over(CkMi *m, const char *low, const char *high) {
+    const CkNode *top = ck_mi_read(m, high);
+    return strcmp(low, "0") ? ck_pair(CK_SUB, top, ck_mi_read(m, low)) : top;
+}
+
 /* La differenza che il confronto text, uno solo, vuole >= 0, o > 0 con *strict; NULL se
  * text non è così. */
 static const CkNode *ck_mi_gap(CkMi *m, const char *text, int *strict) {
@@ -196948,7 +197066,14 @@ static const CkNode *ck_mi_gap(CkMi *m, const char *text, int *strict) {
     }
     int less = relation[0] == 0 || relation[0] == 2;
     *strict = relation[0] > 1;
-    return ck_pair(CK_SUB, ck_mi_read(m, end[less]), ck_mi_read(m, end[!less]));
+    return ck_mi_over(m, end[!less], end[less]);
+}
+
+/* La voce i, contata da 1, che un passo usa. */
+static const CkMiItem *ck_mi_premise(CkMi *m, long long i) {
+    const CkMiItem *item = &m->item[i - 1];
+    if (item->events && !ck_mi_settled(m, 1) && ck_status == CK_ACCEPTED) ck_reject("a step uses a hypothesis on an event whose terms are not known to exist");
+    return item;
 }
 
 /* Legge la riga using, e vuole che i prossimi figli siano la tesi claim sotto le
@@ -196964,7 +197089,7 @@ static void ck_mi_prove(CkMi *m, const char *premise, const char *claim, int ran
         int strict = 0, needed = 0;
         if (!ck_tr_ll(&i, 1, m->items) || !ck_tr_line()) { ck_reject("a step uses a premise that is not there"); return; }
         if (m->item[i - 1].random && !random) { ck_reject("a step between numbers uses a premise on the random variables"); return; }
-        const CkNode *known = ck_mi_gap(m, m->item[i - 1].text, &strict), *wanted = ck_mi_gap(m, claim, &needed);
+        const CkNode *known = ck_mi_gap(m, ck_mi_premise(m, i)->text, &strict), *wanted = ck_mi_gap(m, claim, &needed);
         if (!known || !wanted || needed > strict) ck_reject("a step does not say the same as its premise");
         else ck_mi_same(m, known, wanted);
         return;
@@ -196974,7 +197099,7 @@ static void ck_mi_prove(CkMi *m, const char *premise, const char *claim, int ran
         if (!ck_tr_ll(&i, 1, m->items)) { ck_reject("a step uses a premise that is not there"); return; }
         use[k] = (int)i - 1;
         if (m->item[use[k]].random && !random) { ck_reject("a step between numbers uses a premise on the random variables"); return; }
-        marked |= ck_mi_text_marks(m, m->item[use[k]].text);
+        marked |= ck_mi_text_marks(m, ck_mi_premise(m, i)->text);
     }
     if (!ck_tr_line()) { ck_reject("malformed certificate: the premises of a step"); return; }
     for (unsigned code = 0; ck_status == CK_ACCEPTED && ck_mi_choose(m, marked, code, &choice); code++) {
@@ -197026,7 +197151,7 @@ static void ck_mi_prove(CkMi *m, const char *premise, const char *claim, int ran
 /* Aggiunge un'ipotesi o un fatto. */
 static void ck_mi_item(CkMi *m, const char *text, int random, int strict, const CkNode *gap) {
     if (m->items == CK_MI_ITEMS) ck_unsupported("too many premises in a statement on expectations");
-    else if (ck_status == CK_ACCEPTED) m->item[m->items++] = (CkMiItem){text, random, strict, gap};
+    else if (ck_status == CK_ACCEPTED) m->item[m->items++] = (CkMiItem){text, random, strict, m->events, gap};
 }
 
 /* L'ipotesi low R high tra i testi di due membri, con R il codice relation. */
@@ -197038,8 +197163,9 @@ static void ck_mi_comparison(CkMi *m, const char *left, int relation, const char
     const CkNode *gap = NULL;
     if (relation < 4 && ck_status == CK_ACCEPTED) {
         int less = relation == 0 || relation == 2;
-        gap = ck_pair(CK_SUB, ck_mi_read(m, less ? right : left), ck_mi_read(m, less ? left : right));
+        gap = ck_mi_over(m, less ? left : right, less ? right : left);
     }
+    if (relation == 5 && ck_status == CK_ACCEPTED) ck_mi_grant(m, ck_mi_over(m, right, left), 0);
     ck_mi_item(m, ck_mi_keep(&text), random, relation == 2 || relation == 3, gap);
 }
 
@@ -197050,6 +197176,7 @@ static void ck_mi_fact(CkMi *m) {
     CkPbText out = {0};
     if (ck_word("deny")) {
         if (!ck_tr_line() || m->denied < 0) ck_reject("only a conclusion with one comparison can be denied");
+        else if (!ck_mi_settled(m, 0)) ck_reject("the conclusion is denied before its expressions are known to exist");
         else ck_mi_comparison(m, m->end[0], m->denied, m->end[1], 0);
         return;
     }
@@ -197061,28 +197188,30 @@ static void ck_mi_fact(CkMi *m) {
         ck_mi_add(&out, high);
         const char *claim = ck_mi_keep(&out);
         ck_mi_prove(m, NULL, claim, pointwise);
-        const CkNode *gap = ck_pair(CK_SUB, ck_mi_read(m, high), ck_mi_read(m, low));
-        ck_mi_exists(m, gap, 0);
-        if (derive) { ck_mi_item(m, claim, 0, (int)strict, NULL); return; }
+        const CkNode *gap = ck_mi_over(m, low, high);
+        ck_mi_exists(m, gap, CK_MI_NEEDED);
+        ck_mi_item(m, claim, pointwise, (int)strict, gap);
+        if (derive) return;
 
-        /* Il confronto quasi certo, che serve da peso, e quello tra le medie. */
-        ck_mi_item(m, claim, 1, (int)strict, gap);
+        /* Dopo il confronto quasi certo, quello tra le medie. */
+        int same;
         ck_mi_add(&out, strict ? "0<" : "0\\le");
-        ck_mi_mean(m, &out, gap, 0);
-        ck_mi_item(m, ck_mi_keep(&out), 0, (int)strict, NULL);
+        ck_mi_mean(m, &out, gap, CK_MI_NEEDED);
+        const char *mean = ck_mi_keep(&out);
+        ck_mi_item(m, mean, 0, (int)strict, ck_status == CK_ACCEPTED ? ck_mi_gap(m, mean, &same) : NULL);
         return;
     }
     if (gram) {
         if (!ck_tr_ll(&weight, 0, m->items) || !ck_tr_line()) { ck_reject("malformed certificate: a Cauchy-Schwarz fact"); return; }
-        const CkNode *w = weight ? m->item[weight - 1].gap : ck_number_node(1), *f = ck_mi_read(m, ck_mi_line(m, "left")), *g = ck_mi_read(m, ck_mi_line(m, "right"));
-        ck_mi_exists(m, f, 0);
-        ck_mi_exists(m, g, 0);
+        const CkNode *w = weight ? ck_mi_premise(m, weight)->gap : ck_number_node(1), *f = ck_mi_read(m, ck_mi_line(m, "left")), *g = ck_mi_read(m, ck_mi_line(m, "right"));
+        ck_mi_exists(m, f, CK_MI_NEEDED);
+        ck_mi_exists(m, g, CK_MI_NEEDED);
         if (!w) { ck_reject("the weight of a Cauchy-Schwarz fact is not known to be nonnegative"); return; }
-        ck_mi_mean(m, &out, ck_pair(CK_MUL, w, ck_pair(CK_MUL, f, g)), 0);
+        ck_mi_mean(m, &out, ck_pair(CK_MUL, w, ck_pair(CK_MUL, f, g)), CK_MI_NEEDED);
         ck_mi_add(&out, "^{2}\\le");
-        ck_mi_mean(m, &out, ck_pair(CK_MUL, w, ck_pair(CK_MUL, f, f)), 0);
+        ck_mi_mean(m, &out, ck_pair(CK_MUL, w, ck_pair(CK_MUL, f, f)), CK_MI_NEEDED);
         ck_mi_add(&out, "\\cdot");
-        ck_mi_mean(m, &out, ck_pair(CK_MUL, w, ck_pair(CK_MUL, g, g)), 0);
+        ck_mi_mean(m, &out, ck_pair(CK_MUL, w, ck_pair(CK_MUL, g, g)), CK_MI_NEEDED);
         ck_mi_item(m, ck_mi_keep(&out), 0, 0, NULL);
         return;
     }
@@ -197090,10 +197219,10 @@ static void ck_mi_fact(CkMi *m) {
         if (!ck_tr_ll(&weight, 1, m->items) || !ck_tr_line()) { ck_reject("malformed certificate: a function that vanishes"); return; }
         const char *zero = ck_mi_line(m, "zero");
         const CkNode *g = ck_mi_read(m, zero);
-        if (!m->item[weight - 1].gap) { ck_reject("a function is not known to be nonnegative"); return; }
-        ck_mi_exists(m, g, 0);
+        if (!ck_mi_premise(m, weight)->gap) { ck_reject("a function is not known to be nonnegative"); return; }
+        ck_mi_exists(m, g, CK_MI_NEEDED);
         ck_mi_same(m, g, m->item[weight - 1].gap);
-        ck_mi_mean(m, &out, g, 0);
+        ck_mi_mean(m, &out, g, CK_MI_NEEDED);
         ck_mi_add(&out, "\\le0");
         ck_mi_prove(m, NULL, ck_mi_keep(&out), 0);
         ck_mi_add(&out, zero);
@@ -197112,7 +197241,7 @@ static void ck_mi_fact(CkMi *m) {
     if (ck_status != CK_ACCEPTED) return;
     if (ck_mi_depends(m, function) || ck_mi_text_marks(m, phi)) { ck_reject("the function of a convexity fact depends on the random variables"); return; }
     if (ck_mentions(g, (char)t)) { ck_reject("the variable of a convexity fact is not a new letter"); return; }
-    const CkMiItem *positive = weight ? &m->item[weight - 1] : NULL;
+    const CkMiItem *positive = weight ? ck_mi_premise(m, weight) : NULL;
     if (positive && (!positive->strict || !positive->gap)) { ck_reject("the argument of a convexity fact is not known to be positive"); return; }
     if (positive) ck_mi_same(m, g, positive->gap);
 
@@ -197121,10 +197250,10 @@ static void ck_mi_fact(CkMi *m) {
     const CkNode *first = ck_mx_derivative(function, (char)t), *change = ck_mx_derivative(first, (char)t), *read = ck_mi_read(m, second);
     int needs = m->needs;
     if (weight) ck_mi_grant(m, ck_tp_variable(t), 2);
-    ck_mi_exists(m, function, 0);
-    ck_mi_exists(m, first, 0);
-    ck_mi_exists(m, change, 0);
-    ck_mi_exists(m, read, 0);
+    ck_mi_exists(m, function, CK_MI_NEEDED);
+    ck_mi_exists(m, first, CK_MI_NEEDED);
+    ck_mi_exists(m, change, CK_MI_NEEDED);
+    ck_mi_exists(m, read, CK_MI_NEEDED);
     m->needs = needs;
     ck_mi_same(m, change, read);
     char domain[4] = {'0', '<', (char)t, 0};
@@ -197134,12 +197263,12 @@ static void ck_mi_fact(CkMi *m) {
 
     /* \phi(E[g]) <= E[\phi(g)]. */
     CkPbText mean = {0};
-    ck_mi_mean(m, &mean, g, 0);
+    ck_mi_mean(m, &mean, g, CK_MI_NEEDED);
     ck_mi_fill(m, &out, phi, 0, (char)t, ck_mi_keep(&mean));
     ck_mi_add(&out, "\\le");
     const CkNode *with[256] = {0};
     with[t] = g;
-    ck_mi_mean(m, &out, ck_ev_fill(function, with), 0);
+    ck_mi_mean(m, &out, ck_ev_fill(function, with), CK_MI_NEEDED);
     ck_mi_item(m, ck_mi_keep(&out), 0, 0, NULL);
 }
 
@@ -197199,8 +197328,10 @@ static void ck_mi_proof(CkMi *m) {
         m->mark[m->marks++] = mark;
     }
 
-    /* Le ipotesi, poi la tesi. */
+    /* Le ipotesi, poi la tesi. Ciò che dà un'ipotesi con condizioni in sospeso lo si
+     * segna alla fine: mentre la si legge, quel che precede la prima è dato davvero. */
     if (!ck_word("body") || !ck_tr_line()) { ck_reject("malformed certificate: the body of the statement"); return; }
+    m->assumed = 1;
     const char *side[CK_MI_SIDES];
     size_t length[CK_MI_SIDES];
     int relation[CK_MI_SIDES], links;
@@ -197212,11 +197343,17 @@ static void ck_mi_proof(CkMi *m) {
             continue;
         }
         if (!(links = ck_mi_chain(m->part[i], m->length[i], side, length, relation))) { ck_unsupported("a hypothesis is not a comparison"); return; }
+        int first = m->needs;
         m->uses = 0;
+        m->events = 0;
+        m->mode = CK_MI_GRANTED;
         for (int k = 0; k <= links; k++) side[k] = ck_mi_side(m, side[k], length[k], 1);
         for (int k = 0; k < links; k++) ck_mi_comparison(m, side[k], relation[k], side[k + 1], m->uses != 0);
+        for (int k = first; k < m->needs; k++) m->need[k].events = m->events;
     }
     if (ck_status != CK_ACCEPTED) return;
+    m->assumed = m->events = 0;
+    m->mode = CK_MI_OWED;
     if (!(links = ck_mi_chain(m->claim, m->claim_length, side, length, relation))) { ck_unsupported("the conclusion is not a comparison"); return; }
     CkPbText out = {0};
     for (int k = 0; k <= links; k++) {
@@ -197227,15 +197364,9 @@ static void ck_mi_proof(CkMi *m) {
     m->end[0] = side[0];
     m->end[1] = side[1];
     m->denied = links == 1 ? ck_mi_relation[relation[0]].opposite : -1;
-
-    /* Una lettera che la sorgente non nomina deve esistere comunque: \sqrt{-1}
-     * darebbe premesse contraddittorie, |\frac{1}{x}| dimenticherebbe x = 0. */
-    for (int k = 0; k < m->marks && ck_status == CK_ACCEPTED; k++) {
-        ck_mi_exists(m, m->mark[k].node, 0);
-        if (m->mark[k].relation == CK_MI_ROOT && !ck_mi_holds(m, m->mark[k].node, 1) && ck_status == CK_ACCEPTED) ck_reject("the certificate uses a root that the source does not say is defined");
-    }
     while (ck_status == CK_ACCEPTED && ck_word("fact")) ck_mi_fact(m);
     if (ck_status == CK_ACCEPTED && (!ck_word("final") || !ck_tr_line())) ck_reject("malformed certificate: the last step is missing");
+    if (ck_status == CK_ACCEPTED && !ck_mi_settled(m, 0)) ck_reject("an expression of the conclusion is not known to exist");
     ck_mi_prove(m, NULL, claim, 0);
     if (ck_status == CK_ACCEPTED && m->used != m->children) ck_reject("a child of the certificate is not used");
 }

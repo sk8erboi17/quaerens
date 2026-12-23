@@ -544,6 +544,7 @@
  *       16.35 test_measure_statements
  *       16.36 test_mean_inequalities
  *       16.37 test_moment_hypotheses
+ *       16.37a test_mean_existence
  *       16.38 test_claim_conjunctions
  *       16.39 test_interval_probabilities
  *       16.40 test_interval_probability_statements
@@ -1197,6 +1198,7 @@
  *       25.85m test_periodic_event_certificates
  *       25.85n test_measure_certificates
  *       25.85o test_mean_inequality_certificates
+ *       25.85o-1 test_mean_existence_certificates
  *       25.85p test_universal_sources
  *       25.85q test_conjunction_certificates
  *       25.85r test_distribution_certificates
@@ -42882,6 +42884,19 @@ static int test_moment_hypotheses(void) {
         "FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF";
     static const char *const parts[sizeof outcomes] = {0};
     return test_checked_block("moment_hypotheses", "certificate mean-inequality\n", outcomes, parts);
+}
+
+/* 16.37a. I termini senza valore negli enunciati sulle medie (429f). Nelle prime 64 voci
+ * accanto a ogni enunciato vero, i cui termini esistono, ce n'è uno in cui per qualche legge
+ * un radicando è negativo o un divisore è zero. È falso, perché un confronto vale solo dove
+ * i suoi membri hanno un valore, e non deve mai essere dimostrato. Poi vengono le ipotesi:
+ * dove valgono i loro termini esistono, tranne quelli di un evento, come 1/X > 0, che ha una
+ * probabilità anche quando X può essere zero. */
+static int test_mean_existence(void) {
+    static const char outcomes[] = "PNPNPNPNPNPNPNPNPNPNPNPNPNPNPNPNPNPNPNPNPNPNPNPNPNPNPNPNPNPNPNPN"
+                                   "PPPPPPPPPPPNNNNFFFFF";
+    static const char *const parts[sizeof outcomes] = {0};
+    return test_checked_block("mean_existence", "certificate mean-inequality\n", outcomes, parts);
 }
 
 /* 16.38. Più tesi sotto le stesse ipotesi (capitolo 430): ogni parte ha il suo metodo e
@@ -150477,6 +150492,167 @@ static int test_mean_inequality_certificates(void) {
     };
     return mean_cases("mean-inequality", cases, sizeof cases / sizeof *cases);
 }
+
+/* -----------------------------------------------------------------------------
+ * 25.85o-1 test_mean_existence_certificates
+ * -----------------------------------------------------------------------------
+ *
+ * L'esistenza dei termini nei certificati mean-inequality (429d di checker.c). Ogni
+ * certificato sbagliato ha figli veri e regge in ogni altra regola: manca soltanto la
+ * ragione per cui un divisore non è zero, un radicando non è negativo, un logaritmo o una
+ * potenza hanno l'argomento positivo. L'enunciato è falso, tranne nelle due confutazioni,
+ * dove è vero e la legge scritta dà un valore a un termine che lì non ne ha. Quasi tutti
+ * hanno accanto un certificato giusto che differisce per la sola ipotesi.
+ */
+
+/* La media di function è uguale a sé stessa, sotto hypothesis: il certificato non ha fatti,
+ * quindi tutto dipende da dove function esiste. letters è function nelle lettere reali e
+ * marks dichiara le lettere delle radici che la sorgente scrive. */
+#define SAME_MEAN(hypothesis, function, letters, marks) \
+    "@source \\forall a\\in\\mathbb{R}\\ \\forall X\\in L^{1}\\ (" hypothesis "\\implies\\mathbb{E}[" function "]=\\mathbb{E}[" function "])\n" \
+    "@answer true\nchildren 1\n@request \\forall p\\in\\mathbb{R}((p)=(p))\n@written true\n<\ncertificate signs\nvariable p\n" \
+    "domain reals\ncondition (= p p)\nclaim forall true\ninterval 0 true\nend\n>\nvalues x\n" marks "moment p\n@of " letters "\nbody\n" \
+    "@mean p\nrows 1\nrow 1 p\n@coefficient 1\n@mean p\nrows 1\nrow 1 p\n@coefficient 1\nfinal\nusing 0\n"
+#define RECIPROCAL(hypothesis) SAME_MEAN(hypothesis, "\\frac{1}{X}", "\\frac{1}{x}", "")
+
+static int test_mean_existence_certificates(void) {
+    /* La radice di un parametro, moltiplicata per zero. */
+    static const char ZERO_ROOT[] =
+        "@source \\forall a\\in\\mathbb{R}\\ \\forall X\\in L^{2}\\ (\\mathbb{E}[X]+0\\cdot\\sqrt{a}=\\mathbb{E}[X])\n@answer true\nchildren 1\n"
+        "@request \\forall a,g,m\\in\\mathbb{R}(g\\ge0\\land a=g^{2}\\implies(m)+0\\cdot g=(m))\n@written true\n<\ncertificate numbers\nkind real\n"
+        "statement (forall (var 97) (set) (forall (var 103) (set) (forall (var 109) (set) (implies (and (lesseq 0 (var 103)) (= (var 97) (pow (var 103) 2))) (= (add (var 109) (mul 0 (var 103))) (var 109))))))\n"
+        "holds\ncase\ncombine 3 1\ncase\ncombine 3 1\nend\n>\nvalues x\nmoment m\n@of x\nroot g\n@left a\nbody\n@mean m\nrows 1\nrow 1 m\n@coefficient 1\n"
+        "@mean m\nrows 1\nrow 1 m\n@coefficient 1\nfinal\nusing 0\n";
+    /* La varianza di una radice. */
+    static const char ROOT_VARIANCE[] =
+        "@source \\forall X\\in L^{1}\\ (X\\ge 0\\implies\\operatorname{Var}(\\sqrt{X})\\ge 0)\n@answer true\nchildren 0\nvalues x\nroot g\n@left x\nmoment p\n"
+        "@of g\nmoment m\n@of x\nmoment v\n@of (x-m)^{2}\nbody\n@mean p\nrows 1\nrow 1 p\n@coefficient 1\n@mean m\nrows 1\nrow 1 m\n@coefficient 1\n"
+        "fact gram 0\n@left 1\n@right g\n@mean p\nrows 1\nrow 1 p\n@coefficient 1\n@mean 1\nrows 1\nrow 0\n@coefficient 1\n@mean m\nrows 1\nrow 1 m\n"
+        "@coefficient 1\nfinal\nsame 2\n";
+    /* L'evento 1/X > 0 e il suo contrario. */
+    static const char HALVES[] =
+        "@source \\forall X\\in L^{1}\\ (X\\ne 0\\implies\\Pr(\\frac{1}{X}>0)+\\Pr(\\frac{1}{X}\\le 0)=1)\n@answer true\nchildren 1\n"
+        "@request \\forall p\\in\\mathbb{R}((p)+(1-p)=1)\n@written true\n<\ncertificate signs\nvariable p\ndomain reals\ncondition (= (+ p (- 1 p)) 1)\n"
+        "claim forall true\ninterval 0 true\nend\n>\nvalues x\nevent j 3\n@left \\frac{1}{x}\n@right 0\nmoment p\n@of j\nbody\n@mean p\nrows 1\nrow 1 p\n"
+        "@coefficient 1\n@mean 1-p\nrows 2\nrow 0\n@coefficient 1\nrow 1 p\n@coefficient -1\nfinal\nusing 0\n";
+    /* Un'ipotesi con un evento, che non dice nulla sui suoi termini. */
+    static const char EVENT_PREMISE[] =
+        "@source \\forall X\\in L^{1}\\ (X\\ne 0\\land\\Pr(\\frac{1}{X}>0)=\\frac{1}{2}\\implies\\mathbb{E}[\\frac{1}{X}]=\\mathbb{E}[\\frac{1}{X}])\n"
+        "@answer true\nchildren 1\n@request \\forall q\\in\\mathbb{R}((q)=(q))\n@written true\n<\ncertificate signs\nvariable q\ndomain reals\n"
+        "condition (= q q)\nclaim forall true\ninterval 0 true\nend\n>\nvalues x\nevent j 3\n@left \\frac{1}{x}\n@right 0\nmoment p\n@of j\nmoment q\n"
+        "@of \\frac{1}{x}\nbody\n@mean p\nrows 1\nrow 1 p\n@coefficient 1\n@mean q\nrows 1\nrow 1 q\n@coefficient 1\n@mean q\nrows 1\nrow 1 q\n@coefficient 1\n"
+        "final\nusing 0\n";
+    /* Un fatto ricavato da un'ipotesi con due eventi contrari. */
+    static const char EVENT_FACT[] =
+        "@source \\forall X\\in L^{1}\\ (X-\\mathbf{1}_{\\frac{1}{X}>0}-\\mathbf{1}_{\\frac{1}{X}\\le 0}>-1\\land X\\ne 0\\implies\\mathbb{E}[X]>0)\n"
+        "@answer true\nchildren 2\n@request \\forall x\\in\\mathbb{R}(x-((0))-((1-(0)))>-1\\land\\frac{1}{x}\\le0\\implies0<x)\n@written true\n<\n"
+        "certificate signs\nvariable x\ndomain reals\ncondition (implies (and (< (neg 1) (- (- x 0) (- 1 0))) (<= (/ 1 x) 0)) (< 0 x))\nclaim forall true\n"
+        "factor x\ninterval -2 true\npoint 0 true\ninterval 2 true\nend\n>\n"
+        "@request \\forall x\\in\\mathbb{R}(x-((1))-((1-(1)))>-1\\land\\frac{1}{x}>0\\implies0<x)\n@written true\n<\ncertificate signs\nvariable x\n"
+        "domain reals\ncondition (implies (and (< (neg 1) (- (- x 1) (- 1 1))) (< 0 (/ 1 x))) (< 0 x))\nclaim forall true\nfactor x\ninterval -2 true\n"
+        "point 0 true\ninterval 2 true\nend\n>\nvalues x\nevent j 3\n@left \\frac{1}{x}\n@right 0\nmoment m\n@of x\nbody\n@mean m\nrows 1\nrow 1 m\n"
+        "@coefficient 1\nfact pointwise 1\n@low 0\n@high x\nusing 1 1\n@mean m\nrows 1\nrow 1 m\n@coefficient 1\nfinal\nsame 4\n";
+    /* La definizione della radice prova che il suo radicando è >= 0. */
+    static const char CIRCLE[] =
+        "@source \\forall X\\in L^{1}\\ (\\sqrt{\\mathbb{E}[X]}\\ge 0)\n@answer true\nchildren 2\n"
+        "@request \\forall g,m\\in\\mathbb{R}(g\\ge0\\land(m)=g^{2}\\implies0\\cdot g\\le(m))\n@written true\n<\ncertificate extrema\nkind real\n"
+        "estimate-source (forall (var 103) (set) (forall (var 109) (set) (implies (and (lesseq 0 (var 103)) (= (var 109) (pow (var 103) 2))) (lesseq (mul 0 (var 103)) (var 109)))))\n"
+        "holds\nestimate polynomial 2 -1 0 1 1 0 (var 103)\nend\n>\n@request \\forall g,m\\in\\mathbb{R}(g\\ge0\\land(m)=g^{2}\\implies g\\ge0)\n"
+        "@written true\n<\ncertificate numbers\nkind real\n"
+        "statement (forall (var 103) (set) (forall (var 109) (set) (implies (and (lesseq 0 (var 103)) (= (var 109) (pow (var 103) 2))) (lesseq 0 (var 103)))))\n"
+        "holds\nmeans\nend\n>\nvalues x\nmoment m\n@of x\nroot g\n@left (m)\nbody\n@mean m\nrows 1\nrow 1 m\n@coefficient 1\nfact derive 0\n@low 0\\cdot g\n"
+        "@high (m)\nusing 0\nfinal\nusing 0\n";
+    /* Una legge con tutta la massa in 0. */
+    static const char NULL_LAW[] =
+        "@source \\forall X\\in L^{2}\\ (X\\ge 0\\implies\\mathbb{E}[X^{2}]>0)\n@answer false\ngiven\natoms 1\natom 1 0\n";
+    /* La radice di -1, scritta nella sorgente. */
+    static const char CLOSED_ROOT[] =
+        "@source \\forall X\\in L^{2}\\ (\\mathbb{E}[X]=\\mathbb{E}[X]+\\sqrt{-1})\n@answer true\nchildren 1\n"
+        "@request \\forall g,m\\in\\mathbb{R}(g\\ge0\\land-1=g^{2}\\implies(m)=(m)+g)\n@written true\n<\ncertificate numbers\nkind real\n"
+        "statement (forall (var 103) (set) (forall (var 109) (set) (implies (and (lesseq 0 (var 103)) (= (neg 1) (pow (var 103) 2))) (= (var 109) (add (var 109) (var 103))))))\n"
+        "holds\ncase\npositive-square (var 103)\ncombine 2 1 4 1\ncase\ncombine 3 1 0 1\nend\n>\nvalues x\nmoment m\n@of x\nroot g\n@left -1\nbody\n@mean m\n"
+        "rows 1\nrow 1 m\n@coefficient 1\n@mean m\nrows 1\nrow 1 m\n@coefficient 1\nfinal\nusing 0\n";
+    /* Un divisore di cui si prova soltanto che è >= 0. */
+    static const char DENIED[] =
+        "@source \\forall X\\in L^{2}\\ (\\frac{\\mathbb{E}[X^{2}]}{\\mathbb{E}[X^{2}]}=1)\n@answer true\nchildren 2\n"
+        "@request \\forall x\\in\\mathbb{R}(0\\le x^{2})\n@written true\n<\ncertificate signs\nvariable x\ndomain reals\ncondition (<= 0 (^ x 2))\n"
+        "claim forall true\nfactor x\ninterval -2 true\npoint 0 true\ninterval 2 true\nend\n>\n"
+        "@request \\forall p\\in\\mathbb{R}(0\\le(p)\\land\\frac{(p)}{(p)}\\ne1\\implies\\frac{(p)}{(p)}=1)\n@written true\n<\ncertificate signs\nvariable p\n"
+        "domain reals\ncondition (implies (and (<= 0 p) (neq (/ p p) 1)) (= (/ p p) 1))\nclaim forall true\nfactor p\ninterval -2 true\npoint 0 true\n"
+        "interval 2 true\nend\n>\nvalues x\nmoment p\n@of x^{2}\nbody\n@mean p\nrows 1\nrow 1 p\n@coefficient 1\n@mean p\nrows 1\nrow 1 p\n@coefficient 1\n"
+        "fact pointwise 0\n@low 0\n@high x^{2}\nusing 0\n@mean p\nrows 1\nrow 1 p\n@coefficient 1\nfact deny\nfinal\nusing 2 2 3\n";
+    /* La negazione della tesi dice E[X] > 0, che è il segno del radicando. */
+    static const char DENIED_ROOT[] =
+        "@source \\forall X\\in L^{1}\\ (\\mathbb{E}[X]\\le 0\\implies\\mathbb{E}[X]+0\\cdot\\sqrt{\\mathbb{E}[X]}\\le 0)\n@answer true\nchildren 1\n"
+        "@request \\forall g,m\\in\\mathbb{R}((m)\\le0\\land(m)+0\\cdot g>0\\land g\\ge0\\land(m)=g^{2}\\implies(m)+0\\cdot g\\le0)\n@written true\n<\n"
+        "certificate numbers\nkind real\n"
+        "statement (forall (var 103) (set) (forall (var 109) (set) (implies (and (and (and (lesseq (var 109) 0) (less 0 (add (var 109) (mul 0 (var 103))))) (lesseq 0 (var 103))) (= (var 109) (pow (var 103) 2))) (lesseq (add (var 109) (mul 0 (var 103))) 0))))\n"
+        "holds\ncase\ncombine 0 1 1 1\nend\n>\nvalues x\nmoment m\n@of x\nroot g\n@left (m)\nbody\n@mean m\nrows 1\nrow 1 m\n@coefficient 1\n@mean m\nrows 1\n"
+        "row 1 m\n@coefficient 1\n@mean m\nrows 1\nrow 1 m\n@coefficient 1\nfact deny\nfinal\nusing 2 1 2\n";
+    /* La media di 1 scritta a/a. */
+    static const char QUOTIENT_MEAN[] =
+        "@source \\forall a\\in\\mathbb{R}\\ \\forall X\\in L^{1}\\ (\\mathbb{E}[1]=1\\implies a^{2}>0)\n@answer true\nchildren 1\n"
+        "@request \\forall a\\in\\mathbb{R}((\\frac{a}{a})=1\\implies a^{2}>0)\n@written true\n<\ncertificate signs\nvariable a\ndomain reals\n"
+        "condition (implies (= (/ a a) 1) (< 0 (^ a 2)))\nclaim forall true\nfactor a\ninterval -2 true\npoint 0 true\ninterval 2 true\nend\n>\nvalues x\n"
+        "body\n@mean \\frac{a}{a}\nrows 1\nrow 0\n@coefficient \\frac{a}{a}\nfinal\nusing 1 1\n";
+    /* Un'ipotesi che, letta con j e 1 - j, direbbe X diverso da zero. In X = 0 però vale. */
+    static const char EVENT_GRANT[] =
+        "@source \\forall X\\in L^{1}\\ (X+\\mathbf{1}_{\\frac{1}{X}>0}+\\mathbf{1}_{\\frac{1}{X}\\le 0}-1\\ne 0\\implies\\mathbb{E}[\\frac{1}{X}]=\\mathbb{E}[\\frac{1}{X}])\n"
+        "@answer true\nchildren 1\n@request \\forall p\\in\\mathbb{R}((p)=(p))\n@written true\n<\ncertificate signs\nvariable p\ndomain reals\n"
+        "condition (= p p)\nclaim forall true\ninterval 0 true\nend\n>\nvalues x\nevent j 3\n@left \\frac{1}{x}\n@right 0\nmoment p\n@of \\frac{1}{x}\nbody\n"
+        "@mean p\nrows 1\nrow 1 p\n@coefficient 1\n@mean p\nrows 1\nrow 1 p\n@coefficient 1\nfinal\nusing 0\n";
+    /* L'evento 1/X > 0, che la sorgente non nomina: i due casi dimenticano X = 0. */
+    static const char HIDDEN_EVENT[] =
+        "@source \\forall X\\in L^{2}\\ (\\mathbb{E}[X^{2}]>0)\n@answer true\nchildren 2\n"
+        "@request \\forall x\\in\\mathbb{R}(\\frac{1}{x}\\le0\\implies0<x^{2}+0\\cdot(0))\n@written true\n<\ncertificate signs\nvariable x\ndomain reals\n"
+        "condition (implies (<= (/ 1 x) 0) (< 0 (+ (^ x 2) (* 0 0))))\nclaim forall true\nfactor x\ninterval -2 true\npoint 0 true\ninterval 2 true\nend\n>\n"
+        "@request \\forall x\\in\\mathbb{R}(\\frac{1}{x}>0\\implies0<x^{2}+0\\cdot(1))\n@written true\n<\ncertificate signs\nvariable x\ndomain reals\n"
+        "condition (implies (< 0 (/ 1 x)) (< 0 (+ (^ x 2) (* 0 1))))\nclaim forall true\nfactor x\ninterval -2 true\npoint 0 true\ninterval 2 true\nend\n>\n"
+        "values x\nevent j 3\n@left \\frac{1}{x}\n@right 0\nmoment q\n@of x^{2}\nbody\n@mean q\nrows 1\nrow 1 q\n@coefficient 1\nfact pointwise 1\n@low 0\n"
+        "@high x^{2}+0\\cdot j\nusing 0\n@mean q\nrows 1\nrow 1 q\n@coefficient 1\nfinal\nsame 2\n";
+    static const MeanCase cases[] = {
+        {1, "a reciprocal away from zero", RECIPROCAL("X\\ne 0"), NULL, NULL},
+        {1, "a reciprocal that a hypothesis cancels", RECIPROCAL("0\\cdot\\frac{1}{X}=0"), NULL, NULL},
+        {1, "a negative power in a hypothesis", RECIPROCAL("X^{-1}\\ne 0"), NULL, NULL},
+        {1, "a logarithm of a positive variable", SAME_MEAN("X>0", "\\ln(X)", "\\ln(x)", ""), NULL, NULL},
+        {1, "a power with a positive base", SAME_MEAN("a>0", "a^{X}", "a^{x}", ""), NULL, NULL},
+        {1, "a root of a parameter that a hypothesis bounds", ZERO_ROOT, "(\\mathbb{E}[X]+", "(a\\ge 0\\implies\\mathbb{E}[X]+"},
+        {1, "a root that a hypothesis writes", ZERO_ROOT, "(\\mathbb{E}[X]+", "(\\sqrt{a}\\ge 0\\implies\\mathbb{E}[X]+"},
+        {1, "the variance of a root", ROOT_VARIANCE, NULL, NULL},
+        {1, "two complementary events away from zero", HALVES, NULL, NULL},
+        {1, "an event in a hypothesis, away from zero", EVENT_PREMISE, NULL, NULL},
+        {1, "an event whose terms exist by a hypothesis read later", EVENT_PREMISE, "(X\\ne 0\\land\\Pr(\\frac{1}{X}>0)=\\frac{1}{2}\\implies", "(\\Pr(\\frac{1}{X}>0)=\\frac{1}{2}\\land X\\ne 0\\implies"},
+        {1, "a fact from a hypothesis whose events have a value", EVENT_FACT, NULL, NULL},
+        {1, "a root of a mean that is not negative", CIRCLE, "(\\sqrt", "(X\\ge 0\\implies\\sqrt"},
+        {1, "a law without mass away from zero", NULL_LAW, NULL, NULL},
+        {1, "an event at a point of the law", NULL_LAW, "X\\ge 0\\implies\\mathbb{E}[X^{2}]>0", "\\Pr(X=0)=0"},
+
+        {0, "a reciprocal of a variable that may be zero", RECIPROCAL("X\\ge 0"), NULL, NULL},
+        {0, "a zero exponent in place of a divisor", RECIPROCAL("X^{0}\\ne 0"), NULL, NULL},
+        {0, "a logarithm of a variable that may be zero", SAME_MEAN("X\\ge 0", "\\ln(X)", "\\ln(x)", ""), NULL, NULL},
+        {0, "a power with a base that may be zero", SAME_MEAN("a\\ge 0", "a^{X}", "a^{x}", ""), NULL, NULL},
+        {0, "a base that a root shows only nonnegative", SAME_MEAN("\\sqrt{a}\\ge 0", "a^{X}", "a^{x}", "root g\n@left a\n"), NULL, NULL},
+        {0, "a root of minus one that the source writes", CLOSED_ROOT, NULL, NULL},
+        {0, "a root of any parameter", ZERO_ROOT, NULL, NULL},
+        {0, "a root of a parameter that may be negative", ZERO_ROOT, "(\\mathbb{E}[X]+", "(a\\ge -1\\implies\\mathbb{E}[X]+"},
+        {0, "the variance of a root of a variable that may be negative", ROOT_VARIANCE, "X\\ge 0", "X\\ge -1"},
+        {0, "a divisor known only to be nonnegative", DENIED, NULL, NULL},
+        {0, "a denial that gives the sign of a radicand", DENIED_ROOT, NULL, NULL},
+        {0, "a root that proves its own radicand", CIRCLE, NULL, NULL},
+        {0, "a mean written with a divisor that may be zero", QUOTIENT_MEAN, NULL, NULL},
+        {0, "two events that are not complementary at zero", HALVES, "X\\ne 0\\implies", ""},
+        {0, "a divisor granted by an event", EVENT_PREMISE, "X\\ne 0\\land", ""},
+        {0, "a divisor granted by a hypothesis on events without a value", EVENT_GRANT, NULL, NULL},
+        {0, "a sign granted by a hypothesis on events without a value", EVENT_GRANT, "X+\\mathbf{1}_{\\frac{1}{X}>0}+\\mathbf{1}_{\\frac{1}{X}\\le 0}-1\\ne 0", "X-\\mathbf{1}_{\\frac{1}{X}>0}-\\mathbf{1}_{\\frac{1}{X}\\le 0}+1>0"},
+        {0, "a fact from a hypothesis on events without a value", EVENT_FACT, "X\\ne 0", "X\\ge 0"},
+        {0, "an event without a value that the source does not write", HIDDEN_EVENT, NULL, NULL},
+        {0, "a law where a hypothesis has no value", NULL_LAW, "X\\ge 0\\implies", "0\\cdot\\frac{1}{X}=0\\implies"},
+        {0, "a law where an event has no value", NULL_LAW, "X\\ge 0\\implies\\mathbb{E}[X^{2}]>0", "\\Pr(X=0\\land\\frac{X}{X}=1)=0"},
+    };
+    return mean_cases("mean-inequality", cases, sizeof cases / sizeof *cases);
+}
+#undef RECIPROCAL
+#undef SAME_MEAN
 
 /* -----------------------------------------------------------------------------
  * 25.85p test_universal_sources
@@ -300684,6 +300860,7 @@ static const Test tests[] = {
     {"checker/test_minimum_bounds_cv", CHECKER_ONLY, IN_CHECKER(test_minimum_bounds_cv)},
     {"checker/test_minimum_paths_cv", CHECKER_ONLY, IN_CHECKER(test_minimum_paths_cv)},
     {"checker/test_mean_inequality_certificates", CHECKER_ONLY, IN_CHECKER(test_mean_inequality_certificates)},
+    {"checker/test_mean_existence_certificates", CHECKER_ONLY, IN_CHECKER(test_mean_existence_certificates)},
     {"checker/test_universal_sources", CHECKER_ONLY, IN_CHECKER(test_universal_sources)},
     {"checker/test_conjunction_certificates", CHECKER_ONLY, IN_CHECKER(test_conjunction_certificates)},
     {"checker/test_distribution_certificates", CHECKER_ONLY, IN_CHECKER(test_distribution_certificates)},
@@ -301368,6 +301545,7 @@ static const Test tests[] = {
     {"convex_optimization/test_curvature_common_logarithm_cv", WITH_ENGINE, IN_ENGINE(test_curvature_common_logarithm_cv)},
     {"mathematical_statistics/test_mean_inequalities", WITH_ENGINE, IN_ENGINE(test_mean_inequalities)},
     {"mathematical_statistics/test_moment_hypotheses", WITH_ENGINE, IN_ENGINE(test_moment_hypotheses)},
+    {"mathematical_statistics/test_mean_existence", WITH_ENGINE, IN_ENGINE(test_mean_existence)},
     {"mathematical_statistics/test_claim_conjunctions", WITH_ENGINE, IN_ENGINE(test_claim_conjunctions)},
     {"mathematical_statistics/test_interval_probabilities", WITH_ENGINE, IN_ENGINE(test_interval_probabilities)},
     {"mathematical_statistics/test_interval_probability_statements", WITH_ENGINE, IN_ENGINE(test_interval_probability_statements)},

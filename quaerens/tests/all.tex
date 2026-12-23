@@ -42388,7 +42388,7 @@ exponents of $L^{p}$ out of range or different from one another.
 \item $\displaystyle \forall X,Y,Z\in L^{2}\ (X\perp Y\land Y\perp Z\land X\perp Z\implies\operatorname{Var}(X+Y+Z)=\operatorname{Var}(X)+\operatorname{Var}(Y)+\operatorname{Var}(Z))$
 \item $\displaystyle \forall X,Y,Z\in L^{3}\ (\operatorname{Indep}(X,Y,Z)\implies\Pr(X>0\land Y>0\land Z>0)=\Pr(X>0)\cdot\Pr(Y>0)\cdot\Pr(Z>0))$
 \item $\displaystyle \forall X\in L^{2}\ (\mathbb{E}[|X|]^{2}\le\mathbb{E}[X^{2}])$
-\item $\displaystyle \forall X\in L^{1}\ (\mathbb{E}[\sqrt{X}]\ge 0)$
+\item $\displaystyle \forall X\in L^{1}\ (X\ge 0\implies\mathbb{E}[\sqrt{X}]\ge 0)$
 \item $\displaystyle \forall X\in L^{2}\ (0\le\operatorname{Var}(X)\le\mathbb{E}[X^{2}])$
 \item $\displaystyle \forall X\in L^{1}\ (\Pr(\mathbf{1}_{X>0}=1)=\Pr(X>0))$
 \item $\displaystyle \forall X\in L^{1}\ (\mathbb{E}[\mathbf{1}_{X>0}]=\Pr(0<X))$
@@ -42555,6 +42555,106 @@ largest $\Pr(|X|\ge 3)$ is $\frac{1}{33}$, so $\frac{1}{30}$ is right and $\frac
 \item $\displaystyle \forall X\in L^{2}\ (X\ge 0\land\mathbb{E}[X]=\frac{13}{17}\land\mathbb{E}[X^{2}]=\frac{19}{23}\implies\Pr(X=0)\le\frac{2}{8})$
 \item $\displaystyle \forall X\in L^{4}\ (\mathbb{E}[X]=0\land\mathbb{E}[X^{2}]=2\land\mathbb{E}[X^{4}]=7\implies\Pr(X\ge 3)\le\frac{1}{20})$
 \item $\displaystyle \forall X\in L^{4}\ (\mathbb{E}[X]=0\land\mathbb{E}[X^{2}]=2\land\mathbb{E}[X^{4}]=7\implies\Pr(X\ge 3)\le\frac{1}{30})$
+\end{enumerate}
+
+% FILE: mean_existence
+\subsection{Expectations with roots, quotients and logarithms that may have no value}
+A comparison holds only where both its sides have a value, so a conclusion also claims
+that its roots, quotients and logarithms exist. Items 1 to 64 come in pairs. The first
+statement of a pair is true. The second one lacks the reason why a term exists, and it
+is false: for some law a radicand is negative, a divisor is zero or the argument of a
+logarithm is not positive, often in a term that cancels. The program gives no
+counterexample, because at that law the term cannot be computed, so these statements
+stay without a verdict. Items 65 to 75 are true: where a hypothesis holds its terms
+exist, and an event such as $\frac{1}{X}>0$ has a probability even if $X$ can be zero.
+Items 76 to 79 are false for a variable that can be zero, and stay without a verdict
+too: $0^{0}=1$ says nothing about $X$, and where $X=0$ neither $\frac{1}{X}>0$ nor
+$\frac{1}{X}\le 0$ holds. A finite law refutes items 80 to 84.
+\begin{enumerate}
+\item $\displaystyle \forall X\in L^{2}\ (\mathbb{E}[X]=\mathbb{E}[X]+\sqrt{0})$
+\item $\displaystyle \forall X\in L^{2}\ (\mathbb{E}[X]=\mathbb{E}[X]+\sqrt{-1})$
+\item $\displaystyle \forall X\in L^{2}\ (\mathbb{E}[X^{2}]+\sqrt{\mathbb{E}[X^{2}]}\ge 0)$
+\item $\displaystyle \forall X\in L^{2}\ (\mathbb{E}[X^{2}]+\sqrt{\mathbb{E}[X]}\ge 0)$
+\item $\displaystyle \forall X\in L^{2}\ (X\ge 0\implies\mathbb{E}[X^{2}]+\sqrt{\mathbb{E}[X]}\ge 0)$
+\item $\displaystyle \forall X\in L^{2}\ (X\ge-1\implies\mathbb{E}[X^{2}]+\sqrt{\mathbb{E}[X]}\ge 0)$
+\item $\displaystyle \forall X\in L^{2}\ (\mathbb{E}[X^{2}]+\frac{1}{2}=\mathbb{E}[X^{2}]+\frac{1}{2})$
+\item $\displaystyle \forall X\in L^{2}\ (\mathbb{E}[X^{2}]+\frac{1}{0}=\mathbb{E}[X^{2}]+\frac{1}{0})$
+\item $\displaystyle \forall X\in L^{2}\ (\mathbb{E}[X]=7\implies\mathbb{E}[X]+\sqrt{0}=7)$
+\item $\displaystyle \forall X\in L^{2}\ (\mathbb{E}[X]=7\implies\mathbb{E}[X]+\sqrt{-1}=7)$
+\item $\displaystyle \forall X\in L^{2}\ (\mathbb{E}[X]+\sqrt{2}\ne\mathbb{E}[X])$
+\item $\displaystyle \forall X\in L^{2}\ (\mathbb{E}[X]+\sqrt{-1}\ne\mathbb{E}[X])$
+\item $\displaystyle \forall X\in L^{4}\ (\sqrt{\mathbb{E}[X^{4}]-\mathbb{E}[X^{2}]^{2}}\ge 0)$
+\item $\displaystyle \forall X\in L^{4}\ (\sqrt{\mathbb{E}[X^{4}]-2\mathbb{E}[X^{2}]^{2}}\ge 0)$
+\item $\displaystyle \forall X\in L^{2}\ (\sqrt{\mathbb{E}[X^{2}]-\mathbb{E}[X]^{2}}\ge 0)$
+\item $\displaystyle \forall X\in L^{2}\ (\sqrt{\mathbb{E}[X]^{2}-\mathbb{E}[X^{2}]}\ge 0)$
+\item $\displaystyle \forall X\in L^{2}\ (\operatorname{Var}(X)>0\implies\mathbb{E}[\frac{X-\mathbb{E}[X]}{\sqrt{\operatorname{Var}(X)}}]=0)$
+\item $\displaystyle \forall X\in L^{2}\ (\mathbb{E}[\frac{X-\mathbb{E}[X]}{\sqrt{\operatorname{Var}(X)}}]=0)$
+\item $\displaystyle \forall X\in L^{2}\ (\operatorname{Var}(X)>0\implies\mathbb{E}[\frac{(X-\mathbb{E}[X])^{2}}{\operatorname{Var}(X)}]=1)$
+\item $\displaystyle \forall X\in L^{2}\ (\mathbb{E}[\frac{(X-\mathbb{E}[X])^{2}}{\operatorname{Var}(X)}]=1)$
+\item $\displaystyle \forall X\in L^{2}\ (\sqrt{1+\sqrt{\mathbb{E}[X^{2}]}}\ge 0)$
+\item $\displaystyle \forall X\in L^{2}\ (\sqrt{\sqrt{\mathbb{E}[X^{2}]}-1}\ge 0)$
+\item $\displaystyle \forall X\in L^{2}\ (|\sqrt{\mathbb{E}[X^{2}]}|\ge 0)$
+\item $\displaystyle \forall X\in L^{2}\ (|\sqrt{\mathbb{E}[X]}|\ge 0)$
+\item $\displaystyle \forall X\in L^{2}\ (X\ge 1\implies\sqrt{\mathbb{E}[X]-1}\ge 0)$
+\item $\displaystyle \forall X\in L^{2}\ (X\ge 0\implies\sqrt{\mathbb{E}[X]-1}\ge 0)$
+\item $\displaystyle \forall a\in\mathbb{R}\ \forall X\in L^{2}\ (a\ge 0\implies\mathbb{E}[X^{2}]+\sqrt{a}\ge 0)$
+\item $\displaystyle \forall a\in\mathbb{R}\ \forall X\in L^{2}\ (\mathbb{E}[X^{2}]+\sqrt{a}\ge 0)$
+\item $\displaystyle \forall a\in\mathbb{R}\ \forall X\in L^{2}\ (\mathbb{E}[X]+\sqrt{a^{2}}-\sqrt{a^{2}}=\mathbb{E}[X])$
+\item $\displaystyle \forall a\in\mathbb{R}\ \forall X\in L^{2}\ (\mathbb{E}[X]+\sqrt{a}-\sqrt{a}=\mathbb{E}[X])$
+\item $\displaystyle \forall a\in\mathbb{R}\ \forall X\in L^{2}\ (\mathbb{E}[X]+0\cdot\sqrt{a^{2}+1}=\mathbb{E}[X])$
+\item $\displaystyle \forall a\in\mathbb{R}\ \forall X\in L^{2}\ (\mathbb{E}[X]+0\cdot\sqrt{a}=\mathbb{E}[X])$
+\item $\displaystyle \forall a\in\mathbb{R}\ \forall X\in L^{2}\ (a>0\implies\frac{\mathbb{E}[X]}{a}=\frac{\mathbb{E}[X]}{a})$
+\item $\displaystyle \forall a\in\mathbb{R}\ \forall X\in L^{2}\ (a\ge 0\implies\frac{\mathbb{E}[X]}{a}=\frac{\mathbb{E}[X]}{a})$
+\item $\displaystyle \forall a\in\mathbb{R}\ \forall X\in L^{2}\ (a>0\implies\frac{a\cdot\mathbb{E}[X]}{a}=\mathbb{E}[X])$
+\item $\displaystyle \forall a\in\mathbb{R}\ \forall X\in L^{2}\ (\frac{a\cdot\mathbb{E}[X]}{a}=\mathbb{E}[X])$
+\item $\displaystyle \forall a\in\mathbb{R}\ \forall X\in L^{2}\ (a>0\implies\mathbb{E}[a^{X}]=\mathbb{E}[a^{X}])$
+\item $\displaystyle \forall a\in\mathbb{R}\ \forall X\in L^{2}\ (\mathbb{E}[a^{X}]=\mathbb{E}[a^{X}])$
+\item $\displaystyle \forall X\in L^{2}\ (X\ne 0\implies\frac{\mathbb{E}[X^{2}]}{\mathbb{E}[X^{2}]}=1)$
+\item $\displaystyle \forall X\in L^{2}\ (\frac{\mathbb{E}[X^{2}]}{\mathbb{E}[X^{2}]}=1)$
+\item $\displaystyle \forall X\in L^{2}\ (X\ne 0\implies\frac{1}{\mathbb{E}[X^{2}]}>0)$
+\item $\displaystyle \forall X\in L^{2}\ (X\ne 1\implies\frac{1}{\mathbb{E}[X^{2}]}>0)$
+\item $\displaystyle \forall X\in L^{1}\ (\mathbb{E}[\frac{X}{3-1}]=\frac{\mathbb{E}[X]}{2})$
+\item $\displaystyle \forall X\in L^{1}\ (\mathbb{E}[\frac{X}{2-2}]=\mathbb{E}[\frac{X}{2-2}])$
+\item $\displaystyle \forall X\in L^{1}\ (\mathbb{E}[\sqrt{X^{2}}]\ge 0)$
+\item $\displaystyle \forall X\in L^{1}\ (\mathbb{E}[\sqrt{X}]\ge 0)$
+\item $\displaystyle \forall X\in L^{1}\ (X\ge 0\implies\mathbb{E}[\sqrt{X}]\ge 0)$
+\item $\displaystyle \forall X\in L^{1}\ (X\ge-1\implies\mathbb{E}[\sqrt{X}]\ge 0)$
+\item $\displaystyle \forall X\in L^{1}\ (\mathbb{E}[X+\sqrt{X^{2}}-\sqrt{X^{2}}]=\mathbb{E}[X])$
+\item $\displaystyle \forall X\in L^{1}\ (\mathbb{E}[X+\sqrt{X}-\sqrt{X}]=\mathbb{E}[X])$
+\item $\displaystyle \forall X\in L^{1}\ (X\ge 0\implies\operatorname{Var}(\sqrt{X})\ge 0)$
+\item $\displaystyle \forall X\in L^{1}\ (\operatorname{Var}(\sqrt{X})\ge 0)$
+\item $\displaystyle \forall X\in L^{1}\ (X\ne 0\implies\mathbb{E}[\frac{1}{X}]=\mathbb{E}[\frac{1}{X}])$
+\item $\displaystyle \forall X\in L^{1}\ (\mathbb{E}[\frac{1}{X}]=\mathbb{E}[\frac{1}{X}])$
+\item $\displaystyle \forall X\in L^{1}\ (X>0\implies\mathbb{E}[|\frac{1}{X}|]\ge 0)$
+\item $\displaystyle \forall X\in L^{1}\ (\mathbb{E}[|\frac{1}{X}|]\ge 0)$
+\item $\displaystyle \forall X\in L^{1}\ (X\ge 0\implies\mathbb{E}[\mathbf{1}_{X>0}\cdot\sqrt{X}]\ge 0)$
+\item $\displaystyle \forall X\in L^{1}\ (\mathbb{E}[\mathbf{1}_{X>0}\cdot\sqrt{X}]\ge 0)$
+\item $\displaystyle \forall X\in L^{1}\ (X>0\implies\ln(\mathbb{E}[X])=\ln(\mathbb{E}[X]))$
+\item $\displaystyle \forall X\in L^{1}\ (X\ge 0\implies\ln(\mathbb{E}[X])=\ln(\mathbb{E}[X]))$
+\item $\displaystyle \forall X\in L^{1}\ (X\ge 0\implies\Pr(\sqrt{X}\ge 0)=1)$
+\item $\displaystyle \forall X\in L^{1}\ (\Pr(\sqrt{X}\ge 0)=1)$
+\item $\displaystyle \forall X\in L^{1}\ (X\ne 0\implies\Pr(\frac{1}{X}>0)+\Pr(\frac{1}{X}\le 0)=1)$
+\item $\displaystyle \forall X\in L^{1}\ (\Pr(\frac{1}{X}>0)+\Pr(\frac{1}{X}\le 0)=1)$
+\item $\displaystyle \forall X\in L^{1}\ (\sqrt{\mathbb{E}[X]}\ge 0\implies\mathbb{E}[X]\ge 0)$
+\item $\displaystyle \forall X\in L^{1}\ (\sqrt{X}\ge 0\implies\mathbb{E}[\sqrt{X}]\ge 0)$
+\item $\displaystyle \forall X\in L^{2}\ (\frac{X}{X}=1\implies\mathbb{E}[X^{2}]>0)$
+\item $\displaystyle \forall X\in L^{2}\ (0\cdot\frac{1}{X}=0\implies\mathbb{E}[X^{2}]>0)$
+\item $\displaystyle \forall X\in L^{2}\ (\frac{1}{X}-\frac{1}{X}=0\implies\mathbb{E}[X^{2}]>0)$
+\item $\displaystyle \forall X\in L^{2}\ (|\frac{1}{X}|\ge 0\implies\mathbb{E}[X^{2}]>0)$
+\item $\displaystyle \forall X\in L^{1}\ (X>0\land\Pr(\frac{1}{X}\ge 2)=\frac{1}{2}\implies\Pr(X\le\frac{1}{2})=\frac{1}{2})$
+\item $\displaystyle \forall X\in L^{1}\ (\Pr(\frac{1}{X}\ge 2)=\frac{1}{2}\land X>0\implies\Pr(X\le\frac{1}{2})=\frac{1}{2})$
+\item $\displaystyle \forall X\in L^{1}\ (\Pr(\frac{1}{X}>0)=1\land X\ge 2\implies\mathbb{E}[X]\ge 2)$
+\item $\displaystyle \forall X\in L^{2}\ (\Pr(\frac{1}{X}>0)=\frac{1}{2}\implies\mathbb{E}[X^{2}]\ge 0)$
+\item $\displaystyle \forall a\in\mathbb{R}\ \forall X\in L^{2}\ (\Pr(\frac{1}{X}>0)=\frac{1}{2}\land a>0\land\mathbb{E}[X^{2}]=1\implies\Pr(|X|\ge a)\le\frac{1}{a^{2}})$
+\item $\displaystyle \forall X\in L^{2}\ (X^{0}\ne 0\implies\frac{\mathbb{E}[X^{2}]}{\mathbb{E}[X^{2}]}=1)$
+\item $\displaystyle \forall X\in L^{1}\ (\Pr(\frac{1}{X}>0)=\frac{1}{2}\implies\mathbb{E}[\frac{|X|}{|X|}]=1)$
+\item $\displaystyle \forall X\in L^{1}\ (X-\mathbf{1}_{\frac{1}{X}>0}-\mathbf{1}_{\frac{1}{X}\le 0}>-1\implies\mathbb{E}[X]>0)$
+\item $\displaystyle \forall X\in L^{1}\ (X+\mathbf{1}_{\frac{1}{X}>0}+\mathbf{1}_{\frac{1}{X}\le 0}-1\ne 0\implies\mathbb{E}[\frac{1}{X}]=\mathbb{E}[\frac{1}{X}])$
+\item $\displaystyle \forall X\in L^{2}\ (\sqrt{X^{2}}\ge 0\implies\mathbb{E}[X]=0)$
+\item $\displaystyle \forall X\in L^{1}\ (X\ge 0\implies\sqrt{\mathbb{E}[X]}\le 1)$
+\item $\displaystyle \forall a\in\mathbb{R}\ \forall X\in L^{2}\ (a>0\implies\frac{\mathbb{E}[X]}{a}=\mathbb{E}[X])$
+\item $\displaystyle \forall X\in L^{1}\ (\Pr(\frac{1}{X}>0)+\Pr(\frac{1}{X}\le 0)=1\implies\mathbb{E}[X]\ge 0)$
+\item $\displaystyle \forall a\in\mathbb{R}\ \forall X\in L^{2}\ (\Pr(\frac{1}{X}>0)=\frac{1}{2}\land a>0\land\mathbb{E}[X^{2}]=1\implies\Pr(|X|\ge a)\le\frac{1}{2a^{2}})$
 \end{enumerate}
 
 % FILE: claim_conjunctions

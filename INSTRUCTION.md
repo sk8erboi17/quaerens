@@ -5544,9 +5544,25 @@ the same integer $p$ from 1 to 12; `\forall a\in\mathbb{R}` declares real parame
   which hold almost surely, comparisons between numbers, and `X\perp Y` or
   `X\perp Y\perp Z` for joint independence. Hypotheses joined by `\lor` are refused.
 - `PROVED` means true for every probability space, every value of the parameters
-  and every choice of the variables in $L^{p}$ for which the written expressions
-  are defined and the written expectations finite. `FALSE` comes with a law on
-  finitely many points, which has all its moments.
+  and every choice of the variables in $L^{p}$, as long as the written expectations
+  of functions that exist are finite. `FALSE` comes with a law on finitely many
+  points, which has all its moments.
+- A comparison holds only where its terms have a value (4.3), so the conclusion also
+  says that they exist: every divisor is different from zero, no radicand is negative,
+  and the argument of a logarithm, like the base of a power with a fraction or a letter
+  in the exponent, is positive. Each of these conditions needs a proof. Without it the
+  verdict is `NOT PROVED`, and the reason names the condition. The terms of a hypothesis
+  exist where it holds, so a hypothesis may give the condition. An event is different:
+  where one of its terms has no value it does not hold, and it still has a probability.
+  A hypothesis with an event is therefore used only after the terms of the event are
+  proved to exist.
+
+```latex
+\forall X\in L^{1}\ (\mathbb{E}[\sqrt{X}]\ge 0)                                             % not proved: X may be negative
+\forall X\in L^{1}\ (X\ge 0\implies\mathbb{E}[\sqrt{X}]\ge 0)                               % true
+\forall X\in L^{4}\ (\sqrt{\mathbb{E}[X^{4}]-\mathbb{E}[X^{2}]^{2}}\ge 0)                     % true: the radicand is a variance
+\forall X\in L^{1}\ (\Pr(\frac{1}{X}>0)+\Pr(\frac{1}{X}\le 0)=1)                            % not proved: where X=0 neither event holds
+```
 
 No inequality is known by name. The expectation is linear and monotone, so a
 pointwise inequality $h(x)\ge 0$, proved over the reals, gives $\mathbb{E}[h(X)]\ge 0$;
@@ -5559,8 +5575,8 @@ denial of the conclusion for a proof by contradiction. A search over finite laws
 with exact fractions takes turns with it. The certificate `mean-inequality` holds
 the letters, the moments, the facts and the certificates of the inequalities
 over the reals: chapter 429 of `checker.c` writes those inequalities again from
-the statement and checks that every divisor, root and logarithm in the
-proof is defined where the statement is.
+the statement. It also lists the conditions under which the terms of the statement
+and of the proof exist, and wants each of them proved before it is used.
 
 **Hypotheses that give the moments** (429e). The hypotheses may fix expectations, and
 an interval that holds the values:
