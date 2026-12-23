@@ -14935,7 +14935,8 @@ integral, and `f(x)` may stand inside it: the coefficients of Trench on
 and `\frac{1}{L}\int_{-L}^{L} f(x) \sin\frac{n \pi x}{L} \, dx`, the sine
 coefficients on `[0, L]` are `\frac{2}{L}\int_{0}^{L} f(x) \sin\frac{n \pi x}{L} \, dx`.
 A number in front of an integral, `\frac{1}{2\pi}\int \ldots`, is part of
-the statement.
+the statement. It is one product: in `1 + \frac{1}{2\pi}\int \ldots` the `1`
+is another term. What follows the differential stands outside the integral.
 
 **The index.** `\forall n \in D\ (G \implies P)`, with `D` one of
 `\mathbb{N}` (from 1), `\mathbb{N}_{0}`, `\mathbb{Z}`, possibly with

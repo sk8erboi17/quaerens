@@ -64301,7 +64301,11 @@ static int fourier_check_requests(const char *path, int count) {
  *      n = 0, e resta non dimostrato);
  *   5. ogni richiesta di fourier_coefficient_requests.tex è risolta, con la
  *      risposta riletta e certificata;
- *   6. nessun passo scartato dal controllo indipendente. */
+ *   6. in 1 + \frac{1}{2\pi} \int solo \frac{1}{2\pi} moltiplica l'integrale, e ciò
+ *      che segue il differenziale ne sta fuori. Il lettore passava al fattore
+ *      tutto il testo prima di \int, e provava così enunciati di
+ *      false_fourier_integral_in_a_sum.tex;
+ *   7. nessun passo scartato dal controllo indipendente. */
 static int test_fourier_coefficients(void) {
     engine_init();
     /* Il motivo da arricchire può essere già scritto nel buffer che
@@ -64322,6 +64326,8 @@ static int test_fourier_coefficients(void) {
     passed = check_none_proved("tests/fourier/false_fourier_coefficients.tex") && passed;
     passed = check_outcomes("tests/fourier/false_fourier_coefficients.tex", PROVED, REFUTED, 14) && passed;
     passed = fourier_check_requests("tests/fourier/fourier_coefficient_requests.tex", 6) && passed;
+    passed = check_outcomes("tests/fourier/fourier_integral_in_a_sum.tex", REFUTED, PROVED, 14) && passed;
+    passed = check_outcomes("tests/fourier/false_fourier_integral_in_a_sum.tex", PROVED, REFUTED, 15) && passed;
     passed = check_result(unjustified_steps == 0, "every computation of the Fourier coefficients passed its independent check") && passed;
     return passed ? 0 : 1;
 }

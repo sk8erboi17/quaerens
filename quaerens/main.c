@@ -38626,7 +38626,7 @@ static int fou_guard(const char *p, const char *end, FouCoefficient *st) {
 }
 
 /* 180d. Legge il lato S, [p, end): \hat{f}(u), oppure k \int_{a}^{b} I \, dx
- * con k facoltativo. Ritorna 1 se lo legge. */
+ * con k facoltativo, un prodotto solo. Ritorna 1 se lo legge. */
 static int fou_side(const char *p, const char *end, FouCoefficient *st, const FouFunction *function) {
     static char text[FOU_TEXT];
     const char *hat = fou_word(p, "\\hat");
@@ -38645,6 +38645,16 @@ static int fou_side(const char *p, const char *end, FouCoefficient *st, const Fo
     const char *integral = fou_top(p, end, "\\int");
     if (!integral) return 0;
     if (fou_skip(p) < integral) {
+        /* In 1 + \frac{1}{2\pi} \int l'integrale moltiplica solo l'ultimo
+         * addendo, e in \prod 2 \int sta nel corpo: tutto il testo prima di
+         * \int è un fattore solo se è un prodotto, con un segno facoltativo
+         * davanti. Una somma tra parentesi, (1 + a) \int, lo è. Gli altri lati
+         * restano ai metodi che leggono le somme. */
+        static const char *const outside[] = {"+", "-", "\\sum", "\\prod"};
+        const char *front = fou_skip(p);
+        if (*front == '+' || *front == '-') front++;
+        for (size_t k = 0; k < sizeof outside / sizeof *outside; k++)
+            if (fou_top(front, integral, outside[k])) { syntax_error = "only one factor can stand before the integral of a Fourier coefficient"; return 0; }
         st->scale = fou_expression(p, integral);
         if (!st->scale) return 0;
     }
