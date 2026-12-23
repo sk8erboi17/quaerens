@@ -198287,8 +198287,10 @@ done:;
  * 431d. I CASI. Che i casi coprano tutto si vede dividendo: se le condizioni di un caso
  * seguono dagli ordini noti, lì c'è quel caso; altrimenti si prende una condizione che non
  * segue, a \le b, e si guarda una volta con a \le b e una con b \le a, che insieme sono
- * tutto. Una parte in cui un ordine stretto del dominio della legge vale anche al contrario
- * è vuota. */
+ * tutto dove a e b hanno un valore: altrimenti non valgono né l'una né l'altra, e \frac{1}{m^2} \le 9
+ * con 9 \le \frac{1}{m^2} lascia fuori m = 0. Per questo una condizione conta solo se gli ordini
+ * noti le danno un valore. Una parte in cui un ordine stretto del dominio della legge vale anche
+ * al contrario è vuota. */
 
 enum { CK_DS_PAIRS = 10, CK_DS_DEPTH = 3, CK_DS_CASES = 12 };
 
@@ -198632,16 +198634,43 @@ static void ck_ds_witness(const CkDistribution *c, const char *name, const CkNum
     }
 }
 
+/* 431d. 1 se n ha un valore per tutte le lettere con cui valgono gli ordini noti di c, 0 se non si
+ * sa. Lo ha se ck_global_signs() ne sa i segni; altrimenti dove lo hanno i suoi operandi, se un
+ * divisore non è mai zero e il radicando di una radice quadrata, per quegli ordini, non è mai
+ * negativo. Non rifiuta mai il certificato. */
+static int ck_ds_defined(CkDistribution *c, const CkNode *n) {
+    long long exponent;
+    int sign;
+    if (!n || ck_global_signs(n, 1)) return n != NULL;
+    switch (n->kind) {
+    case CK_NEG: case CK_ABS: case CK_EXP: case CK_ATAN: case CK_NCDF: return ck_ds_defined(c, n->a);
+    case CK_ADD: case CK_SUB: case CK_MUL: return ck_ds_defined(c, n->a) && ck_ds_defined(c, n->b);
+    case CK_DIV: return (sign = ck_global_signs(n->b, 1)) && !(sign & CK_ZERO_BIT) && ck_ds_defined(c, n->a);
+    case CK_POW: return ck_exponent(n->b, &exponent) && exponent >= 0 && ck_ds_defined(c, n->a);
+    case CK_RADICAL: return ck_exponent(n->a, &exponent) && exponent == 2 && ck_ds_defined(c, n->b) && ck_ds_order(c, ck_number_node(0), n->b);
+    default: return 0;
+    }
+}
+
 /* 431d. 1 se, con gli ordini noti di c, vale un caso qualunque siano le lettere; gli ordini
- * di un caso sono quelli dopo i primi given. Non rifiuta mai il certificato. */
+ * di un caso sono quelli dopo i primi given. Dove un estremo non ha un valore non valgono né
+ * a \le b né b \le a: una condizione segue, o si divide, solo se i suoi estremi sono definiti.
+ * Non rifiuta mai il certificato. */
 static int ck_ds_covered(CkDistribution *c, const CkDistribution *cases, int count) {
     for (int k = 0; k < c->given; k++) if (ck_ds_order(c, c->pair[k][1], c->pair[k][0])) return 1;
     const CkNode *const *open = NULL;
     for (int i = 0; i < count; i++) {
-        int k = cases[i].given;
-        while (k < cases[i].pairs && ck_ds_order(c, cases[i].pair[k][0], cases[i].pair[k][1])) k++;
-        if (k == cases[i].pairs) return ck_status == CK_ACCEPTED;
-        if (!open && !ck_ds_order(c, cases[i].pair[k][1], cases[i].pair[k][0])) open = cases[i].pair[k];
+        int holds = 1;
+        for (int k = cases[i].given; k < cases[i].pairs; k++) {
+            const CkNode *const *end = cases[i].pair[k];
+            int defined = ck_ds_defined(c, end[0]) && ck_ds_defined(c, end[1]);
+            if (defined && ck_ds_order(c, end[0], end[1])) continue;
+            holds = 0;
+            if (!defined) continue;
+            if (!open && !ck_ds_order(c, end[1], end[0])) open = end;
+            break;
+        }
+        if (holds) return ck_status == CK_ACCEPTED;
     }
     if (!open || c->pairs == CK_DS_PAIRS || ck_status != CK_ACCEPTED) return 0;
     int covered = 1;
@@ -198759,7 +198788,9 @@ done:;
  * 432b. CIÒ CHE SI LEGGE. Il verificatore scrive da sé l'enunciato di ogni regione. Sostituire
  * un valore è lecito solo se le lettere delle condizioni sono quelle dei quantificatori
  * davanti: il corpo non può legarne altre, con un integrale, una somma, un limite o un
- * quantificatore. Perciò i suoi comandi sono solo quelli della tabella in ck_gq_flat().
+ * quantificatore. Perciò i suoi comandi sono solo quelli della tabella in ck_gq_flat(). Le lettere
+ * delle medie e dei loro valori sono tutte dichiarate davanti, e sono numeri reali: gli ordini di E
+ * non dicono che \operatorname{N}(z, 1) con z complesso non è una legge.
  *
  * 432c. L'UNIONE. Le soluzioni scritte sono quelle delle regioni una dopo l'altra, oppure lo
  * stesso insieme scritto in un altro modo: con gli estremi esatti si controllano le due
@@ -198784,7 +198815,8 @@ done:;
  * 432f. DOVE UNA MEDIA NON HA UN VALORE. Una media ha un valore solo dove vale E: gli ordini del
  * dominio della sua legge, e per ogni operazione della richiesta fatta con le sole lettere dei
  * quantificatori la condizione che le dà un valore, come r \ne 0 per X/r. Dove E non vale la
- * media non c'è per nessun valore dell'osservazione. Per ogni scelta delle E che non valgono, tra
+ * media non c'è per nessun valore dell'osservazione. E viene dal testo del figlio: perciò anche la
+ * media che manca è confrontata con quella della sorgente. Per ogni scelta delle E che non valgono, tra
  * quelle diverse, ci sono altre regioni: R contiene \lnot(E), e in P' un confronto che contiene
  * una di quelle medie è falso. Il verificatore scrive 0 = 1 al suo posto, e lascia ciò che gli
  * sta intorno: \lnot(E[X] = r) diventa \lnot(0 = 1), che è vero. Un confronto è una catena
@@ -198805,7 +198837,7 @@ done:;
  *     \forall x (E \land C \land H \implies V è definito),    \forall x (E \land H \implies l'evento è definito),
  *
  * con C le condizioni del caso. "È definito" si scrive operazione per operazione: B \ne 0 per
- * \frac{A}{B} e A/B, A \ge 0 per \sqrt{A}, A > 0 per \ln A, B \ne 0 per B^{-n}, e per le altre
+ * \frac{A}{B} e A/B, A \ge 0 per \sqrt{A}, A > 0 per \ln A, B \ne 0 per B^{-n} con n > 0, e per le altre
  * potenze B > 0, che basta. In E le condizioni devono dire esattamente dove la media c'è: lì una
  * potenza con un altro esponente non si legge. Un'operazione che mescola l'osservazione e le
  * lettere non ha una condizione sulle sole lettere: si accetta solo X^{s} nel certificato
@@ -198977,7 +199009,8 @@ static void ck_gq_scan(CkGqScan *g, const char *s, const char *end) {
             const char *digits = exponent + (*exponent == '-');
             int natural = last > exponent && strspn(exponent, "0123456789") >= (size_t)(last - exponent), whole = last > digits && strspn(digits, "0123456789") >= (size_t)(last - digits);
             if (!natural && argument) { ck_unsupported("a power of the value of a function"); return; }
-            if (whole && !natural) ck_gq_need(g, s, stop, " \\ne 0");
+            /* a^{-0} è a^{0}, che vale 1 anche per a = 0. */
+            if (whole && !natural && strspn(digits, "0") < (size_t)(last - digits)) ck_gq_need(g, s, stop, " \\ne 0");
             if (!whole) {
                 int base = ck_gq_letters(s, (size_t)(stop - s), g->x), raised = ck_gq_letters(exponent, (size_t)(last - exponent), g->x);
                 int positive = ck_cj_is(s, (size_t)(stop - s), "e") || (isdigit((unsigned char)*s) && strspn(s, "0.") < (size_t)(stop - s));
@@ -199057,6 +199090,48 @@ static void ck_gq_exists(CkPbText *all, CkPbText *event, const CkEyChild *child)
     ck_gq_scan(&g, t.function, t.function + t.function_length);
     if (g.mixed && (g.mixed > 1 || strncmp(child->child, "certificate power-mean", 22)))
         ck_unsupported("an operation on the observation and on a letter may have no value");
+}
+
+/* 432b. 1 se i quantificatori scritti tra s ed end danno alle lettere solo numeri reali; declared
+ * ha 1 al posto di ognuna. Con \mathbb{C}, \mathbb{Z}_{5} o \mathbb{R}^{2} una lettera non è un
+ * parametro di una legge, e la media che la contiene non ha un valore anche dove vale E. */
+static int ck_gq_real(const char *s, const char *end, char *declared) {
+    while (s < end) {
+        size_t n = ck_cj_token(s);
+        int set = ck_cj_is(s, n, "\\in");
+        if (isalpha((unsigned char)*s)) declared[(unsigned char)*s] = 1;
+        s = ck_cj_space(s + n);
+        if (!set) continue;
+        if (strncmp(s, "\\mathbb{", 8) || !s[8] || !strchr("NZQR", s[8])) return 0;
+        for (s = strchr(s, '}') + 1; s < end && (*s == '^' || *s == '_'); s += s < end && *s == '}') {
+            int zero = *s++ == '_';
+            if (*s == '{') s++;
+            while (*s && strchr("+-*", *s)) s++;
+            if (zero && *s == '0') s++;
+            if (isalnum((unsigned char)*s)) return 0;
+        }
+    }
+    return 1;
+}
+
+/* 1 se i primi n byte di s hanno una lettera che non è dichiarata, né l'osservazione x, né e. */
+static int ck_gq_foreign(const char *s, size_t n, char x, const char *declared) {
+    for (int c = 'A'; c <= 'z'; c++) if (isalpha(c) && c != 'e' && c != x && !declared[c] && ck_comp_letter(s, n, (char)c)) return 1;
+    return 0;
+}
+
+/* 432b. 1 se la media di child e i suoi valori hanno solo lettere dichiarate. Una i che nessuno
+ * dichiara è l'unità immaginaria: \operatorname{N}(i,1) non è una legge, e un caso con la condizione
+ * 0 \le i^{2}, che per ogni i reale vale sempre, dà una regione vuota. */
+static int ck_gq_declared(const CkEyChild *child, const char *declared) {
+    CkCompTerm t;
+    if (!ck_comp_term(ck_cj_space(child->request), &t) || ck_gq_foreign(t.law, t.law_length, (char)t.observed, declared) ||
+        ck_gq_foreign(t.function, t.function_length, (char)t.observed, declared)) return 0;
+    for (const char *s = child->written, *stop; s; s = stop ? stop + sizeof ck_comp_joint - 1 : NULL) {
+        stop = strstr(s, ck_comp_joint);
+        if (ck_gq_foreign(s, stop ? (size_t)(stop - s) : strlen(s), 0, declared)) return 0;
+    }
+    return 1;
 }
 
 /* 432b. 1 se, fuori dalle medie, in s ci sono solo comandi che non legano lettere. */
@@ -199317,7 +199392,7 @@ typedef struct {
 static void ck_gq_region(CkGqCell *cell, CkGqNeeds *needs, const char *source, const CkEyChild *child, int count, int region, int partial) {
     CkComposition c = {.child = calloc((size_t)count, sizeof *c.child)};
     CkGqTerm *term = calloc((size_t)count, sizeof *term);
-    CkPbText kept = {0}, plain = {0}, all = {0};
+    CkPbText every = {0}, kept = {0}, plain = {0}, all = {0};
     CkGq whole, own;
     int lost[CK_COMP_CHILDREN] = {0}, stays[CK_COMP_CHILDREN] = {0}, next = 0, fails = 0;
     *cell = (CkGqCell){.total = 0};
@@ -199345,9 +199420,9 @@ static void ck_gq_region(CkGqCell *cell, CkGqNeeds *needs, const char *source, c
         CkGqScan g = {.all = &wanted};
         lost[i] = t->lost;
         fails |= t->lost;
-        if (t->lost) continue;
         t->written = ck_gq_case(child[i].written, t->chosen);
         if (ck_status != CK_ACCEPTED) break;
+        if (t->lost) continue;
         if (!t->written || strstr(t->written, "\\infty") || strstr(t->written, "\\nexists")) { ck_reject("a case of an expectation is not a number"); break; }
         ck_pb_text(&t->under, t->exists.text);
         for (const char *at = ck_comp_cut(t->written), *stop; at; at = stop ? stop + 3 : NULL) {
@@ -199365,6 +199440,16 @@ static void ck_gq_region(CkGqCell *cell, CkGqNeeds *needs, const char *source, c
         ck_pb_put(&all, "%s\\lnot(", all.used ? ck_gq_joint : "");
         ck_pb_text(&all, term[i].exists.text);
         ck_pb_put(&all, ")");
+    }
+
+    /* Ogni figlio è la media della sorgente al suo posto, anche se qui non ha un valore: dove non lo
+     * ha lo dice il suo testo, e quello di un'altra media direbbe altro. */
+    for (int i = 0; i < count && ck_status == CK_ACCEPTED; i++) { c.child[i].request = child[i].request; c.child[i].written = term[i].written; }
+    if (ck_status == CK_ACCEPTED) {
+        c.count = count;
+        ck_comp_rewrite(&c, &every, source, strlen(source), 0);
+        if (ck_status == CK_ACCEPTED && c.used != count) ck_reject("the children are not the expectations of the source, in their order");
+        c.count = c.used = c.conditions = 0;
     }
 
     /* La sorgente senza i confronti che hanno perso una media, poi con i valori delle altre. */
@@ -199385,7 +199470,7 @@ static void ck_gq_region(CkGqCell *cell, CkGqNeeds *needs, const char *source, c
         if (all.used && !fails && whole.premise && !ck_gq_count(whole.premise, whole.premise + whole.premise_length)) ck_gq_show(&cell->inside, source, &whole, "", all.text);
     }
     for (int i = 0; term && i < count; i++) { free(term[i].exists.text); free(term[i].event.text); free(term[i].under.text); free(term[i].written); }
-    free(c.child); free(term); free(kept.text); free(plain.text); free(all.text);
+    free(c.child); free(term); free(every.text); free(kept.text); free(plain.text); free(all.text);
 }
 
 /* 432c. Aggiunge a out la risposta text con ogni r_{i} cambiata in r_{i + *names}, e a *names il
@@ -199441,6 +199526,7 @@ static CkAnswer ck_letter_regions(const char **text, const char **why, long long
     enum { ALL = CK_COMP_CHILDREN + 1 + CK_GQ_NEEDS + CK_GQ_REGIONS };
     CkEyChild *child = calloc(ALL, sizeof *child), *inside = child ? child + CK_COMP_CHILDREN : NULL, *defined = child ? inside + 1 : NULL, *region = child ? defined + CK_GQ_NEEDS : NULL;
     CkGqNeeds needs = {0};
+    char declared[128] = {0};
     long long children = 0, within = 0, wanted = 0, first = 0, regions = 0;
     int count = 0, known = 0, read = 0, total = 1;
     CkGq c;
@@ -199465,6 +199551,8 @@ static CkAnswer ck_letter_regions(const char **text, const char **why, long long
     work = (CkLaWork){(unsigned long long)ck_eval_limit, CK_ARENA_BYTES};
     int wrong = !strcmp(answer, "false"), right = !strcmp(answer, "true");
     if (!ck_gq_split(source, &c) || !ck_gq_flat(source + c.head, c.claim + c.claim_length)) { ck_unsupported("the statement is not a formula of comparisons after its quantifiers"); goto done; }
+    if (!ck_gq_real(source, source + c.head, declared)) { ck_unsupported("a letter of the statement is not a real number"); goto done; }
+    for (int i = 0; i < count; i++) if (!ck_gq_declared(&child[i], declared)) { ck_unsupported("a letter of an expectation is not declared by the statement"); goto done; }
     if (c.letter ? wrong || right : !wrong && !right) { ck_reject("the answer does not fit the statement"); goto done; }
     if (wrong || within ? regions != 1 || (within && !right) : first != 0) { ck_reject("the certificate does not speak of the regions it needs"); goto done; }
     for (int i = 0; i < read && ck_status == CK_ACCEPTED; i++) {

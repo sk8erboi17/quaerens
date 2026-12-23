@@ -151919,6 +151919,10 @@ static int test_distribution_certificates(void) {
     static const char ROOT[] = PROB("Uniform}(-b,b)", "X^{2}<\\frac{2}{3}") "@answer \\frac{\\sqrt{2}\\cdot\\sqrt{3}}{3b}" FOR "\\frac{1}{3}\\cdot\\sqrt{2}\\cdot\\sqrt{3}\\le b"
         ";\\quad 1" FOR "b\\le \\frac{1}{3}\\cdot\\sqrt{2}\\cdot\\sqrt{3}\npoint 1 b (/ 1 1)\npoint 1 b (/ 1 2)\n";
     static const char EMPTY[] = PROB("N}(3,2)", "5<X<4") "@answer 0\n";
+    static const char CENTRED[] = PROB("Uniform}(-1,1)", "X\\le m") "@answer \\frac{m+1}{2}" FOR "-1\\le m,\\ m\\le 1;\\quad 0" FOR "m\\le -1;\\quad 1" FOR "1\\le m\n"
+        "point 1 m (/ 1 2)\npoint 1 m (/ -2 1)\npoint 1 m (/ 2 1)\n";
+    static const char SQUARE[] = PROB("Uniform}(0,1)", "X^{2}\\le g") "@answer \\sqrt{g}" FOR "0\\le g,\\ \\sqrt{g}\\le 1;\\quad 1" FOR "0\\le g,\\ 1\\le \\sqrt{g};\\quad 0" FOR "g\\le 0\n"
+        "point 1 g (/ 1 4)\npoint 1 g (/ 4 1)\npoint 1 g (/ -1 1)\n";
     static const MeanCase cases[] = {
         {1, "a symmetric interval", NORMAL, NULL, NULL},
         {1, "an interval against the support", UNIFORM, NULL, NULL},
@@ -151934,6 +151938,9 @@ static int test_distribution_certificates(void) {
         {1, "a condition multiplied by a positive number", NORMAL, "0\\le k", "0\\le 3k"},
         {1, "two half-lines that cover the line", EMPTY, "5<X<4)\n@answer 0", "X<5\\lor X>4)\n@answer 1"},
         {1, "a square below a negative number", EMPTY, "5<X<4", "X^{2}<-1"},
+        {1, "a root in a condition, where it has a value", SQUARE, NULL, NULL},
+        {1, "a root written before the order that it needs", SQUARE, "0\\le g,\\ \\sqrt{g}\\le 1", "\\sqrt{g}\\le 1,\\ 0\\le g"},
+        {1, "a divisor that is never zero", CENTRED, "m\\le 1;", "m\\le 1,\\ 0\\le \\frac{1}{m^{2}+1};"},
 
         {0, "the complementary event", NORMAL, "|<k", "|>k"},
         {0, "the variance for the standard deviation", NORMAL, "k\\sqrt{v}", "k v"},
@@ -151958,6 +151965,10 @@ static int test_distribution_certificates(void) {
         {0, "a case without a point", NORMAL, ONES, ""},
         {0, "no points", NORMAL, ONES "point 3 m (/ 1 1) v (/ 1 1) k (/ -1 1)\n", ""},
         {0, "a point without a case", EMPTY, "@answer 0\n", "@answer 0\npoint 1 m (/ 1 1)\npoint 1 m (/ 1 1)\n"},
+        /* In m = 0 la probabilità è 1/2, e la condizione aggiunta non ha un valore. */
+        {0, "a condition without a value in one point", CENTRED, "m\\le 1;", "m\\le 1,\\ 0\\le m^{-2};"},
+        {1, "a root of a square in a condition", CENTRED, "m\\le 1;", "m\\le 1,\\ 0\\le \\sqrt{m^{2}};"},
+        {0, "a condition without a value on a half-line", CENTRED, "m\\le 1;", "m\\le 1,\\ 0\\le e^{\\ln m}+1;"},
 
         {0, "an end that may lie outside the support", UNIFORM, "c\\le d,\\ a\\le c,\\ d\\le b", "c\\le d,\\ d\\le b"},
         {0, "an interval that may be reversed", UNIFORM, "0" FOR "c\\le d,\\ b\\le c;\\quad ", "1" FOR "b\\le c;\\quad "},
@@ -152297,6 +152308,82 @@ static int test_letter_region_certificates(void) {
         "@request \\displaystyle \\{r \\in \\mathbb{R} \\mid \\lnot(r \\ne 0) \\land  \\lnot(0 = 1)\\}\n"
         "@written r = 0\n<\ncertificate signs\nvariable r\ndomain reals\ncondition (and (not (neq r 0)) (not (= 0 1)))\nclaim solve\nsolution (= r 0)\nfactor r\ninterval -2 false\npoint 0 true\n"
         "interval 2 false\nend\n>\n";
+    /* Sotto \operatorname{Poisson}(a) la media manca per a \le 0, e l'uguaglianza è falsa in a = -1. Sotto
+     * \operatorname{N}(a,1) c'è sempre, e l'enunciato è vero: che una media manchi non può dirlo il
+     * figlio di un'altra. */
+    static const char MISSING[] =
+        "version 2\n@source \\displaystyle \\forall a \\in \\mathbb{R}\\ (\\operatorname{Mean}_{X\\sim\\operatorname{Poisson}(a)}(X)=a)\n@answer false\nchildren 1\n"
+        "@request \\operatorname{Mean}_{X\\sim\\operatorname{Poisson}(a)}(X)\n@written a\n<\ncertificate moment-mean\nversion 1\n"
+        "source 55 5c6f70657261746f726e616d657b4d65616e7d5f7b585c73696d5c6f70657261746f726e616d657b506f6973736f6e7d2861297d285829\nanswer 1 61\nend\n>\nwithin 0\ndefined 0\n"
+        "regions 1 1\n@request \\displaystyle \\forall a \\in \\mathbb{R}\\ (\\lnot(0<a)\\implies 0 = 1)\n@written false\n<\ncertificate set-bridge\nversion 1\n"
+        "source 66 5c646973706c61797374796c65205c666f72616c6c2061205c696e205c6d61746862627b527d5c20285c6c6e6f7428303c61295c696d706c6965732030203d203129\nmethod witness\npoint -1\n"
+        "answer 5 66616c7365\nend\n>\n";
+    /* Con z complesso \operatorname{N}(z,1) non è una legge: l'uguaglianza è falsa in z = i. */
+    static const char COMPLEX[] =
+        "version 2\n@source \\displaystyle \\forall z \\in \\mathbb{C}\\ (\\operatorname{Mean}_{X\\sim\\operatorname{N}(z,1)}(X)+z=2z)\n@answer true\nchildren 1\n"
+        "@request \\operatorname{Mean}_{X\\sim\\operatorname{N}(z,1)}(X)\n@written z\n<\ncertificate moment-mean\nversion 1\n"
+        "source 51 5c6f70657261746f726e616d657b4d65616e7d5f7b585c73696d5c6f70657261746f726e616d657b4e7d287a2c31297d285829\nanswer 1 7a\nend\n>\nwithin 0\ndefined 0\nregions 0 1\n"
+        "@request \\displaystyle \\forall z \\in \\mathbb{C}\\ (\\left(z\\right)+z=2z)\n@written true\n<\ncertificate matrix-system\nversion 1\n"
+        "source 61 5c646973706c61797374796c65205c666f72616c6c207a205c696e205c6d61746862627b437d5c20285c6c656674287a5c7269676874292b7a3d327a29\nanswer 4 74727565\nroots 0\nprove\n"
+        "witness 0 0\nend\n>\n";
+    /* La i che nessuno dichiara è l'unità immaginaria: \operatorname{N}(i,1) non è una legge, e
+     * l'uguaglianza è falsa per ogni a. */
+    static const char UNIT[] =
+        "version 2\n@source \\displaystyle \\forall a \\in \\mathbb{R}\\ (\\operatorname{Mean}_{X\\sim\\operatorname{N}(i,1)}(X)+a=i+a)\n@answer true\nchildren 1\n"
+        "@request \\operatorname{Mean}_{X\\sim\\operatorname{N}(i,1)}(X)\n@written i\n<\ncertificate moment-mean\nversion 1\n"
+        "source 51 5c6f70657261746f726e616d657b4d65616e7d5f7b585c73696d5c6f70657261746f726e616d657b4e7d28692c31297d285829\nanswer 1 69\nend\n>\nwithin 0\ndefined 0\nregions 0 1\n"
+        "@request \\displaystyle \\forall a \\in \\mathbb{R}\\ (\\left(i\\right)+a=i+a)\n@written true\n<\ncertificate complex-value\nversion 1\n"
+        "source 62 5c646973706c61797374796c65205c666f72616c6c2061205c696e205c6d61746862627b527d5c20285c6c65667428695c7269676874292b613d692b6129\nanswer 4 74727565\norder 4\nend\n>\n";
+    /* La probabilità è 1/2, e 0 \le i^{2} vale per ogni i reale: ma nella regione la i è l'unità
+     * immaginaria, la condizione è falsa e qualunque tesi segue. */
+    static const char VACANT[] =
+        "version 2\n@source \\displaystyle \\forall a \\in \\mathbb{R}\\ (\\operatorname{Prob}_{X\\sim\\operatorname{N}(a,1)}(X\\le a)=7)\n@answer true\nchildren 1\n"
+        "@request \\operatorname{Prob}_{X\\sim\\operatorname{N}(a,1)}(X\\le a)\n@written \\frac{1}{2}\\quad\\text{for }0\\le i^{2}\n<\ncertificate distribution\nversion 1\n"
+        "source 56 5c6f70657261746f726e616d657b50726f627d5f7b585c73696d5c6f70657261746f726e616d657b4e7d28612c31297d28585c6c65206129\n"
+        "answer 37 5c667261637b317d7b327d5c717561645c746578747b666f72207d305c6c6520695e7b327d\npoint 2 a (/ 1 1) i (/ 1 1)\nend\n>\nwithin 0\ndefined 0\nregions 0 1\n"
+        "@request \\displaystyle \\forall a \\in \\mathbb{R}\\ (0\\le i^{2}\\implies \\left(\\frac{1}{2}\\right)=7)\n@written true\n<\ncertificate complex-value\nversion 1\n"
+        "source 87 5c646973706c61797374796c65205c666f72616c6c2061205c696e205c6d61746862627b527d5c2028305c6c6520695e7b327d5c696d706c696573205c6c656674285c667261637b317d7b327d5c7269676874293d3729\n"
+        "answer 4 74727565\norder 4\nvoid\nend\n>\n";
+    /* a^{-1} non ha valore in 0; a^{-0} vale 1 per ogni a, e la stessa negazione è falsa in a = 0. */
+#define AT_ZERO \
+        "@request \\displaystyle \\forall a \\in \\mathbb{R}\\ (\\lnot(a \\ne 0) \\land a=0\\implies \\lnot(0 = 1))\n@written true\n<\ncertificate set-bridge\nversion 1\n" \
+        "source 87 5c646973706c61797374796c65205c666f72616c6c2061205c696e205c6d61746862627b527d5c20285c6c6e6f742861205c6e65203029205c6c616e6420613d305c696d706c696573205c6c6e6f742830203d20312929\n" \
+        "method cover\n" \
+        "request 95 5c7b61205c696e205c6d61746862627b527d205c6d6964205c6c656674285c6c6e6f742861205c6e65203029205c6c616e6420613d305c726967687429205c6c616e64205c6c656674285c6c6e6f742830203d2031295c7269676874295c7d\n" \
+        "written 5 61203d2030\nchild-bytes 192\ncertificate signs\nvariable a\ndomain reals\ncondition (and (and (not (neq a 0)) (= a 0)) (not (= 0 1)))\nclaim solve\n" \
+        "solution (= a 0)\nfactor a\ninterval -2 false\npoint 0 true\ninterval 2 false\nend\n" \
+        "request 63 5c7b61205c696e205c6d61746862627b527d205c6d6964205c6c656674285c6c6e6f742861205c6e65203029205c6c616e6420613d305c7269676874295c7d\nwritten 5 61203d2030\n" \
+        "child-bytes 172\ncertificate signs\nvariable a\ndomain reals\ncondition (and (not (neq a 0)) (= a 0))\nclaim solve\nsolution (= a 0)\nfactor a\ninterval -2 false\n" \
+        "point 0 true\ninterval 2 false\nend\nanswer 4 74727565\nend\n>\n"
+    static const char INVERSE[] =
+        "version 2\n@source \\displaystyle \\forall a \\in \\mathbb{R}\\ (a=0\\implies\\lnot(\\operatorname{Mean}_{X\\sim\\operatorname{N}(0,1)}(X+a^{-1})=1))\n@answer true\n"
+        "children 1\n@request \\operatorname{Mean}_{X\\sim\\operatorname{N}(0,1)}(X+a^{-1})\n@written \\frac{1}{a}\n<\ncertificate moment-mean\nversion 1\n"
+        "source 58 5c6f70657261746f726e616d657b4d65616e7d5f7b585c73696d5c6f70657261746f726e616d657b4e7d28302c31297d28582b615e7b2d317d29\nanswer 11 5c667261637b317d7b617d\nend\n>\n"
+        "within 0\ndefined 0\nregions 0 2\n@request \\displaystyle \\forall a \\in \\mathbb{R}\\ (a \\ne 0 \\land a=0\\implies \\lnot(\\left(\\frac{1}{a}\\right)=1))\n"
+        "@written true\n<\ncertificate set-bridge\nversion 1\n"
+        "source 101 5c646973706c61797374796c65205c666f72616c6c2061205c696e205c6d61746862627b527d5c202861205c6e652030205c6c616e6420613d305c696d706c696573205c6c6e6f74285c6c656674285c667261637b317d7b617d5c7269676874293d312929\n"
+        "method cover\n"
+        "request 109 5c7b61205c696e205c6d61746862627b527d205c6d6964205c6c6566742861205c6e652030205c6c616e6420613d305c726967687429205c6c616e64205c6c656674285c6c6e6f74285c6c656674285c667261637b317d7b617d5c7269676874293d31295c7269676874295c7d\n"
+        "written 25 5c6e6578697374732061205c696e205c6d61746862627b527d\nchild-bytes 243\ncertificate signs\nvariable a\ndomain reals\n"
+        "condition (and (and (neq a 0) (= a 0)) (not (= (/ 1 a) 1)))\nclaim solve\nsolution none\nfactor a\nfactor (+ a -1)\ninterval -2 false\npoint 0 false\n"
+        "interval (/ 1 2) false\npoint 1 false\ninterval 3 false\nend\n"
+        "request 56 5c7b61205c696e205c6d61746862627b527d205c6d6964205c6c6566742861205c6e652030205c6c616e6420613d305c7269676874295c7d\n"
+        "written 25 5c6e6578697374732061205c696e205c6d61746862627b527d\nchild-bytes 164\ncertificate signs\nvariable a\ndomain reals\ncondition (and (neq a 0) (= a 0))\n"
+        "claim solve\nsolution none\nfactor a\ninterval -2 false\npoint 0 false\ninterval 2 false\nend\nanswer 4 74727565\nend\n>\n" AT_ZERO;
+    static const char ZEROTH[] =
+        "version 2\n@source \\displaystyle \\forall a \\in \\mathbb{R}\\ (a=0\\implies\\lnot(\\operatorname{Mean}_{X\\sim\\operatorname{N}(0,1)}(X+a^{-0})=1))\n@answer true\n"
+        "children 1\n@request \\operatorname{Mean}_{X\\sim\\operatorname{N}(0,1)}(X+a^{-0})\n@written 1\n<\ncertificate moment-mean\nversion 1\n"
+        "source 58 5c6f70657261746f726e616d657b4d65616e7d5f7b585c73696d5c6f70657261746f726e616d657b4e7d28302c31297d28582b615e7b2d307d29\nanswer 1 31\nend\n>\nwithin 0\ndefined 0\n"
+        "regions 0 2\n@request \\displaystyle \\forall a \\in \\mathbb{R}\\ (a \\ne 0 \\land a=0\\implies \\lnot(\\left(1\\right)=1))\n@written true\n<\ncertificate set-bridge\n"
+        "version 1\n"
+        "source 91 5c646973706c61797374796c65205c666f72616c6c2061205c696e205c6d61746862627b527d5c202861205c6e652030205c6c616e6420613d305c696d706c696573205c6c6e6f74285c6c65667428315c7269676874293d312929\n"
+        "method cover\n"
+        "request 99 5c7b61205c696e205c6d61746862627b527d205c6d6964205c6c6566742861205c6e652030205c6c616e6420613d305c726967687429205c6c616e64205c6c656674285c6c6e6f74285c6c65667428315c7269676874293d31295c7269676874295c7d\n"
+        "written 25 5c6e6578697374732061205c696e205c6d61746862627b527d\nchild-bytes 184\ncertificate signs\nvariable a\ndomain reals\n"
+        "condition (and (and (neq a 0) (= a 0)) (not (= 1 1)))\nclaim solve\nsolution none\nfactor a\ninterval -2 false\npoint 0 false\ninterval 2 false\nend\n"
+        "request 56 5c7b61205c696e205c6d61746862627b527d205c6d6964205c6c6566742861205c6e652030205c6c616e6420613d305c7269676874295c7d\n"
+        "written 25 5c6e6578697374732061205c696e205c6d61746862627b527d\nchild-bytes 164\ncertificate signs\nvariable a\ndomain reals\ncondition (and (neq a 0) (= a 0))\n"
+        "claim solve\nsolution none\nfactor a\ninterval -2 false\npoint 0 false\ninterval 2 false\nend\nanswer 4 74727565\nend\n>\n" AT_ZERO;
     static const MeanCase regions[] = {
         {1, "a quantile", QUANTILE, NULL, NULL},
         {1, "one region that holds the hypotheses", RATE, NULL, NULL},
@@ -152309,6 +152396,8 @@ static int test_letter_region_certificates(void) {
         {1, "a condition that begins with a fraction", FRACTION, NULL, NULL},
         {1, "a comparison without a value denied", NOLAW, NULL, NULL},
         {1, "a quotient without a value in one point", REMOVED, NULL, NULL},
+        {1, "a law that does not exist for some letters", MISSING, NULL, NULL},
+        {1, "a power without a value in one point", INVERSE, NULL, NULL},
         {1, "the same solutions written in another way", QUANTILE, "@answer m = 2", "@answer 2\\le m \\land m\\le 2"},
 
         {0, "another solution", QUANTILE, "@answer m = 2", "@answer m = 3"},
@@ -152361,6 +152450,11 @@ static int test_letter_region_certificates(void) {
         {0, "a divisor that nobody shows to be different from zero", POWER, "defined 1\n" DIVISOR, "defined 0\n"},
         {0, "a quotient that keeps its value in every point", REMOVED, "\\mid r \\ne 0 \\land", "\\mid"},
         {0, "the point without a value left out of the solutions", REMOVED, "@answer r = 0", "@answer \\nexists r \\in \\mathbb{R}"},
+        {0, "an expectation without a value that is not in the source", MISSING, "\\operatorname{Poisson}(a)}(X)=a", "\\operatorname{N}(a,1)}(X)=a"},
+        {0, "a complex parameter of a law", COMPLEX, NULL, NULL},
+        {0, "a parameter that no quantifier declares", UNIT, NULL, NULL},
+        {0, "a case with a condition on a letter that no quantifier declares", VACANT, NULL, NULL},
+        {0, "the power of exponent zero without a value", ZEROTH, NULL, NULL},
     };
 
     /* e^{-(s+t)/2} non è una somma: basta t = 0. */
@@ -152393,6 +152487,7 @@ static int test_letter_region_certificates(void) {
 #undef DIVISOR
 #undef LAWFUL
 #undef ELSEWHERE
+#undef AT_ZERO
 
 /* -----------------------------------------------------------------------------
  * 25.85t test_normal_quantile_certificates
