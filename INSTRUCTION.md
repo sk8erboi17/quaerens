@@ -11862,9 +11862,14 @@ U(x, y) = x^{3} + xy + y^{2} \implies \nabla U = (3x^{2} + y, x + 2y)   % a pote
 - **The integrand.** A function with `\, dx \, dy`, `\, ds` (along a
   curve) or `\, dS` (over a surface); a field written as a tuple with
   `\cdot dP` (the work along a curve) or `\cdot n \, dS` (the flux through
-  a surface). Only the value may follow the differential: a factor after
-  it, or a second group `\, dx \, dy`, is refused (section 5.5). A
-  parameter of the exercise goes under `\forall`:
+  a surface). Any other pair of domain and element, such as `dS` along a
+  curve, is refused. The integrand and the value are written in the
+  coordinates: the letter `t` of an arc, or `u` and `v` of a surface, is
+  bound in its set, and outside it is refused. The components and the ends of
+  an arc are real, so the imaginary unit has no place in them. Only the value
+  may follow the differential: a factor after it, or a second group
+  `\, dx \, dy`, is refused (section 5.5). A parameter of the exercise goes
+  under `\forall`:
   `\forall a \in \mathbb{R}^{+}\ (\int_{\ldots} \ldots = \ldots)`.
 - **What the engine decides** (chapters 76 and 110). A set written as a
   normal domain, every letter between a lower and an upper bound that

@@ -27888,9 +27888,11 @@ static int uses_function_series(const char *text) {
  * o le componenti del campo, il valore) e li controlla con il lettore delle
  * espressioni (parse_expression()): un pezzo che non si legge rende
  * l'enunciato UNSUPPORTED con il motivo, e così ciò che resta tra un pezzo e
- * il successivo, se non è uno spazio (piece_ends()). Le condizioni restano
- * testo, e le legge il capitolo 76 con il lettore delle condizioni. Nessuna
- * regola di dimostrazione è qui.
+ * il successivo, se non è uno spazio (piece_ends()). Rifiuta anche i pezzi che
+ * si leggono ma non stanno insieme: un elemento che non è del dominio (dS su
+ * una curva), un parametro usato fuori dal suo insieme, una coordinata
+ * immaginaria. Le condizioni restano testo, e le legge il capitolo 76 con il
+ * lettore delle condizioni. Nessuna regola di dimostrazione è qui.
  */
 
 #define REGION_PIECES 6      /* archi di una curva, al più */
@@ -28011,6 +28013,14 @@ static int region_expression(const char *text) {
     return fine;
 }
 
+/* Ritorna 1 se la lettera name compare nell'espressione text. */
+static int region_uses(const char *text, int name) {
+    const char *before = syntax_error;
+    int uses = node_uses_letter(parse_expression(text), name);
+    syntax_error = before;
+    return uses;
+}
+
 /* Legge una tupla "(e_1, e_2[, e_3])" a partire da p, dividendo alle
  * virgole di primo livello; mette le componenti in out[] e ritorna il
  * carattere dopo la parentesi chiusa, con *count le componenti; NULL se non
@@ -28041,13 +28051,14 @@ static const char *region_tuple(const char *p, char out[3][REGION_TEXT], int *co
     return *count >= 2 ? end : NULL;
 }
 
-/* Come region_tuple(), per una tupla di lettere "(x, y[, z])", che vanno in
- * letter[]. */
+/* Come region_tuple(), per una tupla di lettere "(x, y[, z])", tutte diverse,
+ * che vanno in letter[]. */
 static const char *region_letters(const char *p, int *letter, int *count) {
     char part[3][REGION_TEXT];
     const char *end = region_tuple(p, part, count);
     for (int i = 0; end && i < *count; i++) {
         if (!isalpha((unsigned char)part[i][0]) || part[i][1]) return NULL;
+        for (int j = 0; j < i; j++) if (letter[j] == part[i][0]) return NULL;
         letter[i] = part[i][0];
     }
     return end;
@@ -28107,7 +28118,7 @@ static const char *region_domain(const char *from, const char *to, RegionIntegra
         if (!mid || mid > close) return "a set of the domain has no \\mid";
         int letter[3], n;
         const char *at = region_letters(p + 2, letter, &n);
-        if (!at) return "a set or a curve of the domain begins with its letters, (x, y) or (x, y, z)";
+        if (!at) return "a set or a curve of the domain begins with its letters, (x, y) or (x, y, z), all different";
         if (piece == 0 && region_take(&at, "\\in")) {
             /* Un insieme: (x, y) \in \mathbb{R}^{2} \mid condizioni. */
             if (!region_whole(&at, n) || !piece_ends(at, mid)) return "the letters of a set range over \\mathbb{R}^{2}, or \\mathbb{R}^{3} if they are three: the conditions follow \\mid";
@@ -28124,7 +28135,10 @@ static const char *region_domain(const char *from, const char *to, RegionIntegra
         RegionPiece *rp = &r->piece[piece];
         at = region_tuple(at, rp->component, &count);
         if (!at || count != n || !piece_ends(at, mid)) return "the parametrization is a tuple with as many components as the coordinates";
-        for (int i = 0; i < n; i++) if (!region_expression(rp->component[i])) return "a component of the parametrization cannot be read";
+        for (int i = 0; i < n; i++) {
+            if (!region_expression(rp->component[i])) return "a component of the parametrization cannot be read";
+            if (region_uses(rp->component[i], 'i')) return "the coordinates of a point are real: the imaginary unit is not one of them";
+        }
         if (piece == 0) {
             r->coords = n;
             for (int i = 0; i < n; i++) r->coord[i] = letter[i];
@@ -28148,6 +28162,7 @@ static const char *region_domain(const char *from, const char *to, RegionIntegra
             if (!region_copy(at, comma, rp->low, sizeof rp->low) || !region_copy(comma + 1, shut, rp->high, sizeof rp->high) ||
                 !region_expression(rp->low) || !region_expression(rp->high))
                 return "the ends of the interval of an arc cannot be read";
+            if (region_uses(rp->low, 'i') || region_uses(rp->high, 'i')) return "the ends of the interval of an arc are real numbers";
             r->pieces = piece + 1;
             p = close + 2;
             if (piece_ends(p, NULL)) return NULL;
@@ -28155,6 +28170,7 @@ static const char *region_domain(const char *from, const char *to, RegionIntegra
             continue;
         }
         if (piece > 0) return "only curves have several pieces";
+        if (n != 3) return "a parametrized surface lies in space, and has three coordinates";
         int parameter[3];
         at = region_letters(at, parameter, &count);
         if (!at || count != 2 || !region_take(&at, "\\in")) return "the parameters of a surface are written (u, v) \\in K";
@@ -28246,9 +28262,11 @@ static const char *region_read(const char *formula, RegionIntegral *r) {
     char *tail = region_trim(body);
     if (region_ends(body, &tail, "dP")) {
         if (!region_ends(body, &tail, "\\cdot")) return "the element dP follows a field and \\cdot";
+        if (r->kind != ON_CURVE && r->kind != ON_BOUNDARY) return "dP is the element of a curve: the work of a field is along a curve or a boundary";
         r->integrand = OF_WORK;
     } else if (region_ends(body, &tail, "dS")) {
         /* \cdot n davanti è il flusso; altrimenti una funzione. */
+        if (r->kind == ON_CURVE) return "dS is the element of area of a surface, and a curve has none: its elements are ds and dP";
         r->integrand = OF_FUNCTION;
         if (tail - body >= 7 && strncmp(tail - 7, "\\cdot n", 7) == 0) {
             tail[-7] = 0;
@@ -28311,6 +28329,15 @@ static const char *region_read(const char *formula, RegionIntegral *r) {
         if (!rest || r->fields != r->coords || !piece_ends(rest, NULL)) return "the field is a tuple with as many components as the coordinates";
         for (int i = 0; i < r->fields; i++) if (!region_expression(r->field[i])) return "a component of the field cannot be read";
         if (r->integrand == OF_FLUX && r->coords != 3) return "a flux is through a surface in space";
+    }
+    /* Un parametro vive nel suo insieme. Fuori, la stessa lettera sarebbe un numero
+     * qualunque, e la sostituzione delle coordinate la prenderebbe per il
+     * parametro. Se ha il nome di una coordinata, fuori è la coordinata. */
+    for (int i = 0; i < r->params; i++) {
+        int uses = r->value[0] && region_uses(r->value, r->param[i]);
+        for (int j = 0; j < r->fields; j++) uses |= region_uses(r->field[j], r->param[i]);
+        for (int j = 0; j < r->coords; j++) if (r->param[i] == r->coord[j]) uses = 0;
+        if (uses) return "the parameter of a curve or a surface is bound in its set: the function, the field and the value are written in the coordinates";
     }
     /* Un altro differenziale nel mezzo chiudeva l'integrale prima (9j). */
     for (int i = 0; i < r->fields; i++) if (integrand_ended(r->field[i])) return integral_ended;

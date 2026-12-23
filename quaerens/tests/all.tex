@@ -62079,6 +62079,47 @@ Between the letters of a set and $\in$, after $\mathbb{R}^{2}$, after the tuple 
 \end{enumerate}
 
 
+% FILE: region_elements
+\subsection{Integrals whose element, letters or points do not belong to their domain (29)}
+Each integral with a meaning stands beside one or more that have none: an element of area along a curve, the work of a field over a surface, a surface with two coordinates, the letter of a parametrization outside its set, the same letter for two coordinates, a point with an imaginary coordinate.
+
+\paragraph{Purpose.} The reader of chapter 75 used to take the domain and the element each by itself. The integral of $x \, dS$ along a segment was proved, as if it were $x \, ds$; the letter $t$ of a curve was read in the integrand as the parameter; a parametrized surface with two coordinates stopped the program.
+
+\paragraph{Expected result.} The integrals with a meaning are proved, the others are refused by the reader.
+
+\begin{enumerate}
+\item $\displaystyle \int_{\{(x, y) = (t, 0) \mid t \in [0, 1]\}} x \, ds = \frac{1}{2}$
+\item $\displaystyle \int_{\{(x, y) = (t, 0) \mid t \in [0, 1]\}} x \, dS = \frac{1}{2}$
+\item $\displaystyle \int_{\{(x, y, z) = (t, 0, 0) \mid t \in [0, 1]\}} (x, y, z) \cdot dP = \frac{1}{2}$
+\item $\displaystyle \int_{\{(x, y, z) = (t, 0, 0) \mid t \in [0, 1]\}} x \, dS = \frac{1}{2}$
+\item $\displaystyle \int_{\{(x, y, z) = (t, 0, 0) \mid t \in [0, 1]\}} (x, y, z) \cdot n \, dS = 0$
+\item $\displaystyle \int_{\{(x, y, z) \in \mathbb{R}^{3} \mid z = 0 \land 0 < x < 1 \land 0 < y < 1\}} x \, dS = \frac{1}{2}$
+\item $\displaystyle \int_{\{(x, y, z) \in \mathbb{R}^{3} \mid z = 0 \land 0 < x < 1 \land 0 < y < 1\}} (x, y, z) \cdot dP = \frac{1}{2}$
+\item $\displaystyle \int_{\{(x, y, z) = (u, v, 1) \mid (u, v) \in \{(u, v) \in \mathbb{R}^{2} \mid 0 \le u \le 1 \land 0 \le v \le 1\}\}} (x, y, z) \cdot n \, dS = 1$
+\item $\displaystyle \int_{\{(x, y, z) = (u, v, 1) \mid (u, v) \in \{(u, v) \in \mathbb{R}^{2} \mid 0 \le u \le 1 \land 0 \le v \le 1\}\}} (x, y, z) \cdot dP = 1$
+\item $\displaystyle \int_{\{(x, y) \in \mathbb{R}^{2} \mid 0 < x < 1 \land 0 < y < 1\}} 1 \, dx \, dy = 1$
+\item $\displaystyle \int_{\{(x, y) = (u, v) \mid (u, v) \in \{(u, v) \in \mathbb{R}^{2} \mid 0 \le u \le 1 \land 0 \le v \le 1\}\}} 1 \, dS = 1$
+\item $\displaystyle \int_{\{(x, y) = (u, v) \mid (u, v) \in \{(u, v) \in \mathbb{R}^{2} \mid 0 \le u \le 1 \land 0 \le v \le 1\}\}} (x, y) \cdot dP = 0$
+\item $\displaystyle \int_{\{(x, y) = (t, t^{2}) \mid t \in [0, 1]\}} (x, 0) \cdot dP = \frac{1}{2}$
+\item $\displaystyle \int_{\{(x, y) = (t, t^{2}) \mid t \in [0, 1]\}} (t, 0) \cdot dP = \frac{1}{2}$
+\item $\displaystyle \int_{\{(x, y) = (y, y^{2}) \mid y \in [0, 1]\}} (x, 0) \cdot dP = \frac{1}{2}$
+\item $\displaystyle \forall a \in \mathbb{R}\ (\int_{\{(x, y) = (t, a) \mid t \in [0, 1]\}} (x + y, 0) \cdot dP = \frac{1}{2} + a)$
+\item $\displaystyle \forall a \in \mathbb{R}\ (\int_{\{(x, y) = (t, a) \mid t \in [0, 1]\}} (t + y, 0) \cdot dP = \frac{1}{2} + a)$
+\item $\displaystyle \int_{\{(x, y, z) = (u, v, 1) \mid (u, v) \in \{(u, v) \in \mathbb{R}^{2} \mid 0 \le u \le 1 \land 0 \le v \le 1\}\}} x \, dS = \frac{1}{2}$
+\item $\displaystyle \int_{\{(x, y, z) = (u, v, 1) \mid (u, v) \in \{(u, v) \in \mathbb{R}^{2} \mid 0 \le u \le 1 \land 0 \le v \le 1\}\}} u \, dS = \frac{1}{2}$
+\item $\displaystyle \int_{\{(x, y) = (t, 0) \mid t \in [0, 1]\}} x \, ds = \frac{t}{2 t}$
+\item $\displaystyle \int_{\{(x, y) = (t, 2 t) \mid t \in [0, 1]\}} (1, 1) \cdot dP = 3$
+\item $\displaystyle \int_{\{(x, x) = (t, 2 t) \mid t \in [0, 1]\}} (1, 1) \cdot dP = 3$
+\item $\displaystyle \int_{\{(x, x) \in \mathbb{R}^{2} \mid 0 < x < 1\}} 1 \, dx \, dx = 1$
+\item $\displaystyle \int_{\{(x, y) = (t, 1) \mid t \in [0, 1]\}} y^{2} \, ds = 1$
+\item $\displaystyle \int_{\{(x, y) = (t, i) \mid t \in [0, 1]\}} y^{2} \, ds = -1$
+\item $\displaystyle \int_{\{(x, y) = (t, t) \mid t \in [0, 1]\}} 1 \, ds = \sqrt{2}$
+\item $\displaystyle \int_{\{(x, y) = (t, i t) \mid t \in [0, 1]\}} 1 \, ds = 0$
+\item $\displaystyle \int_{\{(x, y) = (t, 0) \mid t \in [-1, 0]\}} x^{2} \, ds = \frac{1}{3}$
+\item $\displaystyle \int_{\{(x, y) = (t, 0) \mid t \in [i^{2}, 0]\}} x^{2} \, ds = \frac{1}{3}$
+\end{enumerate}
+
+
 % FILE: certified_parameter_integrals
 \subsection{Integrals with parameters under a universal quantifier, each with a certificate for the whole reduction (14)}
 Every statement below is true for every admitted value of its parameters: arcs of circles and of ellipses with parametric semi-axes, a parabola with a real coefficient, an ellipse, a triangle, a cone and a cube scaled by a positive parameter, Green's formula on a disk of radius $r$, a surface with a real coefficient, and three statements where a hypothesis on the parameters makes the integrand defined.
