@@ -364,6 +364,13 @@ in the verdict (`bound letters renamed: x = y`). It refuses this form too when
 the certificate quotes the statement, because it would quote the new name, and
 always with `--at`. Quantifiers in separate parentheses can share a letter.
 
+A sum, a product, a limit or an integral may take a letter that is already
+declared. The letter of its term is then its own, while its ends speak of the outer
+one: `\forall k \in \mathbb{N}\ (\sum_{k=1}^{k} k = \frac{k(k+1)}{2})` says that
+`1 + \cdots + k` is `\frac{k(k+1)}{2}`, and is proved. Where a method does not
+separate the two letters the answer is `UNSUPPORTED`; another name for the bound
+letter is always clearer.
+
 Beside a sequence `x \in \mathbb{R}^{\mathbb{N}}` or a map `x \colon I \to A`, the
 name `x_{1}` is already the name of a value of `x`: declaring it with a quantifier
 is refused in the same way, before or after `x`. When `x` is a number, `x_{0}` is
@@ -439,7 +446,9 @@ The reader accepts:
   LaTeX, and the exponent is 12; `2*x` is a product there. A LaTeX command typed
   there keeps its rule, and `\frac12x` is half of `x`;
 - factorials `n!`, binomials `\binom{n}{k}`, Fibonacci numbers `F_{n}` and
-  harmonic numbers `H_{n}`;
+  harmonic numbers `H_{n}`. A `!` takes the factor printed right before it, with
+  its power, and an exponent after it raises the factorial: `2^{3}!` is
+  `(2^{3})!` and `3!^{2}` is `(3!)^{2}`;
 - the greatest common divisor `\gcd(a, b)` and the least common multiple
   `\operatorname{lcm}(a, b)`, always with two arguments in parentheses
   (`\lcm` is not a LaTeX command);
@@ -469,7 +478,9 @@ The reader accepts:
   letters and the `\pi` that follow it: `\ln x^{2}` is `\ln(x^{2})`, `\sin 2x`
   is `\sin(2x)`, `\sin 1\pi` is `\sin(1\pi) = 0`. To multiply afterwards write
   `\pi\sin 1`, `\sin(1)\pi` or `\sin 1 \cdot \pi`, as the answers do. An
-  exponent after the name raises the value: `\sin^{2} x` is `(\sin x)^{2}`;
+  exponent after the name, or after the parentheses of the argument, raises the
+  value: `\sin^{2} x` and `\sin(x)^{2}` are `(\sin x)^{2}`, and `\cos^{2} \pi` is 1.
+  For the sine of a square write `\sin(x^{2})`;
 - an angle in degrees, only after a number: `30^{\circ}`, `22.5^{\circ}` and
   `30^\circ` are the exact constants `\frac{\pi}{6}`, `\frac{\pi}{8}` and
   `\frac{\pi}{6}`. `x^{\circ}` is refused: write `\frac{\pi x}{180}`;
