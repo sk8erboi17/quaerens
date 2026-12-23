@@ -284992,7 +284992,7 @@ static int test_flow_rk(void) {
         const char *s = v.reason ? v.reason : "";
         int ok = !v.certificate && (v.outcome == NOT_PROVED || v.outcome == UNSUPPORTED);
         if (total < 8 || (total >= 15 && total <= 18) || total == 24 || total == 25 || total == 29 ||
-            total == 30 || (total >= 32 && total <= 34) || total == 36 || (total >= 40 && total <= 44) || (total >= 46 && total <= 48)) {
+            total == 30 || (total >= 32 && total <= 34) || total == 36 || (total >= 40 && total <= 44) || (total >= 46 && total <= 52)) {
             ok &= v.outcome == NOT_PROVED && strstr(s, "uncertified Dormand-Prince") &&
                   strstr(s, "maximum scaled local estimate") && strstr(s, "no global bound");
             /* Anche un certificato falso, con domanda correttamente
@@ -285050,7 +285050,10 @@ static int test_flow_rk(void) {
         /* La prima soluzione vale (1+50t)^(-2)-1. Nella seconda la
          * media su un numero intero di periodi è esattamente 1/2. */
         case 47: ok &= rk_test_value(s, "x = ", -999615532488LL, 100000); break;
-        case 48: ok &= rk_test_value(s, "x = ", 500000000000LL, 100000000); break;
+        case 48: case 49: ok &= rk_test_value(s, "x = ", 500000000000LL, 100000000); break;
+        case 50: ok &= strstr(s, "(event detected)") && rk_test_value(s, "t = ", 333333333333LL, 2); break;
+        case 51: ok &= strstr(s, "(event detected)") && rk_test_value(s, "t = ", 330000000000LL, 2); break;
+        case 52: ok &= strstr(s, "t = 1 s (no event detected)") != NULL; break;
         default: ok = 0;
         }
         if (ok) correct++;
@@ -285063,7 +285066,7 @@ static int test_flow_rk(void) {
     if (out) fclose(out);
     if (cert) fclose(cert);
     free(data);
-    return !check_result(total == 48 && correct == total && empty,
+    return !check_result(total == 52 && correct == total && empty,
                          "adaptive physical flows: convergence, estimates, events, singularities and no certificates");
 }
 
