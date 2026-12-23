@@ -397498,8 +397498,8 @@ static int gq_scan(const GqScan *g, const char *s, const char *end);
 
 /* Legge la potenza che comincia in *s con ^ e aggiunge le sue condizioni, con [base, stop) la base,
  * o NULL se la base può essere una qualunque (un valore assoluto, il valore di una funzione). Con un
- * esponente naturale non ce ne sono; con uno intero negativo la base non è zero; con gli altri
- * basta che sia positiva. Porta *s dopo l'esponente. Ritorna 0 se non sa dirle. */
+ * esponente naturale, anche scritto -0, non ce ne sono; con uno intero negativo la base non è zero;
+ * con gli altri basta che sia positiva. Porta *s dopo l'esponente. Ritorna 0 se non sa dirle. */
 static int gq_power(const GqScan *g, const char *base, const char *stop, const char **s, const char *end) {
     const char *from = skip_layout(*s + 1), *to = from + 1;
     GqFactor group;
@@ -397510,6 +397510,7 @@ static int gq_power(const GqScan *g, const char *base, const char *stop, const c
         to = group.to[0];
         *s = group.end;
     } else if (!isalnum((unsigned char)*from)) return 0;
+    if (*from == '-' && to > from + 1 && strspn(from + 1, "0") >= (size_t)(to - from - 1)) return 1;
     int minus = *from == '-', whole = to > from + minus && strspn(from + minus, "0123456789") >= (size_t)(to - from - minus);
     if (whole && !minus) return 1;
     if (!base) return 0;

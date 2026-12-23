@@ -43731,7 +43731,7 @@ static int test_letter_regions(void) {
  * dall'enunciato, e \forall p\ (p < 0 \implies \operatorname{Mean}(X) = 7) sotto la legge di
  * Poisson di parametro p usciva dimostrato. */
 static int test_expectations_without_value(void) {
-    static const char outcomes[] = "SSSSSSSSSSPPPPPPPPPPPPPPFFFFFFFFFFFFFFFFFFFNNNNNNU";
+    static const char outcomes[] = "SSSSSSSSSSPPPPPPPPPPPPPPPFFFFFFFFFFFFFFFFFFFFNNNNNNU";
     static const char *const parts[sizeof outcomes] = {
         "r < -5 \\lor r > 0", "r \\le 0", "r > 0", "r = 2", "r \\le 0 \\lor r = 2", "0 < r < 2 \\lor r > 2", "r < 2 \\lor r > 2", "m \\le 1", "r < 0 \\lor r > 0", "r = 0"
     };
