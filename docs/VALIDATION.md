@@ -1,5 +1,70 @@
 # Validation evidence
 
+## 23 December 2026, second revision: undecided statements asked again, physical systems with tolerances and events
+
+The optimized C11 suite passed **1,965 of 1,965 groups** in 23 minutes and 52 seconds with seven workers, on a machine that was running other work. The engine, standalone checker and test runner compiled with `-std=c11 -O2 -Wall -Wextra -Werror`. The tested source revision is `cf61de0`; it has 23 groups more than `eb4c460`, tested earlier the same day. Its engine and checker are those of `e7b2ea8`, on which the checks below were run: between the two only a test changed.
+
+| Area | Groups |
+| --- | ---: |
+| Math | 963 |
+| CS and hardware | 170 |
+| Physics | 77 |
+| Checker | 658 |
+| Shared engine, core, explanations, output and plots | 97 |
+| **Total** | **1,965** |
+
+At `-O0` one checker group, `checker/test_matrices`, ends with a signal: its expression nested up to the limit of the checker needs more than 8 MB of stack without optimization. The previous revisions do the same.
+
+### What changed
+
+- **Asking again.** A statement that no method decides is asked again in forms that say the same: a hypothesis moved into the domain of its letter, an interval in place of inequalities, the sides exchanged. The certificate `statement` version 2 ties the new form to the text as written.
+- **Expectations.** Every expectation of a statement must have a value, and the domain of its law counts for each value of the letters. A hypothesis gives only what the existence of its terms implies. Powers with a letter or an expectation in the exponent follow section 4.4 of `INSTRUCTION.md`.
+- **Names.** `x_{1}` is read in quantified formulas, and `x_{01}` is another name. A declared letter has only the meaning that the statement gives it: `F_{3}` is not a Fibonacci number where `F` is a number. An undeclared `i` is the imaginary unit in the methods for real numbers too. Beside complex numbers a root or a logarithm is not read as a real one.
+- **Writings with two readings.** `P \iff Q \iff R` without parentheses, braces that only group and a letter outside the parentheses of its quantifier are refused.
+- **Deep statements.** Each statement has its own count of the stack, and more than 350 nested brackets are `NOT PROVED`. The three statements that ended `eb4c460` with a signal no longer do.
+- **Long statements.** The names of a statement are looked up in a table. The check of repeated names compared them in pairs, and the test group with the longest statements took from 32 minutes to more than an hour; it now takes about a minute. The first complete run also showed that one test of that group had no effect in an optimized build, where the compiler removed the stack that the test meant to occupy; it now measures the stack in use.
+- **Physics.** Systems with signs, instants, steady values, tolerances and switching events, and a document for each one. The suite holds 479 systems: 331 solved, 113 not proved, 35 unsupported. The checker alone accepts every certificate written for them, and gives the expected answer to 529 certificates written by hand, of which it must accept 102, reject 363 and leave 64 as impossible to check.
+- **Checker.** It refuses certificates of false statements that it accepted, among them a law for a letter that nothing declares, `x_{01}` taken for `x_{1}`, a fixed point without a name and an expectation without a value. The program had written some of them.
+
+### Checks outside the suite
+
+The expected answers were written by hand or computed by a separate program. The first five sets were run on `5dc35d3` and again on the tested revision, with the same answers.
+
+| Set | Result | On `eb4c460` |
+| --- | --- | --- |
+| 325 problems with a known answer, 104 of them never shown to the authors of the engine | no answer contradicted | the same |
+| 101 statements that some revision decided wrongly | 23 still wrong, none new | 66 wrong |
+| 440 statements on expectations, 220 of them false | no false one proved | 140 false ones proved |
+| 119 statements at the edge of the domain of a law, 53 of them false | no false one proved, 49 of the 66 true ones proved | 32 false ones proved, each with an accepted certificate; 45 true ones proved |
+| 204 forged certificates on the region of the letters | none accepted | not run |
+| 20 physical systems with tolerances or events, not shown to the authors of that part | 14 certified answers, 6 refusals with a reason checked by hand | not run |
+| 39,559 rewritings of statements in the notation of the manual | 39,494 answered, 2 wrong, both `\frac{d}{dd}` under a declared `d` | the same 2 |
+
+The physical systems were run on `9488aff`, the branch merged here. The last row was measured on `deb06de`, before the last repair of the expectations with letters. On the 325 problems the engine spends about a third more units of work than `eb4c460`, because it asks undecided statements again.
+
+Two true statements that `eb4c460` proved are no longer decided. `\forall n \in \mathbb{N}\ (\operatorname{Mean}_{X\sim\operatorname{Bin}(3,\frac{1}{n + 1})}(X) = \frac{3}{n + 1})` needs `0 < \frac{1}{n+1} < 1` for every integer `n`, and `\forall m \in \mathbb{R}^{+}\ (\operatorname{Mean}_{X\sim\operatorname{Poisson}(m)}(X) = m \lor \operatorname{Mean}_{X\sim\operatorname{Bin}(2,m)}(X) = 2m)` needs two regions of `m`.
+
+### Known wrong verdicts
+
+These are open. Every example was run on `e7b2ea8` and on `eb4c460`, which gives the same answer. Do not rely on a `PROVED` or `FALSE` of these forms.
+
+| Form | Example |
+| --- | --- |
+| A power whose exponent has a letter that cancels, where the base may be negative | `\forall x \in \mathbb{R}\ (x^{\sin^{2} x + \cos^{2} x} = x)` is `PROVED` |
+| The same with an expectation in the exponent | `\forall a \in \mathbb{R}\ \forall X \in L^{2}\ (\mathbb{E}[X^{\mathbb{E}[2+a-a]}] \ge 0)` is `PROVED` |
+| A function given by a rule, used where the rule has no value | `f(x) = x^{x} \implies f(-2) = \frac{1}{4}` is `PROVED` |
+| A function given by a rule that binds the letter of its argument | `f(x) = \sum_{k=1}^{2} x \implies \sum_{k=1}^{3} f(k) = 12` is true and comes out `FALSE` |
+| A factor after the parentheses of a supremum, an equality after those of an argmin | `\sup_{x\in[0,2]}(x) \cdot (-1) = 0` is `PROVED` |
+| Letters without a quantifier for which no value gives both sides a value | `\operatorname{Mean}_{X\sim\operatorname{Poisson}(m)}(X) = m + 0 \cdot \sqrt{-m}` is `PROVED` |
+| A probability conditioned on an event of probability 0 | `\forall A \in \mathcal{F}\ (\Pr(A \mid \emptyset) = 2)` is `PROVED` |
+| An undeclared `i` beside an odd root of a negative number | `\sqrt[3]{-8} + i = -2 + i` is `PROVED` |
+| An extension of the rational numbers before a body without parentheses | `\forall a \in \mathbb{Q}(\sqrt{2})\ a = a` is true and comes out `FALSE` |
+| A differential that is not one | `\int_{0}^{1} x + dx = \frac{3}{2}` and `\int_{0}^{1} \Phi(0) \, d\Phi = \frac{1}{2}` are `PROVED` |
+
+Two forms have more than one reading, and the program chooses one without saying so. `\frac{d}{dd}` under a declared `d` is a derivative for one method and a fraction for another. With `\forall b \in \mathbb{R}`, a hypothesis `b \in \mathbb{Z}` gives `(-2)^{b}` a value, although section 4.4 asks for a positive base.
+
+The list for `eb4c460` below has also `\lim_{x \to 0} \frac{1}{x^{2}} + 1 = +\infty`. That verdict is right: at the head of a statement a limit takes everything up to the `=`.
+
 ## 23 December 2026: one reading of the notation
 
 The optimized C11 suite passed **1,942 of 1,942 groups** in 40 minutes and 2 seconds with six workers, on a machine that was running other work. The engine, standalone checker and test runner compiled with `-std=c11 -O2 -Wall -Wextra -Werror`. The tested source revision is `eb4c460`; it has 49 groups more than the previous one, `9300ae1`.
