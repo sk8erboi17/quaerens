@@ -35797,6 +35797,47 @@ engine writes. The test gives the verdict of each statement.
 \item $\displaystyle \forall n \in \mathbb{N}\ (2^{n} \mid (3 + \sqrt{5})^{n} + (3 - \sqrt{5})^{n})$
 \end{enumerate}
 
+% FILE: equivalence_chains
+\subsection*{A chain of equivalences}
+A book that writes $P \iff Q \iff R$ says that the three are equivalent. A
+reader that groups on the left says $(P \iff Q) \iff R$, which holds when one or
+three of them hold, so it refuted the first, the fourth and the sixth statement,
+which are true, and proved the eighth, which is false as books mean it. A text
+with two equivalences in the same brackets is refused before any method reads
+it, whatever stands between them and whichever of the three signs is used;
+beside it stand the two equivalences joined by $\land$ and the same text with
+parentheses. The statements ask the readers of real numbers, integers, sets,
+solution sets, quantified formulas and systems. The test gives the verdict of
+each statement.
+\begin{enumerate}
+\item $\displaystyle \forall x \in \mathbb{R}\ (x = 0 \iff x^{2} = 0 \iff |x| = 0)$
+\item $\displaystyle \forall x \in \mathbb{R}\ ((x = 0 \iff x^{2} = 0) \land (x^{2} = 0 \iff |x| = 0))$
+\item $\displaystyle \forall x \in \mathbb{R}\ ((x = 0 \iff x^{2} = 0) \iff |x| = 0)$
+\item $\displaystyle \forall n \in \mathbb{Z}\ (2 \mid n \iff 2 \mid n^{2} \iff 2 \mid n^{3})$
+\item $\displaystyle \forall n \in \mathbb{Z}\ ((2 \mid n \iff 2 \mid n^{2}) \land (2 \mid n^{2} \iff 2 \mid n^{3}))$
+\item $\displaystyle \forall A, B \subseteq U\ (A \subseteq B \iff A \cap B = A \iff A \cup B = B)$
+\item $\displaystyle \forall A, B \subseteq U\ ((A \subseteq B \iff A \cap B = A) \land (A \cap B = A \iff A \cup B = B))$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x = 1 \iff x = x \iff x = 1)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x = 1 \Leftrightarrow x = x \Leftrightarrow x = 1)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x = 1 \Longleftrightarrow x = x \Longleftrightarrow x = 1)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x = 1 \iff x = x \Leftrightarrow x = 1)$
+\item $\displaystyle \forall x \in \mathbb{R}\ ((x = 1 \iff x = x) \iff x = 1)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x = 1 \iff (x = x \Leftrightarrow x = 1))$
+\item $\displaystyle \forall x \in \mathbb{R}\ (\left[x = 1 \iff x = x\right] \iff x = 1)$
+\item $\displaystyle \forall x \in \mathbb{R}\ ((x = 1 \iff x = x) \land (x = x \iff x = 1))$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x = 0 \iff x^{2} = 0 \land x = x \iff |x| = 0)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x > 0 \implies x = 1 \iff x = 1 \iff x > 0)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x > 0 \implies (x = 1 \iff x^{2} = 1))$
+\item $\displaystyle (\forall x \in \mathbb{R}\ (x^{2} \ge 0)) \iff (\forall x \in \mathbb{R}\ (x \ge 0)) \iff (\forall x \in \mathbb{R}\ (x > 0))$
+\item $\displaystyle ((\forall x \in \mathbb{R}\ (x^{2} \ge 0)) \iff (\forall x \in \mathbb{R}\ (x \ge 0))) \iff (\forall x \in \mathbb{R}\ (x > 0))$
+\item $\displaystyle (\forall x \in \mathbb{R}\ (x^{2} \ge 0)) \iff (\forall x \in \mathbb{R}\ (x \ge 0))$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x = 0 \iff \forall y, z \in \mathbb{R}\ (x y z = 0) \iff |x| = 0)$
+\item $\displaystyle \{x \in \mathbb{R} \mid x = 1 \iff x = x \iff x = 1\}$
+\item $\displaystyle \{x \in \mathbb{R} \mid (x = 1 \iff x = x) \iff x > 1\}$
+\item $\displaystyle \forall x \in \mathbb{R}\ (\begin{cases} x = 1 \iff x = x \iff x = 1 \\ x = x \end{cases})$
+\item $\displaystyle \forall x \in \mathbb{R}\ (\begin{cases} x = 1 \iff x^{3} = 1 \\ x = 0 \iff x^{2} = 0 \end{cases})$
+\end{enumerate}
+
 % FILE: repeated_names
 \subsection*{A quantifier that declares a name again (49)}
 The innermost declaration of a name is the one that counts, so a reader that

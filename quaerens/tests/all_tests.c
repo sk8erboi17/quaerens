@@ -197,6 +197,7 @@
  *       7.33ws-3 test_bare_scripts
  *       7.33ws-4 test_several_readings
  *       7.33ws-5 test_plain_groups
+ *       7.33ws-6 test_equivalence_chains
  *       7.33a3 test_repeated_names
  *       7.33a4 test_operator_reach
  *       7.33a5 test_claim_frames
@@ -9450,8 +9451,8 @@ static const EngineCase cases[] = {
      * un "non dimostrato", non per memoria esaurita. */
     {"an integer witness beyond sequential enumeration",
      "\\exists a \\in \\mathbb{Z}\\ \\exists b \\in \\mathbb{Z}\\ \\exists c \\in \\mathbb{Z}\\ \\exists d \\in \\mathbb{Z}\\ \\exists e \\in \\mathbb{Z}\\ \\exists g \\in \\mathbb{Z}\\ (a^{2} + b^{2} + c^{2} + d^{2} + e^{2} = 1000003 \\land g = g)", PROVED},
-    {"a chain of equivalences too long to explore",
-     "\\forall x \\in \\mathbb{N}\\ (x = 1 \\iff x = 1 \\iff x = 1 \\iff x = 1 \\iff x = 1 \\iff x = 1 \\iff x = 1 \\iff x = 1 \\iff x = 1 \\iff x = 1 \\iff x = 1 \\iff x = 1 \\iff x = 1 \\iff x = 1 \\iff x = 1 \\iff x = 1 \\iff x = 1 \\iff x = 1 \\iff x = 1 \\iff x = 1 \\iff x = 1 \\iff x = 1 \\iff x = 1 \\iff x = 1 \\iff x = 1 \\iff x = 1 \\iff x = 1 \\iff x = 1 \\iff x = 1 \\iff x = 1)", NOT_PROVED},
+    {"nested equivalences too long to explore",
+     "\\forall x \\in \\mathbb{N}\\ (((((((((((((((((((((((((((((x = 1 \\iff x = 1) \\iff x = 1) \\iff x = 1) \\iff x = 1) \\iff x = 1) \\iff x = 1) \\iff x = 1) \\iff x = 1) \\iff x = 1) \\iff x = 1) \\iff x = 1) \\iff x = 1) \\iff x = 1) \\iff x = 1) \\iff x = 1) \\iff x = 1) \\iff x = 1) \\iff x = 1) \\iff x = 1) \\iff x = 1) \\iff x = 1) \\iff x = 1) \\iff x = 1) \\iff x = 1) \\iff x = 1) \\iff x = 1) \\iff x = 1) \\iff x = 1) \\iff x = 1)", NOT_PROVED},
 
     /* Un insieme di interi privato dei suoi primi elementi comincia più in alto. */
     {"integers without their first elements",
@@ -15155,6 +15156,7 @@ static int test_bound_names_block(const char *block, const char *outcomes, const
         {'G', "needs parentheses"},                               /* un segno dopo un'operazione */
         {'H', "stands for two values"},                           /* \pm */
         {'I', "the inverse function in some books"},              /* \sin^{-1} */
+        {'K', "without parentheses has two readings"},            /* P \iff Q \iff R */
         {'M', "the sign * is not a product"},                     /* un asterisco */
         {'R', "same letter has two meanings"},                    /* un nome dichiarato due volte */
         {'O', "is used outside the parentheses of the quantifier"},   /* un nome usato fuori dalla sua portata */
@@ -15551,6 +15553,63 @@ static int test_plain_groups(void) {
     free(deep), free(wide);
 
     test_bound_names_block("plain_groups", "CCPPCPCPPFCPCPPFCSCPCPPCPCPCCPPFCCPCCPPPCPCPPCCPFCPCPCCPPPFP", parts);
+    check_entries(cases, sizeof cases / sizeof *cases, refusal, refusal);
+    return failures != 0;
+}
+
+/* 7.33ws-6. P \iff Q \iff R senza parentesi (59a-3): per un libro i tre sono
+ * equivalenti, per chi raggruppa a sinistra è (P \iff Q) \iff R, e i due valori
+ * sono diversi. Prima i testi rifiutati, ognuno accanto allo stesso con le
+ * parentesi, che si accetta; poi quelli con due segni che non fanno una catena.
+ * Il blocco chiede i verdetti, e infine rispondono gli altri ingressi. */
+static int test_equivalence_chains(void) {
+    static const char refusal[] = "without parentheses has two readings";
+    static const struct { const char *chain, *grouped; } chains[] = {
+        {"p \\iff q \\iff r", "p \\iff (q \\iff r)"}, {"p \\iff q \\Leftrightarrow r", "(p \\iff q) \\Leftrightarrow r"},
+        {"p \\Longleftrightarrow q \\iff r", "\\left(p \\Longleftrightarrow q\\right) \\iff r"}, {"{p} \\iff {q} \\iff {r}", "({p} \\iff {q}) \\iff {r}"},
+        /* fra i due segni c'è altro: connettivi, una negazione, parentesi, le lettere di un quantificatore */
+        {"p \\iff q \\land r \\iff s", "p \\iff q \\land (r \\iff s)"}, {"p \\iff q \\implies r \\iff s", "p \\iff (q \\implies r \\iff s)"},
+        {"p \\iff \\lnot (q) \\iff r", "p \\iff \\lnot (q \\iff r)"}, {"p \\iff (q \\land r) \\iff s", "p \\iff ((q \\land r) \\iff s)"},
+        {"p \\iff \\forall x, y \\in A\\ (q) \\iff r", "p \\iff \\forall x, y \\in A\\ (q \\iff r)"},
+        /* un intervallo con le quadre girate */
+        {"p \\iff x \\in ]0, 1[ \\iff q", "(p \\iff x \\in ]0, 1[) \\iff q"}, {"p \\iff x \\in ]0, 1] \\iff q", "p \\iff (x \\in ]0, 1] \\iff q)"},
+        {"p \\iff x \\in \\left]0, 1\\right[ \\iff q", "(p \\iff x \\in \\left]0, 1\\right[) \\iff q"}, {"p \\iff x \\in (0, 1] \\iff q", "(p \\iff x \\in (0, 1]) \\iff q"},
+        {"p \\iff f \\colon ]0, 1[ \\to \\mathbb{R} \\iff q", "(p \\iff f \\colon ]0, 1[ \\to \\mathbb{R}) \\iff q"},
+        {"p \\iff x \\in ]0; 1[ \\iff q", "(p \\iff x \\in ]0; 1[) \\iff q"},
+        /* dentro una parentesi, un insieme, una riga, un argomento */
+        {"\\forall x \\in A\\ (p \\iff q \\iff r)", "\\forall x \\in A\\ (p \\iff (q \\iff r))"}, {"\\{x \\in A \\mid p \\iff q \\iff r\\}", "\\{x \\in A \\mid (p \\iff q) \\iff r\\}"},
+        {"\\begin{cases} p \\\\ q \\iff r \\iff s \\end{cases}", "\\begin{cases} p \\\\ q \\iff (r \\iff s) \\end{cases}"},
+        {"a_{p \\iff q \\iff r} = 1", "a_{p \\iff (q \\iff r)} = 1"}, {"(p \\iff q) \\land (r \\iff s \\iff t)", "(p \\iff q) \\land (r \\iff (s \\iff t))"},
+        {"p \\iff (q \\iff r) \\iff s", "p \\iff ((q \\iff r) \\iff s)"}, {"p) \\iff q \\iff r", "p) \\iff (q \\iff r)"},
+    };
+    static const char *const alone[] = {
+        "(p \\iff q) \\land (q \\iff r)", "(p \\iff q) \\implies (r \\iff s)", "\\begin{cases} p \\iff q \\\\ r \\iff s \\end{cases}",
+        "\\begin{array}{cc} p \\iff q & r \\iff s \\end{array}", "F(p \\iff q; r \\iff s) = 1", "\\{x \\mid p \\iff q\\} = \\{x \\mid r \\iff s\\}",
+        "(x \\in ]0, 1[ \\iff p) \\land (x \\in ]0, 1[ \\iff q)", "\\forall x \\in ]0, 1[\\ (p \\iff q) \\land \\forall x \\in ]0, 1[\\ (p \\iff r)",
+        "a_{p \\iff q} = 1 \\iff r", "\\left[p \\iff q\\right] \\iff r", "\\begin{cases} p \\\\ q \\iff r \\end{cases} \\iff s",
+    };
+    static const EntryCase cases[] = {
+        {ALONE, "signs", "$\\displaystyle \\forall x \\in \\mathbb{R}\\ (x = 0 \\iff x^{2} = 0 \\iff |x| = 0)$", UNSUPPORTED},
+        {ALONE, "signs", "$\\displaystyle \\forall x \\in \\mathbb{R}\\ ((x = 0 \\iff x^{2} = 0) \\land (x^{2} = 0 \\iff |x| = 0))$", PROVED},
+        {DIRECT, NULL, "\\forall x \\in \\mathbb{R}\\ (x = 1 \\iff x = x \\iff x = 1)", UNSUPPORTED},
+        {DIRECT, NULL, "\\forall x \\in \\mathbb{R}\\ ((x = 1 \\iff x = x) \\iff x = 1)", PROVED},
+        {RELATION, NULL, "x = 1 \\iff x = x \\iff x = 1", UNSUPPORTED},
+        {RELATION, NULL, "(x = 1 \\iff x = x) \\iff x > 1", SOLVED},
+    };
+    for (size_t i = 0; i < sizeof chains / sizeof *chains; i++) {
+        NormalShape shape = normal_rules_check(chains[i].chain), grouped = normal_rules_check(chains[i].grouped);
+        int ok = shape.status == NF_SHAPE_MALFORMED && strstr(shape.reason, refusal) && grouped.status == NF_SHAPE_VALID;
+        if (!ok) printf("  %s: %s; %s\n", chains[i].chain, shape.reason, grouped.reason);
+        check(ok, "two equivalences in the same brackets are refused, and parentheses are accepted there");
+    }
+    for (size_t i = 0; i < sizeof alone / sizeof *alone; i++) {
+        NormalShape shape = normal_rules_check(alone[i]);
+        if (shape.status != NF_SHAPE_VALID) printf("  %s: %s\n", alone[i], shape.reason);
+        check(shape.status == NF_SHAPE_VALID, "equivalences in different brackets, rows or arguments are not a chain");
+    }
+    NormalShape longer = normal_rules_check("p \\iff q \\iff r \\iff s");
+    check(strstr(longer.reason, "near '\\iff r \\iff s'") != NULL, "the reason shows the second equivalence of a chain");
+    test_bound_names_block("equivalence_chains", "KPFKPKPKKKKPPPFKKPKPFKKSKP", (const char *const[]){"x < 1"});
     check_entries(cases, sizeof cases / sizeof *cases, refusal, refusal);
     return failures != 0;
 }
@@ -301404,6 +301463,7 @@ static const Test tests[] = {
     {"engine/test_bare_scripts", WITH_ENGINE, IN_ENGINE(test_bare_scripts)},
     {"engine/test_several_readings", WITH_ENGINE, IN_ENGINE(test_several_readings)},
     {"engine/test_plain_groups", WITH_ENGINE, IN_ENGINE(test_plain_groups)},
+    {"engine/test_equivalence_chains", WITH_ENGINE, IN_ENGINE(test_equivalence_chains)},
     {"engine/test_repeated_names", WITH_ENGINE, IN_ENGINE(test_repeated_names)},
     {"engine/test_operator_reach", WITH_ENGINE, IN_ENGINE(test_operator_reach)},
     {"engine/test_claim_frames", WITH_ENGINE, IN_ENGINE(test_claim_frames)},

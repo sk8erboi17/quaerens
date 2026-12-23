@@ -42737,11 +42737,12 @@ static char *nf_plain_text(const char *text) {
  *   1{,}000, 1{,}5      mille o uno per zero, uno e mezzo o la coppia (1, 5)
  *   3 + -2              1, o la differenza di due termini di cui manca uno
  *   3 \pm 0             due valori
+ *   P \iff Q \iff R     i tre sono equivalenti, o (P \iff Q) \iff R
  *
  * Il testo si rifiuta e il motivo dice come scriverlo. Le regole guardano i
  * token che restano dopo nf_drop_plain_braces(). Ognuna riceve la posizione del
  * suo token, ritorna 1 se la scrittura è buona, e altrimenti 0 con il motivo
- * nella forma.
+ * nella forma; solo l'ultima, nf_iff_alone(), conta su tutto il testo.
  * Warning: checker.c rifiuta gli stessi testi con regole sue. Chi ne aggiunge
  * una qui la chiede anche lì, e la scrive nel manuale (4.4). */
 
@@ -42860,6 +42861,43 @@ static int nf_token_rules(NfReader *r,size_t i) {
     if(!wrong)return t->kind!=NF_COMMAND||(nf_fraction_alone(r,i)&&nf_inverse_named(r,i));
     nf_problem(r,NF_SHAPE_MALFORMED,r->token[i?i-1:0].at,t->end,(size_t)-1,"an expression with one reading",wrong);
     return 0;
+}
+
+/* 1 se il token i è uno dei tre segni per "se e solo se". */
+static int nf_iff(const NfReader *r,size_t i) {
+    return nf_word(r,i,"iff")||nf_word(r,i,"Leftrightarrow")||nf_word(r,i,"Longleftrightarrow");
+}
+
+/* P \iff Q \iff R: due \iff nella stessa parentesi, qualunque cosa ci sia in
+ * mezzo. Il conto è per livello, e ricomincia in ogni riga, in ogni cella e
+ * dopo un punto e virgola; una virgola invece può stare fra i due segni, in
+ * P \iff \forall x, y \in A\ (Q) \iff R. La quadra di ]0, 1[ si gira come in
+ * nf_delimiters(). Ritorna 0, con il motivo nella forma, se trova una catena o
+ * se manca la memoria. */
+static int nf_iff_alone(NfReader *r) {
+    enum { FOUND = 1, TURNED = 2 };   /* il livello ha già un \iff; lo ha aperto una quadra girata */
+    unsigned char *level=NULL;
+    size_t room=0,depth=0,signs=0;
+    for(size_t i=0;i<r->count;i++)signs+=(size_t)nf_iff(r,i);
+    if(signs<2)return 1;
+    if(!work_reserve((void **)&level,&room,r->count+1,sizeof *level)) {
+        nf_problem(r,NF_SHAPE_RESOURCE,0,0,(size_t)-1,"available memory",OUT_OF_MEMORY);return 0;
+    }
+    level[0]=0;
+    for(size_t i=0;i<r->count;i++) {
+        const NfToken *t=&r->token[i];
+        if(t->ch==']'&&nf_domain_before(r,i))level[++depth]=TURNED;
+        else if(t->kind==NF_CLOSE||nf_word(r,i,"end")||(t->ch=='['&&(level[depth]&TURNED)))depth-=depth>0;
+        else if(t->kind==NF_OPEN||nf_word(r,i,"begin"))level[++depth]=0;
+        else if(nf_char(r,i,';')||nf_char(r,i,'&')||nf_char(r,i,256+'\\'))level[depth]&=TURNED;
+        else if(nf_iff(r,i)) {
+            if(level[depth]&FOUND)nf_problem(r,NF_SHAPE_MALFORMED,t->at,t->end,(size_t)-1,"one equivalence between two parentheses",
+                "P \\iff Q \\iff R without parentheses has two readings: write (P \\iff Q) \\land (Q \\iff R), or put one equivalence in parentheses");
+            level[depth]|=FOUND;
+        }
+    }
+    free(level);
+    return r->shape.status==NF_SHAPE_VALID;
 }
 
 /* 59a-4. LE GRAFFE CHE NON SI STAMPANO. Una coppia di graffe che non è un
@@ -43157,7 +43195,7 @@ static NormalShape normal_rules_check(const char *text) {
     size_t saved_chains=stack_chain_levels;
     stack_guard=r.length>=MAX_FORMULA;   /* un ciclo lo legge un lettore ricorsivo */
     stack_chain_levels=0;
-    if(nf_lex(&r)&&nf_pair_bars(&r)&&nf_drop_plain_braces(&r)&&nf_plain_groups(&r)) {
+    if(nf_lex(&r)&&nf_pair_bars(&r)&&nf_drop_plain_braces(&r)&&nf_plain_groups(&r)&&nf_iff_alone(&r)) {
         for(size_t i=0,good=1;i<r.count&&good;i++)good=nf_token_rules(&r,i);
     }
     free(r.token);

@@ -372,6 +372,13 @@ An equivalence under a hypothesis needs parentheses of its own:
 `G \implies P \iff Q` is `(G \implies P) \iff Q`, which is false where `G` and
 `Q` fail together.
 
+Two equivalences in the same brackets, `P \iff Q \iff R`, are refused in every
+domain and before any method, whatever stands between them and whichever of
+`\iff`, `\Leftrightarrow` and `\Longleftrightarrow` you write. Books mean that the
+three are equivalent: write `(P \iff Q) \land (Q \iff R)`. Grouped on the left the
+same text says `(P \iff Q) \iff R`, which holds when one or three of them hold; if
+you mean that, write the parentheses.
+
 A quantifier must not declare a name that is already declared where it stands:
 `\forall x \in \mathbb{N}\ \forall x \in \mathbb{R}\ (x \ge 1)` is `UNSUPPORTED`,
 and the reason names the letter. If a parenthesis opens between the two
