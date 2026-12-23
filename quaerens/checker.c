@@ -16209,9 +16209,10 @@ static void ck_check_calculus(int kind) {
  * naturale D: gli x in cui ogni operazione del suo calcolo ha senso. Ogni
  * divisore è diverso da zero (una potenza con esponente intero negativo è
  * una divisione; x^0 vale 1); ogni argomento di ln è positivo, di lnabs
- * diverso da zero; la base di una potenza è positiva, o nulla dove l'esponente
- * è una costante razionale positiva, tranne negli intervalli dove l'esponente
- * resta uguale a un intero: lì la potenza è quella intera (14h-6); il
+ * diverso da zero; una potenza ha valori dove lo dice la notazione
+ * (INSTRUCTION.md, 4.4; 14h-6): con x nell'esponente, fuori da ogni parte
+ * intera, dove la base è positiva; altrimenti, dove l'esponente è un intero,
+ * o la base è positiva, o è nulla e l'esponente è positivo; il
  * radicando di una radice di indice pari non è negativo; l'argomento di
  * arcsin e di arccos sta tra -1 e 1; quello di tan non annulla il coseno,
  * quello di cot il seno. Per ogni lato del certificato sia I_d l'intorno
@@ -16239,9 +16240,12 @@ static void ck_check_calculus(int kind) {
  * quando questa ha limite (teorema ponte): lo usa chi scrive il
  * certificato, non il verificatore.
  *
+ * Se x sta nell'esponente ma il valore dell'esponente non cambia con lei, come
+ * in 3 + x - x, dove la base non è positiva la potenza si può leggere in due
+ * modi, e un certificato che ne ha bisogno non è controllabile.
+ *
  * L'indice b di (root b a) può contenere x. Per una x reale la radice è a^{1/b}
- * = e^{(\ln a)/b}, con b diverso da zero, e la si conosce solo dove a è
- * positiva: se vicino al punto non lo è, il certificato non è controllabile
+ * = e^{(\ln a)/b}, con b diverso da zero: una potenza, con lo stesso dominio
  * (14h-5).
  *
  * Con la parola sequence, invece, il teorema è quello della successione: n è
@@ -18420,62 +18424,80 @@ static int ck_lim_lettered(const CkNode *n) {
     return ck_mentions(n, ck_lim_x) || (ck_lim_y && ck_mentions(n, ck_lim_y));
 }
 
+/* Ritorna 1 se n contiene una lettera reale del limite fuori da ogni parte
+ * intera: un esponente così non è mai una costante, qualunque sia il suo valore
+ * (14h-6). Con sequence la lettera è un intero. */
+static int ck_lim_real_letter(const CkNode *n) {
+    if (!n || ck_lim_discrete || n->kind == CK_FLOOR) return 0;
+    if (n->kind == CK_LETTER) return n->name == ck_lim_x || (ck_lim_y && n->name == ck_lim_y);
+    return ck_lim_real_letter(n->a) || ck_lim_real_letter(n->b) || ck_lim_real_letter(n->c);
+}
+
+/* 14h-6. UNA BASE CHE NON È POSITIVA, CON UNA LETTERA REALE
+ *
+ * La regola è quella della notazione (INSTRUCTION.md, 4.4):
+ *
+ *   - una lettera reale sta nell'esponente b fuori da ogni parte intera, e b
+ *     cambia con lei: a^{b} è e^{b \ln a}, e dove a è negativa o zero non ha
+ *     valori. (-2)^{x} non ne ha nemmeno per x = 2;
+ *   - le lettere stanno tutte dentro parti intere: conta il valore di b. Con b
+ *     intero la potenza è un prodotto, e 0^{b} vale 0 per ogni b positivo;
+ *   - la lettera c'è ma b non cambia con lei, come in 3 + x - x o in
+ *     \sin^{2} x + \cos^{2} x + 2: la potenza si legge nei due modi, e non si
+ *     conclude nulla.
+ *
+ * Uno sviluppo troncato non distingue i tre casi: del secondo esempio sa che è
+ * 3 + O(t^{k}), di \lfloor 1/x \rfloor, un intero diverso in ogni intervallo,
+ * che è 1/t + O(1). Che non ci siano valori si sa perciò in due casi:
+ *
+ *   6a. b non contiene parti intere, e vicino al punto è diverso dal numero a
+ *       cui tende, o tende a un infinito: b cambia. Le altre funzioni di 14h
+ *       sono infatti analitiche dove hanno uno sviluppo, e |u| in un intervallo
+ *       è u oppure -u, con lo stesso sviluppo a meno del segno: se b restasse
+ *       uguale a un numero in un intervallo, per il principio di identità lo
+ *       farebbe fino al punto;
+ *   6b. a è negativa, e b vicino al punto non è un intero: tende a un numero che
+ *       non lo è, oppure a uno da cui è diverso (gli altri interi, se quello è
+ *       un intero, ne distano almeno 1). Tutte le letture sono allora d'accordo.
+ *       Per una base zero non basta, perché 0^{1/2} vale 0.
+ *
+ * Altrimenti il certificato non è controllabile. b è il valore del sottoalbero
+ * exponent, negative dice che la base è negativa e non zero. In due variabili
+ * (14k) un esponente può restare fermo soltanto lungo il ramo in corso, come
+ * quello di x^{y} lungo y = 2: lì contano solo i rami con valori, e dire che
+ * questo non ne ha non prova mai nulla. */
+static CkNear ck_lim_power_outside(const CkNode *exponent, CkNear b, int negative) {
+    CkSeries s = b.series;
+    CkLead lead;
+    CkNum k;
+    int integer, changes = ck_ser_settle(&s, &lead) > 0;
+    int apart = changes && !ck_near_grows(b) && (s.low > 0 || (!s.low && ck_num_sign(lead.degree) <= 0));
+    if (apart && !s.low && !ck_num_sign(lead.degree)) {
+        /* b tende a lead.value, che non è zero. */
+        CkSeries rest = ck_near_binary(CK_SUB, b, ck_near_const(lead.value)).series;
+        int between = ck_c_floor(lead.value, &k, &integer) && !integer;
+        changes = ck_ser_settle(&rest, &lead) > 0;
+        apart = changes || between;
+    }
+    if (!ck_lim_y && !(changes && !ck_uses_kind(exponent, CK_FLOOR)) && !(negative && apart))
+        ck_unsupported("the base is not positive, and its exponent may be a constant integer");
+    return ck_near_nowhere();
+}
+
 /* 14h-5. LA RADICE DI INDICE REALE
  *
  * Ritorna l'esponente (\ln a)/b di (root b a) = a^{1/b} = e^{(\ln a)/b}, con
  * una lettera reale nell'indice b: definita dove a è positiva e b non è zero,
- * come la potenza a^{1/b}. Con a negativa, o zero, la radice può avere valori
- * dove b è un intero, come 2 \lfloor x \rfloor + 1: lì non si conclude nulla,
- * nemmeno che non ci siano valori, e il certificato non è controllabile. */
+ * come la potenza a^{1/b}. Con a negativa, o zero, vale la regola di 14h-6. Che
+ * b non sia un intero lì non basta: con b = 1/3 è un intero l'esponente. */
 static CkNear ck_lim_root_exponent(const CkNode *node) {
     CkNear b = ck_lim_eval(node->a), a = ck_lim_eval(node->b);
     CkSeries radicand = a.series;
     CkLead lead;
     if (a.undefined) return a;
     int found = ck_ser_settle(&radicand, &lead);
-    if (found > 0 ? lead.side < 0 : found < 0 && radicand.exact) {
-        ck_unsupported("a root whose index is a real letter needs a positive radicand");
-        return a;
-    }
+    if (found > 0 ? lead.side < 0 : found < 0 && radicand.exact) return ck_lim_power_outside(node->a, b, 0);
     return ck_near_binary(CK_DIV, ck_near_ln(a), b);
-}
-
-/* 14h-6. UNA BASE CHE NON È POSITIVA, CON UNA LETTERA REALE
- *
- * a^{b} con b che varia è e^{b \ln a}, e dove a è negativa o zero non ha
- * valori. Ne ha invece dove b resta uguale a un intero, che sia scritto come
- * 3, come \sin^{2} x + \cos^{2} x + 2, o come \lfloor 1/x \rfloor, un intero
- * diverso in ogni intervallo. Uno sviluppo troncato non distingue i due casi:
- * della seconda scrittura sa che è 3 + O(t^{k}), della terza che è 1/t + O(1).
- *
- * Ritorna una funzione senza valori se di certo b, vicino al punto, non è un
- * intero in nessun intervallo:
- *
- *   - b tende a un numero da cui vicino al punto è diverso: se è un intero,
- *     gli altri interi ne distano almeno 1; se non lo è, b non lo è nemmeno;
- *   - b tende a un numero che non è un intero. Non basta per una base zero,
- *     perché 0^{1/2} vale 0;
- *   - b tende a un infinito e non contiene una parte intera. Le altre
- *     funzioni di 14h sono analitiche dove hanno uno sviluppo, e |u| in un
- *     intervallo è u oppure -u, con lo stesso sviluppo a meno del segno: se
- *     b restasse uguale a un numero in un intervallo, per il principio di
- *     identità lo farebbe fino al punto, e non tenderebbe a un infinito.
- *
- * Altrimenti il certificato non è controllabile. b è il valore dell'esponente
- * exponent, negative dice che la base non è zero. */
-static CkNear ck_lim_power_outside(const CkNode *exponent, CkNear b, int negative) {
-    CkSeries s = b.series;
-    CkLead lead;
-    CkNum k;
-    int integer, varies = ck_ser_settle(&s, &lead) > 0;
-    if (varies && (ck_near_grows(b) || s.low < 0 || ck_num_sign(lead.degree) > 0)) {
-        varies = !ck_uses_kind(exponent, CK_FLOOR);
-    } else if (varies && !s.low && !ck_num_sign(lead.degree)) {
-        CkSeries rest = ck_near_binary(CK_SUB, b, ck_near_const(lead.value)).series;
-        varies = (negative && ck_c_floor(lead.value, &k, &integer) && !integer) || ck_ser_settle(&rest, &lead) > 0;
-    }
-    if (!varies) ck_unsupported("the exponent of a base that is not positive may be a constant integer");
-    return ck_near_nowhere();
 }
 
 /* Ritorna il valore di node vicino al punto, dal lato in corso. Se outer_exp
@@ -18509,15 +18531,14 @@ static CkNear ck_lim_eval_node(const CkNode *node, int *outer_exp) {
         return ck_near_binary(node->kind, a, b);
     case CK_POW: {
         /* Un esponente costante razionale è una potenza (14d-3); ogni altro
-         * vuol dire e^{b ln a}, definita dove a > 0. In due variabili (14k)
-         * un esponente con una lettera non è mai costante, anche se lo è
-         * lungo il ramo in corso: x^{y} lungo y = 2 non diventa x^{2}, che
-         * ha valori anche per x < 0, dove x^{y} non è definita. */
+         * vuol dire e^{b ln a}, definita dove a > 0. Con una lettera reale
+         * fuori dalle parti intere l'esponente non è costante, anche se lo è
+         * il suo valore: x^{3 + x - x} non diventa x^{3}, né x^{y}, lungo y = 2,
+         * diventa x^{2} (14h-6). */
         b = ck_lim_eval(node->b);
         a = ck_lim_eval(node->a);
         CkSeries e = ck_ser_trim(b.series);
-        int lettered = ck_lim_y && ck_lim_lettered(node->b);
-        int constant = !lettered && !b.undefined && !ck_near_grows(b) && e.exact && (e.count == 0 || (e.count == 1 && e.low == 0));
+        int constant = !ck_lim_real_letter(node->b) && !b.undefined && !ck_near_grows(b) && e.exact && (e.count == 0 || (e.count == 1 && e.low == 0));
         if (constant && ck_c_rational(e.count ? e.coef[0] : ck_c_num(ck_num_int(0)), &q)) {
             if (!ck_num_is_int(q)) return ck_near_power(a, q, 0);
             if (ck_num_top(q) > CK_MAX_POWER || ck_num_top(q) < -CK_MAX_POWER) { ck_unsupported("exponent too large for the checker"); return a; }
@@ -18526,13 +18547,13 @@ static CkNear ck_lim_eval_node(const CkNode *node, int *outer_exp) {
         if (a.undefined) return a;
         if (b.undefined) return b;
         /* Una base negativa, o nulla, può avere valori anche così: con un
-         * indice intero (14h-4c), o se l'esponente è costante (14h-6). */
+         * indice intero (14h-4c), o se l'esponente non cambia (14h-6). */
         CkSeries base = a.series;
         CkLead lead;
         int found = ck_ser_settle(&base, &lead);
         if ((found > 0 && lead.side < 0) || (found < 0 && base.exact)) {
             if (ck_lim_discrete) return ck_lim_class_power(node->b, a, b, found > 0);
-            return lettered ? ck_near_nowhere() : ck_lim_power_outside(node->b, b, found > 0);
+            return ck_lim_power_outside(node->b, b, found > 0);
         }
         CkNear exponent = ck_near_binary(CK_MUL, b, ck_near_ln(a));
         if (outer_exp) { *outer_exp = 1; return exponent; }
