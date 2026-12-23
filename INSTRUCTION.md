@@ -395,8 +395,14 @@ is refused in the same way, before or after `x`. When `x` is a number, `x_{0}` i
 another letter; when `x` is a vector, `x_{1}` is a number that you declare, as in
 `x = (x_{1}, x_{2})`.
 
-Do not write `\nexists`; write `\lnot \exists` instead. Do not use `\to` as
-implication: `\to` is only the arrow of a map, as in `f \colon A \to B`.
+In front of a letter do not write `\nexists`; write `\lnot \exists` instead (in an
+answer the program writes `\nexists x \in \mathbb{R}` when no `x` satisfies the
+condition). In front of a limit or of a series `\nexists` says that it has neither a
+finite value nor the value `+\infty` or `-\infty`: `\nexists \lim_{x \to 0} \frac{1}{x}`
+holds, `\nexists \lim_{x \to 0} \frac{1}{x^{2}}` does not. Where the expression has no
+value near the point, as in `\nexists \lim_{x \to -1} \ln x`, nothing is decided.
+Do not use `\to` as implication: `\to` is only the arrow of a map, as in
+`f \colon A \to B`.
 
 ### 4.3 Comparisons and conditions
 
