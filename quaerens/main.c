@@ -308901,14 +308901,37 @@ static Verdict prove_metric(const char *formula) {
  * capitoli ne prendono invece il limite dentro il dominio.
  *
  * 650b. LE CONDIZIONI DI ESISTENZA. Una formula elementare è vera solo se
- * i suoi termini esistono: \frac{1}{a_n} chiede a_n \ne 0. Le condizioni si
- * raccolgono mentre si legge una
- * formula elementare e si scrivono davanti, con \land. Dentro un limite
- * stanno sotto il quantificatore della variabile: \lim 1/a_n = 0 dice che
- * da un certo indice in poi a_n \ne 0 e |1/a_n - 0| < \varepsilon. La
- * divisione è un simbolo di funzione div(e, t) di cui si sa solo che t \ne 0
- * implica div(e, t) t = e: dove t = 0 il suo valore non conta, perché la
- * condizione accanto è falsa.
+ * i suoi termini esistono. Le condizioni si raccolgono mentre la si legge,
+ * nell'ordine e ognuna una volta, e si scrivono davanti con \land, come in
+ * 165j. Ne chiedono:
+ *
+ *   \frac{e}{t}             t \ne 0;
+ *   x^{e}, e un intero      x \ne 0 \lor 0 \le e, perché 0^{-1} non esiste;
+ *   a_{t}, f(t_1, ..., t_n) b \le t_i, per ogni argomento che corre sugli
+ *                           interi da b in su: con a \in
+ *                           \mathbb{R}^{\mathbb{N}} il termine a_{0} non c'è;
+ *   \sum_{k=l}^{u} t        u < l \lor K per ogni condizione K di t: una
+ *                           somma senza termini vale 0 e non chiede niente.
+ *
+ * Dentro un limite stanno sotto il quantificatore della variabile: \lim
+ * 1/a_n = 0 dice che da un certo indice in poi a_n \ne 0 e |1/a_n - 0| <
+ * \varepsilon. Quelle degli estremi di un dominio stanno nella guardia della
+ * lettera. Una che nomina l'indice della somma, o il termine di una serie,
+ * non si sa portare fuori: l'enunciato non si legge.
+ *
+ * Non si scrivono quelle che le dichiarazioni danno già: b \le t se
+ * least(t) \ge b, la condizione di x^{e} se least(e) \ge 0 (o se x è un
+ * numero diverso da 0), u < l \lor K resta K se l è un numero e least(u)
+ * \ge l. least(t) è il minorante di 165j. Il teorema dimostrato là dice che
+ * t \ge least(t) in ogni modello e per ogni scelta delle lettere che
+ * rispetta le guardie visibili: la lettera di \lim_{n \to \infty} corre su n
+ * \ge N \ge 1, l'indice di una somma su k \ge l. Una condizione lasciata
+ * fuori è dunque vera ovunque l'enunciato guardi la formula, e ometterla
+ * non lo cambia.
+ *
+ * Con le condizioni davanti non conta quanto valgono fuori dal dominio i
+ * simboli totali che le scrivono: div(e, t), di cui si sa solo che t \ne 0
+ * implica div(e, t) t = e, pow(x, e) e le mappe.
  *
  * 650c. LE ABBREVIAZIONI:
  *
@@ -308933,14 +308956,15 @@ static Verdict prove_metric(const char *formula) {
  * cambi un'abbreviazione qui, cambiala là.
  */
 
-/* Un nome visibile durante la lettura e il nodo della sua lettera. */
+/* Un nome visibile durante la lettura e il nodo della sua lettera. Quello che
+ * la dichiarazione ne dice sta con la lettera, in mt_var (165j). */
 typedef struct { char name[MT_NAME]; int node; } A1Name;
 
 static A1Name a1_name[MT_MAX_SCOPE];
 static int a1_names;
 static const char *a1_at;        /* il cursore nel testo */
-static int a1_condition[64], a1_conditions; /* 650b: quelle della formula elementare in lettura */
-static int a1_bars;              /* quante | sono aperte */
+static int a1_bars;              /* quante | sono aperte; tra parentesi si conta da capo */
+static int a1_number_read;       /* l'ultimo fattore letto è un numero scritto? */
 
 /* I simboli con un significato fisso (650c), creati a ogni lettura. */
 static int a1_div, a1_real, a1_sum, a1_rational, a1_pow, a1_mark_sym;
@@ -308958,12 +308982,29 @@ static int a1_syntax(const char *what) {
     return -1;
 }
 
-/* Salta spazi e comandi di sola spaziatura, \left e \right. */
+/* La lunghezza di una barra che dice da che parte sta, se comincia in at:
+ * \lvert, \left|, \bigl| se opens, altrimenti \rvert, \right|, \bigr|. 0 se
+ * non c'è. */
+static size_t a1_directed_bar(const char *at, int opens) {
+    static const char *const word[2][3] = {{"\\rvert", "\\right", "\\bigr"}, {"\\lvert", "\\left", "\\bigl"}};
+    for (int i = 0; i < 3; i++) {
+        size_t n = strlen(word[opens][i]);
+        if (strncmp(at, word[opens][i], n) || isalpha((unsigned char)at[n])) continue;
+        if (!i) return n;
+        while (isspace((unsigned char)at[n])) n++;
+        return at[n] == '|' ? n + 1 : 0;
+    }
+    return 0;
+}
+
+/* Salta spazi e comandi di sola spaziatura, \left e \right. Davanti a una
+ * barra \left e \right restano: \left|2\left|x\right| - 5\right| senza di
+ * loro si leggerebbe |2| x | - 5|. */
 static void a1_blank(void) {
     static const char *const skip[] = {"\\left", "\\right", "\\quad", "\\qquad", "\\displaystyle", "\\bigl", "\\bigr", "\\big", "\\Big"};
     for (;;) {
         while (isspace((unsigned char)*a1_at) || *a1_at == '~') a1_at++;
-        if (*a1_at != '\\') return;
+        if (*a1_at != '\\' || a1_directed_bar(a1_at, 0) || a1_directed_bar(a1_at, 1)) return;
         if (a1_at[1] && strchr(" ,;:!", a1_at[1])) { a1_at += 2; continue; }
         size_t i = 0, n = 0;
         for (; i < sizeof skip / sizeof *skip; i++) {
@@ -308973,6 +309014,14 @@ static void a1_blank(void) {
         if (i == sizeof skip / sizeof *skip) return;
         a1_at += n;
     }
+}
+
+/* Supera una barra che apre (opens) o che chiude, se è al cursore. */
+static int a1_take_bar(int opens) {
+    a1_blank();
+    size_t n = a1_directed_bar(a1_at, opens);
+    a1_at += n;
+    return n > 0;
 }
 
 /* Il testo che segue comincia con word? Un comando non può continuare con
@@ -309031,12 +309080,28 @@ static const A1Name *a1_lookup(const char *name) {
     return NULL;
 }
 
+/* 1 se name si scrive come un termine della successione sequence: a_1 accanto
+ * ad a. Con a da 1 in su a_0 non è un suo termine, e può essere un'altra
+ * lettera. */
+static int a1_same_writing(const A1Name *sequence, const char *name) {
+    const MtSort s = mt_sort[mt_node[sequence->node].sort];
+    size_t length = strlen(sequence->name);
+    if (s.kind != MT_S_MAP || s.arg[0] != MT_INDEX || strncmp(name, sequence->name, length) || name[length] != '_') return 0;
+    return strcmp(name + length, "_0") || mt_takes_zero(&mt_var[mt_node[sequence->node].a].domain);
+}
+
+/* Aggiunge un nome a quelli visibili; ritorna 0 se non si distingue da uno
+ * di loro. */
 static int a1_declare(const char *name, int node) {
     if (a1_names == MT_MAX_SCOPE) { a1_syntax("a statement with so many letters" RESOURCE_LIMIT(RESOURCE_SIZE)); return 0; }
-    if (a1_lookup(name)) { a1_syntax("a letter bound twice"); return 0; }
-    A1Name *n = &a1_name[a1_names++];
-    snprintf(n->name, sizeof n->name, "%s", name);
-    n->node = node;
+    A1Name *added = &a1_name[a1_names];
+    snprintf(added->name, sizeof added->name, "%s", name);
+    added->node = node;
+    for (const A1Name *n = a1_name; n < added; n++) {
+        if (!strcmp(n->name, name)) { a1_syntax("a letter bound twice"); return 0; }
+        if (a1_same_writing(n, name) || a1_same_writing(added, n->name)) { a1_syntax("a letter a_1 next to a sequence a"); return 0; }
+    }
+    a1_names++;
     return 1;
 }
 
@@ -309047,7 +309112,7 @@ static int a1_binder(char *out) {
     if (a1_take("_")) {
         if (!a1_subscript(sub, sizeof sub)) return a1_syntax("a subscript"), 0;
         size_t n = strlen(out);
-        snprintf(out + n, MT_NAME - n, "_%.30s", sub);
+        snprintf(out + n, MT_NAME - n, "_%s", sub);
     }
     return 1;
 }
@@ -309078,23 +309143,8 @@ static int a1_unify(int *x, int *y) {
     return 1;
 }
 
-/* Aggiunge una condizione di esistenza (650b), se non c'è già. */
-static void a1_require(int f) {
-    if (f < 0 || failure) return;
-    for (int i = 0; i < a1_conditions; i++) if (a1_condition[i] == f) return;
-    if (a1_conditions == 64) { a1_syntax("a formula with so many divisions" RESOURCE_LIMIT(RESOURCE_SIZE)); return; }
-    a1_condition[a1_conditions++] = f;
-}
-
-/* Le condizioni raccolte da from in poi, davanti a f; poi si dimenticano. */
-static int a1_with_conditions(int from, int f) {
-    for (int i = a1_conditions - 1; i >= from && f >= 0; i--) f = mt_and(a1_condition[i], f);
-    a1_conditions = from;
-    return f;
-}
-
 /* Applica la mappa del nome n ai count argomenti, portandoli ai generi
- * giusti, con la condizione del suo dominio. */
+ * giusti, con le condizioni del suo dominio (650b). */
 static int a1_apply(const A1Name *n, int count, int *arg) {
     const MtSort s = mt_sort[mt_node[n->node].sort];
     if (s.kind != MT_S_MAP || s.arity != count) return a1_syntax("a letter with the wrong number of arguments");
@@ -309104,18 +309154,28 @@ static int a1_apply(const A1Name *n, int count, int *arg) {
         if (s.arg[i] == MT_REAL) arg[i] = a1_to_real(arg[i]);
         if (arg[i] < 0 || mt_node[arg[i]].sort != s.arg[i]) return a1_syntax("an argument of another kind");
     }
+    for (int i = 0; i < count; i++) {
+        int c = mt_argument_condition(n->node, i, arg[i]);
+        if (c >= 0 && !mt_evident(c)) mt_require(c);
+    }
     return mt_apply(n->node, count, arg);
+}
+
+/* Un termine tra parentesi di qualunque forma, già aperte. */
+static int a1_enclosed(void) {
+    int bars = a1_bars;
+    a1_bars = 0;
+    int x = a1_term();
+    a1_bars = bars;
+    return x;
 }
 
 /* Gli argomenti tra parentesi, dopo i given già presenti. */
 static int a1_arguments(int *arg, int given) {
-    int bars = a1_bars;
-    a1_bars = 0;
     do {
         if (given == MT_MAX_ARITY) return a1_syntax("so many arguments");
-        arg[given++] = a1_term();
+        arg[given++] = a1_enclosed();
     } while (a1_take(","));
-    a1_bars = bars;
     return a1_need(")") ? given : -1;
 }
 
@@ -309136,13 +309196,13 @@ static int a1_named(void) {
             a1_at = start;
             int braces = a1_take("{");
             if (braces) {
-                do { if (count == MT_MAX_ARITY) return a1_syntax("so many arguments"); arg[count++] = a1_term(); } while (a1_take(","));
+                do { if (count == MT_MAX_ARITY) return a1_syntax("so many arguments"); arg[count++] = a1_enclosed(); } while (a1_take(","));
                 if (!a1_need("}")) return -1;
             } else {
                 static char one[2];
                 one[0] = *a1_at;
                 a1_at = one;
-                arg[count++] = a1_term();
+                arg[count++] = a1_enclosed();
                 a1_at = end;
             }
         }
@@ -309150,9 +309210,10 @@ static int a1_named(void) {
     if (!n) n = a1_lookup(name);
     if (!n) return a1_syntax("a letter that is not bound");
     A1Name copy = *n;
-    int map = mt_sort[mt_node[copy.node].sort].kind == MT_S_MAP;
-    if (!map) return count ? a1_syntax("a subscript on a letter that is not a sequence") : copy.node;
-    if (count < mt_sort[mt_node[copy.node].sort].arity && a1_take("(")) {
+    const MtSort s = mt_sort[mt_node[copy.node].sort];
+    if (count && (s.kind != MT_S_MAP || s.arg[0] != MT_INDEX)) return a1_syntax("a subscript on a letter that is not a sequence");
+    if (s.kind != MT_S_MAP) return copy.node;
+    if (count < s.arity && a1_take("(")) {
         count = a1_arguments(arg, count);
         if (count < 0) return -1;
     }
@@ -309160,10 +309221,10 @@ static int a1_named(void) {
 }
 
 /* x^{e}: con e un intero scritto da 1 a MT_MAX_DEGREE è un prodotto, con e
- * un termine intero è pow(x, e). */
+ * un termine intero è pow(x, e), con la sua condizione (650b). */
 static int a1_power(int x) {
     int e, braces = a1_take("{");
-    if (braces) { e = a1_term(); if (!a1_need("}")) return -1; }
+    if (braces) { e = a1_enclosed(); if (!a1_need("}")) return -1; }
     else {
         a1_blank();
         if (isdigit((unsigned char)*a1_at)) e = mt_int(*a1_at++ - '0', MT_REAL);
@@ -309184,8 +309245,11 @@ static int a1_power(int x) {
         return r;
     }
     if (mt_node[e].sort != MT_INDEX) return a1_syntax("a power whose exponent is not an integer");
-    int arg[2] = {a1_to_real(x), e};
+    int arg[2] = {a1_to_real(x), e}, strict;
     if (mt_node[arg[0]].kind == MT_NUM) arg[0] = mt_num(mt_node[arg[0]].num, MT_REAL);
+    Frac base, least;
+    if (!(mt_least(e, &least, &strict) && frac_cmp(least, frac_int(0)) >= 0) && !(mt_closed_value(arg[0], &base) && !frac_is_zero(base)))
+        mt_require(mt_or(mt_not(mt_eq(arg[0], mt_int(0, MT_REAL))), mt_le(mt_int(0, MT_INDEX), e)));
     return mt_apply(mt_symn(a1_pow), 2, arg);
 }
 
@@ -309194,9 +309258,12 @@ static int a1_power(int x) {
 static int a1_sum_head(int *var, int *low) {
     char name[MT_NAME];
     if (!a1_need("_") || !a1_need("{") || !a1_binder(name) || !a1_need("=")) return 0;
-    *low = mt_coerce(a1_term(), MT_INDEX);
+    *low = mt_coerce(a1_enclosed(), MT_INDEX);
     if (*low < 0 || mt_node[*low].sort != MT_INDEX || !a1_need("}") || !a1_need("^")) { a1_syntax("the bounds of a sum"); return 0; }
-    *var = mt_new_var(MT_INDEX, name);
+    MtDomain range = mt_whole(MT_INDEX);
+    int strict;
+    range.bounded = mt_least(*low, &range.least, &strict);
+    *var = mt_letter(&range, name);
     return a1_declare(name, mt_varn(*var));
 }
 
@@ -309209,58 +309276,58 @@ static int a1_sum_node(int var, int body, int low, int high) {
     return mt_apply(mt_symn(a1_sum), 3, arg);
 }
 
-/* Una somma finita dopo \sum, con l'estremo superiore un intero. Un
- * termine della somma deve esistere per ogni indice: le condizioni che
- * nominano k non si sanno portare fuori. */
+/* Una somma finita dopo \sum, con l'estremo superiore un intero. Le
+ * condizioni del termine escono dalla somma, ognuna come u < l \lor K se la
+ * somma può essere vuota (650b); quelle che nominano k non possono. */
 static int a1_finite_sum(void) {
-    int var, low, high, from = a1_conditions;
+    int var, low, high;
     if (!a1_sum_head(&var, &low)) return -1;
     A1Name k = a1_name[--a1_names];
-    if (a1_take("{")) { high = a1_term(); if (!a1_need("}")) return -1; }
+    if (a1_take("{")) { high = a1_enclosed(); if (!a1_need("}")) return -1; }
     else high = a1_named();
     high = mt_coerce(high, MT_INDEX);
     if (high < 0 || mt_node[high].sort != MT_INDEX) return a1_syntax("the upper bound of a sum");
     if (!a1_declare(k.name, k.node)) return -1;
+    int from = mt_conditions, inner[MT_MAX_CONDITIONS];
     int body = a1_to_real(mt_coerce(a1_product(), MT_REAL));
     a1_names--;
     if (body < 0) return -1;
-    for (int i = from; i < a1_conditions; i++) {
+    int inners = mt_set_aside(from, inner), strict;
+    Frac first, least;
+    int filled = mt_closed_value(low, &first) && mt_least(high, &least, &strict) && frac_cmp(least, first) >= 0;
+    for (int i = 0; i < inners; i++) {
         int outside = 0;
         MtBlock b = {1, {var}, 0};
-        if (mt_free_in(a1_condition[i], &b, &outside)) return a1_syntax("a sum whose terms may not exist");
+        if (mt_free_in(inner[i], &b, &outside)) return a1_syntax("a sum whose terms may not exist");
+        mt_require(filled ? inner[i] : mt_or(mt_lt(high, low), inner[i]));
     }
     return a1_sum_node(var, body, low, high);
 }
 
 static int a1_factor(void) {
-    int x;
+    int x, number = 0;
     a1_blank();
     if (isdigit((unsigned char)*a1_at)) {
         Frac v = frac_int(0);
         while (isdigit((unsigned char)*a1_at)) v = frac_add(frac_mul(v, frac_int(10)), frac_int(*a1_at++ - '0'));
         x = mt_num(v, MT_REAL);
+        number = 1;
     } else if (a1_take("(")) {
-        int bars = a1_bars;
-        a1_bars = 0;
-        x = a1_term();
-        a1_bars = bars;
+        x = a1_enclosed();
         if (!a1_need(")")) return -1;
-    } else if (a1_take("|") || a1_take("\\lvert")) {
-        a1_bars++;
-        x = a1_to_real(mt_coerce(a1_term(), MT_REAL));
-        a1_bars--;
-        if (!a1_take("\\rvert") && !a1_need("|")) return -1;
-        if (x < 0) return -1;
+    } else if (a1_is("|") || a1_take_bar(1)) {
+        int directed = !a1_take("|");
+        a1_bars += !directed;
+        x = a1_to_real(mt_coerce(directed ? a1_enclosed() : a1_term(), MT_REAL));
+        a1_bars -= !directed;
+        if (x < 0 || (directed ? !a1_take_bar(0) : !a1_need("|"))) return a1_syntax("a bar that is not closed");
         x = mt_one(MT_ABS, MT_REAL, x);
     } else if (a1_take("\\frac") || a1_take("\\tfrac") || a1_take("\\dfrac")) {
-        int bars = a1_bars;
-        a1_bars = 0;
         if (!a1_need("{")) return -1;
-        int a = a1_term();
+        int a = a1_enclosed();
         if (!a1_need("}") || !a1_need("{")) return -1;
-        int b = a1_term();
+        int b = a1_enclosed();
         if (!a1_need("}")) return -1;
-        a1_bars = bars;
         a = a1_to_real(mt_coerce(a, MT_REAL));
         b = a1_to_real(mt_coerce(b, MT_REAL));
         if (a < 0 || b < 0) return -1;
@@ -309270,7 +309337,7 @@ static int a1_factor(void) {
             Frac inverse = frac_div(frac_int(1), mt_node[d].num);
             x = mt_node[a].kind == MT_NUM ? mt_num(frac_mul(mt_node[a].num, inverse), MT_REAL) : mt_scale(inverse, a);
         } else {
-            a1_require(mt_not(mt_eq(b, mt_int(0, MT_REAL))));
+            mt_require(mt_not(mt_eq(b, mt_int(0, MT_REAL))));
             int arg[2] = {a, b};
             x = mt_apply(mt_symn(a1_div), 2, arg);
         }
@@ -309279,9 +309346,9 @@ static int a1_factor(void) {
         if (!is_min) a1_take("\\max");
         int braces = a1_take("\\{");
         if (!braces && !a1_need("(")) return -1;
-        int a = a1_term();
+        int a = a1_enclosed();
         if (!a1_need(",")) return -1;
-        int b = a1_term();
+        int b = a1_enclosed();
         if (braces ? !a1_need("\\}") : !a1_need(")")) return -1;
         a = a1_to_real(mt_coerce(a, MT_REAL));
         b = a1_to_real(mt_coerce(b, MT_REAL));
@@ -309290,7 +309357,13 @@ static int a1_factor(void) {
     } else if (a1_take("\\sum")) return a1_finite_sum();
     else x = a1_named();
     /* c^{+} e c^{-} nel pedice di un limite non sono potenze. */
-    while (x >= 0 && a1_is("^") && !a1_is("^{+}") && !a1_is("^{-}") && !a1_is("^+") && !a1_is("^-") && a1_take("^")) x = a1_power(x);
+    if (x >= 0 && a1_is("^") && !a1_is("^{+}") && !a1_is("^{-}") && !a1_is("^+") && !a1_is("^-")) {
+        a1_take("^");
+        x = a1_power(x);
+        if (a1_is("^")) return a1_syntax("a second exponent on the same base");
+        number = 0;
+    }
+    a1_number_read = number;
     return failure ? -1 : x;
 }
 
@@ -309300,12 +309373,34 @@ static int a1_factor_ahead(void) {
     if (isalnum((unsigned char)*a1_at) || *a1_at == '(') return 1;
     if (*a1_at == '|') return a1_bars == 0;
     if (*a1_at != '\\') return 0;
+    if (a1_directed_bar(a1_at, 1)) return 1;
     if (a1_is("\\frac") || a1_is("\\tfrac") || a1_is("\\dfrac") || a1_is("\\min") || a1_is("\\max") || a1_is("\\sum")) return 1;
     const char *at = a1_at;
     char name[MT_NAME];
     int letter = a1_letter(name);
     a1_at = at;
     return letter;
+}
+
+/* Supera un numero scritto tra graffe, se c'è. */
+static int a1_take_number(void) {
+    if (!a1_take("{")) return 0;
+    a1_blank();
+    if (!isdigit((unsigned char)*a1_at)) return 0;
+    while (isdigit((unsigned char)*a1_at)) a1_at++;
+    return a1_take("}");
+}
+
+/* 1 se il fattore al cursore è un numero scritto o una frazione di due
+ * numeri scritti: dopo un numero 1\,000 è mille e 2\frac{1}{2} è due e
+ * mezzo, non prodotti. */
+static int a1_number_ahead(void) {
+    a1_blank();
+    if (isdigit((unsigned char)*a1_at)) return 1;
+    const char *at = a1_at;
+    int fraction = (a1_take("\\frac") || a1_take("\\tfrac") || a1_take("\\dfrac")) && a1_take_number() && a1_take_number();
+    a1_at = at;
+    return fraction;
 }
 
 static int a1_product(void) {
@@ -309318,8 +309413,10 @@ static int a1_product(void) {
     while (x >= 0 && !failure) {
         int y;
         if (a1_take("\\cdot") || a1_take("\\times")) y = a1_take("-") ? mt_scale(frac_int(-1), a1_factor()) : a1_factor();
-        else if (a1_factor_ahead()) y = a1_factor();
-        else break;
+        else if (a1_factor_ahead()) {
+            if (a1_number_read && a1_number_ahead()) return a1_syntax("two numbers side by side");
+            y = a1_factor();
+        } else break;
         if (!a1_unify(&x, &y)) return -1;
         x = mt_mul(x, y);
     }
@@ -309340,92 +309437,83 @@ static int a1_term(void) {
     return failure ? -1 : x;
 }
 
-/* Un dominio dopo \in: il genere in *sort, la guardia sulla lettera
- * segnaposto *place in *guard (-1 se non c'è). */
-static int a1_domain(int *sort, int *place, int *guard) {
-    *place = *guard = -1;
-    a1_take("\\mathbf");
-    if (a1_take("\\mathbb{R}") || a1_take("\\R")) {
-        *sort = MT_REAL;
-        if (a1_take("^") || a1_take("_")) {
-            int braces = a1_take("{");
-            if (a1_take("+") || a1_take(">0")) {
-                *place = mt_new_var(MT_REAL, "p");
-                *guard = mt_lt(mt_int(0, MT_REAL), mt_varn(*place));
-            } else if (a1_take("\\mathbb{N}")) {
-                if (a1_take("_")) { int b = a1_take("{"); if (!a1_need("0") || (b && !a1_need("}"))) return 0; }
-                *sort = mt_map_sort(1, (int[]){MT_INDEX}, MT_REAL);
-            } else return a1_syntax("this power of \\mathbb{R}"), 0;
-            return !braces || a1_need("}");
+/* Dopo \mathbb{N}: il primo indice in *from, 0 se segue _{0}. Ritorna 0 se il
+ * pedice è un altro. */
+static int a1_first_index(int *from) {
+    *from = 1;
+    if (!a1_take("_")) return 1;
+    int braces = a1_take("{");
+    *from = 0;
+    return a1_need("0") && (!braces || a1_need("}"));
+}
+
+/* L'insieme al cursore, dopo \in, \colon, \times o \to, in *d (165j). Le
+ * condizioni dei termini che vi compaiono restano raccolte per chi chiama.
+ * Ritorna 0 se non si legge. */
+static int a1_domain(MtDomain *d) {
+    int from;
+    *d = mt_whole(MT_REAL);
+    if (a1_take("\\mathbb{R}")) {
+        if (a1_take("_")) {
+            *d = mt_interval(mt_int(0, MT_REAL), 1, -1, 1);
+            return a1_need("{") && a1_need(">") && a1_need("0") && a1_need("}");
         }
-        return 1;
+        if (!a1_take("^")) return 1;
+        int braces = a1_take("{");
+        if (a1_take("+")) *d = mt_interval(mt_int(0, MT_REAL), 1, -1, 1);
+        else if (braces && a1_take("\\mathbb{N}")) {
+            if (!a1_first_index(&from)) return 0;
+            const MtDomain index = mt_indices(from), real = *d;
+            *d = mt_map_domain(1, &index, &real);
+        } else return a1_syntax("this power of \\mathbb{R}"), 0;
+        return !braces || a1_need("}");
     }
     if (a1_take("\\mathbb{Q}")) {
-        *sort = MT_REAL;
-        *place = mt_new_var(MT_REAL, "p");
-        int x = mt_varn(*place);
-        *guard = mt_apply(mt_symn(a1_rational), 1, &x);
+        d->place = mt_new_var(MT_REAL, "p");
+        int x = mt_varn(d->place);
+        d->guard = mt_apply(mt_symn(a1_rational), 1, &x);
         return 1;
     }
-    if (a1_take("\\mathbb{Z}")) { *sort = MT_INDEX; return 1; }
+    if (a1_take("\\mathbb{Z}")) { *d = mt_whole(MT_INDEX); return 1; }
     if (a1_take("\\mathbb{N}")) {
-        int from = 1;
-        if (a1_take("_")) { int b = a1_take("{"); if (!a1_need("0") || (b && !a1_need("}"))) return 0; from = 0; }
-        if (a1_take("^")) {
-            /* Una mappa di indici: i valori sugli indici da 1 sono da from in su. */
-            if (!a1_need("{") || !a1_need("\\mathbb{N}") || !a1_need("}")) return 0;
-            *sort = mt_map_sort(1, (int[]){MT_INDEX}, MT_INDEX);
-            *place = mt_new_var(*sort, "p");
-            int k = mt_new_var(MT_INDEX, "k"), i = mt_varn(k);
-            *guard = mt_quant(MT_ALL, k, mt_imp(mt_le(mt_int(1, MT_INDEX), i), mt_le(mt_int(from, MT_INDEX), mt_apply(mt_varn(*place), 1, &i))));
-            return 1;
-        }
-        *sort = MT_INDEX;
-        *place = mt_new_var(MT_INDEX, "p");
-        *guard = mt_le(mt_int(from, MT_INDEX), mt_varn(*place));
-        return 1;
+        if (!a1_first_index(&from)) return 0;
+        const MtDomain index = mt_indices(1), value = mt_indices(from);
+        *d = value;
+        if (!a1_take("^")) return 1;
+        *d = mt_map_domain(1, &index, &value);
+        return a1_need("{") && a1_need("\\mathbb{N}") && a1_need("}");
     }
-    if (a1_is("[") || a1_is("(") || a1_is("]")) {
-        int open_low = !a1_take("[");
-        if (open_low) a1_at++;
-        *sort = MT_REAL;
-        *place = mt_new_var(MT_REAL, "p");
-        int x = mt_varn(*place), low = -1, high = -1;
-        if (!a1_take("-\\infty") && !(a1_is("-") && strstr(a1_at, "\\infty") && a1_take("-") && a1_take("\\infty"))) low = a1_to_real(mt_coerce(a1_term(), MT_REAL));
+    if (a1_is("[") || a1_is("(")) {
+        /* Un intervallo; -1 è un estremo infinito, che non gli appartiene. */
+        int open_low = !a1_take("["), low = -1, high = -1;
+        if (open_low) a1_take("(");
+        const char *at = a1_at;
+        if (!a1_take("-") || !a1_take("\\infty")) { a1_at = at; low = a1_to_real(mt_coerce(a1_enclosed(), MT_REAL)); }
         if (!a1_need(",")) return 0;
+        at = a1_at;
         a1_take("+");
-        if (!a1_take("\\infty")) high = a1_to_real(mt_coerce(a1_term(), MT_REAL));
+        if (!a1_take("\\infty")) { a1_at = at; high = a1_to_real(mt_coerce(a1_enclosed(), MT_REAL)); }
         int open_high = !a1_take("]");
-        if (open_high && !a1_take(")") && !a1_need("[")) return 0;
-        if (failure) return 0;
-        if (low >= 0) *guard = open_low ? mt_lt(low, x) : mt_le(low, x);
-        if (high >= 0) {
-            int h = open_high ? mt_lt(x, high) : mt_le(x, high);
-            *guard = *guard >= 0 ? mt_and(*guard, h) : h;
-        }
-        if (*guard < 0) *place = -1;
-        return 1;
+        if (open_high && !a1_need(")")) return 0;
+        if ((low < 0 && !open_low) || (high < 0 && !open_high)) return a1_syntax("an interval that contains its infinite end"), 0;
+        *d = mt_interval(low, open_low, high, open_high);
+        return !failure;
     }
     char name[MT_NAME];
     const char *at = a1_at;
-    if (a1_binder(name)) {
-        const A1Name *n = a1_lookup(name);
-        if (n && mt_sort[mt_node[n->node].sort].kind == MT_S_MAP && mt_sort[mt_node[n->node].sort].result == MT_BOOL && mt_sort[mt_node[n->node].sort].arity == 1) {
-            *sort = mt_sort[mt_node[n->node].sort].arg[0];
-            *place = mt_new_var(*sort, "p");
-            int x = mt_varn(*place);
-            *guard = mt_apply(n->node, 1, &x);
-            return 1;
-        }
+    const A1Name *n = a1_binder(name) ? a1_lookup(name) : NULL;
+    const MtSort s = mt_sort[n ? mt_node[n->node].sort : MT_REAL];
+    if (s.kind == MT_S_MAP && s.result == MT_BOOL && s.arity == 1) {
+        *d = mt_whole(s.arg[0]);
+        d->place = mt_new_var(d->sort, "p");
+        int x = mt_varn(d->place);
+        d->guard = mt_apply(n->node, 1, &x);
+        return 1;
     }
     a1_at = at;
     a1_syntax("this domain");
     return 0;
 }
-
-/* La guardia di un dominio applicata al termine t, con lettere legate
- * nuove. */
-static int a1_guard_at(int guard, int place, int t) { return guard < 0 ? -1 : mt_fresh_copy(mt_subst(guard, place, t)); }
 
 /* Il limite scritto per esteso (650c), dopo \lim. body(e) si legge una volta
  * sola; le condizioni di esistenza di e stanno sotto il quantificatore. */
@@ -309434,8 +309522,7 @@ static int a1_infinite(int e, int var, int kind, int c, int from) {
     int value = 0, l = -1;     /* 0 finito, 1 +\infty, -1 -\infty, 2 un reale qualsiasi */
     /* Le condizioni di e vanno sotto il quantificatore; quelle del valore
      * scritto dopo = restano fuori, davanti alla formula elementare. */
-    int inner[64], inners = 0;
-    while (a1_conditions > from) inner[inners++] = a1_condition[--a1_conditions];
+    int inner[MT_MAX_CONDITIONS], inners = mt_set_aside(from, inner);
     if (a1_take("\\in")) { if (!a1_need("\\mathbb{R}")) return -1; value = 2; }
     else {
         if (!a1_need("=")) return -1;
@@ -309454,7 +309541,7 @@ static int a1_infinite(int e, int var, int kind, int c, int from) {
     int finite = value == 0 || value == 2;
     int eps = mt_new_var(MT_REAL, finite ? "\\varepsilon" : "M"), E = mt_varn(eps), x = mt_varn(var);
     int close = finite ? mt_lt(mt_one(MT_ABS, MT_REAL, mt_sub(e, l)), E) : value > 0 ? mt_lt(E, e) : mt_lt(e, mt_scale(frac_int(-1), E));
-    for (int i = 0; i < inners && close >= 0; i++) close = mt_and(inner[i], close);
+    close = mt_in_front(inner, inners, close);
     int zero = mt_int(0, MT_REAL), body;
     if (kind == 0) {
         int big = mt_new_var(MT_INDEX, "N"), B = mt_varn(big);
@@ -309488,7 +309575,7 @@ static int a1_limit(void) {
         sequence = !minus && strchr("ijklmnpq", name[0]) != NULL;
         kind = sequence ? 0 : minus ? 5 : 4;
     } else {
-        c = a1_to_real(mt_coerce(a1_term(), MT_REAL));
+        c = a1_to_real(mt_coerce(a1_enclosed(), MT_REAL));
         if (c < 0) return -1;
         kind = 1;
         if (a1_take("^")) {
@@ -309498,7 +309585,8 @@ static int a1_limit(void) {
         }
     }
     if (!a1_need("}")) return -1;
-    int var = mt_new_var(sequence ? MT_INDEX : MT_REAL, name), from = a1_conditions;
+    const MtDomain range = sequence ? mt_indices(1) : mt_whole(MT_REAL);
+    int var = mt_letter(&range, name), from = mt_conditions;
     if (!a1_declare(name, mt_varn(var))) return -1;
     int e = a1_to_real(mt_coerce(a1_term(), MT_REAL));
     a1_names--;
@@ -309508,14 +309596,12 @@ static int a1_limit(void) {
 /* \sum_{k=b}^{\infty} t, dopo \sum: il limite delle somme parziali. Se il
  * testo non è una somma infinita, torna indietro e ritorna -2. */
 static int a1_series(void) {
-    const char *at = a1_at;
     const char *p = strchr(a1_at, '^');
     if (!p) return -2;
     p++;
     while (*p == ' ' || *p == '{' || *p == '+') p++;
     if (strncmp(p, "\\infty", 6)) return -2;
-    (void)at;
-    int var, low, from = a1_conditions;
+    int var, low, from = mt_conditions;
     if (!a1_sum_head(&var, &low)) return -1;
     int braces = a1_take("{");
     a1_take("+");
@@ -309523,7 +309609,7 @@ static int a1_series(void) {
     int body = a1_to_real(mt_coerce(a1_product(), MT_REAL));
     a1_names--;
     if (body < 0) return -1;
-    if (a1_conditions != from) return a1_syntax("a series whose terms may not exist");
+    if (mt_conditions != from) return a1_syntax("a series whose terms may not exist");
     int n = mt_new_var(MT_INDEX, "n");
     return a1_infinite(a1_sum_node(var, body, low, mt_varn(n)), n, 0, -1, from);
 }
@@ -309531,13 +309617,13 @@ static int a1_series(void) {
 /* Una formula elementare: un limite, una serie, una catena di confronti,
  * un'appartenenza. Le condizioni di esistenza (650b) davanti. */
 static int a1_atom(void) {
-    int from = a1_conditions;
-    if (a1_take("\\lim")) return a1_with_conditions(from, a1_limit());
+    int from = mt_conditions;
+    if (a1_take("\\lim")) return mt_with_conditions(from, a1_limit());
     if (a1_is("\\sum")) {
         const char *at = a1_at;
         a1_take("\\sum");
         int s = a1_series();
-        if (s != -2) return a1_with_conditions(from, s);
+        if (s != -2) return mt_with_conditions(from, s);
         a1_at = at;
     }
     int x = a1_term(), result = -1;
@@ -309547,12 +309633,12 @@ static int a1_atom(void) {
         while (op < 11 && !a1_take(ops[op])) op++;
         if (op == 11) break;
         if (op >= 9) {
-            int sort, place, guard;
-            if (!a1_domain(&sort, &place, &guard)) return -1;
-            x = mt_coerce(x, sort);
-            if (sort == MT_REAL) x = a1_to_real(x);
-            if (x < 0 || mt_node[x].sort != sort) return a1_syntax("a membership between different kinds");
-            r = guard < 0 ? mt_truth(1) : a1_guard_at(guard, place, x);
+            MtDomain d;
+            if (!a1_domain(&d)) return -1;
+            x = mt_coerce(x, d.sort);
+            if (d.sort == MT_REAL) x = a1_to_real(x);
+            if (x < 0 || mt_node[x].sort != d.sort) return a1_syntax("a membership between different kinds");
+            r = d.guard < 0 ? mt_truth(1) : mt_member(&d, x);
             if (op == 9) r = mt_not(r);
             result = result < 0 ? r : mt_and(result, r);
             break;
@@ -309565,38 +309651,25 @@ static int a1_atom(void) {
     }
     if (failure) return -1;
     if (result < 0) return a1_syntax("a term where a formula is expected");
-    return a1_with_conditions(from, result);
+    return mt_with_conditions(from, result);
 }
 
-/* Il tipo di una mappa dopo \colon: argomenti \times ..., \to, codominio.
- * Un argomento reale corre su tutto \mathbb{R} (650a). */
-static int a1_map_type(int *place, int *guard) {
-    int arg[MT_MAX_ARITY], count = 0;
+/* Il tipo di una mappa dopo \colon: argomenti \times ..., \to, codominio, in
+ * *d. Un argomento reale corre su tutto \mathbb{R} (650a). Ritorna 0 se non
+ * si legge. */
+static int a1_map_type(MtDomain *d) {
+    MtDomain arg[MT_MAX_ARITY], value;
+    int count = 0;
     do {
-        int g, p;
-        if (count == MT_MAX_ARITY || !a1_domain(&arg[count], &p, &g)) return -1;
-        if (arg[count] == MT_REAL && g >= 0) return a1_syntax("a function given on a part of the real line");
-        if (arg[count] != MT_REAL && arg[count] != MT_INDEX) return a1_syntax("a map of maps");
-        count++;
+        if (count == MT_MAX_ARITY) return a1_syntax("so many arguments"), 0;
+        if (!a1_domain(&arg[count])) return 0;
+        if (arg[count].sort == MT_REAL && arg[count].guard >= 0) return a1_syntax("a function given on a part of the real line"), 0;
+        if (!mt_numeric(arg[count++].sort)) return a1_syntax("a map of maps"), 0;
     } while (a1_take("\\times"));
-    if (!a1_need("\\to")) return -1;
-    int result, p, g;
-    if (!a1_domain(&result, &p, &g) || (result != MT_REAL && result != MT_INDEX)) return -1;
-    int sort = mt_map_sort(count, arg, result);
-    *place = *guard = -1;
-    if (g >= 0) {
-        /* Il codominio: la guardia su tutti i valori. */
-        *place = mt_new_var(sort, "p");
-        int var[MT_MAX_ARITY], node[MT_MAX_ARITY];
-        for (int i = 0; i < count; i++) { var[i] = mt_new_var(arg[i], "t"); node[i] = mt_varn(var[i]); }
-        int f = mt_subst(g, p, mt_apply(mt_varn(*place), count, node));
-        for (int i = count - 1; i >= 0; i--) {
-            if (arg[i] == MT_INDEX) f = mt_imp(mt_le(mt_int(1, MT_INDEX), node[i]), f);
-            f = mt_quant(MT_ALL, var[i], f);
-        }
-        *guard = f;
-    }
-    return sort;
+    if (!a1_need("\\to") || !a1_domain(&value)) return 0;
+    if (!mt_numeric(value.sort)) return a1_syntax("a map of maps"), 0;
+    *d = mt_map_domain(count, arg, &value);
+    return d->sort >= 0;
 }
 
 static int a1_quantifier(int exists);
@@ -309606,11 +309679,11 @@ static int a1_unary(void) {
     if (a1_take("\\lnot") || a1_take("\\neg")) { int f = a1_unary(); return f < 0 ? -1 : mt_not(f); }
     if (a1_take("\\forall")) return a1_quantifier(0);
     if (a1_take("\\exists")) return a1_quantifier(1);
-    if (a1_is("(") || a1_is("\\{")) {
+    if (a1_is("(")) {
         /* Una formula tra parentesi, o un termine che comincia con (. */
         const char *at = a1_at;
-        int names = a1_names, conditions = a1_conditions;
-        a1_at += *a1_at == '(' ? 1 : 2;
+        int names = a1_names, conditions = mt_conditions;
+        a1_at++;
         int f = a1_formula();
         if (!failure && f >= 0 && a1_take(")")) {
             a1_blank();
@@ -309619,7 +309692,7 @@ static int a1_unary(void) {
         const char *deep = failure;
         a1_at = at;
         a1_names = names;
-        a1_conditions = conditions;
+        mt_conditions = conditions;
         failure = NULL;
         f = a1_atom();
         if (f < 0 && deep) failure = deep;
@@ -309649,27 +309722,30 @@ static int a1_formula(void) {
     return f;
 }
 
-/* Un quantificatore: i nomi, il dominio, il corpo che segue subito. */
+/* Un quantificatore: i nomi, il dominio, il corpo che segue subito. Le
+ * condizioni dei termini del dominio stanno nella guardia della lettera. */
 static int a1_quantifier(int exists) {
     char names[8][MT_NAME];
-    int count = 0, sort = -1, place = -1, guard = -1;
+    int count = 0, from = mt_conditions;
+    MtDomain d;
     do { if (count == 8 || !a1_binder(names[count++])) return a1_syntax("so many letters in a quantifier"); } while (a1_take(","));
-    if (a1_take("\\in")) { if (!a1_domain(&sort, &place, &guard)) return -1; }
-    else if (a1_take("\\colon") || a1_take(":")) { sort = a1_map_type(&place, &guard); if (sort < 0) return -1; }
+    if (a1_take("\\in")) { if (!a1_domain(&d)) return -1; }
+    else if (a1_take("\\colon") || a1_take(":")) { if (!a1_map_type(&d)) return -1; }
     else if (a1_take("\\subseteq")) {
         if (!a1_need("\\mathbb{R}")) return -1;
-        sort = mt_map_sort(1, (int[]){MT_REAL}, MT_BOOL);
+        d = mt_whole(mt_map_sort(1, (int[]){MT_REAL}, MT_BOOL));
     } else return a1_syntax("a quantifier without its domain");
-    if (sort < 0) return -1;
+    if (failure) return -1;
+    mt_guarded(&d, from);
     int var[8];
     for (int i = 0; i < count; i++) {
-        var[i] = mt_new_var(sort, names[i]);
+        var[i] = mt_letter(&d, names[i]);
         if (!a1_declare(names[i], mt_varn(var[i]))) return -1;
     }
     int body = a1_unary();
     a1_names -= count;
     for (int i = count - 1; i >= 0 && body >= 0; i--) {
-        int g = a1_guard_at(guard, place, mt_varn(var[i]));
+        int g = mt_member(&d, mt_varn(var[i]));
         if (g >= 0) body = exists ? mt_and(g, body) : mt_imp(g, body);
         body = mt_quant(exists ? MT_EX : MT_ALL, var[i], body);
     }
@@ -309691,7 +309767,7 @@ static void a1_builtins(void) {
 static int a1_read(const char *text) {
     mt_reset();
     failure = NULL;
-    a1_names = a1_conditions = a1_bars = 0;
+    a1_names = a1_bars = mt_conditions = 0;
     a1_builtins();
     a1_at = text;
     int f = a1_formula();

@@ -400,6 +400,7 @@
  *       13.8a test_real_analysis_composition
  *       13.9 test_sequence_algebra
  *       13.9a test_real_definitions_a1
+ *       13.9b test_real_declarations_a1
  *       13.10 test_extended_sequence_limits
  *       13.10a test_sequence_index_maps and test_sequence_cover
  *       13.10b test_sequence_bounds
@@ -31260,53 +31261,77 @@ static int test_sequence_algebra(void) {
 }
 
 
+/* Dà al motore il blocco block, di total enunciati sulle definizioni tutti
+ * veri (holds = 1) o tutti falsi (0). Nessuno deve ricevere il verdetto
+ * sbagliato, e almeno at_least quello giusto, con la dimostrazione scritta e
+ * il certificato. Un certificato del calcolo delle definizioni (epsilon) è
+ * legato alla sorgente e alla risposta: con la risposta opposta il
+ * verificatore lo respinge. Stampa gli enunciati che non vanno. Ritorna
+ * quanti ne ha decisi quel calcolo. */
+static int definitions_block(const char *block, int total, int holds, int at_least) {
+    static const char *const answers[] = {"false", "true"};
+    char *data = read_domain_file(block);
+    const char *at = data, *item, *end;
+    int count = 0, admissible = 0, decided = 0, definitions = 0;
+    while (data && next_item(&at, &item, &end)) {
+        Item original;
+        count++;
+        if (read_item(item, end, &original)) continue;
+        Verdict v = prove_item(item, end);
+        const int settled = v.outcome == (holds ? PROVED : REFUTED);
+        int good = settled ? v.proof && *v.proof && v.certificate : v.outcome != (holds ? REFUTED : PROVED);
+        if (good && settled && !strncmp(v.certificate, "certificate epsilon\n", 20)) {
+            /* Una lettera riservata (e) si rinomina prima di dimostrare: il
+             * certificato è allora dell'enunciato rinominato, e la nota
+             * lo dice. Gli altri sono legati al testo scritto. */
+            const int renamed = v.note && strstr(v.note, "bound letters renamed");
+            const CkExpected own = {original.formula, answers[holds]}, opposite = {original.formula, answers[!holds]};
+            const char *text = v.certificate, *why = NULL;
+            good = ck_check_request(&text, &why, checker_steps(), renamed ? NULL : &own) == CK_ACCEPTED && !strcmp(text, "\n");
+            text = v.certificate;
+            good = good && ck_check_request(&text, &why, checker_steps(), &opposite) == CK_REJECTED;
+            definitions++;
+        }
+        if (good) admissible++, decided += settled;
+        else { printf("  %s, item %d: ", block, count); verdict_print(stdout, &v); putchar('\n'); }
+    }
+    free(data);
+    char message[200];
+    snprintf(message, sizeof message, "%s: %d of %d statements have an admissible verdict, %d are decided with a certificate (at least %d wanted)",
+             block, admissible, count, decided, at_least);
+    check(count == total && admissible == total && decided >= at_least, message);
+    return definitions;
+}
+
 /* 13.9a. Enunciati su successioni, funzioni e insiemi qualsiasi, dalle
  * definizioni (650-655). I veri si dimostrano e i falsi si smentiscono, con
  * un certificato legato alla sorgente; quelli che chiedono un principio che
  * manca non ricevono mai il verdetto sbagliato. */
 static int test_real_definitions_a1(void) {
-    static const struct { const char *block; int total; Outcome wanted; } groups[] = {
-        {"real_definitions_a1", 71, PROVED},
-        {"false_real_definitions_a1", 26, REFUTED},
-        {"real_definitions_beyond_a1", 22, REFUTED},
-        {"false_real_definitions_beyond_a1", 16, PROVED},
-    };
-    int definitions = 0;
     engine_init();
-    for (size_t g = 0; g < sizeof groups / sizeof *groups; g++) {
-        char *data = read_domain_file(groups[g].block);
-        const char *at = data, *item, *end;
-        int total = 0, right = 0, open = g > 1;
-        while (data && next_item(&at, &item, &end)) {
-            Item original;
-            total++;
-            if (read_item(item, end, &original)) continue;
-            Verdict v = prove_item(item, end);
-            /* Per quelli ancora aperti basta che il verdetto non sia quello
-             * sbagliato. */
-            int good = open ? v.outcome != groups[g].wanted : v.outcome == groups[g].wanted && v.proof && *v.proof && v.certificate;
-            if (good && !open && !strncmp(v.certificate, "certificate epsilon\n", 20)) {
-                /* Una lettera riservata (e) si rinomina prima di dimostrare: il
-                 * certificato è allora dell'enunciato rinominato, e la nota
-                 * lo dice. Gli altri sono legati al testo scritto. */
-                const int holds = groups[g].wanted == PROVED, renamed = v.note && strstr(v.note, "bound letters renamed");
-                const CkExpected own = {original.formula, holds ? "true" : "false"}, opposite = {original.formula, holds ? "false" : "true"};
-                const char *text = v.certificate, *why = NULL;
-                good = ck_check_request(&text, &why, checker_steps(), renamed ? NULL : &own) == CK_ACCEPTED && !strcmp(text, "\n");
-                text = v.certificate;
-                good = good && ck_check_request(&text, &why, checker_steps(), &opposite) == CK_REJECTED;
-                definitions++;
-            }
-            if (good) right++;
-            else { printf("  %s, item %d: ", groups[g].block, total); verdict_print(stdout, &v); putchar('\n'); }
-        }
-        free(data);
-        char message[160];
-        snprintf(message, sizeof message, "%d of %d statements of %s have an admissible verdict", right, total, groups[g].block);
-        check(total == groups[g].total && right == total, message);
-    }
+    int definitions = definitions_block("real_definitions_a1", 71, 1, 71) + definitions_block("false_real_definitions_a1", 26, 0, 26);
+    definitions_block("real_definitions_beyond_a1", 22, 1, 0);
+    definitions_block("false_real_definitions_beyond_a1", 16, 0, 0);
     check(definitions >= 40, "most statements are decided by the calculus of the definitions");
     check(unjustified_steps == 0, "no certificate from the definitions was rejected");
+    return failures ? 1 : 0;
+}
+
+/* 13.9b. La tavola delle dichiarazioni dello stesso lettore (650). Per ogni
+ * modo di dichiarare una lettera, una successione o una funzione un enunciato
+ * dice quello che la dichiarazione dà, e si dimostra; un altro dice poco di
+ * più, e non si dimostra mai. Il lettore dava un valore a 0^{-1}, a a_{0} per
+ * una successione da 1 e all'estremo \frac{1}{c} con c = 0, dimenticava che
+ * f(0) è in \mathbb{R}^{+}, chiudeva con \right| la barra sbagliata e
+ * leggeva 1\,000 come 1 \cdot 000: ognuna di queste letture ha dimostrato
+ * un falso, o smentito un vero, con un certificato accettato. */
+static int test_real_declarations_a1(void) {
+    engine_init();
+    definitions_block("real_declarations_a1", 85, 1, 85);
+    definitions_block("false_real_declarations_a1", 85, 0, 60);
+    definitions_block("real_declarations_beyond_a1", 7, 1, 0);
+    check(check_all_unsupported("real_refused_writings_a1", 27), "no writing with two readings is given a verdict");
+    check(unjustified_steps == 0, "no certificate from the declarations was rejected");
     return failures ? 1 : 0;
 }
 
@@ -300353,6 +300378,7 @@ static const Test tests[] = {
     {"limits/test_arbitrary_function_models", WITH_ENGINE, IN_ENGINE(test_arbitrary_function_models)},
     {"limits/test_arbitrary_sequence_limits", WITH_ENGINE, IN_ENGINE(test_arbitrary_sequence_limits)},
     {"analysis1/test_real_definitions_a1", WITH_ENGINE, IN_ENGINE(test_real_definitions_a1)},
+    {"analysis1/test_real_declarations_a1", WITH_ENGINE, IN_ENGINE(test_real_declarations_a1)},
     {"limits/test_sequence_algebra", WITH_ENGINE, IN_ENGINE(test_sequence_algebra)},
     {"limits/test_extended_sequence_limits", WITH_ENGINE, IN_ENGINE(test_extended_sequence_limits)},
     {"limits/test_sequence_cover", WITH_ENGINE, IN_ENGINE(test_sequence_cover)},

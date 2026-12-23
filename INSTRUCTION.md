@@ -10329,13 +10329,18 @@ residue classes, a function or set defined piecewise, a number.
 
 **Declarations.** `\forall` or `\exists`, in any order and nesting, over
 
-- numbers: `x\in\mathbb{R}`, `\mathbb{R}^{+}`, `\mathbb{Q}`, `\mathbb{Z}`,
-  `\mathbb{N}` (from 1), `\mathbb{N}_0`, an interval such as `[a,b)`, or a
-  declared set `S`;
-- sequences: `a\in\mathbb{R}^{\mathbb{N}}` or `a\colon\mathbb{N}\to\mathbb{R}`,
-  and index maps `k\colon\mathbb{N}\to\mathbb{N}`;
-- functions: `f\colon\mathbb{R}\to\mathbb{R}`;
+- numbers: `x\in\mathbb{R}`, `\mathbb{R}^{+}` (or `\mathbb{R}_{>0}`),
+  `\mathbb{Q}`, `\mathbb{Z}`, `\mathbb{N}` (from 1), `\mathbb{N}_{0}`, an
+  interval such as `[a,b)`, or a declared set `S`;
+- sequences: `a\in\mathbb{R}^{\mathbb{N}}`, `\mathbb{R}^{\mathbb{N}_{0}}`,
+  `\mathbb{N}^{\mathbb{N}}`, `\mathbb{N}_{0}^{\mathbb{N}}`, or
+  `a\colon\mathbb{N}\to\mathbb{R}`;
+- functions of up to four arguments, each over `\mathbb{R}`, `\mathbb{Z}`,
+  `\mathbb{N}` or `\mathbb{N}_{0}`, with values in any of the sets of numbers
+  above: `f\colon\mathbb{R}\to\mathbb{R}`, `g\colon\mathbb{N}\times\mathbb{R}\to[0,1]`;
 - sets: `S\subseteq\mathbb{R}`.
+
+A map has values on its domain only, and they lie in its codomain.
 
 **Formulas.** `\land`, `\lor`, `\lnot`, `\implies`, `\iff`, comparisons,
 membership, and
@@ -10346,12 +10351,37 @@ membership, and
   exists and is finite;
 - `\sum_{k=b}^{\infty}t\in\mathbb{R}` or `=s`, by partial sums.
 
-Terms use `+`, `-`, products, `\frac{}{}`, powers with a natural exponent,
-`|\cdot|`, `\max`, `\min`, finite sums, `a_n`, `a_{2n+1}`, `a_{k_n}`, `f(x)`.
+Terms use `+`, `-`, products, `\frac{}{}`, powers with a small written exponent
+or an integer term as exponent, `|\cdot|`, `\max`, `\min`, finite sums, `a_n`,
+`a_{2n+1}`, `a_{k_n}`, `f(x)`.
 
-**Existence.** An atomic formula holds only where its terms exist:
-`\lim_{n\to\infty}\frac{1}{a_n}=0` says that from some index on `a_n\ne0`. A
-function given on a part of the line, such as `f\colon[a,b]\to\mathbb{R}`, is not
+**Writing.** Bars pair as in section 4.4; `\bigl|` and `\lvert` open like
+`\left|`, `\bigr|` and `\rvert` close like `\right|`. A letter `a_{1}` next to a
+sequence `a` (section 4.2), two numbers side by side (section 4.4) and a second
+exponent on the same base, `x^{2}^{3}`, are refused. A subscript is an argument
+only of a map whose first argument is an index: `f_{1}` with
+`f\colon\mathbb{R}\to\mathbb{R}` is refused.
+
+**Existence.** An atomic formula holds only where its terms exist, `\ne`
+included:
+
+- `\frac{1}{t}` exists for `t\ne0`: `\lim_{n\to\infty}\frac{1}{a_n}=0` says that
+  from some index on `a_n\ne0`;
+- `x^{n}` with `n\in\mathbb{Z}` exists for `x\ne0` or `n\ge0`;
+- `a_{t}` and `f(t)` exist for `t` in the domain: with
+  `a\in\mathbb{R}^{\mathbb{N}}` both `a_{0}=a_{0}` and `a_{0}\ne a_{0}` are false,
+  and `a_{n-1}\le a_{n}` holds only for `n\ge2`;
+- `\sum_{k=l}^{u}t` exists if `u<l`, and is 0, or if `t` exists. A condition that
+  names `k`, or one on the terms of a series, is not read.
+
+The conditions stand in front of the formula, inside a limit under the
+quantifier of its letter. Those that the declarations give are left out: `x^{n}`
+with `n\in\mathbb{N}`, `a_{n+1}`, `a_{k_{n}}` with `k\in\mathbb{N}^{\mathbb{N}}`. A
+condition on an end of an interval belongs to the declaration:
+`\exists x\in[0,\frac{1}{c}]\ F` is false and `\forall x\in[0,\frac{1}{c}]\ F` is
+true for `c=0`.
+
+A function given on a part of the line, such as `f\colon[a,b]\to\mathbb{R}`, is not
 read here: the other methods take its limits within the domain. Declare
 `f\colon\mathbb{R}\to\mathbb{R}` and restrict the variables, as in
 `\forall x\in[a,b]`.

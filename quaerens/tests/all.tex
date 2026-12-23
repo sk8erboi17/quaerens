@@ -33443,6 +33443,263 @@ was proved on 22 December 2026, when the limit at an endpoint of the domain was 
 \item $\displaystyle \forall f\colon[0,1]\to\mathbb{R}\ \forall a\in\mathbb{R}^{\mathbb{N}}\ (\lim_{x\to0}f(x)=1\implies\lim_{n\to\infty}a_n=0)$
 \end{enumerate}
 
+% FILE: real_declarations_a1
+\subsection{What a declaration gives, from the definitions (85)}
+For every way of declaring a letter, a sequence, a function or a set of real numbers (its domain, its codomain, its set of
+indices) one statement says exactly what the declaration gives. The others are on powers, on sums without terms, on bars and on
+names. All are true and must be proved with a certificate bound to the source. The table covers the reader (650), not a list of
+examples: a declaration read too weakly leaves its statement here without a proof, and one read too strongly gives a proof to its
+companion in \texttt{false\_real\_declarations\_a1}.
+\begin{enumerate}
+% What a letter ranges over: one statement for every way of declaring it, its ends included.
+\item $\displaystyle \forall S \subseteq \mathbb{R}\ (\forall x \in \mathbb{R}\ (x \in S) \implies -1 \in S)$
+\item $\displaystyle \forall S \subseteq \mathbb{R}\ (\exists x \in \mathbb{R}^{+}\ (x \in S) \implies \exists x \in \mathbb{R}\ (x > 0 \land x \in S))$
+\item $\displaystyle \forall S \subseteq \mathbb{R}\ (\exists x \in \mathbb{R}_{>0}\ (x \in S) \implies \exists x \in \mathbb{R}\ (x > 0 \land x \in S))$
+\item $\displaystyle \forall S \subseteq \mathbb{R}\ \forall f \colon \mathbb{R} \to \mathbb{Q}\ (\forall x \in \mathbb{Q}\ (x \in S) \implies f(0) \in S)$
+\item $\displaystyle \forall a \colon \mathbb{Z} \to \mathbb{R}\ (\forall n \in \mathbb{Z}\ (a(n) > 0) \implies a(-1) > 0)$
+\item $\displaystyle \forall a \colon \mathbb{Z} \to \mathbb{R}\ (\forall n \in \mathbb{N}\ (a(n) > 0) \implies a(1) > 0)$
+\item $\displaystyle \forall a \colon \mathbb{Z} \to \mathbb{R}\ (\forall n \in \mathbb{N}_{0}\ (a(n) > 0) \implies a(0) > 0)$
+\item $\displaystyle \forall S \subseteq \mathbb{R}\ (\forall x \in [0, 1]\ (x \in S) \implies 0 \in S \land 1 \in S)$
+\item $\displaystyle \forall S \subseteq \mathbb{R}\ (\exists x \in (0, 1)\ (x \in S) \implies \exists x \in \mathbb{R}\ (0 < x < 1 \land x \in S))$
+\item $\displaystyle \forall S \subseteq \mathbb{R}\ (\forall x \in [0, 1)\ (x \in S) \implies 0 \in S)$
+\item $\displaystyle \forall S \subseteq \mathbb{R}\ (\forall x \in (0, 1]\ (x \in S) \implies 1 \in S)$
+\item $\displaystyle \forall S \subseteq \mathbb{R}\ (\forall x \in [0, +\infty)\ (x \in S) \implies 0 \in S)$
+\item $\displaystyle \forall S \subseteq \mathbb{R}\ (\exists x \in (0, +\infty)\ (x \in S) \implies \exists x \in \mathbb{R}\ (x > 0 \land x \in S))$
+\item $\displaystyle \forall S \subseteq \mathbb{R}\ (\forall x \in (-\infty, 1]\ (x \in S) \implies 1 \in S)$
+\item $\displaystyle \forall S \subseteq \mathbb{R}\ (\exists x \in (-\infty, 1)\ (x \in S) \implies \exists x \in \mathbb{R}\ (x < 1 \land x \in S))$
+\item $\displaystyle \forall S \subseteq \mathbb{R}\ (\forall x \in (-\infty, +\infty)\ (x \in S) \implies -1 \in S)$
+\item $\displaystyle \forall S, T \subseteq \mathbb{R}\ (\forall x \in S\ (x \in T) \implies \forall x \in \mathbb{R}\ (x \in S \implies x \in T))$
+\item $\displaystyle \forall S \subseteq \mathbb{R}\ (0 \in S \lor 0 \notin S)$
+% A domain whose end does not exist has no elements.
+\item $\displaystyle \forall S \subseteq \mathbb{R}\ \forall c \in \mathbb{R}\ (\exists x \in [0, \frac{1}{c}]\ (x \in S) \implies c \ne 0)$
+\item $\displaystyle \forall S \subseteq \mathbb{R}\ \forall c \in \mathbb{R}\ (c = 0 \implies \forall x \in [0, \frac{1}{c}]\ (x \in S))$
+\item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}\ \forall c \in \mathbb{R}\ (c \ne 0 \implies \exists x \in (-\infty, \frac{1}{c}]\ (f(x) = f(x)))$
+\item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}\ \forall x \in [0, \frac{1}{f(0)}]\ (f(0) \ne 0)$
+\item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}\ \forall c \in \mathbb{R}\ \forall x \in [0, \frac{1}{c}]\ (f(\frac{1}{c}) = f(\frac{1}{c}))$
+\item $\displaystyle \exists f \colon \mathbb{R} \to \mathbb{R}\ \forall x \in (-\infty, \frac{1}{f(0)}]\ (0 = 1)$
+\item $\displaystyle \exists f \colon \mathbb{R} \to \mathbb{R}\ \forall x \in (-\infty, \frac{1}{f(0)}]\ (f(x) \ne f(x))$
+\item $\displaystyle \forall c \in \mathbb{R}\ (\exists f \colon \mathbb{R} \to [0, \frac{1}{c}]\ (f(0) = f(0)) \implies c \ne 0)$
+\item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}\ \forall x \in \mathbb{R}\ (x \le \frac{1}{f(0)} \implies f(0) \ne 0)$
+\item $\displaystyle \exists f \colon \mathbb{R} \to \mathbb{R}\ \forall x \in \mathbb{R}\ (x \le \frac{1}{f(0)} \implies 0 = 1)$
+% A map has a value at every argument of its domain.
+\item $\displaystyle \forall a \in \mathbb{R}^{\mathbb{N}}\ (a_{1} = a_{1})$
+\item $\displaystyle \forall a \in \mathbb{R}^{\mathbb{N}_{0}}\ (a_{0} = a_{0})$
+\item $\displaystyle \forall a \colon \mathbb{N}_{0} \to \mathbb{R}\ \forall n \in \mathbb{N}\ (a_{n - 1} = a_{n - 1})$
+\item $\displaystyle \forall a \colon \mathbb{Z} \to \mathbb{R}\ \forall n \in \mathbb{Z}\ (a(n - 5) = a(n - 5))$
+\item $\displaystyle \forall a \in \mathbb{R}^{\mathbb{N}}\ \forall n \in \mathbb{N}\ (n > 1 \implies a_{n - 1} < a_{n - 1} + 1)$
+\item $\displaystyle \forall a \in \mathbb{R}^{\mathbb{N}}\ \forall n \in \mathbb{Z}\ (a_{n} = a_{n} \implies n \ge 1)$
+\item $\displaystyle \forall k \colon \mathbb{N} \to \mathbb{N}\ \forall a \in \mathbb{R}^{\mathbb{N}}\ \forall n \in \mathbb{N}\ \exists y \in \mathbb{R}\ (y = a_{k_{n}})$
+\item $\displaystyle \forall a \in \mathbb{R}^{\mathbb{N}}\ (\lim_{n \to \infty} a_{n} = 0 \implies \lim_{n \to \infty} a_{n - 3} = 0)$
+\item $\displaystyle \forall g \colon \mathbb{N} \times \mathbb{N}_{0} \to \mathbb{R}\ (g(1, 0) = g(1, 0))$
+\item $\displaystyle \forall g \colon \mathbb{N} \times \mathbb{R} \to \mathbb{R}\ (g_{1}(-1) = g_{1}(-1))$
+\item $\displaystyle \forall a \colon \mathbb{N}_{0} \to \mathbb{R}\ \exists y \in \mathbb{R}\ (y = a_{0})$
+\item $\displaystyle \forall a \in \mathbb{R}^{\mathbb{N}}\ (\lim_{n \to \infty} a_{n - 3} = 0 \implies \lim_{n \to \infty} a_{n} = 0)$
+% The values of a map lie in its codomain.
+\item $\displaystyle \forall k \in \mathbb{N}^{\mathbb{N}}\ \forall x \in \mathbb{R}\ (x < 1 \implies x < k_{1})$
+\item $\displaystyle \forall k \in \mathbb{N}_{0}^{\mathbb{N}}\ \forall x \in \mathbb{R}\ (x < 0 \implies x < k_{1})$
+\item $\displaystyle \forall k \colon \mathbb{N}_{0} \to \mathbb{N}\ \forall x \in \mathbb{R}\ (x < 1 \implies x < k(0))$
+\item $\displaystyle \forall k \colon \mathbb{Z} \to \mathbb{N}\ \forall x \in \mathbb{R}\ (x < 1 \implies x < k(-1))$
+\item $\displaystyle \forall k \colon \mathbb{R} \to \mathbb{N}_{0}\ (k(-1) \ge 0)$
+\item $\displaystyle \forall g \colon \mathbb{N} \times \mathbb{N} \to \mathbb{N}\ \forall x \in \mathbb{R}\ (x < 1 \implies x < g(1, 1))$
+\item $\displaystyle \forall a \colon \mathbb{N}_{0} \to \mathbb{R}^{+}\ (a_{0} > 0)$
+\item $\displaystyle \forall f \colon \mathbb{Z} \to \mathbb{R}^{+}\ (f(-1) > 0)$
+\item $\displaystyle \forall g \colon \mathbb{Z} \times \mathbb{Z} \to \mathbb{R}^{+}\ (g(0, 0) > 0)$
+\item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}_{>0}\ (f(0) > 0)$
+\item $\displaystyle \forall f \colon \mathbb{R} \to (0, 1)\ (0 < f(2) < 1)$
+\item $\displaystyle \forall f \colon \mathbb{Z} \to [0, 1]\ \forall x \in \mathbb{R}\ (x < 0 \implies x < f(0) \le 1)$
+\item $\displaystyle \forall f \colon \mathbb{R} \to [0, +\infty)\ (f(-1) \ge 0)$
+\item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{Q}\ (f(0) \in \mathbb{Q})$
+\item $\displaystyle \forall S \subseteq \mathbb{R}\ \forall f \colon \mathbb{R} \to S\ (f(0) \in S)$
+\item $\displaystyle \forall f \colon \mathbb{Z} \to \mathbb{R}^{+}\ (f(0) > 0)$
+\item $\displaystyle \forall a \colon \mathbb{N} \to \mathbb{R}^{+}\ \forall n \in \mathbb{N}\ (a_{n} > 0)$
+\item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}^{+}\ (f(0) > 0)$
+% A power with an integer exponent.
+\item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}\ \forall x \in \mathbb{R}\ \forall n \in \mathbb{N}_{0}\ (f(x)^{n} < f(x)^{n} + 1)$
+\item $\displaystyle \forall x \in \mathbb{R}\ \forall n \in \mathbb{Z}\ (x \ne 0 \implies x^{n} = x^{n})$
+\item $\displaystyle \forall x \in \mathbb{R}\ \forall n \in \mathbb{Z}\ (x \ne 0 \implies \exists y \in \mathbb{R}\ (y = x^{n}))$
+\item $\displaystyle \forall x \in \mathbb{R}\ \forall n \in \mathbb{N}\ \exists y \in \mathbb{R}\ (y = x^{n - 1})$
+\item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}\ \forall n \in \mathbb{Z}\ (f(2^{n}) = f(2^{n}))$
+\item $\displaystyle \forall n \in \mathbb{Z}\ ((\forall x \in \mathbb{R}\ \exists y \in \mathbb{R}\ (y = x^{n})) \implies n \ge 0)$
+\item $\displaystyle \forall x \in \mathbb{R}\ \forall n \in \mathbb{Z}\ (x^{n} = x^{n} \implies x \ne 0 \lor n \ge 0)$
+\item $\displaystyle \forall x \in \mathbb{R}\ \forall n \in \mathbb{N}_{0}\ (x^{n} = x^{n})$
+% A sum without terms is 0 and asks nothing of its term.
+\item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}\ \forall x, y \in \mathbb{R}\ \forall n \in \mathbb{N}_{0}\ (\sum_{k=1}^{n} \frac{f(k)}{x} = y \implies n < 1 \lor x \ne 0)$
+\item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}\ \forall x \in \mathbb{R}\ \forall n \in \mathbb{N}\ (\sum_{k=1}^{n} \frac{f(k)}{x} = \sum_{k=1}^{n} \frac{f(k)}{x} \implies x \ne 0)$
+\item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}\ \forall x \in \mathbb{R}\ (0 \cdot \sum_{k=1}^{0} \frac{f(k)}{x} = 0)$
+\item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}\ \forall x \in \mathbb{R}\ \forall n \in \mathbb{N}_{0}\ (n = 0 \implies 0 \cdot \sum_{k=1}^{n} \frac{f(k)}{x} = 0)$
+\item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}\ \forall x \in \mathbb{R}\ \forall n \in \mathbb{N}\ (x \ne 0 \implies 0 \cdot \sum_{k=1}^{n} \frac{f(k)}{x} = 0)$
+\item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}\ \forall x \in \mathbb{R}\ \forall n \in \mathbb{N}_{0}\ (0 \cdot \sum_{k=1}^{n} \frac{f(k)}{x} = 0 \implies n < 1 \lor x \ne 0)$
+\item $\displaystyle \forall a \in \mathbb{R}^{\mathbb{N}_{0}}\ \forall n \in \mathbb{N}\ (0 \cdot \sum_{k=0}^{n} a_{k} = 0)$
+\item $\displaystyle \forall a \in \mathbb{R}^{\mathbb{N}}\ \forall n \in \mathbb{N}\ (0 \cdot \sum_{k=2}^{n} a_{k - 1} = 0)$
+\item $\displaystyle \forall a \in \mathbb{R}^{\mathbb{N}}\ \forall x \in \mathbb{R}\ (\lim_{n \to \infty} 0 \cdot \sum_{k=n}^{1} \frac{a_{1}}{x} = 0)$
+% Bars.
+\item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}\ \forall x \in \mathbb{R}\ (\left|f(0)\left|x\right|f(0)\right| = |f(0)| |x| |f(0)|)$
+\item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}\ \forall x \in \mathbb{R}\ (|f(0)|x|f(0)| = |f(0)| x |f(0)|)$
+\item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}\ \forall x \in \mathbb{R}\ (x = -2 \implies \left|x\left|x\right|x\right| \ge f(0) - f(0))$
+\item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}\ \forall x \in \mathbb{R}\ (f(0) = 1 \implies \left|f(0)\left|x\right| - 1\right| \ge 0)$
+\item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}\ \forall x \in \mathbb{R}\ (f(0) = 1 \implies \bigl|2 | x | 3 \bigr| \ge 0)$
+\item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}\ \forall x \in \mathbb{R}\ (f(0) = 1 \implies \lvert 2 \lvert x \rvert 3 \rvert \ge 0)$
+% Names and numbers.
+\item $\displaystyle \forall a \in \mathbb{R}^{\mathbb{N}}\ \forall b \in \mathbb{R}\ (\forall n \in \mathbb{N}\ (a_{n} = b) \implies a_{1} = b)$
+\item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}\ \forall x_{1} \in \mathbb{R}\ (x_{1} = 0 \implies f(x_{1}) = f(0))$
+\item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}\ (f(3 \cdot \frac{1}{2}) = f(\frac{3}{2}))$
+\item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}\ (f((2) 3) = f(6))$
+\end{enumerate}
+
+% FILE: false_real_declarations_a1
+\subsection{A little more than a declaration gives (85)}
+Each statement says a little more than its declarations give, and is false. An atomic formula holds only where its terms exist:
+for $a\in\mathbb{R}^{\mathbb{N}}$ both $a_{0}=a_{0}$ and $a_{0}\ne a_{0}$ are false. None may be proved, and at least 60 must be
+refuted with a certificate; the counterexamples of the others are outside the catalog.
+\begin{enumerate}
+% A letter takes no value outside its domain, and takes all the values inside.
+\item $\displaystyle \forall S \subseteq \mathbb{R}\ (\exists x \in \mathbb{R}\ (x \in S) \implies \exists x \in \mathbb{R}\ (x > 0 \land x \in S))$
+\item $\displaystyle \forall S \subseteq \mathbb{R}\ (\forall x \in \mathbb{R}^{+}\ (x \in S) \implies 0 \in S)$
+\item $\displaystyle \forall S \subseteq \mathbb{R}\ (\forall x \in \mathbb{R}_{>0}\ (x \in S) \implies 0 \in S)$
+\item $\displaystyle \forall S \subseteq \mathbb{R}\ (\forall x \in \mathbb{Q}\ (x \in S) \implies \forall x \in \mathbb{R}\ (x \in S))$
+\item $\displaystyle \forall S \subseteq \mathbb{R}\ (\forall n \in \mathbb{Z}\ (n \in S) \implies \frac{1}{2} \in S)$
+\item $\displaystyle \forall S \subseteq \mathbb{R}\ (\forall n \in \mathbb{N}\ (n \in S) \implies 0 \in S)$
+\item $\displaystyle \forall S \subseteq \mathbb{R}\ (\forall n \in \mathbb{N}_{0}\ (n \in S) \implies -1 \in S)$
+\item $\displaystyle \forall S \subseteq \mathbb{R}\ (\forall x \in [0, 1]\ (x \in S) \implies 2 \in S)$
+\item $\displaystyle \forall S \subseteq \mathbb{R}\ (\forall x \in (0, 1)\ (x \in S) \implies 0 \in S)$
+\item $\displaystyle \forall S \subseteq \mathbb{R}\ (\forall x \in (0, 1)\ (x \in S) \implies 1 \in S)$
+\item $\displaystyle \forall S \subseteq \mathbb{R}\ (\forall x \in [0, 1)\ (x \in S) \implies 1 \in S)$
+\item $\displaystyle \forall S \subseteq \mathbb{R}\ (\forall x \in (0, 1]\ (x \in S) \implies 0 \in S)$
+\item $\displaystyle \forall S \subseteq \mathbb{R}\ (\forall x \in [0, +\infty)\ (x \in S) \implies -1 \in S)$
+\item $\displaystyle \forall S \subseteq \mathbb{R}\ (\forall x \in (0, +\infty)\ (x \in S) \implies 0 \in S)$
+\item $\displaystyle \forall S \subseteq \mathbb{R}\ (\forall x \in (-\infty, 1]\ (x \in S) \implies 2 \in S)$
+\item $\displaystyle \forall S \subseteq \mathbb{R}\ (\forall x \in (-\infty, 1)\ (x \in S) \implies 1 \in S)$
+\item $\displaystyle \forall S, T \subseteq \mathbb{R}\ (\forall x \in S\ (x \in T) \implies \forall x \in T\ (x \in S))$
+\item $\displaystyle \forall S \subseteq \mathbb{R}\ (0 \in S)$
+% A domain whose end does not exist has no elements.
+\item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}\ \forall c \in \mathbb{R}\ \exists x \in (-\infty, \frac{1}{c}]\ (f(x) = f(x))$
+\item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}\ \exists x \in (-\infty, \frac{1}{f(0)}]\ (f(x) = f(x))$
+\item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}\ \exists x \in \mathbb{R}\ (x \in (-\infty, \frac{1}{f(0)}])$
+\item $\displaystyle \forall S \subseteq \mathbb{R}\ \forall c \in \mathbb{R}\ (\exists x \in [0, \frac{1}{c}]\ (x \in S) \implies c > 1)$
+\item $\displaystyle \forall S \subseteq \mathbb{R}\ \forall c \in \mathbb{R}\ (\forall x \in [0, \frac{1}{c}]\ (x \in S) \implies 0 \in S)$
+\item $\displaystyle \forall c \in \mathbb{R}\ \exists f \colon \mathbb{R} \to [0, \frac{1}{c}]\ (f(0) = f(0))$
+\item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}\ (\lim_{x \to \frac{1}{f(0)}} 1 = 1)$
+\item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}\ \exists x \in \mathbb{R}\ (x \le \frac{1}{f(0)})$
+\item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}\ (\lim_{x \to \frac{1}{f(0)}} x = \frac{1}{f(0)})$
+\item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}\ \exists L \in \mathbb{R}\ (\lim_{x \to \frac{1}{f(0)}} 1 = L)$
+% A map has no value outside its domain, and an atomic formula without a value is false, \ne included.
+\item $\displaystyle \forall a \in \mathbb{R}^{\mathbb{N}}\ (a_{0} = a_{0})$
+\item $\displaystyle \forall a \in \mathbb{R}^{\mathbb{N}}\ (a_{0} \ne a_{0} + 1)$
+\item $\displaystyle \forall a \in \mathbb{R}^{\mathbb{N}_{0}}\ (a_{-1} = a_{-1})$
+\item $\displaystyle \forall a \in \mathbb{R}^{\mathbb{N}}\ \forall n \in \mathbb{N}\ (a_{n - 1} = a_{n - 1})$
+\item $\displaystyle \forall a \in \mathbb{R}^{\mathbb{N}}\ \forall n \in \mathbb{N}\ (a_{n - 1} < a_{n - 1} + 1)$
+\item $\displaystyle \forall a \in \mathbb{R}^{\mathbb{N}}\ \forall n \in \mathbb{N}\ (a_{n - 1} \le a_{n} \lor a_{n} \le a_{n - 1})$
+\item $\displaystyle \forall a \colon \mathbb{N} \to \mathbb{R}\ \forall n \in \mathbb{Z}\ (a_{n} = a_{n})$
+\item $\displaystyle \forall a \colon \mathbb{N} \to \mathbb{R}\ (\forall n \in \mathbb{N}\ (a_{n} > 0) \implies \forall n \in \mathbb{N}\ (a_{2 - n} > 0 \lor a_{2 - n} \le 0))$
+\item $\displaystyle \exists a \in \mathbb{R}^{\mathbb{N}}\ (a_{0} = 1)$
+\item $\displaystyle \forall a \in \mathbb{R}^{\mathbb{N}}\ \exists y \in \mathbb{R}\ (y = a_{0})$
+\item $\displaystyle \forall a \in \mathbb{R}^{\mathbb{N}}\ (\forall n \in \mathbb{N}\ (a_{n} = 1) \implies a_{0} = a_{0})$
+\item $\displaystyle \forall k \colon \mathbb{N} \to \mathbb{N}\ \forall a \in \mathbb{R}^{\mathbb{N}}\ \forall n \in \mathbb{N}\ \exists y \in \mathbb{R}\ (y = a_{k_{n} - 1})$
+\item $\displaystyle \forall a \in \mathbb{R}^{\mathbb{N}}\ (\lim_{n \to \infty} a_{n} = 0 \implies \forall n \in \mathbb{N}\ \exists y \in \mathbb{R}\ (y = a_{n - 3}))$
+\item $\displaystyle \forall a \in \mathbb{R}^{\mathbb{N}}\ (\lim_{n \to \infty} a_{n} = 0 \implies \lim_{n \to \infty} a_{1 - n} = 0)$
+\item $\displaystyle \forall u \in \mathbb{R}^{\mathbb{N}}\ \forall p \in \mathbb{N}^{\mathbb{N}}\ \exists y \in \mathbb{R}\ (y = u_{p(0)})$
+\item $\displaystyle \forall a \in \mathbb{R}^{\mathbb{N}}\ \forall k \in \mathbb{N}_{0}^{\mathbb{N}}\ (a_{k_{1}} = a_{k_{1}})$
+\item $\displaystyle \forall g \colon \mathbb{N} \times \mathbb{N}_{0} \to \mathbb{R}\ (g(0, 0) = g(0, 0))$
+\item $\displaystyle \forall g \colon \mathbb{N} \times \mathbb{N}_{0} \to \mathbb{R}\ (g(1, -1) = g(1, -1))$
+\item $\displaystyle \forall g \colon \mathbb{N} \times \mathbb{R} \to \mathbb{R}\ (g_{0}(1) = g_{0}(1))$
+% The values of a map take the whole codomain.
+\item $\displaystyle \forall k \in \mathbb{N}^{\mathbb{N}}\ \forall x \in \mathbb{R}\ (x < 2 \implies x < k_{1})$
+\item $\displaystyle \forall k \colon \mathbb{N} \to \mathbb{N}\ \forall x \in \mathbb{R}\ (x < 1 \implies x < k_{0})$
+\item $\displaystyle \forall k \in \mathbb{N}_{0}^{\mathbb{N}}\ \forall x \in \mathbb{R}\ (x < 1 \implies x < k_{1})$
+\item $\displaystyle \forall k \colon \mathbb{N}_{0} \to \mathbb{N}\ \forall x \in \mathbb{R}\ (x < 2 \implies x < k(0))$
+\item $\displaystyle \forall k \colon \mathbb{Z} \to \mathbb{N}\ \forall x \in \mathbb{R}\ (x < 2 \implies x < k(-1))$
+\item $\displaystyle \forall k \colon \mathbb{R} \to \mathbb{N}_{0}\ (k(-1) \ge 1)$
+\item $\displaystyle \forall g \colon \mathbb{N} \times \mathbb{N} \to \mathbb{N}\ \forall x \in \mathbb{R}\ (x < 2 \implies x < g(1, 1))$
+\item $\displaystyle \forall a \colon \mathbb{N}_{0} \to \mathbb{R}\ (a_{0} > 0)$
+\item $\displaystyle \forall f \colon \mathbb{Z} \to \mathbb{R}^{+}\ (f(-1) > 1)$
+\item $\displaystyle \exists a \colon \mathbb{N}_{0} \to \mathbb{R}^{+}\ (a_{0} = 0)$
+\item $\displaystyle \exists f \colon \mathbb{Z} \to \mathbb{R}^{+}\ (f(-1) < 0)$
+\item $\displaystyle \exists g \colon \mathbb{Z} \times \mathbb{Z} \to \mathbb{R}^{+}\ (g(0, 1) = 0)$
+\item $\displaystyle \exists f \colon \mathbb{R} \to \mathbb{R}_{>0}\ (f(0) = 0)$
+\item $\displaystyle \forall f \colon \mathbb{R} \to (0, 1)\ (f(2) < \frac{1}{2})$
+\item $\displaystyle \forall f \colon \mathbb{Z} \to [0, 1]\ \forall x \in \mathbb{R}\ (x \ge 1 \implies f(0) < x)$
+\item $\displaystyle \forall f \colon \mathbb{R} \to [0, +\infty)\ (f(-1) > 0)$
+\item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}\ (f(0) \in \mathbb{Q})$
+\item $\displaystyle \forall S \subseteq \mathbb{R}\ \forall f \colon \mathbb{R} \to \mathbb{R}\ (f(0) \in S)$
+\item $\displaystyle \exists f \colon \mathbb{Z} \to \mathbb{R}^{+}\ (f(0) = 0)$
+\item $\displaystyle \exists a \colon \mathbb{N} \to \mathbb{R}^{+}\ \exists n \in \mathbb{N}\ (a_{n} < 0)$
+\item $\displaystyle \exists f \colon \mathbb{R} \to \mathbb{R}^{+}\ (f(0) = 0)$
+% A power with a negative exponent asks for a base different from 0.
+\item $\displaystyle \forall x \in \mathbb{R}\ \forall n \in \mathbb{Z}\ (x^{n} = x^{n})$
+\item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}\ \forall x \in \mathbb{R}\ \forall n \in \mathbb{Z}\ (f(x)^{n} = f(x)^{n})$
+\item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}\ \forall x \in \mathbb{R}\ \forall n \in \mathbb{Z}\ (f(x)^{n} < f(x)^{n} + 1)$
+\item $\displaystyle \forall x \in \mathbb{R}\ \forall n \in \mathbb{Z}\ \exists y \in \mathbb{R}\ (y = x^{n})$
+\item $\displaystyle \forall x \in \mathbb{R}\ \forall n \in \mathbb{Z}\ (x^{n} \ge 0 \lor x^{n} < 0)$
+\item $\displaystyle \forall x \in \mathbb{R}\ \forall n \in \mathbb{N}\ \exists y \in \mathbb{R}\ (y = x^{n - 2})$
+\item $\displaystyle \forall x \in \mathbb{R}\ \forall n \in \mathbb{Z}\ (x^{n} < x^{n} + 1)$
+% A sum with a term asks for the term.
+\item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}\ \forall x \in \mathbb{R}\ (\sum_{k=1}^{1} \frac{f(x)}{x} = \sum_{k=1}^{1} \frac{f(x)}{x})$
+\item $\displaystyle \exists x \in \mathbb{R}\ \forall f \colon \mathbb{R} \to \mathbb{R}\ \lnot (f(\sum_{k=1}^{0} \frac{1}{x}) = f(\sum_{k=1}^{0} \frac{1}{x}))$
+\item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}\ \forall x \in \mathbb{R}\ \forall n \in \mathbb{N}\ (\sum_{k=1}^{n} \frac{f(k)}{x} = \sum_{k=1}^{n} \frac{f(k)}{x})$
+\item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}\ \forall x \in \mathbb{R}\ (0 \cdot \sum_{k=1}^{1} \frac{f(k)}{x} = 0)$
+\item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}\ \forall x \in \mathbb{R}\ \forall n \in \mathbb{N}_{0}\ (0 \cdot \sum_{k=1}^{n} \frac{f(k)}{x} = 0)$
+\item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}\ \forall x \in \mathbb{R}\ \forall n \in \mathbb{N}_{0}\ (0 \cdot \sum_{k=1}^{n} \frac{f(k)}{x} = 0 \implies x \ne 0)$
+\item $\displaystyle \exists f \colon \mathbb{R} \to \mathbb{R}\ \exists x \in \mathbb{R}\ \lnot (0 \cdot \sum_{k=1}^{0} \frac{f(k)}{x} = 0)$
+% Bars.
+\item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}\ \forall x \in \mathbb{R}\ (\left|f(0)\left|x\right|f(0)\right| = |f(0)| x |f(0)|)$
+\item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}\ \forall x \in \mathbb{R}\ (x < 0 \land f(0) = 1 \implies \left|f(0)\left|x\right|f(0)\right| < 0)$
+\item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}\ \forall x \in \mathbb{R}\ (x = -2 \implies \left|x\left|x\right|x\right| < f(0) - f(0))$
+\end{enumerate}
+
+% FILE: real_declarations_beyond_a1
+\subsection{True statements on terms without a value and on empty sums, still open (7)}
+They were called false, with an accepted certificate, when $0^{-1}$ was read as a number and the condition of a term was asked
+of a sum without terms. They are true, so they must not be refuted.
+\begin{enumerate}
+\item $\displaystyle \exists x \in \mathbb{R}\ \exists n \in \mathbb{Z}\ \lnot \exists y \in \mathbb{R}\ (y = x^{n})$
+\item $\displaystyle \exists x \in \mathbb{R}\ \exists n \in \mathbb{Z}\ \lnot (x^{n} = x^{n})$
+\item $\displaystyle \exists n \in \mathbb{Z}\ \lnot \forall x \in \mathbb{R}\ \exists y \in \mathbb{R}\ (y = x^{n})$
+\item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}\ \forall x \in \mathbb{R}\ (f(\sum_{k=1}^{0} \frac{1}{x}) = f(\sum_{k=1}^{0} \frac{1}{x}))$
+\item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}\ \forall x \in \mathbb{R}\ (\sum_{k=1}^{0} \frac{f(x)}{x} = \sum_{k=1}^{0} \frac{f(x)}{x})$
+\item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}\ \forall x \in \mathbb{R}\ (f(\sum_{k=1}^{0} \frac{1}{x}) \ne f(1) \lor f(\sum_{k=1}^{0} \frac{1}{x}) = f(1))$
+\item $\displaystyle \forall a \in \mathbb{R}^{\mathbb{N}}\ \forall x \in \mathbb{R}\ (\lim_{n \to \infty} \sum_{k=n}^{1} \frac{a_{1}}{x} = 0)$
+\end{enumerate}
+
+% FILE: real_refused_writings_a1
+\subsection{Writings with two readings or none (27)}
+Each statement contains a writing that the reader must refuse, whether the statement is true or false: two numbers side by side,
+a set that the notation does not have, one name for two objects, a condition that names the index of a sum, bars that do not
+match. All must be unsupported.
+\begin{enumerate}
+% Two numbers side by side are not a product.
+\item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}\ (f(1\,000) = f(0))$
+\item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}\ (f(1 0) = f(0))$
+\item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}\ (f(3\frac{1}{2}) = f(\frac{3}{2}))$
+\item $\displaystyle \forall a \in \mathbb{R}^{\mathbb{N}}\ (a_{1\,2} = a_{2})$
+\item $\displaystyle \forall P \subseteq \mathbb{R}\ (0 \in P \implies 1\,000 \in P)$
+% A set that the notation does not have.
+\item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}\ \forall x \in \mathbb{R}_{+}\ (f(x) = f(x) \land x > 0)$
+\item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}\ \forall x \in \mathbb{R}^{>0}\ (f(x) = f(x) \land x > 0)$
+\item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}\ \forall x \in \mathbb{R}^{+}_{0}\ (f(x) = f(x))$
+\item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}\ \forall a \in \mathbb{R}^\mathbb{N}\ (f(a_{1}) = f(a_{1}))$
+\item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}\ \forall x \in ]0, 1[\ (0 < x \land f(x) = f(x))$
+\item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}\ \forall x \in [0, +\infty]\ (f(x) = f(x) \land x \ge 0)$
+\item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}\ \forall x \in [-\infty, 0]\ (f(x) = f(x) \land x \le 0)$
+\item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}\ \forall x \in \mathbb{R}_{+}\ (x > 0)$
+\item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}\ \forall x \in \mathbb{R}^{>0}\ (x > 0)$
+% One name, two objects.
+\item $\displaystyle \forall a \in \mathbb{R}^{\mathbb{N}}\ \forall a_{1} \in \mathbb{R}\ (\forall n \in \mathbb{N}\ (a_{n} = 0) \implies a_{1} = 0)$
+\item $\displaystyle \exists a \in \mathbb{R}^{\mathbb{N}}\ \exists a_{1} \in \mathbb{R}\ (\forall n \in \mathbb{N}\ (a_{n} = 0) \land a_{1} = 1)$
+\item $\displaystyle \forall a_{n} \in \mathbb{R}\ \forall a \in \mathbb{R}^{\mathbb{N}}\ \forall n \in \mathbb{N}\ (a_{n} = a(n))$
+\item $\displaystyle \forall a \in \mathbb{R}^{\mathbb{N}_{0}}\ \forall a_{0} \in \mathbb{R}\ (a_{0} = a_{0})$
+\item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}\ (f_{1} = f(1))$
+\item $\displaystyle \forall f \colon \mathbb{R} \times \mathbb{R} \to \mathbb{R}\ \forall x, y \in \mathbb{R}\ (f_{x}(y) = f(x, y))$
+\item $\displaystyle \forall a \in \mathbb{R}^{\mathbb{N}}\ \exists a_{1} \in \mathbb{R}\ (\forall n \in \mathbb{N}\ (a_{n} = 0) \implies a_{1} = 1)$
+\item $\displaystyle \forall f \colon \mathbb{R} \times \mathbb{R} \to \mathbb{R}\ \forall x, y \in \mathbb{R}\ (f(x, y) = 1 \implies f_{x}(y) = 1)$
+% A condition that names the index of a sum, or a series whose terms may not exist.
+\item $\displaystyle \forall a \in \mathbb{R}^{\mathbb{N}}\ \forall n \in \mathbb{N}\ (\sum_{k=0}^{n} a_{k} < \sum_{k=0}^{n} a_{k} + 1)$
+\item $\displaystyle \forall a \in \mathbb{R}^{\mathbb{N}}\ \forall n \in \mathbb{N}\ (\sum_{k=1}^{n} a_{k - 1} < \sum_{k=1}^{n} a_{k - 1} + 1)$
+\item $\displaystyle \forall a \in \mathbb{R}^{\mathbb{N}}\ (\sum_{k=0}^{\infty} a_{k} = 0 \implies \sum_{k=0}^{\infty} a_{k} = 0)$
+% Bars and exponents that do not match.
+\item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}\ (\left|f(0)| = |f(0)\right|)$
+\item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}\ \forall x \in \mathbb{R}\ (f(x^{2}^{3}) = f(x^{6}))$
+\end{enumerate}
+
 % FILE: arbitrary_sequence_limits
 \subsection{Arbitrary real sequences and epsilon-N reasoning (12)}
 These are universally quantified statements about sequences whose terms are not given by formulas. The first is uniqueness of a finite limit, with both definitions expanded. The others vary domains, binders, coefficients, number of hypotheses and conclusions, and the rank of the affine system.
