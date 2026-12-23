@@ -215,6 +215,9 @@
  *       7.38b test_judgement_refusals
  *       7.38c test_judgement_forms
  *       7.38d test_judgement_memory
+ *       7.39 test_other_forms
+ *       7.39a test_other_forms_open
+ *       7.39b test_other_forms_memory
  *   8. Equazioni e disequazioni
  *       8.1 test_equations_inequalities
  *       8.2 test_irrational_equations
@@ -642,6 +645,7 @@
  *       18.3 test_output
  *       18.4 test_plain_document
  *       18.5 test_graph_export
+ *       18.6 test_graph_other_forms
  *   19. Ricorrenze
  *       19.1 test_recurrences
  *   20. Insiemi
@@ -15085,10 +15089,19 @@ static int test_normal_form_diagnostics(void) {
           strstr(nfd_last.message, "shared search budget exhausted") && nfd_last.has_span,
           "a shared-budget presentation note retains the original structured refusal and internal reason");
     qa_stopped = saved_stopped; qa_depth = saved_depth; qa_search_limit = saved_limit;
-    Verdict parameter=prove("\\forall a\\in\\mathbb{R}\\ \\exists x\\in\\mathbb{R}\\ (|x^{2}|+a^{2}\\ge1)",'n',0,0);
+    /* Chi chiama prove() dall'interno riconosce un rifiuto dall'indirizzo del suo motivo. Fuori il
+     * motore prova anche altre forme (641), che riscrivono quei testi: torna una copia. */
+    static const char with_parameter[]="\\forall a\\in\\mathbb{R}\\ \\exists x\\in\\mathbb{R}\\ (|x^{2}|+a^{2}\\ge1)";
+    qa_budget_enter();
+    Verdict parameter=prove(with_parameter,'n',0,0);
+    qa_budget_leave();
     check(parameter.outcome==UNSUPPORTED&&parameter.reason==PARAM_SHAPE&&nfd_last.active&&
           nfd_display_reason(&parameter)!=parameter.reason,
-          "a public structured refusal preserves the exact PARAM_SHAPE identity used by internal fallbacks");
+          "a structured refusal preserves the exact PARAM_SHAPE identity used by internal fallbacks");
+    parameter=prove(with_parameter,'n',0,0);
+    check(parameter.outcome==UNSUPPORTED&&parameter.reason&&!strcmp(parameter.reason,PARAM_SHAPE)&&jf_last.attempts&&
+          nfd_last.active&&nfd_display_reason(&parameter)==nfd_last.message,
+          "the public refusal keeps its reason and its diagnostic after the other forms were asked");
     Verdict reset=prove("\\forall x\\in\\mathbb{R}\\ (x=x)",'n',0,0);
     check(reset.outcome==PROVED&&!nfd_last.active&&reset.certificate&&checker_answer(reset.certificate)==CK_ACCEPTED,
           "a following certified proof does not inherit a refusal or its presentation note");
@@ -16794,6 +16807,116 @@ static int test_judgement_memory(void) {
     }
     if (read) jd_clear(&j);
     check_result(!failures, "missing memory gives neither a judgement nor a form");
+    return failures ? 1 : 0;
+}
+
+/* -----------------------------------------------------------------------------
+ * 7.39-7.39b test_other_forms, _open, _memory
+ * -----------------------------------------------------------------------------
+ *
+ * La stessa domanda in un'altra forma (capitolo 641 di main.c): un enunciato che nessun
+ * metodo decide viene chiesto nelle forme comuni, e poi in una più generale.
+ *
+ *   7.39   trenta famiglie, veri e falsi, e gli enunciati ristretti. Per ognuno: senza il
+ *          capitolo manca la risposta; con il capitolo c'è, la nota dice da quale forma
+ *          viene, e il certificato vale per la voce com'è scritta e per nessun'altra;
+ *   7.39a  gli enunciati che nessuna forma deve decidere male, e quelli già decisi, per i
+ *          quali non si cerca niente;
+ *   7.39b  la memoria che manca in ogni punto della ricerca.
+ */
+
+/* Vero se il certificato certificate vale per la domanda expected, tutto intero. */
+static int certificate_answers(const char *certificate, const CkExpected *expected) {
+    const char *at = certificate, *why = NULL;
+    return at && ck_check_request(&at, &why, checker_steps(), expected) == CK_ACCEPTED && !*at;
+}
+
+static int test_other_forms(void) {
+    static const struct { const char *block; Outcome outcome; int weaker; } cases[] = {
+        {"other_forms", PROVED, 0}, {"other_forms_false", REFUTED, 0}, {"other_forms_general", PROVED, 1}
+    };
+    engine_init();
+    for (size_t c = 0; c < sizeof cases / sizeof *cases; c++) {
+        char *data = read_domain_file(cases[c].block), *other = notation_copy("1 = 1");
+        const char *position = data, *item, *end;
+        int n = 0;
+        for (Item input; data && next_item(&position, &item, &end) && !read_item(item, end, &input); n++) {
+            char *source = notation_copy(input.formula);
+            int configuration = cp_configuration, before = failures;
+
+            /* Senza il capitolo. */
+            cp_configuration = 'A';
+            Verdict v = prove_item(item, end);
+            check((v.outcome == NOT_PROVED || v.outcome == UNSUPPORTED) && !jf_last.source, "the dispatch alone does not decide the statement, and no other form is asked");
+            cp_configuration = configuration;
+
+            /* Con il capitolo. */
+            v = prove_item(item, end);
+            const char *how = cases[c].weaker ? "from the more general statement " : "in the equivalent form ", *claim = v.outcome == PROVED ? "true" : "false";
+            check(v.outcome == cases[c].outcome, "another form decides the statement");
+            check(v.note && !strncmp(v.note, how, strlen(how)), "the note says which form was decided");
+            check(certificate_answers(v.certificate, &(CkExpected){source, claim}), "the certificate is accepted for the statement as it is written");
+            check(!certificate_answers(v.certificate, &(CkExpected){source, v.outcome == PROVED ? "false" : "true"}), "it is not accepted for the opposite answer");
+            check(!certificate_answers(v.certificate, &(CkExpected){other, claim}), "it is not accepted for another statement");
+
+            /* I tentativi: l'ultimo ha deciso, gli altri dicono perché no; e la forma è
+             * davvero legata alla voce, anche per il lettore del motore. */
+            const JfAttempt *last = jf_last.attempts ? &jf_last.attempt[jf_last.attempts - 1] : NULL;
+            int reasons = last && !last->why && last->outcome == v.outcome && jf_last.source && !strcmp(jf_last.source, source);
+            for (int k = 0; last && k < jf_last.attempts - 1; k++) reasons &= jf_last.attempt[k].why != NULL;
+            check(reasons, "every form that was asked has its answer or its reason");
+            check(last && judgement_related(last->text, source, cases[c].weaker ? JUDGEMENT_WEAKER : JUDGEMENT_SAME, last->steps), "the form that decides says the same, or more");
+            if (failures > before) { printf("  %s item %d: ", cases[c].block, n + 1); verdict_print(stdout, &v); putchar('\n'); }
+            free(other);
+            other = source;
+        }
+        check(n >= 10, "the block has its statements");
+        free(other);
+        free(data);
+    }
+    check(!unjustified_steps, "no proof step was discarded");
+    printf("%s: %d of %d checks on equivalent forms passed\n", failures ? "FAIL" : "PASS", checks - failures, checks);
+    return failures ? 1 : 0;
+}
+
+/* 7.39a. Nessuna forma decide male, e chi è già deciso non cerca altre forme. */
+static int test_other_forms_open(void) {
+    test_bound_names_block("other_forms_open", "UUUUUUUUTUU", NULL);
+    check(jf_last.source && jf_last.attempts && jf_last.attempt[jf_last.attempts - 1].why, "the forms that were asked are kept, each with its reason");
+    static const char *const decided[] = {
+        "$\\displaystyle \\forall x \\in \\mathbb{R}\\ (x^{2} \\ge 0)$", "$\\displaystyle \\forall x \\in [0, 1]\\ (x^{2} \\le x)$", "$\\displaystyle \\forall x \\in (0, 1)\\ (x^{2} \\ge x)$", "$\\displaystyle 2 + 2 = 4$"
+    };
+    for (size_t k = 0; k < sizeof decided / sizeof *decided; k++) {
+        Verdict v = prove_item(decided[k], decided[k] + strlen(decided[k]));
+        check(v.outcome == (k == 2 ? REFUTED : PROVED) && !jf_last.source, "a statement that a method decides is not asked in another form");
+    }
+    /* Una richiesta non è un giudizio: non ha altre forme. */
+    static const char request[] = "$\\displaystyle \\{x \\in \\mathbb{R} \\mid \\operatorname{sen}(x!) = \\frac{1}{3}\\}$";
+    Verdict v = prove_item(request, request + strlen(request));
+    check((v.outcome == NOT_PROVED || v.outcome == UNSUPPORTED) && !jf_last.source, "a request has no other form");
+    return failures ? 1 : 0;
+}
+
+/* 7.39b. Quando manca la memoria l'enunciato resta senza risposta, o ha quella giusta con
+ * il suo certificato: mai un'altra. */
+static int test_other_forms_memory(void) {
+    static const char item[] = "$\\displaystyle 0.67 = \\operatorname{Sig}_{2}(2/3)$", source[] = "\\displaystyle 0.67 = \\operatorname{Sig}_{2}(2/3)";
+    engine_init();
+    int decided = 0, tries = 0;
+    for (long budget = 1; !decided && budget < 4000000; budget += 1 + budget / 6, tries++) {
+        allocation_refused = 0;
+        allocations_left = budget;
+        Verdict v = prove_item(item, item + strlen(item));
+        allocations_left = -1;
+        int answer = v.outcome == PROVED || v.outcome == REFUTED;
+        check(!answer || (v.outcome == PROVED && certificate_answers(v.certificate, &(CkExpected){source, "true"})), "without memory there is no wrong answer");
+        check(answer || allocation_refused, "an answer is missing only because memory is");
+        decided = answer;
+        failure = NULL;
+        work_allocation_failed = 0;
+    }
+    check(decided && tries > 10, "with enough memory the statement is decided");
+    check_result(!failures, "missing memory never changes an answer");
     return failures ? 1 : 0;
 }
 #undef JUDGEMENT_TEXT
@@ -49434,6 +49557,60 @@ static int test_graph_export(void) {
     free(document_with_graph);
     free(third);
     printf("%s: %d of %d graph checks passed\n", failures ? "FAIL" : "PASS", checks - failures, checks);
+    return failures ? 1 : 0;
+}
+
+/* -----------------------------------------------------------------------------
+ * 18.6 test_graph_other_forms
+ * -----------------------------------------------------------------------------
+ *
+ * Il grafo dice come si è arrivati alla risposta: ogni forma chiesta da 641 è un nodo
+ * statement_form, nell'ordine in cui è stata chiesta, con ciò che il motore ha risposto e
+ * il motivo per cui non bastava. Il verdetto dipende (uses) dalla sola forma che l'ha
+ * deciso; le altre sono tentativi (attempt). Le voci sono quelle di 7.39 e 7.39a: chi resta
+ * senza risposta, chi viene da una forma più generale, e una che nessuno deve riscrivere.
+ */
+static int test_graph_other_forms(void) {
+    static const char *const blocks[] = {"other_forms_open", "other_forms_general"};
+    int tried = 0, decided = 0;
+    engine_init();
+    for (size_t b = 0; b < sizeof blocks / sizeof *blocks; b++) {
+        char path[64], name[] = "mathresearcher", graph_option[] = "--graph-json", certificate_option[] = "--certificates";
+        char graph[] = "forms.jsonl", certificates[] = "forms.cert", *args[] = {name, graph_option, graph, certificate_option, certificates, path, NULL};
+        snprintf(path, sizeof path, "%s", blocks[b]);
+        check(place_data(path), "the statements are placed");
+        mathresearcher_main(6, args);
+        char *text = read_text_file(graph), *written = read_text_file(certificates), *exported = text ? graph_certificates(text) : NULL;
+        char *data = read_domain_file(blocks[b]);
+        const char *position = data, *item, *end;
+        int n = 0;
+        while (text && data && next_item(&position, &item, &end)) {
+            Verdict v = prove_item(item, end);
+            char *line = text_line(text, ++n), piece[64];
+            int answered = v.outcome == PROVED || v.outcome == REFUTED, forms = 0, good = line && graph_outcome_is(line, graph_outcomes[v.outcome]);
+            for (const char *at = line; at && (at = strstr(at, "\"kind\":\"statement_form\"")); at++) forms++;
+            good = good && forms == jf_last.attempts && (jf_last.source != NULL) == (forms > 0);
+            for (int k = 0; good && k < forms; k++) {
+                const JfAttempt *a = &jf_last.attempt[k];
+                /* Un arco per forma, con il suo posto: soltanto l'ultima può aver deciso. */
+                snprintf(piece, sizeof piece, "\"kind\":\"%s\",\"pos\":%d}", a->why ? "attempt" : "uses", k);
+                good = strstr(line, piece) && (a->why ? strstr(line, a->why) != NULL : k == forms - 1);
+            }
+            good = good && (!forms || answered == !jf_last.attempt[forms - 1].why);
+            check_statement(good, n, "the graph has every form that was asked, its reason, and the one that decided");
+            tried += forms;
+            decided += forms && answered;
+            free(line);
+        }
+        check(text && graph_well_formed(text, "quaerens-math", n) && n >= 10, "the graph is well formed");
+        check(written && exported && !strcmp(written, exported), "the certificates in the graph are those of --certificates");
+        free(text);
+        free(written);
+        free(exported);
+        free(data);
+    }
+    check(tried > decided && decided >= 10, "some forms decide and some do not");
+    printf("%s: %d of %d checks on the forms in the graph passed\n", failures ? "FAIL" : "PASS", checks - failures, checks);
     return failures ? 1 : 0;
 }
 
@@ -301129,6 +301306,9 @@ static const Test tests[] = {
     {"engine/test_judgement_refusals", WITH_ENGINE, IN_ENGINE(test_judgement_refusals)},
     {"engine/test_judgement_forms", WITH_ENGINE, IN_ENGINE(test_judgement_forms)},
     {"engine/test_judgement_memory", WITH_ENGINE, IN_ENGINE(test_judgement_memory)},
+    {"engine/test_other_forms", WITH_ENGINE, IN_ENGINE(test_other_forms)},
+    {"engine/test_other_forms_open", WITH_ENGINE, IN_ENGINE(test_other_forms_open)},
+    {"engine/test_other_forms_memory", WITH_ENGINE, IN_ENGINE(test_other_forms_memory)},
     {"equations_inequalities/test_equations_inequalities", WITH_ENGINE, IN_ENGINE(test_equations_inequalities)},
     {"equations_inequalities/test_irrational_equations", WITH_ENGINE, IN_ENGINE(test_irrational_equations)},
     {"equations_inequalities/test_root_radicals", WITH_ENGINE, IN_ENGINE(test_root_radicals)},
@@ -301676,6 +301856,7 @@ static const Test tests[] = {
     {"output/test_compact_steps", WITH_ENGINE, IN_ENGINE(test_compact_steps)},
     {"output/test_function_study", WITH_ENGINE, IN_ENGINE(test_function_study)},
     {"output/test_graph_export", WITH_ENGINE, IN_ENGINE(test_graph_export)},
+    {"output/test_graph_other_forms", WITH_ENGINE, IN_ENGINE(test_graph_other_forms)},
     {"output/test_output", WITH_ENGINE, IN_ENGINE(test_output)},
     {"output/test_plain_document", WITH_ENGINE, IN_ENGINE(test_plain_document)},
     {"programs/test_false_hoare_triples", WITH_ENGINE, IN_ENGINE(test_false_hoare_triples)},

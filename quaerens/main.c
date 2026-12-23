@@ -1588,6 +1588,8 @@
  *       "esiste", per ogni metodo che risolve richieste (set-bridge).
  *  278. Richieste risolte a pezzi: una parte delle condizioni con estremi
  *       esatti, e le altre su ogni suo intervallo (request-pieces).
+ *  641. La stessa domanda in un'altra forma: un enunciato non deciso si riscrive
+ *       nelle forme comuni (640j), o in una più generale, e si chiede di nuovo.
  *  76a. Sistemi affini su Z mediante forma di Smith.
  *  294. Casi su più lettere: determinanti, ranghi, inverse, sistemi lineari ed esistenza.
  *  28ab-1. Minima somma di prodotti di una tabella booleana.
@@ -45182,9 +45184,6 @@ static int ra_read(const char *source,RaProblem *p,int require_sequence) {
  *   640h. Lettere, ipotesi, conclusione: jd_read()
  *   640i. Il confronto: jd_same(), jd_covers()
  *   640j. Le forme comuni: jd_form()
- *
- * L'attributo unused delle quattro funzioni dell'interfaccia toglie l'avviso del
- * compilatore finché l'ingresso dei metodi non le chiama: va via con il primo uso.
  */
 
 /* 640a. LE STRUTTURE E L'INTERFACCIA */
@@ -46916,7 +46915,7 @@ static void jd_open(JdReader *r, Judgement *j) {
 /* Legge 'source' in *j. Ritorna 1, oppure 0 con il motivo in j->reason quando
  * l'enunciato non è un giudizio o la lettura non è certa; in quel caso ha già
  * liberato tutto. */
-__attribute__((unused)) static int jd_read(const char *source, Judgement *j) {
+static int jd_read(const char *source, Judgement *j) {
     JdReader r;
     memset(j, 0, sizeof *j);
     j->source.text = source;
@@ -47119,7 +47118,7 @@ static int jd_included(const JdPair *p, const Judgement *a, const Judgement *b, 
 
 /* Vero se a e b sono lo stesso giudizio per C1-C5: l'insieme dei passi usati,
  * oppure 0. È simmetrica. */
-__attribute__((unused)) static int jd_same(const Judgement *a, const Judgement *b) {
+static int jd_same(const Judgement *a, const Judgement *b) {
     JdPair p = {&a->source, &b->source, jd_any(a->undeclared)};
     int letters = jd_equal_letters(a, b, 0), conclusion = letters ? jd_equal(&p, a->conclusion, b->conclusion) : 0;
     int there = conclusion ? jd_included(&p, a, b, 0) : 0, back = there ? jd_included(&p, a, b, 1) : 0;
@@ -47129,7 +47128,7 @@ __attribute__((unused)) static int jd_same(const Judgement *a, const Judgement *
 /* Vero se 'weaker' ha la conclusione di j, le stesse lettere e lo stesso U, e solo
  * ipotesi di j o intervalli più larghi: allora 'weaker' vero dà j vero, e nient'altro
  * segue. Ritorna i passi usati, oppure 0. */
-__attribute__((unused)) static int jd_covers(const Judgement *weaker, const Judgement *j) {
+static int jd_covers(const Judgement *weaker, const Judgement *j) {
     JdPair p = {&weaker->source, &j->source, jd_any(j->undeclared)};
     int letters = jd_equal_letters(weaker, j, 1), conclusion = letters ? jd_equal(&p, weaker->conclusion, j->conclusion) : 0;
     int there = conclusion ? jd_included(&p, weaker, j, 0) : 0;
@@ -47357,7 +47356,7 @@ static int jd_is_source(const NfReader *s, const NfText *text) {
  * con jd_same(), o con jd_covers() se ha allargato un intervallo: una forma che non
  * torna si scarta. Succede: f = (1\,2\,3) \implies \forall m \in A\ (P) è un enunciato,
  * ma con il quantificatore davanti a f la regola 9k non riconosce più un ciclo. */
-__attribute__((unused)) static int jd_form(const Judgement *j, int k, char **text) {
+static int jd_form(const Judgement *j, int k, char **text) {
     *text = NULL;
     if (k >= JD_FORMS) return 0;
     NfText out = {0};
@@ -427344,6 +427343,255 @@ static void qa_budget_verdict(Verdict *v) {
     }
 }
 
+/* 207a. IL LEGAME DELL'ENUNCIATO SCRITTO. Quasi ogni certificato porta
+ * l'enunciato tradotto da questo programma nella notazione di checker.c:
+ * che la traduzione dica ciò che la voce dice lo garantiva solo il lettore
+ * di qui. Un verdetto DIMOSTRATO con un certificato numbers o composed si
+ * avvolge allora in un certificato statement (capitolo 207 di checker.c),
+ * con la voce com'è scritta: il verificatore la rilegge con il suo lettore
+ * e controlla che il certificato dimostri proprio lei.
+ *   - accettato: il certificato del verdetto diventa lui (lo scrive
+ *     --certificates, e lo rilegge chiunque con checker);
+ *   - respinto: il certificato dimostra un altro enunciato. È un errore di
+ *     questo programma: il verdetto diventa NON DIMOSTRATO, e il passo
+ *     conta tra quelli scartati (unjustified_steps);
+ *   - non controllabile (una voce fuori dal nucleo che il verificatore
+ *     rilegge, capitolo 206b di checker.c): il verdetto resta com'era,
+ *     con il legame affidato al lettore di qui, come prima.
+ * Il testo del certificato avvolto vale fino al verdetto dopo, come le
+ * altre stringhe di un verdetto. */
+static void statement_link(Verdict *v, const char *formula) {
+    static char *wrapped;
+    if (v->outcome != PROVED || !v->certificate || !formula) return;
+    if (strncmp(v->certificate, "certificate numbers\n", 20) && strncmp(v->certificate, "certificate composed\n", 21)) return;
+    size_t a = strlen(formula), b = strlen(v->certificate);
+    if (!b || v->certificate[b - 1] != '\n') return;
+    char *text = malloc(a + b + 128);
+    if (!text) return;
+    snprintf(text, a + b + 128, "certificate statement\nversion 1\nsource-bytes %zu\n%s\nchild-bytes %zu\n%send\n", a, formula, b, v->certificate);
+    const char *at = text, *why = NULL;
+    CkExpected expected={formula,"true"};
+    CkAnswer answer=ck_check_request(&at,&why,checker_steps(),&expected);
+    if (answer == CK_ACCEPTED) {
+        free(wrapped);
+        wrapped = text;
+        v->certificate = wrapped;
+        return;
+    }
+    if (answer == CK_REJECTED) {
+        static char reason[700];
+        snprintf(reason, sizeof reason, "the certificate does not prove the statement as written: %s", why ? why : "");
+        unjustified_steps++;
+        v->outcome = NOT_PROVED;
+        v->reason = reason;
+        v->certificate = v->proof = v->method = NULL;
+    }
+    free(text);
+}
+
+/* =============================================================================
+ * 641. LA STESSA DOMANDA IN UN'ALTRA FORMA
+ * ============================================================================
+ *
+ * A che cosa serve. Ogni metodo ha il suo lettore, e molti lettori accettano una
+ * scrittura sola. La trasformata di Laplace vuole \forall s \in \mathbb{R}\ (s > 0
+ * \implies ...); con \forall s \in \mathbb{R}^{+}\ (...), che dice la stessa cosa,
+ * restava senza verdetto. Sulla raccolta un quinto degli enunciati riscritti in modo
+ * equivalente perdeva così la risposta. Insegnare ogni scrittura a ogni lettore
+ * sarebbe lo stesso lavoro ripetuto per centinaia di famiglie, e da ripetere per ogni
+ * famiglia nuova: qui si fa una volta sola.
+ *
+ * Come. Un enunciato che nessun metodo ha deciso si legge come giudizio (640) e si
+ * riscrive nelle forme comuni; ogni forma va a prove(), come se l'avesse scritta chi
+ * usa il programma. Questo capitolo non nomina nessuna famiglia: quale metodo
+ * risponderà lo decide il dispatch, e un metodo nuovo entra senza altro.
+ *
+ * Perché la risposta vale per l'enunciato:
+ *   a. la forma si rilegge, e deve tornare lo stesso giudizio (jd_same()): i passi
+ *      C1-C5 di 640i sono equivalenze, quindi vero passa a vero e falso a falso;
+ *   b. chi ha riscritto non può essere anche chi controlla. Una risposta conta solo
+ *      se ha un certificato che porta con sé la forma, e se checker.c, che legge i due
+ *      testi con un lettore suo, accetta il certificato statement versione 2: la voce
+ *      com'è scritta, la forma, la risposta, il certificato della forma.
+ *
+ * Il passo W. Chi sa dimostrare P per ogni x reale spesso non legge \forall x \in
+ * [0, 1]\ P. Se nessuna forma basta si chiede quindi un enunciato più generale, con gli
+ * stessi termini e meno limiti sulle lettere: prima tutti i numeri di un segno, poi
+ * tutti i numeri. Se è vero lo è anche quello di partenza; se è falso non si impara
+ * niente, perché il controesempio può stare fuori dai limiti.
+ *
+ * Dove sta. Dopo il dispatch e la ricerca composizionale, solo al livello più esterno e
+ * solo se manca un verdetto e non per una risorsa finita: chi decide già non paga niente,
+ * e i metodi che chiamano prove() per una domanda loro non ne aprono altre. Con
+ * --composition A, il solo dispatch, è spento.
+ *
+ * Che cosa non fa. Non cambia i nomi delle lettere, non tocca i termini, e non si
+ * applica a una richiesta \{x \mid ...\}, che non è un giudizio. */
+
+/* 641a. Un tentativo: la forma chiesta e che cosa ne è stato. Serve a chi legge il grafo;
+ * nessuna decisione ne dipende. */
+typedef struct {
+    char *text;             /* la forma, posseduta */
+    int steps;              /* i passi JD_BY_... che la legano all'enunciato */
+    Outcome outcome;        /* che cosa ne ha detto il motore */
+    const char *why;        /* perché non è bastata, costante; NULL se ha deciso */
+} JfAttempt;
+
+/* Quante volte si allarga: 0 per niente, 1 fino a tutti i numeri di un segno, 2 del tutto. */
+enum { JF_WIDTHS = 3 };
+
+/* I tentativi per l'ultimo enunciato, nell'ordine in cui sono stati fatti; l'ultimo è
+ * quello che ha deciso, se il suo why è NULL. source è NULL se non si è cercato. */
+static struct {
+    char *source;
+    JfAttempt attempt[JF_WIDTHS * JD_FORMS];
+    int attempts;
+} jf_last;
+
+/* Dimentica i tentativi dell'enunciato di prima. */
+static void jf_clear(void) {
+    for (int k = 0; k < jf_last.attempts; k++) free(jf_last.attempt[k].text);
+    free(jf_last.source);
+    jf_last.source = NULL;
+    jf_last.attempts = 0;
+}
+
+/* 641b. Toglie limiti alle lettere di j, che è una copia (W). Con how = 1 di un intervallo
+ * di numeri non negativi resta solo il segno, e degli altri non resta niente; con how = 2
+ * non resta niente. Ritorna 1 se j è cambiato. */
+static int jf_widen(Judgement *j, int how) {
+    const JdEnd none = {0, 0, frac_int(0)};
+    int changed = 0;
+    for (int k = 0; k < j->letters; k++) {
+        JdLetter *x = &j->letter[k];
+        JdInterval wide = {none, none};
+        if (how == 1 && x->in.low.finite && frac_sign(x->in.low.at) >= 0) {
+            /* Gli estremi di un intero sono interi e inclusi: per lui x > 0 è x \ge 1. */
+            int positive = x->in.low.open || !frac_is_zero(x->in.low.at);
+            wide.low = x->sort == JD_INTEGER ? (JdEnd){1, 0, frac_int(positive)} : (JdEnd){1, positive, frac_int(0)};
+        }
+        changed |= !jd_same_interval(x->in, wide);
+        x->in = wide;
+    }
+    return changed;
+}
+
+/* 641c. I passi che legano una forma all'enunciato: il nome nel grafo, e che cosa fanno per
+ * chi legge la dimostrazione (NULL se riguarda solo chi rilegge). */
+static const struct { int step; const char *name, *text; } jf_steps[] = {
+    {JD_CONVERTS, "canonical_form", NULL},
+    {JD_BY_DOMAIN, "domain_as_hypotheses", "conditions on a letter are written in its domain or among the hypotheses"},
+    {JD_BY_BOUNDS, "one_interval_per_letter", "the bounds of a letter are collected in one interval"},
+    {JD_BY_SIDES, "sides_of_a_comparison", "the sides of a comparison are exchanged, or a difference is compared with zero"},
+    {JD_BY_FACTORS, "order_of_factors", "factors are taken in another order"},
+    {JD_BY_TOKENS, "equal_tokens", NULL},
+    {JD_BY_WEAKENING, "fewer_conditions", "conditions on the letters are left out"}
+};
+enum { JF_STEPS = sizeof jf_steps / sizeof *jf_steps };
+
+/* Li scrive in una frase. */
+static void jf_explain(NfText *out, int steps) {
+    int any = 0;
+    for (int k = 0; k < JF_STEPS; k++)
+        if (steps & jf_steps[k].step && jf_steps[k].text) nf_text_add(out, "%s%s", any++ ? "; " : "", jf_steps[k].text);
+    if (!any) nf_text_add(out, "only the notation of the domains and the parentheses changes");
+}
+
+/* Chiede al motore la forma *a dell'enunciato source. Ritorna NULL se la risposta vale per
+ * source, e allora è in *verdict, con il certificato che la lega; altrimenti il motivo. I testi
+ * del verdetto durano fino alla chiamata successiva. */
+static const char *jf_ask(const char *source, JfAttempt *a, Verdict *verdict) {
+    static char *kept[3];                  /* certificato, nota, dimostrazione */
+    int stopped = cp_last_stopped, weaker = a->steps & JD_BY_WEAKENING;
+    cp_active = 1;                         /* il certificato di una composizione non porta la forma */
+    Verdict v = prove(a->text, 'n', 0, 0);
+    cp_active = 0;
+    cp_last_stopped = stopped;
+    statement_link(&v, a->text);           /* due famiglie si legano alla sorgente da fuori (207a, 282) */
+    ivx_bind(a->text, &v);
+    a->outcome = v.outcome;
+    const char *claim = v.outcome == PROVED ? "true" : v.outcome == REFUTED ? "false" : NULL;
+    if (!claim) return "no method decides it";
+    if (weaker && v.outcome == REFUTED) return "it is false, which says nothing about the narrower statement";
+    if (!v.certificate) return "its proof has no certificate";
+
+    /* Prima il certificato da solo: molte famiglie non portano il loro enunciato, e non è un
+     * errore. Se invece lo porta e i due testi non sono la stessa cosa, i due lettori non sono
+     * d'accordo: allora sì che c'è un errore, e si conta. */
+    const char *at = v.certificate, *why = "";
+    CkExpected expected = {a->text, claim};
+    if (ck_check_request(&at, &why, checker_steps(), &expected) != CK_ACCEPTED) return "its certificate does not carry the statement that it proves";
+    char *bound = cp_format("certificate statement\nversion 2\nsource-bytes %zu\n%s\ninstance-bytes %zu\n%s\nclaim %s\nchild-bytes %zu\n%send\n",
+                            strlen(source), source, strlen(a->text), a->text, claim, strlen(v.certificate), v.certificate);
+    if (!bound) return OUT_OF_MEMORY;
+    at = bound;
+    expected.source = source;
+    CkAnswer answer = ck_check_request(&at, &why, checker_steps(), &expected);
+    if (answer != CK_ACCEPTED || *at) {
+        unjustified_steps += answer == CK_REJECTED;
+        free(bound);
+        return "the checker does not confirm that it says the same as the statement";
+    }
+
+    /* La risposta della forma, con ciò che la lega all'enunciato. */
+    NfText how = {0};
+    jf_explain(&how, a->steps);
+    char *note = cp_format("%s %s%s%s", weaker ? "from the more general statement" : "in the equivalent form", a->text, v.note ? "; " : "", v.note ? v.note : "");
+    char *proof = v.proof && !how.bad ? cp_format("The statement %s\n\\[ %s \\]\n(%s). %s\n\n%s", weaker ? "follows from the more general one" : "says the same as", a->text,
+                                                  how.text, v.outcome == REFUTED ? "This one is false." : "This one is proved here.", v.proof) : NULL;
+    free(how.text);
+    for (int k = 0; k < 3; k++) free(kept[k]);
+    kept[0] = bound; kept[1] = note; kept[2] = proof;
+    v.certificate = bound;
+    v.note = note;
+    v.proof = proof ? proof : v.proof;
+    *verdict = v;
+    return NULL;
+}
+
+/* 641d. Cerca una forma di item che il motore decide. Ritorna 1 se l'ha trovata, e *verdict è
+ * quello nuovo; altrimenti 0, con il verdetto di prima intatto. */
+static int jf_decide(const Item *item, Verdict *verdict) {
+    if (qa_depth != 1 || cp_active) return 0;       /* anche la domanda di jf_ask() passa di qui: i tentativi sono di quella di fuori */
+    jf_clear();
+    if (cp_configuration == 'A' || item->conditional || item->has_base || !item->formula ||
+        (verdict->outcome != NOT_PROVED && verdict->outcome != UNSUPPORTED) || verdict_resource(verdict) ||
+        qa_stopped || work_allocation_failed || stack_exhausted) return 0;
+    Judgement j;
+    if (!jd_read(item->formula, &j)) return 0;
+    EyKept kept;
+    int done = 0, aside = 0;
+    for (int how = 0; how < JF_WIDTHS && !done && !qa_stopped; how++) {
+        Judgement wide = j;
+        if (how && !jf_widen(&wide, how)) continue;
+        char *text;
+        for (int k = 0; !done && !qa_stopped && jd_form(&wide, k, &text); k++) {
+            /* Una forma allargata può essere già stata chiesta. */
+            int known = !text;
+            for (int m = 0; m < jf_last.attempts && !known; m++) known = !strcmp(text, jf_last.attempt[m].text);
+            Judgement back;
+            int steps = 0;
+            if (!known && jd_read(text, &back)) {
+                steps = how ? jd_covers(&back, &j) : jd_same(&back, &j);
+                jd_clear(&back);
+            }
+            if (!steps) { free(text); continue; }
+            /* Da qui i testi e il rifiuto di *verdict verrebbero riscritti. */
+            if (!aside && !(aside = ey_put_aside(&kept, verdict))) { free(text); jd_clear(&j); return 0; }
+            JfAttempt *a = &jf_last.attempt[jf_last.attempts++];
+            *a = (JfAttempt){.text = text, .steps = steps};
+            a->why = jf_ask(item->formula, a, verdict);
+            done = !a->why;
+        }
+    }
+    jd_clear(&j);
+    if (aside) jf_last.source = cp_copy(item->formula);
+    if (!done) return aside ? ey_settle(&kept, 0, item, verdict) : 0;
+    nfd_clear(&kept.refusal);
+    failure = syntax_error = NULL;
+    return 1;
+}
+
 /* 59i. LE LETTERE CON UN SIGNIFICATO FISSO, QUANDO L'ENUNCIATO LE LEGA
  *
  * Per i lettori di questo programma e è il numero di Eulero e I la matrice
@@ -427691,8 +427939,12 @@ static int written_form_refused(const char *text, Verdict *verdict) {
     return 1;
 }
 
+/* Che cosa è il testo da dimostrare rispetto a quello scritto: lo stesso; lo stesso con un nome
+ * nuovo per una lettera che altrove è una costante (59i); o per una dichiarata due volte (59j). */
+typedef enum { TEXT_WRITTEN, TEXT_RENAMED, TEXT_REPEATED } TextNames;
+
 /* Dimostra formula, dopo 59i. */
-static Verdict prove_named(const char *formula, int variable, int has_base, long long base) {
+static Verdict prove_named(const char *formula, TextNames names, int variable, int has_base, long long base) {
     qa_budget_enter();
     Item item={.formula=formula,.variable=variable,.has_base=has_base,.base=base};
     /* 64a-1: al livello più esterno un UNSUPPORTED finale lascia il posto
@@ -427722,7 +427974,9 @@ static Verdict prove_named(const char *formula, int variable, int has_base, long
         if (composed == 2) cp_certify(&v, &found);
         else qa_cp_preserve_conclusion(&v, &found);
     }
-    if (composed <= 0 && cp_last_stopped && !qa_stopped) cp_budget_reason(&v);
+    /* 641. Un'altra forma dell'enunciato com'è scritto. */
+    int converted = composed <= 0 && names == TEXT_WRITTEN && jf_decide(&item, &v);
+    if (composed <= 0 && !converted && cp_last_stopped && !qa_stopped) cp_budget_reason(&v);
     qa_budget_verdict(&v);
     qa_budget_leave();
     /* 59g-1. Il verdetto esce dal motore: un limite di risorse lo rende
@@ -427739,10 +427993,10 @@ static Verdict prove_bound(const char *formula, int variable, int has_base, long
     BoundNames names;
     int renamed = bound_names(formula, variable, &names);
     if (renamed < 0) return bound_names_refused(&names);
-    if (!renamed) return prove_named(formula, variable, has_base, base);
+    if (!renamed) return prove_named(formula, TEXT_WRITTEN, variable, has_base, base);
     Verdict original;
     if (!names.repeated && (bound_real_original(formula, &names, &original) || bound_matrix_original(formula, &names, &original))) { free(names.text); free(names.written); return original; }
-    return bound_names_verdict(prove_named(names.text, names.variable, has_base, base), &names);
+    return bound_names_verdict(prove_named(names.text, names.repeated ? TEXT_REPEATED : TEXT_RENAMED, names.variable, has_base, base), &names);
 }
 
 /* Dimostra una formula senza ulteriori condizioni sui parametri. La chiama
@@ -427947,60 +428201,9 @@ static Verdict hint_verdict(Verdict v, const char *from, const char *to) {
     return v;
 }
 
-/* Dimostra l'enunciato contenuto nel testo [item, end) di un \item. Un
- * enunciato rifiutato riceve il suggerimento del lettore (21h), sul testo
- * della formula, o su tutto il testo dell'\item se la formula non si
- * estrae. */
-/* 207a. IL LEGAME DELL'ENUNCIATO SCRITTO. Quasi ogni certificato porta
- * l'enunciato tradotto da questo programma nella notazione di checker.c:
- * che la traduzione dica ciò che la voce dice lo garantiva solo il lettore
- * di qui. Un verdetto DIMOSTRATO con un certificato numbers o composed si
- * avvolge allora in un certificato statement (capitolo 207 di checker.c),
- * con la voce com'è scritta: il verificatore la rilegge con il suo lettore
- * e controlla che il certificato dimostri proprio lei.
- *   - accettato: il certificato del verdetto diventa lui (lo scrive
- *     --certificates, e lo rilegge chiunque con checker);
- *   - respinto: il certificato dimostra un altro enunciato. È un errore di
- *     questo programma: il verdetto diventa NON DIMOSTRATO, e il passo
- *     conta tra quelli scartati (unjustified_steps);
- *   - non controllabile (una voce fuori dal nucleo che il verificatore
- *     rilegge, capitolo 206b di checker.c): il verdetto resta com'era,
- *     con il legame affidato al lettore di qui, come prima.
- * Il testo del certificato avvolto vale fino al verdetto dopo, come le
- * altre stringhe di un verdetto. */
-static void statement_link(Verdict *v, const char *formula) {
-    static char *wrapped;
-    if (v->outcome != PROVED || !v->certificate || !formula) return;
-    if (strncmp(v->certificate, "certificate numbers\n", 20) && strncmp(v->certificate, "certificate composed\n", 21)) return;
-    size_t a = strlen(formula), b = strlen(v->certificate);
-    if (!b || v->certificate[b - 1] != '\n') return;
-    char *text = malloc(a + b + 128);
-    if (!text) return;
-    snprintf(text, a + b + 128, "certificate statement\nversion 1\nsource-bytes %zu\n%s\nchild-bytes %zu\n%send\n", a, formula, b, v->certificate);
-    const char *at = text, *why = NULL;
-    CkExpected expected={formula,"true"};
-    CkAnswer answer=ck_check_request(&at,&why,checker_steps(),&expected);
-    if (answer == CK_ACCEPTED) {
-        free(wrapped);
-        wrapped = text;
-        v->certificate = wrapped;
-        return;
-    }
-    if (answer == CK_REJECTED) {
-        static char reason[700];
-        snprintf(reason, sizeof reason, "the certificate does not prove the statement as written: %s", why ? why : "");
-        unjustified_steps++;
-        v->outcome = NOT_PROVED;
-        v->reason = reason;
-        v->certificate = v->proof = v->method = NULL;
-    }
-    free(text);
-}
-
-/* Dimostra l'enunciato letto da [item, end). linked dice se il testo di
- * statement è quello della voce: non lo è quando una lettera dichiarata due
- * volte ha un nome nuovo (59j). */
-static Verdict qa_prove_statement(Item statement, int linked, const char *item, const char *end) {
+/* Dimostra l'enunciato letto da [item, end). names dice che cosa è il testo di
+ * statement rispetto a quello della voce. */
+static Verdict qa_prove_statement(Item statement, TextNames names, const char *item, const char *end) {
     /* 40f. Le domande per la spiegazione di un dominio, prima del verdetto
      * che non devono toccare; non dentro uno studio di funzione, che ha uno
      * stato suo (capitolo 23) che le domande cambierebbero. */
@@ -428029,7 +428232,9 @@ static Verdict qa_prove_statement(Item statement, int linked, const char *item, 
         if (composed == 2) cp_certify(&verdict, &found);
         else qa_cp_preserve_conclusion(&verdict, &found);
     }
-    if (composed <= 0 && cp_last_stopped && !qa_stopped) cp_budget_reason(&verdict);
+    /* 641. Un'altra forma dell'enunciato com'è scritto; non dentro uno studio di funzione. */
+    int converted = composed <= 0 && names == TEXT_WRITTEN && study_section(item, end, &body) < 0 && jf_decide(&statement, &verdict);
+    if (composed <= 0 && !converted && cp_last_stopped && !qa_stopped) cp_budget_reason(&verdict);
     domain_answers.ready = 0;
 
     /* Le ipotesi di una ricorrenza che il programma non usa (21b). */
@@ -428037,7 +428242,7 @@ static Verdict qa_prove_statement(Item statement, int linked, const char *item, 
     /* 207a. Il certificato legato all'enunciato com'è scritto. */
     Verdict bare = verdict;
     statement_link(&verdict, statement.formula);
-    if (!linked && verdict.outcome == bare.outcome) verdict = bare;   /* controllato, ma il testo citato non è la voce */
+    if (names == TEXT_REPEATED && verdict.outcome == bare.outcome) verdict = bare;   /* controllato, ma il testo citato non è la voce */
     ivx_bind(statement.formula, &verdict);
     /* 59g-1. Un limite di risorse: NON DIMOSTRATO, e il suggerimento del
      * lettore (21h), che riguarda solo i NON TRATTATI, non si aggiunge. */
@@ -428046,8 +428251,10 @@ static Verdict qa_prove_statement(Item statement, int linked, const char *item, 
     return hint_verdict(verdict, statement.formula, statement.formula + strlen(statement.formula));
 }
 
-/* Legge l'\item, dà un nome nuovo alle lettere legate che altrove sono
- * costanti (59i), e lo dimostra. */
+/* Legge l'\item che sta in [item, end), dà un nome nuovo alle lettere legate che
+ * altrove sono costanti (59i), e lo dimostra. Un enunciato rifiutato riceve il
+ * suggerimento del lettore (21h), sul testo della formula, o su tutto il testo
+ * dell'\item se la formula non si estrae. */
 static Verdict qa_prove_item_body(const char *item, const char *end) {
     Item statement;
     BoundNames names;
@@ -428065,12 +428272,12 @@ static Verdict qa_prove_item_body(const char *item, const char *end) {
         resource_publish(&refused);
         return hint_verdict(refused, item, end);
     }
-    if (!renamed) return qa_prove_statement(statement, 1, item, end);
+    if (!renamed) return qa_prove_statement(statement, TEXT_WRITTEN, item, end);
     Verdict original;
     if (!names.repeated && (bound_real_original(statement.formula, &names, &original) || bound_matrix_original(statement.formula, &names, &original))) { free(names.text); free(names.written); return original; }
     statement.formula = names.text;
     statement.variable = names.variable;
-    Verdict checked=qa_prove_statement(statement,!names.repeated,item,end);
+    Verdict checked=qa_prove_statement(statement,names.repeated?TEXT_REPEATED:TEXT_RENAMED,item,end);
     /* I lettori che distinguono una variabile dichiarata da una
      * costante ripetono la derivazione sulla sorgente originale.
      * Sostituire lettere nel testo di un certificato non basta. */
@@ -435405,6 +435612,29 @@ static void graph_nfd_insert(int verdict,const Verdict *v) {
     graph_end();graph_edge(verdict,diagnostic,"diagnosed_by",NULL,-1);
 }
 
+/* 641. Le altre forme chieste per l'enunciato: quelle che non sono bastate, con il motivo, e
+ * quella che ha deciso, da cui dipende il verdetto. Ritorna 1 se una ha deciso. */
+static int graph_forms(int verdict) {
+    if (!jf_last.source || !graph.source.text || strcmp(jf_last.source, graph.source.text)) return 0;
+    int decided = 0;
+    for (int k = 0; k < jf_last.attempts; k++) {
+        const JfAttempt *a = &jf_last.attempt[k];
+        const char *step[JF_STEPS];
+        int steps = 0;
+        for (int n = 0; n < JF_STEPS; n++) if (a->steps & jf_steps[n].step) step[steps++] = jf_steps[n].name;
+        decided = !a->why;
+        int form = graph_node("statement_form", decided ? "result" : "search");
+        graph_attr("text", a->text);
+        graph_attr("relation", a->steps & JD_BY_WEAKENING ? "more_general" : "equivalent");
+        graph_attr_texts("steps", step, steps);
+        graph_attr("outcome", graph_outcomes[a->outcome]);
+        graph_attr("reason", a->why);
+        graph_end();
+        graph_edge(verdict, form, decided ? "uses" : "attempt", NULL, k);
+    }
+    return decided;
+}
+
 static int graph_verdict(int from, const Verdict *v) {
     int decided = v->outcome == PROVED || v->outcome == REFUTED || v->outcome == SOLVED;
     char letter[24];
@@ -435425,6 +435655,7 @@ static int graph_verdict(int from, const Verdict *v) {
     graph_end();
     graph_edge(from, id, "verdict", NULL, -1);
     graph_nfd_insert(id,v);
+    int converted = graph_forms(id);      /* allora le tracce dei metodi parlano della forma, non dei nodi di questo problema */
     graph_analytic_partition(id, v);
     graph_linear_algebra_result(id, v);
     graph_lsti_result(id, v);
@@ -435489,7 +435720,7 @@ static int graph_verdict(int from, const Verdict *v) {
         graph_edge(id,graph_fc_model(&fc_trace_last,"certified"),"proof","function_cases",-1);
     if (fg_trace_enabled && v->outcome==PROVED && v->method && !strcmp(v->method,"by exact epsilon-delta germ rules"))
         graph_edge(id,graph_fg_model(&fg_trace_last,"certified",1),"proof","epsilon_delta",-1);
-    if (sm_graph_present && v->outcome == PROVED && v->method && !strcmp(v->method, SM_METHOD) && sm_last_proof.count) {
+    if (sm_graph_present && !converted && v->outcome == PROVED && v->method && !strcmp(v->method, SM_METHOD) && sm_last_proof.count) {
         int first = graph.count;
         for (int i=0; i<sm_last_proof.count; i++) {
             SmStep *s=&sm_last_proof.step[i];

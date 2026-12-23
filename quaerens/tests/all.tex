@@ -15813,6 +15813,97 @@ Each source is followed by its forms, in the order of the table \texttt{jd\_form
 \item $\displaystyle 2 = 1 - \lim_{x \to 0} x + 1$
 \end{enumerate}
 
+% FILE: other_forms
+\subsection{True statements decided in another form (26)}
+Every statement below is true, and no method reads it as it is written: the domain is an interval or the positive numbers where the method wants a hypothesis, or the sides are in the other order, or the hypotheses are nested. Chapter 641 of \texttt{main.c} asks the same question in the common forms of chapter 640. Each statement belongs to another family, because the rule must not know any of them. Without the search for another form (\texttt{-{}-composition A}) all of them have no answer; with it they are proved, and the certificate names the statement as it is written here.
+
+\begin{enumerate}
+\item $\displaystyle \forall p \in \mathbb{R}^{+}\ (\int_{0}^{\infty} \cos(3u) e^{-pu}\,du = \frac{p}{p^{2} + 9})$
+\item $\displaystyle \forall s \in (2, \infty)\ (\frac{1}{s - 2} = \int_{0}^{\infty} e^{2t} e^{-st}\,dt)$
+\item $\displaystyle \forall q \in [1, \infty)\ (\int_{0}^{\infty} \sin(2x) e^{-qx}\,dx = \frac{2}{q^{2} + 4})$
+\item $\displaystyle \forall c \in (0, \infty)\ (3\pi c = \int_{\{(x, y) \in \mathbb{R}^{2} \mid (x - 3)^{2} + (y + 1)^{2} \le c\}} x\,dx\,dy)$
+\item $\displaystyle \forall r \in (0, \infty)\ (2r^{2} = \int_{\{(x, y) = (r \cos t, r \sin t) \mid t \in [0, \pi]\}} y\,ds)$
+\item $\displaystyle \forall R \in (0, \infty)\ (\int_{\{(x, y, z) \in \mathbb{R}^{3} \mid x^{2} + y^{2} + z^{2} = R^{2}\}} 1\,dS = 4\pi R^{2})$
+\item $\displaystyle \forall r \in (0, \infty)\ (\int_{\partial^{+} \{(x, y) \in \mathbb{R}^{2} \mid x^{2} + y^{2} \le r^{2}\}} (-y, x) \cdot dP = 2\pi r^{2})$
+\item $\displaystyle \forall a \in (0, \infty)\ (\int_{\{(x, y) \in \mathbb{R}^{2} \mid 0 < x < a \land 0 < y < x\}} x^{2} y\,dx\,dy = \frac{a^{5}}{10})$
+\item $\displaystyle 2 = \max_{x \in \mathbb{R}}(2 e^{-x^{2}})$
+\item $\displaystyle -1 = \min_{x \in \mathbb{R}}(x^{2} - 2x)$
+\item $\displaystyle 0 = \operatorname{EulerCharacteristic}(\{\{1, 2\}, \{2, 3\}, \{1, 3\}\})$
+\item $\displaystyle 5 = \operatorname{ClosedWalkMinimum}(1, \{(1, 2, 1), (2, 3, 2), (3, 1, 2)\})$
+\item $\displaystyle \forall a, b \in (0, \infty)\ (\sqrt{b/a} = 1/\sqrt{a/b})$
+\item $\displaystyle \forall p \in [1, \infty)\ (0 = \lim_{x \to 0^{+}} x^{p} \ln x)$
+\item $\displaystyle \forall a \in (-\infty, -1]\ (\lim_{x \to 0^{+}} x^{a} \ln x = -\infty)$
+\item $\displaystyle 0.67 = \operatorname{Sig}_{2}(2/3)$
+\item $\displaystyle \forall c \in \mathbb{Z}\ (c \ge 1 \land c \mid 1 \implies c = 1)$
+\item $\displaystyle \forall n \in \mathbb{N}\ (2 \le n \implies \operatorname{dim}(\mathfrak{so}(n)) - \operatorname{dim}(\mathfrak{so}(n - 1)) = n - 1)$
+\item $\displaystyle 4 = |\operatorname{Topologies}(\{1, 2\})|$
+\item $\displaystyle 0 = \lim_{n \to +\infty} \sup_{x \in [0, \frac{1}{3}]} \left|x^{n}\right|$
+\item $\displaystyle \forall a, b, c \in (0, \infty)\ (a^{2} = 3bc \implies a = \sqrt{3bc})$
+\item $\displaystyle \forall x, y, z, t \in (0, \infty)\ ((x < y \land t < z) \implies \arctan(x/z) < \arctan(y/t))$
+\item $\displaystyle P \subseteq S \implies (Q \subseteq S \land a \in S \land a \in P \land \forall x \in S\ (x \notin P \lor x \in Q) \implies a \in Q)$
+\item $\displaystyle \forall r \in (0, \infty)\ (r \neq 1 \implies \int_{0}^{2} r^{x}\,dx = \frac{r^{2} - 1}{\ln r})$
+\item $\displaystyle \{(1,2),(2,1)\} = \{(i,j) \mid i,j \in \{1,2\} \land \{i - j\} \cap \{0\} = \emptyset\}$
+\item $\displaystyle -\infty = \sum_{j=1}^{\infty} \frac{-\binom{2j}{j}}{4^{j}}$
+\end{enumerate}
+
+
+% FILE: other_forms_false
+\subsection{False statements refuted in another form (11)}
+The same writings with a wrong number, a wrong bound or an endpoint too many. The equivalent form is refuted, and the refutation holds for the statement as it is written.
+
+\begin{enumerate}
+\item $\displaystyle \forall p \in \mathbb{R}^{+}\ (\int_{0}^{\infty} \cos(3u) e^{-pu}\,du = \frac{p}{p^{2} + 4})$
+\item $\displaystyle \forall s \in (2, \infty)\ (\frac{1}{s + 2} = \int_{0}^{\infty} e^{2t} e^{-st}\,dt)$
+\item $\displaystyle \forall c \in (0, \infty)\ (2\pi c = \int_{\{(x, y) \in \mathbb{R}^{2} \mid (x - 3)^{2} + (y + 1)^{2} \le c\}} x\,dx\,dy)$
+\item $\displaystyle \forall r \in (0, \infty)\ (r^{2} = \int_{\{(x, y) = (r \cos t, r \sin t) \mid t \in [0, \pi]\}} y\,ds)$
+\item $\displaystyle 0 = \min_{x \in \mathbb{R}}(x^{4} - x^{2})$
+\item $\displaystyle 0 = \operatorname{EulerCharacteristic}(\{\{1, 2, 3\}\})$
+\item $\displaystyle 6 = \operatorname{ClosedWalkMinimum}(1, \{(1, 2, 1), (2, 3, 2), (3, 1, 2)\})$
+\item $\displaystyle 0.66 = \operatorname{Sig}_{2}(2/3)$
+\item $\displaystyle 3 = |\operatorname{Topologies}(\{1, 2\})|$
+\item $\displaystyle \forall a \in (-\infty, 1]\ (\lim_{x \to 0^{+}} x^{a} \ln x = -\infty)$
+\item $\displaystyle 0 = \lim_{n \to +\infty} \sup_{x \in [0, 1]} \left|x^{n}\right|$
+\end{enumerate}
+
+
+% FILE: other_forms_general
+\subsection{Narrow statements proved from a more general one (11)}
+Every statement below is true and restricts its letters to an interval that no method reads. The same formula holds for every positive number, or for every real number or integer: that is the statement proved, and this one follows from it.
+
+\begin{enumerate}
+\item $\displaystyle \forall x \in [1, 4]\ (\lfloor x \rfloor + \lfloor 3x \rfloor \ne 7)$
+\item $\displaystyle \forall p \in [2, 3]\ (\int_{0}^{1} x^{-p}\,dx \in \mathbb{R} \iff p < 1)$
+\item $\displaystyle \forall u, v \in [2, 3]\ (\cos u + \cos v - \cos(u + v) \le \frac{3}{2})$
+\item $\displaystyle \forall x, y \in [3, 5]\ (\ln(x y) = \ln x + \ln y)$
+\item $\displaystyle \forall b \in [1, 2]\ (\lim_{t \to 0^{+}} t^{b} \ln t = 0)$
+\item $\displaystyle \forall x \in [0, 1]\ (\arccos x \le 0 \iff x = 1)$
+\item $\displaystyle \forall x \in [2, 5]\ (\lfloor x \rfloor + \lfloor x + \frac{1}{2} \rfloor = \lfloor 2x \rfloor)$
+\item $\displaystyle \forall x \in [-3, 7]\ (\lfloor x \rfloor + \lceil -x \rceil = 0)$
+\item $\displaystyle \forall a, b \in [1, 9]\ (\ln\frac{a}{b} = \ln a - \ln b)$
+\item $\displaystyle \forall a, b, c \in [1, 3]\ ((a + b + c)(\frac{1}{a} + \frac{1}{b} + \frac{1}{c}) \ge 9)$
+\item $\displaystyle \forall x, y \in [1, 2]\ (|\sin x - \sin y| \le |x - y|)$
+\end{enumerate}
+
+
+% FILE: other_forms_open
+\subsection{Statements that no form may decide wrongly (11)}
+The ninth statement is true, the others are false: an integral diverges for some admitted value, the disk is empty for $c < 0$, an endpoint is included, a more general statement is false for reasons that say nothing about the narrow one. None of them may be proved, except the ninth. They have no answer today; a refutation with a certificate would be right.
+
+\begin{enumerate}
+\item $\displaystyle \forall s \in (-1, \infty)\ (\int_{0}^{\infty} e^{-st} e^{t}\,dt = \frac{1}{s - 1})$
+\item $\displaystyle \forall s \in [0, \infty)\ (\int_{0}^{\infty} \cos(3u) e^{-su}\,du = \frac{s}{s^{2} + 9})$
+\item $\displaystyle \forall s \in \mathbb{R}\ (s \ne 0 \implies \int_{0}^{\infty} \cos(3u) e^{-su}\,du = \frac{s}{s^{2} + 9})$
+\item $\displaystyle \forall s \in (-\infty, 0)\ (\int_{0}^{\infty} \cos(3u) e^{-su}\,du = \frac{s}{s^{2} + 9})$
+\item $\displaystyle \forall s, a \in \mathbb{R}\ (s > 0 \implies \int_{0}^{\infty} e^{at} e^{-st}\,dt = \frac{1}{s - a})$
+\item $\displaystyle \forall c \in \mathbb{R}\ (\int_{\{(x, y) \in \mathbb{R}^{2} \mid (x - 3)^{2} + (y + 1)^{2} \le c\}} x\,dx\,dy = 3\pi c)$
+\item $\displaystyle \forall x \in [1, 2]\ (\lfloor x \rfloor + \lfloor 2x \rfloor \ne 3)$
+\item $\displaystyle \forall c \in [-1, 4]\ (\int_{\{(x, y) \in \mathbb{R}^{2} \mid (x - 3)^{2} + (y + 1)^{2} \le c\}} x\,dx\,dy = 3\pi c)$
+\item $\displaystyle \forall c \in [0, 4]\ (\int_{\{(x, y) \in \mathbb{R}^{2} \mid (x - 3)^{2} + (y + 1)^{2} \le c\}} x\,dx\,dy = 3\pi c)$
+\item $\displaystyle \forall p \in [0, 1]\ (\lim_{x \to 0^{+}} x^{p} \ln x = 0)$
+\item $\displaystyle \forall r \in (0, 2)\ (\int_{0}^{2} r^{x}\,dx = \frac{r^{2} - 1}{\ln r})$
+\end{enumerate}
+
+
 \section{equations\_inequalities}
 
 % FILE: four_absolute_values

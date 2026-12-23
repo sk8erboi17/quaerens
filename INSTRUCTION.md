@@ -144,7 +144,8 @@ mode. The ordinary stream check still verifies their documented theorem.
   a signed machine integer; exhausting that representation or the budget
   leaves the existence undecided. Every result of `B`, `C` and `D` is a
   composed certificate that the checker accepts; none ever turns a stop for
-  the budget into a verdict.
+  the budget into a verdict. `B`, `C` and `D` then ask a statement that is
+  still undecided in other forms (section 4.6).
 - **Measures** (`--search-measures FILE`): one JSON line per input file and
   per statement, with the verdict and its cost in work units, dispatches,
   goals, method calls and proof steps (schema `quaerens-search-measures`,
@@ -675,6 +676,52 @@ An integer exponent of zero, including `^{-0}`, gives one wherever its base
 has a value. A zero of the base is allowed. For real `a` and `b`,
 `(\sin(a+b))^{-0}` is defined everywhere, and `(\tan(a+b))^{-0}` is defined
 exactly where `\cos(a+b)\ne0`.
+
+### 4.6 The same question in another form
+
+Many methods read one way of writing a domain, or expect the quantity to
+compute on the left. A statement can then be within reach of a method and
+still be written in a way that the method does not read. When the dispatch
+and the compositional search leave a statement undecided, Quaerens reads it
+as its letters with their domains, its hypotheses and its conclusion, and
+asks the same question again in other forms (chapter 641 of `main.c`).
+
+**Equivalent forms.** There are four, asked in this order, each only if it
+differs from the statement and from the forms before it:
+
+1. the bounds of a letter as a number set: `\forall p \in \mathbb{R}^{+}\ (...)`;
+2. the bounds as hypotheses: `\forall p \in \mathbb{R}\ (p > 0 \implies ...)`;
+3. the same, with the two sides of the conclusion exchanged;
+4. the bounds as an interval: `\forall p \in (0, +\infty)\ (...)`.
+
+In the first, second and fourth form the side to compute (an integral, a
+limit, a word of the notation) is on the left. An equivalent form carries
+back both answers, proved and false.
+
+**More general statements.** If no form is decided, the bounds of the letters
+are left out: first down to their sign, so that `x \in [2, 5]` becomes
+`x > 0`, then entirely. If the more general statement is proved, so is the
+one written. If it is false nothing follows, because the counterexample may
+lie outside the bounds.
+
+```latex
+\forall p \in \mathbb{R}^{+}\ (\int_{0}^{\infty} \cos(3u) e^{-pu}\,du = \frac{p}{p^{2} + 9})   % proved, in the second form
+\forall p \in \mathbb{R}^{+}\ (\int_{0}^{\infty} \cos(3u) e^{-pu}\,du = \frac{p}{p^{2} + 4})   % false, in the second form
+2 = \max_{x \in \mathbb{R}}(2 e^{-x^{2}})   % proved, with the maximum on the left
+\forall r \in [2, 7]\ (\int_{\{(x, y) = (r \cos t, r \sin t) \mid t \in [0, \pi]\}} y\,ds = 2r^{2})   % proved, for every r > 0
+\forall p \in \mathbb{R}\ (p \ne 0 \implies \int_{0}^{\infty} \cos(3u) e^{-pu}\,du = \frac{p}{p^{2} + 9})   % not proved: the integral diverges for p < 0
+```
+
+The verdict names the form that was decided, "in the equivalent form ..." or
+"from the more general statement ...", and the proof opens with what changes
+from one text to the other. The answer counts only with a certificate that
+carries both texts (`certificate statement`, version 2): the checker reads
+them with its own reader, compares them, and checks the proof of the form. A
+form decided without such a certificate is not used.
+
+A request `\{x \in \mathbb{R} \mid ...\}` is not rewritten, and neither is a
+statement whose computation stopped at a resource limit. `--composition A`
+turns this step off together with the compositional search.
 
 ## 5. Forms, by kind of exercise
 
@@ -16433,7 +16480,8 @@ confused:
 | `problem` | the item before any work: syntax tree, letters and their sets, declarations; for a program the commands, contracts, invariants and measures |
 | `result` | what the engine established: verdicts, solutions, counterexamples, runs, proofs, explanation steps, verification conditions and the new conditions they contain |
 | `certified` | a certificate accepted by `checker.c` |
-| `search`, `candidate` | attempts and results not yet verified. Version 1 writes none: the engine does not record them as data yet |
+| `search` | attempts that did not decide the statement: the other forms that were asked (`statement_form`, section 4.6) |
+| `candidate` | results not yet verified. The engine does not record them as data yet |
 
 Every verdict says what kind of result it is, in `status`:
 
@@ -16478,6 +16526,7 @@ Operands keep their written role and order:
 | `counterexample` | verdict → counterexample or run | |
 | `proof` | verdict → proof | |
 | `certified_by` | verdict → certificate | |
+| `attempt`, `uses` | verdict → `statement_form` | with `pos`, the order in which the forms were asked: `attempt` to those that did not decide, `uses` to the one that did |
 | `explained_by` | verdict → explanation | |
 | `step`, `next`, `uses`, `table` | explanation structure | section 9.4 |
 | `flow` | command → command | control flow (section 9.5) |
@@ -16520,6 +16569,7 @@ exported in this form yet: they get the general graph of the statement.
 | `counterexample` | result | `text` | |
 | `proof` | result | `text` | the proof in LaTeX: a rendering, never read back |
 | `certificate` | certified | `checker`, `text` | `checker` is `accepted`; the text is the one `--certificates` writes |
+| `statement_form` | result if it decided the statement, search otherwise | `text`, `relation`, `steps`, `outcome`, `reason` | another form of the statement, asked because no method decides it as written (section 4.6). `relation` is `equivalent` or `more_general`; `steps` lists what connects the two texts: `canonical_form`, `domain_as_hypotheses`, `one_interval_per_letter`, `sides_of_a_comparison`, `order_of_factors`, `equal_tokens`, `fewer_conditions`; `outcome` is what the engine answered for the form, and `reason` why that answer was not enough |
 
 The root has an `operand` edge with role `claim` to the formula. Its
 `verdict` edge goes to the verdict.
