@@ -19980,15 +19980,16 @@ The systems of \texttt{abstract\_state\_claims} with a claim changed: a value th
 \end{enumerate}
 
 % FILE: wrong_abstract_state_systems
-\subsection{Systems of abstract states that are not read (3)}
-A written state that forgets a letter, a state with an equation and another constraint, and a claim about a state that is not in the system.
+\subsection{Systems of abstract states that are not read (4)}
+A written state that forgets a letter, a state with an equation and another constraint, a claim about a state that is not in the system, and a state without a name.
 
-\paragraph{Expected result.} The line \texttt{PASS: 3 of 3 malformed systems of states refused with their reason}.
+\paragraph{Expected result.} The line \texttt{PASS: 4 of 4 malformed systems of states refused with their reason}.
 
 \begin{enumerate}
 \item $\displaystyle \operatorname{lfp}\left(A = \{x \mapsto 1\},\ B = A[y \mapsto 2]\right)$
 \item $\displaystyle \operatorname{lfp}\left(A = \{x \mapsto 1\},\ A \sqsupseteq A[x \mapsto 2]\right)$
 \item $\displaystyle \operatorname{lfp}\left(A = \{x \mapsto 1\}\right) \models C(x) = 1$
+\item $\displaystyle \operatorname{lfp}\left(\sqsupseteq \{x \mapsto 1\}\right) \models = \{x \mapsto 1\}$
 \end{enumerate}
 
 % FILE: path_state_claims
@@ -20445,12 +20446,12 @@ Example A.3: neither $\{\{1\}, \{2\}\}$ nor $\{\emptyset, \{1\}, \{2\}, \{1, 2\}
 \end{enumerate}
 
 % FILE: wrong_fixed_point_systems
-\subsection{Systems that are not read (6)}
-Systems outside the notation of section 5.30: a difference whose right side names a set (the operator would not be monotone), a set with an equation and another constraint, a condition in a greatest solution, an inclusion that bounds a set from below in a greatest solution, a set given by a property, and a claim about a set that is not in the system.
+\subsection{Systems that are not read (7)}
+Systems outside the notation of section 5.30: a difference whose right side names a set (the operator would not be monotone), a set with an equation and another constraint, a condition in a greatest solution, an inclusion that bounds a set from below in a greatest solution, a set given by a property, a claim about a set that is not in the system, and a claim that names no element.
 
 \paragraph{Purpose.} Each item must be \texttt{UNSUPPORTED} with its reason: never solved, proved or refuted.
 
-\paragraph{Expected result.} The line \texttt{PASS: 6 of 6 malformed systems refused with their reason}.
+\paragraph{Expected result.} The line \texttt{PASS: 7 of 7 malformed systems refused with their reason}.
 
 \begin{enumerate}
 \item $\displaystyle \operatorname{lfp}\left(X = \{a\} \setminus Y,\ Y = \{a\} \setminus X\right)$
@@ -20459,6 +20460,7 @@ Systems outside the notation of section 5.30: a difference whose right side name
 \item $\displaystyle \operatorname{gfp}\left(X \supseteq \{a\}\right)$
 \item $\displaystyle \operatorname{lfp}\left(X = \{(y, \ell) \mid \ell \in L\}\right)$
 \item $\displaystyle \operatorname{lfp}\left(X = \{a\}\right) \models Y = \emptyset$
+\item $\displaystyle \operatorname{lfp}\left(X = \{a\}\right) \models \notin X$
 \end{enumerate}
 
 \section{first\_order\_logic}

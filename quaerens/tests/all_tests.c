@@ -64446,7 +64446,7 @@ static int fixed_point_block(const char *path, Outcome wanted, const char *summa
  * nome a destra (l'operatore non sarebbe monotono), due vincoli di cui uno
  * è un'equazione, condizioni o limiti inferiori in una soluzione massima,
  * un insieme dato da una proprietà, un'affermazione su un insieme che il
- * sistema non ha.
+ * sistema non ha, una che non nomina nessun elemento.
  */
 
 static int test_fixed_points(void) {
@@ -64508,7 +64508,8 @@ static int test_book_fixed_points(void) {
  * sbagliate di false_abstract_state_claims (smentite con lo stato della
  * soluzione minima) e i sistemi di wrong_abstract_state_systems, rifiutati
  * con il motivo: uno stato scritto che dimentica una lettera, un'equazione
- * con un altro vincolo, un'affermazione su uno stato che non c'è.
+ * con un altro vincolo, un'affermazione su uno stato che non c'è, uno stato
+ * senza nome.
  */
 
 static int test_abstract_states(void) {
@@ -64538,19 +64539,23 @@ static int test_abstract_states(void) {
  * (dimostrate), quelle sbagliate di false_path_state_claims (smentite),
  * i sistemi con infiniti stati di infinite_path_state_systems (non decisi,
  * con il motivo: il Lemma 2.31) e quelli scritti male di
- * wrong_path_state_systems (rifiutati con il motivo).
+ * wrong_path_state_systems (rifiutati con il motivo). Prima di tutti
+ * \operatorname{mop} senza il sistema: il nome vuoto del suo primo vincolo
+ * leggeva un pezzo di testo mai scritto, e il programma si fermava.
  */
 
 static int test_join_over_paths(void) {
     static const char *const system = "\\left(A \\sqsupseteq \\{x \\mapsto 1, y \\mapsto \\top\\},\\ B \\sqsupseteq A[x \\mapsto -x] \\sqcup A,\\ C = B[y \\mapsto x \\cdot x]\\right)";
     char statement[512];
     engine_init();
+    Verdict v = prove("\\operatorname{mop}", 'n', 0, 0);
+    int passed = check_result(v.outcome == UNSUPPORTED && v.reason && strstr(v.reason, "written between parentheses"), "a join over all paths without its system is refused");
     snprintf(statement, sizeof statement, "\\operatorname{mop}%s", system);
-    Verdict v = prove(statement, 'n', 0, 0);
-    int passed = check_result(v.outcome == SOLVED && v.detail &&
+    v = prove(statement, 'n', 0, 0);
+    passed = check_result(v.outcome == SOLVED && v.detail &&
                                   !strcmp(v.detail, "A = \\{x \\mapsto 1, y \\mapsto \\top\\} \\land B = \\{x \\mapsto \\top, y \\mapsto \\top\\} \\land C = \\{x \\mapsto \\top, y \\mapsto 1\\}") &&
                                   exercise_certificate_accepted(&v),
-                              "a request for the join over all paths has its answer, with an accepted certificate");
+                              "a request for the join over all paths has its answer, with an accepted certificate") && passed;
     snprintf(statement, sizeof statement, "\\operatorname{lfp}%s \\models C(y) = \\top", system);
     v = prove(statement, 'n', 0, 0);
     passed = check_result(v.outcome == PROVED && exercise_certificate_accepted(&v), "the least solution of the same system is above it (Lemma 2.32)") && passed;

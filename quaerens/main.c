@@ -32473,9 +32473,13 @@ static unsigned lfp_hash(const char *s) {
 }
 
 /* Il posto del nome (unknown 1) o dell'elemento (unknown 0) scritto dai
- * pezzi [from, to), aggiunto se manca e add è 1; -1 se manca e add è 0,
- * o se non c'è spazio (e allora lfp_problem lo dice). */
+ * pezzi [from, to), aggiunto se manca e add è 1; -1 se manca e add è 0, se
+ * non c'è scritto niente o se non c'è spazio (e allora lfp_problem lo dice). */
 static int lfp_intern(int from, int to, int unknown, int add) {
+    if (from >= to) {
+        lfp_fail(unknown ? "a name was expected at %s" : "an element was expected at %s");
+        return -1;
+    }
     LfpName *table = unknown ? lfp.unknown : lfp.element;
     int *hash = unknown ? lfp.hash_unknown : lfp.hash_element;
     int *count = unknown ? &lfp.unknowns : &lfp.elements, cap = unknown ? LFP_UNKNOWNS : LFP_ELEMENTS;
