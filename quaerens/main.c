@@ -486272,6 +486272,15 @@ static int phy_is_system(const char *source) {
 /* Contratto di una domanda: determina quali sezioni sono ammesse. */
 typedef enum { PHY_SIMULATE, PHY_TANGENT, PHY_ENCLOSE, PHY_HYBRID } PhyFlowKind;
 
+enum { PHY_DL_CHOICES = 32 };
+
+/* Una guardia, eventualmente vuota, appartiene a un solo aggiornamento.
+ * I rami non hanno priorità, anche quando due guardie sono vere insieme. */
+typedef struct {
+    int guards, resets;
+    const PhyLaw *guard, *reset;
+} PhyFlowChoice;
+
 /* Una voce del lettore, valida fino al riuso dell'arena. Le leggi puntano
  * agli alberi di P4. Un dato puntuale è un intervallo con estremi uguali. */
 typedef struct {
@@ -486286,8 +486295,9 @@ typedef struct {
     Frac start, end, accuracy;           /* istanti in secondi, tolleranza pura */
     int steps, equilibrium, reachable;   /* passi richiesti (0 automatico), due varianti logiche */
     const PhyLaw *stop;                  /* evento nullo o uguaglianza di arresto */
-    int domains, guards, resets, cuts, goals; /* lunghezze delle liste che seguono */
-    const PhyLaw *domain, *guard, *reset, *cut, *goal; /* evoluzione, salto, annotazioni e tesi */
+    int domains, guards, choices, cuts, goals; /* guards somma le lunghezze di tutte le guardie */
+    const PhyLaw *domain, *cut, *goal;    /* evoluzione, annotazioni e tesi */
+    PhyFlowChoice choice[PHY_DL_CHOICES]; /* alternative discrete in ordine di lettura */
 } PhyFlow;
 
 /* Indice di una coordinata o della sua derivata, -1 per ogni altro nodo. */
@@ -486413,10 +486423,15 @@ static int phy_flow_program(PhyFlow *f) {
     f->kind = PHY_HYBRID;
     if (phy_take_word(PHY_T_KEYWORD, "domain") &&
         (!phy_flow_conditions(f, &f->domain, &f->domains, 0) || !phy_need_char(';'))) return 0;
-    if (phy_take_word(PHY_T_KEYWORD, "guard") &&
-        (!phy_flow_conditions(f, &f->guard, &f->guards, 0) || !phy_need_char(';'))) return 0;
-    if (phy_take_word(PHY_T_KEYWORD, "reset") &&
-        (!phy_flow_conditions(f, &f->reset, &f->resets, 1) || !phy_need_char(';'))) return 0;
+    while (phy_is_word(PHY_T_KEYWORD, "guard") || phy_is_word(PHY_T_KEYWORD, "reset")) {
+        if (f->choices == PHY_DL_CHOICES) return phy_error("too many discrete alternatives");
+        PhyFlowChoice *b = f->choice + f->choices++;
+        if (phy_take_word(PHY_T_KEYWORD, "guard") &&
+            (!phy_flow_conditions(f, &b->guard, &b->guards, 0) || !phy_need_char(';'))) return 0;
+        if (!phy_take_word(PHY_T_KEYWORD, "reset")) return phy_expected("a reset after the guard");
+        if (!phy_flow_conditions(f, &b->reset, &b->resets, 1) || !phy_need_char(';')) return 0;
+        f->guards += b->guards;
+    }
     if (phy_take_word(PHY_T_KEYWORD, "cut") &&
         (!phy_flow_conditions(f, &f->cut, &f->cuts, 0) || !phy_need_char(';'))) return 0;
     f->reachable = phy_take_word(PHY_T_KEYWORD, "reachable");
@@ -487909,9 +487924,9 @@ static Verdict phy_flow_box(const PhyFlow *f) {
  * ============================================================================
  *
  * Platzer, Logical Foundations of Cyber-Physical Systems, definizioni 3.2-3.3.
- * Un passo è un tratto di soluzione nell'insieme domain oppure, se la guardia
- * vale, un aggiornamento simultaneo. La stella permette anche zero passi.
- * L'invariante deve reggere in entrambi i rami; per raggiungere uno stato
+ * Un passo è un tratto di soluzione nell'insieme domain oppure un salto
+ * scelto fra quelli abilitati. La stella permette anche zero passi.
+ * L'invariante deve reggere in tutti i rami; per raggiungere uno stato
  * basta esibire un solo cammino. Il tempo è una coordinata con derivata 1.
  *
  * P19a traduce nel cap. 91. P19b usa i segni di P5, le derivate di Lie, tagli
@@ -487929,7 +487944,8 @@ typedef struct { QpPoly p; PhySign signs; } PhyDlRegion;
  * le lunghezze della voce f; claim concatena tagli e obiettivi, in ordine. */
 typedef struct {
     int n;
-    QpPoly rate[QP_VARS], jump[QP_VARS];
+    QpPoly rate[QP_VARS], jump[PHY_DL_CHOICES][QP_VARS];
+    int first[PHY_DL_CHOICES];   /* indice iniziale della guardia in guard */
     Frac initial[QP_VARS];
     PhyDlRegion domain[PHY_CONDITIONS], guard[PHY_CONDITIONS], claim[PHY_CONDITIONS];
 } PhyDl;
@@ -487971,7 +487987,7 @@ static void phy_dl_regions(const PhyFlow *f, PhyDlRegion *to, const PhyLaw *l, i
 /* Verifica che il campo sia esplicito, con un'equazione per coordinata,
  * e che un aggiornamento non dia mai due valori alla stessa coordinata. */
 static int phy_dl_model(const PhyFlow *f, PhyDl *m) {
-    if (f->n >= 32 || f->laws != f->n || (f->guards && !f->resets) || (f->reachable && f->cuts) ||
+    if (f->n >= 32 || f->laws != f->n || (f->reachable && f->cuts) ||
         f->cuts + f->goals + f->domains + f->guards > PHY_CONDITIONS) return 0;
     m->n = f->n + 1;
     phy_letters = m->n;
@@ -487979,20 +487995,27 @@ static int phy_dl_model(const PhyFlow *f, PhyDl *m) {
         phy_letter[i].sign = PHY_ANY;
         if (i < f->n && !frac_same(f->lo[i], f->hi[i])) return 0;
         m->initial[i] = i == f->n ? frac_int(0) : f->lo[i];
-        m->jump[i] = qp_variable(i);
     }
     m->rate[f->n] = qp_constant(frac_int(1));
-    for (int phase = 0; phase <= 1; phase++) {
+    int first = 0;
+    for (int j = -1; j < f->choices; j++) {
         int used[QP_VARS] = {0};
-        const PhyLaw *a = phase ? f->reset : f->law;
-        for (int i = 0; i < (phase ? f->resets : f->laws); i++) {
+        const PhyFlowChoice *branch = j < 0 ? NULL : f->choice + j;
+        const PhyLaw *a = branch ? branch->reset : f->law;
+        QpPoly *map = branch ? m->jump[j] : m->rate;
+        if (branch) {
+            for (int i = 0; i < m->n; i++) map[i] = qp_variable(i);
+            m->first[j] = first;
+            phy_dl_regions(f, m->guard + first, branch->guard, branch->guards);
+            first += branch->guards;
+        }
+        for (int i = 0; i < (branch ? branch->resets : f->laws); i++) {
             int k = phy_flow_index(f, a[i].left);
-            if (k < 0 || a[i].relation != PHY_EQ || a[i].left->order != 1 - phase || used[k]++) return 0;
-            (phase ? m->jump : m->rate)[k] = phy_dl_expr(f, a[i].right, 0);
+            if (k < 0 || a[i].relation != PHY_EQ || a[i].left->order != (branch ? 0 : 1) || used[k]++) return 0;
+            map[k] = phy_dl_expr(f, a[i].right, 0);
         }
     }
     phy_dl_regions(f, m->domain, f->domain, f->domains);
-    phy_dl_regions(f, m->guard, f->guard, f->guards);
     phy_dl_regions(f, m->claim, f->cut, f->cuts);
     phy_dl_regions(f, m->claim + f->cuts, f->goal, f->goals);
     return !failure && !qp_exhausted && !qa_stopped;
@@ -488086,15 +488109,18 @@ static int phy_dl_loop(const PhyFlow *f, const PhyDl *m, PhyText *s) {
         if (!phy_dl_continuous(m, m->claim[i], s)) return 0;
         phy_dl_assume(m->claim + i, 1);
     }
-    if (f->resets) {
+    /* Platzer, lemma 5.1. Ripartire da zero a ogni ramo impedisce di
+     * trasferire la guardia di una scelta a un'altra. */
+    for (int j = 0; j < f->choices; j++) {
         phy_conditions = 0;
-        phy_dl_assume(m->guard, f->guards);
+        phy_dl_assume(m->guard + m->first[j], f->choice[j].guards);
         phy_dl_assume(m->claim, total);
         for (int i = 0; i < total && !failure && !qp_exhausted; i++) {
-            QpPoly after = phy_dl_image(m->claim[i].p, m->jump, m->n);
+            QpPoly after = phy_dl_image(m->claim[i].p, m->jump[j], m->n);
             if (phy_sign_facts(after) & ~m->claim[i].signs) return 0;
         }
-        phy_put(s, "reset\n");
+        if (f->choices == 1) phy_put(s, "reset\n");
+        else phy_put(s, "reset %d\n", j + 1);
     }
     return !failure && !qp_exhausted;
 }
@@ -488151,25 +488177,43 @@ static int phy_dl_span(PhyDlRegion r, Frac h) {
 /* Ricerca per profondità crescente nel numero di tratti continui. Un
  * cammino alterna blocchi di salti e tratti di flusso. Il primo e l'ultimo
  * blocco possono essere vuoti. Due tratti adiacenti si possono fondere. */
-enum { PHY_DL_MOVES = 3, PHY_DL_JUMPS = 8, PHY_DL_TRIALS = 1536 };
+enum { PHY_DL_MOVES = 3, PHY_DL_JUMPS = 8, PHY_DL_TRIALS = 1536, PHY_DL_STATES = 128, PHY_DL_EDGES = 32768 };
 typedef struct {
-    int jumps, degree;
+    int jumps, degree, choice[PHY_DL_JUMPS];
     Frac duration;
     QpPoly axis[QP_VARS];
 } PhyDlLeg;
 
-/* Salto sotto guardia. Un salto che lascia fermo lo stato, orologio
- * incluso, si può omettere per la raggiungibilità. */
-static int phy_dl_jump(const PhyFlow *f, const PhyDl *m, Frac *point) {
-    if (!f->resets || !phy_dl_holds(m->guard, f->guards, point)) return 0;
-    Frac next[QP_VARS];
-    int changed = 0;
-    for (int i = 0; i < m->n; i++) {
-        next[i] = qp_eval(m->jump[i], point);
-        if (!frac_same(point[i], next[i])) changed = 1;
+/* Esplorazione in ampiezza dei salti fra due tratti. Uno stato esatto
+ * già raggiunto con meno salti ammette le stesse continuazioni. Si
+ * conserva soltanto il primo cammino che lo raggiunge. */
+typedef struct {
+    Frac point[QP_VARS];
+    int jumps, choice[PHY_DL_JUMPS];
+} PhyDlVisit;
+
+/* Si addebita anche il tentativo di un ramo con guardia falsa. La
+ * ricerca è limitata, ma l'induzione non ha limiti sul numero di salti. */
+static void phy_dl_successors(const PhyFlow *f, const PhyDl *m, PhyDlVisit *queue,
+                              int *count, int room, const PhyDlVisit *from, int *edges) {
+    if (from->jumps == PHY_DL_JUMPS) return;
+    for (int j = 0; j < f->choices && *count < room && *edges && !failure && qa_work(1); j++) {
+        (*edges)--;
+        if (!phy_dl_holds(m->guard + m->first[j], f->choice[j].guards, from->point)) continue;
+        PhyDlVisit *next = queue + *count;
+        for (int i = 0; i < m->n; i++) next->point[i] = qp_eval(m->jump[j][i], from->point);
+        int seen = 0;
+        for (int i = 0; i < *count && !seen && qa_work(1); i++) {
+            int k = 0;
+            while (k < m->n && frac_same(queue[i].point[k], next->point[k])) k++;
+            seen = k == m->n;
+        }
+        if (seen) continue;
+        next->jumps = from->jumps + 1;
+        memcpy(next->choice, from->choice, (size_t)from->jumps * sizeof *next->choice);
+        next->choice[from->jumps] = j;
+        (*count)++;
     }
-    memcpy(point, next, sizeof *next * (size_t)m->n);
-    return changed && !failure;
 }
 
 /* Intersezioni affini e quadratiche di un tratto con le frontiere delle
@@ -488193,17 +488237,18 @@ static int phy_dl_durations(const PhyFlow *f, const PhyDl *m, const QpPoly *curv
  * ripartono dalla fine di quello precedente, dopo i salti intermedi.
  * L'ultimo test riguarda la sola tesi, mai un taglio facoltativo. */
 static int phy_dl_path(const PhyFlow *f, const PhyDl *m, const Frac *start,
-                       PhyDlLeg *leg, int moves, int first, int *left) {
-    Frac point[QP_VARS];
-    memcpy(point, start, sizeof *point * (size_t)m->n);
-    for (int j = 0; j <= PHY_DL_JUMPS && qa_work(1) && !failure && !qp_exhausted; j++) {
-        if (j && !phy_dl_jump(f, m, point)) break;
-        leg->jumps = j;
-        if (!moves) {
-            if (phy_dl_holds(m->claim + f->cuts, f->goals, point) == f->reachable) return 1;
-            continue;
-        }
-        if (!j && !first) continue;
+                       PhyDlLeg *leg, int moves, int first, int *left, PhyDlVisit *queue, int room, int *edges) {
+    int states = 1;
+    queue[0].jumps = 0;
+    memcpy(queue[0].point, start, sizeof *start * (size_t)m->n);
+    for (int j = 0; j < states && qa_work(1) && !failure && !qp_exhausted; j++) {
+        const PhyDlVisit *v = queue + j;
+        const Frac *point = v->point;
+        leg->jumps = v->jumps;
+        memcpy(leg->choice, v->choice, (size_t)v->jumps * sizeof *leg->choice);
+        if (!moves && phy_dl_holds(m->claim + f->cuts, f->goals, point) == f->reachable) return 1;
+        phy_dl_successors(f, m, queue, &states, room, v, edges);
+        if (!moves || (!v->jumps && !first)) continue;
         if (!*left) return 0;
         leg->degree = phy_dl_curve(m, point, leg->axis);
         if (!leg->degree || failure || qp_exhausted) continue;
@@ -488219,7 +488264,7 @@ static int phy_dl_path(const PhyFlow *f, const PhyDl *m, const Frac *start,
             if (!inside) continue;
             Frac end[QP_VARS], at[QP_VARS] = {duration[k]};
             for (int i = 0; i < m->n; i++) end[i] = qp_eval(leg->axis[i], at);
-            if (phy_dl_path(f, m, end, leg + 1, moves - 1, 0, left)) {
+            if (phy_dl_path(f, m, end, leg + 1, moves - 1, 0, left, queue + room, room, edges)) {
                 leg->duration = duration[k];
                 return 1;
             }
@@ -488232,14 +488277,20 @@ static int phy_dl_path(const PhyFlow *f, const PhyDl *m, const Frac *start,
  * e coefficienti: non ripete la ricerca né le sue scelte di profondità. */
 static int phy_dl_trace(const PhyFlow *f, const PhyDl *m, PhyText *s) {
     PhyDlLeg path[PHY_DL_MOVES + 1];
-    int bound = f->resets ? PHY_DL_MOVES : 1;
+    int bound = f->choices ? PHY_DL_MOVES : 1;
+    int room = !f->choices ? 1 : f->choices == 1 ? PHY_DL_JUMPS + 1 : PHY_DL_STATES;
+    PhyDlVisit *queue = arena_alloc((size_t)(bound + 1) * (size_t)room * sizeof *queue);
+    if (!queue) return 0;
     for (int moves = 0; moves <= bound && !failure && !qp_exhausted && !qa_stopped; moves++) {
-        int left = PHY_DL_TRIALS;
-        if (!phy_dl_path(f, m, m->initial, path, moves, 1, &left)) continue;
+        int left = PHY_DL_TRIALS, edges = PHY_DL_EDGES;
+        if (!phy_dl_path(f, m, m->initial, path, moves, 1, &left, queue, room, &edges)) continue;
         phy_put(s, "trace\n");
         for (int k = 0; k <= moves && !failure; k++) {
             const PhyDlLeg *leg = path + k;
-            for (int i = 0; i < leg->jumps; i++) phy_put(s, "jump\n");
+            for (int i = 0; i < leg->jumps; i++) {
+                if (f->choices == 1) phy_put(s, "jump\n");
+                else phy_put(s, "jump %d\n", leg->choice[i] + 1);
+            }
             if (k == moves) break;
             phy_put(s, "move %d", leg->degree);
             phy_dl_fraction(s, leg->duration);
@@ -488266,7 +488317,7 @@ static Verdict phy_flow_dl(const PhyFlow *f) {
     qp_work_limit = QP_WORK;
     qp_exhausted = 0;
     if (!phy_dl_model(f, &m))
-        return (Verdict){.outcome = NOT_PROVED, .reason = failure ? failure : "expected explicit polynomial dynamics, a point start and an unambiguous jump"};
+        return (Verdict){.outcome = NOT_PROVED, .reason = failure ? failure : "expected explicit polynomial dynamics, a point start and distinct targets in each reset"};
     if (!f->reachable && phy_dl_loop(f, &m, &s) && !qa_stopped)
         return phy_flow_checked(f, PROVED, "by hybrid loop induction", "true", s.text);
     s = (PhyText){0};

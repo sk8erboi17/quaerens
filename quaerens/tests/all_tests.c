@@ -285164,9 +285164,10 @@ static int test_flow_dl(void) {
         char *wanted = ps_comment_before(data, start, "% EXPECT: ");
         count++;
         if (read_item(start, end, &item) || !wanted) { check(0, "missing hybrid item or expectation"); free(wanted); continue; }
-        Outcome goal = !strcmp(wanted, "proved") ? PROVED : !strcmp(wanted, "false") ? REFUTED : NOT_PROVED;
+        Outcome goal = !strcmp(wanted, "proved") ? PROVED : !strcmp(wanted, "false") ? REFUTED :
+                       !strcmp(wanted, "unsupported") ? UNSUPPORTED : NOT_PROVED;
         Verdict v = phy_decide(item.formula);
-        int ok = goal == v.outcome && (goal == NOT_PROVED ? !v.certificate : v.certificate != NULL);
+        int ok = goal == v.outcome && ((goal == PROVED || goal == REFUTED) == (v.certificate != NULL));
         if (ok && v.certificate) {
             CkExpected expected = {item.formula, goal == PROVED ? "true" : "false"};
             const char *at = v.certificate, *why = NULL;
@@ -285180,7 +285181,7 @@ static int test_flow_dl(void) {
         free(wanted);
     }
     free(data);
-    check(count == 28, "all hybrid items were checked");
+    check(count == 38, "all hybrid items were checked");
     return failures != before;
 }
 
@@ -302246,6 +302247,9 @@ static int test_flow_dl_certificates(void) {
     const char *guard = "\\mathbf{system}\\ \\mathbf{variables}\\ x \\colon 1;\\ \\mathbf{laws}\\ \\dot{x}=0;\\ \\mathbf{initially}\\ x=1;\\ \\mathbf{guard}\\ x\\ge 0;\\ \\mathbf{reset}\\ x=2;\\ \\mathbf{invariant}\\ x\\ge 0";
     const char *false_cut = "\\mathbf{system}\\ \\mathbf{variables}\\ x \\colon 1;\\ \\mathbf{laws}\\ \\dot{x}=-1\\,\\mathrm{Hz};\\ \\mathbf{initially}\\ x=1;\\ \\mathbf{cut}\\ x\\ge 0;\\ \\mathbf{invariant}\\ x\\ge 0";
     const char *repeat = "\\mathbf{system}\\ \\mathbf{variables}\\ x \\colon 1;\\ \\mathbf{laws}\\ \\dot{x}=1\\,\\mathrm{Hz};\\ \\mathbf{initially}\\ x=0;\\ \\mathbf{domain}\\ x\\le 2;\\ \\mathbf{guard}\\ x=2;\\ \\mathbf{reset}\\ x=0;\\ \\mathbf{reachable}\\ x=1,t=3\\,\\mathrm{s}";
+    const char *choices = "\\mathbf{system}\\ \\mathbf{variables}\\ x \\colon 1;\\ \\mathbf{laws}\\ \\dot{x}=0;\\ \\mathbf{initially}\\ x=0;\\ \\mathbf{guard}\\ x=0;\\ \\mathbf{reset}\\ x=1;\\ \\mathbf{guard}\\ x=1;\\ \\mathbf{reset}\\ x=2;\\ \\mathbf{reachable}\\ x=2";
+    const char *every = "\\mathbf{system}\\ \\mathbf{variables}\\ x \\colon 1;\\ \\mathbf{laws}\\ \\dot{x}=0;\\ \\mathbf{initially}\\ x=0;\\ \\mathbf{guard}\\ x\\ge 1;\\ \\mathbf{reset}\\ x=x-1;\\ \\mathbf{reset}\\ x=1;\\ \\mathbf{invariant}\\ x\\ge 0";
+    const char *leak = "\\mathbf{system}\\ \\mathbf{variables}\\ x \\colon 1;\\ \\mathbf{laws}\\ \\dot{x}=0;\\ \\mathbf{initially}\\ x=0;\\ \\mathbf{guard}\\ x\\ge 1;\\ \\mathbf{reset}\\ x=x-1;\\ \\mathbf{reset}\\ x=x-1;\\ \\mathbf{invariant}\\ x\\ge 0";
     const char *right = "answer 4 74727565\nloop\ngoal 1 ghost 1\nterm -1 1 2 0\n";
     const char *family = "physical-flow";
     CkExpected request = {ghost, "true"};
@@ -302273,6 +302277,16 @@ static int test_flow_dl_certificates(void) {
         {jump, "answer 4 74727565\ntrace\nmove 1 2 1\naxis 1 1\naxis 1 1\njump\ndone\n", "a refutation is not a proof of safety", 0},
         {repeat, "answer 4 74727565\ntrace\nmove 1 2 1\naxis 1 1\naxis 1 1\njump\nmove 1 1 1\naxis 1 1\naxis 1 1\ndone\n", "a jump between two solution segments", 1},
         {repeat, "answer 4 74727565\ntrace\nmove 1 2 1\naxis 1 1\naxis 1 1\njump\nmove 1 2 1\naxis 1 1\naxis 1 1\ndone\n", "the second segment has the wrong duration", 0},
+        {choices, "answer 4 74727565\ntrace\njump 1\njump 2\ndone\n", "a pair of enabled alternatives", 1},
+        {choices, "answer 4 74727565\ntrace\njump 2\ndone\n", "the second alternative is initially disabled", 0},
+        {choices, "answer 4 74727565\ntrace\njump\njump 2\ndone\n", "a missing branch index", 0},
+        {choices, "answer 4 74727565\ntrace\njump 0\njump 2\ndone\n", "branch indices start at one", 0},
+        {choices, "answer 4 74727565\ntrace\njump 3\njump 2\ndone\n", "branch index out of range", 0},
+        {every, "answer 4 74727565\nloop\ngoal 1 induct\nreset 1\nreset 2\n", "all jumps preserve safety", 1},
+        {every, "answer 4 74727565\nloop\ngoal 1 induct\nreset 1\n", "an unproved branch", 0},
+        {every, "answer 4 74727565\nloop\ngoal 1 induct\nreset 1\nreset 1\n", "a duplicated obligation", 0},
+        {every, "answer 4 74727565\nloop\ngoal 1 induct\nreset\nreset\n", "indices are mandatory with multiple branches", 0},
+        {leak, "answer 4 74727565\nloop\ngoal 1 induct\nreset 1\nreset 2\n", "the first guard does not constrain the second jump", 0},
         {hole, "answer 4 74727565\ntrace\nmove 1 2 1\naxis 1 1\naxis 1 1\ndone\n", "an inadmissible intermediate point", 0},
         {hole, "answer 5 66616c7365\ntrace\ndone\n", "failure of one execution cannot refute reachability", 0}
     };

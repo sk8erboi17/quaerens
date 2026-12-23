@@ -21,7 +21,7 @@ def example(rng):
     chiusa o con una piccola esecuzione esatta del solo programma discreto."""
     x, y = rng.sample("abcfghijkmnpqrsuvwxyz", 2)
     a, b, c, k = (rng.randint(1, 25) for _ in range(4))
-    family = rng.randrange(8)
+    family = rng.randrange(10)
     point = f"{x}={b}"
     names = x
     if family == 0:
@@ -80,6 +80,34 @@ def example(rng):
         point = f"{x}={a*b*(b+c)}"
         laws = rf"\dot{{{x}}}=\frac{{{2*a}t}}{{1\,\mathrm{{s^{{2}}}}}}-{a*(2*b+c)}\,\mathrm{{Hz}}"
         query = rf"\mathbf{{reachable}}\ {x}=0,t>{b}\,\mathrm{{s}}"
+        true = True
+    elif family == 8:
+        # Grafo finito. L'arco da u a v è abilitato proprio a u.
+        # Si genera una soglia valida per tutti i vertici oppure violata
+        # da un vertice raggiungibile. Un cammino semplice ha al più 6 salti.
+        n = rng.randint(3, 7)
+        start = rng.randrange(n)
+        point = f"{x}={start}"
+        edges = [(i, (i+1) % n) for i in range(n)]
+        edges += [(rng.randrange(n), rng.randrange(n)) for _ in range(3)]
+        rng.shuffle(edges)
+        reachable = {start}
+        for _ in range(n):
+            reachable.update({v for u,v in edges if u in reachable})
+        target = max(reachable) - rng.randrange(2)
+        laws = rf"\dot{{{x}}}=0"
+        query = "".join(rf"\mathbf{{guard}}\ {x}={u};\ \mathbf{{reset}}\ {x}={v};\ " for u,v in edges)
+        query += rf"\mathbf{{invariant}}\ {x}\le {target}"
+        true = max(reachable) <= target
+    elif family == 9:
+        # Tutti i salti condividono la stessa soglia. Dopo b/a secondi
+        # è lecito scegliere ciascun valore di arrivo, anche l'ultimo.
+        names, point = f"{x},{y}", f"{x}=0,{y}=0"
+        values = rng.sample(range(1, 50), rng.randint(2, 8))
+        laws = rf"\dot{{{x}}}={a}\,\mathrm{{Hz}},\dot{{{y}}}=0"
+        query = rf"\mathbf{{domain}}\ {x}\le {b};\ "
+        query += "".join(rf"\mathbf{{guard}}\ {x}={b};\ \mathbf{{reset}}\ {x}=0,{y}={v};\ " for v in values)
+        query += rf"\mathbf{{reachable}}\ {x}=0,{y}={values[-1]},t=\frac{{{b}}}{{{a}}}\,\mathrm{{s}}"
         true = True
     else:
         # Per ogni t>=0, y=c+kb t+ka t²/2 >= c.

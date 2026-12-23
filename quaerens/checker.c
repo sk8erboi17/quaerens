@@ -249543,6 +249543,14 @@ static CkAnswer ck_physical_system(const char **text, const char **why, long lon
  * implicite: il sistema indica tutte le coordinate e tutte le equazioni.
  */
 
+enum { CK_DL_CHOICES = 32 };
+
+/* Le condizioni di un ramo sono locali al suo salto. */
+typedef struct {
+    int guards, resets;
+    const CkNetLaw *guard, *reset;
+} CkFlowChoice;
+
 /* Il problema ricostruito dal lettore 845, con le scale delle unità già
  * assorbite nei numeri. Le liste puntano all'arena di questa verifica. */
 typedef struct {
@@ -249554,8 +249562,9 @@ typedef struct {
     CkNum rate[32];                      /* tassi del getto in unità coerenti */
     CkNum lo[32], hi[32], start, end;   /* estremi iniziali SI, tempi in secondi */
     int steps, equilibrium, reachable;    /* numero di passi o 0, varianti della domanda */
-    int domains, guards, resets, cuts, goals; /* numeri di confronti nelle liste */
-    const CkNetLaw *domain, *guard, *reset, *cut, *goal; /* programma, annotazioni, tesi */
+    int domains, guards, choices, cuts, goals; /* guardie totali e numero dei rami */
+    const CkNetLaw *domain, *cut, *goal;
+    CkFlowChoice choice[CK_DL_CHOICES];   /* ordine delle alternative nella fonte */
 } CkFlow;
 
 /* I segni e le divisioni appartengono agli archi della somma o del
@@ -249743,13 +249752,17 @@ static int ck_flow_read(CkFlow *f, const char *source) {
             f->domain = ck_flow_list(f, &f->domains, 0);
             ck_net_expect(q, ";");
         }
-        if (ck_net_take(q, "\\mathbf{guard}")) {
-            f->guard = ck_flow_list(f, &f->guards, 0);
+        while (ck_net_fine() && (ck_net_is(q, "\\mathbf{guard}") || ck_net_is(q, "\\mathbf{reset}"))) {
+            if (f->choices == CK_DL_CHOICES) { ck_unsupported("too many discrete alternatives"); return 0; }
+            CkFlowChoice *b = f->choice + f->choices++;
+            if (ck_net_take(q, "\\mathbf{guard}")) {
+                b->guard = ck_flow_list(f, &b->guards, 0);
+                ck_net_expect(q, ";");
+            }
+            if (!ck_net_take(q, "\\mathbf{reset}")) return 0;
+            b->reset = ck_flow_list(f, &b->resets, 1);
             ck_net_expect(q, ";");
-        }
-        if (ck_net_take(q, "\\mathbf{reset}")) {
-            f->reset = ck_flow_list(f, &f->resets, 1);
-            ck_net_expect(q, ";");
+            f->guards += b->guards;
         }
         if (ck_net_take(q, "\\mathbf{cut}")) {
             f->cut = ck_flow_list(f, &f->cuts, 0);
@@ -250512,8 +250525,8 @@ static int ck_flow_box(const CkFlow *f, const char *answer) {
  * ============================================================================
  *
  * Teorema. Per il sistema di 870 si ripete un numero finito qualsiasi di
- * volte la scelta tra un tratto di soluzione nel dominio e il salto
- * simultaneo sotto guardia. Una prova loop accettata garantisce tutti gli
+ * volte la scelta tra un tratto di soluzione nel dominio e uno dei salti
+ * simultanei abilitati. Una prova loop accettata garantisce tutti gli
  * obiettivi in ogni stato così raggiungibile. Una prova trace accettata
  * esibisce un'esecuzione esatta che li soddisfa tutti (reachable) oppure ne
  * viola almeno uno (invariant). Nessuna conclusione sull'esistenza globale.
@@ -250527,8 +250540,8 @@ static int ck_flow_box(const CkFlow *f, const char *answer) {
  * poi le conclusioni, sempre nell'ordine della fonte. */
 typedef struct {
     int n;
-    CkPoly rate[CK_MAX_VARS], reset[CK_MAX_VARS], start[CK_MAX_VARS];
-    CkNetFact *inv, *domain, *guard;
+    CkPoly rate[CK_MAX_VARS], start[CK_MAX_VARS], reset[CK_DL_CHOICES][CK_MAX_VARS];
+    CkNetFact *inv, *domain, *guard[CK_DL_CHOICES];
 } CkDl;
 
 /* Legge un razionale del certificato. Il denominatore è strettamente positivo. */
@@ -250589,33 +250602,38 @@ static void ck_dl_facts(const CkFlow *f, CkNetFact *dest, const CkNetLaw *law, i
  * restano ferme al salto. Le coordinate simboliche non hanno segno prefissato. */
 static int ck_dl_build(const CkFlow *f, CkDl *d) {
     int total = f->cuts + f->goals;
-    if (f->n >= CK_MAX_VARS || f->laws != f->n || (f->guards && !f->resets) ||
+    if (f->n >= CK_MAX_VARS || f->laws != f->n ||
         (f->reachable && f->cuts) || !f->goals) return 0;
     f->q->letters = d->n = f->n + 1;
     for (int i = 0; i < d->n; i++) {
         f->q->letter[i] = CK_NET_ANY;
         if (i < f->n && !ck_num_same(f->lo[i], f->hi[i])) return 0;
         d->start[i] = ck_poly_number(i < f->n ? f->lo[i] : ck_num_int(0));
-        d->reset[i] = ck_poly_variable(i);
     }
-    int defined[CK_MAX_VARS] = {0}, changed[CK_MAX_VARS] = {0};
+    int defined[CK_MAX_VARS] = {0};
     for (int i = 0; i < f->laws && ck_net_fine(); i++) {
         int v = ck_dl_slot(f, f->law[i].left, 1);
         if (v < 0 || defined[v]++ || f->law[i].relation != CK_NET_ZERO) return 0;
         d->rate[v] = ck_dl_expression(f, f->law[i].right);
     }
     d->rate[f->n] = ck_poly_number(ck_num_int(1));
-    for (int i = 0; i < f->resets && ck_net_fine(); i++) {
-        int v = ck_dl_slot(f, f->reset[i].left, 0);
-        if (v < 0 || changed[v]++ || f->reset[i].relation != CK_NET_ZERO) return 0;
-        d->reset[v] = ck_dl_expression(f, f->reset[i].right);
+    for (int j = 0; j < f->choices && ck_net_fine(); j++) {
+        const CkFlowChoice *b = f->choice + j;
+        int changed[CK_MAX_VARS] = {0};
+        d->guard[j] = ck_net_array((size_t)b->guards, sizeof *d->guard[j]);
+        if (!d->guard[j] || !b->resets) return 0;
+        ck_dl_facts(f, d->guard[j], b->guard, b->guards);
+        for (int v = 0; v < d->n; v++) d->reset[j][v] = ck_poly_variable(v);
+        for (int i = 0; i < b->resets && ck_net_fine(); i++) {
+            int v = ck_dl_slot(f, b->reset[i].left, 0);
+            if (v < 0 || changed[v]++ || b->reset[i].relation != CK_NET_ZERO) return 0;
+            d->reset[j][v] = ck_dl_expression(f, b->reset[i].right);
+        }
     }
     d->domain = ck_net_array((size_t)f->domains, sizeof *d->domain);
-    d->guard = ck_net_array((size_t)f->guards, sizeof *d->guard);
     d->inv = ck_net_array((size_t)total, sizeof *d->inv);
     if (!ck_net_fine()) return 0;
     ck_dl_facts(f, d->domain, f->domain, f->domains);
-    ck_dl_facts(f, d->guard, f->guard, f->guards);
     ck_dl_facts(f, d->inv, f->cut, f->cuts);
     ck_dl_facts(f, d->inv + f->cuts, f->goal, f->goals);
     return ck_net_fine();
@@ -250711,13 +250729,16 @@ static int ck_dl_induction(const CkFlow *f, const CkDl *d) {
         if (!ck_word(i < f->cuts ? "cut" : "goal") || !ck_tr_int(&got, k, k) || !ck_dl_step(q, d, d->inv[i])) return 0;
         q->fact[q->facts++] = d->inv[i];
     }
-    if (f->resets) {
-        if (!ck_word("reset") || !ck_tr_line()) return 0;
-        q->facts = f->guards + total;
-        memcpy(q->fact, d->guard, (size_t)f->guards * sizeof *q->fact);
-        memcpy(q->fact + f->guards, d->inv, (size_t)total * sizeof *q->fact);
+    /* Lemma 5.1 di Platzer. La scelta universale richiede la prova
+     * per ogni alternativa e con la sola guardia di quel ramo. */
+    for (int j = 0; j < f->choices && ck_net_fine(); j++) {
+        int guards = f->choice[j].guards, got;
+        if (!ck_word("reset") || (f->choices > 1 && !ck_tr_int(&got, j + 1, j + 1)) || !ck_tr_line()) return 0;
+        q->facts = guards + total;
+        memcpy(q->fact, d->guard[j], (size_t)guards * sizeof *q->fact);
+        memcpy(q->fact + guards, d->inv, (size_t)total * sizeof *q->fact);
         for (int i = 0; i < total && ck_net_fine(); i++) {
-            CkPoly after = ck_dl_at(d->inv[i].p, d->reset, d->n);
+            CkPoly after = ck_dl_at(d->inv[i].p, d->reset[j], d->n);
             if (ck_net_sign_facts(q, after) & ~d->inv[i].sign) return 0;
         }
     }
@@ -250778,9 +250799,12 @@ static int ck_dl_execution(const CkFlow *f, CkDl *d) {
     CkPoly *state = d->start;
     while (ck_net_work(1) && !ck_word("done")) {
         if (ck_word("jump")) {
-            if (!ck_tr_line() || !f->resets || !ck_dl_test(d->guard, f->guards, state, d->n)) return 0;
+            int index = 1;
+            if (!f->choices || (f->choices > 1 && !ck_tr_int(&index, 1, f->choices)) || !ck_tr_line()) return 0;
+            int j = index - 1;
+            if (!ck_dl_test(d->guard[j], f->choice[j].guards, state, d->n)) return 0;
             CkPoly next[CK_MAX_VARS];
-            for (int i = 0; i < d->n; i++) next[i] = ck_dl_at(d->reset[i], state, d->n);
+            for (int i = 0; i < d->n; i++) next[i] = ck_dl_at(d->reset[j][i], state, d->n);
             memcpy(state, next, sizeof *next * (size_t)d->n);
         } else if (!ck_word("move") || !ck_dl_move(f, d, state)) return 0;
     }
