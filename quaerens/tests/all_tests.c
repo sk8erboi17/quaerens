@@ -1456,6 +1456,7 @@
  *       25.165 test_program_certificates
  *       25.165b test_program_literal_sequence_certificates
  *       25.166 test_statement_certificates
+ *       25.942 test_statement_forms_certificates
  *       25.250 test_cost_certificates
  *       25.251 test_improve_certificates
  *       25.252 test_program_method_certificates
@@ -151177,7 +151178,7 @@ static int test_source_signs_certificates(void) {
 
     /* Nessuna famiglia entra nell'elenco senza una coppia dentro l'altra letta bene. */
     for (const char *p=CK_SIGN_SIDED;*p;) {
-        int length=(int)strcspn(p," "),seen=0;
+        int length=(int)strcspn(p," "),seen=ck_scope_is(p,length,"statement"); /* il test 25.942 */
         for (size_t i=0;i<sizeof sided/sizeof *sided;i++) seen|=ck_scope_is(p,length,sided[i].family);
         for (size_t i=0;i<sizeof whole/sizeof *whole;i++) {
             int nested=0;
@@ -168897,6 +168898,581 @@ static int test_statement_certificates(void) {
            count - rejected, rejected + 2);
     return !passed;
 }
+
+/* -----------------------------------------------------------------------------
+ * 25.942 test_statement_forms_certificates
+ * -----------------------------------------------------------------------------
+ *
+ * Il certificato statement della versione 2 (capitolo 640 di checker.c): una voce, la stessa
+ * voce in un'altra forma e il certificato di quella.
+ *
+ * La prima tabella prova da solo il confronto dei due testi. Il numero dice per quali
+ * risposte dell'istanza la voce ha la stessa risposta: 1 per claim true, 2 per claim false,
+ * 3 per tutte e due, 0 per nessuna. Le coppie con 0 sono gli attacchi: due testi che si
+ * somigliano e dicono altro, o che si possono leggere in due modi. Si rifiutano anche quando
+ * per caso dicono la stessa cosa.
+ *
+ * La seconda ha certificati interi: accettati dalle due parti, con una voce più debole
+ * dell'istanza, con un figlio statement della versione 1, con una coppia di sbarre dentro
+ * l'altra (la famiglia sta in CK_SIGN_SIDED); non accettati con la risposta rovesciata, con un
+ * figlio che parla di un altro testo, con uno di una famiglia che non dice qual è la sua
+ * sorgente, con uno della versione 2. Poi le richieste, i testi tagliati, e ogni byte di due
+ * certificati giusti cambiato: ne passano solo quelli che non cambiano quello che c'è scritto.
+ */
+/* Scrive in out il certificato statement della versione 2: la voce item, la sua forma
+ * instance, la risposta claim e il figlio child. */
+static const char *statement_form_build(char *out, size_t size, const char *item, const char *instance, const char *claim, const char *child) {
+    int written = snprintf(out, size, "certificate statement\nversion 2\nsource-bytes %zu\n%s\ninstance-bytes %zu\n%s\nclaim %s\nchild-bytes %zu\n%send\n", strlen(item), item, strlen(instance), instance,
+                           claim, strlen(child), child);
+    return written > 0 && (size_t)written < size ? out : NULL;
+}
+
+static int test_statement_forms_certificates(void) {
+    static const struct { int holds; const char *item, *instance; } pairs[] = {
+        /* 1. Le parentesi, gli spazi, le ipotesi. */
+        {3, "\\forall x \\in (0, 1)\\ (\\exists a, b \\in \\mathbb{R}\\ (a + b = x))",
+         "\\forall x \\in \\mathbb{R}\\ (0 < x \\land x < 1 \\implies \\exists a, b \\in \\mathbb{R}\\ (x = a + b))"},
+        {3, "\\forall x \\in (0, 1)\\ \\exists a, b \\in \\mathbb{R}\\ (a + b = x)",
+         "\\forall x \\in \\mathbb{R}\\ (0 < x \\land x < 1 \\implies \\exists a, b \\in \\mathbb{R}\\ (x = a + b))"},
+        {3, "\\forall x \\in \\mathbb{R}\\ (x\\,\\cdot\\;x \\ge 0)",
+         "\\forall x\\in\\mathbb{R}\\left(0\\le x\\cdot x\\right)"},
+        {3, "\\forall x \\in \\mathbb{R}\\ (x^{2} % commento 1 = 2\n \\ge 0)",
+         "\\forall x \\in \\mathbb{R}\\ (0 \\le x^{2})"},
+        {3, "\\forall x \\in \\mathbb{R}\\ (x > 0) \\implies 1 = 2",
+         "\\forall x \\in \\mathbb{R}\\ (0 < x) \\implies 2 = 1"},
+        {3, "\\forall x \\in \\mathbb{R}\\ (x > 0 \\implies (x > 1 \\implies x > 2))",
+         "\\forall x \\in \\mathbb{R}\\ (x > 0 \\land x > 1 \\implies x > 2)"},
+        {3, "\\forall x \\in (0, 1)\\ (x > 0 \\implies \\sup x^{2} = 1)",
+         "\\forall x \\in (0, 1)\\ (\\sup x^{2} = 1)"},
+        {0, "\\forall x \\in \\mathbb{R}\\ ((0, 1] = (0, 1))",
+         "\\forall x \\in \\mathbb{R}\\ ((0, 1] = (0, 1])"},
+        {0, "\\forall x \\in \\mathbb{R}\\ (\\sup((0, 1]) \\in (0, 1])",
+         "\\forall x \\in \\mathbb{R}\\ (\\sup((0, 1)) \\in (0, 1))"},
+        {0, "\\forall x, y \\in \\mathbb{R}\\ ((x, y) - (y, x) = 0)",
+         "\\forall x, y \\in \\mathbb{R}\\ ((x, y) = (y, x))"},
+        {0, "\\forall x \\in \\mathbb{R}\\ (x = x).",
+         "\\forall x \\in \\mathbb{R}\\ (x = x)."},
+        {0, "\\forall x \\in \\mathbb{R}\\ ((x > 0 \\implies x > 1) \\implies x > 2)",
+         "\\forall x \\in \\mathbb{R}\\ (x > 0 \\land x > 1 \\implies x > 2)"},
+        {0, "\\forall x \\in \\mathbb{R}\\ (x > 0 \\land x > 1)",
+         "\\forall x \\in \\mathbb{R}\\ (x > 0)"},
+        {0, "\\forall x \\in \\mathbb{R}\\ (\\lnot (x = 1) \\land x = 2)",
+         "\\forall x \\in \\mathbb{R}\\ (\\lnot (x = 1 \\land x = 2))"},
+        {0, "\\forall x \\in \\mathbb{R}\\ (\\lnot (x = 1) \\land x = 2)",
+         "\\forall x \\in \\mathbb{R}\\ (2 = x \\land \\lnot (1 = x))"},
+        {0, "\\forall x \\in \\mathbb{R}\\ (x = 1 \\lor x = 2 \\land x = 3)",
+         "\\forall x \\in \\mathbb{R}\\ ((x = 1 \\lor x = 2) \\land x = 3)"},
+        {3, "\\forall x \\in \\mathbb{R}\\ (x = 1 \\lor x = 2 \\land x = 3)",
+         "\\forall x \\in \\mathbb{R}\\ (1 = x \\lor (2 = x \\land 3 = x))"},
+        {0, "\\forall x \\in \\mathbb{R}\\ (x = 1 \\lor x = 2)",
+         "\\forall x \\in \\mathbb{R}\\ (x = 2 \\land x = 1)"},
+        {0, "\\forall x \\in \\mathbb{R}\\ (x > 0 \\land x < 1 \\lor x = 2 \\implies x > 0)",
+         "\\forall x \\in \\mathbb{R}\\ (x > 0 \\implies (x < 1 \\lor x = 2 \\implies x > 0))"},
+        {0, "\\forall x \\in \\mathbb{Z}\\ (2 \\mid x \\implies x \\ne 1)",
+         "\\forall x \\in \\mathbb{Z}\\ (3 \\mid x \\implies x \\ne 1)"},
+        {0, "\\forall x \\in \\mathbb{R}\\ (x > 0)",
+         "\\forall x \\in \\mathbb{R}\\ (x > 0 \\land x > 1)"},
+        {0, "\\forall x \\in \\mathbb{R}\\ ((x > 0) - 1 = 0)",
+         "\\forall x \\in \\mathbb{R}\\ ((x > 0) = 1)"},
+        /* 2. I lati di un confronto. */
+        {3, "\\forall x, y \\in \\mathbb{R}\\ (x \\ge y \\lor y > x)",
+         "\\forall x, y \\in \\mathbb{R}\\ (y \\le x \\lor x < y)"},
+        {3, "\\forall x \\in \\mathbb{R}\\ (x = 1 \\iff 1 = x)",
+         "\\forall x \\in \\mathbb{R}\\ (1 = x \\iff x = 1)"},
+        {3, "\\forall t \\in [1, 2]\\ (\\det \\begin{pmatrix} t & 1 \\\\ 1 & t \\end{pmatrix} = t^{2} - 1)",
+         "\\forall t \\in \\mathbb{R}\\ (1 \\le t \\land t \\le 2 \\implies t^{2} - 1 = \\det \\begin{pmatrix} t & 1 \\\\ 1 & t \\end{pmatrix})"},
+        {3, "\\forall x \\in \\mathbb{R}\\ (\\lim_{t \\to 0} \\frac{1}{t^{2}} = +\\infty)",
+         "\\forall x \\in \\mathbb{R}\\ (+\\infty = \\lim_{t \\to 0} \\frac{1}{t^{2}})"},
+        {3, "\\forall a, b \\in \\mathbb{R}^{+}\\ (\\operatorname{B}(a, b) = \\operatorname{B}(b, a))",
+         "\\forall a, b \\in \\mathbb{R}^{+}\\ (\\operatorname{B}(b, a) = \\operatorname{B}(a, b))"},
+        {3, "\\forall x \\in \\mathbb{R}\\ (\\left|2\\left|x\\right| - 5\\right| \\ge 0)",
+         "\\forall x \\in \\mathbb{R}\\ (0 \\le \\left|2\\left|x\\right| - 5\\right|)"},
+        {0, "\\forall x \\in \\mathbb{R}\\ (\\lim_{t \\to 0} \\frac{1}{t} = \\infty)",
+         "\\forall x \\in \\mathbb{R}\\ (\\infty = \\lim_{t \\to 0} \\frac{1}{t})"},
+        {0, "\\forall x \\in \\mathbb{R}\\ (x = O(x^{2}))",
+         "\\forall x \\in \\mathbb{R}\\ (O(x^{2}) = x)"},
+        {0, "\\forall a, b, c \\in \\mathbb{N}\\ (a \\mid b = c)",
+         "\\forall a, b, c \\in \\mathbb{N}\\ (c = a \\mid b)"},
+        {0, "\\forall a, b \\in \\mathbb{Z}\\ (a \\equiv b \\pmod{3})",
+         "\\forall a, b \\in \\mathbb{Z}\\ (b \\equiv a \\pmod{3})"},
+        {0, "\\forall x \\in \\mathbb{R}\\ (x < x + 1)",
+         "\\forall x \\in \\mathbb{R}\\ (x \\le x + 1)"},
+        {0, "\\forall x \\in \\mathbb{R}\\ (x < x + 1)",
+         "\\forall x \\in \\mathbb{R}\\ (x + 1 < x)"},
+        {0, "\\forall x \\in \\mathbb{R}\\ (x > 1)",
+         "\\forall x \\in \\mathbb{R}\\ (x < 1)"},
+        {0, "\\forall x \\in \\mathbb{R}\\ (x \\ne 1)",
+         "\\forall x \\in \\mathbb{R}\\ (x = 1)"},
+        {0, "\\forall a, b \\in \\mathbb{R}\\ (a - b = 0)",
+         "\\forall a, b \\in \\mathbb{R}\\ (b = -a)"},
+        {0, "\\forall a, b \\in \\mathbb{R}\\ (\\frac{a}{b} = 1)",
+         "\\forall a, b \\in \\mathbb{R}\\ (\\frac{b}{a} = 1)"},
+        {0, "\\forall a, b \\in \\mathbb{N}\\ (a^{b} = 1)",
+         "\\forall a, b \\in \\mathbb{N}\\ (b^{a} = 1)"},
+        {0, "\\forall a \\in \\mathbb{R}\\ (\\int_{0}^{a} x\\,dx = \\frac{a^{2}}{2})",
+         "\\forall a \\in \\mathbb{R}\\ (\\int_{a}^{0} x\\,dx = \\frac{a^{2}}{2})"},
+        {0, "\\forall t \\in \\mathbb{R}\\ (\\int_{0}^{1} s\\,ds \\cdot t = \\frac{t}{2})",
+         "\\forall t \\in \\mathbb{R}\\ (\\int_{0}^{1} s t\\,ds = \\frac{t}{2})"},
+        {0, "\\forall t \\in \\mathbb{R}\\ (\\det \\begin{pmatrix} t & 1 \\\\ 1 & t \\end{pmatrix} = t^{2} - 1)",
+         "\\forall t \\in \\mathbb{R}\\ (\\det \\begin{pmatrix} t & 1 \\\\ 0 & t \\end{pmatrix} = t^{2} - 1)"},
+        {0, "\\forall t \\in \\mathbb{R}\\ (\\det \\begin{pmatrix} t & 1 \\\\ 0 & 1 \\end{pmatrix} = t)",
+         "\\forall t \\in \\mathbb{R}\\ (\\det \\begin{pmatrix} t & 1 & 0 & 1 \\end{pmatrix} = t)"},
+        {0, "\\forall x, n \\in \\mathbb{N}\\ (\\begin{pmatrix} x \\end{pmatrix}^{n} = \\begin{pmatrix} 1 \\end{pmatrix})",
+         "\\forall x, n \\in \\mathbb{N}\\ (\\begin{pmatrix} n \\end{pmatrix}^{x} = \\begin{pmatrix} 1 \\end{pmatrix})"},
+        {0, "\\forall x \\in \\mathbb{R}\\ (|2|x| - 5| \\ge 0)",
+         "\\forall x \\in \\mathbb{R}\\ (0 \\le |2|x| - 5|)"},
+        {0, "\\forall x \\in \\mathbb{R}\\ (\\left|2\\left|x\\right| - 5\\right| \\ge 0)",
+         "\\forall x \\in \\mathbb{R}\\ (|2|x| - 5| \\ge 0)"},
+        {0, "\\forall x, y \\in \\mathbb{R}\\ (x, y = 1)",
+         "\\forall x, y \\in \\mathbb{R}\\ (1 = x, y)"},
+        {0, "\\forall a, b, c \\in \\mathbb{N}\\ (a | b = c)",
+         "\\forall a, b, c \\in \\mathbb{N}\\ (c = a | b)"},
+        {0, "\\forall a, b, c \\in \\mathbb{N}\\ (a \\operatorname{xor} b = c)",
+         "\\forall a, b, c \\in \\mathbb{N}\\ (c = a \\operatorname{xor} b)"},
+        /* 3 e 4. Gli insiemi. */
+        {3, "\\forall x \\in \\mathbb{R}^{+}\\ (x > 0)",
+         "\\forall x \\in (0, +\\infty)\\ (0 < x)"},
+        {3, "\\forall x \\in \\mathbb{R}_{\\ge 0}\\ (|x| = x)",
+         "\\forall x \\in \\mathbb{R}\\ (x \\ge 0 \\implies x = |x|)"},
+        {3, "\\forall n \\in \\mathbb{N}\\ (2^{n} > n)",
+         "\\forall n \\in \\mathbb{Z}\\ (n \\ge 1 \\implies n < 2^{n})"},
+        {3, "\\forall x \\in \\mathbb{R}\\ (x^{2} \\in [0, 4] \\implies |x| \\le 2)",
+         "\\forall x \\in \\mathbb{R}\\ (0 \\le x^{2} \\land x^{2} \\le 4 \\implies |x| \\le 2)"},
+        {3, "\\forall a \\in \\mathbb{R}\\ \\forall x \\in (0, 2a)\\ (x < 2a)",
+         "\\forall a, x \\in \\mathbb{R}\\ (0 < x \\land x < 2a \\implies x < 2a)"},
+        {3, "\\forall x \\in \\mathbb{R} \\setminus \\{0, 1\\}\\ (\\frac{x - 1}{x - 1} = 1)",
+         "\\forall x \\in \\mathbb{R}\\ (x \\ne 0 \\land x \\ne 1 \\implies \\frac{x - 1}{x - 1} = 1)"},
+        {3, "\\forall x \\in \\mathbb{R}_{>0}\\ (x \\ne 0)",
+         "\\forall x \\in \\mathbb{R}\\ (x > 0 \\implies x \\ne 0)"},
+        {3, "\\forall x \\in (0, \\sqrt{2})\\ (x^{2} < 2)",
+         "\\forall x \\in \\mathbb{R}\\ (0 < x \\land x < \\sqrt{2} \\implies x^{2} < 2)"},
+        {3, "\\forall x \\in \\mathbb{R}\\ (x < \\frac{1}{0} \\implies x = 1)",
+         "\\forall x \\in \\mathbb{R}\\ (\\frac{1}{0} > x \\implies 1 = x)"},
+        {2, "\\forall n \\in \\mathbb{N}_{0}\\ (2^{n} > n)",
+         "\\forall n \\in \\mathbb{Z}\\ (n \\ge 1 \\implies n < 2^{n})"},
+        {0, "\\forall a \\in \\mathbb{R}\\ \\forall x \\in (0, 1/2a)\\ (x > 0)",
+         "\\forall a, x \\in \\mathbb{R}\\ (0 < x \\land x < 1/2a \\implies x > 0)"},
+        {0, "\\forall a \\in \\mathbb{R}\\ \\forall x \\in (0, \\sqrt{a})\\ (x > 0)",
+         "\\forall a, x \\in \\mathbb{R}\\ (0 < x \\land x < \\sqrt{a} \\implies x > 0)"},
+        {0, "\\forall z \\in \\mathbb{C}\\ \\forall x \\in (0, z)\\ (x > 0)",
+         "\\forall z \\in \\mathbb{C}\\ \\forall x \\in \\mathbb{R}\\ (0 < x \\land x < z \\implies x > 0)"},
+        {0, "\\forall x \\in [0, +\\infty]\\ (x \\ge 0)",
+         "\\forall x \\in [0, +\\infty)\\ (x \\ge 0)"},
+        {0, "\\forall x \\in (\\infty, 3)\\ (x < 3)",
+         "\\forall x \\in (-\\infty, 3)\\ (x < 3)"},
+        {0, "\\forall G \\in \\operatorname{Groups}\\ \\forall x \\in G\\ (x \\in [G, G] \\implies x = 1)",
+         "\\forall G \\in \\operatorname{Groups}\\ \\forall x \\in G\\ (G \\le x \\land x \\le G \\implies x = 1)"},
+        {0, "\\forall z \\in \\mathbb{C}\\ (z \\in [0, 1] \\implies |z| \\le 1)",
+         "\\forall z \\in \\mathbb{C}\\ (0 \\le z \\land z \\le 1 \\implies |z| \\le 1)"},
+        {0, "\\forall x \\in \\mathbb{R}^{2}\\ (x - 1 \\ge 0)",
+         "\\forall x \\in \\mathbb{R}^{2}\\ (x \\ge 1)"},
+        {0, "\\forall x \\in (0, 1)^{2}\\ x \\ge 0",
+         "\\forall x \\in (0, 2)^{2}\\ x \\ge 0"},
+        {1, "\\forall x \\in \\mathbb{R}\\ (\\frac{1}{0} \\in (-\\infty, +\\infty) \\implies x = 1)",
+         "\\forall x \\in \\mathbb{R}\\ (x = 1)"},
+        {0, "\\forall x \\in \\mathbb{R}\\ (\\sum_{n=1}^{\\infty} 1 \\in [0, +\\infty))",
+         "\\forall x \\in \\mathbb{R}\\ (0 \\le \\sum_{n=1}^{\\infty} 1)"},
+        {0, "\\forall a \\in \\mathbb{R}\\ \\forall x \\in (\\frac{1}{a}, 2)\\ (x < 2)",
+         "\\forall a, x \\in \\mathbb{R}\\ (\\frac{1}{a} < x \\land x < 2 \\implies x < 2)"},
+        {0, "\\forall a \\in \\mathbb{R}\\ \\forall x \\in (0, \\ln(a))\\ (x > 0)",
+         "\\forall a, x \\in \\mathbb{R}\\ (0 < x \\land x < \\ln(a) \\implies x > 0)"},
+        {0, "\\forall a, x \\in (0, a)\\ (x < a)",
+         "\\forall a, x \\in \\mathbb{R}\\ (0 < x \\land x < a \\land 0 < a \\land a < a \\implies x < a)"},
+        {0, "\\forall x \\in \\mathbb{R} \\setminus \\mathbb{Q}\\ (x \\ne 0)",
+         "\\forall x \\in \\mathbb{R}\\ (x \\ne 0)"},
+        {0, "\\forall x \\in [0, 1]^{2}\\ (x \\ne 7)",
+         "\\forall x \\in [0, 1]\\ (x \\ne 7)"},
+        {0, "\\forall x \\in \\mathbb{R}^{2}\\ (x = x)",
+         "\\forall x \\in \\mathbb{R}\\ (x = x)"},
+        {0, "\\forall x \\in \\mathbb{R} \\times \\mathbb{R}\\ (x = x)",
+         "\\forall x \\in \\mathbb{R}\\ (x = x)"},
+        {0, "\\forall x \\in \\mathbb{R}^{+}_{0}\\ (x > 0)",
+         "\\forall x \\in \\mathbb{R}^{+}\\ (x > 0)"},
+        {0, "\\forall x \\in \\{1, 2\\}\\ (x > 0)",
+         "\\forall x \\in \\mathbb{R}\\ (x > 0)"},
+        {0, "\\forall x \\in \\mathbb{R}^-\\ (x < 0)",
+         "\\forall x \\in \\mathbb{R}\\ (x < 0)"},
+        /* 5. Un dominio che diventa un'ipotesi, dove il testo non è trasparente. */
+        {3, "\\forall x \\in (0, 1)\\ (\\min(x^{2}, 1) \\ge 0)",
+         "\\forall x \\in \\mathbb{R}\\ (0 < x \\land x < 1 \\implies \\min(x^{2}, 1) \\ge 0)"},
+        {3, "\\forall r \\in (1, +\\infty)\\ (\\Gamma(r + 1) > \\frac{1}{2})",
+         "\\forall r \\in \\mathbb{R}\\ (r > 1 \\implies \\Gamma(r + 1) > \\frac{1}{2})"},
+        {3, "\\forall x \\in (0, 1)\\ (x < e)",
+         "\\forall x \\in \\mathbb{R}\\ (0 < x \\land x < 1 \\implies e > x)"},
+        {0, "\\forall x \\in (0, 1)\\ (\\sup x^{2} = 1)",
+         "\\forall x \\in \\mathbb{R}\\ (0 < x \\land x < 1 \\implies \\sup x^{2} = 1)"},
+        {0, "\\forall x \\in (0, 1)\\ (\\|x^{2}\\|_{\\infty} = 1)",
+         "\\forall x \\in \\mathbb{R}\\ (0 < x \\land x < 1 \\implies \\|x^{2}\\|_{\\infty} = 1)"},
+        {0, "\\forall x \\in (0, 1)\\ (\\operatorname{Word}(x^{2}) = 1)",
+         "\\forall x \\in \\mathbb{R}\\ (0 < x \\land x < 1 \\implies \\operatorname{Word}(x^{2}) = 1)"},
+        {0, "\\forall x \\in (0, 1)\\ (\\min(x^{2}) \\ge 0)",
+         "\\forall x \\in \\mathbb{R}\\ (0 < x \\land x < 1 \\implies \\min(x^{2}) \\ge 0)"},
+        {0, "\\forall x, y \\in (0, 1)\\ (\\operatorname{div}(x^{2}, y^{2}) = 2x + 2y)",
+         "\\forall x, y \\in \\mathbb{R}\\ (0 < x \\land x < 1 \\land 0 < y \\land y < 1 \\implies \\operatorname{div}(x^{2}, y^{2}) = 2x + 2y)"},
+        {0, "\\forall x \\in (0, 1)\\ (\\frac{d}{dx}(x^{2}) = 2x)",
+         "\\forall x \\in \\mathbb{R}\\ (0 < x \\land x < 1 \\implies \\frac{d}{dx}(x^{2}) = 2x)"},
+        {0, "\\forall d, x \\in (1, 2)\\ (\\frac{d}{dx} x = 1)",
+         "\\forall d, x \\in \\mathbb{R}\\ (1 < d \\land d < 2 \\land 1 < x \\land x < 2 \\implies \\frac{d}{dx} x = 1)"},
+        {0, "\\forall x \\in (0, 1)\\ (f(x) = f(x))",
+         "\\forall x \\in \\mathbb{R}\\ (0 < x \\land x < 1 \\implies f(x) = f(x))"},
+        {0, "\\forall x \\in (0, 1)\\ (x' = 1)",
+         "\\forall x \\in \\mathbb{R}\\ (0 < x \\land x < 1 \\implies x' = 1)"},
+        {0, "\\forall x \\in \\mathbb{R}\\ (\\Gamma(5) = 1 \\implies \\Gamma(5) = 24)",
+         "\\forall x \\in \\mathbb{R}\\ (\\Gamma(5) = 24)"},
+        {0, "\\forall x \\in (0, 1)\\ (\\Gamma x = x \\Gamma)",
+         "\\forall x \\in \\mathbb{R}\\ (0 < x \\land x < 1 \\implies \\Gamma x = x \\Gamma)"},
+        {0, "\\forall t \\in (0, 1)\\ (\\begin{pmatrix} t & 1 \\end{pmatrix}^{T} = \\begin{pmatrix} t \\\\ 1 \\end{pmatrix})",
+         "\\forall t \\in \\mathbb{R}\\ (0 < t \\land t < 1 \\implies \\begin{pmatrix} t & 1 \\end{pmatrix}^{T} = \\begin{pmatrix} t \\\\ 1 \\end{pmatrix})"},
+        {0, "\\forall a \\in (0, 1)\\ (\\int_{1}^{2} \\frac{dx}{x} = \\ln(2))",
+         "\\forall a \\in \\mathbb{R}\\ (0 < a \\land a < 1 \\implies \\int_{1}^{2} \\frac{dx}{x} = \\ln(2))"},
+        {0, "\\forall a \\in (0, 1)\\ (\\int_{0}^{a} a\\,da = \\frac{a^{2}}{2})",
+         "\\forall a \\in (0, 1)\\ (\\frac{a^{2}}{2} = \\int_{0}^{a} a\\,da)"},
+        {0, "\\forall e \\in (0, 1)\\ (\\ln(e) = 1)",
+         "\\forall e \\in \\mathbb{R}\\ (0 < e \\land e < 1 \\implies \\ln(e) = 1)"},
+        {0, "\\forall x \\in \\mathbb{R}^{+}\\ (x \\ge 2 \\land x \\le 2 \\implies x = 5)",
+         "\\forall x \\in \\mathbb{R}\\ (\\land x \\le 2 \\land x > 0 \\land x \\ge 2 \\implies x = 5)"},
+        {0, "\\forall x \\in (0, 1)\\ (x = 1 \\lor)",
+         "\\forall x \\in \\mathbb{R}\\ (0 < x \\land x < 1 \\implies x = 1 \\lor)"},
+        {0, "\\forall x \\in (0, 1)\\ (x \\cdot = 1)",
+         "\\forall x \\in \\mathbb{R}\\ (0 < x \\land x < 1 \\implies x \\cdot = 1)"},
+        {0, "\\forall x \\in (0, 1)\\ ((x > 0)x = x)",
+         "\\forall x \\in \\mathbb{R}\\ (0 < x \\land x < 1 \\implies (x > 0)x = x)"},
+        {0, "\\forall x \\in (0, 1)\\ (x = x(x > 0))",
+         "\\forall x \\in \\mathbb{R}\\ (0 < x \\land x < 1 \\implies x = x(x > 0))"},
+        {3, "\\forall x \\in (0, 1)\\ (\\sum_{k=1}^{3} -k < x)",
+         "\\forall x \\in \\mathbb{R}\\ (0 < x \\land x < 1 \\implies \\sum_{k=1}^{3} -k < x)"},
+        {0, "\\forall x \\in (0, 1)\\ (\\sum_{k=1}^{3} k + k = x)",
+         "\\forall x \\in \\mathbb{R}\\ (0 < x \\land x < 1 \\implies \\sum_{k=1}^{3} k + k = x)"},
+        {0, "\\forall x \\in (0, 1)\\ (\\sum_{e=1}^{3} e > x)",
+         "\\forall x \\in \\mathbb{R}\\ (0 < x \\land x < 1 \\implies \\sum_{e=1}^{3} e > x)"},
+        {0, "\\forall x \\in (0, 1)\\ (|x|_{1} = x)",
+         "\\forall x \\in \\mathbb{R}\\ (0 < x \\land x < 1 \\implies |x|_{1} = x)"},
+        {0, "\\forall x \\in (0, 1)\\ (x \\to 1)",
+         "\\forall x \\in \\mathbb{R}\\ (0 < x \\land x < 1 \\implies x \\to 1)"},
+        {0, "\\forall x, y \\in (0, 1)\\ (x \\operatorname{div}(x^{2}, y^{2}) = 1)",
+         "\\forall x, y \\in \\mathbb{R}\\ (0 < x \\land x < 1 \\land 0 < y \\land y < 1 \\implies x \\operatorname{div}(x^{2}, y^{2}) = 1)"},
+        {0, "\\forall a \\in (0, 1)\\ (\\int_{0}^{1} x\\,dx^{2} < a)",
+         "\\forall a \\in \\mathbb{R}\\ (0 < a \\land a < 1 \\implies \\int_{0}^{1} x\\,dx^{2} < a)"},
+        {0, "\\forall x \\in (0, 1)\\ (\\exists y \\in \\mathbb{R}\\ y > x \\land x < 1)",
+         "\\forall x \\in \\mathbb{R}\\ (0 < x \\land x < 1 \\implies \\exists y \\in \\mathbb{R}\\ y > x \\land x < 1)"},
+        {0, "\\forall x \\in \\mathbb{R}\\ (i = 3 \\implies i^{2} = -1)",
+         "\\forall x \\in \\mathbb{R}\\ (i^{2} = -1)"},
+        {0, "\\forall x \\in \\mathbb{R}\\ (\\exists z \\in \\mathbb{C}\\ (z^{2} = -4) \\implies \\lnot (\\sqrt{-4} = \\sqrt{-4}))",
+         "\\forall x \\in \\mathbb{R}\\ (\\lnot (\\sqrt{-4} = \\sqrt{-4}))"},
+        {0, "\\forall x \\in \\mathbb{R}\\ (|i| = 1 \\implies \\sqrt{-4} = \\sqrt{-4})",
+         "\\forall x \\in \\mathbb{R}\\ (\\sqrt{-4} = \\sqrt{-4})"},
+        /* 6. I fatti in un verso solo. */
+        {1, "\\forall x \\in (0, 1)\\ (x^{2} \\ge 0)",
+         "\\forall x \\in \\mathbb{R}\\ (x^{2} \\ge 0)"},
+        {2, "\\forall x \\in \\mathbb{R}\\ (x^{2} \\ge 1)",
+         "\\forall x \\in (0, 1)\\ (x^{2} \\ge 1)"},
+        {1, "\\forall x \\in [\\frac{1}{2}, 1]\\ (x > 0)",
+         "\\forall x \\in (0.25, 2)\\ (x > 0)"},
+        {2, "\\forall x \\in [0, 1]\\ (x > 0)",
+         "\\forall x \\in (0, 1]\\ (x > 0)"},
+        {1, "\\forall x \\in (0, 1]\\ (x \\ge 0)",
+         "\\forall x \\in [0, 1]\\ (x \\ge 0)"},
+        {3, "\\forall n \\in \\mathbb{Z}\\ (n > 0 \\implies 2^{n} \\ge 2)",
+         "\\forall n \\in \\mathbb{N}\\ (2^{n} \\ge 2)"},
+        {3, "\\forall n \\in \\mathbb{Z}\\ (n > \\frac{1}{2} \\implies 2^{n} \\ge 2)",
+         "\\forall n \\in \\mathbb{N}\\ (2^{n} \\ge 2)"},
+        {2, "\\forall x \\in \\mathbb{R}\\ (x > 0 \\implies 2^{x} \\ge 2)",
+         "\\forall x \\in \\mathbb{R}\\ (x \\ge 1 \\implies 2^{x} \\ge 2)"},
+        {2, "\\forall x \\in \\mathbb{R}\\ (\\frac{x}{x} = 1)",
+         "\\forall x \\in \\mathbb{R}\\ (x \\ne 0 \\implies \\frac{x}{x} = 1)"},
+        {1, "\\forall x \\in \\mathbb{R}\\ (x \\ne 0 \\implies x^{2} \\ge 0)",
+         "\\forall x \\in \\mathbb{R}\\ (x^{2} \\ge 0)"},
+        {2, "\\forall x \\in \\mathbb{R} \\setminus \\{0\\}\\ (\\frac{x - 1}{x - 1} = 1)",
+         "\\forall x \\in \\mathbb{R}\\ (x \\ne 0 \\land x \\ne 1 \\implies \\frac{x - 1}{x - 1} = 1)"},
+        {0, "\\forall x, y \\in \\mathbb{R}\\ (x > 1 \\implies x + y > y)",
+         "\\forall x, y \\in \\mathbb{R}\\ (y > 0 \\implies x + y > y)"},
+        /* 7. La differenza. */
+        {0, "\\forall x \\in \\mathbb{R}\\ (\\sum_{k=1}^{\\infty} 1 - x > 0)",
+         "\\forall x \\in \\mathbb{R}\\ (x < \\sum_{k=1}^{\\infty} 1)"},
+        {0, "\\forall a, b \\in \\mathbb{R}\\ (a + b = 0)",
+         "\\forall a, b \\in \\mathbb{R}\\ (a = b)"},
+        {3, "\\forall a \\in \\mathbb{R}\\ (\\int_{0}^{1} x\\,dx - \\frac{1}{2} = 0)",
+         "\\forall a \\in \\mathbb{R}\\ (\\int_{0}^{1} x\\,dx = \\frac{1}{2})"},
+        {3, "\\forall a \\in \\mathbb{R}\\ (\\int_{0}^{1} \\int_{0}^{1} x - y\\,dx\\,dy - a = 0)",
+         "\\forall a \\in \\mathbb{R}\\ (\\int_{0}^{1} \\int_{0}^{1} x - y\\,dx\\,dy = a)"},
+        {3, "\\forall a \\in \\mathbb{R}\\ (\\sum_{k=1}^{3} k - 6 = 0)",
+         "\\forall a \\in \\mathbb{R}\\ (\\sum_{k=1}^{3} k = 6)"},
+        {3, "\\forall a, b, c \\in \\mathbb{R}\\ (a - b - c = 0)",
+         "\\forall a, b, c \\in \\mathbb{R}\\ (a - b = c)"},
+        {3, "\\forall a \\in \\mathbb{Z}\\ (a \\bmod 2 - 1 = 0)",
+         "\\forall a \\in \\mathbb{Z}\\ (a \\bmod 2 = 1)"},
+        {3, "\\forall x \\in \\mathbb{N}\\ (\\Gamma(x) - 1 \\ge 0)",
+         "\\forall x \\in \\mathbb{N}\\ (\\Gamma(x) \\ge 1)"},
+        {3, "\\forall z \\in \\mathbb{C}\\ (z^{2} - 1 = 0)",
+         "\\forall z \\in \\mathbb{C}\\ (z^{2} = 1)"},
+        {0, "\\forall z \\in \\mathbb{C}\\ (z + 1 - z > 0)",
+         "\\forall z \\in \\mathbb{C}\\ (z + 1 > z)"},
+        {0, "\\forall x \\in \\mathbb{R}\\ (x + i - i \\ge x)",
+         "\\forall x \\in \\mathbb{R}\\ (x + i \\ge x + i)"},
+        {0, "\\forall x \\in \\mathbb{R}\\ (1 + i - i > 0)",
+         "\\forall x \\in \\mathbb{R}\\ (1 + i > i)"},
+        {0, "\\forall z \\in \\mathbb{C}\\ (\\operatorname{Re}(z) - 1 < 0)",
+         "\\forall z \\in \\mathbb{C}\\ (\\operatorname{Re}(z) < 1)"},
+        {0, "\\forall a \\in \\mathbb{R}\\ (\\int_{0}^{1} x - x\\,dx = 0)",
+         "\\forall a \\in \\mathbb{R}\\ (\\int_{0}^{1} x = x\\,dx)"},
+        {0, "\\forall a \\in \\mathbb{R}\\ (\\int_{0}^{1} -x\\,dx = 0)",
+         "\\forall a \\in \\mathbb{R}\\ (\\int_{0}^{1} = x\\,dx)"},
+        {0, "\\forall a \\in \\mathbb{R}\\ (\\int_{0}^{+\\infty} x\\,dx - \\int_{1}^{+\\infty} x\\,dx = 0)",
+         "\\forall a \\in \\mathbb{R}\\ (\\int_{0}^{+\\infty} x\\,dx = \\int_{1}^{+\\infty} x\\,dx)"},
+        {0, "\\forall a \\in \\mathbb{R}\\ (\\int_{0}^{1} x^dx - a = 0)",
+         "\\forall a \\in \\mathbb{R}\\ (\\int_{0}^{1} x^dx = a)"},
+        {0, "\\forall a \\in \\mathbb{R}\\ (\\sum_{k=1}^{3} -1 = 0)",
+         "\\forall a \\in \\mathbb{R}\\ (\\sum_{k=1}^{3} = 1)"},
+        {3, "\\forall a \\in \\mathbb{R}\\ (\\sum_{k=1}^{3} -k = -6)",
+         "\\forall a \\in \\mathbb{R}\\ (-6 = \\sum_{k=1}^{3} -k)"},
+        {0, "\\forall x \\in \\mathbb{R}\\ (x - \\sum_{k=1}^{3} k + 1 = 0)",
+         "\\forall x \\in \\mathbb{R}\\ (x = \\sum_{k=1}^{3} k + 1)"},
+        {0, "\\forall x \\in \\mathbb{R}\\ (\\sum_{k=1}^{\\infty} 1 - \\sum_{k=1}^{\\infty} 2 = 0)",
+         "\\forall x \\in \\mathbb{R}\\ (\\sum_{k=1}^{\\infty} 1 = \\sum_{k=1}^{\\infty} 2)"},
+        {0, "\\forall x \\in \\mathbb{R}\\ (\\infty - \\infty = 0)",
+         "\\forall x \\in \\mathbb{R}\\ (\\infty = \\infty)"},
+        {0, "\\forall x \\in \\mathbb{R}\\ (\\sum_{i=1}^{3} i - i = 0)",
+         "\\forall x \\in \\mathbb{R}\\ (\\sum_{i=1}^{3} i = i)"},
+        {0, "\\forall x \\in \\mathbb{R}\\ (|x - 1| = 0)",
+         "\\forall x \\in \\mathbb{R}\\ (|x = 1|)"},
+        {0, "\\forall x \\in \\mathbb{N}\\ (\\Gamma(x - 1) \\ge 0)",
+         "\\forall x \\in \\mathbb{N}\\ (\\Gamma(x) \\ge 1)"},
+        {0, "\\forall a, b \\in \\mathbb{R}\\ (a \\cdot -b = 0)",
+         "\\forall a, b \\in \\mathbb{R}\\ (a \\cdot = b)"},
+        {0, "\\forall a, b \\in \\mathbb{R}\\ (a - -b = 0)",
+         "\\forall a, b \\in \\mathbb{R}\\ (a - = b)"},
+        {0, "\\forall a, b, c \\in \\mathbb{R}\\ (a - b - c = 0)",
+         "\\forall a, b, c \\in \\mathbb{R}\\ (a = b - c)"},
+        {0, "\\forall a, b, c \\in \\mathbb{R}\\ (a - b + c = 0)",
+         "\\forall a, b, c \\in \\mathbb{R}\\ (a = b + c)"},
+        {0, "\\forall x \\in \\mathbb{R}\\ (x \\in \\mathbb{R} - 1 = 0)",
+         "\\forall x \\in \\mathbb{R}\\ (x \\in \\mathbb{R} = 1)"},
+        {0, "\\forall x \\in \\mathbb{R}\\ (\\sqrt{x > 1} - 1 = 0)",
+         "\\forall x \\in \\mathbb{R}\\ (\\sqrt{x > 1} = 1)"},
+        {0, "\\forall t \\in \\mathbb{R}\\ (\\begin{pmatrix} t \\end{pmatrix} - \\begin{pmatrix} 1 \\end{pmatrix} = 0)",
+         "\\forall t \\in \\mathbb{R}\\ (\\begin{pmatrix} t \\end{pmatrix} = \\begin{pmatrix} 1 \\end{pmatrix})"},
+        /* Dove finisce un quantificatore, un connettivo, un limite. */
+        {3, "\\forall x \\in \\mathbb{R}\\ (\\exists! y \\in \\mathbb{R}\\ (y = x))",
+         "\\forall x \\in \\mathbb{R}\\ (\\exists! y \\in \\mathbb{R}\\ (x = y))"},
+        {0, "\\forall x \\in \\mathbb{R}\\ (x = 1 \\iff (x = 2 \\iff x = 3))",
+         "\\forall x \\in \\mathbb{R}\\ (x = 1 \\iff x = 2 \\iff x = 3)"},
+        {0, "\\forall x \\in \\mathbb{R}\\ ((x = 1 \\iff x = 2) \\iff x = 3)",
+         "\\forall x \\in \\mathbb{R}\\ (x = 1 \\iff x = 2 \\iff x = 3)"},
+        {0, "\\forall x \\in \\mathbb{R}\\ (x = 1 \\iff x = 2 \\iff x = 3)",
+         "\\forall x \\in \\mathbb{R}\\ ((x = 1 \\iff x = 2) \\iff x = 3)"},
+        {0, "\\forall x \\in \\mathbb{R}\\ (x > 0 \\implies x = 1 \\iff x = 2)",
+         "\\forall x \\in \\mathbb{R}\\ (x > 0 \\implies (x = 1 \\iff x = 2))"},
+        {0, "\\forall x \\in \\mathbb{R}\\ (x + 1)(x - 1) = x^{2} - 1 \\land 1 = 1",
+         "\\forall x \\in \\mathbb{R}\\ (x + 1)(x - 1) = x^{2} - 1 \\land 1 = 2"},
+        {0, "\\forall x \\in (0, 1)\\ (|x| = x) \\land |x| = x",
+         "\\forall x \\in (0, 1)\\ (|x| = x \\land |x| = x)"},
+        {0, "\\forall x \\in (0, 1)\\ (|x| = x) \\land 1 = 2",
+         "\\forall x \\in (0, 1)\\ (|x| = x \\land 1 = 2)"},
+        {0, "\\forall x \\in \\mathbb{R}\\ (x > 0) \\implies 1 = 2",
+         "\\forall x \\in \\mathbb{R}\\ (x > 0 \\implies 1 = 2)"},
+        {0, "\\forall x \\in \\mathbb{R}\\ x > 0 \\implies 1 = 2",
+         "\\forall x \\in \\mathbb{R}\\ (x > 0 \\implies 1 = 2)"},
+        {0, "\\forall x \\in \\mathbb{R}\\ x > 0 \\land x < 1",
+         "\\forall x \\in \\mathbb{R}\\ (x > 0 \\land x < 1)"},
+        {0, "\\forall x \\in \\mathbb{R}\\ (\\exists y \\in \\mathbb{R}\\ (y > x) \\land y = 1)",
+         "\\forall x \\in \\mathbb{R}\\ (\\exists y \\in \\mathbb{R}\\ (y > x \\land y = 1))"},
+        {0, "\\forall x \\in \\mathbb{R}\\ (\\exists y \\in (0, 1)\\ (y > x))",
+         "\\forall x \\in \\mathbb{R}\\ (\\exists y \\in \\mathbb{R}\\ (0 < y \\land y < 1 \\land y > x))"},
+        {0, "\\forall x \\in (0, 1)\\ (\\forall y \\in (2, 1)\\ (1 = 2) \\land x = 5)",
+         "\\forall x \\in (0, 1)\\ (\\forall y \\in (2, 1)\\ (1 = 2 \\land x = 5))"},
+        {0, "\\forall x \\in \\mathbb{R}\\ (\\exists! y \\in \\mathbb{R}\\ (y = x))",
+         "\\forall x \\in \\mathbb{R}\\ (\\exists y \\in \\mathbb{R}\\ (y = x))"},
+        {0, "\\forall x \\in \\mathbb{R}\\ (\\nexists y \\in \\mathbb{R}\\ (y = x))",
+         "\\forall x \\in \\mathbb{R}\\ (\\exists y \\in \\mathbb{R}\\ (y = x))"},
+        {0, "\\forall x \\in \\mathbb{R}\\ (1 - \\lim_{n \\to +\\infty} \\frac{1}{n} + 1 = 0)",
+         "\\forall x \\in \\mathbb{R}\\ (1 = \\lim_{n \\to +\\infty} \\frac{1}{n} + 1)"},
+        {0, "1 - \\lim_{n \\to +\\infty} \\frac{1}{n} + 1 = 0",
+         "\\lim_{n \\to +\\infty} \\frac{1}{n} + 1 = 1"},
+        {0, "\\forall x \\in \\mathbb{R}\\ (x - \\lim_{n \\to 0} n + n = 0)",
+         "\\forall x \\in \\mathbb{R}\\ (x = \\lim_{n \\to 0} n + n)"},
+        /* I numeri, i nomi, le lettere, le catene. */
+        {3, "\\frac{x}{x} = 1",
+         "1 = \\frac{x}{x}"},
+        {0, "\\forall x \\in \\mathbb{R}\\ (\\frac{x}{x} = 1)",
+         "\\frac{x}{x} = 1"},
+        {0, "\\frac{x}{x} = 1",
+         "\\forall x \\in \\mathbb{R}\\ (\\frac{x}{x} = 1)"},
+        {0, "i^{2} \\ge 0",
+         "\\forall i \\in \\mathbb{R}\\ (i^{2} \\ge 0)"},
+        {0, "\\forall i \\in \\mathbb{R}\\ (i^{2} \\ge 0)",
+         "i^{2} \\ge 0"},
+        {0, "\\forall x \\in \\mathbb{R}\\ (e^{x} \\ge 1 + x)",
+         "\\forall e, x \\in \\mathbb{R}\\ (e^{x} \\ge 1 + x)"},
+        {0, "\\forall e \\in \\mathbb{R}^{+}\\ (\\ln(e) = 1)",
+         "\\ln(e) = 1"},
+        {3, "\\forall x \\in \\mathbb{R}\\ (0 < x < 1 \\implies x^{2} < x)",
+         "\\forall x \\in (0, 1)\\ (x^{2} < x)"},
+        {3, "\\forall x, y, z \\in \\mathbb{R}\\ (x \\ne y \\ne z)",
+         "\\forall x, y, z \\in \\mathbb{R}\\ (x \\ne y \\land y \\ne z)"},
+        {0, "a = b = c",
+         "a = b \\land b = c"},
+        {3, "\\forall x \\in \\mathbb{R}\\ \\forall y \\in \\mathbb{Z}\\ (x > y)",
+         "\\forall y \\in \\mathbb{Z}\\ \\forall x \\in \\mathbb{R}\\ (y < x)"},
+        {0, "\\forall x \\in \\mathbb{R}\\ (x > 0 \\implies x \\ge 1)",
+         "\\forall x \\in \\mathbb{Z}\\ (x > 0 \\implies x \\ge 1)"},
+        {0, "\\forall x \\in \\mathbb{R}\\ \\forall y \\in \\mathbb{Z}\\ (x > y)",
+         "\\forall x \\in \\mathbb{Z}\\ \\forall y \\in \\mathbb{R}\\ (x > y)"},
+        {0, "\\forall x \\in \\mathbb{R}\\ (x > 1)",
+         "\\forall x, y \\in \\mathbb{R}\\ (x > 1)"},
+        {0, "\\forall x \\in \\mathbb{R}\\ (x < 1\\,000)",
+         "\\forall x \\in \\mathbb{R}\\ (x < 1000)"},
+        {0, "\\forall x \\in \\mathbb{R}\\ (x^{2} < 1000)",
+         "\\forall x \\in \\mathbb{R}\\ (x^{2} < 1001)"},
+        {0, "\\forall x \\in \\mathbb{R}\\ (x^23 > 0)",
+         "\\forall x \\in \\mathbb{R}\\ (x^{23} > 0)"},
+        {0, "\\forall x_1 \\in \\mathbb{R}\\ (x_1 > 0)",
+         "\\forall x_{1} \\in \\mathbb{R}\\ (x_{1} > 0)"},
+        {0, "\\forall x \\in \\mathbb{R}\\ (\\operatorname{a b}(x) = 1)",
+         "\\forall x \\in \\mathbb{R}\\ (\\operatorname{ab}(x) = 1)"},
+        {0, "\\forall n \\in \\mathbb{N}\\ (\\Gamma(n + 1) = 6)",
+         "\\forall n \\in \\mathbb{N}\\ (\\Gamma(n + 2) = 6)"},
+        {0, "\\forall a, b \\in \\mathbb{R}^{+}\\ (\\operatorname{B}(a, b) = \\operatorname{B}(b, a))",
+         "\\forall a, b \\in \\mathbb{R}^{+}\\ (\\operatorname{B}(a, b) = \\operatorname{B}(a, b))"},
+    };
+
+    /* Un figlio con la sua sorgente, NULL se è l'istanza; senza famiglia body è il figlio intero. */
+#define DIVIDES "\\forall c \\in \\mathbb{N}\\ (c \\mid 1 \\implies c = 1)"
+#define FOUR "\\forall x \\in \\mathbb{N}\\ ((x^0 \\ge 1) \\implies x \\ge 4)"
+#define FOUR_BODY "answer 5 66616c7365\nroute fails\nfails 0 1\nend\n"
+#define INTEGER "\\forall x \\in \\mathbb{Z}\\ (x = 1 \\implies x + 1 = 2)"
+#define BARS "\\forall n \\in \\mathbb{N}\\ (\\sum_{k=1}^{n} \\left|3\\left|k\\right| + 1\\right| = \\frac{n(3n+5)}{2})"
+#define BARS_TURNED "\\forall n \\in \\mathbb{N}\\ (\\frac{n(3n+5)}{2} = \\sum_{k=1}^{n} \\left|3\\left|k\\right| + 1\\right|)"
+#define INDUCTION "certificate induction\nvariable n\nbase 0\nstatement (= (abs (- (* 2 (abs 1)) 5)) 3)\nfactor 0\ndefined\nend\n"
+    static char version_1[1024], version_2[2048];
+    if (!statement_build(version_1, sizeof version_1, INTEGER, statement_numbers_child, 1)) return 1;
+    statement_form_build(version_2, sizeof version_2, INTEGER, INTEGER, "true", version_1);
+    const struct { CkAnswer wanted; const char *item, *instance, *claim, *family, *source, *body; } cases[] = {
+        {CK_ACCEPTED, "\\forall c \\in \\mathbb{Z}\\ (c \\ge 1 \\land c \\mid 1 \\implies 1 = c)", DIVIDES, "true", "integer-factors", NULL, "factors\nend\n"},
+        {CK_ACCEPTED, "\\forall c \\in \\mathbb{Z}\\ (c > 7 \\implies ((c \\mid 1) \\implies c = 1))", DIVIDES, "true", "integer-factors", NULL, "factors\nend\n"},
+        {CK_ACCEPTED, "\\forall x \\in \\mathbb{Z}\\ (x \\ge 1 \\land 1 \\le x^0 \\implies 4 \\le x)", FOUR, "false", "recursive-bound", NULL, FOUR_BODY},
+        {CK_ACCEPTED, "\\forall x \\in \\mathbb{N}_{0}\\ (x \\ge 4)", FOUR, "false", "recursive-bound", NULL, FOUR_BODY},
+        {CK_ACCEPTED, "\\forall x \\in \\mathbb{Z}\\ (1 = x \\implies (2 = x + 1))", INTEGER, "true", NULL, NULL, version_1},
+        {CK_ACCEPTED, "\\forall x \\in \\mathbb{N}\\ (x = 1 \\implies x + 1 = 2)", INTEGER, "true", NULL, NULL, version_1},
+        {CK_ACCEPTED, BARS_TURNED, BARS, "true", "exponential-calculus", NULL, "result true\nleaf\nend\n"},
+        /* La risposta rovesciata, o una voce più forte o più debole dal lato sbagliato. */
+        {CK_REJECTED, DIVIDES, DIVIDES, "false", "integer-factors", NULL, "factors\nend\n"},
+        {CK_REJECTED, FOUR, FOUR, "true", "recursive-bound", NULL, FOUR_BODY},
+        {CK_REJECTED, "\\forall c \\in \\mathbb{Z}\\ (c \\mid 1 \\implies c = 1)", DIVIDES, "true", "integer-factors", NULL, "factors\nend\n"},
+        {CK_REJECTED, "\\forall x \\in \\mathbb{Z}\\ (x \\ge 2 \\land 1 \\le x^0 \\implies 4 \\le x)", FOUR, "false", "recursive-bound", NULL, FOUR_BODY},
+        {CK_REJECTED, "\\forall x \\in \\mathbb{Z}\\ (x = 1 \\implies x + 1 = 3)", INTEGER, "true", NULL, NULL, version_1},
+        /* Un figlio che dimostra un'altra cosa, o che non dice che cosa. */
+        {CK_REJECTED, "\\forall c \\in \\mathbb{N}\\ (c \\mid 2 \\implies c = 1)", "\\forall c \\in \\mathbb{N}\\ (c \\mid 2 \\implies c = 1)", "true", "integer-factors", DIVIDES, "factors\nend\n"},
+        {CK_REJECTED, "\\forall c \\in \\mathbb{N}\\ (c \\mid 2 \\implies c = 1)", "\\forall c \\in \\mathbb{N}\\ (c \\mid 2 \\implies c = 1)", "true", "integer-factors", NULL, "factors\nend\n"},
+        {CK_REJECTED, "\\forall x \\in \\mathbb{Z}\\ (x = 1 \\implies x + 1 = 3)", "\\forall x \\in \\mathbb{Z}\\ (x = 1 \\implies x + 1 = 3)", "true", NULL, NULL, version_1},
+        {CK_UNSUPPORTED, "3 = \\left|2\\left|1\\right| - 5\\right|", "\\left|2\\left|1\\right| - 5\\right| = 3", "true", NULL, NULL, INDUCTION},
+        {CK_UNSUPPORTED, "\\forall x \\in \\mathbb{Z}\\ (1 = x \\implies x + 1 = 2)", INTEGER, "true", NULL, NULL, version_2},
+        /* Una lettera dichiarata due volte, le sbarre, la forma del testo. */
+        {CK_UNSUPPORTED, "\\forall c \\in \\mathbb{N}\\ (\\forall c \\in \\mathbb{N}\\ (c \\mid 1 \\implies c = 1))", "\\forall c \\in \\mathbb{N}\\ (\\forall c \\in \\mathbb{N}\\ (c \\mid 1 \\implies c = 1))", "true", "integer-factors", NULL, "factors\nend\n"},
+        {CK_REJECTED, "\\forall n \\in \\mathbb{N}\\ (\\frac{n(3n+5)}{2} = \\sum_{k=1}^{n} \\left|3|k| + 2\\right|)", BARS, "true", "exponential-calculus", NULL, "result true\nleaf\nend\n"},
+        {CK_UNSUPPORTED, "\\forall n \\in \\mathbb{N}\\ (\\frac{n(3n+5)}{2} = \\sum_{k=1}^{n} |3|k| + 1|)", BARS, "true", "exponential-calculus", NULL, "result true\nleaf\nend\n"},
+        {CK_REJECTED, DIVIDES, DIVIDES, "maybe", "integer-factors", NULL, "factors\nend\n"},
+        {CK_REJECTED, DIVIDES, DIVIDES, "", "integer-factors", NULL, "factors\nend\n"},
+        {CK_REJECTED, DIVIDES, DIVIDES, "true", "integer-factors", NULL, "factors\nend\nmore\n"},
+        {CK_REJECTED, DIVIDES, DIVIDES, "true", "integer-factors", NULL, "factors\nend"},
+    };
+    static char texts[sizeof cases / sizeof *cases][4096];
+    CkRw *read = calloc(2, sizeof *read);
+    int passed = read != NULL, accepted = 0;
+    for (size_t i = 0; read && i < 2 * (sizeof pairs / sizeof *pairs); i++) {
+        const int claim = i % 2 == 0;
+        const char *why = NULL;
+        ck_begin("", 0);
+        int holds = ck_rw_read(&read[0], pairs[i / 2].item) && ck_rw_read(&read[1], pairs[i / 2].instance) && !(why = ck_rw_differ(&read[0], &read[1], claim));
+        if (!why) why = ck_reason;
+        if (ck_status != CK_ACCEPTED) holds = 0;
+        for (int k = 0; k < 2; k++) free(read[k].plain), read[k].plain = NULL;
+        ck_finish();
+        if (holds == ((pairs[i / 2].holds & (claim ? 1 : 2)) != 0)) continue;
+        printf("  claim %s: %s\n    against %s: %s\n", claim ? "true" : "false", pairs[i / 2].item, pairs[i / 2].instance, holds ? "accepted" : why);
+        passed = 0;
+    }
+    free(read);
+
+    for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
+        char child[2048] = "";
+        if (cases[i].family) snprintf(child, sizeof child, "certificate %s\nversion 1\n", cases[i].family), expectation_entry(child, sizeof child, "source", cases[i].source ? cases[i].source : cases[i].instance);
+        snprintf(child + strlen(child), sizeof child - strlen(child), "%s", cases[i].body);
+        passed &= multiset_certificate_check(statement_form_build(texts[i], sizeof texts[i], cases[i].item, cases[i].instance, cases[i].claim, child), cases[i].wanted, cases[i].item);
+        accepted += cases[i].wanted == CK_ACCEPTED;
+    }
+
+    /* Le richieste al primo certificato e al terzo. */
+    const struct { int text; CkAnswer wanted; const char *source, *result; } asked[] = {
+        {0, CK_ACCEPTED, cases[0].item, "true"}, {0, CK_REJECTED, cases[0].item, "false"}, {0, CK_REJECTED, cases[0].instance, "true"}, {0, CK_REJECTED, "1 = 2", "true"},
+        {2, CK_ACCEPTED, cases[2].item, "false"}, {2, CK_REJECTED, cases[2].item, "true"}, {2, CK_REJECTED, cases[2].instance, "false"},
+    };
+    for (size_t i = 0; i < sizeof asked / sizeof *asked; i++) {
+        const char *at = texts[asked[i].text], *why = "";
+        const CkExpected expected = {asked[i].source, asked[i].result};
+        const CkAnswer answer = ck_check_request(&at, &why, 1000000, &expected);
+        if (answer != asked[i].wanted) printf("  request %zu: answer %d (%s)\n", i, (int)answer, why), passed = 0;
+    }
+
+    /* Due certificati di fila: il cursore va oltre il primo, anche quando non passa. Dopo end
+     * finisce la riga. */
+    static char stream[2 * sizeof *texts];
+    for (int k = 0; k < 3; k++) {
+        const char *first = texts[k == 1 ? 7 : 0], *at = stream, *why = "";
+        const size_t size = strlen(first);
+        snprintf(stream, sizeof stream, k < 2 ? "%.*s%s" : "%.*s more\n%s", (int)size - (k == 2), first, texts[0]);
+        const CkAnswer answer = ck_check(&at, &why, 1000000);
+        if ((answer == CK_ACCEPTED) == (k == 0) && (k == 2 || at == stream + size)) continue;
+        printf("  stream %d: answer %d, %zu bytes read\n", k, (int)answer, (size_t)(at - stream)), passed = 0;
+    }
+
+    /* I testi tagliati, e un byte cambiato, tolto o in più: se il certificato passa ancora, la
+     * voce è rimasta quella a meno degli spazi, o ne ha un insieme più piccolo (claim true). */
+    static const struct { int text; const char *same[3]; } layout[] = {
+        {4, {"\\forallx\\in\\mathbb{Z}(1=x\\implies(2=x+1))", "\\forallx\\in\\mathbb{N}(1=x\\implies(2=x+1))", ""}},
+        {3, {"\\forallx\\in\\mathbb{N}_{0}(x\\ge4)", "\\forallx\\in\\mathbb{N}_{0}(x\\geq4)", ""}},
+    };
+    static const char bytes[] = "0129xcqNZR\\()[]{}<=+-_^ \n~,.|";
+    int changed = 0, layouts = 0;
+    for (size_t i = 0; i < sizeof layout / sizeof *layout; i++) {
+        static char other[4200], squeezed[4200];
+        const char *text = texts[layout[i].text];
+        const size_t size = strlen(text);
+        for (size_t p = 0; p < size; p++) for (int b = -2; b < 2 * (int)(sizeof bytes - 1); b++) {
+            const char *at = other, *why = "";
+            memcpy(other, text, p);
+            if (b == -2) other[p] = 0;
+            else if (b == -1) strcpy(other + p, text + p + 1);
+            else other[p] = bytes[b / 2], strcpy(other + p + 1, text + p + b % 2);
+            if (!strcmp(other, text)) continue;
+            changed++;
+            if (ck_check(&at, &why, 1000000) != CK_ACCEPTED) continue;
+            layouts++;
+            char *to = squeezed;
+            const char *from = strstr(other, "\\forall"), *end = from ? strstr(from, "instance") : NULL;
+            for (; end && from < end; from++) {
+                if (*from == '\\' && (isspace((unsigned char)from[1]) || strchr(",;:!>", from[1]))) from++;
+                else if (!isspace((unsigned char)*from) && *from != '~') *to++ = *from;
+            }
+            *to = 0;
+            /* Solo l'ultimo a capo può mancare. */
+            int same = b != -2 || p == size - 1, seen = 0;
+            for (int k = 0; k < 3; k++) seen |= !strcmp(squeezed, layout[i].same[k]);
+            if (same && seen) continue;
+            printf("  byte %zu of certificate %d changed, and accepted:\n%s\n", p, layout[i].text, other);
+            passed = 0;
+        }
+    }
+    printf("%s: a statement and the same statement in another form, %zu pairs, %d of %zu certificates accepted, %d of %d changed bytes only move the layout\n",
+           passed ? "PASS" : "FAIL", sizeof pairs / sizeof *pairs, accepted, sizeof cases / sizeof *cases, layouts, changed);
+    return !passed;
+}
+#undef DIVIDES
+#undef FOUR
+#undef FOUR_BODY
+#undef INTEGER
+#undef BARS
+#undef BARS_TURNED
+#undef INDUCTION
 
 /* -----------------------------------------------------------------------------
  * 25.250 test_cost_certificates
@@ -298803,6 +299379,7 @@ static const Test tests[] = {
     {"checker/test_program_finite_set_certificates", CHECKER_ONLY, IN_CHECKER(test_program_finite_set_certificates)},
     {"checker/test_program_literal_sequence_certificates", CHECKER_ONLY, IN_CHECKER(test_program_literal_sequence_certificates)},
     {"checker/test_statement_certificates", CHECKER_ONLY, IN_CHECKER(test_statement_certificates)},
+    {"checker/test_statement_forms_certificates", CHECKER_ONLY, IN_CHECKER(test_statement_forms_certificates)},
     {"checker/test_cost_certificates", CHECKER_ONLY, IN_CHECKER(test_cost_certificates)},
     {"checker/test_improve_certificates", CHECKER_ONLY, IN_CHECKER(test_improve_certificates)},
     {"checker/test_program_method_certificates", CHECKER_ONLY, IN_CHECKER(test_program_method_certificates)},

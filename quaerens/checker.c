@@ -2583,6 +2583,9 @@
  *       esponenziali, gaussiane, somme finite, serie geometriche e razionali,
  *       funzioni arbitrarie sugli interi, casi sulle lettere, trasformate e
  *       coefficienti.
+ *  640. La stessa voce in un'altra forma: statement, versione 2 (640a come si
+ *       legge, 640b che cosa può cambiare, 640c quando un testo è
+ *       trasparente, 640d il certificato)
  *   16. main
  */
 
@@ -3141,17 +3144,18 @@ static const char *ck_sign_twice(const char *source, char *plain, int *nested) {
 }
 
 /* Le famiglie che accoppiano le sbarre con il lato. mean-inequality, step-sequences,
- * recursive-bound e complex-value leggono il testo semplice; conjunction divide la sorgente e
- * la fa leggere ai suoi figli; le altre hanno un lettore che ricorda con quale sbarra una
- * coppia si è aperta, quasi tutte quello del capitolo 240.
+ * recursive-bound, complex-value e statement leggono il testo semplice; conjunction divide la
+ * sorgente e la fa leggere ai suoi figli; le altre hanno un lettore che ricorda con quale
+ * sbarra una coppia si è aperta, quasi tutte quello del capitolo 240.
  * Warning: una famiglia entra nell'elenco insieme con le sue righe nel test 25.943, che ne
- * vuole per ogni nome: una coppia dentro l'altra letta bene, e una che non passa. */
+ * vuole per ogni nome (statement nel 25.942): una coppia dentro l'altra letta bene, e una che
+ * non passa. */
 #define CK_SIGN_SIDED "angle-arcs angle-cells angle-residues completed-squares complex-value composition " \
     "conjunction constant-order convergence count-mean curvature estimability expectation expectation-limit " \
     "exponential-calculus global-extremum limit-rays limit-squeeze maximum mean-inequality ode-expansion " \
     "ode-power-series oscillating-tails outer-preimage parameter-values parameter-waves phase-preimage " \
     "power-mean real-congruence recursive-bound request-pieces scalar-transfer set-bridge set-integral " \
-    "step-sequences uniform-exponential"
+    "statement step-sequences uniform-exponential"
 /* Le famiglie con la sorgente in un'altra lingua, di cui 1a e 1b non parlano. cs-derive (252cs)
  * legge un'espressione con tutte le parentesi: i numeri di (weights 1 0 0 0) sono quattro
  * argomenti, e il suo lettore rifiuta da sé un indice dichiarato due volte.
@@ -240932,6 +240936,753 @@ done:
     return status;
 }
 
+/* =============================================================================
+ * 640. LA STESSA VOCE IN UN'ALTRA FORMA
+ * =============================================================================
+ *
+ * A che cosa serve. Ogni famiglia rilegge la voce com'è scritta, ma ne conosce poche forme:
+ * chi vuole \forall x \in \mathbb{R}\ (x > 0 \implies \frac{2x}{x} = 2) può rifiutare
+ * \forall x \in (0, +\infty)\ (2 = \frac{2x}{x}), che dice la stessa cosa. Il certificato
+ * statement, nella versione 2, porta la voce, la stessa voce in un'altra forma (l'istanza) e
+ * il certificato che dimostra o confuta l'istanza:
+ *
+ *     certificate statement
+ *     version 2
+ *     source-bytes 46
+ *     \forall x \in (0, +\infty)\ (2 = \frac{2x}{x})
+ *     instance-bytes 59
+ *     \forall x \in \mathbb{R}\ (x > 0 \implies \frac{2x}{x} = 2)
+ *     claim true
+ *     child-bytes 900
+ *     ... un certificato che ha per sorgente l'istanza ...
+ *     end
+ *
+ * Qui non si dimostra niente di matematica. Si controlla che la verità dell'istanza sia
+ * quella della voce (640b), e che il figlio sia accettato quando gli si chiedono proprio
+ * l'istanza e la risposta claim: una famiglia che non dice qual è la sua sorgente non può
+ * fare da figlio. Un figlio statement della versione 1, che porta numbers e composed, si
+ * ammette; uno della versione 2 no, un passo basta.
+ *
+ * IL TEOREMA. Se il certificato è accettato, la voce letta come dice INSTRUCTION.md è vera
+ * se claim è true, falsa se è false. Si suppone che anche il figlio legga così l'istanza:
+ * se una famiglia legge male una scrittura, l'errore è suo anche senza questo capitolo.
+ *
+ * 640a. COME SI LEGGE. I due testi passano per 1a e 1b, e il testo semplice si divide in
+ * segni. Un testo ha davanti i suoi \forall, poi le ipotesi, poi la tesi:
+ *
+ *     \forall x \in A\ (P \implies \forall y \in B\ (Q \implies T))
+ *
+ * dice che T vale per tutti gli x e gli y con x \in A, P, y \in B e Q. I quattro sono i
+ * FATTI del testo, e l'ordine non conta: P non parla di y, perché ogni lettera dichiarata
+ * davanti compare solo dove la sua dichiarazione arriva, e una volta sola. Dove non è così il
+ * testo si rifiuta. I due testi dichiarano davanti le stesse lettere: \frac{x}{x} = 1, con x
+ * libera, è vera perché vale dov'è definita, \forall x \in \mathbb{R}\ (\frac{x}{x} = 1) è
+ * falsa; e i ed e libere non sono lettere, ma l'unità immaginaria e il numero di Nepero.
+ *
+ * 640b. CHE COSA PUÒ CAMBIARE. In ogni testo, anche se contiene parole che qui non si
+ * conoscono: un pezzo non capito resta lo stesso, segno per segno, sotto gli stessi
+ * quantificatori, e quindi dice la stessa cosa.
+ *
+ *   1. Le parentesi attorno a una formula o a un lato intero, e un'ipotesi ripetuta o
+ *      spostata.
+ *   2. I lati di = e di \ne, e a > b scritto b < a. Un lato è un termine: a \mid b = c non
+ *      si volta, né f = O(g), né \lim f = \infty, dove \infty può avere i due segni.
+ *   3. La scrittura di un dominio: \mathbb{N} o \mathbb{Z}_{>0}, \mathbb{R}^{+} o
+ *      (0, +\infty). L'insieme resta lo stesso, e resta un dominio.
+ *   4. x \in [a, b] scritto a \le x \land x \le b.
+ *
+ * Un testo è TRASPARENTE se il valore di ogni suo pezzo dipende solo dai valori delle sue
+ * lettere e dal loro insieme base, \mathbb{Z}, \mathbb{Q}, \mathbb{R} o \mathbb{C}. Se lo
+ * sono tutti e due:
+ *
+ *   5. Un dominio può diventare un'ipotesi, e viceversa. Altrove no: \sup x^{2}, f(x) e una
+ *      derivata guardano tutto il dominio di x, e non solo il suo valore.
+ *   6. I fatti possono non essere gli stessi, in un verso solo. Se claim è true ogni fatto
+ *      dell'istanza segue da quelli della voce: T vale dove valgono i fatti dell'istanza, e
+ *      quindi dove valgono quelli della voce. Se è false ogni fatto della voce segue da
+ *      quelli dell'istanza: il punto che confuta l'istanza confuta la voce. Un fatto segue da
+ *      uno uguale, o da un estremo razionale più stretto sulla stessa lettera.
+ *
+ * E tra due termini trasparenti che sono numeri:
+ *
+ *   7. a - b = 0 è a = b, e lo stesso per le altre relazioni. Un confronto vale solo se i due
+ *      lati hanno un valore, e a - b ce l'ha se ce l'hanno a e b, finiti: \infty = \infty può
+ *      valere, \infty - \infty = 0 no. Per = basta che uno dei due sia certamente finito,
+ *      perché con l'altro infinito sono false tutte e due; per le altre relazioni devono
+ *      esserlo a e b, perché la notazione non dice quanto vale \infty - x. L'ordine non passa
+ *      se il testo parla di numeri complessi: 1 + z - z > 0 vale per ogni z, 1 + z > z no.
+ *
+ * L'ordine dei fattori non cambia mai: un'istanza copia i termini della sua voce.
+ *
+ * 640c. QUANDO UN TESTO È TRASPARENTE. Quando ogni suo segno è tra quelli di
+ * ck_rw_clear_token(), un elenco di quello che si conosce e non di quello che si teme, e sta
+ * dopo un segno che lo ammette: di (x \ge 1 \land) non si sa che cosa dica. Ogni lettera è
+ * dichiarata da un quantificatore con un insieme di numeri, o da \sum, \prod, \lim e \int; di
+ * quelle libere solo e. Una matrice di termini trasparenti è trasparente, ma non è un numero.
+ * Restano fuori, per esempio:
+ *
+ *   - i libera: è l'unità immaginaria, ma una lettera come le altre se un'ipotesi ne parla;
+ *   - \Gamma(x) e \Phi(x) se un'ipotesi ne parla, perché può dire che cosa sono;
+ *   - \min(x^{2}) con un argomento solo, che può essere il minimo sul dominio di x;
+ *   - \operatorname{div}(x^{2}, y^{2}), che è la divergenza;
+ *   - d davanti a una lettera, che è un differenziale anche dove d è dichiarata;
+ *   - \forall x \in A\ P \land Q, senza parentesi: il quantificatore arriva solo a P, ma è
+ *     facile leggerlo male. */
+
+enum {
+    CK_RW_TOKENS = 8192, /* segni di un testo, al più */
+    CK_RW_LETTERS = 32,  /* lettere dichiarate davanti */
+    CK_RW_FACTS = 256    /* fatti, e parti di una congiunzione che si confronta */
+};
+#define CK_RW_SETS "\\mathbb{N} \\mathbb{Z} \\mathbb{Q} \\mathbb{R} \\mathbb{C}"
+#define CK_RW_THEN "\\implies \\Rightarrow \\Longrightarrow"
+#define CK_RW_IFF "\\iff \\Leftrightarrow \\Longleftrightarrow"
+#define CK_RW_AND "\\land \\wedge"
+#define CK_RW_OR "\\lor \\vee"
+#define CK_RW_NOT "\\lnot \\neg"
+#define CK_RW_COMPARE "= \\ne \\neq < > \\le \\leq \\ge \\geq"
+#define CK_RW_LISTS "\\min \\max \\gcd \\operatorname{lcm}"
+#define CK_RW_BINDERS "\\sum \\prod \\lim \\int"
+#define CK_RW_MATRICES "\\begin{pmatrix} \\end{pmatrix} \\begin{bmatrix} \\end{bmatrix} \\begin{vmatrix} \\end{vmatrix}"
+/* Funzioni che hanno anche il nome di una lettera. */
+#define CK_RW_SPECIAL "\\Gamma \\Phi"
+/* Le parole trasparenti di un termine, e quelle di una formula. */
+#define CK_RW_TERM "+ - \\cdot \\times / ^ ! ( ) { } \\} [ ] , | \\lfloor \\rfloor \\lceil \\rceil \\pi \\frac \\dfrac \\tfrac \\binom \\sqrt \\bmod \\operatorname{div} \\infty " \
+    "\\sin \\cos \\tan \\cot \\sec \\csc \\sinh \\cosh \\tanh \\coth \\arcsin \\arccos \\arctan \\arccot \\ln \\log \\exp " \
+    "\\operatorname{sen} \\operatorname{tg} \\operatorname{ctg} \\operatorname{arctg} \\operatorname{arsinh} \\operatorname{arcosh} \\operatorname{artanh} " \
+    "\\operatorname{sgn} \\operatorname{erf} \\operatorname{erfc} \\det \\operatorname{rank} \\operatorname{tr} & \\\\ " CK_RW_MATRICES " " CK_RW_BINDERS
+#define CK_RW_LOGIC "\\in \\notin \\setminus \\mid \\nmid \\equiv \\pmod \\forall \\exists " CK_RW_SETS " " CK_RW_NOT " " CK_RW_THEN " " CK_RW_IFF " " CK_RW_AND " " CK_RW_OR " " CK_RW_COMPARE
+/* Dove finisce la portata di un quantificatore senza parentesi. */
+#define CK_RW_STOPS CK_SCOPE_LINKS " , ;"
+#define CK_RW_NAMED "\\operatorname \\mathrm \\mathbb \\mathcal \\mathbf \\mathit \\mathsf \\mathfrak \\mathscr \\mathtt \\boldsymbol \\text \\textrm \\textit \\textbf \\mbox"
+#define CK_RW_GREEK "\\alpha \\beta \\gamma \\delta \\epsilon \\varepsilon \\zeta \\eta \\theta \\vartheta \\iota \\kappa \\lambda \\mu \\nu \\xi \\rho \\varrho \\sigma \\tau \\upsilon \\phi \\varphi \\chi \\psi \\omega"
+
+/* Un segno: un comando, un carattere, un numero, un nome con le sue graffe, una lettera con
+ * il suo indice di cifre. pair è la parentesi, o la sbarra, che gli corrisponde, -1 se non
+ * c'è; known quante volte la lettera è dichiarata dove sta, e per una parentesi 1 se apre il
+ * corpo di un quantificatore. */
+typedef struct { const char *at; int length, pair, known; } CkRwToken;
+/* I segni [from, to) di un testo. */
+typedef struct { int from, to; } CkRwSpan;
+/* Un confronto tra due termini: relation è '<', 'l' per \le, '=' o '!' per \ne, e > e \ge si
+ * voltano leggendo. Se relation è 0 è un'altra formula, che sta in side[0]. domain vale 1 se
+ * lo dice l'insieme di una lettera, 0 se è un'ipotesi. */
+typedef struct { int relation, domain; CkRwSpan side[2]; } CkRwFact;
+/* Un testo letto (640a). I due segni dopo l'ultimo sono 0 e 1, che servono a scrivere
+ * \mathbb{N} e \mathbb{R}^{+} come confronti. */
+typedef struct {
+    char *plain; /* il testo semplice di 1b, sullo heap */
+    CkRwToken token[CK_RW_TOKENS + 2];
+    int letter[CK_RW_LETTERS], sort[CK_RW_LETTERS]; /* il segno dove è dichiarata, l'insieme base */
+    CkRwFact fact[CK_RW_FACTS];
+    CkRwSpan thesis;
+    int tokens, letters, facts;
+    int clear;   /* 1 se è trasparente */
+    int complex; /* 1 se ha \mathbb{C} */
+} CkRw;
+
+/* Il segno at di r è una delle parole di list? */
+static int ck_rw_is(const CkRw *r, int at, const char *list) {
+    return at >= 0 && at < r->tokens && ck_scope_is(r->token[at].at, r->token[at].length, list);
+}
+static int ck_rw_number(const CkRw *r, int at) { return ck_sign_number(r->token[at].at) > 0; }
+/* Il segno è una lettera, latina o greca, forse con il suo indice? */
+static int ck_rw_letter(const CkRw *r, int at) {
+    const char *p = r->token[at].at;
+    return isalpha((unsigned char)*p) || ck_scope_is(p, ck_sign_length(p), CK_RW_GREEK);
+}
+static int ck_rw_same_token(const CkRw *a, int i, const CkRw *b, int j) {
+    return a->token[i].length == b->token[j].length && !memcmp(a->token[i].at, b->token[j].at, (size_t)a->token[i].length);
+}
+static int ck_rw_same_span(const CkRw *a, CkRwSpan s, const CkRw *b, CkRwSpan t) {
+    if (s.to - s.from != t.to - t.from) return 0;
+    for (int i = 0; i < s.to - s.from; i++) if (!ck_rw_same_token(a, s.from + i, b, t.from + i)) return 0;
+    return 1;
+}
+
+/* La lunghezza del segno p, con le graffe di un nome e l'indice di una lettera: x_{12} è una
+ * lettera, x_12 è x_1 e poi 2. */
+static int ck_rw_length(const char *p) {
+    int n = ck_sign_number(p), open = 0;
+    if (n) return n;
+    n = ck_sign_length(p);
+    const char *q = ck_sign_skip(p + n);
+    if (ck_scope_is(p, n, CK_RW_NAMED)) {
+        q += *q == '*';
+        do open += (*q == '{') - (*q == '}'); while (open && *++q);
+        return *q == '}' ? (int)(q - p) + 1 : n;
+    }
+    if (*q != '_' || !(isalpha((unsigned char)*p) || ck_scope_is(p, n, CK_RW_GREEK))) return n;
+    q = ck_sign_skip(q + 1);
+    const int brace = *q == '{';
+    if (brace) q = ck_sign_skip(q + 1);
+    const char *digits = q;
+    while (isdigit((unsigned char)*q) && (brace || q == digits)) q++;
+    if (q == digits) return n;
+    if (brace && *(q = ck_sign_skip(q)) != '}') return n;
+    return (int)(q - p) + brace;
+}
+
+/* Divide in segni il testo semplice, dove le sbarre si accoppiano per posto (1b). Un punto da
+ * solo può essere quello di \left., che lascia una parentesi senza la sua compagna. */
+static int ck_rw_tokens(CkRw *r) {
+    int open[2 * CK_SIGN_DEPTH], bar[2 * CK_SIGN_DEPTH], depth = 0, term = 0;
+    for (const char *p = ck_sign_skip(r->plain); *p; p = ck_sign_skip(p)) {
+        int length = 0, word, n = ck_sign_length(p), opens = 0, closes = 0;
+        const int bars = ck_scope_is(p, n, CK_SIGN_BARS), stops = ck_scope_is(p, n, CK_SIGN_BREAKS);
+        if (ck_sign_side(p, n, 1, &length, &word)) closes = 1;
+        else if (ck_sign_side(p, n, 0, &length, &word)) opens = 1;
+        else if (bars) length = n, closes = term && depth && bar[depth - 1], opens = !closes;
+        else length = ck_rw_length(p);
+        if (r->tokens == CK_RW_TOKENS || depth == 2 * CK_SIGN_DEPTH) { ck_unsupported("a written form is too long"); return 0; }
+        if (*p == '.' && length == 1) { ck_unsupported("a written form has a full stop, or a delimiter that is not shown"); return 0; }
+        r->token[r->tokens] = (CkRwToken){p, length, -1, 0};
+        while (depth && bar[depth - 1] && !bars && (closes || stops)) depth--;
+        if (closes && depth) r->token[r->tokens].pair = open[--depth], r->token[open[depth]].pair = r->tokens;
+        if (opens) bar[depth] = bars, open[depth++] = r->tokens;
+        term = closes || !(opens || stops || ck_scope_is(p, n, CK_SIGN_PLUS " " CK_SIGN_FUNCTIONS " " CK_SIGN_OPERATORS " ^ _"));
+        r->tokens++;
+        p += length;
+    }
+    r->token[r->tokens] = (CkRwToken){"0", 1, -1, 0};
+    r->token[r->tokens + 1] = (CkRwToken){"1", 1, -1, 0};
+    return 1;
+}
+
+/* L'ultimo dei nomi x, y, z che cominciano al segno at e finiscono con \in; -1 se non ci
+ * sono. */
+static int ck_rw_names(const CkRw *r, int at) {
+    while (at < r->tokens && ck_rw_letter(r, at) && ck_rw_is(r, at + 1, ",")) at += 2;
+    return at < r->tokens && ck_rw_letter(r, at) && ck_rw_is(r, at + 1, "\\in") ? at : -1;
+}
+/* Il segno dopo at alla stessa profondità, oltre i nomi di un quantificatore, e il primo di s
+ * che sta in list; s.to se non c'è. */
+static int ck_rw_next(const CkRw *r, int at) {
+    const int last = ck_rw_is(r, at, "\\forall \\exists") ? ck_rw_names(r, at + 1) : -1;
+    return (last > 0 ? last : r->token[at].pair > at ? r->token[at].pair : at) + 1;
+}
+static int ck_rw_find(const CkRw *r, CkRwSpan s, const char *list) {
+    while (s.from < s.to && !ck_rw_is(r, s.from, list)) s.from = ck_rw_next(r, s.from);
+    return s.from < s.to ? s.from : s.to;
+}
+/* I segni tra la parentesi al segno at e quella che la chiude. */
+static CkRwSpan ck_rw_inside(const CkRw *r, int at) { return (CkRwSpan){at + 1, r->token[at].pair > at ? r->token[at].pair : at + 1}; }
+/* Il segno dopo un indice o un esponente che comincia al segno at, un gruppo o un segno solo,
+ * e il segno dopo tutti gli indici e gli esponenti che cominciano lì. */
+static int ck_rw_argument(const CkRw *r, int at) { return ck_rw_is(r, at, "{") ? r->token[at].pair + 1 : at + 1; }
+static int ck_rw_scripts(const CkRw *r, int at) {
+    while (ck_rw_is(r, at, "_ ^")) at = ck_rw_argument(r, at + 1);
+    return at;
+}
+/* Dove finisce quello che comincia al segno at: al primo segno di list alla stessa
+ * profondità, o alla parentesi che si chiude. */
+static int ck_rw_reach(const CkRw *r, int at, const char *list) {
+    while (at < r->tokens && (r->token[at].pair < 0 || r->token[at].pair > at) && !ck_rw_is(r, at, list)) at = ck_rw_next(r, at);
+    return at < r->tokens ? at : r->tokens;
+}
+/* s sta tutto in una coppia di parentesi tonde? (0, 1] non è una di queste. */
+static int ck_rw_group(const CkRw *r, CkRwSpan s) {
+    return s.from + 1 < s.to && ck_rw_is(r, s.from, "(") && ck_rw_is(r, s.to - 1, ")") && r->token[s.from].pair == s.to - 1;
+}
+static CkRwSpan ck_rw_strip(const CkRw *r, CkRwSpan s) {
+    while (ck_rw_group(r, s)) s.from++, s.to--;
+    return s;
+}
+
+/* Il numero razionale scritto in s: cifre, o una frazione di due numeri, con il segno. */
+static int ck_rw_rational(const CkRw *r, CkRwSpan s, CkNum *value) {
+    if (s.to > r->tokens) { *value = ck_num_int(s.from - r->tokens); return 1; }
+    const int minus = ck_rw_is(r, s.from, "-"), first = s.from + minus, n = s.to - first, slash = n == 3 && ck_rw_is(r, first + 1, "/");
+    const int fraction = ck_rw_is(r, first, "\\frac \\dfrac \\tfrac"), braces = fraction && n == 7 && ck_rw_is(r, first + 1, "{") && ck_rw_is(r, first + 4, "{");
+    if (n < 1) return 0;
+    CkRwToken part_of[2] = {r->token[first + 2 * braces], r->token[first + 2 + 3 * braces]};
+    if (fraction && n == 2 && r->token[first + 1].length == 2) {
+        /* \frac34, due cifre. */
+        part_of[0] = part_of[1] = r->token[first + 1];
+        part_of[1].at++, part_of[0].length = part_of[1].length = 1;
+    } else if (!braces && !slash && n != 1) return 0;
+    *value = ck_num_int(1);
+    for (int k = 0; k < 2 - (n == 1); k++) {
+        const CkRwToken t = part_of[k];
+        CkNum part = ck_num_int(0), scale = ck_num_int(1);
+        if (ck_sign_number(t.at) < t.length || t.length > 64) return 0;
+        for (int i = 0, point = 0; i < t.length; i++) {
+            if (t.at[i] == '.') { point = 1; continue; }
+            part = ck_num_add(ck_num_mul(part, ck_num_int(10)), ck_num_int(t.at[i] - '0'));
+            if (point) scale = ck_num_mul(scale, ck_num_int(10));
+        }
+        part = ck_num_mul(part, ck_num_inv(scale));
+        if (k && ck_num_is_zero(part)) return 0;
+        *value = ck_num_mul(*value, k ? ck_num_inv(part) : part);
+    }
+    if (minus) *value = ck_num_neg(*value);
+    return ck_status == CK_ACCEPTED;
+}
+
+/* L'estremo di un intervallo, o un elemento escluso, che ha un valore qualunque siano le
+ * lettere: somme e prodotti di numeri, radici di numeri e lettere già dichiarate. Un estremo
+ * senza valore toglierebbe il senso all'insieme, e a un'ipotesi solo la verità. */
+static int ck_rw_total(const CkRw *r, CkRwSpan s) {
+    CkNum value;
+    if (ck_rw_rational(r, s, &value)) return 1;
+    for (int i = s.from; i < s.to; i++) {
+        if (ck_rw_is(r, i, "\\frac \\dfrac \\tfrac /")) {
+            /* Il denominatore è un numero, e dopo / non c'è un altro fattore. */
+            CkRwSpan below = {i + 1, i + 2};
+            if (!ck_rw_is(r, i, "/")) below = ck_rw_is(r, i + 1, "{") ? ck_rw_inside(r, r->token[i + 1].pair + 1) : (CkRwSpan){s.to, s.to};
+            else if (i + 2 < s.to && !ck_rw_is(r, i + 2, "+ - ) }")) return 0;
+            if (below.from >= s.to || !ck_rw_rational(r, below, &value) || ck_num_is_zero(value)) return 0;
+        } else if (ck_rw_is(r, i, "\\sqrt")) {
+            if (!ck_rw_is(r, i + 1, "{") || !ck_rw_number(r, i + 2) || !ck_rw_is(r, i + 3, "}")) return 0;
+        } else if (!ck_rw_number(r, i) && !ck_rw_is(r, i, "+ - \\cdot ( ) { } \\pi e") && !(ck_rw_letter(r, i) && r->token[i].known == 1 && !r->complex)) return 0;
+    }
+    return s.from < s.to;
+}
+
+static void ck_rw_add(CkRw *r, int relation, int domain, CkRwSpan a, CkRwSpan b) {
+    if (r->facts == CK_RW_FACTS) ck_unsupported("a written form has too many hypotheses");
+    else r->fact[r->facts++] = (CkRwFact){relation, domain, {a, b}};
+}
+/* L'insieme di numeri che comincia al segno at (INSTRUCTION.md, 4.1). Ritorna il segno dopo,
+ * -1 se non è uno di quelli, o se continua con un'operazione; in *sort l'insieme base. Se x
+ * non è vuoto, i fatti ricevono, con il loro segno domain, quello che si dice del termine x
+ * quando sta nell'insieme. */
+static int ck_rw_set(CkRw *r, int at, CkRwSpan x, int domain, int *sort) {
+    const int name = x.from < x.to;
+    *sort = 'R';
+    if (ck_rw_is(r, at, "( [")) {
+        const CkRwSpan all = ck_rw_inside(r, at);
+        const int comma = ck_rw_find(r, all, ",");
+        if (comma == all.to || !ck_rw_is(r, all.to, ") ]")) return -1;
+        const CkRwSpan side[2] = {{all.from, comma}, {comma + 1, all.to}};
+        for (int k = 0; k < 2; k++) {
+            /* -\infty e +\infty, che stanno accanto a una parentesi tonda, non dicono niente. */
+            const int bracket = k ? all.to : at, mark = side[k].from + ck_rw_is(r, side[k].from, k ? "+" : "-");
+            if (mark + 1 == side[k].to && ck_rw_is(r, mark, "\\infty") && (k || mark > side[k].from) && ck_rw_is(r, bracket, "( )")) continue;
+            if (!ck_rw_total(r, side[k])) return -1;
+            if (name) ck_rw_add(r, ck_rw_is(r, bracket, "[ ]") ? 'l' : '<', domain, k ? x : side[0], k ? side[1] : x);
+        }
+        at = all.to + 1;
+    } else if (ck_rw_is(r, at, CK_RW_SETS)) {
+        /* \mathbb{N} parte da 1 e \mathbb{N}_{0} da 0; \mathbb{R}^{+} è \mathbb{R}_{>0}. */
+        const int base = r->token[at++].at[8];
+        int relation = base == 'N' ? 'l' : 0, low = base == 'N';
+        if (ck_rw_is(r, at, "_ ^")) {
+            const int brace = ck_rw_is(r, at + 1, "{"), from = at + 1 + brace, end = ck_rw_argument(r, at + 1), marks = end - brace - from;
+            if (ck_rw_is(r, at, "^") && marks == 1 && ck_rw_is(r, from, "+") && (base == 'R' || base == 'Q')) relation = '<';
+            else if (ck_rw_is(r, at, "_") && marks == 1 && ck_rw_is(r, from, "0") && base == 'N') low = 0;
+            else if (ck_rw_is(r, at, "_") && marks == 2 && ck_rw_is(r, from, "> \\ge \\geq") && ck_rw_is(r, from + 1, "0") && (base == 'R' || base == 'Q' || base == 'Z')) relation = ck_rw_is(r, from, ">") ? '<' : 'l';
+            else return -1;
+            at = end;
+        }
+        *sort = base == 'N' ? 'Z' : base;
+        if (name && relation) ck_rw_add(r, relation, domain, (CkRwSpan){r->tokens + low, r->tokens + low + 1}, x);
+    } else return -1;
+    while (ck_rw_is(r, at, "\\setminus") && ck_rw_is(r, at + 1, "\\{")) {
+        CkRwSpan s = ck_rw_inside(r, at + 1);
+        for (at = s.to + 1; s.from <= s.to; ) {
+            const int comma = ck_rw_find(r, s, ",");
+            if (!ck_rw_total(r, (CkRwSpan){s.from, comma})) return -1;
+            if (name) ck_rw_add(r, '!', domain, x, (CkRwSpan){s.from, comma});
+            s.from = comma + 1;
+        }
+    }
+    return ck_rw_is(r, at, "^ _ ' ! " CK_SIGN_PLUS " " CK_SIGN_OPERATORS) ? -1 : at;
+}
+
+/* La lettera al segno name è dichiarata nei segni [from, to). Una d dichiarata, con una
+ * lettera dopo, può anche essere un differenziale: conta due volte, e non si sa. */
+static void ck_rw_bind(CkRw *r, int name, int from, int to) {
+    for (int i = from; i < to; i++) r->token[i].known += ck_rw_same_token(r, i, r, name) * (1 + (ck_rw_is(r, i, "d") && ck_rw_letter(r, i + 1)));
+    if (name < from) r->token[name].known++;
+}
+/* Il segno at è la d di un differenziale? In \int x^dx la d è un esponente. */
+static int ck_rw_differential(const CkRw *r, int at) {
+    return ck_rw_is(r, at, "d \\mathrm{d}") && ck_rw_letter(r, at + 1) && !ck_rw_is(r, at - 1, "^ _ \\sqrt \\binom " CK_SIGN_FRACTIONS);
+}
+/* Segna dove è dichiarata ogni lettera. Un quantificatore arriva al primo connettivo, e il
+ * suo corpo allora sta tra parentesi; \sum, \prod e \lim prendono un prodotto, forse con un
+ * segno davanti; \int arriva al suo d. */
+static void ck_rw_scopes(CkRw *r) {
+    for (int i = 0; i < r->tokens; i++) {
+        int at = i + 1, below = 0, above = 0, sort;
+        if (ck_rw_is(r, i, "\\forall \\exists")) {
+            at += ck_rw_is(r, at, "!");
+            const int last = ck_rw_names(r, at), end = last < 0 ? -1 : ck_rw_set(r, last + 2, (CkRwSpan){0, 0}, 0, &sort), to = end < 0 ? 0 : ck_rw_reach(r, end, CK_RW_STOPS);
+            if (end < 0 || (ck_rw_is(r, to, CK_RW_STOPS) && !ck_rw_group(r, (CkRwSpan){end, to}))) { r->clear = 0; continue; }
+            for (; at <= last; at += 2) ck_rw_bind(r, at, end, to);
+            if (ck_rw_is(r, end, "(")) r->token[end].known = 1;
+        } else if (ck_rw_is(r, i, CK_RW_BINDERS)) {
+            for (; ck_rw_is(r, at, "_ ^"); at = ck_rw_argument(r, at + 1)) *(ck_rw_is(r, at, "_") ? &below : &above) = at + 1;
+            if (!ck_rw_is(r, i, "\\int")) {
+                if (ck_rw_is(r, below, "{") && ck_rw_letter(r, below + 1) && ck_rw_is(r, below + 2, ck_rw_is(r, i, "\\lim") ? "\\to \\rightarrow" : "="))
+                    ck_rw_bind(r, below + 1, at, ck_rw_reach(r, at + ck_rw_is(r, at, "+ -"), "+ - " CK_SIGN_BREAKS));
+                continue;
+            }
+            /* Il d di questo integrale: quelli di dentro chiudono prima. */
+            for (int d = at, inner = 0; below && above && d < r->tokens && (r->token[d].pair < 0 || r->token[d].pair > d); d = ck_rw_next(r, d)) {
+                inner += ck_rw_is(r, d, "\\int");
+                if (!ck_rw_differential(r, d) || inner--) continue;
+                if (!ck_rw_is(r, d + 2, "^ _ '")) ck_rw_bind(r, d + 1, at, d), r->token[d].known++, r->token[d + 1].known++;
+                break;
+            }
+        }
+    }
+}
+
+/* Con il segno i finisce un termine o una formula? */
+static int ck_rw_ends(const CkRw *r, int i) {
+    return i >= 0 && r->token[i].pair <= i && !ck_rw_is(r, i, "^ _ \\sqrt \\binom \\pmod \\operatorname{div} " CK_SIGN_FRACTIONS " " CK_SIGN_BREAKS " " CK_SIGN_PLUS " " CK_SIGN_OPERATORS " " CK_SIGN_FUNCTIONS);
+}
+/* Il segno i, o la fine del testo, può stare dopo quello che ha davanti? Un confronto, un
+ * connettivo, un operatore e una parentesi che si chiude vengono dopo un termine o una formula;
+ * + e - anche dove ne comincia uno, ma non dopo un altro operatore. Fanno eccezione 0^{+},
+ * \mathbb{R}_{>0}, \sin^{2} e \exists!. */
+static int ck_rw_placed(const CkRw *r, int i) {
+    if (ck_rw_ends(r, i - 1)) return 1;
+    if (ck_rw_is(r, i, "+ -")) return !ck_rw_is(r, i - 1, "_ \\sqrt \\binom \\operatorname{div} " CK_SIGN_FRACTIONS " " CK_SIGN_PLUS " " CK_SIGN_OPERATORS " " CK_SIGN_FUNCTIONS);
+    if (i == r->tokens || (r->token[i].pair >= 0 && r->token[i].pair < i)) return ck_rw_is(r, i - 1, "+ -") && ck_rw_is(r, i - 2 - ck_rw_is(r, i - 2, "{"), "^");
+    if (ck_rw_is(r, i, CK_RW_COMPARE)) return ck_rw_is(r, i - 1, "{") && ck_rw_is(r, i - 2, "_");
+    if (ck_rw_is(r, i, "^")) return ck_rw_is(r, i - 1, CK_SIGN_FUNCTIONS);
+    if (ck_rw_is(r, i, "!")) return ck_rw_is(r, i - 1, "\\exists");
+    return !ck_rw_is(r, i, ", & \\\\ \\operatorname{div} \\in \\notin \\mid \\nmid \\equiv \\pmod \\to \\rightarrow " CK_SIGN_OPERATORS " " CK_RW_THEN " " CK_RW_IFF " " CK_RW_AND " " CK_RW_OR);
+}
+/* Il segno i di r è trasparente (640c)? */
+static int ck_rw_clear_token(const CkRw *r, int i) {
+    if (!ck_rw_placed(r, i)) return 0;
+    if (ck_rw_number(r, i)) return 1;
+    if (ck_rw_letter(r, i) || ck_rw_is(r, i, "\\mathrm{d}")) return r->token[i].known == !ck_rw_is(r, i, "e");
+    if (ck_rw_is(r, i, "_")) return ck_rw_is(r, i - 1, CK_RW_BINDERS " \\log " CK_RW_SETS);
+    if (ck_rw_is(r, i, "\\to \\rightarrow")) return ck_rw_is(r, i - 4, "\\lim");
+    /* Una formula tra parentesi non è un fattore: x(y > 1), (y > 1)x. */
+    if (ck_rw_is(r, i, "(") && ck_rw_find(r, ck_rw_inside(r, i), CK_RW_LOGIC) < r->token[i].pair) {
+        const int after = r->token[i].pair + 1;
+        return (r->token[i].known || !ck_rw_ends(r, i - 1)) && (after == r->tokens || ck_rw_is(r, after, ") " CK_RW_THEN " " CK_RW_IFF " " CK_RW_AND " " CK_RW_OR));
+    }
+    if (ck_rw_is(r, i, "[")) return ck_rw_is(r, i - 1, "\\sqrt \\in \\notin");
+    if (ck_rw_is(r, i, "|")) return r->token[i].pair >= 0;
+    if (ck_rw_is(r, i, CK_RW_SPECIAL)) return ck_rw_is(r, i + 1, "(");
+    if (ck_rw_is(r, i, "\\operatorname{div}")) return !ck_rw_is(r, i + 1, "(") || ck_rw_find(r, ck_rw_inside(r, i + 1), ",") == r->token[i + 1].pair;
+    if (ck_rw_is(r, i, CK_RW_LISTS)) return ck_rw_is(r, i + 1, "( \\{") && ck_rw_find(r, ck_rw_inside(r, i + 1), ",") < r->token[i + 1].pair;
+    if (ck_rw_is(r, i, "\\{")) return ck_rw_is(r, i - 1, "\\in \\notin \\setminus " CK_RW_LISTS) && ck_rw_find(r, ck_rw_inside(r, i), CK_RW_LOGIC) == r->token[i].pair;
+    return ck_rw_is(r, i, CK_RW_TERM " " CK_RW_LOGIC);
+}
+static int ck_rw_clear(const CkRw *r, CkRwSpan s) {
+    while (s.from < s.to && ck_rw_clear_token(r, s.from)) s.from++;
+    return s.from >= s.to;
+}
+/* s è trasparente ed è un numero, forse infinito: non una coppia, un insieme, una formula. */
+static int ck_rw_numeric(const CkRw *r, CkRwSpan s) {
+    int numeric = s.from < s.to && ck_rw_clear(r, s);
+    for (int i = s.from; numeric && i < s.to; i++) {
+        if (ck_rw_is(r, i, "(") && !ck_rw_is(r, i - 1, CK_RW_LISTS)) numeric = ck_rw_find(r, ck_rw_inside(r, i), ",") == r->token[i].pair;
+        else numeric = !ck_rw_is(r, i, CK_RW_LOGIC " " CK_RW_MATRICES) || (ck_rw_is(r, i, "=") && ck_rw_is(r, i - 4, "\\sum \\prod"));
+    }
+    return numeric;
+}
+
+/* s può stare a destra o a sinistra di un confronto: fuori dalle parentesi ha solo segni di
+ * un termine. O(f) non è un termine, e \infty senza segno può avere l'uno o l'altro. */
+static int ck_rw_side(const CkRw *r, CkRwSpan s) {
+    for (int i = s.from; i < s.to; i = ck_rw_next(r, i)) {
+        const char *p = r->token[i].at;
+        if (r->token[i].pair > i || ck_rw_number(r, i)) continue;
+        if (ck_rw_is(r, i, "O o \\omega \\Omega \\Theta \\mathcal{O} \\mathrm{O} \\mathrm{o}") && ck_rw_is(r, i + 1, "(")) return 0;
+        if (ck_rw_is(r, i, "\\infty") && !ck_rw_is(r, i - 1, "+ -")) return 0;
+        if (ck_rw_is(r, i, ", | \\operatorname{xor}") || ck_scope_is(p, ck_sign_length(p), "\\text \\textrm \\textit \\textbf \\mbox")) return 0;
+        if (!ck_rw_letter(r, i) && !(*p == '\\' && p[r->token[i].length - 1] == '}') &&
+            !ck_rw_is(r, i, CK_RW_TERM " _ ' \\emptyset \\varnothing \\partial \\nabla \\prime \\circ \\cup \\cap \\setminus \\oplus \\otimes \\ast \\star \\bullet \\diamond \\odot * " CK_SIGN_FUNCTIONS) &&
+            !ck_rw_is(r, i, "\\Gamma \\Delta \\Lambda \\Phi \\Pi \\Psi \\Sigma \\Theta \\Upsilon \\Xi \\Omega")) return 0;
+    }
+    return s.from < s.to;
+}
+
+/* Il confronto scritto al segno at tra i lati a e b, con le regole 2 e 7. */
+static CkRwFact ck_rw_comparison(const CkRw *r, CkRwSpan a, int at, CkRwSpan b) {
+    const int turned = ck_rw_is(r, at, "> \\ge \\geq"), equal = ck_rw_is(r, at, "="), unequal = ck_rw_is(r, at, "\\ne \\neq");
+    CkRwFact f = {equal ? '=' : unequal ? '!' : ck_rw_is(r, at, "< >") ? '<' : 'l', 0, {turned ? b : a, turned ? a : b}};
+    for (int k = 0; k < 2; k++) f.side[k] = ck_rw_strip(r, f.side[k]);
+    for (int k = 0; k < 2; k++) {
+        const CkRwSpan zero = f.side[1 - k], s = f.side[k];
+        int last = 0, inside = 0, finite = 0;
+        if (zero.to - zero.from != 1 || !ck_rw_is(r, zero.from, "0") || (!equal && !unequal && (!r->clear || r->complex))) continue;
+        /* L'ultimo segno tra due termini: non quello dentro un integrale, e non quello con cui
+         * comincia il corpo di una somma. */
+        for (int i = s.from; i < s.to; ) {
+            if (!inside && i > s.from && ck_rw_is(r, i, "+ -") && !ck_rw_is(r, i - 1, CK_SIGN_PLUS " " CK_SIGN_FUNCTIONS " " CK_SIGN_OPERATORS " ^ _")) last = i;
+            inside += ck_rw_is(r, i, "\\int") - ck_rw_differential(r, i);
+            if (ck_rw_is(r, i, CK_RW_BINDERS)) i = ck_rw_scripts(r, i + 1), i += ck_rw_is(r, i, "+ -");
+            else i = ck_rw_next(r, i);
+        }
+        if (!last || !ck_rw_is(r, last, "-")) continue;
+        const CkRwSpan part[2] = {{s.from, last}, {last + 1, s.to}};
+        for (int p = 0; p < 2; p++) {
+            int i = part[p].from;
+            while (i < part[p].to && !ck_rw_is(r, i, "\\infty " CK_RW_BINDERS)) i++;
+            finite += i == part[p].to;
+        }
+        if (finite < 2 - equal || !ck_rw_numeric(r, part[0]) || !ck_rw_numeric(r, part[1])) continue;
+        f.side[0] = ck_rw_strip(r, part[k]), f.side[1] = ck_rw_strip(r, part[1 - k]);
+        break;
+    }
+    return f;
+}
+/* Aggiunge ai fatti la formula s: i confronti di a < b \le c, o la formula com'è. Una catena
+ * si divide solo dove è trasparente: con una lettera libera un'uguaglianza vale dove i suoi
+ * lati sono definiti, e la catena ne ha tre. */
+static void ck_rw_formula(CkRw *r, CkRwSpan s) {
+    const int facts = r->facts, in = ck_rw_find(r, s, "\\in");
+    int from = s.from, at = ck_rw_find(r, s, CK_RW_COMPARE), sort;
+    /* La regola 4. Con un estremo infinito l'insieme dice anche che il termine è finito e ha
+     * un valore: per una lettera non è una novità. */
+    if (!r->complex && ck_rw_is(r, in + 1, "( [") && ck_rw_side(r, (CkRwSpan){from, in}) && ck_rw_set(r, in + 1, (CkRwSpan){from, in}, 0, &sort) == s.to &&
+        ((r->facts > facts + 1 && r->fact[facts + 1].relation != '!') || (in == from + 1 && ck_rw_letter(r, from) && r->token[from].known == 1))) return;
+    r->facts = facts;
+    while (at < s.to) {
+        const int next = ck_rw_find(r, (CkRwSpan){at + 1, s.to}, CK_RW_COMPARE);
+        const CkRwSpan a = {from, at}, b = {at + 1, next};
+        if (!ck_rw_side(r, a) || !ck_rw_side(r, b) || ((from > s.from || next < s.to) && !ck_rw_clear(r, s))) break;
+        const CkRwFact f = ck_rw_comparison(r, a, at, b);
+        ck_rw_add(r, f.relation, 0, f.side[0], f.side[1]);
+        from = at + 1, at = next;
+    }
+    if (at < s.to || r->facts == facts) r->facts = facts, ck_rw_add(r, 0, 0, s, s);
+}
+/* Aggiunge ai fatti ogni parte della congiunzione s, che può essere una parte sola. */
+static void ck_rw_conjunction(CkRw *r, CkRwSpan s) {
+    s = ck_rw_strip(r, s);
+    if (ck_rw_find(r, s, CK_RW_AND) == s.to || ck_rw_find(r, s, CK_RW_OR " " CK_RW_THEN " " CK_RW_IFF) < s.to) { ck_rw_formula(r, s); return; }
+    while (s.from <= s.to && ck_status == CK_ACCEPTED) {
+        const int at = ck_rw_find(r, s, CK_RW_AND);
+        ck_rw_conjunction(r, (CkRwSpan){s.from, at});
+        s.from = at + 1;
+    }
+}
+/* I \forall davanti a s, se il loro corpo arriva in fondo: ritorna il primo segno del corpo,
+ * e le lettere e i fatti ricevono quello che dicono. Altrimenti 0. */
+static int ck_rw_prefix(CkRw *r, CkRwSpan s) {
+    const int letters = r->letters, facts = r->facts;
+    int at = s.from, end = at;
+    while (ck_rw_is(r, at = end, "\\forall")) {
+        const int before[2] = {r->letters, r->facts}, last = ck_rw_names(r, at + 1);
+        end = last;
+        for (int i = at + 1; end >= 0 && i <= last; i += 2) {
+            end = r->letters < CK_RW_LETTERS ? ck_rw_set(r, last + 2, (CkRwSpan){i, i + 1}, 1, &r->sort[r->letters]) : -1;
+            if (end >= 0) r->letter[r->letters++] = i;
+        }
+        if (end < 0) { r->letters = before[0], r->facts = before[1]; break; }
+    }
+    s.from = at;
+    if (r->letters > letters && at < s.to && (ck_rw_group(r, s) || ck_rw_find(r, s, CK_RW_STOPS) == s.to)) return at;
+    r->letters = letters, r->facts = facts;
+    return 0;
+}
+
+/* Legge source. Ritorna 0, con il perché, se non si sa leggere. */
+static int ck_rw_read(CkRw *r, const char *source) {
+    memset(r, 0, sizeof *r);
+    const char *why = "not enough memory for a written form";
+    if ((r->plain = malloc(2 * strlen(source) + 1))) why = ck_sign_twice(source, r->plain, NULL);
+    if (why) { ck_unsupported(why); return 0; }
+    if (!ck_rw_tokens(r)) return 0;
+    CkRwSpan s = {0, r->tokens};
+    r->clear = ck_rw_placed(r, r->tokens);
+    ck_rw_scopes(r);
+    r->clear &= ck_rw_clear(r, s);
+    for (int i = r->tokens - 1, then = 0; i >= 0; i--) {
+        /* Un'ipotesi può dire che cos'è \Gamma. */
+        then |= ck_rw_is(r, i, CK_RW_THEN);
+        if (then && ck_rw_is(r, i, CK_RW_SPECIAL)) r->clear = 0;
+    }
+    for (int i = 0; i < r->tokens; i++) r->complex |= ck_rw_is(r, i, "\\mathbb{C}");
+
+    /* I \forall e le ipotesi, uno dopo l'altra. */
+    for (;;) {
+        s = ck_rw_strip(r, s);
+        for (int body; (body = ck_rw_prefix(r, s)); ) s = ck_rw_strip(r, (CkRwSpan){body, s.to});
+        const int then = ck_rw_find(r, s, CK_RW_THEN);
+        if (then == s.to || ck_rw_find(r, s, CK_RW_IFF) < s.to) break;
+        ck_rw_conjunction(r, (CkRwSpan){s.from, then});
+        s.from = then + 1;
+    }
+    r->thesis = s;
+    for (int k = 0; k < r->letters; k++)
+        for (int i = 0; i < r->tokens; i++) if (ck_rw_same_token(r, i, r, r->letter[k]) && r->token[i].known != 1) ck_unsupported("a letter of a written form is used outside its scope");
+    return ck_status == CK_ACCEPTED;
+}
+
+/* Dove comincia il corpo di una formula s che è una negazione o un quantificatore, 0 se non
+ * lo è: dopo l'insieme di numeri della sua lettera o, se l'insieme non si legge, all'ultimo
+ * gruppo. */
+static int ck_rw_head(CkRw *r, CkRwSpan s) {
+    int sort, at = s.from + 1;
+    if (ck_rw_is(r, s.from, CK_RW_NOT)) return at;
+    if (!ck_rw_is(r, s.from, "\\forall \\exists \\nexists")) return 0;
+    const int last = ck_rw_names(r, at + ck_rw_is(r, at, "!")), end = last < 0 ? -1 : ck_rw_set(r, last + 2, (CkRwSpan){0, 0}, 0, &sort);
+    if (end > 0 && end < s.to) return end;
+    at = r->token[s.to - 1].pair;
+    return at > s.from && ck_rw_group(r, (CkRwSpan){at, s.to}) ? at : 0;
+}
+static int ck_rw_same_formula(CkRw *a, CkRwSpan s, CkRw *b, CkRwSpan t);
+/* Il fatto f di a e il fatto g di b dicono la stessa cosa? */
+static int ck_rw_same_fact(CkRw *a, CkRwFact f, CkRw *b, CkRwFact g) {
+    if (f.relation != g.relation) return 0;
+    if (!f.relation) return ck_rw_same_formula(a, f.side[0], b, g.side[0]);
+    if (ck_rw_same_span(a, f.side[0], b, g.side[0]) && ck_rw_same_span(a, f.side[1], b, g.side[1])) return 1;
+    return (f.relation == '=' || f.relation == '!') && ck_rw_same_span(a, f.side[0], b, g.side[1]) && ck_rw_same_span(a, f.side[1], b, g.side[0]);
+}
+/* Le formule s di a e t di b dicono la stessa cosa? Hanno gli stessi connettivi e gli stessi
+ * quantificatori, e gli stessi confronti a meno delle regole di 640b. */
+static int ck_rw_same_formula(CkRw *a, CkRwSpan s, CkRw *b, CkRwSpan t) {
+    static const char *const links[] = {CK_RW_IFF, CK_RW_THEN, CK_RW_OR};
+    for (int k = 0; k < 3; ) {
+        s = ck_rw_strip(a, s), t = ck_rw_strip(b, t);
+        if (ck_rw_same_span(a, s, b, t)) return 1;
+        const int i = ck_rw_find(a, s, links[k]), j = ck_rw_find(b, t, links[k]);
+        if ((i < s.to) != (j < t.to)) return 0;
+        if (i < s.to) {
+            if (!ck_rw_same_formula(a, (CkRwSpan){s.from, i}, b, (CkRwSpan){t.from, j})) return 0;
+            s.from = i + 1, t.from = j + 1;
+            /* La notazione non dice come si raggruppa A \iff B \iff C. */
+            if (!k && (ck_rw_find(a, s, CK_RW_IFF) < s.to) != (ck_rw_find(b, t, CK_RW_IFF) < t.to)) return 0;
+            k = 0;
+        } else if (++k == 3 && ck_rw_find(a, s, CK_RW_AND) == s.to && ck_rw_find(b, t, CK_RW_AND) == t.to) {
+            const int p = ck_rw_head(a, s), q = ck_rw_head(b, t), not = ck_rw_is(a, s.from, CK_RW_NOT) && ck_rw_is(b, t.from, CK_RW_NOT);
+            if (!p || !q) break;
+            if (!not && !ck_rw_same_span(a, (CkRwSpan){s.from, p}, b, (CkRwSpan){t.from, q})) return 0;
+            s.from = p, t.from = q, k = 0;
+        }
+    }
+    /* Una congiunzione: i fatti di a e di b fanno da pila. */
+    const int f = a->facts, g = b->facts;
+    ck_rw_conjunction(a, s), ck_rw_conjunction(b, t);
+    const int parts = a->facts - f;
+    int same = ck_status == CK_ACCEPTED && b->facts - g == parts;
+    for (int i = 0; same && i < parts; i++) same = (parts > 1 || a->fact[f].relation) && ck_rw_same_fact(a, a->fact[f + i], b, b->fact[g + i]);
+    a->facts = f, b->facts = g;
+    return same;
+}
+
+/* Se f confronta una lettera dichiarata davanti con un numero razionale: *letter è la
+ * lettera, *upper vale 1 se sta sotto al numero, *value è l'estremo, *strict 1 se è escluso.
+ * Per una lettera intera l'estremo è un intero compreso. */
+static int ck_rw_bound(const CkRw *r, const CkRwFact *f, int *letter, int *upper, int *strict, CkNum *value) {
+    if (f->relation != '<' && f->relation != 'l') return 0;
+    for (*upper = 0; *upper < 2; ++*upper) {
+        const CkRwSpan x = f->side[1 - *upper];
+        for (*letter = 0; x.to - x.from == 1 && *letter < r->letters; ++*letter) {
+            if (!ck_rw_same_token(r, x.from, r, r->letter[*letter]) || !ck_rw_rational(r, f->side[*upper], value)) continue;
+            *strict = f->relation == '<';
+            if (r->sort[*letter] != 'Z') return 1;
+            /* x > q dice x >= floor(q) + 1, x >= q dice x >= -floor(-q); per x sotto a q si
+             * guarda -x. */
+            CkNum low = *upper ? ck_num_neg(*value) : *value;
+            low = *strict ? ck_num_add(ck_num_floor(low), ck_num_int(1)) : ck_num_neg(ck_num_floor(ck_num_neg(low)));
+            *value = *upper ? ck_num_neg(low) : low, *strict = 0;
+            return 1;
+        }
+    }
+    return 0;
+}
+/* Il fatto f di a segue da quelli di b? Se clear è 0 un dominio segue solo da un dominio. */
+static int ck_rw_follows(CkRw *a, const CkRwFact *f, CkRw *b, int clear) {
+    int letter[2], upper[2], strict[2];
+    CkNum value[2];
+    const int bound = ck_rw_bound(a, f, &letter[0], &upper[0], &strict[0], &value[0]);
+    for (int i = 0; i < b->facts; i++) {
+        if (!clear && f->domain && !b->fact[i].domain) continue;
+        if (ck_rw_same_fact(a, *f, b, b->fact[i])) return 1;
+        if (!bound || !ck_rw_bound(b, &b->fact[i], &letter[1], &upper[1], &strict[1], &value[1]) || upper[0] != upper[1] || !ck_rw_same_token(a, a->letter[letter[0]], b, b->letter[letter[1]])) continue;
+        const int more = upper[0] ? ck_num_cmp(value[0], value[1]) : ck_num_cmp(value[1], value[0]);
+        if (more > 0 || (!more && strict[1] >= strict[0])) return 1;
+    }
+    return 0;
+}
+/* Ritorna NULL se la verità claim dell'istanza b è anche quella della voce a (640b),
+ * altrimenti che cosa non corrisponde. */
+static const char *ck_rw_differ(CkRw *a, CkRw *b, int claim) {
+    const int clear = a->clear && b->clear;
+    /* Un'ipotesi che si toglie può essere l'unica a parlare di numeri complessi, e \sqrt{-4}
+     * ha un valore solo tra quelli. */
+    if (a->complex != b->complex) return "only one of the two texts speaks of complex numbers";
+    if (a->letters != b->letters) return "the instance declares other letters";
+    for (int i = 0; i < a->letters; i++) {
+        int j = clear ? 0 : i;
+        while (clear && j < b->letters && !ck_rw_same_token(a, a->letter[i], b, b->letter[j])) j++;
+        if (j == b->letters || a->sort[i] != b->sort[j] || !ck_rw_same_token(a, a->letter[i], b, b->letter[j])) return "the instance declares other letters";
+    }
+    /* La regola 6: nel verso 0 i fatti dell'istanza seguono da quelli della voce, nel verso 1
+     * il contrario. Se un testo non è trasparente servono tutti e due. */
+    for (int way = 0; way < 2; way++) {
+        CkRw *p = way ? a : b, *q = way ? b : a;
+        for (int i = 0; i < p->facts; i++)
+            if ((!clear || way != claim) && !ck_rw_follows(p, &p->fact[i], q, clear)) return "the instance has other domains or hypotheses";
+    }
+    return ck_rw_same_formula(a, a->thesis, b, b->thesis) ? NULL : "the instance has another conclusion";
+}
+
+/* 640d. IL CERTIFICATO (vedi in testa). La versione 1 è del capitolo 207. */
+static CkAnswer ck_statement_form(const char **text, const char **why, long long steps, const CkExpected *expected) {
+    static const char *const entry[3] = {"source-bytes", "instance-bytes", "child-bytes"};
+    static _Thread_local char reason[600];
+    static _Thread_local int inside; /* 1 mentre si controlla il figlio di una versione 2 */
+    char *part[3] = {NULL, NULL, NULL}; /* la voce, l'istanza, il figlio */
+    const char *start = *text, *after = NULL;
+    CkRw *read = NULL;
+    long long version = 0;
+    int claim = 0;
+    while (isspace((unsigned char)*start)) start++;
+    ck_begin(start, steps);
+    if (!ck_word("certificate") || !ck_word("statement")) ck_reject("statement certificate: header");
+    ck_ho_end_line();
+    if (!ck_word("version") || !ck_read_integer(&version) || version != 2) { ck_finish(); return ck_statement(text, why, steps, expected); }
+    ck_ho_end_line();
+    if (inside) ck_unsupported("statement certificate: a certificate of version 2 inside another one");
+
+    /* I due testi, la risposta, il figlio. */
+    for (int k = 0; k < 3 && ck_status == CK_ACCEPTED; k++) {
+        size_t bytes;
+        if (k == 2) {
+            claim = !ck_word("claim") ? -1 : ck_word("true") ? 1 : ck_word("false") ? 0 : -1;
+            if (claim < 0) { ck_reject("statement certificate: claim true or claim false expected"); break; }
+            ck_ho_end_line();
+        }
+        if (!ck_ho_bytes(entry[k], &bytes) || !(part[k] = ck_ho_copy(bytes)) || (k < 2 ? *ck_cursor : part[k][bytes - 1]) != '\n') ck_reject("statement certificate: a text is truncated or does not end a line");
+        else ck_cursor += k < 2;
+    }
+    if (ck_status == CK_ACCEPTED && !ck_word("end")) ck_reject("statement certificate: end expected after the child");
+    if (ck_status == CK_ACCEPTED) ck_ho_end_line();
+    if (ck_status != CK_ACCEPTED) goto done;
+    after = ck_cursor;
+
+    /* I due testi dicono la stessa cosa? */
+    ck_expect_theorem(expected, part[0], claim ? "true" : "false");
+    if (ck_status != CK_ACCEPTED) goto done;
+    if (!(read = calloc(2, sizeof *read))) { ck_unsupported("statement certificate: memory"); goto done; }
+    if (!ck_rw_read(&read[0], part[0]) || !ck_rw_read(&read[1], part[1])) goto done;
+    const char *differs = ck_rw_differ(&read[0], &read[1], claim);
+    if (ck_status == CK_ACCEPTED && differs) ck_reject(differs);
+    if (ck_status != CK_ACCEPTED) goto done;
+
+    /* Il figlio dimostra l'istanza, o la confuta? L'arena da qui è sua. */
+    const CkExpected own = {part[1], claim ? "true" : "false"};
+    const char *cursor = part[2], *because = "";
+    inside = 1;
+    ck_status = ck_check_request(&cursor, &because, steps, &own);
+    inside = 0;
+    while (isspace((unsigned char)*cursor)) cursor++;
+    if (ck_status != CK_ACCEPTED) { snprintf(reason, sizeof reason, "statement certificate, child: %s", because ? because : "not accepted"); ck_reason = reason; }
+    else if (*cursor) ck_reject("statement certificate: text after the child");
+done:
+    *why = ck_status == CK_ACCEPTED ? "the statement as written, in another form, and its certificate checked" : ck_reason;
+    *text = after ? after : start + 11;
+    for (int k = 0; k < 3; k++) free(part[k]);
+    for (int k = 0; read && k < 2; k++) free(read[k].plain);
+    free(read);
+    CkAnswer answer = ck_status;
+    ck_finish();
+    return answer;
+}
 
 /* Dà il certificato alla sua famiglia, che si riconosce dalla prima riga. */
 static CkAnswer ck_check_family(const char **text,const char **why,long long steps,const CkExpected *expected) {
@@ -241468,7 +242219,7 @@ static CkAnswer ck_check_family(const char **text,const char **why,long long ste
         !strncmp(start, "certificate exact-algebraic", 27)) return ck_exact_algebraic(text, why, steps,expected);
     if (!strncmp(start,"certificate real-matrix",23) && isspace((unsigned char)start[23])) return ck_real_matrix(text,why,steps,expected);
     if (!strncmp(start,"certificate matrix-locus",24) && isspace((unsigned char)start[24])) return ck_matrix_locus(text,why,steps,expected);
-    if (!strncmp(start, "certificate statement", 21) && isspace((unsigned char)start[21])) return ck_statement(text, why, steps,expected);
+    if (!strncmp(start, "certificate statement", 21) && isspace((unsigned char)start[21])) return ck_statement_form(text, why, steps, expected);
     if (!strncmp(start, "certificate dag", 15) && isspace((unsigned char)start[15])) return ck_dag(text, why, steps,expected);
     if (!strncmp(start,"certificate rational-order",26) && isspace((unsigned char)start[26])) return ck_rational_order(text,why,steps,expected);
     static const char ck_al_principal_header[]="certificate principal-identity";
