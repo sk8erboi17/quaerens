@@ -79606,6 +79606,10 @@ typedef struct {
 /* x/|x| elevato a un esponente, in 0: 1 a destra; a sinistra -1 elevato a
  * quell'esponente, che ha valori solo dove resta uguale a un intero (14h-6). */
 #define SIGN_TO(exponent) "(^ (/ x (abs x)) " exponent ")"
+/* Tendono a 1. Il primo in 0 ha un valore solo nello sviluppo congiunto (14i-4),
+ * il secondo per x grande solo nella scala 1/L (14i-3). */
+#define JOINT_ONE "(+ 1 (* (abs x) (ln (ln (/ 1 (abs x))))))"
+#define SLOW_ONE "(exp (/ 1 (ln x)))"
 
 /* Un limite a +infinito di una variabile reale. */
 #define AT_INFINITY(function, claim) "certificate limit\nvariable x\npoint +infinity\nfunction " function "\nclaim " claim "\nside infinity 1/t 4\nend\n"
@@ -81113,6 +81117,29 @@ static const LimitCertificatesCase limit_certificates_cases[] = {
      AT_ZERO(SIGN_TO("(+ (^ (sin 1) 2) (^ (cos 1) 2))"), "value 1 true")},
     {"in the joint expansion", CK_UNSUPPORTED, "logarithm of a coefficient",
      AT_ZERO("(+ (/ 1 (ln (neg (ln (abs x))))) " SIGN_TO("(+ (^ (sin x) 2) (^ (cos x) 2))") ")", "value 1 true")},
+    /* 14i-3 e 14i-4 hanno una regola loro per gli esponenti costanti, e
+     * accettavano queste potenze: vale la stessa distinzione. */
+    {"in the joint expansion with the exponent 3 + x - x", CK_UNSUPPORTED, "logarithm of a coefficient",
+     AT_ZERO("(* " JOINT_ONE " " SIGN_TO("(- (+ 3 x) x)") ")", "none true")},
+    {"whose limit is not 1 either", CK_UNSUPPORTED, "logarithm of a coefficient",
+     AT_ZERO("(* " JOINT_ONE " " SIGN_TO("(- (+ 3 x) x)") ")", "value 1 true")},
+    {"with the exponent 3 it has no limit", CK_ACCEPTED, "", AT_ZERO("(* " JOINT_ONE " " SIGN_TO("3") ")", "none true")},
+    {"1 + (-1)^{0 x} in the joint expansion", CK_UNSUPPORTED, "logarithm of a coefficient",
+     AT_ZERO("(+ " JOINT_ONE " (^ (neg 1) (* 0 x)))", "value 2 true")},
+    {"1 + (-1)^0 tends to 2", CK_ACCEPTED, "", AT_ZERO("(+ " JOINT_ONE " (^ (neg 1) 0))", "value 2 true")},
+    {"1 + 0^{2 + x - x} in the joint expansion", CK_UNSUPPORTED, "logarithm of a coefficient",
+     AT_ZERO("(+ " JOINT_ONE " (^ (- x x) (- (+ 2 x) x)))", "value 1 true")},
+    {"a positive base raised to 3 + x - x in the joint expansion", CK_ACCEPTED, "",
+     AT_ZERO("(* " JOINT_ONE " (^ (+ 2 (abs x)) (- (+ 3 x) x)))", "value 8 true")},
+    {"and not its square", CK_REJECTED, "do not give",
+     AT_ZERO("(* " JOINT_ONE " (^ (+ 2 (abs x)) (- (+ 3 x) x)))", "value 4 true")},
+    {"(-1)^{2 + x - x} in the scale 1/L", CK_UNSUPPORTED, "exponential of a function of L",
+     AT_INFINITY("(^ (neg " SLOW_ONE ") (- (+ 2 x) x))", "value 1 true")},
+    {"(-1)^{0 x} in the scale 1/L", CK_UNSUPPORTED, "exponential of a function of L",
+     AT_INFINITY("(^ (neg " SLOW_ONE ") (* 0 x))", "value 1 true")},
+    {"(-1)^3 in the scale 1/L", CK_ACCEPTED, "", AT_INFINITY("(^ (neg " SLOW_ONE ") 3)", "value (neg 1) true")},
+    {"a positive base raised to 3 + x - x in the scale 1/L", CK_ACCEPTED, "",
+     AT_INFINITY("(^ " SLOW_ONE " (- (+ 3 x) x))", "value 1 true")},
     {"with an irrational exponent it has no values to the left", CK_ACCEPTED, "", AT_ZERO(SIGN_TO("(root 2 2)"), "value 1 true")},
     {"nor with an exponent that varies", CK_ACCEPTED, "", AT_ZERO(SIGN_TO("(cos x)"), "value 1 true")},
     {"nor with one that varies more slowly than a power", CK_ACCEPTED, "",
@@ -81398,6 +81425,8 @@ static int test_limit_certificates(void) {
 #undef GROWTH
 #undef RECIPROCAL
 #undef SIGN_TO
+#undef JOINT_ONE
+#undef SLOW_ONE
 #undef AT_INFINITY
 #undef INDEX
 #undef CLASSES

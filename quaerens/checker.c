@@ -18430,7 +18430,8 @@ static int ck_lim_lettered(const CkNode *n) {
 
 /* Ritorna 1 se n contiene una lettera reale del limite fuori da ogni parte
  * intera: un esponente così non è mai una costante, qualunque sia il suo valore
- * (14h-6). Con sequence la lettera è un intero. */
+ * (14h-6). Con sequence la lettera è un intero. Lo chiede ogni valutatore di
+ * potenze, prima di usare il valore di un esponente: 14h, 14i-3 e 14i-4. */
 static int ck_lim_real_letter(const CkNode *n) {
     if (!n || ck_lim_discrete || n->kind == CK_FLOOR) return 0;
     if (n->kind == CK_LETTER) return n->name == ck_lim_x || (ck_lim_y && n->name == ck_lim_y);
@@ -18841,7 +18842,8 @@ static CkNear ck_log_series_eval(const CkNode *node, int retry) {
         b = ck_log_series_eval(node->b, 0);
         if (ck_status != CK_ACCEPTED || b.undefined) return b;
         if (a.undefined) return a;
-        if (b.series.exact && b.series.count <= 1 && (!b.series.count || !b.series.low) &&
+        /* Un esponente con una lettera reale non è una costante (14h-6). */
+        if (!ck_lim_real_letter(node->b) && b.series.exact && b.series.count <= 1 && (!b.series.count || !b.series.low) &&
             ck_c_rational(b.series.count ? b.series.coef[0] : ck_c_num(ck_num_int(0)), &q)) {
             if (!ck_num_is_int(q)) return ck_near_power(a, q, 0);
             if (ck_num_top(q) <= CK_MAX_POWER && ck_num_top(q) >= -CK_MAX_POWER)
@@ -19224,12 +19226,14 @@ static CkNear ck_joint_eval(CkJoint *j, const CkNode *node) {
         /* Le potenze intere usano l'inverso congiunto. Per esponenti
          * non interi, e per una base negativa, si ammette la regola
          * ordinaria, oppure exp(b ln a) se il logaritmo della base
-         * originale e' certificabile. */
+         * originale e' certificabile. Quest'ultima vale anche per un
+         * esponente costante che contiene una lettera reale, come 3 + x - x
+         * o 0 x: con una base negativa o zero decide allora 14h-6. */
         a = ck_joint_eval(j, node->a);
         b = ck_joint_eval(j, node->b);
         if (a.undefined || b.undefined || ck_status != CK_ACCEPTED) return ck_near_nowhere();
         CkSeries e = ck_ser_trim(b.series);
-        if (e.exact && e.count <= 1 && (!e.count || !e.low) &&
+        if (!ck_lim_real_letter(node->b) && e.exact && e.count <= 1 && (!e.count || !e.low) &&
             ck_c_rational(e.count ? e.coef[0] : ck_c_num(ck_num_int(0)), &q)) {
             if (ck_num_is_int(q)) {
                 if (ck_num_top(q) > CK_MAX_POWER || ck_num_top(q) < -CK_MAX_POWER) {
