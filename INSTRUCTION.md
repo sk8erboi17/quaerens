@@ -893,9 +893,11 @@ A false statement gets `FALSE` with a counterexample:
 
 **Other letters.** A letter that no quantifier and no index binds is a
 parameter, and the statement must hold for every value of it, where both
-sides are defined. The letter of a derivative sign is the variable of the
-function. A premise may also state hypotheses on the parameters, joined by
-`\land`:
+sides are defined. The letter `n` is the exception: without a quantifier it
+is a natural number from 1, so `n^{2} \ge n` is read as
+`\forall n \in \mathbb{N}\ (n^{2} \ge n)`. The letter of a derivative sign is
+the variable of the function. A premise may also state hypotheses on the
+parameters, joined by `\land`:
 
 ```latex
 \forall n \in \mathbb{N}\ \left(\sum_{k=1}^{n} \sin(k x) = \frac{\sin\frac{n x}{2} \sin\frac{(n+1) x}{2}}{\sin\frac{x}{2}}\right)
