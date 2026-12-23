@@ -1380,6 +1380,7 @@
  *            59a-2. Le barre annidate, per chi toglie \left e \right
  *            59a-3. Le altre scritture con più letture
  *            59a-4. Le graffe che non si stampano
+ *            59a-5. Le parentesi una dentro l'altra
  *       59b. Alberi logici posseduti, passi, rilettura e confronti esatti
  *       59c. Ingresso dei metodi e certificato originale/canonico
  *       59d. Intervalli comuni e casi affini del valore assoluto
@@ -3758,8 +3759,8 @@ static unsigned long long telescoping_work_limit = 4000000000ULL;
  * la loro vita finisce comunque con l'enunciato.
  *
  * Pila. Le funzioni che visitano un albero sono ricorsive, e la pila non
- * cresce: un enunciato lungo, che può avere alberi profondi, si legge
- * tenendo il conto di quanta ne chiederà (in fondo al capitolo).
+ * cresce: di ogni enunciato si tiene il conto di quanta ne chiede (in fondo al
+ * capitolo).
  */
 
 /* Memoria di lavoro per un enunciato, in byte. */
@@ -4008,42 +4009,6 @@ static void *arena_alloc(size_t bytes) { return arena_block(bytes,0); }
 /* Un nodo di un albero, dalla quota o dalla riserva; NULL se è finita anche lei. */
 static void *arena_node(size_t bytes) { return arena_block(bytes,ARENA_RESERVE); }
 
-/* 2c. UN TENTATIVO CHE PUÒ FINIRE LA MEMORIA.
- *
- * Una ricerca fatta di tentativi, ognuno con i suoi blocchi, può riempire
- * l'arena e avere ancora di che decidere: basta buttare via il tentativo
- * intero, con la risposta che ha dato, e passare al prossimo con la memoria di
- * prima. Una figura che non si trova, un campione che non si calcola, un caso
- * che non si chiude non dicono nulla dell'enunciato, con o senza memoria.
- *
- *     ArenaTrial trial = arena_try();
- *     int found = ...;
- *     if (!arena_kept(trial)) found = 0;
- *
- * Chi apre un tentativo lo chiude sempre, e quando arena_kept() risponde 0 non
- * usa più nulla di ciò che il tentativo ha scritto, nell'arena o fuori. */
-typedef struct {
-    size_t mark;    /* arena_used all'inizio: i blocchi del tentativo stanno sopra */
-    int refused;    /* work_allocation_failed di chi lo apre, che resta suo */
-} ArenaTrial;
-
-static ArenaTrial arena_try(void) {
-    ArenaTrial trial={arena_used,work_allocation_failed};
-    work_allocation_failed=0;
-    return trial;
-}
-
-/* Chiude trial. Ritorna 1 se non gli è stata negata della memoria, e i suoi
- * blocchi restano; altrimenti 0, e l'arena torna com'era. */
-static int arena_kept(ArenaTrial trial) {
-    int kept=!work_allocation_failed;
-    work_allocation_failed=trial.refused;
-    if(kept)return 1;
-    arena_used=trial.mark;
-    if(failure==OUT_OF_MEMORY)failure=NULL;
-    return 0;
-}
-
 /* Aggiunge una cifra già letta senza superare il deposito breve. Il
  * margine dipende dalla cifra effettiva, anche nell'ultima decina. */
 static int decimal_append_digit(long long *value,int digit) {
@@ -4134,55 +4099,73 @@ static void *work_arena_array(size_t count, size_t unit) {
  *
  * Quasi ogni funzione che visita un albero è ricorsiva: scende di un livello
  * di pila per ogni livello dell'albero. A differenza dell'arena e dei vettori
- * di lavoro la pila non cresce, e oltre il suo fondo il programma non dà un
- * esito: si ferma. Finché un enunciato stava in MAX_FORMULA caratteri i suoi
- * alberi non potevano essere abbastanza profondi; da quando il linguaggio
- * degli insiemi qualsiasi (17o-17x) legge enunciati di lunghezza qualsiasi
- * (gli altri linguaggi no: prove_core()) possono esserlo, e 20.000 negazioni
- * una dentro l'altra fermavano il programma. Ora la lettura di un enunciato
- * lungo tiene il conto della pila che i suoi alberi chiederanno, e si ferma
- * prima, con l'esito "pila di lavoro esaurita".
+ * di lavoro la pila non cresce, e oltre il suo fondo il programma si ferma, e
+ * con lui si perdono le risposte di tutto il documento. Perciò di ogni
+ * enunciato si tiene il conto della pila, e chi la finisce riceve "pila di
+ * lavoro esaurita".
  *
- * Due cose rendono profondo un albero.
+ * Fino a dicembre 2026 il conto si teneva solo oltre MAX_FORMULA caratteri,
+ * perché in uno più corto gli alberi hanno pochi livelli. Ma quanto costa un
+ * livello lo decide chi visita: una funzione con due tabelle da 9 KB fermava il
+ * programma a 410 parentesi, 853 caratteri, e una da 6 KB a una somma di 1300
+ * termini.
  *
- *   - L'annidamento vero: parentesi, negazioni, f(f(f(x))). Lo legge una
- *     discesa ricorsiva, che usa lei stessa la pila: quanta, lo dice la
- *     distanza tra l'indirizzo di una variabile locale e quello preso
- *     all'avvio (stack_used()). Si misura, e non si contano i livelli, perché
- *     il costo di un livello cambia di venti volte tra una compilazione
- *     ottimizzata e una con i sanitizer.
+ * Tre cose rendono profondo un albero.
+ *
+ *   - Le parentesi una dentro l'altra, di ogni specie: \sqrt{\sqrt{x}}, f(f(x)).
+ *     Un testo ne ha al più NESTING_LEVELS: è una regola di ogni grammatica
+ *     (59a-5), si conta sul testo e non dipende dalla macchina. Senza parentesi
+ *     fanno un livello i prefissi, come in \lnot \lnot P e in \sin \sin x.
  *   - Le catene e gli elenchi: "a \iff b \iff c", o le lettere di
  *     "\forall x, y, z", si leggono con un ciclo, che non usa pila, ma danno
- *     un albero a pettine, con un livello per anello o per lettera. Chi li
- *     legge conta i livelli in stack_chain_levels (chain_link(), nella
- *     lettura), e ognuno vale CHAIN_LEVEL_BYTES. Le catene di \land e di
- *     \lor, le sole che in un enunciato possono essere lunghe quanto si
- *     vuole (le ipotesi), in un enunciato lungo non sono a pettine: il
- *     lettore le unisce a metà (abstract_chain(), nella lettura).
+ *     un albero a pettine, con un livello per anello o per lettera. In un testo
+ *     sotto MAX_FORMULA gli anelli sono meno di duemila, due caratteri l'uno.
+ *     In uno più lungo chi li legge li conta in stack_chain_levels
+ *     (chain_link(), nella lettura), e ognuno vale CHAIN_LEVEL_BYTES. Le catene
+ *     di \land e di \lor, le sole che possono essere lunghe quanto si vuole (le
+ *     ipotesi), non sono a pettine: il lettore le unisce a metà
+ *     (abstract_chain(), nella lettura).
+ *   - Un numero scritto. Lo svolgimento di |T| \ge n (17x, nella lettura) ha n
+ *     quantificatori uno dentro l'altro. Lì il limite è la memoria: le sue
+ *     n(n - 1)/2 coppie riempiono l'arena poco oltre n = 1000.
  *
- * C'è un terzo modo, che questo budget non conta: un numero scritto. Lo
- * svolgimento di |T| \ge n (17x, nella lettura) ha n quantificatori uno dentro
- * l'altro anche in un enunciato corto. Lì il limite è la memoria: le sue
- * n(n - 1)/2 coppie riempiono l'arena poco oltre n = 1000 (misurato: 1150
- * si svolge, 1300 no), e con una pila di 8 MB quei livelli sono stati
- * visitati senza fermarsi anche con i sanitizer.
+ * Chi chiede la pila, e quanta. La distanza tra l'indirizzo di una variabile
+ * locale e quello preso all'avvio (stack_used()) dice quanta se ne usa; si
+ * misura perché il costo di un livello cambia di venti volte tra una
+ * compilazione ottimizzata e una con i sanitizer.
  *
- * La lettura conta il doppio: chi visiterà l'albero può usare, per livello,
- * più pila di chi lo ha letto. Sono misure fatte (novembre 2026, pila di
- * 8 MB, compilazione ottimizzata): la lettura usa da 600 a 1400 byte per
- * livello di annidamento e le visite meno; un anello di catena costa alle
- * visite da 140 a 210 byte. stack_budget, di default, è metà di quella pila.
+ *   - Chi legge un testo chiama stack_room() a ogni passo. Conta il doppio di
+ *     ciò che la lettura usa, perché chi visiterà l'albero può usare, per
+ *     livello, più pila di chi lo ha letto, e in tutto non passa stack_budget.
+ *     Si misura da dove è cominciato l'enunciato (stack_enter()): una domanda
+ *     fatta dentro una dimostrazione non paga la pila di chi la fa.
+ *   - Chi visita un albero chiama stack_step(), a ogni livello, se un livello
+ *     gli costa più di 2 KB: sotto, le due migliaia di livelli di un testo
+ *     corto stanno in stack_budget. La chiama anche chi scende di un livello per
+ *     ogni pezzo di un testo lungo quanto si vuole, come sp_flat() (28u-20) per
+ *     ogni disgiunto. Si ferma una volta e mezza oltre il budget, misurato
+ *     dall'avvio. Nessuna strada passa quel punto, e con una pila di
+ *     8 MB ne restano 2 a chi non chiede.
+ *
+ * I byte sono una rete, e non decidono le risposte: un enunciato che la tocca
+ * con una compilazione può non toccarla con un'altra. Un limite che si incontra
+ * scrivendo enunciati si conta in livelli, come NESTING_LEVELS e mt_make().
  *
  * Non è un tetto alla grandezza dei modelli né al numero delle ipotesi: è
  * il budget di una risorsa che il programma non può allargare, e chi lo
  * esaurisce riceve un NON DIMOSTRATO che lo dice, come per la memoria. */
-#define CHAIN_LEVEL_BYTES 256  /* byte di pila che un anello di una catena a pettine costa a chi la visita */
+#define CHAIN_LEVEL_BYTES 256  /* byte di pila che un anello di una catena a pettine costa a chi la visita: da 140 a 210, misurati */
+/* Parentesi una dentro l'altra in un testo (59a-5): fino a 5900 byte l'una,
+ * contati due volte, stanno in stack_budget.
+ * Warning: il verificatore legge 400 gruppi (CK_SIGN_DEPTH), compresi quelli che
+ * il motore aggiunge al testo: questo numero resta più basso, o un enunciato
+ * letto e dimostrato non avrebbe il certificato. */
+#define NESTING_LEVELS 350
 
-/* Byte di pila concessi agli alberi di un enunciato lungo (--stack-budget):
- * la metà di una pila di 8 MB, quella consueta. Chi lavora con una pila più
- * piccola (ulimit -s) deve abbassarlo, perché in C standard il programma non
- * può sapere quanta ne ha: con 2 MB di pila e il budget di default 2000
- * parentesi annidate lo fermano ancora. */
+/* Byte di pila concessi agli alberi di un enunciato (--stack-budget): la metà
+ * di una pila di 8 MB, quella consueta. Chi lavora con una pila più piccola
+ * (ulimit -s) deve abbassarlo, perché in C standard il programma non può sapere
+ * quanta ne ha. */
 static size_t stack_budget = (size_t)4 << 20;
 
 /* L'esito di chi esaurisce il budget della pila. Ha un nome perché prove()
@@ -4190,33 +4173,111 @@ static size_t stack_budget = (size_t)4 << 20;
  * hanno detto. */
 static const char *const STACK_EXHAUSTED = "working stack exhausted: the statement is nested too deeply" RESOURCE_LIMIT(RESOURCE_DEPTH);
 
-static uintptr_t stack_origin;     /* Indirizzo di una variabile locale di engine_init(): il punto da cui si misura. */
+static uintptr_t stack_origin;     /* Indirizzo di una variabile locale di engine_init(): il punto da cui si misura. 0 prima. */
+static size_t stack_base;          /* Pila in uso quando è cominciato l'enunciato in corso. */
 static size_t stack_chain_levels;  /* Anelli delle catene a pettine lette nell'enunciato in corso. */
-static int stack_guard;            /* 1 mentre si lavora a un enunciato lungo: solo allora si misura. */
-/* 1 se il budget è finito lavorando all'enunciato in corso. Come
- * work_allocation_failed, non lo cancella un tentativo successivo: lo
- * azzera e lo legge solo prove(). */
+/* 1 se la pila è finita lavorando all'enunciato in corso. Come
+ * work_allocation_failed, non lo cancella un tentativo successivo: una funzione
+ * fermata a metà può avere risposto "no" senza saperlo. Lo azzera chi comincia
+ * un enunciato, e lo legge chi ne dà il verdetto (59g-2). */
 static int stack_exhausted;
 
 /* Ritorna i byte di pila tra il punto di avvio e chi chiama. La differenza
  * si fa tra interi e in valore assoluto, perché il verso in cui la pila
- * cresce dipende dalla macchina. */
+ * cresce dipende dalla macchina. Senza engine_init() il punto di avvio è la
+ * prima chiamata: misurati da zero, tutti gli enunciati avrebbero la pila
+ * finita. */
 static size_t stack_used(void) {
     char here;
     uintptr_t now = (uintptr_t)(void *)&here;
+    if (!stack_origin) stack_origin = now;
     return (size_t)(now > stack_origin ? now - stack_origin : stack_origin - now);
 }
 
-/* Ritorna 1 se gli alberi dell'enunciato in corso stanno ancora nel budget
- * della pila: il doppio di quella in uso, più quella delle catene lette.
+/* Per chi visita un albero: ritorna 1 se c'è pila per un altro livello.
  * Altrimenti annota stack_exhausted e ritorna 0, e così a ogni chiamata
- * successiva: nessun lettore deve proseguire. Per un enunciato corto
- * ritorna sempre 1, senza misurare. */
-static int stack_room(void) {
-    if (!stack_guard) return 1;
-    size_t reading = 2 * stack_used();
-    if (reading > stack_budget || stack_chain_levels > (stack_budget - reading) / CHAIN_LEVEL_BYTES) stack_exhausted = 1;
+ * successiva: chi chiede risponde "non so", e l'enunciato non riceve una
+ * risposta da un conto fermato a metà. */
+static int stack_step(void) {
+    size_t used = stack_used();
+    if (used > stack_budget && used - stack_budget > stack_budget / 2) stack_exhausted = 1;
     return !stack_exhausted;
+}
+
+/* Per chi legge un testo: ritorna 1 se gli alberi dell'enunciato in corso
+ * stanno ancora nel budget della pila, il doppio di quella che la lettura usa
+ * più quella delle catene lette. Altrimenti fa come stack_step(). */
+static int stack_room(void) {
+    size_t used = stack_used(), reading = used > stack_base ? used - stack_base : 0;
+    if (reading > stack_budget / 2 || stack_chain_levels > (stack_budget - 2 * reading) / CHAIN_LEVEL_BYTES) stack_exhausted = 1;
+    return stack_step();
+}
+
+/* Il conto della pila di un enunciato, da mettere da parte mentre se ne decide
+ * un altro: una domanda che un metodo fa dentro il suo. */
+typedef struct {
+    size_t base, chain_levels;  /* stack_base e stack_chain_levels */
+    int exhausted;              /* stack_exhausted */
+} StackMark;
+
+/* Comincia un enunciato: il conto riparte da qui. Ritorna quello di chi lo
+ * chiede, da ridare a stack_leave(). Se chi lo chiede ha già usato tutto
+ * stack_budget l'enunciato comincia con la pila finita, e non si tenta: alle
+ * visite dei suoi alberi deve restarne altrettanta, metà di una pila di 8 MB,
+ * e le domande una dentro l'altra devono avere una fine. */
+static StackMark stack_enter(void) {
+    StackMark outer = {stack_base, stack_chain_levels, stack_exhausted};
+    stack_base = stack_used();
+    stack_chain_levels = 0;
+    stack_exhausted = stack_base > stack_budget;
+    return outer;
+}
+
+/* Riprende il conto di chi aveva chiesto: della pila finita da una domanda
+ * resta solo che la domanda non ha risposta. */
+static void stack_leave(StackMark outer) {
+    stack_base = outer.base;
+    stack_chain_levels = outer.chain_levels;
+    stack_exhausted = outer.exhausted;
+}
+
+/* 2c. UN TENTATIVO CHE PUÒ FINIRE LA MEMORIA.
+ *
+ * Una ricerca fatta di tentativi, ognuno con i suoi blocchi, può riempire
+ * l'arena e avere ancora di che decidere: basta buttare via il tentativo
+ * intero, con la risposta che ha dato, e passare al prossimo con la memoria di
+ * prima. Una figura che non si trova, un campione che non si calcola, un caso
+ * che non si chiude non dicono nulla dell'enunciato, con o senza memoria. Lo
+ * stesso vale per la pila, che un tentativo finito restituisce.
+ *
+ *     ArenaTrial trial = arena_try();
+ *     int found = ...;
+ *     if (!arena_kept(trial)) found = 0;
+ *
+ * Chi apre un tentativo lo chiude sempre, e quando arena_kept() risponde 0 non
+ * usa più nulla di ciò che il tentativo ha scritto, nell'arena o fuori. */
+typedef struct {
+    size_t mark;    /* arena_used all'inizio: i blocchi del tentativo stanno sopra */
+    int refused;    /* work_allocation_failed di chi lo apre, che resta suo */
+    int exhausted;  /* e il suo stack_exhausted */
+} ArenaTrial;
+
+static ArenaTrial arena_try(void) {
+    ArenaTrial trial={arena_used,work_allocation_failed,stack_exhausted};
+    work_allocation_failed=stack_exhausted=0;
+    return trial;
+}
+
+/* Chiude trial. Ritorna 1 se non gli sono mancate né memoria né pila, e i suoi
+ * blocchi restano; altrimenti 0, e l'arena torna com'era. */
+static int arena_kept(ArenaTrial trial) {
+    int kept=!work_allocation_failed&&!stack_exhausted;
+    work_allocation_failed=trial.refused;
+    stack_exhausted=trial.exhausted;
+    if(kept)return 1;
+    arena_used=trial.mark;
+    if(failure==OUT_OF_MEMORY||failure==STACK_EXHAUSTED)failure=NULL;
+    return 0;
 }
 
 /* Un insieme finito di indici: variabili della ricerca o tipi non vuoti
@@ -13571,6 +13632,156 @@ static ReadInterval *read_interval(NumberSet *set, const int *name, int names) {
  * quale dominio era scritto, prima del suo abbassamento. */
 static Formula *interval_guard(const ReadInterval *r, int name, Formula *body, FormulaKind kind, const char *start);
 
+/* 17b. Quantificatore: le lettere, l'insieme, la condizione. Comincia in start,
+ * al token corrente. Ha una funzione sua perché i suoi locali sono molti, e
+ * logic_unary() sta in ogni giro della ricorsione: senza ottimizzazioni li
+ * pagavano, 4 KB, anche ogni parentesi e ogni \lnot. */
+static Formula *logic_quantified(const char *start) {
+    FormulaKind kind = is_command("forall") ? F_FORALL : F_EXISTS;
+    int *name = NULL, names = 0;
+    size_t name_capacity = 0;
+    do {
+        next_token();  /* supera il quantificatore, poi ogni virgola */
+        if (token.kind != T_LETTER) {
+            syntax("after a quantifier letters separated by commas are needed");
+            break;
+        }
+        if (!work_reserve((void **)&name, &name_capacity, (size_t)names + 1, sizeof *name)) {
+            free(name); return formula_node(F_EQUAL, NULL, NULL, start);
+        }
+        name[names++] = declared_letter();
+    } while (is_char(','));
+
+    /* L'insieme, lo stesso per tutte le lettere. Se manca (17m) ogni
+     * lettera aspetta il suo: numbers[i].start resta NULL finché
+     * un'appartenenza della condizione non glielo dà. */
+    size_t number_count = names ? (size_t)names : 1;
+    NumberSet *numbers = arena_alloc(number_count * sizeof *numbers);
+    if (!numbers) { free(name); return formula_node(F_EQUAL, NULL, NULL, start); }
+    memset(numbers, 0, number_count * sizeof *numbers);
+    int stated = is_command("in") || !pair_set_count, first_pair = pair_variable_count;
+    ReadInterval *interval = NULL;
+    if (stated) {
+        if (!is_command("in")) syntax("after the letters of a quantifier \\in and a numeric set are needed");
+        next_token();
+
+        /* 17t-2. Un insieme di coppie, A \times B o A^{2}, o (17t-4) un
+         * insieme di numeri complessi dichiarato: ogni lettera sta per
+         * una coppia, e il suo insieme in scope[] resta vuoto. */
+        const ComplexSet *complex = token.kind == T_LETTER ? complex_set_find(token.ch) : NULL;
+        ParserState here = parser_save();
+        const char *here_consumed = consumed;
+        complex_wanted = 1;
+        if (complex) next_token();
+        else if (!(interval = read_interval(&numbers[0], name, names))) numbers[0] = parse_numbers();
+        complex_wanted = 0;
+
+        /* 17s. \mathbb{C}: ogni lettera sta per un numero complesso, la
+         * coppia di due reali, come per un insieme dichiarato (17t-4). */
+        int complex_numbers = !complex && numbers[0].complex;
+        if (!syntax_error && !interval && (complex || complex_numbers || square_follows() || is_command("times"))) {
+            NumberSet side[2];
+            if (complex) {
+                side[0] = side[1] = complex->part;
+            } else if (complex_numbers) {
+                pairs_second(&numbers[0], &side[1]);
+                side[0] = numbers[0];
+            } else {
+                parser_restore(here);
+                consumed = here_consumed;
+                parse_pairs(side);
+            }
+            memset(numbers, 0, number_count * sizeof *numbers);
+            for (int i = 0; i < names; i++)
+                if (!pair_variable_add(name[i], &numbers[i], side, complex || complex_numbers)) syntax("too many letters standing for a pair" RESOURCE_LIMIT(RESOURCE_SIZE));
+        }
+        for (int i = 1; i < names && numbers[0].start; i++) numbers[i] = numbers[0];
+    }
+
+    /* La condizione, letta con le lettere in vista. */
+    int outer = scope_count;
+    for (int i = 0; i < names; i++) if (!scope_push((Bound){name[i], &numbers[i]})) break;
+    indexed_letters_open(name, names, 1);
+    Formula *node = logic_unary();
+    indexed_letters_open(name, names, -1);
+    scope_count = outer;
+
+    /* 17m. Senza insieme, il quantificatore ha senso solo se la
+     * condizione obbliga ogni lettera a stare nell'insieme che ha
+     * ricevuto: per un "per ogni" deve farlo la negazione della
+     * condizione, perché è lì che la lettera potrebbe stare fuori. Così
+     * anche per una lettera che è diventata una coppia (17t-2), che però
+     * non deve essere stata usata anche come numero. */
+    for (int i = 0; i < names && !syntax_error; i++) {
+        const PairVariable *pair = pair_variable_find(name[i], &numbers[i]);
+        if (pair && numbers[i].start) syntax("a letter is used both as a pair and as a number");
+        else if (!stated && ((!numbers[i].start && !pair) || !imposes_membership(node, kind == F_FORALL, name[i])))
+            syntax("a quantifier without a set is allowed only if the condition forces the letter to be in a set, by membership in a declared relation");
+    }
+
+    /* \forall a, b è \forall a \forall b: un nodo per lettera, costruiti
+     * dall'ultima lettera alla prima. Una coppia (17t-2) ha un nodo per
+     * componente, e il primo ricorda la lettera della coppia. */
+    for (int i = names - 1; i >= 0; i--) {
+        const PairVariable *pair = pair_variable_find(name[i], &numbers[i]);
+        for (int k = pair ? 1 : 0; k >= 0; k--) {
+            node = formula_node(kind, interval_guard(interval, name[i], node, kind, start), NULL, start);
+            node->interval = interval;
+            node->variable = pair ? pair->part[k] : name[i];
+            node->numbers = pair ? pair->numbers[k] : numbers[i];
+            node->pair = pair && k == 0 ? name[i] : 0;
+            node->complex = pair && k == 0 && pair->complex;
+        }
+    }
+
+    /* Le coppie di questo quantificatore escono di vista; quelle dei
+     * quantificatori più esterni, nate leggendo questa condizione,
+     * restano. */
+    int kept = first_pair;
+    for (int i = first_pair; i < pair_variable_count; i++) {
+        int own = 0;
+        for (int j = 0; j < names; j++) own = own || pair_variables[i].bound == &numbers[j];
+        if (!own) pair_variables[kept++] = pair_variables[i];
+    }
+    pair_variable_count = kept;
+    free(name);
+    return node;
+}
+
+/* 17c. La dichiarazione dell'applicazione name, letta fino a \colon; symbol non è
+ * zero se è un'operazione. Se il dominio è un insieme di coppie gli argomenti
+ * sono due, e un'operazione deve averne due. Ha una funzione sua come
+ * logic_quantified(), e per lo stesso motivo. */
+static Formula *logic_map(int name, int symbol, const char *start) {
+    NumberSet domain[2];
+    next_token();
+    complex_wanted = !symbol;
+    if (symbol) parse_pairs(domain); else domain[0] = domain[1] = parse_numbers();
+    complex_wanted = 0;
+
+    /* 17s. Anche un'applicazione di \mathbb{C} ha due argomenti, le
+     * parti del suo numero complesso, ma se ne scrive uno. */
+    int complex_domain = !symbol && domain[0].complex;
+    int binary = symbol || (!syntax_error && pairs_second(&domain[0], &domain[1]));
+    if (is_command("times") || is_char('^'))
+        syntax("a map is read with one argument, or with two real ones: f \\colon A \\to C or f \\colon A \\times B \\to C");
+    if (is_command("to") || is_command("rightarrow") || is_command("longrightarrow")) next_token();
+    else syntax("in a declaration f \\colon A \\to B, \\to is missing");
+    complex_wanted = !symbol;
+    NumberSet codomain = parse_numbers(), second;
+    complex_wanted = 0;
+
+    /* 17s. A valori in coppie: due applicazioni, una per componente. */
+    int paired = !symbol && pairs_second(&codomain, &second);
+    if (map_find(name) || pair_set_find(name)) syntax("the same map is declared twice");
+    else if (map_count + 1 + paired > MAX_MAPS) syntax("too many maps declared in a statement" RESOURCE_LIMIT(RESOURCE_SIZE));
+    else if (!syntax_error) {
+        maps[map_count++] = (Map){name, domain[0], codomain, 0, NULL, binary, domain[1], 0, 0, {{0}}, paired ? PAIR_NAMES + name : 0, 0, 0, 0, 0, complex_domain};
+        if (paired) maps[map_count++] = (Map){PAIR_NAMES + name, domain[0], second, 0, NULL, binary, domain[1], 0, 0, {{0}}, 0, 2, 0, 0, 0, complex_domain};
+    }
+    return formula_node(F_MAP, NULL, NULL, start);
+}
+
 /* unary: vedi la grammatica in testa al capitolo. */
 static Formula *logic_unary(void) {
     const char *start = token.start;
@@ -13590,118 +13801,7 @@ static Formula *logic_unary(void) {
         parser_restore(before);
     }
 
-    /* 17b. Quantificatore: le lettere, l'insieme, la condizione. */
-    if (is_command("forall") || is_command("exists")) {
-        FormulaKind kind = is_command("forall") ? F_FORALL : F_EXISTS;
-        int *name = NULL, names = 0;
-        size_t name_capacity = 0;
-        do {
-            next_token();  /* supera il quantificatore, poi ogni virgola */
-            if (token.kind != T_LETTER) {
-                syntax("after a quantifier letters separated by commas are needed");
-                break;
-            }
-            if (!work_reserve((void **)&name, &name_capacity, (size_t)names + 1, sizeof *name)) {
-                free(name); return formula_node(F_EQUAL, NULL, NULL, start);
-            }
-            name[names++] = declared_letter();
-        } while (is_char(','));
-
-        /* L'insieme, lo stesso per tutte le lettere. Se manca (17m) ogni
-         * lettera aspetta il suo: numbers[i].start resta NULL finché
-         * un'appartenenza della condizione non glielo dà. */
-        size_t number_count = names ? (size_t)names : 1;
-        NumberSet *numbers = arena_alloc(number_count * sizeof *numbers);
-        if (!numbers) { free(name); return formula_node(F_EQUAL, NULL, NULL, start); }
-        memset(numbers, 0, number_count * sizeof *numbers);
-        int stated = is_command("in") || !pair_set_count, first_pair = pair_variable_count;
-        ReadInterval *interval = NULL;
-        if (stated) {
-            if (!is_command("in")) syntax("after the letters of a quantifier \\in and a numeric set are needed");
-            next_token();
-
-            /* 17t-2. Un insieme di coppie, A \times B o A^{2}, o (17t-4) un
-             * insieme di numeri complessi dichiarato: ogni lettera sta per
-             * una coppia, e il suo insieme in scope[] resta vuoto. */
-            const ComplexSet *complex = token.kind == T_LETTER ? complex_set_find(token.ch) : NULL;
-            ParserState here = parser_save();
-            const char *here_consumed = consumed;
-            complex_wanted = 1;
-            if (complex) next_token();
-            else if (!(interval = read_interval(&numbers[0], name, names))) numbers[0] = parse_numbers();
-            complex_wanted = 0;
-
-            /* 17s. \mathbb{C}: ogni lettera sta per un numero complesso, la
-             * coppia di due reali, come per un insieme dichiarato (17t-4). */
-            int complex_numbers = !complex && numbers[0].complex;
-            if (!syntax_error && !interval && (complex || complex_numbers || square_follows() || is_command("times"))) {
-                NumberSet side[2];
-                if (complex) {
-                    side[0] = side[1] = complex->part;
-                } else if (complex_numbers) {
-                    pairs_second(&numbers[0], &side[1]);
-                    side[0] = numbers[0];
-                } else {
-                    parser_restore(here);
-                    consumed = here_consumed;
-                    parse_pairs(side);
-                }
-                memset(numbers, 0, number_count * sizeof *numbers);
-                for (int i = 0; i < names; i++)
-                    if (!pair_variable_add(name[i], &numbers[i], side, complex || complex_numbers)) syntax("too many letters standing for a pair" RESOURCE_LIMIT(RESOURCE_SIZE));
-            }
-            for (int i = 1; i < names && numbers[0].start; i++) numbers[i] = numbers[0];
-        }
-
-        /* La condizione, letta con le lettere in vista. */
-        int outer = scope_count;
-        for (int i = 0; i < names; i++) if (!scope_push((Bound){name[i], &numbers[i]})) break;
-        indexed_letters_open(name, names, 1);
-        Formula *node = logic_unary();
-        indexed_letters_open(name, names, -1);
-        scope_count = outer;
-
-        /* 17m. Senza insieme, il quantificatore ha senso solo se la
-         * condizione obbliga ogni lettera a stare nell'insieme che ha
-         * ricevuto: per un "per ogni" deve farlo la negazione della
-         * condizione, perché è lì che la lettera potrebbe stare fuori. Così
-         * anche per una lettera che è diventata una coppia (17t-2), che però
-         * non deve essere stata usata anche come numero. */
-        for (int i = 0; i < names && !syntax_error; i++) {
-            const PairVariable *pair = pair_variable_find(name[i], &numbers[i]);
-            if (pair && numbers[i].start) syntax("a letter is used both as a pair and as a number");
-            else if (!stated && ((!numbers[i].start && !pair) || !imposes_membership(node, kind == F_FORALL, name[i])))
-                syntax("a quantifier without a set is allowed only if the condition forces the letter to be in a set, by membership in a declared relation");
-        }
-
-        /* \forall a, b è \forall a \forall b: un nodo per lettera, costruiti
-         * dall'ultima lettera alla prima. Una coppia (17t-2) ha un nodo per
-         * componente, e il primo ricorda la lettera della coppia. */
-        for (int i = names - 1; i >= 0; i--) {
-            const PairVariable *pair = pair_variable_find(name[i], &numbers[i]);
-            for (int k = pair ? 1 : 0; k >= 0; k--) {
-                node = formula_node(kind, interval_guard(interval, name[i], node, kind, start), NULL, start);
-                node->interval = interval;
-                node->variable = pair ? pair->part[k] : name[i];
-                node->numbers = pair ? pair->numbers[k] : numbers[i];
-                node->pair = pair && k == 0 ? name[i] : 0;
-                node->complex = pair && k == 0 && pair->complex;
-            }
-        }
-
-        /* Le coppie di questo quantificatore escono di vista; quelle dei
-         * quantificatori più esterni, nate leggendo questa condizione,
-         * restano. */
-        int kept = first_pair;
-        for (int i = first_pair; i < pair_variable_count; i++) {
-            int own = 0;
-            for (int j = 0; j < names; j++) own = own || pair_variables[i].bound == &numbers[j];
-            if (!own) pair_variables[kept++] = pair_variables[i];
-        }
-        pair_variable_count = kept;
-        free(name);
-        return node;
-    }
+    if (is_command("forall") || is_command("exists")) return logic_quantified(start);
 
     /* 17g. Sistema: \begin{cases} c \\ c ... \end{cases} è la congiunzione
      * delle sue righe. Si legge prima l'apertura, poi le righe, poi la
@@ -13731,45 +13831,16 @@ static Formula *logic_unary(void) {
         return node;
     }
 
-    /* 17c. Dichiarazione di un'applicazione. Se il dominio è un insieme di
-     * coppie gli argomenti sono due; con un simbolo al posto della lettera è
-     * un'operazione, e due devono essere. Si distingue da un confronto che
-     * comincia con una lettera solo al token dopo, \colon: si guarda avanti
-     * e, se non c'è, si torna indietro. */
+    /* 17c. Dichiarazione di un'applicazione, o di un'operazione se al posto
+     * della lettera c'è un simbolo. Si distingue da un confronto che comincia
+     * con una lettera solo al token dopo, \colon: si guarda avanti e, se non
+     * c'è, si torna indietro. */
     int symbol = operation_name();
     if (token.kind == T_LETTER || symbol) {
         ParserState before = parser_save();
         int name = symbol ? symbol : token.ch;
         next_token();
-        if (is_command("colon")) {
-            NumberSet domain[2];
-            next_token();
-            complex_wanted = !symbol;
-            if (symbol) parse_pairs(domain); else domain[0] = domain[1] = parse_numbers();
-            complex_wanted = 0;
-
-            /* 17s. Anche un'applicazione di \mathbb{C} ha due argomenti, le
-             * parti del suo numero complesso, ma se ne scrive uno. */
-            int complex_domain = !symbol && domain[0].complex;
-            int binary = symbol || (!syntax_error && pairs_second(&domain[0], &domain[1]));
-            if (is_command("times") || is_char('^'))
-                syntax("a map is read with one argument, or with two real ones: f \\colon A \\to C or f \\colon A \\times B \\to C");
-            if (is_command("to") || is_command("rightarrow") || is_command("longrightarrow")) next_token();
-            else syntax("in a declaration f \\colon A \\to B, \\to is missing");
-            complex_wanted = !symbol;
-            NumberSet codomain = parse_numbers(), second;
-            complex_wanted = 0;
-
-            /* 17s. A valori in coppie: due applicazioni, una per componente. */
-            int paired = !symbol && pairs_second(&codomain, &second);
-            if (map_find(name) || pair_set_find(name)) syntax("the same map is declared twice");
-            else if (map_count + 1 + paired > MAX_MAPS) syntax("too many maps declared in a statement" RESOURCE_LIMIT(RESOURCE_SIZE));
-            else if (!syntax_error) {
-                maps[map_count++] = (Map){name, domain[0], codomain, 0, NULL, binary, domain[1], 0, 0, {{0}}, paired ? PAIR_NAMES + name : 0, 0, 0, 0, 0, complex_domain};
-                if (paired) maps[map_count++] = (Map){PAIR_NAMES + name, domain[0], second, 0, NULL, binary, domain[1], 0, 0, {{0}}, 0, 2, 0, 0, 0, complex_domain};
-            }
-            return formula_node(F_MAP, NULL, NULL, start);
-        }
+        if (is_command("colon")) return logic_map(name, symbol, start);
 
         /* 17s. La definizione delle iterate: f^{c} = f, oppure f^{e} = f \circ
          * f^{e'}. Un esponente seguito da una parentesi è invece l'iterata
@@ -40084,9 +40155,8 @@ static int mt_rehash(void) {
 }
 
 /* Byte di pila che un livello di un termine o di una formula costa al più a
- * chi lo visita: 800, misurati senza ottimizzazioni (a1_sift_term() con
- * a1_menu_at()), e un margine. */
-#define MT_LEVEL_BYTES 1024
+ * chi lo visita: 3600, senza ottimizzazioni, a mt_eval(), e un margine. */
+#define MT_LEVEL_BYTES 4096
 
 /* Il nodo con questi campi: quello che c'è già, o uno nuovo (165b).
  * Ritorna -1 se la memoria manca, o se il nodo avrebbe più livelli di quanti
@@ -41940,14 +42010,15 @@ static void mt_write_node(int n, void (*put)(const char *, ...)) {
  * chiamato da questa lettura.
  *
  * Un enunciato che questa lettura non riconosce puo' averlo un capitolo con
- * un lettore suo, e i metodi si chiedono lo stesso. Cinque regole invece
+ * un lettore suo, e i metodi si chiedono lo stesso. Sei regole invece
  * valgono in ogni grammatica, e il loro rifiuto e' la risposta su ogni strada
  * (59a-1, prima di prove_named()): due numeri accostati (9k) non sono un
  * prodotto, tranne i cicli; un decimale vuole le graffe quando è un esponente,
  * un pedice o un argomento di \frac (8a); barre semplici che si leggono in due
  * modi non dicono quale valore assoluto contiene l'altro (59a-2); 2^{3}^{2},
  * \sin^{-1} x e le altre scritture con più letture non ne scelgono una (59a-3);
- * graffe che non si stampano non raggruppano per chi legge la pagina (59a-4).
+ * graffe che non si stampano non raggruppano per chi legge la pagina (59a-4);
+ * le parentesi una dentro l'altra hanno un numero massimo di livelli (59a-5).
  *
  * Le posizioni sono intervalli di byte nella stringa originale; il testo
  * dell'errore conta i caratteri UTF-8 da uno. Non si sottraggono puntatori
@@ -43078,6 +43149,12 @@ static int nf_bars_term(const NfReader *r,size_t i) {
         !nf_char(r,i,'^')&&!nf_char(r,i,'_')&&!nf_char(r,i,'!')&&!nf_char(r,i,'\'');
 }
 
+/* 1 se con il token i può cominciare un termine: con lui, o con un segno o una
+ * barra che gli sta davanti. */
+static int nf_bars_first(const NfReader *r,size_t i) {
+    return nf_bars_term(r,i)||nf_char(r,i,'+')||nf_char(r,i,'-')||(i<r->count&&nf_bar(&r->token[i]));
+}
+
 /* Appaia le barre dei token di nf_lex() e segna in inner quelle dei valori
  * assoluti da mettere fra parentesi. Ritorna 0 se il testo ha due letture o
  * manca la memoria, con il motivo nella forma. */
@@ -43119,8 +43196,7 @@ static int nf_pair_bars(NfReader *r) {
                 stack[top]=(NfBars){.open=i,.base=top,.doubt=r->count,.inner=inner,.opened=1};
                 continue;
             }
-            int term=nf_bars_term(r,i+1);   /* se non lo è, può aprire solo dove deve, prima di un segno o di una barra */
-            int first=term||nf_char(r,i+1,'+')||nf_char(r,i+1,'-')||(i+1<r->count&&nf_bar(&r->token[i+1]));
+            int term=nf_bars_term(r,i+1),first=nf_bars_first(r,i+1);   /* prima di un segno o di una barra può aprire solo dove deve */
             unsigned long long reached=(first?group->opened:0)|(term?group->closed:0);
             group->closed>>=1;group->opened=reached<<1;
             if(!now->plain||!now->value) {
@@ -43635,6 +43711,38 @@ static int nf_plain_groups(NfReader *r) {
     return good;
 }
 
+/* 59a-5. LE PARENTESI UNA DENTRO L'ALTRA. Chi legge scende di qualche livello
+ * di pila per ogni parentesi che si apre, e altrettanto scende chi visita
+ * l'albero. Oltre NESTING_LEVELS il testo si rifiuta prima di leggerlo: quante
+ * parentesi ha non dipende da come è compilato il programma, la pila che
+ * costano sì (capitolo 2). È il limite di una risorsa, non un difetto del
+ * testo: l'esito è NON DIMOSTRATO.
+ *
+ * La regola è del testo scritto, e la chiede written_form_refused(). Quello
+ * delle domande interne può avere qualche livello in più, che gli ha aggiunto
+ * il motore, e lo sorveglia la pila.
+ *
+ * Contano le parentesi di ogni specie, con le graffe degli argomenti, e gli
+ * ambienti. Non contano le barre semplici, che non dicono se aprono. Una quadra
+ * aperta dopo cui non comincia un termine chiude un intervallo, come in
+ * [0, 1[: contarla come aperta farebbe rifiutare duecento ipotesi in fila. Un
+ * testo mal bilanciato, o che non si divide in token, lo giudicano le altre
+ * regole. */
+static NormalShape nesting_check(const char *text) {
+    NfReader r={.text=text,.length=strlen(text),.shape={.status=NF_SHAPE_VALID,.opening=(size_t)-1,.family="formal statement",.expected="a complete statement"}};
+    size_t level=0;
+    if(!nf_lex(&r))r.shape.status=NF_SHAPE_VALID;
+    for(size_t i=0;i<r.count&&level<=NESTING_LEVELS;i++) {
+        const NfToken *t=&r.token[i];
+        if(nf_word(&r,i,"begin")||(t->kind==NF_OPEN&&(t->ch!='['||nf_bars_first(&r,i+1))))level++;
+        else if(level&&(t->kind==NF_OPEN||t->kind==NF_CLOSE||nf_word(&r,i,"end")))level--;
+        if(level>NESTING_LEVELS)nf_problem(&r,NF_SHAPE_RESOURCE,t->at,t->end,(size_t)-1,"fewer brackets inside one another",STACK_EXHAUSTED);
+    }
+    stack_exhausted|=level>NESTING_LEVELS;
+    free(r.token);
+    return r.shape;
+}
+
 /* Le regole che valgono in ogni grammatica: 9k sui numeri accostati, 8a sui
  * decimali senza graffe, 59a-2 sulle barre semplici, 59a-3 sulle altre
  * scritture con più letture, 59a-4 sulle graffe che non si stampano, che si
@@ -43646,15 +43754,12 @@ static int nf_plain_groups(NfReader *r) {
  * token è rifiutato. */
 static NormalShape normal_rules_check(const char *text) {
     NfReader r={.text=text,.length=strlen(text),.shape={.status=NF_SHAPE_VALID,.opening=(size_t)-1,.family="formal statement",.expected="a complete statement"}};
-    int saved_guard=stack_guard;
     size_t saved_chains=stack_chain_levels;
-    stack_guard=r.length>=MAX_FORMULA;   /* un ciclo lo legge un lettore ricorsivo */
     stack_chain_levels=0;
     if(nf_lex(&r)&&nf_pair_bars(&r)&&nf_drop_plain_braces(&r)&&nf_plain_groups(&r)&&nf_iff_alone(&r)) {
         for(size_t i=0,good=1;i<r.count&&good;i++)good=nf_token_rules(&r,i);
     }
     free(r.token);
-    stack_guard=saved_guard;
     stack_chain_levels=saved_chains;
     return r.shape;
 }
@@ -43709,9 +43814,7 @@ static int inf_grammar(const char *source);
 static NormalShape normal_shape_read(const char *text,NfReader *retained) {
     NfReader r={.text=text?text:"",.shape={.status=NF_SHAPE_VALID,.opening=(size_t)-1,.family="formal statement",.expected="a complete statement"}};
     r.length=strlen(r.text);
-    int saved_guard=stack_guard;
     size_t saved_chains=stack_chain_levels;
-    stack_guard=r.length>=MAX_FORMULA;
     stack_chain_levels=0;
     /* Le regole che valgono in ogni grammatica si chiedono una volta sola. */
     r.shape=normal_rules_check(r.text);
@@ -43909,7 +44012,6 @@ static NormalShape normal_shape_read(const char *text,NfReader *retained) {
     }
     NormalShape answer=r.shape;
     if(retained)*retained=r;else free(r.token);
-    stack_guard=saved_guard;
     stack_chain_levels=saved_chains;
     return answer;
 }
@@ -53464,7 +53566,7 @@ static void resource_publish(Verdict *v) {
     if (v->outcome == UNSUPPORTED && verdict_resource(v)) v->outcome = NOT_PROVED;
 }
 
-/* 59g-2. LA MEMORIA NEGATA NEL VERDETTO.
+/* 59g-2. LA MEMORIA NEGATA E LA PILA FINITA NEL VERDETTO.
  *
  * Una risposta trovata mentre mancava la memoria non è una risposta (2b): chi
  * l'ha data può avere cancellato failure e concluso da un albero o da un
@@ -53474,9 +53576,15 @@ static void resource_publish(Verdict *v) {
  * con il segno lo rende NON DIMOSTRATO. Una domanda fatta da un metodo dentro
  * un enunciato ha un segno suo, e poi torna quello di chi l'ha fatta
  * (prove()): della memoria negata alla domanda resta solo che la domanda non
- * ha risposta. */
+ * ha risposta.
+ *
+ * Lo stesso per la pila (stack_exhausted): chi visitava un albero e si è
+ * fermato ha risposto senza averlo visto tutto. Il suo segno riparte da zero a
+ * ogni tentativo (prove_with_context_raw()), e il suo motivo vince: è la causa
+ * più precisa, e i lettori fermati a metà possono aver detto altro. */
 static void memory_publish(Verdict *v) {
-    if (work_allocation_failed) *v = (Verdict){.outcome = NOT_PROVED, .reason = OUT_OF_MEMORY};
+    if (work_allocation_failed || stack_exhausted)
+        *v = (Verdict){.outcome = NOT_PROVED, .reason = stack_exhausted ? STACK_EXHAUSTED : OUT_OF_MEMORY};
 }
 
 static void nfd_publish(const char *written,const char *canonical,Verdict *v) {
@@ -127939,7 +128047,11 @@ static Node *node_domain(const Node *f) {
 
 /* Vedi la dichiarazione subito dopo la parte della lettura. I segni annidati,
  * \frac{d}{dx}(\frac{d}{dx}(g)), si espandono dal più interno: la funzione
- * del più esterno è già un'espansione, con le sue condizioni. */
+ * del più esterno è già un'espansione, con le sue condizioni.
+ *
+ * Il confronto con i numeri e il testo della funzione, 6 KB, stanno
+ * nell'arena: nella pila li pagherebbe ogni livello dell'albero, e una somma
+ * di 1300 termini la finiva. */
 static Node *qa_complete_absolute_derivative(Node *function, Node *derivative, int x);
 
 static Node *derivatives_expanded(Node *tree) {
@@ -127957,8 +128069,8 @@ static Node *derivatives_expanded(Node *tree) {
 
     /* Le derivate, confermate con i numeri (27h). */
     Node *direct[MAX_JET + 1] = {a};
-    DerivativeCheck check;
-    if (derivatives_confirmed(direct, order, x, &check) < 1) return tree;
+    DerivativeCheck *check = arena_alloc(sizeof *check);
+    if (!check || derivatives_confirmed(direct, order, x, check) < 1) return tree;
 
     /* The same independently checked continuation used by a standalone
      * derivative also applies when that derivative occurs in a sign query. */
@@ -127971,8 +128083,8 @@ static Node *derivatives_expanded(Node *tree) {
     for (int k = 1; k < order; k++) guard = node_new(N_ADD, guard, direct[k]);
     Node *value = node_fold(node_new(N_ADD, direct[order], node_new(N_MUL, node_num(0), guard)), &closed);
     if (study_order == order && x == study_variable) {
-        char label[sizeof study_expression];
-        if (node_latex(a, label, sizeof label) && !strcmp(label, study_expression)) {
+        char *label = arena_alloc(sizeof study_expression);
+        if (label && node_latex(a, label, sizeof study_expression) && !strcmp(label, study_expression)) {
             study_derivative = tree;
             study_expansion = value;
         }
@@ -138467,6 +138579,9 @@ static void sp_flat(SpState *s, int base, const SpFlatPending *p) {
     /* h. Dopo la clausola vuota non si scrive più nulla: è l'ultima
      * clausola iniziale, come il checker vuole alla fine di una refutazione. */
     if (s->empty >= 0 || !sp_visit(s)) return;
+    /* Ogni disgiunto è un livello: una tesi con migliaia di congiunti ne ha
+     * altrettanti nella sua negazione. */
+    if (!stack_step()) { s->limited = 1; return; }
     int top = s->flat_count, conjunctive;
     if (!p) {
         sp_keep(s, s->flat_literal + base, top - base, (SpStep){.rule=SP_INPUT}, -1);
@@ -277990,11 +278105,15 @@ typedef struct {
     int variables,symbols,value[TLN_MAX+1],rank[TLN_MAX+1],count;
 } TlnOrder;
 /* Il contesto associa le lettere ai nodi. La seconda forma di richiesta
- * confronta invece la cardinalità delle topologie con un intero. */
+ * confronta invece la cardinalità delle topologie con un intero.
+ *
+ * Molti lettori usano solo il cursore e i nomi, e ne tengono una copia locale
+ * per tornare indietro, anche a ogni livello di una ricorsione. Per questo i
+ * nodi, 8 KB, non stanno nella struct ma in una tabella di chi li vuole. */
 typedef struct TpInput {
     const char *at;
     int space, names[256], root, used, variables, closures, atoms;
-    TpNode node[TP_NODES];
+    TpNode *node;    /* TP_NODES nodi di chi comincia la lettura; NULL se la lettura non ne fa */
     int labels[4], points, count, unequal;
     int dimension;
     TlnOrder *line;
@@ -278082,7 +278201,7 @@ static int tp_cardinal(TpInput *p) {
 
 /* Zero segnala un errore e non può mai diventare un operando valido. */
 static int tp_node(TpInput *p,TpOp op,int a,int b) {
-    if (p->used+1>=TP_NODES || (op>=TP_DIFF && !a) ||
+    if (!p->node || p->used+1>=TP_NODES || (op>=TP_DIFF && !a) ||
         ((op==TP_DIFF || op==TP_MEET || op==TP_JOIN || (op>=TP_AND && op<=TP_IFF)) && !b)) return 0;
     unsigned bit=0;
     if (op==TP_CL || op==TP_SET) {
@@ -278577,7 +278696,8 @@ static int tln_read(TpInput *p,TlnOrder *q) {
     return p->root && p->node[p->root].op>=TP_EMPTY && !*p->at && p->closures;
 }
 static int tln_grammar(const char *source) {
-    TpInput p={.at=source};
+    TpNode table[TP_NODES]={0};
+    TpInput p={.at=source,.node=table};
     TlnOrder q={0};
     return strstr(source,"\\operatorname") && strstr(source,"\\mathbb{R}") && tln_read(&p,&q);
 }
@@ -278724,7 +278844,8 @@ done:
 /* Il verificatore riceve i byte originali e la polarità. Un controllo
  * incompleto non autorizza nessuno dei due verdetti conclusivi. */
 static int prove_topological_sets(const char *source,Verdict *answer) {
-    TpInput p={.at=source};
+    TpNode table[TP_NODES]={0};
+    TpInput p={.at=source,.node=table};
     TpSizeLaw law={0};
     int cardinal=0;
     TlnOrder line={0};
@@ -281811,7 +281932,8 @@ static void fgu_explain(const FguProblem *q,int truth) {
 }
 static int prove_graph_invariants(const char *source,Verdict *answer) {
     if (!strstr(source,"\\mathbf{FinGraph}")) return 0;
-    FguProblem q={0};
+    TpNode table[TP_NODES]={0};
+    FguProblem q={.scan.node=table};
     if (!fgu_read(source,&q)) return 0;
     int truth=fgu_universal(&q);
     if (!truth && (qa_stopped || !fgu_model(&q))) return 0;
@@ -281964,7 +282086,8 @@ static int inf_read(InfSpace *q,const char *source) {
 /* Il controllo della forma comune legge solo i vincoli di tipo:
  * l'interpretazione e la ricerca del testimone restano separate. */
 static int inf_grammar(const char *source) {
-    InfSpace q={0};
+    TpNode table[TP_NODES]={0};
+    InfSpace q={.scan.node=table};
     return inf_read(&q,source);
 }
 
@@ -282052,7 +282175,8 @@ static int inf_decide(const InfSpace *q,unsigned *model,int *cases) {
 static int prove_infinite_spaces(const char *source,Verdict *answer) {
     if (!strstr(source,"\\operatorname{Cofinite}") && !strstr(source,"\\operatorname{Discrete}") &&
         !strstr(source,"\\bigcup") && !strstr(source,"\\bigcap")) return 0;
-    InfSpace q={0};
+    TpNode table[TP_NODES]={0};
+    InfSpace q={.scan.node=table};
     if (!inf_read(&q,source)) return 0;
     unsigned model=0;
     int cases=0,truth=inf_decide(&q,&model,&cases);
@@ -282326,7 +282450,8 @@ static int tpf_decide(TpfQuery *q,int goal,int *total) {
 
 static int prove_set_families(const char *source,Verdict *answer) {
     if (!strstr(source,"\\mathcal{P}")) return 0;
-    TpfQuery q={0};
+    TpNode table[TP_NODES]={0};
+    TpfQuery q={.scan.node=table};
     int goal=0,total=0;
     if (!tpf_read(&q,source,&goal)) return 0;
     int truth=tpf_decide(&q,goal,&total);
@@ -306397,7 +306522,8 @@ static void tc_explain(int m) {
 }
 static int prove_topology_witness(const char *source,Verdict *answer) {
     if (!strstr(source,"\\mathbf{Set}") && !strstr(source,"\\operatorname{Topologies}")) return 0;
-    TcQuery q={0};
+    TpNode table[TP_NODES]={0};
+    TcQuery q={.scan.node=table};
     if (!tc_read(&q,source)) return 0;
     static const char *const classes[]={"empty sets","singletons","finite sets with at least two points","countably infinite sets","uncountable sets"};
     char use[6]="-----";
@@ -310360,10 +310486,10 @@ static int a1_formula(void);
 static int a1_term(void);
 
 /* 1 se la lettura può scendere ancora; altrimenti il motivo, in failure, è la
- * pila (capitolo 2). Riguarda la pila di chi legge, per esempio parentesi una
- * dentro l'altra, che non danno livelli; i livelli li conta mt_make(). La
- * chiedono a1_unary() e a1_product(): di qui passa ogni ricorsione del lettore,
- * salvo quella di a1_implication(), che legge prima un membro. */
+ * pila (capitolo 2). È quella di chi legge: le parentesi, per esempio, non danno
+ * livelli all'albero, che li conta da sé (mt_make()). La chiedono a1_unary() e
+ * a1_product(), e una delle due è chiamata a ogni livello di ogni ricorsione
+ * del lettore. */
 static int a1_room(void) {
     if (!stack_room()) fail(STACK_EXHAUSTED);
     return !failure;
@@ -311168,18 +311294,12 @@ static void a1_builtins(void) {
 
 /* Legge l'enunciato text: la formula chiusa, o -1 con il motivo in failure. */
 static int a1_read(const char *text) {
-    const int guard = stack_guard;
     mt_reset();
     failure = NULL;
     a1_names = a1_bars = mt_conditions = 0;
     a1_builtins();
     a1_at = text;
-
-    /* Qui arriva anche un enunciato lungo, che gli altri linguaggi rifiutano. La
-     * guardia si accende di nuovo: un sottoproblema corto può averla spenta. */
-    stack_guard = strlen(text) >= MAX_FORMULA;
     int f = a1_formula();
-    stack_guard = guard;
     if (f < 0 || failure) { a1_syntax("this statement"); return -1; }
     a1_take(".");
     a1_blank();
@@ -315350,8 +315470,12 @@ static int prove_from_definitions(const char *formula, Verdict *verdict) {
         if (!failure) a1_sieve(form[holds], &models[holds]);
     }
     /* Un enunciato troppo profondo, da leggere o in forma normale, si ferma
-     * qui, e il verdetto ne dice il motivo. */
-    if (failure == STACK_EXHAUSTED) stack_exhausted = 1;
+     * qui. Il verdetto ne dice il motivo se l'enunciato è di questi capitoli, e
+     * di uno letto a metà lo dicono le lettere dichiarate fin lì: una somma di
+     * 1400 numeri reali è di altri, e resta il motivo loro. */
+    int sorts = 0;
+    for (int v = 0; v < mt_var_count; v++) sorts |= mt_numeric(mt_var[v].sort) ? 1 << mt_var[v].sort : 8;
+    if (failure == STACK_EXHAUSTED && (sorts & 8 || (sorts >> MT_REAL & sorts >> MT_INDEX & 1))) stack_exhausted = 1;
     if (!mine || failure) { failure = kept; return 0; }
     /* Ogni giro si paga prima, dalla quota comune se c'è (qa_work()). */
     for (size_t slice = 0; slice < sizeof A1_SLICES / sizeof *A1_SLICES && !decided && qa_work((unsigned long long)A1_SLICES[slice]); slice++)
@@ -398997,7 +399121,7 @@ static Verdict prove_core_body(const Item *item) {
         syntax_error = failure = NULL;
     }
 
-    if (!stack_guard && strstr(formula,"\\Gamma") && strstr(formula,"\\implies")) {
+    if (strlen(formula) < MAX_FORMULA && strstr(formula,"\\Gamma") && strstr(formula,"\\implies")) {
         Verdict gamma_bound;
         if (prove_gamma_moment(formula,&gamma_bound))
             return nfd_route("Gamma moments (chapter 128)", "a Gamma moment ratio comparison under an affine real hypothesis",gamma_bound);
@@ -399202,16 +399326,15 @@ static Verdict prove_core_body(const Item *item) {
 
 
     /* Un enunciato lungo lo legge solo il linguaggio degli insiemi
-     * qualsiasi (capitolo 28), che cresce con il problema e sorveglia la
-     * pila (capitolo 2). Gli altri linguaggi contano su MAX_FORMULA, nei
-     * loro depositi e nella profondità dei loro alberi: lo rifiutano, come
-     * facevano quando era il lettore degli \item a fermarsi lì. Senza
-     * questo rifiuto 6000 radici una dentro l'altra fermavano il programma. */
+     * qualsiasi (capitolo 28), che cresce con il problema. Gli altri
+     * linguaggi contano su MAX_FORMULA nei loro depositi di testo: lo
+     * rifiutano, come facevano quando era il lettore degli \item a fermarsi
+     * lì. La pila non c'entra: la si chiede per ogni enunciato (capitolo 2). */
     const Verdict too_long = {UNSUPPORTED, variable, 0, 0, "statement too long" RESOURCE_LIMIT(RESOURCE_LENGTH), NULL, NULL, NULL, NULL, NULL};
-    stack_guard = strlen(formula) >= MAX_FORMULA;
+    const int lengthy = strlen(formula) >= MAX_FORMULA;
     sm_last_proof.count = 0;
     sa_last_proof.count = 0;
-    if (!stack_guard) {
+    if (!lengthy) {
         Verdict recurrence_convergence;
         if (qa_recurrence_convergence(formula, &recurrence_convergence))
             return nfd_route("recurrence convergence", "an autonomous recurrence with its initial value and a limit request", recurrence_convergence);
@@ -399549,7 +399672,7 @@ static Verdict prove_core_body(const Item *item) {
     if (prove_galois(formula, &fixpoint)) return nfd_route("Galois connection methods (chapter 117)","\\operatorname{galois} with extraction functions from the integers to finite sets of descriptions",fixpoint);
     if (prove_fixpoint(formula, &fixpoint)) return nfd_route("finite fixed point methods (chapter 83)","\\operatorname{lfp} or \\operatorname{gfp} of a system of set equations and inclusions over written elements",fixpoint);
 
-    if (!stack_guard) {
+    if (!lengthy) {
         Verdict sequences;
         if (prove_real_analysis(formula, &sequences)) return nfd_route("real-analysis composition (chapter 250)","typed facts of real completeness and compactness with all hypotheses explicit",sequences);
         if (prove_function_cases(formula, &sequences)) return nfd_route("function witness and case methods (chapter 58)","declared real functions with explicit interval domains and a quantified local conclusion",sequences);
@@ -399559,31 +399682,31 @@ static Verdict prove_core_body(const Item *item) {
         syntax_error = NULL;
     }
 
-    if (!stack_guard && strstr(formula, "\\subseteq") && strstr(formula, "\\times") && strstr(formula, "\\mid")) {
+    if (!lengthy && strstr(formula, "\\subseteq") && strstr(formula, "\\times") && strstr(formula, "\\mid")) {
         Verdict lexicographic;
         if (prove_lexicographic(formula, &lexicographic)) return nfd_route("lexicographic order methods (chapter 28)","an explicitly declared relation on a Cartesian product",lexicographic);
         syntax_error = failure = NULL;
     }
 
-    if (!stack_guard && strstr(formula, "\\mathbb") && strstr(formula, "\\mid")) {
+    if (!lengthy && strstr(formula, "\\mathbb") && strstr(formula, "\\mid")) {
         Verdict order;
         if (prove_induced_order(formula, &order)) return nfd_route("induced order methods (chapter 28)","an order relation induced by a declared injective map",order);
         syntax_error = failure = NULL;
     }
 
-    if (!stack_guard && strstr(formula, "\\mathbb") && (strstr(formula, "\\gcd") || strstr(formula, "\\mid") || strstr(formula, "\\colon"))) {
+    if (!lengthy && strstr(formula, "\\mathbb") && (strstr(formula, "\\gcd") || strstr(formula, "\\mid") || strstr(formula, "\\colon"))) {
         Verdict arithmetic_map;
         if (prove_number_maps(formula, &arithmetic_map)) return nfd_route("numeric map methods (chapter 18)","a numeric map with declared domain, codomain and rule",arithmetic_map);
         syntax_error = failure = NULL;
     }
 
-    if (!stack_guard && strstr(formula, "\\forall") && (strstr(formula, "\\subseteq") || strstr(formula, "\\mid"))) {
+    if (!lengthy && strstr(formula, "\\forall") && (strstr(formula, "\\subseteq") || strstr(formula, "\\mid"))) {
         Verdict relation;
         if (prove_relation_calculus(formula, &relation)) return nfd_route("relation calculus (chapter 28)","declared relations with composition, converse and inclusion",relation);
         syntax_error = failure = NULL;
     }
 
-    if (!stack_guard && strstr(formula, "\\sum") && strchr(formula, '|')) {
+    if (!lengthy && strstr(formula, "\\sum") && strchr(formula, '|')) {
         Verdict counted;
         if (prove_indexed_count(formula, &counted)) return nfd_route("indexed finite counting (chapter 28)","a finite indexed family with an explicit range and cardinalities",counted);
         syntax_error = failure = NULL;
@@ -399591,73 +399714,73 @@ static Verdict prove_core_body(const Item *item) {
 
     if (strstr(formula, "\\operatorname{NormalMeanCI}") || strstr(formula, "\\operatorname{StudentContrastCI}") ||
         strstr(formula, "\\operatorname{QuadraticSublevel}")) {
-        if (stack_guard) return too_long;
+        if (lengthy) return too_long;
         return nfd_route("statistical request: quadratic_set (chapter 44)","the named request with a complete model subscript and its parenthesized arguments",solve_quadratic_set(formula));
     }
     if (strstr(formula, "\\operatorname{BetaUpdate}")) {
-        if (stack_guard) return too_long;
+        if (lengthy) return too_long;
         return nfd_route("statistical request: beta_update (chapter 44)","the named request with a complete model subscript and its parenthesized arguments",solve_beta_update(formula));
     }
     if (strstr(formula, "\\operatorname{Thin}")) {
-        if (stack_guard) return too_long;
+        if (lengthy) return too_long;
         return nfd_route("statistical request: thinning (chapter 44)","the named request with a complete model subscript and its parenthesized arguments",solve_thinning(formula));
     }
     if (strstr(formula, "\\operatorname{TailExpectation}")) {
-        if (stack_guard) return too_long;
+        if (lengthy) return too_long;
         return nfd_route("statistical request: tail_expectation (chapter 44)","the named request with a complete model subscript and its parenthesized arguments",solve_tail_expectation(formula));
     }
     if (strstr(formula, "\\operatorname{TransportCost}")) {
-        if (stack_guard) return too_long;
+        if (lengthy) return too_long;
         return nfd_route("statistical request: transport_cost (chapter 44)","the named request with a complete model subscript and its parenthesized arguments",solve_transport_cost(formula));
     }
     if (strstr(formula,"\\operatorname{SampleMoment}") || strstr(formula,"\\operatorname{UnbiasedMoment}")) {
-        if (stack_guard) return too_long;
+        if (lengthy) return too_long;
         return nfd_route("sampling without replacement (chapter 44b-5)",
             "a SampleMoment or UnbiasedMoment request with sizes and positive exponents",solve_srs(formula));
     }
     if (strstr(formula,"\\operatorname{Coefficient}")) {
-        if (stack_guard) return too_long;
+        if (lengthy) return too_long;
         return nfd_route("formal power series (chapter 44b-7)",
             "closed arithmetic with Coefficient requests and an optional comparison",solve_coefficients(formula));
     }
     if (strstr(formula,"\\operatorname{Characteristic}")) {
-        if (stack_guard) return too_long;
+        if (lengthy) return too_long;
         return nfd_route("mixtures of characteristic functions (chapter 44b-6i)",
             "an integrated mixture of products of characteristic functions",prove_characteristic_mix(formula));
     }
     if (strstr(formula,"\\forall") && strstr(formula,"\\operatorname{CDF}") && strstr(formula,"\\int") &&
         !strstr(formula,"\\operatorname{CDFSequence}")) {
-        if (stack_guard) return too_long;
+        if (lengthy) return too_long;
         return nfd_route("integrals of translated CDFs (chapter 44b-6h)",
             "an absolutely integrable combination of affine CDF translates",prove_cdf_integral(formula));
     }
     if (strstr(formula,"\\operatorname{AbsoluteRisk}") || strstr(formula,"\\operatorname{QuantileRisk}")) {
-        if (stack_guard) return too_long;
+        if (lengthy) return too_long;
         return nfd_route("quantile losses and order constraints (chapter 44b-6g)",
             "an exact comparison of nonnegative sums of losses at declared decisions",prove_risk_comparison(formula));
     }
     if (strstr(formula,"\\operatorname{CDFSequence}")) {
-        if (stack_guard) return too_long;
+        if (lengthy) return too_long;
         return nfd_route("weak limits of quantile selections (chapter 44b-6f)",
             "closed quantile bands and a cluster point under weak convergence",prove_quantile_limit(formula));
     }
     if (strstr(formula,"\\operatorname{IndependentReal}")) {
-        if (stack_guard) return too_long;
+        if (lengthy) return too_long;
         return nfd_route("independent affine forms (chapter 44b-6e)",
             "an implication from independence of two affine forms to degeneracy of a third",prove_independent_forms(formula));
     }
     if (strstr(formula,"\\operatorname{IndependentIntegrable}")) {
-        if (stack_guard) return too_long;
+        if (lengthy) return too_long;
         return nfd_route("convex order of independent images (chapter 44b-6d)",
             "a convex comparison of two affine images of independent real observations",prove_convex_claim(formula));
     }
     if (strstr(formula,"\\operatorname{IndependentPr}") || strstr(formula,"\\operatorname{SectionPr}")) {
-        if (stack_guard) return too_long;
+        if (lengthy) return too_long;
         return nfd_route("independent real laws (chapter 44b-6)",
             "an IndependentPr request for an affine comparison under declared laws",solve_independent_probability(formula));
     }
     if (strstr(formula, "\\operatorname{Mean}_{") || strstr(formula, "\\operatorname{Prob}_{") || strstr(formula, "\\operatorname{Var}_{")) {
-        if (stack_guard) return too_long;
+        if (lengthy) return too_long;
         Verdict composed;
         if (prove_joint_claim(formula, &composed)) return nfd_route(CONJUNCTION_ROUTE, CONJUNCTION_FORM, composed);
         if (laws_refuse_unit(formula, &composed) || solve_regions(formula, &composed)) return nfd_route(REGIONS_ROUTE, REGIONS_FORM, composed);
@@ -399667,15 +399790,15 @@ static Verdict prove_core_body(const Item *item) {
             "a comparison, or an expression, with Mean, Prob and Var of laws written in their subscripts", composed);
     }
     if (strstr(formula, "\\operatorname{Mean}") && strstr(formula, "\\operatorname{Bin}")) {
-        if (stack_guard) return too_long;
+        if (lengthy) return too_long;
         return nfd_route("statistical request: binomial_mean (chapter 44)","the named request with a complete model subscript and its parenthesized arguments",law_expectation(formula));
     }
     if (strstr(formula, "\\operatorname{Mean}") || strstr(formula, "\\operatorname{Prob}")) {
-        if (stack_guard) return too_long;
+        if (lengthy) return too_long;
         return nfd_route("statistical request: law_mean (chapter 44)","the named request with a complete model subscript and its parenthesized arguments",law_expectation(formula));
     }
     if (strstr(formula, "\\operatorname{CDF}")) {
-        if (stack_guard) return too_long;
+        if (lengthy) return too_long;
         if (strstr(formula,"\\operatorname{IndependentLaw}"))
             return nfd_route("regularity of independent laws (chapter 44b-6c)",
                 "declared CDFs and an affine image of independent real observations",prove_distribution_class(formula));
@@ -399685,7 +399808,7 @@ static Verdict prove_core_body(const Item *item) {
         return nfd_route("statistical request: cdf_integral (chapter 44)","the named request with a complete model subscript and its parenthesized arguments",solve_cdf_integral(formula));
     }
     if ((strstr(formula,"L^{2}") || strstr(formula,"L^2")) && strstr(formula,"\\mathbb{E}")) {
-        if (stack_guard) return too_long;
+        if (lengthy) return too_long;
         static char source[MAX_FORMULA];
         snprintf(source,sizeof source,"%s",formula);
         Verdict quadratic=prove_l2_claim(formula,0), parts;
@@ -399702,39 +399825,39 @@ static Verdict prove_core_body(const Item *item) {
     }
     if (strstr(formula,"\\in L^") && strstr(formula,"\\forall") && !strstr(formula,"\\mid") &&
         (strstr(formula,"\\mathbb{E}") || strstr(formula,"\\Pr") || strstr(formula,"\\operatorname{Var}") || strstr(formula,"\\operatorname{Cov}"))) {
-        if (stack_guard) return too_long;
+        if (lengthy) return too_long;
         Verdict parts;
         if (prove_joint_claim(formula,&parts)) return nfd_route(CONJUNCTION_ROUTE,CONJUNCTION_FORM,parts);
         return nfd_route(MEAN_ROUTE,MEAN_FORM,prove_mean_inequality(formula));
     }
     if (strstr(formula, "\\mathbb{E}[") && strstr(formula, "\\implies")) {
-        if (stack_guard) return too_long;
+        if (lengthy) return too_long;
         return nfd_route("conditional expectation methods (chapter 44)","an expectation identity with declared distributions and conditioning variables",prove_conditioning(formula));
     }
     if (strstr(formula, "\\operatorname{BayesAction}") || strstr(formula, "\\operatorname{RiskOrder}")) {
-        if (stack_guard) return too_long;
+        if (lengthy) return too_long;
         return nfd_route("statistical request: expected_loss (chapter 44)","the named request with a complete model subscript and its parenthesized arguments",solve_expected_loss(formula));
     }
     if (strstr(formula, "\\operatorname{LocationCI}") || strstr(formula, "\\operatorname{ScaleCI}") ||
         strstr(formula, "\\operatorname{LocationCoverage}") || strstr(formula, "\\operatorname{ShortestLocationCI}") ||
         strstr(formula, "\\operatorname{OrderQuantile}")) {
-        if (stack_guard) return too_long;
+        if (lengthy) return too_long;
         return nfd_route("statistical request: order_interval (chapter 44)","the named request with a complete model subscript and its parenthesized arguments",solve_order_interval(formula));
     }
     if (strstr(formula, "\\operatorname{AffineCompetitor}")) {
-        if (stack_guard) return too_long;
+        if (lengthy) return too_long;
         return nfd_route("statistical request: affine_competitor (chapter 44)","the named request with a complete model subscript and its parenthesized arguments",solve_affine_competitor(formula));
     }
     if (strstr(formula, "\\operatorname{BernoulliUMVUE}")) {
-        if (stack_guard) return too_long;
+        if (lengthy) return too_long;
         return nfd_route("statistical request: bernoulli_request (chapter 44)","the named request with a complete model subscript and its parenthesized arguments",solve_bernoulli_request(formula));
     }
     if (strstr(formula, "\\operatorname{UMVUE}")) {
-        if (stack_guard) return too_long;
+        if (lengthy) return too_long;
         return nfd_route("statistical request: finite_estimation (chapter 44)","the named request with a complete model subscript and its parenthesized arguments",solve_finite_estimation(formula));
     }
     if (strstr(formula, "\\operatorname{Estimable}")) {
-        if (stack_guard) return too_long;
+        if (lengthy) return too_long;
         return nfd_route("statistical request: estimability (chapter 44)","the named request with a complete model subscript and its parenthesized arguments",estimability_request(formula));
     }
 
@@ -399743,7 +399866,7 @@ static Verdict prove_core_body(const Item *item) {
      * potenza o una lettera intera. Il capitolo 28 non legge le lettere
      * intere, il capitolo 18 non legge gli elementi di un gruppo: va qui
      * prima di loro, e solo se il lettore del capitolo 70 lo riconosce. */
-    if (!stack_guard && strstr(formula, "\\colon") && strstr(formula, "\\times")) {
+    if (!lengthy && strstr(formula, "\\colon") && strstr(formula, "\\times")) {
         Verdict powers;
         if (prove_powers(formula, &powers)) return nfd_route("powers in a group (chapter 71)","a group declared with its axioms, with powers of elements and integer letters",powers);
         syntax_error = failure = NULL;
@@ -399752,7 +399875,7 @@ static Verdict prove_core_body(const Item *item) {
     /* 73. I divisori e le fattorizzazioni in \mathbb{Q}[x]: quantificatori
      * guardati da g \mid P o da P = g h. Senza un quantificatore su
      * \mathbb{Q}[x] l'enunciato non è di quel capitolo e prosegue. */
-    if (!stack_guard && strstr(formula, "\\mathbb{Q}[x]")) {
+    if (!lengthy && strstr(formula, "\\mathbb{Q}[x]")) {
         Verdict polynomials;
         if (prove_rational_polynomials(formula, &polynomials)) return nfd_route("polynomials over Q (chapter 73)","quantifiers over the divisors or the factorizations of a polynomial with rational coefficients",polynomials);
         syntax_error = failure = NULL;
@@ -399762,7 +399885,7 @@ static Verdict prove_core_body(const Item *item) {
      * delle permutazioni: il suo \mathbb{Z}_{n} non è il gruppo
      * (\mathbb{Z}_{n}, +), e una coppia (1, 2) non è un ciclo. */
     if (uses_rings(formula)) {
-        if (stack_guard) return too_long;
+        if (lengthy) return too_long;
         return nfd_route("finite ring methods (chapter 51)","a declared finite ring or polynomial identity over that ring",prove_rings(formula));
     }
 
@@ -399771,7 +399894,7 @@ static Verdict prove_core_body(const Item *item) {
      * di ogni lettura che prenderebbe il ciclo (1\,2\,3) per un prodotto
      * di numeri. */
     if (uses_permutations(formula)) {
-        if (stack_guard) return too_long;
+        if (lengthy) return too_long;
         return nfd_route("permutation methods (chapter 46)","permutations of a declared finite set in cycle or two-row notation",prove_permutations(formula));
     }
 
@@ -399779,7 +399902,7 @@ static Verdict prove_core_body(const Item *item) {
      * quantificatori e dei limiti, che lo leggerebbero come un "per ogni"
      * o come il limite di una successione. */
     if (uses_function_sequences(formula)) {
-        if (stack_guard) return too_long;
+        if (lengthy) return too_long;
         return nfd_route("function sequence methods (chapter 48)","a sequence of functions with an explicit real domain and pointwise or uniform limit",prove_function_sequence(formula));
     }
 
@@ -399788,7 +399911,7 @@ static Verdict prove_core_body(const Item *item) {
      * linguaggio reale una lettera dichiarata i conserva il suo senso. */
     const char *imaginary = "\\mathrm{i}";
     if (strstr(formula, imaginary)) {
-        if (stack_guard) return too_long;
+        if (lengthy) return too_long;
         char normalized[MAX_FORMULA];
         size_t used = 0, len = strlen(imaginary);
         for (const char *p = formula; *p;) {
@@ -399842,7 +399965,7 @@ static Verdict prove_core_body(const Item *item) {
      * prende alle funzioni di più variabili. Lo svolgimento è quello di
      * 33e-1, con l'eliminazione di Gauss. */
     if (uses_linear_systems(formula) && !uses_partial_notation(formula)) {
-        if (stack_guard) return too_long;
+        if (lengthy) return too_long;
         Verdict linear = prove_linear(formula), cells;
         if ((linear.outcome == UNSUPPORTED || linear.outcome == NOT_PROVED) && prove_parameter_cells(formula, &cells)) return cells;
         return linear;
@@ -399869,7 +399992,7 @@ static Verdict prove_core_body(const Item *item) {
      * Un'altra eccezione: un'identità con gli indici (capitolo 38) che tra
      * le ipotesi dà un tensore con una tabella. La legge quel capitolo. */
     if (uses_matrices(formula) && !uses_partial_notation(formula) && !uses_index_notation(formula)) {
-        if (stack_guard) return too_long;
+        if (lengthy) return too_long;
         Verdict verdict = prove_matrix(formula);
         int letters = verdict.outcome == UNSUPPORTED && verdict.reason == LETTER_CASES;
         if (letters) verdict = prove_parameter(formula);
@@ -399887,14 +400010,14 @@ static Verdict prove_core_body(const Item *item) {
     /* 183. La somma di una serie trigonometrica: la serie di Fourier di una
      * funzione data, con il teorema di Dirichlet (prima delle serie di
      * funzioni del capitolo 66, che non le decidono). */
-    if (!stack_guard) {
+    if (!lengthy) {
         Verdict trigonometric;
         if (fou_series_decide(formula, &trigonometric))
             return nfd_route("Fourier series (chapter 183)", "a trigonometric series equal to a function on an interval, as in section 5.48", trigonometric);
     }
     if (uses_function_series(formula)) {
         static char rewritten[MAX_FORMULA], reason[2 * ANSWER_BYTES];
-        if (stack_guard) return too_long;
+        if (lengthy) return too_long;
         static char closed[MAX_FORMULA + 64];
         const char *why = fseries_rewrite(formula, 1, rewritten, sizeof rewritten);
         FseriesFact fact;
@@ -399933,7 +400056,7 @@ static Verdict prove_core_body(const Item *item) {
 
     /* \int in testa: un integrale (capitolo 30), qualunque cosa segua. */
     if (starts_with_integral(formula)) {
-        if (stack_guard) return too_long;
+        if (lengthy) return too_long;
         /* 192. Il valore principale; 190: con la parte intera o una
          * funzione per casi, per pezzi. */
         Verdict pieces;
@@ -399975,13 +400098,13 @@ static Verdict prove_core_body(const Item *item) {
      * una serie dice che converge, e non è un quantificatore. */
     /* 180e, 182: una serie con in testa una funzione degli interi per
      * classi di resto (un carattere di Dirichlet). */
-    if (!stack_guard && strstr(formula, "\\pmod") && strstr(formula, "\\implies") && strstr(formula, "\\sum")) {
+    if (!lengthy && strstr(formula, "\\pmod") && strstr(formula, "\\implies") && strstr(formula, "\\sum")) {
         Verdict sum;
         if (fou_sum_decide(formula, &sum))
             return nfd_route("Fourier sums (chapter 182)", "a function on the integers by residues in front of a series, as in section 5.48", sum);
     }
     if (starts_with_series(formula)) {
-        if (stack_guard) return too_long;
+        if (lengthy) return too_long;
         Verdict series = prove_series(formula), sum;
         /* 182. Una somma che il capitolo 47 non calcola: dalle serie di
          * Fourier dei polinomi di Bernoulli. Anche una richiesta a cui il
@@ -400000,7 +400123,7 @@ static Verdict prove_core_body(const Item *item) {
         Verdict parameter_series;
         if(qa_parameter_series(formula,&parameter_series))return parameter_series;
         static char rewritten[MAX_FORMULA];
-        if (stack_guard) return too_long;
+        if (lengthy) return too_long;
         const char *why = series_rewrite(formula, rewritten, sizeof rewritten);
         unsigned structural=qa_series_rewrite_flags;
         int new_comparison=why && series_comparison_equivalence(formula,rewritten,sizeof rewritten);
@@ -400032,7 +400155,7 @@ static Verdict prove_core_body(const Item *item) {
      * scritto, |S| = 3: se non ha letto l'enunciato e si è fermato prima
      * di incontrarne uno, il motivo è quello (count_reason), e non il
      * simbolo su cui il lettore si è fermato. */
-    if (!stack_guard && strstr(formula, "\\infty") && strchr(formula, '|')) {
+    if (!lengthy && strstr(formula, "\\infty") && strchr(formula, '|')) {
         Verdict cardinality;
         if (prove_cardinality(formula, &cardinality)) return nfd_route("cardinality methods (chapter 28)","cardinality comparisons between declared arbitrary sets",cardinality);
         syntax_error = failure = NULL;
@@ -400046,7 +400169,7 @@ static Verdict prove_core_body(const Item *item) {
     /* Una funzione dichiarata con richiesta del gradiente può
      * contenere \mathbb{R}^{n} nella tupla. Si controllano dominio e
      * dimensione nel 34 prima di tentare un insieme numerico scalare. */
-    if (!stack_guard && strstr(formula, "\\nabla") && strstr(formula, "\\mathbb") && starts_with_definition(formula))
+    if (!lengthy && strstr(formula, "\\nabla") && strstr(formula, "\\mathbb") && starts_with_definition(formula))
         return nfd_route("multivariable calculus (chapters 35 and 36)",
                          "a declared function and a real tuple matching its variables",prove_partial(formula));
     int numbers = strstr(formula, "\\mathbb") != NULL, counts = uses_cardinality(formula, !numbers);
@@ -400085,8 +400208,8 @@ static Verdict prove_core_body(const Item *item) {
         else if (verdict.outcome == UNSUPPORTED && counts && !count_met) verdict.reason = count_reason;
         return verdict;
     }
-    if (strstr(formula, "\\mathbb") || (!stack_guard && uses_interval_domains(formula))) {
-        if (stack_guard) return too_long;
+    if (strstr(formula, "\\mathbb") || (!lengthy && uses_interval_domains(formula))) {
+        if (lengthy) return too_long;
 
         /* 18n-2. "Per ogni n" con un'affermazione su n: ai metodi
          * dell'induzione, e se non lo decidono alle regole sui
@@ -400216,7 +400339,7 @@ static Verdict prove_core_body(const Item *item) {
     /* Un'identità con gli indici del calcolo tensoriale (capitoli 37 e 38):
      * la riconosce una delta di Kronecker o un simbolo di Levi-Civita con i
      * suoi indici, che nessun altro linguaggio legge (uses_index_notation()). */
-    if (uses_index_notation(formula)) return stack_guard ? too_long : nfd_route("tensor index methods (chapter 38)","an indexed equality with declared ranges and valid contractions",prove_indices(formula));
+    if (uses_index_notation(formula)) return lengthy ? too_long : nfd_route("tensor index methods (chapter 38)","an indexed equality with declared ranges and valid contractions",prove_indices(formula));
 
     /* Un enunciato lungo, da qui in poi, è del capitolo 28 o di nessuno.
      * Uno sulle relazioni tra parti che il capitolo 28 non legge poteva
@@ -400224,7 +400347,7 @@ static Verdict prove_core_body(const Item *item) {
      * il motivo dice tutte e due le cose, perché l'errore del capitolo 28 da
      * solo è fuori posto per un enunciato di 17r, e "troppo lungo" da solo
      * nasconde un errore di scrittura vero. */
-    if (stack_guard) {
+    if (lengthy) {
         static char both[512];
         int parts = uses_parts_relations(formula);
         if (!parts && !uses_elements(formula)) return too_long;
@@ -413135,7 +413258,6 @@ static int cx_late_ours(const char *text) {
 static void cx_clear_display(void) {
     solution_plots_clear(); circles_clear(); explanation.steps = explanation.turns = 0;
     display_root_count = display_endpoint_count = 0; display_trig_basis = -1;
-    stack_guard = 0;
 }
 /* Il posto della relazione mostrata, vuoto se è una sola. */
 static const char *cx_which(const CxRequest *r) {
@@ -416838,24 +416960,15 @@ close:
 /* L'ingresso: prima l'enunciato com'è, poi con le lettere divise. */
 static int fr_decide(const char *formula, Verdict *verdict) { return fr_search(formula, 0, verdict) || fr_search(formula, 1, verdict); }
 
-/* Punto d'ingresso protetto: una pila o un vettore cresciuti solo in parte
- * rendono inutilizzabile tutto il tentativo, anche se una strada interna
- * ha cancellato failure per provarne un'altra. Ogni chiamata riparte dai
- * contatori inizializzati dai metodi; le capacita allocate si riusano. La
- * pila riparte con lei; la memoria negata no, è dell'enunciato (59g-2). */
-static Verdict prove_with_context_raw(const Item *item) {
+/* Il tentativo di prove_with_context_raw(): sceglie chi legge l'enunciato, e
+ * prova i metodi uno dopo l'altro. */
+static Verdict statement_attempt(const Item *item) {
     const char *written = item->formula;   /* il testo del documento: item può poi indicare quello con le lettere rinominate */
     fg_trace_enabled=0; fc_trace_enabled=0;
     if (!logical_call_depth) {
         memset(&logical_normalization, 0, sizeof logical_normalization);
         memset(&integer_search, 0, sizeof integer_search);
     }
-    stack_exhausted = 0;
-
-    /* Anche il conto delle catene riparte da qui, e non dal lettore: i
-     * primi token dell'enunciato passano per la guardia prima di lui, e il
-     * conto dell'enunciato precedente lo faceva rifiutare. */
-    stack_chain_levels = 0;
     derivative_questions.count = 0;
 
     /* La forma comune (59a). Dei due capitoli che seguono, con una
@@ -416876,7 +416989,6 @@ static Verdict prove_with_context_raw(const Item *item) {
     if (nf_shape_refused(own ? normal_rules_check(item->formula) : normal_shape_check(item->formula), &verdict)) {
         solution_plots_clear(); circles_clear(); explanation.steps = explanation.turns = 0;
         display_root_count = display_endpoint_count = 0; display_trig_basis = -1;
-        stack_guard = 0;
 
         /* 566. In un problema di minimo l'insieme sta sotto \\min, dove la forma
          * comune non ammette una coppia di lettere. */
@@ -416886,7 +416998,6 @@ static Verdict prove_with_context_raw(const Item *item) {
     if (space) {
         solution_plots_clear(); circles_clear(); explanation.steps = explanation.turns = 0;
         display_root_count = display_endpoint_count = 0; display_trig_basis = -1;
-        stack_guard = 0;
         return nfd_route("cardinal arithmetic and products (chapter 328)",
                          "a comparison of infinite cardinalities or an invariant of product spaces",sp_prove(item->formula,&product));
     }
@@ -416908,21 +417019,18 @@ static Verdict prove_with_context_raw(const Item *item) {
     }
     if (transform) {
         solution_plots_clear(); circles_clear(); explanation.steps = explanation.turns = 0;
-        stack_guard = 0;
         return nfd_route("the Laplace transform (chapters 599 and 600)",
                          "\\forall s \\in (a, \\infty)\\ (\\int_{0}^{\\infty} e^{-st} f\\,dt = F(s)), \\{f \\in C([0, \\infty)) \\mid ...\\} or \\{F \\in C((a, \\infty)) \\mid ...\\}, as in section 5.47",
                          dq_prove_laplace(item->formula, &laplace));
     }
     if (staged) {
         solution_plots_clear(); circles_clear(); explanation.steps = explanation.turns = 0;
-        stack_guard = 0;
         return nfd_route("linear differential equations with a forcing in pieces and with impulses (chapters 599-601)",
                          "\\{y \\in C^{n-1}([0, \\infty)) \\mid \\forall t \\in [0, \\infty) \\setminus \\{p\\}\\ (E) \\land y(0) = v \\land ...\\}, alone or with = \\{t \\mapsto G\\}, as in section 5.47",
                          dq_prove_staged(item->formula));
     }
     if (de_ours(item->formula)) {
         solution_plots_clear(); circles_clear(); explanation.steps = explanation.turns = 0;
-        stack_guard = 0;
         if (dq_series_ours(item->formula))
             return nfd_route("power series solutions and expansions (chapters 603-605)",
                              "S = \\{x \\mapsto \\sum_{m=0}^{\\infty} ... \\mid c_1, c_2 \\in \\mathbb{R}\\} or \\forall y \\in S\\ (\\lim_{x \\to p} \\frac{y(x) - (...)}{(x - p)^{k}} = 0), as in section 5.47",
@@ -416939,7 +417047,6 @@ static Verdict prove_with_context_raw(const Item *item) {
      * (x \mapsto f) e gli insiemi con condizioni sono della loro grammatica. */
     if (curvature) {
         solution_plots_clear(); circles_clear(); explanation.steps = explanation.turns = 0;
-        stack_guard = 0;
         return nfd_route("convex functions and sets (chapters 560-565)",
                          "((x,y) \\mapsto f) \\in \\operatorname{Convex}(D) or \\{(x,y) \\in D \\mid ...\\} \\in \\operatorname{ConvexSets}(\\mathbb{R}^{2}), after \\forall and hypotheses on the parameters, as in section 5.49",
                          cvx_prove(item->formula));
@@ -416947,7 +417054,6 @@ static Verdict prove_with_context_raw(const Item *item) {
     int events = prob_ours(item->formula);
     if (events) {
         solution_plots_clear(); circles_clear(); explanation.steps = explanation.turns = 0;
-        stack_guard = 0;
         /* 428. Con misure qualsiasi al posto di \Pr l'enunciato è di un altro
          * capitolo, che ammette masse infinite. */
         if (events == 2) return nfd_route("measures of finitely many sets (chapters 125 and 428)",
@@ -416961,7 +417067,6 @@ static Verdict prove_with_context_raw(const Item *item) {
      * ideale non sono della forma comune. */
     if (li_ours(item->formula) == 1) {
         solution_plots_clear(); circles_clear(); explanation.steps = explanation.turns = 0;
-        stack_guard = 0;
         return nfd_route("concrete Lie algebras (chapters 830-833)",
                          "properties, dimensions, inclusions and isomorphisms of Lie algebras given by linear equations on matrices, as in section 5.71",
                          prove_lie(item->formula));
@@ -416969,7 +417074,6 @@ static Verdict prove_with_context_raw(const Item *item) {
     /* 834. Le rappresentazioni: V_{\mu}, \otimes, \operatorname{Rep}. */
     if (lr_ours(item->formula)) {
         solution_plots_clear(); circles_clear(); explanation.steps = explanation.turns = 0;
-        stack_guard = 0;
         return nfd_route("representations of semisimple Lie algebras (chapters 834-836)",
                          "decompositions, weights, dimensions and duals of representations given by highest weights, as in section 5.72",
                          prove_representations(item->formula));
@@ -417079,16 +417183,21 @@ static Verdict prove_with_context_raw(const Item *item) {
         oscillating_tails_fallback(item->formula, &verdict, F_FORALL);
     if (problem && !work_allocation_failed && !stack_exhausted && !qa_stopped && (verdict.outcome == UNSUPPORTED || verdict.outcome == NOT_PROVED))
         verdict = cvx_minimum(item->formula, verdict);
-    stack_guard = 0;
     if(renamed_used) verdict=greek_verdict(verdict,&greek);
+    return verdict;
+}
 
-    /* La pila finita (capitolo 2) viene dopo la memoria: è la causa più
-     * precisa, e i lettori fermati a metà possono aver detto altro. */
-    if (work_allocation_failed || stack_exhausted) {
-        verdict.outcome = NOT_PROVED;
-        verdict.reason = stack_exhausted ? STACK_EXHAUSTED : OUT_OF_MEMORY;
-        verdict.proof = verdict.certificate = verdict.detail = NULL;
-    }
+/* Punto d'ingresso protetto: una pila o un vettore cresciuti solo in parte
+ * rendono inutilizzabile tutto il tentativo, anche se una strada interna
+ * ha cancellato failure per provarne un'altra. Ogni chiamata riparte dai
+ * contatori inizializzati dai metodi; le capacita allocate si riusano. La
+ * pila riparte con lei, con il conto delle catene: i primi token passano per la
+ * guardia prima del lettore. La memoria negata no, è dell'enunciato (59g-2). */
+static Verdict prove_with_context_raw(const Item *item) {
+    Verdict verdict = {.outcome = NOT_PROVED};
+    stack_enter();
+    if (!stack_exhausted) verdict = statement_attempt(item);
+    memory_publish(&verdict);
     return verdict;
 }
 
@@ -417230,9 +417339,8 @@ static int nf_prepare_mode(const char *text, NormalForm **prepared, int arithmet
     if(!nf) return 0;
     nf->version=1; nf->arithmetic_left=240000; nf->logical_compatibility=!arithmetic;
     nf->source=nf_owned_text(nf,text,strlen(text));
-    int saved_guard=stack_guard;
     size_t saved_chains=stack_chain_levels;
-    stack_guard=strlen(text)>=MAX_FORMULA; stack_chain_levels=0;
+    stack_chain_levels=0;
     Formula *read=nf->source?closed_statement(nf->source,NULL):NULL;
     NfScope scope={0};
     if(read&&!work_allocation_failed&&!stack_exhausted) nf->written=nf_tree_copy(nf,read,&scope,0);
@@ -417253,7 +417361,7 @@ static int nf_prepare_mode(const char *text, NormalForm **prepared, int arithmet
             else nf->mismatch=1;
         } else if(!nf_exact_check(nf,read)&&!nf->mismatch) nf->limited=1;
     }
-    stack_guard=saved_guard; stack_chain_levels=saved_chains;
+    stack_chain_levels=saved_chains;
     failure=syntax_error=NULL;
     if(nf->mismatch) { *prepared=nf; return -1; }
     if(!nf->canonical||nf->limited||nf->unsupported||!nf->trace.checked) { nf_release(nf); return 0; }
@@ -417415,10 +417523,6 @@ static Verdict prove_with_context_inner(const Item *item) {
     int outer=nf_dispatch_depth++==0;
     int checked_at_entry=unjustified_steps;
     if(outer) { nf_forget_previous(); nfr_forget_previous(); nfd_forget_previous(); }
-    /* Come nel punto d'ingresso precedente, ogni chiamata apre un nuovo
-     * tentativo: la pila finita di un altro non può saltare la NF di questo
-     * prima che il metodo la azzeri. */
-    stack_exhausted=0; stack_chain_levels=0;
     NormalForm *nf=NULL;
     /* Una condizione su parametri d'induzione appartiene al suo lettore:
      * qui si normalizzano soltanto enunciati numerici chiusi. */
@@ -417439,7 +417543,7 @@ static Verdict prove_with_context_inner(const Item *item) {
             solution_plots_clear(); circles_clear(); explanation.steps=explanation.turns=0;
             display_root_count=display_endpoint_count=0; display_trig_basis=-1;
             derivative_questions.count=0; sm_last_proof.count=sa_last_proof.count=0;
-            fc_trace_enabled=0; stack_guard=0;
+            fc_trace_enabled=0;
             if(!logical_call_depth) {
                 memset(&logical_normalization,0,sizeof logical_normalization);
                 memset(&integer_search,0,sizeof integer_search);
@@ -417577,7 +417681,16 @@ static void prove_identities(const char *formula, Verdict *v) {
 static Verdict prove_with_context(const Item *item) {
     int checked_at_entry=unjustified_steps;
     const char *formula=item->formula;
-    Verdict v = prove_with_context_inner(item);
+
+    /* Come nel punto d'ingresso precedente, ogni chiamata apre un nuovo
+     * tentativo: la pila finita di un altro non può saltare la NF di questo.
+     * Se il tentativo è di un metodo dentro il suo, dopo torna il conto di
+     * quello, con il suo segno. */
+    Verdict v = {.outcome = NOT_PROVED};
+    StackMark outer = stack_enter();
+    if (!stack_exhausted) v = prove_with_context_inner(item);
+    memory_publish(&v);
+    if (nf_dispatch_depth) stack_leave(outer);
     /* Un secondo lettore non può annullare un errore di memoria o
      * rimettere in gioco una richiesta oltre i limiti strutturali. */
     if (work_allocation_failed)
@@ -429729,7 +429842,8 @@ static NormalShape valued_letters_check(const char *text) {
  * barre che si leggono in due modi (59a-2) e delle altre scritture con più
  * letture (59a-3) è la risposta all'enunciato, e si dà prima di scegliere chi lo
  * legge. Lo stesso vale per la lettera di una derivata o di una primitiva che è un
- * numero; e lì si guarda anche se una i è l'unità immaginaria (59k).
+ * numero; e lì si guarda anche se una i è l'unità immaginaria (59k). Così anche il
+ * numero massimo di parentesi una dentro l'altra (59a-5), che si chiede per primo.
  * prove_with_context_raw() lo dava, ma il suo NON TRATTATO lascia provare i
  * metodi seguenti: quelli chiesti per ultimi in prove_with_context(), le
  * richieste (277, 278) e la ricerca composizionale (207) rileggevano il testo
@@ -429743,8 +429857,8 @@ static NormalShape valued_letters_check(const char *text) {
  * motore. Ritorna 1 con il rifiuto in *verdict, senza lasciare figure o
  * spiegazioni dell'enunciato di prima; altrimenti 0. */
 static int written_form_refused(const char *text, Verdict *verdict) {
-    work_allocation_failed = stack_exhausted = 0;
-    if (!nf_shape_refused(normal_rules_check(text), verdict) && !nf_shape_refused(valued_letters_check(text), verdict)) return 0;
+    work_allocation_failed = 0;
+    if (!nf_shape_refused(nesting_check(text), verdict) && !nf_shape_refused(normal_rules_check(text), verdict) && !nf_shape_refused(valued_letters_check(text), verdict)) return 0;
     cx_clear_display();
     return 1;
 }
@@ -429810,16 +429924,17 @@ static Verdict prove_bound(const char *formula, int variable, int has_base, long
 }
 
 /* Dimostra una formula senza ulteriori condizioni sui parametri. La chiama
- * chi ha un enunciato, e i metodi per le loro domande: la memoria negata si
- * conta per ognuna a sé (59g-2). */
+ * chi ha un enunciato, e i metodi per le loro domande: la memoria negata e la
+ * pila finita si contano per ognuna a sé (59g-2). */
 static Verdict prove(const char *formula, int variable, int has_base, long long base) {
-    Verdict v;
+    Verdict v = {.outcome = NOT_PROVED};
     int nested = qa_depth > 0, memory = work_allocation_failed;
-    if (nested) work_allocation_failed = 0;
-    else if (written_form_refused(formula, &v)) return v;
-    v = prove_bound(formula, variable, has_base, base);
+    StackMark outer = stack_enter();
+    work_allocation_failed = 0;
+    if (!stack_exhausted && (nested || !written_form_refused(formula, &v))) v = prove_bound(formula, variable, has_base, base);
     memory_publish(&v);
     if (nested) work_allocation_failed = memory;
+    stack_leave(outer);
     return v;
 }
 
@@ -429828,6 +429943,7 @@ static Verdict prove(const char *formula, int variable, int has_base, long long 
  * del budget. La scelta dei metodi e i certificati sono quelli di 18p. */
 Verdict solve_real_relation(const char *source) {
     Verdict refused;
+    stack_enter();
     compact_relation_input = 1;   /* anche per i due rifiuti x^12 è una potenza sola (8a) */
     int malformed = written_form_refused(source, &refused);
     const char *twice = malformed ? NULL : nf_name_refusal(source);
@@ -429839,11 +429955,8 @@ Verdict solve_real_relation(const char *source) {
     solution_plots_clear();
     circles_clear();
     explanation.steps = explanation.turns = 0;
-    stack_exhausted = stack_chain_levels = 0;
     derivative_questions.count = 0;
-    stack_guard = strlen(source) >= MAX_FORMULA;
     Verdict v = prove_quantified_input(source, 1);
-    stack_guard = 0;
     memory_publish(&v);
     qa_budget_verdict(&v);
     qa_budget_leave();
@@ -429862,7 +429975,10 @@ static Verdict prove_numbers_leaf(const char *formula, const char *header, size_
     if(verdict.outcome!=PROVED || (verdict.certificate&&header&&
        !strncmp(verdict.certificate,header,header_length))) return verdict;
     Item item={.formula=formula,.variable='n'};
-    return prove_with_context_raw(&item);
+    StackMark outer=stack_enter();
+    verdict=prove_with_context_raw(&item);
+    stack_leave(outer);
+    return verdict;
 }
 
 /* 40f, le domande. Chiede al motore i fatti che la spiegazione di un
@@ -429946,10 +430062,9 @@ static int domain_relation_text(const char *s) {
  * membri come espressione: le sue condizioni di esistenza sono il passo n1.
  * Altrimenti lascia domain_answers spento.
  *
- * Perché il filtro sul testo. La lettura qui avviene fuori da
- * prove_core(), senza la guardia della pila che lui accende per gli
- * enunciati lunghi (capitolo 2): uno lungo, o senza un confronto tra
- * reali, non si legge nemmeno. */
+ * Perché il filtro sul testo. Questi lettori hanno depositi di MAX_FORMULA
+ * caratteri, e le domande riguardano un confronto tra reali: un enunciato più
+ * lungo, o senza un confronto, non si legge nemmeno. */
 static void domain_prepare(const Item *item) {
     NormalShape shape = normal_shape_check(item->formula);
     if (shape.status != NF_SHAPE_VALID) { domain_answers.ready = 0; return; }
@@ -430169,11 +430284,12 @@ static Verdict qa_prove_item_body(const char *item, const char *end) {
     return bound_names_verdict(checked,&names);
 }
 
-/* Dimostra l'\item [item, end) di un documento, con il suo budget e il suo
- * conto della memoria negata (59g-2). */
+/* Dimostra l'\item [item, end) di un documento, con il suo budget e i suoi
+ * conti della memoria e della pila (59g-2). */
 static Verdict prove_item(const char *item, const char *end) {
     qa_budget_enter();
     work_allocation_failed = 0;
+    stack_enter();
     Verdict verdict = qa_prove_item_body(item, end);
     memory_publish(&verdict);
     qa_budget_verdict(&verdict);
@@ -430550,9 +430666,10 @@ static AtAnswer at_decide_item(const char *item, const char *end, const AtPoint 
         return AT_UNDECIDED;
     }
     work_allocation_failed = 0;
+    stack_enter();
     AtAnswer answer = at_decide(statement.formula, point, why);
-    if (work_allocation_failed) {   /* 2b: senza memoria il conto non dice nulla */
-        *why = OUT_OF_MEMORY;
+    if (work_allocation_failed || stack_exhausted) {   /* 2b: senza memoria, o senza pila, il conto non dice nulla */
+        *why = stack_exhausted ? STACK_EXHAUSTED : OUT_OF_MEMORY;
         return AT_UNDECIDED;
     }
     return answer;
@@ -433774,8 +433891,8 @@ static int graph_begin(const char *text, const char *end, const char *family) {
  * Perché prima. La dimostrazione svuota l'arena in cui stanno gli alberi,
  * e alcuni verdetti lasciano i loro testi nell'arena: rileggere dopo li
  * cancellerebbe. Rileggere prima è ciò che fa già domain_prepare() (40f).
- * Un enunciato troppo lungo non si rilegge: per lui il lettore conta sulla
- * guardia della pila che solo prove_core() accende. */
+ * Un enunciato troppo lungo non si rilegge: i depositi di quel lettore sono di
+ * MAX_FORMULA caratteri. */
 /* 52a-1. Le successioni arbitrarie. Si esporta la forma normale del
  * capitolo 56, espandendo ogni predicato di convergenza nei quantificatori
  * epsilon-N. Si usano solo nodi e archi gia' presenti nello schema 2;
@@ -449326,11 +449443,13 @@ typedef struct {
  * è NON TRATTATO per un limite di risorse: una tripla letta, la cui
  * condizione, o il cui conto, si è fermato a un limite fissato dal
  * programma, è aperta, non fuori dal linguaggio. La riga lo dice già,
- * perché il motivo porta l'etichetta di RESOURCE_LIMIT(). Si applica
+ * perché il motivo porta l'etichetta di RESOURCE_LIMIT(). Se è finita la pila
+ * il verdetto è quello qualunque cosa dica, come in 59g-2. Si applica
  * dove il verdetto esce: cs_decide() prima del grafo, e
  * cs_program_decide_item() per ogni voce di un file. */
 static void cs_resource_publish(CsVerdict *v) {
-    if (v->outcome == UNSUPPORTED && resource_named(v->reason)) v->outcome = NOT_PROVED;
+    if (stack_exhausted) v->reason = STACK_EXHAUSTED;
+    if (stack_exhausted || (v->outcome == UNSUPPORTED && resource_named(v->reason))) v->outcome = NOT_PROVED;
 }
 
 /* Aggiunge a out "from " e l'ingresso input di un'esecuzione, tra $ se
@@ -474449,6 +474568,7 @@ static CsVerdict cs_program_route_item(const char *item, const char *end) {
  * con il verdetto pubblicato: un limite di risorse lo rende NON DIMOSTRATO
  * (cs_resource_publish(), 59g-1). */
 CsVerdict cs_program_decide_item(const char *item, const char *end) {
+    stack_enter();
     CsVerdict v = cs_program_route_item(item, end);
     cs_resource_publish(&v);
     return v;
@@ -474772,8 +474892,8 @@ static int quaerens_cs_main(int argc, char **argv) {
  * che non si riesce a ricalcolare non è un controesempio, e il verdetto lo dice.
  * Il verificatore riceve due volte e mezza quel budget.
  * --stack-budget BYTES regola la pila concessa agli alberi di un enunciato
- * lungo (4 MiB di default, per una pila di 8 MB): oltre, l'esito è "pila di
- * lavoro esaurita".
+ * (4 MiB di default, per una pila di 8 MB): oltre, l'esito è "pila di lavoro
+ * esaurita".
  * --verification-work N regola le visite del verificatore numerico
  * (20.000.000 di default): una verifica interrotta non conferma nulla.
  * --saturation-work N e --saturation-memory BYTES regolano le visite e la
@@ -483317,6 +483437,7 @@ static int phy_run(const char *input, int document, FILE *out, FILE *certificate
         Item statement;
         if (document && !next_item(&position, &item, &end)) break;
         const char *error = document ? read_item(item, end, &statement) : NULL;
+        stack_enter();
         Verdict v = error ? (Verdict){.outcome=UNSUPPORTED, .reason=error}
                           : phy_decide(document ? statement.formula : input);
         if (!error) memory_publish(&v);

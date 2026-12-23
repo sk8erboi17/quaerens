@@ -169,7 +169,7 @@ mode. The ordinary stream check still verifies their documented theorem.
   | `--instance-work N` | proofs by instances on arbitrary sets | 5,000,000,000 steps |
   | `--telescoping-work N` | search for a creative telescoping relation (sums whose term depends on `n`) | 4,000,000,000 operations |
   | `--composition-work N` | the compositional search of one statement (configurations `B`, `C` and `D`), in work units of the engine, method calls included | 16,000,000 units |
-  | `--stack-budget BYTES` | reading depth (nested parentheses) | 4 MiB |
+  | `--stack-budget BYTES` | working stack of a statement, which its nesting uses; the 350 brackets of section 3 do not depend on it | 4 MiB |
 
   Exhaustion alone never proves falsity or nonexistence. An unfinished goal
   is reported as `NOT PROVED` with the exhausted resource named, while a previously established conclusion is preserved.
@@ -629,6 +629,9 @@ combination of comparisons, groups formulas, also around the whole
 statement and nested: `(2 = 2)`, `\left(2 = 2\right)` and `((2 = 2))` are
 `2 = 2`, for every reader (rule 21c). The parentheses of a term stay a term:
 `(1 + 1)^{2} = 4`, the interval of `\forall x \in (0, 1)`.
+At most 350 brackets may stand one inside another, counting every kind and the
+braces of the arguments (rule 59a-5): with more, the statement is `NOT PROVED`
+for its `recursion depth`. Brackets side by side are not counted together.
 
 A product is written with `\cdot`, `\times` or the factors side by side
 (`2 \cdot 16`, `2 \times 16`, `2(16)`, `x y`). The sign `*` is not a
@@ -16252,7 +16255,7 @@ quantifier: `\forall x \in \mathbb{R}\ (x^{2} + 1 \neq 0)`.
   | `problem size` | the number of cases, rows, letters, sets, maps, equations or nodes a method has room for |
   | `memory` | the working memory |
   | `text length` | the length of a statement (4096 characters) or of a text the engine writes: a proof, an answer, a condition |
-  | `recursion depth` | the nesting of a statement, the stack budget (`--stack-budget`), the depth of a recursion |
+  | `recursion depth` | the nesting of a statement (more than 350 brackets one inside another), the stack budget (`--stack-budget`), the depth of a recursion |
 
   A limit is a resource when the same method, on the same input, would
   finish with that constant larger; it is a form when the method has no

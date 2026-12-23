@@ -13126,6 +13126,12 @@ static int test_sort_storage(void) {
  * riesce a ricalcolare entro il budget dei passi lo dica, senza diventare
  * un FALSO né un silenzio.
  *
+ * Anche un enunciato corto poteva finire la pila, se una funzione che lo visita
+ * costa molto a ogni livello: bastavano 853 caratteri. Perciò il conto si tiene
+ * per ogni enunciato, e per ogni domanda che un metodo fa dentro il suo, e le
+ * parentesi una dentro l'altra si contano in livelli: le risposte devono essere
+ * le stesse con ogni compilazione.
+ *
  * Gli enunciati sono generati: l'oracolo è la loro costruzione (un numero
  * pari di negazioni di un enunciato vero, due costanti che nulla obbliga a
  * coincidere, un'involuzione che non è l'identità).
@@ -13216,8 +13222,8 @@ static int deep_abstract_statements(void) {
                           "100000 nested quantifiers end with an exhausted stack budget") && passed;
     passed = check_result(exhausts_stack(repeated("\\forall x \\in S\\ (", "x = x", " \\implies ", 3 * DEPTH, ")")),
                           "300000 nested implications end with an exhausted stack budget") && passed;
-    passed = check_result(exhausts_stack(repeated("\\forall x \\in S\\ (", "x = x", " \\iff ", DEPTH, ")")),
-                          "a chain of 100000 equivalences is counted against the stack budget") && passed;
+    passed = check_result(exhausts_stack(repeated("\\forall x \\in S\\ (x \\in ", "S", " \\cup ", DEPTH, ")")),
+                          "a chain of 100000 unions is counted against the stack budget") && passed;
 
     /* Gli elenchi dopo un quantificatore: un livello per lettera, senza che
      * la lettura scenda. Non erano contati, e fermavano il programma. */
@@ -13233,19 +13239,26 @@ static int deep_abstract_statements(void) {
 }
 
 /* 2. Gli altri linguaggi non crescono con l'enunciato: uno lungo lo
- * rifiutano, com'era quando era il lettore degli \item a fermarsi. */
+ * rifiutano, com'era quando era il lettore degli \item a fermarsi. Se ha più
+ * di NESTING_LEVELS parentesi una dentro l'altra, il motivo sono quelle. */
 static int long_statements_elsewhere(void) {
-    enum { DEPTH = 20000 };
-    struct { char *text; const char *what; } cases[] = {
-        {nested("", "(", DEPTH, "n", ")", " = n"), "numeric parentheses"},
-        {nested("", "\\sqrt{", DEPTH, "n", "}", " = n"), "nested square roots"},
-        {repeated("", "n", " + ", DEPTH, " = n"), "a numeric sum"},
-        {repeated("\\forall x \\in \\mathbb{N}\\ (", "x = x", " \\land ", DEPTH, ")"), "a conjunction over the naturals"},
-        {nested("", "(", DEPTH, "S", ")", " \\subseteq S"), "parentheses around a set"},
-        {nested("", "\\mathcal{P}(", DEPTH, "S", ")", " = S"), "nested power sets"},
-        {nested("\\lim_{x \\to 0} ", "\\sin(", DEPTH, "x", ")", " = 0"), "a limit"},
-        {nested("\\frac{d}{dx} ", "\\sin(", DEPTH, "x", ")", " = 1"), "a derivative"},
-        {repeated("\\int ", "x", " + ", DEPTH, "\\,dx = x"), "an integral"},
+    enum { DEPTH = 20000, LEVELS = 330 };
+    struct { char *text; const char *what, *resource; } cases[] = {
+        {nested("", "(", DEPTH, "n", ")", " = n"), "numeric parentheses", RESOURCE_DEPTH},
+        {nested("", "\\sqrt{", DEPTH, "n", "}", " = n"), "nested square roots", RESOURCE_DEPTH},
+        {nested("", "(", DEPTH, "S", ")", " \\subseteq S"), "parentheses around a set", RESOURCE_DEPTH},
+        {nested("", "\\mathcal{P}(", DEPTH, "S", ")", " = S"), "nested power sets", RESOURCE_DEPTH},
+        {nested("\\lim_{x \\to 0} ", "\\sin(", DEPTH, "x", ")", " = 0"), "a limit", RESOURCE_DEPTH},
+        {nested("\\frac{d}{dx} ", "\\sin(", DEPTH, "x", ")", " = 1"), "a derivative", RESOURCE_DEPTH},
+        {nested("", "\\left(", LEVELS, "n", "\\right)", " = n"), "330 numeric parentheses", RESOURCE_LENGTH},
+        {nested("", "\\sqrt{0 + 0 + ", LEVELS, "n", "}", " = n"), "330 nested square roots", RESOURCE_LENGTH},
+        {nested("", "\\left(", LEVELS, "S", "\\right)", " \\subseteq S"), "330 parentheses around a set", RESOURCE_LENGTH},
+        {nested("", "\\mathcal{P}(", LEVELS, "S", ")", " = S"), "330 nested power sets", RESOURCE_LENGTH},
+        {nested("\\lim_{x \\to 0} ", "\\sin(0 + 0 + ", LEVELS, "x", ")", " = 0"), "a limit of 330 nested sines", RESOURCE_LENGTH},
+        {nested("\\frac{d}{dx} ", "\\sin(0 + 0 + ", LEVELS, "x", ")", " = 1"), "a derivative of 330 nested sines", RESOURCE_LENGTH},
+        {repeated("", "n", " + ", DEPTH, " = n"), "a numeric sum", RESOURCE_LENGTH},
+        {repeated("\\forall x \\in \\mathbb{N}\\ (", "x = x", " \\land ", DEPTH, ")"), "a conjunction over the naturals", RESOURCE_LENGTH},
+        {repeated("\\int ", "x", " + ", DEPTH, "\\,dx = x"), "an integral", RESOURCE_LENGTH},
     };
     /* Un'applicazione tra parti (17r) la decide il capitolo 15: corta sì,
      * e con la tesi ripetuta fino a superare la lunghezza no. Il motivo è la
@@ -13268,9 +13281,9 @@ static int long_statements_elsewhere(void) {
     for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
         char summary[160];
         v = prove(cases[i].text, 'n', 0, 0);
-        snprintf(summary, sizeof summary, "%s longer than a statement of its language is not proved, for the text length", cases[i].what);
-        passed = check_result(v.outcome == NOT_PROVED && verdict_resource(&v) && !strcmp(verdict_resource(&v), RESOURCE_LENGTH) &&
-                              !v.certificate, summary) && passed;
+        snprintf(summary, sizeof summary, "%s longer than a statement of its language is not proved, for the %s", cases[i].what, cases[i].resource);
+        passed = check_result(strlen(cases[i].text) >= MAX_FORMULA && v.outcome == NOT_PROVED && verdict_resource(&v) &&
+                              !strcmp(verdict_resource(&v), cases[i].resource) && !v.certificate, summary) && passed;
         free(cases[i].text);
     }
     return passed;
@@ -13328,12 +13341,10 @@ static int long_hypothesis_chains(void) {
     proof_reset();
     arena_used = arena_keep;
     failure = syntax_error = NULL;
-    stack_chain_levels = 0;
-    stack_guard = 1;
+    stack_enter();
     cursor = text;
     next_token();
     abstract_statement();
-    stack_guard = 0;
     size_t counted = stack_chain_levels;
     free(unions);
     free(text);
@@ -13341,10 +13352,9 @@ static int long_hypothesis_chains(void) {
                         "700 unions in a parenthesised member are counted once while reading") && passed;
 }
 
-/* 4. La guardia riguarda solo gli enunciati lunghi: uno corto e molto
- * annidato si decide come sempre. Seicento negazioni, un numero pari, di
- * un enunciato vero lo lasciano vero. Dopo un enunciato che esaurisce la
- * pila, il successivo riparte da capo. */
+/* 4. Un enunciato corto e molto annidato si decide come gli altri. Seicento
+ * negazioni, un numero pari, di un enunciato vero lo lasciano vero. Dopo un
+ * enunciato che esaurisce la pila, il successivo riparte da capo. */
 static int short_statements_and_recovery(void) {
     char *text = repeated("", "\\lnot ", NULL, 600, "(\\forall x \\in S\\ (x = x))");
     int fits = strlen(text) < MAX_FORMULA;
@@ -13352,16 +13362,17 @@ static int short_statements_and_recovery(void) {
     free(text);
     int passed = check_result(fits && v.outcome == PROVED && v.certificate,
                               "600 nested negations in a short statement are still proved with a certificate");
-    passed = check_result(exhausts_stack(repeated("", "\\lnot ", NULL, 50000, "(\\forall x \\in S\\ (x = x))")) && stack_exhausted,
-                          "a statement that is too deep sets the sticky stack flag") && passed;
+    passed = check_result(exhausts_stack(repeated("", "\\lnot ", NULL, 50000, "(\\forall x \\in S\\ (x = x))")),
+                          "50000 nested negations end with an exhausted stack budget too") && passed;
     v = prove("\\forall x \\in S\\ (x = x)", 'n', 0, 0);
     passed = check_result(v.outcome == PROVED && v.certificate && !stack_exhausted,
                           "the statement after an exhausted one is proved from a clean state") && passed;
 
     /* Anche uno lungo: il conto delle catene dell'enunciato prima non deve
-     * arrivare ai suoi primi token. */
-    passed = check_result(exhausts_stack(repeated("\\forall x \\in S\\ (", "x = x", " \\iff ", 100000, ")")),
-                          "a long chain exhausts the budget again") && passed;
+     * arrivare ai suoi primi token. I congiunti della tesi si leggono, e sono
+     * i disgiunti della sua negazione: lì il programma si fermava. */
+    passed = check_result(exhausts_stack(repeated("\\forall x \\in S\\ (", "x = x", " \\land ", 100000, ")")),
+                          "a conclusion of 100000 conjunctions exhausts the budget again, not a crash") && passed;
     text = numbered("(", "c_{%d} \\in S", " \\land ", 3000, ") \\implies c_{1} = c_{2}");
     v = prove(text, 'n', 0, 0);
     free(text);
@@ -13380,7 +13391,7 @@ static int model_step_budget(void) {
     model_step_limit = 2;
     Verdict v = prove(text, 'n', 0, 0);
     model_step_limit = saved;
-    int passed = check_result(v.outcome == NOT_PROVED && v.reason && v.reason == model_unconfirmed && strstr(v.reason, "candidate model") &&
+    int passed = check_result(v.outcome == NOT_PROVED && v.reason && model_unconfirmed && !strcmp(v.reason, model_unconfirmed) && strstr(v.reason, "candidate model") &&
                               !v.certificate && !v.detail,
                               "a model that cannot be recomputed within the step budget is reported as such, not as a counterexample");
     v = prove(text, 'n', 0, 0);
@@ -13503,6 +13514,91 @@ static int witness_search_budget(void) {
                         "an equipotence between sets of maps is still proved with a built witness") && passed;
 }
 
+/* 9. Gli enunciati corti. Le parentesi si contano: con NESTING_LEVELS una
+ * dentro l'altra ogni lettore dimostra, con una di più nessuno comincia, e la
+ * risposta non dipende dalla compilazione. In \mathbb{C} il programma si fermava
+ * a 410 parentesi, e con una somma di 1300 termini. Gli intervalli semiaperti
+ * non sono parentesi una dentro l'altra, anche se [0, 1[ ne apre due. */
+static int short_deep_statements(void) {
+    static const struct { const char *head, *core, *wrong, *tail, *what; int others; } shape[] = {
+        {"\\forall z \\in \\mathbb{C}\\ (", "z", "z + 1", " = z)", "complex numbers", 1},
+        {"\\forall x \\in \\mathbb{R}\\ (", "x + 1", "x - 1", " > x)", "real numbers", 1},
+        {"\\forall x \\in S\\ ", "x = x", "x \\ne x", "", "an arbitrary set", 0},
+        {"\\forall f \\colon \\mathbb{R} \\to \\mathbb{R}\\ \\forall x \\in \\mathbb{R}\\ (", "f(x)", "f(x) + 1", " = f(x))", "a map", 2},
+        {"\\forall (X, d) \\in \\mathbf{Met}\\ \\forall x, y \\in X\\ (", "d(x, y)", "d(x, y) + 1", " = d(y, x))", "a metric space", 2},
+    };
+    int passed = 1;
+    char what[160];
+    for (size_t i = 0; i < sizeof shape / sizeof *shape; i++) {
+        const int brackets = NESTING_LEVELS - shape[i].others;
+        for (int wrong = 0; wrong < 2; wrong++) {
+            char *text = nested(shape[i].head, "(", brackets, wrong ? shape[i].wrong : shape[i].core, ")", shape[i].tail);
+            int fits = strlen(text) < MAX_FORMULA;
+            Verdict v = prove(text, 'n', 0, 0);
+            free(text);
+            snprintf(what, sizeof what, "a %s short statement on %s with %d nested brackets is %s", wrong ? "false" : "true", shape[i].what,
+                     NESTING_LEVELS, wrong ? "not proved" : "proved");
+            passed = check_result(fits && v.reason != STACK_EXHAUSTED && (v.outcome == PROVED) == !wrong, what) && passed;
+        }
+        snprintf(what, sizeof what, "with one bracket more, on %s, it is not proved for its depth", shape[i].what);
+        passed = check_result(exhausts_stack(nested(shape[i].head, "(", brackets + 1, shape[i].core, ")", shape[i].tail)), what) && passed;
+    }
+    static const int terms[] = {1300, 1900};
+    for (size_t i = 0; i < sizeof terms / sizeof *terms; i++)
+        for (int more = 0; more < 2; more++) {
+            char tail[32];
+            snprintf(tail, sizeof tail, " = %dx)", terms[i] + more);
+            char *text = repeated("\\forall x \\in \\mathbb{R}\\ (", "x", "+", terms[i], tail);
+            Verdict v = prove(text, 'n', 0, 0);
+            int fits = strlen(text) < MAX_FORMULA;
+            free(text);
+            snprintf(what, sizeof what, "a short statement says that a sum of %d terms is %d times one, and is %s with a certificate", terms[i], terms[i] + more, more ? "false" : "proved");
+            passed = check_result(fits && v.outcome == (more ? REFUTED : PROVED) && v.certificate, what) && passed;
+        }
+    char *text = repeated("\\forall x \\in \\mathbb{R}\\ (", "x\\in[0,1[", "\\land ", 200, "\\implies x\\ge 0)");
+    Verdict v = prove(text, 'n', 0, 0);
+    free(text);
+    return check_result(v.reason != STACK_EXHAUSTED, "200 half-open intervals in a row are not nested brackets") && passed;
+}
+
+/* Fa la domanda text con altri blocks blocchi da 64 KB di pila già in uso, come
+ * chi la fa in fondo a una dimostrazione. */
+static Verdict asked_from_below(const char *text, int blocks) {
+    volatile char used[1 << 16];
+    used[0] = 0;
+    Verdict v = blocks ? asked_from_below(text, blocks - 1) : prove(text, 'n', 0, 0);
+    used[1] = used[0];   /* il blocco serve fino al ritorno: la chiamata non è in coda */
+    return v;
+}
+
+/* 10. Una domanda dentro un'altra tiene un conto suo: la pila di chi la fa non
+ * le toglie livelli, finché la somma sta nella pila vera. Quella che non ci sta
+ * non ha risposta, e la mancanza resta sua. */
+static int deep_questions(void) {
+    char *deep = nested("\\forall z \\in \\mathbb{C}\\ (", "(", NESTING_LEVELS - 1, "z", ")", " = z)");
+    char *endless = repeated("", "\\lnot ", NULL, 50000, "(\\forall x \\in S\\ (x = x))");
+    engine_init();
+    qa_budget_enter();
+    Verdict v = asked_from_below(deep, 48);
+    int passed = check_result(v.outcome == PROVED && !stack_exhausted, "a deep question asked with 3 MB of stack in use is proved");
+    v = asked_from_below(deep, 72);
+    passed = check_result(v.outcome == NOT_PROVED && v.reason == STACK_EXHAUSTED && !stack_exhausted,
+                          "with 4.5 MB in use it has no answer, and the statement that asks goes on") && passed;
+    v = asked_from_below(endless, 60);
+    passed = check_result(v.outcome == NOT_PROVED && v.reason == STACK_EXHAUSTED && !stack_exhausted,
+                          "an endless question asked with 3.8 MB in use stops before the end of the real stack") && passed;
+    qa_budget_leave();
+    free(endless);
+
+    free(deep);
+
+    /* Lo stesso dalla ricerca per parti, che chiede ognuna con prove(). */
+    char *both = nested("(\\forall n \\in \\mathbb{N}\\ (n + 1 > n)) \\land (\\forall z \\in \\mathbb{C}\\ (", "(", NESTING_LEVELS - 2, "z", ")", " = z))");
+    v = prove(both, 'n', 0, 0);
+    free(both);
+    return check_result(v.outcome == PROVED && strstr(v.method, "one part at a time"), "a deep statement is proved as a part of another") && passed;
+}
+
 static int test_stack_budget(void) {
     engine_init();
 
@@ -13516,6 +13612,8 @@ static int test_stack_budget(void) {
     passed = full_arena() && passed;
     passed = spaces_do_not_matter() && passed;
     passed = witness_search_budget() && passed;
+    passed = short_deep_statements() && passed;
+    passed = deep_questions() && passed;
     printf(passed ? "All stack and step budget checks passed.\n" : "Some stack or step budget checks FAILED.\n");
     return passed ? 0 : 1;
 }
@@ -32141,36 +32239,38 @@ static int test_real_declarations_a1(void) {
  * parentesi una dentro l'altra finivano la pila di chi legge, e una catena, letta
  * con un ciclo, quella di chi visita il suo albero. Ora il verdetto dice che la
  * pila è finita. A poche centinaia di livelli gli stessi enunciati si dimostrano,
- * e sono già più lunghi di MAX_FORMULA. */
+ * e sono già più lunghi di MAX_FORMULA; altrettanto profondi e falsi, no. */
 static int test_deep_statements_a1(void) {
-    /* open e close si ripetono una volta per livello; con levels livelli si dimostra. */
-    static const struct { const char *head, *open, *middle, *close, *tail; int levels; } shape[] = {
-        {"", "\\left(", "f(x) = f(x)", "\\right)", "", 320},
-        {"f(x) = ", "\\left(", "f(x)", "\\right)", "", 320},
-        {"", "\\lnot\\lnot ", "f(x) = f(x)", "", "", 400},
-        {"", "f(x) = 0 \\implies ", "f(x) = 0", "", "", 300},
-        {"", "f(x) = f(x) \\land ", "x = x", "", "", 300},
-        {"", "f(x) = 0 \\lor ", "f(x) \\ne 0", "", "", 300},
-        {"0 \\cdot (", "f(x) + ", "f(x)", "", ") = 0", 600},
-        {"0 \\cdot ", "f(x) \\cdot ", "x", "", " = 0", 400},
-        {"", "x = ", "x", "", "", 1100}
+    /* open e close si ripetono una volta per livello. Con levels livelli l'enunciato è vero, e
+     * falso se al posto di middle c'è wrong. */
+    static const struct { const char *head, *open, *middle, *wrong, *close, *tail; int levels; } shape[] = {
+        {"", "\\left(", "f(x) = f(x)", "f(x) = f(x) + 1", "\\right)", "", 320},
+        {"f(x) = ", "\\left(", "f(x)", "f(x) + 1", "\\right)", "", 320},
+        {"", "\\lnot\\lnot ", "f(x) = f(x)", "f(x) = 0", "", "", 400},
+        {"", "f(x) = 0 \\implies ", "f(x) = 0", "f(x) = 1", "", "", 300},
+        {"", "f(x) = f(x) \\land ", "x = x", "x = 0", "", "", 300},
+        {"", "f(x) = 0 \\lor ", "f(x) \\ne 0", "f(x) = 1", "", "", 300},
+        {"0 \\cdot (", "f(x) + ", "f(x)", "f(x)) + f(x) \\cdot (1", "", ") = 0", 600},
+        {"0 \\cdot ", "f(x) \\cdot ", "x", "x + x", "", " = 0", 400},
+        {"", "f(x) = ", "f(x)", "0", "", "", 600}
     };
     engine_init();
     for (size_t i = 0; i < sizeof shape / sizeof *shape; i++)
-        for (int deep = 0; deep < 2; deep++) {
-            const int levels = deep ? 50000 : shape[i].levels;
+        for (int kind = 0; kind < 3; kind++) {
+            const int deep = kind == 1, falsehood = kind == 2, levels = deep ? 50000 : shape[i].levels;
             NfText text = {0};
             nf_text_add(&text, "\\forall f \\colon \\mathbb{R} \\to \\mathbb{R}\\ \\forall x \\in \\mathbb{R}\\ (%s", shape[i].head);
             for (int k = 0; k < levels; k++) nf_text_add(&text, "%s", shape[i].open);
-            nf_text_add(&text, "%s", shape[i].middle);
+            nf_text_add(&text, "%s", falsehood ? shape[i].wrong : shape[i].middle);
             for (int k = 0; k < levels; k++) nf_text_add(&text, "%s", shape[i].close);
             nf_text_add(&text, "%s)", shape[i].tail);
             if (text.bad || text.length < MAX_FORMULA) { check(0, "the statement is written, and is long"); continue; }
             Verdict v = prove(text.text, 'n', 0, 0);
-            int right = deep ? v.outcome == NOT_PROVED && v.reason && strstr(v.reason, "nested too deeply")
+            int right = falsehood ? v.outcome == REFUTED || v.outcome == NOT_PROVED
+                      : deep ? v.outcome == NOT_PROVED && v.reason && strstr(v.reason, "nested too deeply")
                              : v.outcome == PROVED && v.certificate && !strncmp(v.certificate, "certificate epsilon\n", 20) && checker_answer(v.certificate) == CK_ACCEPTED;
             if (!right) { printf("  shape %zu with %d levels: ", i + 1, levels); verdict_print(stdout, &v); putchar('\n'); }
-            check(right, deep ? "a statement nested too deeply is refused for that reason" : "a long statement is proved from the definitions");
+            check(right, falsehood ? "a long false statement is not proved" : deep ? "a statement nested too deeply is refused for that reason" : "a long statement is proved from the definitions");
             free(text.text);
         }
     check(unjustified_steps == 0, "no certificate of a long statement was rejected");
