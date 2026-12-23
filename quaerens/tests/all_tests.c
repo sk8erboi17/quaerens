@@ -199,6 +199,7 @@
  *       7.33ws-4 test_several_readings
  *       7.33ws-5 test_plain_groups
  *       7.33ws-6 test_equivalence_chains
+ *       7.33ws-7 test_padded_subscripts
  *       7.33a3 test_repeated_names
  *       7.33a4 test_operator_reach
  *       7.33a5 test_claim_frames
@@ -15645,6 +15646,44 @@ static int test_equivalence_chains(void) {
     return failures != 0;
 }
 
+/* 7.33ws-7. Un nome è quello che si stampa: x_{01} non è x_{1} (8a). Chi del
+ * pedice teneva solo il numero prendeva i due per una lettera, e diceva
+ * dimostrati, con certificati accettati, enunciati in cui x_{01} non è
+ * dichiarato. Le prime 44 coppie del blocco passano ognuna per un lettore
+ * diverso: l'enunciato, che tiene la sua risposta, e lo stesso con lo zero, che
+ * nessuno legge più. Poi i nomi che sono uno solo o due, i lettori che tengono
+ * il testo, e gli zeri che stanno in un numero. In tre enunciati veri sui punti
+ * fissi R_1 e R_{1} sono lo stesso insieme: per il motore e per checker.c erano due,
+ * e gli enunciati risultavano falsi. */
+static int test_padded_subscripts(void) {
+    static const char *const parts[] = {
+        "-2 \\le x_{1} \\le 2", "\\{i, -i\\}", "(1, 1)", "a_{1} b = 1", "V_{4} \\oplus V_{2} \\oplus V_{0}", "(5)", "(4)",
+    };
+    /* La grafia da tastiera: _10 è _{10}, e _02 è _{02}. */
+    static const char *const typed[][2] = {
+        {"\\log_2 x = 3", "x = 8"}, {"\\log_02 x = 3", NULL}, {"\\log_{02} x = 3", NULL},
+    };
+    /* Un'etichetta e il pedice di un'analisi (Quaerens CS). */
+    static const struct { const char *text; Outcome outcome; } programs[] = {
+        {"$\\displaystyle \\forall x, y \\in \\mathbb{Z}\\ \\operatorname{RD}\\left([y := x]^{1};\\ [y := 0]^{2}\\right)$", SOLVED},
+        {"$\\displaystyle \\forall x, y \\in \\mathbb{Z}\\ \\operatorname{RD}\\left([y := x]^{1};\\ [y := 0]^{02}\\right)$", UNSUPPORTED},
+        {"$\\displaystyle \\forall x, y \\in \\mathbb{Z}\\ \\operatorname{DS}_{1}\\left([y := x]^{1};\\ [y := 0]^{2}\\right)$", SOLVED},
+        {"$\\displaystyle \\forall x, y \\in \\mathbb{Z}\\ \\operatorname{DS}_{01}\\left([y := x]^{1};\\ [y := 0]^{2}\\right)$", UNSUPPORTED},
+        {"$\\displaystyle \\operatorname{uCFA}_{1}\\left(((\\mathbf{fn}\\ x \\Rightarrow x^{1})^{2}\\ (\\mathbf{fn}\\ y \\Rightarrow y^{3})^{4})^{5}\\right)$", SOLVED},
+        {"$\\displaystyle \\operatorname{uCFA}_{01}\\left(((\\mathbf{fn}\\ x \\Rightarrow x^{1})^{2}\\ (\\mathbf{fn}\\ y \\Rightarrow y^{3})^{4})^{5}\\right)$", UNSUPPORTED},
+    };
+    test_bound_names_block("padded_subscripts",
+                           "PNPNSNSNPNPNPNPNPNPNPNPNPNPNSNSNPNPNPNPNPNPNPNPNPNSNPNFNFNFNPNPNPNPNPNPNPNFN"
+                           "PNPNPNPNSNSNPNPFPFPFPPPPPPPPPPPP", parts);
+    check_typed(typed, sizeof typed / sizeof *typed, "a base typed in the chat is written without a leading zero");
+    for (size_t i = 0; i < sizeof programs / sizeof *programs; i++) {
+        CsVerdict v = cs_decide_item(programs[i].text, programs[i].text + strlen(programs[i].text));
+        if (v.outcome != programs[i].outcome) printf("  %s: %s (%s)\n", programs[i].text, outcome_name(v.outcome), v.reason ? v.reason : "-");
+        check(v.outcome == programs[i].outcome, "a label and the subscript of an analysis are written without a leading zero");
+    }
+    return failures != 0;
+}
+
 /* 7.33a3. Un quantificatore che dichiara un nome già dichiarato (59j): conta
  * la dichiarazione più interna, e l'enunciato si rifiuta, oppure riceve un nome
  * nuovo, prima che un metodo lo legga. Il capitolo 454 teneva la prima, e
@@ -16180,6 +16219,7 @@ static int test_notation_hints(void) {
         {"write \\ldots for …", PROVED, 0},
         {"the character ≈ is not read: the notation is LaTeX (section 4)", PROVED, 0},
         {"an exponent or a subscript without braces is one sign, as in LaTeX: for the number 10 write _{10} (section 4.4)", PROVED, 0},
+        {"the subscripts 007 and 7 make two different names: for the number 7 write _{7} (section 4.2)", PROVED, 0},
     };
     static const char *const in_programs[] = {"≔", "⟨", "⟩"};  /* le righe provate dal test 24a.67 */
     static const char *const kept = "PPPUUU";  /* notation_hints_none: P dimostrato, U non deciso */
@@ -302060,6 +302100,7 @@ static const Test tests[] = {
     {"engine/test_several_readings", WITH_ENGINE, IN_ENGINE(test_several_readings)},
     {"engine/test_plain_groups", WITH_ENGINE, IN_ENGINE(test_plain_groups)},
     {"engine/test_equivalence_chains", WITH_ENGINE, IN_ENGINE(test_equivalence_chains)},
+    {"engine/test_padded_subscripts", WITH_ENGINE, IN_ENGINE(test_padded_subscripts)},
     {"engine/test_repeated_names", WITH_ENGINE, IN_ENGINE(test_repeated_names)},
     {"engine/test_operator_reach", WITH_ENGINE, IN_ENGINE(test_operator_reach)},
     {"engine/test_claim_frames", WITH_ENGINE, IN_ENGINE(test_claim_frames)},

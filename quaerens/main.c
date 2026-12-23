@@ -7316,17 +7316,21 @@ typedef struct {
  * dice se apre o chiude. Un intero che non entra in un long long è
  * T_BIGNUM, e lo accetta solo un'espressione (9a): dove la notazione vuole
  * un intero piccolo (un indice, un esponente di un insieme, un conteggio)
- * resta un errore di sintassi. */
-typedef enum { T_END, T_NUM, T_BIGNUM, T_LETTER, T_COMMAND, T_OPEN, T_CLOSE, T_ABS_OPEN, T_ABS_CLOSE, T_CHAR, T_NORM_OPEN, T_NORM_CLOSE } TokenKind;
+ * resta un errore di sintassi. Le cifre di x_{01} non sono un numero ma parte
+ * di un nome, T_DIGITS (8a). */
+typedef enum { T_END, T_NUM, T_BIGNUM, T_DIGITS, T_LETTER, T_COMMAND, T_OPEN, T_CLOSE, T_ABS_OPEN, T_ABS_CLOSE, T_CHAR, T_NORM_OPEN, T_NORM_CLOSE } TokenKind;
 
 /* Il token corrente: l'unità che il parser guarda per decidere. */
 typedef struct {
     TokenKind kind;
     long long value;    /* T_NUM */
-    int digits;         /* T_NUM, T_BIGNUM: numero di cifre, che per T_BIGNUM cominciano in start */
+    int digits;         /* T_NUM, T_BIGNUM, T_DIGITS: numero di cifre, che cominciano in start */
     int ch;             /* T_LETTER, T_CHAR: il carattere */
     char name[24];      /* T_COMMAND: il nome senza barra */
     const char *start;  /* dove inizia nel testo */
+    const char *end;    /* dove finisce */
+    int script;         /* quante graffe sono aperte dopo di lui, da quella di un pedice in poi; 0 fuori dai pedici,
+                           -1 per il _ di \int, che porta un estremo e non un pedice */
 } Token;
 
 /* Stato del parser, valido durante una chiamata a parse_statement() o
@@ -7413,6 +7417,30 @@ static size_t script_digits(const char *at, int braced) {
     return n;
 }
 
+/* Vero se le cifre del pedice che comincia in at sono più d'una e la prima è 0.
+ * I libri scrivono p_{00}, p_{01}, p_{10} e p_{11}, e due nomi sono uguali
+ * quando sono scritti uguali: x_{01} non è x_{1}, e x_{1,1} non è x_{11}. Chi
+ * di un pedice tiene solo il numero farebbe di x_{01} e x_{1} la stessa
+ * lettera, e dimostrerebbe che sono uguali.
+ *
+ * Warning: chi fa di un pedice un numero passa di qui, e se è vero non lo
+ * legge. Sui token ci pensa next_token(), con T_DIGITS: chi confronta il testo,
+ * o legge le cifre una per una come i tensori, accetta anche quello. L'estremo di
+ * \int_{01} è un numero. */
+static int padded_index(const char *at) { return at[0] == '0' && isdigit((unsigned char)at[1]); }
+
+/* Lo stesso per chi con una sola funzione legge un pedice, un esponente o un
+ * argomento: x^{02} è x^{2} e \frac{01}{2} è un mezzo, perché lì sta un numero e
+ * non un nome. Prima di at ci deve essere la graffa già letta, e prima della
+ * graffa il segno o il comando che la vuole. */
+static int padded_script(const char *at) {
+    if (!padded_index(at)) return 0;
+    while (*at != '{') at--;
+    do at--; while (isspace((unsigned char)*at));
+    return *at == '_';
+}
+#define PADDED_INDEX "a subscript with a leading zero is part of a name, not a number"
+
 static const char *compact_function(const char *text, size_t length) {
     static const char *const functions[] = {
         "sin", "cos", "tan", "cot", "arcsin", "arccos", "arctan", "arccot",
@@ -7458,9 +7486,9 @@ static int compact_token(void) {
 }
 
 
-/* Legge il prossimo token in `token`. I comandi di sola presentazione
- * (spazi come \, e \!, \displaystyle) vengono saltati. */
-static void next_token(void) {
+/* Legge in `token` il prossimo token, tranne end e script. I comandi di sola
+ * presentazione (spazi come \, e \!, \displaystyle) vengono saltati. */
+static void read_token(void) {
     static const char *const ignored[] = {"displaystyle", "textstyle", "quad", "qquad", "limits"};
 
     /* Ogni discesa ricorsiva passa di qui a ogni livello: è il solo punto
@@ -7577,8 +7605,30 @@ static void next_token(void) {
     }
 }
 
+/* Legge il prossimo token in `token`. Dove comincia una parte di un pedice,
+ * dopo la graffa o una virgola, le cifre con uno 0 davanti sono T_DIGITS (8a);
+ * da tastiera un pedice non ha graffe. Chi sposta il cursore comincia un altro
+ * testo, fuori da ogni pedice. */
+static void next_token(void) {
+    int follows = cursor == token.end && token.kind != T_END, inside = follows ? token.script : 0;
+    int last = follows && token.kind == T_CHAR ? token.ch : 0;
+    int integral = follows && token.kind == T_COMMAND && !strcmp(token.name, "int");
+    read_token();
+    int mark = token.kind == T_CHAR ? token.ch : 0;
+    token.end = cursor;
+    if (mark == '_' && integral) token.script = -1;
+    else if (mark == '{') token.script = inside || last == '_' ? inside + 1 : 0;
+    else token.script = inside > 0 ? inside - (mark == '}') : 0;
+    int begins = last == '_' ? compact_relation_input && inside >= 0 : inside > 0 && (last == '{' || last == ',');
+    if (begins && (token.kind == T_NUM || token.kind == T_BIGNUM) && padded_index(token.start)) token.kind = T_DIGITS;
+}
+
 /* Ritorna 1 se il token corrente è il carattere c. */
 static int is_char(int c) { return token.kind == T_CHAR && token.ch == c; }
+
+/* Ritorna 1 se il token corrente è scritto in cifre: un numero, o il pedice 01
+ * di un nome (8a). È la domanda di chi le legge una per una. */
+static int is_digits(void) { return token.kind == T_NUM || token.kind == T_DIGITS; }
 
 /* Ritorna 1 se il token corrente è il comando \name. */
 static int is_command(const char *name) { return token.kind == T_COMMAND && strcmp(token.name, name) == 0; }
@@ -7591,11 +7641,11 @@ static void expect_char(int c, const char *message) {
 /* Se il token corrente è un numero ne tiene la prima cifra, e il cursore torna
  * subito dopo: il lettore di token le aveva raggruppate. */
 static void keep_one_digit(void) {
-    if (token.kind != T_NUM && token.kind != T_BIGNUM) return;
+    if (token.kind != T_NUM && token.kind != T_BIGNUM && token.kind != T_DIGITS) return;
     token.kind = T_NUM;
     token.value = *token.start - '0';
     token.digits = 1;
-    cursor = token.start + 1;
+    cursor = token.end = token.start + 1;
 }
 
 /* Il token corrente è un esponente o un pedice senza graffe: di un numero resta
@@ -8797,6 +8847,7 @@ static Node *parse_primary(void) {
     /* 9f. Nient'altro può iniziare un'espressione. \lcm ha un motivo a sé:
      * non è un comando di LaTeX, e chi lo scrive riceve la scrittura giusta. */
     if (is_command("lcm")) syntax("the least common multiple is written \\operatorname{lcm}(a, b): \\lcm is not a LaTeX command");
+    if (token.kind == T_DIGITS) syntax(PADDED_INDEX);
     syntax(token.kind == T_COMMAND ? "LaTeX command not supported" : "incomplete expression or unexpected symbol");
     return node_num(0);
 }
@@ -21044,19 +21095,23 @@ static void hint_exponents(Hint *h, const char *from, const char *to) {
     }
 }
 
-/* h7. Il primo esponente o pedice di più cifre senza graffe. \^ e \_ sono altri
- * segni. */
+/* h7. Il primo esponente o pedice di più cifre senza graffe, oppure il primo
+ * pedice con uno 0 davanti, che per molti lettori non è un nome (8a). \^ e \_
+ * sono altri segni. */
 static void hint_scripts(Hint *h, const char *from, const char *to) {
     for (const char *p = from; p < to; p++) {
         if (*p == '\\' && p + 1 < to) { p++; continue; }
         if (*p != '^' && *p != '_') continue;
-        const char *at = p + 1;
-        while (at < to && isspace((unsigned char)*at)) at++;
-        int digits = 0;
+        const char *at = after_spaces(p + 1);
+        int braced = *at == '{', digits = 0, zeros = 0;
+        if (braced) at = after_spaces(at + 1);
         while (at + digits < to && isdigit((unsigned char)at[digits])) digits++;
-        if (digits < 2) continue;
-        hint_add(h, "an exponent or a subscript without braces is one sign, as in LaTeX: for the number %.*s write %c{%.*s} (section 4.4)",
-                 digits, at, *p, digits, at);
+        while (zeros + 1 < digits && at[zeros] == '0') zeros++;
+        if (digits < 2 || (braced && (*p == '^' || !zeros))) continue;
+        if (braced) hint_add(h, "the subscripts %.*s and %.*s make two different names: for the number %.*s write _{%.*s} (section 4.2)",
+                             digits, at, digits - zeros, at + zeros, digits - zeros, at + zeros, digits - zeros, at + zeros);
+        else hint_add(h, "an exponent or a subscript without braces is one sign, as in LaTeX: for the number %.*s write %c{%.*s} (section 4.4)",
+                      digits, at, *p, digits, at);
         return;
     }
 }
@@ -22465,7 +22520,7 @@ static void index_groups(IndexNode *leaf) {
                 index_used |= 1ULL << index_slot(letter);
                 entry[count] = letter;
                 above[count++] = (unsigned char)upper;
-            } else if (token.kind == T_NUM) {
+            } else if (is_digits()) {
                 /* 37e. Una cifra per indice, solo in basso: in alto accanto
                  * a un tensore può essere una potenza, e senza metrica
                  * anche accanto a un simbolo. Nei valori che il motore ha
@@ -23842,7 +23897,7 @@ static void index_epsilon_hypothesis(void) {
     if (!upper && !is_char('_')) { syntax(form); return; }
     next_token();
     expect_char('{', form);
-    if (!syntax_error && token.kind != T_NUM) syntax(form);
+    if (!syntax_error && !is_digits()) syntax(form);
     for (int k = 0; !syntax_error && k < token.digits; k++)
         if (token.start[k] != token.start[0] + k) syntax(form);
     if (syntax_error) return;
@@ -32436,18 +32491,23 @@ static int lfp_scan(int i, int element) {
 
 /* Il testo dei pezzi [from, to) aggiunto a lfp.chars, normale (normal 1:
  * i pezzi uno dopo l'altro, con uno spazio solo dopo una parola di
- * controllo seguita da una lettera, perché \cdot b non diventi \cdotb) o
- * come è scritto (normal 0: il testo originale, con ogni serie di spazi
- * ridotta a uno). Ritorna il posto del testo, o -1 se non c'è spazio. */
+ * controllo seguita da una lettera, perché \cdot b non diventi \cdotb, e con
+ * le graffe attorno a ogni pedice e a ogni apice, perché R_1 e R_{1} si
+ * stampano uguali e sono un nome solo) o come è scritto (normal 0: il testo
+ * originale, con ogni serie di spazi ridotta a uno). Ritorna il posto del
+ * testo, o -1 se non c'è spazio. */
 static int lfp_store(int from, int to, int normal) {
     size_t start = lfp.text;
     if (normal) {
         for (int i = from; i < to; i++) {
             size_t n = (size_t)lfp_token[i].length;
-            if (lfp.text + n + 2 >= LFP_TEXT) return -1;
+            int bare = i > from && strchr("^_", *lfp_token[i - 1].at) && !lfp_is(i, "{");
+            if (lfp.text + n + 3 >= LFP_TEXT) return -1;
+            if (bare) lfp.chars[lfp.text++] = '{';
             memcpy(lfp.chars + lfp.text, lfp_token[i].at, n);
             lfp.text += n;
-            if (lfp_token[i].kind == 'w' && i + 1 < to && isalpha((unsigned char)*lfp_token[i + 1].at)) lfp.chars[lfp.text++] = ' ';
+            if (bare) lfp.chars[lfp.text++] = '}';
+            else if (lfp_token[i].kind == 'w' && i + 1 < to && isalpha((unsigned char)*lfp_token[i + 1].at)) lfp.chars[lfp.text++] = ' ';
         }
     } else {
         const char *p = lfp_token[from].at, *end = lfp_token[to - 1].at + lfp_token[to - 1].length;
@@ -40001,7 +40061,7 @@ static const char *mt_group(const char *p, char *out, size_t size) {
     return NULL;
 }
 
-static void mt_tokenize(const char *p);
+static void mt_tokenize(const char *p, int subscript);
 
 /* Dopo un nome: gli apici, poi un pedice _x o _{...}, che diventa sub e i
  * suoi simboli. Ritorna dove continua la lettura. */
@@ -40033,7 +40093,7 @@ static const char *mt_name_tail(const char *p) {
     } else { mt_syntax("a subscript is missing"); return ""; }
     snprintf(mt_tok[mt_ntok - 1].sub, MT_NAME, "%s", sub);
     mt_push_tok(MT_T_SUB_OPEN, "_", 0);
-    mt_tokenize(sub);
+    mt_tokenize(sub, 1);
     mt_push_tok(MT_T_SUB_CLOSE, "}", 0);
     return p;
 }
@@ -40047,13 +40107,17 @@ static int mt_side(const char *word) {
     return 0;
 }
 
-/* Divide il testo p in simboli, in fondo a mt_tok (165e). */
-static void mt_tokenize(const char *p) {
+/* Divide il testo p in simboli, in fondo a mt_tok (165e). subscript dice che è
+ * il pedice di un nome. */
+static void mt_tokenize(const char *p, int subscript) {
     while (*p && !failure) {
         if (isspace((unsigned char)*p) || *p == '~') { p++; continue; }
         if (isdigit((unsigned char)*p)) {
             /* Dopo ^ senza graffe una cifra sola (8a). */
             int script = mt_ntok && mt_tok[mt_ntok - 1].kind == MT_T_OP && !strcmp(mt_tok[mt_ntok - 1].text, "^");
+            /* Il pedice 01 è parte di un nome (8a): chi trova il nome salta i
+             * simboli del pedice, e come argomento questo non si legge. */
+            if (subscript && padded_index(p) && !script) { mt_push_tok(MT_T_OP, "01", 0); p += script_digits(p, 1); continue; }
             long long v = 0;
             for (size_t digits = script_digits(p, !script); digits; digits--) {
                 if (v > 100000000000LL) { mt_syntax("a number too large" RESOURCE_LIMIT(RESOURCE_WIDTH)); return; }
@@ -41427,7 +41491,7 @@ static int mt_read(const char *text, MtStatement *st) {
     mt_reset();
     mt_ntok = mt_pos = mt_scope_count = mt_in_abs = mt_in_norm = mt_far_pos = mt_conditions = 0;
     failure = NULL;
-    mt_tokenize(text);
+    mt_tokenize(text, 0);
     mt_push_tok(MT_T_END, "", 0);
     if (failure) return 0;
     int negated = 0, exists = -1, var[32], guard[32], count = 0;
@@ -202293,8 +202357,9 @@ static const WnNode *wn_integer(Wn *q) {
     return node;
 }
 
-/* Un ordine: un intero o una lettera. Senza graffe un apice o un pedice è un
- * segno solo, come in LaTeX: A^23 è A^2 per 3, e A^n_1 non è A^{n_1}. */
+/* Un ordine: un intero, ma non il pedice 02 (8a), o una lettera. Senza graffe un
+ * apice o un pedice è un segno solo, come in LaTeX: A^23 è A^2 per 3, e A^n_1
+ * non è A^{n_1}. */
 static const WnNode *wn_order(Wn *q,int braces) {
     wn_space(&q->input);
     const char *at=q->input.at;
@@ -202304,6 +202369,7 @@ static const WnNode *wn_order(Wn *q,int braces) {
         q->input.at=at+1;
         return digit;
     }
+    if (padded_script(at)) return NULL;
     const WnNode *n=wn_integer(q);
     if (n) return n;
     int name=wn_name(q,0);
@@ -255087,7 +255153,7 @@ static int wq_symbol(int *code) {
     if (wq_take("_")) {
         int braces = wq_take("{");
         wq_blank();
-        if (!isdigit((unsigned char)*wq->at)) return 0;
+        if (!isdigit((unsigned char)*wq->at) || (braces && padded_index(wq->at))) return 0;
         do index = 10 * index + (*wq->at++ - '0');
         while (braces && isdigit((unsigned char)*wq->at) && index < 6);
         if (++index > 63 || (braces && !wq_take("}"))) return 0;
@@ -277504,12 +277570,12 @@ static int tp_take(TpInput *p,const char *word) {
     return 1;
 }
 
-/* Un naturale scritto in cifre. Con braced 0 è l'argomento senza graffe di ^ o
- * di _, e ne prende una (8a). Se non lo legge ritorna 0 e resta dov'è: dopo un
- * numero troppo grande un lettore non deve trovare la lettera che lo segue. */
-static int tp_script_number(TpInput *p,int braced,int *out) {
+/* Un naturale scritto in cifre: tutte, o la prima se all non è vero. Se non lo
+ * legge ritorna 0 e resta dov'è: dopo un numero troppo grande un lettore non
+ * deve trovare la lettera che lo segue. */
+static int tp_digits(TpInput *p,int all,int *out) {
     tp_skip(p);
-    size_t digits=script_digits(p->at,braced);
+    size_t digits=script_digits(p->at,all);
     int v=0;
     for (size_t i=0;i<digits;i++) {
         int d=p->at[i]-'0';
@@ -277522,7 +277588,14 @@ static int tp_script_number(TpInput *p,int braced,int *out) {
 }
 
 /* Cardinali e nomi dei punti sono interi naturali espliciti. */
-static int tp_number(TpInput *p,int *out) { return tp_script_number(p,1,out); }
+static int tp_number(TpInput *p,int *out) { return tp_digits(p,1,out); }
+
+/* Il naturale di un esponente o di un pedice, dopo la graffa se braced; senza
+ * graffe è una cifra. Il pedice 01 di un nome non è un numero (8a). */
+static int tp_script_number(TpInput *p,int braced,int *out) {
+    tp_skip(p);
+    return !(braced && padded_script(p->at)) && tp_digits(p,braced,out);
+}
 
 /* L'argomento di ^ o di _, segno già letto, se è un naturale: {12}, oppure una
  * cifra. */
@@ -279602,14 +279675,10 @@ static int ivg_make(IvgProblem *q,IvgKind kind,int a,int b) {
     return q->used;
 }
 
-/* Un indice senza graffe è una sola cifra. */
+/* L'indice o l'esponente positivo che segue il suo segno; 0 se non c'è. */
 static int ivg_index(TpInput *s) {
-    if (tp_take(s,"{")) {
-        int n;
-        return tp_number(s,&n) && tp_take(s,"}") ? n : 0;
-    }
-    tp_skip(s);
-    return isdigit((unsigned char)*s->at) ? *s->at++-'0' : 0;
+    int n;
+    return tp_script(s,&n)?n:0;
 }
 static int ivg_fresh(IvgProblem *q,int x) {
     return x && !q->scan.names[x] && x!=q->automorphism && x!=q->alias;
@@ -303188,7 +303257,7 @@ static int wtl_bound(PclInput *q) {
         if (k<=q->imag || q->nonreal[k]) return 0;
     } else {
         int n;
-        if (!tp_script_number(s,br,&n)) return 0;
+        if (!tp_digits(s,br,&n)) return 0;
     }
     return !br || tp_take(s,"}");
 }
@@ -310062,7 +310131,12 @@ static int a1_named(void) {
             a1_at = start;
             int braces = a1_take("{");
             if (braces) {
-                do { if (count == MT_MAX_ARITY) return a1_syntax("so many arguments"); arg[count++] = a1_enclosed(); } while (a1_take(","));
+                do {
+                    if (count == MT_MAX_ARITY) return a1_syntax("so many arguments");
+                    a1_blank();
+                    if (padded_index(a1_at)) return a1_syntax("a subscript with a leading zero");
+                    arg[count++] = a1_enclosed();
+                } while (a1_take(","));
                 if (!a1_need("}")) return -1;
             } else {
                 static char one[2];
@@ -341427,7 +341501,11 @@ static WyMatrix wy_operand(Wy *q,int field) {
 /* Un indice positivo, con o senza graffe. */
 static int wy_index(Wy *q,long long *out) {
     Frac value;
-    if (wy_take(q,"{")) { value=wy_digits(q); wy_expect(q,"}"); }
+    if (wy_take(q,"{")) {
+        wy_space(q);
+        if (padded_script(q->at)) return wy_halt(q,WY_LEAVE,PADDED_INDEX);
+        value=wy_digits(q); wy_expect(q,"}");
+    }
     else { wy_space(q); if (!isdigit((unsigned char)*q->at)) return wy_halt(q,WY_LEAVE,"an index is expected"); value=frac_int(*q->at++-'0'); }
     return wy_ok(q) && wy_small(q,value,WY_ORDER,out) && (*out>0 || wy_halt(q,WY_LEAVE,"an index must be positive"));
 }
@@ -361176,7 +361254,7 @@ static const LtExpr *lt_total(LtKind kind, const LtExpr *a) {
 /* Legge un indice: una lettera, una coordinata o una cifra. */
 static int lt_read_index(void) {
     if (lt.marking && lt.marks < LT_INDICES) lt.mark[lt.marks] = (LtMark){(int)(token.start - lt.source), 0, -1};
-    if (token.kind == T_NUM) {
+    if (is_digits()) {
         /* 12 sono due indici: le cifre si prendono una alla volta. */
         int value = *token.start - '0';
         cursor = token.start + 1;
@@ -378686,8 +378764,10 @@ static LiNode *li_number(void) {
 
 /* Legge un argomento tra graffe, oppure una sola cifra o lettera. */
 static LiNode *li_argument(void) {
-    if (!li_take("{")) {
-        li_space();
+    int braced = li_take("{");
+    li_space();
+    if (braced && padded_script(li.at)) return li_error(PADDED_INDEX);
+    if (!braced) {
         if (isdigit((unsigned char)*li.at)) {
             LiNode *n = li_node(LI_NUMBER, NULL, NULL, li.at);
             if (n) n->value = *li.at++ - '0';
@@ -380859,6 +380939,15 @@ static int lr_digits(int braced) {
     return v;
 }
 
+/* Il numero di un pedice, _ già letto, con le sue graffe se le ha; -1 se non c'è,
+ * o se è scritto con uno 0 di troppo come in x_{01} (8a). */
+static int lr_index(void) {
+    int braces = li_take("{");
+    li_space();
+    int index = braces && padded_index(li.at) ? -1 : lr_digits(braces);
+    return braces && !li_take("}") ? -1 : index;
+}
+
 /* Legge il nome di una lettera, con il suo indice numerico se ce l'ha: x,
  * \mu, m_{1}. Ritorna 0, senza avanzare, se non c'è. */
 static int lr_name(char *out, int size) {
@@ -380872,8 +380961,8 @@ static int lr_name(char *out, int size) {
     if (!n) { li.at = start; return 0; }
     start = li.at;
     if (li_take("_")) {
-        int braces = li_take("{"), index = lr_digits(braces);
-        if (index < 0 || (braces && !li_take("}"))) li.at = start;
+        int index = lr_index();
+        if (index < 0) li.at = start;
         else snprintf(out + n, (size_t)(size - n), "_%d", index);
     }
     return 1;
@@ -380922,8 +381011,8 @@ static int lr_type(LrType *t) {
     int letter = *li.at;
     if (letter && strchr("ABCDEFG", letter)) {
         li.at++;
-        int inner = li_take("_") ? li_take("{") : -1, rank = inner < 0 ? -1 : lr_digits(inner);
-        if (rank > 0 && (!inner || li_take("}")) && (!braces || li_take("}"))) { *t = (LrType){.parts = 1, .binder = -1, .letter = {letter}, .size = {rank}}; return 1; }
+        int rank = li_take("_") ? lr_index() : -1;
+        if (rank > 0 && (!braces || li_take("}"))) { *t = (LrType){.parts = 1, .binder = -1, .letter = {letter}, .size = {rank}}; return 1; }
     }
     li.at = start;
     return 0;
@@ -381102,6 +381191,8 @@ static LrNode *lr_module_primary(void) {
             li.at = start;
             if (!li_take("V") || !li_expect("_")) return lr_error("a representation was expected");
             int braces = li_take("{");
+            li_space();
+            if (braces && padded_index(li.at)) return lr_error(PADDED_INDEX);
             LrNode *weight = braces ? lr_expression() : lr_primary();
             if (braces && !li_expect("}")) return NULL;
             if (!(n = lr_node(LR_IRREDUCIBLE, weight, NULL, from))) return NULL;
@@ -383618,8 +383709,10 @@ static MxNode *mx_letter(const char *text, const char *from) {
 
 /* Un argomento tra graffe, oppure una sola cifra o lettera. */
 static MxNode *mx_argument(void) {
-    if (li_take("{")) { MxNode *n = mx_expression(); return mx_expect("}") ? n : NULL; }
+    int braced = li_take("{");
     li_space();
+    if (braced && padded_script(li.at)) return mx_error(PADDED_INDEX);
+    if (braced) { MxNode *n = mx_expression(); return mx_expect("}") ? n : NULL; }
     const char *from = li.at;
     if (isdigit((unsigned char)*li.at)) {
         MxNode *n = mx_node(MX_NUMBER, NULL, NULL, from);
@@ -387420,7 +387513,7 @@ static void cvx_rewrite_name(Cvx *s, const char **at, CvxOut *out) {
     for (int k = s->indexes - 1; k >= 0 && !sub[0]; k--) if (!strcmp(s->index[k].name, base)) { cvx_put_atom(out, s->index[k].text); return; }
     slot = cvx_slot(s, base);
     if (slot < 0 && !strcmp(full, "e")) { cvx_puts(out, " e "); return; }
-    if (slot < 0 || !sub[0] || !s->slot[slot].size) { cvx_refuse(s, "a name of a statement about convexity is not declared, or needs an index"); return; }
+    if (slot < 0 || !sub[0] || padded_index(sub) || !s->slot[slot].size) { cvx_refuse(s, "a name of a statement about convexity is not declared, or needs an index"); return; }
 
     /* Una componente: l'indice è un numero, o l'indice di una somma, che deve
      * restare tra 1 e la dimensione. */
@@ -456047,7 +456140,7 @@ static int cs_pa_read_label(CsReader *r, const char *mark) {
     cs_read_expect(r, mark, "a label ^{n} was expected after the block, at %s");
     braced = cs_read_accept(r, "{");
     cs_read_space(r);
-    if (r->problem || r->p >= r->end || !isdigit((unsigned char)*r->p)) {
+    if (r->problem || r->p >= r->end || !isdigit((unsigned char)*r->p) || (braced && padded_index(r->p))) {
         cs_read_fail(r, "a label is a positive integer: found %s");
         return 0;
     }
@@ -461177,6 +461270,7 @@ static int cs_cfa_read_variant(CsReader *r, const char *name) {
         int k = 0, digits = 0;
         if (!cs_read_accept(r, "_{")) return -3;
         cs_read_space(r);
+        if (padded_index(r->p)) return -3;
         for (; r->p < r->end && isdigit((unsigned char)*r->p) && k < 1000; r->p++, digits++) k = 10 * k + (*r->p - '0');
         return digits && cs_read_accept(r, "}") ? CS_CFA_UNIFORM + k : -3;
     }
@@ -462402,6 +462496,7 @@ static int cs_pa_read_variant(CsReader *r) {
     else if (cs_read_accept(r, "A")) k = -2;
     else {
         cs_read_space(r);
+        if (padded_index(r->p)) return -3;
         for (k = 0; r->p < r->end && isdigit((unsigned char)*r->p) && k < 1000; r->p++) k = 10 * k + (*r->p - '0');
     }
     return cs_read_accept(r, "}") ? k : -3;

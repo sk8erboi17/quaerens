@@ -35936,6 +35936,132 @@ each statement.
 \item $\displaystyle \forall x \in \mathbb{R}\ (\begin{cases} x = 1 \iff x^{3} = 1 \\ x = 0 \iff x^{2} = 0 \end{cases})$
 \end{enumerate}
 
+% FILE: padded_subscripts
+\subsection*{A subscript with a leading zero}
+Books write $p_{00}$, $p_{01}$, $p_{10}$ and $p_{11}$, and two names are the same
+when they are printed the same: $x_{01}$ is not $x_{1}$. The readers of most
+families keep only the number of a subscript, and took the two for one letter: they
+proved the second statement, where $x_{01}$ is not declared, with an accepted
+certificate. Such a reader refuses the zero now. The first statements stand in
+pairs, one pair for each reader: the letter that is declared, then the same
+statement with the zero. After the pairs, \verb|x_1|, $x_{1}$ and
+\verb|x_{ 1 }| are one letter, $x_{11}$ and $x_{1,1}$ are two, and the readers that
+keep the text of a name take $x_{01}$ and $x_{1}$ as two letters. The systems of
+sets kept the text too well: \verb|R_1| and $R_{1}$ were two sets, and three true
+claims came out false or unread. The last statements have a zero that belongs to a
+number: a decimal, a bound of a sum or of an integral, a term, an exponent, an
+argument. The test gives the verdict of each statement.
+\begin{enumerate}
+\item $\displaystyle \forall x_{1} \in \mathbb{N}\ (x_{1} \ge 1)$
+\item $\displaystyle \forall x_{1} \in \mathbb{N}\ (x_{01} \ge 1)$
+\item $\displaystyle \forall x_{1} \in \mathbb{R}\ (x_{1}^{2} - 2x_{1} + 1 \ge 0)$
+\item $\displaystyle \forall x_{1} \in \mathbb{R}\ (x_{1}^{2} - 2x_{01} + 1 \ge 0)$
+\item $\displaystyle \{x_{1} \in \mathbb{R} \mid x_{1}^{2} \le 4\}$
+\item $\displaystyle \{x_{1} \in \mathbb{R} \mid x_{01}^{2} \le 4\}$
+\item $\displaystyle \{z_{1} \in \mathbb{C} \mid z_{1}^{2} + 1 = 0\}$
+\item $\displaystyle \{z_{1} \in \mathbb{C} \mid z_{01}^{2} + 1 = 0\}$
+\item $\displaystyle F_{12} = 144$
+\item $\displaystyle F_{012} = 144$
+\item $\displaystyle \log_{2} 8 = 3$
+\item $\displaystyle \log_{02} 8 = 3$
+\item $\displaystyle n \in \mathbb{N}_{0} \land |S_{1}| = n \land |S_{2}| = n + 1 \implies (|S_{1} \times S_{2}| = n^{2} + n)$
+\item $\displaystyle n \in \mathbb{N}_{0} \land |S_{1}| = n \land |S_{2}| = n + 1 \implies (|S_{01} \times S_{2}| = n^{2} + n)$
+\item $\displaystyle (S_{1} \sim T_{1} \land S_{2} \sim T_{2}) \implies T_{2}^{S_{1}} \sim S_{2}^{T_{1}}$
+\item $\displaystyle (S_{1} \sim T_{1} \land S_{2} \sim T_{2}) \implies T_{2}^{S_{01}} \sim S_{2}^{T_{1}}$
+\item $\displaystyle (A_{1}^{B})^{C} \sim A_{1}^{C \times B}$
+\item $\displaystyle (A_{1}^{B})^{C} \sim A_{01}^{C \times B}$
+\item $\displaystyle (|A_{1}| = \infty \land |B| < \infty \land B \neq \emptyset) \implies (A_{1} \times B \sim A_{1})$
+\item $\displaystyle (|A_{1}| = \infty \land |B| < \infty \land B \neq \emptyset) \implies (A_{01} \times B \sim A_{1})$
+\item $\displaystyle (f_{2} \colon S \times T \to S \land a \in S \land b \in T \land f_{2}(a, b) = a) \implies f_{2}(a, b) = a$
+\item $\displaystyle (f_{2} \colon S \times T \to S \land a \in S \land b \in T \land f_{2}(a, b) = a) \implies f_{02}(a, b) = a$
+\item $\displaystyle ({\le_{2}} \subseteq S \times S \land a \in S \land a \le_{2} a) \implies a \le_{2} a$
+\item $\displaystyle ({\le_{2}} \subseteq S \times S \land a \in S \land a \le_{2} a) \implies a \le_{02} a$
+\item $\displaystyle \forall x \in S_{1}\ \forall y \in S_{1}\ (x = y \lor x \neq y)$
+\item $\displaystyle \forall x \in S_{1}\ \forall y \in S_{01}\ (x = y \lor x \neq y)$
+\item $\displaystyle G_{1} = \{(0, 0), (1, 1), (0, 1), (1, 0)\} \implies \forall x, y\ ((x, y) \in G_{1} \implies (y, x) \in G_{1})$
+\item $\displaystyle G_{1} = \{(0, 0), (1, 1), (0, 1), (1, 0)\} \implies \forall x, y\ ((x, y) \in G_{1} \implies (y, x) \in G_{01})$
+\item $\displaystyle \{(x_{1}, x_{2}) \in \mathbb{R}^{2} \mid \begin{cases} x_{1} + x_{2} = 2 \\ x_{1} - x_{2} = 0 \end{cases}\}$
+\item $\displaystyle \{(x_{1}, x_{2}) \in \mathbb{R}^{2} \mid \begin{cases} x_{1} + x_{2} = 2 \\ x_{01} - x_{2} = 0 \end{cases}\}$
+\item $\displaystyle \forall a_{1}, b \in \mathbb{R}\ (\operatorname{rank} \begin{pmatrix} a_{1} & 1 \\ 1 & b \end{pmatrix})$
+\item $\displaystyle \forall a_{1}, b \in \mathbb{R}\ (\operatorname{rank} \begin{pmatrix} a_{01} & 1 \\ 1 & b \end{pmatrix})$
+\item $\displaystyle \tau_{1} = (1\,2) \implies \tau_{1} \tau_{1} = \mathrm{id}$
+\item $\displaystyle \tau_{1} = (1\,2) \implies \tau_{1} \tau_{01} = \mathrm{id}$
+\item $\displaystyle \forall x \in \mathrm{Q}_{8}\ (x^{4} = 1)$
+\item $\displaystyle \forall x \in \mathrm{Q}_{08}\ (x^{4} = 1)$
+\item $\displaystyle \forall G_{1} \in \mathbf{Grp}\ \forall H \le G_{1}\ ((|G_{1} : H| < \infty \land |H| < \infty) \implies |G_{1}| < \infty)$
+\item $\displaystyle \forall G_{1} \in \mathbf{Grp}\ \forall H \le G_{1}\ ((|G_{1} : H| < \infty \land |H| < \infty) \implies |G_{01}| < \infty)$
+\item $\displaystyle \mu_{2} \in \operatorname{AddHom}(\mathbb{Z}_{8}, \mathbb{Z}_{8}) \land \ker\mu_{2} = 4\mathbb{Z}_{8}$
+\item $\displaystyle \mu_{2} \in \operatorname{AddHom}(\mathbb{Z}_{8}, \mathbb{Z}_{8}) \land \ker\mu_{02} = 4\mathbb{Z}_{8}$
+\item $\displaystyle \forall a_{1} \in \mathbb{Z}_{6}\ (a_{1}^{3} = a_{1})$
+\item $\displaystyle \forall a_{1} \in \mathbb{Z}_{6}\ (a_{1}^{3} = a_{01})$
+\item $\displaystyle \forall a \in \mathbb{Z}_{6}\ (a^{3} = a)$
+\item $\displaystyle \forall a \in \mathbb{Z}_{06}\ (a^{3} = a)$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall a \in \mathbb{R}^{\mathbb{N}}\ (a_{1} = a_{1})$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall a \in \mathbb{R}^{\mathbb{N}}\ (a_{1} = a_{01})$
+\item $\displaystyle \forall g \colon \mathbb{N} \times \mathbb{R} \to \mathbb{R}\ (g_{1}(-1) = g_{1}(-1))$
+\item $\displaystyle \forall g \colon \mathbb{N} \times \mathbb{R} \to \mathbb{R}\ (g_{1}(-1) = g_{01}(-1))$
+\item $\displaystyle \operatorname{dim}_{\mathbb{R}}(\{A \in \mathbb{R}^{2 \times 2} \mid A^{T}I_{2} + I_{2}A = 0\}) = 1$
+\item $\displaystyle \operatorname{dim}_{\mathbb{R}}(\{A \in \mathbb{R}^{2 \times 2} \mid A^{T}I_{2} + I_{02}A = 0\}) = 1$
+\item $\displaystyle V_{2} \otimes V_{2}$
+\item $\displaystyle V_{2} \otimes V_{02}$
+\item $\displaystyle \forall A \in \mathbb{R}^{2 \times 2}\ (A I_{2} = A)$
+\item $\displaystyle \forall A \in \mathbb{R}^{2 \times 2}\ (A I_{02} = A)$
+\item $\displaystyle \forall A \in \mathbb{R}^{2 \times 2}\ (A^{T}A = I_{2} \implies A^{2} = I_{2})$
+\item $\displaystyle \forall A \in \mathbb{R}^{2 \times 2}\ (A^{T}A = I_{2} \implies A^{2} = I_{02})$
+\item $\displaystyle \forall X \in \mathbb{C}^{2 \times 2}\ (X^{2} = I_{2} \implies e^{\pi X} = -I_{2})$
+\item $\displaystyle \forall X \in \mathbb{C}^{2 \times 2}\ (X^{2} = I_{2} \implies e^{\pi X} = -I_{02})$
+\item $\displaystyle \{p \in [0,+\infty)^{2} \mid p_{1}+p_{2}=1 \land p_{2}-p_{2}^{2} \le \frac{1}{8}\} \in \operatorname{ConvexSets}(\mathbb{R}^{2})$
+\item $\displaystyle \{p \in [0,+\infty)^{2} \mid p_{1}+p_{2}=1 \land p_{2}-p_{02}^{2} \le \frac{1}{8}\} \in \operatorname{ConvexSets}(\mathbb{R}^{2})$
+\item $\displaystyle h = 0.1 \land x_{0} = 1 \land \forall n \in \mathbb{N}_{0}\ (x_{n+1} = x_{n}+h x_{n}) \implies x_{2} = 1.21$
+\item $\displaystyle h = 0.1 \land x_{0} = 1 \land \forall n \in \mathbb{N}_{0}\ (x_{n+1} = x_{n}+h x_{n}) \implies x_{02} = 1.21$
+\item $\displaystyle \forall f \in C^{2}([0,1])\ \forall M_{1} \in \mathbb{R}\ ((\forall t \in [0,1]\ (|f''(t)| \le M_{1})) \implies |\int_{0}^{1} f(x)\,dx-\frac{f(0)+f(1)}{2}| \le \frac{M_{1}}{12})$
+\item $\displaystyle \forall f \in C^{2}([0,1])\ \forall M_{1} \in \mathbb{R}\ ((\forall t \in [0,1]\ (|f''(t)| \le M_{1})) \implies |\int_{0}^{1} f(x)\,dx-\frac{f(0)+f(1)}{2}| \le \frac{M_{01}}{12})$
+\item $\displaystyle \forall f \in C^{1}(\mathbb{R}^{2})\ \forall y \in C^{1}(\mathbb{R})\ \forall x_{1} \in \mathbb{R}\ ((\forall t \in \mathbb{R}\ (y'(t) = f(t,y(t)))) \implies y(x_{1}+h) = y(x_{1})+hf(x_{1},y(x_{1}))+O(h^{2})\ (h \to 0))$
+\item $\displaystyle \forall f \in C^{1}(\mathbb{R}^{2})\ \forall y \in C^{1}(\mathbb{R})\ \forall x_{1} \in \mathbb{R}\ ((\forall t \in \mathbb{R}\ (y'(t) = f(t,y(t)))) \implies y(x_{1}+h) = y(x_{1})+hf(x_{1},y(x_{01}))+O(h^{2})\ (h \to 0))$
+\item $\displaystyle \forall v_{1} \in \mathbb{N}\ (v_{1} \ge 12 \implies 2^{v_{1}-11} = 2 \cdot 2^{v_{1}-12})$
+\item $\displaystyle \forall v_{1} \in \mathbb{N}\ (v_{1} \ge 12 \implies 2^{v_{1}-11} = 2 \cdot 2^{v_{01}-12})$
+\item $\displaystyle \forall z_{1} \in \mathbb{C}\ (\operatorname{Re}(z_{1}) \le 0 \implies |\frac{1}{1-z_{1}}| \le 1)$
+\item $\displaystyle \forall z_{1} \in \mathbb{C}\ (\operatorname{Re}(z_{1}) \le 0 \implies |\frac{1}{1-z_{01}}| \le 1)$
+\item $\displaystyle \forall a \in \mathbb{R}^{\mathbb{N}}\ \forall L_{1}, M \in \mathbb{R}\ (\lim_{n \to \infty} a_{n} = L_{1} \land \lim_{n \to \infty} a_{n} = M \implies L_{1} = M)$
+\item $\displaystyle \forall a \in \mathbb{R}^{\mathbb{N}}\ \forall L_{1}, M \in \mathbb{R}\ (\lim_{n \to \infty} a_{n} = L_{1} \land \lim_{n \to \infty} a_{n} = M \implies L_{01} = M)$
+\item $\displaystyle \forall u \in \mathbb{R}^{\mathbb{N}}\ \forall b_{1} \in \mathbb{R}\ (\lim_{n \to \infty} u_{n} = b_{1} \implies \lim_{n \to \infty} u_{n^{2}} = b_{1})$
+\item $\displaystyle \forall u \in \mathbb{R}^{\mathbb{N}}\ \forall b_{1} \in \mathbb{R}\ (\lim_{n \to \infty} u_{n} = b_{1} \implies \lim_{n \to \infty} u_{n^{2}} = b_{01})$
+\item $\displaystyle \forall A \in \operatorname{Ob}(\mathbf{Top})\ \operatorname{Coproduct}_{\mathbf{Top}}(A,A,A\sqcup A,\iota_1,\iota_{1})$
+\item $\displaystyle \forall A \in \operatorname{Ob}(\mathbf{Top})\ \operatorname{Coproduct}_{\mathbf{Top}}(A,A,A\sqcup A,\iota_1,\iota_{01})$
+\item $\displaystyle \operatorname{tr}(I_{2}) = 2$
+\item $\displaystyle \operatorname{tr}(I_{02}) = 2$
+\item $\displaystyle \forall m_{1}, m_{2} \in \mathbb{N}_{0}\ (V_{(m_{1},m_{2})}^{*} \cong V_{(m_{2},m_{1})})$
+\item $\displaystyle \forall m_{1}, m_{2} \in \mathbb{N}_{0}\ (V_{(m_{1},m_{2})}^{*} \cong V_{(m_{2},m_{01})})$
+\item $\displaystyle \forall \mu \in \mathbb{N}_{0}^{2}\ (\operatorname{dim}(V_{\mu}) = \frac{(\mu_{1}+1)(\mu_{2}+1)(\mu_{1}+\mu_{2}+2)}{2})$
+\item $\displaystyle \forall \mu \in \mathbb{N}_{0}^{2}\ (\operatorname{dim}(V_{\mu}) = \frac{(\mu_{1}+1)(\mu_{02}+1)(\mu_{1}+\mu_{2}+2)}{2})$
+\item $\displaystyle (S \neq \emptyset \land R = \{((x_{1}, y_{1}), (x_{2}, y_{2})) \in (S \times T)^{2} \mid x_{1} = x_{2}\}) \implies (\forall x, y\ ((x, y) \in R \implies (y, x) \in R))$
+\item $\displaystyle (S \neq \emptyset \land R = \{((x_{1}, y_{1}), (x_{2}, y_{2})) \in (S \times T)^{2} \mid x_{01} = x_{2}\}) \implies (\forall x, y\ ((x, y) \in R \implies (y, x) \in R))$
+\item $\displaystyle \operatorname{WordRun}_{(16,2)}((p=0,r=0,m_{6}=5),((0,r_1\leftarrow m_{6}),(2)),(r_1))$
+\item $\displaystyle \operatorname{WordRun}_{(16,2)}((p=0,r=0,m_{6}=5),((0,r_1\leftarrow m_{06}),(2)),(r_1))$
+\item $\displaystyle \operatorname{WordRun}_{(16,2)}((p=0,r_1=3),((0,r_1\leftarrow r_{1}+1),(2)),(r_1))$
+\item $\displaystyle \operatorname{WordRun}_{(16,2)}((p=0,r_1=3),((0,r_1\leftarrow r_{01}+1),(2)),(r_1))$
+\item $\displaystyle \forall x_1 \in \mathbb{N}\ (x_{ 1 } \ge 1)$
+\item $\displaystyle \forall x_{11} \in \mathbb{N}\ (x_{1,1} \ge 1)$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall x_{01}, x_{1} \in X\ (d(x_{01}, x_{1}) = d(x_{1}, x_{01}))$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall x_{01}, x_{1} \in X\ (d(x_{01}, x_{1}) = 0)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall A_{01}, A_{1} \in \mathbb{R}^{n \times n}\ (\operatorname{tr}(A_{01}A_{1}) = \operatorname{tr}(A_{1}A_{01}))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall A_{01}, A_{1} \in \mathbb{R}^{n \times n}\ (A_{01}A_{1} = A_{1}A_{01})$
+\item $\displaystyle \operatorname{lfp}\left(R_{1} = \{0\},\ R_{01} = \{1\}\right) \models R_{1} \subseteq \{0\}$
+\item $\displaystyle \operatorname{lfp}\left(R_{1} = \{0\},\ R_{01} = \{1\}\right) \models R_{01} \subseteq \{0\}$
+\item $\displaystyle \operatorname{lfp}\left(R_{0} = \{0\},\ R_{1} = R_{0} \cup \{1\},\ R_{2} = R_1 \cup \{2\}\right) \models R_{2} \supseteq \{0, 1, 2\}$
+\item $\displaystyle \operatorname{lfp}\left(R_{0} = \{a^2\},\ R_{1} = R_{0} \cup \{1\}\right) \models R_{1} = \{1, a^{2}\}$
+\item $\displaystyle \operatorname{lfp}\left(R_{1} = \{0\}\right) \models R_1 = \{0\}$
+\item $\displaystyle \lim_{x \to 1.05} x^{2} = 1.1025$
+\item $\displaystyle \log_{0.5} 8 = -3$
+\item $\displaystyle \sum_{k=01}^{3} k = 6$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x + 01 > x)$
+\item $\displaystyle \int_{01}^{2} x\,dx = \frac{3}{2}$
+\item $\displaystyle \operatorname{dim}_{\mathbb{R}}(\{A \in \mathbb{R}^{2 \times 2} \mid A^{T} + A = 0 \land A^{01} = A\}) = 1$
+\item $\displaystyle \forall A \in \mathbb{R}^{2 \times 2}\ (A^{02} I_{2} = A A)$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall x, y \in X\ (\frac{d(x, y)}{02} \le d(y, x))$
+\item $\displaystyle \forall \mu \in \mathbb{N}_{0}^{02}\ (\operatorname{dim}(V_{\mu}) = \frac{(\mu_{1}+1)(\mu_{2}+1)(\mu_{1}+\mu_{2}+2)}{2})$
+\end{enumerate}
+
 % FILE: repeated_names
 \subsection*{A quantifier that declares a name again (49)}
 The innermost declaration of a name is the one that counts, so a reader that
@@ -1122713,7 +1122839,7 @@ defined
 end
 
 % FILE: notation_hints
-\subsection{Notation errors and their corrections, for Quaerens Math (31 pairs)}
+\subsection{Notation errors and their corrections, for Quaerens Math (32 pairs)}
 The items come in pairs: a statement written with a notation error, and the same statement written as the correction hint of the reader says (rule 21h of \texttt{main.c}). The errors: Unicode symbols instead of LaTeX commands (every row of the table of symbols appears in a wrong item, here or in \texttt{program\_notation\_hints}), \verb|\mathbb{e}| for Euler's number, a comma between two quantifiers, \verb|\to| as an implication, a Hoare triple sent without \verb|--cs|, and a character that is not LaTeX at all. The pair of the triple has the triple twice: its correction is to send the same text to Quaerens CS.
 
 The block stands after \verb|\end{document}| because its wrong items contain Unicode characters on purpose, which the document, written in LaTeX only, does not have.
@@ -1122785,6 +1122911,8 @@ The block stands after \verb|\end{document}| because its wrong items contain Uni
 \item $\displaystyle \forall x \in \mathbb{R}\ (x^{2} = x^{2})$
 \item $\displaystyle \log_10 100 = 2$
 \item $\displaystyle \log_{10} 100 = 2$
+\item $\displaystyle \forall x_{7} \in \mathbb{N}\ (x_{ 007 } \ge 1)$
+\item $\displaystyle \forall x_{7} \in \mathbb{N}\ (x_{7} \ge 1)$
 \end{enumerate}
 
 % FILE: program_notation_hints

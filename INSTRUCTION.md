@@ -396,6 +396,14 @@ three are equivalent: write `(P \iff Q) \land (Q \iff R)`. Grouped on the left t
 same text says `(P \iff Q) \iff R`, which holds when one or three of them hold; if
 you mean that, write the parentheses.
 
+Two names are the same when they are printed the same. `x_1`, `x_{1}` and
+`x_{ 1 }` are one letter (a few readers refuse the blanks); `x_{01}`, `x_{11}` and
+`x_{1,1}` are three others, as books write `p_{00}`, `p_{01}`, `p_{10}` and `p_{11}`.
+Many readers know only a number as a subscript: for them `x_{01}` and `x_{1,1}` are
+not names, and the statement is `UNSUPPORTED`. A subscript that is a number, as in
+`\mathbb{Z}_{6}`, `I_{2}`, `F_{12}` and `\log_{2} 8`, has no leading zero. In an
+exponent, an argument and a bound the zero changes nothing: `x^{02}` is `x^{2}`.
+
 A quantifier must not declare a name that is already declared where it stands:
 `\forall x \in \mathbb{N}\ \forall x \in \mathbb{R}\ (x \ge 1)` is `UNSUPPORTED`,
 and the reason names the letter. If a parenthesis opens between the two
@@ -12527,13 +12535,15 @@ Hankin, *Principles of Program Analysis*, chapter 1 and Appendix A).
 
 - **Elements** are written objects of syntax, listed between `\{` and
   `\}`: `(x, ?)`, `7`, `a + b`, `\mathbf{fn}\ x \Rightarrow [x]^{1}`. Two
-  elements are equal when they are written with the same symbols, spaces
-  apart: `1 + 1` is not `2`. A set given by a property (`\{(y, \ell) \mid
+  elements are equal when they are printed with the same symbols: spaces do
+  not count, `a^2` is `a^{2}`, and `1 + 1` is not `2`. A set given by a
+  property (`\{(y, \ell) \mid
   \ell \in L\}`) is not read: its elements are listed. `\emptyset` and `\{\}`
   are the empty set.
 - **Names** of sets are any text that does not start with a parenthesis or
   a brace: `X`, `A_{3}`, `\operatorname{RD}_{entry}(1)`, `\widehat{C}(2)`.
-  Every name in the system is an unknown set.
+  `A_3` is `A_{3}`, and `A_{03}` is another name. Every name in the system is
+  an unknown set.
 - **Constraints**, separated by commas: `X = E` (at most one per set, and
   then no other constraint on it); in a least solution `X \supseteq E` or
   `E \subseteq X`, possibly preceded by conditions `A_1 \subseteq Y_1 \land
