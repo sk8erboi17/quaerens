@@ -3934,3 +3934,81 @@ kernel void kernel_mul_mv_q8_0_f32_silu_hc_pre(
     }
 }
 // ---- end of q4 local addition 0004 ------------------------------------------
+
+// 0015. Ogni corsia legge il blocco di pesi una volta per tutte le storie.
+// Le somme per storia seguono le stesse corsie, gli stessi prodotti e lo
+// stesso ordine di riduzione di mul_mv_q8_0 e mul_mv_t_t_4.
+template<short B, bool Q8>
+kernel void kernel_mul_mv_team(
+        constant ggml_metal_kargs_mul_mv & args,
+        device const char * weights,
+        device const float * x0, device float * y0,
+        device const float * x1, device float * y1,
+        device const float * x2, device float * y2,
+        device const float * x3, device float * y3,
+        threadgroup float * tmp [[threadgroup(0)]],
+        uint3 group [[threadgroup_position_in_grid]],
+        ushort lane [[thread_index_in_simdgroup]],
+        ushort sg [[simdgroup_index_in_threadgroup]]) {
+    device const float * x[4] = {x0, x1, x2, x3};
+    device float * y[4] = {y0, y1, y2, y3};
+    constexpr short NR = 2;
+    const int row = group.x*NR;
+    const int nb = args.ne00/32;
+    float sum[B][NR] = {};
+    if (Q8) {
+        const short off = (lane%4)*8;
+        for (int ib = sg*8 + lane/4; ib < nb; ib += FC_mul_mv_nsg*8) {
+            FOR_UNROLL (short r = 0; r < NR; r++) {
+                device const block_q8_0 * w = (device const block_q8_0 *)(weights + (row+r)*args.nb01) + ib;
+                FOR_UNROLL (short b = 0; b < B; b++) {
+                    float v = 0.0f;
+                    FOR_UNROLL (short i = 0; i < 8; i++) v += w->qs[off+i] * x[b][ib*32+off+i];
+                    sum[b][r] += v*w->d;
+                }
+            }
+        }
+    }
+#if defined(GGML_METAL_HAS_BF16)
+    else {
+        for (int ib = sg*16 + lane/2; ib < nb; ib += FC_mul_mv_nsg*16) {
+            const int k = ib*8 + (lane%2)*4;
+            FOR_UNROLL (short r = 0; r < NR; r++) {
+                device const bfloat4 * w = (device const bfloat4 *)(weights + (row+r)*args.nb01);
+                FOR_UNROLL (short b = 0; b < B; b++) {
+                    device const float4 * in = (device const float4 *)x[b];
+                    float v = 0.0f;
+                    FOR_UNROLL (short i = 0; i < 4; i++) v += dot(float4(w[k+i]), in[k+i]);
+                    sum[b][r] += v;
+                }
+            }
+        }
+    }
+#endif
+    // Le corsie che non corrispondono a un simdgroup leggono zero.
+    FOR_UNROLL (short b = 0; b < B; b++) {
+        FOR_UNROLL (short r = 0; r < NR; r++) {
+            float v = simd_sum(sum[b][r]);
+            if (lane == 0) tmp[(b*NR+r)*4+sg] = v;
+        }
+    }
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    if (sg == 0) {
+        FOR_UNROLL (short b = 0; b < B; b++) {
+            FOR_UNROLL (short r = 0; r < NR; r++) {
+                float v = simd_sum(lane < FC_mul_mv_nsg ? tmp[(b*NR+r)*4+lane] : 0.0f);
+                if (lane == 0) y[b][row+r] = v;
+            }
+        }
+    }
+}
+
+typedef decltype(kernel_mul_mv_team<2, true>) mul_mv_team_t;
+template [[host_name("kernel_mul_mv_q8_0_team1")]] kernel mul_mv_team_t kernel_mul_mv_team<1, true>;
+template [[host_name("kernel_mul_mv_q8_0_team2")]] kernel mul_mv_team_t kernel_mul_mv_team<2, true>;
+template [[host_name("kernel_mul_mv_q8_0_team4")]] kernel mul_mv_team_t kernel_mul_mv_team<4, true>;
+#if defined(GGML_METAL_HAS_BF16)
+template [[host_name("kernel_mul_mv_bf16_team1")]] kernel mul_mv_team_t kernel_mul_mv_team<1, false>;
+template [[host_name("kernel_mul_mv_bf16_team2")]] kernel mul_mv_team_t kernel_mul_mv_team<2, false>;
+template [[host_name("kernel_mul_mv_bf16_team4")]] kernel mul_mv_team_t kernel_mul_mv_team<4, false>;
+#endif

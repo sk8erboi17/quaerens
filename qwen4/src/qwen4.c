@@ -1,5 +1,5 @@
-/* qwen4.c - the engine: Qwen4-35B-A3B on GGML, from the GGUF file to the
- * next token.
+/* qwen4.c - inferenza da GGUF a token. Qwen4 usa GGML, Mistral 5 Nano
+ * usa l'API C di DS4 per il lessico, lo stato ibrido e la visione integrata.
  *
  * The parts, in order:
  *
@@ -10,7 +10,7 @@
  *      embedding rows.
  *   4. The n-gram (PLE) table: a page-cache warmer, and the threads that
  *      gather a batch's rows.
- *   5. The tokenizer: byte-level BPE with the Qwen4 pre-tokenizer.
+ *   5. Tokenizzazione BPE di Qwen4 e Tekken di Mistral 5 Nano.
  *   6. The forward graph: one pass of the model as a ggml graph, op for op
  *      as llama.cpp builds it.
  *   7. Drafts copied from the context: the index of the context, the record
@@ -26,10 +26,140 @@
  * optimization stays only if the logits do not change (or change within a
  * tolerance recorded, with its reason, in docs/OPTIMIZATIONS.md). That file
  * also has the measurements behind every choice made here. */
+
+/* La sola unità di compilazione di DS4 aggiunge l'accesso alla verifica
+ * di una sequenza esterna. Il ramo normale vede esclusivamente l'API
+ * pubblica e le due funzioni dichiarate qui. Nessuna copia del motore. */
+#ifdef Q4_DS4_COPY_UNIT
+#include "ds4.c"
+#endif
+
+#if defined(Q4_MISTRAL5) || defined(Q4_DS4_COPY_UNIT)
+#include <stdbool.h>
+#include <stdint.h>
+struct ds4_session;
+typedef bool (*q4_copy_check)(void *, const float *, int32_t);
+int q4_ds4_copy_init(struct ds4_session *s, int width);
+int q4_ds4_copy_verify(struct ds4_session *s, const int32_t *ids, int n, int32_t *top,
+                       float *rows, q4_copy_check check, void *user);
+#endif
+
+#ifdef Q4_DS4_COPY_UNIT
+
+/* ============================================================================
+ * Verifica di proposte esterne nel grafo Metal di Mistral 5 Nano
+ * ============================================================================
+ *
+ * L'API pubblica di DS4 sceglie da sé la proposta MTP. Per le copie dal
+ * contesto usiamo lo stesso passaggio causale, con le righe scelte da q4.
+ * Posizione, cache e stato GDP restano di proprietà di DS4. */
+
+/* Il grafo ordinario riserva una o due righe per la testa di uscita.
+ * Si estendono solo nelle sessioni --copy, prima del primo passaggio.
+ * Per i modelli privi di testa MTP si riservano anche le copie GDP. */
+int q4_ds4_copy_init(ds4_session *s, int width) {
+    if (!s || !s->m5_graph_ready || s->engine->tp.active || width < 2) return 0;
+    ds4_m5_gpu_graph *g = &s->m5_graph;
+    if ((uint32_t)width > g->cap_tokens) width = (int)g->cap_tokens;
+    if (width < 2) return 0;
+    if ((uint32_t)width > g->logit_rows_cap) {
+        ds4_gpu_tensor *logits = m5_alloc_f32((uint64_t)width * DS4_N_VOCAB);
+        ds4_gpu_tensor *top = m5_alloc_i32((uint32_t)width);
+        if (!logits || !top) {
+            ds4_gpu_tensor_free(logits);
+            ds4_gpu_tensor_free(top);
+            return 0;
+        }
+        ds4_gpu_tensor_free(g->logits);
+        ds4_gpu_tensor_free(g->argmax_id);
+        g->logits = logits;
+        g->argmax_id = top;
+        g->logit_rows_cap = (uint32_t)width;
+    }
+    for (uint32_t i = 0; i < g_ds4_m5.n_blocks; ++i) {
+        if (!ds4_m5_is_gdp(i)) continue;
+        ds4_gpu_tensor *live[] = {g->gdp_state[i], g->gdp_q_hist[i], g->gdp_k_hist[i], g->gdp_v_hist[i]};
+        ds4_gpu_tensor **saved[] = {&g->mtp_snap_gdp_state[i], &g->mtp_snap_gdp_q_hist[i],
+                                    &g->mtp_snap_gdp_k_hist[i], &g->mtp_snap_gdp_v_hist[i]};
+        for (int j = 0; j < 4; ++j) {
+            const uint64_t bytes = ds4_gpu_tensor_bytes(live[j]);
+            if (!*saved[j]) *saved[j] = ds4_gpu_tensor_alloc(bytes);
+            if (!*saved[j] || ds4_gpu_tensor_bytes(*saved[j]) < bytes) return 0;
+        }
+    }
+    return width;
+}
+
+/* Le cache di attenzione sono appendibili: arretrare il cursore basta
+ * a escludere la coda. Lo stato ricorrente e le tre convoluzioni invece
+ * vengono sovrascritti e richiedono un salvataggio prima del blocco. */
+static bool q4_ds4_save_gdp(ds4_m5_gpu_graph *g) {
+    if (!ds4_gpu_begin_commands()) return false;
+    bool ok = true;
+    for (uint32_t i = 0; i < g_ds4_m5.n_blocks && ok; ++i) {
+        if (!ds4_m5_is_gdp(i)) continue;
+        ds4_gpu_tensor *live[] = {g->gdp_state[i], g->gdp_q_hist[i], g->gdp_k_hist[i], g->gdp_v_hist[i]};
+        ds4_gpu_tensor *saved[] = {g->mtp_snap_gdp_state[i], g->mtp_snap_gdp_q_hist[i],
+                                   g->mtp_snap_gdp_k_hist[i], g->mtp_snap_gdp_v_hist[i]};
+        for (int j = 0; j < 4 && ok; ++j)
+            ok = ds4_gpu_tensor_copy(saved[j], 0, live[j], 0, ds4_gpu_tensor_bytes(live[j])) != 0;
+    }
+    return ds4_gpu_end_commands() && ok;
+}
+
+/* La riga i verifica il token i+1. Il primo id è già stato estratto.
+ * Per due righe DS4 salva lo stato dopo il primo token nel kernel.
+ * Per blocchi più lunghi un rifiuto richiede il ripristino iniziale e
+ * una sola rivalutazione del prefisso verificato, mai della coda. */
+int q4_ds4_copy_verify(ds4_session *s, const int32_t *ids, int n, int32_t *top,
+                       float *rows, q4_copy_check check, void *user) {
+    ds4_m5_gpu_graph *g = &s->m5_graph;
+    ds4_engine *e = s->engine;
+    const uint32_t pos = g->pos;
+    if (!s->checkpoint_valid || (int)pos != s->checkpoint.len || n < 2 ||
+        (uint32_t)n > g->logit_rows_cap || (uint32_t)n > g->ctx_cap - pos ||
+        (!top && (!rows || !check))) return -1;
+    const bool pair = n == 2 && g->mtp_h;
+    if (!pair && !q4_ds4_save_gdp(g)) return -1;
+    s->m5_argmax_valid = false;
+    s->checkpoint_valid = false;
+    if (!m5_graph_forward_tokens_ex(g, &e->model, &e->weights, ids, (uint32_t)n, true, rows, top)) return -1;
+    int keep = 1;
+    while (keep < n) {
+        const int row = keep - 1;
+        if (top ? top[row] != ids[keep] : !check(user, rows + (size_t)row * DS4_N_VOCAB, ids[keep])) break;
+        ++keep;
+    }
+    if (keep < n) {
+        m5_graph_snap_restore(g);
+        if (pair) {
+            g->pos = pos + 1;
+            g->mtp_h_rows = 1;
+        } else {
+            g->pos = pos;
+            if (!m5_graph_forward_tokens_ex(g, &e->model, &e->weights, ids, (uint32_t)keep, false,
+                    rows ? rows + (size_t)(keep-1) * DS4_N_VOCAB : NULL, top ? top + keep-1 : NULL))
+                return -1;
+        }
+    }
+    if (top) {
+        if ((uint32_t)top[keep-1] >= DS4_N_VOCAB) return -1;
+        s->m5_argmax_tok = top[keep-1];
+        s->m5_argmax_valid = true;
+    } else {
+        memcpy(s->logits, rows + (size_t)(keep-1) * DS4_N_VOCAB, DS4_N_VOCAB * sizeof(float));
+    }
+    for (int i = 0; i < keep; ++i) token_vec_push(&s->checkpoint, ids[i]);
+    s->checkpoint_valid = true;
+    return keep;
+}
+
+#else
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <float.h>
+#include <limits.h>
 #include <math.h>
 #include <pthread.h>
 #include <stdarg.h>
@@ -42,12 +172,18 @@
 #include <time.h>
 #include <unistd.h>
 #ifdef __APPLE__
+#include <dlfcn.h>
 #include <mach/mach.h>
 #include <pthread/qos.h>
 #include <sys/sysctl.h>
 #endif
 
 #include "qwen4.h"
+#ifdef Q4_MISTRAL5
+#include "ds4.h"
+#include "ds4_image.h"
+#include "third_party/iris/png.h"
+#endif
 #include "ggml-cpu.h"
 #include "stb_image.h"
 
@@ -77,6 +213,16 @@ void q4_die(const char *fmt, ...) {
     exit(1);
 }
 
+/* I nomi passati a mkstemp e mkdtemp devono essere completi. Una
+ * directory relativa cambierebbe significato nel processo figlio. */
+bool q4_temp_pattern(char *out, size_t capacity, const char *leaf) {
+    const char *tmp = getenv("TMPDIR");
+    if (!tmp || !*tmp) tmp = P_tmpdir;
+    if (*tmp != '/' || !*leaf || strchr(leaf, '/')) return false;
+    int n = snprintf(out, capacity, "%s%s%s", tmp, tmp[strlen(tmp)-1] == '/' ? "" : "/", leaf);
+    return n >= 0 && (size_t)n < capacity;
+}
+
 /* Milliseconds on the monotonic clock. Its origin is arbitrary: only the
  * difference of two readings means something. */
 double q4_now_ms(void) {
@@ -102,15 +248,23 @@ uint64_t q4_resident_memory(void) {
 #endif
 }
 
-/* Append tok. The array doubles when full (256 entries the first time);
- * dies when memory runs out. A zeroed q4_tokens is an empty one. */
+/* Conserva la stessa capacità che avrebbero raggiunto gli inserimenti
+ * uno alla volta. Un blocco letto da uno snapshot richiede una sola
+ * riallocazione; la crescita si arresta al massimo conteggio rappresentabile. */
+static void tokens_grow(q4_tokens *t, int need) {
+    int cap = t->cap ? t->cap : 256;
+    while (cap < need) cap = cap > INT_MAX / 2 ? INT_MAX : cap * 2;
+    if ((size_t) cap > SIZE_MAX / sizeof *t->data) q4_die("token vector too large");
+    int32_t *data = realloc(t->data, (size_t) cap * sizeof *data);
+    if (!data) q4_die("out of memory");
+    t->data = data;
+    t->cap = cap;
+}
+
 void q4_tokens_push(q4_tokens *t, int32_t tok) {
     if (t->n == t->cap) {
-        const int cap = t->cap ? 2 * t->cap : 256;
-        int32_t *d = realloc(t->data, (size_t) cap * sizeof *d);
-        if (!d) q4_die("out of memory");
-        t->data = d;
-        t->cap  = cap;
+        if (t->n == INT_MAX) q4_die("token vector too large");
+        tokens_grow(t, t->n + 1);
     }
     t->data[t->n++] = tok;
 }
@@ -376,7 +530,7 @@ static struct ggml_tensor *opt(q4_model *m, const char *fmt, int il) {
 static void load_hparams(q4_hparams *hp, const struct gguf_context *g) {
     const int64_t ka = key_or_die(g, "general.architecture");
     if (strcmp(gguf_get_val_str(g, ka), "qwen4exp") != 0) {
-        q4_die("unsupported architecture %s (q4 runs qwen4exp)", gguf_get_val_str(g, ka));
+        q4_die("unsupported architecture %s (expected qwen4exp or mistral5 Nano)", gguf_get_val_str(g, ka));
     }
 #define K(s) "qwen4exp." s
     hp->n_layer_all   = get_u32(g, K("block_count"));
@@ -824,22 +978,84 @@ struct ggml_tensor *q4_model_embd_f32(q4_model *m) {
 
 /* -------------------------------------------------------------------- load */
 
-/* Map the model (path is its first shard; the others are found by name),
- * read the hyperparameters and the vocabulary, start the backends, bind the
- * weights, derive the few weights made at load, and start the n-gram
- * table's warmer and readers. ple_path, when not NULL, replaces the last
- * shard, the one that holds only the n-gram table (or is added to an
- * unsplit file). Dies on any error; the model is owned by the caller
- * (q4_model_free). */
-q4_model *q4_model_load(const char *path, const char *ple_path, const q4_model_params *mp) {
+#ifdef Q4_MISTRAL5
+/* DS4 mantiene le dimensioni della rete a livello di processo. Una seconda
+ * apertura contemporanea potrebbe invalidare lo stato della prima. */
+static atomic_bool mistral_busy;
+static q4_vocab *load_vocab(const struct gguf_context *g, struct ds4_engine *encoder);
+
+/* La lettura GGUF di q4 controlla i limiti dei tensori. Il backend DS4
+ * convalida la topologia ibrida, lega i pesi e gestisce i propri kernel.
+ * La mappa dei pesi di q4 non serve più dopo il controllo. */
+static void mistral_load(q4_model *m, const q4_model_params *mp) {
+    q4_shard *s = &m->shard[0];
+    const struct gguf_context *g = s->gguf;
+    const int64_t k = key_or_die(g, "mistral5.variant");
+    if (gguf_get_kv_type(g, k) != GGUF_TYPE_STRING || strcmp(gguf_get_val_str(g, k), "nano"))
+        q4_die("unsupported mistral5 variant (expected Nano)");
+    if (mp->n_ctx > INT_MAX || mp->n_batch > INT_MAX) q4_die("invalid Mistral context or batch");
+    if (atomic_exchange(&mistral_busy, true)) q4_die("only one active Mistral model per process");
+    munmap(s->map, s->map_size);
+    s->map = NULL;
+    const ds4_engine_options options = {
+        .model_path = s->path, .backend = mp->use_gpu && !mp->tokens_only ? DS4_BACKEND_METAL : DS4_BACKEND_CPU,
+        .n_threads = mp->n_threads, .context_size = (int)mp->n_ctx, .prefill_chunk = mp->n_batch,
+        .glm_mtp = mp->mistral_mtp,
+    };
+    if (ds4_engine_open(&m->mistral, &options) || !ds4_engine_is_mistral5(m->mistral))
+        q4_die("cannot open Mistral 5 Nano");
+    m->arch = Q4_MISTRAL5_NANO;
+    m->has_mtp = get_u32_or(g, "mistral5.nextn_predict_layers", 0) > 0;
+    m->embedded_vision = ds4_engine_has_vision(m->mistral);
+    m->hp.n_layer = m->hp.n_layer_all = ds4_engine_layer_count(m->mistral);
+    m->hp.n_embd = ds4_engine_embd_dim(m->mistral);
+    m->hp.n_vocab = ds4_engine_vocab_size(m->mistral);
+    m->hp.n_ctx_train = get_u32(g, "mistral5.context_length");
+    m->hp.tok_eos = ds4_token_eos(m->mistral);
+    m->vocab = load_vocab(g, m->mistral);
+    if (!m->vocab || !q4_vocab_tekken(m->vocab) || q4_vocab_n(m->vocab) != (int)m->hp.n_vocab)
+        q4_die("invalid Tekken vocabulary");
+    /* Il protocollo non deve mai ricadere nella tokenizzazione ordinaria. */
+    static const char *const markers[] = {
+        "<s>", "</s>", "[INST]", "[/INST]", "[SYSTEM_PROMPT]", "[/SYSTEM_PROMPT]",
+        "[AVAILABLE_TOOLS]", "[/AVAILABLE_TOOLS]", "[TOOL_CALLS]", "[ARGS]",
+        "[TOOL_RESULTS]", "[/TOOL_RESULTS]", "[THINK]", "[/THINK]", "[MODEL_SETTINGS]", "[/MODEL_SETTINGS]"
+    };
+    for (size_t j = 0; j < sizeof markers / sizeof markers[0]; ++j)
+        if (!q4_token_is_control(m->vocab, q4_vocab_find(m->vocab, markers[j])))
+            q4_die("missing Tekken control token %s", markers[j]);
+    if (m->hp.tok_eos != q4_vocab_find(m->vocab, "</s>")) q4_die("inconsistent Tekken end token");
+    m->hp.tok_pad = q4_vocab_find(m->vocab, "<pad>");
+    if (mp->verbose) q4_log("q4: Mistral 5 Nano, %u layers, vocab %u, %s", m->hp.n_layer,
+                            m->hp.n_vocab, ds4_backend_name(options.backend));
+}
+#endif
+
+/* Dal primo frammento si ricavano iperparametri, vocabolario e nomi dei
+ * successivi. La tabella opzionale sostituisce l'ultimo frammento o si
+ * aggiunge al file unico. Le mappe sono in sola lettura e si liberano
+ * con q4_model_free anche quando non si inizializza alcun dispositivo. */
+static q4_model *open_model(const char *path, const char *ple_path, const q4_model_params *mp) {
     q4_model *m = calloc(1, sizeof *m);
     if (!m) q4_die("out of memory");
-    const double t0 = q4_now_ms();
 
     /* the shards: the first, with the hyperparameters, then the others */
     q4_shard_open(&m->shard[0], path);
     m->n_shard = 1;
-    load_hparams(&m->hp, m->shard[0].gguf);
+    const struct gguf_context *g = m->shard[0].gguf;
+    const int64_t arch = key_or_die(g, "general.architecture");
+    if (gguf_get_kv_type(g, arch) != GGUF_TYPE_STRING) q4_die("invalid GGUF architecture");
+    if (!strcmp(gguf_get_val_str(g, arch), "mistral5")) {
+        if (ple_path || !mp) q4_die("PLE and training replay require Qwen4");
+#ifdef Q4_MISTRAL5
+        mistral_load(m, mp);
+        return m;
+#else
+        q4_die("Mistral backend unavailable: rebuild with make DS4_DIR=/path/to/ds4-original");
+#endif
+    }
+    m->arch = Q4_QWEN4EXP;
+    load_hparams(&m->hp, g);
 
     const int64_t ks = gguf_find_key(m->shard[0].gguf, "split.count");
     const int n_split = ks >= 0 ? (int) gguf_get_val_u16(m->shard[0].gguf, ks) : 1;
@@ -856,6 +1072,20 @@ q4_model *q4_model_load(const char *path, const char *ple_path, const q4_model_p
 
     m->vocab = q4_vocab_load(m->shard[0].gguf);
     if (!m->vocab) q4_die("cannot load the vocabulary");
+    return m;
+}
+
+/* Il replay degli adattatori usa solo i metadati Qwen. */
+q4_model *q4_model_metadata(const char *path, const char *ple_path) {
+    return open_model(path, ple_path, NULL);
+}
+
+/* La sola ripetizione di un addestramento su stati già raccolti si
+ * ferma ai metadati. Per il calcolo completo si legano anche i pesi. */
+q4_model *q4_model_load(const char *path, const char *ple_path, const q4_model_params *mp) {
+    const double t0 = q4_now_ms();
+    q4_model *m = open_model(path, ple_path, mp);
+    if (m->mistral) return m;
 
     /* backends */
     m->cpu = ggml_backend_init_by_type(GGML_BACKEND_DEVICE_TYPE_CPU, NULL);
@@ -959,6 +1189,10 @@ void q4_weights_name(const char *path, const char *model, char *out, size_t cap)
  * Safe with NULL. */
 void q4_model_free(q4_model *m) {
     if (!m) return;
+    for (int i = Q4_ADAPTER_CALL; i < Q4_ADAPTER_COUNT; i++) {
+        if (m->adapters[i].buf) ggml_backend_buffer_free(m->adapters[i].buf);
+        if (m->adapters[i].ctx) ggml_free(m->adapters[i].ctx);
+    }
     q4_ple_io_free(m->ple_io);
     if (m->embd_ctx) (void) q4_model_embd_f32(m);   /* joins the threads still writing the table */
     if (m->embd_buf) ggml_backend_buffer_free(m->embd_buf);
@@ -974,6 +1208,12 @@ void q4_model_free(q4_model *m) {
     if (m->cpu) ggml_backend_free(m->cpu);
     for (int i = 0; i < m->n_shard; i++) q4_shard_close(&m->shard[i]);
     q4_vocab_free(m->vocab);
+#ifdef Q4_MISTRAL5
+    if (m->mistral) {
+        ds4_engine_close(m->mistral);
+        atomic_store(&mistral_busy, false);
+    }
+#endif
     free(m);
 }
 
@@ -1293,7 +1533,7 @@ void q4_ple_io_free(q4_ple_io *io) {
 }
 
 /* ============================================================================
- * The tokenizer: byte-level BPE with the Qwen4 pre-tokenizer
+ * Tokenizzazione BPE di Qwen4 e Tekken di Mistral 5 Nano
  * ============================================================================
  *
  * Text -> special-token split -> pre-tokenizer pieces -> BPE on token ids.
@@ -1618,6 +1858,8 @@ enum { TT_NORMAL = 1, TT_UNKNOWN = 2, TT_CONTROL = 3, TT_USER = 4, TT_UNUSED = 5
 typedef struct { uint64_t key; int32_t rank; int32_t merged; } merge_slot;   /* key 0 = empty */
 
 struct q4_vocab {
+    bool tekken;
+    struct ds4_engine *encoder; /* Preso in prestito per la segmentazione Tekken. */
     q4_arena  arena;
     int32_t   n;
     const char **text;          /* token text as stored in the GGUF */
@@ -1789,21 +2031,26 @@ static const merge_slot *merge_find(const q4_vocab *v, int32_t a, int32_t b) {
  * NULL, with a message, when the file has no BPE vocabulary; the result is
  * owned by the caller (q4_vocab_free). The first call fills the static
  * class and byte tables, unlocked: it must not race with another. */
-q4_vocab *q4_vocab_load(const struct gguf_context *g) {
+static q4_vocab *load_vocab(const struct gguf_context *g, struct ds4_engine *encoder) {
     static bool init;
     if (!init) { ascii_class_init(); byte_map_init(); init = true; }
 
     const int64_t kt = gguf_find_key(g, "tokenizer.ggml.tokens");
     const int64_t ky = gguf_find_key(g, "tokenizer.ggml.token_type");
     const int64_t km = gguf_find_key(g, "tokenizer.ggml.merges");
-    if (kt < 0 || km < 0) { q4_log("q4: GGUF has no BPE vocabulary"); return NULL; }
+    const bool tekken = encoder != NULL;
+    if (kt < 0 || (!tekken && km < 0)) { q4_log("q4: GGUF has no BPE vocabulary"); return NULL; }
 
     q4_vocab *v = calloc(1, sizeof *v);
     if (!v) return NULL;
     q4_arena_init(&v->arena, (size_t) 8 << 20);
     q4_arena *a = &v->arena;
 
+    v->tekken = tekken;
+    v->encoder = encoder;
+    const uint32_t controls = tekken ? get_u32(g, "tokenizer.ggml.tekken_special_count") : 0;
     v->n = (int32_t) gguf_get_arr_n(g, kt);
+    if (v->n < 1 || controls > (uint32_t)v->n) q4_die("invalid vocabulary size");
     v->text      = q4_arena_alloc(a, (size_t) v->n * sizeof *v->text, 8);
     v->text_len  = q4_arena_alloc(a, (size_t) v->n * sizeof *v->text_len, 4);
     v->type      = q4_arena_alloc(a, (size_t) v->n, 1);
@@ -1824,7 +2071,7 @@ q4_vocab *q4_vocab_load(const struct gguf_context *g) {
         const size_t n = strlen(s);
         v->text[id]     = q4_arena_strndup(a, s, n);
         v->text_len[id] = (uint32_t) n;
-        v->type[id]     = types ? (uint8_t) types[id] : TT_NORMAL;
+        v->type[id]     = tekken ? ((uint32_t)id < controls ? TT_CONTROL : TT_NORMAL) : types ? (uint8_t) types[id] : TT_NORMAL;
         if (v->type[id] == TT_CONTROL || v->type[id] == TT_USER) n_special++;
 
         uint64_t i = hash_bytes(s, n) & v->str_mask;
@@ -1870,6 +2117,9 @@ q4_vocab *q4_vocab_load(const struct gguf_context *g) {
         v->special[j] = id;
     }
 
+    /* Tekken ordina le fusioni per id, non ha la tabella delle coppie Qwen. */
+    if (tekken) return v;
+
     /* merges: the line "A B" of rank r (its index in the list) becomes
      * (id(A), id(B)) -> (r, id(AB)); a lower rank merges first */
     const size_t n_merge = gguf_get_arr_n(g, km);
@@ -1912,6 +2162,13 @@ void q4_vocab_free(q4_vocab *v) {
     free(v);
 }
 
+bool q4_vocab_tekken(const q4_vocab *v) { return v->tekken; }
+
+/* Il lessico BPE può vivere da solo. Tekken richiede il modello aperto. */
+q4_vocab *q4_vocab_load(const struct gguf_context *g) {
+    return load_vocab(g, NULL);
+}
+
 int32_t q4_vocab_n(const q4_vocab *v) { return v->n; }
 
 /* An id out of range gives no bytes. */
@@ -1927,14 +2184,84 @@ bool q4_token_is_control(const q4_vocab *v, int32_t tok) {
 
 /* --------------------------------------------------------------------- BPE */
 
-/* BPE on one pre-token of n bytes: start from its single-byte tokens and
- * merge, again and again, the adjacent pair whose merge has the lowest rank
- * (the leftmost such pair), until no pair merges; append the result to
- * out. Each round probes every pair, so a piece costs O(n^2) probes. */
+typedef struct {
+    size_t prev, next;
+    int32_t token, merged;
+} bpe_symbol;
+
+/* Dopo una fusione cambiano solo le coppie ai due lati del simbolo risultante. */
+static int32_t bpe_edge(const q4_vocab *v, bpe_symbol *sym, size_t i, size_t end) {
+    const size_t j = sym[i].next;
+    const merge_slot *pair = j == end ? NULL : merge_find(v, sym[i].token, sym[j].token);
+    if (!pair) return INT32_MAX;
+    sym[i].merged = pair->merged;
+    return pair->rank;
+}
+
+/* Un minimo invariato chiude la propagazione: i suoi antenati vedono lo stesso rango. */
+static void bpe_set_rank(int32_t *tree, size_t leaf, int32_t rank) {
+    while (tree[leaf] != rank) {
+        tree[leaf] = rank;
+        if (leaf == 1) break;
+        const int32_t other = tree[leaf ^ 1];
+        if (other < rank) rank = other;
+        leaf /= 2;
+    }
+}
+
+/* Le foglie conservano la posizione originale del simbolo sinistro. A parità
+ * di rango la discesa a sinistra sceglie la prima coppia ancora presente. */
+static bool bpe_long_piece(const q4_vocab *v, const unsigned char *s, size_t n, q4_tokens *out) {
+    if (n > SIZE_MAX / sizeof(bpe_symbol)) return false;
+    const size_t base = (size_t) q4_clp2(n);
+    if (base > SIZE_MAX / (2 * sizeof(int32_t))) return false;
+    bpe_symbol *sym = malloc(n * sizeof *sym);
+    int32_t *tree = malloc(2 * base * sizeof *tree);
+    if (!sym || !tree) { free(sym); free(tree); return false; }
+
+    for (size_t i = 0; i < n; i++) {
+        sym[i].prev = i ? i - 1 : n;
+        sym[i].next = i + 1;
+        sym[i].token = v->byte_tok[s[i]];
+    }
+    for (size_t i = 0; i < n; i++) tree[base + i] = bpe_edge(v, sym, i, n);
+    for (size_t i = n; i < base; i++) tree[base + i] = INT32_MAX;
+    for (size_t i = base - 1; i > 0; i--) {
+        const int32_t left = tree[2 * i], right = tree[2 * i + 1];
+        tree[i] = left <= right ? left : right;
+    }
+
+    while (tree[1] != INT32_MAX) {
+        size_t node = 1;
+        while (node < base) {
+            const size_t left = 2 * node;
+            node = tree[left] == tree[node] ? left : left + 1;
+        }
+        const size_t i = node - base, j = sym[i].next;
+        const size_t prev = sym[i].prev, next = sym[j].next;
+        sym[i].token = sym[i].merged;
+        sym[i].next = next;
+        if (next != n) sym[next].prev = i;
+        bpe_set_rank(tree, base + j, INT32_MAX);
+        bpe_set_rank(tree, node, bpe_edge(v, sym, i, n));
+        if (prev != n) bpe_set_rank(tree, base + prev, bpe_edge(v, sym, prev, n));
+    }
+    for (size_t i = 0; i < n; i = sym[i].next) q4_tokens_push(out, sym[i].token);
+    free(tree);
+    free(sym);
+    return true;
+}
+
+/* Per le sequenze corte basta la scansione sullo stack. L'albero per le
+ * sequenze lunghe esegue al massimo due nuove ricerche per fusione. */
 static void bpe_piece(const q4_vocab *v, const unsigned char *s, size_t n, q4_tokens *out) {
     if (n == 0) return;
     int32_t stack[256];
-    int32_t *sym = n <= 256 ? stack : malloc(n * sizeof *sym);
+    const size_t stack_count = sizeof stack / sizeof *stack;
+    if (n > stack_count && bpe_long_piece(v, s, n, out)) return;
+    if (n > SIZE_MAX / sizeof *stack) q4_die("BPE piece too large");
+    int32_t *sym = n <= stack_count ? stack : malloc(n * sizeof *sym);
+    if (!sym) q4_die("out of memory");
     size_t m = 0;
     for (size_t i = 0; i < n; i++) sym[m++] = v->byte_tok[s[i]];
 
@@ -2023,6 +2350,21 @@ static size_t match_at(const cpt *c, size_t n, size_t i) {
  * byte that is not valid UTF-8 goes through as a codepoint of its own
  * value. */
 static void pretokenize(const q4_vocab *v, const char *text, size_t len, q4_tokens *out) {
+#ifdef Q4_MISTRAL5
+    if (v->tekken && len) {
+        /* Il confine del frammento può precedere un marcatore di ruolo.
+         * Il lettore Tekken riceve una stringa terminata proprio lì. */
+        if (!v->encoder || memchr(text, 0, len)) q4_die("invalid Tekken input");
+        char *part = strndup(text, len);
+        if (!part) q4_die("out of memory");
+        ds4_tokens ids = {0};
+        ds4_tokenize_text(v->encoder, part, &ids);
+        for (int i = 0; i < ids.len; ++i) q4_tokens_push(out, ids.v[i]);
+        ds4_tokens_free(&ids);
+        free(part);
+        return;
+    }
+#endif
     if (len == 0) return;
     cpt *c = malloc((len + 1) * sizeof *c);
     if (!c) q4_die("out of memory");
@@ -2083,8 +2425,10 @@ void q4_tokenize(const q4_vocab *v, const char *text, size_t len, bool parse_spe
  * shapes reuse the same graph: only the input tensors are rewritten. */
 typedef struct {
     int  T;            /* tokens in the batch */
+    int  ple_cols;     /* colonne da proiettare, zero per il lotto intero */
     int  n_kv;         /* attention cells viewed (bucketed) */
     int  n_out;        /* rows kept after the last token mixer (1 = last token) */
+    bool empty_tail;   /* passo singolo che completa l’ultimo blocco QSA */
     bool sparse;       /* QSA block selection instead of the dense causal mask */
     int  n_pool;       /* pools scored by the indexer (sparse) */
     int  n_new;        /* pools whose pooled key is computed in this graph; 0 for one token
@@ -2093,6 +2437,8 @@ typedef struct {
                           sizes flash attention's n_kv_max hint, as in llama.cpp */
     int  cand_k;       /* GPU top-k candidates per output row (0: none) */
     bool want_logits;  /* also expose the full logits */
+    bool features;
+    q4_adapter_phase adapt;
     /* the first layer ahead of time (q4_ahead below); both only with T == 1 or n_out == 1 */
     bool rest;         /* start after layer 0, from the residual q4_graph_build_first left */
     bool pick;         /* also leave the most likely candidate's id for q4_graph_build_first */
@@ -2110,11 +2456,11 @@ typedef struct {
 
 typedef struct {
     struct ggml_tensor *embd;        /* f32 [n_embd, T]       token embeddings (host gather) */
-    struct ggml_tensor *ple;         /* f32 [16*128, T]       n-gram rows (host gather) */
+    struct ggml_tensor *ple;         /* gruppi di righe PLE del lotto compatto */
+    struct ggml_tensor *ple_index;   /* indici per ripristinare le colonne originali */
     struct ggml_tensor *pos;         /* i32 [4*T]             IMRoPE positions t,h,w,e */
     struct ggml_tensor *kv_idx;      /* i64 [T]               cache rows written */
     struct ggml_tensor *mask;        /* f16 [n_kv, T]         dense causal mask (shared by all layers) */
-    struct ggml_tensor *out_ids;     /* i32 [n_out]           rows kept at the last layer */
     /* QSA */
     struct ggml_tensor *pool_mask;   /* f16 [n_pool, T]       visible complete pools */
     struct ggml_tensor *pool_blocks; /* i32 [kpool, n_pool]   member cells of each pool */
@@ -2126,6 +2472,7 @@ typedef struct {
     struct ggml_tensor *new_pos;     /* i32 [4*n_new]         rope position of each pool */
     /* outputs */
     struct ggml_tensor *logits;      /* f32 [n_vocab, n_out] */
+    struct ggml_tensor *hidden;      /* Stati congelati prima della proiezione finale. */
     struct ggml_tensor *top_idx;     /* i32 [cand_k, n_out] */
     struct ggml_tensor *top_val;     /* f32 [1, cand_k, n_out] */
     /* q4_shape.mid: the two above hold the first row, these the drafts' rows */
@@ -2240,6 +2587,12 @@ static struct ggml_tensor *input(bctx *b, enum ggml_type type, int64_t ne0, int6
     return t;
 }
 
+/* Ogni flusso legge la stessa riga del token. Il passo nullo sulla seconda
+ * dimensione condivide i valori senza materializzare le copie. */
+static struct ggml_tensor *stream_view(struct ggml_context *ctx, struct ggml_tensor *rows, int64_t streams) {
+    return ggml_view_3d(ctx, rows, rows->ne[0], streams, rows->ne[1], 0, rows->nb[1], 0);
+}
+
 static struct ggml_tensor *rms_mul(bctx *b, struct ggml_tensor *x, struct ggml_tensor *w) {
     return ggml_mul(b->ctx, ggml_rms_norm(b->ctx, x, b->hp->rms_eps), w);
 }
@@ -2323,7 +2676,7 @@ static hc_mix build_hc_mix(bctx *b, struct ggml_tensor *x, struct ggml_tensor *w
         struct ggml_tensor *g = ggml_mul(ctx, xn, ggml_sigmoid(ctx, gate));
         g = ggml_reshape_3d(ctx, g, n_embd, hc, nt);
         const size_t stride = ggml_row_size(g->type, n_embd) * (size_t) hc;
-        struct ggml_tensor *mixed = ggml_cont(ctx, ggml_view_2d(ctx, g, n_embd, nt, stride, 0));
+        struct ggml_tensor *mixed = ggml_view_2d(ctx, g, n_embd, nt, stride, 0);
         for (int64_t s = 1; s < hc; s++) {
             mixed = ggml_add(ctx, mixed, ggml_view_2d(ctx, g, n_embd, nt, stride, ggml_row_size(g->type, n_embd) * (size_t) s));
         }
@@ -2397,10 +2750,15 @@ static struct ggml_tensor *build_ple(bctx *b, int il, struct ggml_tensor *emb, s
     const q4_layer_cache *lc = &b->c->l[il];
     const int64_t n_embd = b->hp->n_embd, hc = b->hp->hc, hc_dim = n_embd * hc, T = b->T;
 
-    /* key and value of the rows; the stream is the query */
-    struct ggml_tensor *key   = ggml_mul_mat(ctx, L->ple_key, emb);     /* [hc_dim, T] */
-    struct ggml_tensor *value = ggml_mul_mat(ctx, L->ple_value, emb);   /* [n_embd, T] */
+    /* Si espandono i tasselli prima di combinare le chiavi e i valori
+     * con gli stati, che possono differire anche a parità di token PLE. */
+    struct ggml_tensor *key   = ggml_mul_mat(ctx, L->ple_key, emb);
+    struct ggml_tensor *value = ggml_mul_mat(ctx, L->ple_value, emb);
 
+    if (b->io->ple_index) {
+        key = ggml_get_rows(ctx, key, b->io->ple_index);
+        value = ggml_get_rows(ctx, value, b->io->ple_index);
+    }
     key = grouped_norm(b, key, L->ple_norm_key);
     struct ggml_tensor *query = grouped_norm(b, hidden, L->ple_norm_query);
 
@@ -2411,7 +2769,7 @@ static struct ggml_tensor *build_ple(bctx *b, int il, struct ggml_tensor *emb, s
     struct ggml_tensor *gate = ggml_sigmoid(ctx, ggml_mul(ctx, ggml_sgn(ctx, s), mag));
 
     /* the value, the same for every stream, times the stream's gate */
-    struct ggml_tensor *v3 = ggml_repeat_4d(ctx, ggml_reshape_3d(ctx, value, n_embd, 1, T), n_embd, hc, T, 1);
+    struct ggml_tensor *v3 = stream_view(ctx, value, hc);
     struct ggml_tensor *gated = ggml_mul(ctx, v3, gate);                            /* [n_embd, hc, T] */
 
     struct ggml_tensor *normalized = grouped_norm(b, ggml_reshape_2d(ctx, gated, hc_dim, T), L->ple_norm_conv);
@@ -2615,7 +2973,7 @@ static qsa_keys build_qsa_keys(bctx *b, int il, struct ggml_tensor *cur) {
     struct ggml_tensor *pooled = NULL;
     for (int64_t i = 0; i < kpool; i++) {
         struct ggml_tensor *sl = ggml_view_2d(ctx, rows, D, n_new, rows->nb[2], (size_t) i * rows->nb[1]);
-        pooled = pooled ? ggml_add(ctx, pooled, sl) : ggml_cont(ctx, sl);
+        pooled = pooled ? ggml_add(ctx, pooled, sl) : sl;
         if (i == 0) r.first = pooled;
     }
     r.sum = pooled;
@@ -2670,7 +3028,8 @@ static qsa_sel build_qsa_sel(bctx *b, int il, struct ggml_tensor *cur, struct gg
  * K and V go to the caches at the batch's cells, and flash attention (F32
  * accumulation) runs over the first n_kv cells, through the dense causal
  * mask or, on the QSA path, the mask of the selected pools. The output is
- * gated by sigmoid(gate) and projected. The indexer keys are written on
+ * gated by sigmoid(gate) and projected. An output-free final layer can
+ * return a cache write as its graph root. The indexer keys are written on
  * both paths: a token past the dense regime reads the pools of every
  * earlier one. The end of the function sets the order in which the nodes
  * enter the graph, one case per path. */
@@ -2682,34 +3041,15 @@ static struct ggml_tensor *build_attention(bctx *b, int il, struct ggml_tensor *
     const int64_t T = b->T, hd = hp->head_dim, nh = hp->n_head, nkv = hp->n_head_kv;
     const int64_t n_kv = b->sh->n_kv;
 
-    /* the indexer: its keys always, the selection on the QSA path */
+    /* The cache writes are also the observable results of an output-free final layer. */
     const qsa_keys qk = build_qsa_keys(b, il, cur);
-    struct ggml_tensor *mask = b->io->mask;
-    qsa_sel sel = { 0 };
-    if (b->sh->sparse) {
-        sel = build_qsa_sel(b, il, cur, qk.pool);
-        mask = sel.mask;
-    }
-
-    /* Q and its gate, one projection: each head's hd query values, then its
-     * hd gate values */
-    struct ggml_tensor *qg = ggml_mul_mat(ctx, L->wq, cur);                           /* [(q|gate) per head, T] */
-    const size_t es = ggml_element_size(qg);
-    struct ggml_tensor *Q = ggml_view_3d(ctx, qg, hd, nh, T, es * hd * 2, es * hd * 2 * nh, 0);
-    struct ggml_tensor *Qn = Q = rms_mul(b, Q, L->q_norm);
-    struct ggml_tensor *gate = ggml_view_3d(ctx, qg, hd, nh, T, es * hd * 2, es * hd * 2 * nh, es * hd);
-    gate = ggml_cont_2d(ctx, gate, hd * nh, T);
 
     /* K and V: n_head_kv heads, each serving n_head / n_head_kv of Q's */
     struct ggml_tensor *Km = ggml_mul_mat(ctx, L->wk, cur);
     struct ggml_tensor *Kn = rms_mul(b, ggml_reshape_3d(ctx, Km, hd, nkv, T), L->k_norm);
-    struct ggml_tensor *K = Kn;
     struct ggml_tensor *V = ggml_reshape_3d(ctx, ggml_mul_mat(ctx, L->wv, cur), hd, nkv, T);
 
-    /* the rotation, of Q and K only */
-    Q = rope(b, Q, b->io->pos);
-    K = rope(b, K, b->io->pos);
-    ggml_format_name(Q, "Qcur-%d", il);   /* trace names as in llama.cpp */
+    struct ggml_tensor *K = rope(b, Kn, b->io->pos);
     ggml_format_name(K, "Kcur-%d", il);
     ggml_format_name(V, "Vcur-%d", il);
 
@@ -2717,6 +3057,33 @@ static struct ggml_tensor *build_attention(bctx *b, int il, struct ggml_tensor *
      * through the results of these writes, which orders them before it */
     struct ggml_tensor *kc = ggml_set_rows(ctx, lc->k, ggml_reshape_2d(ctx, K, hd * nkv, T), b->io->kv_idx);
     struct ggml_tensor *vc = ggml_set_rows(ctx, lc->v, ggml_reshape_2d(ctx, V, hd * nkv, T), b->io->kv_idx);
+    if (il + 1 == (int) hp->n_layer && b->sh->n_out == 0 && !b->sh->mtp && !getenv("Q4_TRACE")) {
+        /* The caller expands the last root. Keep the cache writes and the order of their
+         * projections. MTP consumes the layer output; tracing may request it too. */
+        struct ggml_tensor *const order[] = { Km, V, qk.k_raw, qk.raw, Kn, vc, qk.rows, K, qk.first, kc };
+        for (size_t i = 0; i < sizeof order / sizeof order[0]; i++) {
+            if (order[i]) ggml_build_forward_expand(b->gf, order[i]);
+        }
+        return b->sh->n_new ? qk.pool : kc;
+    }
+
+    struct ggml_tensor *mask = b->io->mask;
+    qsa_sel sel = { 0 };
+    if (b->sh->sparse) {
+        sel = build_qsa_sel(b, il, cur, qk.pool);
+        mask = sel.mask;
+    }
+
+    /* Q and its gate share one projection: each head's hd query values, then its gate. */
+    struct ggml_tensor *qg = ggml_mul_mat(ctx, L->wq, cur);
+    const size_t es = ggml_element_size(qg);
+    struct ggml_tensor *Q = ggml_view_3d(ctx, qg, hd, nh, T, es * hd * 2, es * hd * 2 * nh, 0);
+    struct ggml_tensor *Qn = rms_mul(b, Q, L->q_norm);
+    Q = rope(b, Qn, b->io->pos);
+    ggml_format_name(Q, "Qcur-%d", il);
+    struct ggml_tensor *gate = ggml_view_3d(ctx, qg, hd, nh, T, es * hd * 2, es * hd * 2 * nh, es * hd);
+    gate = ggml_cont_2d(ctx, gate, hd * nh, T);
+
     struct ggml_tensor *kv = ggml_view_3d(ctx, kc, hd, nkv, n_kv, ggml_row_size(kc->type, hd), kc->nb[1], 0);
     struct ggml_tensor *vv = ggml_view_3d(ctx, vc, hd, nkv, n_kv, ggml_row_size(vc->type, hd), vc->nb[1], 0);
 
@@ -2910,7 +3277,7 @@ static struct ggml_tensor *build_mtp_input(bctx *b, struct ggml_tensor *e, struc
     const int64_t n_embd = b->hp->n_embd, hc = b->hp->hc, T = e->ne[1];
     struct ggml_tensor *hn = rms_mul(b, ggml_reshape_3d(ctx, h, n_embd, hc, T), as_streams(b, b->m->mtp_hnorm));
     struct ggml_tensor *en = rms_mul(b, e, b->m->mtp_enorm);
-    en = ggml_repeat_4d(ctx, ggml_reshape_3d(ctx, en, n_embd, 1, T), n_embd, hc, T, 1);
+    en = stream_view(ctx, en, hc);
     struct ggml_tensor *x = ggml_concat(ctx, en, hn, 0);                              /* [2*n_embd, hc, T] */
     x = ggml_mul_mat(ctx, b->m->mtp_eh_proj, ggml_reshape_2d(ctx, x, 2 * n_embd, hc * T));
     return ggml_reshape_3d(ctx, x, n_embd, hc, T);
@@ -2990,7 +3357,7 @@ static void build_attn_inputs(bctx *b) {
     if (sh->sparse) {
         io->pool_mask   = input(b, GGML_TYPE_F16, sh->n_pool, T, "inp_pool_mask");
         io->pool_blocks = input(b, GGML_TYPE_I32, hp->kpool, sh->n_pool, "inp_pool_blocks");
-        io->tail        = input(b, GGML_TYPE_I32, hp->kpool - 1, T, "inp_tail");
+        if (!sh->empty_tail) io->tail = input(b, GGML_TYPE_I32, hp->kpool - 1, T, "inp_tail");
         io->idx_w       = input(b, GGML_TYPE_F32, hp->idx_heads, T, "inp_idx_w");
         io->keep        = input(b, GGML_TYPE_F16, sh->n_kv, 0, "inp_keep");
     }
@@ -2998,7 +3365,7 @@ static void build_attn_inputs(bctx *b) {
 
 /* One forward pass of shape sh: the inputs, the layers (from layer 1 with
  * sh->rest), the head and the candidates. A prefill chunk without outputs
- * (n_out == 0) ends after the last layer's token mixer, the caches
+ * (n_out == 0) ends once the last layer's caches and any MTP state are
  * written. io receives the graph's inputs and outputs. */
 struct ggml_cgraph *q4_graph_build(struct ggml_context *ctx, struct ggml_context *ictx, const q4_model *m,
                                    const q4_caches *c, const q4_shape *sh, q4_graph_io *io) {
@@ -3016,9 +3383,10 @@ struct ggml_cgraph *q4_graph_build(struct ggml_context *ctx, struct ggml_context
     if (!sh->rest) io->embd = input(&b, GGML_TYPE_F32, n_embd, T, "model.input_embed");
     build_attn_inputs(&b);
     if (hp->ple_layer >= 0) {
-        io->ple = input(&b, GGML_TYPE_F32, (int64_t) hp->ple_n_heads * hp->ple_head_dim, T, "inp_ple");
+        const int cols = sh->ple_cols ? sh->ple_cols : T;
+        io->ple = input(&b, GGML_TYPE_F32, (int64_t) hp->ple_n_heads * hp->ple_head_dim, cols, "inp_ple");
+        if (sh->ple_cols) io->ple_index = input(&b, GGML_TYPE_I32, T, 0, "inp_ple_index");
     }
-    if (sh->n_out > 0 && sh->n_out < T) io->out_ids = input(&b, GGML_TYPE_I32, sh->n_out, 0, "inp_out_ids");
 
     /* the wide residual starts as hc copies of the embedding; or, with layer 0 already
      * computed for this token (q4_graph_build_first), as what layer 0 left */
@@ -3037,22 +3405,21 @@ struct ggml_cgraph *q4_graph_build(struct ggml_context *ctx, struct ggml_context
         struct ggml_tensor *cur = hp->is_recr[il] ? build_deltanet(&b, (int) il, am.cur)
                                                   : build_attention(&b, (int) il, am.cur);
         if (il == hp->n_layer - 1 && sh->n_out == 0) {
-            /* a prefill chunk without outputs: the caches are written, nothing below is needed
-             * (but by the MTP block, which reads the residual after this layer) */
+            /* The last root completes the cache writes. MTP also needs the residual. */
             ggml_build_forward_expand(b.gf, cur);
             for (int i = 0; i < 2; i++) if (b.late[i]) ggml_build_forward_expand(b.gf, b.late[i]);
             if (sh->mtp) build_mtp_rows(&b, build_last_tail(&b, res, cur, am.inject));
             return b.gf;
         }
 
-        if (il == hp->n_layer - 1 && io->out_ids) {
+        if (il == hp->n_layer - 1 && sh->n_out > 0 && sh->n_out < T) {
             if (sh->mtp) { h_res = res; h_cur = cur; h_inj = am.inject; }
-            /* everything below is per token: keep the rows that produce logits */
-            cur       = ggml_get_rows(ctx, cur, io->out_ids);
-            am.inject = ggml_get_rows(ctx, am.inject, io->out_ids);
-            res = ggml_reshape_2d(ctx, res, n_embd * hc, T);
-            res = ggml_get_rows(ctx, res, io->out_ids);
-            res = ggml_reshape_3d(ctx, res, n_embd, hc, sh->n_out);
+            /* The output rows are a suffix. The inject view shares the stride of the
+             * down/inject projection; each view advances by its own token stride. */
+            const size_t first = (size_t) (T - sh->n_out);
+            cur = ggml_view_2d(ctx, cur, cur->ne[0], sh->n_out, cur->nb[1], first * cur->nb[1]);
+            am.inject = ggml_view_2d(ctx, am.inject, hc, sh->n_out, am.inject->nb[1], first * am.inject->nb[1]);
+            res = ggml_view_3d(ctx, res, n_embd, hc, sh->n_out, res->nb[1], res->nb[2], first * res->nb[2]);
             b.T = sh->n_out;
         }
         /* the last two kernels of an attention layer's indexer keys (build_attention): the
@@ -3074,7 +3441,18 @@ struct ggml_cgraph *q4_graph_build(struct ggml_context *ctx, struct ggml_context
     /* the head mixer is the output norm */
     hc_mix head = build_hc_mix(&b, res, m->hc_head_norm, NULL, m->hc_head_down, m->hc_head_up, false);
     ggml_set_name(head.cur, "result_norm");
+    if (sh->features) {
+        io->hidden = head.cur;
+        ggml_set_output(head.cur);
+    }
     struct ggml_tensor *logits = ggml_mul_mat(ctx, m->output, head.cur);              /* [n_vocab, n_out] */
+    /* La correzione precede la selezione dei candidati: può promuovere
+     * anche un token assente dai migliori del modello congelato. */
+    if (sh->adapt) {
+        const q4_output_adapter *adapter = &m->adapters[sh->adapt];
+        struct ggml_tensor *z = ggml_mul_mat(ctx, adapter->a, head.cur);
+        logits = ggml_add(ctx, logits, ggml_mul_mat(ctx, adapter->b, z));
+    }
     ggml_set_name(logits, "logits");
     io->logits = logits;
     if (sh->want_logits) ggml_set_output(logits);
@@ -3567,16 +3945,46 @@ typedef struct {
     struct ggml_cgraph    *gf;
     q4_graph_io            io;
     q4_shape               shape;
+    int                    mask_visible[1 + Q4_COPY_MAX];
     bool                   have;
+    uint64_t               revision;
 } q4_slot;
 
+typedef struct {
+    unsigned char *data;
+    size_t capacity;
+    uint32_t pos, next_pos;
+} q4_cache_image;
+
+struct q4_prefix {
+    const q4_model *model;
+    q4_session_params params;
+    q4_cache_image state;
+    int32_t *ids;
+    bool pool_lazy;
+};
+
 struct q4_session {
+#ifdef Q4_MISTRAL5
+    ds4_vision_span *frames; /* Copie delle griglie per il replay del prefisso, in ordine di posizione. */
+    size_t n_frames;
+    float *nano_logits;       /* Una sola riga riutilizzata dal campionatore. */
+    bool nano_id_only;       /* Dopo la verifica greedy la GPU restituisce solo l'id. */
+#endif
+    struct ds4_session *nano; /* Cache GDP e attenzione possedute dalla sessione Mistral. */
     q4_model          *m;
+    q4_adapter_phase   adapt;
     q4_session_params  p;
+    int                ple_tile;
 
     q4_caches              c;
     struct ggml_context   *cache_ctx;     /* owned */
     ggml_backend_buffer_t  cache_buf;     /* owned */
+    bool                   cache_dirty;  /* un grafo o un caricamento può aver scritto nelle cache */
+    q4_cache_image prompt_mark;
+    q4_wait_fn wait;
+    q4_join_fn join;
+    void *wait_user;
 
     q4_slot                all[2];        /* a whole forward pass; [1]: of one token that completes a pool
                                              (eval_impl), which alternates with the other tokens' graph */
@@ -3643,6 +4051,7 @@ struct q4_session {
 
     /* host staging, sized for n_batch tokens (owned) */
     float    *embd;
+    int32_t   embd_first_token;
     float    *ple;
     int32_t  *ple_rows;
     int32_t  *pos_buf;
@@ -3743,12 +4152,12 @@ static void slot_free(q4_slot *g) {
     memset(g, 0, sizeof *g);
 }
 
-/* Waits for everything an evaluation left queued on the GPU; the backend releases its
- * command buffers then. Before anything that frees or reads on the host what a queued
- * graph uses. */
+/* Prima di leggere o liberare i buffer di un grafo accodato attendiamo
+ * il backend della sessione. Anche una sessione CPU accoda il ripristino
+ * dello stato quando una bozza viene rifiutata. */
 static void settle(q4_session *s) {
     if (!s->ahead.busy) return;
-    ggml_backend_synchronize(s->m->gpu);
+    ggml_backend_synchronize(s->m->gpu ? s->m->gpu : s->m->cpu);
     s->ahead.busy = false;
     s->ahead.queued = 0;
 }
@@ -3759,6 +4168,25 @@ static struct ggml_tensor *cache_tensor(struct ggml_context *ctx, enum ggml_type
     struct ggml_tensor *x = ne1 > 0 ? ggml_new_tensor_2d(ctx, t, ne0, ne1) : ggml_new_tensor_1d(ctx, t, ne0);
     ggml_format_name(x, "cache_%s_%d", what, il);
     return x;
+}
+
+/* GGML Metal usa tasselli da 32 colonne per simdgroup e fino a 128 con
+ * la Tensor API. Interroghiamo il backend già caricato: una build che ha
+ * soltanto la CPU deve poter funzionare senza la libreria Metal. */
+static int ple_projection_tile(const q4_model *m) {
+#ifdef __APPLE__
+    if (!m->gpu || m->hp.ple_layer < 0 || getenv("Q4_TRACE")) return 0;
+    const q4_layer *l = &m->layer[m->hp.ple_layer];
+    if (l->ple_key->type != GGML_TYPE_BF16 || l->ple_value->type != GGML_TYPE_BF16 ||
+        l->ple_key->ne[0] < 32 || l->ple_key->ne[0] % 32 || !ggml_backend_supports_op(m->gpu, l->ple_key)) return 0;
+    if (strcmp(ggml_backend_reg_name(ggml_backend_dev_backend_reg(m->gpu_dev)), "MTL") != 0) return 0;
+    bool (*supports_family)(ggml_backend_t, int) = dlsym(RTLD_DEFAULT, "ggml_backend_metal_supports_family");
+    if (!supports_family || !supports_family(m->gpu, 7)) return 0;
+    return supports_family(m->gpu, 10) || getenv("GGML_METAL_TENSOR_ENABLE") ? 128 : 32;
+#else
+    (void) m;
+    return 0;
+#endif
 }
 
 /* A session over m (borrowed; it must outlive the session). n_ctx defaults
@@ -3774,11 +4202,35 @@ q4_session *q4_session_new(q4_model *m, const q4_session_params *sp) {
     if (!s) q4_die("out of memory");
     s->m = m;
     s->p = *sp;
+
+    if (s->p.n_ctx > INT_MAX || s->p.n_batch > INT_MAX) q4_die("invalid session context or batch");
     if (s->p.n_ctx == 0) s->p.n_ctx = 16384;
     if (s->p.n_batch == 0) s->p.n_batch = 512;
     s->p.n_ctx = (uint32_t) q4_round_up(s->p.n_ctx, Q4_KV_BUCKET);
     if (s->p.n_ctx > hp->n_ctx_train) s->p.n_ctx = hp->n_ctx_train;
     s->c.n_ctx = s->p.n_ctx;
+#ifdef Q4_MISTRAL5
+    if (m->mistral) {
+        if (sp->force_qsa || sp->force_dense || (sp->copy && sp->mtp))
+            q4_die("incompatible Mistral attention or speculative decoding options");
+        if (sp->mtp && (!m->has_mtp || ds4_engine_mtp_draft_tokens(m->mistral) != 2 || s->p.n_batch < 2))
+            q4_die("Nano MTP requires an enabled embedded predictor and a batch of at least two");
+        s->mtp.on = sp->mtp;
+        if (ds4_session_create(&s->nano, m->mistral, (int)s->c.n_ctx)) q4_die("cannot create Mistral session");
+        if (sp->copy) {
+            const int width = s->p.n_batch > Q4_COPY_MAX ? Q4_COPY_MAX + 1 : (int)s->p.n_batch;
+            const int cap = q4_ds4_copy_init(s->nano, width);
+            if (cap < 2) q4_die("Nano --copy requires Metal and space for at least two rows");
+            s->copy.on = true;
+            s->c.drafts = cap - 1;
+            q4_copy_init(&s->copy.c, s->c.n_ctx, q4_vocab_find(m->vocab, "[IMG]"));
+            const char *force = getenv("Q4_COPY_K");
+            if (force) s->copy.c.force = atoi(force);
+        }
+        return s;
+    }
+#endif
+    s->ple_tile = ple_projection_tile(m);
     /* the indexer scores n_pool = kpool_pad(complete pools) rows (see eval_impl);
      * row n_pool_cap is the spare that absorbs the padding writes */
     s->c.n_pool_cap = (uint32_t) q4_round_up(s->p.n_ctx / hp->kpool + 1, 64);
@@ -3892,6 +4344,7 @@ q4_session *q4_session_new(q4_model *m, const q4_session_params *sp) {
     const size_t B = s->p.n_batch;
     const size_t ple_w = (size_t) hp->ple_n_heads * hp->ple_head_dim;
     s->embd     = malloc(B * hp->n_embd * sizeof *s->embd);
+    s->embd_first_token = -1;
     s->ple      = malloc((ple_w ? ple_w : 1) * B * sizeof *s->ple);
     s->ple_rows = malloc((hp->ple_n_heads ? hp->ple_n_heads : 1) * B * sizeof *s->ple_rows);
     s->pos_buf  = malloc(4 * B * sizeof *s->pos_buf);
@@ -3899,9 +4352,10 @@ q4_session *q4_session_new(q4_model *m, const q4_session_params *sp) {
     s->mask     = malloc((size_t) s->c.n_ctx * B * sizeof *s->mask);
     s->cell_pos = malloc((size_t) s->c.n_ctx * 3 * sizeof *s->cell_pos);
     const size_t n_scratch = (size_t) s->c.n_ctx * 4 + 4 * B + 64;
-    s->i32      = malloc(n_scratch * sizeof *s->i32);
+    const size_t pool_cells = (size_t) hp->kpool * s->c.n_pool_cap;
+    s->i32      = malloc((n_scratch < pool_cells ? pool_cells : n_scratch) * sizeof *s->i32);
     s->i64      = malloc(n_scratch * sizeof *s->i64);
-    s->f32      = malloc(n_scratch * sizeof *s->f32);
+    s->f32      = malloc((size_t) hp->idx_heads * B * sizeof *s->f32);
     if (!s->embd || !s->ple || !s->ple_rows || !s->pos_buf || !s->kv_idx || !s->mask || !s->cell_pos ||
         !s->i32 || !s->i64 || !s->f32) {
         q4_die("out of memory");
@@ -3914,6 +4368,17 @@ q4_session *q4_session_new(q4_model *m, const q4_session_params *sp) {
  * buffers and the host staging. Safe with NULL. */
 void q4_session_free(q4_session *s) {
     if (!s) return;
+#ifdef Q4_MISTRAL5
+    if (s->nano) {
+        q4_session_reset(s);
+        ds4_session_free(s->nano);
+        if (s->copy.on) q4_copy_free(&s->copy.c);
+        free(s->nano_logits);
+        q4_tokens_free(&s->tokens);
+        free(s);
+        return;
+    }
+#endif
     if (prof_on && prof.evals) {
         const double n = (double) prof.evals;
         fprintf(stderr, "profile: %ld evals, %ld tokens, %ld graph builds, %d nodes, %d splits\n"
@@ -3939,6 +4404,7 @@ void q4_session_free(q4_session *s) {
         }
     }
     settle(s);
+    free(s->prompt_mark.data);
     /* the graphs, then the buffers they used */
     for (int i = 0; i < 2; i++) {
         slot_free(&s->all[i]);
@@ -3976,6 +4442,7 @@ void q4_session_ahead_counts(const q4_session *s, uint64_t *used, uint64_t *drop
 const q4_tokens *q4_session_tokens(const q4_session *s) { return &s->tokens; }
 
 bool q4_session_mtp(const q4_session *s) { return s->mtp.on; }
+bool q4_session_mistral_mtp(const q4_session *s) { return s->nano && s->mtp.on; }
 bool q4_session_copy(const q4_session *s) { return s->copy.on; }
 void q4_session_copy_counts(const q4_session *s, uint64_t *drafted, uint64_t *accepted, uint64_t *passes) {
     *drafted = s->copy.drafted;
@@ -3990,9 +4457,32 @@ void q4_session_mtp_counts(const q4_session *s, uint64_t *drafted, uint64_t *acc
     *accepted = s->mtp.accepted;
 }
 
+/* Solo l'attesa dell'evento privato della sessione può cedere il turno.
+ * La codifica dei comandi e la lettura dei risultati restano seriali. */
+bool q4_session_set_dispatch(q4_session *s, q4_wait_fn fn, q4_join_fn join, void *user) {
+    if (!s || !s->ahead.on || !s->ahead.ev) return false;
+    s->wait = fn;
+    s->join = join;
+    s->wait_user = user;
+    return true;
+}
+
 /* Back to an empty context, as a new session: no cells, caches zeroed. A
  * layer 0 run ahead is forgotten: what it wrote is cleared with the rest. */
 bool q4_session_reset(q4_session *s) {
+#ifdef Q4_MISTRAL5
+    if (s->nano) {
+        ds4_session_invalidate(s->nano);
+        s->nano_id_only = false;
+        if (s->copy.on) q4_copy_forget(&s->copy.c);
+        for (size_t i = 0; i < s->n_frames; ++i) ds4_vision_embedding_free(&s->frames[i].embedding);
+        free(s->frames);
+        s->frames = NULL;
+        s->n_frames = 0;
+        s->pos = s->tokens.n = 0;
+        return true;
+    }
+#endif
     settle(s);              /* a queued layer 0 would write its state after the clear */
     s->ahead.done = false;
     s->held.n = s->held.taken = 0;   /* the drafts' rows are cleared with the rest */
@@ -4002,8 +4492,22 @@ bool q4_session_reset(q4_session *s) {
     s->pos = 0;
     s->next_pos = 0;
     s->tokens.n = 0;
-    ggml_backend_buffer_clear(s->cache_buf, 0);
+    s->prompt_mark.pos = 0;
+    if (s->cache_dirty) {
+        ggml_backend_buffer_clear(s->cache_buf, 0);
+        s->cache_dirty = false;
+    }
     return true;
+}
+
+/* Il reset di una chat conserva l'esperienza sulle bozze. Le prove
+ * accoppiate devono invece iniziare dalla stessa decisione di copia. */
+void q4_session_bench_reset(q4_session *s) {
+    if (!q4_session_reset(s)) q4_die("cannot reset benchmark session");
+    if (s->copy.on) {
+        q4_copy *c = &s->copy.c;
+        *c = (q4_copy){.at=c->at, .bits=c->bits, .stop=c->stop, .force=c->force};
+    }
 }
 
 /* --------------------------------------------------------------- host side */
@@ -4028,15 +4532,42 @@ static void ple_rows_at(const q4_session *s, uint32_t p, int32_t *rows) {
         cut = cut || t < 0 || t == hp->ple_eos;
         ctx[k] = cut ? hp->ple_eos : t;
     }
+    uint64_t mixed = (uint64_t) ctx[0] * hp->ple_mult[0];
     for (uint32_t n = 2; n <= hp->ple_ngram; n++) {
-        uint64_t mixed = (uint64_t) ctx[0] * hp->ple_mult[0];
-        for (uint32_t j = 1; j < n; j++) mixed ^= (uint64_t) ctx[j] * hp->ple_mult[j];
+        mixed ^= (uint64_t) ctx[n - 1] * hp->ple_mult[n - 1];
         const uint32_t base = (n - 2) * hp->ple_heads_per_ngram;
         for (uint32_t g = 0; g < hp->ple_heads_per_ngram; g++) {
             const uint32_t h = base + g;
             rows[h] = (int32_t) (q4_divu64_mod(&hp->ple_div[h], mixed) + hp->ple_offset[h]);
         }
     }
+}
+
+/* Dopo g token uguali, tutte le finestre di lunghezza fino a g hanno gli
+ * stessi elementi. Basta raccogliere una volta le righe dell'ultimo gruppo.
+ * Si includono fino a g-1 celle precedenti per riconoscere una sequenza
+ * che continua dal blocco precedente. */
+static int ple_gather_count(const q4_session *s, uint32_t p0, int count) {
+    if (count == 1) return 1;
+    const uint32_t history = s->m->hp.ple_ngram - 1;
+    const size_t limit = p0 >= history ? p0 - history : 0;
+    size_t first = (size_t) p0 + count - 1;
+    const int32_t token = s->tokens.data[first];
+    while (first > limit && s->tokens.data[first - 1] == token) first--;
+    const size_t needed = first + history + 1 - p0;
+    return needed < (size_t) count ? (int) needed : count;
+}
+
+/* Conserva il prefisso misto, il primo tassello completo di colonne
+ * uguali e il tassello finale parziale. Le due GEMM mantengono così il
+ * kernel, la posizione nel tassello e i controlli al bordo originali. */
+static int ple_projection_cols(int tile, int count, int gathered) {
+    if (!tile || !gathered || count - gathered + 1 < 2 * tile) return 0;
+    const int first = gathered - 1;
+    const int aligned = first + (tile - first % tile) % tile;
+    const int last = count - count % tile;
+    if (last - aligned < 2 * tile) return 0;
+    return aligned + tile + count % tile;
 }
 
 /* Write size bytes, which must be the whole tensor, into input t, in place
@@ -4050,14 +4581,31 @@ static void set_input(struct ggml_tensor *t, const void *data, size_t size) {
     ggml_backend_tensor_set(t, data, 0, size);
 }
 
+/* Sparse inputs whose contents depend only on this graph's shape and the model.
+ * Their slot owns the input buffer until the graph is rebuilt. */
+static void fill_sparse_constants(q4_session *s, const q4_graph_io *io, const q4_shape *sh) {
+    const q4_hparams *hp = &s->m->hp;
+    const size_t cells = (size_t) hp->kpool * sh->n_pool;
+    for (size_t cell = 0; cell < cells; cell++)
+        s->i32[cell] = cell < (size_t) sh->n_kv ? (int32_t) cell : sh->n_kv;
+    set_input(io->pool_blocks, s->i32, cells * sizeof *s->i32);
+
+    const float w = 1.0f / sqrtf((float) hp->idx_dim);
+    const size_t weights = (size_t) hp->idx_heads * sh->T;
+    for (size_t i = 0; i < weights; i++) s->f32[i] = w;
+    set_input(io->idx_w, s->f32, weights * sizeof *s->f32);
+    ggml_backend_tensor_memset(io->keep, 0, 0, ggml_nbytes(io->keep));
+}
+
 /* Field by field: q4_shape has padding bytes, which memcmp would compare.
  * Checklist: a field added to q4_shape is compared here, or a graph is
  * reused for a shape it was not built for. */
 static bool shape_eq(const q4_shape *a, const q4_shape *b) {
-    return a->T == b->T && a->n_kv == b->n_kv && a->n_out == b->n_out && a->sparse == b->sparse &&
+    return a->features == b->features && a->adapt == b->adapt &&
+           a->T == b->T && a->ple_cols == b->ple_cols && a->n_kv == b->n_kv && a->n_out == b->n_out && a->sparse == b->sparse &&
            a->n_pool == b->n_pool && a->n_new == b->n_new && a->n_top == b->n_top &&
-           a->cand_k == b->cand_k && a->want_logits == b->want_logits && a->rest == b->rest && a->pick == b->pick &&
-           a->mtp == b->mtp && a->mid == b->mid && a->vocab == b->vocab;
+           a->empty_tail == b->empty_tail && a->cand_k == b->cand_k && a->want_logits == b->want_logits &&
+           a->rest == b->rest && a->pick == b->pick && a->mtp == b->mtp && a->mid == b->mid && a->vocab == b->vocab;
 }
 
 /* Make slot g hold the graph of shape sh: a forward pass, or (draft) the MTP
@@ -4107,7 +4655,20 @@ static void ensure_graph(q4_session *s, q4_slot *g, const q4_shape *sh, bool dra
                                                                    : ggml_unary_op_name((enum ggml_unary_op) (k - GGML_OP_COUNT)), cnt[k]);
     }
     if (!ggml_backend_sched_alloc_graph(g->sched, g->gf)) q4_die("cannot allocate the compute graph");
+    if (sh->sparse) fill_sparse_constants(s, &g->io, sh);
+    if (g->io.ple_index) {
+        const int tile = s->ple_tile;
+        const int full = sh->T - sh->T % tile;
+        const int keep = sh->ple_cols - sh->T % tile;
+        for (int i = 0; i < keep; i++) s->i32[i] = i;
+        for (int i = keep; i < full; i++) s->i32[i] = keep - tile + i % tile;
+        for (int i = full; i < sh->T; i++) s->i32[i] = keep + (i - full);
+        set_input(g->io.ple_index, s->i32, (size_t) sh->T * sizeof *s->i32);
+    }
+    static _Atomic uint64_t serial;
+    g->revision = atomic_fetch_add_explicit(&serial, 1, memory_order_relaxed) + 1;
     g->shape = *sh;
+    g->mask_visible[0] = -1;
     g->have = true;
 }
 
@@ -4126,6 +4687,157 @@ static void ensure_ahead_graph(q4_session *s, q4_slot *g, bool first) {
     g->have = true;
 }
 
+/* Più storie, una sola consegna a Metal. Il piano contiene unicamente
+ * puntatori ai nodi già allocati da ciascuna sessione. Non tocca le forme,
+ * il router, le posizioni o gli indirizzi delle cache. Il riuso degli
+ * indirizzi dopo una riallocazione non basta a rendere valido un piano. */
+struct q4_step {
+    q4_session *session;
+    q4_slot *slot;
+};
+
+struct q4_joint {
+    struct ggml_context *ctx;
+    struct ggml_cgraph *graph;
+    uint64_t revision[Q4_JOINT_MAX];
+    int width;
+};
+
+void q4_joint_free(q4_joint_cache *cache) {
+    if (!cache) return;
+    for (size_t i = 0; i < sizeof cache->plan / sizeof cache->plan[0]; i++) {
+        q4_joint *plan = cache->plan[i];
+        if (!plan) continue;
+        if (plan->ctx) ggml_free(plan->ctx);
+        free(plan);
+        cache->plan[i] = NULL;
+    }
+}
+
+/* Separiamo solo le proiezioni dense a vettore singolo con gli stessi
+ * pesi. Raggruppare ciecamente i nodi spezzerebbe le fusioni di Metal.
+ * L'aggancio ai pesi funziona anche se i pool si chiudono in passi diversi.
+ * Ricostruiamo prima i conteggi d'uso necessari alle fusioni, poi riportiamo
+ * per ciascuna storia l'ordine esatto scelto dal suo allocatore. */
+static bool joint_plan(q4_joint_cache *cache, q4_step **steps, int count) {
+    /* Promuovere il piano usato salva le combinazioni delle due forme
+     * per agente. Una revisione cambia anche riutilizzando l'indirizzo. */
+    q4_joint **slot = cache->plan;
+    const size_t nplan = sizeof cache->plan / sizeof cache->plan[0];
+    size_t index = 0;
+    for (; index < nplan; index++) {
+        q4_joint *cached = slot[index];
+        if (!cached || cached->width != count) continue;
+        int i = 0;
+        while (i < count && cached->revision[i] == steps[i]->slot->revision) i++;
+        if (i == count) break;
+    }
+    const bool hit = index < nplan;
+    if (!hit) index = nplan-1;
+    q4_joint *plan = slot[index];
+    memmove(slot+1,slot,index*sizeof *slot);
+    slot[0] = plan;
+    if (hit) return true;
+    if (!plan) {
+        slot[0] = plan = calloc(1, sizeof *plan);
+        if (!plan) return false;
+    }
+    int size = 0;
+    for (int i = 0; i < count; ++i) {
+        q4_slot *g = steps[i]->slot;
+        const int n = ggml_graph_n_nodes(g->gf);
+        size += n;
+        if (steps[i]->session->m != steps[0]->session->m || ggml_backend_sched_get_n_splits(g->sched) != 1 ||
+            ggml_backend_sched_get_tensor_backend(g->sched, g->io.logits) != steps[i]->session->m->gpu) return false;
+    }
+    if (plan->ctx) ggml_free(plan->ctx);
+    *plan = (q4_joint){0};
+    const size_t cap = (size_t)count * Q4_GRAPH_NODES;
+    plan->ctx = ggml_init((struct ggml_init_params){
+        .mem_size = ggml_graph_overhead_custom(cap, false), .no_alloc = true });
+    if (!plan->ctx) return false;
+    struct ggml_cgraph *graph = plan->graph = ggml_new_graph_custom(plan->ctx, cap, false);
+    for (int i = 0; i < count; i++) {
+        q4_slot *g = steps[i]->slot;
+        plan->revision[i] = g->revision;
+        for (int j = 0; j < ggml_graph_n_nodes(g->gf); j++)
+            ggml_build_forward_order(graph, ggml_graph_node(g->gf, j));
+    }
+    if (ggml_graph_n_nodes(graph) != size) return false;
+    int pos[Q4_JOINT_MAX] = {0};
+    struct ggml_tensor **nodes = ggml_graph_nodes(graph);
+    int out = 0;
+    for (int j = 0; j < ggml_graph_n_nodes(steps[0]->slot->gf); j++) {
+        struct ggml_tensor *p = ggml_graph_node(steps[0]->slot->gf, j);
+        if (p->op != GGML_OP_MUL_MAT || !ggml_is_vector(p)) continue;
+        struct ggml_tensor *w = p->src[0];
+        if ((w->type != GGML_TYPE_Q8_0 && w->type != GGML_TYPE_BF16) || w->ne[0] < 512) continue;
+        int target[Q4_JOINT_MAX] = {j};
+        bool common = true;
+        for (int i = 1; i < count; ++i) {
+            struct ggml_cgraph *gf = steps[i]->slot->gf;
+            int k = pos[i], n = ggml_graph_n_nodes(gf);
+            for (; k < n; ++k) {
+                struct ggml_tensor *q = ggml_graph_node(gf, k);
+                if (q->op == GGML_OP_MUL_MAT && q->src[0] == w && ggml_is_vector(q)) break;
+            }
+            if (k == n) { common = false; break; }
+            target[i] = k;
+        }
+        if (!common) continue;
+        for (int i = 0; i < count; i++) {
+            struct ggml_cgraph *gf = steps[i]->slot->gf;
+            int len = target[i]-pos[i];
+            memcpy(nodes+out, ggml_graph_nodes(gf)+pos[i], (size_t)len * sizeof *nodes);
+            out += len;
+            pos[i] = target[i]+1;
+        }
+        for (int i = 0; i < count; i++) nodes[out++] = ggml_graph_node(steps[i]->slot->gf, target[i]);
+    }
+    for (int i = 0; i < count; i++) {
+        struct ggml_cgraph *gf = steps[i]->slot->gf;
+        int len = ggml_graph_n_nodes(gf)-pos[i];
+        memcpy(nodes+out, ggml_graph_nodes(gf)+pos[i], (size_t)len * sizeof *nodes);
+        out += len;
+    }
+    if (out != size) return false;
+    plan->width = count;
+    return true;
+}
+
+/* Il ripiego è lecito solo prima di consegnare il grafo. Dopo la consegna
+ * un errore vale per l'intero gruppo: ripeterlo riscriverebbe lo stato.
+ * Un evento dopo l'ultima testa protegge i risultati di tutte le storie. */
+bool q4_joint_run(q4_joint_cache *cache, q4_step **steps, int count, enum ggml_status *status) {
+    if (!cache || !steps || !status || count < 2 || count > Q4_JOINT_MAX) return false;
+    for (int i = 0; i < count; ++i) {
+        if (!steps[i]) return false;
+        for (int j = 0; j < i; ++j)
+            if (steps[j]->session == steps[i]->session) return false;
+    }
+    q4_session *first = steps[0]->session;
+    enum ggml_status (*compute)(ggml_backend_t, struct ggml_cgraph *) = NULL;
+#ifdef __APPLE__
+    compute = dlsym(RTLD_DEFAULT, "ggml_backend_metal_graph_compute_joint");
+#endif
+    if (!compute || !joint_plan(cache, steps, count)) return false;
+    *status = compute(first->m->gpu, cache->plan[0]->graph);
+    for (int i = 0; i < count; ++i) {
+        q4_session *s = steps[i]->session;
+        s->ahead.busy = true;
+        s->ahead.queued++;
+    }
+    if (*status == GGML_STATUS_SUCCESS) {
+        ggml_backend_event_record(first->ahead.ev, first->m->gpu);
+        for (int i = 0; i < count && *status == GGML_STATUS_SUCCESS; ++i) {
+            q4_slot *g = &steps[i]->session->ahead.first;
+            *status = ggml_backend_sched_graph_compute_async(g->sched, g->gf);
+        }
+        ggml_backend_event_synchronize(first->ahead.ev);
+    }
+    return true;
+}
+
 /* The layer 0 that ran ahead is not for the evaluation that follows: its states go back.
  * Queued behind it, so nothing waits. */
 static void ahead_drop(q4_session *s) {
@@ -4139,30 +4851,79 @@ static void ahead_drop(q4_session *s) {
     s->ahead.busy = true;
 }
 
+/* Ogni riga contiene un prefisso visibile e una coda mascherata. Quando
+ * un grafo di decodifica o di verifica delle bozze viene riusato, per
+ * ciascuna riga cambia solo l’intervallo fra la vecchia e la nuova
+ * frontiera. La prima visita carica tutta la maschera in una volta. */
+static void fill_attention_mask(q4_slot *g, uint16_t *staging, uint32_t p0, uint32_t kpool) {
+    const bool sparse = g->shape.sparse;
+    struct ggml_tensor *mask = sparse ? g->io.pool_mask : g->io.mask;
+    const int width = (int) mask->ne[0];
+    const int rows = g->shape.T;
+    const bool track = rows <= 1 + Q4_COPY_MAX;
+    const bool reuse = track && g->mask_visible[0] >= 0;
+    for (int i = 0; i < rows; i++) {
+        const uint64_t cells = (uint64_t) p0 + (uint32_t) i + 1;
+        const uint64_t prefix = sparse ? cells / kpool : cells;
+        const int visible = prefix < (uint64_t) width ? (int) prefix : width;
+        int first = 0, end = width;
+        if (reuse) {
+            const int old = g->mask_visible[i];
+            first = visible < old ? visible : old;
+            end = visible > old ? visible : old;
+        }
+        uint16_t *row = staging + (size_t) i * width;
+        memset(row + first, 0, (size_t) (visible - first) * sizeof *row);
+        for (int c = visible; c < end; c++) row[c] = Q4_F16_NEG_INF;
+        if (reuse && first < end) {
+            const size_t offset = ((size_t) i * width + first) * sizeof *row;
+            ggml_backend_tensor_set(mask, row + first, offset, (size_t) (end - first) * sizeof *row);
+        }
+        if (track) g->mask_visible[i] = visible;
+    }
+    if (!reuse) set_input(mask, staging, (size_t) width * rows * sizeof *staging);
+}
+
 /* p0 is the first cell of the batch; image_rows, when not NULL, are the
  * batch's input embeddings (an image), used as they are in place of the
  * token embeddings.
  *
- * Writes every input the graph of sh has, from s->tokens and s->cell_pos,
+ * Writes the per-pass inputs from s->tokens and s->cell_pos,
  * which already hold the batch's cells. The staging buffers (s->mask,
  * s->i32, s->pos_buf...) serve one input after another: set_input has
  * copied the last one before the next is filled. */
-static void fill_inputs(q4_session *s, const q4_graph_io *io, const q4_shape *sh, uint32_t p0, const float *image_rows) {
+static void fill_inputs(q4_session *s, q4_slot *g, uint32_t p0, const float *image_rows, int gather) {
+    const q4_graph_io *io = &g->io;
+    const q4_shape *sh = &g->shape;
     const q4_model *m = s->m;
     const q4_hparams *hp = &m->hp;
     const int T = sh->T;
 
     /* embeddings and n-gram rows, gathered from the mapped files */
     if (io->embd) {   /* not when layer 0 has already run for this token */
-        if (image_rows) memcpy(s->embd, image_rows, (size_t) T * hp->n_embd * sizeof(float));
-        else for (int i = 0; i < T; i++) q4_embed_token(m, s->tokens.data[p0 + i], s->embd + (size_t) i * hp->n_embd);
-        set_input(io->embd, s->embd, (size_t) T * hp->n_embd * sizeof(float));
+        const float *rows = image_rows;
+        if (!rows) {
+            /* La prima riga rimane valida fra due passaggi sullo stesso token,
+             * anche quando la bozza MTP viene scartata. Le immagini usano un altro buffer. */
+            const int32_t first = s->tokens.data[p0];
+            const int begin = first == s->embd_first_token ? 1 : 0;
+            for (int i = begin; i < T; i++) {
+                q4_embed_token(m, s->tokens.data[p0 + i], s->embd + (size_t) i * hp->n_embd);
+            }
+            s->embd_first_token = first;
+            rows = s->embd;
+        }
+        set_input(io->embd, rows, (size_t) T * hp->n_embd * sizeof *rows);
     }
     if (io->ple) {
         const uint32_t H = hp->ple_n_heads;
-        for (int i = 0; i < T; i++) ple_rows_at(s, p0 + (uint32_t) i, s->ple_rows + (size_t) i * H);
-        q4_embed_ple_rows(m, s->ple_rows, (int) (T * H), s->ple);
-        set_input(io->ple, s->ple, (size_t) T * H * hp->ple_head_dim * sizeof(float));
+        const int cols = (int) io->ple->ne[1];
+        const size_t width = (size_t) H * hp->ple_head_dim;
+        for (int i = 0; i < gather; i++) ple_rows_at(s, p0 + (uint32_t) i, s->ple_rows + (size_t) i * H);
+        q4_embed_ple_rows(m, s->ple_rows, (int) (gather * H), s->ple);
+        const float *last = s->ple + (size_t) (gather - 1) * width;
+        for (int i = gather; i < cols; i++) memcpy(s->ple + (size_t) i * width, last, width * sizeof *last);
+        set_input(io->ple, s->ple, (size_t) cols * width * sizeof *last);
     }
 
     /* M-RoPE planes t, y, x, and an unused fourth (its section is empty) */
@@ -4177,16 +4938,7 @@ static void fill_inputs(q4_session *s, const q4_graph_io *io, const q4_shape *sh
     set_input(io->pos, s->pos_buf, (size_t) 4 * T * sizeof(int32_t));
     set_input(io->kv_idx, s->kv_idx, (size_t) T * sizeof(int64_t));
 
-    /* dense causal mask, built once and shared by all attention layers */
-    if (io->mask) {
-        const int n_kv = sh->n_kv;
-        for (int i = 0; i < T; i++) {
-            uint16_t *row = s->mask + (size_t) i * n_kv;
-            const int p = (int) (p0 + (uint32_t) i);
-            for (int c = 0; c < n_kv; c++) row[c] = c <= p ? Q4_F16_ZERO : Q4_F16_NEG_INF;
-        }
-        set_input(io->mask, s->mask, (size_t) n_kv * T * sizeof(uint16_t));
-    }
+    fill_attention_mask(g, s->mask, p0, hp->kpool);
 
     /* pools touched by this batch are re-pooled; padding writes the spare row */
     {
@@ -4209,25 +4961,9 @@ static void fill_inputs(q4_session *s, const q4_graph_io *io, const q4_shape *sh
         set_input(io->new_pos, s->pos_buf, (size_t) 4 * sh->n_new * sizeof(int32_t));
     }
 
-    if (sh->sparse) {
+    if (io->tail) {
         const uint32_t kp = hp->kpool;
-        const int n_pool = sh->n_pool, n_kv = sh->n_kv;
-        /* pool b is visible to position p once complete: kp*b + kp - 1 <= p */
-        for (int i = 0; i < T; i++) {
-            uint16_t *row = s->mask + (size_t) i * n_pool;
-            const uint32_t p = p0 + (uint32_t) i;
-            for (int b = 0; b < n_pool; b++) row[b] = (uint32_t) b * kp + kp - 1 <= p ? Q4_F16_ZERO : Q4_F16_NEG_INF;
-        }
-        set_input(io->pool_mask, s->mask, (size_t) n_pool * T * sizeof(uint16_t));
-
-        for (int b = 0; b < n_pool; b++) {   /* cells past n_kv belong to masked pools: empty slots */
-            for (uint32_t i = 0; i < kp; i++) {
-                const uint32_t cell = (uint32_t) b * kp + i;
-                s->i32[(size_t) b * kp + i] = (int32_t) (cell < (uint32_t) n_kv ? cell : (uint32_t) n_kv);
-            }
-        }
-        set_input(io->pool_blocks, s->i32, (size_t) kp * n_pool * sizeof(int32_t));
-
+        const int n_kv = sh->n_kv;
         /* the cells of the unfinished pool, n_kv marks an empty slot */
         for (int i = 0; i < T; i++) {
             const uint32_t p = p0 + (uint32_t) i;
@@ -4238,18 +4974,6 @@ static void fill_inputs(q4_session *s, const q4_graph_io *io, const q4_shape *sh
             }
         }
         set_input(io->tail, s->i32, (size_t) (kp - 1) * T * sizeof(int32_t));
-
-        const float w = 1.0f / sqrtf((float) hp->idx_dim);
-        for (size_t i = 0; i < (size_t) hp->idx_heads * T; i++) s->f32[i] = w;
-        set_input(io->idx_w, s->f32, (size_t) hp->idx_heads * T * sizeof(float));
-
-        memset(s->mask, 0, (size_t) n_kv * sizeof(uint16_t));
-        set_input(io->keep, s->mask, (size_t) n_kv * sizeof(uint16_t));
-    }
-
-    if (io->out_ids) {
-        for (int i = 0; i < sh->n_out; i++) s->i32[i] = T - sh->n_out + i;
-        set_input(io->out_ids, s->i32, (size_t) sh->n_out * sizeof(int32_t));
     }
 }
 
@@ -4276,6 +5000,10 @@ static int shape_cells(const q4_session *s, uint32_t p0, int T, q4_shape *sh) {
      * leave the chain of seven small kernels out of every attention layer. That is a
      * second graph, kept beside the first since the two alternate. */
     const bool completes = (p_last + 1) % hp->kpool == 0;
+    /* Nel grafo riservato alla fine di un blocco la coda inizierebbe
+     * dopo il token corrente. Un input assente equivale ai soli indici
+     * fuori intervallo; il grafo condiviso di pooling anticipato li conserva. */
+    sh->empty_tail = sh->sparse && T == 1 && s->pool_lazy && completes;
     /* (T + kpool - 2) / kpool + 1: the most pools that T consecutive
      * cells can touch, when the first is the last cell of its pool;
      * fill_inputs pads the slots left over */
@@ -4411,8 +5139,6 @@ static void held_back(q4_session *s) {
     s->ahead.busy = true;
 }
 
-static void fill_inputs(q4_session *s, const q4_graph_io *io, const q4_shape *sh, uint32_t p0, const float *image_rows);
-
 /* The MTP block's guess of the token that will follow tok, which is about
  * to be evaluated at the next cell, and the probability the block gives it
  * (prob). The block's graph reads that cell as a pass does, so the cell is
@@ -4435,7 +5161,7 @@ static bool mtp_draft(q4_session *s, int32_t tok, int32_t *draft, float *prob) {
     for (uint32_t i = p >= 31 ? p - 31 : 0; i <= p; i++) beyond += s->tokens.data[i] >= Q4_DRAFT_VOCAB;
     sh.vocab = beyond >= 2 || s->m->hp.n_vocab <= Q4_DRAFT_VOCAB ? 0 : Q4_DRAFT_VOCAB;
     ensure_graph(s, g, &sh, true);
-    fill_inputs(s, &g->io, &sh, p, NULL);
+    fill_inputs(s, g, p, NULL, 0);
     const enum ggml_status st = ggml_backend_sched_graph_compute(g->sched, g->gf);
     s->ahead.busy = false;
     s->ahead.queued = 0;
@@ -4449,15 +5175,113 @@ static bool mtp_draft(q4_session *s, int32_t tok, int32_t *draft, float *prob) {
     return true;
 }
 
+/* Il campionatore vuole solo i k logit maggiori, mai le probabilità
+ * normalizzate sull'intero lessico. A lista piena basta un confronto con
+ * l'ultimo per scartare quasi tutti i valori. Gli id arrivano in ordine
+ * crescente, quindi una parità non sposta mai un candidato precedente. */
+bool q4_candidates_top(q4_candidates *out, const float *logits, int n, int k) {
+    if (!out) return false;
+    out->n = 0;
+    if (!logits || n < 1 || k < 1) return false;
+    if (k > Q4_TOPK_MAX) k = Q4_TOPK_MAX;
+    float cut = -INFINITY;
+    int count = 0;
+    for (int i = 0; i < n; ++i) {
+        const float x = logits[i];
+        if (!(x > cut) || !q4_float_is_finite(x)) continue;
+        if (count < k) ++count;
+        int j = count - 1;
+        while (j > 0 && x > out->logit[j - 1]) {
+            out->logit[j] = out->logit[j - 1];
+            out->id[j] = out->id[j - 1];
+            --j;
+        }
+        out->logit[j] = x;
+        out->id[j] = i;
+        if (count == k) cut = out->logit[k - 1];
+    }
+    out->n = count;
+    return count > 0;
+}
+
+#ifdef Q4_MISTRAL5
+/* L'agente può liberare l'immagine appena valutata. Il backend deve
+ * poter ricostruire il prefisso anche dopo un successivo turno di testo. */
+static bool mistral_frame(q4_session *s, const q4_image *img, int count) {
+    if (!img->layout || count <= 0) return false;
+    ds4_vision_span *f = realloc(s->frames, (s->n_frames+1) * sizeof *f);
+    if (!f) return false;
+    s->frames = f;
+    size_t bytes = (size_t)count * img->n_embd * sizeof(float);
+    float *copy = malloc(bytes);
+    if (!copy) return false;
+    memcpy(copy, img->embd, bytes);
+    ds4_vision_span *span = &f[s->n_frames++];
+    *span = (ds4_vision_span){.token_start = s->pos, .embedding = {
+        .data = copy, .token_count = (uint32_t)count,
+        .grid_width = (uint32_t)img->nx - (img->layout[count-1] == q4_vocab_find(s->m->vocab, "[IMG_END]")),
+        .grid_height = img->ny, .width = img->width, .height = img->height,
+        .content_width = img->res_w, .content_height = img->res_h }};
+    memcpy(span->embedding.fingerprint, img->fingerprint, sizeof img->fingerprint);
+    return true;
+}
+
+/* Il prefill sincronizza il prefisso in blocco. In decodifica si aggiunge
+ * un solo token senza riscansionare la conversazione. Per la perplessità
+ * ogni logit richiesto deve riferirsi al proprio prefisso causale. */
+static bool mistral_eval(q4_session *s, const int32_t *ids, int n, int tail, int k,
+                         q4_candidates *cand, float *logits) {
+    char err[256] = {0};
+    const int nv = (int)s->m->hp.n_vocab;
+    if (n && (!ids || tail < 1 || tail > n)) return false;
+    /* La copia della riga precedente resta in memoria durante l'argmax
+     * sulla GPU. Non va esposta come se fosse quella corrente. */
+    if (!n && s->nano_id_only) return false;
+    if (n && s->copy.on) q4_copy_end(&s->copy.c);
+    if (!n && (!s->pos || (logits && ds4_session_copy_logits(s->nano, logits, nv) != nv))) return false;
+    for (int r = 0; n && r < tail; ++r) {
+        const int count = r ? 1 : n - tail + 1;
+        for (int j = 0; j < count; ++j) q4_tokens_push(&s->tokens, ids[j]);
+        const ds4_tokens prefix = { .v = s->tokens.data, .len = s->tokens.n, .cap = s->tokens.cap };
+        int rc = count == 1 && s->pos && (!s->n_frames || s->frames[s->n_frames-1].token_start < s->pos)
+               ? ds4_session_eval(s->nano, ids[0], err, sizeof err)
+               : ds4_session_sync_multimodal(s->nano, &prefix, s->frames, s->n_frames, err, sizeof err);
+        if (rc || ds4_session_pos(s->nano) != prefix.len ||
+            (logits && ds4_session_copy_logits(s->nano, logits + (size_t)r * nv, nv) != nv)) {
+            q4_log("q4: Mistral evaluation failed: %s", err);
+            q4_session_reset(s);
+            return false;
+        }
+        s->pos += count;
+        s->nano_id_only = false;
+        ids += count;
+    }
+    if (cand && k > 0) {
+        /* Con --dump-steps la copia esiste già. Il percorso normale
+         * richiede una sola allocazione per sessione, mai per token. */
+        const float *row = logits;
+        if (!row) {
+            if (!s->nano_logits) s->nano_logits = malloc((size_t)nv * (1 + s->c.drafts) * sizeof(float));
+            if (!s->nano_logits || ds4_session_copy_logits(s->nano, s->nano_logits, nv) != nv) return false;
+            row = s->nano_logits;
+        } else if (tail > 1) {
+            row += (size_t)(tail - 1) * nv;
+        }
+        return q4_candidates_top(cand, row, nv, k);
+    }
+    return true;
+}
+#endif
+
 /* Evaluates n tokens, or (tokens NULL) the n = nx * ny embeddings of img.
  * n_tail: logit rows wanted from the last chunk (its last n_tail tokens). */
 static bool eval_impl(q4_session *s, const int32_t *tokens, const q4_image *img, int n, int n_tail, int cand_k,
-                      q4_candidates *cand, float *logits_out) {
+                      q4_candidates *cand, float *logits_out, float *hidden) {
     const q4_hparams *hp = &s->m->hp;
     /* the checks, before any state changes: room in the context, token ids,
      * the image's width, the logit rows */
     if (n <= 0) return true;
-    if (s->pos + (uint32_t) n > s->c.n_ctx) {
+    if ((uint32_t)n > s->c.n_ctx - s->pos) {
         q4_log("q4: context full (%u + %d > %u)", s->pos, n, s->c.n_ctx);
         return false;
     }
@@ -4472,6 +5296,14 @@ static bool eval_impl(q4_session *s, const int32_t *tokens, const q4_image *img,
     /* the logit rows come from the last chunk, (n - 1) % n_batch + 1 tokens */
     const int t_last = (n - 1) % (int) s->p.n_batch + 1;
     if (n_tail > t_last) { q4_log("q4: %d logit rows asked from a chunk of %d", n_tail, t_last); return false; }
+#ifdef Q4_MISTRAL5
+    if (s->nano) {
+        if (hidden || (img && !mistral_frame(s, img, n))) return false;
+        return mistral_eval(s, img ? img->layout : tokens, n, n_tail, cand_k, cand, logits_out);
+    }
+#endif
+    /* Anche un calcolo che fallisce può aver già scritto parte dello stato. */
+    s->cache_dirty = true;
     /* drafts from the last pass: this evaluation is the next of them, whose pass has run, or
      * the ones left are taken back */
     if (s->held.n > 0) {
@@ -4574,7 +5406,11 @@ static bool eval_impl(q4_session *s, const int32_t *tokens, const q4_image *img,
         sh.mtp = s->mtp.on;
         sh.mid = drafts;
         sh.want_logits = last && logits_out != NULL;
+        sh.features = last && hidden != NULL;
+        sh.adapt = sh.n_out ? s->adapt : Q4_ADAPTER_OFF;
         sh.rest = rest;
+        const int gather = hp->ple_layer >= 0 ? ple_gather_count(s, p0, T) : 0;
+        sh.ple_cols = ple_projection_cols(s->ple_tile, T, gather);
         /* run layer 0 ahead for the most likely candidate when the step gives candidates
          * for one row and a token can follow it */
         pick = s->ahead.on && sh.cand_k > 0 && sh.n_out == 1 && p_last + 1 < s->c.n_ctx;
@@ -4592,7 +5428,7 @@ static bool eval_impl(q4_session *s, const int32_t *tokens, const q4_image *img,
         double t1 = q4_now_ms();
         trace_tokens = T;
         trace_dump_dir = getenv("Q4_TRACE_DIR");
-        fill_inputs(s, &g->io, &sh, p0, img ? img->embd + (size_t) done * hp->n_embd : NULL);
+        fill_inputs(s, g, p0, img ? img->embd + (size_t) done * hp->n_embd : NULL, gather);
         const double t2 = q4_now_ms();
         enum ggml_status st;
         if (pick && T == 1) {
@@ -4600,13 +5436,17 @@ static bool eval_impl(q4_session *s, const int32_t *tokens, const q4_image *img,
              * while the GPU goes on. Every so often it waits for all of it instead, so
              * that the backend releases the command buffers it has kept */
             if (s->ahead.queued >= 64) settle(s);
-            st = ggml_backend_sched_graph_compute_async(g->sched, g->gf);
-            s->ahead.busy = true;
-            s->ahead.queued++;
-            if (st == GGML_STATUS_SUCCESS) {
-                ggml_backend_event_record(s->ahead.ev, s->m->gpu);
-                st = ggml_backend_sched_graph_compute_async(s->ahead.first.sched, s->ahead.first.gf);
-                ggml_backend_event_synchronize(s->ahead.ev);
+            q4_step request = {s,g};
+            if (!s->join || !s->join(s->wait_user, &request, &st)) {
+                st = ggml_backend_sched_graph_compute_async(g->sched, g->gf);
+                s->ahead.busy = true;
+                s->ahead.queued++;
+                if (st == GGML_STATUS_SUCCESS) {
+                    ggml_backend_event_record(s->ahead.ev, s->m->gpu);
+                    st = ggml_backend_sched_graph_compute_async(s->ahead.first.sched, s->ahead.first.gf);
+                    if (s->wait) s->wait(s->wait_user, s->ahead.ev);
+                    else ggml_backend_event_synchronize(s->ahead.ev);
+                }
             }
         } else if (pick) {
             /* the end of a prompt: it can take long (the first one reads the weights from
@@ -4649,6 +5489,11 @@ static bool eval_impl(q4_session *s, const int32_t *tokens, const q4_image *img,
     /* the outputs, from the last chunk's graph */
     const size_t row_bytes = (size_t) hp->n_vocab * sizeof(float);
     if (logits_out) ggml_backend_tensor_get(g->io.logits, logits_out, 0, (drafts ? 1 : (size_t) n_tail) * row_bytes);
+    if (hidden) {
+        if (g->io.hidden->type != GGML_TYPE_F32 || !ggml_is_contiguous(g->io.hidden) ||
+            ggml_nelements(g->io.hidden) != (int64_t)hp->n_embd * n_tail) return false;
+        ggml_backend_tensor_get(g->io.hidden, hidden, 0, (size_t)hp->n_embd * n_tail * sizeof(float));
+    }
     if (cand && cand_k > 0) {
         ggml_backend_tensor_get(g->io.top_idx, cand->id, 0, (size_t) cand_k * sizeof(int32_t));
         ggml_backend_tensor_get(g->io.top_val, cand->logit, 0, (size_t) cand_k * sizeof(float));
@@ -4691,17 +5536,51 @@ static bool eval_impl(q4_session *s, const int32_t *tokens, const q4_image *img,
 
 bool q4_session_eval(q4_session *s, const int32_t *tokens, int n, int cand_k,
                      q4_candidates *cand, float *logits_out) {
-    return eval_impl(s, tokens, NULL, n, 1, cand_k, cand, logits_out);
+#ifdef Q4_MISTRAL5
+    /* Un prompt grezzo può finire con una griglia Pixtral. */
+    if (s->nano && !n && (cand || logits_out))
+        return mistral_eval(s, NULL, 0, 0, cand_k > Q4_TOPK_MAX ? Q4_TOPK_MAX : cand_k, cand, logits_out);
+#endif
+    return eval_impl(s, tokens, NULL, n, 1, cand_k, cand, logits_out, NULL);
 }
 
 bool q4_session_eval_image(q4_session *s, const q4_image *img) {
     if (!img || !img->embd) return false;
-    return eval_impl(s, NULL, img, img->nx * img->ny, 1, 0, NULL, NULL);
+    return eval_impl(s, NULL, img, img->nx * img->ny, 1, 0, NULL, NULL, NULL);
 }
 
 bool q4_session_eval_tail(q4_session *s, const int32_t *tokens, int n, int n_tail, float *logits_out) {
     if (n_tail < 1 || !logits_out) return false;
-    return eval_impl(s, tokens, NULL, n, n_tail, 0, NULL, logits_out);
+    return eval_impl(s, tokens, NULL, n, n_tail, 0, NULL, logits_out, NULL);
+}
+
+/* La supervisione chiede le righe di una sequenza nota, senza bozze. */
+bool q4_session_features(q4_session *s, const int32_t *tokens, int n, int tail, float *logits, float *hidden) {
+    if (tail < 1 || tail > n || !logits || !hidden || s->mtp.on || s->copy.on) return false;
+    return eval_impl(s, tokens, NULL, n, tail, 0, NULL, logits, hidden);
+}
+
+/* La cache del trasformatore non dipende dalla proiezione finale. */
+void q4_session_adapter(q4_session *s, q4_adapter_phase phase) {
+    s->adapt = phase > Q4_ADAPTER_OFF && phase < Q4_ADAPTER_COUNT && s->m->adapters[phase].buf
+             ? phase : Q4_ADAPTER_OFF;
+}
+
+/* Carica una volta i fattori sullo stesso dispositivo dei pesi di base. */
+bool q4_model_adapter(q4_model *m, q4_adapter_phase phase, int rank, const float *a, const float *b) {
+    if (m->mistral || phase <= Q4_ADAPTER_OFF || phase >= Q4_ADAPTER_COUNT || rank <= 0 || !a || !b) return false;
+    q4_output_adapter *adapter = &m->adapters[phase];
+    if (adapter->ctx) return false;
+    struct ggml_init_params params = { .mem_size = 2 * ggml_tensor_overhead(), .no_alloc = true };
+    adapter->ctx = ggml_init(params);
+    if (!adapter->ctx) return false;
+    adapter->a = ggml_new_tensor_2d(adapter->ctx, GGML_TYPE_F32, m->hp.n_embd, rank);
+    adapter->b = ggml_new_tensor_2d(adapter->ctx, GGML_TYPE_F32, rank, m->hp.n_vocab);
+    adapter->buf = ggml_backend_alloc_ctx_tensors(adapter->ctx, m->gpu ? m->gpu : m->cpu);
+    if (!adapter->buf) return false;
+    ggml_backend_tensor_set(adapter->a, a, 0, ggml_nbytes(adapter->a));
+    ggml_backend_tensor_set(adapter->b, b, 0, ggml_nbytes(adapter->b));
+    return true;
 }
 
 /* ---------------------------------------------------------------- snapshots */
@@ -4724,6 +5603,116 @@ static size_t bytes_in_use(const q4_session *s, const struct ggml_tensor *t) {
     return rows * t->nb[1];
 }
 
+/* La marca locale e quella della squadra hanno la stessa rappresentazione.
+ * Il chiamante ha terminato le scritture e rimosso ogni bozza pendente. */
+static bool cache_pack(q4_session *s, q4_cache_image *image) {
+    size_t size = 0;
+    for (struct ggml_tensor *t = ggml_get_first_tensor(s->cache_ctx); t; t = ggml_get_next_tensor(s->cache_ctx,t)) {
+        size_t n = bytes_in_use(s,t);
+        if (n > ggml_nbytes(t) || n > SIZE_MAX-size) return false;
+        size += n;
+    }
+    if (size > image->capacity) {
+        unsigned char *p = realloc(image->data, size);
+        if (!p) return false;
+        image->data = p;
+        image->capacity = size;
+    }
+    size_t offset = 0;
+    for (struct ggml_tensor *t = ggml_get_first_tensor(s->cache_ctx); t; t = ggml_get_next_tensor(s->cache_ctx,t)) {
+        size_t n = bytes_in_use(s,t);
+        if (n) ggml_backend_tensor_get(t, image->data+offset, 0, n);
+        offset += n;
+    }
+    image->pos = s->pos;
+    image->next_pos = s->next_pos;
+    return true;
+}
+
+static void cache_unpack(q4_session *s, const q4_cache_image *image) {
+    s->pos = image->pos;
+    s->next_pos = image->next_pos;
+    size_t offset = 0;
+    for (struct ggml_tensor *t = ggml_get_first_tensor(s->cache_ctx); t; t = ggml_get_next_tensor(s->cache_ctx,t)) {
+        size_t n = bytes_in_use(s,t);
+        if (n) ggml_backend_tensor_set(t, image->data+offset, 0, n);
+        offset += n;
+    }
+    s->cache_dirty = true;
+}
+
+/* Il ramo di addestramento non usa bozze. In questa modalità la sessione
+ * aggiunge solo in coda i token e le posizioni, che restano disponibili
+ * anche dopo un riallocamento. */
+bool q4_session_mark_prompt(q4_session *s) {
+    if (!s || s->nano || s->mtp.on || s->copy.on) return false;
+    s->prompt_mark.pos = 0;
+    ahead_drop(s);
+    settle(s);
+    if (!s->pos || s->pos != (uint32_t)s->tokens.n) return false;
+    return cache_pack(s, &s->prompt_mark);
+}
+
+bool q4_session_rewind_prompt(q4_session *s) {
+    if (!s || s->nano || !s->prompt_mark.pos || s->prompt_mark.pos > s->pos) return false;
+    /* Azzera anche la coda della risposta precedente. Il ripristino di
+     * questa stessa marca è l'unico azzeramento che la conserva. */
+    uint32_t pos = s->prompt_mark.pos;
+    q4_session_reset(s);
+    s->tokens.n = (int)pos;
+    s->prompt_mark.pos = pos;
+    cache_unpack(s, &s->prompt_mark);
+    return true;
+}
+
+void q4_prefix_free(q4_prefix *cache) {
+    if (!cache) return;
+    free(cache->state.data);
+    free(cache->ids);
+    free(cache);
+}
+
+/* Una frontiera solo testuale da posizione zero, senza candidati né
+ * immagini. Confrontiamo tutti gli id prima di scrivere nella sessione.
+ * Anche cambiando soltanto la suddivisione in lotti gli arrotondamenti
+ * potrebbero cambiare. Il chiamante serializza l'accesso alla marca.
+ * La posizione delle celle testuali è deterministica. Ciascun agente
+ * mantiene i propri tensori, il campionatore e l'indice delle copie. */
+bool q4_session_prefill_shared(q4_session *s, const int32_t *ids, int n, q4_prefix **cache, bool *hit) {
+    if (hit) *hit = false;
+    if (!s || !ids || n <= 0 || !cache || s->pos || s->tokens.n || s->nano ||
+        (uint32_t)n > s->c.n_ctx || s->adapt != Q4_ADAPTER_OFF) return false;
+    q4_prefix *p = *cache;
+    if (p && p->model == s->m && p->state.pos == (uint32_t)n &&
+        p->params.n_ctx == s->p.n_ctx && p->params.n_batch == s->p.n_batch &&
+        p->params.mtp == s->p.mtp && p->params.copy == s->p.copy &&
+        p->params.force_dense == s->p.force_dense && p->params.force_qsa == s->p.force_qsa &&
+        p->params.no_ahead == s->p.no_ahead && p->pool_lazy == s->pool_lazy &&
+        !memcmp(p->ids, ids, (size_t)n * sizeof *ids)) {
+        if (s->tokens.cap < n) tokens_grow(&s->tokens, n);
+        memcpy(s->tokens.data, ids, (size_t)n * sizeof *ids);
+        s->tokens.n = n;
+        for (size_t i = 0; i < (size_t)n; ++i)
+            s->cell_pos[3*i] = s->cell_pos[3*i+1] = s->cell_pos[3*i+2] = (int32_t)i;
+        cache_unpack(s, &p->state);
+        if (hit) *hit = true;
+        return true;
+    }
+    if (!q4_session_eval(s, ids, n, 0, NULL, NULL)) return false;
+    if (!p) p = *cache = calloc(1, sizeof *p);
+    if (!p) return true;
+    int32_t *copy = realloc(p->ids, (size_t)n * sizeof *ids);
+    if (!copy) return true;
+    p->ids = copy;
+    p->state.pos = 0;
+    memcpy(p->ids, ids, (size_t)n * sizeof *ids);
+    p->model = s->m;
+    p->params = s->p;
+    p->pool_lazy = s->pool_lazy;
+    if (!cache_pack(s, &p->state)) p->state.pos = 0;
+    return true;
+}
+
 /* A layer 0 run ahead is put back first and the GPU drained, so the states
  * saved are those of the cells in use. key is the caller's: a load accepts
  * the file only with the same key and n_ctx. On a write error the file is
@@ -4731,6 +5720,7 @@ static size_t bytes_in_use(const q4_session *s, const struct ggml_tensor *t) {
  * the order of cache_ctx, as q4_session_new creates them, and read back in
  * that order: a change there changes the format (and its version). */
 bool q4_session_save(q4_session *s, const char *path, uint64_t key) {
+    if (s->nano) return false;
     ahead_drop(s);
     held_back(s);
     settle(s);
@@ -4759,20 +5749,21 @@ bool q4_session_save(q4_session *s, const char *path, uint64_t key) {
  * fit, is a quiet miss: false, the session untouched. A file that matches
  * but is short or damaged is reported, and the session is left empty. */
 bool q4_session_load(q4_session *s, const char *path, uint64_t key) {
+    if (s->nano) return false;
     FILE *f = fopen(path, "rb");
     if (!f) return false;
     /* the header */
     uint64_t hdr[6];
     bool ok = fread(hdr, sizeof hdr, 1, f) == 1 && hdr[0] == Q4_SNAP_MAGIC && hdr[1] == Q4_SNAP_VERSION(s) && hdr[2] == key &&
-              hdr[3] == s->c.n_ctx && hdr[4] <= s->c.n_ctx && hdr[5] <= hdr[4];
+              hdr[3] == s->c.n_ctx && hdr[4] <= s->c.n_ctx && hdr[4] <= INT_MAX && hdr[5] <= hdr[4];
     if (!ok) { fclose(f); return false; }
     /* the cells: tokens and positions */
     q4_session_reset(s);
     const uint32_t pos = (uint32_t) hdr[4];
-    for (uint32_t i = 0; ok && i < pos; i++) {
-        int32_t t;
-        ok = fread(&t, sizeof t, 1, f) == 1;
-        if (ok) q4_tokens_push(&s->tokens, t);
+    if (pos) {
+        if ((int) pos > s->tokens.cap) tokens_grow(&s->tokens, (int) pos);
+        ok = fread(s->tokens.data, sizeof *s->tokens.data, pos, f) == pos;
+        if (ok) s->tokens.n = (int) pos;
     }
     ok = ok && (pos == 0 || fread(s->cell_pos, 3 * sizeof(int32_t), pos, f) == pos);
     s->pos = pos;
@@ -4786,7 +5777,10 @@ bool q4_session_load(q4_session *s, const char *path, uint64_t key) {
         if (!ok) break;
         if (bytes > cap) { free(buf); cap = bytes; buf = malloc(cap); if (!buf) { ok = false; break; } }
         ok = bytes == 0 || fread(buf, 1, bytes, f) == bytes;
-        if (ok && bytes) ggml_backend_tensor_set(t, buf, 0, bytes);
+        if (ok && bytes) {
+            s->cache_dirty = true;
+            ggml_backend_tensor_set(t, buf, 0, bytes);
+        }
     }
     free(buf);
     fclose(f);
@@ -4795,20 +5789,21 @@ bool q4_session_load(q4_session *s, const char *path, uint64_t key) {
 }
 
 /* ============================================================================
- * The sampler: sampling over the GPU top-k candidates
+ * Campionamento sui migliori k candidati
  * ============================================================================
  *
- * The graph returns only the K best logits (K <= 64), so the host never
- * touches the 248320-entry vocabulary (ds4 research m459: fast sampler).
- * Order as in llama.cpp's default chain: penalties, top-k, top-p, min-p,
- * temperature, draw. Ties break on the lower token id so runs are
- * reproducible for a given seed. */
+ * Qwen sceglie i candidati nel grafo sulla GPU (ds4 m459), Mistral sulla
+ * riga dei logit copiata dalla sessione. In entrambi i casi si applicano
+ * penalità, top-k, top-p, min-p, temperatura ed estrazione in quest'ordine.
+ * A parità di punteggio precede l'id minore per riprodurre le estrazioni
+ * a parità di seme. */
 
 /* top_k outside 1..Q4_TOPK_MAX means Q4_TOPK_MAX. The presence bitmap is
  * allocated only with a nonzero penalty; dies when memory runs out. */
 void q4_sampler_init(q4_sampler *s, const q4_sampler_params *p, int32_t n_vocab) {
     memset(s, 0, sizeof *s);
     s->p = *p;
+    s->nano_rng = p->seed;
     if (s->p.top_k <= 0 || s->p.top_k > Q4_TOPK_MAX) s->p.top_k = Q4_TOPK_MAX;
     s->n_vocab = n_vocab;
     q4_rng_seed(&s->rng, p->seed);
@@ -4838,6 +5833,148 @@ int q4_sampler_cand_k(const q4_sampler *s) {
     if (s->seen) return Q4_TOPK_MAX;
     if (s->p.temp <= 0.0f) return 1;
     return s->p.top_k;
+}
+
+/* La prima estrazione e la verifica devono usare lo stesso campionatore.
+ * DS4 avanza il suo generatore per la proposta solo se viene confermata.
+ * L'eventuale ripristino dello stato ricorrente è interno a DS4. Qui si
+ * registrano soltanto gli id che appartengono al prefisso confermato. */
+int q4_mistral_step(q4_session *s, q4_sampler *sampler, int remaining, bool stop, int32_t ids[2]) {
+#ifdef Q4_MISTRAL5
+    if (!s || !sampler || !ids || !q4_session_mistral_mtp(s) || !s->pos ||
+        sampler->p.presence_penalty != 0 || sampler->n_vocab != (int)s->m->hp.n_vocab) return -1;
+    if (remaining <= 0 || s->pos >= s->c.n_ctx) return 0;
+    const q4_sampler_params *p = &sampler->p;
+    const q4_hparams *hp = &s->m->hp;
+    if (s->nano_id_only && p->temp > 0) return -1;
+    uint64_t rng = sampler->nano_rng;
+    const int first = ds4_session_sample(s->nano, p->temp, p->top_k, p->top_p, p->min_p, &rng);
+    if (first < 0 || (uint32_t)first >= hp->n_vocab) return -1;
+
+    /* Anche il primo token di fine turno va registrato, senza generarne
+     * un altro dopo di lui. L'ultimo posto utile richiede la stessa cura. */
+    const bool terminal = stop && (first == hp->tok_eos || first == hp->tok_pad);
+    const int cap = !terminal && remaining >= 2 && s->c.n_ctx - s->pos >= 2 ? 2 : 1;
+    char err[256] = {0};
+    int accepted[2];
+    const int n = ds4_session_eval_speculative(s->nano, first, cap, hp->tok_eos,
+        p->temp, p->top_k, p->top_p, p->min_p, &rng, accepted, cap, err, sizeof err);
+    if (n < 1 || n > cap || accepted[0] != first ||
+        (n == 2 && (uint32_t)accepted[1] >= hp->n_vocab) ||
+        ds4_session_pos(s->nano) != (int)s->pos + n) {
+        q4_log("q4: Mistral MTP verification failed: %s", *err ? err : "invalid checkpoint");
+        q4_session_reset(s);
+        return -1;
+    }
+    sampler->nano_rng = rng;
+    s->nano_id_only = cap == 2 && p->temp <= 0 && ds4_session_can_eval_argmax(s->nano);
+    for (int i = 0; i < n; ++i) {
+        ids[i] = accepted[i];
+        q4_tokens_push(&s->tokens, ids[i]);
+    }
+    s->pos += (uint32_t)n;
+    if (cap == 2) {
+        s->mtp.drafted++;
+        if (n == 2) s->mtp.accepted++;
+    }
+    return n;
+#else
+    (void)s; (void)sampler; (void)remaining; (void)stop; (void)ids;
+    return -1;
+#endif
+}
+
+/* Nella generazione greedy senza penalità basta l'id. Il percorso che
+ * richiede i logit espliciti rimane separato dall'argmax di DS4. */
+bool q4_mistral_direct(const q4_session *s, const q4_sampler *sampler) {
+    return s && s->nano && sampler && (s->mtp.on || s->copy.on ||
+           (sampler->p.temp <= 0 && !sampler->seen));
+}
+
+#ifdef Q4_MISTRAL5
+/* Una proposta consuma un'estrazione solo se coincide con il token di
+ * q4. Su un rifiuto la stessa estrazione sceglierà il primo id del
+ * gruppo seguente. La mappa delle presenze cambia solo all'accettazione. */
+static bool nano_copy_check(void *user, const float *row, int32_t id) {
+    q4_sampler *sampler = user;
+    q4_candidates c;
+    if (!q4_candidates_top(&c, row, sampler->n_vocab, q4_sampler_cand_k(sampler))) return false;
+    q4_sampler trial = *sampler;
+    if (q4_sampler_pick(&trial, &c) != id) return false;
+    sampler->rng = trial.rng;
+    q4_sampler_accept(sampler, id);
+    return true;
+}
+#endif
+
+/* Cerca la continuazione nel contesto solo dopo aver scelto il primo
+ * token. Il limite di generazione e lo spazio nella sessione vincolano
+ * il gruppo prima della verifica, inclusa l'eventuale fine del turno. */
+int q4_mistral_decode(q4_session *s, q4_sampler *sampler, int remaining, bool stop,
+                      int32_t ids[1 + Q4_COPY_MAX], float *dump) {
+#ifdef Q4_MISTRAL5
+    if (!q4_mistral_direct(s, sampler) || !ids || !s->pos ||
+        sampler->n_vocab != (int)s->m->hp.n_vocab || (dump && !s->copy.on)) return -1;
+    if (s->mtp.on) return q4_mistral_step(s, sampler, remaining, stop, ids);
+    if (remaining <= 0 || s->pos >= s->c.n_ctx) return 0;
+    const q4_hparams *hp = &s->m->hp;
+    const bool greedy = sampler->p.temp <= 0 && !sampler->seen && !dump;
+    if (greedy) {
+        ids[0] = ds4_session_argmax(s->nano);
+    } else {
+        q4_candidates c;
+        if (!mistral_eval(s, NULL, 0, 0, q4_sampler_cand_k(sampler), &c, NULL)) return -1;
+        ids[0] = q4_sampler_pick(sampler, &c);
+    }
+    if ((uint32_t)ids[0] >= hp->n_vocab) return -1;
+
+    int drafts = 0;
+    if (s->copy.on) {
+        int k = (int)(s->c.n_ctx - s->pos) - 1;
+        if (k >= remaining) k = remaining - 1;
+        if (k > s->c.drafts) k = s->c.drafts;
+        if (stop && (ids[0] == hp->tok_eos || ids[0] == hp->tok_pad)) k = 0;
+        q4_tokens_push(&s->tokens, ids[0]);
+        drafts = q4_copy_next(&s->copy.c, s->tokens.data, s->tokens.n, k, ids + 1);
+        s->tokens.n--;
+        for (int j = 1; stop && j <= drafts; ++j) {
+            if (ids[j] == hp->tok_eos || ids[j] == hp->tok_pad) drafts = j;
+        }
+    }
+    char err[256] = {0};
+    int n = 1;
+    q4_sampler_accept(sampler, ids[0]);
+    if (drafts) {
+        int32_t top[1 + Q4_COPY_MAX];
+        float *rows = dump ? dump : s->nano_logits;
+        n = q4_ds4_copy_verify(s->nano, ids, drafts + 1, greedy ? top : NULL,
+                               greedy ? NULL : rows, nano_copy_check, sampler);
+    } else if (greedy) {
+        if (ds4_session_eval_argmax(s->nano, ids[0], err, sizeof err) < 0) n = -1;
+    } else if (ds4_session_eval(s->nano, ids[0], err, sizeof err) ||
+               (dump && ds4_session_copy_logits(s->nano, dump, sampler->n_vocab) != sampler->n_vocab)) {
+        n = -1;
+    }
+    if (n < 1 || n > drafts + 1 || ds4_session_pos(s->nano) != (int)s->pos + n) {
+        q4_log("q4: Mistral decode failed: %s", *err ? err : "invalid verification or checkpoint");
+        q4_session_reset(s);
+        return -1;
+    }
+    if (drafts) {
+        s->copy.passes++;
+        s->copy.drafted += (uint64_t)drafts;
+        s->copy.accepted += (uint64_t)(n - 1);
+        for (int i = 1; i < n; ++i) q4_copy_taken(&s->copy.c, ids[i]);
+        if (n <= drafts) q4_copy_back(&s->copy.c);
+    }
+    s->nano_id_only = greedy && ds4_session_can_eval_argmax(s->nano);
+    for (int i = 0; i < n; ++i) q4_tokens_push(&s->tokens, ids[i]);
+    s->pos += (uint32_t)n;
+    return n;
+#else
+    (void)s; (void)sampler; (void)remaining; (void)stop; (void)ids; (void)dump;
+    return -1;
+#endif
 }
 
 /* descending by logit, then ascending by id (insertion sort: K <= 64) */
@@ -4882,9 +6019,10 @@ int32_t q4_sampler_pick(q4_sampler *s, const q4_candidates *c) {
 
     /* top-p over the untempered distribution */
     float p[Q4_TOPK_MAX];
-    double sum = 0.0;
-    for (int i = 0; i < n; i++) { p[i] = expf(l[i] - l[0]); sum += p[i]; }
-    if (s->p.top_p < 1.0f) {
+    const bool top_p = s->p.top_p < 1.0f;
+    if (top_p) {
+        double sum = 0.0;
+        for (int i = 0; i < n; i++) { p[i] = expf(l[i] - l[0]); sum += p[i]; }
         double acc = 0.0;
         for (int i = 0; i < n; i++) {
             acc += p[i] / sum;
@@ -4900,8 +6038,12 @@ int32_t q4_sampler_pick(q4_sampler *s, const q4_candidates *c) {
     }
 
     /* temperature, then draw */
-    sum = 0.0;
-    for (int i = 0; i < n; i++) { p[i] = expf((l[i] - l[0]) / s->p.temp); sum += p[i]; }
+    const bool reuse = top_p && s->p.temp == 1.0f;
+    double sum = 0.0;
+    for (int i = 0; i < n; i++) {
+        if (!reuse) p[i] = expf((l[i] - l[0]) / s->p.temp);
+        sum += p[i];
+    }
     const double r = q4_rng_uniform(&s->rng) * sum;
     double acc = 0.0;
     for (int i = 0; i < n; i++) {
@@ -4912,7 +6054,7 @@ int32_t q4_sampler_pick(q4_sampler *s, const q4_candidates *c) {
 }
 
 /* ============================================================================
- * Image input: the vision encoder of the mmproj GGUF
+ * Immagini dal proiettore Qwen o dal codificatore Pixtral integrato
  * ============================================================================
  *
  * The projector type is qwen3vl_merger: a 27-block SigLIP-style ViT and a
@@ -4951,6 +6093,7 @@ typedef struct {
 } vit_layer;
 
 struct q4_vision {
+    struct ds4_engine *mistral; /* Preso in prestito per il proiettore incluso nel GGUF. */
     q4_shard              shard;
     ggml_backend_buffer_t wbuf;       /* owned */
     ggml_backend_sched_t  sched;      /* owned */
@@ -5045,6 +6188,11 @@ static struct ggml_tensor *tensor(q4_vision *v, const char *fmt, int il, bool re
 q4_vision *q4_vision_load(const char *path, const q4_model *m) {
     q4_vision *v = calloc(1, sizeof *v);
     if (!v) q4_die("out of memory");
+    if (m->mistral) {
+        if (!m->embedded_vision || path) q4_die("Mistral requires the embedded image encoder");
+        v->mistral = m->mistral;
+        return v;
+    }
     q4_shard_open(&v->shard, path);
 
     /* the projector's type and shape */
@@ -5144,6 +6292,7 @@ void q4_vision_free(q4_vision *v) {
 
 void q4_image_free(q4_image *img) {
     if (!img) return;
+    free(img->layout);
     free(img->embd);
     memset(img, 0, sizeof *img);
 }
@@ -5603,13 +6752,95 @@ static bool fail(char *err, size_t n, const char *fmt, const char *arg) {
     return false;
 }
 
+#ifdef Q4_MISTRAL5
+/* L'API di DS4 riceve JPEG o PNG. Per i pixel RGB usiamo lo stesso
+ * codificatore PNG già compilato in ds4_image, in una cartella privata.
+ * Il file viene rimosso dopo la lettura anche se Pixtral fallisce. */
+static bool nano_rgb(q4_vision *v, const uint8_t *rgb, int w, int h,
+                     ds4_vision_embedding *pixels, char *err, size_t cap) {
+    char dir[PATH_MAX], path[sizeof dir + 16];
+    if (!q4_temp_pattern(dir, sizeof dir, "q4-pixtral-XXXXXX") || !mkdtemp(dir)) return fail(err, cap, "%s", "cannot create private image directory");
+    snprintf(path, sizeof path, "%s/image.png", dir);
+    const png_image image = { .width = w, .height = h, .channels = 3, .data = (uint8_t *)rgb };
+    bool ok = png_save(&image, path) == 0;
+    if (ok) ok = ds4_engine_vision_encode_file(v->mistral, path, pixels, err, cap);
+    else fail(err, cap, "%s", "cannot write private PNG");
+    unlink(path);
+    rmdir(dir);
+    return ok;
+}
+
+/* Si mantiene la risoluzione nativa quando possibile. Alcune griglie
+ * generano valori non finiti su Metal. Solo in quel caso si ritenta con
+ * una griglia minore, segnalando la perdita di risoluzione. */
+static bool nano_vision(q4_vision *v, const char *path, const uint8_t *rgb, int w, int h,
+                        q4_image *out, char *err, size_t cap) {
+    ds4_vision_embedding pixels = {0};
+    ds4_vision_span frame = {0};
+    ds4_tokens layout = {0};
+    char why[256] = "";
+    bool ok = path ? ds4_engine_vision_encode_file(v->mistral, path, &pixels, why, sizeof why)
+                   : nano_rgb(v, rgb, w, h, &pixels, why, sizeof why);
+    if (!ok && strstr(why, "non-finite")) {
+        ds4_image original = {0};
+        if (path && ds4_image_decode_file(&original, path, why, sizeof why)) {
+            rgb = original.rgb;
+            w = (int)original.width;
+            h = (int)original.height;
+        }
+        const int edge = w > h ? w : h;
+        const int sizes[] = {640, 448};
+        for (size_t i = 0; rgb && !ok && i < sizeof sizes / sizeof sizes[0]; ++i) {
+            if (edge <= sizes[i]) continue;
+            const int rw = (w * sizes[i] + edge/2) / edge;
+            const int rh = (h * sizes[i] + edge/2) / edge;
+            if (rw < 1 || rh < 1) break;
+            uint8_t *small = malloc((size_t)rw * rh * 3);
+            if (!small || !q4_vision_resize(rgb, w, h, small, rw, rh)) { free(small); break; }
+            ds4_vision_embedding_free(&pixels);
+            q4_log("q4: non-finite Pixtral output at %dx%d, retrying at %dx%d", w, h, rw, rh);
+            ok = nano_rgb(v, small, rw, rh, &pixels, why, sizeof why);
+            free(small);
+            if (!ok && !strstr(why, "non-finite")) break;
+        }
+        ds4_image_free(&original);
+    }
+    if (!ok || !ds4_prompt_append_vision(v->mistral, &layout, &frame, &pixels, why, sizeof why)) {
+        ds4_vision_embedding_free(&pixels);
+        ds4_tokens_free(&layout);
+        return fail(err, cap, "%s", why);
+    }
+
+    /* La griglia serializzata include IMG_BREAK e IMG_END. I contatori
+     * di contesto e il replay usano la larghezza con questi separatori. */
+    const ds4_vision_embedding *e = &frame.embedding;
+    if (!e->grid_height || e->token_count % e->grid_height || e->token_count != (uint32_t)layout.len) {
+        ds4_vision_embedding_free(&frame.embedding);
+        ds4_tokens_free(&layout);
+        return fail(err, cap, "%s", "invalid Pixtral layout");
+    }
+    *out = (q4_image){ .width = e->width, .height = e->height, .res_w = e->content_width, .res_h = e->content_height,
+        .nx = e->token_count / e->grid_height, .ny = e->grid_height, .n_embd = ds4_engine_embd_dim(v->mistral),
+        .embd = e->data, .layout = layout.v };
+    memcpy(out->fingerprint, e->fingerprint, sizeof out->fingerprint);
+    return true;
+}
+#endif
+
 /* Resize to the target size, normalize to planar floats, compute the rope
  * positions in merge order, build the graph for that size (a new one for
  * every image), run it on the vision scheduler and copy the merged tokens'
  * embeddings to out. On failure out is left empty and err says why. */
 bool q4_vision_encode_rgb(q4_vision *v, const uint8_t *rgb, int w, int h, q4_image *out, char *err, size_t err_size) {
     memset(out, 0, sizeof *out);
-    if (w < 1 || h < 1) return fail(err, err_size, "%s", "the image has no pixels");
+    if (!rgb || w < 1 || h < 1) return fail(err, err_size, "%s", "the image has no pixels");
+#ifdef Q4_MISTRAL5
+    if (v->mistral) {
+        if ((uint32_t)w > DS4_IMAGE_MAX_DIMENSION || (uint32_t)h > DS4_IMAGE_MAX_DIMENSION ||
+            (size_t)w*h > DS4_IMAGE_MAX_PIXELS) return fail(err, err_size, "%s", "image exceeds Pixtral limits");
+        return nano_vision(v, NULL, rgb, w, h, out, err, err_size);
+    }
+#endif
     /* the size the encoder sees, and the resampling */
     const int align = v->patch * v->merge;
     int W, H;
@@ -5690,6 +6921,9 @@ bool q4_vision_encode_rgb(q4_vision *v, const uint8_t *rgb, int w, int h, q4_ima
 
 bool q4_vision_encode_file(q4_vision *v, const char *path, q4_image *out, char *err, size_t err_size) {
     memset(out, 0, sizeof *out);
+#ifdef Q4_MISTRAL5
+    if (v->mistral) return nano_vision(v, path, NULL, 0, 0, out, err, err_size);
+#endif
     int w, h, c;
     uint8_t *rgb = stbi_load(path, &w, &h, &c, 3);
     if (!rgb) {
@@ -5701,3 +6935,4 @@ bool q4_vision_encode_file(q4_vision *v, const char *path, q4_image *out, char *
     stbi_image_free(rgb);
     return ok;
 }
+#endif

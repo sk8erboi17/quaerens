@@ -603,3 +603,47 @@ Local change 0013 (2026-12-06), patches/0013-metal-fa-lean.patch
          unset) and tools/compare.sh. If upstream changes how the sparse
          branches find a cell's row, change FA_VEC_ROW_K/V and FA_VEC_I11 with
          it.
+
+Local change 0014 (2026-12-11), patches/0014-metal-copy-words4.patch
+  Large aligned disjoint contiguous F32 copies use one uint4 per Metal
+  thread. The dispatch checks both tensor addresses and Metal buffer offsets.
+  Same-type copies preserve every bit. GGML_METAL_COPY_WORDS4=0 restores
+  the original kernel. The threshold is 2 MiB.
+  On M2 Max, 30 consecutive copies of 2 MiB took 5.77 ms before and 2.42 ms
+  after (median of per-block arm means, eight ABBA blocks, six warmups).
+  All eight blocks favored the change. The three smaller sizes tested
+  favored vector copies in six of eight. End-to-end MTP throughput remains
+  unresolved under concurrent system load (qwen4/docs/OPTIMIZATIONS.md, 27).
+  After applying 0001 through 0013, run patch -p1 < patches/0014-metal-copy-words4.patch,
+  rebuild, run dispatch_bench check at both settings and run tools/compare.sh.
+
+Local change 0015 (2026-12-21), patches/0015-metal-team-mv.patch
+  A caller with independent, already allocated Metal graphs can submit
+  aligned projections through ggml_backend_metal_graph_compute_joint.
+  The Q8_0 and BF16 kernels use separate inputs and outputs, reuse a
+  matrix for two or four columns and preserve each vector's reduction.
+  Unmarked graphs and other threads use the original dispatch.
+  GGML_METAL_NO_TEAM_MV=1 disables the shared kernel. Q4_TEAM_BATCH=0
+  also disables joint submission in the native q4 worker scheduler.
+  M2 Max, split UD-Q4_K_M, 2,049 input tokens, 24 generated per worker,
+  eight ABBA blocks. Private events vs grouped graphs and kernels gave
+  36.91 to 48.31 tokens/s for two workers and 40.25 to 60.56 for four.
+  These measure the combined scheduler and kernel change. See section 34
+  of docs/OPTIMIZATIONS.md for controls, limitations and verification.
+  After 0001 through 0014 apply git apply patches/0015-metal-team-mv.patch
+  in this directory and rebuild. Run the real-weight sampler tests and
+  tools/compare.sh from qwen4.
+
+Local change 0016 (2026-12-21), patches/0016-metal-solo-mv.patch
+  GGML_METAL_SOLO_MV=1 also permits the one-barrier reduction of 0015
+  for a single contiguous vector with compatible Q8_0 and BF16 weights.
+  It keeps the original lane assignment and two-stage simd_sum.
+  The default is off. Apple M2 Max, UD-Q4_K_M, eight ABBA blocks, one
+  stream, 2,049 input tokens and 32 generated gave 35.46 to 36.55
+  tokens/s (five blocks faster). At 8,193 input tokens and 128 generated
+  the medians were 34.70 and 35.76 (seven blocks faster). The experiment
+  switched the variant per arm. The shipped selector reads the environment
+  once per process. See docs/OPTIMIZATIONS.md, section 34.
+  After 0015 apply git apply patches/0016-metal-solo-mv.patch in this
+  directory and rebuild. Run the sampler with Q4_TEST_QWEN and compare
+  full logit dumps with both settings, including forced QSA and drafts.

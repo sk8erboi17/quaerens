@@ -1,0 +1,44 @@
+diff --git a/src/ggml-metal/ggml-metal-device.cpp b/src/ggml-metal/ggml-metal-device.cpp
+index 0f04d51..d2b0a56 100644
+--- a/src/ggml-metal/ggml-metal-device.cpp
++++ b/src/ggml-metal/ggml-metal-device.cpp
+@@ -1439,8 +1439,21 @@ ggml_metal_pipeline_with_params ggml_metal_library_get_pipeline_mul_mv_team(ggml
+
+     const char * tuned = ggml_metal_mv_tune(tsrc0, ne00, ne01, nsg, nr0, smem); // q4 local addition
+
+-    if (width > 1) {
+-        GGML_ASSERT(nsg == 4 && (width == 2 || width == 4));
++    // 0016. Un solo vettore usa la stessa riduzione in una barriera del
++    // gruppo. La scelta esplicita lascia inalterate le altre forme e le
++    // configurazioni con una ripartizione diversa fra simdgroup.
++    static const bool solo_enabled = [] {
++        const char * value = getenv("GGML_METAL_SOLO_MV");
++        return value && strcmp(value, "1") == 0;
++    }();
++    const bool solo = solo_enabled && (tsrc0 == GGML_TYPE_Q8_0 || tsrc0 == GGML_TYPE_BF16) &&
++            tsrc1 == GGML_TYPE_F32 && op->type == GGML_TYPE_F32 && ne00 >= 512 &&
++            ne00%32 == 0 && ne01%2 == 0 && nsg == 4 && ggml_is_vector(op) &&
++            ggml_is_matrix(op->src[0]) && ggml_is_contiguous(op) &&
++            ggml_is_contiguous(op->src[1]) && ggml_is_contiguous(op->src[0]) &&
++            (uintptr_t)op->src[1]->data%16 == 0 && (uintptr_t)op->src[0]->data%8 == 0;
++    if (width > 1 || solo) {
++        GGML_ASSERT(nsg == 4 && (width == 1 || width == 2 || width == 4));
+         nr0 = 2;
+         smem = width*nr0*nsg*sizeof(float);
+         snprintf(base, 256, "kernel_mul_mv_%s_team%d", ggml_type_name(tsrc0), width);
+diff --git a/src/ggml-metal/kernels/mul_mv.metal b/src/ggml-metal/kernels/mul_mv.metal
+index aac8dce..061c9d0 100644
+--- a/src/ggml-metal/kernels/mul_mv.metal
++++ b/src/ggml-metal/kernels/mul_mv.metal
+@@ -4004,9 +4004,11 @@ kernel void kernel_mul_mv_team(
+ }
+
+ typedef decltype(kernel_mul_mv_team<2, true>) mul_mv_team_t;
++template [[host_name("kernel_mul_mv_q8_0_team1")]] kernel mul_mv_team_t kernel_mul_mv_team<1, true>;
+ template [[host_name("kernel_mul_mv_q8_0_team2")]] kernel mul_mv_team_t kernel_mul_mv_team<2, true>;
+ template [[host_name("kernel_mul_mv_q8_0_team4")]] kernel mul_mv_team_t kernel_mul_mv_team<4, true>;
+ #if defined(GGML_METAL_HAS_BF16)
++template [[host_name("kernel_mul_mv_bf16_team1")]] kernel mul_mv_team_t kernel_mul_mv_team<1, false>;
+ template [[host_name("kernel_mul_mv_bf16_team2")]] kernel mul_mv_team_t kernel_mul_mv_team<2, false>;
+ template [[host_name("kernel_mul_mv_bf16_team4")]] kernel mul_mv_team_t kernel_mul_mv_team<4, false>;
+ #endif

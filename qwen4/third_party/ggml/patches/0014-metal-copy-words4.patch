@@ -1,0 +1,63 @@
+--- a/src/ggml-metal/ggml-metal-ops.cpp
++++ b/src/ggml-metal/ggml-metal-ops.cpp
+@@ -2711,6 +2711,40 @@
+     GGML_TENSOR_LOCALS( int32_t, ne,  op,         ne);
+     GGML_TENSOR_LOCALS(uint64_t, nb,  op,         nb);
+-
++
++    /* Una copia contigua fra intervalli disgiunti conserva i bit anche per
++     * NaN e zeri con segno. Ogni thread sposta quattro parole. Si usa il
++     * kernel per le copie grandi; per conversioni e viste non contigue resta
++     * valido il percorso generale. */
++    static const bool use_words4 = [] {
++        const char * setting = getenv("GGML_METAL_COPY_WORDS4");
++        return !setting || atoi(setting) != 0;
++    }();
++    if (use_words4 && op->src[0]->type == GGML_TYPE_F32 && op->type == GGML_TYPE_F32 &&
++        ggml_is_contiguous(op->src[0]) && ggml_is_contiguous(op)) {
++        const size_t bytes = ggml_nbytes(op);
++        if (bytes >= 2u * 1024 * 1024 && bytes % 16 == 0 && bytes / 16 <= UINT32_MAX) {
++            const auto src = ggml_metal_get_buffer_id(op->src[0]);
++            const auto dst = ggml_metal_get_buffer_id(op);
++            const uintptr_t a = (uintptr_t) op->src[0]->data;
++            const uintptr_t b = (uintptr_t) op->data;
++            const size_t gap = src.offs > dst.offs ? src.offs - dst.offs : dst.offs - src.offs;
++            if (((src.offs | dst.offs) % 16) == 0 && (a > b ? a - b : b - a) >= bytes &&
++                (src.metal != dst.metal || gap >= bytes)) {
++                const char * name = "kernel_cpy_words4";
++                auto cp = ggml_metal_library_get_pipeline(lib, name);
++                if (!cp.pipeline) cp = ggml_metal_library_compile_pipeline(lib, name, name, nullptr);
++                uint32_t count = (uint32_t) (bytes / 16);
++                ggml_metal_encoder_set_pipeline(enc, cp);
++                ggml_metal_encoder_set_bytes(enc, &count, sizeof count, 0);
++                ggml_metal_encoder_set_buffer(enc, src, 1);
++                ggml_metal_encoder_set_buffer(enc, dst, 2);
++                const int groups = (int) (((uint64_t) count + 255) / 256);
++                ggml_metal_encoder_dispatch_threadgroups(enc, groups, 1, 1, 256, 1, 1);
++                return 1;
++            }
++        }
++    }
++
+     auto pipeline = ggml_metal_library_get_pipeline_cpy(lib, op->src[0]->type, op->type);
+-
++
+     GGML_ASSERT(ne00 % ggml_blck_size(op->src[0]->type) == 0);
+--- a/src/ggml-metal/kernels/quantize.metal
++++ b/src/ggml-metal/kernels/quantize.metal
+@@ -1,6 +1,14 @@
+ #include "common.h"
+ #include "dequantize.h"
+ #include "quantize.h"
++
++kernel void kernel_cpy_words4(
++        constant uint & count [[buffer(0)]],
++        device const uint4 * src [[buffer(1)]],
++        device uint4 * dst [[buffer(2)]],
++        uint i [[thread_position_in_grid]]) {
++    if (i < count) dst[i] = src[i];
++}
+-
++
+ template<typename T0, typename T1>
+ kernel void kernel_cpy_t_t(

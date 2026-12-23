@@ -1,0 +1,36 @@
+diff --git tuned/speed-bench/qwen4_m2_bench.c match/speed-bench/qwen4_m2_bench.c
+index 1f6801f..0c9b822 100644
+--- tuned/speed-bench/qwen4_m2_bench.c
++++ match/speed-bench/qwen4_m2_bench.c
+@@ -138,6 +138,9 @@ int main(int argc, char **argv) {
+     free(text);
+     check(corpus.len >= counts[nc-1] + streams, "corpus size");
+     const int vocab = ds4_engine_vocab_size(e);
++    /* Per il confronto con q4 la prima sessione emette subito il primo
++     * token. Le squadre partono dai medesimi id distinti di q4. */
++    const bool match = getenv("DS4_BENCH_MATCH_Q4") != NULL;
+     float *row = malloc((size_t)vocab * sizeof(float));
+     check(row != NULL, "row buffer");
+     FILE *dump = NULL;
+@@ -185,9 +188,10 @@ int main(int argc, char **argv) {
+                 for (int i = 0; i < width; ++i) {
+                     if (width > 1) restore(s[i], &full);
+                     items[i].session = s[i];
+-                    items[i].token = i ? corpus.v[n+i] : first;
++                    items[i].token = match ? (corpus.v[n]+i) % vocab : i ? corpus.v[n+i] : first;
+                 }
+-                check(!ds4_sessions_eval_batch(items, width, error, sizeof(error)), "decode warmup");
++                const int warm = !match || width > 1;
++                if (warm) check(!ds4_sessions_eval_batch(items, width, error, sizeof(error)), "decode warmup");
+                 uint64_t th = 0, lh = 0;
+                 const double t0 = now();
+                 for (int j = 0; j < steps; ++j) {
+@@ -200,7 +204,7 @@ int main(int argc, char **argv) {
+                 }
+                 const double elapsed = now() - t0;
+                 for (int i = 0; i < width; ++i) {
+-                    check(ds4_session_pos(s[i]) == n+1+steps, "decode position");
++                    check(ds4_session_pos(s[i]) == n+warm+steps, "decode position");
+                     lh = lh * 1099511628211ull + row_hash(s[i], row, vocab, dump);
+                 }
+ #ifdef DS4_M2_INTERLEAVE

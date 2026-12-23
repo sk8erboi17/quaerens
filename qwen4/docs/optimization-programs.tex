@@ -1,0 +1,92 @@
+\documentclass{article}
+\usepackage{amsmath,amssymb}
+\title{Program checks for Qwen4 optimizations}
+\date{}
+\begin{document}
+\maketitle
+Quaerens CS checks these small programs. The first three sections include deliberately incorrect variants.
+
+\section*{Choosing and splicing a byte-pair merge}
+$a,b$ are ranks and $i,j$ are the leaf indices in the first two programs. In the array program, $a$ stores symbols and $b$ stores successor indices. Writing the merged symbol and its link leaves a disjoint edge intact.
+\begin{enumerate}
+\item $\displaystyle \forall a,b,i,j,r,k \in \mathbb{Z}\ [i<j]\ \mathbf{if}\ a\le b\ \mathbf{then}\ r,k:=a,i\ \mathbf{else}\ r,k:=b,j\ \mathbf{fi}\ [r\le a\land r\le b\land(r=a\lor r=b)]$
+\item $\displaystyle \forall a,b,i,j,r,k \in \mathbb{Z}\ [i<j]\ \mathbf{if}\ a\le b\ \mathbf{then}\ r,k:=a,i\ \mathbf{else}\ r,k:=b,j\ \mathbf{fi}\ [(a\le b\implies k=i)\land(b<a\implies k=j)]$
+\item $\displaystyle \forall a,b \in \mathbb{Z}^{*}\ \forall i,j,k,h,x,w,v \in \mathbb{Z}\ [0\le i<\operatorname{len}(a)\land 0\le j<\operatorname{len}(a)\land 0\le k<\operatorname{len}(a)\land 0\le i<\operatorname{len}(b)\land 0\le j<\operatorname{len}(b)\land i\ne j\land i\ne k\land b[j]=k\land a[j]=v\land a[k]=w]\ a[i]:=x;\ b[i]:=h\ [b[j]=k\land a[j]=v\land a[k]=w]$
+\item $\displaystyle \forall a,b,i,j,k\in\mathbb{Z}\ [a=b\land i<j]\ \mathbf{if}\ a<b\ \mathbf{then}\ k:=i\ \mathbf{else}\ k:=j\ \mathbf{fi}\ [k=i]$
+\end{enumerate}
+
+\section*{Keeping the sampled prefix}
+$a=1$ means that the first pass assigned a weight. $b=1$ means unit temperature. The two candidate weights $w$ and $q$ represent their already computed bit patterns. The second program checks the filtered prefix bound.
+\begin{enumerate}
+\item $\displaystyle \forall a,b,w,q,r,v \in \mathbb{Z}\ [a=0\lor a=1]\ \mathbf{if}\ a=1\ \mathbf{then}\ r:=w\ \mathbf{fi};\ \mathbf{if}\ a=1\land b=1\ \mathbf{then}\ v:=r\ \mathbf{else}\ v:=q\ \mathbf{fi}\ [((a=1\land b=1)\implies v=w)\land((a\ne1\lor b\ne1)\implies v=q)]$
+\item $\displaystyle \forall k,n,h,i\in\mathbb{Z}\ [1\le h\le n\land n\le k\land 0\le i<h]\ \mathbf{assert}\ 0\le i<k\ [0\le i<n]$
+\item $\displaystyle \forall a,b,w,q,r,v\in\mathbb{Z}\ [a=0\land b=1\land r\ne q]\ \mathbf{if}\ a=1\ \mathbf{then}\ r:=w\ \mathbf{fi};\ \mathbf{if}\ b=1\ \mathbf{then}\ v:=r\ \mathbf{else}\ v:=q\ \mathbf{fi}\ [v=q]$
+\end{enumerate}
+
+\section*{Moving the visible prefix of an attention mask}
+$a$ and $b$ are the old and new counts of visible cells in a mask of width $n$.
+Zero and 64512 are the half-precision bit patterns for zero and negative infinity.
+The first two programs cover advancing and rewinding. The last omits an endpoint.
+\begin{enumerate}
+\item $\displaystyle \forall n,a,b,i,v\in\mathbb{Z}\ [0\le a\le b\land b\le n\land 0\le i<n\land((i<a\implies v=0)\land(i\ge a\implies v=64512))]\ \mathbf{if}\ a\le i\land i<b\ \mathbf{then}\ v:=0\ \mathbf{fi}\ [(i<b\implies v=0)\land(i\ge b\implies v=64512)]$
+\item $\displaystyle \forall n,a,b,i,v\in\mathbb{Z}\ [0\le b\le a\land a\le n\land 0\le i<n\land((i<a\implies v=0)\land(i\ge a\implies v=64512))]\ \mathbf{if}\ b\le i\land i<a\ \mathbf{then}\ v:=64512\ \mathbf{fi}\ [(i<b\implies v=0)\land(i\ge b\implies v=64512)]$
+\item $\displaystyle \forall n,a,b,i,v\in\mathbb{Z}\ [0\le a\le b\land b\le n\land 0\le i<n\land((i<a\implies v=0)\land(i\ge a\implies v=64512))]\ \mathbf{if}\ a<i\land i<b\ \mathbf{then}\ v:=0\ \mathbf{fi}\ [(i<b\implies v=0)\land(i\ge b\implies v=64512)]$
+\end{enumerate}
+
+\section*{Bytes written per one-token mask update}
+The loop visits the cells that change. Each increment represents writing one half-precision cell and costs two bytes in this model.
+Quaerens is asked to derive the total for advancing or rewinding the prefix.
+\begin{enumerate}
+\item $\displaystyle \forall n,a,b,i\in\mathbb{Z}\ \mathbf{cost}(+)=2;\ \mathbf{cost}\ ?\ [0\le a\le b\land b\le n]\ i:=a;\ \mathbf{while}\ i<b\ \mathbf{invariant}\ a\le i\le b\ \mathbf{decreases}\ b-i\ \mathbf{do}\ i:=i+1\ \mathbf{od}\ [i=b]$
+\item $\displaystyle \forall n,a,b,i\in\mathbb{Z}\ \mathbf{cost}(+)=2;\ \mathbf{cost}\ ?\ [0\le b\le a\land a\le n]\ i:=b;\ \mathbf{while}\ i<a\ \mathbf{invariant}\ b\le i\le a\ \mathbf{decreases}\ a-i\ \mathbf{do}\ i:=i+1\ \mathbf{od}\ [i=a]$
+\end{enumerate}
+
+\section*{Forwarding a projected image embedding}
+$x$, $t$ and $y$ represent the bit pattern of one input word, a host scratch word and the corresponding backend input word.
+Only $y$ is observed after the synchronous upload. Quaerens searches for an equivalent program.
+\begin{enumerate}
+\item $\displaystyle \forall x,t,y\in\mathbb{Z}\ \mathbf{optimize}\ \mathbf{observing}\ y\ [\mathbf{true}]\ t:=x;\ y:=t\ [y=x]$
+\end{enumerate}
+\section*{Reading equal offsets in two n-gram windows}
+The array of token IDs is constant on $[f,z]$. Two windows of width $h+1$ lie inside that interval. Both reads at offset $k$ must return the same integer.
+\begin{enumerate}
+\item $\displaystyle \forall a\in\mathbb{Z}^{*}\ \forall z,f,h,i,k,x,y,v\in\mathbb{Z}\ [0\le f\land f+h\le i\land i\le z\land z<\operatorname{len}(a)\land 0\le k\le h\land\forall j\in\mathbb{Z}\ ((f\le j\land j\le z)\implies a[j]=v)]\ x:=a[i-k];\ y:=a[f+h-k]\ [x=y]$
+\end{enumerate}
+\section*{Reusing identical full tiles in the PLE projections}
+An array stores an input word per column. On the homogeneous suffix starting at $f$, the word equals $v$. A full representative tile begins at $s$. Replacing a later full tile at $t$ must preserve each lane's word. The second triple maps each valid lane of the partial tile to its position in the compact array.
+\begin{enumerate}
+\item $\displaystyle \forall a\in\mathbb{Z}^{*}\ \forall f,s,t,w,j,v,x,y\in\mathbb{Z}\ [0\le f\land f\le s\land s+w\le t\land t+w\le\operatorname{len}(a)\land 0\le j<w\land\forall k\in\mathbb{Z}\ ((f\le k\land k<\operatorname{len}(a))\implies a[k]=v)]\ x:=a[t+j];\ y:=a[s+j]\ [x=y]$
+\item $\displaystyle \forall n,r,b,i,j\in\mathbb{Z}\ [0<b\land b\le r\land r<n\land n-b\le i<n]\ j:=r-b+(i-(n-b))\ [0\le j<r\land j-(r-b)=i-(n-b)]$
+\end{enumerate}
+\section*{Independent writes to two mask rows}
+Two valid offsets $j$ and $k$ address different rows. The write of a changed mask word at $j$ must preserve the word at $k$. A second triple checks the active backend choice for a queued speculative rollback. Here $g=0$ denotes an absent GPU and $c$ a valid CPU backend.
+\begin{enumerate}
+\item $\displaystyle \forall a\in\mathbb{Z}^{*}\ \forall j,k,x,y,v\in\mathbb{Z}\ [0\le j<\operatorname{len}(a)\land 0\le k<\operatorname{len}(a)\land j\ne k]\ x:=a[k];\ a[j]:=v;\ y:=a[k]\ [x=y\land a[j]=v]$
+\item $\displaystyle \forall c,g,b\in\mathbb{Z}\ [c>0\land g\ge0]\ \mathbf{if}\ g=0\ \mathbf{then}\ b:=c\ \mathbf{else}\ b:=g\ \mathbf{fi}\ [b>0\land(g=0\implies b=c)\land(g>0\implies b=g)]$
+\end{enumerate}
+\section*{Omitting an empty sparse-attention tail}
+Given the base $b$ of the next pool, the old code emits a sentinel $w$ when the candidate cell is past $p$. The consumer opens a cell only for an in-range index. The mask word $x$, initially $u$, must survive this pair of conditions at a complete pool boundary.
+\begin{enumerate}
+\item $\displaystyle \forall p,b,j,w,i,x,u\in\mathbb{Z}\ [b=p+1\land 0\le j\land 0<w\land x=u]\ \mathbf{if}\ b+j\le p\ \mathbf{then}\ i:=b+j\ \mathbf{else}\ i:=w\ \mathbf{fi};\ \mathbf{if}\ i<w\ \mathbf{then}\ x:=0\ \mathbf{fi}\ [x=u]$
+\end{enumerate}
+\section*{Copying a word between disjoint ranges}
+One array represents the backing storage. The second program counts the groups of four words.
+\begin{enumerate}
+\item $\displaystyle \forall a\in\mathbb{Z}^{*}\ \forall s,d,i,j,n,x,y\in\mathbb{Z}\ [0\le s\land s+4n\le d\land d+4n\le\operatorname{len}(a)\land 0\le i<n\land 0\le j<4]\ x:=a[s+4i+j];\ a[d+4i+j]:=x;\ y:=a[s+4i+j]\ [x=y\land a[d+4i+j]=x]$
+\item $\displaystyle \forall n,i,c\in\mathbb{Z}\ \mathbf{cost}(+)=1;\ \mathbf{cost}\ ?\ [n\ge0]\ i:=0;\ \mathbf{while}\ i<n\ \mathbf{invariant}\ 0\le i\le n\ \mathbf{decreases}\ n-i\ \mathbf{do}\ i:=i+1\ \mathbf{od}\ [i=n]$
+\end{enumerate}
+\section*{Resetting previously initialized session caches}
+A clean cache implies each word is zero. The negative control drops that invariant. The last program checks recovery after a partial write.
+\begin{enumerate}
+\item $\displaystyle \forall d,x\in\mathbb{Z}\ [0\le d\le1\land (d=0\implies x=0)]\ \mathbf{if}\ d\ne0\ \mathbf{then}\ x:=0;\ d:=0\ \mathbf{fi}\ [x=0\land d=0]$
+\item $\displaystyle \forall d,x\in\mathbb{Z}\ [d=0]\ \mathbf{if}\ d\ne0\ \mathbf{then}\ x:=0;\ d:=0\ \mathbf{fi}\ [x=0]$
+\item $\displaystyle \forall d,x,v\in\mathbb{Z}\ [d=0\land x=0]\ d:=1;\ x:=v;\ \mathbf{if}\ d\ne0\ \mathbf{then}\ x:=0;\ d:=0\ \mathbf{fi}\ [x=0\land d=0]$
+\end{enumerate}
+\section*{Reusing a converted word of a token embedding}
+For one component of an immutable table, $x$ holds the last converted word and $k$ identifies its token. A matching key must imply that the cached word is the table entry at $i$. The negative control drops this requirement. In the last program, an addition counts a redundant conversion after a hit has already established the correct word $v$.
+\begin{enumerate}
+\item $\displaystyle \forall a\in\mathbb{Z}^{*}\ \forall i,k,x,y\in\mathbb{Z}\ [0\le i<\operatorname{len}(a)\land(k=i\implies x=a[i])]\ \mathbf{if}\ k\ne i\ \mathbf{then}\ x:=a[i]\ \mathbf{fi};\ k:=i;\ y:=x\ [y=a[i]\land k=i]$
+\item $\displaystyle \forall k,i,x,v,y\in\mathbb{Z}\ [k=i]\ y:=x\ [y=v]$
+\item $\displaystyle \forall c,v,y\in\mathbb{Z}\ \mathbf{cost}(+)=1;\ \mathbf{improve}\ [\mathbf{true}]\ c:=c+1;\ y:=v\ [y=v]$
+\end{enumerate}
+\end{document}

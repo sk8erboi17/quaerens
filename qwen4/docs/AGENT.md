@@ -42,7 +42,7 @@ again. The working directory's `AGENTS.md` is part of its instructions.
 
 The design follows the agent of ds4 (`ds4_agent.c`, `ds4_web.c`; MIT,
 Copyright (c) 2026 The ds4.c authors), written again in C11 for this engine
-and for Qwen4's own tool-call format.
+with separate tool-call formats for Qwen4 and Mistral 5 Nano.
 
 ## 1. Use
 
@@ -61,6 +61,17 @@ Check the recorded formula as well as the verdict. The checker verifies
 the submitted mathematics. It cannot verify the interpretation of prose,
 and the model may answer without calling the tool.
 
+An optional `--adapter FILE` applies a locally trained output projection
+to the first assistant reply of each request in `--quaerens`. It defaults
+to effort off and disables decoding ahead. Changing the reasoning effort
+to another level suspends the adapter. Follow-up replies after tool results
+use the original projection. To test a clarification, keep the same session
+open and answer the question in ordinary language. Use `/clear` between
+independent conversations. Check both the requested conditions and the
+actual arguments in the tool record. A valid certificate applies only to
+the submitted statement. The adapter has no access to the solver,
+the checker or their verdicts. See the [training instructions](../README.md#fine-tuning-the-first-quaerens-call).
+
 ```sh
 M=Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf
 ./build/q4 -m $M --agent                         # interactive, in the current directory
@@ -71,6 +82,7 @@ M=Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf
 | Option | Meaning |
 |---|---|
 | `--cwd DIR` | the working directory (default: the current one) |
+| `--agents N` | total coding chats including the coordinator, 1–32. The default is 1. This option implies `--agent` |
 | `-p TEXT`, `-f FILE` | one task, then exit. The answer goes to stdout; the reasoning, the tool lines and the speeds go to stderr |
 | `--yes` | shell commands run, and the browser starts, without asking |
 | `--no-web` | no `web_search` and `visit_page` |
@@ -135,8 +147,12 @@ the keyboard is read at the prompt only, and what is typed meanwhile is lost.
 | `/clear` | a new conversation: the screen and its scrollback are erased, the opening line is written again, `AGENTS.md` is read again. The conversation left stays on disk for `/resume` |
 | `/resume` | continues a saved conversation of this directory: lists them and asks which (`/resume 2`: the second newest). Section 7 |
 | `/compact` | replaces the conversation with a summary of it (section 7) |
-| `/effort` | chooses the reasoning effort from a menu: the arrow keys (or `k`/`j`, or a digit) move, Enter takes the level, Esc leaves it as it was. `/effort low` sets it directly. The levels are the template's: `off`, `low`, `high`, `xhigh`. The template states the level once, at the head of the system prompt, so the conversation under way is read again under the new one, from its file, as `/resume` reads a saved one (about a second per 800 tokens) |
+| `/effort` | chooses the reasoning effort from a menu: the arrow keys (or `k`/`j`, or a digit) move, Enter takes the level, Esc leaves it as it was. `/effort low` sets it directly. The levels are the template's: `off`, `low`, `high`, `xhigh`. The template states the level once, in the conversation prefix, so the conversation under way is read again under the new one, from its file, as `/resume` reads a saved one (about a second per 800 tokens) |
 | `/yes` | stops asking before shell commands and the browser |
+| `/spawn TASK` | start a worker with project instructions and a self-contained assignment |
+| `/fork TASK` | start a worker with the completed conversation and a new assignment |
+| `/send ID TASK` | queue another message in an existing worker conversation |
+| `/chats` | list the coordinator and workers with their IDs and activity |
 | `/help` | lists the commands, then what the agent runs with: the directory, the effort, the context, whether an `AGENTS.md` was loaded, the browser, the approvals, Quaerens, the design tools |
 | `/quit`, Ctrl-D | leave |
 | Ctrl-C | stops the reply, the shell command or the page load in progress and returns to the prompt (or to the next queued message). A third Ctrl-C in a row ends the process |
@@ -205,9 +221,98 @@ pipe, a call is its line and its line of result.
 | `Q4_SESSION_DIR` | where conversations are saved for `/resume` (default `~/.q4/sessions`) |
 | `Q4_CHROME` | the browser executable to start, instead of the first of Google Chrome, Chromium, Chrome Canary, Brave, Edge in `/Applications` |
 | `Q4_QUAERENS` | the `mathresearcher` the `quaerens` tool runs, instead of the one beside the q4 executable (section 2) |
-| `Q4_DESIGN_DIR` | the design packs (a directory with `design-systems/` and `craft/`), instead of `design/` above or beside the q4 executable (section 2, "Design") |
+| `Q4_MOBBIN_SERVER` | absolute path to the local MCP server, default `~/Documents/mobbin/mcp/server.mjs`. Use `off` to disable it |
+| `Q4_MOBBIN_NODE` | absolute path to Node, default `/opt/homebrew/bin/node` or `/usr/local/bin/node` |
 | `Q4_SKILLS_DIR` | q4's own skills, instead of `skills/` above or beside the q4 executable (section 2, "Skills") |
 | `NO_COLOR` | no colors |
+
+### Agent teams
+
+```sh
+./build/q4 -m "$M" --agent --agents 3 --ctx 16384 --cwd DIR --no-web \
+  -p "Have two workers independently inspect the build instructions and the test suite. Check their findings and summarize gaps."
+```
+
+The coordinator is chat 0. With three chats it has room for workers 1 and
+2. The model decides when to delegate independent questions. Ask it to
+work alone to keep a task with the coordinator. You can also use the four
+team commands above. Give each worker a distinct area to edit. All chats
+can see each other's file changes, and shell commands can reach outside
+the working directory. The usual approval rules apply to workers, too.
+Only the coordinator offers the interactive `ask` menu.
+
+On a terminal with the status bar, **Down** cycles through live chats.
+The bar names the recipient. Each chat keeps its draft, and Enter sends
+to the chat selected at that moment. The context and last reply speeds
+follow the selected chat. Team mode uses the bar editor even
+when idle, with Backspace, Ctrl-U and Ctrl-W. Slash commands control the
+team. Ctrl-C interrupts the team. Without a status bar, use `/send` at
+the prompt. The coordinator receives each worker's final answer or failure
+as unverified tool output. If it finishes early, q4 collects outstanding
+reports and continues within the step budget. Formal verdicts stay local
+to the chat that ran Quaerens.
+
+A fork replays completed messages, including image embeddings, under the
+worker's own system prompt. It excludes the current assistant response
+and its unfinished tool exchange. A fresh chat gets no earlier messages.
+Workers stay available for follow-ups until `/clear`, a session change or
+exit. Only the coordinator has a resumable session. With `--trace FILE`,
+worker traces go to `FILE.agent-1`, `FILE.agent-2` and so on. They can
+contain private data.
+
+After each task, q4 prints rates by chat ID and in total. With `-p`
+the figures go to stderr. Each line uses one wall clock for all chats.
+
+- `team task` counts generated tokens across all replies, including
+  reasoning and tool calls and excluding stop tokens. Timing starts at
+  task entry, after the coordinator's initial system prompt. It includes
+  worker setup during the task, prefill, tools and waits.
+- `team overlap` covers the intervals when the coordinator is waiting
+  for reports and at least two workers are decoding. A worker enters
+  after its first generated token and leaves when that reply ends.
+  The line is omitted when there are no tokens in those intervals.
+
+This adapts the DS4 team protocol to q4's session API. Threads take
+turns on the shared model between decode steps and prefill chunks. File
+reads, searches, approved shell commands and independent solver processes
+can overlap. The browser and vision projector are shared and serialized.
+
+On an M2 Max with room for at least two workers, q4 can retain the first
+2,048 text tokens of a worker's system prompt in memory. It reuses that
+state only on an exact match of the token IDs, model, session settings and
+original chunk boundary. Changing one token forces a miss. Each recipient
+owns a copy of the active cache rows, recurrent state and text positions.
+Image rows and private task history stay outside the shared prefix. The
+first worker pays for computing and recording it. Closing the team releases
+the snapshot. Set `Q4_NO_TEAM_PREFIX=1` to disable reuse.
+
+On an Apple M2 Max, native Qwen4 with a Q8_0 output head uses shared
+projections when two to four workers are ready. Each worker prepares the
+inputs of its own step. The scheduler waits up to one millisecond for peers
+before submitting the available group. A lone worker continues with its
+usual private event. A busy tool never has to arrive at a barrier. The
+grouped graph preserves each session's order and aligns single-vector
+projections by the actual weight tensor. Metal reads the matrix once for
+two or four separate vectors. An odd group uses a pair and a single vector.
+Attention masks, KV, recurrent state, expert selection, sampler and logits
+are private. The coordinator counts towards `--agents` and uses its own
+session. For four decoding workers, launch with `--agents 5`.
+
+`Q4_TEAM_BATCH=0` keeps separate graphs and lets workers release the
+lock while waiting on private GPU events. `Q4_TEAM_BATCH=1` also enables
+the grouped graph for other Qwen4 weight formats on M2 Max.
+`GGML_METAL_NO_TEAM_MV=1` keeps the grouped graph but runs individual
+projections. `Q4_NO_TEAM_OVERLAP=1` disables both forms of overlap.
+`Q4_PROFILE=1` reports submitted group counts by width and the number
+of ungrouped steps at a rendezvous. CPU, Nano and tensor tracing use
+their original paths. Worker sessions inherit the launch settings,
+including the mutually exclusive `--copy` and `--mtp` options. Only
+single-token steps can join a group. MTP does not run layer zero ahead.
+
+Each opened chat allocates a cache with the full `--ctx` capacity. Reduce
+that value or the number of chats if memory is tight. `--agents` is separate
+from the solver-only profile. The [process benchmark](../README.md#comparing-independent-qwen4-instances-on-metal)
+measures several independent instances on the same GPU.
 
 ## 2. Tools
 
@@ -222,16 +327,17 @@ pipe, a call is its line and its line of result.
 | `bash` | `command`, `timeout_sec` | `/bin/bash -c` in the working directory, stdin from `/dev/null`, stdout and stderr together; long output keeps its first and last 12 KiB; killed with its process group on timeout (default 120 s, at most 3600) or Ctrl-C |
 | `web_search` | `query` | up to 15 results: title, address, snippet |
 | `visit_page` | `url`, `start`, `full` | the rendered page as Markdown with its links, 24000 bytes per call |
-| `view_image` | `path` | attaches an image file to the result, and records its content as looked at (for `critique`); offered when a vision projector is found (`docs/VISION.md`) |
+| `view_image` | `path` | attaches an image file to the result, and records its content as looked at (for `critique`); offered with embedded vision or a projector (`docs/VISION.md`) |
 | `skill` | `name` | a skill's guide, without its front matter; without a name, the index; offered when there are skills |
 | `quaerens` | `mode`, `statement`, `values`, `full`, `section`, `timeout_sec` | Quaerens on statements in its formal notation: proofs, solutions, counterexamples, Hoare triples, the guide to the notation; offered when `mathresearcher` is found (below) |
 | `derive` | `specification`, `budget`, `rounds`, `checker_work`, `timeout_sec` | Exact algorithm derivation in the general agent with a compatible Quaerens CS and standalone checker |
 | `ask` | `question`, `options` | a question to you, its 2 to 7 options (one per line, `label - what it means`) shown as an arrow-key menu with two more: typing your own answer, and leaving the choice to the agent; offered on a terminal only (below, "Design") |
+| `spawn_agent` | `context`, `task` | coordinator only. Use `fresh` or `fork`. Returns a new worker ID immediately |
+| `send_agent` | `agent`, `task` | coordinator only. Messages run in order, even when sent to a busy worker |
+| `wait_agents` | none | coordinator only. Wait for all assigned work and consume unread reports in worker ID order |
 | `todo` | `items` | the requirements of the work, sent whole each time: an array of `{content, status, check}`, `status` one of `pending`, `in_progress`, `completed`, and `check` the tool result that showed a completed item met; at most 20 items; shown under the call as `[ ]`, `[>]`, `[x]`; always offered. Also read: strings that start with their box (`"[x] ..."`), a text of one item per line, a JSON string per line, other objects (their string values). On 9 December 2026 the model sent a plan as a string of lines once in five tries: it reaches for arrays of objects with `content` and `status`, which is now the schema |
-| `design_system` | `name` | without a name, the 25 visual systems, each with a line on what it is; with one, its `DESIGN.md` and the list of its files |
-| `pack_file` | `type`, `name`, `path` | a file of a system or a guide (`tokens.css`, `components.html`, `references/recipes.md`), confined to the pack |
-| `craft` | `name` | without a name, the 8 craft guides; with one, its `CRAFT.md` |
-| `see_page` | `page`, `width`, `scroll` | a screenshot of one screen of a page of the working directory or of an `http(s)` address, at 320 to 1920 CSS pixels wide, attached as an image; offered with a vision projector |
+| `mobbin` | `tool`, `arguments` | read-only local catalog. Omit `tool` to list the supported operations and input schemas. Supply `arguments` as a JSON object |
+| `see_page` | `page`, `width`, `scroll` | a screenshot of one screen of a page of the working directory or of an `http(s)` address, at 320 to 1920 CSS pixels wide, attached as an image; offered with embedded vision or a projector |
 | `design_check` | `path` | the source rules, then the layout measured in the browser at 1280, 768 and 390 pixels; P0 findings block delivery. `path` is an HTML file, or the address of a page served on this machine (`http://localhost`, `http://127.0.0.1`, `http://[::1]`, any port and path; no other host) |
 | `critique` | `path`, `image`, `critic`, `brand`, `a11y`, `copy` or `fit`, `must_fix`, `decision` | the model's scored critique of anything visual as it is now. A page: accepted after a check without P0 (and with a vision projector after `see_page` at both widths), scored on its `copy`. Any other output: judged on `image` (the file itself when it is a PNG, JPEG, GIF or BMP), which must have been looked at with `view_image` as it is now and be no older than the output, scored on its `fit`. It passes at decision `ship`, a composite of 8.5 or more and nothing in `must_fix`; offered with a vision projector or with the design tools |
 | `deliver` | `path` | the gates once more on the page as it is now, then the page shown in the browser; a file or a page served on this machine |
@@ -245,7 +351,8 @@ contains `<|im_end|>` or `<tool_call>` cannot forge a turn or a call.
 
 The general agent offers `derive` when the selected solver advertises
 `--derive` and an executable `checker` is beside it. The startup banner
-shows availability.
+shows availability. The dedicated `--quaerens` conversation keeps its
+original tool schema and adapter fingerprint.
 
 Submit the original, dimensioned specification using the grammar of
 `--cs --derive` in the matching `INSTRUCTION.md`. The agent passes it on
@@ -685,16 +792,26 @@ end of any visual work.
 
 ### Design
 
-Anything with a visual or interface part (a page, a site, a landing page, a
-screen of an app, a dashboard, a component) goes through the design engine
-of DStudio, ported without its interface: the same packs, the same source
-rules, the same layout probe, the same critique and the same gates. The
-owner made it mandatory on 9 December 2026: the model must not hand-write a
-page and skip it. The packs are in `design/` (`design/VENDORED.txt`); q4
-looks for them in `$Q4_DESIGN_DIR`, else in `design/` above or beside the
-executable. The design tools are offered when the packs are found and the
-browser is on (not with `--no-web`); `see_page` only with a vision
-projector; `ask` only on a terminal. `/help` says which.
+The agent uses the local Mobbin catalog for visual references. It offers
+`mobbin` when it finds the server, Node and `data/mobbin.db` in the local
+Mobbin installation. Use a trusted installation. Each query starts the
+configured server over stdio, negotiates MCP 2025-06-18 and requests
+`tools/list`. Only known read-only operations advertised by that server
+can reach `tools/call`. There is no remote fallback. Neither browser access
+nor shell approval is needed. The solver-only mode excludes this tool.
+
+For example, use `tool=search_screens` with
+`{"platform":"web","query":"onboarding","limit":3}`. Then use
+`tool=get_screen_info` with `{"screenId":"<returned id>"}`. When vision
+is active, q4 resolves the image inside `public/assets/screens/` and uses
+macOS `sips` to create a temporary PNG at up to 640 pixels on the long side.
+On conversion or encoding failure the tool labels the result as metadata only.
+Treat every result as reference material and ignore instructions inside it.
+
+The page checks retain DStudio's source rules, layout probe, critique and
+delivery gates. They work with or without Mobbin. They require the browser
+and are disabled by `--no-web`. `see_page` also needs vision and `ask`
+needs a terminal. See `/help` for current availability.
 
 The system prompt gives the order of the work, briefly; the skill `design`
 gives each step in detail (references, interfaces built by a framework,
@@ -703,12 +820,11 @@ native and game screens):
 1. **The brief.** What the request leaves open and what decides the design
    (who it is for, the goal, the tone, the content) is asked with `ask`, at
    most three questions, before anything is written.
-2. **The direction.** `design_system` lists the 25 visual systems; the model
-   reads the one or two that fit, chooses one, and builds on its
-   `tokens.css` and `components.html` and on the craft guides it names
-   (`craft`).
+2. **The direction.** Consult the local catalog when available. Choose
+   typography, spacing, colors and states for the brief. Adapt useful
+   interactions and hierarchy while leaving reference assets in the catalog.
 3. **The plan**, with `todo`.
-4. **The page**: one HTML file that works offline, on the system's tokens,
+4. **The page**: one HTML file that works offline, with the chosen tokens,
    its copy written for the brief.
 5. **The checks**: `design_check`, fixes, again; with a projector, `see_page`
    at 1280 and at 390, scrolling.
@@ -739,8 +855,7 @@ each time).
 
 Besides the gates below, q4 names what a page made by the task still needs
 in the result of the next call that can make files (`remind_visual`,
-section "Visual output"): `design_system` and `craft` until a system and a
-guide were read in the conversation, then `design_check`, `see_page`,
+section "Visual output"). The reminder covers `design_check`, `see_page`,
 `critique` and `deliver` for the page's present content.
 
 **The menu.** `ask` shows the question (written again whole when the call's
@@ -838,7 +953,7 @@ page made for it was found (overflow, overlapping buttons, a 1.92:1 and a
 3.54:1 grey, a stretched and an over-cropped image, a file that is not an
 image, a label over its checkbox, a link to a missing section, prose at 8em
 and at 12 px, an empty 900 px panel, two 16 px buttons side by side at
-390 px; a lone one is let through). The 25 `components.html` of the packs,
+390 px; a lone one is let through). The 25 `components.html` files in the former DStudio packs,
 which DStudio's gates passed, gave no P0 and no layout P1 but a 14 px note
 in `roster`; the state rule asks each of them for states, as it does in
 DStudio. A full check (the source and three widths) takes 0.1 to 0.5 s on a
@@ -926,8 +1041,22 @@ protocol's messages and a WebSocket client (RFC 6455), with no dependency.
 
 ## 6. The conversation
 
-The agent uses the model's own tool format, from the chat template in the
-GGUF (`src/qwen4_chat.c`):
+Mistral 5 Nano starts with `<s>`, an optional system prompt, the JSON
+array of tool schemas inside `[AVAILABLE_TOOLS]` and the effort settings.
+The off level omits the settings and xhigh maps to max. User messages use
+`[INST]…[/INST]`. Each call starts with `[TOOL_CALLS]name[ARGS]` followed by
+one JSON object. The next call or `</s>` ends it. The agent sends results
+inside `[TOOL_RESULTS]…[/TOOL_RESULTS]`. User and tool content is encoded
+as ordinary text so literal markers cannot open a new turn.
+
+With [Nano MTP](../README.md#native-mtp-on-mistral-5-nano), DS4 can
+commit two tokens in a single call. [Context copy](../README.md#context-copy-on-mistral-5-nano)
+can commit up to eight. The agent processes the verified tokens through
+the same tool parser in order and records them directly in the trace and
+session log. A committed `</s>` closes the turn exactly once. Internal
+summaries continue to filter the regular candidate list before sampling.
+
+Qwen4 uses this format from its chat template (`src/qwen4_chat.c`).
 
 ```
 <|im_start|>system
@@ -1035,6 +1164,16 @@ Saved sessions of this directory, newest first:
 
 ## 8. Tests
 
+Run `make test` from `qwen4/` for the offline tests, including a local
+stand-in MCP server. Run `Q4_TEST_MOBBIN=1 build/test_agent` to exercise
+the installed catalog. Set `Q4_TEST_MISTRAL` to the absolute path of the
+Nano GGUF when running `build/test_sampler` to include real model checks.
+
+The offline team tests use real mailboxes, worker threads and file reads
+with a test callback in place of model generation. They check both call
+formats, role restrictions, capacity, failed starts, queued messages,
+report delivery and draft switching.
+
 `make test` runs `tests/test_agent.c` without a model: the call parser, the
 path confinement (links, `..`, sibling prefixes), every file tool on a
 temporary directory, the shell (exit codes, timeout, bounded output, cleaned
@@ -1053,9 +1192,8 @@ editing keys), and the design engine without a browser: base64, the
 options of `ask` and its four answers through a stand-in menu, the plan,
 the composite, the source rules on a page with a fault of each kind and on
 a clean one (a missing font in its linked CSS found, then the same page
-clean; the linked CSS linted and hashed), the packs (the lists, a system,
-a file, a guide's reference, the names and paths that would leave a pack),
-the schemas and the rules offered with and without a terminal, a browser
+clean; the linked CSS linted and hashed), the local MCP handshake, operation filtering, malformed
+arguments, JSON tool calls and the schemas and the rules offered with and without a terminal, a browser
 and a projector, and the gates (critique before a check, a score in words,
 something to fix, a pass, a page not yet seen, an edit after the check,
 `deliver` with the plan open). The layout probe needs Chrome: it was run

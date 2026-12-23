@@ -1,0 +1,1080 @@
+\documentclass[10pt,a4paper]{article}
+\usepackage{amsmath,amssymb}
+\setlength{\textwidth}{168mm}
+\setlength{\oddsidemargin}{-4mm}
+\setlength{\textheight}{243mm}
+\setlength{\topmargin}{-13mm}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\pagestyle{plain}
+\newcommand{\ink}[1]{{\special{color push rgb 0.05 0.24 0.31}#1\special{color pop}}}
+\newcommand{\warm}[1]{{\special{color push rgb 0.65 0.23 0.05}#1\special{color pop}}}
+\newcommand{\capline}[1]{\ink{\sffamily\bfseries QUAERENS\quad / \quad MATH\hfill #1}\par
+\vspace{-2pt}\ink{\hrule height 0.8pt}\vspace{9pt}}
+\newcommand{\heading}[1]{\par{\sffamily\bfseries\LARGE #1\par}\vspace{3pt}}
+\newcommand{\topic}[1]{\par\vspace{4pt}\ink{\sffamily\bfseries\large #1}\par}
+\newcommand{\markC}{\ink{\textsf{\textbf{C}}}}
+\newcommand{\markA}{\warm{\textsf{\textbf{A}}}}
+\newcommand{\markN}{\warm{\textsf{\textbf{N}}}}
+\newcommand{\markU}{\warm{\textsf{\textbf{U}}}}
+\newcommand{\legend}{\par\smallskip\hrule\smallskip
+{\normalsize\markC\ checked certificate\hfill\markA\ answer without certificate\hfill
+\markN\ not proved\hfill\markU\ unsupported}\par}
+\title{Quaerens Math\\Coverage and open calculations}
+\author{}
+\date{13 December 2026}
+\begin{document}
+\ifdefined\XeTeXversion\special{papersize=210mm,297mm}\fi
+\capline{13 DECEMBER 2026}
+\heading{Where the calculation stops}
+\large
+The same mathematical question can reach different methods depending on
+how it is written. The clearest examples are a change from cosine to sine
+and a linear system whose singular parameters are irrational.
+\normalsize
+
+\topic{A targeted survey of 300 formal requests}
+This document doubles as input to the command-line engine. The survey
+deliberately includes difficult cases, equivalent formulations, solvable
+controls and false claims. Its counts measure this selection only. A
+correct refutation counts as a decision. The table counts requests once,
+even when the proof uses several certificates. The standalone checker
+accepted all 245 records.
+
+\begin{center}
+\renewcommand{\arraystretch}{1.25}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}llrrrrr@{}}
+\hline
+ & \textbf{Subject} & \textbf{Total} & \markC & \markA & \markN & \markU\\
+\hline
+T & Trigonometric inequalities & 62 & 36 & 16 & 0 & 10\\
+M & Matrices and systems & 88 & 55 & 0 & 0 & 33\\
+A & Algebra and quantified sets & 33 & 24 & 4 & 1 & 4\\
+C & Calculus and series & 30 & 27 & 2 & 1 & 0\\
+G & Improper integrals & 12 & 4 & 5 & 2 & 1\\
+D & Differential equations & 14 & 10 & 0 & 3 & 1\\
+P & Changes of representation & 28 & 22 & 1 & 0 & 5\\
+F & Phase sweep & 24 & 13 & 11 & 0 & 0\\
+R & Compact radical regression & 9 & 9 & 0 & 0 & 0\\
+\hline
+ & \textbf{Total} & \textbf{300} & \textbf{200} & \textbf{39} & \textbf{7} & \textbf{54}\\
+\hline
+\end{tabular*}
+\end{center}
+\legend
+
+\textbf{61 requests remained open.} Another 39 received answers without
+independent certificates. The CLI returned 203 solutions, 27 proofs and
+nine refutations. The nine negatives include deliberately changed
+endpoints, wrong exceptional parameters and a singular matrix with no
+positive-diagonal Cholesky factor. No unchecked answer is counted in C.
+
+\topic{Three priorities for the next implementation}
+\textbf{1. Preserve the domain through changes of phase.}
+Try exact equivalent forms before analytic partitioning. Record the
+identity used and check the solution against the original condition,
+including poles, strict endpoints and exceptional points.
+
+\textbf{2. Connect exact scalar values to matrix entries.}
+Start with expressions that already reduce to rationals. Preserve the field
+and domain checks. Use algebraic embeddings for genuine irrational entries,
+including the exceptional branches of parameter-dependent systems.
+
+\textbf{3. Verify what is delivered.} Keep a missing certificate visible
+even when the engine returns a solution. Separate the internal proof from
+the stronger check that binds the caller's exact input and output.
+See the following pages for reproductions and the numbered catalogue.
+
+\newpage
+\capline{DIAGNOSIS \quad / \quad 01}
+\heading{Trigonometry and linear algebra}
+
+\topic{T12 and P20 \quad One inequality, two outcomes}
+In T12 the engine cannot certify the bracket signs. In P20 it certifies a
+periodic solution after the input changes by one exact identity.
+\[
+ \sin(x+\pi/5)>\cos(2x)
+ \quad\Longleftrightarrow\quad
+ \sin(x+\pi/5)>\sin(\pi/2-2x).
+\]
+An independent reduction gives the sign of
+$2\cos(7\pi/20-x/2)\sin(3x/2-3\pi/20)$.
+The zeros are $x=-3\pi/10+2k\pi$ and $x=\pi/10+2k\pi/3$,
+$k\in\mathbb Z$. All are simple and excluded. In one period starting at
+zero the positive intervals are $(\pi/10,23\pi/30)$ and
+$(43\pi/30,17\pi/10)$. This gives an exact reference for both requests.
+
+\textbf{Phase sweep.} For $h=\pi/d$, compare $\sin(x+h)>0$,
+$\sin(2x+h)>\sin x$ and $\sin(x+h)>\cos(2x)$, in that order.
+The letters below use the same key as the first page. T11--T13 supply
+the three overlapping cases, with the remaining 24 in F.
+\begin{center}
+\begin{tabular}{c|ccccccccc}
+$d$ & 2&3&4&5&6&7&8&10&12\\ \hline
+First & C&A&A&C&A&C&C&C&A\\
+Second & C&A&A&C&A&U&C&C&A\\
+Third & C&A&A&U&A&C&C&C&A
+\end{tabular}
+\end{center}
+The half-angle checker can lack an operation or an exact endpoint.
+The analytic method can certify other inputs by covering a periodic window.
+Larger denominators do not consistently make the problem harder.
+
+\textbf{Composition.} P23 succeeds for $\sin(x^2)>1/2$. Both a translated
+square and its expansion fail in P24--P25. P27 and P28 give the same
+displayed intervals, but only P28 has a certificate. T57--T58 ask for
+periodic solution sets depending on a parameter. The engine can instead
+answer some questions about which parameter values admit solutions
+(T59--T61), without a certificate in those cases.
+
+\topic{M62 and M84--M88 \quad A known exceptional set}
+For the equations $tx+y=1$ and $2x+ty=2$, the determinant is $t^2-2$.
+Elimination gives $(t^2-2)x=t-2$. Thus the complete answer is
+\[
+ \begin{cases}
+ \left\{\left(\dfrac{t-2}{t^2-2},\dfrac{2t-2}{t^2-2}\right)\right\}
+    & t^2\ne2,\\[3pt]
+ \varnothing & t^2=2 .
+ \end{cases}
+\]
+The engine certifies the singular values and the empty-set equivalence.
+The family writer in chapter 33 constructs rational special cases, then
+the coverage check in \texttt{prove\_parameter} rejects the incomplete
+list. M63 and M65 succeed with rational exceptional values. M69--M70
+also fail for homogeneous systems, where a singular branch has a free
+variable. Retain the check and extend the branch representation.
+
+\textbf{M2--M5, M10--M12 and M71--M79.}
+Even $\sqrt{4}$ as an entry can block a matrix reader. The isolated
+scalar is certified in P1. The ordinary determinant reader also declines
+an imaginary entry where typed complex rank and characteristic polynomial
+work. Matrix size alone does not explain the gap.
+
+\newpage
+\capline{DIAGNOSIS \quad / \quad 02}
+\heading{Other domains and the Physics boundary}
+
+\topic{Calculus, equations and solution sets}
+\textbf{A15, A19--A23.} The parameter method rejects $|x-a|\le1$,
+whose solution is $a-1\le x\le a+1$. Half of a disk requires regions
+rather than the finite equation systems used in A16--A18. The symmetric
+three-variable system in A20 has the six permutations of $(1,2,3)$,
+by the coefficients of $(z-1)(z-2)(z-3)$. Complex polynomial roots work,
+while the unit circle and a conjugate constraint remain open.
+
+\textbf{C23 and G1--G7.} Quaerens proves the whole-line Gaussian value
+and can establish convergence on the positive half-line. The request
+for the latter value and an equality with its correct result both remain
+open. For this even integrand the missing composition is
+\[
+ \int_0^{+\infty} e^{-x^2}\,dx
+   =\frac12\int_{-\infty}^{+\infty} e^{-x^2}\,dx
+   =\frac{\sqrt{\pi}}{2}.
+\]
+Chapter 191b checks the entire real line. A symmetry reduction must
+also justify convergence and the change of interval. A successful
+calculation on one interval alone cannot certify another.
+
+\textbf{D4--D6.} For D4, integrating $(y'+xy)'=0$ once gives
+$y'+xy=0$ by the initial data. Hence $y=e^{-x^2/2}$. The logistic
+initial value problem in D5 has solution $1/(1+e^{-x})$. The pendulum
+at rest in D6 has the zero solution, unique since the equivalent
+first-order system has a globally Lipschitz right-hand side.
+The current solver leaves all three open.
+
+\topic{What Physics can delegate today}
+The separate \texttt{--physics} entry point accepts typed scalar SI
+quantities and affine equations in one real unknown. The following
+equation has the unique solution $t=15$, with $t$ measured in seconds.
+\[
+ \frac{108\mathrm{km}}{\mathrm{h}}\, t\,\mathrm{s}=450\mathrm{m}.
+\]
+The speed converts to $30\,\mathrm{m}\,\mathrm{s}^{-1}$.
+The engine also rejects adding watts to joules. Its checker verifies
+dimensions and the consequence of a supplied relation. The selection
+of an appropriate physical law remains a separate problem.
+
+\textbf{Where the boundary lies.} A quadratic energy equation expressed
+with units requires a nonlinear Physics interface. Math already solves
+scalar quadratics. Conversely, D9--D12 show Math solving constant
+acceleration, undamped, damped and forced oscillators in scalar form.
+The quantified acceleration in D13, the nonlinear pendulum in D6 and
+matrix entries involving radicals remain obstacles even after removal of
+units. The 300 counts concern Math only.
+
+\topic{A defect corrected during the survey}
+The algebraic readers required grouping where the ordinary reader accepted
+a single TeX digit. R1--R9 went from four unsupported requests and nine
+discarded proof attempts to nine checked decisions. Roots retain their
+power and branch checks. Compound radicands should be braced.
+
+
+\newpage
+\capline{METHOD \quad / \quad REPRODUCTION}
+\heading{How to read and rerun the survey}
+The cases below use the ordinary Math interface and default search
+configuration D. Compare each line with the corresponding item in
+\texttt{--search-measures}. IDs are local to each lettered group,
+and case numbers in the raw log run consecutively from 1 through 300.
+A mixed file exits with status 1 because it includes false and unresolved
+items. Require a complete 300-item log and run the standalone checker.
+\begin{verbatim}
+work=$(mktemp -d)
+cc -std=c11 -O2 -Wall -Wextra -Werror -o "$work/qa" quaerens/main.c
+cc -std=c11 -O2 -Wall -Wextra -Werror -o "$work/ck" quaerens/checker.c
+"$work/qa" --search-measures "$work/results.jsonl" \
+  --certificates "$work/results.cert" docs/MATH_FRONTIERS.tex >"$work/run.log"
+"$work/ck" "$work/results.cert"
+\end{verbatim}
+\textbf{Classification.} C requires a decided item with
+\verb|certificate=1| and successful stream replay. A has a decision with
+\verb|certificate=0|. N and U are the literal \texttt{NOT PROVED} and
+\texttt{UNSUPPORTED} outcomes. U includes both a reader refusing the input
+and a later method declining it. Consult the method detail before assigning
+a cause. The unverified answers are observations, with no blanket claim
+of mathematical correctness.
+
+\textbf{Scope of verification.} A stream can certify an internal reduction.
+In an additional ten-case check, \texttt{--expect} accepted matching
+source and answer for P12, M84, G1 and D14 and rejected changes to either.
+For P12 the answer excludes the separate integer-parameter note.
+For T1, T2, M1, M9, M32 and M40 the checker reported that the certificate
+format has no expected-source adapter. This limits what an external
+caller can verify through that option.
+
+\topic{A second sample from the existing repository}
+On the pre-change build, the 47 blocks in \texttt{quaerens/tests/all.tex}
+whose names contain \texttt{beyond} or \texttt{\_outside} supplied
+692 statements. Of these, 60 decisions carried certificates, 26 had
+no certificate, 400 were not proved and 206 were unsupported. The
+60 certificates passed standalone replay. These sets include intentional
+out-of-domain controls. Their 606 open responses cannot be interpreted
+as 606 defects. In particular, 33 coordinate geometry exercises were
+left unproved and all 15 historical out-of-language matrix inputs were
+declined. The historical block names alone do not describe current coverage.
+
+\topic{Independent probes}
+Before the correction, the four modes of \texttt{fuzz\_trigonometry.py}
+used seed 612149 with 50 cases each. Fourteen were undecided. The five
+matrix modes used seed 612131 with 150 inputs each. They reported 18 misses.
+The oracles flagged two trigonometric and sixteen matrix observations
+for review, including output forms they could not parse. No run reported
+a confirmed false proof. The separate half-angle run (seed 812614)
+decided 58 of 60 and tried 176 certificate alterations.
+
+After the correction, the radical-root and written-radical oracles used
+seeds 612169 and 612173 with 100 generated cases each. One written
+equivalence remained undecided. The foundations oracle passed all
+104 checks with seed 612181. The native regression suite is separate
+from these surveys.
+
+\newpage
+\capline{METHOD \quad / \quad CROSS-CHECKS}
+\heading{Historical cases and follow-up checks}
+The historical counts below refer to the pre-change run only. The first
+column groups the 47 blocks by subject. The remaining columns count
+individual statements using the same key as the main survey.
+
+\begin{center}
+\renewcommand{\arraystretch}{1.13}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrrr@{}}
+\hline
+\textbf{Area} & \textbf{Blocks} & \textbf{Total} & \markC & \markA & \markN & \markU\\
+\hline
+Abstract algebra & 10 & 284 & 6 & 0 & 263 & 15\\
+Complex identities and differentiation & 3 & 5 & 1 & 0 & 3 & 1\\
+Parameter grids and reachability & 3 & 48 & 30 & 14 & 0 & 4\\
+Exponentials and logarithms & 1 & 6 & 3 & 1 & 0 & 2\\
+First-order fragments & 2 & 15 & 5 & 0 & 9 & 1\\
+Fourier coefficients and sums & 2 & 8 & 1 & 0 & 0 & 7\\
+Coordinate geometry & 2 & 33 & 0 & 0 & 33 & 0\\
+Datatypes and residue tables & 2 & 12 & 1 & 0 & 6 & 5\\
+Integrals, limits and numerical series & 4 & 38 & 8 & 8 & 16 & 6\\
+Sequences and function series & 6 & 47 & 1 & 1 & 21 & 24\\
+Explicit matrices & 1 & 15 & 0 & 0 & 0 & 15\\
+Metric spaces & 1 & 26 & 0 & 0 & 24 & 2\\
+Multiple integrals, curves and potentials & 3 & 12 & 0 & 2 & 10 & 0\\
+Extrema and partial derivatives & 3 & 41 & 4 & 0 & 6 & 31\\
+Maps and relations & 1 & 9 & 0 & 0 & 9 & 0\\
+Index notation & 1 & 83 & 0 & 0 & 0 & 83\\
+Spherical trigonometry & 1 & 2 & 0 & 0 & 0 & 2\\
+Definedness beyond a finite window & 1 & 8 & 0 & 0 & 0 & 8\\
+\hline
+\textbf{Total} & \textbf{47} & \textbf{692} & \textbf{60} & \textbf{26} & \textbf{400} & \textbf{206}\\
+\hline
+\end{tabular*}
+\end{center}
+\legend
+
+\topic{Review of the 18 observations flagged by the oracles}
+\textbf{Two trigonometric cases.} The outputs named isolated algebraic
+roots. To check the endpoints independently, write $s=x/\pi$ and let
+$k\in\mathbb Z$. The condition
+\[
+  (\tan(3x+\pi/4)+\sqrt3)(2\sin(2x+\pi/4)+\sqrt3)\le0
+\]
+has poles at $s=1/12+k/3$ and zeros at $s=5/36+k/3$,
+$13/24+k$ and $17/24+k$. Poles must stay excluded. For
+$(2\cos(2x)+\sqrt3)(\cos(x/2+\pi/2)-1)=0$, the zeros are at
+$s=5/12+k$, $7/12+k$ and $3+4k$. An independent interval calculation
+matched all 18 printed root enclosures to the expected angles in the
+respective windows. This check does not supply a proof certificate.
+
+\textbf{Sixteen linear algebra observations.} A second oracle checked
+the roots and directions in eleven cubic cases where the first reader
+could not handle the radicals. Three equality checks compared identical
+matrices. Two reports concerned the same equation, $(y-2)g=-2$.
+Solving gives $g=-2/(y-2)$ for $y\ne2$, and the exceptional branch
+$y=2$ is inconsistent. These checks found no counterexample.
+
+\newpage
+\capline{METHOD \quad / \quad PAIRED CONTROLS}
+\heading{Where one method stops using another}
+These follow-up runs use separate input files. They are excluded from
+both the 300 requests and the historical counts.
+
+\topic{A controlled change to one matrix entry}
+First prove that a closed expression $e$ has integer value $r$.
+For each $d\in\{0,1\}$, request the determinant and real rank of
+\[
+  B(e,d)=\begin{pmatrix}2&e\\2r&r^2+d\end{pmatrix},
+  \qquad B(r,d)=\begin{pmatrix}2&r\\2r&r^2+d\end{pmatrix}.
+\]
+Expansion gives $\det B(e,d)=2d$ since $e=r$. The first column is
+nonzero, so the rank is $1+d$. Both values of $d$ gave the same status
+in each column below. C means a checked answer and U means unsupported.
+
+\begin{center}
+\renewcommand{\arraystretch}{1.25}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrccccc@{}}
+\hline
+ & & \textbf{Scalar} & \multicolumn{2}{c}{\textbf{Input $e$}} &
+ \multicolumn{2}{c}{\textbf{Value $r$}}\\
+Expression $e$ & $r$ & $e=r$ & Det. & Rank & Det. & Rank\\
+\hline
+$\sqrt{9}$ & $3$ & \markC & \markU & \markU & \markC & \markC \\
+$\sqrt[3]{8}$ & $2$ & \markC & \markU & \markU & \markC & \markC \\
+$2^{3}$ & $8$ & \markC & \markC & \markC & \markC & \markC \\
+$\frac{10}{2}$ & $5$ & \markC & \markC & \markC & \markC & \markC \\
+$\frac{3}{2}+\frac{5}{2}$ & $4$ & \markC & \markC & \markC & \markC & \markC \\
+$\cos(0)$ & $1$ & \markC & \markU & \markU & \markC & \markC \\
+$2\sin(\frac{\pi}{6})$ & $1$ & \markC & \markU & \markU & \markC & \markC \\
+$\ln(1)$ & $0$ & \markC & \markU & \markU & \markC & \markC \\
+$|-5|$ & $5$ & \markC & \markU & \markU & \markC & \markC \\
+$4-7$ & $-3$ & \markC & \markC & \markC & \markC & \markC \\
+$(3+4)\cdot2$ & $14$ & \markC & \markC & \markC & \markC & \markC \\
+$\sqrt{2}\sqrt{2}$ & $2$ & \markC & \markU & \markU & \markC & \markC \\
+\hline
+\end{tabular*}
+\end{center}
+All twelve scalar equalities had checked proofs. With expressions as
+entries, 20 of the 48 matrix requests succeeded. After exact substitution,
+all 48 succeeded. All 80 decisions matched the formulas above and passed
+standalone certificate replay. A safe rule must preserve the evidence
+for each substitution and bind the final claim to the original matrix.
+
+\topic{Removing units only after checking dimensions}
+Eight closed or affine requests gave the same certified results in
+Physics and after manual conversion to coherent scalar coordinates in
+Math. Two additional requests marked the boundary. The sum of watts and
+joules has no valid common dimension, so it has no scalar comparison.
+The equation
+\[
+ \tfrac12\cdot 2\,\mathrm{kg}\,(v\,\mathrm{m}\,\mathrm{s}^{-1})^2
+       = 9\,\mathrm{J}
+\]
+is dimensionally consistent. Physics currently declines the square of
+the unknown. Math certifies $v=-3$ or $v=3$ after conversion. Requiring
+a nonnegative speed would introduce an additional hypothesis.
+
+\topic{Short and grouped radicals}
+For every digit $a$ and each $j\in\{2,3,4,5\}$, compare
+$(\sqrt[j]{a})^j$ with $a$ and with $a+1$, writing the argument with
+and without braces. All 80 true equalities were proved, all 80 false
+equalities refuted, and all 160 certificates accepted.
+
+
+\newpage
+\capline{CATALOGUE \quad / \quad T1--T16}
+\heading{Angles, harmonics and exact thresholds}
+T11 and T12 differ only in the phase denominator. T16 has an empty solution set, a legitimate result even though the certificate is missing.
+\legend
+\begingroup
+\normalsize
+\setlength{\leftmargini}{16mm}
+\renewcommand{\labelenumi}{\sffamily\bfseries T\arabic{enumi}\quad
+\ifcase\numexpr\value{enumi}-1\relax \markC\or \markC\or \markA\or \markA\or \markC\or \markA\or \markA\or \markC\or \markA\or \markC\or \markA\or \markU\or \markU\or \markC\or \markA\or \markA\fi}
+\begin{enumerate}
+\setcounter{enumi}{0}
+\setlength{\itemsep}{6pt}
+\item $\displaystyle \{x\in\mathbb{R}\mid \sin x>\frac{1}{2}\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \sin x\ge\frac{2}{3}\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \cos(3x-\frac{\pi}{4})\le\frac{\sqrt{2}}{2}\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \tan(2x+\frac{\pi}{3})\ge 1\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \sin x+\cos x>1\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \sin x+\sqrt{3}\cos x\le 1\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \sin x+\sqrt{2}\cos x>1\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \sin x>\cos(2x)\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \sin(2x)>\cos(3x)\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \sin(3x)+\cos(2x)\le\frac12\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \sin(x+\frac{\pi}{6})>\cos(2x)\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \sin(x+\frac{\pi}{5})>\cos(2x)\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \sin(2x+\frac{\pi}{7})>\sin x\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \sin x+\cos x>\frac{1}{2}\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \sin x+\cos x>\frac{\sqrt{2}}{2}\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \sin x+\cos x>\sqrt{3}\}$
+\end{enumerate}
+\endgroup
+
+\newpage
+\capline{CATALOGUE \quad / \quad T17--T32}
+\heading{Poles, absolute values and compositions}
+Watch the endpoints where a factor cancels. In T20, $\sin x=0$ remains excluded after simplification. Compare T29 with P9--P10.
+\legend
+\begingroup
+\normalsize
+\setlength{\leftmargini}{16mm}
+\renewcommand{\labelenumi}{\sffamily\bfseries T\arabic{enumi}\quad
+\ifcase\numexpr\value{enumi}-17\relax \markC\or \markC\or \markC\or \markC\or \markC\or \markC\or \markC\or \markC\or \markC\or \markC\or \markA\or \markA\or \markU\or \markC\or \markC\or \markC\fi}
+\begin{enumerate}
+\setcounter{enumi}{16}
+\setlength{\itemsep}{6pt}
+\item $\displaystyle \{x\in\mathbb{R}\mid \sin x>\cos x\land \cos x>0\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \sin x>0\lor\tan x<0\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \frac{\sin x}{\cos x}>0\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \frac{\sin(2x)}{\sin x}\ge 1\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \frac{1-\cos x}{\sin x}\le 0\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \frac{1}{1+\sin x}>1\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \frac{1}{\sin x}+\frac{1}{\cos x}>0\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid |\sin x|\ge\frac{1}{2}\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid |\sin x|+|\cos x|>1\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid |\sin x-\cos x|\le \frac{1}{2}\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \sqrt{1+\cos x}>\sin x\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \sqrt{1-\sin x}\le\cos x\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \ln(1+\sin x)>0\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid e^{\cos x}>1\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \sin^2 x+\sin x-1<0\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \cos^2 x>\sin^3 x\}$
+\end{enumerate}
+\endgroup
+
+\newpage
+\capline{CATALOGUE \quad / \quad T33--T48}
+\heading{Nonlinear phases and analytic comparisons}
+A successful inversion of a square does not establish support for all quadratic phases. T38--T39 additionally require care at a pole.
+\legend
+\begingroup
+\normalsize
+\setlength{\leftmargini}{16mm}
+\renewcommand{\labelenumi}{\sffamily\bfseries T\arabic{enumi}\quad
+\ifcase\numexpr\value{enumi}-33\relax \markC\or \markU\or \markU\or \markA\or \markU\or \markC\or \markC\or \markC\or \markC\or \markC\or \markC\or \markC\or \markC\or \markC\or \markC\or \markU\fi}
+\begin{enumerate}
+\setcounter{enumi}{32}
+\setlength{\itemsep}{6pt}
+\item $\displaystyle \{x\in\mathbb{R}\mid \sin(x^2)>0\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \sin(x^2-1)>0\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \sin(x^2+x)>\frac{1}{2}\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \sin(x^2)>\cos(x^2)\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \sin(x^2)>\sin x\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \sin(\frac{1}{x})>0\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \cos(\frac{1}{x-2})\le\frac{1}{2}\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \sin(\ln x)>0\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \sin(e^x)>0\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \sin(\sqrt{x})>0\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \sin(\sin x)>0\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \sin(\cos x)>\frac{1}{2}\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \sin x>x\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \sin x>\frac{x}{2}\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \cos x>x\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \sin x+\cos(\sqrt{2}x)>0\}$
+\end{enumerate}
+\endgroup
+
+\newpage
+\capline{CATALOGUE \quad / \quad T49--T62}
+\heading{Windows, periods and parameters}
+The answer to T59 concerns the possible values of the parameter. T57 asks for the full solution in the original unknown.
+\legend
+\begingroup
+\normalsize
+\setlength{\leftmargini}{16mm}
+\renewcommand{\labelenumi}{\sffamily\bfseries T\arabic{enumi}\quad
+\ifcase\numexpr\value{enumi}-49\relax \markC\or \markC\or \markC\or \markC\or \markC\or \markU\or \markA\or \markC\or \markU\or \markU\or \markA\or \markA\or \markA\or \markA\fi}
+\begin{enumerate}
+\setcounter{enumi}{48}
+\setlength{\itemsep}{6pt}
+\item $\displaystyle \{x\in\mathbb{R}\mid 0\le x\le 2\pi\land\sin x>\frac{1}{2}\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid 0\le x\le 6\land\sin x>\frac{1}{2}\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid 0\le x\le\frac{\pi}{3}\land\sin x>\frac{1}{2}\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid 0<x<\pi\land\sin x>\frac{x}{2}\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \sin(x+1)>0\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \sin(2x+1)>\sin x\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \sin(\frac{x}{2})+\cos(\frac{x}{3})\ge 0\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \sin^2 x+\cos^2 x\ge 1\}$
+\item $\displaystyle \forall a\in\mathbb{R}\ \{x\in\mathbb{R}\mid \sin x>a\}$
+\item $\displaystyle \forall a\in\mathbb{R}\ \{x\in\mathbb{R}\mid \cos x\ge a\}$
+\item $\displaystyle \{a\in\mathbb{R}\mid \exists x\in\mathbb{R}\ (\sin x=a)\}$
+\item $\displaystyle \{a\in\mathbb{R}\mid \exists x\in\mathbb{R}\ (\sin x>a)\}$
+\item $\displaystyle \{a\in\mathbb{R}\mid \forall x\in\mathbb{R}\ (\sin x+\cos x\le a)\}$
+\item $\displaystyle \forall a\in\mathbb{R}\ (\forall x\in\mathbb{R}\ (\sin x+\cos x\le a)\iff a\ge\sqrt{2})$
+\end{enumerate}
+\endgroup
+
+\newpage
+\capline{CATALOGUE \quad / \quad M1--M12}
+\heading{Determinants and scalar domains}
+Compare rational entries, radicals, named constants, imaginary coordinates and a value expressible by a negative power.
+\legend
+\begingroup
+\normalsize
+\setlength{\leftmargini}{16mm}
+\renewcommand{\labelenumi}{\sffamily\bfseries M\arabic{enumi}\quad
+\ifcase\numexpr\value{enumi}-1\relax \markC\or \markU\or \markU\or \markU\or \markU\or \markC\or \markC\or \markU\or \markC\or \markU\or \markU\or \markU\fi}
+\begin{enumerate}
+\setcounter{enumi}{0}
+\setlength{\itemsep}{5pt}
+\item $\displaystyle \det \begin{pmatrix}1&2\\2&4\end{pmatrix}$
+\item $\displaystyle \det \begin{pmatrix}1&\sqrt{4}\\\sqrt{4}&4\end{pmatrix}$
+\item $\displaystyle \det \begin{pmatrix}1&\sqrt{2}\\\sqrt{2}&2\end{pmatrix}$
+\item $\displaystyle \det \begin{pmatrix}1&\pi\\0&1\end{pmatrix}$
+\item $\displaystyle \det \begin{pmatrix}1&i\\i&1\end{pmatrix}$
+\item $\displaystyle \det \begin{pmatrix}1&\frac12\\2&3\end{pmatrix}$
+\item $\displaystyle \det \begin{pmatrix}1&2^{-1}\\2&3\end{pmatrix}$
+\item $\displaystyle \det \begin{pmatrix}1&\sin(\frac{\pi}{6})\\2&3\end{pmatrix}$
+\item $\displaystyle \operatorname{rank}_{\mathbb{R}}(\begin{pmatrix}1&2\\2&4\end{pmatrix})$
+\item $\displaystyle \operatorname{rank}_{\mathbb{R}}(\begin{pmatrix}1&\sqrt{4}\\\sqrt{4}&4\end{pmatrix})$
+\item $\displaystyle \operatorname{rank}_{\mathbb{R}}(\begin{pmatrix}1&\sqrt{2}\\\sqrt{2}&2\end{pmatrix})$
+\item $\displaystyle \operatorname{rank}_{\mathbb{R}}(\begin{pmatrix}1&\pi\\0&1\end{pmatrix})$
+\end{enumerate}
+\endgroup
+
+\newpage
+\capline{CATALOGUE \quad / \quad M13--M24}
+\heading{Field, inverse, shape and products}
+M20 returns a one-by-one matrix. M21 checks its trace as a scalar and M22 preserves the matrix shape.
+\legend
+\begingroup
+\normalsize
+\setlength{\leftmargini}{16mm}
+\renewcommand{\labelenumi}{\sffamily\bfseries M\arabic{enumi}\quad
+\ifcase\numexpr\value{enumi}-13\relax \markC\or \markC\or \markC\or \markU\or \markC\or \markC\or \markC\or \markC\or \markC\or \markC\or \markC\or \markC\fi}
+\begin{enumerate}
+\setcounter{enumi}{12}
+\setlength{\itemsep}{5pt}
+\item $\displaystyle \operatorname{rank}_{\mathbb{C}}(\begin{pmatrix}1&i\\-i&1\end{pmatrix})$
+\item $\displaystyle \operatorname{rank}_{\mathbb{F}_{5}}(\begin{pmatrix}2&1\\1&3\end{pmatrix})$
+\item $\displaystyle \begin{pmatrix}2&1\\1&3\end{pmatrix}^{-1}$
+\item $\displaystyle \begin{pmatrix}2&\sqrt{2}\\\sqrt{2}&3\end{pmatrix}^{-1}$
+\item $\displaystyle \begin{pmatrix}1&i\\i&1\end{pmatrix}^{-1}$
+\item $\displaystyle \begin{pmatrix}1&0\\0&1\end{pmatrix}^{-2}$
+\item $\displaystyle \begin{pmatrix}1&2\\2&5\end{pmatrix}^{-1}$
+\item $\displaystyle \begin{pmatrix}1&2\end{pmatrix} \begin{pmatrix}3\\4\end{pmatrix}$
+\item $\displaystyle \operatorname{tr}(\begin{pmatrix}1&2\end{pmatrix}\begin{pmatrix}3\\4\end{pmatrix})=11$
+\item $\displaystyle \begin{pmatrix}1&2\end{pmatrix} \begin{pmatrix}3\\4\end{pmatrix}=\begin{pmatrix}11\end{pmatrix}$
+\item $\displaystyle 2\begin{pmatrix}1&2\\3&4\end{pmatrix}$
+\item $\displaystyle \begin{pmatrix}1&2\\3&4\end{pmatrix}2$
+\end{enumerate}
+\endgroup
+
+\newpage
+\capline{CATALOGUE \quad / \quad M25--M34}
+\heading{Polynomial entries and exceptional ranks}
+M31--M34 use the typed rank reader. The exceptional set need not be rational. The corresponding system requests begin at M62.
+\legend
+\begingroup
+\normalsize
+\setlength{\leftmargini}{16mm}
+\renewcommand{\labelenumi}{\sffamily\bfseries M\arabic{enumi}\quad
+\ifcase\numexpr\value{enumi}-25\relax \markC\or \markC\or \markC\or \markC\or \markU\or \markU\or \markC\or \markC\or \markC\or \markC\fi}
+\begin{enumerate}
+\setcounter{enumi}{24}
+\setlength{\itemsep}{5pt}
+\item $\displaystyle \forall t\in\mathbb{R}\ (\det \begin{pmatrix}t&1\\1&t\end{pmatrix}=t^2-1)$
+\item $\displaystyle \{t\in\mathbb{R}\mid \det \begin{pmatrix}t&1\\1&t\end{pmatrix}=0\}$
+\item $\displaystyle \{t\in\mathbb{R}\mid \det \begin{pmatrix}t&1\\1&t\end{pmatrix}>0\}$
+\item $\displaystyle \{t\in\mathbb{R}\mid \det \begin{pmatrix}t&2\\1&t\end{pmatrix}=0\}$
+\item $\displaystyle \forall t\in\mathbb{R}\ (\det \begin{pmatrix}\cos t&-\sin t\\\sin t&\cos t\end{pmatrix}=1)$
+\item $\displaystyle \forall t\in\mathbb{R}\ (t\ne0\implies\det \begin{pmatrix}t&1\\1&\frac{1}{t}\end{pmatrix}=0)$
+\item $\displaystyle \forall t\in\mathbb{R}(\operatorname{rank}_{\mathbb{R}}(\begin{pmatrix}t&1\\1&t\end{pmatrix}))$
+\item $\displaystyle \forall t\in\mathbb{R}(\operatorname{rank}_{\mathbb{R}}(\begin{pmatrix}t&2\\1&t\end{pmatrix}))$
+\item $\displaystyle \{t\in\mathbb{R}\mid \operatorname{rank}_{\mathbb{R}}(\begin{pmatrix}t&2\\1&t\end{pmatrix})<2\}$
+\item $\displaystyle \{t\in\mathbb{R}\mid \operatorname{rank}_{\mathbb{R}}(\begin{pmatrix}t&2\\1&t\end{pmatrix})=1\}$
+\end{enumerate}
+\endgroup
+
+\newpage
+\capline{CATALOGUE \quad / \quad M35--M44}
+\heading{Symbolic powers and finite spectra}
+Distinguish a symbolic exponent from a fixed power. M41--M43 require algebraic eigenvalues even though the input entries are integers.
+\legend
+\begingroup
+\normalsize
+\setlength{\leftmargini}{16mm}
+\renewcommand{\labelenumi}{\sffamily\bfseries M\arabic{enumi}\quad
+\ifcase\numexpr\value{enumi}-35\relax \markU\or \markU\or \markU\or \markU\or \markC\or \markC\or \markC\or \markC\or \markC\or \markU\fi}
+\begin{enumerate}
+\setcounter{enumi}{34}
+\setlength{\itemsep}{5pt}
+\item $\displaystyle \{t\in\mathbb{R}\mid t\ne0 \land \operatorname{rank}_{\mathbb{R}}(\begin{pmatrix}t&1\\1&\frac{1}{t}\end{pmatrix})=1\}$
+\item $\displaystyle \forall t\in\mathbb{R}\ (t\ne0\implies \begin{pmatrix}1&0\\0&t\end{pmatrix}^{-1}=\begin{pmatrix}1&0\\0&\frac1t\end{pmatrix})$
+\item $\displaystyle \forall n\in\mathbb{N}\ (\begin{pmatrix}1&1\\0&1\end{pmatrix}^n=\begin{pmatrix}1&n\\0&1\end{pmatrix})$
+\item $\displaystyle \forall n\in\mathbb{N}\ (\begin{pmatrix}2&0\\0&3\end{pmatrix}^n=\begin{pmatrix}2^n&0\\0&3^n\end{pmatrix})$
+\item $\displaystyle \operatorname{Spec}_{\mathbb{R}}(\begin{pmatrix}0&1\\2&0\end{pmatrix})$
+\item $\displaystyle \operatorname{Spec}_{\mathbb{C}}(\begin{pmatrix}0&-1\\1&0\end{pmatrix})$
+\item $\displaystyle \operatorname{Spec}_{\mathbb{C}}(\begin{pmatrix}0&-2\\1&0\end{pmatrix})$
+\item $\displaystyle \operatorname{Spec}_{\mathbb{C}}(\begin{pmatrix}0&0&2\\1&0&0\\0&1&0\end{pmatrix})$
+\item $\displaystyle \operatorname{Spec}_{\mathbb{R}}(\begin{pmatrix}0&0&2\\1&0&0\\0&1&0\end{pmatrix})$
+\item $\displaystyle \operatorname{Spec}_{\mathbb{R}}(\begin{pmatrix}1&\sqrt{2}\\\sqrt{2}&1\end{pmatrix})$
+\end{enumerate}
+\endgroup
+
+\newpage
+\capline{CATALOGUE \quad / \quad M45--M53}
+\heading{Eigenvectors, spectral families and SVD}
+M48--M50 change the structure of the matrix while keeping the same parameter and explicit field.
+\legend
+\begingroup
+\normalsize
+\setlength{\leftmargini}{16mm}
+\renewcommand{\labelenumi}{\sffamily\bfseries M\arabic{enumi}\quad
+\ifcase\numexpr\value{enumi}-45\relax \markC\or \markC\or \markC\or \markC\or \markC\or \markC\or \markC\or \markC\or \markU\fi}
+\begin{enumerate}
+\setcounter{enumi}{44}
+\setlength{\itemsep}{5pt}
+\item $\displaystyle \operatorname{eigenspaces}_{\mathbb{C}}(\begin{pmatrix}0&-2\\1&0\end{pmatrix})$
+\item $\displaystyle \operatorname{JordanChains}_{\mathbb{R}}(\begin{pmatrix}0&2&1&0\\1&0&0&1\\0&0&0&2\\0&0&1&0\end{pmatrix})$
+\item $\displaystyle \operatorname{OrthogonalDiagonalization}_{\mathbb{R}}(\begin{pmatrix}1&1\\1&2\end{pmatrix})$
+\item $\displaystyle \forall t\in\mathbb{R}(\operatorname{Spec}_{\mathbb{R}}(\begin{pmatrix}t&1\\0&-t\end{pmatrix}))$
+\item $\displaystyle \forall t\in\mathbb{R}(\operatorname{Spec}_{\mathbb{R}}(\begin{pmatrix}t&1\\1&t\end{pmatrix}))$
+\item $\displaystyle \forall t\in\mathbb{R}(\operatorname{Spec}_{\mathbb{R}}(\begin{pmatrix}t&1\\1&0\end{pmatrix}))$
+\item $\displaystyle \operatorname{SVD}_{\mathbb{R}}(\begin{pmatrix}1&1\\1&2\end{pmatrix})$
+\item $\displaystyle \operatorname{SVD}_{\mathbb{R}}(\begin{pmatrix}1&2&3\\2&4&6\end{pmatrix})$
+\item $\displaystyle \operatorname{SVD}_{\mathbb{R}}(\begin{pmatrix}1&\sqrt{2}\\0&1\end{pmatrix})$
+\end{enumerate}
+\endgroup
+
+\newpage
+\capline{CATALOGUE \quad / \quad M54--M61}
+\heading{Factorization and small systems}
+M57 checks the failure of positive-diagonal Cholesky on a singular positive semidefinite matrix. Compare M59 with M60.
+\legend
+\begingroup
+\normalsize
+\setlength{\leftmargini}{16mm}
+\renewcommand{\labelenumi}{\sffamily\bfseries M\arabic{enumi}\quad
+\ifcase\numexpr\value{enumi}-54\relax \markC\or \markC\or \markC\or \markC\or \markC\or \markC\or \markU\or \markU\fi}
+\begin{enumerate}
+\setcounter{enumi}{53}
+\setlength{\itemsep}{5pt}
+\item $\displaystyle \operatorname{QR}_{\mathbb{R}}(\begin{pmatrix}2&1\\1&2\end{pmatrix})$
+\item $\displaystyle \operatorname{QR}_{\mathbb{R}}(\begin{pmatrix}1&2\\2&4\end{pmatrix})$
+\item $\displaystyle \operatorname{Cholesky}_{\mathbb{R}}(\begin{pmatrix}2&1\\1&2\end{pmatrix})$
+\item $\displaystyle \operatorname{Cholesky}_{\mathbb{R}}(\begin{pmatrix}1&2\\2&4\end{pmatrix})$
+\item $\displaystyle \operatorname{LU}_{\mathbb{Q}}(\begin{pmatrix}0&1&2\\0&2&4\end{pmatrix})$
+\item $\displaystyle \{(x,y)\in\mathbb{R}^2\mid \begin{cases}x+y=1\\x-y=2\end{cases}\}$
+\item $\displaystyle \{(x,y)\in\mathbb{R}^2\mid \begin{cases}\sqrt{2}x+y=1\\x-y=2\end{cases}\}$
+\item $\displaystyle \{(x,y)\in\mathbb{R}^2\mid \begin{cases}\pi x+y=1\\x-y=2\end{cases}\}$
+\end{enumerate}
+\endgroup
+
+\newpage
+\capline{CATALOGUE \quad / \quad M62--M70}
+\heading{A controlled family of linear systems}
+The coefficient of $x$ in the second row changes the exceptional set. M68--M70 also change the right-hand side to zero.
+\legend
+\begingroup
+\normalsize
+\setlength{\leftmargini}{16mm}
+\renewcommand{\labelenumi}{\sffamily\bfseries M\arabic{enumi}\quad
+\ifcase\numexpr\value{enumi}-62\relax \markU\or \markC\or \markU\or \markC\or \markC\or \markC\or \markC\or \markU\or \markU\fi}
+\begin{enumerate}
+\setcounter{enumi}{61}
+\setlength{\itemsep}{5pt}
+\item $\displaystyle \forall t\in\mathbb{R}\ \{(x,y)\in\mathbb{R}^2\mid \begin{cases} t x+y=1\\2x+t y=2\end{cases}\}$
+\item $\displaystyle \forall t\in\mathbb{R}\ \{(x,y)\in\mathbb{R}^2\mid \begin{cases} t x+y=1\\1x+t y=2\end{cases}\}$
+\item $\displaystyle \forall t\in\mathbb{R}\ \{(x,y)\in\mathbb{R}^2\mid \begin{cases} t x+y=1\\3x+t y=2\end{cases}\}$
+\item $\displaystyle \forall t\in\mathbb{R}\ \{(x,y)\in\mathbb{R}^2\mid \begin{cases} t x+y=1\\4x+t y=2\end{cases}\}$
+\item $\displaystyle \forall t\in\mathbb{R}\ \{(x,y)\in\mathbb{R}^2\mid \begin{cases} t x+y=1\\0x+t y=2\end{cases}\}$
+\item $\displaystyle \forall t\in\mathbb{R}\ \{(x,y)\in\mathbb{R}^2\mid \begin{cases} t x+y=1\\-1x+t y=2\end{cases}\}$
+\item $\displaystyle \forall t\in\mathbb{R}\ \{(x,y)\in\mathbb{R}^2\mid \begin{cases} t x+y=0\\1x+t y=0\end{cases}\}$
+\item $\displaystyle \forall t\in\mathbb{R}\ \{(x,y)\in\mathbb{R}^2\mid \begin{cases} t x+y=0\\2x+t y=0\end{cases}\}$
+\item $\displaystyle \forall t\in\mathbb{R}\ \{(x,y)\in\mathbb{R}^2\mid \begin{cases} t x+y=0\\3x+t y=0\end{cases}\}$
+\end{enumerate}
+\endgroup
+
+\newpage
+\capline{CATALOGUE \quad / \quad M71--M80}
+\heading{Verifying a claim versus computing it}
+M71--M76 ask for explicit equalities. Compare the scalar controls P1--P8 and the complex operations M77--M78.
+\legend
+\begingroup
+\normalsize
+\setlength{\leftmargini}{16mm}
+\renewcommand{\labelenumi}{\sffamily\bfseries M\arabic{enumi}\quad
+\ifcase\numexpr\value{enumi}-71\relax \markU\or \markU\or \markU\or \markU\or \markU\or \markU\or \markC\or \markC\or \markU\or \markU\fi}
+\begin{enumerate}
+\setcounter{enumi}{70}
+\setlength{\itemsep}{5pt}
+\item $\displaystyle \det \begin{pmatrix}1&\sqrt{2}\\\sqrt{2}&2\end{pmatrix}=0$
+\item $\displaystyle \det \begin{pmatrix}1&\sqrt{4}\\\sqrt{4}&4\end{pmatrix}=0$
+\item $\displaystyle \det \begin{pmatrix}1&\pi\\0&1\end{pmatrix}=1$
+\item $\displaystyle \det \begin{pmatrix}1&i\\i&1\end{pmatrix}=2$
+\item $\displaystyle \det \begin{pmatrix}1&\sin(\frac{\pi}{6})\\2&3\end{pmatrix}=2$
+\item $\displaystyle \det \begin{pmatrix}\sqrt{2}&0\\0&\sqrt{2}\end{pmatrix}=2$
+\item $\displaystyle \operatorname{charpoly}_{\mathbb{C}}(\begin{pmatrix}1&i\\i&1\end{pmatrix})$
+\item $\displaystyle \operatorname{rank}_{\mathbb{C}}(\begin{pmatrix}1&i\\i&1\end{pmatrix})$
+\item $\displaystyle \operatorname{rank}_{\mathbb{R}}(\begin{pmatrix}1&\sqrt{2}\\\sqrt{2}&2\end{pmatrix})=1$
+\item $\displaystyle \forall t\in\mathbb{R}(\operatorname{rank}_{\mathbb{R}}(\begin{pmatrix}t&1\\1&\frac{1}{t}\end{pmatrix}))$
+\end{enumerate}
+\endgroup
+
+\newpage
+\capline{CATALOGUE \quad / \quad M81--M88}
+\heading{Spectral families and negative controls}
+M84 and M86 state the correct exceptional set. M85 and M87 move it, and both require refutations.
+\legend
+\begingroup
+\normalsize
+\setlength{\leftmargini}{16mm}
+\renewcommand{\labelenumi}{\sffamily\bfseries M\arabic{enumi}\quad
+\ifcase\numexpr\value{enumi}-81\relax \markC\or \markU\or \markU\or \markC\or \markC\or \markC\or \markC\or \markC\fi}
+\begin{enumerate}
+\setcounter{enumi}{80}
+\setlength{\itemsep}{5pt}
+\item $\displaystyle \forall t\in\mathbb{R}(\operatorname{Spec}_{\mathbb{R}}(\begin{pmatrix}0&1\\t&0\end{pmatrix}))$
+\item $\displaystyle \forall t\in\mathbb{R}(\operatorname{GeometricMultiplicities}_{\mathbb{R}}(\begin{pmatrix}t&1\\1&t\end{pmatrix}))$
+\item $\displaystyle \{t\in\mathbb{R}\mid\operatorname{Diagonalizable}_{\mathbb{R}}(\begin{pmatrix}t&1\\1&t\end{pmatrix})\}$
+\item $\displaystyle \forall t\in\mathbb{R}\ (\{(x,y)\in\mathbb{R}^2\mid tx+y=1\land 2x+ty=2\}=\emptyset\iff t^2=2)$
+\item $\displaystyle \forall t\in\mathbb{R}\ (\{(x,y)\in\mathbb{R}^2\mid tx+y=1\land 2x+ty=2\}=\emptyset\iff t^2=1)$
+\item $\displaystyle \forall t\in\mathbb{R}\ (\det \begin{pmatrix}t&2\\1&t\end{pmatrix}=0\iff t^2=2)$
+\item $\displaystyle \forall t\in\mathbb{R}\ (\det \begin{pmatrix}t&2\\1&t\end{pmatrix}=0\iff t^2=1)$
+\item $\displaystyle \forall t\in\mathbb{R}\ (\operatorname{rank} \begin{pmatrix}t&2\\1&t\end{pmatrix}=1\iff t^2=2)$
+\end{enumerate}
+\endgroup
+
+\newpage
+\capline{CATALOGUE \quad / \quad A1--A17}
+\heading{Radicals, exponentials and parameters}
+A11 and A12 compare equation and inequality solving. The latter remains outside the independently certified quadratic family in this run.
+\legend
+\begingroup
+\normalsize
+\setlength{\leftmargini}{16mm}
+\renewcommand{\labelenumi}{\sffamily\bfseries A\arabic{enumi}\quad
+\ifcase\numexpr\value{enumi}-1\relax \markC\or \markC\or \markC\or \markC\or \markC\or \markC\or \markC\or \markC\or \markC\or \markC\or \markC\or \markA\or \markA\or \markA\or \markU\or \markC\or \markC\fi}
+\begin{enumerate}
+\setcounter{enumi}{0}
+\setlength{\itemsep}{6pt}
+\item $\displaystyle \{x\in\mathbb{R}\mid x^5-x-1=0\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \sqrt{x+2}+\sqrt{3-x}>2\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \sqrt{x+\sqrt{x+1}}\ge x\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \sqrt[3]{x+1}+\sqrt[3]{x-1}=1\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid 2^x+4^x>6\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid 2^x+3^x=5\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \ln x=x-1\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid x^x=2\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \ln x>\frac{x}{2}\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid |\ln x|<2\}$
+\item $\displaystyle \forall a\in\mathbb{R}\ \{x\in\mathbb{R}\mid ax^2+x+1=0\}$
+\item $\displaystyle \forall a\in\mathbb{R}\ \{x\in\mathbb{R}\mid ax^2+x+1>0\}$
+\item $\displaystyle \forall a\in\mathbb{R}\ \{x\in\mathbb{R}\mid x^2>a\}$
+\item $\displaystyle \forall a\in\mathbb{R}\ \{x\in\mathbb{R}\mid \frac{x-a}{x+1}\ge0\}$
+\item $\displaystyle \forall a\in\mathbb{R}\ \{x\in\mathbb{R}\mid |x-a|\le1\}$
+\item $\displaystyle \{(x,y)\in\mathbb{R}^{2}\mid x+y=5\land xy=6\}$
+\item $\displaystyle \{(x,y)\in\mathbb{R}^{2}\mid x^2+y^2=1\land x=y\}$
+\end{enumerate}
+\endgroup
+
+\newpage
+\capline{CATALOGUE \quad / \quad A18--A33}
+\heading{Systems, integer points and quantifiers}
+A31 and A33 are false. A witness suffices to refute them. A positive result needs a proof covering the entire quantified domain.
+\legend
+\begingroup
+\normalsize
+\setlength{\leftmargini}{16mm}
+\renewcommand{\labelenumi}{\sffamily\bfseries A\arabic{enumi}\quad
+\ifcase\numexpr\value{enumi}-18\relax \markC\or \markU\or \markU\or \markC\or \markN\or \markU\or \markC\or \markC\or \markC\or \markC\or \markC\or \markC\or \markA\or \markC\or \markC\or \markC\fi}
+\begin{enumerate}
+\setcounter{enumi}{17}
+\setlength{\itemsep}{6pt}
+\item $\displaystyle \{(x,y)\in\mathbb{R}^{2}\mid x^2+y^2=1\land xy=\frac{1}{4}\}$
+\item $\displaystyle \{(x,y)\in\mathbb{R}^{2}\mid x^2+y^2\le1\land x>0\}$
+\item $\displaystyle \{(x,y,z)\in\mathbb{R}^{3}\mid x+y+z=6\land xy+yz+zx=11\land xyz=6\}$
+\item $\displaystyle \{z\in\mathbb{C}\mid z^4+1=0\}$
+\item $\displaystyle \{z\in\mathbb{C}\mid |z|=1\}$
+\item $\displaystyle \{z\in\mathbb{C}\mid z+\overline{z}=2\}$
+\item $\displaystyle \{(x,y)\in\mathbb{Z}^{2}\mid 3x+5y=8\}$
+\item $\displaystyle \{(x,y)\in\mathbb{Z}^{2}\mid x^2+y^2=65\}$
+\item $\displaystyle \{(x,y)\in\mathbb{Z}^{2}\mid x^2-2y^2=1\}$
+\item $\displaystyle \forall n\in\mathbb{Z}\ \exists m\in\mathbb{Z}\ (m>n)$
+\item $\displaystyle \forall n\in\mathbb{Z}\ \exists m\in\mathbb{Z}\ (2m\le n\land n<2m+2)$
+\item $\displaystyle \forall x\in\mathbb{R}\ \exists y\in\mathbb{R}\ (y^2=x^2+1)$
+\item $\displaystyle \forall x\in\mathbb{R}\ \exists y\in\mathbb{R}\ (y^3+y=x)$
+\item $\displaystyle \forall x\in\mathbb{R}\ \exists y\in\mathbb{R}\ (y^2=x)$
+\item $\displaystyle \forall n\in\mathbb{N}\ (n\ge1\implies n^2\ge n)$
+\item $\displaystyle \forall n\in\mathbb{N}\ (n\ge1\implies n^2>n)$
+\end{enumerate}
+\endgroup
+
+\newpage
+\capline{CATALOGUE \quad / \quad C1--C15}
+\heading{Limits, derivatives and antiderivatives}
+C4--C6 distinguish oscillation with and without decay. The derivative formulas retain the domain restrictions of the source.
+\legend
+\begingroup
+\normalsize
+\setlength{\leftmargini}{16mm}
+\renewcommand{\labelenumi}{\sffamily\bfseries C\arabic{enumi}\quad
+\ifcase\numexpr\value{enumi}-1\relax \markC\or \markC\or \markC\or \markC\or \markC\or \markC\or \markC\or \markC\or \markC\or \markC\or \markC\or \markC\or \markC\or \markC\or \markC\fi}
+\begin{enumerate}
+\setcounter{enumi}{0}
+\setlength{\itemsep}{6pt}
+\item $\displaystyle \lim_{x\to0}\frac{\sin x}{x}$
+\item $\displaystyle \lim_{x\to0}\frac{\sin x-x}{x^3}$
+\item $\displaystyle \lim_{x\to0}\frac{e^{\sin x}-1-x}{x^2}$
+\item $\displaystyle \lim_{x\to0}x\sin(\frac{1}{x})$
+\item $\displaystyle \lim_{x\to0}\sin(\frac{1}{x})$
+\item $\displaystyle \lim_{x\to+\infty}\frac{\sin(x^2)}{x}$
+\item $\displaystyle \lim_{x\to+\infty}\left(\sqrt{x^2+2x}-x\right)$
+\item $\displaystyle \lim_{x\to+\infty}\left(1+\frac{1}{x}\right)^x$
+\item $\displaystyle \frac{d}{dx}\left(x^x\right)$
+\item $\displaystyle \frac{d}{dx}\left((\sin x)^{\cos x}\right)$
+\item $\displaystyle \frac{d}{dx}\left(\arctan(\sqrt{x})\right)$
+\item $\displaystyle \frac{d}{dx}\left(\ln(1+\sin^2 x)\right)$
+\item $\displaystyle \int x e^{x^2}\,dx$
+\item $\displaystyle \int \frac{x}{1+x^4}\,dx$
+\item $\displaystyle \int \frac{1}{1+x^4}\,dx$
+\end{enumerate}
+\endgroup
+
+\newpage
+\capline{CATALOGUE \quad / \quad C16--C30}
+\heading{Integration and series}
+C20 and C22 require additional verification steps. Compare C23 with the whole-line controls on the next page.
+\legend
+\begingroup
+\normalsize
+\setlength{\leftmargini}{16mm}
+\renewcommand{\labelenumi}{\sffamily\bfseries C\arabic{enumi}\quad
+\ifcase\numexpr\value{enumi}-16\relax \markC\or \markC\or \markC\or \markC\or \markA\or \markC\or \markA\or \markN\or \markC\or \markC\or \markC\or \markC\or \markC\or \markC\or \markC\fi}
+\begin{enumerate}
+\setcounter{enumi}{15}
+\setlength{\itemsep}{6pt}
+\item $\displaystyle \int \frac{1}{2+\sin x}\,dx$
+\item $\displaystyle \int e^{x}\cos x\,dx$
+\item $\displaystyle \int \ln(1+x^2)\,dx$
+\item $\displaystyle \int_0^1\frac{1}{1+x^2}\,dx$
+\item $\displaystyle \int_0^1\frac{\ln(1+x)}{x}\,dx$
+\item $\displaystyle \int_0^{\pi}\sin^4 x\,dx$
+\item $\displaystyle \int_0^{\pi}\frac{1}{2+\cos x}\,dx$
+\item $\displaystyle \int_0^{+\infty}e^{-x^2}\,dx$
+\item $\displaystyle \int_0^{+\infty}\frac{\sin x}{x}\,dx$
+\item $\displaystyle \sum_{n=1}^{\infty}\frac{1}{n(n+1)}$
+\item $\displaystyle \sum_{n=1}^{\infty}\frac{1}{n^2}$
+\item $\displaystyle \sum_{n=1}^{\infty}\frac{1}{n^4}$
+\item $\displaystyle \sum_{n=1}^{\infty}\frac{(-1)^{n+1}}{n}$
+\item $\displaystyle \sum_{n=1}^{\infty}\frac{1}{n^2}\in\mathbb{R}$
+\item $\displaystyle \sum_{n=2}^{\infty}\frac{1}{n(\ln n)^2}\in\mathbb{R}$
+\end{enumerate}
+\endgroup
+
+\newpage
+\capline{CATALOGUE \quad / \quad G1--G12}
+\heading{Gaussian and improper integrals}
+G6 asks only about convergence. G2 asks about the value. G12 deliberately doubles the whole-line result.
+\legend
+\begingroup
+\normalsize
+\setlength{\leftmargini}{16mm}
+\renewcommand{\labelenumi}{\sffamily\bfseries G\arabic{enumi}\quad
+\ifcase\numexpr\value{enumi}-1\relax \markC\or \markN\or \markA\or \markN\or \markC\or \markA\or \markU\or \markA\or \markA\or \markA\or \markC\or \markC\fi}
+\begin{enumerate}
+\setcounter{enumi}{0}
+\setlength{\itemsep}{6pt}
+\item $\displaystyle \int_{-\infty}^{+\infty} e^{-x^{2}}\,dx$
+\item $\displaystyle \int_{0}^{+\infty} e^{-x^{2}}\,dx=\frac{\sqrt{\pi}}{2}$
+\item $\displaystyle \int_{0}^{+\infty} x e^{-x^{2}}\,dx$
+\item $\displaystyle \int_{0}^{+\infty} x^2 e^{-x^{2}}\,dx$
+\item $\displaystyle \int_{-\infty}^{+\infty} x^2 e^{-x^{2}}\,dx$
+\item $\displaystyle \int_{0}^{+\infty} e^{-x^{2}}\,dx\in\mathbb{R}$
+\item $\displaystyle \int_{-\infty}^{+\infty} e^{-x^{2}}\,dx=2\int_{0}^{+\infty} e^{-x^{2}}\,dx$
+\item $\displaystyle \int_{0}^{+\infty} \frac{1}{1+x^{4}}\,dx$
+\item $\displaystyle \int_{0}^{+\infty} \frac{1}{1+x^{2}}\,dx$
+\item $\displaystyle \int_{0}^{1} \frac{1}{\sqrt{1-x^2}}\,dx$
+\item $\displaystyle \int_{-\infty}^{+\infty} e^{-x^{2}}\,dx=\sqrt{\pi}$
+\item $\displaystyle \int_{-\infty}^{+\infty} e^{-x^{2}}\,dx=2\sqrt{\pi}$
+\end{enumerate}
+\endgroup
+
+\newpage
+\capline{CATALOGUE \quad / \quad D1--D14}
+\heading{Differential equations}
+Initial conditions are part of the task. D9 uses a rational acceleration, D13 a quantified constant. D14 accepts a complete series representation.
+\legend
+\begingroup
+\normalsize
+\setlength{\leftmargini}{16mm}
+\renewcommand{\labelenumi}{\sffamily\bfseries D\arabic{enumi}\quad
+\ifcase\numexpr\value{enumi}-1\relax \markC\or \markC\or \markC\or \markN\or \markN\or \markN\or \markC\or \markC\or \markC\or \markC\or \markC\or \markC\or \markU\or \markC\fi}
+\begin{enumerate}
+\setcounter{enumi}{0}
+\setlength{\itemsep}{6pt}
+\item $\displaystyle \{y\in C^{1}(\mathbb{R})\mid\forall x\in\mathbb{R}\ (y'=2x)\land y(0)=1\}$
+\item $\displaystyle \{y\in C^{2}(\mathbb{R})\mid\forall x\in\mathbb{R}\ (y''+y=0)\land y(0)=1\land y'(0)=0\}$
+\item $\displaystyle \{y\in C^{2}(\mathbb{R})\mid\forall x\in\mathbb{R}\ (y''+y=\sin x)\land y(0)=0\land y'(0)=0\}$
+\item $\displaystyle \{y\in C^{2}(\mathbb{R})\mid\forall x\in\mathbb{R}\ (y''+xy'+y=0)\land y(0)=1\land y'(0)=0\}$
+\item $\displaystyle \{y\in C^{1}(\mathbb{R})\mid\forall x\in\mathbb{R}\ (y'=y\cdot(1-y))\land y(0)=\frac12\}$
+\item $\displaystyle \{y\in C^{2}(\mathbb{R})\mid\forall x\in\mathbb{R}\ (y''+\sin y=0)\land y(0)=0\land y'(0)=0\}$
+\item $\displaystyle \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y' + 2xy = x)\}$
+\item $\displaystyle \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y'' - 3y' + 2y = e^{3x}) \land y(0) = 1 \land y'(0) = 0\}$
+\item $\displaystyle \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y''=-\frac{981}{100})\land y(0)=1\land y'(0)=0\}$
+\item $\displaystyle \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y''+4y=0)\land y(0)=1\land y'(0)=0\}$
+\item $\displaystyle \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y''+2y'+4y=0)\land y(0)=1\land y'(0)=0\}$
+\item $\displaystyle \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y''+4y=\cos(2x))\land y(0)=0\land y'(0)=0\}$
+\item $\displaystyle \forall a\in\mathbb{R}\ \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y''=a)\land y(0)=1\land y'(0)=0\}$
+\item $\displaystyle \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y''=x y)\land y(0)=1\land y'(0)=0\}$
+\end{enumerate}
+\endgroup
+
+\newpage
+\capline{CATALOGUE \quad / \quad P1--P16}
+\heading{Scalar values and boundary controls}
+P1--P8 isolate scalar computations used inside matrices. P11--P12 exercise tangent preimages. P13--P16 probe the maximum of sine.
+\legend
+\begingroup
+\normalsize
+\setlength{\leftmargini}{16mm}
+\renewcommand{\labelenumi}{\sffamily\bfseries P\arabic{enumi}\quad
+\ifcase\numexpr\value{enumi}-1\relax \markC\or \markC\or \markC\or \markC\or \markC\or \markC\or \markC\or \markC\or \markC\or \markC\or \markC\or \markC\or \markC\or \markC\or \markC\or \markC\fi}
+\begin{enumerate}
+\setcounter{enumi}{0}
+\setlength{\itemsep}{6pt}
+\item $\displaystyle \sqrt{4}=2$
+\item $\displaystyle \sqrt{2}\sqrt{2}=2$
+\item $\displaystyle \sin(\frac{\pi}{6})=\frac{1}{2}$
+\item $\displaystyle 1\cdot 2-\sqrt2\sqrt2=0$
+\item $\displaystyle \cos^2(\frac{\pi}{7})+\sin^2(\frac{\pi}{7})=1$
+\item $\displaystyle \forall t\in\mathbb{R}\ (\cos^2 t+\sin^2 t=1)$
+\item $\displaystyle \forall t\in\mathbb{R}\ (t\ne0\implies t\cdot\frac1t=1)$
+\item $\displaystyle \forall t\in\mathbb{R}\ (t\ne0\implies \det \begin{pmatrix}t&1\\1&t\end{pmatrix}=t^2-1)$
+\item $\displaystyle \{x\in\mathbb{R}\mid \sin x>0\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid 1+\sin x>1\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \tan x>2\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \tan(2x+\frac{\pi}{3})\ge 2\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \sin x>2\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \sin x\ge 1\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \sin x>1\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \sin x<1\}$
+\end{enumerate}
+\endgroup
+
+\newpage
+\capline{CATALOGUE \quad / \quad P17--P28}
+\heading{Endpoint and identity controls}
+P18 includes the excluded left endpoint and P19 includes the excluded right endpoint. P20 is T12 in another form. P27 and P28 have identical solution sets.
+\legend
+\begingroup
+\normalsize
+\setlength{\leftmargini}{16mm}
+\renewcommand{\labelenumi}{\sffamily\bfseries P\arabic{enumi}\quad
+\ifcase\numexpr\value{enumi}-17\relax \markC\or \markC\or \markC\or \markC\or \markU\or \markU\or \markC\or \markU\or \markU\or \markU\or \markA\or \markC\fi}
+\begin{enumerate}
+\setcounter{enumi}{16}
+\setlength{\itemsep}{6pt}
+\item $\displaystyle \forall x\in\mathbb{R}\ (\sin x>0\iff\exists k\in\mathbb{Z}\ (2k\pi<x<\pi+2k\pi))$
+\item $\displaystyle \forall x\in\mathbb{R}\ (\sin x>0\iff\exists k\in\mathbb{Z}\ (2k\pi\le x<\pi+2k\pi))$
+\item $\displaystyle \forall x\in\mathbb{R}\ (\sin x>0\iff\exists k\in\mathbb{Z}\ (2k\pi<x\le\pi+2k\pi))$
+\item $\displaystyle \{x\in\mathbb{R}\mid \sin(x+\frac{\pi}{5})>\sin(\frac{\pi}{2}-2x)\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \sin(2x+\frac{\pi}{7})-\sin x>0\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid 2\cos(\frac{3x}{2}+\frac{\pi}{14})\sin(\frac{x}{2}+\frac{\pi}{14})>0\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \sin(x^2)> \frac{1}{2}\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \sin((x+1)^2)> \frac{1}{2}\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \sin(x^2+2x+1)> \frac{1}{2}\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \sin(x^2-1)>\frac{1}{2}\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \sin(x^2+\pi)>0\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid -\sin(x^2)>0\}$
+\end{enumerate}
+\endgroup
+
+\newpage
+\capline{CATALOGUE \quad / \quad F1--F12}
+\heading{Phase sweep, first part}
+Read in order of increasing denominator. The third comparison for $d=5$ appears at T12, and the third for $d=6$ at T11.
+\legend
+\begingroup
+\normalsize
+\setlength{\leftmargini}{16mm}
+\renewcommand{\labelenumi}{\sffamily\bfseries F\arabic{enumi}\quad
+\ifcase\numexpr\value{enumi}-1\relax \markC\or \markC\or \markC\or \markA\or \markA\or \markA\or \markA\or \markA\or \markA\or \markC\or \markC\or \markA\fi}
+\begin{enumerate}
+\setcounter{enumi}{0}
+\setlength{\itemsep}{6pt}
+\item $\displaystyle \{x\in\mathbb{R}\mid \sin(x+\frac{\pi}{2})>0\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \sin(2x+\frac{\pi}{2})>\sin x\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \sin(x+\frac{\pi}{2})>\cos(2x)\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \sin(x+\frac{\pi}{3})>0\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \sin(2x+\frac{\pi}{3})>\sin x\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \sin(x+\frac{\pi}{3})>\cos(2x)\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \sin(x+\frac{\pi}{4})>0\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \sin(2x+\frac{\pi}{4})>\sin x\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \sin(x+\frac{\pi}{4})>\cos(2x)\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \sin(x+\frac{\pi}{5})>0\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \sin(2x+\frac{\pi}{5})>\sin x\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \sin(x+\frac{\pi}{6})>0\}$
+\end{enumerate}
+\endgroup
+
+\newpage
+\capline{CATALOGUE \quad / \quad F13--F24}
+\heading{Phase sweep, second part}
+The second comparison for $d=7$ appears at T13. The full grid on the diagnosis page uses each of the 27 formulas once.
+\legend
+\begingroup
+\normalsize
+\setlength{\leftmargini}{16mm}
+\renewcommand{\labelenumi}{\sffamily\bfseries F\arabic{enumi}\quad
+\ifcase\numexpr\value{enumi}-13\relax \markA\or \markC\or \markC\or \markC\or \markC\or \markC\or \markC\or \markC\or \markC\or \markA\or \markA\or \markA\fi}
+\begin{enumerate}
+\setcounter{enumi}{12}
+\setlength{\itemsep}{6pt}
+\item $\displaystyle \{x\in\mathbb{R}\mid \sin(2x+\frac{\pi}{6})>\sin x\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \sin(x+\frac{\pi}{7})>0\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \sin(x+\frac{\pi}{7})>\cos(2x)\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \sin(x+\frac{\pi}{8})>0\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \sin(2x+\frac{\pi}{8})>\sin x\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \sin(x+\frac{\pi}{8})>\cos(2x)\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \sin(x+\frac{\pi}{10})>0\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \sin(2x+\frac{\pi}{10})>\sin x\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \sin(x+\frac{\pi}{10})>\cos(2x)\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \sin(x+\frac{\pi}{12})>0\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \sin(2x+\frac{\pi}{12})>\sin x\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \sin(x+\frac{\pi}{12})>\cos(2x)\}$
+\end{enumerate}
+\endgroup
+
+\newpage
+\capline{CATALOGUE \quad / \quad R1--R9}
+\heading{Compact radical regression}
+Each single digit belongs to its radical. In R7 the square applies to the root. R8 would require an incorrect negative result.
+\legend
+\begingroup
+\normalsize
+\setlength{\leftmargini}{16mm}
+\renewcommand{\labelenumi}{\sffamily\bfseries R\arabic{enumi}\quad
+\ifcase\numexpr\value{enumi}-1\relax \markC\or \markC\or \markC\or \markC\or \markC\or \markC\or \markC\or \markC\or \markC\fi}
+\begin{enumerate}
+\setcounter{enumi}{0}
+\setlength{\itemsep}{6pt}
+\item $\displaystyle 1\cdot 2-\sqrt2\sqrt2$
+\item $\displaystyle \sqrt2$
+\item $\displaystyle \sqrt{2}$
+\item $\displaystyle \sqrt[3]2$
+\item $\displaystyle \sqrt[3]{2}$
+\item $\displaystyle \sqrt[3]8=2$
+\item $\displaystyle \sqrt2^2=2$
+\item $\displaystyle \sqrt2^2=-2$
+\item $\displaystyle \sqrt 0$
+\end{enumerate}
+\endgroup
+\end{document}

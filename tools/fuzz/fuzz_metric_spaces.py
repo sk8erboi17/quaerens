@@ -37,6 +37,7 @@ import fractions
 import itertools
 import os
 import random
+from functools import lru_cache
 import subprocess
 import sys
 
@@ -85,27 +86,32 @@ def num(q):
     return "%s\\frac{%d}{%d}" % (sign, abs(q.numerator), q.denominator)
 
 
-def value(t, d, e, phi, x, y):
+def edge_value(t, d, e, pullback):
     """Il valore esatto di E(x, y) su uno spazio del catalogo."""
     op = t[0]
     if op == "d":
-        return d[x][y]
+        return d
     if op == "e":
-        return e[x][y]
+        return e
     if op == "phi":
-        return d[phi[x]][phi[y]]
+        return pullback
     if op == "scale":
-        return F(t[1]) * value(t[2], d, e, phi, x, y)
+        return F(t[1]) * edge_value(t[2], d, e, pullback)
     if op in ("add", "sub", "max", "min"):
-        a, b = value(t[1], d, e, phi, x, y), value(t[2], d, e, phi, x, y)
+        a, b = edge_value(t[1], d, e, pullback), edge_value(t[2], d, e, pullback)
         return {"add": a + b, "sub": a - b, "max": max(a, b), "min": min(a, b)}[op]
     if op == "minc":
-        return min(value(t[1], d, e, phi, x, y), F(t[2]))
+        return min(edge_value(t[1], d, e, pullback), F(t[2]))
     if op == "shift":
-        return value(t[1], d, e, phi, x, y) + F(t[2])
+        return edge_value(t[1], d, e, pullback) + F(t[2])
     if op == "square":
-        return value(t[1], d, e, phi, x, y) ** 2
+        return edge_value(t[1], d, e, pullback) ** 2
     raise ValueError(op)
+
+
+def value(t, d, e, phi, x, y):
+    """Le tre distanze di ingresso sul lato ordinato (x, y)."""
+    return edge_value(t, d[x][y], e[x][y], d[phi[x]][phi[y]])
 
 
 def generate(depth):
@@ -187,19 +193,49 @@ def is_distance(t, d, e, phi, n):
 
 
 def counterexample(t, hypothesis):
-    """Uno spazio del catalogo in cui l'enunciato è falso, o None."""
+    """Il primo numero di punti che ammette una violazione nel catalogo."""
+    # E dipende dai tre dati sul singolo lato. Tutte le operazioni
+    # conservano la simmetria. Per la diagonale basta un punto, poi
+    # servono la positività su ogni coppia e i tre versi della disuguaglianza
+    # su ogni terna distinta. Si conserva un testimone per configurazione.
+    @lru_cache(maxsize=None)
+    def edge(a, b, c):
+        return edge_value(t, a, b, c)
+
+    direct, second, mapped = (uses(t, name) for name in ("d", "e", "phi"))
     for n in range(1, 5):
         ms = list(metrics(n)) if n < 4 else list(itertools.islice(metrics(n), 200))
-        maps = list(itertools.product(range(n), repeat=n)) if uses(t, "phi") else [tuple(range(n))]
+        if n == 1:
+            if not is_distance(t, ms[0], ms[0], (0,), n):
+                return n
+            continue
+        maps = list(itertools.product(range(n), repeat=n)) if mapped else [tuple(range(n))]
+        if hypothesis == "injective":
+            maps = [phi for phi in maps if len(set(phi)) == n]
+        faces = list(itertools.combinations(range(n), min(3, n)))
+        edges = [list(itertools.combinations(face, 2)) for face in faces]
+        joint = [{} for face in faces]
+        # Le scelte di d e della mappa possono essere correlate. La seconda
+        # metrica è libera e si combina solo con la stessa terna di indici,
+        # anche nel catalogo troncato a quattro punti.
         for d in ms:
-            for e in (ms if uses(t, "e") else [d]):
-                for phi in maps:
-                    if hypothesis == "injective" and len(set(phi)) != n:
-                        continue
-                    if hypothesis == "isometry" and any(d[phi[x]][phi[y]] != d[x][y] for x in range(n) for y in range(n)):
-                        continue
-                    if not is_distance(t, d, e, phi, n):
-                        return n
+            for phi in maps:
+                if hypothesis == "isometry" and any(d[phi[x]][phi[y]] != d[x][y] for x in range(n) for y in range(n)):
+                    continue
+                for pairs, seen in zip(edges, joint):
+                    key = tuple((d[x][y] if direct else 0, d[phi[x]][phi[y]] if mapped else 0) for x, y in pairs)
+                    seen.setdefault(key, (d, phi))
+        for pairs, seen in zip(edges, joint):
+            others = {tuple(e[x][y] for x, y in pairs): e for e in (ms if second else ms[:1])}
+            for data, (d, phi) in seen.items():
+                for sides, e in others.items():
+                    v = [edge(a, b, c) for (a, c), b in zip(data, sides)]
+                    if min(v) <= 0 or (len(v) == 3 and 2 * max(v) > sum(v)):
+                        # Prima di riferire il difetto, controllo tutti gli
+                        # assiomi sulle tabelle originali con i punti nominati.
+                        if not is_distance(t, d, e, phi, n):
+                            return n
+                        raise AssertionError("projected violation missing on original tables")
     return None
 
 

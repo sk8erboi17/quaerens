@@ -1,6 +1,23 @@
 # Image input
 
-q4 reads images through the vision projector published with the model
+## Mistral 5 Nano
+
+Nano reads PNG and JPEG through the Pixtral encoder embedded in the GGUF.
+Use `--image` or attach an image in a conversation. Omit `--mmproj`.
+Each image contributes its patch embeddings and the row separators
+`[IMG_BREAK]` and `[IMG_END]` to the context. q4 retains the image spans
+for subsequent turns and rebuilds them from saved images on resume.
+
+If the backend reports non-finite embeddings, q4 logs the failure and
+retries with a smaller image, first at 640 pixels and then at 448 pixels
+on the long side when those sizes reduce the input. It never sends a
+failed embedding to the model. The RGB path and retries use private
+temporary PNGs. The agent converts local Mobbin WebP references separately
+before encoding. See [Mobbin and design checks](AGENT.md#design).
+
+## Qwen4
+
+Qwen4 reads images through the vision projector published with the model
 (`mmproj-F16.gguf`, projector type `qwen3vl_merger`). The pipeline is C on
 GGML, written from llama.cpp's libmtmd (`tools/mtmd`), and it is checked
 against libmtmd bit for bit: the same image tokens, the same image embeddings

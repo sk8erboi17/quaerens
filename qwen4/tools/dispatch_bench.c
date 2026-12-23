@@ -1019,8 +1019,67 @@ static void check_topk_moe(ggml_backend_t be, FILE *f) {
     printf("router top-k 32..1024 experts, 14 rows x9 shapes  %016llx\n", (unsigned long long) h);
 }
 
+/* Verifica l'intero buffer, comprese le celle vicine alla destinazione.
+ * La sorgente può iniziare dopo la destinazione o avere righe non contigue. */
+static bool check_copy_words(ggml_backend_t be) {
+    static const struct {
+        int words, offset;
+        bool reverse, strided;
+    } cases_copy[] = {
+        {524284, 0, false, false}, {524288, 0, false, false},
+        {524292, 0, true, false},  {524292, 1, false, false},
+        {524289, 0, false, false}, {524288, 0, false, true}
+    };
+    const uint32_t special[] = {0, 0x80000000u, 1, 0x7fa00231u, 0xffc07319u, 0x7f800000u};
+    for (size_t c = 0; c < sizeof cases_copy / sizeof cases_copy[0]; c++) {
+        const int n = cases_copy[c].words;
+        const int row = cases_copy[c].strided ? 4 : n;
+        const int stride = row + (cases_copy[c].strided ? 1 : 0);
+        const int span = n / row * stride;
+        const int high = (span + 7) / 4 * 4;
+        const int src = cases_copy[c].reverse ? high : cases_copy[c].offset;
+        const int dst = cases_copy[c].reverse ? 0 : high;
+        const size_t total = (size_t) high + span + 4;
+        struct ggml_context *ctx = ggml_init((struct ggml_init_params){
+            .mem_size = 16 * ggml_tensor_overhead() + ggml_graph_overhead_custom(16, false), .no_alloc = true
+        });
+        struct ggml_tensor *storage = ggml_new_tensor_1d(ctx, GGML_TYPE_F32, total);
+        struct ggml_tensor *from = ggml_view_2d(ctx, storage, row, n / row, stride * sizeof(uint32_t), src * sizeof(uint32_t));
+        struct ggml_tensor *to = ggml_view_1d(ctx, storage, n, dst * sizeof(uint32_t));
+        struct ggml_cgraph *graph = ggml_new_graph_custom(ctx, 16, false);
+        ggml_build_forward_expand(graph, ggml_cpy(ctx, from, to));
+        ggml_backend_buffer_t buf = ggml_backend_alloc_ctx_tensors(ctx, be);
+        uint32_t *expected = malloc(total * sizeof *expected);
+        uint32_t *actual = malloc(total * sizeof *actual);
+        GGML_ASSERT(buf && expected && actual);
+        uint32_t seed = 59;
+        for (size_t i = 0; i < total; i++) {
+            seed = seed * 1664525u + 1013904223u;
+            expected[i] = i % 16 < sizeof special / sizeof special[0] ? special[i % 16] : seed;
+        }
+        ggml_backend_tensor_set(storage, expected, 0, total * sizeof *expected);
+        for (int i = 0; i < n; i++) expected[dst + i] = expected[src + i / row * stride + i % row];
+        bool ok = ggml_backend_graph_compute(be, graph) == GGML_STATUS_SUCCESS;
+        if (ok) {
+            ggml_backend_tensor_get(storage, actual, 0, total * sizeof *actual);
+            ok = memcmp(expected, actual, total * sizeof *actual) == 0;
+        }
+        free(actual);
+        free(expected);
+        ggml_backend_buffer_free(buf);
+        ggml_free(ctx);
+        if (!ok) {
+            fprintf(stderr, "copy check failed for case %zu (%d words)\n", c, n);
+            return false;
+        }
+    }
+    puts("F32 copies: exact words and untouched neighbors");
+    return true;
+}
+
 /* every case once on fixed data; the outputs, in case order, go to path */
 static int run_check(ggml_backend_t be, const char *path) {
+    if (!check_copy_words(be)) return 1;
     FILE *f = fopen(path, "wb");
     if (!f) { perror(path); return 1; }
     for (int c = 0; c < N_CASES; c++) {

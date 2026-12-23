@@ -2,6 +2,14 @@
 #include "dequantize.h"
 #include "quantize.h"
 
+kernel void kernel_cpy_words4(
+        constant uint & count [[buffer(0)]],
+        device const uint4 * src [[buffer(1)]],
+        device uint4 * dst [[buffer(2)]],
+        uint i [[thread_position_in_grid]]) {
+    if (i < count) dst[i] = src[i];
+}
+
 template<typename T0, typename T1>
 kernel void kernel_cpy_t_t(
         constant ggml_metal_kargs_cpy & args,

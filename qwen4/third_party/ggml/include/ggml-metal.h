@@ -42,6 +42,9 @@ extern "C" {
 // TODO: remove in the future
 GGML_BACKEND_API ggml_backend_t ggml_backend_metal_init(void);
 
+// Il grafo combina solo sessioni indipendenti, con i rispettivi buffer privati.
+GGML_BACKEND_API enum ggml_status ggml_backend_metal_graph_compute_joint(ggml_backend_t backend, struct ggml_cgraph * graph);
+
 GGML_BACKEND_API bool ggml_backend_is_metal(ggml_backend_t backend);
 
 GGML_BACKEND_API void ggml_backend_metal_set_abort_callback(ggml_backend_t backend, ggml_abort_callback abort_callback, void * user_data);

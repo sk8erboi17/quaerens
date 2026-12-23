@@ -4,7 +4,9 @@
  * quaerens` has put them beside the test) and the citations of its
  * verdicts, the pieces of the DevTools client (JSON, WebSocket frames),
  * and the design engine without a browser (ask, the plan, the packs, the
- * source rules, the gates). */
+ * source rules, the gates).
+ * La squadra usa gli stessi thread e le stesse code della chat reale.
+ * Al posto della generazione, ciascun turno legge il file assegnato. */
 #include <dirent.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -61,6 +63,139 @@ static q4_tool_result run(const char *name, ...) {
 #define HAS(r, s)  CHECK(strstr((r).text, s) != NULL, "result lacks '%s': %s", s, (r).text)
 #define LACKS(r, s) CHECK(strstr((r).text, s) == NULL, "result has '%s': %s", s, (r).text)
 #define STARTS(r, s) CHECK(strncmp((r).text, s, strlen(s)) == 0, "result does not start with '%s': %s", s, (r).text)
+
+/* La preparazione è sincrona: una copia vede solo lo stato pubblicato
+ * quando è partita, non le modifiche successive del coordinatore. */
+typedef struct {
+    int current, inherited[3], turns[3];
+    int steps[3], max_gap;
+    bool reject;
+} team_fixture;
+
+static bool test_open_chat(void *user, int id, bool forked, char *error, size_t cap) {
+    team_fixture *f = user;
+    if (f->reject) { snprintf(error, cap, "cannot inherit"); return false; }
+    f->inherited[id] = forked ? f->current : 0;
+    return true;
+}
+
+static char *test_worker_turn(void *user, int id, const char *task, bool *failed) {
+    team_fixture *f = user;
+    q4_tools child = {.team = tools.team, .agent_id = id};
+    /* I due primi incarichi sono pronti insieme. Lo scarto fra due
+     * sequenze sempre pronte non deve superare un passo, anche se il
+     * sistema concede subito la stessa serratura allo stesso thread. */
+    if (!f->turns[id]) {
+        for (int step = 0; step < 32; step++) {
+            q4_team_yield(child.team, id);
+            f->steps[id]++;
+            int gap = abs(f->steps[1] - f->steps[2]);
+            if (gap > f->max_gap) f->max_gap = gap;
+        }
+    }
+    strcpy(child.root, tools.root);
+    q4_tool_call c = { .name = "read", .n_args = 1, .arg_name = {"path"}, .arg_val = {(char *)task} };
+    q4_tool_result r;
+    q4_tool_run(&child, &c, &r);
+    *failed = r.failed;
+    q4_buf out = {0};
+    q4_buf_printf(&out, "turn %d inherited %d: %s", ++f->turns[id], f->inherited[id], r.text);
+    q4_tool_result_free(&r);
+    return q4_buf_take(&out);
+}
+
+static void test_team(void) {
+    team_fixture f = {.current = 7};
+    CHECK(!q4_team_new(1, test_open_chat, test_worker_turn, &f) &&
+          !q4_team_new(Q4_TEAM_MAX + 1, test_open_chat, test_worker_turn, &f), "invalid team sizes");
+    q4_tool_result r = run("spawn_agent", "task", "one", "context", "fresh", NULL);
+    CHECK(r.failed, "no team in the default agent");
+    q4_tool_result_free(&r);
+    tools.team = q4_team_new(3, test_open_chat, test_worker_turn, &f);
+    char *schema = q4_tools_schema(false, false, false, false, false, &tools);
+    CHECK(strstr(schema, "spawn_agent") && strstr(schema, "send_agent") && strstr(schema, "wait_agents"), "team schemas");
+    free(schema);
+    tools.agent_id = 1;
+    schema = q4_tools_schema(false, false, false, false, false, &tools);
+    CHECK(!strstr(schema, "spawn_agent") && !strstr(schema, "wait_agents"), "workers cannot see delegation tools");
+    free(schema);
+    r = run("wait_agents", NULL);
+    CHECK(r.failed, "workers cannot collect other workers' reports");
+    q4_tool_result_free(&r);
+    tools.agent_id = 0;
+    tools.quaerens_only = true;
+    r = run("spawn_agent", "context", "fresh", "task", "one", NULL);
+    CHECK(r.failed, "no team in solver-only mode");
+    q4_tool_result_free(&r);
+    tools.quaerens_only = false;
+    r = run("spawn_agent", "context", "fresh", "task", " \n ", NULL);
+    CHECK(r.failed, "empty task");
+    q4_tool_result_free(&r);
+    r = run("spawn_agent", "context", "copy", "task", "one", NULL);
+    CHECK(r.failed, "unknown context");
+    q4_tool_result_free(&r);
+    f.reject = true;
+    r = run("spawn_agent", "context", "fork", "task", "one", NULL);
+    CHECK(r.failed, "failed fork");
+    HAS(r, "cannot inherit");
+    q4_tool_result_free(&r);
+    f.reject = false;
+    put_file("job-a", "one");
+    put_file("job-b", "two");
+    q4_tool_call c;
+    char err[160];
+    const char *spawn = "<function=spawn_agent>\n<parameter=context>fork</parameter>\n"
+                        "<parameter=task>job-b</parameter>\n</function>";
+    CHECK(q4_tool_call_parse(spawn, strlen(spawn), &c, err, sizeof err), "parse delegation: %s", err);
+    q4_tool_run(&tools, &c, &r);
+    q4_tool_call_free(&c);
+    HAS(r, "Started agent 1 (fork)");
+    q4_tool_result_free(&r);
+    f.current = 9;
+    r = run("spawn_agent", "context", "fresh", "task", "job-a", NULL);
+    HAS(r, "Started agent 2 (fresh)");
+    q4_tool_result_free(&r);
+    r = run("spawn_agent", "context", "fresh", "task", "job-a", NULL);
+    CHECK(r.failed, "exhausted team");
+    q4_tool_result_free(&r);
+    const char *bad[] = {"0", "-1", "3", "2x", "999999999999999999999999"};
+    for (size_t i = 0; i < sizeof bad / sizeof *bad; i++) {
+        r = run("send_agent", "agent", bad[i], "task", "wrong", NULL);
+        CHECK(r.failed, "invalid destination %s", bad[i]);
+        q4_tool_result_free(&r);
+    }
+    const char *send = "send_agent[ARGS]{\"agent\":1,\"task\":\"job-a\"}";
+    CHECK(q4_mistral_call_parse(send, strlen(send), &c, err, sizeof err), "parse follow-up: %s", err);
+    q4_tool_run(&tools, &c, &r);
+    q4_tool_call_free(&c);
+    CHECK(!r.failed, "queue to busy worker");
+    q4_tool_result_free(&r);
+    r = run("wait_agents", NULL);
+    HAS(r, "Unverified reports");
+    HAS(r, "[Report from agent 1]\nturn 1 inherited 7: 1\ttwo");
+    HAS(r, "[Report from agent 1]\nturn 2 inherited 7: 1\tone");
+    HAS(r, "[Report from agent 2]\nturn 1 inherited 0: 1\tone");
+    CHECK(f.turns[1] == 2 && f.turns[2] == 1, "all and only assigned turns ran");
+    CHECK(f.steps[1] == 32 && f.steps[2] == 32 && f.max_gap == 1, "fair scheduling of ready workers");
+    q4_tool_result_free(&r);
+    r = run("wait_agents", NULL);
+    HAS(r, "No new reports.");
+    q4_tool_result_free(&r);
+    r = run("send_agent", "agent", "2", "task", "../unavailable", NULL);
+    CHECK(!r.failed, "reuse an idle chat");
+    q4_tool_result_free(&r);
+    r = run("wait_agents", NULL);
+    HAS(r, "[Report from agent 2, failed]");
+    LACKS(r, "agent 1");
+    q4_tool_result_free(&r);
+    q4_team_free(tools.team);
+    tools.team = NULL;
+    char path[PATH_MAX];
+    snprintf(path, sizeof path, "%s/job-a", dir);
+    unlink(path);
+    snprintf(path, sizeof path, "%s/job-b", dir);
+    unlink(path);
+}
 
 static void test_parse(void) {
     q4_tool_call c;
@@ -591,6 +726,16 @@ static void expect_line(const char *want, int line_no) {
 
 static void test_input(void) {
     EXPECT_NONE();
+    q4_input_chats(3);
+    feed("lead\033[");
+    feed("Bfirst\033[Bsecond\r\033[B!\r\033[B\r");
+    EXPECT_LINE("/send 2 second");
+    EXPECT_LINE("lead!");
+    EXPECT_LINE("/send 1 first");
+    feed("/chats\r");
+    EXPECT_LINE("/chats");
+    q4_input_chats(0);
+    EXPECT_NONE();
     feed("  hello there \r");                              /* Enter queues, the blanks around are cut */
     feed("\r   \r");                                       /* empty lines are not messages */
     feed("second\n");
@@ -720,6 +865,14 @@ static const char fake_mathresearcher[] =
     "done < \"$last\"\n"
     "[ -n \"$doc\" ] && printf '%s\\n' '\\end{enumerate}' '\\end{document}' >> \"$doc\"\n"
     "if [ -n \"$cert\" ]; then if grep -q BADCERT \"$last\"; then echo 'certificate BAD' > \"$cert\"; else echo 'certificate fake' > \"$cert\"; fi; fi\n"
+    "if grep -q SPLITCHECK \"$last\"; then\n"
+    "  printf 'OK\\nBAD\\nUNKNOWN\\n' > \"$cert\"\n"
+    "  printf '%s\\n' '{\"record\":\"header\",\"schema\":\"quaerens-search-measures\",\"version\":1}' > records.jsonl\n"
+    "  j=0; for bytes in 3 4 8; do j=$((j+1));\n"
+    "    printf '{\"record\":\"item\",\"item\":%d,\"outcome\":\"PROVED\",\"certificate\":1,\"certificate_bytes\":%d}\\n' \"$j\" \"$bytes\" >> records.jsonl\n"
+    "  done\n"
+    "  if grep -q BROKENSPAN \"$last\"; then printf '\\n' >> \"$cert\"; fi\n"
+    "fi\n"
     "grep -q FALSEHOOD \"$last\" && exit 1\n"
     "exit 0\n";
 
@@ -730,6 +883,7 @@ static const char fake_checker[] =
     "  if grep -q BAD \"$4\"; then echo REJECTED; exit 1; fi\n"
     "  echo ACCEPTED; exit 0\n"
     "fi\n"
+    "if grep -q UNKNOWN \"$1\"; then printf '   1. CANNOT CHECK\\nSummary: 0 certificates accepted, 1 not.\\n'; exit 1; fi\n"
     "if grep -q BAD \"$1\"; then printf '   1. REJECTED: the step does not hold\\nSummary: 0 certificates accepted, 1 not.\\n'; exit 1; fi\n"
     "printf '   1. ACCEPTED\\nSummary: 1 certificates accepted, 0 not.\\n'\n";
 
@@ -977,7 +1131,7 @@ static void test_quaerens(void) {
     const q4_claim *q1 = q4_claims_find(&tools.claims, 1);
     CHECK(tools.claims.n == 1 && tools.claims.last == 1 && q1 && strcmp(q1->statement, "\\forall x \\in \\mathbb{R}\\ (x^{2} + 1 > 0)") == 0
           && strcmp(q1->verdict, "PROVED by the fake; certificate checked") == 0 && !q1->values && !q1->doubted, "the record of Q1");
-    CHECK(logged("arg --plain-proofs\narg doc.tex\narg --certificates\narg proofs.cert\narg in.tex\n"), "decide's arguments");
+    CHECK(logged("arg --plain-proofs\narg doc.tex\narg --search-measures\narg records.jsonl\narg --certificates\narg proofs.cert\narg in.tex\n"), "decide's arguments");
     CHECK(logged("\\item $\\displaystyle \\forall x \\in \\mathbb{R}\\ (x^{2} + 1 > 0)$\n"), "the statement, cleaned, in the list");
     CHECK(get_file("in.tex") == NULL && get_file("doc.tex") == NULL, "the call wrote into the working directory");
     q4_tool_result_free(&r);
@@ -1072,8 +1226,16 @@ static void test_quaerens(void) {
     tools.decide_explains = false;
     q4_claims_clear(&tools.claims);
     r = quaerens("mode", "at", "values", "x = 1/2", "statement", "x > 0", NULL);
-    CHECK(!r.failed && strcmp(r.text, "[Q1] TRUE AT x = 1/2") == 0, "at: %s", r.text);
+    CHECK(!r.failed && strstr(r.text, "[Q1] TRUE AT x = 1/2\nQuaerens record ") == r.text, "at: %s", r.text);
     CHECK(q4_claims_find(&tools.claims, 1) && strcmp(q4_claims_find(&tools.claims, 1)->values, "x = 1/2") == 0, "at's values recorded");
+    {
+        q4_claims history = {0};
+        q4_claims_recall(&history, r.text, true);
+        const q4_claim *point = q4_claims_find(&history, 1);
+        CHECK(point && point->values && point->statement && !strcmp(point->values, "x = 1/2") &&
+              !strcmp(point->statement, "x > 0"), "the statement and point must survive replay");
+        q4_claims_clear(&history);
+    }
     CHECK(logged("arg --at\narg x = 1/2\narg in.tex\n") && !logged("--certificates"), "at's arguments");
     q4_tool_result_free(&r);
     r = quaerens("mode", "program", "statement", "x > 0", NULL);
@@ -1117,6 +1279,32 @@ static void test_quaerens(void) {
     HAS(r, "It REJECTED a certificate");
     CHECK(tools.claims.n > 0 && tools.claims.v[tools.claims.n - 1].doubted, "a rejected certificate left its record trusted");
     q4_tool_result_free(&r);
+
+    /* Un rifiuto non si propaga a due voci indipendenti. Un controllo
+     * inconcludente non vale come un'accettazione. */
+    {
+        int begin = tools.claims.last+1;
+        r = quaerens("statement", "SPLITCHECK\nBADCERT\nTHIRD", NULL);
+        q4_claims stored = {0};
+        q4_claims_recall(&stored, r.text, true);
+        const q4_cite_kind kinds[] = {Q4_CITE_CERTIFIED, Q4_CITE_OPEN, Q4_CITE_ESTABLISHED};
+        const q4_recheck checks[] = {Q4_CHECK_ACCEPTED, Q4_CHECK_REJECTED, Q4_CHECK_INCONCLUSIVE};
+        for (int j = 0; j < 3; j++) {
+            q4_buf rendered = {0};
+            const q4_claim *restored = q4_claims_find(&stored, begin+j);
+            CHECK(!r.failed && q4_cite_badge(&tools.claims, begin+j, &rendered) == kinds[j], "per-item check %d", j);
+            q4_buf_free(&rendered);
+            CHECK(restored && restored->recheck == checks[j] &&
+                  q4_cite_badge(&stored, begin+j, &rendered) == kinds[j], "per-item replay %d", j);
+            q4_buf_free(&rendered);
+        }
+        q4_claims_clear(&stored);
+        q4_tool_result_free(&r);
+        r = quaerens("statement", "SPLITCHECK\nBROKENSPAN\nTHIRD", NULL);
+        CHECK(!r.failed && tools.claims.v[tools.claims.n-3].coverage == Q4_COVERAGE_NONE,
+              "an inconsistent certificate stream must not authorize a badge");
+        q4_tool_result_free(&r);
+    }
 
     /* the timeout, the output and the proofs are bounded */
     const double t0 = q4_now_ms();
@@ -1210,7 +1398,7 @@ static void test_quaerens(void) {
         CHECK(!r.failed && strstr(r.text, "\\textbf{Proof.} By induction"), "a true statement: %s", r.text);
         q4_tool_result_free(&r);
         r = quaerens("statement", "\\forall n \\in \\mathbb{N}\\ (2^{n} > n^{2})", NULL);
-        CHECK(!r.failed && strcmp(r.text, "[Q2] FALSE: does not hold for n = 2") == 0, "a false statement: %s", r.text);
+        CHECK(!r.failed && strstr(r.text, "[Q2] FALSE: does not hold for n = 2\nQuaerens record ") == r.text, "a false statement: %s", r.text);
         q4_tool_result_free(&r);
         r = quaerens("mode", "explain", "statement", "\\{x \\in \\mathbb{R} \\mid x^{2} - 1 > 0\\}", NULL);
         STARTS(r, "[Q3] SOLVED by the sign table, certificate checked: x < -1 \\lor x > 1\n\n");
@@ -1229,7 +1417,7 @@ static void test_quaerens(void) {
         CHECK(!r.failed, "a triple run: %s", r.text);
         q4_tool_result_free(&r);
         r = quaerens("mode", "at", "values", "x = 0", "statement", "\\forall x \\in \\mathbb{R}\\ \\left(\\frac{1}{x} \\ne 0\\right)", NULL);
-        CHECK(!r.failed && strcmp(r.text, "[Q6] FALSE AT x = 0") == 0, "at a point: %s", r.text);
+        CHECK(!r.failed && strstr(r.text, "[Q6] FALSE AT x = 0\nQuaerens record ") == r.text, "at a point: %s", r.text);
         q4_tool_result_free(&r);
         tools.quaerens_only = true;
         r = quaerens("mode", "explain", "statement", "\\{x \\in \\mathbb{R} \\mid \\log_{x} 2 = x\\}", NULL);
@@ -1245,6 +1433,46 @@ static void test_quaerens(void) {
               "missing certified domain in symbolic simplification: %s", r.text);
         q4_buf_free(&badge);
         q4_tool_result_free(&r);
+        /* La copertura riguarda l'intero enunciato, anche quando una
+         * sola congiunzione produce più certificati. */
+        const char *scope =
+            "\\forall n \\in \\mathbb{N}\\ (n+1>n)\n"
+            "\\forall x \\in \\mathbb{Q} \\setminus \\{0\\}\\ (\\frac{x}{x}=1)\n"
+            "(\\forall n \\in \\mathbb{N}\\ (n+1>n)) \\land (\\forall x \\in \\mathbb{Q} \\setminus \\{0\\}\\ (\\frac{x}{x}=1))\n"
+            "(\\forall x \\in \\mathbb{Q} \\setminus \\{0\\}\\ (\\frac{x}{x}=1)) \\land (\\forall n \\in \\mathbb{N}\\ (n+1>n))\n"
+            "(1+1=2) \\land (\\forall n \\in \\mathbb{N}\\ (n+1>n))\n"
+            "(1+1=2) \\land (\\forall a \\in \\mathbb{R}\\ \\forall x \\in \\mathbb{R}\\ (\\tan x > a \\iff \\frac{\\sin x}{\\cos x}>a))";
+        int first = tools.claims.last + 1;
+        r = quaerens("statement", scope, NULL);
+        q4_claims replay = {0};
+        q4_claims_recall(&replay, r.text, true);
+        for (int j = 0; j < 6; j++) {
+            q4_cite_kind expected_kind = j == 0 || j == 4 ? Q4_CITE_CERTIFIED : Q4_CITE_ESTABLISHED;
+            CHECK(!r.failed && q4_cite_badge(&tools.claims, first+j, &badge) == expected_kind, "live coverage for item %d: %s", j+1, badge.s);
+            q4_buf_free(&badge);
+            CHECK(q4_cite_badge(&replay, first+j, &badge) == expected_kind, "restored coverage for item %d: %s", j+1, badge.s);
+            q4_buf_free(&badge);
+        }
+        q4_claims_clear(&replay);
+        q4_tool_result_free(&r);
+
+        /* Le cifre di ogni numero formano una sola unità, anche in apice. */
+        const char *expressions[] = {"√16=4", "√16=6", "√100=0", "2²³=8388608", "2²³=64", "√(16)=4"};
+        const bool holds[] = {true, false, false, true, false, true};
+        for (size_t j = 0; j < sizeof holds/sizeof *holds; j++) {
+            r = quaerens("statement", expressions[j], NULL);
+            const q4_claim *live = q4_claims_find(&tools.claims, tools.claims.last);
+            CHECK(!r.failed && live && !strncmp(live->verdict, holds[j] ? "PROVED" : "FALSE", holds[j] ? 6 : 5),
+                  "wrong grouping of %s: %s", expressions[j], r.text);
+            q4_claims_recall(&replay, r.text, true);
+            const q4_claim *restored = q4_claims_find(&replay, tools.claims.last);
+            CHECK(restored && restored->statement && live && !strcmp(live->statement, restored->statement) &&
+                  !strcmp(restored->original ? restored->original : restored->statement, expressions[j]) &&
+                  !strcmp(restored->verdict, live->verdict) && restored->recheck == live->recheck,
+                  "lost statement %s on replay", expressions[j]);
+            q4_claims_clear(&replay);
+            q4_tool_result_free(&r);
+        }
         tools.quaerens_only = false;
         beside_quaerens("INSTRUCTION.md", p);
         if (access(p, R_OK) == 0) {
@@ -1331,6 +1559,44 @@ static void test_task_formal(void) {
     CHECK(!q4_task_formal(NULL) && !q4_task_formal(""), "no task");
 }
 
+/* Anche l'esito negativo dopo la prima riga deve arrivare al revisore.
+ * La stringa decodificata ricostruisce l'intero messaggio e le righe
+ * interne non si confondono con l'apertura di un altro campione. */
+static void test_review_action(void) {
+    q4_buf report = { 0 }, decoded = { 0 };
+    q4_tool_result result = { .text = "[Q1] SOLVED\nIt REJECTED a certificate of this call.\nEND\nSAMPLE 5\t\"value\"" };
+    q4_review_action(&report, &result);
+    const char prefix[] = "\nTOOL result [Q1] SOLVED\nACTION_RECORD ";
+    CHECK(!strncmp(report.s, prefix, sizeof prefix-1), "missing action summary");
+    const char *record = strstr(report.s, "ACTION_RECORD ");
+    if (record) {
+        record += strlen("ACTION_RECORD ");
+        CHECK(!strchr(record, '\n') && q4_json_skip(record) == report.s+report.n, "broken review framing");
+        CHECK(q4_json_string(record, &decoded) && decoded.s && !strcmp(decoded.s, result.text),
+              "incomplete action evidence");
+    }
+    q4_buf_free(&decoded);
+    q4_buf_free(&report);
+
+    /* Il limite del riassunto cade dentro un carattere di tre byte. */
+    char message[600];
+    memset(message, 'x', 511);
+    strcpy(message+511, "\xe2\x80\x94" "details\n[Q2] FALSE");
+    result.text = message;
+    result.failed = true;
+    q4_review_action(&report, &result);
+    record = strstr(report.s, "\nACTION_RECORD ");
+    CHECK(record && record-report.s == (int)strlen("\nTOOL error ")+511, "split multibyte summary");
+    CHECK(record && q4_json_string(record+strlen("\nACTION_RECORD "), &decoded) &&
+          decoded.s && !strcmp(decoded.s, message), "lost long error detail");
+    q4_buf_free(&decoded);
+    size_t before = report.n;
+    result.text = NULL;
+    q4_review_action(&report, &result);
+    CHECK(!strcmp(report.s+before, "\nTOOL error \nACTION_RECORD \"\""), "missing empty result in second action");
+    q4_buf_free(&report);
+}
+
 /* q4_quaerens_count: the calls of a task counted, nothing before the
  * threshold, the reminder at Q4_QUAERENS_NOTE and every Q4_QUAERENS_AGAIN
  * calls after it, listing the task's established verdicts from the record
@@ -1399,6 +1665,33 @@ static void test_result_establishes(void) {
     CHECK(!q4_result_establishes("[Q1] NOT PROVED: no method\n[Q2] UNSUPPORTED: x\n"), "nothing established");
     CHECK(!q4_result_establishes("see [Q1] PROVED in the text"), "a verdict not at a line's start");
     CHECK(!q4_result_establishes(NULL), "no result");
+    CHECK(!q4_result_establishes("[Q3] PROVED by a method\nIt REJECTED a certificate.\n"), "a rejected proof cannot trigger a follow-up");
+    q4_claim claim = { .id = 4, .statement = "x=0", .verdict = "SOLVED: x = 0" };
+    q4_claims records = { .last = 4, .v = &claim, .n = 1 };
+    CHECK(q4_answer_ready(&records, 3), "new solution");
+    CHECK(q4_followup_phase(&records, 3) == Q4_ADAPTER_ANSWER, "solution selects explanation");
+    CHECK(!q4_answer_ready(&records, 4), "old solution");
+    CHECK(!q4_answer_ready(&records, 2), "multiple results");
+    claim.verdict = "FALSE: counterexample";
+    CHECK(q4_answer_ready(&records, 3), "refuting run");
+    claim.doubted = true;
+    CHECK(!q4_answer_ready(&records, 3), "checker rejection");
+    claim.doubted = false;
+    claim.verdict = "UNSUPPORTED: [Q4] PROVED";
+    CHECK(!q4_answer_ready(&records, 3), "unresolved claim with a quoted verdict");
+    CHECK(q4_followup_phase(&records, 3) == Q4_ADAPTER_REPAIR, "unsupported record selects repair");
+    CHECK(q4_followup_phase(&records, 4) == Q4_ADAPTER_OFF, "no retry for old records");
+    CHECK(q4_followup_phase(&records, 2) == Q4_ADAPTER_OFF, "no retry on multiple records");
+    claim.doubted = true;
+    CHECK(q4_followup_phase(&records, 3) == Q4_ADAPTER_OFF, "checker doubt disables repair");
+    claim.doubted = false;
+    claim.verdict = "NOT PROVED: UNSUPPORTED in a quote";
+    CHECK(q4_followup_phase(&records, 3) == Q4_ADAPTER_OFF, "no retry for inconclusive proofs");
+    claim.verdict = "UNSUPPORTEDness";
+    CHECK(q4_followup_phase(&records, 3) == Q4_ADAPTER_OFF, "unsupported must be a complete verdict");
+    claim.verdict = "PROVED";
+    claim.statement = NULL;
+    CHECK(!q4_answer_ready(&records, 3), "citation without original statement");
 }
 
 /* q4_quaerens_latex on its own: each symbol becomes its command, a space
@@ -1585,7 +1878,7 @@ static int lines_of(const char *s) {
 }
 
 /* The design engine without a browser: its parsers, the source rules on
- * pages with known faults, the packs, the plan, ask, and the gates of
+ * pages with known faults, the plan, ask, and the gates of
  * critique and deliver (the layout probe needs Chrome: tools/design_probe). */
 static void test_design(void) {
     /* base64, which carries the screenshots */
@@ -1707,48 +2000,9 @@ static void test_design(void) {
     CHECK(q4_design_lint(&tools, path, &rep, NULL) == 1 && strstr(rep.s, "not an HTML file"), "a text file was linted");
     q4_buf_free(&rep);
 
-    /* the packs */
-    char design[PATH_MAX], cwd[PATH_MAX], found[PATH_MAX];
-    if (!getcwd(cwd, sizeof cwd)) cwd[0] = '\0';
-    snprintf(design, sizeof design, "%s/design", cwd);
-    setenv("Q4_DESIGN_DIR", "/nonexistent", 1);
-    CHECK(!q4_design_find(found) && !found[0], "a missing design directory was found");
-    setenv("Q4_DESIGN_DIR", design, 1);
-    const bool packs = q4_design_find(tools.design.dir);
-    unsetenv("Q4_DESIGN_DIR");
-    CHECK(packs, "the packs are not in %s (run the test from the project's directory)", design);
-    if (packs) {
-        q4_tool_result r = run("design_system", NULL);
-        CHECK(!r.failed && lines_of(r.text) == 25 && strstr(r.text, "\n- folio: ") && strstr(r.text, "\n- walkthrough: "),
-              "the list of systems: %s", r.text);
-        q4_tool_result_free(&r);
-        r = run("design_system", "name", " Folio\n", NULL);
-        CHECK(!r.failed && strncmp(r.text, "---\nname: Folio", 15) == 0 && strstr(r.text, "tokens.css") &&
-              strstr(r.text, "(pack_file type=design_system name=folio)"), "folio: %.200s", r.text);
-        q4_tool_result_free(&r);
-        r = run("pack_file", "type", "design_system", "name", "folio", "path", "tokens.css", NULL);
-        CHECK(!r.failed && strstr(r.text, ":root"), "folio's tokens: %.200s", r.text);
-        q4_tool_result_free(&r);
-        r = run("pack_file", "type", "craft", "name", "state-coverage", "path", "references/design-plan.md", NULL);
-        CHECK(!r.failed, "a reference of a guide: %.200s", r.text);
-        q4_tool_result_free(&r);
-        r = run("pack_file", "type", "design_system", "name", "folio", "path", "../ledger/DESIGN.md", NULL);
-        CHECK(r.failed, "pack_file climbed out of its pack");
-        q4_tool_result_free(&r);
-        r = run("design_system", "name", "../craft", NULL);
-        CHECK(r.failed, "a name with a path was taken");
-        q4_tool_result_free(&r);
-        r = run("craft", NULL);
-        CHECK(!r.failed && lines_of(r.text) == 8 && strstr(r.text, "\n- accessibility: "), "the guides: %s", r.text);
-        q4_tool_result_free(&r);
-        r = run("craft", "name", "nope", NULL);
-        CHECK(r.failed && strstr(r.text, "no craft guide named nope"), "an unknown guide: %s", r.text);
-        q4_tool_result_free(&r);
-    }
-
-    /* the schemas and the rules: ask with a terminal, the design tools with the browser and the packs */
+    /* I controlli delle pagine restano disponibili anche senza il catalogo locale. */
     char *schema = q4_tools_schema(true, true, false, true, true, NULL);
-    CHECK(lines_of(schema) == 19, "%d schema lines with every design tool", lines_of(schema));
+    CHECK(lines_of(schema) == 16, "%d schema lines with every design tool", lines_of(schema));
     for (const char *p = schema; *p;) {
         const char *e = q4_json_skip(p);
         CHECK(e && *e == '\n' && q4_json_get(p, "function"), "schema line is not an object: %.60s", p);
@@ -1870,7 +2124,6 @@ static void test_design(void) {
     q4_tool_result_free(&r);
     q4_design_end(&tools.design);
     CHECK(!tools.design.todo && !tools.design.page[0].path[0], "q4_design_end left a record");
-    tools.design.dir[0] = '\0';
 }
 
 /* q4_local_url: the pages served on this machine that the design tools
@@ -2037,8 +2290,6 @@ static void test_skills(void) {
         t2.load_image = fake_image;
         t2.ask = fake_ask;
         snprintf(t2.quaerens, sizeof t2.quaerens, "/bin/true");
-        const bool had_design = t2.design.dir[0] != '\0';
-        if (!had_design) snprintf(t2.design.dir, sizeof t2.design.dir, "%s", dir);
         sys = q4_agent_system_prompt(&t2, true, &has);
         char *skills = strstr(sys, "# Skills\n"), *visual = strstr(sys, "\n# Visual work"), *env = strstr(sys, "# Environment\n");
         CHECK(skills && visual && env && skills < visual && visual < env, "the parts of the prompt");
@@ -2060,7 +2311,6 @@ static void test_skills(void) {
             q4_buf_free(&rules);
         }
         free(sys);
-        if (!had_design) t2.design.dir[0] = '\0';
         q4_skills_free(&t2);
     } else {
         fprintf(stderr, "test_agent: q4's skills/ not found beside the test, not checked\n");
@@ -2172,18 +2422,14 @@ static void test_visual(void) {
     n = q4_visual_unchecked(&tools, &out);
     CHECK(n == 0, "a page listed without the design tools: %s", out.s ? out.s : "");
     q4_buf_free(&out);
-    char saved_dir[PATH_MAX];
-    snprintf(saved_dir, sizeof saved_dir, "%s", tools.design.dir);
-    snprintf(tools.design.dir, sizeof tools.design.dir, "%s", dir);
     tools.web = (q4_web *) &out;                            /* only its presence is asked: nothing is called through it */
     tools.load_image = fake_image;
     n = q4_visual_unchecked(&tools, &out);
-    CHECK(n == 1 && strstr(out.s, "- art/index.html (a page): design_system, craft, design_check, see_page at 1280 and 390, critique, deliver\n"),
+    CHECK(n == 1 && strstr(out.s, "- art/index.html (a page): design_check, see_page at 1280 and 390, critique, deliver\n"),
           "a page: %s", out.s ? out.s : "");
     q4_buf_free(&out);
-    tools.design.system_read = tools.design.craft_read = true;
     n = q4_visual_unchecked(&tools, &out);
-    CHECK(n == 1 && strstr(out.s, "(a page): design_check, see_page"), "a page after the system was read: %s", out.s ? out.s : "");
+    CHECK(n == 1 && strstr(out.s, "(a page): design_check, see_page"), "a page on a second check: %s", out.s ? out.s : "");
     q4_buf_free(&out);
     /* a served page counts like a page: its record, kept with the content a design tool last read */
     put_file("vis/art/index.html", "delivered elsewhere\n");
@@ -2206,7 +2452,6 @@ static void test_visual(void) {
     q4_buf_free(&out);
     tools.web = NULL;
     tools.load_image = NULL;
-    snprintf(tools.design.dir, sizeof tools.design.dir, "%s", saved_dir);
     q4_design_clear(&tools.design);
     tools.design.since = 0;
     snprintf(tools.root, sizeof tools.root, "%s", saved_root);
@@ -2214,7 +2459,177 @@ static void test_visual(void) {
     if (system(p) != 0) fprintf(stderr, "could not clean the visual files\n");
 }
 
-int main(void) {
+static void test_aside_filter(void) {
+    /* Control tokens dominating top-k must be dropped during compaction so
+     * greedy or sampled decoding writes text instead of a tool call or empty stop. */
+    const int32_t CALL = 100, CALL_END = 101, THINK = 102, THINK_END = 103;
+    const int32_t IM_END = 104, EOS = 105, PAD = 106;
+    q4_sampler_params sp = { .temp = 0.0f, .top_k = 16, .top_p = 1.0f, .min_p = 0.0f, .presence_penalty = 0.0f, .seed = 1 };
+    q4_sampler smp;
+    q4_sampler_init(&smp, &sp, 256);
+
+    /* Tool call, reasoning and end-of-turn all outrank text while allow_end is false. */
+    q4_candidates c = {
+        .id    = { CALL, THINK, IM_END, EOS, PAD, CALL_END, THINK_END, 42, 43 },
+        .logit = { 12.0f, 11.0f, 10.5f, 10.0f, 9.5f, 9.0f, 8.5f, 4.0f, 3.0f },
+        .n     = 9,
+    };
+    q4_candidates_filter_aside(&c, CALL, CALL_END, THINK, THINK_END, IM_END, EOS, PAD, false);
+    CHECK(c.n == 2 && c.id[0] == 42 && c.id[1] == 43, "filter keeps only text before allow_end (n=%d)", c.n);
+    CHECK(q4_sampler_pick(&smp, &c) == 42, "greedy pick takes top text token");
+
+    /* Once allow_end is true, end-of-turn is allowed again while tool/think stay banned. */
+    q4_candidates c2 = {
+        .id    = { CALL, THINK, IM_END, 42 },
+        .logit = { 12.0f, 11.0f, 10.5f, 4.0f },
+        .n     = 4,
+    };
+    q4_candidates_filter_aside(&c2, CALL, CALL_END, THINK, THINK_END, IM_END, EOS, PAD, true);
+    CHECK(c2.n == 2 && c2.id[0] == IM_END && c2.id[1] == 42, "allow_end permits IM_END while banning CALL/THINK (n=%d)", c2.n);
+    CHECK(q4_sampler_pick(&smp, &c2) == IM_END, "greedy pick stops once summary is long enough");
+
+    /* If every candidate would be dropped, leave the candidate set non-empty. */
+    q4_candidates c3 = {
+        .id    = { CALL, IM_END },
+        .logit = { 9.0f, 8.0f },
+        .n     = 2,
+    };
+    q4_candidates_filter_aside(&c3, CALL, CALL_END, THINK, THINK_END, IM_END, EOS, PAD, false);
+    CHECK(c3.n == 2 && c3.id[0] == CALL, "all-banned set stays non-empty (n=%d)", c3.n);
+
+    /* Unset (-1) control token ids never match valid tokens. */
+    q4_candidates c4 = {
+        .id    = { 0, 1, 2 },
+        .logit = { 3.0f, 2.0f, 1.0f },
+        .n     = 3,
+    };
+    q4_candidates_filter_aside(&c4, -1, -1, -1, -1, -1, -1, -1, false);
+    CHECK(c4.n == 3, "negative control ids keep all candidates (n=%d)", c4.n);
+
+    q4_sampler_free(&smp);
+}
+/* Contratti alternativi dell'agente. I valori passano al medesimo
+ * esecutore, senza trasformare il JSON di Mistral in pseudo-XML. */
+static void test_mistral_calls(void) {
+    q4_tool_call c;
+    char err[160];
+    const char *good = "mobbin[ARGS]{\"tool\":\"search_screens\",\"arguments\":{\"limit\":1,\"patterns\":[\"Login\"]}}";
+    bool ok = q4_mistral_call_parse(good, strlen(good), &c, err, sizeof err);
+    CHECK(ok && !strcmp(c.name, "mobbin") && c.n_args == 2 &&
+          !strcmp(c.arg_val[1], "{\"limit\":1,\"patterns\":[\"Login\"]}"), "nested arguments");
+    q4_tool_call_free(&c);
+    const char *escaped = "write[ARGS]{\"path\":\"a\",\"content\":\"a\\nb [ARGS] \\u03c0\"}";
+    ok = q4_mistral_call_parse(escaped, strlen(escaped), &c, err, sizeof err);
+    CHECK(ok && !strcmp(c.arg_val[1], "a\nb [ARGS] π"), "escaped content");
+    q4_tool_call_free(&c);
+    const char *bad[] = {
+        "", "bash[ARGS]", "read[ARGS][]", "read[ARGS]{\"p\":0,}", "read[ARGS]{\"p\":01}",
+        "read[ARGS]{\"p\":\"a\\u0000b\"}", "read[ARGS]{\"p\":1,\"\\u0070\":2}",
+        "bash[ARGS]{}extra", "read[ARGS]{\"p\":\"\\x\"}", "read[ARGS]{\"p\":[1,2}}"
+    };
+    for (size_t i = 0; i < sizeof bad / sizeof *bad; ++i) {
+        CHECK(!q4_mistral_call_parse(bad[i], strlen(bad[i]), &c, err, sizeof err) && !c.name,
+              "accepted malformed call %zu", i);
+        q4_tool_call_free(&c);
+    }
+}
+
+/* Server stdio di prova nello stesso eseguibile, senza Node o database.
+ * Una notifica può condividere la lettura con la risposta. */
+static int test_mcp_server(void) {
+    char line[2048];
+    if (!fgets(line, sizeof line, stdin) || !strstr(line, "\"initialize\"")) return 1;
+    puts("{\"jsonrpc\":\"2.0\",\"method\":\"notifications/message\"}");
+    puts("{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{\"tools\":{}}}}");
+    fflush(stdout);
+    if (!fgets(line, sizeof line, stdin) || !strstr(line, "notifications/initialized") ||
+        !fgets(line, sizeof line, stdin) || !strstr(line, "tools/list")) return 1;
+    puts("{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"tools\":[{\"name\":\"search_screens\",\"inputSchema\":{}},"
+         "{\"name\":\"save_content\",\"inputSchema\":{}}]}}");
+    fflush(stdout);
+    if (!fgets(line, sizeof line, stdin)) return 0;
+    if (!strstr(line, "tools/call") || !strstr(line, "\"name\":\"search_screens\"")) return 2;
+    if (strstr(line, "\"limit\":1}"))
+        puts("{\"jsonrpc\":\"2.0\",\"id\":3,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"test screen\"}]}}");
+    else if (strstr(line, "\"limit\":2}"))
+        puts("{\"jsonrpc\":\"2.0\",\"id\":3,\"result\":{\"content\":[{\"text\":\"invalid input\"}],\"isError\":true}}");
+    else puts("{\"jsonrpc\":\"2.0\",\"id\":4,\"result\":{}}");
+    return 0;
+}
+
+/* Esercita anche le configurazioni senza browser e il profilo isolato.
+ * Il test facoltativo del server reale usa solo letture. */
+static void test_mobbin(const char *binary) {
+    q4_tool_result r = run("mobbin", NULL);
+    CHECK(r.failed, "unconfigured MCP");
+    q4_tool_result_free(&r);
+    CHECK(realpath(binary, tools.mobbin_node), "test executable path");
+    strcpy(tools.mobbin_server, "--test-mcp");
+    char *schema = q4_tools_schema(false, false, false, false, false, &tools);
+    CHECK(strstr(schema, "\"name\": \"mobbin\"") && !strstr(schema, "design_system"), "offline MCP missing");
+    free(schema);
+    bool has;
+    char *sys = q4_agent_system_prompt(&tools, false, &has);
+    CHECK(strstr(sys, "Offline Mobbin") && !strstr(sys, "pack_file"), "offline prompt");
+    free(sys);
+    tools.quaerens_only = true;
+    schema = q4_tools_schema(true, true, true, true, true, &tools);
+    CHECK(!strstr(schema, "mobbin"), "solver saw MCP");
+    free(schema);
+    r = run("mobbin", NULL);
+    CHECK(r.failed, "solver called MCP");
+    q4_tool_result_free(&r);
+    tools.quaerens_only = false;
+    r = run("mobbin", NULL);
+    CHECK(!r.failed && strstr(r.text, "search_screens") && !strstr(r.text, "save_content"), "catalog: %s", r.text);
+    q4_tool_result_free(&r);
+    r = run("mobbin", "tool", "search_screens", "arguments", "{\n \"limit\": 1\n}", NULL);
+    CHECK(!r.failed && !strcmp(r.text, "test screen"), "MCP call: %s", r.text);
+    q4_tool_result_free(&r);
+    const char *bad[] = { "{\"limit\":2}", "{}", "{}\n{}", "{\"x\": [true}", "{\"x\": \"bad\nline\"}" };
+    for (size_t i = 0; i < sizeof bad/sizeof *bad; ++i) {
+        r = run("mobbin", "tool", "search_screens", "arguments", bad[i], NULL);
+        CHECK(r.failed, "ignored MCP error %zu", i);
+        q4_tool_result_free(&r);
+    }
+    r = run("mobbin", "tool", "get_stats", NULL);
+    CHECK(r.failed && strstr(r.text, "advertise"), "unadvertised tool");
+    q4_tool_result_free(&r);
+    r = run("mobbin", "tool", "save_content", NULL);
+    CHECK(r.failed && strstr(r.text, "non-read-only"), "write capability");
+    q4_tool_result_free(&r);
+    tools.mobbin_node[0] = tools.mobbin_server[0] = 0;
+    if (getenv("Q4_TEST_MOBBIN")) {
+        CHECK(q4_mobbin_find(&tools), "missing offline server");
+        r = run("mobbin", "tool", "get_stats", NULL);
+        CHECK(!r.failed && strstr(r.text, "\"screens\""), "live stats: %.160s", r.text);
+        q4_tool_result_free(&r);
+        r = run("mobbin", "tool", "search_screens", "arguments", "{\"platform\":\"web\",\"limit\":1}", NULL);
+        const char *arr = q4_json_get(r.text, "screens");
+        const char *first = arr ? strchr(arr, '{') : NULL;
+        const char *id = first ? q4_json_get(first, "id") : NULL;
+        q4_buf arg = {0};
+        if (id) q4_buf_printf(&arg, "{\"screenId\":%.*s}", (int)(q4_json_skip(id)-id), id);
+        CHECK(!r.failed && arg.n, "live search: %.160s", r.text);
+        q4_tool_result_free(&r);
+        tools.load_image = fake_image;
+        r = run("mobbin", "tool", "get_screen_info", "arguments", arg.s ? arg.s : "{}", NULL);
+        CHECK(!r.failed && r.has_image && !access(r.image_path, R_OK), "live reference: %.160s", r.text);
+        q4_tool_result_free(&r);
+        q4_buf_free(&arg);
+        q4_design_end(&tools.design);
+        tools.load_image = NULL;
+        tools.mobbin_node[0] = tools.mobbin_server[0] = 0;
+    }
+}
+
+int main(int argc, char **argv) {
+    if (argc == 2 && !strcmp(argv[1], "--test-mcp")) return test_mcp_server();
+    char scratch[PATH_MAX];
+    CHECK(q4_temp_pattern(scratch, sizeof scratch, "temp.XXXXXX") && scratch[0] == '/' && strstr(scratch, "/temp.XXXXXX"),
+          "private temporary template");
+    CHECK(!q4_temp_pattern(scratch, 4, "temp.XXXXXX") && !q4_temp_pattern(scratch, sizeof scratch, "../temp.XXXXXX"),
+          "reject truncated or nested temporary templates");
     const char *tmp = getenv("TMPDIR");
     snprintf(dir, sizeof dir, "%s/q4agent.XXXXXX", tmp && *tmp ? tmp : "/tmp");
     if (!mkdtemp(dir)) { perror("mkdtemp"); return 1; }
@@ -2223,6 +2638,9 @@ int main(void) {
     tools.approve_all = true;
 
     test_parse();
+    test_team();
+    test_mistral_calls();
+    test_mobbin(argv[0]);
     test_paths();
     test_files();
     test_bash();
@@ -2234,6 +2652,7 @@ int main(void) {
     test_effort();
     test_quaerens_latex();
     test_task_formal();
+    test_review_action();
     test_quaerens_count();
     test_skills();
     test_visual();
@@ -2242,6 +2661,7 @@ int main(void) {
     test_citations();
     test_quaerens();
     test_design();
+    test_aside_filter();
 
     char cmd[PATH_MAX + 16];
     snprintf(cmd, sizeof cmd, "rm -rf '%s'", dir);

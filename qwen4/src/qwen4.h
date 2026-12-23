@@ -1,6 +1,6 @@
 /* qwen4.h - the interface between the four files of q4.
  *
- * q4 runs Qwen4-35B-A3B (GGUF arch qwen4exp) on GGML in four C files:
+ * q4 riconosce Qwen4 (GGML) e Mistral 5 Nano (DS4) dai metadati GGUF.
  *
  *   qwen4.c        the engine: the GGUF file, the n-gram table, the tokenizer,
  *                  the forward graph, the session (caches and evaluation), the
@@ -185,6 +185,7 @@ static inline double q4_rng_uniform(q4_rng *r) {
 void     q4_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 void     q4_die(const char *fmt, ...) __attribute__((format(printf, 1, 2), noreturn));
 double   q4_now_ms(void);
+bool     q4_temp_pattern(char *out, size_t capacity, const char *leaf);
 uint64_t q4_resident_memory(void);
 
 /* ------------------------------------------------------- hyperparameters */
@@ -300,7 +301,22 @@ typedef struct {
     bool verbose;
 } q4_ple_io_params;
 
+/* Le due fasi hanno proiezioni separate. Il grafo conserva la scelta
+ * della fase, mentre gli stati ricorrenti e la cache restano comuni. */
+typedef enum { Q4_ADAPTER_OFF, Q4_ADAPTER_CALL, Q4_ADAPTER_ANSWER, Q4_ADAPTER_REPAIR, Q4_ADAPTER_COUNT } q4_adapter_phase;
 typedef struct {
+    struct ggml_context *ctx;
+    ggml_backend_buffer_t buf;
+    struct ggml_tensor *a, *b;
+} q4_output_adapter;
+
+/* Il tipo deriva da general.architecture. Ogni modello possiede un solo
+ * backend, mentre token, campionatore e interfaccia di sessione sono comuni. */
+typedef enum { Q4_QWEN4EXP, Q4_MISTRAL5_NANO } q4_arch;
+typedef struct {
+    q4_arch arch;
+    bool embedded_vision; /* Il proiettore è già associato al modello. */
+    struct ds4_engine *mistral; /* Proprietà del modello, NULL per Qwen. */
     q4_hparams hp;
     q4_shard   shard[Q4_MAX_SHARDS];
     int        n_shard;
@@ -319,11 +335,11 @@ typedef struct {
     struct q4_embd_fill  *embd_fill;     /* owned: the threads writing it */
     struct ggml_tensor *ple_table;       /* gathered on the host */
     struct ggml_tensor *output;
+    q4_output_adapter adapters[Q4_ADAPTER_COUNT];
     struct ggml_tensor *hc_head_norm, *hc_head_down, *hc_head_up;
-    /* The MTP block, which drafts the token after the next one for speculative
-     * decoding (the session, qwen4.c). Its attention, MoE and mixers are in
-     * layer[hp.n_layer]; these are what stands around them. has_mtp is false,
-     * and all of it NULL, for a file without the block. */
+    /* Il GGUF contiene un predittore? Per Qwen il blocco MTP si trova in
+     * layer[hp.n_layer] e i tensori ausiliari qui sotto. Per Nano tutti i
+     * pesi del predittore appartengono a DS4. */
     bool                has_mtp;
     struct ggml_tensor *mtp_eh_proj;     /* [2*n_embd, n_embd]: a token's embedding and one stream of the residual */
     struct ggml_tensor *mtp_enorm, *mtp_hnorm;
@@ -341,9 +357,15 @@ typedef struct {
     bool verbose;
     int  ple_warm;       /* q4_ple_io_params.warm */
     int  ple_readers;    /* q4_ple_io_params.n_readers */
+    uint32_t n_ctx, n_batch; /* Dimensioni richieste al backend al caricamento. */
+    bool tokens_only;       /* Evita l'inizializzazione Metal per il solo lessico. */
+    bool mistral_mtp;       /* Abilita il predittore integrato nel motore DS4. */
 } q4_model_params;
 
 q4_model *q4_model_load(const char *path, const char *ple_path, const q4_model_params *mp);
+/* Solo lettura di vocabolario, iperparametri e frammenti per la firma.
+ * Questo oggetto non dispone di pesi eseguibili né di dispositivi. */
+q4_model *q4_model_metadata(const char *path, const char *ple_path);
 void      q4_model_free(q4_model *m);
 
 /* The names to show for a model. q4_model_name: the one its first file
@@ -415,6 +437,7 @@ void q4_tokens_free(q4_tokens *t);
 
 q4_vocab   *q4_vocab_load(const struct gguf_context *g);
 void        q4_vocab_free(q4_vocab *v);
+bool        q4_vocab_tekken(const q4_vocab *v);
 int32_t     q4_vocab_n(const q4_vocab *v);
 int32_t     q4_vocab_find(const q4_vocab *v, const char *text);   /* exact token text, -1 if absent */
 /* Tokenize UTF-8 text; parse_special matches control tokens such as <|im_start|>.
@@ -437,9 +460,8 @@ typedef struct {
     bool     force_dense;    /* skip QSA even past the dense regime (debug) */
     bool     force_qsa;      /* use the indexer path even in the dense regime (validation) */
     bool     no_ahead;       /* do not run layer 0 of the next token while the host samples */
-    bool     mtp;            /* speculative decoding with the model's MTP block (ignored without one):
-                                tokens come two at a time when the block's draft is right, and the logits
-                                are then those of a two-token batch, not of a decode step (the session) */
+    bool     mtp;            /* Usa il predittore del modello. Nano richiede anche mistral_mtp
+                                al caricamento e q4_mistral_step durante la generazione. */
     bool     copy;           /* speculative decoding with drafts copied from the context (q4_copy below;
                                 ignored with mtp): a pass carries up to Q4_COPY_MAX of them, and the logits
                                 are then those of a batch, as with mtp */
@@ -510,13 +532,17 @@ void q4_copy_end(q4_copy *c);
 /* Another context (a reset, a snapshot loaded): q4_copy_end, and the index emptied. The record stays. */
 void q4_copy_forget(q4_copy *c);
 
-/* The GPU's top-k of one token's logits: n ids with their logits, in no
- * particular order (ggml_top_k); the sampler sorts them. */
+/* I migliori k candidati per un token. Il campionatore non presuppone
+ * alcun ordine dei logit restituiti dal modello. */
 typedef struct {
     int32_t id[Q4_TOPK_MAX];
     float   logit[Q4_TOPK_MAX];
     int     n;
 } q4_candidates;
+
+/* Selezione esatta sui logit dell'host. Esclude i valori non finiti e
+ * ordina a parità di punteggio per identificatore crescente. */
+bool q4_candidates_top(q4_candidates *out, const float *logits, int n, int k);
 
 /* new rounds n_ctx up to a multiple of 256 and caps it at the trained
  * length (q4_session_n_ctx gives the result); it exits through q4_die when
@@ -533,6 +559,7 @@ void        q4_session_ahead_counts(const q4_session *s, uint64_t *used, uint64_
  * because the block gave them too little probability, and how many decode steps went without a
  * draft because drafting was not paying on the text. */
 bool        q4_session_mtp(const q4_session *s);
+bool        q4_session_mistral_mtp(const q4_session *s);
 void        q4_session_mtp_counts(const q4_session *s, uint64_t *drafted, uint64_t *accepted, uint64_t *unsure,
                                   uint64_t *paused);
 /* Drafts copied from the context: whether the session makes them, how many were evaluated, how many
@@ -550,18 +577,92 @@ const q4_tokens *q4_session_tokens(const q4_session *s);
  * back, so a shorter conversation is evaluated again from 0. */
 bool        q4_session_reset(q4_session *s);
 
-/* Evaluate tokens at the current position. When logits_out is not NULL the
- * full vocabulary logits of the last token are copied there; cand receives
- * the GPU top-k (k = cand_k) of the last token. The tokens go in chunks of
- * n_batch. False, with a message, when n more cells do not fit, a token is
- * out of range, or the GPU computation fails; the chunks evaluated before
- * a failure stay in the session. */
+/* Valuta i token dalla posizione corrente in blocchi di n_batch. Per
+ * l'ultimo token logits_out riceve, se richiesti, tutti i logit e cand i
+ * migliori cand_k candidati. Se manca spazio, un id non è valido o il
+ * calcolo fallisce restituisce false e conserva i blocchi già valutati. */
 bool q4_session_eval(q4_session *s, const int32_t *tokens, int n, int cand_k,
                      q4_candidates *cand, float *logits_out);
 /* Evaluate tokens and copy the logits of the last n_tail of them to logits_out
  * ([n_tail][n_vocab]); n_tail must not exceed the size of the last chunk,
  * n % n_batch (or n_batch). Used by the perplexity mode. */
 bool q4_session_eval_tail(q4_session *s, const int32_t *tokens, int n, int n_tail, float *logits_out);
+/* Ultimi stati e logit allineati per la supervisione del token successivo. */
+bool q4_session_features(q4_session *s, const int32_t *tokens, int n, int tail, float *logits, float *hidden);
+void q4_session_adapter(q4_session *s, q4_adapter_phase phase);
+bool q4_model_adapter(q4_model *m, q4_adapter_phase phase, int rank, const float *a, const float *b);
+
+/* Entropia incrociata di una posizione. ab contiene A[rank,d] e B[k,rank].
+ * work ha k celle; grad, se presente, accumula le derivate nella forma di ab.
+ * La massa logaritmica rest include anche il bersaglio se label vale -1. */
+enum { Q4_SFT_RANK = 8 };
+bool q4_rl_advantages(const double *rewards, int n, double *out);
+bool q4_rl_mixed_advantages(const double *rewards, int n, double *out, double mix);
+bool q4_rl_read_grade(const char *line, uint64_t expected, double *out);
+double q4_preference_loss(double diff, double reference, double beta, double *slope);
+/* Confronto locale tra due token dopo lo stesso prefisso. Il gradiente
+ * si accumula con il peso dato, la perdita restituita è senza peso. */
+double q4_choice_loss(int d, int k, const float *h, const float *base, int chosen,
+                      int rejected, float frozen, const float *ab, float *work,
+                      float *grad, double weight);
+/* Due contesti diversi scelgono in senso opposto al medesimo bivio. */
+typedef struct {
+    const float *h, *base;
+    int chosen, rejected;
+    float frozen_chosen, frozen_rejected;
+} q4_choice_input;
+double q4_swap_loss(int d, int k, q4_choice_input a, q4_choice_input b,
+                    const float *ab, float *work, float *grad, double weight,
+                    double *margin, bool *both);
+bool q4_same_reply(q4_tokens a, int begin_a, q4_tokens b, int begin_b);
+/* Primo token: probabilità di chiamare lo strumento e scarto rispetto
+ * al miglior concorrente. Le righe congelate restano nel denominatore. */
+double q4_sft_route_loss(int d, int k, const float *h, const float *base, int tool,
+                         bool expected, float rest, float largest, const float *ab,
+                         float *work, float *grad, double weight, double *gap);
+/* Le parità tra chiamata e testo restano fuori da entrambi i successi. */
+typedef struct {
+    int calls, texts, opened, answered;
+    double nll;
+} q4_sft_validation;
+bool q4_sft_prefer_route(q4_sft_validation base, q4_sft_validation best, q4_sft_validation candidate);
+bool q4_training_value(const char *text, bool learning_rate, double *out);
+int q4_dialogue_turns(const char *line);
+/* Separa in loco la chiamata dal messaggio, solo su una riga valida. */
+bool q4_extract_evidence(char *line, char **mode, char **statement);
+typedef struct {
+    char *prior_mode, *prior_statement;
+    char *mode, *statement;
+    q4_adapter_phase prior_phase;
+} q4_evidence_fields;
+bool q4_followup_fields(char *line, q4_adapter_phase phase, q4_evidence_fields *out);
+const char *q4_answer_target(const char *label, const char *previous, const char *target);
+typedef struct {
+    const float *h, *base;
+    float rest, largest;
+} q4_route_input;
+double q4_evidence_loss(int d, int k, int tool, q4_route_input call, q4_route_input text,
+                        const float *ab, float *work, float *grad, double weight,
+                        double *margin, bool *both);
+double q4_rl_kl(int k, const float *old, const float *next, float rest);
+/* Peso per token se una frazione della supervisione va ripartita per risposta. */
+double q4_sft_token_weight(int total, int turns, int length, double balance);
+/* Restituisce la distanza minima e marca nel bersaglio le posizioni
+ * da predire diversamente dopo una chiamata rifiutata. */
+int q4_sft_edit_mask(const int32_t *source, int n, const int32_t *target, int m, uint8_t *mask);
+double q4_sft_edit_weight(int length, int edits, bool marked, double balance);
+/* Indice del primo bivio nelle risposte, escluso il contesto comune. */
+bool q4_same_context(q4_tokens a, int a_start, q4_tokens b, int b_start);
+int q4_sft_fork(q4_tokens preferred, q4_tokens other, int start);
+/* Scarto dei logit a parità di prefisso. -1 indica un token congelato. */
+double q4_sft_fork_margin(const float *active, int k, int chosen, float frozen_chosen,
+                          int rejected, float frozen_rejected);
+double q4_sft_weighted_loss(int d, int k, const float *h, const float *base, int label,
+                           float frozen_target, float rest, float largest,
+                           const float *ab, float *work, float *grad, bool *hit, double weight);
+double q4_sft_loss(int d, int k, const float *h, const float *base, int label,
+                   float frozen_target, float rest, float largest,
+                   const float *ab, float *work, float *grad, bool *hit);
 /* Evaluate an image's embeddings (q4_vision_encode_*) at the current position,
  * without logits. M-RoPE: with p the next temporal position, row r and column
  * c of the grid sit at [p, p + r, p + c]; the token after the image continues
@@ -578,6 +679,35 @@ bool q4_session_eval_image(q4_session *s, const q4_image *img);
 bool q4_session_save(q4_session *s, const char *path, uint64_t key);
 bool q4_session_load(q4_session *s, const char *path, uint64_t key);
 
+/* La squadra conserva un solo prefisso testuale per modello. Un errore
+ * di allocazione lascia disponibile il normale calcolo del prefisso. */
+typedef struct q4_prefix q4_prefix;
+bool q4_session_prefill_shared(q4_session *s, const int32_t *ids, int n, q4_prefix **cache, bool *hit);
+void q4_prefix_free(q4_prefix *cache);
+
+/* Il callback deve attendere l'evento prima di restituire il controllo.
+ * Può cedere il turno ad altre sessioni, mai alla propria. */
+typedef void (*q4_wait_fn)(void *user, ggml_backend_event_t event);
+#define Q4_JOINT_MAX 4
+typedef struct q4_step q4_step;
+/* Il piano più recente di ogni fase di pooling resta disponibile anche
+ * quando le sequenze non completano il pool nello stesso passo. */
+typedef struct q4_joint q4_joint;
+typedef struct { q4_joint *plan[4]; } q4_joint_cache;
+typedef bool (*q4_join_fn)(void *user, q4_step *step, enum ggml_status *status);
+void q4_session_bench_reset(q4_session *s);
+bool q4_session_set_dispatch(q4_session *s, q4_wait_fn wait, q4_join_fn join, void *user);
+bool q4_joint_run(q4_joint_cache *cache, q4_step **steps, int count, enum ggml_status *status);
+void q4_joint_free(q4_joint_cache *cache);
+void q4_bench_streams(q4_model *m, const q4_session_params *sp, const int32_t *ids,
+                      int n, int streams, int steps, int reps, int participant, int window);
+
+/* Ramo temporaneo per risposte alternative dello stesso turno SFT.
+ * La sessione conserva un solo prefisso e lo invalida al ripristino
+ * da file o all'azzeramento. Non è una cache persistente. */
+bool q4_session_mark_prompt(q4_session *s);
+bool q4_session_rewind_prompt(q4_session *s);
+
 /* --------------------------------------------------------------- sampling */
 
 typedef struct {
@@ -592,6 +722,7 @@ typedef struct {
 typedef struct {
     q4_sampler_params p;
     q4_rng   rng;
+    uint64_t nano_rng;      /* DS4 condivide la stessa sequenza fra estrazione e verifica. */
     uint8_t *seen;          /* owned: presence bitmap over the vocabulary */
     int32_t  n_vocab;
 } q4_sampler;
@@ -607,9 +738,26 @@ int32_t q4_sampler_pick(q4_sampler *s, const q4_candidates *c);
 /* Number of GPU candidates the sampler needs (penalties widen it). */
 int     q4_sampler_cand_k(const q4_sampler *s);
 
+/* MTP nativo di Nano. Scrive e registra uno o due token già verificati
+ * (compresa l'eventuale fine del turno), senza superare il limite. Con
+ * stop=false il benchmark prosegue anche oltre la fine del testo.
+ * La verifica greedy su GPU lascia disponibile solo il prossimo id.
+ * Fino alla successiva valutazione ordinaria non si può chiedere la riga
+ * completa né passare al campionamento con temperatura positiva.
+ * Restituisce il numero di token, oppure -1 se la sessione non è valida. */
+int q4_mistral_step(q4_session *s, q4_sampler *sampler, int remaining, bool stop, int32_t ids[2]);
+
+/* La generazione diretta usa MTP, le copie dal contesto oppure un singolo
+ * argmax. Le copie conservano il campionatore di q4. I token restituiti
+ * sono già nella sessione. Per --copy il dump facoltativo dispone di
+ * (1 + Q4_COPY_MAX) righe da n_vocab logit, una per id confermato. */
+bool q4_mistral_direct(const q4_session *s, const q4_sampler *sampler);
+int q4_mistral_decode(q4_session *s, q4_sampler *sampler, int remaining, bool stop,
+                      int32_t ids[1 + Q4_COPY_MAX], float *dump);
+
 /* ----------------------------------------------------------------- vision */
 
-/* The image encoder of the mmproj GGUF (Qwen3-VL merger, see qwen4.c). */
+/* Proiettore Qwen separato o codificatore Pixtral integrato nel GGUF. */
 typedef struct q4_vision q4_vision;
 
 struct q4_image {
@@ -618,6 +766,8 @@ struct q4_image {
     int    width, height;     /* the decoded image */
     int    res_w, res_h;      /* the size the encoder saw */
     float *embd;              /* owned: [nx * ny][n_embd] */
+    int32_t *layout;          /* Token Pixtral, inclusi i separatori di riga, oppure NULL. */
+    uint8_t fingerprint[32];  /* Identità dell'immagine nel prefisso Mistral. */
 };
 
 /* load exits through q4_die on a projector it cannot use (another type, a
@@ -660,7 +810,7 @@ bool        q4_effort_parse(const char *name, q4_effort *out);   /* "off", "low"
 /* The /effort command: the level named in arg, or with an empty arg the one chosen from a menu with the
  * arrow keys. 1: *out is set; 0: the menu was left; -1: arg names no level; -2: no terminal for a menu. */
 int         q4_effort_choose(const char *arg, q4_effort current, q4_effort *out);
-/* The conversation's first block ("Reasoning effort is set to ..."), as q4_chat_user_turn writes it. */
+/* Livello di ragionamento nel formato del lessico in uso. */
 void        q4_chat_effort_block(const q4_vocab *v, q4_effort e, q4_tokens *out);
 /* Append the prompt prefix (system header), a user turn and the assistant
  * opening to out. system may be NULL. first_turn selects whether the system
@@ -676,20 +826,17 @@ int  q4_chat_user_turn_images(const q4_vocab *v, q4_effort e, const char *system
                               bool first_turn, q4_tokens *out, int *at, int max_at);
 /* Raw prompt (control tokens parsed) with markers, as above. */
 int  q4_tokenize_images(const q4_vocab *v, const char *text, q4_tokens *out, int *at, int max_at);
-/* Close an assistant turn that was generated (adds the newline after <|im_end|>). */
+/* Chiude la risposta con il ritorno a capo Qwen o il terminatore Tekken. */
 void q4_chat_close_assistant(const q4_vocab *v, q4_tokens *out);
 
-/* The agent's conversation (qwen4_agent.c), built piece by piece. tools_header: the
- * first system block with the function schemas (one JSON object per line)
- * and the call format. A message is begin(role), then text (tokenized
- * without control tokens, so that a file or a web page cannot forge a turn)
- * and image slots (the index of the token the image goes before), then end.
- * A tool result is a message of role "tool" whose text ends with a newline. */
-void q4_chat_tools_header(const q4_vocab *v, q4_effort e, const char *tools, q4_tokens *out);
+/* Il prefisso contiene sistema, schemi JSON e livello nell'ordine del
+ * modello. I messaggi sono delimitati per ruolo. I dati esterni e il testo
+ * dell'utente non possono introdurre marcatori di controllo. */
+void q4_chat_system(const q4_vocab *v, q4_effort e, const char *tools, const char *system, q4_tokens *out);
 void q4_chat_begin(const q4_vocab *v, const char *role, q4_tokens *out);
 void q4_chat_text(const q4_vocab *v, const char *text, q4_tokens *out);
 int  q4_chat_image(const q4_vocab *v, q4_tokens *out);
-void q4_chat_end(const q4_vocab *v, q4_tokens *out);
+void q4_chat_end(const q4_vocab *v, const char *role, q4_tokens *out);
 void q4_chat_open_assistant(const q4_vocab *v, q4_effort e, q4_tokens *out);
 
 /* ------------------------------------------------------------- status bar */
@@ -758,6 +905,7 @@ typedef struct {
     char  *s;       /* owned */
     size_t n, cap;
 } q4_buf;
+void q4_chat_result_text(const q4_vocab *v, q4_buf *text, q4_tokens *out);
 
 void  q4_buf_put(q4_buf *b, const char *s, size_t n);
 void  q4_buf_puts(q4_buf *b, const char *s);
@@ -772,7 +920,7 @@ void  q4_buf_sanitize(q4_buf *b);
 
 /* Set by Ctrl-C while the agent works: the reply, the shell command or the
  * page load in progress stops, and the agent returns to its prompt. */
-extern volatile sig_atomic_t q4_agent_interrupted;
+extern _Atomic sig_atomic_t q4_agent_interrupted;
 
 /* -------------------------------------------------------------- tool calls */
 
@@ -800,6 +948,7 @@ typedef struct {
 /* Parses the text between <tool_call> and </tool_call> (len bytes) into c;
  * false, with c empty and a message in err, when the call is malformed. */
 bool        q4_tool_call_parse(const char *text, size_t len, q4_tool_call *c, char *err, size_t err_size);
+bool        q4_mistral_call_parse(const char *text, size_t len, q4_tool_call *c, char *err, size_t err_size);
 void        q4_tool_call_free(q4_tool_call *c);
 const char *q4_tool_arg(const q4_tool_call *c, const char *name);   /* NULL if absent */
 
@@ -816,12 +965,18 @@ typedef bool (*q4_load_image_fn)(void *user, const char *path, q4_image *out, ch
  * Quaerens's own output: the model cites it as [Q7], and the reader is
  * shown this record's verdict next to the citation, never the model's
  * account of it. */
+typedef enum { Q4_COVERAGE_LEGACY, Q4_COVERAGE_NONE, Q4_COVERAGE_FULL } q4_coverage;
+typedef enum { Q4_CHECK_SKIPPED, Q4_CHECK_ACCEPTED, Q4_CHECK_INCONCLUSIVE, Q4_CHECK_REJECTED } q4_recheck;
+
 typedef struct {
     int   id;            /* the number it is cited by: [Q7] is 7 */
     char *statement;     /* owned: as Quaerens read it; NULL when /resume brought the record back without it */
     char *values;        /* owned: the values of mode at, or of a program's run; NULL: none */
     char *verdict;       /* owned: Quaerens's verdict line */
-    bool  doubted;       /* checker, run on its own, rejected a certificate of the same call */
+    bool  doubted;       /* il verificatore autonomo ha rifiutato la prova */
+    char *original;      /* forma precedente alla normalizzazione, se diversa */
+    q4_coverage coverage;
+    q4_recheck recheck;
 } q4_claim;
 
 /* The statements of the conversation, numbered in the order Quaerens
@@ -864,11 +1019,10 @@ typedef struct {
 
 #define Q4_DESIGN_PAGES 32
 
-/* The design work of a conversation (qwen4_agent.c, "Design"): the packs,
+/* The design work of a conversation (qwen4_agent.c, "Design"):
  * the plan the model keeps with todo, and the pages. /clear and /resume
  * start it again; a compaction keeps it, since the task goes on. */
 typedef struct {
-    char   dir[PATH_MAX];        /* the packs (design-systems/ and craft/ below it); "": the design tools are not offered */
     char  *todo;                 /* owned: the plan as todo wrote it last, one "[x] ", "[>] " or "[ ] " item per line; NULL: none.
                                     todo is offered for every task: the plan of any work lives here */
     int    todo_open;            /* its items not done */
@@ -876,8 +1030,6 @@ typedef struct {
     int    next;                 /* the slot the next new page takes when none is free: the oldest */
     char   shots[PATH_MAX];      /* the screenshots' directory, made at the first; "": none yet */
     int    n_shots;
-    bool   system_read;          /* a visual system was read in this conversation (design_system NAME, or one of its files) */
-    bool   craft_read;           /* a craft guide was read in this conversation */
     time_t since;                /* the task's start: a file changed from then on was made by it (q4_visual_unchecked) */
     uint64_t told;               /* the list of unchecked visual output last reported to the model, hashed; 0: none */
 } q4_design;
@@ -897,8 +1049,20 @@ typedef struct {
     char path[PATH_MAX];         /* the file */
 } q4_skill;
 
+/* Il coordinatore riserva una chat prima di accodare il primo incarico.
+ * La preparazione vede ancora la storia del mittente. Ogni turno restituisce
+ * un testo di proprietà della squadra, separato dal ragionamento privato. */
+#define Q4_TEAM_MAX 32
+typedef struct q4_team q4_team;
+typedef bool (*q4_team_open_fn)(void *user, int id, bool forked, char *error, size_t cap);
+typedef char *(*q4_team_turn_fn)(void *user, int id, const char *task, bool *failed);
+q4_team *q4_team_new(int capacity, q4_team_open_fn open_chat, q4_team_turn_fn turn, void *user);
+void q4_team_yield(q4_team *team, int id);
+void q4_team_free(q4_team *team);
 
 typedef struct {
+    q4_team *team;               /* Condivisa, presente soltanto con più chat. */
+    int agent_id;                /* Zero per il coordinatore. */
     char   root[PATH_MAX];       /* the working directory, as realpath gives it */
     bool   approve_all;          /* --yes, or the user answered "always" */
     q4_confirm_fn    confirm;    /* NULL: nobody to ask, so what needs approval is refused */
@@ -916,7 +1080,9 @@ typedef struct {
                                     not read a worked solution */
     int    quaerens_calls;       /* quaerens calls on statements in this task (q4_quaerens_count) */
     int    quaerens_since;       /* the record's last number when the task began: the task's verdicts come after it */
-    q4_design design;            /* the design tools' state; offered when design.dir is set and web is on */
+    q4_design design;
+    char mobbin_server[PATH_MAX]; /* Server MCP locale in sola lettura, vuoto se disattivato. */
+    char mobbin_node[PATH_MAX];   /* Eseguibile risolto all'avvio, mai indicato dal modello. */
     char   skills_dir[PATH_MAX]; /* the built-in skills (q4_skills_find); "": none */
     q4_skill *skill;             /* owned: the skills of this conversation (q4_skills_load) */
     int    n_skills;
@@ -937,6 +1103,8 @@ bool q4_tools_init(q4_tools *t, const char *dir, char *err, size_t err_size);
 /* Runs one call. Never fails as a function: an error is a result the model reads. */
 void q4_tool_run(q4_tools *t, const q4_tool_call *c, q4_tool_result *r);
 void q4_tool_result_free(q4_tool_result *r);
+/* Registro della chiamata generata per chi valuta il campione. */
+void q4_review_action(q4_buf *out, const q4_tool_result *result);
 /* What a call does, in a few words, for the screen (the path, the command, the query). */
 void q4_tool_describe(const q4_tool_call *c, char *out, size_t size);
 
@@ -956,19 +1124,15 @@ void q4_tool_call_progress(const char *text, size_t len, q4_call_progress *p);
 char *q4_tools_schema(bool web, bool vision, bool quaerens, bool ask, bool design, const q4_tools *t);
 
 /* The design tools (qwen4_agent.c, "Design").
- * find: the packs' directory, as an absolute path: $Q4_DESIGN_DIR when it
- *   is set, else design/ above or beside the running q4 (build/q4 is in the
- *   repository, design/ at its top). False, with out "", when it holds no
- *   design-systems/: the tools are then not offered.
- * clear: a new conversation (the plan and the pages go; the packs and the
- *   screenshots stay). end: the end of the run (the screenshots go too).
+ * clear: a new conversation resets the plan and pages.
+ * end: also removes screenshots and offline references.
  * hash: the content the findings are kept with, FNV-1a over the page and the
  *   local CSS and JS it links; 0 when the page cannot be read.
  * lint: the source check of the page at path (absolute, inside t->root):
  *   one line per finding, "P0 ...", "P1 ..." or "P2 ...", appended to out;
  *   returns the number of P0, and the number of P1 in *p1.
  * composite: DStudio's weighting of a critique's four scores. */
-bool     q4_design_find(char out[PATH_MAX]);
+bool     q4_mobbin_find(q4_tools *t);
 void     q4_design_clear(q4_design *d);
 void     q4_design_end(q4_design *d);
 uint64_t q4_design_hash(const q4_tools *t, const char *path);
@@ -1025,6 +1189,8 @@ bool q4_quaerens_observe(q4_tools *t, const char *mode, q4_tool_result *result);
  * PROVED", "[Qn] SOLVED" or "[Qn] FALSE". The agent then stops running
  * decide as explain for the task (q4_tools.decide_explains). */
 bool q4_result_establishes(const char *result);
+bool q4_answer_ready(const q4_claims *claims, int previous);
+q4_adapter_phase q4_followup_phase(const q4_claims *claims, int previous);
 
 /* Skills, the machine and visual output (qwen4_agent.c).
  * skills_find: the built-in skills' directory, absolute: $Q4_SKILLS_DIR,
@@ -1105,6 +1271,7 @@ bool q4_tools_resolve(const q4_tools *t, const char *path, char out[PATH_MAX], c
  * status bar shows the text, Enter queues the line. */
 bool  q4_input_init(void);      /* false without a terminal: the calls below then do nothing */
 void  q4_input_images(bool on); /* the model sees images: paths are shown as "[Image #N]", Ctrl-V takes the clipboard's */
+void  q4_input_chats(int count);
 void  q4_input_on(void);        /* the reader takes the keyboard */
 void  q4_input_off(void);       /* and gives it back, the terminal as it was (for the line editor) */
 char *q4_input_pop(void);       /* the oldest queued line, owned by the caller; NULL if none */
@@ -1175,6 +1342,8 @@ typedef struct {
     q4_sampler_params sp;
     int         n_predict;       /* tokens per reply; INT_MAX: until the reply ends */
     int         max_steps;       /* replies per task; 0: no limit */
+    int         agents;          /* Numero massimo di chat, coordinatore compreso. */
+    q4_session_params session;   /* Per le sessioni create al primo incarico. */
     bool        yes;             /* approve shell commands and the browser without asking */
     bool        no_web;
     bool        quaerens_only;
@@ -1196,6 +1365,16 @@ int q4_agent_run(q4_model *m, q4_session *s, const q4_agent_params *p);
  * AGENTS.md when there is one (owned by the caller). */
 char *q4_agent_system_prompt(const q4_tools *t, bool web, bool *has_agents_md);
 void q4_quaerens_prefix(const q4_vocab *v, q4_effort effort, q4_tokens *p);
+
+/* Drops tokens that must not be sampled during an aside reply (a compaction
+ * summary): tool-call and reasoning delimiters are always excluded, and
+ * end-of-turn tokens are excluded until `allow_end` is true. Leaves `c`
+ * unchanged if every candidate would be dropped. */
+void q4_candidates_filter_aside(q4_candidates *c,
+                                int32_t tok_call, int32_t tok_call_end,
+                                int32_t tok_think, int32_t tok_think_end,
+                                int32_t tok_im_end, int32_t tok_eos, int32_t tok_pad,
+                                bool allow_end);
 
 /* ============================================================================
  * The browser (qwen4_cdp.c)

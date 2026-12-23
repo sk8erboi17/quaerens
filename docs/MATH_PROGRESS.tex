@@ -1,0 +1,129 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage{amsmath,amssymb}
+\setlength{\textwidth}{165mm}
+\setlength{\oddsidemargin}{-2mm}
+\setlength{\textheight}{243mm}
+\setlength{\topmargin}{-13mm}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{6pt}
+\newcommand{\ink}[1]{{\special{color push rgb 0.05 0.24 0.31}#1\special{color pop}}}
+\newcommand{\headerline}[1]{\ink{\sffamily\bfseries QUAERENS\quad / \quad MATH\hfill #1}\par
+\vspace{-2pt}\ink{\hrule height 0.8pt}\vspace{9pt}}
+\newcommand{\heading}[1]{\par{\sffamily\bfseries\LARGE #1\par}\vspace{3pt}}
+\newcommand{\topic}[1]{\par\vspace{4pt}\ink{\sffamily\bfseries\large #1}\par}
+\title{Quaerens Math\\Coverage of the 300 original requests}
+\author{}
+\date{13 December 2026}
+\begin{document}
+\ifdefined\XeTeXversion\special{papersize=210mm,297mm}\fi
+\headerline{13 DECEMBER 2026}
+\heading{Coverage of the 300 original requests}
+
+The same 300 statements in \texttt{docs/MATH\_FRONTIERS.tex} now have
+checked results. The historical survey retains its original labels so
+that a rerun can be compared with the original findings. The independent
+checker accepted 345 certificate records. A composite result may require
+more than one record.
+
+\begin{center}
+\renewcommand{\arraystretch}{1.2}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrr@{}}
+\hline
+Original status & Solved & Proved & Refuted & Checked now\\
+\hline
+Checked certificate & 167 & 24 & 9 & 200\\
+Answer without certificate & 36 & 3 & 0 & 39\\
+Not proved & 6 & 1 & 0 & 7\\
+Unsupported & 41 & 13 & 0 & 54\\
+\hline
+\textbf{Total} & \textbf{250} & \textbf{41} & \textbf{9} & \textbf{300}\\
+\hline
+\end{tabular*}
+\end{center}
+
+All 200 previously certified requests kept their verdicts. The nine
+refutations are results for false statements in the input. The seven
+previously undecided requests included six calculations and one assertion.
+
+\topic{Coverage by subject}
+\begin{center}
+\renewcommand{\arraystretch}{1.2}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}llrrr@{}}
+\hline
+ID & Subject & Checked before & Added & Checked now\\
+\hline
+T & Trigonometric inequalities & 36 & 26 & 62\\
+M & Matrices and systems & 55 & 33 & 88\\
+A & Algebra and quantified sets & 24 & 9 & 33\\
+C & Calculus and series & 27 & 3 & 30\\
+G & Improper integrals & 4 & 8 & 12\\
+D & Differential equations & 10 & 4 & 14\\
+P & Changes of representation & 22 & 6 & 28\\
+F & Phase sweep & 13 & 11 & 24\\
+R & Compact radical regression & 9 & 0 & 9\\
+\hline
+\end{tabular*}
+\end{center}
+
+These counts apply to a fixed collection of formal requests. Different
+inputs may still exceed the available proof rules or work budgets. In a
+separate check of 108 matrix requests, all 108 agreed with the original
+expected answers and passed certificate replay.
+
+\topic{Independent checks on new inputs}
+An independent development script generated 150 symmetric systems
+and 150 linear systems with a positive constant using seed 872107.
+All 300 answers matched. The checker rejected all 300 deliberately
+altered answers. The audit log, work measures and certificates were
+identical across two runs of the optimized build.
+
+\newpage
+\headerline{VERIFICATION}
+\heading{What the new checks establish}
+
+\textbf{Trigonometry and regions.} Exact sign charts preserve periods,
+excluded points and endpoint inclusion. The checker reconstructs the
+domain of each branch. Parameter-dependent sections also retain the
+conditions under which an interval exists.
+
+\textbf{Matrices.} The new paths handle selected algebraic entries,
+parameter poles, singular fibres and powers by induction. Spectral
+factorization over rational functions uses trace identities. For real
+algebraic spectra the checker counts eigenspace dimensions. A square
+invertible singular value decomposition in the new block method requires
+two orthonormal bases, ordered singular values and exact reconstruction.
+Larger irreducible blocks and general algebraic extensions can still
+require other methods.
+
+\textbf{Systems.} Specializing a polynomial linear system at a positive
+constant requires a proof of nonsingularity. For complete elementary
+symmetric systems, the engine factors a monic polynomial and enumerates
+the distinct permutations. The checker verifies the normalized equations,
+root multiplicities and the number of ordered tuples. Partial rational
+factorization does not justify a complete answer.
+
+\textbf{Calculus.} The new certificates include Gaussian moments and
+specific justified integral transformations. Differential equation checks
+include substitution, initial values and the hypotheses needed for
+uniqueness. An implicit nonlinear dependence on the highest derivative
+cannot justify a linear uniqueness argument.
+
+\topic{Reproduction}
+Run these commands from the source directory. The first run includes
+false assertions, so the engine can return a nonzero exit status. Inspect
+the outcome summary and replay the certificates separately.
+
+\begin{verbatim}
+cc -std=c11 -O2 -Wall -Wextra -o mathresearcher quaerens/main.c
+cc -std=c11 -O2 -Wall -Wextra -o checker quaerens/checker.c
+./mathresearcher --search-measures results.jsonl \
+    --certificates results.cert docs/MATH_FRONTIERS.tex
+./checker results.cert
+cc -std=c11 -O2 -o all_tests quaerens/tests/all_tests.c
+./all_tests
+\end{verbatim}
+
+The engine and checker run offline. The optional proof document uses
+the existing LaTeX toolchain. The separate development oracles in
+\texttt{tools/fuzz/} use the Python standard library.
+\end{document}

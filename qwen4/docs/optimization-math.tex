@@ -1,0 +1,114 @@
+\documentclass{article}
+\usepackage{amsmath,amssymb}
+\title{Arithmetic checks for Qwen4 optimizations}
+\date{}
+\begin{document}
+\maketitle
+Each formula is an input to Quaerens Math. The deliberately incorrect address and window claims have counterexamples.
+
+\section*{Reading one embedding across four streams}
+$t$, $s$ and $i$ index tokens, streams and components. The fourth claim tests a wrong nonzero stream stride. In the general bound, $u$ counts the remaining tokens.
+\begin{enumerate}
+\item $\displaystyle \forall t,s,i \in \mathbb{Z}\ ((0\le t\land 0\le s\land s<4\land 0\le i\land i<2048)\implies ((((4t+s)2048+i)\operatorname{div}8192)=t\land (((4t+s)2048+i)\bmod 2048)=i))$
+\item $\displaystyle \forall t,s,i,a,b\in\mathbb{Z}\ (tb+s\cdot 0+ia=tb+ia)$
+\item $\displaystyle \forall t,s,i,n\in\mathbb{Z}\ ((0\le t\land t<n\land 0\le s\land s<4\land 0\le i\land i<2048)\implies (0\le 2048t+i\land 2048t+i<2048n))$
+\item $\displaystyle \forall t,s,i \in\mathbb{Z}\ ((0\le t\land 0\le s\land s<4\land 0\le i\land i<2048)\implies (2048t+2048s+i=2048t+i))$
+\item $\displaystyle \forall t,d,i,u\in\mathbb{R}\ ((t\ge0\land d>0\land i\ge0\land i<d\land u\ge0)\implies(0\le td+i\land td+i<(t+1+u)d))$
+\item $\displaystyle \forall t,n,d,i\in\mathbb{Z}\ (nd-(td+i)=(n-t-1)d+(d-i))$
+\item $\displaystyle \forall u,d\in\mathbb{R}\ ((u\ge 0\land d\ge 0)\implies ud\ge 0)$
+\end{enumerate}
+
+\section*{First member of a strided group}
+A group has $k$ members of width $d$. The first two formulas compute the offset. The others check bounds, followed by a deliberately incorrect group stride.
+\begin{enumerate}
+\item $\displaystyle \forall t,s,d,k,i\in\mathbb{Z}\ ((tk+s)d+i=t(kd)+sd+i)$
+\item $\displaystyle \forall t,d,k,i\in\mathbb{Z}\ ((tk+0)d+i=t(kd)+i)$
+\item $\displaystyle \forall t,d,i\in\mathbb{Z}\ ((t\ge0\land d>0\land 0\le i\land i<d)\implies(td\le td+i\land td+i<(t+1)d))$
+\item $\displaystyle \forall t,u,s,k,d,i\in\mathbb{Z}\ ((t+1+u)kd-((tk+s)d+i)=(uk+(k-s-1))d+(d-i))$
+\item $\displaystyle \forall a,b,d,v\in\mathbb{R}\ ((a\ge0\land b\ge0\land d>0\land v>0)\implies((a+b)d+v>0))$
+\item $\displaystyle \forall t,i\in\mathbb{Z}\ ((t\ge0\land 0\le i\land i<128)\implies(t\cdot512+i=t\cdot128+i))$
+\end{enumerate}
+
+\section*{Choosing the leftmost pair of minimum rank}
+Scores are ordered by merge rank, breaking ties by the original position of the left symbol.
+Transitivity lets subtree minima be compared recursively. Every index in a left subtree precedes every index in its right sibling.
+\begin{enumerate}
+\item $\displaystyle \forall a,b,c,i,j,k\in\mathbb{Z}\ ((((a<b)\lor(a=b\land i\le j))\land((b<c)\lor(b=c\land j\le k)))\implies((a<c)\lor(a=c\land i\le k)))$
+\item $\displaystyle \forall a,b,i,j\in\mathbb{Z}\ ((i<j)\implies(((a<b)\lor(a=b\land i\le j))\iff a\le b))$
+\end{enumerate}
+
+\section*{Byte-pair merge lookups}
+Initially $n$ bytes have $n-1$ adjacent pairs. After $m$ merges, $p$ counts the lookups so far and $q$ counts those for the next merge. The last two formulas compare scanning all pairs down to one symbol with the new upper bound.
+\begin{enumerate}
+\item $\displaystyle \forall n,m,p,q\in\mathbb{Z}\ ((p\le n-1+2m\land 0\le q\land q\le 2)\implies p+q\le n-1+2(m+1))$
+\item $\displaystyle \forall n,m\in\mathbb{Z}\ ((1\le n\land 0\le m\land m<n)\implies n-1+2m\le 3(n-1))$
+\item $\displaystyle \forall n\in\mathbb{Z}\ ((n+1)n=n(n-1)+2n)$
+\item $\displaystyle \forall n\in\mathbb{Z}\ (n\ge7\implies n(n-1)>6(n-1))$
+\end{enumerate}
+
+\section*{Sampling at unit temperature}
+$x$ is the already rounded finite difference between a logit and the largest logit. Before and after filtering there are $k$ and $h$ candidates.
+\begin{enumerate}
+\item $\displaystyle \forall x\in\mathbb{R}\ (\frac{x}{1}=x)$
+\item $\displaystyle \forall k,h\in\mathbb{Z}\ ((0<h\land h\le k)\implies (k+h)-k=h)$
+\item $\displaystyle \forall k,h\in\mathbb{Z}\ ((0<h\land h\le k)\implies (k+h)-h=k)$
+\end{enumerate}
+\section*{Constant suffixes in the n-gram input}
+A suffix beginning at $a$ consists of one repeated token. Windows of width $g$ fully inside that suffix have the same token at every offset $k$. A window beginning one position earlier can still include a different token. The last two formulas cover a suffix that began before the current batch.
+\begin{enumerate}
+\item $\displaystyle \forall a,g,t,i,k\in\mathbb{Z}\ ((0\le a\land g\ge1\land a+g-1\le i\land i<t\land 0\le k<g)\implies(a\le i-k\land i-k<t\land a\le a+g-1-k\land a+g-1-k<t))$
+\item $\displaystyle \forall a,g,t,h\in\mathbb{Z}\ ((0\le a\land g\ge1\land a+g<t\land h>0)\implies (th-(a+g)h=(t-a-g)h\land th>(a+g)h))$
+\item $\displaystyle \forall a,g,i,k\in\mathbb{Z}\ ((g\ge2\land i=a+g-2\land 0\le k<g)\implies a\le i-k)$
+\item $\displaystyle \forall f,p,h\in\mathbb{Z}\ (f\ge p-h\implies f+h+1-p\ge1)$
+\item $\displaystyle \forall p,t,f,h,k,i\in\mathbb{Z}\ ((t\ge1\land f\ge p-h\land f+h+1\le p+t\land f+h\le i<p+t\land 0\le k\le h)\implies(f\le i-k<p+t\land f\le f+h-k<p+t))$
+\end{enumerate}
+\section*{Reusing identical full tiles in the PLE projections}
+The original and compact batches retain the same partial tile. Let $a$ be the number of prefix tiles, $b$ the number of removed full tiles, $t$ the number of valid columns in the last tile, and $j$ the lane of a column. The checked widths correspond to the two Metal matrix kernels. The final claim deliberately maps a column to the next lane.
+\begin{enumerate}
+\item $\displaystyle \forall a,b,t\in\mathbb{Z}\ ((a\ge0\land b\ge1\land 0\le t<32)\implies ((32(a+b+1)+t)-(32(a+1)+t)=32b\land 32(a+1)+t\ge32))$
+\item $\displaystyle \forall a,k,j\in\mathbb{Z}\ ((a\ge0\land k>a\land 0\le j<32)\implies(0\le 32a+j<32(a+1)\land ((32k+j)\bmod 32)=((32a+j)\bmod 32)))$
+\item $\displaystyle \forall a,b,t,j\in\mathbb{Z}\ ((a\ge0\land b\ge1\land 0\le j<t\land t<32)\implies (32(a+b+1)+j-32b=32(a+1)+j\land 32(a+1)\le 32(a+1)+j<32(a+1)+t))$
+\item $\displaystyle \forall a,b,t\in\mathbb{Z}\ ((a\ge0\land b\ge1\land 0\le t<128)\implies ((128(a+b+1)+t)-(128(a+1)+t)=128b\land 128(a+1)+t\ge128))$
+\item $\displaystyle \forall a,k,j\in\mathbb{Z}\ ((a\ge0\land k>a\land 0\le j<128)\implies(0\le 128a+j<128(a+1)\land ((128k+j)\bmod 128)=((128a+j)\bmod 128)))$
+\item $\displaystyle \forall a,b,t,j\in\mathbb{Z}\ ((a\ge0\land b\ge1\land 0\le j<t\land t<128)\implies (128(a+b+1)+j-128b=128(a+1)+j\land 128(a+1)\le 128(a+1)+j<128(a+1)+t))$
+\item $\displaystyle \forall j\in\mathbb{Z}\ ((0\le j<32)\implies ((j+1)\bmod 32)=j)$
+\end{enumerate}
+\section*{Independent row updates in a speculative attention mask}
+A mask has rows of width $w$. In row $i$ the visible prefix moves between $a$ and $b$. The formulas place its upload inside the row, separate it from later rows, and give the byte cost of updating two rows. The last formula deliberately omits the row offset.
+\begin{enumerate}
+\item $\displaystyle \forall i,w,a,b\in\mathbb{Z}\ ((i\ge0\land 0\le a\le b\land b\le w)\implies(iw\le iw+a\le iw+b\land iw+b\le(i+1)w))$
+\item $\displaystyle \forall i,w,a,b\in\mathbb{Z}\ ((i\ge0\land 0\le a<w\land 0\le b<w)\implies(iw+a<(i+1)w+b))$
+\item $\displaystyle \forall a,b,c,d,w\in\mathbb{Z}\ ((0\le a\le b\land b\le w\land 0\le c\le d\land d\le w)\implies(2(b-a)+2(d-c)\le4w))$
+\item $\displaystyle \forall i,a\in\mathbb{Z}\ ((0\le i\land 0\le a<256)\implies 256i+a=a)$
+\end{enumerate}
+\section*{Moving the weighted key normalization}
+The first identity assumes equal inputs and equal inverse RMS factors.
+The second counts the stream rows that a compact normalization could save.
+These are real-arithmetic and counting statements.
+\begin{enumerate}
+\item $\displaystyle \forall x,y,s,t,w\in\mathbb{R}\ ((x=y\land s=t)\implies w(xs)=w(yt))$
+\item $\displaystyle \forall h,t,r\in\mathbb{Z}\ (ht-hr=h(t-r))$
+\end{enumerate}
+\section*{Absent sparse-attention tail at a pool boundary}
+When the single cell at $p$ completes a pool of width $k$, the next pool starts at $p+1$. Every offset $j$ in that next pool is outside the visible prefix. The old gather supplies the mask width as a sentinel. An unfinished four-cell pool supplies the negative control.
+\begin{enumerate}
+\item $\displaystyle \forall p,b,k,j\in\mathbb{Z}\ ((p+1=bk\land j\ge0)\implies bk+j>p)$
+\item $\displaystyle \forall p,b,j\in\mathbb{Z}\ ((p+1=4b+1\land 0\le j<3)\implies 4b+j>p)$
+\item $\displaystyle \forall w,c\in\mathbb{Z}\ ((w\ge1\land 0\le c<w)\implies c\ne w)$
+\end{enumerate}
+\section*{Copying four adjacent words per Metal thread}
+Each thread covers four distinct words in two disjoint ranges. The negative control includes an extra lane.
+\begin{enumerate}
+\item $\displaystyle \forall n,i,j\in\mathbb{Z}\ ((0\le i<n\land 0\le j<4)\implies(0\le 4i+j<4n\land ((4i+j)\operatorname{div}4)=i\land((4i+j)\bmod 4)=j))$
+\item $\displaystyle \forall i,j,k,l\in\mathbb{Z}\ ((0\le j<4\land 0\le l<4\land 4i+j=4k+l)\implies(i=k\land j=l))$
+\item $\displaystyle \forall n,s,d,i,j\in\mathbb{Z}\ ((s+4n\le d\land 0\le i<n\land 0\le j<4)\implies s+4i+j<d)$
+\item $\displaystyle \forall n,i,j\in\mathbb{Z}\ ((n\ge1\land 0\le i<n\land 0\le j\le4)\implies 4i+j<4n)$
+\end{enumerate}
+\section*{Reading a block of cached token identifiers}
+A snapshot stores four bytes per token. The last two formulas bound the capacity when it doubles or saturates.
+\begin{enumerate}
+\item $\displaystyle \forall n,i,j\in\mathbb{Z}\ ((0\le i<n\land 0\le j<4)\implies(0\le 4i+j<4n\land ((4i+j)\operatorname{div}4)=i))$
+\item $\displaystyle \forall c\in\mathbb{Z}\ ((1\le c\le1073741823)\implies c<2c\le2147483647)$
+\item $\displaystyle \forall n,c\in\mathbb{Z}\ ((1073741823<c<n\land n\le2147483647)\implies(c<2147483647\land n\le2147483647))$
+\end{enumerate}
+\end{document}

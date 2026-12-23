@@ -207,8 +207,8 @@ def val(e, env):
         return Surd.of(env[e[1]])
     if op in ("sum", "prod"):
         lo, hi = whole(val(e[2], env)), whole(val(e[3], env))
-        if hi < lo - 1:
-            raise Undefined
+        # Per hi < lo il ciclo vuoto restituisce l'elemento neutro,
+        # anche quando gli estremi distano più di un'unità.
         total = Surd.of(0 if op == "sum" else 1)
         inner = dict(env)
         for i in range(lo, hi + 1):

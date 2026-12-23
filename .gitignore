@@ -4,6 +4,8 @@ __pycache__/
 /mathresearcher
 /quaerens-cli
 /checker
-README2.md
 .claude/
 /local/
+/quaerens/*.qman
+/quaerens/*.qprose
+/quaerens/*.qprose.part

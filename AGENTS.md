@@ -2,19 +2,51 @@
 
 Instructions for the agents that work on this repository.
 
-## Language rule: comments in Italian, everything else in English
+## Language rule for source code, documentation and dialogue
 
 - **Every comment in the code is written in Italian**: design comments, function comments, why/teacher/checklist/guide comments, chapter banners. This holds for the comments inside the test file too, and for the comments and docstrings of the scripts in `tools/fuzz/`.
-- **Everything else is in English**: identifiers (variables, functions, types) and file names; tests (test names, descriptions, error messages and assertions); everything the program prints or writes (verdicts, reasons, errors, the summary, the proof document, the text in the plots); the documentation (`README.md`, `INSTRUCTION.md`, `README2.md`, this file); the descriptions of the data blocks in `quaerens/tests/all.tex`; commit messages.
-- A new message of the program is written in English from the start. A comment is never translated into English, and English text is never written as a comment to dodge the rule.
+- **Use English** for identifiers, file names, test names and descriptions, assertions, diagnostics, verdicts, reasons, summaries, proof documents, plot labels, documentation, descriptions of test data in `quaerens/tests/all.tex` and commit messages. Write new program messages in English from the start. Never disguise English text as a comment.
+- **Preserve language as data.** User input, quotations, corpus examples, literal values and multilingual test inputs retain their original language. Generate dialogue in the language selected by the user or inferred from the conversation.
 
-## Input rule: the program reads only the formal notation
+## Input rule for formal documents
 
-The program reads statements written in the formal notation specified in `INSTRUCTION.md`: LaTeX formulas with explicit quantifiers, such as `\forall n \in \mathbb{N}\ (n \ge 5 \implies 2^{n} > n^{2})`. It does not read prose, in any language: no "for every integer $n \ge 1$" after a formula, no "Let ... Then ...", no predicates written in words ("is even", "divides"). The section labels of a function study (`\item[Domain]`, `\item[First derivative]`, in English) are the structure of the document, not mathematics, and stay.
+The Math and CS document readers accept only the formal notation specified in `INSTRUCTION.md`. Formulas have explicit quantifiers, as in `\forall n \in \mathbb{N}\ (n \ge 5 \implies 2^{n} > n^{2})`. Exclude prose in every language, including "for every integer $n \ge 1$" after a formula, "Let ... Then ...", and predicates written in words ("is even", "divides"). Function study labels such as `\item[Domain]` and `\item[First derivative]` remain part of the document structure. Conversational input follows the separate rule below.
 
 - **An exercise from a book is formalized by whoever transcribes it.** When an exercise comes from a book, a photo or any other source and is written in prose, the AI that transcribes it (Claude, ChatGPT or any other agent) writes it in the formal notation, following `INSTRUCTION.md`, before it enters `quaerens/tests/all.tex` or is given to the program. Every hypothesis and every quantifier of the prose must appear in the formula: the domain of each letter, the base case of an induction, the conditions on parameters.
 - **The formalization must be faithful.** It says exactly what the book says, no more and no less; if the book's wording is ambiguous, the formalization chooses the reading the book's answer confirms, and the choice is recorded in the block's introduction. The original wording may be kept in a LaTeX comment (`% ...`) above the item, for reference.
 - **What the notation cannot express does not enter in prose.** If an exercise cannot be written in the formal notation, the notation is extended (in the reading chapters of `main.c` and in `INSTRUCTION.md` together, with tests), or the exercise waits and is listed among those not yet handled. The reader never grows a prose form again.
+
+## Conversation and formal verification
+
+Keep Qwen4 in its separate local runtime. The formal engines and independent checker must build and run without model weights, training code or a GPU.
+
+- **Use ordinary conversation.** Interpret intent, constraints, entities, roles, negation, missing information and references to earlier turns. A user can request mathematics or a program in ordinary language. Do not introduce `/math`, `/code` or `/cs` as gateways. Keep diagnostics and session controls separate from answering. A question, a request or a correction must never be silently stored as a new assertion.
+- **Call specialists directly.** Pass structured mathematical relations, domains and goals to Math. Use its existing search, including compositional AND-OR search where applicable. Use CS for program structure, contracts and verification conditions. Never generate an intermediate LaTeX document to solve a chat request. Keep the external notation, document reader and independent checker intact. Surface material assumptions and clarify unresolved ambiguity.
+- **Generate from knowledge.** No canned replies, hand-written answer patterns, hand-built program skeletons, per-example branches, fixed translations, language-to-language substitution tables or lookups of prepared solutions. Moving them into data files or splitting them into fragments changes nothing. Learn from attributable local corpora, documented signatures and aligned examples. Generate from explicit meaning and constraints using reusable operators or learned grammar. Keep syntax, escaping, validation and status reporting distinct from knowledge. If evidence is insufficient, expose the missing information.
+- **Make learning testable.** Record sources and revisions, the examples that induced a rule, its scope and the premises of predictions. Persist session learning incrementally. Distinguish quotations, user declarations, uncertain observations, hypotheses and independently checked conclusions. A vector match or generated claim never becomes a fact or a proof by itself. Withhold the supporting examples in a control run to detect hidden defaults.
+- **Learn both directions.** Use multilingual morphology, syntax, semantics and corpus statistics to parse and realize previously unseen combinations. For code, infer operations and types from knowledge, then compose and check the resulting program. A correct literal, well-typed call, successful compilation or sample run establishes only the property actually checked. Preserve independent verification for formalizable results.
+- **Test the whole task.** For dialogue, test related turns, changes of subject, clarification and correction. For applications, decompose requirements into subgoals, compose operations through their interfaces, and check the assembled behavior against each requirement. Report unresolved requirements and failed checks. Keep the distinction between an example, a generated fragment and a working application.
+- **Deliver verified increments.** Use offline C11. Report checks, failures and limitations. Preserve formal regression tests and keep generated answers separate from certificates.
+
+### Generative fluency across domains
+
+- **Apply the same standard to every answer.** Develop linguistic versatility in ordinary dialogue, narrative, technical teaching, mathematical explanations and programming. Share learned morphology, recursive syntax, reference resolution and sentence and paragraph planning across domains. Choose vocabulary, register, detail and order from the user's intent, expertise and prior turns. Reuse discourse skills from fiction while keeping fictional claims and stylistic conventions out of factual explanations.
+- **Make new corpora change generation.** Use attributable examples to learn grammatical constructions, transitions, relations between participants, intentions and events, causal and temporal structure, stylistic and rhetorical choices and distributions of linguistic sequences. Connect learned patterns to planning, realization and comparison of original candidates. Index size, retrieval accuracy, quotations and next-word scores alone cannot establish progress in generation.
+- **Preserve technical meaning.** Generate explanations from structured specialist results and supported premises. Read each candidate back and check entities, role order, definitions, symbols, units, domains, hypotheses, negation, dependencies, causal direction, exceptions and verification status where applicable. A fluent paraphrase must never turn a hypothesis into a fact, a witness into a general proof or a tested program into a verified one. Keep exact formal content and independent checks intact.
+- **Measure transfer in the real chat.** Keep whole works and evaluation examples out of learning. Compare generation with and without the learned material on unseen topics in each supported language, including technical topics. Vary wording, requested depth, audience and follow-up questions. Assess faithfulness, clarity, cohesion, naturalness and useful variation separately from retrieval. Report failures, ties and regressions by language and domain.
+
+### No shortcuts in interpretation, planning or generation
+
+This rule applies from the first input token through the final output, including fallbacks and follow-up turns.
+
+- Never encode a request, keyword, greeting, language name, symbol, source identifier or test value as a shortcut to a particular answer, program, library call or sequence of steps. A synonym list, translation table, regular expression, ranking bonus, hand-written scaffold or default choice that reconstructs that mapping is equally prohibited.
+- General grammar, type rules, formal semantics, escaping and verification may constrain a candidate. They cannot supply the requested knowledge or silently choose the solution. A grammatical label, an identifier prefix, a nearby sentence or a vector score alone cannot establish intent or an operation's effect. Document any remaining hand-written assumptions and keep them separate from learned evidence.
+- Infer the requested effect and its arguments, then select and compose compatible operations from documented evidence. Bind names from the selected records. Keep traceable links from generated clauses and calls to their evidence. Never promote a partial result to a complete answer. Ask for the missing constraint or report what remains unsupported.
+- Test dependence on evidence through the real interface. Rename an operation in a controlled manual while preserving its type and documented effect, change the effect while preserving the name, and remove the relevant examples or signatures. The output must follow the changed evidence or abstain when support is lost. For language, vary the corpus, wording, role order and preceding turns independently. Keep evaluation cases out of training and report any failure or unchanged result that needs investigation.
+
+### Research directions
+
+Read the relevant sources in `local/research/` and inspect the available corpora in `local/research/symai/` before choosing a method. Describe adaptations explicitly and never attribute a substitute algorithm to a paper.
 
 ## Structure rule: two `.c` files, each organized like a book
 
@@ -248,14 +280,34 @@ When the user asks for a text file (for example "make me a `.txt` of X of type Y
 - `all_tests.c` reads like a book, like the program's files: one chapter per domain, and in the chapter one paragraph per test, a function `static int test_<name>(void)` that returns 0 if the test succeeded. A test stands in the chapter of the domain to which the problem it checks belongs, not in a generic container. If a new domain is needed, a chapter and a `\section` of `all.tex` are added.
 - The tests of the engine itself (search, computation, production of the result) stand in the engine's chapter, and check the general behavior without referring to a specific problem.
 - `all.tex` is a LaTeX document: one `\section` per domain and one block for each data set (see the rule on text files). A test reads a block by name with `read_domain_file()`; when it must give the program the name of a file, it writes it with `place_data()` in the temporary folder where it runs.
-- The file compiles in two ways (see the comment at its top): with the engine (all of `main.c`), and with `checker.c` alone (`-DCHECKER_ALONE`). The command to give is one, from the repository root: `cc -std=c11 -O2 -Wall -Wextra -Werror -o /tmp/all_tests quaerens/tests/all_tests.c && /tmp/all_tests`. The checker's compilation is done by the launcher; with names (`limits/test_limits`) it runs only those tests, with `--list` it lists them.
+- The test file builds with the engine and separately with `checker.c` alone. The launcher compiles the latter with `-DCHECKER_ALONE` when needed. Use `--list` to find group names. Follow the build cycle below from the repository root.
 - The tests of the plot part (chapter 26) check the structure of the PDFs written (every reference points to the right object, the stream lengths are true), that the same calls give the same file, and that each primitive leaves the expected drawing in the file.
 - The checker tests (chapter 25) use only `checker.c`: right certificates that must be accepted and, above all, wrong certificates that must be rejected (an altered step, a changed number, a statement different from the one proved).
 - A new test must also be added to the `tests[]` table (chapter 28), with the part in which it compiles. All the tests are in the same file to compile, so a name defined at file level in one test cannot be defined in another too: functions shared by several tests stand once in chapters 2 and 3, and a name specific to a test that another uses for something else carries the test's prefix (`limit_check_requests`). The macros of a test hold only in its paragraph: at the end come their `#undef`s.
 - The tests introduce no external dependencies: no test framework, only standard C (simple assertions and a non-zero exit code on failure). The launcher and `place_data()` use POSIX (`fork`, `waitpid`, `mkdir`, `chdir`), and only they do.
 - Particular cases live in the tests, as data given to the engine. They are never copied into the engine to make a test pass.
 - Anti-regression tests against false proofs are needed too (see the correctness rule), always in the right domain.
-- When you fix a bug, add a test that reproduces it. In the final review run them all again to rule out regressions.
+- When fixing a bug, add a test that reproduces it and confirm the failure before applying the fix.
+
+### Build and test cycle
+
+1. **During implementation**, compile with `-O0` and run only the directly affected groups. Include dependent callers and relevant checker groups when changing shared logic. Replace the example group below with the groups for the current change. Reuse this binary for fixture-only edits. Rebuild whenever the compiled sources or flags change.
+
+   ```sh
+   build=$(mktemp -d)
+   cc -std=c11 -O0 -Wall -Wextra -Werror -o "$build/focused" quaerens/tests/all_tests.c &&
+     "$build/focused" engine/test_values_at_points
+   ```
+
+2. **For the reviewed candidate**, compile afresh with `-O2` and run the complete suite without group filters. Check the exit status, all registered groups and the independent checker build. Keep the results with the exact revision.
+
+   ```sh
+   build=$(mktemp -d)
+   cc -std=c11 -O2 -Wall -Wextra -Werror -o "$build/full" quaerens/tests/all_tests.c &&
+     "$build/full" --jobs 9
+   ```
+
+3. If a candidate fails, reproduce the failure with the affected groups, correct it and repeat the full check on the new candidate. For an optimization-specific failure, also reproduce it with `-O2`. A focused pass is intermediate evidence. Reuse the full result only for the identical verified revision with unchanged inputs and build settings.
 
 ## Correctness rule: the engine must never prove a falsehood
 
@@ -274,7 +326,7 @@ When the user asks for a text file (for example "make me a `.txt` of X of type Y
 - **Every step must be justified:** the engine applies only valid deduction rules and declares the hypotheses used. No tacit steps, no undeclared assumptions, no divisions by zero or ignored domains.
 - **When in doubt, fail honestly:** if the engine cannot prove a statement, it returns "not proved", not a positive outcome and not an attempt passed off as a proof.
 - **Floating-point numbers never decide on their own.** In the engine they appear only as endpoints of intervals widened outwards at each operation (chapter 24 of `main.c`), which surely contain the true number: a sign or an order is derived from an interval only when it is certain, otherwise the answer is "don't know". They serve to order numbers such as `\ln 3` and `\frac{\pi}{6}` and to check the rows of a table again; they never prove an equality. A comparison between two `double`s to decide something is an error.
-- **After every change to the engine:** run all the tests again, false statements included, and check that none has become "proved". A simplification or an optimization that lets a falsehood through is a regression.
+- **Check false statements throughout the [build and test cycle](#build-and-test-cycle).** Include the affected negative controls in each focused run at `-O0`. Run every group at `-O2` on the reviewed candidate and verify that no false statement has become "proved". A simplification or an optimization that lets a falsehood through is a regression.
 - **Report honestly:** when reporting the result of a task, say clearly what was checked and how, and what was not.
 
 ## Architecture rule: two searches that compete, one checker, readability afterwards
@@ -325,7 +377,7 @@ Write the minimum code that solves the problem correctly and readably.
 Constraints of the review, so as not to make things worse:
 
 - **No sub-optimization**: do not make the code slower or more wasteful of memory just to simplify it, especially in critical loops. If a less simple choice is motivated by performance, keep it and explain it in a why comment.
-- **No regressions**: every simplification or refactoring must preserve the existing behavior. After changing, recompile (without warnings) and run the available tests or examples again, and compare the results with those from before.
+- **Prevent regressions.** After a simplification or refactoring, follow the [build and test cycle](#build-and-test-cycle). Compile without warnings and compare the results with those from before the change.
 - If you cannot verify that a refactoring is safe, do not do it and report it to the user.
 - Update comments, the table of contents and the design comment according to what the review changed.
 
@@ -391,15 +443,17 @@ The history of the repository reads as a list of goals reached, not as a work di
 - Does `checker.c` compile on its own and use nothing of the rest of the program? Do the plot part and the foundations still use nothing that stands after them in `main.c`? Has `checker.c` not been weakened to let a certificate through?
 - Have the written solutions been read back, and are the tests with wrong solutions still rejected? Do the plots show only what the sign table established?
 - Is the engine still general-purpose, with nothing hardcoded or specific to a problem?
+- Does real chat handle unseen requests without specialist commands? Check whether the submitted formal statements reflect what was asked and which conclusions were certified.
+- Have shortcuts been ruled out in intent recognition, operator selection, generation and fallback paths? Does changing the evidence change the result for the right reason?
 - Does new code keep its data in explicit structures, with the premises and the rule of each step identifiable? Does every result say whether it is proved, a candidate, a conjecture or not verified?
 - If traces or exports were added, can they be turned off at no significant cost? Are they deterministic, with identifiers that are not memory addresses?
 - Are the new or updated tests in `quaerens/tests/all_tests.c`, their data in `quaerens/tests/all.tex`, and do they all pass? Does `quaerens/tests/` still contain only these two files?
 - Does the engine prove nothing false? Results checked independently and tests on false statements all rejected?
-- Is every new method one of the two searches (proof or counterexample), interleaved by units of work, with its result checked by `checker.c` against the original statement, and its readable form reconstructed afterwards?
+- For formal reasoning, is every new method one of the two searches (proof or counterexample), interleaved by units of work, with its result checked by `checker.c` against the original statement, and its readable form reconstructed afterwards?
 - Is every new exercise written in the formal notation of `INSTRUCTION.md`, with no prose?
 - Did I do the review: needless complexity removed, abstractions improved, no regressions or sub-optimizations?
 - Are the design comment and the table of contents up to date?
-- Comments in Italian, and everything else (tests, messages, documentation) in English?
+- Are comments in Italian, diagnostics and documentation in English, and multilingual data and generated dialogue handled according to the language rule?
 - If there is a commit: message in English, one completed goal per commit?
 - Does every new function have its function comment?
 - Does every new `struct` say which abstraction it serves and what it refers to?

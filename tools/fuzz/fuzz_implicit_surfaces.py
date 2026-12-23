@@ -2,7 +2,7 @@
 """Fuzzing differenziale degli integrali su superfici date da un'equazione
 (capitolo 113 di main.c).
 
-Uso: python3 -I fuzz_implicit_surfaces.py <mathresearcher> <seme> <quanti> <cartella di lavoro>
+Uso: python3 -I fuzz_implicit_surfaces.py <mathresearcher> <seme> <quanti> <cartella di lavoro> [<verificatore>]
 
 Genera a caso problemi della famiglia del capitolo 113, mai visti dal
 programma: sfere (anche tagliate da un piano z >= ...), cilindri, coni,
@@ -22,6 +22,10 @@ dell'equazione che il programma calcola.
 BUG: il programma risolve con un valore lontano dall'oracolo (oltre 1e-6
 relativo), o dimostra un enunciato falso.
 SUSPECT: la risposta non si legge, o differisce poco (tra 1e-9 e 1e-6).
+
+Con il <verificatore> si rileggono i certificati set-integral, e se ne falsificano le
+copie come in fuzz_change_of_variables.py: un certificato del programma rifiutato e uno
+falsificato accettato sono BUG.
 """
 import math
 import random
@@ -29,6 +33,9 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from fuzz_change_of_variables import replay
 
 
 class Reader:
@@ -258,17 +265,20 @@ def document(items):
 
 
 def run(program, path):
+    """Le righe dei verdetti; i certificati vanno accanto a path."""
+    path.with_suffix('.cert').unlink(missing_ok=True)
     try:
-        return [l for l in subprocess.run([program, str(path)], capture_output=True, text=True, timeout=1800).stdout.splitlines()
+        return [l for l in subprocess.run([program, '--certificates', str(path.with_suffix('.cert')), str(path)], capture_output=True, text=True, timeout=1800).stdout.splitlines()
                 if re.match(r'\s*\d+\. ', l)]
     except subprocess.TimeoutExpired:
         return []
 
 
 def main():
-    if len(sys.argv) != 5:
+    if len(sys.argv) not in (5, 6):
         print(__doc__)
         sys.exit(2)
+    checker = sys.argv[5] if len(sys.argv) > 5 else None
     program, seed, count, work = sys.argv[1], int(sys.argv[2]), int(sys.argv[3]), Path(sys.argv[4])
     work.mkdir(parents=True, exist_ok=True)
     rnd = random.Random(seed)
@@ -323,6 +333,9 @@ def main():
         print('%-12s %d of %d solved and confirmed by the oracle' % (name, solved, total))
     print('false statements: %d written, %d refuted, none may be proved' % (len(falses), refuted))
     print('BUG lines: %d, SUSPECT lines: %d' % (bugs, suspects))
+    if checker:
+        counts = [replay(rnd, checker, work / (name % seed)) for name in ('implicit_requests_%d.cert', 'implicit_false_%d.cert')]
+        print('replayed %d certificates, %d accepted; forged %d, %d accepted' % tuple(map(sum, zip(*counts))))
 
 
 if __name__ == '__main__':

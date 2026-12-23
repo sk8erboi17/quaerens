@@ -12,9 +12,8 @@
 #    image:   with build/llama_mtmd (make oracle) and an mmproj*.gguf next to
 #             MODEL or in its parent directory (or MMPROJ=FILE), the llama.cpp
 #             test image: identical token layout, image embeddings and logits
-# 3. QSA:     with CORPUS, its first 2300 tokens (past the 2051-token dense
-#             regime) in chunks of 512, q4 --force-qsa, fusions off: the
-#             sparse indexer path must be bit-identical as well
+# 3. prefill: with CORPUS, compare the last logits of 2300 tokens in chunks
+#             of 512: dense-to-sparse, forced QSA, and forced QSA with MTP.
 # 4. PPL:     with CORPUS, perplexity of both engines on CHUNKS chunks of 512
 #             (default 32), llama-perplexity's convention, default settings
 # 5. ahead:   q4 against itself, as it runs (fusions on): the logits of every
@@ -51,7 +50,17 @@ for f in "$B/q4" "$B/llama_logits" "$B/compare_logits"; do
 done
 
 echo "== tokens"
-for p in "$ROOT"/tests/prompts/*.txt; do
+awk 'BEGIN {
+    for (n = 255; n <= 257; n++) {
+        for (i = 0; i < n; i++) printf "a"
+        printf "\n"
+    }
+    for (i = 0; i < 513; i++) printf "abcdefgh"
+    printf "<|im_end|>"
+    for (i = 0; i < 1025; i++) printf " "
+    printf "\n"
+}' > "$TMP/long_pieces.txt"
+for p in "$ROOT"/tests/prompts/*.txt "$TMP/long_pieces.txt"; do
     n=$(basename "$p" .txt)
     "$B/llama_logits" "$MODEL" "$p" > "$TMP/$n.ref.tok" 2>/dev/null
     "$B/q4" -m "$MODEL" -f "$p" --dump-tokens > "$TMP/$n.q4.tok" 2>/dev/null
@@ -75,6 +84,16 @@ for p in "$ROOT"/tests/prompts/*.txt; do
     fi
 done
 
+echo "== pool mask reused across one-token batches, Metal fusions off"
+GGML_METAL_FUSION_DISABLE=1 "$B/q4" -m "$MODEL" -f "$ROOT/tests/prompts/code_special.txt" \
+    --batch 1 --force-qsa --dump-logits "$TMP/pool.q4.f32" >/dev/null 2>&1
+if cmp -s "$TMP/code_special.ref.f32" "$TMP/pool.q4.f32"; then
+    echo "  bit-identical"
+else
+    fail=1
+    echo "  DIFFERENT  $("$B/compare_logits" "$TMP/code_special.ref.f32" "$TMP/pool.q4.f32" || true)"
+fi
+
 echo "== logits, the prompts above in one batch, Metal fusions off"
 cat "$ROOT"/tests/prompts/*.txt "$ROOT"/tests/prompts/*.txt > "$TMP/batch.txt"
 GGML_METAL_FUSION_DISABLE=1 "$B/llama_logits" "$MODEL" "$TMP/batch.txt" "$TMP/batch.ref.f32" >/dev/null 2>&1
@@ -85,6 +104,28 @@ else
     fail=1
     echo "  DIFFERENT  $("$B/compare_logits" "$TMP/batch.ref.f32" "$TMP/batch.q4.f32" || true)"
 fi
+
+for batch in 8 293; do
+    echo "== repeated PLE inputs across ${batch}-token chunks, Metal fusions off"
+    runs=19
+    if [ "$batch" -eq 293 ]; then runs=730; fi
+    awk -v runs="$runs" 'BEGIN {
+        printf "The mask "
+        for (i = 0; i < 152; i++) printf "a"
+        printf " shaped an image.\n"
+        for (i = 0; i < runs; i++) printf "<|im_end|>"
+        printf " another row.\n"
+        for (i = 0; i < 107; i++) printf "b"
+    }' > "$TMP/runs.txt"
+    GGML_METAL_FUSION_DISABLE=1 "$B/llama_logits" "$MODEL" "$TMP/runs.txt" "$TMP/runs.ref.f32" --ubatch "$batch" >/dev/null 2>&1
+    GGML_METAL_FUSION_DISABLE=1 "$B/q4" -m "$MODEL" -f "$TMP/runs.txt" --batch "$batch" --dump-logits "$TMP/runs.q4.f32" >/dev/null 2>&1
+    if cmp -s "$TMP/runs.ref.f32" "$TMP/runs.q4.f32"; then
+        echo "  bit-identical"
+    else
+        fail=1
+        echo "  DIFFERENT  $("$B/compare_logits" "$TMP/runs.ref.f32" "$TMP/runs.q4.f32" || true)"
+    fi
+done
 
 # an image, when the projector and the mtmd oracle are there
 MMPROJ=${MMPROJ:-$(ls "$(dirname "$MODEL")"/mmproj*.gguf "$(dirname "$MODEL")"/../mmproj*.gguf 2>/dev/null | head -1)}
@@ -111,15 +152,21 @@ else
 fi
 
 if [ -n "$CORPUS" ]; then
-    echo "== QSA sparse path, 2300 tokens in chunks of 512, --force-qsa, Metal fusions off"
+    echo "== last logits after 2300 tokens in chunks of 512, Metal fusions off"
     GGML_METAL_FUSION_DISABLE=1 "$B/llama_logits" "$MODEL" "$CORPUS" "$TMP/qsa.ref.f32" --n 2300 >/dev/null 2>&1
-    GGML_METAL_FUSION_DISABLE=1 "$B/q4" -m "$MODEL" -f "$CORPUS" --n-prompt 2300 --force-qsa --dump-logits "$TMP/qsa.q4.f32" >/dev/null 2>&1
-    if cmp -s "$TMP/qsa.ref.f32" "$TMP/qsa.q4.f32"; then
-        echo "  bit-identical"
-    else
-        fail=1
-        echo "  DIFFERENT  $("$B/compare_logits" "$TMP/qsa.ref.f32" "$TMP/qsa.q4.f32" || true)"
-    fi
+    prefill() {
+        label=$1; shift
+        GGML_METAL_FUSION_DISABLE=1 "$B/q4" -m "$MODEL" -f "$CORPUS" --n-prompt 2300 "$@" --dump-logits "$TMP/qsa.q4.f32" >/dev/null 2>&1
+        if cmp -s "$TMP/qsa.ref.f32" "$TMP/qsa.q4.f32"; then
+            echo "  $label: bit-identical"
+        else
+            fail=1
+            echo "  $label: DIFFERENT  $("$B/compare_logits" "$TMP/qsa.ref.f32" "$TMP/qsa.q4.f32" || true)"
+        fi
+    }
+    prefill "dense prefix, sparse final chunk"
+    prefill "sparse throughout" --force-qsa
+    prefill "sparse with MTP state" --force-qsa --mtp
 
     echo "== perplexity, $CHUNKS chunks of 512"
     q=$("$B/q4" -m "$MODEL" --ppl "$CORPUS" --ppl-chunks "$CHUNKS" 2>/dev/null | grep '^PPL')
@@ -149,6 +196,53 @@ ahead "greedy"
 ahead "sampled" --temp 0.9 --top-k 40 --seed 7
 ahead "greedy, --force-qsa" --force-qsa
 ahead "sampled, --force-qsa" --force-qsa --temp 0.9 --top-k 40 --seed 7
+
+echo "== CPU speculative rollback, dense and sparse attention"
+printf '# q4\n\nAn inference engine for **Qwen4-35B-A3B** in C11.' > "$TMP/cpu.txt"
+for path in dense sparse; do
+    set --
+    if [ "$path" = sparse ]; then set -- --force-qsa; fi
+    Q4_MTP_PAUSE=0 "$B/q4" -m "$MODEL" -f "$TMP/cpu.txt" --cpu --mtp --temp 0 --ple-warm off \
+        --n-prompt 12 --batch 4 -n 6 "$@" --dump-steps "$TMP/cpu.$path.f32" > "$TMP/cpu.$path.out" 2>/dev/null
+done
+if [ -s "$TMP/cpu.dense.f32" ] && cmp -s "$TMP/cpu.dense.f32" "$TMP/cpu.sparse.f32" &&
+        cmp -s "$TMP/cpu.dense.out" "$TMP/cpu.sparse.out"; then
+    echo "  bit-identical"
+else
+    fail=1
+    echo "  DIFFERENT"
+fi
+
+echo "== MTP prompt cache, cold start, restored prefix and truncated snapshot"
+cache_run() {
+    Q4_MTP_PAUSE=0 "$B/q4" -m "$MODEL" -f "$ROOT/README.md" --n-prompt 300 --ctx 512 \
+        --batch 32 --mtp --temp 0 --ple-warm off -n 6 --prompt-cache "$TMP/prompt.snap" \
+        --dump-steps "$TMP/cache.$1.f32" > "$TMP/cache.$1.out" 2> "$TMP/cache.$1.log"
+}
+cache_run cold
+cp "$TMP/prompt.snap" "$TMP/original.snap"
+touch -t 200001010000 "$TMP/prompt.snap" "$TMP/cache.stamp"
+cache_run hit
+if [ "$TMP/prompt.snap" -nt "$TMP/cache.stamp" ]; then
+    echo "  cache hit rewrote the snapshot"
+    fail=1
+fi
+dd if="$TMP/original.snap" of="$TMP/prompt.snap" bs=65536 count=96 2>/dev/null
+cache_run recovered
+if grep -q 'is damaged' "$TMP/cache.recovered.log" &&
+        cmp -s "$TMP/original.snap" "$TMP/prompt.snap" && [ -s "$TMP/cache.cold.f32" ]; then
+    for mode in hit recovered; do
+        if cmp -s "$TMP/cache.cold.f32" "$TMP/cache.$mode.f32" && cmp -s "$TMP/cache.cold.out" "$TMP/cache.$mode.out"; then
+            echo "  $mode: bit-identical"
+        else
+            echo "  $mode: DIFFERENT"
+            fail=1
+        fi
+    done
+else
+    echo "  failed to restore the damaged snapshot"
+    fail=1
+fi
 
 [ $fail -eq 0 ] && echo "PASS" || echo "FAIL"
 exit $fail

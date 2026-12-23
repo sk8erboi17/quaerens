@@ -1,0 +1,132 @@
+diff --git tuned/Makefile experimental/Makefile
+index 63725e5..78df96b 100644
+--- tuned/Makefile
++++ experimental/Makefile
+@@ -98,6 +98,39 @@ help:
+ 	@echo "  make mtp-verify-depth  Run legacy MTP speculative verification smoke if MTP GGUF is present"
+ 	@echo "  make clean        Remove build outputs"
+
++# La libreria offline è facoltativa. Il build ordinario resta indipendente
++# dal compilatore Metal a riga di comando e dagli oggetti di questo blocco.
++.PHONY: m2-max
++m2-max: ds4-m2 ds4-agent-m2
++
++DS4_M2_CORE = $(filter-out ds4_metal.o,$(CORE_OBJS)) ds4_metal_m2.o
++DS4_M2_SECTIONS = -Wl,-sectcreate,__TEXT,__ds4_msl,ds4_m2.metal -Wl,-sectcreate,__TEXT,__ds4_lib,ds4_m2.metallib
++
++ds4_m2_source: ds4_metal.m ds4_metal_device.h ds4.h ds4_gpu.h ds4_gpu_tp.h ds4_deepseek41_gpu.h ds4_image.h ds4_qwen4_vision.h ds4_image.o
++	$(CC) $(OBJCFLAGS) -O0 -g0 -Wl,-dead_strip -DDS4_M2_EXPORT_SOURCE -o $@ ds4_metal.m ds4_image.o $(METAL_LDLIBS)
++
++ds4_m2.metal: ds4_m2_source $(METAL_SRCS)
++	./ds4_m2_source > $@.tmp && mv $@.tmp $@
++
++ds4_m2.air: ds4_m2.metal
++	xcrun -sdk macosx metal -std=metal4.0 -DDS4_METAL_HC_STABLE=1 -DDS4_METAL_NORM_RSQRT_DISABLE=1 -c $< -o $@
++
++ds4_m2.metallib: ds4_m2.air
++	xcrun -sdk macosx metallib $< -o $@
++
++ds4_metal_m2.o: ds4_metal.m ds4_metal_device.h ds4.h ds4_gpu.h ds4_gpu_tp.h ds4_deepseek41_gpu.h ds4_image.h ds4_qwen4_vision.h
++	$(CC) $(OBJCFLAGS) -DDS4_M2_EMBEDDED -c -o $@ ds4_metal.m
++
++ds4-m2: ds4_cli.o ds4_help.o ds4_prompt_prefix.o linenoise.o ds4_gpu_args.o $(DS4_M2_CORE) ds4_m2.metallib
++	$(CC) $(CFLAGS) -o $@ $(filter %.o,$^) $(DS4_M2_SECTIONS) $(METAL_LDLIBS)
++
++ds4-agent-m2: ds4_agent.o ds4_help.o ds4_prompt_prefix.o ds4_web.o ds4_kvstore.o linenoise.o ds4_gpu_args.o $(DS4_M2_CORE) ds4_m2.metallib
++	$(CC) $(CFLAGS) -o $@ $(filter %.o,$^) $(DS4_M2_SECTIONS) $(METAL_LDLIBS)
++
++ds4-bench-m2: ds4_bench.o ds4_help.o ds4_gpu_args.o $(DS4_M2_CORE) ds4_m2.metallib
++	$(CC) $(CFLAGS) -o $@ $(filter %.o,$^) $(DS4_M2_SECTIONS) $(METAL_LDLIBS)
++
++
+ ds4: ds4_cli.o ds4_help.o ds4_prompt_prefix.o linenoise.o ds4_gpu_args.o $(CORE_OBJS)
+ 	$(CC) $(CFLAGS) -o $@ ds4_cli.o ds4_help.o ds4_prompt_prefix.o linenoise.o ds4_gpu_args.o $(CORE_OBJS) $(METAL_LDLIBS)
+
+@@ -1592,6 +1625,7 @@ ds4_cpu_test_hooks.o ds4_cuda_test_hooks.o tests/test_session_state.o \
+ tests/test_session_state_gpu.o: ds4_tool_text.h
+
+ clean:
++	rm -f ds4-m2 ds4-agent-m2 ds4-bench-m2 ds4_m2_source ds4_m2.metal ds4_m2.metal.tmp ds4_m2.air ds4_m2.metallib ds4_metal_m2.o
+ 	rm -f tests/test_mmvq_cuda tests/test_mmvq_rocm
+ 	rm -f tests/test_qwen4_ngrams
+ 	rm -f tests/test_qwen4_memory tests/test_qwen4_mtp_policy tests/test_qwen4_ssd_experts
+diff --git tuned/ds4_metal.m experimental/ds4_metal.m
+index d64e324..b1429e0 100644
+--- tuned/ds4_metal.m
++++ experimental/ds4_metal.m
+@@ -4960,6 +4960,43 @@ static int ds4_gpu_model_map_log_enabled(void) {
+     return source;
+ }
+
++#ifdef DS4_M2_EXPORT_SOURCE
++/* Usiamo la stessa concatenazione del programma. Il compilatore offline e
++ * quello di Metal ricevono così gli stessi file nello stesso ordine. */
++int main(void) {
++    @autoreleasepool {
++        NSData *bytes = [ds4_gpu_full_source() dataUsingEncoding:NSUTF8StringEncoding];
++        return bytes.length && fwrite(bytes.bytes, 1, bytes.length, stdout) == bytes.length &&
++               !fflush(stdout) ? 0 : 1;
++    }
++}
++#endif
++
++#ifdef DS4_M2_EMBEDDED
++#include <mach-o/getsect.h>
++#include <mach-o/ldsyms.h>
++
++/* Le due sezioni sono parte dello stesso eseguibile. Un sorgente modificato,
++ * anche tramite una variabile diagnostica, deve passare al compilatore
++ * abituale. Usiamo i byte completi per escludere una libreria obsoleta. */
++static id<MTLLibrary> ds4_m2_embedded_library(NSString *source) {
++    unsigned long n = 0, size = 0;
++    const uint8_t *text = getsectiondata(&_mh_execute_header, "__TEXT", "__ds4_msl", &n);
++    const uint8_t *lib = getsectiondata(&_mh_execute_header, "__TEXT", "__ds4_lib", &size);
++    if (!text || !lib || !n || !size) return nil;
++    NSData *current = [source dataUsingEncoding:NSUTF8StringEncoding];
++    if (current.length != n || memcmp(current.bytes, text, n)) return nil;
++    dispatch_data_t data = dispatch_data_create(lib, size, NULL, ^{});
++    NSError *error = nil;
++    id<MTLLibrary> library = [g_device newLibraryWithData:data error:&error];
++    if (library) fprintf(stderr, "ds4: using embedded M2 Max Metal library\n");
++    else fprintf(stderr, "ds4: embedded Metal library unavailable (%s), compiling from source\n",
++                 error.localizedDescription.UTF8String);
++    return library;
++}
++#endif
++
++
+ typedef struct {
+     int32_t  ne00t;
+     int32_t  ne00;
+@@ -7100,7 +7137,14 @@ int ds4_gpu_init(void) {
+                 drift_math_safe      ? "on"  : "off",
+                 g_metal4_tensor_api_enabled ? "on" : "off");
+         options.preprocessorMacros = macros;
+-        id<MTLLibrary> library = [g_device newLibraryWithSource:source options:options error:&error];
++        id<MTLLibrary> library = nil;
++#ifdef DS4_M2_EMBEDDED
++        if (!g_metal4_tensor_api_enabled && ds4_gpu_device_name_contains("M2 Max") &&
++            drift_hc_stable && drift_norm_unify && !drift_kv_raw_f32 &&
++            !drift_rope_exp2_log2 && !drift_math_safe && !getenv("DS4_METAL_FORCE_SOURCE"))
++            library = ds4_m2_embedded_library(source);
++#endif
++        if (!library) library = [g_device newLibraryWithSource:source options:options error:&error];
+         if (!library) {
+             fprintf(stderr, "ds4: Metal shader compilation failed: %s\n",
+                     [[error localizedDescription] UTF8String]);
+diff --git tuned/.gitignore experimental/.gitignore
+index 95837df..4ed5412 100644
+--- tuned/.gitignore
++++ experimental/.gitignore
+@@ -139,3 +139,11 @@ __pycache__/
+
+ /speed-bench/qwen4_m2_bench
+ /speed-bench/qwen4_m2_compare
++/ds4-m2
++/ds4-agent-m2
++/ds4-bench-m2
++/ds4_m2_source
++/ds4_m2.metal
++/ds4_m2.metal.tmp
++/ds4_m2.air
++/ds4_m2.metallib

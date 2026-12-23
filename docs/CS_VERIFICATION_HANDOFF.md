@@ -1,5 +1,13 @@
 # Quaerens CS and program analysis handoff
 
+## Integration on 23 December 2026
+
+The programs history through `51c98e1` adds recursive calls, closed forms, array verification and a bounded search for datatype lemmas. The integrated engine uses precondition equalities to propose initial array cells for counterexamples. A refutation still requires a concrete execution and replay. In `programs/test_program_synthesis_books`, all 49 positive inputs require the expected completion and checked certificates for every verification condition. Leino 12.1 retains the lower bound on `k` and checks eleven conditions. The additional input whose invariant is beyond the search must remain undecided.
+
+Whole-program certificates cover a restricted language. Records, references, floating-point operations and several collection operations still require separate work. The datatype search can stop without finding a necessary lemma. Rebuild the exercise inventory with datatype blocks included before reporting new book coverage.
+
+## Earlier checkpoint
+
 The integration base for this checkpoint is `3197125`. The PPA change introduces source-bound integer-set widening for Exercise 4.23. Its grammar, mathematical formula, stabilization proof and numeric scope are in `INSTRUCTION.md` under **Induced widening on integer sets**. The question is evaluated by exact hulls and outward threshold rounding. The checker reads the original question independently and validates the displayed answer and the polarity of an equality.
 
 ## Verification books

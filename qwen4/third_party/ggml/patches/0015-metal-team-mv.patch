@@ -1,0 +1,241 @@
+diff --git a/include/ggml-metal.h b/include/ggml-metal.h
+index 433838f..8297518 100644
+--- a/include/ggml-metal.h
++++ b/include/ggml-metal.h
+@@ -42,6 +42,9 @@ extern "C" {
+ // TODO: remove in the future
+ GGML_BACKEND_API ggml_backend_t ggml_backend_metal_init(void);
+
++// Il grafo combina solo sessioni indipendenti, con i rispettivi buffer privati.
++GGML_BACKEND_API enum ggml_status ggml_backend_metal_graph_compute_joint(ggml_backend_t backend, struct ggml_cgraph * graph);
++
+ GGML_BACKEND_API bool ggml_backend_is_metal(ggml_backend_t backend);
+
+ GGML_BACKEND_API void ggml_backend_metal_set_abort_callback(ggml_backend_t backend, ggml_abort_callback abort_callback, void * user_data);
+diff --git a/src/ggml-metal/ggml-metal-ops.cpp b/src/ggml-metal/ggml-metal-ops.cpp
+index 3756a51..7107b86 100644
+--- a/src/ggml-metal/ggml-metal-ops.cpp
++++ b/src/ggml-metal/ggml-metal-ops.cpp
+@@ -1,3 +1,4 @@
++#include "ggml-metal.h"
+ #include "ggml-metal-ops.h"
+
+ #include "ggml.h"
+@@ -72,6 +73,8 @@ struct ggml_metal_op {
+         ggml_mem_ranges_free(this->mem_ranges);
+     }
+
++    bool matches(const ggml_cgraph * g) const { return gf == g; }
++
+     int n_nodes() const {
+         return idxs.size();
+     }
+@@ -3047,6 +3050,50 @@ static int ggml_metal_op_mul_mat_mma(ggml_metal_op_t ctx, int idx) {
+     return n_fuse;
+ }
+
++// 0015. Solo il chiamante che ha intrecciato grafi con memoria privata
++// può chiedere le proiezioni comuni. Un altro thread o un altro grafo
++// passa sempre per i kernel precedenti.
++static thread_local const ggml_cgraph * joint_graph;
++
++enum ggml_status ggml_backend_metal_graph_compute_joint(ggml_backend_t backend, ggml_cgraph * graph) {
++    const ggml_cgraph * saved = joint_graph;
++    joint_graph = getenv("GGML_METAL_NO_TEAM_MV") ? nullptr : graph;
++    enum ggml_status status = ggml_backend_graph_compute_async(backend, graph);
++    joint_graph = saved;
++    return status;
++}
++
++// Accettiamo solo vettori contigui di sessioni disgiunte. Ogni uscita
++// appartiene a un buffer diverso dagli ingressi e dalle uscite degli altri
++// agenti. Prima di accodarli controlliamo anche i conflitti già pendenti.
++static int ggml_metal_team_width(ggml_metal_op_t ctx, int idx) {
++    if (!ctx->matches(joint_graph) || !ctx->use_fusion()) return 1;
++    const ggml_tensor * w = ctx->node(idx)->src[0];
++    if ((w->type != GGML_TYPE_Q8_0 && w->type != GGML_TYPE_BF16) ||
++        w->ne[0] < 512 || w->ne[0]%32 || w->ne[1]%2 || !ggml_is_matrix(w) || !ggml_is_contiguous(w)) return 1;
++    int n = 0;
++    for (; n < 4 && idx+n < ctx->n_nodes(); n++) {
++        const ggml_tensor * p = ctx->node(idx+n);
++        if (p->op != GGML_OP_MUL_MAT || p->src[0] != w || !(p->flags & GGML_TENSOR_FLAG_COMPUTE) ||
++            p->type != GGML_TYPE_F32 || p->src[1]->type != GGML_TYPE_F32 || ggml_get_src_scale(p, 0) ||
++            !ggml_is_vector(p) || !ggml_is_vector(p->src[1]) || !ggml_is_contiguous(p) ||
++            !ggml_is_contiguous(p->src[1]) || (uintptr_t)p->src[1]->data%16) break;
++        for (int j = 0; j < n; j++) {
++            const ggml_tensor * q = ctx->node(idx+j);
++            if (q->buffer == p->buffer || q->src[1]->buffer == p->buffer || p->src[1]->buffer == q->buffer) return 1;
++        }
++    }
++    if (n < 2) return 1;
++    if (n == 3) n = 2;
++    for (int i = 1; i < n; i++) {
++        if (!ggml_metal_op_concurrency_check(ctx, ctx->node(idx+i))) {
++            ggml_metal_op_concurrency_reset(ctx);
++            break;
++        }
++    }
++    return n;
++}
++
+ // the generic mat-vec kernel, or its 2-row Q4_0 variant if nc
+ static int ggml_metal_op_mul_mat_mv(ggml_metal_op_t ctx, int idx) {
+     ggml_tensor * op = ctx->node(idx);
+@@ -3063,7 +3110,8 @@ static int ggml_metal_op_mul_mat_mv(ggml_metal_op_t ctx, int idx) {
+     const int16_t r2 = ne12/ne02;
+     const int16_t r3 = ne13/ne03;
+
+-    auto pipeline = ggml_metal_library_get_pipeline_mul_mv(lib, op);
++    const int width = ggml_metal_team_width(ctx, idx);
++    auto pipeline = ggml_metal_library_get_pipeline_mul_mv_team(lib, op, width);
+
+     const int nr0 = pipeline.nr0;
+     const int nr1 = pipeline.nr1;
+@@ -3099,6 +3147,11 @@ static int ggml_metal_op_mul_mat_mv(ggml_metal_op_t ctx, int idx) {
+     ggml_metal_encoder_set_buffer  (enc, ggml_metal_get_buffer_id(op->src[1]), 2);
+     ggml_metal_encoder_set_buffer  (enc, ggml_metal_get_buffer_id(op),         3);
+
++    for (int i = 1; i < width; i++) {
++        const ggml_tensor * next = ctx->node(idx+i);
++        ggml_metal_encoder_set_buffer(enc, ggml_metal_get_buffer_id(next->src[1]), 2+i*2);
++        ggml_metal_encoder_set_buffer(enc, ggml_metal_get_buffer_id(next), 3+i*2);
++    }
+     ggml_metal_encoder_set_threadgroup_memory_size(enc, smem, 0);
+
+     if (op->src[0]->type == GGML_TYPE_F32 ||
+@@ -3110,7 +3163,7 @@ static int ggml_metal_op_mul_mat_mv(ggml_metal_op_t ctx, int idx) {
+         ggml_metal_encoder_dispatch_threadgroups(enc, ((ne01 + nr0*nsg - 1)/(nr0*nsg)), ((ne11 + nr1 - 1)/nr1), ne12*ne13, 32, nsg, 1);
+     }
+
+-    return 1;
++    return width;
+ }
+
+ // apply the weight scale of a MUL_MAT or MUL_MAT_ID built by ggml_mul_mat_ext / ggml_mul_mat_id_ext
+diff --git a/src/ggml-metal/ggml-metal-device.h b/src/ggml-metal/ggml-metal-device.h
+index f3ccc5d..7886b47 100644
+--- a/src/ggml-metal/ggml-metal-device.h
++++ b/src/ggml-metal/ggml-metal-device.h
+@@ -140,6 +140,7 @@ struct ggml_metal_pipeline_with_params ggml_metal_library_get_pipeline_mul_mv_ex
+ struct ggml_metal_pipeline_with_params ggml_metal_library_get_pipeline_mul_mv_mma        (ggml_metal_library_t lib, const struct ggml_tensor * op, int nsg, int nt, int rt, bool add);
+ struct ggml_metal_pipeline_with_params ggml_metal_library_get_pipeline_mul_mv_mma_auto   (ggml_metal_library_t lib, const struct ggml_tensor * op, bool add);
+ struct ggml_metal_pipeline_with_params ggml_metal_library_get_pipeline_mul_mm            (ggml_metal_library_t lib, const struct ggml_tensor * op);
++struct ggml_metal_pipeline_with_params ggml_metal_library_get_pipeline_mul_mv_team       (ggml_metal_library_t lib, const struct ggml_tensor * op, int width);
+ struct ggml_metal_pipeline_with_params ggml_metal_library_get_pipeline_mul_mv            (ggml_metal_library_t lib, const struct ggml_tensor * op);
+
+ // q4 local addition 0002 (third_party/ggml/VENDORED.txt): UNARY(silu) + MUL_MAT in one mat-vec
+diff --git a/src/ggml-metal/ggml-metal-device.cpp b/src/ggml-metal/ggml-metal-device.cpp
+index 02ab57d..0f04d51 100644
+--- a/src/ggml-metal/ggml-metal-device.cpp
++++ b/src/ggml-metal/ggml-metal-device.cpp
+@@ -1214,6 +1214,10 @@ static const char * ggml_metal_mv_tune(ggml_type type, int ne00, int ne01, int &
+ // ---- end of q4 local addition ------------------------------------------------
+
+ ggml_metal_pipeline_with_params ggml_metal_library_get_pipeline_mul_mv(ggml_metal_library_t lib, const ggml_tensor * op) {
++    return ggml_metal_library_get_pipeline_mul_mv_team(lib, op, 1);
++}
++
++ggml_metal_pipeline_with_params ggml_metal_library_get_pipeline_mul_mv_team(ggml_metal_library_t lib, const ggml_tensor * op, int width) {
+     GGML_TENSOR_LOCALS( int32_t, ne0, op->src[0], ne);
+     GGML_TENSOR_LOCALS( int32_t, ne1, op->src[1], ne);
+
+@@ -1435,7 +1439,14 @@ ggml_metal_pipeline_with_params ggml_metal_library_get_pipeline_mul_mv(ggml_meta
+
+     const char * tuned = ggml_metal_mv_tune(tsrc0, ne00, ne01, nsg, nr0, smem); // q4 local addition
+
+-    snprintf(base, 256, "kernel_mul_mv_%s_%s%s%s", ggml_type_name(tsrc0), ggml_type_name(tsrc1), suffix, tuned);
++    if (width > 1) {
++        GGML_ASSERT(nsg == 4 && (width == 2 || width == 4));
++        nr0 = 2;
++        smem = width*nr0*nsg*sizeof(float);
++        snprintf(base, 256, "kernel_mul_mv_%s_team%d", ggml_type_name(tsrc0), width);
++    } else {
++        snprintf(base, 256, "kernel_mul_mv_%s_%s%s%s", ggml_type_name(tsrc0), ggml_type_name(tsrc1), suffix, tuned);
++    }
+     snprintf(name, 256, "%s_nsg=%d_ne12=%d_r2=%d_r3=%d_split=%d", base, nsg, ne12, r2, r3, split);
+
+     ggml_metal_pipeline_with_params res = ggml_metal_library_get_pipeline(lib, name);
+diff --git a/src/ggml-metal/kernels/mul_mv.metal b/src/ggml-metal/kernels/mul_mv.metal
+index f25f633..aac8dce 100644
+--- a/src/ggml-metal/kernels/mul_mv.metal
++++ b/src/ggml-metal/kernels/mul_mv.metal
+@@ -3934,3 +3934,79 @@ kernel void kernel_mul_mv_q8_0_f32_silu_hc_pre(
+     }
+ }
+ // ---- end of q4 local addition 0004 ------------------------------------------
++
++// 0015. Ogni corsia legge il blocco di pesi una volta per tutte le storie.
++// Le somme per storia seguono le stesse corsie, gli stessi prodotti e lo
++// stesso ordine di riduzione di mul_mv_q8_0 e mul_mv_t_t_4.
++template<short B, bool Q8>
++kernel void kernel_mul_mv_team(
++        constant ggml_metal_kargs_mul_mv & args,
++        device const char * weights,
++        device const float * x0, device float * y0,
++        device const float * x1, device float * y1,
++        device const float * x2, device float * y2,
++        device const float * x3, device float * y3,
++        threadgroup float * tmp [[threadgroup(0)]],
++        uint3 group [[threadgroup_position_in_grid]],
++        ushort lane [[thread_index_in_simdgroup]],
++        ushort sg [[simdgroup_index_in_threadgroup]]) {
++    device const float * x[4] = {x0, x1, x2, x3};
++    device float * y[4] = {y0, y1, y2, y3};
++    constexpr short NR = 2;
++    const int row = group.x*NR;
++    const int nb = args.ne00/32;
++    float sum[B][NR] = {};
++    if (Q8) {
++        const short off = (lane%4)*8;
++        for (int ib = sg*8 + lane/4; ib < nb; ib += FC_mul_mv_nsg*8) {
++            FOR_UNROLL (short r = 0; r < NR; r++) {
++                device const block_q8_0 * w = (device const block_q8_0 *)(weights + (row+r)*args.nb01) + ib;
++                FOR_UNROLL (short b = 0; b < B; b++) {
++                    float v = 0.0f;
++                    FOR_UNROLL (short i = 0; i < 8; i++) v += w->qs[off+i] * x[b][ib*32+off+i];
++                    sum[b][r] += v*w->d;
++                }
++            }
++        }
++    }
++#if defined(GGML_METAL_HAS_BF16)
++    else {
++        for (int ib = sg*16 + lane/2; ib < nb; ib += FC_mul_mv_nsg*16) {
++            const int k = ib*8 + (lane%2)*4;
++            FOR_UNROLL (short r = 0; r < NR; r++) {
++                device const bfloat4 * w = (device const bfloat4 *)(weights + (row+r)*args.nb01);
++                FOR_UNROLL (short b = 0; b < B; b++) {
++                    device const float4 * in = (device const float4 *)x[b];
++                    float v = 0.0f;
++                    FOR_UNROLL (short i = 0; i < 4; i++) v += dot(float4(w[k+i]), in[k+i]);
++                    sum[b][r] += v;
++                }
++            }
++        }
++    }
++#endif
++    // Le corsie che non corrispondono a un simdgroup leggono zero.
++    FOR_UNROLL (short b = 0; b < B; b++) {
++        FOR_UNROLL (short r = 0; r < NR; r++) {
++            float v = simd_sum(sum[b][r]);
++            if (lane == 0) tmp[(b*NR+r)*4+sg] = v;
++        }
++    }
++    threadgroup_barrier(mem_flags::mem_threadgroup);
++    if (sg == 0) {
++        FOR_UNROLL (short b = 0; b < B; b++) {
++            FOR_UNROLL (short r = 0; r < NR; r++) {
++                float v = simd_sum(lane < FC_mul_mv_nsg ? tmp[(b*NR+r)*4+lane] : 0.0f);
++                if (lane == 0) y[b][row+r] = v;
++            }
++        }
++    }
++}
++
++typedef decltype(kernel_mul_mv_team<2, true>) mul_mv_team_t;
++template [[host_name("kernel_mul_mv_q8_0_team2")]] kernel mul_mv_team_t kernel_mul_mv_team<2, true>;
++template [[host_name("kernel_mul_mv_q8_0_team4")]] kernel mul_mv_team_t kernel_mul_mv_team<4, true>;
++#if defined(GGML_METAL_HAS_BF16)
++template [[host_name("kernel_mul_mv_bf16_team2")]] kernel mul_mv_team_t kernel_mul_mv_team<2, false>;
++template [[host_name("kernel_mul_mv_bf16_team4")]] kernel mul_mv_team_t kernel_mul_mv_team<4, false>;
++#endif

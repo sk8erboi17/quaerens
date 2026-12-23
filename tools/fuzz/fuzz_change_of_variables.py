@@ -2,7 +2,7 @@
 """Fuzzing differenziale degli integrali doppi e tripli su insiemi qualunque
 (capitolo 110 di main.c: cambiamenti di variabili e sezioni).
 
-Uso: python3 -I fuzz_change_of_variables.py <mathresearcher> <seme> <quanti> <cartella di lavoro>
+Uso: python3 -I fuzz_change_of_variables.py <mathresearcher> <seme> <quanti> <cartella di lavoro> [<verificatore>]
 
 Genera a caso problemi della famiglia del capitolo 110, mai visti dal
 programma: insiemi del piano e dello spazio descritti da disuguaglianze
@@ -19,8 +19,15 @@ raffinandoli per bisezione, e integra ogni intervallo con Gauss-Legendre.
 Il valore esatto scritto dal programma si legge con un piccolo lettore di
 LaTeX e si confronta con quello dell'oracolo.
 
+Con il <verificatore> si rileggono anche i certificati set-integral (capitolo
+530 di checker.c), e se ne falsificano le copie: un valore spostato, una
+integranda aumentata di 1/7 (l'insieme ha misura positiva), una riga del corpo
+tolta, un numero del corpo cambiato, una cella in dichiarata out. Le ultime tre
+cambiano la prova e non la tesi: per renderle false la tesi si sposta con loro.
+
 BUG: il programma risolve con un valore lontano da quello dell'oracolo
-(oltre 5e-3 relativo), o dimostra l'enunciato falso.
+(oltre 5e-3 relativo), o dimostra l'enunciato falso; il verificatore rifiuta un
+certificato del programma, o ne accetta uno falsificato.
 SUSPECT: l'oracolo non è stabile (due griglie differiscono oltre 1e-3
 relativo), o il valore è vicino alla tolleranza.
 Stampa, per famiglia, quanti problemi il programma decide.
@@ -420,8 +427,106 @@ def statement(letters, conds_tex, f_tex, value=None):
     return text + (' = %s' % value if value is not None else '')
 
 
+# ---------------------------------------------------------------------------
+# I certificati e le loro falsificazioni.
+
+def set_integral_blocks(text):
+    """I certificati set-integral contenuti in text."""
+    return re.findall(r'(?m)^certificate set-integral\n(?:.*\n)*?end\n', text)
+
+
+def field(block, name, change):
+    """block con il testo esadecimale del campo name passato a change."""
+    found = re.search(r'(?m)^%s \d+ ([0-9a-f]+)$' % name, block)
+    if not found:
+        return None
+    new = change(bytes.fromhex(found.group(1)).decode())
+    if new is None:
+        return None
+    data = new.encode()
+    return block[:found.start()] + '%s %d %s' % (name, len(data), data.hex()) + block[found.end():]
+
+
+def moved(block, gap):
+    """La stessa prova con una tesi falsa: la risposta, o il valore scritto
+    nell'enunciato, spostati di gap. Una confutazione dice che il valore scritto è
+    sbagliato, e spostarlo di solito la lascia vera: lì si dice che è giusto, senza i
+    numeri dei parametri che lo smentivano. Sotto \\forall il valore finisce prima
+    dell'ultima parentesi."""
+    shift = lambda a: '%s + %s' % (a, gap)
+    if '\nresult false\n' in block:
+        return re.sub(r'\n(at .*\n)?result false\n', '\nresult true\n', block)
+    if '\nanswer ' in block:
+        return field(block, 'answer', shift)
+    return field(block, 'source', lambda s: None if ' = ' not in s else shift(s[:-1]) + ')' if '\\forall' in s else shift(s))
+
+
+def forgeries(rng, block):
+    """Copie di block con una tesi falsa."""
+    out = [moved(block, '\\frac{1}{7}'), moved(block, '\\frac{1}{1000000}')]
+    if '\nresult true\n' in block:
+        out.append(block.replace('\nresult true\n', '\nresult false\n'))
+    out.append(field(block, 'source', lambda s: re.sub(r'\}\} \((.*?)\) \\,', lambda m: '}} (%s + \\frac{1}{7}) \\,' % m.group(1), s, count=1)))
+    false = moved(block, '\\frac{1}{7}')
+    if false:
+        lines = false.split('\n')
+        body = [i for i, l in enumerate(lines) if l and not re.match('certificate|version|source|answer|result|end', l)]
+        for _ in range(6):
+            i, now = rng.choice(body), list(lines)
+            kind = rng.randrange(4)
+            numbers = list(re.finditer(r'(?<![\w.])\d+', now[i]))
+            if kind == 0:
+                del now[i]
+            elif kind == 1 and numbers:
+                m = rng.choice(numbers)
+                now[i] = now[i][:m.start()] + str(int(m.group()) + rng.choice([1, 2])) + now[i][m.end():]
+            elif kind == 2:
+                now.insert(i, rng.choice([lines[j] for j in body]))
+            else:
+                # L'ultimo valore, spostato quanto la tesi.
+                last = max((j for j in body if lines[j].startswith('value ')), default=None)
+                if last is None:
+                    continue
+                now[last] = 'value (+ %s (/ 1 7))' % lines[last][6:]
+            out.append('\n'.join(now))
+    return [f for f in out if f and f != block]
+
+
+def verdicts(checker, path, blocks):
+    """Per ogni certificato di blocks, 1 se il verificatore lo accetta. Uno per
+    file: un corpo rotto non deve nascondere quello dopo."""
+    accepted = []
+    for block in blocks:
+        path.write_text(block)
+        said = subprocess.run([checker, str(path)], capture_output=True, text=True, timeout=300).stdout
+        accepted.append(bool(re.search(r'(?m)^\s*1\. ACCEPTED', said)))
+    return accepted
+
+
+def replay(rng, checker, saved, also=lambda block: []):
+    """Rilegge con il verificatore i certificati set-integral del file saved, e ne prova le
+    falsificazioni, con quelle di also. Scrive le righe BUG e ritorna quanti ne ha
+    riletti, quanti accettati, quante falsificazioni, e quante accettate."""
+    count = [0, 0, 0, 0]
+    one = saved.with_suffix('.one')
+    for n, block in enumerate(set_integral_blocks(saved.read_text()) if saved.exists() else []):
+        false = forgeries(rng, block) + [f for f in also(block) if f]
+        good, bad = verdicts(checker, one, [block])[0], verdicts(checker, one, false)
+        count = [c + d for c, d in zip(count, (1, good, len(false), sum(bad)))]
+        if not good:
+            print('BUG the checker refuses certificate %d of the program: %s' % (n + 1, saved))
+        for k, accepted in enumerate(bad):
+            if accepted:
+                kept = saved.with_suffix('.forged_%d_%d' % (n, k))
+                kept.write_text(false[k])
+                print('BUG forged certificate accepted: %s' % kept)
+    return count
+
+
 def main():
     program, seed, count, work = sys.argv[1], int(sys.argv[2]), int(sys.argv[3]), Path(sys.argv[4])
+    checker = sys.argv[5] if len(sys.argv) > 5 else None
+    replayed = [0, 0, 0, 0]
     work.mkdir(parents=True, exist_ok=True)
     rng = random.Random(seed)
     tally = {}
@@ -438,15 +543,20 @@ def main():
         path = work / ('cv_%d_%d.tex' % (seed, n))
         path.write_text('\\begin{enumerate}\n\\item $\\displaystyle %s$\n\\item $\\displaystyle %s$\n\\end{enumerate}\n' %
                         (statement(letters, conds_tex, f_tex), statement(letters, conds_tex, f_tex, frac_tex(wrong))))
+        saved = path.with_suffix('.cert')
+        saved.unlink(missing_ok=True)
         try:
-            out = subprocess.run([program, str(path)], capture_output=True, text=True, timeout=300).stdout
+            out = subprocess.run([program, '--certificates', str(saved), str(path)], capture_output=True, text=True, timeout=300).stdout
         except subprocess.TimeoutExpired:
             print('TIMEOUT %s' % path)
             continue
         lines = [l for l in out.splitlines() if re.match(r'\s*\d+\. ', l)]
         solved = [l for l in lines if l.strip().startswith('1. SOLVED')]
-        stats = tally.setdefault(name, [0, 0, 0])
+        stats = tally.setdefault(name, [0, 0, 0, 0])
         stats[0] += 1
+        stats[3] += len(set_integral_blocks(saved.read_text())) if saved.exists() else 0
+        if checker:
+            replayed = [a + b for a, b in zip(replayed, replay(rng, checker, saved))]
         if solved:
             text = solved[0].rsplit(': ', 1)[1]
             try:
@@ -465,8 +575,10 @@ def main():
             print('BUG proved the false value %s: %s' % (frac_tex(wrong), path))
         elif len(lines) > 1 and lines[1].strip().startswith('2. FALSE'):
             stats[2] += 1
-    for name, (total, decided, refuted) in tally.items():
-        print('%s: %d problems, %d solved with the right value, %d false statements refuted' % (name, total, decided, refuted))
+    for name, (total, decided, refuted, certified) in tally.items():
+        print('%s: %d problems, %d solved with the right value, %d false statements refuted, %d certificates' % (name, total, decided, refuted, certified))
+    if checker:
+        print('replayed %d certificates, %d accepted; forged %d, %d accepted' % tuple(replayed))
 
 
 if __name__ == '__main__':

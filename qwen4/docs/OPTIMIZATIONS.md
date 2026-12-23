@@ -1,7 +1,8 @@
 # Optimizations and measurements
 
-Every idea tried on q4, adopted or rejected, with its numbers. Machine for all
-measurements: Apple M2 Max (38-core GPU, 96 GB unified memory), model
+Every idea tried on q4, adopted or rejected, with its numbers. Unless a section
+specifies otherwise, measurements use an Apple M2 Max (38-core GPU, 96 GB
+unified memory) and the model
 `unsloth/Qwen4-35B-A3B-GGUF` UD-Q4_K_M (2 shards, 35.17 GB), GGML and
 llama.cpp at the commit in `third_party/ggml/VENDORED.txt`.
 
@@ -2622,3 +2623,1137 @@ between the blocks of a session, as between the conversations of a chat.
    drafts found were right for 15 tokens, 11 for 7: fifteen drafts pay
    there only below 3.90 (the rule's value at the rate 2.03), so they are
    even; on the quote no draft found was right past ten tokens.
+
+## 15. Final-layer prefill and sparse graph inputs (2026-12-10)
+
+For a prefill chunk with zero output rows, the final attention layer updates
+the K, V, raw indexer and pooled indexer caches. Once those writes are in the
+graph, the next chunk can use their results. MTP still needs the layer's
+output to prepare its own state. Tracing also keeps the full attention path.
+
+GGML graph counts for 512-token chunks of the UD-Q4_K_M model, with MTP off
+and a 4096-cell context, agree with the dependency sets checked by Quaerens:
+
+| First cell | Attention path | Final-layer nodes before | After | Cache writes after |
+|---:|---|---:|---:|---:|
+| 0 | Dense | 59 | 42 | 4 |
+| 2048 | Sparse | 69 | 42 | 4 |
+
+These counts include views and precede Metal fusion. With output rows
+requested, the graph keeps flash attention. The last rows of the attention
+output, inject weights and residual are views starting at row
+`T - n_out`, each with the source tensor's stride. This removes three
+`GET_ROWS` operations and the upload of their common index vector.
+
+Each sparse graph slot initializes its pool member indices, indexer weights
+and zero keep mask when its input buffer is allocated. At 4096 key cells,
+1088 padded pools of four cells and four indexer heads, reusing a one-token
+graph saves three input writes totaling 25,616 bytes per pass.
+
+On the M2 Max, the old and new builds produced byte-identical full-vocabulary
+logits and greedy output for dense and sparse prefill and MTP decoding.
+A 35-token forced-sparse prompt also produced an identical 66,966,392-byte
+cache snapshot. On CPU and Metal, suffixes of one, four and eight rows from
+eight-token batches matched the previous build bit for bit before and after
+a session reset. With Metal fusions disabled, the last-token logits at 2300
+tokens matched llama.cpp on all three paths in `tools/compare.sh`: a dense
+prefix followed by sparse attention, forced QSA, and forced QSA with MTP.
+End-to-end throughput has not been measured for these changes.
+
+## 16. Sharing embedding rows across the four residual streams (2026-12-10)
+
+PLE projects one value vector per token. All four streams read that vector
+before applying their respective gates. The MTP input projection also reads
+one normalized token embedding for all four streams before concatenating it
+with four distinct hidden states. In each graph a read-only GGML view now
+holds the original token stride and sets the stream stride to zero.
+
+For component `i`, stream `s` and token `t`, the packed repeat puts the
+component at `(4*t+s)*2048+i`. Quaerens proved that dividing this index by
+8192 gives `t` and taking its remainder modulo 2048 gives `i`, over the
+valid index ranges. The shared view directly addresses `2048*t+i` in a
+packed input. Its byte address with arbitrary component and token strides
+`a` and `b` is `t*b+s*0+i*a = t*b+i*a`. The independent checker accepted
+the address and bounds certificates and a counterexample for the incorrect
+nonzero stream stride.
+
+Each eliminated `REPEAT` previously produced 32 KiB of F32 data per token
+(16 MiB for a 512-token chunk). This is the size of the eliminated operation's
+output. GGML can reuse storage across operations. On the M2 Max, greedy
+tokens and full-vocabulary logits at each generated step matched the prior
+build byte for byte for Metal dense prefill (542 input tokens), sparse prefill
+(2625), forced sparse attention with MTP (107) and CPU with MTP (18).
+The incremental change in time to first token and decode throughput remains
+unmeasured.
+
+## 17. Reading the first member of a sum in place (2026-12-10)
+
+The QSA pool starts its ordered sum at member zero. The trunk's output
+mixer similarly starts at stream zero. Both tensors already have contiguous
+components within a row. GGML addition accepts the original stride between
+rows, so the first addition reads the slice directly. Subsequent additions
+run in the same order. For pool width `k` and component width `d`, the offset
+of component `i` of member `s` of group `t` is `(t*k+s)*d+i`.
+Quaerens and its independent checker confirmed the stride calculation and
+its bounds. For a pool of four 128-component rows, using a row stride of
+128 instead of 512 already reads the wrong element at group 1, component 0.
+
+On UD-Q4_K_M, a graph with MTP and 512 input tokens starting at cell 2048
+gave the following counts before Metal fusion. Output bytes are summed
+over the eliminated `CONT` nodes.
+
+| Output rows | Copy nodes before | After | Output bytes eliminated |
+|---:|---:|---:|---:|
+| 0 | 21 | 10 | 726,528 |
+| 1 | 22 | 10 | 734,720 |
+| 512 | 22 | 10 | 4,920,832 |
+
+Greedy tokens and every generated logit matched the preceding build on
+the four CPU and Metal cases in section 16. These counts quantify graph
+work. The effect on end-to-end throughput remains unmeasured.
+
+## 18. Byte-pair encoding of long pre-tokens (2026-12-10)
+
+For a pre-token longer than the existing 256-byte stack buffer, the tokenizer
+keeps the surviving symbols in input order and stores the minimum merge rank
+in a binary tree. Starting at the root and taking the left child when the
+ranks tie finds the same leftmost pair as a scan. Merging into the left
+symbol removes the right symbol and changes at most two surviving edges.
+Short pieces use the original stack scan. If the tree cannot be allocated,
+the original scan also handles long pieces.
+
+For `n` bytes and `m` merges the tree looks up at most `n-1+2*m` pairs in
+the vocabulary. It uses linear scratch space and up to logarithmic tree
+work per merge. Quaerens CS checked selection of the lower rank, selection
+of the left index on ties, and preservation of a disjoint edge after a
+splice. The array case has ten checked verification conditions. Quaerens
+Math certified the lookup bound's induction step and its upper bound of
+`3*(n-1)`. These proofs cover the stated operations and bounds.
+
+Instrumented C runs using the UD-Q4_K_M vocabulary counted calls to
+`merge_find`. Both versions produced the same token IDs.
+
+| 4096-byte pre-token | Result tokens | Scan lookups | Tree lookups |
+|---|---:|---:|---:|
+| Repeated letter a | 512 | 8,256,255 | 11,257 |
+| Repeated eight-letter sequence abcdefgh | 512 | 8,256,255 | 11,257 |
+| Pseudorandom lowercase letters | 2162 | 6,052,680 | 7,962 |
+
+A differential test against the old scan agreed on 2500 cases using
+synthetic merge tables, including overlapping candidates, ties, higher
+priority merges created by earlier merges, and lengths around 256 and 512.
+It also passed with AddressSanitizer and UndefinedBehaviorSanitizer.
+The `long_pieces` tokenizer regression in `tools/compare.sh` combines
+threshold lengths, repeated letters, whitespace and a special token.
+llama.cpp and both q4 builds gave the same 624 tokens. An eight-token MTP
+continuation had byte-identical full-vocabulary logits at each step.
+This change affects tokenization before model evaluation. Decode throughput
+is outside its scope.
+
+## 19. Reusing the sampler's weights at unit temperature (2026-12-10)
+
+The chat's thinking preset uses a temperature of 1, top-p of 0.95 and up to
+20 candidates. Top-p already computes each unnormalized weight. At unit
+temperature the final draw can sum the retained prefix of those weights
+in the original order. With top-p disabled, only the final draw needs
+weights at all. The sampler advances the random generator exactly once per
+draw as before.
+
+Calls to `expf` counted in the old and new C samplers for twenty equal
+candidate logits and top-k 20:
+
+| Temperature | Top-p | Before | After |
+|---:|---:|---:|---:|
+| 1.0 | 0.95 | 39 | 20 |
+| 0.7 | 0.95 | 39 | 39 |
+| 1.0 | 1.0 | 40 | 20 |
+
+Across 18,000 candidate sets the token and all four words of the random
+generator matched the preceding build. The cases included ties, special
+floating-point values, presence penalties and several filters. Three
+24-token MTP continuations with different sampling configurations produced
+identical tokens and full-vocabulary logits at each step. The reduction in
+host math calls has no measured end-to-end speedup yet.
+
+## 20. Updating the changed interval of a one-token attention mask (2026-12-10)
+
+A dense mask opens the prefix through the current token. The sparse pool
+mask opens the prefix of complete pools. Each graph slot owns the buffer
+for one of these masks. On first use the engine writes the full mask. On
+reuse of a one-token graph it writes only the interval between the previous
+and current prefix lengths. A backward move closes that interval. Equal
+lengths require no write. A rebuilt slot receives a fresh full mask.
+Multi-token graphs write the whole mask once for the batch.
+For a reused one-token mask, Quaerens derived the exact cost in a model
+charging two bytes per changed cell: moving the visible prefix from
+`a` to `b` uploads `2*abs(b-a)` bytes. Its independent checker accepted
+the end-to-end cost certificates for both directions.
+
+In a forced-sparse Metal run with MTP, a 107-token prompt and a 40-token
+greedy continuation, instrumentation counted 60 pool-mask uploads and
+23,168 bytes before, and 48 uploads and 18,882 bytes after. Both runs
+accepted 12 of 18 evaluated drafts and produced the same output. A CPU
+buffer test checked the contents, upload count and byte count of 1080 mask
+transitions, including repeated positions, rewinds, saturation and widths
+of one. Dense and sparse Metal runs and CPU runs produced byte-identical
+full-vocabulary logits at each generated step. Throughput has not been
+measured for this change.
+
+## 21. Uploading projected image rows directly (2026-12-10)
+
+The vision projector provides a packed array of embedding rows. The backend
+input upload copies the bytes synchronously. The CS optimizer found
+`y := x` for the two assignments `t := x; y := t` when only the backend
+word `y` is observed, and its checker accepted the transformation.
+Inspection of the C caller confirmed that the image array stays live for
+the upload and the host scratch array has no subsequent reader before
+text embeddings overwrite it. Image batches now use the projector's rows
+as the upload source.
+
+The 300 projected rows of the 640-by-488 reference image previously passed
+through an extra host copy of 2,457,600 bytes. With 16-token batches and
+forced sparse attention with MTP, and with ordinary 512-token batches,
+both builds produced identical greedy continuations and full-vocabulary
+logits on all eight generated steps. The saved byte count describes the
+input transfer. Its contribution to time to first token remains unmeasured.
+
+Across all changes in sections 16–21, a 34-token Italian coding prompt
+using MTP, temperature 1, top-p 0.95 and seed 77 gave the same 48 sampled
+tokens as the build preceding section 16. The 47,677,440 bytes of per-step
+full-vocabulary logits matched. The comparison used `Q4_MTP_PAUSE=0` so
+that elapsed time could not change when drafting paused.
+
+## 22. Reusing the last PLE n-gram window in a batch (2026-12-10)
+
+The PLE table lookup depends on a token and its preceding tokens. Once
+the entire longest window lies inside a run of one token ID, later windows
+in that run have identical inputs for every hash head. The image projector
+uses the same PLE token ID for all image cells. A text batch can also end
+with a run. At the end of each batch the host gathers the first complete
+window in the run and copies its already converted F32 group to the
+remaining positions. It checks up to `ple_ngram - 1` preceding cells so a
+run can continue across chunk boundaries.
+
+On the 300-cell reference image, instrumentation counted the PLE table
+rows submitted by the image batches on the M2 Max. Each row has 128
+components. Each token normally gathers 16 rows.
+
+| Batch setting | Image batches | Table rows before | After |
+|---|---:|---:|---:|
+| 512 | 1 | 4,800 | 48 |
+| 16, forced QSA and MTP | 19 | 4,800 | 336 |
+
+Both runs produced identical greedy tokens and full-vocabulary logits at
+each of eight decode steps. A mixed text prompt including repeated end
+tokens also matched llama.cpp on Metal with eight-token chunks. The old
+and new CPU builds agreed across six MTP decode steps. An exhaustive
+comparison of 708,588 batch windows over three token IDs, including EOS,
+checked every reused row ID against the original hash for n-gram lengths
+two through four. The elapsed-time gain remains unmeasured.
+
+## 23. Reusing full Metal tiles in the PLE key and value projections (2026-12-11)
+
+The PLE key and value depend only on a column's n-gram embedding. Identical
+columns in a large batch can share those projections. Projecting just the
+one to three distinct columns of the reference image changed the result
+on the M2 Max. The narrower matrix selected a different Metal kernel.
+Widths of 16 or fewer also changed values compared with a 300-column
+matrix for real BF16 weights and the repeated image input.
+
+The engine now keeps the mixed prefix rounded up to a whole tile, the first
+full tile of identical columns, and the original partial end tile. Remaining
+full tiles project through a row index that preserves their lane. Both
+matrix products keep their kernel and their trailing boundary conditions.
+The row index expands both outputs before the key norm and the
+token-dependent gates. CPU, tracing and unsupported weight types retain the
+full matrix. SIMD-group kernels use 32-column tiles. A period of 128 covers
+the Tensor API and the SIMD-group fallback on devices configured for it.
+
+| Input on M2 Max | Batch columns | Columns per key or value projection |
+|---|---:|---:|
+| Reference image | 300 | 76 |
+| Repeated text after a mixed prefix | 512 | 64 |
+| Repeated text, continuation batch | 512 | 32 |
+| Repeated text, continuation with an incomplete tile | 293 | 37 |
+
+For the reference image the input upload shrank from 2,457,600 to 622,592
+bytes, plus a 1,200-byte index when the graph is built. Both projections
+computed 224 fewer columns and each now has a gather to restore 300 outputs.
+These are operation and transfer counts. Time to first token and decode
+throughput were not benchmarked on an idle system.
+
+Each output word of both projections matched the full matrix in 68
+mixed-prefix and constant-suffix configurations using the SIMD-group kernel,
+with fusions enabled and disabled. A further 28 configurations matched with
+the Tensor API explicitly enabled on the same M2 Max. End-to-end comparisons
+with the preceding build matched the full vocabulary on all eight generated
+steps with the image, repeated text, forced QSA and MTP. A 63-token batch
+and a CPU run exercised the full-width path. Quaerens checked the tile
+bounds, lane and partial-tile identities, the difference in column counts,
+and five verification conditions for the identical array reads. The
+floating-point equivalence was checked on the actual Metal backend.
+
+## 24. Updating short multi-row speculative attention masks (2026-12-11)
+
+Section 20 updated only the changed interval in a single-row mask. A pass
+that verifies MTP or copied drafts has one to eight rows. Its graph now
+retains a prefix length for each row. When the slot is reused, the engine
+opens or closes precisely the changed interval of each row. A new graph
+receives the complete mask in one transfer. Larger prefill batches continue
+to write once per batch.
+
+Instrumented runs on the M2 Max counted the bytes and backend writes for
+the affected mask, including its initial fill and any subsequent rebuilds.
+
+| Run | Generated tokens | Bytes before | Bytes after | Writes before | Writes after |
+|---|---:|---:|---:|---:|---:|
+| MTP, dense, 107-token prompt | 40 | 75,530 | 58,270 | 60 | 77 |
+| MTP, forced QSA, same prompt | 40 | 18,882 | 14,566 | 48 | 49 |
+| MTP, 2,418-token prompt, sparse portion | 20 | 500,490 | 477,468 | 17 | 17 |
+| Copied drafts, forced QSA, 104-token prompt | 32 | 15,778 | 14,794 | 23 | 30 |
+
+All generated tokens and full-vocabulary logits matched the preceding build
+on each step. Smaller writes can increase the number of calls. An idle
+end-to-end timing is still needed to quantify their effect on decode speed.
+An independent CPU buffer comparison checked the contents, bytes changed
+and number of writes across 3,960 dense and sparse transitions, including
+rewinds, row saturation, identical positions and both eight-row tracked
+graphs and ordinary nine-row graphs. Quaerens checked row bounds,
+disjointness, the byte bound for two rows and the verification conditions
+for an unchanged neighboring array cell.
+
+The same regression exercise exposed a pre-existing CPU-only MTP failure.
+Taking back a draft queues a state restoration, and rebuilding a graph can
+wait for it. The wait previously received a null GPU backend in CPU-only
+sessions. It now synchronizes the active backend. A 12-token prompt with
+four-token chunks rejected two of three evaluated drafts. All six steps
+matched an independent build that explicitly ran rollback synchronously.
+The reference script also compares CPU MTP with dense and sparse attention
+on that prompt.
+
+## 25. Moving PLE key normalization before row expansion, rejected (2026-12-11)
+
+Normalizing the compact PLE key before expanding it would reduce the number
+of stream rows normalized on the reference image from 1,200 to 304.
+Quaerens certified the row-count identity and equality of the weighted
+products given equal inputs and equal inverse RMS factors. A direct
+six-variable formula including the square root was unsupported.
+
+The weighted keys matched bit for bit in isolation on 68 SIMD-group shapes
+with fusions on and off, and on 28 Tensor API shapes. The complete model
+also matched the previous build across eight steps with Metal fusions off.
+With the default fusions, all 248,320 logits at the first generated step
+changed on the image. The largest absolute difference at that step was
+2.3420, although the eight greedy tokens still matched. The deployed graph
+continues to expand the key before normalization.
+
+## 26. Omitting empty tail inputs at a complete sparse pool (2026-12-11)
+
+A single token that completes a QSA pool sees all its cells through the
+pool selection. The extra tail starts at the next cell. The old input
+contained only out-of-range sentinels. GGML accepts an absent extra input,
+so the graph slot dedicated to such positions omits its allocation and
+upload. Speculative multi-token batches can have different tails by row
+and retain the input. The eager pooling override also retains it because
+its graph slot serves positions on both sides of the boundary.
+
+Quaerens checked the boundary condition and refuted applying it one cell
+later. Comparing the old two conditions with an explicit skip using
+`--cs --verify` returned `equivalent_cost_unknown` for the observed mask
+word. The exact table below counts transfers from instrumented binaries.
+
+| Run | Generated tokens | Tail writes before | After | Bytes before | After |
+|---|---:|---:|---:|---:|---:|
+| MTP, forced QSA, 107-token prompt | 40 | 60 | 48 | 2,172 | 2,028 |
+| Copied drafts, forced QSA | 32 | 35 | 28 | 1,788 | 1,704 |
+| Single-token decode, natural QSA, 2,300-token prompt | 16 | 17 | 13 | 3,216 | 3,168 |
+| CPU MTP, forced QSA | 6 | 13 | 12 | 300 | 288 |
+
+Compared with the preceding build, each generated token and every word of
+the full-vocabulary logits matched. The natural-QSA run matched with fused
+QSA selection enabled and with all Metal fusions disabled. The eager
+pooling control still performed 26 writes totaling 1,596 bytes in both
+builds. No change in elapsed decode time has been established.
+
+## 27. Copying recurrent state four words per Metal thread (2026-12-11)
+
+When a speculative pass is rolled back, each DeltaNet layer restores a
+2 MiB state. Patch 0014 copies four F32 bit patterns per thread for
+contiguous disjoint ranges of at least 2 MiB, aligned to 16 bytes and
+containing a whole number of vectors. For one such state the Metal grid
+shrinks from 524,288 scalar elements to 131,072 vector elements.
+`GGML_METAL_COPY_WORDS4=0` selects the original copy kernel.
+
+On the M2 Max, a graph of 30 copies of 2 MiB took 5.77 ms with the
+original kernel and 2.42 ms with the vector kernel (medians of the two-run
+arm means across eight ABBA blocks, six warmups per run). All eight blocks
+favored vector copies. At 4, 32 and 256 KiB only six of eight did, so the
+smaller sizes keep the original dispatch. In a separate end-to-end trial
+of the prototype that included the smaller sizes, a 107-token prompt and
+64-token MTP decode gave 68.32 and 68.91 tok/s, with paired changes ranging
+from −1.55% to +4.64%. These runs shared the machine with other jobs.
+The effect on interactive generation speed remains unresolved.
+
+Quaerens checked the coverage and separation of the four lanes and the
+verification conditions for copying a word between disjoint ranges.
+The off-by-one control produced a counterexample. Both runtime settings
+passed 448 copy cases including misaligned views, signed zeros, signaling
+NaNs and adjacent cells. The dispatch regression also exercises reversed
+address order and a noncontiguous source.
+
+## 28. Restoring a prompt into a fresh session (2026-12-11)
+
+New sessions already zero their cache buffers. A reset skips this write
+while the buffer is known to be clean. Evaluation and snapshot uploads mark
+it dirty before they can write, including a partial upload that fails.
+Loading the token prefix now reads its contiguous IDs in a single call.
+
+For a 300-token prompt, 512-cell context and MTP, a fresh cache hit went
+from two clears of 145,902,336 bytes to one. The 299 saved token IDs went
+from 299 calls to `fread` to one. A cold start still clears once. Across
+a sequence of restores, partial failures and resets, the count fell from
+12 to five on CPU and Metal. Snapshot files matched byte for byte, and
+all six generated steps matched at every vocabulary entry. These are counts
+of avoided operations. The cost in milliseconds depends on the device and
+file cache.
+
+Given that a clean flag implies an all-zero word, Quaerens checked that
+reset returns zero, including after a partial write. Dropping the
+clean-state precondition yielded a counterexample. It also checked the byte
+index and capacity bounds for bulk token reads.
+
+## 29. Reusing the first token embedding across evaluations (2026-12-11)
+
+The MTP block and the trunk often request the same token embedding one
+after the other. The session keeps the token ID associated with the
+first converted row in its host buffer. A matching ID reuses that row.
+Other rows in the batch are converted as usual. Position and image data
+are supplied separately.
+
+| Input and decode mode | Steps | Host embedding conversions before | After |
+|---|---:|---:|---:|
+| 107-token prompt, MTP | 40 | 181 | 153 |
+| Same prompt, forced sparse attention and MTP | 40 | 181 | 153 |
+| Repeated text across 8-token chunks | 6 | 176 | 150 |
+| Copied drafts, forced sparse attention | 20 | 124 | 124 |
+| Image and text, MTP | 6 | 20 | 16 |
+| CPU, MTP | 6 | 25 | 20 |
+
+Across all 118 generated steps the token output and every vocabulary logit
+matched the preceding build. Quaerens checked the word lookup under the
+cache invariant and refuted a lookup without it. With an explicit counter
+for conversions on a hit, its optimizer independently removed the counted
+operation and certified the cost reduction from one to zero. A change in
+tokens per second has yet to be established.
+
+### Reproducing the Quaerens checks
+
+The [arithmetic checks](optimization-math.tex) and
+[program checks](optimization-programs.tex) reproduce the Quaerens
+results in sections 16–29. Run the former through `build/mathresearcher`
+and the latter through `build/mathresearcher --cs`, each with
+`--certificates FILE`, then run `build/checker FILE`. The two inputs
+deliberately include twelve false claims in total to exercise the negative
+controls. The checker accepted 50 arithmetic certificates and 66
+certificates for programs, transformations, verification conditions and costs.
+
+## 30. Reusing the SFT prompt for alternative replies (2026-12-14)
+
+The optional `--sft-share-prompts` path takes a single in-memory snapshot
+per preferred reply with alternatives. It retains all recurrent tensors
+and only the live rows of the attention and pooled key caches. Token and
+position prefixes already remain in place when appending an answer. The
+next branch clears the previous answer's state before restoring the
+snapshot. The prompt excludes the final input token so the first target
+logit is evaluated independently in each branch.
+
+On an existing feature cache the default replay reproduced the original
+six training epochs and the selected weight checksum at epoch three
+(validation NLL 0.152369). Replay bypasses snapshot creation.
+
+A separate cold comparison collected features for 26 replies. The shared
+run evaluated 11 prompts and restored their state for 15 alternatives.
+The feature files and all epoch metrics matched the control byte for byte.
+Neither run improved the initial validation loss, so neither exported new
+weights. Both builds then used the same starting adapter and produced
+identical greedy first actions on six requests. This comparison leaves
+exported weights from a cold run untested. The optimization is disabled
+by default. No throughput improvement has been established.
+
+## 31. Mistral 5 Nano candidate selection (2026-12-20)
+
+The M2 Max ran `NemoChonk-Nano-95B-A7B-Preview-Q8_0-MXFP4.gguf` with
+Metal from the local DS4 checkout at `dd23541`. Both versions of q4 used
+the same DS4 kernels. The old bridge called `ds4_session_top_logprobs`
+at every step and discarded the log probabilities. This searched up to
+k slots per token and evaluated a softmax over all 262,144 scores.
+
+Like DS4's generation path, q4 now selects candidates from raw logits.
+Once k slots are full, one cutoff comparison usually suffices. Equal
+scores keep the lower token ID first. The sampler still applies the same
+penalties, filters, temperature and random draws. When the caller requests
+the logits, selection uses that copy. Otherwise each session reuses a
+single 1 MiB buffer allocated on first use.
+
+### Measurements
+
+An instrumented `q4 --bench` switched between the saved bridge (A), the
+new bridge (B) and DS4's GPU-only `ds4_session_eval_argmax` (C). The model
+stayed loaded, with a session reset before each run. Each variant had an
+untimed warm-up. Eight blocks used ABBA for two variants and ABCCBA for
+three. Each block divides generated tokens by the combined decode time
+for each variant. Rates below are means of the block rates. Relative
+changes are paired percentages against A with one standard error.
+
+The short test used the first 256 tokens of a C source sample, 40 decode
+steps and a 2,048-token context. Both widths followed the highest logit
+at every step. The token sequence hashes agreed across variants.
+
+| Candidates | Old tok/s | New tok/s | Paired change | Faster blocks |
+| --- | ---: | ---: | ---: | ---: |
+| 1 | 25.55 | 25.65 | +0.44% ± 1.00% | 5/8 |
+| 20 | 23.50 | 25.06 | +6.58% ± 1.64% | 7/8 |
+
+A separate run exercised `q4_sampler_pick` at each step with Nano chat
+defaults (20 candidates, temperature 1, top-p 1, min-p 0.05, no penalty)
+and seed 7654321. On a 256-token Italian prefix and 48 decode steps,
+the mean rose from **20.18 to 21.72 tok/s** (+7.71% ± 1.82%, 8/8 blocks).
+The sampled token hashes matched. This measures decode including sampling
+and excludes prompt formatting, tool execution and terminal output.
+
+The desktop had concurrent activity during the measurements. The original
+standalone `--bench --bench-pp 512 --bench-tg 128 --bench-reps 8` averaged
+256.16 tok/s for prefill and 23.77 for decode. A later run of the updated
+binary averaged 204.10 and 19.56. These runs took place under different
+loads. The paired results are more informative than these absolute rates.
+
+The paired repeat kept the same synthetic 512-token input, 128 decode
+steps and default 16,384-token model context. Each block rotated which
+variant went first (ABCCBA, BCAACB, CABBAC). All 48 timed runs matched
+the reference token IDs exactly, including the first prediction and the
+prediction after step 128.
+
+| Greedy decode, 512 + 128 | Mean tok/s | Paired change vs. A | Faster blocks |
+| --- | ---: | ---: | ---: |
+| A. Previous q4 | 18.43 | — | — |
+| B. Updated q4 | 19.84 | +7.70% ± 0.54% | 8/8 |
+| C. Direct DS4 GPU argmax | 20.15 | +9.34% ± 0.63% | 8/8 |
+
+The updated bridge averaged 1.49% ± 0.54% below direct DS4 argmax.
+C calls the DS4 decode API inside the same process, excluding the CLI
+and output formatting. Prefill averaged 202.09 tok/s on A and 201.98
+on B (−0.04% ± 0.37%). The short test did not establish a greedy gain.
+The results apply to the particular prompts, contexts and system loads
+tested here.
+
+### Alternatives and correctness
+
+In the short test the GPU-only path reached 25.72 tok/s with one candidate (+0.78% ± 1.57%
+against A, 4/8 wins). It only returns an ID and leaves the previous host
+logits in place. q4 must also return the winning score and support reading
+the current row without advancing the session. The full-row interface
+keeps host selection. Section 33 covers direct selection for ID-only calls.
+
+Preliminary single DS4 CLI runs with and without MTP gave 21.66 and 24.15
+tok/s on Italian text, 25.02 and 24.21 on C code. The greedy continuations
+agreed. A separate two-token speculative probe used top-k 1 to obtain the
+verification logits at each cycle boundary. All 80 Italian and 67 code
+rows differed from ordinary decode, with maximum absolute errors of
+1.23e-5 and 1.69e-5. The top IDs agreed. Nano MTP stays off by default.
+Section 32 covers the subsequent optional integration.
+
+The production binaries before and after the change produced identical
+output and bit-identical float32 logits over 128 Italian and 160 code
+completion steps, plus 96 sampled chat steps at temperature 0.8, top-k 20
+and seed 7654321 (100,663,296 scores). Repeating the Italian completion
+and the sampled chat without dumps reproduced both outputs. The two
+greedy continuations also matched DS4 after stripping the q4 prompt echo
+and DS4's final newline.
+
+All seven `make test` suites passed with and without DS4. The selector
+was checked against a complete sort, including ties, non-finite scores,
+cutoff widths up to 64 and a full Nano vocabulary. The sampler suite
+also passed with AddressSanitizer and UndefinedBehaviorSanitizer in the
+Qwen-only build. With `Q4_TEST_MISTRAL` pointing to the model, reading
+the current row with and without a logits buffer returned identical
+candidate IDs and scores at widths 1, 20, 64 and 5 without advancing.
+
+The Qwen4 comparison against llama.cpp passed `tools/compare.sh` using
+the pre-change `src/qwen4.c` as corpus. This included vision, dense and
+sparse 2,300-token prefixes, speculative rollback and prompt cache recovery.
+Across four 512-token chunks the perplexity estimates were 2.7992 ± 0.1815
+for q4 and 2.8044 ± 0.1824 for llama.cpp.
+
+## 32. Native MTP on Mistral 5 Nano (2026-12-20)
+
+The same MXFP4 file contains one next-token prediction layer and 27
+`mtp.*` tensors. The optional `--mtp` path sets DS4's `glm_mtp` engine
+option and uses `ds4_session_sample` followed by
+`ds4_session_eval_speculative` at revision `dd23541`. DS4 predicts one
+extra token, verifies the pair and restores the recurrent state after
+the first token on rejection. q4 records exactly the returned IDs,
+including a possible end token, and limits the cycle to one token at
+the end of a generation budget or context. Both arms of the benchmark
+share the model and have separate sessions.
+
+### Measurements
+
+The M2 Max ran eight ABBA blocks per prompt in `q4 --bench --mtp` with
+a 2,048-token context and 256 prompt tokens. Each arm ran once for
+warm-up outside the measurements. The table gives mean decode rates,
+the mean paired change with one standard error, and the fraction of
+drafts accepted. The code run used an odd output budget to exercise
+the final single-token step. The benchmark checked the full generated
+ID sequence against regular greedy decoding in every block.
+
+| Input | Decode tokens | Regular tok/s | MTP tok/s | Paired change | Accepted |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| C source | 49 | 20.63 | 22.76 | +10.36% ± 0.90% | 54.8% |
+| Italian text | 48 | 21.27 | 17.34 | −18.40% ± 0.62% | 14.6% |
+
+MTP won every code block and lost every Italian block. These short
+samples do not establish a general performance difference between
+languages or tasks. The option remains explicit.
+
+### Numerical contract
+
+Single-token decoding keeps q4's sampler and arithmetic. With MTP,
+DS4 applies temperature and filtering using its own random stream,
+including the tentative draw during verification. The verification
+kernel processes two rows together and can round differently. The
+observations in section 31 do not establish an error bound. No tolerance
+is used to accept a change to the default path. The greedy Metal kernel
+can return only the next ID, so a request for the previous host logits
+is refused until a new full row is available. The CLI rejects
+`--dump-steps`, nonzero presence penalties and batches below two with
+Nano MTP.
+
+For a 281-token code prompt and a 97-token continuation, q4 and the
+DS4 CLI produced byte-identical continuations after removing the prompt
+echo and trailing CLI newline. Both accepted 30 of 67 drafts in greedy
+mode and 35 of 61 at temperature 0.8, top-k 20, top-p 0.95, min-p 0
+and seed 35791.
+
+The standard path reproduced the previous executable's full output
+and 42,205,184 float32 scores byte for byte across 97 greedy code steps
+and 64 sampled chat steps. Real-weight tests checked replay from a fixed
+seed, the final context slot, invalid sessions, draft accounting and
+the guard against stale host logits. In a separate interactive test,
+regular and speculative chat produced identical output and consumed
+56, 105 and 56 context slots on two consecutive turns followed by a
+reset and a repeat of the first turn. A Nano agent run returned a
+short answer. In a second run the agent called Quaerens once, received
+the checked solution of `x^2 = 9` and answered in the next turn. The
+trace contained one closing marker per turn.
+
+All seven test suites passed in the dual-model and Qwen-only builds.
+`Q4_TEST_MISTRAL_MTP=1` with `Q4_TEST_MISTRAL` pointing to the model
+passed on Metal. The Qwen4 run of `tools/compare.sh` against llama.cpp
+also passed, including vision, QSA, MTP state, CPU rollback and cache
+recovery. The four-chunk perplexity estimates matched section 31.
+
+## 33. Context copy and direct greedy decoding on Nano (2026-12-20)
+
+Nano now uses the same suffix index, acceptance history and draft length
+rule as Qwen4. The cost estimates in section 14 are still the Qwen4
+estimates. Each pass starts with an ordinary model prediction and can
+carry up to seven continuation tokens from earlier in the context. The
+token budget, remaining context, batch width and end marker restrict the
+pass. With sampling, q4 tries each proposal against the causal logit row
+and only commits the random draw and presence bit on a match.
+
+DS4 `dd23541` exposes the MTP predictor through its public API. Verifying
+arbitrary IDs needs the internal Nano graph. The optional Makefile rule
+compiles DS4 once in the `Q4_DS4_COPY_UNIT` branch of `src/qwen4.c`.
+This keeps the local DS4 checkout untouched. Only Metal copy sessions
+reserve extra output rows. Recheck this interface when upgrading DS4.
+
+Two-row verification uses DS4's in-kernel snapshot after the first token.
+For wider passes the bridge saves the recurrent GDP state and all three
+convolution histories before evaluation. Attention entries beyond the
+accepted position cease to be visible when the position is restored.
+On rejection the bridge swaps the saved buffers back and replays the
+accepted prefix once. Only verified tokens enter either token history.
+Forced long guesses can cost more than ordinary decoding on a miss.
+
+### Copy measurements
+
+The M2 Max ran the same Nano MXFP4 model with Metal and
+`--ctx 2048 --bench --copy --bench-pp 256 --bench-tg 65 --bench-reps 8`.
+The benchmark allocated 768 tokens per session after rounding.
+Each block used ABBA order with a separate warm-up for each arm.
+Both arms consumed the same prompt and generated identical token IDs.
+As with Qwen4, resets clear the suffix index and retain the acceptance
+statistics. The table gives mean decode rates and the mean paired change
+with one standard error.
+
+| Input | Greedy tok/s | Copy tok/s | Paired change | Verified drafts per run |
+| --- | ---: | ---: | ---: | ---: |
+| Repeated C source | 23.37 | 60.35 | +158.26% ± 3.33% | 56 of 56 |
+| Italian text | 21.78 | 21.86 | +0.35% ± 1.53% | 0 proposed |
+
+The repeated input used a short source excerpt repeated three times
+and truncated to 256 tokens. All eight blocks benefited. This workload
+intentionally favors copying. On the Italian input the policy skipped
+every proposal and the difference was within measurement noise. A
+separate forced-width stress test on unrepeated source accepted just
+17 of 151 proposals in 23 passes. It reproduced all 97 greedy tokens.
+Keep adaptive selection for normal use.
+
+### Direct greedy decoding
+
+The CLI can use `ds4_session_eval_argmax` whenever generation only needs
+the next ID. This is the ID-only interface considered in section 31,
+now separate from the public full-row evaluation path. Requesting step
+logits or applying a presence penalty still uses real scores. A greedy
+GPU step cannot expose an obsolete host logit row.
+
+An instrumented `q4 --bench` repeated the 512 + 128 comparison in
+section 31 with a 16,384-token model context and a 1,024-token
+benchmark session. One loaded engine ran the old
+host selection path, the new q4 path and the direct DS4 argmax loop.
+Each arm had a warm-up. Eight blocks rotated ABCCBA, BCAACB and
+CABBAC. All 48 timed runs matched the reference 128-token sequence.
+
+| Greedy path | Mean tok/s |
+| --- | ---: |
+| Previous q4 | 21.71 |
+| Current q4 | 22.07 |
+| Direct DS4 API | 21.32 |
+
+Paired changes were +1.70% ± 1.44% versus the old path and +3.71% ± 2.14%
+versus direct DS4, with one standard error. q4 won five of eight blocks
+against each comparator. These results are consistent with parity. They
+do not establish a speed advantage over DS4. The comparison excludes
+model loading, terminal I/O and sampling with positive temperature.
+
+### Correctness checks
+
+The previous executable and the new one produced identical output and
+101,449,728 bitwise identical float32 values with regular `--dump-steps`
+on source code, repeated code, Italian text and sampled chat. Sampled
+native MTP also matched its previous output.
+
+Forced copy widths of one and seven accepted 10 of 30 and 17 of 151
+proposals on the source prompt. Both reproduced the regular output and
+all 97 next-token argmaxes. All 97 logit rows in each run differed
+numerically from regular decoding. Maximum absolute differences were 5.103e-5 and
+4.244e-5 respectively, rounded up. Very close scores can change the
+selected token. A separate sampled run with presence penalty 0.2 and
+seed 7654321 matched the regular output for 97 tokens.
+
+The real-weight tests checked token history, context bounds, sampling
+state and resets with adaptive and forced proposals. A three-turn chat
+including `/reset` matched the previous output and context sizes. The
+Quaerens agent made one tool call and obtained a checked certificate.
+The seven unit suites passed with and without the DS4 backend.
+
+The Qwen4 run of `tools/compare.sh` passed, including vision, QSA,
+MTP state, CPU rollback and prompt cache recovery. On four 512-token
+chunks of the previous `src/qwen4.c`, perplexity was 2.7992 ± 0.18151
+for q4 and 2.8044 ± 0.18239 for llama.cpp.
+
+## 34. Qwen4 Metal worker teams and independent processes
+
+### Model, measurement and scope
+
+Apple M2 Max, 96 GiB unified memory, native Metal, 2026-12-21. The main
+checkpoint is Qwen4-35B-A3B-UD-Q4_K_M split into two GGUF shards of
+23,664,328,800 and 11,520,258,240 bytes. The separate comparison with
+DwarfStar uses the same Qwen4-35B-A3B-Q4_K-Routed-BF16.gguf file on
+both sides (65,350,746,112 bytes). Its dense matrices are BF16.
+The two checkpoints have different arithmetic and traffic.
+
+The prompt is the first 100,000 bytes of the pinned DwarfStar ds4.c
+at dd23541a2df726dae82fbba1cbb4fb233a6e5f02. Its SHA-256 is
+3ecb7499a60347482a92553a11bdb9c92c8f968571d0915420bef4f66950f1d0.
+For the context sweep the longer source is the first 25,400 lines of the
+same file, SHA-256
+bfef8b209ceb6e6c4593551bb285a126542fc3e56c23f314a0a9d2fbabf5bea7.
+A benchmark uses the specified token prefix. Each stream has a distinct
+last input ID before timed greedy decode. All throughputs below are tokens
+per elapsed second. Per-worker figures in synchronized trials divide the
+total by the number of active workers. The coordinator is excluded.
+
+Run the commands below from qwen4. The DwarfStar checkout is read-only.
+No change to the OS, wired-memory limit or power settings is required.
+
+```sh
+M="$HOME/models/Qwen4-35B-A3B-GGUF/UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf"
+W="$HOME/models/ds4/Qwen4-35B-A3B-Q4_K-Routed-BF16.gguf"
+D=$(mktemp -d)
+git -C "$HOME/Documents/ds4-original" show dd23541a2df726dae82fbba1cbb4fb233a6e5f02:ds4.c | head -n 25400 > "$D/source"
+head -c 100000 "$D/source" > "$D/prompt"
+shasum -a 256 "$D/source" "$D/prompt"
+make && make test
+Q4_TEST_QWEN="$M" ./build/test_sampler
+sh tools/compare.sh "$M" "$D/prompt" 5
+bench() { ./build/q4 -m "$M" -f "$D/prompt" --bench --batch 512 --bench-tg 24 --bench-reps 8 "$@"; }
+bench --bench-pp 2048 --bench-batch 2048
+bench --bench-pp 2304 --bench-prefix 2048
+for w in 2 4; do
+    Q4_TEAM_BATCH=0 bench --bench-pp 2048 --bench-streams "$w"
+    Q4_TEAM_BATCH=1 bench --bench-pp 2049 --bench-streams "$w"
+done
+for k in 2048 8192 16384 32768 65536 131072; do
+    /usr/bin/time -l ./build/q4 -m "$M" -f "$D/source" --bench --bench-pp "$k" --bench-extend 512 --bench-tg 24 --bench-reps 8
+done
+```
+
+Compare within a run. Warm-up rounds are excluded. Paired comparisons
+use eight ABBA blocks, two observations per arm per block. A percentage
+is the ratio of the two arm medians minus one. The block check averages
+the two samples of each arm within each block. This was an interactive
+machine. Compiler jobs and other applications ran during parts of the
+study, and the OS page cache was never purged. The estimates are local
+observations under that load. They cannot establish an idle-system ceiling.
+
+### Profile and shared work
+
+Before these changes the native split model ran at a median 512.65
+prefill and 49.84 decode with 2,048 input tokens, 32 generated, batch
+512 and eight warm runs. A five-run profiling sweep over batches 512,
+1,024 and 2,048 gave prefill medians of 513.92, 542.82 and 578.76.
+The batch-512 profile covered 216 evaluations, 12,480 tokens and 37
+graph builds. Host graph setup averaged 0.980 ms and inputs 0.262 ms
+per evaluation against 125.469 ms in compute, including prefill.
+The full graph used a single backend split. These are aggregate phase
+times across prefill and decode.
+
+The weight budget tool estimates 3.239 GB per token on the split model,
+of which QKV and the output head account for 802.2 and 540.3 MB. A
+single worker cannot reuse these matrices across consecutive tokens
+without first predicting the next token. Separate histories allow
+concurrent use without a guess. Routed experts can differ across
+workers. The BF16 model has a 5.342 GB budget per token. This estimate
+excludes KV, intermediate activations and the gathered embedding rows.
+A local streaming microbenchmark observed 274–337 GB/s across four
+sizes. Dividing by 3.239 GB gives a weight-only estimate of 85–104
+tokens/s before all other reads, computation and scheduling. That
+estimate does not apply to a group that shares matrix reads.
+
+| Paired operation | Earlier | Later | Change |
+|---|---:|---:|---:|
+| 2,048-token prefill, batch 512 vs 2,048 | 425.50 | 486.30 | +14.29% |
+| Same prefill to first candidate, ms | 4,813.23 | 4,211.38 | −12.50% |
+| Following 24 tokens | 41.93 | 41.85 | −0.19% |
+| 2,048 shared tokens, prefix only, ms | 4,598.23 | 9.37 | −99.80% |
+| Next 256 input tokens, ms | 736.89 | 785.43 | +6.59% |
+| Total to first candidate on a prefix hit, ms | 5,334.06 | 794.51 | −85.11% |
+| Two workers, serialized vs private waits | 38.10 | 39.66 | +4.11% |
+| Four workers, serialized vs private waits | 36.76 | 38.87 | +5.74% |
+
+All eight blocks favored the larger prefill batch, the prefix hit and
+the overlapping waits for both worker counts. Batch 512 remains the
+general default because a change of chunk boundaries may affect rounding.
+The prefix trace stores one snapshot per team and preserves the original
+worker chunk boundary. Its benefit starts with the second matching
+prefix. A miss computes the prefix and records a snapshot. Additional
+host memory depends on the active cache rows and speculative state.
+
+### Context sweep
+
+One full prefill built each prefix. Eight repetitions restored that
+state before timing the final 512 prompt tokens and the next 24 greedy
+tokens. The results describe extension of an existing context. Full
+prompt processing was outside the repeated measurement. The last two
+columns are macOS maximum RSS and peak footprint from time -l in GiB.
+RSS includes file-backed model pages.
+
+| Context | Restore ms | Last 512 ms | Prefill | Decode | RSS | Footprint |
+|---:|---:|---:|---:|---:|---:|---:|
+| 2,048 | 12.09 | 1,245.28 | 411.16 | 43.76 | 24.67 | 2.32 |
+| 8,192 | 14.60 | 1,341.30 | 381.72 | 40.30 | 25.37 | 2.59 |
+| 16,384 | 18.82 | 1,255.41 | 407.84 | 43.02 | 26.10 | 2.96 |
+| 32,768 | 16.65 | 1,272.14 | 402.48 | 50.32 | 27.56 | 3.69 |
+| 65,536 | 35.18 | 1,276.00 | 401.25 | 49.57 | 30.52 | 5.16 |
+| 131,072 | 79.06 | 1,400.82 | 365.50 | 45.18 | 34.60 | 8.08 |
+
+### Independent instances before joint projections
+
+Each process loads a model, creates private state, performs two warm-ups
+and waits at a socket barrier. The parent measures earliest start to
+latest finish and rejects incomplete histories. Eight measured rounds,
+2,049 prompt tokens and 32 generated tokens per worker, batch 512.
+For a mixed pair the second process uses the BF16 routed file and
+`--ple-warm off` applies to both. The paired socket protocol measures
+steady decode and excludes loading and prompt processing.
+
+| Processes | Workers each | Model | Total | Mean per worker |
+|---:|---:|---|---:|---:|
+| 1 | 1 | Split | 37.58 | 37.58 |
+| 1 | 2 | Split | 41.81 | 20.90 |
+| 2 | 1 | Split | 41.95 | 20.98 |
+| 2 | 2 | Split | 40.96 | 10.24 |
+| 3 | 1 | Split | 39.46 | 13.15 |
+| 2 | 1 | Mixed | 33.30 | 16.65 |
+
+Four independent split instances failed during prefill with
+`kIOGPUCommandBufferCallbackErrorOutOfMemory`. Zero timed rounds
+completed. System pressure stayed at level 1 in the samples, and the
+swap-out counter stayed at 2,257,591. The sampled maximum system-wide
+wired memory for the runs including the mixed pair was about 56 GiB.
+A process RSS around 25,254 MiB includes shared file-backed pages. Adding
+RSS across processes double counts those pages. Normal VM pressure alone
+cannot predict whether Metal can admit another command buffer.
+
+### Matched DwarfStar comparison
+
+The optional driver is built with `make routed` in this tree.
+Both tokenizers produced the same 38,264 input IDs on the prompt.
+Use the routed BF16 checkpoint for both sides, batch 2,048, no full
+PLE warm-up, 2,048 shared prompt tokens and 24 timed decode steps.
+The multi-worker path consumes one further distinct token before timing.
+The optional driver uses `DS4_BENCH_MATCH_Q4=1`. The two four-run sets
+per engine were ordered Q4, DwarfStar, DwarfStar, Q4. The separate Q4
+stream comparison used eight ABBA blocks.
+
+| Engine and path | Prefill | One | Two total | Four total |
+|---|---:|---:|---:|---:|
+| Native Q4 with private waits | 553.44 | 37.04 | 28.88 | 30.67 |
+| DwarfStar, routed | 456.90 | 32.39 | 42.03 | 55.35 |
+
+The cross-engine comparison checks input identity. Differences in
+reduction order and routing remain possible. No cross-engine logit
+equivalence is claimed. The split Q4 figures cannot establish a win
+against DwarfStar on this different file.
+
+### Rejected and conditional paths
+
+- The IQ4_XS simd shuffle experiment took 64.3–70.8 microseconds per
+  chained expert operation against 29.3–30.4 for the original controls.
+  Alternative Q4_K shapes had overlapping results and no established
+  end-to-end benefit. The original kernels remain.
+- The initial grouped graph interleaved all candidate fusion spans.
+  Greedy IDs could agree even with a maximum absolute logit difference
+  above 0.001. The discrepancy disappeared with fusions disabled.
+  That plan was discarded. The replacement aligns individual dense
+  vector projections and preserves the intervening operations.
+- Existing speculative paths on a 128-token prompt and 96 generated
+  tokens gave mean gains of 6.94% ± 0.58 percentage points for MTP and
+  4.01% ± 1.99 for copy over eight paired blocks. Draft acceptance was
+  75–78.4% and 66.7% respectively. One copy block slowed by 3.65%.
+  Both remain explicit options. Enabling one changes the verification
+  schedule and may change rounding.
+
+### Native grouped projections
+
+The team holds the lock for preparation and readback. A worker ready to
+submit one token waits up to 1 ms for available peers. Up to four
+independent sessions then use one graph with existing buffers and a
+single event before their private layer-zero passes. Each session keeps
+its own token history, recurrent state, attention and indexer cache,
+sampling and tool state. The join uses a single Metal backend split.
+Ineligible steps continue through the scheduler. A failure after GPU
+submission fails the group to avoid replaying a recurrent update.
+
+The planner follows weight identity and preserves the allocation order
+of every session's operations. It builds use counts for GGML fusions.
+A graph revision invalidates stale pointers even if allocation reused
+an address. Metal patch 0015 shares Q8_0 or BF16 matrix reads across
+two or four separate vectors with the original lane assignment.
+Three adjacent projections use one pair and one ordinary mat-vec.
+Each group still dispatches attention, expert selection and routed
+expert operations separately. The Metal switch for a shared graph
+with individual projection kernels is `GGML_METAL_NO_TEAM_MV=1`.
+`Q4_TEAM_BATCH=0` keeps the event scheduler without grouping.
+
+| Input | Active workers | Private events | Grouped | Mean per worker | Change | Blocks faster |
+|---:|---:|---:|---:|---:|---:|---:|
+| 257 | 2 | 40.61 | 52.55 | 26.27 | +29.40% | 5/5 |
+| 257 | 4 | 39.14 | 62.23 | 15.56 | +58.99% | 5/5 |
+| 2,049 | 2 | 36.91 | 48.31 | 24.15 | +30.86% | 8/8 |
+| 2,049 | 4 | 40.25 | 60.56 | 15.14 | +50.46% | 8/8 |
+
+The 257-token rows are preliminary screens. The 2,049-token runs used
+24 greedy steps per worker and the source prompt, with the branch ID
+chosen just before timed decode. The paired mean gains were 30.17% ±
+1.23 and 50.58% ± 0.54 percentage points (standard error across eight
+blocks). Process RSS peaked at 24.90 and 25.28 GiB. Including untimed
+checks, two workers submitted 432 pairs. Four workers submitted 395
+groups of four, 34 of three, 21 pairs and four ungrouped steps.
+The earlier serialized-vs-events measurements used 2,048 input tokens,
+so their deltas should not be multiplied into these figures.
+The measured candidate kept two cached graph plans. The final cache
+retains four combinations to accommodate out-of-phase workers.
+Its size has no separate speed claim.
+
+### Fresh process and steady-state timing
+
+Five process starts of each binary used a 40-token deterministic completion
+with the same prompt and output. Time to the first byte following the
+echoed prompt included startup and model loading. Repeating the same
+binary immediately gave 1.340–1.355 s across four observations.
+Changing binaries gave 7.471–7.861 s across five observations.
+The first observation was 2.583 s. This run compared the initial
+executable with the prefix and event implementation. The order effect
+dominates those data, so no change in cold-start performance is claimed.
+A fresh process can still use the OS page cache. The GPU and filesystem
+caches were never flushed.
+
+```sh
+bench --bench-pp 2049 --bench-tg 2048 --bench-window 256 --bench-reps 5
+bench --bench-pp 2049 --bench-tg 1024 --bench-window 128 --bench-streams 2 --bench-reps 5
+```
+
+The timing windows cover consecutive token evaluations on the same
+state. Only the complete trajectory resets between repetitions. Two
+short warm-ups compare 32 full logit rows before timing. Timed repetitions compare all greedy input IDs.
+The single-stream results include concurrent compilation work on the
+computer. The measurements alone cannot identify thermal throttling.
+
+| Active workers | Tokens per worker | Window per worker | Full-run median | Mean per worker | First window | Last window | Change |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 2,048 | 256 | 34.37 | 34.37 | 34.58 | 34.05 | −1.53% |
+| 2 | 1,024 | 128 | 47.94 | 23.97 | 48.37 | 48.15 | −0.46% |
+
+The full-run rate divides total tokens by total wall time before taking
+the median over five repetitions. First and last columns are the
+medians for the corresponding window. The five individual rates for a
+single stream were 37.27, 34.07, 33.95, 34.37 and 35.10. Multiple
+compiler processes were active during this series, including a rebuild
+during the last repetition. Paired first-to-last changes ranged from
+−8.9% to +3.2%. The two-worker totals were 48.32, 47.78, 47.94, 48.22
+and 47.94 with first-to-last changes of −2.1%, +1.2%, −1.1%, +1.4%
+and −0.8%. The scheduler submitted 5,152 pairs including the grouped
+warm-up. Timed RSS ranges were 25,267–25,290 MiB and 25,587–25,613 MiB.
+The corresponding peak memory footprints were 2.32 and 2.62 GiB.
+System pressure stayed at level 1 in the samples and swap-outs did
+not increase. No thermal warning was reported by pmset at the checks.
+These observations do not establish temperature, clock frequency or
+the cause of any individual slowdown. This sweep ends near 4K and 3K
+tokens respectively. The 128K extension experiment above is separate.
+
+### Production paths and regression coverage
+
+A matched run of the real agent used one coordinator and two fresh
+workers with `--agents 3 --no-web --effort off --ctx 16384 --temp 0
+--max-steps 5`. It delegated two independent writing tasks and collected
+their results. The first worker missed the shared prefix and the second
+hit it. The final stdout, coordinator trace and both worker traces matched
+the serialized reference byte for byte. The 390 tokens generated during
+the common interval took 10.921 s serialized, 9.648 s with private events
+and 8.147 s with joint submission. The last run measured 23.94 tokens/s
+per worker and 47.87 combined. The full 552-token task took 40.558,
+35.549 and 33.755 s respectively, including coordination. These are
+individual functional runs, separate from the replicated decode trials.
+
+With 32 tokens per worker at 2,049 input tokens, the production
+`--bench-instances` harness gave 56.45 total (14.11 mean) for one
+instance with four workers, and 50.81 total (12.70 mean) for two
+independent instances with two workers each. Both values are medians
+over eight rounds. Independent processes can share mapped pages but
+cannot group projections across backends. The earlier ungrouped
+two-by-two observation was 40.96. These process trials were separate
+in time, without an interleaved speed claim.
+
+One earlier `--bench-streams --copy` comparison failed. A normal
+session reset keeps the adaptive copy statistics. That let the second
+arm choose different drafts on an identical history. The benchmark now
+resets only its own policy to the same initial conditions before each
+arm. Interactive copy behavior is unchanged. With the verified policy
+reset and the same 256-token input, two streams and 32 generated
+tokens each, eight ABBA blocks gave 36.82 vs 46.57 total (+26.48%),
+18.41 vs 23.28 per worker. All eight blocks favored the grouped path.
+There were 468 pairs and 90 individual rendezvous including warm-ups.
+
+The seven test suites passed, including agent tools, sampler, image
+resampling, chat attachments and copy. The real Q4 sampler test checked
+four modes of prefix restore, invalid sizes, changed token IDs and
+branch isolation. It compared all 248,320 logits at 12 consecutive
+steps in each of four distinct histories against individual evaluation,
+with staggered boundaries, group sizes 1–4, 16 candidates and deliberate
+departures from the predicted token. The Metal log confirmed dispatch
+of both widths with Q8_0 and BF16 weights. These are numerical checks
+on the tested histories. They do not prove equivalence on all inputs.
+
+The final four-worker test of the routed BF16 file used
+`Q4_TEAM_BATCH=1`, `--ple-warm off`, batch 2,048 and the same 2,049
+prompt and 24 generated tokens. Private events and grouped projections
+measured 27.36 and 45.89 total (6.84 and 11.47 per worker, +67.71%,
+all eight blocks faster). DwarfStar's earlier 55.35 remains higher on
+that checkpoint. The Q4 policy for this format stays opt-in. The
+optional routed build passed `make routed-test`, including the agent,
+n-gram, kernel and expert specialization checks. Its negative loader
+checks intentionally reject an unaligned file and the wrong n-gram type.
+
+The [individual records](m2-max-q4-runs.csv) give the ABBA position,
+worker count and input size. A is the earlier path and B the candidate.
+Extension uses E and excludes restoration from TTFT. The continuous
+rows give the number of tokens in the window and the cumulative endpoint.
+The independent rows measure synchronized process wall time. Empty
+cells indicate fields outside that measurement. The shorter screens,
+experiments, independent runs and eight-block comparisons are distinct.
+
+### Optional one-vector reduction
+
+The ordinary two-row mat-vec reduction initializes a 32-lane shared
+row with zeros, synchronizes, writes the active simdgroup sums and
+synchronizes again. Patch 0016 specializes the same one-barrier
+reduction as the shared kernel for one vector. Each simdgroup writes
+its own sum. After the barrier, the first simdgroup loads those sums
+and supplies zero in unused lanes. Products, lane assignment and
+the two simd_sum operations follow the original Q8_0 and BF16 kernels.
+This applies only to compatible contiguous and aligned inputs with
+four simdgroups. Set `GGML_METAL_SOLO_MV=1` before launch. The broader
+kernel family and the automatic multi-worker policy remain separate.
+
+The development benchmark used a one-worker version of the ABBA stream
+comparison. It switched the kernel inside the process before each arm,
+restored all but the last input token, and ran all greedy steps of a
+trajectory without resetting. The release selector reads the environment
+once, so reproduce each setting in its own process. Eight measured ABBA
+blocks for each input length gave the following results.
+
+| Input | Decode steps | Original | One barrier | Median change | Mean paired change ± SE | Blocks faster |
+|---:|---:|---:|---:|---:|---:|---:|
+| 2,049 | 32 | 35.46 | 36.55 | +3.07% | +3.10% ± 1.25 pp | 5/8 |
+| 8,193 | 128 | 34.70 | 35.76 | +3.04% | +2.77% ± 0.88 pp | 7/8 |
+
+The smaller effect and the losses in individual blocks argue for an
+explicit option. The released kernel passed the real-weight sampler
+tests and produced byte-identical text and float32 rows relative to the
+initial executable for 40 steps in each of regular, forced QSA, copy
+and MTP modes. Each comparison kept the mode fixed. These four comparisons
+covered 39,731,200 float32 values on the same deterministic prompt.
+
+```sh
+GGML_METAL_SOLO_MV=1 ./build/q4 -m "$M" -f "$D/prompt" --bench --batch 512 --bench-pp 2049 --bench-tg 2048 --bench-window 256 --bench-reps 5
+```
+
+With the shipped selector enabled, five uninterrupted runs on the split
+model averaged 41.03, 40.94, 41.40, 41.58 and 41.84 tokens/s over
+2,048 generated tokens apiece. The median full-run rate was **41.40**.
+The median rates in consecutive 256-token windows were 41.94, 41.06,
+41.18, 41.47, 41.45, 41.33, 41.28 and 40.91. Every last window was
+slower than its first by 0.8–4.0%. The ratio of the two window medians
+gives a 2.45% decline. The intermediate windows and later repetitions
+recovered speed. A small end-of-context cost remains. RSS stayed within
+25,258–25,277 MiB during the windows. The process peaked at 24.69 GiB
+RSS and 2.31 GiB footprint. The background workload changed from the
+earlier 34.37 run. Use the paired 3% estimates above for the effect of
+the kernel. This observation alone cannot isolate elapsed time from
+growth of the active context.
+
+### Independent reference and limits
+
+The final default build passed `tools/compare.sh` against the local
+llama.cpp oracle. Token IDs matched on all six inputs. With Metal fusions
+disabled, the last-token rows matched bit for bit for individual tokens,
+the 322-token dense batch, pool mask reuse, repeated PLE inputs at chunk
+sizes 8 and 293, and all three 2,300-token context checks (dense to sparse,
+forced sparse and sparse with MTP state). Vision layout, embeddings and
+logits matched. Five 512-token chunks evaluated 1,275 tokens. Q4
+perplexity was 3.0423 ± 0.18652 against 3.0445 ± 0.18659 for llama.cpp.
+The greedy and sampled ahead-vs-no-ahead checks passed with and without
+forced QSA. CPU speculative rollback, a cache hit and recovery of a
+truncated MTP snapshot matched. These regression checks leave broader reasoning and
+tool-use quality unmeasured.
+
+The single-process Metal result is limited by the operations that
+remain private, in particular recurrent updates, QSA selection and
+attention, and reads of different experts. A larger group would need
+a new occupancy and bandwidth study. No change was made to model
+quantization, the number of selected experts, KV precision, context
+limits, macOS settings or thermal protections. There is no estimate
+of the absolute performance ceiling from these trials.

@@ -1214,6 +1214,10 @@ static const char * ggml_metal_mv_tune(ggml_type type, int ne00, int ne01, int &
 // ---- end of q4 local addition ------------------------------------------------
 
 ggml_metal_pipeline_with_params ggml_metal_library_get_pipeline_mul_mv(ggml_metal_library_t lib, const ggml_tensor * op) {
+    return ggml_metal_library_get_pipeline_mul_mv_team(lib, op, 1);
+}
+
+ggml_metal_pipeline_with_params ggml_metal_library_get_pipeline_mul_mv_team(ggml_metal_library_t lib, const ggml_tensor * op, int width) {
     GGML_TENSOR_LOCALS( int32_t, ne0, op->src[0], ne);
     GGML_TENSOR_LOCALS( int32_t, ne1, op->src[1], ne);
 
@@ -1435,7 +1439,27 @@ ggml_metal_pipeline_with_params ggml_metal_library_get_pipeline_mul_mv(ggml_meta
 
     const char * tuned = ggml_metal_mv_tune(tsrc0, ne00, ne01, nsg, nr0, smem); // q4 local addition
 
-    snprintf(base, 256, "kernel_mul_mv_%s_%s%s%s", ggml_type_name(tsrc0), ggml_type_name(tsrc1), suffix, tuned);
+    // 0016. Un solo vettore usa la stessa riduzione in una barriera del
+    // gruppo. La scelta esplicita lascia inalterate le altre forme e le
+    // configurazioni con una ripartizione diversa fra simdgroup.
+    static const bool solo_enabled = [] {
+        const char * value = getenv("GGML_METAL_SOLO_MV");
+        return value && strcmp(value, "1") == 0;
+    }();
+    const bool solo = solo_enabled && (tsrc0 == GGML_TYPE_Q8_0 || tsrc0 == GGML_TYPE_BF16) &&
+            tsrc1 == GGML_TYPE_F32 && op->type == GGML_TYPE_F32 && ne00 >= 512 &&
+            ne00%32 == 0 && ne01%2 == 0 && nsg == 4 && ggml_is_vector(op) &&
+            ggml_is_matrix(op->src[0]) && ggml_is_contiguous(op) &&
+            ggml_is_contiguous(op->src[1]) && ggml_is_contiguous(op->src[0]) &&
+            (uintptr_t)op->src[1]->data%16 == 0 && (uintptr_t)op->src[0]->data%8 == 0;
+    if (width > 1 || solo) {
+        GGML_ASSERT(nsg == 4 && (width == 1 || width == 2 || width == 4));
+        nr0 = 2;
+        smem = width*nr0*nsg*sizeof(float);
+        snprintf(base, 256, "kernel_mul_mv_%s_team%d", ggml_type_name(tsrc0), width);
+    } else {
+        snprintf(base, 256, "kernel_mul_mv_%s_%s%s%s", ggml_type_name(tsrc0), ggml_type_name(tsrc1), suffix, tuned);
+    }
     snprintf(name, 256, "%s_nsg=%d_ne12=%d_r2=%d_r3=%d_split=%d", base, nsg, ne12, r2, r3, split);
 
     ggml_metal_pipeline_with_params res = ggml_metal_library_get_pipeline(lib, name);
