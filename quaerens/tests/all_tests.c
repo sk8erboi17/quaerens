@@ -16226,11 +16226,18 @@ static int test_resource_verdicts(void) {
  *   2. Gli altri due ingressi, che non passano da prove_item(): una quantità
  *      fisica e un punto (--at).
  *   3. Un tentativo (2c): ciò che resta quando la memoria basta, e quando no.
+ *   4. Le induzioni di memory_budget_inductions, vere, false e mai definite. Il
+ *      passo sta in poca memoria; i valori con cui lo si ricontrolla, il testo e
+ *      il certificato possono volerne molta di più, e quella che manca a loro non
+ *      toglie il verdetto e non conta come un passo ingiustificato. Prima
+ *      \prod \cos(2^{k-1} x) chiedeva sei megabyte invece di trecento chilobyte.
  */
 
-/* Le quote di seguito che devono bastare prima di smettere, e la più grande. */
+/* Le quote di seguito che devono bastare prima di smettere, la più grande, e quella
+ * che basta a ogni induzione. */
 #define MEMORY_ENOUGH 3
 #define MEMORY_MOST ((size_t)8 << 20)
+#define MEMORY_INDUCTION ((size_t)1 << 20)
 
 static int test_memory_budget(void) {
     char what[160];
@@ -16308,10 +16315,36 @@ static int test_memory_budget(void) {
     Verdict v = prove("\\forall x \\in \\mathbb{R}\\ (x^{2} + 1 > 0)", 'n', 0, 0);
     check(v.outcome == PROVED && v.certificate && checker_answer(v.certificate) == CK_ACCEPTED,
           "the next statement is proved from a clean state, with an accepted certificate");
+
+    /* 4. Per ogni voce la risposta che deve avere quando la memoria basta. */
+    static const Outcome induction[] = {PROVED, PROVED, PROVED, PROVED, PROVED, NOT_PROVED, NOT_PROVED, REFUTED, NOT_PROVED, NOT_PROVED};
+    text = read_domain_file("tests/engine/memory_budget_inductions.tex");
+    check(text != NULL, "the block memory_budget_inductions can be read");
+    position = text ? text : "";
+    int inductions = 0;
+    for (; next_item(&position, &item, &end) && inductions < (int)(sizeof induction / sizeof *induction); inductions++) {
+        Outcome expected = induction[inductions];
+        int honest = 1, last = 0;
+        unjustified_steps = 0;
+        for (size_t room = 512; room < MEMORY_INDUCTION; room += 2 * room / 5) {
+            arena_limit = start + room;
+            v = prove_item(item, end);
+            arena_limit = DEFAULT_ARENA_BYTES;
+            last = v.outcome == expected;
+            honest &= (last || v.outcome == NOT_PROVED) && (!v.certificate || checker_answer(v.certificate) == CK_ACCEPTED);
+        }
+        snprintf(what, sizeof what, "induction %d has its answer or none with every allowance, and no step without justification", inductions + 1);
+        check(honest && !unjustified_steps, what);
+        snprintf(what, sizeof what, "induction %d has its answer with one megabyte", inductions + 1);
+        check(last, what);
+    }
+    free(text);
+    check(inductions == (int)(sizeof induction / sizeof *induction), "the block memory_budget_inductions has its statements");
     return failures ? 1 : 0;
 }
 #undef MEMORY_ENOUGH
 #undef MEMORY_MOST
+#undef MEMORY_INDUCTION
 
 /* -----------------------------------------------------------------------------
  * 7.38-7.38d test_judgement_steps, _differences, _refusals, _forms, _memory

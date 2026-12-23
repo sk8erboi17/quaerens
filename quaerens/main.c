@@ -53732,6 +53732,15 @@ static void scratch_drop(Scratch mark) {
     arena_used = mark.arena;
 }
 
+/* arena_kept() (2c) per un tentativo aperto subito dopo mark che può aver fatto
+ * nascere atomi: se gli è stata negata della memoria se ne vanno con i suoi
+ * blocchi, a cui puntano. */
+static int scratch_kept(ArenaTrial trial, Scratch mark) {
+    int kept = arena_kept(trial);
+    if (!kept) scratch_drop(mark);
+    return kept;
+}
+
 /* I VALORI DEI PARAMETRI SCELTI GUARDANDO LE CONDIZIONI
  *
  * La verifica numerica (13e) prova per i parametri pochi numeri semplici. Un
@@ -54027,10 +54036,15 @@ static Frac fixed_value[MAX_POINT];
  *     programma, e la dimostrazione non va creduta.
  *
  * Un conto che si ferma per un limite del programma, come i numeri troppo
- * grandi, non dice nulla: da lì in poi quel punto non viene più calcolato,
- * senza obiezioni. Ma se si ferma già al primo valore il punto non ha
- * confermato niente, e non conta. È un controllo a campione: ogni valore
- * ha il suo tetto di lavoro sui numeri grandi (sample_work, capitolo 3).
+ * grandi o la memoria, non dice nulla: da lì in poi quel punto non viene più
+ * calcolato, senza obiezioni. Ma se si ferma già al primo valore il punto non
+ * ha confermato niente, e non conta. È un controllo a campione: ogni valore
+ * ha il suo tetto di lavoro sui numeri grandi (sample_work, capitolo 3), ed è
+ * un tentativo di 2c, come le domande 13c e 13d. Con x = 1 le potenze di
+ * e^{i 3^{n} x} diventano polinomi di un milione di termini già per n = 12: la
+ * dimostrazione, che lavora sulle lettere, non ne ha bisogno. Quando invece
+ * nessun punto conferma, e a uno è mancata la memoria, il motivo è quello: il
+ * rifiuto torna a chi ha chiesto (fail()).
  *
  * `every` è zero quando si ricontrolla una formula scritta in una
  * dimostrazione (13g): lì conta solo che i numeri tornino.
@@ -54044,6 +54058,7 @@ static const char *verify_instances(const Statement *statement, long long base, 
     long long reached = base - 1;  /* l'ultimo n fin dove un tentativo è arrivato */
     const char *why = NULL;        /* che cosa non è definito in quell'n */
     int undecided = 0;             /* 1 se un punto non è smentito, ma nemmeno confermato per ogni n */
+    int starved = 0;               /* 1 se per saperlo è mancata la memoria */
     int far = 0;                   /* esito di defined_eventually(), 0 finché non è stato chiesto */
 
     /* I parametri: le lettere dell'enunciato diverse dalla variabile di
@@ -54058,7 +54073,9 @@ static const char *verify_instances(const Statement *statement, long long base, 
     int attempts = point_count ? 4 * POINT_SAMPLES : 1, confirmed = 0;
     for (int attempt = 0; attempt <= attempts && !confirmed && !problem; attempt++) {
         if (attempt == attempts) {
+            ArenaTrial trial = arena_try();
             int chosen = point_count && choose_point(statement, base);
+            if (!arena_kept(trial)) { chosen = 0; starved = 1; }
             scratch_drop(mark);
             if (!chosen) break;
         } else {
@@ -54075,20 +54092,22 @@ static const char *verify_instances(const Statement *statement, long long base, 
             undefined = 0;
             long long kept = sample_work;
             sample_work = SAMPLE_WORK;
+            ArenaTrial trial = arena_try();
             Rat d = difference(statement, rat_int(c));
             sample_work = kept;
-            int limit = failure && !undefined;
-            if (failure && undefined) {
-                confirmed = 0;
-                if (c > reached) { reached = c; why = failure; }
-            } else if (limit && c == base) {
+            int whole = arena_kept(trial), limit = !whole || (failure && !undefined);
+            if (limit && c == base) {
                 /* Nemmeno il primo valore si è potuto calcolare: questo punto
                  * non ha confermato nulla. Prenderlo per buono farebbe
                  * passare x^100 + ln(-x) = x^100 + ln(x), dove i numeri
                  * diventano troppo grandi prima di arrivare al logaritmo. */
                 confirmed = 0;
                 undecided = 1;
-            } else if (!failure && rat_number(d, &value) && !num_is_zero(value)) {
+                starved |= !whole;
+            } else if (!limit && failure) {
+                confirmed = 0;
+                if (c > reached) { reached = c; why = failure; }
+            } else if (!limit && rat_number(d, &value) && !num_is_zero(value)) {
                 snprintf(text, sizeof text, "the numeric check does not confirm the proof: for %c = %lld the two sides are different",
                          induction_var, c);
                 problem = text;
@@ -54102,7 +54121,9 @@ static const char *verify_instances(const Statement *statement, long long base, 
             long long where = base;
             const char *broken = NULL;
             failure = NULL;
+            ArenaTrial trial = arena_try();
             int answer = defined_for_every(statement, base, &where, &broken);
+            if (!arena_kept(trial)) { answer = -1; starved = 1; }
             scratch_drop(mark);
             if (answer == 1) {
                 fixed_count = point_count;
@@ -54114,7 +54135,9 @@ static const char *verify_instances(const Statement *statement, long long base, 
              * vanno bene tutti i valori abbastanza grandi. Lo si chiede una
              * volta sola, perché non dipende dal punto. */
             if (answer != 1 && point_count && !far) {
+                trial = arena_try();
                 far = defined_eventually(statement, base);
+                if (!arena_kept(trial)) { far = -1; starved = 1; }
                 scratch_drop(mark);
             }
             if (answer != 1 && far != 1) confirmed = 0;
@@ -54123,7 +54146,10 @@ static const char *verify_instances(const Statement *statement, long long base, 
         }
     }
     if (!confirmed && !problem) {
-        if (undecided) {
+        if (starved) {
+            fail(OUT_OF_MEMORY);
+            problem = OUT_OF_MEMORY;
+        } else if (undecided) {
             snprintf(text, sizeof text, "cannot establish that the expressions of the statement are defined for every %c", induction_var);
             problem = text;
         } else if (reached <= base && point_count) {
@@ -55168,41 +55194,21 @@ static void put_solved(int atom) {
     else put_atom(atom, frac_int(1));
 }
 
-/* Scrive la dimostrazione per induzione dell'enunciato, già verificata: caso
- * base `base`, d = D(n), e `used` l'atomo ricavato dall'ipotesi nel passo
- * (-1 se non è servita), come li ha lasciati step_holds(). I valori da
- * first a base - 1 (11r-g) si scrivono prima del caso base, calcolati come
- * lui.
- *
- * Ogni formula scritta viene riletta e ricontrollata con reread_equal(). Se
- * anche una sola non regge, tutto il testo è sostituito da uno schema senza
- * formule e unjustified_steps sale: il verdetto resta, perché non dipende dal
- * testo, ma un passaggio non confermato non va stampato.
- *
- * I conti rifatti qui servono solo a mostrare le espressioni: un loro errore,
- * come un'espressione fuori dai limiti, toglie una frase dal testo ma non
- * tocca il verdetto, quindi `failure` torna com'era.
- *
- * Il testo si aggiunge a quello già scritto. Con nested diverso da zero è un
- * passo di una dimostrazione più grande (regola 18n): un \item con i suoi
- * sotto-passi, senza l'intestazione e senza il quadratino finale. Se n non
- * compare nell'enunciato si scrive solo il conto dei due membri (20b). */
-static void put_induction_proof(const Statement *statement, long long first, long long base, Rat d, int used, int nested) {
+/* Scrive i passi di put_induction_proof(), con le stesse richieste: constant è
+ * 1 se n non compare nell'enunciato. Ritorna 1 se ogni formula scritta, riletta
+ * con reread_equal(), è confermata. Un errore nei conti rifatti qui, come
+ * un'espressione fuori dai limiti, toglie solo una frase dal testo. */
+static int put_induction_steps(const Statement *statement, long long first, long long base, Rat d, int used, int nested, int constant) {
     int variable = induction_var, sound = 1, valued = 1, angles = 0;
-    const char *saved = failure;
-    size_t opening = proof_length;
     const Node *side[2] = {statement->lhs, statement->rhs}, *successor = node_affine(1, variable, 1);
     Rat next = rat_add(rat_atom(atom_var(variable)), rat_int(1), 0);
     Span text[2], value[2];
 
-    /* 20b. Se n non compare, i due membri sono gli stessi per ogni n e il
-     * caso base è già tutta la dimostrazione: un conto, o un'identità nelle
-     * altre lettere. Si scrive solo quello, senza parlare di induzione. */
-    int constant = !uses_free_letter(statement->lhs, variable, NULL) && !uses_free_letter(statement->rhs, variable, NULL);
-
     /* Caso base: i due membri con il numero al posto di n, e il loro valore.
      * Un membro che è già un numero non ha bisogno di "= valore". Prima,
-     * allo stesso modo, i valori calcolati a parte di 11r-g. */
+     * allo stesso modo, i valori calcolati a parte di 11r-g. Se n non compare
+     * (20b) i due membri sono gli stessi per ogni n e il caso base è già tutta
+     * la dimostrazione: si scrive solo quello, senza parlare di induzione. */
     if (constant) {
         proof_add(nested ? "\\item " : "\\textbf{Proof.} ");
     } else {
@@ -55229,19 +55235,11 @@ static void put_induction_proof(const Statement *statement, long long first, lon
     }
 
     /* 20b. Senza n la dimostrazione finisce qui, con il perché dei massimi
-     * comuni divisori e dei minimi comuni multipli calcolati; se una formula
-     * riletta non regge, resta la sola frase senza formule, come più sotto. */
+     * comuni divisori e dei minimi comuni multipli calcolati. */
     if (constant) {
         sound &= put_divisors(statement->lhs) & put_divisors(statement->rhs);
         if (!nested) proof_add("$\\Box$");
-        if (!sound || proof_length >= PROOF_BYTES - 1) {
-            if (!sound) unjustified_steps++;
-            proof_cut(opening);
-            proof_add(nested ? "\\item The difference of the two sides reduces to $0$ by exact algebra.\n"
-                             : "\\textbf{Proof.} The difference of the two sides reduces to $0$ by exact algebra. $\\Box$");
-        }
-        failure = saved;
-        return;
+        return sound;
     }
 
     /* 11n. La regola con cui sono state calcolate le somme che hanno n nel
@@ -55363,14 +55361,40 @@ static void put_induction_proof(const Statement *statement, long long first, lon
         proof_add("\\end{itemize}\n");
     }
     proof_add(nested ? "\\end{itemize}\n" : "\\end{itemize}\n$\\Box$");
+    return sound;
+}
 
-    /* Un passaggio non confermato: resta solo lo schema, senza formule. */
-    if (!sound || proof_length >= PROOF_BYTES - 1) {
-        if (!sound) unjustified_steps++;
+/* Scrive la dimostrazione per induzione dell'enunciato, già verificata: caso
+ * base `base`, d = D(n), e `used` l'atomo ricavato dall'ipotesi nel passo
+ * (-1 se non è servita), come li ha lasciati step_holds(). I valori da
+ * first a base - 1 (11r-g) si scrivono prima del caso base, calcolati come
+ * lui.
+ *
+ * Il verdetto non dipende dal testo. Se una formula scritta non è confermata
+ * dalla rilettura tutto il testo è sostituito da uno schema senza formule, e
+ * unjustified_steps sale: un passaggio non confermato non va stampato. Lo
+ * schema resta anche quando ai conti rifatti per il testo manca la memoria
+ * (2c), e quello non è un errore. `failure` torna com'era.
+ *
+ * Il testo si aggiunge a quello già scritto. Con nested diverso da zero è un
+ * passo di una dimostrazione più grande (regola 18n): un \item con i suoi
+ * sotto-passi, senza l'intestazione e senza il quadratino finale. Se n non
+ * compare nell'enunciato si scrive solo il conto dei due membri (20b). */
+static void put_induction_proof(const Statement *statement, long long first, long long base, Rat d, int used, int nested) {
+    int variable = induction_var, constant = !uses_free_letter(statement->lhs, variable, NULL) && !uses_free_letter(statement->rhs, variable, NULL);
+    const char *saved = failure;
+    size_t opening = proof_length;
+    Scratch mark = scratch_mark();
+    ArenaTrial trial = arena_try();
+    int sound = put_induction_steps(statement, first, base, d, used, nested, constant), whole = scratch_kept(trial, mark);
+    if (!sound || !whole || proof_length >= PROOF_BYTES - 1) {
+        if (!sound && whole) unjustified_steps++;
         proof_cut(opening);
         proof_add(nested ? "\\item " : "\\textbf{Proof.} ");
-        proof_add("By induction on $%c$: the base case $%c = %lld$ and the inductive step were both "
-                  "checked by exact algebra on the difference of the two sides.%s", variable, variable, base, nested ? "\n" : " $\\Box$");
+        if (constant) proof_add("The difference of the two sides reduces to $0$ by exact algebra.");
+        else proof_add("By induction on $%c$: the base case $%c = %lld$ and the inductive step were both "
+                       "checked by exact algebra on the difference of the two sides.", variable, variable, base);
+        proof_add(nested ? "\n" : " $\\Box$");
     }
     failure = saved;
 }
@@ -56042,6 +56066,8 @@ static void cert_tail(int defined, int pairs) {
  * la risposta non è CK_ACCEPTED il motivo è in certificate_problem. */
 static CkAnswer certify(const Statement *statement, long long first, long long base, Rat d, Rat d1, int used) {
     const char *saved = failure, *why = "", *text;
+    Scratch mark = scratch_mark();
+    ArenaTrial trial = arena_try();
     Poly a = poly_const(num_int(1)), top = poly_const(num_int(0)), bottom = a;
     CkAnswer answer = CK_UNSUPPORTED;
     int generic = 0;
@@ -56124,8 +56150,9 @@ static CkAnswer certify(const Statement *statement, long long first, long long b
         }
     }
 
-    /* Un errore nei conti del fattore (numeri troppo grandi) non riguarda
-     * l'enunciato: vuol dire solo che il certificato non c'è. */
+    /* Un errore nei conti del fattore (numeri troppo grandi, o la memoria, 2c)
+     * non riguarda l'enunciato: vuol dire solo che il certificato non c'è. */
+    if (!scratch_kept(trial, mark)) failure = OUT_OF_MEMORY;
     if (failure) {
         answer = CK_UNSUPPORTED;
         why = failure;
@@ -56286,12 +56313,14 @@ static Verdict induct_equality_body(const Statement *input, int variable, int ha
     }
 
     /* Ricerca di un controesempio nei valori successivi al caso base. Un
-     * errore qui (per esempio numeri troppo grandi) interrompe solo la
-     * ricerca. */
+     * errore qui (per esempio numeri troppo grandi, o la memoria, 2c)
+     * interrompe solo la ricerca. */
     for (long long c = base + 1; c <= base + SEARCH_SPAN; c++) {
         Num value;
+        Scratch mark = scratch_mark();
+        ArenaTrial trial = arena_try();
         Rat dc = difference(&statement, rat_int(c));
-        if (failure) break;
+        if (!scratch_kept(trial, mark) || failure) break;
         if (rat_number(dc, &value) && !num_is_zero(value)) {
             verdict.outcome = REFUTED;
             verdict.witness = c;
@@ -151583,11 +151612,16 @@ static Node *frac_node(Frac v) {
 }
 
 /* Ritorna 1 se tree, calcolato con i conti esatti, vale zero dove è
- * definito; 0 se non lo si dimostra. */
+ * definito; 0 se non lo si dimostra, anche perché i conti non stanno nella
+ * memoria: allora il tentativo se ne va intero (2c), e chi ha chiesto prova
+ * altrove. */
 static int tree_vanishes(const Node *tree) {
+    Scratch mark = scratch_mark();
+    ArenaTrial trial = arena_try();
     env_count = 0;
     Rat value = eval(tree);
     int zero = !failure && poly_vanishes(value.num);
+    if (!scratch_kept(trial, mark)) zero = 0;
     failure = NULL;
     return zero;
 }

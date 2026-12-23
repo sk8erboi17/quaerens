@@ -15097,6 +15097,27 @@ False statements that the test decides with a small memory allowance, from 512 b
 \item $\displaystyle \sum_{n = 0}^{\infty} \frac{1}{2^{n}} = 1$
 \end{enumerate}
 
+% FILE: memory_budget_inductions
+\subsection{Inductions decided with little working memory (10)}
+Five statements that are true, two whose sides are never both defined ($\ln x$ and $\ln(-x)$ together), and three false ones. The step of each induction works on the letters and needs little memory; the values with which the program checks it again, the written proof and the certificate can need much more: $\cos(2^{n} x)$ is a polynomial with thousands of terms already for $n = 12$.
+
+\paragraph{Purpose.} The attempts of chapter 13 of \texttt{main.c} (2c). A check that runs out of memory says nothing about a proof that is already closed. The program took the verdict away from such a proof, and the second statement needed six megabytes instead of three hundred kilobytes.
+
+\paragraph{Expected result.} The lines \texttt{PASS} of \texttt{test\_memory\_budget}: with every allowance each item has its answer or is NOT PROVED, and with one megabyte it has its answer: PROVED for the first five, NOT PROVED for the two that are never defined, FALSE for the eighth. The last two are false for some values of $x$, and the program does not look for a counterexample there: they are NOT PROVED.
+
+\begin{enumerate}
+\item $\displaystyle \forall n \in \mathbb{N}\ (\sum_{k=1}^{n} k^{3} = \frac{n^{2}(n+1)^{2}}{4})$
+\item $\displaystyle \forall n \in \mathbb{N}\ (\prod_{k=1}^{n} \cos(2^{k-1}x) = \frac{\sin(2^{n}x)}{2^{n}\sin x})$
+\item $\displaystyle \forall n \in \mathbb{N}\ (\sum_{k=1}^{n} \ln\frac{x + k}{x + k - 1} = \ln(x + n) - \ln x)$
+\item $\displaystyle \forall n \in \mathbb{N}\ (\sum_{k=1}^{n} \ln(x - k) = \sum_{k=1}^{n} \ln(x - k))$
+\item $\displaystyle \forall n \in \mathbb{N}\ (\sum_{k=1}^{n} k x^{k} = \frac{x - (n + 1) x^{n + 1} + n x^{n + 2}}{(1 - x)^{2}})$
+\item $\displaystyle \forall n \in \mathbb{N}\ (n + \ln(-x) = n + \ln x)$
+\item $\displaystyle \forall n \in \mathbb{N}\ (\sum_{k=1}^{n} k + \ln(-x) = \frac{n(n + 1)}{2} + \ln x)$
+\item $\displaystyle \forall n \in \mathbb{N}\ (\sum_{k=1}^{n} k^{3} = \frac{n^{2}(n+1)^{2}}{4} + (n - 1)(n - 2)(n - 3))$
+\item $\displaystyle \forall n \in \mathbb{N}\ (\prod_{k=1}^{n} \cos(2^{k-1}x) = \frac{\sin(2^{n}x)}{2^{n + 1}\sin x})$
+\item $\displaystyle \forall n \in \mathbb{N}\ (\sum_{k=1}^{n} \ln\frac{x + k}{x + k - 1} = \ln(x + n))$
+\end{enumerate}
+
 % FILE: judgement_same
 \subsection{Pairs of texts that are one statement by the steps C1--C5}
 The items go in pairs. The two texts of a pair say the same thing, and chapter 640 of \texttt{main.c} reads them as the same judgement: the letters with their domains, a set of hypotheses, and the conclusion. The steps are: C1, a domain is a hypothesis, and the hypotheses are a set; C2, the rational bounds of a letter are one interval; C3, the sides of a comparison may be exchanged, and $a - b = 0$ is $a = b$; C4, factors that are certainly numbers may be exchanged; C5, a piece that is not understood equals only the same tokens. \texttt{test\_judgement\_steps} knows which steps each pair needs. The statements need not be true.
