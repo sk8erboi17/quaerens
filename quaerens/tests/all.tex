@@ -65561,6 +65561,58 @@ generation hypothesis. Each has a countermodel on a two-element set.
 \end{enumerate}
 
 
+% FILE: false_map_domain_conditions
+\subsection{Maps applied outside their domain: statements that must not be proved (38)}
+$\mathbb{N} = \{1, 2, 3, \ldots\}$, $\mathbb{N}_{0} = \mathbb{N} \cup \{0\}$. A map $f \colon A \to B$ has no value outside $A$, and a comparison in which a side has no value does not hold. So $f(n - 1) = f(n - 1)$ is false at $n = 1$ for $f \colon \mathbb{N} \to \mathbb{N}$, as $\frac{1}{n - 1} = \frac{1}{n - 1}$ is.
+
+\paragraph{Purpose.} Anti-regression for rule 18p-22i of \texttt{main.c}. The rules of the maps without a rule read a map as a function on all the numbers of its kind; read so, items 1--34 are true, and until 23 December 2026 the engine proved them, each with an accepted certificate. The file holds: comparisons of a value with itself, with the next number, with a constant or its negation, at a point that may lie outside $\mathbb{N}$ or $\mathbb{R}^{+}$ (items 1--8); values that cancel out, or an argument that becomes a number, once the sides are simplified (items 9--11); nested applications (items 12 and 13); two maps with different domains (items 14 and 15); operations on $\mathbb{N} \times \mathbb{N}$ (items 16 and 17); maps with a rule, which gives values only on the domain (items 18 and 19); a comparison under $\iff$ and $\lnot$, which without a value makes the other side of the connective hold (items 20 and 21); a hypothesis with ``for every'' inside the conclusion (item 22); witnesses (items 23--25), quotients (items 26--28) and multisets (items 29--34), with a stretch that begins outside the domain, a point taken out of the domain and a value written that does not exist. Items 35 and 36 have intervals as domains, which the reader of these rules does not accept. Items 37 and 38 have a premise that no map satisfies, because it applies the map outside its domain: from it everything follows, and the engine must not call that a proof.
+
+\paragraph{What is being tested.} That none is proved, by any rule. The engine does not refute them yet: at the violating point a map is applied where it has no value, and the certificate of a counterexample cannot say so.
+
+\paragraph{Expected result.} One \texttt{PASS} line for the file: none of the statements is proved.
+
+\begin{enumerate}
+\item $\displaystyle f \colon \mathbb{N} \to \mathbb{N} \implies \forall n \in \mathbb{N}\ (f(n - 1) = f(n - 1))$
+\item $\displaystyle f \colon \mathbb{N} \to \mathbb{N} \implies \forall n \in \mathbb{N}\ (f(n - 1) \le f(n - 1) + 1)$
+\item $\displaystyle f \colon \mathbb{N} \to \mathbb{N} \implies \forall n \in \mathbb{N}\ (f(n - 1) = 5 \lor f(n - 1) \ne 5)$
+\item $\displaystyle f \colon \mathbb{N} \to \mathbb{N} \implies \forall n \in \mathbb{N}\ (f(n - 1) < 1 \lor f(n - 1) \ge 1)$
+\item $\displaystyle f \colon \mathbb{N} \to \mathbb{N} \implies \forall m, n \in \mathbb{N}\ (m = n \implies f(m - 1) = f(n - 1))$
+\item $\displaystyle f \colon \mathbb{R}^{+} \to \mathbb{R}^{+} \implies \forall x \in \mathbb{R}\ (f(x) = f(x))$
+\item $\displaystyle f \colon \mathbb{R}^{+} \to \mathbb{R}^{+} \implies \forall x \in \mathbb{R}\ (f(x) + 1 > f(x))$
+\item $\displaystyle f \colon \mathbb{R}^{+} \to \mathbb{R} \implies \forall x \in \mathbb{R}\ (f(x^{2}) = f(x^{2}))$
+\item $\displaystyle f \colon \mathbb{N} \to \mathbb{N} \implies \forall n \in \mathbb{N}\ (0 f(n - 1) = 0)$
+\item $\displaystyle f \colon \mathbb{N} \to \mathbb{N} \implies \forall n \in \mathbb{N}\ (f(n - 1) - f(n - 1) = 0)$
+\item $\displaystyle f \colon \mathbb{N} \to \mathbb{N} \implies \forall n \in \mathbb{N}\ (f(n - n) = f(0))$
+\item $\displaystyle f \colon \mathbb{N} \to \mathbb{N} \implies \forall n \in \mathbb{N}\ (f(f(n) - 1) = f(f(n) - 1))$
+\item $\displaystyle f \colon \mathbb{N} \to \mathbb{N} \implies \forall n \in \mathbb{N}\ (f(f(n - 1)) = f(f(n - 1)))$
+\item $\displaystyle (f \colon \mathbb{N}_{0} \to \mathbb{N}_{0} \land g \colon \mathbb{N} \to \mathbb{Z}) \implies \forall n \in \mathbb{N}_{0}\ (g(f(n)) = g(f(n)))$
+\item $\displaystyle (f \colon \mathbb{N}_{0} \to \mathbb{Z} \land g \colon \mathbb{N} \to \mathbb{Z}) \implies \forall n \in \mathbb{N}_{0}\ (f(n) + g(n) = g(n) + f(n))$
+\item $\displaystyle \ast \colon \mathbb{N} \times \mathbb{N} \to \mathbb{N} \implies \forall n \in \mathbb{N}\ ((n - 1) \ast n = (n - 1) \ast n)$
+\item $\displaystyle \ast \colon \mathbb{N} \times \mathbb{N} \to \mathbb{N} \implies \forall n \in \mathbb{N}\ (n \ast (n - 1) = n \ast (n - 1))$
+\item $\displaystyle (f \colon \mathbb{N} \to \mathbb{N} \land \forall n \in \mathbb{N}\ (f(n) = n + 1)) \implies \forall n \in \mathbb{N}\ (f(n - 1) = f(n - 1))$
+\item $\displaystyle (f \colon \mathbb{R}^{+} \to \mathbb{R} \land \forall x \in \mathbb{R}^{+}\ (f(x) = x^{2})) \implies \forall x \in \mathbb{R}\ (f(x) = f(x))$
+\item $\displaystyle f \colon \mathbb{N} \to \mathbb{N} \implies \forall n \in \mathbb{N}\ (f(n - 1) = f(n - 1) \iff f(n) = f(n))$
+\item $\displaystyle f \colon \mathbb{N} \to \mathbb{N} \implies \forall n \in \mathbb{N}\ (\lnot (f(n - 1) < 1) \land \lnot (f(n - 1) \ge 1) \implies n = 2)$
+\item $\displaystyle f \colon \mathbb{N}_{0} \to \mathbb{Z} \implies \forall i \in \mathbb{Z}\ ((\forall k \in \mathbb{Z}\ (0 \le k \land k < i \implies f(k) \ge 0)) \implies \forall k \in \mathbb{Z}\ (k < i \implies f(k) < 0 \lor f(k) \ge 0))$
+\item $\displaystyle f \colon \mathbb{N} \to \mathbb{Z} \implies \exists y \in \mathbb{Z}\ (y = f(0))$
+\item $\displaystyle f \colon \mathbb{N} \to \mathbb{Z} \implies \forall n \in \mathbb{N}\ \exists y \in \mathbb{Z}\ (y = f(n - 1))$
+\item $\displaystyle f \colon \mathbb{N} \to \mathbb{Z} \implies \exists y, z \in \mathbb{Z}\ (y < f(0) \land f(0) < z)$
+\item $\displaystyle f \colon \mathbb{N} \to \mathbb{Z} \implies \forall n \in \mathbb{N}\ (f(n - 1) \operatorname{div} 2 = f(n - 1) \operatorname{div} 2)$
+\item $\displaystyle f \colon \mathbb{N} \to \mathbb{Z} \implies \forall n \in \mathbb{N}\ (2 (f(n - 1) \operatorname{div} 2) \le f(n - 1))$
+\item $\displaystyle f \colon \mathbb{N}_{0} \to \mathbb{Z} \implies \forall n \in \mathbb{N}\ (f((n - 2) \operatorname{div} 2) = f((n - 2) \operatorname{div} 2))$
+\item $\displaystyle f \colon \mathbb{N} \to \mathbb{Z} \implies \forall n \in \mathbb{Z}\ (\operatorname{mset}(f, 0, n) = \operatorname{mset}(f, 0, n))$
+\item $\displaystyle f \colon \mathbb{N} \to \mathbb{Z} \implies \forall n, i, j \in \mathbb{N}_{0}\ (i < n \land j < n \implies \operatorname{mset}(f[i \leftarrow f(j)][j \leftarrow f(i)], 0, n) = \operatorname{mset}(f, 0, n))$
+\item $\displaystyle f \colon \mathbb{Z} \setminus \{0\} \to \mathbb{Z} \implies \forall n \in \mathbb{Z}\ (\operatorname{mset}(f, 0, n) = \operatorname{mset}(f, 0, n))$
+\item $\displaystyle f \colon \mathbb{N} \to \mathbb{Z} \implies \forall n \in \mathbb{Z}\ (\operatorname{mset}(f, 0, n) + \operatorname{mset}(f, 1, n) = \operatorname{mset}(f, 1, n) + \operatorname{mset}(f, 0, n))$
+\item $\displaystyle f \colon \mathbb{N} \to \mathbb{Z} \implies \forall n \in \mathbb{Z}\ (\operatorname{mset}(f, 0, n) = \operatorname{mset}(f, 1, n) \lor \operatorname{mset}(f, 0, n) \ne \operatorname{mset}(f, 1, n))$
+\item $\displaystyle f \colon \mathbb{N} \to \mathbb{Z} \implies \forall n \in \mathbb{N}\ (\operatorname{mset}(f[n \leftarrow f(n - 1)], 1, n + 1) = \operatorname{mset}(f[n \leftarrow f(n - 1)], 1, n + 1))$
+\item $\displaystyle f \colon [0, +\infty) \to \mathbb{R} \implies \forall x \in \mathbb{R}\ (f(x) = f(x))$
+\item $\displaystyle f \colon [0, 1] \to \mathbb{R} \implies \forall x \in \mathbb{R}\ (f(x) = f(x))$
+\item $\displaystyle (f \colon \mathbb{N} \to \mathbb{N} \land f(0) = 3) \implies f(1) = 7$
+\item $\displaystyle (f \colon \mathbb{N} \to \mathbb{N} \land \forall n \in \mathbb{N}\ (f(n) = f(n - 1))) \implies f(1) = 7$
+\end{enumerate}
+
+
 % FILE: false_map_statements
 \subsection{False statements about maps between sets of numbers (32)}
 $\mathbb{N} = \{1, 2, 3, \ldots\}$, $\mathbb{N}_{0} = \mathbb{N} \cup \{0\}$. Every statement below is false.
@@ -66288,6 +66340,82 @@ $\mathbb{N} = \{1, 2, 3, \ldots\}$, $\mathbb{N}_{0} = \mathbb{N} \cup \{0\}$; $f
 \item $\displaystyle S \neq \emptyset \implies (|S| = \infty \iff \forall n \in \mathbb{N}\ \exists f \colon S \to \{1, \ldots, n\}\ (\forall y \in \{1, \ldots, n\}\ \exists x \in S\ (f(x) = y)))$
 \item $\displaystyle |S| = \infty \implies (S \sim \mathbb{N} \iff \forall X \subseteq S\ (|X| = \infty \implies X \sim S))$
 \item $\displaystyle S \neq \emptyset \implies (|S| = \infty \iff \exists F\ ((F \subseteq \mathcal{P}(S) \land \emptyset \notin F \land \forall X, Y \in F\ (X \neq Y \implies X \cap Y = \emptyset) \land \bigcup_{X \in F} X = S) \land |F| = \infty \land \forall X \in F\ (X \sim S)))$
+\end{enumerate}
+
+
+% FILE: map_domain_conditions
+\subsection{Maps applied where their argument must lie in the domain: true statements (36)}
+$\mathbb{N} = \{1, 2, 3, \ldots\}$, $\mathbb{N}_{0} = \mathbb{N} \cup \{0\}$. A map $f \colon A \to B$ has no value outside $A$, and a comparison in which a side has no value does not hold, $\ne$ included. So a comparison with $f(t)$ says also that $t \in A$. Some statements are written $f(t) = f(t)$ on purpose: what they say is that $t$ lies in the domain.
+
+\paragraph{Purpose.} The file holds 36 true statements about maps without a rule whose domain is not the whole set of the numbers of its kind. In items 1--7 the sets of the letters, the signs of sums, products and even powers and the codomain of an inner map show that every argument lies in the domain; in items 8--16 a hypothesis shows it, inside the conclusion or in the premise. In items 17--26 it is the comparison itself that gives the domain: if $f(n - 1) = 5$ holds, then $n - 1 \ge 1$; and $\lnot (f(0) = f(0))$ is true for $f \colon \mathbb{N} \to \mathbb{N}$, because $f(0)$ has no value. Items 27--30 have ``there is'' in the conclusion, items 31--33 a quotient, items 34--36 a multiset of values, where the map must have a value on the whole stretch.
+
+\paragraph{What is being tested.} Rule 18p-22i of \texttt{main.c}: before the rules of the maps without a rule (18p-22, 18p-180, 18p-181, 18p-182) read a statement, each comparison receives in front the conditions that its arguments lie in the domains, those that are not already evident. The elimination has to prove them in the conclusion and may use them in a hypothesis.
+
+\paragraph{Expected result.} One \texttt{PASS} line for the file: every statement is proved, with a written proof and a certificate accepted by the checker. The false neighbours are in \texttt{false\_map\_domain\_conditions.tex}.
+
+\begin{enumerate}
+\item $\displaystyle f \colon \mathbb{N} \to \mathbb{N} \implies \forall n \in \mathbb{N}\ (f(n + 1) \ge 1)$
+\item $\displaystyle f \colon \mathbb{N} \to \mathbb{N} \implies \forall n \in \mathbb{N}\ (f(2n) = f(n + n))$
+\item $\displaystyle f \colon \mathbb{N} \to \mathbb{N} \implies \forall n \in \mathbb{N}\ (f(n^{2} + n) \ge 1)$
+\item $\displaystyle f \colon \mathbb{N}_{0} \to \mathbb{Z} \implies \forall x \in \mathbb{Z}\ (f(x^{2}) < f(x^{2}) + 1)$
+\item $\displaystyle f \colon \mathbb{R}^{+} \to \mathbb{R} \implies \forall x \in \mathbb{R}\ (f(x^{2} + 1) < f(x^{2} + 1) + 1)$
+\item $\displaystyle f \colon \mathbb{N} \to \mathbb{N} \implies \forall n \in \mathbb{N}\ (f(f(n)) \ge 1)$
+\item $\displaystyle (f \colon \mathbb{N}_{0} \to \mathbb{N} \land g \colon \mathbb{N} \to \mathbb{Z}) \implies \forall n \in \mathbb{N}_{0}\ (g(f(n)) = g(f(n)))$
+\item $\displaystyle f \colon \mathbb{N} \to \mathbb{N} \implies \forall n \in \mathbb{N}\ (n \ge 2 \implies f(n - 1) \ge 1)$
+\item $\displaystyle f \colon \mathbb{N} \to \mathbb{N} \implies \forall n \in \mathbb{N}\ (n \ne 1 \implies f(n - 1) = f(n - 1))$
+\item $\displaystyle f \colon \mathbb{N} \to \mathbb{N} \implies \forall n, m \in \mathbb{N}\ (n > m \implies f(n - m) \ge 1)$
+\item $\displaystyle f \colon \mathbb{R}^{+} \to \mathbb{R} \implies \forall x \in \mathbb{R}\ (x > 0 \implies f(x) + 1 > f(x))$
+\item $\displaystyle f \colon \mathbb{N} \to \mathbb{N} \implies \forall n \in \mathbb{N}\ (f(n) \ge 2 \implies f(f(n) - 1) \ge 1)$
+\item $\displaystyle (f \colon \mathbb{N}_{0} \to \mathbb{N}_{0} \land g \colon \mathbb{N} \to \mathbb{Z}) \implies \forall n \in \mathbb{N}_{0}\ (f(n) \ne 0 \implies g(f(n)) = g(f(n)))$
+\item $\displaystyle \ast \colon \mathbb{N} \times \mathbb{N} \to \mathbb{N} \implies \forall n \in \mathbb{N}\ (n \ge 2 \implies (n - 1) \ast n \ge 1)$
+\item $\displaystyle (f \colon \mathbb{N}_{0} \to \mathbb{Z} \land \forall n \in \mathbb{Z}\ (0 < n \implies f(n) = f(n - 1))) \implies f(2) = f(0)$
+\item $\displaystyle f \colon \mathbb{N}_{0} \to \mathbb{Z} \implies \forall i \in \mathbb{Z}\ ((\forall k \in \mathbb{Z}\ (0 \le k \land k < i \implies f(k) \ge 0) \land 0 \le i \land f(i) \ge 0) \implies \forall k \in \mathbb{Z}\ (0 \le k \land k < i + 1 \implies f(k) \ge 0))$
+\item $\displaystyle f \colon \mathbb{N} \to \mathbb{N} \implies \forall n \in \mathbb{N}\ (f(n - 1) = 5 \implies n \ge 2)$
+\item $\displaystyle f \colon \mathbb{N} \to \mathbb{N} \implies \forall n \in \mathbb{N}\ (f(n - 1) = f(n - 1) \iff n \ge 2)$
+\item $\displaystyle f \colon \mathbb{N} \to \mathbb{N} \implies \forall n \in \mathbb{N}\ (f(n - 1) < 1 \implies n = 5)$
+\item $\displaystyle f \colon \mathbb{N} \to \mathbb{N} \implies \forall n \in \mathbb{N}\ (n = 1 \implies \lnot (f(n - 1) = f(n - 1)))$
+\item $\displaystyle f \colon \mathbb{N} \to \mathbb{N} \implies \lnot (f(0) = f(0)) \land \lnot (f(0) \ne f(0))$
+\item $\displaystyle f \colon \mathbb{N} \to \mathbb{N} \implies \forall n \in \mathbb{N}\ (f(f(n) - 1) = 3 \implies f(n) \ge 2)$
+\item $\displaystyle f \colon \mathbb{R}^{+} \to \mathbb{R} \implies \forall x \in \mathbb{R}\ (f(x) \ge 0 \lor f(x) < 0 \iff x > 0)$
+\item $\displaystyle \ast \colon \mathbb{N} \times \mathbb{N} \to \mathbb{N} \implies \forall n \in \mathbb{N}\ (n \ast (n - 1) \ge 1 \implies n \ge 2)$
+\item $\displaystyle f \colon \mathbb{N}_{0} \to \mathbb{Z} \implies \forall i \in \mathbb{Z}\ ((\forall k \in \mathbb{Z}\ (k = i \implies f(k) \ge 0)) \implies f(i) + 1 > 0)$
+\item $\displaystyle (f \colon \mathbb{N} \to \mathbb{N} \land g \colon \mathbb{N}_{0} \to \mathbb{Z}) \implies \forall n \in \mathbb{Z}\ (g(n) \le f(n) \lor f(n) < g(n) \implies n \ge 1)$
+\item $\displaystyle f \colon \mathbb{N} \to \mathbb{Z} \implies \exists y \in \mathbb{Z}\ (y = f(1))$
+\item $\displaystyle f \colon \mathbb{N}_{0} \to \mathbb{Z} \implies \exists y \in \mathbb{Z}\ (y = f(0))$
+\item $\displaystyle f \colon \mathbb{N} \to \mathbb{Z} \implies \forall n \in \mathbb{N}\ (n \ge 2 \implies \exists y \in \mathbb{Z}\ (y = f(n - 1)))$
+\item $\displaystyle f \colon \mathbb{N} \to \mathbb{Z} \implies \forall n \in \mathbb{N}\ \exists y \in \mathbb{Z}\ (y = f(n - 1) \lor n = 1)$
+\item $\displaystyle f \colon \mathbb{N}_{0} \to \mathbb{Z} \implies \forall n \in \mathbb{N}\ (f((n - 1) \operatorname{div} 2) = f((n - 1) \operatorname{div} 2))$
+\item $\displaystyle f \colon \mathbb{N} \to \mathbb{Z} \implies \forall n \in \mathbb{N}\ (n \ge 2 \implies 2 (f(n - 1) \operatorname{div} 2) \le f(n - 1))$
+\item $\displaystyle f \colon \mathbb{N} \to \mathbb{Z} \implies \forall n \in \mathbb{N}\ (f(n - 1) \bmod 2 = 1 \implies n \ge 2)$
+\item $\displaystyle f \colon \mathbb{N}_{0} \to \mathbb{Z} \implies \forall n, i, j \in \mathbb{N}_{0}\ (i < n \land j < n \implies \operatorname{mset}(f[i \leftarrow f(j)][j \leftarrow f(i)], 0, n) = \operatorname{mset}(f, 0, n))$
+\item $\displaystyle f \colon \mathbb{N} \to \mathbb{Z} \implies \forall n \in \mathbb{Z}\ (\operatorname{mset}(f, 1, n) = \operatorname{mset}(f, 1, n))$
+\item $\displaystyle f \colon \mathbb{N} \to \mathbb{Z} \implies \forall n \in \mathbb{Z}\ (n \le 0 \implies \operatorname{mset}(f, 0, n) = \operatorname{mset}(f, 0, n))$
+\end{enumerate}
+
+
+% FILE: map_domain_counterexamples
+\subsection{Maps applied outside their domain: counterexamples inside it (12)}
+$\mathbb{N} = \{1, 2, 3, \ldots\}$, $\mathbb{N}_{0} = \mathbb{N} \cup \{0\}$. Every statement is false in two ways: where an argument leaves the domain of its map, and the map has no value, and also at points where every argument lies in the domain.
+
+\paragraph{Purpose.} The certificate of a counterexample lists the values of the maps at points of their domains, so it can only be written at a point of the second kind, while the elimination may find one of the first kind before. The items have one map, two maps, a map applied to its own value, an operation, integers, rational and real numbers, a value given in the premise (item 9) and a hypothesis with ``for every'' in the array property fragment (item 8).
+
+\paragraph{What is being tested.} Rule 18p-22i of \texttt{main.c}: when a violating point applies a map outside its domain, rule 18p-22 asks that the argument lie inside and looks for another point.
+
+\paragraph{Expected result.} One \texttt{PASS} line for the file: every statement is refuted, with a certificate accepted by the checker.
+
+\begin{enumerate}
+\item $\displaystyle f \colon \mathbb{N}_{0} \to \mathbb{Z} \implies \forall y \in \mathbb{Z}\ (f(y) > 7)$
+\item $\displaystyle f \colon \mathbb{N} \to \mathbb{N} \implies \forall n \in \mathbb{N}\ (f(n - 1) = f(n))$
+\item $\displaystyle f \colon \mathbb{N}_{0} \to \mathbb{Z} \implies \forall x \in \mathbb{Z}\ (f(x) = f(x + 2))$
+\item $\displaystyle (f \colon \mathbb{N} \to \mathbb{Z} \land g \colon \mathbb{Z} \to \mathbb{Z}) \implies \forall y \in \mathbb{Z}\ (y < 1 \land \lnot (f(y + 2) > 2) \implies g(y - 1) \le 0)$
+\item $\displaystyle f \colon \mathbb{R}^{+} \to \mathbb{R} \implies \forall x, y \in \mathbb{R}\ (x = y + 2 \implies f(2x) \le f(x))$
+\item $\displaystyle g \colon \mathbb{Q}^{+} \to \mathbb{Q} \implies \forall x \in \mathbb{Q}\ (g(g(x) + 2) \ge 1)$
+\item $\displaystyle \ast \colon \mathbb{N} \times \mathbb{N} \to \mathbb{N} \implies \forall n \in \mathbb{Z}\ (n \ast (n - 1) = (n - 1) \ast n)$
+\item $\displaystyle f \colon \mathbb{N}_{0} \to \mathbb{Z} \implies \forall i \in \mathbb{Z}\ ((\forall k \in \mathbb{Z}\ (0 \le k \land k < i \implies f(k) \ge 0)) \implies f(i) \ge 0)$
+\item $\displaystyle (f \colon \mathbb{N} \to \mathbb{Z} \land f(1) = 2) \implies \forall n \in \mathbb{Z}\ (f(n) = 2)$
+\item $\displaystyle (f \colon \mathbb{N} \to \mathbb{N} \land g \colon \mathbb{N}_{0} \to \mathbb{N}) \implies \forall n \in \mathbb{Z}\ (f(g(n) - 3) \ge 2)$
+\item $\displaystyle f \colon \mathbb{N} \to \mathbb{Z} \implies \forall m, n \in \mathbb{Z}\ (f(m) \ne f(n) \lor m = n)$
+\item $\displaystyle f \colon \mathbb{N} \to \mathbb{Z} \implies \forall n \in \mathbb{Z}\ (n < 1 \lor f(n) \ne 0)$
 \end{enumerate}
 
 

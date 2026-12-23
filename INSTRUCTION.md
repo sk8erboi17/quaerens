@@ -2885,10 +2885,32 @@ The form (rule 18p-22 of `main.c`):
   (`\mathbb{Z}`, `\mathbb{N}`, `\mathbb{N}_{0}`), rationals or reals,
   without points taken out.
 
-A map `f \colon A \to B` is read as a function on all the numbers of that
-kind whose values at the points of `A` lie in `B`: so the conclusion may
-name `f(i + 1)`, and where every argument lies in `A` this reading says the
-same as that of a map from `A` to `B`. A rule of a map, `\forall x \in A\
+A map `f \colon A \to B` has no value outside `A`, and a comparison in
+which a side has no value does not hold (section 7), `\ne` included. So
+each comparison is read with the conditions that the arguments of its maps
+lie in their domains, as part of the comparison itself (rule 18p-22i of
+`main.c`). For `f \colon \mathbb{N} \to \mathbb{N}` the comparison
+`f(n - 1) = 5` says `1 \le n - 1 \land f(n - 1) = 5`: among the
+hypotheses it gives `n \ge 2`, in the conclusion `n \ge 2` has to be
+proved too, and `\lnot (f(n - 1) = 5)` holds where `f(n - 1)` has no value.
+
+```latex
+f \colon \mathbb{N} \to \mathbb{N} \implies \forall n \in \mathbb{N}\ (f(n - 1) = 5 \implies n \ge 2)                % proved
+f \colon \mathbb{N} \to \mathbb{N} \implies \forall n \in \mathbb{N}\ (n \ge 2 \implies f(n - 1) = f(n - 1))  % proved
+f \colon \mathbb{N} \to \mathbb{N} \implies \forall n \in \mathbb{N}\ (f(n - 1) = f(n - 1))                     % not proved: false at n = 1
+```
+
+With these conditions written, `f` can be read as a function on all the
+numbers of that kind whose values at the points of `A` lie in `B`: the two
+readings say the same, and this is how the method and the certificate read
+it. The certificate carries the statement with its conditions, and the
+written proof opens with them, under **Domains**. A condition that is
+evident where the comparison stands is not written: from the sets of the
+letters, the codomains of the maps, the sums, the products of terms that
+are not negative, the even powers and the comparisons `\le`, `<` that stand
+before it under `\land` or to the left of `\implies`. So `f(i + 1)` with
+`i \in \mathbb{N}`, and `f(k)` after `0 \le k` with `f` defined on
+`\mathbb{N}_{0}`, stay as they are. A rule of a map, `\forall x \in A\
 (f(x) = \ldots)`, is a hypothesis like the others, used where the engine
 has proved that it defines a map. The engine names each value of a map by a
 letter, takes the hypotheses at the points that the statement names (and at
@@ -2899,11 +2921,15 @@ instances of the hypotheses and Fourier-Motzkin elimination`, with a
 (`counterexample x = 1, y = 0, g(1) = -1, g(0) = 0`) only when every
 hypothesis is without quantifiers and every argument at the point lies in
 the domain of its map; otherwise `NOT PROVED`, because with a `\forall`
-among the hypotheses the instances taken may not suffice, and outside its
-domain a map has no value. Hypotheses
-that contradict each other at the points used (`f(0) = 0 \land f(0) = 1`,
-or `f(0) = -1` with `f \colon \mathbb{N}_{0} \to \mathbb{N}_{0}`) give
-`NOT PROVED`, never a proof. Hypotheses can also stand inside the
+among the hypotheses the instances taken may not suffice, and the
+certificate of a counterexample cannot carry a map applied outside its
+domain. When the point found does so, the method looks for another one with
+the arguments inside: `\forall x \in \mathbb{Z}\ (f(x) = f(x + 2))` with
+`f \colon \mathbb{N}_{0} \to \mathbb{Z}` is already false at `x = -1`, and
+is refuted at `x = 0`. Hypotheses that contradict each other at the points used
+(`f(0) = 0 \land f(0) = 1`, `f(0) = -1` with `f \colon \mathbb{N}_{0} \to
+\mathbb{N}_{0}`, or `f(0) = 3` with `f \colon \mathbb{N} \to
+\mathbb{N}`) give `NOT PROVED`, never a proof. Hypotheses can also stand inside the
 conclusion, under the `\forall` whose letters they name, and with
 hypotheses in the array property fragment the answer can be `FALSE` even
 with a `\forall` among them: section 5.35.
@@ -12910,7 +12936,8 @@ hypothesis at all of them (chapter 65 of `checker.c`).
 
 Outside the fragment (`f(k + 1)`, a letter compared with a value of a map
 as in `f(k) \ge k`, a guard `k \ne n`, `2k < n` or under `\iff`, an
-operation of two arguments, rational or real letters) the instances are
+operation of two arguments, rational or real letters, a letter that the
+guard does not put in the domain of the map it is given to) the instances are
 still taken, and they prove what they can; a point that satisfies them is
 not a counterexample, and the answer is `NOT PROVED`. Inside the fragment
 the method is complete as far as the elimination among the integers is
@@ -13631,7 +13658,12 @@ a \colon \mathbb{Z} \to \mathbb{Z} \implies \forall n, i, j \in \mathbb{Z}\ (0 \
   the integers `k` with `l \le k < h` (empty if `h \le l`). `F` is a map of
   one argument declared in the premise, without a rule (section 5.8), or a
   map updated at a point, `F[i \leftarrow e]`: equal to `F` except at `i`,
-  where it holds `e`; updates are applied from the left.
+  where it holds `e`; updates are applied from the left. The map must have a
+  value on the whole stretch: a comparison says also that the stretch is
+  empty or `l` lies in the domain, so with `F \colon \mathbb{N} \to
+  \mathbb{Z}` the equality `\operatorname{mset}(F, 0, n) =
+  \operatorname{mset}(F, 0, n)` holds only for `n \le 0`. No point may be
+  taken out of the domain.
 - A sum of multiset expressions adds the occurrence counts in every
   summand, including repeated summands. The independent checker rebuilds
   the additions and the range obligations for each updated summand.
@@ -13722,7 +13754,10 @@ case, after an `\mathbf{if}`). The statement with the witnesses is stronger,
 and when the rule of maps without a rule proves it the answer is
 `PROVED by witnesses among the terms, ...`, with a `witnesses` certificate
 whose `witness` entries the checker substitutes by itself (chapter 81 of
-`checker.c`). The rule never answers `FALSE`. The blocks
+`checker.c`). The rule never answers `FALSE`. A comparison of `B` holds only
+where its maps have a value (section 5.8): with `f \colon \mathbb{N} \to
+\mathbb{Z}`, `\exists y \in \mathbb{Z}\ (y = f(1))` is proved and
+`\exists y \in \mathbb{Z}\ (y = f(0))` is not. The blocks
 `witness_statements` and `false_witness_statements` use every construct.
 
 **There is with several letters.** The `\exists` may bind a chain of
@@ -16058,9 +16093,10 @@ expected verdict is `UNSUPPORTED` or `NOT PROVED`.
   relations, maps with values in pairs or between sets of different kinds
   (`f \colon \mathbb{Z} \to \mathbb{Q}`). A statement is `FALSE` only
   when every hypothesis is without quantifiers and the point that violates
-  it applies every map inside its domain: `f(0)` with
-  `f \colon \mathbb{N} \to \mathbb{N}` has no value in the book's reading,
-  and the answer is `NOT PROVED`. Hypotheses that no map
+  it applies every map inside its domain: `\forall n \in \mathbb{N}\
+  (f(n - 1) = f(n - 1))` with `f \colon \mathbb{N} \to \mathbb{N}` is
+  false at `n = 1`, where `f(0)` has no value, but no certificate says so
+  yet, and the answer is `NOT PROVED`. Hypotheses that no map
   satisfies only along an infinite chain (a strictly decreasing map from
   `\mathbb{N}_{0}` to `\mathbb{N}_{0}`) give `NOT PROVED`.
 - **Sequences of functions** (section 5.15): uniform convergence that

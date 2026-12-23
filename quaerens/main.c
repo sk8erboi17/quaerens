@@ -844,7 +844,9 @@
  *       prima di decide_quantified(); 18p-22d: le istanze anche dove un
  *       argomento ha le lettere di fuori; 18p-22g: le congruenze che le
  *       uguaglianze già dicono, quando l'eliminazione non dà un punto;
- *       18p-22h: prima i fatti di primo grado
+ *       18p-22h: prima i fatti di primo grado; 18p-22i: le condizioni
+ *       sui domini delle mappe davanti a ogni confronto, per tutte queste
+ *       regole
  *  121. I casi della negazione per rami (18p-183, DPLL con la teoria e il
  *       salto all'indietro; 18p-183e un albero senza casi, che si
  *       scrive senza voci case): nel capitolo 18p-20, prima di
@@ -65605,7 +65607,9 @@ static int residue_holds(const Formula *f) {
  *           (Ackermann), e le ipotesi tornano come fatti presi nei punti che
  *           servono, le istanze, con le congruenze e i codomini; il punto
  *           di 18p-20 sceglie quali (capitolo 19, prima di
- *           decide_quantified()).
+ *           decide_quantified()). 18p-22i: davanti a ogni confronto le
+ *           condizioni che gli argomenti delle mappe stiano nei domini,
+ *           anche per 18p-180, 18p-181 e 18p-182.
  *   18p-180. I multinsiemi dei valori di una mappa,
  *           \operatorname{mset}(f, l, h): un'uguaglianza di multinsiemi è
  *           l'uguaglianza dei conti di un valore v qualsiasi, e un
@@ -108737,11 +108741,14 @@ static void point_attach(const Formula *thesis, Verdict *verdict) {
  *
  * La lettura delle mappe. Una mappa da A a B si legge come una funzione su
  * tutti i numeri del genere dell'enunciato, con i valori in B nei punti di
- * A (23a di checker.c): dove ogni applicazione ha l'argomento nel dominio,
- * ovunque conti, è lo stesso. Per questo f(i + 1) si accetta anche dove la
- * grammatica (term_check()) vuole come argomento una lettera del dominio.
- * Un controesempio deve calcolare le mappe solo nel loro dominio,
- * altrimenti non è dato.
+ * A (23a di checker.c). Da sola questa lettura dimostrerebbe f(n - 1) =
+ * f(n - 1) anche dove n - 1 è fuori da A, e la mappa non ha un valore: per
+ * questo la regola riceve l'enunciato con le condizioni sui domini scritte
+ * davanti a ogni confronto (18p-22i), e allora le due letture dicono lo
+ * stesso. E per questo f(i + 1) si accetta anche dove la grammatica
+ * (term_check()) vuole come argomento una lettera del dominio. Un
+ * controesempio deve calcolare le mappe solo nel loro dominio, altrimenti
+ * non è dato.
  *
  * Le ipotesi contraddittorie. Da ipotesi che nessuna mappa soddisfa segue
  * tutto, e un enunciato così non deve risultare dimostrato: il libro non
@@ -108809,8 +108816,10 @@ typedef struct {
 /* Un fatto aggiunto (23d di checker.c), nell'ordine in cui entra:
  * un'istanza dell'ipotesi hypothesis nei valori value[] delle sue lettere,
  * il codominio del termine term, o la congruenza dei termini term e other.
+ * FX_INSIDE non è un fatto vero di ogni mappa: chiede che gli argomenti del
+ * termine term stiano nel dominio, per cercare un controesempio (18p-22i).
  * fact è il fatto scritto con le lettere, senza applicazioni. */
-enum { FX_INSTANCE, FX_RANGE, FX_CONGRUENCE };
+enum { FX_INSTANCE, FX_RANGE, FX_CONGRUENCE, FX_INSIDE };
 typedef struct {
     int kind;
     int hypothesis;
@@ -109276,11 +109285,15 @@ static int fx_fact(FxItem *item, int depth) {
             value[k] = node;
         }
         fact = fx_abstract_formula(formula_substitute(h->body, h->letter, value, h->letters), 1, depth);
-    } else if (item->kind == FX_RANGE) {
+    } else if (item->kind == FX_RANGE || item->kind == FX_INSIDE) {
         const NumberSet *domain[2] = {&term->map->domain, &term->map->second}, *b = &term->map->codomain;
         for (int k = 0; k < term->arity; k++) {
             if (!fx_member(term->arg[k], term->node[k], domain[k], &guard[count])) return -1;
             if (guard[count]) count++;
+        }
+        if (item->kind == FX_INSIDE) {
+            item->fact = fx_nest(guard, count);
+            return item->fact ? !failure : -1;
         }
         fact = fx_compare(b->strict ? F_LESS : F_LESS_EQ, fx_number(b->low), fx_var(term->letter));
     } else {
@@ -109688,21 +109701,35 @@ static int fx_congruences(int mode) {
     return added;
 }
 
+/* Ritorna 1 se nel punto gli argomenti del termine t stanno nel dominio
+ * della sua mappa; 0 se no, o se il punto non dice quanto valgono. */
+static int fx_inside(int t) {
+    const NumberSet *domain[2] = {&fx_term[t].map->domain, &fx_term[t].map->second};
+    Frac v;
+    int inside = 1;
+    for (int j = 0; j < fx_term[t].arity && inside; j++) inside = fx_at(fx_term[t].arg[j], &v) && numbers_contain(domain[j], v);
+    return inside;
+}
+
 /* Aggiunge i codomini dei termini la cui mappa ha un codominio con un
  * estremo: tutti (FX_ALL), o quelli con gli argomenti nel dominio e il
  * valore fuori dal codominio nel punto. Ritorna quanti. */
 static int fx_ranges(int mode) {
     int added = 0, terms = fx_terms;
-    Frac v;
     for (int t = 0; t < terms; t++) {
         const FxTerm *a = &fx_term[t];
-        const NumberSet *domain[2] = {&a->map->domain, &a->map->second};
         if (!a->map->codomain.bounded) continue;
-        int violated = 1;
-        for (int j = 0; j < a->arity && mode != FX_ALL; j++) violated &= fx_at(a->arg[j], &v) && numbers_contain(domain[j], v);
-        if (mode != FX_ALL) violated &= fx_known[a->letter] && !numbers_contain(&a->map->codomain, fx_point[a->letter]);
-        if (violated) added += fx_add((FxItem){FX_RANGE, 0, {{0, NULL}}, t, t, NULL}, 0);
+        if (mode == FX_ALL || (fx_inside(t) && fx_known[a->letter] && !numbers_contain(&a->map->codomain, fx_point[a->letter])))
+            added += fx_add((FxItem){FX_RANGE, 0, {{0, NULL}}, t, t, NULL}, 0);
     }
+    return added;
+}
+
+/* 18p-22i. Chiede che gli argomenti stiano nel dominio per ogni termine che
+ * nel punto sta fuori. Ritorna quante richieste ha aggiunto. */
+static int fx_requests(void) {
+    int added = 0;
+    for (int t = 0; t < fx_terms; t++) if (!fx_inside(t)) added += fx_add((FxItem){FX_INSIDE, 0, {{0, NULL}}, t, t, NULL}, 0);
     return added;
 }
 
@@ -110259,6 +110286,13 @@ static int fx_checked(const char *text, char *refused, size_t size) {
     return 0;
 }
 
+/* Scrive l'ipotesi f com'è nell'enunciato, o dal suo albero se l'ha scritta
+ * una regola: le condizioni di 18p-22i, le leggi dei quozienti (18p-182a). */
+static void fx_put_hypothesis(const Formula *f) {
+    if (f->start) put_source(f);
+    else put_formula(f);
+}
+
 /* Scrive la dimostrazione: le lettere dei termini, i fatti con la loro
  * origine, poi body, il testo dell'eliminazione senza il suo titolo. */
 static void fx_write_proof(const char *body) {
@@ -110274,7 +110308,7 @@ static void fx_write_proof(const char *body) {
         proof_add("$ for which the hypotheses inside the statement hold: ");
         for (int i = fx_globals; i < fx_hypotheses; i++) {
             proof_add("%s$", i > fx_globals ? ", " : "");
-            put_source(fx_hypothesis[i].source);
+            fx_put_hypothesis(fx_hypothesis[i].source);
             proof_add("$");
         }
         proof_add(". None of them names a letter introduced after it, so the statement says that the condition holds for "
@@ -110301,7 +110335,7 @@ static void fx_write_proof(const char *body) {
         proof_add("\\item $");
         put_formula(fx_ground[i]);
         proof_add("$, the hypothesis $");
-        put_source(fx_hypothesis[i].source);
+        fx_put_hypothesis(fx_hypothesis[i].source);
         proof_add("$;\n");
     }
     for (int i = 0; i < fx_items; i++) {
@@ -110311,7 +110345,7 @@ static void fx_write_proof(const char *body) {
         put_formula(item->fact);
         if (item->kind != FX_INSTANCE) { proof_add("$, since %s;\n", origin[item->kind]); continue; }
         proof_add("$, the hypothesis $");
-        put_source(h->source);
+        fx_put_hypothesis(h->source);
         proof_add("$ at $");
         for (int k = 0; k < h->letters; k++) {
             proof_add("%s%c = ", k ? ", " : "", h->letter[k]);
@@ -110359,10 +110393,346 @@ static void fx_write_counterexample(char *where, size_t size, int steps) {
               "points every instance holds; so the hypotheses hold at every integer, and the condition fails.");
 }
 
+/* 18p-22i. IL DOMINIO DELLE MAPPE: LE CONDIZIONI DAVANTI A OGNI CONFRONTO
+ *
+ * A che cosa serve. "Se f \colon \mathbb{N} \to \mathbb{N}, allora
+ * f(n - 1) = f(n - 1) per ogni n \in \mathbb{N}" è falso: in n = 1 nomina
+ * f(0), che non c'è. È la convenzione di tutto il programma (INSTRUCTION.md,
+ * sezione 7): un confronto in cui un membro non ha valore non vale, \ne
+ * compreso, come \frac{1}{n - 1} = \frac{1}{n - 1} in n = 1. Le regole delle
+ * mappe senza regola (18p-22, 18p-180, 18p-181, 18p-182) leggono invece una
+ * mappa come una funzione su tutti i numeri del genere (23a di checker.c),
+ * dove f(0) = f(0) vale sempre: fino al 23 dicembre 2026 quell'enunciato
+ * risultava DIMOSTRATO, con un certificato accettato.
+ *
+ * La regola. Prima che quelle regole leggano l'enunciato S, ogni confronto
+ * c riceve davanti le condizioni D_1, ..., D_k che danno un valore ai suoi
+ * membri, e diventa D_1 \land (D_2 \land ( ... \land c)):
+ *
+ *   a. per ogni applicazione f(t), con f da A a B, la condizione t \in A:
+ *      a \le t, o a < t, con a l'estremo di A (una per argomento, se f è
+ *      un'operazione);
+ *   b. per ogni \operatorname{mset}(F, l, h) (18p-180), con F una mappa da
+ *      A, aggiornata o no, la condizione che il tratto stia in A: h \le l,
+ *      e allora è vuoto, o a \le l, e allora con l ci sta tutto. Un
+ *      aggiornamento non ne chiede altre: 18p-180 lo conta solo dove il suo
+ *      punto sta nel tratto.
+ *
+ * I domini sono fatti dei numeri sopra un estremo, senza punti tolti: gli
+ * altri li rifiutano le regole (fx_set_fits(), mset_maps_fit()). Warning: se
+ * una di loro impara a leggere un dominio di un'altra forma, la sua
+ * condizione va scritta in fx_above() e riconosciuta in fx_evident().
+ *
+ * L'ordine è quello di lettura, con le applicazioni interne prima di quella
+ * che le contiene; una condizione già scritta non si ripete. Sia G(S)
+ * l'enunciato così riscritto. Le condizioni stanno nel confronto e non in
+ * testa a S: in un'ipotesi la rendono falsa dove un argomento è fuori dal
+ * dominio, in ciò che si deve dimostrare vanno dimostrate anche loro. Si
+ * scrivono una volta sola, in decide_quantified(), prima delle quattro
+ * regole: 18p-180, 18p-181 e 18p-182 riducono così G(S), ed è G(S) che i
+ * certificati portano nella riga statement, da cui il verificatore rifà la
+ * riduzione.
+ *
+ * TEOREMA. Siano f_i mappe da A_i a B_i, e g_i funzioni qualsiasi su tutti
+ * i numeri del genere, uguali a f_i nei punti di A_i. S, letto con la
+ * convenzione, vale per le f_i se e solo se G(S) vale per le g_i.
+ *
+ * Perché. Basta guardare un confronto c, per valori fissati delle lettere:
+ * connettivi e quantificatori sono gli stessi nei due enunciati. Se tutte
+ * le condizioni di c valgono, ogni applicazione e ogni multinsieme, a
+ * partire dagli interni, ha un valore, lo stesso per f_i e g_i: c dice la
+ * stessa cosa nelle due letture. Se no, sia D_j la prima che non vale: ciò
+ * che sta dentro i suoi argomenti ha un valore, lo stesso nelle due
+ * letture, ma l'applicazione o il multinsieme no; allora un membro di c non
+ * ha valore, e c non vale, come D_1 \land ( ... \land c), che ha una parte
+ * falsa. Le regole dimostrano G(S) per ogni scelta delle g_i con i valori
+ * di 23a, e quindi dimostrano S.
+ *
+ * Le condizioni evidenti non si scrivono (fx_evident()): sono quelle che
+ * valgono sempre dove si guarda il confronto. Un termine non scende sotto un
+ * numero che fx_least() legge dalla sua forma: un intero scritto è se
+ * stesso; una lettera non scende sotto l'estremo del suo insieme, un valore
+ * di una mappa sotto quello del codominio (la condizione del suo argomento
+ * vale, perché sta davanti); una somma non scende sotto la somma degli
+ * estremi, un prodotto sotto il loro prodotto se nessuno dei due è negativo,
+ * una potenza pari sotto 0. In più, in P \land Q e in P \implies Q si guarda
+ * Q sapendo P (dove P è falsa il valore di tutto non dipende da Q): se una
+ * parte di P è u \le v o u < v, v non scende sotto l'estremo di u. Così
+ * f(i + 1) con i \in \mathbb{N}, e 0 \le k \land k < i \implies f(k) \ge 0
+ * con f da \mathbb{N}_{0}, restano come sono scritti. Non è solo per
+ * brevità: ogni condizione da dimostrare raddoppia i casi di 18p-20, e una
+ * condizione su una lettera di un'ipotesi porta l'ipotesi fuori dal
+ * frammento degli array (18p-140), dove si sa rispondere FALSO.
+ *
+ * FALSO. Un punto che viola G(S) con un argomento fuori dal dominio viola S,
+ * ma il certificato non lo può dire: 23f di checker.c calcola tutti e due i
+ * membri di un \land, e la tabella dei valori sta nei domini. Allora 18p-22
+ * ne cerca un altro: chiede che gli argomenti fuori posto stiano nel
+ * dominio (fx_requests()) e rifà l'eliminazione. "Se f \colon
+ * \mathbb{N}_{0} \to \mathbb{Z}, allora f(y) > 7 per ogni y \in
+ * \mathbb{Z}" è falso in y = -1, dove f(y) non c'è, e il certificato si
+ * scrive con y = 0 e f(0) = 0. Una richiesta non è un fatto vero di ogni
+ * mappa: con una richiesta l'eliminazione può smentire S, perché il punto
+ * viola S da solo, ma non dimostrarlo. Se così nessun punto resta la
+ * risposta è NON DIMOSTRATO, con questo motivo. */
+#define FX_LOW 1000000000 /* gli estremi oltre questo si perdono: i conti stanno in un long long */
+
+/* Un numero sotto il quale un termine non scende: se known, il valore è
+ * \ge low, o > low con strict. */
+typedef struct { int known, strict; long long low; } FxLow;
+
+/* Ciò che si sa dove sta un confronto: una lista dalla voce più interna alla
+ * più esterna (outer), nell'arena. Con letter la voce è un quantificatore:
+ * la lettera legata, con l'estremo low del suo insieme; le voci più esterne
+ * che nominano quella lettera parlano di un'altra. Con letter 0 è un fatto:
+ * il termine value ha l'estremo low; o, se value è un N_MSET, il suo tratto
+ * sta nel dominio (low.known, e basta). condition è la condizione che il
+ * fatto scrive davanti al confronto in corso, NULL se l'enunciato lo dice
+ * già. */
+typedef struct FxKnown {
+    int letter;
+    const Node *value;
+    FxLow low;
+    Formula *condition;
+    const struct FxKnown *outer;
+} FxKnown;
+
+/* Un enunciato per le regole delle mappe senza regola: le ipotesi, con le
+ * dichiarazioni, e la tesi. Gli alberi sono nell'arena. */
+typedef struct { const Formula *premise; Formula *thesis; } FxStatement;
+
+/* Ritorna la lista con la voce entry in testa. Se la memoria è finita la
+ * voce manca, e failure lo dice a decide_quantified(). */
+static const FxKnown *fx_know(FxKnown entry) {
+    FxKnown *k = arena_alloc(sizeof *k);
+    if (!k) return entry.outer;
+    *k = entry;
+    return k;
+}
+
+/* L'estremo low, o nessuno se è troppo grande per i conti. */
+static FxLow fx_low(long long low, int strict) { return (FxLow){low >= -FX_LOW && low <= FX_LOW, strict, low}; }
+
+/* L'estremo inferiore di set, o nessuno. */
+static FxLow fx_end(const NumberSet *set) { return set->bounded ? fx_low(set->low, set->strict) : (FxLow){0, 0, 0}; }
+
+/* Il più alto tra gli estremi a e b dello stesso termine. */
+static FxLow fx_higher(FxLow a, FxLow b) {
+    if (!a.known || !b.known) return a.known ? a : b;
+    return b.low > a.low || (b.low == a.low && b.strict) ? b : a;
+}
+
+/* L'estremo del prodotto di due termini con gli estremi a e b, se nessuno
+ * dei due è negativo: da x \ge a \ge 0 e y \ge b \ge 0 viene xy \ge ab, e
+ * xy > ab se x > a e y > 0, o viceversa. */
+static FxLow fx_product(FxLow a, FxLow b) {
+    if (!a.known || !b.known || a.low < 0 || b.low < 0) return (FxLow){0, 0, 0};
+    int positive_a = a.strict || a.low > 0, positive_b = b.strict || b.low > 0;
+    return fx_low(a.low * b.low, (a.strict && positive_b) || (b.strict && positive_a));
+}
+
+/* Un estremo del valore di n, dalla sua forma e da ciò che dice known. */
+static FxLow fx_least(const Node *n, const FxKnown *known) {
+    FxLow low = {0, 0, 0}, a, b;
+    const Map *map;
+    switch (n->kind) {
+    case N_NUM: low = fx_low(n->value, 0); break;
+    case N_NEG: if (n->a->kind == N_NUM) low = fx_low(-n->a->value, 0); break;
+    case N_ADD:
+        a = fx_least(n->a, known);
+        b = fx_least(n->b, known);
+        if (a.known && b.known) low = fx_low(a.low + b.low, a.strict || b.strict);
+        break;
+    case N_SUB:
+        a = fx_least(n->a, known);
+        if (a.known && n->b->kind == N_NUM && n->b->value <= FX_LOW) low = fx_low(a.low - n->b->value, a.strict);
+        break;
+    case N_MUL: low = fx_product(fx_least(n->a, known), fx_least(n->b, known)); break;
+    case N_POW:
+        if (n->b->kind != N_NUM || n->b->value < 1 || n->b->value > 16) break;
+        low = a = fx_least(n->a, known);
+        for (long long k = 1; k < n->b->value; k++) low = fx_product(low, a);
+        if (n->b->value % 2 == 0) low = fx_higher(low, fx_low(0, 0));
+        break;
+    case N_APPLY:
+        map = map_find(n->name);
+        if (map) low = fx_end(&map->codomain);
+        break;
+    default: break;
+    }
+    for (const FxKnown *k = known; k; k = k->outer) {
+        if (!k->letter) {
+            if (node_equal(n, k->value)) low = fx_higher(low, k->low);
+        } else if (node_uses_letter(n, k->letter)) {
+            if (n->kind == N_VAR) low = fx_higher(low, k->low);
+            break;
+        }
+    }
+    return low;
+}
+
+/* Ritorna 1 se dove vale known il valore di t sta sopra l'estremo di set.
+ * Tra gli interi t > low è t \ge low + 1: se set è di interi lo è anche t,
+ * perché le regole che ricevono G(S) vogliono lettere e mappe di un genere
+ * solo. */
+static int fx_evident(const NumberSet *set, const Node *t, const FxKnown *known) {
+    if (!set->bounded) return 1;
+    FxLow end = fx_end(set), least = fx_least(t, known);
+    if (!end.known || !least.known) return 0;
+    if (set->integers) return least.low + least.strict >= end.low + end.strict;
+    return least.low > end.low || (least.low == end.low && (least.strict || !end.strict));
+}
+
+/* La condizione che t stia sopra l'estremo di set. */
+static Formula *fx_above(const NumberSet *set, Node *t) {
+    return fx_compare(set->strict ? F_LESS : F_LESS_EQ, fx_number(set->low), t);
+}
+
+/* Mette in testa a *known le condizioni a e b (vedi sopra) che mancano
+ * perché n abbia un valore. */
+static void fx_conditions(const Node *n, const FxKnown **known) {
+    if (!n) return;
+    fx_conditions(n->a, known);
+    fx_conditions(n->b, known);
+    fx_conditions(n->c, known);
+    if (n->kind == N_APPLY) {
+        const Map *map = map_find(n->name);
+        for (int j = 0; map && j < (map->binary ? 2 : 1); j++) {
+            const NumberSet *domain = j ? &map->second : &map->domain;
+            Node *t = j ? n->b : n->a;
+            if (!fx_evident(domain, t, *known))
+                *known = fx_know((FxKnown){0, t, fx_end(domain), fx_above(domain, t), *known});
+        }
+    } else if (n->kind == N_MSET) {
+        /* Il tratto si ricorda con la mappa prima degli aggiornamenti, che
+         * non cambiano il dominio. */
+        Node *stretch = node_new(N_MSET, n->a, n->b);
+        stretch->c = n->c;
+        while (stretch->a->a) stretch->a = stretch->a->a;
+        const Map *map = map_find(stretch->a->name);
+        if (map && !fx_evident(&map->domain, n->b, *known) && !fx_least(stretch, *known).known)
+            *known = fx_know((FxKnown){0, stretch, fx_low(0, 0),
+                                       fx_join(F_OR, fx_compare(F_LESS_EQ, n->c, n->b), fx_above(&map->domain, n->b)), *known});
+    }
+}
+
+/* Aggiunge a known ciò che si sa dove vale la condizione f: i confronti
+ * u \le v e u < v tra le parti della sua congiunzione. */
+static const FxKnown *fx_learn(const Formula *f, const FxKnown *known) {
+    if (f->kind == F_AND) return fx_learn(f->b, fx_learn(f->a, known));
+    if (f->kind != F_LESS && f->kind != F_LESS_EQ) return known;
+    FxLow low = fx_least(f->left, known);
+    if (!low.known) return known;
+    low.strict |= f->kind == F_LESS;
+    return fx_know((FxKnown){0, f->right, low, NULL, known});
+}
+
+/* Ritorna G(f), dove si sa known: f stessa, non una copia, se non c'è una
+ * condizione da scrivere. Una parte riscritta non ha più un testo
+ * nell'enunciato: start = end = NULL (vedi fx_put_hypothesis()). */
+static Formula *fx_guarded(Formula *f, const FxKnown *known) {
+    const FxKnown *inner = known;
+    Formula *a = f->a, *b = f->b;
+    switch (f->kind) {
+    case F_EQUAL: case F_DISTINCT: case F_LESS: case F_LESS_EQ:
+        fx_conditions(f->left, &inner);
+        fx_conditions(f->right, &inner);
+        for (; inner != known; inner = inner->outer) {
+            f = fx_join(F_AND, inner->condition, f);
+            f->start = f->end = NULL;
+        }
+        return f;
+    case F_FORALL: case F_EXISTS:
+        a = fx_guarded(f->a, fx_know((FxKnown){f->variable, NULL, fx_end(&f->numbers), NULL, known}));
+        break;
+    case F_AND: case F_IMPLIES:
+        a = fx_guarded(f->a, known);
+        b = fx_guarded(f->b, fx_learn(a, known));
+        break;
+    case F_OR: case F_IFF:
+        a = fx_guarded(f->a, known);
+        b = fx_guarded(f->b, known);
+        break;
+    case F_NOT: a = fx_guarded(f->a, known); break;
+    default: break;
+    }
+    if (a == f->a && b == f->b) return f;
+    Formula *copy = formula_node(f->kind, NULL, NULL, NULL);
+    *copy = *f;
+    copy->a = a;
+    copy->b = b;
+    copy->start = copy->end = NULL;
+    return copy;
+}
+
+/* Ritorna G(S) per l'enunciato written. L'errore annotato resta com'era,
+ * salvo la memoria finita, che failure dice: allora G(S) non è intero, e
+ * nessuna regola lo deve leggere. */
+static FxStatement fx_strict(FxStatement written) {
+    const char *before = failure;
+    FxStatement strict;
+    failure = NULL;
+    strict.premise = fx_guarded((Formula *)written.premise, NULL);
+    strict.thesis = fx_guarded(written.thesis, NULL);
+    if (!failure) failure = before;
+    return strict;
+}
+
+/* Scrive ogni ipotesi che 18p-22i ha cambiato, com'era e com'è: written e
+ * strict sono la premessa prima e dopo, con la stessa congiunzione in cima. */
+static void fx_put_changed(const Formula *written, const Formula *strict) {
+    if (written == strict) return;
+    if (written->kind == F_AND) {
+        fx_put_changed(written->a, strict->a);
+        fx_put_changed(written->b, strict->b);
+        return;
+    }
+    proof_add(" The hypothesis $");
+    put_source(written);
+    proof_add("$ reads $");
+    put_formula(strict);
+    proof_add("$.");
+}
+
+/* Ritorna verdict, che una regola ha dato leggendo strict = G(S) al posto di
+ * S = written, con le condizioni sui domini spiegate in testa alla
+ * dimostrazione. Se non ce ne sono, o non c'è una dimostrazione, lo ritorna
+ * com'è. */
+static Verdict fx_domains_explained(Verdict verdict, FxStatement written, FxStatement strict) {
+    if (!verdict.proof || (written.premise == strict.premise && written.thesis == strict.thesis)) return verdict;
+    const char *problem = OUT_OF_MEMORY;
+    char *proof = malloc(proof_length + 1);
+    if (proof) {
+        memcpy(proof, proof_text, proof_length + 1);
+        proof_reset();
+        proof_add("\\textbf{Domains.} A map has no value outside its domain, and a comparison with a side that has no value does "
+                  "not hold. So each comparison is read with the conditions that put the arguments of its maps in their domains, "
+                  "written in front of it where they are not evident.");
+        fx_put_changed(written.premise, strict.premise);
+        if (written.thesis != strict.thesis) {
+            proof_add(" The statement reads $");
+            put_formula(strict.thesis);
+            proof_add("$.");
+        }
+        proof_add("\n\n%s", proof);
+        free(proof);
+        verdict.proof = proof_text;
+        if (!proof_broken) return verdict;
+        problem = "proof too long" RESOURCE_LIMIT(RESOURCE_LENGTH);
+    }
+    return (Verdict){NOT_PROVED, 0, 0, 0, problem, NULL, NULL, verdict.method, NULL, NULL};
+}
+
+/* Il perché di un NON DIMOSTRATO quando i punti che smentiscono
+ * l'enunciato sono fuori dai domini (18p-22i). */
+#define FX_OUTSIDE "at the points found that violate the statement a map is applied outside its domain, where it has no value, " \
+                   "and the certificate of a counterexample cannot carry such a point"
+
 /* 18p-22. Decide la tesi thesis di un enunciato con le ipotesi premise e
  * delle mappe dichiarate, come descritto in testa al paragrafo; rules dice
  * come sono arrivate le regole delle mappe che ne hanno una (vedi
- * fx_rules_defined()).
+ * fx_rules_defined()). Una mappa vi è una funzione su tutti i numeri: le
+ * condizioni sui domini le ha già scritte 18p-22i.
  * Ritorna 0, senza toccare *verdict, se l'enunciato non ha la forma, o se
  * una regola di una mappa non la definisce davvero (fx_rules_defined()).
  * Altrimenti ritorna 1 e riempie *verdict: DIMOSTRATO o FALSO con il
@@ -110410,9 +110780,14 @@ static int decide_by_instances(const Formula *premise, Formula *thesis, Verdict 
     /* 18p-140. Le ipotesi del frammento e l'insieme degli indici. Senza
      * termini la regola serve solo se un'ipotesi del frammento li darà,
      * con le sue istanze negli indici. */
-    int fragment = 0;
+    int fragment = 0, ground = 1, fragment_only = fx_kind == 1, unary = 1;
     if (fx_target && !failure) fx_index_build();
-    for (int i = 0; i < fx_hypotheses; i++) fragment |= fx_hypothesis[i].fragment;
+    for (int i = 0; i < fx_hypotheses; i++) {
+        fragment |= fx_hypothesis[i].fragment;
+        ground &= !fx_hypothesis[i].letters;
+        fragment_only &= !fx_hypothesis[i].letters || fx_hypothesis[i].fragment;
+    }
+    for (int i = 0; i < map_count; i++) unary &= !maps[i].binary;
     if (!fx_target || (!fx_terms && !fragment) || failure) {
         failure = NULL;
         arena_used = mark;
@@ -110423,9 +110798,12 @@ static int decide_by_instances(const Formula *premise, Formula *thesis, Verdict 
     /* Il ciclo: l'eliminazione decide l'enunciato con le lettere; se trova
      * un punto, vi si cercano i fatti violati (18p-22a, poi 18p-22b), e se non ce
      * ne sono il punto è un modello dei fatti (18p-22c); se non ne trova, si
-     * aggiungono tutti i fatti possibili, al più due volte. */
+     * aggiungono tutti i fatti possibili, al più due volte. Un modello che
+     * applica una mappa fuori dal dominio non dà un certificato: se le
+     * ipotesi permettono di smentire, se ne cerca un altro con le
+     * richieste di 18p-22i, e da lì in poi non si dimostra più nulla. */
     Verdict v = {UNSUPPORTED, 0, 0, 0, NULL, NULL, NULL, NULL, NULL, NULL};
-    int decided = 0, eager = 0, entailed = 0, model = 0, round;
+    int decided = 0, eager = 0, entailed = 0, model = 0, requests = 0, round;
     for (round = 0; round < FX_ROUNDS && !model; round++) {
         Formula *letters = fx_statement(0);
         int added = 0;
@@ -110453,6 +110831,11 @@ static int decide_by_instances(const Formula *premise, Formula *thesis, Verdict 
             }
             fx_linear_first = 0;
             model = !added;
+            if (model && (ground || (fragment_only && unary))) {
+                added = fx_requests();
+                requests += added;
+                model = !added;
+            }
         } else {
             /* 18p-22g. Senza un punto, prima le congruenze che le
              * uguaglianze già dicono, poi, al più due volte, tutti i fatti. */
@@ -110473,20 +110856,18 @@ static int decide_by_instances(const Formula *premise, Formula *thesis, Verdict 
      * guardia moltiplica (FM_CASES, il limite del verificatore). */
     *verdict = (Verdict){NOT_PROVED, 0, 0, 0, NULL, NULL, NULL, "by instances of the hypotheses", NULL, NULL};
     verdict->reason = "the instances of the hypotheses at the points named by the statement do not suffice to decide it";
-    if (fragment && !model && !(decided && v.outcome != REFUTED)) {
-        int every = fx_kind == 1;
-        for (int i = 0; i < fx_hypotheses; i++) every &= !fx_hypothesis[i].letters || fx_hypothesis[i].fragment;
-        if (every && !decided)
+    if (fragment && fragment_only && !model && !(decided && v.outcome != REFUTED)) {
+        if (!decided)
             verdict->reason = "the hypotheses lie in the array property fragment, but with the instances taken the elimination "
                               "did not decide the statement: each instance with a guard multiplies its cases, up to its limit";
-        else if (every && round == FX_ROUNDS)
+        else if (round == FX_ROUNDS)
             verdict->reason = "the hypotheses lie in the array property fragment, but the rounds of instances ran out before "
                               "every instance at the index terms was taken" RESOURCE_LIMIT(RESOURCE_WORK);
     }
     if (decided && v.outcome == NOT_PROVED) {
         snprintf(refused, sizeof refused, "%s", v.reason ? v.reason : "the independent checker rejected the elimination");
         verdict->reason = refused;
-    } else if (decided && v.outcome == PROVED) {
+    } else if (decided && v.outcome == PROVED && !requests) {
         /* La dimostrazione e le voci dei casi, prima che il controllo delle
          * ipotesi contraddittorie le riscriva. */
         char *numbers = arena_alloc(proof_length + 1), *voices = arena_alloc(fm_voices_used + 1);
@@ -110530,16 +110911,9 @@ static int decide_by_instances(const Formula *premise, Formula *thesis, Verdict 
          * istanza candidata lasciata fuori, mappe di un argomento e un punto
          * di interi, lo è con le mappe a gradini. Altrimenti il motivo dice
          * quale condizione manca. */
-        int ground = 1, inside = 1, fragment_only = fx_kind == 1, integral = 1, unary = 1;
-        Frac x;
-        for (int i = 0; i < fx_hypotheses; i++) {
-            ground &= !fx_hypothesis[i].letters;
-            fragment_only &= !fx_hypothesis[i].letters || fx_hypothesis[i].fragment;
-        }
-        for (int i = 0; i < map_count; i++) unary &= !maps[i].binary;
+        int inside = 1, integral = 1;
         for (int t = 0; t < fx_terms && inside; t++) {
-            const NumberSet *domain[2] = {&fx_term[t].map->domain, &fx_term[t].map->second};
-            for (int j = 0; j < fx_term[t].arity; j++) inside &= fx_at(fx_term[t].arg[j], &x) && numbers_contain(domain[j], x);
+            inside = fx_inside(t);
             integral &= fx_known[fx_term[t].letter] && frac_is_int(fx_point[fx_term[t].letter]);
         }
         for (int j = 0; j < fx_goal.letters; j++) integral &= fx_known[fx_goal.letter[j]] && frac_is_int(fx_point[fx_goal.letter[j]]);
@@ -110556,8 +110930,7 @@ static int decide_by_instances(const Formula *premise, Formula *thesis, Verdict 
                               "built only for maps of one argument";
         else if (!ground && !integral)
             verdict->reason = "the point that violates the statement with the letters is not made of integers, so it gives no maps";
-        else if (!inside)
-            verdict->reason = "the point that violates the statement applies a map outside its domain, where the map has no value";
+        else if (!inside) verdict->reason = FX_OUTSIDE;
         else if (!fx_checked(text, refused, sizeof refused)) verdict->reason = refused;
         else {
             fx_write_counterexample(where, sizeof where, steps);
@@ -110570,7 +110943,7 @@ static int decide_by_instances(const Formula *premise, Formula *thesis, Verdict 
                                       "of Fourier-Motzkin elimination"
                                     : "by maps built from a point of Fourier-Motzkin elimination";
         }
-    }
+    } else if (requests) verdict->reason = FX_OUTSIDE;
     if (verdict->outcome == NOT_PROVED) proof_reset();
     quantified_notation = notation;
     env_count = bindings;
@@ -112003,12 +112376,15 @@ static void mset_write_letters(void) {
  * la somma di un tratto (capitolo C3c), che 18p-181 e 18p-182 leggono
  * accanto alle altre; i multinsiemi di 18p-180 restano di mappe di un
  * argomento. Con una mappa definita da una regola l'enunciato lo decidono
- * le altre regole, che la sanno calcolare. */
+ * le altre regole, che la sanno calcolare. Nessun punto tolto da un
+ * dominio, come in 18p-22: le condizioni di 18p-22i dicono solo che un
+ * argomento sta sopra l'estremo. */
 static int mset_maps_fit(int binary) {
     if (!map_count) return 0;
     for (int i = 0; i < map_count; i++) {
         const Map *m = &maps[i];
-        if (m->body || m->cases || (m->binary ? !binary || !m->second.integers : m->name >= 256) || !m->domain.integers || !m->codomain.integers)
+        if (m->body || m->cases || (m->binary ? !binary || !m->second.integers || m->second.holes : m->name >= 256) ||
+            !m->domain.integers || m->domain.holes || !m->codomain.integers)
             return 0;
     }
     return 1;
@@ -114808,12 +115184,18 @@ static Verdict decide_quantified(const char *formula, int *rational_solution, in
         scope_count = 0;
     }
 
+    /* 18p-22i. Le regole delle mappe senza regola, qui e in fondo, ricevono
+     * ogni confronto con le condizioni che danno un valore alle mappe; le
+     * altre leggono l'enunciato com'è scritto. */
+    const FxStatement written = {premise, thesis};
+    const FxStatement strict = !syntax_error && failure != OUT_OF_MEMORY && premise ? fx_strict(written) : written;
+
     /* 18p-180. Un multinsieme dei valori di una mappa: lo decide solo il
      * conto delle occorrenze (capitolo 121), che le altre regole non
      * conoscono; la grammatica lo ha rifiutato (term_check()). */
     if (!syntax_error && failure != OUT_OF_MEMORY && premise && mset_formula_has(thesis)) {
         failure = NULL;
-        if (decide_by_counting(premise, thesis, &verdict)) return verdict;
+        if (decide_by_counting(strict.premise, strict.thesis, &verdict)) return fx_domains_explained(verdict, written, strict);
     }
 
     /* 18p-182. Un quoziente o un resto accanto alle mappe senza regola:
@@ -114821,7 +115203,7 @@ static Verdict decide_quantified(const char *formula, int *rational_solution, in
     if (!syntax_error && failure != OUT_OF_MEMORY && premise && (euclid_formula_has(thesis) || euclid_formula_has(premise))) {
         const char *before = failure;
         failure = NULL;
-        if (decide_by_quotients_with_maps(premise, thesis, &verdict)) return verdict;
+        if (decide_by_quotients_with_maps(strict.premise, strict.thesis, &verdict)) return fx_domains_explained(verdict, written, strict);
         failure = before;
     }
 
@@ -114830,7 +115212,7 @@ static Verdict decide_quantified(const char *formula, int *rational_solution, in
     if (!syntax_error && failure != OUT_OF_MEMORY && premise && formula_has_kind(thesis, F_EXISTS)) {
         const char *before = failure;
         failure = NULL;
-        if (decide_by_witnesses(premise, thesis, &verdict)) return verdict;
+        if (decide_by_witnesses(strict.premise, strict.thesis, &verdict)) return fx_domains_explained(verdict, written, strict);
         failure = before;
     }
 
@@ -114847,7 +115229,8 @@ static Verdict decide_quantified(const char *formula, int *rational_solution, in
         !derivative_signs && !iterates_declared()) {
         const char *before = failure;
         failure = NULL;
-        if (decide_by_instances(premise, thesis, &verdict, FX_RULES_FAILED)) return verdict;
+        if (decide_by_instances(strict.premise, strict.thesis, &verdict, FX_RULES_FAILED))
+            return fx_domains_explained(verdict, written, strict);
         failure = before;
     }
 
@@ -115067,9 +115450,9 @@ static Verdict decide_quantified(const char *formula, int *rational_solution, in
              * mappe, sono ipotesi da prendere nei punti che servono. */
             verdict.reason = "order relations and real numbers are not yet handled together with maps";
             Verdict tried = verdict;
-            if (!pair_set_count && !statement_parameter_count && decide_by_instances(premise, thesis, &tried, FX_RULES_READ) &&
-                tried.outcome != NOT_PROVED)
-                return tried;
+            if (!pair_set_count && !statement_parameter_count &&
+                decide_by_instances(strict.premise, strict.thesis, &tried, FX_RULES_READ) && tried.outcome != NOT_PROVED)
+                return fx_domains_explained(tried, written, strict);
         }
         /* 18p-263. Lettere intere e reali insieme: riscritte, poi la
          * proiezione o l'eliminazione. */
@@ -115522,7 +115905,8 @@ static Verdict decide_quantified(const char *formula, int *rational_solution, in
         arena_used = parsed;
         atom_count = base_poly_count = atan_count = 0;
         env_count = universal_count = 0;
-        if (decide_by_instances(premise, thesis, &tried, FX_RULES_SHOWN) && tried.outcome != NOT_PROVED) return tried;
+        if (decide_by_instances(strict.premise, strict.thesis, &tried, FX_RULES_SHOWN) && tried.outcome != NOT_PROVED)
+            return fx_domains_explained(tried, written, strict);
     }
 
     /* Notazione o conto fuori portata, oppure nessuna delle due prove

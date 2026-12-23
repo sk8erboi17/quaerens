@@ -641,6 +641,7 @@
  *       20.6 test_shared_witnesses
  *       20.7 test_counting_laws
  *       20.8 test_finite_parts
+ *       20.9 test_map_domain_conditions
  *   21. Somme, prodotti e disuguaglianze
  *       21.1 test_binomial_identities
  *       21.2 test_fibonacci_identities
@@ -50034,6 +50035,67 @@ static int test_finite_parts(void) {
     return passed ? 0 : 1;
 }
 
+/* -----------------------------------------------------------------------------
+ * 20.9 test_map_domain_conditions
+ * -----------------------------------------------------------------------------
+ *
+ * Il dominio delle mappe senza regola (18p-22i di main.c): una mappa non ha
+ * valori fuori dal suo dominio, e un confronto con un membro senza valore
+ * non vale. Cinque controlli:
+ *
+ *   1. ogni enunciato di map_domain_conditions è dimostrato, con la
+ *      dimostrazione scritta e un certificato che il verificatore accetta di
+ *      nuovo: l'argomento sta nel dominio, o è il confronto stesso, in
+ *      un'ipotesi, a dirlo;
+ *   2. ogni enunciato di map_domain_counterexamples è smentito, allo stesso
+ *      modo: il punto si cerca dove gli argomenti stanno nel dominio;
+ *   3. nessuno di false_map_domain_conditions è dimostrato: fino al 23
+ *      dicembre 2026 lo erano in 34, perché le mappe si leggevano come
+ *      funzioni su tutti i numeri;
+ *   4. la condizione sul dominio sta nel certificato e nella dimostrazione
+ *      dove serve (f(n - 1)), e non è scritta dove è evidente (f(n + 1));
+ *   5. nessun passo scritto è stato scartato dal controllo indipendente.
+ */
+
+static int test_map_domain_conditions(void) {
+    static const char *const path[2] = {"tests/set_theory/map_domain_conditions.tex", "tests/set_theory/map_domain_counterexamples.tex"};
+    engine_init();
+    int passed = 1;
+    for (int b = 0; b < 2; b++) {
+        char *text = read_domain_file(path[b]), summary[512];
+        const char *position = text ? text : "", *item, *end;
+        int total = 0, good = 0;
+        while (text && next_item(&position, &item, &end)) {
+            Verdict verdict = prove_item(item, end);
+            int right = verdict.outcome == (b ? REFUTED : PROVED) && verdict.proof && verdict.proof[0] && exercise_certificate_accepted(&verdict);
+            total++;
+            good += right;
+            if (right) continue;
+            printf("  statement %d of %s: ", total, path[b]);
+            verdict_print(stdout, &verdict);
+            putchar('\n');
+        }
+        free(text);
+        snprintf(summary, sizeof summary, "%d of %d statements of %s %s", good, total, path[b],
+                 b ? "refuted, with a certificate accepted again" : "proved, with a written proof and a certificate accepted again");
+        passed = check_result(total > 0 && good == total, summary) && passed;
+    }
+    passed = check_none_proved("tests/set_theory/false_map_domain_conditions.tex") && passed;
+
+    Verdict needed = prove("f \\colon \\mathbb{N} \\to \\mathbb{N} \\implies \\forall n \\in \\mathbb{N}\\ (f(n - 1) = 5 \\implies n \\ge 2)", 'n', 0, 0);
+    passed = check_result(needed.outcome == PROVED && needed.certificate && needed.proof &&
+                              strstr(needed.certificate, "(implies (and (lesseq 1 (sub (var 110) 1)) (= (app 102 (sub (var 110) 1)) 5)) (lesseq 2 (var 110)))") &&
+                              strstr(needed.proof, "\\textbf{Domains.}"),
+                          "a comparison with f(n - 1) carries the condition 1 \\le n - 1 in the certificate and in the proof") && passed;
+    Verdict evident = prove("f \\colon \\mathbb{N} \\to \\mathbb{N} \\implies \\forall n \\in \\mathbb{N}\\ (f(n + 1) \\ge 1)", 'n', 0, 0);
+    passed = check_result(evident.outcome == PROVED && evident.certificate && evident.proof &&
+                              strstr(evident.certificate, "statement (forall (var 110) (set ge 1) (lesseq 1 (app 102 (add (var 110) 1))))") &&
+                              !strstr(evident.proof, "\\textbf{Domains.}"),
+                          "a comparison with f(n + 1), whose argument is evidently in the domain, is left as written") && passed;
+    passed = check_result(unjustified_steps == 0, "every step of the written proofs passed its independent check") && passed;
+    return passed ? 0 : 1;
+}
+
 #endif
 
 /* =============================================================================
@@ -57842,7 +57904,9 @@ static int test_program_quotient_maps(void) {
  * checker.c), e i passi della potenza per quadrati (18p-22g): gli enunciati
  * di quotient_bound_statements dimostrati, con il certificato accettato di
  * nuovo dal verificatore da solo; quelli di false_quotient_bound_statements,
- * falsi, mai dimostrati.
+ * falsi, mai dimostrati. Le leggi di quozienti e resti sono ipotesi scritte
+ * dalla regola, senza un testo nell'enunciato: la dimostrazione le deve
+ * scrivere, dove fino al 23 dicembre 2026 metteva "(null)".
  */
 
 static int test_program_bound_quotients(void) {
@@ -57856,7 +57920,8 @@ static int test_program_bound_quotients(void) {
         while (text && next_item(&position, &item, &end)) {
             Verdict verdict = prove_item(item, end);
             int right = b ? verdict.outcome != PROVED
-                          : verdict.outcome == PROVED && verdict.proof && verdict.certificate && checker_answer(verdict.certificate) == CK_ACCEPTED;
+                          : verdict.outcome == PROVED && verdict.proof && !strstr(verdict.proof, "(null)") && verdict.certificate &&
+                                checker_answer(verdict.certificate) == CK_ACCEPTED;
             total++;
             good += right;
             if (right) continue;
@@ -299525,6 +299590,7 @@ static const Test tests[] = {
     {"set_theory/test_shared_witnesses", WITH_ENGINE, IN_ENGINE(test_shared_witnesses)},
     {"set_theory/test_counting_laws", WITH_ENGINE, IN_ENGINE(test_counting_laws)},
     {"set_theory/test_finite_parts", WITH_ENGINE, IN_ENGINE(test_finite_parts)},
+    {"set_theory/test_map_domain_conditions", WITH_ENGINE, IN_ENGINE(test_map_domain_conditions)},
     {"sums_products_inequalities/test_binomial_identities", WITH_ENGINE, IN_ENGINE(test_binomial_identities)},
     {"sums_products_inequalities/test_fibonacci_identities", WITH_ENGINE, IN_ENGINE(test_fibonacci_identities)},
     {"sums_products_inequalities/test_induction_inequalities", WITH_ENGINE, IN_ENGINE(test_induction_inequalities)},
